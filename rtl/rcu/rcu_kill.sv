@@ -154,7 +154,8 @@ module rcu_kill #(
     ccv_common_cr_dst #(
       .FLOPPED (0),
       .DEPTH   (ccv_params_pkg::CCV_CREDIT_DEPTH),
-      .WIDTH   (1)
+      .WIDTH   (1),
+      .PULSE   (1)
     ) u_cr (
       .clk       (rcu_core_clk),
       .rst       (rst_r01h),
@@ -193,7 +194,8 @@ module rcu_kill #(
   ccv_common_cr_dst #(
     .FLOPPED (0),
     .DEPTH   (ccv_params_pkg::CCV_CREDIT_DEPTH),
-    .WIDTH   (1)
+    .WIDTH   (1),
+    .PULSE   (1)
   ) u_csr_cr (
     .clk       (rcu_core_clk),
     .rst       (rst_r01h),

@@ -437,44 +437,60 @@ module rcu_mig #(
     end
   end
 
-  // Credits: pending counts, one out a cycle per channel (RI-6 (a)), one
-  // per entry leaving: a possible launch's (a kill-blocked one's entries
-  // are its kill's), now; a kill's other drops, counted and added a cycle
-  // on. The credit outputs have their own flops (an output's register is
-  // held to its budget on every path it starts): the next count nonzero.
+  // Credits: one per entry leaving, one out a cycle per channel (RI-6 (a)):
+  // a possible launch's (a kill-blocked one's entries are its kill's), now;
+  // a kill's other drops, counted and added a cycle on. Each channel is a
+  // held no-flop end, a ccv_common_cr_dst (TI-595 (D), TI-598: PULSE 0,
+  // FLOPPED 0): rel_n is this cycle's releases, its owed count the rest,
+  // its credit flop the output.
   localparam int WK = $clog2(Q + 1);
-  logic [WN-1:0] mcn_cr02h, ccn_cr02h;
+  localparam int RM = 2 + Q;                       // REL_MAX
+  localparam int WRN = $clog2(RM + 1);
   logic [WK-1:0] mkc_cr03h, ckc_cr03h;   // a kill's other drops, counted
-  logic          mcr_o_cr02h, ccr_o_cr02h;
   wire [Q-1:0] mkx_cr02h = mq_kd_cr02h & ~(dlp_cr02h ? dk_mi_cr02h : '0) & ~(rlp_cr02h ? rk_mi_cr02h : '0);
   wire [Q-1:0] ckx_cr02h = cq_kd_cr02h & ~(dlp_cr02h ? dk_ci_cr02h : '0) & ~(rlp_cr02h ? rk_ci_cr02h : '0);
-  wire [WN-1:0] madd_cr02h = WN'(dlp_cr02h) + WN'(rlp_cr02h) + WN'(mkc_cr03h);
-  wire [WN-1:0] cadd_cr02h = WN'(dlp_cr02h) + WN'(rlp_cr02h) + WN'(ckc_cr03h);
-  wire mcn_en_cr02h = (mcn_cr02h != '0) | dlp_cr02h | rlp_cr02h | (mkc_cr03h != '0);
-  wire ccn_en_cr02h = (ccn_cr02h != '0) | dlp_cr02h | rlp_cr02h | (ckc_cr03h != '0);
+  wire [WRN-1:0] mrel_cr02h = WRN'(dlp_cr02h) + WRN'(rlp_cr02h) + WRN'(mkc_cr03h);
+  wire [WRN-1:0] crel_cr02h = WRN'(dlp_cr02h) + WRN'(rlp_cr02h) + WRN'(ckc_cr03h);
   wire kc_en_cr02h = kact_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
-      mcn_cr02h   <= '0;
-      ccn_cr02h   <= '0;
-      mkc_cr03h   <= '0;
-      ckc_cr03h   <= '0;
-      mcr_o_cr02h <= 1'b0;
-      ccr_o_cr02h <= 1'b0;
-    end else begin
-      if (mcn_en_cr02h) mcn_cr02h <= mcn_cr02h + madd_cr02h - WN'(mcn_cr02h != '0);
-      if (ccn_en_cr02h) ccn_cr02h <= ccn_cr02h + cadd_cr02h - WN'(ccn_cr02h != '0);
-      if (kc_en_cr02h) begin
-        mkc_cr03h <= WK'($countones(mkx_cr02h));
-        ckc_cr03h <= WK'($countones(ckx_cr02h));
-      end
-      // The next count is nonzero: two or more now, or any added.
-      mcr_o_cr02h <= (mcn_cr02h > WN'(1)) | dlp_cr02h | rlp_cr02h | (mkc_cr03h != '0);
-      ccr_o_cr02h <= (ccn_cr02h > WN'(1)) | dlp_cr02h | rlp_cr02h | (ckc_cr03h != '0);
+      mkc_cr03h <= '0;
+      ckc_cr03h <= '0;
+    end else if (kc_en_cr02h) begin
+      mkc_cr03h <= WK'($countones(mkx_cr02h));
+      ckc_cr03h <= WK'($countones(ckx_cr02h));
     end
   end
-  assign mcr_cr02h = mcr_o_cr02h;
-  assign ccr_cr02h = ccr_o_cr02h;
+  ccv_common_cr_dst #(
+    .FLOPPED (0),
+    .DEPTH   (ccv_params_pkg::CCV_CREDIT_DEPTH),
+    .WIDTH   (1),
+    .REL_MAX (RM),
+    .PULSE   (0)
+  ) u_map_cr (
+    .clk       (rcu_core_clk),
+    .rst       (rst_r01h),
+    .valid_in  (1'b0),
+    .land_rel  (1'b0),
+    .land_hold (mrxv_cr01h),
+    .rel_n     (mrel_cr02h),
+    .credit_o  (mcr_cr02h)
+  );
+  ccv_common_cr_dst #(
+    .FLOPPED (0),
+    .DEPTH   (ccv_params_pkg::CCV_CREDIT_DEPTH),
+    .WIDTH   (1),
+    .REL_MAX (RM),
+    .PULSE   (0)
+  ) u_rau_cr (
+    .clk       (rcu_core_clk),
+    .rst       (rst_r01h),
+    .valid_in  (1'b0),
+    .land_rel  (1'b0),
+    .land_hold (crxv_cr01h),
+    .rel_n     (crel_cr02h),
+    .credit_o  (ccr_cr02h)
+  );
 
   // ---- Demotion engine ---------------------------------------------------
   logic [WW-1:0]    dm_w_cr02h;
@@ -615,7 +631,6 @@ module rcu_mig #(
       rs_l16_cr04h  <= 1'b0;
       rs_sel_cr03h  <= '0;
       rs_sel_cr04h  <= '0;
-      rs_cr_cr04h   <= 1'b0;
       rwsel_o_cr03h <= 1'b0;
     end else begin
       rs_busy_cr02h <= rs_busyn_cr02h;
@@ -625,7 +640,6 @@ module rcu_mig #(
       rs_l16_cr04h  <= rs_l16_cr03h;
       rs_sel_cr03h  <= e_cr02h;
       rs_sel_cr04h  <= rs_sel_cr03h;
-      rs_cr_cr04h   <= rs_v_cr04h | dpop_cr02h;
       rwsel_o_cr03h <= rs_want_cr02h & ~e_16_cr02h;
     end
   end
@@ -723,6 +737,22 @@ module rcu_mig #(
   assign gv_cr02h    = rsc_o_cr02h & e16_o_cr02h;
   assign grow_cr03h  = rs_p_cr02h;
   assign gdat_cr04h  = wdat_cr04h[NP*32-1:0];
+  // pca_rcu_mig: release at write, or a dead row's pop (TI-598: PULSE 0,
+  // FLOPPED 0, land_rel).
+  ccv_common_cr_dst #(
+    .FLOPPED (0),
+    .DEPTH   (ccv_params_pkg::CCV_CREDIT_DEPTH),
+    .WIDTH   (1),
+    .PULSE   (0)
+  ) u_pca_cr (
+    .clk       (rcu_core_clk),
+    .rst       (rst_r01h),
+    .valid_in  (1'b0),
+    .land_rel  (rs_v_cr04h | dpop_cr02h),
+    .land_hold (1'b0),
+    .rel_n     ('0),
+    .credit_o  (rs_cr_cr04h)
+  );
   assign pcr_cr04h   = rs_cr_cr04h;
 
   // ---- Quiesce and busy --------------------------------------------------
@@ -739,7 +769,7 @@ module rcu_mig #(
                      (cq_v_cr02h[i] & inmask(cq_w_cr02h[i], kmask_cr02h, kact_cr02h, kmn_cr02h));
   end
   wire busyn_cr01h = dm_busy_cr02h | rs_busy_cr02h | |mq_v_cr02h | |cq_v_cr02h | |f_v_cr02h |
-                     (mcn_cr02h != '0) | (ccn_cr02h != '0) | (mkc_cr03h != '0) | (ckc_cr03h != '0) | dm_v_cr03h | rs_v_cr03h | rs_v_cr04h |
+                     mcr_cr02h | ccr_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0) | dm_v_cr03h | rs_v_cr03h | rs_v_cr04h |
                      rs_cr_cr04h | mrxv_cr01h | crxv_cr01h | prxv_cr01h | prxv2_cr02h | kvq_cr01h | kact_cr02h;
   // Not the raw valids: map, rau, pca and kill land at no-flop ends, whose
   // inputs go straight into a flop (AR rev 285 (5)); their captures above

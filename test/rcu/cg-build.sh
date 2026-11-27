@@ -39,7 +39,7 @@ case "$unit" in
   rcu_kill)
     vl rcu_kill "" "-I$PWD/sim/generated" "$PWD/test/rcu/draft/ccv_common_cr_dst_ref.sv" "$PWD/rtl/rcu/rcu_kill.sv" "$PWD/test/rcu/kill_tb.cpp" ;;
   rcu_mig)
-    vl rcu_mig "" "-I$PWD/sim/generated" "$PWD/rtl/rcu/rcu_mig.sv" "$PWD/test/rcu/mig_tb.cpp" ;;
+    vl rcu_mig "" "-I$PWD/sim/generated" "$PWD/test/rcu/draft/ccv_common_cr_dst_ref.sv" "$PWD/rtl/rcu/rcu_mig.sv" "$PWD/test/rcu/mig_tb.cpp" ;;
   rcu_mem|rcu_mem_c4)
     cp=32; [ "$unit" = rcu_mem_c4 ] && cp=4
     vl rcu_mem "-GCOPIES=$cp" "-DMM_COPIES=$cp" \
