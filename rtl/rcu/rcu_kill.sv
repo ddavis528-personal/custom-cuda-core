@@ -142,10 +142,28 @@ module rcu_kill #(
   assign kaep_cr03h = kaep_q_cr03h;
 
   // ---- Credits ---------------------------------------------------------
+  // The common credit return (TI-537, TI-595 v3): every end here is a
+  // no-flop receiver that credits at landing, so each is a cr_dst at
+  // FLOPPED 0, its one flop the wire's valid a cycle on. One instance per
+  // wire: the 9 issue slots are 9 channels, and the 32 lane-result copies
+  // each arrive on their own wire, so each keeps its own flop (fanout 1, as
+  // before). The flops sit under the module's credit waiver (credit: true)
+  // and count in RCU's 2%.
   logic [NC-1:0] cr_q_cr01h;
-  always_ff @(posedge rcu_core_clk) begin
-    if (rst_r01h) cr_q_cr01h <= '0;
-    else          cr_q_cr01h <= {lv_cr00h, iv_cr00h};
+  for (genvar i = 0; i < NC; i++) begin : g_cr
+    ccv_common_cr_dst #(
+      .FLOPPED (0),
+      .DEPTH   (ccv_params_pkg::CCV_CREDIT_DEPTH),
+      .WIDTH   (1)
+    ) u_cr (
+      .clk       (rcu_core_clk),
+      .rst       (rst_r01h),
+      .valid_in  (i < NS ? iv_cr00h[i % NS] : lv_cr00h[(i - NS) % NL]),
+      .land_rel  (1'b0),
+      .land_hold (1'b0),
+      .rel_n     ('0),
+      .credit_o  (cr_q_cr01h[i])
+    );
   end
   assign cr_cr01h = cr_q_cr01h;
 
@@ -169,11 +187,22 @@ module rcu_kill #(
   assign idle_cr01h = idle_q_cr01h;
 
   // ---- CSRs (RA-26) ----------------------------------------------------
+  // csr_credit is its own cr_dst, WIDTH 1 (TI-595 (b)); its flop is also
+  // the done pulse, as before.
   logic csr_q_cr01h;
-  always_ff @(posedge rcu_core_clk) begin
-    if (rst_r01h) csr_q_cr01h <= 1'b0;
-    else          csr_q_cr01h <= csr_v_cr00h;
-  end
+  ccv_common_cr_dst #(
+    .FLOPPED (0),
+    .DEPTH   (ccv_params_pkg::CCV_CREDIT_DEPTH),
+    .WIDTH   (1)
+  ) u_csr_cr (
+    .clk       (rcu_core_clk),
+    .rst       (rst_r01h),
+    .valid_in  (csr_v_cr00h),
+    .land_rel  (1'b0),
+    .land_hold (1'b0),
+    .rel_n     ('0),
+    .credit_o  (csr_q_cr01h)
+  );
   assign csr_done_cr01h = csr_q_cr01h;
   assign csr_cr_cr01h = csr_q_cr01h;
   assign csr_data_cr01h = '0;
