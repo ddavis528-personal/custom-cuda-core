@@ -65,6 +65,7 @@
 `define CCV_CLK rcu_core_clk
 `define CCV_RST rst_r01h
 module rcu_mig #(
+  parameter int CD = ccv_params_pkg::CCV_CREDIT_DEPTH,    // rcu_pca_mig's credits (a unit or bench may set it)
   localparam int Q = ccv_params_pkg::CCV_TIER1_WARPS,     // pairing entries, 4
   localparam int F = ccv_params_pkg::CCV_CREDIT_DEPTH,    // restore FIFO, 4
   localparam int NG = ccv_params_pkg::CCV_GPRS,           // GPR rows, 16
@@ -76,8 +77,7 @@ module rcu_mig #(
   localparam int WR = ccv_prov_pkg::CCV_P_W_PHYS_REG,     // 8
   localparam int WP = ccv_prov_pkg::CCV_P_W_PHYS_PRED,    // 6
   localparam int WD = ccv_params_pkg::CCV_W_DATA,         // 1024
-  localparam int WL = ccv_params_pkg::CCV_WAKE_LAT,       // 4
-  localparam int CD = ccv_params_pkg::CCV_CREDIT_DEPTH    // rcu_pca_mig's credits
+  localparam int WL = ccv_params_pkg::CCV_WAKE_LAT       // 4
 ) (
   input  logic               rcu_core_clk,
   input  logic               rst_n,
@@ -508,7 +508,12 @@ module rcu_mig #(
 
   // The row decided now, one-hot: past the row in A+1.
   wire [NR:0] dm_noh_cr02h = dm_v_cr03h ? (dm_oh_cr02h << 1) : dm_oh_cr02h;
-  wire [WC:0] dm_ncr_cr02h = (WC+1)'(dm_cr_cr02h) - (WC+1)'(dm_v_cr03h) + (WC+1)'(ocrq_cr02h);
+  // COMB (RA-160, RA-163, AR 429): a credit returned this cycle counts in
+  // this cycle's decision; the counter itself takes it a cycle on, from its
+  // flop (the enable stays on the module's own flops, CG-5), so the two
+  // never count it twice.
+  wire [WC:0] dm_cnt_cr02h = (WC+1)'(dm_cr_cr02h) - (WC+1)'(dm_v_cr03h) + (WC+1)'(ocrq_cr02h);
+  wire [WC:0] dm_ncr_cr02h = dm_cnt_cr02h + (WC+1)'(ocr_cr01h);
   wire dm_p16_cr02h = dm_noh_cr02h[NG];
   wire dm_want_cr02h = dm_busy_cr02h & (dm_wc_cr02h == 2'd0) & ~dm_noh_cr02h[NR] &
                        (dm_ncr_cr02h != '0) & (dm_p16_cr02h | ~r2b_cr02h);
@@ -559,7 +564,7 @@ module rcu_mig #(
     end else begin
       if (dm_row_en_cr02h) dm_oh_cr02h <= dm_busy_cr02h ? {dm_oh_cr02h[NR-1:0], 1'b0} : (NR+1)'(1);
       if (dm_wc_en_cr02h) dm_wc_cr02h <= dl_cr02h ? 2'(WL - 1) : dm_wc_cr02h - 2'd1;
-      if (dm_cr_en_cr02h) dm_cr_cr02h <= WC'(dm_ncr_cr02h);
+      if (dm_cr_en_cr02h) dm_cr_cr02h <= WC'(dm_cnt_cr02h);
     end
   end
   // The payload, under the sender's valid: the row read in A+1, its number
