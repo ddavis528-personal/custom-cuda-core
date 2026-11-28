@@ -327,6 +327,11 @@ struct Env {
   bool mcred_init = false;
   unsigned mcred_over = 0;              ///< memops sent on a slot with no credit
   std::array<unsigned, 4> mcred_sent{}; ///< memops per slot
+  /// MA-40: spinners on the held lock line. While any atomic pass holds its
+  /// lines, MIU frees no other memop's entry (their credits come back once
+  /// the hold ends), so only A1's kept entry can take A3.
+  bool lock_spin = false;
+  unsigned a3_free_sent = 0;            ///< A3s MIU took into A1's kept entry
 
   struct Warp {
     unsigned id = 0, slot = 0, epoch = 0;
@@ -410,6 +415,7 @@ struct Env {
     unsigned T = 0;
     unsigned P = 0;              ///< a CAS's pd, as A2 names it (OI-127)
     bool has_p = false;          ///< P is named (pp0 is a register when pred_zero is not 0)
+    int cred_port = -1;          ///< MA-40: the slot whose credit A1's kept entry holds
   };
   std::map<uint64_t, Atom> atom;
   unsigned atom_mlc_pct = 0;                     ///< atomic reads that report an MLC miss
@@ -1358,8 +1364,14 @@ struct Env {
     }
     if (mcred_depth >= 0) {
       if (!mcred_init) mcred.fill(unsigned(mcred_depth)), mcred_init = true;
-      for (auto it = mcred_back.begin(); it != mcred_back.end() && it->first <= t; it = mcred_back.erase(it))
+      bool held = false;
+      if (lock_spin)
+        for (const auto &kv : atom) held |= kv.second.hold;
+      for (auto it = mcred_back.begin(); it != mcred_back.end() && it->first <= t;) {
+        if (held) { const auto v = *it; it = mcred_back.erase(it); mcred_back.emplace(t + 1, v.second); continue; }
         ++mcred[it->second];
+        it = mcred_back.erase(it);
+      }
       core.memopCredits(mcred);
     }
     if (g_pre_cycle_hook) g_pre_cycle_hook(core);
@@ -1419,8 +1431,23 @@ struct Env {
       for (const Memop &m : o.memops) {
         if (m.port >= 4) continue;
         ++mcred_sent[m.port];
+        // MA-40: A3 takes A1's kept entry and spends no credit; A1's comes
+        // back once A3 completes (here, as any entry's, mcred_ret after it
+        // leaves). A faulted A1 keeps no entry.
+        if (cfg.a3_credit_free && m.mem_op == kMemOpAtomicWrite) {
+          Atom &a = atom[m.tid];
+          ++a3_free_sent;
+          if (a.cred_port < 0) { errors.push_back("MA-40: tid " + std::to_string(m.tid) + "'s A3 with no A1 entry held"); continue; }
+          mcred_back.emplace(t + mcred_ret, unsigned(a.cred_port));
+          a.cred_port = -1;
+          continue;
+        }
         if (!mcred[m.port]) { ++mcred_over; continue; }
         --mcred[m.port];
+        if (cfg.a3_credit_free && m.mem_op == kMemOpAtomicRead && !atom[m.tid].faulted) {
+          atom[m.tid].cred_port = int(m.port);
+          continue;
+        }
         mcred_back.emplace(t + mcred_ret, m.port);
       }
     // Sectioned lanes (OI-28): the lane ops leaving in one cycle use
@@ -2951,6 +2978,66 @@ void testFaultOneReg() {
   std::printf("  %-24s %s\n", "control cru-fault-stale", held ? "MISSED" : "caught");
   g_test = "first-fault register (control)";
   EXPECT(!held, "an exited raised while the first-fault register is full should be caught");
+}
+
+/// MA-40: one warp's atomic with a single memop credit, while three warps
+/// of loads spin on its lock line (MIU frees none of their entries while a
+/// pass holds the line). A1 keeps its entry and its credit; A3 issues
+/// credit-free into it, and A1's credit comes back when A3 completes. The
+/// control (a3-credit-hang) makes A3 wait for a credit, which never comes:
+/// the warp must not finish.
+bool a3CreditFree(bool control) {
+  Config c = baseConfig();
+  c.a3_credit_free = true;
+  c.inject_a3_credit = control;
+  Env e(c);
+  e.keep_log = true;
+  e.mcred_depth = 1;
+  e.lock_spin = true;
+  std::vector<Op> p;
+  for (unsigned i = 0; i != 3; ++i) { Op o; o.k = kRcuOp; o.dst = i; p.push_back(o); }
+  Op at; at.k = kAtomic; at.dst = 3; at.src[0] = 1; at.src[1] = 2; at.src[2] = 0; at.nsrc = 3; at.passes = 3;
+  p.push_back(at);
+  Op cons; cons.k = kLane; cons.dst = 10; cons.src[0] = 3; cons.nsrc = 1; p.push_back(cons);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  std::vector<Op> sp;
+  { Op o; o.k = kRcuOp; o.dst = 0; sp.push_back(o); }
+  for (unsigned i = 0; i != 12; ++i) { Op ld; ld.k = kLoad; ld.dst = 4 + i % 4; ld.src[0] = 0; ld.nsrc = 1; sp.push_back(ld); }
+  sp.push_back(ex);
+  e.launch(0, 0, p);
+  for (unsigned w = 1; w != 4; ++w) e.launch(w, w, sp);
+  g_quiet = control;
+  while (!e.done() && e.t < 4000) e.step();
+  g_quiet = false;
+  const bool ok = e.done() && e.errors.empty() && e.mcred_over == 0;
+  if (!control) {
+    g_test = "A3 credit-free";
+    e.finish();
+    EXPECT(e.a3_free_sent == 3, "%u A3s took A1's entry, want 3 (one a pass)", e.a3_free_sent);
+    EXPECT(e.mcred_over == 0, "%u memops sent with no credit", e.mcred_over);
+    unsigned reads = 0, writes = 0, loads_held = 0, loads_other = 0;
+    int hold = -1;   // the slot whose credit A1 holds
+    for (const Outputs &o : e.log)
+      for (const Memop &m : o.memops) {
+        reads += m.mem_op == kMemOpAtomicRead;
+        writes += m.mem_op == kMemOpAtomicWrite;
+        if (m.mem_op == kMemOpAtomicRead) hold = int(m.port);
+        else if (m.mem_op == kMemOpAtomicWrite) hold = -1;
+        else if (hold >= 0) (int(m.port) == hold ? loads_held : loads_other) += 1;
+      }
+    EXPECT(loads_other > 0, "no load issued on another slot during a hold: the spinners never ran");
+    EXPECT(reads == 3 && writes == 3, "%u reads and %u writes, want three passes", reads, writes);
+    EXPECT(loads_held == 0, "%u loads issued on the slot whose only credit A1 held", loads_held);
+  }
+  return ok;
+}
+
+void testA3CreditFree() {
+  a3CreditFree(false);
+  const bool done = a3CreditFree(true);
+  std::printf("  %-24s %s\n", "control a3-credit-hang", done ? "MISSED" : "caught");
+  g_test = "A3 credit-free (control)";
+  EXPECT(!done, "an A3 that waits for a credit behind its own A1's held entry should hang");
 }
 
 void testCtaSlot() {
@@ -6865,6 +6952,7 @@ int main(int argc, char **argv) {
   testFinalExit();
   testCtaSlot();
   testFaultOneReg();
+  testA3CreditFree();
   testReleaseDrop();
   testLaneCtx();
   testCallLink();

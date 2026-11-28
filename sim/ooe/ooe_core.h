@@ -754,6 +754,14 @@ struct Config {
   /// OA 520's control (cru-fault-stale): exited is raised while the
   /// first-fault register is full.
   bool inject_fault_stale_exit = false;
+  /// MA-40 (OA 521, AR 436): an atomic's write (A3) issues credit-free
+  /// into the MIU entry its pass's A1 keeps, which holds A1's credit until
+  /// A3 completes: select grants a memop on req & (credit | a3), and A3
+  /// spends nothing. Off until TI's credit-exempt send lands (TI-619).
+  bool a3_credit_free = false;
+  /// Its control (a3-credit-hang): A3 waits on a credit again, so lock-line
+  /// spinners filling MIU's queue behind A1's hold hang it.
+  bool inject_a3_credit = false;
   /// AR-24 (c)'s control: a commit_width sibling commits nothing, so its
   /// register keeps its old width (the model before this).
   bool inject_sibling_uncommitted = false;
@@ -1623,6 +1631,8 @@ private:
     uint64_t atom_pass_at = 0;         ///< this pass's A1 issue (hold cycles)
     uint64_t atom_ready_at = 0;        ///< A1 first issuable but not at the head (head wait)
     bool atom_waiting = false;
+    bool a1_held = false;              ///< MA-40: this pass's A1 is out, its MIU entry kept for A3
+    bool a3_out = false;               ///< MA-40: this pass's A3 is out, not yet complete
   };
 
   struct RsEntry {
@@ -2642,6 +2652,8 @@ private:
   void memopCreditsLeft();
   void memopCreditsNext();
   unsigned memopCredited(unsigned pipes) const;
+  /// MA-40: entry e is an A3 that issues credit-free.
+  bool a3Free(unsigned e) const { return cfg_.a3_credit_free && !cfg_.inject_a3_credit && rs_[e].atom == 3; }
 };
 
 } // namespace ooe

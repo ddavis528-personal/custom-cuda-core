@@ -58,7 +58,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"full_rows", &full_rows},
                                      {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
-                                     {"inject_no_memop_credit", &inject_no_memop_credit},
+                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
@@ -2020,6 +2020,7 @@ bool Core::atomAtHead(unsigned slot) const {
 }
 
 void Core::atomFree(RobEntry &r) {
+  r.a1_held = r.a3_out = false;   // MA-40: MIU releases A1's entry with the atomic
   for (unsigned e : {r.rs_main, r.rs_a2, r.rs_a3})
     if (e != kNoEntry && rs_[e].atom) rsFree(e);
 }
@@ -2084,6 +2085,7 @@ void Core::atomCmpl(unsigned slot, unsigned idx, const Cmpl &c) {
     return;
   }
   ++histograms["atomic.hold_cycles"][now_ - r.atom_pass_at];
+  r.a1_held = r.a3_out = false;   // MA-40: A3's completion releases A1's entry
   r.atom_pass = false;
   ++r.atom_passes;
   if (c.more && !r.squashed) {
@@ -3390,7 +3392,8 @@ void Core::memopCreditsLeft() {
   }
   if (cfg_.payload_stages)
     for (const Memop &m : held_memops_)
-      if (m.port < 4 && mleft_[m.port]) --mleft_[m.port];
+      if (m.port < 4 && mleft_[m.port] && !(m.row == 3 && cfg_.a3_credit_free && !cfg_.inject_a3_credit))
+        --mleft_[m.port];   // MA-40: a credit-free A3 spends none
   wlog_.sel_cok = mcok_;
 }
 
@@ -3483,7 +3486,8 @@ void Core::selectSectioned() {
     if (x.cls != RsCls::kMiu) return true;
     if (memop_block[x.slot] || !rowConfirmed(e)) return false;
     // MA-5: a pipe of its footprint holds an MIU credit.
-    if (!memopCredited(x.res >> kP0)) { count("select.memop_no_credit"); return false; }
+    // MA-40: grant = req & (credit | a3).
+    if (!memopCredited(x.res >> kP0) && !a3Free(e)) { count("select.memop_no_credit"); return false; }
     // V-61: the copy went in an earlier cycle (or has confirmed and freed).
     if (r.copy && e == r.rs_main && r.rs_copy != kNoEntry &&
         (!rs_[r.rs_copy].issued || rs_[r.rs_copy].issue_at >= now_))
@@ -3645,7 +3649,9 @@ void Core::selectSectioned() {
     // MA-5: the memop goes on the lowest credited pipe of its footprint
     // (an injected second memop keeps its own).
     if (!x.copy && x.cls == RsCls::kMiu && !isExtra(e)) {
-      const unsigned cp = memopCredited(x.res >> kP0);
+      unsigned cp = memopCredited(x.res >> kP0);
+      // MA-40: a credit-free A3 goes on its footprint's lowest pipe, credited or not.
+      if (!cp && a3Free(e)) cp = (x.res >> kP0) & 0xFu;
       memop_pick_ = cp ? unsigned(__builtin_ctz(cp)) : ~0u;
     }
     if (x.copy) issueCopy(x.slot, x.rob, port);
@@ -3761,10 +3767,12 @@ void Core::select() {
         if (ports == cfg_.issue_width) break;
         if (miu && (mports == cfg_.memop_width || memop_block[si])) continue;
         // MA-5: the memop leaves on its issue port's slot, which holds a credit.
-        if (miu && ports < 4 && !memopCredited(1u << ports)) { count("select.memop_no_credit"); continue; }
+        const bool port_credit = !(miu && ports < 4) || memopCredited(1u << ports);
         if (cancelled & (1ull << si)) continue;
         const unsigned e = oldest(si, miu);
         if (e == kNoEntry) continue;
+        // MA-40: grant = req & (credit | a3).
+        if (!port_credit && !a3Free(e)) { count("select.memop_no_credit"); continue; }
         const RobEntry &r = slot_[si].rob[rs_[e].rob];
         // ret_hold 2 (OA's rev 319, sched (b)): the held branch was picked;
         // cancelled, its port goes unused and its warp issues no more.
@@ -4042,6 +4050,20 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
     m.cta_slot = cfg_.inject_cta_slot_zero ? 0 : s.cta_slot;
     m.rs_idx = e;
     m.row = uint8_t(x.atom == 3 ? 3 : 0);   // OI-85
+    if (x.atom == 1) r.a1_held = true;
+    if (x.atom == 3) {
+      // MA-40 (AR 436 (d)): A3s in flight per warp never outnumber the A1
+      // entries MIU keeps for them; each A3 lands in its own pass's.
+      r.a3_out = true;
+      unsigned a1 = 0, a3 = 0;
+      for (unsigned k = 0; k != s.count; ++k) {
+        const RobEntry &q = s.rob[(s.head + k) % cfg_.rob_depth];
+        a1 += q.valid && q.a1_held;
+        a3 += q.valid && q.a3_out;
+      }
+      if (a3 > a1 || !r.a1_held)
+        err("MA-40: warp %u has %u A3s in flight over %u A1 entries held (rob tag %u)", s.warp, a3, a1, is.rob_tag);
+    }
     m.mem_op = u.mem_op;                 // DEC's, unexamined (A-68)
     m.issue_mask = u.group_mask;
     m.pdst = r.alloc_gpr ? r.pnew : noGpr();   // TI-37, as the issue
