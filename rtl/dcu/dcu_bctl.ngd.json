@@ -300,6 +300,12 @@
       "by": "MA (MA rev 180, DI-40)",
       "date": "2026-11-23",
       "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+    },
+    "mv_cc04h": {
+      "required": 20.0,
+      "by": "DI, pending MA's confirmation in DI-73",
+      "date": "2026-11-28",
+      "why": "The fill's grant (tf) is dcu_btag's take of its tag RMW (DI-25, coupled as MA ruled on DI-72, rev 239): a fill is granted only when dcu_btag's port is free, so the grant leaves combinationally, 18.8 NGD from bctl's flops (the arbitration), and dcu_btag flops it at once (mv_cc01h, arrival 20, 2.5 to its flop: 22.5 of 25). 20 also holds every register on its cone within it (NGD-7: the deepest, hp_q_cc04h, reaches a flop 19.8 away). Written by DI, no measured parent yet, so the architect's to confirm (MA rev 227 gave DI the writing of DCU budget files)."
     }
   }
 }

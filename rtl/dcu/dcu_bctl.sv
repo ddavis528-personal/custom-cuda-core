@@ -1712,12 +1712,14 @@ module dcu_bctl #(
   // The waiter: the head (the oldest slot; held, if any is), once it has its
   // way.
   logic [NFW-1:0] hc_cc04h, ch_cc04h;
-  logic hf_cc04h, af_cc04h;
+  logic hf_cc04h, af_cc04h, hf0_cc04h, af0_cc04h;
   // A fill's write waits for dcu_btag's port (DI-72): no lead names the
   // bank and no relook asks, the take dcu_btag makes of the grant.
   logic tpf_cc04h;
   assign tpf_cc04h = !xv_q_cc04h && !(|nm_cc01h);
   assign ch_cc04h = hp_q_cc04h & sv_q_cc04h & fhw_cc04h & {NFW{tpf_cc04h}};
+  assign af0_cc04h = |(hp_q_cc04h & sv_q_cc04h & fhw_cc04h);
+  assign hf0_cc04h = |(sv_q_cc04h & hd_q_cc04h) && af0_cc04h;
   assign af_cc04h = |ch_cc04h;
   assign hc_cc04h = sv_q_cc04h & hd_q_cc04h;
   assign hf_cc04h = |hc_cc04h && af_cc04h;
@@ -1809,8 +1811,10 @@ module dcu_bctl #(
   // The next write's fields, in every cycle a write may be granted (from
   // flops, CG-5: the grant's terms but the mispredict and the D2 loser's
   // hit, which are inputs); a grant reads them at W.
-  assign wf_en_cc04h = bf_cc04h && af_cc04h &&
-                       (hf_cc04h || (!aged_cc04h && !fp_q_cc04h && !lv_cc02h && !wvf_cc04h));
+  // (from the head's readiness without dcu_btag's port, an input: the group
+  // captures a cycle it is not granted as it may anyway; CG-5)
+  assign wf_en_cc04h = bf_cc04h && af0_cc04h &&
+                       (hf0_cc04h || (!aged_cc04h && !fp_q_cc04h && !lv_cc02h && !wvf_cc04h));
   // Whether the head's fold-table write would change its entry, a cycle
   // ahead from flops: not when the way already holds {valid, the fold} (a
   // line of the same fold refilled), unless the head is the slot F+3 writes
