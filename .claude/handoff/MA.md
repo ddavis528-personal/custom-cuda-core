@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 441, OA 521, IS 201, CP 160, OI 439, RA 164, RI 102,
-MA 251, DA 136, MI 81, DI 115, TI 620.
+MA 252, DA 136, MI 81, DI 115, TI 620.
 
 ## Now
 
@@ -70,6 +70,12 @@ MA 251, DA 136, MI 81, DI 115, TI 620.
   - When done, send the table to AR (AR 418) as a response row plus a notice.
 
 ## Open work, most urgent first
+
+0. MA-45 (MA rev 252, AR asked): MIU caps a 1-line-memop stream at 8 records,
+   about 1 B/cycle at latency 1000, against AR 412's 16 (TI-624 (6), f7faa801
+   stream kernel). Candidate: a 1-line memop completes from its id's return
+   state with no record and frees its MQ entry at acceptance. Price it in the
+   MIU model after f7faa801 merges, then change slices 2 and 7.
 
 1. The MA-30 grid table to AR (above).
 2. Push the unpushed handoff commits through gate-push once the grid frees
