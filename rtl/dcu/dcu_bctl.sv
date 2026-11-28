@@ -202,7 +202,15 @@ module dcu_bctl #(
   // and its set and line, from flops while it asks and reads.
   output logic                   xv_cc04h,       // (btag reads them as its relook stages 01-03)
   output logic [WR-1:0]          xs_cc04h,
-  output logic [WL-1:0]          xl_cc04h
+  output logic [WL-1:0]          xl_cc04h,
+  // The fill's tag RMW (DI-25, MA rev 234): the ask, held from a flop until
+  // dcu_btag takes it (the cycle no lead names the bank and no relook asks);
+  // a cycle on (its read) the head fill's set and way, from flops, and the
+  // fill's grant: btag writes at the grant's W, gfa's cycle.
+  output logic                   mv_cc04h,       // (btag reads them as its RMW stages 01-02)
+  output logic [WR-1:0]          ms_cc04h,
+  output logic [WWY-1:0]         mwy_cc04h,
+  output logic                   mw_cc04h
 );
 
 `ifdef CCV_CTL_BCTL_NOSTALE
@@ -716,10 +724,14 @@ module dcu_bctl #(
   logic aged_cc04h;                   // a stale head is no waiter, aged or not
   assign aged_cc04h = aged_q_cc04h && !hsk_cc04h;
   // The arbitration: the next cycle's access, if this one's is not real.
-  logic bf_cc04h;
-  assign bf_cc04h = !acc_cc04h;
+  // A held fill's tag RMW taken now (DI-25) keeps the next cycle's access
+  // free, for the fill's grant at its read: only a mispredict's re-read
+  // (tr, below) goes before it, and the cycle is then lost to the fill.
+  logic bf_cc04h, bfr_cc04h, mhold_cc04h;
+  assign bfr_cc04h = !acc_cc04h;
+  assign bf_cc04h  = bfr_cc04h && !mhold_cc04h;
   logic tr_cc04h;
-  assign tr_cc04h = bf_cc04h && mp_cc04h;
+  assign tr_cc04h = bfr_cc04h && mp_cc04h;
   // A held fill's write (DI-37) goes next; an unheld one only when nothing
   // else would take the cycle. Both yield to the fold table's port when it
   // holds an entry next cycle, a held one only once (its yd flag), then it
@@ -1683,8 +1695,13 @@ module dcu_bctl #(
   // The waiter: the head (the oldest slot; held, if any is), once it has its
   // way.
   logic [NFW-1:0] hc_cc04h, ch_cc04h;
-  logic hf_cc04h, af_cc04h;
-  assign ch_cc04h = hp_q_cc04h & sv_q_cc04h & fhw_cc04h;
+  // A fill's write needs its tag RMW's read in flight (m1, DI-25): the head
+  // may write only in the cycle after dcu_btag took the ask, so its tag
+  // write lands at W with the data's.
+  logic hf_cc04h, af_cc04h, af0_cc04h;
+  logic m1_q_cc04h;
+  assign ch_cc04h = hp_q_cc04h & sv_q_cc04h & fhw_cc04h & {NFW{m1_q_cc04h}};
+  assign af0_cc04h = |(hp_q_cc04h & sv_q_cc04h & fhw_cc04h);
   assign af_cc04h = |ch_cc04h;
   assign hc_cc04h = sv_q_cc04h & hd_q_cc04h;
   assign hf_cc04h = |hc_cc04h && af_cc04h;
@@ -1842,6 +1859,38 @@ module dcu_bctl #(
   end
   `CCV_ASSERT(bctl_hp_onehot, $onehot(hp_q_cc04h))
 
+  // The fill's tag RMW (DI-25): the ask (mv) rises while the head fill
+  // waits, and clears as dcu_btag takes it (the same decision both make: no
+  // lead names the bank, no relook asks); the read follows (m1), and with
+  // it the fill may be granted (tf, af above). Not granted, the head asks
+  // again; granted, the next head asks once its own write is ready. An ask
+  // is never taken in the cycle after a take, the cycle a granted RMW
+  // writes (btag_rmw_rbw). The set and way are captured while the group is
+  // enabled; at the read they are the head's, as hp moves only on a grant,
+  // and no grant comes in the cycle of a take.
+  logic           mv_q_cc04h, mtk_cc04h;
+  logic [WR-1:0]  mss_q_cc04h;
+  logic [WWY-1:0] mwy_q_cc04h;
+  assign mtk_cc04h = mv_q_cc04h && !xv_q_cc04h && !(|nm_cc01h);
+  assign mhold_cc04h = mtk_cc04h && |(sv_q_cc04h & hd_q_cc04h) && af0_cc04h;
+  logic rm_en_cc04h;
+  assign rm_en_cc04h = rst_r01h || mv_q_cc04h || m1_q_cc04h || af0_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rm_en_cc04h) begin
+      mv_q_cc04h  <= !rst_r01h && (mv_q_cc04h ? !mtk_cc04h : af0_cc04h && !(m1_q_cc04h && tf_cc04h));
+      m1_q_cc04h  <= !rst_r01h && mtk_cc04h;
+      mss_q_cc04h <= hse_cc04h;
+      mwy_q_cc04h <= hwe_cc04h;
+    end
+  end
+  assign mv_cc04h  = mv_q_cc04h;
+  assign ms_cc04h  = mss_q_cc04h;
+  assign mwy_cc04h = mwy_q_cc04h;
+  assign mw_cc04h  = tf_cc04h;
+  `CCV_ASSERT(bctl_rmw_read, !tf_cc04h || m1_q_cc04h)
+  `CCV_ASSERT(bctl_rmw_head, !m1_q_cc04h || (mss_q_cc04h == hse_cc04h && mwy_q_cc04h == hwe_cc04h))
+  `CCV_ASSERT(bctl_rmw_rbw, !(mv_q_cc04h && m1_q_cc04h))
+
   // ---- the outputs ----------------------------------------------------------
   // The SRAM: a new lookup's {set, predicted way}, else the flopped access.
   // The grants are one-hot (at most one of new, fix, re-read, waiter), so the
@@ -1926,8 +1975,11 @@ module dcu_bctl #(
   always_ff @(posedge dcu_core_clk) begin
     if (hw_en_cc04h)
       for (int f = 0; f < NFW; f++)
+        // A cycle its tag RMW's ask waits for dcu_btag's port (a lead or a
+        // relook has it) is not the bank's to bound (DI-25: the free-cycle
+        // priority MA ruled, rev 234; the wait is dcu_tag_rmw_wait's).
         hw_q_cc04h[f] <= (rst_r01h || !(sv_q_cc04h[f] && hd_q_cc04h[f]) || gf_cc04h[f])
-                       ? 6'd0 : hw_q_cc04h[f] + 6'(hw_q_cc04h[f] != 6'h3f);
+                       ? 6'd0 : hw_q_cc04h[f] + 6'(hw_q_cc04h[f] != 6'h3f && !(mv_q_cc04h && !mtk_cc04h));
   end
   always_comb begin
     hw_ok_cc04h = 1'b1;
