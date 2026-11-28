@@ -6,8 +6,8 @@ in custom-cuda-core (and the same name in custom-cuda-complier, unused so far).
 
 ## Now (2026-11-28)
 
-- MIU SLICE 2 ISSUED (MA-37, MA rev 242; MIU tab revs 239-241): miu_rec (8 records, per-lane VA/sent/back/leader; pass named by leader lane; miu_ids keeps {record,L}), per-line rcu data via a free address slot's R2 (no gather buffer), no rcu credit -> drop + re-pass, miu_late (completion, inelig at due+1, fill-notice promise). MA-36 raised: (1) partial active_mask on ccv_miu_rcu_data, AR to agree (RI, TI asked); (2) DI/MI: where corrected data comes from. MI to price MEMOPS_INFLIGHT 4 vs 8 (take 4 if <0.1%). Slices 3-4 (stores/drain, atomics, SPM, walker, kill/discard) still to write.
-- MA-30 grid g4 running detached: scratchpad/g4 (runs.sh, res/, bins def/r5/b9/h7 at 3b020ac5 on g3-wt); cm128priv then cm32priv, R4/R5/R3/R2/B9/cap128/256/512/hit7/hit9. Then table to AR (AR 418).
+- MIU SLICE 2 ISSUED (MA-37, MA rev 242; MIU tab revs 239-241): miu_rec (8 records, per-lane VA/sent/back/leader; pass named by leader lane; miu_ids keeps {record,L}), per-line rcu data via a free address slot's R2 (no gather buffer), no rcu credit -> drop + re-pass, miu_late (completion, inelig at due+1, fill-notice promise). MA-36 raised: (1) partial active_mask on ccv_miu_rcu_data, AR to agree (RI, TI asked); (2) CLOSED by DI-75 (MA rev 243; MIU tab rev 242 ECC paragraph): CE answered once, MIU corrects in R2, corrected data sets back; UE lanes stay sent for the second answer on the same req_id. MI to price MEMOPS_INFLIGHT 4 vs 8 (take 4 if <0.1%). Slices 3-4 (stores/drain, atomics, SPM, walker, kill/discard) still to write.
+- MA-30 grid g4 running detached, 3 at a time: scratchpad/g4 (runs2.sh; hit9 = B9, dropped; res/, bins def/r5/b9/h7 at 3b020ac5 on g3-wt); cm128priv then cm32priv, R4/R5/R3/R2/B9/cap128/256/512/hit7/hit9. Then table to AR (AR 418).
 
 - DI-70 ruled (MA rev 234): tag RFs stay plain 1r1w; lean RMW (one engine a bank, free-cycle read, merge rdata into wdata next cycle, no held word); BE rejected on area (~40k SRAM-bit units a bank). DI's stale relook accepted, plus a same-set RMW control.
 - MI-55 answered (MA rev 235/236): miu_pass partition row added to MIU tab + Translation bullet bound 9 (MIU tab rev 238); no fault check on passes; kind codes MIU-internal, requester's as built, walker 7, one package; budgets arrival 0 on rg/rf/rd/used/me, MI commits rtl/miu/miu_pass.ngd.json with miu_pass (by MA). Snapshot miu-spec.md is stale (rev 238).
@@ -67,7 +67,7 @@ in custom-cuda-core (and the same name in custom-cuda-complier, unused so far).
 
 ## Bookmarks (register revs)
 
-Conventions 20, AR 437, OA 518, IS 201, CP 160, OI 439, RA 164, RI 101, MA 242, DA 136, MI 78, DI 113, TI 611.
+Conventions 20, AR 437, OA 518, IS 201, CP 160, OI 439, RA 164, RI 101, MA 243, DA 136, MI 78, DI 114, TI 611.
 - Sweep 2026-11-28: nothing in Needs MA. OI-225 closed by OI-236 (p1 fix verified; gtw32 hang is RAU/PCA, OI-234, fixed
   by TI-612 CCV_PCA_PLACES=29). Merged with tools/sweep-merge.sh (signs; handles multi-base): infra 41, 126afa13 11,
   3868632d 48, 57eff422 6, 58815650 21, 5e4d6c70 44, 80102643 12, 888218a3 13, 9eb50716 12, c22116ce 15.
