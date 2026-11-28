@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 441, OA 521, IS 201, CP 160, OI 439, RA 164, RI 102,
-MA 248, DA 136, MI 80, DI 115, TI 614.
+MA 249, DA 136, MI 80, DI 115, TI 620.
 
 ## Now
 
@@ -49,8 +49,8 @@ MA 248, DA 136, MI 80, DI 115, TI 614.
     (slice 4, rev 255).
   - MA-42's SPM part closed: st.pred .shared is a held read, then a write,
     with no merge op (slice 5, rev 259).
-  - MA-44 is new, Needs TI: put the A3 credit exception in the
-    ccv_ooe_miu_memop doc.
+  - MA-44 (A3 credit exception in the ccv_ooe_miu_memop doc) CLOSED by
+    TI-619 (9784a202), MA rev 249.
   - Notices sent to TI, MI, AR, OA and DI.
 - MA-38 (posted stores) is open. DI-76 confirmed (1); DI's rsv-dirty fix
   stands on its own (MI-57). It waits on MI's (2), measured at TB latency
@@ -58,13 +58,16 @@ MA 248, DA 136, MI 80, DI 115, TI 614.
 - MA-37 (c): MI is pricing MEMOPS_INFLIGHT 4 vs 8 (take 4 if the difference
   is under 0.1%). MI also owes the model alignment reports for MA-39, MA-41
   and MA-42 (if any is over 0.2%, MA revisits).
-- MA-30 grid (task #16), running in scratchpad/g4/runs3.sh, 2 at a time:
-  - Configs R5, R4, R3, R2, B9, cap128/256/512 and hit7, on cm128priv then
-    cm32priv.
-  - Results go to res/; waiter b50ajn922 waits for ALLDONE in runs3.out. The
+- MA-30 grid (task #16), in scratchpad/g4, 2 runs at a time:
+  - runs3.sh covers cm32priv: R4, R5, R3, R2, B9, cap128/256/512 and hit7.
+  - runs4.sh then reruns cm128priv B9, hit7 and R3. The first b9 and h7
+    builds had failed params regen and were copies of r5, so they were
+    rebuilt by rebuild.sh: b9 needs BASE/HIT/WAKE/CMPL 9/9/15/17; h7
+    overrides BASE's derive to 7, with 7/7/13/15 and Pipe A.
+  - Done on cm128priv: R5, R4, R2, cap128/256/512.
+  - Results go to res/; waiter ben8jyqm2 waits for ALLDONE in runs4.out. The
     table script is scratchpad/g2/tab.py.
   - When done, send the table to AR (AR 418) as a response row plus a notice.
-  - If the scratchpad is gone, rebuild from the g2 brief and rerun.
 
 ## Open work, most urgent first
 
