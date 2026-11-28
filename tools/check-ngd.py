@@ -2799,12 +2799,12 @@ def selftest():
           for m in ("ngd_fx_crgo", "ngd_fx_crgo_other", "ngd_fx_crgo_bypass")}
     for u in cr.values():
         u.measure()
-    ok = cr["ngd_fx_crgo"]
-    expect(ok.cr.get(("a_credit", "a_valid")) == "credit"
-           and ok.cr.get(("b_stall", "b_valid")) == "stall"
-           and not any(k.startswith("NGD-5") for k in keys(ok)),
+    cok = cr["ngd_fx_crgo"]
+    expect(cok.cr.get(("a_credit", "a_valid")) == "credit"
+           and cok.cr.get(("b_stall", "b_valid")) == "stall"
+           and not any(k.startswith("NGD-5") for k in keys(cok)),
            "credit or stall through cr_go to its own valid was refused, or not seen: %s %s"
-           % (ok.cr, findings(ok, none)))
+           % (cok.cr, findings(cok, none)))
     k5 = {k for k in keys(cr["ngd_fx_crgo_other"]) if k.startswith("NGD-5")}
     expect("NGD-5 a_credit>b_valid" in k5,
            "a credit reaching another channel's valid through cr_go passed: %s" % k5)
@@ -2813,8 +2813,8 @@ def selftest():
            "a credit reaching its valid around cr_go passed: %s" % k5)
     sig5 = {"by": "selftest", "date": "2026-11-28", "why": "control"}
     b = Budgets(extra={("ngd_fx_crgo", "a_valid"): dict(sig5, required=0.5)})
-    expect("NGD-5 a_credit>a_valid" in keys(ok, b),
-           "a path through cr_go past its pair of port budgets passed: %s" % findings(ok, b))
+    expect("NGD-5 a_credit>a_valid" in keys(cok, b),
+           "a path through cr_go past its pair of port budgets passed: %s" % findings(cok, b))
     sig = {"by": "selftest", "date": "2026-10-18", "why": "control"}
     b = Budgets(inner={"ngd_fx_thru": dict(sig)})
     expect(not keys(thru, b) and not b.check([thru], thru_mods),
