@@ -9,6 +9,7 @@ in custom-cuda-core (and the same name in custom-cuda-complier, unused so far).
 - DI-70 ruled (MA rev 234): tag RFs stay plain 1r1w; lean RMW (one engine a bank, free-cycle read, merge rdata into wdata next cycle, no held word); BE rejected on area (~40k SRAM-bit units a bank). DI's stale relook accepted, plus a same-set RMW control.
 - MI-55 answered (MA rev 235/236): miu_pass partition row added to MIU tab + Translation bullet bound 9 (MIU tab rev 238); no fault check on passes; kind codes MIU-internal, requester's as built, walker 7, one package; budgets arrival 0 on rg/rf/rd/used/me, MI commits rtl/miu/miu_pass.ngd.json with miu_pass (by MA). Snapshot miu-spec.md is stale (rev 238).
 - DI-71 answered (MA rev 237/238): btag xv/xs/xl arrival 0 (by MA); sign the bank parent's CCV-L23 relook-loop declaration when DI raises it; pointed DI to the DI-70 (1) ruling.
+- DI-72 ruled (MA rev 239): option (1), fill granted only when tag port and bank both free, RMW read and data write at W, tag write at W+1, stale window W..W+1; flood bound via credit loop (held >16 blocks hit FIFO); DI reruns --flood x3. TI-614 (array CG 50%, scan mux +1 level on macro reads): check DCU read paths when TI's landing row comes.
 
 ## Now (2026-11-27 night)
 
@@ -61,7 +62,7 @@ in custom-cuda-core (and the same name in custom-cuda-complier, unused so far).
 
 ## Bookmarks (register revs)
 
-Conventions 20, AR 437, OA 518, IS 201, CP 160, OI 439, RA 164, RI 101, MA 238, DA 136, MI 78, DI 110, TI 609.
+Conventions 20, AR 437, OA 518, IS 201, CP 160, OI 439, RA 164, RI 101, MA 239, DA 136, MI 78, DI 111, TI 610.
 - Sweep 2026-11-28: nothing in Needs MA. OI-225 closed by OI-236 (p1 fix verified; gtw32 hang is RAU/PCA, OI-234, fixed
   by TI-612 CCV_PCA_PLACES=29). Merged with tools/sweep-merge.sh (signs; handles multi-base): infra 41, 126afa13 11,
   3868632d 48, 57eff422 6, 58815650 21, 5e4d6c70 44, 80102643 12, 888218a3 13, 9eb50716 12, c22116ce 15.
