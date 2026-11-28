@@ -112,7 +112,9 @@ The rules, as findings:
          before the edge; write data and mask, CCV_NGD_<SRAM|RF>_DATA_SETUP;
          read data launches at a static D:1 read mux W bits wide over
          CCV_NGD_MACRO_READ_DYN_PCT / 100 (a dynamic mux), plus
-         CCV_NGD_<SRAM|RF>_READ_GUARD. The decode and the mux are measured,
+         CCV_NGD_<SRAM|RF>_READ_GUARD, plus the wrapper's scan injection
+         mux (a 2:1 mux's data input to its output; Daniel, 2026-11-28),
+         which every read path passes. The decode and the muxes are measured,
          synthesised and timed as a unit is, the fanout term included
          (macro_ref()). So a path from a flop, an input at its arrival or
          a macro's output at its launch to a macro's input pin is held to
@@ -124,8 +126,9 @@ The rules, as findings:
          so it is an endpoint as the write address is; the parent's flop
          that takes rdata is the one its read-valid reaches (a lockstep's
          matter, not a depth's; check-skel.sh). A macro's BIST and repair
-         pins (DA rulings TI-474 to TI-476; class "bist") are tied off in
-         mission mode and timed by no one here: BIST insertion times them.
+         pins (DA rulings TI-474 to TI-476; class "bist") and its scan_en
+         (class "dft") are tied off in mission mode and timed by no one
+         here: BIST and scan insertion time them.
   MACRO-3 a BIST broadcast group (DA rulings TI-474 to TI-476): the macro
          instances of a block with the same BIST_GROUP above 0 share one
          BIST broadcast connection, and hold at most
@@ -1221,8 +1224,8 @@ def macro_pins(t):
     for nm, (cell, typ, pin, d) in t.cut.items():
         if not cg.lint.is_macro(src_name(typ)) or is_clock(pin):
             continue
-        if MACRO_PIN_CLASS.get(src_name(typ), {}).get(pin) == "bist":
-            continue      # BIST and repair: tied off in mission mode, timed by no one here
+        if MACRO_PIN_CLASS.get(src_name(typ), {}).get(pin) in UNTIMED:
+            continue      # BIST, repair, DFT: tied off in mission mode, timed by no one here
         (ins if d == "input" else outs)[nm] = "%s.%s" % (cell.lstrip("\\"), pin)
     return ins, outs
 
@@ -1247,23 +1250,33 @@ def macro_pins(t):
 # mux (rep_row_en, rep_row), on an SRAM the spare column's too (rep_col_en,
 # rep_col). They are class "bist": tied off at the block's top wrapper until
 # BIST insertion, static in mission mode, and not timed here (macro_contract
-# holds every macro to the full set).
+# holds every macro to the full set). scan_en (Daniel, 2026-11-28) is class
+# "dft", untimed the same way: tied off with them, static in mission mode.
+# The rdata launch pays the 2:1 mux it selects (scan injection), measured:
+#   rdata launch   ... + scanmux, a 2:1 mux's data input to its output
 MACRO_PIN_CLASS = {
     "ccv_common_sram_1rw": {"addr": "addr", "ce": "addr", "we": "addr", "wdata": "data",
                             "bist_en": "bist", "bist_ce": "bist", "bist_we": "bist",
                             "bist_addr": "bist", "bist_wdata": "bist", "rep_row_en": "bist",
-                            "rep_row": "bist", "rep_col_en": "bist", "rep_col": "bist"},
+                            "rep_row": "bist", "rep_col_en": "bist", "rep_col": "bist",
+                            "scan_en": "dft"},
     "ccv_common_rf_1r1w": {"raddr": "addr", "re": "addr", "waddr": "addr", "we": "addr",
                            "wdata": "data",
                            "bist_en": "bist", "bist_re": "bist", "bist_raddr": "bist",
                            "bist_we": "bist", "bist_waddr": "bist", "bist_wdata": "bist",
-                           "rep_row_en": "bist", "rep_row": "bist"},
+                           "rep_row_en": "bist", "rep_row": "bist", "scan_en": "dft"},
     "ccv_common_rf_1r1w_be": {"raddr": "addr", "re": "addr", "waddr": "addr", "we": "addr",
                               "wdata": "data", "wmask": "data",
                               "bist_en": "bist", "bist_re": "bist", "bist_raddr": "bist",
                               "bist_we": "bist", "bist_waddr": "bist", "bist_wdata": "bist",
-                              "bist_wmask": "bist", "rep_row_en": "bist", "rep_row": "bist"},
+                              "bist_wmask": "bist", "rep_row_en": "bist", "rep_row": "bist",
+                              "scan_en": "dft"},
 }
+# The untimed classes: "bist" (BIST and repair) and "dft" (scan_en, the
+# wrapper's scan flops' gate and its rdata injection mux; Daniel,
+# 2026-11-28), both tied off at the block's top wrapper (params/bist.json).
+UNTIMED = ("bist", "dft")
+MACRO_DFT_PINS = ("scan_en",)
 MACRO_REPAIR_PINS = ("rep_row_en", "rep_row")
 MACRO_COL_REPAIR_PINS = ("rep_col_en", "rep_col")
 MACRO_KIND = {"ccv_common_sram_1rw": "SRAM", "ccv_common_rf_1r1w": "RF",
@@ -1286,6 +1299,9 @@ MACRO_REF_SV = """
 module ngd_ref_dec #(parameter int D = 2, localparam int AW = $clog2(D))
   (input logic [AW-1:0] a, output logic [D-1:0] y);
   always_comb for (int i = 0; i < D; i++) y[i] = a == AW'(i);
+endmodule
+module ngd_ref_mux2 (input logic a, input logic b, input logic s, output logic y);
+  assign y = s ? b : a;
 endmodule
 module ngd_ref_muxw #(parameter int W = 1, parameter int D = 2, localparam int AW = $clog2(D))
   (input logic [W*D-1:0] d, input logic [AW-1:0] s, output logic [W-1:0] y);
@@ -1707,6 +1723,22 @@ def macro_ref(what, w, d):
     to output, the better of ABC's two maps, as a critical input's is
     (map_and_time); "muxw", the mux synthesised whole, is the selftest's
     check on the slice."""
+    if what == "scanmux":
+        # The wrapper's scan injection mux (Daniel, 2026-11-28): rdata's
+        # data input to its output through one 2:1 mux, the select static
+        # (scan_en, tied off), so a bit's own path, whatever W.
+        key = ("scanmux", 1, 2)
+        if key not in _macro_ref:
+            name = "macro_ref/scanmux"
+            work = os.path.join(BUILD, name)
+            os.makedirs(work, exist_ok=True)
+            sv = os.path.join(work, "ref.sv")
+            open(sv, "w").write(MACRO_REF_SV)
+            work, jf = synth(name, "ngd_ref_mux2", [os.path.relpath(sv, ROOT)])
+            t = map_and_time(work, jf, keep=True)
+            _macro_ref[key] = min(max(v for (i, o), v in x.io.items() if base(i) == "a")
+                                  for x in (t, t._r))
+        return _macro_ref[key]
     key = (what, 1 if what == "dec" else w, d)
     if key not in _macro_ref:
         name = "macro_ref/%s_w%d_d%d" % key
@@ -1729,7 +1761,8 @@ def macro_timing(typ, w, d):
     k = MACRO_KIND[typ]
     return ({"addr": macro_ref("dec", 1, d) + macro_knob(k, "ADDR_MARGIN"),
              "data": macro_knob(k, "DATA_SETUP")},
-            macro_ref("mux", w, d) / macro_dyn() + macro_knob(k, "READ_GUARD"))
+            macro_ref("mux", w, d) / macro_dyn() + macro_knob(k, "READ_GUARD")
+            + macro_ref("scanmux", 1, 2))
 
 
 def macro_pin_times(t):
@@ -1744,15 +1777,15 @@ def macro_pin_times(t):
         k = MACRO_KIND[mac]
         if dr != "input":
             out[nm] = (launch, "launches at %.1f NGD (a %d-word %d-bit read mux, %.1f static, / %g + %g "
-                       "guard)" % (launch, d, w, macro_ref("mux", w, d), macro_dyn(),
-                          macro_knob(k, "READ_GUARD")))
+                       "guard + %.1f scan mux)" % (launch, d, w, macro_ref("mux", w, d), macro_dyn(),
+                          macro_knob(k, "READ_GUARD"), macro_ref("scanmux", 1, 2)))
             continue
         cls = MACRO_PIN_CLASS[mac].get(pin)
         if cls is None:
             raise SystemExit("check-ngd: %s pin %s has no timing class (MACRO_PIN_CLASS)"
                              % (mac, pin))
-        if cls == "bist":
-            continue      # tied off in mission mode; BIST insertion times it
+        if cls in UNTIMED:
+            continue      # tied off in mission mode; BIST or scan insertion times it
         why = ("one-hot decode of %d words %.1f + %g margin" % (d, macro_ref("dec", 1, d),
                                                                 macro_knob(k, "ADDR_MARGIN"))
                if cls == "addr" else "%s data setup" % k)
@@ -3515,7 +3548,8 @@ def macro_unit(name, **params):
     names them (cg.macro_files())."""
     return Unit({"name": name, "module": "sram_fx", "files": [MACRO_FX], "params": params,
                  "reset": "rst",
-                 "blackbox": {os.path.basename(f)[:-3]: f for f in cg.macro_files()}},
+                 "blackbox": {os.path.basename(f)[:-3]: f
+                              for f in cg.macro_files() + [cg.ARRAY_CG_FILE]}},
                 "selftest")
 
 
@@ -3576,7 +3610,7 @@ def macro_selftest(expect):
     # The block's array efficiency (Daniel, 2026-11-17): a block of two
     # sram_fx counts each instance's macros, four in all.
     line, _ = block_check("fx_mac", "ngd_fx_blk_mac", [MACRO_FX, MACRO_FX_BLK],
-                          cg.macro_files(), none, [ok])
+                          cg.macro_files() + [cg.ARRAY_CG_FILE], none, [ok])
     want = macro_efficiency_text(list(ok.t.macros.values()) * 2)
     expect(want in line and "4 macro(s)" in want, "the block line does not give its array "
            "efficiency, %r: %s" % (want, line))
@@ -3596,7 +3630,7 @@ def macro_ports(typ):
             } - {"clk"}
 
 
-def macro_contract(ports_of=None, col_bytes=None):
+def macro_contract(ports_of=None, col_bytes=None, scan_src=None):
     """Failures of the macro contract: every macro lint lists has its pins'
     timing (MACRO_PIN_CLASS), every input pin of its view a class; and only
     a register file has a byte mask, the _be one (Daniel, 2026-11-17): an
@@ -3622,7 +3656,8 @@ def macro_contract(ports_of=None, col_bytes=None):
         # whole interface, a bist_ twin of every functional input; the
         # spare row's mux; an SRAM's spare column's (column repair over
         # CCV_MACRO_COL_REPAIR_BYTES; no register file is that large).
-        func = {p for p in ports if not p.startswith(("bist_", "rep_"))}
+        func = {p for p in ports if not p.startswith(("bist_", "rep_"))
+                and p not in MACRO_DFT_PINS}
         want = {"bist_en"} | {"bist_" + p for p in func} | set(MACRO_REPAIR_PINS) | (
             set(MACRO_COL_REPAIR_PINS) if MACRO_KIND.get(typ) == "SRAM" else set())
         lack = want - ports
@@ -3631,6 +3666,17 @@ def macro_contract(ports_of=None, col_bytes=None):
                        "interface, and it has its spare row%s (DA rulings TI-474 to TI-476)"
                        % (typ, ", ".join(sorted(lack)), " and column" if
                           MACRO_KIND.get(typ) == "SRAM" else ""))
+        # Scan around the array (Daniel, 2026-11-28): scan_en, the shadow and
+        # injection flops (ccv_common_array_scan), and rdata muxed from them.
+        body = scan_src(typ) if scan_src else cg.lint.strip_comments(
+            open(os.path.join(ROOT, "rtl", "macro", typ + ".sv")).read())
+        if "scan_en" not in ports:
+            out.append("%s lacks its scan_en: a macro wrapper keeps scan coverage around its "
+                       "array (Daniel, 2026-11-28)" % typ)
+        if not re.search(r"\bccv_common_array_scan\b", body) or \
+                not re.search(r"assign\s+rdata\s*=\s*scan_en\s*\?\s*inj_q\s*:", body):
+            out.append("%s has no scan flops, or its rdata is not muxed from them under "
+                       "scan_en (ccv_common_array_scan; Daniel, 2026-11-28)" % typ)
         if MACRO_KIND.get(typ) == "SRAM":
             src = open(os.path.join(ROOT, "rtl", "macro", typ + ".sv")).read()
             m = re.search(r"COL_REPAIR_BYTES\s*=\s*(\d+)", src)
@@ -3694,6 +3740,15 @@ def macro_contract_selftest(expect):
                                                                          else set()))
         expect(any(x.startswith(typ + " lacks BIST or repair pin(s) " + pin) for x in f),
                "%s without %s passed the macro contract: %s" % (typ, pin, f))
+    # Scan around the array (Daniel, 2026-11-28): a view without scan_en, and
+    # one whose rdata skips the injection mux, each fail.
+    f = macro_contract(lambda t: macro_ports(t) - {"scan_en"})
+    expect(sum("lacks its scan_en" in x for x in f) == 3,
+           "a macro view without scan_en passed the macro contract: %s" % f)
+    f = macro_contract(scan_src=lambda t: cg.lint.strip_comments(open(os.path.join(
+        ROOT, "rtl", "macro", t + ".sv")).read()).replace("scan_en ? inj_q : rdata_q", "rdata_q"))
+    expect(sum("has no scan flops, or its rdata is not muxed" in x for x in f) == 3,
+           "a macro view whose rdata skips the scan injection mux passed: %s" % f)
     f = macro_contract(col_bytes=4096)
     expect(any("is not CCV_MACRO_COL_REPAIR_BYTES" in x for x in f),
            "an SRAM view's column-repair bound off the parameter passed: %s" % f)
@@ -3714,10 +3769,11 @@ def macro_pin_selftest(expect, ok, none):
         a = macro_ref("dec", 1, d) + macro_knob(kind, "ADDR_MARGIN")
         for pin, cls in MACRO_PIN_CLASS[{"SRAM": "ccv_common_sram_1rw",
                                          "RF": "ccv_common_rf_1r1w_be"}[kind]].items():
-            if cls != "bist":     # tied off (the fixture leaves them off), untimed
+            if cls not in UNTIMED:     # tied off (the fixture leaves them off), untimed
                 want["%s.%s" % (cell, pin)] = a if cls == "addr" else macro_knob(kind,
                                                                                   "DATA_SETUP")
-        want[cell + ".rdata"] = macro_ref("mux", w, d) / macro_dyn() + macro_knob(kind, "READ_GUARD")
+        want[cell + ".rdata"] = (macro_ref("mux", w, d) / macro_dyn() +
+                                 macro_knob(kind, "READ_GUARD") + macro_ref("scanmux", 1, 2))
     expect(set(by) == set(want) and all(abs(by[n] - want[n]) < EPS for n in want),
            "sram_fx's macro pin times are not the knobs' and references': %s, want %s"
            % (sorted(by.items()), sorted(want.items())))

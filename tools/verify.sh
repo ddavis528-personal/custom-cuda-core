@@ -463,7 +463,8 @@ job_vlint() {
                 rtl/if/ccv_common_chk_credit.sv:CCV_TRACE rtl/if/ccv_common_chk_atomic.sv: \
                 rtl/if/ccv_common_chk_lockstep.sv: rtl/if/ccv_common_chk_lockstep.sv:CCV_TRACE \
                 rtl/if/ccv_common_chk_binding.sv: rtl/if/ccv_common_chk_outstanding.sv: rtl/if/ccv_common_chk_notice.sv: \
-                rtl/if/ccv_common_chk_wake.sv: rtl/clk/ccv_common_clk.sv: \
+                rtl/if/ccv_common_chk_wake.sv: rtl/clk/ccv_common_clk.sv: rtl/clk/ccv_common_array_cg.sv: \
+                rtl/common/ccv_common_array_scan.sv: \
                 rtl/macro/ccv_common_sram_1rw.sv: rtl/macro/ccv_common_rf_1r1w.sv: \
                 rtl/macro/ccv_common_rf_1r1w_be.sv: rtl/common/ccv_common_secded_enc.sv: \
                 rtl/common/ccv_common_secded_syn.sv: rtl/common/ccv_common_secded_fix.sv: \
@@ -474,7 +475,7 @@ job_vlint() {
       [ "$top" = "ccv_assert_smoke" ] && top=dut
       if ! verilator --lint-only --assert -Wall -Wno-DECLFILENAME \
            -Wno-TIMESCALEMOD ${def:+-D$def} \
-           -Irtl/include -Irtl/generated --top-module "$top" \
+           -Irtl/include -Irtl/generated --top-module "$top" -y rtl/common \
            rtl/ccv_assert_pkg.sv $(python3 tools/ccv_ctech.py) "$f" >/tmp/vlint.$$ 2>&1; then
         echo "  $f${def:+ (+$def)}:"; sed 's/^/    /' /tmp/vlint.$$ | head -12; vfail=1
       fi
