@@ -2685,9 +2685,14 @@ done
 # memops in flight (DA rev 136) completed vadd4's one MLC miss before RAU
 # demotes it under the stubs too, as the MIU model already did (MI-4 (A)(4)):
 # no drain forms there under any implementation set.
+# At OA 519's CCV_DEMOTION_THRESHOLD_MLC of 75 spmbank demotes after its 19
+# requests are home (orphan=0), so its drain runs at the old 50 through the
+# OOE model's CSR stand-in: the threshold only places the demotion, and the
+# check still asks every orphan home before the warp is ready.
 sborph=19
+CCV_OOE_CONFIG=demote_mlc_miss=50 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/spmbank/oracle.jsonl >"$B/kernel_spmbank_drain.log" 2>&1
 w=$(ok "$B/kernel_stall_swap.log" bulk_discard=1 replay=1 orphan=1 ready=1 l1_hit=1 provisional=0)
-w2=$(ok "$B/kernel_spmbank_swap.log" bulk_discard=1 orphan=$sborph ready=1 restored=1)
+w2=$(ok "$B/kernel_spmbank_drain.log" bulk_discard=1 orphan=$sborph ready=1 restored=1)
 if [ -z "$w$w2" ]; then
   say "replay drain: loads replayed, orphans home, then restored" "PASS (stall's replay hits and orphan home; spmbank's $sborph orphans home, then ready)"
 else
