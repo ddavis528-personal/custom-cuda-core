@@ -14,9 +14,11 @@
 //            (CG-5) within CCV_NGD_CG_EN NGD (CG-2), as every clock gate's;
 //            its DCGE, the share of its enabled edges on which a macro it
 //            clocks has work (an access, or an SRAM read's data edge), is
-//            held to CCV_DCGE_ARRAY_MIN_PCT (50) in the idle, medium and
-//            high scenarios, not the 75 a flop gate's is. No 8-flop
-//            minimum: it clocks macros, not flops. tools/check-cg.py.
+//            held in the idle, medium and high scenarios to a floor by its
+//            fanout k, the macro clk pins it drives: 75 - 25 (k - 1) / 7
+//            percent up to k = 8, CCV_DCGE_ARRAY_MIN_PCT (50) from there
+//            (DA 2026-11-28, TI-615). No 8-flop minimum: it clocks macros,
+//            not flops. tools/check-cg.py.
 //   test_en  the scan override: gclk runs whenever it is set. It goes to
 //            the cell's own test-enable pin, as scan expects (the cell ORs
 //            it ahead of its latch), so there is no logic here at all. A

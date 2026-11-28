@@ -229,8 +229,10 @@ with the number of arrays. So every macro's `clk` is the `gclk` of a
 It is the ICG and nothing else, so it needs no proofs of its own:
 `check-ctech.sh`'s glitch checks are the cell's. Its enable's DCGE, the
 share of its delivered edges on which a macro it clocks has work, is held
-to `CCV_DCGE_ARRAY_MIN_PCT` = 50 in the idle, medium and high scenarios by
-`check-cg`, which also fails a gate closed on an edge a macro needs.
+in the idle, medium and high scenarios by `check-cg` to a floor by its
+fanout k: 75 - 25 (k - 1) / 7 percent up to k = 8, `CCV_DCGE_ARRAY_MIN_PCT`
+= 50 from there (DA 2026-11-28, TI-615; MACRO-4 in
+`docs/rtl-coding-style.md`). `check-cg` also fails a gate closed on an edge a macro needs.
 
 ## Proved: the gate, as it switches
 

@@ -31,7 +31,9 @@ The rules are docs/rtl-coding-style.md, "Local clock gating":
   MACRO-4 array clock gates (Daniel, 2026-11-28): every hard macro's clk is
         the gclk of a ccv_common_array_cg of its module, whose enable is held
         as an ICG's (CG-2, CG-5) and whose DCGE, its delivered edges on which
-        a macro it clocks has work, to CCV_DCGE_ARRAY_MIN_PCT; a gate closed
+        a macro it clocks has work, to its fanout floor, 75 - 25 (k - 1) / 7
+        percent for k macros up to 8, CCV_DCGE_ARRAY_MIN_PCT (50) from there
+        (DA 2026-11-28, TI-615); a gate closed
         on an edge a macro needs fails. rtl/array-cg-ratchet.json, which
         only shrinks, holds the instances that stood. Each block's array
         metrics are reported (fanout, ungated load, activity), not enforced.
@@ -187,11 +189,13 @@ DFT_PINS = frozenset(("scan_en", "test_en"))
 # library where it gives both; neither view's library has a macro, so 0.1
 # is a PLACEHOLDER until the target library's macros are in (Q-48).
 ARRAY_C = 0.1
-# Either enforcement is a one-line change, each with its fixtures in the
-# selftest: (a) a DCGE floor by fanout, 75% for a gate clocking one macro and
-# CCV_DCGE_ARRAY_MIN_PCT for two or more; (b) a ceiling on a block's ungated
-# array clock load, (gates + ungated macros) / macros.
-ENFORCE_ARRAY_FANOUT_FLOOR = False
+# Two enforcements were written for Daniel to choose from, each with its
+# fixtures in the selftest: (a) a DCGE floor by fanout, ON (DA 2026-11-28,
+# TI-615): a gate clocking k macros keeps floor(k) = 75 - 25 (k - 1) / 7
+# percent for 1 <= k <= 8, CCV_DCGE_ARRAY_MIN_PCT (50) from 8 on; off, the
+# flat 50; (b) a ceiling on a block's ungated array clock load, (gates +
+# ungated macros) / macros, OFF: the ratio and A stay report only.
+ENFORCE_ARRAY_FANOUT_FLOOR = True
 ENFORCE_ARRAY_LOAD_RATIO = False
 ARRAY_LOAD_RATIO_MAX = 0.5
 # A repeater's control pulses and its flopped reset, by register name
@@ -1837,12 +1841,17 @@ def array_fanout(nl):
 
 
 def array_floor(fanout):
-    """An array gate's DCGE floor: CCV_DCGE_ARRAY_MIN_PCT (Daniel,
-    2026-11-28); with ENFORCE_ARRAY_FANOUT_FLOOR, a gate clocking one macro
-    keeps a flop gate's CCV_DCGE_MIN_PCT, as it saves no more than one."""
-    if ENFORCE_ARRAY_FANOUT_FLOOR and fanout <= 1:
-        return DCGE_MIN
-    return DCGE_ARRAY_MIN
+    """An array gate's DCGE floor (DA 2026-11-28, TI-615): with
+    ENFORCE_ARRAY_FANOUT_FLOOR, for a gate clocking k macro clk pins,
+    floor(k) = CCV_DCGE_MIN_PCT - (CCV_DCGE_MIN_PCT - CCV_DCGE_ARRAY_MIN_PCT)
+    (k - 1) / 7, i.e. 75 - 25 (k - 1) / 7, for 1 <= k <= 8, and
+    CCV_DCGE_ARRAY_MIN_PCT (50) from 8 on: one macro's gate saves no more
+    than a flop gate does, so it is held as one; each more it clocks earns
+    it slack. Without it, the flat CCV_DCGE_ARRAY_MIN_PCT."""
+    if not ENFORCE_ARRAY_FANOUT_FLOOR:
+        return DCGE_ARRAY_MIN
+    k = min(max(int(fanout), 1), 8)
+    return DCGE_MIN - (DCGE_MIN - DCGE_ARRAY_MIN) * (k - 1) / 7.0
 
 
 def array_gate_findings(u, floor=None):
@@ -1869,7 +1878,7 @@ def array_gate_findings(u, floor=None):
             v = 100.0 * use / en
             if v < fl:
                 f = Finding("CG-3", u.module, {c}, "array gate %s's macros (%s) have work on "
-                            "%.0f%% of its %d enabled edges in %s, under %g%%"
+                            "%.1f%% of its %d enabled edges in %s, under its floor %.2f%%"
                             % (c, ", ".join(fan[c]) or "none", v, en, sc, fl), u.name)
                 f.scenario, f.pct, f.enable = sc, v, c
                 out.append(f)
@@ -4284,23 +4293,28 @@ def array_selftest(expect, ok):
     # The floor at its edge, the fanout floor and the load ceiling, on
     # numbers a bench would give (one gate, of 1 or 2 macros).
     def fake(pct, nmac):
+        # pct in thousandths of a percent's tenth: 1000 enabled edges.
         g = types.SimpleNamespace(
             array_gates=[("u_acg", 1, 2)],
             macros=[("u_m%d" % i, "ccv_common_rf_1r1w", 2, {}) for i in range(nmac)])
         return types.SimpleNamespace(nl=g, module="fx", name="fx", data={
-            sc: {"acg": {"u_acg": [100, pct, 0]}, "mac": {}, "cycles": 100}
-            for sc in SCENARIOS})
-    got = {p: [x.rule for x in array_gate_findings(fake(p, 2))] for p in (49, 50)}
-    expect(got == {49: ["CG-3"], 50: []}, "an array gate at 49%% / 50%% DCGE: %s" % got)
+            sc: {"acg": {"u_acg": [1000, int(round(pct * 10)), 0]}, "mac": {},
+                 "cycles": 1000} for sc in SCENARIOS})
+    # The fanout floor (DA 2026-11-28, TI-615), on: floor(k) = 75 - 25 (k - 1)
+    # / 7 up to 8 macro clk pins, 50 from there.
+    cases = ((1, 74, 1), (1, 75, 0), (4, 64, 1), (4, 64.3, 0), (8, 50, 0), (12, 50, 0),
+             (12, 49, 1), (2, 71.4, 1), (2, 71.5, 0))
+    got = [(k, p, len(array_gate_findings(fake(p, k)))) for k, p, _ in cases]
+    expect(got == list(cases) and abs(array_floor(2) - 75 + 25 / 7.0) < 1e-9 and
+           array_floor(100) == DCGE_ARRAY_MIN,
+           "the fanout floor (k: pct -> findings) %s, want %s" % (got, list(cases)))
     global ENFORCE_ARRAY_FANOUT_FLOOR, ENFORCE_ARRAY_LOAD_RATIO
-    off = [len(array_gate_findings(fake(60, k))) for k in (1, 2)]
-    ENFORCE_ARRAY_FANOUT_FLOOR = True
+    ENFORCE_ARRAY_FANOUT_FLOOR = False
     try:
-        on = [len(array_gate_findings(fake(60, k))) for k in (1, 2)]
+        off = [len(array_gate_findings(fake(p, k))) for k, p in ((1, 60), (1, 49), (12, 50))]
     finally:
-        ENFORCE_ARRAY_FANOUT_FLOOR = False
-    expect(off == [0, 0] and on == [1, 0], "the fanout floor (75%% at fanout 1, 50%% at 2): "
-           "off %s, on %s" % (off, on))
+        ENFORCE_ARRAY_FANOUT_FLOOR = True
+    expect(off == [0, 1, 0], "the flat 50%% floor with the fanout floor off: %s" % off)
     items = {"fx": [((4, [("u_acg", 1, 1.0)], [("u_m1", 0.5), ("u_m2", 0.5), ("u_m3", 0.5)]),
                      1)]}
     m, lines, offf = array_metrics(items)

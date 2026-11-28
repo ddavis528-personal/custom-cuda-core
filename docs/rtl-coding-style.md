@@ -1007,8 +1007,9 @@ end
 - **An array clock gate** (`ccv_common_array_cg`, MACRO-4; Daniel,
   2026-11-28) is held as an ICG: CG-2 and CG-5 on its `en`. Its DCGE is the
   share of the edges it delivers on which a macro it clocks has work (an
-  access sampled, or an SRAM read's data edge), at least
-  `CCV_DCGE_ARRAY_MIN_PCT` = 50% in each scenario; it has no 8-flop
+  access sampled, or an SRAM read's data edge), at least its fanout floor
+  in each scenario (MACRO-4: from 75% for a gate of one macro down to
+  `CCV_DCGE_ARRAY_MIN_PCT` = 50% for eight or more); it has no 8-flop
   minimum, since it clocks macros. A gate closed on an edge one of its
   macros needs drops the access: MACRO-4 fails it.
 - **CG-4, coverage.** Every flop is in a clock gate, or, clocked every
@@ -2011,17 +2012,28 @@ budgets.
 **Array clock gates: MACRO-4** (`tools/check-cg.py`; Daniel, 2026-11-28).
 Every macro instance's `clk` is the `gclk` of a `ccv_common_array_cg`
 (`rtl/clk/`) in the same module; one gate may clock several macros. The
-gate's enable is held as any ICG's (CG-2, CG-5), its DCGE to
-`CCV_DCGE_ARRAY_MIN_PCT` = 50% (see *Local clock gating*), its `test_en`
-a DFT pin tied off at the block top. A unit names the gate under
+gate's enable is held as any ICG's (CG-2, CG-5), its `test_en` a DFT pin
+tied off at the block top, and its DCGE, in each of the idle, medium and
+high scenarios, to a floor set by its fanout k, the number of macro `clk`
+pins its `gclk` drives (DA 2026-11-28 (TI-615)):
+
+    floor(k) = 75 - 25 (k - 1) / 7 percent, for 1 <= k <= 8
+    floor(k) = 50 percent (CCV_DCGE_ARRAY_MIN_PCT), for k >= 8
+
+so k = 1: 75 (a gate of one macro saves no more than a flop gate, and is
+held as one), k = 2: 71.43, k = 4: 64.29, k = 8 and more: 50. In
+`tools/check-cg.py` that is `array_floor()`, under
+`ENFORCE_ARRAY_FANOUT_FLOOR` (on); off, the floor is a flat 50. A unit names the gate under
 `"blackbox"`, as it does the ICG. The instances that broke the rule when it
 was made sit on `rtl/array-cg-ratchet.json` (DCU's `dcu_btag`: `g_rf[0].u_rf`,
 `g_rf[1].u_rf`), which only shrinks: an entry outside its baseline, and one
 that now passes, fail. Controls (`--selftest-macro`): `sram_fx` with both
 macros on one gate passes, at 100%; on the raw clock (`ACG` 0) both fail;
-the gate always open (`ACG` 2) fails CG-3 in idle; a gate at 49% fails and
-at 50% passes; the ratchet's listed, unlisted, out-of-baseline and stale
-entries.
+the gate always open (`ACG` 2) fails CG-3 in idle; the fanout floor at its
+edges, k = 1 at 74% failing and 75% passing, k = 4 at 64% failing and 64.3%
+passing, k = 8 at 50% passing, k = 12 at 50% passing and 49% failing (and,
+with it off, the flat 50%); the ratchet's listed, unlisted, out-of-baseline
+and stale entries.
 
 **Array clock metrics** (report only; Daniel is choosing what to enforce).
 check-cg prints one line a block, summed over its parts as the 2% is (by
@@ -2031,12 +2043,11 @@ ungated macros) / arrays, and an activity factor A = (c x gates + sum_i
 k_i (1 - DCGE_i)) / arrays, k_i gate i's fanout, an ungated macro counted
 as an always-open gate of one whose DCGE is its use, each DCGE its worst
 scenario's. c, an ICG's clock pin load over a macro's, is 0.1, a
-placeholder until the target library (Q-48) gives both. Two enforcements
-are written and off, each a one-line change in `tools/check-cg.py` with
-its fixture already in the selftest: a DCGE floor by fanout
-(`ENFORCE_ARRAY_FANOUT_FLOOR`: 75% for a gate of one macro, 50% for two or
-more) and a ceiling on the load ratio (`ENFORCE_ARRAY_LOAD_RATIO`,
-`ARRAY_LOAD_RATIO_MAX`).
+placeholder until the target library (Q-48) gives both. The load ratio and
+A are report only (DA 2026-11-28 (TI-615)): their ceiling is written and
+off, a one-line change in `tools/check-cg.py` with its fixture already in
+the selftest (`ENFORCE_ARRAY_LOAD_RATIO`, `ARRAY_LOAD_RATIO_MAX`); the
+fanout floor above is the one enforced.
 
 **Clock gating** (`tools/check-cg.py`). The macro's storage is not flops: it
 counts in neither the module's flop total, its 2% allowance, the block's,
