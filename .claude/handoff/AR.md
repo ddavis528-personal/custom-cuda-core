@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 437 .712710 (tab rev 442).
-  - **The next AR row inserts after .712710**, labelled AR 438.
+  - Latest row: AR 438 .714588 (tab rev 443).
+  - **The next AR row inserts after .714588**, labelled AR 439.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 438, TI 620, OA 521, OI 439, IS 201,
-  RA 164, RI 102, CP 160, MA 251, DA 136, Conventions 20, MI 77, DI 108
+- **Bookmarks** (revs read through): AR 439, TI 620, OA 521, OI 439, IS 201,
+  RA 164, RI 102, CP 160, MA 252, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -119,6 +119,12 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 438 .714588 (tab rev 443; MA rung):** MA-45 (crossed with 437):
+  the 16 B/cycle target is a core's (Daniel), on the class as TI built it,
+  not one warp alone; PF-55 is AR's and now records MA-45 (8 in-flight
+  records bind first; option 1 = run a single-line memop from its id,
+  no record, entry freed at acceptance, bounded by 160 ids). MA prices it
+  after f7faa801 merges; Daniel decides; slice change only after.
 - **AR 437 .712710 (tab rev 442; TI, MA rung):** TI-624 (1) agreed: links
   refuse REG at a flopped sender (REG_LATE or COMB). (3) csr_req
   {addr, wdata, we} confirmed; csr_rsp is {rdata, done} (done bit 0) per
