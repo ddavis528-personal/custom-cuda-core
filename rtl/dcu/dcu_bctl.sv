@@ -632,15 +632,18 @@ module dcu_bctl #(
   assign sk2_cc04h = skw_cc04h & {WAYS{kw2_q_cc04h}};                 // any lookup
   assign sk1_cc04h = (skw_cc04h & {WAYS{kw1_q_cc04h}}) |              // a loser or re-read
                      ((WAYS'(1) << wfw_q_cc04h) & {WAYS{gfa_q_cc04h && set_q_cc04h == wfs_q_cc04h}});
-  logic dst_cc04h;
-  assign dst_cc04h = !NOSTALE && hit_cc04h &&
-                     (|(way_cc04h & sk2_cc04h) || ((lq_q_cc04h || mpr_cc04h) && |(way_cc04h & sk1_cc04h)));
+  // mst: stale were it read after D2 (a loser, a re-read); m2st: stale for
+  // a granted lookup too. A re-read is a granted hit, so it is stale on mst.
+  logic mst_cc04h, m2st_cc04h, dst_cc04h;
+  assign mst_cc04h  = !NOSTALE && |(way_cc04h & (sk1_cc04h | sk2_cc04h));
+  assign m2st_cc04h = !NOSTALE && |(way_cc04h & sk2_cc04h);
+  assign dst_cc04h = hit_cc04h && (lq_q_cc04h ? mst_cc04h : m2st_cc04h || (mpr_cc04h && mst_cc04h));
   logic mp_cc04h;                     // the re-read: not for a stale lookup, which waits
-  assign mp_cc04h = mpr_cc04h && !dst_cc04h;
+  assign mp_cc04h = mpr_cc04h && !mst_cc04h;
   logic wst_cc04h;                    // a granted lookup gone stale: it waits as a loser
   assign wst_cc04h = wn_q_cc04h && dst_cc04h;
   logic lh_cc04h;                     // the loser that hit, the bypass's
-  assign lh_cc04h = lq_q_cc04h && hit_cc04h && !dst_cc04h;
+  assign lh_cc04h = lq_q_cc04h && hit_cc04h && !mst_cc04h;
   logic lhs_cc04h;                    // a stale lookup to the hit FIFO
   assign lhs_cc04h = (lq_q_cc04h && hit_cc04h && dst_cc04h) || wst_cc04h;
   // The head is stale (it waits for its relook); the loser written next is.
@@ -734,6 +737,15 @@ module dcu_bctl #(
   // waiter's access; a granted lookup's hit at D2 (a mispredict's re-read
   // reads from its own flops); a miss dcu_mshr placed, its D2 lookup's or
   // its retry's (one outcome a bank a cycle).
+  // The queue's pointers and count before this cycle's waiter grant (a
+  // relook's miss pops the head; the loser written last cycle pushes):
+  // granted, the head pops, or with none queued the loser goes, unpushed.
+  logic [WQ-1:0] qhx_cc04h, qh1x_cc04h, qtp_cc04h;
+  logic [WQ:0]   qnb_cc04h;
+  assign qhx_cc04h  = qh_q_cc04h + WQ'(x4m_cc04h);
+  assign qh1x_cc04h = qh_q_cc04h + WQ'(1) + WQ'(x4m_cc04h);
+  assign qtp_cc04h  = qt_q_cc04h + WQ'(pq_q_cc04h);
+  assign qnb_cc04h  = qn_q_cc04h + (WQ+1)'(pq_q_cc04h) - (WQ+1)'(x4m_cc04h);
   logic e1_cc04h;
   assign e1_cc04h = gq_q_cc04h || (wn_q_cc04h && hit_cc04h && !dst_cc04h);
   logic e2_cc04h;
@@ -796,9 +808,10 @@ module dcu_bctl #(
       lq_q_cc04h <= v_cc03h && !gn_q_cc04h && !drop_q_cc03h;
       pq_q_cc04h <= (lh_cc04h && !popl_cc04h) || lhs_cc04h;
       ps_q_cc04h <= lhs_cc04h;
-      qh_q_cc04h <= qh_q_cc04h + WQ'(popq_cc04h) + WQ'(x4m_cc04h);
-      qt_q_cc04h <= qt_q_cc04h + WQ'(push_cc04h);
-      qn_q_cc04h <= qn_q_cc04h + (WQ+1)'(push_cc04h) - (WQ+1)'(popq_cc04h) - (WQ+1)'(x4m_cc04h);
+      // The waiter's grant (tq) comes late: it picks between sums from flops.
+      qh_q_cc04h <= tq_cc04h && qne_cc04h ? qh1x_cc04h : qhx_cc04h;
+      qt_q_cc04h <= tq_cc04h && !qne_cc04h ? qt_q_cc04h : qtp_cc04h;
+      qn_q_cc04h <= tq_cc04h ? (qne_cc04h ? qnb_cc04h - 1'b1 : '0) : qnb_cc04h;
       ts_q_cc04h <= ts_q_cc04h + 1'b1;
       oq_q_cc04h <= gq_q_cc04h || gr_q_cc04h;
       av_q_cc04h <= oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mpr_cc04h && !dst_cc04h);
