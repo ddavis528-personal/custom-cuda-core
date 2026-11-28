@@ -2268,6 +2268,21 @@ if [ -z "$w" ] && [ -n "$wc" ]; then
 else
   bad "swap class: vadd6 at latency 1000" "${w:-clean}; control at 20+-5: ${wc:-passed, which it must not}"
 fi
+# The swap class's required control (AR 417): the same run at latency 1000
+# with both demotion thresholds raised above the latency through their CSRs
+# (the OOE model's demote_mlc_miss and demote_fallback, which stand for
+# CCV_DEMOTION_THRESHOLD_MLC's and CCV_DEMOTION_THRESHOLD's), so no load is
+# outstanding long enough to trigger: it still ends as ccv-sim does, nothing
+# demotes, parks, restores or refills a slot, and the class check fails.
+st="$B/kernel_vadd6_swapclass_thr.log"
+CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=demote_mlc_miss=2000,demote_fallback=2000 \
+  "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$st" 2>&1
+w=$(ok "$st" demote=0 parked=0 restored=0 slot_refill_parked=0); wt=$(swc "$st" "$d20")
+if [ -z "$w" ] && [ -n "$wt" ]; then
+  say "swap class control: thresholds 2000 at 1000" "PASS (no demotion, restore or slot refill; the class check fails: $wt)"
+else
+  bad "swap class control: thresholds 2000 at 1000" "${w:-clean}; class check: ${wt:-passed, which it must not}"
+fi
 # RA-164, AR 431/432: RAU reserves a PCA place at demote, not at drained,
 # and PCA has a spare (CCV_PCA_PLACES = CCV_PARKED_WARPS + 1). A demotion
 # took its place only at drained, and only a restore frees one, so at full
