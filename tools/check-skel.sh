@@ -145,6 +145,40 @@ else
   fi
 fi
 
+# -- the error-event sink (rtl/common/ccv_common_err.sv; AR 370 (6)) -------
+# DA rev 124: its counters, first-error log, ERR_CTRL and INJECT on the CSR
+# star, Verilated at 16 arrays and 8-bit counters against a value model of
+# its registers (test/vl/vl_err_tb.cpp): random events on several arrays at
+# once, reads, clears and ERR_CTRL writes, every response, ce_alert and
+# inj_go compared. Controls, each built into the RTL (-DCCV_CTL_ERR_*) and
+# each of which must differ: NOSAT (the counters wrap), OVERWRITE (a second
+# error overwrites the log), HIGH_FIRST (the highest reporting array is
+# logged, not the lowest).
+errb() {  # errb <dir> [<control>]
+  rm -rf "$1"
+  verilator --cc --exe --build -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style \
+    -Irtl/include ${2:+-DCCV_CTL_ERR_$2} -GCNT_W=8 -CFLAGS "-std=c++17" \
+    --top-module ccv_common_err --Mdir "$1" -o vl_err rtl/ccv_assert_pkg.sv \
+    rtl/generated/ccv_params_pkg.sv rtl/common/ccv_common_err.sv "$R/test/vl/vl_err_tb.cpp" \
+    >"$1.log" 2>&1
+}
+if ! errb "$B/vl-err"; then
+  bad "ccv_common_err == its model" "the bench does not build ($B/vl-err.log)"
+elif ! out=$("$B/vl-err/vl_err" 50000 2>&1); then
+  bad "ccv_common_err == its model" "$(echo "$out" | tail -2 | tr '\n' ' ')"
+else
+  missed=""
+  for c in NOSAT OVERWRITE HIGH_FIRST; do
+    if ! errb "$B/vl-err-$c" "$c"; then missed="$missed $c(build)"; continue; fi
+    "$B/vl-err-$c/vl_err" 50000 >/dev/null 2>&1 && missed="$missed $c"
+  done
+  if [ -n "$missed" ]; then
+    bad "ccv_common_err == its model" "control(s) not caught:$missed"
+  else
+    say "ccv_common_err == its model" "PASS ($(echo "$out" | tail -1 | sed 's/^agree //'); NOSAT, OVERWRITE, HIGH_FIRST caught)"
+  fi
+fi
+
 # -- the way predictor's fold (sim/skel/wayfold.h; rtl/common/) ---------------
 # MA-30, AR 405 and MA's response (MA tab rev 155): one fold of PA[47:16],
 # MIU's TLB and DCU's fold table alike. The RTL at K = 4 and 5 (a last

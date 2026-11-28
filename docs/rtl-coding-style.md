@@ -1745,6 +1745,34 @@ corrected and the data exact, and the double-error test, each read
 detected (`ded`) and none taken as corrected; controls `noinject` (the bin
 stays empty) and `rawread` (the uncorrected word differs).
 
+**Error events: `ccv_common_err`** (AR 370 (6); DA rev 124;
+`rtl/common/ccv_common_err.sv`). One unit serves a block's arrays (DCU's
+16): each SECDED decode that finds an error reports it, a lead
+(`ev_lead[k]`) and a cycle later its payload (`ev_v[k]`, `ev_ue[k]`,
+`ev_hit[k]`, the recovery-table hit, `ev_row[k]`, never an address, and
+`ev_syn[k]`), any number of arrays in one cycle. On the CSR star, host-only
+(IS O-38; `csr_v` leads `csr_req` = {address, write data, write enable};
+`csr_rsp` = {done, read data} and `csr_credit` two cycles after):
+CE_COUNT and UE_COUNT (saturating, each adding its cycle's popcount; a
+write clears one), ERR_LOG and ERR_ROW (the first error since the log was
+cleared, the lowest reporting array first: array, row, syndrome, CE or UE,
+the table hit, and overflow; a write clears it), and ERR_CTRL (the CE alert
+threshold, which raises `ce_alert`, status only; INJECT, which pulses
+`inj_go[k]` for array k to flip one bit, or two with `inj_two`, of its next
+write). It selects the lowest array within each group of four from its
+inputs and across the groups from its flops, for depth. Its unit is
+`test/cg/cg-units.json`'s `err`, at DCU's size (293 flops, its 7 loose
+flops within the module's allowance; 24.5 NGD flop to flop, 7.4 from an
+input). check-skel holds it to a value model of its registers
+(`test/vl/vl_err_tb.cpp`, 8-bit counters, so they saturate), with three
+controls built into the RTL, each caught: `CCV_CTL_ERR_NOSAT` (the
+counters wrap), `CCV_CTL_ERR_OVERWRITE` (a second error overwrites the
+log) and `CCV_CTL_ERR_HIGH_FIRST` (the highest array logged). A block
+adopts it in its own RTL (DCU's `dcu_err`, DI's): one instance, the arrays'
+events on `ev_*`, its CSR star port on `csr_*`, `ce_alert` to its
+`ccv_dcu_cru_err`, and each array's write path taking `inj_go[k]` and
+`inj_two`.
+
 ### Array test and repair (DA rulings TI-474 to TI-476)
 
 Every hard macro (`ccv_common_sram_1rw`, `ccv_common_rf_1r1w`, `_be`), and
