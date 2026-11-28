@@ -48,9 +48,9 @@ bench() {   # name, build command..., then the run's argv after --
     say "$name" "FAIL ($B/$name.log)"; tail -5 "$B/$name.log" | sed 's/^/    /'; fail=1
   fi
 }
-control() {   # unit, control: the bench must fail with mismatches
-  local u=$1 c=$2
-  if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" >"$B/$u.$c.log" 2>&1 &&
+control() {   # unit, control, bench options...: the bench must fail with mismatches
+  local u=$1 c=$2; shift 2
+  if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" "$@" >"$B/$u.$c.log" 2>&1 &&
      grep -q "control $c: .* [1-9][0-9]* mismatches: FAIL$" "$B/$u.$c.log"; then
     say "$u control $c" "caught"
   else
@@ -63,6 +63,10 @@ bench dcu_btag test/dcu/cg-build.sh dcu_btag "$B/dcu_btag" -- "$B/dcu_btag/tb"
 control dcu_btag highest
 control dcu_btag wbr
 control dcu_btag xbusy
+# Two same-set tag RMWs, the second read in the first's write cycle (DI-25,
+# MA rev 234): the first's tag is lost. btag_rmw_rbw catches it first; with
+# the assertions off the value model must.
+control dcu_btag rmwrbw +ccv_assert_off=1
 for seed in 1 2 3; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
 done
@@ -98,6 +102,7 @@ asserts rel_at_grant dcu_bctl_rel bctl_one_fill_per_way --seed 1
 asserts port_nowait dcu_bctl_pnw bctl_ft_one_writer --seed 1
 asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 1 --flood
 asserts credit_plus dcu_bctl bctl_port_overflow --seed 1 --flood --control credit_plus
+asserts rmw_rbw dcu_btag btag_rmw_rbw --control rmwrbw
 for seed in 1 2 3; do
   bench "dcu_mshr seed $seed" test/dcu/cg-build.sh dcu_mshr "$B/dcu_mshr" -- "$B/dcu_mshr/tb" --seed $seed
 done
