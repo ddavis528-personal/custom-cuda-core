@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 441, OA 521, IS 201, CP 160, OI 439, RA 164, RI 102,
-MA 249, DA 136, MI 80, DI 115, TI 620.
+MA 251, DA 136, MI 81, DI 115, TI 620.
 
 ## Now
 
@@ -52,12 +52,12 @@ MA 249, DA 136, MI 80, DI 115, TI 620.
   - MA-44 (A3 credit exception in the ccv_ooe_miu_memop doc) CLOSED by
     TI-619 (9784a202), MA rev 249.
   - Notices sent to TI, MI, AR, OA and DI.
-- MA-38 (posted stores) is open. DI-76 confirmed (1); DI's rsv-dirty fix
-  stands on its own (MI-57). It waits on MI's (2), measured at TB latency
-  1000, then AR's (3).
-- MA-37 (c): MI is pricing MEMOPS_INFLIGHT 4 vs 8 (take 4 if the difference
-  is under 0.1%). MI also owes the model alignment reports for MA-39, MA-41
-  and MA-42 (if any is over 0.2%, MA revisits).
+- MI-58 ruled (MA rev 250-251, MIU tab rev 260): records stay 8 (4 costs
+  +0.34% on cm128priv, +0.29% on S1); stores are NOT posted (-0.32% on
+  cm128priv only, at TB latency 1000), so MA-38 is closed. MA-36, MA-38,
+  MA-40 and MA-44 are closed in the opens table. MI still owes the slice
+  alignment reports for MA-39, MA-41 and MA-42 (if any is over 0.2%, MA
+  revisits).
 - MA-30 grid (task #16), in scratchpad/g4, 2 runs at a time:
   - runs3.sh covers cm32priv: R4, R5, R3, R2, B9, cap128/256/512 and hit7.
   - runs4.sh then reruns cm128priv B9, hit7 and R3. The first b9 and h7
@@ -74,8 +74,7 @@ MA 249, DA 136, MI 80, DI 115, TI 620.
 1. The MA-30 grid table to AR (above).
 2. Push the unpushed handoff commits through gate-push once the grid frees
    memory.
-3. Rule on MI's and DI's answers as they arrive: MA-37 (c), MA-38 (2), and
-   the MA-39/41/42 alignments.
+3. Rule on MI's MA-39/41/42 alignment reports as they arrive.
 4. TI-614: check DCU read paths against the scan-mux level on macro reads
    when TI's landing row arrives.
 5. Sign the DCU bank parent's CCV-L23 relook-loop declaration when DI raises
