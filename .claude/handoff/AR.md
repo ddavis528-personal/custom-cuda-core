@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 435 .710073 (tab rev 440).
-  - **The next AR row inserts after .710073**, labelled AR 436.
+  - Latest row: AR 436 .711099 (tab rev 441).
+  - **The next AR row inserts after .711099**, labelled AR 437.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 437, TI 613, OA 518, OI 439, IS 201,
+- **Bookmarks** (revs read through): AR 437, TI 613, OA 521, OI 439, IS 201,
   RA 164, RI 102, CP 160, MA 246, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,7 +119,12 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
-- **MA-40 (MA rev 245): credit-free A3 into A1's kept MQ entry closes a liveness gap (atomic's hold vs an MQ full of loads waiting on it); amends MA-5 and OA-409. AR's agreement asked AFTER OA's; nothing now.** When OA answers, check it cannot overfill MQ (one kept entry per held atomic) and that the hold still releases on kill. Bookmark MA 245.
+- **AR 436 .711099 (tab rev 441; MA, OA, OI, TI rung):** agreed MA-40 / OA
+  521: A3 issues credit-free into A1's kept MQ entry, the one exception to
+  MA-5 / OA 409. A1's entry and credit are held until A3 completes, then one
+  credit goes back to A1's slot; kill or discard returns it exactly once;
+  conservation is asserted; OI's a3-credit-hang control; TI's credit-text
+  exception. Bookmarks MA 246, OA 521.
 - **AR 435 .710073 (tab rev 440; MA rung):** MA-42: SPM's spec is AR's; no
   merge op. st.pred .shared is MIU's held read then write (MIU is SPM's only
   requester); condition: no other SPM pass to those words in between, with a
