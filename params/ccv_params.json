@@ -411,12 +411,12 @@
     },
     {
       "name": "CCV_DEMOTION_THRESHOLD_MLC",
-      "value": 50,
+      "value": 75,
       "status": "tunable",
       "require": "CCV_DEMOTION_THRESHOLD_MLC > CCV_LAT_MLC_HIT_MAX",
       "decided_at": "RAU per-block session (register OA-8)",
-      "source": "AR's response TI-21 (rev 123), from OI's corrected evict sweep (rev 158); first build OI-6",
-      "doc": "Threshold of the MLC-miss demotion trigger, the primary one: how long an MLC miss may hold the ROB head before the warp demotes. A CSR, one per trigger (Q18). 50 (AR's rev 123, which voids rev 118's 100): OI's corrected 48-seed sweep under evict with the replay drain gives 0.588 of swap-off at 50 against 0.603 at 100. Formal sets all three small. Replaces the OOE model's demote_mlc_miss knob."
+      "source": "AR's response TI-21 (rev 123), from OI's corrected evict sweep (rev 158); first build OI-6; OA 519 re OI-239 (OA-504 post-fix sweep)",
+      "doc": "Threshold of the MLC-miss demotion trigger, the primary one: how long an MLC miss may hold the ROB head before the warp demotes. A CSR, one per trigger (Q18). 75 (OA 519, which voids AR rev 123's 50): on 0dcdeab6+669cfdde with DCU p1, seeds 1-3, the model MIU gives S1 -1.82%, gtr4 -3.04%, gtw32 -2.33% and vadd6 +0.73% against 50. The stub's gtw32 +1.3% is accepted while the stub is the default, and the ruling reopens if the model MIU fails M0. Formal sets all three small. Replaces the OOE model's demote_mlc_miss knob."
     },
     {
       "name": "CCV_LAT_MLC_PIPE",
