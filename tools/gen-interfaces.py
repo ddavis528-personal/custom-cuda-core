@@ -269,6 +269,46 @@ def rate_drift(d, pv):
     return errs
 
 
+def exempt_errors(d, pv):
+    """Every declared credit exemption (credit_exempt; AR 436, TI-619): a
+    message whose payload field `field` equals `equals` is sent without
+    spending a credit, and its receiver returns none for it. Machine-read by
+    tools/gen-skel.py into the skeleton's Sender and the checker bank, so a
+    malformed one is refused here: exactly the keys field, equals and why; a
+    payload field that is not a lead field (the checker reads it a cycle
+    after valid, with the rest of the payload); a value that fits it; a
+    reason in words; and a receiver that returns credits itself, not at
+    landing (fixed_latency) or from its boundary flop (credit_on_receipt),
+    where no block could withhold the credit."""
+    errs = []
+    num = lambda e: eval(re.sub(r"\bCCV_\w+", lambda m: str(pv[m.group(0)]), str(e)),
+                         {"__builtins__": {}})
+    for c in d["channels"]:
+        ce = c.get("credit_exempt")
+        if ce is None:
+            continue
+        e = lambda m: errs.append("channel %s: credit_exempt %s" % (c["name"], m))
+        if not isinstance(ce, dict) or set(ce) != {"field", "equals", "why"}:
+            e("must be {field, equals, why}, exactly"); continue
+        f, v, why = ce["field"], ce["equals"], ce["why"]
+        if f not in c["payload_fields"]:
+            e("field %r is not a payload field" % (f,)); continue
+        if f in c.get("lead_fields", []):
+            e("field %s is a lead field; the checker reads the exemption with the "
+              "rest of the payload" % f)
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            e("equals %r is not a non-negative integer" % (v,))
+        elif v >= 1 << num(field_width(d, c, f)):
+            e("equals %d does not fit %s" % (v, f))
+        if not (isinstance(why, str) and why.strip()):
+            e("has no reason recorded")
+        if c.get("slot_attrs", {}).get("fixed_latency") or c.get("credit_on_receipt"):
+            e("on a channel whose credit returns at landing: no block withholds it")
+        if c["dst"] == "EXTERNAL":
+            e("at EXTERNAL: no block withholds the credit")
+    return errs
+
+
 def selftest(d, pv):
     """Each tied rate, one off: the generator must refuse it by name."""
     tied = [c for c in d["channels"] if "rate_param" in c]
@@ -285,6 +325,41 @@ def selftest(d, pv):
             return 1
     print("  channel rates refuse drift from their parameters (%d tied: %s)"
           % (len(tied), ", ".join(c["name"] for c in tied)))
+    # Credit exemptions (TI-619): the schema's own must pass, and each
+    # malformed variant of it be refused by name.
+    ex = [c for c in d["channels"] if "credit_exempt" in c]
+    if not ex or exempt_errors(d, pv):
+        sys.stderr.write("selftest: no credit_exempt, or the schema's is refused: %s\n"
+                         % "; ".join(exempt_errors(d, pv)))
+        return 1
+    c = ex[0]
+    good = dict(c["credit_exempt"])
+    lead = c.get("lead_fields")
+    bad_ones = [("no why", dict(good, why="")),
+                ("an unknown key", dict(good, mask=1)),
+                ("a missing key", {k: v for k, v in good.items() if k != "equals"}),
+                ("not a field", dict(good, field="no_such_field")),
+                ("a value too wide", dict(good, equals=1 << 40)),
+                ("a negative value", dict(good, equals=-1)),
+                ("a string value", dict(good, equals="3")),
+                ("not an object", 3),
+                ("a lead field", "lead")]
+    for what, v in bad_ones:
+        if v == "lead":
+            v = good
+            c["lead_fields"] = [good["field"]]
+        c["credit_exempt"] = v
+        caught = any(c["name"] in m for m in exempt_errors(d, pv))
+        c["credit_exempt"] = good
+        if lead is None:
+            c.pop("lead_fields", None)
+        else:
+            c["lead_fields"] = lead
+        if not caught:
+            sys.stderr.write("selftest: credit_exempt with %s went unrefused\n" % what)
+            return 1
+    print("  credit exemptions refuse a malformed declaration (%d kinds; %s)"
+          % (len(bad_ones), ", ".join(x["name"] for x in ex)))
     return 0
 
 
@@ -559,7 +634,7 @@ def main():
         pv = {p["name"]: p["value"] for p in json.load(f)["params"]}
     num = lambda e: eval(re.sub(r"\bCCV_\w+", lambda m: str(pv[m.group(0)]), str(e)),
                          {"__builtins__": {}})
-    for e in rate_drift(d, pv):
+    for e in rate_drift(d, pv) + exempt_errors(d, pv):
         sys.stderr.write(e + "\n")
         bad = 1
     # credits_param (MA-5, AR rev 345): a channel whose slots hold more

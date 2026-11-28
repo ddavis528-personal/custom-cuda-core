@@ -676,6 +676,11 @@
       "name": "ccv_ooe_miu_memop",
       "credits_param": "CCV_MEMOP_CREDITS",
       "timeout_param": "CCV_P_TIMEOUT_MEMOP",
+      "credit_exempt": {
+        "field": "mem_op",
+        "equals": 3,
+        "why": "AR 436 (MA-40, OA 521; TI-619): an atomic-write (A3) lands in its A1's kept queue entry and spends no credit; A1's one credit returns, on A1's slot, when its A3 completes (doc, Credits). Every other memop spends one."
+      },
       "src": "ooe",
       "dst": "miu",
       "rate": 4,

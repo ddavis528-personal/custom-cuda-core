@@ -316,6 +316,12 @@ def main():
                 # The receiving block's promise (AR's rev 322, RA-41).
                 L.append("Credit on receipt, at %s's end: %s" % (c["dst"], c["credit_on_receipt"]))
                 L.append("")
+            if c.get("credit_exempt"):
+                # A declared credit exemption (AR 436, TI-619).
+                ce = c["credit_exempt"]
+                L.append("Credit exempt: a message with `%s` == %d is sent without a credit "
+                         "and is owed none. %s" % (ce["field"], ce["equals"], ce["why"]))
+                L.append("")
             if c.get("slot_fields"):
                 # A field defined only on some slots is zero on the others
                 # (AR rev 260); the ports still carry the full width.
