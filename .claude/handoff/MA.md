@@ -77,7 +77,7 @@ MA 248, DA 136, MI 80, DI 115, TI 614.
    when TI's landing row arrives.
 5. Sign the DCU bank parent's CCV-L23 relook-loop declaration when DI raises
    it (DI-71).
-6. Refresh docs/design-snapshots: miu-spec.md is stale (now rev 259);
-   check dcu-spec.md.
+6. Snapshots refreshed: miu-spec rev 259, dcu-spec rev 152 (refresh after
+   each batch of tab edits).
 7. MA-33/35 figures row: missrun/plog were identical at 64/128/512 sets.
    cm128 runs one at a time if still wanted.
