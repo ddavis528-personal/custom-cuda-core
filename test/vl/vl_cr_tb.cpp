@@ -5,7 +5,7 @@
 //
 //   slot A: a Sender of depth D and a Receiver returning credits on
 //           release (CreditAt::Release). cr_src's go in the REG form, at
-//           FLOPPED 1 (s1) and 0 (s0, rcu_pca_mig's generated end), equals
+//           FLOPPED 1 (s1) and 0 (s0, a no_flop end as rcu_pca_mig's), equals
 //           the Sender's launch, its count the Sender's credits, s0's valid
 //           flop the wire's valid; cr_dst PULSE 0's credit, from logic (d1)
 //           the credit the Receiver drives for next cycle, and from its flop

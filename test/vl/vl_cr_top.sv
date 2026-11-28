@@ -4,8 +4,8 @@
 //
 //   s1, s0  ccv_common_cr_src in the REG form, the Sender's own (a credit is
 //           usable the cycle after it arrives): s1 FLOPPED 1, valid = go
-//           from logic; s0 FLOPPED 0, at rcu_pca_mig's generated end
-//           (rtl/top/ports/ccv_rcu_cr.svh: REG, no_flop), its valid
+//           from logic; s0 FLOPPED 0, a no_flop end as rcu_pca_mig's
+//           (rtl/top/ports/ccv_rcu_cr.svh, included: it compiles), its valid
 //           its own flop of go
 //   c1, l1  the COMB and REG_LATE forms, FLOPPED 1, which the controls
 //           compare in s1's place (both must disagree with the Sender);
@@ -39,10 +39,10 @@ module vl_cr_top #(
     .lead_d(1'b0), .pay_d(1'b0), .go(go_s1), .valid_o(), .lead_o(), .pay_o(), .count_q(cnt_s1),
     .thr_q()
   );
-  // rcu_pca_mig's form and end, at the Sender's depth (a split link file
-  // moves the generated DEPTH: tools/check-links.sh runs this there too).
-  ccv_common_cr_src #(.FLOPPED(CR_RCU_PCA_MIG_FLOPPED), .DEPTH(D),
-                      .AVAIL(CR_RCU_PCA_MIG_AVAIL)) u_s0 (
+  // A no_flop REG end, rcu_pca_mig's today (its generated localparams,
+  // included above, must compile; tools/check-links.sh runs this under link
+  // files of its own, so their values are not this lockstep's to read).
+  ccv_common_cr_src #(.FLOPPED(0), .DEPTH(D), .AVAIL("REG")) u_s0 (
     .clk(clk), .rst_n(rst_n), .want(want), .stall(stall), .credit_in(credit), .refund_n(1'b0),
     .lead_d(1'b0), .pay_d(1'b0), .go(go_s0), .valid_o(valid_s0), .lead_o(), .pay_o(),
     .count_q(cnt_s0), .thr_q()

@@ -163,8 +163,8 @@ fi
 # -- the common credit ends (rtl/common/ccv_common_cr_*; TI-537) --------------
 # cr_src and cr_dst against channel.h's Sender and Receiver, cycle for cycle,
 # in both FLOPPED modes (test/vl/vl_cr_tb.cpp): go, the count and the no-flop
-# valid flop equal the Sender's in the REG form (rcu_pca_mig's generated end,
-# rtl/top/ports/ccv_rcu_cr.svh, among them); a credit per release, owed a
+# valid flop equal the Sender's in the REG form (a no_flop end as rcu_pca_mig's;
+# its generated rtl/top/ports/ccv_rcu_cr.svh compiled in); a credit per release, owed a
 # cycle when two meet, from logic and from the credit flop, equals the
 # Receiver's CreditAt::Release; the pulse flop its CreditAt::Landing.
 # Controls: the COMB and REG_LATE forms in REG's place (comb, late), a
