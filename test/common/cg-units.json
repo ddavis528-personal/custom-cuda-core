@@ -1,5 +1,5 @@
 {
-  "_comment": "Clock-gating and logic-depth units for TI's common credit ends (rtl/common/ccv_common_cr_*; TI-537, TI-595 v3 with TI-596 to TI-598, AR 415 and 426-429), for tools/check-cg.py and tools/check-ngd.py: each at a block's parameters as its owner gave them (OI-203/OA 477, MA 179, RA-159/RI-63, DI): cr_src_ooe, OOE's memop slot sender, flopped, REG_LATE (cok) at CCV_MEMOP_CREDITS + 1; cr_dst_ooe, decq's FET count return, RET_MAX 4; cr_cnt_miu, MIU's DCU bank credits, QDEPTH 16 spent up to 4 a cycle, thresholds K and 2K (K = 4): the largest ungated counter (counter + thr_q + ok_q, 8 flops), on the module's credit waiver (rtl/cg-waivers.json); cr_dst_miu, MIU's memop entry credits on release, REL_MAX 3; cr_src_rcu, rcu_pca_mig's no_flop REG sender with its payload register (1034 bits); cr_dst_rcu_pulse, a kill or CSR credit pulse (WIDTH 1, csr_cr); cr_dst_rcu_rel, rcu_mig's map and RAU returns on release; cr_src_dcu, dcu_mshr's MLC request sender (REG_LATE, LATE_COUNT); cr_dst_dcu, mlc_dcu_rsp's land-and-release. Each takes its parent's flopped reset (no reset key: RST-1 is the parent's). Benches: test/common/tb_cg_cr_*.sv, idle, medium and high. ccv_common_cr_go is an inner helper, timed in cr_src (test/common/ngd-units.json holds it alone too).",
+  "_comment": "Clock-gating and logic-depth units for TI's common credit ends (rtl/common/ccv_common_cr_*; TI-537, TI-595 v3 with TI-596 to TI-598, AR 415 and 426-429), for tools/check-cg.py and tools/check-ngd.py: each at a block's parameters as its owner gave them (OI-203/OA 477, MA 179, RA-159/RI-63, DI): cr_src_ooe, OOE's memop slot sender, flopped, REG_LATE (cok) at CCV_MEMOP_CREDITS + 1; cr_src_lead, the same sender with an 8-bit lead (lead_o = lead_d & go at FLOPPED 1, AR 434 (2)); cr_dst_ooe, decq's FET count return, RET_MAX 4, flopped (its credit from logic, AR 434 (1)); cr_cnt_miu, MIU's DCU bank credits, QDEPTH 16 spent up to 4 a cycle, thresholds K and 2K (K = 4): the largest ungated counter (counter + thr_q + ok_q, 8 flops), on the module's credit waiver (rtl/cg-waivers.json); cr_dst_miu, MIU's memop entry credits on release, REL_MAX 3; cr_src_rcu, rcu_pca_mig's no_flop REG sender with its payload register (1034 bits); cr_dst_rcu_pulse, a kill or CSR credit pulse (WIDTH 1, csr_cr); cr_dst_rcu_rel, rcu_mig's map and RAU returns on release; cr_src_dcu, dcu_mshr's MLC request sender (REG_LATE, LATE_COUNT); cr_dst_dcu, mlc_dcu_rsp's land-and-release. Each takes its parent's flopped reset (no reset key: RST-1 is the parent's). Benches: test/common/tb_cg_cr_*.sv, idle, medium and high. ccv_common_cr_go is an inner helper, timed in cr_src (test/common/ngd-units.json holds it alone too).",
   "units": [
     {
       "name": "cr_src_ooe",
@@ -24,6 +24,48 @@
       }
     },
     {
+      "name": "cr_src_lead",
+      "module": "ccv_common_cr_src",
+      "files": [
+        "rtl/common/ccv_common_cr_nxt.sv",
+        "rtl/common/ccv_common_cr_go.sv",
+        "rtl/common/ccv_common_cr_src.sv"
+      ],
+      "params": {
+        "FLOPPED": 1,
+        "DEPTH": 11,
+        "AVAIL": "\"REG_LATE\"",
+        "PAY_W": 1,
+        "LEAD_W": 8
+      },
+      "clock": "clk",
+      "bench": {
+        "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_cr_src \"-GFLOPPED=1\" \"-GDEPTH=11\" '-GAVAIL=\"REG_LATE\"' \"-GPAY_W=1\" \"-GLEAD_W=8\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/common/ccv_common_cr_nxt.sv rtl/common/ccv_common_cr_go.sv rtl/common/ccv_common_cr_src.sv test/common/tb_cg_cr_src.sv",
+        "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+        "scope": "tb_cg_cr_src.dut"
+      }
+    },
+    {
+      "name": "cr_dst_ooe",
+      "module": "ccv_common_cr_dst",
+      "files": [
+        "rtl/common/ccv_common_cr_dst.sv"
+      ],
+      "params": {
+        "FLOPPED": 1,
+        "PULSE": 0,
+        "DEPTH": 8,
+        "REL_MAX": 4,
+        "RET_MAX": 4
+      },
+      "clock": "clk",
+      "bench": {
+        "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_cr_dst \"-GFLOPPED=1\" \"-GPULSE=0\" \"-GDEPTH=8\" \"-GREL_MAX=4\" \"-GRET_MAX=4\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/common/ccv_common_cr_dst.sv test/common/tb_cg_cr_dst.sv",
+        "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+        "scope": "tb_cg_cr_dst.dut"
+      }
+    },
+    {
       "name": "cr_cnt_miu",
       "module": "ccv_common_cr_cnt",
       "files": [
@@ -41,6 +83,26 @@
         "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_cr_cnt \"-GDEPTH=16\" \"-GSPEND_W=3\" \"-GNTHR=2\" \"-GTHRESH=32'h00080004\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/common/ccv_common_cr_nxt.sv rtl/common/ccv_common_cr_cnt.sv test/common/tb_cg_cr_cnt.sv",
         "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
         "scope": "tb_cg_cr_cnt.dut"
+      }
+    },
+    {
+      "name": "cr_dst_miu",
+      "module": "ccv_common_cr_dst",
+      "files": [
+        "rtl/common/ccv_common_cr_dst.sv"
+      ],
+      "params": {
+        "FLOPPED": 1,
+        "PULSE": 0,
+        "DEPTH": 10,
+        "REL_MAX": 3,
+        "RET_MAX": 1
+      },
+      "clock": "clk",
+      "bench": {
+        "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_cr_dst \"-GFLOPPED=1\" \"-GPULSE=0\" \"-GDEPTH=10\" \"-GREL_MAX=3\" \"-GRET_MAX=1\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/common/ccv_common_cr_dst.sv test/common/tb_cg_cr_dst.sv",
+        "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+        "scope": "tb_cg_cr_dst.dut"
       }
     },
     {
@@ -124,6 +186,26 @@
         "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_cr_src \"-GFLOPPED=1\" \"-GDEPTH=5\" '-GAVAIL=\"REG_LATE\"' \"-GPAY_W=1\" \"-GLEAD_W=0\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/common/ccv_common_cr_nxt.sv rtl/common/ccv_common_cr_go.sv rtl/common/ccv_common_cr_src.sv test/common/tb_cg_cr_src.sv",
         "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
         "scope": "tb_cg_cr_src.dut"
+      }
+    },
+    {
+      "name": "cr_dst_dcu",
+      "module": "ccv_common_cr_dst",
+      "files": [
+        "rtl/common/ccv_common_cr_dst.sv"
+      ],
+      "params": {
+        "FLOPPED": 1,
+        "PULSE": 0,
+        "DEPTH": 4,
+        "REL_MAX": 1,
+        "RET_MAX": 1
+      },
+      "clock": "clk",
+      "bench": {
+        "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style -Irtl/include -Irtl/generated --top-module tb_cg_cr_dst \"-GFLOPPED=1\" \"-GPULSE=0\" \"-GDEPTH=4\" \"-GREL_MAX=1\" \"-GRET_MAX=1\" --Mdir {dir} -o tb rtl/ccv_assert_pkg.sv rtl/common/ccv_common_cr_dst.sv test/common/tb_cg_cr_dst.sv",
+        "run": "{dir}/tb +scenario={scenario} +vcd={vcd}",
+        "scope": "tb_cg_cr_dst.dut"
       }
     }
   ]

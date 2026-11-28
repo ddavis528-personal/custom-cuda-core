@@ -214,7 +214,8 @@ fi
 # Receiver's CreditAt::Release; the pulse flop its CreditAt::Landing.
 # Controls: the COMB and REG_LATE forms in REG's place (comb, late), a
 # release withheld (lost), a credit from nowhere (phantom), the credit flop
-# doubled (dbl). Their depths and bounds are tools/check-formal.sh's.
+# doubled (dbl), FLOPPED 1's lead not zeroed with valid clear (rawlead).
+# Their depths and bounds are tools/check-formal.sh's.
 rm -rf "$B/vl-cr"
 if ! verilator --cc --exe --build -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style \
      -Irtl/include -Irtl/generated -Irtl/top/ports -CFLAGS "-std=c++17 -I$R/sim/skel" \
@@ -228,13 +229,13 @@ elif ! out=$("$B/vl-cr/vl_cr" 100000 2>&1); then
   bad "credit ends == channel.h, cycle for cycle" "$(echo "$out" | head -2 | tr '\n' ' ')"
 else
   missed=""
-  for c in comb late lost phantom dbl; do
+  for c in comb late lost phantom dbl rawlead; do
     VL_CONTROL=$c "$B/vl-cr/vl_cr" 20000 >/dev/null 2>&1 && missed="$missed $c"
   done
   if [ -n "$missed" ]; then
     bad "credit ends == channel.h, cycle for cycle" "control(s) not caught:$missed"
   else
-    say "credit ends == channel.h (FLOPPED 1 and 0)" "PASS ($(echo "$out" | tail -1 | sed 's/^agree //'); comb, late, lost, phantom, dbl caught)"
+    say "credit ends == channel.h (FLOPPED 1 and 0)" "PASS ($(echo "$out" | tail -1 | sed 's/^agree //'); comb, late, lost, phantom, dbl, rawlead caught)"
   fi
 fi
 # The forms refused at elaboration (TI-595 v3, TI-598): COMB with SPEND_W > 1,
