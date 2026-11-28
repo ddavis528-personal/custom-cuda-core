@@ -872,6 +872,14 @@ private:
                  (unsigned long long)pa);
     return 2;
   }
+  /// Whether a read is a predicate store's merge read (its read-merge-write
+  /// drain, MIU spec rev 25, O-63), from the oracle record its identity
+  /// names. For control ue-answer-merge alone: DCU decides nothing by it.
+  bool mergeRead(const Op &o) const {
+    if (uidClass(o.tid) == IdClass::kNone) return false;
+    const Record *r = k_.bySeq(uidSeq(o.tid));
+    return r && (r->op == "ST_PRED_G" || r->op == "ST_PRED_LOCAL");
+  }
   const unsigned ue_every_ = [] {
     const char *v = std::getenv("CCV_DCU_UE_INJECT");
     return v ? unsigned(std::strtoul(v, nullptr, 0)) : 0u;
@@ -986,12 +994,14 @@ private:
           q_.push_back(o);
         } else if (ue == 2 &&
                    (k_.ue_withheld.insert(unsigned(get(o.req, c.miu_dcu, "req_id"))), true) &&
-                   k_.brk != "ue-answer") {
-          // Core-fatal: DCU withholds the read (AR 370 (4), AR 387/389).
-          // MIU completes a load on the kill, with no data (OA 436); a
-          // store whose merge read this was never drains, and RAU's
-          // machine-check kill waits for no ack from MIU. Control
-          // ue-answer answers it, and MIU refuses the answer.
+                   k_.brk != "ue-answer" &&
+                   !(k_.brk == "ue-answer-merge" && mergeRead(o))) {
+          // Core-fatal: DCU withholds the read (AR 370 (4), AR 387/389;
+          // AR option (3), TI-487). MIU completes a load on the kill, with
+          // no data (OA 436); a store whose merge read this was never
+          // drains, and RAU's machine-check kill waits for no ack from MIU.
+          // Control ue-answer answers it, ue-answer-merge only a predicate
+          // store's merge read (predlane's), and MIU refuses the answer.
           leaveQueue(o);
         } else if (l) {
           // A hit answered past a miss in flight or waiting (A-46).

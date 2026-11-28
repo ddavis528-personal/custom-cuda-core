@@ -1721,17 +1721,124 @@ F-MACHINE (cause 10) into every live context's record not yet written. The
 skeleton's DCU stub takes every Nth read hit as a UE under
 `CCV_DCU_UE_INJECT=N` (`CCV_DCU_UE_TRACK` overrides the table's size);
 bins `ue_recover`, `ue_fatal`, `machine_check`. check-kernel runs vadd and
-ldpar (recovered, exact), hit (a hard error) and predswap (a dirty line),
-and ldpar with a one-entry table (full), with controls `ue-no-track`,
-`ue-dirty-recover`, `mce-ignore`, `mce-no-record` and `mce-no-kill`;
-check-sv-hosted requires the same on both hosts. A machine-checked run is
-held to its retire order; its memory and its unretired instructions' checks
-are moot.
+ldpar (recovered, exact), hit (a hard error) and the four predicate
+kernels, predswap, predspill, predlane and predmerge (a dirty line, each
+UE on a predicate store's merge read), and provswap with a one-entry
+table (full), with controls `ue-no-track`, `ue-dirty-recover`,
+`mce-ignore`, `mce-no-record`, `mce-no-kill`, `ue-answer` and
+`ue-answer-merge` (the stub answers a withheld merge read; MIU refuses
+it); check-sv-hosted requires the same on both hosts. AR's option (3)
+(TI-487): DCU withholds the read a core-fatal UE hits, and a
+machine-checked run ends once MACHINE_CHECK is latched and F-MACHINE
+written, with no ack. A machine-checked run is held to its retire order;
+its memory and its unretired instructions' checks are moot.
 
-Still to come under the same rulings: `ccv_common_err` (AR 370 (6)); error injection in the SRAM model itself
-for a block model that keeps its arrays behind `Sram1rw`; the BIST
-override, the spare row and column repair in a common wrapper; and the BIST
-broadcast groups (TI-475 (1)).
+**Error injection in the SRAM model** (TI-475 (4)). `Sram1rw`
+(`sim/skel/sram.h`) flips bits of every Nth read it delivers under
+`CCV_SRAM_ECC_INJECT=N`: one bit (a single error, corrected), or two under
+`CCV_SRAM_ECC_INJECT_BITS=2` (the double-error knob, detected), counted in
+`injected()`. A block model that keeps an array behind `Sram1rw` decodes
+with `secded.h`, as its RTL will, and counts a correction in its bin
+`sram_ecc_fix`; no block model does yet, so check-skel's `sram_test`
+is that model alone: (72,64) words read back under single errors, each
+corrected and the data exact, and the double-error test, each read
+detected (`ded`) and none taken as corrected; controls `noinject` (the bin
+stays empty) and `rawread` (the uncorrected word differs).
+
+**Error events: `ccv_common_err`** (AR 370 (6); DA rev 124;
+`rtl/common/ccv_common_err.sv`). One unit serves a block's arrays (DCU's
+16): each SECDED decode that finds an error reports it, a lead
+(`ev_lead[k]`) and a cycle later its payload (`ev_v[k]`, `ev_ue[k]`,
+`ev_hit[k]`, the recovery-table hit, `ev_row[k]`, never an address, and
+`ev_syn[k]`), any number of arrays in one cycle. On the CSR star, host-only
+(IS O-38; `csr_v` leads `csr_req` = {address, write data, write enable};
+`csr_rsp` = {done, read data} and `csr_credit` two cycles after):
+CE_COUNT and UE_COUNT (saturating, each adding its cycle's popcount; a
+write clears one), ERR_LOG and ERR_ROW (the first error since the log was
+cleared, the lowest reporting array first: array, row, syndrome, CE or UE,
+the table hit, and overflow; a write clears it), and ERR_CTRL (the CE alert
+threshold, which raises `ce_alert`, status only; INJECT, which pulses
+`inj_go[k]` for array k to flip one bit, or two with `inj_two`, of its next
+write). It selects the lowest array within each group of four from its
+inputs and across the groups from its flops, for depth. Its unit is
+`test/cg/cg-units.json`'s `err`, at DCU's size (293 flops, its 7 loose
+flops within the module's allowance; 24.5 NGD flop to flop, 7.4 from an
+input). check-skel holds it to a value model of its registers
+(`test/vl/vl_err_tb.cpp`, 8-bit counters, so they saturate), with three
+controls built into the RTL, each caught: `CCV_CTL_ERR_NOSAT` (the
+counters wrap), `CCV_CTL_ERR_OVERWRITE` (a second error overwrites the
+log) and `CCV_CTL_ERR_HIGH_FIRST` (the highest array logged). A block
+adopts it in its own RTL (DCU's `dcu_err`, DI's): one instance, the arrays'
+events on `ev_*`, its CSR star port on `csr_*`, `ce_alert` to its
+`ccv_dcu_cru_err`, and each array's write path taking `inj_go[k]` and
+`inj_two`.
+
+### Array test and repair (DA rulings TI-474 to TI-476)
+
+Every hard macro (`ccv_common_sram_1rw`, `ccv_common_rf_1r1w`, `_be`), and
+nothing else (a flop array is scan-only and has none of this), has a BIST
+override and a spare row, and an SRAM over `CCV_MACRO_COL_REPAIR_BYTES`
+(8 KiB) of data a spare column, in its wrapper, `rtl/macro/`. The wrapper
+holds only these, never ECC logic; an ECC event goes to the fault system
+(`ccv_common_err`), not to BIST.
+
+| Pins | Does |
+|---|---|
+| `bist_en` | overrides the whole functional interface: each input `p` is taken from `bist_p` (`bist_ce`, `bist_we`, `bist_addr`, `bist_wdata`; `bist_re`, `bist_raddr`, `bist_waddr`, and `bist_wmask` on `_be`), and `rdata` is BIST's read data too |
+| `rep_row_en`, `rep_row` | the spare row, outside the array: every access to word `rep_row` goes to it, the array's row neither written nor read |
+| `rep_col_en`, `rep_col` | an SRAM with `COL_REPAIR` (DATA_W x D / 8 over 8 KiB) only: bit `rep_col` of every word, the spare row's too, is the spare column's |
+
+Every one is sampled at the edge, as the functional pins are, and is
+static in mission mode. With them all zero, the tie-off, a macro is bit
+for bit what it was without them.
+
+**The port-up rule.** A module that instantiates a macro brings its BIST
+and repair pins up as its own inputs, unchanged in value, and so does
+every parent, up to the block's top module `ccv_<blk>`, whose generated
+top wrapper ties them off (never the pin ring) until BIST insertion. The
+macros of a broadcast group share one set of BIST inputs (`bist_g<n>_*`);
+each instance has its own repair inputs (`rep_<inst>_*`). The block lists
+its top module's ports in `params/bist.json`; `tools/gen-top.py` writes
+them to `rtl/top/ports/ccv_<blk>_bist_ports.svh`, which `ccv_<blk>`
+includes after its port list (the stub and the DPI shim do), and ties each
+to zero in `ccv_<blk>_w`. It refuses a name that is not `bist_*` or
+`rep_*`, a width under 1, and a block `params/blocks.json` does not have.
+Every pin has a default, its tie-off, so an instantiation written before
+the rule (DCU's `dcu_btag`) elaborates unchanged as a mission-mode
+instance; such a block ports its pins up when it adopts the rule, before
+it is complete. No block lists any yet.
+
+**Timing and gating.** check-ngd times none of the BIST and repair pins
+(NGD-8's class `bist`: tied off, their paths are BIST insertion's), and
+check-cg holds none to CG-5 (only `ce`, `we`, `re` are a macro's enables).
+check-ngd's macro contract holds every view to the whole set: a `bist_`
+twin of every functional input, `bist_en`, the spare row's pins, an
+SRAM's spare column's, and the view's copy of the column-repair bound
+equal to the parameter; its controls drop each in turn.
+
+**BIST broadcast groups** (MACRO-3, `tools/check-ngd.py`). A macro's
+`BIST_GROUP` (0, the default: a group of its own) names its broadcast
+group within its block; the instances of one group share a BIST
+broadcast connection and hold at most `CCV_MACRO_BIST_GROUP_MAX_BYTES`
+(32 KiB) of data together, counted as MACRO-1 counts, before ECC and the
+spares (a 512 x 512 SRAM of (72,64) words is 32 KiB). Groups run in
+parallel. check-ngd sums each unit's groups and each block's, over its
+every instance path. Its controls: a 32 KiB group passes, one of 33 KiB
+fails, groups of their own are not summed, and the fixture with both
+macros in group 1 (`sram_fx`'s `GROUP`) is read from its netlist as one
+group of 8.5 KiB, which a bound below it fails.
+
+**Its checks** (check-skel). The model, `sim/skel/sram.h`, honours every
+pin. `test/vl/vl_sram_tb.cpp` holds it to the RTL cycle for cycle on three
+more instances with the pins driven (an SRAM of 2080 x 37 bits, 32 of
+them data, so with a spare column; a `_be` register file and a plain one),
+BIST's override and the repairs toggled in phases, every word, the spare
+row and the spare column written first; the three that leave the pins off
+are the tie-off. Its controls, each caught: `norow` (the spare row
+selected, its mux not applied), `nocol` (the spare column's likewise) and
+`bist-<port>` (BIST's override not applied to that port, for each of
+`ce`, `we`, `addr`, `wdata`, `re`, `raddr`, `waddr`, `wmask`).
+`sram_test` holds the same directed.
 
 **The timing model** (`tools/check-ngd.py`, NGD-8; Daniel, 2026-11-17).
 A macro's pins are timing endpoints and start points, never a path

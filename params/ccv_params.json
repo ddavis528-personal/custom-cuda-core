@@ -659,6 +659,22 @@
       "doc": "The largest 1RW SRAM one instance may be, in bytes (32 KiB), the bound itself allowed. tools/check-ngd.py, MACRO-1; outside the range an instance needs a waiver with its justification (rtl/macro-waivers.json). docs/rtl-coding-style.md, \"Hard macros\"."
     },
     {
+      "name": "CCV_MACRO_BIST_GROUP_MAX_BYTES",
+      "value": 32768,
+      "status": "target",
+      "source": "Daniel, 2026-11-17 (DA rulings TI-474 to TI-476: BIST broadcast groups of up to 32 KiB logical, groups run in parallel)",
+      "require": "CCV_MACRO_BIST_GROUP_MAX_BYTES >= CCV_MACRO_SRAM_MAX_BYTES",
+      "doc": "The most data one BIST broadcast group may hold, in bytes (32 KiB), the bound itself allowed: the hard-macro instances of a block that share one BIST broadcast connection (BIST_GROUP, the same number above 0), counted on their data bits before ECC, the spare row and the spare column (a 512 x 512 SRAM with (72,64) is 32 KiB). Groups run in parallel. tools/check-ngd.py, MACRO-3. docs/rtl-coding-style.md, \"Array test and repair\"."
+    },
+    {
+      "name": "CCV_MACRO_COL_REPAIR_BYTES",
+      "value": 8192,
+      "status": "target",
+      "source": "Daniel, 2026-11-17 (DA rulings TI-474 to TI-476: column repair for arrays over 8 KiB)",
+      "require": "CCV_MACRO_COL_REPAIR_BYTES >= CCV_MACRO_RF_MAX_BYTES",
+      "doc": "An array macro instance holding more data than this, in bytes, has a spare column and its repair mux besides its spare row (ccv_common_sram_1rw's COL_REPAIR, its data bits before ECC: DATA_W x D / 8). No register file is over it (CCV_MACRO_RF_MAX_BYTES), so none has one. docs/rtl-coding-style.md, \"Array test and repair\"."
+    },
+    {
       "name": "CCV_MACRO_SRAM_MAX_DATA_W",
       "value": 128,
       "status": "target",
