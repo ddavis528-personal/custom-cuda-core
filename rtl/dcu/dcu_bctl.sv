@@ -204,10 +204,15 @@ module dcu_bctl #(
   output logic [WR-1:0]          xs_cc04h,
   output logic [WL-1:0]          xl_cc04h,
   // The fill's tag RMW (DI-25; MA rev 234, coupled as MA ruled on DI-72,
-  // rev 239): a fill is granted only when dcu_btag's port is free (no lead
-  // names the bank, no relook asks), so its grant is dcu_btag's take; at W
-  // its set and way, from flops. dcu_btag reads at W and writes at W+1.
-  output logic                   mv_cc04h,       // (btag reads them as its RMW stages 01-02)
+  // rev 239, the take split as ruled on DI-73, rev 240): a fill is granted
+  // only when dcu_btag's port is free (no lead names the bank, no relook
+  // asks). The offer (mc) is the write group's gate, from flops, a cycle
+  // that may grant; dcu_btag takes it on the same port test, and at W the
+  // grant is confirmed (mw) with its set and way, all from flops. dcu_btag
+  // reads at W and writes at W+1 if confirmed; a take not granted is a
+  // spare read.
+  output logic                   mc_cc04h,       // (btag reads it as its RMW stage 01,
+  output logic                   mw_cc04h,       //  these as 02)
   output logic [WR-1:0]          ms_cc04h,
   output logic [WWY-1:0]         mwy_cc04h
 );
@@ -221,6 +226,11 @@ module dcu_bctl #(
   localparam bit NARROW = 1'b1;    // the control build: the stale window W alone
 `else
   localparam bit NARROW = 1'b0;
+`endif
+`ifdef CCV_CTL_BCTL_MC_MARK
+  localparam bit MCMARK = 1'b1;    // the control build: stale marks on every take, spare ones too
+`else
+  localparam bit MCMARK = 1'b0;
 `endif
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -1774,7 +1784,9 @@ module dcu_bctl #(
       vt_q_cc04h   <= tk_cc04h;
       fu_q_cc04h   <= vt_q_cc04h;
       gfa_q_cc04h  <= tf_cc04h;
-      gfs_q_cc04h  <= tf_cc04h;
+      // (stale marks on the confirmed grant alone, never the offer: a spare
+      // read marks nothing; DI-73, MA rev 240)
+      gfs_q_cc04h  <= MCMARK ? wf_en_cc04h && tpf_cc04h : tf_cc04h;
       ftfe_q_cc04h <= tf_cc04h && (wf_en_cc04h ? chg_cc04h : wfc_q_cc04h);
     end
   end
@@ -1820,12 +1832,14 @@ module dcu_bctl #(
   assign wf_en_cc04h = bf_cc04h && af0_cc04h &&
                        (hf0_cc04h || (!aged_cc04h && !fp_q_cc04h && !lv_cc02h && !wvf_cc04h));
   // The group's own gate skips a cycle in which it already holds what it
-  // would capture: last cycle it captured and no grant followed (the head
-  // stayed), and no slot took a payload or a way since (the head's fields
-  // and every slot's set, mwq's, unchanged). The fold-change flag (wfc)
-  // reads the fold table and still captures on wf_en.
+  // would capture: it captured since the head last moved (a grant, or its
+  // rotation at W) and no slot took a payload or a way since (the head's
+  // fields and every slot's set, mwq's, unchanged). The fold-change flag
+  // (wfc) reads the fold table and still captures on wf_en.
   logic wfh_q_cc04h;   // the group holds the waiting head's fields
-  always_ff @(posedge dcu_core_clk) wfh_q_cc04h <= !rst_r01h && wf_en_cc04h && !tf_cc04h;
+  always_ff @(posedge dcu_core_clk)
+    wfh_q_cc04h <= !rst_r01h && !tf_cc04h && !gfa_q_cc04h &&
+                   (wfg_en_cc04h || (wfh_q_cc04h && !(|sn_cc04h) && !(|vn_cc04h)));
   logic wfg_en_cc04h;
   assign wfg_en_cc04h = wf_en_cc04h && !(wfh_q_cc04h && !(|sn_cc04h) && !(|vn_cc04h));
   // Whether the head's fold-table write would change its entry, a cycle
@@ -1896,12 +1910,16 @@ module dcu_bctl #(
               {wfa_q_cc04h, wsp_q_cc04h, wff_q_cc04h, wfb_q_cc04h} == {hse_cc04h, hwe_cc04h, hpe_cc04h, hfe_cc04h, hbe_cc04h})
   `CCV_ASSERT(bctl_hp_onehot, $onehot(hp_q_cc04h))
 
-  // The fill's tag RMW (DI-25, DI-72): the grant is dcu_btag's take; at W
-  // the granted fill's set and way, from the write group's own copies.
-  assign mv_cc04h  = tf_cc04h;
+  // The fill's tag RMW (DI-25, DI-72, DI-73): the offer is the write
+  // group's gate (every grant's, from flops); at W the confirmation is the
+  // data write's own flop (gfd, wdv's) and the fill's set and way the write
+  // group's own copies.
+  assign mc_cc04h  = wf_en_cc04h;
+  assign mw_cc04h  = gfd_q_cc04h;
   assign ms_cc04h  = wms_q_cc04h;
   assign mwy_cc04h = wmw_q_cc04h;
   `CCV_ASSERT(bctl_rmw_port_free, !tf_cc04h || tpf_cc04h)
+  `CCV_ASSERT(bctl_rmw_offered, !tf_cc04h || wf_en_cc04h)
   `CCV_ASSERT(bctl_rmw_at_w, !gfa_q_cc04h || {wms_q_cc04h, wmw_q_cc04h} == {wfs_q_cc04h, wfw_q_cc04h})
 
   // ---- the outputs ----------------------------------------------------------

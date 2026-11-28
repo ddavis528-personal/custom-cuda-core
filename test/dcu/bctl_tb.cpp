@@ -84,6 +84,7 @@ constexpr unsigned kSlots = 4, kNB = 3, kWS = 9, kWays = 8, kWI = ccv::prov::kWR
 constexpr unsigned kSets = 1u << kWR, kQD = 16, kAge = 16, kBank = 0, kWWY = 3, kLines = 24;
 
 uint64_t g_seed = 0x5eed;
+bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
 constexpr unsigned kWl = 41;
 
 template <typename W> void setBits(W &w, unsigned lsb, unsigned width, uint64_t v) {
@@ -158,6 +159,7 @@ struct Bench {
   // one in flight (taken at a, its result at a + 3, written at a + 4).
   std::map<uint64_t, unsigned> fillAt;
   bool xvM = false;
+  bool pfree = false;    // dcu_btag's port is free this cycle (a take of the offer: DI-73)
   struct Rel { bool on = false, hit = false; uint64_t a = 0, pa = 0; unsigned set = 0, way = 0; int line = -1; };
   Rel rel, ask;
   bool sameSet = false;   // the random run's: fills biased to the sets others hold
@@ -724,7 +726,8 @@ struct Bench {
       if (fa >= 0 && FS[size_t(fa)].wayAt > c) fa = -1, fh = -1;
       // dcu_btag's port is free (no lead names the bank, no relook asks):
       // else the fills do not compete (DI-72).
-      if ((xvM || ls >= 0) && fa >= 0) {
+      pfree = !(xvM || ls >= 0);
+      if (!pfree && fa >= 0) {
         fa = -1, fh = -1;
         ++cov["dcu_tag_rmw_wait"];
       }
@@ -992,8 +995,13 @@ struct Bench {
         ask.line = Q.front().line;
       }
     }
-    // The fill's grant is dcu_btag's take (DI-25, DI-72).
-    chk("mv", dut->mv_cc04h, n.k == GK::Fill);
+    // The fill's grant is offered (mc) and dcu_btag takes it; the grant is
+    // confirmed at W (mw). An offer taken and not granted is a spare read
+    // (DI-25, DI-72, DI-73).
+    ++checked;
+    if (n.k == GK::Fill && !dut->mc_cc04h) fail("mc: a fill granted unoffered");
+    chk("mw", dut->mw_cc04h, G.k == GK::Fill);
+    if (dut->mc_cc04h && pfree && n.k != GK::Fill) ++cov["dcu_tag_rmw_spare"];
     if (n.k == GK::Wait) qwMax = std::max(qwMax, unsigned(c - n.d2q));
     G = n;
     edge();
@@ -1065,7 +1073,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                           "margin_reread", "fill_resnap", "victim_rsv_at_grant", "victim_rsv_at_w",
                           "port_write", "fill_yield", "fill_yield_unheld", "fill_wins_port", "port_wait",
                           "stale_queue", "stale_d2_loser", "relook", "relook_held",
-                          "relook_hit", "relook_miss", "dcu_tag_rmw_wait"})
+                          "relook_hit", "relook_miss", "dcu_tag_rmw_wait", "dcu_tag_rmw_spare"})
       if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
         std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
         ++b.fails;
@@ -1082,6 +1090,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : nomargin ? " control nomargin:"
                     : nostale ? " control nostale:"
                     : narrow ? " control narrow:"
+                    : g_mcmark ? " control mc_mark:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -1110,6 +1119,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "credit_plus")) creditPlus = true;
       else if (!std::strcmp(argv[i + 1], "nostale")) nostale = true;
       else if (!std::strcmp(argv[i + 1], "narrow")) narrow = true;
+      else if (!std::strcmp(argv[i + 1], "mc_mark")) g_mcmark = true;   // (against dcu_bctl_mcm: the model unchanged)
       else {
         std::fprintf(stderr, "bctl: unknown control %s\n", argv[i + 1]);
         return 2;

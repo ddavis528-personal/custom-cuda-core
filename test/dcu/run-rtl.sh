@@ -87,6 +87,12 @@ control dcu_bctl_nst nostale
 # check must catch it.
 test/dcu/cg-build.sh dcu_bctl_nrw "$B/dcu_bctl_nrw" >"$B/dcu_bctl_nrw.build.log" 2>&1
 control dcu_bctl_nrw narrow
+# Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
+# spare read marks its set, and the extra relooks must show against the model
+# (under flood, where spare reads are many; the assertions off, as
+# bctl_outcome_d3 names it first).
+test/dcu/cg-build.sh dcu_bctl_mcm "$B/dcu_bctl_mcm" >"$B/dcu_bctl_mcm.build.log" 2>&1
+control dcu_bctl_mcm mc_mark --seed 1 --flood +ccv_assert_off=1
 # A control build or option the bench must fail with an assertion's name.
 asserts() {   # name, unit, assertion, bench options...
   local n=$1 u=$2 a=$3; shift 3

@@ -66,12 +66,6 @@
       "by": "DI, pending MA's confirmation in DI-70",
       "date": "2026-11-28",
       "why": "From dcu_bctl's flops: the relook's ask, set and line (DI-70; slice 2 part 1, increment B), held there as dcu_cap holds pa_cc03h, so arrival 0 as pa_cc03h's. Written by DI, the port's arrival proposed to MA in DI-70 (no measured parent yet, so the architect's to confirm; MA rev 227 gave DI the writing of DCU budget files)."
-    },
-    "mv_cc01h": {
-      "arrival": 20.0,
-      "by": "DI, pending MA's confirmation in DI-73",
-      "date": "2026-11-28",
-      "why": "dcu_bctl's fill grant (its mv_cc04h, required 20: DI-25, DI-72), dcu_btag's take of the tag RMW, flopped here at once (mg_q_cc02h, the RFs' read enable from this module's own flops, CG-5). Written by DI, no measured parent yet, so the architect's to confirm."
     }
   }
 }

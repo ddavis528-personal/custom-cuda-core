@@ -44,12 +44,15 @@
 // lookup's result can use.
 //
 // The fill's tag write (DI-25; MA rev 234, the coupling as MA ruled on
-// DI-72, rev 239): a lean read-modify-write, one engine a bank. dcu_bctl
-// grants a fill (mv) only in a cycle when no lead names the bank and no
-// relook asks, so the read is always taken: at the fill's W (D0 here) the
-// set (ms) and the way (mwy), and the data's write beside it in dcu_bdat;
-// at W+1 the read word is merged with the way's new entry (me) on its way
-// to the RFs' write pins: no word is held. Two RMWs to a set cannot lose a
+// DI-72, rev 239; the split take, DI-73, rev 240): a lean read-modify-
+// write, one engine a bank. dcu_bctl offers its head fill from its flops
+// (mc); the read is taken here in a cycle when no lead names the bank and
+// no relook asks, the same test dcu_bctl grants on: at the fill's W (D0
+// here) the set (ms) and the way (mwy), and the data's write beside it in
+// dcu_bdat. dcu_bctl confirms the grant at W (mw, a flop of it); a read
+// not confirmed is spare and writes nothing. At W+1 the read word is
+// merged with the way's new entry (me) on its way to the RFs' write pins:
+// no word is held. Two RMWs to a set cannot lose a
 // tag: a fill's W takes the bank, so no grant comes in the cycle after one,
 // and no read in the cycle an RMW writes (asserted: btag_rmw_rbw).
 //
@@ -90,9 +93,11 @@ module dcu_btag #(
   input  logic                   xv_cc01h,
   input  logic [WR-1:0]          xs_cc02h,
   input  logic [WL-1:0]          xl_cc03h,
-  // The fill's tag RMW (DI-25): the grant at H+1; the set and the way at
-  // D0 (the fill's W); the way's new entry at W+1.
-  input  logic                   mv_cc01h,
+  // The fill's tag RMW (DI-25, DI-73): the offer at H+1; the set, the way
+  // and the grant's confirmation at D0 (the fill's W); the way's new entry
+  // at W+1.
+  input  logic                   mc_cc01h,
+  input  logic                   mw_cc02h,
   input  logic [WR-1:0]          ms_cc02h,
   input  logic [WWY-1:0]         mwy_cc02h,
   input  logic [WE-1:0]          me_cc03h,
@@ -137,7 +142,7 @@ module dcu_btag #(
     end else begin
       pk_q_cc02h <= pk_cc01h;
       xg_q_cc02h <= xv_cc01h && !(|nm_cc01h);
-      mg_q_cc02h <= mv_cc01h && !xv_cc01h && !(|nm_cc01h);
+      mg_q_cc02h <= mc_cc01h && !xv_cc01h && !(|nm_cc01h);
     end
   end
 
@@ -171,14 +176,15 @@ module dcu_btag #(
     else          we_q_cc03h <= twe_cc02h;
   end
 
-  // The RMW's write a cycle after its read, flopped (the RFs' we, CG-5),
-  // with its set and way, one gate opened by the read.
+  // The RMW's write a cycle after its read, when dcu_bctl confirms it,
+  // flopped (the RFs' we, CG-5), with its set and way, one gate opened by
+  // the read.
   logic           mwe_q_cc03h;
   logic [WR-1:0]  mwa_q_cc03h;
   logic [WWY-1:0] mwy_q_cc03h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) mwe_q_cc03h <= 1'b0;
-    else          mwe_q_cc03h <= mg_q_cc02h;
+    else          mwe_q_cc03h <= mg_q_cc02h && mw_cc02h;
   end
   wire mr_en_cc02h = mg_q_cc02h;
   always_ff @(posedge dcu_core_clk) begin
@@ -262,8 +268,9 @@ module dcu_btag #(
   `CCV_ASSERT(btag_pick_onehot, $onehot0(pk_q_cc02h))
   `CCV_ASSERT(btag_relook_free, !(xg_q_cc02h && |pk_q_cc02h))
   `CCV_ASSERT(btag_rmw_free, !(mg_q_cc02h && (|pk_q_cc02h || xg_q_cc02h)))
-  // dcu_bctl grants a fill only when the port is free: the read is taken.
-  `CCV_ASSERT(btag_rmw_taken, !(mv_cc01h && (xv_cc01h || |nm_cc01h)))
+  // dcu_bctl grants a fill only when the port is free: a confirmed grant's
+  // read was taken.
+  `CCV_ASSERT(btag_rmw_taken, !(mw_cc02h && !mg_q_cc02h))
   // One engine: no RMW read in a granted RMW's write cycle (read before
   // write, MA rev 234), and the write port idle then.
   `CCV_ASSERT(btag_rmw_rbw, !(mwe_q_cc03h && mg_q_cc02h))
