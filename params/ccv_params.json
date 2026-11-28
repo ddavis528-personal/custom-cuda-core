@@ -385,7 +385,7 @@
       "value": 32,
       "status": "arch",
       "source": "grill-me 2026-09-23",
-      "doc": "Scratchpad banks, 32 x 32 bits. Bank conflicts are a first-order GEMM effect, which is why the scratchpad is a design block rather than testbench."
+      "doc": "Scratchpad banks, 32 x 32 bits. Bank conflicts are a first-order GEMM effect, which is why the scratchpad is a design block rather than testbench. Each bank is one ccv_common_rf_1r1w of 1024 x 32 (4 KiB; AR 371, DA rev 124): full rate, a read and a write a cycle, no SECDED (CCV_LAT_SPM_BASE stays 2) and no byte enables. A sub-word write (a byte, a halfword, or a lane mask that splits a word) reads the word on the read port and writes the merge on the write port the next cycle, so it takes that bank's read slot, which the resolver gives no read pass that cycle (a bank conflict, in conflict_serialization); a whole-word write goes straight through. Fallback if the 1024-word read launch is too deep: 2 x 512-word RFs a bank."
     },
     {
       "name": "CCV_BARRIER_ENTRIES",

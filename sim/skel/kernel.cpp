@@ -6765,15 +6765,50 @@ private:
 /// the resolver (conflict_serialization). It reads and writes at its
 /// arrival, which orders it as MIU sent it; MIU holds a load behind a store
 /// to its words. spm-no-wait: every pass issues as it arrives.
+///
+/// Each bank is a ccv_common_rf_1r1w of 1024 x 32 (AR 371, DA rev 124): a
+/// read port and a write port, each a word a cycle, and no byte enables. A
+/// pass that writes a whole word of a bank writes it on the write port in
+/// its own cycle. One that writes part of a word (a byte, a halfword, or a
+/// lane mask that splits the word) reads the word on the read port in its
+/// cycle and writes the merge on the write port the next (a
+/// read-modify-write), so it holds that bank's read slot, which the
+/// resolver gives no read that cycle, and the bank's write slot the next,
+/// which it gives no write. A pass waits for every port it needs, counted in
+/// its conflict_serialization as a bank conflict (spm_rmw_wait).
+/// The ports each bank is given, cycle by cycle, are kept apart from the
+/// resolver's books and checked: never two reads or two writes of one bank
+/// in a cycle. spm-rmw-uncharged: the resolver books a read-modify-write as
+/// a whole-word write (no read slot, its write in its own cycle), and the
+/// port check catches the write its merge then shares a cycle with.
+/// spm-rmw-no-merge: the merge drops the word's old bytes.
 class Spm : public Stub {
 public:
   Spm(int inst, Kernel &k) : Stub(inst, k), mem_(ccv::kSpmBytes) {}
   const char *kind() const override { return "spm"; }
 private:
+  static_assert(ccv::kSpmBanks <= 64, "a bank set is a 64-bit mask");
   std::vector<uint8_t> mem_;
   uint64_t next_ = 0;   ///< the first cycle the resolver is free
   struct Out { uint64_t at; unsigned slot; Bits msg; uint64_t tid; };
   std::deque<Out> out_;
+  /// The resolver's books: the banks whose read and write ports a cycle's
+  /// passes hold. And the ports each bank was given, the check's, apart.
+  std::map<uint64_t, uint64_t> rd_, wr_, rd_used_, wr_used_;
+  void use(std::map<uint64_t, uint64_t> &m, uint64_t at, uint64_t banks, const char *port) {
+    if (!banks) return;
+    uint64_t &u = m[at];
+    if (u & banks) {
+      const unsigned b = unsigned(__builtin_ctzll(u & banks));
+      k_.fail("spm: bank %u's %s port given twice in cycle %llu (a ccv_common_rf_1r1w has one; AR 371)",
+              b, port, (unsigned long long)at);
+    }
+    u |= banks;
+  }
+  static uint64_t at(const std::map<uint64_t, uint64_t> &m, uint64_t c) {
+    auto it = m.find(c);
+    return it == m.end() ? 0 : it->second;
+  }
   void work() override {
     const Ch &c = ch();
     for (unsigned s = 0; s != kChans[c.miu_spm].rate; ++s)
@@ -6784,16 +6819,48 @@ private:
         const bool wr = get(m.payload, c.miu_spm, "spm_op") == kSpmWrite;
         const Line wd = getLine(m.payload, field(c.miu_spm, "write_data").lsb);
         Line rd{};
+        // The banks the pass reads, writes whole, and reads-modifies-writes.
+        uint64_t rdb = 0, whole = 0, rmw = 0;
         for (unsigned b = 0; b != ccv::kSpmBanks; ++b) {
           const uint64_t w = m.payload.get(alsb + ccv::kWSpmWord * b, ccv::kWSpmWord);
           const uint64_t a = (w * ccv::kSpmBanks + b) * 4;
-          for (unsigned k = 0; k != 4; ++k) {
-            if (!m.payload.bit(mlsb + 4 * b + k)) continue;
-            if (wr) mem_[a + k] = wd[4 * b + k];
-            else rd[4 * b + k] = mem_[a + k];
+          const unsigned bm = unsigned(m.payload.get(mlsb + 4 * b, 4));
+          if (!bm) continue;
+          if (!wr) {
+            rdb |= uint64_t(1) << b;
+            for (unsigned k = 0; k != 4; ++k)
+              if (bm >> k & 1u) rd[4 * b + k] = mem_[a + k];
+          } else if (bm == 0xF) {
+            whole |= uint64_t(1) << b;
+            for (unsigned k = 0; k != 4; ++k) mem_[a + k] = wd[4 * b + k];
+          } else {
+            // Read the word, merge the enabled bytes into it, write it all.
+            rmw |= uint64_t(1) << b;
+            for (unsigned k = 0; k != 4; ++k) {
+              const uint8_t old = k_.brk == "spm-rmw-no-merge" ? 0 : mem_[a + k];
+              mem_[a + k] = bm >> k & 1u ? wd[4 * b + k] : old;
+            }
           }
         }
-        const uint64_t start = k_.brk == "spm-no-wait" ? now_ : std::max(now_, next_);
+        if (rmw) k_.hit("spm_rmw");
+        // What the resolver books: the read slot and the next cycle's
+        // write for a read-modify-write (spm-rmw-uncharged: a whole write).
+        const bool unch = k_.brk == "spm-rmw-uncharged";
+        const uint64_t brd = rdb | (unch ? 0 : rmw), bwr = whole | (unch ? rmw : 0),
+                       bwr1 = unch ? 0 : rmw;
+        uint64_t start = k_.brk == "spm-no-wait" ? now_ : std::max(now_, next_);
+        if (k_.brk != "spm-no-wait")
+          while ((at(rd_, start) & brd) || (at(wr_, start) & bwr) || (at(wr_, start + 1) & bwr1)) {
+            ++start;
+            k_.hit("spm_rmw_wait");
+          }
+        rd_[start] |= brd;
+        wr_[start] |= bwr;
+        if (bwr1) wr_[start + 1] |= bwr1;
+        // The ports the banks are given: a merge's write is the next cycle's.
+        use(rd_used_, start, rdb | rmw, "read");
+        use(wr_used_, start, whole, "write");
+        use(wr_used_, start + 1, rmw, "write");
         next_ = start + 1;
         Bits r = msgOf(c.spm_miu);
         put(r, c.spm_miu, "req_id", get(m.payload, c.miu_spm, "req_id"));
@@ -6802,6 +6869,8 @@ private:
         put(r, c.spm_miu, "conflict_serialization", std::min(start - now_, cap));
         out_.push_back({start + ccv::prov::kLatSpmBase, s, r, m.tid});
       }
+    for (auto *mp : {&rd_, &wr_, &rd_used_, &wr_used_})
+      while (!mp->empty() && mp->begin()->first + 1 < now_) mp->erase(mp->begin());
     for (auto it = out_.begin(); it != out_.end();)
       if (it->at <= now_ && can(c.spm_miu, it->slot)) {
         send(c.spm_miu, it->slot, it->msg, it->tid);

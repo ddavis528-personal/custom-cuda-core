@@ -984,7 +984,8 @@ sized partial_line>0
 divchw fault=1 kill=1 split=1 chw_converged=2 chw_diverged=1
 callret ret_pass=1 groups_peak=2
 retmiss ret_pass=1 reexec>0
-spmbank spm_pass=68 spm_conflict=2 spm_passes_peak=32 spm_wait>0 shared_fault=0
+spmbank spm_pass=68 spm_conflict=2 spm_passes_peak=32 spm_wait>0 shared_fault=0 spm_rmw=0
+spmrmw spm_pass=7 spm_rmw=2 spm_rmw_wait=1 spm_wait>0
 lnorm1 bar_park=10 bar_complete=12 spm_pass=68 spm_conflict=0
 transp4 bar_complete=1 spm_pass=64 held_ahead_wait>0 credit_wait>0 credit_borrow=0
 borrow credit_borrow=1 credit_wait>0 chw_converged=2
@@ -1075,7 +1076,16 @@ done
 #   spm-no-wait: a pass never waits for its banks (spmbank's spm_wait bin)
 #   spm-shared-region: every CTA slot given slot 0's region (lnorm1's two CTAs)
 #   bar-park-off: no lane parked, so FET picks a group waiting at a barrier
-for kb in spmbank:spm-one-pass spmbank:spm-no-wait lnorm1:spm-shared-region lnorm1:bar-park-off; do
+# A bank is a ccv_common_rf_1r1w without byte enables (AR 371): a sub-word
+# write reads its word and writes the merge the next cycle, holding the
+# bank's read slot and then its write slot (spmrmw: its 16-bit store's
+# whole-word pass waits a cycle for the merge's write, spm_rmw_wait).
+#   spm-rmw-uncharged: the resolver books a merge as a whole-word write, and
+#     SPM's port check finds two writes to a bank in a cycle
+#   spm-rmw-no-merge: the merge drops the word's old bytes, and the loads
+#     read them back wrong
+for kb in spmbank:spm-one-pass spmbank:spm-no-wait lnorm1:spm-shared-region lnorm1:bar-park-off \
+          spmrmw:spm-rmw-uncharged spmrmw:spm-rmw-no-merge; do
   k=${kb%%:*}; b=${kb#*:}
   "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break "$b" --cycles 300000 2>&1 | head -c 2000000 >"$B/kernel_$b.log"
 done
@@ -1091,6 +1101,8 @@ ctl spm-one-pass "^CHECK miu: seq 4 lane 0 loaded 0000001f, oracle 00000000"
 # two CTAs' loads swap, so either value may be read first.
 ctl spm-shared-region "^CHECK miu: seq [0-9]* lane [0-9]* loaded \(c0340000, oracle 408a0000\|408a0000, oracle c0340000\)"
 ctl bar-park-off "^CHECK fet: warp 0 picks 10c6 for lanes ffff0000; ccv-sim issued 10dc for 0000ffff"
+ctl spm-rmw-uncharged "^CHECK spm: bank [0-9]*'s write port given twice in cycle"
+ctl spm-rmw-no-merge "^CHECK miu: seq 15 lane 0 loaded 0000ab00, oracle 5a5aabd2"
 if [ "$(cover "$B/kernel_spm-no-wait.log" spm_wait)" = 0 ]; then
   say "--break spm-no-wait: spmbank's spm_wait bin misses it" "PASS (spm_wait=0)"
 else
