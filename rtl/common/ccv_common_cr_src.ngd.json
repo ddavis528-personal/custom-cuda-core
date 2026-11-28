@@ -1,0 +1,6 @@
+{
+  "module": "ccv_common_cr_src",
+  "ports": {
+    "want": {"arrival": 9.0, "by": "TI", "date": "2026-11-28", "why": "The named exception (Daniel, AR 415 (5) option A): at a flopped sending end want reaches the channel's valid, and at either end go, through ccv_common_cr_go, timed as the pair of port budgets: want at 9, go and valid_o required at 12, so the AND with avail and !stall (2.2 NGD measured) fits with room. The block's want logic from its own flops is held to 9 by the convergence of the level that instantiates it."}
+  }
+}

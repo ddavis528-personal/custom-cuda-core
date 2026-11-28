@@ -1,0 +1,7 @@
+{
+  "module": "ccv_common_cr_go",
+  "inner": true,
+  "by": "TI",
+  "date": "2026-11-28",
+  "why": "A credited sender's go = want & avail & !stall (TI-537; AR 415 (5) option A): an AND of three, avail at COMB a count's nonzero test ORed with the credit, 3 levels at CW = 5. Timed in its parent, ccv_common_cr_src or a block's own sender; at a flopped sending end its credit and stall reach the channel's valid through it, the named exception to NGD-5 (docs/rtl-coding-style.md, 'Credit ends')."
+}

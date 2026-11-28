@@ -466,7 +466,9 @@ job_vlint() {
                 rtl/if/ccv_common_chk_wake.sv: rtl/clk/ccv_common_clk.sv: \
                 rtl/macro/ccv_common_sram_1rw.sv: rtl/macro/ccv_common_rf_1r1w.sv: \
                 rtl/macro/ccv_common_rf_1r1w_be.sv: rtl/common/ccv_common_secded_enc.sv: \
-                rtl/common/ccv_common_secded_syn.sv: rtl/common/ccv_common_secded_fix.sv:; do
+                rtl/common/ccv_common_secded_syn.sv: rtl/common/ccv_common_secded_fix.sv: \
+                rtl/common/ccv_common_cr_nxt.sv: rtl/common/ccv_common_cr_go.sv: \
+                rtl/common/ccv_common_cr_dst.sv:; do
       f=${spec%%:*}; def=${spec#*:}
       top=$(basename "$f" .sv)
       [ "$top" = "ccv_assert_smoke" ] && top=dut

@@ -2376,6 +2376,13 @@ def check_connections(src, rel, add, signers, fbdir):
         # ports and nets carry no stage, and a path through it is the
         # parent's combinational logic, held to the plain arithmetic.
         pseq = bool(dep_graph(pbody)[1])
+        # A library module's own nets carry no stage either (CCV-L29 holds a
+        # block's sequential modules only; "Not on a common module's
+        # formals"): one under rtl/common and the like that instantiates a
+        # helper (ccv_common_cr_cnt's ccv_common_cr_nxt, TI-537) is held to
+        # nothing here, as its own ports are to its parents.
+        if rel.startswith(CONN_OUT):
+            continue
         fp, decl, _, _ = feedback_decls(fbdir, parent)
         xdecl = {k: v for k, v in decl.items() if "." in k}
         table_regs = sibling_tables(pbody, local, idx, fbdir)

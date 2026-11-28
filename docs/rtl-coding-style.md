@@ -1265,7 +1265,7 @@ through a module would break the halves, and stacked ones would compound. In
 a parent, the same holds for the glue between its children: a path that
 touches none of the parent's own flops (a child's output to another child's
 input, a parent's input to a child's, a child's output to the parent's) is a
-wire: that is the parent's connection. Three exceptions:
+wire: that is the parent's connection. Four exceptions:
 
 - an **inner helper**, a combinational module timed only inside its parent
   (a priority pick, a ready function), declared in its own budget file,
@@ -1283,6 +1283,18 @@ wire: that is the parent's connection. Three exceptions:
 - a channel a **generated hardening wrapper** carries across itself where
   the floorplan routes it but the distance needs no stage: a repeater of no
   stages, in `rtl/top/` only.
+- the **credit-to-valid path of a flopped sending end** (Daniel, AR 415 (5)
+  option A): its credit and stall, off the wrapper's boundary flops, may
+  reach the same channel's valid through `ccv_common_cr_go` and the
+  block's want (*Credit ends*, below). It is timed as the pair of port
+  budgets, the input's arrival plus the path within the output's required
+  time, with credit and stall arriving at 0 and want at its port's arrival.
+  `tools/check-ngd.py` recognises it structurally and nowhere else: an input
+  wired, every bit and by wire alone, to a `cr_go` instance's `credit_in`,
+  `stall` or `want` pin (through any depth of children holding it the same
+  way), and an output wired from that instance's `go`. A path to another
+  channel's valid, or one around `cr_go`, stays NGD-5 (the selftest's
+  `ngd_fx_crgo_other` and `ngd_fx_crgo_bypass`).
 
 **A register that drives an output serves only the output's budget**
 (Daniel, 2026-10-19). Every path it starts, to the module's own flops as to
@@ -1371,8 +1383,10 @@ with no flops):
   and on a port of that module, in the right direction; an inner helper's
   with no ports, of a module with no flops.
 - **NGD-5, nothing straight through.** No path from an input to an output,
-  wire or logic; and in a module that instantiates another (not an inner
-  helper), no logic on a path that touches none of its own flops. The second is checked on the
+  wire or logic, but the named credit-to-valid path through
+  `ccv_common_cr_go` (timed as its pair of port budgets, above); and in a
+  module that instantiates another (not an inner helper), no logic on a
+  path that touches none of its own flops. The second is checked on the
   module's own level, its children cut out at their budgets, where each
   connection between them must also converge. An inner helper is held to
   NGD-1 alone, its logic counted in its parent's.
@@ -1514,6 +1528,74 @@ by an output and the module's own paths (NGD-7, 2026-10-19, keyed by
 register), each awaiting a copy. The list only shrinks: an entry that now meets the rule, or one
 that was not there when its rule was made, is refused. A design module no
 unit measures is refused.
+
+### Credit ends: `ccv_common_cr_*` (TI-537)
+
+**Every credited RTL end uses the common credit modules, and no block keeps
+its own counter** (Daniel, 2026-11-23, TI-537; TI-595 v3 with TI-596 (A),
+TI-597 and TI-598 (D); AR 415 and 426-429; RA-160/162). In `rtl/common/`,
+each taking `clk` and the parent's already-flopped reset, adding no stage
+and no reset latency past the parent's. Widths: CW = `$clog2(DEPTH + 1)`,
+Wn(x) = `$clog2(x + 1)`, at least 1.
+
+- **`ccv_common_cr_cnt`**: the count, next = count − spend + credit +
+  refund, as one register `{ok_q, thr_q, count_q}` written every cycle
+  (a credit's arrival is an input: CG-5 leaves no enable). `thr_q[i]` is
+  next ≥ `THRESH[i]` (16 bits each), for a sender that spends several a
+  cycle; `ok_q` is next ≥ 1, or under `LATE_COUNT` (its spend the parent's
+  flop of last cycle's sends) next ≥ 2 or next = 1 with `ok_q` low.
+  `cr_bound` holds the count within 0 .. DEPTH. Its next value is the inner
+  helper `ccv_common_cr_nxt`, which `ccv_common_cr_src` shares, holding the
+  register itself so `cr_go` reads its own flops.
+- **`ccv_common_cr_go`**, an inner helper: go = want & avail & !stall, one
+  spend a cycle. `AVAIL` "COMB": a count nonzero or a credit arriving; "REG"
+  and "REG_LATE": `ok_q`. COMB with SPEND_W > 1 stops elaboration.
+- **`ccv_common_cr_src`**: one slot's sending end. FLOPPED 1 (the wrapper
+  holds the boundary flop, the RTL default): valid = go and lead = lead_d
+  from logic, the payload the parent's datapath's, the cycle after go.
+  FLOPPED 0 (a `no_flop` end): valid, lead and a valid-enabled payload
+  register are its own flops.
+- **`ccv_common_cr_dst`**: the receiving end's credit. PULSE 1: a flop of
+  each valid (credit on landing), nothing more; with FLOPPED 1, REL_MAX > 0
+  or RET_MAX > 1 elaboration stops. PULSE 0: credits owed, `owed_q`, from
+  `land_rel` (the landing message released now), `land_hold` (held) and
+  `rel_n` (held ones released, up to REL_MAX a cycle); a credit goes out on
+  any cycle with one owed or released, RET_MAX a cycle (a count, `credit_n`,
+  past 1), the rest owed a cycle. FLOPPED only places it: from logic at a
+  flopped end, a `credit_q` flop (WIDTH copies) at a no-flop one.
+  `owed_bound` holds `owed_q` within DEPTH.
+
+**Each end's form and depth come from `params/links.json`** (`credit_form`,
+declared by the sender's architect; an end with none is REG_LATE).
+`tools/gen-top.py` writes each block's ends as localparams,
+`rtl/top/ports/ccv_<blk>_cr.svh`: `CR_<CH>_FLOPPED`, `CR_<CH>_DEPTH` and,
+at a sending end, `CR_<CH>_AVAIL`; the checkers' DEPTH and the skeleton's
+depth read the same entry. DEPTH is the schema's `credits_param` or
+`CCV_CREDIT_DEPTH`, plus 2(N + bnd_rx), plus 1 for REG_LATE at an RTL
+sender of a credited channel (AR 428). Measured in `tools/check-formal.sh`
+on `test/formal/fv_link.sv`, full rate and not one less: COMB at a flopped
+end and REG at a no-flop end at 4 + 2N; REG_LATE at a flopped end at
+4 + 2N + 1. REG at a flopped end also needs 4 + 2N + 1, its counter
+behind the boundary flop, so `tools/ccv_links.py` refuses that pairing; a
+no-flop COMB end runs full at 3 + 2N and a no-flop REG_LATE end at 4 + 2N,
+each a slack of one. A FLOPPED 0 module behind a flopped end, sender or
+receiver, is a register in series no depth counts, and falls below full
+rate.
+
+**Where the flops count.** `ccv_common_cr_cnt`'s register is on one
+module-level waiver, `"credit": true` (`rtl/cg-waivers.json`; AR 415 (3)),
+max_flops 9: MIU's 16-deep counter with two thresholds, 8, and csr_cr's
+one; each instance still counts against its block's 2%. `cr_src`'s and
+`cr_dst`'s fit their modules' allowance at the units' parameters
+(`test/common/cg-units.json`, at OOE's, MIU's, RCU's and DCU's).
+
+**Not yet placed.** `ccv_common_cr_dst` at FLOPPED 1, PULSE 0 returns a
+release's credit in the same cycle from logic, so `land_rel` and `rel_n`
+reach `credit_o` / `credit_n` straight through it, which NGD-5 refuses and
+the named exception (sending ends only) does not cover. Its units stand
+apart from the gate's (`test/common/cr-flopped-dst-units.json`) until a
+ruling: the receiving twin of the exception, or the release logic grouped
+with the block's own flops.
 
 ### Hard macros: SRAM and register-file arrays, NGD-8
 
