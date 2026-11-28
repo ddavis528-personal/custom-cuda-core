@@ -35,6 +35,14 @@
 // cycle later, straight to the RFs' pins. Its stage tags are placeholders
 // until slice 2 times the fill path.
 //
+// The relook port (slice 2 part 1, increment B; DI-70): dcu_bctl's tag
+// read for a lookup marked tag-stale. xv, from dcu_bctl's flop, asks; the
+// read is taken in a cycle when no lead names the bank (H+1), a decision
+// dcu_bctl makes from the same leads, so there is no grant. Taken, it reads
+// as a lead would: the set (xs) at D0 and the line (xl) at D1, both held in
+// dcu_bctl's flops, and its result on the same flops at D2, a cycle no
+// lookup's result can use.
+//
 // The reference is the DCU model's tag lookup (sim/dcu/dcu_core.cpp,
 // find()), and test/dcu/btag_tb.cpp holds this module to a value model.
 //===----------------------------------------------------------------------===//
@@ -67,6 +75,11 @@ module dcu_btag #(
   input  logic [SLOTS*WS-1:0]    lsi_cc02h,
   // D1: each slot's line PA, from its dcu_cap.
   input  logic [SLOTS*WL-1:0]    pa_cc03h,
+  // The relook (DI-70): its ask at H+1, its set at D0 and line at D1, all
+  // from dcu_bctl's flops.
+  input  logic                   xv_cc01h,
+  input  logic [WR-1:0]          xs_cc02h,
+  input  logic [WL-1:0]          xl_cc03h,
   // The write port: twe a cycle ahead of the set and the words (slice 2).
   input  logic [NRF-1:0]         twe_cc05h,
   input  logic [WR-1:0]          twa_cc06h,
@@ -96,28 +109,41 @@ module dcu_btag #(
     end
   end
 
-  // The pick, captured every cycle (an interface lead: CG-5, waived "lead").
+  // The pick, captured every cycle (an interface lead: CG-5, waived "lead"),
+  // and the relook's take: asked, and no lead names the bank.
   logic [SLOTS-1:0] pk_q_cc02h;
+  logic             xg_q_cc02h;
   always_ff @(posedge dcu_core_clk) begin
-    if (rst_r01h) pk_q_cc02h <= '0;
-    else          pk_q_cc02h <= pk_cc01h;
+    if (rst_r01h) begin
+      pk_q_cc02h <= '0;
+      xg_q_cc02h <= 1'b0;
+    end else begin
+      pk_q_cc02h <= pk_cc01h;
+      xg_q_cc02h <= xv_cc01h && !(|nm_cc01h);
+    end
   end
 
   // ---- D0: the RF read ------------------------------------------------------
-  wire re_cc02h = |pk_q_cc02h;
+  wire re_cc02h = |pk_q_cc02h || xg_q_cc02h;
   logic [WR-1:0] ra_cc02h;
   always_comb begin
-    ra_cc02h = '0;
+    ra_cc02h = xs_cc02h & {WR{xg_q_cc02h}};
     for (int s = 0; s < SLOTS; s++)
       if (pk_q_cc02h[s]) ra_cc02h = ra_cc02h | lsi_cc02h[s*WS + NB +: WR];
   end
 
-  // The read's slot, a cycle on, for the PA select (written every cycle: a
-  // 0 is no read).
+  // The read's slot (or the relook), a cycle on, for the PA select (written
+  // every cycle: a 0 is no read).
   logic [SLOTS-1:0] pk_q_cc03h;
+  logic             xg_q_cc03h;
   always_ff @(posedge dcu_core_clk) begin
-    if (rst_r01h) pk_q_cc03h <= '0;
-    else          pk_q_cc03h <= pk_q_cc02h;
+    if (rst_r01h) begin
+      pk_q_cc03h <= '0;
+      xg_q_cc03h <= 1'b0;
+    end else begin
+      pk_q_cc03h <= pk_q_cc02h;
+      xg_q_cc03h <= xg_q_cc02h;
+    end
   end
 
   // The write's lead, flopped: the RFs' we (CG-5).
@@ -141,10 +167,10 @@ module dcu_btag #(
   end
 
   // ---- D1: the compare ------------------------------------------------------
-  wire v_cc03h = |pk_q_cc03h;
+  wire v_cc03h = |pk_q_cc03h || xg_q_cc03h;
   logic [WT-1:0] tg_cc03h;
   always_comb begin
-    tg_cc03h = '0;
+    tg_cc03h = xl_cc03h[WS +: WT] & {WT{xg_q_cc03h}};
     for (int s = 0; s < SLOTS; s++)
       if (pk_q_cc03h[s]) tg_cc03h = tg_cc03h | pa_cc03h[s*WL + WS +: WT];
   end
@@ -187,6 +213,7 @@ module dcu_btag #(
   // keep it so).
   `CCV_ASSERT(btag_hit_onehot, !v_cc03h || $onehot0(wh_cc03h))
   `CCV_ASSERT(btag_pick_onehot, $onehot0(pk_q_cc02h))
+  `CCV_ASSERT(btag_relook_free, !(xg_q_cc02h && |pk_q_cc02h))
 
 endmodule
 `undef CCV_CLK

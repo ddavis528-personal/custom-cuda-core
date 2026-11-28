@@ -5,7 +5,8 @@
 #   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture, and its control
 #            early (the payload taken with its valid), which must fail
 #   dcu_btag: test/dcu/btag_tb.cpp, one bank's tag RFs and compare, and its
-#            controls highest (the highest slot picked) and wbr (a same-edge
+#            controls highest (the highest slot picked), xbusy (a relook taken
+#            beside a lead) and wbr (a same-edge
 #            write seen by the read), which must fail
 #   dcu_bctl: test/dcu/bctl_tb.cpp, one bank's controller (fold compare,
 #            grants, wait queue, aging, fix, PLRU, entry returns), and its
@@ -61,6 +62,7 @@ control dcu_cap early
 bench dcu_btag test/dcu/cg-build.sh dcu_btag "$B/dcu_btag" -- "$B/dcu_btag/tb"
 control dcu_btag highest
 control dcu_btag wbr
+control dcu_btag xbusy
 for seed in 1 2 3; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
 done

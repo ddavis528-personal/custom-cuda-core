@@ -15,11 +15,16 @@
 // Random mode covers: several slots naming the bank in one cycle, hits in
 // every way, misses on an invalid way with a matching tag, a write to the
 // set being read at the same edge, back-to-back lookups and holds.
+// The relook port (DI-70): an ask (xv) at H+1 reads in a cycle when no lead
+// names the bank, its set (xs) at D0 and its line (xl) at D1 held as
+// dcu_bctl holds them, noise otherwise; its result comes as a lead's.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle is reset and no work; medium preloads the tags
 // and then looks up on about a third of the cycles; high nearly every
-// cycle; both hit about nine times in ten, as an L1 does. --control highest (the model picks the highest slot) and --control
-// wbr (the model sees a same-edge write before the read) must fail.
+// cycle; both hit about nine times in ten, as an L1 does, with a relook now
+// and then. --control highest (the model picks the highest slot), --control
+// wbr (the model sees a same-edge write before the read) and --control
+// xbusy (the model takes a relook beside a lead) must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_btag.h"
 #include "verilated.h"
@@ -65,6 +70,9 @@ struct Wires {
   unsigned twe = 0;                 // a bit an RF: a write's lead
   uint32_t twa = 0;                 // its set and words, on the wire a cycle on
   std::array<Set, 1> words{};       // the set's 8 ways, both RFs' words
+  bool xv = false;                  // a relook's ask
+  uint32_t xs = 0;                  // its set in the bank, on the wire a cycle on
+  uint64_t xl = 0;                  // its line PA, two cycles on
 };
 
 template <class W> void setBits(W &w, unsigned lo, unsigned n, uint64_t v) {
@@ -86,8 +94,9 @@ struct Bench {
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0;
   unsigned cov_multi = 0, cov_miss_inv = 0, cov_same_edge = 0, cov_b2b = 0, cov_hold = 0;
+  unsigned cov_xtaken = 0, cov_xbusy = 0, cov_xhit = 0;
   std::array<unsigned, kWays> cov_way{};
-  bool highest = false, wbr = false;
+  bool highest = false, wbr = false, xbusy = false;
 
   // The value model.
   std::vector<Set> mem = std::vector<Set>(kSets);
@@ -98,7 +107,7 @@ struct Bench {
   bool have = false;
   Res want{};
 
-  Bench(const char *vcd_path, bool hi, bool wb) : highest(hi), wbr(wb) {
+  Bench(const char *vcd_path, bool hi, bool wb, bool xb) : highest(hi), wbr(wb), xbusy(xb) {
     ctx = std::make_unique<VerilatedContext>();
     ctx->commandArgs(g_argc, g_argv);
     if (vcd_path) ctx->traceEverOn(true);
@@ -128,6 +137,7 @@ struct Bench {
   void reset() {
     dut->rst_n = 0;
     dut->rv_cc01h = 0;
+    dut->xv_cc01h = 0;
     dut->twe_cc05h = 0;
     for (unsigned i = 0; i < 4; ++i) edge();
     dut->rst_n = 1;
@@ -136,12 +146,15 @@ struct Bench {
   void fail(const char *what) {
     if (++fails <= 20) std::fprintf(stderr, "btag: cycle %llu: %s\n", (unsigned long long)cyc, what);
   }
+  /// The read a cycle's leads make: a slot, -2 the relook (asked, and no
+  /// lead names the bank), -1 none.
   int pickOf(const Wires &w) const {
     int p = -1;
     for (unsigned s = 0; s < kSlots; ++s)
       if ((w.rv >> s & 1) && (w.lsi[s] & ((1u << kNB) - 1)) == kBank) {
         if (p < 0 || highest) p = int(s);
       }
+    if (w.xv && (p < 0 || xbusy)) p = -2;
     return p;
   }
   static uint64_t wordBits(const Set &x, unsigned r, unsigned k) {   // way r*4+k's entry
@@ -161,6 +174,11 @@ struct Bench {
     }
     dut->lsb_cc01h = lsb;
     dut->lsi_cc02h = lsi2;
+    // The relook: the ask now, its set a cycle on, its line two (dcu_bctl's
+    // flops hold them); noise when no ask is there.
+    dut->xv_cc01h = w.xv;
+    dut->xs_cc02h = prev.xv ? prev.xs : uint32_t(noise >> 7) & (kSets - 1);
+    dut->xl_cc03h = prev2.xv ? prev2.xl : (noise * 3) & ((uint64_t(1) << kWL) - 1);
     for (unsigned s = 0; s < kSlots; ++s) setBits(dut->pa_cc03h, s * kWL, kWL, hold[s]);
     dut->twe_cc05h = w.twe;
     // The write's set and words follow its lead by a cycle; noise otherwise.
@@ -177,7 +195,12 @@ struct Bench {
     const int pk = pickOf(prev);
     auto doRead = [&] {
       if (pk >= 0) rd = mem[prev.lsi[pk] >> kNB];
+      if (pk == -2) rd = mem[prev.xs];
     };
+    if (prev.xv) {
+      if (pk == -2) ++cov_xtaken;
+      else ++cov_xbusy;
+    }
     auto doWrite = [&] {
       if (!wr) return;
       Set &x = mem[prev.twa];
@@ -186,8 +209,8 @@ struct Bench {
           for (unsigned k = 0; k < kWPR; ++k) x[r * kWPR + k] = prev.words[0][r * kWPR + k];
     };
     // The compare: the read of two cycles' leads back, at this cycle's PA.
-    if (pick1 >= 0) {
-      const uint32_t tag = uint32_t(hold[pick1] >> kWS);
+    if (pick1 >= 0 || pick1 == -2) {
+      const uint32_t tag = uint32_t((pick1 == -2 ? prev2.xl : hold[pick1]) >> kWS);
       Res r{};
       for (unsigned i = 0; i < kWays; ++i)
         if (rd[i].st && rd[i].tag == tag) {
@@ -200,12 +223,14 @@ struct Bench {
           ++cov_miss_inv;
         }
       cov_b2b += have && pick2 >= 0;
+      cov_xhit += pick1 == -2 && r.hit;
       want = r;
       have = true;
     } else if (have) {
       ++cov_hold;
     }
     if (pk >= 0 && wr && prev.twa == prev.lsi[pk] >> kNB) ++cov_same_edge;
+    if (pk == -2 && wr && prev.twa == prev.xs) ++cov_same_edge;
     if (wbr) { doWrite(); doRead(); }
     else     { doRead(); doWrite(); }
 
@@ -258,8 +283,8 @@ struct Gen {
   }
 };
 
-int run(const std::string &scenario, const char *vcd, bool hi, bool wb) {
-  Bench b(vcd, hi, wb);
+int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb) {
+  Bench b(vcd, hi, wb, xb);
   Gen g(0xb7a9);
   b.reset();
   const bool rnd = scenario.empty();
@@ -308,6 +333,22 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb) {
       }
       else w.pa[s] = rnd && g.below(2) ? (g.r() & ((uint64_t(1) << kWL) - 1)) : last.pa[s];
     }
+    // A relook's ask (dcu_bctl asks from a flop and holds its set and line):
+    // in random mode a fifth of the cycles, often while a lead names the
+    // bank; in the busy scenarios one cycle in 16. Its line is in its set
+    // (a hit, mostly) or a pool tag.
+    if (scenario != "idle" && g.below(rnd ? 5 : 16) == 0) {
+      w.xv = true;
+      w.xs = g.below(kSets);
+      const Set &x = b.mem[w.xs];
+      uint32_t tag = g.tag();
+      if (g.below(4)) {
+        const unsigned w0 = g.below(kWays);
+        for (unsigned k = 0; k < kWays; ++k)
+          if (x[(w0 + k) % kWays].st) { tag = x[(w0 + k) % kWays].tag; break; }
+      }
+      w.xl = uint64_t(tag) << kWS | uint64_t(w.xs) << kNB | kBank;
+    }
     if (rnd && __builtin_popcount(w.rv) > 1) {
       unsigned named = 0;
       for (unsigned s = 0; s < kSlots; ++s) named += (w.rv >> s & 1) && (w.lsi[s] & 7) == kBank;
@@ -339,12 +380,14 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb) {
   }
   bool cov_ways = true;
   for (unsigned c : b.cov_way) cov_ways &= c > 0;
-  if (rnd && (!b.cov_multi || !b.cov_miss_inv || !b.cov_same_edge || !b.cov_b2b || !b.cov_hold || !cov_ways)) {
-    std::fprintf(stderr, "btag: coverage: several slots %u, invalid-way tag matches %u, same-edge writes %u, back to back %u, holds %u, every way hit %d\n",
-                 b.cov_multi, b.cov_miss_inv, b.cov_same_edge, b.cov_b2b, b.cov_hold, cov_ways);
+  if (rnd && (!b.cov_multi || !b.cov_miss_inv || !b.cov_same_edge || !b.cov_b2b || !b.cov_hold || !cov_ways ||
+              !b.cov_xtaken || !b.cov_xbusy || !b.cov_xhit)) {
+    std::fprintf(stderr, "btag: coverage: several slots %u, invalid-way tag matches %u, same-edge writes %u, back to back %u, holds %u, every way hit %d, relooks taken %u, held off by a lead %u, hit %u\n",
+                 b.cov_multi, b.cov_miss_inv, b.cov_same_edge, b.cov_b2b, b.cov_hold, cov_ways,
+                 b.cov_xtaken, b.cov_xbusy, b.cov_xhit);
     ++b.fails;
   }
-  const char *ctl = hi ? " control highest:" : wb ? " control wbr:" : ":";
+  const char *ctl = hi ? " control highest:" : wb ? " control wbr:" : xb ? " control xbusy:" : ":";
   std::printf("btag%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");
@@ -358,11 +401,12 @@ int main(int argc, char **argv) {
   g_argv = argv;
   std::string scenario;
   const char *vcd = nullptr;
-  bool hi = false, wb = false;
+  bool hi = false, wb = false, xb = false;
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       if (!std::strcmp(argv[i + 1], "highest")) hi = true;
       else if (!std::strcmp(argv[i + 1], "wbr")) wb = true;
+      else if (!std::strcmp(argv[i + 1], "xbusy")) xb = true;
       else {
         std::fprintf(stderr, "btag: unknown control %s\n", argv[i + 1]);
         return 2;
@@ -377,5 +421,5 @@ int main(int argc, char **argv) {
         return 2;
       }
     }
-  return run(scenario, vcd, hi, wb);
+  return run(scenario, vcd, hi, wb, xb);
 }
