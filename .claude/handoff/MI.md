@@ -44,7 +44,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
 ## Register bookmarks (sweep of Sat 11-28)
-AR 437, OA 518, IS 201, TI 609, OI 439, CP 160, RA 164, RI 101, MA 233, MI 77, DI 108, DA 136,
+AR 437, OA 518, IS 201, TI 609, OI 439, CP 160, RA 164, RI 101, MA 233, MI 78, DI 108, DA 136,
 Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 11 ponged ok.
 - Sweep 11-28: 10 branches merged (0c9dd8f6), full gate PASS, pushed.
 - Sweep merges: use tools/sweep-merge.sh (TI-605: the one procedure; virtual base, history-only
@@ -58,6 +58,13 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   AR 419: time the 160-id free pick against 25 NGD (free-list FIFO is flat); over -> split by bank (20/bank).
 
 ## Open work, most urgent first
+00. miu_pass built (Daniel asked to go ahead before slice 2): gate-scratch/MI 8073d337 (on db9eddc6,
+   which also adds miu_tlb's pass port: 5th RR requester, PQ=4 queue, bound NS+1). CG clean, RTL and
+   netlist benches PASS, 5 controls fail. Only NGD-3 left: rg/rf/rd 18-19.5, used 15.5, me 13.1.
+   MI-55 (MI tab rev 78, rung MA) asks arrival-0 budgets, readings, F-RO/F-ADDR, kind codes.
+   When MA sets the budgets: write rtl/miu/miu_pass.ngd.json ("by": "MA"), remeasure
+   (build/mi-pass-meas.sh), then scoped gate-push. Lesson: '1 in a typed localparam is 1 bit in
+   Yosys; netlist-replay via yosys write_verilog + verilator on the bench (build/mi-passnl).
 0. Pushed 285eaef0, 196cd569 (SCOPED PASS) and sweep 0c9dd8f6 (PASS; d5903f2b merged). MI tab rev 77: MI-52 (ruled, below), MI-53 done: TI landed picks + bin at d5903f2b (TI-611, TI rev 608); merge at sweep.
    MA tab rev 224: MI-52 ruled. New miu_pass (1 inst, stage H-1): picks every MQ-sourced lookup
    (later passes, window fills, drains incl st.pred RMW and atomic A1/A3, walker reads); TLB lookup
