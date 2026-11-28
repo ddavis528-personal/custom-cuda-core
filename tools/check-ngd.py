@@ -31,9 +31,12 @@ Daniel, 2026-10-17 (docs/rtl-coding-style.md, "Logic depth"):
          generated hardening wrappers carry across themselves, the one
          feedthrough allowed (rtl/top/, never a unit here); and, named
          (Daniel, AR 415 (5) option A), a flopped sending end's credit and
-         stall reaching the same channel's valid through ccv_common_cr_go
-         and the block's want, found structurally (cr_go_paths) and timed
-         as the pair of port budgets, credit and stall arriving at 0.
+         stall reaching the same channel's valid and lead through
+         ccv_common_cr_go and the block's want (AR 434 (2)), and its
+         receiving twin (AR 434 (1)): the same channel's boundary valid
+         reaching a credit wired from ccv_common_cr_dst through the block's
+         release decision; found structurally (cr_go_paths) and timed as
+         the pair of port budgets, credit, stall and valid arriving at 0.
   SHARED A register that drives an output is held, on every path it starts,
          to the flops inside as to any output, within that output's
          required time (Daniel, 2026-10-19): a flop on a critical path out
@@ -867,28 +870,53 @@ def children(module, files, modules):
     return out
 
 
-# The named exception to NGD-5 (Daniel, AR 415 (5) option A; docs/rtl-coding-
-# style.md, "Credit ends"): at a flopped sending end, credit and stall reach
-# the same channel's valid through ccv_common_cr_go and the block's want. Its
-# pins, by the kind each starts: credit and stall arrive at 0 (the boundary
-# flop's), want at its port's arrival; the path ends at cr_go's go.
+# The named exceptions to NGD-5 (docs/rtl-coding-style.md, "Nothing straight
+# through"). Sending (Daniel, AR 415 (5) option A): at a flopped sending end,
+# credit and stall reach the same channel's valid, and its lead (cr_src's
+# lead_o = lead_d & go at FLOPPED 1; AR 434 (2)), through ccv_common_cr_go
+# and the block's want. Pins by the kind each starts: credit and stall
+# arrive at 0 (the boundary flop's), want and lead_d at their ports'
+# arrivals. Receiving (AR 434 (1), AR's ruling extending Daniel's AR 415 (5)
+# A): at a flopped receiving end the block's release decision (land_rel,
+# land_hold, rel_n) reaches ccv_common_cr_dst's credit_o / credit_n in the
+# cycle; an output wired from those is a credit return, which the same
+# channel's boundary valid may reach through the block's logic, arriving at
+# 0, and no other input.
 CR_GO = "ccv_common_cr_go"
+CR_SRC = "ccv_common_cr_src"
+CR_DST = "ccv_common_cr_dst"
 CR_GO_PINS = (("credit_in", "credit"), ("stall", "stall"), ("want", "want"))
-CR_ZERO = ("credit", "stall")
+CR_SRC_LEAD = CR_GO_PINS + (("lead_d", "lead"),)
+CR_DST_PINS = ("land_rel", "land_hold", "rel_n")
+CR_DST_OUTS = ("credit_o", "credit_n")
+CR_ZERO = ("credit", "stall", "valid")
+
+
+def cr_channel(port, sig):
+    """The channel prefix of a block port named <prefix><sig>[_n], or None:
+    a_credit -> a_, foo_s1_valid -> foo_s1_ (tools/gen-top.py's naming)."""
+    m = re.match(r"^(.*?)%s(?:_n)?$" % re.escape(sig), port)
+    return m.group(1) if m else None
 
 
 def cr_go_paths(name, top, files, params=None, defines=()):
-    """{(input port, output port): kind} for the paths the named exception
-    may take in `top` at its parameters: an input wired, every bit and by
-    wire alone, to a cr_go instance's credit_in, stall or want pin (through
-    any depth of children, each holding it the same way), and an output
-    wired the same way from that instance's go. Read structurally (Yosys's
+    """The named exceptions' structure in `top` at its parameters, as
+    ({(input port, output port): kind}, {output ports that return a
+    credit}): an input wired, every bit and by wire alone, to a cr_go
+    instance's credit_in, stall or want pin, or to a cr_src's credit_in,
+    stall, want or lead_d, and an output wired the same way from that
+    instance's go (or cr_src's valid_o, lead_o); an input wired to a cr_dst's
+    land_rel, land_hold or rel_n and an output wired from its credit_o or
+    credit_n, the latter also a credit return. Through any depth of
+    children, each holding it the same way. Read structurally (Yosys's
     hierarchy and proc, nothing flattened), so a path that leaves the
-    instance's go through logic, or enters it other than at those pins, is
-    not one: it stays NGD-5. Empty unless the unit's files hold cr_go."""
+    instance's output through logic, or enters it other than at those pins,
+    is not one: it stays NGD-5. Empty unless the unit's files hold one of
+    the three modules."""
     texts = [open(os.path.join(ROOT, f)).read() for f in files]
-    if not any(re.search(r"\bmodule\s+%s\b" % CR_GO, t) for t in texts):
-        return {}
+    if not any(re.search(r"\bmodule\s+(%s|%s|%s)\b" % (CR_GO, CR_SRC, CR_DST), t)
+               for t in texts):
+        return {}, set()
     work = os.path.join(BUILD, "crgo_" + name)
     os.makedirs(work, exist_ok=True)
     jf = os.path.join(work, "struct.json")
@@ -901,30 +929,42 @@ def cr_go_paths(name, top, files, params=None, defines=()):
     cmds += ["hierarchy -top %s" % top, "proc", "chformal -remove", "opt_clean"]
     r = cg.yosys_json(cmds, jf)
     if r.returncode:
-        raise SystemExit("check-ngd: %s: the structural read for cr_go failed:\n%s"
+        raise SystemExit("check-ngd: %s: the structural read for the credit ends failed:\n%s"
                          % (name, (r.stdout + r.stderr)[-2000:]))
     mods = json.load(open(jf))["modules"]
     cg.clean_unit_build(work)
     memo = {}
 
     def through(mn):
-        """[(input port, output port, kind)] of module mn."""
+        """([(input port, output port, kind)], {credit-return outputs}) of mn."""
         if mn in memo:
             return memo[mn]
-        memo[mn] = []
+        memo[mn] = ([], set())
         m = mods[mn]
         ins = {p: v["bits"] for p, v in m["ports"].items() if v["direction"] == "input"}
         outs = {p: v["bits"] for p, v in m["ports"].items() if v["direction"] == "output"}
-        res = set()
+        res, ret = set(), set()
+        own = cg.src_name(mn)
+        if own == CR_SRC:
+            res |= {(pin, "lead_o", kind) for pin, kind in CR_SRC_LEAD
+                    if pin in ins and "lead_o" in outs}
+        if own == CR_DST:
+            res |= {(pin, o, "release") for pin in CR_DST_PINS for o in CR_DST_OUTS
+                    if pin in ins and o in outs}
+            ret |= {o for o in CR_DST_OUTS if o in outs}
         for c in m.get("cells", {}).values():
             t = c["type"]
+            kret = set()
             if cg.src_name(t) == CR_GO:
                 pairs = [(pin, "go", kind) for pin, kind in CR_GO_PINS]
             elif t in mods:
-                pairs = through(t)
+                pairs, kret = through(t)
             else:
                 continue
             conn = c["connections"]
+            for po in kret:
+                ob = conn.get(po)
+                ret |= {q for q, qb in outs.items() if ob and qb == ob}
             for pi, po, kind in pairs:
                 ib, ob = conn.get(pi), conn.get(po)
                 if not ib or not ob or any(isinstance(x, str) for x in ib):
@@ -935,18 +975,19 @@ def cr_go_paths(name, top, files, params=None, defines=()):
                     for q, qb in outs.items():
                         if qb == ob:
                             res.add((p, q, kind))
-        memo[mn] = sorted(res)
+        memo[mn] = (sorted(res), ret)
         return memo[mn]
 
     tn = next(n for n, v in mods.items() if v.get("attributes", {}).get("top"))
-    return {(i, o): k for i, o, k in through(tn)}
+    pairs, ret = through(tn)
+    return {(i, o): k for i, o, k in pairs}, ret
 
 
 class Unit:
     def __init__(self, spec, src):
         self.spec, self.src = spec, src
         self.name, self.module = spec["name"], spec["module"]
-        self.t, self.h, self.cr = None, [], {}
+        self.t, self.h, self.cr, self.cr_ret = None, [], {}, set()
 
     def measure(self, lib=LIB, budgets=None, modules=None):
         """Flattened, the module's ports; and, if it instantiates a design
@@ -959,7 +1000,8 @@ class Unit:
                          bbfiles, s.get("params"), s.get("defines", []))
         self.jf = jf
         self.t = map_and_time(work, jf, bbs.keys(), lib, s.get("reset"))
-        self.cr = cr_go_paths("u_" + self.name, self.module, s["files"], s.get("params"),
+        self.cr, self.cr_ret = cr_go_paths("u_" + self.name, self.module, s["files"],
+                                           s.get("params"),
                               s.get("defines", []))
         if budgets is not None and children(self.module, s["files"], modules or {}) - set(
                 budgets.inner):
@@ -1195,14 +1237,18 @@ def findings(u, budgets, parents=frozenset()):
         if i in t.cut or o in t.cut or is_clock(i) or budgets.observation(mod, o):
             continue
         kind = getattr(u, "cr", {}).get((i, o))
+        if kind is None and o in getattr(u, "cr_ret", ()) and \
+                cr_channel(i, "valid") is not None and \
+                cr_channel(i, "valid") == cr_channel(o, "credit"):
+            kind = "valid"      # the same channel's boundary valid (AR 434 (1))
         if kind is not None:
-            # The named exception (AR 415 (5) option A): through cr_go to its
-            # go, timed as the pair of port budgets, credit and stall at 0.
+            # A named exception (AR 415 (5) option A; AR 434): timed as the
+            # pair of port budgets, credit, stall and valid at 0.
             arr = 0.0 if kind in CR_ZERO else budgets.arrival(mod, i)
             req = budgets.required(mod, o)
             if arr + d > req + EPS:
                 out.append(("NGD-5 %s>%s" % (i, o), "NGD-5 %s (unit %s): %s %s reaches %s "
-                            "through ccv_common_cr_go %.1f NGD after its arrival %g, %.1f in "
+                            "through a credit end %.1f NGD after its arrival %g, %.1f in "
                             "all, past the output's required %g (the named exception's pair "
                             "of port budgets)" % (mod, u.name, kind, i, o, d, arr, arr + d, req)))
             continue
@@ -2909,6 +2955,47 @@ def selftest():
     b = Budgets(extra={("ngd_fx_crgo", "a_valid"): dict(sig5, required=0.5)})
     expect("NGD-5 a_credit>a_valid" in keys(cok, b),
            "a path through cr_go past its pair of port budgets passed: %s" % findings(cok, b))
+    # 4c. The receiving twin (AR 434 (1)): a channel's boundary valid reaches
+    #     its own credit through the block's release decision and cr_dst,
+    #     timed as the pair at 0 (ngd_fx_crdst); another channel's valid in
+    #     the decision (ngd_fx_crdst_other) and a credit reached around
+    #     cr_dst (ngd_fx_crdst_bypass) stay NGD-5. And the sending exception
+    #     over a channel's lead (AR 434 (2)), lead_o = lead_d & go: credit and
+    #     stall reach their own lead (ngd_fx_crlead); another channel's lead
+    #     into lead_d (ngd_fx_crlead_other) and a lead around cr_src
+    #     (ngd_fx_crlead_bypass) stay NGD-5.
+    dsf = ["rtl/common/ccv_common_cr_dst.sv"]
+    srf = ["rtl/common/ccv_common_cr_nxt.sv", "rtl/common/ccv_common_cr_go.sv",
+           "rtl/common/ccv_common_cr_src.sv"]
+    tw = {m: fixture("fx_" + m[7:], m, (dsf if "crdst" in m else srf) + ["%s/%s.sv" % (FIX, m)])
+          for m in ("ngd_fx_crdst", "ngd_fx_crdst_other", "ngd_fx_crdst_bypass",
+                    "ngd_fx_crlead", "ngd_fx_crlead_other", "ngd_fx_crlead_bypass")}
+    for u in tw.values():
+        u.measure()
+
+    def k5(m):
+        return {k for k in keys(tw[m]) if k.startswith("NGD-5")}
+    dok = tw["ngd_fx_crdst"]
+    expect({"a_credit", "b_credit"} <= dok.cr_ret and not k5("ngd_fx_crdst"),
+           "a valid through its release decision and cr_dst to its own credit was refused, "
+           "or the credit not seen: %s %s" % (dok.cr_ret, findings(dok, none)))
+    expect("NGD-5 a_valid>b_credit" in k5("ngd_fx_crdst_other"),
+           "another channel's valid reaching a credit through cr_dst passed: %s"
+           % k5("ngd_fx_crdst_other"))
+    expect("NGD-5 a_valid>a_credit" in k5("ngd_fx_crdst_bypass"),
+           "a valid reaching its credit around cr_dst passed: %s" % k5("ngd_fx_crdst_bypass"))
+    b = Budgets(extra={("ngd_fx_crdst", "a_credit"): dict(sig5, required=0.5)})
+    expect("NGD-5 a_valid>a_credit" in keys(dok, b),
+           "a valid through cr_dst past its pair of port budgets passed: %s" % findings(dok, b))
+    lok = tw["ngd_fx_crlead"]
+    expect(lok.cr.get(("a_credit", "a_lead")) == "credit" and not k5("ngd_fx_crlead"),
+           "credit or stall through cr_src to its own lead was refused, or not seen: %s %s"
+           % (lok.cr, findings(lok, none)))
+    expect("NGD-5 b_lead_in>a_lead" in k5("ngd_fx_crlead_other"),
+           "another channel's lead reaching a lead through cr_src passed: %s"
+           % k5("ngd_fx_crlead_other"))
+    expect("NGD-5 a_credit>a_lead" in k5("ngd_fx_crlead_bypass"),
+           "a credit reaching its lead around cr_src passed: %s" % k5("ngd_fx_crlead_bypass"))
     sig = {"by": "selftest", "date": "2026-10-18", "why": "control"}
     b = Budgets(inner={"ngd_fx_thru": dict(sig)})
     expect(not keys(thru, b) and not b.check([thru], thru_mods),

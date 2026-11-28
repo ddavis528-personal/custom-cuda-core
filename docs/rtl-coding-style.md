@@ -1265,7 +1265,7 @@ through a module would break the halves, and stacked ones would compound. In
 a parent, the same holds for the glue between its children: a path that
 touches none of the parent's own flops (a child's output to another child's
 input, a parent's input to a child's, a child's output to the parent's) is a
-wire: that is the parent's connection. Four exceptions:
+wire: that is the parent's connection. Five exceptions:
 
 - an **inner helper**, a combinational module timed only inside its parent
   (a priority pick, a ready function), declared in its own budget file,
@@ -1285,16 +1285,34 @@ wire: that is the parent's connection. Four exceptions:
   stages, in `rtl/top/` only.
 - the **credit-to-valid path of a flopped sending end** (Daniel, AR 415 (5)
   option A): its credit and stall, off the wrapper's boundary flops, may
-  reach the same channel's valid through `ccv_common_cr_go` and the
-  block's want (*Credit ends*, below). It is timed as the pair of port
+  reach the same channel's valid, and its lead (`ccv_common_cr_src`'s
+  `lead_o = lead_d & go` at FLOPPED 1; AR 434 (2)), through
+  `ccv_common_cr_go` and the block's want. It is timed as the pair of port
   budgets, the input's arrival plus the path within the output's required
-  time, with credit and stall arriving at 0 and want at its port's arrival.
-  `tools/check-ngd.py` recognises it structurally and nowhere else: an input
-  wired, every bit and by wire alone, to a `cr_go` instance's `credit_in`,
-  `stall` or `want` pin (through any depth of children holding it the same
-  way), and an output wired from that instance's `go`. A path to another
-  channel's valid, or one around `cr_go`, stays NGD-5 (the selftest's
-  `ngd_fx_crgo_other` and `ngd_fx_crgo_bypass`).
+  time, with credit and stall arriving at 0, want and the lead at their
+  ports' arrivals. `tools/check-ngd.py` recognises it structurally and
+  nowhere else: an input wired, every bit and by wire alone, to a `cr_go`
+  instance's `credit_in`, `stall` or `want` pin, or to a `cr_src`'s
+  `credit_in`, `stall`, `want` or `lead_d` (through any depth of children
+  holding it the same way), and an output wired from that instance's `go`
+  (or the `cr_src`'s `valid_o` or `lead_o`). A path to another channel's
+  valid or lead, or one around the instance, stays NGD-5 (the selftest's
+  `ngd_fx_crgo_other`, `ngd_fx_crgo_bypass`, `ngd_fx_crlead_other` and
+  `ngd_fx_crlead_bypass`);
+- its receiving twin, the **valid-to-credit path of a flopped receiving
+  end** (AR 434, AR's ruling extending Daniel's AR 415 (5) A; Daniel may
+  overrule): the path from the wrapper's boundary valid flop, through the
+  block's release decision (`land_rel`, `land_hold`, `rel_n`) and
+  `ccv_common_cr_dst`'s OR of its three terms, to the wrapper's credit
+  flop. An output wired, every bit and by wire alone, from a `cr_dst`
+  instance's `credit_o` or `credit_n` is a credit return, which the same
+  channel's boundary valid (`<ch>_valid` beside `<ch>_credit`) may reach,
+  timed as the pair of port budgets with the valid arriving at 0 and the
+  block's own logic within the output's required time; any other input
+  reaching that credit stays NGD-5 (`ngd_fx_crdst_other`: another
+  channel's valid in the decision; `ngd_fx_crdst_bypass`: a credit around
+  `cr_dst`). Inside `cr_dst` itself the release pins reach the credit at
+  their arrivals (`ccv_common_cr_dst.ngd.json`).
 
 **A register that drives an output serves only the output's budget**
 (Daniel, 2026-10-19). Every path it starts, to the module's own flops as to
@@ -1383,8 +1401,9 @@ with no flops):
   and on a port of that module, in the right direction; an inner helper's
   with no ports, of a module with no flops.
 - **NGD-5, nothing straight through.** No path from an input to an output,
-  wire or logic, but the named credit-to-valid path through
-  `ccv_common_cr_go` (timed as its pair of port budgets, above); and in a
+  wire or logic, but the named credit-to-valid (and lead) path through
+  `ccv_common_cr_go` and its receiving twin through `ccv_common_cr_dst`
+  (each timed as its pair of port budgets, above); and in a
   module that instantiates another (not an inner helper), no logic on a
   path that touches none of its own flops. The second is checked on the
   module's own level, its children cut out at their budgets, where each
@@ -1551,8 +1570,9 @@ Wn(x) = `$clog2(x + 1)`, at least 1.
   spend a cycle. `AVAIL` "COMB": a count nonzero or a credit arriving; "REG"
   and "REG_LATE": `ok_q`. COMB with SPEND_W > 1 stops elaboration.
 - **`ccv_common_cr_src`**: one slot's sending end. FLOPPED 1 (the wrapper
-  holds the boundary flop, the RTL default): valid = go and lead = lead_d
-  from logic, the payload the parent's datapath's, the cycle after go.
+  holds the boundary flop, the RTL default): valid = go and lead =
+  lead_d & go from logic (zero with valid clear; AR 434 (2)), the payload
+  the parent's datapath's, the cycle after go.
   FLOPPED 0 (a `no_flop` end): valid, lead and a valid-enabled payload
   register are its own flops.
 - **`ccv_common_cr_dst`**: the receiving end's credit. PULSE 1: a flop of
@@ -1589,13 +1609,10 @@ one; each instance still counts against its block's 2%. `cr_src`'s and
 `cr_dst`'s fit their modules' allowance at the units' parameters
 (`test/common/cg-units.json`, at OOE's, MIU's, RCU's and DCU's).
 
-**Not yet placed.** `ccv_common_cr_dst` at FLOPPED 1, PULSE 0 returns a
-release's credit in the same cycle from logic, so `land_rel` and `rel_n`
-reach `credit_o` / `credit_n` straight through it, which NGD-5 refuses and
-the named exception (sending ends only) does not cover. Its units stand
-apart from the gate's (`test/common/cr-flopped-dst-units.json`) until a
-ruling: the receiving twin of the exception, or the release logic grouped
-with the block's own flops.
+**A flopped receiving end's credit is from logic** (AR 415): a release
+this cycle reaches `credit_o` / `credit_n` in the cycle, the receiving
+twin of the named exception above (AR 434 (1)), timed as its pair of port
+budgets. Its units (OOE's, MIU's, DCU's) are among the gate's.
 
 ### Hard macros: SRAM and register-file arrays, NGD-8
 
