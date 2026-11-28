@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 433 .706181 (tab rev 438).
-  - **The next AR row inserts after .706181**, labelled AR 434.
+  - Latest row: AR 434 .708012 (tab rev 439).
+  - **The next AR row inserts after .708012**, labelled AR 435.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 437, TI 611, OA 518, OI 439, IS 201,
-  RA 164, RI 101, CP 160, MA 242, DA 136, Conventions 20, MI 77, DI 108
+- **Bookmarks** (revs read through): AR 437, TI 613, OA 518, OI 439, IS 201,
+  RA 164, RI 102, CP 160, MA 242, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -119,6 +119,15 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 434 .708012 (tab rev 439; TI, OI rung):** ruled TI-617's two NGD-5
+  limits. (1) Receiving twin of AR 415 (5) A: flopped cr_dst's credit from
+  the same channel's boundary valid through the release, port-pair timed,
+  recognised structurally; controls other-channel and bypass; units join the
+  gate. Chosen over the release in block flops (DEPTH+1 on 25 receive
+  returns). AR's extension of Daniel's option A: told Daniel he may overrule.
+  (2) FLOPPED 1 lead_o = lead_d & go under the same exception (LEAD_W 0 with
+  a raw lead breaks "zero when valid is clear"). RI-73 confirmed AR 433 (no
+  answer owed). Bookmarks TI 613, RI 102.
 - **AR 433 .706181 (tab rev 438; MA, RI, TI rung):** agreed MA-36 (1), one
   ccv_miu_rcu_data message per pass with a partial active_mask, union = the
   memop's mask, no gather buffer. Conditions: (a) RA-28 (a) across hits and
