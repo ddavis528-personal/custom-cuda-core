@@ -158,12 +158,13 @@ module rcu_kill #(
       .PULSE   (1)
     ) u_cr (
       .clk       (rcu_core_clk),
-      .rst       (rst_r01h),
+      .rst_n     (rst_cr01h_n),
       .valid_in  (i < NS ? iv_cr00h[i % NS] : lv_cr00h[(i - NS) % NL]),
       .land_rel  (1'b0),
       .land_hold (1'b0),
       .rel_n     ('0),
-      .credit_o  (cr_q_cr01h[i])
+      .credit_o  (cr_q_cr01h[i]),
+      .credit_n  ()
     );
   end
   assign cr_cr01h = cr_q_cr01h;
@@ -198,12 +199,13 @@ module rcu_kill #(
     .PULSE   (1)
   ) u_csr_cr (
     .clk       (rcu_core_clk),
-    .rst       (rst_r01h),
+    .rst_n     (rst_cr01h_n),
     .valid_in  (csr_v_cr00h),
     .land_rel  (1'b0),
     .land_hold (1'b0),
     .rel_n     ('0),
-    .credit_o  (csr_q_cr01h)
+    .credit_o  (csr_q_cr01h),
+    .credit_n  ()
   );
   assign csr_done_cr01h = csr_q_cr01h;
   assign csr_cr_cr01h = csr_q_cr01h;

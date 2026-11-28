@@ -192,6 +192,7 @@
       "files": [
         "rtl/generated/ccv_params_pkg.sv",
         "rtl/rcu/rcu_dec_pkg.sv",
+        "rtl/common/ccv_common_cr_dst.sv",
         "rtl/rcu/rcu_kill.sv"
       ],
       "params": {},
@@ -209,6 +210,10 @@
       "files": [
         "rtl/generated/ccv_params_pkg.sv",
         "rtl/rcu/rcu_dec_pkg.sv",
+        "rtl/common/ccv_common_cr_nxt.sv",
+        "rtl/common/ccv_common_cr_go.sv",
+        "rtl/common/ccv_common_cr_src.sv",
+        "rtl/common/ccv_common_cr_dst.sv",
         "rtl/rcu/rcu_mig.sv"
       ],
       "params": {},

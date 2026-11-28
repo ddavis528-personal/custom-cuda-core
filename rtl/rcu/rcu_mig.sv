@@ -158,7 +158,7 @@ module rcu_mig #(
   endfunction
 
   // ---- Inbound valids and the R slot's lead, flopped ---------------------
-  logic mrxv_cr01h, crxv_cr01h, prxv_cr01h, prxv2_cr02h, rivq_cr02h, ocrq_cr02h;
+  logic mrxv_cr01h, crxv_cr01h, prxv_cr01h, prxv2_cr02h, rivq_cr02h;
   // The channel's stall, straight into a flop (RI-22 (7); AR 326, AR 328,
   // RA rev 110): the end has no boundary flop, so the stall acts a cycle
   // after it rises and at most one row follows it, which the receiver's
@@ -171,7 +171,6 @@ module rcu_mig #(
       prxv_cr01h <= 1'b0;
       prxv2_cr02h <= 1'b0;
       rivq_cr02h <= 1'b0;
-      ocrq_cr02h <= 1'b0;
       ostq_cr03h <= 1'b0;
     end else begin
       mrxv_cr01h <= mv_cr00h;
@@ -179,7 +178,6 @@ module rcu_mig #(
       prxv_cr01h <= pv_cr00h;
       prxv2_cr02h <= prxv_cr01h;
       rivq_cr02h <= riv_cr01h;
-      ocrq_cr02h <= ocr_cr01h;
       ostq_cr03h <= ost_cr02h;
     end
   end
@@ -469,12 +467,13 @@ module rcu_mig #(
     .PULSE   (0)
   ) u_map_cr (
     .clk       (rcu_core_clk),
-    .rst       (rst_r01h),
+    .rst_n     (rst_cr01h_n),
     .valid_in  (1'b0),
     .land_rel  (1'b0),
     .land_hold (mrxv_cr01h),
     .rel_n     (mrel_cr02h),
-    .credit_o  (mcr_cr02h)
+    .credit_o  (mcr_cr02h),
+    .credit_n  ()
   );
   ccv_common_cr_dst #(
     .FLOPPED (0),
@@ -484,12 +483,13 @@ module rcu_mig #(
     .PULSE   (0)
   ) u_rau_cr (
     .clk       (rcu_core_clk),
-    .rst       (rst_r01h),
+    .rst_n     (rst_cr01h_n),
     .valid_in  (1'b0),
     .land_rel  (1'b0),
     .land_hold (crxv_cr01h),
     .rel_n     (crel_cr02h),
-    .credit_o  (ccr_cr02h)
+    .credit_o  (ccr_cr02h),
+    .credit_n  ()
   );
 
   // ---- Demotion engine ---------------------------------------------------
@@ -499,24 +499,21 @@ module rcu_mig #(
   logic [NR:0]      dm_oh_cr02h;   // the rows sent, one-hot: bit r, row r next (NR: all sent)
   logic [1:0]       dm_wc_cr02h;
   logic [WC-1:0]    dm_cr_cr02h;
-  (* keep *) logic  dm_v_cr03h;                 // dm_vo_cr03h is its copy for ov
-  (* keep *) logic  dm_vo_cr03h, dm_wk_cr03h, dm_r2_cr03h;   // ov's own flop; the wake's (a block output); R2's lead (the slices)
+  (* keep *) logic  dm_v_cr03h;                 // the engine's; u_dm_src holds the port's
+  (* keep *) logic  dm_wk_cr03h, dm_r2_cr03h;   // the wake's (a block output); R2's lead (the slices)
   logic             dv_o_cr01h;                 // the D leads' own flop
-  logic [WW-1:0]    dm_pw_cr04h;
-  logic [WMR-1:0]   dm_prow_cr04h;
-  logic [WD-1:0]    dm_pd_cr04h;
 
   // The row decided now, one-hot: past the row in A+1.
   wire [NR:0] dm_noh_cr02h = dm_v_cr03h ? (dm_oh_cr02h << 1) : dm_oh_cr02h;
-  // COMB (RA-160, RA-163, AR 429): a credit returned this cycle counts in
-  // this cycle's decision; the counter itself takes it a cycle on, from its
-  // flop (the enable stays on the module's own flops, CG-5), so the two
-  // never count it twice.
-  wire [WC:0] dm_cnt_cr02h = (WC+1)'(dm_cr_cr02h) - (WC+1)'(dm_v_cr03h) + (WC+1)'(ocrq_cr02h);
-  wire [WC:0] dm_ncr_cr02h = dm_cnt_cr02h + (WC+1)'(ocr_cr01h);
   wire dm_p16_cr02h = dm_noh_cr02h[NG];
   wire dm_want_cr02h = dm_busy_cr02h & (dm_wc_cr02h == 2'd0) & ~dm_noh_cr02h[NR] &
-                       (dm_ncr_cr02h != '0) & (dm_p16_cr02h | ~r2b_cr02h);
+                       (dm_p16_cr02h | ~r2b_cr02h);
+  // The sending end, ccv_common_cr_src (TI-537): COMB (RA-160, RA-163,
+  // AR 429), a credit spent the cycle it returns; FLOPPED 0, its own valid
+  // and payload flops drive the port, the payload loaded the cycle after go.
+  // The stall is already a flop here (ostq). dm_v_cr03h stays the engine's
+  // own copy of the valid (NGD-7: the port's flop is cr_src's).
+  logic dm_go_cr02h;
   wire dm_kill_cr02h = killed(dm_w_cr02h, kact_cr02h, kmn_cr02h);
   wire dm_r16_cr03h = dm_oh_cr02h[NG];                            // the row in A+1 is 16
   wire dm_end_cr03h = dm_v_cr03h & dm_r16_cr03h;                  // row 16 goes out
@@ -527,14 +524,12 @@ module rcu_mig #(
     if (rst_r01h) begin
       dm_busy_cr02h <= 1'b0;
       dm_v_cr03h    <= 1'b0;
-      dm_vo_cr03h   <= 1'b0;
       dm_wk_cr03h   <= 1'b0;
       dm_r2_cr03h   <= 1'b0;
       dv_o_cr01h    <= 1'b0;
     end else begin
       dm_busy_cr02h <= dm_busyn_cr02h;
-      dm_v_cr03h    <= dm_want_cr02h & ~ostq_cr03h;
-      dm_vo_cr03h   <= dm_want_cr02h & ~ostq_cr03h;
+      dm_v_cr03h    <= dm_go_cr02h;
       dm_wk_cr03h   <= dm_busyn_cr02h;
       dm_r2_cr03h   <= dm_busyn_cr02h;
       // The D leads from row 14 on (a cycle early at most: a lead only
@@ -555,16 +550,13 @@ module rcu_mig #(
   // Row, wake counter and credits.
   wire dm_row_en_cr02h = dm_v_cr03h | dlp_cr02h;
   wire dm_wc_en_cr02h = dl_cr02h | (dm_wc_cr02h != 2'd0);
-  wire dm_cr_en_cr02h = dm_v_cr03h | ocrq_cr02h;
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       dm_oh_cr02h <= (NR+1)'(1);
       dm_wc_cr02h <= '0;
-      dm_cr_cr02h <= WC'(CD);
     end else begin
       if (dm_row_en_cr02h) dm_oh_cr02h <= dm_busy_cr02h ? {dm_oh_cr02h[NR-1:0], 1'b0} : (NR+1)'(1);
       if (dm_wc_en_cr02h) dm_wc_cr02h <= dl_cr02h ? 2'(WL - 1) : dm_wc_cr02h - 2'd1;
-      if (dm_cr_en_cr02h) dm_cr_cr02h <= WC'(dm_cnt_cr02h);
     end
   end
   // The payload, under the sender's valid: the row read in A+1, its number
@@ -574,18 +566,29 @@ module rcu_mig #(
     dm_rown_cr03h = '0;
     for (int r = 0; r < NR + 1; r++) dm_rown_cr03h |= dm_oh_cr02h[r] ? WMR'(r) : '0;
   end
-  wire dm_pay_en_cr03h = dm_v_cr03h;
-  always_ff @(posedge rcu_core_clk) begin
-    if (dm_pay_en_cr03h) begin
-      dm_pw_cr04h   <= dm_w_cr02h;
-      dm_prow_cr04h <= dm_rown_cr03h;
-      dm_pd_cr04h   <= dm_r16_cr03h ? {{(WD - NP * 32){1'b0}}, dq_cr03h} : rd2_cr03h;
-    end
-  end
-  assign ov_cr03h   = dm_vo_cr03h;
-  assign ow_cr04h   = dm_pw_cr04h;
-  assign orow_cr04h = dm_prow_cr04h;
-  assign odat_cr04h = dm_pd_cr04h;
+  wire [WD-1:0] dm_pdat_cr03h = dm_r16_cr03h ? {{(WD - NP * 32){1'b0}}, dq_cr03h} : rd2_cr03h;
+  ccv_common_cr_src #(
+    .FLOPPED (1'b0),
+    .DEPTH   (CD),
+    .AVAIL   ("COMB"),
+    .PAY_W   (WW + WMR + WD),
+    .LEAD_W  (0)
+  ) u_dm_src (
+    .clk       (rcu_core_clk),
+    .rst_n     (rst_cr01h_n),
+    .want      (dm_want_cr02h),
+    .stall     (ostq_cr03h),
+    .credit_in (ocr_cr01h),
+    .refund_n  (1'b0),
+    .lead_d    (1'b0),
+    .pay_d     ({dm_w_cr02h, dm_rown_cr03h, dm_pdat_cr03h}),
+    .go        (dm_go_cr02h),
+    .valid_o   (ov_cr03h),
+    .lead_o    (),
+    .pay_o     ({ow_cr04h, orow_cr04h, odat_cr04h}),
+    .count_q   (dm_cr_cr02h),
+    .thr_q     ()
+  );
   assign owk_cr03h  = dm_wk_cr03h;
 
   // Read requests. R2: the next row's map entry (a 16:1 one-hot AND-OR on
@@ -751,12 +754,13 @@ module rcu_mig #(
     .PULSE   (0)
   ) u_pca_cr (
     .clk       (rcu_core_clk),
-    .rst       (rst_r01h),
+    .rst_n     (rst_cr01h_n),
     .valid_in  (1'b0),
     .land_rel  (rs_v_cr04h | dpop_cr02h),
     .land_hold (1'b0),
     .rel_n     ('0),
-    .credit_o  (rs_cr_cr04h)
+    .credit_o  (rs_cr_cr04h),
+    .credit_n  ()
   );
   assign pcr_cr04h   = rs_cr_cr04h;
 
@@ -796,7 +800,6 @@ module rcu_mig #(
   `CCV_ASSERT(mig_map_room, !(mrxv_cr01h && mq_free_cr02h == '0))
   `CCV_ASSERT(mig_cmd_room, !(crxv_cr01h && cq_free_cr02h == '0))
   `CCV_ASSERT(mig_fifo_overrun, !(prxv2_cr02h && |(tl_cr02h & f_v_cr02h)))
-  `CCV_ASSERT(mig_dm_cred, dm_cr_cr02h <= WC'(CD))
   // A map or command entry leaves only by a launch or the kill event (K+1),
   // never by kmask's level: a relaunched warp's command can land before its
   // map, or its map in the two cycles before kmask clears (RA, re:RI-19).
