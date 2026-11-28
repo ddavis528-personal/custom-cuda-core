@@ -36,16 +36,19 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-0. INCREMENT B IN PROGRESS (DI-70, DI tab rev 109, row .131286): btag relook
-   port committed 577542a0 (bench PASS, controls caught, ngd clean, CG via
-   a split pk_q_cc02h lead waiver; xv/xs/xl budgets at arrival 0, written by
-   DI pending MA). bctl stale marking + relook df94cd6f, bench f310072e
-   (model, access-line check, nostale control dcu_bctl_nst; run-rtl.sh all
-   PASS/caught). Depth: 97b0cb61 fixed NGD-3 (way) and NGD-7 (wfa_q); the
-   flop-to-flop mh1_q -> mq[mh1] -> nho -> npa -> ypa (rpa) path measured
-   30.6 (trace: scratchpad/ngdtrace2.py, run from a checkout). Then cgbudget
-   dcu_bctl, amend DI-70 (budgets, outputs from flops), gate-push.
-   Backup: gate-scratch/DI-m34.
+0. INCREMENT B DONE, GATING (DI-70, DI tab rev 109, row .131286): btag
+   relook port 577542a0; bctl stale marking + relook, bench f310072e; depth
+   and CG closed in 0a86c489 (flop-flop 24.5, CG 107 of 107.3, none open;
+   lint clean; run-rtl.sh all PASS/caught). Ports renamed xv/xs/xl_cc04h on
+   bctl (btag keeps _cc01h/02h/03h: the future bank parent wires a stage
+   mismatch, a loop MA must declare). Next: gate-push, then a DI row for MA
+   (btag xv/xs/xl budgets at arrival 0 written by DI pending MA; outputs
+   from flops; the parent's loop declaration; stale_d2 of a granted lookup
+   subsumed by the margin re-read). Backup: gate-scratch/DI-m34.
+   Depth tracing: scratchpad/ngdtrace5.py traces map.blif (the netlist
+   NGD-1 reads; map_r only for inputs/per-register), TRACE_NOFAN=1 for
+   ABC's own critical path, TRACE_SIDE=1 for side inputs. ngdtrace4 mixed
+   the two maps' netlists (run in parallel): its traces were wrong.
 1. MA-34 RTL GATED AND PUSHED (69659b33, SCOPED PASS 24/28): per-bank
    dcu_mshr, g_mpick in dcu_fill (DI-67), H+6 (DI-66), budgets. DI-68 (DI
    rev 107) told MA. Merged MA's branch (27e67d25): DI-63 p1 fix 669cfdde
