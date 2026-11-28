@@ -248,6 +248,8 @@
 #   a demote that lands after the exit       ignore-refused (brs): RAU
 #     retired is refused, and the exit         migrates it, and refuses
 #     frees the slot (TI-25)                   the drained report
+#   a demotion reserves its PCA place at     demote-no-place (vadd6, 2
+#     demote, else waits (RA-164)              places): drained finds PCA full
 #   a demoted warp parks in PCA with its     corrupt-map, mig-row-order,
 #     state at its retirement boundary         resume-pc (stall, demoting):
 #     (TI-24), at the place RAU names, each    resume-pc, rewind-pc (stall):
@@ -937,6 +939,8 @@ cas@CCV_DCU_UE_INJECT=1 ue_fatal=1 machine_check=1 kill=1
 atomf@CCV_DCU_UE_INJECT=1 ue_fatal=1 machine_check=1 kill=1
 ropediv@CCV_DCU_UE_INJECT=3 ue_fatal=1 machine_check=1 kill=1 fet_kill_reset=1
 predlane@CCV_DCU_UE_INJECT=1 ue_fatal=1 machine_check=1
+predspill@CCV_DCU_UE_INJECT=1 ue_recover=0 ue_fatal=1 machine_check=1 kill=1
+predmerge@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=1 machine_check=1 kill=1
 late   l1_late=1 l1_hit=2 hit_under_miss=1
 byp    copy=1 lane_byp=3
 plog   merge=3
@@ -951,6 +955,7 @@ swap   slot_reuse=2
 provswap redirect>0 slot_reuse>0
 stall  l1_late>0
 vaddslow full_line=1
+stream l1_hit=0
 div    split=32 reconverge=2 groups_peak=2 fair_pick=1
 spinwait fair_pick=4 groups_peak=3 st_ld_wait>0
 divtail split=20 groups_peak=2
@@ -982,7 +987,8 @@ sized partial_line>0
 divchw fault=1 kill=1 split=1 chw_converged=2 chw_diverged=1
 callret ret_pass=1 groups_peak=2
 retmiss ret_pass=1 reexec>0
-spmbank spm_pass=68 spm_conflict=2 spm_passes_peak=32 spm_wait>0 shared_fault=0
+spmbank spm_pass=68 spm_conflict=2 spm_passes_peak=32 spm_wait>0 shared_fault=0 spm_rmw=0
+spmrmw spm_pass=7 spm_rmw=2 spm_rmw_wait=1 spm_wait>0
 lnorm1 bar_park=10 bar_complete=12 spm_pass=68 spm_conflict=0
 transp4 bar_complete=1 spm_pass=64 held_ahead_wait>0 credit_wait>0 credit_borrow=0
 borrow credit_borrow=1 credit_wait>0 chw_converged=2
@@ -1073,7 +1079,16 @@ done
 #   spm-no-wait: a pass never waits for its banks (spmbank's spm_wait bin)
 #   spm-shared-region: every CTA slot given slot 0's region (lnorm1's two CTAs)
 #   bar-park-off: no lane parked, so FET picks a group waiting at a barrier
-for kb in spmbank:spm-one-pass spmbank:spm-no-wait lnorm1:spm-shared-region lnorm1:bar-park-off; do
+# A bank is a ccv_common_rf_1r1w without byte enables (AR 371): a sub-word
+# write reads its word and writes the merge the next cycle, holding the
+# bank's read slot and then its write slot (spmrmw: its 16-bit store's
+# whole-word pass waits a cycle for the merge's write, spm_rmw_wait).
+#   spm-rmw-uncharged: the resolver books a merge as a whole-word write, and
+#     SPM's port check finds two writes to a bank in a cycle
+#   spm-rmw-no-merge: the merge drops the word's old bytes, and the loads
+#     read them back wrong
+for kb in spmbank:spm-one-pass spmbank:spm-no-wait lnorm1:spm-shared-region lnorm1:bar-park-off \
+          spmrmw:spm-rmw-uncharged spmrmw:spm-rmw-no-merge; do
   k=${kb%%:*}; b=${kb#*:}
   "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break "$b" --cycles 300000 2>&1 | head -c 2000000 >"$B/kernel_$b.log"
 done
@@ -1089,6 +1104,8 @@ ctl spm-one-pass "^CHECK miu: seq 4 lane 0 loaded 0000001f, oracle 00000000"
 # two CTAs' loads swap, so either value may be read first.
 ctl spm-shared-region "^CHECK miu: seq [0-9]* lane [0-9]* loaded \(c0340000, oracle 408a0000\|408a0000, oracle c0340000\)"
 ctl bar-park-off "^CHECK fet: warp 0 picks 10c6 for lanes ffff0000; ccv-sim issued 10dc for 0000ffff"
+ctl spm-rmw-uncharged "^CHECK spm: bank [0-9]*'s write port given twice in cycle"
+ctl spm-rmw-no-merge "^CHECK miu: seq 15 lane 0 loaded 0000ab00, oracle 5a5aabd2"
 if [ "$(cover "$B/kernel_spm-no-wait.log" spm_wait)" = 0 ]; then
   say "--break spm-no-wait: spmbank's spm_wait bin misses it" "PASS (spm_wait=0)"
 else
@@ -1806,7 +1823,12 @@ fi
 # warp's owed reads as answered, empty, at the kill (OA 436), and RAU's
 # machine-check kill waits for no ack from MIU; predlane's lands on an
 # exited warp's store drain, which MIU then holds to the end. Control
-# ue-answer: DCU answers the read, and MIU refuses it.
+# ue-answer: DCU answers the read, and MIU refuses it. AR's option (3)
+# (TI-487): a machine-checked run ends once MACHINE_CHECK is latched and
+# F-MACHINE written, with no ack; the four predicate kernels' UEs (predswap,
+# predspill, predlane, predmerge in the bin table) each land on a predicate
+# store's merge read, withheld. Control ue-answer-merge (predlane): DCU
+# answers only a withheld merge read, and MIU refuses it.
 ue() { CCV_DCU_UE_INJECT=1 "$SKEL" --kernel "build/oracle/$1/oracle.jsonl" ${2:+--break "$2"} >"$B/kernel_ue_$1_${2:-none}.log" 2>&1; }
 uelog() { echo "$B/kernel_ue_$1_${2:-none}.log"; }
 # provswap, not ldpar: its UE lands where the table is full under every
@@ -1821,7 +1843,7 @@ if [ "$(field "$l" check_failures)" = 0 ] && [ "$(cover "$l" ue_fatal)" = 1 ] &&
 else
   bad "a UE that finds DCU's track table full" "not core-fatal: $(grep '^KERNEL' "$l")"
 fi
-ue hit ue-no-track; ue predswap mce-ignore; ue predswap mce-no-record; ue predswap mce-no-kill; ue atom kill-drop-atomic; ue predswap ue-answer
+ue hit ue-no-track; ue predswap mce-ignore; ue predswap mce-no-record; ue predswap mce-no-kill; ue atom kill-drop-atomic; ue predswap ue-answer; ue predlane ue-answer-merge
 # ue-dirty-recover at every second hit: its dirty line is predswap's only
 # UE there, recovered with its bytes lost, so no machine check hides it.
 CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break ue-dirty-recover >"$(uelog predswap ue-dirty-recover)" 2>&1
@@ -1839,8 +1861,9 @@ grep -q '^CHECK rau: warp 0 faulted and was never killed' "$(uelog predswap mce-
 grep -q "^CHECK miu: rob tag [0-9]*'s atomic write has no read before it" "$(uelog atom kill-drop-atomic)" || why="$why kill-drop-atomic"
 grep -q '^CHECK fet: a free for tier-1 slot [0-9]* checkpoint [0-9]*, which is not live' "$(uelog "${frk%%:*}" fet-reset-on-kill)" || why="$why fet-reset-on-kill(${frk})"
 grep -q '^CHECK miu: DCU answered req_id [0-9]*, a read a core-fatal UE withheld' "$(uelog predswap ue-answer)" || why="$why ue-answer"
+grep -q '^CHECK miu: DCU answered req_id [0-9]*, a read a core-fatal UE withheld' "$(uelog predlane ue-answer-merge)" || why="$why ue-answer-merge"
 if [ -z "$why" ]; then
-  say "--break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic: the machine check" "PASS (8 controls caught)"
+  say "--break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic, ue-answer(-merge): the machine check" "PASS (9 controls caught)"
 else
   bad "machine-check controls" "not caught:$why"
 fi
@@ -2266,6 +2289,69 @@ if [ -z "$w" ] && [ -n "$wc" ]; then
 else
   bad "swap class: vadd6 at latency 1000" "${w:-clean}; control at 20+-5: ${wc:-passed, which it must not}"
 fi
+# The swap class's required control (AR 417): the same run at latency 1000
+# with both demotion thresholds raised above the latency through their CSRs
+# (the OOE model's demote_mlc_miss and demote_fallback, which stand for
+# CCV_DEMOTION_THRESHOLD_MLC's and CCV_DEMOTION_THRESHOLD's), so no load is
+# outstanding long enough to trigger: it still ends as ccv-sim does, nothing
+# demotes, parks, restores or refills a slot, and the class check fails.
+st="$B/kernel_vadd6_swapclass_thr.log"
+CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=demote_mlc_miss=2000,demote_fallback=2000 \
+  "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$st" 2>&1
+w=$(ok "$st" demote=0 parked=0 restored=0 slot_refill_parked=0); wt=$(swc "$st" "$d20")
+if [ -z "$w" ] && [ -n "$wt" ]; then
+  say "swap class control: thresholds 2000 at 1000" "PASS (no demotion, restore or slot refill; the class check fails: $wt)"
+else
+  bad "swap class control: thresholds 2000 at 1000" "${w:-clean}; class check: ${wt:-passed, which it must not}"
+fi
+# The read class (AR 412 (3)): stream, four warps reading 512 lines, at
+# CCV_TB_LATENCY=1000 with the default jitter. tools/read-class.py reports
+# its sustained B/cycle after warm-up against the target of 16 (125 lines in
+# flight), each read-path queue's peak against its cap, and the longest hold
+# against CCV_P_TIMEOUT_MEM: a tracked performance target, never a failure
+# here. Only a broken measurement fails, and so must its control: the same
+# run with MLC warm (CCV_MLC_WARM=1), whose reads never reach the testbench,
+# so no line is measured.
+rcl="$B/kernel_stream_readclass.log"; rcw="$B/kernel_stream_readclass_warm.log"
+CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$rcl" 2>&1
+CCV_MLC_WARM=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$rcw" 2>&1
+w=$(ok "$rcl"); rc=$(python3 tools/read-class.py "$rcl"); rcs=$?
+rcc=$(python3 tools/read-class.py "$rcw"); rccs=$?
+if [ -n "$w" ] || [ $rcs != 0 ]; then
+  bad "read class: stream at latency 1000" "${w:-clean}; $rc"
+elif [ $rccs = 0 ]; then
+  bad "read class: stream at latency 1000" "control (MLC warm) measured, which it must not: $rcc"
+else
+  echo "$rc"
+  say "read class: stream at latency 1000, measured" "PASS (reported above; control with MLC warm: ${rcc#READ-CLASS })"
+fi
+# RA-164, AR 431/432: RAU reserves a PCA place at demote, not at drained,
+# and PCA has a spare (CCV_PCA_PLACES = CCV_PARKED_WARPS + 1). A demotion
+# took its place only at drained, and only a restore frees one, so at full
+# occupancy (gtw32: 4 slots, 28 places, 32 warps) a swap's demotion waited
+# on the very restore its slot was to make room for. The swap class run
+# again with RAU's places overridden (CCV_RAU_PLACES, a test override of
+# CCV_PCA_PLACES): at 3, vadd6's 6 warps are 4 resident + 2 parked + the
+# spare, and a demotion goes into the spare (demote_spare); at 2 there is
+# no spare, and RAU declines a demotion for want of a place
+# (demote_no_place). Both end clean. Control demote-no-place at 2: RAU
+# demotes anyway, and drained finds PCA full.
+pls="$B/kernel_vadd6_places3.log"; pl="$B/kernel_vadd6_places2.log"; plc="$B/kernel_vadd6_places2_brk.log"
+CCV_RAU_PLACES=3 CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$pls" 2>&1
+CCV_RAU_PLACES=2 CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$pl" 2>&1
+CCV_RAU_PLACES=2 CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 --break demote-no-place >"$plc" 2>&1
+w=$(ok "$pls" restored="$(cover "$pls" demote)" parked="$(cover "$pls" demote)")
+[ "$(cover "$pls" demote_spare)" -gt 0 ] 2>/dev/null || w="$w places3:demote_spare=$(cover "$pls" demote_spare)"
+w2=$(ok "$pl" restored="$(cover "$pl" demote)" parked="$(cover "$pl" demote)")
+[ -n "$w2" ] && w="$w places2:$w2"
+[ "$(cover "$pl" demote_no_place)" -gt 0 ] 2>/dev/null || w="$w places2:demote_no_place=$(cover "$pl" demote_no_place)"
+if [ -n "${w# }" ]; then
+  bad "RA-164: vadd6 at 3 and 2 places, a place reserved at demote" "${w# }"
+elif ! grep -q "^CHECK rau: warp [0-9]* drained, and PCA has no free place" "$plc"; then
+  bad "--break demote-no-place" "a demotion without a place was not caught: $(grep '^KERNEL' "$plc")"
+else
+  say "RA-164: vadd6 at 3 and 2 places, a place reserved at demote" "PASS (demote_spare=$(cover "$pls" demote_spare) at 3, demote_no_place=$(cover "$pl" demote_no_place) at 2; demote-no-place: PCA full at drained)"
+fi
 # MA-25: DCU's per-bank credits. MIU holds CCV_DCU_BANK_QDEPTH entry credits
 # and CCV_DCU_BANK_STDATA store-data credits a bank, sends a lookup only with
 # its entry credit and a store only with both, and DCU returns them on
@@ -2599,9 +2685,14 @@ done
 # memops in flight (DA rev 136) completed vadd4's one MLC miss before RAU
 # demotes it under the stubs too, as the MIU model already did (MI-4 (A)(4)):
 # no drain forms there under any implementation set.
+# At OA 519's CCV_DEMOTION_THRESHOLD_MLC of 75 spmbank demotes after its 19
+# requests are home (orphan=0), so its drain runs at the old 50 through the
+# OOE model's CSR stand-in: the threshold only places the demotion, and the
+# check still asks every orphan home before the warp is ready.
 sborph=19
+CCV_OOE_CONFIG=demote_mlc_miss=50 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/spmbank/oracle.jsonl >"$B/kernel_spmbank_drain.log" 2>&1
 w=$(ok "$B/kernel_stall_swap.log" bulk_discard=1 replay=1 orphan=1 ready=1 l1_hit=1 provisional=0)
-w2=$(ok "$B/kernel_spmbank_swap.log" bulk_discard=1 orphan=$sborph ready=1 restored=1)
+w2=$(ok "$B/kernel_spmbank_drain.log" bulk_discard=1 orphan=$sborph ready=1 restored=1)
 if [ -z "$w$w2" ]; then
   say "replay drain: loads replayed, orphans home, then restored" "PASS (stall's replay hits and orphan home; spmbank's $sborph orphans home, then ready)"
 else

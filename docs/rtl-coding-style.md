@@ -651,6 +651,23 @@ too, or a writer whose table does not verify, keeps its back edge
 `reference_tpp.sv` (with `reference_tpr.sv`, `reference_tpw.sv`) passes;
 `bad_tport.sv`'s wrong `ahead`, port fed through logic and missing
 assertion are refused.
+The writer may instead be the parent's own register, `"writer":
+"<register>"` (OI-226: `ooe_rob_w`'s held redirect words read by the
+`ooe_redir` it instantiates, OA-487): a register of every parent, at the
+port's stage, feeding the port directly as its only net, the other terms
+as above (`reference_otpp.sv` passes; `bad_tport3.sv`'s parent wire and
+unsigned declaration are refused).
+A register-free module (nothing beneath it holds a register or latch)
+has no clock to hold an assertion: its table's assertion is then looked
+up in every parent instantiating it, and must name the table, reading the
+net the parent connects to the port or the register that writes it,
+directly or through the parent's combinational nets (a check net, as
+`ooe_decrx`'s `chk_rdwr_cq02h`) (OI-230 (g), OA 514); a module with a register holds its own. A table so
+verified also excuses its port's back edge at the connection, within its
+`ahead`. Any `` `CCV_ASSERT* `` macro the assertion header defines carries
+the label, `_T` and `_AT` included, read at its NAME argument, here and
+in every declared form (OI-230 (f)). `reference_gtp.sv` passes;
+`bad_tport4.sv`'s three are refused.
 
 **Across a connection** (OA 481-483; TI-554..556; MI-35). A child's port
 tags are its own numbering, not its parent's: a parent may feed a child's
@@ -665,7 +682,11 @@ other deficit is fixed or declared. A child with no register of its own
 (an inner helper) is its parent's logic: its ports carry no stage and a
 path through it counts zero. A connection whose port or net carries no
 tag is a finding, except a block top's own boundary ports, which carry the
-schema's channel names. Out of scope, by name: children with a register
+schema's channel names. A child's own reach from input to output traces
+its register-free children, recursively, as its own logic, and stops at a
+child with any register (OI-227 (e): `ooe_select`'s gnt and rhold reach
+grant through `ooe_pick`; `reference_gp.sv` passes, `bad_conn9.sv`'s
+registered grandchild is refused). Out of scope, by name: children with a register
 under `rtl/common`, `rtl/ctech`, `rtl/macro` and `rtl/clk` (library
 modules); a register-free one there is a helper like any other (OA 485).
 And the generated design (`rtl/top`, `rtl/generated`), whose
@@ -674,7 +695,39 @@ channels cross repeaters by `params/links.json` and are held there.
 Through a register-free helper, a deficit of 1 is exempt only when the
 helper's input reads one parent register and its output feeds, through
 the parent's combinational nets, that register's next value or enable and
-nothing else (OA-488 (1)).
+nothing else (OA-488 (1)). The input may combine that register R with
+other nets (OI-226: `ooe_rename`'s carry-save sums of a remainder with its
+frees and take): its combinational cone's sources are R and nets tagged at
+or before the helper output's own stage, nothing later and nothing
+untagged; an output whose nets nothing reads reaches nothing (OI-219)
+(`reference_csp.sv` passes; `bad_conn8.sv`'s `reference_lcsp`, with a net
+past that stage, is refused).
+
+A function call is logic, not a net (OI-226): every graph these checks
+trace reads a call's arguments and, for a function of the module, the
+module nets its body reads, never its name, and a function or task ends
+the always block before it (`reference_fnp.sv` passes; `bad_conn8.sv`'s
+cones leaving out a call's register argument, or the register its body
+reads, are refused).
+
+A register read back a cycle on, with no loop (OA 513, OI-229 option B:
+`u_ren1`'s lanes reading `u_rd`'s head read of rename 1's `p_v`,
+`p_gkm` and `p_pkm`), is declared `{"readback": true, "from": {"cone":
+[<parent registers>], "ahead": {<register>: n}}, "via":
+["<inst>.<input>><output>", ...], "assert", "control", "by", "date",
+"why"}`, with no `"loop"`. The lint verifies that the sources of the
+input's net lying past the stage the reader's outputs allow it (parent
+registers and sibling outputs, through the parent's combinational nets,
+its register-free children and the named crossings, each a combinational
+path that reaches the input) are exactly the cone, each `ahead` its
+stage less the input's tag; and that no closing path exists: no output
+the input reaches feeds, through the parent's combinational nets and any
+child's combinational path, a cone register's next value or enable. A
+read-back that closes is a loop and refused (`reference_bkp.sv` passes;
+`bad_conn10.sv` is refused). The cone may be the parent register that
+feeds the input directly, with no crossing (OA 514: `u_ren1nr`'s
+`pn_gname` and `pn_pname` reading group N's names in `m_gname_cq04h` and
+`m_pname_cq04h`; `reference_bnp.sv`).
 
 A loop closed by the parent's own registers (OI-207, OA-489) is declared
 with `"from"` naming the parent register the child input reads, and
@@ -1212,7 +1265,7 @@ through a module would break the halves, and stacked ones would compound. In
 a parent, the same holds for the glue between its children: a path that
 touches none of the parent's own flops (a child's output to another child's
 input, a parent's input to a child's, a child's output to the parent's) is a
-wire: that is the parent's connection. Three exceptions:
+wire: that is the parent's connection. Four exceptions:
 
 - an **inner helper**, a combinational module timed only inside its parent
   (a priority pick, a ready function), declared in its own budget file,
@@ -1230,6 +1283,18 @@ wire: that is the parent's connection. Three exceptions:
 - a channel a **generated hardening wrapper** carries across itself where
   the floorplan routes it but the distance needs no stage: a repeater of no
   stages, in `rtl/top/` only.
+- the **credit-to-valid path of a flopped sending end** (Daniel, AR 415 (5)
+  option A): its credit and stall, off the wrapper's boundary flops, may
+  reach the same channel's valid through `ccv_common_cr_go` and the
+  block's want (*Credit ends*, below). It is timed as the pair of port
+  budgets, the input's arrival plus the path within the output's required
+  time, with credit and stall arriving at 0 and want at its port's arrival.
+  `tools/check-ngd.py` recognises it structurally and nowhere else: an input
+  wired, every bit and by wire alone, to a `cr_go` instance's `credit_in`,
+  `stall` or `want` pin (through any depth of children holding it the same
+  way), and an output wired from that instance's `go`. A path to another
+  channel's valid, or one around `cr_go`, stays NGD-5 (the selftest's
+  `ngd_fx_crgo_other` and `ngd_fx_crgo_bypass`).
 
 **A register that drives an output serves only the output's budget**
 (Daniel, 2026-10-19). Every path it starts, to the module's own flops as to
@@ -1318,8 +1383,10 @@ with no flops):
   and on a port of that module, in the right direction; an inner helper's
   with no ports, of a module with no flops.
 - **NGD-5, nothing straight through.** No path from an input to an output,
-  wire or logic; and in a module that instantiates another (not an inner
-  helper), no logic on a path that touches none of its own flops. The second is checked on the
+  wire or logic, but the named credit-to-valid path through
+  `ccv_common_cr_go` (timed as its pair of port budgets, above); and in a
+  module that instantiates another (not an inner helper), no logic on a
+  path that touches none of its own flops. The second is checked on the
   module's own level, its children cut out at their budgets, where each
   connection between them must also converge. An inner helper is held to
   NGD-1 alone, its logic counted in its parent's.
@@ -1461,6 +1528,74 @@ by an output and the module's own paths (NGD-7, 2026-10-19, keyed by
 register), each awaiting a copy. The list only shrinks: an entry that now meets the rule, or one
 that was not there when its rule was made, is refused. A design module no
 unit measures is refused.
+
+### Credit ends: `ccv_common_cr_*` (TI-537)
+
+**Every credited RTL end uses the common credit modules, and no block keeps
+its own counter** (Daniel, 2026-11-23, TI-537; TI-595 v3 with TI-596 (A),
+TI-597 and TI-598 (D); AR 415 and 426-429; RA-160/162). In `rtl/common/`,
+each taking `clk` and the parent's already-flopped reset, adding no stage
+and no reset latency past the parent's. Widths: CW = `$clog2(DEPTH + 1)`,
+Wn(x) = `$clog2(x + 1)`, at least 1.
+
+- **`ccv_common_cr_cnt`**: the count, next = count − spend + credit +
+  refund, as one register `{ok_q, thr_q, count_q}` written every cycle
+  (a credit's arrival is an input: CG-5 leaves no enable). `thr_q[i]` is
+  next ≥ `THRESH[i]` (16 bits each), for a sender that spends several a
+  cycle; `ok_q` is next ≥ 1, or under `LATE_COUNT` (its spend the parent's
+  flop of last cycle's sends) next ≥ 2 or next = 1 with `ok_q` low.
+  `cr_bound` holds the count within 0 .. DEPTH. Its next value is the inner
+  helper `ccv_common_cr_nxt`, which `ccv_common_cr_src` shares, holding the
+  register itself so `cr_go` reads its own flops.
+- **`ccv_common_cr_go`**, an inner helper: go = want & avail & !stall, one
+  spend a cycle. `AVAIL` "COMB": a count nonzero or a credit arriving; "REG"
+  and "REG_LATE": `ok_q`. COMB with SPEND_W > 1 stops elaboration.
+- **`ccv_common_cr_src`**: one slot's sending end. FLOPPED 1 (the wrapper
+  holds the boundary flop, the RTL default): valid = go and lead = lead_d
+  from logic, the payload the parent's datapath's, the cycle after go.
+  FLOPPED 0 (a `no_flop` end): valid, lead and a valid-enabled payload
+  register are its own flops.
+- **`ccv_common_cr_dst`**: the receiving end's credit. PULSE 1: a flop of
+  each valid (credit on landing), nothing more; with FLOPPED 1, REL_MAX > 0
+  or RET_MAX > 1 elaboration stops. PULSE 0: credits owed, `owed_q`, from
+  `land_rel` (the landing message released now), `land_hold` (held) and
+  `rel_n` (held ones released, up to REL_MAX a cycle); a credit goes out on
+  any cycle with one owed or released, RET_MAX a cycle (a count, `credit_n`,
+  past 1), the rest owed a cycle. FLOPPED only places it: from logic at a
+  flopped end, a `credit_q` flop (WIDTH copies) at a no-flop one.
+  `owed_bound` holds `owed_q` within DEPTH.
+
+**Each end's form and depth come from `params/links.json`** (`credit_form`,
+declared by the sender's architect; an end with none is REG_LATE).
+`tools/gen-top.py` writes each block's ends as localparams,
+`rtl/top/ports/ccv_<blk>_cr.svh`: `CR_<CH>_FLOPPED`, `CR_<CH>_DEPTH` and,
+at a sending end, `CR_<CH>_AVAIL`; the checkers' DEPTH and the skeleton's
+depth read the same entry. DEPTH is the schema's `credits_param` or
+`CCV_CREDIT_DEPTH`, plus 2(N + bnd_rx), plus 1 for REG_LATE at an RTL
+sender of a credited channel (AR 428). Measured in `tools/check-formal.sh`
+on `test/formal/fv_link.sv`, full rate and not one less: COMB at a flopped
+end and REG at a no-flop end at 4 + 2N; REG_LATE at a flopped end at
+4 + 2N + 1. REG at a flopped end also needs 4 + 2N + 1, its counter
+behind the boundary flop, so `tools/ccv_links.py` refuses that pairing; a
+no-flop COMB end runs full at 3 + 2N and a no-flop REG_LATE end at 4 + 2N,
+each a slack of one. A FLOPPED 0 module behind a flopped end, sender or
+receiver, is a register in series no depth counts, and falls below full
+rate.
+
+**Where the flops count.** `ccv_common_cr_cnt`'s register is on one
+module-level waiver, `"credit": true` (`rtl/cg-waivers.json`; AR 415 (3)),
+max_flops 9: MIU's 16-deep counter with two thresholds, 8, and csr_cr's
+one; each instance still counts against its block's 2%. `cr_src`'s and
+`cr_dst`'s fit their modules' allowance at the units' parameters
+(`test/common/cg-units.json`, at OOE's, MIU's, RCU's and DCU's).
+
+**Not yet placed.** `ccv_common_cr_dst` at FLOPPED 1, PULSE 0 returns a
+release's credit in the same cycle from logic, so `land_rel` and `rel_n`
+reach `credit_o` / `credit_n` straight through it, which NGD-5 refuses and
+the named exception (sending ends only) does not cover. Its units stand
+apart from the gate's (`test/common/cr-flopped-dst-units.json`) until a
+ruling: the receiving twin of the exception, or the release logic grouped
+with the block's own flops.
 
 ### Hard macros: SRAM and register-file arrays, NGD-8
 
@@ -1668,17 +1803,124 @@ F-MACHINE (cause 10) into every live context's record not yet written. The
 skeleton's DCU stub takes every Nth read hit as a UE under
 `CCV_DCU_UE_INJECT=N` (`CCV_DCU_UE_TRACK` overrides the table's size);
 bins `ue_recover`, `ue_fatal`, `machine_check`. check-kernel runs vadd and
-ldpar (recovered, exact), hit (a hard error) and predswap (a dirty line),
-and ldpar with a one-entry table (full), with controls `ue-no-track`,
-`ue-dirty-recover`, `mce-ignore`, `mce-no-record` and `mce-no-kill`;
-check-sv-hosted requires the same on both hosts. A machine-checked run is
-held to its retire order; its memory and its unretired instructions' checks
-are moot.
+ldpar (recovered, exact), hit (a hard error) and the four predicate
+kernels, predswap, predspill, predlane and predmerge (a dirty line, each
+UE on a predicate store's merge read), and provswap with a one-entry
+table (full), with controls `ue-no-track`, `ue-dirty-recover`,
+`mce-ignore`, `mce-no-record`, `mce-no-kill`, `ue-answer` and
+`ue-answer-merge` (the stub answers a withheld merge read; MIU refuses
+it); check-sv-hosted requires the same on both hosts. AR's option (3)
+(TI-487): DCU withholds the read a core-fatal UE hits, and a
+machine-checked run ends once MACHINE_CHECK is latched and F-MACHINE
+written, with no ack. A machine-checked run is held to its retire order;
+its memory and its unretired instructions' checks are moot.
 
-Still to come under the same rulings: `ccv_common_err` (AR 370 (6)); error injection in the SRAM model itself
-for a block model that keeps its arrays behind `Sram1rw`; the BIST
-override, the spare row and column repair in a common wrapper; and the BIST
-broadcast groups (TI-475 (1)).
+**Error injection in the SRAM model** (TI-475 (4)). `Sram1rw`
+(`sim/skel/sram.h`) flips bits of every Nth read it delivers under
+`CCV_SRAM_ECC_INJECT=N`: one bit (a single error, corrected), or two under
+`CCV_SRAM_ECC_INJECT_BITS=2` (the double-error knob, detected), counted in
+`injected()`. A block model that keeps an array behind `Sram1rw` decodes
+with `secded.h`, as its RTL will, and counts a correction in its bin
+`sram_ecc_fix`; no block model does yet, so check-skel's `sram_test`
+is that model alone: (72,64) words read back under single errors, each
+corrected and the data exact, and the double-error test, each read
+detected (`ded`) and none taken as corrected; controls `noinject` (the bin
+stays empty) and `rawread` (the uncorrected word differs).
+
+**Error events: `ccv_common_err`** (AR 370 (6); DA rev 124;
+`rtl/common/ccv_common_err.sv`). One unit serves a block's arrays (DCU's
+16): each SECDED decode that finds an error reports it, a lead
+(`ev_lead[k]`) and a cycle later its payload (`ev_v[k]`, `ev_ue[k]`,
+`ev_hit[k]`, the recovery-table hit, `ev_row[k]`, never an address, and
+`ev_syn[k]`), any number of arrays in one cycle. On the CSR star, host-only
+(IS O-38; `csr_v` leads `csr_req` = {address, write data, write enable};
+`csr_rsp` = {done, read data} and `csr_credit` two cycles after):
+CE_COUNT and UE_COUNT (saturating, each adding its cycle's popcount; a
+write clears one), ERR_LOG and ERR_ROW (the first error since the log was
+cleared, the lowest reporting array first: array, row, syndrome, CE or UE,
+the table hit, and overflow; a write clears it), and ERR_CTRL (the CE alert
+threshold, which raises `ce_alert`, status only; INJECT, which pulses
+`inj_go[k]` for array k to flip one bit, or two with `inj_two`, of its next
+write). It selects the lowest array within each group of four from its
+inputs and across the groups from its flops, for depth. Its unit is
+`test/cg/cg-units.json`'s `err`, at DCU's size (293 flops, its 7 loose
+flops within the module's allowance; 24.5 NGD flop to flop, 7.4 from an
+input). check-skel holds it to a value model of its registers
+(`test/vl/vl_err_tb.cpp`, 8-bit counters, so they saturate), with three
+controls built into the RTL, each caught: `CCV_CTL_ERR_NOSAT` (the
+counters wrap), `CCV_CTL_ERR_OVERWRITE` (a second error overwrites the
+log) and `CCV_CTL_ERR_HIGH_FIRST` (the highest array logged). A block
+adopts it in its own RTL (DCU's `dcu_err`, DI's): one instance, the arrays'
+events on `ev_*`, its CSR star port on `csr_*`, `ce_alert` to its
+`ccv_dcu_cru_err`, and each array's write path taking `inj_go[k]` and
+`inj_two`.
+
+### Array test and repair (DA rulings TI-474 to TI-476)
+
+Every hard macro (`ccv_common_sram_1rw`, `ccv_common_rf_1r1w`, `_be`), and
+nothing else (a flop array is scan-only and has none of this), has a BIST
+override and a spare row, and an SRAM over `CCV_MACRO_COL_REPAIR_BYTES`
+(8 KiB) of data a spare column, in its wrapper, `rtl/macro/`. The wrapper
+holds only these, never ECC logic; an ECC event goes to the fault system
+(`ccv_common_err`), not to BIST.
+
+| Pins | Does |
+|---|---|
+| `bist_en` | overrides the whole functional interface: each input `p` is taken from `bist_p` (`bist_ce`, `bist_we`, `bist_addr`, `bist_wdata`; `bist_re`, `bist_raddr`, `bist_waddr`, and `bist_wmask` on `_be`), and `rdata` is BIST's read data too |
+| `rep_row_en`, `rep_row` | the spare row, outside the array: every access to word `rep_row` goes to it, the array's row neither written nor read |
+| `rep_col_en`, `rep_col` | an SRAM with `COL_REPAIR` (DATA_W x D / 8 over 8 KiB) only: bit `rep_col` of every word, the spare row's too, is the spare column's |
+
+Every one is sampled at the edge, as the functional pins are, and is
+static in mission mode. With them all zero, the tie-off, a macro is bit
+for bit what it was without them.
+
+**The port-up rule.** A module that instantiates a macro brings its BIST
+and repair pins up as its own inputs, unchanged in value, and so does
+every parent, up to the block's top module `ccv_<blk>`, whose generated
+top wrapper ties them off (never the pin ring) until BIST insertion. The
+macros of a broadcast group share one set of BIST inputs (`bist_g<n>_*`);
+each instance has its own repair inputs (`rep_<inst>_*`). The block lists
+its top module's ports in `params/bist.json`; `tools/gen-top.py` writes
+them to `rtl/top/ports/ccv_<blk>_bist_ports.svh`, which `ccv_<blk>`
+includes after its port list (the stub and the DPI shim do), and ties each
+to zero in `ccv_<blk>_w`. It refuses a name that is not `bist_*` or
+`rep_*`, a width under 1, and a block `params/blocks.json` does not have.
+Every pin has a default, its tie-off, so an instantiation written before
+the rule (DCU's `dcu_btag`) elaborates unchanged as a mission-mode
+instance; such a block ports its pins up when it adopts the rule, before
+it is complete. No block lists any yet.
+
+**Timing and gating.** check-ngd times none of the BIST and repair pins
+(NGD-8's class `bist`: tied off, their paths are BIST insertion's), and
+check-cg holds none to CG-5 (only `ce`, `we`, `re` are a macro's enables).
+check-ngd's macro contract holds every view to the whole set: a `bist_`
+twin of every functional input, `bist_en`, the spare row's pins, an
+SRAM's spare column's, and the view's copy of the column-repair bound
+equal to the parameter; its controls drop each in turn.
+
+**BIST broadcast groups** (MACRO-3, `tools/check-ngd.py`). A macro's
+`BIST_GROUP` (0, the default: a group of its own) names its broadcast
+group within its block; the instances of one group share a BIST
+broadcast connection and hold at most `CCV_MACRO_BIST_GROUP_MAX_BYTES`
+(32 KiB) of data together, counted as MACRO-1 counts, before ECC and the
+spares (a 512 x 512 SRAM of (72,64) words is 32 KiB). Groups run in
+parallel. check-ngd sums each unit's groups and each block's, over its
+every instance path. Its controls: a 32 KiB group passes, one of 33 KiB
+fails, groups of their own are not summed, and the fixture with both
+macros in group 1 (`sram_fx`'s `GROUP`) is read from its netlist as one
+group of 8.5 KiB, which a bound below it fails.
+
+**Its checks** (check-skel). The model, `sim/skel/sram.h`, honours every
+pin. `test/vl/vl_sram_tb.cpp` holds it to the RTL cycle for cycle on three
+more instances with the pins driven (an SRAM of 2080 x 37 bits, 32 of
+them data, so with a spare column; a `_be` register file and a plain one),
+BIST's override and the repairs toggled in phases, every word, the spare
+row and the spare column written first; the three that leave the pins off
+are the tie-off. Its controls, each caught: `norow` (the spare row
+selected, its mux not applied), `nocol` (the spare column's likewise) and
+`bist-<port>` (BIST's override not applied to that port, for each of
+`ce`, `we`, `addr`, `wdata`, `re`, `raddr`, `waddr`, `wmask`).
+`sram_test` holds the same directed.
 
 **The timing model** (`tools/check-ngd.py`, NGD-8; Daniel, 2026-11-17).
 A macro's pins are timing endpoints and start points, never a path

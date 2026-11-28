@@ -1,18 +1,32 @@
 {
  "gen-top": [
+  "ccv_cru_cr.svh",
   "ccv_cru_ports.svh",
+  "ccv_dcu_cr.svh",
   "ccv_dcu_ports.svh",
+  "ccv_dec_cr.svh",
   "ccv_dec_ports.svh",
+  "ccv_exb_cr.svh",
   "ccv_exb_ports.svh",
+  "ccv_fet_cr.svh",
   "ccv_fet_ports.svh",
+  "ccv_lane_cr.svh",
   "ccv_lane_ports.svh",
+  "ccv_miu_cr.svh",
   "ccv_miu_ports.svh",
+  "ccv_mlc_cr.svh",
   "ccv_mlc_ports.svh",
+  "ccv_ooe_cr.svh",
   "ccv_ooe_ports.svh",
+  "ccv_pca_cr.svh",
   "ccv_pca_ports.svh",
+  "ccv_rau_cr.svh",
   "ccv_rau_ports.svh",
+  "ccv_rcu_cr.svh",
   "ccv_rcu_ports.svh",
+  "ccv_spm_cr.svh",
   "ccv_spm_ports.svh",
+  "ccv_syu_cr.svh",
   "ccv_syu_ports.svh"
  ]
 }
