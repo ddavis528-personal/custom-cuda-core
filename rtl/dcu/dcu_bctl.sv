@@ -648,7 +648,7 @@ module dcu_bctl #(
   logic [WQ-1:0]     gae_q_cc04h;         // the next waiter's entry (freed at its access)
   logic              kw1_q_cc04h, kw2_q_cc04h;   // a fill wrote at W one, two cycles back
   logic [WR+WWY-1:0] kwa_q_cc04h;         // its {set, way} (W's are two cycles apart)
-  logic              xv_q_cc04h;          // the relook asks
+  (* keep *) logic   xv_q_cc04h;          // the relook asks (kept apart from its output copy)
   (* keep *) logic   xvo_q_cc04h;         // a copy for the output (NGD-7: xv_q also reaches tpf)
   logic              x1_q_cc04h, x2_q_cc04h, x3_q_cc04h, x4_q_cc04h;   // taken, a cycle on ...
   (* keep *) logic [WR-1:0] xs_q_cc04h;   // the output's
