@@ -82,6 +82,11 @@ control dcu_bctl nomargin
 # way its line has left, which the bench's access check must catch.
 test/dcu/cg-build.sh dcu_bctl_nst "$B/dcu_bctl_nst" >"$B/dcu_bctl_nst.build.log" 2>&1
 control dcu_bctl_nst nostale
+# The stale window W alone in the RTL and the model, where dcu_btag writes
+# the tag at W+1 (DI-72): a lookup reads its old tag at W+1, and the access
+# check must catch it.
+test/dcu/cg-build.sh dcu_bctl_nrw "$B/dcu_bctl_nrw" >"$B/dcu_bctl_nrw.build.log" 2>&1
+control dcu_bctl_nrw narrow
 # A control build or option the bench must fail with an assertion's name.
 asserts() {   # name, unit, assertion, bench options...
   local n=$1 u=$2 a=$3; shift 3

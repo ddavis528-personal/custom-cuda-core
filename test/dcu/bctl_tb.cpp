@@ -125,6 +125,7 @@ struct Grant {
   int line = -1;   // a fill's
   bool chg = false; // a fill's: its fold-table write gates the row whatever it holds
   int ln = -1;      // a waiter's or re-read's: its lookup's line
+  uint64_t d2q = 0; // a waiter's: its D2 (the head's wait, DI-72)
 };
 /// A fill's write slot, from its victim pick.
 struct FSlot {
@@ -152,15 +153,11 @@ struct Bench {
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0;
   bool flat = false, nofree = false, order = false, unheld = false, nomargin = false, nostale = false;
+  bool narrow = false;   // --control narrow: the stale window W alone, RTL and model (DI-72)
   // Tag-stale (DI-70): the fills' writes by cycle, the relook's ask and the
   // one in flight (taken at a, its result at a + 3, written at a + 4).
   std::map<uint64_t, unsigned> fillAt;
   bool xvM = false;
-  // The fill's tag RMW (DI-25): the ask (the RTL's mv flop), the read in
-  // flight (m1: taken last cycle), and when the head's write was ready.
-  bool mvM = false, m1M = false;
-  uint64_t mReady = 0;
-  unsigned mWaitMax = 0;
   struct Rel { bool on = false, hit = false; uint64_t a = 0, pa = 0; unsigned set = 0, way = 0; int line = -1; };
   Rel rel, ask;
   bool sameSet = false;   // the random run's: fills biased to the sets others hold
@@ -175,7 +172,7 @@ struct Bench {
   bool pPay = false;
   PEnt pNext;
   uint64_t pWrote = ~uint64_t(0);
-  unsigned pwMax = 0, phMax = 0, hwMax = 0, pqMax = 0;
+  unsigned pwMax = 0, phMax = 0, hwMax = 0, pqMax = 0, qwMax = 0;
   std::map<unsigned, uint64_t> heldAt;   // a slot's buf -> when it was held (DI-37's wait)
   std::map<std::string, unsigned> cov;
 
@@ -200,6 +197,10 @@ struct Bench {
 
   // The bench's tags and folds: per set, each way's line (-1 invalid).
   std::array<std::array<int, kWays>, kSets> tags{};
+  // dcu_btag's view (DI-72): its RMW writes a fill's tag at W+1, so a read
+  // at W+1 still sees the old one (tags holds the data's line from W).
+  std::array<std::array<int, kWays>, kSets> rtags{};
+  int rtPend = -1, rtLine = -1;   // last cycle's W, its {set, way} and line
   static unsigned foldOf(unsigned line, unsigned set) { return (line * 7 + set) % 6; }   // < 2^kWF
   static_assert(kWF >= 3, "the bench's folds take 3 bits");
 
@@ -245,6 +246,7 @@ struct Bench {
       vcd->open(vcd_path);
     }
     for (auto &s : tags) s.fill(-1);
+    for (auto &s : rtags) s.fill(-1);
   }
   ~Bench() {
     if (vcd) vcd->close();
@@ -308,6 +310,7 @@ struct Bench {
   // Preload a set's way through the fold write port (and the bench's tags).
   void fill(unsigned set, unsigned way, int line) {
     tags[set][way] = line;
+    rtags[set][way] = line;
     dut->fwe_cc00h = 1;
     edge();
     dut->fwe_cc00h = 0;
@@ -327,9 +330,17 @@ struct Bench {
     // Every access reads its own lookup's line (a waiter's, a re-read's).
     if ((G.k == GK::Wait || G.k == GK::RR) && tags[G.addr >> kWWY][G.addr & (kWays - 1)] != G.ln)
       fail("model: a lookup read a way its line has left (tag-stale)");
+    // dcu_btag's tag write lands a cycle after W (DI-72).
+    if (rtPend >= 0) rtags[unsigned(rtPend) >> kWWY][unsigned(rtPend) & (kWays - 1)] = rtLine;
+    rtPend = -1;
     // W: the fill's way takes its line (the fold table's write lands at the
     // end of this cycle, so the next D0 sees it).
     if (G.k == GK::Fill) {
+      rtPend = int(G.addr);
+      rtLine = G.line;
+      checked += 2;
+      if (dut->ms_cc04h != G.addr >> kWWY || dut->mwy_cc04h != (G.addr & (kWays - 1)))
+        fail("ms/mwy: not the fill's {set, way} at its W");
       const unsigned fs = G.addr >> kWWY, fw = G.addr & (kWays - 1);
       const int old = tags[fs][fw];
       // (the RTL decides a cycle ahead: a grant in the cycle the slot takes its
@@ -361,7 +372,7 @@ struct Bench {
       if (rnd && G.k == GK::Fill && g.below(4) == 0) n.set = G.addr >> kWWY;
       n.rid = g.below(1u << kWI);
       // A resident line most of the time.
-      const auto &ts = tags[n.set];
+      const auto &ts = rtags[n.set];   // what dcu_btag reads at D0
       int line = -1;
       if (g.below(10) < (hitBias ? 9u : 7u)) {
         const unsigned w0 = g.below(kWays);
@@ -380,8 +391,10 @@ struct Bench {
       for (unsigned w = 0; w < kWays; ++w)
         if (ts[w] == line) { n.hit = true; n.way = w; }
       n.anym = false;
+      // The fold table is bctl's, written at W (its D0 read sees W's).
+      const auto &tf = tags[n.set];
       for (unsigned w = 0; w < kWays && !n.anym; ++w)
-        if (ts[w] >= 0 && foldOf(unsigned(ts[w]), n.set) == n.fold) { n.anym = true; n.pway = w; }
+        if (tf[w] >= 0 && foldOf(unsigned(tf[w]), n.set) == n.fold) { n.anym = true; n.pway = w; }
       ++out;
       rv |= 1u << ls;
       lsbw |= kBank << (ls * kNB);
@@ -600,7 +613,6 @@ struct Bench {
     chk("ce", dut->ce_cc04h, realAcc);
     // The relook's ask and payload.
     chk("xv", dut->xv_cc04h, xvM);
-    chk("mv", dut->mv_cc04h, mvM);
     if (rel.on && c == rel.a + 1) chk("xs", dut->xs_cc04h, rel.set);
     if (rel.on && c == rel.a + 2) chk("xl", dut->xl_cc04h, rel.pa);
     // A granted lookup's access (D1) reads the way its fold predicted.
@@ -674,8 +686,10 @@ struct Bench {
       auto it = fillAt.find(x);
       return it != fillAt.end() && it->second == a;
     };
-    const bool dst = !nostale && l2v && l2.hit && (wn2 || lq2) && c >= 2 &&
-                     (wAt(c - 2, a2) || ((lq2 || mpr) && (wAt(c - 1, a2) || wAt(c, a2))));
+    // dcu_btag writes the tag at W+1 (DI-72): W at D0 - 1 is stale too.
+    const bool dst = !nostale && l2v && l2.hit && (wn2 || lq2) && c >= 3 &&
+                     (wAt(c - 2, a2) || (!narrow && wAt(c - 3, a2)) ||
+                      ((lq2 || mpr) && (wAt(c - 1, a2) || wAt(c, a2))));
     if (dst) ++cov[wn2 ? (mpr ? "stale_d2_reread" : "stale_d2_won") : "stale_d2_loser"];
     const bool mp = mpr && !dst;
     if (wn2 && l2.hit && mg2) ++cov["margin_reread"];
@@ -690,29 +704,14 @@ struct Bench {
     else if (l2wait && !dst) candOk = true, candE = l2e;
     Grant n;
     bool popped = false;
-    // The head fill's write is ready (its way known): it asks for its tag
-    // RMW, and may be granted only while that read is in flight (m1).
-    bool fready = false;
-    {
-      int fo = -1;
-      for (size_t k = 0; k != FS.size(); ++k) {
-        const FSlot &f = FS[k];
-        if (f.pick >= c || f.gone <= c) continue;
-        if (fo < 0 || f.pick < FS[size_t(fo)].pick) fo = int(k);
-      }
-      fready = fo >= 0 && FS[size_t(fo)].wayAt <= c;
-    }
-    // The RMW's take (no lead names the bank, no relook asks); a held head's
-    // keeps the next cycle's access free but for a mispredict's re-read.
-    const bool mtake = mvM && !xvM && ls < 0;
-    bool fheld = false;
+    // A held fill waiting 16 cycles or more blocks the FIFO's accesses
+    // (DI-72): the credit loop stops the leads.
+    bool hwo = false;
     for (const FSlot &f : FS)
-      fheld |= f.pick < c && f.gone > c && !unheld && c - f.pick >= kKh + 1;
-    const bool mhold = mtake && fready && fheld && !(mp && !flat);
+      if (f.pick < c && f.gone > c && !unheld && c >= f.pick + kKh + 1 + 16) hwo = true;
+    if (hwo) ++cov["fill_blocks_fifo"];
     const bool l0v = l0.valid;
-    if (mhold) {
-      ++cov["rmw_hold"];
-    } else if (!busy) {
+    if (!busy) {
       // The fills' writes waiting now: the oldest held, else the oldest.
       int fh = -1, fa = -1;
       for (size_t k = 0; k != FS.size(); ++k) {
@@ -723,8 +722,12 @@ struct Bench {
       }
       // The head (the oldest) is a waiter once it has its way (DI-43).
       if (fa >= 0 && FS[size_t(fa)].wayAt > c) fa = -1, fh = -1;
-      // Its tag RMW's read is in flight, or it does not compete (DI-25).
-      if (!m1M) fa = -1, fh = -1;
+      // dcu_btag's port is free (no lead names the bank, no relook asks):
+      // else the fills do not compete (DI-72).
+      if ((xvM || ls >= 0) && fa >= 0) {
+        fa = -1, fh = -1;
+        ++cov["dcu_tag_rmw_wait"];
+      }
       // The port holds an entry next cycle: an unheld fill yields to it, a
       // held one once (DI-46), leaving the cycle idle (the others wait behind
       // it); a mispredict's re-read goes first all the same.
@@ -759,10 +762,13 @@ struct Bench {
         if (l0v || aged || fxs == 3 || candOk) ++cov["fill_held_block"];
         fillGrant(fh, "fill_held");
       } else if (aged) {
-        n = Grant{GK::Wait, Q.front().addr, Q.front().rid, Q.front().slot, false};
-        n.ln = Q.front().line;
-        Q.pop_front();
-        ++cov["aged"];
+        if (!hwo) {
+          n = Grant{GK::Wait, Q.front().addr, Q.front().rid, Q.front().slot, false};
+          n.ln = Q.front().line;
+          n.d2q = Q.front().d2;
+          Q.pop_front();
+          ++cov["aged"];
+        }
       } else if (fxs == 3) {
         n = Grant{GK::Fix, 0, 0, 0, fxw};
         ++cov["fix"];
@@ -774,11 +780,14 @@ struct Bench {
         n = Grant{GK::RR, l2.set << kWWY | l2.way, l2.rid, l2.slot, false};
         n.ln = int(l2.line);
       } else if (candOk) {
-        n = Grant{GK::Wait, candE.addr, candE.rid, candE.slot, false};
-        n.ln = candE.line;
-        if (!Q.empty()) Q.pop_front();
-        else popped = true, ++cov["bypass"];
-        ++cov["waiter"];
+        if (!hwo) {
+          n = Grant{GK::Wait, candE.addr, candE.rid, candE.slot, false};
+          n.ln = candE.line;
+          n.d2q = candE.d2;
+          if (!Q.empty()) Q.pop_front();
+          else popped = true, ++cov["bypass"];
+          ++cov["waiter"];
+        }
       } else if (fa >= 0) {
         fillGrant(fa, "fill_unheld");
       }
@@ -818,7 +827,7 @@ struct Bench {
           Ent &h = Q.front();
           h.addr = rel.set << kWWY | rel.way;
           h.stale = false;
-          for (uint64_t x = rel.a + 1; x <= c; ++x) h.stale = h.stale || wAt(x, h.addr);
+          for (uint64_t x = rel.a + (narrow ? 1 : 0); x <= c; ++x) h.stale = h.stale || wAt(x, h.addr);
           ++cov[h.stale ? "relook_restale" : "relook_hit"];
         } else {
           const Ent h = Q.front();
@@ -959,30 +968,6 @@ struct Bench {
       fxs = 0;
       fxGap = 2;
     }
-    // The fill's tag RMW (DI-25): the ask is taken in a cycle no lead names
-    // the bank and no relook asks; granted at its read, the fill writes its
-    // tag at W; not granted, the head asks again.
-    chk("mw", dut->mw_cc04h, n.k == GK::Fill);
-    if (n.k == GK::Fill) {
-      if (!m1M) fail("model: a fill granted with no tag read in flight");
-      chk("ms", dut->ms_cc04h, n.addr >> kWWY);
-      chk("mwy", dut->mwy_cc04h, n.addr & ((1u << kWWY) - 1));
-      ++cov["rmw_grant"];
-    } else if (m1M) {
-      ++cov["rmw_wasted"];
-    }
-    {
-      const bool take = mtake;
-      if (mvM && !take) ++cov[xvM ? "rmw_held_relook" : "rmw_held_lead"];
-      if (take) {
-        mWaitMax = std::max(mWaitMax, unsigned(c - mReady));
-        if (c > mReady) ++cov["dcu_tag_rmw_wait"];
-      }
-      const bool ask0 = !mvM && fready && !(m1M && n.k == GK::Fill);
-      if (ask0) mReady = c + 1;
-      mvM = mvM ? !take : ask0;
-      m1M = take;
-    }
     // The relook's ask (the RTL's xv flop): taken in a cycle no lead names
     // the bank; else asked anew when the head is stale and none is in flight.
     {
@@ -993,7 +978,7 @@ struct Bench {
           rel.a = c;
           rel.hit = false;
           for (unsigned w = 0; w < kWays; ++w)
-            if (tags[rel.set][w] == rel.line) rel.hit = true, rel.way = w;
+            if (rtags[rel.set][w] == rel.line) rel.hit = true, rel.way = w;
           xvM = false;
           ++cov["relook"];
         } else {
@@ -1007,13 +992,16 @@ struct Bench {
         ask.line = Q.front().line;
       }
     }
+    // The fill's grant is dcu_btag's take (DI-25, DI-72).
+    chk("mv", dut->mv_cc04h, n.k == GK::Fill);
+    if (n.k == GK::Wait) qwMax = std::max(qwMax, unsigned(c - n.d2q));
     G = n;
     edge();
   }
 };
 
 int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bool order, bool unheld,
-        bool nomargin, bool flood, bool creditPlus, bool nostale) {
+        bool nomargin, bool flood, bool creditPlus, bool nostale, bool narrow) {
   Bench b(vcd);
   b.flood = flood;
   if (creditPlus) b.pcr = Bench::kPc + 1;   // the control: a credit the port has no entry for
@@ -1023,6 +1011,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
   b.unheld = unheld;
   b.nomargin = nomargin;
   b.nostale = nostale;
+  b.narrow = narrow;
   // A control proves the bench's own comparison catches its fault: the RTL's
   // assertions, which a diverged stimulus can trip first, are off for it.
   if (flat || nofree || order || unheld || nomargin) Verilated::assertOn(false);
@@ -1076,16 +1065,15 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                           "margin_reread", "fill_resnap", "victim_rsv_at_grant", "victim_rsv_at_w",
                           "port_write", "fill_yield", "fill_yield_unheld", "fill_wins_port", "port_wait",
                           "stale_queue", "stale_d2_loser", "relook", "relook_held",
-                          "relook_hit", "relook_miss", "rmw_grant", "rmw_wasted", "rmw_held_lead",
-                          "rmw_held_relook", "dcu_tag_rmw_wait", "rmw_hold"})
+                          "relook_hit", "relook_miss", "dcu_tag_rmw_wait"})
       if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
         std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
         ++b.fails;
       }
     std::fprintf(stderr, "bctl: coverage:");
     for (auto &kv : b.cov) std::fprintf(stderr, " %s=%u", kv.first.c_str(), kv.second);
-    std::fprintf(stderr, " queue_max=%u waiters_max=%u port_wait_max=%u held_wait_max=%u port_queue_max=%u rmw_wait_max=%u\n",
-                 b.qmax, b.wmax, b.pwMax, b.hwMax, b.pqMax, b.mWaitMax);
+    std::fprintf(stderr, " queue_max=%u waiters_max=%u port_wait_max=%u held_wait_max=%u port_queue_max=%u head_wait_max=%u\n",
+                 b.qmax, b.wmax, b.pwMax, b.hwMax, b.pqMax, b.qwMax);
   }
   const char *ctl = flat     ? " control flat:"
                     : nofree ? " control nofree:"
@@ -1093,6 +1081,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : unheld ? " control unheld:"
                     : nomargin ? " control nomargin:"
                     : nostale ? " control nostale:"
+                    : narrow ? " control narrow:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -1108,7 +1097,7 @@ int main(int argc, char **argv) {
   std::string scenario;
   const char *vcd = nullptr;
   bool flat = false, nofree = false, order = false, unheld = false, nomargin = false;
-  bool flood = false, creditPlus = false, nostale = false;
+  bool flood = false, creditPlus = false, nostale = false, narrow = false;
   for (int i = 1; i < argc; ++i)
     if (!std::strcmp(argv[i], "--flood")) flood = true;
   for (int i = 1; i + 1 < argc; ++i) {
@@ -1120,6 +1109,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "nomargin")) nomargin = true;
       else if (!std::strcmp(argv[i + 1], "credit_plus")) creditPlus = true;
       else if (!std::strcmp(argv[i + 1], "nostale")) nostale = true;
+      else if (!std::strcmp(argv[i + 1], "narrow")) narrow = true;
       else {
         std::fprintf(stderr, "bctl: unknown control %s\n", argv[i + 1]);
         return 2;
@@ -1136,5 +1126,5 @@ int main(int argc, char **argv) {
         return 2;
       }
     }
-  return run(scenario, vcd, flat, nofree, order, unheld, nomargin, flood, creditPlus, nostale);
+  return run(scenario, vcd, flat, nofree, order, unheld, nomargin, flood, creditPlus, nostale, narrow);
 }
