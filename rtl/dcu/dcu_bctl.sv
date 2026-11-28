@@ -624,12 +624,17 @@ module dcu_bctl #(
   // at W after its tag read (its D0, two cycles back) and before its data
   // read: D0 itself for a granted lookup (read at D1); D0, D1 or now for a
   // loser or a re-read (read after D2).
-  logic mkw_cc04h, mnw_cc04h, dst_cc04h;
-  assign mkw_cc04h = set_q_cc04h == kwa_q_cc04h[WWY +: WR] && way_cc04h[kwa_q_cc04h[WWY-1:0]];
-  assign mnw_cc04h = set_q_cc04h == wfs_q_cc04h && way_cc04h[wfw_q_cc04h];
+  // The ways each case would make stale, from flops alone, so the hit's way
+  // (an input) meets them in one AND-OR.
+  logic [WAYS-1:0] skw_cc04h, sk1_cc04h, sk2_cc04h;
+  assign skw_cc04h = (WAYS'(1) << kwa_q_cc04h[WWY-1:0]) &
+                     {WAYS{set_q_cc04h == kwa_q_cc04h[WWY +: WR]}};
+  assign sk2_cc04h = skw_cc04h & {WAYS{kw2_q_cc04h}};                 // any lookup
+  assign sk1_cc04h = (skw_cc04h & {WAYS{kw1_q_cc04h}}) |              // a loser or re-read
+                     ((WAYS'(1) << wfw_q_cc04h) & {WAYS{gfa_q_cc04h && set_q_cc04h == wfs_q_cc04h}});
+  logic dst_cc04h;
   assign dst_cc04h = !NOSTALE && hit_cc04h &&
-                     ((kw2_q_cc04h && mkw_cc04h) ||
-                      ((lq_q_cc04h || mpr_cc04h) && ((kw1_q_cc04h && mkw_cc04h) || (gfa_q_cc04h && mnw_cc04h))));
+                     (|(way_cc04h & sk2_cc04h) || ((lq_q_cc04h || mpr_cc04h) && |(way_cc04h & sk1_cc04h)));
   logic mp_cc04h;                     // the re-read: not for a stale lookup, which waits
   assign mp_cc04h = mpr_cc04h && !dst_cc04h;
   logic wst_cc04h;                    // a granted lookup gone stale: it waits as a loser
@@ -909,7 +914,7 @@ module dcu_bctl #(
   logic kwa_en_cc04h;
   assign kwa_en_cc04h = gfa_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    if (kwa_en_cc04h) kwa_q_cc04h <= wfa_q_cc04h;
+    if (kwa_en_cc04h) kwa_q_cc04h <= {wfs_q_cc04h, wfw_q_cc04h};
   end
   // The stale flags: a push takes the loser's (and a write now to its way);
   // the head's relook hit takes its new way's (written at R+1 to R+4); a
@@ -917,15 +922,15 @@ module dcu_bctl #(
   logic           ks_en_cc04h;
   logic [QD-1:0]  qsn_cc04h;
   logic           xsn_cc04h;          // the relook's new way is stale already
-  assign xsn_cc04h = xst_q_cc04h || (gfa_q_cc04h && {xs_q_cc04h, xw_q_cc04h} == wfa_q_cc04h);
+  assign xsn_cc04h = xst_q_cc04h || (gfa_q_cc04h && {xs_q_cc04h, xw_q_cc04h} == {wfs_q_cc04h, wfw_q_cc04h});
   assign ks_en_cc04h = rst_r01h || gfa_q_cc04h || pq_q_cc04h || x4_q_cc04h;
   always_comb begin
     for (int e = 0; e < QD; e++)
       qsn_cc04h[e] = rst_r01h ? 1'b0 :
                      (pq_q_cc04h && qt_q_cc04h == WQ'(e)) ?
-                       ps_q_cc04h || (!NOSTALE && gfa_q_cc04h && pa_q_cc04h == wfa_q_cc04h) :
+                       ps_q_cc04h || (!NOSTALE && gfa_q_cc04h && pa_q_cc04h == {wfs_q_cc04h, wfw_q_cc04h}) :
                      (x4h_cc04h && qh_q_cc04h == WQ'(e)) ? !NOSTALE && xsn_cc04h :
-                     qs_q_cc04h[e] || (!NOSTALE && gfa_q_cc04h && qa_q_cc04h[e] == wfa_q_cc04h);
+                     qs_q_cc04h[e] || (!NOSTALE && gfa_q_cc04h && qa_q_cc04h[e] == {wfs_q_cc04h, wfw_q_cc04h});
   end
   always_ff @(posedge dcu_core_clk) begin
     if (ks_en_cc04h) qs_q_cc04h <= qsn_cc04h;
