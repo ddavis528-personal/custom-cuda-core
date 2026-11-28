@@ -18,13 +18,13 @@
 // The relook port (DI-70): an ask (xv) at H+1 reads in a cycle when no lead
 // names the bank, its set (xs) at D0 and its line (xl) at D1 held as
 // dcu_bctl holds them, noise otherwise; its result comes as a lead's.
-// The fill's tag RMW (DI-25, MA rev 234): an ask (mv) held from a flop
-// until taken, in a cycle when no lead names the bank and no relook asks;
-// at D0 its set (ms), way (mwy) and grant (mw); at W the way's new entry
-// (me). The model writes the way alone at W, as a write with byte enables
+// The fill's tag RMW (DI-25; MA revs 234 and 239): dcu_bctl's grant (mv),
+// only in a cycle when no lead names the bank and no relook asks; at D0
+// (the fill's W) its set (ms) and way (mwy); a cycle on the way's new entry
+// (me). The model writes the way alone then, as a write with byte enables
 // would: the RTL's whole-word write from its read must agree. Random mode
-// covers RMWs granted and dropped, held off by a lead and by a relook,
-// same-set RMWs back to back and an RMW beside a lookup of its set.
+// covers RMWs waiting on a lead and on a relook, same-set RMWs back to back
+// and an RMW beside a lookup of its set.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle is reset and no work; medium preloads the tags
 // and then looks up on about a third of the cycles; high nearly every
@@ -84,9 +84,8 @@ struct Wires {
   uint32_t xs = 0;                  // its set in the bank, on the wire a cycle on
   uint64_t xl = 0;                  // its line PA, two cycles on
   bool mv = false;                  // a fill's tag RMW asks
-  uint32_t ms = 0;                  // at D0 (the cycle after its take): its set,
+  uint32_t ms = 0;                  // at D0 (the cycle after its grant): its set,
   unsigned mwy = 0;                 // its way,
-  bool mw = false;                  // its grant,
   uint64_t me = 0;                  // and its entry, on the wire a cycle on
 };
 
@@ -110,7 +109,7 @@ struct Bench {
   unsigned fails = 0, checked = 0;
   unsigned cov_multi = 0, cov_miss_inv = 0, cov_same_edge = 0, cov_b2b = 0, cov_hold = 0;
   unsigned cov_xtaken = 0, cov_xbusy = 0, cov_xhit = 0;
-  unsigned cov_mgrant = 0, cov_mdrop = 0, cov_mlead = 0, cov_mrelook = 0, cov_mb2b = 0, cov_mlook = 0;
+  unsigned cov_mgrant = 0, cov_mlead = 0, cov_mrelook = 0, cov_mb2b = 0, cov_mlook = 0;
   std::array<unsigned, kWays> cov_way{};
   bool highest = false, wbr = false, xbusy = false, rmwrbw = false;
 
@@ -161,7 +160,6 @@ struct Bench {
     dut->rv_cc01h = 0;
     dut->xv_cc01h = 0;
     dut->mv_cc01h = 0;
-    dut->mw_cc02h = 0;
     dut->twe_cc02h = 0;
     for (unsigned i = 0; i < 4; ++i) edge();
     dut->rst_n = 1;
@@ -205,14 +203,12 @@ struct Bench {
     dut->xs_cc02h = prev.xv ? prev.xs : uint32_t(noise >> 7) & (kSets - 1);
     dut->xl_cc03h = prev2.xv ? prev2.xl : (noise * 3) & ((uint64_t(1) << kWL) - 1);
     for (unsigned s = 0; s < kSlots; ++s) setBits(dut->pa_cc03h, s * kWL, kWL, hold[s]);
-    // The RMW: the ask now; its set, way and grant at D0 (dcu_bctl's flops,
-    // noise when no read was taken: the grant is the bench's then too, as
-    // dcu_bctl's late grant comes whatever btag took); the entry at W.
-    const bool mtk = pickOf(prev) == -3, mw1 = pick1 == -3 && prev.mw;
+    // The RMW: the grant now; its set and way at D0 (dcu_bctl's flops, noise
+    // otherwise); the entry a cycle on.
+    const bool mtk = pickOf(prev) == -3, mw1 = pick1 == -3;
     dut->mv_cc01h = w.mv;
     dut->ms_cc02h = mtk ? w.ms : uint32_t(noise >> 13) & (kSets - 1);
     dut->mwy_cc02h = mtk ? w.mwy : unsigned(noise >> 21) & (kWays - 1);
-    dut->mw_cc02h = mtk ? w.mw : (noise >> 29 & 1);
     dut->me_cc03h = mw1 ? prev.me : (noise * 5) & ((uint64_t(1) << kWE) - 1);
     dut->twe_cc02h = w.twe;
     // The write's set and words follow its lead by a cycle; noise otherwise.
@@ -236,7 +232,7 @@ struct Bench {
     auto doRmw = [&] {
       if (mset >= 0) mem[mset][mway] = ment;
       mset = -1;
-      if (mtk && w.mw) {
+      if (mtk) {
         mset = int(w.ms);
         mway = w.mwy;
         ment.tag = uint32_t(w.me);
@@ -245,11 +241,11 @@ struct Bench {
       }
     };
     if (mtk) {
-      ++(w.mw ? cov_mgrant : cov_mdrop);
-      cov_mb2b += w.mw && mlast == cyc - 2 && mlset == w.ms;
-      if (w.mw) { mlast = cyc; mlset = w.ms; }
+      ++cov_mgrant;
+      cov_mb2b += mlast == cyc - 2 && mlset == w.ms;
+      mlast = cyc;
+      mlset = w.ms;
     }
-    if (prev.mv && !mtk) ++(pickOf(prev) == -2 ? cov_mrelook : cov_mlead);
     if (mset >= 0 && pk >= 0 && unsigned(mset) == prev.lsi[pk] >> kNB) ++cov_mlook;
     if (prev.xv) {
       if (pk == -2) ++cov_xtaken;
@@ -356,7 +352,7 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
   }
   const unsigned n = rnd ? 60000 : scenario == "idle" ? 3000 : 4000;
   Wires last{};
-  bool mask = false, mnext = false;   // dcu_bctl's RMW ask, and its re-ask
+  bool mask = false;                  // a fill waits for the tag port
   uint32_t mreq = 0;                  // the ask's set
   for (unsigned i = 0; i < n; ++i) {
     Wires w{};
@@ -406,16 +402,15 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
       }
       w.xl = uint64_t(tag) << kWS | uint64_t(w.xs) << kNB | kBank;
     }
-    // The fill's tag RMW: dcu_bctl asks from a flop and clears it the cycle
-    // it is taken; at D0 it grants or not (dropped, it asks again the next
-    // cycle). The entry keeps a line in one way. Under --control rmwrbw a
-    // granted RMW's set is asked again the cycle after its take.
+    // The fill's tag RMW: a fill waits for a cycle when no lead names the
+    // bank and no relook asks, and dcu_bctl grants it then (mv); not two
+    // cycles running (the fill's W takes the bank). The entry keeps a line
+    // in one way. Under --control rmwrbw a granted RMW's set is granted
+    // again the cycle after.
     if (scenario != "idle") {
-      if (mnext) { mask = true; mnext = false; }
       if (b.pickOf(b.prev) == -3) {
         w.ms = mreq;
         w.mwy = g.below(kWays);
-        w.mw = g.below(4) != 0;
         Set x = b.mem[w.ms];
         if (b.mset == int(w.ms)) x[b.mway] = b.ment;
         Ent e;
@@ -425,15 +420,18 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
         for (unsigned k = 0; k < kWays; ++k)
           if (k != w.mwy && x[k].st && x[k].tag == e.tag) e.st = 0;
         w.me = uint64_t(e.tag) | uint64_t(e.st) << kWT | uint64_t(e.dirty) << (kWT + 2);
-        if (!w.mw) mnext = true;
-        else if (b.rmwrbw) mask = true;
-      } else if (!mask && !mnext && g.below(rnd ? 6 : 24) == 0) {
+        if (b.rmwrbw) mask = true;
+      } else if (!mask && g.below(rnd ? 6 : 24) == 0) {
         mask = true;
         mreq = g.below(2) && b.prev.rv ? (b.prev.lsi[__builtin_ctz(b.prev.rv)] >> kNB) & (kSets - 1)
                                        : g.below(kSets);
       }
       w.mv = mask;
-      if (mask && b.pickOf(w) == -3) mask = false;   // taken: the ask clears
+      if (mask && b.pickOf(w) != -3) {   // the port is a lead's or a relook's: it waits
+        ++(b.pickOf(w) == -2 ? b.cov_mrelook : b.cov_mlead);
+        w.mv = false;
+      }
+      if (w.mv) mask = false;
     }
     if (rnd && __builtin_popcount(w.rv) > 1) {
       unsigned named = 0;
@@ -470,13 +468,13 @@ int run(const std::string &scenario, const char *vcd, bool hi, bool wb, bool xb,
   bool cov_ways = true;
   for (unsigned c : b.cov_way) cov_ways &= c > 0;
   if (rnd && (!b.cov_multi || !b.cov_miss_inv || !b.cov_same_edge || !b.cov_b2b || !b.cov_hold || !cov_ways ||
-              !b.cov_xtaken || !b.cov_xbusy || !b.cov_xhit || !b.cov_mgrant || !b.cov_mdrop ||
+              !b.cov_xtaken || !b.cov_xbusy || !b.cov_xhit || !b.cov_mgrant ||
               !b.cov_mlead || !b.cov_mrelook || !b.cov_mb2b || !b.cov_mlook)) {
     std::fprintf(stderr, "btag: coverage: several slots %u, invalid-way tag matches %u, same-edge writes %u, back to back %u, holds %u, every way hit %d, relooks taken %u, held off by a lead %u, hit %u\n",
                  b.cov_multi, b.cov_miss_inv, b.cov_same_edge, b.cov_b2b, b.cov_hold, cov_ways,
                  b.cov_xtaken, b.cov_xbusy, b.cov_xhit);
-    std::fprintf(stderr, "btag: coverage: RMWs granted %u, dropped %u, held off by a lead %u, by a relook %u, same set back to back %u, beside a lookup of the set %u\n",
-                 b.cov_mgrant, b.cov_mdrop, b.cov_mlead, b.cov_mrelook, b.cov_mb2b, b.cov_mlook);
+    std::fprintf(stderr, "btag: coverage: RMWs %u, waiting on a lead %u, on a relook %u, same set back to back %u, beside a lookup of the set %u\n",
+                 b.cov_mgrant, b.cov_mlead, b.cov_mrelook, b.cov_mb2b, b.cov_mlook);
     ++b.fails;
   }
   const char *ctl = hi ? " control highest:" : wb ? " control wbr:" : xb ? " control xbusy:"
