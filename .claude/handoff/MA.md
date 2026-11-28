@@ -11,6 +11,7 @@ in custom-cuda-core (and the same name in custom-cuda-complier, unused so far).
 - DI-71 answered (MA rev 237/238): btag xv/xs/xl arrival 0 (by MA); sign the bank parent's CCV-L23 relook-loop declaration when DI raises it; pointed DI to the DI-70 (1) ruling.
 - DI-72 ruled (MA rev 239): option (1), fill granted only when tag port and bank both free, RMW read and data write at W, tag write at W+1, stale window W..W+1; flood bound via credit loop (held >16 blocks hit FIFO); DI reruns --flood x3. TI-614 (array CG 50%, scan mux +1 level on macro reads): check DCU read paths when TI's landing row comes.
 - DI-73 ruled (MA rev 240): split take (mc speculative read from flops, mw confirms write; stale keyed on confirmed grant; spare-read bin); hp/wf CG fix accepted if bctl flop-flop <= 25 measured.
+- DI-74 (MA rev 241): mc budget 20 (bctl required, btag arrival; btag side <= 5); DI-25 cleared for the gate. TI-615: array CG DCGE floor 75% at 1 macro to 50% at 8+ (info).
 
 ## Now (2026-11-27 night)
 
@@ -63,7 +64,7 @@ in custom-cuda-core (and the same name in custom-cuda-complier, unused so far).
 
 ## Bookmarks (register revs)
 
-Conventions 20, AR 437, OA 518, IS 201, CP 160, OI 439, RA 164, RI 101, MA 240, DA 136, MI 78, DI 112, TI 610.
+Conventions 20, AR 437, OA 518, IS 201, CP 160, OI 439, RA 164, RI 101, MA 241, DA 136, MI 78, DI 113, TI 611.
 - Sweep 2026-11-28: nothing in Needs MA. OI-225 closed by OI-236 (p1 fix verified; gtw32 hang is RAU/PCA, OI-234, fixed
   by TI-612 CCV_PCA_PLACES=29). Merged with tools/sweep-merge.sh (signs; handles multi-base): infra 41, 126afa13 11,
   3868632d 48, 57eff422 6, 58815650 21, 5e4d6c70 44, 80102643 12, 888218a3 13, 9eb50716 12, c22116ce 15.
