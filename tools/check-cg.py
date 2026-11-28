@@ -1720,7 +1720,10 @@ endmodule
         for t in counted:
             need = {}
             for c, typ, _, pins in nl.macros:
-                n = any(bit(t, ("m", c, p)) for p in pins)
+                # An SRAM's access is ce (we alone does nothing); a register
+                # file's, re or we.
+                acc = ("ce",) if typ == "ccv_common_sram_1rw" else tuple(pins)
+                n = any(bit(t, ("m", c, p)) for p in acc)
                 if typ == "ccv_common_sram_1rw" and t > 0 and bit(t - 1, ("m", c, "ce")) \
                         and not bit(t - 1, ("m", c, "we")):
                     n = True
@@ -4298,8 +4301,8 @@ def array_selftest(expect, ok):
             array_gates=[("u_acg", 1, 2)],
             macros=[("u_m%d" % i, "ccv_common_rf_1r1w", 2, {}) for i in range(nmac)])
         return types.SimpleNamespace(nl=g, module="fx", name="fx", data={
-            sc: {"acg": {"u_acg": [1000, int(round(pct * 10)), 0]}, "mac": {},
-                 "cycles": 1000} for sc in SCENARIOS})
+            "medium": {"acg": {"u_acg": [1000, int(round(pct * 10)), 0]}, "mac": {},
+                       "cycles": 1000}})
     # The fanout floor (DA 2026-11-28, TI-615), on: floor(k) = 75 - 25 (k - 1)
     # / 7 up to 8 macro clk pins, 50 from there.
     cases = ((1, 74, 1), (1, 75, 0), (4, 64, 1), (4, 64.3, 0), (8, 50, 0), (12, 50, 0),
