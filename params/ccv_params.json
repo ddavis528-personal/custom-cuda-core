@@ -739,6 +739,14 @@
       "doc": "Minimum dynamic clock-gating efficiency of every enable group, in percent: of the cycles its clock is enabled, the share in which its value changes. Held in each of the idle, medium and high activity scenarios; a scenario with no enabled cycle passes. tools/check-cg.py measures it (CG-3, docs/rtl-coding-style.md)."
     },
     {
+      "name": "CCV_DCGE_ARRAY_MIN_PCT",
+      "value": 50,
+      "status": "target",
+      "source": "Daniel, 2026-11-28 (coded array clock gates, MACRO-4)",
+      "require": "CCV_DCGE_ARRAY_MIN_PCT <= CCV_DCGE_MIN_PCT",
+      "doc": "The floor an array clock gate's fanout floor reaches (ccv_common_array_cg; DA 2026-11-28, TI-615): a gate clocking k macros keeps CCV_DCGE_MIN_PCT - (CCV_DCGE_MIN_PCT - this) (k - 1) / 7 percent, 75 - 25 (k - 1) / 7, for 1 <= k <= 8, and this from k = 8 on. Its DCGE is, of the edges it delivers, the share on which a hard macro it clocks has work (an access sampled, or an SRAM read's data edge). Held in each of the idle, medium and high activity scenarios, like CCV_DCGE_MIN_PCT, which flop gates keep; a scenario with no enabled edge passes. tools/check-cg.py measures it (CG-3, docs/rtl-coding-style.md, \"Array clock gates: MACRO-4\")."
+    },
+    {
       "name": "CCV_CG_MIN_FLOPS",
       "value": 8,
       "status": "target",

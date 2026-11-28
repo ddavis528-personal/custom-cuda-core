@@ -7,13 +7,13 @@
 //   +vcd=<file> +n=<cycles>
 //
 // Inputs change just after the falling edge; the rising edge samples them.
-module tb_sram_fx;
+module tb_sram_fx #(parameter int ACG = 1);  // sram_fx's ACG (MACRO-4)
   logic        clk = 1'b0, rst = 1'b1, in_v = 1'b0, v_prev = 1'b0;
   logic [15:0] in_d = 16'h1234;
   wire         out_v;
   wire  [15:0] out_d;
 
-  sram_fx u_fx (.clk, .rst, .in_v, .in_d, .out_v, .out_d);
+  sram_fx #(.ACG(ACG)) u_fx (.clk, .rst, .in_v, .in_d, .out_v, .out_d);
 
   logic [31:0] rng = 32'h2545f491;
   function automatic logic [31:0] next(input logic [31:0] x);
