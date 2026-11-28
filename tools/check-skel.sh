@@ -67,7 +67,9 @@ fi
 
 # -- the array macros' cycle model (sim/skel/sram.h) ----------------------
 # AR's register rev 344, DA tab rev 123 and MA-16: alone, its contract and
-# controls (sram_test.cpp); then in lockstep with the macros' RTL views
+# controls (sram_test.cpp: with them BIST's override, the spare row and
+# column, and the model's error injection under SECDED, single errors
+# corrected and the double-error test's detected); then in lockstep with the macros' RTL views
 # (rtl/macro/, Verilated), every rdata compared before every edge on one
 # random stream, which must also catch each control: a write-before-read
 # register file (each of the two), an ignored wmask on the _be register file,
@@ -75,15 +77,23 @@ fi
 # byte enables), a 1rw read a cycle late and a cycle early,
 # and a 1rw ce two cycles running, which the RTL's own assertion must stop
 # by name (test/vl/vl_sram_tb.cpp).
-if g++ -std=c++17 -O1 -I"$R/sim/skel" -o "$B/sram-test" "$R/sim/skel/sram_test.cpp" \
+# BIST and repair (DA rulings TI-474 to TI-476): three more instances with
+# their BIST and repair pins driven, the spare row and column toggled and
+# BIST's override on and off, against the model; its controls, each caught:
+# the spare row selected and its mux not applied (norow), the spare column
+# likewise (nocol), and BIST's override not applied to each port in turn
+# (bist-<port>). The three that leave the pins off are the tie-off.
+SRAM_RAS_CONTROLS="norow nocol bist-ce bist-we bist-addr bist-wdata bist-re bist-raddr bist-waddr bist-wmask"
+if g++ -std=c++17 -O1 -I"$R/sim/skel" -I"$R/sim/generated" -o "$B/sram-test" "$R/sim/skel/sram_test.cpp" \
      >"$B/sram-test.log" 2>&1 && "$B/sram-test" >>"$B/sram-test.log" 2>&1; then
   say "SRAM model alone: its contract" "PASS (controls wbr, nomask, mask, early, b2b caught)"
+  say "  BIST, repair; injected errors" "PASS ($(sed -n 's/^sram_test: injection //p' "$B/sram-test.log"); row, noinject, rawread caught)"
 else
   bad "SRAM model alone" "$(grep -m1 -E 'FAIL|error' "$B/sram-test.log")"
 fi
 rm -rf "$B/vl-sram"
 if ! verilator --cc --exe --build -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style \
-     -Irtl/include -CFLAGS "-std=c++17 -I$R/sim/skel" --top-module vl_sram_top \
+     -Irtl/include -CFLAGS "-std=c++17 -I$R/sim/skel -I$R/sim/generated" --top-module vl_sram_top \
      --Mdir "$B/vl-sram" -o vl_sram rtl/ccv_assert_pkg.sv rtl/macro/ccv_common_sram_1rw.sv \
      rtl/macro/ccv_common_rf_1r1w.sv rtl/macro/ccv_common_rf_1r1w_be.sv test/vl/vl_sram_top.sv "$R/test/vl/vl_sram_tb.cpp" \
      >"$B/vl-sram.log" 2>&1; then
@@ -92,7 +102,7 @@ elif ! out=$("$B/vl-sram/vl_sram" 100000 2>&1); then
   bad "SRAM model == RTL, cycle for cycle" "$(echo "$out" | head -2 | tr '\n' ' ')"
 else
   missed=""
-  for c in wbr wbr3 nomask mask late early; do
+  for c in wbr wbr3 nomask mask late early $SRAM_RAS_CONTROLS; do
     VL_CONTROL=$c "$B/vl-sram/vl_sram" 20000 >/dev/null 2>&1 && missed="$missed $c"
   done
   # The RTL's assertion stops the run (non-zero), so read its output whole.
@@ -102,6 +112,7 @@ else
     bad "SRAM model == RTL, cycle for cycle" "control(s) not caught:$missed"
   else
     say "SRAM model == RTL, cycle for cycle" "PASS ($(echo "$out" | tail -1 | sed 's/^agree //'); wbr, wbr3, nomask, mask, late, early, b2b caught)"
+    say "  BIST override, spare row and column" "PASS (controls caught: $SRAM_RAS_CONTROLS)"
   fi
 fi
 
