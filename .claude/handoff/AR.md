@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 437, TI 613, OA 521, OI 439, IS 201,
-  RA 164, RI 102, CP 160, MA 246, DA 136, Conventions 20, MI 77, DI 108
+- **Bookmarks** (revs read through): AR 437, TI 615, OA 521, OI 439, IS 201,
+  RA 164, RI 102, CP 160, MA 251, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -129,14 +129,14 @@ Credit rules (TI-49):
   merge op. st.pred .shared is MIU's held read then write (MIU is SPM's only
   requester); condition: no other SPM pass to those words in between, with a
   control. spm_op 2/3 stay spare. Bookmark MA 246.
-- **MA-38 (3) (MA rev 244), posted stores: AR's agreement is asked AFTER
-  DI's confirmation and MI's measurement; nothing now.** A store miss at AR
-  412's 1,000-cycle DRAM holds an MQ entry about 1,000 cycles; MA frees it at
-  DCU's acceptance and keeps signature and req_id in a posted table (changes
-  MA-5's "a store keeps its entry until it drains"). When ready, check
-  ordering (younger load vs posted store to the same line, fences, kill and
-  replay) and the table's size against MQ entries saved. TI-618 (rev 614)
-  landed AR 433's field doc text; check it on merge.
+- **MA closures (MA rev 251):** MA-36 (RA-28 (a) in MIU slice 2), MA-40 (AR
+  436's conditions in slice 4; MA-44 asks TI for the channel doc), MA-42 SPM
+  part (held read then write), and MA-38 closed without (3): stores are not
+  posted (MI-58: -0.32% on cm128priv only, at TB latency 1000; S1 unmoved,
+  so within Daniel's bar). MIU memop records stay 8 (4 would cost
+  +0.34%/+0.29%). TI-619 applied AR 436's credit text; TI-618 applied AR
+  433's (check both on merge). Still to come: MA-30's table. Bookmarks MA
+  251, TI 615.
 - **AR 434 .708012 (tab rev 439; TI, OI rung):** ruled TI-617's two NGD-5
   limits. (1) Receiving twin of AR 415 (5) A: flopped cr_dst's credit from
   the same channel's boundary valid through the release, port-pair timed,
