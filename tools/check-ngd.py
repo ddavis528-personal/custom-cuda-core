@@ -744,11 +744,11 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     def mapped_timing(how, out):
         r = abc_cached("read_blif %s; read_library %s; strash; dch; %s; "
                        "print_stats; write_blif %s" % (blif, GENLIB, how, out), blif, out)
-        m = re.search(r"delay\s*=\s*([\d.]+)", r.stdout)
-        if r.returncode or not m:
+        d = abc_delay(r.stdout)
+        if r.returncode or d is None:
             raise SystemExit("check-ngd: %s: ABC failed:\n%s"
                              % (work, (r.stdout + r.stderr)[-2000:]))
-        t = Timing(out, float(m.group(1)), lib, widen)
+        t = Timing(out, d, lib, widen)
         if abs(t.abc_like - t.abc) > EPS:
             raise SystemExit("check-ngd: %s: the timing pass's longest path, %.2f NGD, is not "
                              "ABC's, %.2f (%s)" % (work, t.abc_like, t.abc, how))
@@ -2568,6 +2568,22 @@ def fixture(name, module, files=None):
                  "files": files or ["%s/%s.sv" % (FIX, module)]}, "selftest")
 
 
+# ABC's print_stats delay. A netlist with no gates (a top of wires only, OI-248)
+# prints ABC's no-path sentinel, -1e9: that one is a delay of 0. Any other
+# negative, or no delay at all, is a failure.
+ABC_NO_PATH = -1e8
+
+
+def abc_delay(text):
+    m = re.search(r"delay\s*=\s*(-?[\d.]+)", text)
+    if not m:
+        return None
+    d = float(m.group(1))
+    if d < 0:
+        return 0.0 if d <= ABC_NO_PATH else None
+    return d
+
+
 def selftest():
     bad, checks = [], 0
 
@@ -2577,6 +2593,11 @@ def selftest():
         if not cond:
             bad.append(what)
 
+    # OI-248: ABC's no-path sentinel reads as 0; another negative or none fails.
+    expect(abc_delay("i/o = 3/2 lat = 0 and = 0 delay =-1000000000.00") == 0.0, "abc_delay: no-path sentinel")
+    expect(abc_delay("delay = 12.40") == 12.4, "abc_delay: plain")
+    expect(abc_delay("delay = -3.00") is None, "abc_delay control: a small negative must fail")
+    expect(abc_delay("no stats") is None, "abc_delay control: no delay must fail")
     fx = {m: fixture("fx_" + m[7:], m) for m in
           ("ngd_fx_ok", "ngd_fx_out", "ngd_fx_in", "ngd_fx_thru", "ngd_fx_stage",
            "ngd_fx_wire", "ngd_fx_relax")}
