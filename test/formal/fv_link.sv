@@ -190,7 +190,8 @@ module fv_link #(
 `ifdef FV_BUILT
   // The lead with valid; the rest the cycle after, from the sender's flop.
   // At FLOPPED 0 the end's own lead and payload registers drive it.
-  assign b_payload = SRC_FLOPPED ? {prom, seq} : {cr_pay, cr_lead};
+  // At FLOPPED 1 the lead is cr_src's, lead_d & go (AR 434 (2)).
+  assign b_payload = SRC_FLOPPED ? {prom, cr_lead} : {cr_pay, cr_lead};
   // FV_SRC_NOFLOP: a no_flop sending end (params/links.json), no boundary
   // flop: the sender's own registers drive the port (cr_src FLOPPED 0) and
   // its credit and stall come straight off the wire.
