@@ -1253,6 +1253,71 @@ if grep -q '^CHECK ooe: no credit on ccv_ooe_miu_memop slot 0' "$B/kernel_no-mem
 else
   bad "inject_no_memop_credit" "a memop sent without a credit went unnoticed: $(grep '^KERNEL' "$B/kernel_no-memop-credit.log")"
 fi
+# AR 436 (MA-40, OA 521; TI-619): an atomic-write (A3) is the one memop sent
+# credit-free (schema credit_exempt), into its A1's queue entry, which MIU
+# keeps with A1's credit from A1's arrival until the A3 completes, then
+# returns one credit on A1's slot. CCV_CREDIT_EXEMPT=1 puts the declared
+# exemptions in force for the run: the skeleton's senders send an A3
+# credit-free, MIU's stub keeps A1's entry, and the bank's checkers owe an
+# A3 no credit. Off (the default, OOE's a3_credit_free off), every A3 spends
+# a credit and MIU treats it as any memop, as before: no bin moves. atom,
+# atomf and cas are clean both ways, every A3 credit-free and every A1's
+# entry held for it under the exemption. Controls (atom, exemptions on):
+#   exempt-any         every memop credit-free (i): the sender's badExempt
+#   a3-credit-return   MIU returns a credit for an A3 too (ii): the bank's
+#                      no_phantom_credit, and the sender's overCredit
+#   a1-credit-at-cmpl  MIU returns A1's at A1's completion, then again at
+#                      its A3's (iii): the receiver refuses the second
+# The checker's own (credit-free at DEPTH legal only if exempt, a credit for
+# an exempt message a phantom) are tools/check-if.sh's exempt_* cases. MI's
+# MIU model does not keep A1's entry yet: skipped under it.
+if [ "${CCV_MIU_IMPL:-stub}" = model ]; then
+  say "AR 436: A3 credit-free into A1's kept entry" "SKIP -- MIU's model does not take the exemption yet"
+else
+  why=""; got=""
+  for k in atom atomf cas; do
+    for x in 0 1; do
+      l="$B/kernel_a3free_${k}_$x.log"
+      CCV_CREDIT_EXEMPT=$x "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$l" 2>&1
+      aw=$(cover "$l" atomic_write)
+      want=$([ "$x" = 1 ] && echo "$aw" || echo 0)
+      if [ "$(field "$l" finished)" != 1 ] || [ "$(field "$l" check_failures)" != 0 ] ||
+         [ "$(field "$l" violations)" != 0 ] || [ "${aw:-0}" = 0 ] ||
+         [ "$(cover "$l" a3_credit_free)" != "$want" ] || [ "$(cover "$l" a1_entry_held)" != "$want" ]; then
+        why="$why $k(exempt=$x: $(grep '^KERNEL' "$l" | grep -o 'check_failures=[0-9]*'), a3_credit_free=$(cover "$l" a3_credit_free)/$want)"
+      fi
+    done
+    got="$got $k=$aw"
+  done
+  [ -z "$why" ] && say "AR 436: A3 credit-free into A1's kept entry" "PASS (both ways; A3s$got)" ||
+    bad "AR 436: A3 credit-free into A1's kept entry" "$why"
+  why=""
+  for c in "exempt-any:^CHECK ccv_ooe_miu_memop: slot [0-9]*: [0-9]* credit-free send(s) of a payload its exemption does not cover" \
+           "a3-credit-return:CCV no_phantom_credit failed" \
+           "a1-credit-at-cmpl:^CHECK ccv_ooe_miu_memop: slot [0-9]*: [0-9]* release(s) past the messages taken"; do
+    nm=${c%%:*}; pat=${c#*:}
+    CCV_CREDIT_EXEMPT=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl --break "$nm" >"$B/kernel_$nm.log" 2>&1
+    grep -q "$pat" "$B/kernel_$nm.log" || why="$why $nm"
+  done
+  [ -z "$why" ] && say "--break exempt-any, a3-credit-return, a1-credit-at-cmpl" "PASS (3 controls caught)" ||
+    bad "AR 436's controls" "went unnoticed:$why"
+fi
+# OOE's own knob (OI's model change 424fe21b): a3_credit_free=1 sends an A3
+# credit-free from OOE itself, and puts the exemptions in force for the run.
+# Skipped while this tree's OOE model has no such knob; OI flips it.
+l="$B/kernel_a3free_knob.log"
+# (A subshell, quiet: an OOE without the knob aborts on it.)
+( CCV_OOE_CONFIG=a3_credit_free=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$l" 2>&1 ) 2>/dev/null
+if grep -q "^ooe config: no knob 'a3_credit_free'" "$l"; then
+  say "OOE's a3_credit_free: A3 credit-free" "SKIP -- this OOE model has no a3_credit_free knob yet (OI)"
+elif [ "${CCV_MIU_IMPL:-stub}" = model ]; then
+  say "OOE's a3_credit_free: A3 credit-free" "SKIP -- MIU's model does not take the exemption yet"
+elif [ "$(field "$l" check_failures)" = 0 ] && [ "$(field "$l" violations)" = 0 ] &&
+     [ "$(field "$l" finished)" = 1 ] && [ "$(cover "$l" a3_credit_free)" = "$(cover "$l" atomic_write)" ]; then
+  say "OOE's a3_credit_free: A3 credit-free" "PASS (atom, $(cover "$l" a3_credit_free) A3s)"
+else
+  bad "OOE's a3_credit_free" "$(grep '^KERNEL' "$l")"
+fi
 # Memop credits against their own watchdog (AR 349/350). A memop credit is
 # held from landing to its MIU queue entry's release (MA-5), and behind the
 # stub's in-order queue coremark128's outlived CCV_P_TIMEOUT_BP (8192) with

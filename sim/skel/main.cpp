@@ -201,6 +201,9 @@ int runKernel(const std::string &path, const std::string &brk, uint64_t cap,
   Machine m(ccv::kCreditDepth, [&](int inst) { return makeKernelBlock(inst, k); });
   if (g_dump.active()) m.dump = &g_dump;
   bank.pair_enable = 1;
+  // The declared credit exemptions, as the run takes them (Kernel::
+  // credit_exempt; AR 436, TI-619).
+  bank.exempt_en = k.credit_exempt;
   if (brk == "late-lead")
     for (Slot &s : m.slots()) s.late_lead = true;
   if (brk == "uop-late-lead") uopLateLead(m);
@@ -304,6 +307,11 @@ int main(int argc, char **argv) {
                       brk == "ordering-on-load" || brk == "memop-ordering" ||
                       brk == "dcu-one-miss" || brk == "write-through" || brk == "drop-writeback" ||
                       brk == "memop-credit-on-take" ||
+                      // AR 436's controls (TI-619), under the declared credit
+                      // exemptions: a credit-free send of any memop (i), a
+                      // credit returned for an A3 (ii), A1's at its own
+                      // completion (iii).
+                      brk == "exempt-any" || brk == "a3-credit-return" || brk == "a1-credit-at-cmpl" ||
                       brk == "deny-ownership" || brk == "local-no-ctx" || brk == "local-base-slot" ||
                       brk == "priv-lane0" || brk == "priv-no-ctx" || brk == "done-row" || brk == "rcu-done-pool" || brk == "lead-corrupt" || brk == "lead-fault-replay" || brk == "lead-fault-drop" || brk == "dcu-set-lead" || brk == "miu-fold-flip" || brk == "dcu-wp-nocompare" || brk == "dcu-fill-early" || brk == "dcu-fill-nostale" || brk == "dcu-mshr-nomerge" || brk == "dcu-miss-reorder" || brk == "dcu-wb-early" || brk == "dcu-wb-refetch" || brk == "dcu-wb-drop" || brk == "dcu-wb-store" || brk == "dcu-st-shared" || brk == "dcu-st-dirty" || brk == "dcu-st-noorder" || brk == "dcu-st-mergeall" || brk == "dcu-ue-noanswer" || brk == "dcu-ue-stale" || brk == "dcu-prb-nostore" || brk == "dcu-prb-nodirty" || brk == "dcu-prb-stale" || brk == "lead-src-clear" || brk == "lead-copy-corrupt" || brk == "lead-guard-corrupt" || brk == "lead-src-corrupt" || brk == "pmov-all-lanes" || brk == "slot-field-aux" ||
                       brk == "narrow-carry" || brk == "lane-unmasked" || brk == "wide-xfer" || brk == "no-chw-mark" ||
@@ -378,7 +386,8 @@ int main(int argc, char **argv) {
   // (the checkers' quiesced_at_end). Runs cut off mid-traffic -- the wiring
   // controls -- are not asked.
   std::vector<const char *> args(argv, argv + argc);
-  if (brk == "none" || brk == "double-pop" || brk == "mce-no-exempt" || brk == "miu-keep-credit")
+  if (brk == "none" || brk == "double-pop" || brk == "mce-no-exempt" || brk == "miu-keep-credit" ||
+      brk == "exempt-any" || brk == "a3-credit-return" || brk == "a1-credit-at-cmpl")
     args.push_back("+ccv_eot_quiesce");
   ctx->commandArgs(int(args.size()), args.data());
   // Count violations and keep going, rather than stopping at the first: a
@@ -430,6 +439,7 @@ int main(int argc, char **argv) {
   // independently, so a request/response pairing cannot hold (see
   // ccv_common_chk_outstanding). The functional stubs turn it on.
   bank->pair_enable = 0;
+  bank->exempt_en = 0;   // the exerciser's traffic spends a credit on every message
   Machine m(ccv::kCreditDepth, [&](int inst) { return makeExerciser(inst, cfg); });
   if (g_dump.active()) m.dump = &g_dump;
 
