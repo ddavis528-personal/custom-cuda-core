@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | Memop entries for a line-per-memop stream at the DRAM latency | MIU, params | open: MA to price 1 (MA-45, AR 438) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | open: MA to price 1 (MA-45, AR 438) |
 
 ## Entries
 
@@ -1724,28 +1724,29 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   queue's peak against its cap. Below 16 B/cycle it is a tracked target,
   not a gate failure. Owners: MA (MIU, DCU), AR (MLC).
 
-### PF-55 Memop entries for a line-per-memop stream at the DRAM latency
+### PF-55 In-flight memops for a line-per-memop stream at the DRAM latency
 
-- **Now:** the read class (TI-624, stub MIU, `CCV_TB_LATENCY=1000`;
-  TI's stream kernel, four one-warp CTAs, one coalesced line per load)
-  sustains 1.00 B/cycle against 16, with 8 lines in flight. MIU's memop
-  entries (10 of 10) are the only queue at its cap; the read ids peak at
-  8 of 128 and 8 of 256. A memop's credit is an MIU queue entry held for
-  the memop's life (MA-5, `CCV_MEMOP_CREDITS`), so a load holds its entry
-  until its data returns, and lines in flight are at most entries x lines
-  per memop. By Little's law, 10 entries of one line each at 1,000 cycles
-  is 10 x 128 / 1,000 = 1.28 B/cycle; all four slots' 40 are 5.12 B/cycle,
-  a third of the target. The target needs 125 (PF-54).
-  MIU's design caps it sooner (MA-45): a single-line load also holds one of
-  the 8 in-flight records (`CCV_MIU_MEMOPS_INFLIGHT`, PF-54's B) until its
-  line returns, so a stream gets about 8 lines in flight, about 1 B/cycle
-  at MA's 1,030-cycle round trip: the stub's figure, by another cap. MA-37
-  (c) priced 4 records against 8 at the default latency, where this does
-  not show.
+- **Now:** the read class (TI-624, corrected by TI-625; stub MIU,
+  `CCV_TB_LATENCY=1000`; TI's stream kernel, four one-warp CTAs, one
+  coalesced 128 B line per load, its memops on slots 0 and 1) sustains
+  1.00 B/cycle against 16. The cap is `CCV_MIU_MEMOPS_INFLIGHT` = 8 (MA-34's
+  records, PF-54's B): MIU starts a memop only while fewer than 8 are in
+  flight, and a one-line load holds its record until its line returns. So
+  the read path holds 8 lines (the testbench's, MIU's and MLC's in-flight
+  peaks are all 8, the ids 8 of 128 and 8 of 256), and by Little's law
+  8 x 128 / 1,000 = 1.02 B/cycle. Slot 0's 10 memop entries are full of
+  memops waiting behind that cap. Behind the records, the entries cap it
+  next: a load also holds its entry for its life (MA-5,
+  `CCV_MEMOP_CREDITS` 10 a slot, 40 in all: 5.12 B/cycle). The target needs
+  125 lines in flight (PF-54). MIU's design caps it the same way (MA-45),
+  at about 1 B/cycle at MA's 1,030-cycle round trip. MA-37 (c) priced 4
+  records against 8 at the default latency, where this does not show.
 - **Why B did not catch it:** PF-54's B sized the ids, miss buffers and
   MLC's table for 128 lines on MA-31's streams (gtr4, gtw8/16/32), where a
-  memop carries several lines, so the memop credits never bound there. A
-  coalesced warp load is one line (PF-54, Now), and so is the read class's.
+  memop carries several lines, so neither records nor credits bound there. A
+  coalesced warp load is one line (PF-54, Now), and so is the read class's;
+  MA-37 slice 2's passes give more lines only to a memop whose lanes span
+  lines.
   S1 is unaffected: it runs with MLC warm (the re-baseline above).
 - **Alternatives (MA's to cost; MIU is MA's):**
   - 1 (MA-45's candidate): a single-line memop runs from its id's return
@@ -1761,8 +1762,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     in-flight records: about 3x the memop queue's state and 16x the records.
   - 3: keep 40 and record the read class's coalesced target as 5 B/cycle;
     a multi-line memop (a gather) still reaches the 128 lines B sized.
-- **Measurement:** whether the four warps share one slot (10 of 10 says
-  they do) is TI's to report. MA prices 1 in the MIU model on the stream
+- **Measurement:** MA prices 1 in the MIU model on the stream
   kernel once it merges (MA-45); MI's model measures it again once it
   passes M0.
 - **The target (AR 438):** Daniel's, a core's (DA, 2026-11-23): 16 B/cycle

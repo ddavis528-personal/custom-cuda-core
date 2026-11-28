@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 439, TI 620, OA 521, OI 439, IS 201,
+- **Bookmarks** (revs read through): AR 439, TI 621, OA 521, OI 439, IS 201,
   RA 164, RI 102, CP 160, MA 252, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,6 +119,7 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **TI-625 (TI rev 621, no row needed):** stream uses slots 0-1; the cap is CCV_MIU_MEMOPS_INFLIGHT 8 in the stub too, not entries; PF-55 corrected. ccv_common_err csr_rsp fixed (3ec675e6, TI gating). Bookmark TI 621.
 - **AR 438 .714588 (tab rev 443; MA rung):** MA-45 (crossed with 437):
   the 16 B/cycle target is a core's (Daniel), on the class as TI built it,
   not one warp alone; PF-55 is AR's and now records MA-45 (8 in-flight
