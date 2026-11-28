@@ -639,6 +639,7 @@ module dcu_bctl #(
   logic              kw1_q_cc04h, kw2_q_cc04h;   // a fill wrote at W one, two cycles back
   logic [WR+WWY-1:0] kwa_q_cc04h;         // its {set, way} (W's are two cycles apart)
   logic              xv_q_cc04h;          // the relook asks
+  (* keep *) logic   xvo_q_cc04h;         // a copy for the output (NGD-7: xv_q also reaches tpf)
   logic              x1_q_cc04h, x2_q_cc04h, x3_q_cc04h, x4_q_cc04h;   // taken, a cycle on ...
   (* keep *) logic [WR-1:0] xs_q_cc04h;   // the output's
   (* keep *) logic [WR-1:0] xsi_q_cc04h;  // the same, for the rest
@@ -1082,6 +1083,7 @@ module dcu_bctl #(
   always_ff @(posedge dcu_core_clk) begin
     if (xr_en_cc04h) begin
       xv_q_cc04h  <= !rst_r01h && (xv_q_cc04h ? !xtk_cc04h : xgo_cc04h);
+      xvo_q_cc04h <= !rst_r01h && (xv_q_cc04h ? !xtk_cc04h : xgo_cc04h);
       x1_q_cc04h  <= !rst_r01h && xtk_cc04h;
       x2_q_cc04h  <= !rst_r01h && x1_q_cc04h;
       x3_q_cc04h  <= !rst_r01h && x2_q_cc04h;
@@ -1575,8 +1577,10 @@ module dcu_bctl #(
     // (the ring's order from the head, from its flop alone: t is older
     // than f when t is at or past the head and f is not, or both are on
     // one side and t comes first)
-    hpm_cc04h[0] = hpo_q_cc04h[0];
-    for (int f = 1; f < NFW; f++) hpm_cc04h[f] = hpm_cc04h[f-1] | hpo_q_cc04h[f];
+    // (the head rotates a cycle late, at W: rotated here while gfa says so)
+    hpm_cc04h[0] = gfa_q_cc04h ? hpo_q_cc04h[NFW-1] : hpo_q_cc04h[0];
+    for (int f = 1; f < NFW; f++)
+      hpm_cc04h[f] = hpm_cc04h[f-1] | (gfa_q_cc04h ? hpo_q_cc04h[f-1] : hpo_q_cc04h[f]);
     for (int f = 0; f < NFW; f++)
       for (int t = 0; t < NFW; t++)
         old_cc04h[f][t] = t != f && ((hpm_cc04h[t] && !hpm_cc04h[f]) ||
@@ -1776,8 +1780,11 @@ module dcu_bctl #(
   end
   // The pointers rotate one slot on a payload (fsel), a grant (hp, hpo),
   // each gated: fsel with the stamps' slot it loads, open on a payload and
-  // while a stamp slot is set; the heads on the write fields' gate, which
-  // holds every grant (tf needs wf_en's terms; CG-5).
+  // while a stamp slot is set; the heads a cycle after the grant, at W, on
+  // gfa (a grant waits on dcu_btag's port, an input, so an enable at the
+  // grant would open on every cycle a fill waits; CG-3, CG-5). At W the
+  // bank is busy (acc holds gfa), so nothing grants or captures on the
+  // stale head; the ring's order (hpm) reads it rotated.
   logic fs_en_cc04h;
   assign fs_en_cc04h = rst_r01h || fl_q_cc04h || |snt_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
@@ -1789,17 +1796,14 @@ module dcu_bctl #(
     end
   end
   logic hp_en_cc04h;
-  assign hp_en_cc04h = rst_r01h || wf_en_cc04h;
+  assign hp_en_cc04h = rst_r01h || gfa_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (hp_en_cc04h) begin
-      hp_q_cc04h  <= rst_r01h ? NFW'(1) :
-                     ({hp_q_cc04h[NFW-2:0], hp_q_cc04h[NFW-1]} & {NFW{tf_cc04h}}) |
-                     (hp_q_cc04h & {NFW{!tf_cc04h}});
-      hpo_q_cc04h <= rst_r01h ? NFW'(1) :
-                     ({hp_q_cc04h[NFW-2:0], hp_q_cc04h[NFW-1]} & {NFW{tf_cc04h}}) |
-                     (hp_q_cc04h & {NFW{!tf_cc04h}});
+      hp_q_cc04h  <= rst_r01h ? NFW'(1) : {hp_q_cc04h[NFW-2:0], hp_q_cc04h[NFW-1]};
+      hpo_q_cc04h <= rst_r01h ? NFW'(1) : {hp_q_cc04h[NFW-2:0], hp_q_cc04h[NFW-1]};
     end
   end
+  `CCV_ASSERT(bctl_hp_late, !gfa_q_cc04h || !bf_cc04h)
   logic fu_en_cc04h;
   assign fu_en_cc04h = vt_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
@@ -1815,6 +1819,15 @@ module dcu_bctl #(
   // captures a cycle it is not granted as it may anyway; CG-5)
   assign wf_en_cc04h = bf_cc04h && af0_cc04h &&
                        (hf0_cc04h || (!aged_cc04h && !fp_q_cc04h && !lv_cc02h && !wvf_cc04h));
+  // The group's own gate skips a cycle in which it already holds what it
+  // would capture: last cycle it captured and no grant followed (the head
+  // stayed), and no slot took a payload or a way since (the head's fields
+  // and every slot's set, mwq's, unchanged). The fold-change flag (wfc)
+  // reads the fold table and still captures on wf_en.
+  logic wfh_q_cc04h;   // the group holds the waiting head's fields
+  always_ff @(posedge dcu_core_clk) wfh_q_cc04h <= !rst_r01h && wf_en_cc04h && !tf_cc04h;
+  logic wfg_en_cc04h;
+  assign wfg_en_cc04h = wf_en_cc04h && !(wfh_q_cc04h && !(|sn_cc04h) && !(|vn_cc04h));
   // Whether the head's fold-table write would change its entry, a cycle
   // ahead from flops: not when the way already holds {valid, the fold} (a
   // line of the same fold refilled), unless the head is the slot F+3 writes
@@ -1865,7 +1878,7 @@ module dcu_bctl #(
   (* keep *) logic [WR+WWY-1:0] wfa_q_cc04h;   // the SRAM's address
   logic [WFB-1:0] wfb_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    if (wf_en_cc04h) begin
+    if (wfg_en_cc04h) begin
       wfs_q_cc04h <= hse_cc04h;
       wfa_q_cc04h <= {hse_cc04h, hwe_cc04h};
       wfk_q_cc04h <= {hse_cc04h, hwe_cc04h};
@@ -1876,9 +1889,11 @@ module dcu_bctl #(
       wmw_q_cc04h <= hwe_cc04h;
       wff_q_cc04h <= hfe_cc04h;
       wfb_q_cc04h <= hbe_cc04h;
-      wfc_q_cc04h <= chg_cc04h;
     end
   end
+  always_ff @(posedge dcu_core_clk) if (wf_en_cc04h) wfc_q_cc04h <= chg_cc04h;
+  `CCV_ASSERT(bctl_wf_held, !(wf_en_cc04h && !wfg_en_cc04h) ||
+              {wfa_q_cc04h, wsp_q_cc04h, wff_q_cc04h, wfb_q_cc04h} == {hse_cc04h, hwe_cc04h, hpe_cc04h, hfe_cc04h, hbe_cc04h})
   `CCV_ASSERT(bctl_hp_onehot, $onehot(hp_q_cc04h))
 
   // The fill's tag RMW (DI-25, DI-72): the grant is dcu_btag's take; at W
@@ -1918,7 +1933,7 @@ module dcu_bctl #(
   assign rfold_cc04h   = yfld_q_cc04h;
   assign rsti_cc04h    = '0;                 // part 3's stores
   assign ent_ret_cc04h = er_q_cc04h;
-  assign xv_cc04h      = xv_q_cc04h;
+  assign xv_cc04h      = xvo_q_cc04h;
   assign xs_cc04h      = xs_q_cc04h;
   assign xl_cc04h      = xl_q_cc04h;
 
