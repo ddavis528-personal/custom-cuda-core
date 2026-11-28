@@ -116,7 +116,11 @@ module rcu_mig #(
   // The R slot: its lead valid, then the payload's decode.
   input  logic               riv_cr01h,     // R issues next cycle
   input  logic [rcu_dec_pkg::CLS_W-1:0] rcls_cr02h, // the R op's class (rcu_isd's flops from the lead)
-  input  logic               rmrg_cr02h,    // the R op's merge_en
+  input  logic [rcu_dec_pkg::OPC_W-1:0] rlop_cr01h, // the R op's lead: lead_opcode,
+  input  logic [1:0]         rldrw_cr01h,   //   lead_done_row,
+  input  logic               rlpwe_cr01h,   //   lead_pred_we,
+  input  logic [WR-1:0]      rldst_cr01h,   //   lead_phys_dst,
+  input  logic               rlmrg_cr01h,   //   lead_merge_used
   // R2 (the slices) and D0-D3 (rcu_pred): requests, then the rows read.
   output logic               r2v_cr01h,     // R2 lead
   output logic [WR-1:0]      r2row_cr02h,   // R2 row
@@ -164,6 +168,15 @@ module rcu_mig #(
   // after it rises and at most one row follows it, which the receiver's
   // CCV_RESCUE_DEPTH holds.
   logic ostq_cr03h;
+  // Whether the R op reads R2 (it merges into a GPR), decoded from its lead
+  // a cycle ahead, as rcu_isd decodes its class, so the demotion's want is
+  // the module's own flops (NGD-5 at u_dm_src's want). lead_merge_used is a
+  // superset of merge_en (the schema's lead_why): R2 is held on a set bit,
+  // which the model's r2_busy takes the same way.
+  logic rr2q_cr02h;
+  wire  rpc_cr01h = rlpwe_cr01h && rldst_cr01h == ZROW;
+  wire [rcu_dec_pkg::CLS_W-1:0] rlcls_cr01h = rcu_dec_pkg::rcu_cls_a1(rlop_cr01h, rldrw_cr01h, rpc_cr01h);
+  always_ff @(posedge rcu_core_clk) rr2q_cr02h <= rlmrg_cr01h & rlcls_cr01h[rcu_dec_pkg::CLS_GDST];
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       mrxv_cr01h <= 1'b0;
@@ -202,9 +215,8 @@ module rcu_mig #(
   // no atomic and no copy): it reads R2 when it merges into a GPR, and holds
   // RW when it writes a GPR or is a collective (the model's r2_busy, rw_busy).
   wire rgd_cr02h  = rcls_cr02h[rcu_dec_pkg::CLS_GDST];
-  wire rr2_cr02h  = rmrg_cr02h & rgd_cr02h;
   wire rrw_cr02h  = rgd_cr02h | (rcls_cr02h[rcu_dec_pkg::CLS_UNIT +: 3] == rcu_dec_pkg::U_COLL);
-  wire r2b_cr02h = rivq_cr02h & rr2_cr02h;   // the R op holds R2
+  wire r2b_cr02h = rivq_cr02h & rr2q_cr02h;  // the R op holds R2
   wire rwb_cr02h = rivq_cr02h & rrw_cr02h;   // the R op holds RW
 
   // ---- Kill --------------------------------------------------------------
@@ -566,12 +578,21 @@ module rcu_mig #(
     dm_rown_cr03h = '0;
     for (int r = 0; r < NR + 1; r++) dm_rown_cr03h |= dm_oh_cr02h[r] ? WMR'(r) : '0;
   end
-  wire [WD-1:0] dm_pdat_cr03h = dm_r16_cr03h ? {{(WD - NP * 32){1'b0}}, dq_cr03h} : rd2_cr03h;
+  // The row's data is the module's own register, under the engine's copy
+  // of the valid: R2's or D_p's lanes, a mux on inputs that cr_src's
+  // payload would put between the module's ports and its child (NGD-5).
+  // The warp and row number, from the module's flops, ride cr_src's.
+  logic [WD-1:0] dm_pd_cr04h;
+  wire dm_pay_en_cr03h = dm_v_cr03h;
+  always_ff @(posedge rcu_core_clk) begin
+    if (dm_pay_en_cr03h) dm_pd_cr04h <= dm_r16_cr03h ? {{(WD - NP * 32){1'b0}}, dq_cr03h} : rd2_cr03h;
+  end
+  assign odat_cr04h = dm_pd_cr04h;
   ccv_common_cr_src #(
     .FLOPPED (1'b0),
     .DEPTH   (CD),
     .AVAIL   ("COMB"),
-    .PAY_W   (WW + WMR + WD),
+    .PAY_W   (WW + WMR),
     .LEAD_W  (0)
   ) u_dm_src (
     .clk       (rcu_core_clk),
@@ -581,11 +602,11 @@ module rcu_mig #(
     .credit_in (ocr_cr01h),
     .refund_n  (1'b0),
     .lead_d    (1'b0),
-    .pay_d     ({dm_w_cr02h, dm_rown_cr03h, dm_pdat_cr03h}),
+    .pay_d     ({dm_w_cr02h, dm_rown_cr03h}),
     .go        (dm_go_cr02h),
     .valid_o   (ov_cr03h),
     .lead_o    (),
-    .pay_o     ({ow_cr04h, orow_cr04h, odat_cr04h}),
+    .pay_o     ({ow_cr04h, orow_cr04h}),
     .count_q   (dm_cr_cr02h),
     .thr_q     ()
   );

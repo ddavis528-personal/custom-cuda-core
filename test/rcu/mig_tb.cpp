@@ -128,6 +128,8 @@ struct Mig {
 
 struct RSlot {
   bool v = false, r2 = false, rw = false;
+  unsigned opc = 0;   // the op sent for it (rOp), its lead a cycle ahead
+  bool mrg = false;   // merge_en, and lead_merge_used equal to it
 };
 
 struct Samp {   // one cycle's outputs
@@ -339,19 +341,27 @@ struct Bench {
     rst_q = rst;
     const Samp &p1 = hs[(t + 7) % 8], &p2 = hs[(t + 6) % 8];
     // The R slot: the lead for t+1, the decode of t's op.
-    rs[(t + 1) % 8] = rst ? RSlot{} : gen_r(t + 1);
+    // The R op as an opcode and merge_en the model's decode makes its R2 and
+    // RW use (test/rcu/dec_tb.h); rlie sends one that uses neither. Chosen
+    // with the slot, since its lead (opcode, merge) goes a cycle ahead.
+    {
+      RSlot n = rst ? RSlot{} : gen_r(t + 1);
+      const bool lie = ctl == Ctl::rlie;
+      RSlot pick = n;
+      if (lie) pick = RSlot{true, false, false};
+      else if (!n.v) pick = RSlot{cfg.junk && coin(0.5), coin(0.5), coin(0.5)};
+      rOp(pick, n.opc, n.mrg);
+      if (!n.v && !cfg.junk) n.opc = 0, n.mrg = false;
+      rs[(t + 1) % 8] = n;
+    }
     const RSlot &rc = rs[t % 8], &rn = rs[(t + 1) % 8];
     dut->riv_cr01h = rn.v;
-    const bool lie = ctl == Ctl::rlie;
-    // The R op as an opcode and merge_en the model's decode makes its R2 and
-    // RW use (test/rcu/dec_tb.h); rlie sends one that uses neither.
-    unsigned ropc;
-    bool rmrg;
-    rOp(lie ? RSlot{true, false, false} : rc.v ? rc : RSlot{cfg.junk && coin(0.5), coin(0.5), coin(0.5)},
-        ropc, rmrg);
-    if (!rc.v && !cfg.junk) ropc = 0, rmrg = false;
-    dut->rcls_cr02h = uint32_t(clspack::clsWord(ropc, 0, false));   // rcu_isd's (RA-43, RI-25)
-    dut->rmrg_cr02h = rmrg;
+    dut->rlop_cr01h = rn.opc;          // the lead, beside the valid
+    dut->rldrw_cr01h = 0;
+    dut->rlpwe_cr01h = 0;
+    dut->rldst_cr01h = 0;
+    dut->rlmrg_cr01h = rn.mrg;
+    dut->rcls_cr02h = uint32_t(clspack::clsWord(rc.opc, 0, false));   // rcu_isd's (RA-43, RI-25)
 
     // A kill: kill_v_q in K (ccv_rcu's kill detector flops the valid of
     // K-1; RA rev 127), the mask in K+1 (the detector's mask flop, AR 338).

@@ -695,7 +695,9 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   bool r2_busy = false, rw_busy = false;
   if (in.iss[kSlotR] && !in.iss[kSlotR]->cont) {
     const Issue &r = *in.iss[kSlotR];
-    r2_busy = r.merge && r.oc.gdst;
+    // From the lead (lead_merge_used, a superset of merge_en), as the RTL
+    // decodes it a cycle ahead so its demotion want is its own flops.
+    r2_busy = r.lead.merge && r.oc.gdst;
     rw_busy = r.oc.gdst || r.oc.unit == Unit::Coll;
   }
   migrate(t, in, r2_busy, rw_busy, out);
