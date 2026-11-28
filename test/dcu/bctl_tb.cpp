@@ -594,9 +594,9 @@ struct Bench {
     };
     chk("ce", dut->ce_cc04h, realAcc);
     // The relook's ask and payload.
-    chk("xv", dut->xv_cc01h, xvM);
-    if (rel.on && c == rel.a + 1) chk("xs", dut->xs_cc02h, rel.set);
-    if (rel.on && c == rel.a + 2) chk("xl", dut->xl_cc03h, rel.pa);
+    chk("xv", dut->xv_cc04h, xvM);
+    if (rel.on && c == rel.a + 1) chk("xs", dut->xs_cc04h, rel.set);
+    if (rel.on && c == rel.a + 2) chk("xl", dut->xl_cc04h, rel.pa);
     // A granted lookup's access (D1) reads the way its fold predicted.
     if (G.k == GK::New && c >= 1 && l1.valid)
       L[c - 1].accLine = l1.anym ? tags[l1.set][l1.pway] : -1;
