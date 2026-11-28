@@ -36,19 +36,19 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-0. INCREMENT B DONE, GATING (DI-70, DI tab rev 109, row .131286): btag
-   relook port 577542a0; bctl stale marking + relook, bench f310072e; depth
-   and CG closed in 0a86c489 (flop-flop 24.5, CG 107 of 107.3, none open;
-   lint clean; run-rtl.sh all PASS/caught). Ports renamed xv/xs/xl_cc04h on
-   bctl (btag keeps _cc01h/02h/03h: the future bank parent wires a stage
-   mismatch, a loop MA must declare). Next: gate-push, then a DI row for MA
-   (btag xv/xs/xl budgets at arrival 0 written by DI pending MA; outputs
-   from flops; the parent's loop declaration; stale_d2 of a granted lookup
-   subsumed by the margin re-read). Backup: gate-scratch/DI-m34.
-   Depth tracing: scratchpad/ngdtrace5.py traces map.blif (the netlist
-   NGD-1 reads; map_r only for inputs/per-register), TRACE_NOFAN=1 for
-   ABC's own critical path, TRACE_SIDE=1 for side inputs. ngdtrace4 mixed
-   the two maps' netlists (run in parallel): its traces were wrong.
+0. GATING (bundle, one gate): increment B (DI-70) + DI-25 fill tag RMW
+   (DI-72..74: split take as MA ruled rev 240; mc = bctl wf_en, mw = gfd_q,
+   btag mwe <= mg && mw; mc budgets 20 set by MA rev 241; hp rotates at W,
+   wf hold-skip (CG-3); bctl flop-flop 24.5, CG 108/108.3; run-rtl 46/46;
+   controls mc_mark (flood), narrow, rmwrbw) + DI-76 model fix (a store
+   waiting on a reserved dirty victim stays ahead of later requests to its
+   line; reachable today per MI-57; control dcu-st-rsv-noorder). The first
+   increment B gate (f9253fbc) was killed by a container restart; restarted
+   bundled. Backups: gate-scratch/DI-m34, gate-scratch/DI-m34-di25.
+   Notes: scratchpad/ma234-ruling.md. MA-36 (2) closed on DI-75 (CE one
+   answer, MIU corrects in R2; UE two answers). MA-38 waits on MI (2), AR (3).
+   TI-614/TI-615: adopt ccv_common_array_cg in dcu_btag once TI lands it
+   (DCGE floor 75% at fanout 1 to 50% at 8+).
 1. MA-34 RTL GATED AND PUSHED (69659b33, SCOPED PASS 24/28): per-bank
    dcu_mshr, g_mpick in dcu_fill (DI-67), H+6 (DI-66), budgets. DI-68 (DI
    rev 107) told MA. Merged MA's branch (27e67d25): DI-63 p1 fix 669cfdde
@@ -89,6 +89,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Conventions 20, DI 109, MI 77, MA 233, AR 437, OA 518, TI 609, OI 439, DA 136,
-RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-70 (row id .131286).
+Conventions 20, DI 115, MI 80, MA 248, AR 437, OA 518, TI 611, OI 439, DA 136,
+RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-76 (row id .145858).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
