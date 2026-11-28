@@ -85,14 +85,28 @@ module ccv_common_chk_credit #(
   // late or cancel signal, so on these channels a receiver that holds a
   // message is not back-pressure but a broken contract. 0 on every other
   // channel, which makes both properties vacuous.
-  parameter int FIXED_LAT  = 0
+  parameter int FIXED_LAT  = 0,
+  // A DECLARED CREDIT EXEMPTION (schema credit_exempt; AR 436, MA-40,
+  // TI-619): a message whose payload bits under EXEMPT_MASK equal
+  // EXEMPT_VALUE is sent without spending a credit, and its receiver returns
+  // none for it (an atomic-write, which lands in its A1's kept queue entry).
+  // The checker learns it a cycle after valid, when the payload lands, and
+  // takes the message back out of the count then: so a send with no credit
+  // left (DEPTH outstanding) is legal only if it is exempt, and a credit
+  // returned for an exempt message is a phantom, or leaves one at the end.
+  // ch_exempt_en turns it on at run time (a sender that still spends a
+  // credit on it is counted as before). Zero mask on every other channel,
+  // which makes all of it vacuous: not one flop or comparison more.
+  parameter logic [PAYLOAD_W-1:0] EXEMPT_MASK  = '0,
+  parameter logic [PAYLOAD_W-1:0] EXEMPT_VALUE = '0
 ) (
   input logic                  clk,
   input logic                  rst_n,
   input logic                  ch_valid,
   input logic [PAYLOAD_W-1:0]  ch_payload,
   input logic                  ch_credit,
-  input logic                  ch_stall
+  input logic                  ch_stall,
+  input logic                  ch_exempt_en
 `ifdef CCV_TRACE
   ,
   // TRACE-ONLY identity of the message whose payload is on the wire, riding
@@ -103,7 +117,9 @@ module ccv_common_chk_credit #(
 `endif
 );
 
-  localparam int CW = $clog2(DEPTH + 2);
+  // One count more where an exemption is declared: an exempt send at DEPTH
+  // is counted DEPTH + 1 for the cycle until its payload says it is exempt.
+  localparam int CW = $clog2(DEPTH + 2 + (EXEMPT_MASK != '0 ? 1 : 0));
   localparam int TW = $clog2(TIMEOUT_N + 2);
   // One slot past the limit, so a message that overruns by one is still aged.
   // Beyond that no_overrun has already fired and the extra messages go
@@ -137,7 +153,12 @@ module ccv_common_chk_credit #(
   // is debugging at the sender when the receiver is at fault. Found by the
   // phantom negative control under Icarus; Verilator hid it by stopping at
   // the first failure.
-  wire pop  = returned && (outstanding != '0);
+  // An exempt message, known the cycle its payload lands (valid_q): the
+  // youngest counted, pushed at the last edge, which leaves the count now.
+  wire exempt = (EXEMPT_MASK != '0) && ch_exempt_en && valid_q && (outstanding != '0) &&
+                ((ch_payload & EXEMPT_MASK) == EXEMPT_VALUE);
+  wire [CW-1:0] held = outstanding - CW'(exempt);   // the messages owed a credit
+  wire pop  = returned && (held != '0);
   wire push = sent;
 
   // AGE IS PER MESSAGE. The previous version kept one counter for the oldest
@@ -175,7 +196,7 @@ module ccv_common_chk_credit #(
 
   // A new message joins behind the last one still outstanding, having been
   // outstanding at one edge: the one consuming its credit.
-  assign tail = pop ? (outstanding - 1'b1) : outstanding;
+  assign tail = pop ? (held - 1'b1) : held;
   for (genvar g = 0; g < QD; g++) begin : g_push
     assign age_d[g*TW +: TW] = (push && (CW'(g) == tail)) ? TW'(1)
                                                          : shifted[g*TW +: TW];
@@ -194,10 +215,12 @@ module ccv_common_chk_credit #(
 
       // Saturating at both ends, for the same reason pop is guarded: a
       // counter that wraps turns one error into a stream of wrong ones.
-      if (push && !pop && (outstanding != {CW{1'b1}}))
-        outstanding <= outstanding + 1'b1;
+      if (push && !pop && (held != {CW{1'b1}}))
+        outstanding <= held + 1'b1;
       else if (!push && pop)
-        outstanding <= outstanding - 1'b1;
+        outstanding <= held - 1'b1;
+      else
+        outstanding <= held;
     end
   end
 
@@ -237,7 +260,9 @@ module ccv_common_chk_credit #(
 
   // The property the whole scheme exists to guarantee, and the one whose
   // violation overruns the receiver silently.
-  `CCV_CONTRACT_M(MODE, no_overrun, outstanding <= DEPTH[CW-1:0])
+  // With an exemption declared, a send at DEPTH is legal only if exempt:
+  // held, the count less an exempt message landing now, is what must fit.
+  `CCV_CONTRACT_M(MODE, no_overrun, held <= DEPTH[CW-1:0])
 
   // A credit returned for something never sent: a receiver counting wrong,
   // which surfaces later as a sender that never throttles.
@@ -248,7 +273,7 @@ module ccv_common_chk_credit #(
   // to a message whose payload has not yet been sent -- it is a phantom that
   // happens to coincide with a send. Found by phantom_with_send.
   `CCV_CONTRACT_M(MODE, no_phantom_credit,
-                  !(returned && (outstanding == '0)))
+                  !(returned && (held == '0)))
 
   // No message may be sent the cycle after a stall is received. That
   // guarantee is what makes the in-flight window a fixed count rather than a
@@ -408,6 +433,11 @@ module ccv_common_chk_credit #(
   `CCV_IF_SAT(credit_flow,  ch_credit)
   `CCV_IF_SAT(stall_seen,   ch_stall)
   `CCV_IF_SAT(depth_pushed, outstanding == DEPTH[CW-1:0])
+  // Where an exemption is declared, one taken: an exempt message seen. (A
+  // channel without one has nothing to reach, so it is not asked.)
+  if (EXEMPT_MASK != '0) begin : g_exempt_sat
+    `CCV_IF_SAT(exempt_seen, exempt)
+  end
 
 endmodule
 

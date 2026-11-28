@@ -192,7 +192,9 @@ NEG_CASES="overrun:no_overrun at_depth:- phantom:no_phantom_credit
   absent:absent_field_zero absent_lead:absent_lead_zero absent_idle:-
   timeout:response_within_n timeout_at_n:-
   timeout_n1:response_within_n timeout_second:response_within_n
-  second_late:response_within_n"
+  second_late:response_within_n
+  exempt_at_depth:- exempt_one:- exempt_wrong:no_overrun exempt_off:no_overrun
+  exempt_credit:no_phantom_credit exempt_double:no_phantom_credit"
 NEG_SRC="rtl/ccv_assert_pkg.sv rtl/if/ccv_common_chk_credit.sv test/neg/tb_credit_neg.sv"
 
 fired() {   # the sorted, de-duplicated set of properties named in a log

@@ -364,7 +364,7 @@ module fv_link #(
                        .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_N + 2 * N),
                        .LEAD_MASK(LEAD), .SRC_STAGES(0), .SRC_BOUNDARY(BND)) u_chk_src (
     .clk(clk), .rst_n(rst_n), .ch_valid(s_valid), .ch_payload(s_payload),
-    .ch_credit(s_credit), .ch_stall(s_stall)
+    .ch_credit(s_credit), .ch_stall(s_stall), .ch_exempt_en(1'b0)
 `ifdef CCV_TRACE
     , .ch_tid(s_tid)
 `endif
@@ -373,7 +373,7 @@ module fv_link #(
                        .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_N + 2 * N),
                        .LEAD_MASK(LEAD), .SRC_STAGES(N), .SRC_BOUNDARY(BND)) u_chk_dst (
     .clk(clk), .rst_n(rst_n), .ch_valid(r_valid), .ch_payload(r_payload),
-    .ch_credit(r_credit), .ch_stall(r_stall)
+    .ch_credit(r_credit), .ch_stall(r_stall), .ch_exempt_en(1'b0)
 `ifdef CCV_TRACE
     , .ch_tid(r_tid)
 `endif
