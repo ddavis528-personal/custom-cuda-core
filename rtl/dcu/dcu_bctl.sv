@@ -746,12 +746,14 @@ module dcu_bctl #(
   assign qh1x_cc04h = qh_q_cc04h + WQ'(1) + WQ'(x4m_cc04h);
   assign qtp_cc04h  = qt_q_cc04h + WQ'(pq_q_cc04h);
   assign qnb_cc04h  = qn_q_cc04h + (WQ+1)'(pq_q_cc04h) - (WQ+1)'(x4m_cc04h);
-  logic e1_cc04h;
-  assign e1_cc04h = gq_q_cc04h || (wn_q_cc04h && hit_cc04h && !dst_cc04h);
   logic e2_cc04h;
   assign e2_cc04h = plc_cc04h;
-  logic [WQ+1:0] ow_cc04h;
-  assign ow_cc04h = ow_q_cc04h + (WQ+2)'(e1_cc04h) + (WQ+2)'(e2_cc04h);
+  // The count owed before the granted hit's credit, which comes late (its
+  // stale check): with it, one goes back this cycle and the rest is owed.
+  logic e1l_cc04h;
+  assign e1l_cc04h = wn_q_cc04h && hit_cc04h && !dst_cc04h;
+  logic [WQ+1:0] owb_cc04h;
+  assign owb_cc04h = ow_q_cc04h + (WQ+2)'(gq_q_cc04h) + (WQ+2)'(e2_cc04h);
 
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
@@ -815,8 +817,8 @@ module dcu_bctl #(
       ts_q_cc04h <= ts_q_cc04h + 1'b1;
       oq_q_cc04h <= gq_q_cc04h || gr_q_cc04h;
       av_q_cc04h <= oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mpr_cc04h && !dst_cc04h);
-      ow_q_cc04h <= ow_cc04h - (WQ+2)'(ow_cc04h != '0);
-      er_q_cc04h <= ow_cc04h != '0;
+      ow_q_cc04h <= e1l_cc04h ? owb_cc04h : owb_cc04h - (WQ+2)'(owb_cc04h != '0);
+      er_q_cc04h <= e1l_cc04h || owb_cc04h != '0;
       pu_q_cc04h <= (wn_q_cc04h || lq_q_cc04h) && hit_cc04h;
       hn_q_cc04h <= popq_cc04h || popp_cc04h || x4_q_cc04h || (wnd_cc04h && !ga_en_cc04h);
     end
