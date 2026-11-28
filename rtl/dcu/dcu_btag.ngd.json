@@ -69,9 +69,9 @@
     },
     "mc_cc01h": {
       "arrival": 20.0,
-      "by": "DI, pending MA's confirmation in DI-74",
+      "by": "MA (DCU tab rev 241, on DI-74)",
       "date": "2026-11-28",
-      "why": "dcu_bctl's fill offer (its mc_cc04h, required 20: DI-25, DI-73), taken here on this module's own port test and flopped at once (mg_q_cc02h, the RFs' read enable from this module's own flops, CG-5). Written by DI, no measured parent yet, so the architect's to confirm."
+      "why": "dcu_bctl's fill offer (its mc_cc04h, required 20: DI-25, DI-73), taken here on this module's own port test and flopped at once (mg_q_cc02h, the RFs' read enable from this module's own flops, CG-5). Set by MA on DI-74 (no measured parent yet): dcu_btag's side must fit in 5."
     }
   }
 }
