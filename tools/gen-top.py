@@ -1370,6 +1370,53 @@ def rpt_units(binst, cinst, names, ports, ft, plan):
         "units": units}, indent=2) + "\n"
 
 
+def gen_cr(btype, chans, cinst):
+    """Each channel end of a block type as localparams for the common credit
+    ends (rtl/common/ccv_common_cr_*; TI-537, AR 415 and 428): included in
+    the block's body, `include "ccv_<blk>_cr.svh". Per end, from
+    params/links.json and the schema, the same entries the checkers and the
+    skeleton read:
+      CR_<CH>_FLOPPED  1 where the end's wrapper holds its boundary flop,
+                       0 at a no_flop end, where the block's own register is it
+      CR_<CH>_DEPTH    the slot's credits: the schema's credits_param, else
+                       CCV_CREDIT_DEPTH, plus 2(N + bnd_rx), plus 1 for a
+                       REG_LATE sender built in RTL (credit_form)
+      CR_<CH>_AVAIL    the sending end's form, "COMB", "REG" or "REG_LATE"
+    A replicated channel whose copies differ in depth names each copy,
+    CR_<CH>_C<NN>_DEPTH."""
+    L = [BANNER]
+    L.append("// The channel ends of ccv_%s, for the common credit ends" % btype)
+    L.append("// (rtl/common/ccv_common_cr_*): FLOPPED, DEPTH and, at a sending end,")
+    L.append("// AVAIL, from params/links.json and the schema. Included in the block's")
+    L.append("// body; the checkers and the C++ skeleton read the same entries.")
+    for c in chans:
+        side = "src" if c["src"] == btype else "dst" if c["dst"] == btype else None
+        if side is None:
+            continue
+        ch = c["name"][4:]
+        up = ch.upper()
+        base = ("%s::%s" % (gs.PKG[c["credits_param"]], c["credits_param"])
+                if c["credits_param"] else "ccv_params_pkg::CCV_CREDIT_DEPTH")
+        depths = []
+        for ci in cinst:
+            if ci["chan"] is not c:
+                continue
+            rx = 0 if ci["cor"] else ci["bnd_rx"]
+            depths.append((ci["inst"], 2 * (ci["stages"] + rx) + c["late"]))
+        L.append("  // %s, %s end (%s -> %s)" % (c["name"], "sending" if side == "src" else
+                                                 "receiving", c["src"], c["dst"]))
+        L.append("  localparam bit CR_%s_FLOPPED = 1'b%d;"
+                 % (up, 0 if (btype, ch) in NO_FLOP else 1))
+        if len({x for _, x in depths}) <= 1:
+            L.append("  localparam int CR_%s_DEPTH = %s + %d;" % (up, base, depths[0][1]))
+        else:
+            for i, x in depths:
+                L.append("  localparam int CR_%s_C%02d_DEPTH = %s + %d;" % (up, i, base, x))
+        if side == "src":
+            L.append("  localparam CR_%s_AVAIL = \"%s\";" % (up, c["form"]))
+    return "\n".join(L) + "\n"
+
+
 def main():
     check = "--check" in sys.argv
     d, blocks, binst, chans, cinst, ninst, common = load()
@@ -1389,6 +1436,8 @@ def main():
         t = b["name"]
         targets.append((os.path.join(TOPDIR, "ports", "ccv_%s_ports.svh" % t),
                         gen_ports(t, ports[t])))
+        targets.append((os.path.join(TOPDIR, "ports", "ccv_%s_cr.svh" % t),
+                        gen_cr(t, chans, cinst)))
         targets.append((os.path.join(TOPDIR, "stubs", "ccv_%s.sv" % t),
                         gen_stub(t, ports[t])))
         targets.append((os.path.join(TOPDIR, "dpi", "ccv_%s.sv" % t),
