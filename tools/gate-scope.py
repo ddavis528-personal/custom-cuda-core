@@ -126,6 +126,10 @@ MAP = [
     # The way predictor's fold (MA-30, AR 405): every RTL section, and
     # check-skel's lockstep of sim/skel/wayfold.h against it.
     ("rtl/common/ccv_common_wayfold", RTL + ["skel"]),
+    # The common credit ends (TI-537): every RTL section (their proofs are
+    # formal's, their units cg's and ngd's), and check-skel's lockstep of
+    # channel.h's Sender and Receiver against them (test/vl/vl_cr_tb.cpp).
+    ("rtl/common/ccv_common_cr_", RTL + ["skel"]),
     ("rtl/", RTL),
     ("test/kernels/", ["kernel", "rcu_ls", "svh"]),
     ("test/ooe/", ["ooe_rtl", "cg", "ngd"]),
@@ -135,12 +139,16 @@ MAP = [
     ("test/miu/", ["miu_rtl", "cg", "ngd"]),
     ("test/dcu/", ["dcu_rtl", "cg", "ngd"]),
     ("test/cg/", ["cg"]),
+    # The common modules' units and benches (check-cg, check-ngd), and
+    # ccv_common_csa's arithmetic bench (test/ooe/run-rtl.sh).
+    ("test/common/", ["cg", "ngd", "ooe_rtl"]),
     # The hard macros' fixture (AR's register rev 344): both selftests'.
     ("test/macro/", ["cg", "ngd"]),
     # The SRAM model's lockstep against rtl/macro/ (check-skel).
     ("test/vl/vl_sram_", ["skel"]),
     ("test/vl/vl_secded_", ["skel"]),
     ("test/vl/vl_wayfold_", ["skel"]),
+    ("test/vl/vl_cr_", ["skel"]),
     ("test/ngd/", ["ngd"]),
     ("test/neg/", ["iface"]),
     ("test/formal/", ["formal"]),
