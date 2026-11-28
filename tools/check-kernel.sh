@@ -939,6 +939,8 @@ cas@CCV_DCU_UE_INJECT=1 ue_fatal=1 machine_check=1 kill=1
 atomf@CCV_DCU_UE_INJECT=1 ue_fatal=1 machine_check=1 kill=1
 ropediv@CCV_DCU_UE_INJECT=3 ue_fatal=1 machine_check=1 kill=1 fet_kill_reset=1
 predlane@CCV_DCU_UE_INJECT=1 ue_fatal=1 machine_check=1
+predspill@CCV_DCU_UE_INJECT=1 ue_recover=0 ue_fatal=1 machine_check=1 kill=1
+predmerge@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=1 machine_check=1 kill=1
 late   l1_late=1 l1_hit=2 hit_under_miss=1
 byp    copy=1 lane_byp=3
 plog   merge=3
@@ -1808,7 +1810,12 @@ fi
 # warp's owed reads as answered, empty, at the kill (OA 436), and RAU's
 # machine-check kill waits for no ack from MIU; predlane's lands on an
 # exited warp's store drain, which MIU then holds to the end. Control
-# ue-answer: DCU answers the read, and MIU refuses it.
+# ue-answer: DCU answers the read, and MIU refuses it. AR's option (3)
+# (TI-487): a machine-checked run ends once MACHINE_CHECK is latched and
+# F-MACHINE written, with no ack; the four predicate kernels' UEs (predswap,
+# predspill, predlane, predmerge in the bin table) each land on a predicate
+# store's merge read, withheld. Control ue-answer-merge (predlane): DCU
+# answers only a withheld merge read, and MIU refuses it.
 ue() { CCV_DCU_UE_INJECT=1 "$SKEL" --kernel "build/oracle/$1/oracle.jsonl" ${2:+--break "$2"} >"$B/kernel_ue_$1_${2:-none}.log" 2>&1; }
 uelog() { echo "$B/kernel_ue_$1_${2:-none}.log"; }
 # provswap, not ldpar: its UE lands where the table is full under every
@@ -1823,7 +1830,7 @@ if [ "$(field "$l" check_failures)" = 0 ] && [ "$(cover "$l" ue_fatal)" = 1 ] &&
 else
   bad "a UE that finds DCU's track table full" "not core-fatal: $(grep '^KERNEL' "$l")"
 fi
-ue hit ue-no-track; ue predswap mce-ignore; ue predswap mce-no-record; ue predswap mce-no-kill; ue atom kill-drop-atomic; ue predswap ue-answer
+ue hit ue-no-track; ue predswap mce-ignore; ue predswap mce-no-record; ue predswap mce-no-kill; ue atom kill-drop-atomic; ue predswap ue-answer; ue predlane ue-answer-merge
 # ue-dirty-recover at every second hit: its dirty line is predswap's only
 # UE there, recovered with its bytes lost, so no machine check hides it.
 CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break ue-dirty-recover >"$(uelog predswap ue-dirty-recover)" 2>&1
@@ -1841,8 +1848,9 @@ grep -q '^CHECK rau: warp 0 faulted and was never killed' "$(uelog predswap mce-
 grep -q "^CHECK miu: rob tag [0-9]*'s atomic write has no read before it" "$(uelog atom kill-drop-atomic)" || why="$why kill-drop-atomic"
 grep -q '^CHECK fet: a free for tier-1 slot [0-9]* checkpoint [0-9]*, which is not live' "$(uelog "${frk%%:*}" fet-reset-on-kill)" || why="$why fet-reset-on-kill(${frk})"
 grep -q '^CHECK miu: DCU answered req_id [0-9]*, a read a core-fatal UE withheld' "$(uelog predswap ue-answer)" || why="$why ue-answer"
+grep -q '^CHECK miu: DCU answered req_id [0-9]*, a read a core-fatal UE withheld' "$(uelog predlane ue-answer-merge)" || why="$why ue-answer-merge"
 if [ -z "$why" ]; then
-  say "--break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic: the machine check" "PASS (8 controls caught)"
+  say "--break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic, ue-answer(-merge): the machine check" "PASS (9 controls caught)"
 else
   bad "machine-check controls" "not caught:$why"
 fi
