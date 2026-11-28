@@ -74,6 +74,10 @@ control dcu_bctl nofree
 control dcu_bctl order
 control dcu_bctl unheld
 control dcu_bctl nomargin
+# Tag-stale marking off in the RTL and the model (DI-70): a lookup reads a
+# way its line has left, which the bench's access check must catch.
+test/dcu/cg-build.sh dcu_bctl_nst "$B/dcu_bctl_nst" >"$B/dcu_bctl_nst.build.log" 2>&1
+control dcu_bctl_nst nostale
 # A control build or option the bench must fail with an assertion's name.
 asserts() {   # name, unit, assertion, bench options...
   local n=$1 u=$2 a=$3; shift 3
