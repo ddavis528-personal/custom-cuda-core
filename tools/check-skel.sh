@@ -160,6 +160,54 @@ else
   fi
 fi
 
+# -- the common credit ends (rtl/common/ccv_common_cr_*; TI-537) --------------
+# cr_src and cr_dst against channel.h's Sender and Receiver, cycle for cycle,
+# in both FLOPPED modes (test/vl/vl_cr_tb.cpp): go, the count and the no-flop
+# valid flop equal the Sender's in the REG form (rcu_pca_mig's generated end,
+# rtl/top/ports/ccv_rcu_cr.svh, among them); a credit per release, owed a
+# cycle when two meet, from logic and from the credit flop, equals the
+# Receiver's CreditAt::Release; the pulse flop its CreditAt::Landing.
+# Controls: the COMB and REG_LATE forms in REG's place (comb, late), a
+# release withheld (lost), a credit from nowhere (phantom), the credit flop
+# doubled (dbl). Their depths and bounds are tools/check-formal.sh's.
+rm -rf "$B/vl-cr"
+if ! verilator --cc --exe --build -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style \
+     -Irtl/include -Irtl/generated -Irtl/top/ports -CFLAGS "-std=c++17 -I$R/sim/skel" \
+     --top-module vl_cr_top --Mdir "$B/vl-cr" -o vl_cr rtl/ccv_assert_pkg.sv \
+     rtl/common/ccv_common_cr_nxt.sv rtl/common/ccv_common_cr_cnt.sv rtl/common/ccv_common_cr_go.sv \
+     rtl/common/ccv_common_cr_src.sv \
+     rtl/common/ccv_common_cr_dst.sv test/vl/vl_cr_top.sv "$R/test/vl/vl_cr_tb.cpp" \
+     >"$B/vl-cr.log" 2>&1; then
+  bad "credit ends == channel.h, cycle for cycle" "the lockstep does not build ($B/vl-cr.log)"
+elif ! out=$("$B/vl-cr/vl_cr" 100000 2>&1); then
+  bad "credit ends == channel.h, cycle for cycle" "$(echo "$out" | head -2 | tr '\n' ' ')"
+else
+  missed=""
+  for c in comb late lost phantom dbl; do
+    VL_CONTROL=$c "$B/vl-cr/vl_cr" 20000 >/dev/null 2>&1 && missed="$missed $c"
+  done
+  if [ -n "$missed" ]; then
+    bad "credit ends == channel.h, cycle for cycle" "control(s) not caught:$missed"
+  else
+    say "credit ends == channel.h (FLOPPED 1 and 0)" "PASS ($(echo "$out" | tail -1 | sed 's/^agree //'); comb, late, lost, phantom, dbl caught)"
+  fi
+fi
+# The forms refused at elaboration (TI-595 v3, TI-598): COMB with SPEND_W > 1,
+# and PULSE 1 with FLOPPED 1, REL_MAX > 0 or RET_MAX > 1, each must stop the
+# build; the same modules at a legal form must not.
+crerr=""
+crelab() { verilator --lint-only -Irtl/include -Irtl/generated --top-module "$1" \
+             rtl/ccv_assert_pkg.sv "rtl/common/$1.sv" "${@:2}" >/dev/null 2>&1; }
+crelab ccv_common_cr_go '-GAVAIL="COMB"' -GSPEND_W=1 || crerr="$crerr COMB-legal"
+crelab ccv_common_cr_go '-GAVAIL="COMB"' -GSPEND_W=2 && crerr="$crerr COMB-SPEND_W2"
+crelab ccv_common_cr_go '-GAVAIL="FAST"' && crerr="$crerr AVAIL-unknown"
+crelab ccv_common_cr_dst -GPULSE=1 -GFLOPPED=0 || crerr="$crerr PULSE-legal"
+for p in "-GFLOPPED=1" "-GFLOPPED=0 -GREL_MAX=1" "-GFLOPPED=0 -GRET_MAX=2"; do
+  crelab ccv_common_cr_dst -GPULSE=1 $p && crerr="$crerr PULSE($p)"
+done
+[ -z "$crerr" ] && say "  ...refused forms stop elaboration" "PASS (COMB at SPEND_W 2, PULSE with FLOPPED, REL_MAX, RET_MAX)" ||
+  bad "credit ends: refused forms" "elaborated or refused wrongly:$crerr"
+
 # Keys are matched WHOLE -- preceded by a space or the line start. A bare
 # `violations=` also matches inside `class_violations=`, which comes first on
 # the line, so a run with 186 checker violations read as 0: this gate would
