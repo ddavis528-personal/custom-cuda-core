@@ -140,7 +140,7 @@ module miu_pass #(
   end
   wire rst_r01h = !rst_cr01h_n;
 
-  localparam logic [KW-1:0] KWALK = '1;     // the walker's kind
+  localparam logic [KW-1:0] KWALK = {KW{1'b1}}; // the walker's kind
 
   // The page offset's tag bits, PA[15:TL], folded as miu_a2's lofold (MA-35).
   function automatic logic [FW-1:0] lofold(input logic [OW-1:0] off);
@@ -199,17 +199,18 @@ module miu_pass #(
       end
       always_ff @(posedge miu_core_clk) begin
         if (ag_en_cm01h)
-          og_q_cm02h[P] <= (al_cm01h[i] && al_cm01h[j]) ? sm_cm01h
-                         : al_cm01h[i] ? 1'b0
-                         : al_cm01h[j] ? 1'b1
-                         : og_q_cm02h[P];
+          // AND/OR, not a held mux, so synthesis keeps one gate for the
+          // matrix instead of an enable per pair (as ooe_age).
+          og_q_cm02h[P] <= (og_q_cm02h[P] && !al_cm01h[i] && !al_cm01h[j])
+                         || (al_cm01h[j] && !al_cm01h[i])
+                         || (al_cm01h[i] && al_cm01h[j] && sm_cm01h);
       end
     end
   end
 
   // ---- the state's registers (02) ------------------------------------------
   logic [NE-1:0]  pk_q_cm02h;                // last cycle's pick, one-hot
-  logic           pv_q_cm02h;                // and its valid
+  (* keep *) logic pv_q_cm02h;               // and its valid
   logic [EW-1:0]  pe_q_cm02h;                // its entry
   logic [CW-1:0]  ni_q_cm02h;                // picks at the TLB: issued, no result yet
   logic           pg_q_cm02h;                // the TLB's grant: its result now
@@ -222,7 +223,8 @@ module miu_pass #(
   logic [FW-1:0]  wf_q_cm02h;
   (* keep *) logic [NS-1:0] cv_q_cm02h;      // the candidates (inside; cvo the outputs')
   (* keep *) logic [NS-1:0] cvo_q_cm02h;
-  logic [NS*LW-1:0] ca_q_cm02h;
+  (* keep *) logic [NS*LW-1:0] ca_q_cm02h;   // the outputs'
+  (* keep *) logic [NS*BW-1:0] cb_q_cm02h;   // its bank bits, for the take gate
   logic [NS*FW-1:0] cf_q_cm02h;
   logic [NS*KW-1:0] ck_q_cm02h;
   logic [NS*EW-1:0] ce_q_cm02h;
@@ -274,7 +276,8 @@ module miu_pass #(
   (* keep *) logic pko_q_cm02h;              // and for pk
   (* keep *) logic [EW-1:0] peo_q_cm02h;     // its entry, for pe
   logic pk_en_cm02h;
-  assign pk_en_cm02h = ra_q_cm02h || pv_q_cm02h || rst_r01h;
+  // A pick needs room; a free register is the shallow superset of it (CG-2).
+  assign pk_en_cm02h = (ra_q_cm02h && !ws_q_cm02h && !(&cv_q_cm02h)) || pv_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pk_en_cm02h) begin
       pk_q_cm02h  <= rst_r01h ? '0 : pn_cm02h;
@@ -401,13 +404,15 @@ module miu_pass #(
   assign rl_cm02h = pg_q_cm02h && ph_cm01h;
   logic [NS-1:0] lw_cm02h, lr_cm02h;         // the register each loads
   assign lw_cm02h = wl_cm02h ? f0_cm02h : '0;
-  assign lr_cm02h = !rl_cm02h ? '0 : wl_cm02h ? f1_cm02h : f0_cm02h;
+  logic [NS-1:0] lg_cm02h;                   // the register a grant's result loads
+  assign lg_cm02h = !pg_q_cm02h ? '0 : wl_cm02h ? f1_cm02h : f0_cm02h;
+  assign lr_cm02h = rl_cm02h ? lg_cm02h : '0;
   // Taken: slot k free of a first pass, and its bank's credit gate passes.
   logic [NS-1:0] tk_cm02h;
   always_comb begin
     for (int k = 0; k < NS; k++) begin
       logic [BW-1:0] b;
-      b = ca_q_cm02h[k*LW +: BW];
+      b = cb_q_cm02h[k*BW +: BW];
       tk_cm02h[k] = cv_q_cm02h[k] && !own_cm01h[k] && (used_cm01h[b] ? ge2_cm01h[b] : ge1_cm01h[b]);
     end
   end
@@ -426,10 +431,14 @@ module miu_pass #(
   end
   for (genvar k = 0; k < NS; k++) begin : g_c
     logic c_en_cm02h;
-    assign c_en_cm02h = lw_cm02h[k] || lr_cm02h[k];
+    // A free register loads whenever a result or the walker may land (CG-5:
+    // the hit bit is an input, so it gates only cv; and the enable stays
+    // off the free-register priority). What a free register holds is unread.
+    assign c_en_cm02h = !cv_q_cm02h[k] && (pg_q_cm02h || ws_q_cm02h);
     always_ff @(posedge miu_core_clk) begin
       if (c_en_cm02h) begin
         ca_q_cm02h[k*LW +: LW] <= lw_cm02h[k] ? wa_q_cm02h : hpa_cm02h;
+        cb_q_cm02h[k*BW +: BW] <= lw_cm02h[k] ? wa_q_cm02h[BW-1:0] : hpa_cm02h[BW-1:0];
         cf_q_cm02h[k*FW +: FW] <= lw_cm02h[k] ? wf_q_cm02h : hpf_cm02h;
         ck_q_cm02h[k*KW +: KW] <= lw_cm02h[k] ? KWALK : hk_cm02h;
         ce_q_cm02h[k*EW +: EW] <= lw_cm02h[k] ? '0 : he_cm02h;
