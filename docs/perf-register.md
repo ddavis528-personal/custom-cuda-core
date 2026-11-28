@@ -105,7 +105,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-49 | A latch-based physical register file | RCU | deferred (DA, 2026-11-02) |
 | PF-50 | Packed contiguous lanes for narrow ops | OOE, LANE, RCU, MIU, schema | deferred (DA, 2026-11-03) |
 | PF-51 | L1 hit latency that follows the configured L1 size | DCU, MIU, OOE, params | deferred (DA, 2026-11-15) |
-| PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19) |
+| PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5% (MA rev 253), back to Daniel (AR 439) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
 | PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | open: MA to price 1 (MA-45, AR 438) |
@@ -1641,30 +1641,41 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   512 KiB (MA rev 66). The alternative is worth building if 512 KiB needs a
   slower hit than 64 or 128 KiB would, and a product configuration ships
   below 512 KiB. Owner: MA; raised by Daniel.
+- **Capacity, re-priced (MA-30, MA rev 253; fixed testbench, hit 8 at
+  every size):** 256 sets matches 512 (cm32priv 0.00%, cm128priv -0.43%,
+  within noise; misses 3,600 against 2,645), and 128 sets costs +0.81% on
+  cm128priv (+0.12% on cm32priv; misses 12,863). So on the private
+  CoreMarks, a size below 512 sets is an area choice, not a cycle one, down
+  to 256. S1 and the colwalk set were not run.
 
 ### PF-52 An L1 hit at 7 by reading every way in parallel
 
 - **Now:** the L1 hits at 8 (`CCV_LAT_L1_HIT`). The set index rides
   `ccv_miu_dcu_req` as a lead field (option B), and DCU reads one predicted
-  way: a 5-bit fold of the tag, choosing the most recent matching way
-  (`CCV_DCU_WAYPRED_BITS` = 5, `CCV_DCU_WAYPRED_SEL` = recent; Daniel, DA
-  rev 128, closing MA-23; defaults from AR 386).
+  way (Daniel, DA rev 128, closing MA-23): since AR 405 (MA-30) a 4-bit
+  fold of the PFN, R4 (`CCV_DCU_WAYPRED_BITS` = 4; 16,384 flops in
+  dcu_bctl).
 - **Alternative:** read all 8 ways' data in parallel with the tags and select
   after the compare, which saves the prediction and a cycle: hit 7.
 - **Cost:** eight 1,024-bit data reads per lookup instead of one, at four
   lookups a cycle, and an 8:1 1,024-bit select after the tag compare on the
   hit path. That is most of the L1's dynamic power, and a select the 25 NGD
   stage may not hold at 512 KiB.
-- **Gain:** measured closed-loop on MA's p1 model (af, q2, fixed arbitration,
-  strict; AR 381, AR 386), hit 7 against hit 8: cm32priv 1.00%, cm128priv
-  0.93%, cm32 0.06%, cm128 0.19%. At the defaults the prediction itself costs
-  nothing: no wrong way on cm32priv, cm32, cm128priv or cm128 (cm128 by RH,
-  10,919,661 right and none wrong).
+- **Gain:** re-priced on the fixed testbench (MA-30, MA rev 253: DCU and
+  MIU models, TB latency 20 +/-5, seed 1, 512 sets x 8 ways; cm128priv's
+  seed noise about +/-0.5%), hit 7 with no prediction against R4:
+  cm32priv -1.58%, cm128priv -1.48%. R4 mispredicts 9,750 times on
+  cm128priv. B9 (hit 9, no prediction) is +1.01% / -0.28%, so prediction's
+  cycle shows on cm32priv only. S1 was not run. The earlier figures
+  (cm32priv 1.00%, cm128priv 0.93%, cm32 0.06%, cm128 0.19%, on MA's p1
+  model, AR 381, AR 386, with no wrong way) predate the testbench fix
+  (TI-532, AR 411) and are superseded.
 - **Signal:** a workload with a private working set per warp that hits L1
   (the private CoreMarks), where each hit cycle costs about 1%, is shipped
   at a power budget with room for the parallel read. A way-prediction miss
-  rate above zero at the defaults (`p1_wp_wrong`) would also argue for it.
-  Owner: MA; decided by Daniel.
+  rate above zero at the defaults (`p1_wp_wrong`) would also argue for it,
+  and at R4 it is above zero (9,750 on cm128priv, MA rev 253). Owner: MA;
+  decided by Daniel. Back to Daniel at AR 439, with S1 to be run.
 
 ### PF-53 Rotating bank arbitration in the DCU
 

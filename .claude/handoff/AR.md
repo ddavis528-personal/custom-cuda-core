@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 438 .714588 (tab rev 443).
-  - **The next AR row inserts after .714588**, labelled AR 439.
+  - Latest row: AR 439 .715862 (tab rev 444).
+  - **The next AR row inserts after .715862**, labelled AR 440.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 439, TI 621, OA 521, OI 439, IS 201,
-  RA 164, RI 102, CP 160, MA 252, DA 136, Conventions 20, MI 77, DI 108
+- **Bookmarks** (revs read through): AR 440, TI 621, OA 521, OI 439, IS 201,
+  RA 164, RI 102, CP 160, MA 253, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -119,6 +119,11 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 439 .715862 (tab rev 444; MA rung): MA-30 grid landed (MA rev 253).**
+  PF-52 re-priced (hit 7: -1.58/-1.48%, R4 mispredicts 9,750 on cm128priv,
+  signal met), PF-51 capacity line (256 = 512, 128 +0.81%). Asked MA: R3
+  (-0.36/-0.39, 12,288 flops) on seeds 2-3 + S1 (MA's call if it holds);
+  S1 for hit 7. OWED BY AR: take PF-52 to Daniel once S1 is in.
 - **TI-625 (TI rev 621, no row needed):** stream uses slots 0-1; the cap is CCV_MIU_MEMOPS_INFLIGHT 8 in the stub too, not entries; PF-55 corrected. ccv_common_err csr_rsp fixed (3ec675e6, TI gating). Bookmark TI 621.
 - **AR 438 .714588 (tab rev 443; MA rung):** MA-45 (crossed with 437):
   the 16 B/cycle target is a core's (Daniel), on the class as TI built it,
