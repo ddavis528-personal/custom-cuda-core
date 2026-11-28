@@ -273,6 +273,24 @@ private:
   static_assert(kDeepLatency <= ccv::prov::kTimeoutMem && kSlowLatency <= ccv::prov::kTimeoutMem,
                 "a testbench latency past CCV_P_TIMEOUT_MEM breaks CCV_P_TIMEOUT_MEMOP's derive");
   struct P { uint64_t due; Bits msg; uint64_t tid; bool first = true; };
+  /// The read class (AR 412 (3)): each Get's arrival, by source, until its
+  /// last beat leaves; the lines answered, the first and last answers' cycles,
+  /// and the longest a Get was held here.
+  std::map<unsigned, uint64_t> get_at_;
+  void answered(const Bits &d) {
+    if (d.get(kDOp, 3) != kTlAckData) return;
+    const unsigned src = unsigned(d.get(kDSrc, kTlSrcW));
+    auto it = get_at_.find(src);
+    if (it == get_at_.end()) return;
+    if (++beats_[src] != kBeats) return;
+    beats_.erase(src);
+    k_.peak("rd_tb_hold_max", now_ - it->second);
+    get_at_.erase(it);
+    if (!k_.cover.count("rd_first")) k_.cover["rd_first"] = now_;
+    k_.cover["rd_last"] = now_;
+    k_.hit("rd_lines");
+  }
+  std::map<unsigned, unsigned> beats_;
   /// D beats, in the order they go: bursts by due cycle, ties in arrival
   /// order, each burst's beats together and one a cycle. Responses are
   /// matched by source, not order, so a fast line may pass a slow one: the
@@ -311,6 +329,9 @@ private:
       if (addr % kLine || a.get(kASize, 4) != kTlSizeLine)
         k_.fail("testbench: not a whole-line access at %llx", (unsigned long long)addr);
       if (op == kTlGet) {
+        // The read class's measures (AR 412 (3)): Gets in flight here.
+        get_at_[src] = now_;
+        k_.peak("rd_tb_inflight_peak", get_at_.size());
         // AccessAckData: the line as a burst of beats, one a cycle.
         Line l{};
         for (unsigned k = 0; k != kLine; ++k) {
@@ -347,6 +368,7 @@ private:
       }
     }
     if (!q_.empty() && q_.front().due <= now_ && can(c.ext_exb, 0)) {
+      answered(q_.front().msg);
       send(c.ext_exb, 0, q_.front().msg, q_.front().tid);
       q_.pop_front();
     }
@@ -540,6 +562,8 @@ private:
     if (!to_exb_.empty() && ids_.any() && can(c.mlc_exb, 0)) {
       R &r = to_exb_.front();
       const unsigned id = ids_.take();
+      k_.peak("rd_mlc_ids_peak", ids_.inUse());
+      k_.cover["rd_mlc_ids_cap"] = ids_.cap();
       put(r.msg, c.mlc_exb, "req_id", id);
       owner_[id] = r.o;
       send(c.mlc_exb, 0, r.msg, r.tid);
@@ -637,6 +661,7 @@ private:
   enum Kind { kFill, kRmwRead, kAck, kAcquire, kPerm, kEvict, kAtomRead };
   struct Miss { Op op; Kind kind; uint64_t line; };
   std::map<unsigned, Miss> miss_;
+  std::map<unsigned, uint64_t> miss_at_;   ///< each miss's send, the read class's
   std::set<uint64_t> busy_lines_;    ///< lines with a request to MLC in flight
   std::deque<std::pair<uint64_t, Line>> evict_;   ///< dirty lines waiting for a req_id
   IdPool ids_;
@@ -910,10 +935,13 @@ private:
     put(r, c.dcu_mlc, "phys_addr", pa);
     put(r, c.dcu_mlc, "coh_op", coh);
     const unsigned id = ids_.take();
+    k_.peak("rd_dcu_ids_peak", ids_.inUse());
+    k_.cover["rd_dcu_ids_cap"] = ids_.cap();
     put(r, c.dcu_mlc, "req_id", id);
     if (data) putLine(r, field(c.dcu_mlc, "writeback_data").lsb, *data);
     to_mlc_.push_back({0, r, o.tid});
     miss_[id] = {o, kind, pa};
+    miss_at_[id] = now_;
     busy_lines_.insert(pa);
   }
 
@@ -983,6 +1011,9 @@ private:
       } else {
         const Miss x = it->second;
         miss_.erase(it);
+        // The read class (AR 412 (3)): the longest DCU waited on MLC.
+        k_.peak("rd_dcu_hold_max", now_ - miss_at_[id]);
+        miss_at_.erase(id);
         if (x.kind == kEvict) {
           busy_lines_.erase(x.line);   // a writeback's ack: memory has the line
         } else {
@@ -1578,6 +1609,7 @@ private:
         }
         // The slot's queue entries: never more than its credits.
         k_.peak("memop_entries_peak", entries_[s] + 1);
+        k_.cover["rd_memop_cap"] = kChans[c.ooe_miu].credits;
         if (++entries_[s] > kChans[c.ooe_miu].credits)
           k_.fail("miu: %u memops hold queue entries on slot %u, over its %u credits (MA-5)",
                   entries_[s], s, unsigned(kChans[c.ooe_miu].credits));
@@ -2075,6 +2107,8 @@ private:
         Bits r = msgOf(c.miu_dcu);
         const unsigned id = ids_.take();
         put(r, c.miu_dcu, "req_id", id);
+        k_.peak("rd_miu_ids_peak", ids_.inUse());
+        k_.cover["rd_miu_ids_cap"] = ids_.cap();
         put(r, c.miu_dcu, "phys_addr", line);
         putIndexLead(r, line);
         put(r, c.miu_dcu, "size", kSizeLine);
@@ -2771,6 +2805,8 @@ private:
       Bits r = msgOf(c.miu_dcu);
       const unsigned id = ids_.take();
       put(r, c.miu_dcu, "req_id", id);
+      k_.peak("rd_miu_ids_peak", ids_.inUse());
+      k_.cover["rd_miu_ids_cap"] = ids_.cap();
       put(r, c.miu_dcu, "phys_addr", lr.line);
       putIndexLead(r, lr.line);
       put(r, c.miu_dcu, "size", kSizeLine);
@@ -7266,6 +7302,16 @@ void printKernelReport(Kernel &k, Machine &m, const KernelEnd &e,
                         "frame_lookups", "st_ld_wait", "fet_perfect_taken", "fet_perfect_split"})
     std::printf(" %s=%llu", b, (unsigned long long)(k.cover.count(b) ? k.cover.at(b) : 0));
   std::printf("\n");
+  // The read class's measures (AR 412 (3)): the read path's queue peaks
+  // and their caps, the longest holds and the testbench's answered lines,
+  // from the stubs that keep them. tools/read-class.py reads them.
+  std::printf("READ");
+  for (const auto &kv : k.cover)
+    if (kv.first.compare(0, 3, "rd_") == 0)
+      std::printf(" %s=%llu", kv.first.c_str() + 3, (unsigned long long)kv.second);
+  std::printf(" memop_peak=%llu timeout_mem=%u\n",
+              (unsigned long long)(k.cover.count("memop_entries_peak") ? k.cover.at("memop_entries_peak") : 0),
+              unsigned(ccv::prov::kTimeoutMem));
   // MA's Phase 1 model's measures (CCV_DCU_IMPL=p1; MA-21), when it ran.
   bool p1 = false;
   for (const auto &kv : k.cover)

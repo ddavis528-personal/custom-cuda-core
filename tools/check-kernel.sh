@@ -953,6 +953,7 @@ swap   slot_reuse=2
 provswap redirect>0 slot_reuse>0
 stall  l1_late>0
 vaddslow full_line=1
+stream l1_hit=0
 div    split=32 reconverge=2 groups_peak=2 fair_pick=1
 spinwait fair_pick=4 groups_peak=3 st_ld_wait>0
 divtail split=20 groups_peak=2
@@ -2294,6 +2295,27 @@ if [ -z "$w" ] && [ -n "$wt" ]; then
   say "swap class control: thresholds 2000 at 1000" "PASS (no demotion, restore or slot refill; the class check fails: $wt)"
 else
   bad "swap class control: thresholds 2000 at 1000" "${w:-clean}; class check: ${wt:-passed, which it must not}"
+fi
+# The read class (AR 412 (3)): stream, four warps reading 512 lines, at
+# CCV_TB_LATENCY=1000 with the default jitter. tools/read-class.py reports
+# its sustained B/cycle after warm-up against the target of 16 (125 lines in
+# flight), each read-path queue's peak against its cap, and the longest hold
+# against CCV_P_TIMEOUT_MEM: a tracked performance target, never a failure
+# here. Only a broken measurement fails, and so must its control: the same
+# run with MLC warm (CCV_MLC_WARM=1), whose reads never reach the testbench,
+# so no line is measured.
+rcl="$B/kernel_stream_readclass.log"; rcw="$B/kernel_stream_readclass_warm.log"
+CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$rcl" 2>&1
+CCV_MLC_WARM=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$rcw" 2>&1
+w=$(ok "$rcl"); rc=$(python3 tools/read-class.py "$rcl"); rcs=$?
+rcc=$(python3 tools/read-class.py "$rcw"); rccs=$?
+if [ -n "$w" ] || [ $rcs != 0 ]; then
+  bad "read class: stream at latency 1000" "${w:-clean}; $rc"
+elif [ $rccs = 0 ]; then
+  bad "read class: stream at latency 1000" "control (MLC warm) measured, which it must not: $rcc"
+else
+  echo "$rc"
+  say "read class: stream at latency 1000, measured" "PASS (reported above; control with MLC warm: ${rcc#READ-CLASS })"
 fi
 # RA-164, AR 431/432: RAU reserves a PCA place at demote, not at drained,
 # and PCA has a spare (CCV_PCA_PLACES = CCV_PARKED_WARPS + 1). A demotion
