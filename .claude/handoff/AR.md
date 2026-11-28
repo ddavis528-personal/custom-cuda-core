@@ -119,6 +119,14 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **MA-38 (3) (MA rev 244), posted stores: AR's agreement is asked AFTER
+  DI's confirmation and MI's measurement; nothing now.** A store miss at AR
+  412's 1,000-cycle DRAM holds an MQ entry about 1,000 cycles; MA frees it at
+  DCU's acceptance and keeps signature and req_id in a posted table (changes
+  MA-5's "a store keeps its entry until it drains"). When ready, check
+  ordering (younger load vs posted store to the same line, fences, kill and
+  replay) and the table's size against MQ entries saved. TI-618 (rev 614)
+  landed AR 433's field doc text; check it on merge.
 - **AR 434 .708012 (tab rev 439; TI, OI rung):** ruled TI-617's two NGD-5
   limits. (1) Receiving twin of AR 415 (5) A: flopped cr_dst's credit from
   the same channel's boundary valid through the release, port-pair timed,
