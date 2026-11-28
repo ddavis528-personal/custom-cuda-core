@@ -108,6 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
+| PF-55 | Memop entries for a line-per-memop stream at the DRAM latency | MIU, params | open: MA to cost 1-3 (AR 437) |
 
 ## Entries
 
@@ -1722,3 +1723,36 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   `CCV_TB_LATENCY=1000` reports sustained B/cycle and each read-path
   queue's peak against its cap. Below 16 B/cycle it is a tracked target,
   not a gate failure. Owners: MA (MIU, DCU), AR (MLC).
+
+### PF-55 Memop entries for a line-per-memop stream at the DRAM latency
+
+- **Now:** the read class (TI-624, stub MIU, `CCV_TB_LATENCY=1000`;
+  TI's stream kernel, four one-warp CTAs, one coalesced line per load)
+  sustains 1.00 B/cycle against 16, with 8 lines in flight. MIU's memop
+  entries (10 of 10) are the only queue at its cap; the read ids peak at
+  8 of 128 and 8 of 256. A memop's credit is an MIU queue entry held for
+  the memop's life (MA-5, `CCV_MEMOP_CREDITS`), so a load holds its entry
+  until its data returns, and lines in flight are at most entries x lines
+  per memop. By Little's law, 10 entries of one line each at 1,000 cycles
+  is 10 x 128 / 1,000 = 1.28 B/cycle; all four slots' 40 are 5.12 B/cycle,
+  a third of the target. The target needs 125 (PF-54).
+- **Why B did not catch it:** PF-54's B sized the ids, miss buffers and
+  MLC's table for 128 lines on MA-31's streams (gtr4, gtw8/16/32), where a
+  memop carries several lines, so the memop credits never bound there. A
+  coalesced warp load is one line (PF-54, Now), and so is the read class's.
+  S1 is unaffected: it runs with MLC warm (the re-baseline above).
+- **Alternatives (MA's to cost; MIU is MA's):**
+  - 1: free a load's entry once its lines are in MIU's return state, which
+    B already sizes for 128 lines (32 kbit), and return its credit then.
+    This changes MA-5's "held for the memop's life" for loads only, and
+    `CCV_P_TIMEOUT_MEMOP`'s derivation with it.
+  - 2: about 128 entries (32 a slot) at MA-5's rule: about 3x the memop
+    queue's state.
+  - 3: keep 40 and record the read class's coalesced target as 5 B/cycle;
+    a multi-line memop (a gather) still reaches the 128 lines B sized.
+- **Measurement first:** whether the four warps share one slot (10 of 10
+  says they do) is TI's to report, and the cap at 40 entries is the read
+  class with its warps on all four slots. The stub's figure stands for MA-5
+  as written; MI's model measures it again once it passes M0.
+- **Decision:** Daniel's, on MA's costing: it is whether PF-54's B meets
+  the read target for coalesced loads. Owner: MA (MIU).

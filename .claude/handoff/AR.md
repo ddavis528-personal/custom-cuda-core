@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 436 .711099 (tab rev 441).
-  - **The next AR row inserts after .711099**, labelled AR 437.
+  - Latest row: AR 437 .712710 (tab rev 442).
+  - **The next AR row inserts after .712710**, labelled AR 438.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 437, TI 615, OA 521, OI 439, IS 201,
+- **Bookmarks** (revs read through): AR 438, TI 620, OA 521, OI 439, IS 201,
   RA 164, RI 102, CP 160, MA 251, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,6 +119,15 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 437 .712710 (tab rev 442; TI, MA rung):** TI-624 (1) agreed: links
+  refuse REG at a flopped sender (REG_LATE or COMB). (3) csr_req
+  {addr, wdata, we} confirmed; csr_rsp is {rdata, done} (done bit 0) per
+  the schema's field order, and ccv_common_err's {done, rdata} reverses it:
+  TI fixes one side. The 2-cycle answer is not a contract (Q-59 (4)).
+  (6) PF-55 written: the read class is bound by memop entries held for life
+  (MA-5): 10 a slot = 1.28 B/cycle, 40 = 5.12. TI: do the four warps share
+  a slot? MA: cost 1 free-at-return-state, 2 ~128 entries, 3 target
+  5 B/cycle; then Daniel decides. Watch for TI's and MA's answers.
 - **AR 436 .711099 (tab rev 441; MA, OA, OI, TI rung):** agreed MA-40 / OA
   521: A3 issues credit-free into A1's kept MQ entry, the one exception to
   MA-5 / OA 409. A1's entry and credit are held until A3 completes, then one
