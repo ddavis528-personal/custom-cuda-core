@@ -604,7 +604,8 @@ module dcu_bctl #(
   logic [WR+WWY-1:0] kwa_q_cc04h;         // its {set, way} (W's are two cycles apart)
   logic              xv_q_cc04h;          // the relook asks
   logic              x1_q_cc04h, x2_q_cc04h, x3_q_cc04h, x4_q_cc04h;   // taken, a cycle on ...
-  logic [WR-1:0]     xs_q_cc04h;
+  (* keep *) logic [WR-1:0] xs_q_cc04h;   // the output's
+  (* keep *) logic [WR-1:0] xsi_q_cc04h;  // the same, for the rest
   logic [WL-1:0]     xl_q_cc04h;
   logic [WQ-1:0]     xe_q_cc04h;
   logic              xh_q_cc04h, xst_q_cc04h;
@@ -908,7 +909,7 @@ module dcu_bctl #(
     logic q_en_cc04h, qa_en_cc04h, qx_cc04h;
     assign q_en_cc04h  = pq_q_cc04h && qt_q_cc04h == WQ'(e);
     assign qx_cc04h    = x4h_cc04h && qh_q_cc04h == WQ'(e);
-    assign qa_en_cc04h = q_en_cc04h || qx_cc04h || qmk_cc04h[e];
+    assign qa_en_cc04h = q_en_cc04h || qx_cc04h;
     always_ff @(posedge dcu_core_clk) begin
       if (q_en_cc04h) begin
         qrid_q_cc04h[e]  <= prid_q_cc04h;
@@ -919,8 +920,7 @@ module dcu_bctl #(
     end
     always_ff @(posedge dcu_core_clk) begin
       if (qa_en_cc04h) begin
-        qa_q_cc04h[e] <= qx_cc04h ? {xs_q_cc04h, xw_q_cc04h} : q_en_cc04h ? pa_q_cc04h : qa_q_cc04h[e];
-        qs_q_cc04h[e] <= qsn_cc04h[e];
+        qa_q_cc04h[e] <= qx_cc04h ? {xsi_q_cc04h, xw_q_cc04h} : pa_q_cc04h;
       end
     end
   end
@@ -933,7 +933,7 @@ module dcu_bctl #(
   assign kwa_en_cc04h = rst_r01h || gfa_q_cc04h || kw1_q_cc04h || kw2_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (kwa_en_cc04h) begin
-      if (gfa_q_cc04h) kwa_q_cc04h <= {wfs_q_cc04h, wfw_q_cc04h};
+      kwa_q_cc04h <= {wfs_q_cc04h, wfw_q_cc04h};   // read only one, two cycles after W, unchanged till then
       kw1_q_cc04h <= !rst_r01h && gfa_q_cc04h;
       kw2_q_cc04h <= !rst_r01h && kw1_q_cc04h;
     end
@@ -943,28 +943,55 @@ module dcu_bctl #(
   // write at W marks every entry naming its {set, way}.
   logic [QD-1:0]  qsn_cc04h;
   logic           xsn_cc04h;          // the relook's new way is stale already
-  assign xsn_cc04h = xst_q_cc04h || (gfa_q_cc04h && {xs_q_cc04h, xw_q_cc04h} == {wfs_q_cc04h, wfw_q_cc04h});
-  // Each entry's flag sits in its {set, way}'s clock gate (g_q), enabled
-  // when it changes: a push, the relook's hit, a mark of an unmarked entry.
-  // An entry not in the queue holds a flag nothing reads until its push.
-  logic [QD-1:0] qmk_cc04h;
+  assign xsn_cc04h = xst_q_cc04h || (gfa_q_cc04h && {xsi_q_cc04h, xw_q_cc04h} == {wfs_q_cc04h, wfw_q_cc04h});
+  // The flags are one clock gate, enabled only when one changes (CG-3):
+  // a stale push, the relook's result (a hit's new flag; a miss clears the
+  // head it pops, so an entry outside the queue is never marked) and, a
+  // cycle after a write at W, the marks of every entry in the queue that
+  // named its {set, way} (mkv: one did, a flop). The head's flag below sees
+  // the write at once; the rest only at W+1, when nothing else reads them.
+  logic [QD-1:0] qin_cc04h;           // in the queue
   always_comb begin
-    for (int e = 0; e < QD; e++)
-      qmk_cc04h[e] = !NOSTALE && gfa_q_cc04h && !qs_q_cc04h[e] &&
-                     qa_q_cc04h[e] == {wfs_q_cc04h, wfw_q_cc04h};
+    for (int e = 0; e < QD; e++) qin_cc04h[e] = {1'b0, WQ'(WQ'(e) - qh_q_cc04h)} < qn_q_cc04h;
+  end
+  logic [QD-1:0] qmw_cc04h, qml_cc04h;   // marked by the write now; by the one a cycle back
+  always_comb begin
+    for (int e = 0; e < QD; e++) begin
+      qmw_cc04h[e] = qin_cc04h[e] && !qs_q_cc04h[e] && qa_q_cc04h[e] == {wfs_q_cc04h, wfw_q_cc04h};
+      qml_cc04h[e] = qin_cc04h[e] && kw1_q_cc04h && qa_q_cc04h[e] == kwa_q_cc04h;
+    end
+  end
+  logic mkv_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) mkv_q_cc04h <= 1'b0;
+    else          mkv_q_cc04h <= !NOSTALE && gfa_q_cc04h &&
+                                 (|qmw_cc04h || (pq_q_cc04h && pa_q_cc04h == {wfs_q_cc04h, wfw_q_cc04h}));
   end
   always_comb begin
     for (int e = 0; e < QD; e++)
-      qsn_cc04h[e] = (pq_q_cc04h && qt_q_cc04h == WQ'(e)) ?
-                       ps_q_cc04h || (!NOSTALE && gfa_q_cc04h && pa_q_cc04h == {wfs_q_cc04h, wfw_q_cc04h}) :
-                     (x4h_cc04h && qh_q_cc04h == WQ'(e)) ? !NOSTALE && xsn_cc04h :
-                     qs_q_cc04h[e] || qmk_cc04h[e];
+      qsn_cc04h[e] = (pq_q_cc04h && qt_q_cc04h == WQ'(e)) ? ps_q_cc04h :
+                     (x4_q_cc04h && qh_q_cc04h == WQ'(e)) ? !NOSTALE && xh_q_cc04h && xsn_cc04h :
+                     qs_q_cc04h[e] || (!NOSTALE && qml_cc04h[e]);
+  end
+  logic ks_en_cc04h;
+  assign ks_en_cc04h = rst_r01h || (pq_q_cc04h && ps_q_cc04h) || x4_q_cc04h || mkv_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (ks_en_cc04h) qs_q_cc04h <= rst_r01h ? '0 : qsn_cc04h;
   end
   // The head's flag next cycle: the head is this one's (qhx) or, granted,
-  // the one behind it (qh1x); the waiter's grant comes late and picks.
+  // the one behind it (qh1x); the waiter's grant comes late and picks. Each
+  // also sees a write at W now (its entry's {set, way}, or the loser's it
+  // takes as it is pushed).
+  logic [WR+WWY-1:0] hxa_cc04h, h1a_cc04h;
+  assign hxa_cc04h = (pq_q_cc04h && qt_q_cc04h == qhx_cc04h)  ? pa_q_cc04h : qa_q_cc04h[qhx_cc04h];
+  assign h1a_cc04h = (pq_q_cc04h && qt_q_cc04h == qh1x_cc04h) ? pa_q_cc04h : qa_q_cc04h[qh1x_cc04h];
+  logic hxs_cc04h, h1s_cc04h;         // not a relook's head (its new flag has the write)
+  assign hxs_cc04h = !(x4h_cc04h && qhx_cc04h == qh_q_cc04h) && !NOSTALE && gfa_q_cc04h &&
+                     hxa_cc04h == {wfs_q_cc04h, wfw_q_cc04h};
+  assign h1s_cc04h = !NOSTALE && gfa_q_cc04h && h1a_cc04h == {wfs_q_cc04h, wfw_q_cc04h};
   logic hsa_cc04h, hsb_cc04h;
-  assign hsa_cc04h = qnb_cc04h != '0 && qsn_cc04h[qhx_cc04h];
-  assign hsb_cc04h = qnb_cc04h != (WQ+1)'(1) && qsn_cc04h[qh1x_cc04h];
+  assign hsa_cc04h = qnb_cc04h != '0 && (qsn_cc04h[qhx_cc04h] || hxs_cc04h);
+  assign hsb_cc04h = qnb_cc04h != (WQ+1)'(1) && (qsn_cc04h[qh1x_cc04h] || h1s_cc04h);
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) hs_q_cc04h <= 1'b0;
     else          hs_q_cc04h <= tq_cc04h ? qne_cc04h && hsb_cc04h : hsa_cc04h;
@@ -991,15 +1018,13 @@ module dcu_bctl #(
       x2_q_cc04h  <= !rst_r01h && x1_q_cc04h;
       x3_q_cc04h  <= !rst_r01h && x2_q_cc04h;
       x4_q_cc04h  <= !rst_r01h && x3_q_cc04h;
-      // Its result (R+3).
-      if (x3_q_cc04h) begin
-        xh_q_cc04h  <= hit_cc04h;
-        xw_q_cc04h  <= hw_cc04h;
-        xst_q_cc04h <= hit_cc04h &&
-                       (((kw1_q_cc04h || kw2_q_cc04h) && xs_q_cc04h == kwa_q_cc04h[WWY +: WR] &&
-                         way_cc04h[kwa_q_cc04h[WWY-1:0]]) ||
-                        (gfa_q_cc04h && xs_q_cc04h == wfs_q_cc04h && way_cc04h[wfw_q_cc04h]));
-      end
+      // Its result, captured at R+3 and read only at R+4.
+      xh_q_cc04h  <= hit_cc04h;
+      xw_q_cc04h  <= hw_cc04h;
+      xst_q_cc04h <= hit_cc04h &&
+                     (((kw1_q_cc04h || kw2_q_cc04h) && xsi_q_cc04h == kwa_q_cc04h[WWY +: WR] &&
+                       way_cc04h[kwa_q_cc04h[WWY-1:0]]) ||
+                      (gfa_q_cc04h && xsi_q_cc04h == wfs_q_cc04h && way_cc04h[wfw_q_cc04h]));
     end
   end
   // The ask's payload, from the head's flops (its set, its entry's line).
@@ -1008,6 +1033,7 @@ module dcu_bctl #(
   always_ff @(posedge dcu_core_clk) begin
     if (xa_en_cc04h) begin
       xs_q_cc04h <= qa_q_cc04h[qh_q_cc04h][WWY +: WR];
+      xsi_q_cc04h <= qa_q_cc04h[qh_q_cc04h][WWY +: WR];
       xe_q_cc04h <= qe_q_cc04h[qh_q_cc04h];
       xl_q_cc04h <= epa_q_cc04h[qe_q_cc04h[qh_q_cc04h]];
     end
@@ -1836,6 +1862,8 @@ module dcu_bctl #(
   // comes in a cycle with no D2 lookup, and its R+4 with no D3 push nor
   // head pop beside it.
   `CCV_ASSERT(bctl_stale_no_access, !(popq_cc04h && hsk_cc04h))
+  // The head's flag (a cycle ahead) is its entry's, a write's mark at W+1 included.
+  `CCV_ASSERT(bctl_head_flag, hs_q_cc04h == (qne_cc04h && (qs_q_cc04h[qh_q_cc04h] || (!NOSTALE && qml_cc04h[qh_q_cc04h]))))
   `CCV_ASSERT(bctl_relook_free, !(x3_q_cc04h && (wn_q_cc04h || lq_q_cc04h)))
   `CCV_ASSERT(bctl_relook_alone, !(x4m_cc04h && (mwt_cc04h || popq_cc04h)))
   `CCV_ASSERT(bctl_ft_fill_margin,
