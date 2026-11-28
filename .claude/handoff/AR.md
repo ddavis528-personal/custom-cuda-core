@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 437, TI 609, OA 518, OI 439, IS 201,
+- **Bookmarks** (revs read through): AR 437, TI 610, OA 518, OI 439, IS 201,
   RA 164, RI 101, CP 160, MA 233, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,6 +119,13 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **TI-614 (rev 610, DA 11-28; AR in Needs, nothing owed):** MACRO-4: every
+  macro clk pin from a coded array gate (ccv_common_array_cg, DCGE 50%);
+  macro wrappers get scan shadow and injection flops (gated on scan_en), so
+  rdata pays one 2:1 mux: +1 NGD on every macro read path. Only dcu_btag uses
+  a macro today (MA/DI). Apply both when writing AR's array specs (FET
+  I-cache/ITLB, RAU RF banks, SPM, LANE, MLC) and on TI's landing row.
+  Bookmark TI 610.
 - **Sweep 2026-11-28 (Saturday):** register nothing for AR. OA 518 split the
   gtw32 deadlock from OA 504 (closes at THRESHOLD_MLC 50); OI-235: the CHECK
   precedes the rcu_map failure in all 14 logs; OI-236: OI reruns after
