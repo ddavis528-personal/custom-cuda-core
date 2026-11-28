@@ -23,6 +23,13 @@
 // pick, from its own flop of the pick). A lookup that misses the TLB comes
 // back on tx (its page goes to the walker from miu_tlb); one A2 drops comes
 // back through miu_a2's drop. Either way the requester raises it again.
+// Kinds (miu_kind_pkg, MI-55; the requester's codes, the walker's all ones):
+//   0 K_LATER a memop's later pass   1 K_FILL  a window fill
+//   2 K_DRAIN a store's drain        3 K_RMW   a st.pred drain's RMW
+//   4 K_ATOM1 an atomic's A1         5 K_ATOM3 an atomic's A3
+//   6 unused                         7 K_WALK  the walker's read
+// No fault check on a pass: every execute fault is decided at A2 and A3 on
+// the memop's VAs, before it enters the MQ (MI-55).
 // The walker's read (wv, then a cycle on its PA line and fold) skips the
 // TLB; the walker sends one only while wb is low.
 //
@@ -140,7 +147,7 @@ module miu_pass #(
   end
   wire rst_r01h = !rst_cr01h_n;
 
-  localparam logic [KW-1:0] KWALK = {KW{1'b1}}; // the walker's kind
+  localparam logic [KW-1:0] KWALK = miu_kind_pkg::K_WALK; // the walker's kind
 
   // The page offset's tag bits, PA[15:TL], folded as miu_a2's lofold (MA-35).
   function automatic logic [FW-1:0] lofold(input logic [OW-1:0] off);

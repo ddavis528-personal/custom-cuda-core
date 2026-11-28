@@ -33,7 +33,7 @@ case "$unit" in
   miu_rcap)
     vl miu_rcap "" "" "$PWD/rtl/miu/miu_rcap.sv" "$PWD/test/miu/rcap_tb.cpp" ;;
   miu_pass)
-    vl miu_pass "--trace-max-width 16384" "" "$PWD/rtl/miu/miu_pass.sv" "$PWD/test/miu/pass_tb.cpp" ;;
+    vl miu_pass "--trace-max-width 16384" "" "$PWD/rtl/miu/miu_kind_pkg.sv" "$PWD/rtl/miu/miu_pass.sv" "$PWD/test/miu/pass_tb.cpp" ;;
   miu_hitq)
     vl miu_hitq "" "" "$PWD/rtl/miu/miu_hitq.sv" "$PWD/test/miu/hitq_tb.cpp" ;;
   miu_lead)

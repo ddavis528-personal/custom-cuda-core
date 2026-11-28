@@ -118,6 +118,7 @@ struct Bench {
   // Coverage.
   unsigned cov_g = 0, cov_f = 0, cov_d = 0, cov_full = 0, cov_wwait = 0, cov_own = 0, cov_gate = 0,
            cov_two = 0, cov_q = 0, cov_tx = 0, cov_take = 0, cov_walk = 0, cov_race = 0;
+  unsigned cov_occ[kNS + 1] = {};
 
   Bench(const char *vcd_path, std::string c) : ctl(std::move(c)) {
     ctx = std::make_unique<VerilatedContext>();
@@ -235,6 +236,7 @@ struct Bench {
     if (o.pgq && !n.q.empty()) n.q.pop_front();
     n.ni = o.ni + o.pv - o.pgq;
     cov_q += o.ni == kNS;
+    ++cov_occ[o.ni < kNS ? o.ni : kNS];   // the pick queue's occupancy (MI-55: slice 3 prices a second loop from it)
     if (o.pgq || o.tx) {
       n.tx = o.pgq && !in.ph;
       n.te = head.e;
@@ -437,7 +439,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     for (unsigned s = 0; s < kNS; ++s) { pme[s] = nme[s]; nme[s] = cme[s]; }
   }
   if (rnd && (!b.cov_g || !b.cov_f || !b.cov_d || !b.cov_full || !b.cov_wwait || !b.cov_own || !b.cov_gate ||
-              !b.cov_two || !b.cov_q || !b.cov_tx || !b.cov_take || !b.cov_walk || ends + kNS * 2 < picks)) {
+              !b.cov_two || !b.cov_q || !b.cov_occ[0] || !b.cov_occ[kNS] || !b.cov_tx || !b.cov_take || !b.cov_walk || ends + kNS * 2 < picks)) {
     std::fprintf(stderr, "pass: coverage: fired %u fill %u drain %u full %u walker waits %u owned %u gated %u "
                  "two loads %u queue full %u misses %u takes %u walker reads %u; picks %llu ended %llu\n",
                  b.cov_g, b.cov_f, b.cov_d, b.cov_full, b.cov_wwait, b.cov_own, b.cov_gate, b.cov_two, b.cov_q,
@@ -453,6 +455,11 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
                 "queue full %u misses %u takes %u walker reads %u; picks %llu ended %llu\n",
                 b.cov_g, b.cov_f, b.cov_d, b.cov_full, b.cov_wwait, b.cov_own, b.cov_gate, b.cov_two, b.cov_q,
                 b.cov_tx, b.cov_take, b.cov_walk, (unsigned long long)picks, (unsigned long long)ends);
+  if (rnd && ctl.empty()) {
+    std::printf("pass: pick queue occupancy (cycles at 0..%u):", kNS);
+    for (unsigned i = 0; i <= kNS; ++i) std::printf(" %u", b.cov_occ[i]);
+    std::printf("\n");
+  }
   return b.fails ? 1 : 0;
 }
 

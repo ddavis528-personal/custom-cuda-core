@@ -169,6 +169,7 @@
    "module": "miu_pass",
    "files": [
     "rtl/generated/ccv_params_pkg.sv",
+    "rtl/miu/miu_kind_pkg.sv",
     "rtl/miu/miu_pass.sv"
    ],
    "params": {},
