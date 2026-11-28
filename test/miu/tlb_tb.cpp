@@ -383,7 +383,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       for (const Ent &e : b.m.te)
         if (e.v && e.vpn == in.fvpn) { in.fvpn = 0x2000u + g.below(1u << 20); break; }
     b.step(in);
-    cr += b.m.pgo;
+    // miu_pass sees the TLB's own grant: a control that diverges the model
+    // must not overflow the pass queue (pq_room) before its mismatches count.
+    cr += b.dut->pg_cm09h;
     prev = in;
     cur = in;
   }

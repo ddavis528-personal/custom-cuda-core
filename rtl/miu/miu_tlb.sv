@@ -208,7 +208,8 @@ module miu_tlb #(
   logic [NS-1:0] sg_q_cm09h;                 // its slot
   logic [VW-1:0] sv_q_cm09h;                 // its VPN
   logic          ra_q_cm10h;                 // a refill was compared
-  logic          rh_q_cm10h;                 // and hit
+  (* keep *) logic rh_q_cm10h;               // and hit (rho the pass output's copy)
+  (* keep *) logic rho_q_cm10h;
   logic [NS-1:0] rs_q_cm10h;                 // its slot
   (* keep *) logic [VW-1:0] rv_q_cm10h;      // the VPN, into the L0
   logic [NS-1:0] wl_q_cm11h;                 // the slot an L0 write went to last cycle
@@ -340,6 +341,7 @@ module miu_tlb #(
   always_ff @(posedge miu_core_clk) begin
     if (rp_en_cm09h) begin
       rh_q_cm10h  <= |m_cm09h;
+      rho_q_cm10h <= |m_cm09h;
       rs_q_cm10h  <= sg_q_cm09h;
       rp_q_cm10h  <= p_cm09h;
       rf_q_cm10h  <= f_cm09h;
@@ -350,9 +352,10 @@ module miu_tlb #(
   end
   assign tm_cm10h  = tmo_q_cm10h;
   // The pass's result: A3's result flops, read here only by the L0 writes
-  // (PPN and fold straight to their flops, the hit through a few gates to
-  // their enables), well inside the outputs' budgets, so no copies.
-  assign ph_cm10h = rh_q_cm10h;
+  // (PPN and fold straight to their flops, well inside the outputs'
+  // budgets, so no copies). The hit reaches the L0's enables 12.3 NGD on,
+  // over ph's 12, so ph has its own copy.
+  assign ph_cm10h = rho_q_cm10h;
   assign pp_cm10h = rp_q_cm10h;
   assign pf_cm10h = rf_q_cm10h;
 
