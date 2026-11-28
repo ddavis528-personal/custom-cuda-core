@@ -34,7 +34,7 @@ std::string Config::apply(const std::string &spec) {
       {"lat_l1_cmpl", &lat_l1_cmpl}, {"cmpl_wake_delay", &cmpl_wake_delay}, {"payload_stages", &payload_stages}, {"rename_stages", &rename_stages}, {"branch_ends_group", &branch_ends_group}, {"rename_one_warp", &rename_one_warp}, {"demote_fallback", &demote_fallback},
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
-      {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"share_return", &share_return},
+      {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
       {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
@@ -2826,7 +2826,12 @@ void Core::control() {
     if (landed) sl.landed |= 1u << si;
     // exited (OA's rev 149): the exit retired, nothing held in the ROB, a
     // deferred free included, so no memop is out at MIU either.
-    if (s.st == WarpState::kActive && s.exit_retired && !s.exited_sent && !held) {
+    // OA 520: no exited while the first-fault register is full, so the
+    // context cannot end with its fault still on the way to CRU.
+    const bool fault_full = cfg_.fault_one_reg && fault_reg_;
+    if (s.st == WarpState::kActive && s.exit_retired && !s.exited_sent && !held &&
+        (!fault_full || cfg_.inject_fault_stale_exit)) {
+      if (fault_full) err("OA 520: exited raised while the first-fault register is full");
       Status x;
       x.warp = s.warp;
       x.retired_since_restore = s.retired_since_restore;
@@ -3026,7 +3031,15 @@ void Core::retire() {
         if (r.at_miu && (!s.fa_valid || s.fa_idx != s.head || s.fa_addr != r.fault_addr))
           err("V-74: the fault-address register does not hold rob tag %u's address", tagOf(si, s.head));
         roblog_.fault.push_back({si, s.head, r.fault_cause, r.u.pc, r.fault_lanes, f.address});
-        act([this, st, f] { out.status.push_back(st); out.faults.push_back(f); });
+        // OA 520: one first-fault register. A fault taken while it is full
+        // stops its warp and reaches RAU as fault_taken, but not CRU.
+        const bool report = !cfg_.fault_one_reg || !fault_reg_;
+        if (cfg_.fault_one_reg) fault_reg_ = true;
+        if (!report) count("fault.not_reported");
+        act([this, st, f, report] {
+          out.status.push_back(st);
+          if (report) out.faults.push_back(f);
+        });
         count("fault");
         ev("fault", s.warp, r.fault_cause, r.u.pc, r.u.tid);
         break;

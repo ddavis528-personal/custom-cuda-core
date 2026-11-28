@@ -743,6 +743,17 @@ struct Config {
   /// before (ooe_rob_w's hrf), keeping it off the retire window's cones; 1
   /// at the window's port 0; 0 on any port.
   unsigned fault_head_only = 2;
+  /// OA 520 (OI-241 (A)): the cru_fault sender is one first-fault register,
+  /// not a record per slot. It takes a fault while empty (the lowest slot
+  /// when several retire in a cycle) and empties on its send (faultSent);
+  /// a fault taken while it is full is not reported to CRU, whose record
+  /// keeps a context's first fault anyway, and fault_taken to RAU is sent
+  /// as before. No exited is raised while it is full. 0: every fault
+  /// is reported, as before.
+  unsigned fault_one_reg = 1;
+  /// OA 520's control (cru-fault-stale): exited is raised while the
+  /// first-fault register is full.
+  bool inject_fault_stale_exit = false;
   /// AR-24 (c)'s control: a commit_width sibling commits nothing, so its
   /// register keeps its old width (the model before this).
   bool inject_sibling_uncommitted = false;
@@ -1481,6 +1492,9 @@ public:
   void memopCredits(const std::array<unsigned, 4> &c) { mcred_ = c; mcred_set_ = true; }
   void barRelease(uint32_t warp_mask);
   void kill(uint32_t warp_mask, unsigned epoch);
+  /// OA 520: the block sent the first-fault register's record to CRU.
+  void faultSent() { fault_reg_ = false; }
+  bool faultHeld() const { return fault_reg_; }
 
   /// One clock.
   void cycle(uint64_t now);
@@ -1841,6 +1855,7 @@ private:
   void namePressureStats();
 
   Config cfg_;
+  bool fault_reg_ = false;   ///< OA 520: the first-fault register is full
   uint64_t now_ = 0;
   std::vector<Slot> slot_;
   std::array<int, kWarpIds> slot_of_;

@@ -303,6 +303,7 @@ struct Env {
   // contract knobs
   unsigned fetch_delay = 3;          ///< FET to OOE, so stale uops are in flight
   unsigned miss_pct = 0;             ///< loads that miss L1
+  bool hold_fault = false;           ///< OA 520: CRU's end gives no credit, so the first-fault register stays full
   bool nohit = false;                ///< OA 410: MIU sends a no-hit hint for each L1 miss
   /// Issue to the no-hit's payload landing (CCV_LAT_L1_NOHIT; AR 353).
   unsigned nohit_lat = ccv::prov::kLatL1Nohit;
@@ -1392,6 +1393,9 @@ struct Env {
     for (const Memop &m : o.memops) ctaCheck("a memop", m.warp, m.cta_slot);
     for (const Bar &b : o.bars) ctaCheck("a barrier", b.warp, b.cta_slot);
     for (const Fault &f : o.faults) ctaCheck("a fault", f.warp, f.cta_slot);
+    // OA 520: CRU's end takes the first-fault register's record at once,
+    // unless a test holds it (no credit).
+    if (!o.faults.empty() && !hold_fault) core.faultSent();
     for (const Retired &r : core.retired) {
       Warp *x = warpOf(r.warp);
       x->retired.push_back(r.tid);
@@ -2885,6 +2889,68 @@ void testReleaseDrop() {
   std::printf("  %-24s %s\n", "control keep-released-uops", held ? "MISSED" : "caught");
   g_test = "release drops the warp's queued uops (RI-12) (control)";
   EXPECT(!held, "uops kept past the release should fail the release's check");
+}
+
+/// OA 520 (OI-241 (A)): the cru_fault sender is one first-fault register.
+/// Warps 0 and 1 fault at dispatch (F-WIDTH) while CRU's end gives no
+/// credit, so the register stays full: CRU hears of the first fault only,
+/// RAU of both (fault_taken). Warp 2 exits meanwhile, and its exited waits
+/// until the register empties. The control (cru-fault-stale) raises exited
+/// while it is full, which the model's own check must catch.
+bool faultOneReg(bool control) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.inject_fault_stale_exit = control;
+  Env e(c);
+  e.keep_log = true;
+  e.hold_fault = true;
+  std::vector<Op> pf;
+  Op w; w.k = kChw; w.dst = 4; w.chw = 3; pf.push_back(w);
+  Op ld; ld.k = kLoad; ld.dst = 4; ld.nsrc = 1; ld.src[0] = 6; pf.push_back(ld);
+  Op ex; ex.k = kExit; pf.push_back(ex);
+  std::vector<Op> pe;
+  Op a; a.k = kLane; a.dst = 7; a.src[0] = 1; a.nsrc = 1; pe.push_back(a);
+  pe.push_back(ex);
+  e.launch(0, 0, pf);
+  e.launch(1, 1, pf);
+  e.launch(2, 2, pe);
+  unsigned reported = 0, first_warp = 99, taken = 0, exited_held = 0, exited_after = 0;
+  g_quiet = control;
+  for (unsigned k = 0; k != 200; ++k) {
+    e.step();
+    for (const Fault &f : e.log.back().faults) { if (!reported) first_warp = f.warp; ++reported; }
+    for (const Status &st : e.log.back().status) {
+      taken += st.fault_taken;
+      exited_held += st.exited && st.warp == 2;
+    }
+  }
+  e.hold_fault = false;
+  e.core.faultSent();
+  for (unsigned k = 0; k != 60; ++k) {
+    e.step();
+    for (const Fault &f : e.log.back().faults) { (void)f; ++reported; }
+    for (const Status &st : e.log.back().status) exited_after += st.exited && st.warp == 2;
+  }
+  g_quiet = false;
+  const bool ok = reported == 1 && taken == 2 && exited_held == 0 && exited_after == 1 && e.errors.empty();
+  if (!control) {
+    g_test = "first-fault register";
+    EXPECT(reported == 1, "%u faults reported to CRU, want the first only", reported);
+    EXPECT(first_warp == 0, "CRU's record is warp %u's, want warp 0's (the first to fault)", first_warp);
+    EXPECT(taken == 2, "%u fault_taken reports, want both warps'", taken);
+    EXPECT(exited_held == 0, "warp 2's exited raised %u times while the register was full", exited_held);
+    EXPECT(exited_after == 1, "warp 2's exited raised %u times once the register emptied", exited_after);
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  }
+  return ok;
+}
+
+void testFaultOneReg() {
+  faultOneReg(false);
+  const bool held = faultOneReg(true);
+  std::printf("  %-24s %s\n", "control cru-fault-stale", held ? "MISSED" : "caught");
+  g_test = "first-fault register (control)";
+  EXPECT(!held, "an exited raised while the first-fault register is full should be caught");
 }
 
 void testCtaSlot() {
@@ -6798,6 +6864,7 @@ int main(int argc, char **argv) {
   testParkedLayout();
   testFinalExit();
   testCtaSlot();
+  testFaultOneReg();
   testReleaseDrop();
   testLaneCtx();
   testCallLink();
