@@ -1,0 +1,459 @@
+//===-- miu_pass.sv - MIU passes: every MQ-sourced lookup, picked and translated --===//
+//
+// Spec: MA's ruling on MI-52 (MA rev 224; slice 2's launch, the MIU tab's
+//       partition row to follow with slice 2's notice): a module, one
+//       instance, that picks and readies every MQ-sourced lookup (a load's
+//       later passes, window fills, the drain, st.pred's read-merge-write
+//       and an atomic's A1/A3 among them, and the walker's reads), looks the
+//       line's page up in the 32-entry TLB (its one port, round robin with
+//       the L0 refills: miu_tlb) before it offers it, and flops a candidate
+//       for each lookup slot at H-1: valid, PA line, set index, bank,
+//       pa_fold, kind and MQ entry.
+//
+// The order (MI-52 (1)): the walker, then a drain whose N_drain guard has
+// fired, then window fills and later passes, oldest MQ entry first, then
+// the other drains, oldest first. Any change is a measured MA row.
+//
+// What asks (the requester, the MQ's line state in slice 2, MI's): per MQ
+// entry, a level in one of three classes (rg the fired drain, rf a fill or
+// later pass, rd another drain), the line to look up (va: VA[47:7]) and the
+// lookup's kind. A level stays up until this module names the entry in pe;
+// the requester lowers it by its next edge, and holds the entry's va and
+// kind for that one cycle more (this module reads them a cycle after the
+// pick, from its own flop of the pick). A lookup that misses the TLB comes
+// back on tx (its page goes to the walker from miu_tlb); one A2 drops comes
+// back through miu_a2's drop. Either way the requester raises it again.
+// The walker's read (wv, then a cycle on its PA line and fold) skips the
+// TLB; the walker sends one only while wb is low.
+//
+// The age order: a bit for each pair of MQ entries, i < j, set while i is
+// older (an allocation is younger than every entry, and among one cycle's
+// allocations the lower arrival slot is older). miu_mq's allocations
+// (me, under this module's flop of the memop's valid) write it; a free
+// writes nothing, since an entry asks only while it holds a memop. 780
+// flops at 40 entries.
+//
+// Credits and room: a pick reserves a candidate register, so a TLB result
+// always finds one, and spends one of miu_tlb's NS pass-queue entries; both
+// return with the result (pg, miu_tlb's grant, flopped here, is the lead of
+// its result). A pick waits while the reserved and the held candidates
+// fill the NS registers, and while the walker's read is staged (the walker
+// first): it loads when a register is free beyond those reserved.
+//
+// A candidate on register k is offered to lookup slot k, and slot k takes
+// it (miu_lead's flop-selected 2:1, MI-52 (1)) when no first pass owns k
+// this cycle by footprint (own, miu_pair's flops) and A1's credit gate on
+// the candidate's bank passes (used[b] ? ge2[b] : ge1[b], as a first pass;
+// the pass spends its bank's entry credit through miu_cred). Taken, it
+// leaves; held (pass_slot_busy), it stays. The set index and the bank are
+// the PA line's bits [8:0] and [2:0] (PA[15:7], PA[9:7]: page offset, AR
+// 362, AR 364), sent as such, with no flops of their own. pa_fold is the
+// TLB entry's fold of the PPN with the page offset's tag bits PA[15:TL]
+// folded in (MA-35, as miu_a2's lofold), the walker's from the walker.
+//
+// Stages (tags _cmNNh), this module's own count: the inputs at 01, every
+// register of the state (the age order, the pick, the credits, the queue
+// of lookups at the TLB, the walker's stage and the candidates) one stage,
+// 02, as dcu_mshr's state is (CCV-L23's own-stage state), and the TLB's VPN
+// and the requester's answers at 03. miu_tlb counts its pass port from its
+// own lead: pv (here 02) is its pl_cm06h, vq (03) its pvpn_cm07h, its
+// grant pg_cm09h is pg_cm01h here and its result ph/pp/pf_cm10h are
+// ph/pp/pf_cm01h here, the cycle after pg_q_cm02h.
+//
+// Inputs are other modules' flops (arrival 0), and every enable comes from
+// this module's own flops (CG-5): the memop's valid, the requests' any, the
+// grant and the walker's lead are flopped first. Every output comes straight
+// from a flop; a register read inside as well as out has a (* keep *) copy.
+//
+// The reference is test/miu/pass_tb.cpp's value model (the MIU model's
+// later passes run on idle slots from a translation made at the memop's
+// start; slice 2's model change to MI-52's order and TLB port is MI's).
+//===----------------------------------------------------------------------===//
+`include "ccv_assert.svh"
+`define CCV_CLK miu_core_clk
+`define CCV_RST rst_r01h
+module miu_pass #(
+  parameter  int NS = ccv_params_pkg::CCV_MIU_PIPES,                                   // lookup slots, 4
+  parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS, // MQ entries, 40
+  parameter  int NB = ccv_params_pkg::CCV_DCU_BANKS,                                   // banks, 8
+  parameter  int VW = 32,                                                              // VPN, VA[47:16]
+  parameter  int PW = 32,                                                              // PPN, PA[47:16]
+  parameter  int FW = ccv_prov_pkg::CCV_W_PA_FOLD,                                     // pa_fold, 4
+  parameter  int DS = ccv_prov_pkg::CCV_DCU_SETS,                                      // L1 sets, 512
+  parameter  int KW = 3,                                                               // a lookup's kind
+  localparam int OW = 16 - $clog2(ccv_prov_pkg::CCV_P_LINE_BYTES),                     // line in page, PA[15:7]
+  localparam int TL = $clog2(ccv_prov_pkg::CCV_P_LINE_BYTES) + $clog2(DS),             // the tag's low bit
+  localparam int LW = PW + OW,                                                         // a PA line, PA[47:7]
+  localparam int AW = VW + OW,                                                         // a VA line, VA[47:7]
+  localparam int EW = $clog2(NE),
+  localparam int SB = (NS > 1) ? $clog2(NS) : 1,
+  localparam int BW = (NB > 1) ? $clog2(NB) : 1,
+  localparam int CW = $clog2(NS + 1),
+  localparam int NP = NE * (NE - 1) / 2                                                // age pairs
+) (  // NS a power of two: the queue's pointers wrap by their width
+  input  logic               miu_core_clk,
+  input  logic               rst_n,
+  // ---- miu_mq's allocations: the age order -------------------------------
+  input  logic [NS-1:0]      mv_cm00h,      // a memop on arrival slot j (the lead)
+  input  logic [NS*EW-1:0]   me_cm01h,      // its entry, slot j's at [j*EW +: EW]
+  // ---- the requests, by MQ entry (the requester's flops) -----------------
+  input  logic [NE-1:0]      rg_cm01h,      // a drain whose N_drain guard fired
+  input  logic [NE-1:0]      rf_cm01h,      // a window fill or a later pass
+  input  logic [NE-1:0]      rd_cm01h,      // another drain
+  input  logic [NE*AW-1:0]   va_cm01h,      // entry e's line at [e*AW +: AW]: {VPN, PA[15:7]}
+  input  logic [NE*KW-1:0]   kd_cm01h,      // entry e's kind at [e*KW +: KW]
+  // ---- the walker's read: no TLB -----------------------------------------
+  input  logic               wv_cm00h,      // the lead
+  input  logic [LW-1:0]      wpa_cm01h,     // its PA line
+  input  logic [FW-1:0]      wf_cm01h,      // its fold (the walker's, of the PPN)
+  // ---- miu_tlb's pass port ------------------------------------------------
+  input  logic               pg_cm01h,      // a pass granted (its result a cycle on)
+  input  logic               ph_cm01h,      // the result: hit,
+  input  logic [PW-1:0]      pp_cm01h,      //   PPN
+  input  logic [FW-1:0]      pf_cm01h,      //   and fold of the PPN
+  // ---- A1, to take a candidate --------------------------------------------
+  input  logic [NS-1:0]      own_cm01h,     // a first pass owns slot k (miu_pair's flops)
+  input  logic [NB-1:0]      ge1_cm01h,     // miu_cred's gate
+  input  logic [NB-1:0]      ge2_cm01h,
+  input  logic [NB-1:0]      used_cm01h,    // miu_lead's flop of last cycle's launches
+  // ---- out: to miu_tlb ----------------------------------------------------
+  output logic               pv_cm02h,      // a pick (miu_tlb's lead)
+  output logic [VW-1:0]      vq_cm03h,      // its VPN, a cycle on
+  // ---- out: to the requester ---------------------------------------------
+  output logic               pk_cm02h,      // an entry picked
+  output logic [EW-1:0]      pe_cm02h,      //   which
+  output logic               tx_cm03h,      // a pick missed the TLB
+  output logic [EW-1:0]      te_cm03h,      //   which entry
+  output logic               wb_cm02h,      // the walker's read is staged
+  // ---- out: the candidates, one a lookup slot (miu_lead, miu_a2) ---------
+  output logic [NS-1:0]      cv_cm02h,
+  output logic [NS*LW-1:0]   ca_cm02h,      // PA line: set index [8:0], bank [BW-1:0]
+  output logic [NS*FW-1:0]   cf_cm02h,
+  output logic [NS*KW-1:0]   ck_cm02h,
+  output logic [NS*EW-1:0]   ce_cm02h
+);
+
+  // rst_n flopped before any use (RST-1), inverted after the flop.
+  logic rst_cr01h_n;
+  always_ff @(posedge miu_core_clk) begin
+    rst_cr01h_n <= rst_n;
+  end
+  wire rst_r01h = !rst_cr01h_n;
+
+  localparam logic [KW-1:0] KWALK = '1;     // the walker's kind
+
+  // The page offset's tag bits, PA[15:TL], folded as miu_a2's lofold (MA-35).
+  function automatic logic [FW-1:0] lofold(input logic [OW-1:0] off);
+    logic [15:0] a;
+    a = {off, 7'b0};
+    lofold = '0;
+    if (FW > 0)
+      for (int b = TL; b < 16; b++) lofold[(b - TL) % FW] = lofold[(b - TL) % FW] ^ a[b];
+  endfunction
+
+  // The age pair (i, j), i < j: its bit.
+  function automatic int pix(input int i, input int j);
+    pix = i * NE - i * (i + 1) / 2 + (j - i - 1);
+  endfunction
+
+  // ---- the leads, flopped (CG-5) -----------------------------------------
+  logic [NS-1:0] mv_q_cm01h;                 // an allocation this cycle
+  logic          ra_q_cm02h;                 // a request stood last cycle
+  logic          wl_q_cm01h;                 // the walker's lead
+  always_ff @(posedge miu_core_clk) begin
+    if (rst_r01h) begin
+      mv_q_cm01h <= '0;
+      ra_q_cm02h <= 1'b0;
+      wl_q_cm01h <= 1'b0;
+    end else begin
+      mv_q_cm01h <= mv_cm00h;
+      ra_q_cm02h <= (|rg_cm01h) || (|rf_cm01h) || (|rd_cm01h);
+      wl_q_cm01h <= wv_cm00h;
+    end
+  end
+
+  // ---- the age order (state, 02) -----------------------------------------
+  // ao: arrival slot s allocates entry e this cycle.
+  logic [NS*NE-1:0] ao_cm01h;
+  logic [NE-1:0]    al_cm01h;                // e allocated
+  always_comb begin
+    al_cm01h = '0;
+    for (int s = 0; s < NS; s++)
+      for (int e = 0; e < NE; e++) begin
+        ao_cm01h[s*NE + e] = mv_q_cm01h[s] && me_cm01h[s*EW +: EW] == EW'(e);
+        al_cm01h[e] = al_cm01h[e] || ao_cm01h[s*NE + e];
+      end
+  end
+  logic [NP-1:0] og_q_cm02h;                 // (i, j), i < j: i is older
+  logic ag_en_cm01h;
+  assign ag_en_cm01h = |mv_q_cm01h;
+  for (genvar i = 0; i < NE; i++) begin : g_ai
+    for (genvar j = i + 1; j < NE; j++) begin : g_aj
+      localparam int P = i * NE - i * (i + 1) / 2 + (j - i - 1);
+      logic sm_cm01h;                        // both this cycle: i's slot the lower
+      always_comb begin
+        sm_cm01h = 1'b0;
+        for (int s = 0; s < NS; s++)
+          for (int t = s + 1; t < NS; t++)
+            sm_cm01h = sm_cm01h || (ao_cm01h[s*NE + i] && ao_cm01h[t*NE + j]);
+      end
+      always_ff @(posedge miu_core_clk) begin
+        if (ag_en_cm01h)
+          og_q_cm02h[P] <= (al_cm01h[i] && al_cm01h[j]) ? sm_cm01h
+                         : al_cm01h[i] ? 1'b0
+                         : al_cm01h[j] ? 1'b1
+                         : og_q_cm02h[P];
+      end
+    end
+  end
+
+  // ---- the state's registers (02) ------------------------------------------
+  logic [NE-1:0]  pk_q_cm02h;                // last cycle's pick, one-hot
+  logic           pv_q_cm02h;                // and its valid
+  logic [EW-1:0]  pe_q_cm02h;                // its entry
+  logic [CW-1:0]  ni_q_cm02h;                // picks at the TLB: issued, no result yet
+  logic           pg_q_cm02h;                // the TLB's grant: its result now
+  logic [SB-1:0]  qw_q_cm02h, qr_q_cm02h;    // the queue of picks at the TLB, in order
+  logic [NS*EW-1:0] qe_q_cm02h;
+  logic [NS*KW-1:0] qk_q_cm02h;
+  logic [NS*OW-1:0] qo_q_cm02h;
+  logic           ws_q_cm02h;                // the walker's read, staged
+  logic [LW-1:0]  wa_q_cm02h;
+  logic [FW-1:0]  wf_q_cm02h;
+  (* keep *) logic [NS-1:0] cv_q_cm02h;      // the candidates (inside; cvo the outputs')
+  (* keep *) logic [NS-1:0] cvo_q_cm02h;
+  logic [NS*LW-1:0] ca_q_cm02h;
+  logic [NS*FW-1:0] cf_q_cm02h;
+  logic [NS*KW-1:0] ck_q_cm02h;
+  logic [NS*EW-1:0] ce_q_cm02h;
+
+  // Room: the held candidates, the picks at the TLB and last cycle's pick
+  // leave a register free.
+  logic [CW-1:0] oc_cm02h;
+  always_comb begin
+    oc_cm02h = '0;
+    for (int k = 0; k < NS; k++) oc_cm02h = CW'(oc_cm02h + CW'(cv_q_cm02h[k]));
+  end
+  logic room_cm02h;
+  assign room_cm02h = (CW + 1)'(oc_cm02h) + (CW + 1)'(ni_q_cm02h) + (CW + 1)'(pv_q_cm02h) < (CW + 1)'(NS);
+
+  // ---- the pick (D side of the 02 registers) -------------------------------
+  // older(j, e): j is older than e.
+  logic [NE*NE-1:0] od_cm02h;                // [e*NE + j]
+  always_comb begin
+    od_cm02h = '0;
+    for (int e = 0; e < NE; e++)
+      for (int j = 0; j < NE; j++)
+        if (j < e)      od_cm02h[e*NE + j] = og_q_cm02h[pix(j, e)];
+        else if (j > e) od_cm02h[e*NE + j] = !og_q_cm02h[pix(e, j)];
+  end
+  // Each class's oldest, the class by the order, while there is room.
+  function automatic logic [NE-1:0] oldest(input logic [NE-1:0] r, input logic [NE*NE-1:0] od);
+    for (int e = 0; e < NE; e++) oldest[e] = r[e] && !(|(r & od[e*NE +: NE]));
+  endfunction
+  logic [NE-1:0] mg_cm02h, mf_cm02h, md_cm02h;  // the requests, last cycle's pick masked
+  assign mg_cm02h = rg_cm01h & ~pk_q_cm02h;
+  assign mf_cm02h = rf_cm01h & ~pk_q_cm02h;
+  assign md_cm02h = rd_cm01h & ~pk_q_cm02h;
+  logic [NE-1:0] og_cm02h, of_cm02h, odr_cm02h, pn_cm02h;
+  assign og_cm02h  = oldest(mg_cm02h, od_cm02h);
+  assign of_cm02h  = oldest(mf_cm02h, od_cm02h);
+  assign odr_cm02h = oldest(md_cm02h, od_cm02h);
+  logic go_cm02h;
+  assign go_cm02h = room_cm02h && !ws_q_cm02h;
+  always_comb begin
+    pn_cm02h = '0;
+    if (go_cm02h) pn_cm02h = (|mg_cm02h) ? og_cm02h : (|mf_cm02h) ? of_cm02h : odr_cm02h;
+  end
+  logic [EW-1:0] pen_cm02h;
+  always_comb begin
+    pen_cm02h = '0;
+    for (int e = 0; e < NE; e++) if (pn_cm02h[e]) pen_cm02h |= EW'(e);
+  end
+  (* keep *) logic pvo_q_cm02h;              // the pick's valid, for pv
+  (* keep *) logic pko_q_cm02h;              // and for pk
+  (* keep *) logic [EW-1:0] peo_q_cm02h;     // its entry, for pe
+  logic pk_en_cm02h;
+  assign pk_en_cm02h = ra_q_cm02h || pv_q_cm02h || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (pk_en_cm02h) begin
+      pk_q_cm02h  <= rst_r01h ? '0 : pn_cm02h;
+      pv_q_cm02h  <= !rst_r01h && (|pn_cm02h);
+      pvo_q_cm02h <= !rst_r01h && (|pn_cm02h);
+      pko_q_cm02h <= !rst_r01h && (|pn_cm02h);
+      pe_q_cm02h  <= pen_cm02h;
+      peo_q_cm02h <= pen_cm02h;
+    end
+  end
+  assign pv_cm02h = pvo_q_cm02h;
+  assign pk_cm02h = pko_q_cm02h;
+  assign pe_cm02h = peo_q_cm02h;
+
+  // ---- a cycle after the pick: its line, the VPN to the TLB ---------------
+  logic [AW-1:0] pa_cm02h;                   // the picked entry's line
+  logic [KW-1:0] pkd_cm02h;                  // and kind
+  always_comb begin
+    pa_cm02h  = '0;
+    pkd_cm02h = '0;
+    for (int e = 0; e < NE; e++) begin
+      pa_cm02h  |= {AW{pk_q_cm02h[e]}} & va_cm01h[e*AW +: AW];
+      pkd_cm02h |= {KW{pk_q_cm02h[e]}} & kd_cm01h[e*KW +: KW];
+    end
+  end
+  logic [VW-1:0] vq_q_cm03h;
+  logic vq_en_cm02h;
+  assign vq_en_cm02h = pv_q_cm02h;
+  always_ff @(posedge miu_core_clk) begin
+    if (vq_en_cm02h) vq_q_cm03h <= pa_cm02h[OW +: VW];
+  end
+  assign vq_cm03h = vq_q_cm03h;
+
+  // ---- the queue of picks at the TLB: their entry, kind and page offset ---
+  for (genvar q = 0; q < NS; q++) begin : g_q
+    logic q_en_cm02h;
+    assign q_en_cm02h = pv_q_cm02h && qw_q_cm02h == SB'(q);
+    always_ff @(posedge miu_core_clk) begin
+      if (q_en_cm02h) begin
+        qe_q_cm02h[q*EW +: EW] <= pe_q_cm02h;
+        qk_q_cm02h[q*KW +: KW] <= pkd_cm02h;
+        qo_q_cm02h[q*OW +: OW] <= pa_cm02h[OW-1:0];
+      end
+    end
+  end
+  logic [EW-1:0] he_cm02h;                   // the queue's head
+  logic [KW-1:0] hk_cm02h;
+  logic [OW-1:0] ho_cm02h;
+  always_comb begin
+    he_cm02h = '0;
+    hk_cm02h = '0;
+    ho_cm02h = '0;
+    for (int q = 0; q < NS; q++) begin
+      he_cm02h |= {EW{qr_q_cm02h == SB'(q)}} & qe_q_cm02h[q*EW +: EW];
+      hk_cm02h |= {KW{qr_q_cm02h == SB'(q)}} & qk_q_cm02h[q*KW +: KW];
+      ho_cm02h |= {OW{qr_q_cm02h == SB'(q)}} & qo_q_cm02h[q*OW +: OW];
+    end
+  end
+  // The grant, flopped: the result is here while pg_q is.
+  logic pg_en_cm02h;
+  assign pg_en_cm02h = (ni_q_cm02h != '0) || pg_q_cm02h || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (pg_en_cm02h) pg_q_cm02h <= !rst_r01h && pg_cm01h;
+  end
+  logic qp_en_cm02h;
+  assign qp_en_cm02h = pv_q_cm02h || pg_q_cm02h || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (qp_en_cm02h) begin
+      qw_q_cm02h <= rst_r01h ? '0 : SB'(qw_q_cm02h + SB'(pv_q_cm02h));
+      qr_q_cm02h <= rst_r01h ? '0 : SB'(qr_q_cm02h + SB'(pg_q_cm02h));
+      ni_q_cm02h <= rst_r01h ? '0 : CW'(ni_q_cm02h + CW'(pv_q_cm02h) - CW'(pg_q_cm02h));
+    end
+  end
+
+  // ---- a miss, back to the requester ---------------------------------------
+  logic tx_q_cm03h;
+  logic [EW-1:0] te_q_cm03h;
+  logic tx_en_cm02h;
+  assign tx_en_cm02h = pg_q_cm02h || tx_q_cm03h || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (tx_en_cm02h) begin
+      tx_q_cm03h <= !rst_r01h && pg_q_cm02h && !ph_cm01h;
+      te_q_cm03h <= he_cm02h;
+    end
+  end
+  assign tx_cm03h = tx_q_cm03h;
+  assign te_cm03h = te_q_cm03h;
+
+  // ---- the walker's read, staged -------------------------------------------
+  logic wl_cm02h;                            // it loads now: the walker first
+  assign wl_cm02h = ws_q_cm02h && room_cm02h;
+  logic ws_en_cm02h;
+  assign ws_en_cm02h = wl_q_cm01h || ws_q_cm02h || rst_r01h;
+  (* keep *) logic wso_q_cm02h;              // for wb
+  always_ff @(posedge miu_core_clk) begin
+    if (ws_en_cm02h) begin
+      ws_q_cm02h  <= !rst_r01h && (wl_q_cm01h || (ws_q_cm02h && !wl_cm02h));
+      wso_q_cm02h <= !rst_r01h && (wl_q_cm01h || (ws_q_cm02h && !wl_cm02h));
+    end
+  end
+  logic wa_en_cm01h;
+  assign wa_en_cm01h = wl_q_cm01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (wa_en_cm01h) begin
+      wa_q_cm02h <= wpa_cm01h;
+      wf_q_cm02h <= wf_cm01h;
+    end
+  end
+  assign wb_cm02h = wso_q_cm02h;
+
+  // ---- the candidates --------------------------------------------------------
+  // The walker's read takes the lowest free register, a TLB hit the next.
+  logic [NS-1:0] f0_cm02h, f1_cm02h;         // the lowest and second-lowest free
+  always_comb begin
+    f0_cm02h = '0;
+    f1_cm02h = '0;
+    for (int k = NS - 1; k >= 0; k--)
+      if (!cv_q_cm02h[k]) begin
+        f1_cm02h = f0_cm02h;
+        f0_cm02h = NS'(1) << k;
+      end
+  end
+  logic rl_cm02h;                            // a TLB hit loads now
+  assign rl_cm02h = pg_q_cm02h && ph_cm01h;
+  logic [NS-1:0] lw_cm02h, lr_cm02h;         // the register each loads
+  assign lw_cm02h = wl_cm02h ? f0_cm02h : '0;
+  assign lr_cm02h = !rl_cm02h ? '0 : wl_cm02h ? f1_cm02h : f0_cm02h;
+  // Taken: slot k free of a first pass, and its bank's credit gate passes.
+  logic [NS-1:0] tk_cm02h;
+  always_comb begin
+    for (int k = 0; k < NS; k++) begin
+      logic [BW-1:0] b;
+      b = ca_q_cm02h[k*LW +: BW];
+      tk_cm02h[k] = cv_q_cm02h[k] && !own_cm01h[k] && (used_cm01h[b] ? ge2_cm01h[b] : ge1_cm01h[b]);
+    end
+  end
+  logic [LW-1:0] hpa_cm02h;                   // the hit's PA line and fold
+  logic [FW-1:0] hpf_cm02h;
+  assign hpa_cm02h = {pp_cm01h, ho_cm02h};
+  assign hpf_cm02h = pf_cm01h ^ lofold(ho_cm02h);
+  logic cv_en_cm02h;
+  assign cv_en_cm02h = (|cv_q_cm02h) || pg_q_cm02h || ws_q_cm02h || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (cv_en_cm02h)
+      for (int k = 0; k < NS; k++) begin
+        cv_q_cm02h[k]  <= !rst_r01h && (lw_cm02h[k] || lr_cm02h[k] || (cv_q_cm02h[k] && !tk_cm02h[k]));
+        cvo_q_cm02h[k] <= !rst_r01h && (lw_cm02h[k] || lr_cm02h[k] || (cv_q_cm02h[k] && !tk_cm02h[k]));
+      end
+  end
+  for (genvar k = 0; k < NS; k++) begin : g_c
+    logic c_en_cm02h;
+    assign c_en_cm02h = lw_cm02h[k] || lr_cm02h[k];
+    always_ff @(posedge miu_core_clk) begin
+      if (c_en_cm02h) begin
+        ca_q_cm02h[k*LW +: LW] <= lw_cm02h[k] ? wa_q_cm02h : hpa_cm02h;
+        cf_q_cm02h[k*FW +: FW] <= lw_cm02h[k] ? wf_q_cm02h : hpf_cm02h;
+        ck_q_cm02h[k*KW +: KW] <= lw_cm02h[k] ? KWALK : hk_cm02h;
+        ce_q_cm02h[k*EW +: EW] <= lw_cm02h[k] ? '0 : he_cm02h;
+      end
+    end
+  end
+  assign cv_cm02h = cvo_q_cm02h;
+  assign ca_cm02h = ca_q_cm02h;
+  assign cf_cm02h = cf_q_cm02h;
+  assign ck_cm02h = ck_q_cm02h;
+  assign ce_cm02h = ce_q_cm02h;
+
+  // ---- assertions ------------------------------------------------------------
+  // A hit always finds a register (the reservation), and the TLB's queue
+  // never holds more than NS (its credits).
+  `CCV_ASSERT(hit_room, !(rl_cm02h && (wl_cm02h ? f1_cm02h : f0_cm02h) == '0))
+  `CCV_ASSERT(ni_bound, ni_q_cm02h <= CW'(NS))
+  // A grant only while a pick is at the TLB.
+  `CCV_ASSERT(pg_owed, !(pg_q_cm02h && ni_q_cm02h == '0))
+  // The walker sends no read while one is staged.
+  `CCV_ASSERT(walk_one, !(wl_q_cm01h && ws_q_cm02h))
+  // A pick is one entry, and one that asked.
+  `CCV_ASSERT(pick_one, $onehot0(pn_cm02h) && ((pn_cm02h & ~(rg_cm01h | rf_cm01h | rd_cm01h)) == '0))
+
+endmodule
+`undef CCV_CLK
+`undef CCV_RST
