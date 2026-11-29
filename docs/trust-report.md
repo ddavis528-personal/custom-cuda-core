@@ -110,6 +110,7 @@ so this is a build artifact rather than something to remember.
 | `test/formal/fv_link.sv` | — | `CCV_P_TIMEOUT_N` |
 | `test/miu/a2_tb.cpp` | — | — |
 | `test/miu/ids_tb.cpp` | — | — |
+| `test/miu/pass_tb.cpp` | — | — |
 | `test/miu/tlb_tb.cpp` | — | — |
 | `test/neg/tb_credit_neg.sv` | — | `CCV_P_TIMEOUT_N` |
 | `test/ooe/ooe_pl_tb.sv` | — | `CCV_P_W_RS_IDX` |
