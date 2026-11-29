@@ -44,7 +44,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
 ## Register bookmarks (sweep of Sat 11-28)
-AR 437, OA 518, IS 201, TI 609, OI 439, CP 160, RA 164, RI 101, MA 233, MI 78, DI 108, DA 136,
+AR 437, OA 518, IS 201, TI 609, OI 439, CP 160, RA 164, RI 101, MA 251, MI 82, DI 115, DA 136,
 Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 11 ponged ok.
 - Sweep 11-28: 10 branches merged (0c9dd8f6), full gate PASS, pushed.
 - Sweep merges: use tools/sweep-merge.sh (TI-605: the one procedure; virtual base, history-only
@@ -58,30 +58,24 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   AR 419: time the 160-id free pick against 25 NGD (free-list FIFO is flat); over -> split by bank (20/bank).
 
 ## Open work, most urgent first
-00. miu_pass built (Daniel asked to go ahead before slice 2): gate-scratch/MI 8073d337 (on db9eddc6,
-   which also adds miu_tlb's pass port: 5th RR requester, PQ=4 queue, bound NS+1). CG clean, RTL and
-   netlist benches PASS, 5 controls fail. Only NGD-3 left: rg/rf/rd 18-19.5, used 15.5, me 13.1.
-   MI-55 (MI tab rev 78, rung MA) asks arrival-0 budgets, readings, F-RO/F-ADDR, kind codes.
-   When MA sets the budgets: write rtl/miu/miu_pass.ngd.json ("by": "MA"), remeasure
-   (build/mi-pass-meas.sh), then scoped gate-push. Lesson: '1 in a typed localparam is 1 bit in
-   Yosys; netlist-replay via yosys write_verilog + verilator on the bench (build/mi-passnl).
-0. Pushed 285eaef0, 196cd569 (SCOPED PASS) and sweep 0c9dd8f6 (PASS; d5903f2b merged). MI tab rev 77: MI-52 (ruled, below), MI-53 done: TI landed picks + bin at d5903f2b (TI-611, TI rev 608); merge at sweep.
-   MA tab rev 224: MI-52 ruled. New miu_pass (1 inst, stage H-1): picks every MQ-sourced lookup
-   (later passes, window fills, drains incl st.pred RMW and atomic A1/A3, walker reads); TLB lookup
-   (its one port, RR with L0 refills) before offering; flops per-lookup-slot candidate at H-1
-   {valid, PA line, set, bank, pa_fold, kind, MQ entry}. Order: walker, N_drain-fired drain, fills +
-   later passes oldest MQ first, other drains. miu_lead gains a flop-selected 2:1 before req valid
-   and lead flops: slot k takes the candidate only when no first pass owns k by footprint (miu_pair
-   H-1 flops), never on the late credit-gated valid. Pass spends bank credit via miu_cred; used[b]
-   counts it. miu_a2 muxes payload by flopped pass bit (PA from candidate, no L0). A2 ranks every
-   first pass ahead of every pass; loser dropped like a first-pass loser, re-offered later.
-   Bins pass_bank_lost, pass_slot_busy; controls pass-wins-bank, pass-on-owned-slot. Responses by
-   req_id (miu_ids), never hitq. Partition row comes with slice 2's notice (wait for it).
-   MA-35 merged (8bd5f9f2, MA's cd94f843: lofold in miu_a2, unit miu_a2_s64, control lofold) and
-   accepted in MI-54 (rev 77, rung MA); MI-51 closed (MA's 669cfdde). Pushed 196cd569 (SCOPED PASS).
+00. miu_pass DONE, pushed 3138501b (SCOPED PASS; with miu_kind_pkg, MA's rev 235 budgets in
+   miu_pass.ngd.json, miu_tlb rho_q keep copy, tlb_tb credits on DUT pg). MI-59 (MI rev 82, rung MA):
+   kind table for the partition row. Lessons: '1 in a typed localparam is 1 bit in Yosys; a gate
+   beside heavy skel runs OOMs check-cg (5.4 GB): run nothing heavy during a gate.
+0. Slice 2 next (order MI set: miu_rec, miu_ids {record, L}, miu_rsp steering, miu_late), with
+   AR 433 RA-28 (a): a pass writes its lead-pipe slot only when no other write on its sections;
+   A1 gates load-pass candidates against overlapping first passes; a conflicting late answer is
+   dropped and re-passed (bin pass_ra28_yield, control pass-over-hit). Slices 3-7 issued too.
+   AR 434 slice 4: A3 spends no credit; A1's credit held till A3 completes (bin a3_credit_free).
+   TI-621: skeleton/stub exemption on gate-scratch/TI-a3 (canExempt/sendExempt, CCV_CREDIT_EXEMPT=1);
+   the MIU model needs the same (stub semantics in TI-621) once TI's branch lands gated.
+   AR 435 slice 5: st.pred .shared = held read pass then write pass (control spm-rmw-unheld).
+   TI-624: common credit modules at f7faa801; miu_cred counters -> cr_cnt.
+   Pricing closed (MI-58; MA rev 251): records stay 8; stores not posted (MA-38 closed); the
+   CCV_MIU_POST_STORES experiment (gate-scratch/MI 739e19e0, /home/user/mi-price) is dropped.
 1. Option B done in the model (0c891315): IdPool(width, slots, ids=kMiuDcuIds) interleaved
    id%4 = slot; record gate recs_ = CCV_MIU_MEMOPS_INFLIGHT (env lowers it), bin miu_memop_rec_full.
-2. miu_pass (MI-52) once MA's slice-2 notice brings its partition row. miu_grp remaining: lines + lost flag (OA-486 assertion +
+2. miu_grp remaining: lines + lost flag (OA-486 assertion +
    control); drop_held; predicate-transfer faults.
 3. miu_hitq landed (ef9bb022; 253 flops, 22 gates). Next: miu_rsp (fill assertion + orphan
    control, MA rev 187; reads hitq's hv/he/hs at R1), miu_ext, miu_ecc (K=128, syndrome R2,
@@ -91,6 +85,7 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
 - Scratch: scratchpad/wt-tr worktree (its sim/miu/miu_block.cpp has an L0T debug trace; never carry).
 
 ## Pushed
+- ccr-58815650-0ch1hh at 3138501b: SCOPED PASS (miu_pass, miu_kind_pkg, budgets).
 - ccr-58815650-0ch1hh at 208e4c46: SCOPED PASS (miu_form clang++, handoff); RI and TI rung.
 - ccr-58815650-0ch1hh at 196cd569: SCOPED PASS (MA-35 merge, handoff).
 - ccr-58815650-0ch1hh at 285eaef0: SCOPED PASS (option B model, miu_hitq, handoff).
