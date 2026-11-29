@@ -397,9 +397,11 @@ int main(int argc, char **argv) {
               "walk-slot-cycles=%llu walk-held=%llu order-fails=%llu flush-dropped=%llu right-path-dropped=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, arrivals, kept, dropped, advs, doubles, rels,
               allocs, reloc, flushes, same_drive, walks_open, (unsigned long long)walk_held, order_fails, (unsigned long long)held_flush, (unsigned long long)right_path, mismatches, model_fails);
-  // DI-81: without a redirect beside a notice, the no-double controls test nothing.
-  if (!doubles) std::fprintf(stderr, "decrx_tb: no redirect met an epoch notice on its slot (doubles=0)\n");
-  const int rc = mismatches || model_fails || !doubles ? 1 : 0;
+  // DI-81: without a redirect beside a notice, the no-double controls test nothing. The
+  // functional run only: a CG scenario measures activity, not coverage.
+  const bool no_double = !doubles && !cg.on();
+  if (no_double) std::fprintf(stderr, "decrx_tb: no redirect met an epoch notice on its slot (doubles=0)\n");
+  const int rc = mismatches || model_fails || no_double ? 1 : 0;
   dut.reset();
   ctx.reset();
   return rc;
