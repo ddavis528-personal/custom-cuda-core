@@ -524,8 +524,11 @@ module rcu_mig #(
   // cycle early (RA-168).
   (* keep *) logic dm_vw_cr03h, dm_bw_cr02h;
   logic            dm_wz_cr02h;                 // dm_wc_cr02h == 0
-  wire dm_wr_cr02h  = dm_vw_cr03h ? dm_oh_cr02h[NR-1] : dm_oh_cr02h[NR];   // dm_noh_cr02h[NR]
-  wire dm_w16_cr02h = dm_vw_cr03h ? dm_oh_cr02h[NG-1] : dm_oh_cr02h[NG];   // dm_p16_cr02h
+  // Shadows of the four row bits it reads, {NR, NR-1, NG, NG-1}, kept
+  // apart from the one-hot's wide row-select loads, written as it is.
+  (* keep *) logic [3:0] dm_ow_cr02h;
+  wire dm_wr_cr02h  = dm_vw_cr03h ? dm_ow_cr02h[2] : dm_ow_cr02h[3];   // dm_noh_cr02h[NR]
+  wire dm_w16_cr02h = dm_vw_cr03h ? dm_ow_cr02h[0] : dm_ow_cr02h[1];   // dm_p16_cr02h
   wire dm_want_cr02h = dm_bw_cr02h & dm_wz_cr02h & ~dm_wr_cr02h &
                        (dm_w16_cr02h | ~r2b_cr02h);
   // The sending end, ccv_common_cr_src (TI-537): COMB (RA-160, RA-163,
@@ -577,10 +580,13 @@ module rcu_mig #(
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       dm_oh_cr02h <= (NR+1)'(1);
+      dm_ow_cr02h <= '0;
       dm_wc_cr02h <= '0;
       dm_wz_cr02h <= 1'b1;
     end else begin
       if (dm_row_en_cr02h) dm_oh_cr02h <= dm_busy_cr02h ? {dm_oh_cr02h[NR-1:0], 1'b0} : (NR+1)'(1);
+      if (dm_row_en_cr02h) dm_ow_cr02h <= dm_busy_cr02h ?
+          {dm_oh_cr02h[NR-1], dm_oh_cr02h[NR-2], dm_oh_cr02h[NG-1], dm_oh_cr02h[NG-2]} : 4'd0;
       if (dm_wc_en_cr02h) dm_wc_cr02h <= dl_cr02h ? 2'(WL - 1) : dm_wc_cr02h - 2'd1;
       if (dm_wc_en_cr02h) dm_wz_cr02h <= dl_cr02h ? (WL == 1) : (dm_wc_cr02h == 2'd1);
     end
