@@ -5475,7 +5475,7 @@ void testLraConsumerTrigger() {
 /// without the reserves. The loads' old names are the zero name unless
 /// `pre` writes r8 and r10 first: then the head's retire frees a unit,
 /// which repays the reserve it used.
-struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0, inelig_mask = 0, nameless = 0, issue_named = 0, nameless_hit = 0, lat_sum = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
+struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0, inelig_mask = 0, nameless = 0, issue_named = 0, nameless_hit = 0, lat_sum = 0, mlc_return = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
 struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false, narrow = false, narrow_forced = false, masked = false, masked_forced = false; unsigned mode = 1; bool tail = false, overdraw = false; };
 LateRun lateRun(LateArgs g) {
   auto prog = [&] {
@@ -5555,6 +5555,7 @@ LateRun lateRun(LateArgs g) {
   r.issue_named = n["late.issue_named"];
   r.nameless_hit = n["late.nameless_hit"];
   r.lat_sum = n["late.nameless_lat_sum"];
+  r.mlc_return = n["late.mlc_return"];
   for (const std::string &x : e.errors) {
     if (x.find("late-deadlock") != std::string::npos) r.watchdog = true;
     else { ++r.errs; if (r.first.empty()) r.first = x; }
@@ -5601,6 +5602,14 @@ void testLateNames() {
                m4.lat_sum >= m4.nameless * pass,
            "%s; late %llu issue_named %llu nameless %llu added %llu (pass %u)", show(m4), (unsigned long long)m4.late,
            (unsigned long long)m4.issue_named, (unsigned long long)m4.nameless, (unsigned long long)m4.lat_sum, pass);
+    LateArgs g6 = g4; g6.mode = 4;
+    const LateRun m6 = lateRun(g6);
+    g_test = "OA 547 N-b mode 4: nameless past the budget, and a load named at issue returns its unit past the MLC-miss threshold";
+    EXPECT(ok(m6) && m6.nameless >= 1 && m6.issue_named >= 1 && m6.mlc_return >= 1 && m6.lat_sum >= m6.nameless * pass,
+           "%s; late %llu issue_named %llu nameless %llu mlc_return %llu", show(m6), (unsigned long long)m6.late,
+           (unsigned long long)m6.issue_named, (unsigned long long)m6.nameless, (unsigned long long)m6.mlc_return);
+    g_test = "OA 546 N-b: mode 3 returns no unit mid-miss";
+    EXPECT(m4.mlc_return == 0, "mode 3 mlc_return %llu", (unsigned long long)m4.mlc_return);
     LateArgs g5 = g4; g5.overdraw = true;
     const LateRun m5 = lateRun(g5);
     const bool caught = m5.errs > 0 || m5.watchdog;
@@ -5684,18 +5693,19 @@ void testLateNames() {
   // the fits_stale 6 CHECK: the reserve counted whole, used or not; a fill
   // that may take a unit an unspent floor is owed; an unfilled free raising
   // the hold before its index reaches the credit.
-  auto soak = [](int ctl, bool sec, bool zold = false) {
+  auto soak = [](int ctl, bool sec, bool zold = false, unsigned mode = 2) {
     const int before = g_fail;
-    uint64_t ret = 0, inel = 0, cap = 0;
+    uint64_t ret = 0, inel = 0, cap = 0, nl = 0;
     for (unsigned seed = 1; seed <= 6; ++seed) {
       g_test = ctl ? "OA 532 N-b (control: random programs)"
             : zold ? (sec ? "OA 536 N-b zero-old-name: random programs, sectioned" : "OA 536 N-b zero-old-name: random programs")
+            : mode == 4 ? "OA 547 N-b mode 4: random programs"
             : sec ? "OA 532 N-b: random programs, late names (b), sectioned" : "OA 532 N-b: random programs, late names (b)";
       Config c = baseConfig();
       c.l1_spec = false;
       c.phys_regs = 384;
       c.phys_zero = 384;
-      c.late_names = 2;
+      c.late_names = mode;
       c.late_reserve = 2;
       c.name_budget = 96;   // pool 24 over 4 x (16 + 2): reserve fills and refills every seed
       c.ren_floor = 4;
@@ -5716,7 +5726,11 @@ void testLateNames() {
       ret += e.core.counters["late.mlc_return"];
       inel += e.core.counters["late.ineligible_old"];
       cap += e.core.counters["late.capped"];
+      nl += e.core.counters["late.nameless"];
     }
+    if (mode == 4 && !ctl)
+      EXPECT(ret > 0 && nl > 0, "mode 4 must both go nameless and return units mid-miss: mlc_return %llu, nameless %llu",
+             (unsigned long long)ret, (unsigned long long)nl);
     if (zold && !ctl)
       EXPECT(ret > 0 && inel > 0 && cap == 0, "the arm must send loads late, hold zero-old ones off, cap none: late %llu, ineligible %llu, capped %llu",
              (unsigned long long)ret, (unsigned long long)inel, (unsigned long long)cap);
@@ -5728,6 +5742,9 @@ void testLateNames() {
   soak(0, true);   // a late row's unit returns with the row (ret_late)
   soak(0, false, true);   // OA 536: uncapped, zero old names never late
   soak(0, true, true);
+  // Modes 1, 3 and 4 (late at rename) under this soak still trip the
+  // fits_stale 6 allowance check after a squash frees an unfilled late
+  // name (OI handoff); soaked once mode 4 is priced against mode 2.
   // OA 540, the tag form's caps: one late fill and one threshold rewrite a
   // cycle, the fill popping its name through rename's last GPR port. Random
   // programs, variant (b), every environment check; the caps must bind
