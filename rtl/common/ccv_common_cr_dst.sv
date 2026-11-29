@@ -24,7 +24,10 @@
 //   CreditAt::Release does.
 //   FLOPPED only places the credit. FLOPPED 1: the end's boundary flop is
 //   the wrapper's, so credit is that expression from logic, no credit
-//   flop. FLOPPED 0 (a no_flop end): the same expression into credit_q.
+//   flop: the receiving twin of NGD-5's named exception, the boundary valid
+//   through the block's release decision and this OR to the wrapper's credit
+//   flop (AR 434 (1)). FLOPPED 0 (a no_flop end): the same expression into
+//   credit_q.
 // owed_bound holds owed_q within DEPTH: a release with no message held
 // behind it, or a credit not taken off what is owed, trips it.
 //===----------------------------------------------------------------------===//

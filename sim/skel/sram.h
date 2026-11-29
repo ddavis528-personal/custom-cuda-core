@@ -39,6 +39,14 @@
 // column untouched. All of them zero (the tie-off) is the macro without
 // them. test/vl/vl_sram_tb.cpp holds both to the RTL with them driven.
 //
+// Scan around the array, as the RTL's (Daniel, 2026-11-28; "Array test and
+// repair"): scan_en, tied off (false) in mission mode, where the model is
+// what it was without it. Each edge with scan_en set captures the array's
+// read data, as it stood before the edge, into the injection flops (inj_),
+// and while scan_en is set rdata() is theirs, the wrapper's 2:1 mux. The
+// shadow flops on the inputs feed only the scan chain, which no model reads.
+// test/vl/vl_sram_tb.cpp holds both to the RTL with scan_en driven.
+//
 // Error injection (DA ruling TI-475 (4); the SRAM model's own): with
 // CCV_SRAM_ECC_INJECT=N, every Nth read an Sram1rw delivers comes with
 // CCV_SRAM_ECC_INJECT_BITS bits flipped (1, the default: a single error the
@@ -85,7 +93,7 @@ public:
   Sram1rw(uint32_t w, uint32_t d, uint32_t dataW = 0)
       : w_(w), colRepair_(uint64_t(dataW ? dataW : w) * d >
                           uint64_t(ccv::kMacroColRepairBytes) * 8),
-        mem_(d + 1, Bits(w)), scol_(d + 1, false), rdata_(w) {
+        mem_(d + 1, Bits(w)), scol_(d + 1, false), rdata_(w), inj_(w) {
     assert(w >= 1 && d >= 2);
   }
   uint32_t width() const { return w_; }
@@ -102,18 +110,22 @@ public:
   Bits bist_wdata;
   bool rep_row_en = false, rep_col_en = false;
   uint32_t rep_row = 0, rep_col = 0;
+  // Scan (false: tied off).
+  bool scan_en = false;
 
   /// Injection: every Nth read delivered with `bits` bits flipped (0: none).
   unsigned inject_every = sramEnv("CCV_SRAM_ECC_INJECT", 0);
   unsigned inject_bits = sramEnv("CCV_SRAM_ECC_INJECT_BITS", 1);
 
-  const Bits &rdata() const { return rdata_; }
+  const Bits &rdata() const { return scan_en ? inj_ : rdata_; }
   /// Edges that sampled ce set the cycle after one that did.
   uint64_t violations() const { return violations_; }
   /// Reads delivered with bits flipped.
   uint64_t injected() const { return injected_; }
 
   void edge() {
+    // Scan: the injection flops take the array's read data first.
+    if (scan_en) inj_ = rdata_;
     // A read sampled at the last edge delivers its word at this one, as
     // the array stood before this edge's write (the RTL's nonblocking read).
     if (pend_) deliver();
@@ -163,6 +175,7 @@ private:
   std::vector<Bits> mem_;     // the D rows, then the spare row
   std::vector<bool> scol_;    // the spare column, a bit a row (the spare's too)
   Bits rdata_;
+  Bits inj_;                  // the scan injection flops
   bool pend_ = false, ceLast_ = false, pcol_on_ = false;
   uint32_t prow_ = 0, pcol_ = 0;
   uint64_t violations_ = 0, reads_ = 0, injected_ = 0;
@@ -173,7 +186,7 @@ private:
 class Rf1r1w {
 public:
   Rf1r1w(uint32_t w, uint32_t d, bool byteEn = false)
-      : w_(w), byteEn_(byteEn), mem_(d + 1, Bits(w)), rdata_(w) {
+      : w_(w), byteEn_(byteEn), mem_(d + 1, Bits(w)), rdata_(w), inj_(w) {
     assert(d >= 2 && (!byteEn || w % 8 == 0));
   }
   bool byteEnables() const { return byteEn_; }
@@ -189,10 +202,14 @@ public:
   Bits bist_wdata, bist_wmask;
   bool rep_row_en = false;
   uint32_t rep_row = 0;
+  // Scan (false: tied off).
+  bool scan_en = false;
 
-  const Bits &rdata() const { return rdata_; }
+  const Bits &rdata() const { return scan_en ? inj_ : rdata_; }
 
   void edge() {
+    // Scan: the injection flops take the array's read data first.
+    if (scan_en) inj_ = rdata_;
     const bool e_re = bist_en ? bist_re : re, e_we = bist_en ? bist_we : we;
     const uint32_t e_raddr = bist_en ? bist_raddr : raddr;
     const uint32_t e_waddr = bist_en ? bist_waddr : waddr;
@@ -218,6 +235,7 @@ private:
   bool byteEn_;
   std::vector<Bits> mem_;     // the D rows, then the spare row
   Bits rdata_;
+  Bits inj_;                  // the scan injection flops
 };
 
 } // namespace skel

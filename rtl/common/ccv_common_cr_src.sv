@@ -10,7 +10,8 @@
 //
 //   FLOPPED 1, the end's boundary flop in the wrapper (ccv_common_rpt
 //     BOUNDARY 1, the RTL default): valid_o = go, from logic, and lead_o =
-//     lead_d with it; no payload flop: the parent's datapath drives the
+//     lead_d & go with it (zero with valid clear; AR 434 (2)), both under
+//     the named exception; no payload flop: the parent's datapath drives the
 //     port's payload the cycle after go itself (pay_o reads 0). credit_in
 //     and stall come off the boundary flop, so they reach valid_o through
 //     cr_go, the named exception to NGD-5 (AR 415 (5)).
@@ -94,7 +95,8 @@ module ccv_common_cr_src #(
   if (FLOPPED) begin : g_flopped
     // The boundary flop is the wrapper's: the port is driven from logic.
     assign valid_o = go;
-    assign lead_o  = (LEAD_W > 0) ? lead_d : '0;
+    // The lead with its valid, one AND after go (AR 434 (2)).
+    assign lead_o  = (LEAD_W > 0) ? (lead_d & {LW{go}}) : '0;
     assign pay_o   = '0;
     if (LATE) begin : g_late
       logic sent_q;                // last cycle's send, the counter's spend

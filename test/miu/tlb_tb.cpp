@@ -37,6 +37,7 @@
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 #include "wayfold.h"
+#include "../../sim/generated/ccv_params.h"   // CCV_W_PA_FOLD, the fold width
 
 #include <cstdint>
 #include <cstdio>
@@ -47,12 +48,19 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kN0 = 6, kNT = 32, kFW = 4;
+constexpr unsigned kNS = 4, kN0 = 6, kNT = 32, kFW = ccv::prov::kWPaFold;
 
 struct Ent { bool v = false; uint32_t vpn = 0, ppn = 0, fold = 0, pm = 0; };
 
 int g_argc;
 char **g_argv;
+
+// A packed field may straddle a 32-bit word (fold entry 10 at 3 bits: 30..32).
+template <typename W> uint32_t getBits(const W &w, unsigned o, unsigned n) {
+  uint32_t v = 0;
+  for (unsigned b = 0; b < n; ++b) v |= uint32_t((w[(o + b) / 32] >> ((o + b) % 32)) & 1u) << b;
+  return v;
+}
 
 struct In {
   unsigned rv = 0, ms = 0;     // per slot
@@ -263,7 +271,7 @@ struct Bench {
         ok = ok && v == w.v;
         if (!w.v) continue;
         ok = ok && dut->l0vpn_cm11h[i] == w.vpn && dut->l0ppn_cm11h[i] == w.ppn &&
-             (dut->l0fold_cm11h[i * kFW / 32] >> (i * kFW % 32) & 0xf) == w.fold &&
+             getBits(dut->l0fold_cm11h, i * kFW, kFW) == w.fold &&
              uint32_t(dut->l0pm_cm11h >> i & 1) == w.pm;
       }
     if (!ok && ++fails <= 20)
