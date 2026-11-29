@@ -190,7 +190,8 @@ module fv_link #(
 `ifdef FV_BUILT
   // The lead with valid; the rest the cycle after, from the sender's flop.
   // At FLOPPED 0 the end's own lead and payload registers drive it.
-  assign b_payload = SRC_FLOPPED ? {prom, seq} : {cr_pay, cr_lead};
+  // At FLOPPED 1 the lead is cr_src's, lead_d & go (AR 434 (2)).
+  assign b_payload = SRC_FLOPPED ? {prom, cr_lead} : {cr_pay, cr_lead};
   // FV_SRC_NOFLOP: a no_flop sending end (params/links.json), no boundary
   // flop: the sender's own registers drive the port (cr_src FLOPPED 0) and
   // its credit and stall come straight off the wire.
@@ -364,7 +365,7 @@ module fv_link #(
                        .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_N + 2 * N),
                        .LEAD_MASK(LEAD), .SRC_STAGES(0), .SRC_BOUNDARY(BND)) u_chk_src (
     .clk(clk), .rst_n(rst_n), .ch_valid(s_valid), .ch_payload(s_payload),
-    .ch_credit(s_credit), .ch_stall(s_stall)
+    .ch_credit(s_credit), .ch_stall(s_stall), .ch_exempt_en(1'b0)
 `ifdef CCV_TRACE
     , .ch_tid(s_tid)
 `endif
@@ -373,7 +374,7 @@ module fv_link #(
                        .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_N + 2 * N),
                        .LEAD_MASK(LEAD), .SRC_STAGES(N), .SRC_BOUNDARY(BND)) u_chk_dst (
     .clk(clk), .rst_n(rst_n), .ch_valid(r_valid), .ch_payload(r_payload),
-    .ch_credit(r_credit), .ch_stall(r_stall)
+    .ch_credit(r_credit), .ch_stall(r_stall), .ch_exempt_en(1'b0)
 `ifdef CCV_TRACE
     , .ch_tid(r_tid)
 `endif

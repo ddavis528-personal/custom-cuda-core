@@ -1,0 +1,6 @@
+{
+  "_comment": "MACRO-4 (Daniel, 2026-11-28; docs/rtl-coding-style.md, 'Array clock gates: MACRO-4'): every hard macro's clk is the gclk of a ccv_common_array_cg of its own module. The macro instances that broke it when it was made, by module and instance, are excused here while their owners convert them; tools/check-cg.py refuses an entry that was not on it then (ARRAY_BASELINE) and one that now meets the rule, so the list only shrinks.",
+  "instances": {
+    "dcu_btag": ["g_rf[0].u_rf", "g_rf[1].u_rf"]
+  }
+}
