@@ -1869,7 +1869,12 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   rename or issue whenever the budget allows, nameless only when the
   names run out. S1, cm32priv and cm128priv are still to be measured,
   N-b on against off, at 192 and 320 names: bins nameless_hit and the
-  added latency, against a bar of 0.2% on S1. RS_MIU is ruled out as
+  added latency, against a bar of 0.2% on S1. OA 547: N-b is mode 2
+  (A2zc), and S1 is unchanged under it. The name is dropped at the MLC
+  miss by both sides, and the fill waits for ccv_ooe_miu_name. Nameless
+  at issue (mode 4) is a fallback only if it beats mode 2 by 2% or more
+  at 192 names. MA prices mode 2's MIU side and the real late-pass
+  latency; cm128 is still owed. RS_MIU is ruled out as
   the 128 bind (OI-264); OI runs 128 against 160 records at P512
   with N-b (OA 545).
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
