@@ -1310,6 +1310,10 @@ void Core::optbPark() {
         ok = !x.issued && !x.copy && !x.atom && !x.lra && !q.squashed && !q.atomic && q.rs_main == set[k] &&
              q.rs_copy == kNoEntry && q.rs_a2 == kNoEntry && q.rs_a3 == kNoEntry && !q.u.attr.pair_first &&
              !q.u.attr.pair_second && !q.u.attr.serial;
+        // RH oa536: memops issue in program order and hold younger memops
+        // only from RS, so a memop never leaves RS for the buffer; a chain
+        // with one keeps its load's row.
+        if (ok && q.is_mem && !cfg_.inject_optb_mem) { ok = false; count("optb.blocked_mem"); }
       }
       if (!ok || optb_q_.size() + set.size() - 1 > cfg_.opt_b) {
         r.optb_blk = true;
@@ -1354,6 +1358,7 @@ void Core::optbReinsert() {
   for (const OptbEnt &b : optb_q_) {
     RobEntry &q = slot_[b.slot].rob[b.idx];
     if (!q.valid || q.seq != b.seq || !q.optb_buf) continue;   // squashed
+    if (q.is_mem && !cfg_.inject_optb_mem) err("OA 535: memop tag %u in the buffer", tagOf(b.slot, b.idx));
     if (optbHeld(q)) { keep.push_back(b); continue; }
     const unsigned c = q.is_mem ? 1 : 0;
     if (ren_tot_[c] >= cfg_.rename_width) { count("optb.reinsert_ports"); keep.push_back(b); continue; }
@@ -4807,6 +4812,10 @@ bool Core::tryRename(unsigned si, const Uop &u) {
   if (cfg_.opt_b && !nop && optbReads(si, u, merge, copy, wgpr, mem)) {
     if (copy || atomic || u.attr.pair_first || u.attr.pair_second || a.serial) {
       count("stall.optb_complex");
+      return false;
+    }
+    if (mem && !cfg_.inject_optb_mem) {   // RH oa536: memops stay in program order, in RS
+      count("stall.optb_mem");
       return false;
     }
     if (optb_q_.size() >= cfg_.opt_b) {

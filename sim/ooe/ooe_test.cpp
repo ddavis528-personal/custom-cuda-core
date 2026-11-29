@@ -5708,6 +5708,42 @@ void testOptB() {
     for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
     e.finish(400000);
   }
+  // RH oa536: a store waiting in the buffer has no RS row, and a younger
+  // load passed it and read memory the store had not yet written. A
+  // buffered memop holds younger memops as an unissued RS entry does.
+  auto order = [&](bool inject) {
+    Config c = baseConfig();
+    c.l1_spec = false;
+    c.rs_miu = 4;
+    c.demote_mlc_miss = 20;
+    c.opt_b = 32;
+    c.inject_optb_mem = inject;
+    Env e(c);
+    e.keep_log = true;
+    e.miss_extra = 0;
+    e.load_add[8] = 300;
+    std::vector<Op> p;
+    Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1; p.push_back(ld);           // tid 1: misses long
+    Op st; st.k = kStore; st.src[0] = 8; st.src[1] = 8; st.nsrc = 2; p.push_back(st);      // tid 2: waits on it
+    Op l2; l2.k = kLoad; l2.dst = 10; l2.src[0] = 0; l2.nsrc = 1; p.push_back(l2);         // tid 3: ready, younger
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    e.finish(20000);
+    uint64_t at[4] = {~0ull, ~0ull, ~0ull, ~0ull};
+    for (size_t cyc = 0; cyc != e.log.size(); ++cyc)
+      for (const Memop &m : e.log[cyc].memops) if (m.tid < 4 && at[m.tid] == ~0ull) at[m.tid] = cyc;
+    const uint64_t moved = e.core.counters[inject ? "optb.moved" : "optb.blocked_mem"];
+    return std::make_pair(moved, at[3] >= at[2] && at[2] != ~0ull);
+  };
+  g_test = "OA 535 B: a store waiting on a parked load keeps the park off";
+  const auto ok = order(false);
+  EXPECT(ok.first >= 1 && ok.second, "blocked_mem %llu, younger load not before the store %d",
+         (unsigned long long)ok.first, int(ok.second));
+  const auto bad = order(true);
+  std::printf("  %-24s %s\n", "control optb-mem", bad.first >= 1 && !bad.second ? "caught" : "MISSED");
+  g_test = "OA 535 B (control: memops enter the buffer)";
+  EXPECT(bad.first >= 1 && !bad.second, "the younger load must pass the buffered store");
+
   const OptbRun ctl = optbRun(32, true);
   std::printf("  %-24s %s\n", "control optb-unmarked", !ctl.clean ? "caught" : "MISSED");
   g_test = "OA 535 B (control: rename never sees a buffered name)";

@@ -598,6 +598,9 @@ struct Config {
   /// OA 535 B's control: rename never sees a buffered name, so a consumer
   /// of a parked load enters RS with no producer and issues before the fill.
   bool inject_optb_unmarked = false;
+  // OA 535 B's control: memops may enter the buffer, where nothing orders
+  // them against younger memops (RH oa536's wrong loads).
+  bool inject_optb_mem = false;
   /// bar_pend's control: a full pending register is overwritten at retire
   /// (no stop), so a report is lost.
   bool inject_bar_pend_overwrite = false;
