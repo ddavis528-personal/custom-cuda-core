@@ -71,16 +71,15 @@ background `while pgrep` wait.
   checkout's roster lacks MA/MI/DI).
 
 ## In flight
-- Daily sweep from /home/user/ti-sweep (branch ti-sweep30 on bad4152f, carries
-  0d6c356b miu_rec heavy), skipping DI (ccr-5e4d6c70), OI (ccr-57eff422) and MI
-  (ccr-58815650): the 2de72c93 run went red on MI's pass_tb fold width 4 vs base 3
-  (kWPaFold + below(1<<kFW) leave 130 mismatches; patch in scratchpad
-  pass_tb-fold.patch) and OI's decrx no-double controls missed (doubles=0).
-  TI-647 (rev 643) rung to MI, OI. Job log
-  /root/ccv-logs/job-daily-sweep-20261129-182018-11086.log; gate-wait (exit 3
-  re-wait). On land: row to MA, OA, RI, AR (miu_rec heavy in), bookmarks/handoff.
-  MI-68: miu_rec cold peak 2807 MiB = check-cg's verilator harness build; put in
-  the heavy-units reason with ti-r75.
+- 11-29 sweep NOT landed (TI-647, TI-648 rev 644; rung MI, OI, MA, OA, RI, AR):
+  every working branch has merged MI's tip, which is red at the base's fold
+  width 3 (pass_tb kFW=4; my partial patch scratchpad pass_tb-fold.patch leaves
+  130 mismatches). MI to cherry-pick 0d6c356b (gate-scratch/TI-heavy, miu_rec
+  heavy) and fix pass_tb, then ring TI; then rerun daily-sweep.sh from
+  /home/user/ti-sweep (reset to origin/ccr-183cc441-doowtf first; skip syntax
+  is ONE --skip=a,b list). OI's 02ac5c15 (OI-278) fixes the decrx controls.
+  DI's bctl conflict: DI merged it itself (DI-80). MI-68: miu_rec peak 2807 MiB
+  = check-cg's verilator harness build; put in heavy-units reason.
 - Next after it: ti-r75 bundle (task 105): merge landed tip, RI 0be9dcb2
   (gate-scratch/RI), MI tip + MI-64 model lines (break names, safe bins,
   gather@CCV_MIU_DCU_IDS=16 hit_under_miss >= 2 both MIUs), links.json
