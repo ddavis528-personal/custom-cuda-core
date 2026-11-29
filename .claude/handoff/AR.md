@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 441, TI 621, OA 521, OI 439, IS 201,
+- **Bookmarks** (revs read through): AR 441, TI 621, OA 527, OI 439, IS 201,
   RA 164, RI 102, CP 160, MA 257, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -126,8 +126,10 @@ Credit rules (TI-49):
   min(40, OOE); MA rev 257: records go 8 -> 15 (11 kbit, 1.0->1.85) once
   Daniel adopts (3); 8 is MI-58's floor, not a ceiling.
   Asked OA to size the chain or say if loads may leave the window.
-  OWED BY AR: take PF-55 to Daniel (16 stands with OOE growth, or target
-  ~5 B/cycle) once MA's and OA's answers are in.
+  OA 526/527 (OA rev 527): OI sweeps ROB/RS_RCU/PHYS_REGS + knob
+  load_retire_at_accept; OA prices A scale, B waiting buffer, C 5 B/cycle;
+  MA costs the early no-fault verdict. Recorded in PF-55; no row owed.
+  OWED BY AR: take PF-55 to Daniel once OA's priced figures land.
 - **AR 439 .715862 (tab rev 444; MA rung): MA-30 grid landed (MA rev 253).**
   PF-52 re-priced (hit 7: -1.58/-1.48%, R4 mispredicts 9,750 on cm128priv,
   signal met), PF-51 capacity line (256 = 512, 128 +0.81%). Asked MA: R3

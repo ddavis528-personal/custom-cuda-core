@@ -1801,6 +1801,20 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   that leave the window before their data returns. Both are OA's to
   size or rule out. Otherwise the read target is about 5 B/cycle at
   this architecture.
+- **OA's plan (OA 526, OA 527; figures from OI's sweep):** for 125 lines,
+  ROB about 106 a warp against 32 (3.3x), RS_RCU about 125 against 30
+  (4x), RS_MIU 125+ against 15 (8x, unless its entry can free at MIU's
+  acceptance, which OI checks first) and the free registers about 2x.
+  OA prices three options: (A) scale ROB, RS and registers; (B) move an
+  MLC-missing load's dependents out of RS_RCU into a waiting buffer,
+  re-inserted at the fill; (C) the target at about 5 B/cycle. A knob in
+  the same sweep, `load_retire_at_accept`: a plain load retires at MIU's
+  no-fault acceptance with its destination pending, so the ROB covers
+  only issue to acceptance. A retired load is never discarded, and an
+  error after acceptance (DCU, ECC) is fatal through CRU (IS-2). Cost:
+  a ROB state bit, a pending-write bit a register (about 192 to 320
+  flops), deferred-free capacity, and an early no-fault verdict from MIU
+  (MA to cost). RS_RCU and the registers still scale with it.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
