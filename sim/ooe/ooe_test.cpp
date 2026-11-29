@@ -303,6 +303,7 @@ struct Env {
   // contract knobs
   unsigned fetch_delay = 3;          ///< FET to OOE, so stale uops are in flight
   unsigned miss_pct = 0;             ///< loads that miss L1
+  bool hold_fault = false;           ///< OA 520: CRU's end gives no credit, so the first-fault register stays full
   bool nohit = false;                ///< OA 410: MIU sends a no-hit hint for each L1 miss
   /// Issue to the no-hit's payload landing (CCV_LAT_L1_NOHIT; AR 353).
   unsigned nohit_lat = ccv::prov::kLatL1Nohit;
@@ -326,6 +327,11 @@ struct Env {
   bool mcred_init = false;
   unsigned mcred_over = 0;              ///< memops sent on a slot with no credit
   std::array<unsigned, 4> mcred_sent{}; ///< memops per slot
+  /// MA-40: spinners on the held lock line. While any atomic pass holds its
+  /// lines, MIU frees no other memop's entry (their credits come back once
+  /// the hold ends), so only A1's kept entry can take A3.
+  bool lock_spin = false;
+  unsigned a3_free_sent = 0;            ///< A3s MIU took into A1's kept entry
 
   struct Warp {
     unsigned id = 0, slot = 0, epoch = 0;
@@ -409,6 +415,7 @@ struct Env {
     unsigned T = 0;
     unsigned P = 0;              ///< a CAS's pd, as A2 names it (OI-127)
     bool has_p = false;          ///< P is named (pp0 is a register when pred_zero is not 0)
+    int cred_port = -1;          ///< MA-40: the slot whose credit A1's kept entry holds
   };
   std::map<uint64_t, Atom> atom;
   unsigned atom_mlc_pct = 0;                     ///< atomic reads that report an MLC miss
@@ -1357,8 +1364,14 @@ struct Env {
     }
     if (mcred_depth >= 0) {
       if (!mcred_init) mcred.fill(unsigned(mcred_depth)), mcred_init = true;
-      for (auto it = mcred_back.begin(); it != mcred_back.end() && it->first <= t; it = mcred_back.erase(it))
+      bool held = false;
+      if (lock_spin)
+        for (const auto &kv : atom) held |= kv.second.hold;
+      for (auto it = mcred_back.begin(); it != mcred_back.end() && it->first <= t;) {
+        if (held) { const auto v = *it; it = mcred_back.erase(it); mcred_back.emplace(t + 1, v.second); continue; }
         ++mcred[it->second];
+        it = mcred_back.erase(it);
+      }
       core.memopCredits(mcred);
     }
     if (g_pre_cycle_hook) g_pre_cycle_hook(core);
@@ -1392,6 +1405,9 @@ struct Env {
     for (const Memop &m : o.memops) ctaCheck("a memop", m.warp, m.cta_slot);
     for (const Bar &b : o.bars) ctaCheck("a barrier", b.warp, b.cta_slot);
     for (const Fault &f : o.faults) ctaCheck("a fault", f.warp, f.cta_slot);
+    // OA 520: CRU's end takes the first-fault register's record at once,
+    // unless a test holds it (no credit).
+    if (!o.faults.empty() && !hold_fault) core.faultSent();
     for (const Retired &r : core.retired) {
       Warp *x = warpOf(r.warp);
       x->retired.push_back(r.tid);
@@ -1415,8 +1431,23 @@ struct Env {
       for (const Memop &m : o.memops) {
         if (m.port >= 4) continue;
         ++mcred_sent[m.port];
+        // MA-40: A3 takes A1's kept entry and spends no credit; A1's comes
+        // back once A3 completes (here, as any entry's, mcred_ret after it
+        // leaves). A faulted A1 keeps no entry.
+        if (cfg.a3_credit_free && m.mem_op == kMemOpAtomicWrite) {
+          Atom &a = atom[m.tid];
+          ++a3_free_sent;
+          if (a.cred_port < 0) { errors.push_back("MA-40: tid " + std::to_string(m.tid) + "'s A3 with no A1 entry held"); continue; }
+          mcred_back.emplace(t + mcred_ret, unsigned(a.cred_port));
+          a.cred_port = -1;
+          continue;
+        }
         if (!mcred[m.port]) { ++mcred_over; continue; }
         --mcred[m.port];
+        if (cfg.a3_credit_free && m.mem_op == kMemOpAtomicRead && !atom[m.tid].faulted) {
+          atom[m.tid].cred_port = int(m.port);
+          continue;
+        }
         mcred_back.emplace(t + mcred_ret, m.port);
       }
     // Sectioned lanes (OI-28): the lane ops leaving in one cycle use
@@ -2538,6 +2569,39 @@ bool pcKept(bool retire_first, bool control) {
   return ok;
 }
 
+/// keep_row_settled (OA 513 (3); ooe_decrx's assertion of u_keep's
+/// table): no uop arrives the cycle after its warp's slot was allocated or
+/// released, so u_keep never reads a row in the cycle its write lands. A
+/// launch's uops come fetch_delay cycles after FET sees it, so none does;
+/// the control (row-early) delivers FET's uops with no delay, the first in
+/// the cycle after the allocation, which the model's check must name.
+bool keepRowSettled(bool control) {
+  Config c = baseConfig();
+  Env e(c);
+  if (control) e.fetch_delay = 0;
+  std::vector<Op> p;
+  for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = 4 + i; a.nsrc = 1; p.push_back(a); }
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  for (unsigned k = 0; k != 60; ++k) e.step();
+  unsigned named = 0;
+  for (const std::string &m : e.errors) named += m.find("keep_row_settled") != std::string::npos;
+  if (!control) {
+    g_test = "keep_row_settled: a launch's uops";
+    EXPECT(e.errors.empty(), "%zu errors%s%s", e.errors.size(), e.errors.empty() ? "" : ", first: ",
+           e.errors.empty() ? "" : e.errors[0].c_str());
+  }
+  return named == 0;
+}
+
+void testKeepRowSettled() {
+  keepRowSettled(false);
+  const bool held = keepRowSettled(true);
+  std::printf("  %-24s %s\n", "control row-early", held ? "MISSED" : "caught");
+  g_test = "keep_row_settled (control)";
+  EXPECT(!held, "a uop arriving the cycle after its launch must fail keep_row_settled");
+}
+
 void testPcKept() {
   pcKept(false, false);
   pcKept(true, false);
@@ -2852,6 +2916,128 @@ void testReleaseDrop() {
   std::printf("  %-24s %s\n", "control keep-released-uops", held ? "MISSED" : "caught");
   g_test = "release drops the warp's queued uops (RI-12) (control)";
   EXPECT(!held, "uops kept past the release should fail the release's check");
+}
+
+/// OA 520 (OI-241 (A)): the cru_fault sender is one first-fault register.
+/// Warps 0 and 1 fault at dispatch (F-WIDTH) while CRU's end gives no
+/// credit, so the register stays full: CRU hears of the first fault only,
+/// RAU of both (fault_taken). Warp 2 exits meanwhile, and its exited waits
+/// until the register empties. The control (cru-fault-stale) raises exited
+/// while it is full, which the model's own check must catch.
+bool faultOneReg(bool control) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.inject_fault_stale_exit = control;
+  Env e(c);
+  e.keep_log = true;
+  e.hold_fault = true;
+  std::vector<Op> pf;
+  Op w; w.k = kChw; w.dst = 4; w.chw = 3; pf.push_back(w);
+  Op ld; ld.k = kLoad; ld.dst = 4; ld.nsrc = 1; ld.src[0] = 6; pf.push_back(ld);
+  Op ex; ex.k = kExit; pf.push_back(ex);
+  std::vector<Op> pe;
+  Op a; a.k = kLane; a.dst = 7; a.src[0] = 1; a.nsrc = 1; pe.push_back(a);
+  pe.push_back(ex);
+  e.launch(0, 0, pf);
+  e.launch(1, 1, pf);
+  e.launch(2, 2, pe);
+  unsigned reported = 0, first_warp = 99, taken = 0, exited_held = 0, exited_after = 0;
+  g_quiet = control;
+  for (unsigned k = 0; k != 200; ++k) {
+    e.step();
+    for (const Fault &f : e.log.back().faults) { if (!reported) first_warp = f.warp; ++reported; }
+    for (const Status &st : e.log.back().status) {
+      taken += st.fault_taken;
+      exited_held += st.exited && st.warp == 2;
+    }
+  }
+  e.hold_fault = false;
+  e.core.faultSent();
+  for (unsigned k = 0; k != 60; ++k) {
+    e.step();
+    for (const Fault &f : e.log.back().faults) { (void)f; ++reported; }
+    for (const Status &st : e.log.back().status) exited_after += st.exited && st.warp == 2;
+  }
+  g_quiet = false;
+  const bool ok = reported == 1 && taken == 2 && exited_held == 0 && exited_after == 1 && e.errors.empty();
+  if (!control) {
+    g_test = "first-fault register";
+    EXPECT(reported == 1, "%u faults reported to CRU, want the first only", reported);
+    EXPECT(first_warp == 0, "CRU's record is warp %u's, want warp 0's (the first to fault)", first_warp);
+    EXPECT(taken == 2, "%u fault_taken reports, want both warps'", taken);
+    EXPECT(exited_held == 0, "warp 2's exited raised %u times while the register was full", exited_held);
+    EXPECT(exited_after == 1, "warp 2's exited raised %u times once the register emptied", exited_after);
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  }
+  return ok;
+}
+
+void testFaultOneReg() {
+  faultOneReg(false);
+  const bool held = faultOneReg(true);
+  std::printf("  %-24s %s\n", "control cru-fault-stale", held ? "MISSED" : "caught");
+  g_test = "first-fault register (control)";
+  EXPECT(!held, "an exited raised while the first-fault register is full should be caught");
+}
+
+/// MA-40: one warp's atomic with a single memop credit, while three warps
+/// of loads spin on its lock line (MIU frees none of their entries while a
+/// pass holds the line). A1 keeps its entry and its credit; A3 issues
+/// credit-free into it, and A1's credit comes back when A3 completes. The
+/// control (a3-credit-hang) makes A3 wait for a credit, which never comes:
+/// the warp must not finish.
+bool a3CreditFree(bool control) {
+  Config c = baseConfig();
+  c.a3_credit_free = true;
+  c.inject_a3_credit = control;
+  Env e(c);
+  e.keep_log = true;
+  e.mcred_depth = 1;
+  e.lock_spin = true;
+  std::vector<Op> p;
+  for (unsigned i = 0; i != 3; ++i) { Op o; o.k = kRcuOp; o.dst = i; p.push_back(o); }
+  Op at; at.k = kAtomic; at.dst = 3; at.src[0] = 1; at.src[1] = 2; at.src[2] = 0; at.nsrc = 3; at.passes = 3;
+  p.push_back(at);
+  Op cons; cons.k = kLane; cons.dst = 10; cons.src[0] = 3; cons.nsrc = 1; p.push_back(cons);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  std::vector<Op> sp;
+  { Op o; o.k = kRcuOp; o.dst = 0; sp.push_back(o); }
+  for (unsigned i = 0; i != 12; ++i) { Op ld; ld.k = kLoad; ld.dst = 4 + i % 4; ld.src[0] = 0; ld.nsrc = 1; sp.push_back(ld); }
+  sp.push_back(ex);
+  e.launch(0, 0, p);
+  for (unsigned w = 1; w != 4; ++w) e.launch(w, w, sp);
+  g_quiet = control;
+  while (!e.done() && e.t < 4000) e.step();
+  g_quiet = false;
+  const bool ok = e.done() && e.errors.empty() && e.mcred_over == 0;
+  if (!control) {
+    g_test = "A3 credit-free";
+    e.finish();
+    EXPECT(e.a3_free_sent == 3, "%u A3s took A1's entry, want 3 (one a pass)", e.a3_free_sent);
+    EXPECT(e.mcred_over == 0, "%u memops sent with no credit", e.mcred_over);
+    unsigned reads = 0, writes = 0, loads_held = 0, loads_other = 0;
+    int hold = -1;   // the slot whose credit A1 holds
+    for (const Outputs &o : e.log)
+      for (const Memop &m : o.memops) {
+        reads += m.mem_op == kMemOpAtomicRead;
+        writes += m.mem_op == kMemOpAtomicWrite;
+        if (m.mem_op == kMemOpAtomicRead) hold = int(m.port);
+        else if (m.mem_op == kMemOpAtomicWrite) hold = -1;
+        else if (hold >= 0) (int(m.port) == hold ? loads_held : loads_other) += 1;
+      }
+    EXPECT(loads_other > 0, "no load issued on another slot during a hold: the spinners never ran");
+    EXPECT(reads == 3 && writes == 3, "%u reads and %u writes, want three passes", reads, writes);
+    EXPECT(loads_held == 0, "%u loads issued on the slot whose only credit A1 held", loads_held);
+  }
+  return ok;
+}
+
+void testA3CreditFree() {
+  a3CreditFree(false);
+  const bool done = a3CreditFree(true);
+  std::printf("  %-24s %s\n", "control a3-credit-hang", done ? "MISSED" : "caught");
+  g_test = "A3 credit-free (control)";
+  EXPECT(!done, "an A3 that waits for a credit behind its own A1's held entry should hang");
 }
 
 void testCtaSlot() {
@@ -6765,6 +6951,8 @@ int main(int argc, char **argv) {
   testParkedLayout();
   testFinalExit();
   testCtaSlot();
+  testFaultOneReg();
+  testA3CreditFree();
   testReleaseDrop();
   testLaneCtx();
   testCallLink();
@@ -6772,6 +6960,7 @@ int main(int argc, char **argv) {
   testMlcTrigger();
   testMlcSplit();
   testPcKept();
+  testKeepRowSettled();
   {
     // OI-90 (OA's rev 286): the hold, on the atom-early-wake storm.
     unsigned over[2];
