@@ -27,7 +27,7 @@
     },
     "hit_cc04h": {
       "required": 2.0,
-      "by": "DI, pending MA's confirmation in DI-77",
+      "by": "MA (MA rev 269, on DI-77)",
       "date": "2026-11-29",
       "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so the hit is flopped by half of the ways and ORed after the flops (1.7 measured)."
     },
@@ -39,13 +39,13 @@
     },
     "st_cc04h": {
       "required": 3.5,
-      "by": "DI, pending MA's confirmation in DI-77",
+      "by": "MA (MA rev 269, on DI-77)",
       "date": "2026-11-29",
       "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so each way's state is flopped and the hit way's selected after the flops by the kept one-hot way (3.3 measured)."
     },
     "dty_cc04h": {
       "required": 3.5,
-      "by": "DI, pending MA's confirmation in DI-77",
+      "by": "MA (MA rev 269, on DI-77)",
       "date": "2026-11-29",
       "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so each way's dirty is flopped and the hit way's selected after the flops by the kept one-hot way (3.3 measured)."
     },

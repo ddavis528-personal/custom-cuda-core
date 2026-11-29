@@ -39,7 +39,7 @@
     },
     "hit_cc04h": {
       "arrival": 2.0,
-      "by": "DI, pending MA's confirmation in DI-77",
+      "by": "MA (MA rev 269, on DI-77)",
       "date": "2026-11-29",
       "why": "dcu_btag's hit, an OR of two flops (TI-628; its required 2.0); hit to flops measured 16.8 here, 18.8 with it."
     },
