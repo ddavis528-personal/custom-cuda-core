@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 442, TI 621, OA 527, OI 439, IS 201,
+- **Bookmarks** (revs read through): AR 442, TI 624, OA 527, OI 439, IS 201,
   RA 164, RI 102, CP 160, MA 262, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
