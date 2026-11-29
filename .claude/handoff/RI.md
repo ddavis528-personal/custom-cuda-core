@@ -72,6 +72,11 @@ architect may approve only if the end meets module NGD without the flop; can't m
   ri-crmod-full onto tip, regen, gate-push. Pushed 737bfd48 (SCOPED PASS 28/28): OI-254 fix only
   (rcu_block.cpp gpr/pred sized kPhysZero+1); RI-74 (rev 103) answers OI-254/OA 529, OI to confirm PHYS 320.
   RI-70 corrected in RI-75: -O0 cg gain ~1.4 ks. Worktree /home/user/ri-cr on ri-crmod = 737bfd48.
+  Answers: TI-632 does (a) first option + (c) units; RA-167 acks (e), keeps COMB; RA-168/TI-633/AR 442: COMB
+  granted (10 NGD no_flop entry, cr_src want arrival 8) if rcu_mig want cone <= 8. Measured 7.8 (check-ngd
+  --unit rcu_mig with arrival 8 local: no finding; control arrival 3 reports 7.8); RI-76 (rev 104) asks TI to
+  land all in one push. NEXT: on TI's call, merge ri-crmod-full (worktree /home/user/ri-cf) onto tip, regen,
+  gate-push; tell RA (Migration tab).
 - (-32) 11-27 sweep: pushed 208e9130 (PASS full; ngd 12.3 ks, cg 11.7 ks). Merged 58815650 63 (MI, with the
   miu_form clang++ fix; RI-64 closed by it), infra 54, miu-dcu-spec 143, 3868632d 48, 126afa13 6, 5e4d6c70 4,
   80102643 3, 9eb50716 1, c22116ce 1. Register: nothing for RI (bookmarks AR 426, OA 506, IS 201, TI 593, OI 427,
