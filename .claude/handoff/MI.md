@@ -44,12 +44,15 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
 ## Register bookmarks (sweep of Sun 11-29)
-AR 447, OA 546, IS 201, TI 644, OI 467, CP 160, RA 168, RI 105, MA 287, MI 93, DI 120, DA 136,
+AR 447, OA 549, IS 201, TI 644, OI 467, CP 160, RA 168, RI 105, MA 289, MI 94, DI 120, DA 136,
 Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 11 ponged ok.
-- MI-70 (rev 93; notices TI, OA, OI): 703ba79b pushed, SCOPED PASS (9703b652 pass_tb kFW from
-  kWPaFold, DI's baa7c2cd; 703ba79b TI's 0d6c356b miu_rec heavy) answers TI-647/648. OA 546 N-b
-  blocked: no phys_dst_v/late-name in schema (TI), OOE model never issues nameless (OI, gprAllowed
-  stalls). MI does MIU's side (task #24) once OI's model marks nameless loads; awaiting OA's order.
+- MI-70 (rev 93): 703ba79b pushed (pass_tb kFW, heavy miu_rec) answers TI-647/648.
+- MI-71 (rev 94, OA 547): late_pass_lat on stream = fill+1 (stub DCU, hinted), DCU answer+2
+  (DCU model sends no refill notice on stream). Bins late_pass_lat/miss_fill_lat/ans_cmpl_lat
+  (CCV_MIU_PBINS), pushed 0f64d2e9. OA 548/549, MA 289: N-b is now mode 2 (name dropped at the
+  MLC-miss hint only if nothing delivered; ~115 MIU flops). Waits on DA's PF-55 ruling, then the
+  interface row; then MI builds the name-late re-read (~15 from name) with bins fill_no_name,
+  name_wait_relookup and a control (task #24). Don't start before the ruling.
 - Sweep 11-29: 11 branches merged over 793504a5 (miu_rec lint fix; d91f8b75's gate was red on
   lint only, CCV-L04 reads `<=` in a for bound, CCV-L23 stage tags). DI's ccr-5e4d6c70 conflicted
   on rtl/cg-waivers.json: union by hand (DI's dcu_btag pair + TI's cr_cnt), merge 30c1f2d0 via
