@@ -764,6 +764,7 @@ private:
       for (auto j = held_.begin(); j != it; ++j) first = first && j->chan != it->chan;
       if (first && can(it->chan, 0)) {
         send(it->chan, 0, it->msg, it->tid ? it->tid : none);
+        if (int(it->chan) == fault_) core_.faultSent();   // OA 520: the register empties
         it = held_.erase(it);
       } else {
         ++it;

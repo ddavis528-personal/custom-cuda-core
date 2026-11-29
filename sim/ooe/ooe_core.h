@@ -457,6 +457,54 @@ struct Config {
   /// run, the room it counts now, and no done reaches an entry the cycle
   /// after its allocation (the issue pipeline's own floor).
   unsigned rob_retire_lag = 0;
+  /// OA 527 (re AR 440, PF-55): a plain load (not atomic, copy, predicate
+  /// or pair) retires once MIU has accepted it with no fault, modelled as
+  /// its sent-safe event (OA 533, safe()), before its data. Its RS entry
+  /// stays to its completion (its wake column), its destination stays
+  /// pending, and a retiring overwrite's free of that name waits for the
+  /// fill. A sizing knob: a fault after acceptance is an error here (the
+  /// RTL would report it to CRU as fatal, IS-2).
+  unsigned load_retire_at_accept = 0;
+  /// OA 533: 0 retires on the safe event; a lag (cycles after the send) is
+  /// the retired stand-in, kept for the old runs. Either way, once any safe
+  /// event has come, a load retiring before its own is an error.
+  unsigned lra_accept_lag = 0;
+  /// OA 531/532 N-b, late name allocation (a sizing stand-in): phys_regs is
+  /// the index space rename allocates from, name_budget (0 = off) the PRF
+  /// rows that hold a value. A late load's name holds no budget unit until
+  /// its fill, which takes one or holds its completion in OOE's capture,
+  /// retried oldest first. 1 (a): every plain GPR load is late from rename
+  /// (the upper bound). 2 (b): a plain load takes its unit at rename and
+  /// returns it once outstanding past demote_mlc_miss (the MLC-miss report's
+  /// stand-in), retaking it at the fill. late_reserve units per slot are
+  /// kept back from rename and from every other fill: only the slot's ROB
+  /// head may take them, so the head always fills. A load goes late only
+  /// while its slot's unfilled late loads are fewer than the slot's reserve
+  /// left (the cap): a head whose retire frees no unit (its old name the
+  /// zero name, or late itself) never repays a used reserve, so a second
+  /// late load behind it could wait forever. Needs lra off.
+  unsigned late_names = 0;
+  /// OA 536 (OA 534 (2)), the zero-old-name arm: no cap; a load whose
+  /// destination's old name is the zero name is never late and takes its
+  /// unit at rename, so every late load's retirement repays one unit.
+  /// Sectioned: the old name must also be a full row (a freed slice of a
+  /// shared row returns no unit).
+  bool late_zero_old = false;
+  unsigned name_budget = 0;
+  unsigned late_reserve = 1;
+  /// N-b's deadlock watchdog: a fill held this long is an error.
+  unsigned late_watchdog = 5000;
+  /// OA 535 option B's stand-in, the waiting buffer's depth (0: off). A
+  /// plain load outstanding at MIU past demote_mlc_miss frees its RS_MIU
+  /// row and column; every unissued RS entry that waits on it, transitively,
+  /// leaves RS for the buffer, keyed by the names it waits on, and a
+  /// renamed uop reading a buffered name goes there too, taking no RS row.
+  /// At the load's fill (found by rob_tag: MIU only echoes rs_idx) its
+  /// names clear, and the buffer re-inserts, oldest first, each entry no
+  /// buffered name holds, ahead of rename's take. Only a simple entry moves
+  /// (its main entry alone: no copy, atomic or pair); a load whose waiters
+  /// include another stays in RS (optb.blocked). Needs late_names and lra off.
+  unsigned opt_b = 0;
   /// OA 420 (4) / OA 422: ooe_rob_w flops al_n/al_nop on arrival, so an
   /// allocation reaches the entries, and an allocated no-op the head window,
   /// a cycle later. 1 holds a no-op (complete at its allocation) from
@@ -524,6 +572,32 @@ struct Config {
   /// redirect_send_lag's control: the free mask a cycle later than the
   /// redirects, out of A-58's latency match (V-46 must see it).
   bool inject_send_free_late = false;
+  /// load_retire_at_accept's control (OA 527): a name still pending a
+  /// retired load's fill frees at once, not at the fill.
+  bool inject_lra_free_early = false;
+  /// OA 528 (b)'s control: a head waiting on a load retired at acceptance
+  /// never trips the MLC trigger.
+  bool inject_lra_no_trigger = false;
+  /// N-b's controls (OA 532): a fill that is not its slot's ROB head may
+  /// take the slot's reserved unit (must deadlock on the directed test);
+  /// a freed late name leaves the late count (conservation must catch it).
+  bool inject_late_nonhead_reserve = false;
+  bool inject_late_leak = false;
+  /// ... and a fill takes a unit a rename allowance holds (fits_stale 6's
+  /// share check must catch it).
+  bool inject_late_promised = false;
+  bool inject_late_reserve_seen = false;
+  bool inject_late_unfilled_now = false;
+  bool inject_late_room_no_floor = false;   ///< control: a fill may take a unit an unspent floor is owed   ///< control: an unfilled free raises the hold at once   ///< control: the hold counts the reserve whole, refills unchecked
+  /// ... and a load goes late past its slot's reserve left (no cap): must
+  /// deadlock on the directed test's two late loads per slot.
+  bool inject_late_uncapped = false;
+  /// OA 536's control: under late_zero_old, a load whose old name is the
+  /// zero name may go late too (must deadlock on the directed test).
+  bool inject_late_zero_old = false;
+  /// OA 535 B's control: rename never sees a buffered name, so a consumer
+  /// of a parked load enters RS with no producer and issues before the fill.
+  bool inject_optb_unmarked = false;
   /// bar_pend's control: a full pending register is overwritten at retire
   /// (no stop), so a report is lost.
   bool inject_bar_pend_overwrite = false;
@@ -743,6 +817,25 @@ struct Config {
   /// before (ooe_rob_w's hrf), keeping it off the retire window's cones; 1
   /// at the window's port 0; 0 on any port.
   unsigned fault_head_only = 2;
+  /// OA 520 (OI-241 (A)): the cru_fault sender is one first-fault register,
+  /// not a record per slot. It takes a fault while empty (the lowest slot
+  /// when several retire in a cycle) and empties on its send (faultSent);
+  /// a fault taken while it is full is not reported to CRU, whose record
+  /// keeps a context's first fault anyway, and fault_taken to RAU is sent
+  /// as before. No exited is raised while it is full. 0: every fault
+  /// is reported, as before.
+  unsigned fault_one_reg = 1;
+  /// OA 520's control (cru-fault-stale): exited is raised while the
+  /// first-fault register is full.
+  bool inject_fault_stale_exit = false;
+  /// MA-40 (OA 521, AR 436): an atomic's write (A3) issues credit-free
+  /// into the MIU entry its pass's A1 keeps, which holds A1's credit until
+  /// A3 completes: select grants a memop on req & (credit | a3), and A3
+  /// spends nothing. Off until TI's credit-exempt send lands (TI-619).
+  bool a3_credit_free = false;
+  /// Its control (a3-credit-hang): A3 waits on a credit again, so lock-line
+  /// spinners filling MIU's queue behind A1's hold hang it.
+  bool inject_a3_credit = false;
   /// AR-24 (c)'s control: a commit_width sibling commits nothing, so its
   /// register keeps its old width (the model before this).
   bool inject_sibling_uncommitted = false;
@@ -1185,15 +1278,22 @@ public:
     two_step_ = cap && two_step;
     cq_.assign(banks_, n);
     fresh_ = true;
+    hold_ = 0;
     edge_ = Edge{buf_, bit_, bptr_, rot_, 0, cq_};
   }
+  /// OA 532 N-b: free entries the name budget withholds from admission
+  /// (size, ready, avail and empty see the budget; the raw counts do not).
+  void setHold(size_t h) { hold_ = h; }
+  size_t hold() const { return hold_; }
+  size_t rawSize() const { return ready_ + npend_ + npend2_; }
   /// Free entries, including those freed this cycle.
-  size_t size() const { return ready_ + npend_ + npend2_; }
+  size_t size() const { return rawSize() > hold_ ? rawSize() - hold_ : 0; }
   /// Free entries the admission floors count: all but this cycle's frees.
-  size_t ready() const { return ready_; }
+  size_t ready() const { return ready_ > hold_ ? ready_ - hold_ : 0; }
   /// Entries allocation can take this cycle: the buffer behind the entries
   /// in transit, or the free bits.
-  size_t avail() const {
+  size_t avail() const { return hold_ ? std::min(rawAvail(), ready()) : rawAvail(); }
+  size_t rawAvail() const {
     if (direct_) {
       const unsigned n = unsigned(bit_.size()), per = n / banks_;
       size_t k = 0;
@@ -1214,7 +1314,7 @@ public:
   unsigned alloc() {
     const unsigned n = unsigned(bit_.size());
     if (cap_) {
-      if (!avail()) return n;   // caller checked avail()
+      if (!rawAvail()) return n;   // caller checked avail()
       const unsigned p = buf_[transit_ + took_++];
       take(p);
       return p;
@@ -1339,6 +1439,7 @@ public:
   const Edge &lastEdge() const { return edge_; }
 
 private:
+  size_t hold_ = 0;
   void take(unsigned p) {
     bit_[p] = 0;
     --ready_;
@@ -1460,6 +1561,12 @@ public:
   /// OA-23's completion hint: the completion for rob_tag comes two cycles
   /// from now (read only under Config::miss_lead).
   void hint(unsigned rob_tag, bool no_hit = false);
+  /// OA 533 / MI-62, model-only until MA's field on ccv_miu_ooe_cmpl_hint
+  /// lands: MIU holds the load rob_tag sent safe (its A3 with no fault; MA
+  /// rev 265), so it completes only ok and no discard takes it. Keyed as
+  /// MIU keys loads under path A (OA 528), by rob tag and RS index. Read
+  /// only under load_retire_at_accept, in the next cycle.
+  void safe(unsigned rob_tag, unsigned rs_idx);
   uint64_t now() const { return now_; }   ///< the last cycle run
   /// R held no op at the last cycle's select: a migration's row may use
   /// its PRF port (RA-17).
@@ -1481,6 +1588,9 @@ public:
   void memopCredits(const std::array<unsigned, 4> &c) { mcred_ = c; mcred_set_ = true; }
   void barRelease(uint32_t warp_mask);
   void kill(uint32_t warp_mask, unsigned epoch);
+  /// OA 520: the block sent the first-fault register's record to CRU.
+  void faultSent() { fault_reg_ = false; }
+  bool faultHeld() const { return fault_reg_; }
 
   /// One clock.
   void cycle(uint64_t now);
@@ -1507,7 +1617,7 @@ public:
   std::map<std::string, uint64_t> counters;
   std::map<std::string, std::map<uint64_t, uint64_t>> histograms;
   /// Free-list depths and a slot's owned registers, for tests and sweeps.
-  size_t freeGprs() const { return gfree_.size() + ret_pend_.size() + cand_ret_.size(); }   ///< ret_late's pending rows as free
+  size_t freeGprs() const { return gfree_.rawSize() + ret_pend_.size() + cand_ret_.size(); }   ///< ret_late's pending rows as free
   size_t freePreds() const { return pfree_.size(); }
   /// Rows a slot holds, less those on their way back (ret_late, cand_return),
   /// which freeGprs counts.
@@ -1562,6 +1672,16 @@ private:
     uint8_t owed_row[4] = {};
     unsigned stale_dones = 0;      ///< of those, issues a cancel voided
     bool rcu_done = false, miu_done = false, at_miu = false;
+    uint64_t miu_at = 0;           ///< its first send to MIU (OA 527's acceptance)
+    unsigned lra_tag = 0;          ///< OA 527: its rob_tag, once retired at acceptance
+    bool late_ret = false;         ///< N-b (b): its unit returned at the MLC-miss stand-in
+    bool late_stalled = false;     ///< N-b: its fill has waited on the budget
+    bool safe = false;             ///< OA 533: MIU's sent-safe event has come
+    bool late_capped = false;      ///< N-b (b): its return was refused by the cap
+  bool late_inelig = false;   ///< OA 536: past the threshold, held off late by its zero old name
+    bool optb_park = false;        ///< OA 535 B: a load whose RS row was freed at the miss
+    bool optb_buf = false;         ///< OA 535 B: in the waiting buffer, no RS entry
+    bool optb_blk = false;         ///< OA 535 B: its park was refused once (counted once)
     bool mlc_trig = false;         ///< OA 475: the MLC trigger fired on it at the head
     bool copy_pending = false;
     uint64_t copy_land = 0;        ///< the copy's scheduled landing
@@ -1609,6 +1729,8 @@ private:
     uint64_t atom_pass_at = 0;         ///< this pass's A1 issue (hold cycles)
     uint64_t atom_ready_at = 0;        ///< A1 first issuable but not at the head (head wait)
     bool atom_waiting = false;
+    bool a1_held = false;              ///< MA-40: this pass's A1 is out, its MIU entry kept for A3
+    bool a3_out = false;               ///< MA-40: this pass's A3 is out, not yet complete
   };
 
   struct RsEntry {
@@ -1618,6 +1740,7 @@ private:
     uint64_t age = 0;              ///< allocation order: the age matrix's order
     uint64_t hit_at = ~0ull;       ///< cmpl_split 8: the cycle its L1 hit landed
     bool copy = false;             ///< the copy-only half of a masked load
+    bool lra = false;              ///< OA 527: its load retired at acceptance; its ROB entry is in lra_rob_
     bool produces = false;         ///< writes a register some entry may wake on
     bool issued = false;
     uint64_t issue_at = 0;
@@ -1662,6 +1785,7 @@ private:
     unsigned next_seq = 0;
     unsigned held_gpr = 0, held_pred = 0;     ///< owned registers (floor/ceiling)
     unsigned rs_held = 0;                     ///< RS entries (per-warp cap)
+    unsigned lra_out = 0;                     ///< OA 527: loads retired at acceptance, data not in
     unsigned decq = 0;                        ///< decode-queue entries
     unsigned chwidth = 0;                     ///< committed (serialisation)
     bool chwidth_hold = false, bar_hold = false;
@@ -1733,6 +1857,15 @@ private:
   // -- helpers ---------------------------------------------------------------------------
   int slotOf(unsigned warp) const;
   RobEntry *byTag(unsigned tag, unsigned *slot = nullptr);
+  /// The ROB entry an RS entry belongs to: lra_rob_'s copy once its load
+  /// retired at acceptance (OA 527).
+  RobEntry &robOf(const RsEntry &x) { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
+  const RobEntry &robOf(const RsEntry &x) const { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
+  /// A completion's ROB entry: a retired-at-acceptance load's by its RS entry.
+  RobEntry *cmplRob(unsigned tag, unsigned rs_idx, unsigned *slot, bool *lra);
+  bool lraOk(const Slot &s, const RobEntry &r) const;
+  bool lraPending(unsigned slot, unsigned p) const;
+  void lraDone(unsigned e);
   unsigned tagOf(unsigned slot, unsigned idx) const {
     return slot << ccv::prov::kWRobIdx | idx;
   }
@@ -1841,6 +1974,7 @@ private:
   void namePressureStats();
 
   Config cfg_;
+  bool fault_reg_ = false;   ///< OA 520: the first-fault register is full
   uint64_t now_ = 0;
   std::vector<Slot> slot_;
   std::array<int, kWarpIds> slot_of_;
@@ -2106,7 +2240,10 @@ public:
       r.prompt[k] = std::min(rs_free_now_[k], std::min(rs_prompt_[k], cfg_.ren_free_cap));
       r.late[k] = rs_free_now_[k] - r.prompt[k];
     }
-    r.c[2] = unsigned(gfree_.ready() - (cfg_.held_late >= 2 ? gfree_.prevFrees() : 0) - (cfg_.held_late >= 3 ? gfree_.prev2Frees() : 0));
+    {
+      const size_t lag = (cfg_.held_late >= 2 ? gfree_.prevFrees() : 0) + (cfg_.held_late >= 3 ? gfree_.prev2Frees() : 0);
+      r.c[2] = unsigned(gfree_.ready() > lag ? gfree_.ready() - lag : 0);   // N-b's hold can leave fewer
+    }
     r.c[3] = cfg_.rename_preds ? unsigned(pfree_.ready() - (cfg_.held_late >= 2 ? pfree_.prevFrees() : 0) -
                                           (cfg_.held_late >= 3 ? pfree_.prev2Frees() : 0)) : 1000u;
     return r;
@@ -2225,6 +2362,8 @@ private:
   bool ren_floors_in_share_ = false;      ///< rename's admission: the allowance holds the floors (fits_stale 6)
   bool ren_pair_last_ = false;            ///< OI-79 (b): the pair tried takes the cycle's last lane
   bool ren_pair_cut_ = false;             ///< and the go's terms admitted it: the width cuts the take there
+  std::vector<std::pair<unsigned, unsigned>> safes_;   ///< OA 533: safe events before this cycle (tag, RS index)
+  bool safe_seen_ = false;        ///< any safe event has come: the retire check is on
   std::vector<std::pair<unsigned, bool>> hints_;  ///< completion hints before this cycle: rob tag, no_hit (miss_lead, l1_nohit)
   /// req_rows_late: each row's state one and two updates ago (bit 0
   /// valid, 1 issued, 2 confirmed, 3 freed or written in that cycle, 4
@@ -2301,6 +2440,8 @@ private:
 
   // reservation stations and the matrix
   std::vector<RsEntry> rs_;           ///< [0, rs_rcu) RCU, then MIU
+  std::vector<RobEntry> lra_rob_;     ///< OA 527: by RS entry, a retired-at-acceptance load's ROB entry
+  std::vector<std::pair<unsigned, unsigned>> lra_defer_;   ///< OA 527: (slot, name) frees waiting for a fill
   std::vector<uint8_t> cell_;         ///< N x N: bit 0 dependency
   /// Per cell, which of the producer's wakes it waits for: kLateOff for the
   /// full-latency wake, else a bypass offset from the producer's issue. A
@@ -2485,6 +2626,12 @@ public:
   unsigned walkEpoch(unsigned s) const { return s < slot_.size() ? slot_[s].walk_epoch : 0; }
 private:
   RxLog rxlog_;
+  /// keep_row_settled (OA 513 (3); ooe_decrx's assertion of u_keep's
+  /// table): the warps whose slot this cycle's control allocated or
+  /// released, and last cycle's. A uop that arrives the cycle after its
+  /// warp's slot was written would have u_keep read the row that write
+  /// lands in.
+  std::vector<unsigned> keep_now_, keep_prev_;
   SlotLog slotlog_;
 public:
   /// The first RCU-class entry index past the last; MIU entries follow.
@@ -2540,7 +2687,46 @@ private:
   // inputs not yet taken
   std::vector<Done> dones_;
   std::vector<Cmpl> cmpls_;
-  std::vector<std::pair<Cmpl, unsigned>> cs_due_, cs_next_;   ///< cmpl_split: parts deferred a cycle (1 ROB, 2 RS)
+  std::vector<std::pair<Cmpl, unsigned>> cs_due_, cs_next_;
+  /// N-b (OA 532): names without a budget unit, their count, each slot's
+  /// reserved units left, and the completions held for a unit.
+  std::vector<uint8_t> late_name_;
+  unsigned late_n_ = 0;
+  std::deque<uint64_t> late_unf_;   ///< cycles an unfilled late free's index reaches rename's credit
+  std::vector<unsigned> res_left_;
+  std::vector<unsigned> late_slot_n_;   ///< each slot's unfilled late loads (late_name_ holds slot + 1)
+  std::vector<std::pair<Cmpl, uint64_t>> late_hold_;   ///< with the cycle each first waited
+  long budgetFree() const {
+    return long(gfree_.rawSize()) - long(cfg_.phys_regs - cfg_.name_budget) + long(late_n_);
+  }
+  unsigned lateR() const { return cfg_.late_names ? cfg_.slots * cfg_.late_reserve : 0; }
+  unsigned resAvail() const {
+    unsigned k = 0;
+    for (unsigned r : res_left_) k += r;
+    return k;
+  }
+  void lateSync();
+  void lateMark(unsigned slot, unsigned p);
+  bool lateCap(unsigned slot) const;
+  bool lateTake(unsigned p);
+  void lateUnfilledFree(unsigned k);
+  // OA 535 option B's stand-in (Config::opt_b).
+  struct OptbEnt { unsigned slot, idx; uint64_t seq; };
+  std::vector<OptbEnt> optb_q_;          ///< the waiting buffer, oldest first
+  std::vector<uint16_t> gbuf_, pbuf_;    ///< per name: buffered producers (and parked loads)
+  void optbMark(const RobEntry &r, int d);
+  bool optbHeld(const RobEntry &r) const;
+  bool optbReads(unsigned si, const Uop &u, bool merge, bool copy, bool wgpr, bool mem) const;
+  void optbPark();
+  void optbReinsert();
+  void optbDrop(RobEntry &r);
+  /// late_name_'s index: the name, or sectioned, its row (the unit).
+  unsigned lateKey(unsigned p) const { return cfg_.sectioned ? nameRow(p) : p; }
+  bool lateWide(unsigned p) const;
+  bool latePlain(const RobEntry &r, bool old_rule = true) const;
+  bool lateOldOk(unsigned pold) const;
+  bool lateGate(const Cmpl &c);
+  bool lateRoom(bool refill = false) const;   ///< cmpl_split: parts deferred a cycle (1 ROB, 2 RS)
   std::vector<Alloc> allocs_;
   std::vector<unsigned> demotes_;
   std::vector<unsigned> demotes_held_;   ///< a demote waiting for an atomic at the head (V-70)
@@ -2621,6 +2807,8 @@ private:
   void memopCreditsLeft();
   void memopCreditsNext();
   unsigned memopCredited(unsigned pipes) const;
+  /// MA-40: entry e is an A3 that issues credit-free.
+  bool a3Free(unsigned e) const { return cfg_.a3_credit_free && !cfg_.inject_a3_credit && rs_[e].atom == 3; }
 };
 
 } // namespace ooe

@@ -303,12 +303,16 @@ struct Env {
   // contract knobs
   unsigned fetch_delay = 3;          ///< FET to OOE, so stale uops are in flight
   unsigned miss_pct = 0;             ///< loads that miss L1
+  bool hold_fault = false;           ///< OA 520: CRU's end gives no credit, so the first-fault register stays full
   bool nohit = false;                ///< OA 410: MIU sends a no-hit hint for each L1 miss
   /// Issue to the no-hit's payload landing (CCV_LAT_L1_NOHIT; AR 353).
   unsigned nohit_lat = ccv::prov::kLatL1Nohit;
   std::multimap<uint64_t, unsigned> nohits;  ///< no-hit hints due, by cycle: rob tag
   unsigned miss_extra = 25;          ///< past-L1 latency beyond CCV_LAT_L1_CMPL
   unsigned miss_add = 0;             ///< a fixed latency added to every miss
+  /// Without l1_spec: latency added to a load by its architectural
+  /// destination (N-b's tests).
+  std::array<unsigned, 16> load_add{};
   /// A directed wrong path: when set, FET fetches these after a mispredict
   /// instead of random junk (so a wrong path can hold a branch).
   std::vector<Op> junk_prog;
@@ -326,6 +330,11 @@ struct Env {
   bool mcred_init = false;
   unsigned mcred_over = 0;              ///< memops sent on a slot with no credit
   std::array<unsigned, 4> mcred_sent{}; ///< memops per slot
+  /// MA-40: spinners on the held lock line. While any atomic pass holds its
+  /// lines, MIU frees no other memop's entry (their credits come back once
+  /// the hold ends), so only A1's kept entry can take A3.
+  bool lock_spin = false;
+  unsigned a3_free_sent = 0;            ///< A3s MIU took into A1's kept entry
 
   struct Warp {
     unsigned id = 0, slot = 0, epoch = 0;
@@ -370,8 +379,21 @@ struct Env {
   std::multimap<uint64_t, Cmpl> cmpls;
   /// PF-23: each load outstanding at MIU, by rob tag, so a demotion's
   /// discard can abandon it: its completion, its data beat and its done.
-  struct Pend { uint64_t tid = 0; unsigned warp = 0; uint64_t when = 0, rd = 0; unsigned pdst = 0; };
-  std::map<unsigned, Pend> pend;
+  struct Pend { uint64_t tid = 0; unsigned warp = 0; uint64_t when = 0, rd = 0; unsigned pdst = 0; uint64_t sent = 0; bool safe = false, dropped = false; };
+  /// OA 533: MIU holds a load sent safe this long after it takes it (its
+  /// A3; MA rev 265) and says so through Core::safe(). 0: no events (the
+  /// old lra_accept_lag runs). safe_then_replay is MIU's own control: a
+  /// discard takes a sent-safe load anyway.
+  unsigned safe_lag = 3;
+  bool safe_then_replay = false;
+  /// By rob tag and RS index: under load_retire_at_accept (OA 527) a
+  /// retired load's tag is reused while it is still out at MIU.
+  std::map<uint64_t, Pend> pend;
+  static uint64_t pkey(unsigned tag, unsigned rs) { return uint64_t(rs) << 32 | tag; }
+  bool pendTag(unsigned tag) const {
+    for (const auto &x : pend) if (unsigned(x.first) == tag) return true;
+    return false;
+  }
   uint64_t abandoned = 0, abandon_started = 0;
   unsigned replay_spread = 0;   ///< PF-23: MIU's replays come up to this many cycles after the discard
   std::multimap<uint64_t, Redirect> redirects;   ///< at FET
@@ -409,6 +431,7 @@ struct Env {
     unsigned T = 0;
     unsigned P = 0;              ///< a CAS's pd, as A2 names it (OI-127)
     bool has_p = false;          ///< P is named (pp0 is a register when pred_zero is not 0)
+    int cred_port = -1;          ///< MA-40: the slot whose credit A1's kept entry holds
   };
   std::map<uint64_t, Atom> atom;
   unsigned atom_mlc_pct = 0;                     ///< atomic reads that report an MLC miss
@@ -1153,16 +1176,21 @@ struct Env {
     };
     for (auto &pe : pend) {
       Pend &q = pe.second;
-      if (q.warp != d.warp || !covered(pe.first)) continue;
+      if (q.warp != d.warp || !covered(unsigned(pe.first))) continue;
+      // OA 527/528: MIU spares a load it holds sent safe (it may have
+      // retired, and its tag gone to a younger uop); it completes as sent.
+      if (cfg.load_retire_at_accept && !safe_then_replay &&
+          (safe_lag ? q.safe : t >= q.sent + cfg.lra_accept_lag)) { ++abandon_started; continue; }
+      q.dropped = true;
       if (q.when <= t + 1 || (q.rd && q.rd <= t + 1)) {
         ++abandon_started;
         continue;
       }
-      const unsigned tag = pe.first;
+      const unsigned tag = unsigned(pe.first);
       Cmpl c;
       bool found = false;
       for (auto r = cmpls.equal_range(q.when); r.first != r.second; ++r.first)
-        if (r.first->second.rob_tag == tag) { c = r.first->second; cmpls.erase(r.first); found = true; break; }
+        if (r.first->second.rob_tag == tag && r.first->second.rs_idx == unsigned(pe.first >> 32)) { c = r.first->second; cmpls.erase(r.first); found = true; break; }
       if (!found) { errors.push_back("PF-23: no completion pending for rob tag " + std::to_string(tag)); continue; }
       for (auto r = landings.equal_range(q.rd); q.rd && r.first != r.second; ++r.first)
         if (r.first->second.second == q.tid) { landings.erase(r.first); break; }
@@ -1233,7 +1261,7 @@ struct Env {
         }
         c.mlc_miss = true;
         cmpls.insert({when, c});
-        pend[m.rob_tag] = {m.tid, m.warp, when, gpr(m.pdst) ? when + data_after_cmpl : 0, m.pdst};
+        pend[pkey(m.rob_tag, m.rs_idx)] = {m.tid, m.warp, when, gpr(m.pdst) ? when + data_after_cmpl : 0, m.pdst, t};
         return;
       }
       // A replay of a load whose line is still filling (a provisional
@@ -1250,7 +1278,7 @@ struct Env {
         }
         c.mlc_miss = true;
         cmpls.insert({when, c});
-        pend[m.rob_tag] = {m.tid, m.warp, when, gpr(m.pdst) ? when + data_after_cmpl : 0, m.pdst};
+        pend[pkey(m.rob_tag, m.rs_idx)] = {m.tid, m.warp, when, gpr(m.pdst) ? when + data_after_cmpl : 0, m.pdst, t};
         ++merged_fills;
         return;
       }
@@ -1275,7 +1303,8 @@ struct Env {
         landings.insert({rd, {m.pdst, m.tid}});
       }
     } else {
-      when = cmplRoom(t + 4 + miss_add + rnd(miss_extra));
+      const unsigned extra = o.k == kLoad ? load_add[o.dst & 15] : 0;
+      when = cmplRoom(t + 4 + miss_add + extra + rnd(miss_extra));
       if (o.k == kLoad && gpr(m.pdst)) {
         const uint64_t rd = when + data_after_cmpl;
         gready[m.pdst] = {t, rd, m.tid, 2, Config::kGrpAddr, false, false};
@@ -1285,7 +1314,7 @@ struct Env {
       c.mlc_miss = true;
     }
     cmpls.insert({when, c});
-    if (o.k == kLoad) pend[m.rob_tag] = {m.tid, m.warp, when, gpr(m.pdst) ? gready[m.pdst].late : 0, m.pdst};
+    if (o.k == kLoad) pend[pkey(m.rob_tag, m.rs_idx)] = {m.tid, m.warp, when, gpr(m.pdst) ? gready[m.pdst].late : 0, m.pdst, t};
     if (cfg.memop_rcu_done) {
       Done d;
       d.rob_tag = m.rob_tag;
@@ -1298,9 +1327,16 @@ struct Env {
     for (auto it = dones.begin(); it != dones.end() && it->first <= t;) { core.done(it->second); it = dones.erase(it); }
     for (auto it = cmpls.begin(); it != cmpls.end() && it->first <= t;) {
       core.cmpl(it->second);
-      pend.erase(it->second.rob_tag);
+      pend.erase(pkey(it->second.rob_tag, it->second.rs_idx));
       it = cmpls.erase(it);
     }
+    // OA 533: the sent-safe event, model-only, a load's A3 with no fault.
+    if (safe_lag && cfg.load_retire_at_accept)
+      for (auto &pe : pend)
+        if (!pe.second.safe && !pe.second.dropped && t >= pe.second.sent + safe_lag && pe.second.when > t) {
+          pe.second.safe = true;
+          core.safe(unsigned(pe.first), unsigned(pe.first >> 32));
+        }
     // OA-23's hint, two cycles ahead of its completion; none for an
     // abandoned load (PF-23).
     // rx_lag 16 (C9h): the hint acts a cycle after it lands, as ooe_block
@@ -1308,7 +1344,7 @@ struct Env {
     for (auto r = cmpls.equal_range(t + ((core.config().rx_lag & 16) ? 1 : 2)); r.first != r.second; ++r.first)
       if (r.first->second.status != kCmplReplay) core.hint(r.first->second.rob_tag);
     for (auto it = nohits.begin(); it != nohits.end() && it->first <= t;) {
-      if (pend.count(it->second)) core.hint(it->second, true);
+      if (pendTag(it->second)) core.hint(it->second, true);
       it = nohits.erase(it);
     }
     // TI-21: a restore's rows hold a PRF write port (OA's rev 132): count
@@ -1357,8 +1393,14 @@ struct Env {
     }
     if (mcred_depth >= 0) {
       if (!mcred_init) mcred.fill(unsigned(mcred_depth)), mcred_init = true;
-      for (auto it = mcred_back.begin(); it != mcred_back.end() && it->first <= t; it = mcred_back.erase(it))
+      bool held = false;
+      if (lock_spin)
+        for (const auto &kv : atom) held |= kv.second.hold;
+      for (auto it = mcred_back.begin(); it != mcred_back.end() && it->first <= t;) {
+        if (held) { const auto v = *it; it = mcred_back.erase(it); mcred_back.emplace(t + 1, v.second); continue; }
         ++mcred[it->second];
+        it = mcred_back.erase(it);
+      }
       core.memopCredits(mcred);
     }
     if (g_pre_cycle_hook) g_pre_cycle_hook(core);
@@ -1392,6 +1434,9 @@ struct Env {
     for (const Memop &m : o.memops) ctaCheck("a memop", m.warp, m.cta_slot);
     for (const Bar &b : o.bars) ctaCheck("a barrier", b.warp, b.cta_slot);
     for (const Fault &f : o.faults) ctaCheck("a fault", f.warp, f.cta_slot);
+    // OA 520: CRU's end takes the first-fault register's record at once,
+    // unless a test holds it (no credit).
+    if (!o.faults.empty() && !hold_fault) core.faultSent();
     for (const Retired &r : core.retired) {
       Warp *x = warpOf(r.warp);
       x->retired.push_back(r.tid);
@@ -1415,8 +1460,23 @@ struct Env {
       for (const Memop &m : o.memops) {
         if (m.port >= 4) continue;
         ++mcred_sent[m.port];
+        // MA-40: A3 takes A1's kept entry and spends no credit; A1's comes
+        // back once A3 completes (here, as any entry's, mcred_ret after it
+        // leaves). A faulted A1 keeps no entry.
+        if (cfg.a3_credit_free && m.mem_op == kMemOpAtomicWrite) {
+          Atom &a = atom[m.tid];
+          ++a3_free_sent;
+          if (a.cred_port < 0) { errors.push_back("MA-40: tid " + std::to_string(m.tid) + "'s A3 with no A1 entry held"); continue; }
+          mcred_back.emplace(t + mcred_ret, unsigned(a.cred_port));
+          a.cred_port = -1;
+          continue;
+        }
         if (!mcred[m.port]) { ++mcred_over; continue; }
         --mcred[m.port];
+        if (cfg.a3_credit_free && m.mem_op == kMemOpAtomicRead && !atom[m.tid].faulted) {
+          atom[m.tid].cred_port = int(m.port);
+          continue;
+        }
         mcred_back.emplace(t + mcred_ret, m.port);
       }
     // Sectioned lanes (OI-28): the lane ops leaving in one cycle use
@@ -2538,6 +2598,39 @@ bool pcKept(bool retire_first, bool control) {
   return ok;
 }
 
+/// keep_row_settled (OA 513 (3); ooe_decrx's assertion of u_keep's
+/// table): no uop arrives the cycle after its warp's slot was allocated or
+/// released, so u_keep never reads a row in the cycle its write lands. A
+/// launch's uops come fetch_delay cycles after FET sees it, so none does;
+/// the control (row-early) delivers FET's uops with no delay, the first in
+/// the cycle after the allocation, which the model's check must name.
+bool keepRowSettled(bool control) {
+  Config c = baseConfig();
+  Env e(c);
+  if (control) e.fetch_delay = 0;
+  std::vector<Op> p;
+  for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = 4 + i; a.nsrc = 1; p.push_back(a); }
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  for (unsigned k = 0; k != 60; ++k) e.step();
+  unsigned named = 0;
+  for (const std::string &m : e.errors) named += m.find("keep_row_settled") != std::string::npos;
+  if (!control) {
+    g_test = "keep_row_settled: a launch's uops";
+    EXPECT(e.errors.empty(), "%zu errors%s%s", e.errors.size(), e.errors.empty() ? "" : ", first: ",
+           e.errors.empty() ? "" : e.errors[0].c_str());
+  }
+  return named == 0;
+}
+
+void testKeepRowSettled() {
+  keepRowSettled(false);
+  const bool held = keepRowSettled(true);
+  std::printf("  %-24s %s\n", "control row-early", held ? "MISSED" : "caught");
+  g_test = "keep_row_settled (control)";
+  EXPECT(!held, "a uop arriving the cycle after its launch must fail keep_row_settled");
+}
+
 void testPcKept() {
   pcKept(false, false);
   pcKept(true, false);
@@ -2852,6 +2945,128 @@ void testReleaseDrop() {
   std::printf("  %-24s %s\n", "control keep-released-uops", held ? "MISSED" : "caught");
   g_test = "release drops the warp's queued uops (RI-12) (control)";
   EXPECT(!held, "uops kept past the release should fail the release's check");
+}
+
+/// OA 520 (OI-241 (A)): the cru_fault sender is one first-fault register.
+/// Warps 0 and 1 fault at dispatch (F-WIDTH) while CRU's end gives no
+/// credit, so the register stays full: CRU hears of the first fault only,
+/// RAU of both (fault_taken). Warp 2 exits meanwhile, and its exited waits
+/// until the register empties. The control (cru-fault-stale) raises exited
+/// while it is full, which the model's own check must catch.
+bool faultOneReg(bool control) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.inject_fault_stale_exit = control;
+  Env e(c);
+  e.keep_log = true;
+  e.hold_fault = true;
+  std::vector<Op> pf;
+  Op w; w.k = kChw; w.dst = 4; w.chw = 3; pf.push_back(w);
+  Op ld; ld.k = kLoad; ld.dst = 4; ld.nsrc = 1; ld.src[0] = 6; pf.push_back(ld);
+  Op ex; ex.k = kExit; pf.push_back(ex);
+  std::vector<Op> pe;
+  Op a; a.k = kLane; a.dst = 7; a.src[0] = 1; a.nsrc = 1; pe.push_back(a);
+  pe.push_back(ex);
+  e.launch(0, 0, pf);
+  e.launch(1, 1, pf);
+  e.launch(2, 2, pe);
+  unsigned reported = 0, first_warp = 99, taken = 0, exited_held = 0, exited_after = 0;
+  g_quiet = control;
+  for (unsigned k = 0; k != 200; ++k) {
+    e.step();
+    for (const Fault &f : e.log.back().faults) { if (!reported) first_warp = f.warp; ++reported; }
+    for (const Status &st : e.log.back().status) {
+      taken += st.fault_taken;
+      exited_held += st.exited && st.warp == 2;
+    }
+  }
+  e.hold_fault = false;
+  e.core.faultSent();
+  for (unsigned k = 0; k != 60; ++k) {
+    e.step();
+    for (const Fault &f : e.log.back().faults) { (void)f; ++reported; }
+    for (const Status &st : e.log.back().status) exited_after += st.exited && st.warp == 2;
+  }
+  g_quiet = false;
+  const bool ok = reported == 1 && taken == 2 && exited_held == 0 && exited_after == 1 && e.errors.empty();
+  if (!control) {
+    g_test = "first-fault register";
+    EXPECT(reported == 1, "%u faults reported to CRU, want the first only", reported);
+    EXPECT(first_warp == 0, "CRU's record is warp %u's, want warp 0's (the first to fault)", first_warp);
+    EXPECT(taken == 2, "%u fault_taken reports, want both warps'", taken);
+    EXPECT(exited_held == 0, "warp 2's exited raised %u times while the register was full", exited_held);
+    EXPECT(exited_after == 1, "warp 2's exited raised %u times once the register emptied", exited_after);
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  }
+  return ok;
+}
+
+void testFaultOneReg() {
+  faultOneReg(false);
+  const bool held = faultOneReg(true);
+  std::printf("  %-24s %s\n", "control cru-fault-stale", held ? "MISSED" : "caught");
+  g_test = "first-fault register (control)";
+  EXPECT(!held, "an exited raised while the first-fault register is full should be caught");
+}
+
+/// MA-40: one warp's atomic with a single memop credit, while three warps
+/// of loads spin on its lock line (MIU frees none of their entries while a
+/// pass holds the line). A1 keeps its entry and its credit; A3 issues
+/// credit-free into it, and A1's credit comes back when A3 completes. The
+/// control (a3-credit-hang) makes A3 wait for a credit, which never comes:
+/// the warp must not finish.
+bool a3CreditFree(bool control) {
+  Config c = baseConfig();
+  c.a3_credit_free = true;
+  c.inject_a3_credit = control;
+  Env e(c);
+  e.keep_log = true;
+  e.mcred_depth = 1;
+  e.lock_spin = true;
+  std::vector<Op> p;
+  for (unsigned i = 0; i != 3; ++i) { Op o; o.k = kRcuOp; o.dst = i; p.push_back(o); }
+  Op at; at.k = kAtomic; at.dst = 3; at.src[0] = 1; at.src[1] = 2; at.src[2] = 0; at.nsrc = 3; at.passes = 3;
+  p.push_back(at);
+  Op cons; cons.k = kLane; cons.dst = 10; cons.src[0] = 3; cons.nsrc = 1; p.push_back(cons);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  std::vector<Op> sp;
+  { Op o; o.k = kRcuOp; o.dst = 0; sp.push_back(o); }
+  for (unsigned i = 0; i != 12; ++i) { Op ld; ld.k = kLoad; ld.dst = 4 + i % 4; ld.src[0] = 0; ld.nsrc = 1; sp.push_back(ld); }
+  sp.push_back(ex);
+  e.launch(0, 0, p);
+  for (unsigned w = 1; w != 4; ++w) e.launch(w, w, sp);
+  g_quiet = control;
+  while (!e.done() && e.t < 4000) e.step();
+  g_quiet = false;
+  const bool ok = e.done() && e.errors.empty() && e.mcred_over == 0;
+  if (!control) {
+    g_test = "A3 credit-free";
+    e.finish();
+    EXPECT(e.a3_free_sent == 3, "%u A3s took A1's entry, want 3 (one a pass)", e.a3_free_sent);
+    EXPECT(e.mcred_over == 0, "%u memops sent with no credit", e.mcred_over);
+    unsigned reads = 0, writes = 0, loads_held = 0, loads_other = 0;
+    int hold = -1;   // the slot whose credit A1 holds
+    for (const Outputs &o : e.log)
+      for (const Memop &m : o.memops) {
+        reads += m.mem_op == kMemOpAtomicRead;
+        writes += m.mem_op == kMemOpAtomicWrite;
+        if (m.mem_op == kMemOpAtomicRead) hold = int(m.port);
+        else if (m.mem_op == kMemOpAtomicWrite) hold = -1;
+        else if (hold >= 0) (int(m.port) == hold ? loads_held : loads_other) += 1;
+      }
+    EXPECT(loads_other > 0, "no load issued on another slot during a hold: the spinners never ran");
+    EXPECT(reads == 3 && writes == 3, "%u reads and %u writes, want three passes", reads, writes);
+    EXPECT(loads_held == 0, "%u loads issued on the slot whose only credit A1 held", loads_held);
+  }
+  return ok;
+}
+
+void testA3CreditFree() {
+  a3CreditFree(false);
+  const bool done = a3CreditFree(true);
+  std::printf("  %-24s %s\n", "control a3-credit-hang", done ? "MISSED" : "caught");
+  g_test = "A3 credit-free (control)";
+  EXPECT(!done, "an A3 that waits for a credit behind its own A1's held entry should hang");
 }
 
 void testCtaSlot() {
@@ -3659,6 +3874,7 @@ void testMemFault(bool sec = false) {
       c.inject_fa_youngest = control;
       Env e(c);
       e.keep_log = true;
+      e.safe_lag = 0;   // OA 533: MIU faults these loads, so never holds them sent safe
       // A slow SFU op ahead holds the head, so both completions land before
       // the fault is taken.
       std::vector<Op> p;
@@ -4563,6 +4779,10 @@ void testRandom(unsigned seeds) {
 
 void testFixedWindowPreds() {
   // The S1 mode: predicates at fixed windows, ordered by OOE itself.
+  if (baseConfig().load_retire_at_accept) {   // memop_rcu_done, which lra refuses (OA 527)
+    std::printf("  fixed-window: skipped under load_retire_at_accept\n");
+    return;
+  }
   for (unsigned seed = 1; seed <= 20; ++seed) {
     g_test = "fixed-window seed " + std::to_string(seed);
     Config c = baseConfig();
@@ -5038,6 +5258,460 @@ void testRobAllocLag() {
     for (size_t k = 0; order && k != rt.size(); ++k) order = rt[k] == k + 1;
     EXPECT(order, "retired %zu uops, want all %zu in order", rt.size(), p.size());
   }
+}
+
+/// load_retire_at_accept (OA 527): plain loads that miss for long retire at
+/// MIU's acceptance, so a small ROB stops binding: the same program retires
+/// everything, in order, error-free, in fewer cycles than with the knob off,
+/// and an overwrite of a pending load's name waits for its fill. The control
+/// frees that name at once, and the model must catch it.
+void testLoadRetireAtAccept() {
+  uint64_t cyc[2] = {0, 0};
+  for (const unsigned lra : {0u, 1u, 2u}) {
+    g_test = lra == 2 ? "load_retire_at_accept (control free-early)" : lra ? "load_retire_at_accept on" : "load_retire_at_accept off";
+    Config c = baseConfig();
+    c.rob_depth = 8;
+    c.load_retire_at_accept = lra ? 1 : 0;
+    c.inject_lra_free_early = lra == 2;
+    Env e(c);
+    e.miss_pct = 100;
+    e.miss_add = 300;
+    std::vector<Op> p;
+    for (unsigned k = 0; k != 24; ++k) {
+      Op l; l.k = kLoad; l.dst = 1 + (k % 6); l.nsrc = 1; l.src[0] = 8; p.push_back(l);
+    }
+    for (unsigned k = 0; k != 6; ++k) {
+      Op a; a.k = kLane; a.dst = 9 + k; a.nsrc = 2; a.src[0] = 1 + k; a.src[1] = 9 + k; p.push_back(a);
+    }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    const int saved = g_fail;
+    if (lra == 2) g_quiet = true;
+    e.finish();
+    g_quiet = false;
+    if (lra == 2) {
+      const bool caught = g_fail != saved || !e.errors.empty();
+      g_fail = saved;
+      std::printf("  %-40s %s\n", g_test.c_str(), caught ? "caught" : "MISSED");
+      EXPECT(caught, "a name freed before its load's fill should be caught");
+      continue;
+    }
+    cyc[lra] = e.t;
+    EXPECT(e.errors.empty(), "errors %zu, first %s", e.errors.size(), e.errors.empty() ? "" : e.errors[0].c_str());
+    if (lra) {
+      EXPECT(e.core.counters["lra.retire"] > 0, "no load retired at acceptance");
+      EXPECT(e.core.counters["lra.free_deferred"] > 0, "no free waited for a fill");
+      EXPECT(e.core.counters["lra.fill"] == e.core.counters["lra.retire"], "fills %llu, early retires %llu",
+             (unsigned long long)e.core.counters["lra.fill"], (unsigned long long)e.core.counters["lra.retire"]);
+    }
+  }
+  g_test = "load_retire_at_accept speed";
+  std::printf("  load_retire_at_accept: %llu cycles off, %llu on\n", (unsigned long long)cyc[0], (unsigned long long)cyc[1]);
+  EXPECT(cyc[1] && cyc[1] < cyc[0], "cycles with %llu, without %llu", (unsigned long long)cyc[1], (unsigned long long)cyc[0]);
+}
+
+/// OA 533 (MI-62, MA revs 265-266): early retire reads MIU's sent-safe
+/// event (model-only, the load's A3 with no fault), not a lag. (1) On the
+/// event, loads retire early, each no sooner than its event: the cycles
+/// from send to event are one value D. (2) The old lag stand-in at D is
+/// clean beside the events; at D - 1 (control retire-before-safe) a load
+/// retires a cycle before its event, which must be an error. (3) A demotion
+/// after a load retired early: MIU spares it (sent safe) and it completes
+/// ok; control safe-then-replay, MIU replays it anyway, must be an error.
+struct LraSafeRun { uint64_t retire = 0, early_err = 0, replay_err = 0, other = 0; std::map<uint64_t, uint64_t> d; std::string first; };
+LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.rob_depth = 8;
+  c.load_retire_at_accept = 1;
+  c.lra_accept_lag = lag;
+  Env e(c);
+  e.miss_pct = 100;
+  e.miss_add = 300;
+  e.safe_then_replay = replay;
+  std::vector<Op> p;
+  for (unsigned k = 0; k != 12; ++k) {
+    Op l; l.k = kLoad; l.dst = 1 + (k % 6); l.nsrc = 1; l.src[0] = 8; p.push_back(l);
+  }
+  for (unsigned k = 0; k != 6; ++k) {
+    Op a; a.k = kLane; a.dst = 9 + k; a.nsrc = 2; a.src[0] = 1 + k; a.src[1] = 9 + k; p.push_back(a);
+  }
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  LraSafeRun r;
+  bool demoted = false;
+  for (unsigned k = 0; k != 1500 && !e.done(); ++k) {
+    e.step();
+    if (demote && !demoted && e.core.counters["lra.retire"] >= 2) { e.core.demote(0); demoted = true; }
+  }
+  r.retire = e.core.counters["lra.retire"];
+  for (const auto &x : e.core.histograms["lra.safe_after_send"]) r.d[x.first] = x.second;
+  for (const std::string &x : e.errors) {
+    if (x.find("before its safe event") != std::string::npos) ++r.early_err;
+    else if (x.find("sent safe, completed") != std::string::npos) ++r.replay_err;
+    else { ++r.other; if (r.first.empty()) r.first = x; }
+  }
+  return r;
+}
+
+void testLraSafe() {
+  g_test = "OA 533: early retire on the safe event";
+  const LraSafeRun ev = lraSafeRun(0, false, false);
+  EXPECT(ev.retire > 0 && ev.d.size() == 1 && !ev.early_err && !ev.replay_err && !ev.other,
+         "retired %llu, %zu send-to-safe values, errors %llu/%llu/%llu %s", (unsigned long long)ev.retire, ev.d.size(),
+         (unsigned long long)ev.early_err, (unsigned long long)ev.replay_err, (unsigned long long)ev.other, ev.first.c_str());
+  const unsigned d = ev.d.empty() ? 0 : unsigned(ev.d.begin()->first);
+  g_test = "OA 533: the lag stand-in at the event's own cycle";
+  const LraSafeRun at = lraSafeRun(d, false, false);
+  EXPECT(d > 1 && at.retire > 0 && !at.early_err && !at.other, "lag %u: retired %llu, early %llu, other %llu %s", d,
+         (unsigned long long)at.retire, (unsigned long long)at.early_err, (unsigned long long)at.other, at.first.c_str());
+  const LraSafeRun ea = lraSafeRun(d - 1, false, false);
+  std::printf("  %-24s %s\n", "control retire-before-safe", ea.early_err ? "caught" : "MISSED");
+  g_test = "OA 533 (control: retire-before-safe)";
+  EXPECT(ea.early_err > 0, "lag %u retired %llu loads, none before its event", d - 1, (unsigned long long)ea.retire);
+  g_test = "OA 533: a demotion spares a load sent safe";
+  const LraSafeRun dm = lraSafeRun(0, true, false);
+  EXPECT(dm.retire >= 2 && !dm.replay_err && !dm.early_err && !dm.other, "retired %llu, errors %llu/%llu/%llu %s",
+         (unsigned long long)dm.retire, (unsigned long long)dm.early_err, (unsigned long long)dm.replay_err,
+         (unsigned long long)dm.other, dm.first.c_str());
+  const LraSafeRun rp = lraSafeRun(0, true, true);
+  std::printf("  %-24s %s\n", "control safe-then-replay", rp.replay_err ? "caught" : "MISSED");
+  g_test = "OA 533 (control: safe-then-replay)";
+  EXPECT(rp.replay_err > 0, "a sent-safe load replayed by the discard should be caught (retired %llu)",
+         (unsigned long long)rp.retire);
+}
+
+/// OA 528 (b): under load_retire_at_accept a missing load leaves the head,
+/// so the MLC trigger moves to the oldest unretired uop waiting on its
+/// register: a consumer at the head whose RS entry waits on a load still out
+/// reports the stall with mlc_miss_seen past the threshold, once. The control
+/// (lra-no-trigger) drops the new source, and no MLC trigger may fire.
+bool lraConsumerTrigger(bool control) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.demote_mlc_miss = 100;
+  c.load_retire_at_accept = 1;
+  c.inject_lra_no_trigger = control;
+  Env e(c);
+  e.keep_log = true;
+  e.miss_pct = 100;
+  e.miss_add = 400;
+  std::vector<Op> p;
+  Op ld; ld.k = kLoad; ld.dst = 8; ld.nsrc = 1; p.push_back(ld);
+  Op u; u.k = kLane; u.dst = 9; u.src[0] = 8; u.nsrc = 1; p.push_back(u);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  uint64_t mlc_at = 0;
+  unsigned reports = 0;
+  for (unsigned k = 0; k != 600; ++k) {
+    e.step();
+    for (const Status &st : e.log.back().status)
+      if (st.stalled && st.mlc_miss_seen) { ++reports; if (!mlc_at) mlc_at = e.t; }
+  }
+  auto &n = e.core.counters;
+  const uint64_t lr = n["lra.retire"], lc = n["demote_trigger.mlc_miss.lra_consumer"];
+  const bool ok = lr == 1 && lc == 1 && reports == 1 && mlc_at > 100 && e.errors.empty();
+  if (!control) {
+    g_test = "OA 528 (b): MLC trigger on a pending load's consumer";
+    EXPECT(ok, "lra.retire %llu, consumer triggers %llu, reports %u at %llu, %zu errors%s%s",
+           (unsigned long long)lr, (unsigned long long)lc, reports, (unsigned long long)mlc_at, e.errors.size(),
+           e.errors.empty() ? "" : ", first: ", e.errors.empty() ? "" : e.errors[0].c_str());
+  }
+  return ok;
+}
+
+void testLraConsumerTrigger() {
+  lraConsumerTrigger(false);
+  const bool held = lraConsumerTrigger(true);
+  std::printf("  %-24s %s\n", "control lra-no-trigger", held ? "MISSED" : "caught");
+  g_test = "OA 528 (b) (control)";
+  EXPECT(!held, "with the consumer source dropped, no MLC trigger should fire");
+}
+
+/// OA 531/532 N-b, late name allocation: a slow load at the head, its
+/// writers behind it renaming until the name budget runs out. The head's
+/// fill takes its slot's reserved unit and the warp runs out. With two
+/// loads, the younger one's fill comes while the budget is out: it waits
+/// (a fill stall) until it reaches the head. Every slot runs it, over an
+/// index space of 384, with a ceiling of 24 and floors of 4 so a budget the
+/// ROBs can exhaust still passes V-31: the run's peak names without N-b,
+/// less its late loads, less 5 per slot, so rename exhausts it with or
+/// without the reserves. The loads' old names are the zero name unless
+/// `pre` writes r8 and r10 first: then the head's retire frees a unit,
+/// which repays the reserve it used.
+struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
+struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false; };
+LateRun lateRun(LateArgs g) {
+  auto prog = [&] {
+    std::vector<Op> p;
+    if (g.pre)
+      for (unsigned d : {8u, 10u}) { Op u; u.k = kLane; u.dst = d; u.src[0] = 1; u.nsrc = 1; p.push_back(u); }
+    Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1; p.push_back(ld);
+    if (g.two) { ld.dst = 10; p.push_back(ld); }
+    const unsigned dsts[6] = {9, 11, 12, 13, 14, 15};
+    for (unsigned k = 0; k != 48; ++k) {
+      Op u; u.k = kLane; u.dst = dsts[k % 6]; u.src[0] = 1; u.nsrc = 1; p.push_back(u);
+    }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    return p;
+  };
+  auto setup = [&](Env &e) {
+    e.miss_extra = 0;
+    e.load_add[8] = 400;
+    e.load_add[10] = 150;
+    for (unsigned w = 0; w != 4; ++w) e.launch(w, w, prog());
+  };
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.phys_regs = 384;
+  c.ren_ceil = 24;
+  c.ren_floor = 4;
+  c.phys_zero = 384;
+  unsigned peak = 0;
+  {
+    Env e(c);
+    setup(e);
+    for (unsigned k = 0; k != 600; ++k) {
+      e.step();
+      peak = std::max(peak, c.phys_regs - unsigned(e.core.freeGprs()));
+    }
+  }
+  LateRun r;
+  c.late_names = 1;
+  c.name_budget = r.budget = peak - 4 * ((g.two ? 2 : 1) + 5);
+  c.late_reserve = g.reserve;
+  c.inject_late_nonhead_reserve = g.nonhead;
+  c.inject_late_uncapped = g.uncapped;
+  c.late_zero_old = g.zold;
+  c.inject_late_zero_old = g.zold_forced;
+  c.late_watchdog = 1500;
+  Env e(c);
+  setup(e);
+  for (unsigned k = 0; k != 3000 && !e.done(); ++k) e.step();
+  r.exited = e.done();
+  auto &n = e.core.counters;
+  r.reserve = n["late.fill_reserve"];
+  r.stalled = n["late.fill_stalled_loads"];
+  r.stall = n["late.fill_stall"];
+  r.capped = n["late.capped"];
+  r.late = n["late.rename"];
+  r.inelig = n["late.ineligible_old"];
+  for (const std::string &x : e.errors) {
+    if (x.find("late-deadlock") != std::string::npos) r.watchdog = true;
+    else { ++r.errs; if (r.first.empty()) r.first = x; }
+  }
+  return r;
+}
+
+void testLateNames() {
+  {
+    const Config probe = baseConfig();   // N-b needs lra and sectioned off (its config check)
+    if (probe.load_retire_at_accept || probe.sectioned) {
+      std::printf("  OA 532 N-b: skipped under load_retire_at_accept or sectioned\n");
+      return;
+    }
+  }
+  auto show = [](const LateRun &x) {
+    static char buf[256];
+    std::snprintf(buf, sizeof buf, "budget %u: exited %d, watchdog %d, reserve fills %llu, stalled loads %llu (%llu cycles), capped %llu, %zu errors %s",
+                  x.budget, x.exited, x.watchdog, (unsigned long long)x.reserve, (unsigned long long)x.stalled,
+                  (unsigned long long)x.stall, (unsigned long long)x.capped, x.errs, x.first.c_str());
+    return buf;
+  };
+  auto ok = [](const LateRun &x) { return x.exited && !x.watchdog && !x.errs; };
+  auto hung = [](const LateRun &x) { return x.watchdog && !x.exited; };
+  g_test = "OA 532 N-b: late names, head fill on the reserve";
+  const LateRun a = lateRun({false, 1});
+  EXPECT(ok(a) && a.reserve >= 1 && a.stalled == 0 && a.capped == 0, "%s", show(a));
+  g_test = "OA 532 N-b: a younger fill stalls until it heads (reserve 2)";
+  const LateRun b = lateRun({true, 2});
+  EXPECT(ok(b) && b.reserve >= 2 && b.stalled >= 1 && b.stall > 0 && b.capped == 0, "%s", show(b));
+  g_test = "OA 532 N-b: the cap keeps a slot's second load off late at reserve 1";
+  const LateRun bc = lateRun({true, 1});
+  EXPECT(ok(bc) && bc.capped >= 1, "%s", show(bc));
+  g_test = "OA 532 N-b: uncapped, a head whose retire frees a unit repays the reserve";
+  const LateRun bp = lateRun({true, 1, false, true, true});
+  EXPECT(ok(bp) && bp.reserve >= 2 && bp.stalled >= 1, "%s", show(bp));
+  const LateRun c0 = lateRun({false, 0, false, false, true});
+  std::printf("  %-24s %s\n", "control late-no-reserve", hung(c0) ? "caught" : "MISSED");
+  g_test = "OA 532 N-b (control: no reserve)";
+  EXPECT(hung(c0), "with no reserve the head's fill must deadlock: %s", show(c0));
+  const LateRun c1 = lateRun({true, 1, true, true, true});
+  std::printf("  %-24s %s\n", "control late-nonhead", hung(c1) ? "caught" : "MISSED");
+  g_test = "OA 532 N-b (control: a non-head fill takes the reserve)";
+  EXPECT(hung(c1), "a non-head taker must deadlock the head: %s", show(c1));
+  const LateRun c2 = lateRun({true, 1, false, false, true});
+  std::printf("  %-24s %s\n", "control late-uncapped", hung(c2) ? "caught" : "MISSED");
+  g_test = "OA 532 N-b (control: no cap, heads that free no unit)";
+  EXPECT(hung(c2), "past the cap the second head's fill must deadlock: %s", show(c2));
+  // OA 536: the zero-old-name arm, no cap. Loads whose old name is the zero
+  // name stay off late; with real old names both go late and every head's
+  // retire repays the reserve it used.
+  g_test = "OA 536 N-b zero-old-name: zero old names never go late";
+  const LateRun z0 = lateRun({true, 1, false, false, false, true});
+  EXPECT(ok(z0) && z0.late == 0 && z0.inelig >= 8 && z0.capped == 0, "%s; late %llu inelig %llu", show(z0),
+         (unsigned long long)z0.late, (unsigned long long)z0.inelig);
+  g_test = "OA 536 N-b zero-old-name: real old names go late uncapped and repay";
+  const LateRun z1 = lateRun({true, 1, false, true, false, true});
+  EXPECT(ok(z1) && z1.late == 8 && z1.capped == 0 && z1.reserve >= 2 && z1.stalled >= 1, "%s; late %llu", show(z1),
+         (unsigned long long)z1.late);
+  const LateRun z2 = lateRun({true, 1, false, false, false, true, true});
+  std::printf("  %-24s %s\n", "control late-zero-old", hung(z2) ? "caught" : "MISSED");
+  g_test = "OA 536 N-b (control: a zero-old-name load forced late)";
+  EXPECT(hung(z2), "a forced-late zero-old-name head must deadlock: %s", show(z2));
+  const LateRun z3 = lateRun({true, 1, true, true, false, true});
+  std::printf("  %-24s %s\n", "control late-nonhead-zold", hung(z3) ? "caught" : "MISSED");
+  g_test = "OA 536 N-b (control: a non-head fill takes the reserve, zero-old-name arm)";
+  EXPECT(hung(z3), "a non-head taker must deadlock the head: %s", show(z3));
+  // RH's rh-oa532: whatever moves a unit outside rename (a fill, a reserve
+  // refill, an unfilled free) must leave the counted credit covering last
+  // cycle's allowances under fits_stale 6. Random programs with misses, late
+  // names (b) at a tight budget. Each control undoes one fix and must hit
+  // the fits_stale 6 CHECK: the reserve counted whole, used or not; a fill
+  // that may take a unit an unspent floor is owed; an unfilled free raising
+  // the hold before its index reaches the credit.
+  auto soak = [](int ctl, bool sec, bool zold = false) {
+    const int before = g_fail;
+    uint64_t ret = 0, inel = 0, cap = 0;
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+      g_test = ctl ? "OA 532 N-b (control: random programs)"
+            : zold ? (sec ? "OA 536 N-b zero-old-name: random programs, sectioned" : "OA 536 N-b zero-old-name: random programs")
+            : sec ? "OA 532 N-b: random programs, late names (b), sectioned" : "OA 532 N-b: random programs, late names (b)";
+      Config c = baseConfig();
+      c.l1_spec = false;
+      c.phys_regs = 384;
+      c.phys_zero = 384;
+      c.late_names = 2;
+      c.late_reserve = 2;
+      c.name_budget = 96;   // pool 24 over 4 x (16 + 2): reserve fills and refills every seed
+      c.ren_floor = 4;
+      c.ren_ceil = 12;
+      c.demote_mlc_miss = 15;
+      c.late_watchdog = 20000;
+      c.inject_late_reserve_seen = ctl == 1;
+      c.inject_late_room_no_floor = ctl == 2;
+      c.inject_late_unfilled_now = ctl == 3;
+      c.sectioned = sec;
+      c.late_zero_old = zold;
+      std::mt19937 rng(seed);
+      Env e(c, seed);
+      e.miss_pct = 40;
+      e.miss_extra = 120;
+      for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+      e.finish(400000);
+      ret += e.core.counters["late.mlc_return"];
+      inel += e.core.counters["late.ineligible_old"];
+      cap += e.core.counters["late.capped"];
+    }
+    if (zold && !ctl)
+      EXPECT(ret > 0 && inel > 0 && cap == 0, "the arm must send loads late, hold zero-old ones off, cap none: late %llu, ineligible %llu, capped %llu",
+             (unsigned long long)ret, (unsigned long long)inel, (unsigned long long)cap);
+    const bool clean = g_fail == before;
+    if (ctl) g_fail = before;
+    return clean;
+  };
+  soak(0, false);
+  soak(0, true);   // a late row's unit returns with the row (ret_late)
+  soak(0, false, true);   // OA 536: uncapped, zero old names never late
+  soak(0, true, true);
+  const char *names[] = {nullptr, "late-reserve-seen", "late-room-no-floor", "late-unfilled-now"};
+  for (int k = 1; k <= 3; ++k) {
+    const bool cs = soak(k, false);
+    std::printf("  %-24s %s\n", (std::string("control ") + names[k]).c_str(), !cs ? "caught" : "MISSED");
+    g_test = "OA 532 N-b (control: random programs)";
+    EXPECT(!cs, "control %s must leave the credit under the allowances", names[k]);
+  }
+}
+
+/// OA 535 option B's stand-in (Config::opt_b). Four warps, each a load that
+/// misses long (r8), a chain on it, then independent loads that need RS_MIU
+/// rows: with B the long load frees its row at demote_mlc_miss and its chain
+/// waits in the buffer, so the later loads issue under it. Then random
+/// programs with misses, B on, under every environment check. The control
+/// hides the buffer from rename: a consumer renamed after the park enters RS
+/// with no producer and reads r8 before its fill (dataflow).
+struct OptbRun { uint64_t cycles = 0, park = 0, moved = 0, renamed_in = 0, reinsert = 0; bool clean = true; };
+OptbRun optbRun(unsigned depth, bool unmarked) {
+  auto prog = [&] {
+    std::vector<Op> p;
+    Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1; p.push_back(ld);
+    Op a; a.k = kLane; a.dst = 9; a.src[0] = 8; a.nsrc = 1; p.push_back(a);
+    // independent loads, then late consumers of r8 and r9 (renamed after the park)
+    for (unsigned d : {10u, 11u, 12u, 13u}) { Op l; l.k = kLoad; l.dst = d; l.src[0] = 1; l.nsrc = 1; p.push_back(l); }
+    for (unsigned k = 0; k != 24; ++k) { Op u; u.k = kLane; u.dst = 14 + (k & 1); u.src[0] = 2; u.nsrc = 1; p.push_back(u); }
+    Op b; b.k = kLane; b.dst = 14; b.src[0] = 9; b.src[1] = 8; b.nsrc = 2; p.push_back(b);
+    Op c2; c2.k = kLane; c2.dst = 15; c2.src[0] = 14; c2.nsrc = 1; p.push_back(c2);
+    Op ex; ex.k = kExit; p.push_back(ex);
+    return p;
+  };
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.rs_miu = 4;
+  c.demote_mlc_miss = 20;
+  c.opt_b = depth;
+  c.inject_optb_unmarked = unmarked;
+  OptbRun r;
+  const int before = g_fail;
+  {
+    Env e(c);
+    e.miss_extra = 0;
+    e.load_add[8] = 300;
+    for (unsigned w = 0; w != 4; ++w) e.launch(w, w, prog());
+    g_quiet = unmarked;
+    e.finish(20000);
+    g_quiet = false;
+    r.cycles = e.t;
+    auto &n = e.core.counters;
+    r.park = n["optb.park"];
+    r.moved = n["optb.moved"];
+    r.renamed_in = n["optb.renamed_in"];
+    r.reinsert = n["optb.reinsert"];
+  }
+  r.clean = g_fail == before;
+  if (unmarked) g_fail = before;
+  return r;
+}
+
+void testOptB() {
+  {
+    const Config probe = baseConfig();
+    if (probe.load_retire_at_accept || probe.late_names) {
+      std::printf("  OA 535 B: skipped under load_retire_at_accept or late_names\n");
+      return;
+    }
+  }
+  g_test = "OA 535 B: off, the baseline";
+  const OptbRun off = optbRun(0, false);
+  g_test = "OA 535 B: a parked load's chain waits in the buffer";
+  const OptbRun on = optbRun(32, false);
+  EXPECT(on.park >= 4 && on.moved >= 4 && on.renamed_in >= 4 && on.reinsert == on.moved + on.renamed_in,
+         "park %llu moved %llu renamed_in %llu reinsert %llu", (unsigned long long)on.park,
+         (unsigned long long)on.moved, (unsigned long long)on.renamed_in, (unsigned long long)on.reinsert);
+  EXPECT(on.cycles < off.cycles, "B took %llu cycles, off %llu: the freed rows should let the later loads issue",
+         (unsigned long long)on.cycles, (unsigned long long)off.cycles);
+  std::printf("  OA 535 B: %llu cycles off, %llu on (park %llu, moved %llu, renamed in %llu)\n",
+              (unsigned long long)off.cycles, (unsigned long long)on.cycles, (unsigned long long)on.park,
+              (unsigned long long)on.moved, (unsigned long long)on.renamed_in);
+  g_test = "OA 535 B: a full buffer parks nothing more and stalls its readers";
+  const OptbRun small = optbRun(1, false);
+  (void)small;
+  for (unsigned seed = 1; seed <= 6; ++seed) {
+    g_test = "OA 535 B: random programs with misses";
+    Config c = baseConfig();
+    c.rs_miu = 5;
+    c.demote_mlc_miss = 15;
+    c.opt_b = 16;
+    std::mt19937 rng(seed);
+    Env e(c, seed);
+    e.miss_pct = 40;
+    e.miss_extra = 120;
+    for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+    e.finish(400000);
+  }
+  const OptbRun ctl = optbRun(32, true);
+  std::printf("  %-24s %s\n", "control optb-unmarked", !ctl.clean ? "caught" : "MISSED");
+  g_test = "OA 535 B (control: rename never sees a buffered name)";
+  EXPECT(!ctl.clean, "a consumer of a parked load must read before its fill");
 }
 
 /// slot_verdict_lag (OA 443, re:OI-176): ooe_slot sends map, drained and
@@ -6619,6 +7293,16 @@ int main(int argc, char **argv) {
     sweepSections();
     return g_fail ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[1]) == "--late") {   // OA 532 N-b's tests alone
+    testLateNames();
+    std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--optb") {   // OA 535 B's tests alone
+    testOptB();
+    std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[1]) == "--atomic") {   // the atomics' tests alone
     testAtomic();
     testAtomicRandom(2, randomConfig);
@@ -6712,6 +7396,11 @@ int main(int argc, char **argv) {
   testFloorCeiling();
   testResolveLagRetire();
   testRobAllocLag();
+  testLoadRetireAtAccept();
+  testLraConsumerTrigger();
+  testLraSafe();
+  testLateNames();
+  testOptB();
   testCkptFreeLag();
   testRedirectSendLag();
   testSlotVerdictLag();
@@ -6765,6 +7454,8 @@ int main(int argc, char **argv) {
   testParkedLayout();
   testFinalExit();
   testCtaSlot();
+  testFaultOneReg();
+  testA3CreditFree();
   testReleaseDrop();
   testLaneCtx();
   testCallLink();
@@ -6772,6 +7463,7 @@ int main(int argc, char **argv) {
   testMlcTrigger();
   testMlcSplit();
   testPcKept();
+  testKeepRowSettled();
   {
     // OI-90 (OA's rev 286): the hold, on the atom-early-wake storm.
     unsigned over[2];

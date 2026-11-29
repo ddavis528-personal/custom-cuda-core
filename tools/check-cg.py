@@ -179,6 +179,10 @@ _spec = importlib.util.spec_from_file_location(
     "lint_rtl", os.path.join(ROOT, "tools", "lint-rtl.py"))
 lint = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lint)
+_lspec = importlib.util.spec_from_file_location(
+    "ccv_links", os.path.join(ROOT, "tools", "ccv_links.py"))
+links = importlib.util.module_from_spec(_lspec)
+_lspec.loader.exec_module(links)
 
 
 def reg_is(name, reg):
@@ -2415,6 +2419,10 @@ def partitions(modules):
     out = []
     for b in names:
         if "ccv_%s" % b not in defined:
+            continue
+        # An interim top (its ccv_<b>.tp.txt lists a test port) is no
+        # assembled block yet: OA 522 keeps it out of the block sums.
+        if links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b):
             continue
         wrap = os.path.join("rtl", "top", "wrap", "ccv_%s_w.sv" % b)
         top = "ccv_%s_w" % b if os.path.exists(os.path.join(ROOT, wrap)) else "ccv_%s" % b
