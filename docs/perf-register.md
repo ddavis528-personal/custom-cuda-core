@@ -1863,10 +1863,15 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     128; MA calls it viable at A's 80.
   B (about 96-105 records) then totals A's (+256k OOE, +131k RF) + 1.1k
   + about 19-26k flops,
-  plus the channel. Under option 1 a nameless load loses the L1 hit
-  path; its S1 cost is unmeasured (AR 446: MA names those loads, OI
-  or MI measures). MA suspects RS_MIU 128 for the 128 bind; OA 543
-  ruled RS_MIU beyond 128 out, and OI's run settles it.
+  plus the channel. A nameless load (a memop issued with
+  phys_dst_v = 0, fixed at issue) loses the L1 hit path. That cost is
+  N-b's, not the records option's (MA rev 286). MA asks OA to name at
+  rename or issue whenever the budget allows, nameless only when the
+  names run out. S1, cm32priv and cm128priv are still to be measured,
+  N-b on against off, at 192 and 320 names: bins nameless_hit and the
+  added latency, against a bar of 0.2% on S1. RS_MIU is ruled out as
+  the 128 bind (OI-264); OI runs 128 against 160 records at P512
+  with N-b (OA 545).
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
