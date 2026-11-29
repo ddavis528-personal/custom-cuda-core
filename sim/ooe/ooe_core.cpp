@@ -35,7 +35,7 @@ std::string Config::apply(const std::string &spec) {
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
       {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
-      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
+      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
@@ -133,6 +133,18 @@ std::string Config::check() const {
   if (ckpts > (1u << ccv::prov::kWCkptId)) return "ckpts exceeds checkpoint_id";
   if (issue_width == 0 || rename_width == 0 || retire_per_rob == 0) return "a zero width";
   if (load_retire_at_accept && memop_rcu_done) return "OA 527: load_retire_at_accept needs memop_rcu_done off";
+  if (late_names > 2) return "late_names is 0, 1 (a) or 2 (b)";
+  if (late_names && (!name_budget || name_budget > phys_regs))
+    return "OA 532: late_names needs a name_budget within the index space phys_regs";
+  if (late_names && (load_retire_at_accept || sectioned)) return "OA 532: late_names needs lra and sectioned off";
+  // V-31 holds of the budget too, its reserves aside: rename's floors and
+  // shares count the units, not the indices.
+  if (late_names && (name_budget < slots * (kArchGprs + late_reserve) ||
+                     ren_ceil + (slots - 1) * ren_floor > name_budget - slots * (kArchGprs + late_reserve))) {
+    std::snprintf(buf, sizeof buf, "V-31: GPR ceiling %u + %u x floor %u exceeds the name budget's rename pool",
+                  ren_ceil, slots - 1, ren_floor);
+    return buf;
+  }
   if (lat_lane_byp > lat_lane) return "CCV_LAT_LANE_BYP exceeds CCV_LAT_LANE";
   if ((fl_buf || fl_direct) && (fl_banks == 0 || phys_regs % fl_banks || pred_regs % fl_banks))
     return "fl_banks must divide phys_regs and pred_regs";
@@ -212,6 +224,12 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
   gprod_.assign(names, {kNoEntry, kNoEntry});
   pprod_.assign(std::max(cfg_.pred_regs, 4u * kWarpIds), {kNoEntry, kNoEntry});
   gfree_.reset(cfg_.phys_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step);
+  late_name_.assign(cfg_.phys_regs, 0);
+  late_n_ = 0;
+  res_left_.assign(cfg_.late_names ? cfg_.slots : 0, cfg_.late_reserve);
+  late_slot_n_.assign(cfg_.late_names ? cfg_.slots : 0, 0);
+  late_hold_.clear();
+  lateSync();
   pfree_.reset(cfg_.pred_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step);
   gowner_.assign(names, 0);
   powner_.assign(cfg_.pred_regs, 0);
@@ -547,6 +565,27 @@ void Core::cycle(uint64_t now) {
   fr_now_.assign(slot_.size(), {0, 0});
   if (fr_prev_.size() != slot_.size()) fr_prev_.assign(slot_.size(), {0, 0});
   gfree_.clock();      // last cycle's frees become allocatable
+  if (cfg_.late_names) {
+    // N-b: a slot's reserve refills first from the budget's free units.
+    for (unsigned si = 0; si != res_left_.size(); ++si)
+      while (res_left_[si] < cfg_.late_reserve && budgetFree() - long(resAvail()) >= 1) {
+        ++res_left_[si];
+        count("late.reserve_refill");
+      }
+    // (b): a plain load outstanding past the MLC-miss threshold returns its
+    // unit (the cmpl_hint MLC-miss report's stand-in).
+    if (cfg_.late_names == 2)
+      for (unsigned si = 0; si != slot_.size(); ++si)
+        for (RobEntry &r : slot_[si].rob)
+          if (latePlain(r) && !r.squashed && !r.late_ret && r.at_miu && !r.miu_done &&
+              now_ > r.miu_at + cfg_.demote_mlc_miss) {
+            if (!lateCap(si)) { if (!r.late_capped) { r.late_capped = true; count("late.capped"); } continue; }
+            r.late_ret = true;
+            lateMark(si, r.pnew);
+            count("late.mlc_return");
+          }
+    lateSync();
+  }
   cyc_sa_.clear();
   cyc_sf_.clear();
   cyc_rt_.clear();
@@ -1146,6 +1185,98 @@ void Core::freeGpr(unsigned slot, unsigned p) {
   if (slot < fr_now_.size()) ++fr_now_[slot][0];
   if (gfree_.takenNow(p)) err("OI-58: GPR p%u freed in the cycle it was allocated (ooe_freelist)", p);
   if (!gfree_.free(p)) err("V-01: GPR p%u freed twice", p);
+  // N-b: a late name freed unfilled (discard, redirect, kill) held no unit:
+  // the index returns, the budget is unchanged.
+  if (late_name_.size() > p && late_name_[p]) {
+    --late_slot_n_[late_name_[p] - 1];
+    late_name_[p] = 0;
+    if (!cfg_.inject_late_leak) --late_n_;
+    count("late.freed_unfilled");
+  }
+  lateSync();
+}
+
+// ---- N-b: late name allocation (OA 531/532) -------------------------------------------
+
+/// Rename and the floors see the budget less every slot's reserve, used or
+/// not: min(raw free, budget free) - R. A used reserve is repaid from the
+/// next units freed, which rename cannot take while the budget is under R.
+void Core::lateSync() {
+  if (!cfg_.late_names) return;
+  const unsigned x = cfg_.phys_regs - cfg_.name_budget;
+  gfree_.setHold((x > late_n_ ? x - late_n_ : 0) + lateR());
+}
+
+void Core::lateMark(unsigned slot, unsigned p) {
+  if (late_name_[p]) return;
+  late_name_[p] = uint8_t(slot + 1);
+  ++late_slot_n_[slot];
+  ++late_n_;
+  lateSync();
+}
+
+/// The cap: a load may go late only while its slot's reserve left covers
+/// every unfilled late load of the slot, so each reaches the head with a
+/// unit for it there.
+bool Core::lateCap(unsigned slot) const {
+  if (cfg_.inject_late_uncapped) return true;
+  return slot < late_slot_n_.size() && late_slot_n_[slot] < res_left_[slot];
+}
+
+/// The fill takes its unit; false when it must wait.
+bool Core::lateTake(unsigned p) {
+  if (!late_name_[p]) return true;
+  --late_slot_n_[late_name_[p] - 1];
+  late_name_[p] = 0;
+  --late_n_;
+  lateSync();
+  return true;
+}
+
+/// A unit leaves the budget outside rename (a fill, a reserve refill) only
+/// if no rename allowance holds it: under fits_stale 6 rename admits this
+/// cycle against allowances split from last cycle's credit, which must
+/// still cover them (the pool only shrinks by rename's own takes).
+bool Core::lateRoom() const {
+  const unsigned x = cfg_.phys_regs - cfg_.name_budget;
+  if (cfg_.fits_stale != 6 || x < late_n_ || cfg_.inject_late_promised) return true;   // the hold is unchanged
+  unsigned adm = 0;
+  const bool one = cfg_.rename_one_warp == 1;
+  for (const auto &a : share_reg_) adm = one ? std::max(adm, a[2]) : adm + a[2];
+  adm = std::min(adm, cfg_.rename_width);
+  return renCredits().c[2] > adm;
+}
+
+/// A plain GPR load: not atomic, copy, predicate or pair (OA 531 (a)).
+bool Core::latePlain(const RobEntry &r) const {
+  return r.valid && r.is_load && r.alloc_gpr && !r.atomic && !r.copy && !r.u.pred_we && !r.u.attr.pair_first &&
+         !r.u.attr.pair_second && r.ptmp_t == kNoEntry && r.ptmp_n == kNoEntry && !isZeroName(r.pnew);
+}
+
+/// A completion of a late load takes a budget unit for its fill, or waits
+/// in OOE's capture. The general units first; the slot's reserve only for
+/// its ROB head (OA 532: a non-head taker deadlocks behind a late head).
+bool Core::lateGate(const Cmpl &c) {
+  if (!cfg_.late_names) return true;
+  unsigned s;
+  bool lra = false;
+  RobEntry *r = cmplRob(c.rob_tag, c.rs_idx, &s, &lra);
+  if (!r || r->squashed || !r->alloc_gpr || c.status || !late_name_[r->pnew]) return true;
+  const unsigned idx = c.rob_tag & ((1u << ccv::prov::kWRobIdx) - 1);
+  const long bf = budgetFree();
+  if (bf - long(lateR()) >= 1 && lateRoom()) {
+    count("late.fill_general");
+  } else if (bf >= 1 && s < res_left_.size() && res_left_[s] &&
+             ((slot_[s].count && slot_[s].head == idx) || cfg_.inject_late_nonhead_reserve)) {
+    --res_left_[s];
+    count("late.fill_reserve");
+  } else {
+    count("late.fill_stall");   // a cycle a fill waits
+    if (!r->late_stalled) { r->late_stalled = true; count("late.fill_stalled_loads"); }
+    return false;
+  }
+  ++histograms["late.fill_wait"][r->late_stalled ? 1 : 0];
+  return lateTake(r->pnew);
 }
 
 void Core::freePred(unsigned slot, unsigned p) {
@@ -2023,7 +2154,20 @@ void Core::takeCompletions() {
     if ((parts & 1) && !lra) complete(s, idx);
   };
   for (const auto &d : cs_due_) part(d.first, d.second, 1);
-  for (const Cmpl &c : cmpls_) {
+  // N-b: last cycle's held completions retry first, in arrival order, then
+  // this cycle's; one finding no budget unit waits (lateGate).
+  std::vector<std::pair<Cmpl, uint64_t>> in;
+  in.swap(late_hold_);
+  for (const Cmpl &c : cmpls_) in.push_back({c, now_});
+  for (const auto &ci : in) {
+    const Cmpl &c = ci.first;
+    if (!lateGate(c)) {
+      if (now_ - ci.second == cfg_.late_watchdog)
+        err("late-deadlock: rob tag %u's fill has waited %u cycles for a name budget unit (OA 532)", c.rob_tag,
+            cfg_.late_watchdog);
+      late_hold_.push_back(ci);
+      continue;
+    }
     // 1: the ROB's part; 2: the RS part of a hit (the spec timer's
     // confirm); 4: the RS part of any other (a restart).
     unsigned later = 0;
@@ -3779,7 +3923,8 @@ void Core::selectSectioned() {
   ++histograms["sections_idle"][4 - unsigned(__builtin_popcount(used & 0xFu))];
   // OI-81's figure: GPR rows not in the pool (held, buffered or not, and on
   // their way back), each cycle.
-  ++histograms["rows_in_use"][cfg_.phys_regs - unsigned(gfree_.size())];
+  ++histograms["rows_in_use"][cfg_.phys_regs - unsigned(gfree_.rawSize())];
+  if (cfg_.late_names) ++histograms["late.units_in_use"][cfg_.phys_regs - unsigned(gfree_.rawSize()) - late_n_];
   for (unsigned e : cand)
     if (!rs_[e].issued) {
       count("ready_not_selected");
@@ -4604,6 +4749,16 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     if (wgpr) {
       r.pnew = cfg_.sectioned && !atomic ? allocSlice(si, allocWidth(si, u), pos) : allocGpr(si);
       r.alloc_gpr = true;
+      // N-b (a): a plain load's name is an index only, its unit taken at the fill.
+      if (cfg_.late_names == 1 && r.is_load && !atomic && !u.pred_we && !u.attr.pair_first && !u.attr.pair_second &&
+          !isZeroName(r.pnew)) {
+        if (lateCap(si)) {
+          lateMark(si, r.pnew);
+          count("late.rename");
+        } else {
+          count("late.capped");
+        }
+      }
       s.rat[u.dst & 15] = r.pnew;
       if (si < grp_written_.size()) grp_written_[si] = uint16_t(grp_written_[si] | (1u << (u.dst & 15)));
     }
@@ -5200,7 +5355,9 @@ void Core::rename() {
           // more than the exact one.
           const bool pr = r == 3;
           const unsigned want = pr ? kArchPreds + cfg_.pred_ren_floor : kArchGprs + cfg_.ren_floor;
-          long base = long(pr ? cfg_.pred_regs : cfg_.phys_regs) - long(slot_.size()) * long(want);
+          // N-b: the GPR names are the budget's units (the free list's hold
+          // is what the index space has beyond them, and the reserves).
+          long base = long(pr ? cfg_.pred_regs : cfg_.phys_regs - gfree_.hold()) - long(slot_.size()) * long(want);
           for (unsigned si = 0; si != slot_.size(); ++si)
             base -= pool_hl_prev_[si][pr] > want ? long(pool_hl_prev_[si][pr] - want) : 0;
           base -= long(pool_tk1_[pr]) + long(pool_tk2_[pr]);
@@ -5755,7 +5912,34 @@ void Core::checkInvariants() {
     const unsigned want = kArchGprs + cfg_.ren_floor;
     owed += s.held_gpr < want ? want - s.held_gpr : 0;
   }
-  if (gfree_.size() < owed) bad("V-04", "free GPRs no longer cover the slots' floors");
+  // Under N-b a fill takes a unit with no allocation, past the floors:
+  // counted, not an error (the reserve, not the floors, keeps it live).
+  if (gfree_.size() < owed) {
+    if (cfg_.late_names) ++counters["late.floor_short"];
+    else bad("V-04", "free GPRs no longer cover the slots' floors");
+  }
+  // N-b (OA 532): the budget never negative, the reserve held, and the late
+  // count conserved across discard, redirect and kill: L is exactly the
+  // owned, unfilled late names, and the units in use never exceed the budget.
+  if (cfg_.late_names) {
+    unsigned l = 0;
+    for (unsigned p = 0; p != cfg_.phys_regs; ++p)
+      if (late_name_[p]) {
+        ++l;
+        if (gfree_.has(p) || !gowner_[p]) bad("late-conserve", "a late name is free or unowned");
+      }
+    if (l != late_n_) {
+      std::snprintf(buf, sizeof buf, "late count %u, late names %u", late_n_, l);
+      bad("late-conserve", buf);
+    }
+    if (!cfg_.inject_late_uncapped)
+      for (unsigned si = 0; si != late_slot_n_.size(); ++si)
+        if (late_slot_n_[si] > res_left_[si]) bad("late-cap", "a slot's unfilled late loads exceed its reserve left");
+    if (budgetFree() < 0) bad("late-budget", "the name budget is negative");
+    if (budgetFree() < long(resAvail())) bad("late-reserve", "free units no longer cover the slots' reserves");
+    const unsigned used = cfg_.phys_regs - unsigned(gfree_.rawSize()) - l;
+    if (used > cfg_.name_budget) bad("late-budget", "more names hold units than the budget");
+  }
   if (cfg_.rename_preds) {
     // V-02, the predicate pool, by count.
     unsigned owned = 0, powed = 0;

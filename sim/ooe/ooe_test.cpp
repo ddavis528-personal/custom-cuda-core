@@ -310,6 +310,9 @@ struct Env {
   std::multimap<uint64_t, unsigned> nohits;  ///< no-hit hints due, by cycle: rob tag
   unsigned miss_extra = 25;          ///< past-L1 latency beyond CCV_LAT_L1_CMPL
   unsigned miss_add = 0;             ///< a fixed latency added to every miss
+  /// Without l1_spec: latency added to a load by its architectural
+  /// destination (N-b's tests).
+  std::array<unsigned, 16> load_add{};
   /// A directed wrong path: when set, FET fetches these after a mispredict
   /// instead of random junk (so a wrong path can hold a branch).
   std::vector<Op> junk_prog;
@@ -1292,7 +1295,8 @@ struct Env {
         landings.insert({rd, {m.pdst, m.tid}});
       }
     } else {
-      when = cmplRoom(t + 4 + miss_add + rnd(miss_extra));
+      const unsigned extra = o.k == kLoad ? load_add[o.dst & 15] : 0;
+      when = cmplRoom(t + 4 + miss_add + extra + rnd(miss_extra));
       if (o.k == kLoad && gpr(m.pdst)) {
         const uint64_t rd = when + data_after_cmpl;
         gready[m.pdst] = {t, rd, m.tid, 2, Config::kGrpAddr, false, false};
@@ -5333,6 +5337,113 @@ void testLraConsumerTrigger() {
   EXPECT(!held, "with the consumer source dropped, no MLC trigger should fire");
 }
 
+/// OA 531/532 N-b, late name allocation: a slow load at the head, its
+/// writers behind it renaming until the name budget runs out. The head's
+/// fill takes its slot's reserved unit and the warp runs out. With two
+/// loads, the younger one's fill comes while the budget is out: it waits
+/// (a fill stall) until it reaches the head. Every slot runs it, over an
+/// index space of 384, with a ceiling of 24 and floors of 4 so a budget the
+/// ROBs can exhaust still passes V-31: the run's peak names without N-b,
+/// less its late loads, less 5 per slot, so rename exhausts it with or
+/// without the reserves. The loads' old names are the zero name unless
+/// `pre` writes r8 and r10 first: then the head's retire frees a unit,
+/// which repays the reserve it used.
+struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
+struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false; };
+LateRun lateRun(LateArgs g) {
+  auto prog = [&] {
+    std::vector<Op> p;
+    if (g.pre)
+      for (unsigned d : {8u, 10u}) { Op u; u.k = kLane; u.dst = d; u.src[0] = 1; u.nsrc = 1; p.push_back(u); }
+    Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1; p.push_back(ld);
+    if (g.two) { ld.dst = 10; p.push_back(ld); }
+    const unsigned dsts[6] = {9, 11, 12, 13, 14, 15};
+    for (unsigned k = 0; k != 48; ++k) {
+      Op u; u.k = kLane; u.dst = dsts[k % 6]; u.src[0] = 1; u.nsrc = 1; p.push_back(u);
+    }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    return p;
+  };
+  auto setup = [&](Env &e) {
+    e.miss_extra = 0;
+    e.load_add[8] = 400;
+    e.load_add[10] = 150;
+    for (unsigned w = 0; w != 4; ++w) e.launch(w, w, prog());
+  };
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.phys_regs = 384;
+  c.ren_ceil = 24;
+  c.ren_floor = 4;
+  c.phys_zero = 384;
+  unsigned peak = 0;
+  {
+    Env e(c);
+    setup(e);
+    for (unsigned k = 0; k != 600; ++k) {
+      e.step();
+      peak = std::max(peak, c.phys_regs - unsigned(e.core.freeGprs()));
+    }
+  }
+  LateRun r;
+  c.late_names = 1;
+  c.name_budget = r.budget = peak - 4 * ((g.two ? 2 : 1) + 5);
+  c.late_reserve = g.reserve;
+  c.inject_late_nonhead_reserve = g.nonhead;
+  c.inject_late_uncapped = g.uncapped;
+  c.late_watchdog = 1500;
+  Env e(c);
+  setup(e);
+  for (unsigned k = 0; k != 3000 && !e.done(); ++k) e.step();
+  r.exited = e.done();
+  auto &n = e.core.counters;
+  r.reserve = n["late.fill_reserve"];
+  r.stalled = n["late.fill_stalled_loads"];
+  r.stall = n["late.fill_stall"];
+  r.capped = n["late.capped"];
+  for (const std::string &x : e.errors) {
+    if (x.find("late-deadlock") != std::string::npos) r.watchdog = true;
+    else { ++r.errs; if (r.first.empty()) r.first = x; }
+  }
+  return r;
+}
+
+void testLateNames() {
+  auto show = [](const LateRun &x) {
+    static char buf[256];
+    std::snprintf(buf, sizeof buf, "budget %u: exited %d, watchdog %d, reserve fills %llu, stalled loads %llu (%llu cycles), capped %llu, %zu errors %s",
+                  x.budget, x.exited, x.watchdog, (unsigned long long)x.reserve, (unsigned long long)x.stalled,
+                  (unsigned long long)x.stall, (unsigned long long)x.capped, x.errs, x.first.c_str());
+    return buf;
+  };
+  auto ok = [](const LateRun &x) { return x.exited && !x.watchdog && !x.errs; };
+  auto hung = [](const LateRun &x) { return x.watchdog && !x.exited; };
+  g_test = "OA 532 N-b: late names, head fill on the reserve";
+  const LateRun a = lateRun({false, 1});
+  EXPECT(ok(a) && a.reserve >= 1 && a.stalled == 0 && a.capped == 0, "%s", show(a));
+  g_test = "OA 532 N-b: a younger fill stalls until it heads (reserve 2)";
+  const LateRun b = lateRun({true, 2});
+  EXPECT(ok(b) && b.reserve >= 2 && b.stalled >= 1 && b.stall > 0 && b.capped == 0, "%s", show(b));
+  g_test = "OA 532 N-b: the cap keeps a slot's second load off late at reserve 1";
+  const LateRun bc = lateRun({true, 1});
+  EXPECT(ok(bc) && bc.capped >= 1, "%s", show(bc));
+  g_test = "OA 532 N-b: uncapped, a head whose retire frees a unit repays the reserve";
+  const LateRun bp = lateRun({true, 1, false, true, true});
+  EXPECT(ok(bp) && bp.reserve >= 2 && bp.stalled >= 1, "%s", show(bp));
+  const LateRun c0 = lateRun({false, 0, false, false, true});
+  std::printf("  %-24s %s\n", "control late-no-reserve", hung(c0) ? "caught" : "MISSED");
+  g_test = "OA 532 N-b (control: no reserve)";
+  EXPECT(hung(c0), "with no reserve the head's fill must deadlock: %s", show(c0));
+  const LateRun c1 = lateRun({true, 1, true, true, true});
+  std::printf("  %-24s %s\n", "control late-nonhead", hung(c1) ? "caught" : "MISSED");
+  g_test = "OA 532 N-b (control: a non-head fill takes the reserve)";
+  EXPECT(hung(c1), "a non-head taker must deadlock the head: %s", show(c1));
+  const LateRun c2 = lateRun({true, 1, false, false, true});
+  std::printf("  %-24s %s\n", "control late-uncapped", hung(c2) ? "caught" : "MISSED");
+  g_test = "OA 532 N-b (control: no cap, heads that free no unit)";
+  EXPECT(hung(c2), "past the cap the second head's fill must deadlock: %s", show(c2));
+}
+
 /// slot_verdict_lag (OA 443, re:OI-176): ooe_slot sends map, drained and
 /// kill_ack, and releases a killed slot, from flops a cycle after it decides
 /// them. Directed: a kill naming nothing, a kill of a warp with loads out,
@@ -7007,6 +7118,7 @@ int main(int argc, char **argv) {
   testRobAllocLag();
   testLoadRetireAtAccept();
   testLraConsumerTrigger();
+  testLateNames();
   testCkptFreeLag();
   testRedirectSendLag();
   testSlotVerdictLag();

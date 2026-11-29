@@ -466,6 +466,25 @@ struct Config {
   /// RTL would report it to CRU as fatal, IS-2).
   unsigned load_retire_at_accept = 0;
   unsigned lra_accept_lag = 8;
+  /// OA 531/532 N-b, late name allocation (a sizing stand-in): phys_regs is
+  /// the index space rename allocates from, name_budget (0 = off) the PRF
+  /// rows that hold a value. A late load's name holds no budget unit until
+  /// its fill, which takes one or holds its completion in OOE's capture,
+  /// retried oldest first. 1 (a): every plain GPR load is late from rename
+  /// (the upper bound). 2 (b): a plain load takes its unit at rename and
+  /// returns it once outstanding past demote_mlc_miss (the MLC-miss report's
+  /// stand-in), retaking it at the fill. late_reserve units per slot are
+  /// kept back from rename and from every other fill: only the slot's ROB
+  /// head may take them, so the head always fills. A load goes late only
+  /// while its slot's unfilled late loads are fewer than the slot's reserve
+  /// left (the cap): a head whose retire frees no unit (its old name the
+  /// zero name, or late itself) never repays a used reserve, so a second
+  /// late load behind it could wait forever. Needs lra off.
+  unsigned late_names = 0;
+  unsigned name_budget = 0;
+  unsigned late_reserve = 1;
+  /// N-b's deadlock watchdog: a fill held this long is an error.
+  unsigned late_watchdog = 5000;
   /// OA 420 (4) / OA 422: ooe_rob_w flops al_n/al_nop on arrival, so an
   /// allocation reaches the entries, and an allocated no-op the head window,
   /// a cycle later. 1 holds a no-op (complete at its allocation) from
@@ -539,6 +558,17 @@ struct Config {
   /// OA 528 (b)'s control: a head waiting on a load retired at acceptance
   /// never trips the MLC trigger.
   bool inject_lra_no_trigger = false;
+  /// N-b's controls (OA 532): a fill that is not its slot's ROB head may
+  /// take the slot's reserved unit (must deadlock on the directed test);
+  /// a freed late name leaves the late count (conservation must catch it).
+  bool inject_late_nonhead_reserve = false;
+  bool inject_late_leak = false;
+  /// ... and a fill takes a unit a rename allowance holds (fits_stale 6's
+  /// share check must catch it).
+  bool inject_late_promised = false;
+  /// ... and a load goes late past its slot's reserve left (no cap): must
+  /// deadlock on the directed test's two late loads per slot.
+  bool inject_late_uncapped = false;
   /// bar_pend's control: a full pending register is overwritten at retire
   /// (no stop), so a report is lost.
   bool inject_bar_pend_overwrite = false;
@@ -1219,15 +1249,22 @@ public:
     two_step_ = cap && two_step;
     cq_.assign(banks_, n);
     fresh_ = true;
+    hold_ = 0;
     edge_ = Edge{buf_, bit_, bptr_, rot_, 0, cq_};
   }
+  /// OA 532 N-b: free entries the name budget withholds from admission
+  /// (size, ready, avail and empty see the budget; the raw counts do not).
+  void setHold(size_t h) { hold_ = h; }
+  size_t hold() const { return hold_; }
+  size_t rawSize() const { return ready_ + npend_ + npend2_; }
   /// Free entries, including those freed this cycle.
-  size_t size() const { return ready_ + npend_ + npend2_; }
+  size_t size() const { return rawSize() > hold_ ? rawSize() - hold_ : 0; }
   /// Free entries the admission floors count: all but this cycle's frees.
-  size_t ready() const { return ready_; }
+  size_t ready() const { return ready_ > hold_ ? ready_ - hold_ : 0; }
   /// Entries allocation can take this cycle: the buffer behind the entries
   /// in transit, or the free bits.
-  size_t avail() const {
+  size_t avail() const { return hold_ ? std::min(rawAvail(), ready()) : rawAvail(); }
+  size_t rawAvail() const {
     if (direct_) {
       const unsigned n = unsigned(bit_.size()), per = n / banks_;
       size_t k = 0;
@@ -1248,7 +1285,7 @@ public:
   unsigned alloc() {
     const unsigned n = unsigned(bit_.size());
     if (cap_) {
-      if (!avail()) return n;   // caller checked avail()
+      if (!rawAvail()) return n;   // caller checked avail()
       const unsigned p = buf_[transit_ + took_++];
       take(p);
       return p;
@@ -1373,6 +1410,7 @@ public:
   const Edge &lastEdge() const { return edge_; }
 
 private:
+  size_t hold_ = 0;
   void take(unsigned p) {
     bit_[p] = 0;
     --ready_;
@@ -1544,7 +1582,7 @@ public:
   std::map<std::string, uint64_t> counters;
   std::map<std::string, std::map<uint64_t, uint64_t>> histograms;
   /// Free-list depths and a slot's owned registers, for tests and sweeps.
-  size_t freeGprs() const { return gfree_.size() + ret_pend_.size() + cand_ret_.size(); }   ///< ret_late's pending rows as free
+  size_t freeGprs() const { return gfree_.rawSize() + ret_pend_.size() + cand_ret_.size(); }   ///< ret_late's pending rows as free
   size_t freePreds() const { return pfree_.size(); }
   /// Rows a slot holds, less those on their way back (ret_late, cand_return),
   /// which freeGprs counts.
@@ -1601,6 +1639,9 @@ private:
     bool rcu_done = false, miu_done = false, at_miu = false;
     uint64_t miu_at = 0;           ///< its first send to MIU (OA 527's acceptance)
     unsigned lra_tag = 0;          ///< OA 527: its rob_tag, once retired at acceptance
+    bool late_ret = false;         ///< N-b (b): its unit returned at the MLC-miss stand-in
+    bool late_stalled = false;     ///< N-b: its fill has waited on the budget
+    bool late_capped = false;      ///< N-b (b): its return was refused by the cap
     bool mlc_trig = false;         ///< OA 475: the MLC trigger fired on it at the head
     bool copy_pending = false;
     uint64_t copy_land = 0;        ///< the copy's scheduled landing
@@ -2159,7 +2200,10 @@ public:
       r.prompt[k] = std::min(rs_free_now_[k], std::min(rs_prompt_[k], cfg_.ren_free_cap));
       r.late[k] = rs_free_now_[k] - r.prompt[k];
     }
-    r.c[2] = unsigned(gfree_.ready() - (cfg_.held_late >= 2 ? gfree_.prevFrees() : 0) - (cfg_.held_late >= 3 ? gfree_.prev2Frees() : 0));
+    {
+      const size_t lag = (cfg_.held_late >= 2 ? gfree_.prevFrees() : 0) + (cfg_.held_late >= 3 ? gfree_.prev2Frees() : 0);
+      r.c[2] = unsigned(gfree_.ready() > lag ? gfree_.ready() - lag : 0);   // N-b's hold can leave fewer
+    }
     r.c[3] = cfg_.rename_preds ? unsigned(pfree_.ready() - (cfg_.held_late >= 2 ? pfree_.prevFrees() : 0) -
                                           (cfg_.held_late >= 3 ? pfree_.prev2Frees() : 0)) : 1000u;
     return r;
@@ -2601,7 +2645,30 @@ private:
   // inputs not yet taken
   std::vector<Done> dones_;
   std::vector<Cmpl> cmpls_;
-  std::vector<std::pair<Cmpl, unsigned>> cs_due_, cs_next_;   ///< cmpl_split: parts deferred a cycle (1 ROB, 2 RS)
+  std::vector<std::pair<Cmpl, unsigned>> cs_due_, cs_next_;
+  /// N-b (OA 532): names without a budget unit, their count, each slot's
+  /// reserved units left, and the completions held for a unit.
+  std::vector<uint8_t> late_name_;
+  unsigned late_n_ = 0;
+  std::vector<unsigned> res_left_;
+  std::vector<unsigned> late_slot_n_;   ///< each slot's unfilled late loads (late_name_ holds slot + 1)
+  std::vector<std::pair<Cmpl, uint64_t>> late_hold_;   ///< with the cycle each first waited
+  long budgetFree() const {
+    return long(gfree_.rawSize()) - long(cfg_.phys_regs - cfg_.name_budget) + long(late_n_);
+  }
+  unsigned lateR() const { return cfg_.late_names ? cfg_.slots * cfg_.late_reserve : 0; }
+  unsigned resAvail() const {
+    unsigned k = 0;
+    for (unsigned r : res_left_) k += r;
+    return k;
+  }
+  void lateSync();
+  void lateMark(unsigned slot, unsigned p);
+  bool lateCap(unsigned slot) const;
+  bool lateTake(unsigned p);
+  bool latePlain(const RobEntry &r) const;
+  bool lateGate(const Cmpl &c);
+  bool lateRoom() const;   ///< cmpl_split: parts deferred a cycle (1 ROB, 2 RS)
   std::vector<Alloc> allocs_;
   std::vector<unsigned> demotes_;
   std::vector<unsigned> demotes_held_;   ///< a demote waiting for an atomic at the head (V-70)
