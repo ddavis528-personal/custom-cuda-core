@@ -536,6 +536,9 @@ struct Config {
   /// load_retire_at_accept's control (OA 527): a name still pending a
   /// retired load's fill frees at once, not at the fill.
   bool inject_lra_free_early = false;
+  /// OA 528 (b)'s control: a head waiting on a load retired at acceptance
+  /// never trips the MLC trigger.
+  bool inject_lra_no_trigger = false;
   /// bar_pend's control: a full pending register is overwritten at retire
   /// (no stop), so a report is lost.
   bool inject_bar_pend_overwrite = false;

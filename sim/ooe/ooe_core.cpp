@@ -3327,11 +3327,21 @@ void Core::retire() {
       // (5)): a load still outstanding at MIU, blocked past the threshold,
       // which exceeds MLC's worst hit (CCV_LAT_MLC_HIT_MAX). The completion's
       // mlc_miss comes with the data, too late to demote on.
-      const bool miss = h.is_load && h.at_miu && !h.miu_done;
+      // OA 528 (b): under load_retire_at_accept the load has left the ROB,
+      // so the head blocks instead on a consumer of its pending register:
+      // the oldest unretired uop waiting on a load retired at acceptance and
+      // not yet filled triggers alike, past the same threshold.
+      unsigned lw = kNoEntry;
+      if (cfg_.load_retire_at_accept && !cfg_.inject_lra_no_trigger && h.rs_main != kNoEntry &&
+          rs_[h.rs_main].valid && !rs_[h.rs_main].issued)
+        for (unsigned e = 0; e != n_ && lw == kNoEntry; ++e)
+          if (rs_[e].valid && rs_[e].lra && rs_[e].slot == si && depBit(h.rs_main, e)) lw = e;
+      const bool miss = (h.is_load && h.at_miu && !h.miu_done) || lw != kNoEntry;
       if (miss && stall > cfg_.demote_mlc_miss && !s.miss_reported) {
         out.status.push_back({s.warp, false, true, true, s.retired_since_restore});
         s.miss_reported = true;
-        s.rob[s.head].mlc_trig = true;
+        (lw != kNoEntry ? lra_rob_[lw] : s.rob[s.head]).mlc_trig = true;
+        if (lw != kNoEntry) count("demote_trigger.mlc_miss.lra_consumer");
         count("demote_trigger.mlc_miss");
         oev(OoeEv::kDemoteTrigger, s.warp, 0, stall, h.u.tid);
       }

@@ -5286,6 +5286,53 @@ void testLoadRetireAtAccept() {
   EXPECT(cyc[1] && cyc[1] < cyc[0], "cycles with %llu, without %llu", (unsigned long long)cyc[1], (unsigned long long)cyc[0]);
 }
 
+/// OA 528 (b): under load_retire_at_accept a missing load leaves the head,
+/// so the MLC trigger moves to the oldest unretired uop waiting on its
+/// register: a consumer at the head whose RS entry waits on a load still out
+/// reports the stall with mlc_miss_seen past the threshold, once. The control
+/// (lra-no-trigger) drops the new source, and no MLC trigger may fire.
+bool lraConsumerTrigger(bool control) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.demote_mlc_miss = 100;
+  c.load_retire_at_accept = 1;
+  c.inject_lra_no_trigger = control;
+  Env e(c);
+  e.keep_log = true;
+  e.miss_pct = 100;
+  e.miss_add = 400;
+  std::vector<Op> p;
+  Op ld; ld.k = kLoad; ld.dst = 8; ld.nsrc = 1; p.push_back(ld);
+  Op u; u.k = kLane; u.dst = 9; u.src[0] = 8; u.nsrc = 1; p.push_back(u);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  uint64_t mlc_at = 0;
+  unsigned reports = 0;
+  for (unsigned k = 0; k != 600; ++k) {
+    e.step();
+    for (const Status &st : e.log.back().status)
+      if (st.stalled && st.mlc_miss_seen) { ++reports; if (!mlc_at) mlc_at = e.t; }
+  }
+  auto &n = e.core.counters;
+  const uint64_t lr = n["lra.retire"], lc = n["demote_trigger.mlc_miss.lra_consumer"];
+  const bool ok = lr == 1 && lc == 1 && reports == 1 && mlc_at > 100 && e.errors.empty();
+  if (!control) {
+    g_test = "OA 528 (b): MLC trigger on a pending load's consumer";
+    EXPECT(ok, "lra.retire %llu, consumer triggers %llu, reports %u at %llu, %zu errors%s%s",
+           (unsigned long long)lr, (unsigned long long)lc, reports, (unsigned long long)mlc_at, e.errors.size(),
+           e.errors.empty() ? "" : ", first: ", e.errors.empty() ? "" : e.errors[0].c_str());
+  }
+  return ok;
+}
+
+void testLraConsumerTrigger() {
+  lraConsumerTrigger(false);
+  const bool held = lraConsumerTrigger(true);
+  std::printf("  %-24s %s\n", "control lra-no-trigger", held ? "MISSED" : "caught");
+  g_test = "OA 528 (b) (control)";
+  EXPECT(!held, "with the consumer source dropped, no MLC trigger should fire");
+}
+
 /// slot_verdict_lag (OA 443, re:OI-176): ooe_slot sends map, drained and
 /// kill_ack, and releases a killed slot, from flops a cycle after it decides
 /// them. Directed: a kill naming nothing, a kill of a warp with loads out,
@@ -6959,6 +7006,7 @@ int main(int argc, char **argv) {
   testResolveLagRetire();
   testRobAllocLag();
   testLoadRetireAtAccept();
+  testLraConsumerTrigger();
   testCkptFreeLag();
   testRedirectSendLag();
   testSlotVerdictLag();
