@@ -918,7 +918,12 @@ class Netlist:
         if reset:
             rbit = self.ports[reset.lstrip("!")]["bits"][0]
             rhigh = not reset.startswith("!")
-        self.cells = m["cells"]
+        # Only what reset_tree and sinks read later, kept for every unit until
+        # the run ends: a cell's attributes (Yosys src strings) are most of a
+        # netlist's JSON (DI-82: check-cg's own process at 5.5 GB).
+        self.cells = {cn: {k: c[k] for k in ("type", "connections", "port_directions",
+                                             "parameters") if k in c}
+                      for cn, c in m["cells"].items()}
         # The module's reset: its port, and the flops that capture it
         # straight, plain flops in a chain from the port (RST-1), each net
         # with its stage. A synchronous reset on any of them, at the port's
@@ -1339,8 +1344,8 @@ def depths(nl, nets, work):
 def read_vcd(path, scope, ports, clock):
     """Each port's value just before every rising edge of `clock`, read from
     the VCD's `scope` (matched as a suffix of the scope path)."""
-    ids, want = {}, set(ports) | {clock}
-    path_stack, snaps = [], []
+    ids, want, width = {}, set(ports) | {clock}, {}
+    path_stack, snaps = [], Snaps()
     cur, start = {}, {}
     with open(path) as f:
         header = True
@@ -1359,11 +1364,13 @@ def read_vcd(path, scope, ports, clock):
                     sp = ".".join(path_stack)
                     if (sp == scope or sp.endswith("." + scope)) and name in want:
                         ids.setdefault(parts[3], []).append(name)
+                        width[name] = int(parts[2])
                 elif line.startswith("$enddefinitions"):
                     header = False
                     if clock not in {n for v in ids.values() for n in v}:
                         raise SystemExit("check-cg: %s: no clock %s in scope %s"
                                          % (path, clock, scope))
+                    snaps.lay(width)
                 continue
             c = line[0]
             if c == "#":
@@ -1383,13 +1390,63 @@ def read_vcd(path, scope, ports, clock):
             v = int(re.sub(r"[xXzZ]", "0", val), 2)
             for name in names:
                 if name == clock and v == 1 and cur.get(clock, 0) == 0 and start:
-                    snaps.append(dict(start))
+                    snaps.add(start)
                 cur[name] = v
     missing = set(ports) - {n for v in ids.values() for n in v}
     if missing:
         raise SystemExit("check-cg: %s: ports %s not in scope %s"
                          % (path, ", ".join(sorted(missing)), scope))
     return snaps
+
+
+class _Snap:
+    """One clock edge's port values, read from its packed row."""
+    __slots__ = ("v", "at")
+
+    def __init__(self, v, at):
+        self.v, self.at = v, at
+
+    def get(self, name, default=0):
+        ow = self.at.get(name)
+        return default if ow is None else (self.v >> ow[0]) & ((1 << ow[1]) - 1)
+
+
+class Snaps:
+    """A trace: each edge's ports packed into one int (DI-82: a dict per edge
+    held 5.5 GB in check-cg's own process across parallel units). Reads give a
+    _Snap, which has the .get a dict snapshot had."""
+
+    def __init__(self):
+        self.rows, self.at = [], {}
+
+    def lay(self, widths):
+        off = 0
+        for n in sorted(widths):
+            self.at[n] = (off, widths[n])
+            off += widths[n]
+
+    def add(self, vals):
+        v = 0
+        for n, x in vals.items():
+            ow = self.at.get(n)
+            if ow:
+                v |= (x & ((1 << ow[1]) - 1)) << ow[0]
+        self.rows.append(v)
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __bool__(self):
+        return bool(self.rows)
+
+    def __iter__(self):
+        at = self.at
+        return (_Snap(v, at) for v in self.rows)
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return [_Snap(v, self.at) for v in self.rows[i]]
+        return _Snap(self.rows[i], self.at)
 
 
 def pack(snap, names, widths):
