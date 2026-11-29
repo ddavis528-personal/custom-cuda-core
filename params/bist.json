@@ -1,0 +1,20 @@
+{
+  "_comment": [
+    "Each block's BIST and repair ports (DA rulings TI-474 to TI-476;",
+    "docs/rtl-coding-style.md, \"Array test and repair\"), read by",
+    "tools/gen-top.py. Every hard macro's BIST pins (its broadcast group's:",
+    "bist_en and a bist_ twin of each functional input) and repair pins (its",
+    "own: the spare row's rep_row_en and rep_row, an SRAM over 8 KiB its",
+    "spare column's rep_col_en and rep_col) are ported up, unchanged in",
+    "value, through every parent to the block's top module, ccv_<blk>, and",
+    "tied off in its generated top wrapper (ccv_<blk>_w), never the pin ring,",
+    "until BIST insertion. A block lists those top-module ports here, each",
+    "named bist_* (a broadcast group's: bist_g<n>_<pin>) or rep_* (an",
+    "instance's: rep_<inst>_<pin>), with its width; gen-top writes them to",
+    "rtl/top/ports/ccv_<blk>_bist_ports.svh, which the block's top module",
+    "includes after its port list (as the generated stub and DPI shim do),",
+    "and ties each to zero in the wrapper. A block with no macros lists none.",
+    "Owned by TI (params/); a block's architect asks for its rows."
+  ],
+  "blocks": {}
+}

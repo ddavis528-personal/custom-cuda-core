@@ -215,6 +215,13 @@ def build(d, pv, blocks):
     for ci in cinst:
         c = ci["chan"]
         ci["cor"] = int((c["dst"], c["name"][4:]) in cor)
+    # Each credited channel's sending form (params/links.json credit_form;
+    # AR 428): REG_LATE built at an RTL sender adds a credit, to the
+    # skeleton's depth (credits) and the checkers' DEPTH alike.
+    forms = ccv_links.credit_form(sorted(ends), ends)
+    for c in chans:
+        c["form"], c["late"] = forms[c["name"][4:]]
+        c["credits"] += c["late"]
     return binst, chans, cinst, slot, pbit
 
 
@@ -515,7 +522,13 @@ def gen_sv(chans, cinst, nslots, pbits):
                 # More credits than the loop (MA-5): the depth is the
                 # parameter's, plus the repeated link's 2N as the loop's.
                 n = ci["stages"] + rx
-                lm += ", .DEPTH(%s::%s + %d)" % (PKG[c["credits_param"]], c["credits_param"], 2 * n)
+                lm += ", .DEPTH(%s::%s + %d)" % (PKG[c["credits_param"]], c["credits_param"],
+                                                 2 * n + c["late"])
+            elif c["late"]:
+                # A REG_LATE sender's one credit more (params/links.json
+                # credit_form; AR 428).
+                n = ci["stages"] + rx
+                lm += ", .DEPTH(ccv_params_pkg::CCV_CREDIT_DEPTH + %d)" % (2 * n + 1)
             if ci["src_boundary"]:
                 lm += ", .SRC_BOUNDARY(1)"   # the sender's interface flop
             L.append("  ccv_common_chk_credit #(.PAYLOAD_W(%d), .CHANNEL(%d)%s) "

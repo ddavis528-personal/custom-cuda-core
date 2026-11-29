@@ -33,6 +33,17 @@
 // consumed, one credit), a DEPTH one short (full_bandwidth), and the
 // repeater's own mutants from tools/check-phys.sh (data_in_order).
 //
+// FV_BUILT runs on the common credit ends (rtl/common/ccv_common_cr_*;
+// TI-537): the sender is ccv_common_cr_src at FLOPPED 1, in the form
+// FV_AVAIL_REG or FV_AVAIL_LATE give, else COMB; the receiver's credit is
+// ccv_common_cr_dst at FLOPPED 1, PULSE 0, a release per pop. FV_SRC_NOFLOP
+// makes the sending end a no_flop one (no boundary flop; cr_src FLOPPED 0,
+// its own valid, lead and payload registers). Controls: FV_CR_SRC_FLOP0 and
+// FV_CR_DST_FLOP0, a FLOPPED 0 module behind a flopped end (a register in
+// series: full_bandwidth fails); FV_CR_PHANTOM, a credit out of the
+// receiver for nothing (cr_bound fails). The modules' own cr_bound and
+// owed_bound are proved with the rest.
+//
 // FV_COR (with FV_BUILT): the destination end returns credit on receipt
 // (rtl/phys/ccv_common_rpt.sv CREDIT_ON_RECEIPT; AR's rev 322, RA-41). Its
 // boundary stage loads the credit from its own valid flop, and the receiver,
@@ -72,14 +83,20 @@ module fv_link #(
   // -- reset: two cycles, generated here so no assumption is needed --------
   logic [1:0] boot = '0;
   logic       rst_n;
+  // The endpoints' reset (below); built, it starts in reset, as boot does
+  // (the common credit ends' bounds hold from their reset on).
+  logic       blk_rst_n_q = 1'b0;
+  logic       blk_rst_n;
   always_ff @(posedge clk) if (boot != 2'd3) boot <= boot + 2'd1;
   assign rst_n = (boot == 2'd3);
   // The endpoints' reset. With the boundary built, the sender and receiver
   // are blocks whose reset is flopped before any use (RST-1), as the end's
   // repeater's is: both leave reset in the same cycle.
-  logic blk_rst_n;
 `ifdef FV_BUILT
-  always_ff @(posedge clk) blk_rst_n <= rst_n;
+  always_ff @(posedge clk) begin
+    blk_rst_n_q <= rst_n;
+  end
+  assign blk_rst_n = blk_rst_n_q;
 `else
   assign blk_rst_n = rst_n;
 `endif
@@ -98,9 +115,45 @@ module fv_link #(
 `ifdef FV_BUILT
   logic          b_credit, b_stall;
   logic [W-1:0]  b_payload;
-  // A credit out of the interface flop is usable the cycle it emerges: the
-  // cycle after it reached the wrapper, as a credit taken off the wire is.
-  assign go = blk_rst_n && want && (credits != '0 || b_credit) && !b_stall;
+  // The sending end is the common one, ccv_common_cr_src at FLOPPED 1
+  // (TI-537): its counter, and go = want & avail & !stall through cr_go, in
+  // the end's form, FV_AVAIL_REG or FV_AVAIL_LATE, else COMB (a credit out
+  // of the interface flop usable the cycle it emerges, as one taken off the
+  // wire is). FV_CR_SRC_FLOP0 is the control: the no-flop end's own valid
+  // register in series with the wrapper's boundary flop.
+`ifdef FV_AVAIL_LATE
+  localparam AVAIL = "REG_LATE";
+`elsif FV_AVAIL_REG
+  localparam AVAIL = "REG";
+`else
+  localparam AVAIL = "COMB";
+`endif
+`ifdef FV_CR_SRC_FLOP0
+  localparam bit SRC_FLOPPED = 1'b0;
+`elsif FV_SRC_NOFLOP
+  localparam bit SRC_FLOPPED = 1'b0;
+`else
+  localparam bit SRC_FLOPPED = 1'b1;
+`endif
+  logic          cr_valid;
+  logic [$clog2(DEPTH + 1)-1:0] cr_count;
+  logic [H-1:0]  cr_lead, cr_pay;
+  ccv_common_cr_src #(.FLOPPED(SRC_FLOPPED), .DEPTH(DEPTH), .AVAIL(AVAIL), .PAY_W(H),
+                      .LEAD_W(H)) u_cr_src (
+    .clk(clk), .rst_n(blk_rst_n), .want(blk_rst_n && want), .stall(b_stall),
+    .credit_in(b_credit), .refund_n(1'b0), .lead_d(seq), .pay_d(prom),
+    .go(go), .valid_o(cr_valid), .lead_o(cr_lead), .pay_o(cr_pay), .count_q(cr_count),
+    .thr_q()
+  );
+  // The credits the sender holds: its count, less, in the late form, the
+  // send of last cycle it has yet to take.
+  logic sent_q;
+  always_ff @(posedge clk) begin
+    if (!blk_rst_n) sent_q <= 1'b0;
+    else            sent_q <= go;
+  end
+  localparam bit CR_LATE = (AVAIL == "REG_LATE");
+  assign credits = CW'(cr_count) - CW'(CR_LATE && sent_q);
 `else
   assign go = want && (credits != '0) && !s_stall;
 `endif
@@ -116,7 +169,9 @@ module fv_link #(
 `ifndef FV_BUILT
       s_valid <= 1'b0;
 `endif
+`ifndef FV_BUILT
       credits <= CW'(DEPTH);
+`endif
       seq     <= '0;
     end else begin
 `ifndef FV_BUILT
@@ -126,16 +181,27 @@ module fv_link #(
         prom <= seq;
         seq  <= seq + 1'b1;
       end
+`ifndef FV_BUILT
       if (go && !cr_in)      credits <= credits - 1'b1;
       else if (!go && cr_in) credits <= credits + 1'b1;
+`endif
     end
   end
 `ifdef FV_BUILT
   // The lead with valid; the rest the cycle after, from the sender's flop.
-  assign b_payload = {prom, seq};
-  ccv_common_rpt #(.STAGES(0), .BOUNDARY(1), .SLOTS(1), .PAYLOAD_W(W), .LEAD_MASK(LEAD)) u_bnd_src (
+  // At FLOPPED 0 the end's own lead and payload registers drive it.
+  assign b_payload = SRC_FLOPPED ? {prom, seq} : {cr_pay, cr_lead};
+  // FV_SRC_NOFLOP: a no_flop sending end (params/links.json), no boundary
+  // flop: the sender's own registers drive the port (cr_src FLOPPED 0) and
+  // its credit and stall come straight off the wire.
+`ifdef FV_SRC_NOFLOP
+  localparam int SRC_BND = 0;
+`else
+  localparam int SRC_BND = 1;
+`endif
+  ccv_common_rpt #(.STAGES(0), .BOUNDARY(SRC_BND), .SLOTS(1), .PAYLOAD_W(W), .LEAD_MASK(LEAD)) u_bnd_src (
     .clk(clk), .rst_n(rst_n),
-    .src_valid(go), .src_payload(b_payload), .src_wake(1'b0),
+    .src_valid(cr_valid), .src_payload(b_payload), .src_wake(1'b0),
     .src_credit(b_credit), .src_stall(b_stall),
     .dst_valid(s_valid), .dst_payload(s_payload), .dst_wake(s_wake),
     .dst_credit(s_credit), .dst_stall(s_stall)
@@ -208,7 +274,26 @@ module fv_link #(
     else            d_credit <= landing;
   end
 `else
-  assign d_credit = pop;
+  // The receiving end's credit return is the common one, ccv_common_cr_dst
+  // at FLOPPED 1, PULSE 0 (TI-537): each pop releases its message's credit,
+  // owed a cycle if two meet, the credit from logic into the wrapper's
+  // boundary flop. Controls: FV_CR_DST_FLOP0, its no-flop credit register in
+  // series with that flop; FV_CR_PHANTOM, a credit for nothing (`pop2`).
+`ifdef FV_CR_DST_FLOP0
+  localparam bit DST_FLOPPED = 1'b0;
+`else
+  localparam bit DST_FLOPPED = 1'b1;
+`endif
+  logic cr_ret;
+  ccv_common_cr_dst #(.FLOPPED(DST_FLOPPED), .DEPTH(DEPTH), .REL_MAX(1)) u_cr_dst (
+    .clk(clk), .rst_n(blk_rst_n), .valid_in(1'b0), .land_rel(1'b0), .land_hold(1'b0),
+    .rel_n(pop), .credit_o(cr_ret), .credit_n()
+  );
+`ifdef FV_CR_PHANTOM
+  assign d_credit = cr_ret || pop2;
+`else
+  assign d_credit = cr_ret;
+`endif
 `endif
 `ifdef FV_COR
   localparam bit COR = 1'b1;
@@ -267,6 +352,8 @@ module fv_link #(
 `ifdef FV_BUILT
 `ifdef FV_CHK_BND0
   localparam int BND = 0;
+`elsif FV_SRC_NOFLOP
+  localparam int BND = 0;      // no interface flop at the sending end
 `else
   localparam int BND = 1;
 `endif

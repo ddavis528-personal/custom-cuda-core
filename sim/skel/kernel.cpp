@@ -273,6 +273,24 @@ private:
   static_assert(kDeepLatency <= ccv::prov::kTimeoutMem && kSlowLatency <= ccv::prov::kTimeoutMem,
                 "a testbench latency past CCV_P_TIMEOUT_MEM breaks CCV_P_TIMEOUT_MEMOP's derive");
   struct P { uint64_t due; Bits msg; uint64_t tid; bool first = true; };
+  /// The read class (AR 412 (3)): each Get's arrival, by source, until its
+  /// last beat leaves; the lines answered, the first and last answers' cycles,
+  /// and the longest a Get was held here.
+  std::map<unsigned, uint64_t> get_at_;
+  void answered(const Bits &d) {
+    if (d.get(kDOp, 3) != kTlAckData) return;
+    const unsigned src = unsigned(d.get(kDSrc, kTlSrcW));
+    auto it = get_at_.find(src);
+    if (it == get_at_.end()) return;
+    if (++beats_[src] != kBeats) return;
+    beats_.erase(src);
+    k_.peak("rd_tb_hold_max", now_ - it->second);
+    get_at_.erase(it);
+    if (!k_.cover.count("rd_first")) k_.cover["rd_first"] = now_;
+    k_.cover["rd_last"] = now_;
+    k_.hit("rd_lines");
+  }
+  std::map<unsigned, unsigned> beats_;
   /// D beats, in the order they go: bursts by due cycle, ties in arrival
   /// order, each burst's beats together and one a cycle. Responses are
   /// matched by source, not order, so a fast line may pass a slow one: the
@@ -311,6 +329,9 @@ private:
       if (addr % kLine || a.get(kASize, 4) != kTlSizeLine)
         k_.fail("testbench: not a whole-line access at %llx", (unsigned long long)addr);
       if (op == kTlGet) {
+        // The read class's measures (AR 412 (3)): Gets in flight here.
+        get_at_[src] = now_;
+        k_.peak("rd_tb_inflight_peak", get_at_.size());
         // AccessAckData: the line as a burst of beats, one a cycle.
         Line l{};
         for (unsigned k = 0; k != kLine; ++k) {
@@ -347,6 +368,7 @@ private:
       }
     }
     if (!q_.empty() && q_.front().due <= now_ && can(c.ext_exb, 0)) {
+      answered(q_.front().msg);
       send(c.ext_exb, 0, q_.front().msg, q_.front().tid);
       q_.pop_front();
     }
@@ -540,6 +562,8 @@ private:
     if (!to_exb_.empty() && ids_.any() && can(c.mlc_exb, 0)) {
       R &r = to_exb_.front();
       const unsigned id = ids_.take();
+      k_.peak("rd_mlc_ids_peak", ids_.inUse());
+      k_.cover["rd_mlc_ids_cap"] = ids_.cap();
       put(r.msg, c.mlc_exb, "req_id", id);
       owner_[id] = r.o;
       send(c.mlc_exb, 0, r.msg, r.tid);
@@ -637,6 +661,7 @@ private:
   enum Kind { kFill, kRmwRead, kAck, kAcquire, kPerm, kEvict, kAtomRead };
   struct Miss { Op op; Kind kind; uint64_t line; };
   std::map<unsigned, Miss> miss_;
+  std::map<unsigned, uint64_t> miss_at_;   ///< each miss's send, the read class's
   std::set<uint64_t> busy_lines_;    ///< lines with a request to MLC in flight
   std::deque<std::pair<uint64_t, Line>> evict_;   ///< dirty lines waiting for a req_id
   IdPool ids_;
@@ -847,6 +872,14 @@ private:
                  (unsigned long long)pa);
     return 2;
   }
+  /// Whether a read is a predicate store's merge read (its read-merge-write
+  /// drain, MIU spec rev 25, O-63), from the oracle record its identity
+  /// names. For control ue-answer-merge alone: DCU decides nothing by it.
+  bool mergeRead(const Op &o) const {
+    if (uidClass(o.tid) == IdClass::kNone) return false;
+    const Record *r = k_.bySeq(uidSeq(o.tid));
+    return r && (r->op == "ST_PRED_G" || r->op == "ST_PRED_LOCAL");
+  }
   const unsigned ue_every_ = [] {
     const char *v = std::getenv("CCV_DCU_UE_INJECT");
     return v ? unsigned(std::strtoul(v, nullptr, 0)) : 0u;
@@ -910,10 +943,13 @@ private:
     put(r, c.dcu_mlc, "phys_addr", pa);
     put(r, c.dcu_mlc, "coh_op", coh);
     const unsigned id = ids_.take();
+    k_.peak("rd_dcu_ids_peak", ids_.inUse());
+    k_.cover["rd_dcu_ids_cap"] = ids_.cap();
     put(r, c.dcu_mlc, "req_id", id);
     if (data) putLine(r, field(c.dcu_mlc, "writeback_data").lsb, *data);
     to_mlc_.push_back({0, r, o.tid});
     miss_[id] = {o, kind, pa};
+    miss_at_[id] = now_;
     busy_lines_.insert(pa);
   }
 
@@ -958,12 +994,14 @@ private:
           q_.push_back(o);
         } else if (ue == 2 &&
                    (k_.ue_withheld.insert(unsigned(get(o.req, c.miu_dcu, "req_id"))), true) &&
-                   k_.brk != "ue-answer") {
-          // Core-fatal: DCU withholds the read (AR 370 (4), AR 387/389).
-          // MIU completes a load on the kill, with no data (OA 436); a
-          // store whose merge read this was never drains, and RAU's
-          // machine-check kill waits for no ack from MIU. Control
-          // ue-answer answers it, and MIU refuses the answer.
+                   k_.brk != "ue-answer" &&
+                   !(k_.brk == "ue-answer-merge" && mergeRead(o))) {
+          // Core-fatal: DCU withholds the read (AR 370 (4), AR 387/389;
+          // AR option (3), TI-487). MIU completes a load on the kill, with
+          // no data (OA 436); a store whose merge read this was never
+          // drains, and RAU's machine-check kill waits for no ack from MIU.
+          // Control ue-answer answers it, ue-answer-merge only a predicate
+          // store's merge read (predlane's), and MIU refuses the answer.
           leaveQueue(o);
         } else if (l) {
           // A hit answered past a miss in flight or waiting (A-46).
@@ -983,6 +1021,9 @@ private:
       } else {
         const Miss x = it->second;
         miss_.erase(it);
+        // The read class (AR 412 (3)): the longest DCU waited on MLC.
+        k_.peak("rd_dcu_hold_max", now_ - miss_at_[id]);
+        miss_at_.erase(id);
         if (x.kind == kEvict) {
           busy_lines_.erase(x.line);   // a writeback's ack: memory has the line
         } else {
@@ -1578,6 +1619,7 @@ private:
         }
         // The slot's queue entries: never more than its credits.
         k_.peak("memop_entries_peak", entries_[s] + 1);
+        k_.cover["rd_memop_cap"] = kChans[c.ooe_miu].credits;
         if (++entries_[s] > kChans[c.ooe_miu].credits)
           k_.fail("miu: %u memops hold queue entries on slot %u, over its %u credits (MA-5)",
                   entries_[s], s, unsigned(kChans[c.ooe_miu].credits));
@@ -2075,6 +2117,8 @@ private:
         Bits r = msgOf(c.miu_dcu);
         const unsigned id = ids_.take();
         put(r, c.miu_dcu, "req_id", id);
+        k_.peak("rd_miu_ids_peak", ids_.inUse());
+        k_.cover["rd_miu_ids_cap"] = ids_.cap();
         put(r, c.miu_dcu, "phys_addr", line);
         putIndexLead(r, line);
         put(r, c.miu_dcu, "size", kSizeLine);
@@ -2771,6 +2815,8 @@ private:
       Bits r = msgOf(c.miu_dcu);
       const unsigned id = ids_.take();
       put(r, c.miu_dcu, "req_id", id);
+      k_.peak("rd_miu_ids_peak", ids_.inUse());
+      k_.cover["rd_miu_ids_cap"] = ids_.cap();
       put(r, c.miu_dcu, "phys_addr", lr.line);
       putIndexLead(r, lr.line);
       put(r, c.miu_dcu, "size", kSizeLine);
@@ -6765,15 +6811,50 @@ private:
 /// the resolver (conflict_serialization). It reads and writes at its
 /// arrival, which orders it as MIU sent it; MIU holds a load behind a store
 /// to its words. spm-no-wait: every pass issues as it arrives.
+///
+/// Each bank is a ccv_common_rf_1r1w of 1024 x 32 (AR 371, DA rev 124): a
+/// read port and a write port, each a word a cycle, and no byte enables. A
+/// pass that writes a whole word of a bank writes it on the write port in
+/// its own cycle. One that writes part of a word (a byte, a halfword, or a
+/// lane mask that splits the word) reads the word on the read port in its
+/// cycle and writes the merge on the write port the next (a
+/// read-modify-write), so it holds that bank's read slot, which the
+/// resolver gives no read that cycle, and the bank's write slot the next,
+/// which it gives no write. A pass waits for every port it needs, counted in
+/// its conflict_serialization as a bank conflict (spm_rmw_wait).
+/// The ports each bank is given, cycle by cycle, are kept apart from the
+/// resolver's books and checked: never two reads or two writes of one bank
+/// in a cycle. spm-rmw-uncharged: the resolver books a read-modify-write as
+/// a whole-word write (no read slot, its write in its own cycle), and the
+/// port check catches the write its merge then shares a cycle with.
+/// spm-rmw-no-merge: the merge drops the word's old bytes.
 class Spm : public Stub {
 public:
   Spm(int inst, Kernel &k) : Stub(inst, k), mem_(ccv::kSpmBytes) {}
   const char *kind() const override { return "spm"; }
 private:
+  static_assert(ccv::kSpmBanks <= 64, "a bank set is a 64-bit mask");
   std::vector<uint8_t> mem_;
   uint64_t next_ = 0;   ///< the first cycle the resolver is free
   struct Out { uint64_t at; unsigned slot; Bits msg; uint64_t tid; };
   std::deque<Out> out_;
+  /// The resolver's books: the banks whose read and write ports a cycle's
+  /// passes hold. And the ports each bank was given, the check's, apart.
+  std::map<uint64_t, uint64_t> rd_, wr_, rd_used_, wr_used_;
+  void use(std::map<uint64_t, uint64_t> &m, uint64_t at, uint64_t banks, const char *port) {
+    if (!banks) return;
+    uint64_t &u = m[at];
+    if (u & banks) {
+      const unsigned b = unsigned(__builtin_ctzll(u & banks));
+      k_.fail("spm: bank %u's %s port given twice in cycle %llu (a ccv_common_rf_1r1w has one; AR 371)",
+              b, port, (unsigned long long)at);
+    }
+    u |= banks;
+  }
+  static uint64_t at(const std::map<uint64_t, uint64_t> &m, uint64_t c) {
+    auto it = m.find(c);
+    return it == m.end() ? 0 : it->second;
+  }
   void work() override {
     const Ch &c = ch();
     for (unsigned s = 0; s != kChans[c.miu_spm].rate; ++s)
@@ -6784,16 +6865,48 @@ private:
         const bool wr = get(m.payload, c.miu_spm, "spm_op") == kSpmWrite;
         const Line wd = getLine(m.payload, field(c.miu_spm, "write_data").lsb);
         Line rd{};
+        // The banks the pass reads, writes whole, and reads-modifies-writes.
+        uint64_t rdb = 0, whole = 0, rmw = 0;
         for (unsigned b = 0; b != ccv::kSpmBanks; ++b) {
           const uint64_t w = m.payload.get(alsb + ccv::kWSpmWord * b, ccv::kWSpmWord);
           const uint64_t a = (w * ccv::kSpmBanks + b) * 4;
-          for (unsigned k = 0; k != 4; ++k) {
-            if (!m.payload.bit(mlsb + 4 * b + k)) continue;
-            if (wr) mem_[a + k] = wd[4 * b + k];
-            else rd[4 * b + k] = mem_[a + k];
+          const unsigned bm = unsigned(m.payload.get(mlsb + 4 * b, 4));
+          if (!bm) continue;
+          if (!wr) {
+            rdb |= uint64_t(1) << b;
+            for (unsigned k = 0; k != 4; ++k)
+              if (bm >> k & 1u) rd[4 * b + k] = mem_[a + k];
+          } else if (bm == 0xF) {
+            whole |= uint64_t(1) << b;
+            for (unsigned k = 0; k != 4; ++k) mem_[a + k] = wd[4 * b + k];
+          } else {
+            // Read the word, merge the enabled bytes into it, write it all.
+            rmw |= uint64_t(1) << b;
+            for (unsigned k = 0; k != 4; ++k) {
+              const uint8_t old = k_.brk == "spm-rmw-no-merge" ? 0 : mem_[a + k];
+              mem_[a + k] = bm >> k & 1u ? wd[4 * b + k] : old;
+            }
           }
         }
-        const uint64_t start = k_.brk == "spm-no-wait" ? now_ : std::max(now_, next_);
+        if (rmw) k_.hit("spm_rmw");
+        // What the resolver books: the read slot and the next cycle's
+        // write for a read-modify-write (spm-rmw-uncharged: a whole write).
+        const bool unch = k_.brk == "spm-rmw-uncharged";
+        const uint64_t brd = rdb | (unch ? 0 : rmw), bwr = whole | (unch ? rmw : 0),
+                       bwr1 = unch ? 0 : rmw;
+        uint64_t start = k_.brk == "spm-no-wait" ? now_ : std::max(now_, next_);
+        if (k_.brk != "spm-no-wait")
+          while ((at(rd_, start) & brd) || (at(wr_, start) & bwr) || (at(wr_, start + 1) & bwr1)) {
+            ++start;
+            k_.hit("spm_rmw_wait");
+          }
+        rd_[start] |= brd;
+        wr_[start] |= bwr;
+        if (bwr1) wr_[start + 1] |= bwr1;
+        // The ports the banks are given: a merge's write is the next cycle's.
+        use(rd_used_, start, rdb | rmw, "read");
+        use(wr_used_, start, whole, "write");
+        use(wr_used_, start + 1, rmw, "write");
         next_ = start + 1;
         Bits r = msgOf(c.spm_miu);
         put(r, c.spm_miu, "req_id", get(m.payload, c.miu_spm, "req_id"));
@@ -6802,6 +6915,8 @@ private:
         put(r, c.spm_miu, "conflict_serialization", std::min(start - now_, cap));
         out_.push_back({start + ccv::prov::kLatSpmBase, s, r, m.tid});
       }
+    for (auto *mp : {&rd_, &wr_, &rd_used_, &wr_used_})
+      while (!mp->empty() && mp->begin()->first + 1 < now_) mp->erase(mp->begin());
     for (auto it = out_.begin(); it != out_.end();)
       if (it->at <= now_ && can(c.spm_miu, it->slot)) {
         send(c.spm_miu, it->slot, it->msg, it->tid);
@@ -7197,6 +7312,16 @@ void printKernelReport(Kernel &k, Machine &m, const KernelEnd &e,
                         "frame_lookups", "st_ld_wait", "fet_perfect_taken", "fet_perfect_split"})
     std::printf(" %s=%llu", b, (unsigned long long)(k.cover.count(b) ? k.cover.at(b) : 0));
   std::printf("\n");
+  // The read class's measures (AR 412 (3)): the read path's queue peaks
+  // and their caps, the longest holds and the testbench's answered lines,
+  // from the stubs that keep them. tools/read-class.py reads them.
+  std::printf("READ");
+  for (const auto &kv : k.cover)
+    if (kv.first.compare(0, 3, "rd_") == 0)
+      std::printf(" %s=%llu", kv.first.c_str() + 3, (unsigned long long)kv.second);
+  std::printf(" memop_peak=%llu timeout_mem=%u\n",
+              (unsigned long long)(k.cover.count("memop_entries_peak") ? k.cover.at("memop_entries_peak") : 0),
+              unsigned(ccv::prov::kTimeoutMem));
   // MA's Phase 1 model's measures (CCV_DCU_IMPL=p1; MA-21), when it ran.
   bool p1 = false;
   for (const auto &kv : k.cover)

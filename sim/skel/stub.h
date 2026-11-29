@@ -689,6 +689,8 @@ public:
   }
   bool release(unsigned i) { return used_.erase(i) != 0; }
   bool empty() const { return used_.empty(); }
+  unsigned cap() const { return n_; }                       ///< ids it may hold
+  unsigned inUse() const { return unsigned(used_.size()); } ///< ids out now
 private:
   unsigned n_;
   std::set<unsigned> used_;

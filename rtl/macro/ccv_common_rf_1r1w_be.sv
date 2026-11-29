@@ -25,6 +25,17 @@
 // The timing model, storage and enables are ccv_common_rf_1r1w's (CCV_NGD_RF_*;
 // Daniel, 2026-11-17), wmask timed as write data (CCV_NGD_RF_DATA_SETUP).
 //
+// Test and repair (DA rulings TI-474 to TI-476; docs/rtl-coding-style.md,
+// "Array test and repair"), as ccv_common_sram_1rw's: bist_en overrides
+// the whole interface (bist_re, bist_raddr, bist_we, bist_waddr and
+// bist_wdata and bist_wmask stand for its pins; rdata is BIST's read data too), and one
+// spare row outside the array takes every access to word rep_row while
+// rep_row_en is set, the array's row neither written nor read. No register
+// file holds over CCV_MACRO_COL_REPAIR_BYTES (8 KiB is its largest), so
+// none has a spare column. Each pin defaults to its tie-off (zero), is
+// ported up to the block's top wrapper and tied off there until BIST
+// insertion; BIST_GROUP names its broadcast group (MACRO-3).
+//
 // No reset: the macro has none. Its contents are unknown until written.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
@@ -32,6 +43,10 @@
 module ccv_common_rf_1r1w_be #(
   parameter int W = 64,                       // bits per word, a multiple of 8
   parameter int D = 64,                       // words, 2 or more
+  // Read by check-ngd's MACRO-3 alone, not by the view.
+  /* verilator lint_off UNUSEDPARAM */
+  parameter int BIST_GROUP = 0,               // BIST broadcast group: 0 alone, n > 0 shared (MACRO-3)
+  /* verilator lint_on UNUSEDPARAM */
   localparam int AW = $clog2(D)
 ) (
   input  logic          clk,
@@ -41,19 +56,40 @@ module ccv_common_rf_1r1w_be #(
   input  logic          we,
   input  logic [AW-1:0] waddr,
   input  logic [W-1:0]  wdata,
-  input  logic [W/8-1:0] wmask
+  input  logic [W/8-1:0] wmask,
+  // BIST and repair, each defaulted to its tie-off (see Test and repair).
+  input  logic          bist_en = 1'b0,
+  input  logic          bist_re = 1'b0,
+  input  logic [AW-1:0] bist_raddr = '0,
+  input  logic          bist_we = 1'b0,
+  input  logic [AW-1:0] bist_waddr = '0,
+  input  logic [W-1:0]  bist_wdata = '0,
+  input  logic [W/8-1:0] bist_wmask = '0,
+  input  logic          rep_row_en = 1'b0,
+  input  logic [AW-1:0] rep_row = '0
 );
 `define CCV_CLK clk
 `define CCV_RST 1'b0
-  logic [W-1:0] mem_q [D];
+  // The array's D rows and the spare row, D.
+  logic [W-1:0] mem_q [D+1];
   logic [W-1:0] rdata_q;
-  wire          wr_en = we;
-  wire          rd_en = re;
+  // BIST's override: the whole interface.
+  wire          e_re = bist_en ? bist_re : re;
+  wire          e_we = bist_en ? bist_we : we;
+  wire [AW-1:0] e_raddr = bist_en ? bist_raddr : raddr;
+  wire [AW-1:0] e_waddr = bist_en ? bist_waddr : waddr;
+  wire [W-1:0]  e_wdata = bist_en ? bist_wdata : wdata;
+  wire [W/8-1:0] e_wmask = bist_en ? bist_wmask : wmask;
+  // The repair: each port's physical row, the spare's D.
+  wire [AW:0]   rrow = rep_row_en && e_raddr == rep_row ? (AW+1)'(D) : {1'b0, e_raddr};
+  wire [AW:0]   wrow = rep_row_en && e_waddr == rep_row ? (AW+1)'(D) : {1'b0, e_waddr};
+  wire          wr_en = e_we;
+  wire          rd_en = e_re;
 
   always_ff @(posedge clk) begin
     if (wr_en) begin
       for (int b = 0; b < W / 8; b++) begin
-        if (wmask[b]) mem_q[waddr][b*8 +: 8] <= wdata[b*8 +: 8];
+        if (e_wmask[b]) mem_q[wrow][b*8 +: 8] <= e_wdata[b*8 +: 8];
       end
     end
   end
@@ -61,18 +97,22 @@ module ccv_common_rf_1r1w_be #(
   // Nonblocking: the read samples the array as it stood before this
   // edge's write, which is read before write.
   always_ff @(posedge clk) begin
-    if (rd_en) rdata_q <= mem_q[raddr];
+    if (rd_en) rdata_q <= mem_q[rrow];
   end
 
   assign rdata = rdata_q;
 
-  `CCV_ASSERT_KNOWN(rfbe_re_known, re)
-  `CCV_ASSERT_KNOWN(rfbe_we_known, we)
-  `CCV_ASSERT_KNOWN_IF(rfbe_raddr_known, re, raddr)
-  `CCV_ASSERT_KNOWN_IF(rfbe_waddr_known, we, waddr)
-  `CCV_ASSERT_KNOWN_IF(rfbe_wmask_known, we, wmask)
-  `CCV_ASSERT(rfbe_raddr_in_range, !re || 32'(raddr) < D)
-  `CCV_ASSERT(rfbe_waddr_in_range, !we || 32'(waddr) < D)
+  `CCV_ASSERT_KNOWN(rfbe_bist_en_known, bist_en)
+  `CCV_ASSERT_KNOWN(rfbe_re_known, e_re)
+  `CCV_ASSERT_KNOWN(rfbe_we_known, e_we)
+  `CCV_ASSERT_KNOWN_IF(rfbe_raddr_known, e_re, e_raddr)
+  `CCV_ASSERT_KNOWN_IF(rfbe_waddr_known, e_we, e_waddr)
+  `CCV_ASSERT_KNOWN_IF(rfbe_wmask_known, e_we, e_wmask)
+  `CCV_ASSERT(rfbe_raddr_in_range, !e_re || 32'(e_raddr) < D)
+  `CCV_ASSERT(rfbe_waddr_in_range, !e_we || 32'(e_waddr) < D)
+  `CCV_ASSERT_KNOWN(rfbe_rep_row_en_known, rep_row_en)
+  `CCV_ASSERT_KNOWN_IF(rfbe_rep_row_known, rep_row_en, rep_row)
+  `CCV_ASSERT(rfbe_rep_row_in_range, !rep_row_en || 32'(rep_row) < D)
 `undef CCV_CLK
 `undef CCV_RST
 endmodule
