@@ -44,7 +44,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
 ## Register bookmarks (sweep of Sun 11-29)
-AR 447, OA 549, IS 201, TI 644, OI 467, CP 160, RA 168, RI 105, MA 289, MI 94, DI 120, DA 136,
+AR 447, OA 550, IS 201, TI 644, OI 467, CP 160, RA 168, RI 105, MA 289, MI 95, DI 120, DA 136,
 Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 11 ponged ok.
 - MI-70 (rev 93): 703ba79b pushed (pass_tb kFW, heavy miu_rec) answers TI-647/648.
 - MI-71 (rev 94, OA 547): late_pass_lat on stream = fill+1 (stub DCU, hinted), DCU answer+2
@@ -53,6 +53,8 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   MLC-miss hint only if nothing delivered; ~115 MIU flops). Waits on DA's PF-55 ruling, then the
   interface row; then MI builds the name-late re-read (~15 from name) with bins fill_no_name,
   name_wait_relookup and a control (task #24). Don't start before the ruling.
+- MI-72 (rev 95, OA 550): name_kept_partial 0 on stream/w16/w32 (all one-line loads); unal 1/2.
+  Bins pushed 60bddc60. streamw16/32 rebuilt in scratchpad/kern (one CTA, window 32 + tid>>5).
 - Sweep 11-29: 11 branches merged over 793504a5 (miu_rec lint fix; d91f8b75's gate was red on
   lint only, CCV-L04 reads `<=` in a for bound, CCV-L23 stage tags). DI's ccr-5e4d6c70 conflicted
   on rtl/cg-waivers.json: union by hand (DI's dcu_btag pair + TI's cr_cnt), merge 30c1f2d0 via
