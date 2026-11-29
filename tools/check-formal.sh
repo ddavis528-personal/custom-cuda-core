@@ -21,6 +21,15 @@
 #     safety, full rate at 4 + 2N              series (FV_COR_SERIES): full
 #                                                bandwidth fails; one taking a
 #                                                message late: credit_per_msg
+#   the common credit ends (rtl/common/        a FLOPPED 0 sender or receiver
+#     ccv_common_cr_*), N = 0-2: safety and      behind a flopped end: full
+#     their bounds; each form full rate at its   bandwidth fails; a spend
+#     depth (COMB flopped, REG no_flop at        dropped, REG_LATE's ok_q at
+#     4 + 2N, REG_LATE flopped at 4 + 2N + 1)    next >= 1, a send on zero
+#     and not one less                           credits, a phantom credit:
+#                                                cr_bound; a credit lost:
+#                                                credit_per_msg; owed not
+#                                                paid: owed_bound
 #   non-vacuity: messages flow and the         (reach_* are asserted false:
 #     buffer fills, under the safety proofs'     their counterexamples ARE
 #     (absent) assumptions                       the witnesses)
@@ -54,8 +63,15 @@ LOOP=$(sed -n 's/.*localparam int CCV_CREDIT_DEPTH = \([0-9]*\);/\1/p' rtl/gener
 # prove NAME N DEPTH "DEFINES" TARGET [RPT_FILE]
 #   TARGET "all" keeps every assertion, "-PAT" every one but those ending in
 #   PAT, "PAT" only those. Prints "proved", "cex <frame>", or "error".
+#   CR_MUT=<file> replaces the common credit module of that file's name (a
+#   control's mutant: ccv_common_cr_nxt, _cr_go or _cr_dst).
 prove_now() {
   local name=$1 n=$2 depth=$3 defs=$4 target=$5 rpt=${6:-$R/rtl/phys/ccv_common_rpt.sv}
+  local nxt=$R/rtl/common/ccv_common_cr_nxt.sv go=$R/rtl/common/ccv_common_cr_go.sv
+  local dst=$R/rtl/common/ccv_common_cr_dst.sv
+  case "${CR_MUT:-}" in
+    *cr_nxt*) nxt=$CR_MUT ;; *cr_go*) go=$CR_MUT ;; *cr_dst*) dst=$CR_MUT ;;
+  esac
   local d="$B/$name"
   mkdir -p "$d"
   local keep=""
@@ -73,6 +89,11 @@ prove_now() {
 read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/ccv_assert_pkg.sv
 read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/if/ccv_common_chk_credit.sv
 read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $rpt
+read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $nxt
+read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/common/ccv_common_cr_cnt.sv
+read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $go
+read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/common/ccv_common_cr_src.sv
+read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $dst
 read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/test/formal/fv_link.sv
 chparam -set N $n -set DEPTH $depth fv_link
 prep -top fv_link
@@ -166,7 +187,7 @@ YS
 # first; then each reads its verdict back, and the body reports in order.
 PHASE=queue
 Q="$B/queue"
-prove()    { if [ $PHASE = queue ]; then printf '%q ' prove_now "$@" >>"$Q"; echo >>"$Q"; echo queued
+prove()    { if [ $PHASE = queue ]; then { [ -n "${CR_MUT:-}" ] && printf 'CR_MUT=%q ' "$CR_MUT"; printf '%q ' prove_now "$@"; echo; } >>"$Q"; echo queued
              else cat "$B/$1/verdict"; fi; }
 prove_cg() { if [ $PHASE = queue ]; then printf '%q ' prove_cg_now "$@" >>"$Q"; echo >>"$Q"; echo queued
              else cat "$B/$1/verdict"; fi; }
@@ -181,9 +202,11 @@ run_queue() {
   { for name in $SLOW; do grep -E "^prove(_cg|_bmc)?_now $name " "$Q"; done
     grep -vE "^prove(_cg|_bmc)?_now ($(echo $SLOW | tr ' ' '|')) " "$Q"; } >"$Q.sorted"
   while IFS= read -r line; do
+    local mut=""
+    case "$line" in CR_MUT=*) mut=${line%% *}; line=${line#* } ;; esac
     eval "set -- $line"; name=$2
     mkdir -p "$B/$name"
-    ( "$@" >"$B/$name/verdict" ) &
+    ( [ -n "$mut" ] && eval "export $mut"; "$@" >"$B/$name/verdict" ) &
     n=$((n + 1))
     if [ $n -ge "$jobs" ]; then wait -n; n=$((n - 1)); fi
   done <"$Q.sorted"
@@ -287,6 +310,94 @@ done
 r=$(prove "cor_late" 1 $((LOOP + 2)) "FV_BUILT FV_COR FV_COR_LATE" credit_per_msg)
 [ "${r%% *}" = cex ] && say "  ...a message taken late: credit_per_msg fails" "PASS ($r)" ||
   bad "credit on receipt, taken late" "$r: not refuted"
+
+# -- the common credit ends (rtl/common/ccv_common_cr_*; TI-537) ---------------
+# Under FV_BUILT the sender is ccv_common_cr_src and the receiver's credit
+# ccv_common_cr_dst (so every built and credit-on-receipt proof above runs on
+# them), in each sending form, at a flopped end (FLOPPED 1, the boundary flop
+# the wrapper's) and at a no_flop end (FV_SRC_NOFLOP: cr_src FLOPPED 0, its
+# own valid, lead and payload registers, credit and stall off the wire).
+# Safety at N = 0 and 1 (cr_bound and owed_bound, the modules' own bounds,
+# with every property of the link); full rate at the depth each form takes,
+# N = 0 to 2, and a counterexample one less: COMB (flopped) and REG
+# (no_flop) at 4 + 2N, REG_LATE (flopped) at 4 + 2N + 1, as params/links.json's
+# form gives the depth (AR 428). Measured too: REG at a flopped end needs
+# 4 + 2N + 1, a second register behind the boundary flop, so
+# tools/ccv_links.py refuses that pairing; COMB at a no_flop end runs full
+# at 3 + 2N (a slack of one, RA 163), not at 2 + 2N; REG_LATE at a no_flop
+# end runs full at 4 + 2N, its +1 a slack there.
+for n in 0 1; do
+  for spec in "comb::$((LOOP + 2 * n))" "reg:FV_AVAIL_REG:$((LOOP + 2 * n + 1))" \
+              "late:FV_AVAIL_LATE:$((LOOP + 2 * n + 1))" \
+              "nf_comb:FV_SRC_NOFLOP:$((LOOP + 2 * n))" "nf_reg:FV_SRC_NOFLOP FV_AVAIL_REG:$((LOOP + 2 * n))" \
+              "nf_late:FV_SRC_NOFLOP FV_AVAIL_LATE:$((LOOP + 2 * n + 1))"; do
+    IFS=: read -r nm def depth <<<"$spec"
+    r=$(prove "cr_safety_${nm}_n$n" $n $depth "FV_BUILT $def" -response_within_n,-conservation)
+    [ "$r" = proved ] && say "credit ends $nm, N=$n: safety, bounds" "PASS (proved)" ||
+      bad "credit ends $nm safety, N=$n" "$r ($B/cr_safety_${nm}_n$n/abc.log)"
+  done
+done
+# name:defines:proved at (+ to 4 + 2N):refuted at
+for spec in "comb::0:-1" "late:FV_AVAIL_LATE:1:0" "nf_reg:FV_SRC_NOFLOP FV_AVAIL_REG:0:-1" \
+            "reg:FV_AVAIL_REG:1:0" "nf_comb:FV_SRC_NOFLOP:-1:-2" "nf_late:FV_SRC_NOFLOP FV_AVAIL_LATE:0:-1"; do
+  IFS=: read -r nm def up down <<<"$spec"
+  for n in 0 1 2; do
+    d1=$((LOOP + 2 * n + up)); d0=$((LOOP + 2 * n + down))
+    r=$(prove "cr_bw_${nm}_n$n" $n $d1 "FV_BUILT FV_GREEDY $def" full_bandwidth)
+    r2=$(prove "cr_bw_short_${nm}_n$n" $n $d0 "FV_BUILT FV_GREEDY $def" full_bandwidth)
+    if [ "$r" = proved ] && [ "${r2%% *}" = cex ]; then
+      say "credit ends $nm, full rate, N=$n" "PASS (proved at $d1; $d0: cex)"
+    else
+      bad "credit ends $nm full rate, N=$n" "depth $d1: $r; depth $d0: $r2"
+    fi
+  done
+done
+# A no_flop end's register in series with the wrapper's boundary flop: the
+# sender's (cr_src FLOPPED 0 behind a flopped end) and the receiver's
+# (cr_dst FLOPPED 0, its credit doubled): a stage no depth counts, below full
+# rate at 4 + 2N.
+for n in 0 1 2; do
+  depth=$((LOOP + 2 * n))
+  r=$(prove "cr_src_flop0_n$n" $n $depth "FV_BUILT FV_GREEDY FV_CR_SRC_FLOP0" full_bandwidth)
+  r2=$(prove "cr_dst_flop0_n$n" $n $depth "FV_BUILT FV_GREEDY FV_CR_DST_FLOP0" full_bandwidth)
+  if [ "${r%% *}" = cex ] && [ "${r2%% *}" = cex ]; then
+    say "  ...a FLOPPED 0 end behind a flopped one, N=$n" "PASS (sender $r; receiver $r2)"
+  else
+    bad "credit ends FLOPPED 0 behind a flopped end, N=$n" "sender: $r; receiver: $r2 (must be cex)"
+  fi
+done
+# The modules' controls, each a mutant that must break its bound: a spend
+# dropped (cr_bound), the late form's ok_q = next >= 1 under the late spend
+# at 4 + 2N + 1 (cr_bound), a send on zero credits (cr_go's avail stuck at
+# 1: cr_bound), a credit lost (cr_dst drops a release: credit_per_msg), a
+# credit not taken off what is owed (owed_bound), and a phantom credit out
+# of the receiver (FV_CR_PHANTOM: cr_bound).
+M="$B/cr_mut"; mkdir -p "$M"
+sed "s/ + refund - NW'(spend_n);/ + refund;/" rtl/common/ccv_common_cr_nxt.sv >"$M/cr_nxt_nospend.sv"
+sed "s/  wire          ok_d   = LATE_COUNT ? (nxt >= NW'(2) || (nxt == NW'(1) \&\& !ok_q))/  wire          ok_d   = LATE_COUNT ? (nxt >= NW'(1))/" \
+  rtl/common/ccv_common_cr_nxt.sv >"$M/cr_nxt_lateok1.sv"
+sed "s/    assign avail = ok_q;/    assign avail = 1'b1;/" rtl/common/ccv_common_cr_go.sv >"$M/cr_go_zero.sv"
+sed "s/ + TW'(land_rel) + TW'(rel_n);/ + TW'(land_rel);/" rtl/common/ccv_common_cr_dst.sv >"$M/cr_dst_lost.sv"
+sed "s/  wire  \[TW-1:0\] owed_d = total - ret;/  wire  [TW-1:0] owed_d = total;/" \
+  rtl/common/ccv_common_cr_dst.sv >"$M/cr_dst_noret.sv"
+for spec in "cr_nxt_nospend:FV_AVAIL_REG:1:cr_bound:a spend dropped" \
+            "cr_nxt_lateok1:FV_AVAIL_LATE:1:cr_bound:REG_LATE's ok_q = next >= 1" \
+            "cr_go_zero:FV_AVAIL_REG:1:cr_bound:a send on zero credits" \
+            "cr_dst_lost::0:credit_per_msg:a credit lost" \
+            "cr_dst_noret::0:owed_bound:a credit not taken off owed_q" \
+            ":FV_CR_PHANTOM:0:cr_bound:a phantom credit"; do
+  IFS=: read -r mut def up tgt what <<<"$spec"
+  depth=$((LOOP + 2 + up))
+  if [ -n "$mut" ]; then
+    src=rtl/common/ccv_common_${mut%_*}.sv
+    if cmp -s "$src" "$M/$mut.sv"; then bad "credit-end mutant $mut" "did not apply"; continue; fi
+    r=$(CR_MUT="$M/$mut.sv" prove "crm_$mut" 1 $depth "FV_BUILT $def" "$tgt")
+  else
+    r=$(prove "crm_phantom" 1 $depth "FV_BUILT $def" "$tgt")
+  fi
+  [ "${r%% *}" = cex ] && say "  ...$what: $tgt fails" "PASS ($r)" ||
+    bad "credit-end control: $what" "$r: not refuted"
+done
 
 # -- the properties can fail: mutants ---------------------------------------
 for spec in "double_pop:FV_MUT_DOUBLE_POP:credit_per_msg" \

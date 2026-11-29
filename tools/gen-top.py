@@ -4,6 +4,9 @@ testbench from schema/interfaces.json and params/blocks.json.
 
   rtl/top/ccv_top.sv            45 block instances, 103 channel instances
   rtl/top/ports/ccv_<blk>_ports.svh  each block type's port list, generated
+  rtl/top/ports/ccv_<blk>_bist_ports.svh  its BIST and repair ports, for a
+                                     block params/bist.json gives any; the
+                                     wrapper ties each off
   rtl/top/stubs/ccv_<blk>.sv         a stub per block type
   test/top/tb_top.sv            clock, reset and tie-offs
   rtl/top/wrap/ccv_<blk>_w.sv        hardening wrappers: block + repeaters
@@ -99,6 +102,51 @@ def inst_name(btype, idx, ninst):
     """Block instance name. The C++ skeleton's --dump-wiring uses the same
     rule, implemented separately, and the gate compares the two."""
     return "u_%s" % btype if ninst == 1 else "u_%s_%02d" % (btype, idx)
+
+
+def bist_ports(blocks):
+    """{block: [(name, width)]}: each block's BIST and repair ports
+    (params/bist.json; DA rulings TI-474 to TI-476), ported up from its
+    macros to its top module and tied off in its wrapper until BIST
+    insertion. A name is bist_* or rep_*; a block is one of blocks.json's."""
+    cfg = json.load(open(os.path.join(ROOT, "params", "bist.json")))
+    names = {b["name"] for b in blocks}
+    out = {}
+    for blk, ps in sorted(cfg.get("blocks", {}).items()):
+        if blk not in names:
+            raise SystemExit("gen-top: params/bist.json names block %s, which "
+                             "params/blocks.json does not" % blk)
+        seen = set()
+        for p in ps:
+            n, w = p.get("name", ""), p.get("width")
+            if not n.startswith(("bist_", "rep_")) or not n.replace("_", "").isalnum():
+                raise SystemExit("gen-top: params/bist.json %s port %r: a BIST port is "
+                                 "bist_*, a repair port rep_*" % (blk, n))
+            if not isinstance(w, int) or w < 1 or n in seen:
+                raise SystemExit("gen-top: params/bist.json %s port %s: a width of 1 or "
+                                 "more, once" % (blk, n))
+            seen.add(n)
+            out.setdefault(blk, []).append((n, w))
+    return out
+
+
+def gen_bist_ports(btype, bp):
+    L = [BANNER]
+    L.append("// BIST and repair ports of ccv_%s (params/bist.json; DA rulings" % btype)
+    L.append("// TI-474 to TI-476): its macros' BIST and repair pins, ported up. Included")
+    L.append("// after ccv_%s_ports.svh in the module header, in the stub, the DPI" % btype)
+    L.append("// shim and the real RTL alike. Its wrapper ties each to zero until BIST")
+    L.append("// insertion: none reaches the pin ring.")
+    for n, w in bp:
+        L.append("  , input  logic %s%s" % ("[%d:0] " % (w - 1) if w > 1 else "", n))
+    return "\n".join(L) + "\n"
+
+
+BIST = {}       # {block: [(name, width)]}, from params/bist.json (main)
+
+
+def bist_include(btype):
+    return (["  `include \"ccv_%s_bist_ports.svh\"" % btype] if BIST.get(btype) else [])
 
 
 def load():
@@ -366,6 +414,7 @@ def gen_stub(btype, P):
     L.append("/* verilator lint_off UNUSEDSIGNAL */")
     L.append("module ccv_%s (" % btype)
     L.append("  `include \"ccv_%s_ports.svh\"" % btype)
+    L += bist_include(btype)
     L.append(");")
     L += gate_lines("1'b1", "a stub holds nothing, so it is always quiesced")
     for dr, w, name, tr, _, _t, _m in P:
@@ -661,6 +710,9 @@ def gen_wrapper(t, mod, P, ends, fts, cinst, ninst, baked=None, users=None):
         ex = name if m is None else "b_" + name
         (gconns.append((tr, ".%s(%s)" % (name, ex))) if tr
          else conns.append(".%s(%s)" % (name, ex)))
+    # Its BIST and repair ports, tied off until BIST insertion (params/
+    # bist.json): never the wrapper's own, so never the pin ring's.
+    conns += [".%s('0)" % n for n, _ in BIST.get(t, [])]
     L.append("  ccv_%s u_blk (" % t)
     L.append("    " + ",\n    ".join(conns))
     L += guarded(gconns, lambda x: x, lead="  , ")
@@ -1104,6 +1156,7 @@ def gen_shim(btype, P, own_ports=False, shadow=False):
     else:
         L.append("module %s (" % ("%s_dpi" % btype if shadow else "ccv_%s" % btype))
         L.append("  `include \"ccv_%s_ports.svh\"" % btype)
+        L += bist_include(btype)
         L.append(");")
     if not ext:
         L += gate_lines("1'b0", "a C++ block's idleness is not visible here")
@@ -1370,9 +1423,57 @@ def rpt_units(binst, cinst, names, ports, ft, plan):
         "units": units}, indent=2) + "\n"
 
 
+def gen_cr(btype, chans, cinst):
+    """Each channel end of a block type as localparams for the common credit
+    ends (rtl/common/ccv_common_cr_*; TI-537, AR 415 and 428): included in
+    the block's body, `include "ccv_<blk>_cr.svh". Per end, from
+    params/links.json and the schema, the same entries the checkers and the
+    skeleton read:
+      CR_<CH>_FLOPPED  1 where the end's wrapper holds its boundary flop,
+                       0 at a no_flop end, where the block's own register is it
+      CR_<CH>_DEPTH    the slot's credits: the schema's credits_param, else
+                       CCV_CREDIT_DEPTH, plus 2(N + bnd_rx), plus 1 for a
+                       REG_LATE sender built in RTL (credit_form)
+      CR_<CH>_AVAIL    the sending end's form, "COMB", "REG" or "REG_LATE"
+    A replicated channel whose copies differ in depth names each copy,
+    CR_<CH>_C<NN>_DEPTH."""
+    L = [BANNER]
+    L.append("// The channel ends of ccv_%s, for the common credit ends" % btype)
+    L.append("// (rtl/common/ccv_common_cr_*): FLOPPED, DEPTH and, at a sending end,")
+    L.append("// AVAIL, from params/links.json and the schema. Included in the block's")
+    L.append("// body; the checkers and the C++ skeleton read the same entries.")
+    for c in chans:
+        side = "src" if c["src"] == btype else "dst" if c["dst"] == btype else None
+        if side is None:
+            continue
+        ch = c["name"][4:]
+        up = ch.upper()
+        base = ("%s::%s" % (gs.PKG[c["credits_param"]], c["credits_param"])
+                if c["credits_param"] else "ccv_params_pkg::CCV_CREDIT_DEPTH")
+        depths = []
+        for ci in cinst:
+            if ci["chan"] is not c:
+                continue
+            rx = 0 if ci["cor"] else ci["bnd_rx"]
+            depths.append((ci["inst"], 2 * (ci["stages"] + rx) + c["late"]))
+        L.append("  // %s, %s end (%s -> %s)" % (c["name"], "sending" if side == "src" else
+                                                 "receiving", c["src"], c["dst"]))
+        L.append("  localparam bit CR_%s_FLOPPED = 1'b%d;"
+                 % (up, 0 if (btype, ch) in NO_FLOP else 1))
+        if len({x for _, x in depths}) <= 1:
+            L.append("  localparam int CR_%s_DEPTH = %s + %d;" % (up, base, depths[0][1]))
+        else:
+            for i, x in depths:
+                L.append("  localparam int CR_%s_C%02d_DEPTH = %s + %d;" % (up, i, base, x))
+        if side == "src":
+            L.append("  localparam CR_%s_AVAIL = \"%s\";" % (up, c["form"]))
+    return "\n".join(L) + "\n"
+
+
 def main():
     check = "--check" in sys.argv
     d, blocks, binst, chans, cinst, ninst, common = load()
+    BIST.update(bist_ports(blocks))
     ports = {b["name"]: block_ports(b["name"], chans, ninst, common, len(binst))
              for b in blocks}
     reuse = ccv_links.hard_reuse([b["name"] for b in blocks])
@@ -1389,6 +1490,11 @@ def main():
         t = b["name"]
         targets.append((os.path.join(TOPDIR, "ports", "ccv_%s_ports.svh" % t),
                         gen_ports(t, ports[t])))
+        if BIST.get(t):
+            targets.append((os.path.join(TOPDIR, "ports", "ccv_%s_bist_ports.svh" % t),
+                            gen_bist_ports(t, BIST[t])))
+        targets.append((os.path.join(TOPDIR, "ports", "ccv_%s_cr.svh" % t),
+                        gen_cr(t, chans, cinst)))
         targets.append((os.path.join(TOPDIR, "stubs", "ccv_%s.sv" % t),
                         gen_stub(t, ports[t])))
         targets.append((os.path.join(TOPDIR, "dpi", "ccv_%s.sv" % t),
