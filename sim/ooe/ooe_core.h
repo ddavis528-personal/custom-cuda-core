@@ -595,6 +595,10 @@ struct Config {
   /// OA 536's control: under late_zero_old, a load whose old name is the
   /// zero name may go late too (must deadlock on the directed test).
   bool inject_late_zero_old = false;
+  /// OA 537's control: under late_zero_old, a load whose old name is a
+  /// narrow slice of a shared row may go late too (must deadlock: its
+  /// retire frees no unit).
+  bool inject_late_narrow_old = false;
   /// OA 535 B's control: rename never sees a buffered name, so a consumer
   /// of a parked load enters RS with no producer and issues before the fill.
   bool inject_optb_unmarked = false;

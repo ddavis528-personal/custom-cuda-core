@@ -5440,12 +5440,20 @@ void testLraConsumerTrigger() {
 /// `pre` writes r8 and r10 first: then the head's retire frees a unit,
 /// which repays the reserve it used.
 struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
-struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false; };
+struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false, narrow = false, narrow_forced = false; };
 LateRun lateRun(LateArgs g) {
   auto prog = [&] {
     std::vector<Op> p;
     if (g.pre)
       for (unsigned d : {8u, 10u}) { Op u; u.k = kLane; u.dst = d; u.src[0] = 1; u.nsrc = 1; p.push_back(u); }
+    // OA 537: r2, r3, r8, r10 and r4 written 8 bits wide, each at slot +
+    // register (place 4, no candidate rows): r8 shares a row with r2 and
+    // r3, and r10 one with r4. chwidth then widens r8 and r10, so each
+    // load's old name is a narrow slice of a row that stays held.
+    if (g.narrow) {
+      for (unsigned d : {2u, 3u, 8u, 10u, 4u}) { Op u; u.k = kLane; u.dst = d; u.w = 2; u.src[0] = 1; u.nsrc = 1; p.push_back(u); }
+      for (unsigned d : {8u, 10u}) { Op w; w.k = kChw; w.dst = d; w.chw = 0; p.push_back(w); }
+    }
     Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1; p.push_back(ld);
     if (g.two) { ld.dst = 10; p.push_back(ld); }
     const unsigned dsts[6] = {9, 11, 12, 13, 14, 15};
@@ -5467,6 +5475,8 @@ LateRun lateRun(LateArgs g) {
   c.ren_ceil = 24;
   c.ren_floor = 4;
   c.phys_zero = 384;
+  c.sectioned = g.narrow;
+  if (g.narrow) c.cand = false, c.place = 4;
   unsigned peak = 0;
   {
     Env e(c);
@@ -5484,6 +5494,7 @@ LateRun lateRun(LateArgs g) {
   c.inject_late_uncapped = g.uncapped;
   c.late_zero_old = g.zold;
   c.inject_late_zero_old = g.zold_forced;
+  c.inject_late_narrow_old = g.narrow_forced;
   c.late_watchdog = 1500;
   Env e(c);
   setup(e);
@@ -5563,6 +5574,22 @@ void testLateNames() {
   std::printf("  %-24s %s\n", "control late-nonhead-zold", hung(z3) ? "caught" : "MISSED");
   g_test = "OA 536 N-b (control: a non-head fill takes the reserve, zero-old-name arm)";
   EXPECT(hung(z3), "a non-head taker must deadlock the head: %s", show(z3));
+  // OA 537: one rule, a load goes late only if retiring its overwrite frees
+  // a whole unit. Under sectioned, old names that are narrow slices of a
+  // shared row never go late; the control lets them, and the heads' retires
+  // repay nothing.
+  {
+    LateArgs n; n.two = true; n.reserve = 1; n.zold = true; n.narrow = true;
+    g_test = "OA 537 N-b: a narrow-slice old name never goes late (sectioned)";
+    const LateRun z4 = lateRun(n);
+    EXPECT(ok(z4) && z4.late == 0 && z4.inelig >= 8 && z4.capped == 0, "%s; late %llu inelig %llu", show(z4),
+           (unsigned long long)z4.late, (unsigned long long)z4.inelig);
+    n.narrow_forced = true;
+    const LateRun z5 = lateRun(n);
+    std::printf("  %-24s %s\n", "control late-narrow-old", hung(z5) ? "caught" : "MISSED");
+    g_test = "OA 537 N-b (control: a narrow-slice old name forced late)";
+    EXPECT(hung(z5), "a forced-late narrow-old head must deadlock: %s; late %llu", show(z5), (unsigned long long)z5.late);
+  }
   // RH's rh-oa532: whatever moves a unit outside rename (a fill, a reserve
   // refill, an unfilled free) must leave the counted credit covering last
   // cycle's allowances under fits_stale 6. Random programs with misses, late

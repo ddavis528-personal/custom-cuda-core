@@ -43,7 +43,7 @@ std::string Config::apply(const std::string &spec) {
       {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
-  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old},
+  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old},
                                      {"rename_preds", &rename_preds}, {"loads_pass_loads", &loads_pass_loads},
                                      {"decq_late_credit", &decq_late_credit},
                                      {"decq_flush_late", &decq_flush_late},
@@ -1477,11 +1477,12 @@ bool Core::latePlain(const RobEntry &r, bool old_rule) const {
          lateWide(r.pnew) && (!old_rule || lateOldOk(r.pold));
 }
 
-/// OA 536: under the zero-old-name arm a load may go late only if its
-/// retirement frees a whole unit, its old name.
+/// OA 536/537: under the zero-old-name arm a load may go late only if
+/// retiring its overwrite frees a whole unit: its old name is neither the
+/// zero name nor a slice of a shared row.
 bool Core::lateOldOk(unsigned pold) const {
   if (!cfg_.late_zero_old || cfg_.inject_late_zero_old) return true;
-  return !isZeroName(pold) && lateWide(pold);
+  return !isZeroName(pold) && (cfg_.inject_late_narrow_old || lateWide(pold));
 }
 
 /// Sectioned: only a full-width slice may be late. It fills its row, so no
