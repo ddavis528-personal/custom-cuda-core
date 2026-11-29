@@ -580,6 +580,9 @@ struct Config {
   /// ... and a fill takes a unit a rename allowance holds (fits_stale 6's
   /// share check must catch it).
   bool inject_late_promised = false;
+  bool inject_late_reserve_seen = false;
+  bool inject_late_unfilled_now = false;
+  bool inject_late_room_no_floor = false;   ///< control: a fill may take a unit an unspent floor is owed   ///< control: an unfilled free raises the hold at once   ///< control: the hold counts the reserve whole, refills unchecked
   /// ... and a load goes late past its slot's reserve left (no cap): must
   /// deadlock on the directed test's two late loads per slot.
   bool inject_late_uncapped = false;
@@ -2679,6 +2682,7 @@ private:
   /// reserved units left, and the completions held for a unit.
   std::vector<uint8_t> late_name_;
   unsigned late_n_ = 0;
+  std::deque<uint64_t> late_unf_;   ///< cycles an unfilled late free's index reaches rename's credit
   std::vector<unsigned> res_left_;
   std::vector<unsigned> late_slot_n_;   ///< each slot's unfilled late loads (late_name_ holds slot + 1)
   std::vector<std::pair<Cmpl, uint64_t>> late_hold_;   ///< with the cycle each first waited
@@ -2711,7 +2715,7 @@ private:
   bool lateWide(unsigned p) const;
   bool latePlain(const RobEntry &r) const;
   bool lateGate(const Cmpl &c);
-  bool lateRoom() const;   ///< cmpl_split: parts deferred a cycle (1 ROB, 2 RS)
+  bool lateRoom(bool refill = false) const;   ///< cmpl_split: parts deferred a cycle (1 ROB, 2 RS)
   std::vector<Alloc> allocs_;
   std::vector<unsigned> demotes_;
   std::vector<unsigned> demotes_held_;   ///< a demote waiting for an atomic at the head (V-70)

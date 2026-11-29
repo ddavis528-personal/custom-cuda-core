@@ -230,6 +230,7 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
   gfree_.reset(cfg_.phys_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step);
   late_name_.assign(cfg_.phys_regs, 0);
   late_n_ = 0;
+  late_unf_.clear();
   res_left_.assign(cfg_.late_names ? cfg_.slots : 0, cfg_.late_reserve);
   late_slot_n_.assign(cfg_.late_names ? cfg_.slots : 0, 0);
   late_hold_.clear();
@@ -592,8 +593,10 @@ void Core::cycle(uint64_t now) {
   if (cfg_.late_names) {
     // N-b: a slot's reserve refills first from the budget's free units.
     for (unsigned si = 0; si != res_left_.size(); ++si)
-      while (res_left_[si] < cfg_.late_reserve && budgetFree() - long(resAvail()) >= 1) {
+      while (res_left_[si] < cfg_.late_reserve && budgetFree() - long(resAvail()) >= 1 &&
+             (cfg_.inject_late_reserve_seen || lateRoom(true))) {
         ++res_left_[si];
+        lateSync();
         count("late.reserve_refill");
       }
     // (b): a plain load outstanding past the MLC-miss threshold returns its
@@ -988,6 +991,7 @@ void Core::retPending() {
     if (si < slot_.size()) --slot_[si].held_gpr;
     if (si < fr_now_.size()) ++fr_now_[si][0];
     if (!gfree_.free(r)) err("V-01: row %u freed twice", r);
+    lateUnfilledFree(r);   // N-b: a late row's index is back only now
   }
 }
 
@@ -1187,8 +1191,9 @@ void Core::freeGpr(unsigned slot, unsigned p) {
     rowSec_[row] = uint8_t(rowSec_[row] & ~m);
     cyc_sf_.push_back({row, m, slot});
     // N-b, sectioned: a late row holds one full-width slice, so its free
-    // empties the row; its index returns, the budget unchanged.
-    if (!rowSec_[row]) lateUnfilledFree(row);
+    // empties the row; its index returns, the budget unchanged (under
+    // ret_late when the row returns, in retPending).
+    if (!rowSec_[row] && !cfg_.ret_late) lateUnfilledFree(row);
     if (!rowSec_[row] && cfg_.ret_late) {
       // Returned next cycle (retPending), its slot holding it until then.
       rowOwner_[row] = 0;
@@ -1374,7 +1379,14 @@ void Core::lateUnfilledFree(unsigned k) {
   if (late_name_.size() > k && late_name_[k]) {
     --late_slot_n_[late_name_[k] - 1];
     late_name_[k] = 0;
-    if (!cfg_.inject_late_leak) --late_n_;
+    if (!cfg_.inject_late_leak) {
+      --late_n_;
+      // Its index reaches rename's counted credit only once the free list
+      // and rename's held lag have passed it (held_late), so the hold keeps
+      // it until then: the credit never dips under last cycle's allowances.
+      const unsigned lag = cfg_.held_late >= 3 ? 3 : cfg_.held_late >= 2 ? 2 : 1;
+      if (!cfg_.inject_late_unfilled_now) late_unf_.push_back(now_ + lag);
+    }
     count("late.freed_unfilled");
   }
   lateSync();
@@ -1382,13 +1394,18 @@ void Core::lateUnfilledFree(unsigned k) {
 
 // ---- N-b: late name allocation (OA 531/532) -------------------------------------------
 
-/// Rename and the floors see the budget less every slot's reserve, used or
-/// not: min(raw free, budget free) - R. A used reserve is repaid from the
-/// next units freed, which rename cannot take while the budget is under R.
+/// Rename sees the budget less the reserve units the slots hold now:
+/// min(raw free, budget free) - (reserve left). A fill from a reserve takes
+/// a unit rename never saw, so rename's credit is unchanged; the refill
+/// takes a unit rename saw, so it waits for one no go allowance holds
+/// (lateRoom; RH's rh-oa532 fits_stale 6 CHECK, where a used reserve left
+/// the counted credit below the allowances split the cycle before).
 void Core::lateSync() {
   if (!cfg_.late_names) return;
   const unsigned x = cfg_.phys_regs - cfg_.name_budget;
-  gfree_.setHold((x > late_n_ ? x - late_n_ : 0) + lateR());
+  while (!late_unf_.empty() && late_unf_.front() <= now_) late_unf_.pop_front();
+  const unsigned n = late_n_ + unsigned(late_unf_.size());   // an unfilled free not yet counted
+  gfree_.setHold((x > n ? x - n : 0) + (cfg_.inject_late_reserve_seen ? lateR() : resAvail()));
 }
 
 void Core::lateMark(unsigned slot, unsigned p) {
@@ -1423,14 +1440,24 @@ bool Core::lateTake(unsigned p) {
 /// if no rename allowance holds it: under fits_stale 6 rename admits this
 /// cycle against allowances split from last cycle's credit, which must
 /// still cover them (the pool only shrinks by rename's own takes).
-bool Core::lateRoom() const {
+bool Core::lateRoom(bool refill) const {
   const unsigned x = cfg_.phys_regs - cfg_.name_budget;
-  if (cfg_.fits_stale != 6 || x < late_n_ || cfg_.inject_late_promised) return true;   // the hold is unchanged
+  if (cfg_.fits_stale != 6 || (!refill && x < late_n_) || cfg_.inject_late_promised) return true;   // the hold is unchanged
   unsigned adm = 0;
   const bool one = cfg_.rename_one_warp == 1;
   for (const auto &a : share_reg_) adm = one ? std::max(adm, a[2]) : adm + a[2];
   adm = std::min(adm, cfg_.rename_width);
-  return renCredits().c[2] > adm;
+  // And never a unit a slot's floor still owes: the go gives each warp its
+  // unspent floor whatever the pool, so the credit must keep covering every
+  // one after the allowances' takes (rh-oa532: a fill took the last unit
+  // under an unspent floor).
+  unsigned owed = 0;
+  for (const Slot &v : slot_) {
+    const unsigned want = kArchGprs + cfg_.ren_floor;
+    owed += v.held_gpr < want ? want - v.held_gpr : 0;
+  }
+  if (cfg_.inject_late_room_no_floor) owed = 0;
+  return renCredits().c[2] > adm + owed;   // an allowance's take may leave a floor owed
 }
 
 /// A plain GPR load: not atomic, copy, predicate or pair (OA 531 (a)).
@@ -1457,7 +1484,7 @@ bool Core::lateGate(const Cmpl &c) {
   if (!r || r->squashed || !r->alloc_gpr || c.status || !late_name_[lateKey(r->pnew)]) return true;
   const unsigned idx = c.rob_tag & ((1u << ccv::prov::kWRobIdx) - 1);
   const long bf = budgetFree();
-  if (bf - long(lateR()) >= 1 && lateRoom()) {
+  if (bf - long(cfg_.inject_late_reserve_seen ? lateR() : resAvail()) >= 1 && lateRoom()) {
     count("late.fill_general");
   } else if (bf >= 1 && s < res_left_.size() && res_left_[s] &&
              ((slot_[s].count && slot_[s].head == idx) || cfg_.inject_late_nonhead_reserve)) {
@@ -6158,7 +6185,10 @@ void Core::checkInvariants() {
     for (unsigned p = 0; p != cfg_.phys_regs; ++p)
       if (late_name_[p]) {
         ++l;
-        const bool own = cfg_.sectioned ? rowOwner_[p] && rowSec_[p] == 0xFu : gowner_[p];
+        // Under ret_late an emptied late row is on its way back (ret_owner_),
+        // its unit returned with it.
+        const bool own = cfg_.sectioned ? (rowOwner_[p] && rowSec_[p] == 0xFu) || (cfg_.ret_late && ret_owner_[p])
+                                        : gowner_[p];
         if (gfree_.has(p) || !own) bad("late-conserve", "a late name is free or unowned");
       }
     if (l != late_n_) {

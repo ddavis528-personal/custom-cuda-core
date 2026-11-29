@@ -5540,6 +5540,53 @@ void testLateNames() {
   std::printf("  %-24s %s\n", "control late-uncapped", hung(c2) ? "caught" : "MISSED");
   g_test = "OA 532 N-b (control: no cap, heads that free no unit)";
   EXPECT(hung(c2), "past the cap the second head's fill must deadlock: %s", show(c2));
+  // RH's rh-oa532: whatever moves a unit outside rename (a fill, a reserve
+  // refill, an unfilled free) must leave the counted credit covering last
+  // cycle's allowances under fits_stale 6. Random programs with misses, late
+  // names (b) at a tight budget. Each control undoes one fix and must hit
+  // the fits_stale 6 CHECK: the reserve counted whole, used or not; a fill
+  // that may take a unit an unspent floor is owed; an unfilled free raising
+  // the hold before its index reaches the credit.
+  auto soak = [](int ctl, bool sec) {
+    const int before = g_fail;
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+      g_test = ctl ? "OA 532 N-b (control: random programs)"
+            : sec ? "OA 532 N-b: random programs, late names (b), sectioned" : "OA 532 N-b: random programs, late names (b)";
+      Config c = baseConfig();
+      c.l1_spec = false;
+      c.phys_regs = 384;
+      c.phys_zero = 384;
+      c.late_names = 2;
+      c.late_reserve = 2;
+      c.name_budget = 96;   // pool 24 over 4 x (16 + 2): reserve fills and refills every seed
+      c.ren_floor = 4;
+      c.ren_ceil = 12;
+      c.demote_mlc_miss = 15;
+      c.late_watchdog = 20000;
+      c.inject_late_reserve_seen = ctl == 1;
+      c.inject_late_room_no_floor = ctl == 2;
+      c.inject_late_unfilled_now = ctl == 3;
+      c.sectioned = sec;
+      std::mt19937 rng(seed);
+      Env e(c, seed);
+      e.miss_pct = 40;
+      e.miss_extra = 120;
+      for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+      e.finish(400000);
+    }
+    const bool clean = g_fail == before;
+    if (ctl) g_fail = before;
+    return clean;
+  };
+  soak(0, false);
+  soak(0, true);   // a late row's unit returns with the row (ret_late)
+  const char *names[] = {nullptr, "late-reserve-seen", "late-room-no-floor", "late-unfilled-now"};
+  for (int k = 1; k <= 3; ++k) {
+    const bool cs = soak(k, false);
+    std::printf("  %-24s %s\n", (std::string("control ") + names[k]).c_str(), !cs ? "caught" : "MISSED");
+    g_test = "OA 532 N-b (control: random programs)";
+    EXPECT(!cs, "control %s must leave the credit under the allowances", names[k]);
+  }
 }
 
 /// OA 535 option B's stand-in (Config::opt_b). Four warps, each a load that
@@ -7210,6 +7257,11 @@ int main(int argc, char **argv) {
     if (std::string(argv[i]) == "--seeds" && i + 1 < argc) seeds = unsigned(std::atoi(argv[++i]));
   if (argc > 1 && std::string(argv[1]) == "--sweep-sections") {
     sweepSections();
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--late") {   // OA 532 N-b's tests alone
+    testLateNames();
+    std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
   }
   if (argc > 1 && std::string(argv[1]) == "--optb") {   // OA 535 B's tests alone
