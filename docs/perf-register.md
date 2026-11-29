@@ -1883,8 +1883,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   and those figures replace them. OA 550: the 128-line bind is names
   (317 of 320 in use), so 16 B/cycle needs D's names budget. Option C
   is dropped: about +130k flops, extrapolated, for nothing over RS_RCU
-  192. B's figures are an upper bound until MI's name_kept_partial bin
-  is in. RS_MIU is ruled out as
+  192. OA 551: MI-72 measured name_kept_partial at 0 on stream, w16 and
+  w32 (every miss is a single line), so the conditional drop costs B
+  nothing there. OA 550's upper-bound caveat is withdrawn for the
+  streams. B's figures still wait on OI's late-pass runs. RS_MIU is ruled out as
   the 128 bind (OI-264); OI runs 128 against 160 records at P512
   with N-b (OA 545).
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
