@@ -27,7 +27,15 @@
 // picks the youngest), order (fills and later passes before a fired drain),
 // owned (a candidate taken on a slot a first pass owns: MI-52's
 // pass-on-owned-slot), nogate (taken whatever its bank's credit gate) and
-// noroom (a pick with no register to come back to).
+// noroom (a pick with no register to come back to), norm (rf never follows
+// itself: rm ignored) and bbva (a back-to-back pick reads va, not vn).
+//
+// MA rev 272: an rf entry may hold several requests (miu_rec's stages); rm
+// says one stands past the last pick, and while it does the entry may be
+// picked again the next cycle, that pick reading vn and tn. The requester
+// queues up to three fills an entry, raises rm at random, and drives va,
+// vn and the tags so that only the right one names the request picked; the
+// bench must see a back-to-back pick and an rm held low after a pick.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_pass.h"
 #include "verilated.h"
@@ -71,6 +79,9 @@ struct In {
   uint64_t va[kNE] = {};
   unsigned kd[kNE] = {};
   unsigned tg[kNE] = {};         // the pass tag {record, L} (slice 2)
+  uint64_t rm = 0;               // rf: another request stands past the one last picked (MA rev 272)
+  uint64_t vn[kNE] = {};         // rf: the request after va's
+  unsigned tn[kNE] = {};
   bool wv = false;
   uint64_t wpa = 0;
   unsigned wf = 0;
@@ -87,6 +98,7 @@ struct Model {
   bool raq = false, wlq = false;
   int pk = -1;                    // last cycle's pick
   bool pv = false;
+  bool bb = false;                // and the same entry's the cycle before (reads vn, tn)
   unsigned pe = 0;
   uint32_t vq = 0;
   unsigned ni = 0;
@@ -118,7 +130,7 @@ struct Bench {
   uint64_t seq[kNE] = {}, nseq = 0;   // the age order: allocation sequence numbers
   // Coverage.
   unsigned cov_g = 0, cov_f = 0, cov_d = 0, cov_full = 0, cov_wwait = 0, cov_own = 0, cov_gate = 0,
-           cov_two = 0, cov_q = 0, cov_tx = 0, cov_take = 0, cov_walk = 0, cov_race = 0;
+           cov_two = 0, cov_q = 0, cov_tx = 0, cov_take = 0, cov_walk = 0, cov_race = 0, cov_bb = 0, cov_rmlow = 0;
   unsigned cov_occ[kNS + 1] = {};
 
   Bench(const char *vcd_path, std::string c) : ctl(std::move(c)) {
@@ -156,10 +168,13 @@ struct Bench {
     dut->rg_cm01h = in.rg;
     dut->rf_cm01h = in.rf;
     dut->rd_cm01h = in.rd;
+    dut->rm_cm01h = in.rm;
     for (unsigned e = 0; e < kNE; ++e) {
       setb(dut->va_cm01h, e * kAW, kAW, in.va[e]);
       setb(dut->kd_cm01h, e * kKW, kKW, in.kd[e]);
       setb(dut->tg_cm01h, e * kTW, kTW, in.tg[e]);
+      setb(dut->vn_cm01h, e * kAW, kAW, in.vn[e]);
+      setb(dut->tn_cm01h, e * kTW, kTW, in.tn[e]);
     }
     dut->wv_cm00h = in.wv;
     dut->wpa_cm01h = in.wpa;
@@ -208,7 +223,9 @@ struct Bench {
     cov_full += !room && (in.rg | in.rf | in.rd);
     // The pick.
     const uint64_t mask = o.pv ? ~(uint64_t(1) << o.pk) : ~uint64_t(0);
-    const uint64_t g = in.rg & mask, f = in.rf & mask, d = in.rd & mask;
+    // rf may follow itself while rm stands (norm: never).
+    const uint64_t fmask = o.pv ? ~((uint64_t(1) << o.pk) & ~(ctl == "norm" ? 0 : in.rm)) : ~uint64_t(0);
+    const uint64_t g = in.rg & mask, f = in.rf & fmask, d = in.rd & mask;
     int pk = -1;
     if (room && !o.ws) {
       if (ctl == "order") pk = f ? oldest(f) : g ? oldest(g) : oldest(d);
@@ -218,6 +235,7 @@ struct Bench {
       n.pk = pk;
       n.pv = pk >= 0;
       n.pe = pk >= 0 ? unsigned(pk) : 0;
+      n.bb = o.pv && pk == o.pk;
     }
     picked = n.pv && (o.raq || o.pv);
     if (pk >= 0 && (o.raq || o.pv)) {
@@ -230,8 +248,11 @@ struct Bench {
       if (o.mvq >> s & 1) seq[in.me[s]] = ++nseq;
     // A cycle after the pick: its VPN, and its place in the queue at the TLB.
     if (o.pv) {
-      n.vq = uint32_t(in.va[o.pk] >> kOW);
-      n.q.push_back({o.pe, in.kd[o.pk], unsigned(in.va[o.pk] & ((1u << kOW) - 1)), in.tg[o.pk]});
+      const bool bb = o.bb && ctl != "bbva";
+      const uint64_t a = bb ? in.vn[o.pk] : in.va[o.pk];
+      n.vq = uint32_t(a >> kOW);
+      n.q.push_back({o.pe, in.kd[o.pk], unsigned(a & ((1u << kOW) - 1)), bb ? in.tn[o.pk] : in.tg[o.pk]});
+      cov_bb += o.bb;
     }
     if (o.ni || o.pgq) n.pgq = in.pg;
     const Q head = o.q.empty() ? Q{} : o.q.front();
@@ -313,13 +334,19 @@ struct Gen {
 };
 
 // The requester's view of each MQ entry.
+struct Req { uint64_t va = 0; unsigned tg = 0; };
 struct Ent {
   bool live = false;
   unsigned cls = 0;      // 0 none, 1 fired drain, 2 fill or later pass, 3 drain
   unsigned out = 0;      // lookups in flight: picked, not yet missed or taken
-  uint64_t va = 0;
-  unsigned kd = 0, tg = 0;
+  unsigned kd = 0;       // one kind while the entry asks
+  std::deque<Req> u;     // its requests not yet picked (rf: may be several, MA rev 272)
+  Req hold, hold2;       // the last pick's request, and the one before
+  bool p1 = false, p2 = false;   // picked last cycle; and the cycle before
 };
+Req rndReq(std::mt19937_64 &r) {
+  return {(uint64_t(0x100 + r() % 64) << kOW) | (r() % (1u << kOW)), unsigned(r() % (1u << kTW))};
+}
 
 uint32_t ppnOf(uint32_t vpn) { return vpn * 2654435761u ^ 0x5a5a; }
 
@@ -375,18 +402,34 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if (!x.live) continue;
       if (!x.cls && !x.out && g.pct(pask)) {
         x.cls = 1 + g.below(3);
-        x.va = (uint64_t(0x100 + g.below(64)) << kOW) | g.below(1u << kOW);
         x.kd = g.below(kWalk);
-        x.tg = g.below(1u << kTW);
-      } else if (!x.cls && !x.out && g.pct(2)) {
+        // A fill or later pass may queue more behind it (miu_rec's stages).
+        const unsigned nr = x.cls == 2 ? 1 + g.below(3) : 1;
+        for (unsigned j = 0; j < nr; ++j) x.u.push_back(rndReq(g.r));
+      } else if (!x.cls && !x.out && x.u.empty() && g.pct(2)) {
         x.live = false;
       }
-      in.va[e] = x.va;
+      // The values a pick reads a cycle on: va the last pick's (vn when the
+      // entry was picked the cycle before as well); otherwise what stands.
+      const Req nx = x.u.empty() ? x.hold : x.u.front();
+      const Req junk = rndReq(g.r);
+      if (x.p1 && x.p2) {
+        in.va[e] = x.hold2.va; in.tg[e] = x.hold2.tg;
+        in.vn[e] = x.hold.va;  in.tn[e] = x.hold.tg;
+      } else if (x.p1) {
+        in.va[e] = x.hold.va;  in.tg[e] = x.hold.tg;
+        in.vn[e] = nx.va;      in.tn[e] = nx.tg;
+      } else {
+        in.va[e] = nx.va;      in.tg[e] = nx.tg;
+        in.vn[e] = junk.va;    in.tn[e] = junk.tg;
+      }
       in.kd[e] = x.kd;
-      in.tg[e] = x.tg;
-      if (x.cls == 1) in.rg |= uint64_t(1) << e;
-      if (x.cls == 2) in.rf |= uint64_t(1) << e;
-      if (x.cls == 3) in.rd |= uint64_t(1) << e;
+      const bool up = !x.u.empty();
+      if (x.cls == 1 && up) in.rg |= uint64_t(1) << e;
+      if (x.cls == 2 && up) in.rf |= uint64_t(1) << e;
+      if (x.cls == 3 && up) in.rd |= uint64_t(1) << e;
+      if (x.cls == 2 && up && g.pct(75)) in.rm |= uint64_t(1) << e;
+      b.cov_rmlow += x.cls == 2 && up && x.p1 && !(in.rm >> e & 1);
     }
     // A1.
     for (unsigned k = 0; k < kNS; ++k) in.own |= unsigned(g.pct(pown)) << k;
@@ -429,13 +472,24 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     // The requester sees the pick, a miss and a take.
     if (pv_seen) tq.push_back(uint32_t(b.dut->vq_cm03h));
     pv_seen = b.dut->pv_cm02h;
-    if (b.m.pv && picked) {
-      Ent &x = ent[b.m.pe];
-      x.cls = 0;
+    const int pe = b.m.pv && picked ? int(b.m.pe) : -1;
+    for (unsigned e = 0; e < kNE; ++e) {
+      Ent &x = ent[e];
+      if (int(e) != pe) { x.p1 = x.p2 = false; continue; }
+      x.p2 = x.p1;
+      x.p1 = true;
+      x.hold2 = x.hold;
+      if (!x.u.empty()) { x.hold = x.u.front(); x.u.pop_front(); }
+      if (x.u.empty()) x.cls = 0;
       ++x.out;
       ++picks;
     }
-    if (b.m.tx) { Ent &x = ent[b.m.te]; if (x.out) --x.out; x.cls = 2; ++ends; }
+    if (b.m.tx) {
+      Ent &x = ent[b.m.te];
+      if (x.out) --x.out;
+      if (x.cls == 0 || x.cls == 2) { x.cls = 2; x.u.push_back(rndReq(g.r)); }
+      ++ends;
+    }
     for (unsigned k = 0; k < kNS; ++k)
       if (took[k] && o.ck[k] != kWalk) { Ent &x = ent[o.ce[k]]; if (x.out) --x.out; ++ends; }
     if (tq.size() > kNS && ++b.fails <= 20)
@@ -446,11 +500,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     for (unsigned s = 0; s < kNS; ++s) { pme[s] = nme[s]; nme[s] = cme[s]; }
   }
   if (rnd && (!b.cov_g || !b.cov_f || !b.cov_d || !b.cov_full || !b.cov_wwait || !b.cov_own || !b.cov_gate ||
-              !b.cov_two || !b.cov_q || !b.cov_occ[0] || !b.cov_occ[kNS] || !b.cov_tx || !b.cov_take || !b.cov_walk || ends + kNS * 2 < picks)) {
+              !b.cov_two || !b.cov_q || !b.cov_occ[0] || !b.cov_occ[kNS] || !b.cov_tx || !b.cov_take || !b.cov_walk || !b.cov_bb || !b.cov_rmlow || ends + kNS * 2 < picks)) {
     std::fprintf(stderr, "pass: coverage: fired %u fill %u drain %u full %u walker waits %u owned %u gated %u "
-                 "two loads %u queue full %u misses %u takes %u walker reads %u; picks %llu ended %llu\n",
+                 "two loads %u queue full %u misses %u takes %u walker reads %u back-to-back %u rm low %u; "
+                 "picks %llu ended %llu\n",
                  b.cov_g, b.cov_f, b.cov_d, b.cov_full, b.cov_wwait, b.cov_own, b.cov_gate, b.cov_two, b.cov_q,
-                 b.cov_tx, b.cov_take, b.cov_walk, (unsigned long long)picks, (unsigned long long)ends);
+                 b.cov_tx, b.cov_take, b.cov_walk, b.cov_bb, b.cov_rmlow, (unsigned long long)picks,
+                 (unsigned long long)ends);
     ++b.fails;
   }
   std::printf("pass%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -459,9 +515,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
               b.fails ? "FAIL" : "PASS");
   if (rnd && ctl.empty())
     std::printf("pass: coverage: fired %u fill %u drain %u full %u walker waits %u owned %u gated %u two loads %u "
-                "queue full %u misses %u takes %u walker reads %u; picks %llu ended %llu\n",
+                "queue full %u misses %u takes %u walker reads %u back-to-back %u rm low %u; picks %llu ended %llu\n",
                 b.cov_g, b.cov_f, b.cov_d, b.cov_full, b.cov_wwait, b.cov_own, b.cov_gate, b.cov_two, b.cov_q,
-                b.cov_tx, b.cov_take, b.cov_walk, (unsigned long long)picks, (unsigned long long)ends);
+                b.cov_tx, b.cov_take, b.cov_walk, b.cov_bb, b.cov_rmlow, (unsigned long long)picks,
+                (unsigned long long)ends);
   if (rnd && ctl.empty()) {
     std::printf("pass: pick queue occupancy (cycles at 0..%u):", kNS);
     for (unsigned i = 0; i <= kNS; ++i) std::printf(" %u", b.cov_occ[i]);
@@ -480,7 +537,8 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "young" && ctl != "order" && ctl != "owned" && ctl != "nogate" && ctl != "noroom") {
+      if (ctl != "young" && ctl != "order" && ctl != "owned" && ctl != "nogate" && ctl != "noroom" &&
+          ctl != "norm" && ctl != "bbva") {
         std::fprintf(stderr, "pass: unknown control %s\n", ctl.c_str());
         return 2;
       }

@@ -63,7 +63,7 @@ public:
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
-                          "rec_passes_9_up", "rec_dup_drop", "safe_sent", "safe_yield", "discard_spares_safe"}) {
+                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -2083,35 +2083,20 @@ private:
     const char *v = std::getenv("CCV_MIU_BREAK");
     return v && std::strcmp(v, n) == 0;
   }
-  /// miu_rec's two stages (MA rev 270, withdrawing rev 264 (a)'s gap of
-  /// 3): stage 1 picks the lowest lane not sent and not the one-hot leader
-  /// still in stage 2 (flops only); stage 2 sends one line a cycle. The pick
-  /// made in the cycle a line is sent excludes that line's leader but not its
-  /// other lanes, so when its lowest lane left is one of them, the next
-  /// cycle's pick is a duplicate, dropped at the pick as a no-op
-  /// (rec_dup_drop). CCV_MIU_REC_DUP=0 (model-only) prices it without.
-  const bool rec_dup_ = !envIs("CCV_MIU_REC_DUP", "0");
+  /// miu_rec's three stages (MA rev 272, after revs 264 and 270): S1 picks
+  /// the lowest unsent lane whose line is in none of the stages, exactly
+  /// against vn and rq and by a 4-bit hash against nx (VA[10:7]), so a
+  /// record asks one line a cycle at best and never a line twice. The hash
+  /// holds back a line that shares the low bits of the line asked just
+  /// before it; another line goes first, or, with none, the record skips a
+  /// cycle (rec_hash_defer). CCV_MIU_REC_HASH=0 (model-only) prices it
+  /// without.
+  const bool rec_hash_ = !envIs("CCV_MIU_REC_HASH", "0");
   static bool envIs(const char *n, const char *v) {
     const char *e = std::getenv(n);
     return e && std::strcmp(e, v) == 0;
   }
-  /// Whether the record's pick for this cycle, made last cycle as line
-  /// last_idx was sent, is a duplicate of that line.
-  bool recDup(const Job &j) const {
-    const uint64_t L = j.lines[j.last_idx].line;
-    bool leader = true;
-    for (unsigned l = 0; l != kLanes; ++l) {
-      if (!(j.active >> l & 1u)) continue;
-      const uint64_t line = keyOf(j, l);
-      if (line == L) {
-        if (leader) { leader = false; continue; }   // its leader, in stage 2
-        return true;                                // its next lane: a duplicate
-      }
-      for (const LineReq &lr : j.lines)
-        if (lr.line == line && !lr.sent) return false;   // the pick, another line
-    }
-    return false;
-  }
+  static unsigned lineHash(uint64_t line) { return unsigned(line / kLine) & 15u; }
   std::set<unsigned> first_ids_;   ///< req_ids a first pass took (cleared when the id is reused)
   std::set<unsigned> rec_drop_;    ///< a record's first-pass lookups: their answers are dropped
   bool recOk(const Job &j) const {
@@ -2466,6 +2451,7 @@ private:
       lr.sent = true;
       if (job_.rec) {
         ++job_.npass;
+        if (job_.any_req && job_.last_req + 1 == now_) pbin("rec_b2b_pick");
         job_.last_req = now_;
         job_.any_req = true;
         job_.last_idx = idx;
@@ -2620,17 +2606,26 @@ private:
       // sends its lines from the same flops, never a cycle ahead of the
       // first pass it lost (MI-31 trace; MA rev 199 (3)).
       if (j.first || j.next == j.lines.size() || now_ < j.h + 1) continue;
-      // A record asks one line a cycle at best, and none in a cycle whose
-      // pick is a duplicate of the line sent the cycle before (miu_rec:
-      // MA rev 270, MI-64).
+      // A record asks one line a cycle at best (miu_rec: MA rev 272), a
+      // line whose hash matches the one asked just before it after another.
       if (j.rec && j.any_req && j.last_req == now_) continue;
-      if (j.rec && rec_dup_ && j.any_req && j.last_req + 1 == now_ && recDup(j)) {
-        pbin("rec_dup_drop");
-        continue;
+      int hdef = -1;   // the hash held back this cycle
+      if (j.rec && rec_hash_ && j.any_req) {
+        const unsigned h = lineHash(j.lines[j.last_idx].line);
+        bool other = false, same = false;
+        for (const LineReq &lr : j.lines)
+          if (!lr.sent) (lineHash(lr.line) == h ? same : other) = true;
+        if (same && other) {
+          hdef = int(h);
+        } else if (same && j.last_req + 1 == now_) {
+          pbin("rec_hash_defer");
+          continue;
+        }
       }
       for (unsigned idx = 0; idx != j.lines.size(); ++idx) {
         if (j.lines[idx].sent || banks.count(bankOf(j.lines[idx].line))) continue;
         if (j.rec && j.any_req && j.last_req == now_) break;
+        if (hdef >= 0 && lineHash(j.lines[idx].line) == unsigned(hdef)) continue;
         const uint64_t ln = j.lines[idx].line;
         const bool st = j.store && j.rmw != 1;
         if (held_lines.count(ln) || (st && held_store_banks.count(bankOf(ln))) || !bankCan(bankOf(ln), st)) {

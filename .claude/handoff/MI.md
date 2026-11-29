@@ -44,7 +44,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
 ## Register bookmarks (sweep of Sat 11-28)
-AR 437, OA 533, IS 201, TI 626, OI 462, CP 160, RA 164, RI 101, MA 270, MI 87, DI 115, DA 136,
+AR 437, OA 533, IS 201, TI 626, OI 462, CP 160, RA 164, RI 101, MA 272, MI 89, DI 115, DA 136,
 Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 11 ponged ok.
 - Sweep 11-28: 10 branches merged (0c9dd8f6), full gate PASS, pushed.
 - Sweep merges: use tools/sweep-merge.sh (TI-605: the one procedure; virtual base, history-only
@@ -58,15 +58,19 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   AR 419: time the 160-id free pick against 25 NGD (free-list FIFO is flat); over -> split by bank (20/bank).
 
 ## Open work, most urgent first
-A. miu_rec request rule (MA rev 270, answering MI-64 (5)): gap 3 withdrawn (S1 +2.68%, all gather).
-   Built as two stages, one line a cycle, a duplicate pick dropped (bin rec_dup_drop;
-   CCV_MIU_REC_DUP=0 prices without): mi-pathA 38a42346 (worktree /home/user/mi-pa), ungated.
-   Report S1, cm32priv, cm128priv, rec_dup_drop to MA (row MI-65): within 0.2% of 1,679 on S1 it
-   is taken, else line classes at A2. Measure in /home/user/mi-st (local test tree = TI-safe +
-   MI model + stub; never push it). Recipe: CCV_FET_PERFECT=1 CCV_MLC_WARM=1 CCV_DCU_SETS=128
-   CCV_DCU_WAYS=8 CCV_MIU_IMPL=model; S1 = sum of sweep.sh's 10 kernels' cycles; benches via
-   CCV_ORACLE_DIR=build/bench-oracle tools/gen-oracle.sh test/bench/<b>, --cycles 2000000000.
-   Then merge mi-pathA into mi-dev and gate-push.
+A. miu_rec three stages (MA revs 271-272; task in mi-pa, branch mi-pathA, UNCOMMITTED until
+   measured): S1 (lowest unsent lane, not vn/rq's line exactly (eqn/eq flops), not nx's by a
+   4-bit hash of VA[10:7]) -> nx (one-hot) -> vn (vn/tn out) -> rq (va/rt out); stages advance
+   at pm (pick + 2). rf/rm per entry from D-side r1/r2. miu_pass: rm/vn/tn inputs, mask
+   rf & ~(pk & ~rm), bb_q reads vn/tn. No duplicate passes by construction (dp/drop moot).
+   Benches PASS: rec_tb (controls share-skip, lowest, nofail, nxline), pass_tb (+ norm, bbva);
+   run-rtl.sh lists them. Model: rec_dup_drop removed; hash deferral modelled (bins
+   rec_b2b_pick, rec_hash_defer; CCV_MIU_REC_HASH=0 prices without). Still to do: check-ngd/cg
+   units (rm_cm01h needs arrival 0.0 in miu_pass.ngd.json: MA's to set, ask in MI-67), S1/cm128priv
+   vs 1,679 (scratchpad/hashprice.sh in /home/user/mi-st), MI-67 row + notice to MA, commit
+   (never the copied rtl/generated, sim/generated), merge into mi-dev, gate-push.
+   Measure in /home/user/mi-st (local test tree; never push). Recipe: CCV_FET_PERFECT=1
+   CCV_MLC_WARM=1 CCV_DCU_SETS=128 CCV_DCU_WAYS=8 CCV_MIU_IMPL=model; S1 = 10 kernels' sum.
 B. Path A (OA 528, OI-260, MA revs 265-268): pushed 6e31df32. Safe beat = cmpl_hint {no_hit 1,
    safe 1} at record creation + 1, yielding to refill hint/no_hit; on when the schema has the
    field (TI-safe), CCV_MIU_SAFE=0 off; without it CCV_MIU_SAFE=1 marks with no beat. Controls via
