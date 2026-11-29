@@ -44,6 +44,9 @@
 //   RST_CE = 1    the 1rw's ce gated by the flopped reset: check-cg's RST-2
 //                 then sees the reset reach the macro's pin, as it would a
 //                 flop's D (a macro has no reset, so it is otherwise none)
+//   GROUP = n     both macros in BIST broadcast group n (BIST_GROUP):
+//                 check-ngd's MACRO-3 reads it from the netlist
+// Both macros leave their BIST and repair pins off: the tie-off.
 module sram_fx #(
   parameter int MACRO = 1,
   parameter int EN_IN = 0,
@@ -51,6 +54,7 @@ module sram_fx #(
   parameter int DEEP_RD = 0,
   parameter int RST_CE = 0,
   parameter int FOLD_RD = 0,
+  parameter int GROUP = 0,
   parameter int W = 128,
   parameter int DW = 120,      // the SRAM's data bits: 120 and SECDED's 8 make W
   parameter int D = 512,
@@ -133,9 +137,9 @@ module sram_fx #(
   end
 
   if (MACRO != 0) begin : g_macro
-    ccv_common_sram_1rw #(.W(W), .D(D), .DATA_W(DW)) u_sram (
+    ccv_common_sram_1rw #(.W(W), .D(D), .DATA_W(DW), .BIST_GROUP(GROUP)) u_sram (
       .clk, .ce, .we, .addr, .wdata, .rdata);
-    ccv_common_rf_1r1w_be #(.W(W2), .D(D2)) u_rf (
+    ccv_common_rf_1r1w_be #(.W(W2), .D(D2), .BIST_GROUP(GROUP)) u_rf (
       .clk, .re(re2), .raddr(raddr2), .rdata(rdata2),
       .we(we2), .waddr(waddr2), .wdata(wdata2), .wmask(wmask2));
   end else begin : g_flops
