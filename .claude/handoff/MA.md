@@ -37,10 +37,23 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 20, AR 444, OA 521, IS 201, CP 160, OI 439, RA 164, RI 102,
-MA 261, DA 136, MI 83, DI 115, TI 621. (AR 445, OA 528.)
+Conventions 20, AR 446, OA 533, IS 201, CP 160, OI 439, RA 164, RI 102,
+MA 271, DA 136, MI 88, DI 116, TI 625.
 
 ## Now
+
+- Rulings since MA rev 261 (MIU tab rev 264, DCU tab rev 153):
+  - Safe hint (OA 527/528/533, MI-62, TI-629): final at A3, sent only for
+    loads leaving the hit path, safe=1 needs no_hit=1; ~60 flops; MI built
+    path A. Provisional until Daniel rules on early retirement.
+  - MI-60/61(b)/65: per-pass messages; a standing first pass that misses goes
+    per pass (record at R1, 1-line memop needs none); pick is one request a
+    cycle, duplicates dropped (MI-61 (a) gap 3 withdrawn, +2.68% on S1).
+  - TI-628/DI-77: dcu_btag tag compare retimed to 14.5 NGD, D2 = H+4 kept;
+    budgets confirmed (MA rev 269).
+  - TI built MA-46 (TI-626, also W_PA_FOLD 3): close MA-46 and update fold
+    figures (12,288 flops at 3 bits) in MIU/DCU tabs once it is on our branch.
+  - Daniel's bar is 0.2%/0.5% on S1 (DA 114/115), never 1%.
 
 - MIU Phase 2 spec slices 1-7 are all issued (MIU tab through rev 259). MA
   rev 248 answers AR 433/435/436, RI-73, TI-618, MI-56/57, DI-76 and OA 521:
@@ -79,7 +92,7 @@ MA 261, DA 136, MI 83, DI 115, TI 621. (AR 445, OA 528.)
    when TI's landing row arrives.
 5. Sign the DCU bank parent's CCV-L23 relook-loop declaration when DI raises
    it (DI-71).
-6. Snapshots refreshed: miu-spec rev 259, dcu-spec rev 152 (refresh after
+6. Snapshots refreshed: miu-spec rev 264, dcu-spec rev 153 (refresh after
    each batch of tab edits).
 7. MA-33/35 figures row: missrun/plog were identical at 64/128/512 sets.
    cm128 runs one at a time if still wanted.
