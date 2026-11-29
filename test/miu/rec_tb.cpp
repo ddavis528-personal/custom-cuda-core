@@ -280,7 +280,7 @@ struct Bench {
       n.rqv[r] = !o.frq[r] && (mr || (o.rqv[r] && !o.pm[r]));
       n.vnv[r] = !o.frq[r] && (mv || (o.vnv[r] && !mr));
       n.na[r] = !o.frq[r] && (mx ? cd != 0 : o.na[r] && !mv);
-      n.tr[r] = mv || mr || o.pm[r] || fm || wr;
+      n.tr[r] = mv || fm || wr;   // events that may free a lane for S1
       if (mx) n.nx[r] = s1;
       if (mv) { n.vn[r] = nl; n.vnl[r] = o.nx[r]; }
       if (mr) { n.rq[r] = o.vn[r]; n.rl[r] = o.vnl[r]; }

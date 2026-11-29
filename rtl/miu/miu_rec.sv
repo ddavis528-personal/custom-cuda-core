@@ -393,12 +393,27 @@ module miu_rec #(
                                                   & ~({NL{vnv_q_cm02h[r]}} & eqn_q_cm02h[r*NL +: NL])
                                                   & ~({NL{na_q_cm02h[r]}} & nxm_cm02h[r*NL +: NL]);
       begin
-        logic [NL-1:0] c, p;
+        logic [NL-1:0] c, p, b;
+        logic [HB-1:0] hn;
+        logic [(1<<HB)-1:0] bv;
         c = cd_cm02h[r*NL +: NL];
         p = c;
         for (int s = 0; s < LW; s++) p = p | (p << (1 << s));
         s1_cm02h[r*NL +: NL] = c & ~(p << 1);
-        s1v_cm02h[r] = |c;
+        // Whether S1 finds a lane, by hash class from flops: for each
+        // value v, a lane off rq's and vn's lines whose hash is not v; nx's
+        // hash then selects one (rf and rm read it, so it skips the
+        // compare and the prefix).
+        b = un_cm02h[r*NL +: NL] & ~({NL{rqv_q_cm02h[r]}} & eq_q_cm02h[r*NL +: NL])
+                                 & ~({NL{vnv_q_cm02h[r]}} & eqn_q_cm02h[r*NL +: NL]);
+        hn = '0;
+        for (int l = 0; l < NL; l++) hn |= {HB{nx_q_cm02h[r*NL + l]}} & vl_q_cm02h[(r*NL + l)*AW +: HB];
+        for (int v = 0; v < (1 << HB); v++) begin
+          bv[v] = 1'b0;
+          for (int l = 0; l < NL; l++)
+            bv[v] |= b[l] && vl_q_cm02h[(r*NL + l)*AW +: HB] != HB'(v);
+        end
+        s1v_cm02h[r] = na_q_cm02h[r] ? bv[hn] : |b;
       end
       // nx's line and lane, by a one-hot AND-OR.
       nl_cm02h[r*AW +: AW] = '0;
@@ -439,10 +454,11 @@ module miu_rec #(
       na_q_cm02h <= na_d_cm02h;
       pm_q_cm02h <= pn_cm01h;
       fr_q_cm02h <= fr_cm01h;
-      // An event that may free a lane for S1: a move, a mark, a failure, A2.
+      // An event that may free a lane for S1: nx moving (its hash), a
+      // failure, A2's write. A mark only takes lanes, and a move into rq
+      // keeps vn's line shut out (as eq).
       for (int r = 0; r < NR; r++)
-        tr_q_cm02h[r] <= mv_cm02h[r] || mr_cm02h[r] || pm_q_cm02h[r] || (|fm_cm02h[r*NF +: NF]) ||
-                         wr_any_cm01h[r];
+        tr_q_cm02h[r] <= mv_cm02h[r] || (|fm_cm02h[r*NF +: NF]) || wr_any_cm01h[r];
     end
   end
 
@@ -563,24 +579,36 @@ module miu_rec #(
   // A pick next cycle is read the cycle after: rq then (a pick next cycle
   // alone), vn then (after one this cycle too). The stages two cycles on,
   // from next cycle's (the D side) and pn, which is next cycle's pm.
-  logic [NR-1:0] r1_cm01h, r2_cm01h;
+  // Both ways for each record, pn 0 and 1, from flops; the pick (pk, pe)
+  // selects per entry last, so the inputs see a decode and a mux: an entry's
+  // record is picked exactly when pe names the entry (eh one-hot by entry).
+  logic [NR-1:0] r1a_cm01h, r2a_cm01h, r1b_cm01h, r2b_cm01h;   // pn 0, pn 1
   always_comb
     for (int r = 0; r < NR; r++) begin
-      logic m1, v1;
-      m1 = vnv_d_cm02h[r] && (pn_cm01h[r] || !rqv_d_cm02h[r]);
-      v1 = na_d_cm02h[r] && (!vnv_d_cm02h[r] || m1);
-      r1_cm01h[r] = m1 || (rqv_d_cm02h[r] && !pn_cm01h[r]);
-      r2_cm01h[r] = v1 || (vnv_d_cm02h[r] && !m1);
+      logic m1a, v1a, m1b, v1b;
+      m1a = vnv_d_cm02h[r] && !rqv_d_cm02h[r];
+      v1a = na_d_cm02h[r] && (!vnv_d_cm02h[r] || m1a);
+      r1a_cm01h[r] = m1a || rqv_d_cm02h[r];
+      r2a_cm01h[r] = v1a || (vnv_d_cm02h[r] && !m1a);
+      m1b = vnv_d_cm02h[r];
+      v1b = na_d_cm02h[r];
+      r1b_cm01h[r] = m1b;
+      r2b_cm01h[r] = v1b || (vnv_d_cm02h[r] && !m1b);
     end
   logic [NE-1:0] rf_d_cm01h, rm_d_cm01h;
   always_comb
     for (int e = 0; e < NE; e++) begin
-      rf_d_cm01h[e] = 1'b0;
-      rm_d_cm01h[e] = 1'b0;
+      logic fa, ma, fb, mb, sel;
+      fa = 1'b0; ma = 1'b0; fb = 1'b0; mb = 1'b0;
       for (int r = 0; r < NR; r++) begin
-        rf_d_cm01h[e] |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && r1_cm01h[r];
-        rm_d_cm01h[e] |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && r2_cm01h[r];
+        fa |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && r1a_cm01h[r];
+        ma |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && r2a_cm01h[r];
+        fb |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && r1b_cm01h[r];
+        mb |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && r2b_cm01h[r];
       end
+      sel = pk_cm01h && pe_cm01h == EW'(e);
+      rf_d_cm01h[e] = sel ? fb : fa;
+      rm_d_cm01h[e] = sel ? mb : ma;
     end
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
@@ -634,9 +662,11 @@ module miu_rec #(
     if (rst_r01h) dn_q_cm02h <= '0;
     else
       for (int r = 0; r < NR; r++)
-        dn_q_cm02h[r] <= al_d_cm01h[r] && !an_cm01h[r] && !fr_q_cm02h[r] &&
-                         !rqv_d_cm02h[r] && !vnv_d_cm02h[r] && !na_d_cm02h[r] &&
-                         (bk_q_cm02h[r*NL +: NL] | bk_m_cm02h[r*NL +: NL]) == act_q_cm02h[r*NL +: NL];
+        // Every lane back leaves the stages empty: each holds an unsent
+        // lane (pm_new). A load leaving now (an) is not complete.
+        dn_q_cm02h[r] <= al_q_cm02h[r] && !fr_q_cm02h[r] &&
+                         (bk_q_cm02h[r*NL +: NL] | bk_m_cm02h[r*NL +: NL]) == act_q_cm02h[r*NL +: NL] &&
+                         !an_cm01h[r];
   end
   assign dn_cm02h = dn_q_cm02h;
   assign re_cm02h = eno_q_cm02h;
