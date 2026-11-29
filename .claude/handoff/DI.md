@@ -36,19 +36,31 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-0. GATING (bundle, one gate): increment B (DI-70) + DI-25 fill tag RMW
-   (DI-72..74: split take as MA ruled rev 240; mc = bctl wf_en, mw = gfd_q,
-   btag mwe <= mg && mw; mc budgets 20 set by MA rev 241; hp rotates at W,
-   wf hold-skip (CG-3); bctl flop-flop 24.5, CG 108/108.3; run-rtl 46/46;
-   controls mc_mark (flood), narrow, rmwrbw) + DI-76 model fix (a store
-   waiting on a reserved dirty victim stays ahead of later requests to its
-   line; reachable today per MI-57; control dcu-st-rsv-noorder). The first
-   increment B gate (f9253fbc) was killed by a container restart; restarted
-   bundled. Backups: gate-scratch/DI-m34, gate-scratch/DI-m34-di25.
-   Notes: scratchpad/ma234-ruling.md. MA-36 (2) closed on DI-75 (CE one
-   answer, MIU corrects in R2; UE two answers). MA-38 waits on MI (2), AR (3).
-   TI-614/TI-615: adopt ccv_common_array_cg in dcu_btag once TI lands it
-   (DCGE floor 75% at fanout 1 to 50% at 8+).
+0. TI-628 retime DONE, ungated (66f8cf97, DI-77 rev 116, TI+MA notified):
+   dcu_btag rdata within 25 with TI's scan mux (hit split in halves, st/dty
+   select after the flops, RMW merge one AND-OR); budgets hit 2.0, st/dty
+   3.5, bctl/mshr hit arrival 2.0, confirmed by MA rev 269. When TI's d4bde3e8
+   (now on gate-scratch/TI-safe, re-gating there with TI's fold-3 fixes to mpick_tb and mshr_tb, TI-630) lands on a working branch: merge it at
+   once, remove the two dcu_btag entries from rtl/ngd-ratchet.json's macro
+   section, then gate the bundle. Measurement worktrees: scratchpad/t628
+   (my HEAD + TI-a3), scratchpad/t628b.
+0. PUSHED ef04cbfb (SCOPED PASS 24/28): increment B (DI-70), DI-25 fill
+   tag RMW split take (mc = bctl wf_en, mw = gfd_q; budgets mc 20 by MA rev
+   241; hp rotates at W, wf hold-skip for CG-3), DI-76 model fix (control
+   dcu-st-rsv-noorder). MA closed DI-73/74, MA-36, MA-38. Next: TI-614/615
+   adopt ccv_common_array_cg in dcu_btag once TI lands it; rarb/rslot
+   growth; bdat wdata select (with the DI-76 ordering rule and an assertion);
+   CE/UE RTL path (DI-75 contract), which builds dcu_err on TI-624's
+   ccv_common_err (rtl/common, steps in its header: N=16, ROW_W=9, SYN_W=9,
+   CSR star, ce_alert to ccv_dcu_cru_err, inj_go/inj_two into each array's
+   write path; unit test/cg/cg-units.json err). Merged TI-624 (f7faa801) as
+   f29ce36d (cg-waivers settled by hand: ours plus TI's cr_cnt entry);
+   ungated, backed up on gate-scratch/DI-m34. TI-624 also added macro
+   BIST/repair ports (dcu_btag unchanged at defaults; style doc 'Array test
+   and repair'). TI-614/615 (array_cg) not landed as of TI rev 620.
+   MA-46 (MA rev 261, FYI): CCV_DCU_WAYPRED_BITS 4 -> 3 once TI lands it;
+   every DCU RTL/model/bench reads the param (checked), so it needs only the
+   gate's CG/NGD rerun. Merge TI's landing at once.
 1. MA-34 RTL GATED AND PUSHED (69659b33, SCOPED PASS 24/28): per-bank
    dcu_mshr, g_mpick in dcu_fill (DI-67), H+6 (DI-66), budgets. DI-68 (DI
    rev 107) told MA. Merged MA's branch (27e67d25): DI-63 p1 fix 669cfdde
@@ -89,6 +101,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Conventions 20, DI 115, MI 80, MA 248, AR 437, OA 518, TI 611, OI 439, DA 136,
-RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-76 (row id .145858).
+Conventions 20, DI 116, MI 80, MA 269, AR 437, OA 518, TI 626, OI 439, DA 136,
+RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-77 (row id .148635).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
