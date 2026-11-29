@@ -48,11 +48,15 @@ public:
       : Stub(inst, k), core_(config(k), R::Files{&k.gpr, &k.pred}, *this) {
     // A register file comes up holding garbage: each physical GPR a distinct
     // pattern, so a read of one nothing wrote cannot pass by reading zero.
-    // The zero registers read zero (A-64): they have no row.
-    k.gpr.assign(256, {});
+    // The zero registers read zero (A-64): they have no row. Both files are
+    // indexed by a physical register, the zero one included, which sits at or
+    // above the pool (CCV_P_PHYS_ZERO >= CCV_P_PHYS_REGS; OI-254).
+    constexpr unsigned kFile = ccv::prov::kPhysZero + 1;
+    static_assert(kFile > ccv::prov::kPhysRegs, "the zero GPR lies outside the pool");
+    k.gpr.assign(kFile, {});
     for (unsigned p = 0; p != ccv::prov::kPhysRegs; ++p)
       for (unsigned l = 0; l != R::kLanes; ++l) k.gpr[p][l] = 0xdead0000u | p << 5 | l;
-    k.pred.assign(256, 0);
+    k.pred.assign(kFile, 0);
     const Ch &c = ch();
     // Map, command and PCA rows wait in their receivers until the core frees
     // their entries: that is when their credits return (Migration tab).
