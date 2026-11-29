@@ -35,7 +35,7 @@ std::string Config::apply(const std::string &spec) {
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
       {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
-      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
+      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
@@ -43,7 +43,7 @@ std::string Config::apply(const std::string &spec) {
       {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
-  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal},
+  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal}, {"inject_late_issue_overdraw", &inject_late_issue_overdraw},
                                      {"rename_preds", &rename_preds}, {"loads_pass_loads", &loads_pass_loads},
                                      {"decq_late_credit", &decq_late_credit},
                                      {"decq_flush_late", &decq_flush_late},
@@ -133,7 +133,7 @@ std::string Config::check() const {
   if (ckpts > (1u << ccv::prov::kWCkptId)) return "ckpts exceeds checkpoint_id";
   if (issue_width == 0 || rename_width == 0 || retire_per_rob == 0) return "a zero width";
   if (load_retire_at_accept && memop_rcu_done) return "OA 527: load_retire_at_accept needs memop_rcu_done off";
-  if (late_names > 2) return "late_names is 0, 1 (a) or 2 (b)";
+  if (late_names > 3) return "late_names is 0, 1 (a), 2 (b) or 3 (OA 546: late at rename, named at issue if a unit is free)";
   if (late_names && (!name_budget || name_budget > phys_regs))
     return "OA 532: late_names needs a name_budget within the index space phys_regs";
   if (late_names && load_retire_at_accept) return "OA 532: late_names needs lra off";
@@ -1519,7 +1519,23 @@ bool Core::lateGate(const Cmpl &c) {
   unsigned s;
   bool lra = false;
   RobEntry *r = cmplRob(c.rob_tag, c.rs_idx, &s, &lra);
-  if (!r || r->squashed || !r->alloc_gpr || c.status || !late_name_[lateKey(r->pnew)]) return true;
+  if (!r || r->squashed || !r->alloc_gpr || c.status) return true;
+  // OA 546: a nameless load's data waits for its unit, then its late pass.
+  if (r->late_pass_at) {
+    if (now_ < r->late_pass_at) return false;
+    r->late_pass_at = 0;
+    r->nameless = false;
+    counters["late.nameless_lat_sum"] += now_ - r->late_arr;
+    if (r->late_hit) counters["late.nameless_hit_lat_sum"] += now_ - r->late_arr;
+    return true;
+  }
+  if (!late_name_[lateKey(r->pnew)]) return true;
+  if (r->nameless && !r->late_arr) {
+    r->late_arr = now_;
+    r->late_hit = r->rs_main != kNoEntry && rs_[r->rs_main].valid &&
+                  (rs_[r->rs_main].spec || rs_[r->rs_main].issue_at + cfg_.payload_stages + cfg_.lat_l1_cmpl == now_);
+    if (r->late_hit) count("late.nameless_hit");
+  }
   if (cfg_.late_fill_cap && late_fills_now_ >= cfg_.late_fill_cap) {
     if (!cfg_.inject_late_fill_cap) {
       count("late.fill_cap_hold");   // a cycle a fill waits for the one broadcast
@@ -1543,6 +1559,10 @@ bool Core::lateGate(const Cmpl &c) {
   ++histograms["late.fill_wait"][r->late_stalled ? 1 : 0];
   const bool took = lateTake(r->pnew);
   if (took) ++late_fills_now_;
+  if (took && r->nameless) {
+    r->late_pass_at = now_ + (cfg_.late_pass_lat ? cfg_.late_pass_lat : cfg_.lat_l1_cmpl);
+    return false;
+  }
   return took;
 }
 
@@ -4620,6 +4640,17 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
     if (!r.at_miu) {
       roblog_.miu.push_back(tagOf(x.slot, x.rob));
       r.miu_at = now_;
+      // OA 546 (MA rev 286): a late load takes a unit at its issue to MIU
+      // if one has freed since rename; otherwise it goes nameless, fixed.
+      if (cfg_.late_names == 3 && r.alloc_gpr && !x.atom && late_name_[lateKey(r.pnew)]) {
+        if (cfg_.inject_late_issue_overdraw || (budgetFree() - long(resAvail()) >= 1 && lateRoom())) {
+          lateTake(r.pnew);
+          count("late.issue_named");
+        } else {
+          r.nameless = true;
+          count("late.nameless");
+        }
+      }
     }
     r.at_miu = true;
   }
@@ -5051,7 +5082,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       r.pnew = cfg_.sectioned && !atomic ? allocSlice(si, allocWidth(si, u), pos) : allocGpr(si);
       r.alloc_gpr = true;
       // N-b (a): a plain load's name is an index only, its unit taken at the fill.
-      if (cfg_.late_names == 1 && r.is_load && !atomic && !u.pred_we && !u.attr.pair_first && !u.attr.pair_second &&
+      if ((cfg_.late_names == 1 || cfg_.late_names == 3) && r.is_load && !atomic && !u.pred_we && !u.attr.pair_first && !u.attr.pair_second &&
           !isZeroName(r.pnew) &&
           (cfg_.inject_late_masked || !(u.group_mask != kFullMask || u.shape.guard) || (count("late.ineligible_mask"), false)) && (lateWide(r.pnew) || (count("late.narrow"), false)) &&
           (lateOldOk(r.pold) || (count("late.ineligible_old"), false))) {

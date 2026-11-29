@@ -501,6 +501,9 @@ struct Config {
   /// OA 540: at most this many threshold returns (name to tag rewrites) a
   /// cycle (0: no cap); a load past the threshold waits (late.ret_cap_hold).
   unsigned late_ret_cap = 0;
+  /// OA 546 (MA rev 286), late_names 3: a nameless load's late pass, in
+  /// cycles from the unit its fill takes to its data; 0 is lat_l1_cmpl.
+  unsigned late_pass_lat = 0;
   /// OA 540: a late fill takes rename's last GPR port that cycle
   /// (late.fill_steal), so rename gets rename_width - fills names.
   bool late_fill_steal = false;
@@ -612,6 +615,9 @@ struct Config {
   /// RA-170's control: a masked or guarded load may go late, though its
   /// copy half writes the inactive lanes to its rename-time name (a CHECK).
   bool inject_late_masked = false;
+  /// Control (OA 546): mode 3 names a load at its issue to MIU whether or
+  /// not the budget has a unit for it.
+  bool inject_late_issue_overdraw = false;
   /// OA 540 controls: the per-cycle caps and the steal, checked (CHECKs).
   bool inject_late_fill_cap = false;
   bool inject_late_ret_cap = false;
@@ -1700,6 +1706,10 @@ private:
     unsigned lra_tag = 0;          ///< OA 527: its rob_tag, once retired at acceptance
     bool late_ret = false;         ///< N-b (b): its unit returned at the MLC-miss stand-in
     bool late_stalled = false;     ///< N-b: its fill has waited on the budget
+    bool nameless = false;         ///< OA 546: sent to MIU with no name (phys_dst_v 0)
+    bool late_hit = false;         ///< OA 546: nameless, and its data came at the L1 contract
+    uint64_t late_arr = 0;         ///< OA 546: its data's first arrival while nameless
+    uint64_t late_pass_at = 0;     ///< OA 546: its late pass delivers at this cycle
     bool safe = false;             ///< OA 533: MIU's sent-safe event has come
     bool late_capped = false;      ///< N-b (b): its return was refused by the cap
   bool late_inelig = false;   ///< OA 536: past the threshold, held off late by its zero old name
