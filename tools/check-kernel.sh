@@ -2312,6 +2312,22 @@ if [ "$n" -gt 0 ] && [ "${v:-0}" -gt 0 ]; then
 else
   bad "--break safe-on-refill" "no payload_rule on miu_ooe_cmpl_hint: $(grep '^KERNEL' "$B/kernel_safe-on-refill.log")"
 fi
+# A discard spares a load sent safe (TI-627, MI-62, MI-64): under
+# CCV_MIU_SAFE=1 the stub marks a global load safe past its fault checks and
+# keeps it through a demotion's discard. stream under MLC demotion runs clean
+# so; --break discard-after-safe discards it anyway, and the check fails.
+SAFE_ENV="CCV_MIU_SAFE=1 CCV_OOE_CONFIG=demote_mlc_miss=50 CCV_RAU_DEMOTE=mlc"
+env $SAFE_ENV "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$B/kernel_safe-discard.log" 2>&1
+env $SAFE_ENV "$SKEL" --kernel build/oracle/stream/oracle.jsonl --break discard-after-safe >"$B/kernel_discard-after-safe.log" 2>&1
+c0=$(field "$B/kernel_safe-discard.log" check_failures)
+v0=$(field "$B/kernel_safe-discard.log" violations)
+f0=$(field "$B/kernel_safe-discard.log" finished)
+c1=$(field "$B/kernel_discard-after-safe.log" check_failures)
+if [ "$f0" = 1 ] && [ "${c0:-1}" = 0 ] && [ "${v0:-1}" = 0 ] && [ "${c1:-0}" -gt 0 ]; then
+  say "stream CCV_MIU_SAFE=1 demoted; --break discard-after-safe" "PASS (clean; caught, check_failures=$c1)"
+else
+  bad "CCV_MIU_SAFE=1 discard" "clean: $(grep '^KERNEL' "$B/kernel_safe-discard.log"); break: $(grep '^KERNEL' "$B/kernel_discard-after-safe.log")"
+fi
 # The swap (TI-24; Daniel, 2026-10-21): RAU demotes a warp whose head load
 # is outstanding past CCV_DEMOTION_THRESHOLD_MLC (CCV_RAU_DEMOTE=mlc, OOE's
 # trigger), parks it in PCA, and restores it into the next free tier-1
