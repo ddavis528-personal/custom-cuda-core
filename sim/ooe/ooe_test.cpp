@@ -5475,8 +5475,8 @@ void testLraConsumerTrigger() {
 /// without the reserves. The loads' old names are the zero name unless
 /// `pre` writes r8 and r10 first: then the head's retire frees a unit,
 /// which repays the reserve it used.
-struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0, inelig_mask = 0, nameless = 0, issue_named = 0, nameless_hit = 0, lat_sum = 0, mlc_return = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
-struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false, narrow = false, narrow_forced = false, masked = false, masked_forced = false; unsigned mode = 1; bool tail = false, overdraw = false; };
+struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0, inelig_mask = 0, nameless = 0, issue_named = 0, nameless_hit = 0, lat_sum = 0, mlc_return = 0, pass_named = 0, pass_late = 0, pass_sum = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
+struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false, narrow = false, narrow_forced = false, masked = false, masked_forced = false; unsigned mode = 1; bool tail = false, overdraw = false, pass_rule = false; };
 LateRun lateRun(LateArgs g) {
   auto prog = [&] {
     std::vector<Op> p;
@@ -5538,6 +5538,7 @@ LateRun lateRun(LateArgs g) {
   c.inject_late_narrow_old = g.narrow_forced;
   c.inject_late_masked = g.masked_forced;
   c.inject_late_issue_overdraw = g.overdraw;
+  c.late_pass_rule = g.pass_rule;
   c.late_watchdog = 1500;
   Env e(c);
   setup(e);
@@ -5556,6 +5557,9 @@ LateRun lateRun(LateArgs g) {
   r.nameless_hit = n["late.nameless_hit"];
   r.lat_sum = n["late.nameless_lat_sum"];
   r.mlc_return = n["late.mlc_return"];
+  r.pass_named = n["late.pass_named"];
+  r.pass_late = n["late.pass_name_late"];
+  r.pass_sum = n["late.pass_lat_sum"];
   for (const std::string &x : e.errors) {
     if (x.find("late-deadlock") != std::string::npos) r.watchdog = true;
     else { ++r.errs; if (r.first.empty()) r.first = x; }
@@ -5608,6 +5612,15 @@ void testLateNames() {
     EXPECT(ok(m6) && m6.nameless >= 1 && m6.issue_named >= 1 && m6.mlc_return >= 1 && m6.lat_sum >= m6.nameless * pass,
            "%s; late %llu issue_named %llu nameless %llu mlc_return %llu", show(m6), (unsigned long long)m6.late,
            (unsigned long long)m6.issue_named, (unsigned long long)m6.nameless, (unsigned long long)m6.mlc_return);
+    for (unsigned md : {2u, 4u}) {
+      LateArgs g7 = g4; g7.mode = md; g7.pass_rule = true;
+      const LateRun m7 = lateRun(g7);
+      g_test = "OA 549 N-b late pass: fill + 2 when named by the fill, the name + 15 when named after it";
+      EXPECT(ok(m7) && m7.pass_named + m7.pass_late >= 1 && m7.pass_sum >= 2 * m7.pass_named + 15 * m7.pass_late &&
+                 m7.pass_named >= 1,
+             "mode %u: %s; named %llu late %llu sum %llu", md, show(m7), (unsigned long long)m7.pass_named,
+             (unsigned long long)m7.pass_late, (unsigned long long)m7.pass_sum);
+    }
     g_test = "OA 546 N-b: mode 3 returns no unit mid-miss";
     EXPECT(m4.mlc_return == 0, "mode 3 mlc_return %llu", (unsigned long long)m4.mlc_return);
     LateArgs g5 = g4; g5.overdraw = true;

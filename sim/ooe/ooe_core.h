@@ -504,6 +504,10 @@ struct Config {
   /// OA 546 (MA rev 286), late_names 3: a nameless load's late pass, in
   /// cycles from the unit its fill takes to its data; 0 is lat_l1_cmpl.
   unsigned late_pass_lat = 0;
+  /// OA 549 (MA rev 289): a late fill whose unit is free when it arrives
+  /// (named by then) completes late_pass_named after it; one that waits for
+  /// its unit completes late_pass_name after the unit (DCU's L1 re-read).
+  unsigned late_pass_rule = 0, late_pass_named = 2, late_pass_name = 15;
   /// OA 540: a late fill takes rename's last GPR port that cycle
   /// (late.fill_steal), so rename gets rename_width - fills names.
   bool late_fill_steal = false;
@@ -1710,6 +1714,7 @@ private:
     bool late_hit = false;         ///< OA 546: nameless, and its data came at the L1 contract
     uint64_t late_arr = 0;         ///< OA 546: its data's first arrival while nameless
     uint64_t late_pass_at = 0;     ///< OA 546: its late pass delivers at this cycle
+    uint64_t late_fill_at = 0;     ///< OA 549: its fill's first arrival
     bool safe = false;             ///< OA 533: MIU's sent-safe event has come
     bool late_capped = false;      ///< N-b (b): its return was refused by the cap
   bool late_inelig = false;   ///< OA 536: past the threshold, held off late by its zero old name
