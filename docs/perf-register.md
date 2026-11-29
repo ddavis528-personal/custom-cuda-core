@@ -1873,8 +1873,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   (A2zc), and S1 is unchanged under it. The name is dropped at the MLC
   miss by both sides, and the fill waits for ccv_ooe_miu_name. Nameless
   at issue (mode 4) is a fallback only if it beats mode 2 by 2% or more
-  at 192 names. MA prices mode 2's MIU side and the real late-pass
-  latency; cm128 is still owed. RS_MIU is ruled out as
+  at 192 names. Mode 2's MIU side, as MA rev 288 and OA 548: the name is
+  dropped only if nothing was delivered (name_dropped on the MLC-miss
+  hint), and OOE frees it only then. That adds about 115 MIU flops to B
+  and D. Its interface row (nb_eligible, name_dropped, ccv_ooe_miu_name)
+  waits for Daniel's ruling. cm128 is still owed. RS_MIU is ruled out as
   the 128 bind (OI-264); OI runs 128 against 160 records at P512
   with N-b (OA 545).
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
