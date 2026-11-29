@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 446, OA 533, IS 201, CP 160, OI 439, RA 164, RI 102,
-MA 271, DA 136, MI 88, DI 116, TI 625.
+MA 272, DA 136, MI 89, DI 116, TI 625.
 
 ## Now
 
@@ -53,6 +53,8 @@ MA 271, DA 136, MI 88, DI 116, TI 625.
     budgets confirmed (MA rev 269).
   - TI built MA-46 (TI-626, also W_PA_FOLD 3): close MA-46 and update fold
     figures (12,288 flops at 3 bits) in MIU/DCU tabs once it is on our branch.
+  - MI-66 (MA rev 272, MIU tab rev 265): back-to-back picks via rm/dp, dp
+    cleared if the earlier pick yields; MI reports S1 vs 1,679.
   - Daniel's bar is 0.2%/0.5% on S1 (DA 114/115), never 1%.
 
 - MIU Phase 2 spec slices 1-7 are all issued (MIU tab through rev 259). MA
