@@ -88,6 +88,7 @@ module miu_pass #(
   parameter  int FW = ccv_prov_pkg::CCV_W_PA_FOLD,                                     // pa_fold, 4
   parameter  int DS = ccv_prov_pkg::CCV_DCU_SETS,                                      // L1 sets, 512
   parameter  int KW = 3,                                                               // a lookup's kind
+  parameter  int TW = 8,                                                               // a pass's tag {record, leader} (slice 2)
   localparam int OW = 16 - $clog2(ccv_prov_pkg::CCV_P_LINE_BYTES),                     // line in page, PA[15:7]
   localparam int TL = $clog2(ccv_prov_pkg::CCV_P_LINE_BYTES) + $clog2(DS),             // the tag's low bit
   localparam int LW = PW + OW,                                                         // a PA line, PA[47:7]
@@ -109,6 +110,7 @@ module miu_pass #(
   input  logic [NE-1:0]      rd_cm01h,      // another drain
   input  logic [NE*AW-1:0]   va_cm01h,      // entry e's line at [e*AW +: AW]: {VPN, PA[15:7]}
   input  logic [NE*KW-1:0]   kd_cm01h,      // entry e's kind at [e*KW +: KW]
+  input  logic [NE*TW-1:0]   tg_cm01h,      // entry e's pass tag {record, L} (miu_rec's rt)
   // ---- the walker's read: no TLB -----------------------------------------
   input  logic               wv_cm00h,      // the lead
   input  logic [LW-1:0]      wpa_cm01h,     // its PA line
@@ -131,12 +133,14 @@ module miu_pass #(
   output logic [EW-1:0]      pe_cm02h,      //   which
   output logic               tx_cm03h,      // a pick missed the TLB
   output logic [EW-1:0]      te_cm03h,      //   which entry
+  output logic [TW-1:0]      tt_cm03h,      //   and its tag
   output logic               wb_cm02h,      // the walker's read is staged
   // ---- out: the candidates, one a lookup slot (miu_lead, miu_a2) ---------
   output logic [NS-1:0]      cv_cm02h,
   output logic [NS*LW-1:0]   ca_cm02h,      // PA line: set index [8:0], bank [BW-1:0]
   output logic [NS*FW-1:0]   cf_cm02h,
   output logic [NS*KW-1:0]   ck_cm02h,
+  output logic [NS*TW-1:0]   ct_cm02h,      // a candidate's tag (the walker's 0)
   output logic [NS*EW-1:0]   ce_cm02h
 );
 
@@ -224,6 +228,7 @@ module miu_pass #(
   logic [SB-1:0]  qw_q_cm02h, qr_q_cm02h;    // the queue of picks at the TLB, in order
   logic [NS*EW-1:0] qe_q_cm02h;
   logic [NS*KW-1:0] qk_q_cm02h;
+  logic [NS*TW-1:0] qt_q_cm02h;
   logic [NS*OW-1:0] qo_q_cm02h;
   logic           ws_q_cm02h;                // the walker's read, staged
   logic [LW-1:0]  wa_q_cm02h;
@@ -234,6 +239,7 @@ module miu_pass #(
   (* keep *) logic [NS*BW-1:0] cb_q_cm02h;   // its bank bits, for the take gate
   logic [NS*FW-1:0] cf_q_cm02h;
   logic [NS*KW-1:0] ck_q_cm02h;
+  logic [NS*TW-1:0] ct_q_cm02h;
   logic [NS*EW-1:0] ce_q_cm02h;
 
   // Room: the held candidates, the picks at the TLB and last cycle's pick
@@ -302,12 +308,15 @@ module miu_pass #(
   // ---- a cycle after the pick: its line, the VPN to the TLB ---------------
   logic [AW-1:0] pa_cm02h;                   // the picked entry's line
   logic [KW-1:0] pkd_cm02h;                  // and kind
+  logic [TW-1:0] ptg_cm02h;                  // and tag
   always_comb begin
     pa_cm02h  = '0;
     pkd_cm02h = '0;
+    ptg_cm02h = '0;
     for (int e = 0; e < NE; e++) begin
       pa_cm02h  |= {AW{pk_q_cm02h[e]}} & va_cm01h[e*AW +: AW];
       pkd_cm02h |= {KW{pk_q_cm02h[e]}} & kd_cm01h[e*KW +: KW];
+      ptg_cm02h |= {TW{pk_q_cm02h[e]}} & tg_cm01h[e*TW +: TW];
     end
   end
   logic [VW-1:0] vq_q_cm03h;
@@ -326,20 +335,24 @@ module miu_pass #(
       if (q_en_cm02h) begin
         qe_q_cm02h[q*EW +: EW] <= pe_q_cm02h;
         qk_q_cm02h[q*KW +: KW] <= pkd_cm02h;
+        qt_q_cm02h[q*TW +: TW] <= ptg_cm02h;
         qo_q_cm02h[q*OW +: OW] <= pa_cm02h[OW-1:0];
       end
     end
   end
   logic [EW-1:0] he_cm02h;                   // the queue's head
   logic [KW-1:0] hk_cm02h;
+  logic [TW-1:0] ht_cm02h;
   logic [OW-1:0] ho_cm02h;
   always_comb begin
     he_cm02h = '0;
     hk_cm02h = '0;
+    ht_cm02h = '0;
     ho_cm02h = '0;
     for (int q = 0; q < NS; q++) begin
       he_cm02h |= {EW{qr_q_cm02h == SB'(q)}} & qe_q_cm02h[q*EW +: EW];
       hk_cm02h |= {KW{qr_q_cm02h == SB'(q)}} & qk_q_cm02h[q*KW +: KW];
+      ht_cm02h |= {TW{qr_q_cm02h == SB'(q)}} & qt_q_cm02h[q*TW +: TW];
       ho_cm02h |= {OW{qr_q_cm02h == SB'(q)}} & qo_q_cm02h[q*OW +: OW];
     end
   end
@@ -362,16 +375,19 @@ module miu_pass #(
   // ---- a miss, back to the requester ---------------------------------------
   logic tx_q_cm03h;
   logic [EW-1:0] te_q_cm03h;
+  logic [TW-1:0] tt_q_cm03h;
   logic tx_en_cm02h;
   assign tx_en_cm02h = pg_q_cm02h || tx_q_cm03h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (tx_en_cm02h) begin
       tx_q_cm03h <= !rst_r01h && pg_q_cm02h && !ph_cm01h;
       te_q_cm03h <= he_cm02h;
+      tt_q_cm03h <= ht_cm02h;
     end
   end
   assign tx_cm03h = tx_q_cm03h;
   assign te_cm03h = te_q_cm03h;
+  assign tt_cm03h = tt_q_cm03h;
 
   // ---- the walker's read, staged -------------------------------------------
   logic wl_cm02h;                            // it loads now: the walker first
@@ -448,6 +464,7 @@ module miu_pass #(
         cb_q_cm02h[k*BW +: BW] <= lw_cm02h[k] ? wa_q_cm02h[BW-1:0] : hpa_cm02h[BW-1:0];
         cf_q_cm02h[k*FW +: FW] <= lw_cm02h[k] ? wf_q_cm02h : hpf_cm02h;
         ck_q_cm02h[k*KW +: KW] <= lw_cm02h[k] ? KWALK : hk_cm02h;
+        ct_q_cm02h[k*TW +: TW] <= lw_cm02h[k] ? '0 : ht_cm02h;
         ce_q_cm02h[k*EW +: EW] <= lw_cm02h[k] ? '0 : he_cm02h;
       end
     end
@@ -456,6 +473,7 @@ module miu_pass #(
   assign ca_cm02h = ca_q_cm02h;
   assign cf_cm02h = cf_q_cm02h;
   assign ck_cm02h = ck_q_cm02h;
+  assign ct_cm02h = ct_q_cm02h;
   assign ce_cm02h = ce_q_cm02h;
 
   // ---- assertions ------------------------------------------------------------

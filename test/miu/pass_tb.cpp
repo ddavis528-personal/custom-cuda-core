@@ -16,8 +16,8 @@
 // used at random). A value model mirrors the module cycle by cycle, its age
 // order from allocation sequence numbers (not the RTL's pair bits), and
 // every cycle the bench checks the pick (pk, pe), the VPN sent a cycle on,
-// a miss's return (tx, te), wb, and every valid candidate's PA line, fold,
-// kind and entry. End to end, every pick ends in a miss or a taken
+// a miss's return (tx, te, tt), wb, and every valid candidate's PA line, fold,
+// kind, tag and entry. End to end, every pick ends in a miss or a taken
 // candidate, and the bench must see each class, the room run out, the walker
 // wait for room, a candidate held by its slot's first pass and by its
 // bank's gate, two loads in a cycle, and a TLB queue of NS.
@@ -45,7 +45,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kNE = 40, kNB = 8, kFW = 4, kOW = 9, kKW = 3, kWalk = 7;
+constexpr unsigned kNS = 4, kNE = 40, kNB = 8, kFW = 4, kOW = 9, kKW = 3, kWalk = 7, kTW = 8;
 constexpr unsigned kVW = 32, kAW = kVW + kOW, kLW = 32 + kOW, kEW = 6;
 
 int g_argc;
@@ -70,6 +70,7 @@ struct In {
   uint64_t rg = 0, rf = 0, rd = 0;
   uint64_t va[kNE] = {};
   unsigned kd[kNE] = {};
+  unsigned tg[kNE] = {};         // the pass tag {record, L} (slice 2)
   bool wv = false;
   uint64_t wpa = 0;
   unsigned wf = 0;
@@ -79,7 +80,7 @@ struct In {
   unsigned own = 0, ge1 = 0, ge2 = 0, used = 0;
 };
 
-struct Q { unsigned e = 0, k = 0, off = 0; };
+struct Q { unsigned e = 0, k = 0, off = 0, t = 0; };
 
 struct Model {
   unsigned mvq = 0;
@@ -92,13 +93,13 @@ struct Model {
   bool pgq = false;
   std::deque<Q> q;
   bool tx = false;
-  unsigned te = 0;
+  unsigned te = 0, tt = 0;
   bool ws = false;
   uint64_t wa = 0;
   unsigned wf = 0;
   bool cv[kNS] = {};
   uint64_t ca[kNS] = {};
-  unsigned cf[kNS] = {}, ck[kNS] = {}, ce[kNS] = {};
+  unsigned cf[kNS] = {}, ck[kNS] = {}, ce[kNS] = {}, ct[kNS] = {};
 };
 
 unsigned lofold(unsigned off) {   // PA[15:TL] at 512 sets: TL = 16, none
@@ -158,6 +159,7 @@ struct Bench {
     for (unsigned e = 0; e < kNE; ++e) {
       setb(dut->va_cm01h, e * kAW, kAW, in.va[e]);
       setb(dut->kd_cm01h, e * kKW, kKW, in.kd[e]);
+      setb(dut->tg_cm01h, e * kTW, kTW, in.tg[e]);
     }
     dut->wv_cm00h = in.wv;
     dut->wpa_cm01h = in.wpa;
@@ -229,7 +231,7 @@ struct Bench {
     // A cycle after the pick: its VPN, and its place in the queue at the TLB.
     if (o.pv) {
       n.vq = uint32_t(in.va[o.pk] >> kOW);
-      n.q.push_back({o.pe, in.kd[o.pk], unsigned(in.va[o.pk] & ((1u << kOW) - 1))});
+      n.q.push_back({o.pe, in.kd[o.pk], unsigned(in.va[o.pk] & ((1u << kOW) - 1)), in.tg[o.pk]});
     }
     if (o.ni || o.pgq) n.pgq = in.pg;
     const Q head = o.q.empty() ? Q{} : o.q.front();
@@ -240,6 +242,7 @@ struct Bench {
     if (o.pgq || o.tx) {
       n.tx = o.pgq && !in.ph;
       n.te = head.e;
+      n.tt = head.t;
     }
     cov_tx += o.pgq && !in.ph;
     // The walker's read: staged, loaded while there is room.
@@ -266,13 +269,14 @@ struct Bench {
       cov_take += tk;
       n.cv[k] = int(k) == lw || int(k) == lr || (o.cv[k] && !tk);
       if (int(k) == lw) {
-        n.ca[k] = o.wa; n.cf[k] = o.wf; n.ck[k] = kWalk; n.ce[k] = 0;
+        n.ca[k] = o.wa; n.cf[k] = o.wf; n.ck[k] = kWalk; n.ce[k] = 0; n.ct[k] = 0;
         ++cov_walk;
       } else if (int(k) == lr) {
         n.ca[k] = (uint64_t(in.pp) << kOW) | head.off;
         n.cf[k] = in.pf ^ lofold(head.off);
         n.ck[k] = head.k;
         n.ce[k] = head.e;
+        n.ct[k] = head.t;
       }
     }
     return n;
@@ -281,7 +285,7 @@ struct Bench {
     ++checked;
     bool ok = bool(dut->pv_cm02h) == m.pv && bool(dut->pk_cm02h) == m.pv &&
               (!m.pv || dut->pe_cm02h == m.pe) && bool(dut->tx_cm03h) == m.tx &&
-              (!m.tx || dut->te_cm03h == m.te) && bool(dut->wb_cm02h) == m.ws;
+              (!m.tx || (dut->te_cm03h == m.te && dut->tt_cm03h == m.tt)) && bool(dut->wb_cm02h) == m.ws;
     if (vq_due) ok = ok && dut->vq_cm03h == m.vq;
     for (unsigned k = 0; k < kNS; ++k) {
       ++checked;
@@ -290,6 +294,7 @@ struct Bench {
       ok = ok && getb(dut->ca_cm02h, k * kLW, kLW) == m.ca[k] &&
            unsigned(getb(&dut->cf_cm02h, k * kFW, kFW)) == m.cf[k] &&
            unsigned(dut->ck_cm02h >> (k * kKW) & 7) == m.ck[k] &&
+           unsigned(getb(&dut->ct_cm02h, k * kTW, kTW)) == m.ct[k] &&
            unsigned(getb(&dut->ce_cm02h, k * kEW, kEW)) == m.ce[k];
     }
     if (!ok && ++fails <= 20)
@@ -313,7 +318,7 @@ struct Ent {
   unsigned cls = 0;      // 0 none, 1 fired drain, 2 fill or later pass, 3 drain
   unsigned out = 0;      // lookups in flight: picked, not yet missed or taken
   uint64_t va = 0;
-  unsigned kd = 0;
+  unsigned kd = 0, tg = 0;
 };
 
 uint32_t ppnOf(uint32_t vpn) { return vpn * 2654435761u ^ 0x5a5a; }
@@ -372,11 +377,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
         x.cls = 1 + g.below(3);
         x.va = (uint64_t(0x100 + g.below(64)) << kOW) | g.below(1u << kOW);
         x.kd = g.below(kWalk);
+        x.tg = g.below(1u << kTW);
       } else if (!x.cls && !x.out && g.pct(2)) {
         x.live = false;
       }
       in.va[e] = x.va;
       in.kd[e] = x.kd;
+      in.tg[e] = x.tg;
       if (x.cls == 1) in.rg |= uint64_t(1) << e;
       if (x.cls == 2) in.rf |= uint64_t(1) << e;
       if (x.cls == 3) in.rd |= uint64_t(1) << e;

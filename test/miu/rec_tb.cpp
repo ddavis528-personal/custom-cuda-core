@@ -77,11 +77,14 @@ struct In {
 struct Model {
   unsigned cnt = kNR, rge = (1u << kNS) - 1;
   int tg[kNS] = {-1, -1, -1, -1};
+  unsigned rrq = 0;               // returns, flopped (counted a cycle late)
   unsigned ar[kNS] = {};
   bool arv = false;               // ar written last cycle
   unsigned fv1 = 0, fv2 = 0, bv1 = 0, bv2 = 0, qv1 = 0, qv2 = 0;
   unsigned ft[kNF] = {}, bt[kNB] = {}, qt[kNQ] = {};
   bool al[kNR] = {}, ru[kNR] = {}, pm[kNR] = {}, frq[kNR] = {};
+  bool nxv[kNR] = {}, nxa[kNR] = {};   // stage A found the next request (B loads it)
+  unsigned nxn[kNR] = {};
   unsigned ent[kNR] = {};
   uint32_t act[kNR] = {}, snt[kNR] = {}, bk[kNR] = {};
   uint64_t vl[kNR][kNL] = {};
@@ -89,9 +92,6 @@ struct Model {
   uint64_t rq[kNR] = {};
   unsigned rl[kNR] = {};
   uint64_t rf = 0;
-  uint64_t va[kNE] = {};
-  unsigned rt[kNE] = {};
-  bool vav[kNE] = {};             // va and rt written since the reset
   uint32_t qm[kNQ] = {};
   bool qmv[kNQ] = {};
   unsigned dn = 0;
@@ -177,7 +177,8 @@ struct Bench {
     Model n = o;
     unsigned frq = 0;
     for (unsigned r = 0; r < kNR; ++r) frq |= unsigned(o.frq[r]) << r;
-    n.cnt = o.cnt - pop(in.rq) + pop(in.rr) + pop(frq);
+    n.cnt = o.cnt - pop(in.rq) + pop(o.rrq) + pop(frq);
+    n.rrq = in.rr;
     n.rge = 0;
     for (unsigned k = 0; k < kNS; ++k) n.rge |= unsigned(n.cnt >= k + 1) << k;
     unsigned an = 0, al = 0;
@@ -185,7 +186,11 @@ struct Bench {
       if ((in.av >> k & 1) && o.tg[k] >= 0) an |= 1u << o.tg[k];
     for (unsigned r = 0; r < kNR; ++r) al |= unsigned(o.al[r]) << r;
     const unsigned ald = (al & ~frq) | an;
-    unsigned fr = ~ald & ((1u << kNR) - 1);
+    // The free set from flops only: last cycle's targets are out whether or not they left.
+    unsigned tgs = 0;
+    for (unsigned k = 0; k < kNS; ++k)
+      if (o.tg[k] >= 0) tgs |= 1u << o.tg[k];
+    unsigned fr = ~(al & ~frq) & ~tgs & ((1u << kNR) - 1);
     for (unsigned k = 0; k < kNS; ++k) {
       n.tg[k] = -1;
       if (in.rq >> k & 1) {
@@ -236,13 +241,13 @@ struct Bench {
         if (f && live && ctl != "nofail") fk[r] |= 1u << l;
         if (b && live) bkm[r] |= 1u << l;
       }
-      ldrq[r] = o.pm[r] || (o.al[r] && !o.ru[r] && un);
+      ldrq[r] = o.pm[r] || (o.al[r] && !o.ru[r] && un && !o.nxv[r]);
     }
     for (unsigned r = 0; r < kNR; ++r) {
       n.al[r] = ald >> r & 1;
       n.pm[r] = pn[r];
       n.frq[r] = in.fr >> r & 1;
-      n.ru[r] = (pn[r] || o.frq[r]) ? false : ldrq[r] ? na[r] : o.ru[r];
+      n.ru[r] = (pn[r] || o.frq[r]) ? false : o.nxv[r] ? o.nxa[r] : o.ru[r];
       // A2's write.
       for (unsigned k = 0; k < kNS; ++k)
         if (o.tg[k] == int(r)) {
@@ -262,20 +267,23 @@ struct Bench {
         for (unsigned l = 0; l < kNL; ++l)
           if (mp >> l & 1) n.ld[r][l] = o.rl[r];
       }
+      n.nxv[r] = ldrq[r] && !o.frq[r];
       if (ldrq[r]) {
-        n.rq[r] = nl[r];
-        n.rl[r] = nn[r];
+        n.nxa[r] = na[r];
+        n.nxn[r] = nn[r];
+      }
+      if (o.nxv[r]) {
+        n.rq[r] = o.nxa[r] ? o.vl[r][o.nxn[r]] : 0;
+        n.rl[r] = o.nxa[r] ? o.nxn[r] : 0;
       }
     }
+    // rf: the request up next before any pick, then the pick's entry killed.
     n.rf = 0;
-    for (unsigned r = 0; r < kNR; ++r)
-      if (o.al[r] && n.ru[r]) n.rf |= uint64_t(1) << o.ent[r];
-    for (unsigned r = 0; r < kNR; ++r)
-      if (ldrq[r]) {
-        n.va[o.ent[r]] = nl[r];
-        n.rt[o.ent[r]] = r << kLW | nn[r];
-        n.vav[o.ent[r]] = true;
-      }
+    for (unsigned r = 0; r < kNR; ++r) {
+      const bool run = o.frq[r] ? false : o.nxv[r] ? o.nxa[r] : o.ru[r];
+      if (o.al[r] && run) n.rf |= uint64_t(1) << o.ent[r];
+    }
+    if (in.pk) n.rf &= ~(uint64_t(1) << in.pe);
     for (unsigned j = 0; j < kNQ; ++j)
       if (o.qv2 >> j & 1) {
         const unsigned r = o.qt[j] >> kLW, L = o.qt[j] & (kNL - 1);
@@ -306,10 +314,11 @@ struct Bench {
     if (m.arv)
       for (unsigned k = 0; k < kNS; ++k) cmp("ar", k, getb(&dut->ar_cm02h, k * kRW, kRW), m.ar[k]);
     cmp("rf", 0, dut->rf_cm02h, m.rf);
-    for (unsigned e = 0; e < kNE; ++e)
-      if (m.vav[e]) {
-        cmp("va", e, getb(dut->va_cm02h, e * kAW, kAW), m.va[e]);
-        cmp("rt", e, getb(dut->rt_cm02h, e * kTW, kTW), m.rt[e]);
+    // va and rt: the allocated record's request, read where rf is up.
+    for (unsigned r = 0; r < kNR; ++r)
+      if (m.al[r] && (m.rf >> m.ent[r] & 1)) {
+        cmp("va", m.ent[r], getb(dut->va_cm02h, m.ent[r] * kAW, kAW), m.rq[r]);
+        cmp("rt", m.ent[r], getb(dut->rt_cm02h, m.ent[r] * kTW, kTW), r << kLW | m.rl[r]);
       }
     for (unsigned j = 0; j < kNQ; ++j)
       if (m.qmv[j]) cmp("qm", j, getb(dut->qm_cm03h, j * kNL, kNL), m.qm[j]);
