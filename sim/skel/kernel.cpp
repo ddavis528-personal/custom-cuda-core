@@ -1507,6 +1507,10 @@ private:
       Bits m = msgOf(c.cmpl_hint);
       put(m, c.cmpl_hint, "rs_idx", j.rs_idx);
       put(m, c.cmpl_hint, "rob_tag", k_.brk == "hint-wrong-tag" ? j.tag ^ 1u : j.tag);
+      // safe requires no_hit (schema payload_rules; MA rev 268, TI-629): the
+      // stub sets neither. The control --break safe-on-refill sets safe on
+      // this refill hint, no_hit clear, which the bank's payload_rule refuses.
+      if (k_.brk == "safe-on-refill") put(m, c.cmpl_hint, "safe", 1);
       hints_.push_back({h, {ms, m, j.tid}});
       ++resv_[{c.cmpl_hint, ms}];
       ++resv_[{c.miu_ooe, ms}];

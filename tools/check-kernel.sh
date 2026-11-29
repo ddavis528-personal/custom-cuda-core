@@ -158,6 +158,8 @@
 #   a notice's partner follows on its slot  late-refill, notice-wrong-id,
 #     exactly its lead later, same keys        late-cmpl, hint-wrong-tag
 #     (OA-23, TI-23)                           (vadd): the bank's notice check
+#   a hint's safe requires its no_hit       safe-on-refill (vadd): the bank's
+#     (MA rev 268, TI-629)                     payload_rule
 #   a completion echoes its memop's RS      rs-echo (vadd): OOE refuses
 #     entry (OA-23)                            every completion
 #   a done echoes its issue's ROB row       done-row (vadd): OOE refuses
@@ -2298,6 +2300,18 @@ for spec in late-refill:dcu_miu_fill_ntc:on_time notice-wrong-id:dcu_miu_fill_nt
     bad "--break $brk" "no $prop on $chan: $(grep '^KERNEL' "$B/kernel_$brk.log")"
   fi
 done
+# A declared payload rule (schema payload_rules; MA rev 268, TI-629): the
+# hint's safe requires its no_hit, and the bank's payload_rule holds every
+# message to it. vadd's three refill hints carry no_hit 0; --break
+# safe-on-refill sets safe on them, and each must be caught.
+env $NOTICE_ON "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break safe-on-refill >"$B/kernel_safe-on-refill.log" 2>&1
+n=$(grep -c "u_miu_ooe_cmpl_hint_s[0-9]*\.g_payload_rule_as" "$B/kernel_safe-on-refill.log")
+v=$(field "$B/kernel_safe-on-refill.log" violations)
+if [ "$n" -gt 0 ] && [ "${v:-0}" -gt 0 ]; then
+  say "--break safe-on-refill: miu_ooe_cmpl_hint payload_rule" "PASS ($n; violations=$v)"
+else
+  bad "--break safe-on-refill" "no payload_rule on miu_ooe_cmpl_hint: $(grep '^KERNEL' "$B/kernel_safe-on-refill.log")"
+fi
 # The swap (TI-24; Daniel, 2026-10-21): RAU demotes a warp whose head load
 # is outstanding past CCV_DEMOTION_THRESHOLD_MLC (CCV_RAU_DEMOTE=mlc, OOE's
 # trigger), parks it in PCA, and restores it into the next free tier-1
