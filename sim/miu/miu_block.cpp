@@ -63,7 +63,7 @@ public:
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
-                          "rec_passes_9_up", "safe_sent", "safe_yield", "discard_spares_safe"}) {
+                          "rec_passes_9_up", "rec_dup_drop", "safe_sent", "safe_yield", "discard_spares_safe"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -127,8 +127,9 @@ private:
     bool rec = false;
     unsigned dsent = 0, npass = 0;   ///< lines whose data has gone; requests made
     uint64_t last_data = 0;          ///< the cycle of its last pass's data
-    uint64_t last_req = 0;           ///< a record's last line request (CCV_MIU_REC_REQ_GAP)
+    uint64_t last_req = 0;           ///< a record's last line request
     bool any_req = false;
+    unsigned last_idx = 0;           ///< the line that request asked
     bool cmpl_sent = false;          ///< control data-after: completed ahead of its last pass
     /// MA-4's eligibility lost from the address alone (lane group, page,
     /// bank): never an L1 hit, and MIU says so early with a no-hit (AR 356).
@@ -2082,13 +2083,35 @@ private:
     const char *v = std::getenv("CCV_MIU_BREAK");
     return v && std::strcmp(v, n) == 0;
   }
-  /// A record's request gap (MA rev 264 (a)): miu_rec asks a line every
-  /// third cycle at best; CCV_MIU_REC_REQ_GAP (model-only) prices others.
-  const uint64_t rec_gap_ = [] {
-    const char *v = std::getenv("CCV_MIU_REC_REQ_GAP");
-    const long n = v ? std::atol(v) : 3;
-    return uint64_t(n >= 1 ? n : 3);
-  }();
+  /// miu_rec's two stages (MA rev 270, withdrawing rev 264 (a)'s gap of
+  /// 3): stage 1 picks the lowest lane not sent and not the one-hot leader
+  /// still in stage 2 (flops only); stage 2 sends one line a cycle. The pick
+  /// made in the cycle a line is sent excludes that line's leader but not its
+  /// other lanes, so when its lowest lane left is one of them, the next
+  /// cycle's pick is a duplicate, dropped at the pick as a no-op
+  /// (rec_dup_drop). CCV_MIU_REC_DUP=0 (model-only) prices it without.
+  const bool rec_dup_ = !envIs("CCV_MIU_REC_DUP", "0");
+  static bool envIs(const char *n, const char *v) {
+    const char *e = std::getenv(n);
+    return e && std::strcmp(e, v) == 0;
+  }
+  /// Whether the record's pick for this cycle, made last cycle as line
+  /// last_idx was sent, is a duplicate of that line.
+  bool recDup(const Job &j) const {
+    const uint64_t L = j.lines[j.last_idx].line;
+    bool leader = true;
+    for (unsigned l = 0; l != kLanes; ++l) {
+      if (!(j.active >> l & 1u)) continue;
+      const uint64_t line = keyOf(j, l);
+      if (line == L) {
+        if (leader) { leader = false; continue; }   // its leader, in stage 2
+        return true;                                // its next lane: a duplicate
+      }
+      for (const LineReq &lr : j.lines)
+        if (lr.line == line && !lr.sent) return false;   // the pick, another line
+    }
+    return false;
+  }
   std::set<unsigned> first_ids_;   ///< req_ids a first pass took (cleared when the id is reused)
   std::set<unsigned> rec_drop_;    ///< a record's first-pass lookups: their answers are dropped
   bool recOk(const Job &j) const {
@@ -2445,6 +2468,7 @@ private:
         ++job_.npass;
         job_.last_req = now_;
         job_.any_req = true;
+        job_.last_idx = idx;
       }
       ++job_.next;
       used |= 1u << s;
@@ -2596,9 +2620,14 @@ private:
       // sends its lines from the same flops, never a cycle ahead of the
       // first pass it lost (MI-31 trace; MA rev 199 (3)).
       if (j.first || j.next == j.lines.size() || now_ < j.h + 1) continue;
-      // A record asks one line at a time, every rec_gap_ cycles at best
-      // (miu_rec: MA rev 264 (a), MI-61).
-      if (j.rec && j.any_req && now_ < j.last_req + rec_gap_) continue;
+      // A record asks one line a cycle at best, and none in a cycle whose
+      // pick is a duplicate of the line sent the cycle before (miu_rec:
+      // MA rev 270, MI-64).
+      if (j.rec && j.any_req && j.last_req == now_) continue;
+      if (j.rec && rec_dup_ && j.any_req && j.last_req + 1 == now_ && recDup(j)) {
+        pbin("rec_dup_drop");
+        continue;
+      }
       for (unsigned idx = 0; idx != j.lines.size(); ++idx) {
         if (j.lines[idx].sent || banks.count(bankOf(j.lines[idx].line))) continue;
         if (j.rec && j.any_req && j.last_req == now_) break;
