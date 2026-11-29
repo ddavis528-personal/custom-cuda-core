@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 444, OA 521, IS 201, CP 160, OI 439, RA 164, RI 102,
-MA 254, DA 136, MI 82, DI 115, TI 621.
+MA 261, DA 136, MI 83, DI 115, TI 621. (AR 445, OA 528.)
 
 ## Now
 
@@ -58,23 +58,21 @@ MA 254, DA 136, MI 82, DI 115, TI 621.
   MA-40 and MA-44 are closed in the opens table. MI still owes the slice
   alignment reports for MA-39, MA-41 and MA-42 (if any is over 0.2%, MA
   revisits).
-- MA-30 grid sent to AR (MA rev 253): keep R4; R2 out; hit 7 is a ~1.5% lever;
-  256 sets matches 512. AR 439 asked R3 vs R4 on seeds 2/3 and S1: S1 done
-  (R3 -0.01%, hit7 -1.15%, all 67 clean), seeds in scratchpad/g4 runs5.sh
-  (waiter b6uyb06wq for ALLDONE in runs5.out; res/R3s2.*, R4s3.*...).
-- MI-59 answered (MA rev 254, spec rev 261): miu_kind_pkg taken as is.
-- PF-55 (task #18) in scratchpad/g5, stream at TB latency 1000. Bounds in
-  series: MIU records 8 (1.0 B/c); OOE RS_MIU 15 (1.85); RS_RCU 30 (~34
-  lines, 3.9); then 40 lines (4.8 B/c) even with the stub and 160 records,
-  likely ROB 32 x 4 tier-1 warps. build5.sh (ROB 64/128) in build5.out.
-  Then write the costing row (options 1/2/3 with these bounds and area) to
-  AR 437, notify AR, OA, TI.
+- AR 439 closed by MA rev 261: way-pred 3 bits (R3 a wash with R4 over seeds,
+  -4,096 flops). MA-46 asks TI for CCV_DCU_WAYPRED_BITS=3; after it lands,
+  update the DCU tab's fold-table figures and close MA-46.
+- MI-59 (rev 254) and MI-60 (rev 255) answered; MI aligns the model to slice 2.
+- PF-55 priced (MA rev 256): bounds records 8 / RS_MIU 15 / RS_RCU 30 / ROB
+  32x4 (40 lines) / ~52 (rename?). AR 440: (3) as a param; records go 15 when
+  Daniel adopts (rev 257). OA 527/528: 'safe' hint kind costed (~60 flops,
+  revs 259-260) for loads leaving the window. All wait on Daniel. RH reruns
+  the method for OA 526 (sent it the scripts).
 
 ## Open work, most urgent first
 
 0. MA-45 / PF-55 costing (above). Slice change only after Daniel decides
    (AR 438).
-1. AR 439 tables to AR (above).
+1. MA-46 landing (above).
 2. Push handoff commits through gate-push.
 3. Rule on MI's MA-39/41/42 alignment reports as they arrive.
 4. TI-614: check DCU read paths against the scan-mux level on macro reads
