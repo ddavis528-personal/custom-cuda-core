@@ -489,14 +489,14 @@ private:
         // when its slot has no free credit or its load is no longer
         // outstanding (a no-hit on anything else is a protocol error).
         bool refill = false, live = false;
-        for (const Hint &h : hints_) refill = refill || (!h.no_hit && h.at == now_ && h.q.slot == it->q.slot);
+        for (const Hint &h : hints_) refill = refill || (!h.no_hit && !h.safe && h.at == now_ && h.q.slot == it->q.slot);
         for (const Job &j : jobs_) live = live || (!j.store && j.tag == it->tag);
         // Or still waiting at A2 (lost_), not yet started.
         live = live || lost_.count(it->tag);
         if (refill || !live || !free(c.cmpl_hint, it->q.slot)) {
           k_.hit("l1_nohit_drop");
         } else {
-          send(c.cmpl_hint, it->q.slot, it->q.msg, it->q.tid);
+          sendHint(it->q);
           sent_hint_.insert(it->q.slot);
           k_.hit("l1_nohit");
         }
@@ -507,7 +507,7 @@ private:
         k_.fail("miu: the hint promised on slot %u at cycle %llu has no credit",
                 it->q.slot, (unsigned long long)now_);
       else
-        send(c.cmpl_hint, it->q.slot, it->q.msg, it->q.tid);
+        sendHint(it->q);
       sent_hint_.insert(it->q.slot);
       --resv_[{c.cmpl_hint, it->q.slot}];
       k_.hit("cmpl_hint");
@@ -2122,8 +2122,20 @@ private:
     Bits m = msgOf(ch().cmpl_hint);
     put(m, ch().cmpl_hint, "rs_idx", j.rs_idx);
     put(m, ch().cmpl_hint, "rob_tag", robOf(j.tag));
+    // The beat rides a no_hit (MA rev 268): {no_hit 1, safe 1} promises
+    // no completion. safe-on-refill sends it bare, which sendHint catches.
+    if (!ctl("safe-on-refill")) put(m, ch().cmpl_hint, "no_hit", 1);
     if (safe_field_) put(m, ch().cmpl_hint, "safe", 1);
     hints_.push_back({now_ + 1, {j.memop_slot, m, j.tid}, false, j.tag, true});
+  }
+  /// Every cmpl_hint MIU sends: safe=1 requires no_hit=1 (MA rev 268;
+  /// control safe-on-refill).
+  void sendHint(const Q &q) {
+    const Ch &c = ch();
+    if (safe_field_ && get(q.msg, c.cmpl_hint, "safe") && !get(q.msg, c.cmpl_hint, "no_hit"))
+      k_.fail("miu: rob tag %u (RS row %u): a cmpl_hint with safe set and no_hit clear (MA rev 268)",
+              unsigned(get(q.msg, c.cmpl_hint, "rob_tag")), unsigned(get(q.msg, c.cmpl_hint, "rs_idx")));
+    send(c.cmpl_hint, q.slot, q.msg, q.tid);
   }
   /// This cycle's safe beats, after every refill hint and no_hit has gone.
   void safeBeats() {
@@ -2138,7 +2150,7 @@ private:
         ++it;
         continue;
       }
-      if (safe_field_) send(c.cmpl_hint, it->q.slot, it->q.msg, it->q.tid);
+      if (safe_field_) sendHint(it->q);
       safe_.insert(it->tag);
       pbin("safe_sent");
       it = hints_.erase(it);
