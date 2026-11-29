@@ -43,9 +43,13 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   tags _cmNNh; RST-1; CG-5; (* keep *) output copies; payload no-flop end: compute both, mux last.
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
-## Register bookmarks (sweep of Sat 11-28)
-AR 437, OA 533, IS 201, TI 626, OI 462, CP 160, RA 164, RI 101, MA 270, MI 87, DI 115, DA 136,
+## Register bookmarks (sweep of Sun 11-29)
+AR 447, OA 536, IS 201, TI 632, OI 467, CP 160, RA 168, RI 105, MA 275, MI 90, DI 116, DA 136,
 Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 11 ponged ok.
+- Sweep 11-29: 11 branches merged over 793504a5 (miu_rec lint fix; d91f8b75's gate was red on
+  lint only, CCV-L04 reads `<=` in a for bound, CCV-L23 stage tags). DI's ccr-5e4d6c70 conflicted
+  on rtl/cg-waivers.json: union by hand (DI's dcu_btag pair + TI's cr_cnt), merge 30c1f2d0 via
+  scratchpad/sm.sh (sweep-merge with that blob preset). Full gate on it in flight.
 - Sweep 11-28: 10 branches merged (0c9dd8f6), full gate PASS, pushed.
 - Sweep merges: use tools/sweep-merge.sh (TI-605: the one procedure; virtual base, history-only
   resolution, signs the merge). scratchpad/sweep2.sh is retired.
@@ -58,15 +62,17 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   AR 419: time the 160-id free pick against 25 NGD (free-list FIFO is flat); over -> split by bank (20/bank).
 
 ## Open work, most urgent first
-A. miu_rec request rule (MA rev 270, answering MI-64 (5)): gap 3 withdrawn (S1 +2.68%, all gather).
-   Built as two stages, one line a cycle, a duplicate pick dropped (bin rec_dup_drop;
-   CCV_MIU_REC_DUP=0 prices without): mi-pathA 38a42346 (worktree /home/user/mi-pa), ungated.
-   Report S1, cm32priv, cm128priv, rec_dup_drop to MA (row MI-65): within 0.2% of 1,679 on S1 it
-   is taken, else line classes at A2. Measure in /home/user/mi-st (local test tree = TI-safe +
-   MI model + stub; never push it). Recipe: CCV_FET_PERFECT=1 CCV_MLC_WARM=1 CCV_DCU_SETS=128
-   CCV_DCU_WAYS=8 CCV_MIU_IMPL=model; S1 = sum of sweep.sh's 10 kernels' cycles; benches via
-   CCV_ORACLE_DIR=build/bench-oracle tools/gen-oracle.sh test/bench/<b>, --cycles 2000000000.
-   Then merge mi-pathA into mi-dev and gate-push.
+A. miu_rec three stages (MA revs 271-272), mi-pathA in /home/user/mi-pa, head 77b72522 (on
+   gate-scratch/MI, ungated). Built and measured: NGD 24.3 flop-flop (nx 24.3, eqn 24.1, dn 24.1);
+   CG 316 outside vs 318 allowed (298 ungated + two idle-failing nx/hn groups of 9): 2 flops of
+   headroom, so add no ungated flop. nx = 5-bit lane + 4-bit hash from S1's priority tree (no
+   prefix); rf = al&(vnv_d|!sel&rqv_d), rm = al&(na_d|!sel&vnv_d&rqv_d); rge by one-hot spend
+   count; ft_q keep + ftl_q (fel). ABC strashes all comb logic: keep on comb nets does nothing;
+   area recovery stretches paths to the ABC-critical one (trace with NOFO=1 in ngdtrace.py).
+   Benches PASS, controls fail. MI-67 (MI tab rev 90) asks MA for budgets: miu_pass rm_cm01h
+   arrival 0.0; miu_rec rq_cm00h arrival <=12.7 (in-flop 12.3, default 13 -> 25.3, NGD-3).
+   Gate is red on those two until MA writes them. Then: merge mi-pathA into mi-dev (never the
+   copied rtl/generated, sim/generated), gate-push, gate-wait.
 B. Path A (OA 528, OI-260, MA revs 265-268): pushed 6e31df32. Safe beat = cmpl_hint {no_hit 1,
    safe 1} at record creation + 1, yielding to refill hint/no_hit; on when the schema has the
    field (TI-safe), CCV_MIU_SAFE=0 off; without it CCV_MIU_SAFE=1 marks with no beat. Controls via
