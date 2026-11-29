@@ -80,6 +80,10 @@ background `while pgrep` wait.
   is ONE --skip=a,b list). OI's 02ac5c15 (OI-278) fixes the decrx controls.
   DI's bctl conflict: DI merged it itself (DI-80). MI-68: miu_rec peak 2807 MiB
   = check-cg's verilator harness build; put in heavy-units reason.
+- DI-82/TI-649: check-cg's main process OOM (5.5 GB) in DI's full gates.
+  ti-r75 d61d617b trims ~10% (packed traces, slim cells). Next: per-unit
+  reset_tree data at measure time, then free u.nl.cells (connection lists are
+  most of the 52 MiB a unit retains). Waiting on DI's cgroup limit + CCV_JOBS.
 - Next after it: ti-r75 bundle (task 105): merge landed tip, RI 0be9dcb2
   (gate-scratch/RI), MI tip + MI-64 model lines (break names, safe bins,
   gather@CCV_MIU_DCU_IDS=16 hit_under_miss >= 2 both MIUs), links.json
