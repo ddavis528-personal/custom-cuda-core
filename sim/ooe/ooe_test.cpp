@@ -5475,8 +5475,8 @@ void testLraConsumerTrigger() {
 /// without the reserves. The loads' old names are the zero name unless
 /// `pre` writes r8 and r10 first: then the head's retire frees a unit,
 /// which repays the reserve it used.
-struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0, inelig_mask = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
-struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false, narrow = false, narrow_forced = false, masked = false, masked_forced = false; };
+struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0, inelig_mask = 0, nameless = 0, issue_named = 0, nameless_hit = 0, lat_sum = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
+struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false, narrow = false, narrow_forced = false, masked = false, masked_forced = false; unsigned mode = 1; bool tail = false, overdraw = false; };
 LateRun lateRun(LateArgs g) {
   auto prog = [&] {
     std::vector<Op> p;
@@ -5494,6 +5494,9 @@ LateRun lateRun(LateArgs g) {
     if (g.masked) ld.mask = 0x0000ffffu;   // RA-170: half the lanes inactive, a copy half
     p.push_back(ld);
     if (g.two) { ld.dst = 10; p.push_back(ld); }
+    // OA 546: a load on the head load's data issues after the lanes behind
+    // it have renamed into the budget, so no unit is free at its issue.
+    if (g.tail) { Op t; t.k = kLoad; t.dst = 7; t.src[0] = 8; t.nsrc = 1; p.push_back(t); }
     const unsigned dsts[6] = {9, 11, 12, 13, 14, 15};
     for (unsigned k = 0; k != 48; ++k) {
       Op u; u.k = kLane; u.dst = dsts[k % 6]; u.src[0] = 1; u.nsrc = 1; p.push_back(u);
@@ -5525,7 +5528,7 @@ LateRun lateRun(LateArgs g) {
     }
   }
   LateRun r;
-  c.late_names = 1;
+  c.late_names = g.mode;
   c.name_budget = r.budget = peak - 4 * ((g.two ? 2 : 1) + 5);
   c.late_reserve = g.reserve;
   c.inject_late_nonhead_reserve = g.nonhead;
@@ -5534,6 +5537,7 @@ LateRun lateRun(LateArgs g) {
   c.inject_late_zero_old = g.zold_forced;
   c.inject_late_narrow_old = g.narrow_forced;
   c.inject_late_masked = g.masked_forced;
+  c.inject_late_issue_overdraw = g.overdraw;
   c.late_watchdog = 1500;
   Env e(c);
   setup(e);
@@ -5547,6 +5551,10 @@ LateRun lateRun(LateArgs g) {
   r.late = n["late.rename"];
   r.inelig = n["late.ineligible_old"];
   r.inelig_mask = n["late.ineligible_mask"];
+  r.nameless = n["late.nameless"];
+  r.issue_named = n["late.issue_named"];
+  r.nameless_hit = n["late.nameless_hit"];
+  r.lat_sum = n["late.nameless_lat_sum"];
   for (const std::string &x : e.errors) {
     if (x.find("late-deadlock") != std::string::npos) r.watchdog = true;
     else { ++r.errs; if (r.first.empty()) r.first = x; }
@@ -5577,6 +5585,29 @@ void testLateNames() {
   g_test = "OA 532 N-b: a younger fill stalls until it heads (reserve 2)";
   const LateRun b = lateRun({true, 2});
   EXPECT(ok(b) && b.reserve >= 2 && b.stalled >= 1 && b.stall > 0 && b.capped == 0, "%s", show(b));
+  // OA 546 (MA rev 286), mode 3: late at rename, named at the issue to MIU
+  // if a unit is free then, else nameless, its data held for the late pass.
+  {
+    LateArgs g3; g3.two = true; g3.reserve = 2; g3.mode = 3;
+    const LateRun m3 = lateRun(g3);
+    g_test = "OA 546 N-b: a load issuing with units free is named at issue";
+    EXPECT(ok(m3) && m3.late >= 8 && m3.issue_named == m3.late && m3.nameless == 0, "%s; late %llu issue_named %llu nameless %llu",
+           show(m3), (unsigned long long)m3.late, (unsigned long long)m3.issue_named, (unsigned long long)m3.nameless);
+    LateArgs g4; g4.reserve = 2; g4.mode = 3; g4.tail = true;
+    const LateRun m4 = lateRun(g4);
+    const unsigned pass = baseConfig().lat_l1_cmpl;
+    g_test = "OA 546 N-b: a load issuing with the budget out goes nameless and pays the late pass";
+    EXPECT(ok(m4) && m4.nameless >= 1 && m4.issue_named >= 1 && m4.issue_named + m4.nameless == m4.late &&
+               m4.lat_sum >= m4.nameless * pass,
+           "%s; late %llu issue_named %llu nameless %llu added %llu (pass %u)", show(m4), (unsigned long long)m4.late,
+           (unsigned long long)m4.issue_named, (unsigned long long)m4.nameless, (unsigned long long)m4.lat_sum, pass);
+    LateArgs g5 = g4; g5.overdraw = true;
+    const LateRun m5 = lateRun(g5);
+    const bool caught = m5.errs > 0 || m5.watchdog;
+    std::printf("  %-24s %s\n", "control late-issue-overdraw", caught ? "caught" : "MISSED");
+    g_test = "OA 546 N-b (control: naming at issue past the budget)";
+    EXPECT(caught, "control late-issue-overdraw must break the budget: %s", show(m5));
+  }
   g_test = "OA 532 N-b: the cap keeps a slot's second load off late at reserve 1";
   const LateRun bc = lateRun({true, 1});
   EXPECT(ok(bc) && bc.capped >= 1, "%s", show(bc));
