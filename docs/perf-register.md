@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | sized (OA 543): N-b about 12-14 B/cycle, nothing reaches 16; MIU records unpriced (AR 445); Daniel to decide |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | sized (OA 543-550): N-b about 12-13 B/cycle; 16 needs D's names (OA 550); records about 19-26k flops (MA rev 285); Daniel to decide |
 
 ## Entries
 
@@ -1880,7 +1880,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   waits for Daniel's ruling. cm128 is still owed. The late pass is
   corrected per MA rev 289 (OA 549). B's figures assumed a flat 16-cycle
   late pass and are conservative; OI re-runs B under fill+2 / name+15,
-  and those figures replace them. RS_MIU is ruled out as
+  and those figures replace them. OA 550: the 128-line bind is names
+  (317 of 320 in use), so 16 B/cycle needs D's names budget. Option C
+  is dropped: about +130k flops, extrapolated, for nothing over RS_RCU
+  192. B's figures are an upper bound until MI's name_kept_partial bin
+  is in. RS_MIU is ruled out as
   the 128 bind (OI-264); OI runs 128 against 160 records at P512
   with N-b (OA 545).
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
