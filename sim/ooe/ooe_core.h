@@ -488,6 +488,17 @@ struct Config {
   unsigned late_reserve = 1;
   /// N-b's deadlock watchdog: a fill held this long is an error.
   unsigned late_watchdog = 5000;
+  /// OA 535 option B's stand-in, the waiting buffer's depth (0: off). A
+  /// plain load outstanding at MIU past demote_mlc_miss frees its RS_MIU
+  /// row and column; every unissued RS entry that waits on it, transitively,
+  /// leaves RS for the buffer, keyed by the names it waits on, and a
+  /// renamed uop reading a buffered name goes there too, taking no RS row.
+  /// At the load's fill (found by rob_tag: MIU only echoes rs_idx) its
+  /// names clear, and the buffer re-inserts, oldest first, each entry no
+  /// buffered name holds, ahead of rename's take. Only a simple entry moves
+  /// (its main entry alone: no copy, atomic or pair); a load whose waiters
+  /// include another stays in RS (optb.blocked). Needs late_names and lra off.
+  unsigned opt_b = 0;
   /// OA 420 (4) / OA 422: ooe_rob_w flops al_n/al_nop on arrival, so an
   /// allocation reaches the entries, and an allocated no-op the head window,
   /// a cycle later. 1 holds a no-op (complete at its allocation) from
@@ -572,6 +583,9 @@ struct Config {
   /// ... and a load goes late past its slot's reserve left (no cap): must
   /// deadlock on the directed test's two late loads per slot.
   bool inject_late_uncapped = false;
+  /// OA 535 B's control: rename never sees a buffered name, so a consumer
+  /// of a parked load enters RS with no producer and issues before the fill.
+  bool inject_optb_unmarked = false;
   /// bar_pend's control: a full pending register is overwritten at retire
   /// (no stop), so a report is lost.
   bool inject_bar_pend_overwrite = false;
@@ -1652,6 +1666,9 @@ private:
     bool late_stalled = false;     ///< N-b: its fill has waited on the budget
     bool safe = false;             ///< OA 533: MIU's sent-safe event has come
     bool late_capped = false;      ///< N-b (b): its return was refused by the cap
+    bool optb_park = false;        ///< OA 535 B: a load whose RS row was freed at the miss
+    bool optb_buf = false;         ///< OA 535 B: in the waiting buffer, no RS entry
+    bool optb_blk = false;         ///< OA 535 B: its park was refused once (counted once)
     bool mlc_trig = false;         ///< OA 475: the MLC trigger fired on it at the head
     bool copy_pending = false;
     uint64_t copy_land = 0;        ///< the copy's scheduled landing
@@ -2679,6 +2696,16 @@ private:
   bool lateCap(unsigned slot) const;
   bool lateTake(unsigned p);
   void lateUnfilledFree(unsigned k);
+  // OA 535 option B's stand-in (Config::opt_b).
+  struct OptbEnt { unsigned slot, idx; uint64_t seq; };
+  std::vector<OptbEnt> optb_q_;          ///< the waiting buffer, oldest first
+  std::vector<uint16_t> gbuf_, pbuf_;    ///< per name: buffered producers (and parked loads)
+  void optbMark(const RobEntry &r, int d);
+  bool optbHeld(const RobEntry &r) const;
+  bool optbReads(unsigned si, const Uop &u, bool merge, bool copy, bool wgpr, bool mem) const;
+  void optbPark();
+  void optbReinsert();
+  void optbDrop(RobEntry &r);
   /// late_name_'s index: the name, or sectioned, its row (the unit).
   unsigned lateKey(unsigned p) const { return cfg_.sectioned ? nameRow(p) : p; }
   bool lateWide(unsigned p) const;

@@ -5542,6 +5542,97 @@ void testLateNames() {
   EXPECT(hung(c2), "past the cap the second head's fill must deadlock: %s", show(c2));
 }
 
+/// OA 535 option B's stand-in (Config::opt_b). Four warps, each a load that
+/// misses long (r8), a chain on it, then independent loads that need RS_MIU
+/// rows: with B the long load frees its row at demote_mlc_miss and its chain
+/// waits in the buffer, so the later loads issue under it. Then random
+/// programs with misses, B on, under every environment check. The control
+/// hides the buffer from rename: a consumer renamed after the park enters RS
+/// with no producer and reads r8 before its fill (dataflow).
+struct OptbRun { uint64_t cycles = 0, park = 0, moved = 0, renamed_in = 0, reinsert = 0; bool clean = true; };
+OptbRun optbRun(unsigned depth, bool unmarked) {
+  auto prog = [&] {
+    std::vector<Op> p;
+    Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1; p.push_back(ld);
+    Op a; a.k = kLane; a.dst = 9; a.src[0] = 8; a.nsrc = 1; p.push_back(a);
+    // independent loads, then late consumers of r8 and r9 (renamed after the park)
+    for (unsigned d : {10u, 11u, 12u, 13u}) { Op l; l.k = kLoad; l.dst = d; l.src[0] = 1; l.nsrc = 1; p.push_back(l); }
+    for (unsigned k = 0; k != 24; ++k) { Op u; u.k = kLane; u.dst = 14 + (k & 1); u.src[0] = 2; u.nsrc = 1; p.push_back(u); }
+    Op b; b.k = kLane; b.dst = 14; b.src[0] = 9; b.src[1] = 8; b.nsrc = 2; p.push_back(b);
+    Op c2; c2.k = kLane; c2.dst = 15; c2.src[0] = 14; c2.nsrc = 1; p.push_back(c2);
+    Op ex; ex.k = kExit; p.push_back(ex);
+    return p;
+  };
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.rs_miu = 4;
+  c.demote_mlc_miss = 20;
+  c.opt_b = depth;
+  c.inject_optb_unmarked = unmarked;
+  OptbRun r;
+  const int before = g_fail;
+  {
+    Env e(c);
+    e.miss_extra = 0;
+    e.load_add[8] = 300;
+    for (unsigned w = 0; w != 4; ++w) e.launch(w, w, prog());
+    g_quiet = unmarked;
+    e.finish(20000);
+    g_quiet = false;
+    r.cycles = e.t;
+    auto &n = e.core.counters;
+    r.park = n["optb.park"];
+    r.moved = n["optb.moved"];
+    r.renamed_in = n["optb.renamed_in"];
+    r.reinsert = n["optb.reinsert"];
+  }
+  r.clean = g_fail == before;
+  if (unmarked) g_fail = before;
+  return r;
+}
+
+void testOptB() {
+  {
+    const Config probe = baseConfig();
+    if (probe.load_retire_at_accept || probe.late_names) {
+      std::printf("  OA 535 B: skipped under load_retire_at_accept or late_names\n");
+      return;
+    }
+  }
+  g_test = "OA 535 B: off, the baseline";
+  const OptbRun off = optbRun(0, false);
+  g_test = "OA 535 B: a parked load's chain waits in the buffer";
+  const OptbRun on = optbRun(32, false);
+  EXPECT(on.park >= 4 && on.moved >= 4 && on.renamed_in >= 4 && on.reinsert == on.moved + on.renamed_in,
+         "park %llu moved %llu renamed_in %llu reinsert %llu", (unsigned long long)on.park,
+         (unsigned long long)on.moved, (unsigned long long)on.renamed_in, (unsigned long long)on.reinsert);
+  EXPECT(on.cycles < off.cycles, "B took %llu cycles, off %llu: the freed rows should let the later loads issue",
+         (unsigned long long)on.cycles, (unsigned long long)off.cycles);
+  std::printf("  OA 535 B: %llu cycles off, %llu on (park %llu, moved %llu, renamed in %llu)\n",
+              (unsigned long long)off.cycles, (unsigned long long)on.cycles, (unsigned long long)on.park,
+              (unsigned long long)on.moved, (unsigned long long)on.renamed_in);
+  g_test = "OA 535 B: a full buffer parks nothing more and stalls its readers";
+  const OptbRun small = optbRun(1, false);
+  (void)small;
+  for (unsigned seed = 1; seed <= 6; ++seed) {
+    g_test = "OA 535 B: random programs with misses";
+    Config c = baseConfig();
+    c.rs_miu = 5;
+    c.demote_mlc_miss = 15;
+    c.opt_b = 16;
+    std::mt19937 rng(seed);
+    Env e(c, seed);
+    e.miss_pct = 40;
+    e.miss_extra = 120;
+    for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+    e.finish(400000);
+  }
+  const OptbRun ctl = optbRun(32, true);
+  std::printf("  %-24s %s\n", "control optb-unmarked", !ctl.clean ? "caught" : "MISSED");
+  g_test = "OA 535 B (control: rename never sees a buffered name)";
+  EXPECT(!ctl.clean, "a consumer of a parked load must read before its fill");
+}
+
 /// slot_verdict_lag (OA 443, re:OI-176): ooe_slot sends map, drained and
 /// kill_ack, and releases a killed slot, from flops a cycle after it decides
 /// them. Directed: a kill naming nothing, a kill of a warp with loads out,
@@ -7121,6 +7212,11 @@ int main(int argc, char **argv) {
     sweepSections();
     return g_fail ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[1]) == "--optb") {   // OA 535 B's tests alone
+    testOptB();
+    std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[1]) == "--atomic") {   // the atomics' tests alone
     testAtomic();
     testAtomicRandom(2, randomConfig);
@@ -7218,6 +7314,7 @@ int main(int argc, char **argv) {
   testLraConsumerTrigger();
   testLraSafe();
   testLateNames();
+  testOptB();
   testCkptFreeLag();
   testRedirectSendLag();
   testSlotVerdictLag();

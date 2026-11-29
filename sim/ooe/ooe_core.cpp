@@ -35,7 +35,7 @@ std::string Config::apply(const std::string &spec) {
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
       {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
-      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
+      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
@@ -137,6 +137,7 @@ std::string Config::check() const {
   if (late_names && (!name_budget || name_budget > phys_regs))
     return "OA 532: late_names needs a name_budget within the index space phys_regs";
   if (late_names && load_retire_at_accept) return "OA 532: late_names needs lra off";
+  if (opt_b && (late_names || load_retire_at_accept)) return "OA 535: opt_b needs late_names and lra off";
   // V-31 holds of the budget too, its reserves aside: rename's floors and
   // shares count the units, not the indices.
   if (late_names && (name_budget < slots * (kArchGprs + late_reserve) ||
@@ -222,6 +223,9 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
   pens_fit_ = pens_.size() <= kWakeLines - 1;
   const unsigned names = cfg_.phys_regs * kPos_;
   gprod_.assign(names, {kNoEntry, kNoEntry});
+  gbuf_.assign(names, 0);
+  pbuf_.assign(std::max(cfg_.pred_regs, 4u * kWarpIds), 0);
+  optb_q_.clear();
   pprod_.assign(std::max(cfg_.pred_regs, 4u * kWarpIds), {kNoEntry, kNoEntry});
   gfree_.reset(cfg_.phys_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step);
   late_name_.assign(cfg_.phys_regs, 0);
@@ -606,6 +610,7 @@ void Core::cycle(uint64_t now) {
           }
     lateSync();
   }
+  if (cfg_.opt_b) optbPark();
   cyc_sa_.clear();
   cyc_sf_.clear();
   cyc_rt_.clear();
@@ -1214,6 +1219,157 @@ void Core::freeGpr(unsigned slot, unsigned p) {
 }
 
 /// N-b: a late name freed unfilled (discard, redirect, kill) held no unit.
+// ---- OA 535 option B's stand-in (Config::opt_b) --------------------------------------
+
+void Core::optbMark(const RobEntry &r, int d) {
+  auto bump = [&](std::vector<uint16_t> &v, unsigned p) {
+    if (p >= v.size()) return;
+    if (d < 0 && !v[p]) { err("OA 535: name %u unbuffered twice", p); return; }
+    v[p] = uint16_t(v[p] + d);
+  };
+  if (r.alloc_gpr && !isZeroName(r.pnew)) bump(gbuf_, r.pnew);
+  if (r.u.pred_we && r.ppnew != cfg_.pred_zero) bump(pbuf_, r.ppnew);
+}
+
+/// A source buffered: addDeps's reads of a main entry.
+bool Core::optbHeld(const RobEntry &r) const {
+  const Uop &u = r.u;
+  auto g = [&](unsigned p) { return !isZeroName(p) && p < gbuf_.size() && gbuf_[p]; };
+  auto q = [&](unsigned p) { return p != cfg_.pred_zero && p < pbuf_.size() && pbuf_[p]; };
+  for (unsigned i = 0; i != 3; ++i)
+    if (((u.shape.gpr_reads >> i) & 1u) && g(r.psrc[i])) return true;
+  if (r.merge && r.alloc_gpr && !r.copy && g(r.pold)) return true;
+  // A masked load's copy half reads the old names (addDeps' copy_half).
+  if (r.copy && ((r.alloc_gpr && g(r.pold)) || (u.pred_we && r.alloc_pred && q(r.ppold)) ||
+                 (u.shape.guard && q(r.ppguard))))
+    return true;
+  if ((u.shape.guard || u.shape.pdata) && q(r.ppguard)) return true;
+  if (u.shape.pred_logic && !cfg_.inject_pq_no_dep && (q(r.pq[0]) || q(r.pq[1]))) return true;
+  if (u.pred_we && r.merge && !(r.copy && r.is_mem) && q(r.ppold)) return true;
+  return false;
+}
+
+bool Core::optbReads(unsigned si, const Uop &u, bool merge, bool copy, bool wgpr, bool mem) const {
+  if (cfg_.inject_optb_unmarked) return false;
+  const Slot &s = slot_[si];
+  RobEntry r;
+  r.u = u;
+  r.merge = merge;
+  r.copy = copy;
+  r.alloc_gpr = wgpr;
+  r.is_mem = mem;
+  r.alloc_pred = u.pred_we;
+  for (unsigned i = 0; i != 3; ++i) r.psrc[i] = s.rat[u.src[i] & 15];
+  r.pold = s.rat[u.dst & 15];
+  r.ppguard = s.prat[u.pred_guard & 3];
+  r.ppold = s.prat[u.pred_dst & 3];
+  if (u.shape.pred_logic) {
+    r.pq[0] = s.prat[u.imm & 3];
+    r.pq[1] = s.prat[(u.imm >> 3) & 3];
+  }
+  return optbHeld(r);
+}
+
+/// The miss: a plain load past demote_mlc_miss frees its RS_MIU row and
+/// column, and its waiters, transitively, move to the buffer.
+void Core::optbPark() {
+  for (unsigned si = 0; si != slot_.size(); ++si)
+    for (unsigned idx = 0; idx != cfg_.rob_depth; ++idx) {
+      RobEntry &r = slot_[si].rob[idx];
+      if (!r.valid || r.squashed || r.optb_park || r.optb_blk || !r.is_load || r.atomic || r.copy || !r.at_miu ||
+          r.miu_done || now_ <= r.miu_at + cfg_.demote_mlc_miss)
+        continue;
+      if (r.rs_copy != kNoEntry || r.rs_a2 != kNoEntry || r.rs_a3 != kNoEntry || r.u.pred_we ||
+          r.u.attr.pair_first || r.u.attr.pair_second)
+        continue;
+      const unsigned e = r.rs_main;
+      if (e == kNoEntry || !rs_[e].valid || !rs_[e].issued || rs_[e].spec || rs_[e].late || rs_[e].lra) continue;
+      std::vector<unsigned> set{e};
+      std::vector<char> in(n_, 0);
+      in[e] = 1;
+      for (size_t k = 0; k != set.size(); ++k)
+        for (unsigned i = 0; i != n_; ++i)
+          if (!in[i] && rs_[i].valid && (cell(i, set[k]) & 1)) {
+            in[i] = 1;
+            set.push_back(i);
+          }
+      bool ok = true;
+      for (size_t k = 1; k != set.size() && ok; ++k) {
+        const RsEntry &x = rs_[set[k]];
+        const RobEntry &q = robOf(x);
+        ok = !x.issued && !x.copy && !x.atom && !x.lra && !q.squashed && !q.atomic && q.rs_main == set[k] &&
+             q.rs_copy == kNoEntry && q.rs_a2 == kNoEntry && q.rs_a3 == kNoEntry && !q.u.attr.pair_first &&
+             !q.u.attr.pair_second && !q.u.attr.serial;
+      }
+      if (!ok || optb_q_.size() + set.size() - 1 > cfg_.opt_b) {
+        r.optb_blk = true;
+        count(ok ? "optb.blocked_full" : "optb.blocked");
+        continue;
+      }
+      std::sort(set.begin() + 1, set.end(), [&](unsigned a, unsigned b) { return rs_[a].age < rs_[b].age; });
+      r.optb_park = true;
+      optbMark(r, 1);
+      count("optb.park");
+      ++histograms["optb.moved_per_park"][set.size() - 1];
+      for (size_t k = 1; k != set.size(); ++k) {
+        RobEntry &q = robOf(rs_[set[k]]);
+        q.optb_buf = true;
+        optb_q_.push_back({rs_[set[k]].slot, rs_[set[k]].rob, q.seq});
+        optbMark(q, 1);
+        count("optb.moved");
+      }
+      for (unsigned i : set) rsFree(i);
+    }
+}
+
+/// Oldest first, each buffered entry no buffered name holds takes an RS
+/// row on rename's ports, ahead of the take.
+void Core::optbReinsert() {
+  ++histograms["optb.depth"][optb_q_.size()];
+  std::vector<OptbEnt> keep;
+  // Under fits_stale 6 the go admits this cycle against allowances split
+  // last cycle; the buffer takes only RS rows no allowance holds.
+  unsigned room[2] = {~0u, ~0u};
+  if (cfg_.fits_stale == 6 && share_reg_.size() == slot_.size()) {
+    const RenCredits rc = renCredits();
+    const bool one = cfg_.rename_one_warp == 1;
+    for (unsigned r = 0; r != 2; ++r) {
+      unsigned adm = 0;
+      for (unsigned si = 0; si != slot_.size(); ++si)
+        adm = one ? std::max(adm, share_reg_[si][r]) : adm + share_reg_[si][r];
+      adm = std::min(adm, cfg_.rename_width);
+      room[r] = rc.c[r] - std::min(adm, rc.c[r]);
+    }
+  }
+  for (const OptbEnt &b : optb_q_) {
+    RobEntry &q = slot_[b.slot].rob[b.idx];
+    if (!q.valid || q.seq != b.seq || !q.optb_buf) continue;   // squashed
+    if (optbHeld(q)) { keep.push_back(b); continue; }
+    const unsigned c = q.is_mem ? 1 : 0;
+    if (ren_tot_[c] >= cfg_.rename_width) { count("optb.reinsert_ports"); keep.push_back(b); continue; }
+    if (!room[c]) { count("optb.reinsert_held"); keep.push_back(b); continue; }
+    const unsigned e = rsAlloc(c ? RsCls::kMiu : RsCls::kRcu, b.slot, b.idx, false);
+    if (e == kNoEntry) { count("optb.reinsert_full"); keep.push_back(b); continue; }
+    ++ren_tot_[c];
+    if (room[c] != ~0u) --room[c];
+    q.rs_main = e;
+    rs_[e].produces = q.alloc_gpr || q.u.pred_we;
+    addDeps(e, q, false);
+    if (cfg_.sectioned) rs_[e].res = resEntry(e);
+    if (q.alloc_gpr) gprod_[q.pnew] = {e, kNoEntry};
+    if (q.u.pred_we) pprod_[q.ppnew] = {e, kNoEntry};
+    q.optb_buf = false;
+    optbMark(q, -1);
+    count("optb.reinsert");
+  }
+  optb_q_.swap(keep);
+}
+
+void Core::optbDrop(RobEntry &r) {
+  if (r.optb_buf) { optbMark(r, -1); r.optb_buf = false; count("optb.squashed"); }
+  if (r.optb_park) { optbMark(r, -1); r.optb_park = false; }
+}
+
 void Core::lateUnfilledFree(unsigned k) {
   if (late_name_.size() > k && late_name_[k]) {
     --late_slot_n_[late_name_[k] - 1];
@@ -2134,6 +2290,11 @@ void Core::takeCompletions() {
       if (r->safe && c.status != kCmplOk)
         err("OA 533: rob tag %u, sent safe, completed with status %u", c.rob_tag, c.status);
       r->miu_done = true;
+      if (r->optb_park) {   // OA 535 B: the fill; its waiters re-insert
+        optbMark(*r, -1);
+        r->optb_park = false;
+        count("optb.fill");
+      }
       // OA 475: the MLC trigger's split, by the completion's own mlc_miss.
       // A false demotion is a hit (or an L1 miss MLC served) held past the
       // threshold; a replay after a squash decides nothing.
@@ -2565,6 +2726,7 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
       atomFree(r);
       r.rs_main = r.rs_copy = kNoEntry;
     }
+    optbDrop(r);
     if (r.is_store && r.at_miu && !r.committed) stores_at_miu = true;
     if (s.chwidth_hold && s.chwidth_rob == idx) s.chwidth_hold = false;
     if (r.u.attr.serial == kSerBarrier) s.bar_hold = false;
@@ -4600,8 +4762,22 @@ bool Core::tryRename(unsigned si, const Uop &u) {
         return false;
       }
   }
+  // OA 535 B: a uop reading a buffered name joins the buffer, with no RS
+  // row; one the buffer cannot take (not simple, or full) waits.
+  bool to_buf = false;
+  if (cfg_.opt_b && !nop && optbReads(si, u, merge, copy, wgpr, mem)) {
+    if (copy || atomic || u.attr.pair_first || u.attr.pair_second || a.serial) {
+      count("stall.optb_complex");
+      return false;
+    }
+    if (optb_q_.size() >= cfg_.opt_b) {
+      count("stall.optb_full");
+      return false;
+    }
+    to_buf = true;
+  }
   // Reservation stations: class space and the per-warp cap (V-14).
-  if (!nop) {
+  if (!nop && !to_buf) {
     unsigned free_rcu = 0, free_miu = 0;
     for (unsigned e = 0; e != cfg_.rs_rcu; ++e) free_rcu += !rsHeld(e);
     for (unsigned e = cfg_.rs_rcu; e != n_; ++e) free_miu += !rsHeld(e);
@@ -4860,6 +5036,18 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       rlog_.ren.push_back(w);
     }
     if (a.serial == kSerChwidth) { s.chwidth_hold = true; s.chwidth_rob = idx; }
+    if (to_buf) {
+      // OA 535 B: no RS row; it waits in the buffer on the buffered names.
+      rlog_.ren.back().main = kNoEntry;
+      rlog_.ren.back().copy = kNoEntry;
+      rlog_.ren.back().mem = mem;
+      r.optb_buf = true;
+      optb_q_.push_back({si, idx, r.seq});
+      count("optb.renamed_in");
+      if (wgpr) gprod_[r.pnew] = {kNoEntry, kNoEntry};
+      if (u.pred_we) pprod_[r.ppnew] = {kNoEntry, kNoEntry};
+      optbMark(r, 1);
+    } else {
     // Reservation stations: the main entry, and a masked load's copy (A-38).
     r.rs_main = rsAlloc(mem ? RsCls::kMiu : RsCls::kRcu, si, idx, false);
     rs_[r.rs_main].produces = wgpr || u.pred_we;
@@ -4921,6 +5109,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     // An atomic's pd, as its rd, wakes its consumers once, on A3's last
     // pass (V-71); A2's last write lands before A3 reads N.
     if (u.pred_we) pprod_[r.ppnew] = {atomic ? r.rs_a3 : r.rs_main, kNoEntry};
+    }
   }
   if (u.cause) {
     // Fetch's or decode's, as DEC sent it (TI's 75b6a19).
@@ -5112,6 +5301,7 @@ void Core::rename() {
   pair_tot_.assign(slot_.size(), {0, 0, 0});
   ren_slot_.assign(slot_.size(), {});
   ren_serial_.assign(slot_.size(), 0);
+  if (cfg_.opt_b) optbReinsert();   // OA 535 B: older than the take, on its ports
   took_.assign(slot_.size(), 0);
   took2_.assign(slot_.size(), 0);
   share_refused_.assign(slot_.size(), 0);
