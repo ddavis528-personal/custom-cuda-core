@@ -136,7 +136,7 @@ std::string Config::check() const {
   if (late_names > 2) return "late_names is 0, 1 (a) or 2 (b)";
   if (late_names && (!name_budget || name_budget > phys_regs))
     return "OA 532: late_names needs a name_budget within the index space phys_regs";
-  if (late_names && (load_retire_at_accept || sectioned)) return "OA 532: late_names needs lra and sectioned off";
+  if (late_names && load_retire_at_accept) return "OA 532: late_names needs lra off";
   // V-31 holds of the budget too, its reserves aside: rename's floors and
   // shares count the units, not the indices.
   if (late_names && (name_budget < slots * (kArchGprs + late_reserve) ||
@@ -1181,6 +1181,9 @@ void Core::freeGpr(unsigned slot, unsigned p) {
     }
     rowSec_[row] = uint8_t(rowSec_[row] & ~m);
     cyc_sf_.push_back({row, m, slot});
+    // N-b, sectioned: a late row holds one full-width slice, so its free
+    // empties the row; its index returns, the budget unchanged.
+    if (!rowSec_[row]) lateUnfilledFree(row);
     if (!rowSec_[row] && cfg_.ret_late) {
       // Returned next cycle (retPending), its slot holding it until then.
       rowOwner_[row] = 0;
@@ -1207,9 +1210,14 @@ void Core::freeGpr(unsigned slot, unsigned p) {
   if (!gfree_.free(p)) err("V-01: GPR p%u freed twice", p);
   // N-b: a late name freed unfilled (discard, redirect, kill) held no unit:
   // the index returns, the budget is unchanged.
-  if (late_name_.size() > p && late_name_[p]) {
-    --late_slot_n_[late_name_[p] - 1];
-    late_name_[p] = 0;
+  lateUnfilledFree(p);
+}
+
+/// N-b: a late name freed unfilled (discard, redirect, kill) held no unit.
+void Core::lateUnfilledFree(unsigned k) {
+  if (late_name_.size() > k && late_name_[k]) {
+    --late_slot_n_[late_name_[k] - 1];
+    late_name_[k] = 0;
     if (!cfg_.inject_late_leak) --late_n_;
     count("late.freed_unfilled");
   }
@@ -1228,8 +1236,9 @@ void Core::lateSync() {
 }
 
 void Core::lateMark(unsigned slot, unsigned p) {
-  if (late_name_[p]) return;
-  late_name_[p] = uint8_t(slot + 1);
+  const unsigned k = lateKey(p);
+  if (late_name_[k]) return;
+  late_name_[k] = uint8_t(slot + 1);
   ++late_slot_n_[slot];
   ++late_n_;
   lateSync();
@@ -1245,9 +1254,10 @@ bool Core::lateCap(unsigned slot) const {
 
 /// The fill takes its unit; false when it must wait.
 bool Core::lateTake(unsigned p) {
-  if (!late_name_[p]) return true;
-  --late_slot_n_[late_name_[p] - 1];
-  late_name_[p] = 0;
+  const unsigned k = lateKey(p);
+  if (!late_name_[k]) return true;
+  --late_slot_n_[late_name_[k] - 1];
+  late_name_[k] = 0;
   --late_n_;
   lateSync();
   return true;
@@ -1270,7 +1280,14 @@ bool Core::lateRoom() const {
 /// A plain GPR load: not atomic, copy, predicate or pair (OA 531 (a)).
 bool Core::latePlain(const RobEntry &r) const {
   return r.valid && r.is_load && r.alloc_gpr && !r.atomic && !r.copy && !r.u.pred_we && !r.u.attr.pair_first &&
-         !r.u.attr.pair_second && r.ptmp_t == kNoEntry && r.ptmp_n == kNoEntry && !isZeroName(r.pnew);
+         !r.u.attr.pair_second && r.ptmp_t == kNoEntry && r.ptmp_n == kNoEntry && !isZeroName(r.pnew) &&
+         lateWide(r.pnew);
+}
+
+/// Sectioned: only a full-width slice may be late. It fills its row, so no
+/// other name shares the row's unit and the row is the late unit.
+bool Core::lateWide(unsigned p) const {
+  return !cfg_.sectioned || (nameRow(p) < cfg_.phys_regs && sectionsOf(p) == 0xFu);
 }
 
 /// A completion of a late load takes a budget unit for its fill, or waits
@@ -1281,7 +1298,7 @@ bool Core::lateGate(const Cmpl &c) {
   unsigned s;
   bool lra = false;
   RobEntry *r = cmplRob(c.rob_tag, c.rs_idx, &s, &lra);
-  if (!r || r->squashed || !r->alloc_gpr || c.status || !late_name_[r->pnew]) return true;
+  if (!r || r->squashed || !r->alloc_gpr || c.status || !late_name_[lateKey(r->pnew)]) return true;
   const unsigned idx = c.rob_tag & ((1u << ccv::prov::kWRobIdx) - 1);
   const long bf = budgetFree();
   if (bf - long(lateR()) >= 1 && lateRoom()) {
@@ -4776,7 +4793,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       r.alloc_gpr = true;
       // N-b (a): a plain load's name is an index only, its unit taken at the fill.
       if (cfg_.late_names == 1 && r.is_load && !atomic && !u.pred_we && !u.attr.pair_first && !u.attr.pair_second &&
-          !isZeroName(r.pnew)) {
+          !isZeroName(r.pnew) && (lateWide(r.pnew) || (count("late.narrow"), false))) {
         if (lateCap(si)) {
           lateMark(si, r.pnew);
           count("late.rename");
@@ -5951,7 +5968,8 @@ void Core::checkInvariants() {
     for (unsigned p = 0; p != cfg_.phys_regs; ++p)
       if (late_name_[p]) {
         ++l;
-        if (gfree_.has(p) || !gowner_[p]) bad("late-conserve", "a late name is free or unowned");
+        const bool own = cfg_.sectioned ? rowOwner_[p] && rowSec_[p] == 0xFu : gowner_[p];
+        if (gfree_.has(p) || !own) bad("late-conserve", "a late name is free or unowned");
       }
     if (l != late_n_) {
       std::snprintf(buf, sizeof buf, "late count %u, late names %u", late_n_, l);

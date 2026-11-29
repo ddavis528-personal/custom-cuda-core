@@ -2678,6 +2678,10 @@ private:
   void lateMark(unsigned slot, unsigned p);
   bool lateCap(unsigned slot) const;
   bool lateTake(unsigned p);
+  void lateUnfilledFree(unsigned k);
+  /// late_name_'s index: the name, or sectioned, its row (the unit).
+  unsigned lateKey(unsigned p) const { return cfg_.sectioned ? nameRow(p) : p; }
+  bool lateWide(unsigned p) const;
   bool latePlain(const RobEntry &r) const;
   bool lateGate(const Cmpl &c);
   bool lateRoom() const;   ///< cmpl_split: parts deferred a cycle (1 ROB, 2 RS)
