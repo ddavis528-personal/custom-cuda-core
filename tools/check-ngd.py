@@ -805,7 +805,7 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     def mapped_timing(how, out):
         r = abc_cached("read_blif %s; read_library %s; strash; dch; %s; "
                        "print_stats; write_blif %s" % (blif, GENLIB, how, out), blif, out)
-        d = abc_delay(r.stdout)
+        d = abc_delay_text(r.stdout)
         if r.returncode or d is None:
             raise SystemExit("check-ngd: %s: ABC failed:\n%s"
                              % (work, (r.stdout + r.stderr)[-2000:]))
@@ -2900,7 +2900,7 @@ def fixture(name, module, files=None):
 ABC_NO_PATH = -1e8
 
 
-def abc_delay(text):
+def abc_delay_text(text):
     m = re.search(r"delay\s*=\s*(-?[\d.]+)", text)
     if not m:
         return None
@@ -2920,10 +2920,10 @@ def selftest():
             bad.append(what)
 
     # OI-248: ABC's no-path sentinel reads as 0; another negative or none fails.
-    expect(abc_delay("i/o = 3/2 lat = 0 and = 0 delay =-1000000000.00") == 0.0, "abc_delay: no-path sentinel")
-    expect(abc_delay("delay = 12.40") == 12.4, "abc_delay: plain")
-    expect(abc_delay("delay = -3.00") is None, "abc_delay control: a small negative must fail")
-    expect(abc_delay("no stats") is None, "abc_delay control: no delay must fail")
+    expect(abc_delay_text("i/o = 3/2 lat = 0 and = 0 delay =-1000000000.00") == 0.0, "abc_delay: no-path sentinel")
+    expect(abc_delay_text("delay = 12.40") == 12.4, "abc_delay: plain")
+    expect(abc_delay_text("delay = -3.00") is None, "abc_delay control: a small negative must fail")
+    expect(abc_delay_text("no stats") is None, "abc_delay control: no delay must fail")
     # The capped macro ratchet (DA 2026-11-29, TI-628): within its cap passes;
     # over its cap, above its baseline, outside it, or met all fail.
     mb = {"m": {"NGD-8 r": 26.4}}
