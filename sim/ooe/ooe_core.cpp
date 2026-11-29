@@ -288,15 +288,17 @@ Core::RobEntry *Core::cmplRob(unsigned tag, unsigned rs_idx, unsigned *slot, boo
   return byTag(tag, slot);
 }
 
-/// OA 527: a plain load at its warp's head, accepted by MIU with no fault
-/// (lra_accept_lag after its send), its data not yet in.
+/// OA 527: a plain load at its warp's head, held sent safe by MIU (OA 533:
+/// its safe event, or under the old stand-in lra_accept_lag after its send),
+/// its data not yet in.
 bool Core::lraOk(const Slot &s, const RobEntry &r) const {
   (void)s;
   return cfg_.load_retire_at_accept && r.valid && !r.complete && !r.squashed && !r.fault && r.is_load &&
          !r.atomic && !r.copy && r.rs_copy == kNoEntry && r.rs_a2 == kNoEntry && r.rs_a3 == kNoEntry &&
          r.rs_main != kNoEntry && rs_[r.rs_main].valid && rs_[r.rs_main].issued && !r.u.pred_we &&
          !r.u.attr.pair_first && !r.u.attr.pair_second && r.ptmp_t == kNoEntry && r.ptmp_n == kNoEntry &&
-         r.at_miu && !r.miu_done && now_ >= r.miu_at + cfg_.lra_accept_lag && r.rcu_dones_owed == 0;
+         r.at_miu && !r.miu_done && (cfg_.lra_accept_lag ? now_ >= r.miu_at + cfg_.lra_accept_lag : r.safe) &&
+         r.rcu_dones_owed == 0;
 }
 
 bool Core::lraPending(unsigned slot, unsigned p) const {
@@ -463,6 +465,7 @@ void Core::uop(const Uop &u) {
 void Core::done(const Done &d) { dones_.push_back(d); }
 void Core::cmpl(const Cmpl &c) { cmpls_.push_back(c); }
 void Core::hint(unsigned rob_tag, bool no_hit) { hints_.push_back({rob_tag, no_hit}); }
+void Core::safe(unsigned rob_tag, unsigned rs_idx) { safes_.push_back({rob_tag, rs_idx}); }
 void Core::alloc(const Alloc &a) { allocs_.push_back(a); }
 void Core::demote(unsigned warp) { demotes_.push_back(warp); }
 void Core::barRelease(uint32_t m) { released_ |= m; }
@@ -521,6 +524,23 @@ void Core::cycle(uint64_t now) {
       x.hinted = true;
   }
   hints_.clear();
+  // OA 533: MIU's sent-safe events (model-only), for a load still in the ROB.
+  for (const auto &sf : safes_) {
+    if (!cfg_.load_retire_at_accept) break;
+    const unsigned tag = sf.first;
+    unsigned s;
+    bool lra = false;
+    RobEntry *r = cmplRob(tag, sf.second, &s, &lra);   // a retired one too (a lag run)
+    if (r && r->squashed) { count("lra.safe_squashed"); continue; }
+    if (!r || !r->is_load || !r->at_miu || r->miu_done || r->safe) {
+      err("OA 533: a safe event for rob tag %u, not an outstanding load", tag);
+      continue;
+    }
+    r->safe = true;
+    safe_seen_ = true;
+    ++histograms["lra.safe_after_send"][now_ - r->miu_at];
+  }
+  safes_.clear();
   // The settings audit (docs/ooe-model.md): each slot's ROB room as the
   // cycle starts, the registered room the RTL's fits read.
   audit_room_.assign(slot_.size(), 0);
@@ -2093,6 +2113,9 @@ void Core::takeCompletions() {
         err("V-43: a second completion for rob tag %u", c.rob_tag);
         return;
       }
+      // OA 533 (MA rev 266): a load sent safe completes only ok.
+      if (r->safe && c.status != kCmplOk)
+        err("OA 533: rob tag %u, sent safe, completed with status %u", c.rob_tag, c.status);
       r->miu_done = true;
       // OA 475: the MLC trigger's split, by the completion's own mlc_miss.
       // A false demotion is a hit (or an L1 miss MLC served) held past the
@@ -3288,6 +3311,8 @@ void Core::retire() {
       // OA 527: marked only once nothing above stops the retire.
       if (lra_now) {
         const unsigned e = r.rs_main;
+        // OA 533: never before its sent-safe event (MA: retire-before-safe).
+        if (safe_seen_ && !r.safe) err("OA 533: load rob tag %u retired before its safe event", tagOf(si, s.head));
         lra_rob_[e] = r;
         lra_rob_[e].lra_tag = tagOf(si, s.head);
         rs_[e].lra = true;

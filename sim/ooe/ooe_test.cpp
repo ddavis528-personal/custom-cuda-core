@@ -379,7 +379,13 @@ struct Env {
   std::multimap<uint64_t, Cmpl> cmpls;
   /// PF-23: each load outstanding at MIU, by rob tag, so a demotion's
   /// discard can abandon it: its completion, its data beat and its done.
-  struct Pend { uint64_t tid = 0; unsigned warp = 0; uint64_t when = 0, rd = 0; unsigned pdst = 0; uint64_t sent = 0; };
+  struct Pend { uint64_t tid = 0; unsigned warp = 0; uint64_t when = 0, rd = 0; unsigned pdst = 0; uint64_t sent = 0; bool safe = false, dropped = false; };
+  /// OA 533: MIU holds a load sent safe this long after it takes it (its
+  /// A3; MA rev 265) and says so through Core::safe(). 0: no events (the
+  /// old lra_accept_lag runs). safe_then_replay is MIU's own control: a
+  /// discard takes a sent-safe load anyway.
+  unsigned safe_lag = 3;
+  bool safe_then_replay = false;
   /// By rob tag and RS index: under load_retire_at_accept (OA 527) a
   /// retired load's tag is reused while it is still out at MIU.
   std::map<uint64_t, Pend> pend;
@@ -1171,9 +1177,11 @@ struct Env {
     for (auto &pe : pend) {
       Pend &q = pe.second;
       if (q.warp != d.warp || !covered(unsigned(pe.first))) continue;
-      // OA 527: MIU spares a load it has accepted (it may have retired, and
-      // its tag gone to a younger uop); it completes as sent.
-      if (cfg.load_retire_at_accept && t >= q.sent + cfg.lra_accept_lag) { ++abandon_started; continue; }
+      // OA 527/528: MIU spares a load it holds sent safe (it may have
+      // retired, and its tag gone to a younger uop); it completes as sent.
+      if (cfg.load_retire_at_accept && !safe_then_replay &&
+          (safe_lag ? q.safe : t >= q.sent + cfg.lra_accept_lag)) { ++abandon_started; continue; }
+      q.dropped = true;
       if (q.when <= t + 1 || (q.rd && q.rd <= t + 1)) {
         ++abandon_started;
         continue;
@@ -1322,6 +1330,13 @@ struct Env {
       pend.erase(pkey(it->second.rob_tag, it->second.rs_idx));
       it = cmpls.erase(it);
     }
+    // OA 533: the sent-safe event, model-only, a load's A3 with no fault.
+    if (safe_lag && cfg.load_retire_at_accept)
+      for (auto &pe : pend)
+        if (!pe.second.safe && !pe.second.dropped && t >= pe.second.sent + safe_lag && pe.second.when > t) {
+          pe.second.safe = true;
+          core.safe(unsigned(pe.first), unsigned(pe.first >> 32));
+        }
     // OA-23's hint, two cycles ahead of its completion; none for an
     // abandoned load (PF-23).
     // rx_lag 16 (C9h): the hint acts a cycle after it lands, as ooe_block
@@ -3859,6 +3874,7 @@ void testMemFault(bool sec = false) {
       c.inject_fa_youngest = control;
       Env e(c);
       e.keep_log = true;
+      e.safe_lag = 0;   // OA 533: MIU faults these loads, so never holds them sent safe
       // A slow SFU op ahead holds the head, so both completions land before
       // the fault is taken.
       std::vector<Op> p;
@@ -4763,6 +4779,10 @@ void testRandom(unsigned seeds) {
 
 void testFixedWindowPreds() {
   // The S1 mode: predicates at fixed windows, ordered by OOE itself.
+  if (baseConfig().load_retire_at_accept) {   // memop_rcu_done, which lra refuses (OA 527)
+    std::printf("  fixed-window: skipped under load_retire_at_accept\n");
+    return;
+  }
   for (unsigned seed = 1; seed <= 20; ++seed) {
     g_test = "fixed-window seed " + std::to_string(seed);
     Config c = baseConfig();
@@ -5290,6 +5310,77 @@ void testLoadRetireAtAccept() {
   EXPECT(cyc[1] && cyc[1] < cyc[0], "cycles with %llu, without %llu", (unsigned long long)cyc[1], (unsigned long long)cyc[0]);
 }
 
+/// OA 533 (MI-62, MA revs 265-266): early retire reads MIU's sent-safe
+/// event (model-only, the load's A3 with no fault), not a lag. (1) On the
+/// event, loads retire early, each no sooner than its event: the cycles
+/// from send to event are one value D. (2) The old lag stand-in at D is
+/// clean beside the events; at D - 1 (control retire-before-safe) a load
+/// retires a cycle before its event, which must be an error. (3) A demotion
+/// after a load retired early: MIU spares it (sent safe) and it completes
+/// ok; control safe-then-replay, MIU replays it anyway, must be an error.
+struct LraSafeRun { uint64_t retire = 0, early_err = 0, replay_err = 0, other = 0; std::map<uint64_t, uint64_t> d; std::string first; };
+LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.rob_depth = 8;
+  c.load_retire_at_accept = 1;
+  c.lra_accept_lag = lag;
+  Env e(c);
+  e.miss_pct = 100;
+  e.miss_add = 300;
+  e.safe_then_replay = replay;
+  std::vector<Op> p;
+  for (unsigned k = 0; k != 12; ++k) {
+    Op l; l.k = kLoad; l.dst = 1 + (k % 6); l.nsrc = 1; l.src[0] = 8; p.push_back(l);
+  }
+  for (unsigned k = 0; k != 6; ++k) {
+    Op a; a.k = kLane; a.dst = 9 + k; a.nsrc = 2; a.src[0] = 1 + k; a.src[1] = 9 + k; p.push_back(a);
+  }
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  LraSafeRun r;
+  bool demoted = false;
+  for (unsigned k = 0; k != 1500 && !e.done(); ++k) {
+    e.step();
+    if (demote && !demoted && e.core.counters["lra.retire"] >= 2) { e.core.demote(0); demoted = true; }
+  }
+  r.retire = e.core.counters["lra.retire"];
+  for (const auto &x : e.core.histograms["lra.safe_after_send"]) r.d[x.first] = x.second;
+  for (const std::string &x : e.errors) {
+    if (x.find("before its safe event") != std::string::npos) ++r.early_err;
+    else if (x.find("sent safe, completed") != std::string::npos) ++r.replay_err;
+    else { ++r.other; if (r.first.empty()) r.first = x; }
+  }
+  return r;
+}
+
+void testLraSafe() {
+  g_test = "OA 533: early retire on the safe event";
+  const LraSafeRun ev = lraSafeRun(0, false, false);
+  EXPECT(ev.retire > 0 && ev.d.size() == 1 && !ev.early_err && !ev.replay_err && !ev.other,
+         "retired %llu, %zu send-to-safe values, errors %llu/%llu/%llu %s", (unsigned long long)ev.retire, ev.d.size(),
+         (unsigned long long)ev.early_err, (unsigned long long)ev.replay_err, (unsigned long long)ev.other, ev.first.c_str());
+  const unsigned d = ev.d.empty() ? 0 : unsigned(ev.d.begin()->first);
+  g_test = "OA 533: the lag stand-in at the event's own cycle";
+  const LraSafeRun at = lraSafeRun(d, false, false);
+  EXPECT(d > 1 && at.retire > 0 && !at.early_err && !at.other, "lag %u: retired %llu, early %llu, other %llu %s", d,
+         (unsigned long long)at.retire, (unsigned long long)at.early_err, (unsigned long long)at.other, at.first.c_str());
+  const LraSafeRun ea = lraSafeRun(d - 1, false, false);
+  std::printf("  %-24s %s\n", "control retire-before-safe", ea.early_err ? "caught" : "MISSED");
+  g_test = "OA 533 (control: retire-before-safe)";
+  EXPECT(ea.early_err > 0, "lag %u retired %llu loads, none before its event", d - 1, (unsigned long long)ea.retire);
+  g_test = "OA 533: a demotion spares a load sent safe";
+  const LraSafeRun dm = lraSafeRun(0, true, false);
+  EXPECT(dm.retire >= 2 && !dm.replay_err && !dm.early_err && !dm.other, "retired %llu, errors %llu/%llu/%llu %s",
+         (unsigned long long)dm.retire, (unsigned long long)dm.early_err, (unsigned long long)dm.replay_err,
+         (unsigned long long)dm.other, dm.first.c_str());
+  const LraSafeRun rp = lraSafeRun(0, true, true);
+  std::printf("  %-24s %s\n", "control safe-then-replay", rp.replay_err ? "caught" : "MISSED");
+  g_test = "OA 533 (control: safe-then-replay)";
+  EXPECT(rp.replay_err > 0, "a sent-safe load replayed by the discard should be caught (retired %llu)",
+         (unsigned long long)rp.retire);
+}
+
 /// OA 528 (b): under load_retire_at_accept a missing load leaves the head,
 /// so the MLC trigger moves to the oldest unretired uop waiting on its
 /// register: a consumer at the head whose RS entry waits on a load still out
@@ -5409,6 +5500,13 @@ LateRun lateRun(LateArgs g) {
 }
 
 void testLateNames() {
+  {
+    const Config probe = baseConfig();   // N-b needs lra and sectioned off (its config check)
+    if (probe.load_retire_at_accept || probe.sectioned) {
+      std::printf("  OA 532 N-b: skipped under load_retire_at_accept or sectioned\n");
+      return;
+    }
+  }
   auto show = [](const LateRun &x) {
     static char buf[256];
     std::snprintf(buf, sizeof buf, "budget %u: exited %d, watchdog %d, reserve fills %llu, stalled loads %llu (%llu cycles), capped %llu, %zu errors %s",
@@ -7118,6 +7216,7 @@ int main(int argc, char **argv) {
   testRobAllocLag();
   testLoadRetireAtAccept();
   testLraConsumerTrigger();
+  testLraSafe();
   testLateNames();
   testCkptFreeLag();
   testRedirectSendLag();

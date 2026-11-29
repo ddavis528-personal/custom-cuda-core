@@ -459,13 +459,16 @@ struct Config {
   unsigned rob_retire_lag = 0;
   /// OA 527 (re AR 440, PF-55): a plain load (not atomic, copy, predicate
   /// or pair) retires once MIU has accepted it with no fault, modelled as
-  /// lra_accept_lag cycles after its send, before its data. Its RS entry
+  /// its sent-safe event (OA 533, safe()), before its data. Its RS entry
   /// stays to its completion (its wake column), its destination stays
   /// pending, and a retiring overwrite's free of that name waits for the
   /// fill. A sizing knob: a fault after acceptance is an error here (the
   /// RTL would report it to CRU as fatal, IS-2).
   unsigned load_retire_at_accept = 0;
-  unsigned lra_accept_lag = 8;
+  /// OA 533: 0 retires on the safe event; a lag (cycles after the send) is
+  /// the retired stand-in, kept for the old runs. Either way, once any safe
+  /// event has come, a load retiring before its own is an error.
+  unsigned lra_accept_lag = 0;
   /// OA 531/532 N-b, late name allocation (a sizing stand-in): phys_regs is
   /// the index space rename allocates from, name_budget (0 = off) the PRF
   /// rows that hold a value. A late load's name holds no budget unit until
@@ -1532,6 +1535,12 @@ public:
   /// OA-23's completion hint: the completion for rob_tag comes two cycles
   /// from now (read only under Config::miss_lead).
   void hint(unsigned rob_tag, bool no_hit = false);
+  /// OA 533 / MI-62, model-only until MA's field on ccv_miu_ooe_cmpl_hint
+  /// lands: MIU holds the load rob_tag sent safe (its A3 with no fault; MA
+  /// rev 265), so it completes only ok and no discard takes it. Keyed as
+  /// MIU keys loads under path A (OA 528), by rob tag and RS index. Read
+  /// only under load_retire_at_accept, in the next cycle.
+  void safe(unsigned rob_tag, unsigned rs_idx);
   uint64_t now() const { return now_; }   ///< the last cycle run
   /// R held no op at the last cycle's select: a migration's row may use
   /// its PRF port (RA-17).
@@ -1641,6 +1650,7 @@ private:
     unsigned lra_tag = 0;          ///< OA 527: its rob_tag, once retired at acceptance
     bool late_ret = false;         ///< N-b (b): its unit returned at the MLC-miss stand-in
     bool late_stalled = false;     ///< N-b: its fill has waited on the budget
+    bool safe = false;             ///< OA 533: MIU's sent-safe event has come
     bool late_capped = false;      ///< N-b (b): its return was refused by the cap
     bool mlc_trig = false;         ///< OA 475: the MLC trigger fired on it at the head
     bool copy_pending = false;
@@ -2322,6 +2332,8 @@ private:
   bool ren_floors_in_share_ = false;      ///< rename's admission: the allowance holds the floors (fits_stale 6)
   bool ren_pair_last_ = false;            ///< OI-79 (b): the pair tried takes the cycle's last lane
   bool ren_pair_cut_ = false;             ///< and the go's terms admitted it: the width cuts the take there
+  std::vector<std::pair<unsigned, unsigned>> safes_;   ///< OA 533: safe events before this cycle (tag, RS index)
+  bool safe_seen_ = false;        ///< any safe event has come: the retire check is on
   std::vector<std::pair<unsigned, bool>> hints_;  ///< completion hints before this cycle: rob tag, no_hit (miss_lead, l1_nohit)
   /// req_rows_late: each row's state one and two updates ago (bit 0
   /// valid, 1 issued, 2 confirmed, 3 freed or written in that cycle, 4
