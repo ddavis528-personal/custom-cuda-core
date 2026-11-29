@@ -32,7 +32,7 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
          walk-take-held no-straggler-walk straggler-early-credit mlc-split-all-miss pc-kept-lost row-early cru-fault-stale a3-credit-hang \
          lra-no-trigger retire-before-safe safe-then-replay \
          late-no-reserve late-nonhead late-uncapped late-reserve-seen late-room-no-floor late-unfilled-now \
-         late-zero-old late-nonhead-zold optb-unmarked optb-mem late-narrow-old; do
+         late-zero-old late-nonhead-zold optb-unmarked optb-mem late-narrow-old late-masked; do
   if grep -q "^  control $c  *caught$" "$log"; then
     say "control $c" "caught"
   else
@@ -40,7 +40,7 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
   fi
 done
 n=$(grep -c "^  control " "$log")
-if [ "$n" != 83 ]; then
-  say "control count" "$n, want 83 (add a new one to this list)"; fail=1
+if [ "$n" != 84 ]; then
+  say "control count" "$n, want 84 (add a new one to this list)"; fail=1
 fi
 exit $fail
