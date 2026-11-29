@@ -997,8 +997,8 @@ miu → dcu · rate 4 · memory
 | `byte_mask` | `CCV_W_DATA/8` | 128 | CCV_W_DATA (isa) |
 | `lead_set_index` | `CCV_W_DCU_SET` | 9 ⚠️ | CCV_W_DCU_SET (tunable) |
 | `drop` | `1` | 1 | literal |
-| `pa_fold` | `CCV_W_PA_FOLD` | 4 ⚠️ | CCV_W_PA_FOLD (tunable) |
-| **total** | | **1230** | ⛔ 4 preliminary, ⚠️ 69 provisional |
+| `pa_fold` | `CCV_W_PA_FOLD` | 3 ⚠️ | CCV_W_PA_FOLD (tunable) |
+| **total** | | **1229** | ⛔ 4 preliminary, ⚠️ 68 provisional |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `lead_set_index`.
 
