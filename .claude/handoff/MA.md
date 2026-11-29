@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 275, DA 136, MI 90, DI 116, TI 632.
+MA 278, DA 136, MI 90, DI 117, TI 632. (OA 538, RA 170, OI 469.)
 
 ## Now
 
@@ -60,6 +60,14 @@ MA 275, DA 136, MI 90, DI 116, TI 632.
     conflict (DI's dcu_btag vs TI's cr_cnt entries). TI-626 built but its
     gate failed (TI-630); not landed. OI-260/OA 534: provisional 'safe' field
     on cmpl_hint going in via TI, from MA's spec.
+  - Sweep merge 147a4e27 (382 commits) is LOCAL and UNPUSHED: its full gate
+    failed only on check-cg's heavy-unit limit (miu_rec 2126 MiB > 2048, not
+    in tools/heavy-units.json). MA-48 asks TI to list it. When it lands:
+    merge that, regen, gate-push --full. MA-47 (DI's cg-waivers conflict)
+    settled on DI's branch (f29ce36d, DI-78); close on clean merge.
+  - OA 538 priced (MA rev 277): N-b MIU side ~70 flops, name channel keyed
+    by (rob_tag, rs_idx), fill waits in MQ; a nameless load loses the hit
+    path. Interface to TI only if Daniel picks N-b.
   - Daniel's bar is 0.2%/0.5% on S1 (DA 114/115), never 1%.
 
 - MIU Phase 2 spec slices 1-7 are all issued (MIU tab through rev 259). MA
