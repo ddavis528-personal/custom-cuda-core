@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 20, AR 446, OA 533, IS 201, CP 160, OI 439, RA 164, RI 102,
-MA 273, DA 136, MI 90, DI 116, TI 625.
+Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
+MA 282, DA 136, MI 91, DI 117, TI 641. (OA 538, RA 170, OI 469.)
 
 ## Now
 
@@ -56,6 +56,20 @@ MA 273, DA 136, MI 90, DI 116, TI 625.
   - MI-66 (MA rev 272, MIU tab rev 265): back-to-back picks via rm/dp, dp
     cleared if the earlier pick yields. MI-67 (MA rev 273, tab rev 266): built,
     S1 1,679; budgets miu_pass rm 0.0, miu_rec rq 2.0 (MI writes, by MA).
+  - Sweep 11-29: MA-47 (DI, TI): ccr-5e4d6c70 not merged, cg-waivers.json
+    conflict (DI's dcu_btag vs TI's cr_cnt entries). TI-626 built but its
+    gate failed (TI-630); not landed. OI-260/OA 534: provisional 'safe' field
+    on cmpl_hint going in via TI, from MA's spec.
+  - Sweep merge 147a4e27 (382 commits) is LOCAL and UNPUSHED: its full gate
+    failed only on check-cg's heavy-unit limit (miu_rec 2126 MiB > 2048, not
+    in tools/heavy-units.json). MA-48 asks TI to list it. When it lands:
+    merge that, regen, gate-push --full. Not on any branch at 17:05
+    UTC; the next daily sweep re-gates (MI-68: peak is check-cg's Verilator
+    harness 2,807 MiB, by design). MA-46 CLOSED (7aea73b4; DCU tab rev 156). MA-47 (DI's cg-waivers conflict)
+    settled on DI's branch (f29ce36d, DI-78); close on clean merge.
+  - OA 538 priced (MA rev 277): N-b MIU side ~70 flops, name channel keyed
+    by (rob_tag, rs_idx), fill waits in MQ; a nameless load loses the hit
+    path. Interface to TI only if Daniel picks N-b.
   - Daniel's bar is 0.2%/0.5% on S1 (DA 114/115), never 1%.
 
 - MIU Phase 2 spec slices 1-7 are all issued (MIU tab through rev 259). MA
