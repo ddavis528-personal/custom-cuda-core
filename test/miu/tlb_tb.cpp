@@ -37,6 +37,7 @@
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 #include "wayfold.h"
+#include "../../sim/generated/ccv_params.h"   // CCV_W_PA_FOLD, the fold width
 
 #include <cstdint>
 #include <cstdio>
@@ -47,7 +48,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kN0 = 6, kNT = 32, kFW = 4;
+constexpr unsigned kNS = 4, kN0 = 6, kNT = 32, kFW = ccv::prov::kWPaFold;
 
 struct Ent { bool v = false; uint32_t vpn = 0, ppn = 0, fold = 0, pm = 0; };
 
@@ -263,7 +264,7 @@ struct Bench {
         ok = ok && v == w.v;
         if (!w.v) continue;
         ok = ok && dut->l0vpn_cm11h[i] == w.vpn && dut->l0ppn_cm11h[i] == w.ppn &&
-             (dut->l0fold_cm11h[i * kFW / 32] >> (i * kFW % 32) & 0xf) == w.fold &&
+             (dut->l0fold_cm11h[i * kFW / 32] >> (i * kFW % 32) & ((1u << kFW) - 1)) == w.fold &&
              uint32_t(dut->l0pm_cm11h >> i & 1) == w.pm;
       }
     if (!ok && ++fails <= 20)
