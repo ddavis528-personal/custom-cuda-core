@@ -313,8 +313,14 @@ module miu_rec #(
   wire ft_en_cm01h = |fv_q_cm01h;
   wire bt_en_cm01h = |bv_q_cm01h;
   wire qt_en_cm01h = |qv_q_cm01h;
+  // fel's copy of the tags' lanes: the lanes' compares load ft_q past 256
+  // (a fourth inverter stage on every fk path).
+  (* keep *) logic [NF*LW-1:0] ftl_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
-    if (ft_en_cm01h) ft_q_cm02h <= ft_cm01h;
+    if (ft_en_cm01h) begin
+      ft_q_cm02h <= ft_cm01h;
+      for (int j = 0; j < NF; j++) ftl_q_cm02h[j*LW +: LW] <= ft_cm01h[j*TW +: LW];
+    end
   end
   always_ff @(posedge miu_core_clk) begin
     if (bt_en_cm01h) bt_q_cm02h <= bt_cm01h;
@@ -373,17 +379,20 @@ module miu_rec #(
         bk_m_cm02h[r*NL + l] = b && snt_q_cm02h[r*NL + l] && !bk_q_cm02h[r*NL + l];
       end
       for (int j = 0; j < NF; j++)
-        fel_cm02h[r] |= fm_cm02h[r*NF + j] && ft_q_cm02h[j*TW +: LW] == rl_q_cm02h[r*LW +: LW];
+        fel_cm02h[r] |= fm_cm02h[r*NF + j] && ftl_q_cm02h[j*LW +: LW] == rl_q_cm02h[r*LW +: LW];
       // The pick pm names is rq's: its line's unsent lanes take sent, unless
       // a failure names it in the same cycle (they stay unsent, found again).
       mpr_cm02h[r*NL +: NL] = (pm_q_cm02h[r] && !fel_cm02h[r])
                             ? un_cm02h[r*NL +: NL] & eq_q_cm02h[r*NL +: NL] : '0;
       // nx's line, by HB bits of it: every lane whose line could be nx's.
-      begin
-        logic [HB-1:0] h;
-        h = '0;
-        for (int l = 0; l < NL; l++) h |= {HB{nx_q_cm02h[r*NL + l]}} & vl_q_cm02h[(r*NL + l)*AW +: HB];
-        for (int l = 0; l < NL; l++) nxm_cm02h[r*NL + l] = vl_q_cm02h[(r*NL + l)*AW +: HB] == h;
+      // The lanes' pairwise hash matches come from flops alone, so nx's
+      // one-hot lane only selects its row (no hash taken from nx, then
+      // compared, on S1's path).
+      for (int k = 0; k < NL; k++) begin
+        nxm_cm02h[r*NL + k] = 1'b0;
+        for (int l = 0; l < NL; l++)
+          nxm_cm02h[r*NL + k] |= nx_q_cm02h[r*NL + l] &&
+              vl_q_cm02h[(r*NL + l)*AW +: HB] == vl_q_cm02h[(r*NL + k)*AW +: HB];
       end
       // S1: the lowest unsent lane off rq's line (eq), vn's (eqn) and nx's
       // (its hash), by a parallel prefix OR (log2 NL levels, no carry
@@ -393,27 +402,12 @@ module miu_rec #(
                                                   & ~({NL{vnv_q_cm02h[r]}} & eqn_q_cm02h[r*NL +: NL])
                                                   & ~({NL{na_q_cm02h[r]}} & nxm_cm02h[r*NL +: NL]);
       begin
-        logic [NL-1:0] c, p, b;
-        logic [HB-1:0] hn;
-        logic [(1<<HB)-1:0] bv;
+        logic [NL-1:0] c, p;
         c = cd_cm02h[r*NL +: NL];
         p = c;
         for (int s = 0; s < LW; s++) p = p | (p << (1 << s));
         s1_cm02h[r*NL +: NL] = c & ~(p << 1);
-        // Whether S1 finds a lane, by hash class from flops: for each
-        // value v, a lane off rq's and vn's lines whose hash is not v; nx's
-        // hash then selects one (rf and rm read it, so it skips the
-        // compare and the prefix).
-        b = un_cm02h[r*NL +: NL] & ~({NL{rqv_q_cm02h[r]}} & eq_q_cm02h[r*NL +: NL])
-                                 & ~({NL{vnv_q_cm02h[r]}} & eqn_q_cm02h[r*NL +: NL]);
-        hn = '0;
-        for (int l = 0; l < NL; l++) hn |= {HB{nx_q_cm02h[r*NL + l]}} & vl_q_cm02h[(r*NL + l)*AW +: HB];
-        for (int v = 0; v < (1 << HB); v++) begin
-          bv[v] = 1'b0;
-          for (int l = 0; l < NL; l++)
-            bv[v] |= b[l] && vl_q_cm02h[(r*NL + l)*AW +: HB] != HB'(v);
-        end
-        s1v_cm02h[r] = na_q_cm02h[r] ? bv[hn] : |b;
+        s1v_cm02h[r] = |c;
       end
       // nx's line and lane, by a one-hot AND-OR.
       nl_cm02h[r*AW +: AW] = '0;
@@ -588,12 +582,12 @@ module miu_rec #(
       logic m1a, v1a, m1b, v1b;
       m1a = vnv_d_cm02h[r] && !rqv_d_cm02h[r];
       v1a = na_d_cm02h[r] && (!vnv_d_cm02h[r] || m1a);
-      r1a_cm01h[r] = m1a || rqv_d_cm02h[r];
-      r2a_cm01h[r] = v1a || (vnv_d_cm02h[r] && !m1a);
+      r1a_cm01h[r] = al_q_cm02h[r] && (m1a || rqv_d_cm02h[r]);
+      r2a_cm01h[r] = al_q_cm02h[r] && (v1a || (vnv_d_cm02h[r] && !m1a));
       m1b = vnv_d_cm02h[r];
       v1b = na_d_cm02h[r];
-      r1b_cm01h[r] = m1b;
-      r2b_cm01h[r] = v1b || (vnv_d_cm02h[r] && !m1b);
+      r1b_cm01h[r] = al_q_cm02h[r] && m1b;
+      r2b_cm01h[r] = al_q_cm02h[r] && (v1b || (vnv_d_cm02h[r] && !m1b));
     end
   logic [NE-1:0] rf_d_cm01h, rm_d_cm01h;
   always_comb
@@ -601,10 +595,10 @@ module miu_rec #(
       logic fa, ma, fb, mb, sel;
       fa = 1'b0; ma = 1'b0; fb = 1'b0; mb = 1'b0;
       for (int r = 0; r < NR; r++) begin
-        fa |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && r1a_cm01h[r];
-        ma |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && r2a_cm01h[r];
-        fb |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && r1b_cm01h[r];
-        mb |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && r2b_cm01h[r];
+        fa |= eh_q_cm02h[r*NE + e] && r1a_cm01h[r];
+        ma |= eh_q_cm02h[r*NE + e] && r2a_cm01h[r];
+        fb |= eh_q_cm02h[r*NE + e] && r1b_cm01h[r];
+        mb |= eh_q_cm02h[r*NE + e] && r2b_cm01h[r];
       end
       sel = pk_cm01h && pe_cm01h == EW'(e);
       rf_d_cm01h[e] = sel ? fb : fa;
