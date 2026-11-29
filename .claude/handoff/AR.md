@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 441, TI 621, OA 521, OI 439, IS 201,
-  RA 164, RI 102, CP 160, MA 256, DA 136, Conventions 20, MI 77, DI 108
+  RA 164, RI 102, CP 160, MA 257, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -123,7 +123,8 @@ Credit rules (TI-49):
   Bounds in series: records 8 (1.0), RS_MIU 15 (1.85), RS_RCU 30 (3.9),
   ROB 32x4 tier-1 (4.8), then ~52 peak (rename?). 16 B/cycle needs ~425
   ROB entries vs 128: an OOE question. Agreed MA's (3) records =
-  min(40, OOE); asked MA whether records go to 15 now (11 kbit, 1.0->1.85).
+  min(40, OOE); MA rev 257: records go 8 -> 15 (11 kbit, 1.0->1.85) once
+  Daniel adopts (3); 8 is MI-58's floor, not a ceiling.
   Asked OA to size the chain or say if loads may leave the window.
   OWED BY AR: take PF-55 to Daniel (16 stands with OOE growth, or target
   ~5 B/cycle) once MA's and OA's answers are in.

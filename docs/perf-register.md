@@ -1793,8 +1793,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **MA recommends 3:** records = min(40, what OOE can hold), raised with
   OOE's sizes. By that rule records are 15 today (`CCV_P_RS_MIU`), not 8:
   about 11 kbit more for 1.0 to 1.85 B/cycle on the read class, S1
-  unmoved. MA reads MI-58's 8 as standing until OOE moves (AR 440 asks
-  which).
+  unmoved. MI-58's 8 is a floor for S1 and the CoreMarks, not a ceiling:
+  records move to 15 once Daniel adopts 3, and 8 stands until then (MA
+  rev 257).
 - **What 16 B/cycle needs (AR 440):** an OOE window about 3x today's
   (RS_MIU x8, RS_RCU, ROB and rename) for the 4 tier-1 warps, or loads
   that leave the window before their data returns. Both are OA's to
