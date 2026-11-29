@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 439 .715862 (tab rev 444).
-  - **The next AR row inserts after .715862**, labelled AR 440.
+  - Latest row: AR 440 .717045 (tab rev 445).
+  - **The next AR row inserts after .717045**, labelled AR 441.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 440, TI 621, OA 521, OI 439, IS 201,
-  RA 164, RI 102, CP 160, MA 253, DA 136, Conventions 20, MI 77, DI 108
+- **Bookmarks** (revs read through): AR 441, TI 621, OA 521, OI 439, IS 201,
+  RA 164, RI 102, CP 160, MA 256, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -119,6 +119,14 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 440 .717045 (tab rev 445; MA, OA rung): PF-55 priced (MA rev 256).**
+  Bounds in series: records 8 (1.0), RS_MIU 15 (1.85), RS_RCU 30 (3.9),
+  ROB 32x4 tier-1 (4.8), then ~52 peak (rename?). 16 B/cycle needs ~425
+  ROB entries vs 128: an OOE question. Agreed MA's (3) records =
+  min(40, OOE); asked MA whether records go to 15 now (11 kbit, 1.0->1.85).
+  Asked OA to size the chain or say if loads may leave the window.
+  OWED BY AR: take PF-55 to Daniel (16 stands with OOE growth, or target
+  ~5 B/cycle) once MA's and OA's answers are in.
 - **AR 439 .715862 (tab rev 444; MA rung): MA-30 grid landed (MA rev 253).**
   PF-52 re-priced (hit 7: -1.58/-1.48%, R4 mispredicts 9,750 on cm128priv,
   signal met), PF-51 capacity line (256 = 512, 128 +0.81%). Asked MA: R3

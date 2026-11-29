@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5% (MA rev 253), back to Daniel (AR 439) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | open: MA to price 1 (MA-45, AR 438) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | priced (MA rev 256): OOE's window binds; Daniel to decide the target (AR 440) |
 
 ## Entries
 
@@ -1759,25 +1759,47 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   MA-37 slice 2's passes give more lines only to a memop whose lanes span
   lines.
   S1 is unaffected: it runs with MLC warm (the re-baseline above).
-- **Alternatives (MA's to cost; MIU is MA's):**
-  - 1 (MA-45's candidate): a single-line memop runs from its id's return
-    state (about 200 bits, already per id: the lane map and rob_tag), takes
-    no in-flight record, and frees its entry and credit once its line is
-    accepted. Records then bound only multi-line memops, and the stream is
-    bounded by MIU's 160 ids. Cost: the id-side completion path in
-    miu_late, and the kill and discard rules for an entry freed early. It
-    changes MA-5's "held for the memop's life" for single-line loads, and
-    `CCV_P_TIMEOUT_MEMOP`'s derivation with it; it is MA-38's posting
-    question for loads, where the gain is the target itself.
-  - 2: about 128 entries (32 a slot) at MA-5's rule, and about 128
-    in-flight records: about 3x the memop queue's state and 16x the records.
-  - 3: keep 40 and record the read class's coalesced target as 5 B/cycle;
-    a multi-line memop (a gather) still reaches the 128 lines B sized.
-- **Measurement:** MA prices 1 in the MIU model on the stream
-  kernel once it merges (MA-45); MI's model measures it again once it
-  passes M0.
-- **The target (AR 438):** Daniel's, a core's (DA, 2026-11-23): 16 B/cycle
-  on the read class as TI built it, coalesced single-line loads from the
-  core's warps together. It does not ask one warp alone to reach it.
-- **Decision:** Daniel's, on MA's costing: it is whether PF-54's B meets
-  the read target for coalesced loads. Owner: MA (MIU).
+- **Priced (MA rev 256; TI's stream kernel and streamw16/w32, one CTA of
+  16 or 32 warps on disjoint lines; TB latency 1000; model and stub MIU,
+  params rebuilt per point):** MIU alone cannot reach 16 B/cycle. Lifting
+  each bound in turn finds the next, all in OOE's window:
+
+  | Bound lifted to find the next | Lines in flight | B/cycle |
+  |---|---|---|
+  | (a) MIU records, `CCV_MIU_MEMOPS_INFLIGHT` 8 | 8 | 1.00 |
+  | (b) `CCV_P_RS_MIU` 15 (records 40 to 160, credits 10 to 64 alike) | 15 | 1.85 |
+  | (c) `CCV_P_RS_RCU` 30, each load's waiting add (RS_MIU 128) | about 34 | 3.9 |
+  | (d) `CCV_P_ROB_DEPTH` 32 x 4 tier-1 warps, about 3.4 instructions a load | 40 | 4.8 |
+  | (e) ROB 64 or 128 alike; next likely rename (`CCV_P_PHYS_REGS` 192) | 52 peak | 5.2 |
+
+  The line counts are peaks; B/cycle x 1,000 / 128 gives the mean (40.6
+  lines at 5.2). MIU's memop entries never bound. 4, 16 and 32 warps run
+  alike, since only the 4 tier-1 warps (`CCV_TIER1_WARPS`) hold a window:
+  by Little's law on the window, 125 lines at 3.4 instructions a load need
+  about 425 ROB entries over the tier-1 warps, against 128.
+- **Options, priced:**
+  - 1: a one-line memop frees its entry at acceptance and completes from
+    its id's return state, with no record. About 32,000 flops of return
+    state (160 ids x about 200 bits), plus a second completion source in
+    miu_late. Lines in flight are then bounded by the ids (160) and OOE.
+  - 2: 128 memop entries. miu_mq about 41,600 flops, a 128 x 1,256-bit
+    payload RF (20 KB), an 8,128-flop age matrix, miu_stq about 7,400, and
+    records in a 128 x 1,566-bit RF (25 KB): about 3x MIU's queue area.
+  - 3: keep 40 entries, records a parameter up to 40 (a 40 x 1,566-bit RF,
+    7.7 KB, in place of about 12,500 flops). It reaches 1.85 B/cycle with
+    today's OOE and 4.8 once OOE's RS and ROB grow.
+  - With today's OOE every MIU option buys 1.0 to 1.85 B/cycle. 1 or 2
+    pays only once OOE's RS (x8), ROB and rename all grow about 3x.
+- **MA recommends 3:** records = min(40, what OOE can hold), raised with
+  OOE's sizes. By that rule records are 15 today (`CCV_P_RS_MIU`), not 8:
+  about 11 kbit more for 1.0 to 1.85 B/cycle on the read class, S1
+  unmoved. MA reads MI-58's 8 as standing until OOE moves (AR 440 asks
+  which).
+- **What 16 B/cycle needs (AR 440):** an OOE window about 3x today's
+  (RS_MIU x8, RS_RCU, ROB and rename) for the 4 tier-1 warps, or loads
+  that leave the window before their data returns. Both are OA's to
+  size or rule out. Otherwise the read target is about 5 B/cycle at
+  this architecture.
+- **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
+  whether OOE's window grows for it, or the target follows the window
+  (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
