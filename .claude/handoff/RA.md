@@ -361,7 +361,7 @@ Sweep 11-20 (Friday): nothing for RA; TI-499 answered RA 157 (roster union on ti
 TI work). Merged 183cc441 (68), 3868632d (98), 58815650 (2), c22116ce (9), miu-dcu-spec (6), 5e4d6c70 (7, resolve).
 NOT merged: 80102643 (7 bases, ort timed out at 15 min). Pings: all 11 ponged ok (AR OA IS TI OI CP RI MA RH MI DI).
 Merge script: scratchpad sweep-merge.sh (fewest bases first; ort at 1 base, resolve at 2-6, skip over 6).
-Bookmarks: OA 518, RA 166, RI 101, TI 610, AR 437, DA 136, OI 439, Conventions 20, CP 160, IS 201, MA 233, MI 77, DI 108.
+Bookmarks: OA 518, RA 167, RI 101, TI 610, AR 437, DA 136, OI 439, Conventions 20, CP 160, IS 201, MA 233, MI 77, DI 108.
 RA 158 (11-23): OA 469 / AR 406 (3) misrouted RAU's pc_kept to RA; RAU is TI's stub. OA 472, AR 407-408, TI-526 agree;
 closed. Sweep 11-23: nothing for RA. Watch AR 410 / TI-531: CCV_P_TIMEOUT_MEMOP derived, slow memory regions end at
 1 MiB, perf-register cycles move above 0xC0000 (AR re-baselines). Merged 183cc441 (173, carried OI's 57eff422),
@@ -384,6 +384,7 @@ Merged 80102643 (163), 183cc441 (20), 9eb50716 (12), c22116ce (15), miu-dcu-spec
 5e4d6c70 (30, resolve), 57eff422 (6, resolve), 888218a3 (13, 8 bases: hand-built, SIGNED with commit-tree -S).
 TI-614 (DA 11-28: MACRO-4 coded array clock gate, DCGE 50%; scan shadow/injection flops in macro wrappers): no RCU macro, RA 165 FYI ack, TI notified.
 RA 166 (re OA 531, PF-55 N-a, 11-29): PRF cost per name ESTIMATE: 1,024 flops + 32 ICGs, ~32k cells; 320->384/448/512 +68k/+137k/+205k flops (RCU ~250k; built PHYS 192). Forces 9-bit names (10 at 512; 511 keeps 9) and read-out ~12-12.5 vs 11 budget: fix by moving ~2 NGD from readers, else sel_lo copies, read stage last. Slices stay heavy (2.4-3.8 GB). Awaiting Daniel's PF-55 choice; RA owns the spec change.
+RA 167 (re RI-75, rcu_kill/rcu_mig onto cr_src/cr_dst, held on RI's ri-crmod-full): (e) R2 lead hold (rlop..rlmrg) ACKED, update Migration tab r2_busy when it lands. (b) keep COMB for rcu_pca_mig credit: asked AR for no_flop_port_budget 10 (RI 9.1); want path 13 vs 12: RI to try <=8, else RA grants 13 in rcu_mig.ngd.json. Fallback REG + credlate + re-measure M5. (a) prefer TI's first form. Watch AR/TI answers.
 commit-tree does not sign by itself: always pass -S (the stop hook flags unsigned commits).
 RA 164 (re OI-234, gtw32 hang): RAU place deadlock at 32/32 (4 slots + 28 places): RAU takes a PCA place at
 drained (kernel.cpp:6093), never reserves at demote; swap A->B cycles. rcu_map timeout = consequence (OI to confirm
