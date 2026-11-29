@@ -5661,6 +5661,70 @@ void testLateNames() {
   soak(0, true);   // a late row's unit returns with the row (ret_late)
   soak(0, false, true);   // OA 536: uncapped, zero old names never late
   soak(0, true, true);
+  // OA 540, the tag form's caps: one late fill and one threshold rewrite a
+  // cycle, the fill popping its name through rename's last GPR port. Random
+  // programs, variant (b), every environment check; the caps must bind
+  // (holds and steals counted). Each control lifts one and must hit its
+  // OA 540 check.
+  auto capped = [](int ctl, uint64_t *hold_f, uint64_t *hold_r, uint64_t *steal) {
+    const int before = g_fail;
+    bool hit = false;
+    *hold_f = *hold_r = *steal = 0;
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+      g_test = ctl ? "OA 540 N-b (control: the tag form's caps)" : "OA 540 N-b: one fill, one return a cycle, the fill on port 3";
+      Config c = baseConfig();
+      c.l1_spec = false;
+      c.phys_regs = 384;
+      c.phys_zero = 384;
+      c.late_names = 2;
+      c.late_reserve = 2;
+      c.name_budget = 128;   // loose enough that rename wants its 4 names in a fill cycle
+      c.ren_floor = 4;
+      c.ren_ceil = 12;
+      c.demote_mlc_miss = 15;
+      c.late_watchdog = 20000;
+      c.late_fill_cap = 1;
+      c.late_ret_cap = 1;
+      c.late_fill_steal = true;
+      c.inject_late_fill_cap = ctl == 1;
+      c.inject_late_ret_cap = ctl == 2;
+      c.inject_late_steal = ctl == 3;
+      std::mt19937 rng(seed);
+      Env e(c, seed);
+      e.miss_pct = 40;
+      e.miss_extra = 120;
+      for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+      // finish() reports and clears the errors, so look as they arrive.
+      auto prev = e.core.on_error;
+      e.core.on_error = [&hit, prev](const std::string &m) {
+        if (m.find("OA 540") != std::string::npos) hit = true;
+        prev(m);
+      };
+      g_quiet = ctl != 0;
+      e.finish(400000);
+      g_quiet = false;
+      *hold_f += e.core.counters["late.fill_cap_hold"];
+      *hold_r += e.core.counters["late.ret_cap_hold"];
+      *steal += e.core.counters["late.fill_steal_stall"];
+    }
+    const bool clean = g_fail == before;
+    if (ctl) g_fail = before;
+    return ctl ? hit : clean;
+  };
+  {
+    uint64_t hf, hr, st;
+    capped(0, &hf, &hr, &st);
+    g_test = "OA 540 N-b: one fill, one return a cycle, the fill on port 3";
+    EXPECT(hf > 0 && hr > 0 && st > 0, "the caps must bind: fill holds %llu, return holds %llu, stalls on a stolen port %llu",
+           (unsigned long long)hf, (unsigned long long)hr, (unsigned long long)st);
+    const char *cn[] = {nullptr, "late-fill-cap", "late-ret-cap", "late-steal"};
+    for (int k = 1; k <= 3; ++k) {
+      const bool h = capped(k, &hf, &hr, &st);
+      std::printf("  %-24s %s\n", (std::string("control ") + cn[k]).c_str(), h ? "caught" : "MISSED");
+      g_test = "OA 540 N-b (control: the tag form's caps)";
+      EXPECT(h, "control %s must hit its OA 540 check", cn[k]);
+    }
+  }
   const char *names[] = {nullptr, "late-reserve-seen", "late-room-no-floor", "late-unfilled-now"};
   for (int k = 1; k <= 3; ++k) {
     const bool cs = soak(k, false);

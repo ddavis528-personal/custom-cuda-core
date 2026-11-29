@@ -494,6 +494,16 @@ struct Config {
   unsigned late_reserve = 1;
   /// N-b's deadlock watchdog: a fill held this long is an error.
   unsigned late_watchdog = 5000;
+  /// OA 540's tag form: at most this many late fills a cycle (0: no cap);
+  /// the rest hold (late.fill_cap_hold). Each fill rewrites tag to name at
+  /// every site, one broadcast a cycle.
+  unsigned late_fill_cap = 0;
+  /// OA 540: at most this many threshold returns (name to tag rewrites) a
+  /// cycle (0: no cap); a load past the threshold waits (late.ret_cap_hold).
+  unsigned late_ret_cap = 0;
+  /// OA 540: a late fill takes rename's last GPR port that cycle
+  /// (late.fill_steal), so rename gets rename_width - fills names.
+  bool late_fill_steal = false;
   /// OA 535 option B's stand-in, the waiting buffer's depth (0: off). A
   /// plain load outstanding at MIU past demote_mlc_miss frees its RS_MIU
   /// row and column; every unissued RS entry that waits on it, transitively,
@@ -602,6 +612,10 @@ struct Config {
   /// RA-170's control: a masked or guarded load may go late, though its
   /// copy half writes the inactive lanes to its rename-time name (a CHECK).
   bool inject_late_masked = false;
+  /// OA 540 controls: the per-cycle caps and the steal, checked (CHECKs).
+  bool inject_late_fill_cap = false;
+  bool inject_late_ret_cap = false;
+  bool inject_late_steal = false;
   /// OA 535 B's control: rename never sees a buffered name, so a consumer
   /// of a parked load enters RS with no producer and issues before the fill.
   bool inject_optb_unmarked = false;
@@ -2705,6 +2719,8 @@ private:
   std::deque<uint64_t> late_unf_;   ///< cycles an unfilled late free's index reaches rename's credit
   std::vector<unsigned> res_left_;
   std::vector<unsigned> late_slot_n_;   ///< each slot's unfilled late loads (late_name_ holds slot + 1)
+  unsigned late_fills_now_ = 0;   ///< OA 540: this cycle's late fills
+  unsigned late_stolen_ = 0;      ///< and the rename ports they took
   std::vector<std::pair<Cmpl, uint64_t>> late_hold_;   ///< with the cycle each first waited
   long budgetFree() const {
     return long(gfree_.rawSize()) - long(cfg_.phys_regs - cfg_.name_budget) + long(late_n_);
