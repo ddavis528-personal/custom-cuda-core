@@ -69,6 +69,10 @@ IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 PKG = {}   # parameter -> the SV package its tier puts it in (load())
 
 
+# The payload rules one ccv_common_chk_credit carries (its RULE_IF lanes), the most a
+# channel may declare (tools/gen-interfaces.py MAX_PAYLOAD_RULES).
+CHK_RULES = 4
+
 def resolve(expr, pv):
     names = set(IDENT.findall(str(expr)))
     unknown = sorted(n for n in names if n not in pv)
@@ -160,6 +164,13 @@ def build(d, pv, blocks):
                                        for f, lsb, w in fields
                                        if f == c.get("credit_exempt", {}).get("field")),
                                       None),
+                          # Declared payload rules (payload_rules; MA rev
+                          # 268, TI-629): (if lsb, then lsb) per rule, each
+                          # field 1 bit; tools/gen-interfaces.py has
+                          # validated them.
+                          rules=[(next(l for f, l, _ in fields if f == r["if"]),
+                                  next(l for f, l, _ in fields if f == r["then"]))
+                                 for r in c.get("payload_rules", [])],
                           # slot_fields (OA's response OI-93): per field, a
                           # mask of the slots it is defined on; all others.
                           slot_masks={f: sum(1 << (pv[x] if isinstance(x, str) else x)
@@ -325,6 +336,11 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0)):
     L.append("  bool has_exempt = false;")
     L.append("  uint32_t exempt_lsb = 0, exempt_width = 0;")
     L.append("  uint64_t exempt_value = 0;")
+    L.append("  /// Declared payload rules (schema payload_rules; MA rev 268, TI-629):")
+    L.append("  /// on every message, bit rule_if[k] set requires bit rule_then[k] set.")
+    L.append("  /// The checker bank's payload_rule holds them; the exerciser keeps them.")
+    L.append("  uint8_t nrules = 0;")
+    L.append("  uint32_t rule_if[%d] = {}, rule_then[%d] = {};" % (CHK_RULES, CHK_RULES))
     L.append("};")
     L.append("")
     for c in chans:
@@ -354,6 +370,13 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0)):
               if c["binding_key"] else -1)
         ex = c["exempt"]
         exs = ", true, %d, %d, %du" % ex if ex else ""
+        if c["rules"]:
+            # Declared payload rules (payload_rules; TI-629): the exemption's
+            # place held, then the count and each rule's two bit offsets.
+            pad = lambda xs: ", ".join(str(x) for x in xs + [0] * (CHK_RULES - len(xs)))
+            exs = (exs or ", false, 0, 0, 0u") + ", %d, {%s}, {%s}" % (
+                len(c["rules"]), pad([i for i, _ in c["rules"]]),
+                pad([t for _, t in c["rules"]]))
         L.append('  {%d, "%s", Blk::%s, Blk::%s, %d, %d, %d, kF_%s, %d, %s, %d, %s, %d, %s, %d, %d, %s, %s, %d, %d%s},'
                  % (c["id"], c["name"], c["src"].upper(), c["dst"].upper(),
                     c["rate"], c["bits"], len(c["fields"]), c["name"],
@@ -559,6 +582,17 @@ def gen_sv(chans, cinst, nslots, pbits):
                 emask = ((1 << ew) - 1) << elsb
                 lm += ", .EXEMPT_MASK(%d'h%x), .EXEMPT_VALUE(%d'h%x)" % (
                     c["bits"], emask, c["bits"], ev << elsb)
+            if c["rules"]:
+                # Declared payload rules (payload_rules; MA rev 268, TI-629):
+                # rule k's `if` bit index in lane k of RULE_IF, its `then`
+                # bit's in lane k of RULE_THEN; the checker's payload_rule holds them.
+                # Bit indices, 16 bits each, 16'hffff where no rule.
+                idx = lambda xs: "".join("%04x" % x for x in
+                                         reversed(xs + [0xffff] * (CHK_RULES - len(xs))))
+                ri = idx([i for i, _ in c["rules"]])
+                rt = idx([t for _, t in c["rules"]])
+                rw = CHK_RULES * 16
+                lm += ", .RULE_IF(%d'h%s), .RULE_THEN(%d'h%s)" % (rw, ri, rw, rt)
             L.append("  ccv_common_chk_credit #(.PAYLOAD_W(%d), .CHANNEL(%d)%s) "
                      "u_%s_s%d (" % (c["bits"], c["id"], lm, tag, s))
             L.append("    .clk(clk), .rst_n(rst_n), .ch_valid(valid[%d]), "

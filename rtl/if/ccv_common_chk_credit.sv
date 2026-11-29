@@ -98,7 +98,15 @@ module ccv_common_chk_credit #(
   // credit on it is counted as before). Zero mask on every other channel,
   // which makes all of it vacuous: not one flop or comparison more.
   parameter logic [PAYLOAD_W-1:0] EXEMPT_MASK  = '0,
-  parameter logic [PAYLOAD_W-1:0] EXEMPT_VALUE = '0
+  parameter logic [PAYLOAD_W-1:0] EXEMPT_VALUE = '0,
+  // DECLARED PAYLOAD RULES (schema payload_rules; MA rev 268, TI-629): rule
+  // k is the payload bit index in 16-bit lane k of each vector, flat (Yosys
+  // takes no multi-dimensional packed array), up to four of them; 16'hffff
+  // is no rule. On every message, when its payload lands, bit RULE_IF[k]
+  // set requires bit RULE_THEN[k] set (the hint's safe requires its no_hit).
+  // No rule on every other channel, which makes payload_rule vacuous.
+  parameter logic [4*16-1:0] RULE_IF   = {4{16'hffff}},
+  parameter logic [4*16-1:0] RULE_THEN = {4{16'hffff}}
 ) (
   input logic                  clk,
   input logic                  rst_n,
@@ -324,6 +332,22 @@ module ccv_common_chk_credit #(
                   !ch_valid || !(`CCV_KNOWN(absent_lead)) || absent_lead == '0)
   `CCV_CONTRACT_M(MODE, absent_field_zero,
                   !valid_q || !(`CCV_KNOWN(absent_rest)) || absent_rest == '0)
+
+  // A declared payload rule broken (payload_rules): an `if` bit set with
+  // its `then` bit clear, on a message whose payload has landed. Unknown
+  // bits are payload_known_when_due's to name.
+  wire [3:0] rule_broken;
+  for (genvar k = 0; k < 4; k++) begin : g_rule
+    localparam int IB = {16'd0, RULE_IF[k*16 +: 16]};
+    localparam int TB = {16'd0, RULE_THEN[k*16 +: 16]};
+    if (IB < PAYLOAD_W && TB < PAYLOAD_W) begin : g_on
+      assign rule_broken[k] = ch_payload[IB] && !ch_payload[TB];
+    end else begin : g_off
+      assign rule_broken[k] = 1'b0;
+    end
+  end
+  `CCV_CONTRACT_M(MODE, payload_rule,
+                  !valid_q || !(`CCV_KNOWN(ch_payload)) || rule_broken == '0)
 
   // -- end of test: every message answered --------------------------------
   // A receiver that consumes two messages and returns one credit breaks no
