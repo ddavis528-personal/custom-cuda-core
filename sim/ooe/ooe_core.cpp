@@ -133,7 +133,7 @@ std::string Config::check() const {
   if (ckpts > (1u << ccv::prov::kWCkptId)) return "ckpts exceeds checkpoint_id";
   if (issue_width == 0 || rename_width == 0 || retire_per_rob == 0) return "a zero width";
   if (load_retire_at_accept && memop_rcu_done) return "OA 527: load_retire_at_accept needs memop_rcu_done off";
-  if (late_names > 3) return "late_names is 0, 1 (a), 2 (b) or 3 (OA 546: late at rename, named at issue if a unit is free)";
+  if (late_names > 4) return "late_names is 0, 1 (a), 2 (b), 3 (OA 546: late at rename, named at issue if a unit is free) or 4 (OA 547: 3 plus (b)'s return past the MLC-miss threshold)";
   if (late_names && (!name_budget || name_budget > phys_regs))
     return "OA 532: late_names needs a name_budget within the index space phys_regs";
   if (late_names && load_retire_at_accept) return "OA 532: late_names needs lra off";
@@ -602,9 +602,11 @@ void Core::cycle(uint64_t now) {
     // (b): a plain load outstanding past the MLC-miss threshold returns its
     // unit (the cmpl_hint MLC-miss report's stand-in).
     unsigned rets = 0;   // OA 540: this cycle's threshold rewrites
-    if (cfg_.late_names == 2)
+    if (cfg_.late_names == 2 || cfg_.late_names == 4)
       for (unsigned si = 0; si != slot_.size(); ++si)
         for (RobEntry &r : slot_[si].rob) {
+          // OA 547 (mode 4): a load still nameless holds no unit to return.
+          if (cfg_.late_names == 4 && r.valid && r.alloc_gpr && late_name_[lateKey(r.pnew)] && !r.late_ret) continue;
           if (!r.late_inelig && !r.squashed && !r.late_ret && r.at_miu && !r.miu_done &&
               now_ > r.miu_at + cfg_.demote_mlc_miss && latePlain(r, true, false) && !latePlain(r)) {
             r.late_inelig = true;
@@ -4642,7 +4644,7 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
       r.miu_at = now_;
       // OA 546 (MA rev 286): a late load takes a unit at its issue to MIU
       // if one has freed since rename; otherwise it goes nameless, fixed.
-      if (cfg_.late_names == 3 && r.alloc_gpr && !x.atom && late_name_[lateKey(r.pnew)]) {
+      if (cfg_.late_names >= 3 && r.alloc_gpr && !x.atom && late_name_[lateKey(r.pnew)]) {
         if (cfg_.inject_late_issue_overdraw || (budgetFree() - long(resAvail()) >= 1 && lateRoom())) {
           lateTake(r.pnew);
           count("late.issue_named");
@@ -5082,7 +5084,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       r.pnew = cfg_.sectioned && !atomic ? allocSlice(si, allocWidth(si, u), pos) : allocGpr(si);
       r.alloc_gpr = true;
       // N-b (a): a plain load's name is an index only, its unit taken at the fill.
-      if ((cfg_.late_names == 1 || cfg_.late_names == 3) && r.is_load && !atomic && !u.pred_we && !u.attr.pair_first && !u.attr.pair_second &&
+      if ((cfg_.late_names == 1 || cfg_.late_names >= 3) && r.is_load && !atomic && !u.pred_we && !u.attr.pair_first && !u.attr.pair_second &&
           !isZeroName(r.pnew) &&
           (cfg_.inject_late_masked || !(u.group_mask != kFullMask || u.shape.guard) || (count("late.ineligible_mask"), false)) && (lateWide(r.pnew) || (count("late.narrow"), false)) &&
           (lateOldOk(r.pold) || (count("late.ineligible_old"), false))) {
