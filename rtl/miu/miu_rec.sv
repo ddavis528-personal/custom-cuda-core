@@ -423,7 +423,22 @@ module miu_rec #(
         p = c;
         for (int s = 0; s < LW; s++) p = p | (p << (1 << s));
         s1_cm02h[r*NL +: NL] = c & ~(p << 1);
-        s1v_cm02h[r] = |c;
+        // Whether S1 finds a lane, for rm: per hash value v from flops (a
+        // lane off rq's and vn's lines whose hash is not v), hn (a flop)
+        // selecting one; so it skips the compare against hn and the OR.
+        begin
+          logic [NL-1:0] bb;
+          logic [(1<<HB)-1:0] bv;
+          bb = un_cm02h[r*NL +: NL] & ~({NL{rqv_q_cm02h[r]}} & eq_q_cm02h[r*NL +: NL])
+                                    & ~({NL{vnv_q_cm02h[r]}} & eqn_q_cm02h[r*NL +: NL]);
+          s1v_cm02h[r] = 1'b0;
+          for (int v = 0; v < (1 << HB); v++) begin
+            bv[v] = 1'b0;
+            for (int l = 0; l < NL; l++) bv[v] |= bb[l] && vl_q_cm02h[(r*NL + l)*AW +: HB] != HB'(v);
+            s1v_cm02h[r] |= na_q_cm02h[r] && hn_q_cm02h[r*HB +: HB] == HB'(v) && bv[v];
+          end
+          s1v_cm02h[r] |= !na_q_cm02h[r] && (|bb);
+        end
         // The hash of S1's lane, for hn: a priority tree beside the prefix,
         // the lower half's when it has one.
         begin
@@ -639,7 +654,7 @@ module miu_rec #(
         ma1 |= eh_q_cm02h[r*NE + e] && r2a1_cm01h[r];
         mb0 |= eh_q_cm02h[r*NE + e] && r2b0_cm01h[r];
         mb1 |= eh_q_cm02h[r*NE + e] && r2b1_cm01h[r];
-        sv  |= eh_q_cm02h[r*NE + e] && s1v_cm02h[r];
+        sv  |= eh_q_cm02h[r*NE + e] && al_q_cm02h[r] && s1v_cm02h[r];   // eh stands in a record not allocated too
       end
       sel = pk_cm01h && pe_cm01h == EW'(e);
       rf_d_cm01h[e] = sel ? fb : fa;
