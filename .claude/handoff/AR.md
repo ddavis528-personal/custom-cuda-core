@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 443, TI 629, OA 527, OI 439, IS 201,
-  RA 168, RI 103, CP 160, MA 262, DA 136, Conventions 20, MI 77, DI 108
+  RA 168, RI 104, CP 160, MA 262, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -126,7 +126,7 @@ Credit rules (TI-49):
   credit leaves a flop (PCA spec, AR's: PULSE 1 or credit_q, never FLOPPED 1
   PULSE 0); TI's ccv_links takes the credit input alone with controls.
   cr_src want arrival 7 -> 8 approved if check-ngd passes at all units;
-  RI gets rcu_mig's want to <= 8 or RA's REG fallback. OWED BY AR: put the
+  RI-76: want cone measures 7.8 NGD, COMB holds with no RTL change. OWED BY AR: put the
   PCA credit-from-a-flop rule into the PCA spec tab.
 - **AR 441 .718495 (tab rev 446; MA rung):** R3 agreed (MA rev 261; MA-46
   for TI: WAYPRED_BITS 4->3); corrected MA's "1% bar" to Daniel's
