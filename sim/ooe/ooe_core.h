@@ -484,6 +484,12 @@ struct Config {
   /// zero name, or late itself) never repays a used reserve, so a second
   /// late load behind it could wait forever. Needs lra off.
   unsigned late_names = 0;
+  /// OA 536 (OA 534 (2)), the zero-old-name arm: no cap; a load whose
+  /// destination's old name is the zero name is never late and takes its
+  /// unit at rename, so every late load's retirement repays one unit.
+  /// Sectioned: the old name must also be a full row (a freed slice of a
+  /// shared row returns no unit).
+  bool late_zero_old = false;
   unsigned name_budget = 0;
   unsigned late_reserve = 1;
   /// N-b's deadlock watchdog: a fill held this long is an error.
@@ -586,6 +592,9 @@ struct Config {
   /// ... and a load goes late past its slot's reserve left (no cap): must
   /// deadlock on the directed test's two late loads per slot.
   bool inject_late_uncapped = false;
+  /// OA 536's control: under late_zero_old, a load whose old name is the
+  /// zero name may go late too (must deadlock on the directed test).
+  bool inject_late_zero_old = false;
   /// OA 535 B's control: rename never sees a buffered name, so a consumer
   /// of a parked load enters RS with no producer and issues before the fill.
   bool inject_optb_unmarked = false;
@@ -1669,6 +1678,7 @@ private:
     bool late_stalled = false;     ///< N-b: its fill has waited on the budget
     bool safe = false;             ///< OA 533: MIU's sent-safe event has come
     bool late_capped = false;      ///< N-b (b): its return was refused by the cap
+  bool late_inelig = false;   ///< OA 536: past the threshold, held off late by its zero old name
     bool optb_park = false;        ///< OA 535 B: a load whose RS row was freed at the miss
     bool optb_buf = false;         ///< OA 535 B: in the waiting buffer, no RS entry
     bool optb_blk = false;         ///< OA 535 B: its park was refused once (counted once)
@@ -2713,7 +2723,8 @@ private:
   /// late_name_'s index: the name, or sectioned, its row (the unit).
   unsigned lateKey(unsigned p) const { return cfg_.sectioned ? nameRow(p) : p; }
   bool lateWide(unsigned p) const;
-  bool latePlain(const RobEntry &r) const;
+  bool latePlain(const RobEntry &r, bool old_rule = true) const;
+  bool lateOldOk(unsigned pold) const;
   bool lateGate(const Cmpl &c);
   bool lateRoom(bool refill = false) const;   ///< cmpl_split: parts deferred a cycle (1 ROB, 2 RS)
   std::vector<Alloc> allocs_;

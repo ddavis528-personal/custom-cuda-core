@@ -5439,8 +5439,8 @@ void testLraConsumerTrigger() {
 /// without the reserves. The loads' old names are the zero name unless
 /// `pre` writes r8 and r10 first: then the head's retire frees a unit,
 /// which repays the reserve it used.
-struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
-struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false; };
+struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
+struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false; };
 LateRun lateRun(LateArgs g) {
   auto prog = [&] {
     std::vector<Op> p;
@@ -5482,6 +5482,8 @@ LateRun lateRun(LateArgs g) {
   c.late_reserve = g.reserve;
   c.inject_late_nonhead_reserve = g.nonhead;
   c.inject_late_uncapped = g.uncapped;
+  c.late_zero_old = g.zold;
+  c.inject_late_zero_old = g.zold_forced;
   c.late_watchdog = 1500;
   Env e(c);
   setup(e);
@@ -5492,6 +5494,8 @@ LateRun lateRun(LateArgs g) {
   r.stalled = n["late.fill_stalled_loads"];
   r.stall = n["late.fill_stall"];
   r.capped = n["late.capped"];
+  r.late = n["late.rename"];
+  r.inelig = n["late.ineligible_old"];
   for (const std::string &x : e.errors) {
     if (x.find("late-deadlock") != std::string::npos) r.watchdog = true;
     else { ++r.errs; if (r.first.empty()) r.first = x; }
@@ -5540,6 +5544,25 @@ void testLateNames() {
   std::printf("  %-24s %s\n", "control late-uncapped", hung(c2) ? "caught" : "MISSED");
   g_test = "OA 532 N-b (control: no cap, heads that free no unit)";
   EXPECT(hung(c2), "past the cap the second head's fill must deadlock: %s", show(c2));
+  // OA 536: the zero-old-name arm, no cap. Loads whose old name is the zero
+  // name stay off late; with real old names both go late and every head's
+  // retire repays the reserve it used.
+  g_test = "OA 536 N-b zero-old-name: zero old names never go late";
+  const LateRun z0 = lateRun({true, 1, false, false, false, true});
+  EXPECT(ok(z0) && z0.late == 0 && z0.inelig >= 8 && z0.capped == 0, "%s; late %llu inelig %llu", show(z0),
+         (unsigned long long)z0.late, (unsigned long long)z0.inelig);
+  g_test = "OA 536 N-b zero-old-name: real old names go late uncapped and repay";
+  const LateRun z1 = lateRun({true, 1, false, true, false, true});
+  EXPECT(ok(z1) && z1.late == 8 && z1.capped == 0 && z1.reserve >= 2 && z1.stalled >= 1, "%s; late %llu", show(z1),
+         (unsigned long long)z1.late);
+  const LateRun z2 = lateRun({true, 1, false, false, false, true, true});
+  std::printf("  %-24s %s\n", "control late-zero-old", hung(z2) ? "caught" : "MISSED");
+  g_test = "OA 536 N-b (control: a zero-old-name load forced late)";
+  EXPECT(hung(z2), "a forced-late zero-old-name head must deadlock: %s", show(z2));
+  const LateRun z3 = lateRun({true, 1, true, true, false, true});
+  std::printf("  %-24s %s\n", "control late-nonhead-zold", hung(z3) ? "caught" : "MISSED");
+  g_test = "OA 536 N-b (control: a non-head fill takes the reserve, zero-old-name arm)";
+  EXPECT(hung(z3), "a non-head taker must deadlock the head: %s", show(z3));
   // RH's rh-oa532: whatever moves a unit outside rename (a fill, a reserve
   // refill, an unfilled free) must leave the counted credit covering last
   // cycle's allowances under fits_stale 6. Random programs with misses, late
@@ -5547,10 +5570,12 @@ void testLateNames() {
   // the fits_stale 6 CHECK: the reserve counted whole, used or not; a fill
   // that may take a unit an unspent floor is owed; an unfilled free raising
   // the hold before its index reaches the credit.
-  auto soak = [](int ctl, bool sec) {
+  auto soak = [](int ctl, bool sec, bool zold = false) {
     const int before = g_fail;
+    uint64_t ret = 0, inel = 0, cap = 0;
     for (unsigned seed = 1; seed <= 6; ++seed) {
       g_test = ctl ? "OA 532 N-b (control: random programs)"
+            : zold ? (sec ? "OA 536 N-b zero-old-name: random programs, sectioned" : "OA 536 N-b zero-old-name: random programs")
             : sec ? "OA 532 N-b: random programs, late names (b), sectioned" : "OA 532 N-b: random programs, late names (b)";
       Config c = baseConfig();
       c.l1_spec = false;
@@ -5567,19 +5592,28 @@ void testLateNames() {
       c.inject_late_room_no_floor = ctl == 2;
       c.inject_late_unfilled_now = ctl == 3;
       c.sectioned = sec;
+      c.late_zero_old = zold;
       std::mt19937 rng(seed);
       Env e(c, seed);
       e.miss_pct = 40;
       e.miss_extra = 120;
       for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
       e.finish(400000);
+      ret += e.core.counters["late.mlc_return"];
+      inel += e.core.counters["late.ineligible_old"];
+      cap += e.core.counters["late.capped"];
     }
+    if (zold && !ctl)
+      EXPECT(ret > 0 && inel > 0 && cap == 0, "the arm must send loads late, hold zero-old ones off, cap none: late %llu, ineligible %llu, capped %llu",
+             (unsigned long long)ret, (unsigned long long)inel, (unsigned long long)cap);
     const bool clean = g_fail == before;
     if (ctl) g_fail = before;
     return clean;
   };
   soak(0, false);
   soak(0, true);   // a late row's unit returns with the row (ret_late)
+  soak(0, false, true);   // OA 536: uncapped, zero old names never late
+  soak(0, true, true);
   const char *names[] = {nullptr, "late-reserve-seen", "late-room-no-floor", "late-unfilled-now"};
   for (int k = 1; k <= 3; ++k) {
     const bool cs = soak(k, false);

@@ -43,7 +43,7 @@ std::string Config::apply(const std::string &spec) {
       {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
-  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit},
+  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old},
                                      {"rename_preds", &rename_preds}, {"loads_pass_loads", &loads_pass_loads},
                                      {"decq_late_credit", &decq_late_credit},
                                      {"decq_flush_late", &decq_flush_late},
@@ -603,7 +603,11 @@ void Core::cycle(uint64_t now) {
     // unit (the cmpl_hint MLC-miss report's stand-in).
     if (cfg_.late_names == 2)
       for (unsigned si = 0; si != slot_.size(); ++si)
-        for (RobEntry &r : slot_[si].rob)
+        for (RobEntry &r : slot_[si].rob) {
+          if (cfg_.late_zero_old && !r.late_inelig && !lateOldOk(r.pold) && !r.squashed && !r.late_ret &&
+              r.at_miu && !r.miu_done && now_ > r.miu_at + cfg_.demote_mlc_miss) {
+            if (latePlain(r, false)) { r.late_inelig = true; count("late.ineligible_old"); }
+          }
           if (latePlain(r) && !r.squashed && !r.late_ret && r.at_miu && !r.miu_done &&
               now_ > r.miu_at + cfg_.demote_mlc_miss) {
             if (!lateCap(si)) { if (!r.late_capped) { r.late_capped = true; count("late.capped"); } continue; }
@@ -611,6 +615,7 @@ void Core::cycle(uint64_t now) {
             lateMark(si, r.pnew);
             count("late.mlc_return");
           }
+        }
     lateSync();
   }
   if (cfg_.opt_b) optbPark();
@@ -1421,7 +1426,7 @@ void Core::lateMark(unsigned slot, unsigned p) {
 /// every unfilled late load of the slot, so each reaches the head with a
 /// unit for it there.
 bool Core::lateCap(unsigned slot) const {
-  if (cfg_.inject_late_uncapped) return true;
+  if (cfg_.inject_late_uncapped || cfg_.late_zero_old) return true;
   return slot < late_slot_n_.size() && late_slot_n_[slot] < res_left_[slot];
 }
 
@@ -1461,10 +1466,17 @@ bool Core::lateRoom(bool refill) const {
 }
 
 /// A plain GPR load: not atomic, copy, predicate or pair (OA 531 (a)).
-bool Core::latePlain(const RobEntry &r) const {
+bool Core::latePlain(const RobEntry &r, bool old_rule) const {
   return r.valid && r.is_load && r.alloc_gpr && !r.atomic && !r.copy && !r.u.pred_we && !r.u.attr.pair_first &&
          !r.u.attr.pair_second && r.ptmp_t == kNoEntry && r.ptmp_n == kNoEntry && !isZeroName(r.pnew) &&
-         lateWide(r.pnew);
+         lateWide(r.pnew) && (!old_rule || lateOldOk(r.pold));
+}
+
+/// OA 536: under the zero-old-name arm a load may go late only if its
+/// retirement frees a whole unit, its old name.
+bool Core::lateOldOk(unsigned pold) const {
+  if (!cfg_.late_zero_old || cfg_.inject_late_zero_old) return true;
+  return !isZeroName(pold) && lateWide(pold);
 }
 
 /// Sectioned: only a full-width slice may be late. It fills its row, so no
@@ -4996,7 +5008,8 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       r.alloc_gpr = true;
       // N-b (a): a plain load's name is an index only, its unit taken at the fill.
       if (cfg_.late_names == 1 && r.is_load && !atomic && !u.pred_we && !u.attr.pair_first && !u.attr.pair_second &&
-          !isZeroName(r.pnew) && (lateWide(r.pnew) || (count("late.narrow"), false))) {
+          !isZeroName(r.pnew) && (lateWide(r.pnew) || (count("late.narrow"), false)) &&
+          (lateOldOk(r.pold) || (count("late.ineligible_old"), false))) {
         if (lateCap(si)) {
           lateMark(si, r.pnew);
           count("late.rename");
@@ -6195,7 +6208,7 @@ void Core::checkInvariants() {
       std::snprintf(buf, sizeof buf, "late count %u, late names %u", late_n_, l);
       bad("late-conserve", buf);
     }
-    if (!cfg_.inject_late_uncapped)
+    if (!cfg_.inject_late_uncapped && !cfg_.late_zero_old)
       for (unsigned si = 0; si != late_slot_n_.size(); ++si)
         if (late_slot_n_[si] > res_left_[si]) bad("late-cap", "a slot's unfilled late loads exceed its reserve left");
     if (budgetFree() < 0) bad("late-budget", "the name budget is negative");
