@@ -2273,6 +2273,42 @@ void testCeilingGo() {
   EXPECT(e.core.counters["errors"] == 0, "errors");
 }
 
+/// ooe_decrx's double advance (DI-81, OA 428 (2)): a mispredict's redirect
+/// and a demotion's epoch notice on one slot in one cycle. The random tests
+/// meet it only by chance, which OA 519's MLC threshold of 75 removed, so
+/// the demote is swept across the branch's resolution until they coincide.
+/// The model's epoch takes one advance (decrx_tb's no-double controls).
+void testRxDouble() {
+  g_test = "redirect and epoch notice together";
+  unsigned doubles = 0;
+  for (unsigned d = 8; d != 90 && !doubles; ++d) {   // after the launch settles
+    Config c = baseConfig();
+    c.l1_spec = false;
+    Env e(c, 7);
+    e.keep_log = true;
+    e.miss_extra = 60;
+    std::vector<Op> p;
+    Op s; s.k = kSetp; s.pdst = 1; s.nsrc = 2; p.push_back(s);
+    Op b; b.k = kBranch; b.pguard = 1; b.taken = true; b.pred_taken = false; p.push_back(b);
+    for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 3 + i; a.nsrc = 1; p.push_back(a); }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    for (unsigned k = 0; k != d; ++k) e.step();
+    e.core.demote(0);
+    // As the environment's own demote: FET parks the warp at the notice.
+    e.warpOf(0)->demoting = true;
+    e.warpOf(0)->rewind_pc = 0;
+    for (unsigned k = 0; k != 120; ++k) {
+      e.step();
+      const Core::RxLog &l = e.core.rxLog();
+      for (unsigned a : l.adv)
+        for (unsigned n : l.adn) doubles += a == n;
+    }
+    for (const std::string &x : e.errors) EXPECT(false, "%s (demote at %u)", x.c_str(), d);
+  }
+  EXPECT(doubles, "no demote time put a notice beside a redirect");
+}
+
 void testDemote() {
   g_test = "demote";
   Config c = baseConfig();
@@ -7354,6 +7390,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testKill();
     testFinalExit();
     testAtomicKill();
+    testRxDouble();
   } else if (scenario == "pl") {
     // ooe_rcupl's and ooe_mempl's bench (test/ooe/pl_tb.cpp): the random
     // tests, the atomics' (A1 and A3 memops, A2 on the lanes), MIU credits
