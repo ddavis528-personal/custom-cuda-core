@@ -44,9 +44,9 @@ since a struct is only as settled as its least-decided field.
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
 | All decided | 17 | 45 |
-| ⚠️ Some provisional | 27 | 148 |
+| ⚠️ Some provisional | 27 | 149 |
 | ⛔ Some preliminary | 13 | 154 |
-| **Total** | **57** | **347** |
+| **Total** | **57** | **348** |
 
 ## What still has to be decided
 
@@ -789,7 +789,7 @@ dcu → miu · rate 4 · memory
 
 ### `ccv_miu_ooe_cmpl_hint`
 
-A completion hint (OA-23; AR's response TI-23): MIU promises that the completion of rob_tag, waking RS entry rs_idx, leaves on the same slot of ccv_miu_ooe_cmpl with its valid exactly CCV_LAT_CMPL_HINT cycles after this hint's payload lands, so OOE's wake lines can rise two cycles ahead of the completion as its scheduler loop needs (OI-45). MIU keeps it by reserving the completion's slot and credit, and those of the load's data on ccv_miu_rcu_data, every message of it (MIU spec, Mechanisms; MA-36 (1)). Optional: a completion without a hint wakes a cycle late. rob_tag, not a generation bit, tells a stale hint: OOE acts only if that ROB slot is not squashed-pending (AR's rev 94, OA's rev 141). no_hit (OA rev 413, OA 410, from MA's answer to OA 408): set, the message is advice and no promise, so notice_of's timing does not apply to it (notice_of.unless): MIU's address stage knows, from the address alone (the lane-group rule, a page split, a TLB miss or a bank conflict), that the global load issued at I has lost the L1-hit contract, and says so on the slot of the memop's lowest pipe, payload at I + CCV_LAT_L1_NOHIT (valid a cycle earlier), echoing rs_idx and rob_tag. The no-hit moves with the address (AR 353): CCV_LAT_L1_NOHIT is derived from the same start as CCV_LAT_L1_WAKE, 13 at CCV_LAT_RCU_ADDR_BASE 5 (OA 410's I+13) and 9 at PF-47's base 1, and its require keeps it ahead of the wake. OOE then clears the load's speculative wake before I + CCV_LAT_L1_WAKE, and its dependants wake on the completion. A refill hint on the same slot wins, and the no-hit is dropped; tag misses are not covered. Safe either way: a completion at CCV_LAT_L1_CMPL after a no-hit is legal, and an absent no-hit costs the 2-cycle cancel shadow. A no-hit on any memop but an outstanding global load is a protocol error. The MIU stub sends none until MA's Phase 1 model gives it the address facts.
+A completion hint (OA-23; AR's response TI-23): MIU promises that the completion of rob_tag, waking RS entry rs_idx, leaves on the same slot of ccv_miu_ooe_cmpl with its valid exactly CCV_LAT_CMPL_HINT cycles after this hint's payload lands, so OOE's wake lines can rise two cycles ahead of the completion as its scheduler loop needs (OI-45). MIU keeps it by reserving the completion's slot and credit, and those of the load's data on ccv_miu_rcu_data, every message of it (MIU spec, Mechanisms; MA-36 (1)). Optional: a completion without a hint wakes a cycle late. rob_tag, not a generation bit, tells a stale hint: OOE acts only if that ROB slot is not squashed-pending (AR's rev 94, OA's rev 141). no_hit (OA rev 413, OA 410, from MA's answer to OA 408): set, the message is advice and no promise, so notice_of's timing does not apply to it (notice_of.unless): MIU's address stage knows, from the address alone (the lane-group rule, a page split, a TLB miss or a bank conflict), that the global load issued at I has lost the L1-hit contract, and says so on the slot of the memop's lowest pipe, payload at I + CCV_LAT_L1_NOHIT (valid a cycle earlier), echoing rs_idx and rob_tag. The no-hit moves with the address (AR 353): CCV_LAT_L1_NOHIT is derived from the same start as CCV_LAT_L1_WAKE, 13 at CCV_LAT_RCU_ADDR_BASE 5 (OA 410's I+13) and 9 at PF-47's base 1, and its require keeps it ahead of the wake. OOE then clears the load's speculative wake before I + CCV_LAT_L1_WAKE, and its dependants wake on the completion. A refill hint on the same slot wins, and the no-hit is dropped; tag misses are not covered. Safe either way: a completion at CCV_LAT_L1_CMPL after a no-hit is legal, and an absent no-hit costs the 2-cycle cancel shadow. A no-hit on any memop but an outstanding global load is a protocol error. The MIU stub sends none until MA's Phase 1 model gives it the address facts. SAFE (provisional; OI-260, OA 533, MA revs 265 and 268): set, MIU decided the load at A3 with no fault, so no bulk discard takes it and OOE may retire it early (load_retire_at_accept); after it MIU completes the load exactly once, with status ok. It rides the hint a load leaving the hit path gets at A3 + 1, at most once per memop and only for such loads. safe=1 requires no_hit=1, so a safe hint promises no completion and OOE reads it as safe only; safe=1 with no_hit=0 is illegal (control safe-on-refill). OOE takes (rob_tag, rs_idx) a cycle after it lands. Clear, the hint says nothing of safety. The MIU stub never sets it.
 
 miu → ooe · rate 4 · memory
 
@@ -798,7 +798,10 @@ miu → ooe · rate 4 · memory
 | `rs_idx` | `CCV_P_W_RS_IDX` | 6 ⚠️ | CCV_P_W_RS_IDX (provisional) |
 | `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `no_hit` | `1` | 1 | literal |
-| **total** | | **14** | ⚠️ 13 provisional |
+| `safe` | `1` | 1 | literal |
+| **total** | | **15** | ⚠️ 13 provisional |
+
+Payload rule: `safe` = 1 requires `no_hit` = 1. MA rev 268 (TI-629, OI-260, OA 533): safe=1 only for a load leaving the hit path, so it requires no_hit=1; {no_hit=0, safe=1} is illegal (control safe-on-refill).
 
 ## ⛔ Carries a preliminary width
 
