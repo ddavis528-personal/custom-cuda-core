@@ -1854,12 +1854,15 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   MA's option 3 (min 40) caps the stream at about 5 B/cycle, so A, B and
   D need option 1 (about 32k flops) or option 2 (about 3x the queue
   area) on top of their own cost. The runs built with 160 records
-  (OA 544), so records are not the 128 bind. MA rev 284, at about 128
-  under N-b:
-  - option 1 costs about 32.5k flops (160 ids x about 200 b of return
-    state, plus N-b on the ids at about 350); MA recommends it;
-  - option 2 costs about +36k flops and a 45 KB RF.
-  B's total is then A's (+256k OOE, +131k RF) + 1.1k + 32.5k flops,
+  (OA 544), so records are not the 128 bind. MA rev 285 (superseding
+  rev 284's 32.5k and +36k), at N = 80 / 96 / 128 records under N-b:
+  - option 1 costs about 16.2k / 19.4k / 25.9k flops, with miu_pass
+    unmoved; MA recommends it for B, D and 16;
+  - option 2 costs about +5.2k / +12.7k / +28.5k flops plus a
+    27.6 / 33.1 / 44.2 KB RF, with miu_pass's pick at about 21.5 NGD at
+    128; MA calls it viable at A's 80.
+  B (about 96-105 records) then totals A's (+256k OOE, +131k RF) + 1.1k
+  + about 19-26k flops,
   plus the channel. Under option 1 a nameless load loses the L1 hit
   path; its S1 cost is unmeasured (AR 446: MA names those loads, OI
   or MI measures). MA suspects RS_MIU 128 for the 128 bind; OA 543
