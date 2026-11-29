@@ -44,12 +44,15 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
 ## Register bookmarks (sweep of Sun 11-29)
-AR 447, OA 536, IS 201, TI 632, OI 467, CP 160, RA 168, RI 105, MA 275, MI 90, DI 116, DA 136,
+AR 447, OA 536, IS 201, TI 632, OI 467, CP 160, RA 168, RI 105, MA 275, MI 91, DI 116, DA 136,
 Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 11 ponged ok.
 - Sweep 11-29: 11 branches merged over 793504a5 (miu_rec lint fix; d91f8b75's gate was red on
   lint only, CCV-L04 reads `<=` in a for bound, CCV-L23 stage tags). DI's ccr-5e4d6c70 conflicted
   on rtl/cg-waivers.json: union by hand (DI's dcu_btag pair + TI's cr_cnt), merge 30c1f2d0 via
-  scratchpad/sm.sh (sweep-merge with that blob preset). Full gate on it in flight.
+  scratchpad/sm.sh (sweep-merge with that blob preset). Full gate PASS, pushed d219a6c2.
+- MI-68 (rev 91, answers MA-48/TI-642/OA 542/RI-79): miu_rec's check-cg peak cold is check-cg's
+  netlist harness (verilator --binary of cg_tb) 2807 MiB; Yosys write 1986; bench 554. TI lists
+  it heavy. Next sweep: merge TI's ti-safe tip 7aea73b4 (TI-645: pa_fold 3, stub path A).
 - Sweep 11-28: 10 branches merged (0c9dd8f6), full gate PASS, pushed.
 - Sweep merges: use tools/sweep-merge.sh (TI-605: the one procedure; virtual base, history-only
   resolution, signs the merge). scratchpad/sweep2.sh is retired.
