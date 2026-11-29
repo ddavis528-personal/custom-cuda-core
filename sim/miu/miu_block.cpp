@@ -51,7 +51,10 @@ public:
     std::fprintf(stderr, "MIUBINS");
     for (const char *n : {"credit_hold_other_bank", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
-                          "miu_memop_rec_full"}) {
+                          "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
+                          "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
+                          "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
+                          "rec_passes_9_up"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -66,6 +69,12 @@ private:
   struct LineReq {
     uint64_t line; Line data{}; std::array<bool, kLine> mask{}; uint16_t sub;
     bool sent = false;               ///< its request has gone to DCU
+    /// A record's pass (MIU spec rev 260, slice 2; MI-60): answered at
+    /// ans_at under req_id rid, its data out at ans_at + kPassDelay or
+    /// dropped and asked again; dsent once its data has gone.
+    bool answered = false, dsent = false;
+    uint64_t ans_at = 0;
+    unsigned rid = 0;
   };
   struct Job {
     bool store = false;
@@ -97,6 +106,13 @@ private:
     bool frame = false;              ///< its lanes span windows: O-30 frames (AR-23)
     bool entry = false;              ///< a store holding its MQ entry until it drains
     bool walk = false;               ///< the walker's PTE read, not a memop
+    /// A record (MIU spec rev 260, slice 2): a load off the hit path, its
+    /// lines asked again from all-unsent, each line's lanes written to RCU
+    /// as their own pass, the completion after the last.
+    bool rec = false;
+    unsigned dsent = 0, npass = 0;   ///< lines whose data has gone; requests made
+    uint64_t last_data = 0;          ///< the cycle of its last pass's data
+    bool cmpl_sent = false;          ///< control data-after: completed ahead of its last pass
     /// MA-4's eligibility lost from the address alone (lane group, page,
     /// bank): never an L1 hit, and MIU says so early with a no-hit (AR 356).
     bool inelig = false;
@@ -254,6 +270,7 @@ private:
           j.got[o->second.second] = Line{};
           ++j.back;
           j.moot = true;
+          answered(j, o->second.second, o->first);
           k_.hit("kill_cmpl");
           o = outstanding_.erase(o);
         } else {
@@ -360,6 +377,12 @@ private:
       if (j.serial != o->second.first) continue;
       if (j.walk || j.store || j.promised || j.next != j.lines.size() || j.back + 1 != j.lines.size())
         return;
+      // A record is promised only its last pass: every other line's data
+      // has gone (slice 2's miu_late).
+      if (j.rec && j.dsent + 1 != j.lines.size()) {
+        pbin("late_promise_refused");
+        return;
+      }
       const uint64_t at = now_ + ccv::prov::kLatFillNotice + 1;
       const uint64_t h = at - ccv::kLatCmplHint - 1;
       const unsigned ms = j.memop_slot, as = j.addr_slot;
@@ -388,6 +411,7 @@ private:
       ++resv_[{c.miu_ooe, ms}];
       ++resv_[{c.miu_rcu, as}];
       j.promised = at;
+      if (j.rec) pbin("late_promised");
       return;
     }
   }
@@ -597,7 +621,9 @@ private:
         // the second, from DCU's fill, is taken as the id's one answer.
         const bool ue = lineUe(m.payload, field(c.dcu_miu, "read_data").lsb,
                                field(c.dcu_miu, "check_bits").lsb);
+        bool ue_second = false;
         if (ue_first_.erase(id)) {
+          ue_second = true;
           if (ue || get(m.payload, c.dcu_miu, "hit"))
             k_.fail("miu: req_id %u's second answer after a UE is not a fill's (hit %u, UE %u; AR 370)",
                     id, unsigned(get(m.payload, c.dcu_miu, "hit")), unsigned(ue));
@@ -623,6 +649,10 @@ private:
           ids_.release(id);
           continue;
         }
+        if (rec_drop_.erase(id)) {    // a record's first-pass lookup (MI-60 (2))
+          ids_.release(id);
+          continue;
+        }
         auto orph = orphan_.find(id);
         if (orph != orphan_.end()) {
           // An orphan's response: dropped, no data, no completion (TI-21).
@@ -639,6 +669,7 @@ private:
         }
         const auto [serial, line] = o->second;
         outstanding_.erase(o);
+        first_ids_.erase(id);
         ids_.release(id);
         for (Job &j : jobs_)
           if (j.serial == serial) {
@@ -649,6 +680,8 @@ private:
             if (!get(m.payload, c.dcu_miu, "hit")) j.hit = false;
             if (get(m.payload, c.dcu_miu, "mlc_miss")) j.mlc_miss = true;
             ++j.back;
+            if (j.rec && ue_second) pbin("pass_ecc_retry");
+            answered(j, line, id);
           }
       }
 
@@ -717,7 +750,7 @@ private:
           // dependants that read the bad value.
           Q bad = t.data;
           flipLoadBit(bad.msg);
-          send(c.miu_rcu, bad.slot, bad.msg, bad.tid);
+          sendRcu(bad.slot, bad.msg, bad.tid);
           if (k_.brk == "ecc-no-fix") {
             late_faults_.push_back({now_ + kEcc, t.cmpl});
           } else if (k_.brk == "ecc-cmpl-on-time") {
@@ -736,7 +769,7 @@ private:
           // contract read the register before the load lands.
           timed_.push_front({now_ + 1, t.data, t.cmpl, true});
         else
-          send(c.miu_rcu, t.data.slot, t.data.msg, t.data.tid);
+          sendRcu(t.data.slot, t.data.msg, t.data.tid);
         k_.hit("l1_hit");
       } else {
         // Late: the data goes when it can, and the completion a cycle on,
@@ -751,6 +784,8 @@ private:
       }
     }
 
+    // A record's passes, after the hits and promises (MI-60 (4)).
+    passes();
     for (auto it = late_faults_.begin(); it != late_faults_.end();)
       if (it->first <= now_) { to_ooe_.push_back(it->second); it = late_faults_.erase(it); }
       else ++it;
@@ -775,8 +810,10 @@ private:
     };
     auto drain = [&](std::deque<Q> &q, unsigned chan) {
       for (auto it = q.begin(); it != q.end();)
-        if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid))) {
+        if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid)) &&
+            !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow()))) {
           if (chan == c.miu_ooe) sendCmpl(it->slot, it->msg, it->tid);
+          else if (chan == c.miu_rcu) sendRcu(it->slot, it->msg, it->tid);
           else send(chan, it->slot, it->msg, it->tid);
           it = q.erase(it);
         } else
@@ -1149,7 +1186,7 @@ private:
   bool recFull() const {
     unsigned n = 0;
     for (const Job &j : jobs_)
-      if (!j.walk && j.back < j.lines.size()) ++n;
+      if (!j.walk && (j.rec || j.back < j.lines.size())) ++n;
     return n >= recs_;
   }
   /// Memops that waited at A2: started later, never as hits.
@@ -1636,6 +1673,7 @@ private:
       }
       if (!j.inelig) planFirstPass(j, unsigned(get(mo.msg, c.ooe_miu, "pipes")));
     }
+    if (j.inelig) makeRecord(j);
     launch(j);
     return true;
   }
@@ -1943,11 +1981,151 @@ private:
     }
   }
 
+  // ---- Records (MIU spec rev 260, slice 2; MA's MI-60 rulings, rev 255) ----
+  // A global load whose first pass does not stand (an A2 drop, a bank
+  // loser, the A1 hold, no req_id, held at A2) leaves the hit path and takes
+  // a record. It starts all-unsent: an answer to a first-pass lookup it
+  // launched is dropped (pass_first_dropped), and every line is asked again
+  // in lane order. Each answer's lanes go to RCU as their own pass at the
+  // answer's R1 + the hit path's R1-to-launch delay, or are dropped and
+  // asked again: on a GPR section another write of that cycle holds
+  // (RA-28 (a); a hit, a promise, a lower req_id's pass), or with no
+  // miu_rcu credit. The completion goes a cycle after the last pass at the
+  // earliest, an ineligible load's past its contract's cycle.
+  // CCV_MIU_RECORDS=0 (model-only) keeps the single late message.
+  const bool records_ = [] {
+    const char *v = std::getenv("CCV_MIU_RECORDS");
+    return !(v && *v == '0');
+  }();
+  /// The hit path's R1-to-launch delay: a hit's data leaves at its
+  /// contract's data cycle, kLatL1Ecc after the R1 of DCU's nominal answer
+  /// (the DCU model's own hits, every kernel).
+  static constexpr uint64_t kPassDelay = ccv::prov::kLatL1Ecc;
+  /// The slice-2 controls, by --break once TI registers them, until then
+  /// by CCV_MIU_BREAK (model-only): pass-over-hit (a pass ignores RA-28),
+  /// data-after (a record completes before its last pass's data).
+  bool ctl(const char *n) const {
+    if (k_.brk == n) return true;
+    const char *v = std::getenv("CCV_MIU_BREAK");
+    return v && std::strcmp(v, n) == 0;
+  }
+  std::set<unsigned> first_ids_;   ///< req_ids a first pass took (cleared when the id is reused)
+  std::set<unsigned> rec_drop_;    ///< a record's first-pass lookups: their answers are dropped
+  bool recOk(const Job &j) const {
+    return records_ && j.global && j.active && !j.store && !j.walk && !j.atom && !j.rmw &&
+           !j.spm && !j.pxfer && !j.moot;
+  }
+  void makeRecord(Job &j) {
+    if (j.rec || !recOk(j)) return;
+    j.rec = true;
+    dropFirsts(j);
+  }
+  /// A record's first-pass lookups still owed: their answers are dropped
+  /// and their lines asked again (MI-60 (2)).
+  void dropFirsts(Job &j) {
+    for (auto o = outstanding_.begin(); o != outstanding_.end();)
+      if (o->second.first == j.serial && first_ids_.count(o->first)) {
+        for (LineReq &lr : j.lines)
+          if (lr.line == o->second.second && lr.sent && !lr.answered) {
+            lr.sent = false;
+            --j.next;
+          }
+        rec_drop_.insert(o->first);
+        first_ids_.erase(o->first);
+        pbin("pass_first_dropped");
+        o = outstanding_.erase(o);
+      } else {
+        ++o;
+      }
+  }
+  /// The lanes of job j on line `line`.
+  static uint32_t lanesOn(const Job &j, uint64_t line) {
+    uint32_t m = 0;
+    for (unsigned l = 0; l != kLanes; ++l)
+      if ((j.active >> l & 1u) && keyOf(j, l) == line) m |= 1u << l;
+    return m;
+  }
+  /// A record's line answered (or supplied by a kill).
+  void answered(Job &j, uint64_t line, unsigned id) {
+    if (!j.rec) return;
+    for (LineReq &lr : j.lines)
+      if (lr.line == line) {
+        lr.answered = true;
+        lr.ans_at = now_;
+        lr.rid = id;
+      }
+  }
+  /// GPR sections a miu_rcu message writes (RA-28 (a)): RCU's secMask of
+  /// its width at its position; none for a predicate-only write.
+  unsigned rcuSecs(const Bits &m) const {
+    const Ch &c = ch();
+    if (get(m, c.miu_rcu, "phys_dst") == ccv::prov::kPhysZero) return 0;
+    const unsigned w = unsigned(get(m, c.miu_rcu, "dst_width"));
+    const unsigned pos = unsigned(get(m, c.miu_rcu, "dst_pos"));
+    const unsigned span = w == 0 ? 4u : w == 1 ? 2u : 1u;
+    return ((1u << span) - 1u) << pos;
+  }
+  /// The sections this cycle's miu_rcu writes hold, every slot.
+  unsigned rcu_secs_ = 0;
+  uint64_t rcu_secs_at_ = ~uint64_t(0);
+  unsigned &secsNow() {
+    if (rcu_secs_at_ != now_) { rcu_secs_at_ = now_; rcu_secs_ = 0; }
+    return rcu_secs_;
+  }
+  void sendRcu(unsigned slot, const Bits &m, uint64_t tid) {
+    secsNow() |= rcuSecs(m);
+    send(ch().miu_rcu, slot, m, tid);
+  }
+  /// This cycle's passes, lowest req_id first, after the hits and promises
+  /// (MI-60 (4)). A loser drops: its lanes are asked again.
+  void passes() {
+    const Ch &c = ch();
+    std::vector<std::pair<Job *, unsigned>> cand;
+    for (Job &j : jobs_)
+      if (j.rec && !j.promised)
+        for (unsigned i = 0; i != j.lines.size(); ++i) {
+          const LineReq &lr = j.lines[i];
+          if (lr.answered && !lr.dsent && now_ >= lr.ans_at + kPassDelay) cand.push_back({&j, i});
+        }
+    std::stable_sort(cand.begin(), cand.end(), [](const auto &x, const auto &y) {
+      return x.first->lines[x.second].rid < y.first->lines[y.second].rid;
+    });
+    for (auto &[jp, i] : cand) {
+      Job &j = *jp;
+      LineReq &lr = j.lines[i];
+      const Bits d = dataMsg(j, lanesOn(j, lr.line));
+      const auto sent = [&] {
+        lr.dsent = true;
+        ++j.dsent;
+        j.last_data = now_;
+      };
+      if (j.moot) {   // a kill supplied it: no data to hold to anything
+        to_rcu_.push_back({j.addr_slot, d, j.tid});
+        sent();
+        continue;
+      }
+      const char *lost = nullptr;
+      if ((rcuSecs(d) & secsNow()) && !ctl("pass-over-hit")) lost = "pass_ra28_yield";
+      else if (!free(c.miu_rcu, j.addr_slot)) lost = "pass_rcu_nocredit";
+      if (lost) {
+        pbin(lost);
+        lr.answered = lr.sent = false;
+        --j.next;
+        --j.back;
+        j.got.erase(lr.line);
+        continue;
+      }
+      sendRcu(j.addr_slot, d, j.tid);
+      sent();
+    }
+  }
+
   /// A contracted load that loses its first pass at A2 (a bank conflict in
   /// slot order, no credit or req_id on its slot): a miss from here, said
   /// early with the no-hit.
   void loseFirstPass(Job &j, const char *why) {
     k_.hit(why);
+    makeRecord(j);
     if (j.inelig) return;
     j.inelig = true;
     j.hit = false;
@@ -2123,9 +2301,10 @@ private:
     for (unsigned b = 0; b != ccv::kDcuBanks; ++b)
       if (wf_banks_ >> b & 1u) banks.insert(b);
     wf_banks_ = 0;
-    auto request = [&](Job &job_, unsigned idx, unsigned s) {
+    auto request = [&](Job &job_, unsigned idx, unsigned s, bool first = false) {
       LineReq &lr = job_.lines[idx];
       lr.sent = true;
+      if (job_.rec) ++job_.npass;
       ++job_.next;
       used |= 1u << s;
       banks.insert(bankOf(lr.line));
@@ -2151,6 +2330,8 @@ private:
         std::fprintf(stderr, "LTRACE %llu req tag %u slot %u line %llx\n", (unsigned long long)now_,
                      job_.tag, s, (unsigned long long)lr.line);
       outstanding_[id] = {job_.serial, lr.line};
+      if (first) first_ids_.insert(id);
+      else first_ids_.erase(id);
       k_.hit("dcu_lookups");
       if (job_.frame) k_.hit("frame_lookups");
     };
@@ -2254,9 +2435,13 @@ private:
         continue;
       }
       a1_used_now_ |= 1u << fb;
-      request(j, idx, s);
+      request(j, idx, s, true);
       k_.hit("l1_first_pass");
     }
+    // A load that lost a first pass on one slot drops what its others
+    // launched (MI-60 (2)), whichever slot came first.
+    for (Job &j : jobs_)
+      if (j.rec) dropFirsts(j);
     drops_.erase(std::remove_if(drops_.begin(), drops_.end(),
                                 [&](const Drop &d) { return d.at <= now_; }),
                  drops_.end());
@@ -2316,6 +2501,26 @@ private:
         k_.hit("spm_pass");
       }
     for (auto it = jobs_.begin(); it != jobs_.end();) {
+      if (it->rec && !it->promised) {
+        // A record completes a cycle after its last pass at the earliest,
+        // an ineligible load past its contract's cycle (MA-4), and frees
+        // with its completion.
+        // data-after: the completion goes with one pass still to come.
+        if (ctl("data-after") && !it->cmpl_sent && it->dsent + 1 == it->lines.size() && it->dsent) {
+          it->cmpl_sent = true;
+          to_ooe_.push_back({it->memop_slot, cmpl(*it), it->tid});
+        }
+        if (it->dsent != it->lines.size()) { ++it; continue; }
+        if (it->cmpl_sent) { it = jobs_.erase(it); continue; }
+        uint64_t at = it->last_data + 1;
+        if (it->inelig) at = std::max(at, it->due + 1);
+        late_faults_.push_back({at, {it->memop_slot, cmpl(*it), it->tid}});
+        const unsigned n = it->npass;
+        pbin(n <= 1 ? "rec_passes_1" : n <= 2 ? "rec_passes_2" : n <= 4 ? "rec_passes_3_4"
+             : n <= 8 ? "rec_passes_5_8" : "rec_passes_9_up");
+        it = jobs_.erase(it);
+        continue;
+      }
       if (it->back != it->lines.size() || it->pback != it->passes.size()) { ++it; continue; }
       // A hinted load the kill supplied keeps its promise's cycle (OA-23).
       if (it->moot && it->promised && now_ < it->promised) { ++it; continue; }
@@ -2326,7 +2531,13 @@ private:
         it = jobs_.erase(it);
         continue;
       }
-      if (!it->store) complete(*it);
+      if (it->rec) {
+        // A promised record: the promised line's pass with the completion.
+        uint32_t lanes = 0;
+        for (const LineReq &lr : it->lines)
+          if (!lr.dsent) lanes |= lanesOn(*it, lr.line);
+        complete(*it, lanes);
+      } else if (!it->store) complete(*it);
       else if (it->atom == 3) atomDone(*it);
       else storeGone(*it);
       it = jobs_.erase(it);
@@ -2365,12 +2576,14 @@ private:
 
   /// A load with every line back: its data to RCU and its completion to OOE,
   /// at the L1 contract if every line hit in time, else as a miss.
-  void complete(const Job &job_) {
+  /// A load's data to RCU: lanes `lanes` of its active ones (a record's
+  /// pass writes the lanes of its line), each held to ccv-sim's value.
+  Bits dataMsg(const Job &job_, uint32_t lanes) {
     const Ch &c = ch();
+    Bits d = msgOf(c.miu_rcu);
     {
-      Bits d = msgOf(c.miu_rcu);
       put(d, c.miu_rcu, "rob_tag", job_.tag);
-      put(d, c.miu_rcu, "active_mask", job_.active);
+      put(d, c.miu_rcu, "active_mask", job_.active & lanes);
       put(d, c.miu_rcu, "phys_dst",
           job_.phys_dst + (k_.brk == "corrupt-echo" && uidSeq(job_.tid) == 12 ? 1u : 0u));
       put(d, c.miu_rcu, "dst_pos", job_.dst_pos);
@@ -2400,7 +2613,7 @@ private:
         if (k_.brk == "ldpred-whole-word") put(d, c.miu_rcu, "active_mask", ~0u);
       }
       for (unsigned l = 0; l != kLanes && !job_.pxfer; ++l) {
-        if (!((job_.active >> l) & 1u)) continue;
+        if (!((job_.active & lanes) >> l & 1u)) continue;
         const Line &ln = job_.got.at(k_.brk == "one-line" ? job_.lines[0].line : keyOf(job_, l));
         const unsigned off = offOf(job_, l);
         uint32_t v = 0;
@@ -2419,6 +2632,14 @@ private:
         if (k_.brk == "corrupt-load" && r && r->seq == 13 && l == 5) v ^= 1;
         putLane(d, c.miu_rcu, "load_data", l, v);
       }
+    }
+    return d;
+  }
+
+  void complete(const Job &job_, uint32_t lanes = ~0u) {
+    const Ch &c = ch();
+    {
+      const Bits d = dataMsg(job_, lanes);
       if (job_.promised) {
         // Hinted: the completion and its data leave now, on the credits held
         // back for them, or the promise is broken and the bank says so.
@@ -2434,7 +2655,7 @@ private:
         } else if (now_ == job_.promised && can(c.miu_ooe, job_.memop_slot) &&
                    can(c.miu_rcu, job_.addr_slot)) {
           sendCmpl(job_.memop_slot, cmpl(job_), job_.tid);
-          send(c.miu_rcu, job_.addr_slot, d, job_.tid);
+          sendRcu(job_.addr_slot, d, job_.tid);
         } else {
           to_rcu_.push_back({job_.addr_slot, d, job_.tid});
           to_ooe_.push_back({job_.memop_slot, cmpl(job_), job_.tid});
@@ -2616,6 +2837,7 @@ private:
   bool busy() const override {
     return cred_pend_ent_ || cred_pend_std_ || !jobs_.empty() || !drops_.empty() || !late_faults_.empty() || !held_.empty() || !ecc_beats_.empty() || !order_.empty() || !stores_.empty() || !timed_.empty() ||
            !hints_.empty() || !orphan_.empty() || !to_rau_.empty() || !ue_first_.empty() ||
+           !rec_drop_.empty() ||
            !spm_out_.empty() || !spm_orphan_.empty() ||
            !committed_.empty() || !to_rcu_.empty() || !to_ooe_.empty() ||
            !to_dcu_.empty() || !to_fet_.empty();

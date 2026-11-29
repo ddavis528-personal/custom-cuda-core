@@ -363,8 +363,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   unsigned leave_k[kNS] = {};
   for (unsigned i = 0; i < n; ++i) {
     if (scenario == "idle") { pload = 3; pleave = 30; ppick = 50; pstep = 40; }
-    else if (scenario == "medium") { pload = 25; pleave = 40; ppick = 60; pstep = 50; }
-    else if (scenario == "high") { pload = 60; pleave = 60; ppick = 80; pstep = 60; }
+    else if (scenario == "medium") { pload = 10; pleave = 40; ppick = 60; pstep = 50; }
+    else if (scenario == "high") { pload = 60; pleave = 60; ppick = 95; pstep = 80; }
     else {
       const bool busy = (i / 512) % 2;
       pload = busy ? 70 : 15; pleave = busy ? 60 : 30; ppick = busy ? 70 : 90; pstep = busy ? 40 : 70;
@@ -382,6 +382,15 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     unsigned nleave = 0;
     for (unsigned k = 0; k < kNS; ++k) {
       if (!(prev.rq >> k & 1)) continue;
+      // A2's flops carry every spender's lanes and entry, a hit's too; only
+      // av says it leaves.
+      in.am[k] = g.pct(10) ? uint32_t(g.r()) | 1u : g.pct(50) ? 0xffffffffu : uint32_t(g.r());
+      if (!in.am[k]) in.am[k] = 1;
+      const unsigned nlines = g.pct(40) ? 1 : g.pct(70) ? 1 + g.below(4) : 1 + g.below(kNL);
+      uint64_t pool[kNL];
+      for (unsigned j = 0; j < nlines; ++j) pool[j] = g.r() & kAM;
+      for (unsigned l = 0; l < kNL; ++l) in.vl[k][l] = pool[g.below(nlines)];
+      in.ae[k] = g.below(kNE);
       int e = -1;
       if (g.pct(pleave))
         for (unsigned tries = 0; tries < 16 && e < 0; ++tries) {
@@ -395,12 +404,6 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       ent_busy[e] = true;
       in.av |= 1u << k;
       in.ae[k] = unsigned(e);
-      in.am[k] = g.pct(10) ? uint32_t(g.r()) | 1u : g.pct(50) ? 0xffffffffu : uint32_t(g.r());
-      if (!in.am[k]) in.am[k] = 1;
-      const unsigned nlines = g.pct(40) ? 1 : g.pct(70) ? 1 + g.below(4) : 1 + g.below(kNL);
-      uint64_t pool[kNL];
-      for (unsigned j = 0; j < nlines; ++j) pool[j] = g.r() & kAM;
-      for (unsigned l = 0; l < kNL; ++l) in.vl[k][l] = pool[g.below(nlines)];
       leave_k[k] = 1;
       ++nleave;
     }

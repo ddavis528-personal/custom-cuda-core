@@ -25,6 +25,11 @@
 #     (fills before a fired drain), owned (taken on a slot a first pass
 #     owns), nogate (taken past the bank's credit gate) and noroom (a pick
 #     with no register to come back to),
+#   miu_rec: test/miu/rec_tb.cpp, the records of loads off the hit path
+#     (slice 2): reservations, allocation, requests, passes, frees;
+#     controls share-skip (a pick marks only its own lane sent), lowest
+#     (the next request from the highest unsent lane) and nofail (a failure
+#     leaves its lanes sent),
 #   miu_lead: test/miu/lead_tb.cpp, A1 leaders, set index and the every-bank
 #     gate (MI-27 (b)); controls used (a gate blind to last cycle's
 #     launches), scale (no index scale) and lowest (the lowest active lane,
@@ -128,6 +133,10 @@ control miu_tlb tight
 control miu_tlb l0dup
 control miu_tlb wvkeep
 control miu_tlb ivkeep
+bench miu_rec test/miu/cg-build.sh miu_rec "$B/miu_rec" -- "$B/miu_rec/tb"
+control miu_rec share-skip
+control miu_rec lowest
+control miu_rec nofail
 control miu_tlb pl0
 bench miu_a2 test/miu/cg-build.sh miu_a2 "$B/miu_a2" -- "$B/miu_a2/tb"
 control miu_a2 carry

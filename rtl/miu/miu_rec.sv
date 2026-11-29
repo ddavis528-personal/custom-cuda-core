@@ -122,6 +122,7 @@ module miu_rec #(
   // ---- The records' control (a few flops each, outside the gates) ---------
   logic [NR-1:0] al_q_cm02h;           // allocated
   logic [NR-1:0] ru_q_cm02h;           // its request is up
+  logic [NR-1:0] hu_q_cm02h;           // it has an unsent lane: |(act & ~snt), kept as a flop
   logic [NR-1:0] pm_q_cm02h;           // picked last cycle
   logic [NR-1:0] fr_q_cm02h;           // freed last cycle
   logic [NS*NR-1:0] tg_q_cm01h;        // slot k's target record, one-hot (A2)
@@ -291,7 +292,7 @@ module miu_rec #(
   logic [NR-1:0] ld_rq_cm02h;          // the request loads
   always_comb
     for (int r = 0; r < NR; r++)
-      ld_rq_cm02h[r] = pm_q_cm02h[r] || (al_q_cm02h[r] && !ru_q_cm02h[r] && (|un_cm02h[r*NL +: NL]));
+      ld_rq_cm02h[r] = pm_q_cm02h[r] || (al_q_cm02h[r] && !ru_q_cm02h[r] && hu_q_cm02h[r]);
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       al_q_cm02h <= '0;
@@ -344,10 +345,21 @@ module miu_rec #(
                          fr_q_cm02h[r] || rst_r01h;
     wire          clr_cm02h = fr_q_cm02h[r] || rst_r01h;
     wire [NL-1:0] mp = pm_q_cm02h[r] ? mp_cm02h[r*NL +: NL] : '0;
+    // hu follows act and snt, so the request's enable reads a flop, not a
+    // 32-lane OR (CG-2). Built apart from their D muxes, which synthesis
+    // would otherwise share and so lose their gates: a target is free, its
+    // snt clear, when A2 writes it.
+    wire [NL-1:0] snt_d_cm02h = clr_cm02h ? '0
+                              : (snt_q_cm02h[r*NL +: NL] | mp) & ~fk_cm02h[r*NL +: NL];
+    wire hu_en_cm02h = wr_en_cm01h || ls_en_cm02h;
+    always_ff @(posedge miu_core_clk) begin
+      if (hu_en_cm02h)
+        hu_q_cm02h[r] <= wr_en_cm01h ? |(ad_cm01h & ~snt_q_cm02h[r*NL +: NL])
+                                     : |(act_q_cm02h[r*NL +: NL] & ~snt_d_cm02h);
+    end
     always_ff @(posedge miu_core_clk) begin
       if (ls_en_cm02h) begin
-        snt_q_cm02h[r*NL +: NL] <= clr_cm02h ? '0
-                                 : (snt_q_cm02h[r*NL +: NL] | mp) & ~fk_cm02h[r*NL +: NL];
+        snt_q_cm02h[r*NL +: NL] <= snt_d_cm02h;
         bk_q_cm02h[r*NL +: NL]  <= clr_cm02h ? '0 : bk_q_cm02h[r*NL +: NL] | bk_m_cm02h[r*NL +: NL];
         for (int l = 0; l < NL; l++)
           ld_q_cm02h[(r*NL + l)*LW +: LW] <=
@@ -449,6 +461,10 @@ module miu_rec #(
   // ---- Checks --------------------------------------------------------------------
   `CCV_ASSERT(tg_free, (tg_none_cm00h & ~{NS{rst_r01h}}) == '0)
   `CCV_ASSERT(av_tg, rst_r01h || (av_cm01h & ~ar_tgv_cm01h) == '0)
+  logic [NR-1:0] hu_chk_cm02h;
+  always_comb
+    for (int r = 0; r < NR; r++) hu_chk_cm02h[r] = |un_cm02h[r*NL +: NL];
+  `CCV_ASSERT(hu_un, rst_r01h || hu_q_cm02h == hu_chk_cm02h)
   `CCV_ASSERT(fr_al, rst_r01h || (fr_cm01h & ~al_q_cm02h) == '0)
   `CCV_ASSERT(cnt_rng, rst_r01h || cnt_q_cm02h <= CW'(NR))
   logic [NS-1:0] ar_tgv_cm01h;
