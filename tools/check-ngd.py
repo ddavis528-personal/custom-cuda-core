@@ -203,6 +203,47 @@ RATCHET_BASELINE = {(m, k) for m, ks in {
 # finding over its cap, and an entry that now meets the rule all fail. Never
 # add to the baseline: a path written since meets the rule with the term.
 FANOUT_BASELINE = os.path.join(ROOT, "rtl", "ngd-fanout-baseline.json")
+# Macro read paths the scan wrappers put over the stage (Daniel, DA
+# 2026-11-29, TI-628): the scan ruling's injection mux on every macro's rdata
+# (+2.2 NGD, TI-614) pushed dcu_btag's tag compare from 24.2 to 26.4, and
+# Daniel took it now, to flush such design issues while the
+# microarchitecture is still flexible. Each stands here, keyed as its NGD-8
+# finding is and capped at its value; rtl/ngd-ratchet.json's "macro" holds
+# the caps, which may only fall, and an entry that meets the rule must go.
+# DI owns the retime. Never add to this without a DA ruling.
+MACRO_BASELINE = {
+    "dcu_btag": {
+        "NGD-8 g_rf[0].u_rf.rdata": 26.4,
+        "NGD-8 g_rf[1].u_rf.rdata": 26.4,
+    },
+}
+
+
+def capped_ratchet(name, caps, base, found, value, where):
+    """The bookkeeping of a capped ratchet (the fanout term's, the macro
+    paths'): `caps` {module: {key: cap}} as rtl/ngd-ratchet.json holds them,
+    `base` their baseline, `found` {module: set(keys)} as measured, `value`
+    {(module, key): depth}. Returns the failures: an entry not in the
+    baseline, one capped above it, a finding over its cap, an entry that now
+    meets the rule."""
+    fails = []
+    for mod, ks in sorted(caps.items()):
+        for k, cap in sorted(ks.items()):
+            b = base.get(mod, {}).get(k)
+            if b is None:
+                fails.append("%s ratchet: %s %s is not in its baseline; the list only shrinks"
+                             % (name, mod, k))
+            elif cap > b + EPS:
+                fails.append("%s ratchet: %s %s capped at %g, above its baseline %g; a cap only "
+                             "falls" % (name, mod, k, cap, b))
+            elif mod in found and k not in found[mod]:
+                fails.append("%s ratchet: %s %s now meets the rule: remove it from %s"
+                             % (name, mod, k, where))
+            elif (mod, k) in value and (value[(mod, k)] is None
+                                        or value[(mod, k)] > cap + EPS):
+                fails.append("%s ratchet: %s %s at %s NGD, over its cap %g: a capped path may "
+                             "only get shorter" % (name, mod, k, value[(mod, k)], cap))
+    return fails
 EPS = 0.005
 # Wake taps (AR's register rev 336, on RI-25 (4), option (b)): a block input
 # that is not a credited channel's _wake but that the block ORs into its
@@ -1905,6 +1946,15 @@ def finding_value(u, budgets, key):
         i, o = rest.split(">", 1)
         return t.io.get((i, o))
     if kind == "NGD-8":
+        # A macro output to a flop: its launch plus the logic to the flop. A
+        # pin to a pin or an output has no capped form (None).
+        if ">" in rest:
+            return None
+        pins_in, pins_out = macro_pins(t)
+        times = macro_pin_times(t)
+        for q, nm in pins_out.items():
+            if nm == rest and q in t.ir and q in times:
+                return times[q][0] + t.ir[q]
         return None
     if kind == "NGD-7":
         w = shared_worst(u, budgets).get(rest)
@@ -1992,13 +2042,16 @@ def ooe_module(mod):
 
 
 def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None,
-           fan_base=None, may_rise=ooe_module):
+           fan_base=None, may_rise=ooe_module, macro=None, macro_base=None):
     """Findings excused by the ratchet; a ratchet entry that is no longer a
     finding, or was never in the baseline, refused; a design module no unit
     measures, refused. `fan` ({module: {key: cap}}, the ratchet's "fanout")
     excuses a finding the fanout term made, up to its cap, which must be in
     `fan_base` and no higher than it. Returns the failures."""
     fan, fan_base = fan or {}, fan_base or {}
+    macro = macro or {}
+    macro_base = MACRO_BASELINE if macro_base is None else macro_base
+    macro_val = {}
     fails = list(budgets.check(units, modules))
     found = collections.defaultdict(set)
     parents = parented(units, modules)
@@ -2007,6 +2060,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
             found[u.module].add(key)
             if key in ratchet.get(u.module, []):
                 continue
+            if key in macro.get(u.module, {}):
+                macro_val[(u.module, key)] = finding_value(u, budgets, key)
+                continue      # held to its cap by capped_ratchet below
             cap = fan.get(u.module, {}).get(key)
             v = finding_value(u, budgets, key)
             if cap is None:
@@ -2030,6 +2086,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
             elif k not in found.get(mod, set()) and any(u.module == mod for u in units):
                 fails.append("fanout ratchet: %s %s now meets the rule: remove it from %s"
                              % (mod, k, os.path.relpath(RATCHET, ROOT)))
+    measured = {m: found.get(m, set()) for m in macro if any(u.module == m for u in units)}
+    fails += capped_ratchet("macro", macro, macro_base, measured, macro_val,
+                            os.path.relpath(RATCHET, ROOT))
     for mod, keys in sorted(ratchet.items()):
         for k in keys:
             if (mod, k) not in baseline:
@@ -2758,7 +2817,8 @@ def main_check(only=None, seed=False):
     ratchet = load(RATCHET, "modules", {})
     fan = load(RATCHET, "fanout", {})
     fails = policy(units, budgets, ratchet, modules, fan=fan,
-                   fan_base=load(FANOUT_BASELINE, "modules", {}))
+                   fan_base=load(FANOUT_BASELINE, "modules", {}),
+                   macro=load(RATCHET, "macro", {}))
     # The macros' own contract (Daniel, 2026-11-17): every pin timed, and
     # byte enables on the _be register file alone.
     fails += ["NGD-8 macro contract: " + x for x in macro_contract()]
@@ -2864,6 +2924,19 @@ def selftest():
     expect(abc_delay("delay = 12.40") == 12.4, "abc_delay: plain")
     expect(abc_delay("delay = -3.00") is None, "abc_delay control: a small negative must fail")
     expect(abc_delay("no stats") is None, "abc_delay control: no delay must fail")
+    # The capped macro ratchet (DA 2026-11-29, TI-628): within its cap passes;
+    # over its cap, above its baseline, outside it, or met all fail.
+    mb = {"m": {"NGD-8 r": 26.4}}
+    expect(not capped_ratchet("macro", {"m": {"NGD-8 r": 26.4}}, mb, {"m": {"NGD-8 r"}},
+                              {("m", "NGD-8 r"): 26.4}, "x"), "macro ratchet: at its cap")
+    expect(capped_ratchet("macro", {"m": {"NGD-8 r": 26.4}}, mb, {"m": {"NGD-8 r"}},
+                          {("m", "NGD-8 r"): 26.6}, "x"), "macro ratchet control: over its cap")
+    expect(capped_ratchet("macro", {"m": {"NGD-8 r": 27.0}}, mb, {"m": {"NGD-8 r"}},
+                          {("m", "NGD-8 r"): 26.4}, "x"), "macro ratchet control: cap raised")
+    expect(capped_ratchet("macro", {"n": {"NGD-8 r": 26.4}}, mb, {"n": {"NGD-8 r"}},
+                          {("n", "NGD-8 r"): 26.4}, "x"), "macro ratchet control: not in baseline")
+    expect(capped_ratchet("macro", {"m": {"NGD-8 r": 26.4}}, mb, {"m": set()}, {}, "x"),
+           "macro ratchet control: met, so stale")
     fx = {m: fixture("fx_" + m[7:], m) for m in
           ("ngd_fx_ok", "ngd_fx_out", "ngd_fx_in", "ngd_fx_thru", "ngd_fx_stage",
            "ngd_fx_wire", "ngd_fx_relax")}

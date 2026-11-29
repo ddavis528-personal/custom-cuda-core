@@ -1249,7 +1249,16 @@ budgets (Daniel, 2026-11-24, DA tab rev 134): an OOE path already on the
 ratchet may rise up to 30 NGD where needed to move forward, its cap raised
 above its baseline but never past 30. New paths and non-OOE paths keep 25,
 and the caps fall again once assembly rebalances the budgets. NGD-7, and a block's outputs straight from a flop, are
-measured without it. The
+measured without it.
+
+The scan wrappers' read paths (Daniel, DA 2026-11-29, TI-628): the scan
+ruling's injection mux on every macro's rdata (TI-614, +2.2 NGD) put
+`dcu_btag`'s tag compare at 26.4 NGD, and Daniel took it in now, to flush
+such issues while the microarchitecture is still flexible. Its two paths
+sit in `rtl/ngd-ratchet.json`'s `macro`, each capped at its depth against
+a baseline held in `tools/check-ngd.py` (`MACRO_BASELINE`); the caps only
+fall, and an entry leaves once its path meets the stage. The block's owner
+retimes; a new entry needs a DA ruling. The
 static gates are costed by logical effort. The XOR family (XOR2, XNOR2, XOR3,
 XNOR3; Daniel, 2026-10-24) is taken from sky130hd's Liberty, pin by pin, over
 its NAND2 (`tools/genlib-xor.py`), and a path is timed at the delay of the pin
