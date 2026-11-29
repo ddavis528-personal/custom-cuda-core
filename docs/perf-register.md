@@ -1877,7 +1877,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   dropped only if nothing was delivered (name_dropped on the MLC-miss
   hint), and OOE frees it only then. That adds about 115 MIU flops to B
   and D. Its interface row (nb_eligible, name_dropped, ccv_ooe_miu_name)
-  waits for Daniel's ruling. cm128 is still owed. RS_MIU is ruled out as
+  waits for Daniel's ruling. cm128 is still owed. The late pass is
+  corrected per MA rev 289 (OA 549). B's figures assumed a flat 16-cycle
+  late pass and are conservative; OI re-runs B under fill+2 / name+15,
+  and those figures replace them. RS_MIU is ruled out as
   the 128 bind (OI-264); OI runs 128 against 160 records at P512
   with N-b (OA 545).
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
