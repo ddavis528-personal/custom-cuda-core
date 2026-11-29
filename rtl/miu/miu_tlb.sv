@@ -27,6 +27,26 @@
 //                pointer; a miss goes to the walker (tm, tmv; slice 2)
 //   A3+2   10h   the entry readable at A2
 //
+// The passes (miu_pass, MI-52, MA rev 224): every MQ-sourced lookup but
+// the walker's looks its page up here, on the one port, round robin with
+// the L0 refills: the pass is requester NS beside the NS slots.
+//
+//   cycle  tag   here
+//          06h   pl_cm06h: miu_pass's pick, the lead
+//          07h   its VPN (pvpn_cm07h), written into the pass queue under
+//                this module's flop of the lead, PQ entries in order
+//   A3     08h   the queue's head, a requester while the queue holds one
+//          09h   granted (pg_cm09h, its flop; miu_pass's credit back, and
+//                the lead of the result), compared
+//          10h   the result: hit, PPN and fold (ph, pp, pf), A3's result flops;
+//                a miss goes to the walker as a refill's does (tm, tmv)
+//
+// miu_pass holds a credit for each queue entry (PQ = NS, its own bound on
+// passes in flight), so the queue never overflows. A pass writes no L0.
+// The invalidate clears no pass: one granted in its cycle, or later,
+// compares against the entries as they then stand (cleared, a miss that
+// walks), and its result comes back, so miu_pass's credits always return.
+//
 // A slot's new capture overwrites a refill still pending on it: that load
 // has already taken the no-hit path, and its page comes back on its next
 // lookup. Two misses on one page in flight may fill two entries with it;
@@ -62,16 +82,22 @@ module miu_tlb #(
   parameter  int PW = 32,                                     // PPN, PA[47:16]
   parameter  int FW = ccv_prov_pkg::CCV_W_PA_FOLD,            // pa_fold, 4
   parameter  int PM = 1,                                      // perms (slice 2's PTE)
+  parameter  int PQ = NS,                                     // the pass queue (miu_pass's credits)
+  localparam int QW = (PQ > 1) ? $clog2(PQ) : 1,
+  localparam int RW = $clog2(NS + 1),                         // the round robin over NS slots and the pass
   localparam int E0W = (N0 > 1) ? $clog2(N0) : 1,
   localparam int ETW = (NT > 1) ? $clog2(NT) : 1,
   localparam int SSW = (NS > 1) ? $clog2(NS) : 1
-) (  // NS and NT powers of two: those pointers wrap by their widths; the L0's wraps at N0
+) (  // NS, NT and PQ powers of two: those pointers wrap by their widths; the L0's wraps at N0
   input  logic               miu_core_clk,
   input  logic               rst_n,
   // ---- the refill: an L0 miss at A2 --------------------------------------
   input  logic [NS-1:0]      rv_cm06h,      // miu_lead's req valid (the lead)
   input  logic [NS*VW-1:0]   vpn_cm07h,     // miu_a2's leader VPN per slot
   input  logic [NS-1:0]      ms_cm07h,      // miu_a2's L0 miss per slot
+  // ---- the passes' lookups (miu_pass; MI-52) ----------------------------
+  input  logic               pl_cm06h,      // miu_pass's pick (the lead)
+  input  logic [VW-1:0]      pvpn_cm07h,    // its VPN
   // ---- the TLB's fill (the walker's, slice 2) ----------------------------
   input  logic               fv_cm05h,
   input  logic [VW-1:0]      fvpn_cm06h,
@@ -88,7 +114,12 @@ module miu_tlb #(
   output logic [NS*N0*PM-1:0] l0pm_cm11h,
   // ---- A3's miss, to the walker (slice 2) --------------------------------
   output logic               tm_cm10h,
-  output logic [VW-1:0]      tmv_cm10h
+  output logic [VW-1:0]      tmv_cm10h,
+  // ---- a pass's grant and its result, to miu_pass ------------------------
+  output logic               pg_cm09h,
+  output logic               ph_cm10h,
+  output logic [PW-1:0]      pp_cm10h,
+  output logic [FW-1:0]      pf_cm10h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -147,30 +178,65 @@ module miu_tlb #(
     end
   end
 
+  // ---- the pass queue: under this module's flop of miu_pass's lead -------
+  logic pl_q_cm07h;
+  always_ff @(posedge miu_core_clk) begin
+    if (rst_r01h) pl_q_cm07h <= 1'b0;
+    else          pl_q_cm07h <= pl_cm06h;
+  end
+  logic [PQ*VW-1:0] pqv_q_cm08h;             // the queue's VPNs
+  logic [QW-1:0]    pwp_q_cm07h;             // its write pointer (own-stage state, the lead's)
+  logic [QW-1:0]    prp_q_cm08h;             // its read pointer (own-stage state)
+  logic [QW:0]      pn_q_cm08h;              // its count
+  for (genvar e = 0; e < PQ; e++) begin : g_pq
+    logic pq_en_cm07h;
+    assign pq_en_cm07h = pl_q_cm07h && pwp_q_cm07h == QW'(e);
+    always_ff @(posedge miu_core_clk) begin
+      if (pq_en_cm07h) pqv_q_cm08h[e*VW +: VW] <= pvpn_cm07h;
+    end
+  end
+  wire pp_cm08h = pn_q_cm08h != '0;          // the pass requests
+  logic [VW-1:0] ph_cm08h;                   // the queue's head
+  always_comb begin
+    ph_cm08h = '0;
+    for (int e = 0; e < PQ; e++) ph_cm08h |= {VW{prp_q_cm08h == QW'(e)}} & pqv_q_cm08h[e*VW +: VW];
+  end
+
   // ---- A3: pending and the grant; the compare a cycle on -------------------------------
   logic [NS-1:0]  pm_q_cm08h;                // a refill pending on the slot
   logic          sa_q_cm09h;                 // a refill was granted
   logic [NS-1:0] sg_q_cm09h;                 // its slot
   logic [VW-1:0] sv_q_cm09h;                 // its VPN
   logic          ra_q_cm10h;                 // a refill was compared
-  logic          rh_q_cm10h;                 // and hit
+  (* keep *) logic rh_q_cm10h;               // and hit (rho the pass output's copy)
+  (* keep *) logic rho_q_cm10h;
   logic [NS-1:0] rs_q_cm10h;                 // its slot
   (* keep *) logic [VW-1:0] rv_q_cm10h;      // the VPN, into the L0
   logic [NS-1:0] wl_q_cm11h;                 // the slot an L0 write went to last cycle
   logic [VW-1:0] wv_q_cm11h;                 // and its VPN
-  logic [SSW-1:0] rr_q_cm08h;                // the round robin's next slot
-  logic [NS-1:0]  gnt_cm08h;
+  logic          sp_q_cm09h;                 // the grant was the pass's
+  logic [RW-1:0] rr_q_cm08h;                 // the round robin's next requester, 0 .. NS
+  logic [NS:0]   rq_cm08h;                   // the requesters: the slots, then the pass
+  assign rq_cm08h = {pp_cm08h, pm_q_cm08h};
+  logic [NS:0]   ga_cm08h;                   // the grant over them
   always_comb begin
-    gnt_cm08h = '0;
-    for (int k = NS - 1; k >= 0; k--)         // the first pending at or after rr
-      if (pm_q_cm08h[SSW'(rr_q_cm08h + SSW'(k))]) gnt_cm08h = NS'(1) << SSW'(rr_q_cm08h + SSW'(k));
+    ga_cm08h = '0;
+    for (int k = NS; k >= 0; k--) begin      // the first requester at or after rr
+      int i;
+      i = k + rr_q_cm08h;
+      if (i > NS) i = i - (NS + 1);
+      if (rq_cm08h[i]) ga_cm08h = (NS + 1)'(1) << i;
+    end
   end
-  logic [SSW-1:0] gi_cm08h;
+  wire [NS-1:0] gnt_cm08h = ga_cm08h[NS-1:0];  // a slot's refill
+  wire          pgn_cm08h = ga_cm08h[NS];      // the pass
+  logic [RW-1:0] gi_cm08h;
   always_comb begin
     gi_cm08h = '0;
-    for (int s = 0; s < NS; s++) if (gnt_cm08h[s]) gi_cm08h |= SSW'(s);
+    for (int s = 0; s < NS + 1; s++) if (ga_cm08h[s]) gi_cm08h |= RW'(s);
   end
-  wire any_cm08h = |pm_q_cm08h;
+  wire any_cm08h = |rq_cm08h;
+  wire anr_cm08h = |pm_q_cm08h;              // a refill pending
   // The second miss (MI-35, OA-481, MA rev 205): a slot's miss whose VPN the
   // slot already has on its way raises no request, so no fill writes a page
   // twice. On its way: its pending refill granted now (cm08h), the granted
@@ -202,23 +268,41 @@ module miu_tlb #(
   end
   wire rr_en_cm08h = any_cm08h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
-    if (rr_en_cm08h) rr_q_cm08h <= rst_r01h ? '0 : SSW'(gi_cm08h + 1'b1);
+    if (rr_en_cm08h) rr_q_cm08h <= (rst_r01h || gi_cm08h == RW'(NS)) ? '0 : RW'(gi_cm08h + 1'b1);
+  end
+  // The pass queue's pointers and count: written under the lead's flop,
+  // read at the pass's grant.
+  wire pw_en_cm07h = pl_q_cm07h || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (pw_en_cm07h) pwp_q_cm07h <= rst_r01h ? '0 : QW'(pwp_q_cm07h + 1'b1);
+  end
+  wire pq_en_cm08h = pl_q_cm07h || pp_cm08h || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (pq_en_cm08h) begin
+      prp_q_cm08h <= rst_r01h ? '0 : QW'(prp_q_cm08h + QW'(pgn_cm08h));
+      pn_q_cm08h  <= rst_r01h ? '0 : (QW + 1)'(pn_q_cm08h + (QW + 1)'(pl_q_cm07h) - (QW + 1)'(pgn_cm08h));
+    end
   end
 
-  logic [VW-1:0] sv_cm08h;                   // the granted slot's VPN
+  logic [VW-1:0] sv_cm08h;                   // the granted requester's VPN
   always_comb begin
-    sv_cm08h = '0;
+    sv_cm08h = {VW{pgn_cm08h}} & ph_cm08h;
     for (int s = 0; s < NS; s++) sv_cm08h |= {VW{gnt_cm08h[s]}} & vq_q_cm08h[s*VW +: VW];
   end
   // ---- the grant and its VPN, flopped before the compare (31 NGD in one) --
+  // The invalidate clears a refill's grant, never the pass's (above).
   wire sa_en_cm08h = any_cm08h || sa_q_cm09h || clr_cr01h;
   always_ff @(posedge miu_core_clk) begin
-    if (sa_en_cm08h) sa_q_cm09h <= !clr_cr01h && any_cm08h;
+    if (sa_en_cm08h) begin
+      sa_q_cm09h <= !rst_r01h && ((anr_cm08h && !iv_q_cm07h) || pgn_cm08h);
+      sp_q_cm09h <= !rst_r01h && pgn_cm08h;
+    end
   end
+  assign pg_cm09h = sp_q_cm09h;              // its few loads here sit well inside pg's budget
   wire sg_en_cm08h = any_cm08h;
   always_ff @(posedge miu_core_clk) begin
     if (sg_en_cm08h) begin
-      sg_q_cm09h <= gnt_cm08h;
+      sg_q_cm09h <= iv_q_cm07h ? '0 : gnt_cm08h;
       sv_q_cm09h <= sv_cm08h;
     end
   end
@@ -246,16 +330,18 @@ module miu_tlb #(
   (* keep *) logic [VW-1:0] rvo_q_cm10h;     // its copy for tmv
   (* keep *) logic          tmo_q_cm10h;     // the miss, for tm
   wire ra_en_cm09h = sa_q_cm09h || ra_q_cm10h || clr_cr01h;
+  wire rk_cm09h = sa_q_cm09h && (!iv_q_cm07h || sp_q_cm09h);   // a pass outlives the invalidate
   always_ff @(posedge miu_core_clk) begin
     if (ra_en_cm09h) begin
-      ra_q_cm10h  <= !clr_cr01h && sa_q_cm09h;
-      tmo_q_cm10h <= !clr_cr01h && sa_q_cm09h && !(|m_cm09h);
+      ra_q_cm10h  <= !rst_r01h && rk_cm09h;
+      tmo_q_cm10h <= !rst_r01h && rk_cm09h && !(|m_cm09h);
     end
   end
   wire rp_en_cm09h = sa_q_cm09h;
   always_ff @(posedge miu_core_clk) begin
     if (rp_en_cm09h) begin
       rh_q_cm10h  <= |m_cm09h;
+      rho_q_cm10h <= |m_cm09h;
       rs_q_cm10h  <= sg_q_cm09h;
       rp_q_cm10h  <= p_cm09h;
       rf_q_cm10h  <= f_cm09h;
@@ -265,10 +351,17 @@ module miu_tlb #(
     end
   end
   assign tm_cm10h  = tmo_q_cm10h;
+  // The pass's result: A3's result flops, read here only by the L0 writes
+  // (PPN and fold straight to their flops, well inside the outputs'
+  // budgets, so no copies). The hit reaches the L0's enables 12.3 NGD on,
+  // over ph's 12, so ph has its own copy.
+  assign ph_cm10h = rho_q_cm10h;
+  assign pp_cm10h = rp_q_cm10h;
+  assign pf_cm10h = rf_q_cm10h;
 
   // Last cycle's L0 write, for the second-miss check.
   // An invalidate clears it with the entries (OA-484 (3)).
-  wire wr_cm10h = ra_q_cm10h && rh_q_cm10h && !iv_q_cm07h;
+  wire wr_cm10h = ra_q_cm10h && rh_q_cm10h && (|rs_q_cm10h) && !iv_q_cm07h;   // a pass writes no L0
   wire wl_en_cm10h = wr_cm10h || (|wl_q_cm11h) || clr_cr01h;
   always_ff @(posedge miu_core_clk) begin
     if (wl_en_cm10h) wl_q_cm11h <= (clr_cr01h || !wr_cm10h) ? '0 : rs_q_cm10h;
@@ -343,24 +436,28 @@ module miu_tlb #(
   end
   `CCV_ASSERT(l0_nodrop, !l0drop_cm07h)
 `ifdef CCV_CHECK
-  // The bound (MA revs 206, 207): a pending refill is granted within NS
-  // cycles. Checker state only, 2 age bits a slot, no silicon.
-  logic [NS*2-1:0] age_q_cm09h;
+  // The bound (MA revs 206, 207; MI-52): a pending refill, and the pass
+  // queue's head, is granted within NS + 1 cycles, the round robin over
+  // NS slots and the pass. Checker state only, no silicon.
+  localparam int AW = $clog2(NS + 1);
+  logic [(NS+1)*AW-1:0] age_q_cm09h;
   always_ff @(posedge miu_core_clk)
-    for (int s = 0; s < NS; s++)
-      age_q_cm09h[s*2 +: 2] <= (rst_r01h || !pm_q_cm08h[s] || gnt_cm08h[s]) ? 2'd0
-                              : age_q_cm09h[s*2 +: 2] + 2'd1;
+    for (int s = 0; s < NS + 1; s++)
+      age_q_cm09h[s*AW +: AW] <= (rst_r01h || !rq_cm08h[s] || ga_cm08h[s]) ? AW'(0)
+                                : AW'(age_q_cm09h[s*AW +: AW] + 1'b1);
   logic l0late_cm09h;
   always_comb begin
     l0late_cm09h = 1'b0;
-    for (int s = 0; s < NS; s++)
-      l0late_cm09h = l0late_cm09h || (pm_q_cm08h[s] && !gnt_cm08h[s] && age_q_cm09h[s*2 +: 2] == 2'(NS - 1));
+    for (int s = 0; s < NS + 1; s++)
+      l0late_cm09h = l0late_cm09h || (rq_cm08h[s] && !ga_cm08h[s] && age_q_cm09h[s*AW +: AW] == AW'(NS));
   end
   `CCV_ASSERT(l0_bound, !l0late_cm09h)
 `endif
-  // A refill is granted only while one is pending, and one at a time.
-  `CCV_ASSERT(gnt_one, $onehot0(gnt_cm08h) && ((gnt_cm08h & ~pm_q_cm08h) == '0) &&
-                       (any_cm08h == (|gnt_cm08h)))
+  // One grant at a time, only to a requester, and one whenever any asks.
+  `CCV_ASSERT(gnt_one, $onehot0(ga_cm08h) && ((ga_cm08h & ~rq_cm08h) == '0) &&
+                       (any_cm08h == (|ga_cm08h)))
+  // The pass queue never overflows (miu_pass's credits).
+  `CCV_ASSERT(pq_room, !(pl_q_cm07h && pn_q_cm08h == (QW + 1)'(PQ) && !pgn_cm08h))
 
 endmodule
 `undef CCV_CLK
