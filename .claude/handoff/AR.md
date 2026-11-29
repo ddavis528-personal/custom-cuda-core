@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 449, TI 641, OA 536, OI 467, IS 201,
+- **Bookmarks** (revs read through): AR 449, TI 644, OA 536, OI 467, IS 201,
   RA 168, RI 106, CP 160, MA 272, DA 136, Conventions 20, MI 89, DI 116
   (full sweep read 11-29; TI 634-641 and RI 106 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,19 +119,22 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
-- **SWEEP 2026-11-29 IN FLIGHT, push HELD (most urgent).** Local HEAD
-  cea19b5e = every remote branch merged (doowtf .. 664pgr, sweep-merge.sh) +
-  regen; NOT pushed. n6402z was settled by hand
-  (scratchpad merge-n6402z.sh): rtl/cg-waivers.json = union (TI's
-  ccv_common_cr_cnt cr_q + DI's newer dcu_btag pk_q_cc02h/03h pair).
-  Gate 1 (all cores): check-cg python OOM-killed at the 14 GB memcg beside
-  ngd. Gate 2 (CCV_RESUME=1 CCV_JOBS=2): everything else carried/passed;
-  check-cg FAILS only on 'unit miu_rec peaked at 2121 MiB, over the light
-  limit 2048 MiB, not in tools/heavy-units.json' (MI's, via 0ch1hh).
-  AR 444 asks TI to name it (TI rung). Next: when TI's fix lands, merge it
-  (plus TI-645's ti-safe 7aea73b4 and any new tips), regen, rerun the full
-  gate (CCV_JOBS=2 to keep check-cg under the memcg), push on PASS.
-  session-home --check matched (rc 0).
+- **SWEEP 2026-11-29 HELD, NOT PUSHED (most urgent).** Local HEAD
+  (4a4f29d3 + this handoff) = every remote branch merged except TI's
+  doowtf/6msg93 (same tip, 7aea73b4), + regen at cea19b5e. n6402z settled
+  by hand (scratchpad merge-n6402z.sh): rtl/cg-waivers.json = union (TI's
+  cr_q + DI's newer dcu_btag pair). Gate (CCV_RESUME=1 CCV_JOBS=2; all
+  cores OOM-killed check-cg at the 14 GB memcg) fails only check-cg's
+  'miu_rec peaked at 2121 MiB ... not in tools/heavy-units.json' (AR 444).
+  TI-648: TI's heavy entry does not land until MI's tip is green
+  (miu_pass's pass_tb at fold 3 fails once TI's fold width merges).
+  TI's tip conflicts with HEAD on rtl/dcu/dcu_bctl.sv (DI's, TI-645),
+  tools/check-ngd.py (OI 759fd15a vs TI's cherry-pick 95cd40eb) and
+  test/miu/tlb_tb.cpp (one line; union kFW = ccv::prov::kWPaFold,
+  kPQ = 4: scratchpad merge-doowtf.sh, tlb_u.cpp). Next sweep: fetch,
+  merge everything (TI's tip once MI/DI are green and it carries
+  miu_rec), regen, CCV_JOBS=2 full gate, push on PASS. Check-ins
+  cancelled after TI-648. session-home --check matched (rc 0).
 - **AR 443 .721086 (rev 448; RI, TI rung): TI-638.** Want arrival 8 failed
   (cr_src_lead 12.7, cr_src_rcu_mig 12.0), stays 7; per-instance exception
   refused; RI to bring rcu_mig's cone to 7, else REG 4+2N. RI-78 (rev 106):
