@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 20, AR 441, OA 521, IS 201, CP 160, OI 439, RA 164, RI 102,
-MA 252, DA 136, MI 81, DI 115, TI 620.
+Conventions 20, AR 444, OA 521, IS 201, CP 160, OI 439, RA 164, RI 102,
+MA 254, DA 136, MI 82, DI 115, TI 621.
 
 ## Now
 
@@ -58,28 +58,24 @@ MA 252, DA 136, MI 81, DI 115, TI 620.
   MA-40 and MA-44 are closed in the opens table. MI still owes the slice
   alignment reports for MA-39, MA-41 and MA-42 (if any is over 0.2%, MA
   revisits).
-- MA-30 grid (task #16), in scratchpad/g4, 2 runs at a time:
-  - runs3.sh covers cm32priv: R4, R5, R3, R2, B9, cap128/256/512 and hit7.
-  - runs4.sh then reruns cm128priv B9, hit7 and R3. The first b9 and h7
-    builds had failed params regen and were copies of r5, so they were
-    rebuilt by rebuild.sh: b9 needs BASE/HIT/WAKE/CMPL 9/9/15/17; h7
-    overrides BASE's derive to 7, with 7/7/13/15 and Pipe A.
-  - Done on cm128priv: R5, R4, R2, cap128/256/512.
-  - Results go to res/; waiter ben8jyqm2 waits for ALLDONE in runs4.out. The
-    table script is scratchpad/g2/tab.py.
-  - When done, send the table to AR (AR 418) as a response row plus a notice.
+- MA-30 grid sent to AR (MA rev 253): keep R4; R2 out; hit 7 is a ~1.5% lever;
+  256 sets matches 512. AR 439 asked R3 vs R4 on seeds 2/3 and S1: S1 done
+  (R3 -0.01%, hit7 -1.15%, all 67 clean), seeds in scratchpad/g4 runs5.sh
+  (waiter b6uyb06wq for ALLDONE in runs5.out; res/R3s2.*, R4s3.*...).
+- MI-59 answered (MA rev 254, spec rev 261): miu_kind_pkg taken as is.
+- PF-55 (task #18) in scratchpad/g5, stream at TB latency 1000. Bounds in
+  series: MIU records 8 (1.0 B/c); OOE RS_MIU 15 (1.85); RS_RCU 30 (~34
+  lines, 3.9); then 40 lines (4.8 B/c) even with the stub and 160 records,
+  likely ROB 32 x 4 tier-1 warps. build5.sh (ROB 64/128) in build5.out.
+  Then write the costing row (options 1/2/3 with these bounds and area) to
+  AR 437, notify AR, OA, TI.
 
 ## Open work, most urgent first
 
-0. MA-45 (MA rev 252, AR asked): MIU caps a 1-line-memop stream at 8 records,
-   about 1 B/cycle at latency 1000, against AR 412's 16 (TI-624 (6), f7faa801
-   stream kernel). Candidate: a 1-line memop completes from its id's return
-   state with no record and frees its MQ entry at acceptance. Price it in the
-   MIU model after f7faa801 merges, then change slices 2 and 7.
-
-1. The MA-30 grid table to AR (above).
-2. Push the unpushed handoff commits through gate-push once the grid frees
-   memory.
+0. MA-45 / PF-55 costing (above). Slice change only after Daniel decides
+   (AR 438).
+1. AR 439 tables to AR (above).
+2. Push handoff commits through gate-push.
 3. Rule on MI's MA-39/41/42 alignment reports as they arrive.
 4. TI-614: check DCU read paths against the scan-mux level on macro reads
    when TI's landing row arrives.
