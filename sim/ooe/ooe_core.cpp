@@ -35,7 +35,7 @@ std::string Config::apply(const std::string &spec) {
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
       {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
-      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
+      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
@@ -43,7 +43,7 @@ std::string Config::apply(const std::string &spec) {
       {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
-  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old},
+  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal},
                                      {"rename_preds", &rename_preds}, {"loads_pass_loads", &loads_pass_loads},
                                      {"decq_late_credit", &decq_late_credit},
                                      {"decq_flush_late", &decq_flush_late},
@@ -601,9 +601,15 @@ void Core::cycle(uint64_t now) {
       }
     // (b): a plain load outstanding past the MLC-miss threshold returns its
     // unit (the cmpl_hint MLC-miss report's stand-in).
+    unsigned rets = 0;   // OA 540: this cycle's threshold rewrites
     if (cfg_.late_names == 2)
       for (unsigned si = 0; si != slot_.size(); ++si)
         for (RobEntry &r : slot_[si].rob) {
+          if (!r.late_inelig && !r.squashed && !r.late_ret && r.at_miu && !r.miu_done &&
+              now_ > r.miu_at + cfg_.demote_mlc_miss && latePlain(r, true, false) && !latePlain(r)) {
+            r.late_inelig = true;
+            count("late.ineligible_mask");
+          }
           if (cfg_.late_zero_old && !r.late_inelig && !lateOldOk(r.pold) && !r.squashed && !r.late_ret &&
               r.at_miu && !r.miu_done && now_ > r.miu_at + cfg_.demote_mlc_miss) {
             if (latePlain(r, false)) { r.late_inelig = true; count("late.ineligible_old"); }
@@ -611,7 +617,15 @@ void Core::cycle(uint64_t now) {
           if (latePlain(r) && !r.squashed && !r.late_ret && r.at_miu && !r.miu_done &&
               now_ > r.miu_at + cfg_.demote_mlc_miss) {
             if (!lateCap(si)) { if (!r.late_capped) { r.late_capped = true; count("late.capped"); } continue; }
+            if (cfg_.late_ret_cap && rets >= cfg_.late_ret_cap && !cfg_.inject_late_ret_cap) {
+              count("late.ret_cap_hold");   // a cycle a past-threshold load waits its turn
+              continue;
+            }
+            if (cfg_.late_ret_cap && rets >= cfg_.late_ret_cap)
+              err("OA 540: %u threshold rewrites in a cycle, over late_ret_cap %u", rets + 1, cfg_.late_ret_cap);
+            ++rets;
             r.late_ret = true;
+            if (lateMasked(r)) err("RA-170: a late load in slot %u (p%u) has a copy half writing its rename-time name", si, r.pnew);
             lateMark(si, r.pnew);
             count("late.mlc_return");
           }
@@ -725,6 +739,10 @@ void Core::cycle(uint64_t now) {
     std::swap(out.memops, held_memops_);
   }
   rename();            // the decode queue; uop() refills it after the clock
+  // OA 540: rename's names and the cycle's late fills share its GPR ports.
+  if (cfg_.late_fill_steal && ren_tot_[2] - late_stolen_ + late_fills_now_ > cfg_.rename_width)
+    err("OA 540: rename took %u names and %u late fills popped, over rename_width %u",
+        ren_tot_[2] - late_stolen_, late_fills_now_, cfg_.rename_width);
   // The committed width tables after the cycle, for rename_tb (AR-24 (d)).
   rlog_.cw.resize(slot_.size());
   for (unsigned si = 0; si != slot_.size(); ++si) {
@@ -1310,6 +1328,10 @@ void Core::optbPark() {
         ok = !x.issued && !x.copy && !x.atom && !x.lra && !q.squashed && !q.atomic && q.rs_main == set[k] &&
              q.rs_copy == kNoEntry && q.rs_a2 == kNoEntry && q.rs_a3 == kNoEntry && !q.u.attr.pair_first &&
              !q.u.attr.pair_second && !q.u.attr.serial;
+        // RH oa536: memops issue in program order and hold younger memops
+        // only from RS, so a memop never leaves RS for the buffer; a chain
+        // with one keeps its load's row.
+        if (ok && q.is_mem && !cfg_.inject_optb_mem) { ok = false; count("optb.blocked_mem"); }
       }
       if (!ok || optb_q_.size() + set.size() - 1 > cfg_.opt_b) {
         r.optb_blk = true;
@@ -1354,6 +1376,7 @@ void Core::optbReinsert() {
   for (const OptbEnt &b : optb_q_) {
     RobEntry &q = slot_[b.slot].rob[b.idx];
     if (!q.valid || q.seq != b.seq || !q.optb_buf) continue;   // squashed
+    if (q.is_mem && !cfg_.inject_optb_mem) err("OA 535: memop tag %u in the buffer", tagOf(b.slot, b.idx));
     if (optbHeld(q)) { keep.push_back(b); continue; }
     const unsigned c = q.is_mem ? 1 : 0;
     if (ren_tot_[c] >= cfg_.rename_width) { count("optb.reinsert_ports"); keep.push_back(b); continue; }
@@ -1465,18 +1488,21 @@ bool Core::lateRoom(bool refill) const {
   return renCredits().c[2] > adm + owed;   // an allowance's take may leave a floor owed
 }
 
-/// A plain GPR load: not atomic, copy, predicate or pair (OA 531 (a)).
-bool Core::latePlain(const RobEntry &r, bool old_rule) const {
+/// A plain GPR load: not atomic, copy, predicate or pair (OA 531 (a)), and
+/// with a full mask and no guard (RA-170).
+bool Core::latePlain(const RobEntry &r, bool old_rule, bool mask_rule) const {
   return r.valid && r.is_load && r.alloc_gpr && !r.atomic && !r.copy && !r.u.pred_we && !r.u.attr.pair_first &&
          !r.u.attr.pair_second && r.ptmp_t == kNoEntry && r.ptmp_n == kNoEntry && !isZeroName(r.pnew) &&
-         lateWide(r.pnew) && (!old_rule || lateOldOk(r.pold));
+         lateWide(r.pnew) && (!old_rule || lateOldOk(r.pold)) &&
+         (!mask_rule || cfg_.inject_late_masked || !lateMasked(r));
 }
 
-/// OA 536: under the zero-old-name arm a load may go late only if its
-/// retirement frees a whole unit, its old name.
+/// OA 536/537: under the zero-old-name arm a load may go late only if
+/// retiring its overwrite frees a whole unit: its old name is neither the
+/// zero name nor a slice of a shared row.
 bool Core::lateOldOk(unsigned pold) const {
   if (!cfg_.late_zero_old || cfg_.inject_late_zero_old) return true;
-  return !isZeroName(pold) && lateWide(pold);
+  return !isZeroName(pold) && (cfg_.inject_late_narrow_old || lateWide(pold));
 }
 
 /// Sectioned: only a full-width slice may be late. It fills its row, so no
@@ -1494,6 +1520,13 @@ bool Core::lateGate(const Cmpl &c) {
   bool lra = false;
   RobEntry *r = cmplRob(c.rob_tag, c.rs_idx, &s, &lra);
   if (!r || r->squashed || !r->alloc_gpr || c.status || !late_name_[lateKey(r->pnew)]) return true;
+  if (cfg_.late_fill_cap && late_fills_now_ >= cfg_.late_fill_cap) {
+    if (!cfg_.inject_late_fill_cap) {
+      count("late.fill_cap_hold");   // a cycle a fill waits for the one broadcast
+      return false;
+    }
+    err("OA 540: %u late fills in a cycle, over late_fill_cap %u", late_fills_now_ + 1, cfg_.late_fill_cap);
+  }
   const unsigned idx = c.rob_tag & ((1u << ccv::prov::kWRobIdx) - 1);
   const long bf = budgetFree();
   if (bf - long(cfg_.inject_late_reserve_seen ? lateR() : resAvail()) >= 1 && lateRoom()) {
@@ -1508,7 +1541,9 @@ bool Core::lateGate(const Cmpl &c) {
     return false;
   }
   ++histograms["late.fill_wait"][r->late_stalled ? 1 : 0];
-  return lateTake(r->pnew);
+  const bool took = lateTake(r->pnew);
+  if (took) ++late_fills_now_;
+  return took;
 }
 
 void Core::freePred(unsigned slot, unsigned p) {
@@ -2397,6 +2432,7 @@ void Core::takeCompletions() {
   // N-b: last cycle's held completions retry first, in arrival order, then
   // this cycle's; one finding no budget unit waits (lateGate).
   std::vector<std::pair<Cmpl, uint64_t>> in;
+  late_fills_now_ = 0;
   in.swap(late_hold_);
   for (const Cmpl &c : cmpls_) in.push_back({c, now_});
   for (const auto &ci : in) {
@@ -4809,6 +4845,10 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       count("stall.optb_complex");
       return false;
     }
+    if (mem && !cfg_.inject_optb_mem) {   // RH oa536: memops stay in program order, in RS
+      count("stall.optb_mem");
+      return false;
+    }
     if (optb_q_.size() >= cfg_.opt_b) {
       count("stall.optb_full");
       return false;
@@ -4955,6 +4995,10 @@ bool Core::tryRename(unsigned si, const Uop &u) {
   if (ren_tot_[0] + need_rcu - sec[0] > cfg_.rename_width || ren_tot_[1] + need_miu - sec[1] > cfg_.rename_width ||
       ren_tot_[2] + ngpr - sec[2] > cfg_.rename_width) {
     count("stall.rename_ports");
+    // OA 540: the stall a late fill's stolen port caused (none without it).
+    if (late_stolen_ && ren_tot_[0] + need_rcu - sec[0] <= cfg_.rename_width &&
+        ren_tot_[1] + need_miu - sec[1] <= cfg_.rename_width && ren_tot_[2] - late_stolen_ + ngpr - sec[2] <= cfg_.rename_width)
+      count("late.fill_steal_stall");
     return false;
   }
 
@@ -5008,9 +5052,12 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       r.alloc_gpr = true;
       // N-b (a): a plain load's name is an index only, its unit taken at the fill.
       if (cfg_.late_names == 1 && r.is_load && !atomic && !u.pred_we && !u.attr.pair_first && !u.attr.pair_second &&
-          !isZeroName(r.pnew) && (lateWide(r.pnew) || (count("late.narrow"), false)) &&
+          !isZeroName(r.pnew) &&
+          (cfg_.inject_late_masked || !(u.group_mask != kFullMask || u.shape.guard) || (count("late.ineligible_mask"), false)) && (lateWide(r.pnew) || (count("late.narrow"), false)) &&
           (lateOldOk(r.pold) || (count("late.ineligible_old"), false))) {
         if (lateCap(si)) {
+          if (u.group_mask != kFullMask || u.shape.guard)
+            err("RA-170: a late load in slot %u (p%u) has a copy half writing its rename-time name", si, r.pnew);
           lateMark(si, r.pnew);
           count("late.rename");
         } else {
@@ -5338,6 +5385,12 @@ void Core::rename() {
   for (unsigned si = 0; si != slot_.size() && si < ren_slot_.size(); ++si)
     last_take_[si] = {ren_slot_[si][2], ren_slot_[si][3]};
   ren_tot_.fill(0);
+  // OA 540: a late fill pops its name through rename's last GPR port.
+  if (cfg_.late_fill_steal && late_fills_now_ && !cfg_.inject_late_steal) {
+    ren_tot_[2] = std::min(late_fills_now_, cfg_.rename_width);
+    counters["late.fill_steal"] += ren_tot_[2];
+  }
+  late_stolen_ = ren_tot_[2];
   pair_tot_.assign(slot_.size(), {0, 0, 0});
   ren_slot_.assign(slot_.size(), {});
   ren_serial_.assign(slot_.size(), 0);

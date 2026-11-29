@@ -494,6 +494,16 @@ struct Config {
   unsigned late_reserve = 1;
   /// N-b's deadlock watchdog: a fill held this long is an error.
   unsigned late_watchdog = 5000;
+  /// OA 540's tag form: at most this many late fills a cycle (0: no cap);
+  /// the rest hold (late.fill_cap_hold). Each fill rewrites tag to name at
+  /// every site, one broadcast a cycle.
+  unsigned late_fill_cap = 0;
+  /// OA 540: at most this many threshold returns (name to tag rewrites) a
+  /// cycle (0: no cap); a load past the threshold waits (late.ret_cap_hold).
+  unsigned late_ret_cap = 0;
+  /// OA 540: a late fill takes rename's last GPR port that cycle
+  /// (late.fill_steal), so rename gets rename_width - fills names.
+  bool late_fill_steal = false;
   /// OA 535 option B's stand-in, the waiting buffer's depth (0: off). A
   /// plain load outstanding at MIU past demote_mlc_miss frees its RS_MIU
   /// row and column; every unissued RS entry that waits on it, transitively,
@@ -595,9 +605,23 @@ struct Config {
   /// OA 536's control: under late_zero_old, a load whose old name is the
   /// zero name may go late too (must deadlock on the directed test).
   bool inject_late_zero_old = false;
+  /// OA 537's control: under late_zero_old, a load whose old name is a
+  /// narrow slice of a shared row may go late too (must deadlock: its
+  /// retire frees no unit).
+  bool inject_late_narrow_old = false;
+  /// RA-170's control: a masked or guarded load may go late, though its
+  /// copy half writes the inactive lanes to its rename-time name (a CHECK).
+  bool inject_late_masked = false;
+  /// OA 540 controls: the per-cycle caps and the steal, checked (CHECKs).
+  bool inject_late_fill_cap = false;
+  bool inject_late_ret_cap = false;
+  bool inject_late_steal = false;
   /// OA 535 B's control: rename never sees a buffered name, so a consumer
   /// of a parked load enters RS with no producer and issues before the fill.
   bool inject_optb_unmarked = false;
+  // OA 535 B's control: memops may enter the buffer, where nothing orders
+  // them against younger memops (RH oa536's wrong loads).
+  bool inject_optb_mem = false;
   /// bar_pend's control: a full pending register is overwritten at retire
   /// (no stop), so a report is lost.
   bool inject_bar_pend_overwrite = false;
@@ -2695,6 +2719,8 @@ private:
   std::deque<uint64_t> late_unf_;   ///< cycles an unfilled late free's index reaches rename's credit
   std::vector<unsigned> res_left_;
   std::vector<unsigned> late_slot_n_;   ///< each slot's unfilled late loads (late_name_ holds slot + 1)
+  unsigned late_fills_now_ = 0;   ///< OA 540: this cycle's late fills
+  unsigned late_stolen_ = 0;      ///< and the rename ports they took
   std::vector<std::pair<Cmpl, uint64_t>> late_hold_;   ///< with the cycle each first waited
   long budgetFree() const {
     return long(gfree_.rawSize()) - long(cfg_.phys_regs - cfg_.name_budget) + long(late_n_);
@@ -2723,7 +2749,10 @@ private:
   /// late_name_'s index: the name, or sectioned, its row (the unit).
   unsigned lateKey(unsigned p) const { return cfg_.sectioned ? nameRow(p) : p; }
   bool lateWide(unsigned p) const;
-  bool latePlain(const RobEntry &r, bool old_rule = true) const;
+  /// RA-170: a masked or guarded load's copy half writes its inactive lanes
+  /// to the rename-time name, so it never goes late.
+  bool lateMasked(const RobEntry &r) const { return r.u.group_mask != kFullMask || r.u.shape.guard; }
+  bool latePlain(const RobEntry &r, bool old_rule = true, bool mask_rule = true) const;
   bool lateOldOk(unsigned pold) const;
   bool lateGate(const Cmpl &c);
   bool lateRoom(bool refill = false) const;   ///< cmpl_split: parts deferred a cycle (1 ROB, 2 RS)
