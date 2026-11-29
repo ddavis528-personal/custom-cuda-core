@@ -71,11 +71,16 @@ background `while pgrep` wait.
   checkout's roster lacks MA/MI/DI).
 
 ## In flight
-- Daily sweep from /home/user/ti-sweep (branch ti-sweep29 on 0d6c356b),
-  --skip=ccr-5e4d6c70-n6402z; job log
-  /root/ccv-logs/job-daily-sweep-20261129-135316-28257.log; wait with
-  tools/gate-wait.sh (exit 3 re-wait, 4 rerun with CCV_RESUME=1). On land:
-  row to MA, OA, RI, MI (miu_rec in), update bookmarks/handoff.
+- Daily sweep from /home/user/ti-sweep (branch ti-sweep30 on bad4152f, carries
+  0d6c356b miu_rec heavy), skipping DI (ccr-5e4d6c70), OI (ccr-57eff422) and MI
+  (ccr-58815650): the 2de72c93 run went red on MI's pass_tb fold width 4 vs base 3
+  (kWPaFold + below(1<<kFW) leave 130 mismatches; patch in scratchpad
+  pass_tb-fold.patch) and OI's decrx no-double controls missed (doubles=0).
+  TI-647 (rev 643) rung to MI, OI. Job log
+  /root/ccv-logs/job-daily-sweep-20261129-182018-11086.log; gate-wait (exit 3
+  re-wait). On land: row to MA, OA, RI, AR (miu_rec heavy in), bookmarks/handoff.
+  MI-68: miu_rec cold peak 2807 MiB = check-cg's verilator harness build; put in
+  the heavy-units reason with ti-r75.
 - Next after it: ti-r75 bundle (task 105): merge landed tip, RI 0be9dcb2
   (gate-scratch/RI), MI tip + MI-64 model lines (break names, safe bins,
   gather@CCV_MIU_DCU_IDS=16 hit_under_miss >= 2 both MIUs), links.json
