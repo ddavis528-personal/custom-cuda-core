@@ -105,9 +105,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-49 | A latch-based physical register file | RCU | deferred (DA, 2026-11-02) |
 | PF-50 | Packed contiguous lanes for narrow ops | OOE, LANE, RCU, MIU, schema | deferred (DA, 2026-11-03) |
 | PF-51 | L1 hit latency that follows the configured L1 size | DCU, MIU, OOE, params | deferred (DA, 2026-11-15) |
-| PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19) |
+| PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | priced (MA rev 256): OOE's window binds; Daniel to decide the target (AR 440) |
 
 ## Entries
 
@@ -1640,30 +1641,44 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   512 KiB (MA rev 66). The alternative is worth building if 512 KiB needs a
   slower hit than 64 or 128 KiB would, and a product configuration ships
   below 512 KiB. Owner: MA; raised by Daniel.
+- **Capacity, re-priced (MA-30, MA rev 253; fixed testbench, hit 8 at
+  every size):** 256 sets matches 512 (cm32priv 0.00%, cm128priv -0.43%,
+  within noise; misses 3,600 against 2,645), and 128 sets costs +0.81% on
+  cm128priv (+0.12% on cm32priv; misses 12,863). So on the private
+  CoreMarks, a size below 512 sets is an area choice, not a cycle one, down
+  to 256. S1 and the colwalk set were not run.
 
 ### PF-52 An L1 hit at 7 by reading every way in parallel
 
 - **Now:** the L1 hits at 8 (`CCV_LAT_L1_HIT`). The set index rides
   `ccv_miu_dcu_req` as a lead field (option B), and DCU reads one predicted
-  way: a 5-bit fold of the tag, choosing the most recent matching way
-  (`CCV_DCU_WAYPRED_BITS` = 5, `CCV_DCU_WAYPRED_SEL` = recent; Daniel, DA
-  rev 128, closing MA-23; defaults from AR 386).
+  way (Daniel, DA rev 128, closing MA-23): since AR 405 (MA-30) a fold of
+  the PFN, R4 (`CCV_DCU_WAYPRED_BITS` = 4; 16,384 flops in dcu_bctl),
+  moving to R3 (3 bits, 12,288 flops; AR 439, MA rev 261, MA-46 for TI):
+  a wash with R4 over seeds 1-3 (cm32priv -0.36%, cm128priv +0.29% inside
+  a +/-0.43% seed spread, S1 -0.01%).
 - **Alternative:** read all 8 ways' data in parallel with the tags and select
   after the compare, which saves the prediction and a cycle: hit 7.
 - **Cost:** eight 1,024-bit data reads per lookup instead of one, at four
   lookups a cycle, and an 8:1 1,024-bit select after the tag compare on the
   hit path. That is most of the L1's dynamic power, and a select the 25 NGD
   stage may not hold at 512 KiB.
-- **Gain:** measured closed-loop on MA's p1 model (af, q2, fixed arbitration,
-  strict; AR 381, AR 386), hit 7 against hit 8: cm32priv 1.00%, cm128priv
-  0.93%, cm32 0.06%, cm128 0.19%. At the defaults the prediction itself costs
-  nothing: no wrong way on cm32priv, cm32, cm128priv or cm128 (cm128 by RH,
-  10,919,661 right and none wrong).
+- **Gain:** re-priced on the fixed testbench (MA-30, MA rev 253: DCU and
+  MIU models, TB latency 20 +/-5, seed 1, 512 sets x 8 ways; cm128priv's
+  seed noise about +/-0.5%), hit 7 with no prediction against R4:
+  cm32priv -1.58%, cm128priv -1.48%. R4 mispredicts 9,750 times on
+  cm128priv. B9 (hit 9, no prediction) is +1.01% / -0.28%, so prediction's
+  cycle shows on cm32priv only. S1 (67 kernels, MA rev 261): -1.15%
+  (waypred -5.9%, vadd4 -3.3%). The earlier figures
+  (cm32priv 1.00%, cm128priv 0.93%, cm32 0.06%, cm128 0.19%, on MA's p1
+  model, AR 381, AR 386, with no wrong way) predate the testbench fix
+  (TI-532, AR 411) and are superseded.
 - **Signal:** a workload with a private working set per warp that hits L1
   (the private CoreMarks), where each hit cycle costs about 1%, is shipped
   at a power budget with room for the parallel read. A way-prediction miss
-  rate above zero at the defaults (`p1_wp_wrong`) would also argue for it.
-  Owner: MA; decided by Daniel.
+  rate above zero at the defaults (`p1_wp_wrong`) would also argue for it,
+  and at R4 it is above zero (9,750 on cm128priv, MA rev 253). Owner: MA;
+  decided by Daniel. Back to Daniel with S1 in (AR 441).
 
 ### PF-53 Rotating bank arbitration in the DCU
 
@@ -1722,3 +1737,89 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   `CCV_TB_LATENCY=1000` reports sustained B/cycle and each read-path
   queue's peak against its cap. Below 16 B/cycle it is a tracked target,
   not a gate failure. Owners: MA (MIU, DCU), AR (MLC).
+
+### PF-55 In-flight memops for a line-per-memop stream at the DRAM latency
+
+- **Now:** the read class (TI-624, corrected by TI-625; stub MIU,
+  `CCV_TB_LATENCY=1000`; TI's stream kernel, four one-warp CTAs, one
+  coalesced 128 B line per load, its memops on slots 0 and 1) sustains
+  1.00 B/cycle against 16. The cap is `CCV_MIU_MEMOPS_INFLIGHT` = 8 (MA-34's
+  records, PF-54's B): MIU starts a memop only while fewer than 8 are in
+  flight, and a one-line load holds its record until its line returns. So
+  the read path holds 8 lines (the testbench's, MIU's and MLC's in-flight
+  peaks are all 8, the ids 8 of 128 and 8 of 256), and by Little's law
+  8 x 128 / 1,000 = 1.02 B/cycle. Slot 0's 10 memop entries are full of
+  memops waiting behind that cap. Behind the records, the entries cap it
+  next: a load also holds its entry for its life (MA-5,
+  `CCV_MEMOP_CREDITS` 10 a slot, 40 in all: 5.12 B/cycle). The target needs
+  125 lines in flight (PF-54). MIU's design caps it the same way (MA-45),
+  at about 1 B/cycle at MA's 1,030-cycle round trip. MA-37 (c) priced 4
+  records against 8 at the default latency, where this does not show.
+- **Why B did not catch it:** PF-54's B sized the ids, miss buffers and
+  MLC's table for 128 lines on MA-31's streams (gtr4, gtw8/16/32), where a
+  memop carries several lines, so neither records nor credits bound there. A
+  coalesced warp load is one line (PF-54, Now), and so is the read class's;
+  MA-37 slice 2's passes give more lines only to a memop whose lanes span
+  lines.
+  S1 is unaffected: it runs with MLC warm (the re-baseline above).
+- **Priced (MA rev 256; TI's stream kernel and streamw16/w32, one CTA of
+  16 or 32 warps on disjoint lines; TB latency 1000; model and stub MIU,
+  params rebuilt per point):** MIU alone cannot reach 16 B/cycle. Lifting
+  each bound in turn finds the next, all in OOE's window:
+
+  | Bound lifted to find the next | Lines in flight | B/cycle |
+  |---|---|---|
+  | (a) MIU records, `CCV_MIU_MEMOPS_INFLIGHT` 8 | 8 | 1.00 |
+  | (b) `CCV_P_RS_MIU` 15 (records 40 to 160, credits 10 to 64 alike) | 15 | 1.85 |
+  | (c) `CCV_P_RS_RCU` 30, each load's waiting add (RS_MIU 128) | about 34 | 3.9 |
+  | (d) `CCV_P_ROB_DEPTH` 32 x 4 tier-1 warps, about 3.4 instructions a load | 40 | 4.8 |
+  | (e) ROB 64 or 128 alike; next likely rename (`CCV_P_PHYS_REGS` 192) | 52 peak | 5.2 |
+
+  The line counts are peaks; B/cycle x 1,000 / 128 gives the mean (40.6
+  lines at 5.2). MIU's memop entries never bound. 4, 16 and 32 warps run
+  alike, since only the 4 tier-1 warps (`CCV_TIER1_WARPS`) hold a window:
+  by Little's law on the window, 125 lines at 3.4 instructions a load need
+  about 425 ROB entries over the tier-1 warps, against 128.
+- **Options, priced:**
+  - 1: a one-line memop frees its entry at acceptance and completes from
+    its id's return state, with no record. About 32,000 flops of return
+    state (160 ids x about 200 bits), plus a second completion source in
+    miu_late. Lines in flight are then bounded by the ids (160) and OOE.
+  - 2: 128 memop entries. miu_mq about 41,600 flops, a 128 x 1,256-bit
+    payload RF (20 KB), an 8,128-flop age matrix, miu_stq about 7,400, and
+    records in a 128 x 1,566-bit RF (25 KB): about 3x MIU's queue area.
+  - 3: keep 40 entries, records a parameter up to 40 (a 40 x 1,566-bit RF,
+    7.7 KB, in place of about 12,500 flops). It reaches 1.85 B/cycle with
+    today's OOE and 4.8 once OOE's RS and ROB grow.
+  - With today's OOE every MIU option buys 1.0 to 1.85 B/cycle. 1 or 2
+    pays only once OOE's RS (x8), ROB and rename all grow about 3x.
+- **MA recommends 3:** records = min(40, what OOE can hold), raised with
+  OOE's sizes. By that rule records are 15 today (`CCV_P_RS_MIU`), not 8:
+  about 11 kbit more for 1.0 to 1.85 B/cycle on the read class, S1
+  unmoved. MI-58's 8 is a floor for S1 and the CoreMarks, not a ceiling:
+  records move to 15 once Daniel adopts 3, and 8 stands until then (MA
+  rev 257).
+- **What 16 B/cycle needs (AR 440):** an OOE window about 3x today's
+  (RS_MIU x8, RS_RCU, ROB and rename) for the 4 tier-1 warps, or loads
+  that leave the window before their data returns. Both are OA's to
+  size or rule out. Otherwise the read target is about 5 B/cycle at
+  this architecture.
+- **OA's plan (OA 526, OA 527; figures from OI's sweep):** for 125 lines,
+  ROB about 106 a warp against 32 (3.3x), RS_RCU about 125 against 30
+  (4x), RS_MIU 125+ against 15 (8x, unless its entry can free at MIU's
+  acceptance, which OI checks first) and the free registers about 2x.
+  OA prices three options: (A) scale ROB, RS and registers; (B) move an
+  MLC-missing load's dependents out of RS_RCU into a waiting buffer,
+  re-inserted at the fill; (C) the target at about 5 B/cycle. A knob in
+  the same sweep, `load_retire_at_accept`: a plain load retires at MIU's
+  no-fault acceptance with its destination pending, so the ROB covers
+  only issue to acceptance. A retired load is never discarded, and an
+  error after acceptance (DCU, ECC) is fatal through CRU (IS-2). Cost:
+  a ROB state bit, a pending-write bit a register (about 192 to 320
+  flops), deferred-free capacity, and an early no-fault verdict from MIU
+  (MA's cost, OA 528: about 60 flops, a safe-sent bit an MQ entry and a
+  third kind on ccv_miu_ooe_cmpl_hint, a schema row only once Daniel
+  picks it). RS_RCU and the registers still scale with it.
+- **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
+  whether OOE's window grows for it, or the target follows the window
+  (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
