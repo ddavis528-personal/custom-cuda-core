@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=MIU rev=236 exported=2026-11-26 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *MIU*, at revision 236 on 2026-11-26 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=MIU rev=264 exported=2026-11-29 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *MIU*, at revision 264 on 2026-11-29 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # MIU — memory interface unit
 
@@ -210,7 +210,7 @@ A memop's footprint is its lookup budget. A memop of footprint F pipes (4, 2 or 
 - **What one pass covers.** Unit stride is one line at every width. A 32-bit stride of 2 or 4 words is two or four lines, one per group pair or group. So every footprint carries its width's natural access pattern in one pass.
 - **Eligibility for the L1-hit contract.** A load completes at `CCV_LAT_L1_HIT` only if every active lane matches its group's leader, the access stays in one page, its lookups meet no bank conflict, and every lookup hits. Otherwise there is no completion at H+7, and OOE treats it as a miss. Its remaining lines go out in later passes from the load queue, on idle lookup slots, and it completes past L1.
 - **Bank conflicts.** DCU's data array is 8 half-rate banks by line address bits \[9:7\] (DCU tab, Internals). A cycle's deduplicated lookups that collide on a bank go in slot order. The later one loses its first pass and its contract, never someone else's.
-- DCU bank credits (MA-24, MA-25; AR 382). MIU keeps two credit counters per DCU bank, which reset full: 16 lookup entries (CCV\_DCU\_BANK\_QDEPTH) and 12 store-data entries (CCV\_DCU\_BANK\_STDATA). A lookup goes to DCU only with an entry credit for its bank, and a store only with both. DCU returns credits on two per-bank vectors, ccv\_dcu\_miu\_cred's ent\_ret and std\_ret (rate 1, CCV\_DCU\_BANKS bits each; landed under MA-25, TI-506). A request without its credit is held in MIU. A held load loses its L1 contract for a reason known at A2, beside a bank conflict, so the early no-hit covers it. A held store stays in the store buffer, where loads still forward from it, and blocks every younger store to its bank, including st.pred's drain and an atomic's exclusive request. Credits return within CCV\_DCU\_BANK\_AGE, so a held request's wait is bounded, and the oldest held store takes the next store-data credit.
+- DCU bank credits (MA-24, MA-25; AR 382). MIU keeps two credit counters per DCU bank, which reset full: 16 lookup entries (CCV\_DCU\_BANK\_QDEPTH) and 12 store-data entries (CCV\_DCU\_BANK\_STDATA). A lookup goes to DCU only with an entry credit for its bank, and a store only with both. DCU returns credits on two per-bank vectors, ccv\_dcu\_miu\_cred's ent\_ret and std\_ret (rate 1, CCV\_DCU\_BANKS bits each; landed under MA-25, TI-506). A request without its credit is held in MIU. A held load loses its L1 contract for a reason known at A2, beside a bank conflict, so the early no-hit covers it. A held store stays in the store buffer, where younger loads of its warp to its lines wait for it (nothing is forwarded), and blocks every younger store to its bank, including st.pred's drain and an atomic's exclusive request. Credits return within CCV\_DCU\_BANK\_AGE, so a held request's wait is bounded, and the oldest held store takes the next store-data credit.
 - **SPM** takes the same group rule for its passes. Its contract is unchanged: SPM loads never wake dependants speculatively (A-46).
 
 ### Entries, credits and req\_ids (MA-5, MA-6)
@@ -229,7 +229,7 @@ MIU never refuses an address because it never accepts a memop it has no room for
 
 - **A held load blocks its own warp only.** TI-27 (d)'s rule stands: a load waits for every older overlapping store or atomic of its warp, at line granularity, with no forwarding. The check is a compare of the load's up to 4 lines against the MQ's undrained stores of the same warp. A store over more than 4 lines sets a wide bit, which holds every younger load of its warp until it drains: exact, coarse and rare. A held load holds only itself. A younger load of its warp that overlaps nothing goes ahead, keeps its contract and may complete first. One that overlaps the same line is held by the same store, so same-address order is kept. A fence not yet complete holds every younger memop of its warp, whatever its ordering bits say, until a measurement shows a narrower hold is worth it (MI-3, MA rev 123). Other warps never wait, which removes the stub's global head-of-line block.
 - **The drain.** Committed stores drain in commit order per warp, on lookup slots no first pass uses that cycle. A drain that has waited `N_drain` = 16 cycles withholds one memop credit until it goes, so stores cannot starve under full-rate issue. st.pred's read-merge-write and atomics' A1-to-A3 hold use the same slots with exclusive ownership (DCU's write policy).
-- **Translation.** Each lookup slot has its own L0 TLB of 6 entries (MA rev 206: rope's working set is 6 pages, and at 4 entries it costs 2.6%), fully associative, replaced round robin per slot, holding VPN, PPN, the PFN's fold and the permissions, looked up in A2 on the slot's leader page. The leader is fixed as the first lane of the slot's quarter. A slot whose first lane is inactive drops its first pass, and the memop finishes in passes (ropediv +2.1%, 0 on vadd, colwalk-p1k and cm32priv; MA rev 199). A leader page that misses its L0 drops the first pass (the no-hit path) and refills that L0 from a fully associative 32-entry TLB in A3, off the hit path. A miss at A2 gives a usable L0 entry 5 cycles later; the 32-entry TLB has one port, granted round robin over the four slots, and the fold comes from the walker's fill. The faults that drop the first pass at A2 are the L0 miss, an inactive leader lane, F-ADDR on the ordinary leader, a bank's loser (a duplicate line included), the page split, drop\_line, F-ALIGN, the interleaved and window F-ADDR, and drop\_held; F-RO, F-SHARED and .const are found at A3 and reported in the completion (MA rev 203). The passes look up the 32-entry TLB too. The split, the 32-entry TLB's PPN select in A3 with the payload a cycle later, was rejected: it costs a cycle of CCV\_LAT\_L1\_HIT (MI-30, MA rev 198). A memop whose active lanes span two pages leaves the hit path and finishes in passes. With 64 KiB pages (MA-2), 32 entries reach 2 MiB. A miss goes to one page-table walker, shared with FET's ITLB (one walk at a time). Its reads are DCU lookups on a slot no first pass uses, never contract-timed, so the tables cache in L1 and stay coherent through the probe path (MA-8, agreed). An ITLB miss may wait behind a data-side walk. Q-60's invalidate (MA-10, agreed) is a CRU command, legal only while launch is closed (Q-59's idle rule), that clears every TLB entry and the walker's state; MIU acks once clear. No per-page invalidate and no ASID. The same command clears FET's ITLB and I-cache, FET's side. The channel waits on Q-50 (the host launch path, RAU and CRU's).
+- **Translation.** Each lookup slot has its own L0 TLB of 6 entries (MA rev 206: rope's working set is 6 pages, and at 4 entries it costs 2.6%), fully associative, replaced round robin per slot, holding VPN, PPN, the PFN's fold and the permissions, looked up in A2 on the slot's leader page. The leader is fixed as the first lane of the slot's quarter. A slot whose first lane is inactive drops its first pass, and the memop finishes in passes (ropediv +2.1%, 0 on vadd, colwalk-p1k and cm32priv; MA rev 199). A leader page that misses its L0 drops the first pass (the no-hit path) and refills that L0 from a fully associative 32-entry TLB in A3, off the hit path. A miss at A2 gives a usable L0 entry 5 cycles later uncontended, and at most 9 cycles after the A2 compare. The 32-entry TLB has one port, granted round robin over the four slots and miu\_pass's queue (MI-55, MA rev 235), and the fold comes from the walker's fill. The faults that drop the first pass at A2 are the L0 miss, an inactive leader lane, F-ADDR on the ordinary leader, a bank's loser (a duplicate line included), the page split, drop\_line, F-ALIGN, the interleaved and window F-ADDR, and drop\_held; F-RO, F-SHARED and .const are found at A3 and reported in the completion (MA rev 203). The passes look up the 32-entry TLB too. The split, the 32-entry TLB's PPN select in A3 with the payload a cycle later, was rejected: it costs a cycle of CCV\_LAT\_L1\_HIT (MI-30, MA rev 198). A memop whose active lanes span two pages leaves the hit path and finishes in passes. With 64 KiB pages (MA-2), 32 entries reach 2 MiB. A miss goes to one page-table walker, shared with FET's ITLB (one walk at a time). Its reads are DCU lookups on a slot no first pass uses, never contract-timed, so the tables cache in L1 and stay coherent through the probe path (MA-8, agreed). An ITLB miss may wait behind a data-side walk. Q-60's invalidate (MA-10, agreed) is a CRU command, legal only while launch is closed (Q-59's idle rule), that clears every TLB entry and the walker's state; MIU acks once clear. No per-page invalidate and no ASID. The same command clears FET's ITLB and I-cache, FET's side. The channel waits on Q-50 (the host launch path, RAU and CRU's).
 - **The miss path.** A lookup that misses parks in the MQ entry, never in a pipe. DCU's miss buffers (16, `CCV_P_W_REQ_DCU_MLC` = 4) merge requests to the same line, up to 4 a line. So DCU holds a request only when all 16 are in use or a line's merge list is full, which narrows TI-22's hold statement (MA-12). The refill sends its notice, MIU its hint 2 cycles before the completion, and the completion follows the response valid by `CCV_LAT_MIU_FILL` = 2.
 
 ### Events the model must cover (for MI's and DI's handoffs)
@@ -266,7 +266,7 @@ Each event is a coverage bin in the C++ model, reached by a gate kernel or by di
 
 ## MA's Phase 2: microarchitecture and module partition
 
-**Status: slice 1, the L1-hit path, MA's (2026-11-21, MI-15).** The miss and refill path, stores and the drain, atomics, SPM, the walker, faults, discard, replay and kill follow as further slices, each announced to MI by a notice. Inside MIU the partition and its port budgets are MA's to decide. Two parts touch DCU's interface, and AR agreed both (AR 400, AR 401; MA rev 143); TI landed the fields (TI-513, 8ac4c441). MA-27 is the lookup drop bit. MA-28 is the hit's ECC check in MIU, option (c).
+**Status: slice 1, the L1-hit path, MA's (2026-11-21, MI-15).** The miss and refill path, stores and the drain, atomics, SPM, the walker, faults, discard, replay and kill follow as further slices, each announced to MI by a notice. Slices 2 to 7 are below (MA, 2026-11-28): loads off the hit path, stores and the drain, atomics and st.pred, the scratchpad, the walker, and discard, kill and replay. Inside MIU the partition and its port budgets are MA's to decide. Two parts touch DCU's interface, and AR agreed both (AR 400, AR 401; MA rev 143); TI landed the fields (TI-513, 8ac4c441). MA-27 is the lookup drop bit. MA-28 is the hit's ECC check in MIU, option (c).
 
 ### Stages of an L1 hit at `CCV_LAT_L1_HIT` = 8 (way prediction on)
 
@@ -302,11 +302,303 @@ Modules live in rtl/miu/. Each size is a module parameter defaulting to `ccv_par
 | miu\_ids | 1 | A2, R1 | the 160 DCU req\_ids (MA-31): free list with 4 preselected ids flopped a cycle ahead; id to entry table. The 160-way free pick splits into banks of 40 or fewer if it does not time in 25 NGD; MI times it | about 1,400 |
 | miu\_mq | 1 (sliced in slice 2) | all | the 40-entry memop queue: echo state, lines, lane map, lost flag; read by entry at R1 | 13,000 |
 | miu\_hitq | 1 | H+2 to R1 | first-pass delay line: entry and slot a lookup slot a cycle | 150 |
+| miu\_pass | 1 | H-1 (candidates); A3 (its TLB requests) | Every MQ-sourced lookup, picked and translated (MI-52, MA rev 224; MI-55, MA rev 235). Requesters, per MQ entry: three levels, rg (a drain whose N\_drain guard fired), rf (a window fill or a later pass) and rd (another drain), each from a flop. The entry's VA line and kind are held the cycle after the pick. pk/pe name the pick, and tx/te return a TLB miss. The walker comes in on wv/wpa/wf, skips the TLB, and is told wb while a candidate is staged. Order: the walker, then rg, then rf, then rd, oldest MQ entry first within a class, by an age matrix of NE(NE-1)/2 pair flops that miu\_mq's allocations write (same-cycle allocations ordered by slot). Translation: a 5th round-robin requester of miu\_tlb's one port, behind an NS-entry queue whose credits also reserve the candidate registers. Candidate k is offered to lookup slot k, taken when no first pass owns slot k and miu\_cred's A1 gate passes on its bank (miu\_lead's used: 2 credits if used, else 1). It loses bank and line to any first pass at A2, is dropped and refunded, and is requested again. Responses go by req\_id (miu\_ids). No fault check: every execute fault is decided on the memop's VAs at A2/A3, and a faulting memop puts nothing in the MQ. At most 4 picks per 5-cycle loop. Bins pass\_bank\_lost and pass\_slot\_busy; controls pass-wins-bank and pass-on-owned-slot, plus MI's young, order, owned, nogate and noroom. Kinds (MI-59, MA rev 254): one package, miu\_kind\_pkg, KIND\_W 3, read by every MIU module that carries a kind: 0 K\_LATER (a memop's later pass), 1 K\_FILL (a window fill), 2 K\_DRAIN (a store's drain), 3 K\_RMW (a st.pred drain's read-modify-write, both its read and its write; the phase is the store's held bit), 4 K\_ATOM1 (an atomic's A1), 5 K\_ATOM3 (an atomic's A3), 6 unused, 7 K\_WALK (the walker's read). A new kind takes code 6, and the slice that adds it says so. | 1,237 (NS 4, NE 40; 780 the age matrix) |
+| miu\_rec | 1 | A2 on (requests at H-2) | Slice 2's records: CCV\_MIU\_MEMOPS\_INFLIGHT (8) loads off the hit path. Per lane, VA\[47:7\], sent, back and a leader. miu\_pass's load-pass requester. Passes are named by their leader lane, with {record, L} kept per req\_id in miu\_ids (MA rev 242). | 12,500 |
+| miu\_late | 1 | R1 to out | Slice 2's completions: a record done when back equals the active mask, never before its last data, an inelig one at due + 1; the fill notice's promise (the hint at the notice + 2, reserving the steered address slot's rcu credit and the completion credit). miu\_rsp steers each pass response to a free address slot's R2 (MA rev 242). | 300 |
+| miu\_pay | 1 | H (writes); pick and H (reads) | Slice 3's payload. Four data column RFs of 40 x 256 bits: column k holds pipe k's share, written at H from ccv\_rcu\_miu\_addr's no-flop end through a 3:1 mux by footprint, one write a column a cycle (V-60). A line RF of 40 x 232 bits: 4 lines' VA\[47:7\] with valid bits, and a 2-bit line index per lane, written by miu\_rec's finder. The line RF is read at miu\_pass's pick, the data RFs at the armed store's entry at H (MA rev 244). | 0 (6,280 B in 5 RFs) |
+| miu\_stq | 1 | A2 (checks); pick (requests) | Slice 3's store state per MQ entry: store, committed, wide, 4 line signatures of VA\[18:7\] each with pending and launched bits, and the picked lines. The retire match (4 ports x 40 rob\_tag compares). Drain-ready by warp and age, the line check, and rd/rg to miu\_pass. The guard counter and the withheld credit. The load check at A2 (drop\_held: 640 12-bit compares). The arming of one store candidate (MA rev 244). | 2,600 |
+| miu\_scat | 1 | H+1 | Slice 3's write data: from the data RFs' rdata, miu\_mq's lane map (a second 40:1 read) and the candidate's lane mask, each line byte takes the highest matching lane's byte, and the byte mask. Its flops drive every lookup slot's write\_data and byte\_mask (MA rev 244). | 1,152 |
 | miu\_rsp | 1 | R1 | data valid, lead fields of `ccv_miu_rcu_data`, per-lane selects, completion state | 1,400 |
 | miu\_rcap | 4, one per rsp slot | R2 | `ccv_dcu_miu_rsp`'s payload capture (read\_data, hit, req\_id, and MA-28's check bits) | 1,170 |
 | miu\_ext | 16, data slot s × lane octet u | R2 | 8 lanes: word select over F lines, byte align, sized fill; flops 8 lanes of `load_data` | 260 |
 | miu\_ecc | 4, one per rsp slot | R2 | (137,128) syndrome over the slot's line, 8 code words (MA-29), non-zero flag out (MA-28 (c), pending) | 0 |
 | miu\_out | 1 | R2 | the completion valid (gated by the syndrome) and the completion payload flops | 500 |
+
+### Slice 2: loads off the hit path (MA, 2026-11-28)
+
+**Status:** issued with MA rev 242's notice to MI. MI-52 and MI-55 already cover miu\_pass. The rest of this section is this slice's. Stores and the drain, atomics, SPM, the walker, discard, replay and kill come later, and this slice leaves each a hook, named below. The reference is the MIU model (sim/miu/miu\_block.cpp: Job, advance, complete, notice).
+
+**What leaves the hit path.** A load whose first pass does not stand: an A2 drop of any cause (the Translation bullet's list), a bank loser, the A1 hold, no req\_id, or a memop held at A2 (a TLB miss, a window miss). It takes a record when it leaves the hit path. With no record free it waits at A1, as the model's in-flight cap does (CCV\_MIU\_MEMOPS\_INFLIGHT, 8), and loses its contract.
+
+**A first pass that stands, then misses (MI-61, MA rev 264).** It goes per pass, with no new lookup. The first pass owns its contract cycle, so its hit lines go there as one partial data message (active\_mask = their lanes; RA-28 (a) holds, since it is the hit's own cycle), and back is set on them. Its missed lines are passes already out, named by their slot's leader L, and miu\_ids keeps {record, L} for them. Each answer goes at its R1 plus the hit path's R1-to-launch delay, as any late pass does, and miu\_late completes the record when back equals the active mask. The record is taken at R1 of the contract cycle, when a line is found absent. A 1-line memop takes no record and completes as today: one message at its fill, its whole active mask, from miu\_ids' {entry}. With no record free, the memop falls back to MI-60 (2): its answers are dropped, it waits for a record and passes again. Bins miss\_1line, miss\_record and miss\_norecord; control miss-partial-late (a hit line's lanes sent after the contract cycle).
+
+**Records (miu\_rec, 1 instance, CCV\_MIU\_MEMOPS\_INFLIGHT records).** Each record holds:
+
+- its MQ entry;
+- per lane: VA\[47:7\] (41 bits), sent, back, and a 5-bit leader;
+- inelig, the due stamp, and the promise.
+
+So a record is 32 × 48 + about 30 bits, and 8 records are about 12,500 flops. A register file is not legal at that shape: 8 × 1,536 bits splits into instances under 512 B (MACRO-1). The lane VAs come from miu\_agu8's A2 flops (lv), with miu\_mq's lane map supplying bits \[6:0\]. A slot-form memop whose window is invalid stores its lanes' sums without the window, and adds the window when the fill returns, 8 lanes a cycle through one octet's adder. That is the window fill's hook.
+
+**A pass is named by its leader lane.**
+
+- **Requesting.** The requester is miu\_rec. For each record with an unsent lane, it raises rf on the record's MQ entry with the lowest unsent lane's line, kind load-pass (miu\_pass's codes).
+- **On the pick (pk/pe).** Every unsent lane whose VA line equals the leader's takes leader := L and sent. That is 32 compares of 41 bits, in one record, at most one pick a cycle. A record raises one request a cycle (MI-64, MA rev 270; 1 per 3, MI-61, cost +2.68% on S1, all gather, and is withdrawn). The search is two pipelined stages: the lowest lane not sent and not already found, by a prefix OR into a one-hot flop, then its line by an AND-OR (one stage was 26.9 NGD). Stage 1 excludes found lanes, not their whole line, so a lane on a line already requested can be requested again; the pick drops a request whose leader lane is already sent, with no lookup, credit or id (bin rec\_dup\_drop). Decided (MI-65, MA rev 271): S1 1,678 cycles with duplicates against 1,679 without, cm32priv and cm128priv equal, rec\_dup\_drop 1 in all of S1 (unal).
+- **At the grant.** miu\_ids keeps {record, L} for the req\_id: 8 bits × 160 ids.
+- **Failure.** A failed pass clears sent on the lanes whose leader is L, and they are picked again. A failed pass is a TLB miss (tx), an A2 drop, a lost bank or line at A2, or the no-credit case below.
+- **Response.** A response marks back on those lanes.
+
+There is no limit on a record's passes in flight, and no line list. A memop's lines are found in lane order, the model's first-touch order.
+
+**Data per line, through a free address slot's R2.** A pass's response is captured by miu\_rcap like a hit's. At R1, miu\_rsp reads {record, L} by req\_id, and the record's MQ entry gives the lane map. Then:
+
+- **Steering.** miu\_rsp steers the pass to its memop's lead-pipe slot a, under RA-28 (a) below: its miu\_ext lanes select from the pass's lookup slot for the lanes whose leader is L.
+- **Sending.** miu\_out sends ccv\_miu\_rcu\_data on slot a, with active\_mask set to those lanes and phys\_dst, dst\_pos and dst\_width from the MQ entry.
+- **RA-28 (a): a pass yields to hits (AR 433, RI-73; MA rev 248).** RCU writes one load write per section bank a cycle, so a pass's data message may go only in a cycle with no other GPR write on its memop's sections (its footprint). It goes on its lead pipe's slot. Co-issued hits have disjoint footprints, so hits never collide with one another. A pass is kept out of a hit's way at A1: miu\_pass may give a load-pass candidate its slot only in a cycle whose first passes have no footprint overlapping the pass memop's. A pass that hits in time then reaches R2 at the same offset as those first passes, so its data cycle is clear by construction. A late answer (a miss, a mispredict's re-read, an ECC second answer) arrives in any cycle. If a hit's data, or another pass's already chosen, covers its sections in that cycle, it is dropped as in the no-credit case: its lanes clear sent and it is requested again, and it will hit. Among passes in one cycle, the lowest req\_id wins. Bin pass\_ra28\_yield; control pass-over-hit (a pass written beside a hit on its sections), which RCU's RA-28 check must catch.
+- **Cost.** No gather buffer and no new extractor.
+- **No credit.** If slot a has no ccv\_miu\_rcu\_data credit, the response is dropped: its lanes clear sent, the id is released, and the line is requested again. It will hit, since the line is in L1 now.
+- **Cross-block.** Several partial-mask writes for one memop change ccv\_miu\_rcu\_data's "active\_mask echoing rcu\_miu\_addr's". That is MA-36 (1), agreed by AR 433 under two conditions: RA-28 (a) above, and no data message of a memop after its completion, whatever its status (miu\_late's rule below). TI applied the field doc (TI-618).
+
+**ECC on a pass (DI-75, MA rev 243).** DCU answers a correctable error once, with the line as read and its check bits, and MIU corrects it from its own capture in R2, as on the hit path. A pass does the same. The corrected data message is the one that sends the pass's lanes, and back is set with it. An uncorrectable error gets a second answer on the same req\_id, DCU's refetch fill (the model's ue\_first\_). On the first answer miu\_ecc's UE flag sends nothing for the pass, and its lanes stay sent, waiting for the second answer.
+
+**Completion (miu\_late, 1 instance).** A record completes when back equals the memop's active mask. Its completion goes on ccv\_miu\_ooe\_cmpl, the cycle after its last data message at the earliest, and its data never goes after its completion. It carries mlc\_miss ORed over its responses and hit = 0. An inelig record waits until its due stamp + 1 (the model's held\_). The record and its MQ entry free with the completion.
+
+**The promise.** On ccv\_dcu\_miu\_fill\_ntc for a pass whose record has every lane sent and only that leader's lanes owed, miu\_late sends the hint on ccv\_miu\_ooe\_cmpl\_hint at the notice + 2. It reserves the address slot miu\_rsp will steer: the notice comes 4 cycles ahead, and miu\_hitq's delay line already shows whether a hit covers the memop's sections then (RA-28 (a)). A promise is made only if none does, and it keeps other passes off those sections in that cycle. It also reserves that slot's ccv\_miu\_rcu\_data credit and the completion's ccv\_miu\_ooe\_cmpl credit. Without a spare credit, there is no hint; the notice is optional. A no-hit hint yields to a refill hint on the same slot and cycle, as in the model.
+
+**Hooks for later slices.**
+
+- **Kill and discard.** They mark records moot or orphaned through the id table's record field.
+- **Stores.** They use miu\_pass's rg and rd classes, with their own requester.
+- **The walker.** It uses wv, which skips miu\_rec.
+- **Window fills.** They use miu\_pass's rf class with the window-fill kind. The fill's response writes miu\_form's table, as slice 1 says, and then adds the window to a waiting record.
+
+**Bins:**
+
+- miu\_rec\_full (a load waiting at A1 for a record);
+- pass\_rcu\_nocredit;
+- pass\_ecc\_retry;
+- late\_promised;
+- late\_promise\_refused;
+- the passes a record takes (a histogram, 1 to 32).
+
+**Controls:**
+
+- **share-skip:** a pass that marks only the leader lane; it must be caught as extra passes against the model's line count;
+- **steer-busy:** steering onto a hit's address slot;
+- **promise-early:** a completion one cycle before the promise;
+- **data-after:** a completion before its last data.
+
+**Budgets:** MI proposes them from measurement, MA sets them.
+
+### Slice 3: stores and the drain (MA, 2026-11-28)
+
+**Status:** issued with MA rev 244's notice to MI. Covers global stores from execute to their last DCU answer: the payload, the line finder, the store's completion, commit and discard on ccv\_ooe\_miu\_retire, the drain and its guard, the ordering checks, and the write data. Slice 4 brings st.pred's read-merge-write and the atomics' exclusive hold (with atomics), SPM stores (with SPM), and the bulk discard and kill. Each has a hook below. The reference is the MIU model (sim/miu/miu\_block.cpp: stores\_, committed\_, start's drain, olderStore, inFlight). Where this slice differs from the model, the last part says so, and MI brings the model to it.
+
+**The payload (miu\_pay, 1 instance).**
+
+- **Data.** Four column register files, `ccv_common_rf_1r1w` of 40 × 256 bits (1,280 B each). Column k holds pipe k's share of a store's data: byte k of every lane for a 32-bit footprint, byte (k mod 2) of every lane for a 16-bit one, and byte 0 for an 8-bit one. Co-issued footprints are disjoint (V-60), so a column takes at most one write a cycle, and no second write port is needed (MA-5's two-instance fallback is not needed). The write is at H, the cycle the address and store\_data land. The entry and the footprint come from miu\_pair's flops at H−1, and wdata from ccv\_rcu\_miu\_addr's no-flop end through a 3:1 mux by footprint. miu\_cap still captures no store\_data.
+- **Lines.** A fifth register file of 40 × 232 bits (1,160 B) holds the store's up to 4 lines, each VA\[47:7\] with a valid bit (168 bits), and each lane's 2-bit line index (64 bits). The line finder writes it once per store.
+- **No byte mask is kept.** The drain makes it from the active mask, the transfer size and the lane map's bits \[1:0\].
+- **Size.** 6,280 B in 5 instances, against MA-5's 5,760 B. Every instance is within 512 B to 8 KiB, with W ≤ 256 and D ≤ 1,024.
+
+**At execute: the line finder (in miu\_rec).** A store launches nothing at A1: it has no contract and no first pass. It is not translated at execute either, since no execute fault needs the PA (MI-55); miu\_pass translates its lines when they drain. At A2 the store takes a record, as a load leaving the hit path does, and its lanes' VAs go in. miu\_rec then runs the finder on its own compare network, in cycles with no pass pick (a pick wins). Each step:
+
+1. takes the lowest unassigned lane as the leader;
+2. gives line index i (0 to 3) to every unassigned lane whose line equals the leader's;
+3. stages line i's VA.
+
+After at most 4 steps every active lane has an index. The line register file is written, the record frees and the store completes. A store with a fifth line is wide. It keeps its record until it is gone, and its lines are found again when it drains, by leader lane, as a load's passes are (slice 2). A store with no active lane finds nothing and completes.
+
+- **Records for stores.** A store takes a record only while at least 2 are free, and only in its warp's issue order: a store waiting for a record holds its warp's younger stores. So wide stores hold at most CCV\_MIU\_MEMOPS\_INFLIGHT − 1 records, and one always cycles for loads and finders. A wide store waits only on its own warp's older memops, and those never wait on a wide store's record, so there is no deadlock. A store waiting for a record waits at A2 with no completion.
+- **The completion.** It goes through miu\_late, the cycle after the finder's last step at the earliest. It carries the A3 faults (F-RO, F-SHARED, .const), hit 0 and no data. A store with a faulting lane puts nothing committable in the MQ, so its entry frees with the completion (F-RO's no-effect rule).
+
+**Commit and discard (miu\_stq).** ccv\_ooe\_miu\_retire (rate 4) names a store by rob\_tag. miu\_stq compares each port's tag with every uncommitted store's rob\_tag in miu\_mq's echo: 40 × 4 compares of CCV\_P\_W\_ROB\_TAG bits. A commit sets committed, and a committed store never matches again (TI-24). A discard frees the entry and its credit. Assertion: every retire matches exactly one uncommitted store.
+
+**The drain.**
+
+- **Order.** A committed store is drain-ready when no older committed store of its warp still has a line not yet picked. That is miu\_pass's age-matrix row ANDed with a warp compare, over 40 entries. So a warp's stores go in commit order, and no other warp waits for them. A drain-ready store raises rd for its lowest unpicked line, or rg once the guard has fired.
+- **The line check.** A line is raised only if no older entry holds the same line pending (not yet answered), and no entry of any warp holds it launched and unanswered (the model's kAnyWrite). Both checks use the signatures below.
+- **The pick.** miu\_pass picks oldest first within a class. The pick reads the line register file by entry, so the line's VA is held the cycle after the pick, as miu\_pass's candidates need. The candidate carries the store's entry, the line index, and a lane mask. The mask is the lanes with that line index, or for a wide store the lanes with that leader, from miu\_rec.
+- **Arming.** One store candidate is armed at a time: the oldest staged one, chosen from flops at H−1. At H the four data register files are read at its entry, and so is miu\_mq's lane map, through a second 40:1 read. Only the armed candidate may be taken at H. It needs no first pass on its slot and both of its bank's credits from miu\_cred. If it is not taken, the read repeats the next cycle. So stores reach DCU at one line a cycle at most, in pick order. A store held for want of a credit holds every younger store, which is the Phase 1 rule.
+- **The write data (miu\_scat, H+1).** miu\_scat turns lane order into line order. For each byte of the line, the highest lane in the candidate's lane mask whose access covers that byte (lane map \[6:0\] and the transfer size) supplies the byte, and the byte mask is set where a lane matched. So the highest lane wins a byte that several lanes share, as in ccv-sim. Its flops are write\_data and byte\_mask, 1,152 bits. They drive every lookup slot's write\_data and byte\_mask, since only the armed slot's request is a store. The request's payload launches at H+2, as a pass's does.
+- **The answer.** miu\_ids keeps {entry, line index} for a narrow store, or {record, L} for a wide one, per req\_id. DCU's answer clears the line's pending signature, and for a wide store sets back on the leader's lanes. When every line is answered the store is gone: its entry frees, and its credit returns or is withheld (below). A pass that fails (a TLB miss, an A2 drop, a lost bank) unpicks its line, which is raised again.
+- **A wide store drains alone.** No other store's line launches while a wide store has a line in flight, and a wide store raises nothing while another store's line is in flight. Wide stores are rare, and the rule keeps the signatures exact without a 32-line table.
+
+**The guard (N\_drain = 16).** One counter runs on the oldest committed store not yet gone. Once it has waited 16 cycles without a pick, its requests move to rg. miu\_mq then withholds the next memop credit it would return, and returns it once that store's last line is picked. So stores cannot starve under full-rate issue. The model counts each warp's head separately. One counter is enough for progress, since the oldest store always drains.
+
+**Ordering: signatures (miu\_stq).** Per MQ entry: 4 line signatures of 12 bits (VA\[18:7\]), each with a pending bit (set by the finder, cleared at its answer) and a launched bit (set at the take, cleared at the answer); plus a wide bit. That is 40 × (4 × 14 + 1), about 2,300 flops.
+
+- **A load at A2.** Each of its lookups' lines (the leaders' lines on the hit path, or a pass's line) is compared with every pending signature of an older store of its warp. A wide older store of its warp matches every line. A match is drop\_held: a first pass drops (MA-27), and a pass is refunded and raised again. That is 640 compares of 12 bits beside miu\_a2's other drops, from flops at A1 (the leaders' lines and the entry's age row).
+- **Safe as a hash.** A match on a different line only holds a load or a drain longer, and never lets one through. Bin st\_sig\_alias, in the model (the full lines differ), sizes the 12 bits.
+- **kOwnWrite.** A load also waits while a write of its warp to one of its lines is in flight. Launched implies pending, so the same compare covers it.
+
+**Hooks for slice 4.**
+
+- **st.pred.** Its drain is a read-merge-write under the exclusive hold, a store candidate of kind rmw.
+- **Atomics.** The exclusive request is a store-class candidate, under the same arming and credit rules.
+- **SPM stores.** They take no DCU line; their passes go to SPM.
+- **Bulk discard and kill.** The discard frees the uncommitted stores in its range, using the same tag logic. A kill lets committed stores drain and frees the rest.
+- **The TLB invalidate (MA-10).** It waits until every committed store is gone, because the drain translates.
+
+**Where the model differs.** MI brings the model to this slice:
+
+1. A narrow store's drain holds no record; the model's recFull counts drains. A store holds a record from A2 through its finder, and a wide one until it is gone. It takes one only with 2 free, in warp order.
+2. At most one store line a cycle reaches DCU, in pick order. The model launches a store's lines together.
+3. A wide store drains alone.
+4. The guard is one counter, on the oldest committed store.
+5. The 12-bit signature, with its alias bin.
+
+MI reports cm128priv, cm32priv and vadd before and after each, under the model's knobs. MA revisits any change that costs over 0.2%.
+
+**Bins:**
+
+- st\_rec\_wait;
+- st\_wide (stores past 4 lines);
+- st\_finder\_steps (a histogram, 1 to 4);
+- drain\_armed\_wait (armed but not taken, by slot busy or by credit);
+- drain\_line\_wait (the line check held a raise);
+- drain\_wide\_alone;
+- the model's drain\_guard, drain\_guard\_withheld, st\_ld\_wait and st\_wide\_hold.
+
+**Controls:**
+
+- **scat-low-lane:** the lowest lane wins a shared byte. The oracle must catch it on a kernel with same-address lanes;
+- **sig-skip-older:** a drain raises its line past an older pending store to the same line. It must be caught as a write-order failure;
+- **wide-as-narrow:** the finder drops a fifth line. It must be caught as a missing write;
+- **retire-any:** a retire matched against a committed store. The retire assertion must fire;
+- the model's no-st-wait, drop-store and guard-off stay.
+
+**MA-38 (closed, MI-58): stores are not posted.** A store that misses keeps its MQ entry, its record and its memop credit until DCU answers, as the model does. Freeing them at DCU's acceptance would keep a small table of line signatures and req\_ids until the answer. MI measured it at CCV\_TB\_LATENCY 1,000: -0.32% cycles on cm128priv, -0.003% on cm32priv, nothing on vadd, the table's peak 8. The freed records mostly refill with loads that then wait. That gain does not pay for the table and for a correctness argument resting on DCU's same-line order. Revisit only if a store-heavy workload at long latency shows over 1%. The same run priced memop records at 4 against 8: 4 costs +0.34% on cm128priv and +0.29% on S1, over the 0.1% bar, so the records stay 8 (MA-37 (c)).
+
+**Budgets:** MI proposes them from measurement, and MA sets them.
+
+### Slice 4: atomics and st.pred's read-merge-write (MA, 2026-11-28)
+
+**Status:** issued with MA rev 245's notice to MI. Covers global atomics (A1 and A3, mem\_op 2 and 3) and st.pred's drain. .shared atomics and stores come with slice 5 (SPM), the walker with slice 6, and discard, kill and replay with slice 7. The reference is the MIU model (sim/miu/miu\_block.cpp: Atom, atomRead, atomWrite, atomDone, merge, held).
+
+**A1, the read pass.** A1 issues only at its warp's ROB head (V-17), so at most one atomic per warp is in flight. It matches a record by rob\_tag, or takes one on its first pass (it may take a record whenever one is free, since it waits on nothing behind it). The record holds the lanes' VAs and, across passes, `left` (the lanes not yet done). A re-issued A1 forms its addresses again (Mechanisms, the atomics' address) and finds its record by rob\_tag (8 compares of CCV\_P\_W\_ROB\_TAG bits). The pass is formed by miu\_rec's finder, run over lines:
+
+1. Take the lowest lane of `left` as the leader, and the lanes of `left` on its line.
+2. Within that line, keep the lowest lane at each word. This is a 32 × 32 compare of the lane map's word bits \[6:2\], masked to the line: about 500 five-bit compares.
+3. Stop after 4 lines.
+
+So a pass covers at most 4 lines, and each address still takes its lowest lane left, as the ISA and AR-21 require. Every lane of one address is on one line, so the order is exact. Lanes on a fifth line wait for a later pass, which OOE runs because the completion carries more. The model takes every line in one pass; that is difference 1 below.
+
+- **The read.** Each line is a store-class candidate of kind atomic-read, with exclusive\_req set, under slice 3's arming rule (it needs no write data, so it reads no data RF). The data comes back per line through a free address slot's R2, as slice 2's passes do: old values, at active\_mask the pass's lanes on that line. A1 completes through miu\_late when every line is back.
+- **The hold.** The pass's lines are held from the read's take until the write's last answer. The record's 4 line signatures (slice 3's 12-bit VA\[18:7\]) go in a hold table: 8 records × 4. At A2, every lookup of every warp is compared with every held signature except its own record's: 4 slots × 32. A match drops the lookup or holds the pass (drop\_held), and slice 3's drain line check counts a held line as launched. That is the model's held(). It is safe as a hash, as in slice 3.
+- **Older stores.** A1 waits on older committed stores of its warp to its lines, by slice 3's signature check. Its lines are not raised while one is pending.
+
+**A3, the write pass.** A3 arrives with the new values in store\_data, which miu\_pay writes at H like a store's. Its MQ entry finds the record by rob\_tag. Each held line becomes a candidate of kind atomic-write. That class is above rg in miu\_pass, below only the walker, because the write must never wait behind what waits on its hold. It is armed ahead of any drain. miu\_scat builds the line from A3's data columns, with the lane mask of the pass's lanes on that line. On the last answer, the hold clears, `left` loses the pass, and A3 completes with more = (left ≠ 0) and the warp not killed. If more is 0, the record frees.
+
+**st.pred's drain (O-63, IS-18).** A committed st.pred drains as a read-merge-write of its word. Its one line is a candidate of kind rmw-read, with exclusive\_req set, held like an atomic's line. The hold goes in the store's own signature, marked held (one bit an entry), and the hold check reads it. miu\_ext extracts lane 0's word from the response, as for ld.pred, but into miu\_scat's 32-bit merge flop instead of to RCU. The merge is new = (old & \~m) | (d & m), with m the issue mask from miu\_mq and d lane 0's 32 bits from the data columns. The line is then raised again as kind rmw-write, with byte\_mask on that word. The answer clears the hold, and the store is gone. If m is empty, nothing is read or written.
+
+**ECC.** A1's and rmw-read's data follow slice 2's rule: a CE is corrected in R2, and a UE waits for the second answer, with the hold kept. A UE on a core-fatal path leaves the hold to MI-8's quiescence exemption.
+
+**Where the model differs.** MI brings the model to this slice:
+
+1. An atomic pass takes at most 4 lines.
+2. Holds are compared by 12-bit signature.
+3. A1's data returns per line, with a partial active\_mask (MA-36 (1)).
+
+MI reports atomf, the gate's atomic kernels and cm128priv before and after.
+
+**Bins:** atomic\_pass\_lines (a histogram, 1 to 4), atomic\_line\_cap (a pass that left lanes for the 4-line cap), hold\_drop (a lookup dropped on a hold, by own warp or other), rmw\_merge; plus the model's atomic, atomic\_repass, atomic\_write, atomic\_hold\_wait and pred\_merge.
+
+**Controls:**
+
+- **hold-skip:** a lookup of another warp passes a held line. A stress kernel's counter must come out wrong;
+- **write-behind:** the atomic write placed in rg. It must deadlock and be caught by the timeout;
+- **cap-reorder:** the 4-line cap taking the highest lanes first. atomf's rounding must catch it;
+- the model's atom-one-pass, atom-descending, atom-no-more and stpred-whole-word stay.
+
+**MA-40 (decided: OA 521, AR 436): A3 is credit-free. AR's conditions: A1's entry and its credit are held until A3 completes, then one credit goes back to A1's slot; a kill or discard between A1 and A3 returns it exactly once; conservation is asserted at both ends (MIU: credits returned equal entries freed, per slot; OOE: its own count). OOE grants A3 without a credit on any slot of its footprint and does not decrement. MIU finds A1's entry by rob\_tag. The problem it solves:** A held line makes every other lookup to it wait in the MQ, and so does a held load of any warp. Warps spinning on a lock line can fill all 40 entries while an atomic holds the line, and then A3 finds no memop credit and the hold never clears. The model has the same exposure. So A3 issues credit-free. MIU keeps A1's MQ entry from its arrival to A3's completion, without returning its credit, and A3 lands in that entry. One MQ entry per atomic in flight is already MIU's to hold, and A1 issues only at the ROB head, so at most one per warp. TI records the exception in ccv\_ooe\_miu\_memop's credit doc (TI asked at MA rev 248). Bin a3\_credit\_free; controls: A3 decrementing a credit (OOE's count drifts, caught by the conservation assertion), and a discard of A1's warp returning A1's credit twice.
+
+**Budgets:** MI proposes them from measurement, and MA sets them.
+
+### Slice 5: the scratchpad (MA, 2026-11-28)
+
+**Status:** issued with MA rev 246's notice to MI. Covers .shared loads, stores, atomics and predicate transfers on ccv\_miu\_spm\_req and ccv\_spm\_miu\_rsp. The reference is the MIU model (formPasses; the SPM half of start() and of the response loop).
+
+**An SPM address.** It is the 32-bit wrapped sum, and F-SHARED bounds it to CCV\_SPM\_BYTES (128 KiB), so 17 bits matter. Bank = \[6:2\] (CCV\_SPM\_BANKS 32), and the word in the bank = \[16:7\] (10 bits). A record's lane VA\[47:7\] and miu\_mq's lane map \[6:0\] hold both. A .shared memop takes no lookup slot, no TLB and no DCU credit. It never wakes dependants speculatively (A-46), so it has no first pass. Every .shared memop takes a record at A2, as a load leaving the hit path does.
+
+**The pass finder (miu\_rec, SPM mode).** A pass serves one word in each bank, and lanes that name one word share it. Lane l joins the pass unless a lower remaining lane names a different word in its bank. That is a pairwise compare over the record's remaining lanes: 496 pairs of 15 bits (bank, then word). The pass's lanes get leader := its lowest lane L, as in slice 2. One pass is formed a cycle, which matches SPM's resolver (one pass a cycle). For each bank, bank\_addr is the word of the pass's lanes in that bank, an AND-OR of 32 lanes by bank, 10 bits a bank (320 bits). These are the model's passes exactly.
+
+- **Issue.** The pass goes on the lowest SPM slot with a credit, with a req\_id from the 32 SPM ids. miu\_ids keeps {record, L} per SPM id. Writes go through miu\_scat: SPM's write\_data is laid out by bank, bank b at bytes 4b to 4b+3, so it is line order with the lane map's \[6:0\], and the highest lane wins a shared word, as ccv-sim's does. byte\_mask is ANDed with active\_mask by construction, since only the pass's lanes feed it. That is MIU's A-20 assertion.
+- **Response.** read\_data is laid out the same way, so it takes slice 2's path: a free address slot's R2, miu\_ext's word select by the lane map, a partial active\_mask for lanes with leader L, then back. A record completes as in slice 2, never inside the L1 contract. conflict\_serialization feeds a bin only.
+
+**Stores.** A .shared store keeps slice 3's payload and finder, with lines meaning 128-byte SPM rows. A narrow store drains one row per pass. A row never conflicts with itself, since each of its words is in a different bank. bank\_addr is the row's word index in every bank whose bytes it writes. A wide .shared store drains through its record with the SPM pass finder. The model packs rows that do not conflict into one pass; this is difference 1 below. A .shared store's drain takes no DCU credit, no lookup slot and no signature launch, but its pending signatures still hold younger loads of its warp to its rows (slice 3).
+
+**Atomics.** A1 takes the lowest lane left at each word (slice 4's rule, by bank and word), and its pass is then the SPM passes of those lanes. One .shared atomic is in flight at a time, with a hold of one word per bank: a 32 × (10 + 1)-bit register. Every other SPM pass compares its bank\_addr with the hold, bank by bank. The lanes in a held bank's other word leave the pass and go in a later one; the lanes on the held word of another memop wait. A second .shared atomic waits at A1 for the hold. A3's write is a pass from its record and payload, ahead of every other SPM pass. On its response the hold clears.
+
+**st.pred .shared (O-63).** One word, as a held read pass and then a write pass (AR 435: MIU is SPM's only requester, so no merge op is added; spm\_op 2 and 3 stay spare). The word is held from the read's issue to the write's response in the per-bank word hold the .shared atomic uses, so no other SPM pass reaches it in between. The merge is miu\_scat's, as for a global st.pred. Control spm-rmw-unheld: another warp's write to the word lands between, which the oracle must catch.  ld.pred .shared is a one-lane load pass.
+
+**Where the model differs.**
+
+1. A narrow .shared store drains one row per pass.
+2. One .shared atomic is in flight at a time.
+
+MI reports the SPM kernels (GEMM's tiles, the reductions) before and after.
+
+**Bins:**
+
+- spm\_passes (a histogram, 1 to 32);
+- spm\_atomic\_wait (a second atomic waiting for the hold);
+- spm\_hold\_split (lanes deferred by the hold);
+- the model's spm\_pass, spm\_conflict, spm\_wait and spm\_passes\_peak.
+
+**Controls:**
+
+- **spm-bank-dup:** two words in one bank in a pass. SPM's resolver must refuse it;
+- **spm-mask-inactive:** an inactive lane's bytes enabled. The A-20 assertion must fire;
+- the model's spm-one-pass stays.
+
+**Budgets:** MI proposes them from measurement, and MA sets them.
+
+### Slice 6: the page-table walker (MA, 2026-11-28)
+
+**Status:** issued with MA rev 247's notice to MI. The reference is the MIU model (miu::Walker in sim/miu/miu\_res.h; walkDone, and the walk's read in start()).
+
+**miu\_walk (1 instance).**
+
+- **Requests.** A data-side miss comes from miu\_tlb's 32-entry TLB (an L0 refill's miss or a pass's tx), and an ITLB miss from ccv\_fet\_miu\_itlb\_req (rate 1). They wait in a queue of 8 VPNs, each with a 2-bit source (data, ITLB). A request for a VPN already queued or in walk adds its source and starts nothing (8 + 1 compares). FET has one ITLB miss outstanding at a time (an assertion). When the queue is full, a data-side miss is refused and its pass is refunded, as for any tx.
+- **One walk at a time (MA-8).** Each level's PTE address is base + (node << CCV\_L\_PAGE\_SHIFT) + index × 8. node and index come from the VPN's level fields by the model's pteAddr layout, a few adds on constants. The read is a DCU lookup through miu\_pass's walker port (wv, wpa, wf), the top class, kind 7 (MI-55), with no record. The tables are physically addressed, so the read skips the TLB, and wf is the shared wayfold helper's fold of wpa's PFN.
+- **The PTE.** The response takes slice 2's path: a free address slot's R2, with miu\_ecc's correction and miu\_ext selecting the PTE's two words as lanes 0 and 1. It lands in miu\_walk's 64-bit flop, not on ccv\_miu\_rcu\_data, as st.pred's old word does. A UE waits for the second answer. The next level starts after the level's extra wait (AR 391; 0 today).
+- **The fill.** At the last level, a data-side walk writes the 32-entry TLB through miu\_tlb's walker port: VPN, PPN, permissions and fold(PFN), the fold from the shared helper, 32 bits to CCV\_DCU\_WAYPRED\_BITS. An ITLB walk sends ccv\_miu\_fet\_itlb. A walk asked for by both does both. miu\_walk then pulses fill, and every requester waiting on a tx raises again: a pass that missed waits for the next fill, not for a retry timer.
+- **An invalid PTE.** ISA v1.9 has no page fault, and no kernel may touch an unmapped page. A CHECK fails on an invalid PTE, and the walk ends with nothing filled.
+- **The invalidate (MA-10, Q-60).** It clears the queue and the walk. A read in flight is marked dropped in miu\_ids, so its answer is discarded. The ack waits for that answer and for every committed store to be gone (slice 3).
+
+**Bins:** walks, walk\_busy\_cycles, walk\_merged (a request joining one queued or in walk), itlb\_behind\_data (MA-8's statistic), walk\_queue\_full.
+
+**Controls:**
+
+- **walk-level-bits:** a level's index taken from the wrong VPN field. The translation check must fail;
+- **itlb-drop:** an ITLB refill never sent. FET must hang and be caught by the timeout;
+- **walk-no-wake:** no fill pulse. A pass waiting on tx must hang and be caught.
+
+### Slice 7: discard, kill and replay (MA, 2026-11-28)
+
+**Status:** issued with MA rev 247's notice to MI. Covers A-41's bulk discard (mem\_op 0xF), TI-21's orphans and ready report, and OA 436's kill. The reference is the MIU model (discard, replay, onKill, ready).
+
+**The bulk discard (miu\_dis, 1 instance).** The command names warp w, the branch's rob\_tag and the tail (discard\_tail on disp's low bits). On its arrival, every MQ entry is tested in one cycle: warp w, not an atomic (mem\_op 2 or 3), and rob\_tag in (branch, tail\] by the model's circular inRange. That is 40 compares of the warp and two of CCV\_P\_W\_ROB\_IDX bits, from miu\_mq's echo flops. Each hit:
+
+- **An uncommitted store** is gone: its entry and credit free. If it has not completed, it completes once, as replay.
+- **A load not yet at A1**, or a load waiting there, completes as replay, and its entry frees.
+- **A load with a record** is orphaned. Its req\_ids still out are marked orphan, with w, in miu\_ids (1 + 5 bits an id, DCU's 160 and SPM's 32). The record and the MQ entry free when the replay completion goes. The orphan's ids no longer hold them, which changes the Phase 1 Orphans bullet: only the id is held. A record whose data beat has started finishes that write first, and its completion may then carry its real status (TI-21 (a)).
+- **A load whose hint is out** (miu\_late's promise) completes as promised, not as replay: one completion either way (TI-21 (c)).
+
+Replay completions queue in miu\_late behind the cycle's other completions, at most the channel's rate a cycle. miu\_late keeps a 40-bit owed vector, so a discard of many loads drains over cycles. A discarded entry raises no hint and ignores its fill notice (TI-21 (b)).
+
+- **Orphans.** Each warp has a 6-bit count of its orphan ids, incremented at the discard and decremented by each orphan answer, which is dropped with no data and no completion. When a warp's count returns to 0 (or the discard made none), MIU sends warp\_id on ccv\_miu\_rau\_ready. A wide or narrow store's write is never orphaned, since only uncommitted stores are discarded and they have no write out.
+
+**The kill (OA 436).** For each warp in the kill's mask:
+
+- Every record of the warp is moot. Its lanes are all set back, with no data sent for the ones not yet answered, and its ids still out are marked kill-drop in miu\_ids, so their answers are dropped and counted nowhere. The record then completes on its own path: at its promise if it has one, otherwise as soon as miu\_late can.
+- A memop of the warp not yet at A2 completes with no data, through the same queue.
+- An atomic keeps its pass and its hold until A3, which OOE still issues. A3 completes with more = 0 (slice 4).
+- Committed stores drain, and uncommitted ones wait for OOE's retire or discard, as the model does.
+- The warp's orphan count clears, and no ready report is sent.
+- A window fill for a killed warp's memop writes no table entry (MI-22).
+
+OOE's kill ack waits on every completion; MIU sends nothing more.
+
+**Bins:** the model's bulk\_discard, replay, orphan and kill\_cmpl; discard\_owed\_peak (the owed vector's peak); orphan\_ids\_peak.
+
+**Controls:** the model's drop-replay, replay-twice, early-ready and kill-drop-atomic stay. New:
+
+- **orphan-answer-used:** an orphan's answer delivered as data. RCU's write check must fire;
+- **kill-no-drop:** a killed record's late answer completes it a second time. The one-completion check must fire.
+
+**Budgets:** MI proposes them from measurement, and MA sets them, for both slices.
 
 ### Port NGD budgets (slice 1)
 
