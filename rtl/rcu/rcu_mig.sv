@@ -518,8 +518,16 @@ module rcu_mig #(
   // The row decided now, one-hot: past the row in A+1.
   wire [NR:0] dm_noh_cr02h = dm_v_cr03h ? (dm_oh_cr02h << 1) : dm_oh_cr02h;
   wire dm_p16_cr02h = dm_noh_cr02h[NG];
-  wire dm_want_cr02h = dm_busy_cr02h & (dm_wc_cr02h == 2'd0) & ~dm_noh_cr02h[NR] &
-                       (dm_p16_cr02h | ~r2b_cr02h);
+  // The want into u_dm_src, held to cr_src's want arrival (7 NGD; TI-638):
+  // its own copies of the valid and the busy bit, off the wide loads of
+  // the row shift and the engine, and the wake counter's zero flopped a
+  // cycle early (RA-168).
+  (* keep *) logic dm_vw_cr03h, dm_bw_cr02h;
+  logic            dm_wz_cr02h;                 // dm_wc_cr02h == 0
+  wire dm_wr_cr02h  = dm_vw_cr03h ? dm_oh_cr02h[NR-1] : dm_oh_cr02h[NR];   // dm_noh_cr02h[NR]
+  wire dm_w16_cr02h = dm_vw_cr03h ? dm_oh_cr02h[NG-1] : dm_oh_cr02h[NG];   // dm_p16_cr02h
+  wire dm_want_cr02h = dm_bw_cr02h & dm_wz_cr02h & ~dm_wr_cr02h &
+                       (dm_w16_cr02h | ~r2b_cr02h);
   // The sending end, ccv_common_cr_src (TI-537): COMB (RA-160, RA-163,
   // AR 429), a credit spent the cycle it returns; FLOPPED 0, its own valid
   // and payload flops drive the port, the payload loaded the cycle after go.
@@ -535,13 +543,17 @@ module rcu_mig #(
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       dm_busy_cr02h <= 1'b0;
+      dm_bw_cr02h   <= 1'b0;
       dm_v_cr03h    <= 1'b0;
+      dm_vw_cr03h   <= 1'b0;
       dm_wk_cr03h   <= 1'b0;
       dm_r2_cr03h   <= 1'b0;
       dv_o_cr01h    <= 1'b0;
     end else begin
       dm_busy_cr02h <= dm_busyn_cr02h;
+      dm_bw_cr02h   <= dm_busyn_cr02h;
       dm_v_cr03h    <= dm_go_cr02h;
+      dm_vw_cr03h   <= dm_go_cr02h;
       dm_wk_cr03h   <= dm_busyn_cr02h;
       dm_r2_cr03h   <= dm_busyn_cr02h;
       // The D leads from row 14 on (a cycle early at most: a lead only
@@ -566,9 +578,11 @@ module rcu_mig #(
     if (rst_r01h) begin
       dm_oh_cr02h <= (NR+1)'(1);
       dm_wc_cr02h <= '0;
+      dm_wz_cr02h <= 1'b1;
     end else begin
       if (dm_row_en_cr02h) dm_oh_cr02h <= dm_busy_cr02h ? {dm_oh_cr02h[NR-1:0], 1'b0} : (NR+1)'(1);
       if (dm_wc_en_cr02h) dm_wc_cr02h <= dl_cr02h ? 2'(WL - 1) : dm_wc_cr02h - 2'd1;
+      if (dm_wc_en_cr02h) dm_wz_cr02h <= dl_cr02h ? (WL == 1) : (dm_wc_cr02h == 2'd1);
     end
   end
   // The payload, under the sender's valid: the row read in A+1, its number
