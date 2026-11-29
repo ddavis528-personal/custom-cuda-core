@@ -814,8 +814,9 @@ module dcu_bctl #(
   // relook's late miss leaving the head (x4m, from x4_q and xh_q) or a pop,
   // and a pop (tq) needs an entry (with the queue empty tq leaves every one
   // as it is), the bank free (bf, from flops) and a head not stale (hs_q):
-  // ta's aged and tw's wv both need !hsk. So the enable is from flops alone:
-  // pq_q, x4m, and qn_q != 0 with bf and !hs_q.
+  // ta's aged and tw's wv both need !hsk; ta needs aged_q, tw !fp_q and !lv.
+  // So the enable is from flops alone: pq_q, x4m, and qn_q != 0 with bf,
+  // !hs_q and aged_q || (!fp_q && !lv).
   logic [WQ-1:0] qh_nx_cc04h, qhs_nx_cc04h, qha_nx_cc04h, qt_nx_cc04h;
   logic [WQ:0]   qn_nx_cc04h;
   // The waiter's grant (tq) comes late: it picks between sums from flops.
@@ -826,7 +827,8 @@ module dcu_bctl #(
   assign qt_nx_cc04h  = tq_cc04h && !qne_cc04h ? qt_q_cc04h : qtp_cc04h;
   assign qn_nx_cc04h  = tq_cc04h ? (qne_cc04h ? qnb_cc04h - 1'b1 : '0) : qnb_cc04h;
   wire qp_en_cc04h = rst_r01h || pq_q_cc04h || (x4_q_cc04h && !xh_q_cc04h) ||
-                     (qn_q_cc04h != '0 && bf_cc04h && !hs_q_cc04h);
+                     (qn_q_cc04h != '0 && bf_cc04h && !hs_q_cc04h &&
+                      (aged_q_cc04h || (!fp_q_cc04h && !lv_cc02h)));
   always_ff @(posedge dcu_core_clk) begin
     if (qp_en_cc04h) begin
       if (rst_r01h) begin
