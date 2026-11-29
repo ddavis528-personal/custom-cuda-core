@@ -44,7 +44,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
 ## Register bookmarks (sweep of Sat 11-28)
-AR 437, OA 518, IS 201, TI 609, OI 439, CP 160, RA 164, RI 101, MA 251, MI 82, DI 115, DA 136,
+AR 437, OA 533, IS 201, TI 626, OI 462, CP 160, RA 164, RI 101, MA 270, MI 87, DI 115, DA 136,
 Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 11 ponged ok.
 - Sweep 11-28: 10 branches merged (0c9dd8f6), full gate PASS, pushed.
 - Sweep merges: use tools/sweep-merge.sh (TI-605: the one procedure; virtual base, history-only
@@ -58,6 +58,26 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   AR 419: time the 160-id free pick against 25 NGD (free-list FIFO is flat); over -> split by bank (20/bank).
 
 ## Open work, most urgent first
+A. miu_rec request rule (MA rev 270, answering MI-64 (5)): gap 3 withdrawn (S1 +2.68%, all gather).
+   Built as two stages, one line a cycle, a duplicate pick dropped (bin rec_dup_drop;
+   CCV_MIU_REC_DUP=0 prices without): mi-pathA 38a42346 (worktree /home/user/mi-pa), ungated.
+   Report S1, cm32priv, cm128priv, rec_dup_drop to MA (row MI-65): within 0.2% of 1,679 on S1 it
+   is taken, else line classes at A2. Measure in /home/user/mi-st (local test tree = TI-safe +
+   MI model + stub; never push it). Recipe: CCV_FET_PERFECT=1 CCV_MLC_WARM=1 CCV_DCU_SETS=128
+   CCV_DCU_WAYS=8 CCV_MIU_IMPL=model; S1 = sum of sweep.sh's 10 kernels' cycles; benches via
+   CCV_ORACLE_DIR=build/bench-oracle tools/gen-oracle.sh test/bench/<b>, --cycles 2000000000.
+   Then merge mi-pathA into mi-dev and gate-push.
+B. Path A (OA 528, OI-260, MA revs 265-268): pushed 6e31df32. Safe beat = cmpl_hint {no_hit 1,
+   safe 1} at record creation + 1, yielding to refill hint/no_hit; on when the schema has the
+   field (TI-safe), CCV_MIU_SAFE=0 off; without it CCV_MIU_SAFE=1 marks with no beat. Controls via
+   CCV_MIU_BREAK: discard-after-safe, safe-then-replay (stream under CCV_OOE_CONFIG=
+   demote_mlc_miss=50 CCV_RAU_DEMOTE=mlc), safe-then-fault (addrneg), safe-on-refill (stream).
+   MI-64 (rev 87) asks TI: stub commits 99b23515 + 846079d4 on gate-scratch/MI (over TI-safe
+   8edbc9a3; local branch mi-stub-safe in /home/user/mi-stub), check-kernel rows, --break names,
+   gather@CCV_MIU_DCU_IDS=16 hit_under_miss. Model's standing kernel fails on TI-safe (also before
+   path A): movi-in-lane count, transp4 l1_ecc_fix, one-line, coremark128 watchdog.
+C. MA rev 264 (b): a standing first pass that misses goes per pass (bins miss_1line, miss_record,
+   miss_norecord; control miss-partial-late). TI-626: pa_fold 3 follow-through in miu_tlb.
 00. miu_pass DONE, pushed 3138501b (SCOPED PASS; with miu_kind_pkg, MA's rev 235 budgets in
    miu_pass.ngd.json, miu_tlb rho_q keep copy, tlb_tb credits on DUT pg). MI-59 (MI rev 82, rung MA):
    kind table for the partition row. Lessons: '1 in a typed localparam is 1 bit in Yosys; a gate
@@ -85,6 +105,8 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
 - Scratch: scratchpad/wt-tr worktree (its sim/miu/miu_block.cpp has an L0T debug trace; never carry).
 
 ## Pushed
+- ccr-58815650-0ch1hh at 6e31df32: SCOPED PASS (path A model, safe beat, atomic keying).
+- ccr-58815650-0ch1hh at 9facf5c4: SCOPED PASS (miu_rec NGD/CG, miu_pass {record, L} tag).
 - ccr-58815650-0ch1hh at 3138501b: SCOPED PASS (miu_pass, miu_kind_pkg, budgets).
 - ccr-58815650-0ch1hh at 208e4c46: SCOPED PASS (miu_form clang++, handoff); RI and TI rung.
 - ccr-58815650-0ch1hh at 196cd569: SCOPED PASS (MA-35 merge, handoff).
