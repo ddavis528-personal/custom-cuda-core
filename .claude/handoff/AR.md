@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 440 .717045 (tab rev 445).
-  - **The next AR row inserts after .717045**, labelled AR 441.
+  - Latest row: AR 441 .718495 (tab rev 446).
+  - **The next AR row inserts after .718495**, labelled AR 442.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 441, TI 621, OA 527, OI 439, IS 201,
-  RA 164, RI 102, CP 160, MA 257, DA 136, Conventions 20, MI 77, DI 108
+- **Bookmarks** (revs read through): AR 442, TI 621, OA 527, OI 439, IS 201,
+  RA 164, RI 102, CP 160, MA 261, DA 136, Conventions 20, MI 77, DI 108
   (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -119,6 +119,11 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 441 .718495 (tab rev 446; MA rung):** R3 agreed (MA rev 261; MA-46
+  for TI: WAYPRED_BITS 4->3); corrected MA's "1% bar" to Daniel's
+  0.2/0.5% on S1. Hit 7 S1 -1.15% recorded in PF-52. OWED BY AR: PF-52 to
+  Daniel (done in chat 11-29; await his answer). OA 528: early verdict
+  ~60 flops, in PF-55.
 - **AR 440 .717045 (tab rev 445; MA, OA rung): PF-55 priced (MA rev 256).**
   Bounds in series: records 8 (1.0), RS_MIU 15 (1.85), RS_RCU 30 (3.9),
   ROB 32x4 tier-1 (4.8), then ~52 peak (rename?). 16 B/cycle needs ~425

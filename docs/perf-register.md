@@ -105,7 +105,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-49 | A latch-based physical register file | RCU | deferred (DA, 2026-11-02) |
 | PF-50 | Packed contiguous lanes for narrow ops | OOE, LANE, RCU, MIU, schema | deferred (DA, 2026-11-03) |
 | PF-51 | L1 hit latency that follows the configured L1 size | DCU, MIU, OOE, params | deferred (DA, 2026-11-15) |
-| PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5% (MA rev 253), back to Daniel (AR 439) |
+| PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
 | PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | priced (MA rev 256): OOE's window binds; Daniel to decide the target (AR 440) |
@@ -1652,9 +1652,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 
 - **Now:** the L1 hits at 8 (`CCV_LAT_L1_HIT`). The set index rides
   `ccv_miu_dcu_req` as a lead field (option B), and DCU reads one predicted
-  way (Daniel, DA rev 128, closing MA-23): since AR 405 (MA-30) a 4-bit
-  fold of the PFN, R4 (`CCV_DCU_WAYPRED_BITS` = 4; 16,384 flops in
-  dcu_bctl).
+  way (Daniel, DA rev 128, closing MA-23): since AR 405 (MA-30) a fold of
+  the PFN, R4 (`CCV_DCU_WAYPRED_BITS` = 4; 16,384 flops in dcu_bctl),
+  moving to R3 (3 bits, 12,288 flops; AR 439, MA rev 261, MA-46 for TI):
+  a wash with R4 over seeds 1-3 (cm32priv -0.36%, cm128priv +0.29% inside
+  a +/-0.43% seed spread, S1 -0.01%).
 - **Alternative:** read all 8 ways' data in parallel with the tags and select
   after the compare, which saves the prediction and a cycle: hit 7.
 - **Cost:** eight 1,024-bit data reads per lookup instead of one, at four
@@ -1666,7 +1668,8 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   seed noise about +/-0.5%), hit 7 with no prediction against R4:
   cm32priv -1.58%, cm128priv -1.48%. R4 mispredicts 9,750 times on
   cm128priv. B9 (hit 9, no prediction) is +1.01% / -0.28%, so prediction's
-  cycle shows on cm32priv only. S1 was not run. The earlier figures
+  cycle shows on cm32priv only. S1 (67 kernels, MA rev 261): -1.15%
+  (waypred -5.9%, vadd4 -3.3%). The earlier figures
   (cm32priv 1.00%, cm128priv 0.93%, cm32 0.06%, cm128 0.19%, on MA's p1
   model, AR 381, AR 386, with no wrong way) predate the testbench fix
   (TI-532, AR 411) and are superseded.
@@ -1675,7 +1678,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   at a power budget with room for the parallel read. A way-prediction miss
   rate above zero at the defaults (`p1_wp_wrong`) would also argue for it,
   and at R4 it is above zero (9,750 on cm128priv, MA rev 253). Owner: MA;
-  decided by Daniel. Back to Daniel at AR 439, with S1 to be run.
+  decided by Daniel. Back to Daniel with S1 in (AR 441).
 
 ### PF-53 Rotating bank arbitration in the DCU
 
@@ -1814,7 +1817,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   error after acceptance (DCU, ECC) is fatal through CRU (IS-2). Cost:
   a ROB state bit, a pending-write bit a register (about 192 to 320
   flops), deferred-free capacity, and an early no-fault verdict from MIU
-  (MA to cost). RS_RCU and the registers still scale with it.
+  (MA's cost, OA 528: about 60 flops, a safe-sent bit an MQ entry and a
+  third kind on ccv_miu_ooe_cmpl_hint, a schema row only once Daniel
+  picks it). RS_RCU and the registers still scale with it.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
