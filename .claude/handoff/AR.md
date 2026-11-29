@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 445 .724039 (tab rev 450).
-  - **The next AR row inserts after .724039**, labelled AR 446.
+  - Latest row: AR 446 .726005 (tab rev 451).
+  - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 450, TI 644, OA 544, OI 467, IS 201,
-  RA 168, RI 106, CP 160, MA 272, DA 136, Conventions 20, MI 89, DI 116
+- **Bookmarks** (revs read through): AR 451, TI 644, OA 544, OI 467, IS 201,
+  RA 168, RI 106, CP 160, MA 284, DA 136, Conventions 20, MI 89, DI 116
   (full sweep read 11-29; TI 634-641 and RI 106 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -135,6 +135,10 @@ Credit rules (TI-49):
   merge everything (TI's tip once MI/DI are green and it carries
   miu_rec), regen, CCV_JOBS=2 full gate, push on PASS. Check-ins
   cancelled after TI-648. session-home --check matched (rc 0).
+- **AR 446 .726005 (rev 451; MA, OI rung): MA rev 284.** Records option 1
+  about 32.5k flops (recommended), option 2 about +36k + 45 KB RF. Missing:
+  option 1's S1 cost (nameless loads lose the hit path), and the 128 bind
+  (MA: RS_MIU 128; OA 543 ruled it out). Fold both into PF-55 on arrival.
 - **AR 445 .724039 (rev 450; OA, MA, OI rung): OA 543 (PF-55).** OA sized
   and put PF-55 to Daniel; recommends N-b (12.3/13.0/13.4 B/cycle, OOE
   about +1.1k flops on top of A's ROB 128: OOE about +256k, RF +131k).
