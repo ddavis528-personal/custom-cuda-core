@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 450, TI 644, OA 543, OI 467, IS 201,
+- **Bookmarks** (revs read through): AR 450, TI 644, OA 544, OI 467, IS 201,
   RA 168, RI 106, CP 160, MA 272, DA 136, Conventions 20, MI 89, DI 116
   (full sweep read 11-29; TI 634-641 and RI 106 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -136,10 +136,11 @@ Credit rules (TI-49):
   miu_rec), regen, CCV_JOBS=2 full gate, push on PASS. Check-ins
   cancelled after TI-648. session-home --check matched (rc 0).
 - **AR 445 .724039 (rev 450; OA, MA, OI rung): OA 543 (PF-55).** OA sized
-  and put PF-55 to Daniel; recommends N-b (12.3/13.0/13.7 B/cycle, OOE
+  and put PF-55 to Daniel; recommends N-b (12.3/13.0/13.4 B/cycle, OOE
   about +1.1k flops on top of A's ROB 128: OOE about +256k, RF +131k).
   AR 445: MIU records (param 8) are priced in no option; about 100 are
-  needed (MA option 1 or 2), and 128 records may be OA's 128-line bind.
+  needed (MA option 1 or 2). OA 544: the runs used 160 records (not the
+  128 bind); B's 13.4 is the capped form; corrections b and d taken.
   Four arithmetic corrections. PF-55 updated in perf-register (local
   commit, goes with the sweep push). OWED BY AR: give Daniel PF-55's
   summary (done in chat 11-29); fold MA's records price in when it lands.

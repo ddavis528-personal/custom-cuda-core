@@ -1823,11 +1823,13 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **OA's sizing (OA 543, put to Daniel; model at latency 1000, as
   stream / w16 / w32 B/cycle; flops estimated, not synthesised; S1
   moves 0.13% or less at every point):** shipped 1.8.
+  - Every run built with 160 MIU records (OA 544).
   - (A) ROB, RS_RCU and RS_MIU 128, PHYS 320: 10.0 / 10.1 / 10.1. OOE
     grows from about 59k to 315k flops, and the register file about
     +131k over the built 192 (RA-166). Names bind.
   - (B) N-b, A plus late name allocation (tag form, capped):
-    12.3 / 13.0 / 13.7 (OA 537's 13.67). OOE adds about 1.1k flops
+    12.3 / 13.0 / 13.4 (13.39 capped; OA 537's 13.67 was
+    uncapped). OOE adds about 1.1k flops
     plus 1.2-1.9k comparators. MIU adds about 70 flops and a new
     channel, ccv_ooe_miu_name (MA rev 277). RCU adds nothing (RA-170).
     Three ratcheted paths gain +1 NGD (rename's RAT write, the RS
@@ -1844,15 +1846,16 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     recommends dropping it, which also drops TI-629's provisional safe
     bit and about 80 MIU flops.
   - Nothing reaches 16. Over 12 B/cycle, lines in flight stop at 127 to
-    128, held by something other than credits, RS_MIU or ROB; OI is
-    looking for it.
+    128, held by something other than credits, RS_MIU, ROB or records
+    (160 in the runs, OA 544); OI is looking for it.
 - **Missing from every option (AR 445):** MIU's records. The param is
-  still 8, which gives 1.0 B/cycle. 12-13.7 B/cycle needs about 96-105
+  still 8, which gives 1.0 B/cycle. 12-14 B/cycle needs about 96-105
   records and 16 needs about 125, one record per line in flight.
   MA's option 3 (min 40) caps the stream at about 5 B/cycle, so A, B and
   D need option 1 (about 32k flops) or option 2 (about 3x the queue
-  area) on top of their own cost. MA prices it at the count the runs
-  used. If that count was 128, it may be the 128-line bind (OI checks).
+  area) on top of their own cost. The runs built with 160 records
+  (OA 544), so records are not the 128 bind. MA prices records at
+  about 128 to 160.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
