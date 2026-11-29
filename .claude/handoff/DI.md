@@ -50,6 +50,9 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    ungated, backed up on gate-scratch/DI-m34. TI-624 also added macro
    BIST/repair ports (dcu_btag unchanged at defaults; style doc 'Array test
    and repair'). TI-614/615 (array_cg) not landed as of TI rev 620.
+   MA-46 (MA rev 261, FYI): CCV_DCU_WAYPRED_BITS 4 -> 3 once TI lands it;
+   every DCU RTL/model/bench reads the param (checked), so it needs only the
+   gate's CG/NGD rerun. Merge TI's landing at once.
 1. MA-34 RTL GATED AND PUSHED (69659b33, SCOPED PASS 24/28): per-bank
    dcu_mshr, g_mpick in dcu_fill (DI-67), H+6 (DI-66), budgets. DI-68 (DI
    rev 107) told MA. Merged MA's branch (27e67d25): DI-63 p1 fix 669cfdde
@@ -90,6 +93,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Conventions 20, DI 115, MI 80, MA 251, AR 437, OA 518, TI 620, OI 439, DA 136,
+Conventions 20, DI 115, MI 80, MA 261, AR 437, OA 518, TI 620, OI 439, DA 136,
 RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-76 (row id .145858).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
