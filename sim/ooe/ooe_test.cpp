@@ -7629,6 +7629,7 @@ int main(int argc, char **argv) {
   testLdLocal();
   testAtomicFault();
   testAtomicKill();
+  testRxDouble();
   testAtomicDemote();
   testAtomicRandom(seeds, randomConfig);
   testPairCut();
