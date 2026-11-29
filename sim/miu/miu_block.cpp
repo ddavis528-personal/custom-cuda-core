@@ -324,11 +324,11 @@ private:
     unsigned warp = 0, bytes = 4, passes = 0;
     std::vector<uint64_t> held;
   };
-  std::map<unsigned, Atom> atom_;
+  std::map<unsigned, Atom> atom_;   ///< by rob tag: an atomic's read and write share it, not its RS row
   /// Whether another atomic's pass holds one of `j`'s lines.
   bool held(const Job &j) const {
     for (const auto &a : atom_)
-      if (a.first != j.tag)
+      if (a.first != robOf(j.tag))
         for (uint64_t h : a.second.held)
           for (const LineReq &b : j.lines)
             if (h == b.line) return true;
@@ -968,8 +968,8 @@ private:
     // An atomic's step is never replayed (schema text; OA's response re:TI
     // rev 365): a bulk discard exempts it.
     const unsigned mop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
-    if (mop == kMemAtomicRead || mop == kMemAtomicWrite || atom_.count(tag))
-      k_.fail("miu: rob tag %u, an atomic's step, completed with status replay", tag);
+    if (mop == kMemAtomicRead || mop == kMemAtomicWrite || atom_.count(robOf(tag)))
+      k_.fail("miu: rob tag %u, an atomic's step, completed with status replay", robOf(tag));
     if (k_.brk != "drop-replay")
       to_ooe_.push_back(
           {mo.slot, replayMsg(tag, unsigned(get(mo.msg, c.ooe_miu, "rs_idx"))), mo.tid});
@@ -1899,7 +1899,7 @@ private:
   /// atom-descending: the highest lane of each address first, the order the
   /// ISA rules out; only atomf's rounding tells it apart.
   void atomRead(Job j, const Bits &am) {
-    auto it = atom_.find(j.tag);
+    auto it = atom_.find(robOf(j.tag));
     if (it == atom_.end()) {
       Atom a;
       a.addr = j.addr;
@@ -1909,7 +1909,7 @@ private:
       a.spm = j.spm;
       a.warp = j.warp;
       a.bytes = j.bytes;
-      it = atom_.emplace(j.tag, a).first;
+      it = atom_.emplace(robOf(j.tag), a).first;
       k_.hit("atomic");
     }
     Atom &a = it->second;
@@ -1962,9 +1962,9 @@ private:
     j.addr_slot = 0;
     j.warp = unsigned(get(mo.msg, c.ooe_miu, "warp_id"));
     j.rs_idx = unsigned(get(mo.msg, c.ooe_miu, "rs_idx"));
-    const auto st = atom_.find(tag);
+    const auto st = atom_.find(robOf(tag));
     if (st == atom_.end()) {
-      k_.fail("miu: rob tag %u's atomic write has no read before it", tag);
+      k_.fail("miu: rob tag %u's atomic write has no read before it", robOf(tag));
       return;
     }
     const Atom &a = st->second;
@@ -2009,7 +2009,7 @@ private:
   void atomDone(const Job &j) {
     const Ch &c = ch();
     Bits m = cmpl(j);
-    const auto st = atom_.find(j.tag);
+    const auto st = atom_.find(robOf(j.tag));
     bool more = false;
     if (st != atom_.end()) {
       st->second.left &= ~st->second.pass;
