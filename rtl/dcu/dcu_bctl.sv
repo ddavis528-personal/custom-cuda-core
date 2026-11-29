@@ -840,9 +840,6 @@ module dcu_bctl #(
       qn_q_cc04h <= '0;
       ts_q_cc04h <= '0;
       oq_q_cc04h <= 1'b0;
-      av_q_cc04h <= 1'b0;
-      ow_q_cc04h <= '0;
-      er_q_cc04h <= 1'b0;
       pu_q_cc04h <= 1'b0;
       hn_q_cc04h <= 1'b0;
     end else begin
@@ -877,9 +874,6 @@ module dcu_bctl #(
       tsa_q_cc04h <= tsa_q_cc04h + 1'b1;
       tsb_q_cc04h <= tsb_q_cc04h + 1'b1;
       oq_q_cc04h <= gq_q_cc04h || gr_q_cc04h;
-      av_q_cc04h <= oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mpr_cc04h && !dst_cc04h);
-      ow_q_cc04h <= e1l_cc04h ? owb_cc04h : owb_cc04h - (WQ+2)'(owb_cc04h != '0);
-      er_q_cc04h <= e1l_cc04h || owb_cc04h != '0;
       pu_q_cc04h <= (wn_q_cc04h || lq_q_cc04h) && hit_cc04h;
       hn_q_cc04h <= popq_cc04h || popp_cc04h || x4_q_cc04h || (wnd_cc04h && !ga_en_cc04h);
     end
@@ -1230,6 +1224,37 @@ module dcu_bctl #(
   assign rpl_cc04h = rg2_q_cc04h && ov_cc04h && !owait_cc04h;            // the retry placed
   assign rwa_cc04h = rg2_q_cc04h && ov_cc04h && owait_cc04h;             // waits again
   assign plc_cc04h = mpl_cc04h || rpl_cc04h;
+
+  // The owed entry credits and the answer's valid, under one gate (TI-637:
+  // at the 3-bit fold the module's 2% no longer holds them). Every change
+  // needs one of these flops set: a credit comes only with gq_q, wn_q (its
+  // hit), d3p_q (a placed miss) or rg2_q (a placed retry); the count and
+  // er_q fall only while one is set; av_q rises only with oq_q or wn_q and
+  // falls only while it is set. The enable is from flops alone (CG-5).
+  logic [WQ+1:0] ow_nx_cc04h;
+  logic          er_nx_cc04h, av_nx_cc04h;
+  assign ow_nx_cc04h = e1l_cc04h ? owb_cc04h : owb_cc04h - (WQ+2)'(owb_cc04h != '0);
+  assign er_nx_cc04h = e1l_cc04h || owb_cc04h != '0;
+  assign av_nx_cc04h = oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mpr_cc04h && !dst_cc04h);
+  wire ow_en_cc04h = rst_r01h || |ow_q_cc04h || er_q_cc04h || gq_q_cc04h ||
+                     wn_q_cc04h || d3p_q_cc04h || rg2_q_cc04h ||
+                     oq_q_cc04h || av_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (ow_en_cc04h) begin
+      if (rst_r01h) begin
+        ow_q_cc04h <= '0;
+        er_q_cc04h <= 1'b0;
+        av_q_cc04h <= 1'b0;
+      end else begin
+        ow_q_cc04h <= ow_nx_cc04h;
+        er_q_cc04h <= er_nx_cc04h;
+        av_q_cc04h <= av_nx_cc04h;
+      end
+    end
+  end
+  // The gate's enable covers every change of its flops.
+  `CCV_ASSERT(bctl_ow_gated, ow_en_cc04h || (ow_nx_cc04h == ow_q_cc04h &&
+              er_nx_cc04h == er_q_cc04h && av_nx_cc04h == av_q_cc04h))
   logic [1:0] cz_cc04h;                // a new waiter's cause
   assign cz_cc04h = d3p_q_cc04h ? owhy_cc04h : 2'd3;
 
