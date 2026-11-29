@@ -63,7 +63,8 @@ public:
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
-                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe"}) {
+                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
+                          "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -744,7 +745,17 @@ private:
             if (fixLine(ln, m.payload, field(c.dcu_miu, "check_bits").lsb)) j.ecc = true;
             j.got[line] = ln;
             if (!get(m.payload, c.dcu_miu, "hit")) j.hit = false;
-            if (get(m.payload, c.dcu_miu, "mlc_miss")) j.mlc_miss = true;
+            if (get(m.payload, c.dcu_miu, "mlc_miss")) {
+              // name_kept_partial (OA 550, model-only): at a load's first
+              // MLC-miss line, some line already answered, so under mode 2
+              // it keeps its name; mlc_miss_loads counts every such load.
+              if (!j.mlc_miss && !j.store && !j.walk) {
+                pbin("mlc_miss_loads");
+                if (j.lines.size() > 1) pbin("mlc_miss_multiline");
+                if (j.back) pbin("name_kept_partial");
+              }
+              j.mlc_miss = true;
+            }
             ++j.back;
             if (j.rec && ue_second) pbin("pass_ecc_retry");
             answered(j, line, id);
