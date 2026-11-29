@@ -85,7 +85,8 @@ module miu_rec #(
   localparam int TW = RW + LW,                                                         // a tag {record, L}
   localparam int EW = $clog2(NE),
   localparam int CW = $clog2(NR + 1),
-  localparam int HB = 4                                                                // line bits S1 matches nx's by
+  localparam int HB = 4,                                                               // line bits S1 matches nx's by
+  localparam int HV = 1 << HB                                                          // hash values
 ) (
   input  logic               miu_core_clk,
   input  logic               rst_n,
@@ -202,9 +203,9 @@ module miu_rec #(
     for (int m = 0; m < 2*NS; m++) th[m] = base_cm02h >= BW2'(m + 1);
     nq = '0;
     for (int k = 0; k < NS; k++) nq = nq + CW'(rq_cm00h[k]);
-    for (int n = 0; n <= NS; n++) sn[n] = nq == CW'(n);
+    for (int n = 0; n < NS + 1; n++) sn[n] = nq == CW'(n);
     rge_d_cm02h = '0;
-    for (int n = 0; n <= NS; n++)
+    for (int n = 0; n < NS + 1; n++)
       for (int j = 0; j < NS; j++)
         rge_d_cm02h[j] |= sn[n] && th[j + n];
   end
@@ -274,9 +275,9 @@ module miu_rec #(
         for (int r = 0; r < NR; r++) begin
           qq[r] = pp[r];
           if (r >= s)
-            for (int j = 1; j <= NS; j++) begin
+            for (int j = 1; j < NS + 1; j++) begin
               qq[r][j] = 1'b0;
-              for (int i = 0; i <= j; i++) qq[r][j] |= pp[r-s][i] && pp[r][j-i];
+              for (int i = 0; i < j + 1; i++) qq[r][j] |= pp[r-s][i] && pp[r][j-i];
             end
         end
         for (int r = 0; r < NR; r++) pp[r] = qq[r];
@@ -435,11 +436,11 @@ module miu_rec #(
         // selecting one; so it skips the compare against hn and the OR.
         begin
           logic [NL-1:0] bb;
-          logic [(1<<HB)-1:0] bv;
+          logic [HV-1:0] bv;
           bb = un_cm02h[r*NL +: NL] & ~({NL{rqv_q_cm02h[r]}} & eq_q_cm02h[r*NL +: NL])
                                     & ~({NL{vnv_q_cm02h[r]}} & eqn_q_cm02h[r*NL +: NL]);
           s1v_cm02h[r] = 1'b0;
-          for (int v = 0; v < (1 << HB); v++) begin
+          for (int v = 0; v < HV; v++) begin
             bv[v] = 1'b0;
             for (int l = 0; l < NL; l++) bv[v] |= bb[l] && vl_q_cm02h[(r*NL + l)*AW +: HB] != HB'(v);
             s1v_cm02h[r] |= na_q_cm02h[r] && hn_q_cm02h[r*HB +: HB] == HB'(v) && bv[v];
@@ -639,14 +640,14 @@ module miu_rec #(
   // and na_d = P | (Q & s1v), P (nx stays) and Q (S1 loads nx) from flops.
   // Each record term fans out to the entries alone, Q & s1v as one, so the
   // deep s1v meets the rest only in the entry's last OR.
-  logic [NR-1:0] rfv_cm01h, fr2_cm01h, mp_cm01h, mw_cm01h, ms_cm01h;
+  logic [NR-1:0] rfv_cm02h, fr2_cm02h, mp_cm02h, mw_cm02h, ms_cm02h;
   always_comb
     for (int r = 0; r < NR; r++) begin
-      rfv_cm01h[r]  = al_q_cm02h[r] && vnv_d_cm02h[r];
-      fr2_cm01h[r] = al_q_cm02h[r] && rqv_d_cm02h[r];
-      mp_cm01h[r]  = al_q_cm02h[r] && !fr_q_cm02h[r] && na_q_cm02h[r] && !mv_cm02h[r];
-      mw_cm01h[r]  = al_q_cm02h[r] && vnv_d_cm02h[r] && rqv_d_cm02h[r];
-      ms_cm01h[r]  = al_q_cm02h[r] && !fr_q_cm02h[r] && mx_cm02h[r] && s1v_cm02h[r];
+      rfv_cm02h[r]  = al_q_cm02h[r] && vnv_d_cm02h[r];
+      fr2_cm02h[r] = al_q_cm02h[r] && rqv_d_cm02h[r];
+      mp_cm02h[r]  = al_q_cm02h[r] && !fr_q_cm02h[r] && na_q_cm02h[r] && !mv_cm02h[r];
+      mw_cm02h[r]  = al_q_cm02h[r] && vnv_d_cm02h[r] && rqv_d_cm02h[r];
+      ms_cm02h[r]  = al_q_cm02h[r] && !fr_q_cm02h[r] && mx_cm02h[r] && s1v_cm02h[r];
     end
   logic [NE-1:0] rf_d_cm01h, rm_d_cm01h;
   always_comb
@@ -654,11 +655,11 @@ module miu_rec #(
       logic fa, fb, pa, wa, sv, sel;
       fa = 1'b0; fb = 1'b0; pa = 1'b0; wa = 1'b0; sv = 1'b0;
       for (int r = 0; r < NR; r++) begin
-        fa |= eh_q_cm02h[r*NE + e] && rfv_cm01h[r];
-        fb |= eh_q_cm02h[r*NE + e] && fr2_cm01h[r];
-        pa |= eh_q_cm02h[r*NE + e] && mp_cm01h[r];
-        wa |= eh_q_cm02h[r*NE + e] && mw_cm01h[r];
-        sv |= eh_q_cm02h[r*NE + e] && ms_cm01h[r];   // eh stands in a record not allocated too
+        fa |= eh_q_cm02h[r*NE + e] && rfv_cm02h[r];
+        fb |= eh_q_cm02h[r*NE + e] && fr2_cm02h[r];
+        pa |= eh_q_cm02h[r*NE + e] && mp_cm02h[r];
+        wa |= eh_q_cm02h[r*NE + e] && mw_cm02h[r];
+        sv |= eh_q_cm02h[r*NE + e] && ms_cm02h[r];   // eh stands in a record not allocated too
       end
       sel = pk_cm01h && pe_cm01h == EW'(e);
       rf_d_cm01h[e] = fa || (!sel && fb);
