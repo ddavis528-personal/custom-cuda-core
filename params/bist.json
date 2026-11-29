@@ -14,6 +14,10 @@
     "rtl/top/ports/ccv_<blk>_bist_ports.svh, which the block's top module",
     "includes after its port list (as the generated stub and DPI shim do),",
     "and ties each to zero in the wrapper. A block with no macros lists none.",
+    "The DFT ports (Daniel, 2026-11-28) are listed and tied off the same way,",
+    "by exact name, one bit each: scan_en (every macro wrapper's scan flops",
+    "and rdata injection mux) and test_en (every ccv_common_array_cg's scan",
+    "override).",
     "Owned by TI (params/); a block's architect asks for its rows."
   ],
   "blocks": {}

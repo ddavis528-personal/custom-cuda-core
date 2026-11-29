@@ -83,7 +83,10 @@ fi
 # the spare row selected and its mux not applied (norow), the spare column
 # likewise (nocol), and BIST's override not applied to each port in turn
 # (bist-<port>). The three that leave the pins off are the tie-off.
-SRAM_RAS_CONTROLS="norow nocol bist-ce bist-we bist-addr bist-wdata bist-re bist-raddr bist-waddr bist-wmask"
+# Scan around the array (Daniel, 2026-11-28): the same three take scan_en in
+# phases, rdata then the injection flops'; its control, the injection mux
+# missing (noscan), caught. The shadow flops' gating is check-cg's.
+SRAM_RAS_CONTROLS="norow nocol bist-ce bist-we bist-addr bist-wdata bist-re bist-raddr bist-waddr bist-wmask noscan"
 if g++ -std=c++17 -O1 -I"$R/sim/skel" -I"$R/sim/generated" -o "$B/sram-test" "$R/sim/skel/sram_test.cpp" \
      >"$B/sram-test.log" 2>&1 && "$B/sram-test" >>"$B/sram-test.log" 2>&1; then
   say "SRAM model alone: its contract" "PASS (controls wbr, nomask, mask, early, b2b caught)"
@@ -94,7 +97,8 @@ fi
 rm -rf "$B/vl-sram"
 if ! verilator --cc --exe --build -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style \
      -Irtl/include -CFLAGS "-std=c++17 -I$R/sim/skel -I$R/sim/generated" --top-module vl_sram_top \
-     --Mdir "$B/vl-sram" -o vl_sram rtl/ccv_assert_pkg.sv rtl/macro/ccv_common_sram_1rw.sv \
+     --Mdir "$B/vl-sram" -o vl_sram rtl/ccv_assert_pkg.sv rtl/common/ccv_common_array_scan.sv \
+     rtl/macro/ccv_common_sram_1rw.sv \
      rtl/macro/ccv_common_rf_1r1w.sv rtl/macro/ccv_common_rf_1r1w_be.sv test/vl/vl_sram_top.sv "$R/test/vl/vl_sram_tb.cpp" \
      >"$B/vl-sram.log" 2>&1; then
   bad "SRAM model == RTL, cycle for cycle" "the lockstep does not build ($B/vl-sram.log)"
@@ -112,7 +116,7 @@ else
     bad "SRAM model == RTL, cycle for cycle" "control(s) not caught:$missed"
   else
     say "SRAM model == RTL, cycle for cycle" "PASS ($(echo "$out" | tail -1 | sed 's/^agree //'); wbr, wbr3, nomask, mask, late, early, b2b caught)"
-    say "  BIST override, spare row and column" "PASS (controls caught: $SRAM_RAS_CONTROLS)"
+    say "  BIST override, spare row and column, scan" "PASS (controls caught: $SRAM_RAS_CONTROLS)"
   fi
 fi
 
@@ -214,7 +218,8 @@ fi
 # Receiver's CreditAt::Release; the pulse flop its CreditAt::Landing.
 # Controls: the COMB and REG_LATE forms in REG's place (comb, late), a
 # release withheld (lost), a credit from nowhere (phantom), the credit flop
-# doubled (dbl). Their depths and bounds are tools/check-formal.sh's.
+# doubled (dbl), FLOPPED 1's lead not zeroed with valid clear (rawlead).
+# Their depths and bounds are tools/check-formal.sh's.
 rm -rf "$B/vl-cr"
 if ! verilator --cc --exe --build -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style \
      -Irtl/include -Irtl/generated -Irtl/top/ports -CFLAGS "-std=c++17 -I$R/sim/skel" \
@@ -228,13 +233,13 @@ elif ! out=$("$B/vl-cr/vl_cr" 100000 2>&1); then
   bad "credit ends == channel.h, cycle for cycle" "$(echo "$out" | head -2 | tr '\n' ' ')"
 else
   missed=""
-  for c in comb late lost phantom dbl; do
+  for c in comb late lost phantom dbl rawlead; do
     VL_CONTROL=$c "$B/vl-cr/vl_cr" 20000 >/dev/null 2>&1 && missed="$missed $c"
   done
   if [ -n "$missed" ]; then
     bad "credit ends == channel.h, cycle for cycle" "control(s) not caught:$missed"
   else
-    say "credit ends == channel.h (FLOPPED 1 and 0)" "PASS ($(echo "$out" | tail -1 | sed 's/^agree //'); comb, late, lost, phantom, dbl caught)"
+    say "credit ends == channel.h (FLOPPED 1 and 0)" "PASS ($(echo "$out" | tail -1 | sed 's/^agree //'); comb, late, lost, phantom, dbl, rawlead caught)"
   fi
 fi
 # The forms refused at elaboration (TI-595 v3, TI-598): COMB with SPEND_W > 1,

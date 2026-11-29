@@ -44,6 +44,11 @@ Machine::Machine(unsigned depth, const Factory &make) {
     const unsigned extra = kChans[owner_[k]->chan].credits - ccv::kCreditDepth;
     const unsigned d = depth + extra + 2 * owner_[k]->rtStages();
     tx_.push_back(std::make_unique<Sender>(slots_[k], d));
+    // A declared credit exemption (schema credit_exempt; AR 436, TI-619):
+    // the sender knows which payloads may go credit-free. Whether a run
+    // sends them so is the run's (Kernel::credit_exempt).
+    if (const ChanDesc &cd = kChans[owner_[k]->chan]; cd.has_exempt)
+      tx_.back()->exemptWhen(cd.exempt_lsb, cd.exempt_width, cd.exempt_value);
     rx_.push_back(std::make_unique<Receiver>(slots_[k], d));
   }
 

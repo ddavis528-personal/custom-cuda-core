@@ -193,8 +193,8 @@ int main(int argc, char **argv) {
     Exp want;
     for (auto &r : rsp)
       if (r.first == t) want = r.second;
-    const bool done = (m->csr_rsp >> 32) & 1;
-    const uint32_t data = uint32_t(m->csr_rsp);
+    const bool done = m->csr_rsp & 1;                    // {read data, done}: done in bit 0 (AR 437)
+    const uint32_t data = uint32_t(m->csr_rsp >> 1);
     if (done != want.done || (done && want.read && data != want.data) || m->csr_credit != want.done ||
         m->ce_alert != alert_exp || m->inj_go != go_exp || bool(m->inj_two) != md.two) {
       if (++diffs <= 4)

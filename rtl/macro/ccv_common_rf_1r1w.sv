@@ -45,6 +45,21 @@
 // insertion; BIST_GROUP names its broadcast group (MACRO-3).
 //
 // No reset: the macro has none. Its contents are unknown until written.
+//
+// Scan around the array (DA, 2026-11-28; docs/rtl-coding-style.md, "Array
+// test and repair"): a hard macro is no scan cell, so the wrapper keeps the
+// scan coverage of the paths that end at it and start from it.
+//   scan_en      a DFT pin, class "dft": defaulted to its tie-off, 0, ported
+//                up and tied off at the block's top wrapper like the BIST
+//                pins (params/bist.json). With it 0, the macro is bit for bit
+//                what it was without it. ccv_common_array_scan holds a shadow
+//                flop on every functional input (re, raddr, we, waddr, wdata;
+//                never a bist_ or rep_ pin) and an injection flop on every
+//                rdata bit, capturing the array's own read data, all one
+//                clock gate enabled by scan_en, so their clock never toggles
+//                in mission mode; with scan_en set, rdata is the injection
+//                flops' (one 2:1 mux, which check-ngd's rdata launch pays:
+//                macro_ref("scanmux")).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 
@@ -72,7 +87,9 @@ module ccv_common_rf_1r1w #(
   input  logic [AW-1:0] bist_waddr = '0,
   input  logic [W-1:0]  bist_wdata = '0,
   input  logic          rep_row_en = 1'b0,
-  input  logic [AW-1:0] rep_row = '0
+  input  logic [AW-1:0] rep_row = '0,
+  // Scan (DFT), defaulted to its tie-off (see Scan around the array).
+  input  logic          scan_en = 1'b0
 );
 `define CCV_CLK clk
 `define CCV_RST 1'b0
@@ -101,9 +118,16 @@ module ccv_common_rf_1r1w #(
     if (rd_en) rdata_q <= mem_q[rrow];
   end
 
-  assign rdata = rdata_q;
+  // Scan around the array: shadow flops on the functional inputs, injection
+  // flops on the read data, one clock gate on scan_en.
+  logic [W-1:0] inj_q;
+  ccv_common_array_scan #(.IW(2 + 2 * AW + W), .OW(W)) u_scan (
+    .clk, .scan_en, .in_d({re, raddr, we, waddr, wdata}), .rd(rdata_q), .inj_q);
+
+  assign rdata = scan_en ? inj_q : rdata_q;
 
   `CCV_ASSERT_KNOWN(rf_bist_en_known, bist_en)
+  `CCV_ASSERT_KNOWN(rf_scan_en_known, scan_en)
   `CCV_ASSERT_KNOWN(rf_re_known, e_re)
   `CCV_ASSERT_KNOWN(rf_we_known, e_we)
   `CCV_ASSERT_KNOWN_IF(rf_raddr_known, e_re, e_raddr)
