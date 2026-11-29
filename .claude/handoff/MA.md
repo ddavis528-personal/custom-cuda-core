@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 278, DA 136, MI 90, DI 117, TI 632. (OA 538, RA 170, OI 469.)
+MA 282, DA 136, MI 91, DI 117, TI 641. (OA 538, RA 170, OI 469.)
 
 ## Now
 
@@ -63,7 +63,9 @@ MA 278, DA 136, MI 90, DI 117, TI 632. (OA 538, RA 170, OI 469.)
   - Sweep merge 147a4e27 (382 commits) is LOCAL and UNPUSHED: its full gate
     failed only on check-cg's heavy-unit limit (miu_rec 2126 MiB > 2048, not
     in tools/heavy-units.json). MA-48 asks TI to list it. When it lands:
-    merge that, regen, gate-push --full. MA-47 (DI's cg-waivers conflict)
+    merge that, regen, gate-push --full. Not on any branch at 17:05
+    UTC; the next daily sweep re-gates (MI-68: peak is check-cg's Verilator
+    harness 2,807 MiB, by design). MA-46 CLOSED (7aea73b4; DCU tab rev 156). MA-47 (DI's cg-waivers conflict)
     settled on DI's branch (f29ce36d, DI-78); close on clean merge.
   - OA 538 priced (MA rev 277): N-b MIU side ~70 flops, name channel keyed
     by (rob_tag, rs_idx), fill waits in MQ; a nameless load loses the hit
