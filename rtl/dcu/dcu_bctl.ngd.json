@@ -38,10 +38,10 @@
       "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
     },
     "hit_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+      "arrival": 2.0,
+      "by": "DI, pending MA's confirmation in DI-77",
+      "date": "2026-11-29",
+      "why": "dcu_btag's hit, an OR of two flops (TI-628; its required 2.0); hit to flops measured 16.8 here, 18.8 with it."
     },
     "way_cc04h": {
       "arrival": 0.0,
