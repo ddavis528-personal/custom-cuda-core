@@ -36,13 +36,28 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+0. GATING (bundle, one gate): increment B (DI-70) + DI-25 fill tag RMW
+   (DI-72..74: split take as MA ruled rev 240; mc = bctl wf_en, mw = gfd_q,
+   btag mwe <= mg && mw; mc budgets 20 set by MA rev 241; hp rotates at W,
+   wf hold-skip (CG-3); bctl flop-flop 24.5, CG 108/108.3; run-rtl 46/46;
+   controls mc_mark (flood), narrow, rmwrbw) + DI-76 model fix (a store
+   waiting on a reserved dirty victim stays ahead of later requests to its
+   line; reachable today per MI-57; control dcu-st-rsv-noorder). The first
+   increment B gate (f9253fbc) was killed by a container restart; restarted
+   bundled. Backups: gate-scratch/DI-m34, gate-scratch/DI-m34-di25.
+   Notes: scratchpad/ma234-ruling.md. MA-36 (2) closed on DI-75 (CE one
+   answer, MIU corrects in R2; UE two answers). MA-38 waits on MI (2), AR (3).
+   TI-614/TI-615: adopt ccv_common_array_cg in dcu_btag once TI lands it
+   (DCGE floor 75% at fanout 1 to 50% at 8+).
 1. MA-34 RTL GATED AND PUSHED (69659b33, SCOPED PASS 24/28): per-bank
    dcu_mshr, g_mpick in dcu_fill (DI-67), H+6 (DI-66), budgets. DI-68 (DI
    rev 107) told MA. Merged MA's branch (27e67d25): DI-63 p1 fix 669cfdde
    and MA-35 two-field fold (f4952819; its sim/dcu edits reviewed: correct,
    one fold function at the run's sets). DI-63 verified (needs
    CCV_MIU_IMPL=model: vadd4 75 drops / rope 210, 0 CHECKs; control 150) and
-   answered with MA-35 in DI-69 (rev 108, notice sent). Merge gating.
+   answered with MA-35 in DI-69 (rev 108, notice sent); merge pushed
+   05185259. 11-28 sweep merged 8 branches (sweep-merge.sh), gating;
+   that answers OA 508.
    Next gate (bundle): increment B, DI-25 btag fill write, rarb/rslot
    growth, bdat wdata select, TI-537 if landed. Later: lone-bank backlog
    report (dcu_mpick_pass, wait cycles, gtw and cm128) with the dcu_fill gtw
@@ -61,7 +76,8 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    134's TB read class (1000 cycles, 1 line per 8) for MA's fill sizing.
 7. Gaps vs spec: probes (no MLC probe traffic), CE injection on DCU side,
    MA-25 vectors unwired.
-8. Merges: criss-cross history; ort can hang (timeout 60), resolve refuses
+8. Merges: use tools/sweep-merge.sh <theirs> <msg> (TI-605). Older:
+   criss-cross history; ort can hang (timeout 60), resolve refuses
    >8 bases: then read-tree -m -u <newest base> HEAD <theirs>, merge-index,
    commit-tree with both parents. Session home installed; --check in sweep.
 
@@ -73,6 +89,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Conventions 20, DI 108, MI 76, MA 232, AR 426, OA 506, TI 594, OI 427, DA 136,
-RA 159, RI 93, IS 201, CP 160 (sweep 2026-11-27). DI tab last row DI-69 (row id .130369).
+Conventions 20, DI 115, MI 80, MA 248, AR 437, OA 518, TI 611, OI 439, DA 136,
+RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-76 (row id .145858).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
