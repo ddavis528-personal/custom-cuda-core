@@ -38,9 +38,13 @@
 // --control wake checks the wake WL + 1 cycles before each valid;
 // --control stall2 shows the module each stall a cycle late, so two rows
 // follow it; --control credlate returns every demotion credit a cycle
-// later than channel.h's receiver, and the full-rate check must miss.
+// later than channel.h's receiver, credlate2 two cycles later.
 // Full rate (RA-160): one demotion, R idle, no stall, credits at channel.h's
-// default timing: its 17 rows go one a cycle at CCV_CREDIT_DEPTH.
+// default timing: its 17 rows go one a cycle. The sender is COMB (RA-163,
+// AR 429), full rate at CCV_CREDIT_DEPTH and at one less, the tight depth
+// (built with -DMIG_CD=3 and the RTL's CD 3: cg-build.sh rcu_mig_cd3).
+// Its controls: credlate2 at CCV_CREDIT_DEPTH (credlate passes there, on
+// COMB's one credit of slack) and credlate at the tight depth.
 //===----------------------------------------------------------------------===//
 #include "Vrcu_mig.h"
 #include "verilated.h"
@@ -64,7 +68,12 @@
 
 namespace {
 
-constexpr unsigned kQ = ccv::kTier1Warps, kCD = ccv::kCreditDepth, kNG = ccv::kGprs,
+#ifdef MIG_CD
+constexpr unsigned kCD = MIG_CD;   // the tight-depth build (header)
+#else
+constexpr unsigned kCD = ccv::kCreditDepth;
+#endif
+constexpr unsigned kQ = ccv::kTier1Warps, kNG = ccv::kGprs,
                    kNP = ccv::kPreds, kWL = ccv::kWakeLat, kWR = ccv::prov::kWPhysReg,
                    kWP = ccv::prov::kWPhysPred, kNW = ccv::kTier1Warps + ccv::kParkedWarps;
 constexpr unsigned kZR = ccv::prov::kPhysZero, kZP = ccv::prov::kPredZero;
@@ -119,6 +128,8 @@ struct Mig {
 
 struct RSlot {
   bool v = false, r2 = false, rw = false;
+  unsigned opc = 0;   // the op sent for it (rOp), its lead a cycle ahead
+  bool mrg = false;   // merge_en, and lead_merge_used equal to it
 };
 
 struct Samp {   // one cycle's outputs
@@ -129,7 +140,7 @@ struct Samp {   // one cycle's outputs
   std::array<uint32_t, kNP> gdat{};
 };
 
-enum class Ctl { none, rlie, cred, wake, stall2, credlate };
+enum class Ctl { none, rlie, cred, wake, stall2, credlate, credlate2 };
 
 struct Cfg {
   double pnew = 0.3, psend = 0.6, pr = 0.5, pr2 = 0.6, prw = 0.6, pstall = 0.1, pkill = 0.004;
@@ -158,7 +169,7 @@ struct Bench {
   std::array<bool, kNW> warp_live{}, sticky{};
   std::deque<int> mapq, cmdq, pcaq;
   std::array<uint64_t, 4096> ready{};   // per mig: its map/command may go from here
-  unsigned mcred = kQ, ccred = kQ, pcred = kCD, ocred = kCD;
+  unsigned mcred = kQ, ccred = kQ, pcred = ccv::kCreditDepth, ocred = kCD;
   int mout = 0, cout = 0, pout = 0;     // sent, not yet credited
   int mpay = -1, cpay = -1, ppay = -1;  // a payload due this cycle
   bool mnow = false, cnow = false, pnow = false;   // a valid this cycle
@@ -330,19 +341,27 @@ struct Bench {
     rst_q = rst;
     const Samp &p1 = hs[(t + 7) % 8], &p2 = hs[(t + 6) % 8];
     // The R slot: the lead for t+1, the decode of t's op.
-    rs[(t + 1) % 8] = rst ? RSlot{} : gen_r(t + 1);
+    // The R op as an opcode and merge_en the model's decode makes its R2 and
+    // RW use (test/rcu/dec_tb.h); rlie sends one that uses neither. Chosen
+    // with the slot, since its lead (opcode, merge) goes a cycle ahead.
+    {
+      RSlot n = rst ? RSlot{} : gen_r(t + 1);
+      const bool lie = ctl == Ctl::rlie;
+      RSlot pick = n;
+      if (lie) pick = RSlot{true, false, false};
+      else if (!n.v) pick = RSlot{cfg.junk && coin(0.5), coin(0.5), coin(0.5)};
+      rOp(pick, n.opc, n.mrg);
+      if (!n.v && !cfg.junk) n.opc = 0, n.mrg = false;
+      rs[(t + 1) % 8] = n;
+    }
     const RSlot &rc = rs[t % 8], &rn = rs[(t + 1) % 8];
     dut->riv_cr01h = rn.v;
-    const bool lie = ctl == Ctl::rlie;
-    // The R op as an opcode and merge_en the model's decode makes its R2 and
-    // RW use (test/rcu/dec_tb.h); rlie sends one that uses neither.
-    unsigned ropc;
-    bool rmrg;
-    rOp(lie ? RSlot{true, false, false} : rc.v ? rc : RSlot{cfg.junk && coin(0.5), coin(0.5), coin(0.5)},
-        ropc, rmrg);
-    if (!rc.v && !cfg.junk) ropc = 0, rmrg = false;
-    dut->rcls_cr02h = uint32_t(clspack::clsWord(ropc, 0, false));   // rcu_isd's (RA-43, RI-25)
-    dut->rmrg_cr02h = rmrg;
+    dut->rlop_cr01h = rn.opc;          // the lead, beside the valid
+    dut->rldrw_cr01h = 0;
+    dut->rlpwe_cr01h = 0;
+    dut->rldst_cr01h = 0;
+    dut->rlmrg_cr01h = rn.mrg;
+    dut->rcls_cr02h = uint32_t(clspack::clsWord(rc.opc, 0, false));   // rcu_isd's (RA-43, RI-25)
 
     // A kill: kill_v_q in K (ccv_rcu's kill detector flops the valid of
     // K-1; RA rev 127), the mask in K+1 (the detector's mask flop, AR 338).
@@ -721,7 +740,7 @@ struct Bench {
     chk("quiet at the end", hs[(t + 7) % 8].quiet, 1);
     chk("map credits at the end", mcred, kQ);
     chk("command credits at the end", ccred, kQ);
-    chk("PCA credits at the end", pcred, kCD);
+    chk("PCA credits at the end", pcred, ccv::kCreditDepth);
     chk("receiver credits at the end", ocred + unsigned(ocr_due.size()), ctl == Ctl::cred ? kCD - 1 : kCD);
   }
   void reset() {
@@ -818,8 +837,9 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl, const char *cname
     // as channel.h's default does (valid at t, payload at t+1, credit at
     // t+2), a demotion's rows go one a cycle. --control credlate returns
     // each credit a cycle later, as one more flop in series on the credit
-    // path would (the REG form at this depth), and must open a gap.
-    const uint64_t gap = fullrate_gap(ctl, ctl == Ctl::credlate ? 3 : 2);
+    // path would, credlate2 two cycles later; each must open a gap at its
+    // depth (header).
+    const uint64_t gap = fullrate_gap(ctl, ctl == Ctl::credlate ? 3 : ctl == Ctl::credlate2 ? 4 : 2);
     std::printf("mig full rate: demotion rows' largest gap %lld cycle(s) at depth %u: %s\n",
                 (long long)gap, kCD, gap == 1 ? "met" : "MISSED");
     fails += gap != 1;
@@ -871,6 +891,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(cname, "wake")) ctl = Ctl::wake;
       else if (!std::strcmp(cname, "stall2")) ctl = Ctl::stall2;
       else if (!std::strcmp(cname, "credlate")) ctl = Ctl::credlate;
+      else if (!std::strcmp(cname, "credlate2")) ctl = Ctl::credlate2;
       else {
         std::fprintf(stderr, "mig: unknown control %s\n", cname);
         return 2;

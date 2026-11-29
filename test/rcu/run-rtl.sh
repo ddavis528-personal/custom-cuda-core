@@ -149,12 +149,17 @@ for c in drop1 drop2; do
 done
 bench rcu_mig test/rcu/cg-build.sh rcu_mig "$B/rcu_mig" -- "$B/rcu_mig/tb"
 grep -h "^mig M5\|^mig full rate" "$B/rcu_mig.log" 2>/dev/null | sed 's/^/    /'
-for c in rlie cred wake stall2 credlate; do
-  if [ -x "$B/rcu_mig/tb" ] && ! "$B/rcu_mig/tb" --control "$c" >"$B/rcu_mig.$c.log" 2>&1 &&
-     grep -q "control $c .* [1-9][0-9]* mismatches: FAIL$" "$B/rcu_mig.$c.log"; then
-    say "rcu_mig control $c" "caught"
+# The tight depth, one less than CCV_CREDIT_DEPTH (RA-163): COMB is full rate
+# there too; credlate is its control, credlate2 CCV_CREDIT_DEPTH's.
+bench rcu_mig_cd3 test/rcu/cg-build.sh rcu_mig_cd3 "$B/rcu_mig_cd3" -- "$B/rcu_mig_cd3/tb"
+grep -h "^mig M5\|^mig full rate" "$B/rcu_mig_cd3.log" 2>/dev/null | sed 's/^/    /'
+for uc in rcu_mig:rlie rcu_mig:cred rcu_mig:wake rcu_mig:stall2 rcu_mig:credlate2 rcu_mig_cd3:credlate; do
+  u=${uc%%:*} c=${uc#*:}
+  if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" >"$B/$u.$c.log" 2>&1 &&
+     grep -q "control $c .* [1-9][0-9]* mismatches: FAIL$" "$B/$u.$c.log"; then
+    say "$u control $c" "caught"
   else
-    say "rcu_mig control $c" "NOT CAUGHT ($B/rcu_mig.$c.log)"; fail=1
+    say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
   fi
 done
 for m in lanes mem; do
