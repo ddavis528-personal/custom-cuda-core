@@ -36,6 +36,14 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+0. TI-628 retime DONE, ungated (66f8cf97, DI-77 rev 116, TI+MA notified):
+   dcu_btag rdata within 25 with TI's scan mux (hit split in halves, st/dty
+   select after the flops, RMW merge one AND-OR); budgets hit 2.0, st/dty
+   3.5, bctl/mshr hit arrival 2.0, pending MA in DI-77. When TI's d4bde3e8
+   (now only on gate-scratch/TI-a3) lands on a working branch: merge it at
+   once, remove the two dcu_btag entries from rtl/ngd-ratchet.json's macro
+   section, then gate the bundle. Measurement worktrees: scratchpad/t628
+   (my HEAD + TI-a3), scratchpad/t628b.
 0. PUSHED ef04cbfb (SCOPED PASS 24/28): increment B (DI-70), DI-25 fill
    tag RMW split take (mc = bctl wf_en, mw = gfd_q; budgets mc 20 by MA rev
    241; hp rotates at W, wf hold-skip for CG-3), DI-76 model fix (control
@@ -93,6 +101,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Conventions 20, DI 115, MI 80, MA 261, AR 437, OA 518, TI 620, OI 439, DA 136,
-RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-76 (row id .145858).
+Conventions 20, DI 116, MI 80, MA 261, AR 437, OA 518, TI 624, OI 439, DA 136,
+RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-77 (row id .148635).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
