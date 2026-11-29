@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | priced (MA rev 256): OOE's window binds; Daniel to decide the target (AR 440) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | sized (OA 543): N-b about 12-14 B/cycle, nothing reaches 16; MIU records unpriced (AR 445); Daniel to decide |
 
 ## Entries
 
@@ -1820,6 +1820,39 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   (MA's cost, OA 528: about 60 flops, a safe-sent bit an MQ entry and a
   third kind on ccv_miu_ooe_cmpl_hint, a schema row only once Daniel
   picks it). RS_RCU and the registers still scale with it.
+- **OA's sizing (OA 543, put to Daniel; model at latency 1000, as
+  stream / w16 / w32 B/cycle; flops estimated, not synthesised; S1
+  moves 0.13% or less at every point):** shipped 1.8.
+  - (A) ROB, RS_RCU and RS_MIU 128, PHYS 320: 10.0 / 10.1 / 10.1. OOE
+    grows from about 59k to 315k flops, and the register file about
+    +131k over the built 192 (RA-166). Names bind.
+  - (B) N-b, A plus late name allocation (tag form, capped):
+    12.3 / 13.0 / 13.7 (OA 537's 13.67). OOE adds about 1.1k flops
+    plus 1.2-1.9k comparators. MIU adds about 70 flops and a new
+    channel, ccv_ooe_miu_name (MA rev 277). RCU adds nothing (RA-170).
+    Three ratcheted paths gain +1 NGD (rename's RAT write, the RS
+    insert and the checkpoint restore); that cap rise is Daniel's.
+    OA recommends B.
+  - (C) B plus RS_RCU 192: 12.3 / 13.6 / 13.6. Not yet priced (OI).
+  - (D) N-a, A with a larger register file:
+    - PHYS 448 gives 12.5 / 13.8 / 14.1;
+    - PHYS 512 gives 14.3 / 13.8 / 14.1.
+    Their +137k and +205k flops are over 320 names; over the built 192
+    they are about +268k and +336k. RF read-out is at 12-12.5 NGD
+    against 11.
+  - Early retire (`load_retire_at_accept`) buys nothing at ROB 128. OA
+    recommends dropping it, which also drops TI-629's provisional safe
+    bit and about 80 MIU flops.
+  - Nothing reaches 16. Over 12 B/cycle, lines in flight stop at 127 to
+    128, held by something other than credits, RS_MIU or ROB; OI is
+    looking for it.
+- **Missing from every option (AR 445):** MIU's records. The param is
+  still 8, which gives 1.0 B/cycle. 12-13.7 B/cycle needs about 96-105
+  records and 16 needs about 125, one record per line in flight.
+  MA's option 3 (min 40) caps the stream at about 5 B/cycle, so A, B and
+  D need option 1 (about 32k flops) or option 2 (about 3x the queue
+  area) on top of their own cost. MA prices it at the count the runs
+  used. If that count was 128, it may be the 128-line bind (OI checks).
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).

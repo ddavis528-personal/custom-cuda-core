@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 444 .722764 (tab rev 449).
-  - **The next AR row inserts after .722764**, labelled AR 445.
+  - Latest row: AR 445 .724039 (tab rev 450).
+  - **The next AR row inserts after .724039**, labelled AR 446.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 449, TI 644, OA 536, OI 467, IS 201,
+- **Bookmarks** (revs read through): AR 450, TI 644, OA 543, OI 467, IS 201,
   RA 168, RI 106, CP 160, MA 272, DA 136, Conventions 20, MI 89, DI 116
   (full sweep read 11-29; TI 634-641 and RI 106 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -135,6 +135,14 @@ Credit rules (TI-49):
   merge everything (TI's tip once MI/DI are green and it carries
   miu_rec), regen, CCV_JOBS=2 full gate, push on PASS. Check-ins
   cancelled after TI-648. session-home --check matched (rc 0).
+- **AR 445 .724039 (rev 450; OA, MA, OI rung): OA 543 (PF-55).** OA sized
+  and put PF-55 to Daniel; recommends N-b (12.3/13.0/13.7 B/cycle, OOE
+  about +1.1k flops on top of A's ROB 128: OOE about +256k, RF +131k).
+  AR 445: MIU records (param 8) are priced in no option; about 100 are
+  needed (MA option 1 or 2), and 128 records may be OA's 128-line bind.
+  Four arithmetic corrections. PF-55 updated in perf-register (local
+  commit, goes with the sweep push). OWED BY AR: give Daniel PF-55's
+  summary (done in chat 11-29); fold MA's records price in when it lands.
 - **AR 443 .721086 (rev 448; RI, TI rung): TI-638.** Want arrival 8 failed
   (cr_src_lead 12.7, cr_src_rcu_mig 12.0), stays 7; per-instance exception
   refused; RI to bring rcu_mig's cone to 7, else REG 4+2N. RI-78 (rev 106):
