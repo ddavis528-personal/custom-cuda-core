@@ -361,7 +361,7 @@ Sweep 11-20 (Friday): nothing for RA; TI-499 answered RA 157 (roster union on ti
 TI work). Merged 183cc441 (68), 3868632d (98), 58815650 (2), c22116ce (9), miu-dcu-spec (6), 5e4d6c70 (7, resolve).
 NOT merged: 80102643 (7 bases, ort timed out at 15 min). Pings: all 11 ponged ok (AR OA IS TI OI CP RI MA RH MI DI).
 Merge script: scratchpad sweep-merge.sh (fewest bases first; ort at 1 base, resolve at 2-6, skip over 6).
-Bookmarks: OA 518, RA 168, RI 101, TI 610, AR 437, DA 136, OI 439, Conventions 20, CP 160, IS 201, MA 233, MI 77, DI 108.
+Bookmarks: OA 537, RA 170, RI 106, TI 634, AR 447, DA 136, OI 469, Conventions 20, CP 160, IS 201, MA 274, MI 90, DI 116.
 RA 158 (11-23): OA 469 / AR 406 (3) misrouted RAU's pc_kept to RA; RAU is TI's stub. OA 472, AR 407-408, TI-526 agree;
 closed. Sweep 11-23: nothing for RA. Watch AR 410 / TI-531: CCV_P_TIMEOUT_MEMOP derived, slow memory regions end at
 1 MiB, perf-register cycles move above 0xC0000 (AR re-baselines). Merged 183cc441 (173, carried OI's 57eff422),
@@ -389,6 +389,10 @@ RA 168 (re TI-633): 13 grant withdrawn (fits neither file). COMB needs rcu_mig w
 AR 442 GRANTED COMB for rcu_pca_mig: no_flop 10 (link_n 0, PCA credit from a flop, ccv_links holds it), cr_src want 7->8 if check-ngd passes everywhere. RI-76: want cone measures 7.8, COMB holds, no RTL change. TI moves credit_form in RI's landing change (RI-77: merge d5fcc6c6 from gate-scratch/RI). On landing: update Migration tab r2_busy (lead hold) + COMB.
 Sweep 11-29: nothing for RA to answer (AR 442, RI-76, TI-632/634, RI-77 FYI; TI-615/628 DCGE floor for macros, no RCU macro). Merged (all 9 bases, hand-built, signed): c22116ce (15, ort), 888218a3 (58, carried 183cc441 + infra), 3868632d (155), 57eff422 (37), 80102643 (30), 9eb50716 (30), miu-dcu-spec (33), 58815650 (31; test/miu/cg-units.json theirs = superset), 5e4d6c70 (32; rtl/cg-waivers.json union: DI's dcu_btag split + TI's ccv_common_cr_cnt).
 hand-classify.sh fix: a file theirs never had (git log B -- p empty) is OURS, not BOTH.
+RA 169 (re TI-638): cr_src want arrival stays 7 (8 failed AR's every-unit condition); rcu_mig want cone must be <=7.0: precompute terms as flops, else REG fallback with M5 re-measured.
+RI-78: want cone 6.9 NGD (flop copies + row-bit shadows); COMB settled, M5 met at 68 cycles, full rate at depths 4 and 3. Update Migration tab when ri-crmod-full lands.
+RA 170 (re OA 537 (2), N-b estimate): name via MIU phys_dst lead = RCU change 0; direct OOE->RCU ~70 flops, +2 NGD; 9-bit names needed at 320; GPR copy also needs fill-time name (OI's); dependents need nothing from RCU. PF-55 with OA (N-a vs N-b to Daniel).
+Sweep 11-29 gate: first full gate OOM-killed in check-cg (python3 5.6 GB, 4 jobs, 15 GB container; 11-26 too). Rerun with CCV_JOBS=3 passed, pushed 9b395a29. Use CCV_JOBS=3 for full gates; raise to TI if it OOMs again.
 commit-tree does not sign by itself: always pass -S (the stop hook flags unsigned commits).
 RA 164 (re OI-234, gtw32 hang): RAU place deadlock at 32/32 (4 slots + 28 places): RAU takes a PCA place at
 drained (kernel.cpp:6093), never reserves at demote; swap A->B cycles. rcu_map timeout = consequence (OI to confirm
