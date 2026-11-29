@@ -35,7 +35,7 @@ std::string Config::apply(const std::string &spec) {
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
       {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
-      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
+      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
@@ -132,6 +132,7 @@ std::string Config::check() const {
   if (slots > ccv::kTier1Warps || slots == 0) return "slots must be 1..CCV_TIER1_WARPS";
   if (ckpts > (1u << ccv::prov::kWCkptId)) return "ckpts exceeds checkpoint_id";
   if (issue_width == 0 || rename_width == 0 || retire_per_rob == 0) return "a zero width";
+  if (load_retire_at_accept && memop_rcu_done) return "OA 527: load_retire_at_accept needs memop_rcu_done off";
   if (lat_lane_byp > lat_lane) return "CCV_LAT_LANE_BYP exceeds CCV_LAT_LANE";
   if ((fl_buf || fl_direct) && (fl_banks == 0 || phys_regs % fl_banks || pred_regs % fl_banks))
     return "fl_banks must divide phys_regs and pred_regs";
@@ -193,6 +194,7 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
   slot_of_.fill(-1);
   n_ = cfg_.rs_rcu + cfg_.rs_miu;
   rs_.resize(n_);
+  lra_rob_.assign(n_, RobEntry());
   ready_q_.assign(n_, 0);
   req_q_.assign(n_, 0);
   req_gnt_q_.assign(n_, 0);
@@ -255,6 +257,62 @@ Core::RobEntry *Core::byTag(unsigned tag, unsigned *slot) {
   if (s >= slot_.size() || i >= cfg_.rob_depth || !slot_[s].rob[i].valid) return nullptr;
   if (slot) *slot = s;
   return &slot_[s].rob[i];
+}
+
+Core::RobEntry *Core::cmplRob(unsigned tag, unsigned rs_idx, unsigned *slot, bool *lra) {
+  *lra = false;
+  if (cfg_.load_retire_at_accept && rs_idx < n_ && rs_[rs_idx].valid && rs_[rs_idx].lra &&
+      lra_rob_[rs_idx].lra_tag == tag) {
+    *lra = true;
+    if (slot) *slot = rs_[rs_idx].slot;
+    return &lra_rob_[rs_idx];
+  }
+  return byTag(tag, slot);
+}
+
+/// OA 527: a plain load at its warp's head, accepted by MIU with no fault
+/// (lra_accept_lag after its send), its data not yet in.
+bool Core::lraOk(const Slot &s, const RobEntry &r) const {
+  (void)s;
+  return cfg_.load_retire_at_accept && r.valid && !r.complete && !r.squashed && !r.fault && r.is_load &&
+         !r.atomic && !r.copy && r.rs_copy == kNoEntry && r.rs_a2 == kNoEntry && r.rs_a3 == kNoEntry &&
+         r.rs_main != kNoEntry && rs_[r.rs_main].valid && rs_[r.rs_main].issued && !r.u.pred_we &&
+         !r.u.attr.pair_first && !r.u.attr.pair_second && r.ptmp_t == kNoEntry && r.ptmp_n == kNoEntry &&
+         r.at_miu && !r.miu_done && now_ >= r.miu_at + cfg_.lra_accept_lag && r.rcu_dones_owed == 0;
+}
+
+bool Core::lraPending(unsigned slot, unsigned p) const {
+  for (unsigned e = 0; e != n_; ++e) {
+    const RsEntry &x = rs_[e];
+    if (x.valid && x.lra && x.slot == slot && lra_rob_[e].alloc_gpr &&
+        (lra_rob_[e].pnew == p || (cfg_.sectioned && nameRow(lra_rob_[e].pnew) == nameRow(p) &&
+                                   (sectionsOf(lra_rob_[e].pnew) & sectionsOf(p)))))
+      return true;
+  }
+  return false;
+}
+
+/// OA 527: a retired-at-acceptance load's data is in and its RS entry
+/// confirmed: free the entry, then the frees its fill held.
+void Core::lraDone(unsigned e) {
+  const unsigned slot = rs_[e].slot;
+  // The fill writes the load's name: still its own, not reallocated (V-01).
+  if (lra_rob_[e].alloc_gpr) {
+    const unsigned p = lra_rob_[e].pnew;
+    bool again = !cfg_.sectioned && gfree_.has(p);
+    for (const Slot &x : slot_)
+      for (const RobEntry &r : x.rob)
+        again = again || (r.valid && r.alloc_gpr && r.pnew == p);
+    if (again) err("V-01: p%u, a load's that retired at acceptance, was freed before its fill (OA 527)", p);
+  }
+  rsFree(e);
+  rs_[e].lra = false;
+  lra_rob_[e] = RobEntry();
+  --slot_[slot].lra_out;
+  count("lra.fill");
+  std::vector<std::pair<unsigned, unsigned>> d;
+  d.swap(lra_defer_);
+  for (const auto &f : d) freeGpr(f.first, f.second);   // a still-pending one defers again
 }
 
 // ---- inputs ---------------------------------------------------------------------------
@@ -420,6 +478,9 @@ void Core::cycle(uint64_t now) {
   for (const auto &h : hints_) {
     const unsigned tag = h.first;
     RobEntry *r = byTag(tag, nullptr);
+    if (cfg_.load_retire_at_accept)   // OA 527: a retired load's, by its RS entry
+      for (unsigned e = 0; e != n_; ++e)
+        if (rs_[e].valid && rs_[e].lra && lra_rob_[e].lra_tag == tag) r = &lra_rob_[e];
     if (h.second) {
       // OA 410: a no-hit names an outstanding global load; a refill hint
       // for the same load wins, and the no-hit is dropped.
@@ -637,7 +698,7 @@ bool Core::busy() const {
       !held_memops_.empty())
     return true;
   for (const Slot &s : slot_) {
-    if (s.count) return true;
+    if (s.count || s.lra_out) return true;
     for (const RobEntry &r : s.rob) if (r.valid) return true;
   }
   return false;
@@ -1005,7 +1066,7 @@ unsigned Core::resOf(const RobEntry &r, bool copy_half, bool widen) const {
 
 unsigned Core::resEntry(unsigned e, bool widen) const {
   const RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   if (!x.atom) return resOf(r, x.copy, widen);
   // An atomic's steps: A1 and A3 the MIU pipes of their data, T and N; A2
   // the lane sections of T, N and its operands.
@@ -1034,6 +1095,13 @@ unsigned Core::allocPred(unsigned slot, unsigned arch) {
 
 void Core::freeGpr(unsigned slot, unsigned p) {
   if (isZeroName(p)) return;                // never freed (A-64)
+  // OA 527: a name whose load retired at acceptance is written at its fill;
+  // a retiring overwrite's free of it waits for that.
+  if (cfg_.load_retire_at_accept && !cfg_.inject_lra_free_early && lraPending(slot, p)) {
+    lra_defer_.push_back({slot, p});
+    count("lra.free_deferred");
+    return;
+  }
   if (cfg_.sectioned) {
     // A slice frees its sections; its row returns to the pool when its last
     // live section frees (OI-29).
@@ -1135,8 +1203,8 @@ void Core::rsFree(unsigned e) {
   for (unsigned j = 0; j != n_; ++j) cell(e, j) = 0;
   for (auto &p : gprod_) for (unsigned &q : p) if (q == e) q = kNoEntry;
   for (auto &p : pprod_) for (unsigned &q : p) if (q == e) q = kNoEntry;
-  RobEntry &r = slot_[x.slot].rob[x.rob];
-  roblog_.rsf.push_back(tagOf(x.slot, x.rob));
+  RobEntry &r = robOf(x);
+  roblog_.rsf.push_back(x.lra ? r.lra_tag : tagOf(x.slot, x.rob));
   if (r.rs_main == e) r.rs_main = kNoEntry;
   if (r.rs_copy == e) r.rs_copy = kNoEntry;
   if (r.rs_a2 == e) r.rs_a2 = kNoEntry;
@@ -1164,7 +1232,7 @@ void Core::dep(unsigned e, unsigned preg, bool pred, int group) {
     if (j == kNoEntry || !rs_[j].valid) continue;
     if (j == e) { err("V-10: entry %u depends on itself", e); continue; }
     const RsEntry &p = rs_[j];
-    const RobEntry &pr = slot_[p.slot].rob[p.rob];
+    const RobEntry &pr = robOf(p);
     const unsigned unit = pr.u.attr.lat_class;
     uint8_t off = kLateOff;
     // Only a fixed-latency, non-cross-lane producer bypasses (A-59): never a
@@ -1225,7 +1293,7 @@ bool Core::cellOk(unsigned i, unsigned j) const {
 unsigned Core::cellCode(unsigned i, unsigned j) const {
   const uint8_t w = woff_[size_t(i) * n_ + j];
   if (w == kLateOff) return kLateLine;
-  const unsigned unit = slot_[rs_[j].slot].rob[rs_[j].rob].u.attr.lat_class;
+  const unsigned unit = robOf(rs_[j]).u.attr.lat_class;
   const unsigned pen = w - cfg_.fastOf(unit);
   for (unsigned k = 0; k != pens_.size(); ++k)
     if (pens_[k] == pen) return k;
@@ -1236,7 +1304,7 @@ bool Core::wakeLine(unsigned j, unsigned k) const {
   const RsEntry &p = rs_[j];
   if (k == kLateLine) return p.late;
   if (k >= pens_.size() || !p.issued) return false;
-  const unsigned unit = slot_[p.slot].rob[p.rob].u.attr.lat_class;
+  const unsigned unit = robOf(p).u.attr.lat_class;
   const unsigned f = unit < Config::kUnits ? cfg_.fastOf(unit) : 0;
   return f && now_ + skew_ >= p.issue_at + f + pens_[k];
 }
@@ -1274,13 +1342,13 @@ bool Core::rowReadyAt(unsigned i, uint64_t t) const {
 
 unsigned Core::issueRow(unsigned e) const {
   const RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   return r.atomic && e == r.rs_a2 ? 2u : 0u;
 }
 
 bool Core::rowHeld(unsigned e) const {
   const RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   // Only an issue that owes a done: an RCU op (not a copy), an atomic's A2,
   // a memop's RCU done under memop_rcu_done.
   const bool owes = !x.copy && (x.cls == RsCls::kRcu || cfg_.memop_rcu_done || (r.atomic && e == r.rs_a2));
@@ -1411,7 +1479,7 @@ bool Core::lineAt(unsigned j, unsigned k, uint64_t t) const {
   const RsEntry &p = rs_[j];
   if (k == kLateLine) return p.late || (p.issued && !p.on_completion && t + skew_ >= p.late_at);
   if (k >= pens_.size() || !p.issued) return false;
-  const unsigned unit = slot_[p.slot].rob[p.rob].u.attr.lat_class;
+  const unsigned unit = robOf(p).u.attr.lat_class;
   const unsigned f = unit < Config::kUnits ? cfg_.fastOf(unit) : 0;
   return f && t + skew_ >= p.issue_at + f + pens_[k];
 }
@@ -1468,7 +1536,7 @@ bool Core::rowConfirmed(unsigned i) const {
 
 std::pair<uint8_t, uint8_t> Core::wakeKindClass(unsigned e) const {
   const RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   const SchedAttr &a = r.u.attr;
   if (x.copy) return {kWakeCopy, uint8_t(a.lat_class)};
   if (x.atom == 2) return {kWakeTimed, uint8_t(kLatClsLane)};
@@ -1480,7 +1548,7 @@ std::pair<uint8_t, uint8_t> Core::wakeKindClass(unsigned e) const {
 
 void Core::setWakes(unsigned e) {
   RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   const SchedAttr &a = r.u.attr;
   x.late = false;
   x.spec = x.on_completion = false;
@@ -1530,7 +1598,7 @@ void Core::emitWakeups() {
       uint8_t &k = cok_[size_t(i) * n_ + j];
       const bool ok = cellOk(i, j);
       if (ok && !k)
-        ev("wakeup", slot_[rs_[i].slot].warp, i, j, slot_[rs_[i].slot].rob[rs_[i].rob].u.tid);
+        ev("wakeup", slot_[rs_[i].slot].warp, i, j, robOf(rs_[i]).u.tid);
       k = ok;
     }
   }
@@ -1604,7 +1672,7 @@ bool Core::cancelHop() {
         err("OI-58: a replay reached RS entry %u issued %llu cycles ago, past ooe_wake's age saturation (%u)", i,
             (unsigned long long)(now_ - y.issue_at), kWakeAgeMax);
       // Issued on a wake that has been withdrawn: back to Waiting.
-      RobEntry &r = slot_[y.slot].rob[y.rob];
+      RobEntry &r = robOf(y);
       if (y.cls == RsCls::kMiu || y.copy) {
         err("V-17: memop entry %u was issued on an unconfirmed source", i);
         continue;
@@ -1689,8 +1757,9 @@ void Core::confirmPass() {
   free_prompt_ = true;   // a confirmation's free: from flops in the RTL (TI-19)
   for (unsigned e : order)
     if (rs_[e].valid && rs_[e].confirmed &&
-        !(rs_[e].atom && !slot_[rs_[e].slot].rob[rs_[e].rob].atom_final)) {   // held across passes
+        !(rs_[e].atom && !robOf(rs_[e]).atom_final)) {   // held across passes
       const unsigned slot = rs_[e].slot, rob = rs_[e].rob;
+      if (rs_[e].lra) { lraDone(e); continue; }   // OA 527: retired already
       rsFree(e);
       complete(slot, rob);
     }
@@ -1878,7 +1947,8 @@ void Core::takeCompletions() {
   cs_next_.clear();
   auto part = [&](const Cmpl &c, unsigned parts, unsigned late) {
     unsigned s;
-    RobEntry *r = byTag(c.rob_tag, &s);
+    bool lra = false;
+    RobEntry *r = cmplRob(c.rob_tag, c.rs_idx, &s, &lra);
     if (!r) {
       if (late && !(parts & 1)) { count("cmpl_split.rs_after_retire"); return; }
       err("completion for rob tag %u, which is not in the ROB", c.rob_tag);
@@ -1910,6 +1980,10 @@ void Core::takeCompletions() {
     }
     if (parts & 1) {
       if (c.status == kCmplReplay) err("PF-23: a replay completion for rob tag %u, which is not discarded", c.rob_tag);
+      if (c.status && lra) {
+        err("OA 527: rob tag %u, a load retired at acceptance, faults after it (CRU, fatal: IS-2)", c.rob_tag);
+        return;
+      }
       if (c.status) {
         if (!c.cause) err("a faulting completion for rob tag %u carries no cause (ISA v1.9 section 12.6)", c.rob_tag);
         r->fault = true;
@@ -1946,7 +2020,7 @@ void Core::takeCompletions() {
         if (!cfg_.cmpl_wake_delay) wake(r->rs_main);
       }
     }
-    if (parts & 1) complete(s, idx);
+    if ((parts & 1) && !lra) complete(s, idx);
   };
   for (const auto &d : cs_due_) part(d.first, d.second, 1);
   for (const Cmpl &c : cmpls_) {
@@ -1955,10 +2029,14 @@ void Core::takeCompletions() {
     unsigned later = 0;
     if (cfg_.cmpl_split) {
       unsigned s;
-      const RobEntry *r = byTag(c.rob_tag, &s);
+      bool lra = false;
+      const RobEntry *r = cmplRob(c.rob_tag, c.rs_idx, &s, &lra);
       if (r && !r->atomic) {
         const bool hit = r->rs_main != kNoEntry && rs_[r->rs_main].valid && rs_[r->rs_main].spec;
         later = (cfg_.cmpl_split & 1) | ((cfg_.cmpl_split & (hit ? 2 : 4)) ? 2 : 0);
+        // OA 527: a load retired at acceptance has no ROB part left to act
+        // (its entry is gone), so nothing of it waits behind the RS part.
+        if (lra) later &= ~1u;
       }
     }
     if (later) cs_next_.push_back({c, later});
@@ -1983,7 +2061,7 @@ bool Core::missStalled(unsigned slot) const {
 
 unsigned Core::readsOf(unsigned e) const {
   const RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   const unsigned g = r.u.shape.gpr_reads;
   if (x.copy) return 1;                                   // the old destination
   if (x.atom == 1) return g & 1u;
@@ -1996,7 +2074,7 @@ bool Core::atomIssueOk(unsigned e) const {
   const RsEntry &x = rs_[e];
   if (!x.atom) return true;
   const Slot &s = slot_[x.slot];
-  const RobEntry &r = s.rob[x.rob];
+  const RobEntry &r = robOf(x);
   // A2 and A3 only inside a pass, after its read: a return to Waiting
   // reaches the registered ready a cycle late (OI-51), and the read, a
   // memop, is never replayed to catch a lane op granted on the old bit.
@@ -2008,7 +2086,7 @@ bool Core::atomIssueOk(unsigned e) const {
 
 bool Core::atomFinishing(const RsEntry &x) const {
   if (!x.atom || x.atom == 1) return false;
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   return r.squashed && r.atom_pass;
 }
 
@@ -2822,6 +2900,7 @@ void Core::control() {
       held = held || (r.valid && !(cfg_.inject_drain_early && s.st == WarpState::kDemoting && r.squashed &&
                                    r.is_load && r.at_miu && !r.miu_done));
     held = held || s.walk_held;
+    held = held || s.lra_out;   // OA 527: a retired load's data not in yet
     // The notice and every rewind beat have landed in FET (TI-24 (3)).
     const bool landed = s.notice_sent && !s.rewind_pending && now_ >= s.notice_lands;
     if (held) sl.held |= 1u << si;
@@ -2996,7 +3075,10 @@ void Core::retire() {
     while (n != cfg_.retire_per_rob && s.count && !s.fault_stop) {
       RobEntry &r = s.rob[s.head];
       if (r.complete && now_ < r.ret_at && r.alloc_held) count("retire.alloc_lag_wait");
-      if (!r.complete || now_ < r.ret_at) break;
+      // OA 527: a plain load MIU accepted with no fault retires before its
+      // data; its RS entry and destination wait for the fill.
+      const bool lra_now = lraOk(s, r);
+      if (!lra_now && (!r.complete || now_ < r.ret_at)) break;
       // resolve_lag: a branch retires only once its resolution has acted;
       // under retire_lag 0 it would otherwise retire in its completion's
       // cycle and its squash would be lost.
@@ -3058,6 +3140,15 @@ void Core::retire() {
         act([this, c] { out.commits.push_back(c); });
         r.committed = true;
         roblog_.commit.push_back({si, s.head});
+      }
+      // OA 527: marked only once nothing above stops the retire.
+      if (lra_now) {
+        const unsigned e = r.rs_main;
+        lra_rob_[e] = r;
+        lra_rob_[e].lra_tag = tagOf(si, s.head);
+        rs_[e].lra = true;
+        ++s.lra_out;
+        count("lra.retire");
       }
       const unsigned idx = s.head;
       act([this, si, idx] {
@@ -3429,7 +3520,7 @@ void Core::selectSectioned() {
   const auto pickRes = [&](unsigned e) {
     const unsigned m = rs_[e].res;
     if (!split || !((m >> kR) & 1u) || rs_[e].copy) return m;
-    if (slot_[rs_[e].slot].rob[rs_[e].rob].u.attr.lat_class != kLatClsCollective) return m;
+    if (robOf(rs_[e]).u.attr.lat_class != kLatClsCollective) return m;
     return (m & ~(1u << kR)) | (1u << kRc);
   };
   unsigned busy = 0;
@@ -3463,7 +3554,7 @@ void Core::selectSectioned() {
     // ret_hold 2 (OA's rev 319, sched (b)): the held branch still requests;
     // a win is cancelled after the pick and its resource loses the slot.
     if (retHeld() && !x.copy && cfg_.ret_hold != 2) {   // OA's rev 293
-      const RobEntry &rb = slot_[x.slot].rob[x.rob];
+      const RobEntry &rb = robOf(x);
       if (rb.u.attr.branch && !rb.u.attr.ret && x.cls == RsCls::kRcu) { count("issue.ret_hold"); return false; }
     }
     // The request register (OI-53): past rename, not issued, warp active
@@ -3472,7 +3563,7 @@ void Core::selectSectioned() {
     if (cfg_.req_reg ? !req_q_[e] || req_gnt_q_[e] : x.issued) return false;
     const Slot &s = slot_[x.slot];
     if (!rowReadySel(e)) return false;
-    const RobEntry &r = s.rob[x.rob];
+    const RobEntry &r = robOf(x);
     if (predHold(x.slot, r)) return false;
     if (cfg_.req_reg) {
       if (x.copy) return true;
@@ -3507,7 +3598,7 @@ void Core::selectSectioned() {
     wlog_.sel_valid[e] = x.valid;
     if (!x.valid) continue;
     const Slot &s = slot_[x.slot];
-    const RobEntry &r = s.rob[x.rob];
+    const RobEntry &r = robOf(x);
     // What select used: the request term (the request register under
     // req_reg, else its terms live), the grant register, and the live
     // issued bit and confirmation a memop reads.
@@ -3572,7 +3663,7 @@ void Core::selectSectioned() {
   for (unsigned e : grant) {
     const RsEntry &x = rs_[e];
     if ((x.res & 0x10u) || !(x.res & 0xFu) || x.copy) continue;
-    if (slot_[x.slot].rob[x.rob].alloc_gpr) count("select.lane_elem");
+    if (robOf(x).alloc_gpr) count("select.lane_elem");
     else ctl_lanes = true;
   }
   if (ctl_lanes) count("select.lane_ctl_cycles");
@@ -3625,7 +3716,7 @@ void Core::selectSectioned() {
     r_granted |= (rs_[e].res >> kR) & 1;
     r_grants += (rs_[e].res >> kR) & 1;
     const RsEntry &x = rs_[e];
-    const RobEntry &r = slot_[x.slot].rob[x.rob];
+    const RobEntry &r = robOf(x);
     unsigned port = unsigned(__builtin_ctz(x.res));
     // An injected second memop takes MIU's next slot, its pipes still held.
     if (isExtra(e) && (x.res >> 5)) port = kP0 + 1;
@@ -3682,7 +3773,7 @@ void Core::selectSectioned() {
   for (unsigned e : cand)
     if (!rs_[e].issued) {
       count("ready_not_selected");
-      oev(OoeEv::kReadyNotSelected, slot_[rs_[e].slot].warp, e, 0, slot_[rs_[e].slot].rob[rs_[e].rob].u.tid);
+      oev(OoeEv::kReadyNotSelected, slot_[rs_[e].slot].warp, e, 0, robOf(rs_[e]).u.tid);
     }
   rr_select_ = (rr_select_ + 1) % slot_.size();
 }
@@ -3720,13 +3811,13 @@ void Core::select() {
     if (!x.valid || x.issued || x.copy || x.eligible_at > now_) return false;
     if (rowHeld(e)) { count("issue.row_hold"); return false; }   // OI-90
     if (retHeld() && !x.copy && cfg_.ret_hold != 2) {   // OA's rev 293
-      const RobEntry &rb = slot_[x.slot].rob[x.rob];
+      const RobEntry &rb = robOf(x);
       if (rb.u.attr.branch && !rb.u.attr.ret && x.cls == RsCls::kRcu) { count("issue.ret_hold"); return false; }
     }
     const Slot &s = slot_[x.slot];
     if (s.st != WarpState::kActive && !atomFinishing(x)) return false;
     if (!rowReadySel(e)) return false;
-    const RobEntry &r = s.rob[x.rob];
+    const RobEntry &r = robOf(x);
     if (predHold(x.slot, r)) return false;
     if (!atomIssueOk(e)) return false;
     if (!miu) return true;
@@ -3818,11 +3909,11 @@ void Core::select() {
     // Counterfactual (Memory operations): a memop held only on an
     // unconfirmed source while an MIU slot went unused.
     const unsigned w = slot_[x.slot].warp;
-    const uint64_t tid = slot_[x.slot].rob[x.rob].u.tid;
+    const uint64_t tid = robOf(x).u.tid;
     if (miu && !rowConfirmed(e) && mports != cfg_.memop_width) {
       count("memop.held_unconfirmed");
       oev(OoeEv::kMemopHeld, w, e, 0, tid);
-    } else if (predHold(x.slot, slot_[x.slot].rob[x.rob])) {
+    } else if (predHold(x.slot, robOf(x))) {
       count("hold.pred_window");
     } else {
       count("ready_not_selected");   // per entry per cycle (Events)
@@ -3976,7 +4067,7 @@ void Core::issueCopy(unsigned slot, unsigned idx, unsigned copy_port) {
 void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port) {
   RsEntry &x = rs_[e];
   Slot &s = slot_[x.slot];
-  RobEntry &r = s.rob[x.rob];
+  RobEntry &r = robOf(x);
   const Uop &u = r.u;
   x.issued = true;
   x.issue_at = now_;
@@ -4092,7 +4183,10 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
       r.miu_done = false;
     }
     out.memops.push_back(m);
-    if (!r.at_miu) roblog_.miu.push_back(tagOf(x.slot, x.rob));
+    if (!r.at_miu) {
+      roblog_.miu.push_back(tagOf(x.slot, x.rob));
+      r.miu_at = now_;
+    }
     r.at_miu = true;
   }
 }
@@ -5556,6 +5650,16 @@ void Core::checkInvariants() {
       if (d.first == si) own.insert(d.second);   // ret_late: freed next cycle, live until then
     for (const NameFree &f : name_free_)
       if (f.slot == si && !f.pred) own.insert(f.name);   // release_names_lag: live until next cycle
+    // OA 527: an overwrite's free of a name a retired load still owes its
+    // fill waits for it, live until then; and that load's own name is still
+    // the slot's (committed, or so held), never freed before its fill.
+    for (const auto &d : lra_defer_)
+      if (d.first == si) own.insert(d.second);
+    for (unsigned e = 0; e != n_; ++e)
+      if (rs_[e].valid && rs_[e].lra && rs_[e].slot == si && lra_rob_[e].alloc_gpr && !own.count(lra_rob_[e].pnew)) {
+        std::snprintf(buf, sizeof buf, "slot %u: p%u freed before its load's fill (OA 527)", si, lra_rob_[e].pnew);
+        bad("V-01", buf);
+      }
     if (cfg_.sectioned) {
       // Sectioned (OI-29): the slot's live slices, by row. Every live section
       // of a row belongs to its owner (V-62), the row's section mask is

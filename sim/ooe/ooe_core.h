@@ -457,6 +457,15 @@ struct Config {
   /// run, the room it counts now, and no done reaches an entry the cycle
   /// after its allocation (the issue pipeline's own floor).
   unsigned rob_retire_lag = 0;
+  /// OA 527 (re AR 440, PF-55): a plain load (not atomic, copy, predicate
+  /// or pair) retires once MIU has accepted it with no fault, modelled as
+  /// lra_accept_lag cycles after its send, before its data. Its RS entry
+  /// stays to its completion (its wake column), its destination stays
+  /// pending, and a retiring overwrite's free of that name waits for the
+  /// fill. A sizing knob: a fault after acceptance is an error here (the
+  /// RTL would report it to CRU as fatal, IS-2).
+  unsigned load_retire_at_accept = 0;
+  unsigned lra_accept_lag = 8;
   /// OA 420 (4) / OA 422: ooe_rob_w flops al_n/al_nop on arrival, so an
   /// allocation reaches the entries, and an allocated no-op the head window,
   /// a cycle later. 1 holds a no-op (complete at its allocation) from
@@ -524,6 +533,9 @@ struct Config {
   /// redirect_send_lag's control: the free mask a cycle later than the
   /// redirects, out of A-58's latency match (V-46 must see it).
   bool inject_send_free_late = false;
+  /// load_retire_at_accept's control (OA 527): a name still pending a
+  /// retired load's fill frees at once, not at the fill.
+  bool inject_lra_free_early = false;
   /// bar_pend's control: a full pending register is overwritten at retire
   /// (no stop), so a report is lost.
   bool inject_bar_pend_overwrite = false;
@@ -1584,6 +1596,8 @@ private:
     uint8_t owed_row[4] = {};
     unsigned stale_dones = 0;      ///< of those, issues a cancel voided
     bool rcu_done = false, miu_done = false, at_miu = false;
+    uint64_t miu_at = 0;           ///< its first send to MIU (OA 527's acceptance)
+    unsigned lra_tag = 0;          ///< OA 527: its rob_tag, once retired at acceptance
     bool mlc_trig = false;         ///< OA 475: the MLC trigger fired on it at the head
     bool copy_pending = false;
     uint64_t copy_land = 0;        ///< the copy's scheduled landing
@@ -1642,6 +1656,7 @@ private:
     uint64_t age = 0;              ///< allocation order: the age matrix's order
     uint64_t hit_at = ~0ull;       ///< cmpl_split 8: the cycle its L1 hit landed
     bool copy = false;             ///< the copy-only half of a masked load
+    bool lra = false;              ///< OA 527: its load retired at acceptance; its ROB entry is in lra_rob_
     bool produces = false;         ///< writes a register some entry may wake on
     bool issued = false;
     uint64_t issue_at = 0;
@@ -1686,6 +1701,7 @@ private:
     unsigned next_seq = 0;
     unsigned held_gpr = 0, held_pred = 0;     ///< owned registers (floor/ceiling)
     unsigned rs_held = 0;                     ///< RS entries (per-warp cap)
+    unsigned lra_out = 0;                     ///< OA 527: loads retired at acceptance, data not in
     unsigned decq = 0;                        ///< decode-queue entries
     unsigned chwidth = 0;                     ///< committed (serialisation)
     bool chwidth_hold = false, bar_hold = false;
@@ -1757,6 +1773,15 @@ private:
   // -- helpers ---------------------------------------------------------------------------
   int slotOf(unsigned warp) const;
   RobEntry *byTag(unsigned tag, unsigned *slot = nullptr);
+  /// The ROB entry an RS entry belongs to: lra_rob_'s copy once its load
+  /// retired at acceptance (OA 527).
+  RobEntry &robOf(const RsEntry &x) { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
+  const RobEntry &robOf(const RsEntry &x) const { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
+  /// A completion's ROB entry: a retired-at-acceptance load's by its RS entry.
+  RobEntry *cmplRob(unsigned tag, unsigned rs_idx, unsigned *slot, bool *lra);
+  bool lraOk(const Slot &s, const RobEntry &r) const;
+  bool lraPending(unsigned slot, unsigned p) const;
+  void lraDone(unsigned e);
   unsigned tagOf(unsigned slot, unsigned idx) const {
     return slot << ccv::prov::kWRobIdx | idx;
   }
@@ -2326,6 +2351,8 @@ private:
 
   // reservation stations and the matrix
   std::vector<RsEntry> rs_;           ///< [0, rs_rcu) RCU, then MIU
+  std::vector<RobEntry> lra_rob_;     ///< OA 527: by RS entry, a retired-at-acceptance load's ROB entry
+  std::vector<std::pair<unsigned, unsigned>> lra_defer_;   ///< OA 527: (slot, name) frees waiting for a fill
   std::vector<uint8_t> cell_;         ///< N x N: bit 0 dependency
   /// Per cell, which of the producer's wakes it waits for: kLateOff for the
   /// full-latency wake, else a bypass offset from the producer's issue. A

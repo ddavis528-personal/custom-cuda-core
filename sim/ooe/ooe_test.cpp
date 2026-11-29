@@ -376,8 +376,15 @@ struct Env {
   std::multimap<uint64_t, Cmpl> cmpls;
   /// PF-23: each load outstanding at MIU, by rob tag, so a demotion's
   /// discard can abandon it: its completion, its data beat and its done.
-  struct Pend { uint64_t tid = 0; unsigned warp = 0; uint64_t when = 0, rd = 0; unsigned pdst = 0; };
-  std::map<unsigned, Pend> pend;
+  struct Pend { uint64_t tid = 0; unsigned warp = 0; uint64_t when = 0, rd = 0; unsigned pdst = 0; uint64_t sent = 0; };
+  /// By rob tag and RS index: under load_retire_at_accept (OA 527) a
+  /// retired load's tag is reused while it is still out at MIU.
+  std::map<uint64_t, Pend> pend;
+  static uint64_t pkey(unsigned tag, unsigned rs) { return uint64_t(rs) << 32 | tag; }
+  bool pendTag(unsigned tag) const {
+    for (const auto &x : pend) if (unsigned(x.first) == tag) return true;
+    return false;
+  }
   uint64_t abandoned = 0, abandon_started = 0;
   unsigned replay_spread = 0;   ///< PF-23: MIU's replays come up to this many cycles after the discard
   std::multimap<uint64_t, Redirect> redirects;   ///< at FET
@@ -1160,16 +1167,19 @@ struct Env {
     };
     for (auto &pe : pend) {
       Pend &q = pe.second;
-      if (q.warp != d.warp || !covered(pe.first)) continue;
+      if (q.warp != d.warp || !covered(unsigned(pe.first))) continue;
+      // OA 527: MIU spares a load it has accepted (it may have retired, and
+      // its tag gone to a younger uop); it completes as sent.
+      if (cfg.load_retire_at_accept && t >= q.sent + cfg.lra_accept_lag) { ++abandon_started; continue; }
       if (q.when <= t + 1 || (q.rd && q.rd <= t + 1)) {
         ++abandon_started;
         continue;
       }
-      const unsigned tag = pe.first;
+      const unsigned tag = unsigned(pe.first);
       Cmpl c;
       bool found = false;
       for (auto r = cmpls.equal_range(q.when); r.first != r.second; ++r.first)
-        if (r.first->second.rob_tag == tag) { c = r.first->second; cmpls.erase(r.first); found = true; break; }
+        if (r.first->second.rob_tag == tag && r.first->second.rs_idx == unsigned(pe.first >> 32)) { c = r.first->second; cmpls.erase(r.first); found = true; break; }
       if (!found) { errors.push_back("PF-23: no completion pending for rob tag " + std::to_string(tag)); continue; }
       for (auto r = landings.equal_range(q.rd); q.rd && r.first != r.second; ++r.first)
         if (r.first->second.second == q.tid) { landings.erase(r.first); break; }
@@ -1240,7 +1250,7 @@ struct Env {
         }
         c.mlc_miss = true;
         cmpls.insert({when, c});
-        pend[m.rob_tag] = {m.tid, m.warp, when, gpr(m.pdst) ? when + data_after_cmpl : 0, m.pdst};
+        pend[pkey(m.rob_tag, m.rs_idx)] = {m.tid, m.warp, when, gpr(m.pdst) ? when + data_after_cmpl : 0, m.pdst, t};
         return;
       }
       // A replay of a load whose line is still filling (a provisional
@@ -1257,7 +1267,7 @@ struct Env {
         }
         c.mlc_miss = true;
         cmpls.insert({when, c});
-        pend[m.rob_tag] = {m.tid, m.warp, when, gpr(m.pdst) ? when + data_after_cmpl : 0, m.pdst};
+        pend[pkey(m.rob_tag, m.rs_idx)] = {m.tid, m.warp, when, gpr(m.pdst) ? when + data_after_cmpl : 0, m.pdst, t};
         ++merged_fills;
         return;
       }
@@ -1292,7 +1302,7 @@ struct Env {
       c.mlc_miss = true;
     }
     cmpls.insert({when, c});
-    if (o.k == kLoad) pend[m.rob_tag] = {m.tid, m.warp, when, gpr(m.pdst) ? gready[m.pdst].late : 0, m.pdst};
+    if (o.k == kLoad) pend[pkey(m.rob_tag, m.rs_idx)] = {m.tid, m.warp, when, gpr(m.pdst) ? gready[m.pdst].late : 0, m.pdst, t};
     if (cfg.memop_rcu_done) {
       Done d;
       d.rob_tag = m.rob_tag;
@@ -1305,7 +1315,7 @@ struct Env {
     for (auto it = dones.begin(); it != dones.end() && it->first <= t;) { core.done(it->second); it = dones.erase(it); }
     for (auto it = cmpls.begin(); it != cmpls.end() && it->first <= t;) {
       core.cmpl(it->second);
-      pend.erase(it->second.rob_tag);
+      pend.erase(pkey(it->second.rob_tag, it->second.rs_idx));
       it = cmpls.erase(it);
     }
     // OA-23's hint, two cycles ahead of its completion; none for an
@@ -1315,7 +1325,7 @@ struct Env {
     for (auto r = cmpls.equal_range(t + ((core.config().rx_lag & 16) ? 1 : 2)); r.first != r.second; ++r.first)
       if (r.first->second.status != kCmplReplay) core.hint(r.first->second.rob_tag);
     for (auto it = nohits.begin(); it != nohits.end() && it->first <= t;) {
-      if (pend.count(it->second)) core.hint(it->second, true);
+      if (pendTag(it->second)) core.hint(it->second, true);
       it = nohits.erase(it);
     }
     // TI-21: a restore's rows hold a PRF write port (OA's rev 132): count
@@ -5226,6 +5236,56 @@ void testRobAllocLag() {
   }
 }
 
+/// load_retire_at_accept (OA 527): plain loads that miss for long retire at
+/// MIU's acceptance, so a small ROB stops binding: the same program retires
+/// everything, in order, error-free, in fewer cycles than with the knob off,
+/// and an overwrite of a pending load's name waits for its fill. The control
+/// frees that name at once, and the model must catch it.
+void testLoadRetireAtAccept() {
+  uint64_t cyc[2] = {0, 0};
+  for (const unsigned lra : {0u, 1u, 2u}) {
+    g_test = lra == 2 ? "load_retire_at_accept (control free-early)" : lra ? "load_retire_at_accept on" : "load_retire_at_accept off";
+    Config c = baseConfig();
+    c.rob_depth = 8;
+    c.load_retire_at_accept = lra ? 1 : 0;
+    c.inject_lra_free_early = lra == 2;
+    Env e(c);
+    e.miss_pct = 100;
+    e.miss_add = 300;
+    std::vector<Op> p;
+    for (unsigned k = 0; k != 24; ++k) {
+      Op l; l.k = kLoad; l.dst = 1 + (k % 6); l.nsrc = 1; l.src[0] = 8; p.push_back(l);
+    }
+    for (unsigned k = 0; k != 6; ++k) {
+      Op a; a.k = kLane; a.dst = 9 + k; a.nsrc = 2; a.src[0] = 1 + k; a.src[1] = 9 + k; p.push_back(a);
+    }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    const int saved = g_fail;
+    if (lra == 2) g_quiet = true;
+    e.finish();
+    g_quiet = false;
+    if (lra == 2) {
+      const bool caught = g_fail != saved || !e.errors.empty();
+      g_fail = saved;
+      std::printf("  %-40s %s\n", g_test.c_str(), caught ? "caught" : "MISSED");
+      EXPECT(caught, "a name freed before its load's fill should be caught");
+      continue;
+    }
+    cyc[lra] = e.t;
+    EXPECT(e.errors.empty(), "errors %zu, first %s", e.errors.size(), e.errors.empty() ? "" : e.errors[0].c_str());
+    if (lra) {
+      EXPECT(e.core.counters["lra.retire"] > 0, "no load retired at acceptance");
+      EXPECT(e.core.counters["lra.free_deferred"] > 0, "no free waited for a fill");
+      EXPECT(e.core.counters["lra.fill"] == e.core.counters["lra.retire"], "fills %llu, early retires %llu",
+             (unsigned long long)e.core.counters["lra.fill"], (unsigned long long)e.core.counters["lra.retire"]);
+    }
+  }
+  g_test = "load_retire_at_accept speed";
+  std::printf("  load_retire_at_accept: %llu cycles off, %llu on\n", (unsigned long long)cyc[0], (unsigned long long)cyc[1]);
+  EXPECT(cyc[1] && cyc[1] < cyc[0], "cycles with %llu, without %llu", (unsigned long long)cyc[1], (unsigned long long)cyc[0]);
+}
+
 /// slot_verdict_lag (OA 443, re:OI-176): ooe_slot sends map, drained and
 /// kill_ack, and releases a killed slot, from flops a cycle after it decides
 /// them. Directed: a kill naming nothing, a kill of a warp with loads out,
@@ -6898,6 +6958,7 @@ int main(int argc, char **argv) {
   testFloorCeiling();
   testResolveLagRetire();
   testRobAllocLag();
+  testLoadRetireAtAccept();
   testCkptFreeLag();
   testRedirectSendLag();
   testSlotVerdictLag();
