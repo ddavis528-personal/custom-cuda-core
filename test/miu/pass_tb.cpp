@@ -33,6 +33,7 @@
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 #include "wayfold.h"
+#include "../../sim/generated/ccv_params.h"   // CCV_W_PA_FOLD, the fold width
 
 #include <cstdint>
 #include <cstdio>
@@ -45,7 +46,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kNE = 40, kNB = 8, kFW = 4, kOW = 9, kKW = 3, kWalk = 7, kTW = 8;
+constexpr unsigned kNS = 4, kNE = 40, kNB = 8, kFW = ccv::prov::kWPaFold, kOW = 9, kKW = 3, kWalk = 7, kTW = 8;
 constexpr unsigned kVW = 32, kAW = kVW + kOW, kLW = 32 + kOW, kEW = 6;
 
 int g_argc;
@@ -402,7 +403,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     } else if (walk_quiet) {
       --walk_quiet;
     }
-    if (prev.wv) { in.wpa = (uint64_t(g.r()) & ((uint64_t(1) << kLW) - 1)); in.wf = g.below(16); }
+    if (prev.wv) { in.wpa = (uint64_t(g.r()) & ((uint64_t(1) << kLW) - 1)); in.wf = g.below(1u << kFW); }
     // miu_tlb: the result a cycle after its grant; a grant from the queue.
     if (res_due) {
       in.ph = g.pct(phit);
@@ -410,7 +411,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       in.pf = ccv::skel::wayFoldTag(in.pp, kFW);
     } else {
       in.pp = uint32_t(g.r());
-      in.pf = g.below(16);
+      in.pf = g.below(1u << kFW);
     }
     res_due = false;
     if (!tq.empty() && g.pct(pgr)) {

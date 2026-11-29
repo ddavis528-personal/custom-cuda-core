@@ -85,7 +85,7 @@ module miu_pass #(
   parameter  int NB = ccv_params_pkg::CCV_DCU_BANKS,                                   // banks, 8
   parameter  int VW = 32,                                                              // VPN, VA[47:16]
   parameter  int PW = 32,                                                              // PPN, PA[47:16]
-  parameter  int FW = ccv_prov_pkg::CCV_W_PA_FOLD,                                     // pa_fold, 4
+  parameter  int FW = ccv_prov_pkg::CCV_W_PA_FOLD,                                     // pa_fold, 3
   parameter  int DS = ccv_prov_pkg::CCV_DCU_SETS,                                      // L1 sets, 512
   parameter  int KW = 3,                                                               // a lookup's kind
   parameter  int TW = 8,                                                               // a pass's tag {record, leader} (slice 2)
