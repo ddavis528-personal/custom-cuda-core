@@ -1011,6 +1011,26 @@ int main(int argc, char **argv) {
       EXPECT(e.b.h.fails.empty(), "%s", e.b.h.fails.empty() ? "" : e.b.h.fails[0].c_str());
     });
 
+  // A load behind a store waiting on its line's reserved dirty victim waits
+  // behind it and sees its data (DI-76, MA-38 (1)); dcu-st-rsv-noorder lets
+  // the load hit the still-present line first, refused.
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-st-rsv-noorder-control" : "load-after-rsv-store", [&] {
+      Evict e(ctl ? "dcu-st-rsv-noorder" : nullptr);
+      e.b.run(e.F + 3);   // after the victim's read (F+3), before W (F+5)
+      const uint64_t P = e.b.t;
+      e.b.reqs[P] = {st(0, 3, 0x6000, 1, 0x22)};
+      e.b.reqs[P + 1] = {rd(1, 4, 0x6000)};
+      e.b.run(P + 300);
+      if (ctl) {
+        EXPECT(refused(e.b, "older store waiting on its victim"), "the control is refused");
+        return;
+      }
+      EXPECT(e.b.h.bins["dcu_store_rsv_wait"] >= 1, "the store waited");
+      EXPECT(e.b.rsp(4) && e.b.rsp(4)->line[1] == 0x22, "the load sees the store");
+      EXPECT(e.b.h.fails.empty(), "%s", e.b.h.fails.empty() ? "" : e.b.h.fails[0].c_str());
+    });
+
   // ---- Slice 2, part 3 -----------------------------------------------------
 
   // An exclusive read (an atomic's A1) misses with AcquireData: an owned,
