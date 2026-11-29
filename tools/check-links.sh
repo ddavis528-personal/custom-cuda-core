@@ -63,6 +63,31 @@ else
   bad "links.json validator" "${missed# }"
 fi
 
+# An interim top (OA 522, OI-249): ccv_<b> with a non-empty ccv_<b>.tp.txt is
+# not RTL yet, so "all" stays legal for it; once the list empties it counts,
+# and the control (an emptied list) must put it back among the RTL tops.
+if python3 - <<'PY'
+import os, sys, tempfile
+sys.path.insert(0, "tools")
+import ccv_links as lk
+r = tempfile.mkdtemp()
+os.makedirs(os.path.join(r, "rtl", "zz"))
+open(os.path.join(r, "rtl", "zz", "ccv_zz.sv"), "w").write("module ccv_zz;\nendmodule\n")
+tp = os.path.join(r, "rtl", "zz", "ccv_zz.tp.txt")
+open(tp, "w").write("# test ports\ntp_a\n")
+interim = "zz" not in lk.rtl_tops(r)
+open(tp, "w").write("# emptied\n\n")
+emptied = "zz" in lk.rtl_tops(r)
+os.remove(tp)
+plain = "zz" in lk.rtl_tops(r)
+sys.exit(0 if (interim and emptied and plain) else 1)
+PY
+then
+  say "rtl_tops: an interim top with test ports is not RTL" "PASS (control: an emptied tp.txt counts it again)"
+else
+  bad "rtl_tops interim top" "a listed tp.txt was counted as RTL, or an emptied one was not"
+fi
+
 # no_flop, on a copy of the design's own file with one entry changed: each
 # refused by name. A DPI block's sending end off no_flop is a second register
 # in series, a link stage no derive counts (AR's rev 309 (1)). The first
