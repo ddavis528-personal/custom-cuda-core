@@ -35,7 +35,7 @@ std::string Config::apply(const std::string &spec) {
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
       {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
-      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
+      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"late_pass_rule", &late_pass_rule}, {"late_pass_named", &late_pass_named}, {"late_pass_name", &late_pass_name}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
@@ -1526,12 +1526,18 @@ bool Core::lateGate(const Cmpl &c) {
   if (r->late_pass_at) {
     if (now_ < r->late_pass_at) return false;
     r->late_pass_at = 0;
+    if (cfg_.late_pass_rule && r->late_fill_at) {
+      counters["late.pass_lat_sum"] += now_ - r->late_fill_at;
+      r->late_fill_at = 0;
+      if (!r->nameless) return true;
+    }
     r->nameless = false;
     counters["late.nameless_lat_sum"] += now_ - r->late_arr;
     if (r->late_hit) counters["late.nameless_hit_lat_sum"] += now_ - r->late_arr;
     return true;
   }
   if (!late_name_[lateKey(r->pnew)]) return true;
+  if (cfg_.late_pass_rule && !r->late_fill_at) r->late_fill_at = now_;
   if (r->nameless && !r->late_arr) {
     r->late_arr = now_;
     r->late_hit = r->rs_main != kNoEntry && rs_[r->rs_main].valid &&
@@ -1561,6 +1567,15 @@ bool Core::lateGate(const Cmpl &c) {
   ++histograms["late.fill_wait"][r->late_stalled ? 1 : 0];
   const bool took = lateTake(r->pnew);
   if (took) ++late_fills_now_;
+  if (took && cfg_.late_pass_rule) {
+    // OA 549: named by the fill (its unit free then): fill + 2, DCU's answer
+    // carries the data; named after it: the name + 15, an L1 re-read.
+    const bool named = !r->late_stalled;
+    count(named ? "late.pass_named" : "late.pass_name_late");
+    r->late_pass_at = now_ + (named ? cfg_.late_pass_named : cfg_.late_pass_name);
+    if (r->late_pass_at == now_) { r->late_pass_at = 0; r->late_fill_at = 0; r->nameless = false; return true; }
+    return false;
+  }
   if (took && r->nameless) {
     r->late_pass_at = now_ + (cfg_.late_pass_lat ? cfg_.late_pass_lat : cfg_.lat_l1_cmpl);
     return false;
