@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 287, DA 136, MI 91, DI 117, TI 644. (AR 451, OA 546.) (OA 538, RA 170, OI 469.)
+MA 288, DA 136, MI 91, DI 117, TI 644. (AR 451, OA 547.) (OA 538, RA 170, OI 469.)
 
 ## Now
 
@@ -74,7 +74,10 @@ MA 287, DA 136, MI 91, DI 117, TI 644. (AR 451, OA 546.) (OA 538, RA 170, OI 469
     16.2k/19.4k/25.9k flops at 80/96/128 lines; option (2) +5.2k/+12.7k/
     +28.5k flops + 27.6/33.1/44.2 KB RF. MA recommends (1). N-b naming
     policy (rev 286, ruled OA 546): rename, retry at issue, nameless only if
-    still unnamed at issue; OI measures S1 (bar 0.2%). Unmodelled:
+    still unnamed at issue; OI measures S1 (bar 0.2%). SUPERSEDED by OA 547:
+    N-b is mode 2 (name given back at the MLC miss; S1 unchanged). MA rev 288:
+    nb_eligible on memop, name_dropped on the hint (1 only if nothing
+    delivered), ~115 flops; late-pass ~14-15 vs model 16, MI to measure. Unmodelled:
     run AR 438's MIU-model pricing of (1) if Daniel asks. Sweep merge held on
     local tag ma-sweep-1129 (TI-648: waits on MI's pass_tb fix + miu_rec heavy).
   - Daniel's bar is 0.2%/0.5% on S1 (DA 114/115), never 1%.
