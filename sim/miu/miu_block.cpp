@@ -15,7 +15,6 @@
 #include "stub.h"
 #include "miu_res.h"
 #include "miu_ids.h"
-#include "miu_safe.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -40,17 +39,20 @@ inline uint64_t indexLeadSet(uint64_t pa) {
   return (pa >> 7) & ((uint64_t(1) << ccv::prov::kWDcuSet) - 1);
 }
 
+/// Whether a channel carries a field (a provisional one, read or sent only
+/// where the schema has it), as ooe_block.cpp's.
+bool hasField(unsigned chan, const char *n) {
+  const ChanDesc &cd = kChans[chan];
+  for (unsigned f = 0; f != cd.nfields; ++f)
+    if (!std::strcmp(cd.fields[f].name, n)) return true;
+  return false;
+}
+
 class MiuModel : public Stub {
 public:
   MiuModel(int inst, Kernel &k)
       : Stub(inst, k), ids_(field(ch().miu_dcu, "req_id").width, kChans[ch().miu_dcu].rate, ccv::kMiuDcuIds, "CCV_MIU_DCU_IDS"), spm_ids_(ch().miu_spm) {
     ids_.borrow = envOn("CCV_MIU_IDS_BORROW");
-    if (safe_on_) {
-      auto &b = miu_safe::bus();
-      b = miu_safe::Bus{};
-      b.fail = [this](const std::string &e) { k_.fail("%s", e.c_str()); };
-      b.early = ctl("retire-before-safe");
-    }
   }
   const char *kind() const override { return "miu"; }
   ~MiuModel() override {
@@ -61,7 +63,7 @@ public:
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
-                          "rec_passes_9_up", "safe_sent", "discard_spares_safe"}) {
+                          "rec_passes_9_up", "safe_sent", "safe_yield", "discard_spares_safe"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -362,7 +364,7 @@ private:
   std::deque<Q> to_rcu_, to_ooe_, to_dcu_, to_fet_;
   /// Hints promised to OOE (OA-23), each launched at its cycle; and the
   /// credits held back for hinted completions and their data, by slot.
-  struct Hint { uint64_t at; Q q; bool no_hit = false; unsigned tag = 0; };
+  struct Hint { uint64_t at; Q q; bool no_hit = false; unsigned tag = 0; bool safe = false; };
   std::deque<Hint> hints_;
   std::map<std::pair<unsigned, unsigned>, unsigned> resv_;
   /// The replay drain (TI-21): requests a bulk discard abandoned at DCU, by
@@ -478,8 +480,9 @@ private:
     for (unsigned s = 0; s != kChans[c.fill_ntc].rate; ++s)
       while (has(c.fill_ntc, s))
         notice(unsigned(get(take(c.fill_ntc, s).payload, c.fill_ntc, "req_id")));
+    sent_hint_.clear();
     for (auto it = hints_.begin(); it != hints_.end();) {
-      if (it->at != now_) { ++it; continue; }
+      if (it->at != now_ || it->safe) { ++it; continue; }
       if (it->no_hit) {
         // A no-hit is advice, never a promise (OA 410): it holds no credit,
         // so a refill hint on its slot this cycle wins, and it is dropped
@@ -494,6 +497,7 @@ private:
           k_.hit("l1_nohit_drop");
         } else {
           send(c.cmpl_hint, it->q.slot, it->q.msg, it->q.tid);
+          sent_hint_.insert(it->q.slot);
           k_.hit("l1_nohit");
         }
         it = hints_.erase(it);
@@ -504,10 +508,12 @@ private:
                 it->q.slot, (unsigned long long)now_);
       else
         send(c.cmpl_hint, it->q.slot, it->q.msg, it->q.tid);
+      sent_hint_.insert(it->q.slot);
       --resv_[{c.cmpl_hint, it->q.slot}];
       k_.hit("cmpl_hint");
       it = hints_.erase(it);
     }
+    if (safe_on_) safeBeats();
     if (has(c.fet_miu, 0)) {
       // FET's ITLB miss: a walk on the shared walker (MA-8), which may wait
       // behind a data-side one; the refill names the page (identity).
@@ -1000,7 +1006,6 @@ private:
       const unsigned rt = unsigned(get(m, c.miu_ooe, "rob_tag"));
       const unsigned rs = unsigned(get(m, c.miu_ooe, "rs_idx"));
       if (safe_.erase(memKey(rt, rs))) {
-        miu_safe::bus().beat.erase({rt, rs});
         const unsigned st = unsigned(get(m, c.miu_ooe, "status"));
         if (st != kStatusComplete)
           k_.fail("miu: rob tag %u (RS row %u), sent safe, completes with status %u", rt, rs, st);
@@ -1682,7 +1687,7 @@ private:
       dropAll("drop_fault");
       // safe-then-fault: the beat sent ahead of the verdict, which the
       // completion's check must catch.
-      if (safe_on_ && ctl("safe-then-fault") && !j.store && !j.atom) markSafe(j);
+      if (safe_on_ && ctl("safe-then-fault") && !j.store && !j.atom) safe_.insert(j.tag);
       // As F-RO's: no lane has any effect, and the completion is the fault,
       // with the lowest faulting lane's address in full (section 12.6).
       Bits m = cmpl(j);
@@ -2096,28 +2101,50 @@ private:
     dropFirsts(j);
     if (safe_on_) markSafe(j);
   }
-  /// "Sent safe" (MA rev 265, OA 533; MI-62 (3)), model-only under
-  /// CCV_MIU_SAFE=1: a load leaving the hit path is sent safe at its
-  /// record's creation, past its no-fault verdict at A3 (faults are all
-  /// decided on the VAs there; translation never faults), and the beat goes
-  /// a cycle later, yielding to a refill hint or no_hit on its slot. From
-  /// then MIU completes it exactly once, with data and status ok: a bulk
-  /// discard spares it (OA 528), and nothing in MIU replays a load for
-  /// ordering (MA rev 266). The beat is published to miu_safe::bus() at the
-  /// cycle it would reach OOE on ccv_miu_ooe_cmpl_hint.
-  const bool safe_on_ = [] {
+  /// "Sent safe" (MA revs 265-266, OA 533; MI-62 (3), OI-260): a load
+  /// leaving the hit path is sent safe at its record's creation, past its
+  /// no-fault verdict at A3 (faults are all decided on the VAs there;
+  /// translation never faults, and nothing in MIU replays a load for
+  /// ordering). The beat is a cmpl_hint with safe set, a cycle later at the
+  /// earliest: it yields its slot's cycle to a refill hint or a no_hit and
+  /// goes the next cycle. Once it has gone, MIU completes the load exactly
+  /// once, with data and status ok, and a bulk discard spares it (OA 528).
+  /// On while ccv_miu_ooe_cmpl_hint has the safe field (OI-260's
+  /// provisional one; CCV_MIU_SAFE=0 turns it off); without the field,
+  /// CCV_MIU_SAFE=1 marks loads sent safe with no beat (model-only).
+  const bool safe_field_ = hasField(ch().cmpl_hint, "safe");
+  const bool safe_on_ = [this] {
     const char *v = std::getenv("CCV_MIU_SAFE");
-    return v && *v == '1';
+    return safe_field_ ? !(v && *v == '0') : (v && *v == '1');
   }();
   std::set<unsigned> safe_;   ///< memKeys sent safe, until their completion
   void markSafe(const Job &j) {
-    if (!safe_.insert(j.tag).second) return;
-    pbin("safe_sent");
-    const uint64_t at = now_ + 1 + crossing(ch().cmpl_hint);
-    auto &b = miu_safe::bus();
-    b.beat[{robOf(j.tag), j.rs_idx}] = at;
-    ++b.beats;
+    Bits m = msgOf(ch().cmpl_hint);
+    put(m, ch().cmpl_hint, "rs_idx", j.rs_idx);
+    put(m, ch().cmpl_hint, "rob_tag", robOf(j.tag));
+    if (safe_field_) put(m, ch().cmpl_hint, "safe", 1);
+    hints_.push_back({now_ + 1, {j.memop_slot, m, j.tid}, false, j.tag, true});
   }
+  /// This cycle's safe beats, after every refill hint and no_hit has gone.
+  void safeBeats() {
+    const Ch &c = ch();
+    for (auto it = hints_.begin(); it != hints_.end();) {
+      if (!it->safe || it->at > now_) { ++it; continue; }
+      bool live = false;
+      for (const Job &j : jobs_) live = live || (!j.store && j.tag == it->tag);
+      if (!live) { it = hints_.erase(it); continue; }   // completed first: no beat
+      if (sent_hint_.count(it->q.slot) || (safe_field_ && !free(c.cmpl_hint, it->q.slot))) {
+        pbin("safe_yield");
+        ++it;
+        continue;
+      }
+      if (safe_field_) send(c.cmpl_hint, it->q.slot, it->q.msg, it->q.tid);
+      safe_.insert(it->tag);
+      pbin("safe_sent");
+      it = hints_.erase(it);
+    }
+  }
+  std::set<unsigned> sent_hint_;   ///< slots a hint went on this cycle
   /// A record's first-pass lookups still owed: their answers are dropped
   /// and their lines asked again (MI-60 (2)).
   void dropFirsts(Job &j) {
