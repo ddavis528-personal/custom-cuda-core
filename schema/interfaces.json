@@ -1652,7 +1652,14 @@
         "keys": ["rs_idx", "rob_tag"],
         "unless": "no_hit"
       },
-      "notice_of_why": "OA-23: OOE's wake for a miss completion must rise two cycles before it, which the completion's own valid, one cycle ahead of its payload, cannot give"
+      "notice_of_why": "OA-23: OOE's wake for a miss completion must rise two cycles before it, which the completion's own valid, one cycle ahead of its payload, cannot give",
+      "payload_rules": [
+        {
+          "if": "safe",
+          "then": "no_hit",
+          "why": "MA rev 268 (TI-629, OI-260, OA 533): safe=1 only for a load leaving the hit path, so it requires no_hit=1; {no_hit=0, safe=1} is illegal (control safe-on-refill)."
+        }
+      ]
     }
   ],
   "_field_ownership_comment": [

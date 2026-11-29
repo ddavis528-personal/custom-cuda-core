@@ -309,6 +309,58 @@ def exempt_errors(d, pv):
     return errs
 
 
+# The most payload_rules one channel may declare: the checker carries them as
+# that many bit-index pairs (rtl/if/ccv_common_chk_credit.sv RULE_IF/RULE_THEN).
+MAX_PAYLOAD_RULES = 4
+
+
+def rule_errors(d):
+    """Every declared payload rule (payload_rules; MA rev 268, TI-629): on
+    each message of the channel, a set `if` field requires its `then` field
+    set too, so {if=1, then=0} is illegal. Machine-read by tools/gen-skel.py
+    into the checker bank's ccv_common_chk_credit (payload_rule), which the
+    skeleton Verilates and the SV top instantiates, so a malformed one is
+    refused here: a list of at most MAX_PAYLOAD_RULES objects of exactly
+    if, then and why; two different 1-bit payload fields of the channel,
+    neither a lead field (the checker reads them when the payload lands)
+    nor a slot field (defined on some slots only); and a reason in words."""
+    errs = []
+    for c in d["channels"]:
+        rules = c.get("payload_rules")
+        if rules is None:
+            continue
+        e = lambda m: errs.append("channel %s: payload_rules %s" % (c["name"], m))
+        if not isinstance(rules, list) or not rules:
+            e("must be a non-empty list"); continue
+        if len(rules) > MAX_PAYLOAD_RULES:
+            e("has %d rules; the checker carries at most %d"
+              % (len(rules), MAX_PAYLOAD_RULES)); continue
+        seen = set()
+        for r in rules:
+            if not isinstance(r, dict) or set(r) != {"if", "then", "why"}:
+                e("each rule must be {if, then, why}, exactly"); continue
+            for k in ("if", "then"):
+                f = r[k]
+                if not isinstance(f, str) or f not in c["payload_fields"]:
+                    e("%s %r is not a payload field" % (k, f)); continue
+                if str(field_width(d, c, f)) != "1":
+                    e("%s %s is not a 1-bit field" % (k, f))
+                if f in c.get("lead_fields", []):
+                    e("%s %s is a lead field; the checker reads the rule with "
+                      "the rest of the payload" % (k, f))
+                if f in c.get("slot_fields", {}):
+                    e("%s %s is a slot field, absent from some slots" % (k, f))
+            if r["if"] == r["then"]:
+                e("if and then are both %s: the rule says nothing" % (r["if"],))
+            if not (isinstance(r["why"], str) and r["why"].strip()):
+                e("has no reason recorded")
+            key = (r["if"], r["then"]) if all(isinstance(r[k], str) for k in ("if", "then")) else None
+            if key in seen:
+                e("repeats %s -> %s" % key)
+            seen.add(key)
+    return errs
+
+
 def selftest(d, pv):
     """Each tied rate, one off: the generator must refuse it by name."""
     tied = [c for c in d["channels"] if "rate_param" in c]
@@ -360,6 +412,52 @@ def selftest(d, pv):
             return 1
     print("  credit exemptions refuse a malformed declaration (%d kinds; %s)"
           % (len(bad_ones), ", ".join(x["name"] for x in ex)))
+    # Payload rules (TI-629): the schema's own must pass, and each malformed
+    # variant of it be refused by name.
+    pr = [c for c in d["channels"] if "payload_rules" in c]
+    if not pr or rule_errors(d):
+        sys.stderr.write("selftest: no payload_rules, or the schema's is refused: %s\n"
+                         % "; ".join(rule_errors(d)))
+        return 1
+    c = pr[0]
+    good = [dict(r) for r in c["payload_rules"]]
+    g = good[0]
+    wide = next(f for f in c["payload_fields"] if str(field_width(d, c, f)) != "1")
+    bad_rules = [("no why", [dict(g, why="")]),
+                 ("an unknown key", [dict(g, mask=1)]),
+                 ("a missing key", [{k: v for k, v in g.items() if k != "then"}]),
+                 ("an unknown if field", [dict(g, **{"if": "no_such_field"})]),
+                 ("an unknown then field", [dict(g, then="no_such_field")]),
+                 ("a field not 1 bit", [dict(g, then=wide)]),
+                 ("a self-reference", [dict(g, then=g["if"])]),
+                 ("a repeated rule", [g, dict(g)]),
+                 ("too many rules", [g] * (MAX_PAYLOAD_RULES + 1)),
+                 ("an empty list", []),
+                 ("not a list", g),
+                 ("a rule not an object", ["safe"]),
+                 ("a lead field", "lead"),
+                 ("a slot field", "slot")]
+    for what, v in bad_rules:
+        saved = {k: c.get(k) for k in ("lead_fields", "slot_fields")}
+        if v == "lead":
+            v = good
+            c["lead_fields"] = [g["if"]]
+        elif v == "slot":
+            v = good
+            c["slot_fields"] = {g["then"]: [0]}
+        c["payload_rules"] = v
+        caught = any(c["name"] in m for m in rule_errors(d))
+        c["payload_rules"] = good
+        for k, x in saved.items():
+            if x is None:
+                c.pop(k, None)
+            else:
+                c[k] = x
+        if not caught:
+            sys.stderr.write("selftest: payload_rules with %s went unrefused\n" % what)
+            return 1
+    print("  payload rules refuse a malformed declaration (%d kinds; %s)"
+          % (len(bad_rules), ", ".join(x["name"] for x in pr)))
     return 0
 
 
@@ -634,7 +732,7 @@ def main():
         pv = {p["name"]: p["value"] for p in json.load(f)["params"]}
     num = lambda e: eval(re.sub(r"\bCCV_\w+", lambda m: str(pv[m.group(0)]), str(e)),
                          {"__builtins__": {}})
-    for e in rate_drift(d, pv) + exempt_errors(d, pv):
+    for e in rate_drift(d, pv) + exempt_errors(d, pv) + rule_errors(d):
         sys.stderr.write(e + "\n")
         bad = 1
     # credits_param (MA-5, AR rev 345): a channel whose slots hold more
