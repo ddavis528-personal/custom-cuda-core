@@ -36,14 +36,14 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-0. TI-628 retime DONE, ungated (66f8cf97, DI-77 rev 116, TI+MA notified):
-   dcu_btag rdata within 25 with TI's scan mux (hit split in halves, st/dty
-   select after the flops, RMW merge one AND-OR); budgets hit 2.0, st/dty
-   3.5, bctl/mshr hit arrival 2.0, confirmed by MA rev 269. When TI's d4bde3e8
-   (now on gate-scratch/TI-safe, re-gating there with TI's fold-3 fixes to mpick_tb and mshr_tb, TI-630) lands on a working branch: merge it at
-   once, remove the two dcu_btag entries from rtl/ngd-ratchet.json's macro
-   section, then gate the bundle. Measurement worktrees: scratchpad/t628
-   (my HEAD + TI-a3), scratchpad/t628b.
+0. PUSHED 14384df3 (SCOPED PASS 28/28): TI-624 merge, TI-628 retime
+   (DI-77; MA rev 269 budgets), MA-47 comment fixes. Then 32448de7 = TI-637
+   (DI-79: bctl ow/er/av under one 8-flop own-flop gate, DCGE 79/78%, 4.4
+   NGD; budget 86/92.4) plus the 11-29 sweep (9 branches, 19752433), gating
+   next. Still waiting: TI's d4bde3e8 (gate-scratch/TI-safe, not on a
+   working branch yet). When it lands, merge at once, remove the two
+   dcu_btag entries from rtl/ngd-ratchet.json's macro section, take DI's
+   side of the bctl ow block, gate, then close DI-77/78.
 0. PUSHED ef04cbfb (SCOPED PASS 24/28): increment B (DI-70), DI-25 fill
    tag RMW split take (mc = bctl wf_en, mw = gfd_q; budgets mc 20 by MA rev
    241; hp rotates at W, wf hold-skip for CG-3), DI-76 model fix (control
@@ -101,6 +101,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Conventions 20, DI 116, MI 80, MA 269, AR 437, OA 518, TI 626, OI 439, DA 136,
-RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-77 (row id .148635).
+Conventions 20, DI 118, MI 90, MA 276, AR 447, OA 536, TI 632, OI 467, DA 136,
+RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-79 (row id .151074).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
