@@ -298,6 +298,9 @@ struct Kernel {
       "fet_pred_partial",
       // .shared through SPM (TI's rev 230).
       "spm_pass", "spm_conflict", "spm_passes_peak", "spm_wait", "shared_fault",
+      // SPM's read-modify-write passes (AR 371), and the cycles a pass waited
+      // for a bank port one held.
+      "spm_rmw", "spm_rmw_wait",
       // Lanes at a barrier wait in FET (TI-40).
       "bar_park", "bar_diverged", "bar_unpark", "bar_syu_wait",
       // Decode-queue credits at FET (TI-46 (b)).

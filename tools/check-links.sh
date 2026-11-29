@@ -160,6 +160,45 @@ else
   bad "links.json credit_on_receipt validator" "${missed# }"
 fi
 
+# credit_form (AR 428; RA-160/162), on a copy of the design's own file with
+# one entry changed: each refused by name. A form is a credited channel's
+# sending end's; REG at a flopped sending end runs below full rate at the
+# depth it adds (tools/check-formal.sh, credit ends reg). And the entry is
+# read: without rcu_pca_mig's REG, RCU's RTL sender takes the default
+# REG_LATE, and its checker's DEPTH (the generated bank) moves by one.
+refused=0; missed=""
+while IFS='|' read -r want edit; do
+  [ -z "$want" ] && continue
+  python3 - "$edit" >"$T/cf.json" <<'PY'
+import json, sys
+d = json.load(open("params/links.json"))
+exec(sys.argv[1], {"cf": d["credit_form"], "nf": d["no_flop"]})
+json.dump(d, sys.stdout)
+PY
+  if out=$(CCV_LINKS="$T/cf.json" python3 tools/gen-skel.py --check 2>&1); then
+    missed="$missed [accepted: $edit]"
+  elif ! grep -q -- "$want" <<<"$out"; then
+    missed="$missed [$want: $(grep -m1 -v problem <<<"$out" | xargs)]"
+  else
+    refused=$((refused + 1))
+  fi
+done <<'CASES'
+REG at a flopped sending end|nf[1]["channels"].remove("rcu_pca_mig")
+is not rcu_pca_mig's source|cf.append({"end": "rcu_pca_mig@pca", "form": "COMB", "why": "x"})
+is fixed_latency|cf.append({"end": "rcu_lane_ops@rcu", "form": "COMB", "why": "x"})
+is not one of|cf[0]["form"] = "FAST"
+listed twice|cf.append(dict(cf[0]))
+says no why|cf[0].pop("why")
+unknown key|cf[0]["when"] = "x"
+an end is '<channel>@<block type>'|cf.append({"end": "rcu_pca_mig", "form": "REG", "why": "x"})
+stale|cf.clear()
+CASES
+if [ -z "$missed" ]; then
+  say "links.json: credit_form off its ends refused, read" "PASS ($refused cases, each by name)"
+else
+  bad "links.json credit_form validator" "${missed# }"
+fi
+
 # no_flop_port_budget (AR's rev 326), on a copy of the design's own file with
 # one entry changed: each refused by name. Only a no-flop receiving end whose
 # link takes no stage is held to its port budget; a flopped end's logic is
