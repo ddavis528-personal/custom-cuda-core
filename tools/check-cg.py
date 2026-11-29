@@ -2732,17 +2732,21 @@ def rpt_control(f):
         reg_base(r) in RPT_CONTROL + RPT_BOUNDARY for r in f.regs)
 
 
-def module_budget(findings, units):
+def module_budget(findings, units, waivers=(), arrivals=None):
     """Each unit may leave the larger of CCV_CG_BUDGET_PCT of its flops and
     fewer than CCV_CG_MODULE_FLOPS flops outside the rules: its budgetable
     findings are taken smallest first while they fit. A finding of a module
     measured in several units is excused only if every one takes it. A
     repeater's control pulses are not its own to take: they count against
-    its wrapper's budget (status "wrapper"). Returns a line per unit."""
+    its wrapper's budget (status "wrapper"). A finding a lead- or
+    credit-marked waiver in `waivers` takes (block_charged_waiver) spends no
+    module allowance: it is left for that waiver, whose flops count against
+    the block's 2% (RI-75, RA-167). Returns a line per unit."""
     for f in findings:
         if f.status == "open" and rpt_control(f):
             f.status = "wrapper"
-    cand = [f for f in findings if f.status == "open" and f.budgetable]
+    cand = [f for f in findings if f.status == "open" and f.budgetable
+            and block_charged_waiver(f, waivers, arrivals) is None]
     seen, taken, lines = collections.defaultdict(set), collections.defaultdict(set), []
     for u in units:
         if u.errors or u.nl is None:
@@ -2889,6 +2893,35 @@ def block_charged(f):
             and any(w.get(k) is True for k in BLOCK_CHARGED_MARKS))
 
 
+def waiver_for(f, waivers):
+    """The waiver policy() tries for finding f, or None: the first of its
+    module and rule naming one of f's registers (and, if it names an
+    enable, f's)."""
+    for w in waivers:
+        if w.get("module") != f.module or w.get("rule") != f.rule:
+            continue
+        if not any(reg_is(r, w.get("target", "")) for r in f.regs):
+            continue
+        # A CG-3 waiver may name one gate of its register by its enable
+        # (OA's response OI-66): one register gated per slot, each slot's
+        # gate held to its own floor.
+        if w.get("enable") is not None and w["enable"] != f.enable:
+            continue
+        return w
+    return None
+
+
+def block_charged_waiver(f, waivers, arrivals=None):
+    """The lead- or credit-marked waiver that will take finding f, or None:
+    the waiver policy() tries for it, marked, and not refused. Such a finding
+    spends no module allowance (RI-75, RA-167); an unmarked waiver's, or a
+    refused one's, does as before."""
+    w = waiver_for(f, waivers)
+    if w is None or not any(w.get(k) is True for k in BLOCK_CHARGED_MARKS):
+        return None
+    return None if waiver_refusal(w, f, arrivals) else w
+
+
 _ARRIVALS = {}
 
 
@@ -2983,7 +3016,9 @@ def load(path, key):
 def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE, parts=(),
            fratchet=None, fbaseline=FINDINGS_BASELINE, arrivals=None):
     """Apply each module's budget, then the waivers, then the ratchets: a
-    waiver for what a budget already takes is refused as excusing nothing,
+    budget leaves what a lead- or credit-marked waiver takes to that waiver
+    (RI-75, RA-167), and a waiver for what a budget already takes is refused
+    as excusing nothing,
     and a waiver takes effect with no ratchet edit, the ratchet entry it
     supersedes reported but not failed (OI-59). Then check that each block's
     budget holds what its modules' took. Returns the failures and the
@@ -2994,38 +3029,30 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
     for name, top, files, bbs in parts:
         more, blats[name] = block_reset(name, top, files, bbs, units)
         findings.extend(more)
-    lines = module_budget(findings, units)
+    lines = module_budget(findings, units, waivers, arrivals)
     lines += reset_global(units, blats)
     for f in findings:
         if f.status != "open":
             continue
-        for w in waivers:
-            if w.get("module") != f.module or w.get("rule") != f.rule:
-                continue
-            if not any(reg_is(r, w.get("target", "")) for r in f.regs):
-                continue
-            # A CG-3 waiver may name one gate of its register by its enable
-            # (OA's response OI-66): one register gated per slot, each slot's
-            # gate held to its own floor.
-            if w.get("enable") is not None and w["enable"] != f.enable:
-                continue
-            w["_used"] = True
-            why = waiver_refusal(w, f, arrivals)
-            if why:
-                fails.append("waiver %s %s %s refused: %s" % (w["module"], w["rule"],
-                                                              w["target"], why))
-            else:
-                f.status = "waived"
-                f.waiver = w
-                # A gain since the waiver was written: its floor may tighten.
-                if f.rule == "CG-3" and f.scenario is not None:
-                    at = float(w["measured_pct"][f.scenario])
-                    if f.pct >= at + 1:
-                        lines.append("  waiver: %s %s %s measures %.1f%% in %s, over the "
-                                     "%g%% it records; its floor may tighten"
-                                     % (w["module"], w["rule"], w["target"], f.pct,
-                                        f.scenario, at))
-            break
+        w = waiver_for(f, waivers)
+        if w is None:
+            continue
+        w["_used"] = True
+        why = waiver_refusal(w, f, arrivals)
+        if why:
+            fails.append("waiver %s %s %s refused: %s" % (w["module"], w["rule"],
+                                                          w["target"], why))
+        else:
+            f.status = "waived"
+            f.waiver = w
+            # A gain since the waiver was written: its floor may tighten.
+            if f.rule == "CG-3" and f.scenario is not None:
+                at = float(w["measured_pct"][f.scenario])
+                if f.pct >= at + 1:
+                    lines.append("  waiver: %s %s %s measures %.1f%% in %s, over the "
+                                 "%g%% it records; its floor may tighten"
+                                 % (w["module"], w["rule"], w["target"], f.pct,
+                                    f.scenario, at))
     for f in findings:
         if f.status == "open" and f.module in ratchet:
             f.status = "ratchet"
@@ -3264,6 +3291,68 @@ def fixture_unit(name, module, scope=None):
 
 MEASURED_FIXTURES = ("cg_fx_good", "cg_fx_form", "cg_fx_deep", "cg_fx_dcge", "cg_fx_small",
                      "cg_fx_wide", "cg_fx_big", "cg_fx_name", "cg_fx_gen")
+
+
+def charged_budget_selftest(expect):
+    """A finding a lead- or credit-marked waiver takes spends no module
+    allowance (RI-75, RA-167), each a control, in pure Python (stand-in
+    units, no synthesis): rcu_kill's form, eight one-flop credit captures
+    and a 3-flop finding in a 300-flop unit (7 flops allowed). With the
+    captures credit-waived, the 3 flops are auto-waived and the 11 flops
+    count against the block's 2%; with the waiver unmarked, or marked but
+    refused, the captures spend the allowance as before and the 3 flops
+    stand (the controls)."""
+    class _NL:
+        flops = range(300)
+
+    class _U:
+        name, module, errors, nl, data = "fx_cr", "cg_fx_cr", [], _NL(), {}
+
+    def run(w):
+        fs = [Finding("CG-4", "cg_fx_cr", ["cr_q[%d]" % i], "credit capture %d" % i,
+                      "fx_cr", 1, True) for i in range(8)]
+        fs.append(Finding("CG-4", "cg_fx_cr", ["kack_q"], "kack", "fx_cr", 3, True))
+        ws = [dict(w)] if w else []
+        fails, _ = policy(fs, {"cg_fx_cr": ("f", "", 1)}, [_U()], ws, {})
+        return fails, fs, ws
+
+    w = {"module": "cg_fx_cr", "rule": "CG-4", "target": "cr_q", "why": "control",
+         "by": "TI", "date": "2026-11-29", "max_flops": 1, "measured_flops": 1}
+    fails, fs, _ = run(dict(w, credit=True))
+    kack, cr = fs[-1], fs[:-1]
+    expect(not fails and kack.status == "module"
+           and all(f.status == "waived" and block_charged(f) for f in cr),
+           "credit-waived captures spent the module allowance, or were not waived as "
+           "block-charged: %s; kack %s" % (fails, kack.status))
+    fails, fs, _ = run(dict(w, lead=True))
+    expect(not fails and fs[-1].status == "module",
+           "lead-waived flops spent the module allowance: %s" % fails)
+    #     Their flops still count against the block's 2%: 11 of 300 (6.0
+    #     allowed) fail, naming the credit waiver; 11 of 1000 hold.
+    fails, fs, _ = run(dict(w, credit=True))
+    saved = globals()["block_parts"]
+    try:
+        for total, over in ((300, True), (1000, False)):
+            globals()["block_parts"] = lambda *a, t=total: (
+                t, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
+            _, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
+            expect(bool(bf) == over and (not over or any("8 by lead or credit waivers" in x
+                                                         and "11 flops" in x for x in bf)),
+                   "a block of %d flops with 3 auto-waived and 8 credit-waived flops: %s"
+                   % (total, bf))
+    finally:
+        globals()["block_parts"] = saved
+    #     The controls: the waiver unmarked, the captures spend the allowance
+    #     (7 taken, the eighth waived), and the 3 flops stand; marked but
+    #     refused (max_flops 0), the same, the refusal named.
+    fails, fs, _ = run(w)
+    expect(fs[-1].status == "open" and any("kack" in x for x in fails)
+           and sum(f.status == "module" for f in fs[:-1]) == 7,
+           "an unmarked waiver's captures left the module allowance: %s" % fails)
+    fails, fs, _ = run(dict(w, credit=True, max_flops=0))
+    expect(fs[-1].status == "open" and any("refused" in x for x in fails)
+           and any("kack" in x for x in fails),
+           "a refused credit waiver's captures left the module allowance: %s" % fails)
 
 
 def heavy_selftest(expect):
@@ -4137,12 +4226,14 @@ def selftest():
     expect(widths == [3, 5], "the synthesis cache handed back a netlist after an -I header "
            "changed: %s flops, want [3, 5]" % widths)
     heavy_selftest(expect)
+    charged_budget_selftest(expect)
     macro_selftest(expect)
     for x in bad:
         sys.stderr.write("check-cg selftest: %s\n" % x)
     if not bad:
         print("  form, names, enable depth, DCGE, small groups, replay, scenarios, waivers, "
               "ratchet, coverage, module and block budgets as a sum of parts, "
+              "lead and credit waivers outside the module budget, "
               "enable sources and the reset, the reset's balance (RST-2), repeater "
               "instantiations, kept copies, the "
               "synthesis cache, heavy units one at a time, hard macros (%d controls)" % checks)
