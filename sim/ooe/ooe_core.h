@@ -599,6 +599,9 @@ struct Config {
   /// narrow slice of a shared row may go late too (must deadlock: its
   /// retire frees no unit).
   bool inject_late_narrow_old = false;
+  /// RA-170's control: a masked or guarded load may go late, though its
+  /// copy half writes the inactive lanes to its rename-time name (a CHECK).
+  bool inject_late_masked = false;
   /// OA 535 B's control: rename never sees a buffered name, so a consumer
   /// of a parked load enters RS with no producer and issues before the fill.
   bool inject_optb_unmarked = false;
@@ -2730,7 +2733,10 @@ private:
   /// late_name_'s index: the name, or sectioned, its row (the unit).
   unsigned lateKey(unsigned p) const { return cfg_.sectioned ? nameRow(p) : p; }
   bool lateWide(unsigned p) const;
-  bool latePlain(const RobEntry &r, bool old_rule = true) const;
+  /// RA-170: a masked or guarded load's copy half writes its inactive lanes
+  /// to the rename-time name, so it never goes late.
+  bool lateMasked(const RobEntry &r) const { return r.u.group_mask != kFullMask || r.u.shape.guard; }
+  bool latePlain(const RobEntry &r, bool old_rule = true, bool mask_rule = true) const;
   bool lateOldOk(unsigned pold) const;
   bool lateGate(const Cmpl &c);
   bool lateRoom(bool refill = false) const;   ///< cmpl_split: parts deferred a cycle (1 ROB, 2 RS)

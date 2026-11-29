@@ -5439,8 +5439,8 @@ void testLraConsumerTrigger() {
 /// without the reserves. The loads' old names are the zero name unless
 /// `pre` writes r8 and r10 first: then the head's retire frees a unit,
 /// which repays the reserve it used.
-struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
-struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false, narrow = false, narrow_forced = false; };
+struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0, inelig_mask = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
+struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false, narrow = false, narrow_forced = false, masked = false, masked_forced = false; };
 LateRun lateRun(LateArgs g) {
   auto prog = [&] {
     std::vector<Op> p;
@@ -5454,7 +5454,9 @@ LateRun lateRun(LateArgs g) {
       for (unsigned d : {2u, 3u, 8u, 10u, 4u}) { Op u; u.k = kLane; u.dst = d; u.w = 2; u.src[0] = 1; u.nsrc = 1; p.push_back(u); }
       for (unsigned d : {8u, 10u}) { Op w; w.k = kChw; w.dst = d; w.chw = 0; p.push_back(w); }
     }
-    Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1; p.push_back(ld);
+    Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1;
+    if (g.masked) ld.mask = 0x0000ffffu;   // RA-170: half the lanes inactive, a copy half
+    p.push_back(ld);
     if (g.two) { ld.dst = 10; p.push_back(ld); }
     const unsigned dsts[6] = {9, 11, 12, 13, 14, 15};
     for (unsigned k = 0; k != 48; ++k) {
@@ -5495,6 +5497,7 @@ LateRun lateRun(LateArgs g) {
   c.late_zero_old = g.zold;
   c.inject_late_zero_old = g.zold_forced;
   c.inject_late_narrow_old = g.narrow_forced;
+  c.inject_late_masked = g.masked_forced;
   c.late_watchdog = 1500;
   Env e(c);
   setup(e);
@@ -5507,6 +5510,7 @@ LateRun lateRun(LateArgs g) {
   r.capped = n["late.capped"];
   r.late = n["late.rename"];
   r.inelig = n["late.ineligible_old"];
+  r.inelig_mask = n["late.ineligible_mask"];
   for (const std::string &x : e.errors) {
     if (x.find("late-deadlock") != std::string::npos) r.watchdog = true;
     else { ++r.errs; if (r.first.empty()) r.first = x; }
@@ -5589,6 +5593,22 @@ void testLateNames() {
     std::printf("  %-24s %s\n", "control late-narrow-old", hung(z5) ? "caught" : "MISSED");
     g_test = "OA 537 N-b (control: a narrow-slice old name forced late)";
     EXPECT(hung(z5), "a forced-late narrow-old head must deadlock: %s; late %llu", show(z5), (unsigned long long)z5.late);
+  }
+  // RA-170: a masked load's copy half writes its inactive lanes to the
+  // rename-time name, so N-b holds it off late; the control lets it go late
+  // and must hit the check.
+  {
+    LateArgs m; m.two = true; m.reserve = 1; m.pre = true; m.uncapped = true; m.masked = true;
+    g_test = "RA-170 N-b: a masked load never goes late";
+    const LateRun z6 = lateRun(m);
+    EXPECT(ok(z6) && z6.late == 0 && z6.inelig_mask >= 8, "%s; late %llu inelig_mask %llu", show(z6),
+           (unsigned long long)z6.late, (unsigned long long)z6.inelig_mask);
+    m.masked_forced = true;
+    const LateRun z7 = lateRun(m);
+    const bool hit = z7.first.find("RA-170") != std::string::npos;
+    std::printf("  %-24s %s\n", "control late-masked", hit ? "caught" : "MISSED");
+    g_test = "RA-170 N-b (control: a masked load forced late)";
+    EXPECT(hit, "a forced-late masked load must hit the RA-170 check: %s; late %llu", show(z7), (unsigned long long)z7.late);
   }
   // RH's rh-oa532: whatever moves a unit outside rename (a fill, a reserve
   // refill, an unfilled free) must leave the counted credit covering last

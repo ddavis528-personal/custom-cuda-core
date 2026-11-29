@@ -43,7 +43,7 @@ std::string Config::apply(const std::string &spec) {
       {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
-  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old},
+  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked},
                                      {"rename_preds", &rename_preds}, {"loads_pass_loads", &loads_pass_loads},
                                      {"decq_late_credit", &decq_late_credit},
                                      {"decq_flush_late", &decq_flush_late},
@@ -604,6 +604,11 @@ void Core::cycle(uint64_t now) {
     if (cfg_.late_names == 2)
       for (unsigned si = 0; si != slot_.size(); ++si)
         for (RobEntry &r : slot_[si].rob) {
+          if (!r.late_inelig && !r.squashed && !r.late_ret && r.at_miu && !r.miu_done &&
+              now_ > r.miu_at + cfg_.demote_mlc_miss && latePlain(r, true, false) && !latePlain(r)) {
+            r.late_inelig = true;
+            count("late.ineligible_mask");
+          }
           if (cfg_.late_zero_old && !r.late_inelig && !lateOldOk(r.pold) && !r.squashed && !r.late_ret &&
               r.at_miu && !r.miu_done && now_ > r.miu_at + cfg_.demote_mlc_miss) {
             if (latePlain(r, false)) { r.late_inelig = true; count("late.ineligible_old"); }
@@ -612,6 +617,7 @@ void Core::cycle(uint64_t now) {
               now_ > r.miu_at + cfg_.demote_mlc_miss) {
             if (!lateCap(si)) { if (!r.late_capped) { r.late_capped = true; count("late.capped"); } continue; }
             r.late_ret = true;
+            if (lateMasked(r)) err("RA-170: a late load in slot %u (p%u) has a copy half writing its rename-time name", si, r.pnew);
             lateMark(si, r.pnew);
             count("late.mlc_return");
           }
@@ -1470,11 +1476,13 @@ bool Core::lateRoom(bool refill) const {
   return renCredits().c[2] > adm + owed;   // an allowance's take may leave a floor owed
 }
 
-/// A plain GPR load: not atomic, copy, predicate or pair (OA 531 (a)).
-bool Core::latePlain(const RobEntry &r, bool old_rule) const {
+/// A plain GPR load: not atomic, copy, predicate or pair (OA 531 (a)), and
+/// with a full mask and no guard (RA-170).
+bool Core::latePlain(const RobEntry &r, bool old_rule, bool mask_rule) const {
   return r.valid && r.is_load && r.alloc_gpr && !r.atomic && !r.copy && !r.u.pred_we && !r.u.attr.pair_first &&
          !r.u.attr.pair_second && r.ptmp_t == kNoEntry && r.ptmp_n == kNoEntry && !isZeroName(r.pnew) &&
-         lateWide(r.pnew) && (!old_rule || lateOldOk(r.pold));
+         lateWide(r.pnew) && (!old_rule || lateOldOk(r.pold)) &&
+         (!mask_rule || cfg_.inject_late_masked || !lateMasked(r));
 }
 
 /// OA 536/537: under the zero-old-name arm a load may go late only if
@@ -5018,9 +5026,12 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       r.alloc_gpr = true;
       // N-b (a): a plain load's name is an index only, its unit taken at the fill.
       if (cfg_.late_names == 1 && r.is_load && !atomic && !u.pred_we && !u.attr.pair_first && !u.attr.pair_second &&
-          !isZeroName(r.pnew) && (lateWide(r.pnew) || (count("late.narrow"), false)) &&
+          !isZeroName(r.pnew) &&
+          (cfg_.inject_late_masked || !(u.group_mask != kFullMask || u.shape.guard) || (count("late.ineligible_mask"), false)) && (lateWide(r.pnew) || (count("late.narrow"), false)) &&
           (lateOldOk(r.pold) || (count("late.ineligible_old"), false))) {
         if (lateCap(si)) {
+          if (u.group_mask != kFullMask || u.shape.guard)
+            err("RA-170: a late load in slot %u (p%u) has a copy half writing its rename-time name", si, r.pnew);
           lateMark(si, r.pnew);
           count("late.rename");
         } else {
