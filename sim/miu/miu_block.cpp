@@ -67,10 +67,21 @@ public:
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
+    // late_pass_lat (OA 547): a record's fill write to its completion;
+    // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
+    for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
+                               {"miss_fill_lat", lat_miss_}, {"ans_cmpl_lat", lat_ans_}})
+      std::fprintf(stderr, " %s_n=%llu %s_mean=%.2f %s_max=%llu", n, (unsigned long long)l.n, n,
+                   l.n ? double(l.sum) / double(l.n) : 0.0, n, (unsigned long long)l.max);
     std::fprintf(stderr, "\n");
   }
 
 private:
+  struct FillAt { uint64_t at = 0; bool rec = false; };
+  std::map<uint64_t, FillAt> fill_at_;   ///< by load tid: its last fill write
+  struct Lat { uint64_t n = 0, sum = 0, max = 0; };
+  Lat lat_rec_, lat_miss_, lat_ans_;
+  std::map<uint64_t, uint64_t> ans_at_;  ///< by record tid: its last line's DCU answer
   /// discarded: a bulk discard covered it before its address came, so the
   /// address ends it with a replay completion (TI-21).
   struct Memop { unsigned slot; Bits msg; uint64_t at; uint64_t tid; bool discarded = false; };
@@ -394,6 +405,13 @@ private:
     if (o == outstanding_.end()) return;   // a notice names what DCU owes; nothing here to hint
     for (Job &j : jobs_) {
       if (j.serial != o->second.first) continue;
+      // late_pass_lat (OA 547, MA rev 288): DCU's fill write, the refill's
+      // valid CCV_LAT_FILL_NOTICE cycles from now; a load's last one counts.
+      if (!j.store && !j.walk) {
+        FillAt &f = fill_at_[j.tid];
+        f.at = std::max(f.at, now_ + ccv::prov::kLatFillNotice);
+        f.rec = j.rec;
+      }
       if (j.walk || j.store || j.promised || j.next != j.lines.size() || j.back + 1 != j.lines.size())
         return;
       // A record is promised only its last pass: every other line's data
@@ -1013,6 +1031,25 @@ private:
       }
     }
     send(c.miu_ooe, slot, withLead(m), tid);
+    if (auto fa = fill_at_.find(tid); fa != fill_at_.end()) {
+      if (get(m, c.miu_ooe, "status") == kStatusComplete && now_ >= fa->second.at) {
+        Lat &l = fa->second.rec ? lat_rec_ : lat_miss_;
+        const uint64_t d = now_ - fa->second.at;
+        ++l.n;
+        l.sum += d;
+        l.max = std::max(l.max, d);
+      }
+      fill_at_.erase(fa);
+    }
+    if (auto aa = ans_at_.find(tid); aa != ans_at_.end()) {
+      if (get(m, c.miu_ooe, "status") == kStatusComplete) {
+        const uint64_t d = now_ - aa->second;
+        ++lat_ans_.n;
+        lat_ans_.sum += d;
+        lat_ans_.max = std::max(lat_ans_.max, d);
+      }
+      ans_at_.erase(aa);
+    }
     if (ltrace_)
       std::fprintf(stderr, "LTRACE %llu cmpl tag %u\n", (unsigned long long)now_,
                    unsigned(get(m, c.miu_ooe, "rob_tag")));
@@ -2197,6 +2234,7 @@ private:
       if (lr.line == line) {
         lr.answered = true;
         lr.ans_at = now_;
+        ans_at_[j.tid] = now_;   // ans_cmpl_lat: the record's last answer
         lr.rid = id;
       }
   }
