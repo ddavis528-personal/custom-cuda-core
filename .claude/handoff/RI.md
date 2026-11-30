@@ -56,12 +56,19 @@ docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch
 - Zero-cycle receiving ends only if IPC justifies; lane_rcu_res stays flopped; RI-16 runs decide (RA 91).
 
 ## Register
-Bookmarks (11-30 sweep): Conventions 20, AR 458, OA 565, IS 201, TI 659, OI 491, CP 160, DA 138, RA 177, RI 108, MA 317, MI 111, DI 128.
+Bookmarks (11-30 sweep): Conventions 20, AR 458, OA 565, IS 201, TI 659, OI 491, CP 160, DA 139, RA 183, RI 112, MA 317, MI 111, DI 128.
 DA 114/115 bar for zero-cycle rx ends (S1 gain): <=0.2% stays flopped; 0.2-0.5% Daniel; >0.5%
 architect may approve only if the end meets module NGD without the flop; can't meet 12 NGD -> Daniel.
 
 ## Open work, most urgent first
-- (-36) RF resize to PHYS 255 (DA 138, RA 177): AFTER TI's CCV_P_PHYS_REGS 255 param row (TI holds OOE sizes
+- (-37) ri-wa12 (worktree /home/user/ri-cf) = 0be9dcb2 + aff0a83f (mig_tb --control interleave, WA-12 (17),
+  caught by mig_rs_warp) + 2a911eb2 (KQ_CR: kill quiet waits on mcr|ccr|mkc|ckc, RA 183 (10); model killQuiet
+  waits on map_drops_/cmd_drops_; control build rcu_mig_nokq in run-rtl.sh). Benches, controls, check-kernel
+  clean; NGD unchanged. Gate-push it once TI's combined gate lands the migration (RI-84, rev 112).
+  RI-81/82: PHYS back to 192 (DA 139); 7ab8ff9d (bank-slice low-select copies, 10.6 NGD at 255 rows) stays
+  unmerged on gate-scratch/RI-p255 (RA 182). ROB tag 8 b needs no RCU edit (WT from CCV_P_W_ROB_TAG).
+  RI-79 closed (TI 703ba79b + MI: miu_rec heavy). RI-83: WA-12 (17)-(19) answered.
+- (-36) DROPPED (DA 139 reverted PHYS to 192). Was: RF resize to PHYS 255 (DA 138, RA 177): AFTER TI's CCV_P_PHYS_REGS 255 param row (TI holds OOE sizes
   for OA's rows, TI-656). 255 rows x 1024 b, 8-bit names, zero name 255 decoded not stored; two row-select
   flop copies per read port (RA 172, ~320 flops, (* keep *)); read-out ~10.9 vs 11, no budget move; P288 plan
   (RA 173/175) lapsed. Rows from CCV_P_PHYS_REGS, widths from CCV_P_W_PHYS_REG. Then benches, units, check-ngd.
