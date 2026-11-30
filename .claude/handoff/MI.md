@@ -45,8 +45,8 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 336, OA 588, AR 458, TI 682, DI 130, MI 120, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
-WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 281. Next MI row: MI-98.
+MA 336, OA 588, AR 458, TI 683, DI 130, MI 121, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 281. Next MI row: MI-99.
 
 ## Open work, most urgent first
 - mi-m55 (branch, worktree /home/user/mi-m55) at 08491bd1: MA-55 model rules (880fe723) + MI-96/97
@@ -54,7 +54,7 @@ WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev
   kill-hold-drain via CCV_MIU_BREAK). Merge into mi-dev and gate after 6bbfe0d0's gate. Switch the
   local constants to params when TI lands them (MI-96). MI-95: OA 588 and MA 335 agree to (A); OI
   fixes OOE's demotion rob_tag first, then MI builds the demotion-only ready (discard_whole bin).
-- MI-96/97 open on TI: the param, replay-late and kill-hold-drain into check-kernel (MA-57 closes then).
+- MI-96/97/98 open on TI (TI-687 added 14 in 9b5987c2; MI-98 says 17, CHECK texts, gate-scratch/MI da032ced holds 08491bd1). Switch the model to ccv::prov constants once TI's params merge.
 - Gate in flight (mi-gate worktree, branch mi-dev): 6bbfe0d0 (miu_pass CG-3 fix under the strict
   take: pass_tb used from launches, pick enable by room, tq in the cv gate) on 8a0c2acd (MI-91, MA
   confirmed final rev 327) + f198f364. Job log /root/ccv-logs/job-gate-push-20261130-211844-8921.log.
