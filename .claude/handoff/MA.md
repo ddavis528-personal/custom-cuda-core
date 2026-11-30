@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 317, DA 138, MI 110, DI 127, TI 658. (AR 458, OA 564.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 317, DA 138, MI 111, DI 128, TI 659. (AR 458, OA 565.) (RA 177, OI 491.) Sweep 11-30: TI-663 (stub MA-54 assertion), MI-88 (MI-87 closed), DI-91 (lead_req_id step 1), OA 565 (streamx2/x4 15.1/15.8): no ask of MA. DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -60,7 +60,8 @@ MA 317, DA 138, MI 110, DI 127, TI 658. (AR 458, OA 564.) (OA 554, RA 170, OI 49
     conflict (DI's dcu_btag vs TI's cr_cnt entries). TI-626 built but its
     gate failed (TI-630); not landed. OI-260/OA 534: provisional 'safe' field
     on cmpl_hint going in via TI, from MA's spec.
-  - Sweep merge 147a4e27 (382 commits) is LOCAL and UNPUSHED: its full gate
+  - Sweep 11-30 merged all 11 branches (miu_rec now in heavy-units on TI's side); full gate on the merge. If green, close MA-47/MA-48.
+  - (Old) Sweep merge 147a4e27 (382 commits) was LOCAL and UNPUSHED: its full gate
     failed only on check-cg's heavy-unit limit (miu_rec 2126 MiB > 2048, not
     in tools/heavy-units.json). MA-48 asks TI to list it. When it lands:
     merge that, regen, gate-push --full. Not on any branch at 17:05
