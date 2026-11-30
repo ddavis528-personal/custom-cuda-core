@@ -23,6 +23,11 @@
 #     other memop yielding); controls partial (valid on any hit), nogroup
 #     (every lane on the lead slot), nomerge (a memop's second pass yields)
 #     and passslot (a pass's data on its lookup slot),
+#   miu_late: test/miu/late_tb.cpp, a record's completion (per slot the
+#     lowest done record, after a first pass's completion and with 2
+#     credits; mlc_miss over its passes, the echo by entry); controls
+#     nobusy (no hold for a first pass), nomlc (mlc_miss dropped) and
+#     nocredit (cr ignored),
 #   miu_hitq: test/miu/hitq_tb.cpp, the hit delay line (lookup slot to MQ
 #     entry and address slot, or a pass's entry and {pass, tag}, H+1 to R1);
 #     controls nodrop (A2's drop ignored), early (R1 a cycle early) and
@@ -133,6 +138,10 @@ control miu_rsp partial
 control miu_rsp nogroup
 control miu_rsp nomerge
 control miu_rsp passslot
+bench miu_late test/miu/cg-build.sh miu_late "$B/miu_late" -- "$B/miu_late/tb"
+control miu_late nobusy
+control miu_late nomlc
+control miu_late nocredit
 bench miu_pass test/miu/cg-build.sh miu_pass "$B/miu_pass" -- "$B/miu_pass/tb"
 control miu_pass young
 control miu_pass order
