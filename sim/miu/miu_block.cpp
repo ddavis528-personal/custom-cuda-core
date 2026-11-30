@@ -76,7 +76,7 @@ public:
                                {"yield_repick_lat", lat_yield_}})
       std::fprintf(stderr, " %s_n=%llu %s_mean=%.2f %s_max=%llu", n, (unsigned long long)l.n, n,
                    l.n ? double(l.sum) / double(l.n) : 0.0, n, (unsigned long long)l.max);
-    std::fprintf(stderr, "\n");
+    std::fprintf(stderr, " reask_q_hw=%llu\n", (unsigned long long)reask_hw_);
   }
 
 private:
@@ -84,6 +84,7 @@ private:
   std::map<uint64_t, FillAt> fill_at_;   ///< by load tid: its last fill write
   struct Lat { uint64_t n = 0, sum = 0, max = 0; };
   Lat lat_rec_, lat_miss_, lat_ans_, lat_yield_;
+  uint64_t reask_hw_ = 0;   ///< MI-85: most passes awaiting a re-ask at once
   std::map<uint64_t, uint64_t> ans_at_;  ///< by record tid: its last line's DCU answer
   /// discarded: a bulk discard covered it before its address came, so the
   /// address ends it with a replay completion (TI-21).
@@ -108,6 +109,9 @@ private:
     /// owed a new request (the forward-progress check, kYieldRepickMax).
     bool yielded = false;
     uint64_t yield_at = 0;
+    /// MI-85: dropped after DCU answered (a yield or no miu_rcu credit) and
+    /// not yet asked again: what a re-ask queue by req_id would hold.
+    bool reask = false;
   };
   struct Job {
     bool store = false;
@@ -2430,6 +2434,13 @@ private:
       if (!lost && !free(c.miu_rcu, j.addr_slot)) lost = "pass_rcu_nocredit";
       if (lost) {
         pbin(lost);
+        if (!lr.reask) {   // MI-85: the re-ask queue's occupancy, scanned (drops are rare)
+          lr.reask = true;
+          uint64_t q = 0;
+          for (const Job &o : jobs_)
+            for (const LineReq &x : o.lines) q += x.reask;
+          reask_hw_ = std::max(reask_hw_, q);
+        }
         if (std::strcmp(lost, "pass_ra28_yield") == 0 && !lr.yielded) {   // pass_ra28_yield: owed a new request
           lr.yielded = true;
           lr.yield_at = now_;
@@ -2635,6 +2646,7 @@ private:
     auto request = [&](Job &job_, unsigned idx, unsigned s, bool first = false) {
       LineReq &lr = job_.lines[idx];
       lr.sent = true;
+      lr.reask = false;
       job_.last_any = now_;
       if (lr.yielded) {   // RA-28 (a): the yielded pass is asked again
         const uint64_t age = now_ - lr.yield_at;
