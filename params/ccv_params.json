@@ -1605,7 +1605,7 @@
       "status": "provisional",
       "source": "WA-1, WA-7 (3); AR 468 (Q-50)",
       "require": "CCV_P_GRID_ENTRIES == CCV_P_MAX_CTA",
-      "doc": "Grids RAU's table holds at once: an entry from RAU's accepted event on ccv_rau_cru_grid_evt until the grid's done (its last CTA exited) or its launch error. Equal to CCV_P_MAX_CTA for now, since a grid holds its entry while it has a CTA resident or to launch (WA-7 (3)). CRU's read-only free-entry CSR counts down on accepted and up on done (AR 468).",
+      "doc": "Grids RAU's table holds at once: an entry from RAU's accepted event on ccv_rau_cru_grid_evt until the grid's done (its last CTA exited); a grid with a launch error is dropped at intake and never holds one (WA-9 (1)). Equal to CCV_P_MAX_CTA for now, since a grid holds its entry while it has a CTA resident or to launch (WA-7 (3)). CRU's read-only free-entry CSR counts down on accepted and up on done (AR 468).",
       "decided_at": "RAU per-block session"
     },
     {
