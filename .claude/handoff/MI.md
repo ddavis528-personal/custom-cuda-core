@@ -44,7 +44,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
 ## Register bookmarks (sweep of Sun 11-29)
-AR 447, OA 550, IS 201, TI 644, OI 467, CP 160, RA 168, RI 105, MA 289, MI 95, DI 120, DA 136,
+AR 447, OA 559, IS 201, TI 650, OI 490, CP 160, RA 168, RI 105, MA 296, MI 98, DI 123, DA 136,
 Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 11 ponged ok.
 - MI-70 (rev 93): 703ba79b pushed (pass_tb kFW, heavy miu_rec) answers TI-647/648.
 - MI-71 (rev 94, OA 547): late_pass_lat on stream = fill+1 (stub DCU, hinted), DCU answer+2
@@ -53,6 +53,16 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   MLC-miss hint only if nothing delivered; ~115 MIU flops). Waits on DA's PF-55 ruling, then the
   interface row; then MI builds the name-late re-read (~15 from name) with bins fill_no_name,
   name_wait_relookup and a control (task #24). Don't start before the ruling.
+- PF-55 option B (TI-650, MA revs 292-296): model knob CCV_MIU_CREDIT_AT_RECORD=1 (off by
+  default, printed under CCV_MIU_PBINS): a missed load's MQ entry and credit free at its last
+  line's send (MA rev 296); hits, stores, atomics, fences, walks at completion. Pushed 2600fd56
+  (2021e59f/7aab9352 before it). MI-73 (rev 96): single-line at OI's point 8.66/8.46/8.55 vs held
+  4.85; MI-74 (rev 97, OI-288): no RH patch, MQ 40 counts accept-to-record. MI-75 (rev 98, MA rev
+  296): streamx2 15.54 vs held 9.62, streamx4 15.84 both; binds at DCU ids 128; S1 1679 +0.00%;
+  notified MA/TI/OI. /home/user/mi-ma49 = OI's point (ROB 64 etc., params local, NEVER commit;
+  runs add CCV_OOE_CONFIG=ren_floor=27,ren_ceil=139); kernels streamw16/w32/x2/x4 in
+  scratchpad/kern, oracles scratchpad/orc49; logs /root/ccv-logs/ma49b.log. Next: regression of
+  all kernels with B=1 at default params (kill/fault paths); wait for MA/TI on MI-75.
 - MI-72 (rev 95, OA 550): name_kept_partial 0 on stream/w16/w32 (all one-line loads); unal 1/2.
   OA 552: mode 4 not adopted, no nameless-issue path needed. DI-84: baa7c2cd now on DI's
   ccr-5e4d6c70 (72c239ad); next sweep merges it (same content as 9703b652). Bins pushed 60bddc60. streamw16/32 rebuilt in scratchpad/kern (one CTA, window 32 + tid>>5).
