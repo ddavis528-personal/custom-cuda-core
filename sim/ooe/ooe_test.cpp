@@ -4084,6 +4084,46 @@ void testFreeVec() {
   EXPECT(f.alloc() == 2 && f.alloc() == 4 && f.alloc() == 6, "rotating from p2");
 }
 
+/// OA 564 (DA rev 138, PHYS 255): a pool the banks do not divide is built
+/// at the next multiple, its top rows held: at 255 names and 4 banks, row
+/// 255 (the zero register's index) is never handed out, and 255 rows
+/// circulate. The control builds the pool at 256 unheld, so row 255 leaves.
+bool freePad(bool control) {
+  FreeVec f;
+  const unsigned live = control ? 256 : 255;
+  f.reset(live, 8, 4, 0, false, true);
+  std::deque<unsigned> held;
+  bool top = false;
+  for (unsigned cyc = 0; cyc != 4000; ++cyc) {
+    for (unsigned k = 0; k != 4 && !f.empty(); ++k) {
+      const unsigned p = f.alloc();
+      top = top || p >= 255;
+      held.push_back(p);
+    }
+    for (unsigned k = 0; k != 4 && held.size() > 200; ++k) {
+      f.free(held.front());
+      held.pop_front();
+    }
+    f.clock();
+  }
+  if (!control) {
+    g_test = "free-list pad (OA 564)";
+    EXPECT(f.capacity() == 256, "a 255-row pool at 4 banks is built at %u rows, not 256", f.capacity());
+    EXPECT(f.rawSize() + held.size() == 255, "%zu free + %zu held, not 255", f.rawSize(), held.size());
+  }
+  return !top;
+}
+
+void testFreePad() {
+  freePad(false);
+  g_test = "free-list pad (OA 564)";
+  EXPECT(freePad(false), "row 255 was allocated from a 255-row pool");
+  const bool held = freePad(true);
+  std::printf("  %-24s %s\n", "control free-pad", held ? "MISSED" : "caught");
+  g_test = "free-list pad (control)";
+  EXPECT(!held, "a 256-row pool should hand out row 255");
+}
+
 void testChwidth() {
   g_test = "chwidth";
   Config c = baseConfig();
@@ -7680,6 +7720,7 @@ int main(int argc, char **argv) {
   testFormatFault();
   testSections();
   testFreeVec();
+  testFreePad();
   testReadyReg();
   testV59();
   testFixedWindowPreds();
