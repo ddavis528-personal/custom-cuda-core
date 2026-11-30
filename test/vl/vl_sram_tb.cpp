@@ -34,6 +34,11 @@
 //            functional pin for its bist_ twin (p: ce, we, addr, wdata on
 //            the SRAM; re, raddr, we, waddr, wdata, wmask on the register
 //            files)
+// Scan around the array (Daniel, 2026-11-28): the same three take scan_en
+// in phases too (about one in four), with it set rdata the injection flops'
+// (the array's read data captured at each edge under scan_en); the other
+// three leave it off, the tie-off, bit for bit as before. Control, caught:
+//   noscan   the scan injection mux missing: the model takes scan_en as 0
 #include "Vvl_sram_top.h"
 #include "verilated.h"
 #include "sram.h"
@@ -86,6 +91,8 @@ int main(int argc, char **argv) {
   const unsigned long init2 = 4 * (ED + 1);
   bool e_last = false;              // u_1rwr's effective ce at the last edge
   bool e_bist = false, e_row = false, e_col = false, f_bist = false, f_row = false;
+  bool e_scan = false, f_scan = false, g_scan = false;
+  unsigned long n_scan = 0;
   unsigned e_rrow = 0, e_rcol = 0, f_rrow = 0, g_rrow = 0;
   unsigned long n_bist = 0, n_row = 0, n_col = 0;
   if (!e.colRepair()) {
@@ -124,6 +131,7 @@ int main(int argc, char **argv) {
       e_bist = pick2(3) == 0, e_row = pick2(2), e_col = pick2(2);
       f_bist = pick2(3) == 0, f_row = pick2(2);
       e_rrow = pick2(16), e_rcol = pick2(37), f_rrow = pick2(FD), g_rrow = pick2(GD);
+      e_scan = pick2(4) == 0, f_scan = pick2(4) == 0, g_scan = pick2(4) == 0;
     }
     auto eaddr = [&] { return pick2(4) == 0 ? e_rrow : pick2(8) == 0 ? pick2(ED) : pick2(16); };
     if (fill2) {
@@ -168,6 +176,9 @@ int main(int argc, char **argv) {
       r.bist_wdata = bits(w, rng2()), r.bist_wmask = bits(w / 8, rng2());
       r.bist_en = bist, r.rep_row_en = row, r.rep_row = rrow;
     };
+    e.scan_en = !fill2 && e_scan;
+    f.scan_en = !fill2 && f_scan;
+    g.scan_en = !fill2 && g_scan;
     rf_in(f, FD, 56, f_rrow, f_bist, f_row, t);
     rf_in(g, GD, 32, g_rrow, f_bist, f_row, t >= FD + 1 ? t - (FD + 1) : GD + 1);
     m->ce4 = e.ce, m->we4 = e.we, m->addr4 = e.addr, m->wdata4 = e.wdata.get(0, 37);
@@ -187,15 +198,18 @@ int main(int argc, char **argv) {
     m->bist_raddr6 = g.bist_raddr, m->bist_waddr6 = g.bist_waddr;
     m->bist_wdata6 = uint32_t(g.bist_wdata.get(0, 32));
     m->rep_row_en6 = g.rep_row_en, m->rep_row6 = g.rep_row;
+    m->scan_en4 = e.scan_en, m->scan_en5 = f.scan_en, m->scan_en6 = g.scan_en;
     if (!fill2) {
       n_bist += e.bist_en || f.bist_en;
       n_row += e.rep_row_en && (e.bist_en ? e.bist_ce && e.bist_addr == e.rep_row
                                           : e.ce && e.addr == e.rep_row);
       n_col += e.rep_col_en && (e.bist_en ? e.bist_ce : e.ce);
+      n_scan += e.scan_en || f.scan_en || g.scan_en;
     }
     // The controls: the model's view of the pins, where it differs.
     if (control == "norow") e.rep_row_en = f.rep_row_en = g.rep_row_en = false;
     if (control == "nocol") e.rep_col_en = false;
+    if (control == "noscan") e.scan_en = f.scan_en = g.scan_en = false;
     if (ctl("ce")) e.bist_ce = e.ce;
     if (ctl("addr")) e.bist_addr = e.addr;
     for (ccv::skel::Rf1r1w *r : {&f, &g}) {
@@ -268,8 +282,8 @@ int main(int argc, char **argv) {
   m->final();
   const uint64_t viol = a.violations() + e.violations();
   std::printf("%s cycles=%lu reads=%lu same-word=%lu diffs=%lu violations=%llu "
-              "bist=%lu spare-row=%lu spare-col=%lu\n",
+              "bist=%lu spare-row=%lu spare-col=%lu scan=%lu\n",
               diffs || viol ? "DIFFER" : "agree", cycles, reads, collide, diffs,
-              (unsigned long long)viol, n_bist, n_row, n_col);
+              (unsigned long long)viol, n_bist, n_row, n_col, n_scan);
   return diffs || viol ? 1 : 0;
 }

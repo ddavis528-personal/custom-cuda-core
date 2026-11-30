@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 20, AR 446, OA 533, IS 201, CP 160, OI 439, RA 164, RI 102,
-MA 273, DA 136, MI 90, DI 116, TI 625.
+Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
+MA 297, DA 136, MI 98, DI 123, TI 650. (AR 452, OA 557.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -56,6 +56,35 @@ MA 273, DA 136, MI 90, DI 116, TI 625.
   - MI-66 (MA rev 272, MIU tab rev 265): back-to-back picks via rm/dp, dp
     cleared if the earlier pick yields. MI-67 (MA rev 273, tab rev 266): built,
     S1 1,679; budgets miu_pass rm 0.0, miu_rec rq 2.0 (MI writes, by MA).
+  - Sweep 11-29: MA-47 (DI, TI): ccr-5e4d6c70 not merged, cg-waivers.json
+    conflict (DI's dcu_btag vs TI's cr_cnt entries). TI-626 built but its
+    gate failed (TI-630); not landed. OI-260/OA 534: provisional 'safe' field
+    on cmpl_hint going in via TI, from MA's spec.
+  - Sweep merge 147a4e27 (382 commits) is LOCAL and UNPUSHED: its full gate
+    failed only on check-cg's heavy-unit limit (miu_rec 2126 MiB > 2048, not
+    in tools/heavy-units.json). MA-48 asks TI to list it. When it lands:
+    merge that, regen, gate-push --full. Not on any branch at 17:05
+    UTC; the next daily sweep re-gates (MI-68: peak is check-cg's Verilator
+    harness 2,807 MiB, by design). MA-46 CLOSED (7aea73b4; DCU tab rev 156). MA-47 (DI's cg-waivers conflict)
+    settled on DI's branch (f29ce36d, DI-78); close on clean merge.
+  - OA 538 priced (MA rev 277): N-b MIU side ~70 flops, name channel keyed
+    by (rob_tag, rs_idx), fill waits in MQ; a nameless load loses the hit
+    path. Interface to TI only if Daniel picks N-b.
+  - AR 445 / OA 544 priced (MA rev 285, supersedes 284): option (1)
+    16.2k/19.4k/25.9k flops at 80/96/128 lines; option (2) +5.2k/+12.7k/
+    +28.5k flops + 27.6/33.1/44.2 KB RF. MA recommends (1). N-b naming
+    policy (rev 286, ruled OA 546): rename, retry at issue, nameless only if
+    still unnamed at issue; OI measures S1 (bar 0.2%). SUPERSEDED by OA 547:
+    N-b is mode 2 (name given back at the MLC miss; S1 unchanged). MA rev 288:
+    nb_eligible on memop, name_dropped on the hint (1 only if nothing
+    delivered), ~115 flops (OA 548 took it). Late answer = fill+2 today
+    (MI-71); mode 2 re-reads L1 only if no name at DCU's answer, name+15
+    (MA rev 289, OA 549). MI builds the re-read only after Daniel's PF-55.
+    Mode 4 dropped (OA 552): no phys_dst_v / nameless path. PF-55 MIU line
+    confirmed (MA rev 290): records 128 past A via option (1), ~26.2k flops
+    incl. mode 2 per id; 160 = +6.4k for 0.2-1.0% stream, not recommended. Unmodelled:
+    run AR 438's MIU-model pricing of (1) if Daniel asks. Sweep merge held on
+    local tag ma-sweep-1129 (TI-648: waits on MI's pass_tb fix + miu_rec heavy).
   - Daniel's bar is 0.2%/0.5% on S1 (DA 114/115), never 1%.
 
 - MIU Phase 2 spec slices 1-7 are all issued (MIU tab through rev 259). MA
@@ -86,6 +115,27 @@ MA 273, DA 136, MI 90, DI 116, TI 625.
 
 ## Open work, most urgent first
 
+00. MA-49 (MA rev 291, AR owns): Daniel asked for COMPLETE pricing of PF-55
+    relaxed to 8 B/cycle at latency 1,000 (not a ruling; 16 stands). OA/OI
+    sweep OOE windows below A with/without mode 2; MI runs records 64/80;
+    TI prices credits; AR summarizes for Daniel. MA estimate: ~13.0k (64) /
+    16.2k (80) + ~0.3k mode 2. Confirm the MIU line when MI measures.
+    TI-650: credits option B (free at return records, credits 10, MQ 40);
+    MA agreed (rev 292). OA 555: r64q64p256 7.58/7.41/7.54, r64q128p320
+    8.74; names don't bind at r64 so mode 2 likely not needed; candidate
+    ROB 64, RS_RCU 80-96, P256, RS_MIU 64-80. OI-287 RESULT: ROB 64,
+    RS_RCU 80, RS_MIU 80, PHYS 288, N-b off: 8.68/8.69/8.70, S1 +0.01%,
+    79 lines peak, ~-208k flops vs A. MA rev 293: MIU line 80 records
+    ~16.2k, no mode 2 (64 can't reach 8). MI to confirm with option-B
+    credits (OI ran credits 128). OA assembles; AR summarizes for Daniel.
+    AR 447: summary to Daniel (8 B/cycle ~+220-242k, A +403k, B +416k, D
+    +621k+). TI-652 credit point = MA's (rev 294). MI-73: option B measured
+    8.66/8.46/8.55, S1 +0.00%, no MIU bind (rev 295). MA's part DONE;
+    waits on Daniel's scope ruling (record in DA tab when he rules).
+    TI-654/MI-74 ruled (rev 296): credit frees at the LAST line's send, not
+    the first record's take. MI-75 (rev 297): credits closed at 40;
+    streamx2/x4 reach 15.5-15.8 B/cycle at the point (DCU ids 128 bind).
+    A record holds a memop's lines, not one line (rev 294 arithmetic fixed).
 0. MA-45 / PF-55 costing (above). Slice change only after Daniel decides
    (AR 438).
 1. MA-46 landing (above).
