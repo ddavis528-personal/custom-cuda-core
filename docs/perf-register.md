@@ -2035,3 +2035,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     256.
   - MA rev 301: MA-49 closed; records 80 (MI prices 72); option B's rows
     are MA-50 (TI) and MA-51 (MI); DI unchanged.
+  - OA 564: the OOE sizes at 255 are unchanged (ROB 64, RS 80 / 80,
+    provisional). The free lists take 255 by padding to 256 with the
+    zero index held allocated; the RTL as built would have dropped 3
+    rows, so OI's free-list RTL changes with it.
