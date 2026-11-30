@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 472, TI 673, OA 584, OI 504, IS 201,
+- **Bookmarks** (revs read through): AR 473, TI 673, OA 584, OI 504, IS 201,
   RA 182, RI 108, CP 160, MA 326, DA 140, Conventions 23, MI 112, DI 128,
-  WA 1 (tab node c7e32865-f040, made by AR 11-30)
+  WA 5 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -120,7 +120,16 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
-- **AR 467 .753230 (rev 472; Needs TI, OA; notices sent) - MOST URGENT.**
+- **AR 468 .754737 (rev 473; Needs WA; notice sent) - MOST URGENT.**
+  WA started (session_01QPk2jwgezMjVsZNHdwoLwG; WA-1..4 to AR, WA-5 to
+  TI). AR agreed all four. AR OWES: (1) CRU tab text (tab 5a50fd80-2423):
+  descriptor CSRs, launch CSR -> ccv_cru_rau_grid beats, free-entry count
+  CSR (ack / grid-done), error status, module-load invalidate sequence and
+  launch-closed (TI-26's open part); (2) SPM tab text: zero-region op +
+  done, idle-cycle zeroing, 128-B row alignment; (3) PF-56 opened (age
+  order; measure after WA-5 (b)). Added to WA-2: never-fitting CTA -> drop
+  grid, launch error to CRU (AR 370). Bar for WA-3 stated.
+- **AR 467 .753230 (rev 472; Needs TI, OA; notices sent)**
   DA rev 139 (rows .141781 PF-55, .143461 RAU next) DECIDED: light point
   ROB 36 / RS_RCU 30 / RS_MIU 32 / PHYS 192, occmo3, PCA 31 places;
   supersedes DA 137-138. Done by AR: RAU tab rev 72, PCA tab rev 27,

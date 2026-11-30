@@ -109,6 +109,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
 | PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params, RAU | decided (DA rev 139, superseding revs 137-138): the light point with ROB 36 (rob_tag 8 bits), RS_RCU 30, RS_MIU 32, PHYS 192, about +11-13k flops; occmo3 demotion (CCV_P_RAU_MO_THRESH 3, OA 582); 31 PCA places; about 4 B/cycle at 4 warps, 12-16 at large warp counts; open: ooe_rs NGD at 62 entries (OI). History: revs 137-138 had PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; occmo3 (occupancy or 3 memops outstanding): S1 -0.38%, 4-warp stream 4.09, w16 14.46, w32 14.51 at 31 PCA places; to Daniel with the light point in place of revs 137-138 (OI-302, AR 466) |
+| PF-56 | A free slot's next occupant: launch-first, restore-first or one age order | RAU, stub | open: WA-3 proposes age order (admission sequence, kept while parked); OI or RH to measure PF-55's four points and S1 under all three once the stub has the knob (WA-5 (b)); AR 468 |
 
 ## Entries
 
@@ -2221,3 +2222,23 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   (RAU rev 72, PCA rev 27); the parameter and interface rows are TI's.
   Open: ooe_rs check-ngd at 62 entries (OI). The RAU model reruns these
   figures before it replaces the stub (docs/rau-arch.md, section 3).
+
+
+### PF-56 A free slot's next occupant
+
+- **Raised by WA-3 (AR 468).** The stub gives a freed tier-1 slot to a
+  waiting launch before a ready parked warp, and PF-55's figures were
+  measured that way. The spec said only "oldest ready parked warp". WA
+  proposes one age order over every context eligible for a slot: a
+  waiting-to-launch warp from its CTA's admission, a parked warp from its
+  ready report, age being the admission sequence (CTA order, then
+  warp_in_cta), kept while parked; about 190 flops.
+- **Why:** launch-first lets later CTAs' new warps pass an older CTA's
+  ready parked warp, delaying the exits that free scratchpad, barriers,
+  CTA slots and PCA places; restore-first starves a CTA's unlaunched
+  warps, which its own barrier may wait on.
+- **To measure:** the 4-warp stream, w8, w16, w32 and S1 under
+  launch-first, restore-first and age, once TI gives the stub the knob
+  (WA-5 (b)). Bar: an S1 change within 0.2% is WA's; 0.2 to 0.5% goes to
+  Daniel (DA 114/115); any stream below DA rev 139's targets or OA 583's
+  4.00 check-kernel bar goes to Daniel.
