@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 473, TI 675, OA 584, OI 504, IS 201,
+- **Bookmarks** (revs read through): AR 475, TI 675, OA 584, OI 504, IS 201,
   RA 182, RI 108, CP 161, MA 326, DA 140, Conventions 23, MI 112, DI 128,
-  WA 5 (tab node c7e32865-f040, made by AR 11-30)
+  WA 26 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -120,7 +120,20 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
-- **AR 468 .754737 (rev 473; Needs WA; notice sent) - MOST URGENT.**
+- **AR 469-472 (.757529, .760626, .763494, .764522; rev 475; notices to WA,
+  TI) - MOST URGENT.** Answered WA-9 (29 items, top level), WA-10 (31,
+  SYU/SPM/FET/DEC), WA-16 (4, cross-block). Mostly "agree". AR's own calls:
+  WA-9 (4) CRU writes F-MACHINE from PCA's ue; (6) RAU zeroes all SPM at
+  reset; (8) live tag = RAU launch error cause 3; (19) counters are RAU/PCA
+  CSRs; (24) half rate = 2-cycle multicycle, budgets Daniel's if wanted;
+  (26) MLC is AR's. WA-10 (3) latency order rule (AR 472 (2) to TI), (13)
+  zero gets >= 1 row in 8 cycles, (22) code_bounds [low, high) per issued
+  instruction, (23) invalidate channels (AR 472 (1) to TI). WA-16: ASID
+  check in RAU at intake; MIU per-slot drain report; RAU time fallback.
+  AR OWES (task): Common tab text for WA-9 (12) wake and (14) kill
+  receivers; FET tab refresh (210 bits, PAGE_SHIFT 16, DECQ); WA-10 (30)
+  DEC/FET liveness at DECQ and (31) DEC restore binding, in a new row.
+- **AR 468 .754737 (rev 473; Needs WA; notice sent)**
   WA started (session_01QPk2jwgezMjVsZNHdwoLwG; WA-1..4 to AR, WA-5 to
   TI). AR agreed all four. AR OWES: (1) CRU tab text (tab 5a50fd80-2423):
   descriptor CSRs, launch CSR -> ccv_cru_rau_grid beats, free-entry count
