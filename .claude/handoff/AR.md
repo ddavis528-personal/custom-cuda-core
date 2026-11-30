@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 454, TI 652, OA 564, OI 489, IS 201,
-  RA 168, RI 106, CP 160, MA 302, DA 138, Conventions 20, MI 89, DI 116
+  RA 168, RI 106, CP 160, MA 303, DA 138, Conventions 20, MI 89, DI 116
   (full sweep read 11-29; TI 634-641 and RI 106 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
