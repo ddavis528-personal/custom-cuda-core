@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 292, DA 136, MI 94, DI 123, TI 646. (AR 451, OA 555.) (OA 554, RA 170, OI 469.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 293, DA 136, MI 94, DI 123, TI 646. (AR 451, OA 555.) (OA 554, RA 170, OI 489.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -123,7 +123,11 @@ MA 292, DA 136, MI 94, DI 123, TI 646. (AR 451, OA 555.) (OA 554, RA 170, OI 469
     TI-650: credits option B (free at return records, credits 10, MQ 40);
     MA agreed (rev 292). OA 555: r64q64p256 7.58/7.41/7.54, r64q128p320
     8.74; names don't bind at r64 so mode 2 likely not needed; candidate
-    ROB 64, RS_RCU 80-96, P256, RS_MIU 64-80; OI sweeping with records 80.
+    ROB 64, RS_RCU 80-96, P256, RS_MIU 64-80. OI-287 RESULT: ROB 64,
+    RS_RCU 80, RS_MIU 80, PHYS 288, N-b off: 8.68/8.69/8.70, S1 +0.01%,
+    79 lines peak, ~-208k flops vs A. MA rev 293: MIU line 80 records
+    ~16.2k, no mode 2 (64 can't reach 8). MI to confirm with option-B
+    credits (OI ran credits 128). OA assembles; AR summarizes for Daniel.
 0. MA-45 / PF-55 costing (above). Slice change only after Daniel decides
    (AR 438).
 1. MA-46 landing (above).
