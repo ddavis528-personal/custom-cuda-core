@@ -1627,6 +1627,15 @@
       "doc": "How far a store's drain bit (ccv_miu_rau_drain) may trail and still be current at RAU when the CTA's exit lands (MA-56): from the store's arrival at MIU, its completion's crossing back to OOE plus the exit's crossing to RAU, less the bit's flop at MIU and its crossing to RAU, each with its repeater stages. The exit cannot retire before the store completes, so the path through OOE is the exit's shortest. If a repeater stage breaks it, AR rules (as AR 472 (2) for SYU)."
     },
     {
+      "name": "CCV_MIU_DISCARD_BOUND",
+      "value": 14,
+      "status": "provisional",
+      "source": "MI-96, OA 587, MA rev 330",
+      "decided_at": "MIU model session, until miu_out's RTL confirms it (arch then, once CCV_MEMOP_CREDITS is)",
+      "derive": "2 + CCV_MEMOP_CREDITS + 1 + 1",
+      "doc": "The most cycles from a bulk discard landing at MIU to the payload of the last replay completion it causes (MI-96): the discard flopped and its replays formed into the completion queue (2); every memop-queue entry of the slot completing ahead of the last replay, one a cycle, since OOE never delays taking one (fixed_latency, A-47; CCV_MEMOP_CREDITS); a data message already started goes first (1); the valid's lead (lead_fault, 1). A memop whose address is still on its way from RCU at the discard replays when it lands, which is RCU's address time, not MIU's. MI's model asserts each replay within it, with the control replay-late. A term of OOE's CCV_OOE_KILL_ACK_BOUND and CCV_OOE_DRAIN_BOUND (OA 587)."
+    },
+    {
       "name": "CCV_MIU_KILL_QUIESCE",
       "value": 24620,
       "status": "provisional",
