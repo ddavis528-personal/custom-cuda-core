@@ -60,7 +60,8 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    build (A) in dcu_rarb/dcu_rslot (slice 2b).
    DONE for the model: gate-scratch/DI-lead d5651d04 (worktree scratchpad/lead,
    branch di-lead = gated HEAD + TI f4bfca92 + the model's lead_req_id);
-   DI-91 asks TI to merge it with step 1; else merge di-lead next gate. DI-90 to TI: SRAM view under an array gate.
+   TI took it (TI-661: cherry-picked as 906e9965 into TI's bundle with
+   step 1, check-kernel 423/0): merge TI's bundle when it lands; drop di-lead. DI-90 to TI: SRAM view under an array gate.
    Phase 2b: DI-85 ANSWERED by MA rev 299 (DCU tab rev 158): 64 arrays
    {bank, instance} (6 bits), one event per bank per read (UE over CE; the
    lowest failing code word names instance and syndrome), INJECT per
