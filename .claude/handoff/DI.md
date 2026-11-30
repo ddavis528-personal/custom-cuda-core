@@ -43,7 +43,11 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    rerun, 4 rerun with CCV_RESUME=1). Then: tools/gate-export.sh <f>;
    CCV_PUSH_BRANCHES=ccr-5e4d6c70-n6402z tools/gate-push.sh --import=<f>.
    Then merge branch di-bdat (worktree scratchpad/bdat: this handoff only).
-   Phase 2b waits on MA: DI-85 (rev 124: dcu_err's 16 arrays = {bank, half}?)
+   Phase 2b: DI-85 ANSWERED by MA rev 299 (DCU tab rev 158): 64 arrays
+   {bank, instance} (6 bits), one event per bank per read (UE over CE; the
+   lowest failing code word names instance and syndrome), INJECT per
+   instance, track entry instance 3 bits (256 flops); dcu_err waits on TI
+   widening ccv_common_err to N=64. Still waiting on MA:
    and DI-87 (rev 125: data SRAM ce/we fail CG-5 in dcu_bdat; DI recommends
    the SRAMs in dcu_bctl; syndrome flops -> recomputed-check flops for DCGE).
    DI-86 (rev 124) FYI to TI: lint CCV-L23 vs an untagged test_en port.
