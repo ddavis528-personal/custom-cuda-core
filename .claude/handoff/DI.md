@@ -57,7 +57,10 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    (3)) in two steps (TI-659): step 1 adds lead_req_id beside the payload
    req_id (checked equal); step 2 drops them once DI and MI read only the
    lead, so ring TI when DI's model/RTL do. DI: merge TI's step 1, move the model's req_id to the lead, and
-   build (A) in dcu_rarb/dcu_rslot (slice 2b). DI-90 to TI: SRAM view under an array gate.
+   build (A) in dcu_rarb/dcu_rslot (slice 2b).
+   DONE for the model: gate-scratch/DI-lead d5651d04 (worktree scratchpad/lead,
+   branch di-lead = gated HEAD + TI f4bfca92 + the model's lead_req_id);
+   DI-91 asks TI to merge it with step 1; else merge di-lead next gate. DI-90 to TI: SRAM view under an array gate.
    Phase 2b: DI-85 ANSWERED by MA rev 299 (DCU tab rev 158): 64 arrays
    {bank, instance} (6 bits), one event per bank per read (UE over CE; the
    lowest failing code word names instance and syndrome), INJECT per
@@ -136,5 +139,5 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 
 ## Register bookmarks
 Conventions 20, DI 118, MI 90, MA 276, AR 447, OA 536, TI 632, OI 467, DA 136,
-RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-90 (row id .165452; DI-89 .163066, DI-88 .161689). MA 311, AR 456, MI 104 read for MA-52.
+RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-91 (row id .166204; DI-90 .165452, DI-89 .163066, DI-88 .161689). MA 311, AR 456, MI 104 read for MA-52.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
