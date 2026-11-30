@@ -51,8 +51,8 @@ MIU spec tab rev 280.
 ## Open work, most urgent first
 NOW. Slice 2 RTL in worktree /home/user/mi-rsp (branch mi-rsp off 5c5ac633; generated dirs
 copied from mi-wt, never commit them). Ungated commits there (gate-scratch/MI holds up to fc4926d6):
-0013a7bb model later free; 14d34d1d miu_ids line (pushed via 5c5ac633's line? no: 5c5ac633 is
-the slice-2 pass bit/tag; the line is 14d34d1d, ungated); 65d1ffae miu_rsp two-level R1 read;
+0013a7bb model later free; 14d34d1d miu_ids line per req_id (5c5ac633, pushed, is the pass
+bit/tag only); 65d1ffae miu_rsp two-level R1 read;
 fc4926d6 model reask_q_hw; 0d938df1 miu_rsp.ngd.json (MA rev 316: arrival 2.0 on he/hd/hv/hp/hs/
 a1/hi, in-flop 23.8 worst; NGD passes); e499e074 model MA-54 free-cycle assertion (control
 free-early) + MI-85 re-ask progress (control reask-lose), 134 kernel runs clean; c5b9848a MI-85
