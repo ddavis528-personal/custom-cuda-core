@@ -695,6 +695,11 @@ struct Bench {
 
     // Kill: quiet from K+2, within the dead rows' drain.
     if (kpend) {
+      // The ack never precedes a pairing credit (RA 183 (10)): quiet rises
+      // only a cycle after the last map or command credit.
+      const Samp &pv = hs[(t + 7) % 8];
+      if (t > kK && s.quiet && !pv.quiet && (pv.mcr || pv.ccr))
+        err("quiet rises with a pairing credit on the wire the cycle before", kmask);
       if (t >= kK + 2 && s.quiet) kquiet = true;
       if (!kquiet && t > kK + 24) {
         err("quiet not risen after a kill", kmask);

@@ -1120,6 +1120,8 @@ void Core::kill(uint32_t mask, unsigned epoch) {
 
 bool Core::killQuiet() const {
   if (drain_ != 0) return false;
+  // No pairing credit still owed (RA 183 (10)): the ack never precedes one.
+  if (map_drops_ || cmd_drops_) return false;
   for (const FifoEnt &e : fifo_)
     if (e.dead) return false;
   return !(fifo_in_ && fifo_in_->dead);

@@ -33,7 +33,8 @@
 #                   credit fewer at the receiver), wake (the wake a cycle
 #                   early), interleave (PCA sends the next restore's row
 #                   inside a restore, RA-28 (b): the RTL's mig_rs_warp
-#                   assertion), each of which must fail
+#                   assertion), nokq (built without quiet's pairing-credit
+#                   term, RA 183 (10)), each of which must fail
 #   rcu_lanes:      test/rcu/lanes_tb.cpp, 4 copies (--full adds 32), SFU ops
 #                   through SW and done slot 4 included, and its controls
 #                   bypage (a forward's age one more), immpos (the immediate
@@ -168,6 +169,15 @@ for uc in rcu_mig:rlie rcu_mig:cred rcu_mig:wake rcu_mig:stall2 rcu_mig:credlate
     say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
   fi
 done
+# The kill ack never precedes a pairing credit (RA 183 (10)): built without
+# rcu_mig's credit term in quiet (KQ_CR 0), the bench must fail on it.
+if test/rcu/cg-build.sh rcu_mig_nokq "$B/rcu_mig_nokq" >"$B/rcu_mig_nokq.build.log" 2>&1 &&
+   ! "$B/rcu_mig_nokq/tb" >"$B/rcu_mig.nokq.log" 2>&1 &&
+   grep -q "quiet rises with a pairing credit" "$B/rcu_mig.nokq.log"; then
+  say "rcu_mig control nokq" "caught"
+else
+  say "rcu_mig control nokq" "NOT CAUGHT ($B/rcu_mig.nokq.log)"; fail=1
+fi
 for m in lanes mem; do
   us="rcu_${m}_c4"; [ "${1:-}" = --full ] && us="$us rcu_$m"
   for u in $us; do bench "$u" test/rcu/cg-build.sh "$u" "$B/$u" -- "$B/$u/tb"; done

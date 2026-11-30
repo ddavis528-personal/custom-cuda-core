@@ -66,6 +66,7 @@
 `define CCV_RST rst_r01h
 module rcu_mig #(
   parameter int CD = ccv_params_pkg::CCV_CREDIT_DEPTH,    // rcu_pca_mig's credits (a unit or bench may set it)
+  parameter bit KQ_CR = 1'b1,   // quiet waits on the pairing credits (RA 183 (10)); 0 only in mig_tb's control build
   localparam int Q = ccv_params_pkg::CCV_TIER1_WARPS,     // pairing entries, 4
   localparam int F = ccv_params_pkg::CCV_CREDIT_DEPTH,    // restore FIFO, 4
   localparam int NG = ccv_params_pkg::CCV_GPRS,           // GPR rows, 16
@@ -817,6 +818,10 @@ module rcu_mig #(
     for (int i = 0; i < Q; i++)
       hold_k_cr01h |= (mq_v_cr02h[i] & inmask(mq_w_cr02h[i], kmask_cr02h, kact_cr02h, kmn_cr02h)) |
                      (cq_v_cr02h[i] & inmask(cq_w_cr02h[i], kmask_cr02h, kact_cr02h, kmn_cr02h));
+    // The kill ack never precedes a pairing credit (RA 183 (10)): a
+    // killed entry's drop is counted in mkc/ckc, then owed in the map and
+    // command ends, whose credit flops stay high while anything is owed.
+    if (KQ_CR) hold_k_cr01h |= mcr_cr02h | ccr_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0);
   end
   wire busyn_cr01h = dm_busy_cr02h | rs_busy_cr02h | |mq_v_cr02h | |cq_v_cr02h | |f_v_cr02h |
                      mcr_cr02h | ccr_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0) | dm_v_cr03h | rs_v_cr03h | rs_v_cr04h |
