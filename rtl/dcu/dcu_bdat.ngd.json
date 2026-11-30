@@ -2,10 +2,10 @@
   "module": "dcu_bdat",
   "ports": {
     "rdata_cc06h": {
-      "arrival": 20.2,
+      "arrival": 20.3,
       "by": "DI (MA rev 302, DI-87)",
       "date": "2026-11-30",
-      "why": "The bank's data SRAMs' rdata, straight from the macros in dcu_bctl (their launch 20.2 NGD, NGD-8, 512x137; dcu_bctl.ngd.json required 20.2); dcu_bdat flops it at once (dq_q_cc07h)."
+      "why": "The bank's data SRAMs' rdata, straight from the macros in dcu_bctl (their launch 20.27 NGD, NGD-8, 512x137; dcu_bctl.ngd.json required 20.3); dcu_bdat flops it at once (dq_q_cc07h)."
     }
   }
 }
