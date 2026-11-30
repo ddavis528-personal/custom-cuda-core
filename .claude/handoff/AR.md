@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 476, TI 675, OA 584, OI 504, IS 201,
+- **Bookmarks** (revs read through): AR 477, TI 677, OA 584, OI 504, IS 201,
   RA 182, RI 108, CP 161, MA 326, DA 140, Conventions 23, MI 112, DI 128,
   WA 26 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
@@ -120,6 +120,11 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 474 .767119 (rev 477; Needs TI, WA FYI; notices sent).** TI-681:
+  apply WA-9 (3), (4), (11), (15) credits depth 4, (16) KILL_EPOCH 2. (5)
+  ruled: warm reset = rst_n itself, from outside the core; CSRs survive on
+  the CSR fabric's own cold-only reset (Q-59), so warm-clear state lives in
+  core flops; no new common port until the fabric is built.
 - **AR 469-472 (.757529, .760626, .763494, .764522; rev 475; notices to WA,
   TI) - MOST URGENT.** Answered WA-9 (29 items, top level), WA-10 (31,
   SYU/SPM/FET/DEC), WA-16 (4, cross-block). Mostly "agree". AR's own calls:
