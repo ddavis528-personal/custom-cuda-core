@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 460, TI 670, OA 567, OI 492, IS 201,
+- **Bookmarks** (revs read through): AR 460, TI 670, OA 573, OI 492, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -130,7 +130,8 @@ Credit rules (TI-49):
   reaching 4 B/cycle, S1 vs 0.2%. On the results: take them to Daniel
   for a ruling (DA row); if demotion binds, RAU's demote/restore rate is
   AR's spec to raise. DA revs 137-138 stand until he rules. Notified OI, OA,
-  MA.
+  MA. OA 573: OOE's P255 work held behind OI's runs (TI holds OA 567's
+  param rows); OA 555/557 named no demotion setting, so demotion-off.
 - **Sweep 2026-11-30 PUSHED.** All 9 remote branches merged (n6402z by
   scratchpad merge-override.sh, tools/check-ngd.py taken from TI's side,
   its newer superset; doowtf/6msg93/5tdecg settled by history), regen
