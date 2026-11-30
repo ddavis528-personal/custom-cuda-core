@@ -303,6 +303,13 @@ bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store) const {
     const Acc &x = bq_[b][j];
     if (x.line == line && (x.k == Acc::Look || x.k == Acc::StoreR) && (store || storeLike(x)))
       return true;
+    // A store waiting on its line's reserved dirty victim (rsvDirty) is
+    // accepted and its line still present: a later request of the line
+    // waits behind it, as behind a queued store read (DI-76, MA-38 (1)).
+    // dcu-st-rsv-noorder, the control, lets it pass.
+    if (x.line == line && x.k == Acc::MissW && x.req.op == Op::Store && c_.brk != "dcu-st-rsv-noorder" &&
+        rsvDirty(find(line)))
+      return true;
   }
   return false;
 }
@@ -470,6 +477,9 @@ void Core::serveLook(const Req &r, uint64_t born) {
   for (auto it = stp_.lower_bound(r.pa); it != stp_.end() && it->first == r.pa; ++it)
     if (it->second < born)
       h_.fail(fmt("dcu: a load of line %llx read before an older store's write", r.pa));
+  for (const Acc &x : bq_[b])
+    if (x.k == Acc::MissW && x.req.op == Op::Store && x.line == r.pa && x.born < born)
+      h_.fail(fmt("dcu: a load of line %llx read before an older store waiting on its victim", r.pa));
   if (mg && c_.brk != "dcu-ft-margin") {
     h_.hit("dcu_ft_margin_reread");
     h_.hit("dcu_wp_reaccess_cycles", 2);
