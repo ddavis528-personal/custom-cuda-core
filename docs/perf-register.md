@@ -1996,6 +1996,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
       gives 8.66 / 8.46 / 8.55, S1 +0.00%, nothing in MIU binding (MQ at
       9 of 10, records never full); without B, 4.85. B's credits are
       settled for MIU.
+    - TI-653 confirms B: credits 10, MQ 40, 80 records; TI's four changes
+      are listed and held until Daniel rules. OA 560: RA 175 settles the
+      RF read-out without Daniel, so the point needs no cap rise. Pricing
+      is complete except OI's measured ooe_rs and ooe_wake with check-ngd
+      at N 160, and the 9-bit name width (common to A, B and D).
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
