@@ -1627,13 +1627,23 @@
       "doc": "How far a store's drain bit (ccv_miu_rau_drain) may trail and still be current at RAU when the CTA's exit lands (MA-56): from the store's arrival at MIU, its completion's crossing back to OOE plus the exit's crossing to RAU, less the bit's flop at MIU and its crossing to RAU, each with its repeater stages. The exit cannot retire before the store completes, so the path through OOE is the exit's shortest. If a repeater stage breaks it, AR rules (as AR 472 (2) for SYU)."
     },
     {
-      "name": "CCV_RAU_KILL_LIMIT",
-      "value": 16384,
+      "name": "CCV_MIU_KILL_QUIESCE",
+      "value": 24620,
       "status": "provisional",
-      "source": "WA-18 (3), AR 469 (18)",
+      "source": "MA-57, WA-18 (3)",
+      "decided_at": "MIU architecture session, with its inputs (a derived value is never more settled than they are)",
+      "derive": "(4 * CCV_MEMOP_CREDITS * 4) // CCV_DCACHE_LOOKUPS + ((4 * CCV_MEMOP_CREDITS * 4 + CCV_DCU_MSHR_PER_BANK - 1) // CCV_DCU_MSHR_PER_BANK + 2) * CCV_P_TIMEOUT_MEM + 2 * CCV_LAT_HOP",
+      "doc": "The most cycles from kill_valid landing at MIU to MIU's kill_ack (MA-57): the ack waits for the killed warps' committed stores to drain and for a killed atomic's pass. Worst case, every entry of the shared memop queue (4 memop slots x CCV_MEMOP_CREDITS) holds a store of up to 4 lines, all write-allocate misses to one bank: their lookups at CCV_DCACHE_LOOKUPS a cycle, ceil(lines / CCV_DCU_MSHR_PER_BANK) memory rounds, then the atomic's two, each round at CCV_P_TIMEOUT_MEM (standing in for CCV_MEM_LAT_MAX until that exists), plus the kill's hop and the ack's. A deliberate worst case, since a false escalation costs a machine check. MI asserts it in the model, with a control holding one drain past it. MIU's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_RAU_KILL_LIMIT",
+      "value": 49248,
+      "status": "provisional",
+      "source": "WA-18 (3), AR 469 (18), MA-57",
       "decided_at": "RAU per-block session, from the receivers' kill bounds",
+      "derive": "2 * (CCV_MIU_KILL_QUIESCE + 2 * CCV_LAT_HOP)",
       "require": "CCV_RAU_KILL_LIMIT < 2 ** 16",
-      "doc": "The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so the slowest receiver sets it: 2 x (the largest receiver bound + 2 x CCV_LAT_HOP), doubled since a false escalation costs a machine check. OOE's kill-to-ack (OA 586) already passes 4,096 (an atomic pass is about 2 x CCV_MEM_LAT_MAX, near CCV_P_TIMEOUT_MEM), so 16,384 for now; it becomes a derive with a require against each receiver's bound once OA, MA and WA (PCA) publish theirs as params. RCU's is CCV_LAT_RCU_KILL_DRAIN; FET, DEC, SPM and SYU take a few cycles each."
+      "doc": "The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so the slowest receiver sets it: 2 x (the largest receiver bound + 2 x CCV_LAT_HOP), doubled since a false escalation costs a machine check. OOE's kill-to-ack (OA 586) already passes 4,096 (an atomic pass is about 2 x CCV_MEM_LAT_MAX, near CCV_P_TIMEOUT_MEM), MIU's (CCV_MIU_KILL_QUIESCE, MA-57) is the slowest today, so the derive takes it: 49,248. OOE's (CCV_OOE_KILL_ACK_BOUND, OA 587) and PCA's join as requires, each below CCV_MIU_KILL_QUIESCE or the derive takes theirs, once OI, MI and WA publish their terms. RCU's is CCV_LAT_RCU_KILL_DRAIN; FET, DEC, SPM and SYU take a few cycles each."
     },
     {
       "name": "CCV_P_GRID_ENTRIES",
