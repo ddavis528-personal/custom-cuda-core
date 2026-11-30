@@ -1223,8 +1223,15 @@ private:
     putLane(m, c.miu_rcu, "load_data", l, getLane(m, c.miu_rcu, "load_data", l) ^ 1u);
   }
 
-  // CCV_MIU_DISCARD_BOUND (MA rev 330 (a)), local until TI adds the param.
-  static constexpr unsigned kDiscardBound = 1000;
+  // CCV_MIU_DISCARD_BOUND (MA rev 330 (a)), local until TI adds the param;
+  // provisional until miu_out's RTL confirms it. From the discard landing to
+  // its last replay's payload: the discard flopped (RST-1, CG-5), its
+  // replays formed into the completion queue, every MQ entry of the slot's
+  // completion ahead of the last, one a cycle (OOE never delays taking one:
+  // fixed_latency, A-47), a data message already started first, and the
+  // valid's lead (lead_fault): 2 + CCV_MEMOP_CREDITS + 1 + 1.
+  static constexpr unsigned kDiscardBound = 4 + ccv::prov::kMemopCredits;
+  static_assert(kDiscardBound == 14, "MI's figure today");
   // replay-late: holds the first discard's replay one cycle past the bound.
   bool replayLate(uint64_t tid) {
     if (replay_late_done_ || !ctl("replay-late")) return false;
