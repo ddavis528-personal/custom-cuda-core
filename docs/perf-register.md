@@ -2170,3 +2170,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   lands restores into the freed slot at once. AR's rule for RAU, pending
   Daniel: demote on the MLC trigger only while the kernel's unexited
   warps exceed CCV_TIER1_WARPS. OI measures it against evict and swap.
+- **PCA spares, measured and priced (OI-299; AR 464):** w32 B/cycle at
+  29 / 30 / 31 / 32 places: light point 9.47 / 12.30 / 14.51 / 14.94, ROB
+  32 / RS_MIU 32 7.38 / 12.30 / 15.11 / 15.11. PCA's 16 parked-row SRAMs
+  (137 bits, 256 deep, 17 rows a place over 2 banks) hold 30 places at
+  no cost; 31 places add 8 rows each (about +2.1 KiB, +3% of PCA's
+  arrays) and 32 add about +4.3 KiB. The place index stays 5 bits. AR
+  recommends 31 places (3 spares) for the large-warp target, pending
+  Daniel.

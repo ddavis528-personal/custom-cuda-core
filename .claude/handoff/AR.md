@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 463 .748600 (tab rev 468).
+  - Latest row: AR 464 .749480 (tab rev 469).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 468, TI 673, OA 579, OI 499, IS 201,
+- **Bookmarks** (revs read through): AR 469, TI 673, OA 579, OI 500, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -124,7 +124,10 @@ Credit rules (TI-49):
   with warps <= slots. AR's rule (RAU spec, pending Daniel): demote on
   MLC trigger only while unexited warps (resident+parked+held launches) >
   CCV_TIER1_WARPS. OI runs (j) as RH scratch patch. OA 579 'oversub' =
-  same when slots full; AR 463 keeps the count form; OI splits first. Then the proposal to
+  same when slots full; AR 463 keeps the count form; OI splits first.
+  AR 464 (re OI-299): w32 at 29/30/31/32 places light 9.47/12.30/14.51/
+  14.94, (a) 7.38/12.30/15.11/15.11; 30 free, 31 +2.1 KiB SRAM, 32 +4.3;
+  AR recommends 31. Waiting: (j) + split, ooe_rs NGD N62. Then the proposal to
   Daniel: targets (4 light / 12+ large), OOE option A/B/C (OA 578 recs A),
   PCA spares (AR 461 (i)), occupancy rule, S1.
 - **AR 461 .745545 (rev 466; Needs OI).** OI-297: w32 bound by PCA's single
