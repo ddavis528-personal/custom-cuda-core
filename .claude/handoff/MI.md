@@ -61,8 +61,9 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   296): streamx2 15.54 vs held 9.62, streamx4 15.84 both; binds at DCU ids 128; S1 1679 +0.00%;
   notified MA/TI/OI. /home/user/mi-ma49 = OI's point (ROB 64 etc., params local, NEVER commit;
   runs add CCV_OOE_CONFIG=ren_floor=27,ren_ceil=139); kernels streamw16/w32/x2/x4 in
-  scratchpad/kern, oracles scratchpad/orc49; logs /root/ccv-logs/ma49b.log. Next: regression of
-  all kernels with B=1 at default params (kill/fault paths); wait for MA/TI on MI-75.
+  scratchpad/kern, oracles scratchpad/orc49; logs /root/ccv-logs/ma49b.log. Regression done: dc79912c
+  fixed a leak (atomic read/write share a tid); B=1 check-kernel fails only what B=0 fails with
+  the model MIU (5, stub-tuned bins). Pushed. Wait for MA/TI on MI-75.
 - MI-72 (rev 95, OA 550): name_kept_partial 0 on stream/w16/w32 (all one-line loads); unal 1/2.
   OA 552: mode 4 not adopted, no nameless-issue path needed. DI-84: baa7c2cd now on DI's
   ccr-5e4d6c70 (72c239ad); next sweep merges it (same content as 9703b652). Bins pushed 60bddc60. streamw16/32 rebuilt in scratchpad/kern (one CTA, window 32 + tid>>5).
