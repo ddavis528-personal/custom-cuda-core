@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 298, DA 136, MI 99, DI 123, TI 650. (AR 452, OA 557.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 301, DA 137, MI 99, DI 124, TI 650. (AR 452, OA 557.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -115,7 +115,16 @@ MA 298, DA 136, MI 99, DI 123, TI 650. (AR 452, OA 557.) (OA 554, RA 170, OI 491
 
 ## Open work, most urgent first
 
-00. MA-49 (MA rev 291, AR owns): Daniel asked for COMPLETE pricing of PF-55
+00. DANIEL RULED PF-55 (DA rev 137): PHYS 256, 8-bit names, N-b off, ~7.7
+    B/cycle one-line streams. MA-49 CLOSED. MA-50 (TI): MEMOPS_INFLIGHT
+    8->80, credit doc/check at last line's send, check-kernel bar ~7.7,
+    watchdog check. MA-51 (MI): option B model+RTL, records 80 w/ payload
+    copy, no mode-2; price 72 vs 80 at OA's final ROB (64/96), lower to
+    smallest within 0.2%. MIU tab rev 275. DI: no change.
+  - DI-85 ruled (MA rev 299, DCU tab rev 158): 64 err arrays {bank,inst},
+    one event per bank read (UE>CE, lowest word), track instance 3 bits,
+    256 flops. TI to confirm ccv_common_err takes 64.
+0a. (history) MA-49 (MA rev 291, AR owns): Daniel asked for COMPLETE pricing of PF-55
     relaxed to 8 B/cycle at latency 1,000 (not a ruling; 16 stands). OA/OI
     sweep OOE windows below A with/without mode 2; MI runs records 64/80;
     TI prices credits; AR summarizes for Daniel. MA estimate: ~13.0k (64) /
