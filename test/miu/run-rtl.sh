@@ -21,9 +21,10 @@
 #     every active group hit, the echo and lane-map reads, line selects),
 #     controls partial (valid on any hit) and nogroup (every lane on the
 #     lead slot),
-#   miu_hitq: test/miu/hitq_tb.cpp, the first-pass delay line (lookup slot to
-#     MQ entry and address slot, H+1 to R1); controls nodrop (A2's drop
-#     ignored) and early (R1 a cycle early),
+#   miu_hitq: test/miu/hitq_tb.cpp, the hit delay line (lookup slot to MQ
+#     entry and address slot, or a pass's entry and {pass, tag}, H+1 to R1);
+#     controls nodrop (A2's drop ignored), early (R1 a cycle early) and
+#     notag (a pass's tag lost),
 #   miu_pass: test/miu/pass_tb.cpp, the passes' pick, TLB lookup and
 #     candidates (MI-52); controls young (the youngest picked), order
 #     (fills before a fired drain), owned (taken on a slot a first pass
@@ -124,6 +125,7 @@ control miu_rcap early
 bench miu_hitq test/miu/cg-build.sh miu_hitq "$B/miu_hitq" -- "$B/miu_hitq/tb"
 control miu_hitq nodrop
 control miu_hitq early
+control miu_hitq notag
 bench miu_rsp test/miu/cg-build.sh miu_rsp "$B/miu_rsp" -- "$B/miu_rsp/tb"
 control miu_rsp partial
 control miu_rsp nogroup

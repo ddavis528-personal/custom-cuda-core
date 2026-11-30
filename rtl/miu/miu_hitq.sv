@@ -5,6 +5,8 @@
 //       ("the hit delay line names each slot's MQ entry"), the module
 //       partition's miu_hitq row (1, H+2 to R1: entry and slot, a lookup
 //       slot a cycle), and Port NGD budgets (miu_hitq outputs from flops).
+//       Slice 2, MA's ruling on MI-76 (a) (MA rev 298; the MIU tab's "Data
+//       per line"): the line also carries a pass's {pass, tag}.
 //
 // A first-pass lookup on lookup slot k launches at H+2 and its response
 // valid lands at R1 = H+7 on rsp slot k; that it lands then is its hit. This
@@ -13,15 +15,26 @@
 // hit's memop without a req_id read. Stage tags count from the memop's
 // arrival M = 00, H = 05 (miu_cap's): R1 = 12.
 //
+// A later pass (MI-76 (a)) lands at its lookup's contract offset when it
+// hits, as a first pass does. A lookup slot takes a pass only when no first
+// pass owns it, so a slot's line holds one or the other: for a pass, its
+// entry, the pass bit and its tag {record, L} (miu_pass's ct at the take),
+// so R1 names a hitting pass's record and leader with no req_id read.
+//
 // The path, per cycle:
-// - 05: address slot s's valid, miu_cap's a cycle on (v_cm04h), captured
-//   every cycle (CG-5): the only ungated flops but the reset's.
+// - 05: address slot s's valid, miu_cap's a cycle on (v_cm04h), and lookup
+//   slot k's pass candidate valid, miu_pass's flop at H-1 (cv_cm04h),
+//   captured every cycle (CG-5): the only ungated flops but the reset's.
+//   The candidate's valid goes a stage more (06): the lead of a pass's take.
 // - 06: address slot s's {valid, MQ entry}, the entry from miu_pair's A1
 //   flops (a1e_cm05h, held from H until the next pairing), under 05's valid.
 // - 07: lookup slot k's {valid, entry, address slot}: the valid is
 //   miu_lead's req valid (rv_cm06h), the address slot and entry those of
 //   the leader's address slot (miu_lead's one-hot lq_cm06h, an AND-OR).
-//   Enabled while an address slot was valid at 06 or the stage holds one.
+//   A pass the taker took on slot k (its flops: pv_cm06h, pe_cm06h and
+//   pt_cm06h) enters in place of a first pass, its pass bit set. Enabled
+//   while an address slot was valid at 06, a candidate stood, or the stage
+//   holds one.
 // - 08 to 12: the same, a stage a cycle, each lookup slot's group enabled
 //   from the stage before's valid and its own. At 08 the valid drops a
 //   lookup A2 dropped (miu_a2's dr_cm07h): DCU answers no drop (MA-27).
@@ -29,8 +42,9 @@
 // Every group is enabled only while it takes a lookup or clears one, so its
 // value changes in each enabled cycle (CG-3), and is closed while idle.
 //
-// Outputs (R1, 12): per lookup slot, the valid, the entry and the address
-// slot, each straight from a flop that feeds nothing else.
+// Outputs (R1, 12): per lookup slot, the valid, the entry, the address slot
+// (a first pass's; 0 for a pass), the pass bit and the tag (0 for a first
+// pass), each straight from a flop that feeds nothing else.
 //
 // The reference is the MIU model's first-pass hit (sim/miu/miu_block.cpp:
 // a first pass's response at its contracted slot), and test/miu/hitq_tb.cpp
@@ -43,6 +57,7 @@ module miu_hitq #(
   parameter  int NS = ccv_params_pkg::CCV_MIU_PIPES,                                   // 4
   parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS, // 40
   parameter  int NL = 32,                                                              // lanes
+  parameter  int TW = 8,                                                               // a pass's tag {record, L}
   localparam int NQ = NL / 8,                                                          // quarters
   localparam int EW = $clog2(NE),
   localparam int SB = (NS > 1) ? $clog2(NS) : 1
@@ -59,10 +74,18 @@ module miu_hitq #(
   input  logic [NS*NS*NQ-1:0] lq_cm06h,
   // miu_a2's flops: lookup slot k's drop.
   input  logic [NS-1:0]      dr_cm07h,
+  // miu_pass's flops at H-1: lookup slot k's pass candidate valid (the lead).
+  input  logic [NS-1:0]      cv_cm04h,
+  // The pass taker's flops: a pass on lookup slot k, its entry and its tag.
+  input  logic [NS-1:0]      pv_cm06h,
+  input  logic [NS*EW-1:0]   pe_cm06h,
+  input  logic [NS*TW-1:0]   pt_cm06h,
   // R1: lookup slot k's first pass, its MQ entry and its address slot.
   output logic [NS-1:0]      hv_cm12h,
   output logic [NS*EW-1:0]   he_cm12h,
-  output logic [NS*SB-1:0]   hs_cm12h
+  output logic [NS*SB-1:0]   hs_cm12h,
+  output logic [NS-1:0]      hp_cm12h,
+  output logic [NS*TW-1:0]   ht_cm12h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -74,9 +97,18 @@ module miu_hitq #(
 
   // ---- 05: the address slots' valids, every cycle (CG-5) -----------------
   logic [NS-1:0] v_q_cm05h;
+  logic [NS-1:0] c_q_cm05h;
+  logic [NS-1:0] c_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) v_q_cm05h <= '0;
-    else          v_q_cm05h <= v_cm04h;
+    if (rst_r01h) begin
+      v_q_cm05h <= '0;
+      c_q_cm05h <= '0;
+      c_q_cm06h <= '0;
+    end else begin
+      v_q_cm05h <= v_cm04h;
+      c_q_cm05h <= cv_cm04h;
+      c_q_cm06h <= c_q_cm05h;
+    end
   end
 
   // ---- 06: each address slot's {valid, entry} ----------------------------
@@ -108,24 +140,32 @@ module miu_hitq #(
           e = e | ae_q_cm06h[a*EW +: EW];
           s = s | SB'(a);
         end
-      le_d_cm06h[k*EW +: EW] = e;
-      ls_d_cm06h[k*SB +: SB] = s;
+      // A pass's entry in place of a first pass's (never both on a slot),
+      // each under its own valid: miu_lead's one-hot stands on a slot it
+      // does not launch.
+      le_d_cm06h[k*EW +: EW] = ({EW{rv_cm06h[k]}} & e) | ({EW{pv_cm06h[k]}} & pe_cm06h[k*EW +: EW]);
+      ls_d_cm06h[k*SB +: SB] = {SB{rv_cm06h[k]}} & s;
     end
   end
 
   logic [NS-1:0]    v_q_cm07h;
   logic [NS*EW-1:0] e_q_cm07h;
   logic [NS*SB-1:0] s_q_cm07h;
+  logic [NS-1:0]    p_q_cm07h;
+  logic [NS*TW-1:0] t_q_cm07h;
   logic l_en_cm06h;
-  assign l_en_cm06h = |av_q_cm06h || |v_q_cm07h;
+  assign l_en_cm06h = |av_q_cm06h || |c_q_cm06h || |v_q_cm07h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) v_q_cm07h <= '0;
-    else if (l_en_cm06h) v_q_cm07h <= rv_cm06h;
+    else if (l_en_cm06h) v_q_cm07h <= rv_cm06h | pv_cm06h;
   end
   always_ff @(posedge miu_core_clk) begin
     if (l_en_cm06h) begin
       e_q_cm07h <= le_d_cm06h;
       s_q_cm07h <= ls_d_cm06h;
+      p_q_cm07h <= pv_cm06h;
+      for (int k = 0; k < NS; k++)
+        t_q_cm07h[k*TW +: TW] <= {TW{pv_cm06h[k]}} & pt_cm06h[k*TW +: TW];
     end
   end
 
@@ -133,6 +173,8 @@ module miu_hitq #(
   logic [NS-1:0]    v_q_cm08h;
   logic [NS*EW-1:0] e_q_cm08h;
   logic [NS*SB-1:0] s_q_cm08h;
+  logic [NS-1:0]    p_q_cm08h;
+  logic [NS*TW-1:0] t_q_cm08h;
   for (genvar k = 0; k < NS; k++) begin : g_s08
     logic ln_en_cm07h;
     assign ln_en_cm07h = v_q_cm07h[k] || v_q_cm08h[k];
@@ -144,6 +186,8 @@ module miu_hitq #(
       if (ln_en_cm07h) begin
         e_q_cm08h[k*EW +: EW] <= e_q_cm07h[k*EW +: EW];
         s_q_cm08h[k*SB +: SB] <= s_q_cm07h[k*SB +: SB];
+        p_q_cm08h[k] <= p_q_cm07h[k];
+        t_q_cm08h[k*TW +: TW] <= t_q_cm07h[k*TW +: TW];
       end
     end
   end
@@ -152,12 +196,18 @@ module miu_hitq #(
   logic [NS-1:0]    v_q_cm09h;
   logic [NS*EW-1:0] e_q_cm09h;
   logic [NS*SB-1:0] s_q_cm09h;
+  logic [NS-1:0]    p_q_cm09h;
+  logic [NS*TW-1:0] t_q_cm09h;
   logic [NS-1:0]    v_q_cm10h;
   logic [NS*EW-1:0] e_q_cm10h;
   logic [NS*SB-1:0] s_q_cm10h;
+  logic [NS-1:0]    p_q_cm10h;
+  logic [NS*TW-1:0] t_q_cm10h;
   logic [NS-1:0]    v_q_cm11h;
   logic [NS*EW-1:0] e_q_cm11h;
   logic [NS*SB-1:0] s_q_cm11h;
+  logic [NS-1:0]    p_q_cm11h;
+  logic [NS*TW-1:0] t_q_cm11h;
   for (genvar k = 0; k < NS; k++) begin : g_s09
     logic ln_en_cm08h;
     assign ln_en_cm08h = v_q_cm08h[k] || v_q_cm09h[k];
@@ -169,6 +219,8 @@ module miu_hitq #(
       if (ln_en_cm08h) begin
         e_q_cm09h[k*EW +: EW] <= e_q_cm08h[k*EW +: EW];
         s_q_cm09h[k*SB +: SB] <= s_q_cm08h[k*SB +: SB];
+        p_q_cm09h[k] <= p_q_cm08h[k];
+        t_q_cm09h[k*TW +: TW] <= t_q_cm08h[k*TW +: TW];
       end
     end
   end
@@ -183,6 +235,8 @@ module miu_hitq #(
       if (ln_en_cm09h) begin
         e_q_cm10h[k*EW +: EW] <= e_q_cm09h[k*EW +: EW];
         s_q_cm10h[k*SB +: SB] <= s_q_cm09h[k*SB +: SB];
+        p_q_cm10h[k] <= p_q_cm09h[k];
+        t_q_cm10h[k*TW +: TW] <= t_q_cm09h[k*TW +: TW];
       end
     end
   end
@@ -197,6 +251,8 @@ module miu_hitq #(
       if (ln_en_cm10h) begin
         e_q_cm11h[k*EW +: EW] <= e_q_cm10h[k*EW +: EW];
         s_q_cm11h[k*SB +: SB] <= s_q_cm10h[k*SB +: SB];
+        p_q_cm11h[k] <= p_q_cm10h[k];
+        t_q_cm11h[k*TW +: TW] <= t_q_cm10h[k*TW +: TW];
       end
     end
   end
@@ -209,6 +265,8 @@ module miu_hitq #(
   (* keep *) logic [NS-1:0] vo_q_cm12h;
   logic [NS*EW-1:0] e_q_cm12h;
   logic [NS*SB-1:0] s_q_cm12h;
+  logic [NS-1:0]    p_q_cm12h;
+  logic [NS*TW-1:0] t_q_cm12h;
   for (genvar k = 0; k < NS; k++) begin : g_s12
     logic ln_en_cm11h;
     assign ln_en_cm11h = v_q_cm11h[k] || vi_q_cm12h[k];
@@ -225,12 +283,16 @@ module miu_hitq #(
       if (ln_en_cm11h) begin
         e_q_cm12h[k*EW +: EW] <= e_q_cm11h[k*EW +: EW];
         s_q_cm12h[k*SB +: SB] <= s_q_cm11h[k*SB +: SB];
+        p_q_cm12h[k] <= p_q_cm11h[k];
+        t_q_cm12h[k*TW +: TW] <= t_q_cm11h[k*TW +: TW];
       end
     end
   end
   assign hv_cm12h = vo_q_cm12h;
   assign he_cm12h = e_q_cm12h;
   assign hs_cm12h = s_q_cm12h;
+  assign hp_cm12h = p_q_cm12h;
+  assign ht_cm12h = t_q_cm12h;
 
   // A lookup slot's req valid names exactly one leader (footprints are
   // disjoint, V-60): its one-hot is never two address slots.
@@ -243,6 +305,10 @@ module miu_hitq #(
     assign bad_cm06h[k] = rv_cm06h[k] && (as_cm06h == '0 || (as_cm06h & (as_cm06h - 1'b1)) != '0);
   end
   `CCV_ASSERT(one_slot, bad_cm06h == '0)
+  // A slot takes a pass only when no first pass owns it, and only behind a
+  // candidate that stood at H-1 (the lead this module's enable reads).
+  `CCV_ASSERT(pass_or_first, (rv_cm06h & pv_cm06h) == '0)
+  `CCV_ASSERT(pass_led, (pv_cm06h & ~c_q_cm06h) == '0)
 
 endmodule
 `undef CCV_CLK

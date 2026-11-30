@@ -8,14 +8,20 @@
 // its leader in one quarter), and miu_a2's drops at H+2 (dr_cm07h). Events
 // come at random footprints (1, 2 or 4 pipes, lead pipe = address slot),
 // back to back as well as spread, a lookup slot launching or not.
-// Checks, every cycle, R1's outputs (hv, he, hs at H+7) against a value
-// model: lookup slot k's launch less its drop, its memop's MQ entry and
-// address slot. he and hs are checked only under hv (a guarded payload).
+// A lookup slot with no first pass may take a later pass (MI-76 (a)):
+// miu_pass's candidate valid at H-1 (cv_cm04h), standing or not taken, and
+// the taker's {valid, entry, tag} at H+1 (pv_cm06h, pe_cm06h, pt_cm06h); A2
+// drops a pass as a first pass.
+// Checks, every cycle, R1's outputs (hv, he, hs, hp, ht at H+7) against a
+// value model: lookup slot k's launch less its drop, its MQ entry, its
+// address slot (0 for a pass), its pass bit and tag (0 for a first pass).
+// The payload is checked only under hv (a guarded payload).
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle no event; medium an event on about a third of
 // the cycles; high one every cycle; inputs change only with an event.
 // --control nodrop models the line without A2's drop; --control early
-// expects R1 a cycle early. Each must fail.
+// expects R1 a cycle early; --control notag expects a pass's tag lost (0).
+// Each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_hitq.h"
 #include "verilated.h"
@@ -32,7 +38,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kNQ = 4, kNE = 40, kEW = 6, kSB = 2;
+constexpr unsigned kNS = 4, kNQ = 4, kNE = 40, kEW = 6, kSB = 2, kTW = 8;
 constexpr unsigned kLine = 7;   // H+1's launch to R1 (H+7): the expected cycle is H+7
 
 struct Ev {               // one A1 event, at cycle H
@@ -42,6 +48,8 @@ struct Ev {               // one A1 event, at cycle H
   unsigned owner[kNS] = {};   // lookup slot k's address slot
   unsigned q[kNS] = {};       // its leader's quarter
   unsigned rv = 0, dr = 0;    // lookup slots that launch; of those, the dropped
+  unsigned cv = 0, pv = 0;    // pass candidates at H-1; of those, taken at H+1
+  unsigned pe[kNS] = {}, pt[kNS] = {};   // a taken pass's entry and tag
   unsigned fp = 1;            // the footprint, pipes a memop
 };
 
@@ -88,6 +96,8 @@ struct Bench {
     dut->v_cm04h = 0;
     dut->rv_cm06h = 0;
     dut->dr_cm07h = 0;
+    dut->cv_cm04h = 0;
+    dut->pv_cm06h = 0;
     for (unsigned i = 0; i < 4; ++i) edge();
     dut->rst_n = 1;
     edge();   // the flopped reset releases a cycle on (RST-1)
@@ -121,6 +131,17 @@ struct Gen {
       e.ent[0] = below(kNE);
       for (unsigned k = 0; k < f; ++k) e.owner[k] = 0, e.q[k] = below(kNQ), e.rv |= 1u << k;
     }
+    // Passes on the lookup slots no first pass launches on.
+    for (unsigned k = 0; k < kNS; ++k)
+      if (!(e.rv >> k & 1u) && below(2)) {
+        e.cv |= 1u << k;
+        if (below(4)) {
+          e.pv |= 1u << k;
+          e.pe[k] = below(kNE);
+          e.pt[k] = below(1u << kTW);
+          if (!below(4)) e.dr |= 1u << k;
+        }
+      }
     return e;
   }
 };
@@ -136,9 +157,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   // one-hots and drops until the next event's.
   uint32_t a1e = 0;
   uint64_t lq = 0;
-  unsigned cov_drop = 0, cov_b2b = 0, cov_f[3] = {0, 0, 0};
+  unsigned cov_drop = 0, cov_b2b = 0, cov_f[3] = {0, 0, 0}, cov_pass = 0, cov_stand = 0;
+  uint32_t pe = 0, pt = 0;   // the taker's payload, held until its next pass
   // Expected R1 outputs by the cycle they are seen (after the edge).
-  struct Want { unsigned hv = 0, he[kNS] = {}, hs[kNS] = {}; };
+  struct Want { unsigned hv = 0, hp = 0, he[kNS] = {}, hs[kNS] = {}, ht[kNS] = {}; };
   std::map<uint64_t, Want> want;
   const uint64_t base = b.cyc;
   for (uint64_t i = 0; i < n; ++i) {
@@ -154,8 +176,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       ++cov_f[e.fp == 1 ? 0 : e.fp == 2 ? 1 : 2];
       evs[c + 1] = e;
     }
-    unsigned v04 = 0, rv = 0, dr = 0;
-    if (auto it = evs.find(c + 1); it != evs.end()) v04 = it->second.vmask;
+    unsigned v04 = 0, rv = 0, dr = 0, cv = 0, pv = 0;
+    if (auto it = evs.find(c + 1); it != evs.end()) {
+      v04 = it->second.vmask;
+      cv = it->second.cv;
+      cov_stand += (cv & ~it->second.pv) != 0;
+    }
     if (auto it = evs.find(c); it != evs.end())   // H = c: entries held from now
       for (unsigned s = 0; s < kNS; ++s)
         if (it->second.vmask >> s & 1u)
@@ -163,6 +189,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     if (auto it = evs.find(c - 1); it != evs.end()) {   // H+1: launches and leaders
       const Ev &e = it->second;
       rv = e.rv;
+      pv = e.pv;
+      cov_pass += pv != 0;
+      for (unsigned k = 0; k < kNS; ++k)
+        if (pv >> k & 1u) {
+          pe = (pe & ~(((1u << kEW) - 1) << (k * kEW))) | (e.pe[k] << (k * kEW));
+          pt = (pt & ~(((1u << kTW) - 1) << (k * kTW))) | (e.pt[k] << (k * kTW));
+        }
       lq = 0;
       for (unsigned k = 0; k < kNS; ++k)
         if (e.vmask >> e.owner[k] & 1u)
@@ -170,16 +203,22 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     }
     if (auto it = evs.find(c - 2); it != evs.end()) {   // H+2: drops
       const Ev &e = it->second;
-      dr = e.dr & e.rv;
+      dr = e.dr & (e.rv | e.pv);
       cov_drop += dr != 0;
       // The value model: R1 = H+7, seen after the edge ending cycle H+6.
       Want w;
-      const unsigned rvm = e.rv & ~(b.ctl == "nodrop" ? 0u : dr);
+      const unsigned rvm = (e.rv | e.pv) & ~(b.ctl == "nodrop" ? 0u : dr);
       for (unsigned k = 0; k < kNS; ++k)
         if (rvm >> k & 1u) {
           w.hv |= 1u << k;
-          w.he[k] = e.ent[e.owner[k]];
-          w.hs[k] = e.owner[k];
+          if (e.pv >> k & 1u) {
+            w.hp |= 1u << k;
+            w.he[k] = e.pe[k];
+            w.ht[k] = b.ctl == "notag" ? 0 : e.pt[k];
+          } else {
+            w.he[k] = e.ent[e.owner[k]];
+            w.hs[k] = e.owner[k];
+          }
         }
       want[e.h + kLine - 1 - (b.ctl == "early" ? 1 : 0)] = w;
       evs.erase(it);
@@ -189,6 +228,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     b.dut->rv_cm06h = rv;
     b.dut->lq_cm06h = lq;
     b.dut->dr_cm07h = dr;
+    b.dut->cv_cm04h = cv;
+    b.dut->pv_cm06h = pv;
+    b.dut->pe_cm06h = pe;
+    b.dut->pt_cm06h = pt;
     b.edge();
     // After the edge ending cycle c: R1's outputs of the event with H+6 = c.
     Want w{};
@@ -202,15 +245,17 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if (w.hv >> k & 1u) {
         ok = ok && ((b.dut->he_cm12h >> (k * kEW)) & ((1u << kEW) - 1)) == w.he[k];
         ok = ok && ((b.dut->hs_cm12h >> (k * kSB)) & ((1u << kSB) - 1)) == w.hs[k];
+        ok = ok && (b.dut->hp_cm12h >> k & 1u) == (w.hp >> k & 1u);
+        ok = ok && ((b.dut->ht_cm12h >> (k * kTW)) & ((1u << kTW) - 1)) == w.ht[k];
       }
     if (!ok && ++b.fails <= 20)
       std::fprintf(stderr, "hitq: cycle %llu: hv %x he %06x hs %02x, want hv %x\n",
                    (unsigned long long)c, unsigned(b.dut->hv_cm12h), unsigned(b.dut->he_cm12h),
                    unsigned(b.dut->hs_cm12h), w.hv);
   }
-  if (rnd && (!cov_drop || !cov_b2b || !cov_f[0] || !cov_f[1] || !cov_f[2])) {
-    std::fprintf(stderr, "hitq: coverage: drops %u, back to back %u, footprints 1/2/4 %u %u %u\n",
-                 cov_drop, cov_b2b, cov_f[0], cov_f[1], cov_f[2]);
+  if (rnd && (!cov_drop || !cov_b2b || !cov_f[0] || !cov_f[1] || !cov_f[2] || !cov_pass || !cov_stand)) {
+    std::fprintf(stderr, "hitq: coverage: drops %u, back to back %u, footprints 1/2/4 %u %u %u, passes %u, standing %u\n",
+                 cov_drop, cov_b2b, cov_f[0], cov_f[1], cov_f[2], cov_pass, cov_stand);
     ++b.fails;
   }
   std::printf("hitq%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -230,7 +275,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "nodrop" && ctl != "early") {
+      if (ctl != "nodrop" && ctl != "early" && ctl != "notag") {
         std::fprintf(stderr, "hitq: unknown control %s\n", ctl.c_str());
         return 2;
       }
