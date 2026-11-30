@@ -70,6 +70,8 @@ public:
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
+    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu",
+                 (unsigned long long)disc_peak_, (unsigned long long)kq_peak_);
     // late_pass_lat (OA 547): a record's fill write to its completion;
     // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
     for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
@@ -287,7 +289,38 @@ private:
       t.valid |= 1u << k;
     }
   }
+  // CCV_MIU_KILL_QUIESCE (MA-57), derived as MA's until TI's param lands:
+  // the MQ's committed stores of killed warps, 4 lines each, at DCU's
+  // lookup rate, then their memory rounds through one bank's MSHRs and an
+  // atomic's two, and the hops.
+  static constexpr uint64_t kKillLines = 4ull * ccv::prov::kMemopCredits * 4;
+  static constexpr uint64_t kKillQuiesce =
+      kKillLines / ccv::prov::kDcacheLookups +
+      ((kKillLines + ccv::kDcuMshrPerBank - 1) / ccv::kDcuMshrPerBank + 2) * ccv::prov::kTimeoutMem +
+      2ull * ccv::kLatHop;
+  static_assert(kKillQuiesce == 24620, "MA-57's figure today");
+  /// kill_valid to kill_ack within CCV_MIU_KILL_QUIESCE (MA-57), from the
+  /// oldest kill not yet acked. The ack leaves on the cycle MIU is quiet.
+  /// kill-hold-drain: holds the first ack one cycle past the bound.
+  bool killQuiet(uint32_t) const override {
+    const bool q = !busy();
+    if (!q || kq_start_ == UINT64_MAX) return q;
+    const uint64_t d = now_ - kq_start_;
+    if (!kq_hold_done_ && ctl("kill-hold-drain")) {
+      if (d <= kKillQuiesce) return false;
+      kq_hold_done_ = true;
+    }
+    k_.peak("kill_quiesce_peak", d);
+    kq_peak_ = std::max(kq_peak_, d);
+    if (d > kKillQuiesce)
+      k_.fail("miu: kill_ack %llu cycles after kill_valid, past CCV_MIU_KILL_QUIESCE %llu (MA-57)",
+              (unsigned long long)d, (unsigned long long)kKillQuiesce);
+    kq_start_ = UINT64_MAX;
+    return q;
+  }
+
   void onKill(uint32_t mask, unsigned) override {
+    if (kq_start_ == UINT64_MAX) kq_start_ = now_ - 1;   // kill_valid leads the mask
     for (auto &t : win_) t.second.clear();
     // OA 436 (TI-485 (5)(a), MA rev 104): MIU completes every memop of a
     // killed warp. A killed warp's atomic keeps its pass and its hold until
@@ -440,6 +473,15 @@ private:
   /// ccv_rau_miu_cta, and each warp's last kill; a memop's slot must have
   /// been written since its warp's last kill.
   std::map<unsigned, uint64_t> cta_wr_, kill_at_;
+  // MA rev 330 (a): a discard's replays, by tid, with the discard's cycle;
+  // each must complete within CCV_MIU_DISCARD_BOUND of it.
+  std::map<uint64_t, uint64_t> disc_at_;
+  // MA-57: kill_valid's cycle of the oldest kill not yet acked.
+  mutable uint64_t kq_start_ = UINT64_MAX;
+  mutable bool kq_hold_done_ = false;
+  uint64_t disc_peak_ = 0;
+  mutable uint64_t kq_peak_ = 0;
+  bool replay_late_done_ = false;
   /// A slot an ordinary message may use: a credit, and one more than the
   /// hinted completions hold back.
   bool free(unsigned chan, unsigned slot) {
@@ -1027,6 +1069,7 @@ private:
     auto drain = [&](std::deque<Q> &q, unsigned chan) {
       for (auto it = q.begin(); it != q.end();)
         if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid)) &&
+            !(chan == c.miu_ooe && replayLate(it->tid)) &&
             !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow()))) {
           if (chan == c.miu_ooe) sendCmpl(it->slot, it->msg, it->tid);
           else if (chan == c.miu_rcu) sendRcu(it->slot, it->msg, it->tid);
@@ -1087,7 +1130,7 @@ private:
       if (addr_.erase(tag)) now.push_back(tag);
       else mo.discarded = true;   // ended by its address, which is on its way
     }
-    for (unsigned tag : now) replay(tag, memop_[tag]);
+    for (unsigned tag : now) { disc_at_[memop_[tag].tid] = now_; replay(tag, memop_[tag]); }
     for (auto it = jobs_.begin(); it != jobs_.end();) {
       Job &j = *it;
       if (j.walk || j.store || j.atom || j.warp != w || j.promised || !inRange(robOf(j.tag), branch, tail)) { ++it; continue; }
@@ -1123,6 +1166,7 @@ private:
           ++o;
         }
       if (k_.brk != "drop-replay") to_ooe_.push_back({j.memop_slot, replayMsg(j.tag, j.rs_idx), j.tid});
+      disc_at_[j.tid] = now_;
       if (k_.brk == "replay-twice") to_ooe_.push_back({j.memop_slot, cmpl(j), j.tid});
       k_.hit("replay");
       it = jobs_.erase(it);
@@ -1179,6 +1223,18 @@ private:
     putLane(m, c.miu_rcu, "load_data", l, getLane(m, c.miu_rcu, "load_data", l) ^ 1u);
   }
 
+  // CCV_MIU_DISCARD_BOUND (MA rev 330 (a)), local until TI adds the param.
+  static constexpr unsigned kDiscardBound = 1000;
+  // replay-late: holds the first discard's replay one cycle past the bound.
+  bool replayLate(uint64_t tid) {
+    if (replay_late_done_ || !ctl("replay-late")) return false;
+    const auto da = disc_at_.find(tid);
+    if (da == disc_at_.end()) return false;
+    if (now_ - da->second <= kDiscardBound) return true;
+    replay_late_done_ = true;
+    return false;
+  }
+
   void sendCmpl(unsigned slot, const Bits &m, uint64_t tid) {
     const Ch &c = ch();
     // A load sent safe completes once, with status ok (MA rev 266; OA 533).
@@ -1192,6 +1248,18 @@ private:
       }
     }
     send(c.miu_ooe, slot, withLead(m), tid);
+    if (auto da = disc_at_.find(tid); da != disc_at_.end()) {
+      if (get(m, c.miu_ooe, "status") == kStatusReplay) {
+        const uint64_t d = now_ - da->second;
+        k_.peak("discard_replay_peak", d);
+        disc_peak_ = std::max(disc_peak_, d);
+        if (d > kDiscardBound)
+          k_.fail("miu: rob tag %u's replay completes %llu cycles after its discard, past "
+                  "CCV_MIU_DISCARD_BOUND %u (MA rev 330 (a))",
+                  unsigned(get(m, c.miu_ooe, "rob_tag")), (unsigned long long)d, kDiscardBound);
+      }
+      disc_at_.erase(da);
+    }
     if (auto fa = fill_at_.find(tid); fa != fill_at_.end()) {
       if (get(m, c.miu_ooe, "status") == kStatusComplete && now_ >= fa->second.at) {
         Lat &l = fa->second.rec ? lat_rec_ : lat_miss_;
