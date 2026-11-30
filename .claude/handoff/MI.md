@@ -54,7 +54,8 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   interface row; then MI builds the name-late re-read (~15 from name) with bins fill_no_name,
   name_wait_relookup and a control (task #24). Don't start before the ruling.
 - MI-72 (rev 95, OA 550): name_kept_partial 0 on stream/w16/w32 (all one-line loads); unal 1/2.
-  Bins pushed 60bddc60. streamw16/32 rebuilt in scratchpad/kern (one CTA, window 32 + tid>>5).
+  OA 552: mode 4 not adopted, no nameless-issue path needed. DI-84: baa7c2cd now on DI's
+  ccr-5e4d6c70 (72c239ad); next sweep merges it (same content as 9703b652). Bins pushed 60bddc60. streamw16/32 rebuilt in scratchpad/kern (one CTA, window 32 + tid>>5).
 - Sweep 11-29: 11 branches merged over 793504a5 (miu_rec lint fix; d91f8b75's gate was red on
   lint only, CCV-L04 reads `<=` in a for bound, CCV-L23 stage tags). DI's ccr-5e4d6c70 conflicted
   on rtl/cg-waivers.json: union by hand (DI's dcu_btag pair + TI's cr_cnt), merge 30c1f2d0 via
