@@ -36,19 +36,37 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-0. GATING (bundle, one gate): increment B (DI-70) + DI-25 fill tag RMW
-   (DI-72..74: split take as MA ruled rev 240; mc = bctl wf_en, mw = gfd_q,
-   btag mwe <= mg && mw; mc budgets 20 set by MA rev 241; hp rotates at W,
-   wf hold-skip (CG-3); bctl flop-flop 24.5, CG 108/108.3; run-rtl 46/46;
-   controls mc_mark (flood), narrow, rmwrbw) + DI-76 model fix (a store
-   waiting on a reserved dirty victim stays ahead of later requests to its
-   line; reachable today per MI-57; control dcu-st-rsv-noorder). The first
-   increment B gate (f9253fbc) was killed by a container restart; restarted
-   bundled. Backups: gate-scratch/DI-m34, gate-scratch/DI-m34-di25.
-   Notes: scratchpad/ma234-ruling.md. MA-36 (2) closed on DI-75 (CE one
-   answer, MIU corrects in R2; UE two answers). MA-38 waits on MI (2), AR (3).
-   TI-614/TI-615: adopt ccv_common_array_cg in dcu_btag once TI lands it
-   (DCGE floor 75% at fanout 1 to 50% at 8+).
+0. PUSHED 72c239ad (SPLIT SCOPED PASS 28/28; cg run alone and imported):
+   TI-637 gate (32448de7), 11-29 sweep LESS OI's ccr-57eff422, TI-645 ti-safe
+   (29a2954a; rtl/ngd-ratchet.json macro empty, DI-77/78/80 closed by DI-84),
+   miu_pass bench kFW fix (baa7c2cd, MI-69 ok), and a dcu_bctl qp gate:
+   qh/qhs/qha/qn under qp_en (pq_q | x4m | qn!=0 & bf & !hs_q & (aged_q |
+   !fp_q & !lv)), DCGE 82/83, budget 83/97.6 (4878 flops since TI-645's
+   common modules). Open:
+   - DI-81: merge OI's ccr-57eff422 once OI's decrx fix (OI-278, 02ac5c15)
+     is on it (at MLC 75 decrx had doubles=0). Earlier merge with it:
+     gate-scratch/DI-withoi.
+   - DI-82: check-cg's own process OOM (5.5 GB) in a full gate since TI-645.
+     TI-649 owns it (trims on ti-r75 d61d617b; merge when it lands). Until
+     then gate split: verify.sh --only cg; gate-export.sh <f>; gate-push.sh
+     --import=<f> (regen first so both halves share a commit).
+0. PUSHED ef04cbfb (SCOPED PASS 24/28): increment B (DI-70), DI-25 fill
+   tag RMW split take (mc = bctl wf_en, mw = gfd_q; budgets mc 20 by MA rev
+   241; hp rotates at W, wf hold-skip for CG-3), DI-76 model fix (control
+   dcu-st-rsv-noorder). MA closed DI-73/74, MA-36, MA-38. Next: TI-614/615
+   adopt ccv_common_array_cg in dcu_btag once TI lands it; rarb/rslot
+   growth; bdat wdata select (with the DI-76 ordering rule and an assertion);
+   CE/UE RTL path (DI-75 contract), which builds dcu_err on TI-624's
+   ccv_common_err (rtl/common, steps in its header: N=16, ROW_W=9, SYN_W=9,
+   CSR star, ce_alert to ccv_dcu_cru_err, inj_go/inj_two into each array's
+   write path; unit test/cg/cg-units.json err). Merged TI-624 (f7faa801) as
+   f29ce36d (cg-waivers settled by hand: ours plus TI's cr_cnt entry);
+   ungated, backed up on gate-scratch/DI-m34. TI-624 also added macro
+   BIST/repair ports (dcu_btag unchanged at defaults; style doc 'Array test
+   and repair'). TI-614/615 (array_cg) not landed as of TI rev 620.
+   MA-46 (MA rev 261, FYI): CCV_DCU_WAYPRED_BITS 4 -> 3 once TI lands it;
+   every DCU RTL/model/bench reads the param (checked), so it needs only the
+   gate's CG/NGD rerun. Merge TI's landing at once.
 1. MA-34 RTL GATED AND PUSHED (69659b33, SCOPED PASS 24/28): per-bank
    dcu_mshr, g_mpick in dcu_fill (DI-67), H+6 (DI-66), budgets. DI-68 (DI
    rev 107) told MA. Merged MA's branch (27e67d25): DI-63 p1 fix 669cfdde
@@ -89,6 +107,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Conventions 20, DI 115, MI 80, MA 248, AR 437, OA 518, TI 611, OI 439, DA 136,
-RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-76 (row id .145858).
+Conventions 20, DI 118, MI 90, MA 276, AR 447, OA 536, TI 632, OI 467, DA 136,
+RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-84 (row id .156815).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.

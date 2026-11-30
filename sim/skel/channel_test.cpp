@@ -16,6 +16,18 @@
 //   kept     under Release, the block never releases: no credit, and
 //            unreleased() is 1
 //   double   two releases for one pop: overReleased() counts the second
+// And a declared credit exemption (schema credit_exempt; AR 436, TI-619): on
+// a slot of one credit under Release, a message A spends it, and B, whose
+// payload's bits [4 +: 4] are the exempt 3, goes with none left; the
+// receiver releases A and takes B as exempt, and the credit is home, one.
+// Its controls:
+//   wrong    B's payload not exempt (2), sent credit-free: badExempt (i)
+//   credited B released as if it held a credit: overCredit at the sender (ii)
+//   twice    A released twice, B exempt: the second refused, overReleased (iii)
+//   undeclared  a credit-free send on a slot that declares no exemption:
+//            nothing launched, badExempt
+//   popmode  exempt() under CreditAt::Pop, where the credit is already going
+//            back: the receiver's badExempt
 // Prints one line; exits 0 when every check and every control holds.
 //===----------------------------------------------------------------------===//
 #include "channel.h"
@@ -62,6 +74,56 @@ Run run(CreditAt mode, unsigned stages, unsigned pop_at, int rel_at = -1,
   return r;
 }
 
+struct ExRun {
+  uint64_t sent = 0, exempt_sent = 0, bad_tx = 0, over = 0, bad_rx = 0, over_rel = 0, unrel = 0;
+  unsigned home = 0;
+};
+
+/// The exemption: A at cycle 0 (spends the slot's one credit), B at cycle 1
+/// credit-free with value `bval` in bits [4 +: 4]; both popped as they land;
+/// A released at 6 (`rel_a` times), B taken as exempt, or released if
+/// `credit_b`. `declare`: the slot declares the exemption. `mode`: the
+/// receiver's.
+ExRun exRun(unsigned bval, bool credit_b, unsigned rel_a, bool declare = true,
+            CreditAt mode = CreditAt::Release) {
+  Slot s(8);
+  Sender tx(s, 1);
+  Receiver rx(s, 1);
+  if (declare) tx.exemptWhen(4, 4, 3);
+  rx.creditAt(mode);
+  Bits a(8), b(8);
+  a.set(0, 8, 0x21);
+  b.set(0, 8, (bval << 4) | 2);
+  ExRun r;
+  unsigned taken = 0;
+  for (uint64_t t = 0; t != 16; ++t) {
+    s.begin();
+    rx.cycle(t);
+    while (!rx.empty()) {
+      rx.pop();
+      if (taken++ == 1) {   // B
+        if (credit_b) rx.release();
+        else rx.exempt();
+      }
+    }
+    if (t == 6)
+      for (unsigned i = 0; i != rel_a; ++i) rx.release();
+    if (t == 0) tx.cycle(true, a, 1);
+    else if (t == 1) tx.cycle(true, b, 2, /*exempt=*/true);
+    else tx.cycle(false, a, 0);
+    s.commit();
+  }
+  r.sent = tx.sent();
+  r.exempt_sent = tx.exemptSent();
+  r.bad_tx = tx.badExempt();
+  r.over = tx.overCredit();
+  r.bad_rx = rx.badExempt();
+  r.over_rel = rx.overReleased();
+  r.unrel = rx.unreleased();
+  r.home = tx.credits();
+  return r;
+}
+
 } // namespace
 
 int main() {
@@ -100,9 +162,26 @@ int main() {
     const Run d = run(CreditAt::Release, st, land, rel, 2);
     expect(d.over == 1 && d.credit == std::to_string(rel + 1), "control double: over-release counted");
   }
+  {
+    const ExRun e = exRun(3, false, 1);
+    expect(e.sent == 2 && e.exempt_sent == 1, "exempt: B sent with no credit left");
+    expect(e.home == 1 && !e.over && !e.bad_tx && !e.bad_rx && !e.over_rel && !e.unrel,
+           "exempt: one credit home, none owed, nothing counted");
+    const ExRun w = exRun(2, false, 1);
+    expect(w.bad_tx == 1, "control wrong: a credit-free send of a payload not exempt counted");
+    const ExRun c = exRun(3, true, 1);
+    expect(c.over == 1 && c.home == 2, "control credited: a credit for an exempt message counted");
+    const ExRun t = exRun(3, false, 2);
+    expect(t.over_rel == 1 && !t.over, "control twice: A's second release refused, counted");
+    const ExRun u = exRun(3, false, 1, /*declare=*/false);
+    expect(u.sent == 1 && u.bad_tx == 1, "control undeclared: no credit-free launch, counted");
+    const ExRun p = exRun(3, false, 0, true, CreditAt::Pop);
+    expect(p.bad_rx == 1, "control popmode: exempt() under Pop counted");
+  }
   if (!bad)
     std::printf("channel_test: Pop credits at landing+1, Landing at landing "
                 "and Release a cycle after release() (0 and 2 stages); controls late, "
-                "swapped, kept, double caught\n");
+                "swapped, kept, double caught; a credit-exempt send home with none owed, "
+                "controls wrong, credited, twice, undeclared, popmode caught\n");
   return bad ? 1 : 0;
 }

@@ -313,7 +313,7 @@ struct Gen {
     q.pa = lines[!spread && below(2) ? below(4) : below(unsigned(lines.size()))];
     q.rid = below(1u << kWi);
     q.op = below(3);
-    q.fold = below(16);
+    q.fold = below(1u << ccv::prov::kDcuWaypredBits);
     q.excl = r() & 1;
     return q;
   }
@@ -413,7 +413,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       const Req q = look1[s] ? look1[s]->q : rnd ? g.req() : Req{};
       setInt(d.rid_cc03h, s * kWi, kWi, q.rid);
       setBits(d.pa_cc03h, s * kWl, kWl, q.pa);
-      setInt(d.fold_cc03h, s * 4, 4, q.fold);
+      setInt(d.fold_cc03h, s * ccv::prov::kDcuWaypredBits, ccv::prov::kDcuWaypredBits, q.fold);
       setInt(d.coh_cc03h, s * 4, 4, miuCoh(q.op));
       setInt(d.excl_cc03h, s, 1, q.excl);
       if (look1[s] && look1[s]->drop) {
