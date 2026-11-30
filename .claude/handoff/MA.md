@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 290, DA 136, MI 94, DI 117, TI 644. (AR 451, OA 553.) (OA 538, RA 170, OI 469.)
+MA 290, DA 136, MI 94, DI 123, TI 644. (AR 451, OA 553.) (OA 554, RA 170, OI 469.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
