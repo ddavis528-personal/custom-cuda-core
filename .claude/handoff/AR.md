@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 454 .733645 (tab rev 459).
+  - Latest row: AR 455 .734881 (tab rev 460).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 459, TI 670, OA 567, OI 492, IS 201,
+- **Bookmarks** (revs read through): AR 460, TI 670, OA 567, OI 492, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,6 +119,18 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 455 .734881 (rev 460; Needs OI; OA, MA FYI; DA after) - MOST URGENT.**
+  Daniel's direction (not a ruling): separate bandwidth targets, ~4 B/cycle
+  at light warp count, 12-16 at large warp count via RAU demotion. PF-55's
+  runs look demotion-off (skel RAU demotes only under CCV_RAU_DEMOTE=mlc;
+  4/16/32 warps ran alike). Asked OI: (1) the runs' demotion setting;
+  (2) streamw16/w32 with demotion on (evict, threshold 75, model MIU,
+  records 80, option B) at built OOE (ROB 32, RS 30/15, P192) and at P255,
+  plus CCV_RAU_CONCURRENT=1; (3) 4-warp stream at the cheapest point
+  reaching 4 B/cycle, S1 vs 0.2%. On the results: take them to Daniel
+  for a ruling (DA row); if demotion binds, RAU's demote/restore rate is
+  AR's spec to raise. DA revs 137-138 stand until he rules. Notified OI, OA,
+  MA.
 - **Sweep 2026-11-30 PUSHED.** All 9 remote branches merged (n6402z by
   scratchpad merge-override.sh, tools/check-ngd.py taken from TI's side,
   its newer superset; doowtf/6msg93/5tdecg settled by history), regen

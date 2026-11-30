@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count pending OI's demotion-on runs (AR 455) |
 
 ## Entries
 
@@ -2076,3 +2076,18 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     RA 178/179 withdraw 122, which assumed no slack, and OA 567 sends the
     parameter rows to TI. PF-55 closes when OA's pricing and OI's
     measured units land.
+- **Re-scope by warp count (AR 455; Daniel in AR's session, a direction,
+  not yet a ruling):** "Maybe we could target something lower, like
+  4B/cycle, on the small warp counts, and shoot higher, maybe
+  12-16B/cycle, for the large warp case where we take advantage of the
+  RAU". PF-55's sweeps appear to have run with demotion off (the
+  skeleton's RAU demotes only under `CCV_RAU_DEMOTE=mlc`, and the 4-, 16-
+  and 32-warp streams ran alike), so every figure above is four tier-1
+  windows. Under evict, each parked warp with fills out adds about a
+  window of lines in flight, bound by RAU's demote and restore rate,
+  DCU's 128 MSHRs, MIU's 160 ids and PCA's 28 places, not by OOE's sizes
+  (AR's estimate: about 10 lines a demotion at ROB 32; 8 B/cycle needs a
+  demotion about every 160 cycles, 16 about every 80). OI runs streamw16
+  and w32 with demotion on at the built OOE and at P255 (and with
+  `CCV_RAU_CONCURRENT=1`), and the 4-warp stream at the cheapest point
+  reaching 4 B/cycle. DA revs 137-138 stand until Daniel rules on them.
