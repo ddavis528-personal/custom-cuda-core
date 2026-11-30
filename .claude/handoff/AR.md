@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 446 .726005 (tab rev 451).
+  - Latest row: AR 447 .727180 (tab rev 452).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 451, TI 646, OA 556, OI 467, IS 201,
+- **Bookmarks** (revs read through): AR 452, TI 646, OA 557, OI 489, IS 201,
   RA 168, RI 106, CP 160, MA 293, DA 136, Conventions 20, MI 89, DI 116
   (full sweep read 11-29; TI 634-641 and RI 106 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -137,9 +137,12 @@ Credit rules (TI-49):
   cancelled after TI-648. session-home --check matched (rc 0).
 - **MA-49 (MA rev 291, P1, owner AR): Daniel asks for complete pricing
   of 8 B/cycle at latency 1,000 (pricing, not a ruling). OA and OI find
-  the cheapest OOE point, MI prices records 64/80, TI the credits. OWED
-  BY AR: one summary for Daniel, the 8 point beside A, B and D, with
-  totals in flops and RF KB, once their figures land. Recorded in PF-55.
+  the cheapest OOE point, MI prices records 64/80, TI the credits.
+  ANSWERED in AR 447 .727180 (rev 452; MA rung) and in chat: OA 557's
+  r64 q80 RS_MIU80 P288 N-b off, 8.68-8.70, about +220-242k flops, RF
+  36 KiB, records 80 (MA rev 293), against A about +403k, B +416k, D
+  +621k plus unpriced. Pending RA (P288 RF), OI (units at N 160), TI
+  (credits under TI-650 B). Daniel decides the scope.
 - **AR 446 .726005 (rev 451; MA, OI rung): MA rev 284.** Records (MA rev 285,
   superseding 284) at N 80/96/128: option 1 16.2k/19.4k/25.9k flops
   (recommended), option 2 +5.2k/+12.7k/+28.5k + 27.6/33.1/44.2 KB RF. Missing:

@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | sized (OA 543-550): N-b about 12-13 B/cycle; 16 needs D's names (OA 550); records 128 at about 26.2k flops (MA rev 290); 8 B/cycle being priced (MA-49); Daniel to decide |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | sized (OA 543-550): N-b about 12-13 B/cycle; 16 needs D's names (OA 550); records 128 at about 26.2k flops (MA rev 290); 8 B/cycle priced (OA 557, AR 447): about +220-242k flops, 36 KiB RF; Daniel to decide |
 
 ## Entries
 
@@ -1949,8 +1949,41 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     to move the budget or restructure, a rise going to Daniel with the
     pricing. At r64 q64, P256 and P320 are flat (7.58 against 7.59), so
     RS_RCU binds there, not names.
-  - AR: one summary for Daniel, the 8 B/cycle point beside A, B and D,
-    with totals in flops and RF KB.
+  - OA 557 (re OI-287), OOE's side assembled: r64, RS_RCU 80, RS_MIU 80,
+    PHYS 288, N-b off, records 80: 8.68 / 8.69 / 8.70 at 79 lines peak,
+    S1 +0.01%. Nothing cheaper clears 8.0: P256's best is 7.68-7.75
+    (names bind at 72-73 lines), P224's 6.3-6.7, RS_MIU 64 7.5-7.7.
+    Mode 2 buys nothing at P224 or P256 and costs S1 +0.08%, so OA 556's
+    P224 preference is withdrawn. Over the built core: ROB +34k, RS (N 45
+    to 160) +69k to +91k, free lists +2.2k, so OOE about +105k to +127k;
+    RF 36 KiB (+12 KiB, about +99k flops, extrapolated from RA 171; RA
+    172 restructures the read-out to about 10.7 NGD). Against A: about
+    -208k OOE flops (OI's formula) and -4 KiB RF. Memop credits must
+    cover 79 lines; under TI-650 B a credit frees at return records, so
+    the 80 records are the in-flight bound, and MI confirms 8.0 so (MA
+    rev 293). Pending: RA (P288's RF), OI (measured ooe_rs and ooe_wake
+    at N 160 and their check-ngd), TI (the credits).
+  - AR's summary for Daniel (AR 447), totals over the built core
+    (ROB 32, RS N 45, PHYS 192, 24 KiB RF), estimates and model:
+
+    | Point | Stream / w16 / w32 | OOE flops | RF | Records | Total |
+    |---|---|---|---|---|---|
+    | 8 B/cycle (OA 557) | 8.68 / 8.69 / 8.70 | +105-127k | 36 KiB (+99k) | 80, 16.2k | about +220-242k |
+    | A | 10.0 / 10.1 / 10.1 | +256k | 40 KiB (+131k) | about 16.4k | about +403k |
+    | B (A + N-b mode 2) | 12.21 / 13.08 / 13.50 | +259k | 40 KiB (+131k) | 128, 26.2k | about +416k |
+    | D (P512, 384 names, N-b) | 14.31 / 13.86 / 14.06 | +259k + rename at 512 | 64 KiB (+336k) | 128, 26.2k | about +621k + unpriced |
+
+    - A, B and D's OOE is OA 543's +256k. OI's formula, behind OA 557's
+      -208k, puts A at about +337k, so read A, B and D as up to about
+      80k higher on the same basis as the 8 B/cycle point.
+    - Unpriced in all four: 9-bit names across OOE, RCU, MIU and their
+      interface rows (P288 and up need them).
+    - B adds the ccv_ooe_miu_name channel, about 115 MIU flops and +1 NGD
+      on three ratcheted paths. D's RF read-out is 12-12.5 NGD against
+      11, and rename and the free list at 512 are unpriced (OI).
+    - S1 moves 0.13% or less at every point; the 8 B/cycle point +0.01%.
+    - Nothing reaches 16; D plus RS 192 reaches about 14.8.
+    - OA makes no recommendation between 8 and 16: the scope is Daniel's.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
