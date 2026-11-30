@@ -1264,6 +1264,18 @@ if grep -q '^CHECK miu: 11 memops hold queue entries on slot 0, over its 10 cred
 else
   bad "--break memop-credit-early" "a credit returned before its last pass was past A2 went unnoticed: $(grep '^KERNEL' "$B/kernel_memop-credit-early.log")"
 fi
+# The exact cycle (MA rev 315): the stub's send path witnesses each miss's
+# free cycle at its last line's send (expect_free, apart from freeAt), and
+# the release is held to it. --break memop-credit-one-early gives every
+# miss's credit back one cycle before it, which the check above cannot see
+# (vadd4 stays at 10): the witness refuses each, and nothing else fails.
+"$SKEL" --kernel build/oracle/vadd4/oracle.jsonl --break memop-credit-one-early >"$B/kernel_memop-credit-one-early.log" 2>&1
+n=$(grep -c "^CHECK miu: memop rob tag [0-9]*'s credit returned at cycle [0-9]*, rule says [0-9]* (MA-54)" "$B/kernel_memop-credit-one-early.log")
+if [ "$n" -gt 0 ] && [ "$(field "$B/kernel_memop-credit-one-early.log" check_failures)" = "$n" ]; then
+  say "--break memop-credit-one-early: refused at the cycle" "PASS (vadd4, $n misses)"
+else
+  bad "--break memop-credit-one-early" "$n refused: $(grep '^KERNEL' "$B/kernel_memop-credit-one-early.log")"
+fi
 # And OOE's side: inject_no_memop_credit grants a memop on a pipe whose slot
 # holds no credit; the send is refused (vadd4, slot 0).
 CCV_OOE_CONFIG=inject_no_memop_credit=1 "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_no-memop-credit.log" 2>&1

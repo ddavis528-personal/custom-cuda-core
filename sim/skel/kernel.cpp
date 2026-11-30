@@ -1256,6 +1256,9 @@ private:
     uint64_t serial = 0;             ///< names it to the DCU responses
     uint64_t promised = 0;           ///< a hinted completion's launch cycle, or 0 (OA-23)
     uint64_t sent_at = 0;            ///< its last pass's launch: its last line's send to DCU
+    /// MA-54's free cycle as the send path witnessed it at the last line's
+    /// send (MA rev 315), apart from freeAt: the release is held to it.
+    uint64_t expect_free = 0;
     uint64_t started_at = 0;         ///< the cycle it was launched into jobs_
     /// It holds a return record (MA-54, MI-84): a load off the hit path
     /// before its lookups, as the MIU model's rec (ineligible, a window
@@ -2181,6 +2184,11 @@ private:
       if (j.freed || !earlyFree(j) || j.next != j.lines.size() || j.back == j.lines.size())
         continue;
       const uint64_t at = freeAt(j);
+      // memop-credit-one-early: each miss's credit goes back one cycle
+      // before its free cycle, the entry still held to it; vadd4's entries
+      // stay within 10, so only the witness below sees it (MA rev 315).
+      if (k_.brk == "memop-credit-one-early" && now_ + 1 == at && cred_early_.insert(j.tid).second)
+        releaseMissCredit(j, j.memop_slot);
       if (now_ < at) continue;
       const unsigned s = j.memop_slot;
       if (!entries_[s]) {
@@ -2193,8 +2201,16 @@ private:
       k_.hit("memop_entry_at_send");
       if (j.rec) k_.hit("memop_entry_at_record");
       if (cred_early_.erase(j.tid)) continue;   // memop-credit-early: given back already
-      release(ch().ooe_miu, s);
+      releaseMissCredit(j, s);
     }
+  }
+  /// A miss's credit, released past its last pass's A2, held to the cycle
+  /// the send path witnessed (expect_free; MA-54, MA rev 315).
+  void releaseMissCredit(const Job &j, unsigned s) {
+    if (now_ != j.expect_free)
+      k_.fail("miu: memop rob tag %u's credit returned at cycle %llu, rule says %llu (MA-54)", robOf(j.tag),
+              (unsigned long long)now_, (unsigned long long)j.expect_free);
+    release(ch().ooe_miu, s);
   }
   std::set<uint64_t> freed_;       ///< tids of misses whose entry freed at the last send
   std::set<uint64_t> cred_early_;  ///< memop-credit-early: tids whose credit went back early
@@ -3050,6 +3066,15 @@ private:
       // A first pass lost (MA-54, as the MIU model's loseFirstPass): a line
       // of a global load not sent in the cycle it started takes a record.
       if (job_.global && now_ != job_.started_at) job_.rec = true;
+      // MA-54's witness (MA rev 315), from what this send sees, not from
+      // freeAt: this is the last line, so the last pass launches now and
+      // its A2 is two cycles on; a record is free then, a load without one
+      // under the L1 contract not until the cycle after its due one.
+      if (job_.next == job_.lines.size()) {
+        const uint64_t past_a2 = now_ + 2;
+        const bool contract_holds = job_.global && !job_.rec;
+        job_.expect_free = contract_holds && job_.due >= past_a2 ? job_.due + 1 : past_a2;
+      }
       // memop-credit-early: an entry-holding load's credit goes back at its
       // first pass's launch (its first line's send), at least kPastA2 cycles
       // before freeAt, while the entry stays held to its right cycle: OOE

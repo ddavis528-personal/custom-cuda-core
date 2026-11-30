@@ -306,7 +306,7 @@ int main(int argc, char **argv) {
                       brk == "ignore-mask" || brk == "skip-read-partial" ||
                       brk == "ordering-on-load" || brk == "memop-ordering" ||
                       brk == "dcu-one-miss" || brk == "write-through" || brk == "drop-writeback" ||
-                      brk == "memop-credit-on-take" || brk == "memop-credit-early" ||
+                      brk == "memop-credit-on-take" || brk == "memop-credit-early" || brk == "memop-credit-one-early" ||
                       // AR 436's controls (TI-619), under the declared credit
                       // exemptions: a credit-free send of any memop (i), a
                       // credit returned for an A3 (ii), A1's at its own
