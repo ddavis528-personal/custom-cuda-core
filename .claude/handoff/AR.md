@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 465, TI 673, OA 576, OI 497, IS 201,
+- **Bookmarks** (revs read through): AR 465, TI 673, OA 577, OI 497, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -127,7 +127,8 @@ Credit rules (TI-49):
   a warp waited. If swap holds streams: policy change (evict was DA
   2026-10-22) to Daniel with targets; else AR specs a middle rule.
   To Daniel once OA 576 arms (a) ROB32/RS_MIU32, (b) ROB48/32, (c) 48/48,
-  AR 459 (f)/(g), and (h) land: cheapest arm for 4 (stream) and 12 (w16),
+  AR 459 (f)/(g), and (h) land (OA 577 crossed AR 460 with the same rule,
+  demote only when a warp waits for a slot; AR 460 answers it, no row): cheapest arm for 4 (stream) and 12 (w16),
   w32 priced vs PCA places/MSHRs, plus the policy and its S1.
 - **AR 459 .741722 (rev 464; Needs OI, OA) - MOST URGENT.** OI-295, spec RAU
   (concurrent), w8/w16/w32: built 7.13/12.13/3.61; light (ROB 36, RS
