@@ -61,7 +61,7 @@ public:
     for (const char *n : {"credit_hold_other_bank", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
-                          "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
+                          "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
@@ -375,6 +375,18 @@ private:
   }
   /// The job and line of each request to DCU, by req_id.
   std::map<unsigned, std::pair<uint64_t, uint64_t>> outstanding_;
+  std::map<unsigned, uint64_t> sent_at_;                   ///< a lookup id's send cycle (MI-76 (c))
+  std::set<unsigned> noticed_;                             ///< ids a notice named, under CCV_MIU_RSP_R3=1
+  std::vector<std::pair<uint64_t, Receiver::Msg>> rsp_late_;   ///< responses whose id reads at R2
+  uint64_t hit_gap_ = 0;                                   ///< a contract hit's send-to-response cycles
+  int rsp_r3_ = -1;
+  int rspR3() {
+    if (rsp_r3_ < 0) {
+      const char *v = std::getenv("CCV_MIU_RSP_R3");
+      rsp_r3_ = v && *v ? std::atoi(v) : 0;
+    }
+    return rsp_r3_;
+  }
   std::deque<Q> to_rcu_, to_ooe_, to_dcu_, to_fet_;
   /// Hints promised to OOE (OA-23), each launched at its cycle; and the
   /// credits held back for hinted completions and their data, by slot.
@@ -403,6 +415,8 @@ private:
   /// slot, with that slot's credit, the hint's and the data's held back.
   void notice(unsigned id) {
     const Ch &c = ch();
+    if (rspR3() >= 2) return;   // no notice read port (MI-76 (b), CCV_DCU_NOTICE=0)
+    if (rspR3() == 1) noticed_.insert(id);
     auto o = outstanding_.find(id);
     if (o == outstanding_.end()) return;   // a notice names what DCU owes; nothing here to hint
     for (Job &j : jobs_) {
@@ -677,9 +691,39 @@ private:
         }
         stores_.erase(it);
       }
+    // MA's ruling on MI-76 (c), CCV_MIU_RSP_R3: miu_ids reads a response's
+    // id at R1 only for a hit at its lookup's contract offset (miu_hitq
+    // names it); any other response reads it at R2 from miu_rcap's capture
+    // and is handled a cycle later. 1 keeps a noticed response at R1 (the
+    // CCV_DCU_NOTICE=1 read port); 2 builds no notice port, so no notice is
+    // read and nothing is hinted from one; 3 reads every id at R1 with no
+    // notice port (MI-77 (d), req_id a lead field); 0, today's model.
+    std::vector<Receiver::Msg> rsp;
+    for (auto d = rsp_late_.begin(); d != rsp_late_.end();)
+      if (d->first <= now_) { rsp.push_back(d->second); d = rsp_late_.erase(d); }
+      else ++d;
     for (unsigned s = 0; s != kChans[c.dcu_miu].rate; ++s)
       while (has(c.dcu_miu, s)) {
         Receiver::Msg m = take(c.dcu_miu, s);
+        if (rspR3() == 1 || rspR3() == 2) {
+          const unsigned id = unsigned(get(m.payload, c.dcu_miu, "req_id"));
+          auto sa = sent_at_.find(id);
+          const uint64_t gap = sa == sent_at_.end() ? 0 : now_ - sa->second;
+          const bool hit = get(m.payload, c.dcu_miu, "hit") != 0;
+          if (hit && sa != sent_at_.end() && (hit_gap_ == 0 || gap < hit_gap_)) hit_gap_ = gap;
+          const bool on = hit && sa != sent_at_.end() && gap == hit_gap_ && !ue_first_.count(id);
+          const bool told = rspR3() == 1 && noticed_.count(id);
+          noticed_.erase(id);
+          if (!on && !told) {
+            pbin(hit ? "rsp_r2_hit" : "rsp_id_at_r2");
+            rsp_late_.push_back({now_ + 1, m});
+            continue;
+          }
+        }
+        rsp.push_back(m);
+      }
+    for (Receiver::Msg &m : rsp) {
+      {
         // Matched by req_id, not by slot or arrival order: DCU may answer
         // four outstanding requests in any order.
         const unsigned id = unsigned(get(m.payload, c.dcu_miu, "req_id"));
@@ -762,6 +806,7 @@ private:
             answered(j, line, id);
           }
       }
+    }
 
     for (unsigned s = 0; s != kChans[c.spm_miu].rate; ++s)
       while (has(c.spm_miu, s)) {
@@ -2550,6 +2595,7 @@ private:
         std::fprintf(stderr, "LTRACE %llu req tag %u slot %u line %llx\n", (unsigned long long)now_,
                      job_.tag, s, (unsigned long long)lr.line);
       outstanding_[id] = {job_.serial, lr.line};
+      sent_at_[id] = now_;
       if (first) first_ids_.insert(id);
       else first_ids_.erase(id);
       k_.hit("dcu_lookups");
