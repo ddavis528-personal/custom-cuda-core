@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 311, DA 138, MI 105, DI 127, TI 653. (AR 454, OA 564.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 312, DA 138, MI 106, DI 127, TI 653. (AR 454, OA 564.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -115,6 +115,7 @@ MA 311, DA 138, MI 105, DI 127, TI 653. (AR 454, OA 564.) (OA 554, RA 170, OI 49
 
 ## Open work, most urgent first
 
+000000. MA-53 RULED (rev 312, MIU tab 278; MI-83): send state per MQ entry (40) in flops, records keep return state (~240 each); ~85.8k total vs 125.9k; RF rejected (gather +21%). Load entry+credit now free once last pass past A2 (A1/A2 failures need the row); req_id's line in miu_ids (+6,560). Waiting: MI confirm streams/S1 + exact credit cycle -> then TI row shifting MA-50 (2)(3) and TI-657's check. AR updates DA 137/138 cost line (~+256-278k). TI-659: MA-52 landing in two steps.
 00000. MA-53 (rev 307): MA's record cost was wrong (200 flops; true ~1,566 incl. 32 lane VA lines, ~125k at 80; DA rev 137's +187-209k is really ~+296-318k). Told Daniel. Proposal: VA lines + sent bits per MQ entry (40) in an RF, records keep return state (~16k). MI to confirm/price, AR to correct DA 137 cost line. MI-80 (rev 308) replaces MI-79 ruling: hits use miu_rec query port (qm at R1); id-read responses carry mask in miu_ids row (47 bits, +5,120, or RF); pass-vs-pass yield confirmed. MI-81 (rev 309): due stamp dropped (floor as assertion), miu_late arrivals 2.0, miu_out counts cmpl credits; MI checks channel depth covers hits (else TI row). TI-657: MA-50 TI side built on ti-r75, lands next bundle. AR 451 corrected DA 137/138 cost line (+296-318k as specified; final after MI prices split). AR 450 agreed MA-52 with conditions; lead_req_id budgets DCU out 10, MIU in 15 (rev 306). DI-89 priced; MA ruled (A) lead with rsp valid (rev 311); MA-52 (3) now TI's: add lead_req_id, drop payload req_id, retire CCV_DCU_NOTICE. MI-82: cmpl credit depth covers hits, no TI row.
 0000. MA-52 (rev 305): MI-77 measured (c) at +0.95% S1 (+0.42% with notice port); MA rules (d) req_id lead field on ccv_dcu_miu_rsp (+0), pending DI price/feasibility per response kind and AR agreement; then TI row (lead_req_id, retire CCV_DCU_NOTICE). (c) stands until then.
 000. MA rev 302 (DCU tab rev 161): DI-87 ruled (1) (a) data SRAMs move into dcu_bctl (CG-5), (2) flop 72 recomputed check bits, syndrome = XOR at D5 (+1 NGD); DI-88 (rev 304, DCU tab 163): wdata selects also in dcu_bctl, dcu_bdat read side only. TI-655 agreed (AR 449 concurs): ccv_common_err N=64, ids dense {bank[2:0], instance[2:0]} bank-major; AR to confirm. DA rev 138: PHYS 255 (8-bit names), ROB 64 (OA 562); MA-50/51 unchanged; MI prices records 72 vs 80 after OI's peak-lines run (OA 564: MI has the point). MA-50 (4) bar from OI's measured figure (OA est. 7.65-7.72).
