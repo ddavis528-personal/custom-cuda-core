@@ -20,7 +20,8 @@ module ccv_pca_w #(
   parameter int RPT_FET_PCA_MIG = 0,
   parameter int RPT_PCA_FET_MIG = 0,
   parameter int RPT_PCA_RAU_MIG_DONE = 0,
-  parameter int RPT_RAU_PCA_MIG = 0
+  parameter int RPT_RAU_PCA_MIG = 0,
+  parameter int RPT_PCA_CRU_ERR = 0
 ) (
   `include "ccv_pca_ports.svh"
 );
@@ -56,6 +57,11 @@ module ccv_pca_w #(
   logic b_rau_pca_mig_credit;
   logic b_rau_pca_mig_stall;
   logic b_rau_pca_mig_wake;
+  logic b_pca_cru_err_valid;
+  ccv_pca_cru_err_t b_pca_cru_err_payload;
+  logic b_pca_cru_err_credit;
+  logic b_pca_cru_err_stall;
+  logic b_pca_cru_err_wake;
 `ifdef CCV_TRACE
   logic [63:0] b_rcu_pca_mig_tid;
   logic [63:0] b_pca_rcu_mig_tid;
@@ -63,6 +69,7 @@ module ccv_pca_w #(
   logic [63:0] b_pca_fet_mig_tid;
   logic [63:0] b_pca_rau_mig_done_tid;
   logic [63:0] b_rau_pca_mig_tid;
+  logic [63:0] b_pca_cru_err_tid;
 `endif
 
   ccv_pca u_blk (
@@ -105,7 +112,12 @@ module ccv_pca_w #(
     .rau_pca_mig_payload(b_rau_pca_mig_payload),
     .rau_pca_mig_credit(b_rau_pca_mig_credit),
     .rau_pca_mig_stall(b_rau_pca_mig_stall),
-    .rau_pca_mig_wake(b_rau_pca_mig_wake)
+    .rau_pca_mig_wake(b_rau_pca_mig_wake),
+    .pca_cru_err_valid(b_pca_cru_err_valid),
+    .pca_cru_err_payload(b_pca_cru_err_payload),
+    .pca_cru_err_credit(b_pca_cru_err_credit),
+    .pca_cru_err_stall(b_pca_cru_err_stall),
+    .pca_cru_err_wake(b_pca_cru_err_wake)
 `ifdef CCV_CHECK
     , .clk_gated(clk_gated)
 `endif
@@ -116,6 +128,7 @@ module ccv_pca_w #(
     , .pca_fet_mig_tid(b_pca_fet_mig_tid)
     , .pca_rau_mig_done_tid(b_pca_rau_mig_done_tid)
     , .rau_pca_mig_tid(b_rau_pca_mig_tid)
+    , .pca_cru_err_tid(b_pca_cru_err_tid)
 `endif
   );
 
@@ -249,6 +262,28 @@ module ccv_pca_w #(
     assign {rau_pca_mig_stall} = {b_rau_pca_mig_stall};
 `ifdef CCV_TRACE
     assign {b_rau_pca_mig_tid} = {rau_pca_mig_tid};
+`endif
+  end
+  // ccv_pca_cru_err, source end, no-flop (params/links.json no_flop)
+  if (RPT_PCA_CRU_ERR > 0) begin : g_rpt_pca_cru_err
+    ccv_common_rpt #(.STAGES(RPT_PCA_CRU_ERR), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(7)) u_rpt_pca_cru_err (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({b_pca_cru_err_valid}), .src_payload({b_pca_cru_err_payload}),
+      .src_wake(b_pca_cru_err_wake), .src_credit({b_pca_cru_err_credit}), .src_stall({b_pca_cru_err_stall}),
+      .dst_valid({pca_cru_err_valid}), .dst_payload({pca_cru_err_payload}),
+      .dst_wake(pca_cru_err_wake), .dst_credit({pca_cru_err_credit}), .dst_stall({pca_cru_err_stall})
+`ifdef CCV_TRACE
+      , .src_tid({b_pca_cru_err_tid}), .dst_tid({pca_cru_err_tid})
+`endif
+    );
+  end else begin : g_wire_pca_cru_err
+    assign {pca_cru_err_valid} = {b_pca_cru_err_valid};
+    assign {pca_cru_err_payload} = {b_pca_cru_err_payload};
+    assign pca_cru_err_wake = b_pca_cru_err_wake;
+    assign {b_pca_cru_err_credit} = {pca_cru_err_credit};
+    assign {b_pca_cru_err_stall} = {pca_cru_err_stall};
+`ifdef CCV_TRACE
+    assign {pca_cru_err_tid} = {b_pca_cru_err_tid};
 `endif
   end
 endmodule

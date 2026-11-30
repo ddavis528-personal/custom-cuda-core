@@ -3,9 +3,9 @@
      params/ccv_params.json. Edit a source and regenerate; tools/verify.sh
      fails if this file is stale. -->
 
-# Payload specification — all 61 channels
+# Payload specification — all 62 channels
 
-Every payload field has a width, so **every one of the 61
+Every payload field has a width, so **every one of the 62
 channels generates a packed struct** and the skeleton can be
 wired end to end. The cost is that some widths are guesses, and
 the job of this document is to make sure a guess can never be
@@ -43,10 +43,10 @@ since a struct is only as settled as its least-decided field.
 
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
-| All decided | 19 | 45 |
+| All decided | 20 | 48 |
 | ⚠️ Some provisional | 28 | 157 |
 | ⛔ Some preliminary | 14 | 157 |
-| **Total** | **61** | **359** |
+| **Total** | **62** | **362** |
 
 ## What still has to be decided
 
@@ -332,7 +332,7 @@ syu → rau · rate 1 · control
 
 ### `ccv_dcu_cru_err`
 
-The machine-error report (AR 370, DA rev 124): DCU's sticky error levels, sent as a message each time either changes (so at most once for ue, which stays set until reset). ue: an uncorrectable error that is core-fatal -- one in a dirty L1 line, in a writeback's victim read or a fill, or a hard error (a second UE at a location already recorded in DCU's CCV_DCU_UE_TRACK table, or one that finds it full). CRU then latches MACHINE_CHECK, sends RAU its kill request for every grid (ccv_cru_rau_cfg kill_req, kill_grid all ones), and writes F-MACHINE (cause 10) into the first-fault record of every live context not yet written (ISA v1.9 O-86, the core-wide exception to §12.7). The access the UE hit gets no completion; RAU's kill ends it. A UE in a clean line is recovered inside DCU (the line invalidated and refetched as a miss) and is not reported here. ce_alert: the corrected-error count passed ccv_common_err's ERR_CTRL threshold, status only (no kill). One such channel per SRAM-bearing block, each to CRU, which ORs them; DCU's is the only one in v1 (SPM is register files, AR 371).
+The machine-error report (AR 370, DA rev 124): DCU's sticky error levels, sent as a message each time either changes (so at most once for ue, which stays set until reset). ue: an uncorrectable error that is core-fatal -- one in a dirty L1 line, in a writeback's victim read or a fill, or a hard error (a second UE at a location already recorded in DCU's CCV_DCU_UE_TRACK table, or one that finds it full). CRU then latches MACHINE_CHECK, sends RAU its kill request for every grid (ccv_cru_rau_cfg kill_req, kill_grid all ones), and writes F-MACHINE (cause 10) into the first-fault record of every live context not yet written (ISA v1.9 O-86, the core-wide exception to §12.7). The access the UE hit gets no completion; RAU's kill ends it. A UE in a clean line is recovered inside DCU (the line invalidated and refetched as a miss) and is not reported here. ce_alert: the corrected-error count passed ccv_common_err's ERR_CTRL threshold, status only (no kill). One such channel per SRAM-bearing block, each to CRU, which ORs them: DCU's and PCA's (ccv_pca_cru_err; WA-9 (4), AR 469) in v1 (SPM is register files, AR 371).
 
 dcu → cru · rate 1 · control
 
@@ -341,6 +341,19 @@ dcu → cru · rate 1 · control
 | `ue` | `1` | 1 | literal |
 | `ce_alert` | `1` | 1 | literal |
 | **total** | | **2** | |
+
+### `ccv_pca_cru_err`
+
+PCA's machine-error report (WA-9 (4), AR 469), beside ccv_dcu_cru_err: one ccv_common_err over PCA's arrays, its levels sent as a message each time one changes. ue: an uncorrectable error in a parked warp's row, precise to that context, warp_id naming it. CRU writes that context's first-fault record (F-MACHINE, cause 10, with warp_id, every other field zero) and starts RAU's fault kill as it does for OOE's record (ccv_ooe_cru_fault); it is not a machine check of the core. PCA withholds that restore's done until the kill clears it. ce_alert: the corrected-error count passed ERR_CTRL's threshold, status only. warp_id is zero when ue is clear.
+
+pca → cru · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `ue` | `1` | 1 | literal |
+| `ce_alert` | `1` | 1 | literal |
+| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
+| **total** | | **7** | |
 
 ### `ccv_cru_rau_grid`
 

@@ -1537,7 +1537,23 @@
         "ue",
         "ce_alert"
       ],
-      "doc": "The machine-error report (AR 370, DA rev 124): DCU's sticky error levels, sent as a message each time either changes (so at most once for ue, which stays set until reset). ue: an uncorrectable error that is core-fatal -- one in a dirty L1 line, in a writeback's victim read or a fill, or a hard error (a second UE at a location already recorded in DCU's CCV_DCU_UE_TRACK table, or one that finds it full). CRU then latches MACHINE_CHECK, sends RAU its kill request for every grid (ccv_cru_rau_cfg kill_req, kill_grid all ones), and writes F-MACHINE (cause 10) into the first-fault record of every live context not yet written (ISA v1.9 O-86, the core-wide exception to §12.7). The access the UE hit gets no completion; RAU's kill ends it. A UE in a clean line is recovered inside DCU (the line invalidated and refetched as a miss) and is not reported here. ce_alert: the corrected-error count passed ccv_common_err's ERR_CTRL threshold, status only (no kill). One such channel per SRAM-bearing block, each to CRU, which ORs them; DCU's is the only one in v1 (SPM is register files, AR 371).",
+      "doc": "The machine-error report (AR 370, DA rev 124): DCU's sticky error levels, sent as a message each time either changes (so at most once for ue, which stays set until reset). ue: an uncorrectable error that is core-fatal -- one in a dirty L1 line, in a writeback's victim read or a fill, or a hard error (a second UE at a location already recorded in DCU's CCV_DCU_UE_TRACK table, or one that finds it full). CRU then latches MACHINE_CHECK, sends RAU its kill request for every grid (ccv_cru_rau_cfg kill_req, kill_grid all ones), and writes F-MACHINE (cause 10) into the first-fault record of every live context not yet written (ISA v1.9 O-86, the core-wide exception to §12.7). The access the UE hit gets no completion; RAU's kill ends it. A UE in a clean line is recovered inside DCU (the line invalidated and refetched as a miss) and is not reported here. ce_alert: the corrected-error count passed ccv_common_err's ERR_CTRL threshold, status only (no kill). One such channel per SRAM-bearing block, each to CRU, which ORs them: DCU's and PCA's (ccv_pca_cru_err; WA-9 (4), AR 469) in v1 (SPM is register files, AR 371).",
+      "id_classes": [
+        "none"
+      ]
+    },
+    {
+      "name": "ccv_pca_cru_err",
+      "src": "pca",
+      "dst": "cru",
+      "rate": 1,
+      "group": "control",
+      "payload_fields": [
+        "ue",
+        "ce_alert",
+        "warp_id"
+      ],
+      "doc": "PCA's machine-error report (WA-9 (4), AR 469), beside ccv_dcu_cru_err: one ccv_common_err over PCA's arrays, its levels sent as a message each time one changes. ue: an uncorrectable error in a parked warp's row, precise to that context, warp_id naming it. CRU writes that context's first-fault record (F-MACHINE, cause 10, with warp_id, every other field zero) and starts RAU's fault kill as it does for OOE's record (ccv_ooe_cru_fault); it is not a machine check of the core. PCA withholds that restore's done until the kill clears it. ce_alert: the corrected-error count passed ERR_CTRL's threshold, status only. warp_id is zero when ue is clear.",
       "id_classes": [
         "none"
       ]

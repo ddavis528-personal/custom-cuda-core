@@ -41,6 +41,12 @@
   output logic dcu_cru_err_credit,
   output logic dcu_cru_err_stall,
   input  logic dcu_cru_err_wake,
+  // pca -> cru
+  input  logic pca_cru_err_valid,
+  input  ccv_pca_cru_err_t pca_cru_err_payload,
+  output logic pca_cru_err_credit,
+  output logic pca_cru_err_stall,
+  input  logic pca_cru_err_wake,
   // cru -> rau
   output logic cru_rau_cfg_valid,
   output ccv_cru_rau_cfg_t cru_rau_cfg_payload,
@@ -65,6 +71,7 @@
 `ifdef CCV_TRACE
   , input  logic [63:0] ooe_cru_fault_tid
   , input  logic [63:0] dcu_cru_err_tid
+  , input  logic [63:0] pca_cru_err_tid
   , output logic [63:0] cru_rau_cfg_tid
   , output logic [63:0] cru_rau_grid_tid
   , input  logic [63:0] rau_cru_grid_evt_tid

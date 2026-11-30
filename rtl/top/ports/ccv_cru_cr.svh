@@ -14,6 +14,9 @@
   // ccv_dcu_cru_err, receiving end (dcu -> cru)
   localparam bit CR_DCU_CRU_ERR_FLOPPED = 1'b0;
   localparam int CR_DCU_CRU_ERR_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_pca_cru_err, receiving end (pca -> cru)
+  localparam bit CR_PCA_CRU_ERR_FLOPPED = 1'b0;
+  localparam int CR_PCA_CRU_ERR_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
   // ccv_cru_rau_cfg, sending end (cru -> rau)
   localparam bit CR_CRU_RAU_CFG_FLOPPED = 1'b0;
   localparam int CR_CRU_RAU_CFG_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
