@@ -66,6 +66,7 @@ std::string g_random_only;   // testRandom runs only this test when set (testCog
     if (!(c)) {                                                             \
       ++g_fail;                                                             \
       if (!g_quiet) {                                                       \
+        std::fflush(stdout); /* keep a control's line whole in a 2>&1 log */ \
         std::fprintf(stderr, "FAIL %s:%d [%s] %s: ", __FILE__, __LINE__,    \
                      g_test.c_str(), #c);                                   \
         std::fprintf(stderr, __VA_ARGS__);                                  \
