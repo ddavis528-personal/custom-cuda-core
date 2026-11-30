@@ -1929,6 +1929,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     TI-650: either (A) CCV_MEMOP_CREDITS goes from 10 to 17 a slot, or
     (B) a credit frees once its return records, and credits stay at 10.
     TI recommends B.
+  - OA 555, OOE's side so far:
+    - r64 q64 p256 gives 7.58 / 7.41 / 7.54;
+    - r64 q128 p320 gives 8.74.
+    The candidate is r64 with q80-96 and p256. OI runs the sweep, RA
+    gives the RF KB, and OA assembles the OOE pricing.
   - AR: one summary for Daniel, the 8 B/cycle point beside A, B and D,
     with totals in flops and RF KB.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
