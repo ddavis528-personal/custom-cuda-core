@@ -2007,4 +2007,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
       kernel that moves two or four lines a memop already nears 16 there.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
-  (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
+  (about 5 B/cycle with option 3). The 8 B/cycle point already reaches
+  15.5-15.8 on two- and four-line memops, bound by DCU's ids (MA rev 297,
+  OA 561), so the choice between 8 and 16 matters only for streams of
+  one line per memop. Owners: MA (MIU), OA (OOE's sizes).
