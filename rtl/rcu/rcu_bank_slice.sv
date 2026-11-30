@@ -273,13 +273,20 @@ module rcu_bank_slice #(
   end
 
   // ---- Read selects and the read mux -----------------------------------
+  // Two copies of each port's selects (RA 172/177): copy 0 drives the
+  // row groups h < NH0, copy 1 the rest, halving each select's fanout so
+  // the read-out holds 11 at 255 rows. (* keep *) on each, or synthesis
+  // merges them back.
+  localparam int NH0 = (NH + 1) / 2;
   (* keep *) logic [NR*NH-1:0] rd_hi_cr02h;
   (* keep *) logic [NR*16-1:0] rd_lo_cr02h;
+  (* keep *) logic [NR*16-1:0] rd_lo1_cr02h;
   for (genvar p = 0; p < NR; p++) begin : g_rsel
     always_ff @(posedge rcu_core_clk) begin
       if (rd_en_cr01h[p]) begin
-        rd_hi_cr02h[p*NH +: NH] <= dec_hi(rdr_cr01h[p*WR +: WR]);
-        rd_lo_cr02h[p*16 +: 16] <= dec_lo(rdr_cr01h[p*WR +: WR]);
+        rd_hi_cr02h[p*NH +: NH]  <= dec_hi(rdr_cr01h[p*WR +: WR]);
+        rd_lo_cr02h[p*16 +: 16]  <= dec_lo(rdr_cr01h[p*WR +: WR]);
+        rd_lo1_cr02h[p*16 +: 16] <= dec_lo(rdr_cr01h[p*WR +: WR]);
       end
     end
   end
@@ -298,7 +305,8 @@ module rcu_bank_slice #(
 
   localparam int NA = NR + NRR;    // every read port: NR's, then R0 and R1
   wire [NA*NH-1:0] sel_hi_cr02h = {rr_hi_cr02h, rd_hi_cr02h};
-  wire [NA*16-1:0] sel_lo_cr02h = {rr_lo_cr02h, rd_lo_cr02h};
+  wire [NA*16-1:0] sel_lo_cr02h  = {rr_lo_cr02h, rd_lo_cr02h};
+  wire [NA*16-1:0] sel_lo1_cr02h = {rr_lo_cr02h, rd_lo1_cr02h};
   logic [NA*32-1:0] rdx_cr03h;
   always_comb begin
     for (int p = 0; p < NA; p++) begin
@@ -309,7 +317,8 @@ module rcu_bank_slice #(
         grp_cr03h = '0;
         for (int i = 0; i < 16; i++)
           if (h * 16 + i < ROWS)
-            grp_cr03h = grp_cr03h | ({32{sel_lo_cr02h[p*16 + i]}} & row_cr03h[(h*16 + i)*32 +: 32]);
+            grp_cr03h = grp_cr03h | ({32{h < NH0 ? sel_lo_cr02h[p*16 + i] : sel_lo1_cr02h[p*16 + i]}}
+                                     & row_cr03h[(h*16 + i)*32 +: 32]);
         acc_cr03h = acc_cr03h | ({32{sel_hi_cr02h[p*NH + h]}} & grp_cr03h);
       end
       rdx_cr03h[p*32 +: 32] = acc_cr03h;
