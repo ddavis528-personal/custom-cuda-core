@@ -49,7 +49,8 @@
 #     L0; MI-52's pass port) and ivkeep (it leaves the
 #     refills in flight),
 #   miu_ids: test/miu/ids_tb.cpp, the DCU req_ids: quarter picks, releases
-#     and the id-to-entry table,
+#     and the id-to-entry table with its slice-2 pass bit and tag, control
+#     notag (an id keeps its previous pass bit and tag),
 #   miu_cred: test/miu/cred_tb.cpp, DCU bank credits and the A1 gate,
 #            controls early (a return counted as it lands) and norefund
 #   miu_form: test/miu/form_tb.cpp, the slot, local and private forms'
@@ -113,6 +114,7 @@ bench miu_ids test/miu/cg-build.sh miu_ids "$B/miu_ids" -- "$B/miu_ids/tb"
 control miu_ids noskip
 control miu_ids relnow
 control miu_ids nodrop
+control miu_ids notag
 bench miu_rcap test/miu/cg-build.sh miu_rcap "$B/miu_rcap" -- "$B/miu_rcap/tb"
 control miu_rcap early
 bench miu_hitq test/miu/cg-build.sh miu_hitq "$B/miu_hitq" -- "$B/miu_hitq/tb"
