@@ -1936,6 +1936,15 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     - r64 q128 p320 gives 8.74.
     The candidate is r64 with q80-96 and p256. OI runs the sweep, RA
     gives the RF KB, and OA assembles the OOE pricing.
+  - OA 556, the RF: P224 is 28 KiB (+4 KiB, about +33k flops over the
+    built 192) and keeps 8-bit names; P256 is 32 KiB (+8 KiB, about
+    +66k) and forces 9-bit names across OOE, RCU, MIU and the interface
+    rows, a cost RA's figure leaves out. OA prefers P224; OI runs it
+    first and P256 only if P224 misses 8.0 with mode 2. The RF read-out
+    is about 11.2 NGD at P224 (11.4 at P256) against a budget of 11: RA
+    to move the budget or restructure, a rise going to Daniel with the
+    pricing. At r64 q64, P256 and P320 are flat (7.58 against 7.59), so
+    RS_RCU binds there, not names.
   - AR: one summary for Daniel, the 8 B/cycle point beside A, B and D,
     with totals in flops and RF KB.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
