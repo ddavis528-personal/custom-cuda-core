@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 297, DA 136, MI 98, DI 123, TI 650. (AR 452, OA 557.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 298, DA 136, MI 99, DI 123, TI 650. (AR 452, OA 557.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -136,6 +136,10 @@ MA 297, DA 136, MI 98, DI 123, TI 650. (AR 452, OA 557.) (OA 554, RA 170, OI 491
     the first record's take. MI-75 (rev 297): credits closed at 40;
     streamx2/x4 reach 15.5-15.8 B/cycle at the point (DCU ids 128 bind).
     A record holds a memop's lines, not one line (rev 294 arithmetic fixed).
+  - MI-76 ruled (MA rev 298, MIU tab rev 269): pass's {record,L} at R1 via
+    (a) hitq {pass,tag} for hits; (b) notice read port only under
+    CCV_DCU_NOTICE=1 (off by default); (c) un-noticed responses read id at
+    R2, data R3. miu_ids 15 bits x 160 = 2,769 flops. MI reports S1 w/ (c).
 0. MA-45 / PF-55 costing (above). Slice change only after Daniel decides
    (AR 438).
 1. MA-46 landing (above).
