@@ -26,8 +26,22 @@
 //     which miu_ext reads at R2.
 // pred_we and pred_result are 0 here (a load writes no predicate): the
 // predicate transfer (TI-36) comes with its map, a later slice's hook.
-// Slice 2's passes (MI-76) and the refill's data (CCV_LAT_MIU_FILL) are
-// not here yet: this is the hit path alone.
+// Slice 2 (MA's ruling on MI-76 (a), MA rev 298): a later pass that hits
+// lands at its lookup's contract slot too, and miu_hitq names it with its
+// pass bit and tag {record, L}. Its data goes on its memop's lead-pipe slot,
+// the slot that owns its MQ entry (entry / NC, miu_mq's partition), with
+// active_mask its lane mask (the lanes whose leader is L; pm_cm12h, whose
+// source MA rules in MI-79) and each lane's select on the pass's lookup
+// slot. It sends no completion (miu_late completes a record): ps marks the
+// slot's message a pass's, pt its tag. RA-28 (a): A1 gives a pass a slot only
+// in a cycle whose first passes' footprints miss the pass memop's, so a
+// hitting pass never shares a data slot with a first pass (assertion
+// pass_beside_hit). Several passes of one memop hitting in one cycle go as
+// one message, their masks ORed; a pass of another memop on the same data
+// slot yields (the lowest lookup slot's memop wins): yv/yt name it, and
+// miu_rec clears sent on its lanes so it is requested again (bin
+// pass_ra28_yield). Responses that read their id (refills, re-reads, UE
+// second answers; MI-76 (b)/(c), MI-77) are not here yet.
 //
 // That a response at R1 on a first pass's slot is that pass's hit assumes
 // DCU sends no other response on that slot in that cycle: a missed first
@@ -78,16 +92,23 @@ module miu_rsp #(
                        ccv_params_pkg::CCV_L_W_SPACE + ccv_params_pkg::CCV_L_W_ORDERING +
                        1 + 4 + 1 + 2 + 1,                                              // 51
   localparam int AW = MOP + ccv_prelim_pkg::CCV_L_W_MEM_OP + ccv_prov_pkg::CCV_P_W_CTA_SLOT +
-                      ccv_params_pkg::CCV_W_WARP_ID                                    // 63
+                      ccv_params_pkg::CCV_W_WARP_ID,                                   // 63
+  localparam int NC = NE / NS,                                 // a slot's MQ entries
+  parameter  int RTW = 8                                       // a pass's tag {record, L}
 ) (
   input  logic               miu_core_clk,
   input  logic               rst_n,
   // dcu_miu_rsp_s<k>_valid, the no-flop end (11): a response lands at R1.
   input  logic [NS-1:0]      v_cm11h,
-  // miu_hitq's R1 flops: lookup slot k's first pass, its entry and address slot.
+  // miu_hitq's R1 flops: lookup slot k's lookup, its entry and address slot
+  // (a first pass's), its pass bit and tag (a pass's).
   input  logic [NS-1:0]      hv_cm12h,
   input  logic [NS*EW-1:0]   he_cm12h,
   input  logic [NS*SB-1:0]   hs_cm12h,
+  input  logic [NS-1:0]      hp_cm12h,
+  input  logic [NS*RTW-1:0]  ht_cm12h,
+  // A pass's lane mask at R1, per lookup slot (MI-79).
+  input  logic [NS*NL-1:0]   pm_cm12h,
   // miu_mq's flops: each entry's echo, A1 view and lane map.
   input  logic [NE*HW-1:0]   hi_cm02h,
   input  logic [NE*AW-1:0]   a1_cm02h,
@@ -103,7 +124,12 @@ module miu_rsp #(
   output logic [NS*DW-1:0]   dr_cm13h,      // done_row
   output logic [NS*IW-1:0]   ri_cm13h,      // rs_idx
   output logic [NS*EW-1:0]   me_cm13h,      // the MQ entry (its free)
-  output logic [NS*NL*XW-1:0] xs_cm13h      // per lane: {rsp slot, address [6:0]}
+  output logic [NS*NL*XW-1:0] xs_cm13h,     // per lane: {rsp slot, address [6:0]}
+  output logic [NS-1:0]      ps_cm13h,      // the slot's message is a pass's (no completion)
+  output logic [NS*RTW-1:0]  pt_cm13h,      //   its tag {record, L}
+  // Per lookup slot: a hitting pass that yielded (RA-28 (a)), and its tag.
+  output logic [NS-1:0]      yv_cm13h,
+  output logic [NS*RTW-1:0]  yt_cm13h
 );
 
   if (NS != 4 || NL != 32) begin : g_chk
@@ -132,7 +158,36 @@ module miu_rsp #(
   always_comb
     for (int a = 0; a < NS; a++)
       for (int k = 0; k < NS; k++)
-        m_cm12h[a][k] = OWN[a*NS + k] && hv_cm12h[k] && hs_cm12h[k*SB +: SB] == SB'(a);
+        m_cm12h[a][k] = OWN[a*NS + k] && hv_cm12h[k] && !hp_cm12h[k] && hs_cm12h[k*SB +: SB] == SB'(a);
+
+  // ---- 12: the passes that hit, per data slot ------------------------------
+  // q[a][k]: lookup slot k's pass hit (its response landed) and its entry is
+  // slot a's. f[a]: the lowest such k, whose memop wins slot a; w[a][k]:
+  // passes of that memop, which go together; the rest yield.
+  logic [NS-1:0] q_cm12h [NS];
+  logic [NS-1:0] f_cm12h [NS];
+  logic [NS-1:0] w_cm12h [NS];
+  logic [EW-1:0] fe_cm12h [NS];
+  logic [RTW-1:0] ft_cm12h [NS];
+  logic [NS-1:0] y_d_cm12h;
+  always_comb begin
+    y_d_cm12h = '0;
+    for (int a = 0; a < NS; a++) begin
+      fe_cm12h[a] = '0;
+      ft_cm12h[a] = '0;
+      for (int k = 0; k < NS; k++) begin
+        q_cm12h[a][k] = hv_cm12h[k] && hp_cm12h[k] && rq_q_cm12h[k] &&
+                        he_cm12h[k*EW +: EW] >= EW'(a * NC) && he_cm12h[k*EW +: EW] < EW'((a + 1) * NC);
+        f_cm12h[a][k] = q_cm12h[a][k] && (k == 0 ? 1'b1 : !(|(q_cm12h[a] & ((NS'(1) << k) - NS'(1)))));
+        fe_cm12h[a] = fe_cm12h[a] | ({EW{f_cm12h[a][k]}} & he_cm12h[k*EW +: EW]);
+        ft_cm12h[a] = ft_cm12h[a] | ({RTW{f_cm12h[a][k]}} & ht_cm12h[k*RTW +: RTW]);
+      end
+      for (int k = 0; k < NS; k++) begin
+        w_cm12h[a][k] = q_cm12h[a][k] && he_cm12h[k*EW +: EW] == fe_cm12h[a];
+        y_d_cm12h[k] = y_d_cm12h[k] | (q_cm12h[a][k] && !w_cm12h[a][k]);
+      end
+    end
+  end
 
   // The entry, one-hot: each lookup slot's entry decoded from its flops,
   // ORed over address slot a's lookups (they name one entry).
@@ -142,7 +197,7 @@ module miu_rsp #(
       eh_cm12h[a] = '0;
       for (int k = 0; k < NS; k++)
         for (int e = 0; e < NE; e++)
-          if (m_cm12h[a][k] && he_cm12h[k*EW +: EW] == EW'(e)) eh_cm12h[a][e] = 1'b1;
+          if ((m_cm12h[a][k] || f_cm12h[a][k]) && he_cm12h[k*EW +: EW] == EW'(e)) eh_cm12h[a][e] = 1'b1;
     end
 
   // The reads, an AND-OR over the entries.
@@ -168,6 +223,8 @@ module miu_rsp #(
   // Footprint F from pipes (1, 2 or 4 bits set); group g of 32/F lanes on
   // slot a + g. A group with an active lane needs its lookup and a response.
   logic [NS-1:0]       dv_d_cm12h;
+  logic [NS-1:0]       ps_d_cm12h;
+  logic [NL-1:0]       am_d_cm12h [NS];
   logic [NL*SB-1:0]    ls_cm12h [NS];
   always_comb
     for (int a = 0; a < NS; a++) begin
@@ -188,9 +245,23 @@ module miu_rsp #(
       end else begin
         need[a] = |am;
       end
-      dv_d_cm12h[a] = (|m_cm12h[a]) && ((need & ~(m_cm12h[a] & rq_q_cm12h)) == '0);
-      for (int l = 0; l < NL; l++)
-        ls_cm12h[a][l*SB +: SB] = f4 ? SB'(l / 8) : f2 ? SB'(a + l / 16) : SB'(a);
+      ps_d_cm12h[a] = |w_cm12h[a];
+      dv_d_cm12h[a] = ((|m_cm12h[a]) && ((need & ~(m_cm12h[a] & rq_q_cm12h)) == '0)) || ps_d_cm12h[a];
+      // A pass's lanes: the masks of its memop's passes, each lane on the
+      // lookup slot whose pass holds it.
+      am_d_cm12h[a] = am;
+      if (ps_d_cm12h[a]) begin
+        am_d_cm12h[a] = '0;
+        for (int k = 0; k < NS; k++)
+          am_d_cm12h[a] = am_d_cm12h[a] | ({NL{w_cm12h[a][k]}} & pm_cm12h[k*NL +: NL]);
+      end
+      for (int l = 0; l < NL; l++) begin
+        logic [SB-1:0] pk;
+        pk = '0;
+        for (int k = 0; k < NS; k++)
+          pk = pk | ({SB{w_cm12h[a][k] && pm_cm12h[k*NL + l]}} & SB'(k));
+        ls_cm12h[a][l*SB +: SB] = ps_d_cm12h[a] ? pk : f4 ? SB'(l / 8) : f2 ? SB'(a + l / 16) : SB'(a);
+      end
     end
 
   // ---- 13: the flops ------------------------------------------------------
@@ -206,8 +277,10 @@ module miu_rsp #(
   end
   assign dv_cm13h = dv_q_cm13h;
 
+  // A pass on any lookup slot may send on slot a, so the payload opens on
+  // any response.
   for (genvar a = 0; a < NS; a = a + 1) begin : g_sl
-    wire py_en_cm12h = |(rq_q_cm12h & OWN[a*NS +: NS]);
+    wire py_en_cm12h = |rq_q_cm12h;
     logic [NL-1:0]    am_q_cm13h;
     logic [GW-1:0]    pd_q_cm13h;
     logic [OW-1:0]    pp_q_cm13h;
@@ -218,9 +291,14 @@ module miu_rsp #(
     logic [IW-1:0]    ri_q_cm13h;
     logic [EW-1:0]    me_q_cm13h;
     logic [NL*XW-1:0] xs_q_cm13h;
+    logic             ps_q_cm13h;
+    logic [RTW-1:0]   pt_q_cm13h;
     always_ff @(posedge miu_core_clk) begin
       if (py_en_cm12h) begin
-        {rt_q_cm13h, dr_q_cm13h, ri_q_cm13h, pd_q_cm13h, pp_q_cm13h, pr_q_cm13h, am_q_cm13h} <= hr_cm12h[a];
+        {rt_q_cm13h, dr_q_cm13h, ri_q_cm13h, pd_q_cm13h, pp_q_cm13h, pr_q_cm13h} <= hr_cm12h[a][HW-1:NL];
+        am_q_cm13h <= am_d_cm12h[a];
+        ps_q_cm13h <= ps_d_cm12h[a];
+        pt_q_cm13h <= ft_cm12h[a];
         dw_q_cm13h <= fr_cm12h[a][CW+NS-1 -: CW];
         me_q_cm13h <= er_cm12h[a];
         for (int l = 0; l < NL; l++)
@@ -237,7 +315,23 @@ module miu_rsp #(
     assign ri_cm13h[a*IW +: IW]    = ri_q_cm13h;
     assign me_cm13h[a*EW +: EW]    = me_q_cm13h;
     assign xs_cm13h[a*NL*XW +: NL*XW] = xs_q_cm13h;
+    assign ps_cm13h[a]             = ps_q_cm13h;
+    assign pt_cm13h[a*RTW +: RTW]  = pt_q_cm13h;
   end
+
+  // ---- 13: the passes that yielded, per lookup slot ------------------------
+  logic [NS-1:0]     yv_q_cm13h;
+  logic [NS*RTW-1:0] yt_q_cm13h;
+  wire y_en_cm12h = (|rq_q_cm12h) || (|yv_q_cm13h) || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (y_en_cm12h) begin
+      if (rst_r01h) yv_q_cm13h <= '0;
+      else          yv_q_cm13h <= y_d_cm12h;
+      yt_q_cm13h <= ht_cm12h;
+    end
+  end
+  assign yv_cm13h = yv_q_cm13h;
+  assign yt_cm13h = yt_q_cm13h;
 
   // ---- Checks --------------------------------------------------------------
   // A lookup slot names at most one address slot's memop, and a memop's
@@ -246,6 +340,12 @@ module miu_rsp #(
   always_comb
     for (int a = 0; a < NS; a++) two_ent_cm12h[a] = $countones(eh_cm12h[a]) > 1;
   `CCV_ASSERT(one_entry, two_ent_cm12h == '0)
+  // RA-28 (a): A1 keeps a pass off a cycle whose first passes overlap it, so
+  // no data slot holds both a first pass and a pass.
+  logic [NS-1:0] both_cm12h;
+  always_comb
+    for (int a = 0; a < NS; a++) both_cm12h[a] = (|m_cm12h[a]) && (|q_cm12h[a]);
+  `CCV_ASSERT(pass_beside_hit, both_cm12h == '0)
 
 endmodule
 `undef CCV_CLK

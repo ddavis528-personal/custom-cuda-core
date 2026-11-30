@@ -10,16 +10,26 @@
 // the MQ views are driven at t, the rsp valids at t-1 (they land at 11 and
 // miu_rsp flops them). Stray responses (refills) land on slots no first
 // pass holds.
+// Passes (slice 2, MI-76 (a)): a lookup slot outside every first pass's
+// footprint may carry a later pass, with hitq's pass bit, its tag and a
+// lane mask (pm). Its memop's entry is on a data slot no first pass covers
+// (RA-28 (a), A1's gate), entry / 10 (miu_mq's partition). It hits when its
+// response lands. Some cycles put two passes of one memop (they merge) or
+// of two memops on one data slot (the lowest lookup slot's wins, the other
+// yields).
 // Checks, a cycle on, against a value model: each data slot's valid (every
 // group with an active lane has its pass and its response) and, under it,
 // the lead fields, rob_tag, done_row, rs_idx, the entry, dst_width and
-// every lane's {rsp slot, address [6:0]} select. The module's assertion
-// fails the run if it fires.
+// every lane's {rsp slot, address [6:0]} select (a pass's: its lanes only);
+// the pass flag and tag; each lookup slot's yield and its tag. The module's
+// assertions fail the run if one fires.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle no event; medium an event on about a third of
 // the cycles; high one every cycle.
 // Controls, each of which must fail: partial models data valid on any of
-// the memop's passes hitting; nogroup models every lane on the lead slot.
+// the memop's passes hitting; nogroup models every lane on the lead slot;
+// nomerge models a memop's second pass in a cycle yielding; passslot models
+// a pass's data on its lookup slot.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_rsp.h"
 #include "ccv_params.h"
@@ -46,7 +56,8 @@ constexpr unsigned kMOP = kCW + ccv::kMiuPipes + ccv::kWDisp + 1 + ccv::kLWSpace
 constexpr unsigned kAW = kMOP + ccv::prelim::kWMemOp + ccv::prov::kWCtaSlot + ccv::kWWarpId;
 static_assert(kHW == 63 && kAW == 63, "the MQ views' widths (miu_mq)");
 
-enum class Ctl { none, partial, nogroup };
+enum class Ctl { none, partial, nogroup, nomerge, passslot };
+constexpr unsigned kNC = kNE / kNS, kRTW = 8;
 
 int g_argc;
 char **g_argv;
@@ -72,9 +83,9 @@ struct Row {                    // an MQ entry as R1 reads it
 };
 
 struct Want {                   // a data slot's expected flops
-  bool dv = false;
+  bool dv = false, ps = false;
   Row r;
-  unsigned e = 0, ls[kNL] = {};
+  unsigned e = 0, ls[kNL] = {}, pt = 0;
 };
 
 struct Bench {
@@ -148,17 +159,22 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
   const bool rnd = scenario.empty();
   const unsigned n = rnd ? 40000 : scenario == "idle" ? 3000 : 4000;
   unsigned cov_f[5] = {}, cov_miss = 0, cov_drop = 0, cov_empty = 0, cov_stray = 0;
+  unsigned cov_pass = 0, cov_merge = 0, cov_yield = 0, cov_pmiss = 0;
+  unsigned yv = 0, yt[kNS] = {}, yv_n = 0, yt_n[kNS] = {};
   Want want[kNS];
   bool check = false;
   // The next event's rsp valids, driven a cycle ahead.
   bool ev_next = false;
   unsigned v_next = 0;
   // The event planned for the next cycle: its hitq outputs and rows.
-  unsigned hv_n = 0, he_n = 0, hs_n = 0;
+  unsigned hv_n = 0, he_n = 0, hs_n = 0, hp_n = 0, ht_n = 0;
+  uint32_t pm_n[kNS] = {};
   std::vector<std::pair<unsigned, Row>> rows_n;
   Want want_n[kNS];
   auto plan = [&]() {
-    hv_n = he_n = hs_n = v_next = 0;
+    hv_n = he_n = hs_n = hp_n = ht_n = v_next = yv_n = 0;
+    for (unsigned k = 0; k < kNS; ++k) pm_n[k] = 0, yt_n[k] = 0;
+    unsigned cover = 0;   // lookup slots (sections) the first passes' memops cover
     rows_n.clear();
     for (unsigned a = 0; a < kNS; ++a) want_n[a] = Want();
     const auto &part = kParts[g.below(unsigned(kParts.size()))];
@@ -190,6 +206,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       if (!r.am) r.am = 1u << g.below(kNL);
       for (unsigned l = 0; l < kNL; ++l) r.lm[l] = unsigned(g.bits(kLB));
       rows_n.push_back({e, r});
+      cover |= r.pipes;
       bool ok = true;
       bool any = false, anyhit = false;
       for (unsigned gi = 0; gi < f; ++gi) {
@@ -219,6 +236,86 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       for (unsigned l = 0; l < kNL; ++l) w.ls[l] = ctl == Ctl::nogroup ? a : a + l / gl;
       if (w.dv) ++cov_f[f];
     }
+    // Passes, on lookup slots no first pass's memop covers; their memops'
+    // data slots outside every first pass's footprint.
+    std::vector<unsigned> free_a;
+    for (unsigned a = 0; a < kNS; ++a)
+      if (!(cover >> a & 1u)) free_a.push_back(a);
+    struct P { unsigned k, e, a, t; uint32_t m; bool hit; };
+    std::vector<P> ps;
+    uint32_t taken[kNE] = {};   // lanes already in a pass of the entry this cycle
+    for (unsigned k = 0; k < kNS && !free_a.empty(); ++k) {
+      if (cover >> k & 1u || g.below(3) == 0) continue;
+      P p;
+      p.k = k;
+      const unsigned c = g.below(4);
+      if (c == 0 && !ps.empty()) {          // another pass of a memop already here
+        const P &o = ps[g.below(unsigned(ps.size()))];
+        p.e = o.e, p.a = o.a;
+      } else {                              // a new memop's pass
+        p.a = free_a[g.below(unsigned(free_a.size()))];
+        do p.e = p.a * kNC + g.below(kNC);
+        while (used[p.e]);
+        used[p.e] = true;
+        Row r;
+        r.rt = g.bits(kTW), r.dr = g.bits(kDW), r.ri = g.bits(kIW), r.pd = g.bits(kGW);
+        r.pp = g.bits(kOW), r.pr = g.bits(kPW), r.cw = unsigned(g.bits(kCW));
+        r.pipes = 1u << p.a;
+        r.am = uint32_t(g.bits(32)) | 1u;
+        for (unsigned l = 0; l < kNL; ++l) r.lm[l] = unsigned(g.bits(kLB));
+        rows_n.push_back({p.e, r});
+      }
+      uint32_t m = uint32_t(g.bits(32)) & ~taken[p.e];
+      if (!m) {
+        const uint32_t left = ~taken[p.e];
+        if (!left) continue;
+        m = left & (~left + 1u);
+      }
+      taken[p.e] |= m;
+      p.m = m;
+      p.t = unsigned(g.bits(kRTW));
+      p.hit = g.below(6) != 0;
+      cov_pmiss += !p.hit;
+      ps.push_back(p);
+      hv_n |= 1u << k;
+      hp_n |= 1u << k;
+      he_n |= p.e << (k * kEW);
+      ht_n |= p.t << (k * kRTW);
+      pm_n[k] = m;
+      if (p.hit) v_next |= 1u << k;
+    }
+    // The value model: per data slot, the lowest hitting pass's memop wins;
+    // its passes merge; the other memops' passes yield.
+    for (unsigned a = 0; a < kNS; ++a) {
+      const P *f = nullptr;
+      for (const P &p : ps)
+        if (p.hit && p.a == a && (!f || p.k < f->k)) f = &p;
+      if (!f) continue;
+      Want &w = want_n[a];
+      for (const auto &er : rows_n)
+        if (er.first == f->e) w.r = er.second;
+      w.dv = w.ps = true;
+      w.e = f->e;
+      w.pt = f->t;
+      w.r.am = 0;
+      unsigned nw = 0;
+      for (const P &p : ps) {
+        if (!p.hit || p.a != a) continue;
+        const bool win = p.e == f->e && (ctl != Ctl::nomerge || &p == f);
+        if (win) {
+          ++nw;
+          w.r.am |= p.m;
+          for (unsigned l = 0; l < kNL; ++l)
+            if (p.m >> l & 1u) w.ls[l] = ctl == Ctl::passslot ? a : p.k;
+        } else {
+          yv_n |= 1u << p.k;
+          yt_n[p.k] = p.t;
+          ++cov_yield;
+        }
+      }
+      ++cov_pass;
+      cov_merge += nw > 1;
+    }
     // Stray responses: refills on slots with no first pass.
     for (unsigned k = 0; k < kNS; ++k)
       if (!(hv_n >> k & 1u) && g.below(6) == 0) {
@@ -233,6 +330,15 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     if (check) {
       ++b.checked;
       bool ok = true;
+      for (unsigned k = 0; k < kNS; ++k) {
+        const bool y = b.dut->yv_cm13h >> k & 1u;
+        if (y != (yv >> k & 1u) || (y && getI(b.dut->yt_cm13h, k * kRTW, kRTW) != yt[k])) {
+          ok = false;
+          if (b.fails < 20)
+            std::fprintf(stderr, "rsp: cycle %llu: lookup slot %u yield %u, want %u\n",
+                         (unsigned long long)b.cyc, k, y, yv >> k & 1u);
+        }
+      }
       for (unsigned a = 0; a < kNS; ++a) {
         const Want &w = want[a];
         const bool dv = b.dut->dv_cm13h >> a & 1u;
@@ -249,8 +355,11 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
                  getI(b.dut->pp_cm13h, a * kOW, kOW) != w.r.pp || getI(b.dut->dw_cm13h, a * kCW, kCW) != w.r.cw ||
                  getI(b.dut->pr_cm13h, a * kPW, kPW) != w.r.pr || getI(b.dut->rt_cm13h, a * kTW, kTW) != w.r.rt ||
                  getI(b.dut->dr_cm13h, a * kDW, kDW) != w.r.dr || getI(b.dut->ri_cm13h, a * kIW, kIW) != w.r.ri ||
-                 getI(b.dut->me_cm13h, a * kEW, kEW) != w.e;
+                 getI(b.dut->me_cm13h, a * kEW, kEW) != w.e ||
+                 (b.dut->ps_cm13h >> a & 1u) != w.ps ||
+                 (w.ps && getI(b.dut->pt_cm13h, a * kRTW, kRTW) != w.pt);
         for (unsigned l = 0; l < kNL; ++l) {
+          if (w.ps && !(w.r.am >> l & 1u)) continue;
           const uint64_t x = getW(b.dut->xs_cm13h, (a * kNL + l) * kXW, kXW);
           if ((x & ((1u << kLB) - 1)) != w.r.lm[l] || (x >> kLB) != w.ls[l]) f = true;
         }
@@ -270,10 +379,17 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       b.dut->hv_cm12h = hv_n;
       b.dut->he_cm12h = he_n;
       b.dut->hs_cm12h = hs_n;
+      b.dut->hp_cm12h = hp_n;
+      b.dut->ht_cm12h = ht_n;
+      for (unsigned k = 0; k < kNS; ++k) setW(b.dut->pm_cm12h, k * kNL, kNL, pm_n[k]);
       for (unsigned a = 0; a < kNS; ++a) want[a] = want_n[a];
+      yv = yv_n;
+      for (unsigned k = 0; k < kNS; ++k) yt[k] = yt_n[k];
     } else {
       b.dut->hv_cm12h = 0;
+      b.dut->hp_cm12h = 0;
       for (unsigned a = 0; a < kNS; ++a) want[a] = Want();
+      yv = 0;
     }
     // The next event, its rsp valids now (they land at 11).
     const unsigned dens = scenario == "idle" ? 0 : scenario == "medium" ? (i % 3 == 0 ? 10 : 0)
@@ -289,12 +405,16 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       break;
     }
   }
-  if (rnd && (!cov_f[1] || !cov_f[2] || !cov_f[4] || !cov_miss || !cov_drop || !cov_empty || !cov_stray)) {
-    std::fprintf(stderr, "rsp: coverage: data F=1 %u F=2 %u F=4 %u, misses %u, drops %u, empty groups %u, strays %u\n",
-                 cov_f[1], cov_f[2], cov_f[4], cov_miss, cov_drop, cov_empty, cov_stray);
+  if (rnd && (!cov_f[1] || !cov_f[2] || !cov_f[4] || !cov_miss || !cov_drop || !cov_empty || !cov_stray ||
+              !cov_pass || !cov_merge || !cov_yield || !cov_pmiss)) {
+    std::fprintf(stderr, "rsp: coverage: data F=1 %u F=2 %u F=4 %u, misses %u, drops %u, empty groups %u, strays %u, "
+                 "passes %u, merges %u, yields %u, pass misses %u\n",
+                 cov_f[1], cov_f[2], cov_f[4], cov_miss, cov_drop, cov_empty, cov_stray, cov_pass, cov_merge,
+                 cov_yield, cov_pmiss);
     ++b.fails;
   }
-  const char *cn = ctl == Ctl::partial ? " control partial:" : ctl == Ctl::nogroup ? " control nogroup:" : ":";
+  const char *cn = ctl == Ctl::partial ? " control partial:" : ctl == Ctl::nogroup ? " control nogroup:"
+                   : ctl == Ctl::nomerge ? " control nomerge:" : ctl == Ctl::passslot ? " control passslot:" : ":";
   std::printf("rsp%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");
@@ -313,6 +433,8 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) {
       if (!std::strcmp(argv[i + 1], "partial")) ctl = Ctl::partial;
       else if (!std::strcmp(argv[i + 1], "nogroup")) ctl = Ctl::nogroup;
+      else if (!std::strcmp(argv[i + 1], "nomerge")) ctl = Ctl::nomerge;
+      else if (!std::strcmp(argv[i + 1], "passslot")) ctl = Ctl::passslot;
       else {
         std::fprintf(stderr, "rsp: unknown control %s\n", argv[i + 1]);
         return 2;

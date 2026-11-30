@@ -19,8 +19,10 @@
 #   miu_rcap: test/miu/rcap_tb.cpp, one ccv_dcu_miu_rsp slot's capture,
 #   miu_rsp: test/miu/rsp_tb.cpp, R1 of a first pass's hit (data valid when
 #     every active group hit, the echo and lane-map reads, line selects),
-#     controls partial (valid on any hit) and nogroup (every lane on the
-#     lead slot),
+#     and a hitting pass's data on its memop's slot (merged per memop, the
+#     other memop yielding); controls partial (valid on any hit), nogroup
+#     (every lane on the lead slot), nomerge (a memop's second pass yields)
+#     and passslot (a pass's data on its lookup slot),
 #   miu_hitq: test/miu/hitq_tb.cpp, the hit delay line (lookup slot to MQ
 #     entry and address slot, or a pass's entry and {pass, tag}, H+1 to R1);
 #     controls nodrop (A2's drop ignored), early (R1 a cycle early) and
@@ -129,6 +131,8 @@ control miu_hitq notag
 bench miu_rsp test/miu/cg-build.sh miu_rsp "$B/miu_rsp" -- "$B/miu_rsp/tb"
 control miu_rsp partial
 control miu_rsp nogroup
+control miu_rsp nomerge
+control miu_rsp passslot
 bench miu_pass test/miu/cg-build.sh miu_pass "$B/miu_pass" -- "$B/miu_pass/tb"
 control miu_pass young
 control miu_pass order
