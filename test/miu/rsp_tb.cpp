@@ -219,6 +219,9 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
           hv_n |= 1u << k;
           he_n |= e << (k * kEW);
           hs_n |= a << (k * kSB);
+          // A first pass carries a tag too (its slot's leader in L's field,
+          // miu_pass's candidate tag); only a pass's is read.
+          ht_n |= unsigned(g.bits(kRTW)) << (k * kRTW);
           any = true;
         }
         const bool hit = !drop && g.below(10) != 0;
@@ -378,6 +381,8 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       for (const auto &er : rows_n) b.writeRow(er.first, er.second);
       b.dut->hv_cm12h = hv_n;
       b.dut->he_cm12h = he_n;
+      for (unsigned k = 0; k < kNS; ++k)   // miu_hitq's one-hot copy of each entry
+        for (unsigned e = 0; e < kNE; ++e) setW(b.dut->hd_cm12h, k * kNE + e, 1, (he_n >> (k * kEW) & ((1u << kEW) - 1)) == e);
       b.dut->hs_cm12h = hs_n;
       b.dut->hp_cm12h = hp_n;
       b.dut->ht_cm12h = ht_n;

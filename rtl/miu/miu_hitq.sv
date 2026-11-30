@@ -88,6 +88,7 @@ module miu_hitq #(
   // R1: lookup slot k's first pass, its MQ entry and its address slot.
   output logic [NS-1:0]      hv_cm12h,
   output logic [NS*EW-1:0]   he_cm12h,
+  output logic [NS*NE-1:0]   hd_cm12h,      // the entry, one-hot (miu_rsp's read select)
   output logic [NS*SB-1:0]   hs_cm12h,
   output logic [NS-1:0]      hp_cm12h,
   output logic [NS*TW-1:0]   ht_cm12h,
@@ -280,6 +281,7 @@ module miu_hitq #(
   (* keep *) logic [NS-1:0] vi_q_cm12h;
   (* keep *) logic [NS-1:0] vo_q_cm12h;
   logic [NS*EW-1:0] e_q_cm12h;
+  logic [NS*NE-1:0] d_q_cm12h;       // e, decoded at the flop: miu_rsp's 40:1 read
   logic [NS*SB-1:0] s_q_cm12h;
   logic [NS-1:0]    p_q_cm12h;
   logic [NS*TW-1:0] t_q_cm12h;
@@ -298,6 +300,7 @@ module miu_hitq #(
     always_ff @(posedge miu_core_clk) begin
       if (ln_en_cm11h) begin
         e_q_cm12h[k*EW +: EW] <= e_q_cm11h[k*EW +: EW];
+        for (int e = 0; e < NE; e++) d_q_cm12h[k*NE + e] <= e_q_cm11h[k*EW +: EW] == EW'(e);
         s_q_cm12h[k*SB +: SB] <= s_q_cm11h[k*SB +: SB];
         p_q_cm12h[k] <= p_q_cm11h[k];
         t_q_cm12h[k*TW +: TW] <= t_q_cm11h[k*TW +: TW];
@@ -306,6 +309,7 @@ module miu_hitq #(
   end
   assign hv_cm12h = vo_q_cm12h;
   assign he_cm12h = e_q_cm12h;
+  assign hd_cm12h = d_q_cm12h;
   assign hs_cm12h = s_q_cm12h;
   assign hp_cm12h = p_q_cm12h;
   assign qv_cm09h = qv_q_cm09h;

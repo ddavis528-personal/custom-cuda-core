@@ -255,6 +255,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     for (unsigned k = 0; k < kNS; ++k)
       if (w.hv >> k & 1u) {
         ok = ok && ((b.dut->he_cm12h >> (k * kEW)) & ((1u << kEW) - 1)) == w.he[k];
+        for (unsigned e = 0; e < kNE; ++e)   // hd: the same entry, one-hot
+          ok = ok && ((b.dut->hd_cm12h[(k * kNE + e) / 32] >> ((k * kNE + e) % 32)) & 1u) == (e == w.he[k]);
         ok = ok && ((b.dut->hs_cm12h >> (k * kSB)) & ((1u << kSB) - 1)) == w.hs[k];
         ok = ok && (b.dut->hp_cm12h >> k & 1u) == (w.hp >> k & 1u);
         ok = ok && ((b.dut->ht_cm12h >> (k * kTW)) & ((1u << kTW) - 1)) == w.ht[k];
