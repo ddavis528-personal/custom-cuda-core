@@ -316,7 +316,7 @@
       "status": "arch",
       "source": "MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419); MA-50 (DA rev 137, PF-55 option B; TI-652): 8 -> 80",
       "require": "CCV_MIU_MEMOPS_INFLIGHT >= CCV_MIU_PIPES",
-      "doc": "Memops MIU tracks in flight between issue and completion, each with a record (bin miu_memop_rec_full when all are taken; MA-34, AR 419 (2)). Since DA rev 137 (MA-50) a memop's queue entry, and its ccv_ooe_miu_memop credit, frees once every line is sent to DCU, so the records, not the credits, hold a miss's outstanding lines for the memory latency: 80 (MA-50), twice the 40-entry shared memop queue, so a full queue's misses can stay outstanding while their freed entries take new ones. CCV_MIU_PIPES stays 4: the AGU pipes are not the in-flight limit."
+      "doc": "Memops MIU tracks in flight between issue and completion, each with a record (bin miu_memop_rec_full when all are taken; MA-34, AR 419 (2)). Since DA rev 137 (MA-50) a memop's queue entry, and its ccv_ooe_miu_memop credit, frees once every line is sent to DCU, so the records, not the credits, hold a miss's outstanding lines for the memory latency: 80 (MA-50), covering the 79 lines in flight OA 557 measured at the PF-55 point (MA-49). CCV_MIU_PIPES stays 4: the AGU pipes are not the in-flight limit."
     },
     {
       "name": "CCV_DCU_BANK_STDATA",
