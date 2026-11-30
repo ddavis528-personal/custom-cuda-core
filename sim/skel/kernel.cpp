@@ -7265,8 +7265,12 @@ private:
         put(r, c.spm_miu, "req_id", get(m.payload, c.miu_spm, "req_id"));
         putLine(r, field(c.spm_miu, "read_data").lsb, rd);
         const uint64_t cap = (uint64_t(1) << ccv::kWConflictSer) - 1;
-        put(r, c.spm_miu, "conflict_serialization", std::min(start - now_, cap));
-        out_.push_back({start + ccv::prov::kLatSpmBase, s, r, m.tid});
+        // A write is answered only once it is in its bank (MA-58, AR 478):
+        // a read-modify-write's merge writes the cycle after its read, so
+        // its answer comes a cycle later, counted in conflict_serialization.
+        const uint64_t late = rmw ? 1 : 0;
+        put(r, c.spm_miu, "conflict_serialization", std::min(start - now_ + late, cap));
+        out_.push_back({start + late + ccv::prov::kLatSpmBase, s, r, m.tid});
       }
     for (auto *mp : {&rd_, &wr_, &rd_used_, &wr_used_})
       while (!mp->empty() && mp->begin()->first + 1 < now_) mp->erase(mp->begin());

@@ -613,7 +613,7 @@ ooe → fet · rate 1 · instruction
 
 ### `ccv_spm_miu_rsp`
 
-Scratchpad read data plus how many extra cycles conflicts cost, which the timing model needs. A write's answer comes only once the write is in the bank (MA-58), which ccv_miu_rau_drain's count waits for.
+Scratchpad read data plus how many extra cycles conflicts cost, which the timing model needs. A write's answer comes only once the write is in the bank (MA-58, AR 478), which ccv_miu_rau_drain's count waits for: a read-modify-write pass, whose merge writes the cycle after its read, answers a cycle later, and conflict_serialization counts that cycle.
 
 spm → miu · rate 4 · memory
 
