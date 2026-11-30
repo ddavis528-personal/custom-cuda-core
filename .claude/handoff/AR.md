@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 479, TI 678, OA 584, OI 504, IS 201,
+- **Bookmarks** (revs read through): AR 480, TI 678, OA 584, OI 504, IS 201,
   RA 182, RI 108, CP 161, MA 329, DA 140, Conventions 23, MI 112, DI 128,
-  WA 26 (tab node c7e32865-f040, made by AR 11-30)
+  WA 28 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -120,6 +120,12 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 477 .772142 (rev 480; Needs WA, TI).** WA-17 agreed whole: RAU
+  starts every fault kill (PCA restore done carries ue; AR 469 (4)'s
+  CRU-started kill void); killed cause 2 = watchdog machine check;
+  CCV_W_DEMOTION_THRESHOLD 16, value 50 until OI runs 50 vs 2,048 (RAU's
+  fallback counts waiting ready warps, so PF-55 may move; a miss of DA 139
+  goes to Daniel). WA-13 (25): MLC has no per-context state.
 - **AR 476 .771449 (rev 479; Needs TI, WA FYI).** TI-682 (bf9a0134 on
   gate-scratch/TI-pf55) made a zero-CTA grid a launch error; WA-9 (3) and
   AR 469 (3) make it legal (done after accepted). Warm reset: no new port
