@@ -23,14 +23,20 @@
 // and compared refills survive it; OA-486 (b)). A miss whose request the
 // invalidate drops ends in a re-miss: its load took the no-hit path at A2,
 // and its next lookup misses the emptied L0 and asks again.
+// The passes (MI-52): miu_pass's lead (pl_cm06h) and a cycle on its VPN,
+// queued in order and granted as requester NS in the round robin; the
+// bench holds miu_pass's PQ credits, one back on each grant (pg_cm09h),
+// and checks each pass's result (ph, pp, pf) a cycle after its grant, its
+// miss on tm, and that a pass writes no L0 (control pl0: the model's does). The invalidate clears no pass.
 // The invalidate (iv_cm06h, Q-60's TLB clear) clears every entry, the
 // last-write copy and the refill stages; the generator fires it often while
 // a refill is about to be written, then re-misses the slot's last page.
 // The refill bound (MI-35, MA rev 204): a slot's miss, taken with its lead
-// at cm07h, is granted within NS cycles (1 uncontended, at most NS - 1 more
-// behind the round robin), so its L0 entry is written NS + 2 cycles after
-// the miss's step at most: from miu_a2's compare at cm06h, a usable entry
-// within 5 cycles uncontended and NS + 4 = 8 at most. Every grant is held to
+// at cm07h, is granted within NS + 1 cycles (1 uncontended, at most NS more
+// behind the round robin over the slots and the pass, MI-52), so its L0
+// entry is written NS + 3 cycles after the miss's step at most: from
+// miu_a2's compare at cm06h, a usable entry within 5 cycles uncontended
+// and NS + 5 = 9 at most (8 before the pass joined the round robin). Every grant is held to
 // it (tight: to one cycle less), and the bench must reach it.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_tlb.h"
@@ -48,7 +54,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kN0 = 6, kNT = 32, kFW = ccv::prov::kWPaFold;
+constexpr unsigned kNS = 4, kN0 = 6, kNT = 32, kFW = ccv::prov::kWPaFold, kPQ = 4;
 
 struct Ent { bool v = false; uint32_t vpn = 0, ppn = 0, fold = 0, pm = 0; };
 
@@ -68,6 +74,8 @@ struct In {
   bool fv = false;             // the fill's valid; its payload a cycle on
   bool iv = false;             // the invalidate
   uint32_t fvpn = 0, fppn = 0, fpm = 0;
+  bool pl = false;             // a pass's lead; its VPN a cycle on
+  uint32_t pvpn = 0;
 };
 
 struct Model {
@@ -86,6 +94,12 @@ struct Model {
   Ent l0[kNS][kN0];
   unsigned wl = kNS;   // the slot last cycle's L0 write went to, or kNS
   uint32_t wv = 0;
+  bool plq = false;    // the pass's lead, flopped
+  uint32_t pq[kPQ] = {};
+  unsigned pw = 0, pr = 0, pn = 0;
+  bool sp = false, pgo = false, pho = false;   // the pass granted; its result
+  uint32_t ppo = 0, pfo = 0;
+  uint64_t psince = 0;  // when the queue's head became its head
 };
 
 struct Bench {
@@ -96,6 +110,7 @@ struct Bench {
   unsigned fails = 0, checked = 0;
   unsigned cov_hit = 0, cov_miss = 0, cov_contend = 0, cov_wrap = 0, cov_cancel = 0;
   unsigned wait_max = 0, cov_bound = 0, cov_dup = 0, dups = 0, cov_iv = 0, cov_ivw = 0;
+  unsigned cov_phit = 0, cov_pmiss = 0, cov_pwait = 0, cov_pfull = 0, cov_piv = 0;
   Ent l0seen[kNS][kN0];   // the L0 as miu_a2 compared it: the cycle before the miss
   uint64_t since[kNS] = {};   // the step each slot's pending miss was taken
   std::string ctl;
@@ -138,6 +153,8 @@ struct Bench {
     dut->fppn_cm06h = in.fppn;
     dut->fpm_cm06h = in.fpm;
     dut->ffold_cm06h = ccv::skel::wayFoldTag(in.fppn, kFW);
+    dut->pl_cm06h = in.pl;
+    dut->pvpn_cm07h = in.pvpn;
   }
   void reset() {
     dut->rst_n = 0;
@@ -147,13 +164,15 @@ struct Bench {
     edge();   // the flopped reset releases a cycle on (RST-1)
     m = Model{};
   }
-  // The grant over pm from rr (norr: from 0), as a slot index, or kNS.
+  // The grant over the slots' pm and the pass (requester kNS) from rr
+  // (norr: from 0), or kNS + 1 for none.
   unsigned grant(const Model &o) const {
-    for (unsigned k = 0; k < kNS; ++k) {
-      const unsigned s = ctl == "norr" ? k : (o.rr + k) % kNS;
-      if (o.pm >> s & 1) return s;
+    const unsigned rq = o.pm | (unsigned(o.pn != 0) << kNS);
+    for (unsigned k = 0; k <= kNS; ++k) {
+      const unsigned s = ctl == "norr" ? k : (o.rr + k) % (kNS + 1);
+      if (rq >> s & 1) return s;
     }
-    return kNS;
+    return kNS + 1;
   }
   // The next state from the old state o and this cycle's inputs.
   Model next(const Model &o, const In &in) {
@@ -174,15 +193,24 @@ struct Bench {
     // The capture and the pending refills.
     n.rq = in.rv;
     const unsigned g = grant(o);
-    if (g < kNS) {   // the bound: granted within NS steps of the miss's step
-      const unsigned d = unsigned(cyc - since[g]);
-      const unsigned lim = ctl == "tight" ? kNS - 1 : kNS;
+    const bool pgr = g == kNS;
+    if (g <= kNS) {   // the bound: granted within NS + 1 steps of the miss's step
+      const unsigned d = unsigned(cyc - (pgr ? o.psince : since[g]));
+      const unsigned lim = ctl == "tight" ? kNS : kNS + 1;
+      cov_pwait += pgr && d > 1;
       wait_max = d > wait_max ? d : wait_max;
       cov_bound += d == kNS;
       if (d > lim && ++fails <= 20)
         std::fprintf(stderr, "tlb: cycle %llu: slot %u granted %u cycles after its miss, over %u\n",
                      (unsigned long long)cyc, g, d, lim);
     }
+    // The pass queue: pushed under the lead's flop, popped at its grant.
+    n.plq = in.pl;
+    cov_pfull += o.pn == kPQ;
+    if (o.plq) { n.pq[o.pw] = in.pvpn; n.pw = (o.pw + 1) % kPQ; }
+    if (pgr) n.pr = (o.pr + 1) % kPQ;
+    n.pn = o.pn + o.plq - pgr;
+    if (n.pn && (!o.pn || pgr)) n.psince = cyc + 1;
     for (unsigned s = 0; s < kNS; ++s) {
       if (o.rq >> s & 1) {
         // The second miss (MI-35, OA-481): a VPN already on its way raises
@@ -200,28 +228,36 @@ struct Bench {
         n.pm &= ~(1u << s);
       }
     }
-    if (o.pm) n.rr = (g + 1) % kNS;
+    if (g <= kNS) n.rr = (g + 1) % (kNS + 1);
     cov_contend += __builtin_popcount(o.pm) > 1;
-    // The grant's flops.
-    n.sa = o.pm != 0 && !ivs;
-    if (o.pm) { n.sg = g; n.sv = o.vq[g]; }
+    // The grant's flops: the invalidate clears a refill's, never the pass's.
+    n.sa = g <= kNS && (pgr || !ivs);
+    n.sp = pgr;
+    n.pgo = pgr;
+    if (g <= kNS) { n.sg = pgr ? kNS : g; n.sv = pgr ? o.pq[o.pr] : o.vq[g]; }
     // The compare, a cycle on: every matching entry ORed.
     bool hit = false;
     uint32_t p = 0, f = 0, pg = 0;
     for (const Ent &e : o.te)
       if (e.v && e.vpn == o.sv) { hit = true; p |= e.ppn; f |= e.fold; pg |= e.pm; }
-    n.ra = o.sa && !ivs;
-    n.tmo = o.sa && !hit && !ivs;
+    n.ra = o.sa && (!ivs || o.sp);
+    n.tmo = o.sa && !hit && (!ivs || o.sp);
     if (o.sa) {
       n.rh = hit; n.rs = o.sg; n.rp = p; n.rf = f; n.rg = pg; n.rvv = o.sv;
-      cov_hit += hit;
-      cov_miss += !hit;
+      cov_hit += hit && !o.sp;
+      cov_miss += !hit && !o.sp;
+    }
+    if (o.sp) {
+      n.pho = hit; n.ppo = p; n.pfo = f;
+      cov_phit += hit;
+      cov_pmiss += !hit;
+      cov_piv += iv;
     }
     // Each slot's L0, a cycle on (early: from the compare itself).
-    const bool w = !iv && (ctl == "early" ? (o.sa && hit) : (o.ra && o.rh));
-    const unsigned ws = ctl == "early" ? o.sg : o.rs;
+    const bool w = !iv && (ctl == "early" ? (o.sa && hit && !o.sp) : (o.ra && o.rh && (o.rs < kNS || ctl == "pl0")));
+    const unsigned ws = (ctl == "early" ? o.sg : o.rs) % kNS;
     const Ent we = ctl == "early" ? Ent{true, o.sv, p, f, pg} : Ent{true, o.rvv, o.rp, o.rf, o.rg};
-    const bool wr = o.ra && o.rh && (!iv || keep);
+    const bool wr = o.ra && o.rh && o.rs < kNS && (!iv || keep);
     n.wl = wr ? o.rs : kNS;
     if (wr) n.wv = o.rvv;
     if (w) {
@@ -237,6 +273,7 @@ struct Bench {
     }
     return n;
   }
+  bool pres = false;   // a pass's result is due this cycle
   void step(const In &in) {
     drive(in);
     // The L0 as miu_a2 compares it this cycle: the module's own outputs.
@@ -262,6 +299,14 @@ struct Bench {
         }
     ++checked;
     bool ok = bool(dut->tm_cm10h) == m.tmo && (!m.tmo || dut->tmv_cm10h == m.rvv);
+    // The pass's grant every cycle; its result the cycle after one.
+    ok = ok && bool(dut->pg_cm09h) == m.pgo;
+    if (pres) {
+      ++checked;
+      ok = ok && bool(dut->ph_cm10h) == m.pho &&
+           (!m.pho || (dut->pp_cm10h == m.ppo && uint32_t(dut->pf_cm10h) == m.pfo));
+    }
+    pres = m.pgo;
     for (unsigned s = 0; s < kNS; ++s)
       for (unsigned e = 0; e < kN0; ++e) {
         const unsigned i = s * kN0 + e;
@@ -295,6 +340,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   const unsigned n = rnd ? 60000 : scenario == "idle" ? 3000 : 4000;
   In prev{}, cur{};
   uint32_t last[kNS] = {};
+  unsigned cr = kPQ;   // miu_pass's credits
   for (unsigned i = 0; i < n; ++i) {
     // Rates: valid per slot, miss given a valid, fill.
     unsigned pv = 0, pmiss = 0, pf = 0;
@@ -322,6 +368,11 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       }
     }
     in.fv = g.below(100) < pf;
+    // A pass: under a credit, its VPN a cycle on; a credit back on each grant.
+    const unsigned pp = scenario == "medium" ? 10 : scenario == "high" ? 40 : rnd ? ((i / 128) % 2 ? 70 : 20) : 0;
+    in.pl = cr && g.below(100) < pp;
+    cr -= in.pl;
+    in.pvpn = prev.pl ? (g.below(3) ? g.page() : last[g.below(kNS)]) : (rnd ? uint32_t(g.r()) : prev.pvpn);
     // The invalidate: rare, and often while a granted refill is a cycle
     // from its L0 write, so the clear meets the write and the copy.
     in.iv = rnd && (g.below(400) == 0 || (b.m.sa && g.below(16) == 0));
@@ -340,10 +391,16 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       for (const Ent &e : b.m.te)
         if (e.v && e.vpn == in.fvpn) { in.fvpn = 0x2000u + g.below(1u << 20); break; }
     b.step(in);
+    // miu_pass sees the TLB's own grant: a control that diverges the model
+    // must not overflow the pass queue (pq_room) before its mismatches count.
+    cr += b.dut->pg_cm09h;
     prev = in;
     cur = in;
   }
   (void)cur;
+  if (rnd && (!b.cov_phit || !b.cov_pmiss || !b.cov_pwait || !b.cov_pfull || !b.cov_piv))
+    std::fprintf(stderr, "tlb: pass coverage: hit %u miss %u waited %u queue full %u at an invalidate %u\n",
+                 b.cov_phit, b.cov_pmiss, b.cov_pwait, b.cov_pfull, b.cov_piv), ++b.fails;
   if (rnd && (!b.cov_hit || !b.cov_miss || !b.cov_contend || !b.cov_wrap || !b.cov_cancel || !b.cov_bound || !b.cov_ivw ||
               (!b.cov_dup && ctl != "l0dup"))) {
     std::fprintf(stderr, "tlb: coverage: hit %u miss %u contend %u wrap %u cancel %u bound %u (longest wait %u) second miss %u invalidate %u (at a write %u)\n",
@@ -370,7 +427,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "early" && ctl != "norr" && ctl != "tight" && ctl != "l0dup" && ctl != "wvkeep" && ctl != "ivkeep") {
+      if (ctl != "early" && ctl != "norr" && ctl != "tight" && ctl != "l0dup" && ctl != "wvkeep" && ctl != "ivkeep" && ctl != "pl0") {
         std::fprintf(stderr, "tlb: unknown control %s\n", ctl.c_str());
         return 2;
       }

@@ -56,10 +56,10 @@
       "why": "From dcu_bctl's flops (the tab's rule). The miss is dv && !hit here, a gate ahead of the line compare's 14."
     },
     "hit_cc04h": {
-      "arrival": 0.0,
-      "by": "MA (DCU tab rev 104's rule; the D2 hand-off of DI-36's update, tab rev 112)",
-      "date": "2026-11-23",
-      "why": "From dcu_btag's flops (the tab's row 'dcu_mshr inputs from dcu_btag and dcu_cap', arrival 0)."
+      "arrival": 2.0,
+      "by": "MA (MA rev 269, on DI-77)",
+      "date": "2026-11-29",
+      "why": "dcu_btag's hit, an OR of two flops (TI-628; its required 2.0); hit to flops measured 6.9 here, 8.9 with it."
     },
     "mslot_cc04h": {
       "arrival": 0.0,

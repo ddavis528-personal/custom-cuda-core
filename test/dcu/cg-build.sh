@@ -18,6 +18,7 @@ case "$unit" in
     vl dcu_cap "" "" "$PWD/rtl/dcu/dcu_cap.sv" "$PWD/test/dcu/cap_tb.cpp" ;;
   dcu_btag)
     vl dcu_btag "" "" "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" \
+      "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" \
       "$PWD/rtl/dcu/dcu_btag.sv" \
       "$PWD/test/dcu/btag_tb.cpp" ;;
   dcu_bctl)
@@ -30,6 +31,15 @@ case "$unit" in
       "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_pnw)   # the control build: the port's head writes over the fill's
     vl dcu_bctl "+define+CCV_CTL_BCTL_PORT_NOWAIT" "" "$PWD/rtl/dcu/dcu_bctl.sv" \
+      "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_nst)   # the control build: no tag-stale marking (DI-70)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_NOSTALE" "" "$PWD/rtl/dcu/dcu_bctl.sv" \
+      "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_nrw)   # the control build: the tag-stale window W alone (DI-72)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_NARROW" "" "$PWD/rtl/dcu/dcu_bctl.sv" \
+      "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_mcm)   # the control build: stale marks on every take of the offer (DI-73)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_MC_MARK" "" "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_mshr)
     vl dcu_mshr "" "" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;

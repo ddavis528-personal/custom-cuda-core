@@ -5,7 +5,8 @@
 #   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture, and its control
 #            early (the payload taken with its valid), which must fail
 #   dcu_btag: test/dcu/btag_tb.cpp, one bank's tag RFs and compare, and its
-#            controls highest (the highest slot picked) and wbr (a same-edge
+#            controls highest (the highest slot picked), xbusy (a relook taken
+#            beside a lead) and wbr (a same-edge
 #            write seen by the read), which must fail
 #   dcu_bctl: test/dcu/bctl_tb.cpp, one bank's controller (fold compare,
 #            grants, wait queue, aging, fix, PLRU, entry returns), and its
@@ -47,9 +48,9 @@ bench() {   # name, build command..., then the run's argv after --
     say "$name" "FAIL ($B/$name.log)"; tail -5 "$B/$name.log" | sed 's/^/    /'; fail=1
   fi
 }
-control() {   # unit, control: the bench must fail with mismatches
-  local u=$1 c=$2
-  if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" >"$B/$u.$c.log" 2>&1 &&
+control() {   # unit, control, bench options...: the bench must fail with mismatches
+  local u=$1 c=$2; shift 2
+  if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" "$@" >"$B/$u.$c.log" 2>&1 &&
      grep -q "control $c: .* [1-9][0-9]* mismatches: FAIL$" "$B/$u.$c.log"; then
     say "$u control $c" "caught"
   else
@@ -61,6 +62,11 @@ control dcu_cap early
 bench dcu_btag test/dcu/cg-build.sh dcu_btag "$B/dcu_btag" -- "$B/dcu_btag/tb"
 control dcu_btag highest
 control dcu_btag wbr
+control dcu_btag xbusy
+# Two same-set tag RMWs, the second read in the first's write cycle (DI-25,
+# MA rev 234): the first's tag is lost. btag_rmw_rbw catches it first; with
+# the assertions off the value model must.
+control dcu_btag rmwrbw +ccv_assert_off=1
 for seed in 1 2 3; do
   bench "dcu_bctl seed $seed" test/dcu/cg-build.sh dcu_bctl "$B/dcu_bctl" -- "$B/dcu_bctl/tb" --seed $seed
 done
@@ -72,6 +78,21 @@ control dcu_bctl nofree
 control dcu_bctl order
 control dcu_bctl unheld
 control dcu_bctl nomargin
+# Tag-stale marking off in the RTL and the model (DI-70): a lookup reads a
+# way its line has left, which the bench's access check must catch.
+test/dcu/cg-build.sh dcu_bctl_nst "$B/dcu_bctl_nst" >"$B/dcu_bctl_nst.build.log" 2>&1
+control dcu_bctl_nst nostale
+# The stale window W alone in the RTL and the model, where dcu_btag writes
+# the tag at W+1 (DI-72): a lookup reads its old tag at W+1, and the access
+# check must catch it.
+test/dcu/cg-build.sh dcu_bctl_nrw "$B/dcu_bctl_nrw" >"$B/dcu_bctl_nrw.build.log" 2>&1
+control dcu_bctl_nrw narrow
+# Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
+# spare read marks its set, and the extra relooks must show against the model
+# (under flood, where spare reads are many; the assertions off, as
+# bctl_outcome_d3 names it first).
+test/dcu/cg-build.sh dcu_bctl_mcm "$B/dcu_bctl_mcm" >"$B/dcu_bctl_mcm.build.log" 2>&1
+control dcu_bctl_mcm mc_mark --seed 1 --flood +ccv_assert_off=1
 # A control build or option the bench must fail with an assertion's name.
 asserts() {   # name, unit, assertion, bench options...
   local n=$1 u=$2 a=$3; shift 3
@@ -92,6 +113,7 @@ asserts rel_at_grant dcu_bctl_rel bctl_one_fill_per_way --seed 1
 asserts port_nowait dcu_bctl_pnw bctl_ft_one_writer --seed 1
 asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 1 --flood
 asserts credit_plus dcu_bctl bctl_port_overflow --seed 1 --flood --control credit_plus
+asserts rmw_rbw dcu_btag btag_rmw_rbw --control rmwrbw
 for seed in 1 2 3; do
   bench "dcu_mshr seed $seed" test/dcu/cg-build.sh dcu_mshr "$B/dcu_mshr" -- "$B/dcu_mshr/tb" --seed $seed
 done
