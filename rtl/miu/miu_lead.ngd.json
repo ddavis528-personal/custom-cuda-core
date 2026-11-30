@@ -120,6 +120,18 @@
       "by": "MA",
       "date": "2026-11-24",
       "why": "Flops miu_a2 reads at arrival 0 (the fixed leader's parts, MA rev 199; out 0 per MA rev 203, re:MI-32 (1))."
+    },
+    "fmb_cm06h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "Flops miu_a2 reads at arrival 0, (* keep *) copies of fm (out 0, as fm; MI-91 (2)(d), MA rev 324)."
+    },
+    "fmc_cm06h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "Flops miu_a2 reads at arrival 0, (* keep *) copies of fm (out 0, as fm; MI-91 (2)(d), MA rev 324)."
     }
   }
 }

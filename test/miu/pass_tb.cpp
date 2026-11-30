@@ -238,7 +238,9 @@ struct Bench {
   }
   bool gate(const In &in, unsigned b) const {
     if (ctl == "nogate") return true;
-    return (in.used >> b & 1) ? (in.ge2 >> b & 1) : (in.ge1 >> b & 1);
+    // A pass takes only on a bank with no launch this cycle and ge2
+    // (MI-91 (5)): it launches a cycle after the first passes beside it.
+    return !(in.used >> b & 1) && (in.ge2 >> b & 1);
   }
   // The next state from the old state o and this cycle's inputs.
   Model next(const Model &o, const In &in, bool &picked, bool *took) {

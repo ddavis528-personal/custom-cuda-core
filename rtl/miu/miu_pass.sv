@@ -61,9 +61,13 @@
 //
 // A candidate on register k is offered to lookup slot k at H-1, and it is
 // taken when no memop in A1 owns k next cycle by footprint (own, miu_pair's
-// H-1 flop) and A1's credit gate on the candidate's bank passes (used[b] ?
-// ge2[b] : ge1[b], as a first pass; the pass spends its bank's entry credit
-// through miu_cred). This module flops the take (tq), and at H miu_lead
+// H-1 flop) and the candidate's bank has no launch this cycle (used[b]) and
+// two cycles' credit (ge2[b]); the pass spends its bank's entry credit
+// through miu_cred. A pass launches at H+1, a cycle after the first passes
+// A1 admits beside this take, which this gate cannot see: ge2 covers those
+// (four slots at most) and the pass, so the count never goes below 0; rev
+// 235's used ? ge2 : ge1 let it reach -1 (MI-91 (5), MA rev 324;
+// test/miu/lead_tb.cpp --credit, control passrule). This module flops the take (tq), and at H miu_lead
 // loads the pass's valid and bank and its fields by that flop (MI-52 (1),
 // MA rev 224), reading the register, which holds
 // through H. Taken, it leaves; held (pass_slot_busy), it stays. The set index and the bank are
@@ -527,7 +531,7 @@ module miu_pass #(
     for (int k = 0; k < NS; k++) begin
       logic [BW-1:0] b;
       b = cb_q_cm02h[k*BW +: BW];
-      tk_cm02h[k] = cv_q_cm02h[k] && !own_cm01h[k] && (used_cm01h[b] ? ge2_cm01h[b] : ge1_cm01h[b]);
+      tk_cm02h[k] = cv_q_cm02h[k] && !own_cm01h[k] && !used_cm01h[b] && ge2_cm01h[b];
     end
   end
   logic [LW-1:0] hpa_cm02h;                   // the hit's PA line and fold
