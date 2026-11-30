@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count pending OI's demotion-on runs (AR 455) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: light point ROB 36, RS_MIU 32 at 4.15; large warp count needs concurrent demotion with a larger window; demotion costs S1 about 1.8% (OI-292, AR 456) |
 
 ## Entries
 
@@ -2091,3 +2091,26 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   and w32 with demotion on at the built OOE and at P255 (and with
   `CCV_RAU_CONCURRENT=1`), and the 4-warp stream at the cheapest point
   reaching 4 B/cycle. DA revs 137-138 stand until Daniel rules on them.
+- **Demotion on (OI-292, RH's runs; AR 456):** every earlier PF-55 and
+  OI-290 figure was demotion off. With `CCV_RAU_DEMOTE=mlc` (evict,
+  MLC threshold 75), model MIU, records 80, option B credits, latency
+  1,000, as w8 / w16 / w32 B/cycle:
+
+  | Point | RAU | B/cycle | Peak lines | Binds |
+  |---|---|---|---|---|
+  | Built OOE (ROB 32, RS 30/15, P192) | serial | 4.10 / 3.36 / 3.05 | 79 / 51 / 62 | RS |
+  | Built OOE | concurrent | 7.13 / 12.13 / 3.29 | 80 / 125 / 128 | w16 MSHR; w32 RS, bursty |
+  | DA rev 138 (ROB 64, RS 80/80, P255) | serial | 8.28 / 10.92 / 10.51 | 117 / 128 / 128 | MSHR 128, then ROB |
+
+  - Light warp count (stream, 4 warps, demotion on): RS_MIU binds first,
+    then ROB. The cheapest point at or over 4.0 is ROB 36, RS_RCU 30,
+    RS_MIU 32, P192: 4.15 B/cycle, S1 -0.03% (ROB 40 / 48 / 64 give
+    4.48 / 4.79 / 4.89). OA prices it.
+  - Neither lever alone reaches 12-16 at large warp count; OI runs the
+    light point and DA rev 138's point each with concurrent demotion, and
+    finds why w32 collapses at the built OOE with it.
+  - **Demotion's own S1 cost:** threshold 75 on the built OOE costs S1
+    about 1.8% (52,685 cycles against 51,755-51,760 off), over the 0.2%
+    bar. Evict is the decided policy (DA, 2026-10-22), so S1 figures taken
+    demotion off leave it out. OA splits it by true miss and false hit and
+    names the trigger or threshold that brings it within 0.2%.

@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 455 .734881 (tab rev 460).
+  - Latest row: AR 456 .737379 (tab rev 461).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 460, TI 670, OA 573, OI 492, IS 201,
+- **Bookmarks** (revs read through): AR 461, TI 670, OA 573, OI 494, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,6 +119,15 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 456 .737379 (rev 461; Needs OI, OA; MA FYI) - MOST URGENT.** OI-292:
+  PF-55 runs were demotion off. Demotion on, w8/w16/w32: built serial
+  4.1/3.4/3.1 (RS); built concurrent 7.1/12.1/3.3 (w32 RS collapse); DA138
+  serial 8.3/10.9/10.5 (MSHR 128). Light: ROB 36, RS_MIU 32, P192 = 4.15,
+  S1 -0.03%. Demotion at MLC 75 costs S1 ~1.8% (over 0.2%). Asked OI for
+  (c) light point + concurrent, (d) DA138 + concurrent, (e) w32 collapse,
+  S1 on/off at default fallback; OA to price light point and split the
+  1.8% (true_miss/false_hit). AR: RAU spec demotion concurrency (agent
+  read). Then the pair of targets to Daniel with a DA row.
 - **AR 455 .734881 (rev 460; Needs OI; OA, MA FYI; DA after) - MOST URGENT.**
   Daniel's direction (not a ruling): separate bandwidth targets, ~4 B/cycle
   at light warp count, 12-16 at large warp count via RAU demotion. PF-55's
