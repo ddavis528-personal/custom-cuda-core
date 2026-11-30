@@ -342,16 +342,18 @@ module miu_snd #(
   // the pick takes is known a cycle early (vn's if it moves into rq), and
   // its lanes then are a subset of un and the failure's lanes, or of a
   // write's (any).
-  logic [NL-1:0] me_cm02h;              // the lanes of the line the pick takes
-  logic [LW-1:0] mlp_cm02h;             //   and its L
-  logic          mul_cm01h;             // a lane beyond L may be marked
+  // Each candidate request's answer apart, the select last: a mux of the
+  // lanes themselves would be rq's own load (eq_q's D), and synthesis would
+  // share it and lose rq's gate.
+  logic mur_cm02h, muq_cm02h;           // vn's lanes beyond its L, rq's
+  logic mul_cm01h;                      // a lane beyond L may be marked
   always_comb begin
-    me_cm02h  = mr_cm02h ? eqn_q_cm02h : eq_q_cm02h;
-    mlp_cm02h = mr_cm02h ? vln_q_cm02h : rl_q_cm02h;
-    mul_cm01h = 1'b0;
-    for (int l = 0; l < NL; l++)
-      mul_cm01h |= me_cm02h[l] && (un_q_cm02h[l] || fk_cm02h[l]) && mlp_cm02h != LW'(l);
-    mul_cm01h |= wr_en_cm01h || fr_q_cm02h;
+    mur_cm02h = 1'b0; muq_cm02h = 1'b0;
+    for (int l = 0; l < NL; l++) begin
+      mur_cm02h |= eqn_q_cm02h[l] && (un_q_cm02h[l] || fk_cm02h[l]) && vln_q_cm02h != LW'(l);
+      muq_cm02h |= eq_q_cm02h[l]  && (un_q_cm02h[l] || fk_cm02h[l]) && rl_q_cm02h  != LW'(l);
+    end
+    mul_cm01h = (mr_cm02h ? mur_cm02h : muq_cm02h) || wr_en_cm01h || fr_q_cm02h;
   end
   (* keep *) logic pmo_q_cm02h;
   logic [TW-1:0] mt_q_cm02h;

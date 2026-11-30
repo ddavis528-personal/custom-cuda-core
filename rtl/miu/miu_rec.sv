@@ -121,14 +121,14 @@ module miu_rec #(
   // ---- The records' control (a few flops each, outside the gates) ---------
   (* keep *) logic [NR-1:0] al_q_cm02h;   // allocated
   logic [NR-1:0] fr_q_cm02h;           // freed last cycle
-  (* keep *) logic [NS*NR-1:0] tg_q_cm01h;    // slot k's target record, one-hot (A2)
-  (* keep *) logic [NS*NR-1:0] tgw_q_cm01h;   //   its copy for the records' writes (fanout)
+  logic [NS*RW-1:0] tgb_q_cm01h;       // slot k's target record (A2)
+  logic [NS-1:0]    tgv_q_cm01h;       //   valid: slot k spent
+  logic [NS*NR-1:0] tg_cm01h;          //   decoded, one-hot
   (* keep *) logic [NR*EW-1:0] eno_q_cm02h;   // the MQ entry, out
   logic [NR*NE-1:0] eh_q_cm02h;        // the MQ entry, one-hot
   logic [NR*NL-1:0] act_q_cm02h;
   logic [NR*NL-1:0] bk_q_cm02h;
   logic [NR*NL*LW-1:0] ld_q_cm02h;     // each lane's leader
-  (* keep *) logic [NR-1:0] alt_q_cm02h;   // al's copy for the targets (al's fanout)
 
   // ---- Reservations --------------------------------------------------------
   // The count after last cycle, plus what came back: a standing hit's
@@ -199,7 +199,7 @@ module miu_rec #(
   always_comb begin
     an_cm01h = '0;
     for (int k = 0; k < NS; k++)
-      if (av_cm01h[k]) an_cm01h |= tg_q_cm01h[k*NR +: NR];
+      if (av_cm01h[k]) an_cm01h |= tg_cm01h[k*NR +: NR];
   end
   wire [NR-1:0] al_d_cm01h = (al_q_cm02h & ~fr_q_cm02h) | an_cm01h;
   // Next cycle's targets: the k-th spending slot takes the k-th free record
@@ -217,8 +217,8 @@ module miu_rec #(
     logic [NR*NS-1:0] rk;              // record r is the j-th free, j < NS
     logic [NS*NS-1:0] sk;              // slot k is the j-th spender
     t = '0;
-    for (int k = 0; k < NS; k++) t |= tg_q_cm01h[k*NR +: NR];
-    fz = ~(alt_q_cm02h & ~fr_q_cm02h) & ~t;
+    for (int k = 0; k < NS; k++) t |= tg_cm01h[k*NR +: NR];
+    fz = ~(al_q_cm02h & ~fr_q_cm02h) & ~t;
     // Each free record's rank: the free records below it, as a saturating
     // thermometer (bit j: at least j), by a parallel prefix of log2 NR
     // levels (an adder chain over NR was the deepest path from fr).
@@ -258,28 +258,35 @@ module miu_rec #(
       tg_none_cm00h[k] = rq_cm00h[k] && d == '0;
     end
   end
+  // Held in binary with a valid (16 flops written every cycle, not 32 and a
+  // copy), decoded where read.
+  logic [NS*RW-1:0] tgb_d_cm00h;
+  always_comb
+    for (int k = 0; k < NS; k++) begin
+      tgb_d_cm00h[k*RW +: RW] = '0;
+      for (int r = 0; r < NR; r++)
+        tgb_d_cm00h[k*RW +: RW] |= {RW{tg_d_cm00h[k*NR + r]}} & RW'(r);
+    end
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
-      tg_q_cm01h  <= '0;
-      tgw_q_cm01h <= '0;
+      tgb_q_cm01h <= '0;
+      tgv_q_cm01h <= '0;
     end else begin
-      tg_q_cm01h  <= tg_d_cm00h;
-      tgw_q_cm01h <= tg_d_cm00h;
+      tgb_q_cm01h <= tgb_d_cm00h;
+      tgv_q_cm01h <= rq_cm00h;
     end
   end
+  always_comb
+    for (int k = 0; k < NS; k++)
+      for (int r = 0; r < NR; r++)
+        tg_cm01h[k*NR + r] = tgv_q_cm01h[k] && tgb_q_cm01h[k*RW +: RW] == RW'(r);
   // The record slot k took, out a cycle on.
   // 12 flops written every cycle, within the 2% (a gate on |tg read 69%
   // DCGE in idle).
-  logic [NS*RW-1:0] ar_q_cm02h, ar_d_cm01h;
-  always_comb
-    for (int k = 0; k < NS; k++) begin
-      ar_d_cm01h[k*RW +: RW] = '0;
-      for (int r = 0; r < NR; r++)
-        ar_d_cm01h[k*RW +: RW] |= {RW{tg_q_cm01h[k*NR + r]}} & RW'(r);
-    end
+  logic [NS*RW-1:0] ar_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) ar_q_cm02h <= '0;
-    else          ar_q_cm02h <= ar_d_cm01h;
+    else          ar_q_cm02h <= tgb_q_cm01h;
   end
   assign ar_cm02h = ar_q_cm02h;
 
@@ -292,24 +299,33 @@ module miu_rec #(
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       fv_q_cm01h <= '0; bv_q_cm01h <= '0; qv_q_cm01h <= '0;
-      fv_q_cm02h <= '0; bv_q_cm02h <= '0; qv_q_cm02h <= '0;
     end else begin
       fv_q_cm01h <= fv_cm00h; bv_q_cm01h <= bv_cm00h; qv_q_cm01h <= qv_cm00h;
-      fv_q_cm02h <= fv_q_cm01h; bv_q_cm02h <= bv_q_cm01h; qv_q_cm02h <= qv_q_cm01h;
     end
   end
-  // The tags: a guarded payload, written whenever a valid of its kind is in.
-  wire ft_en_cm01h = |fv_q_cm01h;
-  wire bt_en_cm01h = |bv_q_cm01h;
-  wire qt_en_cm01h = |qv_q_cm01h;
+  // The tags, and each port's second valid with them: written whenever a
+  // valid of its kind is in, and the cycle after, to clear the valids.
+  logic ft_en_cm02h, bt_en_cm02h, qt_en_cm02h;
+  assign ft_en_cm02h = (|fv_q_cm01h) || (|fv_q_cm02h) || rst_r01h;
+  assign bt_en_cm02h = (|bv_q_cm01h) || (|bv_q_cm02h) || rst_r01h;
+  assign qt_en_cm02h = (|qv_q_cm01h) || (|qv_q_cm02h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
-    if (ft_en_cm01h) ft_q_cm02h <= ft_cm01h;
+    if (ft_en_cm02h) begin
+      ft_q_cm02h <= ft_cm01h;
+      fv_q_cm02h <= rst_r01h ? '0 : fv_q_cm01h;
+    end
   end
   always_ff @(posedge miu_core_clk) begin
-    if (bt_en_cm01h) bt_q_cm02h <= bt_cm01h;
+    if (bt_en_cm02h) begin
+      bt_q_cm02h <= bt_cm01h;
+      bv_q_cm02h <= rst_r01h ? '0 : bv_q_cm01h;
+    end
   end
   always_ff @(posedge miu_core_clk) begin
-    if (qt_en_cm01h) qt_q_cm02h <= qt_cm01h;
+    if (qt_en_cm02h) begin
+      qt_q_cm02h <= qt_cm01h;
+      qv_q_cm02h <= rst_r01h ? '0 : qv_q_cm01h;
+    end
   end
 
   // Per record: which ports name it (decoded from the flops).
@@ -377,15 +393,15 @@ module miu_rec #(
     logic wr_en_cm01h;
     always_comb begin
       wr_en_cm01h = 1'b0;
-      for (int k = 0; k < NS; k++) wr_en_cm01h |= tgw_q_cm01h[k*NR + r];
+      for (int k = 0; k < NS; k++) wr_en_cm01h |= tg_cm01h[k*NR + r];
     end
     logic [NL-1:0]    ad_cm01h;
     logic [EW-1:0]    ed_cm01h;
     always_comb begin
       ad_cm01h = '0; ed_cm01h = '0;
       for (int k = 0; k < NS; k++) begin
-        ad_cm01h |= {NL{tgw_q_cm01h[k*NR + r]}} & am_cm01h[k*NL +: NL];
-        ed_cm01h |= {EW{tgw_q_cm01h[k*NR + r]}} & ae_cm01h[k*EW +: EW];
+        ad_cm01h |= {NL{tg_cm01h[k*NR + r]}} & am_cm01h[k*NL +: NL];
+        ed_cm01h |= {EW{tg_cm01h[k*NR + r]}} & ae_cm01h[k*EW +: EW];
       end
     end
     always_ff @(posedge miu_core_clk) begin
@@ -427,11 +443,9 @@ module miu_rec #(
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       al_q_cm02h  <= '0;
-      alt_q_cm02h <= '0;
       fr_q_cm02h  <= '0;
     end else begin
       al_q_cm02h  <= al_d_cm01h;
-      alt_q_cm02h <= al_d_cm01h;
       fr_q_cm02h  <= fr_cm01h;
     end
   end
@@ -449,7 +463,7 @@ module miu_rec #(
                            eh_q_cm02h[r*NE + e] && al_q_cm02h[r];
     end
   logic fe_en_cm01h;
-  assign fe_en_cm01h = ft_en_cm01h || (|fe_q_cm02h) || rst_r01h;
+  assign fe_en_cm01h = ft_en_cm02h || (|fe_q_cm02h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (fe_en_cm01h) fe_q_cm02h <= rst_r01h ? '0 : fe_d_cm01h;
   end
@@ -518,7 +532,7 @@ module miu_rec #(
   `CCV_ASSERT(mq_al, rst_r01h || (mq_q_cm02h & ~al_q_cm02h) == '0)
   logic [NS-1:0] ar_tgv_cm01h;
   always_comb
-    for (int k = 0; k < NS; k++) ar_tgv_cm01h[k] = |tg_q_cm01h[k*NR +: NR];
+    for (int k = 0; k < NS; k++) ar_tgv_cm01h[k] = tgv_q_cm01h[k];
 
 endmodule
 `undef CCV_CLK
