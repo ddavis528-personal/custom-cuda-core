@@ -48,11 +48,14 @@
 #     waiting in nx, so two requests of a line stand: MA rev 272),
 #   miu_lead: test/miu/lead_tb.cpp, A1 leaders, set index and the every-bank
 #     gate (MI-27 (b)); controls used (a gate blind to last cycle's
-#     launches), scale (no index scale) and lowest (the lowest active lane,
-#     not the fixed leader),
+#     launches), scale (no index scale), lowest (the lowest active lane,
+#     not the fixed leader) and passused (a pass's launch left out of used:
+#     MA rev 224's take of miu_pass's candidates),
 #   miu_a2: test/miu/a2_tb.cpp, A2's lookup, PA and drop, controls carry,
 #     bank, addr, line, split, fone, win (an ordinary lane in the run's
-#     windows), iblk (an interleaved lane off W's block) and align; at 64
+#     windows), iblk (an interleaved lane off W's block), align and
+#     passbank (a pass ranked by slot alone, winning a bank over a first
+#     pass: MA rev 224 has every pass lose to every first pass); at 64
 #     sets (miu_a2_s64, MA-33 (3)) control lofold (pa_fold without the
 #     page offset's tag bits),
 #   miu_tlb: test/miu/tlb_tb.cpp, each slot's L0 and the 32-entry TLB's
@@ -179,6 +182,7 @@ bench miu_lead test/miu/cg-build.sh miu_lead "$B/miu_lead" -- "$B/miu_lead/tb"
 control miu_lead used
 control miu_lead scale
 control miu_lead lowest
+control miu_lead passused
 bench miu_tlb test/miu/cg-build.sh miu_tlb "$B/miu_tlb" -- "$B/miu_tlb/tb"
 control miu_tlb early
 control miu_tlb norr
@@ -204,4 +208,5 @@ control miu_a2 iblk
 bench miu_a2_s64 test/miu/cg-build.sh miu_a2_s64 "$B/miu_a2_s64" -- "$B/miu_a2_s64/tb"
 control miu_a2_s64 lofold
 control miu_a2 align
+control miu_a2 passbank
 exit $fail

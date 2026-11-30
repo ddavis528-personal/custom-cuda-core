@@ -45,15 +45,29 @@
 // ctx and + 1, each carry picking hi or hi + 1, as miu_form's C), so A2
 // takes the VPN by one 2:1 (miu_a2: 23.3 NGD, MI-32).
 //
-// Flops (tag 06, H+1), each output from its own: per lookup slot, the req
-// valid (DCU and, as the spend, miu_cred) and lead_set_index; for A2 the
-// leader's (address slot, quarter) one-hot, its lane's activity, the form
-// {interleaved, local}, l6 and R(ctx)'s two VPN highs. Inside, (* keep *)
-// copies: the valid and the bank, for used[b].
+// A pass (MI-52 (1), MA rev 224): miu_pass decides at H-1 whether lookup
+// slot k takes its candidate k (no memop in A1 owns k by footprint, and the
+// credit gate on the candidate's bank passes) and flops the take, tq. At H
+// that flop selects this module's one 2:1 in front of the set index: the
+// candidate's PA[15:7] in place of the leader's. A slot carries a first
+// pass or a pass, never both (the footprint's slots are the first passes'
+// alone). The pass's fields are flopped beside it for A2 (miu_a2's payload
+// mux), miu_hitq and miu_ids: PA line, fold, kind, tag, MQ entry, and a
+// re-ask's held id. The pass spends its bank's credit as a first pass does
+// (qv), and used counts it.
 //
-// Inputs are miu_cap's, miu_pair's, miu_form's and miu_cred's flops (arrival
-// 0; MIU tab, "Port NGD budgets"), and every output comes straight from a
-// flop.
+// Flops (tag 06, H+1), each output from its own: per lookup slot, the
+// first pass's valid rv (A2's leader, miu_hitq, miu_tlb), the req valid qv
+// (DCU and, as the spend, miu_cred: a first pass or a pass), the id take
+// it (miu_ids: a re-ask takes none), and lead_set_index; for A2 the
+// leader's (address slot, quarter) one-hot, its lane's activity, the form
+// {interleaved, local}, l6 and R(ctx)'s two VPN highs; the pass's take and
+// fields; and used by bank (ud), for miu_pass's take at H-1 next cycle.
+// Inside, (* keep *) copies: the valid and the bank, for used[b].
+//
+// Inputs are miu_cap's, miu_pair's, miu_form's, miu_cred's and miu_pass's
+// flops (arrival 0; MIU tab, "Port NGD budgets"), and every output comes
+// straight from a flop.
 //
 // The reference is the MIU model's leadersOf and the A1 gate
 // (sim/miu/miu_block.cpp), and test/miu/lead_tb.cpp holds this module to a
@@ -68,6 +82,13 @@ module miu_lead #(
   parameter  int WL = 32,                                     // a lane's base
   parameter  int NB = ccv_params_pkg::CCV_DCU_BANKS,          // banks, 8
   parameter  int PW = ccv_prov_pkg::CCV_PRIV_WINDOWS,         // 1
+  parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS, // MQ entries, 40
+  parameter  int FW = ccv_prov_pkg::CCV_W_PA_FOLD,            // pa_fold
+  parameter  int KW = 3,                                      // a lookup's kind (miu_kind_pkg)
+  parameter  int TW = 8,                                      // a pass's tag {record, L}
+  parameter  int IW = ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU,      // req_id, 8
+  localparam int LW = 41,                                     // a PA line, PA[47:7]
+  localparam int EW = $clog2(NE),
   localparam int SW = 9,                                      // lead_set_index: [15:7]
   localparam int BW = (NB > 1) ? $clog2(NB) : 1,
   localparam int NQ = NL / 8,                                 // lane quarters, 4
@@ -99,6 +120,18 @@ module miu_lead #(
   // The gate (miu_cred's flops).
   input  logic [NB-1:0]       ge1_cm05h,
   input  logic [NB-1:0]       ge2_cm05h,
+  // miu_pass's candidates (MI-52, MA rev 224): candidate k stands at H-1
+  // (the lead), miu_pass's flop of its take at H (the 2:1's select), and
+  // the register's fields, which hold through H.
+  input  logic [NS-1:0]       cv_cm04h,
+  input  logic [NS-1:0]       tq_cm05h,
+  input  logic [NS*LW-1:0]    ca_cm05h,      // PA line: set index [8:0], bank [BW-1:0]
+  input  logic [NS*FW-1:0]    cf_cm05h,
+  input  logic [NS*KW-1:0]    ck_cm05h,
+  input  logic [NS*TW-1:0]    ct_cm05h,
+  input  logic [NS*EW-1:0]    ce_cm05h,
+  input  logic [NS-1:0]       cr_cm05h,      // a re-ask: it launches with ci, taking no id
+  input  logic [NS*IW-1:0]    ci_cm05h,
   // H+1: lookup slot k's req valid and lead_set_index (DCU), and the spend
   // (miu_cred).
   output logic [NS-1:0]       rv_cm06h,
@@ -113,7 +146,24 @@ module miu_lead #(
   output logic [NS-1:0]       la_cm06h,
   output logic [NS*2-1:0]     fm_cm06h,
   output logic [NS*7-1:0]     l6_cm06h,
-  output logic [NS*52-1:0]    rh_cm06h
+  output logic [NS*52-1:0]    rh_cm06h,
+  // H+1: slot k's req valid for DCU and miu_cred's spend, a first pass's or
+  // a pass's (rv is a first pass's alone); the take of slot k's
+  // preselected id (miu_ids: a re-ask takes none); and used, this cycle's
+  // launches by bank, read by miu_pass's take next cycle.
+  output logic [NS-1:0]       qv_cm06h,
+  output logic [NS-1:0]       it_cm06h,
+  output logic [NB-1:0]       ud_cm06h,
+  // H+1: the pass slot k took (the taker's flops; miu_hitq, miu_a2,
+  // miu_ids): its PA line, fold, kind, tag, MQ entry, and a re-ask's id.
+  output logic [NS-1:0]       pv_cm06h,
+  output logic [NS*LW-1:0]    pa_cm06h,
+  output logic [NS*FW-1:0]    pf_cm06h,
+  output logic [NS*KW-1:0]    pk_cm06h,
+  output logic [NS*TW-1:0]    pt_cm06h,
+  output logic [NS*EW-1:0]    pe_cm06h,
+  output logic [NS-1:0]       pr_cm06h,
+  output logic [NS*IW-1:0]    pi_cm06h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -124,10 +174,17 @@ module miu_lead #(
   wire rst_r01h = !rst_cr01h_n;
 
   // ---- The valids, a cycle on: an address in A1 (CG-5) -------------------
+  // And whether any pass candidate stood at H-1: a take is possible now.
   logic [NS-1:0] v_q_cm05h;
+  logic          c_q_cm05h;
   always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) v_q_cm05h <= '0;
-    else          v_q_cm05h <= v_cm04h;
+    if (rst_r01h) begin
+      v_q_cm05h <= '0;
+      c_q_cm05h <= 1'b0;
+    end else begin
+      v_q_cm05h <= v_cm04h;
+      c_q_cm05h <= |cv_cm04h;
+    end
   end
 
   function automatic logic [15:0] ks16(input logic [15:0] a, input logic [15:0] b);
@@ -302,7 +359,8 @@ module miu_lead #(
           lc = lc | (h && slc_cm05h[s]);
         end
       rv_d_cm05h[k]           = ga_cm05h[k] && gt_cm05h;
-      lsi_d_cm05h[k*SW +: SW] = si;
+      // The 2:1, selected by miu_pass's flop: a slot it took no memop owns.
+      lsi_d_cm05h[k*SW +: SW] = tq_cm05h[k] ? ca_cm05h[k*LW +: SW] : si;
       la_d_cm05h[k]           = la;
       fm_d_cm05h[k*2 +: 2]    = {il, lc};
       l6_d_cm05h[k*7 +: 7]    = s6;
@@ -319,13 +377,50 @@ module miu_lead #(
   // starts to that output's budget).
   (* keep *) logic [NS-1:0]    ru_q_cm05h;
   (* keep *) logic [NS-1:0]    rvo_q_cm06h;
+  (* keep *) logic [NS-1:0]    qvo_q_cm06h;
   (* keep *) logic [NS*BW-1:0] bk_q_cm05h;
+  logic [NS-1:0] it_q_cm06h, pv_q_cm06h;
+  logic [NB-1:0] ud_q_cm06h;
+  logic [NS-1:0] lv_d_cm05h;                 // a launch: a first pass or a pass
+  logic [NB-1:0] ud_d_cm05h;
+  assign lv_d_cm05h = rv_d_cm05h | tq_cm05h;
+  always_comb begin
+    ud_d_cm05h = '0;
+    for (int k = 0; k < NS; k++)
+      ud_d_cm05h = ud_d_cm05h | ({NB{lv_d_cm05h[k]}} & (NB'(1) << lsi_d_cm05h[k*SW +: BW]));
+  end
   wire pay_en_cm05h = |v_q_cm05h;
-  wire rv_en_cm05h  = pay_en_cm05h || (|ru_q_cm05h) || rst_r01h;
+  wire bk_en_cm05h  = pay_en_cm05h || c_q_cm05h;
+  wire rv_en_cm05h  = pay_en_cm05h || c_q_cm05h || (|ru_q_cm05h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (rv_en_cm05h) begin
-      ru_q_cm05h  <= rst_r01h ? '0 : rv_d_cm05h;
+      ru_q_cm05h  <= rst_r01h ? '0 : lv_d_cm05h;
       rvo_q_cm06h <= rst_r01h ? '0 : rv_d_cm05h;
+      qvo_q_cm06h <= rst_r01h ? '0 : lv_d_cm05h;
+      it_q_cm06h  <= rst_r01h ? '0 : rv_d_cm05h | (tq_cm05h & ~cr_cm05h);
+      pv_q_cm06h  <= rst_r01h ? '0 : tq_cm05h;
+      ud_q_cm06h  <= rst_r01h ? '0 : ud_d_cm05h;
+    end
+  end
+  // The pass's fields, a guarded payload read only under pv, loaded while a
+  // candidate stood at H-1.
+  logic [NS*LW-1:0] pa_q_cm06h;
+  logic [NS*FW-1:0] pf_q_cm06h;
+  logic [NS*KW-1:0] pk_q_cm06h;
+  logic [NS*TW-1:0] pt_q_cm06h;
+  logic [NS*EW-1:0] pe_q_cm06h;
+  logic [NS-1:0]    pr_q_cm06h;
+  logic [NS*IW-1:0] pi_q_cm06h;
+  wire pp_en_cm05h = c_q_cm05h;
+  always_ff @(posedge miu_core_clk) begin
+    if (pp_en_cm05h) begin
+      pa_q_cm06h <= ca_cm05h;
+      pf_q_cm06h <= cf_cm05h;
+      pk_q_cm06h <= ck_cm05h;
+      pt_q_cm06h <= ct_cm05h;
+      pe_q_cm06h <= ce_cm05h;
+      pr_q_cm06h <= cr_cm05h;
+      pi_q_cm06h <= ci_cm05h;
     end
   end
   (* keep *) logic [NS*SW-1:0] lsi_q_cm06h;
@@ -335,15 +430,22 @@ module miu_lead #(
   logic [NS*7-1:0]     l6_q_cm06h;
   logic [NS*52-1:0]    rh_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
+    if (bk_en_cm05h) lsi_q_cm06h <= lsi_d_cm05h;
+  end
+  always_ff @(posedge miu_core_clk) begin
     if (pay_en_cm05h) begin
-      lsi_q_cm06h <= lsi_d_cm05h;
       lq_q_cm06h  <= rsel_cm05h;
       la_q_cm06h  <= la_d_cm05h;
       fm_q_cm06h  <= fm_d_cm05h;
       l6_q_cm06h  <= l6_d_cm05h;
       rh_q_cm06h  <= rh_d_cm05h;
-      for (int k = 0; k < NS; k++) bk_q_cm05h[k*BW +: BW] <= lsi_d_cm05h[k*SW +: BW];
     end
+  end
+  // The bank, for used: a first pass's under its memop, a pass's under the
+  // candidate's lead (as the set index).
+  always_ff @(posedge miu_core_clk) begin
+    if (bk_en_cm05h)
+      for (int k = 0; k < NS; k++) bk_q_cm05h[k*BW +: BW] <= lsi_d_cm05h[k*SW +: BW];
   end
   always_comb begin
     used_cm05h = '0;
@@ -357,9 +459,23 @@ module miu_lead #(
   assign fm_cm06h  = fm_q_cm06h;
   assign l6_cm06h  = l6_q_cm06h;
   assign rh_cm06h  = rh_q_cm06h;
+  assign qv_cm06h  = qvo_q_cm06h;
+  assign it_cm06h  = it_q_cm06h;
+  assign ud_cm06h  = ud_q_cm06h;
+  assign pv_cm06h  = pv_q_cm06h;
+  assign pa_cm06h  = pa_q_cm06h;
+  assign pf_cm06h  = pf_q_cm06h;
+  assign pk_cm06h  = pk_q_cm06h;
+  assign pt_cm06h  = pt_q_cm06h;
+  assign pe_cm06h  = pe_q_cm06h;
+  assign pr_cm06h  = pr_q_cm06h;
+  assign pi_cm06h  = pi_q_cm06h;
 
   // A valid launches only with a memop in A1 (its payload's enable).
   `CCV_ASSERT(rv_pay, (rv_d_cm05h == '0) || pay_en_cm05h)
+  // A pass is taken only after its candidate stood, and never on a slot
+  // whose first pass launches (MI-52: miu_pass's own is the footprint's).
+  `CCV_ASSERT(pass_pay, (tq_cm05h == '0) || c_q_cm05h)
 
 endmodule
 `undef CCV_CLK

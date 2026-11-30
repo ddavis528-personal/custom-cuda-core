@@ -127,6 +127,7 @@ struct Model {
   uint64_t wa = 0;
   unsigned wf = 0;
   bool cv[kNS] = {};
+  unsigned tq = 0;       // the take, flopped (miu_lead's select at H)
   uint64_t ca[kNS] = {};
   unsigned cf[kNS] = {}, ck[kNS] = {}, ce[kNS] = {}, ct[kNS] = {};
   bool cr[kNS] = {};
@@ -242,6 +243,7 @@ struct Bench {
   // The next state from the old state o and this cycle's inputs.
   Model next(const Model &o, const In &in, bool &picked, bool *took) {
     Model n = o;
+    n.tq = 0;
     // The age order: last cycle's leads, this cycle's entries, slot order.
     n.mvq = in.mv;
     n.raq = (in.rg | in.rf | in.rd) != 0 || in.xv != 0;
@@ -338,6 +340,7 @@ struct Bench {
       cov_race += o.cv[k] && tk && (int(k) == lw || int(k) == lr);
       took[k] = tk;
       cov_take += tk;
+      if (tk) n.tq |= 1u << k;
       n.cv[k] = int(k) == lw || int(k) == lr || (o.cv[k] && !tk);
       if (int(k) == lw) {
         n.ca[k] = o.wa; n.cf[k] = o.wf; n.ck[k] = kWalk; n.ce[k] = 0; n.ct[k] = 0; n.cr[k] = false;
@@ -360,7 +363,8 @@ struct Bench {
     bool ok = bool(dut->pv_cm02h) == m.pv && bool(dut->pk_cm02h) == m.pkv &&
               (!m.pkv || dut->pe_cm02h == m.pe) && bool(dut->tx_cm03h) == m.tx &&
               unsigned(dut->xg_cm02h) == (m.px >= 0 ? 1u << m.px : 0u) && unsigned(dut->xm_cm03h) == m.xm &&
-              (!m.tx || (dut->te_cm03h == m.te && dut->tt_cm03h == m.tt)) && bool(dut->wb_cm02h) == m.ws;
+              (!m.tx || (dut->te_cm03h == m.te && dut->tt_cm03h == m.tt)) && bool(dut->wb_cm02h) == m.ws &&
+              unsigned(dut->tq_cm03h) == m.tq;
     if (vq_due) ok = ok && dut->vq_cm03h == m.vq;
     for (unsigned k = 0; k < kNS; ++k) {
       ++checked;

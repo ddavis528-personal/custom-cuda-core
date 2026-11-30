@@ -20,13 +20,21 @@
 // leader lane's activity, the form, the interleaved VPN's l6 = {0, S[15:11]}
 // + bl and R(ctx)'s VPN[31:6] for carry 0 and 1.
 //
+// Passes (MI-52 (1), MA rev 224): miu_pass's candidate valids at H-1 (cv)
+// and, at H, its flop of the take (tq, only on a slot no memop in A1 owns by
+// footprint, and only where a candidate stood) with the candidate's
+// fields. The model: the set index is the candidate's PA[15:7] on a taken
+// slot; qv = rv | tq; the id take it = rv | (tq & ~cr); the pass's fields
+// flopped as taken; used (and ud) the banks of every launch, a pass's too.
+//
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle is reset and no memop, the wires still; medium
 // a memop on about a third of the cycles; high nearly every cycle; the
 // fields change only with a memop. Controls, each must fail: used (the
 // model's gate reads ge1 alone, never last cycle's launches), scale (the
 // model ignores the index's scale), lowest (the model's leader is a group's
-// lowest active lane, the pick the fixed leader replaced).
+// lowest active lane, the pick the fixed leader replaced), passused (the
+// model's used counts first passes alone).
 //===----------------------------------------------------------------------===//
 #include "Vmiu_lead.h"
 #include "verilated.h"
@@ -43,6 +51,7 @@
 namespace {
 
 constexpr unsigned kNS = 4, kNL = 32, kNQ = 4, kNB = 8, kSW = 9;
+constexpr unsigned kLW = 41, kFW = 3, kEW = 6;
 
 int g_argc;
 char **g_argv;
@@ -69,6 +78,13 @@ struct Slot {
   std::array<uint32_t, kNL> base{}, idx{};
 };
 
+/// A pass candidate's fields (miu_pass's register).
+struct Cand {
+  uint64_t ca = 0;
+  unsigned cf = 0, ck = 0, ct = 0, ce = 0, ci = 0;
+  bool cr = false;
+};
+
 struct Bench {
   std::unique_ptr<VerilatedContext> ctx;
   std::unique_ptr<Vmiu_lead> dut;
@@ -79,7 +95,7 @@ struct Bench {
   unsigned vq = 0, used = 0;   // the valids a cycle ago; last cycle's launch banks
   // Coverage.
   unsigned cov_f[5] = {}, cov_hold = 0, cov_used = 0, cov_ilv = 0, cov_loc = 0, cov_ord = 0,
-           cov_sc[3] = {}, cov_skip = 0, cov_c1 = 0;
+           cov_sc[3] = {}, cov_skip = 0, cov_c1 = 0, cov_pass = 0, cov_pfirst = 0, cov_reask = 0;
 
   Bench(const char *vcd_path, const std::string &c) : ctl(c) {
     ctx = std::make_unique<VerilatedContext>();
@@ -142,9 +158,24 @@ struct Bench {
   }
   // One cycle: valids v (for next cycle's A1), A1 fields a, the gate's
   // flops; the edge; the checks.
-  void step(unsigned v, const std::array<Slot, kNS> &a, unsigned ge1, unsigned ge2) {
+  void step(unsigned v, const std::array<Slot, kNS> &a, unsigned ge1, unsigned ge2,
+            unsigned cvn, unsigned tq, const std::array<Cand, kNS> &c) {
     dut->v_cm04h = v;
     drive(a, ge1, ge2);
+    dut->cv_cm04h = cvn;
+    dut->tq_cm05h = tq;
+    uint32_t cf = 0, ck = 0, ct = 0, ce = 0, ci = 0, cr = 0;
+    for (unsigned k = 0; k < kNS; ++k) {
+      putBits(dut->ca_cm05h, k * kLW, kLW, c[k].ca);
+      cf |= c[k].cf << (k * kFW);
+      ck |= c[k].ck << (k * 3);
+      ct |= c[k].ct << (k * 8);
+      ce |= c[k].ce << (k * kEW);
+      ci |= c[k].ci << (k * 8);
+      cr |= unsigned(c[k].cr) << k;
+    }
+    dut->cf_cm05h = cf; dut->ck_cm05h = ck; dut->ct_cm05h = ct;
+    dut->ce_cm05h = ce; dut->ci_cm05h = ci; dut->cr_cm05h = cr;
     // The value model, from this cycle's wires.
     bool gate = true;
     for (unsigned b = 0; b < kNB; ++b) {
@@ -186,12 +217,23 @@ struct Bench {
         else ++cov_ord;
       }
     edge();
-    unsigned rv = 0, nused = 0;
+    unsigned rv = 0, nused = 0, pused = 0, it = 0;
     for (unsigned k = 0; k < kNS; ++k)
       if (any[k] && gate) {
         rv |= 1u << k;
         nused |= 1u << (lsi[k] & (kNB - 1));
       }
+    for (unsigned k = 0; k < kNS; ++k)
+      if (tq >> k & 1u) {
+        pused |= 1u << unsigned(c[k].ca & (kNB - 1));
+        if (!c[k].cr) it |= 1u << k;
+        ++cov_pass;
+        cov_reask += c[k].cr;
+      }
+    cov_pfirst += rv && tq;
+    it |= rv;
+    const unsigned ud = nused | pused;
+    if (ctl != "passused") nused |= pused;
     for (unsigned k = 0; k < kNS; ++k)
       if (any[k] && !gate) {
         ++cov_hold;
@@ -202,6 +244,26 @@ struct Bench {
     if (unsigned(dut->rv_cm06h) != rv && ++fails <= 20)
       std::fprintf(stderr, "lead: cycle %llu: rv %x, want %x\n", (unsigned long long)cyc,
                    unsigned(dut->rv_cm06h), rv);
+    ++checked;
+    if ((unsigned(dut->qv_cm06h) != (rv | tq) || unsigned(dut->pv_cm06h) != tq ||
+         unsigned(dut->it_cm06h) != it || unsigned(dut->ud_cm06h) != ud) && ++fails <= 20)
+      std::fprintf(stderr, "lead: cycle %llu: qv %x pv %x it %x ud %02x, want %x %x %x %02x\n",
+                   (unsigned long long)cyc, unsigned(dut->qv_cm06h), unsigned(dut->pv_cm06h),
+                   unsigned(dut->it_cm06h), unsigned(dut->ud_cm06h), rv | tq, tq, it, ud);
+    for (unsigned k = 0; k < kNS; ++k) {
+      if (!(tq >> k & 1u)) continue;
+      ++checked;
+      const unsigned gl = unsigned(uint64_t(dut->lsi_cm06h) >> (k * kSW)) & 0x1ffu;
+      const Cand &x = c[k];
+      const bool ok = gl == unsigned(x.ca & 0x1ffu) && getBits(dut->pa_cm06h, k * kLW, kLW) == x.ca &&
+                      (dut->pf_cm06h >> (k * kFW) & 7u) == x.cf && (dut->pk_cm06h >> (k * 3) & 7u) == x.ck &&
+                      (dut->pt_cm06h >> (k * 8) & 0xffu) == x.ct &&
+                      (dut->pe_cm06h >> (k * kEW) & 0x3fu) == x.ce &&
+                      bool(dut->pr_cm06h >> k & 1u) == x.cr && (!x.cr || (dut->pi_cm06h >> (k * 8) & 0xffu) == x.ci);
+      if (!ok && ++fails <= 20)
+        std::fprintf(stderr, "lead: cycle %llu: pass on slot %u: set %03x, want %03x (or a field differs)\n",
+                     (unsigned long long)cyc, k, gl, unsigned(x.ca & 0x1ffu));
+    }
     for (unsigned k = 0; k < kNS; ++k) {
       if (!any[k]) continue;
       ++checked;
@@ -284,7 +346,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   const unsigned n = rnd ? 50000 : scenario == "idle" ? 3000 : 4000;
   std::array<Slot, kNS> a{};
   std::array<unsigned, kNS> pipes{}, next{};
-  unsigned vnext = 0, ge1 = 0xff, ge2 = 0xff;
+  unsigned vnext = 0, ge1 = 0xff, ge2 = 0xff, cvprev = 0, cvnext = 0;
+  std::array<Cand, kNS> cand{};
   for (unsigned i = 0; i < n; ++i) {
     const unsigned dens = scenario == "idle" ? 0 : scenario == "medium" ? (i % 3 == 0 ? 8 : 0)
                           : scenario == "high" ? 9 : (i / 64) % 2 ? 9 : 3;
@@ -300,18 +363,43 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       ge2 = g.below(2) ? ge1 : ge1 & uint32_t(g.r());
     }
     vnext = g.plan(dens, next);
-    b.step(vnext, a, ge1, ge2);
+    // The passes: candidates at H-1 (last cycle's cvnext), taken now only on
+    // a slot no memop in A1 owns; the fields hold while not taken.
+    unsigned owned = 0;
+    for (unsigned s = 0; s < kNS; ++s)
+      if (vnow >> s & 1u) owned |= pipes[s];
+    cvprev = cvnext;
+    unsigned tq = 0;
+    for (unsigned k = 0; k < kNS; ++k)
+      if ((cvprev >> k & 1u) && !(owned >> k & 1u) && g.below(4)) tq |= 1u << k;
+    const unsigned pc = scenario == "idle" ? 0 : scenario == "medium" ? 2 : scenario == "high" ? 4 : 3;
+    cvnext = 0;
+    for (unsigned k = 0; k < kNS; ++k) {
+      const bool stands = (cvprev >> k & 1u) && !(tq >> k & 1u);
+      if (stands || g.below(10) < pc) {
+        cvnext |= 1u << k;
+        if (!stands) {
+          Cand &x = cand[k];
+          x.ca = g.r() & ((uint64_t(1) << kLW) - 1u);
+          x.cf = g.below(8); x.ck = g.below(8); x.ct = g.below(256); x.ce = g.below(40);
+          x.cr = g.below(4) == 0; x.ci = g.below(160);
+        }
+      }
+    }
+    b.step(vnext, a, ge1, ge2, cvnext, tq, cand);
   }
   bool cov = true;
   if (rnd) {
     cov = b.cov_f[1] && b.cov_f[2] && b.cov_f[4] && b.cov_hold && b.cov_used && b.cov_ilv &&
-          b.cov_loc && b.cov_ord && b.cov_sc[0] && b.cov_sc[1] && b.cov_sc[2] && b.cov_skip && b.cov_c1;
+          b.cov_loc && b.cov_ord && b.cov_sc[0] && b.cov_sc[1] && b.cov_sc[2] && b.cov_skip && b.cov_c1 &&
+          b.cov_pass && b.cov_pfirst && b.cov_reask;
     if (!cov) {
       std::fprintf(stderr,
                    "lead: coverage: F1 %u F2 %u F4 %u, holds %u, used %u, ilv %u local %u ord %u, "
-                   "scales %u %u %u, leader inactive %u, l6 carry %u\n",
+                   "scales %u %u %u, leader inactive %u, l6 carry %u, passes %u (beside a first pass %u, re-asks %u)\n",
                    b.cov_f[1], b.cov_f[2], b.cov_f[4], b.cov_hold, b.cov_used, b.cov_ilv, b.cov_loc,
-                   b.cov_ord, b.cov_sc[0], b.cov_sc[1], b.cov_sc[2], b.cov_skip, b.cov_c1);
+                   b.cov_ord, b.cov_sc[0], b.cov_sc[1], b.cov_sc[2], b.cov_skip, b.cov_c1, b.cov_pass,
+                   b.cov_pfirst, b.cov_reask);
       ++b.fails;
     }
   }
@@ -331,7 +419,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "used" && ctl != "scale" && ctl != "lowest") {
+      if (ctl != "used" && ctl != "scale" && ctl != "lowest" && ctl != "passused") {
         std::fprintf(stderr, "lead: unknown control %s\n", ctl.c_str());
         return 2;
       }
