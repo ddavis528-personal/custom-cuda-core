@@ -1,8 +1,10 @@
 # Clock gating: the ctech layer and the block clock gate
 
 Every block runs on a clock it gates itself (CCV-L22), and every clock gate in
-the design is one module, `ccv_common_clk`, whose gating element is one ctech
-cell, `ccv_common_ctech_icg`. This page covers both: the ctech mechanism, which forces
+the design is one of two modules, whose gating element is one ctech cell,
+`ccv_common_ctech_icg`: `ccv_common_clk`, the block's, and
+`ccv_common_array_cg`, a hard macro's (Daniel, 2026-11-28; *Array clock
+gates* below). This page covers both: the ctech mechanism, which forces
 a real ICG in synthesis while simulating a behavioural model, and the gate's
 sleep policy and wake guarantee.
 
@@ -12,6 +14,7 @@ sleep policy and wake guarantee.
 | `rtl/ctech/<library>/` | one view per process library: nothing but an instance of the library's cell |
 | `tools/ccv_ctech.py` | picks a view's files; every build takes its view from here |
 | `rtl/clk/ccv_common_clk.sv` | the block clock gate: sleep policy, wake path, the ICG |
+| `rtl/clk/ccv_common_array_cg.sv` | an array's clock gate: the ICG alone (MACRO-4) |
 | `tools/check-ctech.sh` | the views agree; synthesis gets the cell; simulation is glitch-free |
 | `test/formal/fv_clk_gate.sv` | the gate's proofs, run by `tools/check-formal.sh` |
 
@@ -207,6 +210,29 @@ SV-hosted run still matches the C++ skeleton cycle for cycle.
 `ccv_common_clk`, clocked by its `core_clk` port, with `clk_gated` driven by
 that gate's `gated`. It also allows the ICG nowhere else. Mutants `gatetie`
 and `gateclk` must each be refused.
+
+## Array clock gates, `ccv_common_array_cg`
+
+Daniel, 2026-11-28: a hard macro's clock is not left to the macro's own
+internal gating alone, and the ungated clock load must not grow one for one
+with the number of arrays. So every macro's `clk` is the `gclk` of a
+`ccv_common_array_cg` of the module that instantiates it (MACRO-4,
+`docs/rtl-coding-style.md`); one gate may clock several macros.
+
+| Port | Dir | Meaning |
+|---|---|---|
+| `clk` | in | the module's clock (its block's `gclk`) |
+| `en` | in | from the module's own flops (CG-5), within 8 NGD (CG-2) |
+| `test_en` | in | scan: the gate runs whatever `en` says. To the cell's own test pin; a DFT pin tied off at the block top |
+| `gclk` | out | the macros' clock |
+
+It is the ICG and nothing else, so it needs no proofs of its own:
+`check-ctech.sh`'s glitch checks are the cell's. Its enable's DCGE, the
+share of its delivered edges on which a macro it clocks has work, is held
+in the idle, medium and high scenarios by `check-cg` to a floor by its
+fanout k: 75 - 25 (k - 1) / 7 percent up to k = 8, `CCV_DCGE_ARRAY_MIN_PCT`
+= 50 from there (DA 2026-11-28, TI-615; MACRO-4 in
+`docs/rtl-coding-style.md`). `check-cg` also fails a gate closed on an edge a macro needs.
 
 ## Proved: the gate, as it switches
 

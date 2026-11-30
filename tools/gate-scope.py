@@ -130,6 +130,9 @@ MAP = [
     # formal's, their units cg's and ngd's), and check-skel's lockstep of
     # channel.h's Sender and Receiver against them (test/vl/vl_cr_tb.cpp).
     ("rtl/common/ccv_common_cr_", RTL + ["skel"]),
+    # The scan flops every macro wrapper holds (Daniel, 2026-11-28): every
+    # RTL section, and check-skel's lockstep of the macros (vl_sram_tb.cpp).
+    ("rtl/common/ccv_common_array_scan", RTL + ["skel"]),
     ("rtl/", RTL),
     ("test/kernels/", ["kernel", "rcu_ls", "svh"]),
     ("test/ooe/", ["ooe_rtl", "cg", "ngd"]),

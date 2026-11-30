@@ -809,6 +809,46 @@ module dcu_bctl #(
   logic [WQ+1:0] owb_cc04h;
   assign owb_cc04h = ow_q_cc04h + (WQ+2)'(gq_q_cc04h) + (WQ+2)'(e2_cc04h);
 
+  // The hit FIFO's pointers and count under one gate (CG-1; the module budget
+  // after TI-645's common modules). They move only on a push (pq_q), a
+  // relook's late miss leaving the head (x4m, from x4_q and xh_q) or a pop,
+  // and a pop (tq) needs an entry (with the queue empty tq leaves every one
+  // as it is), the bank free (bf, from flops) and a head not stale (hs_q):
+  // ta's aged and tw's wv both need !hsk; ta needs aged_q, tw !fp_q and !lv.
+  // So the enable is from flops alone: pq_q, x4m, and qn_q != 0 with bf,
+  // !hs_q and aged_q || (!fp_q && !lv).
+  logic [WQ-1:0] qh_nx_cc04h, qhs_nx_cc04h, qha_nx_cc04h, qt_nx_cc04h;
+  logic [WQ:0]   qn_nx_cc04h;
+  // The waiter's grant (tq) comes late: it picks between sums from flops.
+  assign qh_nx_cc04h  = tq_cc04h && qne_cc04h ? qh1x_cc04h : qhx_cc04h;
+  assign qhs_nx_cc04h = tq_cc04h && qne_cc04h ? qh1x_cc04h : qhx_cc04h;
+  // (each from its own flops, not qh's: qh is loaded heavily)
+  assign qha_nx_cc04h = tq_cc04h && qne_cc04h ? qha_q_cc04h + WQ'(1) + WQ'(x4m_cc04h) : qha_q_cc04h + WQ'(x4m_cc04h);
+  assign qt_nx_cc04h  = tq_cc04h && !qne_cc04h ? qt_q_cc04h : qtp_cc04h;
+  assign qn_nx_cc04h  = tq_cc04h ? (qne_cc04h ? qnb_cc04h - 1'b1 : '0) : qnb_cc04h;
+  wire qp_en_cc04h = rst_r01h || pq_q_cc04h || (x4_q_cc04h && !xh_q_cc04h) ||
+                     (qn_q_cc04h != '0 && bf_cc04h && !hs_q_cc04h &&
+                      (aged_q_cc04h || (!fp_q_cc04h && !lv_cc02h)));
+  always_ff @(posedge dcu_core_clk) begin
+    if (qp_en_cc04h) begin
+      if (rst_r01h) begin
+        qh_q_cc04h  <= '0;
+        qhs_q_cc04h <= '0;
+        qha_q_cc04h <= '0;
+        qt_q_cc04h  <= '0;
+        qn_q_cc04h  <= '0;
+      end else begin
+        qh_q_cc04h  <= qh_nx_cc04h;
+        qhs_q_cc04h <= qhs_nx_cc04h;
+        qha_q_cc04h <= qha_nx_cc04h;
+        qt_q_cc04h  <= qt_nx_cc04h;
+        qn_q_cc04h  <= qn_nx_cc04h;
+      end
+    end
+  end
+  `CCV_ASSERT(bctl_qp_gated, qp_en_cc04h || (qh_nx_cc04h == qh_q_cc04h && qhs_nx_cc04h == qhs_q_cc04h &&
+              qha_nx_cc04h == qha_q_cc04h && qt_nx_cc04h == qt_q_cc04h && qn_nx_cc04h == qn_q_cc04h))
+
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       gn_q_cc04h <= 1'b0;
@@ -831,18 +871,10 @@ module dcu_bctl #(
       wn_q_cc04h <= 1'b0;
       lq_q_cc04h <= 1'b0;
       pq_q_cc04h <= 1'b0;
-      qh_q_cc04h <= '0;
-      qhs_q_cc04h <= '0;
-      qha_q_cc04h <= '0;
       tsa_q_cc04h <= '0;
       tsb_q_cc04h <= '0;
-      qt_q_cc04h <= '0;
-      qn_q_cc04h <= '0;
       ts_q_cc04h <= '0;
       oq_q_cc04h <= 1'b0;
-      av_q_cc04h <= 1'b0;
-      ow_q_cc04h <= '0;
-      er_q_cc04h <= 1'b0;
       pu_q_cc04h <= 1'b0;
       hn_q_cc04h <= 1'b0;
     end else begin
@@ -866,20 +898,10 @@ module dcu_bctl #(
       wn_q_cc04h <= gn_q_cc04h && !drop_q_cc03h;
       lq_q_cc04h <= v_cc03h && !gn_q_cc04h && !drop_q_cc03h;
       pq_q_cc04h <= (lh_cc04h && !popl_cc04h) || lhs_cc04h;
-      // The waiter's grant (tq) comes late: it picks between sums from flops.
-      qh_q_cc04h <= tq_cc04h && qne_cc04h ? qh1x_cc04h : qhx_cc04h;
-      qhs_q_cc04h <= tq_cc04h && qne_cc04h ? qh1x_cc04h : qhx_cc04h;
-      // (each from its own flops, not qh's: qh is loaded heavily)
-      qha_q_cc04h <= tq_cc04h && qne_cc04h ? qha_q_cc04h + WQ'(1) + WQ'(x4m_cc04h) : qha_q_cc04h + WQ'(x4m_cc04h);
-      qt_q_cc04h <= tq_cc04h && !qne_cc04h ? qt_q_cc04h : qtp_cc04h;
-      qn_q_cc04h <= tq_cc04h ? (qne_cc04h ? qnb_cc04h - 1'b1 : '0) : qnb_cc04h;
       ts_q_cc04h <= ts_q_cc04h + 1'b1;
       tsa_q_cc04h <= tsa_q_cc04h + 1'b1;
       tsb_q_cc04h <= tsb_q_cc04h + 1'b1;
       oq_q_cc04h <= gq_q_cc04h || gr_q_cc04h;
-      av_q_cc04h <= oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mpr_cc04h && !dst_cc04h);
-      ow_q_cc04h <= e1l_cc04h ? owb_cc04h : owb_cc04h - (WQ+2)'(owb_cc04h != '0);
-      er_q_cc04h <= e1l_cc04h || owb_cc04h != '0;
       pu_q_cc04h <= (wn_q_cc04h || lq_q_cc04h) && hit_cc04h;
       hn_q_cc04h <= popq_cc04h || popp_cc04h || x4_q_cc04h || (wnd_cc04h && !ga_en_cc04h);
     end
@@ -1230,6 +1252,37 @@ module dcu_bctl #(
   assign rpl_cc04h = rg2_q_cc04h && ov_cc04h && !owait_cc04h;            // the retry placed
   assign rwa_cc04h = rg2_q_cc04h && ov_cc04h && owait_cc04h;             // waits again
   assign plc_cc04h = mpl_cc04h || rpl_cc04h;
+
+  // The owed entry credits and the answer's valid, under one gate (TI-637:
+  // at the 3-bit fold the module's 2% no longer holds them). Every change
+  // needs one of these flops set: a credit comes only with gq_q, wn_q (its
+  // hit), d3p_q (a placed miss) or rg2_q (a placed retry); the count and
+  // er_q fall only while one is set; av_q rises only with oq_q or wn_q and
+  // falls only while it is set. The enable is from flops alone (CG-5).
+  logic [WQ+1:0] ow_nx_cc04h;
+  logic          er_nx_cc04h, av_nx_cc04h;
+  assign ow_nx_cc04h = e1l_cc04h ? owb_cc04h : owb_cc04h - (WQ+2)'(owb_cc04h != '0);
+  assign er_nx_cc04h = e1l_cc04h || owb_cc04h != '0;
+  assign av_nx_cc04h = oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mpr_cc04h && !dst_cc04h);
+  wire ow_en_cc04h = rst_r01h || |ow_q_cc04h || er_q_cc04h || gq_q_cc04h ||
+                     wn_q_cc04h || d3p_q_cc04h || rg2_q_cc04h ||
+                     oq_q_cc04h || av_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (ow_en_cc04h) begin
+      if (rst_r01h) begin
+        ow_q_cc04h <= '0;
+        er_q_cc04h <= 1'b0;
+        av_q_cc04h <= 1'b0;
+      end else begin
+        ow_q_cc04h <= ow_nx_cc04h;
+        er_q_cc04h <= er_nx_cc04h;
+        av_q_cc04h <= av_nx_cc04h;
+      end
+    end
+  end
+  // The gate's enable covers every change of its flops.
+  `CCV_ASSERT(bctl_ow_gated, ow_en_cc04h || (ow_nx_cc04h == ow_q_cc04h &&
+              er_nx_cc04h == er_q_cc04h && av_nx_cc04h == av_q_cc04h))
   logic [1:0] cz_cc04h;                // a new waiter's cause
   assign cz_cc04h = d3p_q_cc04h ? owhy_cc04h : 2'd3;
 

@@ -26,10 +26,10 @@
       "why": "From dcu_cap's lead and payload flops (the tab's row 'dcu_btag, dcu_bctl inputs from dcu_cap': the RF read address 15.7 with setup, the compare 22.6 from rdata)."
     },
     "hit_cc04h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 82, MA's Phase 2 slice 1, port NGD budgets)",
-      "date": "2026-11-22",
-      "why": "Straight from a flop (the tab's row for dcu_btag's outputs, 0)."
+      "required": 2.0,
+      "by": "MA (MA rev 269, on DI-77)",
+      "date": "2026-11-29",
+      "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so the hit is flopped by half of the ways and ORed after the flops (1.7 measured)."
     },
     "way_cc04h": {
       "required": 0.0,
@@ -38,16 +38,16 @@
       "why": "Straight from a flop (the tab's row for dcu_btag's outputs, 0)."
     },
     "st_cc04h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 82, MA's Phase 2 slice 1, port NGD budgets)",
-      "date": "2026-11-22",
-      "why": "Straight from a flop (the tab's row for dcu_btag's outputs, 0)."
+      "required": 3.5,
+      "by": "MA (MA rev 269, on DI-77)",
+      "date": "2026-11-29",
+      "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so each way's state is flopped and the hit way's selected after the flops by the kept one-hot way (3.3 measured)."
     },
     "dty_cc04h": {
-      "required": 0.0,
-      "by": "MA (DCU tab rev 82, MA's Phase 2 slice 1, port NGD budgets)",
-      "date": "2026-11-22",
-      "why": "Straight from a flop (the tab's row for dcu_btag's outputs, 0)."
+      "required": 3.5,
+      "by": "MA (MA rev 269, on DI-77)",
+      "date": "2026-11-29",
+      "why": "TI-628: the macro's scan mux (2.2 NGD) put the read data's compare and whole way-OR past 25, so each way's dirty is flopped and the hit way's selected after the flops by the kept one-hot way (3.3 measured)."
     },
     "xv_cc01h": {
       "arrival": 0.0,
