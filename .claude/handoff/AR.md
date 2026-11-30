@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 451, TI 644, OA 554, OI 467, IS 201,
-  RA 168, RI 106, CP 160, MA 290, DA 136, Conventions 20, MI 89, DI 116
+  RA 168, RI 106, CP 160, MA 291, DA 136, Conventions 20, MI 89, DI 116
   (full sweep read 11-29; TI 634-641 and RI 106 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -135,6 +135,11 @@ Credit rules (TI-49):
   merge everything (TI's tip once MI/DI are green and it carries
   miu_rec), regen, CCV_JOBS=2 full gate, push on PASS. Check-ins
   cancelled after TI-648. session-home --check matched (rc 0).
+- **MA-49 (MA rev 291, P1, owner AR): Daniel asks for complete pricing
+  of 8 B/cycle at latency 1,000 (pricing, not a ruling). OA and OI find
+  the cheapest OOE point, MI prices records 64/80, TI the credits. OWED
+  BY AR: one summary for Daniel, the 8 point beside A, B and D, with
+  totals in flops and RF KB, once their figures land. Recorded in PF-55.
 - **AR 446 .726005 (rev 451; MA, OI rung): MA rev 284.** Records (MA rev 285,
   superseding 284) at N 80/96/128: option 1 16.2k/19.4k/25.9k flops
   (recommended), option 2 +5.2k/+12.7k/+28.5k + 27.6/33.1/44.2 KB RF. Missing:

@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | sized (OA 543-550): N-b about 12-13 B/cycle; 16 needs D's names (OA 550); records 128 at about 26.2k flops (MA rev 290); Daniel to decide |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | sized (OA 543-550): N-b about 12-13 B/cycle; 16 needs D's names (OA 550); records 128 at about 26.2k flops (MA rev 290); 8 B/cycle being priced (MA-49); Daniel to decide |
 
 ## Entries
 
@@ -1909,6 +1909,25 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   on OI's pricing of rename and the free list at 512. RS_MIU is ruled out as
   the 128 bind (OI-264); OI runs 128 against 160 records at P512
   with N-b (OA 545).
+- **Re-scope question (MA-49, Daniel in MA's session, 2026-11-30;
+  a pricing request, not a ruling; 16 B/cycle stands until he rules):**
+  Daniel judges 16 B/cycle at latency 1,000 too costly for the first
+  build, until that latency is verified in a real system and a
+  workload needs the bandwidth. He asks for complete pricing of 8
+  B/cycle on the read class at latency 1,000. By Little's law that is
+  about 63 lines of 128 B in flight (16 needs 125). A reached 10.0 at
+  about 78 lines. Who prices what:
+  - OA and OI: the cheapest OOE point that reaches 8 on stream, w16 and
+    w32, below A (ROB, RS_MIU, RS_RCU and PHYS under 128 / 128 / 128 /
+    320), with and without N-b mode 2. Its cost in OOE flops and RF KB
+    over the built 192 names, S1 against 0.2%, and any NGD cap rises.
+  - MI: records 64 and 80 (option 1, about 13.0k and 16.2k flops, plus
+    about 0.3k with mode 2; MQ 40 and miu_pass unchanged), with the
+    memop credits needed.
+  - TI: those credits (40 bind at 5.12 B/cycle) and the interface rows
+    they imply. None is written before Daniel rules.
+  - AR: one summary for Daniel, the 8 B/cycle point beside A, B and D,
+    with totals in flops and RF KB.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
