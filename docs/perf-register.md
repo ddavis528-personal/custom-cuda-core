@@ -2140,3 +2140,14 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     miss and false hit split and the 100 / 150 / 250 arms, once OI fixes
     a bin reading no true miss at w16. An early MLC-miss notice (PF-39)
     is priced only if no threshold brings it within 0.2%.
+- **Demotion's S1 cost is the policy, not the trigger (OI-296; AR 460):**
+  S1 at MLC threshold 75 / 100 / 150 / 250 (concurrent) is +1.88 /
+  +1.47 / +1.48 / +1.33%, none within 0.2%, while w16 falls by up to
+  49% at 250. S1's 17-22 demotions are real MLC misses (orphan fills hit
+  3-4 at most), and on the streams every orphaned fill is a miss. So an
+  early MLC-miss notice (PF-39) would demote the same warps sooner, and
+  AR does not take it up. Evict demotes whether or not another warp wants
+  the slot; S1's kernels mostly have none waiting. OI runs swap mode
+  (demote only when a ready parked warp or a launch waits) on S1 and the
+  streams; if it holds the streams, the policy change goes to Daniel with
+  the targets.

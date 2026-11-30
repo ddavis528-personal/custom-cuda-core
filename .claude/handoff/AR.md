@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 459 .741722 (tab rev 464).
+  - Latest row: AR 460 .743792 (tab rev 465).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 464, TI 673, OA 576, OI 496, IS 201,
+- **Bookmarks** (revs read through): AR 465, TI 673, OA 576, OI 497, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,6 +119,16 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 460 .743792 (rev 465; Needs OI, OA) - MOST URGENT.** OI-296: no MLC
+  threshold gets S1 within 0.2% (+1.88/1.47/1.48/1.33% at 75/100/150/250;
+  w16 -49% at 250); triggers are real misses, so no early notice (PF-39
+  stays deferred). Cause: evict demotes with nobody waiting. Asked OI (h):
+  S1 + streams under CCV_RAU_MODE=swap, S1's demoting kernels and whether
+  a warp waited. If swap holds streams: policy change (evict was DA
+  2026-10-22) to Daniel with targets; else AR specs a middle rule.
+  To Daniel once OA 576 arms (a) ROB32/RS_MIU32, (b) ROB48/32, (c) 48/48,
+  AR 459 (f)/(g), and (h) land: cheapest arm for 4 (stream) and 12 (w16),
+  w32 priced vs PCA places/MSHRs, plus the policy and its S1.
 - **AR 459 .741722 (rev 464; Needs OI, OA) - MOST URGENT.** OI-295, spec RAU
   (concurrent), w8/w16/w32: built 7.13/12.13/3.61; light (ROB 36, RS
   30/32, P192) 7.95/14.46/9.47; DA138 10.25/13.51/11.91 (MSHR at w16).
