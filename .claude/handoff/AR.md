@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 456, TI 652, OA 565, OI 489, IS 201,
-  RA 168, RI 106, CP 160, MA 307, DA 138, Conventions 20, MI 102, DI 116
+  RA 168, RI 106, CP 160, MA 307, DA 138, Conventions 20, MI 102, DI 127
   (full sweep read 11-29; TI 634-641 and RI 106 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -146,7 +146,9 @@ Credit rules (TI-49):
   path; slice in DCU's 2%; MIU data only, never an enable; MA sets the
   boundary port's NGD budgets (14.5 > 12); CCV_DCU_NOTICE retired only
   with no other user. MA rev 306: budgets DCU out 10, MIU in 15 (sum 25,
-  MIU 14.5 fits). Waits on DI's price.
+  MIU 14.5 fits). DI-89: every kind can if the lead rides with rsp valid
+  (a cycle before the payload), no new cycle; earlier costs credit
+  throughput. MA rules.
 - **AR 449 .729219 (rev 454; TI, MA rung): TI-655.** ccv_common_err to N 64,
   one unit (four instances refused); CSR array/INJECT fields fixed 6 bits
   for every block; nothing fatal waits on the unit (ue stays DCU's flop);
