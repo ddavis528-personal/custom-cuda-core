@@ -45,10 +45,17 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 327, OA 566, AR 458, TI 676, DI 130, MI 117, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
-WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 281. Next MI row: MI-95.
+MA 335, OA 588, AR 458, TI 682, DI 130, MI 119, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 281. Next MI row: MI-97.
 
 ## Open work, most urgent first
+- mi-m55 (branch, worktree /home/user/mi-m55) at fbcd9c87: MA-55 model rules (880fe723) + MI-96
+  bounds (CCV_MIU_DISCARD_BOUND 14 local, kill quiesce 24,620 local; controls replay-late,
+  kill-hold-drain via CCV_MIU_BREAK). Merge into mi-dev and gate after 6bbfe0d0's gate. Switch the
+  local constants to params when TI lands them (MI-96). MI-95: OA 588 and MA 335 agree to (A); OI
+  fixes OOE's demotion rob_tag first, then MI builds the demotion-only ready (discard_whole bin).
+- MI-96 open: MA asked whether OI's bound takes RCU's address term for a memop whose address is
+  on its way at the discard (not in MIU's 14).
 - Gate in flight (mi-gate worktree, branch mi-dev): 6bbfe0d0 (miu_pass CG-3 fix under the strict
   take: pass_tb used from launches, pick enable by room, tq in the cv gate) on 8a0c2acd (MI-91, MA
   confirmed final rev 327) + f198f364. Job log /root/ccv-logs/job-gate-push-20261130-211844-8921.log.
