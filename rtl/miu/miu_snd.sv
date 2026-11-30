@@ -81,7 +81,8 @@ module miu_snd #(
   output logic [TW-1:0]      tn_cm02h,      //   and its tag
   input  logic               pk_cm01h,      // the pass picked
   input  logic [EW-1:0]      pe_cm01h,      //   this entry, if it names ix
-  // ---- the mark, to miu_rec: a cycle ahead, then the tag and lanes ---------
+  // ---- the mark, to miu_rec: a cycle ahead (only one with lanes beyond L),
+  //      then the tag and lanes
   output logic               mv_cm02h,
   output logic [TW-1:0]      mt_cm02h,
   output logic [NL-1:0]      ml_cm02h,
@@ -334,7 +335,24 @@ module miu_snd #(
 
   // ---- The mark out: pm, then {record, L} and its lanes for a cycle ---------
   // Held under pm and cleared the cycle after, so miu_rec ORs the entries'
-  // marks with no select.
+  // marks with no select. mv only for a mark that may hold a lane beyond L:
+  // L leads itself at its pick (the free sets each lane its own leader, and
+  // a lane led by another is unsent again only with that leader, the lower
+  // lane of its line), so a mark of L alone writes no leader. Which request
+  // the pick takes is known a cycle early (vn's if it moves into rq), and
+  // its lanes then are a subset of un and the failure's lanes, or of a
+  // write's (any).
+  logic [NL-1:0] me_cm02h;              // the lanes of the line the pick takes
+  logic [LW-1:0] mlp_cm02h;             //   and its L
+  logic          mul_cm01h;             // a lane beyond L may be marked
+  always_comb begin
+    me_cm02h  = mr_cm02h ? eqn_q_cm02h : eq_q_cm02h;
+    mlp_cm02h = mr_cm02h ? vln_q_cm02h : rl_q_cm02h;
+    mul_cm01h = 1'b0;
+    for (int l = 0; l < NL; l++)
+      mul_cm01h |= me_cm02h[l] && (un_q_cm02h[l] || fk_cm02h[l]) && mlp_cm02h != LW'(l);
+    mul_cm01h |= wr_en_cm01h || fr_q_cm02h;
+  end
   (* keep *) logic pmo_q_cm02h;
   logic [TW-1:0] mt_q_cm02h;
   logic [NL-1:0] ml_q_cm02h;
@@ -344,7 +362,7 @@ module miu_snd #(
       pmo_q_cm02h <= 1'b0;
       mo_q_cm02h  <= 1'b0;
     end else begin
-      pmo_q_cm02h <= pn_cm01h;
+      pmo_q_cm02h <= pn_cm01h && mul_cm01h;
       mo_q_cm02h  <= pm_q_cm02h;
     end
   end

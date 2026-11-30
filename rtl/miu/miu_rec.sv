@@ -24,7 +24,8 @@
 // this module's flop of the spend, never av); only av allocates it. The
 // record a load took goes out on ar, which its entry's tags carry.
 //
-// Leaders. A lane's leader starts as the lane itself, so a lane no pass has
+// Leaders. A lane's leader starts as the lane itself (set at the free, so
+// a record is ready when written), so a lane no pass has
 // marked never matches another lane's tag, and the record needs no sent bit
 // (MI's row on MA-53, (1)). An entry's pick marks its lanes (miu_snd's mv a
 // cycle ahead, then mt, {record, L}, and ml, its lanes): they take leader L.
@@ -350,25 +351,25 @@ module miu_rec #(
   end
 
   // ---- The records -------------------------------------------------------------
-  // Failed and back lanes: the leader is a named tag's L, not back. For a
-  // failure, a mark standing this cycle counts as written: its lanes take
-  // its L, whatever their leader reads.
+  // Failed and back lanes: the leader is a named tag's L, not back. Both
+  // read the written leaders only: a mark standing this cycle is not yet
+  // counted, so a failure of its L leaves its lanes sent, and they return
+  // with L's re-ask (L leads itself at its pick, so that re-ask carries
+  // them). The mark's lanes and tag meet the leaders only in their write.
   logic [NR*NL-1:0] fk_cm02h, bk_m_cm02h;
   always_comb
-    for (int r = 0; r < NR; r++)
+    for (int r = 0; r < NR; r++) begin
       for (int l = 0; l < NL; l++) begin
-        logic f, b, mn;
-        logic [LW-1:0] ldl;
-        mn = mq_q_cm02h[r] && mm_cm02h[l];
-        ldl = mn ? mll_cm02h : ld_q_cm02h[(r*NL + l)*LW +: LW];
+        logic f, b;
         f = 1'b0; b = 1'b0;
         for (int j = 0; j < NF; j++)
-          f |= fm_cm02h[r*NF + j] && ldl == ft_q_cm02h[j*TW +: LW];
+          f |= fm_cm02h[r*NF + j] && ld_q_cm02h[(r*NL + l)*LW +: LW] == ft_q_cm02h[j*TW +: LW];
         for (int j = 0; j < NB; j++)
           b |= bm_cm02h[r*NB + j] && ld_q_cm02h[(r*NL + l)*LW +: LW] == bt_q_cm02h[j*TW +: LW];
         fk_cm02h[r*NL + l]   = f && !bk_q_cm02h[r*NL + l];
         bk_m_cm02h[r*NL + l] = b && !bk_q_cm02h[r*NL + l];
       end
+    end
 
   // The storage a load writes in A2: its target's, from its slot's flops.
   for (genvar r = 0; r < NR; r++) begin : g_rec
@@ -395,16 +396,22 @@ module miu_rec #(
       end
     end
 
-    // The leaders: each lane its own at the write, L where a mark names it.
+    // The leaders: each lane its own from the free (and the reset), so a
+    // record is ready before any write targets it; L where a mark names it.
+    // An AND-OR under the record's one enable, so the lanes' holds stay in
+    // the record's gate (no per-lane enable from the mark's lanes).
     logic ld_en_cm02h;
-    assign ld_en_cm02h = wr_en_cm01h || mq_q_cm02h[r];
+    assign ld_en_cm02h = fr_q_cm02h[r] || mq_q_cm02h[r] || rst_r01h;
+    wire  lc_cm02h = fr_q_cm02h[r] || rst_r01h;   // back to each lane its own
     always_ff @(posedge miu_core_clk) begin
       if (ld_en_cm02h)
         for (int l = 0; l < NL; l++)
           ld_q_cm02h[(r*NL + l)*LW +: LW] <=
-              wr_en_cm01h       ? LW'(l) :
-              mm_cm02h[l]       ? mll_cm02h : ld_q_cm02h[(r*NL + l)*LW +: LW];
+              ({LW{lc_cm02h}} & LW'(l)) |
+              ({LW{!lc_cm02h && mm_cm02h[l]}} & mll_cm02h) |
+              ({LW{!lc_cm02h && !mm_cm02h[l]}} & ld_q_cm02h[(r*NL + l)*LW +: LW]);
     end
+
     // Back: a response, or the free (which clears it, ready for the next
     // record).
     logic bk_en_cm02h;
@@ -448,9 +455,11 @@ module miu_rec #(
   end
   assign fe_cm02h = fe_q_cm02h;
   logic [NE*NL-1:0] fl_q_cm03h;
+  // Each entry's lanes load with fe and clear the cycle after (the entry
+  // reads them only under its flop of fe), so the flops change when enabled.
   for (genvar e = 0; e < NE; e++) begin : g_fl
     logic fl_en_cm02h;
-    assign fl_en_cm02h = fe_q_cm02h[e];
+    assign fl_en_cm02h = fe_q_cm02h[e] || (|fl_q_cm03h[e*NL +: NL]) || rst_r01h;
     logic [NL-1:0] fd_cm02h;
     always_comb begin
       fd_cm02h = '0;
@@ -458,7 +467,7 @@ module miu_rec #(
         fd_cm02h |= {NL{eh_q_cm02h[r*NE + e] && al_q_cm02h[r]}} & fk_cm02h[r*NL +: NL];
     end
     always_ff @(posedge miu_core_clk) begin
-      if (fl_en_cm02h) fl_q_cm03h[e*NL +: NL] <= fd_cm02h;
+      if (fl_en_cm02h) fl_q_cm03h[e*NL +: NL] <= fe_q_cm02h[e] && !rst_r01h ? fd_cm02h : '0;
     end
   end
   assign fl_cm03h = fl_q_cm03h;
