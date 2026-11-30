@@ -45,33 +45,24 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 316, OA 565, AR 456, TI 656, DI 127, MI 110, IS 201, OI 490, CP 160, RA 168, RI 105, DA 138;
-MIU spec tab rev 280.
+MA 318, OA 566, AR 458, TI 666, DI 128, MI 113, IS 201, OI 492, CP 160, RA 177, RI 108, DA 138;
+MIU spec tab rev 280. Next MI row: MI-91.
 
 ## Open work, most urgent first
-NOW. Slice 2 RTL in worktree /home/user/mi-rsp (branch mi-rsp off 5c5ac633; generated dirs
-copied from mi-wt, never commit them). Ungated, tip 68fd67a8 on gate-scratch/MI:
-0013a7bb model later free; 14d34d1d miu_ids line per req_id; 65d1ffae miu_rsp two-level R1;
-fc4926d6 model reask_q_hw; 0d938df1 miu_rsp.ngd.json (MA rev 316); e499e074 model MA-54 free
-assertion (free-early) + MI-85 progress (reask-lose); c5b9848a/05cec987/67d47d70 MI-85 RTL
-(miu_ids pending bit per id, keep/launch reach pn a cycle late from own flops rkq/rki/xcq,
-offer loads only when quarter empty; miu_pass class ri; pass_tb cg scenarios offer 1%/2%);
-68fd67a8 miu_ids take as last select (did not fix tk 12.2: ABC merges it).
-Measured clean but NGD-3: miu_ids tk_cm06h 12.2 (>12), miu_pass xv_cm01h 17.7 (arrival 13).
-- MI-87 written (MI tab rev 110), MA rung: asks arrival 0.0 on miu_pass xv_cm01h (miu_ids xvo_q
-  out 0) and miu_ids tk_cm06h (miu_lead rv_cm06h out 0), and whether the per-offer 256 bound is
-  enough. On ruling: write both into the .ngd.json, by: MA, citing the rev.
-- Then merge mi-rsp into mi-dev (merge commit; never the copied generated dirs), gate-push.
-- miu_rec split (send state per MQ entry 40 with request stages; records proper + MA-51 payload
-  copy; failure ports 12 -> 8, record needs no sent). Free past A2 in RTL with miu_out.
-- MA-52 (A): TI-660 step 1 (gate-scratch/TI-leadreq f4bfca92) lands once DI drives it; then the
-  model reads lead_req_id, miu_rsp's id read at R1; ring TI for step 2.
-- MI-82: cmpl credit depth 4, zero-credit assertion in miu_out.
-- Slice 2 still open: promise in miu_late (MI-77), miu_rsp id-read route, MI-51 records 72 vs 80.
-- Keep CCV_MIU_FREE_AT_SEND until TI lands MA-54, then retire it (MA rev 314).
-- Next sweep: merge TI 7aea73b4, DI 72c239ad + new; tools/sweep-merge.sh.
-- Arms: P288 = scratchpad/params-p288.json (P255 cannot build). Throwaway worktrees only.
+- MI-90 (rev 113) answered RI-79 (miu_rec cold 1,986/1,966 MiB; TI's heavy-units entry 703ba79b
+  is the fix), OI-291, OI-290; notices sent to OI and RI.
+- MA-51 / MI-51: records 72 vs 80 at the final point (ROB 64, PHYS 255 with K4 padded to 256, top
+  row held, RS 80/80, N-b off, option B, MSHR 128) once OA 564's b39bd663 reaches a branch; quote
+  streamx2 as a range; answer OI-290, OA 566, MA rev 318.
+- MA-52 (A) / TI-661: the model reads only lead_req_id (DI-91 drives it now); ring TI for step 2.
+- Slice 2 remaining: re-ask A2 end (miu_lead/miu_a2 take miu_pass candidates); miu_rec split (send
+  state per MQ entry, failure ports 12 -> 8); free past A2 in miu_out with the MA-54 RTL assertion;
+  MI-82 cmpl credit depth 4; MI-77 miu_late promise.
+- Retire CCV_MIU_FREE_AT_SEND once TI lands MA-54 (TI-662/663 in TI's branch).
+- Next sweep: merge TI 8664d46a and anything new (tools/sweep-merge.sh).
+- Arms: P288 = scratchpad/params-p288.json. Throwaway worktrees only.
 - Later: miu_ext, miu_ecc, miu_out, ccv_miu top; miu_grp lines + lost flag; model AR 403/405/390, M0.
 
 ## Pushed
-- ccr-58815650-0ch1hh at 5c5ac633 (SCOPED PASS 11-30, miu_ids pass bit/tag); last full PASS d219a6c2.
+- ccr-58815650-0ch1hh at d2b74a41 (full PASS, daily sweep 11-30: slice 2 so far, MI-87 re-ask
+  with x_wait, hitq c06 gated, 7 branches merged).
