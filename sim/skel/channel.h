@@ -32,6 +32,16 @@
 //     lands, as the RTL does, or corLate() counts it -- the same promise as
 //     credit on receipt (Slot::cor, RA-41), whose credit is the boundary
 //     stage's flop of valid rather than the block's own.
+//   - a DECLARED CREDIT EXEMPTION (schema credit_exempt; AR 436, MA-40,
+//     TI-619) is the one message sent without a credit: a payload whose
+//     field equals the channel's declared value may launch with no credit
+//     left and spends none (Sender::exemptWhen, cycle(..., exempt)), and its
+//     receiver owes none for it (Receiver::exempt). The memop channel's
+//     atomic-write, which lands in its A1's kept queue entry, is the case.
+//     A credit-free send of any other payload is counted (badExempt), and a
+//     sender handed more credits than its depth is counted (overCredit):
+//     each a witness beside the checker bank's no_overrun and
+//     no_phantom_credit.
 //   - LEAD fields (schema lead_fields) are the exception to "the payload
 //     follows valid": that slice of the same register is written with valid.
 //     On the wire it carries the lead of the message whose valid is up, while
@@ -212,10 +222,33 @@ public:
 
   bool canSend() const { return credits_ != 0 && !s_.src().cur.stall; }
 
+  /// The channel's declared credit exemption (schema credit_exempt; AR 436,
+  /// TI-619): payload bits [lsb +: width] equal to `value`. Set once, when
+  /// the slot is built, from the channel's ChanDesc.
+  void exemptWhen(uint32_t lsb, uint32_t width, uint64_t value) {
+    has_exempt_ = true;
+    ex_lsb_ = lsb;
+    ex_width_ = width;
+    ex_value_ = value;
+  }
+  bool hasExemption() const { return has_exempt_; }
+  /// Whether `msg` is one the channel's exemption sends credit-free.
+  bool exempts(const Bits &msg) const {
+    return has_exempt_ && msg.get(ex_lsb_, ex_width_) == ex_value_;
+  }
+  /// A credit-exempt launch needs no credit, only no stall, and a channel
+  /// that declares an exemption.
+  bool canSendExempt() const { return has_exempt_ && !s_.src().cur.stall; }
+
   /// Call exactly once per cycle. If `launch` (and allowed), a message is
   /// launched: valid rises next cycle and `msg` lands the cycle after.
   /// Returns whether a message was launched.
-  bool cycle(bool launch, const Bits &msg, uint64_t tid = 0) {
+  /// `exempt`: launched under the channel's declared credit exemption, with
+  /// or without a credit left, spending none. On a channel that declares
+  /// none it does not launch; with a payload the exemption does not cover it
+  /// launches, credit-free all the same, and is counted (badExempt), so the
+  /// checker bank sees what such a sender does and judges it too.
+  bool cycle(bool launch, const Bits &msg, uint64_t tid = 0, bool exempt = false) {
     // The payload promised by the valid that is up THIS cycle goes on the
     // wire next cycle. Done before a new launch, which may be back to back.
     if (s_.src().cur.valid) {
@@ -223,7 +256,13 @@ public:
       s_.src().nxt.tid = promised_tid_;
       ++landed_;
     }
-    const bool go = launch && canSend();
+    const bool go = launch && (exempt ? canSendExempt() : canSend());
+    if (launch && exempt && !has_exempt_) ++bad_exempt_;
+    if (go && exempt) {
+      ++exempt_sent_;
+      if (!exempts(msg)) ++bad_exempt_;
+    }
+    const bool spend = go && !exempt;
     s_.src().nxt.valid = go;
     if (go) {
       promised_ = msg;
@@ -235,10 +274,10 @@ public:
     }
     // Same accounting as the RTL reference: a credit arriving this cycle is
     // not usable for a launch decided this cycle.
-    if (go && !s_.src().cur.credit)
+    if (spend && !s_.src().cur.credit)
       --credits_;
-    else if (!go && s_.src().cur.credit)
-      ++credits_;
+    else if (!spend && s_.src().cur.credit && ++credits_ > depth_)
+      ++over_credit_;   // a credit for a message that held none
     if (go)
       ++sent_;
     return go;
@@ -254,6 +293,14 @@ public:
   uint64_t sent() const { return sent_; }
   unsigned credits() const { return credits_; }
   unsigned depth() const { return depth_; }
+  /// Credit-free launches, under the declared exemption.
+  uint64_t exemptSent() const { return exempt_sent_; }
+  /// Credit-free launches the exemption does not cover, or on a channel
+  /// that declares none. Required 0.
+  uint64_t badExempt() const { return bad_exempt_; }
+  /// Credits that came back past the depth: returned for a message that
+  /// held none, an exempt one's or a second for one message. Required 0.
+  uint64_t overCredit() const { return over_credit_; }
 
 private:
   Slot &s_;
@@ -262,6 +309,10 @@ private:
   Bits promised_;
   uint64_t promised_tid_ = 0;
   uint64_t sent_ = 0, landed_ = 0;
+  bool has_exempt_ = false;
+  uint32_t ex_lsb_ = 0, ex_width_ = 0;
+  uint64_t ex_value_ = 0;
+  uint64_t exempt_sent_ = 0, bad_exempt_ = 0, over_credit_ = 0;
 };
 
 /// Consumer end.
@@ -394,6 +445,21 @@ public:
     if (s_.dst().nxt.credit) ++owed_;   // the wire's one bit is taken
     else s_.dst().nxt.credit = true;    // up next cycle, as pop() drives
   }
+  /// The message just taken (pop) holds no credit: the block's own reading
+  /// of the channel's declared credit exemption (schema credit_exempt; AR
+  /// 436, TI-619), never the sender's word, which the receiver cannot see.
+  /// Under CreditAt::Release nothing is owed for it, and release() for it
+  /// is an over-release. Under any other mode its credit has gone or is
+  /// going back on its own: counted (badExempt), required 0.
+  void exempt() {
+    if (!rel_credit_ || released_ == received_) { ++bad_exempt_; return; }
+    ++exempt_;
+    ++released_;                 // owed nothing: as if released, with no credit
+    if (!held_since_.empty()) held_since_.pop_back();   // pop() pushed it last
+  }
+  /// Messages taken as credit-exempt (exempt()).
+  uint64_t exempted() const { return exempt_; }
+  uint64_t badExempt() const { return bad_exempt_; }
   /// Credits a CreditAt::Release block owes still: popped and not released,
   /// plus released and not yet driven. A block's end-of-run quiesce.
   uint64_t unreleased() const { return received_ - released_ + owed_; }
@@ -434,6 +500,7 @@ private:
   bool land_credit_ = false; ///< CreditAt::Landing
   bool rel_credit_ = false;  ///< CreditAt::Release
   uint64_t owed_ = 0, released_ = 0, over_released_ = 0;
+  uint64_t exempt_ = 0, bad_exempt_ = 0;   ///< exempt(): taken credit-free, and misused
   uint64_t received_ = 0, overflows_ = 0, leaks_ = 0, cor_late_ = 0;
   unsigned hold_ = 0;        ///< holdNext armed: 1 a cycle late, 2 dropped
   bool release_ = false;     ///< hand held_ to the block this cycle

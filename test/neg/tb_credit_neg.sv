@@ -33,6 +33,7 @@ module tb;
 
   logic        clk = 1'b0, rst_n = 1'b0;
   logic        v = 1'b0, cr = 1'b0, st = 1'b0;
+  logic        ex = 1'b0;                   // ch_exempt_en: off but in the exempt cases
   logic [31:0] pl = '0;
   string       cname;
   int          c, last;
@@ -41,10 +42,20 @@ module tb;
   // case drives it unknown, so the mask changes no other case's result.
   // Bits 15 (a lead bit) and 14 are a field this slot does not carry
   // (ZERO_MASK, slot_fields): zero in every case but the absent ones.
+  // Bits 27:24 are a field whose value 3 is a declared credit exemption
+  // (credit_exempt; AR 436, TI-619), on only while ex is: the cases' default
+  // payload has 0 there, so it changes no other case's result.
+  // Bit 17 set requires bit 16 set, a declared payload rule (payload_rules;
+  // MA rev 268, TI-629: the hint's safe requires its no_hit): rule 0 of
+  // four, the rest unused. The default payload has both clear (c is small).
   ccv_common_chk_credit #(.PAYLOAD_W(32), .LEAD_MASK(32'h0000_80ff),
-                          .ZERO_MASK(32'h0000_c000)) u_chk (
+                          .ZERO_MASK(32'h0000_c000),
+                          .EXEMPT_MASK(32'h0f00_0000),
+                          .EXEMPT_VALUE(32'h0300_0000),
+                          .RULE_IF(64'hffff_ffff_ffff_0011),
+                          .RULE_THEN(64'hffff_ffff_ffff_0010)) u_chk (
     .clk(clk), .rst_n(rst_n), .ch_valid(v), .ch_payload(pl),
-    .ch_credit(cr), .ch_stall(st));
+    .ch_credit(cr), .ch_stall(st), .ch_exempt_en(ex));
 
   always #5 clk = ~clk;
 
@@ -68,6 +79,8 @@ module tb;
     else if (cname == "timeout_n1")     last = S + N + 2;
     else if (cname == "timeout_second") last = S + N + 3;
     else if (cname == "second_late")    last = S + N + 3;
+    else if (cname == "exempt_at_depth" || cname == "exempt_wrong" ||
+             cname == "exempt_off")     last = S + 2*D + 8;
     else                                last = S + 8;
 
     $display("NEG_BEGIN %s D=%0d N=%0d", cname, D, N);
@@ -184,6 +197,82 @@ module tb;
       else if (cname == "second_late") begin
         v  = (c == S || c == S + 1);
         cr = (c == S + N);
+      end
+
+      // CREDIT EXEMPTION (credit_exempt; AR 436, TI-619). D outstanding,
+      // then one more send whose payload is the exempt value: legal, and its
+      // credit is never owed. Then the D credits back, and nothing else.
+      else if (cname == "exempt_at_depth") begin
+        ex = 1'b1;
+        v  = (c >= S && c <= S + D);
+        if (c == S + D + 1) pl[27:24] = 4'd3;
+        cr = (c >= S + D + 4 && c < S + 2*D + 4);
+      end
+
+      // As above, the extra send not exempt (2, an atomic-read): a send with
+      // no credit left is legal only if exempt (control (i)).
+      else if (cname == "exempt_wrong") begin
+        ex = 1'b1;
+        v  = (c >= S && c <= S + D);
+        if (c == S + D + 1) pl[27:24] = 4'd2;
+        cr = (c >= S + D + 4 && c < S + 2*D + 4);
+      end
+
+      // As exempt_at_depth with the exemption off (ch_exempt_en low): the
+      // sender is taken to spend a credit on it, so it overruns.
+      else if (cname == "exempt_off") begin
+        v  = (c >= S && c <= S + D);
+        if (c == S + D + 1) pl[27:24] = 4'd3;
+        cr = (c >= S + D + 4 && c < S + 2*D + 4);
+      end
+
+      // One exempt send, alone, and a credit returned for it: a credit for
+      // a message that holds none (control (ii)).
+      else if (cname == "exempt_credit") begin
+        ex = 1'b1;
+        v  = (c == S);
+        if (c == S + 1) pl[27:24] = 4'd3;
+        cr = (c == S + 3);
+      end
+
+      // A message, then an exempt one, and two credits: the second is one
+      // over, the A3 credited as well as its A1 (controls (ii) and (iii)).
+      else if (cname == "exempt_double") begin
+        ex = 1'b1;
+        v  = (c == S || c == S + 1);
+        if (c == S + 2) pl[27:24] = 4'd3;
+        cr = (c == S + 3 || c == S + 4);
+      end
+
+      // The legal pair: a message, an exempt one, one credit. Quiet.
+      else if (cname == "exempt_one") begin
+        ex = 1'b1;
+        v  = (c == S || c == S + 1);
+        if (c == S + 2) pl[27:24] = 4'd3;
+        cr = (c == S + 4);
+      end
+
+      // PAYLOAD RULE (payload_rules; TI-629). One message whose payload has
+      // the if bit without the then bit ({no_hit=0, safe=1}), its credit back.
+      else if (cname == "rule_broken") begin
+        v  = (c == S);
+        if (c == S + 1) pl[17:16] = 2'b10;
+        cr = (c == S + 3);
+      end
+
+      // Both bits set, then the then bit alone: legal. Quiet.
+      else if (cname == "rule_kept") begin
+        v  = (c == S || c == S + 1);
+        if (c == S + 1) pl[17:16] = 2'b11;
+        if (c == S + 2) pl[17:16] = 2'b01;
+        cr = (c == S + 3 || c == S + 4);
+      end
+
+      // The if bit alone on the wire with no payload due: nothing to judge.
+      else if (cname == "rule_idle") begin
+        v  = (c == S + 2);
+        if (c == S + 1 || c == S + 2) pl[17:16] = 2'b10;
+        cr = (c == S + 5);
       end
 
       @(posedge clk);

@@ -169,7 +169,10 @@ def hard_reuse(block_types, links_path=None):
 def rtl_tops(root=ROOT):
     """Block types whose top, ccv_<type>, is RTL written by hand: a module of
     that name anywhere under rtl/ but the generated top (rtl/top/), whose
-    stubs and DPI shims are not RTL."""
+    stubs and DPI shims are not RTL. An interim top is not one either (OA
+    522, OI-249): a ccv_<type> whose ccv_<type>.tp.txt beside it lists a test
+    port is not the assembled block yet, so the hosts keep its stub or DPI
+    shell, and it counts here only once that list is empty."""
     out = set()
     pat = re.compile(r"^\s*module\s+ccv_([a-z][a-z0-9]*)\b", re.M)
     for d, _, fs in os.walk(os.path.join(root, "rtl")):
@@ -178,8 +181,20 @@ def rtl_tops(root=ROOT):
         for f in fs:
             if f.endswith(".sv"):
                 with open(os.path.join(d, f)) as fh:
-                    out.update(pat.findall(fh.read()))
+                    for t in pat.findall(fh.read()):
+                        if not interim_top(d, t):
+                            out.add(t)
     return out
+
+
+def interim_top(d, t):
+    """True when rtl/.../ccv_<t>.tp.txt beside its top lists a test port: any
+    line not blank and not a # comment."""
+    tp = os.path.join(d, "ccv_%s.tp.txt" % t)
+    if not os.path.isfile(tp):
+        return False
+    with open(tp) as fh:
+        return any(l.strip() and not l.lstrip().startswith("#") for l in fh)
 
 
 def no_flop(block_types, ends, links_path=None, root=ROOT):

@@ -19,6 +19,8 @@
 //   lost     one release withheld from the RTL: a credit lost
 //   phantom  one credit pulse into the RTL that the Sender never saw
 //   dbl      d0's credit read a cycle later: its flop doubled
+//   rawlead  s1's lead expected as lead_d whatever go (not zero with valid
+//            clear, AR 434 (2))
 #include "Vvl_cr_top.h"
 #include "channel.h"
 #include "verilated.h"
@@ -85,6 +87,8 @@ int main(int argc, char **argv) {
     if (control == "phantom" && !credit && t > 1000 && !phantom_done) { cr_rtl = true; phantom_done = true; }
     m->want = want; m->stall = stall; m->credit = cr_rtl; m->rel_n = rel_rtl;
     m->pv = b.dst().cur.valid;
+    const unsigned lead = unsigned(rng() & 0xf);
+    m->lead = lead;
     m->eval();
 
     const unsigned credits = txa.credits();
@@ -104,6 +108,8 @@ int main(int argc, char **argv) {
       {"credit from logic (d1)", m->cr_d1, a.dst().nxt.credit},
       {"credit flop (d0)", d0, a.dst().cur.credit},
       {"pulse credit (p0)", m->cr_p0, b.dst().cur.credit},
+      {"lead with valid (FLOPPED 1)", unsigned(m->lead_s1) == (control == "rawlead" || go ? lead : 0u),
+       true},
     };
     for (auto &c : cmp)
       if (c.rtl != c.model && bad++ < 3)
