@@ -38,7 +38,9 @@
 // --control wake checks the wake WL + 1 cycles before each valid;
 // --control stall2 shows the module each stall a cycle late, so two rows
 // follow it; --control credlate returns every demotion credit a cycle
-// later than channel.h's receiver, credlate2 two cycles later.
+// later than channel.h's receiver, credlate2 two cycles later;
+// --control interleave has PCA send the next restore's row between the
+// head restore's rows (RA-28 (b); WA-12 (17)).
 // Full rate (RA-160): one demotion, R idle, no stall, credits at channel.h's
 // default timing: its 17 rows go one a cycle. The sender is COMB (RA-163,
 // AR 429), full rate at CCV_CREDIT_DEPTH and at one less, the tight depth
@@ -140,7 +142,7 @@ struct Samp {   // one cycle's outputs
   std::array<uint32_t, kNP> gdat{};
 };
 
-enum class Ctl { none, rlie, cred, wake, stall2, credlate, credlate2 };
+enum class Ctl { none, rlie, cred, wake, stall2, credlate, credlate2, interleave };
 
 struct Cfg {
   double pnew = 0.3, psend = 0.6, pr = 0.5, pr2 = 0.6, prw = 0.6, pstall = 0.1, pkill = 0.004;
@@ -526,7 +528,17 @@ struct Bench {
       else break;
     }
     if (rst_now || pcaq.empty() || !pcred || !coin(cfg.psend)) return;
-    const int id = pcaq.front();
+    int id = pcaq.front();
+    // --control interleave: PCA breaks RA-28 (b), sending the next
+    // restore's row between the head restore's rows 1 and 15.
+    if (ctl == Ctl::interleave && pcaq.size() > 1) {
+      const Mig &h = migs[id];
+      const int id2 = pcaq[1];
+      const Mig &m2 = migs[id2];
+      if (h.pca_next >= 1 && h.pca_next < kNG && m2.pca_next < kNR &&
+          ready[id2] + cfg.pca_delay <= t && !(m2.map_first && m2.map_ok > t))
+        id = id2;
+    }
     Mig &m = migs[id];
     if (ready[id] + cfg.pca_delay > t || (m.map_first && m.map_ok > t)) return;
     dut->pv_cr00h = 1;
@@ -892,6 +904,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(cname, "stall2")) ctl = Ctl::stall2;
       else if (!std::strcmp(cname, "credlate")) ctl = Ctl::credlate;
       else if (!std::strcmp(cname, "credlate2")) ctl = Ctl::credlate2;
+      else if (!std::strcmp(cname, "interleave")) ctl = Ctl::interleave;
       else {
         std::fprintf(stderr, "mig: unknown control %s\n", cname);
         return 2;

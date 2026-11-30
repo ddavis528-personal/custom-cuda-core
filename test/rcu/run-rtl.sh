@@ -31,7 +31,9 @@
 #   rcu_mig:        test/rcu/mig_tb.cpp (M5 and random traffic with kills), and
 #                   its controls rlie (the R op's R2/RW use hidden), cred (a
 #                   credit fewer at the receiver), wake (the wake a cycle
-#                   early), each of which must fail
+#                   early), interleave (PCA sends the next restore's row
+#                   inside a restore, RA-28 (b): the RTL's mig_rs_warp
+#                   assertion), each of which must fail
 #   rcu_lanes:      test/rcu/lanes_tb.cpp, 4 copies (--full adds 32), SFU ops
 #                   through SW and done slot 4 included, and its controls
 #                   bypage (a forward's age one more), immpos (the immediate
@@ -153,10 +155,14 @@ grep -h "^mig M5\|^mig full rate" "$B/rcu_mig.log" 2>/dev/null | sed 's/^/    /'
 # there too; credlate is its control, credlate2 CCV_CREDIT_DEPTH's.
 bench rcu_mig_cd3 test/rcu/cg-build.sh rcu_mig_cd3 "$B/rcu_mig_cd3" -- "$B/rcu_mig_cd3/tb"
 grep -h "^mig M5\|^mig full rate" "$B/rcu_mig_cd3.log" 2>/dev/null | sed 's/^/    /'
-for uc in rcu_mig:rlie rcu_mig:cred rcu_mig:wake rcu_mig:stall2 rcu_mig:credlate2 rcu_mig_cd3:credlate; do
+for uc in rcu_mig:rlie rcu_mig:cred rcu_mig:wake rcu_mig:stall2 rcu_mig:credlate2 rcu_mig:interleave rcu_mig_cd3:credlate; do
   u=${uc%%:*} c=${uc#*:}
+  # interleave (RA-28 (b); WA-12 (17)) is caught by the RTL's own
+  # mig_rs_warp assertion, which stops the run before it reports.
+  want="control $c .* [1-9][0-9]* mismatches: FAIL$"
+  [ "$c" = interleave ] && want="Assertion failed in TOP\.rcu_mig\.mig_rs_warp"
   if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" >"$B/$u.$c.log" 2>&1 &&
-     grep -q "control $c .* [1-9][0-9]* mismatches: FAIL$" "$B/$u.$c.log"; then
+     grep -q "$want" "$B/$u.$c.log"; then
     say "$u control $c" "caught"
   else
     say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
