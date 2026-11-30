@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 327, DA 139, MI 116, DI 128, TI 668. (AR 466, OA 571.) (RA 177, OI 491.) Sweep 11-30: TI-663 (stub MA-54 assertion), MI-88 (MI-87 closed), DI-91 (lead_req_id step 1), OA 565 (streamx2/x4 15.1/15.8): no ask of MA. DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 329, DA 139, MI 116, WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), DI 128, TI 668. (AR 466, OA 571.) (RA 177, OI 491.) Sweep 11-30: TI-663 (stub MA-54 assertion), MI-88 (MI-87 closed), DI-91 (lead_req_id step 1), OA 565 (streamx2/x4 15.1/15.8): no ask of MA. DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -61,6 +61,7 @@ MA 327, DA 139, MI 116, DI 128, TI 668. (AR 466, OA 571.) (RA 177, OI 491.) Swee
     gate failed (TI-630); not landed. OI-260/OA 534: provisional 'safe' field
     on cmpl_hint going in via TI, from MA's spec.
   - Sweep 11-30: all 11 branches merged, full gate PASS on 3bbb593d, pushed; MA-47/48 closed (MA rev 323).
+  - WA-13/WA-16 answered (MA rev 328): WA = RAU+PCA architect. Rulings: ready only after demotion discard (branch==tail); orphan count 8b (MIU tab rev 285); kill ack = snapshot, WA's watchdog bounds it; empty SPM = limit<base. MA-55 (rev 329): schema text to TI, model fixes to MI. Waiting on AR: MLC port queue bound (23), TLB invalidate at ASID change and per-slot store-drain level placement (WA-16). Still to do: MIU tab 'An SPM address' wording (spm_base, per-CTA limit), CTA valid clear on kill; DCU tab: keeps answering after dirty UE. TI-680: stub option B exact-cycle check landed; MA-54 waits on MI's RTL check.
   - DA rev 139 (PF-55 FINAL, supersedes DA 137-138): separate targets ~4 B/cyc light warps, 12-16 large via RAU demotion (occmo3); light OOE ROB 36 (rob_tag 8b), RS 30/32, PHYS 192; PCA 31 places. Records 80 + option B stay; MI-51 72-vs-80 withdrawn. MIU tab rev 283 updated; rob_tag derived everywhere in MIU (~+120 flops). Next block is RAU (new architect).
   - MI-91/92/93 CLOSED (MA rev 327): pass gate !used && ge2 final, priced S1 +1 cycle, others 0; MIU tab rev 281 states it.
   - MA-50 (4) CLOSED: read bar 7.50 stream (OA 566 less 2%), tracked; fails from the later of models-default-past-M0 and OA 567's landing (OA 569/571, TI-668, MA rev 321). w16/w32 lines are OA/OI's to name (TI-667 (1)).
