@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 324, DA 138, MI 114, DI 128, TI 668. (AR 458, OA 571.) (RA 177, OI 491.) Sweep 11-30: TI-663 (stub MA-54 assertion), MI-88 (MI-87 closed), DI-91 (lead_req_id step 1), OA 565 (streamx2/x4 15.1/15.8): no ask of MA. DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 325, DA 138, MI 115, DI 128, TI 668. (AR 458, OA 571.) (RA 177, OI 491.) Sweep 11-30: TI-663 (stub MA-54 assertion), MI-88 (MI-87 closed), DI-91 (lead_req_id step 1), OA 565 (streamx2/x4 15.1/15.8): no ask of MA. DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -61,7 +61,7 @@ MA 324, DA 138, MI 114, DI 128, TI 668. (AR 458, OA 571.) (RA 177, OI 491.) Swee
     gate failed (TI-630); not landed. OI-260/OA 534: provisional 'safe' field
     on cmpl_hint going in via TI, from MA's spec.
   - Sweep 11-30: all 11 branches merged, full gate PASS on 3bbb593d, pushed; MA-47/48 closed (MA rev 323).
-  - MI-91 (MA rev 324): MI-52's take (bdc0c6cf, gate-scratch/MI). Departures a-d and budgets approved (cond.: NGD <= 25.00, the 25.04 no-hit too). (5) credit hole ruled: a pass taken at H-1 launches H+1, unseen by A1's gate at H -> miu_cred L+1 vs L. Fix (a) OR pass take into miu_lead used[b]; fallback (b) debit pass only after A2 win; directed control + count>=0 assertion. On MI's report: add the pass term to the MIU tab's gate paragraph.
+  - MI-91/92 (MA revs 324-325; MIU tab rev 281): MI-52's take, approved; a pass gates on !used && ge2 (my rev 324 (5) fix (a) was a cycle late; dropped). MI pushes 8a0c2acd. Owed by MI: price the pass hold vs rev 235's rule (>0.2% -> re-rule toward debit after A2 win).
   - MA-50 (4) CLOSED: read bar 7.50 stream (OA 566 less 2%), tracked; fails from the later of models-default-past-M0 and OA 567's landing (OA 569/571, TI-668, MA rev 321). w16/w32 lines are OA/OI's to name (TI-667 (1)). MI-51 records 72 vs 80 may run now; MA lowers CCV_MIU_MEMOPS_INFLIGHT by a TI row only if 72 holds within 0.2%.
   - (Old) Sweep merge 147a4e27 (382 commits) was LOCAL and UNPUSHED: its full gate
     failed only on check-cg's heavy-unit limit (miu_rec 2126 MiB > 2048, not
