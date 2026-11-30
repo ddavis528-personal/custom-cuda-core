@@ -36,6 +36,16 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+000. PUSHED 9e25ef6e (SPLIT SCOPED PASS 23/28): data SRAMs in dcu_bctl,
+   dcu_bdat, rdata budget 20.3 (launch 20.27; 20.2 failed NGD-8 once). Now
+   gating the 11-30 sweep (TI 8664d46a, 80102643, MI 58815650, IS 3868632d,
+   888218a3, OA 9eb50716, RH c22116ce, MA): split, cg half first. MI's merge
+   needed a scratch sweep-merge (scratchpad/sweep-merge-m.sh): HEAD's
+   miu_pass.sv blob was a merge result in MI's history, which blobs_of
+   (git log --raw, no merges) misses; told TI (DI-93). OI's ccr-57eff422
+   still held (DI-81, 02ac5c15 not on it). DI-92 answered OI-291 (TI
+   merged DI first in 8664d46a, settled). Bookmarks: MI 112, MA 317, AR
+   458, OA 565, TI 666, OI 492, DA 138, RA 177, RI 108; DI tab last DI-93.
 00. GATING (split, cg half first): HEAD 054ead64 = cc072e9f (dcu_btag array
    cg, ungated) + sweep of 6 branches (all but OI's ccr-57eff422; OI's fix
    02ac5c15 and TI's ti-r75 d61d617b still only on gate-scratch). cg half:
