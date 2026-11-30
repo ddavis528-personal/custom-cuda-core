@@ -65,7 +65,8 @@ public:
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
-                          "credit_at_record", "reask_after_free", "rec_alloc_2up"}) {
+                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "discard_whole",
+                          "orphan_kill", "spm_empty"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -298,6 +299,24 @@ private:
       for (auto it = atom_.begin(); it != atom_.end();)
         it = mask >> (it->second.warp & 31) & 1u ? atom_.erase(it) : std::next(it);
     killed_ |= mask;
+    // MA-55 (WA-13 (3)): a kill clears each killed warp's orphan count, with
+    // no ready, and an orphan's answer after it frees its id only.
+    // kill-keeps-orphans: the count and the wait stand, as before MA-55.
+    for (unsigned w = 0; w != 32; ++w) {
+      if (!(mask >> w & 1u)) continue;
+      kill_at_[w] = now_;
+      if (ctl("kill-keeps-orphans")) continue;
+      if (orphans_[w]) pbin("orphan_kill");
+      for (auto it = orphan_.begin(); it != orphan_.end();)
+        if (it->second == w) { kill_drop_.insert(it->first); it = orphan_.erase(it); }
+        else ++it;
+      for (auto it = spm_orphan_.begin(); it != spm_orphan_.end();)
+        if (it->second == w) { spm_kill_drop_.insert(it->first); it = spm_orphan_.erase(it); }
+        else ++it;
+      orphans_[w] = 0;
+      demo_wait_ &= ~(uint64_t(1) << w);
+      ready_pend_ &= ~(uint64_t(1) << w);
+    }
     // A killed warp's read still owed by DCU is taken as answered now, with
     // no data, and DCU's answer, if one comes, is dropped (kill_drop_):
     // each job, load, store or atomic, then ends on its own path (a
@@ -409,7 +428,18 @@ private:
   /// and a warp is reported ready to RAU when its count returns to zero.
   std::map<unsigned, unsigned> orphan_;
   std::map<unsigned, unsigned> orphans_;
-  std::deque<Q> to_rau_;
+  /// MA-55 (WA-13 (1)-(3), (14)): a ready answers a demotion's discard only
+  /// (branch == tail, the whole ROB). demo_wait_ marks a warp whose
+  /// demotion waits for its orphans; ready_pend_ a ready not yet sent, one
+  /// a warp at most, sent round robin from ready_rr_ on the credited channel.
+  uint64_t demo_wait_ = 0, ready_pend_ = 0;
+  unsigned ready_rr_ = 0;
+  /// A kill's orphans (MA-55): their answers free the id and nothing else.
+  std::set<unsigned> spm_kill_drop_;
+  /// MA-55 (WA-13 (7)): the cycle each CTA slot was last written by
+  /// ccv_rau_miu_cta, and each warp's last kill; a memop's slot must have
+  /// been written since its warp's last kill.
+  std::map<unsigned, uint64_t> cta_wr_, kill_at_;
   /// A slot an ordinary message may use: a credit, and one more than the
   /// hinted completions hold back.
   bool free(unsigned chan, unsigned slot) {
@@ -582,6 +612,7 @@ private:
       const unsigned cta = unsigned(get(m, c.rau_miu, "cta_slot"));
       ro_[cta] = {get(m, c.rau_miu, "const_base"), get(m, c.rau_miu, "const_limit")};
       spm_[cta] = {get(m, c.rau_miu, "spm_base"), get(m, c.rau_miu, "spm_limit")};
+      if (!ctl("cta-unwritten")) cta_wr_[cta] = now_;
       // And where its launch-slot windows come from; the old launch's go.
       Windows &t = win_[cta];
       t.block = get(m, c.rau_miu, "launch_block_addr");
@@ -626,6 +657,18 @@ private:
         {
           const unsigned w = unsigned(get(m.payload, c.ooe_miu, "warp_id"));
           const unsigned cs = unsigned(get(m.payload, c.ooe_miu, "cta_slot"));
+          // Its CTA slot was written since the warp's last kill (MA-55,
+          // WA-13 (7)): miu_cta lands before the CTA's first launch.
+          {
+            const auto wr = cta_wr_.find(cs);
+            const auto kl = kill_at_.find(w);
+            // A killed atomic's write step still lands after the kill, in its
+            // A1's entry (OA 436), so it is exempt: it is no new memop.
+            const bool a3 = get(m.payload, c.ooe_miu, "mem_op") == kMemAtomicWrite;
+            if (wr == cta_wr_.end() || (!a3 && kl != kill_at_.end() && wr->second <= kl->second))
+              k_.fail("miu: rob tag %u (warp %u) names CTA slot %u, unwritten since %s (MA-55)",
+                      rtag, w, cs, kl != kill_at_.end() ? "the warp's last kill" : "reset");
+          }
           if (k_.cta_slot_of.count(w) && cs != k_.cta_slot_of[w]) {
             k_.fail("miu: rob tag %u (warp %u) names CTA slot %u; RAU gave it %u", rtag, w, cs,
                     k_.cta_slot_of[w]);
@@ -782,7 +825,7 @@ private:
           const unsigned w = orph->second;
           orphan_.erase(orph);
           ids_.release(id);
-          if (--orphans_[w] == 0 && k_.brk != "early-ready") ready(w);
+          if (--orphans_[w] == 0) orphansHome(w);
           continue;
         }
         auto o = outstanding_.find(id);
@@ -823,12 +866,16 @@ private:
       while (has(c.spm_miu, s)) {
         Receiver::Msg m = take(c.spm_miu, s);
         const unsigned id = unsigned(get(m.payload, c.spm_miu, "req_id"));
+        if (spm_kill_drop_.erase(id)) {   // a killed warp's orphan: its id only (MA-55)
+          spm_ids_.release(id);
+          continue;
+        }
         auto orph = spm_orphan_.find(id);
         if (orph != spm_orphan_.end()) {
           const unsigned w = orph->second;
           spm_orphan_.erase(orph);
           spm_ids_.release(id);
-          if (--orphans_[w] == 0 && k_.brk != "early-ready") ready(w);
+          if (--orphans_[w] == 0) orphansHome(w);
           continue;
         }
         auto o = spm_out_.find(id);
@@ -992,7 +1039,7 @@ private:
     drain(to_rcu_, c.miu_rcu);
     drain(to_ooe_, c.miu_ooe);
     drain(to_dcu_, c.miu_dcu);
-    drain(to_rau_, c.miu_ready);
+    sendReady();
     if (!l0_.empty()) l0Refill();
     a1GateFlop();
     ids_.tick();
@@ -1080,8 +1127,19 @@ private:
       k_.hit("replay");
       it = jobs_.erase(it);
     }
+    // MA-55 (WA-13 (2)) answers only a demotion's discard, told by branch ==
+    // tail (the schema's encoding). OOE sends a demotion's range as (head - 1,
+    // tail], equal only when its ROB is full or empty (ooe_core squashAfter),
+    // so MIU cannot tell it from a mispredict's yet (MI-95): every discard is
+    // answered, as before, once the warp's orphans are home. discard_whole
+    // counts the discards that do carry branch == tail.
     // early-ready: reported at the discard, not when its orphans are home.
-    if (!orphans_[w] || k_.brk == "early-ready") ready(w);
+    if (branch == tail) pbin("discard_whole");
+    if (!orphans_[w] || k_.brk == "early-ready") {
+      if (!(ready_pend_ >> w & 1u)) ready(w);   // one ready answers both
+    } else {
+      demo_wait_ |= uint64_t(1) << w;
+    }
   }
 
   /// A memop not started, ended by a discard: its replay completion.
@@ -1296,9 +1354,32 @@ private:
 
   void ready(unsigned w) {
     if (k_.brk == "no-ready") return;
-    Bits r = msgOf(ch().miu_ready);
-    put(r, ch().miu_ready, "warp_id", w);
-    to_rau_.push_back({0, r, makeUid(IdClass::kNone, 0)});
+    // No ready is lost (MA-55): a demotion's ready is pending at most once,
+    // since RAU sends no second demotion before the first's restore.
+    if (ready_pend_ >> w & 1u)
+      k_.fail("miu: a ready for warp %u while its last is still pending: one is lost (MA-55)", w);
+    ready_pend_ |= uint64_t(1) << w;
+  }
+  /// One pending ready a cycle, round robin over the warps (MA-55).
+  void sendReady() {
+    const Ch &c = ch();
+    if (!ready_pend_ || !free(c.miu_ready, 0)) return;
+    for (unsigned i = 0; i != 64; ++i) {
+      const unsigned w = (ready_rr_ + i) & 63u;
+      if (!(ready_pend_ >> w & 1u)) continue;
+      Bits r = msgOf(c.miu_ready);
+      put(r, c.miu_ready, "warp_id", w);
+      send(c.miu_ready, 0, r, makeUid(IdClass::kNone, 0));
+      ready_pend_ &= ~(uint64_t(1) << w);
+      ready_rr_ = (w + 1) & 63u;
+      return;
+    }
+  }
+  /// A warp's orphan count fell to zero: its demotion, if one waits, is ready.
+  void orphansHome(unsigned w) {
+    if (!(demo_wait_ >> w & 1u)) return;
+    demo_wait_ &= ~(uint64_t(1) << w);
+    if (k_.brk != "early-ready") ready(w);
   }
 
   /// Committed stores first (they are older than anything still issuing),
@@ -1811,7 +1892,12 @@ private:
     uint32_t sbad = 0;
     if (j.spm) {
       const auto sp = spm_.find(cta);
-      const uint64_t size = sp == spm_.end() ? 0 : sp->second.second - sp->second.first + 1;
+      // Signed (MA-55, WA-13 (5)): limit < base is an empty region, size 0
+      // or less, and every access faults. empty-unsigned: the size wraps.
+      int64_t ssz = sp == spm_.end() ? 0 : int64_t(sp->second.second) - int64_t(sp->second.first) + 1;
+      if (sp != spm_.end() && ssz <= 0) pbin("spm_empty");
+      if (ctl("empty-unsigned") && sp != spm_.end()) ssz = int64_t(sp->second.second - sp->second.first + 1);
+      const uint64_t size = ssz > 0 ? uint64_t(ssz) : 0;
       for (unsigned l = 0; l != kLanes; ++l)
         if ((j.active >> l & 1u) && miu::sharedFault(j.addr[l], j.pxfer ? 4u : j.bytes, size)) {
           sbad |= 1u << l;
@@ -3244,7 +3330,7 @@ private:
   }
   bool busy() const override {
     return cred_pend_ent_ || cred_pend_std_ || !jobs_.empty() || !drops_.empty() || !late_faults_.empty() || !held_.empty() || !ecc_beats_.empty() || !order_.empty() || !stores_.empty() || !timed_.empty() ||
-           !hints_.empty() || !orphan_.empty() || !to_rau_.empty() || !ue_first_.empty() ||
+           !hints_.empty() || !orphan_.empty() || ready_pend_ != 0 || !ue_first_.empty() ||
            !rec_drop_.empty() || !addr_wait_.empty() ||
            !spm_out_.empty() || !spm_orphan_.empty() ||
            !committed_.empty() || !to_rcu_.empty() || !to_ooe_.empty() ||
