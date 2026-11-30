@@ -361,7 +361,7 @@ Sweep 11-20 (Friday): nothing for RA; TI-499 answered RA 157 (roster union on ti
 TI work). Merged 183cc441 (68), 3868632d (98), 58815650 (2), c22116ce (9), miu-dcu-spec (6), 5e4d6c70 (7, resolve).
 NOT merged: 80102643 (7 bases, ort timed out at 15 min). Pings: all 11 ponged ok (AR OA IS TI OI CP RI MA RH MI DI).
 Merge script: scratchpad sweep-merge.sh (fewest bases first; ort at 1 base, resolve at 2-6, skip over 6).
-Bookmarks: OA 557, RA 173, RI 106, TI 634, AR 447, DA 136, OI 469, Conventions 20, CP 160, IS 201, MA 292, MI 90, DI 116.
+Bookmarks: OA 559, RA 174, RI 106, TI 634, AR 447, DA 136, OI 469, Conventions 20, CP 160, IS 201, MA 292, MI 90, DI 116.
 RA 158 (11-23): OA 469 / AR 406 (3) misrouted RAU's pc_kept to RA; RAU is TI's stub. OA 472, AR 407-408, TI-526 agree;
 closed. Sweep 11-23: nothing for RA. Watch AR 410 / TI-531: CCV_P_TIMEOUT_MEMOP derived, slow memory regions end at
 1 MiB, perf-register cycles move above 0xC0000 (AR re-baselines). Merged 183cc441 (173, carried OI's 57eff422),
@@ -396,6 +396,7 @@ Sweep 11-29 gate: first full gate OOM-killed in check-cg (python3 5.6 GB, 4 jobs
 RA 171 (re OA 555, MA-49 8 B/cycle pricing; ESTIMATE): RF P224 28 KiB (+4 KiB, +33k flops, 8-bit names), P256 32 KiB (+8 KiB, +66k flops, 9-bit names: clog2(PHYS+1)); read-out ~11.2/11.4 vs 11 (fix as RA 166); slices ~1.65/1.9 GiB, still heavy; mode 2 (N-b) no RCU change. Notified OA.
 RA 172 (re OA 556; OA prefers P224, 8-bit names): read-out 11.2 fixed by restructure, not budget: copy row-select flops (~320 flops), halves fanout, ~10.7 at P224 (~10.9 P256). RI implements with the resize; if check-ngd still >11, RA reopens as a budget move. Nothing to DA.
 RA 173 (re OA 557: 8 B/cycle point landed at P288, P224/256 name-bound): RF 36 KiB, +98,304 flops (+12 KiB), 9-bit names, slices ~2.15 GiB. Read-out: 288>256 adds a mux level; 256+32 split + 4 select copies ~11.3; last ~0.3 needs a 1-NGD budget move (RF out 11->12, readers give 1) or a rise to DA with the pricing.
+RA 174 (re OA 559): the P288 move is RCU-internal: rcu_bank_slice rd_cr03h (req 11) -> readers rcu_lanes rd_cr03h, rcu_mem rd_cr03h, rcu_r rd2_cr03h (arrival 11). Unit worst in-flop: mem 5.9, lanes 13.2, r 19.8 (not per port). Asked RI for verbose per-port; if both <=13, RA moves req/arrival to 12 with the resize; else restructure the reader. Not OOE, not DA. Waiting on RI.
 commit-tree does not sign by itself: always pass -S (the stop hook flags unsigned commits).
 RA 164 (re OI-234, gtw32 hang): RAU place deadlock at 32/32 (4 slots + 28 places): RAU takes a PCA place at
 drained (kernel.cpp:6093), never reserves at demote; swap A->B cycles. rcu_map timeout = consequence (OI to confirm
