@@ -29,7 +29,11 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
          row-no-hold retire-unresolved no-ret-hold no-idle-r split-r-class pq-no-dep keep-released-uops no-call-link cas-no-pd no-cogrant reconv-issues \
          mcred-sectioned mcred-unsectioned ignore-nohit ignore-nohit-base5 \
          nohit-wake-1 nohit-wake-1-base5 free-held-kept kill-free-kept send-free-late bar-pend-overwrite \
-         walk-take-held no-straggler-walk straggler-early-credit mlc-split-all-miss pc-kept-lost row-early cru-fault-stale a3-credit-hang; do
+         walk-take-held no-straggler-walk straggler-early-credit mlc-split-all-miss pc-kept-lost row-early cru-fault-stale a3-credit-hang \
+         lra-no-trigger retire-before-safe safe-then-replay \
+         late-no-reserve late-nonhead late-uncapped late-reserve-seen late-room-no-floor late-unfilled-now \
+         late-zero-old late-nonhead-zold optb-unmarked optb-mem late-narrow-old late-masked \
+         late-fill-cap late-ret-cap late-steal late-issue-overdraw; do
   if grep -q "^  control $c  *caught$" "$log"; then
     say "control $c" "caught"
   else
@@ -37,7 +41,7 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
   fi
 done
 n=$(grep -c "^  control " "$log")
-if [ "$n" != 69 ]; then
-  say "control count" "$n, want 69 (add a new one to this list)"; fail=1
+if [ "$n" != 88 ]; then
+  say "control count" "$n, want 88 (add a new one to this list)"; fail=1
 fi
 exit $fail
