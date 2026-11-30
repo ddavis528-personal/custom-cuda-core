@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y tab=CCV_RAU_Architecture rev=14 exported=2026-11-30 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV RAU Architecture*, tab *CCV RAU Architecture*, at revision 14 on 2026-11-30 ([live doc](https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y tab=CCV_RAU_Architecture rev=19 exported=2026-11-30 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV RAU Architecture*, tab *CCV RAU Architecture*, at revision 19 on 2026-11-30 ([live doc](https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # CCV RAU Architecture
 
@@ -46,7 +46,7 @@ The partition (Stage 2) split control from storage, and the reasons still hold:
 4. **Verification.** RAU's correctness is deadlock freedom and conservation of slots and places, which is a formal job and wants a small state space with no data arrays. PCA's is data integrity and row order, checked by SECDED and simulation.
 5. **One ack that sees both halves.** PCA receives RCU's rows and FET's divergence state, so it alone can say a migration has landed (A-3). RAU then needs no knowledge of rows or credits.
 
-The cost of the split is two narrow channels (`ccv_rau_pca_mig`, 15 wires, and `ccv_pca_rau_mig_done`, 10) and one hop on each migration's command and done, small against a 17-cycle transfer. **AR's recommendation: keep them separate blocks with one architect.** WA owns both specs; whether one implementation session builds both models is WA's call with Daniel.
+The cost of the split is two narrow channels (`ccv_rau_pca_mig`, 15 wires, and `ccv_pca_rau_mig_done`, 10) and one hop on each migration's command and done, small against a 17-cycle transfer. **Decided (DA rev 140): separate blocks with one architect.** WA owns both specs; each block has its own implementation owner, as MIU and DCU do: WI builds the RAU and PI the PCA, each from a handoff WA writes.
 
 ## Interfaces
 
@@ -263,8 +263,8 @@ Numbered so WA can cite them; each says where its answer goes. The first five ga
 | 8 | **PCA's one migration at a time.** Does it bind at w32 with 3 spares, or do the 128 MSHRs bind first? | WA; an OI or RH run |
 | 9 | **The identity table.** Keep 37 bits a warp, or read `ctaid` from the CTA table and keep 5 | WA |
 | 10 | **Restore order.** Oldest ready, or a priority for barrier-ready warps and the CTAs nearest exit | WA; a model sweep |
-| 11 | **The PCA spec.** AR recommends WA owns it with RAU's | Daniel |
-| 12 | **Who builds it.** An implementation session (WI, proposed), model first, with PCA's model in the same session or not | Daniel, on WA's advice |
+| 11 | **The PCA spec.** Answered (DA rev 140): WA owns it with RAU's | Daniel |
+| 12 | **Who builds it.** Answered in part (DA rev 140): two implementation sessions, WI for the RAU and PI for the PCA, each model first from WA's handoff; when each starts is Daniel's, on WA's advice | Daniel, on WA's advice |
 
 ## Plan skeleton
 
@@ -272,7 +272,7 @@ The order RCU and MIU followed, for WA to fill and own. No phase carries a date 
 
 1. **Questions first.** WA reads this doc, the RAU and PCA tabs and the stubs, then raises its questions as WA rows. Questions 1 to 5 of section 11 gate the model.
 2. **The spec at model depth.** WA rewrites the RAU tab (and PCA's) from this doc: structures with sizes and tiers, every event the model must show, the timing of each flow, and the formal properties. The stale parts of the RAU tab go in the same pass.
-3. **The implementation handoff.** WA writes `docs/rau-impl.md` for the implementation session, as RA wrote `docs/rcu-impl.md`, with its exit table.
+3. **The implementation handoff.** WA writes `docs/rau-impl.md` for WI and docs/pca-impl.md for PI (DA rev 140: separate implementation owners), as RA wrote `docs/rcu-impl.md`, with its exit table.
 4. **M0, the model.** The model is the RAU in both hosts, every kernel and negative control passing, with the stub kept behind `CCV_RAU_IMPL=stub`. Kernels that exercise launch, exit races, kill during migration and barriers wider than tier 1 come with it.
 5. **PF-55 again, on the model.** OI or RH reruns the 4-warp stream, w8, w16 and w32 and S1 with the model in place of the stub. The decided targets (DA rev 139) must hold.
 6. **M1 onward, the RTL.** WA defines them: units, clock gating and NGD met, formal properties proven, the SV-hosted run matching the model.

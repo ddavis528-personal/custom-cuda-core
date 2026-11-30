@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 472, TI 673, OA 584, OI 504, IS 201,
-  RA 182, RI 108, CP 160, MA 326, DA 139, Conventions 21, MI 112, DI 128,
+  RA 182, RI 108, CP 160, MA 326, DA 140, Conventions 23, MI 112, DI 128,
   WA 1 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -139,7 +139,12 @@ Credit rules (TI-49):
   updated; check-kernel bar: 4-warp stream at 4.00). TI-677: all of AR 467
   (1)-(5), CLAUDE.md WA line included, on gate-scratch/TI-pf55 b9710979,
   landing in one gate with OI's memops_out (TI-675). OA 584: WA sweeps at
-  minute 47. No AR answer owed; watch the TI-pf55 gate land. Recommended to Daniel: WA owns
+  minute 47. No AR answer owed; watch the TI-pf55 gate land.
+- **DA rev 140 (row .144208), 11-30:** RAU and PCA stay separate blocks,
+  one architect (WA owns both specs), separate implementation owners: WI
+  (RAU), PI (PCA, reserved in Conventions). Propagated: Conventions rows,
+  WA tab intro, arch doc rev 19 (questions 11/12 answered), snapshot,
+  docs/rau-arch.md, WA.md, roster title. No notice needed. Recommended to Daniel: WA owns
   PCA too (his call, doc question 11); until then PCA tab stays AR's. When
   WA starts, the RAU tab passes to WA (owner line), AR stops editing it.
 - **AR 466 .751749 (rev 471; Needs OI, OA; notices sent) - done by DA 139.**

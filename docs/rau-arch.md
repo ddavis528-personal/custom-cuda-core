@@ -22,8 +22,10 @@ are the MIU's and RCU's equivalents and show how MA and RA used theirs.
 ## 1. Who WA is, and what it owns
 
 **WA, RAU architecture.** WA mints `WA-n` in its own register tab, which
-AR made empty (node `c7e32865-f040`). The prefix is AR's proposal; Daniel
-may rename it, and `WI` is reserved for the implementation. WA owns:
+AR made empty (node `c7e32865-f040`). WA owns the RAU and the PCA, two
+blocks with one architect (DA tab rev 140). Their implementations have
+separate owners, as the MIU and DCU do: `WI` (RAU) and `PI` (PCA) are
+reserved for them. For the RAU, WA owns:
 
 - the RAU's block architecture: admission and CTA launch, the warp-context
   and CTA tables, the scratchpad and barrier allocation it asks SYU and SPM
@@ -36,16 +38,14 @@ may rename it, and `WI` is reserved for the implementation. WA owns:
 - the RAU's side of every channel contract (14 channels; the doc's
   section 3).
 
-**The PCA.** AR recommends WA owns the PCA's architecture and spec too (the
-doc's "Why RAU and PCA are separate blocks", and open question 11). They
-stay two blocks: PCA's two migration channels are 1,038 and 1,060 wires
+**The PCA** is WA's too: its architecture, its spec (the PCA tab) and its
+side of every contract (DA tab rev 140; the doc's "Why RAU and PCA are
+separate blocks"). They stay two blocks: PCA's two migration channels are 1,038 and 1,060 wires
 against RAU's widest at 281, PCA sits beside RCU and FET while RAU sits
 central with the kill star, PCA is SRAM under the MACRO rules while RAU is
 flops under CG and NGD, and their proofs differ (data integrity against
 deadlock freedom). But every PCA contract is set by RAU's policy (places,
-one migration at a time, restore order), so one architect should hold both.
-Until Daniel rules, the PCA tab stays AR's and AR edits it only on WA's
-rows.
+one migration at a time, restore order), so one architect holds both.
 
 The other owners:
 
@@ -71,10 +71,11 @@ The other owners:
   owns. His bar for an S1 performance trade is in the DA tab, revs 114
   and 115: read it there before you take one.
 
-**Who builds the RAU is not decided** (open question 12): an implementation
-session, WI, model first, as RI did for RCU. WA writes its handoff,
-docs/rau-impl.md, when the spec is at model depth, and makes its tab and
-roster entry, as MA did for MI and DI.
+**Two implementation sessions build them** (DA tab rev 140): WI the RAU
+and PI the PCA, each model first, as RI did for RCU. WA writes each
+handoff, docs/rau-impl.md and docs/pca-impl.md, when that block's spec is
+at model depth, and makes each one's tab and roster entry, as MA did for
+MI and DI. When each starts is Daniel's, on WA's advice.
 
 ## 2. Sources of truth, in order of authority
 
@@ -150,8 +151,8 @@ onward for RTL. No phase carries a date (Daniel, 2026-11-16).
 Raise each as a row in your tab with its answerer in Needs, and notify them
 (the register skill, section 2).
 
-- **To DA:** the PCA's ownership (question 11) and who builds the RAU
-  (question 12), each with your advice.
+- **To DA:** when WI and PI start (question 12), with your advice;
+  question 11 is answered (DA tab rev 140).
 - **To AR:** Q-50's CRU side, floorplan neighbours (Q-42), anything that
   moves a top-level parameter or a PF-55 figure.
 - **To OA/OI:** the trigger's timing and the fallback trigger (question 7);
@@ -191,8 +192,8 @@ Raise each as a row in your tab with its answerer in Needs, and notify them
 ## 8. The doc's and the spec's ownership line
 
 CCV RAU Architecture is WA's from your first edit; rewrite, split or
-replace it. When you take the RAU tab, open it with an owner line naming
-WA, as the MIU tab names MA; from then AR stops editing it and sends any
+replace it. When you take the RAU and PCA tabs, open each with an owner
+line naming WA, as the MIU and DCU tabs name MA; from then AR stops editing it and sends any
 cross-block text it needs as a row in AR's tab with WA in Needs.
 Refresh `docs/design-snapshots/rau-arch.md` whenever the doc changes
 (`docs/design-snapshots/README.md`); a redrawn diagram is transcribed into

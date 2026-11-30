@@ -10,8 +10,9 @@ it to a few kB.
   (https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y), which is WA's.
 - WA writes only its own register tab (node c7e32865-f040) and mints WA-n.
   Interface and parameter changes are rows with TI in Needs.
-- The PCA's ownership is Daniel's call (open question 11); until then the
-  PCA tab stays AR's.
+- WA owns the PCA too (DA tab rev 140): both spec tabs pass from AR.
+  Implementation has two owners, WI (RAU) and PI (PCA), each with a handoff
+  WA writes.
 
 ## First hour (docs/rau-arch.md, section 7)
 - Session id into docs/register/roster.json, entry WA, own commit.
@@ -25,4 +26,4 @@ it to a few kB.
 ## Open work, most urgent first
 1. Questions 1 to 5 of the doc's section 11 (they gate the model).
 2. The RAU tab (rev 72) at model depth, reconciled with the doc.
-3. docs/rau-impl.md for the implementation session (WI, proposed).
+3. docs/rau-impl.md for WI and docs/pca-impl.md for PI.
