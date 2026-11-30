@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 449 .729219 (tab rev 454).
+  - Latest row: AR 450 .730394 (tab rev 455).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 454, TI 652, OA 564, OI 489, IS 201,
-  RA 168, RI 106, CP 160, MA 303, DA 138, Conventions 20, MI 89, DI 116
+- **Bookmarks** (revs read through): AR 455, TI 652, OA 564, OI 489, IS 201,
+  RA 168, RI 106, CP 160, MA 305, DA 138, Conventions 20, MI 100, DI 116
   (full sweep read 11-29; TI 634-641 and RI 106 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -135,6 +135,11 @@ Credit rules (TI-49):
   merge everything (TI's tip once MI/DI are green and it carries
   miu_rec), regen, CCV_JOBS=2 full gate, push on PASS. Check-ins
   cancelled after TI-648. session-home --check matched (rc 0).
+- **AR 450 .730394 (rev 455; MA, DI rung): MA-52.** Agreed lead_req_id on
+  ccv_dcu_miu_rsp (+0.95% S1 vs (c)), conditions: DCU from flops, no input
+  path; slice in DCU's 2%; MIU data only, never an enable; MA sets the
+  boundary port's NGD budgets (14.5 > 12); CCV_DCU_NOTICE retired only
+  with no other user. Waits on DI's price.
 - **AR 449 .729219 (rev 454; TI, MA rung): TI-655.** ccv_common_err to N 64,
   one unit (four instances refused); CSR array/INJECT fields fixed 6 bits
   for every block; nothing fatal waits on the unit (ue stays DCU's flop);
