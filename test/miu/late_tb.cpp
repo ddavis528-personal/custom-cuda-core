@@ -15,12 +15,16 @@
 // and the issue mask from the entry's echo) a cycle after that, only under
 // the valid. The pick waits for its lead: a done record not freed, as of
 // the cycle before. The floor: a completion's valid is at least 4 cycles
-// after its record's last data (5 with no other record done).
+// after its record's last data (5 with no other record done), and past its
+// memop's contract cycle (allocation + 5; its first data goes 10 cycles
+// after the allocation at the earliest): MI-81 (1), the due stamp's place.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle no pass; medium a pass on about a third of the
 // cycles; high a pass nearly every cycle.
 // --control nobusy models no hold for a first pass's completion;
-// --control nomlc drops mlc_miss; --control nocredit ignores cr.
+// --control nomlc drops mlc_miss; --control nocredit ignores cr;
+// --control early raises miu_rec's dn a cycle early (a record completing
+// before the data floor), which the floor check must catch.
 // Each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_late.h"
@@ -104,7 +108,14 @@ struct Rec {
   uint64_t last = 0;      // its last data
   bool sent = false;      // the model's: completed, dn not yet low
   uint64_t free_at = 0;   // may be allocated again from here
+  uint64_t due = 0;       // its memop's contract cycle (the completion's)
+  uint64_t first = 0;     // its first data may go from here
 };
+// A record is allocated at A2 (H+3, the drop at 08); its memop's contract
+// completion is at 13, 5 cycles on; its first pass is picked the cycle after
+// at the earliest and its data goes at R1 + 1 (H-1 pick, launch at H+1, R1 at
+// H+7): 10 cycles after the allocation.
+constexpr uint64_t kDue = 5, kFirst = 10;
 
 struct Want {
   unsigned cv = 0, fr = 0;
@@ -152,6 +163,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
         x.al = true;
         x.e = below(kNE);
         x.owed = 1 + below(6);
+        x.due = c + kDue;
+        x.first = c + kFirst;
       }
     }
     // ---- backs: bv at c, tag and mlc at c+1 ------------------------------
@@ -160,7 +173,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if (below(rate * 2)) continue;
       std::vector<unsigned> c_r;
       for (unsigned r = 0; r < kNR; ++r)
-        if (rec[r].al && rec[r].owed) c_r.push_back(r);
+        if (rec[r].al && rec[r].owed && c >= rec[r].first) c_r.push_back(r);
       if (c_r.empty()) break;
       const unsigned r = c_r[below(unsigned(c_r.size()))];
       Rec &x = rec[r];
@@ -168,7 +181,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       x.ml |= ml;
       if (--x.owed == 0) {
         x.last = c;
-        x.dn_at = c + 3;
+        x.dn_at = c + (ctl == "early" ? 2 : 3);
       }
       bv |= 1u << j;
       bnext[c + 1].push_back({j, (r << kLW | below(1u << kLW)) | ml << 8});
@@ -270,10 +283,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
             p.e[s] = rec[r].e;
             p.ml[s] = ctl == "nomlc" ? 0 : rec[r].ml;
             if (rec[r].ml) ++cov_ml;
-            if (c + 1 < rec[r].last + 4) {
+            // The floors (MI-81 (1)): after the record's last data, and past
+            // its memop's contract cycle.
+            if (c + 1 < rec[r].last + 4 || c + 1 <= rec[r].due) {
               ++b.fails;
-              std::fprintf(stderr, "late: record %u completes at %llu, its data at %llu\n", r,
-                           (unsigned long long)(c + 1), (unsigned long long)rec[r].last);
+              std::fprintf(stderr, "late: record %u completes at %llu, its data at %llu, due %llu\n", r,
+                           (unsigned long long)(c + 1), (unsigned long long)rec[r].last,
+                           (unsigned long long)rec[r].due);
             }
             break;
           }
@@ -355,7 +371,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "nobusy" && ctl != "nomlc" && ctl != "nocredit") {
+      if (ctl != "nobusy" && ctl != "nomlc" && ctl != "nocredit" && ctl != "early") {
         std::fprintf(stderr, "late: unknown control %s\n", ctl.c_str());
         return 2;
       }

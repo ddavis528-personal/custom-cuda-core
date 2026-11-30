@@ -27,7 +27,7 @@
 #     lowest done record, after a first pass's completion and with 2
 #     credits; mlc_miss over its passes, the echo by entry); controls
 #     nobusy (no hold for a first pass), nomlc (mlc_miss dropped) and
-#     nocredit (cr ignored),
+#     nocredit (cr ignored) and early (dn a cycle early: the floor check),
 #   miu_hitq: test/miu/hitq_tb.cpp, the hit delay line (lookup slot to MQ
 #     entry and address slot, or a pass's entry and {pass, tag}, H+1 to R1);
 #     controls nodrop (A2's drop ignored), early (R1 a cycle early) and
@@ -142,6 +142,7 @@ bench miu_late test/miu/cg-build.sh miu_late "$B/miu_late" -- "$B/miu_late/tb"
 control miu_late nobusy
 control miu_late nomlc
 control miu_late nocredit
+control miu_late early
 bench miu_pass test/miu/cg-build.sh miu_pass "$B/miu_pass" -- "$B/miu_pass/tb"
 control miu_pass young
 control miu_pass order
