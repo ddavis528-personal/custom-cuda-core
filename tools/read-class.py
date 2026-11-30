@@ -4,9 +4,9 @@ a gate failure.
 
 Reads one skeleton log (a streaming kernel at CCV_TB_LATENCY=1000, default
 jitter) and prints one READ-CLASS line: the sustained read bandwidth after
-warm-up, B/cycle, against the target of 7.68 (60 lines in flight at 1000
-cycles; DA rev 137, PF-55: PHYS 256 reaches 7.68 to 7.75 on one-line streams,
-and 16 is no longer the target); each read-path queue's peak against its cap; and
+warm-up, B/cycle, against the target of 7.66 (DA rev 137/138, PF-55: 16 is
+no longer the target; OA 566 sets 7.66 on stream, OI-290's model figure at
+the ruled sizes, PHYS 255, ROB 64, RS 80/80); each read-path queue's peak against its cap; and
 the longest hold against CCV_P_TIMEOUT_MEM. Missing the target is reported,
 never failed.
 
@@ -23,7 +23,7 @@ import re
 import sys
 
 LINE = 128
-TARGET = 7.68
+TARGET = 7.66
 
 
 def main(argv):
