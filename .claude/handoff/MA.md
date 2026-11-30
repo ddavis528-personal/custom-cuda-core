@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 304, DA 138, MI 99, DI 126, TI 652. (AR 454, OA 564.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 305, DA 138, MI 100, DI 126, TI 652. (AR 454, OA 564.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -115,6 +115,7 @@ MA 304, DA 138, MI 99, DI 126, TI 652. (AR 454, OA 564.) (OA 554, RA 170, OI 491
 
 ## Open work, most urgent first
 
+0000. MA-52 (rev 305): MI-77 measured (c) at +0.95% S1 (+0.42% with notice port); MA rules (d) req_id lead field on ccv_dcu_miu_rsp (+0), pending DI price/feasibility per response kind and AR agreement; then TI row (lead_req_id, retire CCV_DCU_NOTICE). (c) stands until then.
 000. MA rev 302 (DCU tab rev 161): DI-87 ruled (1) (a) data SRAMs move into dcu_bctl (CG-5), (2) flop 72 recomputed check bits, syndrome = XOR at D5 (+1 NGD); DI-88 (rev 304, DCU tab 163): wdata selects also in dcu_bctl, dcu_bdat read side only. TI-655 agreed (AR 449 concurs): ccv_common_err N=64, ids dense {bank[2:0], instance[2:0]} bank-major; AR to confirm. DA rev 138: PHYS 255 (8-bit names), ROB 64 (OA 562); MA-50/51 unchanged; MI prices records 72 vs 80 after OI's peak-lines run (OA 564: MI has the point). MA-50 (4) bar from OI's measured figure (OA est. 7.65-7.72).
 00. DANIEL RULED PF-55 (DA rev 137): PHYS 256, 8-bit names, N-b off, ~7.7
     B/cycle one-line streams. MA-49 CLOSED. MA-50 (TI): MEMOPS_INFLIGHT
