@@ -385,6 +385,10 @@ Bits expectedPayload(const ChanInst &ci, uint64_t stream, uint64_t seq,
     const FieldDesc &fd = cd.fields[cd.bind_key];
     b.set(fd.lsb, fd.width, stream - kStreamGroup);
   }
+  // A declared payload rule (schema payload_rules; TI-629): a set `if` bit
+  // requires its `then` bit, so a random payload sets it too.
+  for (unsigned r = 0; r != cd.nrules; ++r)
+    if (b.get(cd.rule_if[r], 1)) b.set(cd.rule_then[r], 1, 1);
   return b;
 }
 

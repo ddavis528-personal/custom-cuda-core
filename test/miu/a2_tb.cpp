@@ -36,6 +36,7 @@
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 #include "wayfold.h"
+#include "../../sim/generated/ccv_params.h"   // CCV_W_PA_FOLD, the fold width
 
 #include <array>
 #include <cstdint>
@@ -47,7 +48,7 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kNQ = 4, kN0 = 6, kVW = 50, kSW = 9, kFW = 4, kBW = 3;
+constexpr unsigned kNS = 4, kNQ = 4, kN0 = 6, kVW = 50, kSW = 9, kFW = ccv::prov::kWPaFold, kBW = 3;
 #ifndef CCV_A2_SETS
 #define CCV_A2_SETS 512   // miu_a2's DS: the L1's sets, its built 512 unless the build overrides
 #endif
@@ -329,7 +330,7 @@ struct Bench {
     Out got;
     for (unsigned k = 0; k < kNS; ++k) {
       got.pa[k] = getBits(dut->pa_cm07h, k * 48, 48);
-      got.pf[k] = unsigned(dut->pf_cm07h >> (k * kFW)) & 15u;
+      got.pf[k] = unsigned(dut->pf_cm07h >> (k * kFW)) & ((1u << kFW) - 1);
       got.pm[k] = unsigned(dut->pm_cm07h >> k) & 1u;
       got.vpn[k] = uint32_t(getBits(dut->vpn_cm07h, k * 32, 32));
     }
@@ -447,7 +448,7 @@ struct Gen {
         x.l0v[i] = below(4) != 0;
         x.l0vpn[i] = uint32_t(r());
         x.l0ppn[i] = uint32_t(r());
-        x.l0fold[i] = below(16);
+        x.l0fold[i] = below(1u << kFW);
         x.l0pm[i] = below(2);
       }
       // A hit on about half the lookups: one entry holds the leader's VPN.
