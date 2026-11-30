@@ -20,7 +20,11 @@
 // lookup's kind. A level stays up until this module names the entry in pe;
 // the requester lowers it by its next edge, and holds the entry's va and
 // kind for that one cycle more (this module reads them a cycle after the
-// pick, from its own flop of the pick). A lookup that misses the TLB comes
+// pick, from its own flop of the pick). In the rf class the requester may
+// queue more (miu_rec, MA rev 272): rm says another request stands past the
+// one last picked, and while it does the entry may be picked the next cycle
+// too; such a pick reads vn and tn, the request after va's, in place of va
+// and the tag (va is the earlier pick's, held a cycle more). A lookup that misses the TLB comes
 // back on tx (its page goes to the walker from miu_tlb); one A2 drops comes
 // back through miu_a2's drop. Either way the requester raises it again.
 // Kinds (miu_kind_pkg, MI-55; the requester's codes, the walker's all ones):
@@ -111,6 +115,9 @@ module miu_pass #(
   input  logic [NE*AW-1:0]   va_cm01h,      // entry e's line at [e*AW +: AW]: {VPN, PA[15:7]}
   input  logic [NE*KW-1:0]   kd_cm01h,      // entry e's kind at [e*KW +: KW]
   input  logic [NE*TW-1:0]   tg_cm01h,      // entry e's pass tag {record, L} (miu_rec's rt)
+  input  logic [NE-1:0]      rm_cm01h,      // rf: a further request stands (the entry may be picked again)
+  input  logic [NE*AW-1:0]   vn_cm01h,      // rf: the request after va's, its line
+  input  logic [NE*TW-1:0]   tn_cm01h,      //   and tag
   // ---- the walker's read: no TLB -----------------------------------------
   input  logic               wv_cm00h,      // the lead
   input  logic [LW-1:0]      wpa_cm01h,     // its PA line
@@ -221,6 +228,7 @@ module miu_pass #(
 
   // ---- the state's registers (02) ------------------------------------------
   logic [NE-1:0]  pk_q_cm02h;                // last cycle's pick, one-hot
+  logic           bb_q_cm02h;                // and the entry's pick the cycle before too
   (* keep *) logic pv_q_cm02h;               // and its valid
   logic [EW-1:0]  pe_q_cm02h;                // its entry
   logic [CW-1:0]  ni_q_cm02h;                // picks at the TLB: issued, no result yet
@@ -268,7 +276,7 @@ module miu_pass #(
   endfunction
   logic [NE-1:0] mg_cm02h, mf_cm02h, md_cm02h;  // the requests, last cycle's pick masked
   assign mg_cm02h = rg_cm01h & ~pk_q_cm02h;
-  assign mf_cm02h = rf_cm01h & ~pk_q_cm02h;
+  assign mf_cm02h = rf_cm01h & ~(pk_q_cm02h & ~rm_cm01h);   // rf may follow itself (MA rev 272)
   assign md_cm02h = rd_cm01h & ~pk_q_cm02h;
   logic [NE-1:0] og_cm02h, of_cm02h, odr_cm02h, pn_cm02h;
   assign og_cm02h  = oldest(mg_cm02h, od_cm02h);
@@ -294,6 +302,7 @@ module miu_pass #(
   always_ff @(posedge miu_core_clk) begin
     if (pk_en_cm02h) begin
       pk_q_cm02h  <= rst_r01h ? '0 : pn_cm02h;
+      bb_q_cm02h  <= !rst_r01h && (|(pn_cm02h & pk_q_cm02h));
       pv_q_cm02h  <= !rst_r01h && (|pn_cm02h);
       pvo_q_cm02h <= !rst_r01h && (|pn_cm02h);
       pko_q_cm02h <= !rst_r01h && (|pn_cm02h);
@@ -309,15 +318,21 @@ module miu_pass #(
   logic [AW-1:0] pa_cm02h;                   // the picked entry's line
   logic [KW-1:0] pkd_cm02h;                  // and kind
   logic [TW-1:0] ptg_cm02h;                  // and tag
+  // A pick right after the entry's own reads the request after va's.
   always_comb begin
-    pa_cm02h  = '0;
+    logic [AW-1:0] a, n;
+    logic [TW-1:0] g, m;
+    a = '0; n = '0; g = '0; m = '0;
     pkd_cm02h = '0;
-    ptg_cm02h = '0;
     for (int e = 0; e < NE; e++) begin
-      pa_cm02h  |= {AW{pk_q_cm02h[e]}} & va_cm01h[e*AW +: AW];
+      a |= {AW{pk_q_cm02h[e]}} & va_cm01h[e*AW +: AW];
+      n |= {AW{pk_q_cm02h[e]}} & vn_cm01h[e*AW +: AW];
+      g |= {TW{pk_q_cm02h[e]}} & tg_cm01h[e*TW +: TW];
+      m |= {TW{pk_q_cm02h[e]}} & tn_cm01h[e*TW +: TW];
       pkd_cm02h |= {KW{pk_q_cm02h[e]}} & kd_cm01h[e*KW +: KW];
-      ptg_cm02h |= {TW{pk_q_cm02h[e]}} & tg_cm01h[e*TW +: TW];
     end
+    pa_cm02h  = bb_q_cm02h ? n : a;
+    ptg_cm02h = bb_q_cm02h ? m : g;
   end
   logic [VW-1:0] vq_q_cm03h;
   logic vq_en_cm02h;
