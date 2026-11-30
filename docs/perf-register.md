@@ -2001,6 +2001,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
       RF read-out without Daniel, so the point needs no cap rise. Pricing
       is complete except OI's measured ooe_rs and ooe_wake with check-ngd
       at N 160, and the 9-bit name width (common to A, B and D).
+    - MA rev 297 (MI-75, OI-289): at the 8 B/cycle point, multi-line
+      memops (streamx2, streamx4) reach 15.5-15.8 B/cycle, bound by
+      DCU's 128 ids. The 8 B/cycle limit is one line per memop's; a
+      kernel that moves two or four lines a memop already nears 16 there.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
