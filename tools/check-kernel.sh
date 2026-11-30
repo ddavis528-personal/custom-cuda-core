@@ -2401,8 +2401,8 @@ else
 fi
 # The read class (AR 412 (3)): stream, four warps reading 512 lines, at
 # CCV_TB_LATENCY=1000 with the default jitter. tools/read-class.py reports
-# its sustained B/cycle after warm-up against the target of 16 (125 lines in
-# flight), each read-path queue's peak against its cap, and the longest hold
+# its sustained B/cycle after warm-up against the target of 7.68 (60 lines
+# in flight; DA rev 137), each read-path queue's peak against its cap, and the longest hold
 # against CCV_P_TIMEOUT_MEM: a tracked performance target, never a failure
 # here. Only a broken measurement fails, and so must its control: the same
 # run with MLC warm (CCV_MLC_WARM=1), whose reads never reach the testbench,

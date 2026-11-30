@@ -4,8 +4,9 @@ a gate failure.
 
 Reads one skeleton log (a streaming kernel at CCV_TB_LATENCY=1000, default
 jitter) and prints one READ-CLASS line: the sustained read bandwidth after
-warm-up, B/cycle, against the target of 16 (a line every 8 cycles, 125 lines
-in flight at 1000 cycles); each read-path queue's peak against its cap; and
+warm-up, B/cycle, against the target of 7.68 (60 lines in flight at 1000
+cycles; DA rev 137, PF-55: PHYS 256 reaches 7.68 to 7.75 on one-line streams,
+and 16 is no longer the target); each read-path queue's peak against its cap; and
 the longest hold against CCV_P_TIMEOUT_MEM. Missing the target is reported,
 never failed.
 
@@ -22,7 +23,7 @@ import re
 import sys
 
 LINE = 128
-TARGET = 16.0
+TARGET = 7.68
 
 
 def main(argv):
