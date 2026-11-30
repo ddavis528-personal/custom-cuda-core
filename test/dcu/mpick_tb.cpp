@@ -197,14 +197,14 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       p.pa = r() & kLineMask;
       p.rid = below(1u << kWi);
       p.op = below(3);
-      p.fold = below(16);
+      p.fold = below(1u << ccv::prov::kDcuWaypredBits);
       p.sti = below(16);
       p.excl = r() & 1;
       setInt(d.rpa_cc03h, bk * kWl, kWl, p.pa);
       setInt(d.rrid_cc03h, bk * kWi, kWi, p.rid);
       setInt(d.rop_cc03h, bk * 2, 2, p.op);
       setInt(d.rexcl_cc03h, bk, 1, p.excl);
-      setInt(d.rfold_cc03h, bk * 4, 4, p.fold);
+      setInt(d.rfold_cc03h, bk * ccv::prov::kDcuWaypredBits, ccv::prov::kDcuWaypredBits, p.fold);
       setInt(d.rsti_cc03h, bk * 4, 4, p.sti);
       if (grantPrev && *grantPrev == bk) rcap = p;
     }

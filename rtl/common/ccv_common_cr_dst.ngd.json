@@ -1,0 +1,35 @@
+{
+  "module": "ccv_common_cr_dst",
+  "ports": {
+    "land_rel": {
+      "arrival": 8.0,
+      "by": "TI",
+      "date": "2026-11-28",
+      "why": "AR 434 (1), the receiving twin of the named exception: at a flopped receiving end the block's release decision, from the boundary valid (arriving at 0) through its own logic, reaches credit_o / credit_n in the cycle; the decision arrives here by 8."
+    },
+    "land_hold": {
+      "arrival": 8.0,
+      "by": "TI",
+      "date": "2026-11-28",
+      "why": "AR 434 (1), the receiving twin of the named exception: at a flopped receiving end the block's release decision, from the boundary valid (arriving at 0) through its own logic, reaches credit_o / credit_n in the cycle; the decision arrives here by 8."
+    },
+    "rel_n": {
+      "arrival": 8.0,
+      "by": "TI",
+      "date": "2026-11-28",
+      "why": "AR 434 (1), the receiving twin of the named exception: at a flopped receiving end the block's release decision, from the boundary valid (arriving at 0) through its own logic, reaches credit_o / credit_n in the cycle; the decision arrives here by 8."
+    },
+    "credit_o": {
+      "required": 20.0,
+      "by": "TI",
+      "date": "2026-11-28",
+      "why": "AR 434 (1): the credit from logic at FLOPPED 1 (9.7 NGD from rel_n at RET_MAX 4, measured) goes straight to the wrapper's credit flop, the block's port wired to it; required at 20 leaves the decision's 8. At FLOPPED 0 it is a flop."
+    },
+    "credit_n": {
+      "required": 20.0,
+      "by": "TI",
+      "date": "2026-11-28",
+      "why": "AR 434 (1): the credit from logic at FLOPPED 1 (9.7 NGD from rel_n at RET_MAX 4, measured) goes straight to the wrapper's credit flop, the block's port wired to it; required at 20 leaves the decision's 8. At FLOPPED 0 it is a flop."
+    }
+  }
+}

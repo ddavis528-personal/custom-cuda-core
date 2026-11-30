@@ -104,11 +104,19 @@ def inst_name(btype, idx, ninst):
     return "u_%s" % btype if ninst == 1 else "u_%s_%02d" % (btype, idx)
 
 
+# The DFT ports (Daniel, 2026-11-28), by exact name, one bit each: every
+# macro wrapper's scan_en (its scan flops' clock gate and its rdata's
+# injection mux) and every array clock gate's test_en (ccv_common_array_cg),
+# ported up and tied off with the BIST pins until scan insertion.
+DFT_PORTS = ("scan_en", "test_en")
+
+
 def bist_ports(blocks):
-    """{block: [(name, width)]}: each block's BIST and repair ports
-    (params/bist.json; DA rulings TI-474 to TI-476), ported up from its
-    macros to its top module and tied off in its wrapper until BIST
-    insertion. A name is bist_* or rep_*; a block is one of blocks.json's."""
+    """{block: [(name, width)]}: each block's BIST, repair and DFT ports
+    (params/bist.json; DA rulings TI-474 to TI-476, Daniel 2026-11-28),
+    ported up from its macros and array gates to its top module and tied
+    off in its wrapper until BIST and scan insertion. A name is bist_*,
+    rep_* or one of DFT_PORTS; a block is one of blocks.json's."""
     cfg = json.load(open(os.path.join(ROOT, "params", "bist.json")))
     names = {b["name"] for b in blocks}
     out = {}
@@ -119,9 +127,14 @@ def bist_ports(blocks):
         seen = set()
         for p in ps:
             n, w = p.get("name", ""), p.get("width")
-            if not n.startswith(("bist_", "rep_")) or not n.replace("_", "").isalnum():
+            dft = n in DFT_PORTS
+            if not (dft or n.startswith(("bist_", "rep_"))) or not n.replace("_", "").isalnum():
                 raise SystemExit("gen-top: params/bist.json %s port %r: a BIST port is "
-                                 "bist_*, a repair port rep_*" % (blk, n))
+                                 "bist_*, a repair port rep_*, a DFT port one of %s"
+                                 % (blk, n, ", ".join(DFT_PORTS)))
+            if dft and w != 1:
+                raise SystemExit("gen-top: params/bist.json %s port %s: a DFT port is "
+                                 "one bit" % (blk, n))
             if not isinstance(w, int) or w < 1 or n in seen:
                 raise SystemExit("gen-top: params/bist.json %s port %s: a width of 1 or "
                                  "more, once" % (blk, n))
@@ -975,6 +988,10 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
     L.append("  // the floorplan never see it.")
     L.append("  ccv_common_chk_bank u_checkers (")
     L.append("    .clk(core_clk), .rst_n(rst_n), .force_atomic(1'b0), .pair_enable(1'b1),")
+    L.append("    // The declared credit exemptions (schema credit_exempt; AR 436,")
+    L.append("    // TI-619) are not in force here yet: the DPI host refuses a run")
+    L.append("    // whose blocks take them (CCV_CREDIT_EXEMPT, a3_credit_free).")
+    L.append("    .exempt_en(1'b0),")
     L.append("    .valid(%s)," % cat("valid"))
     L.append("    .credit(%s)," % cat("credit"))
     L.append("    .stall(%s)," % cat("stall"))

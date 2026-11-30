@@ -158,6 +158,8 @@
 #   a notice's partner follows on its slot  late-refill, notice-wrong-id,
 #     exactly its lead later, same keys        late-cmpl, hint-wrong-tag
 #     (OA-23, TI-23)                           (vadd): the bank's notice check
+#   a hint's safe requires its no_hit       safe-on-refill (vadd): the bank's
+#     (MA rev 268, TI-629)                     payload_rule
 #   a completion echoes its memop's RS      rs-echo (vadd): OOE refuses
 #     entry (OA-23)                            every completion
 #   a done echoes its issue's ROB row       done-row (vadd): OOE refuses
@@ -1253,6 +1255,71 @@ if grep -q '^CHECK ooe: no credit on ccv_ooe_miu_memop slot 0' "$B/kernel_no-mem
 else
   bad "inject_no_memop_credit" "a memop sent without a credit went unnoticed: $(grep '^KERNEL' "$B/kernel_no-memop-credit.log")"
 fi
+# AR 436 (MA-40, OA 521; TI-619): an atomic-write (A3) is the one memop sent
+# credit-free (schema credit_exempt), into its A1's queue entry, which MIU
+# keeps with A1's credit from A1's arrival until the A3 completes, then
+# returns one credit on A1's slot. CCV_CREDIT_EXEMPT=1 puts the declared
+# exemptions in force for the run: the skeleton's senders send an A3
+# credit-free, MIU's stub keeps A1's entry, and the bank's checkers owe an
+# A3 no credit. Off (the default, OOE's a3_credit_free off), every A3 spends
+# a credit and MIU treats it as any memop, as before: no bin moves. atom,
+# atomf and cas are clean both ways, every A3 credit-free and every A1's
+# entry held for it under the exemption. Controls (atom, exemptions on):
+#   exempt-any         every memop credit-free (i): the sender's badExempt
+#   a3-credit-return   MIU returns a credit for an A3 too (ii): the bank's
+#                      no_phantom_credit, and the sender's overCredit
+#   a1-credit-at-cmpl  MIU returns A1's at A1's completion, then again at
+#                      its A3's (iii): the receiver refuses the second
+# The checker's own (credit-free at DEPTH legal only if exempt, a credit for
+# an exempt message a phantom) are tools/check-if.sh's exempt_* cases. MI's
+# MIU model does not keep A1's entry yet: skipped under it.
+if [ "${CCV_MIU_IMPL:-stub}" = model ]; then
+  say "AR 436: A3 credit-free into A1's kept entry" "SKIP -- MIU's model does not take the exemption yet"
+else
+  why=""; got=""
+  for k in atom atomf cas; do
+    for x in 0 1; do
+      l="$B/kernel_a3free_${k}_$x.log"
+      CCV_CREDIT_EXEMPT=$x "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$l" 2>&1
+      aw=$(cover "$l" atomic_write)
+      want=$([ "$x" = 1 ] && echo "$aw" || echo 0)
+      if [ "$(field "$l" finished)" != 1 ] || [ "$(field "$l" check_failures)" != 0 ] ||
+         [ "$(field "$l" violations)" != 0 ] || [ "${aw:-0}" = 0 ] ||
+         [ "$(cover "$l" a3_credit_free)" != "$want" ] || [ "$(cover "$l" a1_entry_held)" != "$want" ]; then
+        why="$why $k(exempt=$x: $(grep '^KERNEL' "$l" | grep -o 'check_failures=[0-9]*'), a3_credit_free=$(cover "$l" a3_credit_free)/$want)"
+      fi
+    done
+    got="$got $k=$aw"
+  done
+  [ -z "$why" ] && say "AR 436: A3 credit-free into A1's kept entry" "PASS (both ways; A3s$got)" ||
+    bad "AR 436: A3 credit-free into A1's kept entry" "$why"
+  why=""
+  for c in "exempt-any:^CHECK ccv_ooe_miu_memop: slot [0-9]*: [0-9]* credit-free send(s) of a payload its exemption does not cover" \
+           "a3-credit-return:CCV no_phantom_credit failed" \
+           "a1-credit-at-cmpl:^CHECK ccv_ooe_miu_memop: slot [0-9]*: [0-9]* release(s) past the messages taken"; do
+    nm=${c%%:*}; pat=${c#*:}
+    CCV_CREDIT_EXEMPT=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl --break "$nm" >"$B/kernel_$nm.log" 2>&1
+    grep -q "$pat" "$B/kernel_$nm.log" || why="$why $nm"
+  done
+  [ -z "$why" ] && say "--break exempt-any, a3-credit-return, a1-credit-at-cmpl" "PASS (3 controls caught)" ||
+    bad "AR 436's controls" "went unnoticed:$why"
+fi
+# OOE's own knob (OI's model change 424fe21b): a3_credit_free=1 sends an A3
+# credit-free from OOE itself, and puts the exemptions in force for the run.
+# Skipped while this tree's OOE model has no such knob; OI flips it.
+l="$B/kernel_a3free_knob.log"
+# (A subshell, quiet: an OOE without the knob aborts on it.)
+( CCV_OOE_CONFIG=a3_credit_free=1 "$SKEL" --kernel build/oracle/atom/oracle.jsonl >"$l" 2>&1 ) 2>/dev/null
+if grep -q "^ooe config: no knob 'a3_credit_free'" "$l"; then
+  say "OOE's a3_credit_free: A3 credit-free" "SKIP -- this OOE model has no a3_credit_free knob yet (OI)"
+elif [ "${CCV_MIU_IMPL:-stub}" = model ]; then
+  say "OOE's a3_credit_free: A3 credit-free" "SKIP -- MIU's model does not take the exemption yet"
+elif [ "$(field "$l" check_failures)" = 0 ] && [ "$(field "$l" violations)" = 0 ] &&
+     [ "$(field "$l" finished)" = 1 ] && [ "$(cover "$l" a3_credit_free)" = "$(cover "$l" atomic_write)" ]; then
+  say "OOE's a3_credit_free: A3 credit-free" "PASS (atom, $(cover "$l" a3_credit_free) A3s)"
+else
+  bad "OOE's a3_credit_free" "$(grep '^KERNEL' "$l")"
+fi
 # Memop credits against their own watchdog (AR 349/350). A memop credit is
 # held from landing to its MIU queue entry's release (MA-5), and behind the
 # stub's in-order queue coremark128's outlived CCV_P_TIMEOUT_BP (8192) with
@@ -2233,6 +2300,34 @@ for spec in late-refill:dcu_miu_fill_ntc:on_time notice-wrong-id:dcu_miu_fill_nt
     bad "--break $brk" "no $prop on $chan: $(grep '^KERNEL' "$B/kernel_$brk.log")"
   fi
 done
+# A declared payload rule (schema payload_rules; MA rev 268, TI-629): the
+# hint's safe requires its no_hit, and the bank's payload_rule holds every
+# message to it. vadd's three refill hints carry no_hit 0; --break
+# safe-on-refill sets safe on them, and each must be caught.
+env $NOTICE_ON "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break safe-on-refill >"$B/kernel_safe-on-refill.log" 2>&1
+n=$(grep -c "u_miu_ooe_cmpl_hint_s[0-9]*\.g_payload_rule_as" "$B/kernel_safe-on-refill.log")
+v=$(field "$B/kernel_safe-on-refill.log" violations)
+if [ "$n" -gt 0 ] && [ "${v:-0}" -gt 0 ]; then
+  say "--break safe-on-refill: miu_ooe_cmpl_hint payload_rule" "PASS ($n; violations=$v)"
+else
+  bad "--break safe-on-refill" "no payload_rule on miu_ooe_cmpl_hint: $(grep '^KERNEL' "$B/kernel_safe-on-refill.log")"
+fi
+# A discard spares a load sent safe (TI-627, MI-62, MI-64): under
+# CCV_MIU_SAFE=1 the stub marks a global load safe past its fault checks and
+# keeps it through a demotion's discard. stream under MLC demotion runs clean
+# so; --break discard-after-safe discards it anyway, and the check fails.
+SAFE_ENV="CCV_MIU_SAFE=1 CCV_OOE_CONFIG=demote_mlc_miss=50 CCV_RAU_DEMOTE=mlc"
+env $SAFE_ENV "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$B/kernel_safe-discard.log" 2>&1
+env $SAFE_ENV "$SKEL" --kernel build/oracle/stream/oracle.jsonl --break discard-after-safe >"$B/kernel_discard-after-safe.log" 2>&1
+c0=$(field "$B/kernel_safe-discard.log" check_failures)
+v0=$(field "$B/kernel_safe-discard.log" violations)
+f0=$(field "$B/kernel_safe-discard.log" finished)
+c1=$(field "$B/kernel_discard-after-safe.log" check_failures)
+if [ "$f0" = 1 ] && [ "${c0:-1}" = 0 ] && [ "${v0:-1}" = 0 ] && [ "${c1:-0}" -gt 0 ]; then
+  say "stream CCV_MIU_SAFE=1 demoted; --break discard-after-safe" "PASS (clean; caught, check_failures=$c1)"
+else
+  bad "CCV_MIU_SAFE=1 discard" "clean: $(grep '^KERNEL' "$B/kernel_safe-discard.log"); break: $(grep '^KERNEL' "$B/kernel_discard-after-safe.log")"
+fi
 # The swap (TI-24; Daniel, 2026-10-21): RAU demotes a warp whose head load
 # is outstanding past CCV_DEMOTION_THRESHOLD_MLC (CCV_RAU_DEMOTE=mlc, OOE's
 # trigger), parks it in PCA, and restores it into the next free tier-1

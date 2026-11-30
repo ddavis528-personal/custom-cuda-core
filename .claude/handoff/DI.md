@@ -36,14 +36,20 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-0. TI-628 retime DONE, ungated (66f8cf97, DI-77 rev 116, TI+MA notified):
-   dcu_btag rdata within 25 with TI's scan mux (hit split in halves, st/dty
-   select after the flops, RMW merge one AND-OR); budgets hit 2.0, st/dty
-   3.5, bctl/mshr hit arrival 2.0, confirmed by MA rev 269. When TI's d4bde3e8
-   (now on gate-scratch/TI-safe, re-gating there with TI's fold-3 fixes to mpick_tb and mshr_tb, TI-630) lands on a working branch: merge it at
-   once, remove the two dcu_btag entries from rtl/ngd-ratchet.json's macro
-   section, then gate the bundle. Measurement worktrees: scratchpad/t628
-   (my HEAD + TI-a3), scratchpad/t628b.
+0. PUSHED 72c239ad (SPLIT SCOPED PASS 28/28; cg run alone and imported):
+   TI-637 gate (32448de7), 11-29 sweep LESS OI's ccr-57eff422, TI-645 ti-safe
+   (29a2954a; rtl/ngd-ratchet.json macro empty, DI-77/78/80 closed by DI-84),
+   miu_pass bench kFW fix (baa7c2cd, MI-69 ok), and a dcu_bctl qp gate:
+   qh/qhs/qha/qn under qp_en (pq_q | x4m | qn!=0 & bf & !hs_q & (aged_q |
+   !fp_q & !lv)), DCGE 82/83, budget 83/97.6 (4878 flops since TI-645's
+   common modules). Open:
+   - DI-81: merge OI's ccr-57eff422 once OI's decrx fix (OI-278, 02ac5c15)
+     is on it (at MLC 75 decrx had doubles=0). Earlier merge with it:
+     gate-scratch/DI-withoi.
+   - DI-82: check-cg's own process OOM (5.5 GB) in a full gate since TI-645.
+     TI-649 owns it (trims on ti-r75 d61d617b; merge when it lands). Until
+     then gate split: verify.sh --only cg; gate-export.sh <f>; gate-push.sh
+     --import=<f> (regen first so both halves share a commit).
 0. PUSHED ef04cbfb (SCOPED PASS 24/28): increment B (DI-70), DI-25 fill
    tag RMW split take (mc = bctl wf_en, mw = gfd_q; budgets mc 20 by MA rev
    241; hp rotates at W, wf hold-skip for CG-3), DI-76 model fix (control
@@ -101,6 +107,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Conventions 20, DI 116, MI 80, MA 269, AR 437, OA 518, TI 626, OI 439, DA 136,
-RA 164, RI 101, IS 201, CP 160 (sweep 2026-11-28). DI tab last row DI-77 (row id .148635).
+Conventions 20, DI 118, MI 90, MA 276, AR 447, OA 536, TI 632, OI 467, DA 136,
+RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-84 (row id .156815).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
