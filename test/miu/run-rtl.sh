@@ -23,13 +23,15 @@
 #   miu_pass: test/miu/pass_tb.cpp, the passes' pick, TLB lookup and
 #     candidates (MI-52); controls young (the youngest picked), order
 #     (fills before a fired drain), owned (taken on a slot a first pass
-#     owns), nogate (taken past the bank's credit gate) and noroom (a pick
-#     with no register to come back to),
+#     owns), nogate (taken past the bank's credit gate), noroom (a pick
+#     with no register to come back to), norm (rf never follows itself:
+#     MA rev 272's rm ignored) and bbva (a back-to-back pick reads va),
 #   miu_rec: test/miu/rec_tb.cpp, the records of loads off the hit path
 #     (slice 2): reservations, allocation, requests, passes, frees;
 #     controls share-skip (a pick marks only its own lane sent), lowest
-#     (the next request from the highest unsent lane) and nofail (a failure
-#     leaves its lanes sent),
+#     (the next request from the highest unsent lane), nofail (a failure
+#     leaves its lanes sent) and nxline (S1's line hash blind to the line
+#     waiting in nx, so two requests of a line stand: MA rev 272),
 #   miu_lead: test/miu/lead_tb.cpp, A1 leaders, set index and the every-bank
 #     gate (MI-27 (b)); controls used (a gate blind to last cycle's
 #     launches), scale (no index scale) and lowest (the lowest active lane,
@@ -47,7 +49,8 @@
 #     L0; MI-52's pass port) and ivkeep (it leaves the
 #     refills in flight),
 #   miu_ids: test/miu/ids_tb.cpp, the DCU req_ids: quarter picks, releases
-#     and the id-to-entry table,
+#     and the id-to-entry table with its slice-2 pass bit and tag, control
+#     notag (an id keeps its previous pass bit and tag),
 #   miu_cred: test/miu/cred_tb.cpp, DCU bank credits and the A1 gate,
 #            controls early (a return counted as it lands) and norefund
 #   miu_form: test/miu/form_tb.cpp, the slot, local and private forms'
@@ -111,6 +114,7 @@ bench miu_ids test/miu/cg-build.sh miu_ids "$B/miu_ids" -- "$B/miu_ids/tb"
 control miu_ids noskip
 control miu_ids relnow
 control miu_ids nodrop
+control miu_ids notag
 bench miu_rcap test/miu/cg-build.sh miu_rcap "$B/miu_rcap" -- "$B/miu_rcap/tb"
 control miu_rcap early
 bench miu_hitq test/miu/cg-build.sh miu_hitq "$B/miu_hitq" -- "$B/miu_hitq/tb"
@@ -122,6 +126,8 @@ control miu_pass order
 control miu_pass owned
 control miu_pass nogate
 control miu_pass noroom
+control miu_pass norm
+control miu_pass bbva
 bench miu_lead test/miu/cg-build.sh miu_lead "$B/miu_lead" -- "$B/miu_lead/tb"
 control miu_lead used
 control miu_lead scale
@@ -137,6 +143,7 @@ bench miu_rec test/miu/cg-build.sh miu_rec "$B/miu_rec" -- "$B/miu_rec/tb"
 control miu_rec share-skip
 control miu_rec lowest
 control miu_rec nofail
+control miu_rec nxline
 control miu_tlb pl0
 bench miu_a2 test/miu/cg-build.sh miu_a2 "$B/miu_a2" -- "$B/miu_a2/tb"
 control miu_a2 carry
