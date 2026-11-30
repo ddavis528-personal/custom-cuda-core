@@ -224,6 +224,8 @@ struct Kernel {
     std::array<uint64_t, kLanes> lane_pc{};                 ///< PCA's, from FET (IS-17)
     bool rewound = false;                                   ///< FET had OOE's beats
     bool held_wait = false;                                 ///< a beat stepped back over its retired wait (TI-40)
+    uint32_t held_lanes = 0;                                ///< lanes OOE's held beats named (rewind_held)
+    uint64_t held_pc = 0;                                   ///< the wait those lanes must resume at
     bool done = false;                                      ///< PCA acked it
     bool restored = false;                                  ///< and it came back
   };

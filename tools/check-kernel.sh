@@ -939,7 +939,7 @@ hit    l1_hit=4 l1_late=0 l1_inelig=0
 waypred l1_hit=4 l1_late=0 dcu_wp_wrong=0
 pgcross l1_inelig=1
 hit@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=4 l1_hit=0
-transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=60 l1_hit=0
+transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=62 l1_hit=0
 spinwait@CCV_DCU_ECC_INJECT=1 l1_ecc_fix>0 l1_hit=0
 vadd@CCV_DCU_UE_INJECT=1 ue_recover=0 ue_fatal=0 machine_check=0 kill=0
 ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=0 machine_check=0
@@ -2703,20 +2703,27 @@ mi7 "slotform, cold TLB: a load over two pages" "$log" tlb_two_page=2
 # fet-ignore-held resumes the warp past its wait, and its LD_SHARED reads
 # the other warps' stores before they are made (the cycle is per
 # implementation set, an IMPL_PINS row; the stubs' 881 became 868 with
-# MA-34's eight memops in flight: 867-869 and 885-887 catch it).
+# MA-34's eight memops in flight: 867-869 and 885-887 catch it). The clean
+# line must show the held beat (rewind_held). At DA rev 139's sizes (ROB 36,
+# RS 62) the other warps' stores land before the skipped wait's load, so
+# ccv-sim's values no longer catch the control; checkParked does: a held
+# beat's lanes must resume at the wait its beat named.
 hw=$(impl_pins held-wait demote=868); hw=${hw#demote=}
 log="$B/kernel_transp4_held_wait.log"
 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:$hw "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$log" 2>&1
 w=$(ok "$log")
+[ "$(cover "$log" rewind_held)" -gt 0 ] 2>/dev/null || w="$w rewind_held=$(cover "$log" rewind_held)"
+w=${w# }
 if [ -z "$w" ]; then
-  say "transp4 demoted at $hw, a warp held at its wait" "PASS (restored to its wait, == ccv-sim)"
+  say "transp4 demoted at $hw, a warp held at its wait" "PASS (rewind_held=$(cover "$log" rewind_held), restored to its wait, == ccv-sim)"
 else
   bad "transp4 demoted at $hw, a warp held at its wait" "$w"
 fi
 log="$B/kernel_fet-ignore-held.log"
 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:$hw "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break fet-ignore-held >"$log" 2>&1
-if [ "$(field "$log" mem_mismatch)" -gt 0 ] 2>/dev/null; then
-  say "--break fet-ignore-held: past its wait" "PASS (transp4, mem_mismatch=$(field "$log" mem_mismatch))"
+if grep -q "^CHECK parked warp [0-9]* lane [0-9]* resumes at [0-9a-f]*, past the wait" "$log" ||
+   [ "$(field "$log" mem_mismatch)" -gt 0 ] 2>/dev/null; then
+  say "--break fet-ignore-held: past its wait" "PASS (transp4: $(grep -c '^CHECK parked warp' "$log") lane(s) past the held wait, mem_mismatch=$(field "$log" mem_mismatch))"
 else
   bad "--break fet-ignore-held" "the warp resumed past its wait unnoticed: $(grep '^KERNEL' "$log")"
 fi

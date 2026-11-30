@@ -121,6 +121,14 @@ void Kernel::checkParked(unsigned w) {
   if (pk.resume_pc != pc)
     fail("parked warp %u resumes at %llx; ccv-sim's next after %u retired is %llx", w,
          (unsigned long long)pk.resume_pc, n, (unsigned long long)pc);
+  // A held beat's lanes step back to the wait (TI-40): the PCs PCA holds for
+  // them are the wait's, or the restored warp runs past its barrier
+  // (fet-ignore-held), which ccv-sim's values catch only when the other
+  // warps' stores happen to land late.
+  for (unsigned l = 0; l != kLanes; ++l)
+    if (pk.held_lanes >> l & 1u && pk.lane_pc[l] != pk.held_pc)
+      fail("parked warp %u lane %u resumes at %llx, past the wait at %llx its held beat named", w, l,
+           (unsigned long long)pk.lane_pc[l], (unsigned long long)pk.held_pc);
   // Each register compared within the width ccv-sim gives it after the n
   // retired (O-38; OI-200, OA 469): above a narrow element the row is zero,
   // while ccv-sim keeps the bits the slice last held. The width is ccv-sim's,
@@ -5439,7 +5447,13 @@ private:
         // fetches the wait again and asks SYU again. Its record is the
         // C_BAR_WAIT at that PC, the last one fetched.
         // fet-ignore-held: the step-back skipped, the restored warp past its wait.
-        if (get(m.payload, c.ooe_fet, "rewind_held")) k_.hit("rewind_held");
+        if (get(m.payload, c.ooe_fet, "rewind_held")) {
+          // What the beat asks, kept for checkParked: these lanes resume at
+          // the wait, whatever FET then does with them.
+          k_.hit("rewind_held");
+          k_.parked[rw].held_lanes |= lanes;
+          k_.parked[rw].held_pc = pc - (get(m.payload, c.ooe_fet, "held_long") ? 4 : 2);
+        }
         if (get(m.payload, c.ooe_fet, "rewind_held") && k_.brk != "fet-ignore-held") {
           pc -= get(m.payload, c.ooe_fet, "held_long") ? 4 : 2;
           const auto &recs = k_.orcs[rw].recs;
