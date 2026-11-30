@@ -45,30 +45,22 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 316, OA 565, AR 456, TI 656, DI 127, MI 109, IS 201, OI 490, CP 160, RA 168, RI 105, DA 138;
+MA 316, OA 565, AR 456, TI 656, DI 127, MI 110, IS 201, OI 490, CP 160, RA 168, RI 105, DA 138;
 MIU spec tab rev 280.
 
 ## Open work, most urgent first
 NOW. Slice 2 RTL in worktree /home/user/mi-rsp (branch mi-rsp off 5c5ac633; generated dirs
-copied from mi-wt, never commit them). Ungated commits there (gate-scratch/MI holds up to fc4926d6):
-0013a7bb model later free; 14d34d1d miu_ids line per req_id (5c5ac633, pushed, is the pass
-bit/tag only); 65d1ffae miu_rsp two-level R1 read;
-fc4926d6 model reask_q_hw; 0d938df1 miu_rsp.ngd.json (MA rev 316: arrival 2.0 on he/hd/hv/hp/hs/
-a1/hi, in-flop 23.8 worst; NGD passes); e499e074 model MA-54 free-cycle assertion (control
-free-early) + MI-85 re-ask progress (control reask-lose), 134 kernel runs clean; c5b9848a MI-85
-RTL: miu_ids pending bit per req_id (rk keep, per-quarter round-robin offer xv/xi/xl/xt, xg/xc/
-xd/xm handshake; asserts rk_live, rl_pend, pn_free, x_prog 256; controls lose, starve, norr) and
-miu_pass class ri above rf (cr/ci on the candidate, xm on a TLB miss; controls xorder, xmask).
-Uncommitted after c5b9848a: miu_ids NGD fix (one-hot reference ro_q + ab_q mask, row read a
-cycle after the pick, output flops xvo/xio); first measure was flop-flop 28.4, flop-out 4.6.
-- Measuring (b8i80c722): check-ngd/check-cg --unit miu_ids and miu_pass -> scratchpad
-  ngd-ids/cg-ids/ngd-pass/cg-pass logs. Fix, commit, gate-scratch send.
-- Then MI-87 row to MA: MA-54 model assertion + control done (RTL assertion lands with the free
-  generator, miu_out); MI-85 built as pending bit per id (160 flops), per-quarter offer, bound:
-  offer launched within 256 (x_prog), each id within QN x 256 by the round robin -- ask whether
-  that bound suffices; model re-ask high-water 1 (rope, streams), 0 on coremark; 73 runs clean.
-  The A2 end (held id instead of pid, no take, xc/xd per quarter) lands with the pass launch in
-  miu_lead/miu_a2 (not wired yet). MI-86 budgets written. Ring MA.
+copied from mi-wt, never commit them). Ungated, tip 68fd67a8 on gate-scratch/MI:
+0013a7bb model later free; 14d34d1d miu_ids line per req_id; 65d1ffae miu_rsp two-level R1;
+fc4926d6 model reask_q_hw; 0d938df1 miu_rsp.ngd.json (MA rev 316); e499e074 model MA-54 free
+assertion (free-early) + MI-85 progress (reask-lose); c5b9848a/05cec987/67d47d70 MI-85 RTL
+(miu_ids pending bit per id, keep/launch reach pn a cycle late from own flops rkq/rki/xcq,
+offer loads only when quarter empty; miu_pass class ri; pass_tb cg scenarios offer 1%/2%);
+68fd67a8 miu_ids take as last select (did not fix tk 12.2: ABC merges it).
+Measured clean but NGD-3: miu_ids tk_cm06h 12.2 (>12), miu_pass xv_cm01h 17.7 (arrival 13).
+- MI-87 written (MI tab rev 110), MA rung: asks arrival 0.0 on miu_pass xv_cm01h (miu_ids xvo_q
+  out 0) and miu_ids tk_cm06h (miu_lead rv_cm06h out 0), and whether the per-offer 256 bound is
+  enough. On ruling: write both into the .ngd.json, by: MA, citing the rev.
 - Then merge mi-rsp into mi-dev (merge commit; never the copied generated dirs), gate-push.
 - miu_rec split (send state per MQ entry 40 with request stages; records proper + MA-51 payload
   copy; failure ports 12 -> 8, record needs no sent). Free past A2 in RTL with miu_out.
