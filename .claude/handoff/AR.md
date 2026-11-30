@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 475, TI 675, OA 584, OI 504, IS 201,
+- **Bookmarks** (revs read through): AR 476, TI 675, OA 584, OI 504, IS 201,
   RA 182, RI 108, CP 161, MA 326, DA 140, Conventions 23, MI 112, DI 128,
   WA 26 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
@@ -127,12 +127,16 @@ Credit rules (TI-49):
   reset; (8) live tag = RAU launch error cause 3; (19) counters are RAU/PCA
   CSRs; (24) half rate = 2-cycle multicycle, budgets Daniel's if wanted;
   (26) MLC is AR's. WA-10 (3) latency order rule (AR 472 (2) to TI), (13)
-  zero gets >= 1 row in 8 cycles, (22) code_bounds [low, high) per issued
-  instruction, (23) invalidate channels (AR 472 (1) to TI). WA-16: ASID
+  zero gets >= 1 row in 8 cycles, (22) code_bounds per issued instruction
+  (corrected in AR 473), (23) invalidate channels (AR 472 (1) to TI). WA-16: ASID
   check in RAU at intake; MIU per-slot drain report; RAU time fallback.
-  AR OWES (task): Common tab text for WA-9 (12) wake and (14) kill
-  receivers; FET tab refresh (210 bits, PAGE_SHIFT 16, DECQ); WA-10 (30)
-  DEC/FET liveness at DECQ and (31) DEC restore binding, in a new row.
+  DONE since: AR 473 (.765618, rev 476; notice to WA) corrects WA-9 (14)
+  (kill flops stay gated per CCV-L22; kill_valid ORs into the registered
+  wake; RAU holds mask and epoch until acks; Common tab rev 10, .10002) and
+  WA-10 (22) (code_bounds = two inclusive 48-bit page numbers, 64 KiB
+  pages), answers WA-10 (30) (DECQ 15 > 6) and (31) (DEC binds nothing to
+  a slot). FET tab rev 58 (launch 210 bits/214 wires, PAGE_SHIFT 16, DECQ
+  15). Nothing owed to WA now; WA-13 (25) (MLC margin) when WA sends it.
 - **AR 468 .754737 (rev 473; Needs WA; notice sent)**
   WA started (session_01QPk2jwgezMjVsZNHdwoLwG; WA-1..4 to AR, WA-5 to
   TI). AR agreed all four. AR OWES: (1) CRU tab text (tab 5a50fd80-2423):
