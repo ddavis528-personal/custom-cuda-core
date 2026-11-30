@@ -6024,8 +6024,9 @@ private:
 /// OOE raises the triggers at the ROB head and reports them on
 /// ccv_ooe_rau_status (Q18); RAU decides. CCV_RAU_DEMOTE=mlc demotes on a
 /// report whose head load is outstanding past the threshold (the trigger),
-/// =fallback on any stall report, and unset demotes nothing. One demotion
-/// and one restore at a time, and a restored warp is not demoted again until
+/// under the occmo3 rule (the default, CCV_RAU_DEMOTE=occmo3; DA rev 139),
+/// =fallback on any stall report, and =off demotes nothing. Migrations
+/// overlap up to CCV_RAU_MIG_MAX, one restore at a time, and a restored warp is not demoted again until
 /// it has retired CCV_RAU_P instructions (8, the environment's P). A
 /// demotion: drained -> the three commands out -> PCA's ack -> free. A
 /// restore: restore-allocate (OOE allocates and sends RCU its map) -> the
@@ -6043,7 +6044,14 @@ public:
 
 private:
   static const char *env(const char *n, const char *d) { return getenv(n) ? getenv(n) : d; }
-  const std::string policy_ = env("CCV_RAU_DEMOTE", "");
+  /// CCV_RAU_DEMOTE: occmo3 by default (AR 467, DA rev 139), the MLC
+  /// trigger under the occmo3 rule; =mlc is the same trigger under
+  /// CCV_RAU_RULE (occmo3 unless =evict); =fallback, =at:<cycle>; =off (or
+  /// any other value) demotes nothing, the default before DA rev 139.
+  const std::string policy_ = [] {
+    const std::string d = env("CCV_RAU_DEMOTE", "occmo3");
+    return d == "occmo3" ? std::string("mlc") : d;
+  }();
   const bool restore_ = std::string(env("CCV_RAU_RESTORE", "1")) != "0";
   const unsigned P_ = unsigned(std::strtoul(env("CCV_RAU_P", "8"), nullptr, 0));
   /// Migrations overlap (AR 457, RAU spec rev 66; DA rev 139, the default
@@ -6064,7 +6072,8 @@ private:
   /// demote while the unexited warps outnumber the tier-1 slots, or while
   /// the warp has CCV_P_RAU_MO_THRESH memops outstanding (memops_out,
   /// saturating). CCV_RAU_RULE=evict demotes on every trigger, as before.
-  const bool occmo3_ = std::string(env("CCV_RAU_RULE", "occmo3")) != "evict";
+  const bool occmo3_ = std::string(env("CCV_RAU_DEMOTE", "occmo3")) == "occmo3" ||
+                      std::string(env("CCV_RAU_RULE", "occmo3")) != "evict";
   unsigned unexited() const { return unsigned(waiting_.size() + slot_of_.size() + parked_.size()); }
   /// RAU restores only warps MIU has reported ready (RAU spec rev 25).
   /// CCV_RAU_READY=0 also restores one that is not into a slot that would
