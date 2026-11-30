@@ -1928,7 +1928,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     they imply. None is written before Daniel rules.
     TI-650: either (A) CCV_MEMOP_CREDITS goes from 10 to 17 a slot, or
     (B) a credit frees once its return records, and credits stay at 10.
-    TI recommends B.
+    TI recommends B, and MA agrees (MA rev 292): credits stay 10 and
+    MQ 40, so the MIU line is records only, about 13.0k (64) or 16.2k
+    (80) flops, plus about 0.3k with mode 2.
   - OA 555, OOE's side so far:
     - r64 q64 p256 gives 7.58 / 7.41 / 7.54;
     - r64 q128 p320 gives 8.74.
