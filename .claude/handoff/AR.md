@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 464 .749480 (tab rev 469).
+  - Latest row: AR 465 .750518 (tab rev 470).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 469, TI 673, OA 579, OI 500, IS 201,
+- **Bookmarks** (revs read through): AR 470, TI 673, OA 579, OI 501, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,7 +119,15 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
-- **AR 462 .747040 (rev 467; Needs OI, OA) - MOST URGENT.** OI-298: swap S1
+- **AR 465 .750518 (rev 470; Needs OI, OA; notices sent) - MOST URGENT.**
+  OI-300: occ = oversub; S1 -0.36/-0.38%; w8-w32 = evict; 4-warp stream
+  4.09->3.64 light, 3.59->1.81 built (orphan fills + RS share). OI measures
+  (k1) occ at ROB48/RSM32, 48/48, 64/32 with S1; (k2) triggering warp's
+  outstanding loads at declined triggers (S1 18-19 vs stream 52-57). Rule
+  if k separates: demote while unexited > slots OR loads >= k (count on
+  ccv_ooe_rau_status; TI row, OA width). Pick: 4.0 on stream, S1 <= 0.2%,
+  cheaper. Then the proposal to Daniel (see AR 462 below).
+- **AR 462 .747040 (rev 467; Needs OI, OA).** OI-298: swap S1
   -0.36% but w8/w16 -23..-49%; S1's 19 costly demotions all in kernels
   with warps <= slots. AR's rule (RAU spec, pending Daniel): demote on
   MLC trigger only while unexited warps (resident+parked+held launches) >

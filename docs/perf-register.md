@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; w32 PCA spares and demotion's S1 cost (+1.63%) open (OI-295, AR 459) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; occupancy rule: S1 -0.38%, large-warp streams held, 4-warp stream 3.64; fixes (k1)/(k2) measuring (OI-300, AR 465); PCA 31 places recommended (AR 464) |
 
 ## Entries
 
@@ -2178,3 +2178,17 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   arrays) and 32 add about +4.3 KiB. The place index stays 5 bits. AR
   recommends 31 places (3 spares) for the large-warp target, pending
   Daniel.
+- **Occupancy holds S1 and the large-warp streams, not the 4-warp stream
+  (OI-300; AR 465):** the occupancy rule matches OA 579's oversub. S1 is
+  -0.36% (built) and -0.38% (light), and w8, w16 and w32 match evict.
+  The 4-warp stream falls from 4.09 to 3.64 at the light point and from
+  3.59 to 1.81 at the built one. With nobody to take the slot, a demotion
+  still pays: the demoted warp's loads leave the OOE window as orphan
+  fills that still land, and its RS share goes to the three resident
+  warps. OI measures two fixes. (k1) is the window under occ: ROB 48 /
+  RS_MIU 32, ROB 48 / RS_MIU 48 and ROB 64 / RS_MIU 32. (k2) is whether
+  the triggering warp's loads outstanding at MIU separate S1's triggers
+  from the stream's. If they do, demote while unexited warps exceed the
+  slots or the warp has k or more loads outstanding, with the count on
+  ccv_ooe_rau_status. AR takes whichever reaches 4.0 with S1 within 0.2%
+  for less.
