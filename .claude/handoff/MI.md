@@ -44,12 +44,36 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
 ## Register bookmarks (sweep of Sun 11-29)
-AR 447, OA 536, IS 201, TI 632, OI 467, CP 160, RA 168, RI 105, MA 275, MI 90, DI 116, DA 136,
+AR 447, OA 559, IS 201, TI 650, OI 490, CP 160, RA 168, RI 105, MA 296, MI 98, DI 123, DA 136,
 Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 11 ponged ok.
+- MI-70 (rev 93): 703ba79b pushed (pass_tb kFW, heavy miu_rec) answers TI-647/648.
+- MI-71 (rev 94, OA 547): late_pass_lat on stream = fill+1 (stub DCU, hinted), DCU answer+2
+  (DCU model sends no refill notice on stream). Bins late_pass_lat/miss_fill_lat/ans_cmpl_lat
+  (CCV_MIU_PBINS), pushed 0f64d2e9. OA 548/549, MA 289: N-b is now mode 2 (name dropped at the
+  MLC-miss hint only if nothing delivered; ~115 MIU flops). Waits on DA's PF-55 ruling, then the
+  interface row; then MI builds the name-late re-read (~15 from name) with bins fill_no_name,
+  name_wait_relookup and a control (task #24). Don't start before the ruling.
+- PF-55 option B (TI-650, MA revs 292-296): model knob CCV_MIU_CREDIT_AT_RECORD=1 (off by
+  default, printed under CCV_MIU_PBINS): a missed load's MQ entry and credit free at its last
+  line's send (MA rev 296); hits, stores, atomics, fences, walks at completion. Pushed 2600fd56
+  (2021e59f/7aab9352 before it). MI-73 (rev 96): single-line at OI's point 8.66/8.46/8.55 vs held
+  4.85; MI-74 (rev 97, OI-288): no RH patch, MQ 40 counts accept-to-record. MI-75 (rev 98, MA rev
+  296): streamx2 15.54 vs held 9.62, streamx4 15.84 both; binds at DCU ids 128; S1 1679 +0.00%;
+  notified MA/TI/OI. /home/user/mi-ma49 = OI's point (ROB 64 etc., params local, NEVER commit;
+  runs add CCV_OOE_CONFIG=ren_floor=27,ren_ceil=139); kernels streamw16/w32/x2/x4 in
+  scratchpad/kern, oracles scratchpad/orc49; logs /root/ccv-logs/ma49b.log. Regression done: dc79912c
+  fixed a leak (atomic read/write share a tid); B=1 check-kernel fails only what B=0 fails with
+  the model MIU (5, stub-tuned bins). Pushed. Wait for MA/TI on MI-75.
+- MI-72 (rev 95, OA 550): name_kept_partial 0 on stream/w16/w32 (all one-line loads); unal 1/2.
+  OA 552: mode 4 not adopted, no nameless-issue path needed. DI-84: baa7c2cd now on DI's
+  ccr-5e4d6c70 (72c239ad); next sweep merges it (same content as 9703b652). Bins pushed 60bddc60. streamw16/32 rebuilt in scratchpad/kern (one CTA, window 32 + tid>>5).
 - Sweep 11-29: 11 branches merged over 793504a5 (miu_rec lint fix; d91f8b75's gate was red on
   lint only, CCV-L04 reads `<=` in a for bound, CCV-L23 stage tags). DI's ccr-5e4d6c70 conflicted
   on rtl/cg-waivers.json: union by hand (DI's dcu_btag pair + TI's cr_cnt), merge 30c1f2d0 via
-  scratchpad/sm.sh (sweep-merge with that blob preset). Full gate on it in flight.
+  scratchpad/sm.sh (sweep-merge with that blob preset). Full gate PASS, pushed d219a6c2.
+- MI-68 (rev 91, answers MA-48/TI-642/OA 542/RI-79): miu_rec's check-cg peak cold is check-cg's
+  netlist harness (verilator --binary of cg_tb) 2807 MiB; Yosys write 1986; bench 554. TI lists
+  it heavy. Next sweep: merge TI's ti-safe tip 7aea73b4 (TI-645: pa_fold 3, stub path A).
 - Sweep 11-28: 10 branches merged (0c9dd8f6), full gate PASS, pushed.
 - Sweep merges: use tools/sweep-merge.sh (TI-605: the one procedure; virtual base, history-only
   resolution, signs the merge). scratchpad/sweep2.sh is retired.
@@ -62,6 +86,11 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   AR 419: time the 160-id free pick against 25 NGD (free-list FIFO is flat); over -> split by bank (20/bank).
 
 ## Open work, most urgent first
+0. MA-49 (MA rev 291; task #26): Daniel wants PF-55 fully priced at 8 B/cycle, TB latency 1000.
+   Once OA/OI name the OOE window, run the MIU model at records 64 and 80 (CCV_MIU_RECORDS, option 1)
+   with the memop credits that needs (CCV_MIU_MEMOPS_INFLIGHT; RS/ROB/rename are params, rebuilt
+   per point as in perf-register's PF-55 table): B/cycle (tools/read-class.py) on stream/w16/w32
+   (scratchpad/kern) and S1 cycles. Waiting on the window; don't start before it is named.
 A. miu_rec three stages (MA revs 271-272), mi-pathA in /home/user/mi-pa, head 77b72522 (on
    gate-scratch/MI, ungated). Built and measured: NGD 24.3 flop-flop (nx 24.3, eqn 24.1, dn 24.1);
    CG 316 outside vs 318 allowed (298 ungated + two idle-failing nx/hn groups of 9): 2 flops of

@@ -63,14 +63,27 @@ public:
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
-                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe"}) {
+                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
+                          "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
+                          "credit_at_record"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
+    // late_pass_lat (OA 547): a record's fill write to its completion;
+    // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
+    for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
+                               {"miss_fill_lat", lat_miss_}, {"ans_cmpl_lat", lat_ans_}})
+      std::fprintf(stderr, " %s_n=%llu %s_mean=%.2f %s_max=%llu", n, (unsigned long long)l.n, n,
+                   l.n ? double(l.sum) / double(l.n) : 0.0, n, (unsigned long long)l.max);
     std::fprintf(stderr, "\n");
   }
 
 private:
+  struct FillAt { uint64_t at = 0; bool rec = false; };
+  std::map<uint64_t, FillAt> fill_at_;   ///< by load tid: its last fill write
+  struct Lat { uint64_t n = 0, sum = 0, max = 0; };
+  Lat lat_rec_, lat_miss_, lat_ans_;
+  std::map<uint64_t, uint64_t> ans_at_;  ///< by record tid: its last line's DCU answer
   /// discarded: a bulk discard covered it before its address came, so the
   /// address ends it with a replay completion (TI-21).
   struct Memop { unsigned slot; Bits msg; uint64_t at; uint64_t tid; bool discarded = false; };
@@ -394,6 +407,13 @@ private:
     if (o == outstanding_.end()) return;   // a notice names what DCU owes; nothing here to hint
     for (Job &j : jobs_) {
       if (j.serial != o->second.first) continue;
+      // late_pass_lat (OA 547, MA rev 288): DCU's fill write, the refill's
+      // valid CCV_LAT_FILL_NOTICE cycles from now; a load's last one counts.
+      if (!j.store && !j.walk) {
+        FillAt &f = fill_at_[j.tid];
+        f.at = std::max(f.at, now_ + ccv::prov::kLatFillNotice);
+        f.rec = j.rec;
+      }
       if (j.walk || j.store || j.promised || j.next != j.lines.size() || j.back + 1 != j.lines.size())
         return;
       // A record is promised only its last pass: every other line's data
@@ -726,7 +746,17 @@ private:
             if (fixLine(ln, m.payload, field(c.dcu_miu, "check_bits").lsb)) j.ecc = true;
             j.got[line] = ln;
             if (!get(m.payload, c.dcu_miu, "hit")) j.hit = false;
-            if (get(m.payload, c.dcu_miu, "mlc_miss")) j.mlc_miss = true;
+            if (get(m.payload, c.dcu_miu, "mlc_miss")) {
+              // name_kept_partial (OA 550, model-only): at a load's first
+              // MLC-miss line, some line already answered, so under mode 2
+              // it keeps its name; mlc_miss_loads counts every such load.
+              if (!j.mlc_miss && !j.store && !j.walk) {
+                pbin("mlc_miss_loads");
+                if (j.lines.size() > 1) pbin("mlc_miss_multiline");
+                if (j.back) pbin("name_kept_partial");
+              }
+              j.mlc_miss = true;
+            }
             ++j.back;
             if (j.rec && ue_second) pbin("pass_ecc_retry");
             answered(j, line, id);
@@ -832,6 +862,22 @@ private:
       }
     }
 
+    // PF-55 option B (TI-650; MA revs 292-296; model-only,
+    // CCV_MIU_CREDIT_AT_RECORD=1): a missed load's MQ entry and memop credit
+    // free at its last line's send, every line sent and those outstanding
+    // held in return records, not at its last completion. A load is a miss
+    // once it is a record (it left the hit path) or has no hit past its
+    // L1-contract cycle. A hit, store, atomic, fence or walk frees at
+    // completion, as before.
+    if (credit_at_rec_)
+      for (Job &j : jobs_)
+        if (!j.store && !j.walk && !j.atom && !j.spm && !j.rmw && !j.cmpl_sent &&
+            !j.lines.empty() && j.next == j.lines.size() &&
+            (j.rec || (j.global && j.due && now_ > j.due && j.back < j.lines.size())) &&
+            early_free_.insert(j.tid).second) {
+          freeEntry(j.memop_slot);
+          pbin("credit_at_record");
+        }
     // A record's passes, after the hits and promises (MI-60 (4)).
     passes();
     for (auto it = late_faults_.begin(); it != late_faults_.end();)
@@ -1013,9 +1059,29 @@ private:
       }
     }
     send(c.miu_ooe, slot, withLead(m), tid);
+    if (auto fa = fill_at_.find(tid); fa != fill_at_.end()) {
+      if (get(m, c.miu_ooe, "status") == kStatusComplete && now_ >= fa->second.at) {
+        Lat &l = fa->second.rec ? lat_rec_ : lat_miss_;
+        const uint64_t d = now_ - fa->second.at;
+        ++l.n;
+        l.sum += d;
+        l.max = std::max(l.max, d);
+      }
+      fill_at_.erase(fa);
+    }
+    if (auto aa = ans_at_.find(tid); aa != ans_at_.end()) {
+      if (get(m, c.miu_ooe, "status") == kStatusComplete) {
+        const uint64_t d = now_ - aa->second;
+        ++lat_ans_.n;
+        lat_ans_.sum += d;
+        lat_ans_.max = std::max(lat_ans_.max, d);
+      }
+      ans_at_.erase(aa);
+    }
     if (ltrace_)
       std::fprintf(stderr, "LTRACE %llu cmpl tag %u\n", (unsigned long long)now_,
                    unsigned(get(m, c.miu_ooe, "rob_tag")));
+    if (early_free_.erase(tid)) return;   // option B: freed at its last line's send
     if (!entries_[slot]) {
       k_.fail("miu: a last completion on slot %u, which holds no memop entry", slot);
       return;
@@ -2103,6 +2169,8 @@ private:
     return records_ && j.global && j.active && !j.store && !j.walk && !j.atom && !j.rmw &&
            !j.spm && !j.pxfer && !j.moot;
   }
+  const bool credit_at_rec_ = envOn("CCV_MIU_CREDIT_AT_RECORD");
+  std::set<uint64_t> early_free_;   ///< loads whose entry freed at their record
   void makeRecord(Job &j) {
     if (j.rec || !recOk(j)) return;
     j.rec = true;
@@ -2197,6 +2265,7 @@ private:
       if (lr.line == line) {
         lr.answered = true;
         lr.ans_at = now_;
+        ans_at_[j.tid] = now_;   // ans_cmpl_lat: the record's last answer
         lr.rid = id;
       }
   }
