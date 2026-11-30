@@ -25,7 +25,8 @@
 // the lowest free id even when it is the one taken now; relnow models a
 // release free for the pick of the same cycle; nodrop keeps a dropped
 // lookup's id held; notag keeps an id's pass bit, tag and lanes from its
-// previous take; nomask keeps its lanes alone from it.
+// previous take; nomask keeps its lanes alone from it, noline its line
+// (MA rev 312) alone.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_ids.h"
 #include "ccv_params.h"
@@ -49,12 +50,14 @@ constexpr unsigned kNS = ccv::kMiuPipes, kNI = ccv::kMiuDcuIds, kQN = kNI / kNS,
 constexpr unsigned clog2(unsigned n) { return n <= 1 ? 0 : 1 + clog2((n + 1) / 2); }
 constexpr unsigned kEW = clog2(kNE), kIM = (1u << kIW) - 1u, kEM = (1u << kEW) - 1u, kTW = 8,
                    kTM = (1u << kTW) - 1u;
+constexpr unsigned kAW = 41;   // a line, VA[47:7]: miu_ids' AW
+constexpr uint64_t kAM = (uint64_t(1) << kAW) - 1u;
 static_assert(kNI % kNS == 0 && kNI <= (1u << kIW) && kNS * kIW <= 32 && kNS * kEW <= 32 && kNS * kTW <= 32,
               "ports in a word");
 // Quarter k's index q as an id, interleaved as miu_ids does.
 constexpr unsigned idOf(unsigned k, unsigned q) { return q * kNS + k; }
 
-enum class Ctl { none, noskip, relnow, nodrop, notag, nomask };
+enum class Ctl { none, noskip, relnow, nodrop, notag, nomask, noline };
 
 int g_argc;
 char **g_argv;
@@ -75,6 +78,7 @@ struct Bench {
   unsigned ent[kNI] = {};
   unsigned tag[kNI] = {};
   uint32_t msk[kNI] = {};   // a pass's lanes (MI-80): one word a slot, ML 32
+  uint64_t lin[kNI] = {};   // a pass's line, VA[47:7] (MA rev 312): kAW bits
   bool pas[kNI] = {};
 
   Bench(const char *vcd_path, Ctl c) : ctl(c) {
@@ -144,6 +148,19 @@ struct Bench {
   }
 };
 
+// A kAW-bit field at bit lo of a Verilator wide port (32-bit words).
+template <class W> void putWide(W &w, unsigned lo, uint64_t v) {
+  for (unsigned b = 0; b < kAW; ++b) {
+    const unsigned x = lo + b;
+    w[x / 32] = (w[x / 32] & ~(1u << (x % 32))) | (uint32_t(v >> b & 1u) << (x % 32));
+  }
+}
+template <class W> uint64_t getWide(const W &w, unsigned lo) {
+  uint64_t v = 0;
+  for (unsigned b = 0; b < kAW; ++b) v |= uint64_t(w[(lo + b) / 32] >> ((lo + b) % 32) & 1u) << b;
+  return v;
+}
+
 void setBits(uint32_t &w, unsigned lo, unsigned n, unsigned v) {
   w = (w & ~(((1u << n) - 1u) << lo)) | ((v & ((1u << n) - 1u)) << lo);
 }
@@ -163,6 +180,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
   bool rd_prev = false;
   unsigned want_qe[kNR] = {}, want_qt[kNR] = {};
   uint32_t want_qm[kNR] = {};
+  uint64_t want_ql[kNR] = {};
   bool want_qp[kNR] = {};
   bool want_qv[kNR] = {};
   unsigned tk_prev = 0;
@@ -195,13 +213,16 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
           const bool gp = b.dut->qp_cm06h >> j & 1u;
           const unsigned gt = b.dut->qt_cm06h >> (j * kTW) & kTM;
           const uint32_t gm = b.dut->qm_cm06h[j];
-          if (got != want_qe[j] || gp != want_qp[j] || gt != want_qt[j] || gm != want_qm[j]) {
+          const uint64_t gl = getWide(b.dut->ql_cm06h, j * kAW);
+          if (got != want_qe[j] || gp != want_qp[j] || gt != want_qt[j] || gm != want_qm[j] ||
+              gl != want_ql[j]) {
             ok = false;
             if (b.fails < 20)
               std::fprintf(stderr,
-                           "ids: cycle %llu: read %u entry %u pass %u tag %u lanes %08x, want %u %u %u %08x\n",
-                           (unsigned long long)b.cyc, j, got, gp, gt, gm, want_qe[j], want_qp[j],
-                           want_qt[j], want_qm[j]);
+                           "ids: cycle %llu: read %u entry %u pass %u tag %u lanes %08x line %011llx, "
+                           "want %u %u %u %08x %011llx\n",
+                           (unsigned long long)b.cyc, j, got, gp, gt, gm, (unsigned long long)gl,
+                           want_qe[j], want_qp[j], want_qt[j], want_qm[j], (unsigned long long)want_ql[j]);
           }
           b.cov_pass += gp;
         }
@@ -221,6 +242,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     bool tk[kNS] = {};
     uint32_t tkw = 0, tew = 0, tpw = 0, ttw = 0;
     uint32_t tmw[kNS] = {};
+    uint64_t tlw[kNS] = {};
     unsigned dpn = 0;
     for (unsigned k = 0; k < kNS; ++k)
       if ((lv >> k & 1u) && b.pv[k] && g.below(10) < 9) {
@@ -231,6 +253,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         if (g.below(2)) tpw |= 1u << k;   // a record's pass, else a first pass
         setBits(ttw, k * kTW, kTW, g.below(1u << kTW));
         tmw[k] = uint32_t(g.below(1u << 16)) << 16 | g.below(1u << 16);
+        tlw[k] = (uint64_t(g.below(1u << 21)) << 20 | g.below(1u << 20)) & kAM;
         b.cov_b2b += tk_prev >> k & 1u;
         b.cov_low += b.pq[k] == 0;
         if (g.below(8) == 0) dpn |= 1u << k;   // A2 drops it
@@ -274,6 +297,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       want_qp[j] = b.pas[id];
       want_qt[j] = b.tag[id];
       want_qm[j] = b.msk[id];
+      want_ql[j] = b.lin[id];
       rdid[j] = id;
       ++b.cov_read[id % kNS];
       rd = true;
@@ -287,6 +311,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     b.dut->tp_cm06h = tpw;
     b.dut->tt_cm06h = ttw;
     for (unsigned k = 0; k < kNS; ++k) b.dut->tm_cm06h[k] = tmw[k];
+    for (unsigned k = 0; k < kNS; ++k) putWide(b.dut->tl_cm06h, k * kAW, tlw[k]);
     b.dut->rl_cm06h = rlw;
     b.dut->qv_cm05h = qvw;
     b.dut->qid_cm05h = qidw;
@@ -307,6 +332,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         dpid[k] = id;
         b.ent[id] = tew >> (k * kEW) & kEM;
         if (ctl != Ctl::notag && ctl != Ctl::nomask) b.msk[id] = tmw[k];
+        if (ctl != Ctl::notag && ctl != Ctl::noline) b.lin[id] = tlw[k];
         if (ctl != Ctl::notag) {
           b.pas[id] = tpw >> k & 1u;
           b.tag[id] = ttw >> (k * kTW) & kTM;
@@ -343,6 +369,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
                    : ctl == Ctl::nodrop ? " control nodrop:"
                    : ctl == Ctl::notag  ? " control notag:"
                    : ctl == Ctl::nomask ? " control nomask:"
+                   : ctl == Ctl::noline ? " control noline:"
                                         : ":";
   std::printf("ids%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -365,6 +392,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "nodrop")) ctl = Ctl::nodrop;
       else if (!std::strcmp(argv[i + 1], "notag")) ctl = Ctl::notag;
       else if (!std::strcmp(argv[i + 1], "nomask")) ctl = Ctl::nomask;
+      else if (!std::strcmp(argv[i + 1], "noline")) ctl = Ctl::noline;
       else {
         std::fprintf(stderr, "ids: unknown control %s\n", argv[i + 1]);
         return 2;
