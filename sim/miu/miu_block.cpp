@@ -862,13 +862,19 @@ private:
       }
     }
 
-    // Option B (CCV_MIU_CREDIT_AT_RECORD): a contracted load with no hit by
-    // its contract's cycle missed, and its lines go to return records then;
-    // its entry and credit free a cycle past it (a promised refill too).
+    // PF-55 option B (TI-650; MA revs 292-296; model-only,
+    // CCV_MIU_CREDIT_AT_RECORD=1): a missed load's MQ entry and memop credit
+    // free at its last line's send, every line sent and those outstanding
+    // held in return records, not at its last completion. A load is a miss
+    // once it is a record (it left the hit path) or has no hit past its
+    // L1-contract cycle. A hit, store, atomic, fence or walk frees at
+    // completion, as before.
     if (credit_at_rec_)
       for (Job &j : jobs_)
-        if (j.global && !j.store && !j.walk && !j.atom && !j.spm && j.due && now_ == j.due + 1 &&
-            j.back < j.lines.size() && early_free_.insert(j.tid).second) {
+        if (!j.store && !j.walk && !j.atom && !j.spm && !j.rmw && !j.lines.empty() &&
+            j.next == j.lines.size() &&
+            (j.rec || (j.global && j.due && now_ > j.due && j.back < j.lines.size())) &&
+            early_free_.insert(j.tid).second) {
           freeEntry(j.memop_slot);
           pbin("credit_at_record");
         }
@@ -1075,7 +1081,9 @@ private:
     if (ltrace_)
       std::fprintf(stderr, "LTRACE %llu cmpl tag %u\n", (unsigned long long)now_,
                    unsigned(get(m, c.miu_ooe, "rob_tag")));
-    if (early_free_.erase(tid)) return;   // option B: freed at its record
+    if (early_free_.erase(tid)) return;   // option B: freed at its last line's send
+    if (credit_at_rec_ && get(m, c.miu_ooe, "status") == kStatusComplete)
+      early_free_.insert(tid);   // completed first: never freed again
     if (!entries_[slot]) {
       k_.fail("miu: a last completion on slot %u, which holds no memop entry", slot);
       return;
@@ -2169,14 +2177,6 @@ private:
     if (j.rec || !recOk(j)) return;
     j.rec = true;
     dropFirsts(j);
-    // PF-55 option B (TI-650, MA rev 292-293; model-only,
-    // CCV_MIU_CREDIT_AT_RECORD=1): a load's MQ entry and its memop credit
-    // free once its lines are held in a return record, not at its last
-    // completion; the record carries the memory latency from here.
-    if (credit_at_rec_ && !j.store && !j.walk && early_free_.insert(j.tid).second) {
-      freeEntry(j.memop_slot);
-      pbin("credit_at_record");
-    }
     if (safe_on_) markSafe(j);
   }
   /// "Sent safe" (MA revs 265-266, OA 533; MI-62 (3), OI-260): a load
