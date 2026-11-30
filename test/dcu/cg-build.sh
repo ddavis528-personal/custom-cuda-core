@@ -30,6 +30,15 @@ case "$unit" in
   dcu_bctl_pnw)   # the control build: the port's head writes over the fill's
     vl dcu_bctl "+define+CCV_CTL_BCTL_PORT_NOWAIT" "" "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_nst)   # the control build: no tag-stale marking (DI-70)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_NOSTALE" "" "$PWD/rtl/dcu/dcu_bctl.sv" \
+      "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_nrw)   # the control build: the tag-stale window W alone (DI-72)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_NARROW" "" "$PWD/rtl/dcu/dcu_bctl.sv" \
+      "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_mcm)   # the control build: stale marks on every take of the offer (DI-73)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_MC_MARK" "" "$PWD/rtl/dcu/dcu_bctl.sv" \
+      "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_mshr)
     vl dcu_mshr "" "" "$PWD/rtl/dcu/dcu_mshr.sv" "$PWD/test/dcu/mshr_tb.cpp" ;;
   dcu_mshr_bk5)   # bank 5's instance (MA-34): the bank in its ids and lines

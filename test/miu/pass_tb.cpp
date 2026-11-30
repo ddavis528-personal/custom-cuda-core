@@ -1,0 +1,498 @@
+//===-- pass_tb.cpp - miu_pass bench: pick, TLB lookup, candidates at H-1 -===//
+//
+// MI-52 (MA rev 224): miu_pass picks every MQ-sourced lookup, the walker's
+// first, then a drain whose guard fired, then fills and later passes, then
+// the other drains, oldest MQ entry first in each; looks its page up on
+// miu_tlb's pass port; and holds a candidate on each lookup slot until
+// slot k, free of a first pass, takes it under A1's credit gate.
+//
+// The bench plays every neighbour: miu_mq's allocations (mv, then the
+// entry a cycle on), the requester (each live entry asks in one of three
+// classes, drops its level once picked, asks again after a TLB miss or once
+// its candidate is taken, and is freed only with nothing in flight),
+// miu_tlb's pass port (a queue of the VPNs it is sent, granted at random,
+// the result a cycle after the grant from a page table of its own), the
+// walker (one read at a time, only while wb is low), and A1 (own, ge1, ge2,
+// used at random). A value model mirrors the module cycle by cycle, its age
+// order from allocation sequence numbers (not the RTL's pair bits), and
+// every cycle the bench checks the pick (pk, pe), the VPN sent a cycle on,
+// a miss's return (tx, te, tt), wb, and every valid candidate's PA line, fold,
+// kind, tag and entry. End to end, every pick ends in a miss or a taken
+// candidate, and the bench must see each class, the room run out, the walker
+// wait for room, a candidate held by its slot's first pass and by its
+// bank's gate, two loads in a cycle, and a TLB queue of NS.
+//
+// --cg <idle|medium|high> <vcd> runs one clock-gating scenario
+// (tools/check-cg.py). Controls, each of which must fail: young (the model
+// picks the youngest), order (fills and later passes before a fired drain),
+// owned (a candidate taken on a slot a first pass owns: MI-52's
+// pass-on-owned-slot), nogate (taken whatever its bank's credit gate) and
+// noroom (a pick with no register to come back to).
+//===----------------------------------------------------------------------===//
+#include "Vmiu_pass.h"
+#include "verilated.h"
+#include "verilated_vcd_c.h"
+#include "wayfold.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr unsigned kNS = 4, kNE = 40, kNB = 8, kFW = 4, kOW = 9, kKW = 3, kWalk = 7, kTW = 8;
+constexpr unsigned kVW = 32, kAW = kVW + kOW, kLW = 32 + kOW, kEW = 6;
+
+int g_argc;
+char **g_argv;
+
+// Bits of a Verilator wide port (an array of 32-bit words).
+template <typename W> uint64_t getb(const W &w, unsigned lsb, unsigned n) {
+  uint64_t v = 0;
+  for (unsigned i = 0; i < n; ++i) v |= uint64_t((w[(lsb + i) / 32] >> ((lsb + i) % 32)) & 1u) << i;
+  return v;
+}
+template <typename W> void setb(W &w, unsigned lsb, unsigned n, uint64_t v) {
+  for (unsigned i = 0; i < n; ++i) {
+    const unsigned b = lsb + i;
+    w[b / 32] = (w[b / 32] & ~(1u << (b % 32))) | (uint32_t((v >> i) & 1u) << (b % 32));
+  }
+}
+
+struct In {
+  unsigned mv = 0;               // per arrival slot
+  unsigned me[kNS] = {};
+  uint64_t rg = 0, rf = 0, rd = 0;
+  uint64_t va[kNE] = {};
+  unsigned kd[kNE] = {};
+  unsigned tg[kNE] = {};         // the pass tag {record, L} (slice 2)
+  bool wv = false;
+  uint64_t wpa = 0;
+  unsigned wf = 0;
+  bool pg = false, ph = false;
+  uint32_t pp = 0;
+  unsigned pf = 0;
+  unsigned own = 0, ge1 = 0, ge2 = 0, used = 0;
+};
+
+struct Q { unsigned e = 0, k = 0, off = 0, t = 0; };
+
+struct Model {
+  unsigned mvq = 0;
+  bool raq = false, wlq = false;
+  int pk = -1;                    // last cycle's pick
+  bool pv = false;
+  unsigned pe = 0;
+  uint32_t vq = 0;
+  unsigned ni = 0;
+  bool pgq = false;
+  std::deque<Q> q;
+  bool tx = false;
+  unsigned te = 0, tt = 0;
+  bool ws = false;
+  uint64_t wa = 0;
+  unsigned wf = 0;
+  bool cv[kNS] = {};
+  uint64_t ca[kNS] = {};
+  unsigned cf[kNS] = {}, ck[kNS] = {}, ce[kNS] = {}, ct[kNS] = {};
+};
+
+unsigned lofold(unsigned off) {   // PA[15:TL] at 512 sets: TL = 16, none
+  (void)off;
+  return 0;
+}
+
+struct Bench {
+  std::unique_ptr<VerilatedContext> ctx;
+  std::unique_ptr<Vmiu_pass> dut;
+  std::unique_ptr<VerilatedVcdC> vcd;
+  uint64_t t = 0, cyc = 0;
+  unsigned fails = 0, checked = 0;
+  std::string ctl;
+  Model m;
+  uint64_t seq[kNE] = {}, nseq = 0;   // the age order: allocation sequence numbers
+  // Coverage.
+  unsigned cov_g = 0, cov_f = 0, cov_d = 0, cov_full = 0, cov_wwait = 0, cov_own = 0, cov_gate = 0,
+           cov_two = 0, cov_q = 0, cov_tx = 0, cov_take = 0, cov_walk = 0, cov_race = 0;
+  unsigned cov_occ[kNS + 1] = {};
+
+  Bench(const char *vcd_path, std::string c) : ctl(std::move(c)) {
+    ctx = std::make_unique<VerilatedContext>();
+    ctx->commandArgs(g_argc, g_argv);
+    if (vcd_path) ctx->traceEverOn(true);
+    dut = std::make_unique<Vmiu_pass>(ctx.get());
+    if (vcd_path) {
+      vcd = std::make_unique<VerilatedVcdC>();
+      dut->trace(vcd.get(), 99);
+      vcd->open(vcd_path);
+    }
+  }
+  ~Bench() {
+    if (vcd) vcd->close();
+    dut->final();
+  }
+  void eval() {
+    dut->eval();
+    if (vcd) vcd->dump(t);
+    t += 5;
+  }
+  void edge() {
+    dut->miu_core_clk = 0;
+    eval();
+    dut->miu_core_clk = 1;
+    eval();
+    ++cyc;
+  }
+  void drive(const In &in) {
+    dut->mv_cm00h = in.mv;
+    unsigned me = 0;
+    for (unsigned s = 0; s < kNS; ++s) me |= in.me[s] << (s * kEW);
+    dut->me_cm01h = me;
+    dut->rg_cm01h = in.rg;
+    dut->rf_cm01h = in.rf;
+    dut->rd_cm01h = in.rd;
+    for (unsigned e = 0; e < kNE; ++e) {
+      setb(dut->va_cm01h, e * kAW, kAW, in.va[e]);
+      setb(dut->kd_cm01h, e * kKW, kKW, in.kd[e]);
+      setb(dut->tg_cm01h, e * kTW, kTW, in.tg[e]);
+    }
+    dut->wv_cm00h = in.wv;
+    dut->wpa_cm01h = in.wpa;
+    dut->wf_cm01h = in.wf;
+    dut->pg_cm01h = in.pg;
+    dut->ph_cm01h = in.ph;
+    dut->pp_cm01h = in.pp;
+    dut->pf_cm01h = in.pf;
+    dut->own_cm01h = in.own;
+    dut->ge1_cm01h = in.ge1;
+    dut->ge2_cm01h = in.ge2;
+    dut->used_cm01h = in.used;
+  }
+  void reset() {
+    dut->rst_n = 0;
+    drive(In{});
+    for (unsigned i = 0; i < 4; ++i) edge();
+    dut->rst_n = 1;
+    edge();   // the flopped reset releases a cycle on (RST-1)
+    m = Model{};
+  }
+  // The oldest of r by allocation order (young: the youngest).
+  int oldest(uint64_t r) const {
+    int b = -1;
+    for (unsigned e = 0; e < kNE; ++e)
+      if (r >> e & 1) {
+        if (b < 0) b = int(e);
+        else if (ctl == "young" ? seq[e] > seq[b] : seq[e] < seq[b]) b = int(e);
+      }
+    return b;
+  }
+  bool gate(const In &in, unsigned b) const {
+    if (ctl == "nogate") return true;
+    return (in.used >> b & 1) ? (in.ge2 >> b & 1) : (in.ge1 >> b & 1);
+  }
+  // The next state from the old state o and this cycle's inputs.
+  Model next(const Model &o, const In &in, bool &picked, bool *took) {
+    Model n = o;
+    // The age order: last cycle's leads, this cycle's entries, slot order.
+    n.mvq = in.mv;
+    n.raq = (in.rg | in.rf | in.rd) != 0;
+    n.wlq = in.wv;
+    unsigned occ = 0;
+    for (unsigned k = 0; k < kNS; ++k) occ += o.cv[k];
+    const bool room = ctl == "noroom" ? occ + o.ni + o.pv < kNS + 1 : occ + o.ni + o.pv < kNS;
+    cov_full += !room && (in.rg | in.rf | in.rd);
+    // The pick.
+    const uint64_t mask = o.pv ? ~(uint64_t(1) << o.pk) : ~uint64_t(0);
+    const uint64_t g = in.rg & mask, f = in.rf & mask, d = in.rd & mask;
+    int pk = -1;
+    if (room && !o.ws) {
+      if (ctl == "order") pk = f ? oldest(f) : g ? oldest(g) : oldest(d);
+      else pk = g ? oldest(g) : f ? oldest(f) : oldest(d);
+    }
+    if (o.raq || o.pv) {
+      n.pk = pk;
+      n.pv = pk >= 0;
+      n.pe = pk >= 0 ? unsigned(pk) : 0;
+    }
+    picked = n.pv && (o.raq || o.pv);
+    if (pk >= 0 && (o.raq || o.pv)) {
+      cov_g += (g >> pk & 1);
+      cov_f += !(g >> pk & 1) && (f >> pk & 1);
+      cov_d += !(g >> pk & 1) && !(f >> pk & 1);
+    }
+    // The ages written at this edge (after this cycle's pick reads them).
+    for (unsigned s = 0; s < kNS; ++s)
+      if (o.mvq >> s & 1) seq[in.me[s]] = ++nseq;
+    // A cycle after the pick: its VPN, and its place in the queue at the TLB.
+    if (o.pv) {
+      n.vq = uint32_t(in.va[o.pk] >> kOW);
+      n.q.push_back({o.pe, in.kd[o.pk], unsigned(in.va[o.pk] & ((1u << kOW) - 1)), in.tg[o.pk]});
+    }
+    if (o.ni || o.pgq) n.pgq = in.pg;
+    const Q head = o.q.empty() ? Q{} : o.q.front();
+    if (o.pgq && !n.q.empty()) n.q.pop_front();
+    n.ni = o.ni + o.pv - o.pgq;
+    cov_q += o.ni == kNS;
+    ++cov_occ[o.ni < kNS ? o.ni : kNS];   // the pick queue's occupancy (MI-55: slice 3 prices a second loop from it)
+    if (o.pgq || o.tx) {
+      n.tx = o.pgq && !in.ph;
+      n.te = head.e;
+      n.tt = head.t;
+    }
+    cov_tx += o.pgq && !in.ph;
+    // The walker's read: staged, loaded while there is room.
+    const bool wl = o.ws && room;
+    cov_wwait += o.ws && !room;
+    if (o.wlq || o.ws) n.ws = o.wlq || (o.ws && !wl);
+    if (o.wlq) { n.wa = in.wpa; n.wf = in.wf; }
+    // The candidates: the walker the lowest free register, a hit the next.
+    int f0 = -1, f1 = -1;
+    for (unsigned k = 0; k < kNS; ++k)
+      if (!o.cv[k]) { if (f0 < 0) f0 = int(k); else if (f1 < 0) f1 = int(k); }
+    const bool rl = o.pgq && in.ph;
+    const int lw = wl ? f0 : -1;
+    const int lr = !rl ? -1 : wl ? f1 : f0;
+    cov_two += lw >= 0 && lr >= 0;
+    for (unsigned k = 0; k < kNS; ++k) {
+      const unsigned b = unsigned(o.ca[k] & (kNB - 1));
+      const bool own = (in.own >> k & 1) && ctl != "owned";
+      const bool tk = o.cv[k] && !own && gate(in, b);
+      cov_own += o.cv[k] && (in.own >> k & 1);
+      cov_gate += o.cv[k] && !(in.own >> k & 1) && !gate(in, b);
+      cov_race += o.cv[k] && tk && (int(k) == lw || int(k) == lr);
+      took[k] = tk;
+      cov_take += tk;
+      n.cv[k] = int(k) == lw || int(k) == lr || (o.cv[k] && !tk);
+      if (int(k) == lw) {
+        n.ca[k] = o.wa; n.cf[k] = o.wf; n.ck[k] = kWalk; n.ce[k] = 0; n.ct[k] = 0;
+        ++cov_walk;
+      } else if (int(k) == lr) {
+        n.ca[k] = (uint64_t(in.pp) << kOW) | head.off;
+        n.cf[k] = in.pf ^ lofold(head.off);
+        n.ck[k] = head.k;
+        n.ce[k] = head.e;
+        n.ct[k] = head.t;
+      }
+    }
+    return n;
+  }
+  void check() {
+    ++checked;
+    bool ok = bool(dut->pv_cm02h) == m.pv && bool(dut->pk_cm02h) == m.pv &&
+              (!m.pv || dut->pe_cm02h == m.pe) && bool(dut->tx_cm03h) == m.tx &&
+              (!m.tx || (dut->te_cm03h == m.te && dut->tt_cm03h == m.tt)) && bool(dut->wb_cm02h) == m.ws;
+    if (vq_due) ok = ok && dut->vq_cm03h == m.vq;
+    for (unsigned k = 0; k < kNS; ++k) {
+      ++checked;
+      ok = ok && bool(dut->cv_cm02h >> k & 1) == m.cv[k];
+      if (!m.cv[k]) continue;
+      ok = ok && getb(dut->ca_cm02h, k * kLW, kLW) == m.ca[k] &&
+           unsigned(getb(&dut->cf_cm02h, k * kFW, kFW)) == m.cf[k] &&
+           unsigned(dut->ck_cm02h >> (k * kKW) & 7) == m.ck[k] &&
+           unsigned(getb(&dut->ct_cm02h, k * kTW, kTW)) == m.ct[k] &&
+           unsigned(getb(&dut->ce_cm02h, k * kEW, kEW)) == m.ce[k];
+    }
+    if (!ok && ++fails <= 20)
+      std::fprintf(stderr, "pass: cycle %llu: an output differs (pv %d/%d pe %u/%u tx %d/%d cv %x)\n",
+                   (unsigned long long)cyc, int(dut->pv_cm02h), int(m.pv), unsigned(dut->pe_cm02h), m.pe,
+                   int(dut->tx_cm03h), int(m.tx), unsigned(dut->cv_cm02h));
+  }
+  bool vq_due = false;
+};
+
+struct Gen {
+  std::mt19937_64 r;
+  explicit Gen(uint64_t seed) : r(seed) {}
+  unsigned below(unsigned n) { return unsigned(r() % n); }
+  bool pct(unsigned p) { return below(100) < p; }
+};
+
+// The requester's view of each MQ entry.
+struct Ent {
+  bool live = false;
+  unsigned cls = 0;      // 0 none, 1 fired drain, 2 fill or later pass, 3 drain
+  unsigned out = 0;      // lookups in flight: picked, not yet missed or taken
+  uint64_t va = 0;
+  unsigned kd = 0, tg = 0;
+};
+
+uint32_t ppnOf(uint32_t vpn) { return vpn * 2654435761u ^ 0x5a5a; }
+
+int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
+  Bench b(vcd, ctl);
+  Gen g(0x9a55);
+  b.reset();
+  const bool rnd = scenario.empty();
+  const unsigned n = rnd ? 60000 : scenario == "idle" ? 3000 : 4000;
+  // Rates (percent): allocation, ask, grant, hit, walker, own, gate.
+  unsigned pa = 0, pask = 0, pgr = 0, phit = 90, pw = 0, pown = 0, pgate = 95;
+  Ent ent[kNE];
+  unsigned nme[kNS] = {}, pme[kNS] = {}, pmv = 0;
+  In prev{};
+  std::deque<uint32_t> tq;        // miu_tlb's pass queue, as the bench plays it
+  bool res_due = false;
+  uint32_t res_vpn = 0;
+  bool pv_seen = false;
+  unsigned walk_quiet = 0;
+  uint64_t picks = 0, ends = 0;
+  for (unsigned i = 0; i < n; ++i) {
+    if (scenario == "medium") { pa = 6; pask = 4; pgr = 50; pw = 1; pown = 30; }
+    else if (scenario == "high") { pa = 25; pask = 15; pgr = 70; pw = 3; pown = 60; }
+    else if (rnd) {
+      const bool busy = (i / 256) % 2;
+      pa = busy ? 30 : 8; pask = busy ? 20 : 5; pgr = busy ? 45 : 80; pw = busy ? 4 : 1;
+      pown = busy ? 70 : 25; pgate = busy ? 80 : 97; phit = busy ? 80 : 95;
+    }
+    In in{};
+    // miu_mq: entries a cycle after their lead (chosen with it, in nme).
+    for (unsigned s = 0; s < kNS; ++s) in.me[s] = (prev.mv >> s & 1) ? nme[s] : 0;
+    unsigned cme[kNS] = {};
+    for (unsigned s = 0; s < kNS; ++s)
+      if (g.pct(pa)) {
+        // A free entry (none taken this cycle or last): allocate it.
+        for (unsigned tries = 0; tries < 8; ++tries) {
+          const unsigned e = g.below(kNE);
+          bool busy = ent[e].live;
+          for (unsigned t = 0; t < kNS; ++t)
+            busy = busy || ((in.mv >> t & 1) && cme[t] == e) || ((prev.mv >> t & 1) && nme[t] == e) || ((pmv >> t & 1) && pme[t] == e);
+          if (busy) continue;
+          in.mv |= 1u << s;
+          cme[s] = e;
+          break;
+        }
+      }
+    // Entries whose age was written last cycle are live from now.
+    for (unsigned s = 0; s < kNS; ++s)
+      if (pmv >> s & 1) { ent[pme[s]] = Ent{}; ent[pme[s]].live = true; }
+    // The requester: asks, and frees what is idle.
+    for (unsigned e = 0; e < kNE; ++e) {
+      Ent &x = ent[e];
+      if (!x.live) continue;
+      if (!x.cls && !x.out && g.pct(pask)) {
+        x.cls = 1 + g.below(3);
+        x.va = (uint64_t(0x100 + g.below(64)) << kOW) | g.below(1u << kOW);
+        x.kd = g.below(kWalk);
+        x.tg = g.below(1u << kTW);
+      } else if (!x.cls && !x.out && g.pct(2)) {
+        x.live = false;
+      }
+      in.va[e] = x.va;
+      in.kd[e] = x.kd;
+      in.tg[e] = x.tg;
+      if (x.cls == 1) in.rg |= uint64_t(1) << e;
+      if (x.cls == 2) in.rf |= uint64_t(1) << e;
+      if (x.cls == 3) in.rd |= uint64_t(1) << e;
+    }
+    // A1.
+    for (unsigned k = 0; k < kNS; ++k) in.own |= unsigned(g.pct(pown)) << k;
+    for (unsigned bk = 0; bk < kNB; ++bk) {
+      in.ge1 |= unsigned(g.pct(pgate)) << bk;
+      in.ge2 |= unsigned(g.pct(pgate - 10)) << bk;
+      in.used |= unsigned(g.pct(30)) << bk;
+    }
+    // The walker: one read, while wb is low and none sent in the last cycles.
+    if (!b.dut->wb_cm02h && walk_quiet == 0 && g.pct(pw)) {
+      in.wv = true;
+      walk_quiet = 3;
+    } else if (walk_quiet) {
+      --walk_quiet;
+    }
+    if (prev.wv) { in.wpa = (uint64_t(g.r()) & ((uint64_t(1) << kLW) - 1)); in.wf = g.below(16); }
+    // miu_tlb: the result a cycle after its grant; a grant from the queue.
+    if (res_due) {
+      in.ph = g.pct(phit);
+      in.pp = ppnOf(res_vpn);
+      in.pf = ccv::skel::wayFoldTag(in.pp, kFW);
+    } else {
+      in.pp = uint32_t(g.r());
+      in.pf = g.below(16);
+    }
+    res_due = false;
+    if (!tq.empty() && g.pct(pgr)) {
+      in.pg = true;
+      res_due = true;
+      res_vpn = tq.front();
+      tq.pop_front();
+    }
+    b.drive(in);
+    bool picked = false, took[kNS] = {};
+    const Model o = b.m;
+    b.edge();
+    b.m = b.next(o, in, picked, took);
+    b.vq_due = pv_seen;
+    b.check();
+    // The requester sees the pick, a miss and a take.
+    if (pv_seen) tq.push_back(uint32_t(b.dut->vq_cm03h));
+    pv_seen = b.dut->pv_cm02h;
+    if (b.m.pv && picked) {
+      Ent &x = ent[b.m.pe];
+      x.cls = 0;
+      ++x.out;
+      ++picks;
+    }
+    if (b.m.tx) { Ent &x = ent[b.m.te]; if (x.out) --x.out; x.cls = 2; ++ends; }
+    for (unsigned k = 0; k < kNS; ++k)
+      if (took[k] && o.ck[k] != kWalk) { Ent &x = ent[o.ce[k]]; if (x.out) --x.out; ++ends; }
+    if (tq.size() > kNS && ++b.fails <= 20)
+      std::fprintf(stderr, "pass: cycle %llu: %zu picks at the TLB, over its %u\n",
+                   (unsigned long long)b.cyc, tq.size(), kNS);
+    prev = in;
+    pmv = prev.mv;
+    for (unsigned s = 0; s < kNS; ++s) { pme[s] = nme[s]; nme[s] = cme[s]; }
+  }
+  if (rnd && (!b.cov_g || !b.cov_f || !b.cov_d || !b.cov_full || !b.cov_wwait || !b.cov_own || !b.cov_gate ||
+              !b.cov_two || !b.cov_q || !b.cov_occ[0] || !b.cov_occ[kNS] || !b.cov_tx || !b.cov_take || !b.cov_walk || ends + kNS * 2 < picks)) {
+    std::fprintf(stderr, "pass: coverage: fired %u fill %u drain %u full %u walker waits %u owned %u gated %u "
+                 "two loads %u queue full %u misses %u takes %u walker reads %u; picks %llu ended %llu\n",
+                 b.cov_g, b.cov_f, b.cov_d, b.cov_full, b.cov_wwait, b.cov_own, b.cov_gate, b.cov_two, b.cov_q,
+                 b.cov_tx, b.cov_take, b.cov_walk, (unsigned long long)picks, (unsigned long long)ends);
+    ++b.fails;
+  }
+  std::printf("pass%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
+              ctl.empty() ? "" : " control ", ctl.empty() ? ":" : (ctl + ":").c_str(),
+              rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
+              b.fails ? "FAIL" : "PASS");
+  if (rnd && ctl.empty())
+    std::printf("pass: coverage: fired %u fill %u drain %u full %u walker waits %u owned %u gated %u two loads %u "
+                "queue full %u misses %u takes %u walker reads %u; picks %llu ended %llu\n",
+                b.cov_g, b.cov_f, b.cov_d, b.cov_full, b.cov_wwait, b.cov_own, b.cov_gate, b.cov_two, b.cov_q,
+                b.cov_tx, b.cov_take, b.cov_walk, (unsigned long long)picks, (unsigned long long)ends);
+  if (rnd && ctl.empty()) {
+    std::printf("pass: pick queue occupancy (cycles at 0..%u):", kNS);
+    for (unsigned i = 0; i <= kNS; ++i) std::printf(" %u", b.cov_occ[i]);
+    std::printf("\n");
+  }
+  return b.fails ? 1 : 0;
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  g_argc = argc;
+  g_argv = argv;
+  std::string scenario, ctl;
+  const char *vcd = nullptr;
+  for (int i = 1; i + 1 < argc; ++i)
+    if (!std::strcmp(argv[i], "--control")) {
+      ctl = argv[i + 1];
+      if (ctl != "young" && ctl != "order" && ctl != "owned" && ctl != "nogate" && ctl != "noroom") {
+        std::fprintf(stderr, "pass: unknown control %s\n", ctl.c_str());
+        return 2;
+      }
+    }
+  for (int i = 1; i + 2 < argc; ++i)
+    if (!std::strcmp(argv[i], "--cg")) {
+      scenario = argv[i + 1];
+      vcd = argv[i + 2];
+      if (scenario != "idle" && scenario != "medium" && scenario != "high") {
+        std::fprintf(stderr, "pass: unknown scenario %s\n", scenario.c_str());
+        return 2;
+      }
+    }
+  return run(scenario, vcd, ctl);
+}

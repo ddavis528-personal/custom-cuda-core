@@ -300,6 +300,12 @@
       "by": "MA (MA rev 180, DI-40)",
       "date": "2026-11-23",
       "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+    },
+    "mc_cc04h": {
+      "required": 20.0,
+      "by": "MA (DCU tab rev 241, on DI-74)",
+      "date": "2026-11-28",
+      "why": "The fill's offer to dcu_btag's tag RMW (DI-25, the split take MA ruled on DI-73, rev 240): the write group's gate, wf_en, from flops (8 NGD deep, CG-2; ready 11.1). NGD-7 holds every register in its cone to the output's required time: 21 of them (the bank's access flops, the queue's and the slots') reach flops up to 19.8 away (hp_q_cc04h), so 20, not the default 12, rather than 21 copied registers. dcu_btag flops it at once (its mc_cc01h, arrival 20, 2.5 to mg_q: 22.5 of 25). Set by MA on DI-74 (no measured parent yet): dcu_btag's side must fit in 5."
     }
   }
 }

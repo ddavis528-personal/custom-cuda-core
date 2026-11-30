@@ -39,6 +39,15 @@ inline uint64_t indexLeadSet(uint64_t pa) {
   return (pa >> 7) & ((uint64_t(1) << ccv::prov::kWDcuSet) - 1);
 }
 
+/// Whether a channel carries a field (a provisional one, read or sent only
+/// where the schema has it), as ooe_block.cpp's.
+bool hasField(unsigned chan, const char *n) {
+  const ChanDesc &cd = kChans[chan];
+  for (unsigned f = 0; f != cd.nfields; ++f)
+    if (!std::strcmp(cd.fields[f].name, n)) return true;
+  return false;
+}
+
 class MiuModel : public Stub {
 public:
   MiuModel(int inst, Kernel &k)
@@ -51,7 +60,10 @@ public:
     std::fprintf(stderr, "MIUBINS");
     for (const char *n : {"credit_hold_other_bank", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
-                          "miu_memop_rec_full"}) {
+                          "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
+                          "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
+                          "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
+                          "rec_passes_9_up", "rec_dup_drop", "safe_sent", "safe_yield", "discard_spares_safe"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -63,9 +75,21 @@ private:
   /// address ends it with a replay completion (TI-21).
   struct Memop { unsigned slot; Bits msg; uint64_t at; uint64_t tid; bool discarded = false; };
   struct Addr { unsigned slot; Bits msg; uint64_t tid; };
+  /// Path A (OA 528; MI-62): a memop is named by its rob_tag and its RS_MIU
+  /// row, unique while the load holds the row, until its fill, so a rob_tag
+  /// OOE reuses under early retirement names a new memop. Every table here
+  /// is keyed by memKey; the ports carry robOf of it and rs_idx apart.
+  static unsigned memKey(unsigned rob_tag, unsigned rs_idx) { return rs_idx << 16 | rob_tag; }
+  static unsigned robOf(unsigned key) { return key & 0xffffu; }
   struct LineReq {
     uint64_t line; Line data{}; std::array<bool, kLine> mask{}; uint16_t sub;
     bool sent = false;               ///< its request has gone to DCU
+    /// A record's pass (MIU spec rev 260, slice 2; MI-60): answered at
+    /// ans_at under req_id rid, its data out at ans_at + kPassDelay or
+    /// dropped and asked again; dsent once its data has gone.
+    bool answered = false, dsent = false;
+    uint64_t ans_at = 0;
+    unsigned rid = 0;
   };
   struct Job {
     bool store = false;
@@ -97,6 +121,16 @@ private:
     bool frame = false;              ///< its lanes span windows: O-30 frames (AR-23)
     bool entry = false;              ///< a store holding its MQ entry until it drains
     bool walk = false;               ///< the walker's PTE read, not a memop
+    /// A record (MIU spec rev 260, slice 2): a load off the hit path, its
+    /// lines asked again from all-unsent, each line's lanes written to RCU
+    /// as their own pass, the completion after the last.
+    bool rec = false;
+    unsigned dsent = 0, npass = 0;   ///< lines whose data has gone; requests made
+    uint64_t last_data = 0;          ///< the cycle of its last pass's data
+    uint64_t last_req = 0;           ///< a record's last line request
+    bool any_req = false;
+    unsigned last_idx = 0;           ///< the line that request asked
+    bool cmpl_sent = false;          ///< control data-after: completed ahead of its last pass
     /// MA-4's eligibility lost from the address alone (lane group, page,
     /// bank): never an L1 hit, and MIU says so early with a no-hit (AR 356).
     bool inelig = false;
@@ -157,6 +191,7 @@ private:
 
   std::map<unsigned, Memop> memop_;
   std::map<unsigned, Addr> addr_;
+  std::map<unsigned, Addr> addr_wait_;   ///< by rob_tag: addresses ahead of their memop
   /// Each CTA slot's .shared region in SPM, its first and last bytes, from
   /// RAU; SPM's requests in flight, by req_id, their job and pass; and the
   /// ones a bulk discard abandoned, by req_id, their warp (TI-21).
@@ -254,6 +289,7 @@ private:
           j.got[o->second.second] = Line{};
           ++j.back;
           j.moot = true;
+          answered(j, o->second.second, o->first);
           k_.hit("kill_cmpl");
           o = outstanding_.erase(o);
         } else {
@@ -289,11 +325,11 @@ private:
     unsigned warp = 0, bytes = 4, passes = 0;
     std::vector<uint64_t> held;
   };
-  std::map<unsigned, Atom> atom_;
+  std::map<unsigned, Atom> atom_;   ///< by rob tag: an atomic's read and write share it, not its RS row
   /// Whether another atomic's pass holds one of `j`'s lines.
   bool held(const Job &j) const {
     for (const auto &a : atom_)
-      if (a.first != j.tag)
+      if (a.first != robOf(j.tag))
         for (uint64_t h : a.second.held)
           for (const LineReq &b : j.lines)
             if (h == b.line) return true;
@@ -329,7 +365,7 @@ private:
   std::deque<Q> to_rcu_, to_ooe_, to_dcu_, to_fet_;
   /// Hints promised to OOE (OA-23), each launched at its cycle; and the
   /// credits held back for hinted completions and their data, by slot.
-  struct Hint { uint64_t at; Q q; bool no_hit = false; unsigned tag = 0; };
+  struct Hint { uint64_t at; Q q; bool no_hit = false; unsigned tag = 0; bool safe = false; };
   std::deque<Hint> hints_;
   std::map<std::pair<unsigned, unsigned>, unsigned> resv_;
   /// The replay drain (TI-21): requests a bulk discard abandoned at DCU, by
@@ -360,6 +396,12 @@ private:
       if (j.serial != o->second.first) continue;
       if (j.walk || j.store || j.promised || j.next != j.lines.size() || j.back + 1 != j.lines.size())
         return;
+      // A record is promised only its last pass: every other line's data
+      // has gone (slice 2's miu_late).
+      if (j.rec && j.dsent + 1 != j.lines.size()) {
+        pbin("late_promise_refused");
+        return;
+      }
       const uint64_t at = now_ + ccv::prov::kLatFillNotice + 1;
       const uint64_t h = at - ccv::kLatCmplHint - 1;
       const unsigned ms = j.memop_slot, as = j.addr_slot;
@@ -382,12 +424,13 @@ private:
       }
       Bits m = msgOf(c.cmpl_hint);
       put(m, c.cmpl_hint, "rs_idx", j.rs_idx);
-      put(m, c.cmpl_hint, "rob_tag", k_.brk == "hint-wrong-tag" ? j.tag ^ 1u : j.tag);
+      put(m, c.cmpl_hint, "rob_tag", k_.brk == "hint-wrong-tag" ? robOf(j.tag) ^ 1u : robOf(j.tag));
       hints_.push_back({h, {ms, m, j.tid}});
       ++resv_[{c.cmpl_hint, ms}];
       ++resv_[{c.miu_ooe, ms}];
       ++resv_[{c.miu_rcu, as}];
       j.promised = at;
+      if (j.rec) pbin("late_promised");
       return;
     }
   }
@@ -438,22 +481,24 @@ private:
     for (unsigned s = 0; s != kChans[c.fill_ntc].rate; ++s)
       while (has(c.fill_ntc, s))
         notice(unsigned(get(take(c.fill_ntc, s).payload, c.fill_ntc, "req_id")));
+    sent_hint_.clear();
     for (auto it = hints_.begin(); it != hints_.end();) {
-      if (it->at != now_) { ++it; continue; }
+      if (it->at != now_ || it->safe) { ++it; continue; }
       if (it->no_hit) {
         // A no-hit is advice, never a promise (OA 410): it holds no credit,
         // so a refill hint on its slot this cycle wins, and it is dropped
         // when its slot has no free credit or its load is no longer
         // outstanding (a no-hit on anything else is a protocol error).
         bool refill = false, live = false;
-        for (const Hint &h : hints_) refill = refill || (!h.no_hit && h.at == now_ && h.q.slot == it->q.slot);
+        for (const Hint &h : hints_) refill = refill || (!h.no_hit && !h.safe && h.at == now_ && h.q.slot == it->q.slot);
         for (const Job &j : jobs_) live = live || (!j.store && j.tag == it->tag);
         // Or still waiting at A2 (lost_), not yet started.
         live = live || lost_.count(it->tag);
         if (refill || !live || !free(c.cmpl_hint, it->q.slot)) {
           k_.hit("l1_nohit_drop");
         } else {
-          send(c.cmpl_hint, it->q.slot, it->q.msg, it->q.tid);
+          sendHint(it->q);
+          sent_hint_.insert(it->q.slot);
           k_.hit("l1_nohit");
         }
         it = hints_.erase(it);
@@ -463,11 +508,13 @@ private:
         k_.fail("miu: the hint promised on slot %u at cycle %llu has no credit",
                 it->q.slot, (unsigned long long)now_);
       else
-        send(c.cmpl_hint, it->q.slot, it->q.msg, it->q.tid);
+        sendHint(it->q);
+      sent_hint_.insert(it->q.slot);
       --resv_[{c.cmpl_hint, it->q.slot}];
       k_.hit("cmpl_hint");
       it = hints_.erase(it);
     }
+    if (safe_on_) safeBeats();
     if (has(c.fet_miu, 0)) {
       // FET's ITLB miss: a walk on the shared walker (MA-8), which may wait
       // behind a data-side one; the refill names the page (identity).
@@ -501,7 +548,8 @@ private:
     for (unsigned s = 0; s != kChans[c.ooe_miu].rate; ++s)
       while (has(c.ooe_miu, s)) {
         Receiver::Msg m = take(c.ooe_miu, s);
-        const unsigned tag = unsigned(get(m.payload, c.ooe_miu, "rob_tag"));
+        const unsigned rtag = unsigned(get(m.payload, c.ooe_miu, "rob_tag"));
+        const unsigned tag = memKey(rtag, unsigned(get(m.payload, c.ooe_miu, "rs_idx")));
         // The memop's pipe footprint (OI-33): its width's span of pipes, from
         // its data position. MIU sizes its per-pipe work by it. A bulk
         // discard's fields are reserved zero (A-41), pipes among them.
@@ -510,11 +558,11 @@ private:
         const unsigned pipes = unsigned(get(m.payload, c.ooe_miu, "pipes"));
         if (get(m.payload, c.ooe_miu, "mem_op") != kMemBulkDiscard && pipes != maskOf(chw, pos))
           k_.fail("miu: rob tag %u has pipes %x, but a %u-bit memop at position %u takes %x",
-                  tag, pipes, 32u >> chw, pos, maskOf(chw, pos));
+                  rtag, pipes, 32u >> chw, pos, maskOf(chw, pos));
         // Only a fence carries an ordering (IS-11; AR's response, 0xE).
         const unsigned ord = unsigned(get(m.payload, c.ooe_miu, "ordering"));
         if (ord != 0 && get(m.payload, c.ooe_miu, "mem_op") != kMemFence)
-          k_.fail("miu: rob tag %u has ordering %u but is not a fence", tag, ord);
+          k_.fail("miu: rob tag %u has ordering %u but is not a fence", rtag, ord);
         if (get(m.payload, c.ooe_miu, "mem_op") == kMemBulkDiscard) {
           release(c.ooe_miu, s);   // a discard holds no entry
           discard(m.payload);
@@ -527,14 +575,14 @@ private:
                   entries_[s], s, unsigned(kChans[c.ooe_miu].credits));
         if (uidClass(m.tid) != IdClass::kInstr)
           k_.fail("miu: rob tag %u is a memop with id class %u; only a discard may carry none",
-                  tag, unsigned(uidClass(m.tid)));
+                  rtag, unsigned(uidClass(m.tid)));
         // The CTA slot OOE stamps, RAU's for the warp (TI-34): the window
         // table, F-RO's range and the launch block are indexed by it.
         {
           const unsigned w = unsigned(get(m.payload, c.ooe_miu, "warp_id"));
           const unsigned cs = unsigned(get(m.payload, c.ooe_miu, "cta_slot"));
           if (k_.cta_slot_of.count(w) && cs != k_.cta_slot_of[w]) {
-            k_.fail("miu: rob tag %u (warp %u) names CTA slot %u; RAU gave it %u", tag, w, cs,
+            k_.fail("miu: rob tag %u (warp %u) names CTA slot %u; RAU gave it %u", rtag, w, cs,
                     k_.cta_slot_of[w]);
           }
           // A slot is one CTA's, and a CTA has one slot (CP-30): the warps
@@ -556,11 +604,32 @@ private:
         memop_[tag] = {s, m.payload, now_, m.tid};
         cmpl_row_[tag] = unsigned(get(m.payload, c.ooe_miu, "done_row"));   // OI-85
         order_.push_back(tag);
+        auto aw = addr_wait_.find(rtag);
+        if (aw != addr_wait_.end()) {
+          addr_[tag] = aw->second;
+          addr_wait_.erase(aw);
+        }
       }
     for (unsigned s = 0; s != kChans[c.rcu_miu].rate; ++s)
       while (has(c.rcu_miu, s)) {
         Receiver::Msg m = take(c.rcu_miu, s);
-        const unsigned tag = unsigned(get(m.payload, c.rcu_miu, "rob_tag"));
+        // The address carries rob_tag alone: it pairs with that tag's memop
+        // still lacking an address, the one such, since a load is safe (and
+        // its rob_tag free to reuse) only after its address (MI-62 (1)).
+        const unsigned rtag = unsigned(get(m.payload, c.rcu_miu, "rob_tag"));
+        unsigned tag = ~0u;
+        for (unsigned t : order_)
+          if (robOf(t) == rtag && !addr_.count(t)) {
+            if (tag != ~0u)
+              k_.fail("miu: an address for rob tag %u pairs with two memops (RS rows %u and %u)",
+                      rtag, tag >> 16, t >> 16);
+            tag = t;
+          }
+        if (tag == ~0u) {   // ahead of its memop: it pairs when the memop comes
+          if (!addr_wait_.emplace(rtag, Addr{s, m.payload, m.tid}).second)
+            k_.fail("miu: two addresses for rob tag %u wait for a memop", rtag);
+          continue;
+        }
         auto mo = memop_.find(tag);
         if (mo != memop_.end() && mo->second.discarded) {
           replay(tag, mo->second);   // a discarded memop's address: it ends here
@@ -572,7 +641,10 @@ private:
       while (has(c.ooe_ret, s)) {
         Receiver::Msg m = take(c.ooe_ret, s);
         const unsigned tag = unsigned(get(m.payload, c.ooe_ret, "rob_tag"));
-        auto it = stores_.find(tag);
+        // Retirement is store-only, and a store never retires early, so its
+        // rob_tag names one store (MA rev 260 (a): the retire match).
+        auto it = stores_.begin();
+        while (it != stores_.end() && robOf(it->first) != tag) ++it;
         if (it == stores_.end()) {
           k_.fail("miu: retire for rob tag %u, which holds no store", tag);
           continue;
@@ -597,7 +669,9 @@ private:
         // the second, from DCU's fill, is taken as the id's one answer.
         const bool ue = lineUe(m.payload, field(c.dcu_miu, "read_data").lsb,
                                field(c.dcu_miu, "check_bits").lsb);
+        bool ue_second = false;
         if (ue_first_.erase(id)) {
+          ue_second = true;
           if (ue || get(m.payload, c.dcu_miu, "hit"))
             k_.fail("miu: req_id %u's second answer after a UE is not a fill's (hit %u, UE %u; AR 370)",
                     id, unsigned(get(m.payload, c.dcu_miu, "hit")), unsigned(ue));
@@ -623,6 +697,10 @@ private:
           ids_.release(id);
           continue;
         }
+        if (rec_drop_.erase(id)) {    // a record's first-pass lookup (MI-60 (2))
+          ids_.release(id);
+          continue;
+        }
         auto orph = orphan_.find(id);
         if (orph != orphan_.end()) {
           // An orphan's response: dropped, no data, no completion (TI-21).
@@ -639,6 +717,7 @@ private:
         }
         const auto [serial, line] = o->second;
         outstanding_.erase(o);
+        first_ids_.erase(id);
         ids_.release(id);
         for (Job &j : jobs_)
           if (j.serial == serial) {
@@ -649,6 +728,8 @@ private:
             if (!get(m.payload, c.dcu_miu, "hit")) j.hit = false;
             if (get(m.payload, c.dcu_miu, "mlc_miss")) j.mlc_miss = true;
             ++j.back;
+            if (j.rec && ue_second) pbin("pass_ecc_retry");
+            answered(j, line, id);
           }
       }
 
@@ -717,7 +798,7 @@ private:
           // dependants that read the bad value.
           Q bad = t.data;
           flipLoadBit(bad.msg);
-          send(c.miu_rcu, bad.slot, bad.msg, bad.tid);
+          sendRcu(bad.slot, bad.msg, bad.tid);
           if (k_.brk == "ecc-no-fix") {
             late_faults_.push_back({now_ + kEcc, t.cmpl});
           } else if (k_.brk == "ecc-cmpl-on-time") {
@@ -736,7 +817,7 @@ private:
           // contract read the register before the load lands.
           timed_.push_front({now_ + 1, t.data, t.cmpl, true});
         else
-          send(c.miu_rcu, t.data.slot, t.data.msg, t.data.tid);
+          sendRcu(t.data.slot, t.data.msg, t.data.tid);
         k_.hit("l1_hit");
       } else {
         // Late: the data goes when it can, and the completion a cycle on,
@@ -751,6 +832,8 @@ private:
       }
     }
 
+    // A record's passes, after the hits and promises (MI-60 (4)).
+    passes();
     for (auto it = late_faults_.begin(); it != late_faults_.end();)
       if (it->first <= now_) { to_ooe_.push_back(it->second); it = late_faults_.erase(it); }
       else ++it;
@@ -775,8 +858,10 @@ private:
     };
     auto drain = [&](std::deque<Q> &q, unsigned chan) {
       for (auto it = q.begin(); it != q.end();)
-        if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid))) {
+        if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid)) &&
+            !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow()))) {
           if (chan == c.miu_ooe) sendCmpl(it->slot, it->msg, it->tid);
+          else if (chan == c.miu_rcu) sendRcu(it->slot, it->msg, it->tid);
           else send(chan, it->slot, it->msg, it->tid);
           it = q.erase(it);
         } else
@@ -819,7 +904,7 @@ private:
         unsigned(m.get(field(c.ooe_miu, "disp").lsb, ccv::prov::kWRobIdx));
     k_.hit("bulk_discard");
     for (auto it = stores_.begin(); it != stores_.end();)
-      if (it->second.warp == w && inRange(it->first, branch, tail)) {
+      if (it->second.warp == w && inRange(robOf(it->first), branch, tail)) {
         storeGone(it->second);
         it = stores_.erase(it);
       }
@@ -827,7 +912,7 @@ private:
     std::vector<unsigned> now;
     for (unsigned tag : order_) {
       Memop &mo = memop_[tag];
-      if (unsigned(get(mo.msg, c.ooe_miu, "warp_id")) != w || !inRange(tag, branch, tail)) continue;
+      if (unsigned(get(mo.msg, c.ooe_miu, "warp_id")) != w || !inRange(robOf(tag), branch, tail)) continue;
       // An atomic's step finishes its pass, as OOE's does (atomFinishing).
       const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
       if (amop == kMemAtomicRead || amop == kMemAtomicWrite) continue;
@@ -837,7 +922,20 @@ private:
     for (unsigned tag : now) replay(tag, memop_[tag]);
     for (auto it = jobs_.begin(); it != jobs_.end();) {
       Job &j = *it;
-      if (j.walk || j.store || j.atom || j.warp != w || j.promised || !inRange(j.tag, branch, tail)) { ++it; continue; }
+      if (j.walk || j.store || j.atom || j.warp != w || j.promised || !inRange(robOf(j.tag), branch, tail)) { ++it; continue; }
+      // A load sent safe runs to its completion, whatever is discarded
+      // behind it (OA 528): MIU's own record, no range check needed.
+      // discard-after-safe takes it all the same, which the check below
+      // catches; safe-then-replay takes it past that check, for the one at
+      // the completion.
+      if (safe_.count(j.tag) && !ctl("discard-after-safe") && !ctl("safe-then-replay")) {
+        pbin("discard_spares_safe");
+        ++it;
+        continue;
+      }
+      if (safe_.count(j.tag) && !ctl("safe-then-replay"))
+        k_.fail("miu: a bulk discard takes rob tag %u (RS row %u), which MIU sent safe (OA 528)",
+                robOf(j.tag), j.rs_idx);
       for (auto o = outstanding_.begin(); o != outstanding_.end();)
         if (o->second.first == j.serial) {
           orphan_[o->first] = w;
@@ -871,8 +969,8 @@ private:
     // An atomic's step is never replayed (schema text; OA's response re:TI
     // rev 365): a bulk discard exempts it.
     const unsigned mop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
-    if (mop == kMemAtomicRead || mop == kMemAtomicWrite || atom_.count(tag))
-      k_.fail("miu: rob tag %u, an atomic's step, completed with status replay", tag);
+    if (mop == kMemAtomicRead || mop == kMemAtomicWrite || atom_.count(robOf(tag)))
+      k_.fail("miu: rob tag %u, an atomic's step, completed with status replay", robOf(tag));
     if (k_.brk != "drop-replay")
       to_ooe_.push_back(
           {mo.slot, replayMsg(tag, unsigned(get(mo.msg, c.ooe_miu, "rs_idx"))), mo.tid});
@@ -904,6 +1002,16 @@ private:
 
   void sendCmpl(unsigned slot, const Bits &m, uint64_t tid) {
     const Ch &c = ch();
+    // A load sent safe completes once, with status ok (MA rev 266; OA 533).
+    if (!safe_.empty()) {
+      const unsigned rt = unsigned(get(m, c.miu_ooe, "rob_tag"));
+      const unsigned rs = unsigned(get(m, c.miu_ooe, "rs_idx"));
+      if (safe_.erase(memKey(rt, rs))) {
+        const unsigned st = unsigned(get(m, c.miu_ooe, "status"));
+        if (st != kStatusComplete)
+          k_.fail("miu: rob tag %u (RS row %u), sent safe, completes with status %u", rt, rs, st);
+      }
+    }
     send(c.miu_ooe, slot, withLead(m), tid);
     if (ltrace_)
       std::fprintf(stderr, "LTRACE %llu cmpl tag %u\n", (unsigned long long)now_,
@@ -1038,7 +1146,7 @@ private:
   Bits replayMsg(unsigned tag, unsigned rs_idx) {
     const Ch &c = ch();
     Bits m = msgOf(c.miu_ooe);
-    put(m, c.miu_ooe, "rob_tag", tag);
+    put(m, c.miu_ooe, "rob_tag", robOf(tag));
     put(m, c.miu_ooe, "done_row", cmpl_row_[tag]);   // OI-85
     put(m, c.miu_ooe, "rs_idx", rs_idx);
     put(m, c.miu_ooe, "status", kStatusReplay);
@@ -1149,7 +1257,7 @@ private:
   bool recFull() const {
     unsigned n = 0;
     for (const Job &j : jobs_)
-      if (!j.walk && j.back < j.lines.size()) ++n;
+      if (!j.walk && (j.rec || j.back < j.lines.size())) ++n;
     return n >= recs_;
   }
   /// Memops that waited at A2: started later, never as hits.
@@ -1578,6 +1686,9 @@ private:
     addr_.erase(a);
     if (fl) {
       dropAll("drop_fault");
+      // safe-then-fault: the beat sent ahead of the verdict, which the
+      // completion's check must catch.
+      if (safe_on_ && ctl("safe-then-fault") && !j.store && !j.atom) safe_.insert(j.tag);
       // As F-RO's: no lane has any effect, and the completion is the fault,
       // with the lowest faulting lane's address in full (section 12.6).
       Bits m = cmpl(j);
@@ -1636,6 +1747,7 @@ private:
       }
       if (!j.inelig) planFirstPass(j, unsigned(get(mo.msg, c.ooe_miu, "pipes")));
     }
+    if (j.inelig) makeRecord(j);
     launch(j);
     return true;
   }
@@ -1740,7 +1852,7 @@ private:
     }
     Bits m = msgOf(c.cmpl_hint);
     put(m, c.cmpl_hint, "rs_idx", rs_idx);
-    put(m, c.cmpl_hint, "rob_tag", tag);
+    put(m, c.cmpl_hint, "rob_tag", robOf(tag));
     put(m, c.cmpl_hint, "no_hit", 1);
     hints_.push_back({at, {slot, m, tid}, true, tag});
   }
@@ -1788,7 +1900,7 @@ private:
   /// atom-descending: the highest lane of each address first, the order the
   /// ISA rules out; only atomf's rounding tells it apart.
   void atomRead(Job j, const Bits &am) {
-    auto it = atom_.find(j.tag);
+    auto it = atom_.find(robOf(j.tag));
     if (it == atom_.end()) {
       Atom a;
       a.addr = j.addr;
@@ -1798,7 +1910,7 @@ private:
       a.spm = j.spm;
       a.warp = j.warp;
       a.bytes = j.bytes;
-      it = atom_.emplace(j.tag, a).first;
+      it = atom_.emplace(robOf(j.tag), a).first;
       k_.hit("atomic");
     }
     Atom &a = it->second;
@@ -1851,9 +1963,9 @@ private:
     j.addr_slot = 0;
     j.warp = unsigned(get(mo.msg, c.ooe_miu, "warp_id"));
     j.rs_idx = unsigned(get(mo.msg, c.ooe_miu, "rs_idx"));
-    const auto st = atom_.find(tag);
+    const auto st = atom_.find(robOf(tag));
     if (st == atom_.end()) {
-      k_.fail("miu: rob tag %u's atomic write has no read before it", tag);
+      k_.fail("miu: rob tag %u's atomic write has no read before it", robOf(tag));
       return;
     }
     const Atom &a = st->second;
@@ -1898,7 +2010,7 @@ private:
   void atomDone(const Job &j) {
     const Ch &c = ch();
     Bits m = cmpl(j);
-    const auto st = atom_.find(j.tag);
+    const auto st = atom_.find(robOf(j.tag));
     bool more = false;
     if (st != atom_.end()) {
       st->second.left &= ~st->second.pass;
@@ -1943,11 +2055,237 @@ private:
     }
   }
 
+  // ---- Records (MIU spec rev 260, slice 2; MA's MI-60 rulings, rev 255) ----
+  // A global load whose first pass does not stand (an A2 drop, a bank
+  // loser, the A1 hold, no req_id, held at A2) leaves the hit path and takes
+  // a record. It starts all-unsent: an answer to a first-pass lookup it
+  // launched is dropped (pass_first_dropped), and every line is asked again
+  // in lane order. Each answer's lanes go to RCU as their own pass at the
+  // answer's R1 + the hit path's R1-to-launch delay, or are dropped and
+  // asked again: on a GPR section another write of that cycle holds
+  // (RA-28 (a); a hit, a promise, a lower req_id's pass), or with no
+  // miu_rcu credit. The completion goes a cycle after the last pass at the
+  // earliest, an ineligible load's past its contract's cycle.
+  // CCV_MIU_RECORDS=0 (model-only) keeps the single late message.
+  const bool records_ = [] {
+    const char *v = std::getenv("CCV_MIU_RECORDS");
+    return !(v && *v == '0');
+  }();
+  /// The hit path's R1-to-launch delay: a hit's data leaves at its
+  /// contract's data cycle, kLatL1Ecc after the R1 of DCU's nominal answer
+  /// (the DCU model's own hits, every kernel).
+  static constexpr uint64_t kPassDelay = ccv::prov::kLatL1Ecc;
+  /// The slice-2 controls, by --break once TI registers them, until then
+  /// by CCV_MIU_BREAK (model-only): pass-over-hit (a pass ignores RA-28),
+  /// data-after (a record completes before its last pass's data).
+  bool ctl(const char *n) const {
+    if (k_.brk == n) return true;
+    const char *v = std::getenv("CCV_MIU_BREAK");
+    return v && std::strcmp(v, n) == 0;
+  }
+  /// miu_rec's two stages (MA rev 270, withdrawing rev 264 (a)'s gap of
+  /// 3): stage 1 picks the lowest lane not sent and not the one-hot leader
+  /// still in stage 2 (flops only); stage 2 sends one line a cycle. The pick
+  /// made in the cycle a line is sent excludes that line's leader but not its
+  /// other lanes, so when its lowest lane left is one of them, the next
+  /// cycle's pick is a duplicate, dropped at the pick as a no-op
+  /// (rec_dup_drop). CCV_MIU_REC_DUP=0 (model-only) prices it without.
+  const bool rec_dup_ = !envIs("CCV_MIU_REC_DUP", "0");
+  static bool envIs(const char *n, const char *v) {
+    const char *e = std::getenv(n);
+    return e && std::strcmp(e, v) == 0;
+  }
+  /// Whether the record's pick for this cycle, made last cycle as line
+  /// last_idx was sent, is a duplicate of that line.
+  bool recDup(const Job &j) const {
+    const uint64_t L = j.lines[j.last_idx].line;
+    bool leader = true;
+    for (unsigned l = 0; l != kLanes; ++l) {
+      if (!(j.active >> l & 1u)) continue;
+      const uint64_t line = keyOf(j, l);
+      if (line == L) {
+        if (leader) { leader = false; continue; }   // its leader, in stage 2
+        return true;                                // its next lane: a duplicate
+      }
+      for (const LineReq &lr : j.lines)
+        if (lr.line == line && !lr.sent) return false;   // the pick, another line
+    }
+    return false;
+  }
+  std::set<unsigned> first_ids_;   ///< req_ids a first pass took (cleared when the id is reused)
+  std::set<unsigned> rec_drop_;    ///< a record's first-pass lookups: their answers are dropped
+  bool recOk(const Job &j) const {
+    return records_ && j.global && j.active && !j.store && !j.walk && !j.atom && !j.rmw &&
+           !j.spm && !j.pxfer && !j.moot;
+  }
+  void makeRecord(Job &j) {
+    if (j.rec || !recOk(j)) return;
+    j.rec = true;
+    dropFirsts(j);
+    if (safe_on_) markSafe(j);
+  }
+  /// "Sent safe" (MA revs 265-266, OA 533; MI-62 (3), OI-260): a load
+  /// leaving the hit path is sent safe at its record's creation, past its
+  /// no-fault verdict at A3 (faults are all decided on the VAs there;
+  /// translation never faults, and nothing in MIU replays a load for
+  /// ordering). The beat is a cmpl_hint with safe set, a cycle later at the
+  /// earliest: it yields its slot's cycle to a refill hint or a no_hit and
+  /// goes the next cycle. Once it has gone, MIU completes the load exactly
+  /// once, with data and status ok, and a bulk discard spares it (OA 528).
+  /// On while ccv_miu_ooe_cmpl_hint has the safe field (OI-260's
+  /// provisional one; CCV_MIU_SAFE=0 turns it off); without the field,
+  /// CCV_MIU_SAFE=1 marks loads sent safe with no beat (model-only).
+  const bool safe_field_ = hasField(ch().cmpl_hint, "safe");
+  const bool safe_on_ = [this] {
+    const char *v = std::getenv("CCV_MIU_SAFE");
+    return safe_field_ ? !(v && *v == '0') : (v && *v == '1');
+  }();
+  std::set<unsigned> safe_;   ///< memKeys sent safe, until their completion
+  void markSafe(const Job &j) {
+    Bits m = msgOf(ch().cmpl_hint);
+    put(m, ch().cmpl_hint, "rs_idx", j.rs_idx);
+    put(m, ch().cmpl_hint, "rob_tag", robOf(j.tag));
+    // The beat rides a no_hit (MA rev 268): {no_hit 1, safe 1} promises
+    // no completion. safe-on-refill sends it bare, which sendHint catches.
+    if (!ctl("safe-on-refill")) put(m, ch().cmpl_hint, "no_hit", 1);
+    if (safe_field_) put(m, ch().cmpl_hint, "safe", 1);
+    hints_.push_back({now_ + 1, {j.memop_slot, m, j.tid}, false, j.tag, true});
+  }
+  /// Every cmpl_hint MIU sends: safe=1 requires no_hit=1 (MA rev 268;
+  /// control safe-on-refill).
+  void sendHint(const Q &q) {
+    const Ch &c = ch();
+    if (safe_field_ && get(q.msg, c.cmpl_hint, "safe") && !get(q.msg, c.cmpl_hint, "no_hit"))
+      k_.fail("miu: rob tag %u (RS row %u): a cmpl_hint with safe set and no_hit clear (MA rev 268)",
+              unsigned(get(q.msg, c.cmpl_hint, "rob_tag")), unsigned(get(q.msg, c.cmpl_hint, "rs_idx")));
+    send(c.cmpl_hint, q.slot, q.msg, q.tid);
+  }
+  /// This cycle's safe beats, after every refill hint and no_hit has gone.
+  void safeBeats() {
+    const Ch &c = ch();
+    for (auto it = hints_.begin(); it != hints_.end();) {
+      if (!it->safe || it->at > now_) { ++it; continue; }
+      bool live = false;
+      for (const Job &j : jobs_) live = live || (!j.store && j.tag == it->tag);
+      if (!live) { it = hints_.erase(it); continue; }   // completed first: no beat
+      if (sent_hint_.count(it->q.slot) || (safe_field_ && !free(c.cmpl_hint, it->q.slot))) {
+        pbin("safe_yield");
+        ++it;
+        continue;
+      }
+      if (safe_field_) sendHint(it->q);
+      safe_.insert(it->tag);
+      pbin("safe_sent");
+      it = hints_.erase(it);
+    }
+  }
+  std::set<unsigned> sent_hint_;   ///< slots a hint went on this cycle
+  /// A record's first-pass lookups still owed: their answers are dropped
+  /// and their lines asked again (MI-60 (2)).
+  void dropFirsts(Job &j) {
+    for (auto o = outstanding_.begin(); o != outstanding_.end();)
+      if (o->second.first == j.serial && first_ids_.count(o->first)) {
+        for (LineReq &lr : j.lines)
+          if (lr.line == o->second.second && lr.sent && !lr.answered) {
+            lr.sent = false;
+            --j.next;
+          }
+        rec_drop_.insert(o->first);
+        first_ids_.erase(o->first);
+        pbin("pass_first_dropped");
+        o = outstanding_.erase(o);
+      } else {
+        ++o;
+      }
+  }
+  /// The lanes of job j on line `line`.
+  static uint32_t lanesOn(const Job &j, uint64_t line) {
+    uint32_t m = 0;
+    for (unsigned l = 0; l != kLanes; ++l)
+      if ((j.active >> l & 1u) && keyOf(j, l) == line) m |= 1u << l;
+    return m;
+  }
+  /// A record's line answered (or supplied by a kill).
+  void answered(Job &j, uint64_t line, unsigned id) {
+    if (!j.rec) return;
+    for (LineReq &lr : j.lines)
+      if (lr.line == line) {
+        lr.answered = true;
+        lr.ans_at = now_;
+        lr.rid = id;
+      }
+  }
+  /// GPR sections a miu_rcu message writes (RA-28 (a)): RCU's secMask of
+  /// its width at its position; none for a predicate-only write.
+  unsigned rcuSecs(const Bits &m) const {
+    const Ch &c = ch();
+    if (get(m, c.miu_rcu, "phys_dst") == ccv::prov::kPhysZero) return 0;
+    const unsigned w = unsigned(get(m, c.miu_rcu, "dst_width"));
+    const unsigned pos = unsigned(get(m, c.miu_rcu, "dst_pos"));
+    const unsigned span = w == 0 ? 4u : w == 1 ? 2u : 1u;
+    return ((1u << span) - 1u) << pos;
+  }
+  /// The sections this cycle's miu_rcu writes hold, every slot.
+  unsigned rcu_secs_ = 0;
+  uint64_t rcu_secs_at_ = ~uint64_t(0);
+  unsigned &secsNow() {
+    if (rcu_secs_at_ != now_) { rcu_secs_at_ = now_; rcu_secs_ = 0; }
+    return rcu_secs_;
+  }
+  void sendRcu(unsigned slot, const Bits &m, uint64_t tid) {
+    secsNow() |= rcuSecs(m);
+    send(ch().miu_rcu, slot, m, tid);
+  }
+  /// This cycle's passes, lowest req_id first, after the hits and promises
+  /// (MI-60 (4)). A loser drops: its lanes are asked again.
+  void passes() {
+    const Ch &c = ch();
+    std::vector<std::pair<Job *, unsigned>> cand;
+    for (Job &j : jobs_)
+      if (j.rec && !j.promised)
+        for (unsigned i = 0; i != j.lines.size(); ++i) {
+          const LineReq &lr = j.lines[i];
+          if (lr.answered && !lr.dsent && now_ >= lr.ans_at + kPassDelay) cand.push_back({&j, i});
+        }
+    std::stable_sort(cand.begin(), cand.end(), [](const auto &x, const auto &y) {
+      return x.first->lines[x.second].rid < y.first->lines[y.second].rid;
+    });
+    for (auto &[jp, i] : cand) {
+      Job &j = *jp;
+      LineReq &lr = j.lines[i];
+      const Bits d = dataMsg(j, lanesOn(j, lr.line));
+      const auto sent = [&] {
+        lr.dsent = true;
+        ++j.dsent;
+        j.last_data = now_;
+      };
+      if (j.moot) {   // a kill supplied it: no data to hold to anything
+        to_rcu_.push_back({j.addr_slot, d, j.tid});
+        sent();
+        continue;
+      }
+      const char *lost = nullptr;
+      if ((rcuSecs(d) & secsNow()) && !ctl("pass-over-hit")) lost = "pass_ra28_yield";
+      else if (!free(c.miu_rcu, j.addr_slot)) lost = "pass_rcu_nocredit";
+      if (lost) {
+        pbin(lost);
+        lr.answered = lr.sent = false;
+        --j.next;
+        --j.back;
+        j.got.erase(lr.line);
+        continue;
+      }
+      sendRcu(j.addr_slot, d, j.tid);
+      sent();
+    }
+  }
+
   /// A contracted load that loses its first pass at A2 (a bank conflict in
   /// slot order, no credit or req_id on its slot): a miss from here, said
   /// early with the no-hit.
   void loseFirstPass(Job &j, const char *why) {
     k_.hit(why);
+    makeRecord(j);
     if (j.inelig) return;
     j.inelig = true;
     j.hit = false;
@@ -2087,7 +2425,7 @@ private:
   Bits cmpl(const Job &j) {
     const Ch &c = ch();
     Bits m = msgOf(c.miu_ooe);
-    put(m, c.miu_ooe, "rob_tag", j.tag);
+    put(m, c.miu_ooe, "rob_tag", robOf(j.tag));
     put(m, c.miu_ooe, "done_row", cmpl_row_[j.tag]);   // the memop's row (OI-85)
     // The RS entry, echoed from the memop as phys_dst is to RCU, so MIU holds
     // no table of it and OOE wakes the entry with no lookup (OA-23).
@@ -2123,9 +2461,15 @@ private:
     for (unsigned b = 0; b != ccv::kDcuBanks; ++b)
       if (wf_banks_ >> b & 1u) banks.insert(b);
     wf_banks_ = 0;
-    auto request = [&](Job &job_, unsigned idx, unsigned s) {
+    auto request = [&](Job &job_, unsigned idx, unsigned s, bool first = false) {
       LineReq &lr = job_.lines[idx];
       lr.sent = true;
+      if (job_.rec) {
+        ++job_.npass;
+        job_.last_req = now_;
+        job_.any_req = true;
+        job_.last_idx = idx;
+      }
       ++job_.next;
       used |= 1u << s;
       banks.insert(bankOf(lr.line));
@@ -2151,6 +2495,8 @@ private:
         std::fprintf(stderr, "LTRACE %llu req tag %u slot %u line %llx\n", (unsigned long long)now_,
                      job_.tag, s, (unsigned long long)lr.line);
       outstanding_[id] = {job_.serial, lr.line};
+      if (first) first_ids_.insert(id);
+      else first_ids_.erase(id);
       k_.hit("dcu_lookups");
       if (job_.frame) k_.hit("frame_lookups");
     };
@@ -2254,9 +2600,13 @@ private:
         continue;
       }
       a1_used_now_ |= 1u << fb;
-      request(j, idx, s);
+      request(j, idx, s, true);
       k_.hit("l1_first_pass");
     }
+    // A load that lost a first pass on one slot drops what its others
+    // launched (MI-60 (2)), whichever slot came first.
+    for (Job &j : jobs_)
+      if (j.rec) dropFirsts(j);
     drops_.erase(std::remove_if(drops_.begin(), drops_.end(),
                                 [&](const Drop &d) { return d.at <= now_; }),
                  drops_.end());
@@ -2270,8 +2620,17 @@ private:
       // sends its lines from the same flops, never a cycle ahead of the
       // first pass it lost (MI-31 trace; MA rev 199 (3)).
       if (j.first || j.next == j.lines.size() || now_ < j.h + 1) continue;
+      // A record asks one line a cycle at best, and none in a cycle whose
+      // pick is a duplicate of the line sent the cycle before (miu_rec:
+      // MA rev 270, MI-64).
+      if (j.rec && j.any_req && j.last_req == now_) continue;
+      if (j.rec && rec_dup_ && j.any_req && j.last_req + 1 == now_ && recDup(j)) {
+        pbin("rec_dup_drop");
+        continue;
+      }
       for (unsigned idx = 0; idx != j.lines.size(); ++idx) {
         if (j.lines[idx].sent || banks.count(bankOf(j.lines[idx].line))) continue;
+        if (j.rec && j.any_req && j.last_req == now_) break;
         const uint64_t ln = j.lines[idx].line;
         const bool st = j.store && j.rmw != 1;
         if (held_lines.count(ln) || (st && held_store_banks.count(bankOf(ln))) || !bankCan(bankOf(ln), st)) {
@@ -2316,6 +2675,26 @@ private:
         k_.hit("spm_pass");
       }
     for (auto it = jobs_.begin(); it != jobs_.end();) {
+      if (it->rec && !it->promised) {
+        // A record completes a cycle after its last pass at the earliest,
+        // an ineligible load past its contract's cycle (MA-4), and frees
+        // with its completion.
+        // data-after: the completion goes with one pass still to come.
+        if (ctl("data-after") && !it->cmpl_sent && it->dsent + 1 == it->lines.size() && it->dsent) {
+          it->cmpl_sent = true;
+          to_ooe_.push_back({it->memop_slot, cmpl(*it), it->tid});
+        }
+        if (it->dsent != it->lines.size()) { ++it; continue; }
+        if (it->cmpl_sent) { it = jobs_.erase(it); continue; }
+        uint64_t at = it->last_data + 1;
+        if (it->inelig) at = std::max(at, it->due + 1);
+        late_faults_.push_back({at, {it->memop_slot, cmpl(*it), it->tid}});
+        const unsigned n = it->npass;
+        pbin(n <= 1 ? "rec_passes_1" : n <= 2 ? "rec_passes_2" : n <= 4 ? "rec_passes_3_4"
+             : n <= 8 ? "rec_passes_5_8" : "rec_passes_9_up");
+        it = jobs_.erase(it);
+        continue;
+      }
       if (it->back != it->lines.size() || it->pback != it->passes.size()) { ++it; continue; }
       // A hinted load the kill supplied keeps its promise's cycle (OA-23).
       if (it->moot && it->promised && now_ < it->promised) { ++it; continue; }
@@ -2326,7 +2705,13 @@ private:
         it = jobs_.erase(it);
         continue;
       }
-      if (!it->store) complete(*it);
+      if (it->rec) {
+        // A promised record: the promised line's pass with the completion.
+        uint32_t lanes = 0;
+        for (const LineReq &lr : it->lines)
+          if (!lr.dsent) lanes |= lanesOn(*it, lr.line);
+        complete(*it, lanes);
+      } else if (!it->store) complete(*it);
       else if (it->atom == 3) atomDone(*it);
       else storeGone(*it);
       it = jobs_.erase(it);
@@ -2365,12 +2750,14 @@ private:
 
   /// A load with every line back: its data to RCU and its completion to OOE,
   /// at the L1 contract if every line hit in time, else as a miss.
-  void complete(const Job &job_) {
+  /// A load's data to RCU: lanes `lanes` of its active ones (a record's
+  /// pass writes the lanes of its line), each held to ccv-sim's value.
+  Bits dataMsg(const Job &job_, uint32_t lanes) {
     const Ch &c = ch();
+    Bits d = msgOf(c.miu_rcu);
     {
-      Bits d = msgOf(c.miu_rcu);
-      put(d, c.miu_rcu, "rob_tag", job_.tag);
-      put(d, c.miu_rcu, "active_mask", job_.active);
+      put(d, c.miu_rcu, "rob_tag", robOf(job_.tag));
+      put(d, c.miu_rcu, "active_mask", job_.active & lanes);
       put(d, c.miu_rcu, "phys_dst",
           job_.phys_dst + (k_.brk == "corrupt-echo" && uidSeq(job_.tid) == 12 ? 1u : 0u));
       put(d, c.miu_rcu, "dst_pos", job_.dst_pos);
@@ -2400,7 +2787,7 @@ private:
         if (k_.brk == "ldpred-whole-word") put(d, c.miu_rcu, "active_mask", ~0u);
       }
       for (unsigned l = 0; l != kLanes && !job_.pxfer; ++l) {
-        if (!((job_.active >> l) & 1u)) continue;
+        if (!((job_.active & lanes) >> l & 1u)) continue;
         const Line &ln = job_.got.at(k_.brk == "one-line" ? job_.lines[0].line : keyOf(job_, l));
         const unsigned off = offOf(job_, l);
         uint32_t v = 0;
@@ -2419,6 +2806,14 @@ private:
         if (k_.brk == "corrupt-load" && r && r->seq == 13 && l == 5) v ^= 1;
         putLane(d, c.miu_rcu, "load_data", l, v);
       }
+    }
+    return d;
+  }
+
+  void complete(const Job &job_, uint32_t lanes = ~0u) {
+    const Ch &c = ch();
+    {
+      const Bits d = dataMsg(job_, lanes);
       if (job_.promised) {
         // Hinted: the completion and its data leave now, on the credits held
         // back for them, or the promise is broken and the bank says so.
@@ -2434,7 +2829,7 @@ private:
         } else if (now_ == job_.promised && can(c.miu_ooe, job_.memop_slot) &&
                    can(c.miu_rcu, job_.addr_slot)) {
           sendCmpl(job_.memop_slot, cmpl(job_), job_.tid);
-          send(c.miu_rcu, job_.addr_slot, d, job_.tid);
+          sendRcu(job_.addr_slot, d, job_.tid);
         } else {
           to_rcu_.push_back({job_.addr_slot, d, job_.tid});
           to_ooe_.push_back({job_.memop_slot, cmpl(job_), job_.tid});
@@ -2616,6 +3011,7 @@ private:
   bool busy() const override {
     return cred_pend_ent_ || cred_pend_std_ || !jobs_.empty() || !drops_.empty() || !late_faults_.empty() || !held_.empty() || !ecc_beats_.empty() || !order_.empty() || !stores_.empty() || !timed_.empty() ||
            !hints_.empty() || !orphan_.empty() || !to_rau_.empty() || !ue_first_.empty() ||
+           !rec_drop_.empty() || !addr_wait_.empty() ||
            !spm_out_.empty() || !spm_orphan_.empty() ||
            !committed_.empty() || !to_rcu_.empty() || !to_ooe_.empty() ||
            !to_dcu_.empty() || !to_fet_.empty();
