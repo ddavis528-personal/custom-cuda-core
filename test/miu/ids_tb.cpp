@@ -27,6 +27,13 @@
 // lookup's id held; notag keeps an id's pass bit, tag and lanes from its
 // previous take; nomask keeps its lanes alone from it, noline its line
 // (MA rev 312) alone.
+// Re-asks (MI-85, MA rev 314): one read in eight is kept (rk) in place of
+// its release, its id pending; each quarter's offer (xv, xi, its row's line
+// and tag) is checked against the model's round-robin pick, picked at
+// random (xg), then launched (xc) or failed (xd at A2, xm at the TLB, and
+// offered again). Controls: lose reads and releases pending ids (rl_pend
+// must fire), starve never picks quarter 0's offer (x_prog must fire), norr
+// models the pick as the lowest pending id, not round robin.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_ids.h"
 #include "ccv_params.h"
@@ -57,7 +64,7 @@ static_assert(kNI % kNS == 0 && kNI <= (1u << kIW) && kNS * kIW <= 32 && kNS * k
 // Quarter k's index q as an id, interleaved as miu_ids does.
 constexpr unsigned idOf(unsigned k, unsigned q) { return q * kNS + k; }
 
-enum class Ctl { none, noskip, relnow, nodrop, notag, nomask, noline };
+enum class Ctl { none, noskip, relnow, nodrop, notag, nomask, noline, lose, starve, norr };
 
 int g_argc;
 char **g_argv;
@@ -80,6 +87,13 @@ struct Bench {
   uint32_t msk[kNI] = {};   // a pass's lanes (MI-80): one word a slot, ML 32
   uint64_t lin[kNI] = {};   // a pass's line, VA[47:7] (MA rev 312): kAW bits
   bool pas[kNI] = {};
+  // Re-asks: pending ids, and per quarter the offer and the round robin.
+  bool pn[kNI] = {};
+  bool xv[kNS] = {}, xf[kNS] = {};
+  unsigned xq[kNS] = {}, rp[kNS] = {};
+  uint64_t xl[kNS] = {};
+  unsigned xt[kNS] = {};
+  unsigned cov_keep = 0, cov_launch = 0, cov_reoffer = 0, cov_wrap = 0;
 
   Bench(const char *vcd_path, Ctl c) : ctl(c) {
     ctx = std::make_unique<VerilatedContext>();
@@ -93,6 +107,35 @@ struct Bench {
       vcd->open(vcd_path);
     }
     for (unsigned i = 0; i < kNI; ++i) free_[i] = true;
+    for (unsigned k = 0; k < kNS; ++k) rp[k] = kQN - 1;
+  }
+  // The offers at an edge (from the pending bits before it): a quarter
+  // loads when it holds none, or at its launch, the lowest pending index
+  // above rp, else the lowest, but the one offered.
+  void offers(const bool *xc, const bool *xg, const bool *xd, const bool *xm) {
+    for (unsigned k = 0; k < kNS; ++k) {
+      const bool launch = xv[k] && xf[k] && xc[k];
+      if (launch) rp[k] = xq[k];
+      if (xv[k] && !launch) {
+        xf[k] = (xf[k] || xg[k]) && !xd[k] && !xm[k];
+        continue;
+      }
+      int pick = -1, low = -1;
+      for (unsigned i = 0; i < kQN; ++i) {
+        if (!pn[idOf(k, i)] || (xv[k] && i == xq[k])) continue;
+        if (low < 0) low = int(i);
+        if (pick < 0 && i > rp[k]) pick = int(i);
+      }
+      if (pick < 0 || ctl == Ctl::norr) pick = low;
+      cov_wrap += pick >= 0 && low == pick && unsigned(pick) <= rp[k] && rp[k] != kQN - 1;
+      xv[k] = pick >= 0;
+      xf[k] = false;
+      if (pick >= 0) {
+        xq[k] = unsigned(pick);
+        xl[k] = lin[idOf(k, xq[k])];
+        xt[k] = tag[idOf(k, xq[k])];
+      }
+    }
   }
   ~Bench() {
     if (vcd) vcd->close();
@@ -117,6 +160,11 @@ struct Bench {
     dut->dp_cm06h = 0;
     dut->rl_cm06h = 0;
     dut->qv_cm05h = 0;
+    dut->rk_cm06h = 0;
+    dut->xg_cm06h = 0;
+    dut->xc_cm06h = 0;
+    dut->xd_cm06h = 0;
+    dut->xm_cm06h = 0;
   }
   void reset() {
     dut->rst_n = 0;
@@ -205,6 +253,21 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       }
       b.cov_empty += !b.pv[k];
     }
+    // The offers now, against the model's.
+    for (unsigned k = 0; k < kNS; ++k) {
+      const bool dv = b.dut->xv_cm06h >> k & 1u;
+      const bool mv = b.xv[k] && !b.xf[k];
+      const unsigned di = b.dut->xi_cm06h >> (k * kIW) & kIM;
+      const uint64_t dl = getWide(b.dut->xl_cm06h, k * kAW);
+      const unsigned dt = b.dut->xt_cm06h >> (k * kTW) & kTM;
+      if (dv != mv || (mv && (di != idOf(k, b.xq[k]) || dl != b.xl[k] || dt != b.xt[k]))) {
+        ok = false;
+        if (b.fails < 20)
+          std::fprintf(stderr, "ids: cycle %llu: quarter %u offer %u id %u line %011llx tag %u, want %u %u %011llx %u\n",
+                       (unsigned long long)b.cyc, k, dv, di, (unsigned long long)dl, dt, mv, idOf(k, b.xq[k]),
+                       (unsigned long long)b.xl[k], b.xt[k]);
+      }
+    }
     // Last cycle's reads, flopped now.
     if (rd_prev)
       for (unsigned j = 0; j < kNR; ++j)
@@ -269,19 +332,39 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     // Releases: of last cycle's reads, seven in eight (the rest a recovered
     // UE's first answer, whose id stays live for a later read).
     bool rel[kNI] = {};
-    uint32_t rlw = 0;
-    for (unsigned j = 0; j < kNR; ++j)
-      if (want_qv[j] && g.below(8) != 0) {
+    uint32_t rlw = 0, rkw = 0;
+    std::vector<unsigned> kept;
+    for (unsigned j = 0; j < kNR; ++j) {
+      if (!want_qv[j]) continue;
+      const unsigned r = g.below(8);
+      if (r == 1 && !b.pn[rdid[j]]) {
+        rkw |= 1u << j;
+        kept.push_back(rdid[j]);
+      } else if (r != 0) {
         rel[rdid[j]] = true;
         rlw |= 1u << j;
       }
+    }
+    // The offers: picked at random (never quarter 0's under starve), and
+    // those in flight launched or failed.
+    bool xg[kNS] = {}, xc[kNS] = {}, xd[kNS] = {}, xm[kNS] = {};
+    uint32_t xgw = 0, xcw = 0, xdw = 0, xmw = 0;
+    for (unsigned k = 0; k < kNS; ++k) {
+      if (b.xv[k] && !b.xf[k] && !(ctl == Ctl::starve && k == 0) && g.below(2)) { xg[k] = true; xgw |= 1u << k; }
+      if (b.xv[k] && b.xf[k]) {
+        const unsigned r = g.below(10);
+        if (r < 4) { xc[k] = true; xcw |= 1u << k; ++b.cov_launch; }
+        else if (r == 4) { xd[k] = true; xdw |= 1u << k; ++b.cov_reoffer; }
+        else if (r == 5) { xm[k] = true; xmw |= 1u << k; ++b.cov_reoffer; }
+      }
+    }
     b.cov_rel4 += rlw == (1u << kNR) - 1u;
     // Reads, given a response (led last cycle): distinct held ids, the first
     // slot always, if any id is held, the others at random.
     const unsigned rp = rnd ? ((i / 200) % 2 ? 3 : 9) : 6;
     std::vector<unsigned> h;
     for (unsigned id = 0; id < kNI; ++id)
-      if (!b.free_[id] && !doomed[id]) h.push_back(id);
+      if (!b.free_[id] && !doomed[id] && (!b.pn[id] || ctl == Ctl::lose)) h.push_back(id);
     uint32_t qvw = 0, qidw = 0;
     bool rd = false;
     for (unsigned j = 0; j < kNR; ++j) {
@@ -313,6 +396,11 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     for (unsigned k = 0; k < kNS; ++k) b.dut->tm_cm06h[k] = tmw[k];
     for (unsigned k = 0; k < kNS; ++k) putWide(b.dut->tl_cm06h, k * kAW, tlw[k]);
     b.dut->rl_cm06h = rlw;
+    b.dut->rk_cm06h = rkw;
+    b.dut->xg_cm06h = xgw;
+    b.dut->xc_cm06h = xcw;
+    b.dut->xd_cm06h = xdw;
+    b.dut->xm_cm06h = xmw;
     b.dut->qv_cm05h = qvw;
     b.dut->qid_cm05h = qidw;
     b.edge();
@@ -339,6 +427,12 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         }
       }
     b.pick(tk, rel);
+    std::vector<unsigned> launched;
+    for (unsigned k = 0; k < kNS; ++k)
+      if (xc[k]) launched.push_back(idOf(k, b.xq[k]));
+    b.offers(xc, xg, xd, xm);
+    for (unsigned id : kept) { b.pn[id] = true; ++b.cov_keep; }
+    for (unsigned id : launched) b.pn[id] = false;
     for (unsigned id : taken) b.free_[id] = false;
     for (unsigned id = 0; id < kNI; ++id)
       if (rel[id]) b.free_[id] = true;
@@ -355,6 +449,11 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       break;
     }
   }
+  if (rnd && (!b.cov_keep || !b.cov_launch || !b.cov_reoffer || !b.cov_wrap)) {
+    std::fprintf(stderr, "ids: coverage: keeps %u, launches %u, offered again %u, round robin wrapped %u\n",
+                 b.cov_keep, b.cov_launch, b.cov_reoffer, b.cov_wrap);
+    ++b.fails;
+  }
   if (rnd && (!b.cov_drop || !b.cov_empty || !b.cov_refill || !b.cov_b2b || !b.cov_rel4 || !b.cov_low || !b.cov_pass ||
               !b.cov_read[0] || !b.cov_read[1] || !b.cov_read[2] || !b.cov_read[3])) {
     std::fprintf(stderr,
@@ -370,6 +469,9 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
                    : ctl == Ctl::notag  ? " control notag:"
                    : ctl == Ctl::nomask ? " control nomask:"
                    : ctl == Ctl::noline ? " control noline:"
+                   : ctl == Ctl::lose   ? " control lose:"
+                   : ctl == Ctl::starve ? " control starve:"
+                   : ctl == Ctl::norr   ? " control norr:"
                                         : ":";
   std::printf("ids%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -393,6 +495,9 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "notag")) ctl = Ctl::notag;
       else if (!std::strcmp(argv[i + 1], "nomask")) ctl = Ctl::nomask;
       else if (!std::strcmp(argv[i + 1], "noline")) ctl = Ctl::noline;
+      else if (!std::strcmp(argv[i + 1], "lose")) ctl = Ctl::lose;
+      else if (!std::strcmp(argv[i + 1], "starve")) ctl = Ctl::starve;
+      else if (!std::strcmp(argv[i + 1], "norr")) ctl = Ctl::norr;
       else {
         std::fprintf(stderr, "ids: unknown control %s\n", argv[i + 1]);
         return 2;

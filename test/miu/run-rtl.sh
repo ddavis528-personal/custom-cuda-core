@@ -37,7 +37,9 @@
 #     (fills before a fired drain), owned (taken on a slot a first pass
 #     owns), nogate (taken past the bank's credit gate), noroom (a pick
 #     with no register to come back to), norm (rf never follows itself:
-#     MA rev 272's rm ignored) and bbva (a back-to-back pick reads va),
+#     MA rev 272's rm ignored), bbva (a back-to-back pick reads va),
+#     xorder (a re-ask below rf; MI-85) and xmask (last cycle's re-ask
+#     quarter not masked),
 #   miu_rec: test/miu/rec_tb.cpp, the records of loads off the hit path
 #     (slice 2): reservations, allocation, requests, passes, frees;
 #     controls share-skip (a pick marks only its own lane sent), lowest
@@ -63,7 +65,10 @@
 #   miu_ids: test/miu/ids_tb.cpp, the DCU req_ids: quarter picks, releases
 #     and the id-to-entry table with its slice-2 pass bit and tag, control
 #     notag (an id keeps its previous pass bit, tag and lanes), nomask (its
-#     lanes alone), noline (its line alone; MA rev 312),
+#     lanes alone), noline (its line alone; MA rev 312), and the
+#     re-asks (MI-85, MA rev 314): lose (a pending id read and released;
+#     rl_pend), starve (quarter 0's offer never picked; x_prog) and norr
+#     (the pick modelled as the lowest pending id, not round robin),
 #   miu_cred: test/miu/cred_tb.cpp, DCU bank credits and the A1 gate,
 #            controls early (a return counted as it lands) and norefund
 #   miu_form: test/miu/form_tb.cpp, the slot, local and private forms'
@@ -130,6 +135,9 @@ control miu_ids nodrop
 control miu_ids notag
 control miu_ids nomask
 control miu_ids noline
+control miu_ids lose
+control miu_ids starve
+control miu_ids norr
 bench miu_rcap test/miu/cg-build.sh miu_rcap "$B/miu_rcap" -- "$B/miu_rcap/tb"
 control miu_rcap early
 bench miu_hitq test/miu/cg-build.sh miu_hitq "$B/miu_hitq" -- "$B/miu_hitq/tb"
@@ -154,6 +162,8 @@ control miu_pass nogate
 control miu_pass noroom
 control miu_pass norm
 control miu_pass bbva
+control miu_pass xorder
+control miu_pass xmask
 bench miu_lead test/miu/cg-build.sh miu_lead "$B/miu_lead" -- "$B/miu_lead/tb"
 control miu_lead used
 control miu_lead scale
