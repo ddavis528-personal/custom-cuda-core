@@ -52,8 +52,10 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    bdat clean, run-rtl.sh all PASS/caught.
    DI-88 confirmed by MA rev 304. DI-89 (rev 127): price for MA-52
    lead_req_id: (A) with the rsp valid, no new cycle (recommended), (B) a
-   cycle earlier costs credit throughput; waits on MA's ruling, then build
-   in dcu_rarb/dcu_rslot. DI-90 to TI: SRAM view under an array gate.
+   cycle earlier costs credit throughput. MA ruled (A) (MA rev 311); TI
+   adds lead_req_id, drops payload req_id, retires CCV_DCU_NOTICE (MA-52
+   (3)). DI: merge TI's landing, move the model's req_id to the lead, and
+   build (A) in dcu_rarb/dcu_rslot (slice 2b). DI-90 to TI: SRAM view under an array gate.
    Phase 2b: DI-85 ANSWERED by MA rev 299 (DCU tab rev 158): 64 arrays
    {bank, instance} (6 bits), one event per bank per read (UE over CE; the
    lowest failing code word names instance and syndrome), INJECT per
@@ -132,5 +134,5 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 
 ## Register bookmarks
 Conventions 20, DI 118, MI 90, MA 276, AR 447, OA 536, TI 632, OI 467, DA 136,
-RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-90 (row id .165452; DI-89 .163066, DI-88 .161689). MA 309, AR 456, MI 104 read for MA-52.
+RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-90 (row id .165452; DI-89 .163066, DI-88 .161689). MA 311, AR 456, MI 104 read for MA-52.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
