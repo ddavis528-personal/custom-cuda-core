@@ -68,6 +68,15 @@ static_assert(kNI % kNS == 0 && kNI <= (1u << kIW) && kNS * kIW <= 32 && kNS * k
 constexpr unsigned idOf(unsigned k, unsigned q) { return q * kNS + k; }
 
 enum class Ctl { none, noskip, relnow, nodrop, notag, nomask, noline, lose, starve, norr };
+// The norr build (test/miu/cg-build.sh miu_ids_norr, CCV_CTL_IDS_NORR): the
+// RTL picks the lowest pending id, as the model does here, and quarter 0's
+// reads are all kept, so its low ids pend again and again and a high one
+// waits: x_wait (each id launched within QN x 256 cycles) must fire.
+#ifdef CCV_IDS_NORR
+static constexpr bool kNorrBuild = true;
+#else
+static constexpr bool kNorrBuild = false;
+#endif
 
 int g_argc;
 char **g_argv;
@@ -140,7 +149,7 @@ struct Bench {
         if (low < 0) low = int(i);
         if (pick < 0 && i > rp[k]) pick = int(i);
       }
-      if (pick < 0 || ctl == Ctl::norr) pick = low;
+      if (pick < 0 || ctl == Ctl::norr || kNorrBuild) pick = low;
       cov_wrap += pick >= 0 && low == pick && unsigned(pick) <= rp[k] && rp[k] != kQN - 1;
       xv[k] = pick >= 0;
       if (pick >= 0) {
@@ -352,7 +361,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     for (unsigned j = 0; j < kNR; ++j) {
       if (!want_qv[j]) continue;
       const unsigned r = g.below(8);
-      if (r == 1 && !b.pn[rdid[j]]) {
+      if ((r == 1 || (kNorrBuild && rdid[j] % kNS == 0)) && !b.pn[rdid[j]]) {
         rkw |= 1u << j;
         kept.push_back(rdid[j]);
       } else if (r != 0) {

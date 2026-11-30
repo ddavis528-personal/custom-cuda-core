@@ -437,7 +437,11 @@ module miu_ids #(
     always_comb begin
       logic [QN-1:0] h, ph, pp, ohh, ohp, m;
       for (int i = 0; i < QN; i++) xp_cm06h[i] = pn_q_cm06h[i*NS + k];
+`ifdef CCV_CTL_IDS_NORR
+      h = '0;   // control (test/miu/run-rtl.sh): the lowest pending, no round robin
+`else
       h = xp_cm06h & ab_q_cm06h[k*QN +: QN];
+`endif
       ph = h;
       pp = xp_cm06h;
       for (int d = 1; d < QN; d = d * 2) begin
@@ -538,6 +542,23 @@ module miu_ids #(
       xt_cm06h[k*TW +: TW] = xr_q_cm06h[k*XW +: TW];
     end
 
+  // Each pending id's wait, from its set (a cycle after the keep) to its
+  // clear (a cycle after the launch): for x_wait alone, so synthesis drops it.
+  localparam int XWW = $clog2(QN * 256) + 1;
+  logic [NI*XWW-1:0] xw_q_cm06h;
+  logic xw_en_cm06h;
+  assign xw_en_cm06h = (|pn_q_cm06h) || (|rkq_q_cm06h) || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (xw_en_cm06h)
+      for (int i = 0; i < NI; i++)
+        if (rst_r01h || rk_oh_cm06h[i]) xw_q_cm06h[i*XWW +: XWW] <= '0;
+        else if (pn_q_cm06h[i])         xw_q_cm06h[i*XWW +: XWW] <= xw_q_cm06h[i*XWW +: XWW] + XWW'(1);
+  end
+  logic [NI-1:0] xw_old_cm06h;
+  always_comb
+    for (int i = 0; i < NI; i++)
+      xw_old_cm06h[i] = pn_q_cm06h[i] && xw_q_cm06h[i*XWW +: XWW] >= XWW'(QN * 256);
+
   // ---- Checks --------------------------------------------------------------
   // A take holds its id; a release frees one held.
   logic [NR-1:0] rl_free_cm06h;        // a release of an id already free
@@ -579,6 +600,9 @@ module miu_ids #(
   `CCV_ASSERT(xc_fl, ((xc_cm06h | xd_cm06h | xm_cm06h) & ~xf_q_cm06h) == '0)
   `CCV_ASSERT(xc_one, ((xc_cm06h & xd_cm06h) | (xc_cm06h & xm_cm06h) | (xd_cm06h & xm_cm06h)) == '0)
   `CCV_ASSERT(x_prog, x_old_cm06h == '0)
+  // And per id: launched within QN x 256 cycles of its keep, which the round
+  // robin gives, a quarter offering one id at a time (MA, re:MI-87).
+  `CCV_ASSERT(x_wait, xw_old_cm06h == '0)
 
 endmodule
 `undef CCV_CLK

@@ -68,7 +68,10 @@
 #     lanes alone), noline (its line alone; MA rev 312), and the
 #     re-asks (MI-85, MA rev 314): lose (a pending id read and released;
 #     rl_pend), starve (quarter 0's offer never picked; x_prog) and norr
-#     (the pick modelled as the lowest pending id, not round robin),
+#     (the pick modelled as the lowest pending id, not round robin); and
+#     miu_ids_norr, the RTL built to pick the lowest (CCV_CTL_IDS_NORR), with
+#     quarter 0's reads all kept: x_wait (each id launched within QN x 256
+#     cycles of its keep; MA, re:MI-87) must fire,
 #   miu_cred: test/miu/cred_tb.cpp, DCU bank credits and the A1 gate,
 #            controls early (a return counted as it lands) and norefund
 #   miu_form: test/miu/form_tb.cpp, the slot, local and private forms'
@@ -138,6 +141,14 @@ control miu_ids noline
 control miu_ids lose
 control miu_ids starve
 control miu_ids norr
+# x_wait's control (MA, re:MI-87): the RTL built to pick the lowest pending id
+# (CCV_CTL_IDS_NORR), the bench keeping quarter 0's reads; it must fail.
+if test/miu/cg-build.sh miu_ids_norr "$B/miu_ids_norr" >"$B/miu_ids_norr.build.log" 2>&1 &&
+   ! "$B/miu_ids_norr/tb" >"$B/miu_ids_norr.log" 2>&1 && grep -q "TOP.miu_ids.x_wait" "$B/miu_ids_norr.log"; then
+  say "miu_ids_norr control x_wait" "caught"
+else
+  say "miu_ids_norr control x_wait" "NOT CAUGHT ($B/miu_ids_norr.log)"; fail=1
+fi
 bench miu_rcap test/miu/cg-build.sh miu_rcap "$B/miu_rcap" -- "$B/miu_rcap/tb"
 control miu_rcap early
 bench miu_hitq test/miu/cg-build.sh miu_hitq "$B/miu_hitq" -- "$B/miu_hitq/tb"
