@@ -1051,7 +1051,7 @@
       "decided_at": "OOE per-block session, with CCV_P_ROB_DEPTH",
       "source": "OOE Stage 4 session (2026-10-02), interface change set; A-41",
       "derive": "clog2(CCV_P_ROB_DEPTH)",
-      "doc": "ROB entry index within one tier-1 warp's ROB: the low part of rob_tag, and the width of a bulk discard's discard_tail (an overlay on displacement[4:0], A-41)."
+      "doc": "ROB entry index within one tier-1 warp's ROB: the low part of rob_tag, and the width of a bulk discard's discard_tail (an overlay on displacement[5:0], A-41; [4:0] at ROB 32)."
     },
     {
       "name": "CCV_P_W_RS_IDX",
