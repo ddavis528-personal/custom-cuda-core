@@ -1,0 +1,7 @@
+{
+  "module": "ccv_common_cr_nxt",
+  "inner": true,
+  "by": "TI",
+  "date": "2026-11-28",
+  "why": "A credit count's next value (TI-537): count - spend + credit + refund, its thresholds and the may-send flag, an adder of CW + 2 bits and compares. Timed in its parents, ccv_common_cr_cnt and ccv_common_cr_src, each of which holds the register itself so ccv_common_cr_go reads the parent's own flops (NGD-5's glue)."
+}

@@ -1,6 +1,6 @@
 # RA handoff (RCU block architect)
 
-Updated 2026-11-27. Keep this current at every task's end; it is what
+Updated 2026-11-29. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules (written for TI);
 docs/rcu-arch.md (AR's handoff to RA) holds the role. This holds RA's own.
 
@@ -361,7 +361,7 @@ Sweep 11-20 (Friday): nothing for RA; TI-499 answered RA 157 (roster union on ti
 TI work). Merged 183cc441 (68), 3868632d (98), 58815650 (2), c22116ce (9), miu-dcu-spec (6), 5e4d6c70 (7, resolve).
 NOT merged: 80102643 (7 bases, ort timed out at 15 min). Pings: all 11 ponged ok (AR OA IS TI OI CP RI MA RH MI DI).
 Merge script: scratchpad sweep-merge.sh (fewest bases first; ort at 1 base, resolve at 2-6, skip over 6).
-Bookmarks: OA 506, RA 164, RI 100, TI 600, AR 433, DA 136, OI 427, Conventions 20, CP 160, IS 201, MA 221, MI 74, DI 99.
+Bookmarks: OA 563, RA 177, RI 108, TI 656, AR 453, DA 138, OI 469, Conventions 20, CP 160, IS 201, MA 292, MI 90, DI 116.
 RA 158 (11-23): OA 469 / AR 406 (3) misrouted RAU's pc_kept to RA; RAU is TI's stub. OA 472, AR 407-408, TI-526 agree;
 closed. Sweep 11-23: nothing for RA. Watch AR 410 / TI-531: CCV_P_TIMEOUT_MEMOP derived, slow memory regions end at
 1 MiB, perf-register cycles move above 0xC0000 (AR re-baselines). Merged 183cc441 (173, carried OI's 57eff422),
@@ -378,6 +378,29 @@ flops the returned credit a cycle before it counts (RI-63), so REG/LATE (+1) unl
 RA row Needs TI. OA 484: RA signs "by" on RCU parent-level CCV-L23 declarations. DA 133 (AR owns MLC spec) and
 DA 134 (OOE ratchet paths may rise to 30 NGD; not RCU). AR 415: at a flopped end the wrapper holds the flops;
 rcu_kill's credit waiver goes on migration.
+Sweep 11-28: nothing for RA. RA 164 CLOSED: OI-235 confirmed CHECK precedes rcu_map in all 14 hangs; RI-72 same
+cause; AR 431/432 reserve at demote + spare 29th place (CCV_PCA_PLACES); TI landed 0dcdeab6 (TI-612); OI reruns gtw32.
+Merged 80102643 (163), 183cc441 (20), 9eb50716 (12), c22116ce (15), miu-dcu-spec (4), 58815650 (18, resolve),
+5e4d6c70 (30, resolve), 57eff422 (6, resolve), 888218a3 (13, 8 bases: hand-built, SIGNED with commit-tree -S).
+TI-614 (DA 11-28: MACRO-4 coded array clock gate, DCGE 50%; scan shadow/injection flops in macro wrappers): no RCU macro, RA 165 FYI ack, TI notified.
+RA 166 (re OA 531, PF-55 N-a, 11-29): PRF cost per name ESTIMATE: 1,024 flops + 32 ICGs, ~32k cells; 320->384/448/512 +68k/+137k/+205k flops (RCU ~250k; built PHYS 192). Forces 9-bit names (10 at 512; 511 keeps 9) and read-out ~12-12.5 vs 11 budget: fix by moving ~2 NGD from readers, else sel_lo copies, read stage last. Slices stay heavy (2.4-3.8 GB). Awaiting Daniel's PF-55 choice; RA owns the spec change.
+RA 167 (re RI-75, rcu_kill/rcu_mig onto cr_src/cr_dst, held on RI's ri-crmod-full): (e) R2 lead hold (rlop..rlmrg) ACKED, update Migration tab r2_busy when it lands. (b) keep COMB for rcu_pca_mig credit: asked AR for no_flop_port_budget 10 (RI 9.1); want path 13 vs 12: RI to try <=8, else RA grants 13 in rcu_mig.ngd.json. Fallback REG + credlate + re-measure M5. (a) prefer TI's first form. Watch AR/TI answers.
+RA 168 (re TI-633): 13 grant withdrawn (fits neither file). COMB needs rcu_mig want cone <=8 (RI: flop wcnt/row and cred!=0 a cycle early) + AR OK on cr_src want arrival 7->8 + no_flop 10. Else REG fallback with M5 re-measured.
+AR 442 GRANTED COMB for rcu_pca_mig: no_flop 10 (link_n 0, PCA credit from a flop, ccv_links holds it), cr_src want 7->8 if check-ngd passes everywhere. RI-76: want cone measures 7.8, COMB holds, no RTL change. TI moves credit_form in RI's landing change (RI-77: merge d5fcc6c6 from gate-scratch/RI). On landing: update Migration tab r2_busy (lead hold) + COMB.
+Sweep 11-29: nothing for RA to answer (AR 442, RI-76, TI-632/634, RI-77 FYI; TI-615/628 DCGE floor for macros, no RCU macro). Merged (all 9 bases, hand-built, signed): c22116ce (15, ort), 888218a3 (58, carried 183cc441 + infra), 3868632d (155), 57eff422 (37), 80102643 (30), 9eb50716 (30), miu-dcu-spec (33), 58815650 (31; test/miu/cg-units.json theirs = superset), 5e4d6c70 (32; rtl/cg-waivers.json union: DI's dcu_btag split + TI's ccv_common_cr_cnt).
+hand-classify.sh fix: a file theirs never had (git log B -- p empty) is OURS, not BOTH.
+RA 169 (re TI-638): cr_src want arrival stays 7 (8 failed AR's every-unit condition); rcu_mig want cone must be <=7.0: precompute terms as flops, else REG fallback with M5 re-measured.
+RI-78: want cone 6.9 NGD (flop copies + row-bit shadows); COMB settled, M5 met at 68 cycles, full rate at depths 4 and 3. Update Migration tab when ri-crmod-full lands.
+RA 170 (re OA 537 (2), N-b estimate): name via MIU phys_dst lead = RCU change 0; direct OOE->RCU ~70 flops, +2 NGD; 9-bit names needed at 320; GPR copy also needs fill-time name (OI's); dependents need nothing from RCU. PF-55 with OA (N-a vs N-b to Daniel).
+Sweep 11-29 gate: first full gate OOM-killed in check-cg (python3 5.6 GB, 4 jobs, 15 GB container; 11-26 too). Rerun with CCV_JOBS=3 passed, pushed 9b395a29. Use CCV_JOBS=3 for full gates; raise to TI if it OOMs again.
+RA 171 (re OA 555, MA-49 8 B/cycle pricing; ESTIMATE): RF P224 28 KiB (+4 KiB, +33k flops, 8-bit names), P256 32 KiB (+8 KiB, +66k flops, 9-bit names: clog2(PHYS+1)); read-out ~11.2/11.4 vs 11 (fix as RA 166); slices ~1.65/1.9 GiB, still heavy; mode 2 (N-b) no RCU change. Notified OA.
+RA 172 (re OA 556; OA prefers P224, 8-bit names): read-out 11.2 fixed by restructure, not budget: copy row-select flops (~320 flops), halves fanout, ~10.7 at P224 (~10.9 P256). RI implements with the resize; if check-ngd still >11, RA reopens as a budget move. Nothing to DA.
+RA 173 (re OA 557: 8 B/cycle point landed at P288, P224/256 name-bound): RF 36 KiB, +98,304 flops (+12 KiB), 9-bit names, slices ~2.15 GiB. Read-out: 288>256 adds a mux level; 256+32 split + 4 select copies ~11.3; last ~0.3 needs a 1-NGD budget move (RF out 11->12, readers give 1) or a rise to DA with the pricing.
+RA 174 (re OA 559): the P288 move is RCU-internal: rcu_bank_slice rd_cr03h (req 11) -> readers rcu_lanes rd_cr03h, rcu_mem rd_cr03h, rcu_r rd2_cr03h (arrival 11). Unit worst in-flop: mem 5.9, lanes 13.2, r 19.8 (not per port). Asked RI for verbose per-port; if both <=13, RA moves req/arrival to 12 with the resize; else restructure the reader. Not OOE, not DA. Waiting on RI.
+RA 175 (re RI-80: lanes rd 2.5, r rd2 4.9, mem unit 5.9): settled. If PHYS lands at 288, the resize change sets rcu_bank_slice rd_cr03h required 12 and readers arrival 12 (by RA 175), plus RA 173 restructure; RI applies. Nothing to DA for read-out at P224/256/288.
+DA rev 137 (PF-55/MA-49 closed): PHYS 256 "keeping 8-bit names", N-b off, 9-bit not needed. RA 176: RF P256 met in RA budgets (32 KiB, read-out ~10.9 with RA 172 select copies, no move). CONFLICT raised to AR/DA: clog2(256+1)=9 bits (zero reg reserved index, A-64/A-67); 8 bits max 255. RA recommends PHYS 255 (REN_FLOOR 23, CEIL 122). Asked OA to confirm perf at 255, TI to hold the PHYS change. Once settled: RA updates the spec (RF size, select copies) and RI resizes.
+DA rev 138: Daniel took PHYS 255, 8-bit names ("255 registers (Recommended)"). RA 177: only the zero reg forced 9 bits (answers OA 562 (3)); RF 255 = 31.9 KiB, +64,512 flops, slices 8,567, read-out ~10.9 with 2 select copies, no budget move; RA 173/175 lapse. TI-656 holds the param until OA rows; RI resizes after. TODO when TI lands CCV_P_PHYS_REGS 255: update the RCU spec tab (192 -> 255, 1,024-flop rows, select copies) and docs/design-snapshots/rcu-arch-*.md.
+commit-tree does not sign by itself: always pass -S (the stop hook flags unsigned commits).
 RA 164 (re OI-234, gtw32 hang): RAU place deadlock at 32/32 (4 slots + 28 places): RAU takes a PCA place at
 drained (kernel.cpp:6093), never reserves at demote; swap A->B cycles. rcu_map timeout = consequence (OI to confirm
 CHECK first). Fix TI (stub: reserve at demote, keep CHECK, brk control, bin); AR: RAU spec rule + optional 29th place.

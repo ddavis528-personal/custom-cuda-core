@@ -165,6 +165,23 @@
    }
   },
   {
+   "name": "miu_pass",
+   "module": "miu_pass",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/miu/miu_kind_pkg.sv",
+    "rtl/miu/miu_pass.sv"
+   ],
+   "params": {},
+   "clock": "miu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/miu/cg-build.sh miu_pass {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "miu_pass"
+   }
+  },
+  {
    "name": "miu_lead",
    "module": "miu_lead",
    "files": [
@@ -211,6 +228,22 @@
     "build": "test/miu/cg-build.sh miu_a2 {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "miu_a2"
+   }
+  },
+  {
+   "name": "miu_rec",
+   "module": "miu_rec",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/miu/miu_rec.sv"
+   ],
+   "params": {},
+   "clock": "miu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/miu/cg-build.sh miu_rec {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "miu_rec"
    }
   }
  ]
