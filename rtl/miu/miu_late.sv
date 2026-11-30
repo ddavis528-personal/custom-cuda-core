@@ -4,7 +4,7 @@
 //       hit path", Completion (miu_late, 1 instance) (MA, spec rev 300).
 //
 // A record (miu_rec's) completes when back equals its memop's active mask:
-// miu_rec raises dn for it. Its completion goes on ccv_miu_ooe_cmpl on the
+// miu_rec raises dn for it, and drops it the cycle after the free. Its completion goes on ccv_miu_ooe_cmpl on the
 // memop's slot, the MQ entry's (slot j owns entries j*NC..j*NC+NC-1), with
 // status 0, mlc_miss ORed over the responses that went for it, hit 0, and
 // lane_mask the memop's issue mask (the echo's, as a hit's). The record is
@@ -12,8 +12,10 @@
 // the payload, to miu_mq's free).
 //
 // Never before its last data: a pass's data goes at miu_rsp's flop (bv,
-// here at 00), miu_rec marks back from it and raises dn at 03, and the
-// completion's valid is at 04 at the earliest: three cycles after the data.
+// here at 00), miu_rec marks back from it and raises dn three cycles on,
+// the pick's lead (dl) follows a cycle later (or stands already for another
+// done record), and the completion's valid a cycle after the pick: four
+// cycles after the data at the earliest, five when no other record waits.
 //
 // One completion a slot a cycle. Per slot, the lowest record that is done
 // and not yet sent goes, unless:
@@ -41,12 +43,15 @@
 // completes with replay, slices 6 and 7).
 //
 // Stages (tags _cmNNh, this module's own count): a pass's data at 00 (bv),
-// its tag and mlc_miss at 01, the record's mlc at 03, dn and the pick at 03
-// (miu_rec's dn, miu_hitq's R1 line and the credits are flops there), the
-// completion's valid and the free at 04, its payload at 05 (a cycle behind,
-// as the channel's lead has it). Inputs are other modules' flops; every
-// enable comes from this module's own flops (CG-5), so dn rising is led by
-// this module's flops of bv (b1..b3), and an assertion holds miu_rec to it.
+// its tag and mlc_miss at 01 to 02; the state at 04: each record's mlc, the
+// pick's lead (dl), and the pick's flops (the valid, the free, the entry),
+// which the pick (comb, 04) writes from miu_rec's dn and entries, miu_hitq's
+// R1 line, the credits and the state; the payload at 05 (a cycle behind the
+// valid, as the channel's lead has it). Inputs are other modules' flops;
+// every enable comes from this module's own flops (CG-5). dl is a flop of a
+// done record not freed: it stands from the cycle after dn rises until the
+// cycle after the free, so the pick's flops open on the pick, the cycle its
+// valid clears, and while a record waits; nothing else.
 //
 // The reference is the MIU model's record completion (sim/miu/miu_block.cpp:
 // passes() and complete()), and test/miu/late_tb.cpp holds this module to a
@@ -84,13 +89,13 @@ module miu_late #(
   input  logic [NB*GT-1:0]   bt_cm01h,      // its tag {record, L}
   input  logic [NB-1:0]      bl_cm01h,      // its response's mlc_miss
   // ---- the records (miu_rec's flops) ---------------------------------------
-  input  logic [NR-1:0]      dn_cm03h,      // complete: every active lane back
-  input  logic [NR*EW-1:0]   re_cm03h,      // its MQ entry
+  input  logic [NR-1:0]      dn_cm04h,      // complete: every active lane back
+  input  logic [NR*EW-1:0]   re_cm04h,      // its MQ entry
   // ---- the slots: a hit's completion a cycle on, and the credits ----------
-  input  logic [NS-1:0]      hv_cm03h,      // miu_hitq's R1: lookup slot k's first pass or pass
-  input  logic [NS-1:0]      hp_cm03h,      //   a pass (no completion)
-  input  logic [NS*SB-1:0]   hs_cm03h,      //   a first pass's address slot
-  input  logic [NS-1:0]      cr_cm03h,      // slot s has 2 ccv_miu_ooe_cmpl credits or more
+  input  logic [NS-1:0]      hv_cm04h,      // miu_hitq's R1: lookup slot k's first pass or pass
+  input  logic [NS-1:0]      hp_cm04h,      //   a pass (no completion)
+  input  logic [NS*SB-1:0]   hs_cm04h,      //   a first pass's address slot
+  input  logic [NS-1:0]      cr_cm04h,      // slot s has 2 ccv_miu_ooe_cmpl credits or more
   input  logic [NE*HW-1:0]   hi_cm04h,      // miu_mq's echo, by entry
   // ---- the completion ------------------------------------------------------
   output logic [NS-1:0]      cv_cm04h,      // a record's completion on slot s (valid)
@@ -108,30 +113,22 @@ module miu_late #(
   always_ff @(posedge miu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
-  // ---- 01 to 03: a back's lead, every cycle (CG-5) -------------------------
-  // dn rises only at 03 of a back (miu_rec: back at its 02 flops from bv's,
-  // dn a flop of that); b3 opens the pick's flops then.
+  // ---- 01: a back's lead, every cycle (CG-5) ------------------------------
   logic [NB-1:0] bv_q_cm01h;
-  logic b2_q_cm02h, b3_q_cm03h;
   always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) begin
-      bv_q_cm01h <= '0;
-      b2_q_cm02h <= 1'b0;
-      b3_q_cm03h <= 1'b0;
-    end else begin
-      bv_q_cm01h <= bv_cm00h;
-      b2_q_cm02h <= |bv_q_cm01h;
-      b3_q_cm03h <= b2_q_cm02h;
-    end
+    if (rst_r01h) bv_q_cm01h <= '0;
+    else bv_q_cm01h <= bv_cm00h;
   end
 
   // ---- 02: the backs' tags and mlc_miss ------------------------------------
   logic [NB-1:0]    bv_q_cm02h;
   logic [NB*GT-1:0] bt_q_cm02h;
   logic [NB-1:0]    bl_q_cm02h;
-  wire bt_en_cm01h = |bv_q_cm01h || b2_q_cm02h;
+  logic bt_en_cm01h;
+  assign bt_en_cm01h = |bv_q_cm01h || |bv_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) bv_q_cm02h <= '0;
     else if (bt_en_cm01h) bv_q_cm02h <= bv_q_cm01h;
@@ -144,56 +141,69 @@ module miu_late #(
   end
 
   // ---- 03: each record's mlc_miss, ORed over its backs ----------------------
-  logic [NR-1:0] ml_q_cm03h;
+  logic [NR-1:0] ml_q_cm04h;
   logic [NR-1:0] fr_q_cm04h;
-  logic [NR-1:0] ml_d_cm02h;
+  logic [NR-1:0] ml_d_cm04h;
   always_comb
     for (int r = 0; r < NR; r++) begin
-      ml_d_cm02h[r] = ml_q_cm03h[r] && !fr_q_cm04h[r];
+      ml_d_cm04h[r] = ml_q_cm04h[r] && !fr_q_cm04h[r];
       for (int j = 0; j < NB; j++)
-        ml_d_cm02h[r] |= bv_q_cm02h[j] && bl_q_cm02h[j] && bt_q_cm02h[j*GT + LW +: RW] == RW'(r);
+        ml_d_cm04h[r] |= bv_q_cm02h[j] && bl_q_cm02h[j] && bt_q_cm02h[j*GT + LW +: RW] == RW'(r);
     end
-  wire ml_en_cm02h = b2_q_cm02h || |fr_q_cm04h;
+  // Open only when a bit may change: a back with mlc_miss, or a free of a
+  // record whose bit is set.
+  logic ml_en_cm04h;
+  assign ml_en_cm04h = |(bv_q_cm02h & bl_q_cm02h) || |(fr_q_cm04h & ml_q_cm04h);
   always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) ml_q_cm03h <= '0;
-    else if (ml_en_cm02h) ml_q_cm03h <= ml_d_cm02h;
+    if (rst_r01h) ml_q_cm04h <= '0;
+    else if (ml_en_cm04h) ml_q_cm04h <= ml_d_cm04h;
   end
 
-  // ---- 03: the pick, per slot ----------------------------------------------
-  logic [NR-1:0] ds_q_cm04h;      // sent: done and completed, until dn falls
-  logic          w_q_cm04h;       // a done record waits
+  // ---- 04: the pick's lead, every cycle (CG-5) ------------------------------
+  // A done record not freed last cycle: it stands from the cycle after dn
+  // rises until the cycle after the free, so the pick's flops open exactly
+  // on the pick, the cycle after (its valid clears) and while one waits.
+  logic dl_q_cm04h;
+  always_ff @(posedge miu_core_clk) begin
+    if (rst_r01h) dl_q_cm04h <= 1'b0;
+    else dl_q_cm04h <= |(dn_cm04h & ~fr_q_cm04h);
+  end
+
+  // ---- 04: the pick, per slot ----------------------------------------------
   logic [NS-1:0] cv_q_cm04h;
-  logic [NS-1:0] busy_cm03h;      // a first pass's completion may take the slot
-  logic [NR-1:0] cd_cm03h;        // done, not yet sent
-  logic [NR*NS-1:0] rs_cm03h;     // record r's slot, one-hot
-  logic [NR-1:0] pk_cm03h;        // picked
-  logic [NS-1:0] sv_cm03h;
-  logic [NS*EW-1:0] se_cm03h;
-  logic [NS-1:0] sm_cm03h;
+  logic [NS-1:0] busy_cm04h;      // a first pass's completion may take the slot
+  logic [NR-1:0] cd_cm04h;        // done, not yet sent
+  logic [NR*NS-1:0] rs_cm04h;     // record r's slot, one-hot
+  logic [NR-1:0] pk_cm04h;        // picked
+  logic [NS-1:0] sv_cm04h;
+  logic [NS*EW-1:0] se_cm04h;
+  logic [NS-1:0] sm_cm04h;
   always_comb begin
-    busy_cm03h = '0;
+    busy_cm04h = '0;
     for (int k = 0; k < NS; k++)
       for (int s = 0; s < NS; s++)
-        busy_cm03h[s] |= hv_cm03h[k] && !hp_cm03h[k] && hs_cm03h[k*SB +: SB] == SB'(s);
-    cd_cm03h = dn_cm03h & ~ds_q_cm04h;
+        busy_cm04h[s] |= hv_cm04h[k] && !hp_cm04h[k] && hs_cm04h[k*SB +: SB] == SB'(s);
+    // miu_rec's dn falls the cycle after the free: the record freed last
+    // cycle is the one done record already sent.
+    cd_cm04h = dn_cm04h & ~fr_q_cm04h;
     for (int r = 0; r < NR; r++)
       for (int s = 0; s < NS; s++)
-        rs_cm03h[r*NS + s] = re_cm03h[r*EW +: EW] >= EW'(s * NC) &&
-                             re_cm03h[r*EW +: EW] <  EW'((s + 1) * NC);
-    pk_cm03h = '0;
-    sv_cm03h = '0;
-    se_cm03h = '0;
-    sm_cm03h = '0;
+        rs_cm04h[r*NS + s] = re_cm04h[r*EW +: EW] >= EW'(s * NC) &&
+                             re_cm04h[r*EW +: EW] <  EW'((s + 1) * NC);
+    pk_cm04h = '0;
+    sv_cm04h = '0;
+    se_cm04h = '0;
+    sm_cm04h = '0;
     for (int s = 0; s < NS; s++) begin
       logic f;
-      f = !busy_cm03h[s] && cr_cm03h[s];
+      f = !busy_cm04h[s] && cr_cm04h[s];
       for (int r = 0; r < NR; r++)
-        if (f && cd_cm03h[r] && rs_cm03h[r*NS + s]) begin
+        if (f && cd_cm04h[r] && rs_cm04h[r*NS + s]) begin
           f = 1'b0;
-          pk_cm03h[r] = 1'b1;
-          sv_cm03h[s] = 1'b1;
-          se_cm03h[s*EW +: EW] = re_cm03h[r*EW +: EW];
-          sm_cm03h[s] = ml_q_cm03h[r];
+          pk_cm04h[r] = 1'b1;
+          sv_cm04h[s] = 1'b1;
+          se_cm04h[s*EW +: EW] = re_cm04h[r*EW +: EW];
+          sm_cm04h[s] = ml_q_cm04h[r];
         end
     end
   end
@@ -201,24 +211,21 @@ module miu_late #(
   // ---- 04: the valid, the free, the entry ------------------------------------
   logic [NS*EW-1:0] pe_q_cm04h;
   logic [NS-1:0]    pm_q_cm04h;
-  wire p_en_cm03h = b3_q_cm03h || w_q_cm04h || |ds_q_cm04h || |cv_q_cm04h;
+  logic p_en_cm04h;
+  assign p_en_cm04h = dl_q_cm04h || |cv_q_cm04h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       cv_q_cm04h <= '0;
       fr_q_cm04h <= '0;
-      ds_q_cm04h <= '0;
-      w_q_cm04h  <= 1'b0;
-    end else if (p_en_cm03h) begin
-      cv_q_cm04h <= sv_cm03h;
-      fr_q_cm04h <= pk_cm03h;
-      ds_q_cm04h <= (ds_q_cm04h | pk_cm03h) & dn_cm03h;
-      w_q_cm04h  <= |(cd_cm03h & ~pk_cm03h);
+    end else if (p_en_cm04h) begin
+      cv_q_cm04h <= sv_cm04h;
+      fr_q_cm04h <= pk_cm04h;
     end
   end
   always_ff @(posedge miu_core_clk) begin
-    if (p_en_cm03h) begin
-      pe_q_cm04h <= se_cm03h;
-      pm_q_cm04h <= sm_cm03h;
+    if (p_en_cm04h) begin
+      pe_q_cm04h <= se_cm04h;
+      pm_q_cm04h <= sm_cm04h;
     end
   end
   assign cv_cm04h = cv_q_cm04h;
@@ -242,7 +249,8 @@ module miu_late #(
   logic [NS*IW-1:0] ri_q_cm05h;
   logic [NS*NL-1:0] lm_q_cm05h;
   for (genvar s = 0; s < NS; s++) begin : g_out
-    wire o_en_cm04h = cv_q_cm04h[s];
+    logic o_en_cm04h;
+    assign o_en_cm04h = cv_q_cm04h[s];
     always_ff @(posedge miu_core_clk) begin
       if (o_en_cm04h) begin
         ce_q_cm05h[s*EW +: EW] <= pe_q_cm04h[s*EW +: EW];
@@ -262,13 +270,13 @@ module miu_late #(
   assign lm_cm05h = lm_q_cm05h;
 
   // ---- Assertions ------------------------------------------------------------
-  // dn rises only under b3 (miu_rec's timing; else the pick's flops miss it).
-  `CCV_ASSERT(dn_led, rst_r01h || p_en_cm03h || cd_cm03h == '0)
+  // A freed record was done (miu_rec's dn falls the cycle after the free).
+  `CCV_ASSERT(free_done, rst_r01h || (fr_q_cm04h & ~dn_cm04h) == '0)
   // A done record's entry lies in a slot's range.
-  logic [NR-1:0] rin_cm03h;
+  logic [NR-1:0] rin_cm04h;
   always_comb
-    for (int r = 0; r < NR; r++) rin_cm03h[r] = |rs_cm03h[r*NS +: NS];
-  `CCV_ASSERT(entry_in_range, rst_r01h || (dn_cm03h & ~rin_cm03h) == '0)
+    for (int r = 0; r < NR; r++) rin_cm04h[r] = |rs_cm04h[r*NS +: NS];
+  `CCV_ASSERT(entry_in_range, rst_r01h || (dn_cm04h & ~rin_cm04h) == '0)
 endmodule
 `undef CCV_CLK
 `undef CCV_RST
