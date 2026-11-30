@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 465 .750518 (tab rev 470).
+  - Latest row: AR 466 .751749 (tab rev 471).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 470, TI 673, OA 581, OI 502, IS 201,
+- **Bookmarks** (revs read through): AR 471, TI 673, OA 582, OI 503, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,7 +119,15 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
-- **AR 465 .750518 (rev 470; Needs OI, OA; notices sent) - MOST URGENT.**
+- **AR 466 .751749 (rev 471; Needs OI, OA; notices sent) - MOST URGENT.**
+  OI-302 occmo3 (occ OR >=3 memops out): S1 -0.36/-0.38, streams = evict
+  (4-warp 3.59 built / 4.09 light). OA 582 carriage: OOE counts, 2-bit sat
+  (CCV_P_RAU_MO_THRESH 3) on ccv_ooe_rau_status. Proposal put to Daniel:
+  light point + PCA 31 + occmo3, replacing DA 137-138. Asked OI: w32@31
+  under occmo3; ooe_rs check-ngd at RS 30/32 (cap 30.2). After Daniel
+  rules: DA row, RAU spec text, PCA rev 22, TI rows (PCA_PLACES = PARKED+3,
+  count field, OOE params), TI-673 stub default.
+- **AR 465 .750518 (rev 470; Needs OI, OA; notices sent).**
   OI-300: occ = oversub; S1 -0.36/-0.38%; w8-w32 = evict; 4-warp stream
   4.09->3.64 light, 3.59->1.81 built (orphan fills + RS share). OI measures
   (k1) occ at ROB48/RSM32, 48/48, 64/32 with S1; (k2) triggering warp's

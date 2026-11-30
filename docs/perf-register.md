@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; occupancy rule: S1 -0.38%, large-warp streams held, 4-warp stream 3.64; fixes (k1)/(k2) measuring (OI-300, AR 465); PCA 31 places recommended (AR 464) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; occmo3 (occupancy or 3 memops outstanding): S1 -0.38%, 4-warp stream 4.09, w16 14.46, w32 14.51 at 31 PCA places; to Daniel with the light point in place of revs 137-138 (OI-302, AR 466) |
 
 ## Entries
 
@@ -2192,3 +2192,18 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   slots or the warp has k or more loads outstanding, with the count on
   ccv_ooe_rau_status. AR takes whichever reaches 4.0 with S1 within 0.2%
   for less.
+- **occ or 3 memops outstanding (OI-301, OI-302, OA 580-582; AR 466):**
+  at every MLC trigger, S1's triggering warp has 1-2 memops outstanding
+  and the 4-warp stream's 3 or more (88-100% of its triggers). A
+  sibling's pool stall separates nothing: only share stalls fire, never
+  RS_MIU, ROB or free list. No window alone reaches 4.0 under occ: ROB 48
+  / RS_MIU 48 gives 3.84. occmo3 (demote while unexited warps exceed
+  CCV_TIER1_WARPS, or while the warp has 3 or more memops outstanding)
+  holds S1 at -0.36% (built) and -0.38% (light), with every stream at
+  evict's: 3.59 / 4.09 on the 4-warp stream, w8-w32 unchanged. mo3 alone
+  loses w32 5-10%, and occpool gives 2.67 / 3.68. The count is OA 582's:
+  2 bits, saturating at CCV_P_RAU_MO_THRESH 3, computed in OOE and sent
+  on ccv_ooe_rau_status with the trigger. AR puts the light point, PCA
+  31 places and occmo3 to Daniel in place of DA revs 137-138. Still to
+  measure: w32 at 31 places under occmo3, and ooe_rs check-ngd at RS 30
+  / 32.
