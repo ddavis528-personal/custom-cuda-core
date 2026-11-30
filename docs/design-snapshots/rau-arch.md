@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y tab=CCV_RAU_Architecture rev=19 exported=2026-11-30 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV RAU Architecture*, tab *CCV RAU Architecture*, at revision 19 on 2026-11-30 ([live doc](https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y tab=CCV_RAU_Architecture rev=20 exported=2026-11-30 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV RAU Architecture*, tab *CCV RAU Architecture*, at revision 20 on 2026-11-30 ([live doc](https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # CCV RAU Architecture
 
@@ -60,7 +60,7 @@ RAU has 14 channels, all rate 1 and all narrow (10 to 281 wires), plus the kill 
 | `ccv_miu_rau_ready` | in | MIU | 5 | a miss-demoted warp's last abandoned load is answered: ready to restore (TI-21) |
 | `ccv_syu_rau_ready` | in | SYU | 5 | a barrier-demoted warp's barrier answer: ready to restore (TI-40) |
 | `ccv_cru_rau_cfg` | in | CRU | 74 | thresholds, launch enable, the host's `kill_grid` |
-| `ccv_rau_fet_launch` | out | FET | 218 | a warp becoming resident: start PC, code bounds, ASID, CTA slot, `tier1_id`, `live_mask` |
+| `ccv_rau_fet_launch` | out | FET | 210 | a warp becoming resident: start PC, code bounds, ASID, CTA slot, `tier1_id`, `live_mask` |
 | `ccv_rau_ooe_alloc` | out | OOE | 54 | `alloc_op` free, launch, restore-allocate or restore-activate; `tier1_id`; identity; `barrier_count`; `cta_slot` |
 | `ccv_rau_ooe_demote` | out | OOE | 6 | squash this warp to its retirement boundary |
 | `ccv_rau_rcu_mig` | out | RCU | 6 | migration command: `warp_id`, `direction` |
