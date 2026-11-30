@@ -66,7 +66,7 @@ public:
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
                           "credit_at_record", "reask_after_free", "rec_alloc_2up", "discard_whole",
-                          "orphan_kill", "spm_empty"}) {
+                          "orphan_kill", "spm_empty", "discard_addr_pending"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -91,7 +91,7 @@ private:
   std::map<uint64_t, uint64_t> ans_at_;  ///< by record tid: its last line's DCU answer
   /// discarded: a bulk discard covered it before its address came, so the
   /// address ends it with a replay completion (TI-21).
-  struct Memop { unsigned slot; Bits msg; uint64_t at; uint64_t tid; bool discarded = false; };
+  struct Memop { unsigned slot; Bits msg; uint64_t at; uint64_t tid; bool discarded = false; uint64_t disc_at = 0; };
   struct Addr { unsigned slot; Bits msg; uint64_t tid; };
   /// Path A (OA 528; MI-62): a memop is named by its rob_tag and its RS_MIU
   /// row, unique while the load holds the row, until its fill, so a rob_tag
@@ -762,6 +762,9 @@ private:
         }
         auto mo = memop_.find(tag);
         if (mo != memop_.end() && mo->second.discarded) {
+          // MA rev 336: its replay is in the bound, the pair lag later.
+          pbin("discard_addr_pending");
+          disc_at_[mo->second.tid] = mo->second.disc_at;
           replay(tag, mo->second);   // a discarded memop's address: it ends here
           continue;
         }
@@ -1128,7 +1131,7 @@ private:
       const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
       if (amop == kMemAtomicRead || amop == kMemAtomicWrite) continue;
       if (addr_.erase(tag)) now.push_back(tag);
-      else mo.discarded = true;   // ended by its address, which is on its way
+      else { mo.discarded = true; mo.disc_at = now_; }   // ended by its address, which is on its way
     }
     for (unsigned tag : now) { disc_at_[memop_[tag].tid] = now_; replay(tag, memop_[tag]); }
     for (auto it = jobs_.begin(); it != jobs_.end();) {
@@ -1229,9 +1232,11 @@ private:
   // replays formed into the completion queue, every MQ entry of the slot's
   // completion ahead of the last, one a cycle (OOE never delays taking one:
   // fixed_latency, A-47), a data message already started first, and the
-  // valid's lead (lead_fault): 2 + CCV_MEMOP_CREDITS + 1 + 1.
-  static constexpr unsigned kDiscardBound = 4 + ccv::prov::kMemopCredits;
-  static_assert(kDiscardBound == 14, "MI's figure today");
+  // valid's lead (lead_fault), and a memop whose address is on its way at
+  // the discard, ended when it lands (MIU's own pair lag; MA rev 336):
+  // 2 + CCV_MEMOP_CREDITS + 1 + 1 + CCV_LAT_MIU_PAIR_LAG.
+  static constexpr unsigned kDiscardBound = 4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag;
+  static_assert(kDiscardBound == 17, "MI's figure today (MA rev 336)");
   // replay-late: holds the first discard's replay one cycle past the bound.
   bool replayLate(uint64_t tid) {
     if (replay_late_done_ || !ctl("replay-late")) return false;
