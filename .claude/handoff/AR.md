@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 477, TI 677, OA 584, OI 504, IS 201,
-  RA 182, RI 108, CP 161, MA 326, DA 140, Conventions 23, MI 112, DI 128,
+- **Bookmarks** (revs read through): AR 478, TI 677, OA 584, OI 504, IS 201,
+  RA 182, RI 108, CP 161, MA 329, DA 140, Conventions 23, MI 112, DI 128,
   WA 26 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -120,6 +120,16 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 475 .768568 (rev 478; Needs MA, TI, OI; WA FYI; notices sent).**
+  MA rev 328: (23) AR 413 was wrong; a loaded MLC hit waits behind up to
+  127 unsent DCU misses (~155 cycles). MLC's miss table covers 132 read ids,
+  so it holds its ports only for writebacks. 75 covers uncontended hits by
+  design; TI rewords the HIT_MAX doc; OI measures hit-caused demotions, and
+  over 0.2% S1 sends MA's (24) early tag result to Daniel. This answers
+  WA-13 (25). WA-16 (1): CRU invalidates the ITLB and TLB at the page-table
+  base write (all 8 entries free); a mismatched ASID is a RAU launch error.
+  (2) ccv_miu_rau_drain, a CCV_P_MAX_CTA-bit level counted from store
+  arrival at MIU; MA raises it to TI.
 - **AR 474 .767119 (rev 477; Needs TI, WA FYI; notices sent).** TI-681:
   apply WA-9 (3), (4), (11), (15) credits depth 4, (16) KILL_EPOCH 2. (5)
   ruled: warm reset = rst_n itself, from outside the core; CSRs survive on
@@ -141,7 +151,7 @@ Credit rules (TI-49):
   WA-10 (22) (code_bounds = two inclusive 48-bit page numbers, 64 KiB
   pages), answers WA-10 (30) (DECQ 15 > 6) and (31) (DEC binds nothing to
   a slot). FET tab rev 58 (launch 210 bits/214 wires, PAGE_SHIFT 16, DECQ
-  15). Nothing owed to WA now; WA-13 (25) (MLC margin) when WA sends it.
+  15). Nothing owed to WA now; WA-13 (25) answered in AR 475.
 - **AR 468 .754737 (rev 473; Needs WA; notice sent)**
   WA started (session_01QPk2jwgezMjVsZNHdwoLwG; WA-1..4 to AR, WA-5 to
   TI). AR agreed all four. AR OWES: (1) CRU tab text (tab 5a50fd80-2423):
