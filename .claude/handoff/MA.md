@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 331, DA 139, MI 116, WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), DI 128, TI 668. (AR 466, OA 571.) (RA 177, OI 491.) Sweep 11-30: TI-663 (stub MA-54 assertion), MI-88 (MI-87 closed), DI-91 (lead_req_id step 1), OA 565 (streamx2/x4 15.1/15.8): no ask of MA. DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 332, DA 139, MI 116, WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), DI 128, TI 679. TI-683 (MA-56 schema: ccv_miu_rau_drain, CCV_LAT_DRAIN_SLACK=1; cru/miu inval) confirmed in MA rev 332; MA-56 build is MI's and WA's. (AR 466, OA 571.) (RA 177, OI 491.) Sweep 11-30: TI-663 (stub MA-54 assertion), MI-88 (MI-87 closed), DI-91 (lead_req_id step 1), OA 565 (streamx2/x4 15.1/15.8): no ask of MA. DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
