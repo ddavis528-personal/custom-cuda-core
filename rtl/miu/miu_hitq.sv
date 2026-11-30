@@ -42,6 +42,11 @@
 // Every group is enabled only while it takes a lookup or clears one, so its
 // value changes in each enabled cycle (CG-3), and is closed while idle.
 //
+// The pass's lanes (MI-80): miu_rec's query (qv at its 00, the tag at 01,
+// the lanes whose leader is L at 03) is raised from here, a pass's valid at
+// 09 and its tag at 10, so the lanes land at 12, R1, as miu_rsp's mask.
+// Each comes from its own output flop, a copy of the line's.
+//
 // Outputs (R1, 12): per lookup slot, the valid, the entry, the address slot
 // (a first pass's; 0 for a pass), the pass bit and the tag (0 for a first
 // pass), each straight from a flop that feeds nothing else.
@@ -85,7 +90,10 @@ module miu_hitq #(
   output logic [NS*EW-1:0]   he_cm12h,
   output logic [NS*SB-1:0]   hs_cm12h,
   output logic [NS-1:0]      hp_cm12h,
-  output logic [NS*TW-1:0]   ht_cm12h
+  output logic [NS*TW-1:0]   ht_cm12h,
+  // miu_rec's query: lookup slot k holds a pass at 09, its tag at 10.
+  output logic [NS-1:0]      qv_cm09h,
+  output logic [NS*TW-1:0]   qt_cm10h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -194,6 +202,8 @@ module miu_hitq #(
 
   // ---- 09 to 11: the line ------------------------------------------------
   logic [NS-1:0]    v_q_cm09h;
+  (* keep *) logic [NS-1:0]    qv_q_cm09h;   // the query's valid, the port's own flop
+  (* keep *) logic [NS*TW-1:0] qt_q_cm10h;   // the query's tag, the port's own flop
   logic [NS*EW-1:0] e_q_cm09h;
   logic [NS*SB-1:0] s_q_cm09h;
   logic [NS-1:0]    p_q_cm09h;
@@ -212,8 +222,13 @@ module miu_hitq #(
     logic ln_en_cm08h;
     assign ln_en_cm08h = v_q_cm08h[k] || v_q_cm09h[k];
     always_ff @(posedge miu_core_clk) begin
-      if (rst_r01h) v_q_cm09h[k] <= 1'b0;
-      else if (ln_en_cm08h) v_q_cm09h[k] <= v_q_cm08h[k];
+      if (rst_r01h) begin
+        v_q_cm09h[k]  <= 1'b0;
+        qv_q_cm09h[k] <= 1'b0;
+      end else if (ln_en_cm08h) begin
+        v_q_cm09h[k]  <= v_q_cm08h[k];
+        qv_q_cm09h[k] <= v_q_cm08h[k] && p_q_cm08h[k];
+      end
     end
     always_ff @(posedge miu_core_clk) begin
       if (ln_en_cm08h) begin
@@ -237,6 +252,7 @@ module miu_hitq #(
         s_q_cm10h[k*SB +: SB] <= s_q_cm09h[k*SB +: SB];
         p_q_cm10h[k] <= p_q_cm09h[k];
         t_q_cm10h[k*TW +: TW] <= t_q_cm09h[k*TW +: TW];
+        qt_q_cm10h[k*TW +: TW] <= t_q_cm09h[k*TW +: TW];
       end
     end
   end
@@ -292,6 +308,8 @@ module miu_hitq #(
   assign he_cm12h = e_q_cm12h;
   assign hs_cm12h = s_q_cm12h;
   assign hp_cm12h = p_q_cm12h;
+  assign qv_cm09h = qv_q_cm09h;
+  assign qt_cm10h = qt_q_cm10h;
   assign ht_cm12h = t_q_cm12h;
 
   // A lookup slot's req valid names exactly one leader (footprints are

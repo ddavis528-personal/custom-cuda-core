@@ -15,12 +15,14 @@
 // Checks, every cycle, R1's outputs (hv, he, hs, hp, ht at H+7) against a
 // value model: lookup slot k's launch less its drop, its MQ entry, its
 // address slot (0 for a pass), its pass bit and tag (0 for a first pass).
-// The payload is checked only under hv (a guarded payload).
+// The payload is checked only under hv (a guarded payload). miu_rec's
+// query: a pass's valid at H+4 (qv, after A2's drop) and its tag at H+5.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle no event; medium an event on about a third of
 // the cycles; high one every cycle; inputs change only with an event.
 // --control nodrop models the line without A2's drop; --control early
-// expects R1 a cycle early; --control notag expects a pass's tag lost (0).
+// expects R1 a cycle early; --control notag expects a pass's tag lost (0),
+// at R1 and on the query.
 // Each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_hitq.h"
@@ -162,6 +164,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   // Expected R1 outputs by the cycle they are seen (after the edge).
   struct Want { unsigned hv = 0, hp = 0, he[kNS] = {}, hs[kNS] = {}, ht[kNS] = {}; };
   std::map<uint64_t, Want> want;
+  std::map<uint64_t, unsigned> wqv;                 // the query's valid, by cycle
+  std::map<uint64_t, std::vector<unsigned>> wqt;    // its tags, by cycle
   const uint64_t base = b.cyc;
   for (uint64_t i = 0; i < n; ++i) {
     const uint64_t c = base + i;   // this cycle: inputs apply now, the edge ends it
@@ -221,6 +225,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
           }
         }
       want[e.h + kLine - 1 - (b.ctl == "early" ? 1 : 0)] = w;
+      const unsigned qm = e.pv & ~dr;
+      wqv[e.h + 3] = qm;
+      std::vector<unsigned> tq(kNS + 1, 0);
+      tq[kNS] = qm;
+      for (unsigned k = 0; k < kNS; ++k)
+        if (qm >> k & 1u) tq[k] = b.ctl == "notag" ? 0 : e.pt[k];
+      wqt[e.h + 4] = tq;
       evs.erase(it);
     }
     b.dut->v_cm04h = v04;
@@ -248,6 +259,17 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
         ok = ok && (b.dut->hp_cm12h >> k & 1u) == (w.hp >> k & 1u);
         ok = ok && ((b.dut->ht_cm12h >> (k * kTW)) & ((1u << kTW) - 1)) == w.ht[k];
       }
+    {
+      unsigned qv = 0;
+      if (auto it = wqv.find(c); it != wqv.end()) qv = it->second, wqv.erase(it);
+      ok = ok && b.dut->qv_cm09h == qv;
+      if (auto it = wqt.find(c); it != wqt.end()) {
+        for (unsigned k = 0; k < kNS; ++k)
+          if (it->second[kNS] >> k & 1u)
+            ok = ok && ((b.dut->qt_cm10h >> (k * kTW)) & ((1u << kTW) - 1)) == it->second[k];
+        wqt.erase(it);
+      }
+    }
     if (!ok && ++b.fails <= 20)
       std::fprintf(stderr, "hitq: cycle %llu: hv %x he %06x hs %02x, want hv %x\n",
                    (unsigned long long)c, unsigned(b.dut->hv_cm12h), unsigned(b.dut->he_cm12h),
