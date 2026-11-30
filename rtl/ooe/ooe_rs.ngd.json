@@ -26,10 +26,10 @@
       "why": "OA's port budgets, OOE microarchitecture doc rev 197, 'Stage boundaries and module ports' (OA tab, response to TI-16/TI-17), in NGD from the launching flop"
     },
     "prv_dep_cq01h": {
-      "arrival": 9.0,
-      "by": "OA",
-      "date": "2026-10-22",
-      "why": "OA's response OI-66 (OA tab rev 168): confirmed at 9, as grp_dep; rename's stage flops drive it"
+      "arrival": 0.0,
+      "by": "OI",
+      "date": "2026-11-29",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): from ooe_rename's stage register (0.0, its required); the path from it is 16.0, clearing its fanout cap"
     },
     "prv_code_cq01h": {
       "arrival": 8.0,
