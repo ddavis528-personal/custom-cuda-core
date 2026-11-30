@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +187-209k flops; sizes being fixed (OA, RA, MA) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +187-209k flops plus a 6.7 KiB RF if MA-53's record split holds (+296-318k without it); MI pricing |
 
 ## Entries
 
@@ -2043,3 +2043,15 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     B/cycle and four-line about 15.8, provided OI removes a free-list
     banking loss of up to 1.1 B/cycle on two-line memops. The pick
     stands.
+  - **Records corrected (MA-53, MI-79; AR 451):** a record holds its 32
+    lanes' VA lines, about 1,566 flops, not about 200. 80 records cost
+    about 125k flops, not 16.2k, so PHYS 255 totals about +296-318k
+    with records as specified. Every option carried the error: at 128
+    records about 200k, so A about +587k, B about +590k, D about +795k
+    plus unpriced. The ranking holds. MA-53 proposes splitting the
+    record: the lanes' VA lines and sent bits in a 40-entry RF by MQ
+    entry (about 6.7 KiB; under option B a memop's lanes are unsent only
+    while it holds its MQ entry), the records back near 16k at 80. With
+    it PHYS 255 returns to about +187-209k flops plus that RF. MI prices
+    the split and its NGD (an RF read ahead of the pick and the request
+    search).
