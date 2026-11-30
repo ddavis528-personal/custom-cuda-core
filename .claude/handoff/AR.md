@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 457 .739253 (tab rev 462).
+  - Latest row: AR 458 .740605 (tab rev 463).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 462, TI 670, OA 573, OI 494, IS 201,
+- **Bookmarks** (revs read through): AR 463, TI 673, OA 574, OI 494, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,6 +119,11 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 458 .740605 (rev 463; Needs TI).** TI-673: restores count; no params
+  entry, cap = CCV_TIER1_WARPS (implied), stub check + optional env knob
+  CCV_RAU_MIG_MAX. OA 574: light point ~+11-13k flops; ROB 36 widens
+  rob_tag to 8 bits (interface); ROB 32 + RS_MIU 32 = 3.87 keeps 7 bits.
+  Put both to Daniel with OI's ooe_rs NGD.
 - **AR 457 .739253 (rev 462; Needs TI, OI; OA FYI).** RAU spec rev 66 (RA-28)
   allows 4 migrations in flight, mixed; the skel RAU stub is serial unless
   CCV_RAU_CONCURRENT=1. Asked TI: does concurrent cap at 4 with the place
