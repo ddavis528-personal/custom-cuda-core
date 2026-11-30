@@ -65,7 +65,7 @@ public:
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
-                          "credit_at_record"}) {
+                          "credit_at_record", "reask_after_free", "rec_alloc_2up"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -2227,10 +2227,19 @@ private:
            !j.spm && !j.pxfer && !j.moot;
   }
   const bool credit_at_rec_ = envOn("CCV_MIU_CREDIT_AT_RECORD");
+  uint64_t rec_alloc_at_ = ~uint64_t(0);
+  unsigned rec_alloc_n_ = 0;
+  const uint64_t rec_gap_ = [] {
+    const char *v = std::getenv("CCV_MIU_REC_GAP");
+    return v ? std::max<uint64_t>(1, std::strtoull(v, nullptr, 0)) : uint64_t(1);
+  }();
   std::set<uint64_t> early_free_;   ///< loads whose entry freed at their record
   void makeRecord(Job &j) {
     if (j.rec || !recOk(j)) return;
     j.rec = true;
+    // MA-53 (2): records allocated in one cycle (an RF's one write port).
+    if (rec_alloc_at_ != now_) { rec_alloc_at_ = now_; rec_alloc_n_ = 0; }
+    if (++rec_alloc_n_ == 2) pbin("rec_alloc_2up");
     dropFirsts(j);
     if (safe_on_) markSafe(j);
   }
@@ -2299,6 +2308,7 @@ private:
           if (lr.line == o->second.second && lr.sent && !lr.answered) {
             lr.sent = false;
             --j.next;
+            if (early_free_.count(j.tid)) pbin("reask_after_free");   // MA-53 (1)
           }
         rec_drop_.insert(o->first);
         first_ids_.erase(o->first);
@@ -2415,6 +2425,9 @@ private:
         // is never asked again; the forward-progress check must catch it.
         lr.sent = lr.yielded && ctl("yield-norepick");
         --j.next;
+        // MA-53 (1): under option B the entry may have freed at the last
+        // send; the lane is unsent again and its line is asked again.
+        if (early_free_.count(j.tid)) pbin("reask_after_free");
         --j.back;
         j.got.erase(lr.line);
         continue;
@@ -2776,6 +2789,9 @@ private:
       // A record asks one line a cycle at best (miu_rec: MA rev 272), a
       // line whose hash matches the one asked just before it after another.
       if (j.rec && j.any_req && j.last_req == now_) continue;
+      // MA-53 (3) pricing (model-only): CCV_MIU_REC_GAP=n spaces a record's
+      // requests n cycles apart, as an RF read in front of its search would.
+      if (j.rec && j.any_req && now_ < j.last_req + rec_gap_) continue;
       int hdef = -1;   // the hash held back this cycle
       if (j.rec && rec_hash_ && j.any_req) {
         const unsigned h = lineHash(j.lines[j.last_idx].line);
