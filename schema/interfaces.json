@@ -1195,9 +1195,10 @@
         "stalled",
         "mlc_miss_seen",
         "retired_since_restore",
-        "exited"
+        "exited",
+        "memops_out"
       ],
-      "doc": "Per-warp stall and progress reporting, feeding demotion policy -- and fault_taken, the fault path to RAU: OOE raises it at retirement with the warp_id, and RAU kills every warp of the context: with one resident context (the ASID field's contract), every valid warp context, resident and parked, with no lookup, and it stops every queued launch (DA's response IS-2, 2026-10-20: a fatal fault terminates the context, not the grid). The host's kill_grid on ccv_cru_rau_cfg stays grid-scoped: it is a request, not a fault. CRU records the fault in parallel (ccv_ooe_cru_fault) for the host, and is not on the path that stops execution. EXITED (AR's response TI-24 (2), OA's rev 149): a level, set once the warp's C_EXIT has retired and the warp holds no ROB entry, deferred-free or squashed-pending slot included, and no memop outstanding at MIU, the kill's quiesce; held until RAU frees the slot (alloc_op 0). RAU then frees the tier-1 slot, and on a CTA's last warp the CTA's scratchpad, barrier entries and CTA slot. A committed store still draining is never matched by rob_tag or warp_id again (MIU spec), so both may be reused.",
+      "doc": "Per-warp stall and progress reporting, feeding demotion policy -- and fault_taken, the fault path to RAU: OOE raises it at retirement with the warp_id, and RAU kills every warp of the context: with one resident context (the ASID field's contract), every valid warp context, resident and parked, with no lookup, and it stops every queued launch (DA's response IS-2, 2026-10-20: a fatal fault terminates the context, not the grid). The host's kill_grid on ccv_cru_rau_cfg stays grid-scoped: it is a request, not a fault. CRU records the fault in parallel (ccv_ooe_cru_fault) for the host, and is not on the path that stops execution. EXITED (AR's response TI-24 (2), OA's rev 149): a level, set once the warp's C_EXIT has retired and the warp holds no ROB entry, deferred-free or squashed-pending slot included, and no memop outstanding at MIU, the kill's quiesce; held until RAU frees the slot (alloc_op 0). RAU then frees the tier-1 slot, and on a CTA's last warp the CTA's scratchpad, barrier entries and CTA slot. A committed store still draining is never matched by rob_tag or warp_id again (MIU spec), so both may be reused. MEMOPS_OUT (OA 582, OI-302; DA rev 139, PF-55's occmo3 rule): the warp's memops sent to MIU and not yet completed, saturating at CCV_P_RAU_MO_THRESH, reported with the status that carries the MLC trigger; on that trigger RAU demotes the warp while unexited warps exceed CCV_TIER1_WARPS or while memops_out reaches CCV_P_RAU_MO_THRESH.",
       "id_classes": [
         "none"
       ]
@@ -1785,6 +1786,7 @@
     "byte_mask": "CCV_W_DATA/8",
     "conflict_serialization": "CCV_W_CONFLICT_SER",
     "retired_since_restore": "CCV_W_RETIRED_CNT",
+    "memops_out": "CCV_P_W_RAU_MO",
     "demotion_threshold": "CCV_W_CSR",
     "progress_threshold": "CCV_W_CSR",
     "size": "CCV_W_ACCESS_SIZE",

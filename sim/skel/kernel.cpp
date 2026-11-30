@@ -6046,10 +6046,26 @@ private:
   const std::string policy_ = env("CCV_RAU_DEMOTE", "");
   const bool restore_ = std::string(env("CCV_RAU_RESTORE", "1")) != "0";
   const unsigned P_ = unsigned(std::strtoul(env("CCV_RAU_P", "8"), nullptr, 0));
-  /// CCV_RAU_CONCURRENT=1 lets demotions overlap, where the environment's
-  /// RAU runs one at a time and declines a report that arrives meanwhile:
-  /// a stress knob, for runs that need several warps parked at once.
-  const bool concurrent_ = std::string(env("CCV_RAU_CONCURRENT", "0")) == "1";
+  /// Migrations overlap (AR 457, RAU spec rev 66; DA rev 139, the default
+  /// since): up to CCV_RAU_MIG_MAX in flight, demotions and the restore
+  /// counted alike (demoting, or restore-allocated and not yet activated),
+  /// CCV_TIER1_WARPS by default; past it a report is declined (bin
+  /// rau_mig_cap). The stub still runs one restore at a time.
+  /// CCV_RAU_CONCURRENT=0 is the environment's serial RAU: one demotion at
+  /// a time, a report meanwhile declined. rau-mig-over-cap ignores the cap,
+  /// and the in-flight check in work() refuses the run.
+  const bool concurrent_ = std::string(env("CCV_RAU_CONCURRENT", "1")) != "0";
+  const unsigned mig_max_ = [] {
+    unsigned n = unsigned(std::strtoul(env("CCV_RAU_MIG_MAX", "0"), nullptr, 0));
+    return n ? n : unsigned(ccv::kTier1Warps);
+  }();
+  size_t migsInFlight() const { return demoting_.size() + (restore_busy_ ? 1 : 0); }
+  /// The occmo3 rule (OA 582, AR 466; DA rev 139): on the MLC trigger,
+  /// demote while the unexited warps outnumber the tier-1 slots, or while
+  /// the warp has CCV_P_RAU_MO_THRESH memops outstanding (memops_out,
+  /// saturating). CCV_RAU_RULE=evict demotes on every trigger, as before.
+  const bool occmo3_ = std::string(env("CCV_RAU_RULE", "occmo3")) != "evict";
+  unsigned unexited() const { return unsigned(waiting_.size() + slot_of_.size() + parked_.size()); }
   /// RAU restores only warps MIU has reported ready (RAU spec rev 25).
   /// CCV_RAU_READY=0 also restores one that is not into a slot that would
   /// otherwise idle, provisionally (AR's rev 115; about 1% lost on OI's
@@ -6195,7 +6211,8 @@ private:
       p = parked_.begin();
       prov = true;
     }
-    if (!free_.empty() && p != parked_.end() && !restore_busy_ && restore_) {
+    if (!free_.empty() && p != parked_.end() && !restore_busy_ && restore_ &&
+        (!concurrent_ || migsInFlight() < mig_max_ || k_.brk == "rau-mig-over-cap")) {
       const unsigned slot = *free_.begin(), w = *p;
       if (prov) {
         provisional_.insert(w);
@@ -6236,9 +6253,17 @@ private:
       exit(w);
       return;
     }
-    const bool want = policy_ == "fallback" ? get(m, c.ooe_status, "stalled") != 0
-                      : policy_ == "mlc"    ? get(m, c.ooe_status, "mlc_miss_seen") != 0
-                                            : false;
+    bool want = policy_ == "fallback" ? get(m, c.ooe_status, "stalled") != 0
+                : policy_ == "mlc"    ? get(m, c.ooe_status, "mlc_miss_seen") != 0
+                                      : false;
+    if (want && policy_ == "mlc" && occmo3_) {
+      const unsigned mo = unsigned(get(m, c.ooe_status, "memops_out"));
+      const bool occ = unexited() > ccv::kTier1Warps, cnt = mo >= ccv::prov::kRauMoThresh;
+      if (cnt && !occ) k_.hit("occmo3_by_count");
+      if (occ) k_.hit("occmo3_by_occupancy");
+      if (!occ && !cnt) k_.hit("occmo3_declined");
+      want = occ || cnt;
+    }
     if (want) demote(w);
   }
   /// The exit's quiesce: free the slot, and with it the CTA's (one warp a
@@ -6356,6 +6381,11 @@ private:
 
   void demote(unsigned w) {
     const Ch &c = ch();
+    if (concurrent_ && migsInFlight() >= mig_max_ && !demoting_.count(w) && slot_of_.count(w) &&
+        k_.brk != "rau-mig-over-cap") {
+      k_.hit("rau_mig_cap");
+      return;
+    }
     if ((!concurrent_ && !demoting_.empty()) || demoting_.count(w) || !slot_of_.count(w) || k_.parkedNow(w) ||
         (k_.parked.count(w) && !k_.parked[w].restored) ||
         (restored_.count(w) && (!provisional_.count(w) || k_.brk == "guard-at-restore") &&
@@ -6527,6 +6557,10 @@ private:
     const Ch &c = ch();
     const uint64_t none = makeUid(IdClass::kNone, 0);
     status();
+    // AR 457: never more than CCV_RAU_MIG_MAX migrations in flight.
+    if (concurrent_ && migsInFlight() > mig_max_)
+      k_.fail("rau: %zu migrations in flight, past CCV_RAU_MIG_MAX (%u)", migsInFlight(), mig_max_);
+    if (migsInFlight() > 1) k_.hit("rau_mig_overlap");
     cfg();
     killStep();
     if (kill_ != Kill::kNone || mce_kill_) {

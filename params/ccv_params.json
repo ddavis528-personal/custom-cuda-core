@@ -104,12 +104,29 @@
     },
     {
       "name": "CCV_PCA_PLACES",
-      "value": 29,
+      "value": 31,
       "status": "arch",
-      "source": "AR 431, AR 432 (re RA-164, RI-72, OI-234)",
-      "derive": "CCV_PARKED_WARPS + 1",
+      "source": "AR 431, AR 432 (re RA-164, RI-72, OI-234); DA rev 139 (PF-55, AR 461, AR 464)",
+      "derive": "CCV_PARKED_WARPS + 3",
       "require": "CCV_PCA_PLACES > CCV_PARKED_WARPS",
-      "doc": "Places in PCA's parked array, the count RAU's free list and PCA's storage take: one more than CCV_PARKED_WARPS. RAU reserves a place when it sends a demote, and frees it once the restore is done. With every context live (4 slots, 28 parked), a demotion goes into the spare, and the restore it makes room for frees the next; with no spare, a full core could not demote until a warp exited (AR 431 (2)). The spare fits in the padding of PCA's SRAM rows (AR 431 (3)). The skeleton's RAU stub reads CCV_RAU_PLACES, when set, as a test override of this count."
+      "doc": "Places in PCA's parked array, the count RAU's free list and PCA's storage take: three more than CCV_PARKED_WARPS (DA rev 139, PF-55: three spares carry 32 warps' demotion traffic, AR 461; about +2.1 KiB of PCA SRAM and the place index stays 5 bits, AR 464; one spare before). RAU reserves a place when it sends a demote, and frees it once the restore is done. With every context live (4 slots, 28 parked), a demotion goes into a spare, and the restore it makes room for frees the next; with no spare, a full core could not demote until a warp exited (AR 431 (2)). The spare fits in the padding of PCA's SRAM rows (AR 431 (3)). The skeleton's RAU stub reads CCV_RAU_PLACES, when set, as a test override of this count."
+    },
+    {
+      "name": "CCV_P_RAU_MO_THRESH",
+      "value": 3,
+      "status": "provisional",
+      "source": "OA 582, OI-302, AR 466; DA rev 139 (PF-55, occmo3)",
+      "decided_at": "RAU per-block session, with its demotion policy",
+      "doc": "The occmo3 demotion rule's memop threshold: on the MLC trigger RAU demotes the triggering warp while unexited warps exceed CCV_TIER1_WARPS, or while that warp has this many MIU memops outstanding or more. OOE reports the count, saturating here, as ccv_ooe_rau_status.memops_out."
+    },
+    {
+      "name": "CCV_P_W_RAU_MO",
+      "value": 2,
+      "status": "provisional",
+      "source": "OA 582",
+      "decided_at": "RAU per-block session, with CCV_P_RAU_MO_THRESH",
+      "derive": "clog2(CCV_P_RAU_MO_THRESH + 1)",
+      "doc": "Width of ccv_ooe_rau_status.memops_out, the warp's outstanding-memop count saturating at CCV_P_RAU_MO_THRESH."
     },
     {
       "name": "CCV_WARP_CONTEXTS",
@@ -1014,14 +1031,14 @@
     },
     {
       "name": "CCV_P_ROB_DEPTH",
-      "value": 32,
+      "value": 36,
       "status": "provisional",
-      "doc": "ROB entries per tier-1 warp. 32, confirmed for the first build by the OOE session.",
+      "doc": "ROB entries per tier-1 warp. 36 (DA rev 139, PF-55's light point: ROB 36 over OA 578's 32 for headroom; rob_tag 8 bits); 32 for the first build before.",
       "decided_at": "OOE per-block session"
     },
     {
       "name": "CCV_P_W_ROB_TAG",
-      "value": 7,
+      "value": 8,
       "status": "provisional",
       "doc": "rob_tag: the tier-1 slot's ROB (2 bits) and the entry index in it (CCV_P_W_ROB_IDX). Carries no age, since the ROB is circular (A-41).",
       "decided_at": "OOE per-block session",
@@ -1029,7 +1046,7 @@
     },
     {
       "name": "CCV_P_W_ROB_IDX",
-      "value": 5,
+      "value": 6,
       "status": "provisional",
       "decided_at": "OOE per-block session, with CCV_P_ROB_DEPTH",
       "source": "OOE Stage 4 session (2026-10-02), interface change set; A-41",
@@ -1072,11 +1089,11 @@
     },
     {
       "name": "CCV_P_RS_MIU",
-      "value": 15,
+      "value": 32,
       "status": "provisional",
       "decided_at": "OOE per-block session",
       "source": "OOE Stage 4 session (2026-10-02), interface change set",
-      "doc": "Reservation-station entries for MIU-class ops. With CCV_P_RS_RCU it sizes the wakeup dependency matrix, 45 x 45; each entry tracks up to six producers (A-43)."
+      "doc": "Reservation-station entries for MIU-class ops, 32 (DA rev 139, PF-55's light point; 15 before). With CCV_P_RS_RCU it sizes the wakeup dependency matrix, 62 x 62; each entry tracks up to six producers (A-43)."
     },
     {
       "name": "CCV_P_DECQ",
@@ -1088,7 +1105,7 @@
     },
     {
       "name": "CCV_P_RS_WARP_CAP",
-      "value": 45,
+      "value": 62,
       "status": "tunable",
       "decided_at": "Stage 4b sweep (register OA-7)",
       "source": "OOE model session, register OI-6 (2026-10-07)",

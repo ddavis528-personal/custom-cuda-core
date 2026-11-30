@@ -2489,6 +2489,34 @@ elif ! grep -q "^CHECK rau: warp [0-9]* drained, and PCA has no free place" "$pl
 else
   say "RA-164: vadd6 at 3 and 2 places, a place reserved at demote" "PASS (demote_spare=$(cover "$pls" demote_spare) at 3, demote_no_place=$(cover "$pl" demote_no_place) at 2; demote-no-place: PCA full at drained)"
 fi
+# AR 457, DA rev 139: RAU's migrations overlap by default, up to
+# CCV_RAU_MIG_MAX in flight (CCV_TIER1_WARPS), demotions and the restore
+# counted alike, and MLC demotion follows the occmo3 rule. vadd6 at latency
+# 1000 (6 warps, 4 slots) demotes by occupancy with migrations overlapping
+# (occmo3_by_occupancy, rau_mig_overlap); at CCV_RAU_MIG_MAX=1 RAU declines
+# past the cap (rau_mig_cap); stream (4 warps, never more than the slots)
+# declines every trigger until a warp's memops_out reaches
+# CCV_P_RAU_MO_THRESH (occmo3_declined). All end clean. Control
+# rau-mig-over-cap at CCV_RAU_MIG_MAX=1: RAU starts past the cap, and the
+# in-flight check refuses it.
+ocm="$B/kernel_vadd6_occmo3.log"; ocm1="$B/kernel_vadd6_migmax1.log"; ocmc="$B/kernel_vadd6_migmax1_brk.log"; ocs="$B/kernel_stream_occmo3.log"
+CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm" 2>&1
+CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm1" 2>&1
+CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 --break rau-mig-over-cap >"$ocmc" 2>&1
+CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ocs" 2>&1
+w=$(ok "$ocm" occmo3_by_occupancy="$(cover "$ocm" occmo3_by_occupancy)" rau_mig_overlap="$(cover "$ocm" rau_mig_overlap)")
+w1=$(ok "$ocm1" rau_mig_cap="$(cover "$ocm1" rau_mig_cap)"); [ -n "$w1" ] && w="$w migmax1:$w1"
+ws=$(ok "$ocs" occmo3_declined="$(cover "$ocs" occmo3_declined)"); [ -n "$ws" ] && w="$w stream:$ws"
+for b in occmo3_by_occupancy:$ocm rau_mig_overlap:$ocm rau_mig_cap:$ocm1 occmo3_declined:$ocs; do
+  [ "$(cover "${b#*:}" "${b%%:*}")" -gt 0 ] 2>/dev/null || w="$w ${b%%:*}=$(cover "${b#*:}" "${b%%:*}")"
+done
+if [ -n "${w# }" ]; then
+  bad "AR 457/DA rev 139: concurrent RAU, occmo3" "${w# }"
+elif ! grep -q "^CHECK rau: [0-9]* migrations in flight, past CCV_RAU_MIG_MAX" "$ocmc"; then
+  bad "--break rau-mig-over-cap" "migrations past the cap were not caught: $(grep '^KERNEL' "$ocmc")"
+else
+  say "AR 457/DA rev 139: concurrent RAU, occmo3" "PASS (vadd6: by_occupancy=$(cover "$ocm" occmo3_by_occupancy) overlap=$(cover "$ocm" rau_mig_overlap); MIG_MAX=1: cap=$(cover "$ocm1" rau_mig_cap); stream: declined=$(cover "$ocs" occmo3_declined); rau-mig-over-cap caught)"
+fi
 # MA-25: DCU's per-bank credits. MIU holds CCV_DCU_BANK_QDEPTH entry credits
 # and CCV_DCU_BANK_STDATA store-data credits a bank, sends a lookup only with
 # its entry credit and a store only with both, and DCU returns them on

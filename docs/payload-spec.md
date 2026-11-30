@@ -43,10 +43,10 @@ since a struct is only as settled as its least-decided field.
 
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
-| All decided | 17 | 45 |
-| ⚠️ Some provisional | 27 | 150 |
+| All decided | 16 | 39 |
+| ⚠️ Some provisional | 28 | 157 |
 | ⛔ Some preliminary | 13 | 154 |
-| **Total** | **57** | **349** |
+| **Total** | **57** | **350** |
 
 ## What still has to be decided
 
@@ -181,22 +181,6 @@ fet → miu · rate 1 · memory
 | `virtual_page` | `CCV_W_VA-CCV_L_PAGE_SHIFT` | 48 | CCV_W_VA (arch); CCV_L_PAGE_SHIFT (arch) |
 | `asid` | `CCV_W_ASID` | 8 | CCV_W_ASID (arch) |
 | **total** | | **56** | |
-
-### `ccv_ooe_rau_status`
-
-Per-warp stall and progress reporting, feeding demotion policy -- and fault_taken, the fault path to RAU: OOE raises it at retirement with the warp_id, and RAU kills every warp of the context: with one resident context (the ASID field's contract), every valid warp context, resident and parked, with no lookup, and it stops every queued launch (DA's response IS-2, 2026-10-20: a fatal fault terminates the context, not the grid). The host's kill_grid on ccv_cru_rau_cfg stays grid-scoped: it is a request, not a fault. CRU records the fault in parallel (ccv_ooe_cru_fault) for the host, and is not on the path that stops execution. EXITED (AR's response TI-24 (2), OA's rev 149): a level, set once the warp's C_EXIT has retired and the warp holds no ROB entry, deferred-free or squashed-pending slot included, and no memop outstanding at MIU, the kill's quiesce; held until RAU frees the slot (alloc_op 0). RAU then frees the tier-1 slot, and on a CTA's last warp the CTA's scratchpad, barrier entries and CTA slot. A committed store still draining is never matched by rob_tag or warp_id again (MIU spec), so both may be reused.
-
-ooe → rau · rate 1 · control
-
-| Field | Width expression | Bits | Source |
-|---|---|---|---|
-| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
-| `fault_taken` | `1` | 1 | literal |
-| `stalled` | `1` | 1 | literal |
-| `mlc_miss_seen` | `1` | 1 | literal |
-| `retired_since_restore` | `CCV_W_RETIRED_CNT` | 8 | CCV_W_RETIRED_CNT (arch) |
-| `exited` | `1` | 1 | literal |
-| **total** | | **17** | |
 
 ### `ccv_rau_ooe_demote`
 
@@ -415,14 +399,14 @@ rcu → ooe · rate 7 · execution
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `done_row` | `2` | 2 | literal |
 | `branch_taken` | `1` | 1 | literal |
 | `branch_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `aux` | `32` | 32 | literal |
 | `lead_br_taken` | `1` | 1 | literal |
 | `lead_br_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
-| **total** | | **107** | ⚠️ 7 provisional |
+| **total** | | **108** | ⚠️ 8 provisional |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `lead_br_taken`, `lead_br_mask`.
 
@@ -436,12 +420,12 @@ rcu → miu · rate 4 · execution
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `active_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `base_per_lane` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
 | `index_per_lane` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
 | `store_data` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
-| **total** | | **3111** | ⚠️ 7 provisional |
+| **total** | | **3112** | ⚠️ 8 provisional |
 
 ### `ccv_miu_rcu_data`
 
@@ -451,7 +435,7 @@ miu → rcu · rate 4 · execution
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `active_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `pred_result` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `phys_dst` | `CCV_P_W_PHYS_REG` | 8 ⚠️ | CCV_P_W_PHYS_REG (provisional) |
@@ -460,7 +444,7 @@ miu → rcu · rate 4 · execution
 | `phys_pred` | `CCV_P_W_PHYS_PRED` | 6 ⚠️ | CCV_P_W_PHYS_PRED (provisional) |
 | `pred_we` | `1` | 1 | literal |
 | `load_data` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
-| **total** | | **1114** | ⚠️ 21 provisional |
+| **total** | | **1115** | ⚠️ 22 provisional |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `active_mask`, `phys_dst`, `dst_pos`, `dst_width`, `phys_pred`, `pred_we`.
 
@@ -474,7 +458,7 @@ miu → ooe · rate 4 · memory
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `done_row` | `2` | 2 | literal |
 | `rs_idx` | `CCV_P_W_RS_IDX` | 6 ⚠️ | CCV_P_W_RS_IDX (provisional) |
 | `status` | `CCV_W_STATUS` | 2 | CCV_W_STATUS (arch) |
@@ -484,7 +468,7 @@ miu → ooe · rate 4 · memory
 | `mlc_miss` | `1` | 1 | literal |
 | `more` | `1` | 1 | literal |
 | `lead_fault` | `1` | 1 | literal |
-| **total** | | **120** | ⚠️ 13 provisional |
+| **total** | | **121** | ⚠️ 14 provisional |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `lead_fault`.
 
@@ -496,9 +480,9 @@ ooe → miu · rate 4 · memory
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `commit_or_discard` | `1` | 1 | literal |
-| **total** | | **8** | ⚠️ 7 provisional |
+| **total** | | **9** | ⚠️ 8 provisional |
 
 ### `ccv_ooe_fet_redirect`
 
@@ -663,6 +647,23 @@ rau → ooe · rate 1 · control
 | `cta_slot` | `CCV_P_W_CTA_SLOT` | 3 ⚠️ | CCV_P_W_CTA_SLOT (provisional) |
 | **total** | | **54** | ⚠️ 3 provisional |
 
+### `ccv_ooe_rau_status`
+
+Per-warp stall and progress reporting, feeding demotion policy -- and fault_taken, the fault path to RAU: OOE raises it at retirement with the warp_id, and RAU kills every warp of the context: with one resident context (the ASID field's contract), every valid warp context, resident and parked, with no lookup, and it stops every queued launch (DA's response IS-2, 2026-10-20: a fatal fault terminates the context, not the grid). The host's kill_grid on ccv_cru_rau_cfg stays grid-scoped: it is a request, not a fault. CRU records the fault in parallel (ccv_ooe_cru_fault) for the host, and is not on the path that stops execution. EXITED (AR's response TI-24 (2), OA's rev 149): a level, set once the warp's C_EXIT has retired and the warp holds no ROB entry, deferred-free or squashed-pending slot included, and no memop outstanding at MIU, the kill's quiesce; held until RAU frees the slot (alloc_op 0). RAU then frees the tier-1 slot, and on a CTA's last warp the CTA's scratchpad, barrier entries and CTA slot. A committed store still draining is never matched by rob_tag or warp_id again (MIU spec), so both may be reused. MEMOPS_OUT (OA 582, OI-302; DA rev 139, PF-55's occmo3 rule): the warp's memops sent to MIU and not yet completed, saturating at CCV_P_RAU_MO_THRESH, reported with the status that carries the MLC trigger; on that trigger RAU demotes the warp while unexited warps exceed CCV_TIER1_WARPS or while memops_out reaches CCV_P_RAU_MO_THRESH.
+
+ooe → rau · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
+| `fault_taken` | `1` | 1 | literal |
+| `stalled` | `1` | 1 | literal |
+| `mlc_miss_seen` | `1` | 1 | literal |
+| `retired_since_restore` | `CCV_W_RETIRED_CNT` | 8 | CCV_W_RETIRED_CNT (arch) |
+| `exited` | `1` | 1 | literal |
+| `memops_out` | `CCV_P_W_RAU_MO` | 2 ⚠️ | CCV_P_W_RAU_MO (provisional) |
+| **total** | | **19** | ⚠️ 2 provisional |
+
 ### `ccv_ooe_rcu_map`
 
 Where a migrating warp's architectural registers live: its RAT, 16 physical GPR names and 4 physical predicate names. Physical locations exist only in OOE's RAT, so this replaces RAU's prf_base + arch addressing. direction 0: demote, RCU reads the named rows out to PCA; 1: restore, RCU writes PCA's rows into them. RCU pairs it with ccv_rau_rcu_mig by warp and direction (A-45), and ccv_ooe_rau_drained is sent only after it. Rate 1, separate from the issue channel, whose nine resource slots bind the machine's width. A message is one whole map, atomic and ordered by construction on a single slot, so no slot attributes are declared (the schema refuses them on a rate-1 channel). A demotion map may name the zero registers (A-64): RCU then reads zeros out to PCA. A restore map never does: restore-allocate allocates every register it names. SECTIONED (OI-29, TI-9): a register is a row, a position and a width, so gpr_pos and gpr_width ride beside gpr_map. Rows are warp-private, so demotion and restore move whole rows (OA's response TI-9 (2)). One row per architectural register (AR's and OA's responses TI-25 (1)): Ra moves as mig_row a, R0 to R15 and then the predicate row, 17 rows whatever the map shares, with no merging of shared or zero rows; a register naming the zero register moves a row of zeros. A restore map gives each register a row of its own, and RCU writes row a into Ra's. OOE keeps each register's position and committed width per warp while it is parked (64 bits a warp) and restores them on the restore map. Sharing and zero elision are deferred (PF-40).
@@ -799,10 +800,10 @@ miu → ooe · rate 4 · memory
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
 | `rs_idx` | `CCV_P_W_RS_IDX` | 6 ⚠️ | CCV_P_W_RS_IDX (provisional) |
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `no_hit` | `1` | 1 | literal |
 | `safe` | `1` | 1 | literal |
-| **total** | | **15** | ⚠️ 13 provisional |
+| **total** | | **16** | ⚠️ 14 provisional |
 
 Payload rule: `safe` = 1 requires `no_hit` = 1. MA rev 268 (TI-629, OI-260, OA 533): safe=1 only for a load leaving the hit path, so it requires no_hit=1; {no_hit=0, safe=1} is illegal (control safe-on-refill).
 
@@ -863,7 +864,7 @@ ooe → rcu · rate 9 · execution
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `done_row` | `2` | 2 | literal |
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | `issue_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
@@ -908,7 +909,7 @@ ooe → rcu · rate 9 · execution
 | `lead_phys_old_dst` | `CCV_P_W_PHYS_REG` | 8 ⚠️ | CCV_P_W_PHYS_REG (provisional) |
 | `lead_old_dst_pos` | `CCV_W_PHYS_POS` | 2 | CCV_W_PHYS_POS (arch) |
 | `lead_src_pos` | `3*CCV_W_PHYS_POS` | 6 | CCV_W_PHYS_POS (arch) |
-| **total** | | **290** | ⛔ 21 preliminary, ⚠️ 175 provisional |
+| **total** | | **291** | ⛔ 21 preliminary, ⚠️ 176 provisional |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `lead_sec_mask`, `lead_src_used`, `lead_imm_used`, `lead_merge_used`, `lead_guard_used`, `lead_guard_pred`, `lead_opcode`, `lead_phys_dst`, `lead_dst_pos`, `lead_dst_width`, `lead_done_row`, `lead_pred_we`, `lead_phys_pred_dst`, `lead_cont`, `lead_pred_neg`, `lead_rpsrc`, `lead_phys_src`, `lead_phys_src2`, `lead_phys_old_dst`, `lead_old_dst_pos`, `lead_src_pos`.
 
@@ -946,7 +947,7 @@ ooe → miu · rate 4 · memory
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `done_row` | `2` | 2 | literal |
 | `rs_idx` | `CCV_P_W_RS_IDX` | 6 ⚠️ | CCV_P_W_RS_IDX (provisional) |
 | `phys_dst` | `CCV_P_W_PHYS_REG` | 8 ⚠️ | CCV_P_W_PHYS_REG (provisional) |
@@ -967,7 +968,7 @@ ooe → miu · rate 4 · memory
 | `local_form` | `1` | 1 | literal |
 | `xfer_size` | `2` | 2 | literal |
 | `xfer_signed` | `1` | 1 | literal |
-| **total** | | **126** | ⛔ 4 preliminary, ⚠️ 30 provisional |
+| **total** | | **127** | ⛔ 4 preliminary, ⚠️ 31 provisional |
 
 Credit exempt: a message with `mem_op` == 3 is sent without a credit and is owed none. AR 436 (MA-40, OA 521; TI-619): an atomic-write (A3) lands in its A1's kept queue entry and spends no credit; A1's one credit returns, on A1's slot, when its A3 completes (doc, Credits). Every other memop spends one.
 

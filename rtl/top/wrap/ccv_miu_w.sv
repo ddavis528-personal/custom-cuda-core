@@ -581,7 +581,7 @@ module ccv_miu_w #(
 
   // ccv_rcu_miu_addr, destination end, no-flop (params/links.json no_flop)
   if (RPT_RCU_MIU_ADDR > 0) begin : g_rpt_rcu_miu_addr
-    ccv_common_rpt #(.STAGES(RPT_RCU_MIU_ADDR), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(3111)) u_rpt_rcu_miu_addr (
+    ccv_common_rpt #(.STAGES(RPT_RCU_MIU_ADDR), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(3112)) u_rpt_rcu_miu_addr (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({rcu_miu_addr_s3_valid, rcu_miu_addr_s2_valid, rcu_miu_addr_s1_valid, rcu_miu_addr_s0_valid}), .src_payload({rcu_miu_addr_s3_payload, rcu_miu_addr_s2_payload, rcu_miu_addr_s1_payload, rcu_miu_addr_s0_payload}),
       .src_wake(rcu_miu_addr_wake), .src_credit({rcu_miu_addr_s3_credit, rcu_miu_addr_s2_credit, rcu_miu_addr_s1_credit, rcu_miu_addr_s0_credit}), .src_stall({rcu_miu_addr_s3_stall, rcu_miu_addr_s2_stall, rcu_miu_addr_s1_stall, rcu_miu_addr_s0_stall}),
@@ -603,7 +603,7 @@ module ccv_miu_w #(
   end
   // ccv_miu_rcu_data, source end, no-flop (params/links.json no_flop)
   if (RPT_MIU_RCU_DATA > 0) begin : g_rpt_miu_rcu_data
-    ccv_common_rpt #(.STAGES(RPT_MIU_RCU_DATA), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(1114), .LEAD_MASK(1114'h7fffffff800000007ffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)) u_rpt_miu_rcu_data (
+    ccv_common_rpt #(.STAGES(RPT_MIU_RCU_DATA), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(1115), .LEAD_MASK(1115'h7fffffff800000007ffff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000)) u_rpt_miu_rcu_data (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_miu_rcu_data_s3_valid, b_miu_rcu_data_s2_valid, b_miu_rcu_data_s1_valid, b_miu_rcu_data_s0_valid}), .src_payload({b_miu_rcu_data_s3_payload, b_miu_rcu_data_s2_payload, b_miu_rcu_data_s1_payload, b_miu_rcu_data_s0_payload}),
       .src_wake(b_miu_rcu_data_wake), .src_credit({b_miu_rcu_data_s3_credit, b_miu_rcu_data_s2_credit, b_miu_rcu_data_s1_credit, b_miu_rcu_data_s0_credit}), .src_stall({b_miu_rcu_data_s3_stall, b_miu_rcu_data_s2_stall, b_miu_rcu_data_s1_stall, b_miu_rcu_data_s0_stall}),
@@ -625,7 +625,7 @@ module ccv_miu_w #(
   end
   // ccv_ooe_miu_memop, destination end, no-flop (params/links.json no_flop)
   if (RPT_OOE_MIU_MEMOP > 0) begin : g_rpt_ooe_miu_memop
-    ccv_common_rpt #(.STAGES(RPT_OOE_MIU_MEMOP), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(126)) u_rpt_ooe_miu_memop (
+    ccv_common_rpt #(.STAGES(RPT_OOE_MIU_MEMOP), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(127)) u_rpt_ooe_miu_memop (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({ooe_miu_memop_s3_valid, ooe_miu_memop_s2_valid, ooe_miu_memop_s1_valid, ooe_miu_memop_s0_valid}), .src_payload({ooe_miu_memop_s3_payload, ooe_miu_memop_s2_payload, ooe_miu_memop_s1_payload, ooe_miu_memop_s0_payload}),
       .src_wake(ooe_miu_memop_wake), .src_credit({ooe_miu_memop_s3_credit, ooe_miu_memop_s2_credit, ooe_miu_memop_s1_credit, ooe_miu_memop_s0_credit}), .src_stall({ooe_miu_memop_s3_stall, ooe_miu_memop_s2_stall, ooe_miu_memop_s1_stall, ooe_miu_memop_s0_stall}),
@@ -647,7 +647,7 @@ module ccv_miu_w #(
   end
   // ccv_miu_ooe_cmpl, source end, no-flop (params/links.json no_flop)
   if (RPT_MIU_OOE_CMPL > 0) begin : g_rpt_miu_ooe_cmpl
-    ccv_common_rpt #(.STAGES(RPT_MIU_OOE_CMPL), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(120), .LEAD_MASK(120'h1)) u_rpt_miu_ooe_cmpl (
+    ccv_common_rpt #(.STAGES(RPT_MIU_OOE_CMPL), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(121), .LEAD_MASK(121'h1)) u_rpt_miu_ooe_cmpl (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_miu_ooe_cmpl_s3_valid, b_miu_ooe_cmpl_s2_valid, b_miu_ooe_cmpl_s1_valid, b_miu_ooe_cmpl_s0_valid}), .src_payload({b_miu_ooe_cmpl_s3_payload, b_miu_ooe_cmpl_s2_payload, b_miu_ooe_cmpl_s1_payload, b_miu_ooe_cmpl_s0_payload}),
       .src_wake(b_miu_ooe_cmpl_wake), .src_credit({b_miu_ooe_cmpl_s3_credit, b_miu_ooe_cmpl_s2_credit, b_miu_ooe_cmpl_s1_credit, b_miu_ooe_cmpl_s0_credit}), .src_stall({b_miu_ooe_cmpl_s3_stall, b_miu_ooe_cmpl_s2_stall, b_miu_ooe_cmpl_s1_stall, b_miu_ooe_cmpl_s0_stall}),
@@ -669,7 +669,7 @@ module ccv_miu_w #(
   end
   // ccv_ooe_miu_retire, destination end, no-flop (params/links.json no_flop)
   if (RPT_OOE_MIU_RETIRE > 0) begin : g_rpt_ooe_miu_retire
-    ccv_common_rpt #(.STAGES(RPT_OOE_MIU_RETIRE), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(8)) u_rpt_ooe_miu_retire (
+    ccv_common_rpt #(.STAGES(RPT_OOE_MIU_RETIRE), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(9)) u_rpt_ooe_miu_retire (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({ooe_miu_retire_s3_valid, ooe_miu_retire_s2_valid, ooe_miu_retire_s1_valid, ooe_miu_retire_s0_valid}), .src_payload({ooe_miu_retire_s3_payload, ooe_miu_retire_s2_payload, ooe_miu_retire_s1_payload, ooe_miu_retire_s0_payload}),
       .src_wake(ooe_miu_retire_wake), .src_credit({ooe_miu_retire_s3_credit, ooe_miu_retire_s2_credit, ooe_miu_retire_s1_credit, ooe_miu_retire_s0_credit}), .src_stall({ooe_miu_retire_s3_stall, ooe_miu_retire_s2_stall, ooe_miu_retire_s1_stall, ooe_miu_retire_s0_stall}),
@@ -911,7 +911,7 @@ module ccv_miu_w #(
   end
   // ccv_miu_ooe_cmpl_hint, source end, no-flop (params/links.json no_flop)
   if (RPT_MIU_OOE_CMPL_HINT > 0) begin : g_rpt_miu_ooe_cmpl_hint
-    ccv_common_rpt #(.STAGES(RPT_MIU_OOE_CMPL_HINT), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(15)) u_rpt_miu_ooe_cmpl_hint (
+    ccv_common_rpt #(.STAGES(RPT_MIU_OOE_CMPL_HINT), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(16)) u_rpt_miu_ooe_cmpl_hint (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_miu_ooe_cmpl_hint_s3_valid, b_miu_ooe_cmpl_hint_s2_valid, b_miu_ooe_cmpl_hint_s1_valid, b_miu_ooe_cmpl_hint_s0_valid}), .src_payload({b_miu_ooe_cmpl_hint_s3_payload, b_miu_ooe_cmpl_hint_s2_payload, b_miu_ooe_cmpl_hint_s1_payload, b_miu_ooe_cmpl_hint_s0_payload}),
       .src_wake(b_miu_ooe_cmpl_hint_wake), .src_credit({b_miu_ooe_cmpl_hint_s3_credit, b_miu_ooe_cmpl_hint_s2_credit, b_miu_ooe_cmpl_hint_s1_credit, b_miu_ooe_cmpl_hint_s0_credit}), .src_stall({b_miu_ooe_cmpl_hint_s3_stall, b_miu_ooe_cmpl_hint_s2_stall, b_miu_ooe_cmpl_hint_s1_stall, b_miu_ooe_cmpl_hint_s0_stall}),

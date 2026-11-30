@@ -302,6 +302,12 @@ struct Kernel {
       "demote_no_place",
       // A demotion into the last free place: at 28 parked, the spare (AR 431).
       "demote_spare",
+      // AR 457: a demotion declined at CCV_RAU_MIG_MAX migrations in flight,
+      // and two or more migrations in flight at once.
+      "rau_mig_cap", "rau_mig_overlap",
+      // The occmo3 rule (DA rev 139): an MLC trigger demoted by occupancy,
+      // by the warp's memops_out count alone, or declined.
+      "occmo3_by_occupancy", "occmo3_by_count", "occmo3_declined",
       "lane_byp", "fill_notice", "cmpl_hint", "demote", "parked", "rewound", "restored", "resumed", "slot_reuse",
       "bulk_discard", "replay", "orphan", "ready", "refused", "provisional", "prov_demote", "pc_kept_launch", "pc_kept_restore",
       "split", "reconverge", "groups_peak", "fair_pick", "st_ld_wait", "order_diff", "ro_fault", "fault", "kill", "kill_lane",
