@@ -871,8 +871,8 @@ private:
     // completion, as before.
     if (credit_at_rec_)
       for (Job &j : jobs_)
-        if (!j.store && !j.walk && !j.atom && !j.spm && !j.rmw && !j.lines.empty() &&
-            j.next == j.lines.size() &&
+        if (!j.store && !j.walk && !j.atom && !j.spm && !j.rmw && !j.cmpl_sent &&
+            !j.lines.empty() && j.next == j.lines.size() &&
             (j.rec || (j.global && j.due && now_ > j.due && j.back < j.lines.size())) &&
             early_free_.insert(j.tid).second) {
           freeEntry(j.memop_slot);
@@ -1082,8 +1082,6 @@ private:
       std::fprintf(stderr, "LTRACE %llu cmpl tag %u\n", (unsigned long long)now_,
                    unsigned(get(m, c.miu_ooe, "rob_tag")));
     if (early_free_.erase(tid)) return;   // option B: freed at its last line's send
-    if (credit_at_rec_ && get(m, c.miu_ooe, "status") == kStatusComplete)
-      early_free_.insert(tid);   // completed first: never freed again
     if (!entries_[slot]) {
       k_.fail("miu: a last completion on slot %u, which holds no memop entry", slot);
       return;
