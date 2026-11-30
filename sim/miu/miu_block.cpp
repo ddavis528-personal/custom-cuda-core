@@ -63,14 +63,27 @@ public:
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
-                          "rec_passes_9_up", "rec_dup_drop", "safe_sent", "safe_yield", "discard_spares_safe"}) {
+                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
+                          "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
+                          "credit_at_record"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
+    // late_pass_lat (OA 547): a record's fill write to its completion;
+    // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
+    for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
+                               {"miss_fill_lat", lat_miss_}, {"ans_cmpl_lat", lat_ans_}})
+      std::fprintf(stderr, " %s_n=%llu %s_mean=%.2f %s_max=%llu", n, (unsigned long long)l.n, n,
+                   l.n ? double(l.sum) / double(l.n) : 0.0, n, (unsigned long long)l.max);
     std::fprintf(stderr, "\n");
   }
 
 private:
+  struct FillAt { uint64_t at = 0; bool rec = false; };
+  std::map<uint64_t, FillAt> fill_at_;   ///< by load tid: its last fill write
+  struct Lat { uint64_t n = 0, sum = 0, max = 0; };
+  Lat lat_rec_, lat_miss_, lat_ans_;
+  std::map<uint64_t, uint64_t> ans_at_;  ///< by record tid: its last line's DCU answer
   /// discarded: a bulk discard covered it before its address came, so the
   /// address ends it with a replay completion (TI-21).
   struct Memop { unsigned slot; Bits msg; uint64_t at; uint64_t tid; bool discarded = false; };
@@ -394,6 +407,13 @@ private:
     if (o == outstanding_.end()) return;   // a notice names what DCU owes; nothing here to hint
     for (Job &j : jobs_) {
       if (j.serial != o->second.first) continue;
+      // late_pass_lat (OA 547, MA rev 288): DCU's fill write, the refill's
+      // valid CCV_LAT_FILL_NOTICE cycles from now; a load's last one counts.
+      if (!j.store && !j.walk) {
+        FillAt &f = fill_at_[j.tid];
+        f.at = std::max(f.at, now_ + ccv::prov::kLatFillNotice);
+        f.rec = j.rec;
+      }
       if (j.walk || j.store || j.promised || j.next != j.lines.size() || j.back + 1 != j.lines.size())
         return;
       // A record is promised only its last pass: every other line's data
@@ -726,7 +746,17 @@ private:
             if (fixLine(ln, m.payload, field(c.dcu_miu, "check_bits").lsb)) j.ecc = true;
             j.got[line] = ln;
             if (!get(m.payload, c.dcu_miu, "hit")) j.hit = false;
-            if (get(m.payload, c.dcu_miu, "mlc_miss")) j.mlc_miss = true;
+            if (get(m.payload, c.dcu_miu, "mlc_miss")) {
+              // name_kept_partial (OA 550, model-only): at a load's first
+              // MLC-miss line, some line already answered, so under mode 2
+              // it keeps its name; mlc_miss_loads counts every such load.
+              if (!j.mlc_miss && !j.store && !j.walk) {
+                pbin("mlc_miss_loads");
+                if (j.lines.size() > 1) pbin("mlc_miss_multiline");
+                if (j.back) pbin("name_kept_partial");
+              }
+              j.mlc_miss = true;
+            }
             ++j.back;
             if (j.rec && ue_second) pbin("pass_ecc_retry");
             answered(j, line, id);
@@ -832,6 +862,22 @@ private:
       }
     }
 
+    // PF-55 option B (TI-650; MA revs 292-296; model-only,
+    // CCV_MIU_CREDIT_AT_RECORD=1): a missed load's MQ entry and memop credit
+    // free at its last line's send, every line sent and those outstanding
+    // held in return records, not at its last completion. A load is a miss
+    // once it is a record (it left the hit path) or has no hit past its
+    // L1-contract cycle. A hit, store, atomic, fence or walk frees at
+    // completion, as before.
+    if (credit_at_rec_)
+      for (Job &j : jobs_)
+        if (!j.store && !j.walk && !j.atom && !j.spm && !j.rmw && !j.cmpl_sent &&
+            !j.lines.empty() && j.next == j.lines.size() &&
+            (j.rec || (j.global && j.due && now_ > j.due && j.back < j.lines.size())) &&
+            early_free_.insert(j.tid).second) {
+          freeEntry(j.memop_slot);
+          pbin("credit_at_record");
+        }
     // A record's passes, after the hits and promises (MI-60 (4)).
     passes();
     for (auto it = late_faults_.begin(); it != late_faults_.end();)
@@ -1013,9 +1059,29 @@ private:
       }
     }
     send(c.miu_ooe, slot, withLead(m), tid);
+    if (auto fa = fill_at_.find(tid); fa != fill_at_.end()) {
+      if (get(m, c.miu_ooe, "status") == kStatusComplete && now_ >= fa->second.at) {
+        Lat &l = fa->second.rec ? lat_rec_ : lat_miss_;
+        const uint64_t d = now_ - fa->second.at;
+        ++l.n;
+        l.sum += d;
+        l.max = std::max(l.max, d);
+      }
+      fill_at_.erase(fa);
+    }
+    if (auto aa = ans_at_.find(tid); aa != ans_at_.end()) {
+      if (get(m, c.miu_ooe, "status") == kStatusComplete) {
+        const uint64_t d = now_ - aa->second;
+        ++lat_ans_.n;
+        lat_ans_.sum += d;
+        lat_ans_.max = std::max(lat_ans_.max, d);
+      }
+      ans_at_.erase(aa);
+    }
     if (ltrace_)
       std::fprintf(stderr, "LTRACE %llu cmpl tag %u\n", (unsigned long long)now_,
                    unsigned(get(m, c.miu_ooe, "rob_tag")));
+    if (early_free_.erase(tid)) return;   // option B: freed at its last line's send
     if (!entries_[slot]) {
       k_.fail("miu: a last completion on slot %u, which holds no memop entry", slot);
       return;
@@ -2083,41 +2149,28 @@ private:
     const char *v = std::getenv("CCV_MIU_BREAK");
     return v && std::strcmp(v, n) == 0;
   }
-  /// miu_rec's two stages (MA rev 270, withdrawing rev 264 (a)'s gap of
-  /// 3): stage 1 picks the lowest lane not sent and not the one-hot leader
-  /// still in stage 2 (flops only); stage 2 sends one line a cycle. The pick
-  /// made in the cycle a line is sent excludes that line's leader but not its
-  /// other lanes, so when its lowest lane left is one of them, the next
-  /// cycle's pick is a duplicate, dropped at the pick as a no-op
-  /// (rec_dup_drop). CCV_MIU_REC_DUP=0 (model-only) prices it without.
-  const bool rec_dup_ = !envIs("CCV_MIU_REC_DUP", "0");
+  /// miu_rec's three stages (MA rev 272, after revs 264 and 270): S1 picks
+  /// the lowest unsent lane whose line is in none of the stages, exactly
+  /// against vn and rq and by a 4-bit hash against nx (VA[10:7]), so a
+  /// record asks one line a cycle at best and never a line twice. The hash
+  /// holds back a line that shares the low bits of the line asked just
+  /// before it; another line goes first, or, with none, the record skips a
+  /// cycle (rec_hash_defer). CCV_MIU_REC_HASH=0 (model-only) prices it
+  /// without.
+  const bool rec_hash_ = !envIs("CCV_MIU_REC_HASH", "0");
   static bool envIs(const char *n, const char *v) {
     const char *e = std::getenv(n);
     return e && std::strcmp(e, v) == 0;
   }
-  /// Whether the record's pick for this cycle, made last cycle as line
-  /// last_idx was sent, is a duplicate of that line.
-  bool recDup(const Job &j) const {
-    const uint64_t L = j.lines[j.last_idx].line;
-    bool leader = true;
-    for (unsigned l = 0; l != kLanes; ++l) {
-      if (!(j.active >> l & 1u)) continue;
-      const uint64_t line = keyOf(j, l);
-      if (line == L) {
-        if (leader) { leader = false; continue; }   // its leader, in stage 2
-        return true;                                // its next lane: a duplicate
-      }
-      for (const LineReq &lr : j.lines)
-        if (lr.line == line && !lr.sent) return false;   // the pick, another line
-    }
-    return false;
-  }
+  static unsigned lineHash(uint64_t line) { return unsigned(line / kLine) & 15u; }
   std::set<unsigned> first_ids_;   ///< req_ids a first pass took (cleared when the id is reused)
   std::set<unsigned> rec_drop_;    ///< a record's first-pass lookups: their answers are dropped
   bool recOk(const Job &j) const {
     return records_ && j.global && j.active && !j.store && !j.walk && !j.atom && !j.rmw &&
            !j.spm && !j.pxfer && !j.moot;
   }
+  const bool credit_at_rec_ = envOn("CCV_MIU_CREDIT_AT_RECORD");
+  std::set<uint64_t> early_free_;   ///< loads whose entry freed at their record
   void makeRecord(Job &j) {
     if (j.rec || !recOk(j)) return;
     j.rec = true;
@@ -2212,6 +2265,7 @@ private:
       if (lr.line == line) {
         lr.answered = true;
         lr.ans_at = now_;
+        ans_at_[j.tid] = now_;   // ans_cmpl_lat: the record's last answer
         lr.rid = id;
       }
   }
@@ -2466,6 +2520,7 @@ private:
       lr.sent = true;
       if (job_.rec) {
         ++job_.npass;
+        if (job_.any_req && job_.last_req + 1 == now_) pbin("rec_b2b_pick");
         job_.last_req = now_;
         job_.any_req = true;
         job_.last_idx = idx;
@@ -2620,17 +2675,26 @@ private:
       // sends its lines from the same flops, never a cycle ahead of the
       // first pass it lost (MI-31 trace; MA rev 199 (3)).
       if (j.first || j.next == j.lines.size() || now_ < j.h + 1) continue;
-      // A record asks one line a cycle at best, and none in a cycle whose
-      // pick is a duplicate of the line sent the cycle before (miu_rec:
-      // MA rev 270, MI-64).
+      // A record asks one line a cycle at best (miu_rec: MA rev 272), a
+      // line whose hash matches the one asked just before it after another.
       if (j.rec && j.any_req && j.last_req == now_) continue;
-      if (j.rec && rec_dup_ && j.any_req && j.last_req + 1 == now_ && recDup(j)) {
-        pbin("rec_dup_drop");
-        continue;
+      int hdef = -1;   // the hash held back this cycle
+      if (j.rec && rec_hash_ && j.any_req) {
+        const unsigned h = lineHash(j.lines[j.last_idx].line);
+        bool other = false, same = false;
+        for (const LineReq &lr : j.lines)
+          if (!lr.sent) (lineHash(lr.line) == h ? same : other) = true;
+        if (same && other) {
+          hdef = int(h);
+        } else if (same && j.last_req + 1 == now_) {
+          pbin("rec_hash_defer");
+          continue;
+        }
       }
       for (unsigned idx = 0; idx != j.lines.size(); ++idx) {
         if (j.lines[idx].sent || banks.count(bankOf(j.lines[idx].line))) continue;
         if (j.rec && j.any_req && j.last_req == now_) break;
+        if (hdef >= 0 && lineHash(j.lines[idx].line) == unsigned(hdef)) continue;
         const uint64_t ln = j.lines[idx].line;
         const bool st = j.store && j.rmw != 1;
         if (held_lines.count(ln) || (st && held_store_banks.count(bankOf(ln))) || !bankCan(bankOf(ln), st)) {
