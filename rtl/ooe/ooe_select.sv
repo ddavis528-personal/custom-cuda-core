@@ -41,7 +41,7 @@
 // both.
 //===----------------------------------------------------------------------===//
 module ooe_select #(
-  parameter int N  = 45,     // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
+  parameter int N  = 62,     // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
   parameter int NR = 30,     // RCU-class entries, [0, NR)
   parameter int S  = 4,      // tier-1 warp slots (CCV_TIER1_WARPS)
   parameter int FB = 1,      // the RCU class's section fallback (ooe_pick; OA's response IS-9)

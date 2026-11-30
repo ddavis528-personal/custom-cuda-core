@@ -595,6 +595,8 @@ struct Config {
   /// OA 528 (b)'s control: a head waiting on a load retired at acceptance
   /// never trips the MLC trigger.
   bool inject_lra_no_trigger = false;
+  /// OA 582's control: memops_out reports 0 on every trigger.
+  bool inject_mo_zero = false;
   /// N-b's controls (OA 532): a fill that is not its slot's ROB head may
   /// take the slot's reserved unit (must deadlock on the directed test);
   /// a freed late name leaves the late count (conservation must catch it).
@@ -1194,6 +1196,10 @@ struct Status {         ///< ccv_ooe_rau_status
   /// ROB entry and no memop at MIU, until RAU frees the slot. Sent once,
   /// as it rises.
   bool exited = false;
+  /// memops_out (OA 582, DA rev 139): the warp's memops sent to MIU and not
+  /// yet completed, saturating at CCV_P_RAU_MO_THRESH, set on the reports
+  /// that carry the MLC trigger and the stall fallback.
+  unsigned memops_out = 0;
 };
 struct Fault {          ///< ccv_ooe_cru_fault
   uint64_t tid = 0;      ///< the faulting instruction (trace identity; TI-26)
@@ -1706,6 +1712,7 @@ private:
     uint8_t owed_row[4] = {};
     unsigned stale_dones = 0;      ///< of those, issues a cancel voided
     bool rcu_done = false, miu_done = false, at_miu = false;
+    bool mo_cnt = false;   // OA 582: a send counted in its slot's mo_out, not yet completed (an atomic counts each of its two)
     uint64_t miu_at = 0;           ///< its first send to MIU (OA 527's acceptance)
     unsigned lra_tag = 0;          ///< OA 527: its rob_tag, once retired at acceptance
     bool late_ret = false;         ///< N-b (b): its unit returned at the MLC-miss stand-in
@@ -1857,6 +1864,9 @@ private:
     uint64_t head_since = 0;                  ///< head-stall timer (demotion)
     unsigned head_seen = ~0u;
     bool stalled_reported = false, miss_reported = false;
+    /// OA 582: memops sent to MIU and not yet completed (a counter, as the
+    /// RTL keeps it: up at the send, down at the completion).
+    unsigned mo_out = 0;
     uint32_t retired_since_restore = 0;
     uint64_t next_pc = 0;                     ///< after the last retirement
     /// pc_kept (AR 406/408, OA 469/470): rsa is set by a retirement and
@@ -1957,6 +1967,7 @@ private:
   void squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool discard_all = false);
   void releaseEntry(unsigned slot, unsigned idx);
   bool outstanding(const RobEntry &r) const;
+  unsigned moOut(const Slot &s) const;   ///< OA 582
   bool gprAllowed(unsigned slot, unsigned n) const;
   bool predAllowed(unsigned slot, unsigned n) const;
   unsigned allocGpr(unsigned slot);

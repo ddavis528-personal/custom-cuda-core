@@ -81,7 +81,7 @@
 module ooe_rob_w #(
   parameter int SA = 4,                  // tier-1 slots (CCV_TIER1_WARPS): the rob_tag's slot bits
   parameter int WID = 0,                 // this instance's slot (OA-24)
-  parameter int D  = 32,                 // entries a slot (CCV_P_ROB_DEPTH)
+  parameter int D  = 36,                 // entries a slot (CCV_P_ROB_DEPTH)
   parameter int RP = 2,                  // retirements a slot a cycle (CCV_RETIRE_PER_ROB)
   parameter int A  = 4,                  // entries a cycle, across slots (CCV_ISSUE_WIDTH)
   parameter int ND = 7,                  // RCU dones a cycle (ccv_rcu_ooe_done's rate)

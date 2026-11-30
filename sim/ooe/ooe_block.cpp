@@ -724,6 +724,7 @@ private:
       put(m, unsigned(status_), "mlc_miss_seen", x.mlc_miss_seen);
       put(m, unsigned(status_), "retired_since_restore", x.retired_since_restore);
       put(m, unsigned(status_), "exited", x.exited);   // OA's rev 149
+      put(m, unsigned(status_), "memops_out", k_.brk == "memops-out-zero" ? 0u : x.memops_out);   // OA 582
       held_.push_back({unsigned(status_), m});
     }
     for (const ooe::RatMap &x : o.maps) {

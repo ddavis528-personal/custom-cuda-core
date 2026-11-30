@@ -5464,6 +5464,49 @@ void testLraConsumerTrigger() {
   EXPECT(!held, "with the consumer source dropped, no MLC trigger should fire");
 }
 
+/// OA 582 (DA rev 139): the MLC trigger's report carries memops_out, the
+/// warp's memops sent to MIU and not yet completed, saturating at
+/// CCV_P_RAU_MO_THRESH. Four independent missing loads ahead of the head's
+/// consumer: the report says 3. A lone missing load says 1. The control
+/// (mo-zero) reports 0, which the four-load case must catch.
+bool moOutReport(bool control, unsigned loads, unsigned want) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.demote_mlc_miss = 100;
+  c.inject_mo_zero = control;
+  Env e(c);
+  e.keep_log = true;
+  e.miss_pct = 100;
+  e.miss_add = 400;
+  std::vector<Op> p;
+  for (unsigned k = 0; k != loads; ++k) { Op ld; ld.k = kLoad; ld.dst = 8 + k; ld.nsrc = 1; p.push_back(ld); }
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  int got = -1;
+  unsigned reports = 0;
+  for (unsigned k = 0; k != 800; ++k) {
+    e.step();
+    for (const Status &st : e.log.back().status)
+      if (st.stalled && st.mlc_miss_seen) { ++reports; if (got < 0) got = int(st.memops_out); }
+  }
+  const bool ok = reports == 1 && got == int(want) && e.errors.empty();
+  if (!control) {
+    g_test = "OA 582: memops_out on the MLC trigger";
+    EXPECT(ok, "%u loads: %u reports, memops_out %d, want %u; %zu errors%s%s", loads, reports, got, want,
+           e.errors.size(), e.errors.empty() ? "" : ", first: ", e.errors.empty() ? "" : e.errors[0].c_str());
+  }
+  return ok;
+}
+
+void testMoOut() {
+  moOutReport(false, 1, 1);
+  moOutReport(false, 4, ccv::prov::kRauMoThresh);
+  const bool held = moOutReport(true, 4, ccv::prov::kRauMoThresh);
+  std::printf("  %-24s %s\n", "control mo-zero", held ? "MISSED" : "caught");
+  g_test = "OA 582 (control)";
+  EXPECT(!held, "with memops_out forced to 0, the four-load report must not read 3");
+}
+
 /// OA 531/532 N-b, late name allocation: a slow load at the head, its
 /// writers behind it renaming until the name budget runs out. The head's
 /// fill takes its slot's reserved unit and the warp runs out. With two
@@ -5728,6 +5771,10 @@ void testLateNames() {
       c.inject_late_reserve_seen = ctl == 1;
       c.inject_late_room_no_floor = ctl == 2;
       c.inject_late_unfilled_now = ctl == 3;
+      if (ctl == 3) {   // the geometry it was tuned at (DA rev 139 moved the defaults)
+        c.rs_miu = 15;
+        c.rob_depth = 32;
+      }
       c.sectioned = sec;
       c.late_zero_old = zold;
       std::mt19937 rng(seed);
@@ -6311,6 +6358,11 @@ void testCogrant() {
   g_config_hook = [](Config &c) {
     c.lat_l1_wake = 16;
     c.lat_l1_cmpl = 19;
+    // The geometry that found them too (DA rev 139 moved the defaults to
+    // RS 30/32, ROB 36, which moves both cases off the co-grant edge).
+    c.rs_rcu = 30;
+    c.rs_miu = 15;
+    c.rob_depth = 32;
     c.inject_no_cogrant = no_cogrant;
   };
   for (const bool control : {false, true}) {
@@ -7521,6 +7573,9 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
 }
 #else
 int main(int argc, char **argv) {
+  // Whole lines on stdout, so a control's verdict line is never split by
+  // the FAIL text it provokes on stderr when both go to one log.
+  std::setvbuf(stdout, nullptr, _IOLBF, 0);
   unsigned seeds = 25;
   // OOE_TEST_CONFIG="name=value,...": settings over every test's, for the
   // measurement modes' arms (replay_drain=0, decq_warp_max=6).
@@ -7536,6 +7591,11 @@ int main(int argc, char **argv) {
     if (std::string(argv[i]) == "--seeds" && i + 1 < argc) seeds = unsigned(std::atoi(argv[++i]));
   if (argc > 1 && std::string(argv[1]) == "--sweep-sections") {
     sweepSections();
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--cogrant") {   // OI-133's test alone
+    testCogrant();
+    std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
   }
   if (argc > 1 && std::string(argv[1]) == "--late") {   // OA 532 N-b's tests alone
@@ -7643,6 +7703,7 @@ int main(int argc, char **argv) {
   testRobAllocLag();
   testLoadRetireAtAccept();
   testLraConsumerTrigger();
+  testMoOut();
   testLraSafe();
   testLateNames();
   testOptB();

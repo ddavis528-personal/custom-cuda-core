@@ -2260,6 +2260,13 @@ void Core::advanceWakes() {
 
 // ---- completions -------------------------------------------------------------------------
 
+/// OA 582 (DA rev 139): the count RAU's occmo3 rule reads, saturating at
+/// CCV_P_RAU_MO_THRESH; its control reports it 0.
+unsigned Core::moOut(const Slot &s) const {
+  if (cfg_.inject_mo_zero) return 0;
+  return std::min(s.mo_out, unsigned(ccv::prov::kRauMoThresh));
+}
+
 bool Core::outstanding(const RobEntry &r) const {
   return r.rcu_dones_owed > 0 || (r.at_miu && !r.miu_done) || r.copy_pending || r.atom_pass;
 }
@@ -2401,6 +2408,9 @@ void Core::takeCompletions() {
       if (r->safe && c.status != kCmplOk)
         err("OA 533: rob tag %u, sent safe, completed with status %u", c.rob_tag, c.status);
       r->miu_done = true;
+      if (!r->mo_cnt || !slot_[s].mo_out) err("OA 582: a completion for rob tag %u with no memop counted out", c.rob_tag);
+      else --slot_[s].mo_out;
+      r->mo_cnt = false;
       if (r->optb_park) {   // OA 535 B: the fill; its waiters re-insert
         optbMark(*r, -1);
         r->optb_park = false;
@@ -3371,6 +3381,7 @@ void Core::control() {
     if (s.st == WarpState::kActive && s.exit_retired && !s.exited_sent && !held &&
         (!fault_full || cfg_.inject_fault_stale_exit)) {
       if (fault_full) err("OA 520: exited raised while the first-fault register is full");
+      if (s.mo_out) err("OA 582: exited with %u memops counted out at MIU", s.mo_out);
       Status x;
       x.warp = s.warp;
       x.retired_since_restore = s.retired_since_restore;
@@ -3799,6 +3810,7 @@ void Core::retire() {
       const bool miss = (h.is_load && h.at_miu && !h.miu_done) || lw != kNoEntry;
       if (miss && stall > cfg_.demote_mlc_miss && !s.miss_reported) {
         out.status.push_back({s.warp, false, true, true, s.retired_since_restore});
+        out.status.back().memops_out = moOut(s);
         s.miss_reported = true;
         (lw != kNoEntry ? lra_rob_[lw] : s.rob[s.head]).mlc_trig = true;
         if (lw != kNoEntry) count("demote_trigger.mlc_miss.lra_consumer");
@@ -3814,6 +3826,7 @@ void Core::retire() {
       if (stall > lim && !s.stalled_reported) {
         out.status.push_back({s.warp, false, true, miss && (s.miss_reported || cfg_.inject_fallback_claims_mlc),
                                  s.retired_since_restore});
+        out.status.back().memops_out = moOut(s);
         s.stalled_reported = true;
         count("demote_trigger.fallback");
         oev(OoeEv::kDemoteTrigger, s.warp, 2, stall, h.u.tid);
@@ -4668,6 +4681,10 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
           count("late.nameless");
         }
       }
+    }
+    if (!r.mo_cnt && !r.miu_done) {   // OA 582: once a send; an atomic's write after its read completes
+      ++slot_[x.slot].mo_out;
+      r.mo_cnt = true;
     }
     r.at_miu = true;
   }
