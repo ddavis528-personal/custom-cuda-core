@@ -36,6 +36,11 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+0000. PUSHED 8f3fe399 (SPLIT SCOPED PASS 25/28): the 11-30 sweep. Waiting
+   on TI (lead step 1 f4bfca92/906e9965 not yet on a working branch;
+   sweep-merge -m fix TI-672; check-cg trims d61d617b; ccv_common_err
+   N=64) and OI (02ac5c15 on ccr-57eff422, DI-81). RA's 726a15b5 restores
+   OI's ngd-ratchet fanout removals lost in sweep merges: take at next sweep.
 000. PUSHED 9e25ef6e (SPLIT SCOPED PASS 23/28): data SRAMs in dcu_bctl,
    dcu_bdat, rdata budget 20.3 (launch 20.27; 20.2 failed NGD-8 once). Now
    gating the 11-30 sweep (TI 8664d46a, 80102643, MI 58815650, IS 3868632d,
