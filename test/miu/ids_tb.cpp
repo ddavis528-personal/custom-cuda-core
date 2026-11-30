@@ -15,14 +15,17 @@
 // cycle later), and each read's entry, a cycle on, against the entry its id
 // was taken for. The module's assertions (a take holds an id and was led; a
 // read was led; a release follows a read and frees an id held; a drop
-// follows a take) fail the run if they fire.
+// follows a take) fail the run if they fire. Slice 2: a take also writes
+// whether it is a record's pass and its tag {record, L}, read back with the
+// entry.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle is reset and nothing; medium takes on about a
 // third of the cycles; high nearly every cycle.
 // Controls, each of which must fail: noskip models the next pick taking
 // the lowest free id even when it is the one taken now; relnow models a
 // release free for the pick of the same cycle; nodrop keeps a dropped
-// lookup's id held.
+// lookup's id held; notag keeps an id's pass bit and tag from its
+// previous take.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_ids.h"
 #include "ccv_params.h"
@@ -44,12 +47,14 @@ namespace {
 constexpr unsigned kNS = ccv::kMiuPipes, kNI = ccv::kMiuDcuIds, kQN = kNI / kNS, kIW = ccv::prov::kWReqMiuDcu,
                    kNE = ccv::kMiuPipes * ccv::prov::kMemopCredits, kNR = ccv::kMiuPipes;
 constexpr unsigned clog2(unsigned n) { return n <= 1 ? 0 : 1 + clog2((n + 1) / 2); }
-constexpr unsigned kEW = clog2(kNE), kIM = (1u << kIW) - 1u, kEM = (1u << kEW) - 1u;
-static_assert(kNI % kNS == 0 && kNI <= (1u << kIW) && kNS * kIW <= 32 && kNS * kEW <= 32, "ports in a word");
+constexpr unsigned kEW = clog2(kNE), kIM = (1u << kIW) - 1u, kEM = (1u << kEW) - 1u, kTW = 8,
+                   kTM = (1u << kTW) - 1u;
+static_assert(kNI % kNS == 0 && kNI <= (1u << kIW) && kNS * kIW <= 32 && kNS * kEW <= 32 && kNS * kTW <= 32,
+              "ports in a word");
 // Quarter k's index q as an id, interleaved as miu_ids does.
 constexpr unsigned idOf(unsigned k, unsigned q) { return q * kNS + k; }
 
-enum class Ctl { none, noskip, relnow, nodrop };
+enum class Ctl { none, noskip, relnow, nodrop, notag };
 
 int g_argc;
 char **g_argv;
@@ -61,13 +66,15 @@ struct Bench {
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0;
   unsigned cov_drop = 0, cov_empty = 0, cov_refill = 0, cov_b2b = 0, cov_rel4 = 0, cov_read[kNS] = {},
-           cov_low = 0;
+           cov_low = 0, cov_pass = 0;
   Ctl ctl;
   // The value model.
   bool free_[kNI];
   bool pv[kNS] = {};
   unsigned pq[kNS] = {};
   unsigned ent[kNI] = {};
+  unsigned tag[kNI] = {};
+  bool pas[kNI] = {};
 
   Bench(const char *vcd_path, Ctl c) : ctl(c) {
     ctx = std::make_unique<VerilatedContext>();
@@ -153,7 +160,8 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
   const bool rnd = scenario.empty();
   const unsigned n = rnd ? 60000 : scenario == "idle" ? 3000 : 4000;
   bool rd_prev = false;
-  unsigned want_qe[kNR] = {};
+  unsigned want_qe[kNR] = {}, want_qt[kNR] = {};
+  bool want_qp[kNR] = {};
   bool want_qv[kNR] = {};
   unsigned tk_prev = 0;
   unsigned lv = 0;   // the leads driven last cycle: a lookup in A1 a slot,
@@ -182,12 +190,15 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       for (unsigned j = 0; j < kNR; ++j)
         if (want_qv[j]) {
           const unsigned got = b.dut->qe_cm06h >> (j * kEW) & kEM;
-          if (got != want_qe[j]) {
+          const bool gp = b.dut->qp_cm06h >> j & 1u;
+          const unsigned gt = b.dut->qt_cm06h >> (j * kTW) & kTM;
+          if (got != want_qe[j] || gp != want_qp[j] || gt != want_qt[j]) {
             ok = false;
             if (b.fails < 20)
-              std::fprintf(stderr, "ids: cycle %llu: read %u entry %u, want %u\n",
-                           (unsigned long long)b.cyc, j, got, want_qe[j]);
+              std::fprintf(stderr, "ids: cycle %llu: read %u entry %u pass %u tag %u, want %u %u %u\n",
+                           (unsigned long long)b.cyc, j, got, gp, gt, want_qe[j], want_qp[j], want_qt[j]);
           }
+          b.cov_pass += gp;
         }
     if (!ok) ++b.fails;
     // Activity: bursts that empty a quarter, then quiet that refills it.
@@ -203,7 +214,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     const bool rsn = g.below(10) < rdens;
     // Takes: a lookup in A2 (led last cycle) that is not dropped.
     bool tk[kNS] = {};
-    uint32_t tkw = 0, tew = 0;
+    uint32_t tkw = 0, tew = 0, tpw = 0, ttw = 0;
     unsigned dpn = 0;
     for (unsigned k = 0; k < kNS; ++k)
       if ((lv >> k & 1u) && b.pv[k] && g.below(10) < 9) {
@@ -211,6 +222,8 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         tkw |= 1u << k;
         const unsigned e = g.below(kNE);
         setBits(tew, k * kEW, kEW, e);
+        if (g.below(2)) tpw |= 1u << k;   // a record's pass, else a first pass
+        setBits(ttw, k * kTW, kTW, g.below(1u << kTW));
         b.cov_b2b += tk_prev >> k & 1u;
         b.cov_low += b.pq[k] == 0;
         if (g.below(8) == 0) dpn |= 1u << k;   // A2 drops it
@@ -251,6 +264,8 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       setBits(qidw, j * kIW, kIW, id);
       want_qv[j] = true;
       want_qe[j] = b.ent[id];
+      want_qp[j] = b.pas[id];
+      want_qt[j] = b.tag[id];
       rdid[j] = id;
       ++b.cov_read[id % kNS];
       rd = true;
@@ -261,6 +276,8 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     b.dut->tk_cm06h = tkw;
     b.dut->dp_cm06h = dp;
     b.dut->te_cm06h = tew;
+    b.dut->tp_cm06h = tpw;
+    b.dut->tt_cm06h = ttw;
     b.dut->rl_cm06h = rlw;
     b.dut->qv_cm05h = qvw;
     b.dut->qid_cm05h = qidw;
@@ -280,6 +297,10 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         taken.push_back(id);
         dpid[k] = id;
         b.ent[id] = tew >> (k * kEW) & kEM;
+        if (ctl != Ctl::notag) {
+          b.pas[id] = tpw >> k & 1u;
+          b.tag[id] = ttw >> (k * kTW) & kTM;
+        }
       }
     b.pick(tk, rel);
     for (unsigned id : taken) b.free_[id] = false;
@@ -298,18 +319,19 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       break;
     }
   }
-  if (rnd && (!b.cov_drop || !b.cov_empty || !b.cov_refill || !b.cov_b2b || !b.cov_rel4 || !b.cov_low ||
+  if (rnd && (!b.cov_drop || !b.cov_empty || !b.cov_refill || !b.cov_b2b || !b.cov_rel4 || !b.cov_low || !b.cov_pass ||
               !b.cov_read[0] || !b.cov_read[1] || !b.cov_read[2] || !b.cov_read[3])) {
     std::fprintf(stderr,
                  "ids: coverage: drops %u, empty %u, refilled %u, back to back %u, four releases %u, "
-                 "id 0 of a quarter %u, reads %u %u %u %u\n",
-                 b.cov_drop, b.cov_empty, b.cov_refill, b.cov_b2b, b.cov_rel4, b.cov_low, b.cov_read[0],
+                 "id 0 of a quarter %u, passes read %u, reads %u %u %u %u\n",
+                 b.cov_drop, b.cov_empty, b.cov_refill, b.cov_b2b, b.cov_rel4, b.cov_low, b.cov_pass, b.cov_read[0],
                  b.cov_read[1], b.cov_read[2], b.cov_read[3]);
     ++b.fails;
   }
   const char *cn = ctl == Ctl::noskip   ? " control noskip:"
                    : ctl == Ctl::relnow ? " control relnow:"
                    : ctl == Ctl::nodrop ? " control nodrop:"
+                   : ctl == Ctl::notag  ? " control notag:"
                                         : ":";
   std::printf("ids%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -330,6 +352,7 @@ int main(int argc, char **argv) {
       if (!std::strcmp(argv[i + 1], "noskip")) ctl = Ctl::noskip;
       else if (!std::strcmp(argv[i + 1], "relnow")) ctl = Ctl::relnow;
       else if (!std::strcmp(argv[i + 1], "nodrop")) ctl = Ctl::nodrop;
+      else if (!std::strcmp(argv[i + 1], "notag")) ctl = Ctl::notag;
       else {
         std::fprintf(stderr, "ids: unknown control %s\n", argv[i + 1]);
         return 2;
