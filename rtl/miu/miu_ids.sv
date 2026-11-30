@@ -256,6 +256,8 @@ module miu_ids #(
       if (pv_q_cm06h[k]) ps_oh_cm06h[(IW'(pq_q_cm06h[k*QW +: QW]) << NSW) | IW'(k)] = 1'b1;
   end
   logic [NI-1:0]    tk_oh_cm06h;
+  (* keep *) logic [NS-1:0]    hv_cm06h;
+  (* keep *) logic [NS*QW-1:0] hq_cm06h;
   always_comb
     for (int i = 0; i < NI; i++) tk_oh_cm06h[i] = ps_oh_cm06h[i] && tk_cm06h[i % NS];
   always_comb begin
@@ -278,12 +280,16 @@ module miu_ids #(
           nq_cm06h[k*QW + b] = |(oh & m);
         end
       end
-      if (tk_cm06h[k] || !pv_q_cm06h[k]) begin
+      // The hold, from flops alone (the id held, else the next), then the
+      // take (an input) as the last select.
+      hv_cm06h[k]          = pv_q_cm06h[k] || nv_cm06h[k];
+      hq_cm06h[k*QW +: QW] = pv_q_cm06h[k] ? pq_q_cm06h[k*QW +: QW] : nq_cm06h[k*QW +: QW];
+      if (tk_cm06h[k]) begin
         pv_d_cm06h[k]          = nv_cm06h[k];
         pq_d_cm06h[k*QW +: QW] = nq_cm06h[k*QW +: QW];
       end else begin
-        pv_d_cm06h[k]          = 1'b1;
-        pq_d_cm06h[k*QW +: QW] = pq_q_cm06h[k*QW +: QW];
+        pv_d_cm06h[k]          = hv_cm06h[k];
+        pq_d_cm06h[k*QW +: QW] = hq_cm06h[k*QW +: QW];
       end
     end
   end
