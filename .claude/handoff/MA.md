@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 290, DA 136, MI 94, DI 123, TI 644. (AR 451, OA 553.) (OA 554, RA 170, OI 469.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 291, DA 136, MI 94, DI 123, TI 644. (AR 451, OA 553.) (OA 554, RA 170, OI 469.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -115,6 +115,11 @@ MA 290, DA 136, MI 94, DI 123, TI 644. (AR 451, OA 553.) (OA 554, RA 170, OI 469
 
 ## Open work, most urgent first
 
+00. MA-49 (MA rev 291, AR owns): Daniel asked for COMPLETE pricing of PF-55
+    relaxed to 8 B/cycle at latency 1,000 (not a ruling; 16 stands). OA/OI
+    sweep OOE windows below A with/without mode 2; MI runs records 64/80;
+    TI prices credits; AR summarizes for Daniel. MA estimate: ~13.0k (64) /
+    16.2k (80) + ~0.3k mode 2. Confirm the MIU line when MI measures.
 0. MA-45 / PF-55 costing (above). Slice change only after Daniel decides
    (AR 438).
 1. MA-46 landing (above).
