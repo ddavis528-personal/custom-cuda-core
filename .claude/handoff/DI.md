@@ -36,6 +36,17 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+00. GATING (split, cg half first): HEAD 054ead64 = cc072e9f (dcu_btag array
+   cg, ungated) + sweep of 6 branches (all but OI's ccr-57eff422; OI's fix
+   02ac5c15 and TI's ti-r75 d61d617b still only on gate-scratch). cg half:
+   job log ~/ccv-logs/job-verify-20261130-053341-7329.log (gate-wait; exit 3
+   rerun, 4 rerun with CCV_RESUME=1). Then: tools/gate-export.sh <f>;
+   CCV_PUSH_BRANCHES=ccr-5e4d6c70-n6402z tools/gate-push.sh --import=<f>.
+   Then merge branch di-bdat (worktree scratchpad/bdat: this handoff only).
+   Phase 2b waits on MA: DI-85 (rev 124: dcu_err's 16 arrays = {bank, half}?)
+   and DI-87 (rev 125: data SRAM ce/we fail CG-5 in dcu_bdat; DI recommends
+   the SRAMs in dcu_bctl; syndrome flops -> recomputed-check flops for DCGE).
+   DI-86 (rev 124) FYI to TI: lint CCV-L23 vs an untagged test_en port.
 0. PUSHED 72c239ad (SPLIT SCOPED PASS 28/28; cg run alone and imported):
    TI-637 gate (32448de7), 11-29 sweep LESS OI's ccr-57eff422, TI-645 ti-safe
    (29a2954a; rtl/ngd-ratchet.json macro empty, DI-77/78/80 closed by DI-84),
@@ -108,5 +119,5 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 
 ## Register bookmarks
 Conventions 20, DI 118, MI 90, MA 276, AR 447, OA 536, TI 632, OI 467, DA 136,
-RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-84 (row id .156815).
+RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-87 (row id .159449; DI-85 .157875, DI-86 .158909).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
