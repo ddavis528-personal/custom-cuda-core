@@ -2161,3 +2161,12 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   - OA 576's arms (P192, RS_RCU 30): ROB 32 / RS_MIU 32 gives 3.84 on
     the stream and 14.32 at w16 (rob_tag stays 7 bits); ROB 48 / RS_MIU
     32 gives 4.80 and 9.26 at w8; ROB 48 / RS_MIU 48 adds nothing.
+- **Swap fixes S1 and costs the streams; an occupancy rule (OI-298; AR
+  462):** swap mode brings S1 to -0.36% (built) and -0.38% (light), but
+  loses 44-49% (built) and 23-32% (light) on w8 and w16; w32 is the same
+  under both. S1's 19 costly demotions are all in kernels with no more
+  warps than slots (+67 to +280 cycles each, +974 in all). On w8 and w16
+  a demotion with no waiter still pays, since a parked warp whose fill
+  lands restores into the freed slot at once. AR's rule for RAU, pending
+  Daniel: demote on the MLC trigger only while the kernel's unexited
+  warps exceed CCV_TIER1_WARPS. OI measures it against evict and swap.
