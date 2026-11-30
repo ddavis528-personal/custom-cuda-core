@@ -1992,6 +1992,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     - TI-651 prices the 79 lines' credits: (A) CCV_MEMOP_CREDITS 20 a
       slot, or (B) 80 records with credits staying 10, pending a rerun
       at 40 credits.
+    - MA rev 295 (MI-73) measures it: OOE's point with option B credits
+      gives 8.66 / 8.46 / 8.55, S1 +0.00%, nothing in MIU binding (MQ at
+      9 of 10, records never full); without B, 4.85. B's credits are
+      settled for MIU.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
