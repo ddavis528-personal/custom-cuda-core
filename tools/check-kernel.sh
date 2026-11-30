@@ -951,7 +951,7 @@ missrun l1_hit=0 reexec=2
 ldpar  l1_hit=4 hit_under_miss=4
 mlp    l1_hit=0 reexec=4 fill_notice>0 cmpl_hint>0
 mwmiss l1_hit=0
-vadd4  full_line=4 memop_entries_peak=10
+vadd4  full_line=4 memop_entries_peak=10 memop_entry_at_send>0
 vadd6  full_line=6
 swap   slot_reuse=2
 provswap redirect>0 slot_reuse>0
@@ -1237,7 +1237,8 @@ else
   bad "--break drop-writeback" "a dropped writeback went unnoticed: $(grep '^KERNEL' "$B/kernel_drop-writeback.log")"
 fi
 # MA-5 (AR 345/347): a memop's credit stands for its MIU queue entry and
-# returns when its completion leaves, 10 a slot; OOE's select waits for one
+# returns when its completion leaves (a miss's once its last line is sent, DA
+# rev 137, below), 10 a slot; OOE's select waits for one
 # (OI, efe09c78). vadd4 fills slot 0's 10 (memop_entries_peak, above).
 # --break memop-credit-on-take returns it as MIU takes the memop, as before:
 # vadd4 then holds up to 15 entries on slot 0, and MIU refuses each over 10.
@@ -1246,6 +1247,17 @@ if grep -q '^CHECK miu: 11 memops hold queue entries on slot 0, over its 10 cred
   say "--break memop-credit-on-take: over 10 entries" "PASS (vadd4, peak $(field "$B/kernel_memop-credit-on-take.log" memop_entries_peak))"
 else
   bad "--break memop-credit-on-take" "credits returned on take went unnoticed: $(grep '^KERNEL' "$B/kernel_memop-credit-on-take.log")"
+fi
+# DA rev 137 (PF-55 option B; MA-50, TI-652): a miss's entry and credit
+# free once every line is sent to DCU (memop_entry_at_send, above), no
+# sooner. --break memop-credit-early gives the credit back as its first line
+# is sent (a one-line load's at that send, a cycle or more early), the entry
+# still held to its cycle: vadd4's slot 0 then holds more than its 10.
+"$SKEL" --kernel build/oracle/vadd4/oracle.jsonl --break memop-credit-early >"$B/kernel_memop-credit-early.log" 2>&1
+if grep -q '^CHECK miu: 11 memops hold queue entries on slot 0, over its 10 credits (MA-5)' "$B/kernel_memop-credit-early.log"; then
+  say "--break memop-credit-early: over 10 entries" "PASS (vadd4, peak $(field "$B/kernel_memop-credit-early.log" memop_entries_peak))"
+else
+  bad "--break memop-credit-early" "a credit returned before the last line's send went unnoticed: $(grep '^KERNEL' "$B/kernel_memop-credit-early.log")"
 fi
 # And OOE's side: inject_no_memop_credit grants a memop on a pipe whose slot
 # holds no credit; the send is refused (vadd4, slot 0).
@@ -2316,7 +2328,10 @@ fi
 # CCV_MIU_SAFE=1 the stub marks a global load safe past its fault checks and
 # keeps it through a demotion's discard. stream under MLC demotion runs clean
 # so; --break discard-after-safe discards it anyway, and the check fails.
-SAFE_ENV="CCV_MIU_SAFE=1 CCV_OOE_CONFIG=demote_mlc_miss=50 CCV_RAU_DEMOTE=mlc"
+# Its memory at CCV_TB_LATENCY=100: since MA-50's 80 memop records (DA rev
+# 137) the stub's misses no longer queue behind 8, and at the placeholder's
+# 10 cycles no load holds the ROB head past 50, so nothing demotes.
+SAFE_ENV="CCV_MIU_SAFE=1 CCV_OOE_CONFIG=demote_mlc_miss=50 CCV_RAU_DEMOTE=mlc CCV_TB_LATENCY=100"
 env $SAFE_ENV "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$B/kernel_safe-discard.log" 2>&1
 env $SAFE_ENV "$SKEL" --kernel build/oracle/stream/oracle.jsonl --break discard-after-safe >"$B/kernel_discard-after-safe.log" 2>&1
 c0=$(field "$B/kernel_safe-discard.log" check_failures)
