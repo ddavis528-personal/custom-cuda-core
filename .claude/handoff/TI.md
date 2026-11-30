@@ -71,26 +71,24 @@ background `while pgrep` wait.
   checkout's roster lacks MA/MI/DI).
 
 ## In flight
-- 11-29 sweep NOT landed (TI-647, TI-648 rev 644; rung MI, OI, MA, OA, RI, AR):
-  every working branch has merged MI's tip, which is red at the base's fold
-  width 3 (pass_tb kFW=4; my partial patch scratchpad pass_tb-fold.patch leaves
-  130 mismatches). MI to cherry-pick 0d6c356b (gate-scratch/TI-heavy, miu_rec
-  heavy) and fix pass_tb, then ring TI; then rerun daily-sweep.sh from
-  /home/user/ti-sweep (reset to origin/ccr-183cc441-doowtf first; skip syntax
-  is ONE --skip=a,b list). OI's 02ac5c15 (OI-278) fixes the decrx controls.
-  DI's bctl conflict: DI merged it itself (DI-80). MI-68: miu_rec peak 2807 MiB
-  = check-cg's verilator harness build; put in heavy-units reason.
-- DI-82/TI-649: check-cg's main process OOM (5.5 GB) in DI's full gates.
-  ti-r75 d61d617b trims ~10% (packed traces, slim cells). Next: per-unit
-  reset_tree data at measure time, then free u.nl.cells (connection lists are
-  most of the 52 MiB a unit retains). Waiting on DI's cgroup limit + CCV_JOBS.
-- Next after it: ti-r75 bundle (task 105): merge landed tip, RI 0be9dcb2
-  (gate-scratch/RI), MI tip + MI-64 model lines (break names, safe bins,
-  gather@CCV_MIU_DCU_IDS=16 hit_under_miss >= 2 both MIUs), links.json
-  no_flop_port_budget {"end":"rcu_pca_mig@rcu","port":"credit"} (AR 442 (1)),
-  credit_form COMB, check-ngd wiring of no_flop_credit_budget; regen; gate.
-  ti-r75 holds 838ac742 (block-charged waivers), 8e8342b9 (ccv_links
-  port_budget_entries), 51461cf7 (cr_src_rcu_mig/cr_dst_rcu_rel6 units).
+- 11-30 sweep LANDED 8664d46a (every branch; DI's then MI's merged first so
+  dcu_bctl/tlb_tb settle by history; release snapshot refused at 26.5 MB > 25 MB
+  cap, landed via gate-push --import of the same passing run, SPLIT PASS 28/28).
+  TI-670 rung to MA OA RI AR MI OI DI. Fix (release traces gzipped) in ti-r75.
+- ti-r75 bundle (gate-scratch/TI-r75) gating via gate-push: option-B credits
+  (MA-54: record frees at last launch + 2, non-record one-line miss at contract
+  + 1; exact-cycle stub witness + memop-credit-one-early control), records 80,
+  read class 7.50 tracked (OA 566 7.66 - 2%; fails once models default past M0
+  AND OA 567 params landed: OA 569/571, MA 321), lead_req_id step 1 (+ DI's
+  d5651d04 as 906e9965), check-cg memory trims (DI-82), DI-90 header notes,
+  release-trace gzip, miu_rec reason (MI-68). Rows to send on land: MA, DI, MI.
+- Next: ti-p255 (task 113): params PHYS 255 / ROB 64 / RS 80/80 / WARP_CAP 160
+  + RI's 7ab8ff9d (gate-scratch/RI-p255), gated ONLY together with OI's
+  ccv_ooe derivations + free-list/ooe_rs NGD restructures (OI to ring);
+  check rcu_bank_slice peak (~1.9 GiB) vs the 2048 MiB light limit.
+- Waiting: MI reads lead_req_id -> step 2 (drop payload req_id, retire
+  CCV_DCU_NOTICE); ccv_common_err N 64 (task 111, agreed: 6-bit fields,
+  ids {bank,instance} bank-major); DI-82 structural fix (task 108).
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
