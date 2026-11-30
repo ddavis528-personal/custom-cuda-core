@@ -896,8 +896,15 @@ private:
   /// AR 401), and CCV_DCU_ECC_INJECT=N's single stored-bit error in every
   /// Nth hit, under the check bits of the bit as written, so MIU's syndrome
   /// finds it (the knob that replaced MIU's CCV_MIU_ECC_INJECT). 0: none.
+  ///
+  /// The response's req_id leads it (MA-52 (A), DI-89, AR rev 455): DCU
+  /// drives lead_req_id with the slot's valid, a copy of the payload's
+  /// req_id, and MIU refuses one that differs, by name. --break
+  /// dcu-lead-req-id sends req_id ^ 1 on every response.
   Bits seal(Bits r) {
     const Ch &c = ch();
+    put(r, c.dcu_miu, "lead_req_id",
+        get(r, c.dcu_miu, "req_id") ^ (k_.brk == "dcu-lead-req-id" ? 1u : 0u));
     const uint32_t lsb = field(c.dcu_miu, "read_data").lsb;
     Line l = getLine(r, lsb);
     putCheckBits(r, field(c.dcu_miu, "check_bits").lsb, l);
@@ -1766,6 +1773,11 @@ private:
         // Matched by req_id, not by slot or arrival order: DCU may answer
         // four outstanding requests in any order.
         const unsigned id = unsigned(get(m.payload, c.dcu_miu, "req_id"));
+        // MA-52 (A), DI-89, AR rev 455: the lead is the payload's req_id,
+        // bit for bit (--break dcu-lead-req-id).
+        const unsigned lid = unsigned(get(m.payload, c.dcu_miu, "lead_req_id"));
+        if (lid != id)
+          k_.fail("miu: slot %u response req_id %u has lead_req_id %u", s, id, lid);
         // A recovered UE's two answers under one req_id (MI-20; MIU spec rev
         // 163, ECC; DCU slice 2 part 4): a first answer whose line has a
         // double-bit syndrome on any word is no answer. Its completion is

@@ -913,9 +913,14 @@
         "hit",
         "ownership_granted",
         "mlc_miss",
-        "check_bits"
+        "check_bits",
+        "lead_req_id"
       ],
-      "doc": "Cache read data, hit indication and whether ownership was granted, and mlc_miss: the fill that served this access missed in MLC (ccv_mlc_dcu_rsp.miss, passed through). MIU reports it on ccv_miu_ooe_cmpl, since an MLC miss is the primary demotion trigger; without this field the signal stopped at DCU (arch open A-9). check_bits: the stored (137,128) SECDED check bits of every code word the slot's read_data carries, 9 a 128-bit word (CCV_DCU_ECC_K), 72 a slot (CCV_DCU_ECC_CHECK_W; MA-29, AR 404, amending MA-28 (c) and AR 401's 128). MIU's R2 computes the syndrome beside the lane extract, the OR over every code word the slot carries (the bank read, leader and followers alike), flops a non-zero flag and withholds that slot's completion; the corrected data returns under the original req_id with no new entry credit, and MIU keeps the req_id live until a completion is delivered, not withheld. CCV_LAT_L1_ECC stays 1. DCU's CCV_DCU_ECC_INJECT flips a stored bit to reach it (MIU's CCV_MIU_ECC_INJECT is retired).",
+      "lead_fields": [
+        "lead_req_id"
+      ],
+      "lead_why": "The response's req_id lead (MA-52 (3) option (A), DI-89, AR rev 455; TI-659): on every slot that carries a response, lead_req_id is that response's req_id, sent with the slot's valid a cycle ahead of the payload, as ccv_miu_dcu_req's lead_set_index is, so MIU looks up the request the response answers in the valid's cycle and has its entry in hand, from its own flops (CG-5), as the payload lands. One id per slot, CCV_P_W_REQ_MIU_DCU bits each, the slot's own response's. DCU drives it from its own flops (CG-5). COPY, for now (step 1): the payload keeps req_id and the lead equals it, bit for bit, on every response; the MIU stub refuses a lead that differs, by name (dcu-lead-req-id). Step 2 of MA-52 (3) drops the payload's req_id, leaving the lead the response's one id. Zero when the slot's valid is clear. A link stage on this channel carries the lead slice as it carries ccv_miu_dcu_req's (AR's condition (2) at rev 455; gen-top derives each stage's LEAD_MASK from lead_fields; the channel has no stage today, params/links.json).",
+      "doc": "Cache read data, hit indication and whether ownership was granted, and mlc_miss: the fill that served this access missed in MLC (ccv_mlc_dcu_rsp.miss, passed through). MIU reports it on ccv_miu_ooe_cmpl, since an MLC miss is the primary demotion trigger; without this field the signal stopped at DCU (arch open A-9). check_bits: the stored (137,128) SECDED check bits of every code word the slot's read_data carries, 9 a 128-bit word (CCV_DCU_ECC_K), 72 a slot (CCV_DCU_ECC_CHECK_W; MA-29, AR 404, amending MA-28 (c) and AR 401's 128). MIU's R2 computes the syndrome beside the lane extract, the OR over every code word the slot carries (the bank read, leader and followers alike), flops a non-zero flag and withholds that slot's completion; the corrected data returns under the original req_id with no new entry credit, and MIU keeps the req_id live until a completion is delivered, not withheld. CCV_LAT_L1_ECC stays 1. DCU's CCV_DCU_ECC_INJECT flips a stored bit to reach it (MIU's CCV_MIU_ECC_INJECT is retired). The response's req_id leads it by a cycle as lead_req_id (MA-52 (A), DI-89, AR rev 455; lead_why), a copy of the payload's req_id until MA-52 (3) step 2 drops the payload field.",
       "id_classes": [
         "txn"
       ],
@@ -1819,6 +1824,7 @@
     "lead_br_taken": "1",
     "lead_fault": "1",
     "lead_set_index": "CCV_W_DCU_SET",
+    "lead_req_id": "CCV_P_W_REQ_MIU_DCU",
     "drop": "1",
     "pa_fold": "CCV_W_PA_FOLD",
     "lead_br_mask": "CCV_W_LANE_MASK",

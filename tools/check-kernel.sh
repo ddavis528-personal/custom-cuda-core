@@ -209,6 +209,8 @@
 #                                              and a fault with none
 #   a lookup's set index leads it, a copy     dcu-set-lead (hit): DCU
 #     of its PA bits (AR 362, AR 364)          refuses each
+#   a response's req_id leads it, a copy      dcu-lead-req-id (hit): MIU
+#     (MA-52 (A), DI-89, AR rev 455)           refuses each
 #   a lookup's pa_fold is its PA's way-      miu-fold-flip (hit): DCU
 #     predictor fold (MA-30, AR 405)           refuses each, both MIUs
 #   MIU sends a lookup only with its bank's   bank-credit-ignore (gather,
@@ -1548,6 +1550,16 @@ if [ "$n" -gt 0 ] && [ "$(field "$B/kernel_dcu-set-lead.log" check_failures)" = 
   say "--break dcu-set-lead: DCU refuses each wrong lead" "PASS ($n lookups)"
 else
   bad "--break dcu-set-lead" "$n refused: $(grep '^KERNEL' "$B/kernel_dcu-set-lead.log")"
+fi
+# MA-52 (A), DI-89, AR rev 455: ccv_dcu_miu_rsp's req_id leads the payload by
+# a cycle as lead_req_id, a copy of its req_id. dcu-lead-req-id sends req_id ^ 1
+# on every response; the MIU stub must refuse each by name, and nothing else.
+"$SKEL" --kernel build/oracle/hit/oracle.jsonl --break dcu-lead-req-id >"$B/kernel_dcu-lead-req-id.log" 2>&1
+n=$(grep -c "^CHECK miu: slot [0-9]* response req_id [0-9]* has lead_req_id " "$B/kernel_dcu-lead-req-id.log")
+if [ "$n" -gt 0 ] && [ "$(field "$B/kernel_dcu-lead-req-id.log" check_failures)" = "$n" ]; then
+  say "--break dcu-lead-req-id: MIU refuses each wrong response lead" "PASS ($n responses)"
+else
+  bad "--break dcu-lead-req-id" "$n refused: $(grep '^KERNEL' "$B/kernel_dcu-lead-req-id.log")"
 fi
 # MA-30, AR 405 (3): ccv_miu_dcu_req's pa_fold is the lookup's PA folded by
 # the one function both sides share (paFold); miu-fold-flip flips its low bit
