@@ -775,7 +775,7 @@ done
 # sectioned rows (NS 4, slice 6: the narrow allocator), its random cores
 # held to the decided form (its directed cores, timed for whole rows, are
 # the first build's).
-for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late" \
+for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost" \
            "rename_ceil RENAME_FLOORS=4,8 0 -" \
            "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take,no-room-take,pool-en-short:8" \
            "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows"; do
@@ -828,6 +828,18 @@ for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-
       say "  control pn-late ($name, pn_bound assertion)" "MISSED"; fail=1
     fi;;
   esac
+  # OA 523's rename-to-rat loop: po-skip must fire po_seen (visibility) and
+  # pw-lost pw_conserve (conservation), the assertions its declarations cite.
+  for ca in po-skip:po_seen pw-lost:pw_conserve; do
+    c=${ca%%:*} a=${ca#*:}
+    case ",$ctls," in *,$c,*) ;; *) continue;; esac
+    a_out=$(RENAME_CONTROL=$c "$dir/rename_tb" 3 +verilator+error+limit+1000000 2>&1)
+    if grep -q "CCV $a failed" <<<"$a_out"; then
+      say "  control $c ($name, $a assertion)" "caught"
+    else
+      say "  control $c ($name, $a assertion)" "MISSED"; fail=1
+    fi
+  done
 done
 
 # ooe_select, with its two ooe_picks, driven from the model's sectioned
@@ -921,5 +933,19 @@ if grep -q 'CCV ret_holds failed' <<<"$nh_out"; then
   say "  control no-hold (trio, ret_holds assertion)" "caught"
 else
   say "  control no-hold (trio, ret_holds assertion)" "MISSED"; fail=1
+fi
+# ccv_ooe's cross-module loops (OA 524): each declaration's ahead is its
+# signed lag plus the reader's offset in ccv_ooe, read from ccv_ooe.sv. The
+# control edits an offset, which must fail.
+if python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedback.json >/dev/null; then
+  say "ccv_ooe loops: ahead = lag + offset" "PASS"
+else
+  say "ccv_ooe loops: ahead = lag + offset" "FAIL"
+  python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedback.json | tail -5; fail=1
+fi
+if python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedback.json --control >/dev/null; then
+  say "  control offset-edit (ccv_ooe loops)" "MISSED"; fail=1
+else
+  say "  control offset-edit (ccv_ooe loops)" "caught"
 fi
 exit $fail

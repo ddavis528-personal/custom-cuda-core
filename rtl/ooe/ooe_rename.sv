@@ -237,7 +237,8 @@ module ooe_rename #(
   input  logic              ctl_pels,       // the go's pool change lead cut off (u_go.pool_en)
   input  logic              ctl_noprv,      // ooe_rendep's G-1 hits dropped from prv_dep (OA-496)
   input  logic              ctl_pwd,        // the pending group's valid dropped from the reads (pw-drop, OA 509)
-  input  logic              ctl_pnl         // Rename 2's register skips every other group (pn-late, pn_bound)
+  input  logic              ctl_pnl,        // Rename 2's register skips every other group (pn-late, pn_bound)
+  input  logic              ctl_posk        // the reads ignore the captured group every other cycle (po-skip, po_seen, OA 523)
 `endif
 );
 
@@ -390,10 +391,18 @@ module ooe_rename #(
   // pw-late, a cycle late, would read a stage-04 copy at 03, which the stage
   // tags refuse): none, so a read misses a writer still in flight (pw_seen).
   logic [R-1:0] pw_v_cq03h;
+  // The captured group's valid as the reads take it. po-skip (OA 523): none
+  // on every other cycle, so a read misses a write ooe_rat has captured but
+  // not yet written into its flops (po_seen).
+  logic [R-1:0] rd_po_v_cq02h;
 `ifdef CCV_CHECK_RENAME
   assign pw_v_cq03h = ctl_pwd ? '0 : p_v_cq03h;
+  logic posk_ph_cq01h;
+  always_ff @(posedge ooe_core_clk) posk_ph_cq01h <= rst_r01h ? 1'b0 : !posk_ph_cq01h;
+  assign rd_po_v_cq02h = ctl_posk && posk_ph_cq01h ? '0 : po_v_cq02h;
 `else
   assign pw_v_cq03h = p_v_cq03h;
+  assign rd_po_v_cq02h = po_v_cq02h;
 `endif
   for (genvar s = 0; s < S; s++) begin : g_rd
     logic [R*3*4-1:0] src_cq01h;
@@ -413,7 +422,7 @@ module ooe_rename #(
     ooe_headrd #(.S(S), .SL(s), .R(R), .A(R), .GW(GW), .PW(PW)) u_rd (
       .rat_cq02h(rat_cq02h[s * MW +: MW]), .h_src_cq01h(src_cq01h), .h_dst_cq01h(dst_cq01h),
       .h_gwe_cq01h(gwe_cq01h), .h_pguard_cq01h(pguard_cq01h), .h_pdst_cq01h(pdst_cq01h), .h_pwe_cq01h(pwe_cq01h),
-      .h_pq_cq01h(pq_cq01h), .po_v_cq02h, .po_slot_cq02h, .po_dst_cq02h, .po_gwe_cq02h, .po_gname_cq02h,
+      .h_pq_cq01h(pq_cq01h), .po_v_cq02h(rd_po_v_cq02h), .po_slot_cq02h, .po_dst_cq02h, .po_gwe_cq02h, .po_gname_cq02h,
       .po_pdst_cq02h, .po_pwe_cq02h, .po_pname_cq02h, .pw_v_cq01h(pw_v_cq03h),
       .pw_gkm_cq01h(p_gkm_cq03h[s * 16 * R +: 16 * R]), .pw_pkm_cq01h(p_pkm_cq03h[s * 4 * R +: 4 * R]),
       .h_gv_cq01h(c_gv_cq02h[s * R * 4 * GW +: R * 4 * GW]), .h_gk_cq01h(c_gk_cq03h[s * R * 4 * R +: R * 4 * R]),
@@ -1184,6 +1193,52 @@ module ooe_rename #(
         end
   end
   `CCV_ASSERT(pw_seen, chk_pw_ok_cq03h)
+
+  // po_seen (OA 523 (a)(ii), the rename-to-rat loop's visibility): a read
+  // of slot s's register at the edge the captured group (po_*, ooe_rat's
+  // capture, written into its flops at this edge) holds a write to it
+  // takes that group's name, the last such port's, unless a younger write
+  // overrides it: a pending writer (c_gk/c_pk) or an in-group one
+  // (c_gw/c_pw). Recomputed from the ports themselves, apart from the
+  // reads' own valid (po-skip cuts that one).
+  function automatic logic chk_po(input int s, input logic [3:0] a, input int k,
+                                  input logic [GW-1:0] gv, input logic [PW-1:0] pv);
+    logic hit;
+    logic [GW-1:0] gn;
+    logic [PW-1:0] pn;
+    hit = 1'b0; gn = '0; pn = '0;
+    for (int p = 0; p < R; p++)
+      if (po_v_cq02h[p] && po_slot_cq02h[p * LS +: LS] == LS'(s))
+        if (k == 0 ? po_gwe_cq02h[p] && po_dst_cq02h[p * 4 +: 4] == a
+                   : po_pwe_cq02h[p] && po_pdst_cq02h[p * 2 +: 2] == a[1:0]) begin
+          hit = 1'b1;
+          gn  = po_gname_cq02h[p * GW +: GW];
+          pn  = po_pname_cq02h[p * PW +: PW];
+        end
+    chk_po = !hit || (k == 0 ? gv == gn : pv == pn);
+  endfunction
+  logic chk_po_ok_cq03h;
+  always_comb begin
+    chk_po_ok_cq03h = 1'b1;
+    for (int s = 0; s < S; s++)
+      for (int h = 0; h < R; h++)
+        for (int i = 0; i < 4; i++) begin
+          logic [3:0] ga;
+          logic [1:0] pa;
+          int         o;
+          ga = i < 3 ? c_src_cq01h[((h * S + s) * 3 + i) * 4 +: 4] : c_dst_cq01h[(h * S + s) * 4 +: 4];
+          pa = i == 0 ? c_pguard_cq01h[(h * S + s) * 2 +: 2] : i == 1 ? c_pdst_cq01h[(h * S + s) * 2 +: 2]
+             : c_pq_cq01h[((h * S + s) * 2 + (i % 2)) * 2 +: 2];
+          o  = (s * R + h) * 4 + i;
+          if (c_gk_cq03h[o * R +: R] == '0 && c_gw_cq01h[o * R +: R] == '0 &&
+              !chk_po(s, ga, 0, c_gv_cq02h[o * GW +: GW], '0))
+            chk_po_ok_cq03h = 1'b0;
+          if (c_pk_cq03h[o * R +: R] == '0 && c_pw_cq01h[o * R +: R] == '0 &&
+              !chk_po(s, {2'b00, pa}, 1, '0, c_pv_cq02h[o * PW +: PW]))
+            chk_po_ok_cq03h = 1'b0;
+        end
+  end
+  `CCV_ASSERT(po_seen, chk_po_ok_cq03h)
 `endif
 
   // The ports a group requests: the RCU ports its mains and copies take,
