@@ -65,7 +65,7 @@ public:
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
-                          "credit_at_record", "reask_after_free", "rec_alloc_2up"}) {
+                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -2702,6 +2702,7 @@ private:
       put(r, c.miu_dcu, "size", kSizeLine);
       const bool wr = job_.store && job_.rmw != 1;   // a drain's read first
       bankTake(bankOf(lr.line), wr);
+      if (pass_gate_ && !first) a1_used_now_ |= 1u << bankOf(lr.line);   // used counts a pass (RTL)
       if (bank_held_.erase({job_.serial, idx})) k_.hit("credit_hold_then_sent");
       put(r, c.miu_dcu, "coh_op", wr ? kCohWrite : job_.atom == 1 ? kCohAcquireData : kCohRead);
       if (wr) {
@@ -2867,7 +2868,9 @@ private:
         if (hdef >= 0 && lineHash(j.lines[idx].line) == unsigned(hdef)) continue;
         const uint64_t ln = j.lines[idx].line;
         const bool st = j.store && j.rmw != 1;
-        if (held_lines.count(ln) || (st && held_store_banks.count(bankOf(ln))) || !bankCan(bankOf(ln), st)) {
+        const bool gh = !passGate(bankOf(ln));
+        if (gh && bankCan(bankOf(ln), st)) pbin("pass_gate_hold");
+        if (held_lines.count(ln) || (st && held_store_banks.count(bankOf(ln))) || !bankCan(bankOf(ln), st) || gh) {
           held_lines.insert(ln);
           if (st) held_store_banks.insert(bankOf(ln));
           bank_held_.insert({j.serial, idx});
@@ -3171,6 +3174,21 @@ private:
       return true;
     }
     return leaderGate(b);
+  }
+  /// MI-92 pricing (model-only, MA rev 325): CCV_MIU_PASS_GATE=1 takes a
+  /// later pass on rev 235's flopped gate (used ? ge2 : ge1), 2 on the RTL's
+  /// (!used && ge2; MI-91 (5)), used then counting passes as the RTL does;
+  /// unset, a pass goes on the exact count (bankCan) alone. A pass the gate
+  /// holds while the count would take it counts pass_gate_hold.
+  const unsigned pass_gate_ = [] {
+    const char *v = std::getenv("CCV_MIU_PASS_GATE");
+    return v ? unsigned(std::strtoul(v, nullptr, 0)) : 0u;
+  }();
+  bool passGate(unsigned b) const {
+    const bool used = a1_used_prev_ >> b & 1u;
+    if (pass_gate_ == 1) return used ? ge2_b_[b] : ge1_b_[b];
+    if (pass_gate_ == 2) return !used && ge2_b_[b];
+    return true;
   }
   bool leaderGate(unsigned b) const {
     const bool used = a1_used_prev_ >> b & 1u;
