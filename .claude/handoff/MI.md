@@ -45,7 +45,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 336, OA 588, AR 458, TI 684, DI 130, MI 121, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+MA 337, OA 588, AR 458, TI 684, DI 130, MI 121, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
 WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 281. Next MI row: MI-99.
 
 ## Open work, most urgent first
@@ -54,6 +54,10 @@ WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev
   kill-hold-drain via CCV_MIU_BREAK). Merge into mi-dev and gate after 6bbfe0d0's gate. Switch the
   local constants to params when TI lands them (MI-96). MI-95: OA 588 and MA 335 agree to (A); OI
   fixes OOE's demotion rob_tag first, then MI builds the demotion-only ready (discard_whole bin).
+- MA-56 (after TI's schema lands): ccv_miu_rau_drain, per-CTA-slot 6-bit store counts from arrival
+  to DCU's write answer or a squash, bit = count == 0, flopped; MA-58 (rev 337): the count also holds
+  .shared write passes (stores, st.pred .shared, A3) until SPM's answer, control drain-skips-spm.
+  Plus the TLB invalidate from CRU (DTLB, L0, walker clear; done from a flop), with controls.
 - MI-96/97/98 open on TI (TI-687 added 14 in 9b5987c2, TI-688 17 at 6536de5; MI-98 says 17, CHECK texts, gate-scratch/MI da032ced holds 08491bd1). Switch the model to ccv::prov constants once TI's params merge.
 - Gate in flight (mi-gate worktree, branch mi-dev): 6bbfe0d0 (miu_pass CG-3 fix under the strict
   take: pass_tb used from launches, pick enable by room, tq in the cv gate) on 8a0c2acd (MI-91, MA
