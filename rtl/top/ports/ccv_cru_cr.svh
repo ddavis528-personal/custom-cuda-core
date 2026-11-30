@@ -18,3 +18,10 @@
   localparam bit CR_CRU_RAU_CFG_FLOPPED = 1'b0;
   localparam int CR_CRU_RAU_CFG_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
   localparam CR_CRU_RAU_CFG_AVAIL = "REG_LATE";
+  // ccv_cru_rau_grid, sending end (cru -> rau)
+  localparam bit CR_CRU_RAU_GRID_FLOPPED = 1'b0;
+  localparam int CR_CRU_RAU_GRID_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam CR_CRU_RAU_GRID_AVAIL = "REG_LATE";
+  // ccv_rau_cru_grid_evt, receiving end (rau -> cru)
+  localparam bit CR_RAU_CRU_GRID_EVT_FLOPPED = 1'b0;
+  localparam int CR_RAU_CRU_GRID_EVT_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;

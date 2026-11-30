@@ -3,9 +3,9 @@
      params/ccv_params.json. Edit a source and regenerate; tools/verify.sh
      fails if this file is stale. -->
 
-# Payload specification — all 57 channels
+# Payload specification — all 61 channels
 
-Every payload field has a width, so **every one of the 57
+Every payload field has a width, so **every one of the 61
 channels generates a packed struct** and the skeleton can be
 wired end to end. The cost is that some widths are guesses, and
 the job of this document is to make sure a guess can never be
@@ -43,10 +43,10 @@ since a struct is only as settled as its least-decided field.
 
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
-| All decided | 16 | 39 |
+| All decided | 19 | 45 |
 | ⚠️ Some provisional | 28 | 157 |
-| ⛔ Some preliminary | 13 | 154 |
-| **Total** | **57** | **350** |
+| ⛔ Some preliminary | 14 | 157 |
+| **Total** | **61** | **359** |
 
 ## What still has to be decided
 
@@ -123,7 +123,7 @@ because those are the ones where a skeleton that reads the field
 
 | Parameter | Value | Churn | Basis |
 |---|---|---|---|
-| `CCV_L_W_GRID_SEL` | 8 | med | Grid selector on the host's kill request (ccv_cru_rau_cfg). RAU maps grid to warp mask from tables it owns. Sized for 256 grid slots; the real number is how many grids RAU tracks at once. |
+| `CCV_L_W_GRID_SEL` | 8 | med | A grid's host tag (WA-1, WA-7 (3)): set by the host in the descriptor, carried on ccv_cru_rau_grid's first beat and on ccv_rau_cru_grid_evt, and matched by the kill request's kill_grid (ccv_cru_rau_cfg) against RAU's CCV_P_GRID_ENTRIES entries; a tag that matches none kills nothing, and all ones selects every grid. A tag, not an index: once it sized 256 grid slots. |
 
 ### RCU/LANE session -- see the src_arch vs operand mismatch
 
@@ -341,6 +341,42 @@ dcu → cru · rate 1 · control
 | `ue` | `1` | 1 | literal |
 | `ce_alert` | `1` | 1 | literal |
 | **total** | | **2** | |
+
+### `ccv_cru_rau_grid`
+
+The host launch path (Q-50; WA-1, WA-7, AR 468): one grid descriptor at a time, in beats. The host writes the descriptor into CRU's CSRs in any order; a write to the launch CSR closes it and CRU sends it here, grid_beat_idx ascending from 0, the last beat marked grid_beat_last. RAU takes it into its staging entry and answers on ccv_rau_cru_grid_evt: accepted once the grid holds a table entry, or a launch error. CRU sends no new descriptor while one is staged; a launch write then, or with no entry free, sets a CRU error status and sends nothing (AR 468). Beats, each grid_beat_data's bits from 0: 0, host tag [7:0] (CCV_L_W_GRID_SEL, never all ones), asid [15:8], T, threads per CTA, 1 to 1024 [26:16], barrier_count [31:27] (CCV_L_W_BAR_COUNT), scratchpad in 128-byte granules [42:32] (to 128 KiB, CP-85's rounding), the rest zero; 1, the grid's CTA count, flat [31:0] (CCV_W_CTAID); 2, the entry PC; 3 and 4, code_bounds' low and high 48 bits, as ccv_rau_fet_launch carries it; 5, launch_block_addr, one per grid (WA-1 (a)), which ccv_rau_miu_cta repeats for each CTA slot; 6, const_base; 7, const_limit; 8, local_base [47:0]. Nine beats; launches are rare. The frame size rides the launch as host software state and never reaches RAU (WA-1 (c)).
+
+cru → rau · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `grid_beat_idx` | `4` | 4 | literal |
+| `grid_beat_last` | `1` | 1 | literal |
+| `grid_beat_data` | `64` | 64 | literal |
+| **total** | | **69** | |
+
+### `ccv_rau_spm_zero`
+
+Zero a freed scratchpad region (WA-4, WA-8, AR 468): sent whenever RAU frees a CTA's region, every free (not only across ASIDs), a kill's included. spm_base and spm_limit are both included, as on ccv_rau_miu_cta. SPM zeroes regions in arrival order, in the background, writing zero rows only on cycles no live access wants the banks (a 16 KiB region costs 128 idle cycles), and reports each on ccv_spm_rau_zero_done. RAU marks the region dirty from this op until its done and admits no CTA whose region overlaps a dirty one. SPM's kill ack never waits for zeroing: the region is RAU's, not the killed warps'. At most CCV_P_MAX_CTA regions are dirty at once.
+
+rau → spm · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `spm_base` | `CCV_W_SPM_ADDR` | 17 | CCV_W_SPM_ADDR (arch) |
+| `spm_limit` | `CCV_W_SPM_ADDR` | 17 | CCV_W_SPM_ADDR (arch) |
+| **total** | | **34** | |
+
+### `ccv_spm_rau_zero_done`
+
+A region ccv_rau_spm_zero named is now zero (WA-8). Dones return in the ops' order, so RAU checks spm_base against its oldest dirty region and clears it.
+
+spm → rau · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `spm_base` | `CCV_W_SPM_ADDR` | 17 | CCV_W_SPM_ADDR (arch) |
+| **total** | | **17** | |
 
 ### `ccv_dcu_miu_cred`
 
@@ -1081,7 +1117,7 @@ exb → EXTERNAL · rate 1 · memory
 
 ### `ccv_cru_rau_cfg`
 
-Host-programmed policy (demotion threshold, progress threshold, launch enable) and the host's kill request with a grid selector. Every kill source -- a fault from OOE, a request from the host, CRU's machine check (AR 370) -- lands at RAU, the single issuer. kill_grid all ones selects every grid: CRU sends that on a machine check (ccv_dcu_cru_err's ue).
+Host-programmed policy (demotion threshold, progress threshold, launch enable) and the host's kill request with a grid selector. Every kill source -- a fault from OOE, a request from the host, CRU's machine check (AR 370) -- lands at RAU, the single issuer. kill_grid all ones selects every grid: CRU sends that on a machine check (ccv_dcu_cru_err's ue). Otherwise kill_grid is a grid's host tag (CCV_L_W_GRID_SEL; WA-1), matched against RAU's grid entries; a tag that matches none kills nothing, so a host tag is never all ones.
 
 cru → rau · rate 1 · control
 
@@ -1093,6 +1129,19 @@ cru → rau · rate 1 · control
 | `kill_req` | `1` | 1 | literal |
 | `kill_grid` | `CCV_L_W_GRID_SEL` | 8 ⛔ | CCV_L_W_GRID_SEL (preliminary, churn med) |
 | **total** | | **74** | ⛔ 8 preliminary |
+
+### `ccv_rau_cru_grid_evt`
+
+A grid's events, by its host tag (WA-7 (2), AR 468). grid_evt 0, accepted: the staged descriptor holds a table entry, and CRU may send the next; 1, done: the grid's last CTA exited, its entry free, which the host polls for completion; 2, launch error: a CTA of the grid can never fit, and RAU dropped the grid at the head of admission rather than wait for ever, an event of the machine-error system at CRU (AR 370). grid_cause names the error (0, T over 1,024; 1, scratchpad over CCV_SPM_BYTES; 2, barriers over CCV_BARRIER_ENTRIES or 16) and is zero otherwise. CRU's free-entry count falls on accepted and rises on done; an error takes no entry, so it moves nothing.
+
+rau → cru · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `grid_evt` | `2` | 2 | literal |
+| `grid_tag` | `CCV_L_W_GRID_SEL` | 8 ⛔ | CCV_L_W_GRID_SEL (preliminary, churn med) |
+| `grid_cause` | `2` | 2 | literal |
+| **total** | | **12** | ⛔ 8 preliminary |
 
 ### `ccv_ext_exb_in`
 

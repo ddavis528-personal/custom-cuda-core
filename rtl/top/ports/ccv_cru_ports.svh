@@ -46,7 +46,19 @@
   output ccv_cru_rau_cfg_t cru_rau_cfg_payload,
   input  logic cru_rau_cfg_credit,
   input  logic cru_rau_cfg_stall,
-  output logic cru_rau_cfg_wake
+  output logic cru_rau_cfg_wake,
+  // cru -> rau
+  output logic cru_rau_grid_valid,
+  output ccv_cru_rau_grid_t cru_rau_grid_payload,
+  input  logic cru_rau_grid_credit,
+  input  logic cru_rau_grid_stall,
+  output logic cru_rau_grid_wake,
+  // rau -> cru
+  input  logic rau_cru_grid_evt_valid,
+  input  ccv_rau_cru_grid_evt_t rau_cru_grid_evt_payload,
+  output logic rau_cru_grid_evt_credit,
+  output logic rau_cru_grid_evt_stall,
+  input  logic rau_cru_grid_evt_wake
 `ifdef CCV_CHECK
   , output logic clk_gated
 `endif
@@ -54,4 +66,6 @@
   , input  logic [63:0] ooe_cru_fault_tid
   , input  logic [63:0] dcu_cru_err_tid
   , output logic [63:0] cru_rau_cfg_tid
+  , output logic [63:0] cru_rau_grid_tid
+  , input  logic [63:0] rau_cru_grid_evt_tid
 `endif

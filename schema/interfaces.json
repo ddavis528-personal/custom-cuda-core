@@ -1555,7 +1555,68 @@
         "kill_req",
         "kill_grid"
       ],
-      "doc": "Host-programmed policy (demotion threshold, progress threshold, launch enable) and the host's kill request with a grid selector. Every kill source -- a fault from OOE, a request from the host, CRU's machine check (AR 370) -- lands at RAU, the single issuer. kill_grid all ones selects every grid: CRU sends that on a machine check (ccv_dcu_cru_err's ue).",
+      "doc": "Host-programmed policy (demotion threshold, progress threshold, launch enable) and the host's kill request with a grid selector. Every kill source -- a fault from OOE, a request from the host, CRU's machine check (AR 370) -- lands at RAU, the single issuer. kill_grid all ones selects every grid: CRU sends that on a machine check (ccv_dcu_cru_err's ue). Otherwise kill_grid is a grid's host tag (CCV_L_W_GRID_SEL; WA-1), matched against RAU's grid entries; a tag that matches none kills nothing, so a host tag is never all ones.",
+      "id_classes": [
+        "none"
+      ]
+    },
+    {
+      "name": "ccv_cru_rau_grid",
+      "src": "cru",
+      "dst": "rau",
+      "rate": 1,
+      "group": "control",
+      "payload_fields": [
+        "grid_beat_idx",
+        "grid_beat_last",
+        "grid_beat_data"
+      ],
+      "doc": "The host launch path (Q-50; WA-1, WA-7, AR 468): one grid descriptor at a time, in beats. The host writes the descriptor into CRU's CSRs in any order; a write to the launch CSR closes it and CRU sends it here, grid_beat_idx ascending from 0, the last beat marked grid_beat_last. RAU takes it into its staging entry and answers on ccv_rau_cru_grid_evt: accepted once the grid holds a table entry, or a launch error. CRU sends no new descriptor while one is staged; a launch write then, or with no entry free, sets a CRU error status and sends nothing (AR 468). Beats, each grid_beat_data's bits from 0: 0, host tag [7:0] (CCV_L_W_GRID_SEL, never all ones), asid [15:8], T, threads per CTA, 1 to 1024 [26:16], barrier_count [31:27] (CCV_L_W_BAR_COUNT), scratchpad in 128-byte granules [42:32] (to 128 KiB, CP-85's rounding), the rest zero; 1, the grid's CTA count, flat [31:0] (CCV_W_CTAID); 2, the entry PC; 3 and 4, code_bounds' low and high 48 bits, as ccv_rau_fet_launch carries it; 5, launch_block_addr, one per grid (WA-1 (a)), which ccv_rau_miu_cta repeats for each CTA slot; 6, const_base; 7, const_limit; 8, local_base [47:0]. Nine beats; launches are rare. The frame size rides the launch as host software state and never reaches RAU (WA-1 (c)).",
+      "id_classes": [
+        "none"
+      ]
+    },
+    {
+      "name": "ccv_rau_cru_grid_evt",
+      "src": "rau",
+      "dst": "cru",
+      "rate": 1,
+      "group": "control",
+      "payload_fields": [
+        "grid_evt",
+        "grid_tag",
+        "grid_cause"
+      ],
+      "doc": "A grid's events, by its host tag (WA-7 (2), AR 468). grid_evt 0, accepted: the staged descriptor holds a table entry, and CRU may send the next; 1, done: the grid's last CTA exited, its entry free, which the host polls for completion; 2, launch error: a CTA of the grid can never fit, and RAU dropped the grid at the head of admission rather than wait for ever, an event of the machine-error system at CRU (AR 370). grid_cause names the error (0, T over 1,024; 1, scratchpad over CCV_SPM_BYTES; 2, barriers over CCV_BARRIER_ENTRIES or 16) and is zero otherwise. CRU's free-entry count falls on accepted and rises on done; an error takes no entry, so it moves nothing.",
+      "id_classes": [
+        "none"
+      ]
+    },
+    {
+      "name": "ccv_rau_spm_zero",
+      "src": "rau",
+      "dst": "spm",
+      "rate": 1,
+      "group": "control",
+      "payload_fields": [
+        "spm_base",
+        "spm_limit"
+      ],
+      "doc": "Zero a freed scratchpad region (WA-4, WA-8, AR 468): sent whenever RAU frees a CTA's region, every free (not only across ASIDs), a kill's included. spm_base and spm_limit are both included, as on ccv_rau_miu_cta. SPM zeroes regions in arrival order, in the background, writing zero rows only on cycles no live access wants the banks (a 16 KiB region costs 128 idle cycles), and reports each on ccv_spm_rau_zero_done. RAU marks the region dirty from this op until its done and admits no CTA whose region overlaps a dirty one. SPM's kill ack never waits for zeroing: the region is RAU's, not the killed warps'. At most CCV_P_MAX_CTA regions are dirty at once.",
+      "id_classes": [
+        "none"
+      ]
+    },
+    {
+      "name": "ccv_spm_rau_zero_done",
+      "src": "spm",
+      "dst": "rau",
+      "rate": 1,
+      "group": "control",
+      "payload_fields": [
+        "spm_base"
+      ],
+      "doc": "A region ccv_rau_spm_zero named is now zero (WA-8). Dones return in the ops' order, so RAU checks spm_base against its oldest dirty region and clears it.",
       "id_classes": [
         "none"
       ]
@@ -1821,6 +1882,12 @@
     "fault_taken": "1",
     "kill_req": "1",
     "kill_grid": "CCV_L_W_GRID_SEL",
+    "grid_beat_idx": "4",
+    "grid_beat_last": "1",
+    "grid_beat_data": "64",
+    "grid_evt": "2",
+    "grid_tag": "CCV_L_W_GRID_SEL",
+    "grid_cause": "2",
     "branch_taken": "1",
     "branch_mask": "CCV_W_LANE_MASK",
     "lead_br_taken": "1",

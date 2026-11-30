@@ -17,7 +17,9 @@
 module ccv_cru_w #(
   parameter int RPT_OOE_CRU_FAULT = 0,
   parameter int RPT_DCU_CRU_ERR = 0,
-  parameter int RPT_CRU_RAU_CFG = 0
+  parameter int RPT_CRU_RAU_CFG = 0,
+  parameter int RPT_CRU_RAU_GRID = 0,
+  parameter int RPT_RAU_CRU_GRID_EVT = 0
 ) (
   `include "ccv_cru_ports.svh"
 );
@@ -38,10 +40,22 @@ module ccv_cru_w #(
   logic b_cru_rau_cfg_credit;
   logic b_cru_rau_cfg_stall;
   logic b_cru_rau_cfg_wake;
+  logic b_cru_rau_grid_valid;
+  ccv_cru_rau_grid_t b_cru_rau_grid_payload;
+  logic b_cru_rau_grid_credit;
+  logic b_cru_rau_grid_stall;
+  logic b_cru_rau_grid_wake;
+  logic b_rau_cru_grid_evt_valid;
+  ccv_rau_cru_grid_evt_t b_rau_cru_grid_evt_payload;
+  logic b_rau_cru_grid_evt_credit;
+  logic b_rau_cru_grid_evt_stall;
+  logic b_rau_cru_grid_evt_wake;
 `ifdef CCV_TRACE
   logic [63:0] b_ooe_cru_fault_tid;
   logic [63:0] b_dcu_cru_err_tid;
   logic [63:0] b_cru_rau_cfg_tid;
+  logic [63:0] b_cru_rau_grid_tid;
+  logic [63:0] b_rau_cru_grid_evt_tid;
 `endif
 
   ccv_cru u_blk (
@@ -67,7 +81,17 @@ module ccv_cru_w #(
     .cru_rau_cfg_payload(b_cru_rau_cfg_payload),
     .cru_rau_cfg_credit(b_cru_rau_cfg_credit),
     .cru_rau_cfg_stall(b_cru_rau_cfg_stall),
-    .cru_rau_cfg_wake(b_cru_rau_cfg_wake)
+    .cru_rau_cfg_wake(b_cru_rau_cfg_wake),
+    .cru_rau_grid_valid(b_cru_rau_grid_valid),
+    .cru_rau_grid_payload(b_cru_rau_grid_payload),
+    .cru_rau_grid_credit(b_cru_rau_grid_credit),
+    .cru_rau_grid_stall(b_cru_rau_grid_stall),
+    .cru_rau_grid_wake(b_cru_rau_grid_wake),
+    .rau_cru_grid_evt_valid(b_rau_cru_grid_evt_valid),
+    .rau_cru_grid_evt_payload(b_rau_cru_grid_evt_payload),
+    .rau_cru_grid_evt_credit(b_rau_cru_grid_evt_credit),
+    .rau_cru_grid_evt_stall(b_rau_cru_grid_evt_stall),
+    .rau_cru_grid_evt_wake(b_rau_cru_grid_evt_wake)
 `ifdef CCV_CHECK
     , .clk_gated(clk_gated)
 `endif
@@ -75,6 +99,8 @@ module ccv_cru_w #(
     , .ooe_cru_fault_tid(b_ooe_cru_fault_tid)
     , .dcu_cru_err_tid(b_dcu_cru_err_tid)
     , .cru_rau_cfg_tid(b_cru_rau_cfg_tid)
+    , .cru_rau_grid_tid(b_cru_rau_grid_tid)
+    , .rau_cru_grid_evt_tid(b_rau_cru_grid_evt_tid)
 `endif
   );
 
@@ -142,6 +168,50 @@ module ccv_cru_w #(
     assign {b_cru_rau_cfg_stall} = {cru_rau_cfg_stall};
 `ifdef CCV_TRACE
     assign {cru_rau_cfg_tid} = {b_cru_rau_cfg_tid};
+`endif
+  end
+  // ccv_cru_rau_grid, source end, no-flop (params/links.json no_flop)
+  if (RPT_CRU_RAU_GRID > 0) begin : g_rpt_cru_rau_grid
+    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_GRID), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(69)) u_rpt_cru_rau_grid (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({b_cru_rau_grid_valid}), .src_payload({b_cru_rau_grid_payload}),
+      .src_wake(b_cru_rau_grid_wake), .src_credit({b_cru_rau_grid_credit}), .src_stall({b_cru_rau_grid_stall}),
+      .dst_valid({cru_rau_grid_valid}), .dst_payload({cru_rau_grid_payload}),
+      .dst_wake(cru_rau_grid_wake), .dst_credit({cru_rau_grid_credit}), .dst_stall({cru_rau_grid_stall})
+`ifdef CCV_TRACE
+      , .src_tid({b_cru_rau_grid_tid}), .dst_tid({cru_rau_grid_tid})
+`endif
+    );
+  end else begin : g_wire_cru_rau_grid
+    assign {cru_rau_grid_valid} = {b_cru_rau_grid_valid};
+    assign {cru_rau_grid_payload} = {b_cru_rau_grid_payload};
+    assign cru_rau_grid_wake = b_cru_rau_grid_wake;
+    assign {b_cru_rau_grid_credit} = {cru_rau_grid_credit};
+    assign {b_cru_rau_grid_stall} = {cru_rau_grid_stall};
+`ifdef CCV_TRACE
+    assign {cru_rau_grid_tid} = {b_cru_rau_grid_tid};
+`endif
+  end
+  // ccv_rau_cru_grid_evt, destination end, no-flop (params/links.json no_flop)
+  if (RPT_RAU_CRU_GRID_EVT > 0) begin : g_rpt_rau_cru_grid_evt
+    ccv_common_rpt #(.STAGES(RPT_RAU_CRU_GRID_EVT), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(12)) u_rpt_rau_cru_grid_evt (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({rau_cru_grid_evt_valid}), .src_payload({rau_cru_grid_evt_payload}),
+      .src_wake(rau_cru_grid_evt_wake), .src_credit({rau_cru_grid_evt_credit}), .src_stall({rau_cru_grid_evt_stall}),
+      .dst_valid({b_rau_cru_grid_evt_valid}), .dst_payload({b_rau_cru_grid_evt_payload}),
+      .dst_wake(b_rau_cru_grid_evt_wake), .dst_credit({b_rau_cru_grid_evt_credit}), .dst_stall({b_rau_cru_grid_evt_stall})
+`ifdef CCV_TRACE
+      , .src_tid({rau_cru_grid_evt_tid}), .dst_tid({b_rau_cru_grid_evt_tid})
+`endif
+    );
+  end else begin : g_wire_rau_cru_grid_evt
+    assign {b_rau_cru_grid_evt_valid} = {rau_cru_grid_evt_valid};
+    assign {b_rau_cru_grid_evt_payload} = {rau_cru_grid_evt_payload};
+    assign b_rau_cru_grid_evt_wake = rau_cru_grid_evt_wake;
+    assign {rau_cru_grid_evt_credit} = {b_rau_cru_grid_evt_credit};
+    assign {rau_cru_grid_evt_stall} = {b_rau_cru_grid_evt_stall};
+`ifdef CCV_TRACE
+    assign {b_rau_cru_grid_evt_tid} = {rau_cru_grid_evt_tid};
 `endif
   end
 endmodule
