@@ -228,6 +228,12 @@
       "by": "OI",
       "date": "2026-11-20",
       "why": "OI under DA's allowance: the squash lead is ooe_redir's capture enable (arrival 1.0 there, ooe_redir.ngd.json; its CG-5 waiver on ee_cq04h), so it comes straight from the kept copy rd_o_cq03h (NGD-7)"
+    },
+    "reach_cq02h": {
+      "required": 0.0,
+      "by": "OI",
+      "date": "2026-11-29",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): reach leaves its register (measured 0.0); ccv_ooe wires it to ooe_rename's reach and on to ooe_go's"
     }
   }
 }

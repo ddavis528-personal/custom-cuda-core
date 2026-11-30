@@ -1,0 +1,339 @@
+{
+ "_comment": "CCV-L23's cross-module loops of ccv_ooe, the interim top (OA 522, OI-246), each signed by OA in the register (OA 523; lag, offset and ahead per OA 524). Offset form: ccv_ooe puts every tag of a child <offset> stages on, so a net reads <child tag> + <offset> (an instance not named here, 0). \"lag\" is what OA signs: the stages the writer's net lies past the reader's input in the reader's own frame. \"offset\" is the reader's offset, and \"ahead\" (the lint's, in ccv_ooe's frame) is lag + offset: test/ooe/check-xloop-lag.py holds both to ccv_ooe.sv, with a control that edits an offset.",
+ "reads": {
+  "u_rat.tk_cq00h": {
+   "from": "u_rename.take_cq02h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rat.pw_v_cq01h": {
+   "from": "u_rename.q_v_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rat.pw_slot_cq01h": {
+   "from": "u_rename.q_slot_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rat.pw_dst_cq01h": {
+   "from": "u_rename.q_dst_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rat.pw_gwe_cq01h": {
+   "from": "u_rename.q_gwe_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rat.pw_gname_cq01h": {
+   "from": "u_rename.q_gname_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rat.pw_pdst_cq01h": {
+   "from": "u_rename.q_pdst_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rat.pw_pwe_cq01h": {
+   "from": "u_rename.q_pwe_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rat.pw_pname_cq01h": {
+   "from": "u_rename.q_pname_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rat.pw_br_cq01h": {
+   "from": "u_rename.q_br_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rat.pw_ckpt_cq01h": {
+   "from": "u_rename.q_ckpt_cq03h",
+   "ahead": 4,
+   "loop": [
+    "u_rat",
+    "u_rename"
+   ],
+   "assert": [
+    "pw_conserve"
+   ],
+   "control": [
+    "pw-lost",
+    "po-skip"
+   ],
+   "by": "OA",
+   "why": "pending group in flight; rename reads it through po_*/q_* (OA 523): pw_conserve (ooe_rat, (i)) and po_seen (ooe_rename, (ii))",
+   "offset": 2,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rs.msd_cq01h": {
+   "from": "u_wake.msd_cq02h",
+   "ahead": 7,
+   "loop": [
+    "u_rs",
+    "u_wake"
+   ],
+   "assert": [
+    "wake_names_valid"
+   ],
+   "control": [
+    "no-msd"
+   ],
+   "by": "OA",
+   "why": "rs reads wake's finish, miss and fault notices and sched's grant a cycle or two after they leave (OA 523): wake_names_valid with no-msd hold a stale read harmless.",
+   "offset": 5,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rs.cfin_cq01h": {
+   "from": "u_wake.fin_cq02h",
+   "ahead": 7,
+   "loop": [
+    "u_rs",
+    "u_wake"
+   ],
+   "assert": [
+    "wake_names_valid"
+   ],
+   "control": [
+    "no-msd"
+   ],
+   "by": "OA",
+   "why": "rs reads wake's finish, miss and fault notices and sched's grant a cycle or two after they leave (OA 523): wake_names_valid with no-msd hold a stale read harmless.",
+   "offset": 5,
+   "lag": 2,
+   "date": "2026-11-28"
+  },
+  "u_rs.wtl3_cq00h": {
+   "from": "u_wake.flt_cq02h",
+   "ahead": 8,
+   "loop": [
+    "u_rs",
+    "u_wake"
+   ],
+   "assert": [
+    "wake_names_valid"
+   ],
+   "control": [
+    "no-msd"
+   ],
+   "by": "OA",
+   "why": "rs reads wake's finish, miss and fault notices and sched's grant a cycle or two after they leave (OA 523): wake_names_valid with no-msd hold a stale read harmless.",
+   "offset": 5,
+   "lag": 3,
+   "date": "2026-11-28"
+  },
+  "u_rs.fin_cq00h": {
+   "from": "u_wake.fin_cq02h",
+   "ahead": 8,
+   "loop": [
+    "u_rs",
+    "u_wake"
+   ],
+   "assert": [
+    "wake_names_valid"
+   ],
+   "control": [
+    "no-msd"
+   ],
+   "by": "OA",
+   "why": "rs reads wake's finish, miss and fault notices and sched's grant a cycle or two after they leave (OA 523): wake_names_valid with no-msd hold a stale read harmless.",
+   "offset": 5,
+   "lag": 3,
+   "date": "2026-11-28"
+  },
+  "u_rs.gnt_cq01h": {
+   "from": "u_sched.grant_cq04h",
+   "ahead": 8,
+   "loop": [
+    "u_rs",
+    "u_sched"
+   ],
+   "assert": [
+    "wake_names_valid"
+   ],
+   "control": [
+    "no-msd"
+   ],
+   "by": "OA",
+   "why": "rs reads wake's finish, miss and fault notices and sched's grant a cycle or two after they leave (OA 523): wake_names_valid with no-msd hold a stale read harmless.",
+   "offset": 5,
+   "lag": 3,
+   "date": "2026-11-28"
+  },
+  "u_wake.grant_cq01h": {
+   "from": "u_sched.grant_w_cq04h",
+   "ahead": 8,
+   "loop": [
+    "u_wake",
+    "u_sched"
+   ],
+   "assert": [
+    "grant_not_issued"
+   ],
+   "control": [
+    "regrant"
+   ],
+   "by": "OA",
+   "why": "wake reads sched's grant after it leaves (OA 523): grant_not_issued with regrant hold a stale read harmless.",
+   "offset": 6,
+   "lag": 2,
+   "date": "2026-11-28"
+  }
+ }
+}
