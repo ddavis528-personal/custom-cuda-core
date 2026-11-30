@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 472, TI 673, OA 583, OI 504, IS 201,
+- **Bookmarks** (revs read through): AR 472, TI 673, OA 584, OI 504, IS 201,
   RA 182, RI 108, CP 160, MA 326, DA 139, Conventions 21, MI 112, DI 128,
   WA 1 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
@@ -136,7 +136,10 @@ Credit rules (TI-49):
   Since: TI-675 built items 1-4 on gate-scratch/TI-pf55 (before AR 467;
   CLAUDE.md WA line still TI's); MA 326 (rob_tag 8 via param, +120 flops,
   MI-51 withdrawn), RA 182 (+50 flops, P255 withdrawn), OA 583 (OOE doc
-  updated; check-kernel bar: 4-warp stream at 4.00). No AR answer owed. Recommended to Daniel: WA owns
+  updated; check-kernel bar: 4-warp stream at 4.00). TI-677: all of AR 467
+  (1)-(5), CLAUDE.md WA line included, on gate-scratch/TI-pf55 b9710979,
+  landing in one gate with OI's memops_out (TI-675). OA 584: WA sweeps at
+  minute 47. No AR answer owed; watch the TI-pf55 gate land. Recommended to Daniel: WA owns
   PCA too (his call, doc question 11); until then PCA tab stays AR's. When
   WA starts, the RAU tab passes to WA (owner line), AR stops editing it.
 - **AR 466 .751749 (rev 471; Needs OI, OA; notices sent) - done by DA 139.**
