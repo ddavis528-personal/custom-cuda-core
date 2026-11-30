@@ -45,30 +45,24 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 323, OA 566, AR 458, TI 668, DI 130, MI 114, IS 201, OI 492, CP 160, RA 177, RI 108, DA 138;
-MIU spec tab rev 280. Next MI row: MI-92.
+MA 327, OA 566, AR 458, TI 676, DI 130, MI 117, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 281. Next MI row: MI-95.
 
 ## Open work, most urgent first
-- MI-91 (rev 114, rung to MA): MI-52's take built, bdc0c6cf on mi-dev and gate-scratch/MI, UNGATED.
-  Waits on MA's budgets: miu_a2 pv/fmb/fmc arrival 0, miu_lead fmb/fmc required 0, miu_pass
-  used_cm01h arrival 5.8. Once MA writes them (or rules otherwise): rerun check-ngd on miu_a2,
-  then gate-push (scoped). Departures from rev 224 are in MI-91 (2): no 2:1 on lsi, ud decoded
-  after flops, a2's pass as a 7th way, fm copies. miu_a2 nh was 25.00 pre-pass (mapper +-0.2).
-  NGD path tracer: scratchpad ngdpath.py / ngdtrace.py (CCV_KEEP_UNIT_BUILD=1, build/ngd/u_<unit>).
-- MI-90 (rev 113) answered RI-79 (miu_rec cold 1,986/1,966 MiB; TI's heavy-units entry 703ba79b
-  is the fix), OI-291, OI-290; notices sent to OI and RI.
-- MA-51 / MI-51: records 72 vs 80 at the final point (ROB 64, PHYS 255 with K4 padded to 256, top
-  row held, RS 80/80, N-b off, option B, MSHR 128) once OA 564's b39bd663 reaches a branch; quote
-  streamx2 as a range; answer OI-290, OA 566, MA rev 318.
-- MA-52 (A) / TI-661: the model reads only lead_req_id (DI-91 drives it now); ring TI for step 2.
-- Slice 2 remaining: re-ask A2 end (miu_lead/miu_a2 take miu_pass candidates); miu_rec split (send
-  state per MQ entry, failure ports 12 -> 8); free past A2 in miu_out with the MA-54 RTL assertion;
-  MI-82 cmpl credit depth 4; MI-77 miu_late promise.
-- Retire CCV_MIU_FREE_AT_SEND once TI lands MA-54 (TI-662/663 in TI's branch).
-- Next sweep: merge TI 8664d46a and anything new (tools/sweep-merge.sh).
-- Arms: P288 = scratchpad/params-p288.json. Throwaway worktrees only.
-- Later: miu_ext, miu_ecc, miu_out, ccv_miu top; miu_grp lines + lost flag; model AR 403/405/390, M0.
-
-## Pushed
-- ccr-58815650-0ch1hh at d2b74a41 (full PASS, daily sweep 11-30: slice 2 so far, MI-87 re-ask
-  with x_wait, hitq c06 gated, 7 branches merged).
+- Gate in flight (mi-gate worktree, branch mi-dev): 6bbfe0d0 (miu_pass CG-3 fix under the strict
+  take: pass_tb used from launches, pick enable by room, tq in the cv gate) on 8a0c2acd (MI-91, MA
+  confirmed final rev 327) + f198f364. Job log /root/ccv-logs/job-gate-push-20261130-211844-8921.log.
+  The first gate on 079bb28a failed CG-3 on miu_pass only.
+- After the push: merge mi-dev into mi-rec (mi-rec predates MI-91), then bash scratchpad/r80.sh
+  (miu_rec at 80 in throwaway /home/user/mi-r80, never commit it; remove after).
+- miu_rec split (branch mi-rec in /home/user/mi-wt, gate-scratch/MI 79122535): bench + 7 controls
+  pass at 8 and 80 records; NGD clean; CG ~96 ungated vs 76 allowed: MI row to MA (waiver/pooling),
+  with the 80-record cost. Fix the header comment (failures read the written leaders only).
+- TI-674/TI-680: raise CCV_MIU_MEMOPS_INFLIGHT to 80 in the change that builds miu_rec for 80.
+- MI-94 (WA-13): model kill must clear the warp's orphans (drop their answers, count 0, no ready);
+  bin orphan_kill, control kill-keeps-orphans; kernel kills a warp with orphans out (UE inject).
+- MA-52 / TI-680: model reads lead_req_id; ring TI for step 2.
+- Slice 2 rest: free past A2 in miu_out (MA-54 assertion); MI-82; MI-77; top wiring; retire
+  CCV_MIU_FREE_AT_SEND.
+- Next sweep: merge TI fd0e65c3 and anything new.
+- Later: miu_ext, miu_ecc, miu_out, ccv_miu top; miu_grp; model AR 403/405/390, M0.
