@@ -862,6 +862,16 @@ private:
       }
     }
 
+    // Option B (CCV_MIU_CREDIT_AT_RECORD): a contracted load with no hit by
+    // its contract's cycle missed, and its lines go to return records then;
+    // its entry and credit free a cycle past it (a promised refill too).
+    if (credit_at_rec_)
+      for (Job &j : jobs_)
+        if (j.global && !j.store && !j.walk && !j.atom && !j.spm && j.due && now_ == j.due + 1 &&
+            j.back < j.lines.size() && early_free_.insert(j.tid).second) {
+          freeEntry(j.memop_slot);
+          pbin("credit_at_record");
+        }
     // A record's passes, after the hits and promises (MI-60 (4)).
     passes();
     for (auto it = late_faults_.begin(); it != late_faults_.end();)
