@@ -1600,6 +1600,15 @@
       "decided_at": "RAU per-block session"
     },
     {
+      "name": "CCV_LAT_SYU_SLOT_SLACK",
+      "value": 2,
+      "status": "arch",
+      "source": "AR 470 (3), AR 472 (2); WA-10",
+      "derive": "CCV_LAT_HOP + link_n('ooe_rau_status') + bnd_rx('ooe_rau_status') + CCV_LAT_HOP + link_n('rau_syu_alloc') + bnd_rx('rau_syu_alloc') - CCV_LAT_HOP - link_n('ooe_syu_bar') - bnd_rx('ooe_syu_bar')",
+      "require": "CCV_LAT_SYU_SLOT_SLACK >= 0",
+      "doc": "How many cycles a warp's last ccv_ooe_syu_bar may trail and still reach SYU before RAU's free op for its CTA, the exited report's crossing to RAU plus RAU's crossing to SYU, less the barrier report's crossing, each with its repeater stages. SYU tells CTA slots apart with no generation bit only while every report OOE sends before a warp's exited lands ahead of that free (AR 470 (3)), and SYU drops a report whose cta_slot is not live. The require fails the params if a repeater stage breaks it; AR then rules between a stage and a generation bit (AR 472 (2)). RAU's own turnaround between the exited and the free only adds margin."
+    },
+    {
       "name": "CCV_P_GRID_ENTRIES",
       "value": 8,
       "status": "provisional",
