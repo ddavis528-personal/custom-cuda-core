@@ -42,14 +42,23 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    job log ~/ccv-logs/job-verify-20261130-053341-7329.log (gate-wait; exit 3
    rerun, 4 rerun with CCV_RESUME=1). Then: tools/gate-export.sh <f>;
    CCV_PUSH_BRANCHES=ccr-5e4d6c70-n6402z tools/gate-push.sh --import=<f>.
-   Then merge branch di-bdat (worktree scratchpad/bdat: this handoff only).
+   Then merge branch di-bdat (worktree scratchpad/bdat, 29cda3a0 + this
+   handoff; backed up gate-scratch/DI-bdat) for the NEXT gate: data SRAMs in
+   dcu_bctl (array cg u_dcg opens on ce and the edge after, acp_q; keep
+   copies wei/gfi/gxi/wfbi for NGD-7; rdata out budget 20.2) and new
+   dcu_bdat (read side, CE/UE event; unit + bdat_tb, controls noxor,
+   cefirst; bctl control wdsel). Checked: lint 0, check-ngd bctl/bdat clean,
+   check-cg bctl 87/97.9 nothing open (bench data scaled per scenario),
+   bdat clean, run-rtl.sh all PASS/caught.
+   DI-88 confirmed by MA rev 304. DI-89 (rev 127): price for MA-52
+   lead_req_id: (A) with the rsp valid, no new cycle (recommended), (B) a
+   cycle earlier costs credit throughput; waits on MA's ruling, then build
+   in dcu_rarb/dcu_rslot. DI-90 to TI: SRAM view under an array gate.
    Phase 2b: DI-85 ANSWERED by MA rev 299 (DCU tab rev 158): 64 arrays
    {bank, instance} (6 bits), one event per bank per read (UE over CE; the
    lowest failing code word names instance and syndrome), INJECT per
    instance, track entry instance 3 bits (256 flops); dcu_err waits on TI
-   widening ccv_common_err to N=64. Still waiting on MA:
-   and DI-87 (rev 125: data SRAM ce/we fail CG-5 in dcu_bdat; DI recommends
-   the SRAMs in dcu_bctl; syndrome flops -> recomputed-check flops for DCGE).
+   widening ccv_common_err to N=64, then adopts dcu_bdat's events.
    DI-86 (rev 124) FYI to TI: lint CCV-L23 vs an untagged test_en port.
 0. PUSHED 72c239ad (SPLIT SCOPED PASS 28/28; cg run alone and imported):
    TI-637 gate (32448de7), 11-29 sweep LESS OI's ccr-57eff422, TI-645 ti-safe
@@ -123,5 +132,5 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 
 ## Register bookmarks
 Conventions 20, DI 118, MI 90, MA 276, AR 447, OA 536, TI 632, OI 467, DA 136,
-RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-87 (row id .159449; DI-85 .157875, DI-86 .158909).
+RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-90 (row id .165452; DI-89 .163066, DI-88 .161689). MA 309, AR 456, MI 104 read for MA-52.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
