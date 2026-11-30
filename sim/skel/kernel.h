@@ -305,6 +305,9 @@ struct Kernel {
       // AR 457: a demotion declined at CCV_RAU_MIG_MAX migrations in flight,
       // and two or more migrations in flight at once.
       "rau_mig_cap", "rau_mig_overlap",
+      // A free slot both a launch and a restore wanted, by CCV_RAU_SLOT_ORDER
+      // (WA-3, WA-5 (b)).
+      "slot_launch_first", "slot_restore_first", "slot_age_restore",
       // The occmo3 rule (DA rev 139): an MLC trigger demoted by occupancy,
       // by the warp's memops_out count alone, or declined.
       "occmo3_by_occupancy", "occmo3_by_count", "occmo3_declined",

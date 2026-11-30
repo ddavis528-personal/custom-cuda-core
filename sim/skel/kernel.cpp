@@ -6198,44 +6198,83 @@ private:
     return a;
   }
 
-  /// A free slot to the oldest ready warp: a launch, else a parked warp.
-  void place() {
-    while (!free_.empty() && !waiting_.empty()) {
-      const unsigned slot = *free_.begin(), w = waiting_.front();
-      free_.erase(free_.begin());
-      waiting_.pop_front();
-      slot_of_[w] = slot;
-      demoted_slot_.erase(slot);
-      alloc_q_.push_back({allocMsg(w, slot, kAllocLaunch), int(w)});
-      launch_q_.push_back({w, slot});
-    }
-    // The oldest parked warp MIU has reported ready: its replayed loads hit.
-    // With none, and no launch pending, the oldest parked warp,
-    // provisionally: the slot would idle, and its replay merges at DCU
-    // into the fill in flight, so the wait saves nothing.
+  /// A free slot's next occupant (WA-3, WA-5 (b)): CCV_RAU_SLOT_ORDER=launch
+  /// (the default, which PF-55's figures were measured with) gives it to a
+  /// waiting launch before a ready parked warp; =restore to the parked warp
+  /// first; =age to whichever is older by admission sequence, which a parked
+  /// warp keeps (one warp a CTA here, so the warp id in launch order).
+  /// Bins slot_launch_first, slot_restore_first, slot_age_restore.
+  const std::string slot_order_ = env("CCV_RAU_SLOT_ORDER", "launch");
+  bool launchOne() {
+    if (free_.empty() || waiting_.empty()) return false;
+    const unsigned slot = *free_.begin(), w = waiting_.front();
+    free_.erase(free_.begin());
+    waiting_.pop_front();
+    slot_of_[w] = slot;
+    demoted_slot_.erase(slot);
+    alloc_q_.push_back({allocMsg(w, slot, kAllocLaunch), int(w)});
+    launch_q_.push_back({w, slot});
+    return true;
+  }
+  /// The parked warp a restore would take now, or parked_.end(): the oldest
+  /// MIU has reported ready, its replayed loads hitting. With none, and no
+  /// launch pending, the oldest parked warp, provisionally: the slot would
+  /// idle, and its replay merges at DCU into the fill in flight, so the wait
+  /// saves nothing.
+  std::deque<unsigned>::iterator restoreCandidate(bool &prov) {
+    prov = false;
+    if (free_.empty() || restore_busy_ || !restore_ ||
+        (concurrent_ && migsInFlight() >= mig_max_ && k_.brk != "rau-mig-over-cap"))
+      return parked_.end();
     auto p = parked_.begin();
     while (p != parked_.end() && !isReady(*p)) ++p;
-    bool prov = false;
     if (p == parked_.end() && provisional_on_ && waiting_.empty() && !parked_.empty()) {
       p = parked_.begin();
       prov = true;
     }
-    if (!free_.empty() && p != parked_.end() && !restore_busy_ && restore_ &&
-        (!concurrent_ || migsInFlight() < mig_max_ || k_.brk == "rau-mig-over-cap")) {
-      const unsigned slot = *free_.begin(), w = *p;
-      if (prov) {
-        provisional_.insert(w);
-        k_.hit("provisional");
+    return p;
+  }
+  bool restoreOne() {
+    bool prov;
+    auto p = restoreCandidate(prov);
+    if (p == parked_.end()) return false;
+    const unsigned slot = *free_.begin(), w = *p;
+    if (prov) {
+      provisional_.insert(w);
+      k_.hit("provisional");
+    }
+    p_base_[w] = retired_[w] = 0;   // OOE counts from the restore
+    free_.erase(free_.begin());
+    parked_.erase(p);
+    // A demoted warp's slot refilled by a parked warp (AR 412 (2)).
+    if (demoted_slot_.erase(slot)) k_.hit("slot_refill_parked");
+    slot_of_[w] = slot;
+    restore_busy_ = true;
+    alloc_q_.push_back({allocMsg(w, slot, 2), -1});   // restore-allocate (A-64)
+    mig_q_.push_back({w, slot, place_of_[w], 1, 0});
+    return true;
+  }
+  void place() {
+    // Both a launch and a restore want a slot: the order decides.
+    bool prov;
+    const bool contest = !waiting_.empty() && restoreCandidate(prov) != parked_.end();
+    if (slot_order_ == "restore") {
+      if (restoreOne() && contest) k_.hit("slot_restore_first");
+      while (launchOne()) {}
+    } else if (slot_order_ == "age") {
+      for (;;) {
+        auto p = restoreCandidate(prov);
+        if (p != parked_.end() && (waiting_.empty() || *p < waiting_.front())) {
+          if (!waiting_.empty()) k_.hit("slot_age_restore");
+          restoreOne();
+        } else if (!launchOne()) {
+          break;
+        }
       }
-      p_base_[w] = retired_[w] = 0;   // OOE counts from the restore
-      free_.erase(free_.begin());
-      parked_.erase(p);
-      // A demoted warp's slot refilled by a parked warp (AR 412 (2)).
-      if (demoted_slot_.erase(slot)) k_.hit("slot_refill_parked");
-      slot_of_[w] = slot;
-      restore_busy_ = true;
-      alloc_q_.push_back({allocMsg(w, slot, 2), -1});   // restore-allocate (A-64)
-      mig_q_.push_back({w, slot, place_of_[w], 1, 0});
+    } else {
+      if (contest && free_.size() == 1) k_.hit("slot_launch_first");
+      while (launchOne()) {}
+      restoreOne();
     }
   }
 
@@ -6665,10 +6704,11 @@ private:
 
 // ---- PCA: the parked contexts ------------------------------------------------------
 
-/// Demotion only (TI-24): PCA takes a warp's rows from RCU and its PC groups
+/// Demotion (TI-24): PCA takes a warp's rows from RCU and its PC groups
 /// from FET, and acks once it holds both. The rows are whole when the
 /// predicate row (mig_row CCV_GPRS) lands, which RCU sends last (TI-24 (4)).
-/// No restore: nothing commands PCA to send a warp back (TI-24 (1), Q-39).
+/// Restore: on RAU's command (direction 1) PCA sends the place's rows back
+/// to RCU and its PCs to FET, and acks once every row is written (A-64).
 class Pca : public Stub {
 public:
   using Stub::Stub;
