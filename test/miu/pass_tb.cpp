@@ -428,6 +428,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   struct Xq { int st = 0; unsigned id = 0, t = 0; uint64_t l = 0; unsigned hold = 0; };
   Xq xq[kNS];
   unsigned pxr = 8;
+  Gen gx(0x5e1);   // the offers' own stream, so the other inputs' stay as they were
   for (unsigned i = 0; i < n; ++i) {
     if (scenario == "medium") { pa = 6; pask = 4; pgr = 50; pw = 1; pown = 30; }
     else if (scenario == "high") { pa = 25; pask = 15; pgr = 70; pw = 3; pown = 60; }
@@ -498,10 +499,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     else if (scenario == "high") pxr = 10;
     for (unsigned k = 0; k < kNS; ++k) {
       Xq &x = xq[k];
-      if (x.st == 0 && g.pct(pxr)) {
+      if (x.st == 0 && gx.pct(pxr)) {
         x.st = 1;
-        x.id = g.below(40) * kNS + k;
-        const Req r = rndReq(g.r);
+        x.id = gx.below(40) * kNS + k;
+        const Req r = rndReq(gx.r);
         x.l = r.va;
         x.t = r.tg;
       } else if (x.st == 3 && x.hold == 0) {
@@ -510,9 +511,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       const bool up = x.st == 1 || (x.st == 2 && x.hold > 0);
       if (x.hold) --x.hold;
       in.xv |= unsigned(up) << k;
-      in.xi[k] = up || x.st == 2 ? x.id : g.below(256);
-      in.xl[k] = up || x.st == 2 ? x.l : rndReq(g.r).va;
-      in.xt[k] = up || x.st == 2 ? x.t : g.below(256);
+      in.xi[k] = up || x.st == 2 ? x.id : gx.below(256);
+      in.xl[k] = up || x.st == 2 ? x.l : rndReq(gx.r).va;
+      in.xt[k] = up || x.st == 2 ? x.t : gx.below(256);
     }
     // A1.
     for (unsigned k = 0; k < kNS; ++k) in.own |= unsigned(g.pct(pown)) << k;

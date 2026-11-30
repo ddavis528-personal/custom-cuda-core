@@ -30,7 +30,8 @@
 // Re-asks (MI-85, MA rev 314): one read in eight is kept (rk) in place of
 // its release, its id pending; each quarter's offer (xv, xi, its row's line
 // and tag) is checked against the model's round-robin pick, picked at
-// random (xg), then launched (xc) or failed (xd at A2, xm at the TLB, and
+// random (xg) once shown (a cycle after its pick, with its row), then
+// launched (xc) or failed (xd at A2, xm at the TLB, and
 // offered again). Controls: lose reads and releases pending ids (rl_pend
 // must fire), starve never picks quarter 0's offer (x_prog must fire), norr
 // models the pick as the lowest pending id, not round robin.
@@ -89,7 +90,7 @@ struct Bench {
   bool pas[kNI] = {};
   // Re-asks: pending ids, and per quarter the offer and the round robin.
   bool pn[kNI] = {};
-  bool xv[kNS] = {}, xf[kNS] = {};
+  bool xv[kNS] = {}, xf[kNS] = {}, xs[kNS] = {};   // loaded, in flight, shown
   unsigned xq[kNS] = {}, rp[kNS] = {};
   uint64_t xl[kNS] = {};
   unsigned xt[kNS] = {};
@@ -114,12 +115,14 @@ struct Bench {
   // above rp, else the lowest, but the one offered.
   void offers(const bool *xc, const bool *xg, const bool *xd, const bool *xm) {
     for (unsigned k = 0; k < kNS; ++k) {
+      const bool ld = !xv[k] || (xf[k] && xc[k]);
       const bool launch = xv[k] && xf[k] && xc[k];
+      const bool xfd = !ld && (xf[k] || xg[k]) && !xd[k] && !xm[k];
+      const bool xsd = xv[k] && !ld && !xfd;
+      xf[k] = xfd;
+      xs[k] = xsd;
+      if (!ld) continue;
       if (launch) rp[k] = xq[k];
-      if (xv[k] && !launch) {
-        xf[k] = (xf[k] || xg[k]) && !xd[k] && !xm[k];
-        continue;
-      }
       int pick = -1, low = -1;
       for (unsigned i = 0; i < kQN; ++i) {
         if (!pn[idOf(k, i)] || (xv[k] && i == xq[k])) continue;
@@ -129,7 +132,6 @@ struct Bench {
       if (pick < 0 || ctl == Ctl::norr) pick = low;
       cov_wrap += pick >= 0 && low == pick && unsigned(pick) <= rp[k] && rp[k] != kQN - 1;
       xv[k] = pick >= 0;
-      xf[k] = false;
       if (pick >= 0) {
         xq[k] = unsigned(pick);
         xl[k] = lin[idOf(k, xq[k])];
@@ -256,7 +258,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     // The offers now, against the model's.
     for (unsigned k = 0; k < kNS; ++k) {
       const bool dv = b.dut->xv_cm06h >> k & 1u;
-      const bool mv = b.xv[k] && !b.xf[k];
+      const bool mv = b.xs[k];
       const unsigned di = b.dut->xi_cm06h >> (k * kIW) & kIM;
       const uint64_t dl = getWide(b.dut->xl_cm06h, k * kAW);
       const unsigned dt = b.dut->xt_cm06h >> (k * kTW) & kTM;
@@ -350,7 +352,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     bool xg[kNS] = {}, xc[kNS] = {}, xd[kNS] = {}, xm[kNS] = {};
     uint32_t xgw = 0, xcw = 0, xdw = 0, xmw = 0;
     for (unsigned k = 0; k < kNS; ++k) {
-      if (b.xv[k] && !b.xf[k] && !(ctl == Ctl::starve && k == 0) && g.below(2)) { xg[k] = true; xgw |= 1u << k; }
+      if (b.xs[k] && !(ctl == Ctl::starve && k == 0) && g.below(2)) { xg[k] = true; xgw |= 1u << k; }
       if (b.xv[k] && b.xf[k]) {
         const unsigned r = g.below(10);
         if (r < 4) { xc[k] = true; xcw |= 1u << k; ++b.cov_launch; }

@@ -306,7 +306,7 @@ module miu_pass #(
   assign of_cm02h  = oldest(mf_cm02h, od_cm02h);
   assign odr_cm02h = oldest(md_cm02h, od_cm02h);
   // Re-asks: the lowest quarter offering, last cycle's masked.
-  logic [NS-1:0] px_q_cm02h;                 // last cycle's re-ask pick, one-hot
+  (* keep *) logic [NS-1:0] px_q_cm02h;      // last cycle's re-ask pick, one-hot
   logic [NS-1:0] mx_cm02h, ox_cm02h, xn_cm02h;
   assign mx_cm02h = xv_cm01h & ~px_q_cm02h;
   always_comb begin
