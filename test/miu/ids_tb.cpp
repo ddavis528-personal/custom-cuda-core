@@ -16,16 +16,16 @@
 // was taken for. The module's assertions (a take holds an id and was led; a
 // read was led; a release follows a read and frees an id held; a drop
 // follows a take) fail the run if they fire. Slice 2: a take also writes
-// whether it is a record's pass and its tag {record, L}, read back with the
-// entry.
+// whether it is a record's pass, its tag {record, L} and its lanes (MI-80),
+// read back with the entry.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle is reset and nothing; medium takes on about a
 // third of the cycles; high nearly every cycle.
 // Controls, each of which must fail: noskip models the next pick taking
 // the lowest free id even when it is the one taken now; relnow models a
 // release free for the pick of the same cycle; nodrop keeps a dropped
-// lookup's id held; notag keeps an id's pass bit and tag from its
-// previous take.
+// lookup's id held; notag keeps an id's pass bit, tag and lanes from its
+// previous take; nomask keeps its lanes alone from it.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_ids.h"
 #include "ccv_params.h"
@@ -54,7 +54,7 @@ static_assert(kNI % kNS == 0 && kNI <= (1u << kIW) && kNS * kIW <= 32 && kNS * k
 // Quarter k's index q as an id, interleaved as miu_ids does.
 constexpr unsigned idOf(unsigned k, unsigned q) { return q * kNS + k; }
 
-enum class Ctl { none, noskip, relnow, nodrop, notag };
+enum class Ctl { none, noskip, relnow, nodrop, notag, nomask };
 
 int g_argc;
 char **g_argv;
@@ -74,6 +74,7 @@ struct Bench {
   unsigned pq[kNS] = {};
   unsigned ent[kNI] = {};
   unsigned tag[kNI] = {};
+  uint32_t msk[kNI] = {};   // a pass's lanes (MI-80): one word a slot, ML 32
   bool pas[kNI] = {};
 
   Bench(const char *vcd_path, Ctl c) : ctl(c) {
@@ -161,6 +162,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
   const unsigned n = rnd ? 60000 : scenario == "idle" ? 3000 : 4000;
   bool rd_prev = false;
   unsigned want_qe[kNR] = {}, want_qt[kNR] = {};
+  uint32_t want_qm[kNR] = {};
   bool want_qp[kNR] = {};
   bool want_qv[kNR] = {};
   unsigned tk_prev = 0;
@@ -192,11 +194,14 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
           const unsigned got = b.dut->qe_cm06h >> (j * kEW) & kEM;
           const bool gp = b.dut->qp_cm06h >> j & 1u;
           const unsigned gt = b.dut->qt_cm06h >> (j * kTW) & kTM;
-          if (got != want_qe[j] || gp != want_qp[j] || gt != want_qt[j]) {
+          const uint32_t gm = b.dut->qm_cm06h[j];
+          if (got != want_qe[j] || gp != want_qp[j] || gt != want_qt[j] || gm != want_qm[j]) {
             ok = false;
             if (b.fails < 20)
-              std::fprintf(stderr, "ids: cycle %llu: read %u entry %u pass %u tag %u, want %u %u %u\n",
-                           (unsigned long long)b.cyc, j, got, gp, gt, want_qe[j], want_qp[j], want_qt[j]);
+              std::fprintf(stderr,
+                           "ids: cycle %llu: read %u entry %u pass %u tag %u lanes %08x, want %u %u %u %08x\n",
+                           (unsigned long long)b.cyc, j, got, gp, gt, gm, want_qe[j], want_qp[j],
+                           want_qt[j], want_qm[j]);
           }
           b.cov_pass += gp;
         }
@@ -215,6 +220,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     // Takes: a lookup in A2 (led last cycle) that is not dropped.
     bool tk[kNS] = {};
     uint32_t tkw = 0, tew = 0, tpw = 0, ttw = 0;
+    uint32_t tmw[kNS] = {};
     unsigned dpn = 0;
     for (unsigned k = 0; k < kNS; ++k)
       if ((lv >> k & 1u) && b.pv[k] && g.below(10) < 9) {
@@ -224,6 +230,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         setBits(tew, k * kEW, kEW, e);
         if (g.below(2)) tpw |= 1u << k;   // a record's pass, else a first pass
         setBits(ttw, k * kTW, kTW, g.below(1u << kTW));
+        tmw[k] = uint32_t(g.below(1u << 16)) << 16 | g.below(1u << 16);
         b.cov_b2b += tk_prev >> k & 1u;
         b.cov_low += b.pq[k] == 0;
         if (g.below(8) == 0) dpn |= 1u << k;   // A2 drops it
@@ -266,6 +273,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       want_qe[j] = b.ent[id];
       want_qp[j] = b.pas[id];
       want_qt[j] = b.tag[id];
+      want_qm[j] = b.msk[id];
       rdid[j] = id;
       ++b.cov_read[id % kNS];
       rd = true;
@@ -278,6 +286,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     b.dut->te_cm06h = tew;
     b.dut->tp_cm06h = tpw;
     b.dut->tt_cm06h = ttw;
+    for (unsigned k = 0; k < kNS; ++k) b.dut->tm_cm06h[k] = tmw[k];
     b.dut->rl_cm06h = rlw;
     b.dut->qv_cm05h = qvw;
     b.dut->qid_cm05h = qidw;
@@ -297,6 +306,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         taken.push_back(id);
         dpid[k] = id;
         b.ent[id] = tew >> (k * kEW) & kEM;
+        if (ctl != Ctl::notag && ctl != Ctl::nomask) b.msk[id] = tmw[k];
         if (ctl != Ctl::notag) {
           b.pas[id] = tpw >> k & 1u;
           b.tag[id] = ttw >> (k * kTW) & kTM;
@@ -332,6 +342,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
                    : ctl == Ctl::relnow ? " control relnow:"
                    : ctl == Ctl::nodrop ? " control nodrop:"
                    : ctl == Ctl::notag  ? " control notag:"
+                   : ctl == Ctl::nomask ? " control nomask:"
                                         : ":";
   std::printf("ids%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -353,6 +364,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "relnow")) ctl = Ctl::relnow;
       else if (!std::strcmp(argv[i + 1], "nodrop")) ctl = Ctl::nodrop;
       else if (!std::strcmp(argv[i + 1], "notag")) ctl = Ctl::notag;
+      else if (!std::strcmp(argv[i + 1], "nomask")) ctl = Ctl::nomask;
       else {
         std::fprintf(stderr, "ids: unknown control %s\n", argv[i + 1]);
         return 2;

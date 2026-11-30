@@ -32,8 +32,11 @@
 // with its tag {record, L} (tt[k], miu_pass's candidate tag; MA rev 242,
 // the slice's "At the grant"). A first pass writes tp 0 and its slot's
 // leader in L's field: its record, if a missed line takes one at R1, is
-// found from its entry. At R2 a response's req_id (qid, miu_rcap's capture)
-// reads its row into flops (qe, qp, qt), and this module holds the id. A
+// found from its entry. A pass also writes its lanes (tm[k], the lanes its
+// line answers, from miu_rec's compares at the pick; MA rev 308 on MI-80),
+// which a response that reads its id steers by. At R2 a response's req_id
+// (qid, miu_rcap's capture) reads its row into flops (qe, qp, qt, qm), and
+// this module holds the id. A
 // cycle on, rl frees
 // the held id, unless the response was a recovered UE's first answer, whose
 // id stays live for the second (AR 370; the releaser decides, once the
@@ -70,11 +73,12 @@ module miu_ids #(
   parameter  int NR = ccv_params_pkg::CCV_MIU_PIPES,                 // releases and reads a cycle, 4
   parameter  int NI = ccv_params_pkg::CCV_MIU_DCU_IDS,               // ids, 160
   parameter  int TW = 8,                                             // a pass's tag {record, L} (slice 2)
+  parameter  int ML = ccv_params_pkg::CCV_WARP_LANES,                    // a pass's lane mask (MI-80), 32
   localparam int QN = NI / NS,                                       // ids a quarter, 40
   localparam int QW = $clog2(QN),
   localparam int NSW = $clog2(NS),
   localparam int EW = $clog2(NE),
-  localparam int RW = EW + 1 + TW                                    // a row: {tag, pass, entry}
+  localparam int RW = EW + 1 + TW + ML                               // a row: {mask, tag, pass, entry}
 ) (
   input  logic             miu_core_clk,
   input  logic             rst_n,
@@ -87,6 +91,9 @@ module miu_ids #(
   // ...whether it is a record's pass, and its tag {record, L} (slice 2).
   input  logic [NS-1:0]    tp_cm06h,
   input  logic [NS*TW-1:0] tt_cm06h,
+  // ...and a pass's lanes, the ones its line answers (miu_rec's compares at
+  // the pick; MA rev 308 on MI-80): an id-read response steers by them.
+  input  logic [NS*ML-1:0] tm_cm06h,
   // A2's drop (miu_a2's flops, a cycle on): slot k's lookup that took an id
   // last cycle was dropped; the id is free two cycles on.
   input  logic [NS-1:0]    dp_cm06h,
@@ -102,6 +109,7 @@ module miu_ids #(
   output logic [NR*EW-1:0] qe_cm06h,
   output logic [NR-1:0]    qp_cm06h,      // ...whether it is a record's pass
   output logic [NR*TW-1:0] qt_cm06h,      // ...and its tag {record, L}
+  output logic [NR*ML-1:0] qm_cm06h,      // ...and its lanes
   // Releases, a cycle after the read: rl[j] frees the id read last cycle on
   // read port j, free from the next cycle.
   input  logic [NR-1:0]    rl_cm06h
@@ -267,8 +275,8 @@ module miu_ids #(
   assign pv_cm06h = pvo_q_cm06h;
 
   // ---- The id-to-entry table ---------------------------------------------
-  // Row q of quarter k is id q*NS + k's, RW bits: {tag, pass, entry}. One
-  // clock gate a quarter (40 rows, 600 flops at RW 15), open when the quarter had
+  // Row q of quarter k is id q*NS + k's, RW bits: {mask, tag, pass, entry}.
+  // One clock gate a quarter (40 rows, 1,880 flops at RW 47), open when the quarter had
   // a lookup in A1 and holds a preselected id. Its preselected row is
   // written with the lookup's entry whether or not the lookup takes the id:
   // that row's id is free, so its row is read only after a take, which
@@ -279,7 +287,8 @@ module miu_ids #(
   logic [NI*RW-1:0] tb_q_cm06h;       // a row an id: quarter k's are q*NS + k
   for (genvar k = 0; k < NS; k = k + 1) begin : g_tq
     wire tb_en_cm06h = lv_q_cm06h[k] && pv_q_cm06h[k];
-    wire [RW-1:0] tw_cm06h = {tt_cm06h[k*TW +: TW], tp_cm06h[k], te_cm06h[k*EW +: EW]};
+    wire [RW-1:0] tw_cm06h = {tm_cm06h[k*ML +: ML], tt_cm06h[k*TW +: TW], tp_cm06h[k],
+                              te_cm06h[k*EW +: EW]};
     logic [QN*RW-1:0] tb_d_cm06h;
     always_comb
       for (int r = 0; r < QN; r++) begin
@@ -318,6 +327,7 @@ module miu_ids #(
       qe_cm06h[j*EW +: EW] = qe_q_cm06h[j*RW +: EW];
       qp_cm06h[j]          = qe_q_cm06h[j*RW + EW];
       qt_cm06h[j*TW +: TW] = qe_q_cm06h[j*RW + EW + 1 +: TW];
+      qm_cm06h[j*ML +: ML] = qe_q_cm06h[j*RW + EW + 1 + TW +: ML];
     end
 
   // ---- Checks --------------------------------------------------------------
