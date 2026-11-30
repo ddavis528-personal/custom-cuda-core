@@ -576,7 +576,7 @@ module ccv_rau_w #(
   end
   // ccv_cru_rau_cfg, destination end, no-flop (params/links.json no_flop)
   if (RPT_CRU_RAU_CFG > 0) begin : g_rpt_cru_rau_cfg
-    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_CFG), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(34)) u_rpt_cru_rau_cfg (
+    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_CFG), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(42)) u_rpt_cru_rau_cfg (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({cru_rau_cfg_valid}), .src_payload({cru_rau_cfg_payload}),
       .src_wake(cru_rau_cfg_wake), .src_credit({cru_rau_cfg_credit}), .src_stall({cru_rau_cfg_stall}),
@@ -620,7 +620,7 @@ module ccv_rau_w #(
   end
   // ccv_rau_cru_grid_evt, source end, no-flop (params/links.json no_flop)
   if (RPT_RAU_CRU_GRID_EVT > 0) begin : g_rpt_rau_cru_grid_evt
-    ccv_common_rpt #(.STAGES(RPT_RAU_CRU_GRID_EVT), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(12)) u_rpt_rau_cru_grid_evt (
+    ccv_common_rpt #(.STAGES(RPT_RAU_CRU_GRID_EVT), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(13)) u_rpt_rau_cru_grid_evt (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_rau_cru_grid_evt_valid}), .src_payload({b_rau_cru_grid_evt_payload}),
       .src_wake(b_rau_cru_grid_evt_wake), .src_credit({b_rau_cru_grid_evt_credit}), .src_stall({b_rau_cru_grid_evt_stall}),

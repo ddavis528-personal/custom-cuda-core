@@ -1627,6 +1627,15 @@
       "doc": "How far a store's drain bit (ccv_miu_rau_drain) may trail and still be current at RAU when the CTA's exit lands (MA-56): from the store's arrival at MIU, its completion's crossing back to OOE plus the exit's crossing to RAU, less the bit's flop at MIU and its crossing to RAU, each with its repeater stages. The exit cannot retire before the store completes, so the path through OOE is the exit's shortest. If a repeater stage breaks it, AR rules (as AR 472 (2) for SYU)."
     },
     {
+      "name": "CCV_RAU_KILL_LIMIT",
+      "value": 16384,
+      "status": "provisional",
+      "source": "WA-18 (3), AR 469 (18)",
+      "decided_at": "RAU per-block session, from the receivers' kill bounds",
+      "require": "CCV_RAU_KILL_LIMIT < 2 ** 16",
+      "doc": "The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so the slowest receiver sets it: 2 x (the largest receiver bound + 2 x CCV_LAT_HOP), doubled since a false escalation costs a machine check. OOE's kill-to-ack (OA 586) already passes 4,096 (an atomic pass is about 2 x CCV_MEM_LAT_MAX, near CCV_P_TIMEOUT_MEM), so 16,384 for now; it becomes a derive with a require against each receiver's bound once OA, MA and WA (PCA) publish theirs as params. RCU's is CCV_LAT_RCU_KILL_DRAIN; FET, DEC, SPM and SYU take a few cycles each."
+    },
+    {
       "name": "CCV_P_GRID_ENTRIES",
       "value": 8,
       "status": "provisional",

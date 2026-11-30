@@ -1570,9 +1570,10 @@
         "progress_threshold",
         "launch_enable",
         "kill_req",
-        "kill_grid"
+        "kill_grid",
+        "asid"
       ],
-      "doc": "Host-programmed policy (demotion threshold, progress threshold, launch enable) and the host's kill request with a grid selector. Every kill source -- a fault from OOE, a request from the host, CRU's machine check (AR 370) -- lands at RAU, the single issuer. kill_grid all ones selects every grid: CRU sends that on a machine check (ccv_dcu_cru_err's ue). Otherwise kill_grid is a grid's host tag (CCV_L_W_GRID_SEL; WA-1), matched against RAU's grid entries; a tag that matches none kills nothing, so a host tag is never all ones.",
+      "doc": "Host-programmed policy (demotion threshold, progress threshold, launch enable) and the host's kill request with a grid selector. Every kill source -- a fault from OOE, a request from the host, CRU's machine check (AR 370) -- lands at RAU, the single issuer. kill_grid all ones selects every grid: CRU sends that on a machine check (ccv_dcu_cru_err's ue). Otherwise kill_grid is a grid's host tag (CCV_L_W_GRID_SEL; WA-1), matched against RAU's grid entries; a tag that matches none kills nothing, so a host tag is never all ones. ASID (WA-18 (2), AR 475): the core's current ASID (CCV_W_ASID), which RAU compares with each descriptor's at intake (grid_cause 4). CRU sets it in the same CSR write as the page-table base, a write that waits until every grid entry is free, so it changes only while no grid is live or staged and RAU holds nothing for it; its reset is the CSR's cold reset.",
       "id_classes": [
         "none"
       ]
@@ -1604,7 +1605,7 @@
         "grid_tag",
         "grid_cause"
       ],
-      "doc": "A grid's events, by its host tag (WA-7 (2), AR 468). grid_evt 0, accepted: the staged descriptor holds a table entry, and CRU may send the next; 1, done: the grid's last CTA exited, its entry free, which the host polls for completion; 2, launch error: a CTA of the grid can never fit, and RAU dropped the grid at intake, before accepted, so the error is the grid's only event and it never holds an entry (WA-9 (1), AR 469), an event of the machine-error system at CRU (AR 370). grid_cause names the error (0, T zero or over 1,024; 1, scratchpad over CCV_SPM_BYTES; 2, barriers over 16 per CTA; 3, its host tag is already live, RAU checking tags, never CRU, AR 469 (8)); 3, killed (WA-9 (3), AR 469, WA-17 (4)): the grid's entry is free after a kill, grid_cause 0 for the host's kill (kill_grid naming its tag, the staged grid's included), 1 for a fault kill, which sends one killed per live entry and one for a staged grid, and 2 for a kill RAU's watchdog escalated to a machine check (AR 469 (18)), on which CRU latches MACHINE_CHECK as on ccv_dcu_cru_err's ue and writes F-MACHINE into every live context's record. grid_cause is zero for accepted and done. CRU's free-entry count falls on accepted and rises on done and on killed; an error takes no entry, so it moves nothing. A grid of zero CTAs is legal: accepted, then done, never an error (AR 476).",
+      "doc": "A grid's events, by its host tag (WA-7 (2), AR 468). grid_evt 0, accepted: the staged descriptor holds a table entry, and CRU may send the next; 1, done: the grid's last CTA exited, its entry free, which the host polls for completion; 2, launch error: a CTA of the grid can never fit, and RAU dropped the grid at intake, before accepted, so the error is the grid's only event and it never holds an entry (WA-9 (1), AR 469), an event of the machine-error system at CRU (AR 370). grid_cause names the error (0, T zero or over 1,024; 1, scratchpad over CCV_SPM_BYTES; 2, barriers over 16 per CTA; 3, its host tag is already live, RAU checking tags, never CRU, AR 469 (8); 4, its asid is not the core's current one, ccv_cru_rau_cfg's asid, WA-18 (1), AR 475; an error takes no entry, whatever its cause); 3, killed (WA-9 (3), AR 469, WA-17 (4)): the grid's entry is free after a kill, grid_cause 0 for the host's kill (kill_grid naming its tag, the staged grid's included), 1 for a fault kill, which sends one killed per live entry and one for a staged grid, and 2 for a kill RAU's watchdog escalated to a machine check (AR 469 (18)), on which CRU latches MACHINE_CHECK as on ccv_dcu_cru_err's ue and writes F-MACHINE into every live context's record. grid_cause is zero for accepted and done. CRU's free-entry count falls on accepted and rises on done and on killed; an error takes no entry, so it moves nothing. A grid of zero CTAs is legal: accepted, then done, never an error (AR 476).",
       "id_classes": [
         "none"
       ]
@@ -1974,7 +1975,7 @@
     "grid_beat_data": "64",
     "grid_evt": "2",
     "grid_tag": "CCV_L_W_GRID_SEL",
-    "grid_cause": "2",
+    "grid_cause": "3",
     "drained_slots": "CCV_P_MAX_CTA",
     "inval_req": "1",
     "inval_done": "1",
