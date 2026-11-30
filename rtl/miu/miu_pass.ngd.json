@@ -30,6 +30,12 @@
       "by": "MA",
       "date": "2026-11-28",
       "why": "Straight from a flop: miu_lead's slice-2 used flop. The pick over 40 entries in three classes (about 19.5), the credit gate (15.5) and the allocation decode (13.1) take the rest of the 25 (MI-55, MA rev 235)."
+    },
+    "rm_cm01h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-11-29",
+      "why": "Straight from a flop: miu_rec's rm, from next cycle's stages. It masks the entry picked last cycle only when no further request stands (MI-67, MA rev 273)."
     }
   }
 }
