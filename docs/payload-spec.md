@@ -613,7 +613,7 @@ ooe → fet · rate 1 · instruction
 
 ### `ccv_spm_miu_rsp`
 
-Scratchpad read data plus how many extra cycles conflicts cost, which the timing model needs.
+Scratchpad read data plus how many extra cycles conflicts cost, which the timing model needs. A write's answer comes only once the write is in the bank (MA-58), which ccv_miu_rau_drain's count waits for.
 
 spm → miu · rate 4 · memory
 
@@ -876,7 +876,7 @@ ooe → cru · rate 1 · control
 
 ### `ccv_miu_rau_drain`
 
-A LEVEL, not a message stream (WA-16 (2), AR 475, MA-56): bit s set means no store of CTA slot s remains unwritten in DCU. MIU counts a store per CTA slot (the memop's cta_slot) from its arrival at MIU, not from commit, and the count falls when DCU answers the store's write (stores are not posted, MA-38) or a discard or a kill squashes it; the bit is the count equal to zero, from a flop at MIU's output, driven every cycle. RAU reads a slot's bit only after its CTA's last exit and before its spm_zero and its grid's done. CCV_LAT_DRAIN_SLACK holds the bit current at that exit: a store's arrival at MIU is ahead of its completion, so the bit's flop and crossing to RAU must be no longer than the completion's crossing back to OOE plus the exit's to RAU.
+A LEVEL, not a message stream (WA-16 (2), AR 475, MA-56): bit s set means no store of CTA slot s remains unwritten, in DCU or in SPM. MIU counts a store per CTA slot (the memop's cta_slot) from its arrival at MIU, not from commit, SPM write passes included (MA-58), and the count falls when DCU or SPM answers the write (stores are not posted, MA-38; SPM answers once the write is in the bank) or a discard or a kill squashes it; the bit is the count equal to zero, from a flop at MIU's output, driven every cycle. RAU reads a slot's bit only after its CTA's last exit and before its spm_zero and its grid's done. CCV_LAT_DRAIN_SLACK holds the bit current at that exit: a store's arrival at MIU is ahead of its completion, so the bit's flop and crossing to RAU must be no longer than the completion's crossing back to OOE plus the exit's to RAU.
 
 miu → rau · rate 1 · control
 
