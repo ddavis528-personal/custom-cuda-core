@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA rev 137): PHYS 256, 8-bit names, N-b off, about 7.7 B/cycle, about +187-209k flops; sizes being fixed (OA, RA, MA) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +187-209k flops; sizes being fixed (OA, RA, MA) |
 
 ## Entries
 
@@ -2021,3 +2021,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   target. Open: OA fixes the OOE sizes (RS_RCU 80, RS_MIU 80, ROB 64 or
   96) and OI measures them; RA the RF and its read-out at P256; MA the
   records (80 or fewer) and option B's credit rows; TI applies them.
+- **Amended (DA rev 138, 2026-11-30):** PHYS 255, not 256. One index past
+  the pool is reserved for the zero register, so the name width is
+  clog2(PHYS + 1) and 256 needs 9 bits (RA 176); 255 keeps 8. RA 176:
+  the RF is 32 KiB with its read-out about 10.9 NGD, within RA's budgets.
+  Daniel chose "255 registers (Recommended)". OA confirms the free lists
+  take a pool that is not a power of two.
