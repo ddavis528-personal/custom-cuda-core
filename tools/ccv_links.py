@@ -390,6 +390,87 @@ def credit_on_receipt(block_types, ends, links_path=None, root=ROOT):
     return out
 
 
+FORMS = ("COMB", "REG", "REG_LATE")
+
+
+def credit_form(block_types, ends, links_path=None, root=ROOT):
+    """Each credited channel's sending form (params/links.json
+    "credit_form"; AR 428, RA-160/162, TI-597): channel (without ccv_) ->
+    (form, late), where form is "COMB", "REG" or "REG_LATE", the end's
+    entry's, else "REG_LATE" (AR's default), and late is 1 where the form
+    adds its credit to the channel's depth: REG_LATE at the sending end of a
+    credited channel (not fixed_latency) whose block's top is RTL. A DPI
+    block's sending end is the skeleton's Sender (sim/skel/channel.h), the
+    REG form at its own register, so its depth stays 4 + 2(N + bnd_rx)
+    until its RTL top replaces it; a fixed-latency channel's sender never
+    waits on a credit. The generator, the checkers' DEPTH and the
+    skeleton's depth all read this one entry.
+
+    An entry is {"end": "<channel>@<block type>", "form": ..., "why": ...}.
+    Refused: an end that is not the channel's source, a form not in FORMS,
+    a fixed-latency channel, an end listed twice, and REG at a flopped
+    sending end (not no_flop): there the counter's register sits behind the
+    wrapper's boundary flop, two in series, and full rate needs
+    4 + 2N + 1, which REG does not add (tools/check-formal.sh, credit ends
+    reg: proved at 4 + 2N + 1, refuted at 4 + 2N); declare REG_LATE or
+    COMB there."""
+    p = links_path or path()
+    with open(p) as f:
+        d = json.load(f)
+    with open(os.path.join(root, "schema", "interfaces.json")) as f:
+        sch = {c["name"][4:]: c for c in json.load(f)["channels"]}
+    _, sd = schema_ends(root)
+    nf = no_flop(block_types, ends, links_path, root)
+    rtl = rtl_tops(root)
+    errs, decl = [], {}
+    for no, e in enumerate(d.get("credit_form", []), 1):
+        where = "credit_form[%d]" % no
+        if not isinstance(e, dict):
+            errs.append("%s: an entry is {\"end\": \"<channel>@<block>\", \"form\": ..., "
+                        "\"why\": ...}" % where)
+            continue
+        unknown = set(e) - {"end", "form", "why"}
+        if unknown:
+            errs.append("%s: unknown key(s) %s" % (where, ", ".join(sorted(unknown))))
+        if not e.get("why"):
+            errs.append("%s: says no why" % where)
+        ch, _, b = str(e.get("end", "")).partition("@")
+        where = "%s (%s)" % (where, e.get("end"))
+        if ch not in sd or not b:
+            errs.append("%s: an end is '<channel>@<block type>', channel without ccv_" % where)
+            continue
+        if sd[ch][0] != b:
+            errs.append("%s: %s is not %s's source (%s is): a form is a sending end's"
+                        % (where, b, ch, sd[ch][0]))
+            continue
+        form = e.get("form")
+        if form not in FORMS:
+            errs.append("%s: form %r is not one of %s" % (where, form, ", ".join(FORMS)))
+            continue
+        if sch[ch].get("slot_attrs", {}).get("fixed_latency"):
+            errs.append("%s: ccv_%s is fixed_latency: its sender never waits on a credit"
+                        % (where, ch))
+            continue
+        if form == "REG" and (b, ch) not in nf:
+            errs.append("%s: REG at a flopped sending end needs 4 + 2N + 1 (the counter "
+                        "behind the boundary flop; tools/check-formal.sh), which REG does "
+                        "not add: declare REG_LATE or COMB" % where)
+            continue
+        if ch in decl:
+            errs.append("%s: listed twice" % where)
+        decl[ch] = form
+    if errs:
+        raise SystemExit("%s: %d problem(s)\n  %s"
+                         % (os.path.relpath(p, ROOT), len(errs), "\n  ".join(errs)))
+    out = {}
+    for ch, (src, _) in sd.items():
+        form = decl.get(ch, "REG_LATE")
+        credited = not sch[ch].get("slot_attrs", {}).get("fixed_latency")
+        late = int(form == "REG_LATE" and credited and src in rtl)
+        out[ch] = (form, late)
+    return out
+
+
 def schema_ends(root=ROOT):
     """Block type -> the channels (without ccv_) it has an end of, and
     channel -> (src type, dst type), from schema/interfaces.json."""

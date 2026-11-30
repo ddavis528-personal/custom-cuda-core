@@ -385,7 +385,7 @@
       "value": 32,
       "status": "arch",
       "source": "grill-me 2026-09-23",
-      "doc": "Scratchpad banks, 32 x 32 bits. Bank conflicts are a first-order GEMM effect, which is why the scratchpad is a design block rather than testbench."
+      "doc": "Scratchpad banks, 32 x 32 bits. Bank conflicts are a first-order GEMM effect, which is why the scratchpad is a design block rather than testbench. Each bank is one ccv_common_rf_1r1w of 1024 x 32 (4 KiB; AR 371, DA rev 124): full rate, a read and a write a cycle, no SECDED (CCV_LAT_SPM_BASE stays 2) and no byte enables. A sub-word write (a byte, a halfword, or a lane mask that splits a word) reads the word on the read port and writes the merge on the write port the next cycle, so it takes that bank's read slot, which the resolver gives no read pass that cycle (a bank conflict, in conflict_serialization); a whole-word write goes straight through. Fallback if the 1024-word read launch is too deep: 2 x 512-word RFs a bank."
     },
     {
       "name": "CCV_BARRIER_ENTRIES",
@@ -411,12 +411,12 @@
     },
     {
       "name": "CCV_DEMOTION_THRESHOLD_MLC",
-      "value": 50,
+      "value": 75,
       "status": "tunable",
       "require": "CCV_DEMOTION_THRESHOLD_MLC > CCV_LAT_MLC_HIT_MAX",
       "decided_at": "RAU per-block session (register OA-8)",
-      "source": "AR's response TI-21 (rev 123), from OI's corrected evict sweep (rev 158); first build OI-6",
-      "doc": "Threshold of the MLC-miss demotion trigger, the primary one: how long an MLC miss may hold the ROB head before the warp demotes. A CSR, one per trigger (Q18). 50 (AR's rev 123, which voids rev 118's 100): OI's corrected 48-seed sweep under evict with the replay drain gives 0.588 of swap-off at 50 against 0.603 at 100. Formal sets all three small. Replaces the OOE model's demote_mlc_miss knob."
+      "source": "AR's response TI-21 (rev 123), from OI's corrected evict sweep (rev 158); first build OI-6; OA 519 re OI-239 (OA-504 post-fix sweep)",
+      "doc": "Threshold of the MLC-miss demotion trigger, the primary one: how long an MLC miss may hold the ROB head before the warp demotes. A CSR, one per trigger (Q18). 75 (OA 519, which voids AR rev 123's 50): on 0dcdeab6+669cfdde with DCU p1, seeds 1-3, the model MIU gives S1 -1.82%, gtr4 -3.04%, gtw32 -2.33% and vadd6 +0.73% against 50. The stub's gtw32 +1.3% is accepted while the stub is the default, and the ruling reopens if the model MIU fails M0. Formal sets all three small. Replaces the OOE model's demote_mlc_miss knob."
     },
     {
       "name": "CCV_LAT_MLC_PIPE",
@@ -657,6 +657,22 @@
       "source": "Daniel, 2026-11-17 (array size limits per macro instance, a waiver outside them)",
       "require": "CCV_MACRO_SRAM_MAX_BYTES > CCV_MACRO_SRAM_MIN_BYTES",
       "doc": "The largest 1RW SRAM one instance may be, in bytes (32 KiB), the bound itself allowed. tools/check-ngd.py, MACRO-1; outside the range an instance needs a waiver with its justification (rtl/macro-waivers.json). docs/rtl-coding-style.md, \"Hard macros\"."
+    },
+    {
+      "name": "CCV_MACRO_BIST_GROUP_MAX_BYTES",
+      "value": 32768,
+      "status": "target",
+      "source": "Daniel, 2026-11-17 (DA rulings TI-474 to TI-476: BIST broadcast groups of up to 32 KiB logical, groups run in parallel)",
+      "require": "CCV_MACRO_BIST_GROUP_MAX_BYTES >= CCV_MACRO_SRAM_MAX_BYTES",
+      "doc": "The most data one BIST broadcast group may hold, in bytes (32 KiB), the bound itself allowed: the hard-macro instances of a block that share one BIST broadcast connection (BIST_GROUP, the same number above 0), counted on their data bits before ECC, the spare row and the spare column (a 512 x 512 SRAM with (72,64) is 32 KiB). Groups run in parallel. tools/check-ngd.py, MACRO-3. docs/rtl-coding-style.md, \"Array test and repair\"."
+    },
+    {
+      "name": "CCV_MACRO_COL_REPAIR_BYTES",
+      "value": 8192,
+      "status": "target",
+      "source": "Daniel, 2026-11-17 (DA rulings TI-474 to TI-476: column repair for arrays over 8 KiB)",
+      "require": "CCV_MACRO_COL_REPAIR_BYTES >= CCV_MACRO_RF_MAX_BYTES",
+      "doc": "An array macro instance holding more data than this, in bytes, has a spare column and its repair mux besides its spare row (ccv_common_sram_1rw's COL_REPAIR, its data bits before ECC: DATA_W x D / 8). No register file is over it (CCV_MACRO_RF_MAX_BYTES), so none has one. docs/rtl-coding-style.md, \"Array test and repair\"."
     },
     {
       "name": "CCV_MACRO_SRAM_MAX_DATA_W",

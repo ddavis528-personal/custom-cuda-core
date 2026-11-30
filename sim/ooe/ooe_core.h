@@ -743,6 +743,25 @@ struct Config {
   /// before (ooe_rob_w's hrf), keeping it off the retire window's cones; 1
   /// at the window's port 0; 0 on any port.
   unsigned fault_head_only = 2;
+  /// OA 520 (OI-241 (A)): the cru_fault sender is one first-fault register,
+  /// not a record per slot. It takes a fault while empty (the lowest slot
+  /// when several retire in a cycle) and empties on its send (faultSent);
+  /// a fault taken while it is full is not reported to CRU, whose record
+  /// keeps a context's first fault anyway, and fault_taken to RAU is sent
+  /// as before. No exited is raised while it is full. 0: every fault
+  /// is reported, as before.
+  unsigned fault_one_reg = 1;
+  /// OA 520's control (cru-fault-stale): exited is raised while the
+  /// first-fault register is full.
+  bool inject_fault_stale_exit = false;
+  /// MA-40 (OA 521, AR 436): an atomic's write (A3) issues credit-free
+  /// into the MIU entry its pass's A1 keeps, which holds A1's credit until
+  /// A3 completes: select grants a memop on req & (credit | a3), and A3
+  /// spends nothing. Off until TI's credit-exempt send lands (TI-619).
+  bool a3_credit_free = false;
+  /// Its control (a3-credit-hang): A3 waits on a credit again, so lock-line
+  /// spinners filling MIU's queue behind A1's hold hang it.
+  bool inject_a3_credit = false;
   /// AR-24 (c)'s control: a commit_width sibling commits nothing, so its
   /// register keeps its old width (the model before this).
   bool inject_sibling_uncommitted = false;
@@ -1481,6 +1500,9 @@ public:
   void memopCredits(const std::array<unsigned, 4> &c) { mcred_ = c; mcred_set_ = true; }
   void barRelease(uint32_t warp_mask);
   void kill(uint32_t warp_mask, unsigned epoch);
+  /// OA 520: the block sent the first-fault register's record to CRU.
+  void faultSent() { fault_reg_ = false; }
+  bool faultHeld() const { return fault_reg_; }
 
   /// One clock.
   void cycle(uint64_t now);
@@ -1609,6 +1631,8 @@ private:
     uint64_t atom_pass_at = 0;         ///< this pass's A1 issue (hold cycles)
     uint64_t atom_ready_at = 0;        ///< A1 first issuable but not at the head (head wait)
     bool atom_waiting = false;
+    bool a1_held = false;              ///< MA-40: this pass's A1 is out, its MIU entry kept for A3
+    bool a3_out = false;               ///< MA-40: this pass's A3 is out, not yet complete
   };
 
   struct RsEntry {
@@ -1841,6 +1865,7 @@ private:
   void namePressureStats();
 
   Config cfg_;
+  bool fault_reg_ = false;   ///< OA 520: the first-fault register is full
   uint64_t now_ = 0;
   std::vector<Slot> slot_;
   std::array<int, kWarpIds> slot_of_;
@@ -2485,6 +2510,12 @@ public:
   unsigned walkEpoch(unsigned s) const { return s < slot_.size() ? slot_[s].walk_epoch : 0; }
 private:
   RxLog rxlog_;
+  /// keep_row_settled (OA 513 (3); ooe_decrx's assertion of u_keep's
+  /// table): the warps whose slot this cycle's control allocated or
+  /// released, and last cycle's. A uop that arrives the cycle after its
+  /// warp's slot was written would have u_keep read the row that write
+  /// lands in.
+  std::vector<unsigned> keep_now_, keep_prev_;
   SlotLog slotlog_;
 public:
   /// The first RCU-class entry index past the last; MIU entries follow.
@@ -2621,6 +2652,8 @@ private:
   void memopCreditsLeft();
   void memopCreditsNext();
   unsigned memopCredited(unsigned pipes) const;
+  /// MA-40: entry e is an A3 that issues credit-free.
+  bool a3Free(unsigned e) const { return cfg_.a3_credit_free && !cfg_.inject_a3_credit && rs_[e].atom == 3; }
 };
 
 } // namespace ooe

@@ -112,8 +112,11 @@ module ooe_decrx #(
   // Each slot's table: whether it holds a warp, the warp, its epoch and
   // the two after it.
   logic [S-1:0]    sv_cq02h;
-  logic [S*LW-1:0] swi_cq02h;
-  logic [S*EP-1:0] sei_cq02h, sni_cq02h, s2i_cq02h;
+  // swi, sni and wq are kept: each has an output copy (swo, sno, woo) of
+  // the same next value and enable, which synthesis would merge into it.
+  (* keep *) logic [S*LW-1:0] swi_cq02h;
+  (* keep *) logic [S*EP-1:0] sni_cq02h;
+  logic [S*EP-1:0] sei_cq02h, s2i_cq02h;
 
   // Each slot's epoch after this cycle's advances (0, 1 or 2 of them), and
   // the two after that, chosen from the flops' own increments so that no
@@ -223,7 +226,8 @@ module ooe_decrx #(
   // epoch its stragglers carry, the slot's before the notice: its epoch if
   // the notice advances it alone, the one after if a redirect advances it
   // too. An AND-OR on D, in the tables' gate.
-  logic [S-1:0]    wq_cq02h, wq_nx_cq01h;
+  (* keep *) logic [S-1:0] wq_cq02h;
+  logic [S-1:0]    wq_nx_cq01h;
   logic [S*EP-1:0] wep_cq02h, wep_nx_cq01h;
   always_comb
     for (int s = 0; s < S; s++) begin
@@ -308,6 +312,50 @@ module ooe_decrx #(
   `CCV_ASSERT(al_free_slot, al_busy_cq02h == '0)
   `CCV_ASSERT(al_new_warp, al_dup_cq02h == '0 && al_two_cq01h == '0)
   `CCV_ASSERT(al_not_advanced, (al_v_cq01h & (adv_cq01h | adn_cq01h)) == '0)
+  // keep_row_settled (OA 509 (3c), u_keep's table): u_keep reads a slot's
+  // row (sv, sw, se, sn, s2, wq, wep) as the flops hold it, and a release
+  // or an allocation writes the row at this edge, for the next cycle; an
+  // advance it bypasses (adv, adn). So no uop of a warp released or
+  // allocated in this cycle arrives in it: the read never meets the write.
+  logic [E-1:0] chk_rdwr_cq02h;
+  always_comb
+    for (int k = 0; k < E; k++) begin
+      chk_rdwr_cq02h[k] = 1'b0;
+      for (int s = 0; s < S; s++)
+        if (arv_v_cq01h[k] &&
+            ((rel_cq01h[s] && sv_cq02h[s] && arv_warp_cq01h[k * LW +: LW] == swi_cq02h[s * LW +: LW]) ||
+             (al_v_cq01h[s] && arv_warp_cq01h[k * LW +: LW] == al_warp_cq01h[s * LW +: LW])))
+          chk_rdwr_cq02h[k] = 1'b1;
+    end
+  `CCV_ASSERT(keep_row_settled, chk_rdwr_cq02h == '0)
+  // keep_ep_settled (OA 515 (1), u_keep's tables on se, sn, s2, wq and
+  // wep): the same claim for the row's five epoch fields, which a release
+  // or an allocation writes with it. No arrival of the slot's warp meets a
+  // change of any of them at that write (an advance's change u_keep
+  // bypasses, so only the release's and the allocation's count).
+  logic [S-1:0] ep_wr_cq02h;
+  logic [E-1:0] chk_epwr_cq02h;
+  always_comb begin
+    for (int s = 0; s < S; s++)
+      ep_wr_cq02h[s] = (rel_cq01h[s] | al_v_cq01h[s]) &&
+                       (se_nx_cq01h[s * EP +: EP] != sei_cq02h[s * EP +: EP] ||
+                        sn_nx_cq01h[s * EP +: EP] != sni_cq02h[s * EP +: EP] ||
+                        s2_nx_cq01h[s * EP +: EP] != s2i_cq02h[s * EP +: EP] ||
+                        // wq clears at the write unless a walk opens, and
+                        // wep takes the walk's epoch only then
+                        wq_cq02h[s] != wo_cq01h[s] ||
+                        (wo_cq01h[s] && wep_cq02h[s * EP +: EP] !=
+                         (adv_cq01h[s] ? sni_cq02h[s * EP +: EP] : sei_cq02h[s * EP +: EP])));
+    for (int k = 0; k < E; k++) begin
+      chk_epwr_cq02h[k] = 1'b0;
+      for (int s = 0; s < S; s++)
+        if (arv_v_cq01h[k] && ep_wr_cq02h[s] &&
+            ((sv_cq02h[s] && arv_warp_cq01h[k * LW +: LW] == swi_cq02h[s * LW +: LW]) ||
+             (al_v_cq01h[s] && arv_warp_cq01h[k * LW +: LW] == al_warp_cq01h[s * LW +: LW])))
+          chk_epwr_cq02h[k] = 1'b1;
+    end
+  end
+  `CCV_ASSERT(keep_ep_settled, chk_epwr_cq02h == '0)
 endmodule
 `undef CCV_CLK
 `undef CCV_RST

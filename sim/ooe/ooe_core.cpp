@@ -34,7 +34,7 @@ std::string Config::apply(const std::string &spec) {
       {"lat_l1_cmpl", &lat_l1_cmpl}, {"cmpl_wake_delay", &cmpl_wake_delay}, {"payload_stages", &payload_stages}, {"rename_stages", &rename_stages}, {"branch_ends_group", &branch_ends_group}, {"rename_one_warp", &rename_one_warp}, {"demote_fallback", &demote_fallback},
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
-      {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"share_return", &share_return},
+      {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
       {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
@@ -58,7 +58,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"full_rows", &full_rows},
                                      {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
-                                     {"inject_no_memop_credit", &inject_no_memop_credit},
+                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
@@ -333,6 +333,10 @@ bool Core::straggler(const Uop &u) {
 
 /// Into the decode queue, after this cycle's rename: renamed from the next.
 void Core::uop(const Uop &u) {
+  for (unsigned w : keep_prev_)
+    if (w == u.warp % kWarpIds)
+      err("keep_row_settled (OA 513 (3)): warp %u's uop arrived the cycle after its slot was allocated or released",
+          u.warp);
   // A uop fetched before its warp's last epoch change is wrong-path (A-70).
   // A killed warp's uop still on the link from DEC is one (RI-57, rokilllane
   // on test/phys/links_split.json): OOE advanced the epoch at the kill and
@@ -498,6 +502,8 @@ void Core::cycle(uint64_t now) {
   }
   pfree_.clock();
   rxlog_ = RxLog();
+  keep_prev_.swap(keep_now_);
+  keep_now_.clear();
   slotlog_ = SlotLog();
   decq_flushed_ = 0;
   decq_freed_prev_ = decq_freed_;
@@ -2014,6 +2020,7 @@ bool Core::atomAtHead(unsigned slot) const {
 }
 
 void Core::atomFree(RobEntry &r) {
+  r.a1_held = r.a3_out = false;   // MA-40: MIU releases A1's entry with the atomic
   for (unsigned e : {r.rs_main, r.rs_a2, r.rs_a3})
     if (e != kNoEntry && rs_[e].atom) rsFree(e);
 }
@@ -2078,6 +2085,7 @@ void Core::atomCmpl(unsigned slot, unsigned idx, const Cmpl &c) {
     return;
   }
   ++histograms["atomic.hold_cycles"][now_ - r.atom_pass_at];
+  r.a1_held = r.a3_out = false;   // MA-40: A3's completion releases A1's entry
   r.atom_pass = false;
   ++r.atom_passes;
   if (c.more && !r.squashed) {
@@ -2467,6 +2475,7 @@ void Core::releaseSlot(unsigned slot) {
       err("RI-12: slot %u released with %u of warp %u's uops queued, its count %u", slot, q, s.warp, s.decq);
   }
   slot_of_[s.warp % kWarpIds] = -1;
+  keep_now_.push_back(s.warp % kWarpIds);
   rxlog_.rel |= 1u << slot;
   if (slot < squash_due_.size()) squash_due_[slot].on = false;
   rlog_.release |= 1u << slot;
@@ -2522,6 +2531,7 @@ void Core::control() {
       s.warp_in_cta = a.warp_in_cta;
       slot_of_[a.warp % kWarpIds] = int(a.slot);
       rxlog_.alloc.push_back({a.slot, a.warp});
+      keep_now_.push_back(a.warp % kWarpIds);
       // The CTA's barrier count, at launch and at restore-allocate, since a
       // restored warp may land in another slot (OA's response IS-16).
       s.bar_count = a.barrier_count;
@@ -2818,7 +2828,12 @@ void Core::control() {
     if (landed) sl.landed |= 1u << si;
     // exited (OA's rev 149): the exit retired, nothing held in the ROB, a
     // deferred free included, so no memop is out at MIU either.
-    if (s.st == WarpState::kActive && s.exit_retired && !s.exited_sent && !held) {
+    // OA 520: no exited while the first-fault register is full, so the
+    // context cannot end with its fault still on the way to CRU.
+    const bool fault_full = cfg_.fault_one_reg && fault_reg_;
+    if (s.st == WarpState::kActive && s.exit_retired && !s.exited_sent && !held &&
+        (!fault_full || cfg_.inject_fault_stale_exit)) {
+      if (fault_full) err("OA 520: exited raised while the first-fault register is full");
       Status x;
       x.warp = s.warp;
       x.retired_since_restore = s.retired_since_restore;
@@ -3018,7 +3033,15 @@ void Core::retire() {
         if (r.at_miu && (!s.fa_valid || s.fa_idx != s.head || s.fa_addr != r.fault_addr))
           err("V-74: the fault-address register does not hold rob tag %u's address", tagOf(si, s.head));
         roblog_.fault.push_back({si, s.head, r.fault_cause, r.u.pc, r.fault_lanes, f.address});
-        act([this, st, f] { out.status.push_back(st); out.faults.push_back(f); });
+        // OA 520: one first-fault register. A fault taken while it is full
+        // stops its warp and reaches RAU as fault_taken, but not CRU.
+        const bool report = !cfg_.fault_one_reg || !fault_reg_;
+        if (cfg_.fault_one_reg) fault_reg_ = true;
+        if (!report) count("fault.not_reported");
+        act([this, st, f, report] {
+          out.status.push_back(st);
+          if (report) out.faults.push_back(f);
+        });
         count("fault");
         ev("fault", s.warp, r.fault_cause, r.u.pc, r.u.tid);
         break;
@@ -3369,7 +3392,8 @@ void Core::memopCreditsLeft() {
   }
   if (cfg_.payload_stages)
     for (const Memop &m : held_memops_)
-      if (m.port < 4 && mleft_[m.port]) --mleft_[m.port];
+      if (m.port < 4 && mleft_[m.port] && !(m.row == 3 && cfg_.a3_credit_free && !cfg_.inject_a3_credit))
+        --mleft_[m.port];   // MA-40: a credit-free A3 spends none
   wlog_.sel_cok = mcok_;
 }
 
@@ -3462,7 +3486,8 @@ void Core::selectSectioned() {
     if (x.cls != RsCls::kMiu) return true;
     if (memop_block[x.slot] || !rowConfirmed(e)) return false;
     // MA-5: a pipe of its footprint holds an MIU credit.
-    if (!memopCredited(x.res >> kP0)) { count("select.memop_no_credit"); return false; }
+    // MA-40: grant = req & (credit | a3).
+    if (!memopCredited(x.res >> kP0) && !a3Free(e)) { count("select.memop_no_credit"); return false; }
     // V-61: the copy went in an earlier cycle (or has confirmed and freed).
     if (r.copy && e == r.rs_main && r.rs_copy != kNoEntry &&
         (!rs_[r.rs_copy].issued || rs_[r.rs_copy].issue_at >= now_))
@@ -3624,7 +3649,9 @@ void Core::selectSectioned() {
     // MA-5: the memop goes on the lowest credited pipe of its footprint
     // (an injected second memop keeps its own).
     if (!x.copy && x.cls == RsCls::kMiu && !isExtra(e)) {
-      const unsigned cp = memopCredited(x.res >> kP0);
+      unsigned cp = memopCredited(x.res >> kP0);
+      // MA-40: a credit-free A3 goes on its footprint's lowest pipe, credited or not.
+      if (!cp && a3Free(e)) cp = (x.res >> kP0) & 0xFu;
       memop_pick_ = cp ? unsigned(__builtin_ctz(cp)) : ~0u;
     }
     if (x.copy) issueCopy(x.slot, x.rob, port);
@@ -3740,10 +3767,12 @@ void Core::select() {
         if (ports == cfg_.issue_width) break;
         if (miu && (mports == cfg_.memop_width || memop_block[si])) continue;
         // MA-5: the memop leaves on its issue port's slot, which holds a credit.
-        if (miu && ports < 4 && !memopCredited(1u << ports)) { count("select.memop_no_credit"); continue; }
+        const bool port_credit = !(miu && ports < 4) || memopCredited(1u << ports);
         if (cancelled & (1ull << si)) continue;
         const unsigned e = oldest(si, miu);
         if (e == kNoEntry) continue;
+        // MA-40: grant = req & (credit | a3).
+        if (!port_credit && !a3Free(e)) { count("select.memop_no_credit"); continue; }
         const RobEntry &r = slot_[si].rob[rs_[e].rob];
         // ret_hold 2 (OA's rev 319, sched (b)): the held branch was picked;
         // cancelled, its port goes unused and its warp issues no more.
@@ -4021,6 +4050,20 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
     m.cta_slot = cfg_.inject_cta_slot_zero ? 0 : s.cta_slot;
     m.rs_idx = e;
     m.row = uint8_t(x.atom == 3 ? 3 : 0);   // OI-85
+    if (x.atom == 1) r.a1_held = true;
+    if (x.atom == 3) {
+      // MA-40 (AR 436 (d)): A3s in flight per warp never outnumber the A1
+      // entries MIU keeps for them; each A3 lands in its own pass's.
+      r.a3_out = true;
+      unsigned a1 = 0, a3 = 0;
+      for (unsigned k = 0; k != s.count; ++k) {
+        const RobEntry &q = s.rob[(s.head + k) % cfg_.rob_depth];
+        a1 += q.valid && q.a1_held;
+        a3 += q.valid && q.a3_out;
+      }
+      if (a3 > a1 || !r.a1_held)
+        err("MA-40: warp %u has %u A3s in flight over %u A1 entries held (rob tag %u)", s.warp, a3, a1, is.rob_tag);
+    }
     m.mem_op = u.mem_op;                 // DEC's, unexamined (A-68)
     m.issue_mask = u.group_mask;
     m.pdst = r.alloc_gpr ? r.pnew : noGpr();   // TI-37, as the issue
