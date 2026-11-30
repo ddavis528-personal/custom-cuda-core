@@ -82,6 +82,8 @@ module ooe_rename_tb #(
   input  logic              ctl_noprv,
   input  logic              ctl_pwd,
   input  logic              ctl_pnl,
+  input  logic              ctl_posk,
+  input  logic              ctl_pwl,           // the bench's wire to ooe_rat loses lane 0 every 8th group (pw-lost, pw_conserve)
   input  logic              ctl_pkeep,         // ooe_rat's control pend-over-event (CCV_CHECK_RAT)
   input  logic              gfree_l_cq00h,
   input  logic [NG-1:0]     gfree_cq01h,
@@ -156,9 +158,17 @@ module ooe_rename_tb #(
       assign hck_cq00h[(s * R + h) * LC +: LC] = c_ckpt_cq01h[(h * S + s) * LC +: LC];
     end
   end
+  // The rename-to-rat wire (the parent's, as in ccv_ooe). pw-lost (OA 523's
+  // conservation control): every 8th group's lane 0 never reaches ooe_rat.
+  logic [R-1:0] rat_pw_v_cq03h;
+  logic [2:0]   pwl_n;
+  always_ff @(posedge ooe_core_clk)
+    pwl_n <= ooe_rst_r00h ? 3'd0 : pwl_n + 3'(q_v_cq03h[0]);
+  assign rat_pw_v_cq03h = q_v_cq03h & ~R'(ctl_pwl && pwl_n == 3'd7);
+
   ooe_rat #(.S(S), .A(R), .R(RP), .C(C), .GW(GW), .PW(PW), .GZERO(GZERO), .PZERO(PZERO)) u_rat (
     .ooe_core_clk, .ooe_rst_r00h, .tk_cq00h(take_cq02h), .hbr_cq00h, .hck_cq00h, .rstl_cq00h,
-    .pw_v_cq01h(q_v_cq03h), .pw_slot_cq01h(q_slot_cq03h), .pw_rst_cq01h('0), .pw_dst_cq01h(q_dst_cq03h),
+    .pw_v_cq01h(rat_pw_v_cq03h), .pw_slot_cq01h(q_slot_cq03h), .pw_rst_cq01h('0), .pw_dst_cq01h(q_dst_cq03h),
     .pw_gwe_cq01h(q_gwe_cq03h), .pw_gname_cq01h(q_gname_cq03h), .pw_pdst_cq01h(q_pdst_cq03h),
     .pw_pwe_cq01h(q_pwe_cq03h), .pw_pname_cq01h(q_pname_cq03h), .pw_br_cq01h(q_br_cq03h),
     .pw_ckpt_cq01h(q_ckpt_cq03h), .rgl_cq00h, .rpl_cq00h, .ret_gwe_cq01h, .ret_dst_cq01h, .ret_gname_cq01h,
@@ -178,5 +188,5 @@ module ooe_rename_tb #(
     .q_pdst_cq03h, .q_pwe_cq03h, .q_pname_cq03h, .q_br_cq03h, .q_ckpt_cq03h, .q_w_cq03h, .req_l_cq03h, .req_cq04h,
     .row_prod_cq04h, .row_dep_cq04h, .row_code_cq04h, .akind_cq04h, .acls_cq04h, .grp_dep_cq04h, .grp_code_cq04h, .prv_dep_cq04h,
     .prv_code_cq04h, .q_g_cq03h, .q_p_cq03h, .chk_cred_cq04h, .chk_unmet_g_cq04h,
-    .chk_unmet_p_cq04h, .chk_room_g_cq04h, .chk_room_p_cq04h, .ctl_notq, .ctl_notq2, .ctl_unow, .ctl_nolt, .ctl_norq, .ctl_pels, .ctl_noprv, .ctl_pwd, .ctl_pnl);
+    .chk_unmet_p_cq04h, .chk_room_g_cq04h, .chk_room_p_cq04h, .ctl_notq, .ctl_notq2, .ctl_unow, .ctl_nolt, .ctl_norq, .ctl_pels, .ctl_noprv, .ctl_pwd, .ctl_pnl, .ctl_posk);
 endmodule

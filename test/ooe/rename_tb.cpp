@@ -374,6 +374,8 @@ void clearInputs() {
   dut->ctl_noprv = control == "no-prv";
   dut->ctl_pwd = control == "pw-drop";
   dut->ctl_pnl = control == "pn-late";
+  dut->ctl_posk = control == "po-skip";
+  dut->ctl_pwl = control == "pw-lost";
   clearAll(dut->run_cq01h, S * LB);
   clearAll(dut->ret_cq01h, S * LT);
   dut->reach_cq01h = 0;
