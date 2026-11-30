@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 293, DA 136, MI 94, DI 123, TI 646. (AR 451, OA 555.) (OA 554, RA 170, OI 489.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 295, DA 136, MI 96, DI 123, TI 648. (AR 452, OA 557.) (OA 554, RA 170, OI 489.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -128,6 +128,10 @@ MA 293, DA 136, MI 94, DI 123, TI 646. (AR 451, OA 555.) (OA 554, RA 170, OI 489
     79 lines peak, ~-208k flops vs A. MA rev 293: MIU line 80 records
     ~16.2k, no mode 2 (64 can't reach 8). MI to confirm with option-B
     credits (OI ran credits 128). OA assembles; AR summarizes for Daniel.
+    AR 447: summary to Daniel (8 B/cycle ~+220-242k, A +403k, B +416k, D
+    +621k+). TI-652 credit point = MA's (rev 294). MI-73: option B measured
+    8.66/8.46/8.55, S1 +0.00%, no MIU bind (rev 295). MA's part DONE;
+    waits on Daniel's scope ruling (record in DA tab when he rules).
 0. MA-45 / PF-55 costing (above). Slice change only after Daniel decides
    (AR 438).
 1. MA-46 landing (above).
