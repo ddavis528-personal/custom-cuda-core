@@ -125,10 +125,13 @@ Credit rules (TI-49):
   TI). AR agreed all four. AR OWES: (1) CRU tab text (tab 5a50fd80-2423):
   descriptor CSRs, launch CSR -> ccv_cru_rau_grid beats, free-entry count
   CSR (ack / grid-done), error status, module-load invalidate sequence and
-  launch-closed (TI-26's open part); (2) SPM tab text: zero-region op +
+  launch-closed (TI-26's open part) [done]; (2) SPM tab text [done]: zero-region op +
   done, idle-cycle zeroing, 128-B row alignment; (3) PF-56 opened (age
   order; measure after WA-5 (b)). Added to WA-2: never-fitting CTA -> drop
-  grid, launch error to CRU (AR 370). Bar for WA-3 stated.
+  grid, launch error to CRU (AR 370). Bar for WA-3 stated. DONE since:
+  CRU tab rev 8 (launch path paragraph .6385), SPM tab rev 5 (regions and
+  zeroing .6312). Waiting on WA's TI rows (grid channel, grid-done,
+  zero-region op/done) and IS/CP answers to WA-1/WA-4.
 - **AR 467 .753230 (rev 472; Needs TI, OA; notices sent)**
   DA rev 139 (rows .141781 PF-55, .143461 RAU next) DECIDED: light point
   ROB 36 / RS_RCU 30 / RS_MIU 32 / PHYS 192, occmo3, PCA 31 places;
