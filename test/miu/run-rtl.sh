@@ -20,6 +20,18 @@
 #   miu_hitq: test/miu/hitq_tb.cpp, the first-pass delay line (lookup slot to
 #     MQ entry and address slot, H+1 to R1); controls nodrop (A2's drop
 #     ignored) and early (R1 a cycle early),
+#   miu_pass: test/miu/pass_tb.cpp, the passes' pick, TLB lookup and
+#     candidates (MI-52); controls young (the youngest picked), order
+#     (fills before a fired drain), owned (taken on a slot a first pass
+#     owns), nogate (taken past the bank's credit gate), noroom (a pick
+#     with no register to come back to), norm (rf never follows itself:
+#     MA rev 272's rm ignored) and bbva (a back-to-back pick reads va),
+#   miu_rec: test/miu/rec_tb.cpp, the records of loads off the hit path
+#     (slice 2): reservations, allocation, requests, passes, frees;
+#     controls share-skip (a pick marks only its own lane sent), lowest
+#     (the next request from the highest unsent lane), nofail (a failure
+#     leaves its lanes sent) and nxline (S1's line hash blind to the line
+#     waiting in nx, so two requests of a line stand: MA rev 272),
 #   miu_lead: test/miu/lead_tb.cpp, A1 leaders, set index and the every-bank
 #     gate (MI-27 (b)); controls used (a gate blind to last cycle's
 #     launches), scale (no index scale) and lowest (the lowest active lane,
@@ -33,7 +45,8 @@
 #     refill (MA revs 199, 206-208), controls early (the L0 written a cycle
 #     early), norr (the grant to the lowest pending slot), tight (the
 #     refill bound one cycle short), l0dup (no second-miss filter), wvkeep
-#     (an invalidate leaves the last-write copy) and ivkeep (it leaves the
+#     (an invalidate leaves the last-write copy), pl0 (a pass writes the
+#     L0; MI-52's pass port) and ivkeep (it leaves the
 #     refills in flight),
 #   miu_ids: test/miu/ids_tb.cpp, the DCU req_ids: quarter picks, releases
 #     and the id-to-entry table,
@@ -105,6 +118,14 @@ control miu_rcap early
 bench miu_hitq test/miu/cg-build.sh miu_hitq "$B/miu_hitq" -- "$B/miu_hitq/tb"
 control miu_hitq nodrop
 control miu_hitq early
+bench miu_pass test/miu/cg-build.sh miu_pass "$B/miu_pass" -- "$B/miu_pass/tb"
+control miu_pass young
+control miu_pass order
+control miu_pass owned
+control miu_pass nogate
+control miu_pass noroom
+control miu_pass norm
+control miu_pass bbva
 bench miu_lead test/miu/cg-build.sh miu_lead "$B/miu_lead" -- "$B/miu_lead/tb"
 control miu_lead used
 control miu_lead scale
@@ -116,6 +137,12 @@ control miu_tlb tight
 control miu_tlb l0dup
 control miu_tlb wvkeep
 control miu_tlb ivkeep
+bench miu_rec test/miu/cg-build.sh miu_rec "$B/miu_rec" -- "$B/miu_rec/tb"
+control miu_rec share-skip
+control miu_rec lowest
+control miu_rec nofail
+control miu_rec nxline
+control miu_tlb pl0
 bench miu_a2 test/miu/cg-build.sh miu_a2 "$B/miu_a2" -- "$B/miu_a2/tb"
 control miu_a2 carry
 control miu_a2 bank

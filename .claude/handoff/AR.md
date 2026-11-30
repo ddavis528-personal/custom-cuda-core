@@ -1,6 +1,6 @@
 # AR handoff (top-level architect)
 
-Updated 2026-11-27 (trimmed from 65 KB; the full history before the trim is
+Updated 2026-11-28 (trimmed from 65 KB; the full history before the trim is
 `git show 60bceb62:.claude/handoff/AR.md`, and the register is the record).
 Keep this current at every task's end. CLAUDE.md holds the repo's rules; this
 file holds AR's.
@@ -60,17 +60,13 @@ file holds AR's.
 1. Read the register from the bookmarks, through `register-reader`.
 2. Answer rows with AR in Needs.
 3. Fetch, then merge every remote branch with commits ours lacks, except
-   `release` and `gate-scratch/*`, with the scratchpad's fast-merge.sh
-   (`<scratchpad>/fast-merge.sh <branches...>`; if the scratchpad was
-   cleared, rebuild it from AR 425's four steps). It merges on the newest single merge base (git merge-tree
-   --merge-base), settles a conflicted file only where one side's history
-   holds the other side's exact blob, else stops; `KEEP_OURS="<file>"` keeps
-   ours by hand for a file you checked. It signs with commit-tree -S (without
-   -S GitHub shows the merge Unverified). Proposed to TI for tools/ (AR 425).
-   TI-605: tools/sweep-merge.sh (6a3b5132, virtual base, RI-65) replaces it
-   once on our branch: `tools/sweep-merge.sh origin/<b> "<message>"` per
-   branch. Until TI signs its merge (AR 430: -S under commit.gpgsign),
-   re-sign its merges on the same trees before pushing.
+   `release` and `gate-scratch/*`, with TI's `tools/sweep-merge.sh
+   origin/<b> "<message with both attribution lines>"` per branch (TI-605,
+   virtual base, RI-65; on our branch since 11-28, and it signs its merges,
+   TI-613). It settles a conflict only where one side's history holds the
+   other's exact blob and takes ours for generated files; else it stops.
+   The scratchpad's fast-merge.sh (newest single base, `KEEP_OURS`, signs
+   with commit-tree -S) is the fallback; rebuild it from AR 425 if cleared.
    Never git's recursive merge at many bases: 10 bases ran 5.5 h on one
    branch on 11-27 without finishing. Conflicts by hand:
    - walkthrough: take theirs;
@@ -89,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 432 .705344 (tab rev 437).
-  - **The next AR row inserts after .705344**, labelled AR 433.
+  - Latest row: AR 442 .719149 (tab rev 447).
+  - **The next AR row inserts after .719149**, labelled AR 443.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -112,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 437, OA 507, TI 606, MA 221, DI 99,
-  MI 74, RA 164, RI 101, IS 201, CP 160, OI 437, DA 136, Conventions 20 (full
-  sweep read 11-27; TI, RA, RI read further from notices).
+- **Bookmarks** (revs read through): AR 443, TI 629, OA 527, OI 439, IS 201,
+  RA 168, RI 104, CP 160, MA 262, DA 136, Conventions 20, MI 77, DI 108
+  (full sweep read 11-28).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
   to check. All 11 pinged AR too; each got a pong.
@@ -123,6 +119,105 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 442 .719149 (tab rev 447; RA, RI, TI rung): RI-75 (b) / RA-167/168.**
+  COMB at rcu_pca_mig@rcu granted: no_flop_port_budget entry for the
+  credit input of a no-flop SENDING end at 10 NGD (extends AR rev 326's
+  second kind; Daniel may overrule). Conditions: no repeater stage; PCA's
+  credit leaves a flop (PCA spec, AR's: PULSE 1 or credit_q, never FLOPPED 1
+  PULSE 0); TI's ccv_links takes the credit input alone with controls.
+  cr_src want arrival 7 -> 8 approved if check-ngd passes at all units;
+  RI-76: want cone measures 7.8 NGD, COMB holds with no RTL change. OWED BY AR: put the
+  PCA credit-from-a-flop rule into the PCA spec tab.
+- **AR 441 .718495 (tab rev 446; MA rung):** R3 agreed (MA rev 261; MA-46
+  for TI: WAYPRED_BITS 4->3); corrected MA's "1% bar" to Daniel's
+  0.2/0.5% on S1. Hit 7 S1 -1.15% recorded in PF-52. OWED BY AR: PF-52 to
+  Daniel (done in chat 11-29; await his answer). OA 528: early verdict
+  ~60 flops, in PF-55.
+- **AR 440 .717045 (tab rev 445; MA, OA rung): PF-55 priced (MA rev 256).**
+  Bounds in series: records 8 (1.0), RS_MIU 15 (1.85), RS_RCU 30 (3.9),
+  ROB 32x4 tier-1 (4.8), then ~52 peak (rename?). 16 B/cycle needs ~425
+  ROB entries vs 128: an OOE question. Agreed MA's (3) records =
+  min(40, OOE); MA rev 257: records go 8 -> 15 (11 kbit, 1.0->1.85) once
+  Daniel adopts (3); 8 is MI-58's floor, not a ceiling.
+  Asked OA to size the chain or say if loads may leave the window.
+  OA 526/527 (OA rev 527): OI sweeps ROB/RS_RCU/PHYS_REGS + knob
+  load_retire_at_accept; OA prices A scale, B waiting buffer, C 5 B/cycle;
+  MA costs the early no-fault verdict. Recorded in PF-55; no row owed.
+  OWED BY AR: take PF-55 to Daniel once OA's priced figures land.
+- **AR 439 .715862 (tab rev 444; MA rung): MA-30 grid landed (MA rev 253).**
+  PF-52 re-priced (hit 7: -1.58/-1.48%, R4 mispredicts 9,750 on cm128priv,
+  signal met), PF-51 capacity line (256 = 512, 128 +0.81%). Asked MA: R3
+  (-0.36/-0.39, 12,288 flops) on seeds 2-3 + S1 (MA's call if it holds);
+  S1 for hit 7. OWED BY AR: take PF-52 to Daniel once S1 is in.
+- **TI-625 (TI rev 621, no row needed):** stream uses slots 0-1; the cap is CCV_MIU_MEMOPS_INFLIGHT 8 in the stub too, not entries; PF-55 corrected. ccv_common_err csr_rsp fixed (3ec675e6, TI gating). Bookmark TI 621.
+- **AR 438 .714588 (tab rev 443; MA rung):** MA-45 (crossed with 437):
+  the 16 B/cycle target is a core's (Daniel), on the class as TI built it,
+  not one warp alone; PF-55 is AR's and now records MA-45 (8 in-flight
+  records bind first; option 1 = run a single-line memop from its id,
+  no record, entry freed at acceptance, bounded by 160 ids). MA prices it
+  after f7faa801 merges; Daniel decides; slice change only after.
+- **AR 437 .712710 (tab rev 442; TI, MA rung):** TI-624 (1) agreed: links
+  refuse REG at a flopped sender (REG_LATE or COMB). (3) csr_req
+  {addr, wdata, we} confirmed; csr_rsp is {rdata, done} (done bit 0) per
+  the schema's field order, and ccv_common_err's {done, rdata} reverses it:
+  TI fixes one side. The 2-cycle answer is not a contract (Q-59 (4)).
+  (6) PF-55 written: the read class is bound by memop entries held for life
+  (MA-5): 10 a slot = 1.28 B/cycle, 40 = 5.12. TI: do the four warps share
+  a slot? MA: cost 1 free-at-return-state, 2 ~128 entries, 3 target
+  5 B/cycle; then Daniel decides. Watch for TI's and MA's answers.
+- **AR 436 .711099 (tab rev 441; MA, OA, OI, TI rung):** agreed MA-40 / OA
+  521: A3 issues credit-free into A1's kept MQ entry, the one exception to
+  MA-5 / OA 409. A1's entry and credit are held until A3 completes, then one
+  credit goes back to A1's slot; kill or discard returns it exactly once;
+  conservation is asserted; OI's a3-credit-hang control; TI's credit-text
+  exception. Bookmarks MA 246, OA 521.
+- **AR 435 .710073 (tab rev 440; MA rung):** MA-42: SPM's spec is AR's; no
+  merge op. st.pred .shared is MIU's held read then write (MIU is SPM's only
+  requester); condition: no other SPM pass to those words in between, with a
+  control. spm_op 2/3 stay spare. Bookmark MA 246.
+- **MA closures (MA rev 251):** MA-36 (RA-28 (a) in MIU slice 2), MA-40 (AR
+  436's conditions in slice 4; MA-44 asks TI for the channel doc), MA-42 SPM
+  part (held read then write), and MA-38 closed without (3): stores are not
+  posted (MI-58: -0.32% on cm128priv only, at TB latency 1000; S1 unmoved,
+  so within Daniel's bar). MIU memop records stay 8 (4 would cost
+  +0.34%/+0.29%). TI-619 applied AR 436's credit text; TI-618 applied AR
+  433's (check both on merge). Still to come: MA-30's table. Bookmarks MA
+  251, TI 615.
+- **AR 434 .708012 (tab rev 439; TI, OI rung):** ruled TI-617's two NGD-5
+  limits. (1) Receiving twin of AR 415 (5) A: flopped cr_dst's credit from
+  the same channel's boundary valid through the release, port-pair timed,
+  recognised structurally; controls other-channel and bypass; units join the
+  gate. Chosen over the release in block flops (DEPTH+1 on 25 receive
+  returns). AR's extension of Daniel's option A: told Daniel he may overrule.
+  (2) FLOPPED 1 lead_o = lead_d & go under the same exception (LEAD_W 0 with
+  a raw lead breaks "zero when valid is clear"). RI-73 confirmed AR 433 (no
+  answer owed). Bookmarks TI 613, RI 102.
+- **AR 433 .706181 (tab rev 438; MA, RI, TI rung):** agreed MA-36 (1), one
+  ccv_miu_rcu_data message per pass with a partial active_mask, union = the
+  memop's mask, no gather buffer. Conditions: (a) RA-28 (a) across hits and
+  passes (a pass's slot must be section-free that cycle; it yields to hits);
+  (b) no data message after the memop's completion, whatever its status.
+  Watch: MA's acceptance, RI's model answer, TI's field doc. Next AR row
+  inserts after .706181 as AR 434. Bookmarks MA 242.
+- **TI-614 (rev 610, DA 11-28; AR in Needs, nothing owed):** MACRO-4: every
+  macro clk pin from a coded array gate (ccv_common_array_cg; TI-615: DCGE
+  floor 75 - 25(k-1)/7 % for k macros on the gate, 50% at k>=8; arrays per
+  gate, ungated load ratio and activity factor reported, not enforced);
+  macro wrappers get scan shadow and injection flops (gated on scan_en), so
+  rdata pays one 2:1 mux: +1 NGD on every macro read path. Only dcu_btag uses
+  a macro today (MA/DI). Apply both when writing AR's array specs (FET
+  I-cache/ITLB, RAU RF banks, SPM, LANE, MLC) and on TI's landing row.
+  Bookmark TI 611.
+- **Sweep 2026-11-28 (Saturday):** register nothing for AR. OA 518 split the
+  gtw32 deadlock from OA 504 (closes at THRESHOLD_MLC 50); OI-235: the CHECK
+  precedes the rcu_map failure in all 14 logs; OI-236: OI reruns after
+  0dcdeab6. MA ruled MI-52 (miu_pass), MA-35 (waypred fold), DI-61..68.
+  TI-607/612/613: AR 430-432 landed at 0dcdeab6 (CCV_PCA_PLACES 29, the
+  reservation, bins, signed sweep-merge). Merged doowtf 20 (git merge), then
+  sweep-merge.sh clcw9s 5, 5tdecg 6, 0ch1hh 21, n6402z 34, 20cauz 13, lecnjf
+  12, 1vzyjg 15 (6msg93, 664pgr already in): 8 signed merges, 0 conflicts.
+  Regen clean; gate PASS (ngd 9693 s, cg 8678 s); pushed 35b31220. Session
+  home matches. Pongs: none outstanding.
 - **Sweep 2026-11-27 (merge):** fast-merge.sh merged all 10 branches in
   0.5 s (clcw9s 148, doowtf 222, p8esoz 190, 0ch1hh 18, n6402z 146, lecnjf
   135; 20cauz, 1vzyjg, 6msg93 already in) with 29 spurious conflicts, all
@@ -306,8 +401,9 @@ Credit rules (TI-49):
    TI-606 built the reservation (ti-rau 4eb9a3d5; control brk
    demote-no-place, vadd6 at CCV_RAU_PLACES=2); AR 432 took that control,
    gtw32 clean is the acceptance run, one knob (CCV_RAU_PLACES overrides
-   CCV_PCA_PLACES). TI owes the param, the spare, two bins; then
-   OA's THRESHOLD_MLC re-sweep (OA 504) can run.
+   CCV_PCA_PLACES). Landed at 0dcdeab6 (TI-612/613): param,
+   spare, reservation, two bins. Next: OI's gtw32 rerun (OI-236); OA 504
+   closes at THRESHOLD_MLC 50, gtw32 split out (OA 518).
 
 000m. **Read-path depth DECIDED: B, 128 lines (DA row .137863, 11-24; PF-54).**
    MA-31 (MA rev 218) sized A 64 / B 128 / C 192 on p1 at TB latency 1000.

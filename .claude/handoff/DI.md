@@ -36,13 +36,46 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+0. PUSHED 72c239ad (SPLIT SCOPED PASS 28/28; cg run alone and imported):
+   TI-637 gate (32448de7), 11-29 sweep LESS OI's ccr-57eff422, TI-645 ti-safe
+   (29a2954a; rtl/ngd-ratchet.json macro empty, DI-77/78/80 closed by DI-84),
+   miu_pass bench kFW fix (baa7c2cd, MI-69 ok), and a dcu_bctl qp gate:
+   qh/qhs/qha/qn under qp_en (pq_q | x4m | qn!=0 & bf & !hs_q & (aged_q |
+   !fp_q & !lv)), DCGE 82/83, budget 83/97.6 (4878 flops since TI-645's
+   common modules). Open:
+   - DI-81: merge OI's ccr-57eff422 once OI's decrx fix (OI-278, 02ac5c15)
+     is on it (at MLC 75 decrx had doubles=0). Earlier merge with it:
+     gate-scratch/DI-withoi.
+   - DI-82: check-cg's own process OOM (5.5 GB) in a full gate since TI-645.
+     TI-649 owns it (trims on ti-r75 d61d617b; merge when it lands). Until
+     then gate split: verify.sh --only cg; gate-export.sh <f>; gate-push.sh
+     --import=<f> (regen first so both halves share a commit).
+0. PUSHED ef04cbfb (SCOPED PASS 24/28): increment B (DI-70), DI-25 fill
+   tag RMW split take (mc = bctl wf_en, mw = gfd_q; budgets mc 20 by MA rev
+   241; hp rotates at W, wf hold-skip for CG-3), DI-76 model fix (control
+   dcu-st-rsv-noorder). MA closed DI-73/74, MA-36, MA-38. Next: TI-614/615
+   adopt ccv_common_array_cg in dcu_btag once TI lands it; rarb/rslot
+   growth; bdat wdata select (with the DI-76 ordering rule and an assertion);
+   CE/UE RTL path (DI-75 contract), which builds dcu_err on TI-624's
+   ccv_common_err (rtl/common, steps in its header: N=16, ROW_W=9, SYN_W=9,
+   CSR star, ce_alert to ccv_dcu_cru_err, inj_go/inj_two into each array's
+   write path; unit test/cg/cg-units.json err). Merged TI-624 (f7faa801) as
+   f29ce36d (cg-waivers settled by hand: ours plus TI's cr_cnt entry);
+   ungated, backed up on gate-scratch/DI-m34. TI-624 also added macro
+   BIST/repair ports (dcu_btag unchanged at defaults; style doc 'Array test
+   and repair'). TI-614/615 (array_cg) not landed as of TI rev 620.
+   MA-46 (MA rev 261, FYI): CCV_DCU_WAYPRED_BITS 4 -> 3 once TI lands it;
+   every DCU RTL/model/bench reads the param (checked), so it needs only the
+   gate's CG/NGD rerun. Merge TI's landing at once.
 1. MA-34 RTL GATED AND PUSHED (69659b33, SCOPED PASS 24/28): per-bank
    dcu_mshr, g_mpick in dcu_fill (DI-67), H+6 (DI-66), budgets. DI-68 (DI
    rev 107) told MA. Merged MA's branch (27e67d25): DI-63 p1 fix 669cfdde
    and MA-35 two-field fold (f4952819; its sim/dcu edits reviewed: correct,
    one fold function at the run's sets). DI-63 verified (needs
    CCV_MIU_IMPL=model: vadd4 75 drops / rope 210, 0 CHECKs; control 150) and
-   answered with MA-35 in DI-69 (rev 108, notice sent). Merge gating.
+   answered with MA-35 in DI-69 (rev 108, notice sent); merge pushed
+   05185259. 11-28 sweep merged 8 branches (sweep-merge.sh), gating;
+   that answers OA 508.
    Next gate (bundle): increment B, DI-25 btag fill write, rarb/rslot
    growth, bdat wdata select, TI-537 if landed. Later: lone-bank backlog
    report (dcu_mpick_pass, wait cycles, gtw and cm128) with the dcu_fill gtw
@@ -61,7 +94,8 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    134's TB read class (1000 cycles, 1 line per 8) for MA's fill sizing.
 7. Gaps vs spec: probes (no MLC probe traffic), CE injection on DCU side,
    MA-25 vectors unwired.
-8. Merges: criss-cross history; ort can hang (timeout 60), resolve refuses
+8. Merges: use tools/sweep-merge.sh <theirs> <msg> (TI-605). Older:
+   criss-cross history; ort can hang (timeout 60), resolve refuses
    >8 bases: then read-tree -m -u <newest base> HEAD <theirs>, merge-index,
    commit-tree with both parents. Session home installed; --check in sweep.
 
@@ -73,6 +107,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Conventions 20, DI 108, MI 76, MA 232, AR 426, OA 506, TI 594, OI 427, DA 136,
-RA 159, RI 93, IS 201, CP 160 (sweep 2026-11-27). DI tab last row DI-69 (row id .130369).
+Conventions 20, DI 118, MI 90, MA 276, AR 447, OA 536, TI 632, OI 467, DA 136,
+RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-84 (row id .156815).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.

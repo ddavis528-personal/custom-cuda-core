@@ -53,9 +53,17 @@
 //
 // The hit FIFO holds only hits: a loser's tag result is known before it
 // waits, so a waiter reads its line's way without prediction. A queued
-// lookup keeps that result; fills and evictions, which can change it, come
-// with tag-stale marking (slice 2, increment B), and so does a miss-wait
-// whose line has been filled (it looks up again instead of retrying).
+// lookup keeps that result, and keeps its queue entry (its line) until its
+// access. Tag-stale marking (slice 2 part 1, increment B; DCU tab rev 148,
+// "Lookups whose tags went stale"; DI-70): a fill's write at W marks every
+// hit-FIFO entry naming its {set, way}, and so does the D2 lookup whose tag
+// read came before a W but whose data read would come after it (a granted
+// lookup read at D1, a W at its D0; a loser or a re-read, a W at D0 to D2).
+// A stale lookup waits in the hit FIFO; at its head it asks dcu_btag for a
+// tag read in a cycle no lead names the bank (xv, xs, xl, from flops), and
+// at R+4 (R the read's H+1) a hit takes the new way and a miss leaves the
+// hit FIFO for the miss-wait FIFO, a late miss (MA rev 222). A miss-wait
+// whose line has been filled is MA's slice 2 part 1 rule, still to come.
 //
 // Stage tags: the bank's control state (grants, carries, the queue, PLRU,
 // the credit count) is one stage, 04, as a queue's entries and count are
@@ -189,8 +197,41 @@ module dcu_bctl #(
   output logic [WF-1:0]          rfold_cc04h,
   output logic [WST-1:0]         rsti_cc04h,
   // An entry credit back to MIU (ccv_dcu_miu_cred's ent_ret for this bank).
-  output logic                   ent_ret_cc04h
+  output logic                   ent_ret_cc04h,
+  // The relook (DI-70): the stale head's ask to dcu_btag, held until taken,
+  // and its set and line, from flops while it asks and reads.
+  output logic                   xv_cc04h,       // (btag reads them as its relook stages 01-03)
+  output logic [WR-1:0]          xs_cc04h,
+  output logic [WL-1:0]          xl_cc04h,
+  // The fill's tag RMW (DI-25; MA rev 234, coupled as MA ruled on DI-72,
+  // rev 239, the take split as ruled on DI-73, rev 240): a fill is granted
+  // only when dcu_btag's port is free (no lead names the bank, no relook
+  // asks). The offer (mc) is the write group's gate, from flops, a cycle
+  // that may grant; dcu_btag takes it on the same port test, and at W the
+  // grant is confirmed (mw) with its set and way, all from flops. dcu_btag
+  // reads at W and writes at W+1 if confirmed; a take not granted is a
+  // spare read.
+  output logic                   mc_cc04h,       // (btag reads it as its RMW stage 01,
+  output logic                   mw_cc04h,       //  these as 02)
+  output logic [WR-1:0]          ms_cc04h,
+  output logic [WWY-1:0]         mwy_cc04h
 );
+
+`ifdef CCV_CTL_BCTL_NOSTALE
+  localparam bit NOSTALE = 1'b1;   // the control build: no tag-stale marking
+`else
+  localparam bit NOSTALE = 1'b0;
+`endif
+`ifdef CCV_CTL_BCTL_NARROW
+  localparam bit NARROW = 1'b1;    // the control build: the stale window W alone
+`else
+  localparam bit NARROW = 1'b0;
+`endif
+`ifdef CCV_CTL_BCTL_MC_MARK
+  localparam bit MCMARK = 1'b1;    // the control build: stale marks on every take, spare ones too
+`else
+  localparam bit MCMARK = 1'b0;
+`endif
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
   logic rst_cr01h_n;
@@ -262,6 +303,8 @@ module dcu_bctl #(
   logic [WWY-1:0]  pey_q_cc02h [PD];
   logic [WF-1:0]   pef_q_cc02h [PD];
   (* keep *) logic gfa_q_cc04h;      // the fill's write (W), below
+  (* keep *) logic gfs_q_cc04h;      // the same, for tag-stale marking (DI-70)
+  (* keep *) logic [WQ-1:0] qhs_q_cc04h;   // the queue's head, the same, for its stale flag
   logic            pw_cc02h;         // the head writes now
 `ifdef CCV_CTL_BCTL_PORT_NOWAIT
   assign pw_cc02h = pv_q_cc02h[0];   // the control: the head writes over the fill's
@@ -322,6 +365,9 @@ module dcu_bctl #(
   logic [WAYS*WFE-1:0] fm_cc02h, fv_cc02h;
   (* keep *) logic [WR-1:0]  wfs_q_cc04h;
   (* keep *) logic [WWY-1:0] wfw_q_cc04h;
+  (* keep *) logic [WR-1:0]  wms_q_cc04h;   // {wfs, wfw} again, for dcu_btag's RMW (DI-25)
+  (* keep *) logic [WWY-1:0] wmw_q_cc04h;
+  (* keep *) logic [WR+WWY-1:0] wfk_q_cc04h;   // {wfs, wfw} again, for the queue's stale marks
   logic [WF-1:0]       wff_q_cc04h;
   logic [WR-1:0]       ftws_cc02h;
   logic                wfc_q_cc04h;      // the fill's write changes its entry (below)
@@ -411,8 +457,9 @@ module dcu_bctl #(
   // fold row the fill writes this cycle or wrote last cycle discards its fold
   // compare at D2 and takes the mispredict's re-read, which reads its tag's
   // way and never the fold table. Beside the compare, from bctl's flops.
-  logic           ftfe_cc04h;           // the fill's fold write, this cycle
-  assign ftfe_cc04h = gfa_q_cc04h && wfc_q_cc04h;
+  logic           ftfe_cc04h;           // the fill's fold write, this cycle (gfa && wfc,
+  logic           ftfe_q_cc04h;         // its own flop: it opens every slot's pick)
+  assign ftfe_cc04h = ftfe_q_cc04h;
   logic           ftp_q_cc04h;          // and last cycle's, with its row
   logic [WR-1:0]  ftps_q_cc04h;
   logic [NSP-1:0] ftpp_q_cc04h;         // its row, predecoded (the fills' snapshot)
@@ -506,6 +553,9 @@ module dcu_bctl #(
   logic [WAYS-1:0] pw2_q_cc04h;
   logic            am2_q_cc04h;
   logic            mg2_q_cc04h;          // its fold row was read in the margin
+  logic            ksn_q_cc04h;          // its set is the write's at D2
+  logic [WAYS-1:0] s1k_q_cc04h, s2k_q_cc04h;  // kwa's way, if its set is kwa's at D2 and the write one, two back
+  logic [WAYS-1:0] s3k_q_cc04h;           // and three back (the tag written at W+1, DI-72)
   logic [WQ-1:0]   ei_q_cc04h;
   (* keep *) logic [WSL-1:0] mslot_q_cc04h;   // drives the output only
   always_ff @(posedge dcu_core_clk) begin
@@ -518,6 +568,17 @@ module dcu_bctl #(
       pw2_q_cc04h  <= lowest(fm_q_cc04h);
       am2_q_cc04h  <= am_q_cc04h;
       mg2_q_cc04h  <= mgq_q_cc04h;
+      // Its set against a fill write's, a cycle ahead (DI-70): the address
+      // kwa holds at its D2 (a write one or two cycles back), and the next
+      // write's (one at its D2).
+      // (kwa at D2 is this {wfs, wfw}, and kw1 and kw2 then gfs and kw1:
+      // the way decoded a cycle ahead)
+      s1k_q_cc04h  <= (WAYS'(1) << wfw_q_cc04h) & {WAYS{set_q_cc03h == wfs_q_cc04h && gfs_q_cc04h}};
+      s2k_q_cc04h  <= (WAYS'(1) << wfw_q_cc04h) & {WAYS{set_q_cc03h == wfs_q_cc04h && kw1_q_cc04h}};
+      s3k_q_cc04h  <= (WAYS'(1) << kwa_q_cc04h[WWY-1:0]) &
+                      {WAYS{!NARROW && set_q_cc03h == kwa_q_cc04h[WWY +: WR] && kw2_q_cc04h}};
+      ksn_q_cc04h  <= wf_en_cc04h ? set_q_cc03h == hse_cc04h : set_q_cc03h == wfs_q_cc04h;   // (wfs next cycle;
+                                         // compared before the select, which wfs's own enable is)
     end
   end
 
@@ -556,7 +617,11 @@ module dcu_bctl #(
   logic [WSL-1:0]  qslot_q_cc04h [QD];
   logic [WR+WWY-1:0] qa_q_cc04h  [QD];
   logic [WTS-1:0]  qts_q_cc04h   [QD];
-  logic [WQ-1:0]   qh_q_cc04h, qt_q_cc04h;
+  (* keep *) logic [WQ-1:0] qh_q_cc04h;   // (qhs_q is its copy)
+  (* keep *) logic [WQ-1:0] qha_q_cc04h;  // the same, for the age compare
+  (* keep *) logic [WTS-1:0] tsa_q_cc04h;  // copies of ts's low bits, for the age compares
+  (* keep *) logic [WTS-1:0] tsb_q_cc04h;
+  logic [WQ-1:0]   qt_q_cc04h;
   logic [WQ:0]     qn_q_cc04h;
   logic [WRS-1:0]  ts_q_cc04h;      // the time: its low WTS bits the ages', all of it the retry's stamp
   // The answer carry (a cycle after the access; av a cycle on) and misses.
@@ -574,6 +639,26 @@ module dcu_bctl #(
   logic [WR-1:0]   pus_q_cc04h;
   logic [WWY-1:0]  puw_q_cc04h;
 
+  // ---- tag-stale marking's state (increment B, DI-70) ------------------------
+  logic [QD-1:0]     qs_q_cc04h;          // a hit-FIFO entry is stale
+  logic              hs_q_cc04h;          // the queue's head is (qne && qs[qh])
+  logic [WQ-1:0]     qe_q_cc04h [QD];     // its queue entry (its line)
+  logic [WQ-1:0]     pe_q_cc04h;          // the loser written next: its entry
+  logic              ps_q_cc04h;          // and stale
+  logic [WQ-1:0]     gae_q_cc04h;         // the next waiter's entry (freed at its access)
+  logic              kw1_q_cc04h, kw2_q_cc04h;   // a fill wrote at W one, two cycles back
+  logic [WR+WWY-1:0] kwa_q_cc04h;         // its {set, way} (W's are two cycles apart)
+  (* keep *) logic   xv_q_cc04h;          // the relook asks (kept apart from its output copy)
+  (* keep *) logic   xvo_q_cc04h;         // a copy for the output (NGD-7: xv_q also reaches tpf)
+  logic              x1_q_cc04h, x2_q_cc04h, x3_q_cc04h, x4_q_cc04h;   // taken, a cycle on ...
+  (* keep *) logic [WR-1:0] xs_q_cc04h;   // the output's
+  (* keep *) logic [WR-1:0] xsi_q_cc04h;  // the same, for the rest
+  logic [WL-1:0]     xl_q_cc04h;
+  logic [WQ-1:0]     xe_q_cc04h;
+  logic              xh_q_cc04h, xst_q_cc04h;
+  logic [WAYS-1:0]   xk3_q_cc04h;
+  logic [WWY-1:0]    xw_q_cc04h;
+
   // ---- the D side: this cycle's events and the next access's owner (04) ----
   // This cycle's access is real: a new lookup's unless dropped or unmatched.
   logic acc_cc04h;
@@ -582,17 +667,45 @@ module dcu_bctl #(
   // D2: the mispredict, the misses and the loser that hit.
   logic [WWY-1:0] hw_cc04h;
   assign hw_cc04h = enc(way_cc04h);
-  logic mp_cc04h;
-  assign mp_cc04h = wn_q_cc04h && hit_cc04h &&   // both one-hot on a hit
-                    (mg2_q_cc04h || ~|(way_cc04h & pw2_q_cc04h));   // or its row in the margin (DI-42)
-  logic lh_cc04h;
-  assign lh_cc04h = lq_q_cc04h && hit_cc04h;
+  logic mpr_cc04h;
+  assign mpr_cc04h = wn_q_cc04h && hit_cc04h &&   // both one-hot on a hit
+                     (mg2_q_cc04h || ~|(way_cc04h & pw2_q_cc04h));   // or its row in the margin (DI-42)
+  // Tag-stale at D2 (DI-70): the hit names the {set, way} of a fill's write
+  // at W after its tag read (its D0, two cycles back) and before its data
+  // read. dcu_btag writes the tag at W+1 (DI-72), so a D0 at W+1 reads the
+  // old tag too: W at D0 - 1 or D0 for a granted lookup (read at D1); also
+  // D1 or now for a loser or a re-read (read after D2).
+  // The ways each case would make stale, from flops alone, so the hit's way
+  // (an input) meets them in one AND-OR.
+  logic [WAYS-1:0] sk1_cc04h, sk2_cc04h;
+  assign sk2_cc04h = s2k_q_cc04h | s3k_q_cc04h;                       // any lookup
+  assign sk1_cc04h = s1k_q_cc04h |                                    // a loser or re-read
+                     ((WAYS'(1) << wfw_q_cc04h) & {WAYS{gfs_q_cc04h && ksn_q_cc04h}});
+  // mst: stale were it read after D2 (a loser, a re-read); m2st: stale for
+  // a granted lookup too. A re-read is a granted hit, so it is stale on mst.
+  logic mst_cc04h, m2st_cc04h, dst_cc04h;
+  assign mst_cc04h  = !NOSTALE && |(way_cc04h & (sk1_cc04h | sk2_cc04h));
+  assign m2st_cc04h = !NOSTALE && |(way_cc04h & sk2_cc04h);
+  assign dst_cc04h = hit_cc04h && (lq_q_cc04h ? mst_cc04h : m2st_cc04h || (mpr_cc04h && mst_cc04h));
+  logic mp_cc04h;                     // the re-read: not for a stale lookup, which waits
+  assign mp_cc04h = mpr_cc04h && !mst_cc04h;
+  logic wst_cc04h;                    // a granted lookup gone stale: it waits as a loser
+  assign wst_cc04h = wn_q_cc04h && dst_cc04h;
+  logic lh_cc04h;                     // the loser that hit, the bypass's
+  assign lh_cc04h = lq_q_cc04h && hit_cc04h && !mst_cc04h;
+  logic lhs_cc04h;                    // a stale lookup to the hit FIFO
+  assign lhs_cc04h = (lq_q_cc04h && hit_cc04h && dst_cc04h) || wst_cc04h;
+  // The head is stale (it waits for its relook); the loser written next is.
+  logic hsk_cc04h;                   // from its flop, a cycle ahead (below)
+  assign hsk_cc04h = hs_q_cc04h;
   // The waiter: the queue's head; else the loser written next; else the
   // loser at D2 that hit (the bypass), youngest last.
   logic qne_cc04h;
   assign qne_cc04h = qn_q_cc04h != '0;
   logic wv_cc04h;
-  assign wv_cc04h = qne_cc04h || pq_q_cc04h || lh_cc04h;
+  assign wv_cc04h = qne_cc04h ? !hsk_cc04h : pq_q_cc04h ? !ps_q_cc04h : lh_cc04h;
+  logic wvf_cc04h;                    // the same from flops (the fill's fields' enable)
+  assign wvf_cc04h = qne_cc04h ? !hsk_cc04h : pq_q_cc04h && !ps_q_cc04h;
   logic [WI-1:0]     wrid_cc04h;
   logic [WSL-1:0]    wslot_cc04h;
   logic [WR+WWY-1:0] wa_cc04h;
@@ -616,22 +729,22 @@ module dcu_bctl #(
   // its stamp taken at its D2. Next cycle's head is this one's, or the one
   // behind it after a pop; a head written into an empty queue is too young.
   // Each entry's age is compared in parallel, the head's then selected.
-  logic [WQ-1:0] qh1_cc04h;
-  assign qh1_cc04h = qh_q_cc04h + 1'b1;
+  // Each entry's stamp is compared in parallel, from two copies of the
+  // time's low bits (eight entries each: one copy would load each bit ~40x),
+  // and the head's flag then selected by its own copies of the head.
   logic [QD-1:0] eag_cc04h;
   logic [WTS-1:0] dt_cc04h [QD];
   always_comb begin
-    for (int e = 0; e < QD; e++) dt_cc04h[e] = ts_q_cc04h[WTS-1:0] - qts_q_cc04h[e];
+    for (int e = 0; e < QD; e++) begin
+      dt_cc04h[e]  = ((e < QD / 2) ? tsa_q_cc04h : tsb_q_cc04h) - qts_q_cc04h[e];
+      eag_cc04h[e] = !dt_cc04h[e][WTS-1];
+    end
   end
-  always_comb begin
-    for (int e = 0; e < QD; e++)
-      eag_cc04h[e] = !dt_cc04h[e][WTS-1];   // ts at or past the deadline
-  end
-  logic ag0_cc04h, ag1_cc04h;
-  assign ag0_cc04h = qne_cc04h && eag_cc04h[qh_q_cc04h];
-  assign ag1_cc04h = qn_q_cc04h > (WQ+1)'(1) && eag_cc04h[qh1_cc04h];
-  logic aged_cc04h;
-  assign aged_cc04h = aged_q_cc04h;
+  logic ag0_cc04h, ag1_cc04h;          // ts at or past the deadline
+  assign ag0_cc04h = qne_cc04h && eag_cc04h[qha_q_cc04h];
+  assign ag1_cc04h = qn_q_cc04h > (WQ+1)'(1) && eag_cc04h[qha_q_cc04h + WQ'(1)];
+  logic aged_cc04h;                   // a stale head is no waiter, aged or not
+  assign aged_cc04h = aged_q_cc04h && !hsk_cc04h;
   // The arbitration: the next cycle's access, if this one's is not real.
   logic bf_cc04h;
   assign bf_cc04h = !acc_cc04h;
@@ -643,16 +756,21 @@ module dcu_bctl #(
   // wins and the port's entry waits (DI-46, MA rev 192).
   logic [NFW-1:0] yd_q_cc04h;
   logic ywf_cc04h;
+  // A held fill waiting past bctl_fill_held_wait's 16 (DI-72, MA rev 239)
+  // blocks the hit FIFO's accesses until it is granted: the FIFO stops
+  // draining, MIU's entry credits for the bank run out, leads stop, and a
+  // cycle with dcu_btag's port and the bank free follows.
+  logic hwo_cc04h;
   logic th_cc04h;
   assign th_cc04h = bf_cc04h && !mp_cc04h && hf_cc04h && !ywf_cc04h;
   logic ta_cc04h;
-  assign ta_cc04h = bf_cc04h && !mp_cc04h && !hf_cc04h && aged_cc04h;
+  assign ta_cc04h = bf_cc04h && !mp_cc04h && !hf_cc04h && !hwo_cc04h && aged_cc04h;
   logic tx_cc04h;
   assign tx_cc04h = bf_cc04h && !mp_cc04h && !hf_cc04h && !aged_cc04h && fp_q_cc04h;
   logic tn_cc04h;
   assign tn_cc04h = bf_cc04h && !mp_cc04h && !hf_cc04h && !aged_cc04h && !fp_q_cc04h && lv_cc02h;
   logic tw_cc04h;
-  assign tw_cc04h = bf_cc04h && !mp_cc04h && !hf_cc04h && !aged_cc04h && !fp_q_cc04h && !lv_cc02h &&
+  assign tw_cc04h = bf_cc04h && !mp_cc04h && !hf_cc04h && !hwo_cc04h && !aged_cc04h && !fp_q_cc04h && !lv_cc02h &&
                     wv_cc04h;
   logic tf_cc04h;
   assign tf_cc04h = th_cc04h || (bf_cc04h && !mp_cc04h && !aged_cc04h && !fp_q_cc04h &&
@@ -673,12 +791,63 @@ module dcu_bctl #(
   // waiter's access; a granted lookup's hit at D2 (a mispredict's re-read
   // reads from its own flops); a miss dcu_mshr placed, its D2 lookup's or
   // its retry's (one outcome a bank a cycle).
-  logic e1_cc04h;
-  assign e1_cc04h = gq_q_cc04h || (wn_q_cc04h && hit_cc04h);
+  // The queue's pointers and count before this cycle's waiter grant (a
+  // relook's miss pops the head; the loser written last cycle pushes):
+  // granted, the head pops, or with none queued the loser goes, unpushed.
+  logic [WQ-1:0] qhx_cc04h, qh1x_cc04h, qtp_cc04h;
+  logic [WQ:0]   qnb_cc04h;
+  assign qhx_cc04h  = qh_q_cc04h + WQ'(x4m_cc04h);
+  assign qh1x_cc04h = qh_q_cc04h + WQ'(1) + WQ'(x4m_cc04h);
+  assign qtp_cc04h  = qt_q_cc04h + WQ'(pq_q_cc04h);
+  assign qnb_cc04h  = qn_q_cc04h + (WQ+1)'(pq_q_cc04h) - (WQ+1)'(x4m_cc04h);
   logic e2_cc04h;
   assign e2_cc04h = plc_cc04h;
-  logic [WQ+1:0] ow_cc04h;
-  assign ow_cc04h = ow_q_cc04h + (WQ+2)'(e1_cc04h) + (WQ+2)'(e2_cc04h);
+  // The count owed before the granted hit's credit, which comes late (its
+  // stale check): with it, one goes back this cycle and the rest is owed.
+  logic e1l_cc04h;
+  assign e1l_cc04h = wn_q_cc04h && hit_cc04h && !dst_cc04h;
+  logic [WQ+1:0] owb_cc04h;
+  assign owb_cc04h = ow_q_cc04h + (WQ+2)'(gq_q_cc04h) + (WQ+2)'(e2_cc04h);
+
+  // The hit FIFO's pointers and count under one gate (CG-1; the module budget
+  // after TI-645's common modules). They move only on a push (pq_q), a
+  // relook's late miss leaving the head (x4m, from x4_q and xh_q) or a pop,
+  // and a pop (tq) needs an entry (with the queue empty tq leaves every one
+  // as it is), the bank free (bf, from flops) and a head not stale (hs_q):
+  // ta's aged and tw's wv both need !hsk; ta needs aged_q, tw !fp_q and !lv.
+  // So the enable is from flops alone: pq_q, x4m, and qn_q != 0 with bf,
+  // !hs_q and aged_q || (!fp_q && !lv).
+  logic [WQ-1:0] qh_nx_cc04h, qhs_nx_cc04h, qha_nx_cc04h, qt_nx_cc04h;
+  logic [WQ:0]   qn_nx_cc04h;
+  // The waiter's grant (tq) comes late: it picks between sums from flops.
+  assign qh_nx_cc04h  = tq_cc04h && qne_cc04h ? qh1x_cc04h : qhx_cc04h;
+  assign qhs_nx_cc04h = tq_cc04h && qne_cc04h ? qh1x_cc04h : qhx_cc04h;
+  // (each from its own flops, not qh's: qh is loaded heavily)
+  assign qha_nx_cc04h = tq_cc04h && qne_cc04h ? qha_q_cc04h + WQ'(1) + WQ'(x4m_cc04h) : qha_q_cc04h + WQ'(x4m_cc04h);
+  assign qt_nx_cc04h  = tq_cc04h && !qne_cc04h ? qt_q_cc04h : qtp_cc04h;
+  assign qn_nx_cc04h  = tq_cc04h ? (qne_cc04h ? qnb_cc04h - 1'b1 : '0) : qnb_cc04h;
+  wire qp_en_cc04h = rst_r01h || pq_q_cc04h || (x4_q_cc04h && !xh_q_cc04h) ||
+                     (qn_q_cc04h != '0 && bf_cc04h && !hs_q_cc04h &&
+                      (aged_q_cc04h || (!fp_q_cc04h && !lv_cc02h)));
+  always_ff @(posedge dcu_core_clk) begin
+    if (qp_en_cc04h) begin
+      if (rst_r01h) begin
+        qh_q_cc04h  <= '0;
+        qhs_q_cc04h <= '0;
+        qha_q_cc04h <= '0;
+        qt_q_cc04h  <= '0;
+        qn_q_cc04h  <= '0;
+      end else begin
+        qh_q_cc04h  <= qh_nx_cc04h;
+        qhs_q_cc04h <= qhs_nx_cc04h;
+        qha_q_cc04h <= qha_nx_cc04h;
+        qt_q_cc04h  <= qt_nx_cc04h;
+        qn_q_cc04h  <= qn_nx_cc04h;
+      end
+    end
+  end
+  `CCV_ASSERT(bctl_qp_gated, qp_en_cc04h || (qh_nx_cc04h == qh_q_cc04h && qhs_nx_cc04h == qhs_q_cc04h &&
+              qha_nx_cc04h == qha_q_cc04h && qt_nx_cc04h == qt_q_cc04h && qn_nx_cc04h == qn_q_cc04h))
 
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
@@ -702,9 +871,8 @@ module dcu_bctl #(
       wn_q_cc04h <= 1'b0;
       lq_q_cc04h <= 1'b0;
       pq_q_cc04h <= 1'b0;
-      qh_q_cc04h <= '0;
-      qt_q_cc04h <= '0;
-      qn_q_cc04h <= '0;
+      tsa_q_cc04h <= '0;
+      tsb_q_cc04h <= '0;
       ts_q_cc04h <= '0;
       oq_q_cc04h <= 1'b0;
       pu_q_cc04h <= 1'b0;
@@ -722,21 +890,20 @@ module dcu_bctl #(
       gfo_q_cc04h <= tf_cc04h;
       weo_q_cc04h <= (tx_cc04h && fw_q_cc04h) || tf_cc04h;
       gfd_q_cc04h <= tf_cc04h;
-      aged_q_cc04h <= popq_cc04h ? ag1_cc04h : ag0_cc04h;
+      aged_q_cc04h <= (popq_cc04h || x4m_cc04h) ? ag1_cc04h : ag0_cc04h;
       fp_q_cc04h <= (fp_q_cc04h || fxv_q_cc04h) && !tx_cc04h;
       gq_q_cc04h <= tq_cc04h;
       gr_q_cc04h <= tr_cc04h;
       gx_q_cc04h <= tx_cc04h;
       wn_q_cc04h <= gn_q_cc04h && !drop_q_cc03h;
       lq_q_cc04h <= v_cc03h && !gn_q_cc04h && !drop_q_cc03h;
-      pq_q_cc04h <= lh_cc04h && !popl_cc04h;
-      qh_q_cc04h <= qh_q_cc04h + WQ'(popq_cc04h);
-      qt_q_cc04h <= qt_q_cc04h + WQ'(push_cc04h);
-      qn_q_cc04h <= qn_q_cc04h + (WQ+1)'(push_cc04h) - (WQ+1)'(popq_cc04h);
+      pq_q_cc04h <= (lh_cc04h && !popl_cc04h) || lhs_cc04h;
       ts_q_cc04h <= ts_q_cc04h + 1'b1;
+      tsa_q_cc04h <= tsa_q_cc04h + 1'b1;
+      tsb_q_cc04h <= tsb_q_cc04h + 1'b1;
       oq_q_cc04h <= gq_q_cc04h || gr_q_cc04h;
       pu_q_cc04h <= (wn_q_cc04h || lq_q_cc04h) && hit_cc04h;
-      hn_q_cc04h <= popq_cc04h || popp_cc04h || (wnd_cc04h && !ga_en_cc04h);
+      hn_q_cc04h <= popq_cc04h || popp_cc04h || x4_q_cc04h || (wnd_cc04h && !ga_en_cc04h);
     end
   end
 
@@ -761,8 +928,11 @@ module dcu_bctl #(
   assign lb_cc04h    = lq_q_cc04h && !qne_cc04h && !pq_q_cc04h;   // the D2 loser may be next
   assign wnd_cc04h    = hn_q_cc04h || lb_cc04h;
   assign ga_en_cc04h = !(gq_q_cc04h || gr_q_cc04h || gx_q_cc04h) && wnd_cc04h;
+  logic [WQ-1:0] wae_cc04h;           // the waiter's queue entry
+  assign wae_cc04h = qne_cc04h ? qe_q_cc04h[qh_q_cc04h] : pq_q_cc04h ? pe_q_cc04h : ei_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (ga_en_cc04h) begin
+      gae_q_cc04h   <= wae_cc04h;
       ga_q_cc04h    <= wa_cc04h;
       grid_q_cc04h  <= wrid_cc04h;
       gslot_q_cc04h <= wslot_cc04h;
@@ -799,28 +969,180 @@ module dcu_bctl #(
   end
 
   // The loser that hit, its entry captured at D2 (under its own flop).
+  // A granted lookup that went stale is captured the same way (wn).
   logic p_en_cc04h;
-  assign p_en_cc04h = lq_q_cc04h;
+  assign p_en_cc04h = lq_q_cc04h || wn_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (p_en_cc04h) begin
+      pe_q_cc04h    <= ei_q_cc04h;
       prid_q_cc04h  <= rid_q_cc04h;
       pslot_q_cc04h <= slot_q_cc04h;
       pa_q_cc04h    <= {set_q_cc04h, hw_cc04h};
       pts_q_cc04h   <= ts_q_cc04h[WTS-1:0] + WTS'(AGE - 3);   // the deadline
+      ps_q_cc04h    <= lhs_cc04h;                              // stale (read only with pq)
     end
   end
 
-  // The queue's entries: one clock gate each, written from the captured loser.
+  // The queue's entries: one clock gate each, written from the captured loser;
+  // the head's {set, way} again by its relook's hit (R+4).
+  logic x4h_cc04h, x4m_cc04h;
+  assign x4h_cc04h = x4_q_cc04h && xh_q_cc04h;
+  assign x4m_cc04h = x4_q_cc04h && !xh_q_cc04h;
   for (genvar e = 0; e < QD; e++) begin : g_q
-    logic q_en_cc04h;
-    assign q_en_cc04h = pq_q_cc04h && qt_q_cc04h == WQ'(e);
+    logic q_en_cc04h, qa_en_cc04h, qx_cc04h;
+    assign q_en_cc04h  = pq_q_cc04h && qt_q_cc04h == WQ'(e);
+    assign qx_cc04h    = x4h_cc04h && qh_q_cc04h == WQ'(e);
+    assign qa_en_cc04h = q_en_cc04h || qx_cc04h;
     always_ff @(posedge dcu_core_clk) begin
       if (q_en_cc04h) begin
         qrid_q_cc04h[e]  <= prid_q_cc04h;
         qslot_q_cc04h[e] <= pslot_q_cc04h;
-        qa_q_cc04h[e]    <= pa_q_cc04h;
         qts_q_cc04h[e]   <= pts_q_cc04h;
+        qe_q_cc04h[e]    <= pe_q_cc04h;
       end
+    end
+    always_ff @(posedge dcu_core_clk) begin
+      if (qa_en_cc04h) begin
+        qa_q_cc04h[e] <= qx_cc04h ? {xsi_q_cc04h, xw_q_cc04h} : pa_q_cc04h;
+      end
+    end
+  end
+
+  // ---- tag-stale marking and the relook (DI-70) ------------------------------
+  // The last fill write's {set, way}, and whether it was one or two cycles
+  // back (a bank's accesses are two cycles apart, AR 364, so one address
+  // serves both).
+  logic kwa_en_cc04h;
+  assign kwa_en_cc04h = rst_r01h || gfs_q_cc04h || kw1_q_cc04h || kw2_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (kwa_en_cc04h) begin
+      kwa_q_cc04h <= {wfs_q_cc04h, wfw_q_cc04h};   // read only one, two cycles after W, unchanged till then
+      kw1_q_cc04h <= !rst_r01h && gfs_q_cc04h;
+      kw2_q_cc04h <= !rst_r01h && kw1_q_cc04h;
+    end
+  end
+  // The stale flags: a push takes the loser's (and a write now to its way);
+  // the head's relook hit takes its new way's (written at R+1 to R+4); a
+  // write at W marks every entry naming its {set, way}.
+  logic [QD-1:0]  qsn_cc04h;
+  logic           xsn_cc04h;          // the relook's new way is stale already
+  assign xsn_cc04h = xst_q_cc04h || (gfs_q_cc04h && {xsi_q_cc04h, xw_q_cc04h} == wfk_q_cc04h);
+  // The flags are one clock gate, enabled only when one changes (CG-3):
+  // a stale push, the relook's result (a hit's new flag; a miss clears the
+  // head it pops, so an entry outside the queue is never marked) and, a
+  // cycle after a write at W, the marks of every entry in the queue that
+  // named its {set, way} (mkv: one did, a flop). The head's flag below sees
+  // the write at once; the rest only at W+1, when nothing else reads them.
+  logic [QD-1:0] qin_cc04h;           // in the queue
+  always_comb begin
+    for (int e = 0; e < QD; e++) qin_cc04h[e] = {1'b0, WQ'(WQ'(e) - qhs_q_cc04h)} < qn_q_cc04h;
+  end
+  logic [QD-1:0] qmw_cc04h, qml_cc04h;   // marked by the write now; by the one a cycle back
+  always_comb begin
+    for (int e = 0; e < QD; e++) begin
+      qmw_cc04h[e] = qin_cc04h[e] && !qs_q_cc04h[e] && qa_q_cc04h[e] == wfk_q_cc04h;
+      qml_cc04h[e] = kw1_q_cc04h && qa_q_cc04h[e] == kwa_q_cc04h;   // in the queue or not (the
+                                         // head's flag reads only entries in it); qs's, in it
+    end
+  end
+  logic mkv_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) mkv_q_cc04h <= 1'b0;
+    else          mkv_q_cc04h <= !NOSTALE && gfs_q_cc04h &&
+                                 (|qmw_cc04h || (pq_q_cc04h && pa_q_cc04h == wfk_q_cc04h));
+  end
+  always_comb begin
+    for (int e = 0; e < QD; e++)
+      qsn_cc04h[e] = (pq_q_cc04h && qt_q_cc04h == WQ'(e)) ? ps_q_cc04h :
+                     (x4_q_cc04h && qhs_q_cc04h == WQ'(e)) ? !NOSTALE && xh_q_cc04h && xsn_cc04h :
+                     qs_q_cc04h[e] || (!NOSTALE && qml_cc04h[e]);
+  end
+  logic [QD-1:0] qpu_cc04h;           // written by a push or the relook: its own value
+  always_comb begin
+    for (int e = 0; e < QD; e++)
+      qpu_cc04h[e] = (pq_q_cc04h && qt_q_cc04h == WQ'(e)) || (x4_q_cc04h && qhs_q_cc04h == WQ'(e));
+  end
+  logic ks_en_cc04h;
+  assign ks_en_cc04h = rst_r01h || (pq_q_cc04h && ps_q_cc04h) || x4_q_cc04h || mkv_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (ks_en_cc04h) qs_q_cc04h <= rst_r01h ? '0 : qsn_cc04h & (qin_cc04h | ~qml_cc04h | qs_q_cc04h | qpu_cc04h);
+  end
+  // The head's flag next cycle: the head is this one's (qhx) or, granted,
+  // the one behind it (qh1x); the waiter's grant comes late and picks. Each
+  // also sees a write at W now (its entry's {set, way}, or the loser's it
+  // takes as it is pushed).
+  // Each entry's flag as a head would see it, in parallel; then one bit
+  // selected at qh, qh + 1 or qh + 2 (a relook's miss pops one, a grant
+  // another), the late terms last.
+  // (each address compared first, the push's once, then the tail picks)
+  logic [QD-1:0] hsx_cc04h, hqw_cc04h;
+  logic          hpw_cc04h;
+  assign hpw_cc04h = pa_q_cc04h == wfk_q_cc04h;
+  always_comb begin
+    for (int e = 0; e < QD; e++) begin
+      hqw_cc04h[e] = qa_q_cc04h[e] == wfk_q_cc04h;
+      hsx_cc04h[e] = qsn_cc04h[e] ||
+                     (!NOSTALE && gfs_q_cc04h && !(x4h_cc04h && qhs_q_cc04h == WQ'(e)) &&
+                      ((pq_q_cc04h && qt_q_cc04h == WQ'(e)) ? hpw_cc04h : hqw_cc04h[e]));
+    end
+  end
+  logic hs0_cc04h, hs1_cc04h, hs2_cc04h;
+  assign hs0_cc04h = hsx_cc04h[qhs_q_cc04h];
+  assign hs1_cc04h = hsx_cc04h[qhs_q_cc04h + WQ'(1)];
+  assign hs2_cc04h = hsx_cc04h[qhs_q_cc04h + WQ'(2)];
+  logic hsa_cc04h, hsb_cc04h;
+  assign hsa_cc04h = qnb_cc04h != '0 && (x4m_cc04h ? hs1_cc04h : hs0_cc04h);
+  assign hsb_cc04h = qnb_cc04h != (WQ+1)'(1) && (x4m_cc04h ? hs2_cc04h : hs1_cc04h);
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) hs_q_cc04h <= 1'b0;
+    else          hs_q_cc04h <= tq_cc04h ? qne_cc04h && hsb_cc04h : hsa_cc04h;
+  end
+  // The relook: a stale head asks (xv, from a flop) once nothing of an
+  // earlier relook is in flight; dcu_btag takes it in a cycle when no lead
+  // names the bank (the same decision both modules make: R), reads at R+1
+  // and compares at R+2; its result is on the tag flops at R+3 (no lookup's
+  // D2 then), captured with whether its new way is stale already (a write
+  // at R+1 to R+3); at R+4 a hit writes the head's way, a miss pops the head
+  // into the miss-wait FIFO (no D3 then).
+  logic xb_cc04h, xtk_cc04h, xgo_cc04h;
+  assign xb_cc04h  = x1_q_cc04h || x2_q_cc04h || x3_q_cc04h || x4_q_cc04h;
+  assign xtk_cc04h = xv_q_cc04h && !(|nm_cc01h);
+  assign xgo_cc04h = !xv_q_cc04h && !xb_cc04h && hsk_cc04h;
+  // One clock gate: the ask, the stages and the result, enabled while a
+  // relook is asked or in flight, or the head is stale.
+  logic xr_en_cc04h;
+  assign xr_en_cc04h = rst_r01h || xv_q_cc04h || xb_cc04h || hs_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (xr_en_cc04h) begin
+      xv_q_cc04h  <= !rst_r01h && (xv_q_cc04h ? !xtk_cc04h : xgo_cc04h);
+      xvo_q_cc04h <= !rst_r01h && (xv_q_cc04h ? !xtk_cc04h : xgo_cc04h);
+      x1_q_cc04h  <= !rst_r01h && xtk_cc04h;
+      x2_q_cc04h  <= !rst_r01h && x1_q_cc04h;
+      x3_q_cc04h  <= !rst_r01h && x2_q_cc04h;
+      x4_q_cc04h  <= !rst_r01h && x3_q_cc04h;
+      // Its result, captured at R+3 and read only at R+4.
+      xh_q_cc04h  <= hit_cc04h;
+      xw_q_cc04h  <= hw_cc04h;
+      xst_q_cc04h <= hit_cc04h &&
+                     (((kw1_q_cc04h || kw2_q_cc04h) && xsi_q_cc04h == kwa_q_cc04h[WWY +: WR] &&
+                       way_cc04h[kwa_q_cc04h[WWY-1:0]]) ||
+                      (gfs_q_cc04h && xsi_q_cc04h == wfs_q_cc04h && way_cc04h[wfw_q_cc04h]) ||
+                      |(way_cc04h & xk3_q_cc04h));
+      // A write at R itself (its tag at R+1, the read's edge: DI-72), from
+      // kwa at R+2, before a later write takes it.
+      xk3_q_cc04h <= (WAYS'(1) << kwa_q_cc04h[WWY-1:0]) &
+                     {WAYS{!NARROW && kw2_q_cc04h && xsi_q_cc04h == kwa_q_cc04h[WWY +: WR]}};
+    end
+  end
+  // The ask's payload, from the head's flops (its set, its entry's line).
+  logic xa_en_cc04h;
+  assign xa_en_cc04h = xgo_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (xa_en_cc04h) begin
+      xs_q_cc04h <= qa_q_cc04h[qh_q_cc04h][WWY +: WR];
+      xsi_q_cc04h <= qa_q_cc04h[qh_q_cc04h][WWY +: WR];
+      xe_q_cc04h <= qe_q_cc04h[qh_q_cc04h];
+      xl_q_cc04h <= epa_q_cc04h[qe_q_cc04h[qh_q_cc04h]];
     end
   end
 
@@ -898,6 +1220,7 @@ module dcu_bctl #(
   (* keep *) logic dvo_q_cc04h;
   // D3: the D2 lookup's record: there was one, it missed, it was presented.
   logic d3v_q_cc04h, d3m_q_cc04h, d3p_q_cc04h;
+  logic d3w_q_cc04h;                   // it went to the hit FIFO (its entry stays)
   logic [WQ-1:0] d3e_q_cc04h;
   // The retry: granted (R+1), its D2 (R+2), its outcome (R+3).
   logic gnt_cc04h;
@@ -923,7 +1246,7 @@ module dcu_bctl #(
   logic d3x_cc04h;                     // D3 holds a miss
   assign d3x_cc04h = d3v_q_cc04h && d3m_q_cc04h;
   logic hl_cc04h, mpl_cc04h, mwt_cc04h, rpl_cc04h, rwa_cc04h;
-  assign hl_cc04h  = d3v_q_cc04h && !d3m_q_cc04h;                       // a hit leaves
+  assign hl_cc04h  = d3v_q_cc04h && !d3m_q_cc04h && !d3w_q_cc04h;       // an answered hit leaves
   assign mpl_cc04h = d3x_cc04h && d3p_q_cc04h && ov_cc04h && !owait_cc04h;  // placed
   assign mwt_cc04h = d3x_cc04h && (!d3p_q_cc04h || (ov_cc04h && owait_cc04h));  // waits
   assign rpl_cc04h = rg2_q_cc04h && ov_cc04h && !owait_cc04h;            // the retry placed
@@ -936,6 +1259,11 @@ module dcu_bctl #(
   // hit), d3p_q (a placed miss) or rg2_q (a placed retry); the count and
   // er_q fall only while one is set; av_q rises only with oq_q or wn_q and
   // falls only while it is set. The enable is from flops alone (CG-5).
+  logic [WQ+1:0] ow_nx_cc04h;
+  logic          er_nx_cc04h, av_nx_cc04h;
+  assign ow_nx_cc04h = e1l_cc04h ? owb_cc04h : owb_cc04h - (WQ+2)'(owb_cc04h != '0);
+  assign er_nx_cc04h = e1l_cc04h || owb_cc04h != '0;
+  assign av_nx_cc04h = oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mpr_cc04h && !dst_cc04h);
   wire ow_en_cc04h = rst_r01h || |ow_q_cc04h || er_q_cc04h || gq_q_cc04h ||
                      wn_q_cc04h || d3p_q_cc04h || rg2_q_cc04h ||
                      oq_q_cc04h || av_q_cc04h;
@@ -946,35 +1274,38 @@ module dcu_bctl #(
         er_q_cc04h <= 1'b0;
         av_q_cc04h <= 1'b0;
       end else begin
-        ow_q_cc04h <= ow_cc04h - (WQ+2)'(ow_cc04h != '0);
-        er_q_cc04h <= ow_cc04h != '0;
-        av_q_cc04h <= oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mp_cc04h);
+        ow_q_cc04h <= ow_nx_cc04h;
+        er_q_cc04h <= er_nx_cc04h;
+        av_q_cc04h <= av_nx_cc04h;
       end
     end
   end
   // The gate's enable covers every change of its flops.
-  `CCV_ASSERT(bctl_ow_gated, ow_en_cc04h || (ow_cc04h - (WQ+2)'(ow_cc04h != '0) == ow_q_cc04h &&
-              (ow_cc04h != '0) == er_q_cc04h &&
-              (oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mp_cc04h)) == av_q_cc04h))
+  `CCV_ASSERT(bctl_ow_gated, ow_en_cc04h || (ow_nx_cc04h == ow_q_cc04h &&
+              er_nx_cc04h == er_q_cc04h && av_nx_cc04h == av_q_cc04h))
   logic [1:0] cz_cc04h;                // a new waiter's cause
   assign cz_cc04h = d3p_q_cc04h ? owhy_cc04h : 2'd3;
 
   // The entries' state: one clock gate, enabled by an allocation, a D3
   // record or a retry's outcome.
   logic st_en_cc04h;
-  assign st_en_cc04h = rst_r01h || v_cc03h || d3v_q_cc04h || rg2_q_cc04h;
+  assign st_en_cc04h = rst_r01h || v_cc03h || d3v_q_cc04h || rg2_q_cc04h || gq_q_cc04h || x4_q_cc04h;
   logic [QD-1:0]   evn_cc04h, mwn_cc04h;
   logic [2*QD-1:0] mcn_cc04h;
   always_comb begin
     for (int e = 0; e < QD; e++) begin
-      logic al, fr, mk, rh;
+      logic al, fr, mk, mx, rh;
       al = v_cc03h && fe_q_cc04h[e];
       rh = hix_q_cc04h == WQ'(e);
-      fr = (d3e_q_cc04h == WQ'(e) && (hl_cc04h || mpl_cc04h)) || (rpl_cc04h && rh);
+      // a waiter leaves at its access (gq), its entry with it
+      fr = (d3e_q_cc04h == WQ'(e) && (hl_cc04h || mpl_cc04h)) || (rpl_cc04h && rh) ||
+           (gq_q_cc04h && gae_q_cc04h == WQ'(e));
       mk = d3e_q_cc04h == WQ'(e) && mwt_cc04h;
+      mx = x4m_cc04h && xe_q_cc04h == WQ'(e);   // a relook's miss: a late miss (MA rev 222)
       evn_cc04h[e] = rst_r01h ? 1'b0 : al ? !drop_q_cc03h : fr ? 1'b0 : ev_q_cc04h[e];
-      mwn_cc04h[e] = rst_r01h ? 1'b0 : (al || fr) ? 1'b0 : mk ? 1'b1 : mw_q_cc04h[e];
-      mcn_cc04h[2*e +: 2] = mk ? cz_cc04h : (rwa_cc04h && rh) ? owhy_cc04h : mc_q_cc04h[2*e +: 2];
+      mwn_cc04h[e] = rst_r01h ? 1'b0 : (al || fr) ? 1'b0 : (mk || mx) ? 1'b1 : mw_q_cc04h[e];
+      mcn_cc04h[2*e +: 2] = mk ? cz_cc04h : mx ? 2'd3 :
+                            (rwa_cc04h && rh) ? owhy_cc04h : mc_q_cc04h[2*e +: 2];
     end
   end
   always_ff @(posedge dcu_core_clk) begin
@@ -987,7 +1318,7 @@ module dcu_bctl #(
       mh1_q_cc04h <= rst_r01h ? WQ'(1) : mh1_q_cc04h + WQ'(pop_m_cc04h);
       mt_q_cc04h  <= rst_r01h ? '0 : mt_q_cc04h + WQ'(push_m_cc04h);
       mn_q_cc04h  <= rst_r01h ? '0 : mnn_cc04h;
-      pwi_q_cc04h <= d3e_q_cc04h;
+      pwi_q_cc04h <= pix_cc04h;
     end
   end
 
@@ -1019,6 +1350,7 @@ module dcu_bctl #(
       d3m_q_cc04h <= !hit_cc04h;
       d3p_q_cc04h <= dv_q_cc04h;
       d3e_q_cc04h <= ei_q_cc04h;
+      d3w_q_cc04h <= (lq_q_cc04h && hit_cc04h) || wst_cc04h;
     end
   end
 
@@ -1030,14 +1362,16 @@ module dcu_bctl #(
   // tail, through a mask (one gate), and only if it changes the slot (the
   // compare made at the push): a pop reads around it.
   logic push_m_cc04h, pop_m_cc04h;
-  assign push_m_cc04h = mwt_cc04h;
+  logic [WQ-1:0] pix_cc04h;           // the pushed entry: D3's, or a relook's miss (never both)
+  assign pix_cc04h = x4m_cc04h ? xe_q_cc04h : d3e_q_cc04h;
+  assign push_m_cc04h = mwt_cc04h || x4m_cc04h;
   assign pop_m_cc04h  = rpl_cc04h;
   logic [WQ:0] mnn_cc04h;
   assign mnn_cc04h = mn_q_cc04h + (WQ+1)'(push_m_cc04h) - (WQ+1)'(pop_m_cc04h);
   logic pw_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) pw_q_cc04h <= 1'b0;
-    else          pw_q_cc04h <= push_m_cc04h && d3e_q_cc04h != mq_q_cc04h[mt_q_cc04h*WQ +: WQ];
+    else          pw_q_cc04h <= push_m_cc04h && pix_cc04h != mq_q_cc04h[mt_q_cc04h*WQ +: WQ];
   end
   logic [WQ-1:0] mtw_cc04h;
   assign mtw_cc04h = mt_q_cc04h - 1'b1;
@@ -1063,13 +1397,13 @@ module dcu_bctl #(
   assign mh1_cc04h = mh1_q_cc04h;
   logic [WQ-1:0] nh_cc04h;
   always_comb begin
-    if (pop_m_cc04h) nh_cc04h = mn_q_cc04h < (WQ+1)'(2) ? d3e_q_cc04h :
+    if (pop_m_cc04h) nh_cc04h = mn_q_cc04h < (WQ+1)'(2) ? pix_cc04h :
                                 pw_q_cc04h && mn_q_cc04h == (WQ+1)'(2) ? pwi_q_cc04h :
                                 mq_q_cc04h[mh1_cc04h*WQ +: WQ];
-    else             nh_cc04h = mn_q_cc04h == '0 ? d3e_q_cc04h : hix_q_cc04h;
+    else             nh_cc04h = mn_q_cc04h == '0 ? pix_cc04h : hix_q_cc04h;
   end
   logic hd_en_cc04h;
-  assign hd_en_cc04h = rg2_q_cc04h || (d3x_cc04h && mn_q_cc04h == '0);
+  assign hd_en_cc04h = rg2_q_cc04h || ((d3x_cc04h || x4m_cc04h) && mn_q_cc04h == '0);
   logic [QD-1:0] nho_cc04h;
   always_comb begin
     for (int e = 0; e < QD; e++) nho_cc04h[e] = nh_cc04h == WQ'(e);
@@ -1306,8 +1640,10 @@ module dcu_bctl #(
     // (the ring's order from the head, from its flop alone: t is older
     // than f when t is at or past the head and f is not, or both are on
     // one side and t comes first)
-    hpm_cc04h[0] = hpo_q_cc04h[0];
-    for (int f = 1; f < NFW; f++) hpm_cc04h[f] = hpm_cc04h[f-1] | hpo_q_cc04h[f];
+    // (the head rotates a cycle late, at W: rotated here while gfa says so)
+    hpm_cc04h[0] = gfa_q_cc04h ? hpo_q_cc04h[NFW-1] : hpo_q_cc04h[0];
+    for (int f = 1; f < NFW; f++)
+      hpm_cc04h[f] = hpm_cc04h[f-1] | (gfa_q_cc04h ? hpo_q_cc04h[f-1] : hpo_q_cc04h[f]);
     for (int f = 0; f < NFW; f++)
       for (int t = 0; t < NFW; t++)
         old_cc04h[f][t] = t != f && ((hpm_cc04h[t] && !hpm_cc04h[f]) ||
@@ -1326,12 +1662,6 @@ module dcu_bctl #(
     for (int f = 0; f < NFW; f++)
       sset_cc04h = sset_cc04h | (sse_cc04h[f] & {WR{ps_cc04h[f]}});
   end
-  logic [NSP-1:0]  ssp_cc04h;          // the same, predecoded: the row select
-  always_comb begin
-    ssp_cc04h = fsd_cc03h & {NSP{!pa_cc04h}};
-    for (int f = 0; f < NFW; f++)
-      ssp_cc04h = ssp_cc04h | (spe_cc04h[f] & {NSP{ps_cc04h[f]}});
-  end
   // The snapshot: the set's rows and the reservations (the slots that have
   // their ways, and the write at W, held until the snapshot sees it: MA rev
   // 184's closing of the gap between a grant and its write's visibility).
@@ -1349,14 +1679,27 @@ module dcu_bctl #(
 `endif
   logic [WAYS-1:0] fvr_cc04h, rsv_cc04h;
   logic [NPL-1:0]  plr_cc04h;
+  // Each candidate's row (each slot's, the payload's) is read beside the
+  // pick, from its own predecoded set, and then selected by it.
+  logic [WAYS-1:0] fvk_cc04h [NFW+1];
+  logic [NPL-1:0]  plk_cc04h [NFW+1];
   always_comb begin
-    fvr_cc04h = '0;
-    plr_cc04h = '0;
-    for (int r = 0; r < NSET; r++)
-      if (ssp_cc04h[NRL + (r >> WRL)] && ssp_cc04h[r & (NRL - 1)]) begin
-        for (int w = 0; w < WAYS; w++) fvr_cc04h[w] = fvr_cc04h[w] | ft_q_cc03h[r][w*WFE + WF];
-        plr_cc04h = plr_cc04h | pl_q_cc04h[r];
-      end
+    for (int c = 0; c < NFW + 1; c++) begin
+      fvk_cc04h[c] = '0;
+      plk_cc04h[c] = '0;
+      for (int r = 0; r < NSET; r++)
+        if (c < NFW ? spe_cc04h[c < NFW ? c : 0][NRL + (r >> WRL)] && spe_cc04h[c < NFW ? c : 0][r & (NRL - 1)]
+                    : fsd_cc03h[NRL + (r >> WRL)] && fsd_cc03h[r & (NRL - 1)]) begin
+          for (int w = 0; w < WAYS; w++) fvk_cc04h[c][w] = fvk_cc04h[c][w] | ft_q_cc03h[r][w*WFE + WF];
+          plk_cc04h[c] = plk_cc04h[c] | pl_q_cc04h[r];
+        end
+    end
+    fvr_cc04h = fvk_cc04h[NFW] & {WAYS{!pa_cc04h}};
+    plr_cc04h = plk_cc04h[NFW] & {NPL{!pa_cc04h}};
+    for (int f = 0; f < NFW; f++) begin
+      fvr_cc04h = fvr_cc04h | (fvk_cc04h[f] & {WAYS{ps_cc04h[f]}});
+      plr_cc04h = plr_cc04h | (plk_cc04h[f] & {NPL{ps_cc04h[f]}});
+    end
   end
   // The reservations, each candidate's beside the pick (each slot's, the
   // payload's) and then selected by it; the way chosen this cycle (vn's)
@@ -1436,8 +1779,14 @@ module dcu_bctl #(
   // The waiter: the head (the oldest slot; held, if any is), once it has its
   // way.
   logic [NFW-1:0] hc_cc04h, ch_cc04h;
-  logic hf_cc04h, af_cc04h;
-  assign ch_cc04h = hp_q_cc04h & sv_q_cc04h & fhw_cc04h;
+  logic hf_cc04h, af_cc04h, hf0_cc04h, af0_cc04h;
+  // A fill's write waits for dcu_btag's port (DI-72): no lead names the
+  // bank and no relook asks, the take dcu_btag makes of the grant.
+  logic tpf_cc04h;
+  assign tpf_cc04h = !xv_q_cc04h && !(|nm_cc01h);
+  assign ch_cc04h = hp_q_cc04h & sv_q_cc04h & fhw_cc04h & {NFW{tpf_cc04h}};
+  assign af0_cc04h = |(hp_q_cc04h & sv_q_cc04h & fhw_cc04h);
+  assign hf0_cc04h = |(sv_q_cc04h & hd_q_cc04h) && af0_cc04h;
   assign af_cc04h = |ch_cc04h;
   assign hc_cc04h = sv_q_cc04h & hd_q_cc04h;
   assign hf_cc04h = |hc_cc04h && af_cc04h;
@@ -1455,7 +1804,8 @@ module dcu_bctl #(
   logic yev_cc04h;
   assign yev_cc04h   = bf_cc04h && !mp_cc04h && hf_cc04h && ywf_cc04h;
   logic yd_en_cc04h;
-  assign yd_en_cc04h = rst_r01h || yev_cc04h || fl_q_cc04h;
+  // (A superset of yev: with mp, nothing yields and the flags hold.)
+  assign yd_en_cc04h = rst_r01h || (bf_cc04h && hf_cc04h && ywf_cc04h) || fl_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (yd_en_cc04h)
       for (int f = 0; f < NFW; f++)
@@ -1474,6 +1824,8 @@ module dcu_bctl #(
       vt_q_cc04h   <= 1'b0;
       fu_q_cc04h   <= 1'b0;
       gfa_q_cc04h  <= 1'b0;
+      gfs_q_cc04h  <= 1'b0;
+      ftfe_q_cc04h <= 1'b0;
     end else begin
       sv_q_cc04h   <= svn_cc04h;
       // (the slot F+3 writes is 1 old: its stamp is not yet written)
@@ -1485,12 +1837,19 @@ module dcu_bctl #(
       vt_q_cc04h   <= tk_cc04h;
       fu_q_cc04h   <= vt_q_cc04h;
       gfa_q_cc04h  <= tf_cc04h;
+      // (stale marks on the confirmed grant alone, never the offer: a spare
+      // read marks nothing; DI-73, MA rev 240)
+      gfs_q_cc04h  <= MCMARK ? wf_en_cc04h && tpf_cc04h : tf_cc04h;
+      ftfe_q_cc04h <= tf_cc04h && (wf_en_cc04h ? chg_cc04h : wfc_q_cc04h);
     end
   end
   // The pointers rotate one slot on a payload (fsel), a grant (hp, hpo),
   // each gated: fsel with the stamps' slot it loads, open on a payload and
-  // while a stamp slot is set; the heads on the write fields' gate, which
-  // holds every grant (tf needs wf_en's terms; CG-5).
+  // while a stamp slot is set; the heads a cycle after the grant, at W, on
+  // gfa (a grant waits on dcu_btag's port, an input, so an enable at the
+  // grant would open on every cycle a fill waits; CG-3, CG-5). At W the
+  // bank is busy (acc holds gfa), so nothing grants or captures on the
+  // stale head; the ring's order (hpm) reads it rotated.
   logic fs_en_cc04h;
   assign fs_en_cc04h = rst_r01h || fl_q_cc04h || |snt_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
@@ -1502,17 +1861,14 @@ module dcu_bctl #(
     end
   end
   logic hp_en_cc04h;
-  assign hp_en_cc04h = rst_r01h || wf_en_cc04h;
+  assign hp_en_cc04h = rst_r01h || gfa_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (hp_en_cc04h) begin
-      hp_q_cc04h  <= rst_r01h ? NFW'(1) :
-                     ({hp_q_cc04h[NFW-2:0], hp_q_cc04h[NFW-1]} & {NFW{tf_cc04h}}) |
-                     (hp_q_cc04h & {NFW{!tf_cc04h}});
-      hpo_q_cc04h <= rst_r01h ? NFW'(1) :
-                     ({hp_q_cc04h[NFW-2:0], hp_q_cc04h[NFW-1]} & {NFW{tf_cc04h}}) |
-                     (hp_q_cc04h & {NFW{!tf_cc04h}});
+      hp_q_cc04h  <= rst_r01h ? NFW'(1) : {hp_q_cc04h[NFW-2:0], hp_q_cc04h[NFW-1]};
+      hpo_q_cc04h <= rst_r01h ? NFW'(1) : {hp_q_cc04h[NFW-2:0], hp_q_cc04h[NFW-1]};
     end
   end
+  `CCV_ASSERT(bctl_hp_late, !gfa_q_cc04h || !bf_cc04h)
   logic fu_en_cc04h;
   assign fu_en_cc04h = vt_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
@@ -1524,9 +1880,21 @@ module dcu_bctl #(
   // The next write's fields, in every cycle a write may be granted (from
   // flops, CG-5: the grant's terms but the mispredict and the D2 loser's
   // hit, which are inputs); a grant reads them at W.
-  assign wf_en_cc04h = bf_cc04h && af_cc04h &&
-                       (hf_cc04h || (!aged_cc04h && !fp_q_cc04h && !lv_cc02h && !qne_cc04h &&
-                                     !pq_q_cc04h));
+  // (from the head's readiness without dcu_btag's port, an input: the group
+  // captures a cycle it is not granted as it may anyway; CG-5)
+  assign wf_en_cc04h = bf_cc04h && af0_cc04h &&
+                       (hf0_cc04h || (!aged_cc04h && !fp_q_cc04h && !lv_cc02h && !wvf_cc04h));
+  // The group's own gate skips a cycle in which it already holds what it
+  // would capture: it captured since the head last moved (a grant, or its
+  // rotation at W) and no slot took a payload or a way since (the head's
+  // fields and every slot's set, mwq's, unchanged). The fold-change flag
+  // (wfc) reads the fold table and still captures on wf_en.
+  logic wfh_q_cc04h;   // the group holds the waiting head's fields
+  always_ff @(posedge dcu_core_clk)
+    wfh_q_cc04h <= !rst_r01h && !tf_cc04h && !gfa_q_cc04h &&
+                   (wfg_en_cc04h || (wfh_q_cc04h && !(|sn_cc04h) && !(|vn_cc04h)));
+  logic wfg_en_cc04h;
+  assign wfg_en_cc04h = wf_en_cc04h && !(wfh_q_cc04h && !(|sn_cc04h) && !(|vn_cc04h));
   // Whether the head's fold-table write would change its entry, a cycle
   // ahead from flops: not when the way already holds {valid, the fold} (a
   // line of the same fold refilled), unless the head is the slot F+3 writes
@@ -1557,23 +1925,55 @@ module dcu_bctl #(
     chg_cc04h = |(hp_q_cc04h & (sn_cc04h | vn_cc04h)) || he_cc04h != {1'b1, hfo_cc04h} ||
                 (pw_cc02h && pes_q_cc02h[0] == hs_cc04h);
   end
+  // The next write's fields, AND-OR selected by hp (one-hot from reset), so
+  // that one enable, wf_en, opens the whole group.
+  logic [WR-1:0]   hse_cc04h;
+  logic [WWY-1:0]  hwe_cc04h;
+  logic [WF-1:0]   hfe_cc04h;
+  logic [WFB-1:0]  hbe_cc04h;
+  logic [NSP-1:0]  hpe_cc04h;
+  always_comb begin
+    hse_cc04h = '0; hwe_cc04h = '0; hfe_cc04h = '0; hbe_cc04h = '0; hpe_cc04h = '0;
+    for (int f = 0; f < NFW; f++) begin
+      hse_cc04h = hse_cc04h | (sse_cc04h[f] & {WR{hp_q_cc04h[f]}});
+      hwe_cc04h = hwe_cc04h | (swe_cc04h[f] & {WWY{hp_q_cc04h[f]}});
+      hfe_cc04h = hfe_cc04h | (sfe_cc04h[f] & {WF{hp_q_cc04h[f]}});
+      hbe_cc04h = hbe_cc04h | (sbe_cc04h[f] & {WFB{hp_q_cc04h[f]}});
+      hpe_cc04h = hpe_cc04h | (spe_cc04h[f] & {NSP{hp_q_cc04h[f]}});
+    end
+  end
   (* keep *) logic [WR+WWY-1:0] wfa_q_cc04h;   // the SRAM's address
   logic [WFB-1:0] wfb_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    if (wf_en_cc04h) begin
-      for (int f = 0; f < NFW; f++)
-        if (hp_q_cc04h[f]) begin
-          wfa_q_cc04h <= {sse_cc04h[f], swe_cc04h[f]};
-          wfs_q_cc04h <= sse_cc04h[f];
-          wsp_q_cc04h <= spe_cc04h[f];
-          for (int t = 0; t < NFW; t++) mwq_q_cc04h[t] <= psame(spe_cc04h[f], spe_cc04h[t]);
-          wfw_q_cc04h <= swe_cc04h[f];
-          wff_q_cc04h <= sfe_cc04h[f];
-          wfb_q_cc04h <= sbe_cc04h[f];
-          wfc_q_cc04h <= chg_cc04h;
-        end
+    if (wfg_en_cc04h) begin
+      wfs_q_cc04h <= hse_cc04h;
+      wfa_q_cc04h <= {hse_cc04h, hwe_cc04h};
+      wfk_q_cc04h <= {hse_cc04h, hwe_cc04h};
+      wsp_q_cc04h <= hpe_cc04h;
+      for (int t = 0; t < NFW; t++) mwq_q_cc04h[t] <= psame(hpe_cc04h, spe_cc04h[t]);
+      wfw_q_cc04h <= hwe_cc04h;
+      wms_q_cc04h <= hse_cc04h;   // the outputs' copies (dcu_btag's RMW at W)
+      wmw_q_cc04h <= hwe_cc04h;
+      wff_q_cc04h <= hfe_cc04h;
+      wfb_q_cc04h <= hbe_cc04h;
     end
   end
+  always_ff @(posedge dcu_core_clk) if (wf_en_cc04h) wfc_q_cc04h <= chg_cc04h;
+  `CCV_ASSERT(bctl_wf_held, !(wf_en_cc04h && !wfg_en_cc04h) ||
+              {wfa_q_cc04h, wsp_q_cc04h, wff_q_cc04h, wfb_q_cc04h} == {hse_cc04h, hwe_cc04h, hpe_cc04h, hfe_cc04h, hbe_cc04h})
+  `CCV_ASSERT(bctl_hp_onehot, $onehot(hp_q_cc04h))
+
+  // The fill's tag RMW (DI-25, DI-72, DI-73): the offer is the write
+  // group's gate (every grant's, from flops); at W the confirmation is the
+  // data write's own flop (gfd, wdv's) and the fill's set and way the write
+  // group's own copies.
+  assign mc_cc04h  = wf_en_cc04h;
+  assign mw_cc04h  = gfd_q_cc04h;
+  assign ms_cc04h  = wms_q_cc04h;
+  assign mwy_cc04h = wmw_q_cc04h;
+  `CCV_ASSERT(bctl_rmw_port_free, !tf_cc04h || tpf_cc04h)
+  `CCV_ASSERT(bctl_rmw_offered, !tf_cc04h || wf_en_cc04h)
+  `CCV_ASSERT(bctl_rmw_at_w, !gfa_q_cc04h || {wms_q_cc04h, wmw_q_cc04h} == {wfs_q_cc04h, wfw_q_cc04h})
 
   // ---- the outputs ----------------------------------------------------------
   // The SRAM: a new lookup's {set, predicted way}, else the flopped access.
@@ -1604,6 +2004,9 @@ module dcu_bctl #(
   assign rfold_cc04h   = yfld_q_cc04h;
   assign rsti_cc04h    = '0;                 // part 3's stores
   assign ent_ret_cc04h = er_q_cc04h;
+  assign xv_cc04h      = xvo_q_cc04h;
+  assign xs_cc04h      = xs_q_cc04h;
+  assign xl_cc04h      = xl_q_cc04h;
 
   // ---- the CHECKs -------------------------------------------------------------
   // One lookup a bank a cycle (MIU's A2, MA-27).
@@ -1624,6 +2027,12 @@ module dcu_bctl #(
   // or the next (it takes the re-read, DI-42); no fill's victim snapshot
   // reads such a row.
   `CCV_ASSERT(bctl_ft_one_writer, !(gfa_q_cc04h && pw_cc02h))
+  `CCV_ASSERT(bctl_qh_copies, qha_q_cc04h == qh_q_cc04h)
+  `CCV_ASSERT(bctl_skw_ahead, !(lq_q_cc04h || wn_q_cc04h) ||   // captured at the D1 before
+              (s1k_q_cc04h | s2k_q_cc04h) == ((WAYS'(1) << kwa_q_cc04h[WWY-1:0]) &
+                {WAYS{(kw1_q_cc04h || kw2_q_cc04h) && set_q_cc04h == kwa_q_cc04h[WWY +: WR]}}) &&
+              s2k_q_cc04h == ((s1k_q_cc04h | s2k_q_cc04h) & {WAYS{kw2_q_cc04h}}))
+  `CCV_ASSERT(bctl_ftfe_copy, ftfe_q_cc04h == (gfa_q_cc04h && wfc_q_cc04h))
   // The port (DI-46): its credits hold it to PD entries; its head waits for
   // at most NFW fills (each one that yielded to it once); a held fill waits
   // at most HW cycles (DI-37: K + gap + 1 + 11 + 1 in the model's terms).
@@ -1639,12 +2048,19 @@ module dcu_bctl #(
       phw_q_cc03h <= phwc_cc02h ? 4'd0 : phw_q_cc03h + 4'(phw_q_cc03h != 4'hf);
   end
   `CCV_ASSERT(bctl_port_wait, phw_q_cc03h <= 4'(NFW))
-  localparam int HW = 4 * NFW;
+  // The wait is bounded by 16 (HW, where the FIFO is blocked), the bank's
+  // entry credits (QD) and the pipeline to D2 (DI-72, MA rev 239).
+  localparam int HW  = 4 * NFW;
+  localparam int HWB = HW + QD + 4;
   logic [5:0] hw_q_cc04h [NFW];
   logic       hw_ok_cc04h, hw_en_cc04h, hwnz_cc04h;
   always_comb begin
     hwnz_cc04h = 1'b0;
-    for (int f = 0; f < NFW; f++) hwnz_cc04h = hwnz_cc04h || (|hw_q_cc04h[f]);
+    hwo_cc04h  = 1'b0;
+    for (int f = 0; f < NFW; f++) begin
+      hwnz_cc04h = hwnz_cc04h || (|hw_q_cc04h[f]);
+      hwo_cc04h  = hwo_cc04h || hw_q_cc04h[f] >= 6'(HW);
+    end
   end
   assign hw_en_cc04h = rst_r01h || |(sv_q_cc04h & hd_q_cc04h) || hwnz_cc04h;
   always_ff @(posedge dcu_core_clk) begin
@@ -1655,10 +2071,18 @@ module dcu_bctl #(
   end
   always_comb begin
     hw_ok_cc04h = 1'b1;
-    for (int f = 0; f < NFW; f++) if (hw_q_cc04h[f] > 6'(HW)) hw_ok_cc04h = 1'b0;
+    for (int f = 0; f < NFW; f++) if (hw_q_cc04h[f] > 6'(HWB)) hw_ok_cc04h = 1'b0;
   end
   `CCV_ASSERT(bctl_fill_held_wait, hw_ok_cc04h)
-  `CCV_ASSERT(bctl_ft_lookup_margin, !(wn_q_cc04h && hit_cc04h && mg2_q_cc04h && !mp_cc04h))
+  `CCV_ASSERT(bctl_ft_lookup_margin, !(wn_q_cc04h && hit_cc04h && mg2_q_cc04h && !mp_cc04h && !dst_cc04h))
+  // Tag-stale (DI-70): a stale head never takes the bank; a relook's result
+  // comes in a cycle with no D2 lookup, and its R+4 with no D3 push nor
+  // head pop beside it.
+  `CCV_ASSERT(bctl_stale_no_access, !(popq_cc04h && hsk_cc04h))
+  // The head's flag (a cycle ahead) is its entry's, a write's mark at W+1 included.
+  `CCV_ASSERT(bctl_head_flag, hs_q_cc04h == (qne_cc04h && (qs_q_cc04h[qh_q_cc04h] || (!NOSTALE && qml_cc04h[qh_q_cc04h]))))
+  `CCV_ASSERT(bctl_relook_free, !(x3_q_cc04h && (wn_q_cc04h || lq_q_cc04h)))
+  `CCV_ASSERT(bctl_relook_alone, !(x4m_cc04h && (mwt_cc04h || popq_cc04h)))
   `CCV_ASSERT(bctl_ft_fill_margin,
               !(tk_cc04h && ((ftfe_cc04h && wfs_q_cc04h == sset_cc04h) ||
                              (ftp_q_cc04h && ftps_q_cc04h == sset_cc04h))))

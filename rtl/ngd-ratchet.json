@@ -39,10 +39,5 @@
       "NGD-3 vel_cq03h": 28.2
     }
   },
-  "macro": {
-    "dcu_btag": {
-      "NGD-8 g_rf[0].u_rf.rdata": 26.4,
-      "NGD-8 g_rf[1].u_rf.rdata": 26.4
-    }
-  }
+  "macro": {}
 }

@@ -33,7 +33,8 @@
     "scope": "dcu_btag"
    },
    "blackbox": {
-    "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv"
+    "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv",
+    "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv"
    }
   },
   {

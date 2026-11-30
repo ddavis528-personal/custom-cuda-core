@@ -103,7 +103,7 @@ module dcu_fill #(
   parameter  int WI    = ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU,           // MIU req_id, 8
   parameter  int WA    = ccv_prov_pkg::CCV_P_W_PA,                    // PA, 48
   parameter  int WO    = $clog2(ccv_prov_pkg::CCV_P_LINE_BYTES),      // line offset, 7
-  parameter  int WF    = ccv_prov_pkg::CCV_DCU_WAYPRED_BITS,          // fold, 4
+  parameter  int WF    = ccv_prov_pkg::CCV_DCU_WAYPRED_BITS,          // fold bits
   parameter  int WC    = ccv_prelim_pkg::CCV_L_W_COH_OP,              // coh_op, 4
   parameter  int WST   = 4,                                           // store-data index
   parameter  int NCR   = ccv_params_pkg::CCV_CREDIT_DEPTH,            // req credits, 4
