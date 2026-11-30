@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 473, TI 673, OA 584, OI 504, IS 201,
-  RA 182, RI 108, CP 160, MA 326, DA 140, Conventions 23, MI 112, DI 128,
+- **Bookmarks** (revs read through): AR 473, TI 675, OA 584, OI 504, IS 201,
+  RA 182, RI 108, CP 161, MA 326, DA 140, Conventions 23, MI 112, DI 128,
   WA 5 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -131,7 +131,11 @@ Credit rules (TI-49):
   grid, launch error to CRU (AR 370). Bar for WA-3 stated. DONE since:
   CRU tab rev 8 (launch path paragraph .6385), SPM tab rev 5 (regions and
   zeroing .6312). Waiting on WA's TI rows (grid channel, grid-done,
-  zero-region op/done) and IS/CP answers to WA-1/WA-4.
+  zero-region op/done) and IS/CP answers to WA-1/WA-4. TI-679 built them
+  on gate-scratch/TI-pf55 (ccv_cru_rau_grid, ccv_rau_cru_grid_evt,
+  ccv_rau_spm_zero, ccv_spm_rau_zero_done, CCV_P_GRID_ENTRIES 8); CRU tab
+  rev 11 and SPM tab rev 7 now cite them. CP-85: .shared alignment capped
+  at 128 B; per-kernel record proposed. Nothing owed by AR on AR 468.
 - **AR 467 .753230 (rev 472; Needs TI, OA; notices sent)**
   DA rev 139 (rows .141781 PF-55, .143461 RAU next) DECIDED: light point
   ROB 36 / RS_RCU 30 / RS_MIU 32 / PHYS 192, occmo3, PCA 31 places;
