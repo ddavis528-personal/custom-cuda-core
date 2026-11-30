@@ -18,7 +18,13 @@
 //            fanout k, the macro clk pins it drives: 75 - 25 (k - 1) / 7
 //            percent up to k = 8, CCV_DCGE_ARRAY_MIN_PCT (50) from there
 //            (DA 2026-11-28, TI-615). No 8-flop minimum: it clocks macros,
-//            not flops. tools/check-cg.py.
+//            not flops. tools/check-cg.py. A gate that clocks a
+            ccv_common_sram_1rw opens on its ce and on the edge after it
+            (DI-90): that edge is the read's data edge, and the macro's
+            sram_ce_every_other assertion, like the silicon, samples ce
+            only on the edges it gets, so a gate open on ce alone hides
+            the idle cycle after an access and two accesses two cycles
+            apart fire it. An RF (ccv_common_rf_1r1w) needs no such edge.
 //   test_en  the scan override: gclk runs whenever it is set. It goes to
 //            the cell's own test-enable pin, as scan expects (the cell ORs
 //            it ahead of its latch), so there is no logic here at all. A
