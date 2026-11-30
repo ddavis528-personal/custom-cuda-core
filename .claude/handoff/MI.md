@@ -49,6 +49,12 @@ MA 323, OA 566, AR 458, TI 668, DI 130, MI 114, IS 201, OI 492, CP 160, RA 177, 
 MIU spec tab rev 280. Next MI row: MI-92.
 
 ## Open work, most urgent first
+- MI-92 (rev 115, rung MA): MI-91's take waits on MA's yes to the strict pass gate
+  (miu_pass !used && ge2; (a) dropped, NGD). 8a0c2acd on mi-dev and gate-scratch/MI, ungated;
+  on yes: scoped gate-push. MA's rev 324 budgets are in that commit.
+- miu_rec split WIP on local branch mi-rec (61504d18): miu_snd per MQ entry, miu_rec rewritten,
+  lint clean; next test/miu/rec_top.sv, adapt rec_tb.cpp (NF 8, NE entries, mark lag), miu_snd
+  units, MI row to MA.
 - MI-91 (rev 114, rung to MA): MI-52's take built, bdc0c6cf on mi-dev and gate-scratch/MI, UNGATED.
   Waits on MA's budgets: miu_a2 pv/fmb/fmc arrival 0, miu_lead fmb/fmc required 0, miu_pass
   used_cm01h arrival 5.8. Once MA writes them (or rules otherwise): rerun check-ngd on miu_a2,
