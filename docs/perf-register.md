@@ -1984,6 +1984,14 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     - S1 moves 0.13% or less at every point; the 8 B/cycle point +0.01%.
     - Nothing reaches 16; D plus RS 192 reaches about 14.8.
     - OA makes no recommendation between 8 and 16: the scope is Daniel's.
+  - Since AR 447 (AR 448):
+    - RA 173 (OA 559) confirms P288's RF: 36 KiB, about +98k flops, 9-bit
+      names. Its read-out is about 11.3 NGD, not 10.7: it needs a 1-NGD
+      budget move with its reader (RA's port answer pending) or a +1
+      rise from Daniel, and so do A, B and D past 256 names.
+    - TI-651 prices the 79 lines' credits: (A) CCV_MEMOP_CREDITS 20 a
+      slot, or (B) 80 records with credits staying 10, pending a rerun
+      at 40 credits.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
   (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
