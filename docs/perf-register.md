@@ -1895,7 +1895,18 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   rename and the free list at 512. MA rev 290 (MIU's line): past A,
   128 records via option 1 cost about 26.2k flops, mode 2 included (per
   id); A alone needs about 16.4k. 160 records add +6.4k for 0.2-1.0% on
-  the streams only, and MA does not recommend them. RS_MIU is ruled out as
+  the streams only, and MA does not recommend them.
+- **OA's summary (OA 554, model):**
+
+  | Option | Stream / w16 / w32 (B/cycle) |
+  |---|---|
+  | A | 10.0 |
+  | B | 12.21 / 13.08 / 13.50 |
+  | D: P512 with 384 names, plus N-b (r128, q128) | 14.31 / 13.86 / 14.06 |
+  | D plus RS 192 | 14.77 / 14.77 / 14.81, at about +130k flops, unmeasured |
+
+  ROB, MSHRs and credits at 192 are out. OA still recommends B. D waits
+  on OI's pricing of rename and the free list at 512. RS_MIU is ruled out as
   the 128 bind (OI-264); OI runs 128 against 160 records at P512
   with N-b (OA 545).
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
