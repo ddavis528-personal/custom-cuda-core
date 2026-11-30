@@ -107,27 +107,31 @@ module miu_hitq #(
   // ---- 05: the address slots' valids, every cycle (CG-5) -----------------
   logic [NS-1:0] v_q_cm05h;
   logic [NS-1:0] c_q_cm05h;
-  logic [NS-1:0] c_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       v_q_cm05h <= '0;
       c_q_cm05h <= '0;
-      c_q_cm06h <= '0;
     end else begin
       v_q_cm05h <= v_cm04h;
       c_q_cm05h <= cv_cm04h;
-      c_q_cm06h <= c_q_cm05h;
     end
   end
 
-  // ---- 06: each address slot's {valid, entry} ----------------------------
+  // ---- 06: each address slot's {valid, entry}, and the pass candidates'
+  // valids, under one gate (its own flops: a valid at 05 or 06).
   logic [NS-1:0]    av_q_cm06h;
   logic [NS*EW-1:0] ae_q_cm06h;
+  logic [NS-1:0]    c_q_cm06h;
   logic a_en_cm05h;
-  assign a_en_cm05h = |v_q_cm05h || |av_q_cm06h;
+  assign a_en_cm05h = |v_q_cm05h || |av_q_cm06h || |c_q_cm05h || |c_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) av_q_cm06h <= '0;
-    else if (a_en_cm05h) av_q_cm06h <= v_q_cm05h;
+    if (rst_r01h) begin
+      av_q_cm06h <= '0;
+      c_q_cm06h  <= '0;
+    end else if (a_en_cm05h) begin
+      av_q_cm06h <= v_q_cm05h;
+      c_q_cm06h  <= c_q_cm05h;
+    end
   end
   always_ff @(posedge miu_core_clk) begin
     if (a_en_cm05h) ae_q_cm06h <= a1e_cm05h;

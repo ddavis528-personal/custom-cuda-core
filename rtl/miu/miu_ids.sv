@@ -403,8 +403,10 @@ module miu_ids #(
   localparam int XW = AW + TW;
   logic [NS*XW-1:0] xr_q_cm06h;
   always_ff @(posedge miu_core_clk) rkq_q_cm06h <= rst_r01h ? '0 : rk_cm06h;
+  logic rki_en_cm06h;
+  assign rki_en_cm06h = rd_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
-    if (rd_q_cm06h) rki_q_cm06h <= qi_q_cm06h;
+    if (rki_en_cm06h) rki_q_cm06h <= qi_q_cm06h;
   end
   logic [NI-1:0] rk_oh_cm06h, xc_oh_cm06h;
   always_comb begin
