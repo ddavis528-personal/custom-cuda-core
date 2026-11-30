@@ -146,6 +146,7 @@ private:
     unsigned dsent = 0, npass = 0;   ///< lines whose data has gone; requests made
     uint64_t last_data = 0;          ///< the cycle of its last pass's data
     uint64_t last_req = 0;           ///< a record's last line request
+    uint64_t last_any = 0;           ///< any job's last line request (A2's launch)
     bool any_req = false;
     unsigned last_idx = 0;           ///< the line that request asked
     bool cmpl_sent = false;          ///< control data-after: completed ahead of its last pass
@@ -923,10 +924,19 @@ private:
       for (Job &j : jobs_)
         if (!j.store && !j.walk && !j.atom && !j.spm && !j.rmw && !j.cmpl_sent &&
             !j.lines.empty() && j.next == j.lines.size() &&
+            // MA rev 312 (MA-53 (1)): once its last pass is past A2, so an
+            // A1/A2 failure still finds the entry; the drop flop names a
+            // failure at the launch + 2. CCV_MIU_FREE_AT_SEND=1 restores
+            // the free at the send (model-only, for the comparison).
+            (free_at_send_ || now_ >= j.last_any + kPastA2) &&
             (j.rec || (j.global && j.due && now_ > j.due && j.back < j.lines.size())) &&
             early_free_.insert(j.tid).second) {
           freeEntry(j.memop_slot);
           pbin("credit_at_record");
+          if (ltrace_)
+            std::fprintf(stderr, "LTRACE %llu early_free tag %u issue %llu a1 %llu launch %llu lines %zu rec %d\n",
+                         (unsigned long long)now_, robOf(j.tag), (unsigned long long)j.issue_at,
+                         (unsigned long long)j.h, (unsigned long long)j.last_any, j.lines.size(), int(j.rec));
         }
     // A record's passes, after the hits and promises (MI-60 (4)).
     passes();
@@ -2227,6 +2237,10 @@ private:
            !j.spm && !j.pxfer && !j.moot;
   }
   const bool credit_at_rec_ = envOn("CCV_MIU_CREDIT_AT_RECORD");
+  /// The cycles from a pass's launch (A2) to the drop flop that names its
+  /// A2 failure: an option-B early free waits for it (MA rev 312).
+  static constexpr uint64_t kPastA2 = 2;
+  const bool free_at_send_ = envOn("CCV_MIU_FREE_AT_SEND");
   uint64_t rec_alloc_at_ = ~uint64_t(0);
   unsigned rec_alloc_n_ = 0;
   const uint64_t rec_gap_ = [] {
@@ -2621,6 +2635,7 @@ private:
     auto request = [&](Job &job_, unsigned idx, unsigned s, bool first = false) {
       LineReq &lr = job_.lines[idx];
       lr.sent = true;
+      job_.last_any = now_;
       if (lr.yielded) {   // RA-28 (a): the yielded pass is asked again
         const uint64_t age = now_ - lr.yield_at;
         ++lat_yield_.n;
