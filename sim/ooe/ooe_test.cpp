@@ -2273,6 +2273,42 @@ void testCeilingGo() {
   EXPECT(e.core.counters["errors"] == 0, "errors");
 }
 
+/// ooe_decrx's double advance (DI-81, OA 428 (2)): a mispredict's redirect
+/// and a demotion's epoch notice on one slot in one cycle. The random tests
+/// meet it only by chance, which OA 519's MLC threshold of 75 removed, so
+/// the demote is swept across the branch's resolution until they coincide.
+/// The model's epoch takes one advance (decrx_tb's no-double controls).
+void testRxDouble() {
+  g_test = "redirect and epoch notice together";
+  unsigned doubles = 0;
+  for (unsigned d = 8; d != 90 && !doubles; ++d) {   // after the launch settles
+    Config c = baseConfig();
+    c.l1_spec = false;
+    Env e(c, 7);
+    e.keep_log = true;
+    e.miss_extra = 60;
+    std::vector<Op> p;
+    Op s; s.k = kSetp; s.pdst = 1; s.nsrc = 2; p.push_back(s);
+    Op b; b.k = kBranch; b.pguard = 1; b.taken = true; b.pred_taken = false; p.push_back(b);
+    for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 3 + i; a.nsrc = 1; p.push_back(a); }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    for (unsigned k = 0; k != d; ++k) e.step();
+    e.core.demote(0);
+    // As the environment's own demote: FET parks the warp at the notice.
+    e.warpOf(0)->demoting = true;
+    e.warpOf(0)->rewind_pc = 0;
+    for (unsigned k = 0; k != 120; ++k) {
+      e.step();
+      const Core::RxLog &l = e.core.rxLog();
+      for (unsigned a : l.adv)
+        for (unsigned n : l.adn) doubles += a == n;
+    }
+    for (const std::string &x : e.errors) EXPECT(false, "%s (demote at %u)", x.c_str(), d);
+  }
+  EXPECT(doubles, "no demote time put a notice beside a redirect");
+}
+
 void testDemote() {
   g_test = "demote";
   Config c = baseConfig();
@@ -5439,15 +5475,28 @@ void testLraConsumerTrigger() {
 /// without the reserves. The loads' old names are the zero name unless
 /// `pre` writes r8 and r10 first: then the head's retire frees a unit,
 /// which repays the reserve it used.
-struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
-struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false; };
+struct LateRun { bool exited = false, watchdog = false; uint64_t reserve = 0, stalled = 0, stall = 0, capped = 0, late = 0, inelig = 0, inelig_mask = 0, nameless = 0, issue_named = 0, nameless_hit = 0, lat_sum = 0, mlc_return = 0, pass_named = 0, pass_late = 0, pass_sum = 0; size_t errs = 0; std::string first; unsigned budget = 0; };
+struct LateArgs { bool two = false; unsigned reserve = 1; bool nonhead = false, pre = false, uncapped = false, zold = false, zold_forced = false, narrow = false, narrow_forced = false, masked = false, masked_forced = false; unsigned mode = 1; bool tail = false, overdraw = false, pass_rule = false; };
 LateRun lateRun(LateArgs g) {
   auto prog = [&] {
     std::vector<Op> p;
     if (g.pre)
       for (unsigned d : {8u, 10u}) { Op u; u.k = kLane; u.dst = d; u.src[0] = 1; u.nsrc = 1; p.push_back(u); }
-    Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1; p.push_back(ld);
+    // OA 537: r2, r3, r8, r10 and r4 written 8 bits wide, each at slot +
+    // register (place 4, no candidate rows): r8 shares a row with r2 and
+    // r3, and r10 one with r4. chwidth then widens r8 and r10, so each
+    // load's old name is a narrow slice of a row that stays held.
+    if (g.narrow) {
+      for (unsigned d : {2u, 3u, 8u, 10u, 4u}) { Op u; u.k = kLane; u.dst = d; u.w = 2; u.src[0] = 1; u.nsrc = 1; p.push_back(u); }
+      for (unsigned d : {8u, 10u}) { Op w; w.k = kChw; w.dst = d; w.chw = 0; p.push_back(w); }
+    }
+    Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1;
+    if (g.masked) ld.mask = 0x0000ffffu;   // RA-170: half the lanes inactive, a copy half
+    p.push_back(ld);
     if (g.two) { ld.dst = 10; p.push_back(ld); }
+    // OA 546: a load on the head load's data issues after the lanes behind
+    // it have renamed into the budget, so no unit is free at its issue.
+    if (g.tail) { Op t; t.k = kLoad; t.dst = 7; t.src[0] = 8; t.nsrc = 1; p.push_back(t); }
     const unsigned dsts[6] = {9, 11, 12, 13, 14, 15};
     for (unsigned k = 0; k != 48; ++k) {
       Op u; u.k = kLane; u.dst = dsts[k % 6]; u.src[0] = 1; u.nsrc = 1; p.push_back(u);
@@ -5467,6 +5516,8 @@ LateRun lateRun(LateArgs g) {
   c.ren_ceil = 24;
   c.ren_floor = 4;
   c.phys_zero = 384;
+  c.sectioned = g.narrow;
+  if (g.narrow) c.cand = false, c.place = 4;
   unsigned peak = 0;
   {
     Env e(c);
@@ -5477,13 +5528,17 @@ LateRun lateRun(LateArgs g) {
     }
   }
   LateRun r;
-  c.late_names = 1;
+  c.late_names = g.mode;
   c.name_budget = r.budget = peak - 4 * ((g.two ? 2 : 1) + 5);
   c.late_reserve = g.reserve;
   c.inject_late_nonhead_reserve = g.nonhead;
   c.inject_late_uncapped = g.uncapped;
   c.late_zero_old = g.zold;
   c.inject_late_zero_old = g.zold_forced;
+  c.inject_late_narrow_old = g.narrow_forced;
+  c.inject_late_masked = g.masked_forced;
+  c.inject_late_issue_overdraw = g.overdraw;
+  c.late_pass_rule = g.pass_rule;
   c.late_watchdog = 1500;
   Env e(c);
   setup(e);
@@ -5496,6 +5551,15 @@ LateRun lateRun(LateArgs g) {
   r.capped = n["late.capped"];
   r.late = n["late.rename"];
   r.inelig = n["late.ineligible_old"];
+  r.inelig_mask = n["late.ineligible_mask"];
+  r.nameless = n["late.nameless"];
+  r.issue_named = n["late.issue_named"];
+  r.nameless_hit = n["late.nameless_hit"];
+  r.lat_sum = n["late.nameless_lat_sum"];
+  r.mlc_return = n["late.mlc_return"];
+  r.pass_named = n["late.pass_named"];
+  r.pass_late = n["late.pass_name_late"];
+  r.pass_sum = n["late.pass_lat_sum"];
   for (const std::string &x : e.errors) {
     if (x.find("late-deadlock") != std::string::npos) r.watchdog = true;
     else { ++r.errs; if (r.first.empty()) r.first = x; }
@@ -5526,6 +5590,46 @@ void testLateNames() {
   g_test = "OA 532 N-b: a younger fill stalls until it heads (reserve 2)";
   const LateRun b = lateRun({true, 2});
   EXPECT(ok(b) && b.reserve >= 2 && b.stalled >= 1 && b.stall > 0 && b.capped == 0, "%s", show(b));
+  // OA 546 (MA rev 286), mode 3: late at rename, named at the issue to MIU
+  // if a unit is free then, else nameless, its data held for the late pass.
+  {
+    LateArgs g3; g3.two = true; g3.reserve = 2; g3.mode = 3;
+    const LateRun m3 = lateRun(g3);
+    g_test = "OA 546 N-b: a load issuing with units free is named at issue";
+    EXPECT(ok(m3) && m3.late >= 8 && m3.issue_named == m3.late && m3.nameless == 0, "%s; late %llu issue_named %llu nameless %llu",
+           show(m3), (unsigned long long)m3.late, (unsigned long long)m3.issue_named, (unsigned long long)m3.nameless);
+    LateArgs g4; g4.reserve = 2; g4.mode = 3; g4.tail = true;
+    const LateRun m4 = lateRun(g4);
+    const unsigned pass = baseConfig().lat_l1_cmpl;
+    g_test = "OA 546 N-b: a load issuing with the budget out goes nameless and pays the late pass";
+    EXPECT(ok(m4) && m4.nameless >= 1 && m4.issue_named >= 1 && m4.issue_named + m4.nameless == m4.late &&
+               m4.lat_sum >= m4.nameless * pass,
+           "%s; late %llu issue_named %llu nameless %llu added %llu (pass %u)", show(m4), (unsigned long long)m4.late,
+           (unsigned long long)m4.issue_named, (unsigned long long)m4.nameless, (unsigned long long)m4.lat_sum, pass);
+    LateArgs g6 = g4; g6.mode = 4;
+    const LateRun m6 = lateRun(g6);
+    g_test = "OA 547 N-b mode 4: nameless past the budget, and a load named at issue returns its unit past the MLC-miss threshold";
+    EXPECT(ok(m6) && m6.nameless >= 1 && m6.issue_named >= 1 && m6.mlc_return >= 1 && m6.lat_sum >= m6.nameless * pass,
+           "%s; late %llu issue_named %llu nameless %llu mlc_return %llu", show(m6), (unsigned long long)m6.late,
+           (unsigned long long)m6.issue_named, (unsigned long long)m6.nameless, (unsigned long long)m6.mlc_return);
+    for (unsigned md : {2u, 4u}) {
+      LateArgs g7 = g4; g7.mode = md; g7.pass_rule = true;
+      const LateRun m7 = lateRun(g7);
+      g_test = "OA 549 N-b late pass: fill + 2 when named by the fill, the name + 15 when named after it";
+      EXPECT(ok(m7) && m7.pass_named + m7.pass_late >= 1 && m7.pass_sum >= 2 * m7.pass_named + 15 * m7.pass_late &&
+                 m7.pass_named >= 1,
+             "mode %u: %s; named %llu late %llu sum %llu", md, show(m7), (unsigned long long)m7.pass_named,
+             (unsigned long long)m7.pass_late, (unsigned long long)m7.pass_sum);
+    }
+    g_test = "OA 546 N-b: mode 3 returns no unit mid-miss";
+    EXPECT(m4.mlc_return == 0, "mode 3 mlc_return %llu", (unsigned long long)m4.mlc_return);
+    LateArgs g5 = g4; g5.overdraw = true;
+    const LateRun m5 = lateRun(g5);
+    const bool caught = m5.errs > 0 || m5.watchdog;
+    std::printf("  %-24s %s\n", "control late-issue-overdraw", caught ? "caught" : "MISSED");
+    g_test = "OA 546 N-b (control: naming at issue past the budget)";
+    EXPECT(caught, "control late-issue-overdraw must break the budget: %s", show(m5));
+  }
   g_test = "OA 532 N-b: the cap keeps a slot's second load off late at reserve 1";
   const LateRun bc = lateRun({true, 1});
   EXPECT(ok(bc) && bc.capped >= 1, "%s", show(bc));
@@ -5563,6 +5667,38 @@ void testLateNames() {
   std::printf("  %-24s %s\n", "control late-nonhead-zold", hung(z3) ? "caught" : "MISSED");
   g_test = "OA 536 N-b (control: a non-head fill takes the reserve, zero-old-name arm)";
   EXPECT(hung(z3), "a non-head taker must deadlock the head: %s", show(z3));
+  // OA 537: one rule, a load goes late only if retiring its overwrite frees
+  // a whole unit. Under sectioned, old names that are narrow slices of a
+  // shared row never go late; the control lets them, and the heads' retires
+  // repay nothing.
+  {
+    LateArgs n; n.two = true; n.reserve = 1; n.zold = true; n.narrow = true;
+    g_test = "OA 537 N-b: a narrow-slice old name never goes late (sectioned)";
+    const LateRun z4 = lateRun(n);
+    EXPECT(ok(z4) && z4.late == 0 && z4.inelig >= 8 && z4.capped == 0, "%s; late %llu inelig %llu", show(z4),
+           (unsigned long long)z4.late, (unsigned long long)z4.inelig);
+    n.narrow_forced = true;
+    const LateRun z5 = lateRun(n);
+    std::printf("  %-24s %s\n", "control late-narrow-old", hung(z5) ? "caught" : "MISSED");
+    g_test = "OA 537 N-b (control: a narrow-slice old name forced late)";
+    EXPECT(hung(z5), "a forced-late narrow-old head must deadlock: %s; late %llu", show(z5), (unsigned long long)z5.late);
+  }
+  // RA-170: a masked load's copy half writes its inactive lanes to the
+  // rename-time name, so N-b holds it off late; the control lets it go late
+  // and must hit the check.
+  {
+    LateArgs m; m.two = true; m.reserve = 1; m.pre = true; m.uncapped = true; m.masked = true;
+    g_test = "RA-170 N-b: a masked load never goes late";
+    const LateRun z6 = lateRun(m);
+    EXPECT(ok(z6) && z6.late == 0 && z6.inelig_mask >= 8, "%s; late %llu inelig_mask %llu", show(z6),
+           (unsigned long long)z6.late, (unsigned long long)z6.inelig_mask);
+    m.masked_forced = true;
+    const LateRun z7 = lateRun(m);
+    const bool hit = z7.first.find("RA-170") != std::string::npos;
+    std::printf("  %-24s %s\n", "control late-masked", hit ? "caught" : "MISSED");
+    g_test = "RA-170 N-b (control: a masked load forced late)";
+    EXPECT(hit, "a forced-late masked load must hit the RA-170 check: %s; late %llu", show(z7), (unsigned long long)z7.late);
+  }
   // RH's rh-oa532: whatever moves a unit outside rename (a fill, a reserve
   // refill, an unfilled free) must leave the counted credit covering last
   // cycle's allowances under fits_stale 6. Random programs with misses, late
@@ -5570,18 +5706,19 @@ void testLateNames() {
   // the fits_stale 6 CHECK: the reserve counted whole, used or not; a fill
   // that may take a unit an unspent floor is owed; an unfilled free raising
   // the hold before its index reaches the credit.
-  auto soak = [](int ctl, bool sec, bool zold = false) {
+  auto soak = [](int ctl, bool sec, bool zold = false, unsigned mode = 2) {
     const int before = g_fail;
-    uint64_t ret = 0, inel = 0, cap = 0;
+    uint64_t ret = 0, inel = 0, cap = 0, nl = 0;
     for (unsigned seed = 1; seed <= 6; ++seed) {
       g_test = ctl ? "OA 532 N-b (control: random programs)"
             : zold ? (sec ? "OA 536 N-b zero-old-name: random programs, sectioned" : "OA 536 N-b zero-old-name: random programs")
+            : mode == 4 ? "OA 547 N-b mode 4: random programs"
             : sec ? "OA 532 N-b: random programs, late names (b), sectioned" : "OA 532 N-b: random programs, late names (b)";
       Config c = baseConfig();
       c.l1_spec = false;
       c.phys_regs = 384;
       c.phys_zero = 384;
-      c.late_names = 2;
+      c.late_names = mode;
       c.late_reserve = 2;
       c.name_budget = 96;   // pool 24 over 4 x (16 + 2): reserve fills and refills every seed
       c.ren_floor = 4;
@@ -5602,7 +5739,11 @@ void testLateNames() {
       ret += e.core.counters["late.mlc_return"];
       inel += e.core.counters["late.ineligible_old"];
       cap += e.core.counters["late.capped"];
+      nl += e.core.counters["late.nameless"];
     }
+    if (mode == 4 && !ctl)
+      EXPECT(ret > 0 && nl > 0, "mode 4 must both go nameless and return units mid-miss: mlc_return %llu, nameless %llu",
+             (unsigned long long)ret, (unsigned long long)nl);
     if (zold && !ctl)
       EXPECT(ret > 0 && inel > 0 && cap == 0, "the arm must send loads late, hold zero-old ones off, cap none: late %llu, ineligible %llu, capped %llu",
              (unsigned long long)ret, (unsigned long long)inel, (unsigned long long)cap);
@@ -5614,6 +5755,73 @@ void testLateNames() {
   soak(0, true);   // a late row's unit returns with the row (ret_late)
   soak(0, false, true);   // OA 536: uncapped, zero old names never late
   soak(0, true, true);
+  // Modes 1, 3 and 4 (late at rename) under this soak still trip the
+  // fits_stale 6 allowance check after a squash frees an unfilled late
+  // name (OI handoff); soaked once mode 4 is priced against mode 2.
+  // OA 540, the tag form's caps: one late fill and one threshold rewrite a
+  // cycle, the fill popping its name through rename's last GPR port. Random
+  // programs, variant (b), every environment check; the caps must bind
+  // (holds and steals counted). Each control lifts one and must hit its
+  // OA 540 check.
+  auto capped = [](int ctl, uint64_t *hold_f, uint64_t *hold_r, uint64_t *steal) {
+    const int before = g_fail;
+    bool hit = false;
+    *hold_f = *hold_r = *steal = 0;
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+      g_test = ctl ? "OA 540 N-b (control: the tag form's caps)" : "OA 540 N-b: one fill, one return a cycle, the fill on port 3";
+      Config c = baseConfig();
+      c.l1_spec = false;
+      c.phys_regs = 384;
+      c.phys_zero = 384;
+      c.late_names = 2;
+      c.late_reserve = 2;
+      c.name_budget = 128;   // loose enough that rename wants its 4 names in a fill cycle
+      c.ren_floor = 4;
+      c.ren_ceil = 12;
+      c.demote_mlc_miss = 15;
+      c.late_watchdog = 20000;
+      c.late_fill_cap = 1;
+      c.late_ret_cap = 1;
+      c.late_fill_steal = true;
+      c.inject_late_fill_cap = ctl == 1;
+      c.inject_late_ret_cap = ctl == 2;
+      c.inject_late_steal = ctl == 3;
+      std::mt19937 rng(seed);
+      Env e(c, seed);
+      e.miss_pct = 40;
+      e.miss_extra = 120;
+      for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+      // finish() reports and clears the errors, so look as they arrive.
+      auto prev = e.core.on_error;
+      e.core.on_error = [&hit, prev](const std::string &m) {
+        if (m.find("OA 540") != std::string::npos) hit = true;
+        prev(m);
+      };
+      g_quiet = ctl != 0;
+      e.finish(400000);
+      g_quiet = false;
+      *hold_f += e.core.counters["late.fill_cap_hold"];
+      *hold_r += e.core.counters["late.ret_cap_hold"];
+      *steal += e.core.counters["late.fill_steal_stall"];
+    }
+    const bool clean = g_fail == before;
+    if (ctl) g_fail = before;
+    return ctl ? hit : clean;
+  };
+  {
+    uint64_t hf, hr, st;
+    capped(0, &hf, &hr, &st);
+    g_test = "OA 540 N-b: one fill, one return a cycle, the fill on port 3";
+    EXPECT(hf > 0 && hr > 0 && st > 0, "the caps must bind: fill holds %llu, return holds %llu, stalls on a stolen port %llu",
+           (unsigned long long)hf, (unsigned long long)hr, (unsigned long long)st);
+    const char *cn[] = {nullptr, "late-fill-cap", "late-ret-cap", "late-steal"};
+    for (int k = 1; k <= 3; ++k) {
+      const bool h = capped(k, &hf, &hr, &st);
+      std::printf("  %-24s %s\n", (std::string("control ") + cn[k]).c_str(), h ? "caught" : "MISSED");
+      g_test = "OA 540 N-b (control: the tag form's caps)";
+      EXPECT(h, "control %s must hit its OA 540 check", cn[k]);
+    }
+  }
   const char *names[] = {nullptr, "late-reserve-seen", "late-room-no-floor", "late-unfilled-now"};
   for (int k = 1; k <= 3; ++k) {
     const bool cs = soak(k, false);
@@ -5708,6 +5916,42 @@ void testOptB() {
     for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
     e.finish(400000);
   }
+  // RH oa536: a store waiting in the buffer has no RS row, and a younger
+  // load passed it and read memory the store had not yet written. A
+  // buffered memop holds younger memops as an unissued RS entry does.
+  auto order = [&](bool inject) {
+    Config c = baseConfig();
+    c.l1_spec = false;
+    c.rs_miu = 4;
+    c.demote_mlc_miss = 20;
+    c.opt_b = 32;
+    c.inject_optb_mem = inject;
+    Env e(c);
+    e.keep_log = true;
+    e.miss_extra = 0;
+    e.load_add[8] = 300;
+    std::vector<Op> p;
+    Op ld; ld.k = kLoad; ld.dst = 8; ld.src[0] = 1; ld.nsrc = 1; p.push_back(ld);           // tid 1: misses long
+    Op st; st.k = kStore; st.src[0] = 8; st.src[1] = 8; st.nsrc = 2; p.push_back(st);      // tid 2: waits on it
+    Op l2; l2.k = kLoad; l2.dst = 10; l2.src[0] = 0; l2.nsrc = 1; p.push_back(l2);         // tid 3: ready, younger
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    e.finish(20000);
+    uint64_t at[4] = {~0ull, ~0ull, ~0ull, ~0ull};
+    for (size_t cyc = 0; cyc != e.log.size(); ++cyc)
+      for (const Memop &m : e.log[cyc].memops) if (m.tid < 4 && at[m.tid] == ~0ull) at[m.tid] = cyc;
+    const uint64_t moved = e.core.counters[inject ? "optb.moved" : "optb.blocked_mem"];
+    return std::make_pair(moved, at[3] >= at[2] && at[2] != ~0ull);
+  };
+  g_test = "OA 535 B: a store waiting on a parked load keeps the park off";
+  const auto ok = order(false);
+  EXPECT(ok.first >= 1 && ok.second, "blocked_mem %llu, younger load not before the store %d",
+         (unsigned long long)ok.first, int(ok.second));
+  const auto bad = order(true);
+  std::printf("  %-24s %s\n", "control optb-mem", bad.first >= 1 && !bad.second ? "caught" : "MISSED");
+  g_test = "OA 535 B (control: memops enter the buffer)";
+  EXPECT(bad.first >= 1 && !bad.second, "the younger load must pass the buffered store");
+
   const OptbRun ctl = optbRun(32, true);
   std::printf("  %-24s %s\n", "control optb-unmarked", !ctl.clean ? "caught" : "MISSED");
   g_test = "OA 535 B (control: rename never sees a buffered name)";
@@ -7207,6 +7451,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testKill();
     testFinalExit();
     testAtomicKill();
+    testRxDouble();
   } else if (scenario == "pl") {
     // ooe_rcupl's and ooe_mempl's bench (test/ooe/pl_tb.cpp): the random
     // tests, the atomics' (A1 and A3 memops, A2 on the lanes), MIU credits
@@ -7445,6 +7690,7 @@ int main(int argc, char **argv) {
   testLdLocal();
   testAtomicFault();
   testAtomicKill();
+  testRxDouble();
   testAtomicDemote();
   testAtomicRandom(seeds, randomConfig);
   testPairCut();
