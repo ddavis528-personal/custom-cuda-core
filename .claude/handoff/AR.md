@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 480, TI 679, OA 584, OI 504, IS 201,
-  RA 182, RI 108, CP 161, MA 329, DA 140, Conventions 23, MI 112, DI 128,
-  WA 28 (tab node c7e32865-f040, made by AR 11-30)
+- **Bookmarks** (revs read through): AR 481, TI 679, OA 584, OI 504, IS 201,
+  RA 182, RI 108, CP 161, MA 337, DA 140, Conventions 23, MI 112, DI 128,
+  WA 34 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -120,6 +120,10 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 478 .773513 (rev 481; Needs TI; WA, MA FYI).** MA-58 confirmed as
+  SPM owner: a write pass is answered only once in its bank (an RMW pass a
+  cycle later, in conflict_serialization); no spm_zero hold. SPM tab rev 8,
+  point (3) of .6312.
 - **TI-683 (rev 679, on gate-scratch/TI-pf55 0f9f94a3):** WA-17, AR 472 (1)
   invalidates, AR 474-477 and MA-56 ccv_miu_rau_drain applied; zero-CTA
   fixed. CCV_LAT_DRAIN_SLACK = 1 via store cmpl then exit status: the path
