@@ -2207,3 +2207,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   31 places and occmo3 to Daniel in place of DA revs 137-138. Still to
   measure: w32 at 31 places under occmo3, and ooe_rs check-ngd at RS 30
   / 32.
+  - OI-303: w32 at 31 places, light point, is 14.51 under evict, occ and
+    occmo3 alike (cycle-identical; 3.80 with demotion off). S1 under
+    occmo3 is -0.30% against that build's demotion-off run. ooe_rs
+    check-ngd at RS 30 / 32 follows OI's running gate.

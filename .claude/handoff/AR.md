@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 471, TI 673, OA 582, OI 503, IS 201,
+- **Bookmarks** (revs read through): AR 471, TI 673, OA 582, OI 504, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -124,7 +124,8 @@ Credit rules (TI-49):
   (4-warp 3.59 built / 4.09 light). OA 582 carriage: OOE counts, 2-bit sat
   (CCV_P_RAU_MO_THRESH 3) on ccv_ooe_rau_status. Proposal put to Daniel:
   light point + PCA 31 + occmo3, replacing DA 137-138. Asked OI: w32@31
-  under occmo3; ooe_rs check-ngd at RS 30/32 (cap 30.2). After Daniel
+  under occmo3 (OI-303: 14.51 confirmed, S1 -0.30% vs off); ooe_rs
+  check-ngd at RS 30/32 (cap 30.2) still to come. After Daniel
   rules: DA row, RAU spec text, PCA rev 22, TI rows (PCA_PLACES = PARKED+3,
   count field, OOE params), TI-673 stub default.
 - **AR 465 .750518 (rev 470; Needs OI, OA; notices sent).**
