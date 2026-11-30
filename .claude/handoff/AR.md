@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 460 .743792 (tab rev 465).
+  - Latest row: AR 461 .745545 (tab rev 466).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 465, TI 673, OA 577, OI 497, IS 201,
+- **Bookmarks** (revs read through): AR 466, TI 673, OA 577, OI 498, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,6 +119,13 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 461 .745545 (rev 466; Needs OI).** OI-297: w32 bound by PCA's single
+  spare (20-26 ready parked, 0.1 free slots). 32 places: w32 12.59/14.94/
+  14.57 (built/light/DA138). PCA SRAM (PCA spec rev 21): 256 rows, 17
+  rows/place, 2 banks -> 30 places free, 31-32 need deeper macro. Asked
+  (i): w32 at light and arm (a) with 30/31 places. Then AR prices spares
+  (PCA is AR's). OA 576 arms: (a) ROB32/RS_MIU32 3.84 stream, 14.32 w16;
+  (b) ROB48/32 4.80, w8 9.26; (c) no better. Still waiting: (h) swap.
 - **AR 460 .743792 (rev 465; Needs OI, OA) - MOST URGENT.** OI-296: no MLC
   threshold gets S1 within 0.2% (+1.88/1.47/1.48/1.33% at 75/100/150/250;
   w16 -49% at 250); triggers are real misses, so no early notice (PF-39

@@ -2151,3 +2151,13 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   (demote only when a ready parked warp or a launch waits) on S1 and the
   streams; if it holds the streams, the policy change goes to Daniel with
   the targets.
+- **w32 is PCA's spare places (OI-297; AR 461):** at full occupancy
+  20-26 parked warps sit ready with 0.1 slots free, so w32 runs at the
+  one spare's exchange rate. Three more spares (32 places) lift w32 to
+  12.59 / 14.94 / 14.57 at the built, light and DA rev 138 points.
+  PCA's SRAMs are 256 rows deep at 17 rows a place over two banks: 30
+  places fit at no SRAM cost, and 31 or 32 need a deeper macro. OI runs
+  w32 at 30 and 31 places.
+  - OA 576's arms (P192, RS_RCU 30): ROB 32 / RS_MIU 32 gives 3.84 on
+    the stream and 14.32 at w16 (rob_tag stays 7 bits); ROB 48 / RS_MIU
+    32 gives 4.80 and 9.26 at w8; ROB 48 / RS_MIU 48 adds nothing.
