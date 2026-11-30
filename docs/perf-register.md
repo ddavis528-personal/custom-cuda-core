@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | sized (OA 543-550): N-b about 12-13 B/cycle; 16 needs D's names (OA 550); records about 19-26k flops (MA rev 285); Daniel to decide |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | sized (OA 543-550): N-b about 12-13 B/cycle; 16 needs D's names (OA 550); records 128 at about 26.2k flops (MA rev 290); Daniel to decide |
 
 ## Entries
 
@@ -1892,7 +1892,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   enough past A (within 1%). A new point, P512 with 384 names plus N-b,
   gives 14.80 / 14.89 / 14.96. It was run on r192all, so OI separates
   the 192s before D's figure and cost go to Daniel, and OI prices
-  rename and the free list at 512. RS_MIU is ruled out as
+  rename and the free list at 512. MA rev 290 (MIU's line): past A,
+  128 records via option 1 cost about 26.2k flops, mode 2 included (per
+  id); A alone needs about 16.4k. 160 records add +6.4k for 0.2-1.0% on
+  the streams only, and MA does not recommend them. RS_MIU is ruled out as
   the 128 bind (OI-264); OI runs 128 against 160 records at P512
   with N-b (OA 545).
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
