@@ -131,3 +131,15 @@ endmodule
 module ccv_common_sram_wide (input logic a, output logic b);
   assign b = a;
 endmodule
+
+// -- CCV-L27: the ICG lives in ccv_common_clk or ccv_common_array_cg ------
+
+// A sub-block that builds its own clock gate from the cell: no rule sizes,
+// times or measures it as either home's gate (Daniel, 2026-11-28).
+module reference_own_icg (
+  input  logic reference_core_clk,
+  input  logic en_q,
+  output logic gclk
+);
+  ccv_common_ctech_icg u_icg (.clk(reference_core_clk), .en(en_q), .te(1'b0), .gclk(gclk));
+endmodule

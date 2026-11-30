@@ -122,15 +122,15 @@ module tb;
   ccv_common_chk_credit #(.PAYLOAD_W(W), .ROUND_TRIP(RT), .DEPTH(RT + 2), .TIMEOUT_N(TO), .LEAD_MASK(LEAD),
                        .SRC_STAGES(0)) u_chk_src (
     .clk, .rst_n, .ch_valid(s_valid), .ch_payload(s_payload),
-    .ch_credit(s_credit), .ch_stall(s_stall), .ch_tid(s_tid));
+    .ch_credit(s_credit), .ch_stall(s_stall), .ch_exempt_en(1'b0), .ch_tid(s_tid));
   ccv_common_chk_credit #(.PAYLOAD_W(W), .ROUND_TRIP(RT), .DEPTH(RT + 2), .TIMEOUT_N(TO), .LEAD_MASK(LEAD),
                        .SRC_STAGES(M)) u_chk_mid (
     .clk, .rst_n, .ch_valid(m_valid), .ch_payload(m_payload),
-    .ch_credit(m_credit), .ch_stall(m_stall), .ch_tid(m_tid));
+    .ch_credit(m_credit), .ch_stall(m_stall), .ch_exempt_en(1'b0), .ch_tid(m_tid));
   ccv_common_chk_credit #(.PAYLOAD_W(W), .ROUND_TRIP(RT), .DEPTH(RT + 2), .TIMEOUT_N(TO), .LEAD_MASK(LEAD),
                        .SRC_STAGES(RX_SRC)) u_chk_dst (
     .clk, .rst_n, .ch_valid(r_valid), .ch_payload(r_payload),
-    .ch_credit(r_credit), .ch_stall(r_stall), .ch_tid(r_tid));
+    .ch_credit(r_credit), .ch_stall(r_stall), .ch_exempt_en(1'b0), .ch_tid(r_tid));
 
   // -- the receiver, at its own port ------------------------------------------
   logic [W-1:0] leads[$];
