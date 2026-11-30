@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: light point ROB 36, RS_MIU 32 at 4.15; large warp count needs concurrent demotion with a larger window; demotion costs S1 about 1.8% (OI-292, AR 456) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; w32 PCA spares and demotion's S1 cost (+1.63%) open (OI-295, AR 459) |
 
 ## Entries
 
@@ -2114,3 +2114,29 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     bar. Evict is the decided policy (DA, 2026-10-22), so S1 figures taken
     demotion off leave it out. OA splits it by true miss and false hit and
     names the trigger or threshold that brings it within 0.2%.
+- **The spec's RAU (OI-295; AR 457-459):** RAU spec rev 66 (RA-28)
+  overlaps up to 4 migrations; the stub's serial default was a
+  simplification, now the knob (TI-673). Concurrent, MLC trigger 75,
+  as w8 / w16 / w32 B/cycle:
+
+  | Point | B/cycle | Binds |
+  |---|---|---|
+  | Built OOE | 7.13 / 12.13 / 3.61 | w16 MSHR; w32 PCA places |
+  | Light (ROB 36, RS 30/32, P192; 4.15 on the 4-warp stream) | 7.95 / 14.46 / 9.47 | w16 MSHR; w32 ROB, RS |
+  | DA rev 138 (ROB 64, RS 80/80, P255) | 10.25 / 13.51 / 11.91 | MSHR 128 at w16, w32 |
+
+  - P255 buys about 2.3-2.4 B/cycle at w8 and w32, and nothing at w16.
+    AR proposes the light point to Daniel in place of DA revs 137-138
+    once w32 and S1 are understood. The light point is about +11-13k
+    flops (OA 574, estimate), and ROB 36 widens rob_tag to 8 bits (ROB
+    32 with RS_MIU 32 gives 3.87 and keeps 7).
+  - w32: at full occupancy (4 resident, 28 parked) a demotion can go only
+    into the one spare place (CCV_PCA_PLACES 29), so migrations run one
+    at a time (demote_no_place 224 at the built OOE). OI measures w32
+    with more spares (`CCV_RAU_PLACES=32`); AR prices spares in PCA if
+    they gain.
+  - S1: the MLC trigger costs +1.63% (+1.88% concurrent) at threshold 75,
+    and +3.09% at 50; the fallback threshold is inert. OA reads the true
+    miss and false hit split and the 100 / 150 / 250 arms, once OI fixes
+    a bin reading no true miss at w16. An early MLC-miss notice (PF-39)
+    is priced only if no threshold brings it within 0.2%.

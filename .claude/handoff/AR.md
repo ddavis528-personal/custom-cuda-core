@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 458 .740605 (tab rev 463).
+  - Latest row: AR 459 .741722 (tab rev 464).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 463, TI 673, OA 574, OI 494, IS 201,
+- **Bookmarks** (revs read through): AR 464, TI 673, OA 574, OI 496, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -119,6 +119,15 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 459 .741722 (rev 464; Needs OI, OA) - MOST URGENT.** OI-295, spec RAU
+  (concurrent), w8/w16/w32: built 7.13/12.13/3.61; light (ROB 36, RS
+  30/32, P192) 7.95/14.46/9.47; DA138 10.25/13.51/11.91 (MSHR at w16).
+  Plan: propose light point to Daniel in place of DA 137-138 once (f)/(g)
+  (w32 single spare PCA place; CCV_RAU_PLACES=32 arm) and OA's S1 split
+  land. If spares gain, AR prices them in PCA. S1: MLC trigger +1.63% at
+  75 (+3.09% at 50); OI fixing a true_miss=0 bin at w16; early MLC notice
+  (PF-39, AR+MA) only if no threshold fixes S1. Light point: ~+11-13k
+  flops, rob_tag 8 bits at ROB 36 (ROB 32 + RS_MIU 32 = 3.87 keeps 7).
 - **AR 458 .740605 (rev 463; Needs TI).** TI-673: restores count; no params
   entry, cap = CCV_TIER1_WARPS (implied), stub check + optional env knob
   CCV_RAU_MIG_MAX. OA 574: light point ~+11-13k flops; ROB 36 widens
