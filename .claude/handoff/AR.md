@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 464, TI 673, OA 574, OI 496, IS 201,
+- **Bookmarks** (revs read through): AR 464, TI 673, OA 576, OI 496, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -128,6 +128,8 @@ Credit rules (TI-49):
   75 (+3.09% at 50); OI fixing a true_miss=0 bin at w16; early MLC notice
   (PF-39, AR+MA) only if no threshold fixes S1. Light point: ~+11-13k
   flops, rob_tag 8 bits at ROB 36 (ROB 32 + RS_MIU 32 = 3.87 keeps 7).
+  OA 576 agrees (light point over DA138); OA runs three arms incl. ROB 32,
+  then AR puts the choice and the targets to Daniel.
 - **AR 458 .740605 (rev 463; Needs TI).** TI-673: restores count; no params
   entry, cap = CCV_TIER1_WARPS (implied), stub check + optional env knob
   CCV_RAU_MIG_MAX. OA 574: light point ~+11-13k flops; ROB 36 widens
