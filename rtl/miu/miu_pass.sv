@@ -63,9 +63,9 @@
 // taken when no memop in A1 owns k next cycle by footprint (own, miu_pair's
 // H-1 flop) and A1's credit gate on the candidate's bank passes (used[b] ?
 // ge2[b] : ge1[b], as a first pass; the pass spends its bank's entry credit
-// through miu_cred). This module flops the take (tq), and at H miu_lead's
-// 2:1 in front of its req valid and lead flops selects the candidate by
-// that flop (MI-52 (1), MA rev 224), reading the register, which holds
+// through miu_cred). This module flops the take (tq), and at H miu_lead
+// loads the pass's valid and bank and its fields by that flop (MI-52 (1),
+// MA rev 224), reading the register, which holds
 // through H. Taken, it leaves; held (pass_slot_busy), it stays. The set index and the bank are
 // the PA line's bits [8:0] and [2:0] (PA[15:7], PA[9:7]: page offset, AR
 // 362, AR 364), sent as such, with no flops of their own. pa_fold is the
@@ -562,7 +562,7 @@ module miu_pass #(
       end
     end
   end
-  // The take, flopped: miu_lead's 2:1 at H selects candidate k by it, and
+  // The take, flopped: miu_lead at H loads candidate k by it, and
   // reads the register, which holds through H (a free one loads at H's
   // end at the earliest).
   logic [NS-1:0] tq_q_cm03h;

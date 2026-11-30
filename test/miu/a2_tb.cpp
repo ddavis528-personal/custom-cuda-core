@@ -190,11 +190,15 @@ struct Bench {
     dut->lsi_cm06h = 0;
     dut->lq_cm06h = 0;
     dut->fm_cm06h = 0;
+    dut->fmb_cm06h = 0;
+    dut->fmc_cm06h = 0;
     dut->l6_cm06h = 0;
     for (unsigned k = 0; k < kNS; ++k) {
       putS(dut->lsi_cm06h, k * kSW, kSW, x.lsi[k]);
       if (x.lead[k]) putS(dut->lq_cm06h, (k * kNS + x.a[k]) * kNQ + x.q[k], 1, 1);
       putS(dut->fm_cm06h, k * 2, 2, x.fm[k]);
+      putS(dut->fmb_cm06h, k * 2, 2, x.fm[k]);
+      putS(dut->fmc_cm06h, k * 2, 2, x.fm[k]);
       putS(dut->l6_cm06h, k * 7, 7, x.l6[k]);
       putBits(dut->rh_cm06h, k * 52, 26, x.r0[k]);
       putBits(dut->rh_cm06h, k * 52 + 26, 26, x.r1[k]);

@@ -23,8 +23,8 @@
 // Passes (MI-52 (1), MA rev 224): miu_pass's candidate valids at H-1 (cv)
 // and, at H, its flop of the take (tq, only on a slot no memop in A1 owns by
 // footprint, and only where a candidate stood) with the candidate's
-// fields. The model: the set index is the candidate's PA[15:7] on a taken
-// slot; qv = rv | tq; the id take it = rv | (tq & ~cr); the pass's fields
+// fields. The model: lead_set_index is a first pass's alone (a taken
+// slot's bank is its PA line's, in A2); qv = rv | tq; the id take it = rv | (tq & ~cr); the pass's fields
 // flopped as taken; used (and ud) the banks of every launch, a pass's too.
 //
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
@@ -253,27 +253,27 @@ struct Bench {
     for (unsigned k = 0; k < kNS; ++k) {
       if (!(tq >> k & 1u)) continue;
       ++checked;
-      const unsigned gl = unsigned(uint64_t(dut->lsi_cm06h) >> (k * kSW)) & 0x1ffu;
       const Cand &x = c[k];
-      const bool ok = gl == unsigned(x.ca & 0x1ffu) && getBits(dut->pa_cm06h, k * kLW, kLW) == x.ca &&
+      const bool ok = getBits(dut->pa_cm06h, k * kLW, kLW) == x.ca &&
                       (dut->pf_cm06h >> (k * kFW) & 7u) == x.cf && (dut->pk_cm06h >> (k * 3) & 7u) == x.ck &&
                       (dut->pt_cm06h >> (k * 8) & 0xffu) == x.ct &&
                       (dut->pe_cm06h >> (k * kEW) & 0x3fu) == x.ce &&
                       bool(dut->pr_cm06h >> k & 1u) == x.cr && (!x.cr || (dut->pi_cm06h >> (k * 8) & 0xffu) == x.ci);
       if (!ok && ++fails <= 20)
-        std::fprintf(stderr, "lead: cycle %llu: pass on slot %u: set %03x, want %03x (or a field differs)\n",
-                     (unsigned long long)cyc, k, gl, unsigned(x.ca & 0x1ffu));
+        std::fprintf(stderr, "lead: cycle %llu: pass on slot %u: a field differs\n",
+                     (unsigned long long)cyc, k);
     }
     for (unsigned k = 0; k < kNS; ++k) {
       if (!any[k]) continue;
       ++checked;
       const unsigned gl = unsigned(uint64_t(dut->lsi_cm06h) >> (k * kSW)) & 0x1ffu;
       const unsigned lq = unsigned(uint64_t(dut->lq_cm06h) >> (k * kNS * kNQ)) & 0xffffu;
-      const unsigned gla = dut->la_cm06h >> k & 1u, gfm = dut->fm_cm06h >> (2 * k) & 3u;
+      const unsigned gla = dut->la_cm06h >> k & 1u, gfm = dut->fm_cm06h >> (2 * k) & 3u,
+                     gfb = dut->fmb_cm06h >> (2 * k) & 3u, gfc = dut->fmc_cm06h >> (2 * k) & 3u;
       const unsigned gl6 = unsigned(dut->l6_cm06h >> (7 * k)) & 0x7fu;
       const uint64_t grh = getBits(dut->rh_cm06h, k * 52, 52);
       if ((gl != lsi[k] || lq != (1u << (slot[k] * kNQ + lane[k] / 8)) || gla != la[k] ||
-           gfm != fm[k] || (fm[k] == 2 && gl6 != l6[k]) || (fm[k] == 2 && grh != rh[k])) && ++fails <= 20)
+           gfm != fm[k] || gfb != fm[k] || gfc != fm[k] || (fm[k] == 2 && gl6 != l6[k]) || (fm[k] == 2 && grh != rh[k])) && ++fails <= 20)
         std::fprintf(stderr, "lead: cycle %llu: slot %u: set %03x lq %04x la %u fm %u l6 %02x, want %03x %u/%u %u %u %02x\n",
                      (unsigned long long)cyc, k, gl, lq, gla, gfm, gl6, lsi[k], slot[k], lane[k], la[k], fm[k], l6[k]);
     }
@@ -375,8 +375,11 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     const unsigned pc = scenario == "idle" ? 0 : scenario == "medium" ? 2 : scenario == "high" ? 4 : 3;
     cvnext = 0;
     for (unsigned k = 0; k < kNS; ++k) {
+      // miu_pass's register: taken, it leaves, and a free one loads only
+      // while free, so a new candidate follows a cycle with none.
       const bool stands = (cvprev >> k & 1u) && !(tq >> k & 1u);
-      if (stands || g.below(10) < pc) {
+      const bool fresh  = !(cvprev >> k & 1u) && g.below(10) < pc;
+      if (stands || fresh) {
         cvnext |= 1u << k;
         if (!stands) {
           Cand &x = cand[k];

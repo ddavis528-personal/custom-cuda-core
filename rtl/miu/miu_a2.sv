@@ -100,6 +100,8 @@ module miu_a2 #(
   input  logic [NS*NS*NQ-1:0] lq_cm06h,      // the leader's (address slot, quarter)
   input  logic [NS-1:0]       la_cm06h,      // the leader lane active
   input  logic [NS*2-1:0]     fm_cm06h,      // {interleaved, local}
+  input  logic [NS*2-1:0]     fmb_cm06h,     // miu_lead's copies: the VPN's low half
+  input  logic [NS*2-1:0]     fmc_cm06h,     //   and the page offset
   input  logic [NS*7-1:0]     l6_cm06h,
   input  logic [NS*52-1:0]    rh_cm06h,      // R(ctx)'s VPN[31:6], carry 1 high
   // ---- miu_pass's candidates and miu_lead's take (MI-52, MA rev 224) -----
@@ -244,18 +246,20 @@ module miu_a2 #(
     can = (s == 0 && q == k) || (s < k && q == 2) || (s == k && q == 0);
   endfunction
 
-  // Lookup slot k's bank lost: a first pass to a lower slot's first pass; a
-  // pass to any first pass, or to a lower slot's pass. The same bank is the
-  // same line's loser too (MA-27). A pass's bank is its PA line's, which is
-  // its set index's (miu_lead's 2:1).
+  // A pass on lookup slot k loses its bank to any first pass, or to a lower
+  // slot's pass (read only where pv_cm06h[k]; a first pass's loser is bl,
+  // below). The same bank is the same line's loser too (MA-27). A pass's
+  // bank is its PA line's low bits (miu_lead's lead_set_index is a first
+  // pass's alone).
   logic [NS-1:0] bk_cm06h;
   always_comb
     for (int k = 0; k < NS; k++) begin
       bk_cm06h[k] = 1'b0;
       for (int j = 0; j < NS; j++)
         if (j != k)
-          bk_cm06h[k] = bk_cm06h[k] | (lsi_cm06h[j*SW +: BW] == lsi_cm06h[k*SW +: BW] &&
-              ((rv_cm06h[j] && (j < k || pv_cm06h[k])) || (pv_cm06h[j] && pv_cm06h[k] && j < k)));
+          bk_cm06h[k] = bk_cm06h[k] |
+              (rv_cm06h[j] && lsi_cm06h[j*SW +: BW] == ppa_cm06h[k*LW +: BW]) |
+              (pv_cm06h[j] && j < k && ppa_cm06h[j*LW +: BW] == ppa_cm06h[k*LW +: BW]);
     end
 
   logic [NS*48-1:0] pa_d_cm06h;
@@ -271,7 +275,7 @@ module miu_a2 #(
       logic [VW-1:0] c;
       logic [4:0]    ln;
       logic [NS-1:0] so;
-      logic          il, lc, hit, bl;
+      logic          il, lc, ib, lb, ic, lcc, hit, bl, dr;
       logic [31:0]   vpn, ppn;
       logic [15:0]   off;
       logic [FW-1:0] fo;
@@ -290,40 +294,48 @@ module miu_a2 #(
             so[a] = so[a] | h;
           end
       {il, lc} = fm_cm06h[k*2 +: 2];
+      {ib, lb} = fmb_cm06h[k*2 +: 2];
+      {ic, lcc} = fmc_cm06h[k*2 +: 2];
       l6 = l6_cm06h[k*7 +: 7];
       {r1, r0} = rh_cm06h[k*52 +: 52];
-      vpn = lc ? c[47:16] : il ? {l6[6] ? r1 : r0, l6[5:0]} : s[47:16];
-      off = pv_cm06h[k] ? {ppa_cm06h[k*LW +: 9], 7'b0} :
-            lc ? (c[15:0] | 16'({ln, 2'b00})) : il ? {s[10:2], ln, s[1:0]} : s[15:0];
-      // The L0, and a pass's PA as a seventh way of its AND-OR (selected by
-      // miu_lead's flop, the L0's ways closed under it): no mux after the
-      // compare. Its fold term undoes lofold of its page offset, which the
-      // fold below folds back in.
-      hit = pv_cm06h[k];
+      vpn[31:16] = lc ? c[47:32] : il ? (l6[6] ? r1[25:10] : r0[25:10]) : s[47:32];
+      vpn[15:0]  = lb ? c[31:16] : ib ? {l6[6] ? r1[9:0] : r0[9:0], l6[5:0]} : s[31:16];
+      // A slot holds a first pass or a pass, never both (pv_pay). A pass's
+      // page offset is picked here, off the compare; its PPN and fold enter
+      // the L0's AND-OR as a seventh way, the L0's data ways closed under it
+      // (hit, a first pass's, stays as it was: it feeds the no-hit, A2's
+      // deepest path, 25.0); its fold takes the place
+      // of lofold of the page offset, the shallow side of the fold's XOR. Its
+      // drop is picked at the flop's D: dr feeds the no-hit, which stays a
+      // first pass's.
+      off = lcc ? (c[15:0] | 16'({ln, 2'b00})) : ic ? {s[10:2], ln, s[1:0]} : s[15:0];
+      hit = 1'b0; pg = '0;
       ppn = {32{pv_cm06h[k]}} & ppa_cm06h[k*LW + 9 +: 32];
-      fo  = {FW{pv_cm06h[k]}} & (ppf_cm06h[k*FW +: FW] ^ lofold({ppa_cm06h[k*LW +: 9], 7'b0}));
-      pg  = '0;
+      fo  = '0;
       for (int e = 0; e < N0; e++) begin
-        logic m;
-        m   = l0v_cm11h[k*N0 + e] && !pv_cm06h[k] && l0vpn_cm11h[(k*N0 + e)*32 +: 32] == vpn;
+        logic m, mg;
+        m   = l0v_cm11h[k*N0 + e] && l0vpn_cm11h[(k*N0 + e)*32 +: 32] == vpn;
+        mg  = m && !pv_cm06h[k];
         hit = hit | m;
-        ppn = ppn | ({32{m}} & l0ppn_cm11h[(k*N0 + e)*32 +: 32]);
-        fo  = fo | ({FW{m}} & l0fold_cm11h[(k*N0 + e)*FW +: FW]);
-        pg  = pg | ({PM{m}} & l0pm_cm11h[(k*N0 + e)*PM +: PM]);
+        ppn = ppn | ({32{mg}} & l0ppn_cm11h[(k*N0 + e)*32 +: 32]);
+        fo  = fo | ({FW{mg}} & l0fold_cm11h[(k*N0 + e)*FW +: FW]);
+        pg  = pg | ({PM{mg}} & l0pm_cm11h[(k*N0 + e)*PM +: PM]);
       end
-      // The bank's loser (MI-52 (2)): every first pass ranks ahead of every
-      // pass, whatever the slots, then slot order within each.
-      bl = bk_cm06h[k];
-      pa_d_cm06h[k*48 +: 48]  = {ppn, off};
-      pf_d_cm06h[k*FW +: FW]  = fo ^ lofold(off);
+      // A first pass loses its bank to a lower slot's first pass alone.
+      bl = 1'b0;
+      for (int j = 0; j < k; j++)
+        bl = bl | (rv_cm06h[j] && lsi_cm06h[j*SW +: BW] == lsi_cm06h[k*SW +: BW]);
+      pa_d_cm06h[k*48 +: 48]  = {ppn, pv_cm06h[k] ? {ppa_cm06h[k*LW +: 9], 7'b0} : off};
+      pf_d_cm06h[k*FW +: FW]  = fo ^ (pv_cm06h[k] ? ppf_cm06h[k*FW +: FW] : lofold(off));
       pm_d_cm06h[k*PM +: PM]  = pg;
       ms_d_cm06h[k]           = rv_cm06h[k] && la_cm06h[k] && !hit;
       vpn_d_cm06h[k*32 +: 32] = vpn;
-      // A pass has no leader: its group, faults and leader lane stand
-      // (miu_lead's flop), and only its bank can drop it.
-      dr_d_cm06h[k]           = !(la_cm06h[k] || pv_cm06h[k]) || !hit || (fd_cm06h[k] && !pv_cm06h[k]) || bl ||
-                                !(ge_cm06h[k] || pv_cm06h[k]);
-      nh_d_cm06h              = nh_d_cm06h | ({NS{rv_cm06h[k] && dr_d_cm06h[k]}} & so);
+      // A pass has no leader and no lookup: only its bank can drop it
+      // (MI-52 (2): every first pass ranks ahead of every pass, then slot
+      // order among the passes; bk_cm06h).
+      dr = !la_cm06h[k] || !hit || fd_cm06h[k] || bl || !ge_cm06h[k];
+      dr_d_cm06h[k]           = pv_cm06h[k] ? bk_cm06h[k] : dr;
+      nh_d_cm06h              = nh_d_cm06h | ({NS{rv_cm06h[k] && dr}} & so);
     end
   end
 
@@ -381,36 +393,47 @@ module miu_a2 #(
       pd_d_cm06h[k] = pv_cm06h[k] && !ppr_cm06h[k] && bk_cm06h[k];
     end
   end
+  // The fates load as levels beside the lookup payload (lk_en), and leave
+  // as pulses under lk_q, lk_en a cycle on: a pass is rare beside the
+  // candidates that stand, so a gate of their own changes too seldom (CG-3).
   logic [NS-1:0]    xc_q_cm07h, xd_q_cm07h, pd_q_cm07h;
+  logic             lk_q_cm07h;
   logic [NS*TW-1:0] pdt_q_cm08h;
   logic [NS*EW-1:0] pde_q_cm08h;
   logic [NS*TW-1:0] ppt_q_cm07h;
   logic [NS*EW-1:0] ppe_q_cm07h;
-  wire x_en_cm06h = c_q_cm06h || (|xc_q_cm07h) || (|xd_q_cm07h) || (|pd_q_cm07h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
-    if (x_en_cm06h) begin
-      xc_q_cm07h <= rst_r01h ? '0 : xc_d_cm06h;
-      xd_q_cm07h <= rst_r01h ? '0 : xd_d_cm06h;
-      pd_q_cm07h <= rst_r01h ? '0 : pd_d_cm06h;
+    if (rst_r01h) lk_q_cm07h <= 1'b0;
+    else          lk_q_cm07h <= lk_en_cm06h;
+  end
+  always_ff @(posedge miu_core_clk) begin
+    if (lk_en_cm06h) begin
+      xc_q_cm07h <= xc_d_cm06h;
+      xd_q_cm07h <= xd_d_cm06h;
+      pd_q_cm07h <= pd_d_cm06h;
     end
   end
+  logic [NS-1:0] pdi_cm07h;
+  assign pdi_cm07h = pd_q_cm07h & {NS{lk_q_cm07h}};
   // The tag and entry: held from the pass into A2's next cycle, read under
   // pd's lead.
+  wire pp_en_cm06h = c_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
-    if (c_q_cm06h) begin
+    if (pp_en_cm06h) begin
       ppt_q_cm07h <= ppt_cm06h;
       ppe_q_cm07h <= ppe_cm06h;
     end
   end
+  wire pd_en_cm07h = |pdi_cm07h;
   always_ff @(posedge miu_core_clk) begin
-    if (|pd_q_cm07h) begin
+    if (pd_en_cm07h) begin
       pdt_q_cm08h <= ppt_q_cm07h;
       pde_q_cm08h <= ppe_q_cm07h;
     end
   end
-  assign xc_cm07h  = xc_q_cm07h;
-  assign xd_cm07h  = xd_q_cm07h;
-  assign pd_cm07h  = pd_q_cm07h;
+  assign xc_cm07h  = xc_q_cm07h & {NS{lk_q_cm07h}};
+  assign xd_cm07h  = xd_q_cm07h & {NS{lk_q_cm07h}};
+  assign pd_cm07h  = pdi_cm07h;
   assign pdt_cm08h = pdt_q_cm08h;
   assign pde_cm08h = pde_q_cm08h;
 
