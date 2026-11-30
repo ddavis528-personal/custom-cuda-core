@@ -112,6 +112,7 @@ private:
     /// MI-85: dropped after DCU answered (a yield or no miu_rcu credit) and
     /// not yet asked again: what a re-ask queue by req_id would hold.
     bool reask = false;
+    uint64_t reask_at = 0;           ///< when it was dropped (the progress bound)
   };
   struct Job {
     bool store = false;
@@ -932,9 +933,19 @@ private:
             // A1/A2 failure still finds the entry; the drop flop names a
             // failure at the launch + 2. CCV_MIU_FREE_AT_SEND=1 restores
             // the free at the send (model-only, for the comparison).
-            (free_at_send_ || now_ >= j.last_any + kPastA2) &&
-            (j.rec || (j.global && j.due && now_ > j.due && j.back < j.lines.size())) &&
+            (free_at_send_ || now_ + early_ >= j.last_any + kPastA2) &&
+            (j.rec || (j.global && j.due && now_ + early_ > j.due && j.back < j.lines.size())) &&
             early_free_.insert(j.tid).second) {
+          // MA-54 (MA rev 315): the exact cycle, checked apart from the
+          // decision above. A record's entry and credit free no earlier than
+          // its last pass's launch + 2; a non-record one-line miss no earlier
+          // than max(contract + 1, launch + 2). Control free-early frees each
+          // a cycle sooner and must fail here.
+          if (!free_at_send_ && (now_ < j.last_any + kPastA2 || (!j.rec && now_ < j.due + 1)))
+            k_.fail("miu: rob tag %u: its MQ entry and memop credit free at cycle %llu, before its last "
+                    "pass's launch + 2 (%llu)%s (MA-54)",
+                    robOf(j.tag), (unsigned long long)now_, (unsigned long long)(j.last_any + kPastA2),
+                    j.rec ? "" : " or its L1 contract + 1");
           freeEntry(j.memop_slot);
           pbin("credit_at_record");
           if (ltrace_)
@@ -2214,7 +2225,9 @@ private:
   /// The slice-2 controls, by --break once TI registers them, until then
   /// by CCV_MIU_BREAK (model-only): pass-over-hit (a pass ignores RA-28),
   /// yield-norepick (a yielded pass is never requested again; MI-80),
-  /// data-after (a record completes before its last pass's data).
+  /// data-after (a record completes before its last pass's data),
+  /// reask-lose (a pass dropped after DCU answered is never asked again;
+  /// MI-85), free-early (an option-B free a cycle before MA-54's; MA rev 315).
   bool ctl(const char *n) const {
     if (k_.brk == n) return true;
     const char *v = std::getenv("CCV_MIU_BREAK");
@@ -2245,6 +2258,8 @@ private:
   /// A2 failure: an option-B early free waits for it (MA rev 312).
   static constexpr uint64_t kPastA2 = 2;
   const bool free_at_send_ = envOn("CCV_MIU_FREE_AT_SEND");
+  /// Control free-early (MA-54): every option-B free a cycle sooner.
+  const uint64_t early_ = ctl("free-early") ? 1 : 0;
   uint64_t rec_alloc_at_ = ~uint64_t(0);
   unsigned rec_alloc_n_ = 0;
   const uint64_t rec_gap_ = [] {
@@ -2390,6 +2405,19 @@ private:
                   (unsigned long long)kYieldRepickMax);
           lr.yield_at = now_;   // once a bound, not every cycle
         }
+    // MI-85 (MA rev 314): no re-ask is lost. A pass dropped after DCU
+    // answered (a yield or no ccv_miu_rcu_data credit) keeps its req_id and
+    // is asked again within kYieldRepickMax cycles; a lost one never is.
+    // Control reask-lose: the dropped lane keeps sent, so it is never asked.
+    for (Job &j : jobs_)
+      for (LineReq &lr : j.lines)
+        if (lr.reask && now_ - lr.reask_at > kYieldRepickMax) {
+          k_.fail("miu: rob tag %u: the pass of line %llx, dropped after DCU answered at cycle %llu, was "
+                  "not asked again within %llu cycles (MI-85: a re-ask lost or starved)",
+                  robOf(j.tag), (unsigned long long)lr.line, (unsigned long long)lr.reask_at,
+                  (unsigned long long)kYieldRepickMax);
+          lr.reask_at = now_;
+        }
     std::vector<std::pair<Job *, unsigned>> cand;
     for (Job &j : jobs_)
       if (j.rec && !j.promised)
@@ -2436,6 +2464,7 @@ private:
         pbin(lost);
         if (!lr.reask) {   // MI-85: the re-ask queue's occupancy, scanned (drops are rare)
           lr.reask = true;
+          lr.reask_at = now_;
           uint64_t q = 0;
           for (const Job &o : jobs_)
             for (const LineReq &x : o.lines) q += x.reask;
@@ -2448,7 +2477,7 @@ private:
         lr.answered = false;
         // Control yield-norepick (MI-80): the yielded lane keeps sent, so it
         // is never asked again; the forward-progress check must catch it.
-        lr.sent = lr.yielded && ctl("yield-norepick");
+        lr.sent = (lr.yielded && ctl("yield-norepick")) || ctl("reask-lose");
         --j.next;
         // MA-53 (1): under option B the entry may have freed at the last
         // send; the lane is unsent again and its line is asked again.
