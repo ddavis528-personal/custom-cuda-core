@@ -54,7 +54,9 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    lead_req_id: (A) with the rsp valid, no new cycle (recommended), (B) a
    cycle earlier costs credit throughput. MA ruled (A) (MA rev 311); TI
    adds lead_req_id, drops payload req_id, retires CCV_DCU_NOTICE (MA-52
-   (3)). DI: merge TI's landing, move the model's req_id to the lead, and
+   (3)) in two steps (TI-659): step 1 adds lead_req_id beside the payload
+   req_id (checked equal); step 2 drops them once DI and MI read only the
+   lead, so ring TI when DI's model/RTL do. DI: merge TI's step 1, move the model's req_id to the lead, and
    build (A) in dcu_rarb/dcu_rslot (slice 2b). DI-90 to TI: SRAM view under an array gate.
    Phase 2b: DI-85 ANSWERED by MA rev 299 (DCU tab rev 158): 64 arrays
    {bank, instance} (6 bits), one event per bank per read (UE over CE; the
