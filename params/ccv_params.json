@@ -312,11 +312,11 @@
     },
     {
       "name": "CCV_MIU_MEMOPS_INFLIGHT",
-      "value": 80,
+      "value": 8,
       "status": "arch",
       "source": "MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419); MA-50 (DA rev 137, PF-55 option B; TI-652): 8 -> 80",
       "require": "CCV_MIU_MEMOPS_INFLIGHT >= CCV_MIU_PIPES",
-      "doc": "Memops MIU tracks in flight between issue and completion, each with a record (bin miu_memop_rec_full when all are taken; MA-34, AR 419 (2)). Since DA rev 137 (MA-50; amended by MA-54, MA rev 313, MI-84) a missed load's queue entry, and its ccv_ooe_miu_memop credit, frees once every line is sent to DCU and its last pass is past A2 (a record's at its last launch + 2, a non-record one-line miss's at its L1-contract cycle + 1), so the records, not the credits, hold a miss's outstanding lines for the memory latency: 80 (MA-50), covering the 79 lines in flight OA 557 measured at the PF-55 point (MA-49). CCV_MIU_PIPES stays 4: the AGU pipes are not the in-flight limit."
+      "doc": "Memops MIU tracks in flight between issue and completion, each with a record (bin miu_memop_rec_full when all are taken; MA-34, AR 419 (2)). Since DA rev 137 (MA-50; amended by MA-54, MA rev 313, MI-84) a missed load's queue entry, and its ccv_ooe_miu_memop credit, frees once every line is sent to DCU and its last pass is past A2 (a record's at its last launch + 2, a non-record one-line miss's at its L1-contract cycle + 1), so the records, not the credits, hold a miss's outstanding lines for the memory latency: 80 (MA-50), covering the 79 lines in flight OA 557 measured at the PF-55 point (MA-49). CCV_MIU_PIPES stays 4: the AGU pipes are not the in-flight limit. It stays 8 until MI's miu_rec RTL and bench are built for 80 (MA-50, DA rev 137; TI-674): miu_rec sizes its record vectors by it, and its bench does not build at 80. MI raises it with that change."
     },
     {
       "name": "CCV_DCU_BANK_STDATA",
