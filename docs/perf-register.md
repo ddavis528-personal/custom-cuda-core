@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | sized (OA 543-550): N-b about 12-13 B/cycle; 16 needs D's names (OA 550); records 128 at about 26.2k flops (MA rev 290); 8 B/cycle priced (OA 557, AR 447): about +220-242k flops, 36 KiB RF; Daniel to decide |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA rev 137): PHYS 256, 8-bit names, N-b off, about 7.7 B/cycle, about +187-209k flops; sizes being fixed (OA, RA, MA) |
 
 ## Entries
 
@@ -2011,3 +2011,13 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   15.5-15.8 on two- and four-line memops, bound by DCU's ids (MA rev 297,
   OA 561), so the choice between 8 and 16 matters only for streams of
   one line per memop. Owners: MA (MIU), OA (OOE's sizes).
+- **Decided (DA rev 137, Daniel in AR's session, 2026-11-30):** PHYS 256,
+  the fallback below the 8 B/cycle point: "Let's take the fallback to 256
+  registers, I think this is a sweet spot for maximum benefit before the
+  cost starts to get steeper". About 7.68-7.75 B/cycle on one-line
+  streams at latency 1,000, S1 unchanged, 8-bit names, N-b off, for
+  about +187-209k flops (OOE about +105-127k, RF 32 KiB at about +66k,
+  records about 16.2k). 16 B/cycle on one-line streams is no longer the
+  target. Open: OA fixes the OOE sizes (RS_RCU 80, RS_MIU 80, ROB 64 or
+  96) and OI measures them; RA the RF and its read-out at P256; MA the
+  records (80 or fewer) and option B's credit rows; TI applies them.

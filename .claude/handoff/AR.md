@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 453, TI 649, OA 561, OI 489, IS 201,
-  RA 168, RI 106, CP 160, MA 297, DA 136, Conventions 20, MI 89, DI 116
+  RA 168, RI 106, CP 160, MA 297, DA 137, Conventions 20, MI 89, DI 116
   (full sweep read 11-29; TI 634-641 and RI 106 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -144,7 +144,10 @@ Credit rules (TI-49):
   +621k plus unpriced. AR 448 .728736: RA 173 confirms P288 RF (36 KiB,
   +98k), read-out 11.3 NGD (1-NGD move or +1 to Daniel); TI-651 credits
   (A) 20/slot or (B) 10 pending a 40-credit rerun. Pending OI (units at
-  N 160), RA's port answer. Daniel decides the scope.
+  N 160), RA's port answer. DECIDED: DA rev 137 .138904
+  (AR wrote it, Daniel's words): PHYS 256, 8-bit names, N-b off, ~7.7
+  B/cycle, ~+187-209k flops; OA/OI/RA/MA/TI notified. Watch for their
+  size rows; fold into PF-55 and close it when sizes land.
 - **AR 446 .726005 (rev 451; MA, OI rung): MA rev 284.** Records (MA rev 285,
   superseding 284) at N 80/96/128: option 1 16.2k/19.4k/25.9k flops
   (recommended), option 2 +5.2k/+12.7k/+28.5k + 27.6/33.1/44.2 KB RF. Missing:
