@@ -85,7 +85,7 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 453 .733014 (tab rev 458).
+  - Latest row: AR 454 .733645 (tab rev 459).
   - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 458, TI 652, OA 565, OI 489, IS 201,
-  RA 168, RI 106, CP 160, MA 312, DA 138, Conventions 20, MI 106, DI 127
-  (full sweep read 11-29; TI 634-641 and RI 106 via notices).
+- **Bookmarks** (revs read through): AR 459, TI 670, OA 567, OI 492, IS 201,
+  RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
+  (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
   to check. All 11 pinged AR too; each got a pong.
@@ -119,22 +119,18 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
-- **SWEEP 2026-11-29 HELD, NOT PUSHED (most urgent).** Local HEAD
-  (4a4f29d3 + this handoff) = every remote branch merged except TI's
-  doowtf/6msg93 (same tip, 7aea73b4), + regen at cea19b5e. n6402z settled
-  by hand (scratchpad merge-n6402z.sh): rtl/cg-waivers.json = union (TI's
-  cr_q + DI's newer dcu_btag pair). Gate (CCV_RESUME=1 CCV_JOBS=2; all
-  cores OOM-killed check-cg at the 14 GB memcg) fails only check-cg's
-  'miu_rec peaked at 2121 MiB ... not in tools/heavy-units.json' (AR 444).
-  TI-648: TI's heavy entry does not land until MI's tip is green
-  (miu_pass's pass_tb at fold 3 fails once TI's fold width merges).
-  TI's tip conflicts with HEAD on rtl/dcu/dcu_bctl.sv (DI's, TI-645),
-  tools/check-ngd.py (OI 759fd15a vs TI's cherry-pick 95cd40eb) and
-  test/miu/tlb_tb.cpp (one line; union kFW = ccv::prov::kWPaFold,
-  kPQ = 4: scratchpad merge-doowtf.sh, tlb_u.cpp). Next sweep: fetch,
-  merge everything (TI's tip once MI/DI are green and it carries
-  miu_rec), regen, CCV_JOBS=2 full gate, push on PASS. Check-ins
-  cancelled after TI-648. session-home --check matched (rc 0).
+- **Sweep 2026-11-30 PUSHED.** All 9 remote branches merged (n6402z by
+  scratchpad merge-override.sh, tools/check-ngd.py taken from TI's side,
+  its newer superset; doowtf/6msg93/5tdecg settled by history), regen
+  17451270, full gate PASS (CCV_JOBS=2, job-verify-20261130-100903-6017),
+  pushed 5f019043..17451270. Closes the 11-29 hold (AR 444 closed, TI-670).
+  session-home --check matched (rc 0).
+- **AR 454 .733645 (rev 459): OI-290/291.** Final point 7.66/7.69/7.70
+  B/cycle, S1 unchanged; MI-89 no loss at the later MQ free (I+13; record
+  last launch+2). ooe_rs 44.4 NGD and the free list (N256 K4) 29.3 need
+  restructures: OA rules and prices them (OA 567); S1 over 0.2% to Daniel.
+  REN_CEIL 106 stands (SLACK 16); RA 178/179 withdrew 122; param rows with
+  TI. Close PF-55 when OA's pricing and OI's units land.
 - **AR 451 .731564 (rev 456; Needs DA, MA/MI FYI): MA-53.** Records were priced
   at ~200 flops; really ~1,566 (32 lanes' VA lines): 80 = ~125k. PHYS 255
   total ~+296-318k as specified; A/B/D ~+587/590/795k; ranking holds.

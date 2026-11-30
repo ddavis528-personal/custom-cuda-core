@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI confirms streams and S1 at the later free |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454) |
 
 ## Entries
 
@@ -2064,3 +2064,15 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     A2 plus a line in miu_ids. PHYS 255 costs about +257-279k flops with
     no added RF (AR 453). MI confirms the streams and S1 at the later
     free and states the credit cycle.
+  - **Since AR 453 (AR 454):** MI-89 (MI-84) finds no loss at the later
+    free: a non-record one-line miss frees its credit at I + 13, a
+    record at its last launch + 2 (MA-54). OI-290 measures the final
+    point (ROB 64, RS 80 / 80, P255, the free list padded at K4): 7.66 /
+    7.69 / 7.70 B/cycle, S1 unchanged, streamx2 15.06-15.34, streamx4
+    15.84 (the MSHR 128 wall). Two modules miss the 25-NGD limit: ooe_rs
+    at 44.4 and the free list (N256 K4) at 29.3. OA rules and prices both
+    restructures (OA 567); an S1 loss over 0.2% goes to Daniel.
+    REN_CEIL stays 106 at P255 (255 - 64 - 3 x 23 - SLACK 16; AR 454).
+    RA 178/179 withdraw 122, which assumed no slack, and OA 567 sends the
+    parameter rows to TI. PF-55 closes when OA's pricing and OI's
+    measured units land.
