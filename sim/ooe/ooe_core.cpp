@@ -6,6 +6,7 @@
 //===----------------------------------------------------------------------===//
 #include "ooe_core.h"
 #include "ccv_interfaces.h"
+#include "ccv_event_ids.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -3097,6 +3098,12 @@ void Core::control() {
       // (OI-57's table survives the park).
       if (a.op == kAllocRestoreAlloc && !cfg_.inject_park_layout_lost)
         for (unsigned r = 0; r != kArchGprs; ++r) s.cw[r] = parked_[a.warp % kWarpIds].w[r];
+      // OA 585 (4): memops_out from zero at launch and restore-allocate.
+      s.mo_out = 0;
+      // OA 585 (16): a launched warp's count starts saturated, so it is
+      // never P-guarded; a restore's at 0 (below).
+      s.retired_since_restore = a.op == kAllocLaunch && !cfg_.inject_launch_count_zero ? (1u << ccv::kWRetiredCnt) - 1 : 0;
+      s.ret_seq_valid = false;
       if (a.op == kAllocLaunch) {
         exit_lanes_[a.warp % kWarpIds] = 0;
         // Every architectural register maps to the zero registers (A-64):
@@ -3756,7 +3763,23 @@ void Core::retire() {
       retired.push_back(rt);
       ev("retire", s.warp, rt.rob_tag, r.u.group_mask, r.u.tid);
       // Saturating (CCV_W_RETIRED_CNT's contract), as ooe_slot counts.
-      if (s.retired_since_restore < (1u << ccv::kWRetiredCnt) - 1) ++s.retired_since_restore;
+      // OA 585 (16): instructions, each at its last uop's retire. DEC sends
+      // no last-uop mark yet (ccv_dec_ooe_uop), so the model reads the
+      // instruction from the trace id's seq (uidSeq; cracked uops share it,
+      // TI-36): the last uop is the one whose next ROB entry is another
+      // instruction's. A sibling allocated after that retire is not counted
+      // again.
+      {
+        const uint32_t q = ccv::uidSeq(r.u.tid);
+        const bool more = s.count > 1 && ccv::uidSeq(s.rob[(s.head + 1) % cfg_.rob_depth].u.tid) == q;
+        if (cfg_.inject_count_uops || (!more && !(s.ret_seq_valid && s.ret_seq == q))) {
+          if (s.retired_since_restore < (1u << ccv::kWRetiredCnt) - 1) ++s.retired_since_restore;
+          s.ret_seq = q;
+          s.ret_seq_valid = true;
+        } else if (!more) {
+          count("retire.count_late_sibling");
+        }
+      }
       act([this, si, idx] {
         slot_[si].rob[idx] = RobEntry();
         robFreed(si, idx, true);
@@ -3808,25 +3831,33 @@ void Core::retire() {
         for (unsigned e = 0; e != n_ && lw == kNoEntry; ++e)
           if (rs_[e].valid && rs_[e].lra && rs_[e].slot == si && depBit(h.rs_main, e)) lw = e;
       const bool miss = (h.is_load && h.at_miu && !h.miu_done) || lw != kNoEntry;
-      if (miss && stall > cfg_.demote_mlc_miss && !s.miss_reported) {
+      // OA 585 (2): re-reported every demote_mlc_miss cycles while the same
+      // head stays stalled on its miss (RAU may have refused or been busy);
+      // a new head restarts the timer.
+      const bool rearm = s.miss_reported && now_ - s.miss_rep_at >= cfg_.demote_mlc_miss;
+      if (miss && stall > cfg_.demote_mlc_miss && (!s.miss_reported || (rearm && !cfg_.inject_mlc_no_rearm))) {
         out.status.push_back({s.warp, false, true, true, s.retired_since_restore});
-        out.status.back().memops_out = moOut(s);
-        s.miss_reported = true;
-        (lw != kNoEntry ? lra_rob_[lw] : s.rob[s.head]).mlc_trig = true;
-        if (lw != kNoEntry) count("demote_trigger.mlc_miss.lra_consumer");
-        count("demote_trigger.mlc_miss");
+        out.status.back().memops_out = moOut(s);   // OA 585 (4): on this report only
+        s.miss_rep_at = now_;
+        if (s.miss_reported) {
+          count("demote_trigger.mlc_miss.rearm");
+        } else {
+          s.miss_reported = true;
+          (lw != kNoEntry ? lra_rob_[lw] : s.rob[s.head]).mlc_trig = true;
+          if (lw != kNoEntry) count("demote_trigger.mlc_miss.lra_consumer");
+          count("demote_trigger.mlc_miss");
+        }
         oev(OoeEv::kDemoteTrigger, s.warp, 0, stall, h.u.tid);
       }
-      // A held wait's own trigger is the barrier timer below: the wait
-      // retires, so it is never the stalled head.
+      // OA 585 (1) (WA-16 (3)): no head-stall fallback report. RAU times
+      // CCV_DEMOTION_THRESHOLD itself, as its waiting-warp period. The
+      // legacy report stays behind demote_fallback (0, off, by default)
+      // only for the RAU fallback-policy runs that still set it, until RAU
+      // keeps its own timer.
       const unsigned lim = cfg_.demote_fallback;
-      // The fallback's report says mlc_miss_seen only once the MLC trigger
-      // itself has fired: a head load outstanding past the fallback alone
-      // is not an MLC miss, and RAU's MLC policy keys on that bit.
-      if (stall > lim && !s.stalled_reported) {
+      if (lim && stall > lim && !s.stalled_reported) {
         out.status.push_back({s.warp, false, true, miss && (s.miss_reported || cfg_.inject_fallback_claims_mlc),
                                  s.retired_since_restore});
-        out.status.back().memops_out = moOut(s);
         s.stalled_reported = true;
         count("demote_trigger.fallback");
         oev(OoeEv::kDemoteTrigger, s.warp, 2, stall, h.u.tid);

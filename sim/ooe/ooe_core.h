@@ -134,7 +134,10 @@ struct Config {
   unsigned rename_stages = 3;
   /// Demotion trigger thresholds (CSRs, one per trigger; Q18), each its own
   /// parameter (OI-6); the values wait on OA-8.
-  unsigned demote_fallback = ccv::prov::kDemotionThreshold;
+  /// OA 585 (1): OOE sends no head-stall fallback report; RAU times
+  /// CCV_DEMOTION_THRESHOLD. Nonzero only for the legacy RAU fallback-policy
+  /// runs that set it.
+  unsigned demote_fallback = 0;
   unsigned demote_mlc_miss = ccv::prov::kDemotionThresholdMlc;
   unsigned demote_barrier = ccv::prov::kDemotionThresholdBarrier;
 
@@ -901,6 +904,11 @@ struct Config {
   /// AR's rev 118's control: the fallback's report claims mlc_miss_seen for
   /// any outstanding head load, before the MLC trigger's threshold.
   bool inject_fallback_claims_mlc = false;
+  /// OA 585 controls: (2) the MLC trigger reported once per head, never
+  /// re-armed; (16) a launched warp's count from 0, and uops counted.
+  bool inject_mlc_no_rearm = false;
+  bool inject_launch_count_zero = false;
+  bool inject_count_uops = false;
   /// OA 475's control: the MLC trigger's split counts every completion as
   /// a true miss, so a hit held past the threshold reads as one.
   bool inject_mlc_split_all_miss = false;
@@ -1197,8 +1205,8 @@ struct Status {         ///< ccv_ooe_rau_status
   /// as it rises.
   bool exited = false;
   /// memops_out (OA 582, DA rev 139): the warp's memops sent to MIU and not
-  /// yet completed, saturating at CCV_P_RAU_MO_THRESH, set on the reports
-  /// that carry the MLC trigger and the stall fallback.
+  /// yet completed, saturating at CCV_P_RAU_MO_THRESH, set only on the
+  /// report that carries the MLC trigger and 0 on every other (OA 585 (4)).
   unsigned memops_out = 0;
 };
 struct Fault {          ///< ccv_ooe_cru_fault
@@ -1864,6 +1872,9 @@ private:
     uint64_t head_since = 0;                  ///< head-stall timer (demotion)
     unsigned head_seen = ~0u;
     bool stalled_reported = false, miss_reported = false;
+    uint64_t miss_rep_at = 0;                 ///< OA 585 (2): the MLC trigger's last report
+    uint32_t ret_seq = 0;                     ///< OA 585 (16): the last instruction counted retired
+    bool ret_seq_valid = false;
     /// OA 582: memops sent to MIU and not yet completed (a counter, as the
     /// RTL keeps it: up at the send, down at the completion).
     unsigned mo_out = 0;

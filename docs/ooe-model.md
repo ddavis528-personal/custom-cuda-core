@@ -562,7 +562,17 @@ them, and TI's schema (4c3bb98) carries them:
   outstanding at MIU, blocked longer than `demote_mlc_miss`"
   (CCV_DEMOTION_THRESHOLD_MLC, which exceeds CCV_LAT_MLC_HIT_MAX). The
   completion's `mlc_miss` comes with the data, too late to demote on.
-  `mlc_miss_seen` on the status reports that condition.
+  `mlc_miss_seen` on the status reports that condition. Since OA 585 it is
+  the only head-stall report (stalled=1, mlc=1; the barrier timer's is
+  stalled=1, mlc=0): OOE sends no fallback report, and RAU times
+  CCV_DEMOTION_THRESHOLD itself (WA-16 (3)). `demote_fallback`, 0 by
+  default, keeps the legacy report only for the RAU fallback-policy runs
+  that set it. The MLC report is re-sent every `demote_mlc_miss` cycles
+  while the same head stays stalled on its miss (OA 585 (2)), and alone
+  carries `memops_out` (OA 585 (4)). `retired_since_restore` counts
+  instructions at their last uop's retire, saturated at launch and 0 at
+  restore-allocate (OA 585 (16); `testMlcTrigger`, `testRetCount`, controls
+  fallback-report, mlc-no-rearm, count-uops, launch-count-zero).
 - **exited.** It is raised once the warp's exit has retired and its ROB
   holds nothing, a deferred free included, so no memop is out at MIU. It
   is sent once, as it rises; the level holds until RAU frees the slot.
