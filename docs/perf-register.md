@@ -2027,3 +2027,11 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   the RF is 32 KiB with its read-out about 10.9 NGD, within RA's budgets.
   Daniel chose "255 registers (Recommended)". OA confirms the free lists
   take a pool that is not a power of two.
+  - OA 562: OOE fixed at ROB 64 (96 buys 0.8% or less for +17k flops),
+    RS_RCU 80, RS_MIU 80, N-b off; OI confirms at the exact sizes with
+    measured units, and OI and MI confirm the two- and four-line memops.
+    OA 563 supports 255 (OOE has the same zero name): 0.4% or less on
+    one-line streams, nothing on S1 (estimate); OI measures 255 against
+    256.
+  - MA rev 301: MA-49 closed; records 80 (MI prices 72); option B's rows
+    are MA-50 (TI) and MA-51 (MI); DI unchanged.
