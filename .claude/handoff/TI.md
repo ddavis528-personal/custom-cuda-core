@@ -50,38 +50,47 @@ Never run skeleton measurements beside a gate: on 11-23 a coremark run
 bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
-## State (2026-11-27)
-- Landed be7c37b7 on both branches (SCOPED PASS): the sweep's empty-pick skip,
-  on the 11-27 sweep db54eeb6 (release 73edf5d5; tag refused, local only).
-  Before it c0883a36: MA-34 (B) + AR 417 EXB 8, gate-scope ALWAYS_READERS
-  (lint-rtl.py, check-1d.sh name rtl/rcu/ but run in s1d). MI-47's 8566e6ff in.
-- 51c78bc4: a kernel run cut at its cycle cap names the cap and no longer
-  fails held checks of unretired instructions (colwalk-p1k was the 20000
-  cap at CCV_TB_LATENCY >= 560, not a stall). TI-593 corrected TI-592; AR 424
-  wants no control; TI-594 closed AR 422 (1).
-- TI-591 (RI-64): miu_form OOM is MI's clang++ fix 104678de, on MI's
-  ccr-58815650-0ch1hh at 208e4c46, pushed after the 11-27 fetch. Task 90: when
-  a landed tip has it, drop miu_form from tools/heavy-units.json.
+## State
+- Landed 7aea73b4 on both branches (SCOPED PASS 28/28): ti-safe = A3 credit
+  exemption (AR 434/436), OI-263 tool fixes, safe -> no_hit payload rule +
+  safe-on-refill, pa_fold 3 + tlb_tb straddle read, MI stub path A + stream
+  SAFE line / discard-after-safe (MI-64), DI's dcu_bctl ow/er/av gate. TI-645
+  rung to DI, MI, MA, AR, OI, OA.
+- MI's miu_rec peaks 2126-2127 MiB in check-cg (MA-48, OA 542, RI-79; every
+  sweep holding ccr-58815650 red). TI-642/643/644: listed in heavy-units in the
+  sweep commit 0d6c356b. MI owes the peak's command (update the entry's reason).
+- DI's ccr-5e4d6c70-n6402z conflicts with 7aea73b4 in dcu_bctl.sv (DI's
+  e1l/owb rewrite of the same next state): skipped from the 11-29 sweep; DI
+  merges the tip, ports under ow_en, drops dcu_btag's 2 "macro" ngd-ratchet
+  entries (TI-645). Never resolve DI's RTL for it.
+- OI may append control names + count to its OOE list itself until its push
+  lands (TI-641); gate-scratch/TI-oi265 @ 9c110c03 (count 84).
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
-- Known: MIU-model rows on bank bounds are stub-MIU only (slotform,
-  coremark128).
+  Keep one live synth-cache; delete or move stale ones before a gate.
+- register-reader: point it at a ti-* worktree's roster (custom-cuda-core
+  checkout's roster lacks MA/MI/DI).
 
 ## In flight
-- Nothing gating. 11-28 sweep landed 80e2e2b7 (8 branches, 189 commits;
-  release 9ccc0748, snapshot tag local only); it carries MI's 104678de, so
-  task 90 (drop miu_form from heavy-units) is unblocked. Landed 0dcdeab6 on both branches (SCOPED PASS, 11-28):
-  RA-164 + AR 431/432 (PCA spare place 29, RAU reserves at demote) and AR 430
-  (sweep-merge signs); rows TI-612/613 rung to RA, AR, OI, RI. Before it
-  d5903f2b (lint (a)(c)(e)(f)(g)+B, MA-35, MI-53, RI-70; TI-608..611 rung).
-  OI owes the gtw32 acceptance + OA-504 re-sweep.
-- Disk: 11-28 a gate died on a full disk. Stale build/synth-cache dirs in
-  finished worktrees (~2.6 GB each) were the cause: keep one live cache (now
-  ti-rau's) and delete or move the others before a gate.
-- register-reader: point it at a ti-* worktree's docs/register/roster.json
-  (the /home/user/custom-cuda-core checkout's roster lacks MA/MI/DI tabs).
-- Next: task 90; then the open work below, plus DI-38 (1) (task 72, needs DI's spec),
-  MI 29603c02 held-wait re-pin (task 80), AR 417 swap-class control (task 79),
-  task 76 credit modules.
+- 11-29 sweep NOT landed (TI-647, TI-648 rev 644; rung MI, OI, MA, OA, RI, AR):
+  every working branch has merged MI's tip, which is red at the base's fold
+  width 3 (pass_tb kFW=4; my partial patch scratchpad pass_tb-fold.patch leaves
+  130 mismatches). MI to cherry-pick 0d6c356b (gate-scratch/TI-heavy, miu_rec
+  heavy) and fix pass_tb, then ring TI; then rerun daily-sweep.sh from
+  /home/user/ti-sweep (reset to origin/ccr-183cc441-doowtf first; skip syntax
+  is ONE --skip=a,b list). OI's 02ac5c15 (OI-278) fixes the decrx controls.
+  DI's bctl conflict: DI merged it itself (DI-80). MI-68: miu_rec peak 2807 MiB
+  = check-cg's verilator harness build; put in heavy-units reason.
+- DI-82/TI-649: check-cg's main process OOM (5.5 GB) in DI's full gates.
+  ti-r75 d61d617b trims ~10% (packed traces, slim cells). Next: per-unit
+  reset_tree data at measure time, then free u.nl.cells (connection lists are
+  most of the 52 MiB a unit retains). Waiting on DI's cgroup limit + CCV_JOBS.
+- Next after it: ti-r75 bundle (task 105): merge landed tip, RI 0be9dcb2
+  (gate-scratch/RI), MI tip + MI-64 model lines (break names, safe bins,
+  gather@CCV_MIU_DCU_IDS=16 hit_under_miss >= 2 both MIUs), links.json
+  no_flop_port_budget {"end":"rcu_pca_mig@rcu","port":"credit"} (AR 442 (1)),
+  credit_form COMB, check-ngd wiring of no_flop_credit_budget; regen; gate.
+  ti-r75 holds 838ac742 (block-charged waivers), 8e8342b9 (ccv_links
+  port_budget_entries), 51461cf7 (cr_src_rcu_mig/cr_dst_rcu_rel6 units).
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).

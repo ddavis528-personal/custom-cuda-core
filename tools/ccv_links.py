@@ -291,27 +291,56 @@ def no_flop_port_budget(block_types, ends, links_path=None, root=ROOT):
     check-ngd holds that logic to the block's input budget for the port (its
     ngd.json, 12 NGD by default) instead.
 
-    An entry is {"end": "<channel>@<block type>", "why": ...}. Refused: an
-    end that is not the channel's destination (the sender's end stays at 0
-    NGD); an end that takes the boundary flop (not no_flop), whose logic is
-    the block's own behind that flop; and an end whose link takes a
-    repeater stage, since the port budget assumes the sender's flop drives
-    it across an abutted crossing (link_n 0)."""
+    An entry is {"end": "<channel>@<block type>", "why": ...} at a receiving
+    end, or {"end": ..., "port": "credit", "why": ...} at a sending end (AR
+    442 (1)): see port_budget_entries for what each holds and what is
+    refused. This returns the receiving ends; no_flop_credit_budget the
+    sending ends whose credit input is budgeted."""
+    return port_budget_entries(block_types, ends, links_path, root)[0]
+
+
+def no_flop_credit_budget(block_types, ends, links_path=None, root=ROOT):
+    """The no-flop SENDING ends whose credit input alone is held to the
+    block's input budget for it (params/links.json "no_flop_port_budget",
+    an entry with "port": "credit"; AR 442 (1), first rcu_pca_mig@rcu at
+    10 NGD): a set of (block type, channel name without ccv_)."""
+    return port_budget_entries(block_types, ends, links_path, root)[1]
+
+
+def port_budget_entries(block_types, ends, links_path=None, root=ROOT):
+    """params/links.json "no_flop_port_budget", validated: (receiving ends,
+    sending ends by their credit input), each a set of (block type, channel
+    name without ccv_).
+
+    At a receiving end an entry holds each slot's valid and payload to the
+    block's input budget for the port, and names no port. At a sending end
+    (AR 442 (1)) it holds the credit input alone, and says so with "port":
+    "credit"; the end's valid, payload and lead stay at 0 NGD, so an entry
+    there naming any of them, or none, is refused, and so is one on a
+    channel with no credit (fixed_latency).
+
+    Refused at either end: an end of no block the channel joins; an end that
+    takes the boundary flop (not no_flop), whose logic is the block's own
+    behind that flop, or whose credit comes off that flop at 0; and an end
+    whose link takes a repeater stage, since the port budget assumes the
+    other end's flop drives it across an abutted crossing (link_n 0)."""
     p = links_path or path()
     with open(p) as f:
         d = json.load(f)
+    with open(os.path.join(root, "schema", "interfaces.json")) as f:
+        sch = {c["name"][4:]: c for c in json.load(f)["channels"]}
     _, sd = schema_ends(root)
     nf = no_flop(block_types, ends, links_path, root)
     staged = {e.get("channel") for e in d.get("links", [])
               if any(int(m.group(2)) for m in (HOP.match(h) for h in
                                                 str(e.get("route", "")).split(">")) if m)}
-    errs, out = [], set()
+    errs, out, cred = [], set(), set()
     for no, e in enumerate(d.get("no_flop_port_budget", []), 1):
         where = "no_flop_port_budget[%d]" % no
         if not isinstance(e, dict):
             errs.append("%s: an entry is {\"end\": \"<channel>@<block>\", \"why\": ...}" % where)
             continue
-        unknown = set(e) - {"end", "why"}
+        unknown = set(e) - {"end", "port", "why"}
         if unknown:
             errs.append("%s: unknown key(s) %s" % (where, ", ".join(sorted(unknown))))
         if not e.get("why"):
@@ -321,9 +350,37 @@ def no_flop_port_budget(block_types, ends, links_path=None, root=ROOT):
         if ch not in sd or not b:
             errs.append("%s: an end is '<channel>@<block type>', channel without ccv_" % where)
             continue
-        if sd[ch][1] != b:
+        port = e.get("port")
+        sending = sd[ch][0] == b and sd[ch][1] != b
+        if sending and port is None:
+            errs.append("%s: %s is not %s's destination (%s is): a port budget holds a "
+                        "receiving end; a sending end stays at 0 NGD but for its credit "
+                        "input, an entry with \"port\": \"credit\" (AR 442 (1))"
+                        % (where, b, ch, sd[ch][1]))
+            continue
+        if sending:
+            c = sch[ch]
+            leads = set(c.get("lead_fields") or [])
+            if port != "credit":
+                kind = ("its valid" if port == "valid" else
+                        "its lead" if port == "lead" or port in leads else
+                        "payload field %s" % port if port in c.get("payload_fields", [])
+                        else "%r, no port of ccv_%s" % (port, ch))
+                errs.append("%s: budgets %s at a sending end, whose valid, payload and lead "
+                            "stay at 0 NGD: an entry there holds the credit input alone, "
+                            "\"port\": \"credit\" (AR 442 (1))" % (where, kind))
+                continue
+            if c.get("slot_attrs", {}).get("fixed_latency"):
+                errs.append("%s: ccv_%s is fixed_latency: its sending end has no credit "
+                            "input to budget" % (where, ch))
+                continue
+        elif sd[ch][1] != b:
             errs.append("%s: %s is not %s's destination (%s is): a port budget holds a "
                         "receiving end; a sending end stays at 0 NGD" % (where, b, ch, sd[ch][1]))
+            continue
+        elif port is not None:
+            errs.append("%s: names port %r at a receiving end, whose entry holds every "
+                        "slot's valid and payload and names no port" % (where, port))
             continue
         if (b, ch) not in nf:
             errs.append("%s: a flopped end (not no_flop): the wrapper's boundary flop takes "
@@ -333,13 +390,14 @@ def no_flop_port_budget(block_types, ends, links_path=None, root=ROOT):
             errs.append("%s: its link takes a repeater stage; a zero-cycle end held to its "
                         "port budget takes none (link_n 0)" % where)
             continue
-        if (b, ch) in out:
+        dest = cred if sending else out
+        if (b, ch) in dest:
             errs.append("%s: listed twice" % where)
-        out.add((b, ch))
+        dest.add((b, ch))
     if errs:
         raise SystemExit("%s: %d problem(s)\n  %s"
                          % (os.path.relpath(p, ROOT), len(errs), "\n  ".join(errs)))
-    return out
+    return out, cred
 
 
 def credit_on_receipt(block_types, ends, links_path=None, root=ROOT):

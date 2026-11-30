@@ -896,8 +896,15 @@ private:
   /// AR 401), and CCV_DCU_ECC_INJECT=N's single stored-bit error in every
   /// Nth hit, under the check bits of the bit as written, so MIU's syndrome
   /// finds it (the knob that replaced MIU's CCV_MIU_ECC_INJECT). 0: none.
+  ///
+  /// The response's req_id leads it (MA-52 (A), DI-89, AR rev 455): DCU
+  /// drives lead_req_id with the slot's valid, a copy of the payload's
+  /// req_id, and MIU refuses one that differs, by name. --break
+  /// dcu-lead-req-id sends req_id ^ 1 on every response.
   Bits seal(Bits r) {
     const Ch &c = ch();
+    put(r, c.dcu_miu, "lead_req_id",
+        get(r, c.dcu_miu, "req_id") ^ (k_.brk == "dcu-lead-req-id" ? 1u : 0u));
     const uint32_t lsb = field(c.dcu_miu, "read_data").lsb;
     Line l = getLine(r, lsb);
     putCheckBits(r, field(c.dcu_miu, "check_bits").lsb, l);
@@ -1248,6 +1255,8 @@ private:
     uint64_t due = 0;                ///< a global load's L1-contract cycle
     uint64_t serial = 0;             ///< names it to the DCU responses
     uint64_t promised = 0;           ///< a hinted completion's launch cycle, or 0 (OA-23)
+    uint64_t sent_at = 0;            ///< the cycle its last line went to DCU (DA rev 137)
+    bool freed = false;              ///< its entry and credit freed at its last send (MA-50)
     bool frame = false;              ///< its lanes span windows: O-30 frames (AR-23)
     /// MA-4's eligibility lost from the address alone (lane group, page,
     /// bank): never an L1 hit, and MIU says so early with a no-hit (AR 356).
@@ -1537,11 +1546,13 @@ private:
 
   void work() override {
     const Ch &c = ch();
-    // A memop's credit stands for its queue entry (MA-5, AR rev 345): it
-    // goes back when the memop's last completion leaves, a discard's as it
-    // is taken. OOE's select waits for a credit (OI, efe09c78). The control
-    // --break memop-credit-on-take returns it on take, as before MA-5: then
-    // more memops hold a slot's queue entries than it has credits.
+    // A memop's credit stands for its queue entry (MA-5, AR rev 345): a
+    // miss's goes back once every line is sent to DCU (DA rev 137, PF-55
+    // option B; MA-50, TI-652: freeMissEntries), a hit's or a store's when
+    // its last completion leaves, a discard's as it is taken. OOE's select
+    // waits for a credit (OI, efe09c78). The control --break
+    // memop-credit-on-take returns it on take, as before MA-5: then more
+    // memops hold a slot's queue entries than it has credits.
     if (!armed_) {
       armed_ = true;
       at_entry_ = k_.brk != "memop-credit-on-take";
@@ -1762,6 +1773,11 @@ private:
         // Matched by req_id, not by slot or arrival order: DCU may answer
         // four outstanding requests in any order.
         const unsigned id = unsigned(get(m.payload, c.dcu_miu, "req_id"));
+        // MA-52 (A), DI-89, AR rev 455: the lead is the payload's req_id,
+        // bit for bit (--break dcu-lead-req-id).
+        const unsigned lid = unsigned(get(m.payload, c.dcu_miu, "lead_req_id"));
+        if (lid != id)
+          k_.fail("miu: slot %u response req_id %u has lead_req_id %u", s, id, lid);
         // A recovered UE's two answers under one req_id (MI-20; MIU spec rev
         // 163, ECC; DCU slice 2 part 4): a first answer whose line has a
         // double-bit syndrome on any word is no answer. Its completion is
@@ -1863,6 +1879,7 @@ private:
       }
 
     if (jobs_.size() < ccv::kMiuMemopsInflight) start();   // memops in flight (MA-34), not the pipes
+    freeMissEntries();
     advance();
     // A hit's data leaves at the contract's data cycle and its completion
     // CCV_LAT_L1_ECC cycles later (AR 368, OA 426: the syndrome stages), or
@@ -2065,7 +2082,8 @@ private:
   // OOE's equality must refuse both.
   /// A completion to OOE, on the memop's arrival slot. Every memop gets
   /// exactly one (ccv_miu_ooe), so it frees the memop's queue entry, and so
-  /// its credit (MA-5). An atomic's more = 1 is not a second completion of
+  /// its credit (MA-5), unless a miss's freed at its last line's send
+  /// (freeMissEntries; DA rev 137). An atomic's more = 1 is not a second completion of
   /// this memop: OOE re-issues the steps as new memops (AR-21).
   /// Whether this hit takes the syndrome's path: its line came with a
   /// non-zero syndrome, so its completion is withheld (AR 401).
@@ -2108,17 +2126,57 @@ private:
       if (a3 && k_.brk == "a3-credit-return") release(c.ooe_miu, slot);
       slot = a1;   // the entry, and the credit, are A1's
     }
+    // A miss whose entry freed at its last line's send (freeMissEntries):
+    // its completion frees nothing more.
+    if (freed_.erase(tid)) return;
     if (!entries_[slot]) {
       k_.fail("miu: a last completion on slot %u, which holds no memop entry", slot);
       return;
     }
     --entries_[slot];
+    if (cred_early_.erase(tid)) return;   // memop-credit-early: given back already
     // miu-keep-credit (MI-8's control): the first memop's credit is never
     // given back, a leak no check but the checkers' quiesced_at_end sees.
     if (k_.brk == "miu-keep-credit" && !kept_credit_) { kept_credit_ = true; return; }
     release(c.ooe_miu, slot);
   }
   bool kept_credit_ = false;
+  /// Whether a job's entry may free before its completion (DA rev 137): a
+  /// load's, including a predicate load's, that reads DCU's lines; never a
+  /// store's (its drain runs after its completion), an atomic's (AR 436:
+  /// A1's entry is kept to its A3), or .shared's (no DCU line).
+  bool earlyFree(const Job &j) const {
+    return !j.store && !j.atom && !j.spm && !j.lines.empty() && !atom_.count(robOf(j.tag)) &&
+           !kept_.count(robOf(j.tag));
+  }
+  /// DA rev 137 (PF-55 option B; MA-50, TI-650..654): a memop's queue entry,
+  /// and so its ccv_ooe_miu_memop credit, frees as soon as every one of its
+  /// lines has been sent to DCU, each line still unanswered then held in one
+  /// of MIU's return records (CCV_MIU_MEMOPS_INFLIGHT; here, its job). Not
+  /// before the L1 contract's cycle has passed, so a hit (nothing left
+  /// outstanding) still frees at its completion: a one-line miss frees at
+  /// its contract cycle + 1. Its completion then frees nothing (freed_).
+  void freeMissEntries() {
+    for (Job &j : jobs_) {
+      if (j.freed || !earlyFree(j) || j.next != j.lines.size() || j.back == j.lines.size())
+        continue;
+      const uint64_t at = std::max(j.sent_at, j.global ? j.due : uint64_t(0)) + 1;
+      if (now_ < at) continue;
+      const unsigned s = j.memop_slot;
+      if (!entries_[s]) {
+        k_.fail("miu: a miss's last line sent on slot %u, which holds no memop entry", s);
+        continue;
+      }
+      j.freed = true;
+      freed_.insert(j.tid);
+      --entries_[s];
+      k_.hit("memop_entry_at_send");
+      if (cred_early_.erase(j.tid)) continue;   // memop-credit-early: given back already
+      release(ch().ooe_miu, s);
+    }
+  }
+  std::set<uint64_t> freed_;       ///< tids of misses whose entry freed at the last send
+  std::set<uint64_t> cred_early_;  ///< memop-credit-early: tids whose credit went back early
   /// AR 436 (MA-40, TI-619): each atomic's A1 entry kept for its A3, by rob
   /// tag, under the run's declared exemptions: A1's arrival slot, whether
   /// A1 has completed, and whether its A3 has arrived (credit-free).
@@ -2963,6 +3021,15 @@ private:
           makeUid(IdClass::kTxn, uidSeq(job_.tid), lr.sub, /*owned=*/true);
       send(c.miu_dcu, s, r, tid);
       outstanding_[id] = {job_.serial, lr.line};
+      if (job_.next == job_.lines.size()) job_.sent_at = now_;
+      // memop-credit-early: an entry-holding load's credit goes back as its
+      // first line is sent, before its last line is (or, with one line, at
+      // that line's send, a cycle or more before freeMissEntries), while the
+      // entry stays held to its right cycle: OOE then sends more memops on
+      // the slot than MIU has entries for.
+      if (k_.brk == "memop-credit-early" && job_.next == 1 && earlyFree(job_) &&
+          !job_.freed && cred_early_.insert(job_.tid).second)
+        release(c.ooe_miu, job_.memop_slot);
       k_.hit("dcu_lookups");
       if (job_.frame) k_.hit("frame_lookups");
     }
