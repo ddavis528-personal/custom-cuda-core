@@ -126,5 +126,7 @@ module ccv_rau (
 `endif
   assign spm_rau_zero_done_credit = '0;
   assign spm_rau_zero_done_stall = '0;
+  assign miu_rau_drain_credit = '0;
+  assign miu_rau_drain_stall = '0;
 endmodule
 /* verilator lint_on UNUSEDSIGNAL */

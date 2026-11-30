@@ -72,3 +72,6 @@
   // ccv_spm_rau_zero_done, receiving end (spm -> rau)
   localparam bit CR_SPM_RAU_ZERO_DONE_FLOPPED = 1'b0;
   localparam int CR_SPM_RAU_ZERO_DONE_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_miu_rau_drain, receiving end (miu -> rau)
+  localparam bit CR_MIU_RAU_DRAIN_FLOPPED = 1'b0;
+  localparam int CR_MIU_RAU_DRAIN_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;

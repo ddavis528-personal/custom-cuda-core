@@ -137,7 +137,13 @@
   input  ccv_spm_rau_zero_done_t spm_rau_zero_done_payload,
   output logic spm_rau_zero_done_credit,
   output logic spm_rau_zero_done_stall,
-  input  logic spm_rau_zero_done_wake
+  input  logic spm_rau_zero_done_wake,
+  // miu -> rau
+  input  logic miu_rau_drain_valid,
+  input  ccv_miu_rau_drain_t miu_rau_drain_payload,
+  output logic miu_rau_drain_credit,
+  output logic miu_rau_drain_stall,
+  input  logic miu_rau_drain_wake
 `ifdef CCV_CHECK
   , output logic clk_gated
 `endif
@@ -160,4 +166,5 @@
   , output logic [63:0] rau_cru_grid_evt_tid
   , output logic [63:0] rau_spm_zero_tid
   , input  logic [63:0] spm_rau_zero_done_tid
+  , input  logic [63:0] miu_rau_drain_tid
 `endif

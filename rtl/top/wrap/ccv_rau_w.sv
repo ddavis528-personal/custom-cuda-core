@@ -32,7 +32,8 @@ module ccv_rau_w #(
   parameter int RPT_CRU_RAU_GRID = 0,
   parameter int RPT_RAU_CRU_GRID_EVT = 0,
   parameter int RPT_RAU_SPM_ZERO = 0,
-  parameter int RPT_SPM_RAU_ZERO_DONE = 0
+  parameter int RPT_SPM_RAU_ZERO_DONE = 0,
+  parameter int RPT_MIU_RAU_DRAIN = 0
 ) (
   `include "ccv_rau_ports.svh"
 );
@@ -128,6 +129,11 @@ module ccv_rau_w #(
   logic b_spm_rau_zero_done_credit;
   logic b_spm_rau_zero_done_stall;
   logic b_spm_rau_zero_done_wake;
+  logic b_miu_rau_drain_valid;
+  ccv_miu_rau_drain_t b_miu_rau_drain_payload;
+  logic b_miu_rau_drain_credit;
+  logic b_miu_rau_drain_stall;
+  logic b_miu_rau_drain_wake;
 `ifdef CCV_TRACE
   logic [63:0] b_rau_fet_launch_tid;
   logic [63:0] b_rau_ooe_alloc_tid;
@@ -147,6 +153,7 @@ module ccv_rau_w #(
   logic [63:0] b_rau_cru_grid_evt_tid;
   logic [63:0] b_rau_spm_zero_tid;
   logic [63:0] b_spm_rau_zero_done_tid;
+  logic [63:0] b_miu_rau_drain_tid;
 `endif
 
   ccv_rau u_blk (
@@ -249,7 +256,12 @@ module ccv_rau_w #(
     .spm_rau_zero_done_payload(b_spm_rau_zero_done_payload),
     .spm_rau_zero_done_credit(b_spm_rau_zero_done_credit),
     .spm_rau_zero_done_stall(b_spm_rau_zero_done_stall),
-    .spm_rau_zero_done_wake(b_spm_rau_zero_done_wake)
+    .spm_rau_zero_done_wake(b_spm_rau_zero_done_wake),
+    .miu_rau_drain_valid(b_miu_rau_drain_valid),
+    .miu_rau_drain_payload(b_miu_rau_drain_payload),
+    .miu_rau_drain_credit(b_miu_rau_drain_credit),
+    .miu_rau_drain_stall(b_miu_rau_drain_stall),
+    .miu_rau_drain_wake(b_miu_rau_drain_wake)
 `ifdef CCV_CHECK
     , .clk_gated(clk_gated)
 `endif
@@ -272,6 +284,7 @@ module ccv_rau_w #(
     , .rau_cru_grid_evt_tid(b_rau_cru_grid_evt_tid)
     , .rau_spm_zero_tid(b_rau_spm_zero_tid)
     , .spm_rau_zero_done_tid(b_spm_rau_zero_done_tid)
+    , .miu_rau_drain_tid(b_miu_rau_drain_tid)
 `endif
   );
 
@@ -431,7 +444,7 @@ module ccv_rau_w #(
   end
   // ccv_pca_rau_mig_done, destination end, no-flop (params/links.json no_flop)
   if (RPT_PCA_RAU_MIG_DONE > 0) begin : g_rpt_pca_rau_mig_done
-    ccv_common_rpt #(.STAGES(RPT_PCA_RAU_MIG_DONE), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(6)) u_rpt_pca_rau_mig_done (
+    ccv_common_rpt #(.STAGES(RPT_PCA_RAU_MIG_DONE), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(7)) u_rpt_pca_rau_mig_done (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({pca_rau_mig_done_valid}), .src_payload({pca_rau_mig_done_payload}),
       .src_wake(pca_rau_mig_done_wake), .src_credit({pca_rau_mig_done_credit}), .src_stall({pca_rau_mig_done_stall}),
@@ -563,7 +576,7 @@ module ccv_rau_w #(
   end
   // ccv_cru_rau_cfg, destination end, no-flop (params/links.json no_flop)
   if (RPT_CRU_RAU_CFG > 0) begin : g_rpt_cru_rau_cfg
-    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_CFG), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(74)) u_rpt_cru_rau_cfg (
+    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_CFG), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(34)) u_rpt_cru_rau_cfg (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({cru_rau_cfg_valid}), .src_payload({cru_rau_cfg_payload}),
       .src_wake(cru_rau_cfg_wake), .src_credit({cru_rau_cfg_credit}), .src_stall({cru_rau_cfg_stall}),
@@ -669,6 +682,28 @@ module ccv_rau_w #(
     assign {spm_rau_zero_done_stall} = {b_spm_rau_zero_done_stall};
 `ifdef CCV_TRACE
     assign {b_spm_rau_zero_done_tid} = {spm_rau_zero_done_tid};
+`endif
+  end
+  // ccv_miu_rau_drain, destination end, no-flop (params/links.json no_flop)
+  if (RPT_MIU_RAU_DRAIN > 0) begin : g_rpt_miu_rau_drain
+    ccv_common_rpt #(.STAGES(RPT_MIU_RAU_DRAIN), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(8)) u_rpt_miu_rau_drain (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({miu_rau_drain_valid}), .src_payload({miu_rau_drain_payload}),
+      .src_wake(miu_rau_drain_wake), .src_credit({miu_rau_drain_credit}), .src_stall({miu_rau_drain_stall}),
+      .dst_valid({b_miu_rau_drain_valid}), .dst_payload({b_miu_rau_drain_payload}),
+      .dst_wake(b_miu_rau_drain_wake), .dst_credit({b_miu_rau_drain_credit}), .dst_stall({b_miu_rau_drain_stall})
+`ifdef CCV_TRACE
+      , .src_tid({miu_rau_drain_tid}), .dst_tid({b_miu_rau_drain_tid})
+`endif
+    );
+  end else begin : g_wire_miu_rau_drain
+    assign {b_miu_rau_drain_valid} = {miu_rau_drain_valid};
+    assign {b_miu_rau_drain_payload} = {miu_rau_drain_payload};
+    assign b_miu_rau_drain_wake = miu_rau_drain_wake;
+    assign {miu_rau_drain_credit} = {b_miu_rau_drain_credit};
+    assign {miu_rau_drain_stall} = {b_miu_rau_drain_stall};
+`ifdef CCV_TRACE
+    assign {b_miu_rau_drain_tid} = {miu_rau_drain_tid};
 `endif
   end
 endmodule

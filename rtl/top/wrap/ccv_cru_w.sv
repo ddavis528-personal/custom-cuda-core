@@ -20,7 +20,11 @@ module ccv_cru_w #(
   parameter int RPT_PCA_CRU_ERR = 0,
   parameter int RPT_CRU_RAU_CFG = 0,
   parameter int RPT_CRU_RAU_GRID = 0,
-  parameter int RPT_RAU_CRU_GRID_EVT = 0
+  parameter int RPT_RAU_CRU_GRID_EVT = 0,
+  parameter int RPT_CRU_FET_INVAL = 0,
+  parameter int RPT_FET_CRU_INVAL_DONE = 0,
+  parameter int RPT_CRU_MIU_INVAL = 0,
+  parameter int RPT_MIU_CRU_INVAL_DONE = 0
 ) (
   `include "ccv_cru_ports.svh"
 );
@@ -56,6 +60,26 @@ module ccv_cru_w #(
   logic b_rau_cru_grid_evt_credit;
   logic b_rau_cru_grid_evt_stall;
   logic b_rau_cru_grid_evt_wake;
+  logic b_cru_fet_inval_valid;
+  ccv_cru_fet_inval_t b_cru_fet_inval_payload;
+  logic b_cru_fet_inval_credit;
+  logic b_cru_fet_inval_stall;
+  logic b_cru_fet_inval_wake;
+  logic b_fet_cru_inval_done_valid;
+  ccv_fet_cru_inval_done_t b_fet_cru_inval_done_payload;
+  logic b_fet_cru_inval_done_credit;
+  logic b_fet_cru_inval_done_stall;
+  logic b_fet_cru_inval_done_wake;
+  logic b_cru_miu_inval_valid;
+  ccv_cru_miu_inval_t b_cru_miu_inval_payload;
+  logic b_cru_miu_inval_credit;
+  logic b_cru_miu_inval_stall;
+  logic b_cru_miu_inval_wake;
+  logic b_miu_cru_inval_done_valid;
+  ccv_miu_cru_inval_done_t b_miu_cru_inval_done_payload;
+  logic b_miu_cru_inval_done_credit;
+  logic b_miu_cru_inval_done_stall;
+  logic b_miu_cru_inval_done_wake;
 `ifdef CCV_TRACE
   logic [63:0] b_ooe_cru_fault_tid;
   logic [63:0] b_dcu_cru_err_tid;
@@ -63,6 +87,10 @@ module ccv_cru_w #(
   logic [63:0] b_cru_rau_cfg_tid;
   logic [63:0] b_cru_rau_grid_tid;
   logic [63:0] b_rau_cru_grid_evt_tid;
+  logic [63:0] b_cru_fet_inval_tid;
+  logic [63:0] b_fet_cru_inval_done_tid;
+  logic [63:0] b_cru_miu_inval_tid;
+  logic [63:0] b_miu_cru_inval_done_tid;
 `endif
 
   ccv_cru u_blk (
@@ -103,7 +131,27 @@ module ccv_cru_w #(
     .rau_cru_grid_evt_payload(b_rau_cru_grid_evt_payload),
     .rau_cru_grid_evt_credit(b_rau_cru_grid_evt_credit),
     .rau_cru_grid_evt_stall(b_rau_cru_grid_evt_stall),
-    .rau_cru_grid_evt_wake(b_rau_cru_grid_evt_wake)
+    .rau_cru_grid_evt_wake(b_rau_cru_grid_evt_wake),
+    .cru_fet_inval_valid(b_cru_fet_inval_valid),
+    .cru_fet_inval_payload(b_cru_fet_inval_payload),
+    .cru_fet_inval_credit(b_cru_fet_inval_credit),
+    .cru_fet_inval_stall(b_cru_fet_inval_stall),
+    .cru_fet_inval_wake(b_cru_fet_inval_wake),
+    .fet_cru_inval_done_valid(b_fet_cru_inval_done_valid),
+    .fet_cru_inval_done_payload(b_fet_cru_inval_done_payload),
+    .fet_cru_inval_done_credit(b_fet_cru_inval_done_credit),
+    .fet_cru_inval_done_stall(b_fet_cru_inval_done_stall),
+    .fet_cru_inval_done_wake(b_fet_cru_inval_done_wake),
+    .cru_miu_inval_valid(b_cru_miu_inval_valid),
+    .cru_miu_inval_payload(b_cru_miu_inval_payload),
+    .cru_miu_inval_credit(b_cru_miu_inval_credit),
+    .cru_miu_inval_stall(b_cru_miu_inval_stall),
+    .cru_miu_inval_wake(b_cru_miu_inval_wake),
+    .miu_cru_inval_done_valid(b_miu_cru_inval_done_valid),
+    .miu_cru_inval_done_payload(b_miu_cru_inval_done_payload),
+    .miu_cru_inval_done_credit(b_miu_cru_inval_done_credit),
+    .miu_cru_inval_done_stall(b_miu_cru_inval_done_stall),
+    .miu_cru_inval_done_wake(b_miu_cru_inval_done_wake)
 `ifdef CCV_CHECK
     , .clk_gated(clk_gated)
 `endif
@@ -114,6 +162,10 @@ module ccv_cru_w #(
     , .cru_rau_cfg_tid(b_cru_rau_cfg_tid)
     , .cru_rau_grid_tid(b_cru_rau_grid_tid)
     , .rau_cru_grid_evt_tid(b_rau_cru_grid_evt_tid)
+    , .cru_fet_inval_tid(b_cru_fet_inval_tid)
+    , .fet_cru_inval_done_tid(b_fet_cru_inval_done_tid)
+    , .cru_miu_inval_tid(b_cru_miu_inval_tid)
+    , .miu_cru_inval_done_tid(b_miu_cru_inval_done_tid)
 `endif
   );
 
@@ -185,7 +237,7 @@ module ccv_cru_w #(
   end
   // ccv_cru_rau_cfg, source end, no-flop (params/links.json no_flop)
   if (RPT_CRU_RAU_CFG > 0) begin : g_rpt_cru_rau_cfg
-    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_CFG), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(74)) u_rpt_cru_rau_cfg (
+    ccv_common_rpt #(.STAGES(RPT_CRU_RAU_CFG), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(34)) u_rpt_cru_rau_cfg (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_cru_rau_cfg_valid}), .src_payload({b_cru_rau_cfg_payload}),
       .src_wake(b_cru_rau_cfg_wake), .src_credit({b_cru_rau_cfg_credit}), .src_stall({b_cru_rau_cfg_stall}),
@@ -247,6 +299,94 @@ module ccv_cru_w #(
     assign {rau_cru_grid_evt_stall} = {b_rau_cru_grid_evt_stall};
 `ifdef CCV_TRACE
     assign {b_rau_cru_grid_evt_tid} = {rau_cru_grid_evt_tid};
+`endif
+  end
+  // ccv_cru_fet_inval, source end, no-flop (params/links.json no_flop)
+  if (RPT_CRU_FET_INVAL > 0) begin : g_rpt_cru_fet_inval
+    ccv_common_rpt #(.STAGES(RPT_CRU_FET_INVAL), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_cru_fet_inval (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({b_cru_fet_inval_valid}), .src_payload({b_cru_fet_inval_payload}),
+      .src_wake(b_cru_fet_inval_wake), .src_credit({b_cru_fet_inval_credit}), .src_stall({b_cru_fet_inval_stall}),
+      .dst_valid({cru_fet_inval_valid}), .dst_payload({cru_fet_inval_payload}),
+      .dst_wake(cru_fet_inval_wake), .dst_credit({cru_fet_inval_credit}), .dst_stall({cru_fet_inval_stall})
+`ifdef CCV_TRACE
+      , .src_tid({b_cru_fet_inval_tid}), .dst_tid({cru_fet_inval_tid})
+`endif
+    );
+  end else begin : g_wire_cru_fet_inval
+    assign {cru_fet_inval_valid} = {b_cru_fet_inval_valid};
+    assign {cru_fet_inval_payload} = {b_cru_fet_inval_payload};
+    assign cru_fet_inval_wake = b_cru_fet_inval_wake;
+    assign {b_cru_fet_inval_credit} = {cru_fet_inval_credit};
+    assign {b_cru_fet_inval_stall} = {cru_fet_inval_stall};
+`ifdef CCV_TRACE
+    assign {cru_fet_inval_tid} = {b_cru_fet_inval_tid};
+`endif
+  end
+  // ccv_fet_cru_inval_done, destination end, no-flop (params/links.json no_flop)
+  if (RPT_FET_CRU_INVAL_DONE > 0) begin : g_rpt_fet_cru_inval_done
+    ccv_common_rpt #(.STAGES(RPT_FET_CRU_INVAL_DONE), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_fet_cru_inval_done (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({fet_cru_inval_done_valid}), .src_payload({fet_cru_inval_done_payload}),
+      .src_wake(fet_cru_inval_done_wake), .src_credit({fet_cru_inval_done_credit}), .src_stall({fet_cru_inval_done_stall}),
+      .dst_valid({b_fet_cru_inval_done_valid}), .dst_payload({b_fet_cru_inval_done_payload}),
+      .dst_wake(b_fet_cru_inval_done_wake), .dst_credit({b_fet_cru_inval_done_credit}), .dst_stall({b_fet_cru_inval_done_stall})
+`ifdef CCV_TRACE
+      , .src_tid({fet_cru_inval_done_tid}), .dst_tid({b_fet_cru_inval_done_tid})
+`endif
+    );
+  end else begin : g_wire_fet_cru_inval_done
+    assign {b_fet_cru_inval_done_valid} = {fet_cru_inval_done_valid};
+    assign {b_fet_cru_inval_done_payload} = {fet_cru_inval_done_payload};
+    assign b_fet_cru_inval_done_wake = fet_cru_inval_done_wake;
+    assign {fet_cru_inval_done_credit} = {b_fet_cru_inval_done_credit};
+    assign {fet_cru_inval_done_stall} = {b_fet_cru_inval_done_stall};
+`ifdef CCV_TRACE
+    assign {b_fet_cru_inval_done_tid} = {fet_cru_inval_done_tid};
+`endif
+  end
+  // ccv_cru_miu_inval, source end, no-flop (params/links.json no_flop)
+  if (RPT_CRU_MIU_INVAL > 0) begin : g_rpt_cru_miu_inval
+    ccv_common_rpt #(.STAGES(RPT_CRU_MIU_INVAL), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_cru_miu_inval (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({b_cru_miu_inval_valid}), .src_payload({b_cru_miu_inval_payload}),
+      .src_wake(b_cru_miu_inval_wake), .src_credit({b_cru_miu_inval_credit}), .src_stall({b_cru_miu_inval_stall}),
+      .dst_valid({cru_miu_inval_valid}), .dst_payload({cru_miu_inval_payload}),
+      .dst_wake(cru_miu_inval_wake), .dst_credit({cru_miu_inval_credit}), .dst_stall({cru_miu_inval_stall})
+`ifdef CCV_TRACE
+      , .src_tid({b_cru_miu_inval_tid}), .dst_tid({cru_miu_inval_tid})
+`endif
+    );
+  end else begin : g_wire_cru_miu_inval
+    assign {cru_miu_inval_valid} = {b_cru_miu_inval_valid};
+    assign {cru_miu_inval_payload} = {b_cru_miu_inval_payload};
+    assign cru_miu_inval_wake = b_cru_miu_inval_wake;
+    assign {b_cru_miu_inval_credit} = {cru_miu_inval_credit};
+    assign {b_cru_miu_inval_stall} = {cru_miu_inval_stall};
+`ifdef CCV_TRACE
+    assign {cru_miu_inval_tid} = {b_cru_miu_inval_tid};
+`endif
+  end
+  // ccv_miu_cru_inval_done, destination end, no-flop (params/links.json no_flop)
+  if (RPT_MIU_CRU_INVAL_DONE > 0) begin : g_rpt_miu_cru_inval_done
+    ccv_common_rpt #(.STAGES(RPT_MIU_CRU_INVAL_DONE), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_miu_cru_inval_done (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({miu_cru_inval_done_valid}), .src_payload({miu_cru_inval_done_payload}),
+      .src_wake(miu_cru_inval_done_wake), .src_credit({miu_cru_inval_done_credit}), .src_stall({miu_cru_inval_done_stall}),
+      .dst_valid({b_miu_cru_inval_done_valid}), .dst_payload({b_miu_cru_inval_done_payload}),
+      .dst_wake(b_miu_cru_inval_done_wake), .dst_credit({b_miu_cru_inval_done_credit}), .dst_stall({b_miu_cru_inval_done_stall})
+`ifdef CCV_TRACE
+      , .src_tid({miu_cru_inval_done_tid}), .dst_tid({b_miu_cru_inval_done_tid})
+`endif
+    );
+  end else begin : g_wire_miu_cru_inval_done
+    assign {b_miu_cru_inval_done_valid} = {miu_cru_inval_done_valid};
+    assign {b_miu_cru_inval_done_payload} = {miu_cru_inval_done_payload};
+    assign b_miu_cru_inval_done_wake = miu_cru_inval_done_wake;
+    assign {miu_cru_inval_done_credit} = {b_miu_cru_inval_done_credit};
+    assign {miu_cru_inval_done_stall} = {b_miu_cru_inval_done_stall};
+`ifdef CCV_TRACE
+    assign {b_miu_cru_inval_done_tid} = {miu_cru_inval_done_tid};
 `endif
   end
 endmodule

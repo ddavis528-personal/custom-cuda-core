@@ -3,9 +3,9 @@
      params/ccv_params.json. Edit a source and regenerate; tools/verify.sh
      fails if this file is stale. -->
 
-# Payload specification — all 62 channels
+# Payload specification — all 67 channels
 
-Every payload field has a width, so **every one of the 62
+Every payload field has a width, so **every one of the 67
 channels generates a packed struct** and the skeleton can be
 wired end to end. The cost is that some widths are guesses, and
 the job of this document is to make sure a guess can never be
@@ -43,10 +43,10 @@ since a struct is only as settled as its least-decided field.
 
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
-| All decided | 20 | 48 |
-| ⚠️ Some provisional | 28 | 157 |
+| All decided | 24 | 53 |
+| ⚠️ Some provisional | 29 | 158 |
 | ⛔ Some preliminary | 14 | 157 |
-| **Total** | **62** | **362** |
+| **Total** | **67** | **368** |
 
 ## What still has to be decided
 
@@ -262,7 +262,7 @@ rau → fet · rate 1 · control
 
 ### `ccv_pca_rau_mig_done`
 
-A migration has landed, either way. direction 0: a demotion, PCA holds every row from RCU and the PC groups from FET for warp_id, and RAU may reallocate the warp's slot. direction 1: a restore, every row PCA sent to RCU on ccv_pca_rcu_mig has had its credit back, so RCU has written it, and PCA has sent the PC groups to FET; RAU may activate the warp. PCA sends it only once the last row's credit is back: a row sent but still in RCU's receiver, waiting for the warp's map, is not written, and a warp activated on it could read the row before it lands. Done means written (TI-13). One ack from the block that sees both halves, rather than one from each sender (arch open A-3; the restore COMMAND is Q-39).
+A migration has landed, either way. direction 0: a demotion, PCA holds every row from RCU and the PC groups from FET for warp_id, and RAU may reallocate the warp's slot. direction 1: a restore, every row PCA sent to RCU on ccv_pca_rcu_mig has had its credit back, so RCU has written it, and PCA has sent the PC groups to FET; RAU may activate the warp. PCA sends it only once the last row's credit is back: a row sent but still in RCU's receiver, waiting for the warp's map, is not written, and a warp activated on it could read the row before it lands. Done means written (TI-13). One ack from the block that sees both halves, rather than one from each sender (arch open A-3; the restore COMMAND is Q-39). UE (WA-17 (2), AR 477): set only on a restore's done (direction 1). On an uncorrectable error PCA stops the restore's rows at the bad row and sends this done with ue 1; RAU never sends the warp's activate and starts the fault kill, as on fault_taken. CRU learns of it on ccv_pca_cru_err, for the record only.
 
 pca → rau · rate 1 · control
 
@@ -270,7 +270,8 @@ pca → rau · rate 1 · control
 |---|---|---|---|
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | `direction` | `1` | 1 | literal |
-| **total** | | **6** | |
+| `ue` | `1` | 1 | literal |
+| **total** | | **7** | |
 
 ### `ccv_rau_pca_mig`
 
@@ -344,7 +345,7 @@ dcu → cru · rate 1 · control
 
 ### `ccv_pca_cru_err`
 
-PCA's machine-error report (WA-9 (4), AR 469), beside ccv_dcu_cru_err: one ccv_common_err over PCA's arrays, its levels sent as a message each time one changes. ue: an uncorrectable error in a parked warp's row, precise to that context, warp_id naming it. CRU writes that context's first-fault record (F-MACHINE, cause 10, with warp_id, every other field zero) and starts RAU's fault kill as it does for OOE's record (ccv_ooe_cru_fault); it is not a machine check of the core. PCA withholds that restore's done until the kill clears it. ce_alert: the corrected-error count passed ERR_CTRL's threshold, status only. warp_id is zero when ue is clear.
+PCA's machine-error report (WA-9 (4), WA-17 (1), AR 469, AR 477), beside ccv_dcu_cru_err: one ccv_common_err over PCA's 21 arrays (16 SRAM, 5 RF). ue: a one-cycle pulse, an uncorrectable error in a parked warp's row, precise to that context, warp_id naming it; CRU writes that context's first-fault record (F-MACHINE, cause 10, with warp_id, every other field zero). It feeds CRU's record only: RAU starts the fault kill, from ccv_pca_rau_mig_done's ue (WA-17 (2)); it is not a machine check of the core. ce_alert: a level, the corrected-error count passed ERR_CTRL's threshold, status only. warp_id is zero when ue is clear.
 
 pca → cru · rate 1 · control
 
@@ -357,7 +358,7 @@ pca → cru · rate 1 · control
 
 ### `ccv_cru_rau_grid`
 
-The host launch path (Q-50; WA-1, WA-7, AR 468): one grid descriptor at a time, in beats. The host writes the descriptor into CRU's CSRs in any order; a write to the launch CSR closes it and CRU sends it here, grid_beat_idx ascending from 0, the last beat marked grid_beat_last. RAU takes it into its staging entry and answers on ccv_rau_cru_grid_evt: accepted once the grid holds a table entry, or a launch error, decided at intake. CRU sends no new descriptor while one is staged; a launch write then, or with no entry free, sets a CRU error status and sends nothing (AR 468). Beats, each grid_beat_data's bits from 0: 0, host tag [7:0] (CCV_L_W_GRID_SEL, never all ones), asid [15:8], T, threads per CTA, 1 to 1024 [26:16], barrier_count [31:27] (CCV_L_W_BAR_COUNT), scratchpad in 128-byte granules [42:32] (to 128 KiB, CP-85's rounding), the rest zero; 1, the grid's CTA count, flat [31:0] (CCV_W_CTAID); 2, the entry PC; 3 and 4, code_bounds' low and high 48 bits, as ccv_rau_fet_launch carries it; 5, launch_block_addr, one per grid (WA-1 (a)), which ccv_rau_miu_cta repeats for each CTA slot; 6, const_base; 7, const_limit; 8, local_base [47:0]. Nine beats; launches are rare. The frame size rides the launch as host software state and never reaches RAU (WA-1 (c)).
+The host launch path (Q-50; WA-1, WA-7, AR 468): one grid descriptor at a time, in beats. The host writes the descriptor into CRU's CSRs in any order; a write to the launch CSR closes it and CRU sends it here, grid_beat_idx ascending from 0, the last beat marked grid_beat_last. RAU takes it into its staging entry and answers on ccv_rau_cru_grid_evt: accepted once the grid holds a table entry, or a launch error, decided at intake. CRU sends no new descriptor while one is staged; a launch write then, or with no entry free, sets a CRU error status and sends nothing (AR 468). Beats, each grid_beat_data's bits from 0: 0, host tag [7:0] (CCV_L_W_GRID_SEL, never all ones), asid [15:8], T, threads per CTA, 1 to 1024 [26:16], barrier_count [31:27] (CCV_L_W_BAR_COUNT), scratchpad in 128-byte granules [42:32] (to 128 KiB, CP-85's rounding), the rest zero; 1, the grid's CTA count, flat [31:0] (CCV_W_CTAID); 2, the entry PC; 3 and 4, code_bounds' low and high 48 bits, as ccv_rau_fet_launch carries it; 5, launch_block_addr, one per grid (WA-1 (a)), which ccv_rau_miu_cta repeats for each CTA slot; 6, const_base; 7, const_limit; 8, local_base [47:0]. Nine beats; launches are rare. Credited at CCV_CREDIT_DEPTH (4), as every channel (WA-9 (15), AR 474); RAU may hold its credits through a kill. The frame size rides the launch as host software state and never reaches RAU (WA-1 (c)).
 
 cru → rau · rate 1 · control
 
@@ -390,6 +391,50 @@ spm → rau · rate 1 · control
 |---|---|---|---|
 | `spm_base` | `CCV_W_SPM_ADDR` | 17 | CCV_W_SPM_ADDR (arch) |
 | **total** | | **17** | |
+
+### `ccv_cru_fet_inval`
+
+Invalidate FET's I-cache and ITLB, every entry (Q-60, AR 472 (1), AR 475): CRU sends it on a module load (the host's invalidate CSR, after it writes the code through memory) and on a page-table base write, only while all CCV_P_GRID_ENTRIES grid entries are free, so no warp is fetching. CRU holds launch closed from the command until ccv_fet_cru_inval_done and ccv_miu_cru_inval_done have both answered; a launch write meanwhile waits, it is not refused.
+
+cru → fet · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `inval_req` | `1` | 1 | literal |
+| **total** | | **1** | |
+
+### `ccv_fet_cru_inval_done`
+
+FET's I-cache and ITLB are clear, answering ccv_cru_fet_inval.
+
+fet → cru · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `inval_done` | `1` | 1 | literal |
+| **total** | | **1** | |
+
+### `ccv_cru_miu_inval`
+
+Invalidate MIU's translations (Q-60, AR 472 (1), MA re TI-682), sent with ccv_cru_fet_inval under the same rule. MIU clears in one cycle every DTLB entry, the L0 translations, the walker's state and its cached page-table base, and answers on ccv_miu_cru_inval_done the next cycle from a flop. Legal only with every grid entry free, so no memop is in MIU's queue, which MIU asserts; committed stores still draining hold physical addresses and are not affected. DCU and MLC are physically addressed and take no invalidate.
+
+cru → miu · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `inval_req` | `1` | 1 | literal |
+| **total** | | **1** | |
+
+### `ccv_miu_cru_inval_done`
+
+MIU's translations are clear, answering ccv_cru_miu_inval, a cycle after it, from a flop.
+
+miu → cru · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `inval_done` | `1` | 1 | literal |
+| **total** | | **1** | |
 
 ### `ccv_dcu_miu_cred`
 
@@ -829,6 +874,17 @@ ooe → cru · rate 1 · control
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | **total** | | **172** | ⚠️ 3 provisional |
 
+### `ccv_miu_rau_drain`
+
+A LEVEL, not a message stream (WA-16 (2), AR 475, MA-56): bit s set means no store of CTA slot s remains unwritten in DCU. MIU counts a store per CTA slot (the memop's cta_slot) from its arrival at MIU, not from commit, and the count falls when DCU answers the store's write (stores are not posted, MA-38) or a discard or a kill squashes it; the bit is the count equal to zero, from a flop at MIU's output, driven every cycle. RAU reads a slot's bit only after its CTA's last exit and before its spm_zero and its grid's done. CCV_LAT_DRAIN_SLACK holds the bit current at that exit: a store's arrival at MIU is ahead of its completion, so the bit's flop and crossing to RAU must be no longer than the completion's crossing back to OOE plus the exit's to RAU.
+
+miu → rau · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `drained_slots` | `CCV_P_MAX_CTA` | 8 ⚠️ | CCV_P_MAX_CTA (provisional) |
+| **total** | | **8** | ⚠️ 8 provisional |
+
 ### `ccv_dcu_miu_fill_ntc`
 
 A refill notice (OA-23; AR's response TI-23): DCU promises that the refill answering req_id leaves on the same slot of ccv_dcu_miu_rsp with its valid exactly CCV_LAT_FILL_NOTICE cycles after this notice's payload lands. DCU keeps the promise by reserving that slot and its credit, and a probe never cancels a promised response (DCU spec, Internals). Optional: a refill without a notice is legal and only wakes its dependants late. MIU uses it to send OOE's completion hint in time (ccv_miu_ooe_cmpl_hint). A channel of its own rather than a second valid in the response's slot: a notice is a message with its own valid, and as a channel its payload register is enabled by its own valid flop (CG-5), with no lead slice.
@@ -1136,16 +1192,16 @@ cru → rau · rate 1 · control
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `demotion_threshold` | `CCV_W_CSR` | 32 | CCV_W_CSR (arch) |
-| `progress_threshold` | `CCV_W_CSR` | 32 | CCV_W_CSR (arch) |
+| `demotion_threshold` | `CCV_W_DEMOTION_THRESHOLD` | 16 ⚠️ | CCV_W_DEMOTION_THRESHOLD (provisional) |
+| `progress_threshold` | `CCV_W_RETIRED_CNT` | 8 | CCV_W_RETIRED_CNT (arch) |
 | `launch_enable` | `1` | 1 | literal |
 | `kill_req` | `1` | 1 | literal |
 | `kill_grid` | `CCV_L_W_GRID_SEL` | 8 ⛔ | CCV_L_W_GRID_SEL (preliminary, churn med) |
-| **total** | | **74** | ⛔ 8 preliminary |
+| **total** | | **34** | ⛔ 8 preliminary, ⚠️ 16 provisional |
 
 ### `ccv_rau_cru_grid_evt`
 
-A grid's events, by its host tag (WA-7 (2), AR 468). grid_evt 0, accepted: the staged descriptor holds a table entry, and CRU may send the next; 1, done: the grid's last CTA exited, its entry free, which the host polls for completion; 2, launch error: a CTA of the grid can never fit, and RAU dropped the grid at intake, before accepted, so the error is the grid's only event and it never holds an entry (WA-9 (1), AR 469), an event of the machine-error system at CRU (AR 370). grid_cause names the error (0, T over 1,024; 1, scratchpad over CCV_SPM_BYTES; 2, barriers over 16 per CTA; 3, its host tag is already live, RAU checking tags, never CRU, AR 469 (8)); 3, killed (WA-9 (3), AR 469): the grid's entry is free after a kill, grid_cause 0 for the host's kill (kill_grid naming its tag, the staged grid's included) and 1 for a fault kill, which sends one killed per live entry and one for a staged grid. grid_cause is zero for accepted and done. CRU's free-entry count falls on accepted and rises on done and on killed; an error takes no entry, so it moves nothing. A grid of zero CTAs is a launch error (WA-9 (25)); otherwise done comes strictly after accepted.
+A grid's events, by its host tag (WA-7 (2), AR 468). grid_evt 0, accepted: the staged descriptor holds a table entry, and CRU may send the next; 1, done: the grid's last CTA exited, its entry free, which the host polls for completion; 2, launch error: a CTA of the grid can never fit, and RAU dropped the grid at intake, before accepted, so the error is the grid's only event and it never holds an entry (WA-9 (1), AR 469), an event of the machine-error system at CRU (AR 370). grid_cause names the error (0, T zero or over 1,024; 1, scratchpad over CCV_SPM_BYTES; 2, barriers over 16 per CTA; 3, its host tag is already live, RAU checking tags, never CRU, AR 469 (8)); 3, killed (WA-9 (3), AR 469, WA-17 (4)): the grid's entry is free after a kill, grid_cause 0 for the host's kill (kill_grid naming its tag, the staged grid's included), 1 for a fault kill, which sends one killed per live entry and one for a staged grid, and 2 for a kill RAU's watchdog escalated to a machine check (AR 469 (18)), on which CRU latches MACHINE_CHECK as on ccv_dcu_cru_err's ue and writes F-MACHINE into every live context's record. grid_cause is zero for accepted and done. CRU's free-entry count falls on accepted and rises on done and on killed; an error takes no entry, so it moves nothing. A grid of zero CTAs is legal: accepted, then done, never an error (AR 476).
 
 rau → cru · rate 1 · control
 

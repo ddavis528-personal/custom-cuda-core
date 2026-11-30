@@ -64,7 +64,31 @@
   input  ccv_rau_cru_grid_evt_t rau_cru_grid_evt_payload,
   output logic rau_cru_grid_evt_credit,
   output logic rau_cru_grid_evt_stall,
-  input  logic rau_cru_grid_evt_wake
+  input  logic rau_cru_grid_evt_wake,
+  // cru -> fet
+  output logic cru_fet_inval_valid,
+  output ccv_cru_fet_inval_t cru_fet_inval_payload,
+  input  logic cru_fet_inval_credit,
+  input  logic cru_fet_inval_stall,
+  output logic cru_fet_inval_wake,
+  // fet -> cru
+  input  logic fet_cru_inval_done_valid,
+  input  ccv_fet_cru_inval_done_t fet_cru_inval_done_payload,
+  output logic fet_cru_inval_done_credit,
+  output logic fet_cru_inval_done_stall,
+  input  logic fet_cru_inval_done_wake,
+  // cru -> miu
+  output logic cru_miu_inval_valid,
+  output ccv_cru_miu_inval_t cru_miu_inval_payload,
+  input  logic cru_miu_inval_credit,
+  input  logic cru_miu_inval_stall,
+  output logic cru_miu_inval_wake,
+  // miu -> cru
+  input  logic miu_cru_inval_done_valid,
+  input  ccv_miu_cru_inval_done_t miu_cru_inval_done_payload,
+  output logic miu_cru_inval_done_credit,
+  output logic miu_cru_inval_done_stall,
+  input  logic miu_cru_inval_done_wake
 `ifdef CCV_CHECK
   , output logic clk_gated
 `endif
@@ -75,4 +99,8 @@
   , output logic [63:0] cru_rau_cfg_tid
   , output logic [63:0] cru_rau_grid_tid
   , input  logic [63:0] rau_cru_grid_evt_tid
+  , output logic [63:0] cru_fet_inval_tid
+  , input  logic [63:0] fet_cru_inval_done_tid
+  , output logic [63:0] cru_miu_inval_tid
+  , input  logic [63:0] miu_cru_inval_done_tid
 `endif

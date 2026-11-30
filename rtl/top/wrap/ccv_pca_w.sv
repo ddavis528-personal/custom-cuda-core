@@ -222,7 +222,7 @@ module ccv_pca_w #(
   end
   // ccv_pca_rau_mig_done, source end, no-flop (params/links.json no_flop)
   if (RPT_PCA_RAU_MIG_DONE > 0) begin : g_rpt_pca_rau_mig_done
-    ccv_common_rpt #(.STAGES(RPT_PCA_RAU_MIG_DONE), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(6)) u_rpt_pca_rau_mig_done (
+    ccv_common_rpt #(.STAGES(RPT_PCA_RAU_MIG_DONE), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(7)) u_rpt_pca_rau_mig_done (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_pca_rau_mig_done_valid}), .src_payload({b_pca_rau_mig_done_payload}),
       .src_wake(b_pca_rau_mig_done_wake), .src_credit({b_pca_rau_mig_done_credit}), .src_stall({b_pca_rau_mig_done_stall}),

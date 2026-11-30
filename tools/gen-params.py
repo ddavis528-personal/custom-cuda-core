@@ -414,6 +414,7 @@ def selftest(d):
              ("link_n('ooe_miu_memop')", "links", 9, "CCV_LAT_L1_WAKE"),
              ("link_n('miu_ooe_cmpl')", "links", 1, "CCV_LAT_L1_CMPL"),
              ("link_n('ooe_syu_bar')", "links", 3, "CCV_LAT_SYU_SLOT_SLACK"),
+             ("link_n('miu_rau_drain')", "links", 2, "CCV_LAT_DRAIN_SLACK"),
              # OI-13: a slower data path makes a miss's dependant wait.
              ("link_n('miu_rcu_data')", "links", 3, "CCV_LAT_L1_MISS_WAKE"),
              # AR 395 (2), OA-458: a credit crossing two stages faster than

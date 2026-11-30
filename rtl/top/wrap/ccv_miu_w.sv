@@ -28,6 +28,9 @@ module ccv_miu_w #(
   parameter int RPT_FET_MIU_ITLB_REQ = 0,
   parameter int RPT_MIU_RAU_READY = 0,
   parameter int RPT_RAU_MIU_CTA = 0,
+  parameter int RPT_MIU_RAU_DRAIN = 0,
+  parameter int RPT_CRU_MIU_INVAL = 0,
+  parameter int RPT_MIU_CRU_INVAL_DONE = 0,
   parameter int RPT_DCU_MIU_FILL_NTC = 0,
   parameter int RPT_DCU_MIU_CRED = 0,
   parameter int RPT_MIU_OOE_CMPL_HINT = 0
@@ -209,6 +212,21 @@ module ccv_miu_w #(
   logic b_rau_miu_cta_credit;
   logic b_rau_miu_cta_stall;
   logic b_rau_miu_cta_wake;
+  logic b_miu_rau_drain_valid;
+  ccv_miu_rau_drain_t b_miu_rau_drain_payload;
+  logic b_miu_rau_drain_credit;
+  logic b_miu_rau_drain_stall;
+  logic b_miu_rau_drain_wake;
+  logic b_cru_miu_inval_valid;
+  ccv_cru_miu_inval_t b_cru_miu_inval_payload;
+  logic b_cru_miu_inval_credit;
+  logic b_cru_miu_inval_stall;
+  logic b_cru_miu_inval_wake;
+  logic b_miu_cru_inval_done_valid;
+  ccv_miu_cru_inval_done_t b_miu_cru_inval_done_payload;
+  logic b_miu_cru_inval_done_credit;
+  logic b_miu_cru_inval_done_stall;
+  logic b_miu_cru_inval_done_wake;
   logic b_dcu_miu_fill_ntc_s0_valid;
   ccv_dcu_miu_fill_ntc_t b_dcu_miu_fill_ntc_s0_payload;
   logic b_dcu_miu_fill_ntc_s0_credit;
@@ -289,6 +307,9 @@ module ccv_miu_w #(
   logic [63:0] b_fet_miu_itlb_req_tid;
   logic [63:0] b_miu_rau_ready_tid;
   logic [63:0] b_rau_miu_cta_tid;
+  logic [63:0] b_miu_rau_drain_tid;
+  logic [63:0] b_cru_miu_inval_tid;
+  logic [63:0] b_miu_cru_inval_done_tid;
   logic [63:0] b_dcu_miu_fill_ntc_s0_tid;
   logic [63:0] b_dcu_miu_fill_ntc_s1_tid;
   logic [63:0] b_dcu_miu_fill_ntc_s2_tid;
@@ -484,6 +505,21 @@ module ccv_miu_w #(
     .rau_miu_cta_credit(b_rau_miu_cta_credit),
     .rau_miu_cta_stall(b_rau_miu_cta_stall),
     .rau_miu_cta_wake(b_rau_miu_cta_wake),
+    .miu_rau_drain_valid(b_miu_rau_drain_valid),
+    .miu_rau_drain_payload(b_miu_rau_drain_payload),
+    .miu_rau_drain_credit(b_miu_rau_drain_credit),
+    .miu_rau_drain_stall(b_miu_rau_drain_stall),
+    .miu_rau_drain_wake(b_miu_rau_drain_wake),
+    .cru_miu_inval_valid(b_cru_miu_inval_valid),
+    .cru_miu_inval_payload(b_cru_miu_inval_payload),
+    .cru_miu_inval_credit(b_cru_miu_inval_credit),
+    .cru_miu_inval_stall(b_cru_miu_inval_stall),
+    .cru_miu_inval_wake(b_cru_miu_inval_wake),
+    .miu_cru_inval_done_valid(b_miu_cru_inval_done_valid),
+    .miu_cru_inval_done_payload(b_miu_cru_inval_done_payload),
+    .miu_cru_inval_done_credit(b_miu_cru_inval_done_credit),
+    .miu_cru_inval_done_stall(b_miu_cru_inval_done_stall),
+    .miu_cru_inval_done_wake(b_miu_cru_inval_done_wake),
     .dcu_miu_fill_ntc_s0_valid(b_dcu_miu_fill_ntc_s0_valid),
     .dcu_miu_fill_ntc_s0_payload(b_dcu_miu_fill_ntc_s0_payload),
     .dcu_miu_fill_ntc_s0_credit(b_dcu_miu_fill_ntc_s0_credit),
@@ -567,6 +603,9 @@ module ccv_miu_w #(
     , .fet_miu_itlb_req_tid(b_fet_miu_itlb_req_tid)
     , .miu_rau_ready_tid(b_miu_rau_ready_tid)
     , .rau_miu_cta_tid(b_rau_miu_cta_tid)
+    , .miu_rau_drain_tid(b_miu_rau_drain_tid)
+    , .cru_miu_inval_tid(b_cru_miu_inval_tid)
+    , .miu_cru_inval_done_tid(b_miu_cru_inval_done_tid)
     , .dcu_miu_fill_ntc_s0_tid(b_dcu_miu_fill_ntc_s0_tid)
     , .dcu_miu_fill_ntc_s1_tid(b_dcu_miu_fill_ntc_s1_tid)
     , .dcu_miu_fill_ntc_s2_tid(b_dcu_miu_fill_ntc_s2_tid)
@@ -863,6 +902,72 @@ module ccv_miu_w #(
     assign {rau_miu_cta_stall} = {b_rau_miu_cta_stall};
 `ifdef CCV_TRACE
     assign {b_rau_miu_cta_tid} = {rau_miu_cta_tid};
+`endif
+  end
+  // ccv_miu_rau_drain, source end, no-flop (params/links.json no_flop)
+  if (RPT_MIU_RAU_DRAIN > 0) begin : g_rpt_miu_rau_drain
+    ccv_common_rpt #(.STAGES(RPT_MIU_RAU_DRAIN), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(8)) u_rpt_miu_rau_drain (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({b_miu_rau_drain_valid}), .src_payload({b_miu_rau_drain_payload}),
+      .src_wake(b_miu_rau_drain_wake), .src_credit({b_miu_rau_drain_credit}), .src_stall({b_miu_rau_drain_stall}),
+      .dst_valid({miu_rau_drain_valid}), .dst_payload({miu_rau_drain_payload}),
+      .dst_wake(miu_rau_drain_wake), .dst_credit({miu_rau_drain_credit}), .dst_stall({miu_rau_drain_stall})
+`ifdef CCV_TRACE
+      , .src_tid({b_miu_rau_drain_tid}), .dst_tid({miu_rau_drain_tid})
+`endif
+    );
+  end else begin : g_wire_miu_rau_drain
+    assign {miu_rau_drain_valid} = {b_miu_rau_drain_valid};
+    assign {miu_rau_drain_payload} = {b_miu_rau_drain_payload};
+    assign miu_rau_drain_wake = b_miu_rau_drain_wake;
+    assign {b_miu_rau_drain_credit} = {miu_rau_drain_credit};
+    assign {b_miu_rau_drain_stall} = {miu_rau_drain_stall};
+`ifdef CCV_TRACE
+    assign {miu_rau_drain_tid} = {b_miu_rau_drain_tid};
+`endif
+  end
+  // ccv_cru_miu_inval, destination end, no-flop (params/links.json no_flop)
+  if (RPT_CRU_MIU_INVAL > 0) begin : g_rpt_cru_miu_inval
+    ccv_common_rpt #(.STAGES(RPT_CRU_MIU_INVAL), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_cru_miu_inval (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({cru_miu_inval_valid}), .src_payload({cru_miu_inval_payload}),
+      .src_wake(cru_miu_inval_wake), .src_credit({cru_miu_inval_credit}), .src_stall({cru_miu_inval_stall}),
+      .dst_valid({b_cru_miu_inval_valid}), .dst_payload({b_cru_miu_inval_payload}),
+      .dst_wake(b_cru_miu_inval_wake), .dst_credit({b_cru_miu_inval_credit}), .dst_stall({b_cru_miu_inval_stall})
+`ifdef CCV_TRACE
+      , .src_tid({cru_miu_inval_tid}), .dst_tid({b_cru_miu_inval_tid})
+`endif
+    );
+  end else begin : g_wire_cru_miu_inval
+    assign {b_cru_miu_inval_valid} = {cru_miu_inval_valid};
+    assign {b_cru_miu_inval_payload} = {cru_miu_inval_payload};
+    assign b_cru_miu_inval_wake = cru_miu_inval_wake;
+    assign {cru_miu_inval_credit} = {b_cru_miu_inval_credit};
+    assign {cru_miu_inval_stall} = {b_cru_miu_inval_stall};
+`ifdef CCV_TRACE
+    assign {b_cru_miu_inval_tid} = {cru_miu_inval_tid};
+`endif
+  end
+  // ccv_miu_cru_inval_done, source end, no-flop (params/links.json no_flop)
+  if (RPT_MIU_CRU_INVAL_DONE > 0) begin : g_rpt_miu_cru_inval_done
+    ccv_common_rpt #(.STAGES(RPT_MIU_CRU_INVAL_DONE), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_miu_cru_inval_done (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({b_miu_cru_inval_done_valid}), .src_payload({b_miu_cru_inval_done_payload}),
+      .src_wake(b_miu_cru_inval_done_wake), .src_credit({b_miu_cru_inval_done_credit}), .src_stall({b_miu_cru_inval_done_stall}),
+      .dst_valid({miu_cru_inval_done_valid}), .dst_payload({miu_cru_inval_done_payload}),
+      .dst_wake(miu_cru_inval_done_wake), .dst_credit({miu_cru_inval_done_credit}), .dst_stall({miu_cru_inval_done_stall})
+`ifdef CCV_TRACE
+      , .src_tid({b_miu_cru_inval_done_tid}), .dst_tid({miu_cru_inval_done_tid})
+`endif
+    );
+  end else begin : g_wire_miu_cru_inval_done
+    assign {miu_cru_inval_done_valid} = {b_miu_cru_inval_done_valid};
+    assign {miu_cru_inval_done_payload} = {b_miu_cru_inval_done_payload};
+    assign miu_cru_inval_done_wake = b_miu_cru_inval_done_wake;
+    assign {b_miu_cru_inval_done_credit} = {miu_cru_inval_done_credit};
+    assign {b_miu_cru_inval_done_stall} = {miu_cru_inval_done_stall};
+`ifdef CCV_TRACE
+    assign {miu_cru_inval_done_tid} = {b_miu_cru_inval_done_tid};
 `endif
   end
   // ccv_dcu_miu_fill_ntc, destination end, no-flop (params/links.json no_flop)
