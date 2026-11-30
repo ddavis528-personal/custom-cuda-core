@@ -28,8 +28,13 @@
 // new pick; else keep). An id released this cycle is free from the next.
 //
 // The id-to-entry table: at the take, row id gets the lookup's MQ entry
-// (te[k]). At R2 a response's req_id (qid, miu_rcap's capture) reads its
-// row into a flop (qe), and this module holds the id. A cycle on, rl frees
+// (te[k]) and, for slice 2, whether the lookup is a record's pass (tp[k])
+// with its tag {record, L} (tt[k], miu_pass's candidate tag; MA rev 242,
+// the slice's "At the grant"). A first pass writes tp 0 and its slot's
+// leader in L's field: its record, if a missed line takes one at R1, is
+// found from its entry. At R2 a response's req_id (qid, miu_rcap's capture)
+// reads its row into flops (qe, qp, qt), and this module holds the id. A
+// cycle on, rl frees
 // the held id, unless the response was a recovered UE's first answer, whose
 // id stays live for the second (AR 370; the releaser decides, once the
 // syndrome's flag is flopped). So no release carries an id: it names a read.
@@ -64,10 +69,12 @@ module miu_ids #(
   parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS,   // MQ entries, 40
   parameter  int NR = ccv_params_pkg::CCV_MIU_PIPES,                 // releases and reads a cycle, 4
   parameter  int NI = ccv_params_pkg::CCV_MIU_DCU_IDS,               // ids, 160
+  parameter  int TW = 8,                                             // a pass's tag {record, L} (slice 2)
   localparam int QN = NI / NS,                                       // ids a quarter, 40
   localparam int QW = $clog2(QN),
   localparam int NSW = $clog2(NS),
-  localparam int EW = $clog2(NE)
+  localparam int EW = $clog2(NE),
+  localparam int RW = EW + 1 + TW                                    // a row: {tag, pass, entry}
 ) (
   input  logic             miu_core_clk,
   input  logic             rst_n,
@@ -77,6 +84,9 @@ module miu_ids #(
   // preselected id, for MQ entry te[k].
   input  logic [NS-1:0]    tk_cm06h,
   input  logic [NS*EW-1:0] te_cm06h,
+  // ...whether it is a record's pass, and its tag {record, L} (slice 2).
+  input  logic [NS-1:0]    tp_cm06h,
+  input  logic [NS*TW-1:0] tt_cm06h,
   // A2's drop (miu_a2's flops, a cycle on): slot k's lookup that took an id
   // last cycle was dropped; the id is free two cycles on.
   input  logic [NS-1:0]    dp_cm06h,
@@ -90,6 +100,8 @@ module miu_ids #(
   input  logic [NR-1:0]    qv_cm05h,
   input  logic [NR*IW-1:0] qid_cm05h,
   output logic [NR*EW-1:0] qe_cm06h,
+  output logic [NR-1:0]    qp_cm06h,      // ...whether it is a record's pass
+  output logic [NR*TW-1:0] qt_cm06h,      // ...and its tag {record, L}
   // Releases, a cycle after the read: rl[j] frees the id read last cycle on
   // read port j, free from the next cycle.
   input  logic [NR-1:0]    rl_cm06h
@@ -255,8 +267,8 @@ module miu_ids #(
   assign pv_cm06h = pvo_q_cm06h;
 
   // ---- The id-to-entry table ---------------------------------------------
-  // Row q of quarter k is id q*NS + k's. One clock gate a quarter (40 rows,
-  // 240 flops), open when the quarter had
+  // Row q of quarter k is id q*NS + k's, RW bits: {tag, pass, entry}. One
+  // clock gate a quarter (40 rows, 600 flops at RW 15), open when the quarter had
   // a lookup in A1 and holds a preselected id. Its preselected row is
   // written with the lookup's entry whether or not the lookup takes the id:
   // that row's id is free, so its row is read only after a take, which
@@ -264,43 +276,49 @@ module miu_ids #(
   // and the other rows hold as AND-OR on D, keeping the quarter's one
   // enable (rtl-coding-style.md, "A field held inside a group"); the take
   // touches the free vector only.
-  logic [NI*EW-1:0] tb_q_cm06h;       // a row an id: quarter k's are q*NS + k
+  logic [NI*RW-1:0] tb_q_cm06h;       // a row an id: quarter k's are q*NS + k
   for (genvar k = 0; k < NS; k = k + 1) begin : g_tq
     wire tb_en_cm06h = lv_q_cm06h[k] && pv_q_cm06h[k];
-    logic [QN*EW-1:0] tb_d_cm06h;
+    wire [RW-1:0] tw_cm06h = {tt_cm06h[k*TW +: TW], tp_cm06h[k], te_cm06h[k*EW +: EW]};
+    logic [QN*RW-1:0] tb_d_cm06h;
     always_comb
       for (int r = 0; r < QN; r++) begin
         logic w;
         w = pq_q_cm06h[k*QW +: QW] == QW'(r);
-        tb_d_cm06h[r*EW +: EW] = ({EW{w}} & te_cm06h[k*EW +: EW]) |
-                                 ({EW{!w}} & tb_q_cm06h[(r*NS + k)*EW +: EW]);
+        tb_d_cm06h[r*RW +: RW] = ({RW{w}} & tw_cm06h) |
+                                 ({RW{!w}} & tb_q_cm06h[(r*NS + k)*RW +: RW]);
       end
     always_ff @(posedge miu_core_clk) begin
       if (tb_en_cm06h)
-        for (int r = 0; r < QN; r++) tb_q_cm06h[(r*NS + k)*EW +: EW] <= tb_d_cm06h[r*EW +: EW];
+        for (int r = 0; r < QN; r++) tb_q_cm06h[(r*NS + k)*RW +: RW] <= tb_d_cm06h[r*RW +: RW];
     end
   end
   // Read by id: the req_id decoded against each row, the rows AND-ORed (an
   // id past NI matches no row and reads zero).
-  logic [NR*EW-1:0] qe_d_cm05h;
+  logic [NR*RW-1:0] qe_d_cm05h;
   always_comb
     for (int j = 0; j < NR; j++) begin
-      logic [EW-1:0] e;
+      logic [RW-1:0] e;
       e = '0;
       for (int i = 0; i < NI; i++)
-        if (qid_cm05h[j*IW +: IW] == IW'(i)) e = e | tb_q_cm06h[i*EW +: EW];
-      qe_d_cm05h[j*EW +: EW] = e;
+        if (qid_cm05h[j*IW +: IW] == IW'(i)) e = e | tb_q_cm06h[i*RW +: RW];
+      qe_d_cm05h[j*RW +: RW] = e;
     end
   // The entries read and the ids, one gate.
   wire qe_en_cm05h = rs_q_cm05h;
-  logic [NR*EW-1:0] qe_q_cm06h;
+  logic [NR*RW-1:0] qe_q_cm06h;
   always_ff @(posedge miu_core_clk) begin
     if (qe_en_cm05h) begin
       qe_q_cm06h <= qe_d_cm05h;
       qi_q_cm06h <= qid_cm05h;
     end
   end
-  assign qe_cm06h = qe_q_cm06h;
+  always_comb
+    for (int j = 0; j < NR; j++) begin
+      qe_cm06h[j*EW +: EW] = qe_q_cm06h[j*RW +: EW];
+      qp_cm06h[j]          = qe_q_cm06h[j*RW + EW];
+      qt_cm06h[j*TW +: TW] = qe_q_cm06h[j*RW + EW + 1 +: TW];
+    end
 
   // ---- Checks --------------------------------------------------------------
   // A take holds its id; a release frees one held.
