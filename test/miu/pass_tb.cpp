@@ -493,10 +493,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if (x.cls == 2 && up && g.pct(75)) in.rm |= uint64_t(1) << e;
       b.cov_rmlow += x.cls == 2 && up && x.p1 && !(in.rm >> e & 1);
     }
-    // miu_ids' offers.
+    // miu_ids' offers: often in the random run, for coverage; rare in the
+    // clock-gating scenarios, as in the model (at most one re-ask ever
+    // waited, on rope and the streams; none on coremark).
     if (scenario == "idle") pxr = 0;
-    else if (scenario == "medium") pxr = 3;
-    else if (scenario == "high") pxr = 10;
+    else if (scenario == "medium") pxr = 1;
+    else if (scenario == "high") pxr = 2;
     for (unsigned k = 0; k < kNS; ++k) {
       Xq &x = xq[k];
       if (x.st == 0 && gx.pct(pxr)) {

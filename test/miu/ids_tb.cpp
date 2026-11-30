@@ -31,11 +31,13 @@
 // its release, its id pending; each quarter's offer (xv, xi, its row's line
 // and tag) is checked against the model's round-robin pick, picked at
 // random (xg) once shown (a cycle after its pick, with its row), then
-// launched (xc) or failed (xd at A2, xm at the TLB, and
-// offered again). Controls: lose reads and releases pending ids (rl_pend
+// launched (xc) or failed (xd at A2, xm at the TLB, and offered again). A
+// keep and a launch reach the pending bits a cycle late, and a launched
+// quarter loads its next offer a cycle after that. Controls: lose reads and releases pending ids (rl_pend
 // must fire), starve never picks quarter 0's offer (x_prog must fire), norr
 // models the pick as the lowest pending id, not round robin.
 //===----------------------------------------------------------------------===//
+#include <algorithm>
 #include "Vmiu_ids.h"
 #include "ccv_params.h"
 #include "verilated.h"
@@ -90,7 +92,7 @@ struct Bench {
   bool pas[kNI] = {};
   // Re-asks: pending ids, and per quarter the offer and the round robin.
   bool pn[kNI] = {};
-  bool xv[kNS] = {}, xf[kNS] = {}, xs[kNS] = {};   // loaded, in flight, shown
+  bool xv[kNS] = {}, xf[kNS] = {}, xs[kNS] = {}, xcq[kNS] = {};   // loaded, in flight, shown, launched
   unsigned xq[kNS] = {}, rp[kNS] = {};
   uint64_t xl[kNS] = {};
   unsigned xt[kNS] = {};
@@ -110,22 +112,31 @@ struct Bench {
     for (unsigned i = 0; i < kNI; ++i) free_[i] = true;
     for (unsigned k = 0; k < kNS; ++k) rp[k] = kQN - 1;
   }
-  // The offers at an edge (from the pending bits before it): a quarter
-  // loads when it holds none, or at its launch, the lowest pending index
-  // above rp, else the lowest, but the one offered.
+  // The offers at an edge (from the pending bits before it): a quarter with
+  // no offer, its last launch's bit cleared (xcq), loads the lowest pending
+  // index above rp, else the lowest; a launch empties the quarter, and its
+  // bit clears at the next edge.
   void offers(const bool *xc, const bool *xg, const bool *xd, const bool *xm) {
     for (unsigned k = 0; k < kNS; ++k) {
-      const bool ld = !xv[k] || (xf[k] && xc[k]);
       const bool launch = xv[k] && xf[k] && xc[k];
-      const bool xfd = !ld && (xf[k] || xg[k]) && !xd[k] && !xm[k];
-      const bool xsd = xv[k] && !ld && !xfd;
-      xf[k] = xfd;
-      xs[k] = xsd;
-      if (!ld) continue;
-      if (launch) rp[k] = xq[k];
+      const bool xfd = xv[k] && !launch && (xf[k] || xg[k]) && !xd[k] && !xm[k];
+      const bool xsd = xv[k] && !launch && !xfd;
+      const bool was_xcq = xcq[k];
+      xcq[k] = launch;
+      if (xv[k]) {
+        xf[k] = xfd;
+        xs[k] = xsd;
+        if (launch) {
+          xv[k] = false;
+          rp[k] = xq[k];
+        }
+        continue;
+      }
+      xf[k] = xs[k] = false;
+      if (was_xcq) continue;
       int pick = -1, low = -1;
       for (unsigned i = 0; i < kQN; ++i) {
-        if (!pn[idOf(k, i)] || (xv[k] && i == xq[k])) continue;
+        if (!pn[idOf(k, i)]) continue;
         if (low < 0) low = int(i);
         if (pick < 0 && i > rp[k]) pick = int(i);
       }
@@ -239,6 +250,8 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
   unsigned dp = 0;   // drops due now, of the ids taken last cycle
   unsigned dpid[kNS] = {};
   std::vector<unsigned> dpend;   // ids dropped last cycle, freed at this edge
+  std::vector<unsigned> kq;      // ids kept last cycle, pending from this edge
+  auto inKq = [&](unsigned id) { return std::find(kq.begin(), kq.end(), id) != kq.end(); };
   unsigned rdid[kNR] = {};       // the ids read last cycle
   for (unsigned i = 0; i < n; ++i) {
     // The DUT's picks now, against the model's.
@@ -366,7 +379,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     const unsigned rp = rnd ? ((i / 200) % 2 ? 3 : 9) : 6;
     std::vector<unsigned> h;
     for (unsigned id = 0; id < kNI; ++id)
-      if (!b.free_[id] && !doomed[id] && (!b.pn[id] || ctl == Ctl::lose)) h.push_back(id);
+      if (!b.free_[id] && !doomed[id] && ((!b.pn[id] && !inKq(id)) || ctl == Ctl::lose)) h.push_back(id);
     uint32_t qvw = 0, qidw = 0;
     bool rd = false;
     for (unsigned j = 0; j < kNR; ++j) {
@@ -429,12 +442,14 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         }
       }
     b.pick(tk, rel);
+    // The pending bits take last cycle's keeps and launches.
     std::vector<unsigned> launched;
     for (unsigned k = 0; k < kNS; ++k)
-      if (xc[k]) launched.push_back(idOf(k, b.xq[k]));
+      if (b.xcq[k]) launched.push_back(idOf(k, b.xq[k]));
     b.offers(xc, xg, xd, xm);
-    for (unsigned id : kept) { b.pn[id] = true; ++b.cov_keep; }
+    for (unsigned id : kq) { b.pn[id] = true; ++b.cov_keep; }
     for (unsigned id : launched) b.pn[id] = false;
+    kq = kept;
     for (unsigned id : taken) b.free_[id] = false;
     for (unsigned id = 0; id < kNI; ++id)
       if (rel[id]) b.free_[id] = true;

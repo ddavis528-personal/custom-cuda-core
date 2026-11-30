@@ -376,53 +376,61 @@ module miu_ids #(
     end
 
   // ---- Re-asks (MI-85) -----------------------------------------------------
-  // pn_q: an id pending a re-ask. A quarter's offer: xv_q (an index loaded),
-  // ro_q (it, one-hot; kept once launched: the round robin's reference),
-  // ab_q (the indices above ro, a cycle behind it), xf_q (picked, in
-  // flight), and for the outputs, a cycle after the load, the row's line and
-  // tag read by ro (xr_q), the id (xio_q) and the offer's valid (xvo_q);
-  // xa_q is the offer's age (the progress bound).
+  // pn_q: an id pending a re-ask; a keep (rk) and a launch (xc) reach it a
+  // cycle late, from their own flops (rkq/rki, xcq), so its gate opens only
+  // on a change. A quarter's offer: xv_q (an index loaded), ro_q (it,
+  // one-hot; kept once launched: the round robin's reference), xf_q (picked,
+  // in flight), xcq_q (launched last cycle: its bit clears now, and the
+  // quarter loads its next a cycle later), and, a cycle after the load, the
+  // row's line and tag read by ro (xr_q), the id (xio_q), the offer's valid
+  // (xvo_q) and the indices above ro (ab_q); xa_q is the offer's age (the
+  // progress bound).
   logic [NI-1:0]    pn_q_cm06h;
-  logic [NS-1:0]    xv_q_cm06h, xf_q_cm06h, pa_q_cm06h;
+  logic [NS-1:0]    xv_q_cm06h, xf_q_cm06h, xcq_q_cm06h, pa_q_cm06h;
   (* keep *) logic [NS-1:0] xvo_q_cm06h;
   logic [NS*QN-1:0] ro_q_cm06h, ab_q_cm06h;
   logic [NS*QW-1:0] xq_q_cm06h;
   (* keep *) logic [NS*QW-1:0] xio_q_cm06h;
   logic [NS*9-1:0]  xa_q_cm06h;
+  logic [NR-1:0]    rkq_q_cm06h;
+  logic [NR*IW-1:0] rki_q_cm06h;
   localparam int XW = AW + TW;
   logic [NS*XW-1:0] xr_q_cm06h;
+  always_ff @(posedge miu_core_clk) rkq_q_cm06h <= rst_r01h ? '0 : rk_cm06h;
+  always_ff @(posedge miu_core_clk) begin
+    if (rd_q_cm06h) rki_q_cm06h <= qi_q_cm06h;
+  end
   logic [NI-1:0] rk_oh_cm06h, xc_oh_cm06h;
   always_comb begin
     rk_oh_cm06h = '0;
     for (int j = 0; j < NR; j++)
-      if (rk_cm06h[j] && qi_q_cm06h[j*IW +: IW] < IW'(NI)) rk_oh_cm06h[qi_q_cm06h[j*IW +: IW]] = 1'b1;
+      if (rkq_q_cm06h[j] && rki_q_cm06h[j*IW +: IW] < IW'(NI)) rk_oh_cm06h[rki_q_cm06h[j*IW +: IW]] = 1'b1;
     for (int k = 0; k < NS; k++)
       for (int i = 0; i < QN; i++)
-        xc_oh_cm06h[i*NS + k] = xc_cm06h[k] && xv_q_cm06h[k] && ro_q_cm06h[k*QN + i];
+        xc_oh_cm06h[i*NS + k] = xcq_q_cm06h[k] && ro_q_cm06h[k*QN + i];
   end
-  // The pending bits change on a keep (a read last cycle) or a launch (one
-  // in flight).
+  // The pending bits change on a keep or a launch, each of last cycle.
   logic [NI-1:0] pn_d_cm06h;
   assign pn_d_cm06h = (pn_q_cm06h | rk_oh_cm06h) & ~xc_oh_cm06h;
-  wire pn_en_cm06h = rd_q_cm06h || (|xf_q_cm06h) || rst_r01h;
+  logic pn_en_cm06h;
+  assign pn_en_cm06h = (|rkq_q_cm06h) || (|xcq_q_cm06h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pn_en_cm06h) begin
       if (rst_r01h) pn_q_cm06h <= '0;
       else          pn_q_cm06h <= pn_d_cm06h;
     end
   end
-  // Per quarter: the next pick, from flops alone (the pending bits, the
-  // offer, the mask above the reference): the lowest pending index above
-  // the reference, else the lowest, but the one offered.
+  // Per quarter: the next pick, from flops alone (the pending bits, the mask
+  // above the reference), taken only when the quarter holds no offer: the
+  // lowest pending index above the reference, else the lowest.
   for (genvar k = 0; k < NS; k = k + 1) begin : g_x
     logic [QN-1:0] xp_cm06h, xoh_cm06h, xab_cm06h;
-    logic          xnv_cm06h, xld_cm06h, xfd_cm06h;
+    logic          xn_cm06h, xfd_cm06h;
     logic [QW-1:0] xnq_cm06h;
     logic [XW-1:0] xnr_cm06h;
     always_comb begin
       logic [QN-1:0] h, ph, pp, ohh, ohp, m;
-      for (int i = 0; i < QN; i++)
-        xp_cm06h[i] = pn_q_cm06h[i*NS + k] && !(xv_q_cm06h[k] && ro_q_cm06h[k*QN + i]);
+      for (int i = 0; i < QN; i++) xp_cm06h[i] = pn_q_cm06h[i*NS + k];
       h = xp_cm06h & ab_q_cm06h[k*QN +: QN];
       ph = h;
       pp = xp_cm06h;
@@ -433,7 +441,6 @@ module miu_ids #(
       ohh = h & ~(ph << 1);
       ohp = xp_cm06h & ~(pp << 1);
       xoh_cm06h = (|h) ? ohh : ohp;
-      xnv_cm06h = |xp_cm06h;
       for (int b = 0; b < QW; b++) begin
         for (int i = 0; i < QN; i++) m[i] = (i >> b) & 1;
         xnq_cm06h[b] = |(xoh_cm06h & m);
@@ -448,44 +455,59 @@ module miu_ids #(
         if (ro_q_cm06h[k*QN + i]) xnr_cm06h = xnr_cm06h | {tb_q_cm06h[(i*NS + k)*RW + EW + 1 + TW + ML +: AW],
                                                              tb_q_cm06h[(i*NS + k)*RW + EW + 1 +: TW]};
     end
-    // The offer loads when the quarter holds none, or at its launch (the
-    // next); the gate opens on its own flops: an offer, or a pending id in
-    // the quarter.
-    assign xld_cm06h = !xv_q_cm06h[k] || (xf_q_cm06h[k] && xc_cm06h[k]);
-    assign xfd_cm06h = !xld_cm06h && (xf_q_cm06h[k] || xg_cm06h[k]) && !xd_cm06h[k] && !xm_cm06h[k];
-    wire x_en_cm06h = xv_q_cm06h[k] || pa_q_cm06h[k] || rst_r01h;
+    // The launch (an input) and the grants only select data in the control
+    // flops; every gate below opens on this module's flops alone (CG-5).
+    assign xn_cm06h  = xv_q_cm06h[k] && xf_q_cm06h[k] && xc_cm06h[k];
+    assign xfd_cm06h  = xv_q_cm06h[k] && !xn_cm06h && (xf_q_cm06h[k] || xg_cm06h[k]) &&
+                        !xd_cm06h[k] && !xm_cm06h[k];
+    logic xc_en_cm06h;
+    assign xc_en_cm06h = xv_q_cm06h[k] || pa_q_cm06h[k] || xcq_q_cm06h[k] || rst_r01h;
     always_ff @(posedge miu_core_clk) begin
-      if (x_en_cm06h) begin
+      if (xc_en_cm06h) begin
         if (rst_r01h) begin
-          xv_q_cm06h[k]          <= 1'b0;
-          xvo_q_cm06h[k]         <= 1'b0;
-          xf_q_cm06h[k]          <= 1'b0;
-          ro_q_cm06h[k*QN +: QN] <= QN'(1) << (QN - 1);
-          ab_q_cm06h[k*QN +: QN] <= '0;
-          xa_q_cm06h[k*9 +: 9]   <= '0;
+          xv_q_cm06h[k]        <= 1'b0;
+          xvo_q_cm06h[k]       <= 1'b0;
+          xf_q_cm06h[k]        <= 1'b0;
+          xcq_q_cm06h[k]       <= 1'b0;
+          xa_q_cm06h[k*9 +: 9] <= '0;
         end else begin
-          // One gate the quarter: the launch (an input) only selects data,
-          // held as AND-OR on D (rtl-coding-style.md, "A field held inside a
-          // group"), so the enable stays on this module's flops (CG-5).
-          xv_q_cm06h[k]          <= xld_cm06h ? xnv_cm06h : xv_q_cm06h[k];
-          ro_q_cm06h[k*QN +: QN] <= ({QN{xld_cm06h && xnv_cm06h}} & xoh_cm06h) |
-                                    ({QN{!(xld_cm06h && xnv_cm06h)}} & ro_q_cm06h[k*QN +: QN]);
-          xq_q_cm06h[k*QW +: QW] <= ({QW{xld_cm06h && xnv_cm06h}} & xnq_cm06h) |
-                                    ({QW{!(xld_cm06h && xnv_cm06h)}} & xq_q_cm06h[k*QW +: QW]);
-          xf_q_cm06h[k]  <= xfd_cm06h;
+          xv_q_cm06h[k]        <= xv_q_cm06h[k] ? !xn_cm06h : (pa_q_cm06h[k] && !xcq_q_cm06h[k]);
+          xf_q_cm06h[k]        <= xfd_cm06h;
           // Shown a cycle after the load, with its row; hidden in flight.
-          xvo_q_cm06h[k] <= xv_q_cm06h[k] && !xld_cm06h && !xfd_cm06h;
-          ab_q_cm06h[k*QN +: QN] <= xab_cm06h;
-          xa_q_cm06h[k*9 +: 9]   <= xld_cm06h ? 9'd0 : xa_q_cm06h[k*9 +: 9] + 9'd1;
+          xvo_q_cm06h[k]       <= xv_q_cm06h[k] && !xn_cm06h && !xfd_cm06h;
+          xcq_q_cm06h[k]       <= xn_cm06h;
+          xa_q_cm06h[k*9 +: 9] <= xv_q_cm06h[k] ? xa_q_cm06h[k*9 +: 9] + 9'd1 : 9'd0;
         end
       end
     end
-    // The row and the id, read a cycle after the load (own flops alone).
-    wire xr_en_cm06h = xv_q_cm06h[k] && !xvo_q_cm06h[k] && !xf_q_cm06h[k];
+    // The load: a quarter with no offer and a pending id, its last launch's
+    // bit cleared.
+    logic xo_en_cm06h;
+    assign xo_en_cm06h = (!xv_q_cm06h[k] && pa_q_cm06h[k] && !xcq_q_cm06h[k]) || rst_r01h;
+    always_ff @(posedge miu_core_clk) begin
+      if (xo_en_cm06h) begin
+        if (rst_r01h) begin
+          ro_q_cm06h[k*QN +: QN] <= QN'(1) << (QN - 1);
+          xq_q_cm06h[k*QW +: QW] <= '0;
+        end else begin
+          ro_q_cm06h[k*QN +: QN] <= xoh_cm06h;
+          xq_q_cm06h[k*QW +: QW] <= xnq_cm06h;
+        end
+      end
+    end
+    // The row, the id and the mask above the reference, a cycle after the
+    // load (own flops alone).
+    logic xr_en_cm06h;
+    assign xr_en_cm06h = (xv_q_cm06h[k] && !xvo_q_cm06h[k] && !xf_q_cm06h[k]) || rst_r01h;
     always_ff @(posedge miu_core_clk) begin
       if (xr_en_cm06h) begin
-        xr_q_cm06h[k*XW +: XW]  <= xnr_cm06h;
-        xio_q_cm06h[k*QW +: QW] <= xq_q_cm06h[k*QW +: QW];
+        if (rst_r01h) begin
+          ab_q_cm06h[k*QN +: QN] <= '0;
+        end else begin
+          xr_q_cm06h[k*XW +: XW]  <= xnr_cm06h;
+          xio_q_cm06h[k*QW +: QW] <= xq_q_cm06h[k*QW +: QW];
+          ab_q_cm06h[k*QN +: QN]  <= xab_cm06h;
+        end
       end
     end
   end
@@ -527,15 +549,17 @@ module miu_ids #(
   `CCV_ASSERT(rl_live, rl_free_cm06h == '0)
   `CCV_ASSERT(rd_rng, rd_out_cm05h == '0)
   // Re-asks: a keep names a read, never with its release, of an id held and
-  // not already pending; a pending id is never released or free (no re-ask
+  // not already pending (or kept last cycle); a pending id (or one kept last
+  // cycle) is never released, nor free (no re-ask
   // lost); the offer's handshakes in order; and progress, an offer launched
   // within 256 cycles.
   logic [NR-1:0] rk_bad_cm06h, rl_pn_cm06h;
   always_comb
     for (int j = 0; j < NR; j++) begin
       rk_bad_cm06h[j] = rk_cm06h[j] && (qi_q_cm06h[j*IW +: IW] >= IW'(NI) || fr_q_cm06h[qi_q_cm06h[j*IW +: IW]] ||
-                                        pn_q_cm06h[qi_q_cm06h[j*IW +: IW]]);
-      rl_pn_cm06h[j]  = rl_cm06h[j] && qi_q_cm06h[j*IW +: IW] < IW'(NI) && pn_q_cm06h[qi_q_cm06h[j*IW +: IW]];
+                                        pn_q_cm06h[qi_q_cm06h[j*IW +: IW]] || rk_oh_cm06h[qi_q_cm06h[j*IW +: IW]]);
+      rl_pn_cm06h[j]  = rl_cm06h[j] && qi_q_cm06h[j*IW +: IW] < IW'(NI) &&
+                        (pn_q_cm06h[qi_q_cm06h[j*IW +: IW]] || rk_oh_cm06h[qi_q_cm06h[j*IW +: IW]]);
     end
   logic [NS-1:0] x_old_cm06h;
   always_comb
