@@ -2039,3 +2039,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     provisional). The free lists take 255 by padding to 256 with the
     zero index held allocated; the RTL as built would have dropped 3
     rows, so OI's free-list RTL changes with it.
+  - OA 565 (MI-78, model): at P255, two-line memops reach about 15.1
+    B/cycle and four-line about 15.8, provided OI removes a free-list
+    banking loss of up to 1.1 B/cycle on two-line memops. The pick
+    stands.
