@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 289, DA 136, MI 94, DI 117, TI 644. (AR 451, OA 549.) (OA 538, RA 170, OI 469.)
+MA 290, DA 136, MI 94, DI 117, TI 644. (AR 451, OA 553.) (OA 538, RA 170, OI 469.)
 
 ## Now
 
@@ -79,7 +79,10 @@ MA 289, DA 136, MI 94, DI 117, TI 644. (AR 451, OA 549.) (OA 538, RA 170, OI 469
     nb_eligible on memop, name_dropped on the hint (1 only if nothing
     delivered), ~115 flops (OA 548 took it). Late answer = fill+2 today
     (MI-71); mode 2 re-reads L1 only if no name at DCU's answer, name+15
-    (MA rev 289, OA 549). MI builds the re-read only after Daniel's PF-55. Unmodelled:
+    (MA rev 289, OA 549). MI builds the re-read only after Daniel's PF-55.
+    Mode 4 dropped (OA 552): no phys_dst_v / nameless path. PF-55 MIU line
+    confirmed (MA rev 290): records 128 past A via option (1), ~26.2k flops
+    incl. mode 2 per id; 160 = +6.4k for 0.2-1.0% stream, not recommended. Unmodelled:
     run AR 438's MIU-model pricing of (1) if Daniel asks. Sweep merge held on
     local tag ma-sweep-1129 (TI-648: waits on MI's pass_tb fix + miu_rec heavy).
   - Daniel's bar is 0.2%/0.5% on S1 (DA 114/115), never 1%.
