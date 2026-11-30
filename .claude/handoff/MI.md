@@ -59,7 +59,7 @@ WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev
   .shared write passes (stores, st.pred .shared, A3) until SPM's answer, control drain-skips-spm.
   Plus the TLB invalidate from CRU (DTLB, L0, walker clear; done from a flop), with controls.
 - MI-96/97/98 open on TI (TI-687 added 14 in 9b5987c2, TI-688 17 at 6536de5; MI-98 says 17, CHECK texts, gate-scratch/MI da032ced holds 08491bd1). Switch the model to ccv::prov constants once TI's params merge.
-- Gate in flight (mi-gate worktree, branch mi-dev): 6bbfe0d0 (miu_pass CG-3 fix under the strict
+- Pushed 6bbfe0d0 (SCOPED PASS). Gate in flight: mi-dev at 08491bd1 (mi-m55 fast-forward), job log /root/ccv-logs/job-gate-push-20261130-235317-11474.log.
   take: pass_tb used from launches, pick enable by room, tq in the cv gate) on 8a0c2acd (MI-91, MA
   confirmed final rev 327) + f198f364. Job log /root/ccv-logs/job-gate-push-20261130-211844-8921.log.
   The first gate on 079bb28a failed CG-3 on miu_pass only.
