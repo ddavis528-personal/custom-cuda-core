@@ -44,10 +44,10 @@
    "why": "OA's response OI-66 (OA tab rev 174): confirmed at 2, every source a flop output (decq's output register, rename's pool and floor registers, the ROB's run, reach and registered retire count)"
   },
   "reach_cq01h": {
-   "arrival": 2.0,
-   "by": "OA",
-   "date": "2026-10-22",
-   "why": "OA's response OI-66 (OA tab rev 174): confirmed at 2, every source a flop output (decq's output register, rename's pool and floor registers, the ROB's run, reach and registered retire count)"
+   "arrival": 0.0,
+   "by": "OI",
+   "date": "2026-11-29",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): from ooe_rename's reach, straight from ooe_rob_w's reach register (0.0); the path from it is 23.2, clearing its fanout cap"
   },
   "ret_cq01h": {
    "arrival": 2.0,
