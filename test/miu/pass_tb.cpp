@@ -435,6 +435,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   Xq xq[kNS];
   unsigned pxr = 8;
   Gen gx(0x5e1);   // the offers' own stream, so the other inputs' stay as they were
+  // used: last cycle's launches per bank, as miu_lead flops them. A first
+  // pass launches the cycle after A1 owns its slot, on a bank of its own
+  // (its own stream); a pass two cycles after its take (H-1 to H+1). lu is
+  // the launches of the cycle before, la this cycle's, lb next cycle's.
+  Gen gu(0x0ed);
+  unsigned lu = 0, la = 0, lb = 0, lc = 0;
   for (unsigned i = 0; i < n; ++i) {
     if (scenario == "medium") { pa = 6; pask = 4; pgr = 50; pw = 1; pown = 30; }
     else if (scenario == "high") { pa = 25; pask = 15; pgr = 70; pw = 3; pown = 60; }
@@ -528,8 +534,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     for (unsigned bk = 0; bk < kNB; ++bk) {
       in.ge1 |= unsigned(g.pct(pgate)) << bk;
       in.ge2 |= unsigned(g.pct(pgate - 10)) << bk;
-      in.used |= unsigned(g.pct(30)) << bk;
     }
+    in.used = lu;
     // The walker: one read, while wb is low and none sent in the last cycles.
     if (!b.dut->wb_cm02h && walk_quiet == 0 && g.pct(pw)) {
       in.wv = true;
@@ -595,6 +601,11 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     if (tq.size() > kNS && ++b.fails <= 20)
       std::fprintf(stderr, "pass: cycle %llu: %zu picks at the TLB, over its %u\n",
                    (unsigned long long)b.cyc, tq.size(), kNS);
+    for (unsigned k = 0; k < kNS; ++k) {
+      if (in.own >> k & 1) lb |= 1u << gu.below(kNB);
+      if (took[k]) lc |= 1u << unsigned(o.ca[k] & (kNB - 1));
+    }
+    lu = la; la = lb; lb = lc; lc = 0;
     prev = in;
     pmv = prev.mv;
     for (unsigned s = 0; s < kNS; ++s) { pme[s] = nme[s]; nme[s] = cme[s]; }

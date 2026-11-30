@@ -343,8 +343,13 @@ module miu_pass #(
   (* keep *) logic [EW-1:0] peo_q_cm02h;     // its entry, for pe
   (* keep *) logic [NS-1:0] xgo_q_cm02h;     // the re-ask pick, for xg
   logic pk_en_cm02h;
-  // A pick needs room; a free register is the shallow superset of it (CG-2).
-  assign pk_en_cm02h = (ra_q_cm02h && !ws_q_cm02h && !(&cv_q_cm02h)) || pv_q_cm02h || rst_r01h;
+  // A pick needs room. Its superset leaves out last cycle's pick, which
+  // enables the gate by itself; the held candidates and the picks at the
+  // TLB stay in, since a candidate may wait several cycles for its take
+  // (MI-91 (5)), a free register alone keeping the gate on (CG-3).
+  logic rmo_cm02h;
+  assign rmo_cm02h = (CW + 1)'(oc_cm02h) + (CW + 1)'(ni_q_cm02h) < (CW + 1)'(NS);
+  assign pk_en_cm02h = (ra_q_cm02h && !ws_q_cm02h && rmo_cm02h) || pv_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pk_en_cm02h) begin
       pk_q_cm02h  <= rst_r01h ? '0 : pn_cm02h;
@@ -538,14 +543,20 @@ module miu_pass #(
   logic [FW-1:0] hpf_cm02h;
   assign hpa_cm02h = {pp_cm01h, ho_cm02h};
   assign hpf_cm02h = pf_cm01h ^ lofold(ho_cm02h);
+  // The take, flopped, shares the candidates' gate: miu_lead at H loads
+  // candidate k by it, and reads the register, which holds through H (a
+  // free one loads at H's end at the earliest).
+  logic [NS-1:0] tq_q_cm03h;
   logic cv_en_cm02h;
-  assign cv_en_cm02h = (|cv_q_cm02h) || pg_q_cm02h || ws_q_cm02h || rst_r01h;
+  assign cv_en_cm02h = (|cv_q_cm02h) || (|tq_q_cm03h) || pg_q_cm02h || ws_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
-    if (cv_en_cm02h)
+    if (cv_en_cm02h) begin
       for (int k = 0; k < NS; k++) begin
         cv_q_cm02h[k]  <= !rst_r01h && (lw_cm02h[k] || lr_cm02h[k] || (cv_q_cm02h[k] && !tk_cm02h[k]));
         cvo_q_cm02h[k] <= !rst_r01h && (lw_cm02h[k] || lr_cm02h[k] || (cv_q_cm02h[k] && !tk_cm02h[k]));
       end
+      tq_q_cm03h <= rst_r01h ? '0 : tk_cm02h;
+    end
   end
   for (genvar k = 0; k < NS; k++) begin : g_c
     logic c_en_cm02h;
@@ -565,15 +576,6 @@ module miu_pass #(
         ci_q_cm02h[k*IW +: IW] <= hi_cm02h;
       end
     end
-  end
-  // The take, flopped: miu_lead at H loads candidate k by it, and
-  // reads the register, which holds through H (a free one loads at H's
-  // end at the earliest).
-  logic [NS-1:0] tq_q_cm03h;
-  logic tq_en_cm02h;
-  assign tq_en_cm02h = (|cv_q_cm02h) || (|tq_q_cm03h) || rst_r01h;
-  always_ff @(posedge miu_core_clk) begin
-    if (tq_en_cm02h) tq_q_cm03h <= rst_r01h ? '0 : tk_cm02h;
   end
   assign tq_cm03h = tq_q_cm03h;
   assign cv_cm02h = cvo_q_cm02h;
