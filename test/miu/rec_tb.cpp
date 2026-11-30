@@ -52,7 +52,9 @@
 #include "Vrec_top.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
+#include "ccv_params.h"
 
+#include <bitset>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -62,12 +64,20 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace {
 
-constexpr unsigned kNS = 4, kNR = 8, kNL = 32, kNE = 40, kAW = 41, kNF = 8, kNB = 4, kNQ = 4;
-constexpr unsigned kLW = 5, kRW = 3, kTW = kRW + kLW, kEW = 6;
+// The records: CCV_MIU_MEMOPS_INFLIGHT, or REC_NR for a build at other
+// parameters (with -GNR at the top).
+#ifndef REC_NR
+#define REC_NR ccv::kMiuMemopsInflight
+#endif
+constexpr unsigned clog2(unsigned n) { unsigned b = 0; while ((1u << b) < n) ++b; return b; }
+constexpr unsigned kNS = 4, kNR = REC_NR, kNL = 32, kNE = 40, kAW = 41, kNF = 8, kNB = 4, kNQ = 4;
+constexpr unsigned kLW = 5, kRW = clog2(kNR), kTW = kRW + kLW, kEW = 6;
+using Recs = std::bitset<kNR>;   // a bit a record
 constexpr uint64_t kAM = (uint64_t(1) << kAW) - 1;
 
 int g_argc;
@@ -84,6 +94,23 @@ template <typename W> void setb(W &w, unsigned lsb, unsigned n, uint64_t v) {
     w[b / 32] = (w[b / 32] & ~(1u << (b % 32))) | (uint32_t((v >> i) & 1u) << (b % 32));
   }
 }
+// A port's field, whatever its width: an integer port or a VlWide.
+template <typename W> uint64_t rd(const W &w, unsigned lsb, unsigned n) {
+  if constexpr (std::is_integral_v<W>) {
+    const uint64_t m = n >= 64 ? ~uint64_t(0) : (uint64_t(1) << n) - 1;
+    return lsb >= 64 ? 0 : (uint64_t(w) >> lsb) & m;
+  } else {
+    return getb(w, lsb, n);
+  }
+}
+template <typename W> void wr(W &w, unsigned lsb, unsigned n, uint64_t v) {
+  if constexpr (std::is_integral_v<W>) {
+    const uint64_t m = n >= 64 ? ~uint64_t(0) : (uint64_t(1) << n) - 1;
+    w = W((uint64_t(w) & ~(m << lsb)) | ((v & m) << lsb));
+  } else {
+    setb(w, lsb, n, v);
+  }
+}
 
 struct In {
   unsigned rq = 0, rr = 0, av = 0;
@@ -95,7 +122,7 @@ struct In {
   unsigned pe = 0;
   unsigned fv = 0, bv = 0, qv = 0;   // leads
   unsigned ft[kNF] = {}, bt[kNB] = {}, qt[kNQ] = {};
-  unsigned fr = 0;
+  Recs fr;
 };
 
 // One MQ entry's send state (miu_snd).
@@ -135,7 +162,7 @@ struct Model {
   uint32_t fl[kNE] = {};          //   then the lanes
   uint32_t qm[kNQ] = {};
   bool qmv[kNQ] = {};
-  unsigned dn = 0;
+  Recs dn;
   Snd s[kNE];
   Model() {
     for (auto &r : ld)
@@ -188,29 +215,21 @@ struct Bench {
     dut->rq_cm00h = in.rq;
     dut->rr_cm01h = in.rr;
     dut->av_cm01h = in.av;
-    uint32_t ae = 0, re = 0;
     for (unsigned k = 0; k < kNS; ++k) {
-      ae |= in.ae[k] << (k * kEW);
-      re |= in.re[k] << (k * kEW);
+      wr(dut->ae_cm01h, k * kEW, kEW, in.ae[k]);
+      wr(dut->re_cm00h, k * kEW, kEW, in.re[k]);
       setb(dut->am_cm01h, k * kNL, kNL, in.am[k]);
       for (unsigned l = 0; l < kNL; ++l) setb(dut->vl_cm01h, (k * kNL + l) * kAW, kAW, in.vl[k][l]);
     }
-    dut->ae_cm01h = ae;
-    dut->re_cm00h = re;
     dut->pk_cm01h = in.pk;
     dut->pe_cm01h = in.pe;
     dut->fv_cm00h = in.fv;
-    uint64_t ft = 0;
-    for (unsigned j = 0; j < kNF; ++j) ft |= uint64_t(in.ft[j]) << (j * kTW);
-    dut->ft_cm01h = ft;
+    for (unsigned j = 0; j < kNF; ++j) wr(dut->ft_cm01h, j * kTW, kTW, in.ft[j]);
     dut->bv_cm00h = in.bv;
-    uint32_t bt = 0, qt = 0;
-    for (unsigned j = 0; j < kNB; ++j) bt |= in.bt[j] << (j * kTW);
-    for (unsigned j = 0; j < kNQ; ++j) qt |= in.qt[j] << (j * kTW);
-    dut->bt_cm01h = bt;
+    for (unsigned j = 0; j < kNB; ++j) wr(dut->bt_cm01h, j * kTW, kTW, in.bt[j]);
     dut->qv_cm00h = in.qv;
-    dut->qt_cm01h = qt;
-    dut->fr_cm01h = in.fr;
+    for (unsigned j = 0; j < kNQ; ++j) wr(dut->qt_cm01h, j * kTW, kTW, in.qt[j]);
+    for (unsigned r = 0; r < kNR; ++r) wr(dut->fr_cm01h, r, 1, in.fr[r]);
   }
   void reset() {
     dut->rst_n = 0;
@@ -277,7 +296,7 @@ struct Bench {
     n.pm = pn;
     n.mv = pn;
     n.al = (o.al && !o.frq) || lv;
-    n.frq = o.al && !o.wa && (in.fr >> o.rec & 1);
+    n.frq = o.al && !o.wa && in.fr[o.rec];
     n.wa = o.we & in.av;
     for (unsigned k = 0; k < kNS; ++k)
       if (o.wa >> k & 1) n.rec = om.ar[k];
@@ -301,29 +320,28 @@ struct Bench {
   // The value model: one cycle, from the state o and the inputs in.
   Model next(const Model &o, const In &in) const {
     Model n = o;
-    unsigned frq = 0;
-    for (unsigned r = 0; r < kNR; ++r) frq |= unsigned(o.frq[r]) << r;
-    n.cnt = o.cnt - pop(in.rq) + pop(o.rrq) + pop(frq);
+    Recs frq;
+    for (unsigned r = 0; r < kNR; ++r) frq[r] = o.frq[r];
+    n.cnt = o.cnt - pop(in.rq) + pop(o.rrq) + unsigned(frq.count());
     n.rrq = in.rr;
     n.rge = 0;
     for (unsigned k = 0; k < kNS; ++k) n.rge |= unsigned(n.cnt >= k + 1) << k;
-    unsigned an = 0, al = 0;
+    Recs an, al;
     for (unsigned k = 0; k < kNS; ++k)
-      if ((in.av >> k & 1) && o.tg[k] >= 0) an |= 1u << o.tg[k];
-    for (unsigned r = 0; r < kNR; ++r) al |= unsigned(o.al[r]) << r;
-    const unsigned ald = (al & ~frq) | an;
+      if ((in.av >> k & 1) && o.tg[k] >= 0) an.set(unsigned(o.tg[k]));
+    for (unsigned r = 0; r < kNR; ++r) al[r] = o.al[r];
+    const Recs ald = (al & ~frq) | an;
     // The free set from flops only: last cycle's targets are out whether or not they left.
-    unsigned tgs = 0;
+    Recs tgs;
     for (unsigned k = 0; k < kNS; ++k)
-      if (o.tg[k] >= 0) tgs |= 1u << o.tg[k];
-    unsigned fr = ~(al & ~frq) & ~tgs & ((1u << kNR) - 1);
+      if (o.tg[k] >= 0) tgs.set(unsigned(o.tg[k]));
+    Recs fr = ~(al & ~frq) & ~tgs;
+    unsigned fnext = 0;                 // the lowest free record not yet taken
     for (unsigned k = 0; k < kNS; ++k) {
       n.tg[k] = -1;
       if (in.rq >> k & 1) {
-        if (fr) {
-          n.tg[k] = __builtin_ctz(fr);
-          fr &= fr - 1;
-        }
+        while (fnext < kNR && !fr[fnext]) ++fnext;
+        if (fnext < kNR) n.tg[k] = int(fnext++);
       }
     }
     bool anytg = false;
@@ -386,8 +404,8 @@ struct Bench {
       bool mv = false;
       for (unsigned e = 0; e < kNE; ++e) mv = mv || (o.s[e].mv && o.ent[r] == e);
       n.mq[r] = mv && o.al[r];
-      n.al[r] = ald >> r & 1;
-      n.frq[r] = in.fr >> r & 1;
+      n.al[r] = ald[r];
+      n.frq[r] = in.fr[r];
     }
     // The failed lanes, to the entries: fe from the ports' first flops, fl a
     // cycle on.
@@ -412,10 +430,10 @@ struct Bench {
         n.qm[j] = q;
         n.qmv[j] = true;
       }
-    n.dn = 0;
+    n.dn.reset();
     for (unsigned r = 0; r < kNR; ++r)
-      if (o.al[r] && !o.frq[r] && !(in.fr >> r & 1) && !(an >> r & 1) && ((o.bk[r] | bkmv[r]) == o.act[r]))
-        n.dn |= 1u << r;
+      if (o.al[r] && !o.frq[r] && !in.fr[r] && !an[r] && ((o.bk[r] | bkmv[r]) == o.act[r]))
+        n.dn.set(r);
     return n;
   }
 
@@ -431,7 +449,7 @@ struct Bench {
   void check() {
     cmp("rge", 0, dut->rge_cm02h, m.rge);
     if (m.arv)
-      for (unsigned k = 0; k < kNS; ++k) cmp("ar", k, getb(&dut->ar_cm02h, k * kRW, kRW), m.ar[k]);
+      for (unsigned k = 0; k < kNS; ++k) cmp("ar", k, rd(dut->ar_cm02h, k * kRW, kRW), m.ar[k]);
     uint64_t rf = 0, rm = 0;
     for (unsigned e = 0; e < kNE; ++e) {
       rf |= uint64_t(m.s[e].rf) << e;
@@ -455,9 +473,9 @@ struct Bench {
     }
     for (unsigned j = 0; j < kNQ; ++j)
       if (m.qmv[j]) cmp("qm", j, getb(dut->qm_cm03h, j * kNL, kNL), m.qm[j]);
-    cmp("dn", 0, dut->dn_cm02h, m.dn);
+    for (unsigned r = 0; r < kNR; ++r) cmp("dn", r, rd(dut->dn_cm02h, r, 1), m.dn[r]);
     for (unsigned r = 0; r < kNR; ++r)
-      if (m.al[r]) cmp("re", r, (uint64_t(dut->re_cm02h) >> (r * kEW)) & 63u, m.ent[r]);
+      if (m.al[r]) cmp("re", r, rd(dut->re_cm02h, r * kEW, kEW), m.ent[r]);
   }
 };
 
@@ -619,13 +637,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     }
     // miu_late: free a complete record a few cycles on.
     for (unsigned r = 0; r < kNR; ++r)
-      if ((b.dut->dn_cm02h >> r & 1) && !freeing.count(r) && !freed[r] && !(ctl == "nofree" && r == 0)) {
+      if (rd(b.dut->dn_cm02h, r, 1) && !freeing.count(r) && !freed[r] && !(ctl == "nofree" && r == 0)) {
         freeing[r] = b.cyc + 1 + g.below(4);
         freed[r] = true;
       }
     for (auto it = freeing.begin(); it != freeing.end();)
       if (it->second <= b.cyc) {
-        in.fr |= 1u << it->first;
+        in.fr.set(it->first);
         it = freeing.erase(it);
       } else {
         ++it;
@@ -714,14 +732,14 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     // Liveness: a lane a failure left sent must come back with its leader's
     // re-ask, so every record finishes.
     for (unsigned r = 0; r < kNR; ++r) {
-      age[r] = b.m.al[r] && !(in.fr >> r & 1) ? age[r] + 1 : 0;
+      age[r] = b.m.al[r] && !in.fr[r] ? age[r] + 1 : 0;
       if (age[r] == 4000 && ++b.fails <= 20)
         std::fprintf(stderr, "rec: cycle %llu: record %u allocated 4000 cycles, lanes %08x back of %08x\n",
                      (unsigned long long)b.cyc, r, rec_back[r], rec_act[r]);
     }
     // Freed records: the entry is free again; their pass count.
     for (unsigned r = 0; r < kNR; ++r)
-      if (in.fr >> r & 1) {
+      if (in.fr[r]) {
         for (auto it = stand.begin(); it != stand.end();)
           it = it->first.first == r ? stand.erase(it) : std::next(it);
         ent_busy[rec_ent[r]] = false;
@@ -742,7 +760,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     prev = in;
   }
   const uint64_t cov_hdef = b.hdef;
-  if (rnd && (!cov_full || !cov_two || !cov_fail || !cov_back || !cov_big || !cov_one || cov_free < 100 ||
+  // Every reservation out (full) needs more records taken than MQ entries
+  // while a record holds its entry to its free: reachable only where NR is
+  // at most NE. run-rtl.sh also builds this bench at 8 records
+  // (miu_rec_r8), where it is required.
+  const bool full_reach = kNR <= kNE;
+  if (rnd && ((full_reach && !cov_full) || !cov_two || !cov_fail || !cov_back || !cov_big || !cov_one || cov_free < 100 ||
               cov_b2b < 100 || !cov_b3 || (ctl.empty() && (!cov_hdef || !b.cov_mfl)))) {
     std::fprintf(stderr, "rec: coverage: full %u two leaving %u failures %u backs %u records of 8+ passes %u "
                  "of one %u freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu\n",
