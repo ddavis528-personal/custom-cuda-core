@@ -304,6 +304,9 @@ struct Kernel {
       "demote_spare",
       // AR 457: a demotion declined at CCV_RAU_MIG_MAX migrations in flight,
       // and two or more migrations in flight at once.
+      // A demoted warp's rewind beat stepping back over a held wait (TI-40),
+      // the scenario of the held-wait line and its control fet-ignore-held.
+      "rewind_held",
       "rau_mig_cap", "rau_mig_overlap",
       // A free slot both a launch and a restore wanted, by CCV_RAU_SLOT_ORDER
       // (WA-3, WA-5 (b)).

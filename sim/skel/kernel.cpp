@@ -5439,6 +5439,7 @@ private:
         // fetches the wait again and asks SYU again. Its record is the
         // C_BAR_WAIT at that PC, the last one fetched.
         // fet-ignore-held: the step-back skipped, the restored warp past its wait.
+        if (get(m.payload, c.ooe_fet, "rewind_held")) k_.hit("rewind_held");
         if (get(m.payload, c.ooe_fet, "rewind_held") && k_.brk != "fet-ignore-held") {
           pc -= get(m.payload, c.ooe_fet, "held_long") ? 4 : 2;
           const auto &recs = k_.orcs[rw].recs;
