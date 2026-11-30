@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 470, TI 673, OA 579, OI 501, IS 201,
+- **Bookmarks** (revs read through): AR 470, TI 673, OA 581, OI 501, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -126,7 +126,9 @@ Credit rules (TI-49):
   outstanding loads at declined triggers (S1 18-19 vs stream 52-57). Rule
   if k separates: demote while unexited > slots OR loads >= k (count on
   ccv_ooe_rau_status; TI row, OA width). Pick: 4.0 on stream, S1 <= 0.2%,
-  cheaper. Then the proposal to Daniel (see AR 462 below).
+  cheaper. OA 580/581 add (k3) demote if a sibling is pool-stalled (RS_MIU,
+  ROB, free list); OI splits (k2)+(k3) in one pass; (k2) width saturating
+  clog2(T+1) (OA). No AR answer owed. Then the proposal to Daniel (AR 462).
 - **AR 462 .747040 (rev 467; Needs OI, OA).** OI-298: swap S1
   -0.36% but w8/w16 -23..-49%; S1's 19 costly demotions all in kernels
   with warps <= slots. AR's rule (RAU spec, pending Daniel): demote on
