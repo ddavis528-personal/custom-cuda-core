@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 466, TI 673, OA 577, OI 498, IS 201,
+- **Bookmarks** (revs read through): AR 466, TI 673, OA 578, OI 498, IS 201,
   RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -126,6 +126,9 @@ Credit rules (TI-49):
   (i): w32 at light and arm (a) with 30/31 places. Then AR prices spares
   (PCA is AR's). OA 576 arms: (a) ROB32/RS_MIU32 3.84 stream, 14.32 w16;
   (b) ROB48/32 4.80, w8 9.26; (c) no better. Still waiting: (h) swap.
+  OA 578 recommends (A) ROB32/RS_MIU32 3.84 ~+9k no interface; (B) ROB36
+  4.15 +11-13k rob_tag 8b; (C) ROB48 4.80 +17-26k; DA138 not needed;
+  large-warp target = PCA places + concurrent RAU. Open: ooe_rs NGD N62.
 - **AR 460 .743792 (rev 465; Needs OI, OA) - MOST URGENT.** OI-296: no MLC
   threshold gets S1 within 0.2% (+1.88/1.47/1.48/1.33% at 75/100/150/250;
   w16 -49% at 250); triggers are real misses, so no early notice (PF-39
