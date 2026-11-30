@@ -75,7 +75,7 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds RH's.
 - DONE (OI, OA 576 + AR 459): (a/b/c) w32 7.3-7.6 place-bound; (f) trace: 20-26 ready-parked, 0.1 free slots; (g) PARKED_WARPS 31 (PCA_PLACES 32, WARP_CONTEXTS 35) -> w32 12.59/14.94/14.57. CCV_RAU_PLACES clamps to PCA_PLACES. Trace scripts rauf.py/tser.py in /home/user/rh-jobs/oa526. Logs ~/ccv-logs/oa576.
 - DONE (OI, AR 460 (h) / OA 577): swap S1 -0.36%/-0.38% but streams lose (built w8 -49%, w16 -44%); evict S1 cost = no-waiter demotions (19 of 22, +974 cyc). Bins n16_*; logs ~/ccv-logs/ar460.
 - DONE (OI, AR 461 (i)): places sweep w32: 31 places (PARKED_WARPS 30, WARP_CONTEXTS 34) removes place stall; (a) 15.11, light 14.51. Logs ~/ccv-logs/ar461.
-- RUNNING (OI, AR 462 (j) + OA 579 + AR 463): ar462.sh applies ar462patch.py to rh-oa558 kernel.cpp (modes occ/oversub, RHBINS no_waiter oversub/not_oversub + slots_full/slot_free split), bins n18_*, evict/occ/oversub S1+stream/w8/w16/w32, swap stream, built+light; logs ~/ccv-logs/ar462.
+- DONE (OI, AR 462 (j) + OA 579 + AR 463): occ = oversub; S1 -0.36/-0.38%, w8-w32 hold at evict, plain stream loses (built 3.59->1.81, light 4.09->3.64: AR 455 light point drops below 4). Split: S1 nw mostly not_oversub, slot_free nonzero. Bins n18_*; patch ar462patch.py; logs ~/ccv-logs/ar462.
 - DONE: OA 546 cm128 rerun reported (M3-192 2305867, M3-320 2297041, OFF-192 2290262, OFF-320 2315798, A2zc 2300800; all CHECK 0).
 - DONE (OI): P512-384 R160/R128 (OI-283; 14.80/14.89/14.96 at 153 lines) and OA 553 arms a/b/c reported (names >> RS 192 > MSHR/credits ~ ROB). Bins n7_* in /home/user/rh-jobs/oa526/bin; logs ~/ccv-logs/oa547.
 - MA-1 DONE and sent 19:41Z 11-17 (all clean): rh-jobs/ma1/ma1.sh at cc5f3f04, worktree dropped, ~/ccv-logs/ma1
