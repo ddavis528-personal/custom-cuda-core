@@ -1931,6 +1931,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     TI recommends B, and MA agrees (MA rev 292): credits stay 10 and
     MQ 40, so the MIU line is records only, about 13.0k (64) or 16.2k
     (80) flops, plus about 0.3k with mode 2.
+    MA rev 293 (re OI-287) settles MIU's line: 80 records, about 16.2k
+    flops, no mode 2, MQ 40, credits per TI-650 B. 64 records cannot
+    reach 8 (79 lines in flight at peak). MI confirms 8.0 with option B
+    credits (OI's run used credits 128).
   - OA 555, OOE's side so far:
     - r64 q64 p256 gives 7.58 / 7.41 / 7.54;
     - r64 q128 p320 gives 8.74.
