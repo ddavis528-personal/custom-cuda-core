@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 20, AR 447, OA 536, IS 201, CP 160, OI 467, RA 168, RI 105,
-MA 297, DA 136, MI 98, DI 123, TI 650. (AR 452, OA 557.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
+MA 317, DA 138, MI 110, DI 127, TI 658. (AR 458, OA 564.) (OA 554, RA 170, OI 491.) DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
 ## Now
 
@@ -115,7 +115,20 @@ MA 297, DA 136, MI 98, DI 123, TI 650. (AR 452, OA 557.) (OA 554, RA 170, OI 491
 
 ## Open work, most urgent first
 
-00. MA-49 (MA rev 291, AR owns): Daniel asked for COMPLETE pricing of PF-55
+000000. MA-53 RULED (rev 312, MIU tab 278; MI-83): send state per MQ entry (40) in flops, records keep return state (~240 each); ~85.8k total vs 125.9k; RF rejected (gather +21%). Load entry+credit now free once last pass past A2 (A1/A2 failures need the row); req_id's line in miu_ids (+6,560). MI-84 confirmed no change; MA-54 (rev 313) to TI: record credit at last pass launch+2, non-record one-line miss unchanged contract+1. AR 453 wrote cost line ~+257-279k. MI-85 ruled (rev 314, MIU tab 280): post-DCU failures re-ask from miu_ids row (88 bits) via miu_pass class ri, never reach miu_rec; re-ask store overflow-free by construction. TI-662 applied MA-54 (1); MA rev 315: TI exact-cycle stub assertion, MI exact-cycle free assertion in MIU; MA-54 closes when both land. MI-86: miu_rsp flop-driven inputs arrival 2.0 (rev 316). MI-87 (rev 317): MI-85 built (pending bit per id, ri class), MA-54 model assertion done; xv/tk arrival 2.0; add per-id QN x 256 re-ask bound assertion. TI-659: MA-52 landing in two steps.
+00000. MA-53 (rev 307): MA's record cost was wrong (200 flops; true ~1,566 incl. 32 lane VA lines, ~125k at 80; DA rev 137's +187-209k is really ~+296-318k). Told Daniel. Proposal: VA lines + sent bits per MQ entry (40) in an RF, records keep return state (~16k). MI to confirm/price, AR to correct DA 137 cost line. MI-80 (rev 308) replaces MI-79 ruling: hits use miu_rec query port (qm at R1); id-read responses carry mask in miu_ids row (47 bits, +5,120, or RF); pass-vs-pass yield confirmed. MI-81 (rev 309): due stamp dropped (floor as assertion), miu_late arrivals 2.0, miu_out counts cmpl credits; MI checks channel depth covers hits (else TI row). TI-657: MA-50 TI side built on ti-r75, lands next bundle. AR 451 corrected DA 137/138 cost line (+296-318k as specified; final after MI prices split). AR 450 agreed MA-52 with conditions; lead_req_id budgets DCU out 10, MIU in 15 (rev 306). DI-89 priced; MA ruled (A) lead with rsp valid (rev 311); MA-52 (3) now TI's: add lead_req_id, drop payload req_id, retire CCV_DCU_NOTICE. MI-82: cmpl credit depth covers hits, no TI row.
+0000. MA-52 (rev 305): MI-77 measured (c) at +0.95% S1 (+0.42% with notice port); MA rules (d) req_id lead field on ccv_dcu_miu_rsp (+0), pending DI price/feasibility per response kind and AR agreement; then TI row (lead_req_id, retire CCV_DCU_NOTICE). (c) stands until then.
+000. MA rev 302 (DCU tab rev 161): DI-87 ruled (1) (a) data SRAMs move into dcu_bctl (CG-5), (2) flop 72 recomputed check bits, syndrome = XOR at D5 (+1 NGD); DI-88 (rev 304, DCU tab 163): wdata selects also in dcu_bctl, dcu_bdat read side only. TI-655 agreed (AR 449 concurs): ccv_common_err N=64, ids dense {bank[2:0], instance[2:0]} bank-major; AR to confirm. DA rev 138: PHYS 255 (8-bit names), ROB 64 (OA 562); MA-50/51 unchanged; MI prices records 72 vs 80 after OI's peak-lines run (OA 564: MI has the point). MA-50 (4) bar from OI's measured figure (OA est. 7.65-7.72).
+00. DANIEL RULED PF-55 (DA rev 137): PHYS 256, 8-bit names, N-b off, ~7.7
+    B/cycle one-line streams. MA-49 CLOSED. MA-50 (TI): MEMOPS_INFLIGHT
+    8->80, credit doc/check at last line's send, check-kernel bar ~7.7,
+    watchdog check. MA-51 (MI): option B model+RTL, records 80 w/ payload
+    copy, no mode-2; price 72 vs 80 at OA's final ROB (64/96), lower to
+    smallest within 0.2%. MIU tab rev 275. DI: no change.
+  - DI-85 ruled (MA rev 299, DCU tab rev 158): 64 err arrays {bank,inst},
+    one event per bank read (UE>CE, lowest word), track instance 3 bits,
+    256 flops. TI to confirm ccv_common_err takes 64.
+0a. (history) MA-49 (MA rev 291, AR owns): Daniel asked for COMPLETE pricing of PF-55
     relaxed to 8 B/cycle at latency 1,000 (not a ruling; 16 stands). OA/OI
     sweep OOE windows below A with/without mode 2; MI runs records 64/80;
     TI prices credits; AR summarizes for Daniel. MA estimate: ~13.0k (64) /
@@ -136,6 +149,10 @@ MA 297, DA 136, MI 98, DI 123, TI 650. (AR 452, OA 557.) (OA 554, RA 170, OI 491
     the first record's take. MI-75 (rev 297): credits closed at 40;
     streamx2/x4 reach 15.5-15.8 B/cycle at the point (DCU ids 128 bind).
     A record holds a memop's lines, not one line (rev 294 arithmetic fixed).
+  - MI-76 ruled (MA rev 298, MIU tab rev 269): pass's {record,L} at R1 via
+    (a) hitq {pass,tag} for hits; (b) notice read port only under
+    CCV_DCU_NOTICE=1 (off by default); (c) un-noticed responses read id at
+    R2, data R3. miu_ids 15 bits x 160 = 2,769 flops. MI reports S1 w/ (c).
 0. MA-45 / PF-55 costing (above). Slice change only after Daniel decides
    (AR 438).
 1. MA-46 landing (above).
