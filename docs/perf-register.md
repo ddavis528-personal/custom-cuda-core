@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; occmo3 (occupancy or 3 memops outstanding): S1 -0.38%, 4-warp stream 4.09, w16 14.46, w32 14.51 at 31 PCA places; to Daniel with the light point in place of revs 137-138 (OI-302, AR 466) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params, RAU | decided (DA rev 139, superseding revs 137-138): the light point with ROB 36 (rob_tag 8 bits), RS_RCU 30, RS_MIU 32, PHYS 192, about +11-13k flops; occmo3 demotion (CCV_P_RAU_MO_THRESH 3, OA 582); 31 PCA places; about 4 B/cycle at 4 warps, 12-16 at large warp counts; open: ooe_rs NGD at 62 entries (OI). History: revs 137-138 had PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; occmo3 (occupancy or 3 memops outstanding): S1 -0.38%, 4-warp stream 4.09, w16 14.46, w32 14.51 at 31 PCA places; to Daniel with the light point in place of revs 137-138 (OI-302, AR 466) |
 
 ## Entries
 
@@ -2211,3 +2211,13 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     occmo3 alike (cycle-identical; 3.80 with demotion off). S1 under
     occmo3 is -0.30% against that build's demotion-off run. ooe_rs
     check-ngd at RS 30 / 32 follows OI's running gate.
+- **Decided (DA rev 139, rows .141781 and .143461; supersedes revs
+  137-138):** Daniel took the proposal with ROB 36 for headroom, which
+  widens rob_tag to 8 bits: RS_RCU 30, RS_MIU 32, PHYS 192, about +11-13k
+  flops against revs 137-138's +257-279k; occmo3 with the count on
+  ccv_ooe_rau_status; CCV_PCA_PLACES = CCV_PARKED_WARPS + 3 = 31 (about
+  +2.1 KiB SRAM). Targets: about 4 B/cycle on the 4-warp stream, 12-16 at
+  large warp counts through demotion. The RAU and PCA spec tabs carry it
+  (RAU rev 72, PCA rev 27); the parameter and interface rows are TI's.
+  Open: ooe_rs check-ngd at 62 entries (OI). The RAU model reruns these
+  figures before it replaces the stub (docs/rau-arch.md, section 3).

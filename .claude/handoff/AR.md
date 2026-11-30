@@ -108,8 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 471, TI 673, OA 582, OI 504, IS 201,
-  RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
+- **Bookmarks** (revs read through): AR 472, TI 673, OA 582, OI 504, IS 201,
+  RA 179, RI 108, CP 160, MA 317, DA 139, Conventions 21, MI 112, DI 128,
+  WA 1 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -119,7 +120,22 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
-- **AR 466 .751749 (rev 471; Needs OI, OA; notices sent) - MOST URGENT.**
+- **AR 467 .753230 (rev 472; Needs TI, OA; notices sent) - MOST URGENT.**
+  DA rev 139 (rows .141781 PF-55, .143461 RAU next) DECIDED: light point
+  ROB 36 / RS_RCU 30 / RS_MIU 32 / PHYS 192, occmo3, PCA 31 places;
+  supersedes DA 137-138. Done by AR: RAU tab rev 72, PCA tab rev 27,
+  perf-register PF-55 decided; RAU architect collateral: CCV RAU
+  Architecture (https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y, project
+  2147a295-4195-48ed-9f96-9fc8b592f3e6, tab 63206d29-25d6, body
+  1df7a085-db52, rev 14; snapshot docs/design-snapshots/rau-arch.md, diagram
+  text docs/rau-diagrams.md), docs/rau-arch.md, roster WA (session null),
+  WA tab + Conventions rows WA-n/WI-n, .claude/handoff/WA.md seed. Asked TI:
+  PCA_PLACES +3, MO_THRESH param + 2-bit field, stub default occmo3 +
+  TI-673, OOE params via OA/OI, CLAUDE.md WA line. Asked OA: sweep minute
+  47 for WA. Open: ooe_rs NGD at 62 (OI). Recommended to Daniel: WA owns
+  PCA too (his call, doc question 11); until then PCA tab stays AR's. When
+  WA starts, the RAU tab passes to WA (owner line), AR stops editing it.
+- **AR 466 .751749 (rev 471; Needs OI, OA; notices sent) - done by DA 139.**
   OI-302 occmo3 (occ OR >=3 memops out): S1 -0.36/-0.38, streams = evict
   (4-warp 3.59 built / 4.09 light). OA 582 carriage: OOE counts, 2-bit sat
   (CCV_P_RAU_MO_THRESH 3) on ccv_ooe_rau_status. Proposal put to Daniel:
