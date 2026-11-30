@@ -61,6 +61,9 @@
 // tag: a fill's W takes the bank, so no grant comes in the cycle after one,
 // and no read in the cycle an RMW writes (asserted: btag_rmw_rbw).
 //
+// The RFs run on one array clock gate (ccv_common_array_cg, MACRO-4), open
+// only on an edge that reads or writes them.
+//
 // The reference is the DCU model's tag lookup (sim/dcu/dcu_core.cpp,
 // find()), and test/dcu/btag_tb.cpp holds this module to a value model.
 //===----------------------------------------------------------------------===//
@@ -215,10 +218,25 @@ module dcu_btag #(
         | (twd_cc03h[w*WE +: WE] & {WE{!mwe_q_cc03h}});
   end
 
+  // The RFs' clock (MACRO-4; TI-614/615): one array gate for both, open on
+  // exactly the edges an RF uses, a read (re, D0) or a write (rwe, W+1 or a
+  // twe write), all from this module's flops (CG-5). Its DCGE is 100%
+  // against the two-macro floor, 71.4%. Its test_en (scan) is tied off here
+  // until DCU's RTL has a top module to port it to (params/bist.json), as
+  // the RFs' scan_en is left at its default.
+  wire  acg_en_cc03h = re_cc02h || |rwe_cc03h;
+  logic rf_clk;
+  ccv_common_array_cg u_acg (
+    .clk    (dcu_core_clk),
+    .en     (acg_en_cc03h),
+    .test_en(1'b0),
+    .gclk   (rf_clk)
+  );
+
   logic [NRF*WW-1:0] rd_cc03h;
   for (genvar r = 0; r < NRF; r++) begin : g_rf
     ccv_common_rf_1r1w #(.W(WW), .D(1 << WR)) u_rf (
-      .clk   (dcu_core_clk),
+      .clk   (rf_clk),
       .re    (re_cc02h),
       .raddr (ra_cc02h),
       .rdata (rd_cc03h[r*WW +: WW]),

@@ -18,6 +18,7 @@ case "$unit" in
     vl dcu_cap "" "" "$PWD/rtl/dcu/dcu_cap.sv" "$PWD/test/dcu/cap_tb.cpp" ;;
   dcu_btag)
     vl dcu_btag "" "" "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" \
+      "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" \
       "$PWD/rtl/dcu/dcu_btag.sv" \
       "$PWD/test/dcu/btag_tb.cpp" ;;
   dcu_bctl)
