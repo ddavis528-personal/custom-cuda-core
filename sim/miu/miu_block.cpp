@@ -64,7 +64,8 @@ public:
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
-                          "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial"}) {
+                          "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
+                          "credit_at_record"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -1064,6 +1065,7 @@ private:
     if (ltrace_)
       std::fprintf(stderr, "LTRACE %llu cmpl tag %u\n", (unsigned long long)now_,
                    unsigned(get(m, c.miu_ooe, "rob_tag")));
+    if (early_free_.erase(tid)) return;   // option B: freed at its record
     if (!entries_[slot]) {
       k_.fail("miu: a last completion on slot %u, which holds no memop entry", slot);
       return;
@@ -2151,10 +2153,20 @@ private:
     return records_ && j.global && j.active && !j.store && !j.walk && !j.atom && !j.rmw &&
            !j.spm && !j.pxfer && !j.moot;
   }
+  const bool credit_at_rec_ = envOn("CCV_MIU_CREDIT_AT_RECORD");
+  std::set<uint64_t> early_free_;   ///< loads whose entry freed at their record
   void makeRecord(Job &j) {
     if (j.rec || !recOk(j)) return;
     j.rec = true;
     dropFirsts(j);
+    // PF-55 option B (TI-650, MA rev 292-293; model-only,
+    // CCV_MIU_CREDIT_AT_RECORD=1): a load's MQ entry and its memop credit
+    // free once its lines are held in a return record, not at its last
+    // completion; the record carries the memory latency from here.
+    if (credit_at_rec_ && !j.store && !j.walk && early_free_.insert(j.tid).second) {
+      freeEntry(j.memop_slot);
+      pbin("credit_at_record");
+    }
     if (safe_on_) markSafe(j);
   }
   /// "Sent safe" (MA revs 265-266, OA 533; MI-62 (3), OI-260): a load
