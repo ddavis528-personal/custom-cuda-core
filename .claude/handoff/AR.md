@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 478, TI 677, OA 584, OI 504, IS 201,
+- **Bookmarks** (revs read through): AR 479, TI 678, OA 584, OI 504, IS 201,
   RA 182, RI 108, CP 161, MA 329, DA 140, Conventions 23, MI 112, DI 128,
   WA 26 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
@@ -120,6 +120,10 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 476 .771449 (rev 479; Needs TI, WA FYI).** TI-682 (bf9a0134 on
+  gate-scratch/TI-pf55) made a zero-CTA grid a launch error; WA-9 (3) and
+  AR 469 (3) make it legal (done after accepted). Warm reset: no new port
+  (AR 474). Check TI's fix before the DA 139 gate lands.
 - **AR 475 .768568 (rev 478; Needs MA, TI, OI; WA FYI; notices sent).**
   MA rev 328: (23) AR 413 was wrong; a loaded MLC hit waits behind up to
   127 unsent DCU misses (~155 cycles). MLC's miss table covers 132 read ids,
