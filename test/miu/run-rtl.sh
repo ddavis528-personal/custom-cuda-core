@@ -17,6 +17,10 @@
 #            lane 0's line copied for miu_grp (MA rev 209), control lcl1 (lane
 #            1's line taken)
 #   miu_rcap: test/miu/rcap_tb.cpp, one ccv_dcu_miu_rsp slot's capture,
+#   miu_rsp: test/miu/rsp_tb.cpp, R1 of a first pass's hit (data valid when
+#     every active group hit, the echo and lane-map reads, line selects),
+#     controls partial (valid on any hit) and nogroup (every lane on the
+#     lead slot),
 #   miu_hitq: test/miu/hitq_tb.cpp, the first-pass delay line (lookup slot to
 #     MQ entry and address slot, H+1 to R1); controls nodrop (A2's drop
 #     ignored) and early (R1 a cycle early),
@@ -120,6 +124,9 @@ control miu_rcap early
 bench miu_hitq test/miu/cg-build.sh miu_hitq "$B/miu_hitq" -- "$B/miu_hitq/tb"
 control miu_hitq nodrop
 control miu_hitq early
+bench miu_rsp test/miu/cg-build.sh miu_rsp "$B/miu_rsp" -- "$B/miu_rsp/tb"
+control miu_rsp partial
+control miu_rsp nogroup
 bench miu_pass test/miu/cg-build.sh miu_pass "$B/miu_pass" -- "$B/miu_pass/tb"
 control miu_pass young
 control miu_pass order

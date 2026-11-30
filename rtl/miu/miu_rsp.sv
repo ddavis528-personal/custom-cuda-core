@@ -1,0 +1,252 @@
+//===-- miu_rsp.sv - MIU R1: a first pass's hit, its data and completion ---===//
+//
+// Spec: docs/design-snapshots/miu-spec.md (live: CCV per-block architecture
+//       specs, MIU tab, "MA's Phase 2", slice 1): the stage table's H+7
+//       (R1) row, the module partition's miu_rsp row (R1: data valid, lead
+//       fields of ccv_miu_rcu_data, per-lane selects, completion state), and
+//       Port NGD budgets (miu_rsp outputs from flops).
+//
+// Slice 1's R1. A first-pass lookup on lookup slot k launched at H+2 and
+// its response valid lands on rsp slot k at R1 = H+7; that it lands then is
+// its hit (the L1-hit contract). miu_hitq names, per lookup slot, the
+// lookup's MQ entry and its address slot. A memop of footprint F on address
+// slot a (its lead pipe) owns lookup slots a .. a+F-1, group g of its 32/F
+// lanes on slot a+g (miu_lead); a group with no active lane launches no
+// lookup. Its data is valid only if every group with an active lane has
+// its lookup at R1 (not dropped at A2; miu_hitq drops those) and a response
+// on its rsp slot. Then, per address slot a, this module reads the
+// memop's MQ entry (miu_mq's echo and A1 view, and its lane map) and flops:
+//   - dv, the data valid on data slot a (launch R2, H+8), which is also the
+//     completion's (miu_out gates it with the syndrome, MA-28 (c));
+//   - ccv_miu_rcu_data's lead fields: active_mask (the issue mask),
+//     phys_dst, dst_pos, dst_width (the memop's chwidth) and phys_pred;
+//   - rob_tag, and the completion state: done_row, rs_idx, the entry;
+//   - per lane, its line select (the rsp slot of its group, a + l/(32/F))
+//     and its lane map (address [6:0]: the word in the line and the byte),
+//     which miu_ext reads at R2.
+// pred_we and pred_result are 0 here (a load writes no predicate): the
+// predicate transfer (TI-36) comes with its map, a later slice's hook.
+// Slice 2's passes (MI-76) and the refill's data (CCV_LAT_MIU_FILL) are
+// not here yet: this is the hit path alone.
+//
+// That a response at R1 on a first pass's slot is that pass's hit assumes
+// DCU sends no other response on that slot in that cycle: a missed first
+// pass sends nothing at its contract slot (no completion is the miss), and
+// a refill's slot is reserved by its notice. The check hit_pay (below) is
+// for the bench; the payload's hit bit lands only at R2.
+//
+// Stage tags count from the memop's arrival, as miu_hitq does: R1 = 12,
+// this module's flops 13. The rsp valid (dcu_miu_rsp_s<k>_valid) lands at
+// 11 and is flopped here at 12 (rq), the module's own lead: every enable
+// opens on it (CG-5), the data valid's while it is set or was. The MQ's
+// views are flops (miu_mq's, tags 02 and 07), held for the memop's life.
+//
+// Depth: the 40:1 entry select is decoded straight from miu_hitq's entry
+// flops, per lookup slot, and ORed over the lookup slots of address slot a,
+// so the select's AND-OR follows a decode of flops; the data valid then
+// takes the footprint and each group's activity from the read.
+//
+// The reference is the MIU model's first-pass hit (sim/miu/miu_block.cpp:
+// dataMsg and cmpl at the L1 contract), and test/miu/rsp_tb.cpp holds this
+// module to a value model of it.
+//===----------------------------------------------------------------------===//
+`include "ccv_assert.svh"
+`define CCV_CLK miu_core_clk
+`define CCV_RST rst_r01h
+module miu_rsp #(
+  parameter  int NS = ccv_params_pkg::CCV_MIU_PIPES,                                   // 4
+  parameter  int NE = ccv_params_pkg::CCV_MIU_PIPES * ccv_prov_pkg::CCV_MEMOP_CREDITS, // 40
+  parameter  int NL = ccv_params_pkg::CCV_W_LANE_MASK,                                 // lanes, 32
+  localparam int EW = $clog2(NE),
+  localparam int SB = (NS > 1) ? $clog2(NS) : 1,
+  localparam int LB = 7,                                       // a lane's map: address [6:0]
+  localparam int XW = SB + LB,                                 // a lane's select
+  // The echo (miu_mq's HI view, the payload's top bits, first field most
+  // significant): rob_tag, done_row, rs_idx, phys_dst, dst_pos, phys_pred,
+  // issue_mask.
+  localparam int TW = ccv_prov_pkg::CCV_P_W_ROB_TAG,
+  localparam int DW = 2,
+  localparam int IW = ccv_prov_pkg::CCV_P_W_RS_IDX,
+  localparam int GW = ccv_prov_pkg::CCV_P_W_PHYS_REG,
+  localparam int OW = ccv_params_pkg::CCV_W_PHYS_POS,
+  localparam int PW = ccv_prov_pkg::CCV_P_W_PHYS_PRED,
+  localparam int HW = TW + DW + IW + GW + OW + PW + NL,                                // 63
+  // The A1 view (miu_mq's, the payload's low bits): chwidth then pipes,
+  // just below mem_op, whose LSB is MOP (miu_mq's).
+  localparam int CW = ccv_params_pkg::CCV_W_CHWIDTH,
+  localparam int MOP = CW + ccv_params_pkg::CCV_MIU_PIPES + ccv_params_pkg::CCV_W_DISP + 1 +
+                       ccv_params_pkg::CCV_L_W_SPACE + ccv_params_pkg::CCV_L_W_ORDERING +
+                       1 + 4 + 1 + 2 + 1,                                              // 51
+  localparam int AW = MOP + ccv_prelim_pkg::CCV_L_W_MEM_OP + ccv_prov_pkg::CCV_P_W_CTA_SLOT +
+                      ccv_params_pkg::CCV_W_WARP_ID                                    // 63
+) (
+  input  logic               miu_core_clk,
+  input  logic               rst_n,
+  // dcu_miu_rsp_s<k>_valid, the no-flop end (11): a response lands at R1.
+  input  logic [NS-1:0]      v_cm11h,
+  // miu_hitq's R1 flops: lookup slot k's first pass, its entry and address slot.
+  input  logic [NS-1:0]      hv_cm12h,
+  input  logic [NS*EW-1:0]   he_cm12h,
+  input  logic [NS*SB-1:0]   hs_cm12h,
+  // miu_mq's flops: each entry's echo, A1 view and lane map.
+  input  logic [NE*HW-1:0]   hi_cm02h,
+  input  logic [NE*AW-1:0]   a1_cm02h,
+  input  logic [NE*NL*LB-1:0] lm_cm07h,
+  // R1's flops, per address (data) slot a.
+  output logic [NS-1:0]      dv_cm13h,      // data and completion valid
+  output logic [NS*NL-1:0]   am_cm13h,      // active_mask (and the completion's lane_mask)
+  output logic [NS*GW-1:0]   pd_cm13h,      // phys_dst
+  output logic [NS*OW-1:0]   pp_cm13h,      // dst_pos
+  output logic [NS*CW-1:0]   dw_cm13h,      // dst_width
+  output logic [NS*PW-1:0]   pr_cm13h,      // phys_pred
+  output logic [NS*TW-1:0]   rt_cm13h,      // rob_tag
+  output logic [NS*DW-1:0]   dr_cm13h,      // done_row
+  output logic [NS*IW-1:0]   ri_cm13h,      // rs_idx
+  output logic [NS*EW-1:0]   me_cm13h,      // the MQ entry (its free)
+  output logic [NS*NL*XW-1:0] xs_cm13h      // per lane: {rsp slot, address [6:0]}
+);
+
+  if (NS != 4 || NL != 32) begin : g_chk
+    $error("miu_rsp: built for 4 pipes of 32 lanes (footprints 1, 2, 4)");
+  end
+
+  // rst_n flopped before any use (RST-1), inverted after the flop.
+  logic rst_cr01h_n;
+  always_ff @(posedge miu_core_clk) begin
+    rst_cr01h_n <= rst_n;
+  end
+  wire rst_r01h = !rst_cr01h_n;
+
+  // ---- 12: the rsp valids, this module's own lead (CG-5) -----------------
+  logic [NS-1:0] rq_q_cm12h;
+  always_ff @(posedge miu_core_clk) begin
+    if (rst_r01h) rq_q_cm12h <= '0;
+    else          rq_q_cm12h <= v_cm11h;
+  end
+
+  // ---- 12: per address slot, its lookups, entry and the MQ read ----------
+  // m[a][k]: lookup slot k holds a first pass of address slot a's memop.
+  // A memop on slot a owns only slots at or above a in its aligned block.
+  localparam logic [NS*NS-1:0] OWN = {4'b1000, 4'b1100, 4'b0010, 4'b1111};   // slot a's at [a*NS +: NS]
+  logic [NS-1:0] m_cm12h [NS];
+  always_comb
+    for (int a = 0; a < NS; a++)
+      for (int k = 0; k < NS; k++)
+        m_cm12h[a][k] = OWN[a*NS + k] && hv_cm12h[k] && hs_cm12h[k*SB +: SB] == SB'(a);
+
+  // The entry, one-hot: each lookup slot's entry decoded from its flops,
+  // ORed over address slot a's lookups (they name one entry).
+  logic [NE-1:0] eh_cm12h [NS];
+  always_comb
+    for (int a = 0; a < NS; a++) begin
+      eh_cm12h[a] = '0;
+      for (int k = 0; k < NS; k++)
+        for (int e = 0; e < NE; e++)
+          if (m_cm12h[a][k] && he_cm12h[k*EW +: EW] == EW'(e)) eh_cm12h[a][e] = 1'b1;
+    end
+
+  // The reads, an AND-OR over the entries.
+  logic [HW-1:0]    hr_cm12h [NS];
+  logic [CW+NS-1:0] fr_cm12h [NS];     // {chwidth, pipes}
+  logic [NL*LB-1:0] lr_cm12h [NS];
+  logic [EW-1:0]    er_cm12h [NS];
+  always_comb
+    for (int a = 0; a < NS; a++) begin
+      hr_cm12h[a] = '0;
+      fr_cm12h[a] = '0;
+      lr_cm12h[a] = '0;
+      er_cm12h[a] = '0;
+      for (int e = 0; e < NE; e++) begin
+        hr_cm12h[a] = hr_cm12h[a] | ({HW{eh_cm12h[a][e]}} & hi_cm02h[e*HW +: HW]);
+        fr_cm12h[a] = fr_cm12h[a] | ({(CW+NS){eh_cm12h[a][e]}} & a1_cm02h[e*AW + MOP - CW - NS +: CW + NS]);
+        lr_cm12h[a] = lr_cm12h[a] | ({(NL*LB){eh_cm12h[a][e]}} & lm_cm07h[e*NL*LB +: NL*LB]);
+        er_cm12h[a] = er_cm12h[a] | ({EW{eh_cm12h[a][e]}} & EW'(e));
+      end
+    end
+
+  // ---- 12: the data valid and the lanes' line selects --------------------
+  // Footprint F from pipes (1, 2 or 4 bits set); group g of 32/F lanes on
+  // slot a + g. A group with an active lane needs its lookup and a response.
+  logic [NS-1:0]       dv_d_cm12h;
+  logic [NL*SB-1:0]    ls_cm12h [NS];
+  always_comb
+    for (int a = 0; a < NS; a++) begin
+      logic [NS-1:0] pp;
+      logic [NL-1:0] am;
+      logic f4, f2;
+      logic [NS-1:0] need;
+      pp = fr_cm12h[a][NS-1:0];
+      am = hr_cm12h[a][NL-1:0];
+      f4 = &pp;
+      f2 = !f4 && pp[a] && (a % 2 == 0) && pp[(a + 1) % NS];
+      need = '0;
+      if (f4) begin
+        for (int g = 0; g < 4; g++) need[g] = |am[g*8 +: 8];
+      end else if (f2) begin
+        need[a]           = |am[15:0];
+        need[(a + 1) % NS] = |am[31:16];
+      end else begin
+        need[a] = |am;
+      end
+      dv_d_cm12h[a] = (|m_cm12h[a]) && ((need & ~(m_cm12h[a] & rq_q_cm12h)) == '0);
+      for (int l = 0; l < NL; l++)
+        ls_cm12h[a][l*SB +: SB] = f4 ? SB'(l / 8) : f2 ? SB'(a + l / 16) : SB'(a);
+    end
+
+  // ---- 13: the flops ------------------------------------------------------
+  // The payload a slot, open when a response lands on a lookup slot its
+  // memop may own; the valid while it is set or was.
+  logic [NS-1:0] dv_q_cm13h;
+  wire dv_en_cm12h = (|rq_q_cm12h) || (|dv_q_cm13h) || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (dv_en_cm12h) begin
+      if (rst_r01h) dv_q_cm13h <= '0;
+      else          dv_q_cm13h <= dv_d_cm12h;
+    end
+  end
+  assign dv_cm13h = dv_q_cm13h;
+
+  for (genvar a = 0; a < NS; a = a + 1) begin : g_sl
+    wire py_en_cm12h = |(rq_q_cm12h & OWN[a*NS +: NS]);
+    logic [NL-1:0]    am_q_cm13h;
+    logic [GW-1:0]    pd_q_cm13h;
+    logic [OW-1:0]    pp_q_cm13h;
+    logic [CW-1:0]    dw_q_cm13h;
+    logic [PW-1:0]    pr_q_cm13h;
+    logic [TW-1:0]    rt_q_cm13h;
+    logic [DW-1:0]    dr_q_cm13h;
+    logic [IW-1:0]    ri_q_cm13h;
+    logic [EW-1:0]    me_q_cm13h;
+    logic [NL*XW-1:0] xs_q_cm13h;
+    always_ff @(posedge miu_core_clk) begin
+      if (py_en_cm12h) begin
+        {rt_q_cm13h, dr_q_cm13h, ri_q_cm13h, pd_q_cm13h, pp_q_cm13h, pr_q_cm13h, am_q_cm13h} <= hr_cm12h[a];
+        dw_q_cm13h <= fr_cm12h[a][CW+NS-1 -: CW];
+        me_q_cm13h <= er_cm12h[a];
+        for (int l = 0; l < NL; l++)
+          xs_q_cm13h[l*XW +: XW] <= {ls_cm12h[a][l*SB +: SB], lr_cm12h[a][l*LB +: LB]};
+      end
+    end
+    assign am_cm13h[a*NL +: NL]    = am_q_cm13h;
+    assign pd_cm13h[a*GW +: GW]    = pd_q_cm13h;
+    assign pp_cm13h[a*OW +: OW]    = pp_q_cm13h;
+    assign dw_cm13h[a*CW +: CW]    = dw_q_cm13h;
+    assign pr_cm13h[a*PW +: PW]    = pr_q_cm13h;
+    assign rt_cm13h[a*TW +: TW]    = rt_q_cm13h;
+    assign dr_cm13h[a*DW +: DW]    = dr_q_cm13h;
+    assign ri_cm13h[a*IW +: IW]    = ri_q_cm13h;
+    assign me_cm13h[a*EW +: EW]    = me_q_cm13h;
+    assign xs_cm13h[a*NL*XW +: NL*XW] = xs_q_cm13h;
+  end
+
+  // ---- Checks --------------------------------------------------------------
+  // A lookup slot names at most one address slot's memop, and a memop's
+  // lookups name one entry.
+  logic [NS-1:0] two_ent_cm12h;
+  always_comb
+    for (int a = 0; a < NS; a++) two_ent_cm12h[a] = $countones(eh_cm12h[a]) > 1;
+  `CCV_ASSERT(one_entry, two_ent_cm12h == '0)
+
+endmodule
+`undef CCV_CLK
+`undef CCV_RST

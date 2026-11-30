@@ -1,0 +1,331 @@
+//===-- rsp_tb.cpp - miu_rsp bench: R1, a first pass's hit and its data ---===//
+//
+// Drives miu_rsp as its neighbours do. An R1 event at cycle t puts memops
+// on address slots with disjoint footprints (1, 2 or 4 pipes, lead pipe =
+// address slot, aligned): each has a fresh MQ entry, whose echo, A1 view
+// (chwidth, pipes) and lane map are written at random; its groups (32/F
+// lanes each, group g on lookup slot a+g) launch a first pass when they
+// hold an active lane, unless A2 dropped it, and each launched pass gets a
+// response (its hit) or not (a miss). miu_hitq's R1 flops (hv, he, hs) and
+// the MQ views are driven at t, the rsp valids at t-1 (they land at 11 and
+// miu_rsp flops them). Stray responses (refills) land on slots no first
+// pass holds.
+// Checks, a cycle on, against a value model: each data slot's valid (every
+// group with an active lane has its pass and its response) and, under it,
+// the lead fields, rob_tag, done_row, rs_idx, the entry, dst_width and
+// every lane's {rsp slot, address [6:0]} select. The module's assertion
+// fails the run if it fires.
+// --cg <idle|medium|high> <vcd> runs one clock-gating scenario
+// (tools/check-cg.py): idle no event; medium an event on about a third of
+// the cycles; high one every cycle.
+// Controls, each of which must fail: partial models data valid on any of
+// the memop's passes hitting; nogroup models every lane on the lead slot.
+//===----------------------------------------------------------------------===//
+#include "Vmiu_rsp.h"
+#include "ccv_params.h"
+#include "verilated.h"
+#include "verilated_vcd_c.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr unsigned kNS = 4, kNL = 32, kNE = 40, kEW = 6, kSB = 2, kLB = 7, kXW = kSB + kLB;
+// The echo's fields, most significant first, and the A1 view's.
+constexpr unsigned kTW = ccv::prov::kWRobTag, kDW = 2, kIW = ccv::prov::kWRsIdx, kGW = ccv::prov::kWPhysReg,
+                   kOW = ccv::kWPhysPos, kPW = ccv::prov::kWPhysPred;
+constexpr unsigned kHW = kTW + kDW + kIW + kGW + kOW + kPW + kNL;
+constexpr unsigned kCW = ccv::kWChwidth;
+constexpr unsigned kMOP = kCW + ccv::kMiuPipes + ccv::kWDisp + 1 + ccv::kLWSpace + ccv::kLWOrdering + 1 + 4 + 1 + 2 + 1;
+constexpr unsigned kAW = kMOP + ccv::prelim::kWMemOp + ccv::prov::kWCtaSlot + ccv::kWWarpId;
+static_assert(kHW == 63 && kAW == 63, "the MQ views' widths (miu_mq)");
+
+enum class Ctl { none, partial, nogroup };
+
+int g_argc;
+char **g_argv;
+
+template <typename W> uint64_t getW(const W &w, unsigned lo, unsigned n) {
+  uint64_t v = 0;
+  for (unsigned i = 0; i < n; ++i) v |= uint64_t(w[(lo + i) / 32] >> ((lo + i) % 32) & 1u) << i;
+  return v;
+}
+template <typename W> void setW(W &w, unsigned lo, unsigned n, uint64_t v) {
+  for (unsigned i = 0; i < n; ++i) {
+    const unsigned b = lo + i;
+    w[b / 32] = (w[b / 32] & ~(1u << (b % 32))) | (uint32_t(v >> i & 1u) << (b % 32));
+  }
+}
+uint64_t getI(uint64_t w, unsigned lo, unsigned n) { return w >> lo & ((1ull << n) - 1); }
+
+struct Row {                    // an MQ entry as R1 reads it
+  uint64_t rt = 0, dr = 0, ri = 0, pd = 0, pp = 0, pr = 0;
+  uint32_t am = 0;
+  unsigned cw = 0, pipes = 0;
+  unsigned lm[kNL] = {};
+};
+
+struct Want {                   // a data slot's expected flops
+  bool dv = false;
+  Row r;
+  unsigned e = 0, ls[kNL] = {};
+};
+
+struct Bench {
+  std::unique_ptr<VerilatedContext> ctx;
+  std::unique_ptr<Vmiu_rsp> dut;
+  std::unique_ptr<VerilatedVcdC> vcd;
+  uint64_t t = 0, cyc = 0;
+  unsigned fails = 0, checked = 0;
+  Bench(const char *vcd_path) {
+    ctx = std::make_unique<VerilatedContext>();
+    ctx->commandArgs(g_argc, g_argv);
+    ctx->fatalOnError(false);
+    if (vcd_path) ctx->traceEverOn(true);
+    dut = std::make_unique<Vmiu_rsp>(ctx.get());
+    if (vcd_path) {
+      vcd = std::make_unique<VerilatedVcdC>();
+      dut->trace(vcd.get(), 99);
+      vcd->open(vcd_path);
+    }
+  }
+  ~Bench() {
+    if (vcd) vcd->close();
+    dut->final();
+  }
+  void eval() {
+    dut->eval();
+    if (vcd) vcd->dump(t);
+    t += 5;
+  }
+  void edge() {
+    dut->miu_core_clk = 0;
+    eval();
+    dut->miu_core_clk = 1;
+    eval();
+    ++cyc;
+  }
+  void writeRow(unsigned e, const Row &r) {
+    const unsigned b = e * kHW;
+    setW(dut->hi_cm02h, b, kNL, r.am);
+    setW(dut->hi_cm02h, b + kNL, kPW, r.pr);
+    setW(dut->hi_cm02h, b + kNL + kPW, kOW, r.pp);
+    setW(dut->hi_cm02h, b + kNL + kPW + kOW, kGW, r.pd);
+    setW(dut->hi_cm02h, b + kNL + kPW + kOW + kGW, kIW, r.ri);
+    setW(dut->hi_cm02h, b + kNL + kPW + kOW + kGW + kIW, kDW, r.dr);
+    setW(dut->hi_cm02h, b + kNL + kPW + kOW + kGW + kIW + kDW, kTW, r.rt);
+    setW(dut->a1_cm02h, e * kAW + kMOP - kCW - kNS, kNS, r.pipes);
+    setW(dut->a1_cm02h, e * kAW + kMOP - kCW, kCW, r.cw);
+    for (unsigned l = 0; l < kNL; ++l) setW(dut->lm_cm07h, (e * kNL + l) * kLB, kLB, r.lm[l]);
+  }
+};
+
+struct Gen {
+  std::mt19937_64 r;
+  explicit Gen(uint64_t seed) : r(seed) {}
+  unsigned below(unsigned n) { return unsigned(r() % n); }
+  uint64_t bits(unsigned n) { return r() & ((1ull << n) - 1); }
+};
+
+// The footprint partitions of the 4 slots: a list of (lead slot, F).
+const std::vector<std::vector<std::pair<unsigned, unsigned>>> kParts = {
+    {{0, 4}}, {{0, 2}, {2, 2}}, {{0, 2}, {2, 1}, {3, 1}}, {{0, 1}, {1, 1}, {2, 2}},
+    {{0, 1}, {1, 1}, {2, 1}, {3, 1}}};
+
+int run(const std::string &scenario, const char *vcd, Ctl ctl) {
+  Bench b(vcd);
+  Gen g(0x125);
+  b.dut->rst_n = 0;
+  for (unsigned i = 0; i < 4; ++i) b.edge();
+  b.dut->rst_n = 1;
+  b.edge();
+  const bool rnd = scenario.empty();
+  const unsigned n = rnd ? 40000 : scenario == "idle" ? 3000 : 4000;
+  unsigned cov_f[5] = {}, cov_miss = 0, cov_drop = 0, cov_empty = 0, cov_stray = 0;
+  Want want[kNS];
+  bool check = false;
+  // The next event's rsp valids, driven a cycle ahead.
+  bool ev_next = false;
+  unsigned v_next = 0;
+  // The event planned for the next cycle: its hitq outputs and rows.
+  unsigned hv_n = 0, he_n = 0, hs_n = 0;
+  std::vector<std::pair<unsigned, Row>> rows_n;
+  Want want_n[kNS];
+  auto plan = [&]() {
+    hv_n = he_n = hs_n = v_next = 0;
+    rows_n.clear();
+    for (unsigned a = 0; a < kNS; ++a) want_n[a] = Want();
+    const auto &part = kParts[g.below(unsigned(kParts.size()))];
+    bool used[kNE] = {};
+    for (const auto &pf : part) {
+      const unsigned a = pf.first, f = pf.second;
+      if (g.below(4) == 0) continue;   // no memop on this slot
+      unsigned e;
+      do e = g.below(kNE);
+      while (used[e]);
+      used[e] = true;
+      Row r;
+      r.rt = g.bits(kTW);
+      r.dr = g.bits(kDW);
+      r.ri = g.bits(kIW);
+      r.pd = g.bits(kGW);
+      r.pp = g.bits(kOW);
+      r.pr = g.bits(kPW);
+      r.cw = unsigned(g.bits(kCW));
+      r.pipes = ((1u << f) - 1u) << a;
+      // Active lanes: whole, a random mask, or one group emptied.
+      r.am = g.below(3) == 0 ? ~0u : uint32_t(g.bits(32));
+      const unsigned gl = kNL / f;
+      const uint32_t gm = gl == 32 ? ~0u : (1u << gl) - 1u;   // a group's lanes
+      if (f > 1 && g.below(4) == 0) {
+        r.am &= ~(gm << (gl * g.below(f)));
+        ++cov_empty;
+      }
+      if (!r.am) r.am = 1u << g.below(kNL);
+      for (unsigned l = 0; l < kNL; ++l) r.lm[l] = unsigned(g.bits(kLB));
+      rows_n.push_back({e, r});
+      bool ok = true;
+      bool any = false, anyhit = false;
+      for (unsigned gi = 0; gi < f; ++gi) {
+        const unsigned k = a + gi;
+        const bool act = (r.am >> (gi * gl) & gm) != 0;
+        if (!act) continue;
+        const bool drop = g.below(12) == 0;
+        cov_drop += drop;
+        if (!drop) {
+          hv_n |= 1u << k;
+          he_n |= e << (k * kEW);
+          hs_n |= a << (k * kSB);
+          any = true;
+        }
+        const bool hit = !drop && g.below(10) != 0;
+        cov_miss += !drop && !hit;
+        if (hit) {
+          v_next |= 1u << k;
+          anyhit = true;
+        }
+        if (!hit) ok = false;
+      }
+      Want &w = want_n[a];
+      w.dv = ctl == Ctl::partial ? anyhit : any && ok;
+      w.r = r;
+      w.e = e;
+      for (unsigned l = 0; l < kNL; ++l) w.ls[l] = ctl == Ctl::nogroup ? a : a + l / gl;
+      if (w.dv) ++cov_f[f];
+    }
+    // Stray responses: refills on slots with no first pass.
+    for (unsigned k = 0; k < kNS; ++k)
+      if (!(hv_n >> k & 1u) && g.below(6) == 0) {
+        v_next |= 1u << k;
+        ++cov_stray;
+      }
+  };
+  b.dut->v_cm11h = 0;
+  b.dut->hv_cm12h = 0;
+  for (unsigned i = 0; i < n; ++i) {
+    // The flops now hold last cycle's R1.
+    if (check) {
+      ++b.checked;
+      bool ok = true;
+      for (unsigned a = 0; a < kNS; ++a) {
+        const Want &w = want[a];
+        const bool dv = b.dut->dv_cm13h >> a & 1u;
+        if (dv != w.dv) {
+          ok = false;
+          if (b.fails < 20)
+            std::fprintf(stderr, "rsp: cycle %llu: slot %u data valid %u, want %u\n",
+                         (unsigned long long)b.cyc, a, dv, w.dv);
+          continue;
+        }
+        if (!dv) continue;
+        const uint32_t am = uint32_t(getW(b.dut->am_cm13h, a * kNL, kNL));
+        bool f = am != w.r.am || getI(b.dut->pd_cm13h, a * kGW, kGW) != w.r.pd ||
+                 getI(b.dut->pp_cm13h, a * kOW, kOW) != w.r.pp || getI(b.dut->dw_cm13h, a * kCW, kCW) != w.r.cw ||
+                 getI(b.dut->pr_cm13h, a * kPW, kPW) != w.r.pr || getI(b.dut->rt_cm13h, a * kTW, kTW) != w.r.rt ||
+                 getI(b.dut->dr_cm13h, a * kDW, kDW) != w.r.dr || getI(b.dut->ri_cm13h, a * kIW, kIW) != w.r.ri ||
+                 getI(b.dut->me_cm13h, a * kEW, kEW) != w.e;
+        for (unsigned l = 0; l < kNL; ++l) {
+          const uint64_t x = getW(b.dut->xs_cm13h, (a * kNL + l) * kXW, kXW);
+          if ((x & ((1u << kLB) - 1)) != w.r.lm[l] || (x >> kLB) != w.ls[l]) f = true;
+        }
+        if (f) {
+          ok = false;
+          if (b.fails < 20)
+            std::fprintf(stderr, "rsp: cycle %llu: slot %u payload or selects differ (entry %u)\n",
+                         (unsigned long long)b.cyc, a, w.e);
+        }
+      }
+      if (!ok) ++b.fails;
+    }
+    // This cycle's R1: drive the event planned last cycle.
+    const bool ev = ev_next;
+    if (ev) {
+      for (const auto &er : rows_n) b.writeRow(er.first, er.second);
+      b.dut->hv_cm12h = hv_n;
+      b.dut->he_cm12h = he_n;
+      b.dut->hs_cm12h = hs_n;
+      for (unsigned a = 0; a < kNS; ++a) want[a] = want_n[a];
+    } else {
+      b.dut->hv_cm12h = 0;
+      for (unsigned a = 0; a < kNS; ++a) want[a] = Want();
+    }
+    // The next event, its rsp valids now (they land at 11).
+    const unsigned dens = scenario == "idle" ? 0 : scenario == "medium" ? (i % 3 == 0 ? 10 : 0)
+                          : scenario == "high" ? 10 : (i / 300) % 2 ? 9 : 3;
+    ev_next = g.below(10) < dens;
+    if (ev_next) plan();
+    b.dut->v_cm11h = ev_next ? v_next : 0;
+    check = true;
+    b.edge();
+    if (Verilated::gotError() || b.ctx->gotFinish()) {
+      ++b.fails;
+      std::fprintf(stderr, "rsp: cycle %llu: an assertion fired\n", (unsigned long long)b.cyc);
+      break;
+    }
+  }
+  if (rnd && (!cov_f[1] || !cov_f[2] || !cov_f[4] || !cov_miss || !cov_drop || !cov_empty || !cov_stray)) {
+    std::fprintf(stderr, "rsp: coverage: data F=1 %u F=2 %u F=4 %u, misses %u, drops %u, empty groups %u, strays %u\n",
+                 cov_f[1], cov_f[2], cov_f[4], cov_miss, cov_drop, cov_empty, cov_stray);
+    ++b.fails;
+  }
+  const char *cn = ctl == Ctl::partial ? " control partial:" : ctl == Ctl::nogroup ? " control nogroup:" : ":";
+  std::printf("rsp%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", cn,
+              rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
+              b.fails ? "FAIL" : "PASS");
+  return b.fails ? 1 : 0;
+}
+
+}  // namespace
+
+int main(int argc, char **argv) {
+  g_argc = argc;
+  g_argv = argv;
+  std::string scenario;
+  const char *vcd = nullptr;
+  Ctl ctl = Ctl::none;
+  for (int i = 1; i + 1 < argc; ++i)
+    if (!std::strcmp(argv[i], "--control")) {
+      if (!std::strcmp(argv[i + 1], "partial")) ctl = Ctl::partial;
+      else if (!std::strcmp(argv[i + 1], "nogroup")) ctl = Ctl::nogroup;
+      else {
+        std::fprintf(stderr, "rsp: unknown control %s\n", argv[i + 1]);
+        return 2;
+      }
+    }
+  for (int i = 1; i + 2 < argc; ++i)
+    if (!std::strcmp(argv[i], "--cg")) {
+      scenario = argv[i + 1];
+      vcd = argv[i + 2];
+      if (scenario != "idle" && scenario != "medium" && scenario != "high") {
+        std::fprintf(stderr, "rsp: unknown scenario %s\n", scenario.c_str());
+        return 2;
+      }
+    }
+  return run(scenario, vcd, ctl);
+}
