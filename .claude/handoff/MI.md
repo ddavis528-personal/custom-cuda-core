@@ -75,6 +75,11 @@ Conventions 20; specs MIU 236, Common 9, DCU 152. Friday pings sent 11-27; all 1
   AR 419: time the 160-id free pick against 25 NGD (free-list FIFO is flat); over -> split by bank (20/bank).
 
 ## Open work, most urgent first
+0. MA-49 (MA rev 291; task #26): Daniel wants PF-55 fully priced at 8 B/cycle, TB latency 1000.
+   Once OA/OI name the OOE window, run the MIU model at records 64 and 80 (CCV_MIU_RECORDS, option 1)
+   with the memop credits that needs (CCV_MIU_MEMOPS_INFLIGHT; RS/ROB/rename are params, rebuilt
+   per point as in perf-register's PF-55 table): B/cycle (tools/read-class.py) on stream/w16/w32
+   (scratchpad/kern) and S1 cycles. Waiting on the window; don't start before it is named.
 A. miu_rec three stages (MA revs 271-272), mi-pathA in /home/user/mi-pa, head 77b72522 (on
    gate-scratch/MI, ungated). Built and measured: NGD 24.3 flop-flop (nx 24.3, eqn 24.1, dn 24.1);
    CG 316 outside vs 318 allowed (298 ungated + two idle-failing nx/hn groups of 9): 2 flops of
