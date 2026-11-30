@@ -294,6 +294,13 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 B=build
 SKEL="$B/skel/ccv-skel"
+# The RAU stub's defaults moved with DA rev 139 (AR 457, AR 467): occmo3
+# demotion, migrations overlapping up to CCV_TIER1_WARPS. The lines below
+# were written against the old ones, so they run pinned to them: no
+# demotion unless a line asks, MLC demotion on every trigger, one demotion
+# at a time, and a line's CCV_RAU_CONCURRENT=1 uncapped. The DA rev 139
+# block unsets the pins and runs the defaults themselves.
+export CCV_RAU_DEMOTE=off CCV_RAU_RULE=evict CCV_RAU_CONCURRENT=0 CCV_RAU_MIG_MAX=64
 K=build/oracle/vadd/oracle.jsonl
 fail=0
 say() { printf '  %-46s %s\n' "$1" "$2"; }
@@ -2493,7 +2500,8 @@ fi
 # AR 457, DA rev 139: RAU's migrations overlap by default, up to
 # CCV_RAU_MIG_MAX in flight (CCV_TIER1_WARPS), demotions and the restore
 # counted alike, and MLC demotion follows the occmo3 rule. vadd6 at latency
-# 1000 (6 warps, 4 slots) demotes by occupancy with migrations overlapping
+# 1000 (6 warps, 4 slots), at the stub's defaults (the pins above unset),
+# demotes by occupancy with migrations overlapping
 # (occmo3_by_occupancy, rau_mig_overlap); at CCV_RAU_MIG_MAX=1 RAU declines
 # past the cap (rau_mig_cap); stream (4 warps, never more than the slots)
 # declines every trigger until a warp's memops_out reaches
@@ -2501,10 +2509,10 @@ fi
 # rau-mig-over-cap at CCV_RAU_MIG_MAX=1: RAU starts past the cap, and the
 # in-flight check refuses it.
 ocm="$B/kernel_vadd6_occmo3.log"; ocm1="$B/kernel_vadd6_migmax1.log"; ocmc="$B/kernel_vadd6_migmax1_brk.log"; ocs="$B/kernel_stream_occmo3.log"
-CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm" 2>&1
-CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm1" 2>&1
-CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 --break rau-mig-over-cap >"$ocmc" 2>&1
-CCV_TB_LATENCY=1000 CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ocs" 2>&1
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm" 2>&1
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm1" 2>&1
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 --break rau-mig-over-cap >"$ocmc" 2>&1
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ocs" 2>&1
 w=$(ok "$ocm" occmo3_by_occupancy="$(cover "$ocm" occmo3_by_occupancy)" rau_mig_overlap="$(cover "$ocm" rau_mig_overlap)")
 w1=$(ok "$ocm1" rau_mig_cap="$(cover "$ocm1" rau_mig_cap)"); [ -n "$w1" ] && w="$w migmax1:$w1"
 ws=$(ok "$ocs" occmo3_declined="$(cover "$ocs" occmo3_declined)"); [ -n "$ws" ] && w="$w stream:$ws"
