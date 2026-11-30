@@ -287,6 +287,18 @@ for c in adv-late late-lead no-adv-bypass no-double no-double-adv keep-stale no-
     say "  control $c (decrx)" "caught"
   fi
 done
+# row-early: an arrival read a cycle before its warp's allocation writes the
+# row (OA 509 (3c), u_keep's tables): keep_row_settled (sv, sw) and
+# keep_ep_settled (se, sn, s2, wq, wep; OA 515 (1)) must each fire, by name.
+# Past the first failure (a sim stops at its first), so each is seen.
+re_out=$(DECRX_CONTROL=row-early "$dir/decrx_tb" 3 +verilator+error+limit+1000000 2>&1)
+for a in keep_row_settled keep_ep_settled; do
+  if grep -q "CCV $a failed" <<<"$re_out"; then
+    say "  control row-early (decrx, $a assertion)" "caught"
+  else
+    say "  control row-early (decrx, $a assertion)" "MISSED"; fail=1
+  fi
+done
 
 # ooe_slot (OA 435 (1)): the tier-1 slots' residency, demotion and kill,
 # driven from the model's control-step log (Core::slotLog) every cycle. Its
@@ -350,7 +362,7 @@ done
 dir=build/ooe-rtl/go
 mkdir -p "$dir"
 if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
-      --trace -GS="$slots" -GR="$width" --top-module ooe_go \
+      --trace -DCCV_CHECK_GO -GS="$slots" -GR="$width" --top-module ooe_go \
       --Mdir "$dir" -o go_tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
       -CFLAGS "-std=c++17 -O2 -I$PWD/test/ooe -DGO_S=$slots -DGO_R=$width -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
       "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_go.sv" "$PWD/test/ooe/go_tb.cpp" \
@@ -763,9 +775,9 @@ done
 # sectioned rows (NS 4, slice 6: the narrow allocator), its random cores
 # held to the decided form (its directed cores, timed for whole rows, are
 # the first build's).
-for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv" \
+for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late" \
            "rename_ceil RENAME_FLOORS=4,8 0 -" \
-           "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take" \
+           "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take,no-room-take,pool-en-short:8" \
            "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows"; do
   set -- $cfg
   name=$1 env=$2 nseeds=$3 ctls=$4
@@ -778,7 +790,7 @@ for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-
   dir=build/ooe-rtl/$name
   mkdir -p "$dir"
   if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
-        --trace -DCCV_CHECK_RENAME -DCCV_CHECK_RAT ${rename_g//,/ } --top-module ooe_rename_tb --Mdir "$dir" -o rename_tb \
+        --trace -DCCV_CHECK_RENAME -DCCV_CHECK_RAT -DCCV_CHECK_GO ${rename_g//,/ } --top-module ooe_rename_tb --Mdir "$dir" -o rename_tb \
         -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
         -CFLAGS "-std=c++17 -O2 ${rename_d//,/ } -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe -I$PWD/test/ooe" \
         "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_rat.sv" "$PWD/rtl/ooe/ooe_go.sv" "$PWD/rtl/common/ccv_common_csa.sv" "$PWD/rtl/ooe/ooe_freelist.sv" \
@@ -793,13 +805,29 @@ for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-
     say "$name == model, live" "FAIL"; echo "$out" | tail -8; fail=1
   fi
   [ "$ctls" = - ] && continue
-  for c in ${ctls//,/ }; do
-    if RENAME_CONTROL=$c "$dir/rename_tb" 3 >/dev/null 2>&1; then
+  # A control runs 3 seeds unless it names its own (<control>:<seeds>):
+  # pool-en-short's stale fits need a free the other change terms miss,
+  # first met at seed 5 (11 such cycles in 25 seeds).
+  for cs in ${ctls//,/ }; do
+    c=${cs%%:*} cn=3; [ "$c" != "$cs" ] && cn=${cs#*:}
+    if RENAME_CONTROL=$c "$dir/rename_tb" "$cn" >/dev/null 2>&1; then
       say "  control $c ($name)" "MISSED"; fail=1
     else
       say "  control $c ($name)" "caught"
     fi
   done
+  # pn-late must fire pn_bound itself (OA 514/515: the assertion the
+  # pn_gname/pn_pname read-backs cite), not only a check downstream of it.
+  case ",$ctls," in *,pn-late,*)
+    # Captured whole: grep -q quits at the first match, and the bench's
+    # SIGPIPE would fail the pipeline under pipefail.
+    pn_out=$(RENAME_CONTROL=pn-late "$dir/rename_tb" 3 +verilator+error+limit+1000000 2>&1)
+    if grep -q "CCV pn_bound failed" <<<"$pn_out"; then
+      say "  control pn-late ($name, pn_bound assertion)" "caught"
+    else
+      say "  control pn-late ($name, pn_bound assertion)" "MISSED"; fail=1
+    fi;;
+  esac
 done
 
 # ooe_select, with its two ooe_picks, driven from the model's sectioned
@@ -846,7 +874,7 @@ mkdir -p "$dir"
 cdly=$(echo "$wake_d" | tr ',' '\n' | sed -n 's/-DWAKE_CMPL_DLY=//p')
 lmiss=$(echo "$wake_d" | tr ',' '\n' | sed -n 's/-DWAKE_LAT_MISS=//p')
 if ! verilator --cc --exe --build -j 0 -O2 --assert --public-flat-rw --trace -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
-      -Wno-PINCONNECTEMPTY ${wake_g//,/ } -GNR="$n_rcu" -GA="$width" -GS="$slots" -GFB="$pick_fb" \
+      -Wno-PINCONNECTEMPTY -DCCV_CHECK_SCHED ${wake_g//,/ } -GNR="$n_rcu" -GA="$width" -GS="$slots" -GFB="$pick_fb" \
       --top-module ooe_trio --Mdir "$dir" -o trio_tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
       -CFLAGS "-std=c++17 -O2 -I$PWD/test/ooe -DTR_N=$n -DTR_NR=$n_rcu -DTR_A=$width -DTR_S=$slots -DTR_NC=$nc -DTR_CMPL_DLY=$cdly -DTR_LAT_MISS=$lmiss -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
       "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ooe/ooe_confirm.sv" "$PWD/rtl/ooe/ooe_rs.sv" "$PWD/rtl/ooe/ooe_rsread.sv" "$PWD/rtl/ooe/ooe_wake.sv" \
@@ -877,5 +905,21 @@ if grep -q 'CCV idle_r failed' <<<"$nf_out"; then
   say "  control no-force (trio, idle_r assertion)" "caught"
 else
   say "  control no-force (trio, idle_r assertion)" "MISSED"; fail=1
+fi
+# regrant: select's mask of last cycle's grants removed (OA 509, u_select's
+# grant loop); ooe_sched's no_regrant assertion must fire, by name.
+rg_out=$(TRIO_CONTROL=regrant "$dir/trio_tb" 3 2>&1)
+if grep -q 'CCV no_regrant failed' <<<"$rg_out"; then
+  say "  control regrant (trio, no_regrant assertion)" "caught"
+else
+  say "  control regrant (trio, no_regrant assertion)" "MISSED"; fail=1
+fi
+# no-hold: select's ret hold removed (OA 510, u_select's hold loop);
+# ooe_sched's ret_holds assertion must fire, by name.
+nh_out=$(TRIO_CONTROL=no-hold "$dir/trio_tb" 6 2>&1)
+if grep -q 'CCV ret_holds failed' <<<"$nh_out"; then
+  say "  control no-hold (trio, ret_holds assertion)" "caught"
+else
+  say "  control no-hold (trio, ret_holds assertion)" "MISSED"; fail=1
 fi
 exit $fail
