@@ -1255,8 +1255,13 @@ private:
     uint64_t due = 0;                ///< a global load's L1-contract cycle
     uint64_t serial = 0;             ///< names it to the DCU responses
     uint64_t promised = 0;           ///< a hinted completion's launch cycle, or 0 (OA-23)
-    uint64_t sent_at = 0;            ///< the cycle its last line went to DCU (DA rev 137)
-    bool freed = false;              ///< its entry and credit freed at its last send (MA-50)
+    uint64_t sent_at = 0;            ///< its last pass's launch: its last line's send to DCU
+    uint64_t started_at = 0;         ///< the cycle it was launched into jobs_
+    /// It holds a return record (MA-54, MI-84): a load off the hit path
+    /// before its lookups, as the MIU model's rec (ineligible, a window
+    /// miss, or a first pass lost: a line not sent in its start cycle).
+    bool rec = false;
+    bool freed = false;              ///< its entry and credit freed early (MA-50, MA-54)
     bool frame = false;              ///< its lanes span windows: O-30 frames (AR-23)
     /// MA-4's eligibility lost from the address alone (lane group, page,
     /// bank): never an L1 hit, and MIU says so early with a no-hit (AR 356).
@@ -1547,9 +1552,9 @@ private:
   void work() override {
     const Ch &c = ch();
     // A memop's credit stands for its queue entry (MA-5, AR rev 345): a
-    // miss's goes back once every line is sent to DCU (DA rev 137, PF-55
-    // option B; MA-50, TI-652: freeMissEntries), a hit's or a store's when
-    // its last completion leaves, a discard's as it is taken. OOE's select
+    // miss's goes back once every line is sent to DCU and its last pass is
+    // past A2 (DA rev 137, PF-55 option B; MA-50, MA-54: freeMissEntries),
+    // a hit's or a store's when its last completion leaves, a discard's as it is taken. OOE's select
     // waits for a credit (OI, efe09c78). The control --break
     // memop-credit-on-take returns it on take, as before MA-5: then more
     // memops hold a slot's queue entries than it has credits.
@@ -2082,9 +2087,9 @@ private:
   // OOE's equality must refuse both.
   /// A completion to OOE, on the memop's arrival slot. Every memop gets
   /// exactly one (ccv_miu_ooe), so it frees the memop's queue entry, and so
-  /// its credit (MA-5), unless a miss's freed at its last line's send
-  /// (freeMissEntries; DA rev 137). An atomic's more = 1 is not a second completion of
-  /// this memop: OOE re-issues the steps as new memops (AR-21).
+  /// its credit (MA-5), unless a miss's freed once its last pass was past
+  /// A2 (freeMissEntries; DA rev 137, MA-54). An atomic's more = 1 is not
+  /// a second completion of this memop: OOE re-issues the steps as new memops (AR-21).
   /// Whether this hit takes the syndrome's path: its line came with a
   /// non-zero syndrome, so its completion is withheld (AR 401).
   bool eccInject(const Timed &t) const { return t.ecc; }
@@ -2126,8 +2131,8 @@ private:
       if (a3 && k_.brk == "a3-credit-return") release(c.ooe_miu, slot);
       slot = a1;   // the entry, and the credit, are A1's
     }
-    // A miss whose entry freed at its last line's send (freeMissEntries):
-    // its completion frees nothing more.
+    // A miss whose entry freed past its last pass's A2 (freeMissEntries,
+    // MA-54): its completion frees nothing more.
     if (freed_.erase(tid)) return;
     if (!entries_[slot]) {
       k_.fail("miu: a last completion on slot %u, which holds no memop entry", slot);
@@ -2149,18 +2154,33 @@ private:
     return !j.store && !j.atom && !j.spm && !j.lines.empty() && !atom_.count(robOf(j.tag)) &&
            !kept_.count(robOf(j.tag));
   }
-  /// DA rev 137 (PF-55 option B; MA-50, TI-650..654): a memop's queue entry,
-  /// and so its ccv_ooe_miu_memop credit, frees as soon as every one of its
-  /// lines has been sent to DCU, each line still unanswered then held in one
-  /// of MIU's return records (CCV_MIU_MEMOPS_INFLIGHT; here, its job). Not
-  /// before the L1 contract's cycle has passed, so a hit (nothing left
-  /// outstanding) still frees at its completion: a one-line miss frees at
-  /// its contract cycle + 1. Its completion then frees nothing (freed_).
+  /// DA rev 137 (PF-55 option B; MA-50, TI-650..654), amended by MA-54
+  /// (MA rev 313; MA rev 312, MA-53 (1); cycles from MI-84): a missed
+  /// load's queue entry, and so its ccv_ooe_miu_memop credit, frees once
+  /// every line is sent to DCU and its last pass is past A2, at that pass's
+  /// launch + 2 (kPastA2), each line still unanswered then held in MIU's
+  /// return records (CCV_MIU_MEMOPS_INFLIGHT) and miu_ids. Here a pass is a
+  /// line's lookup and its launch that line's send on ccv_miu_dcu, so the
+  /// last pass's launch is sent_at.
+  ///  (b) A load holding a record (rec: off the hit path before its
+  ///      lookups) frees at sent_at + 2, its contract cycle or not.
+  ///  (a) One that takes no record (a contracted load whose lookup missed)
+  ///      frees once its L1-contract cycle has passed with lines still
+  ///      owed, at due + 1 (MI-84: I + 13), and never before sent_at + 2.
+  /// A hit (nothing left outstanding) still frees at its completion, and
+  /// so do stores, atomics and .shared; discards on take. Its completion
+  /// then frees nothing (freed_). memop-credit-early returns the credit at
+  /// the first pass's launch, the entry still held to its cycle (advance).
+  static constexpr uint64_t kPastA2 = 2;
+  uint64_t freeAt(const Job &j) const {
+    const uint64_t a2 = j.sent_at + kPastA2;
+    return j.rec || !j.global ? a2 : std::max(a2, j.due + 1);
+  }
   void freeMissEntries() {
     for (Job &j : jobs_) {
       if (j.freed || !earlyFree(j) || j.next != j.lines.size() || j.back == j.lines.size())
         continue;
-      const uint64_t at = std::max(j.sent_at, j.global ? j.due : uint64_t(0)) + 1;
+      const uint64_t at = freeAt(j);
       if (now_ < at) continue;
       const unsigned s = j.memop_slot;
       if (!entries_[s]) {
@@ -2171,6 +2191,7 @@ private:
       freed_.insert(j.tid);
       --entries_[s];
       k_.hit("memop_entry_at_send");
+      if (j.rec) k_.hit("memop_entry_at_record");
       if (cred_early_.erase(j.tid)) continue;   // memop-credit-early: given back already
       release(ch().ooe_miu, s);
     }
@@ -2845,6 +2866,10 @@ private:
 
   void launch(Job j) {
     j.serial = ++serial_;
+    j.started_at = now_;
+    // A record from the start (MA-54): a global load already off the hit
+    // path, MA-4's eligibility lost or its window line missing.
+    j.rec = j.global && !j.store && !j.atom && (j.inelig || !j.hit);
     jobs_.push_back(std::move(j));
   }
 
@@ -3022,11 +3047,17 @@ private:
       send(c.miu_dcu, s, r, tid);
       outstanding_[id] = {job_.serial, lr.line};
       if (job_.next == job_.lines.size()) job_.sent_at = now_;
-      // memop-credit-early: an entry-holding load's credit goes back as its
-      // first line is sent, before its last line is (or, with one line, at
-      // that line's send, a cycle or more before freeMissEntries), while the
-      // entry stays held to its right cycle: OOE then sends more memops on
-      // the slot than MIU has entries for.
+      // A first pass lost (MA-54, as the MIU model's loseFirstPass): a line
+      // of a global load not sent in the cycle it started takes a record.
+      if (job_.global && now_ != job_.started_at) job_.rec = true;
+      // memop-credit-early: an entry-holding load's credit goes back at its
+      // first pass's launch (its first line's send), at least kPastA2 cycles
+      // before freeAt, while the entry stays held to its right cycle: OOE
+      // then sends more memops on the slot than MIU has entries for. A
+      // credit a cycle before freeAt reaches OOE too late for any memop it
+      // pays for to land while the entry is still held (vadd4 stays at 10),
+      // so this check cannot see it; the first launch is the earliest point
+      // MA-54's rule could be misread to (the free at the send, MA-50).
       if (k_.brk == "memop-credit-early" && job_.next == 1 && earlyFree(job_) &&
           !job_.freed && cred_early_.insert(job_.tid).second)
         release(c.ooe_miu, job_.memop_slot);

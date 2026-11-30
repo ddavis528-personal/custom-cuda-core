@@ -337,6 +337,9 @@ struct Kernel {
       // Misses whose entry and credit freed once every line was sent to DCU,
       // ahead of their completion (DA rev 137, PF-55 option B; MA-50).
       "memop_entry_at_send",
+      // Of those, loads holding a return record, freed at their last
+      // pass's launch + 2 (MA-54, MI-84).
+      "memop_entry_at_record",
       // AR 436 (MA-40, TI-619), under the declared credit exemptions: A3s
       // that arrived credit-free into their A1's kept entry, and A1
       // completions whose entry and credit were kept for their A3.

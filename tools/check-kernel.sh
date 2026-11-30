@@ -1250,16 +1250,19 @@ if grep -q '^CHECK miu: 11 memops hold queue entries on slot 0, over its 10 cred
 else
   bad "--break memop-credit-on-take" "credits returned on take went unnoticed: $(grep '^KERNEL' "$B/kernel_memop-credit-on-take.log")"
 fi
-# DA rev 137 (PF-55 option B; MA-50, TI-652): a miss's entry and credit
-# free once every line is sent to DCU (memop_entry_at_send, above), no
-# sooner. --break memop-credit-early gives the credit back as its first line
-# is sent (a one-line load's at that send, a cycle or more early), the entry
-# still held to its cycle: vadd4's slot 0 then holds more than its 10.
+# DA rev 137 (PF-55 option B; MA-50, TI-652), amended by MA-54 (MA rev 313,
+# MI-84): a miss's entry and credit free once every line is sent to DCU and
+# its last pass is past A2 (memop_entry_at_send, above): a record's at its
+# last launch + 2, a non-record miss's at its contract cycle + 1, no sooner.
+# --break memop-credit-early gives the credit back at its first pass's
+# launch (its first line's send, at least two cycles early), the entry
+# still held to its cycle: vadd4's slot 0 then holds more than its 10. A
+# credit only a cycle early leaves vadd4 at 10: this check cannot see it.
 "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl --break memop-credit-early >"$B/kernel_memop-credit-early.log" 2>&1
 if grep -q '^CHECK miu: 11 memops hold queue entries on slot 0, over its 10 credits (MA-5)' "$B/kernel_memop-credit-early.log"; then
   say "--break memop-credit-early: over 10 entries" "PASS (vadd4, peak $(field "$B/kernel_memop-credit-early.log" memop_entries_peak))"
 else
-  bad "--break memop-credit-early" "a credit returned before the last line's send went unnoticed: $(grep '^KERNEL' "$B/kernel_memop-credit-early.log")"
+  bad "--break memop-credit-early" "a credit returned before its last pass was past A2 went unnoticed: $(grep '^KERNEL' "$B/kernel_memop-credit-early.log")"
 fi
 # And OOE's side: inject_no_memop_credit grants a memop on a pipe whose slot
 # holds no credit; the send is refused (vadd4, slot 0).
