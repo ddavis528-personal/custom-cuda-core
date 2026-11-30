@@ -908,6 +908,9 @@ struct Config {
   bool inject_park_layout_lost = false;
   /// TI-34's control: the memops, barriers and faults carry CTA slot 0.
   bool inject_cta_slot_zero = false;
+  /// OA 588's control discard-head: a to-retirement discard names the entry
+  /// before the head (the old head-1), not the youngest, as its branch.
+  bool inject_discard_head = false;
   /// RI-12's control: a released slot keeps its warp's queued uops, which
   /// the warp's next slot then takes against a count that never held them.
   bool inject_keep_released_uops = false;

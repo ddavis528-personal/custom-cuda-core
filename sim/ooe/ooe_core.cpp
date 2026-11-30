@@ -2879,10 +2879,19 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
     d.warp = s.warp;
     d.cta_slot = cfg_.inject_cta_slot_zero ? 0 : s.cta_slot;
     d.mem_op = 0xF;
-    const unsigned branch = to_retirement ? (s.head + cfg_.rob_depth - 1) % cfg_.rob_depth
-                                          : unsigned(keep_idx);
-    d.rob_tag = tagOf(slot, branch);
+    // OA 588 (re:MI-95 (A)): a to-retirement discard's rob_tag index is
+    // disp, the youngest entry, so branch == tail exactly for a demotion or
+    // a kill (the whole ROB) and never for a mispredict, whose range is
+    // never empty. head - 1 breaks the contract once the ROB is not a power
+    // of two deep (MIU reads the index modulo 2^W).
     d.disp = (s.head + s.count - 1) % cfg_.rob_depth;   // youngest allocated
+    const unsigned branch = !to_retirement ? unsigned(keep_idx)
+                            : cfg_.inject_discard_head ? (s.head + cfg_.rob_depth - 1) % cfg_.rob_depth
+                                                       : d.disp;
+    if (!cfg_.inject_discard_head && to_retirement != (branch == d.disp))
+      err("OA 588: warp %u's %s discard names branch %u, youngest %u", s.warp,
+          to_retirement ? "to-retirement" : "mispredict", branch, d.disp);
+    d.rob_tag = tagOf(slot, branch);
     discards_.push_back(d);
     roblog_.discard.push_back({slot, branch, d.disp});
     count("bulk_discard");
