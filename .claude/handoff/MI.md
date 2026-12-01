@@ -45,10 +45,23 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 338, OA 588, AR 458, TI 684, DI 130, MI 122, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
-WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 281. Next MI row: MI-100.
+MA 343, OA 588, AR 458, TI 687, DI 135, MI 123, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 281. Next MI row: MI-101.
 
 ## Open work, most urgent first
+- MI-100 (rev 123) answered MA-59, MA re DI-96, WA-24 (13)-(21), TI-690. Model on mi-rec b55b050b +
+  f463731c (ungated): kill frees uncommitted memops (killFree), quiet = holdsFor(kmask_), bound 4113,
+  controls kill-hold-ack / kill-waits-stores / kill-keeps-memops / kill-answers-once /
+  write-after-drain-bit; drain count dcount_ per CTA slot with no-write-after-bit + idle-leak checks;
+  killAnswer each cycle under kmask_ (reads only). All 69 kernels ok plain and mlc; UE kills ok.
+  Owed from MI-100: CCV_MIU_HOLD_STORE knob; orphan trace (16); masked-warp arrival assertion +
+  kill-keeps-mask (17, needs reuse kernel); ready_nondemote (18); ue_second_orphan + orphan 2xTIMEOUT
+  assertion (19); stats ready_lat/orphan_peak/kill_ack (20); cold-TLB scattered-store kill run (21);
+  miu-impl.md section 7 list; lighter miu_rec CG harness at 80 (TI-690); drained_slots port once
+  TI's channel lands; DI-96 (1) waits on TI's ue-launch Kernel field. Throwaway /home/user/mi-ue
+  (DI 4799671a + our sim/miu) for DI-96 tests: never commit.
+- Presel at 80 (p80.sh, mi-p80): rec_presel_short 0 on S1 and stream x3 at lat 1000, cycles equal
+  on/off. Row MI-101 to MA with this + NGD at 80 (r80b-ngd.log, run in mi-r80) when it finishes.
 - mi-m55 (branch, worktree /home/user/mi-m55) at 08491bd1: MA-55 model rules (880fe723) + MI-96/97
   bounds (CCV_MIU_DISCARD_BOUND 17 local per MA rev 336, bin discard_addr_pending, kill quiesce 24,620 local; controls replay-late,
   kill-hold-drain via CCV_MIU_BREAK). Switch the
