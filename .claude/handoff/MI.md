@@ -45,7 +45,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 357, OA 588, AR 458, TI 687, DI 140, MI 127, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+MA 357, OA 588, AR 458, TI 690, DI 140, MI 127, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
 WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 296. Next MI row: MI-105.
 
 ## Open work, most urgent first
@@ -54,6 +54,7 @@ WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev
   fails (MIU sends no masked read after landing); proposed assertion + control read-after-kill.
   New: memops in flight on ooe_miu arrive after MIU's ack (predkill @FATAL_AT=490: kill 508,
   arrivals 508-510, MA-55 check fires); proposed (a) ack waits the link's kill flight. Await MA.
+  TI-694: TI adds derived CCV_LAT_MEMOP_KILL_FLIGHT + the read-after-kill row once MA agrees.
 - MI-103 (rev 126) to MA, DI: DI's ac4f9055 FATAL_AT (fills, after a ue) fires; 4,480 runs, late 0 in
   both arms; kill-answers-once needs kernel predkill (asked MA who writes it). List as open in
   miu-impl.md section 7. Sweep script: scratchpad d99b.txt.
