@@ -47,9 +47,6 @@ responses), MI (MI-100, MI-101), DI (DI-95), IS, CP (CP-89, CP-90) and TI
 
 Still open:
 
-- Daniel on IS-28 A to F, which stay provisional; controls cite their
-  letters as provisional. IS-28 (G) now reads "visible to the host" with no
-  writeback (AR 484 (3)), and IS writes it.
 - MI's owed items (section 7).
 - TI's WA-29 and WA-31 (section 7). WA-29 is `CCV_FET_MIG_WAIT_BOUND`,
   which joins once OI's fixed terms land. WA-31 adds the fault-identity
@@ -498,7 +495,7 @@ the stub at both.
 | The fault identity, the M0 count origin and "live" | Daniel: settled | WA-20 (7) to (9), DA 141, AR 485 | agreed as proposed: the fault-identity register, read as RAU's CSRs 0x08 and 0x0C; M0's count rule (section 5); forward progress for warps of admitted CTAs only | build them as section 5 says |
 | The fault-identity CSRs, 0x08 and 0x0C, in the block-window table | TI | WA-31, DA 141 | raised (WA rev 56); CRU's stub reads RAU's copy until Q-59's fabric exists | CSRs as core flops on `rst_n`; check them in the model |
 | The warm-reset memory contract | Daniel: settled | WA-24 (11), DA 141, AR 484 (6), AR 485 | MA's (c): `rst_n` keeps memory, by MLC's recall before it (MLC tab rev 6), and CRU's reset-prepare CSR and recall-done bit (CRU tab rev 18); DCU still comes up empty | nothing in RAU waits |
-| IS-28 A to F | Daniel | IS-28 | provisional; (G) now reads "visible to the host" with no writeback (AR 484 (3)), and IS writes it | cite the letters as provisional in controls |
+| IS-28's ISA text | Daniel: settled | IS-28, WA tab rev 58, IS rev 210 | ISA v1.9 §5.10 (compiler 8d23f02): O-88 `.shared` zero and barriers empty at a CTA's start; O-89 the 128 B-rounded allocation; O-90 the record's identity; O-91 host kill; O-92 lanes past the thread count; O-93 no `.shared` maximum; O-94 done and killed are scope-2 releases, visible to the host with no writeback | controls cite the O-n; the ISA text reaches the core at TI's next compiler pin |
 | WA's Phase 2: the partition, stage tables and port budgets | WA | — | — | the model |
 
 A barrier run may cross SYU's 16-entry groups (WA-21 (e)), so the first fit

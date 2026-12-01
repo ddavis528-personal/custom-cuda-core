@@ -52,7 +52,7 @@ this is only what is live.
 - Still owed to WA: OI's OOE _FIXED terms (OA 587's OOE kill and drain
   bounds); OI's fallback run at 50 and 2,048 (sets demotion_threshold's
   reset); TI's pin bump to 6536de5 (CP-88) and landing of TI-675/679/683/
-  684/686; PF-56 (free-slot order); IS-28 at DA.
+  684/686; PF-56 (free-slot order); IS-28 agreed 12-01; O-n from IS owed.
 - Drafts in the scratchpad, path-checked: rau-impl.md (WI), pca-impl.md
   (PI), this file, exports (RAU rev 122, PCA rev 79, arch rev 20) and
   land.sh. CP-88 waits on rau-impl.md naming the M0 kernels' owners. The WI
@@ -62,8 +62,8 @@ this is only what is live.
   raises it to TI when PI starts.
 
 ## Bookmarks (tab revs read, sweep of 2026-12-01)
-DA 141, AR 485, OA 593, IS 203, TI 693, OI 505, CP 164, RA 187, RI 113,
-MA 349, MI 123, DI 131, Conventions 23, WA 57. No WI or PI tab yet.
+DA 141, AR 485, OA 593, IS 209, TI 693, OI 505, CP 164, RA 187, RI 113,
+MA 349, MI 123, DI 131, Conventions 23, WA 58. No WI or PI tab yet.
 Sweep 12-01: TI-688 pin 6536de5 and TI-689 (MA-58/AR-478 doc, SPM stub RMW
 a cycle later) on gate-scratch/TI-pf55, in the DA rev 139 gate, not on
 main. OA 588: a demotion's rob_tag = the youngest entry (branch == tail).
@@ -79,7 +79,7 @@ MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
    DA 141 (via AR 485): WA-20 (7)-(9) agreed as proposed; warm reset keeps
    memory via MLC recall (MA's (c)); WA-31 (fault-identity CSR) to TI, rev 56,
    notice sent; folded: RAU tab rev 122, rau-impl.md 47.5 kB (fold/*.pre-da141).
-   Still open: IS-28 A-F at DA; OA on AR 481 (FET's wait,
+   Still open: IS-28 all six agreed by Daniel 12-01 (WA rev 58, IS rung); wait for IS's O-88+ numbers, then fold them and drop "provisional"; OA on AR 481 (FET's wait,
    (a)/(b)) and WA-26 (15) (agreed OA 589 (9), TI applies); MI-100 owed parts of WA-24
    (13)-(21); RI-85 answered WA-23 (13)-(20) (loop 8, not 7; WA-30: PCA kill-ack 28, RA 187 confirmed, TI applies). WA-9..18 closed (rev 45). Response to
    DI-95 (take lines invalid at rst_n, ue table full core-fatal) rev 46.
@@ -98,11 +98,12 @@ MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
    after the push. Key folds:
    PCA ue = machine check (IS); kill limit ~8.2k (MA-59 quiesce 4,113);
    PCA kill-ack 27; loop 7 COMB; idle-R window map send to done (OA 590);
-   WI/PI base = ce6eb9b3 (ti-rau1 landed, TI-697; merged at 001acdda); SRAMs = rtl/macro ccv_common_sram_*.
+   WI/PI base = ce6eb9b3 (ti-rau1 landed, TI-697; merged at 001acdda, pushed as bf85ebcb, SCOPED PASS); SRAMs = rtl/macro ccv_common_sram_*.
 3. Answers owed (above): fold each as it lands; set demotion_threshold's
    reset from OI's run; write the kill-limit derive once the bounds exist.
-4. Daily sweep trigger at minute 47 (create_trigger was refused by the
-   permission check; needs Daniel's approval).
+4. Daily sweep trigger created 12-01 on Daniel's approval:
+   trig_0148BRWsAU2FSh9ZW2Rfx3Ks, `CRON_TZ=America/Los_Angeles 47 2 * * *`,
+   fires into this session.
 5. Pushed: da80f1fe (first-pass handoffs) and 70485cf1 (round-2 answers;
    RAU tab rev 113, PCA tab rev 78 snapshots), both SCOPED PASS. CP told
    (WA rev 50). RI-85 fold: RAU tab rev 114, PCA tab rev 79 (fold/*.pre-ri85

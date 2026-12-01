@@ -15,7 +15,7 @@ WA-28) folded in. Text the tab marks "proposed, WA-n (k)" holds until the
 owner it names answers. RI answered WA-23 (13) to (20) in RI-85: the
 restore credit loop is 8 cycles, not RA 185's 7, and RA 187 confirmed it, so
 `CCV_PCA_KILL_ACK_BOUND` is 28 (WA-30, in ce6eb9b3).
-DA's IS-28 ruling still stands between IS's round-2 text and the ISA.
+IS-28 is settled: ISA v1.9 §5.10 holds it as O-88 to O-94 (compiler 8d23f02).
 "(WA-27 (n), on ti-rau1)" marks a change TI-692 applied on ti-rau1, which
 landed as ce6eb9b3 (TI-697), your base. The tab covers:
 
@@ -276,7 +276,7 @@ These follow [`rau-impl.md`](rau-impl.md) section 5 and `rcu-impl.md`.
 | A gated SV-hosted run of the wake lead (`u_pca_rcu_mig_wake`, with `-DCCV_RCU_SVH_GATE` and real wakes) | TI | RI-85 (20), WA-23 (20) | RCU's clock gate held open in the SV top | PI's own bench checks the lead of 4 |
 | The `makePca` hook, blocks.list, gate-scope.py, `check-pca-unit` | TI, task 118 | TI-691 (3) | — | unit tests |
 | A parked-bit inject for the ECC bins, as `CCV_DCU_ECC_INJECT` is for DCU: `CCV_PCA_ECC_INJECT` | TI, task 118 | WA-26 (10), TI-691 (10); PCA tab, open item 3 | none (RTL: `ccv_common_err`'s INJECT) | develop the error path under unit tests |
-| DA's ruling on IS's round-2 text | DA | IS-28 | IS's answers, provisional | controls cite them as provisional |
+| IS's round-2 text | Daniel: settled | IS-28, WA tab rev 58, IS rev 210 | O-88 to O-94, ISA v1.9 §5.10 (compiler 8d23f02) | controls cite the O-n; the text reaches the core at TI's next compiler pin |
 | Whether RCU's restore runs near 1/2 row a cycle in the kernels (4 rows per 8-cycle loop, RI-85) | PF-56's sweep | PCA tab, open item 1 | the tab's credit-loop rate | report the model's figure |
 | WA's Phase 2 | WA | — | — | the model |
 
