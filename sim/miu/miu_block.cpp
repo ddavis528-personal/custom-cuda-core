@@ -384,6 +384,13 @@ private:
   /// and a later retire or discard of it is a no-op. An atomic between
   /// passes ends; one in its pass finishes it (OA 436).
   void killFree(uint32_t mask) {
+    const size_t queued = to_ooe_.size();
+    killFreeQ(mask);
+    // MA-62: every completion the kill queued is a kill completion, sent
+    // ahead of live ones from its landing (kill_cmpl_at_).
+    for (size_t i = queued; i < to_ooe_.size(); ++i) kill_cmpl_at_[to_ooe_[i].tid] = now_;
+  }
+  void killFreeQ(uint32_t mask) {
     const Ch &c = ch();
     auto in = [&](unsigned w) { return (mask >> (w & 31) & 1u) != 0; };
     std::vector<unsigned> now;
@@ -572,6 +579,17 @@ private:
   /// (4), (17)): what an atomic's more reads, and what the ack waits on.
   mutable uint32_t kmask_ = 0;
   std::set<unsigned> kill_freed_;       ///< rob tags of stores a kill freed
+  /// MA-62: kill completions not yet sent, by trace id, with the cycle
+  /// the kill (or the memop, arriving under the mask) landed. Each leaves
+  /// within CCV_MIU_KILL_CMPL_BOUND, one a cycle, ahead of live ones.
+  std::map<uint64_t, uint64_t> kill_cmpl_at_;
+  bool kill_late_done_ = false;
+  uint64_t kill_cmpl_sent_ = UINT64_MAX;   ///< the cycle the last one left
+  /// CCV_MIU_KILL_CMPL_BOUND (MA-62): 4 + CCV_MEMOP_CREDITS +
+  /// CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG, 25 at 8 records. Here
+  /// until TI derives it.
+  static constexpr uint64_t kKillCmplBound =
+      4 + ccv::prov::kMemopCredits + ccv::kMiuMemopsInflight + ccv::prov::kLatMiuPairLag;
   std::set<unsigned> kill_noaddr_;      ///< rob tags a kill completed before their address (OA 596)
   /// The drain level's count per CTA slot (MA-59 (b)): each write-bearing
   /// memop of the slot, a store (global, .shared or st.pred) from its
@@ -1373,7 +1391,35 @@ private:
     };
     drain(to_fet_, c.miu_fet);
     drain(to_rcu_, c.miu_rcu);
-    drain(to_ooe_, c.miu_ooe);
+    // MA-62: one kill completion a cycle, ahead of every live completion;
+    // while one waits, no live one leaves. kill-cmpl-late (MA-62's second
+    // control): the first waits to the bound + 1, which the assertion
+    // must catch.
+    bool kill_waits = false;
+    for (auto it = to_ooe_.begin(); it != to_ooe_.end(); ++it) {
+      const auto k = kill_cmpl_at_.find(it->tid);
+      if (k == kill_cmpl_at_.end()) continue;
+      kill_waits = true;
+      const uint64_t d = now_ - k->second;
+      if (kill_cmpl_sent_ == now_ || !free(c.miu_ooe, it->slot) || dataQueued(it->tid) ||
+          replayLate(it->tid))
+        break;
+      if (ctl("kill-cmpl-late") && !kill_late_done_ && d <= kKillCmplBound) break;
+      kill_late_done_ = kill_late_done_ || ctl("kill-cmpl-late");
+      k_.peak("kill_cmpl_peak", d);
+      if (d > kKillCmplBound)
+        k_.fail("miu: a kill completion left %llu cycles after the kill landed, past "
+                "CCV_MIU_KILL_CMPL_BOUND %llu (MA-62)",
+                (unsigned long long)d, (unsigned long long)kKillCmplBound);
+      sendCmpl(it->slot, it->msg, it->tid);
+      kill_cmpl_sent_ = now_;
+      kill_cmpl_at_.erase(k);
+      to_ooe_.erase(it);
+      kill_waits = false;
+      for (const Q &q : to_ooe_) kill_waits = kill_waits || kill_cmpl_at_.count(q.tid);
+      break;
+    }
+    if (!kill_waits) drain(to_ooe_, c.miu_ooe);
     drain(to_dcu_, c.miu_dcu);
     sendReady();
     if (!l0_.empty()) l0Refill();
