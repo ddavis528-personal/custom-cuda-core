@@ -70,12 +70,13 @@ public:
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
-                          "kill_answer_late"}) {
+                          "kill_answer_late", "kill_flight_void"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
-    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu drain_count_peak=%u",
-                 (unsigned long long)disc_peak_, (unsigned long long)kq_peak_, dpeak_);
+    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu drain_count_peak=%u kill_flight_peak=%llu",
+                 (unsigned long long)disc_peak_, (unsigned long long)kq_peak_, dpeak_,
+                 (unsigned long long)kf_peak_);
     // late_pass_lat (OA 547): a record's fill write to its completion;
     // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
     for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
@@ -303,6 +304,13 @@ private:
   static constexpr uint64_t kKillQuiesce =
       2ull * ccv::prov::kTimeoutMem + (4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag);
   static_assert(kKillQuiesce == 4113, "MA-59's figure today");
+  /// CCV_MIU_KILL_FLIGHT (MA-61): cycles from kill_valid at MIU before the
+  /// ack may go. Local until TI's derive lands (TI-694); the OOE stop bound
+  /// is OA's. kill_flight_peak reports the latest voided arrival seen.
+  const uint64_t kKillFlight = [] {
+    const char *e = std::getenv("CCV_MIU_KILL_FLIGHT");
+    return e ? std::strtoull(e, nullptr, 0) : 8ull;
+  }();
   /// MIU is quiet for a kill once it holds nothing for the killed warps
   /// (MA-59 (a); WA-24 (15): a partial kill's survivors may keep it busy):
   /// no memop of theirs unstarted or in flight, no atomic, no uncommitted
@@ -343,6 +351,12 @@ private:
     const bool q = ctl("kill-waits-stores") ? !busy() : !holdsFor(kmask_);
     if (!q || kq_start_ == UINT64_MAX) return q;
     const uint64_t d = now_ - kq_start_;
+    // MA-61: the ack waits out the OOE-to-MIU flight, so every memop OOE
+    // sent before it saw the kill lands under the mask and is voided.
+    // ack-before-flight: as before MA-61, the ack at quiet alone and no
+    // arrival voided, so a memop sent before OOE saw the kill lands after
+    // the ack and MA-55's check must fire.
+    if (d < kKillFlight && !ctl("ack-before-flight")) return false;
     if (!kq_hold_done_ && ctl("kill-hold-ack")) {
       if (d <= kKillQuiesce) return false;
       kq_hold_done_ = true;
@@ -383,7 +397,12 @@ private:
       Memop mo = memop_[tag];
       const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
       disc_at_[mo.tid] = now_;
-      if (amop != kMemAtomicRead) { replay(tag, mo); pbin("kill_free_unstarted"); continue; }
+      if (amop != kMemAtomicRead) {
+        // read-after-kill (MA-61's control): a freed load runs on, and its
+        // read leaves after the landing, which kill-read-silent must catch.
+        if (ctl("read-after-kill")) continue;
+        replay(tag, mo); pbin("kill_free_unstarted"); continue;
+      }
       Job f;
       f.tag = tag;
       f.memop_slot = mo.slot;
@@ -425,7 +444,8 @@ private:
       }
     for (auto it = jobs_.begin(); it != jobs_.end();) {
       Job &j = *it;
-      if (j.walk || j.store || j.atom || !in(j.warp) || j.promised || safe_.count(j.tag)) { ++it; continue; }
+      if (j.walk || j.store || j.atom || !in(j.warp) || j.promised || safe_.count(j.tag) ||
+          ctl("read-after-kill")) { ++it; continue; }
       for (auto o = outstanding_.begin(); o != outstanding_.end();)
         if (o->second.first == j.serial) { kill_drop_.insert(o->first); o = outstanding_.erase(o); }
         else ++o;
@@ -485,7 +505,8 @@ private:
   /// every cycle until MIU's ack: a read a killed warp's job sends after
   /// the kill began (an atomic's pass, a drain's read) may take a second
   /// fatal UE and be withheld too, and OOE's ack waits on its completion.
-  /// kill-answers-once: only at the landing, as before.
+  /// (MA-61: kill-answers-once left the gate, since no masked read leaves
+  /// MIU after the landing; kill-read-silent asserts that instead.)
   void killAnswer(uint32_t mask, bool late) {
     for (Job &j : jobs_) {
       if (j.walk || !(mask >> (j.warp & 31) & 1u)) continue;
@@ -523,7 +544,8 @@ private:
   std::map<uint64_t, unsigned> dslot_;
   bool uncounted_done_ = false;   ///< write-after-drain: one store left uncounted
   std::set<uint64_t> spm_skipped_;
-  unsigned dpeak_ = 0;              ///< drain_count_peak (slice 7 addendum)  ///< drain-skips-spm: .shared stores never counted
+  unsigned dpeak_ = 0;
+  uint64_t kf_peak_ = 0;             ///< kill_flight_peak (MA-61)              ///< drain_count_peak (slice 7 addendum)  ///< drain-skips-spm: .shared stores never counted
   static uint64_t atomKey(unsigned rtag) { return (uint64_t(1) << 63) | rtag; }
   void drainUp(uint64_t key, unsigned cs) {
     if (!dslot_.emplace(key, cs).second) return;
@@ -727,7 +749,7 @@ private:
     // MA-59 (b): with nothing held, every slot's drain count is 0; one left
     // up is a write-bearing memop whose end was never counted down, which
     // would hold RAU's done for ever.
-    if (kmask_ && !ctl("kill-answers-once")) killAnswer(kmask_, true);
+    if (kmask_) killAnswer(kmask_, true);
     if (!dslot_.empty() && atom_.empty() && !busy())
       for (const auto &d : dcount_)
         if (d.second) {
@@ -889,7 +911,14 @@ private:
             // A killed atomic's write step still lands after the kill, in its
             // A1's entry (OA 436), so it is exempt: it is no new memop.
             const bool a3 = get(m.payload, c.ooe_miu, "mem_op") == kMemAtomicWrite;
-            if (wr == cta_wr_.end() || (!a3 && kl != kill_at_.end() && wr->second <= kl->second))
+            // MA-61: an arrival under the kill's mask, before MIU's ack, was
+            // sent before OOE saw the kill: it is voided, and exempt.
+            const bool kv = !a3 && (kmask_ >> (w & 31) & 1u) && !ctl("ack-before-flight");
+            if (kv) {
+              pbin("kill_flight_void");
+              kf_peak_ = std::max(kf_peak_, now_ - kq_start_);
+            }
+            if (wr == cta_wr_.end() || (!kv && !a3 && kl != kill_at_.end() && wr->second <= kl->second))
               k_.fail("miu: rob tag %u (warp %u) names CTA slot %u, unwritten since %s (MA-55)",
                       rtag, w, cs, kl != kill_at_.end() ? "the warp's last kill" : "reset");
           }
@@ -939,6 +968,12 @@ private:
         if (aw != addr_wait_.end()) {
           addr_[tag] = aw->second;
           addr_wait_.erase(aw);
+        }
+        {   // MA-61: voided as the kill frees it (replay, or more 0 for an A1)
+          const unsigned w = unsigned(get(m.payload, c.ooe_miu, "warp_id"));
+          if (get(m.payload, c.ooe_miu, "mem_op") != kMemAtomicWrite && (kmask_ >> (w & 31) & 1u) &&
+              !ctl("ack-before-flight"))
+            killFree(1u << (w & 31));
         }
       }
     for (unsigned s = 0; s != kChans[c.rcu_miu].rate; ++s)
@@ -3126,6 +3161,12 @@ private:
       putIndexLead(r, lr.line);
       put(r, c.miu_dcu, "size", kSizeLine);
       const bool wr = job_.store && job_.rmw != 1;   // a drain's read first
+      // kill-read-silent (MA-61): no read of a masked warp leaves MIU between
+      // the kill's landing and MIU's ack; a committed store's drain is no
+      // masked memop's read, so a store is exempt.
+      if (!wr && !job_.walk && !job_.store && (kmask_ >> (job_.warp & 31) & 1u))
+        k_.fail("miu: rob tag %u (warp %u) sends a read after the kill's landing, before MIU's ack "
+                "(kill-read-silent, MA-61)", robOf(job_.tag), job_.warp);
       bankTake(bankOf(lr.line), wr);
       if (pass_gate_ && !first) a1_used_now_ |= 1u << bankOf(lr.line);   // used counts a pass (RTL)
       if (bank_held_.erase({job_.serial, idx})) k_.hit("credit_hold_then_sent");
@@ -3333,6 +3374,9 @@ private:
         const uint32_t mlsb = field(c.miu_spm, "byte_mask").lsb;
         for (unsigned k = 0; k != kLine; ++k) r.setBit(mlsb + k, ps.mask[k]);
         put(r, c.miu_spm, "spm_op", jb.store ? kSpmWrite : kSpmRead);
+        if (!jb.store && (kmask_ >> (jb.warp & 31) & 1u))
+          k_.fail("miu: rob tag %u (warp %u) sends an SPM read after the kill's landing, before "
+                  "MIU's ack (kill-read-silent, MA-61)", robOf(jb.tag), jb.warp);
         if (jb.store) drainWrite(jb.atom == 3 ? atomKey(robOf(jb.tag)) : jb.tid, robOf(jb.tag));
         send(c.miu_spm, ss, r, makeUid(IdClass::kTxn, uidSeq(jb.tid), p, /*owned=*/true));
         spm_out_[id] = {jb.serial, p};
