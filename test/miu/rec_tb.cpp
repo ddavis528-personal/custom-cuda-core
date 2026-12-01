@@ -337,7 +337,7 @@ struct Bench {
       }
     n.dn = 0;
     for (unsigned r = 0; r < kNR; ++r)
-      if ((ald >> r & 1) && !(an >> r & 1) && !o.frq[r] && !n.rqv[r] && !n.vnv[r] && !n.na[r] &&
+      if ((ald >> r & 1) && !(an >> r & 1) && !o.frq[r] && !(in.fr >> r & 1) && !n.rqv[r] && !n.vnv[r] && !n.na[r] &&
           ((o.bk[r] | bkmv[r]) == o.act[r]))
         n.dn |= 1u << r;
     return n;

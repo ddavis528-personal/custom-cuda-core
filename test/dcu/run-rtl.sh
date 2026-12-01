@@ -12,7 +12,13 @@
 #            grants, wait queue, aging, fix, PLRU, entry returns), and its
 #            controls flat (the model puts a new lookup ahead of the re-read),
 #            order (a miss presented past its bank's waiter)
-#            and nofree (a dropped access keeps its entry), which must fail
+#            and nofree (a dropped access keeps its entry), which must fail;
+#            with its data SRAMs (DI-87 (1)(a)) against a model of the arrays,
+#            and its control wdsel (a fill writes the next buffer's line, DI-88)
+#   dcu_bdat: test/dcu/bdat_tb.cpp, one bank's read side (the flop behind the
+#            macro, the recomputed check bits, the CE/UE event; DI-85, DI-87),
+#            and its controls noxor (the stored check bits left out of the
+#            syndrome) and cefirst (a CE named over a UE), which must fail
 #   dcu_mshr: test/dcu/mshr_tb.cpp, one bank's miss buffers (merge, allocate,
 #            wait, bank order, the MLC offers and their payload, a fill's
 #            entry read, other banks' fills and frees), built at banks 0 and
@@ -114,6 +120,17 @@ asserts port_nowait dcu_bctl_pnw bctl_ft_one_writer --seed 1
 asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 1 --flood
 asserts credit_plus dcu_bctl bctl_port_overflow --seed 1 --flood --control credit_plus
 asserts rmw_rbw dcu_btag btag_rmw_rbw --control rmwrbw
+# A fill's write takes the next buffer's line (DI-88): the arrays' model
+# must catch the word read back.
+test/dcu/cg-build.sh dcu_bctl_wds "$B/dcu_bctl_wds" >"$B/dcu_bctl_wds.build.log" 2>&1
+control dcu_bctl_wds wdsel --seed 1
+for seed in 1 2 3; do
+  bench "dcu_bdat seed $seed" test/dcu/cg-build.sh dcu_bdat "$B/dcu_bdat" -- "$B/dcu_bdat/tb" --seed $seed
+done
+test/dcu/cg-build.sh dcu_bdat_nx "$B/dcu_bdat_nx" >"$B/dcu_bdat_nx.build.log" 2>&1
+control dcu_bdat_nx noxor
+test/dcu/cg-build.sh dcu_bdat_cf "$B/dcu_bdat_cf" >"$B/dcu_bdat_cf.build.log" 2>&1
+control dcu_bdat_cf cefirst
 for seed in 1 2 3; do
   bench "dcu_mshr seed $seed" test/dcu/cg-build.sh dcu_mshr "$B/dcu_mshr" -- "$B/dcu_mshr/tb" --seed $seed
 done
