@@ -25,7 +25,10 @@ set -uo pipefail
 GENERATED=${CCV_GENERATED_RE:-'^(sim/generated/|rtl/generated/|rtl/top/|docs/payload-spec\.md$|docs/trust-report\.md$|docs/walkthrough\.md$)'}
 
 # Every blob the file has had in rev's history (--full-history: across merges).
-blobs_of() { git log --raw --no-abbrev --format= --full-history "$1" -- "$2" | awk '{print $3; print $4}'; }
+# Every blob the path held in rev's history. -m: a merge commit's own blob (a
+# conflict it resolved by hand) is in no non-merge diff, so without -m it was
+# missed and such a file was left unsettled (DI-93, MI's miu_pass.sv).
+blobs_of() { git log -m --raw --no-abbrev --format= --full-history "$1" -- "$2" | awk '{print $3; print $4}'; }
 
 # The merge base: the one base, or with several the virtual base V (RI-65):
 # the bases merged flat, each onto V over their octopus base, every step a
@@ -131,6 +134,16 @@ selftest() {
   "$me" y "m" >/dev/null 2>&1; st=$?
   ok "signed when commit.gpgsign is on" '[ $st = 0 ] && git cat-file -p HEAD | grep -q "^gpgsig "'
   git config commit.gpgsign false
+  # A blob a merge created (its own conflict resolution) is in the merging
+  # branch's history (DI-93): z resolves q by hand, and blobs_of z q holds it.
+  git checkout -q -b z1 main; printf 'q-1\n' >q; git add q; git commit -qm z1
+  git checkout -q -b z2 main; printf 'q-2\n' >q; git add q; git commit -qm z2
+  git checkout -q z1; git merge -q --no-edit z2 >/dev/null 2>&1; printf 'q-merged\n' >q
+  git add q; git commit -qm zm >/dev/null 2>&1
+  local qb; qb=$(git rev-parse HEAD:q)
+  ok "a merge's own blob is in blobs_of" 'blobs_of z1 q | grep -qx "$qb"'
+  ok "control: without -m it is missed" '! git log --raw --no-abbrev --format= --full-history z1 -- q | awk "{print \$3; print \$4}" | grep -qx "$qb"'
+  git checkout -q x-ok
   # Negative control: c changed on both sides with neither in the other's
   # history; nothing may change and c is named.
   git checkout -q x-bad; local pre; pre=$(git rev-parse HEAD)

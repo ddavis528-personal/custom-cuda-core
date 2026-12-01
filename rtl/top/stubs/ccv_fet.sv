@@ -132,5 +132,13 @@ module ccv_fet (
   assign rau_fet_mig_stall = '0;
   assign syu_fet_rel_credit = '0;
   assign syu_fet_rel_stall = '0;
+  assign cru_fet_inval_credit = '0;
+  assign cru_fet_inval_stall = '0;
+  assign fet_cru_inval_done_valid = '0;
+  assign fet_cru_inval_done_payload = '0;
+  assign fet_cru_inval_done_wake = '0;
+`ifdef CCV_TRACE
+  assign fet_cru_inval_done_tid = '0;
+`endif
 endmodule
 /* verilator lint_on UNUSEDSIGNAL */
