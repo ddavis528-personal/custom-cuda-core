@@ -49,17 +49,15 @@ MA 380, OA 601, AR 485, TI 699, DI 140, MI 139, IS 209, OI 506, CP 166, RA 187, 
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-117.
 
 ## Open work, most urgent first
-- Push 2 landed: 10666ecd on ccr-58815650-0ch1hh (SCOPED PASS); merged into mi-next at f2a1fc8e keeping
-  mi-next's MIU trees. Push 3 in flight: mi-hold 99c1139b (10666ecd + mi-next's sim/miu and handoff), job
-  /root/ccv-logs/job-gate-push-20261201-225139-26353.log; gate-wait (exit 3 rerun, 4 CCV_RESUME=1). After it:
-  merge origin into mi-next again, keeping mi-next's rtl/miu and test/miu.
+- Pushed: ccr-58815650-0ch1hh at 99c1139b (SCOPED PASS): MI-107 to MI-116 model work. mi-next merged it
+  (keeping mi-next's rtl/miu, test/miu: the miu_rec split waits on its CG). Next: miu_rec CG refactor.
 - MI-115 (rev 138; MA rev 379): only predkill sends RAU an unowed ready (1 bulk discard, 0 demotions); MA forwards to WI.
   predswap at:72 MA-59 (b) fixed (fa76d075, MI-116): drain count per live instance (TI-36 rerun of a cracked
   store's first uop); control drain-key-once.
 - MI-113 (rev 136; MA-63 rev 376): owed-ready count (ReadyOwed, e25c3e68 on mi-next); ready-merge only as a
   unit case (MA rev 377 agreed; asserted <= 2, 1d0ca050, MI-114). Open for MA: mispredict discards also owe one (MI-95).
 - MI-111 (rev 134; MA rev 374 re TI-700): kill ack floor max(flight, CCV_LAT_READY_ACK_GAP=1 from env/derived),
-  ready-after-ack assertion and control (caught predkill 620/1060) on mi-next a5fc0e8d, not in the push in flight.
+  ready-after-ack assertion and control (caught predkill 620/1060) on mi-next a5fc0e8d, pushed in 99c1139b.
   MA confirmed it (rev 375); MI-112 (rev 135) the directed flight-0 unit case, 71b93896. TI-703 (rev 699): TI derives the gap and adds the check-kernel row with its kill-bound change.
 - MI-110 (rev 133): the LateAddr directed unit case (MA rev 372, OA 601) is done.
 - MI-108 settled (OA 600, OI-307, MA rev 370-371): OOE should send no A3 after an A1's kill completion; OI fixes it
