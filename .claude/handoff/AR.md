@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 481, TI 679, OA 584, OI 504, IS 201,
+- **Bookmarks** (revs read through): AR 481, TI 685, OA 584, OI 504, IS 201,
   RA 182, RI 108, CP 161, MA 337, DA 140, Conventions 23, MI 112, DI 128,
   WA 34 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
@@ -123,7 +123,7 @@ Credit rules (TI-49):
 - **AR 478 .773513 (rev 481; Needs TI; WA, MA FYI).** MA-58 confirmed as
   SPM owner: a write pass is answered only once in its bank (an RMW pass a
   cycle later, in conflict_serialization); no spm_zero hold. SPM tab rev 8,
-  point (3) of .6312.
+  point (3) of .6312. TI-689 (rev 685) applied it; check-kernel 426/0.
 - **TI-683 (rev 679, on gate-scratch/TI-pf55 0f9f94a3):** WA-17, AR 472 (1)
   invalidates, AR 474-477 and MA-56 ccv_miu_rau_drain applied; zero-CTA
   fixed. CCV_LAT_DRAIN_SLACK = 1 via store cmpl then exit status: the path
