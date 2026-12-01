@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 481, TI 685, OA 584, OI 504, IS 201,
+- **Bookmarks** (revs read through): AR 482, TI 685, OA 584, OI 504, IS 201,
   RA 182, RI 108, CP 161, MA 337, DA 140, Conventions 23, MI 112, DI 128,
-  WA 34 (tab node c7e32865-f040, made by AR 11-30)
+  WA 43 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -120,6 +120,17 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 479 .774378 / AR 480 .777289 (rev 482; Needs WA, TI; DA on WA-20
+  (7)-(9)) - MOST URGENT.** WA-20 (23) and WA-21 (29) answered, mostly
+  agree. DA OWED: WA-20 (7) fault-identity CSR in RAU, (8) M0 counts from
+  the first launch after reset zero, (9) forward progress only for warps of
+  admitted CTAs; AR recommends agree on all three; ask Daniel, then a DA
+  row and notify WA. AR OWES (task): CRU tab refresh; Common tab (level
+  waits keep the gate open; kill seen by kill_valid or epoch change); SPM
+  tab (1-in-8 floor, write ports only, model, credited, done from flop,
+  warm reset drop); SYU rev 10; FET tab (CCV_FET_MIG_BOUND, (14)-(18), no
+  ECC on parked PCs, VPN check in task 118); DEC rev 22 (flush, drop at
+  kill); PF-57 (launch <= 40), PF-58 (retire to admit <= 64).
 - **AR 478 .773513 (rev 481; Needs TI; WA, MA FYI).** MA-58 confirmed as
   SPM owner: a write pass is answered only once in its bank (an RMW pass a
   cycle later, in conflict_serialization); no spm_zero hold. SPM tab rev 8,
