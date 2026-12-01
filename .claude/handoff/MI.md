@@ -45,8 +45,8 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 337, OA 588, AR 458, TI 684, DI 130, MI 121, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
-WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 281. Next MI row: MI-99.
+MA 337, OA 588, AR 458, TI 684, DI 130, MI 122, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 281. Next MI row: MI-100.
 
 ## Open work, most urgent first
 - mi-m55 (branch, worktree /home/user/mi-m55) at 08491bd1: MA-55 model rules (880fe723) + MI-96/97
@@ -60,8 +60,10 @@ WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev
   Plus the TLB invalidate from CRU (DTLB, L0, walker clear; done from a flop), with controls.
 - MI-96/97/98 open on TI (TI-687 added 14 in 9b5987c2, TI-688 17 at 6536de5; MI-98 says 17, CHECK texts, gate-scratch/MI da032ced holds 08491bd1). Switch the model to ccv::prov constants once TI's params merge.
 - Pushed 08491bd1 (SCOPED PASS) on 6bbfe0d0: MA-55 model rules and the MI-96/97 bounds are on ccr-58815650-0ch1hh.
-- mi-rec has mi-dev merged (21153d14). Next: bash scratchpad/r80.sh
-  (miu_rec at 80 in throwaway /home/user/mi-r80, never commit it; remove after).
+- miu_rec at 80 (r80.sh on 79122535): NGD flop-flop 64.4 (21.9 at 8), fr 29.7, rq 27.7; CG harness
+  OOM at 13 GB. Cause: the k-th free target pick (7-level rank prefix). MI-99 (rev 122) proposes (A)
+  quartered preselected records as miu_ids; waiting on MA. Raise to 80 held (TI-674). mi-rec has
+  mi-dev merged (21153d14).
 - miu_rec split (branch mi-rec in /home/user/mi-wt, gate-scratch/MI 79122535): bench + 7 controls
   pass at 8 and 80 records; NGD clean; CG ~96 ungated vs 76 allowed: MI row to MA (waiver/pooling),
   with the 80-record cost. Fix the header comment (failures read the written leaders only).
