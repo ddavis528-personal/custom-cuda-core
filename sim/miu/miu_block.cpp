@@ -66,7 +66,7 @@ public:
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
-                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole",
+                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid",
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
@@ -638,14 +638,23 @@ private:
   /// slot is its count at 0, and no write of the slot issues while it is
   /// set. Keyed by the store's identity, an atomic's by its rob tag.
   std::map<unsigned, unsigned> dcount_;
-  std::map<uint64_t, unsigned> dslot_;
+  std::multimap<uint64_t, unsigned> dslot_;   ///< one entry per live instance
   bool uncounted_done_ = false;   ///< write-after-drain: one store left uncounted
   std::set<uint64_t> spm_skipped_;
   unsigned dpeak_ = 0;
   uint64_t kf_peak_ = 0;             ///< kill_flight_peak (MA-61)              ///< drain_count_peak (slice 7 addendum)  ///< drain-skips-spm: .shared stores never counted
   static uint64_t atomKey(unsigned rtag) { return (uint64_t(1) << 63) | rtag; }
   void drainUp(uint64_t key, unsigned cs) {
-    if (!dslot_.emplace(key, cs).second) return;
+    // A demotion between a cracked store's uops (AR's response TI-36;
+    // predswap at CCV_RAU_DEMOTE=at:72) resumes at the instruction: its
+    // retired first uop still drains when the rerun sends it again, under
+    // the same identity. Each counts. drain-key-once: the second is not
+    // counted, as before, and its write must fail.
+    if (dslot_.count(key)) {
+      pbin("drain_same_uid");
+      if (ctl("drain-key-once")) return;
+    }
+    dslot_.emplace(key, cs);
     k_.peak("drain_count_peak", ++dcount_[cs]);
     dpeak_ = std::max(dpeak_, dcount_[cs]);
   }
