@@ -837,7 +837,7 @@ module ccv_ooe_w #(
   end
   // ccv_ooe_rau_status, source end, no-flop (params/links.json no_flop)
   if (RPT_OOE_RAU_STATUS > 0) begin : g_rpt_ooe_rau_status
-    ccv_common_rpt #(.STAGES(RPT_OOE_RAU_STATUS), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(17)) u_rpt_ooe_rau_status (
+    ccv_common_rpt #(.STAGES(RPT_OOE_RAU_STATUS), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(19)) u_rpt_ooe_rau_status (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_ooe_rau_status_valid}), .src_payload({b_ooe_rau_status_payload}),
       .src_wake(b_ooe_rau_status_wake), .src_credit({b_ooe_rau_status_credit}), .src_stall({b_ooe_rau_status_stall}),

@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-11-28. Keep this current at every task's end; it is what
+Updated 2026-11-30. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -71,24 +71,29 @@ background `while pgrep` wait.
   checkout's roster lacks MA/MI/DI).
 
 ## In flight
-- 11-30 sweep LANDED 8664d46a (every branch; DI's then MI's merged first so
-  dcu_bctl/tlb_tb settle by history; release snapshot refused at 26.5 MB > 25 MB
-  cap, landed via gate-push --import of the same passing run, SPLIT PASS 28/28).
-  TI-670 rung to MA OA RI AR MI OI DI. Fix (release traces gzipped) in ti-r75.
-- ti-r75 bundle (gate-scratch/TI-r75) gating via gate-push: option-B credits
-  (MA-54: record frees at last launch + 2, non-record one-line miss at contract
-  + 1; exact-cycle stub witness + memop-credit-one-early control), records 80,
-  read class 7.50 tracked (OA 566 7.66 - 2%; fails once models default past M0
-  AND OA 567 params landed: OA 569/571, MA 321), lead_req_id step 1 (+ DI's
-  d5651d04 as 906e9965), check-cg memory trims (DI-82), DI-90 header notes,
-  release-trace gzip, miu_rec reason (MI-68). Rows to send on land: MA, DI, MI.
-- Next: ti-p255 (task 113): params PHYS 255 / ROB 64 / RS 80/80 / WARP_CAP 160
-  + RI's 7ab8ff9d (gate-scratch/RI-p255), gated ONLY together with OI's
-  ccv_ooe derivations + free-list/ooe_rs NGD restructures (OI to ring);
-  check rcu_bank_slice peak (~1.9 GiB) vs the 2048 MiB light limit.
-- Waiting: MI reads lead_req_id -> step 2 (drop payload req_id, retire
-  CCV_DCU_NOTICE); ccv_common_err N 64 (task 111, agreed: 6-bit fields,
-  ids {bank,instance} bank-major); DI-82 structural fix (task 108).
+- LANDED fd0e65c3 (ti-r75 bundle, SCOPED PASS 28/28; TI-680 rung MA MI DI):
+  option B final + exact-cycle witness, lead_req_id step 1, records stay 8
+  (TI-674: MI raises to 80 with miu_rec), release gzip, DI-90 notes, check-cg
+  trims, miu_rec reason.
+- ti-pf55 (/home/user/ti-pf55, gate-scratch/TI-pf55) on fd0e65c3: DA rev 139
+  (PF-55 final; supersedes 137/138, P255 withdrawn, leave RI's 7ab8ff9d out,
+  RA 182): ROB 36 (rob_tag 8), RS_MIU 32 (62), WARP_CAP 62, PCA places +3=31,
+  CCV_P_RAU_MO_THRESH 3 + memops_out (2b) on ccv_ooe_rau_status; RAU stub:
+  CCV_RAU_DEMOTE default occmo3 (=off none; =mlc + CCV_RAU_RULE=evict old),
+  concurrent migrations CCV_RAU_MIG_MAX (=TIER1) (CCV_RAU_CONCURRENT=0 serial),
+  CCV_RAU_SLOT_ORDER launch|restore|age (WA-5 b), Pca header (WA-5 d); read
+  class bar 4.00 (OA 583); WA's CLAUDE.md line (AR 467); WA-7/WA-8 channels
+  (ccv_cru_rau_grid, ccv_rau_cru_grid_evt, ccv_rau_spm_zero,
+  ccv_spm_rau_zero_done, CCV_P_GRID_ENTRIES 8; no traffic yet); DI-93
+  sweep-merge -m fix. Rows TI-675..679.
+  GATES ONLY WITH OI's (a) memops_out drive in ooe_block.cpp and (b) OOE RTL
+  at ROB 36 / RS 30+32 (OI to ring). Before gating: full check-kernel under
+  the new defaults, pin moved lines (CCV_RAU_DEMOTE=off / CCV_RAU_CONCURRENT=0).
+- Next after pf55: task 118 (WA-5 c): multi-warp CTA admission in the stub,
+  CRU stub sends the grid descriptor, SPM zeroing, a contesting kernel for the
+  slot-order line; sim/rau + sim/pca homes when WI/PI push.
+- Waiting: MI reads lead_req_id -> step 2; ccv_common_err N 64 (task 111);
+  DI-82 structural fix (task 108).
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
