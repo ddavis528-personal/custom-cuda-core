@@ -1872,8 +1872,8 @@ private:
     // MA-63: no ready is lost; a second demotion before the first's ready
     // owes a second. ready-merge: the count kept as a bit, as MA-55 had it.
     if (!rdy_.demote(w, ctl("ready-merge")))
-      k_.fail("miu: warp %u owes %u readies, past the %u-bit count (MA-63)", w, rdy_.owed(w),
-              miu::ReadyOwed::kBits);
+      k_.fail("miu: warp %u owes %u readies, past WA's bound %u (MA-63, MA rev 377)", w, rdy_.owed(w),
+              miu::ReadyOwed::kMax);
     k_.peak("ready_owed_peak", rdy_.owed(w));
     ro_peak_ = std::max(ro_peak_, rdy_.owed(w));
     readyBooks(w);

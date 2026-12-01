@@ -278,7 +278,7 @@ static void readyOwed() {
   CHECK(k.owed(5) == 0 && k.books(5) && k.cleared(5) == 2);
   ReadyOwed o;
   for (unsigned i = 0; i != ReadyOwed::kMax; ++i) CHECK(o.demote(7));
-  CHECK(!o.demote(7));   // the 2-bit count overflows at the fourth
+  CHECK(!o.demote(7));   // past WA's bound of 2: the third fails (MA rev 377)
 }
 
 // MA rev 372, OA 601: the directed case for the late address. A memop the

@@ -388,8 +388,10 @@ inline uint64_t readyAckGap(uint64_t ready_lat, uint64_t ack_lat) {
 /// second demotion before the first's ready.
 class ReadyOwed {
 public:
+  /// 2 bits, asserted at <= 2: WA's bound (MA rev 377).
   static constexpr unsigned kBits = 2;
-  static constexpr unsigned kMax = (1u << kBits) - 1;
+  static constexpr unsigned kMax = 2;
+  static_assert(kMax < (1u << kBits), "the count holds its bound");
   /// A demotion's discard; false if the count overflows.
   bool demote(unsigned w, bool merge = false) {
     ++demos_[w];
