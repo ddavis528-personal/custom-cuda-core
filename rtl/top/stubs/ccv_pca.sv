@@ -73,5 +73,11 @@ module ccv_pca (
 `endif
   assign rau_pca_mig_credit = '0;
   assign rau_pca_mig_stall = '0;
+  assign pca_cru_err_valid = '0;
+  assign pca_cru_err_payload = '0;
+  assign pca_cru_err_wake = '0;
+`ifdef CCV_TRACE
+  assign pca_cru_err_tid = '0;
+`endif
 endmodule
 /* verilator lint_on UNUSEDSIGNAL */

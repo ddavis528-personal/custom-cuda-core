@@ -121,6 +121,14 @@ void Kernel::checkParked(unsigned w) {
   if (pk.resume_pc != pc)
     fail("parked warp %u resumes at %llx; ccv-sim's next after %u retired is %llx", w,
          (unsigned long long)pk.resume_pc, n, (unsigned long long)pc);
+  // A held beat's lanes step back to the wait (TI-40): the PCs PCA holds for
+  // them are the wait's, or the restored warp runs past its barrier
+  // (fet-ignore-held), which ccv-sim's values catch only when the other
+  // warps' stores happen to land late.
+  for (unsigned l = 0; l != kLanes; ++l)
+    if (pk.held_lanes >> l & 1u && pk.lane_pc[l] != pk.held_pc)
+      fail("parked warp %u lane %u resumes at %llx, past the wait at %llx its held beat named", w, l,
+           (unsigned long long)pk.lane_pc[l], (unsigned long long)pk.held_pc);
   // Each register compared within the width ccv-sim gives it after the n
   // retired (O-38; OI-200, OA 469): above a narrow element the row is zero,
   // while ccv-sim keeps the bits the slice last held. The width is ccv-sim's,
@@ -5439,6 +5447,13 @@ private:
         // fetches the wait again and asks SYU again. Its record is the
         // C_BAR_WAIT at that PC, the last one fetched.
         // fet-ignore-held: the step-back skipped, the restored warp past its wait.
+        if (get(m.payload, c.ooe_fet, "rewind_held")) {
+          // What the beat asks, kept for checkParked: these lanes resume at
+          // the wait, whatever FET then does with them.
+          k_.hit("rewind_held");
+          k_.parked[rw].held_lanes |= lanes;
+          k_.parked[rw].held_pc = pc - (get(m.payload, c.ooe_fet, "held_long") ? 4 : 2);
+        }
         if (get(m.payload, c.ooe_fet, "rewind_held") && k_.brk != "fet-ignore-held") {
           pc -= get(m.payload, c.ooe_fet, "held_long") ? 4 : 2;
           const auto &recs = k_.orcs[rw].recs;
@@ -6024,8 +6039,9 @@ private:
 /// OOE raises the triggers at the ROB head and reports them on
 /// ccv_ooe_rau_status (Q18); RAU decides. CCV_RAU_DEMOTE=mlc demotes on a
 /// report whose head load is outstanding past the threshold (the trigger),
-/// =fallback on any stall report, and unset demotes nothing. One demotion
-/// and one restore at a time, and a restored warp is not demoted again until
+/// under the occmo3 rule (the default, CCV_RAU_DEMOTE=occmo3; DA rev 139),
+/// =fallback on any stall report, and =off demotes nothing. Migrations
+/// overlap up to CCV_RAU_MIG_MAX, one restore at a time, and a restored warp is not demoted again until
 /// it has retired CCV_RAU_P instructions (8, the environment's P). A
 /// demotion: drained -> the three commands out -> PCA's ack -> free. A
 /// restore: restore-allocate (OOE allocates and sends RCU its map) -> the
@@ -6043,13 +6059,37 @@ public:
 
 private:
   static const char *env(const char *n, const char *d) { return getenv(n) ? getenv(n) : d; }
-  const std::string policy_ = env("CCV_RAU_DEMOTE", "");
+  /// CCV_RAU_DEMOTE: occmo3 by default (AR 467, DA rev 139), the MLC
+  /// trigger under the occmo3 rule; =mlc is the same trigger under
+  /// CCV_RAU_RULE (occmo3 unless =evict); =fallback, =at:<cycle>; =off (or
+  /// any other value) demotes nothing, the default before DA rev 139.
+  const std::string policy_ = [] {
+    const std::string d = env("CCV_RAU_DEMOTE", "occmo3");
+    return d == "occmo3" ? std::string("mlc") : d;
+  }();
   const bool restore_ = std::string(env("CCV_RAU_RESTORE", "1")) != "0";
   const unsigned P_ = unsigned(std::strtoul(env("CCV_RAU_P", "8"), nullptr, 0));
-  /// CCV_RAU_CONCURRENT=1 lets demotions overlap, where the environment's
-  /// RAU runs one at a time and declines a report that arrives meanwhile:
-  /// a stress knob, for runs that need several warps parked at once.
-  const bool concurrent_ = std::string(env("CCV_RAU_CONCURRENT", "0")) == "1";
+  /// Migrations overlap (AR 457, RAU spec rev 66; DA rev 139, the default
+  /// since): up to CCV_RAU_MIG_MAX in flight, demotions and the restore
+  /// counted alike (demoting, or restore-allocated and not yet activated),
+  /// CCV_TIER1_WARPS by default; past it a report is declined (bin
+  /// rau_mig_cap). The stub still runs one restore at a time.
+  /// CCV_RAU_CONCURRENT=0 is the environment's serial RAU: one demotion at
+  /// a time, a report meanwhile declined. rau-mig-over-cap ignores the cap,
+  /// and the in-flight check in work() refuses the run.
+  const bool concurrent_ = std::string(env("CCV_RAU_CONCURRENT", "1")) != "0";
+  const unsigned mig_max_ = [] {
+    unsigned n = unsigned(std::strtoul(env("CCV_RAU_MIG_MAX", "0"), nullptr, 0));
+    return n ? n : unsigned(ccv::kTier1Warps);
+  }();
+  size_t migsInFlight() const { return demoting_.size() + (restore_busy_ ? 1 : 0); }
+  /// The occmo3 rule (OA 582, AR 466; DA rev 139): on the MLC trigger,
+  /// demote while the unexited warps outnumber the tier-1 slots, or while
+  /// the warp has CCV_P_RAU_MO_THRESH memops outstanding (memops_out,
+  /// saturating). CCV_RAU_RULE=evict demotes on every trigger, as before.
+  const bool occmo3_ = std::string(env("CCV_RAU_DEMOTE", "occmo3")) == "occmo3" ||
+                      std::string(env("CCV_RAU_RULE", "occmo3")) != "evict";
+  unsigned unexited() const { return unsigned(waiting_.size() + slot_of_.size() + parked_.size()); }
   /// RAU restores only warps MIU has reported ready (RAU spec rev 25).
   /// CCV_RAU_READY=0 also restores one that is not into a slot that would
   /// otherwise idle, provisionally (AR's rev 115; about 1% lost on OI's
@@ -6173,43 +6213,83 @@ private:
     return a;
   }
 
-  /// A free slot to the oldest ready warp: a launch, else a parked warp.
-  void place() {
-    while (!free_.empty() && !waiting_.empty()) {
-      const unsigned slot = *free_.begin(), w = waiting_.front();
-      free_.erase(free_.begin());
-      waiting_.pop_front();
-      slot_of_[w] = slot;
-      demoted_slot_.erase(slot);
-      alloc_q_.push_back({allocMsg(w, slot, kAllocLaunch), int(w)});
-      launch_q_.push_back({w, slot});
-    }
-    // The oldest parked warp MIU has reported ready: its replayed loads hit.
-    // With none, and no launch pending, the oldest parked warp,
-    // provisionally: the slot would idle, and its replay merges at DCU
-    // into the fill in flight, so the wait saves nothing.
+  /// A free slot's next occupant (WA-3, WA-5 (b)): CCV_RAU_SLOT_ORDER=launch
+  /// (the default, which PF-55's figures were measured with) gives it to a
+  /// waiting launch before a ready parked warp; =restore to the parked warp
+  /// first; =age to whichever is older by admission sequence, which a parked
+  /// warp keeps (one warp a CTA here, so the warp id in launch order).
+  /// Bins slot_launch_first, slot_restore_first, slot_age_restore.
+  const std::string slot_order_ = env("CCV_RAU_SLOT_ORDER", "launch");
+  bool launchOne() {
+    if (free_.empty() || waiting_.empty()) return false;
+    const unsigned slot = *free_.begin(), w = waiting_.front();
+    free_.erase(free_.begin());
+    waiting_.pop_front();
+    slot_of_[w] = slot;
+    demoted_slot_.erase(slot);
+    alloc_q_.push_back({allocMsg(w, slot, kAllocLaunch), int(w)});
+    launch_q_.push_back({w, slot});
+    return true;
+  }
+  /// The parked warp a restore would take now, or parked_.end(): the oldest
+  /// MIU has reported ready, its replayed loads hitting. With none, and no
+  /// launch pending, the oldest parked warp, provisionally: the slot would
+  /// idle, and its replay merges at DCU into the fill in flight, so the wait
+  /// saves nothing.
+  std::deque<unsigned>::iterator restoreCandidate(bool &prov) {
+    prov = false;
+    if (free_.empty() || restore_busy_ || !restore_ ||
+        (concurrent_ && migsInFlight() >= mig_max_ && k_.brk != "rau-mig-over-cap"))
+      return parked_.end();
     auto p = parked_.begin();
     while (p != parked_.end() && !isReady(*p)) ++p;
-    bool prov = false;
     if (p == parked_.end() && provisional_on_ && waiting_.empty() && !parked_.empty()) {
       p = parked_.begin();
       prov = true;
     }
-    if (!free_.empty() && p != parked_.end() && !restore_busy_ && restore_) {
-      const unsigned slot = *free_.begin(), w = *p;
-      if (prov) {
-        provisional_.insert(w);
-        k_.hit("provisional");
+    return p;
+  }
+  bool restoreOne() {
+    bool prov;
+    auto p = restoreCandidate(prov);
+    if (p == parked_.end()) return false;
+    const unsigned slot = *free_.begin(), w = *p;
+    if (prov) {
+      provisional_.insert(w);
+      k_.hit("provisional");
+    }
+    p_base_[w] = retired_[w] = 0;   // OOE counts from the restore
+    free_.erase(free_.begin());
+    parked_.erase(p);
+    // A demoted warp's slot refilled by a parked warp (AR 412 (2)).
+    if (demoted_slot_.erase(slot)) k_.hit("slot_refill_parked");
+    slot_of_[w] = slot;
+    restore_busy_ = true;
+    alloc_q_.push_back({allocMsg(w, slot, 2), -1});   // restore-allocate (A-64)
+    mig_q_.push_back({w, slot, place_of_[w], 1, 0});
+    return true;
+  }
+  void place() {
+    // Both a launch and a restore want a slot: the order decides.
+    bool prov;
+    const bool contest = !waiting_.empty() && restoreCandidate(prov) != parked_.end();
+    if (slot_order_ == "restore") {
+      if (restoreOne() && contest) k_.hit("slot_restore_first");
+      while (launchOne()) {}
+    } else if (slot_order_ == "age") {
+      for (;;) {
+        auto p = restoreCandidate(prov);
+        if (p != parked_.end() && (waiting_.empty() || *p < waiting_.front())) {
+          if (!waiting_.empty()) k_.hit("slot_age_restore");
+          restoreOne();
+        } else if (!launchOne()) {
+          break;
+        }
       }
-      p_base_[w] = retired_[w] = 0;   // OOE counts from the restore
-      free_.erase(free_.begin());
-      parked_.erase(p);
-      // A demoted warp's slot refilled by a parked warp (AR 412 (2)).
-      if (demoted_slot_.erase(slot)) k_.hit("slot_refill_parked");
-      slot_of_[w] = slot;
-      restore_busy_ = true;
-      alloc_q_.push_back({allocMsg(w, slot, 2), -1});   // restore-allocate (A-64)
-      mig_q_.push_back({w, slot, place_of_[w], 1, 0});
+    } else {
+      if (contest && free_.size() == 1) k_.hit("slot_launch_first");
+      while (launchOne()) {}
+      restoreOne();
     }
   }
 
@@ -6236,9 +6316,17 @@ private:
       exit(w);
       return;
     }
-    const bool want = policy_ == "fallback" ? get(m, c.ooe_status, "stalled") != 0
-                      : policy_ == "mlc"    ? get(m, c.ooe_status, "mlc_miss_seen") != 0
-                                            : false;
+    bool want = policy_ == "fallback" ? get(m, c.ooe_status, "stalled") != 0
+                : policy_ == "mlc"    ? get(m, c.ooe_status, "mlc_miss_seen") != 0
+                                      : false;
+    if (want && policy_ == "mlc" && occmo3_) {
+      const unsigned mo = unsigned(get(m, c.ooe_status, "memops_out"));
+      const bool occ = unexited() > ccv::kTier1Warps, cnt = mo >= ccv::prov::kRauMoThresh;
+      if (cnt && !occ) k_.hit("occmo3_by_count");
+      if (occ) k_.hit("occmo3_by_occupancy");
+      if (!occ && !cnt) k_.hit("occmo3_declined");
+      want = occ || cnt;
+    }
     if (want) demote(w);
   }
   /// The exit's quiesce: free the slot, and with it the CTA's (one warp a
@@ -6356,6 +6444,11 @@ private:
 
   void demote(unsigned w) {
     const Ch &c = ch();
+    if (concurrent_ && migsInFlight() >= mig_max_ && !demoting_.count(w) && slot_of_.count(w) &&
+        k_.brk != "rau-mig-over-cap") {
+      k_.hit("rau_mig_cap");
+      return;
+    }
     if ((!concurrent_ && !demoting_.empty()) || demoting_.count(w) || !slot_of_.count(w) || k_.parkedNow(w) ||
         (k_.parked.count(w) && !k_.parked[w].restored) ||
         (restored_.count(w) && (!provisional_.count(w) || k_.brk == "guard-at-restore") &&
@@ -6527,6 +6620,10 @@ private:
     const Ch &c = ch();
     const uint64_t none = makeUid(IdClass::kNone, 0);
     status();
+    // AR 457: never more than CCV_RAU_MIG_MAX migrations in flight.
+    if (concurrent_ && migsInFlight() > mig_max_)
+      k_.fail("rau: %zu migrations in flight, past CCV_RAU_MIG_MAX (%u)", migsInFlight(), mig_max_);
+    if (migsInFlight() > 1) k_.hit("rau_mig_overlap");
     cfg();
     killStep();
     if (kill_ != Kill::kNone || mce_kill_) {
@@ -6622,10 +6719,11 @@ private:
 
 // ---- PCA: the parked contexts ------------------------------------------------------
 
-/// Demotion only (TI-24): PCA takes a warp's rows from RCU and its PC groups
+/// Demotion (TI-24): PCA takes a warp's rows from RCU and its PC groups
 /// from FET, and acks once it holds both. The rows are whole when the
 /// predicate row (mig_row CCV_GPRS) lands, which RCU sends last (TI-24 (4)).
-/// No restore: nothing commands PCA to send a warp back (TI-24 (1), Q-39).
+/// Restore: on RAU's command (direction 1) PCA sends the place's rows back
+/// to RCU and its PCs to FET, and acks once every row is written (A-64).
 class Pca : public Stub {
 public:
   using Stub::Stub;
@@ -7167,8 +7265,12 @@ private:
         put(r, c.spm_miu, "req_id", get(m.payload, c.miu_spm, "req_id"));
         putLine(r, field(c.spm_miu, "read_data").lsb, rd);
         const uint64_t cap = (uint64_t(1) << ccv::kWConflictSer) - 1;
-        put(r, c.spm_miu, "conflict_serialization", std::min(start - now_, cap));
-        out_.push_back({start + ccv::prov::kLatSpmBase, s, r, m.tid});
+        // A write is answered only once it is in its bank (MA-58, AR 478):
+        // a read-modify-write's merge writes the cycle after its read, so
+        // its answer comes a cycle later, counted in conflict_serialization.
+        const uint64_t late = rmw ? 1 : 0;
+        put(r, c.spm_miu, "conflict_serialization", std::min(start - now_ + late, cap));
+        out_.push_back({start + late + ccv::prov::kLatSpmBase, s, r, m.tid});
       }
     for (auto *mp : {&rd_, &wr_, &rd_used_, &wr_used_})
       while (!mp->empty() && mp->begin()->first + 1 < now_) mp->erase(mp->begin());
