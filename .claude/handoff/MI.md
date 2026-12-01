@@ -49,6 +49,7 @@ MA 363, OA 595, AR 485, TI 691, DI 140, MI 129, IS 209, OI 506, CP 166, RA 187, 
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-107.
 
 ## Open work, most urgent first
+- TI-697 (TI rev 693): merge TI's ce6eb9b3 (DA rev 139 sizes, Q-50 launch channels, RAU_KILL_LIMIT, pin 6536de5, sweep-merge -m) into mi-next and mi-hold before the next push after the one in flight.
 - Push in flight: worktree /home/user/mi-hold, branch mi-hold = mi-next with rtl/miu and test/miu
   held back to the pushed version (6185c2cf). Full gate-push job
   /root/ccv-logs/job-gate-push-20261201-150143-23754.log; gate-wait it (exit 3 rerun, 4 CCV_RESUME=1).
