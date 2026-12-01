@@ -45,10 +45,14 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 363, OA 595, AR 485, TI 691, DI 140, MI 132, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-110.
+MA 363, OA 595, AR 485, TI 691, DI 140, MI 133, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-111.
 
 ## Open work, most urgent first
+- Push in flight: mi-hold 6617928e (6185c2cf + mi-next's sim/miu and handoff as 0f62845d + TI's ce6eb9b3, TI-697).
+  Job /root/ccv-logs/job-gate-push-20261201-191729-6725.log, scoped gate; gate-wait (exit 3 rerun, 4 CCV_RESUME=1).
+  After it: merge origin into mi-next keeping mi-next's rtl/miu and test/miu (6185c2cf reverted them on mi-hold).
+- MI-110 (rev 133): the LateAddr directed unit case (MA rev 372, OA 601) is done.
 - MI-108 settled (OA 600, OI-307, MA rev 370-371): OOE should send no A3 after an A1's kill completion; OI fixes it
   after its sweep push. Until OI's fix is on a pushed branch keep wait-and-void (mi-next 06b2b54f). Then: drop the
   a3_void_ wait, assert that an A3 for an atomic not owed one never arrives, kill-a3-void its control.
