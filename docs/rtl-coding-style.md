@@ -1148,8 +1148,13 @@ breaks them fails in any bench, not only the one that knew the rule.
     RI-15, 2026-11-06, RA rev 87; RI-17), and this is that check. So do the
     flops of a credit waiver (`"credit": true`), flops that capture a
     credit-return pulse (Daniel on RI-14, 2026-11-06, RA rev 88). Only those
-    flops take the marks. Other explicit waivers do not count here. This applies once a
-    block top is RTL, not a generated stub.
+    flops take the marks. A finding a lead- or credit-marked waiver takes
+    spends no module allowance: the module budget leaves it for that
+    waiver, and its flops count against the block's 2% (RI-75, RA-167). A
+    marked waiver that is refused exempts nothing, and an unmarked one's
+    findings are taken by the budget as before. Other explicit waivers do
+    not count here. This applies once a block top is RTL, not a generated
+    stub.
   - The block's numbers are a **sum of parts** (Daniel, 2026-11-06): a
     final synthesis of a whole block is infeasible within the gate's runtime
     and memory, so nothing above a module is synthesised. The hierarchy is
@@ -1519,6 +1524,11 @@ instead to the receiving block's input budget for each slot's valid and
 payload, from the wrapper's port at 0 through every level into a flop: 12
 NGD by default, or what the block's `<block>.ngd.json` gives the port. Its
 link takes no repeater stage, and its sender stays at 0 NGD.
+A no-flop sending end may have its credit input alone budgeted the same way,
+an entry with `"port": "credit"` (AR 442 (1); first `rcu_pca_mig` at RCU, at
+10 NGD): its valid, payload and lead stay at 0 NGD, and an entry there naming
+any of them, or no port, is refused (`tools/ccv_links.py`
+`port_budget_entries`). check-ngd does not yet read such an entry.
 A lead field of such a payload may take its own budget, split across the
 crossing (DA tab rev 116, re:RI-26 and re:AR-334, 2026-11-09: on
 `ooe_rcu_issue` at RCU, lead_opcode, lead_done_row, lead_pred_we and
