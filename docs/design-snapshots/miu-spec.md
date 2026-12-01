@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=MIU rev=297 exported=2026-12-01 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *MIU*, at revision 297 on 2026-12-01 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=MIU rev=298 exported=2026-12-01 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *MIU*, at revision 298 on 2026-12-01 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # MIU — memory interface unit
 
@@ -609,7 +609,7 @@ OOE's kill ack waits on every completion. MIU's own kill ack waits only for the 
 - **When a count falls.** It falls when the memop's last write is answered. For a global line that is DCU's answer, which means accepted: DCU orders every later access to the line after it (WA-24 (8)). For a .shared pass it is SPM's answer on ccv\_spm\_miu\_rsp, which comes once the write is in the bank, so a later spm\_zero cannot overtake it (AR 478). For an atomic it is A3's write answer. A count also falls when a discard or a kill frees the memop, and when a store or atomic faults, since neither ever writes. A wide store counts once and falls at its last line's answer. Each pass of an atomic counts from its read's arrival to A3's answer, so the bit may rise between passes. RAU reads it only after the last exit, so that does no harm (MI-100).
 - **Assertions.** No write of slot s is issued while its bit is set. Once a CTA's last warp has exited, the bit only rises. A slot whose warps are all killed and which holds no committed store has a count of 0. An idle MIU, with no atomic between passes, has every count at 0. Both assertions are exempt once a fatal ue is up: a committed store whose read was withheld keeps its count, and RAU's killed then waits on no drain bit (MI-100, AR 484 (7): a machine-check kill waits on no drain bit, and rst\_n resets the counts).
 - **Timing.** RAU reads bit s only after its CTA's last exit (CCV\_LAT\_DRAIN\_SLACK = 1, TI-683). The exit's path to RAU is no shorter than a store's arrival at MIU plus the flop.
-- **Bins:** drain\_wait (cycles from a slot's last exit to its bit), drain\_count\_peak.
+- **Bins:** drain\_count\_peak. drain\_wait, the cycles from a slot's last exit to its bit, is RAU's bin, since MIU never sees the exit (MI-101).
 - **Controls:** drain-early (the bit set while a store of the slot is in the MQ); drain-skips-spm (.shared writes not counted; WA-19's kernel must catch the nonzero word); write-after-drain (a write issued after the bit, so the assertion must fire); kill-hold-ack (the ack held 1 cycle past CCV\_MIU\_KILL\_QUIESCE, so the bound's assertion must fire); ready-after-mispredict (MA-55).
 
 ### Port NGD budgets (slice 1)
