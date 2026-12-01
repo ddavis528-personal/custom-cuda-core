@@ -10,7 +10,7 @@ Its twin for the PCA is [`pca-impl.md`](pca-impl.md). Read section 5 there
 too, since the two models meet at every migration.
 
 **Status (2026-12-01).** The RAU tab of the per-block specs is at model
-depth, rev 113. WA-1 to WA-28 are answered and folded in:
+depth, rev 122. WA-1 to WA-28 are answered and folded in:
 
 - grid intake and its checks;
 - whole-CTA admission in order;
@@ -31,18 +31,32 @@ partial-word RMW a cycle later). Neither moves anything in RAU.
 **Round 2 is answered.** AR (AR 479, 480 and 484), OA (OA 589 to 593), OI
 (OI-305), RA (RA 185 to 187), RI (RI-85), MA (MA-59, MA-60 and MA's
 responses), MI (MI-100, MI-101), DI (DI-95), IS, CP (CP-89, CP-90) and TI
-(TI-691, TI-692) answered WA-20 to WA-28. The tab carries each answer beside its row. Still open:
+(TI-691, TI-692) answered WA-20 to WA-28. The tab carries each answer beside its row.
 
-- Daniel on WA-20 (7) to (9): the fault identity, where M0 counts cycles,
-  and what "live" promises. Daniel also rules on WA-24 (11), the warm-reset
-  memory contract, where AR recommends that `rst_n` keeps every store DCU
-  accepted, except under a machine check. And Daniel rules on IS-28 A to G,
-  which stay provisional; controls cite their letters as provisional. Build
-  to AR's recommendations, and re-check each when Daniel rules.
+**Daniel settled the rest in DA 141 (AR 485).**
+
+- WA-20 (7): RAU latches a fault-identity register at the first fault
+  kill's start, and the host and CRU's fault record read it as RAU's CSRs
+  0x08 and 0x0C; `grid_evt` does not widen (section 5).
+- WA-20 (8): how M0 counts a kernel's cycles (section 5, Verification).
+- WA-20 (9): forward progress is promised only to warps of admitted CTAs,
+  resident or parked. IS writes the ISA text, and you implement the bound
+  (section 5).
+- WA-24 (11): the warm reset keeps memory, by MLC's recall before `rst_n`
+  (MA's (c); section 5, the Reset row).
+
+Still open:
+
+- Daniel on IS-28 A to F, which stay provisional; controls cite their
+  letters as provisional. IS-28 (G) now reads "visible to the host" with no
+  writeback (AR 484 (3)), and IS writes it.
 - MI's owed items (section 7).
-- TI's task 118, TI-691 (15), and WA-30: RI-85 measured the restore credit
-  loop at 8 cycles, not 7, so `CCV_PCA_KILL_ACK_BOUND` is 28 (RA 187), and
-  TI changes ti-rau1's 27 (section 7).
+- TI's WA-29, WA-30 and WA-31 (section 7). WA-29 is
+  `CCV_FET_MIG_WAIT_BOUND`. WA-30: RI-85 measured the restore credit loop at
+  8 cycles, not 7, so `CCV_PCA_KILL_ACK_BOUND` is 28 (RA 187), and TI
+  changes ti-rau1's 27. WA-31 adds the fault-identity CSRs to the
+  block-window table.
+- TI's task 118 and TI-691 (15) (section 7).
 
 AR has nothing open beyond Daniel's.
 
@@ -271,16 +285,16 @@ Each is in the tab; this list is where to find it.
 | Whole-CTA admission, in order and never past the head (the grid order FIFO): the lowest free contexts in `warp_in_cta` order, any free context being legal for %lanectx; a CTA slot, the SPM first fit of 9 candidates in a fixed order, the first free barrier run. A fixed 9-cycle search, re-checked in its last cycle, restarted only on a resource-free event. RETIRING and ZEROING intervals are dirty. PF-57: beat 0 to the first `fet_launch` in 40 cycles or fewer; PF-58: a retire to the next admission in 64 or fewer, zeroing excluded | Flows, Admission; WA-2, WA-4, WA-8, WA-25 (a), (6), AR 468, AR 479 (14) |
 | Launch: credits on `ooe_alloc` and `fet_launch`, and on `miu_cta` and `syu_alloc` for a CTA's first warp; `ooe_alloc` with the dispatch state, `fet_launch` one cycle later even through a kill; `miu_cta` and `syu_alloc` alloc together, in inclusive bytes, with an empty region as base 128 and limit 0; the `CCV_LAT_FET_SLOT_SLACK` require | Flows, Launch; WA-10 (16), WA-21 (b), (c), (16), WA-24 (c), AR 473 (b), AR 480 |
 | Demotion: the decode (`fault_taken` > `exited` > trigger; `stalled` = 1, MLC with `mlc_miss_seen`, barrier without it); a stale trigger dropped; the six conditions, each decline its own bin, the sixth the command credits; occmo3 with `memops_out`, which reads 0 until OI drives it; P on an MLC trigger only, with `restored` = 1; the place reserved at the demote send; the migration cap counted from the demote send | Flows, Demotion; Policy, Residency guard; OA 585, RA-28, DA rev 139, WA-21 (f), WA-22 (a) to (d), OI-305 |
-| The fallback trigger: the ready order, same-cycle readies lowest context first; the count while every slot is held, held during a kill; `demotion_threshold`, 0 turning it off; the warp resident longest since its activate, with no P; once per first waiter, retried when declined; the victim's slot reserved for the first waiter | Policy, the fallback trigger; WA-16 (3), WA-20 (12), WA-21 (26), WA-22 (a), AR 471, O-60 |
+| The fallback trigger: the ready order, same-cycle readies lowest context first; the count while every slot is held, held during a kill; `demotion_threshold`, 0 turning it off; the warp resident longest since its activate, with no P; once per first waiter, retried when declined; the victim's slot reserved for the first waiter. Its bound is what "live" promises: forward progress only to warps of admitted CTAs, resident or parked, and nothing to an unadmitted CTA or between grids. You implement the bound; IS writes the ISA text | Policy, the fallback trigger and what "live" promises; WA-16 (3), WA-20 (9), (12), WA-21 (26), WA-22 (a), AR 471, O-60, DA 141 |
 | `ooe_drained`, normal and refused; `resume_pc` and `pc_kept` check-only, moving to the trace sideband (TI-691 (15)); an `exited` held while DEMOTING; refused and exited in one cycle; a refused demotion sends SYU no undo; PARKING to PARKED at PCA's done; FET's direction-0 wait bounded by `CCV_FET_MIG_WAIT_BOUND` | Flows, Drained; TI-25, WA-11 (6), WA-21 (3), WA-22 (6), (9), AR 480, AR 484 (d), OA 589 |
 | Restore: both ready bits; stray readies dropped and binned (`ready_dropped`, `ready_stale`, `ready_on_parking`); SYU's ready for a parked warp whose barrier phase completed, from SYU's phase bit per context and barrier (WA-22 (8), AR 484); no ECC on parked PCs (PF-48); restore-allocate, direction 1 under the `rau_fet_mig` links require, restore-activate with `syu_alloc` restore; OOE's idle-R rule from its map send to the activate (OOE's); a done with `ue` to the machine check; the provisional restore knob | Flows, Restore; MA rev 330, PF-41, WA-21 (a), (1), WA-24 (b), (e), WA-27 (1), (4), OA 590, IS (O-86), MI-100 (18) |
 | Exit and retire: one `exited` per exit; the CTA slot's four states; the drain bit read at the last exit + `CCV_LAT_HOP` + `CCV_LAT_DRAIN_SLACK` and latched once, none read under a machine check; `ctas_live` and the grid's done at the drain bit, never at `zero_done`; then `spm_zero` in bytes, both ends included, credited at the default depth, or none for an empty region; the zero FIFO; the barrier free. Done's host visibility is CRU's `CCV_CRU_DONE_HOLD` (MA-60, AR 484 (4)), and RAU adds nothing to it | States, A CTA slot; Flows, Exit and retire; AR 475, MA-56, MA-59 (b), TI-683, WA-19, WA-20 (a), WA-21 (d), WA-24 (c), (7), WA-27 (7), WA-28, AR 480 (8), AR 484 |
-| The kill: three kinds (host by tag; fault; machine check by an all-ones `kill_grid`, the watchdog or a PCA `ue`); `kill_valid` a pulse, then mask and epoch, held to the next kill, a gated receiver seeing it by its epoch; all eight acks, or seven on a machine check; pairs already started complete, a launched valid counting as sent; RCU dropping a map or command of a warp in the pending kill's own mask (kcur) from K + 2 until its ack, and holding its ack and the next demotion's launch until a stopped demotion's credits are home (RA 186); `zero_done` and the drain level still taken; up to link\_n(`rau_rcu_mig`) late credits; host kills pending and merged; a fault inside the running kill dropped, one outside queued; machine-check preemption; `grid_evt` killed after the drain bits, except that a machine check waits on none and ends every grid entry killed, cause 2, with no scope-2 release; the dead latch, with no zero | Flows, Kill; AR 389, AR 469, AR 473, AR 479 (19), RA 184, RA 185 (2), (3), (7), RA 186, RI-85, WA-20 (a), (d), (f), (2), (19), (20), WA-25 (b), WA-27 (1), MA 344, AR 484 |
+| The kill: three kinds (host by tag; fault; machine check by an all-ones `kill_grid`, the watchdog or a PCA `ue`); `kill_valid` a pulse, then mask and epoch, held to the next kill, a gated receiver seeing it by its epoch; all eight acks, or seven on a machine check; pairs already started complete, a launched valid counting as sent; RCU dropping a map or command of a warp in the pending kill's own mask (kcur) from K + 2 until its ack, and holding its ack and the next demotion's launch until a stopped demotion's credits are home (RA 186); `zero_done` and the drain level still taken; up to link\_n(`rau_rcu_mig`) late credits; host kills pending and merged; a fault inside the running kill dropped, one outside queued; the fault identity latched at a fault kill's start only while its valid bit is 0, and never on a machine check; machine-check preemption; `grid_evt` killed after the drain bits, except that a machine check waits on none and ends every grid entry killed, cause 2, with no scope-2 release; the dead latch, with no zero | Flows, Kill; AR 389, AR 469, AR 473, AR 479 (19), RA 184, RA 185 (2), (3), (7), RA 186, RI-85, WA-20 (a), (d), (f), (2), (7), (19), (20), WA-25 (b), WA-27 (1), MA 344, AR 484, DA 141 |
 | The watchdog: fault and host kills only, once per kill, off during a machine check; `kill_limit`, 16 bits with no prescaler, from `CCV_RAU_KILL_LIMIT` = 8,234, twice the largest receiver term (MIU's 4,113 today; PCA's `CCV_PCA_KILL_ACK_BOUND` = 28, from RI-85's 8-cycle loop, RA 187, WA-30); escalation to a machine check, cause 2, and the sticky status naming who is out | Kill, Watchdogs; WA-18 (3), WA-20 (2), (16), (d), MA-59, AR 480 (24), RA 185 (8), RA 187, WA-30, TI-692 |
 | The demotion bound, in the model only (migrations have no RTL watchdog): `CCV_OOE_DRAIN_BOUND` + `CCV_FET_MIG_WAIT_BOUND` + PCA's save (20 cycles from launch to row 16 alone, RI-85 (18); about 40 beside a restore, whose credits limit it to 4 rows in 8) + about 8 cycles of crossings. Until OOE's terms are params, log the maximum and assert nothing | Kill, Watchdogs; OA 589 (2), AR 484 (d), OA 593, OI-305, WA-23 (d) |
-| Reset: `rst_n` is the warm reset; the whole-SPM zero, bytes 0 to 131,071, before the first admission; BIST at the cold reset only; CRU's full cfg after every reset hold, its credit never withheld; `launch_enable` 0 from the cold reset; the drain level taken as all ones until the zero is done; DCU's lines invalid at `rst_n`; credit counters reset with their far ends, CRU's free count as core state; CSRs on `rst_n` until Q-59 and cold-only after, read through a snapshot | Kill, Reset; AR 469 (6), (9), AR 474, AR 479 (10), (15), RA 183 (15), WA-20 (3), (10), WA-24 (11), WA-27 (2), DI-95 (24) |
+| Reset: `rst_n` is the warm reset, and it keeps memory. Before `rst_n`, MLC recalls every line the core owns with probes of type recall on `ccv_mlc_dcu_probe`, which DCU answers with data if dirty and then invalidates. CRU takes its reset-prepare CSR only with launch closed and its free count at 8, so RAU holds no grid entry at `rst_n`; the host polls CRU's recall-done bit, then pulses `rst_n`. RAU does nothing for the recall and waits on nothing new. Under MACHINE_CHECK the host may skip the recall, since memory is undefined. Then, as before: the whole-SPM zero, bytes 0 to 131,071, after `rst_n` and before the first admission, since SPM's contents are never kept; DCU empty at `rst_n`; BIST at the cold reset only; CRU's full cfg after every reset hold, its credit never withheld; `launch_enable` 0 from the cold reset; the drain level taken as all ones until the zero is done; credit counters reset with their far ends, CRU's free count as core state; CSRs on `rst_n` until Q-59 and cold-only after, read through a snapshot | Kill, Reset; AR 469 (6), (9), AR 474, AR 479 (10), (15), RA 183 (15), WA-20 (3), (10), WA-24 (11), WA-27 (2), DI-95 (24), DA 141, AR 484 (6), AR 485, MLC tab rev 6, CRU tab rev 18 |
 | Output arbitration, channel by channel: one pending op per context, the lowest first in a class, and the slips that keep each pair together | Output arbitration |
-| The CSRs: `kill_limit`, the sticky status (its machine-check origin 2 bits: CRU's kill, the watchdog or PCA's `ue`), the fault identity, the debug window, the bring-up bits, the clock gate's and the counters, 32-bit, saturating and cleared by a write, in RAU's window at its schema index × 0x100 | CSR map; WA-20 (7), (10), (11), (12), (22), AR 479 (11), Q-47 |
+| The CSRs: `kill_limit`, the sticky status (its machine-check origin 2 bits: CRU's kill, the watchdog or PCA's `ue`), the fault identity, the debug window, the bring-up bits, the clock gate's and the counters, 32-bit, saturating and cleared by a write, in RAU's window at its schema index × 0x100. The fault identity is 0x08, 19 bits, read and write to clear ([7:0] the grid tag, [12:8] `warp_in_cta`, [17:13] `warp_id`, [18] valid), and 0x0C, the 32-bit `ctaid`, read only. RAU latches both at the first fault kill's start, only while valid is 0, so the first record is sticky (ISA §12.6); a machine check latches nothing. The host and CRU's fault record read them, and `grid_evt` does not widen; CRU's stub reads RAU's copy until Q-59's fabric exists | CSR map; Flows, Kill; WA-20 (7), (10), (11), (12), (22), AR 479 (11), Q-47, DA 141, WA-31 |
 
 ### Refusals, coverage bins and controls
 
@@ -326,11 +340,16 @@ tab, not a copy. In outline:
   - New: `admit-per-warp`, `place-at-drained`, `no-P`, `admit-into-dirty`,
     `ignore-epoch`, `kill-free`, `fallback-to-order`, `P-on-barrier`,
     `ignore-drain`, `no-watchdog`, `latch-stale-ready`, `bar-count-low` and
-    `gate-in-drain-wait` (WA-20 (6), AR 479) and `drain-waits-in-mc`.
+    `gate-in-drain-wait` (WA-20 (6), AR 479), `drain-waits-in-mc` and
+    `fault-id-overwrite` (WA-20 (7), DA 141).
     `kill-free` can fail only once OI's assertion on a free to a free slot
     lands (OI-305). `drain-waits-in-mc` makes a machine check's killed wait
     for the drain bits; MI's UE-kill kernel under `CCV_DCU_ECC_INJECT` must
-    then hit the cycle cap (MA 344, AR 484).
+    then hit the cycle cap (MA 344, AR 484). `fault-id-overwrite` latches
+    the fault identity at every fault kill's start, whatever valid holds. A
+    run with a second fault kill before the host clears 0x08 must then fail
+    your check that a second fault while valid is 1 leaves the register
+    unchanged.
   - One knob control: `spinwarp` under `CCV_RAU_DEMOTE=off` must hit the
     cycle cap. `CCV_RAU_FALLBACK=off` alone is no control, since at long
     latency an MLC demotion frees a slot too (WA-25 (13), CP-89 (13)). A
@@ -364,6 +383,7 @@ Until then, run your unit harness first (WA-26 (a)).
 | Two grids in flight, with different T | CP: a `ccv-grid` spec, as check-grid.sh's 12 CTAs of 96 threads and 10 of 64. Each grid's launch block is backed separately, and ccv-grid refuses images that overlap with different contents (CP-89 (9)) | the head and `grid_done` order |
 | A host kill of one of two grids | WI: a directed run on CP's two-grid spec, through `CCV_CRU_SCRIPT` (TI-691 (6)), placed by MI's orphan trace (MI-100 (16)) | `kill_host_partial`, `kill_mid_migration`. Checked against grids.json's per-warp prefixes by TI's checker (CP-89 (10)). Needs every stub quiet per masked warp (WA-26 (5), TI-691) |
 | Back-to-back kills | WI: directed | `kill_stale_ack`; control `ignore-epoch` |
+| A second fault kill before the host clears the fault identity | WI: directed | 0x08 and 0x0C keep the first fault's record; control `fault-id-overwrite` (WA-20 (7), DA 141) |
 | A fault in warp 1 of a 4-warp CTA | CP: exported, with `-all-faults` (CP-90; WA-25 (11) (e)) | the fault kill covers every live grid |
 | A cross-warp spin-wait | CP: `spinwarp` (CP-88, done; its launch.txt notes `CCV_RAU_DEMOTE=off`, CP-89 (13)) | the fallback's bins. With `CCV_RAU_DEMOTE=off` it must hit the cycle cap, and a run at its cap counts as the expected hang (WA-26 (6), TI-691 (6)) |
 | A never-fit launch for each cause, 0 to 4 | WI: specs marked `expect: launch_error <cause>`, which skip ccv-sim (CP-89 (15)) | `launch_error_*`; one control each |
@@ -392,10 +412,12 @@ a warp's last instruction (CP-89 (11), CP-90). OI writes (h), the 8-warp
    8 CTAs or 32 warps wait on task 118. Every
    control fails; every bin is reached; the unit tests and the never-happens
    checks pass. Report kernel cycles against the stub's on S1, cm32 and
-   cm128, both counted from the first launch after RAU's reset zero. Both
-   hosts write that launch once RAU reports its zero done (TI-691 (8)); the
-   origin is AR's recommendation, pending Daniel (WA-20 (8)). The deltas against the stub are checked against Daniel's 0.2% bar
-   (DA 114).
+   cm128, both counted by M0's rule. **How M0 counts cycles** (WA-20 (8),
+   DA 141): a kernel's cycles count from the harness's first launch write
+   after RAU's reset zero completes, and `demotion_threshold` is the param's
+   value at M0's commit. Both hosts write that launch once RAU reports its
+   zero done, and TI's harness counts this way (TI-691 (8)). The deltas
+   against the stub are checked against Daniel's 0.2% bar (DA 114).
 2. **Module benches** (test/rau/), once Phase 2 gives the modules: directed
    tests from the tab's per-cycle tables, with outputs checked against the
    model's where they are block outputs or events.
@@ -422,7 +444,7 @@ for sweeps and `gate-triage` for a red gate.
 | 1a, the block at its ports | sim/rau/ with the stub's function: launch, demotion, migration, restore and exit, at the tab's timing | every kernel and control the stub passes still passes on both hosts, with the model in place |
 | 1b, grids and admission | intake and its checks, whole-CTA admission, the SPM and barrier fits, retire, zero and the drain bit | the grid kernels and never-fit runs; the admission bins and controls |
 | 1c, the kill | the three kinds, the epoch, the hold, the watchdog and reset | the kill runs and controls |
-| 1d, M0 | the fallback, occmo3 and P as specified; every refusal, bin and control; statistics | every kernel and control passes on both hosts, every bin is reached, and cycles are reported against the stub's. TI flips `makeRau`'s default. **WA reads it** and folds anything the tab failed to say into it |
+| 1d, M0 | the fallback, occmo3 and P as specified; every refusal, bin and control; statistics | every kernel and control passes on both hosts, every bin is reached, and cycles, counted by M0's rule (section 5), are reported against the stub's. TI flips `makeRau`'s default. **WA reads it** and folds anything the tab failed to say into it |
 | 1e, with PI's model | both models in place together | every kernel and control passes with both; the migration bins reached with PCA's real timing |
 | 2 onward, the RTL | each module WA's Phase 2 lands | per module, a bench against the model, then check-cg and check-ngd at the tab's budgets. Then the whole block as a sum of parts, lock-stepped against the model in the SV top. **WA reads it** |
 
@@ -456,16 +478,18 @@ brief's iface\_pf55.json, which lacks `asid` on cfg and the 3-bit
 | OI's changes, in OI-305's order: oi-588 first (the branch == tail fix, 5a4153af); then oi-pf55, after TI pushes PF-55 (`memops_out`, da852afd and bf89187c); OA 585's (16), (19), (8) and (10) before your phase 1a, (2) and (9) before 1d; OI's own RTL `rau_status` before your RTL enters the SV top | OI | OI-305, WA-22 (17) to (32) | `demote_fallback` defaults off, and the MLC trigger re-arms every 75 cycles from the last report (bf89187c) | read `memops_out` as 0 and report the occupancy arm alone; run with `demote_fallback` off |
 | MI's drain counter and demotion-only ready, and the commit to build on | MI | WA-24 (13), (e), MI-100 (13) | the model is on mi-rec f463731c, ungated; the counter comes in MI's next push, the demotion-only ready after OI sends branch == tail | read a missing drain level as all ones; drop stray readies (`ready_stale`) |
 | MI's orphan trace for the host-kill run, and its cold-TLB kill kernel | MI | MI-100 (16), (21) | owed | place the host kill by hand |
-| OOE's fixed terms, hence `CCV_OOE_DRAIN_BOUND`, `CCV_OOE_KILL_ACK_BOUND` and `CCV_FET_MIG_WAIT_BOUND` as params | OI, then TI | WA-22 (1), OA 589 (1), (2), OI-305, AR 484 (d), OA 593 | `CCV_P_TIMEOUT_MEM` (2,048) stands for `CCV_MEM_LAT_MAX`; `CCV_FET_MIG_WAIT_BOUND` = `CCV_OOE_DRAIN_BOUND` + 2 × `CCV_LAT_HOP` | log the demotion-done maximum; assert nothing |
-| `demotion_threshold`'s reset value | OI's run, then WA | AR 471, OI-305, WA-20 (8) | 50 today; WA proposes 2,048. M0 takes the param's value at M0's commit (AR's recommendation, pending Daniel) | build it as a CSR from `ccv_cru_rau_cfg`; run both |
+| OOE's fixed terms, hence `CCV_OOE_DRAIN_BOUND`, `CCV_OOE_KILL_ACK_BOUND` and `CCV_FET_MIG_WAIT_BOUND` as params | OI, then TI | WA-22 (1), OA 589 (1), (2), OI-305, AR 484 (d), OA 593, WA-29 | `CCV_P_TIMEOUT_MEM` (2,048) stands for `CCV_MEM_LAT_MAX`; `CCV_FET_MIG_WAIT_BOUND` = `CCV_OOE_DRAIN_BOUND` + 2 × `CCV_LAT_HOP` | log the demotion-done maximum; assert nothing |
+| `demotion_threshold`'s reset value | OI's run, then WA | AR 471, OI-305, WA-20 (8), DA 141 | 50 today; WA proposes 2,048. M0 takes the param's value at M0's commit (DA 141) | build it as a CSR from `ccv_cru_rau_cfg`; run both |
 | P as cfg's `progress_threshold`, reset `CCV_PROGRESS_THRESHOLD` = 8 | TI | WA-20 (12), AR 479 | agreed; TI adds the param | `CCV_RAU_P` = 8 |
 | The free-slot order's default | PF-56's sweep, then Daniel | WA-3, AR 468 | `launch`; `age` after PF-56 | implement all three orders behind `CCV_RAU_SLOT_ORDER` |
 | The kill limit's OOE and FET terms, once OOE's bounds are params | OI, then TI | AR 480 (24), OA 589 | 8,234, set by MIU's term (TI-692); FET's term may then pass it, and the derive takes the larger | nothing waits |
 | The CSR fabric | AR, then TI | WA-20 (10), (11), AR 479, Q-59 | windows at the schema index × 0x100, in TI's generated table; neither host models the star yet (TI-691 (12)) | CSRs as core flops on `rst_n`; the knobs set them; stats in the run's result file |
 | `CCV_PCA_ECC_INJECT` | TI, PI | TI-691 (10) | as proposed; the stub warns and ignores it | `kill_pca_ue` waits on PI's model |
 | `resume_pc` and `pc_kept` to the trace sideband | TI | TI-691 (15), OA 589 (9) | agreed; TI applies | read them as today |
-| The fault identity, the M0 count origin and "live" | Daniel | WA-20 (7) to (9) | AR recommends agreeing | build to AR's recommendation |
-| The warm-reset memory contract | Daniel | WA-24 (11), AR 484 | AR recommends `rst_n` keep every store DCU accepted, except under a machine check; DCU's lines are invalid at `rst_n` today (DI-95 (24)) | nothing in RAU waits |
+| The fault identity, the M0 count origin and "live" | Daniel: settled | WA-20 (7) to (9), DA 141, AR 485 | agreed as proposed: the fault-identity register, read as RAU's CSRs 0x08 and 0x0C; M0's count rule (section 5); forward progress for warps of admitted CTAs only | build them as section 5 says |
+| The fault-identity CSRs, 0x08 and 0x0C, in the block-window table | TI | WA-31, DA 141 | raised (WA rev 56); CRU's stub reads RAU's copy until Q-59's fabric exists | CSRs as core flops on `rst_n`; check them in the model |
+| The warm-reset memory contract | Daniel: settled | WA-24 (11), DA 141, AR 484 (6), AR 485 | MA's (c): `rst_n` keeps memory, by MLC's recall before it (MLC tab rev 6), and CRU's reset-prepare CSR and recall-done bit (CRU tab rev 18); DCU still comes up empty | nothing in RAU waits |
+| IS-28 A to F | Daniel | IS-28 | provisional; (G) now reads "visible to the host" with no writeback (AR 484 (3)), and IS writes it | cite the letters as provisional in controls |
 | WA's Phase 2: the partition, stage tables and port budgets | WA | — | — | the model |
 
 A barrier run may cross SYU's 16-entry groups (WA-21 (e)), so the first fit
