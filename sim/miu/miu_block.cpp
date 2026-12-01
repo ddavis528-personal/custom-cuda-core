@@ -661,6 +661,8 @@ private:
     std::vector<uint64_t> held;
   };
   std::map<unsigned, Atom> atom_;   ///< by rob tag: an atomic's read and write share it, not its RS row
+  std::set<unsigned> owed_cmpl_;     ///< memKey of each memop owed its one completion (OA 598 (b))
+  bool cmpl_twice_done_ = false;
   std::map<unsigned, unsigned> a3_void_;   ///< rob tag -> warp, whose A1 the kill ended unstarted: their A3 writes nothing, and the kill's ack waits for it (OA 598)
   /// Whether another atomic's pass holds one of `j`'s lines.
   bool held(const Job &j) const {
@@ -941,6 +943,8 @@ private:
         Receiver::Msg m = take(c.ooe_miu, s);
         const unsigned rtag = unsigned(get(m.payload, c.ooe_miu, "rob_tag"));
         const unsigned tag = memKey(rtag, unsigned(get(m.payload, c.ooe_miu, "rs_idx")));
+        // OA 598 (b): one completion per memop, killed or not.
+        if (get(m.payload, c.ooe_miu, "mem_op") != kMemBulkDiscard) owed_cmpl_.insert(tag);
         // The memop's pipe footprint (OI-33): its width's span of pipes, from
         // its data position. MIU sizes its per-pipe work by it. A bulk
         // discard's fields are reserved zero (A-41), pipes among them.
@@ -1038,6 +1042,7 @@ private:
         order_.push_back(tag);
         auto aw = addr_wait_.find(rtag);
         if (aw != addr_wait_.end()) {
+          addrMeets(rtag, aw->second.tid, m.tid);
           addr_[tag] = aw->second;
           addr_wait_.erase(aw);
         }
@@ -1063,7 +1068,10 @@ private:
                       rtag, tag >> 16, t >> 16);
             tag = t;
           }
-        if (tag == ~0u && kill_noaddr_.erase(rtag)) {   // OA 596: its memop ended at the kill
+        // late-addr-pairs (MA rev 366 (c)'s control): a killed memop's late
+        // address waits for the tag's next memop, as before OA 596, which
+        // addrMeets must catch.
+        if (tag == ~0u && kill_noaddr_.erase(rtag) && !ctl("late-addr-pairs")) {   // OA 596: its memop ended at the kill
           pbin("kill_addr_late");
           continue;
         }
@@ -1080,6 +1088,7 @@ private:
           replay(tag, mo->second);   // a discarded memop's address: it ends here
           continue;
         }
+        addrMeets(rtag, m.tid, mo == memop_.end() ? 0 : mo->second.tid);
         addr_[tag] = {s, m.payload, m.tid};
       }
     for (unsigned s = 0; s != kChans[c.ooe_ret].rate; ++s)
@@ -1599,6 +1608,14 @@ private:
     return false;
   }
 
+  /// MA rev 366 (c): an address never meets a live job other than its own
+  /// memop's, a killed memop's late address above all. Checked against
+  /// ccv-sim's sequence number, which the address and its memop share.
+  void addrMeets(unsigned rtag, uint64_t addr_tid, uint64_t memop_tid) {
+    if (!addr_tid || !memop_tid || uidSeq(addr_tid) == uidSeq(memop_tid)) return;
+    k_.fail("miu: rob tag %u's address (seq %llu) pairs with another instruction's memop (seq %llu) (MA rev 366 (c))",
+            rtag, (unsigned long long)uidSeq(addr_tid), (unsigned long long)uidSeq(memop_tid));
+  }
   void sendCmpl(unsigned slot, const Bits &m, uint64_t tid) {
     const Ch &c = ch();
     // A load sent safe completes once, with status ok (MA rev 266; OA 533).
@@ -1609,6 +1626,20 @@ private:
         const unsigned st = unsigned(get(m, c.miu_ooe, "status"));
         if (st != kStatusComplete)
           k_.fail("miu: rob tag %u (RS row %u), sent safe, completes with status %u", rt, rs, st);
+      }
+    }
+    {
+      // OA 598 (b): one completion per memop, killed or not. cmpl-twice:
+      // the first replay completion leaves twice, which must fail.
+      const unsigned rt = unsigned(get(m, c.miu_ooe, "rob_tag"));
+      const unsigned rs = unsigned(get(m, c.miu_ooe, "rs_idx"));
+      if (!owed_cmpl_.erase(memKey(rt, rs)))
+        k_.fail("miu: rob tag %u (RS row %u) completes with no memop owed one: a second completion (OA 598 (b))", rt, rs);
+      if (!cmpl_twice_done_ && ctl("cmpl-twice") && get(m, c.miu_ooe, "status") == kStatusReplay) {
+        cmpl_twice_done_ = true;
+        owed_cmpl_.insert(memKey(rt, rs));
+        sendCmpl(slot, m, tid);
+        return;
       }
     }
     send(c.miu_ooe, slot, withLead(m), tid);
