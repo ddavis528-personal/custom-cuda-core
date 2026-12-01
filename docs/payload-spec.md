@@ -493,14 +493,14 @@ rcu → ooe · rate 7 · execution
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `done_row` | `2` | 2 | literal |
 | `branch_taken` | `1` | 1 | literal |
 | `branch_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `aux` | `32` | 32 | literal |
 | `lead_br_taken` | `1` | 1 | literal |
 | `lead_br_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
-| **total** | | **108** | ⚠️ 8 provisional |
+| **total** | | **107** | ⚠️ 7 provisional |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `lead_br_taken`, `lead_br_mask`.
 
@@ -514,12 +514,12 @@ rcu → miu · rate 4 · execution
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `active_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `base_per_lane` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
 | `index_per_lane` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
 | `store_data` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
-| **total** | | **3112** | ⚠️ 8 provisional |
+| **total** | | **3111** | ⚠️ 7 provisional |
 
 ### `ccv_miu_rcu_data`
 
@@ -529,7 +529,7 @@ miu → rcu · rate 4 · execution
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `active_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `pred_result` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
 | `phys_dst` | `CCV_P_W_PHYS_REG` | 8 ⚠️ | CCV_P_W_PHYS_REG (provisional) |
@@ -538,7 +538,7 @@ miu → rcu · rate 4 · execution
 | `phys_pred` | `CCV_P_W_PHYS_PRED` | 6 ⚠️ | CCV_P_W_PHYS_PRED (provisional) |
 | `pred_we` | `1` | 1 | literal |
 | `load_data` | `CCV_W_DATA` | 1024 | CCV_W_DATA (isa) |
-| **total** | | **1115** | ⚠️ 22 provisional |
+| **total** | | **1114** | ⚠️ 21 provisional |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `active_mask`, `phys_dst`, `dst_pos`, `dst_width`, `phys_pred`, `pred_we`.
 
@@ -552,7 +552,7 @@ miu → ooe · rate 4 · memory
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `done_row` | `2` | 2 | literal |
 | `rs_idx` | `CCV_P_W_RS_IDX` | 6 ⚠️ | CCV_P_W_RS_IDX (provisional) |
 | `status` | `CCV_W_STATUS` | 2 | CCV_W_STATUS (arch) |
@@ -562,7 +562,7 @@ miu → ooe · rate 4 · memory
 | `mlc_miss` | `1` | 1 | literal |
 | `more` | `1` | 1 | literal |
 | `lead_fault` | `1` | 1 | literal |
-| **total** | | **121** | ⚠️ 14 provisional |
+| **total** | | **120** | ⚠️ 13 provisional |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `lead_fault`.
 
@@ -574,9 +574,9 @@ ooe → miu · rate 4 · memory
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `commit_or_discard` | `1` | 1 | literal |
-| **total** | | **9** | ⚠️ 8 provisional |
+| **total** | | **8** | ⚠️ 7 provisional |
 
 ### `ccv_ooe_fet_redirect`
 
@@ -905,10 +905,10 @@ miu → ooe · rate 4 · memory
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
 | `rs_idx` | `CCV_P_W_RS_IDX` | 6 ⚠️ | CCV_P_W_RS_IDX (provisional) |
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `no_hit` | `1` | 1 | literal |
 | `safe` | `1` | 1 | literal |
-| **total** | | **16** | ⚠️ 14 provisional |
+| **total** | | **15** | ⚠️ 13 provisional |
 
 Payload rule: `safe` = 1 requires `no_hit` = 1. MA rev 268 (TI-629, OI-260, OA 533): safe=1 only for a load leaving the hit path, so it requires no_hit=1; {no_hit=0, safe=1} is illegal (control safe-on-refill).
 
@@ -969,7 +969,7 @@ ooe → rcu · rate 9 · execution
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `done_row` | `2` | 2 | literal |
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | `issue_mask` | `CCV_W_LANE_MASK` | 32 | CCV_W_LANE_MASK (isa) |
@@ -1014,7 +1014,7 @@ ooe → rcu · rate 9 · execution
 | `lead_phys_old_dst` | `CCV_P_W_PHYS_REG` | 8 ⚠️ | CCV_P_W_PHYS_REG (provisional) |
 | `lead_old_dst_pos` | `CCV_W_PHYS_POS` | 2 | CCV_W_PHYS_POS (arch) |
 | `lead_src_pos` | `3*CCV_W_PHYS_POS` | 6 | CCV_W_PHYS_POS (arch) |
-| **total** | | **291** | ⛔ 21 preliminary, ⚠️ 176 provisional |
+| **total** | | **290** | ⛔ 21 preliminary, ⚠️ 175 provisional |
 
 Lead fields (driven with valid, a cycle ahead of the rest): `lead_sec_mask`, `lead_src_used`, `lead_imm_used`, `lead_merge_used`, `lead_guard_used`, `lead_guard_pred`, `lead_opcode`, `lead_phys_dst`, `lead_dst_pos`, `lead_dst_width`, `lead_done_row`, `lead_pred_we`, `lead_phys_pred_dst`, `lead_cont`, `lead_pred_neg`, `lead_rpsrc`, `lead_phys_src`, `lead_phys_src2`, `lead_phys_old_dst`, `lead_old_dst_pos`, `lead_src_pos`.
 
@@ -1052,7 +1052,7 @@ ooe → miu · rate 4 · memory
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `rob_tag` | `CCV_P_W_ROB_TAG` | 8 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
+| `rob_tag` | `CCV_P_W_ROB_TAG` | 7 ⚠️ | CCV_P_W_ROB_TAG (provisional) |
 | `done_row` | `2` | 2 | literal |
 | `rs_idx` | `CCV_P_W_RS_IDX` | 6 ⚠️ | CCV_P_W_RS_IDX (provisional) |
 | `phys_dst` | `CCV_P_W_PHYS_REG` | 8 ⚠️ | CCV_P_W_PHYS_REG (provisional) |
@@ -1073,7 +1073,7 @@ ooe → miu · rate 4 · memory
 | `local_form` | `1` | 1 | literal |
 | `xfer_size` | `2` | 2 | literal |
 | `xfer_signed` | `1` | 1 | literal |
-| **total** | | **127** | ⛔ 4 preliminary, ⚠️ 31 provisional |
+| **total** | | **126** | ⛔ 4 preliminary, ⚠️ 30 provisional |
 
 Credit exempt: a message with `mem_op` == 3 is sent without a credit and is owed none. AR 436 (MA-40, OA 521; TI-619): an atomic-write (A3) lands in its A1's kept queue entry and spends no credit; A1's one credit returns, on A1's slot, when its A3 completes (doc, Credits). Every other memop spends one.
 
