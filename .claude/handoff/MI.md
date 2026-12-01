@@ -45,10 +45,16 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 363, OA 595, AR 485, TI 691, DI 140, MI 130, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-108.
+MA 363, OA 595, AR 485, TI 691, DI 140, MI 131, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-109.
 
 ## Open work, most urgent first
+- MI-108 (rev 131; notices MA OA OI): OA 598 / MA 367 say an A3 after the kill ack is a defect. mi-next 06b2b54f
+  (local): the kill ends an unstarted A1 (more 0); the ack waits for the A3 OOE still sends (a3_void_, voided).
+  Controls kill-a3-void (fails in exactly 18 of 291 atomkill runs) and kill-a1-runs (kill-read-silent fails).
+  Await the ruling: if OOE should send no such A3, drop the wait. Still owed per OA 598 (b) and MA 366 (c):
+  assert one completion per memop; assert that a late address never meets a live job. Then push from a branch
+  without the miu_rec split, after merging TI's ce6eb9b3.
 - TI-697 (TI rev 693): merge TI's ce6eb9b3 (DA rev 139 sizes, Q-50 launch channels, RAU_KILL_LIMIT, pin 6536de5, sweep-merge -m) into mi-next and mi-hold before the next push after the one in flight.
 - PUSHED 6185c2cf (full PASS) = mi-hold: model kill work (a33cb007, 4e9f7466, 449d87fc, ea47fd72),
   12-01 sweep merges, rtl/miu + test/miu held to the old version. MI-107 written (rev 130), notices
