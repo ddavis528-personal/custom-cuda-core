@@ -84,7 +84,11 @@ module miu_pair #(
   // [(k*NQ + q)*18 +: 18], each its own (* keep *) flops: miu_lead's
   // fixed-leader adder for quarter q reads its copy (MI-27 (3), MA rev
   // 196; one per quarter since the fixed leader, MA rev 203).
-  output logic [NS*NQ*18-1:0] a1q_cm05h
+  output logic [NS*NQ*18-1:0] a1q_cm05h,
+  // H-1: the lookup slots A1's memops own next cycle, by footprint (MI-52,
+  // MA rev 224): miu_pass's candidate on slot k is taken only if k is not
+  // in it. Every paired memop's pipes, from row rp's cells.
+  output logic [NS-1:0]    own_cm04h
 );
 
   if (LAG < 2) begin : g_lag
@@ -188,6 +192,21 @@ module miu_pair #(
     end
   end
   wire [NS-1:0] pv_q_cm04h = pvh_q_cm04h & {NS{pnew_q_cm04h}};
+
+  // The footprints A1 holds next cycle: row rp's cells' pipes, ORed. Under
+  // the row's gate, and the cycle after to clear it (CG-5, CG-3).
+  logic [NS-1:0] own_d_cm03h;
+  always_comb begin
+    own_d_cm03h = '0;
+    for (int j = 0; j < NS; j++)
+      own_d_cm03h = own_d_cm03h | ({NS{cv_cm02h[rp_cm03h][j]}} & cp_cm02h[rp_cm03h][j]);
+  end
+  logic [NS-1:0] own_q_cm04h;
+  wire own_en_cm03h = pe_en_cm03h || (|own_q_cm04h) || rst_r01h;
+  always_ff @(posedge miu_core_clk) begin
+    if (own_en_cm03h) own_q_cm04h <= rst_r01h ? '0 : own_d_cm03h;
+  end
+  assign own_cm04h = own_q_cm04h;
 
   // Each slot's read of miu_mq's view: the entry's one-hot, AND-OR over 40.
   logic [NS*FW-1:0] fld_cm04h;
