@@ -1834,8 +1834,8 @@ CCV_RAU_KILL_LIMIT_OVR=300 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl --b
 if [ "$(cover "$B/kernel_kill-limit-300.log" kill_watchdog)" = 1 ] &&
    grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, 300 cycles" "$B/kernel_kill-limit-300.log" &&
    [ "$(cover "$B/kernel_kill-limit.log" kill_watchdog)" = 1 ] &&
-   grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, 8234 cycles" "$B/kernel_kill-limit.log"; then
-  say "kill watchdog at kill_limit (withheld-ack)" "PASS (rokill: fires at 300 under CCV_RAU_KILL_LIMIT_OVR, at 8234 without)"
+   grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, 8250 cycles" "$B/kernel_kill-limit.log"; then
+  say "kill watchdog at kill_limit (withheld-ack)" "PASS (rokill: fires at 300 under CCV_RAU_KILL_LIMIT_OVR, at 8250 without)"
 else
   bad "kill watchdog at kill_limit" "kill_watchdog=$(cover "$B/kernel_kill-limit-300.log" kill_watchdog) at 300, $(cover "$B/kernel_kill-limit.log" kill_watchdog) at the param"
 fi
