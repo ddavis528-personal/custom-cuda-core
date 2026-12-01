@@ -70,7 +70,7 @@ public:
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
-                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_free_noaddr", "kill_addr_late"}) {
+                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_runs_atomic", "kill_free_noaddr", "kill_addr_late"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -399,6 +399,13 @@ private:
       if (!in(unsigned(get(mo.msg, c.ooe_miu, "warp_id")))) continue;
       const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
       if (amop == kMemAtomicWrite) continue;   // its A1 went: the pass ends with it
+      // OA 598, MA rev 367: an atomic read OOE sent is a pass in flight,
+      // which keeps its steps (V-70): it runs, its A1 completes as any, and
+      // its A3, which OOE sends the kill notwithstanding, lands before the
+      // ack (atom_ holds the warp) and ends it (atomDone). kill-a3-void:
+      // the kill ends the A1 unstarted (more 0) and voids its A3, as
+      // before, and the A3 lands after the ack, which must fail.
+      if (amop == kMemAtomicRead && !ctl("kill-a3-void")) { pbin("kill_runs_atomic"); continue; }
       // OA 596 (OI-306): every memop of a killed warp completes now,
       // whatever its state, with no data: one whose address has not come
       // replays at once, and its address, if one still comes, is dropped
@@ -438,7 +445,7 @@ private:
       atom_.erase(robOf(tag));
       // OOE takes the A1's completion as the pass's read and sends its A3
       // still, with the pass already ended: kill_a3_void takes it.
-      a3_void_.insert(robOf(tag));
+      a3_void_[robOf(tag)] = unsigned(get(mo.msg, c.ooe_miu, "warp_id"));
       drainDown(atomKey(robOf(tag)));
       order_.erase(std::find(order_.begin(), order_.end(), tag));
       tried_.erase(tag);
@@ -497,7 +504,8 @@ private:
       for (unsigned tag : order_) {
         const auto mo = memop_.find(tag);
         if (mo == memop_.end() || !in(unsigned(get(mo->second.msg, c.ooe_miu, "warp_id")))) continue;
-        if (unsigned(get(mo->second.msg, c.ooe_miu, "mem_op")) == kMemAtomicWrite) continue;
+        const unsigned op = unsigned(get(mo->second.msg, c.ooe_miu, "mem_op"));
+        if (op == kMemAtomicWrite || op == kMemAtomicRead) continue;   // a pass in flight (OA 598)
         k_.fail("miu: killed warp %u still holds memop rob tag %u after its kill completions (OA 596)",
                 unsigned(get(mo->second.msg, c.ooe_miu, "warp_id")), robOf(tag));
       }
@@ -651,7 +659,7 @@ private:
     std::vector<uint64_t> held;
   };
   std::map<unsigned, Atom> atom_;   ///< by rob tag: an atomic's read and write share it, not its RS row
-  std::set<unsigned> a3_void_;      ///< rob tags whose A1 the kill ended unstarted: their A3 writes nothing
+  std::map<unsigned, unsigned> a3_void_;   ///< rob tag -> warp, whose A1 the kill ended unstarted: their A3 writes nothing, and the kill's ack waits for it (OA 598)
   /// Whether another atomic's pass holds one of `j`'s lines.
   bool held(const Job &j) const {
     for (const auto &a : atom_)
@@ -2654,8 +2662,12 @@ private:
     // The A3 of a pass whose A1 the kill ended unstarted (killFree, more 0):
     // OOE sent it on that completion. Its read never ran, so nothing is
     // held and nothing is written; it completes, more 0 (MI-107).
-    if (st == atom_.end() && a3_void_.erase(robOf(tag))) {
+    const auto av = a3_void_.find(robOf(tag));
+    if (st == atom_.end() && av != a3_void_.end()) {
       pbin("kill_a3_void");
+      if (!(kmask_ >> (av->second & 31) & 1u))
+        k_.fail("miu: rob tag %u's A3 landed after its kill's ack; the ack waits for it (OA 598)", robOf(tag));
+      a3_void_.erase(av);
       Bits m = cmpl(j);
       put(m, c.miu_ooe, "more", 0);
       to_ooe_.push_back({j.memop_slot, m, j.tid});
