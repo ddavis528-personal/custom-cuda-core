@@ -10,9 +10,9 @@
 // three is a file-list change; tools/check-sv-hosted.sh builds the top
 // from these alone and requires the run the C++ skeleton produces.
 //
-// At each edge of its clock: sample every channel signal (41179 bits,
+// At each edge of its clock: sample every channel signal (41390 bits,
 // first port at the LSB), let the C++ block run its cycle, register
-// what it drove (17384 bits). Common-port outputs sit inactive, as in
+// what it drove (17525 bits). Common-port outputs sit inactive, as in
 // the stub. Simulation only, and only with the trace sideband: the
 // C++ blocks carry trace identity on every message.
 `include "ccv_interfaces.svh"
@@ -53,12 +53,12 @@ module ccv_miu (
   import "DPI-C" function bit ccv_dpi_skew(input int h);
   import "DPI-C" context function void ccv_dpi_cycle_miu(
     input int h, input longint cyc, input bit rst,
-    input bit [41178:0] sample, output bit [17383:0] drive);
+    input bit [41389:0] sample, output bit [17524:0] drive);
 
   int h;
   bit skew;              // negative control: one extra register
   longint cyc;
-  bit [17383:0] drv, q, q2;
+  bit [17524:0] drv, q, q2;
   initial begin
     cyc = 0;
     h = ccv_dpi_register($sformatf("%m"));
@@ -84,6 +84,11 @@ module ccv_miu (
       dcu_miu_fill_ntc_s2_valid, dcu_miu_fill_ntc_s1_stall, dcu_miu_fill_ntc_s1_credit,
       dcu_miu_fill_ntc_s1_payload, dcu_miu_fill_ntc_s1_valid, dcu_miu_fill_ntc_s0_stall,
       dcu_miu_fill_ntc_s0_credit, dcu_miu_fill_ntc_s0_payload, dcu_miu_fill_ntc_s0_valid,
+      miu_cru_inval_done_tid, miu_cru_inval_done_stall, miu_cru_inval_done_credit,
+      miu_cru_inval_done_payload, miu_cru_inval_done_valid, cru_miu_inval_tid,
+      cru_miu_inval_stall, cru_miu_inval_credit, cru_miu_inval_payload,
+      cru_miu_inval_valid, miu_rau_drain_tid, miu_rau_drain_stall,
+      miu_rau_drain_credit, miu_rau_drain_payload, miu_rau_drain_valid,
       rau_miu_cta_tid, rau_miu_cta_stall, rau_miu_cta_credit,
       rau_miu_cta_payload, rau_miu_cta_valid, miu_rau_ready_tid,
       miu_rau_ready_stall, miu_rau_ready_credit, miu_rau_ready_payload,
@@ -166,40 +171,43 @@ module ccv_miu (
     dcu_miu_cred_stall, dcu_miu_cred_credit, dcu_miu_fill_ntc_s3_stall,
     dcu_miu_fill_ntc_s3_credit, dcu_miu_fill_ntc_s2_stall, dcu_miu_fill_ntc_s2_credit,
     dcu_miu_fill_ntc_s1_stall, dcu_miu_fill_ntc_s1_credit, dcu_miu_fill_ntc_s0_stall,
-    dcu_miu_fill_ntc_s0_credit, rau_miu_cta_stall, rau_miu_cta_credit,
-    miu_rau_ready_tid, miu_rau_ready_payload, miu_rau_ready_valid,
-    fet_miu_itlb_req_stall, fet_miu_itlb_req_credit, miu_fet_itlb_tid,
-    miu_fet_itlb_payload, miu_fet_itlb_valid, dcu_miu_rsp_s3_stall,
-    dcu_miu_rsp_s3_credit, dcu_miu_rsp_s2_stall, dcu_miu_rsp_s2_credit,
-    dcu_miu_rsp_s1_stall, dcu_miu_rsp_s1_credit, dcu_miu_rsp_s0_stall,
-    dcu_miu_rsp_s0_credit, miu_dcu_req_s3_tid, miu_dcu_req_s2_tid,
-    miu_dcu_req_s1_tid, miu_dcu_req_s0_tid, miu_dcu_req_s3_payload,
-    miu_dcu_req_s3_valid, miu_dcu_req_s2_payload, miu_dcu_req_s2_valid,
-    miu_dcu_req_s1_payload, miu_dcu_req_s1_valid, miu_dcu_req_s0_payload,
-    miu_dcu_req_s0_valid, spm_miu_rsp_s3_stall, spm_miu_rsp_s3_credit,
-    spm_miu_rsp_s2_stall, spm_miu_rsp_s2_credit, spm_miu_rsp_s1_stall,
-    spm_miu_rsp_s1_credit, spm_miu_rsp_s0_stall, spm_miu_rsp_s0_credit,
-    miu_spm_req_s3_tid, miu_spm_req_s2_tid, miu_spm_req_s1_tid,
-    miu_spm_req_s0_tid, miu_spm_req_s3_payload, miu_spm_req_s3_valid,
-    miu_spm_req_s2_payload, miu_spm_req_s2_valid, miu_spm_req_s1_payload,
-    miu_spm_req_s1_valid, miu_spm_req_s0_payload, miu_spm_req_s0_valid,
-    ooe_miu_retire_s3_stall, ooe_miu_retire_s3_credit, ooe_miu_retire_s2_stall,
-    ooe_miu_retire_s2_credit, ooe_miu_retire_s1_stall, ooe_miu_retire_s1_credit,
-    ooe_miu_retire_s0_stall, ooe_miu_retire_s0_credit, miu_ooe_cmpl_s3_tid,
-    miu_ooe_cmpl_s2_tid, miu_ooe_cmpl_s1_tid, miu_ooe_cmpl_s0_tid,
-    miu_ooe_cmpl_s3_payload, miu_ooe_cmpl_s3_valid, miu_ooe_cmpl_s2_payload,
-    miu_ooe_cmpl_s2_valid, miu_ooe_cmpl_s1_payload, miu_ooe_cmpl_s1_valid,
-    miu_ooe_cmpl_s0_payload, miu_ooe_cmpl_s0_valid, ooe_miu_memop_s3_stall,
-    ooe_miu_memop_s3_credit, ooe_miu_memop_s2_stall, ooe_miu_memop_s2_credit,
-    ooe_miu_memop_s1_stall, ooe_miu_memop_s1_credit, ooe_miu_memop_s0_stall,
-    ooe_miu_memop_s0_credit, miu_rcu_data_s3_tid, miu_rcu_data_s2_tid,
-    miu_rcu_data_s1_tid, miu_rcu_data_s0_tid, miu_rcu_data_s3_payload,
-    miu_rcu_data_s3_valid, miu_rcu_data_s2_payload, miu_rcu_data_s2_valid,
-    miu_rcu_data_s1_payload, miu_rcu_data_s1_valid, miu_rcu_data_s0_payload,
-    miu_rcu_data_s0_valid, rcu_miu_addr_s3_stall, rcu_miu_addr_s3_credit,
-    rcu_miu_addr_s2_stall, rcu_miu_addr_s2_credit, rcu_miu_addr_s1_stall,
-    rcu_miu_addr_s1_credit, rcu_miu_addr_s0_stall, rcu_miu_addr_s0_credit,
-    kill_ack_epoch, kill_ack
+    dcu_miu_fill_ntc_s0_credit, miu_cru_inval_done_tid, miu_cru_inval_done_payload,
+    miu_cru_inval_done_valid, cru_miu_inval_stall, cru_miu_inval_credit,
+    miu_rau_drain_tid, miu_rau_drain_payload, miu_rau_drain_valid,
+    rau_miu_cta_stall, rau_miu_cta_credit, miu_rau_ready_tid,
+    miu_rau_ready_payload, miu_rau_ready_valid, fet_miu_itlb_req_stall,
+    fet_miu_itlb_req_credit, miu_fet_itlb_tid, miu_fet_itlb_payload,
+    miu_fet_itlb_valid, dcu_miu_rsp_s3_stall, dcu_miu_rsp_s3_credit,
+    dcu_miu_rsp_s2_stall, dcu_miu_rsp_s2_credit, dcu_miu_rsp_s1_stall,
+    dcu_miu_rsp_s1_credit, dcu_miu_rsp_s0_stall, dcu_miu_rsp_s0_credit,
+    miu_dcu_req_s3_tid, miu_dcu_req_s2_tid, miu_dcu_req_s1_tid,
+    miu_dcu_req_s0_tid, miu_dcu_req_s3_payload, miu_dcu_req_s3_valid,
+    miu_dcu_req_s2_payload, miu_dcu_req_s2_valid, miu_dcu_req_s1_payload,
+    miu_dcu_req_s1_valid, miu_dcu_req_s0_payload, miu_dcu_req_s0_valid,
+    spm_miu_rsp_s3_stall, spm_miu_rsp_s3_credit, spm_miu_rsp_s2_stall,
+    spm_miu_rsp_s2_credit, spm_miu_rsp_s1_stall, spm_miu_rsp_s1_credit,
+    spm_miu_rsp_s0_stall, spm_miu_rsp_s0_credit, miu_spm_req_s3_tid,
+    miu_spm_req_s2_tid, miu_spm_req_s1_tid, miu_spm_req_s0_tid,
+    miu_spm_req_s3_payload, miu_spm_req_s3_valid, miu_spm_req_s2_payload,
+    miu_spm_req_s2_valid, miu_spm_req_s1_payload, miu_spm_req_s1_valid,
+    miu_spm_req_s0_payload, miu_spm_req_s0_valid, ooe_miu_retire_s3_stall,
+    ooe_miu_retire_s3_credit, ooe_miu_retire_s2_stall, ooe_miu_retire_s2_credit,
+    ooe_miu_retire_s1_stall, ooe_miu_retire_s1_credit, ooe_miu_retire_s0_stall,
+    ooe_miu_retire_s0_credit, miu_ooe_cmpl_s3_tid, miu_ooe_cmpl_s2_tid,
+    miu_ooe_cmpl_s1_tid, miu_ooe_cmpl_s0_tid, miu_ooe_cmpl_s3_payload,
+    miu_ooe_cmpl_s3_valid, miu_ooe_cmpl_s2_payload, miu_ooe_cmpl_s2_valid,
+    miu_ooe_cmpl_s1_payload, miu_ooe_cmpl_s1_valid, miu_ooe_cmpl_s0_payload,
+    miu_ooe_cmpl_s0_valid, ooe_miu_memop_s3_stall, ooe_miu_memop_s3_credit,
+    ooe_miu_memop_s2_stall, ooe_miu_memop_s2_credit, ooe_miu_memop_s1_stall,
+    ooe_miu_memop_s1_credit, ooe_miu_memop_s0_stall, ooe_miu_memop_s0_credit,
+    miu_rcu_data_s3_tid, miu_rcu_data_s2_tid, miu_rcu_data_s1_tid,
+    miu_rcu_data_s0_tid, miu_rcu_data_s3_payload, miu_rcu_data_s3_valid,
+    miu_rcu_data_s2_payload, miu_rcu_data_s2_valid, miu_rcu_data_s1_payload,
+    miu_rcu_data_s1_valid, miu_rcu_data_s0_payload, miu_rcu_data_s0_valid,
+    rcu_miu_addr_s3_stall, rcu_miu_addr_s3_credit, rcu_miu_addr_s2_stall,
+    rcu_miu_addr_s2_credit, rcu_miu_addr_s1_stall, rcu_miu_addr_s1_credit,
+    rcu_miu_addr_s0_stall, rcu_miu_addr_s0_credit, kill_ack_epoch,
+    kill_ack
   } = skew ? q2 : q;
 `endif
   assign csr_rsp = '0;
@@ -210,6 +218,8 @@ module ccv_miu (
   assign miu_dcu_req_wake = '0;
   assign miu_fet_itlb_wake = '0;
   assign miu_rau_ready_wake = '0;
+  assign miu_rau_drain_wake = '0;
+  assign miu_cru_inval_done_wake = '0;
   assign miu_ooe_cmpl_hint_wake = '0;
 endmodule
 /* verilator lint_on UNUSEDSIGNAL */

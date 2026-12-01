@@ -118,17 +118,37 @@ enum Channel : uint16_t {
   CH_OOE_CRU_FAULT = 50,
   /// dcu -> cru, 1/cycle
   CH_DCU_CRU_ERR = 51,
+  /// pca -> cru, 1/cycle
+  CH_PCA_CRU_ERR = 52,
   /// cru -> rau, 1/cycle
-  CH_CRU_RAU_CFG = 52,
+  CH_CRU_RAU_CFG = 53,
+  /// cru -> rau, 1/cycle
+  CH_CRU_RAU_GRID = 54,
+  /// rau -> cru, 1/cycle
+  CH_RAU_CRU_GRID_EVT = 55,
+  /// rau -> spm, 1/cycle
+  CH_RAU_SPM_ZERO = 56,
+  /// spm -> rau, 1/cycle
+  CH_SPM_RAU_ZERO_DONE = 57,
+  /// miu -> rau, 1/cycle
+  CH_MIU_RAU_DRAIN = 58,
+  /// cru -> fet, 1/cycle
+  CH_CRU_FET_INVAL = 59,
+  /// fet -> cru, 1/cycle
+  CH_FET_CRU_INVAL_DONE = 60,
+  /// cru -> miu, 1/cycle
+  CH_CRU_MIU_INVAL = 61,
+  /// miu -> cru, 1/cycle
+  CH_MIU_CRU_INVAL_DONE = 62,
   /// EXTERNAL -> exb, 1/cycle
-  CH_EXT_EXB_IN = 53,
+  CH_EXT_EXB_IN = 63,
   /// dcu -> miu, 4/cycle
-  CH_DCU_MIU_FILL_NTC = 54,
+  CH_DCU_MIU_FILL_NTC = 64,
   /// dcu -> miu, 1/cycle
-  CH_DCU_MIU_CRED = 55,
+  CH_DCU_MIU_CRED = 65,
   /// miu -> ooe, 4/cycle
-  CH_MIU_OOE_CMPL_HINT = 56,
-  kChannelCount = 57,
+  CH_MIU_OOE_CMPL_HINT = 66,
+  kChannelCount = 67,
 };
 
 struct ChannelInfo {
@@ -192,7 +212,17 @@ inline const ChannelInfo &channelInfo(Channel c) {
       {"ccv_rau_syu_alloc", "rau", "syu", 1},
       {"ccv_ooe_cru_fault", "ooe", "cru", 1},
       {"ccv_dcu_cru_err", "dcu", "cru", 1},
+      {"ccv_pca_cru_err", "pca", "cru", 1},
       {"ccv_cru_rau_cfg", "cru", "rau", 1},
+      {"ccv_cru_rau_grid", "cru", "rau", 1},
+      {"ccv_rau_cru_grid_evt", "rau", "cru", 1},
+      {"ccv_rau_spm_zero", "rau", "spm", 1},
+      {"ccv_spm_rau_zero_done", "spm", "rau", 1},
+      {"ccv_miu_rau_drain", "miu", "rau", 1},
+      {"ccv_cru_fet_inval", "cru", "fet", 1},
+      {"ccv_fet_cru_inval_done", "fet", "cru", 1},
+      {"ccv_cru_miu_inval", "cru", "miu", 1},
+      {"ccv_miu_cru_inval_done", "miu", "cru", 1},
       {"ccv_ext_exb_in", "EXTERNAL", "exb", 1},
       {"ccv_dcu_miu_fill_ntc", "dcu", "miu", 4},
       {"ccv_dcu_miu_cred", "dcu", "miu", 1},
@@ -201,19 +231,19 @@ inline const ChannelInfo &channelInfo(Channel c) {
   return kInfo[static_cast<unsigned>(c)];
 }
 
-static constexpr unsigned kPortsCru = 3;  // 2 in, 1 out
+static constexpr unsigned kPortsCru = 10;  // 6 in, 4 out
 static constexpr unsigned kPortsDcu = 9;  // 3 in, 6 out
 static constexpr unsigned kPortsDec = 2;  // 1 in, 1 out
 static constexpr unsigned kPortsExb = 4;  // 2 in, 2 out
-static constexpr unsigned kPortsFet = 13;  // 9 in, 4 out
+static constexpr unsigned kPortsFet = 15;  // 10 in, 5 out
 static constexpr unsigned kPortsLane = 2;  // 1 in, 1 out
-static constexpr unsigned kPortsMiu = 16;  // 9 in, 7 out
+static constexpr unsigned kPortsMiu = 19;  // 10 in, 9 out
 static constexpr unsigned kPortsMlc = 8;  // 4 in, 4 out
 static constexpr unsigned kPortsOoe = 18;  // 7 in, 11 out
-static constexpr unsigned kPortsPca = 6;  // 3 in, 3 out
-static constexpr unsigned kPortsRau = 14;  // 6 in, 8 out
+static constexpr unsigned kPortsPca = 7;  // 3 in, 4 out
+static constexpr unsigned kPortsRau = 19;  // 9 in, 10 out
 static constexpr unsigned kPortsRcu = 10;  // 6 in, 4 out
-static constexpr unsigned kPortsSpm = 2;  // 1 in, 1 out
+static constexpr unsigned kPortsSpm = 4;  // 2 in, 2 out
 static constexpr unsigned kPortsSyu = 5;  // 2 in, 3 out
 
 } // namespace ccv

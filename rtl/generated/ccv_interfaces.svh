@@ -33,7 +33,7 @@
 //   csr_credit       out  star      Credit return for the CSR channel.
 //   clk_gated        out  observe   CCV_CHECK only: the block's clock gate is closed this cycle.
 
-localparam int CCV_NUM_CHANNELS = 57;
+localparam int CCV_NUM_CHANNELS = 67;
 
 // fet -> dec, 8/cycle
 localparam int CCV_CH_FET_DEC_INSTR = 0;
@@ -139,16 +139,36 @@ localparam int CCV_CH_RAU_SYU_ALLOC = 49;
 localparam int CCV_CH_OOE_CRU_FAULT = 50;
 // dcu -> cru, 1/cycle
 localparam int CCV_CH_DCU_CRU_ERR = 51;
+// pca -> cru, 1/cycle
+localparam int CCV_CH_PCA_CRU_ERR = 52;
 // cru -> rau, 1/cycle
-localparam int CCV_CH_CRU_RAU_CFG = 52;
+localparam int CCV_CH_CRU_RAU_CFG = 53;
+// cru -> rau, 1/cycle
+localparam int CCV_CH_CRU_RAU_GRID = 54;
+// rau -> cru, 1/cycle
+localparam int CCV_CH_RAU_CRU_GRID_EVT = 55;
+// rau -> spm, 1/cycle
+localparam int CCV_CH_RAU_SPM_ZERO = 56;
+// spm -> rau, 1/cycle
+localparam int CCV_CH_SPM_RAU_ZERO_DONE = 57;
+// miu -> rau, 1/cycle
+localparam int CCV_CH_MIU_RAU_DRAIN = 58;
+// cru -> fet, 1/cycle
+localparam int CCV_CH_CRU_FET_INVAL = 59;
+// fet -> cru, 1/cycle
+localparam int CCV_CH_FET_CRU_INVAL_DONE = 60;
+// cru -> miu, 1/cycle
+localparam int CCV_CH_CRU_MIU_INVAL = 61;
+// miu -> cru, 1/cycle
+localparam int CCV_CH_MIU_CRU_INVAL_DONE = 62;
 // EXTERNAL -> exb, 1/cycle
-localparam int CCV_CH_EXT_EXB_IN = 53;
+localparam int CCV_CH_EXT_EXB_IN = 63;
 // dcu -> miu, 4/cycle
-localparam int CCV_CH_DCU_MIU_FILL_NTC = 54;
+localparam int CCV_CH_DCU_MIU_FILL_NTC = 64;
 // dcu -> miu, 1/cycle
-localparam int CCV_CH_DCU_MIU_CRED = 55;
+localparam int CCV_CH_DCU_MIU_CRED = 65;
 // miu -> ooe, 4/cycle
-localparam int CCV_CH_MIU_OOE_CMPL_HINT = 56;
+localparam int CCV_CH_MIU_OOE_CMPL_HINT = 66;
 
 // Payload structs, for channels whose every field has a
 // decided width. A channel missing one generates no struct --
@@ -527,6 +547,7 @@ typedef struct packed {
   logic                                          mlc_miss_seen;
   logic [ccv_params_pkg::CCV_W_RETIRED_CNT-1:0]  retired_since_restore;
   logic                                          exited;
+  logic [ccv_prov_pkg::CCV_P_W_RAU_MO-1:0]       memops_out;
 } ccv_ooe_rau_status_t;
 
 typedef struct packed {
@@ -595,6 +616,7 @@ typedef struct packed {
 typedef struct packed {
   logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
   logic                                          direction;
+  logic                                          ue;
 } ccv_pca_rau_mig_done_t;
 
 typedef struct packed {
@@ -666,12 +688,60 @@ typedef struct packed {
 } ccv_dcu_cru_err_t;
 
 typedef struct packed {
-  logic [ccv_params_pkg::CCV_W_CSR-1:0]          demotion_threshold;
-  logic [ccv_params_pkg::CCV_W_CSR-1:0]          progress_threshold;
+  logic                                          ue;
+  logic                                          ce_alert;
+  logic [ccv_params_pkg::CCV_W_WARP_ID-1:0]      warp_id;
+} ccv_pca_cru_err_t;
+
+typedef struct packed {
+  logic [ccv_prov_pkg::CCV_W_DEMOTION_THRESHOLD-1:0] demotion_threshold;
+  logic [ccv_params_pkg::CCV_W_RETIRED_CNT-1:0]  progress_threshold;
   logic                                          launch_enable;
   logic                                          kill_req;
   logic [ccv_prelim_pkg::CCV_L_W_GRID_SEL-1:0]   kill_grid;
+  logic [ccv_params_pkg::CCV_W_ASID-1:0]         asid;
 } ccv_cru_rau_cfg_t;
+
+typedef struct packed {
+  logic [4-1:0]                                  grid_beat_idx;
+  logic                                          grid_beat_last;
+  logic [64-1:0]                                 grid_beat_data;
+} ccv_cru_rau_grid_t;
+
+typedef struct packed {
+  logic [2-1:0]                                  grid_evt;
+  logic [ccv_prelim_pkg::CCV_L_W_GRID_SEL-1:0]   grid_tag;
+  logic [3-1:0]                                  grid_cause;
+} ccv_rau_cru_grid_evt_t;
+
+typedef struct packed {
+  logic [ccv_params_pkg::CCV_W_SPM_ADDR-1:0]     spm_base;
+  logic [ccv_params_pkg::CCV_W_SPM_ADDR-1:0]     spm_limit;
+} ccv_rau_spm_zero_t;
+
+typedef struct packed {
+  logic [ccv_params_pkg::CCV_W_SPM_ADDR-1:0]     spm_base;
+} ccv_spm_rau_zero_done_t;
+
+typedef struct packed {
+  logic [ccv_prov_pkg::CCV_P_MAX_CTA-1:0]        drained_slots;
+} ccv_miu_rau_drain_t;
+
+typedef struct packed {
+  logic                                          inval_req;
+} ccv_cru_fet_inval_t;
+
+typedef struct packed {
+  logic                                          inval_done;
+} ccv_fet_cru_inval_done_t;
+
+typedef struct packed {
+  logic                                          inval_req;
+} ccv_cru_miu_inval_t;
+
+typedef struct packed {
+  logic                                          inval_done;
+} ccv_miu_cru_inval_done_t;
 
 typedef struct packed {
   logic [ccv_prelim_pkg::CCV_L_W_TL_IN-1:0]      tl_in;
@@ -694,19 +764,19 @@ typedef struct packed {
 } ccv_miu_ooe_cmpl_hint_t;
 
 // Ports per block, derived from the channel list.
-localparam int CCV_PORTS_CRU = 3;  // 2 in, 1 out
+localparam int CCV_PORTS_CRU = 10;  // 6 in, 4 out
 localparam int CCV_PORTS_DCU = 9;  // 3 in, 6 out
 localparam int CCV_PORTS_DEC = 2;  // 1 in, 1 out
 localparam int CCV_PORTS_EXB = 4;  // 2 in, 2 out
-localparam int CCV_PORTS_FET = 13;  // 9 in, 4 out
+localparam int CCV_PORTS_FET = 15;  // 10 in, 5 out
 localparam int CCV_PORTS_LANE = 2;  // 1 in, 1 out
-localparam int CCV_PORTS_MIU = 16;  // 9 in, 7 out
+localparam int CCV_PORTS_MIU = 19;  // 10 in, 9 out
 localparam int CCV_PORTS_MLC = 8;  // 4 in, 4 out
 localparam int CCV_PORTS_OOE = 18;  // 7 in, 11 out
-localparam int CCV_PORTS_PCA = 6;  // 3 in, 3 out
-localparam int CCV_PORTS_RAU = 14;  // 6 in, 8 out
+localparam int CCV_PORTS_PCA = 7;  // 3 in, 4 out
+localparam int CCV_PORTS_RAU = 19;  // 9 in, 10 out
 localparam int CCV_PORTS_RCU = 10;  // 6 in, 4 out
-localparam int CCV_PORTS_SPM = 2;  // 1 in, 1 out
+localparam int CCV_PORTS_SPM = 4;  // 2 in, 2 out
 localparam int CCV_PORTS_SYU = 5;  // 2 in, 3 out
 
 /* verilator lint_on UNUSEDPARAM */

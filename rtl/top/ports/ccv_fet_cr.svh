@@ -51,3 +51,10 @@
   // ccv_syu_fet_rel, receiving end (syu -> fet)
   localparam bit CR_SYU_FET_REL_FLOPPED = 1'b0;
   localparam int CR_SYU_FET_REL_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_cru_fet_inval, receiving end (cru -> fet)
+  localparam bit CR_CRU_FET_INVAL_FLOPPED = 1'b0;
+  localparam int CR_CRU_FET_INVAL_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_fet_cru_inval_done, sending end (fet -> cru)
+  localparam bit CR_FET_CRU_INVAL_DONE_FLOPPED = 1'b0;
+  localparam int CR_FET_CRU_INVAL_DONE_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam CR_FET_CRU_INVAL_DONE_AVAIL = "REG_LATE";

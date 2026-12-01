@@ -58,3 +58,20 @@
   // ccv_cru_rau_cfg, receiving end (cru -> rau)
   localparam bit CR_CRU_RAU_CFG_FLOPPED = 1'b0;
   localparam int CR_CRU_RAU_CFG_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_cru_rau_grid, receiving end (cru -> rau)
+  localparam bit CR_CRU_RAU_GRID_FLOPPED = 1'b0;
+  localparam int CR_CRU_RAU_GRID_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_rau_cru_grid_evt, sending end (rau -> cru)
+  localparam bit CR_RAU_CRU_GRID_EVT_FLOPPED = 1'b0;
+  localparam int CR_RAU_CRU_GRID_EVT_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam CR_RAU_CRU_GRID_EVT_AVAIL = "REG_LATE";
+  // ccv_rau_spm_zero, sending end (rau -> spm)
+  localparam bit CR_RAU_SPM_ZERO_FLOPPED = 1'b0;
+  localparam int CR_RAU_SPM_ZERO_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam CR_RAU_SPM_ZERO_AVAIL = "REG_LATE";
+  // ccv_spm_rau_zero_done, receiving end (spm -> rau)
+  localparam bit CR_SPM_RAU_ZERO_DONE_FLOPPED = 1'b0;
+  localparam int CR_SPM_RAU_ZERO_DONE_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_miu_rau_drain, receiving end (miu -> rau)
+  localparam bit CR_MIU_RAU_DRAIN_FLOPPED = 1'b0;
+  localparam int CR_MIU_RAU_DRAIN_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;

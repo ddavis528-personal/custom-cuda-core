@@ -94,7 +94,7 @@
    "name": "thread_name",
    "ph": "M",
    "pid": 3,
-   "tid": 53,
+   "tid": 63,
    "args": {
     "name": "ccv_ext_exb_in"
    }
@@ -247,7 +247,7 @@
    "name": "thread_name",
    "ph": "M",
    "pid": 3,
-   "tid": 55,
+   "tid": 65,
    "args": {
     "name": "ccv_dcu_miu_cred"
    }
@@ -463,11 +463,11 @@
    "s": "t",
    "ts": 38,
    "pid": 3,
-   "tid": 53,
+   "tid": 63,
    "args": {
     "instr_uid": 9223372036854775809,
     "unit": "ccv_ext_exb_in",
-    "channel_id": 53,
+    "channel_id": 63,
     "payload_lo": 0,
     "payload_hi": 0
    }
@@ -479,11 +479,11 @@
    "s": "t",
    "ts": 39,
    "pid": 3,
-   "tid": 53,
+   "tid": 63,
    "args": {
     "instr_uid": 9223372036854775809,
     "unit": "ccv_ext_exb_in",
-    "channel_id": 53,
+    "channel_id": 63,
     "payload_lo": 0,
     "payload_hi": 0
    }
@@ -1360,7 +1360,7 @@
     "instr_uid": 0,
     "unit": "ccv_ooe_rau_status",
     "channel_id": 31,
-    "payload_lo": 11,
+    "payload_lo": 44,
     "payload_hi": 0
    }
   },
@@ -1435,11 +1435,11 @@
    "s": "t",
    "ts": 71,
    "pid": 3,
-   "tid": 55,
+   "tid": 65,
    "args": {
     "instr_uid": 0,
     "unit": "ccv_dcu_miu_cred",
-    "channel_id": 55,
+    "channel_id": 65,
     "payload_lo": 32896,
     "payload_hi": 0
    }
@@ -1483,11 +1483,11 @@
    "s": "t",
    "ts": 98,
    "pid": 3,
-   "tid": 53,
+   "tid": 63,
    "args": {
     "instr_uid": 11529215046068469763,
     "unit": "ccv_ext_exb_in",
-    "channel_id": 53,
+    "channel_id": 63,
     "payload_lo": 0,
     "payload_hi": 0
    }
@@ -1499,11 +1499,11 @@
    "s": "t",
    "ts": 99,
    "pid": 3,
-   "tid": 53,
+   "tid": 63,
    "args": {
     "instr_uid": 11529215046068469763,
     "unit": "ccv_ext_exb_in",
-    "channel_id": 53,
+    "channel_id": 63,
     "payload_lo": 0,
     "payload_hi": 0
    }

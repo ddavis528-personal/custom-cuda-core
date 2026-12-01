@@ -25,7 +25,14 @@ set -uo pipefail
 GENERATED=${CCV_GENERATED_RE:-'^(sim/generated/|rtl/generated/|rtl/top/|docs/payload-spec\.md$|docs/trust-report\.md$|docs/walkthrough\.md$)'}
 
 # Every blob the file has had in rev's history (--full-history: across merges).
-blobs_of() { git log --raw --no-abbrev --format= --full-history "$1" -- "$2" | awk '{print $3; print $4}'; }
+# Every blob the path held in rev's history. -m: a merge commit's own blob (a
+# conflict it resolved by hand) is in no non-merge diff, so without -m it was
+# missed and such a file was left unsettled (DI-93, MI's miu_pass.sv).
+blobs_of() { git log -m --raw --no-abbrev --format= --full-history "$1" -- "$2" | awk '{print $3; print $4}'; }
+# has_blob <rev> <file> <blob>: reads blobs_of to its end. grep -q would stop
+# at the first match, git log would die of SIGPIPE, and pipefail would turn a
+# found blob into "unsettled" on a long history (OA 595).
+has_blob() { blobs_of "$1" "$2" | grep -x -- "$3" >/dev/null; }
 
 # The merge base: the one base, or with several the virtual base V (RI-65):
 # the bases merged flat, each onto V over their octopus base, every step a
@@ -59,10 +66,10 @@ merge() {
     o=$(git rev-parse -q --verify "HEAD:$f" 2>/dev/null || true)
     t=$(git rev-parse -q --verify "$theirs:$f" 2>/dev/null || true)
     if printf '%s\n' "$f" | grep -Eq "$GENERATED"; then :          # ours
-    elif [ -n "$o" ] && [ -n "$t" ] && blobs_of "$theirs" "$f" | grep -qx "$o"; then
+    elif [ -n "$o" ] && [ -n "$t" ] && has_blob "$theirs" "$f" "$o"; then
       GIT_INDEX_FILE=$idx git update-index --cacheinfo "$(git ls-tree "$theirs" -- "$f" | cut -d' ' -f1),$t,$f"
       continue
-    elif [ -n "$o" ] && [ -n "$t" ] && blobs_of HEAD "$f" | grep -qx "$t"; then :   # ours
+    elif [ -n "$o" ] && [ -n "$t" ] && has_blob HEAD "$f" "$t"; then :   # ours
     else unsettled="$unsettled$f"$'\n'; continue
     fi
     if [ -n "$o" ]; then
@@ -131,6 +138,28 @@ selftest() {
   "$me" y "m" >/dev/null 2>&1; st=$?
   ok "signed when commit.gpgsign is on" '[ $st = 0 ] && git cat-file -p HEAD | grep -q "^gpgsig "'
   git config commit.gpgsign false
+  # A blob a merge created (its own conflict resolution) is in the merging
+  # branch's history (DI-93): z resolves q by hand, and blobs_of z q holds it.
+  git checkout -q -b z1 main; printf 'q-1\n' >q; git add q; git commit -qm z1
+  git checkout -q -b z2 main; printf 'q-2\n' >q; git add q; git commit -qm z2
+  git checkout -q z1; git merge -q --no-edit z2 >/dev/null 2>&1; printf 'q-merged\n' >q
+  git add q; git commit -qm zm >/dev/null 2>&1
+  local qb; qb=$(git rev-parse HEAD:q)
+  ok "a merge's own blob is in blobs_of" 'blobs_of z1 q | grep -qx "$qb"'
+  ok "control: without -m it is missed" '! git log --raw --no-abbrev --format= --full-history z1 -- q | awk "{print \$3; print \$4}" | grep -qx "$qb"'
+  # A long history whose newest blob is the one sought (OA 595): 3,000
+  # commits of w, so blobs_of writes far past a pipe's buffer after the match.
+  git checkout -q -b long main
+  { local i; for i in $(seq 1 3000); do
+      printf 'commit refs/heads/long\ncommitter s <s@s> %d +0000\ndata 1\nl\n' $((1000000000 + i))
+      [ $i = 1 ] && printf 'from refs/heads/long^0\n'
+      printf 'M 100644 inline w\ndata %d\nw%d\n\n' $(( ${#i} + 2 )) $i
+    done; } | git fast-import --quiet --force >/dev/null 2>&1
+  git checkout -q -f long
+  local wb; wb=$(git rev-parse HEAD:w)
+  ok "a long history's newest blob is found" 'has_blob long w "$wb"'
+  ok "control: grep -q there is not" '! (blobs_of long w | grep -qx "$wb")'
+  git checkout -q x-ok
   # Negative control: c changed on both sides with neither in the other's
   # history; nothing may change and c is named.
   git checkout -q x-bad; local pre; pre=$(git rev-parse HEAD)

@@ -418,15 +418,16 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_rau_ooe_alloc", "cta_slot", p.c30_f6, b, 0, 3);
   }
   {
-    const Bits b = randomBits(17, seed ^ 245489u);
+    const Bits b = randomBits(19, seed ^ 245489u);
     put(p.c31, b);
     p.eval();
-    bad += check("ccv_ooe_rau_status", "warp_id", p.c31_f0, b, 12, 5);
-    bad += check("ccv_ooe_rau_status", "fault_taken", p.c31_f1, b, 11, 1);
-    bad += check("ccv_ooe_rau_status", "stalled", p.c31_f2, b, 10, 1);
-    bad += check("ccv_ooe_rau_status", "mlc_miss_seen", p.c31_f3, b, 9, 1);
-    bad += check("ccv_ooe_rau_status", "retired_since_restore", p.c31_f4, b, 1, 8);
-    bad += check("ccv_ooe_rau_status", "exited", p.c31_f5, b, 0, 1);
+    bad += check("ccv_ooe_rau_status", "warp_id", p.c31_f0, b, 14, 5);
+    bad += check("ccv_ooe_rau_status", "fault_taken", p.c31_f1, b, 13, 1);
+    bad += check("ccv_ooe_rau_status", "stalled", p.c31_f2, b, 12, 1);
+    bad += check("ccv_ooe_rau_status", "mlc_miss_seen", p.c31_f3, b, 11, 1);
+    bad += check("ccv_ooe_rau_status", "retired_since_restore", p.c31_f4, b, 3, 8);
+    bad += check("ccv_ooe_rau_status", "exited", p.c31_f5, b, 2, 1);
+    bad += check("ccv_ooe_rau_status", "memops_out", p.c31_f6, b, 0, 2);
   }
   {
     const Bits b = randomBits(6, seed ^ 253408u);
@@ -510,11 +511,12 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_rau_fet_mig", "direction", p.c40_f2, b, 0, 1);
   }
   {
-    const Bits b = randomBits(6, seed ^ 324679u);
+    const Bits b = randomBits(7, seed ^ 324679u);
     put(p.c41, b);
     p.eval();
-    bad += check("ccv_pca_rau_mig_done", "warp_id", p.c41_f0, b, 1, 5);
-    bad += check("ccv_pca_rau_mig_done", "direction", p.c41_f1, b, 0, 1);
+    bad += check("ccv_pca_rau_mig_done", "warp_id", p.c41_f0, b, 2, 5);
+    bad += check("ccv_pca_rau_mig_done", "direction", p.c41_f1, b, 1, 1);
+    bad += check("ccv_pca_rau_mig_done", "ue", p.c41_f2, b, 0, 1);
   }
   {
     const Bits b = randomBits(11, seed ^ 332598u);
@@ -605,42 +607,110 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_dcu_cru_err", "ce_alert", p.c51_f1, b, 0, 1);
   }
   {
-    const Bits b = randomBits(74, seed ^ 411788u);
+    const Bits b = randomBits(7, seed ^ 411788u);
     put(p.c52, b);
     p.eval();
-    bad += check("ccv_cru_rau_cfg", "demotion_threshold", p.c52_f0, b, 42, 32);
-    bad += check("ccv_cru_rau_cfg", "progress_threshold", p.c52_f1, b, 10, 32);
-    bad += check("ccv_cru_rau_cfg", "launch_enable", p.c52_f2, b, 9, 1);
-    bad += check("ccv_cru_rau_cfg", "kill_req", p.c52_f3, b, 8, 1);
-    bad += check("ccv_cru_rau_cfg", "kill_grid", p.c52_f4, b, 0, 8);
+    bad += check("ccv_pca_cru_err", "ue", p.c52_f0, b, 6, 1);
+    bad += check("ccv_pca_cru_err", "ce_alert", p.c52_f1, b, 5, 1);
+    bad += check("ccv_pca_cru_err", "warp_id", p.c52_f2, b, 0, 5);
   }
   {
-    const Bits b = randomBits(1180, seed ^ 419707u);
+    const Bits b = randomBits(42, seed ^ 419707u);
     put(p.c53, b);
     p.eval();
-    bad += check("ccv_ext_exb_in", "tl_in", p.c53_f0, b, 0, 1180);
+    bad += check("ccv_cru_rau_cfg", "demotion_threshold", p.c53_f0, b, 26, 16);
+    bad += check("ccv_cru_rau_cfg", "progress_threshold", p.c53_f1, b, 18, 8);
+    bad += check("ccv_cru_rau_cfg", "launch_enable", p.c53_f2, b, 17, 1);
+    bad += check("ccv_cru_rau_cfg", "kill_req", p.c53_f3, b, 16, 1);
+    bad += check("ccv_cru_rau_cfg", "kill_grid", p.c53_f4, b, 8, 8);
+    bad += check("ccv_cru_rau_cfg", "asid", p.c53_f5, b, 0, 8);
   }
   {
-    const Bits b = randomBits(8, seed ^ 427626u);
+    const Bits b = randomBits(69, seed ^ 427626u);
     put(p.c54, b);
     p.eval();
-    bad += check("ccv_dcu_miu_fill_ntc", "req_id", p.c54_f0, b, 0, 8);
+    bad += check("ccv_cru_rau_grid", "grid_beat_idx", p.c54_f0, b, 65, 4);
+    bad += check("ccv_cru_rau_grid", "grid_beat_last", p.c54_f1, b, 64, 1);
+    bad += check("ccv_cru_rau_grid", "grid_beat_data", p.c54_f2, b, 0, 64);
   }
   {
-    const Bits b = randomBits(16, seed ^ 435545u);
+    const Bits b = randomBits(13, seed ^ 435545u);
     put(p.c55, b);
     p.eval();
-    bad += check("ccv_dcu_miu_cred", "ent_ret", p.c55_f0, b, 8, 8);
-    bad += check("ccv_dcu_miu_cred", "std_ret", p.c55_f1, b, 0, 8);
+    bad += check("ccv_rau_cru_grid_evt", "grid_evt", p.c55_f0, b, 11, 2);
+    bad += check("ccv_rau_cru_grid_evt", "grid_tag", p.c55_f1, b, 3, 8);
+    bad += check("ccv_rau_cru_grid_evt", "grid_cause", p.c55_f2, b, 0, 3);
   }
   {
-    const Bits b = randomBits(15, seed ^ 443464u);
+    const Bits b = randomBits(34, seed ^ 443464u);
     put(p.c56, b);
     p.eval();
-    bad += check("ccv_miu_ooe_cmpl_hint", "rs_idx", p.c56_f0, b, 9, 6);
-    bad += check("ccv_miu_ooe_cmpl_hint", "rob_tag", p.c56_f1, b, 2, 7);
-    bad += check("ccv_miu_ooe_cmpl_hint", "no_hit", p.c56_f2, b, 1, 1);
-    bad += check("ccv_miu_ooe_cmpl_hint", "safe", p.c56_f3, b, 0, 1);
+    bad += check("ccv_rau_spm_zero", "spm_base", p.c56_f0, b, 17, 17);
+    bad += check("ccv_rau_spm_zero", "spm_limit", p.c56_f1, b, 0, 17);
+  }
+  {
+    const Bits b = randomBits(17, seed ^ 451383u);
+    put(p.c57, b);
+    p.eval();
+    bad += check("ccv_spm_rau_zero_done", "spm_base", p.c57_f0, b, 0, 17);
+  }
+  {
+    const Bits b = randomBits(8, seed ^ 459302u);
+    put(p.c58, b);
+    p.eval();
+    bad += check("ccv_miu_rau_drain", "drained_slots", p.c58_f0, b, 0, 8);
+  }
+  {
+    const Bits b = randomBits(1, seed ^ 467221u);
+    put(p.c59, b);
+    p.eval();
+    bad += check("ccv_cru_fet_inval", "inval_req", p.c59_f0, b, 0, 1);
+  }
+  {
+    const Bits b = randomBits(1, seed ^ 475140u);
+    put(p.c60, b);
+    p.eval();
+    bad += check("ccv_fet_cru_inval_done", "inval_done", p.c60_f0, b, 0, 1);
+  }
+  {
+    const Bits b = randomBits(1, seed ^ 483059u);
+    put(p.c61, b);
+    p.eval();
+    bad += check("ccv_cru_miu_inval", "inval_req", p.c61_f0, b, 0, 1);
+  }
+  {
+    const Bits b = randomBits(1, seed ^ 490978u);
+    put(p.c62, b);
+    p.eval();
+    bad += check("ccv_miu_cru_inval_done", "inval_done", p.c62_f0, b, 0, 1);
+  }
+  {
+    const Bits b = randomBits(1180, seed ^ 498897u);
+    put(p.c63, b);
+    p.eval();
+    bad += check("ccv_ext_exb_in", "tl_in", p.c63_f0, b, 0, 1180);
+  }
+  {
+    const Bits b = randomBits(8, seed ^ 506816u);
+    put(p.c64, b);
+    p.eval();
+    bad += check("ccv_dcu_miu_fill_ntc", "req_id", p.c64_f0, b, 0, 8);
+  }
+  {
+    const Bits b = randomBits(16, seed ^ 514735u);
+    put(p.c65, b);
+    p.eval();
+    bad += check("ccv_dcu_miu_cred", "ent_ret", p.c65_f0, b, 8, 8);
+    bad += check("ccv_dcu_miu_cred", "std_ret", p.c65_f1, b, 0, 8);
+  }
+  {
+    const Bits b = randomBits(15, seed ^ 522654u);
+    put(p.c66, b);
+    p.eval();
+    bad += check("ccv_miu_ooe_cmpl_hint", "rs_idx", p.c66_f0, b, 9, 6);
+    bad += check("ccv_miu_ooe_cmpl_hint", "rob_tag", p.c66_f1, b, 2, 7);
+    bad += check("ccv_miu_ooe_cmpl_hint", "no_hit", p.c66_f2, b, 1, 1);
+    bad += check("ccv_miu_ooe_cmpl_hint", "safe", p.c66_f3, b, 0, 1);
   }
   return bad;
 }
