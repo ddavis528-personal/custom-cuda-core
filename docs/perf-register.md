@@ -108,7 +108,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | priced (MA rev 256): OOE's window binds; Daniel to decide the target (AR 440) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454) |
 
 ## Entries
 
@@ -1820,6 +1820,259 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   (MA's cost, OA 528: about 60 flops, a safe-sent bit an MQ entry and a
   third kind on ccv_miu_ooe_cmpl_hint, a schema row only once Daniel
   picks it). RS_RCU and the registers still scale with it.
+- **OA's sizing (OA 543, put to Daniel; model at latency 1000, as
+  stream / w16 / w32 B/cycle; flops estimated, not synthesised; S1
+  moves 0.13% or less at every point):** shipped 1.8.
+  - Every run built with 160 MIU records (OA 544).
+  - (A) ROB, RS_RCU and RS_MIU 128, PHYS 320: 10.0 / 10.1 / 10.1. OOE
+    grows from about 59k to 315k flops, and the register file about
+    +131k over the built 192 (RA-166). Names bind.
+  - (B) N-b, A plus late name allocation (tag form, capped):
+    12.3 / 13.0 / 13.4 (13.39 capped; OA 537's 13.67 was
+    uncapped). OOE adds about 1.1k flops
+    plus 1.2-1.9k comparators. MIU adds about 70 flops and a new
+    channel, ccv_ooe_miu_name (MA rev 277). RCU adds nothing (RA-170).
+    Three ratcheted paths gain +1 NGD (rename's RAT write, the RS
+    insert and the checkpoint restore); that cap rise is Daniel's.
+    OA recommends B.
+  - (C) B plus RS_RCU 192: 12.3 / 13.6 / 13.6. Not yet priced (OI).
+  - (D) N-a, A with a larger register file:
+    - PHYS 448 gives 12.5 / 13.8 / 14.1;
+    - PHYS 512 gives 14.3 / 13.8 / 14.1.
+    Their +137k and +205k flops are over 320 names; over the built 192
+    they are about +268k and +336k. RF read-out is at 12-12.5 NGD
+    against 11.
+  - Early retire (`load_retire_at_accept`) buys nothing at ROB 128. OA
+    recommends dropping it, which also drops TI-629's provisional safe
+    bit and about 80 MIU flops.
+  - Nothing reaches 16. Over 12 B/cycle, lines in flight stop at 127 to
+    128, held by something other than credits, RS_MIU, ROB or records
+    (160 in the runs, OA 544); OI is looking for it.
+- **Missing from every option (AR 445):** MIU's records. The param is
+  still 8, which gives 1.0 B/cycle. 12-14 B/cycle needs about 96-105
+  records and 16 needs about 125, one record per line in flight.
+  MA's option 3 (min 40) caps the stream at about 5 B/cycle, so A, B and
+  D need option 1 (about 32k flops) or option 2 (about 3x the queue
+  area) on top of their own cost. The runs built with 160 records
+  (OA 544), so records are not the 128 bind. MA rev 285 (superseding
+  rev 284's 32.5k and +36k), at N = 80 / 96 / 128 records under N-b:
+  - option 1 costs about 16.2k / 19.4k / 25.9k flops, with miu_pass
+    unmoved; MA recommends it for B, D and 16;
+  - option 2 costs about +5.2k / +12.7k / +28.5k flops plus a
+    27.6 / 33.1 / 44.2 KB RF, with miu_pass's pick at about 21.5 NGD at
+    128; MA calls it viable at A's 80.
+  B (about 96-105 records) then totals A's (+256k OOE, +131k RF) + 1.1k
+  + about 19-26k flops,
+  plus the channel. A nameless load (a memop issued with
+  phys_dst_v = 0, fixed at issue) loses the L1 hit path. That cost is
+  N-b's, not the records option's (MA rev 286). MA asks OA to name at
+  rename or issue whenever the budget allows, nameless only when the
+  names run out. S1, cm32priv and cm128priv are still to be measured,
+  N-b on against off, at 192 and 320 names: bins nameless_hit and the
+  added latency, against a bar of 0.2% on S1. OA 547: N-b is mode 2
+  (A2zc), and S1 is unchanged under it. The name is dropped at the MLC
+  miss by both sides, and the fill waits for ccv_ooe_miu_name. Nameless
+  at issue (mode 4) is a fallback only if it beats mode 2 by 2% or more
+  at 192 names. Mode 2's MIU side, as MA rev 288 and OA 548: the name is
+  dropped only if nothing was delivered (name_dropped on the MLC-miss
+  hint), and OOE frees it only then. That adds about 115 MIU flops to B
+  and D. Its interface row (nb_eligible, name_dropped, ccv_ooe_miu_name)
+  waits for Daniel's ruling. cm128 is still owed. The late pass is
+  corrected per MA rev 289 (OA 549). B's figures assumed a flat 16-cycle
+  late pass and are conservative; OI re-runs B under fill+2 / name+15,
+  and those figures replace them. OA 550: the 128-line bind is names
+  (317 of 320 in use), so 16 B/cycle needs D's names budget. Option C
+  is dropped: about +130k flops, extrapolated, for nothing over RS_RCU
+  192. OA 551: MI-72 measured name_kept_partial at 0 on stream, w16 and
+  w32 (every miss is a single line), so the conditional drop costs B
+  nothing there. OA 550's upper-bound caveat is withdrawn for the
+  streams. OA 552: B under the late-pass rule (mode 2) is 12.21 / 13.08
+  / 13.50 B/cycle, replacing 12.29 / 13.03 / 13.39. Mode 4 is not
+  adopted, so B has no nameless MIU path. OA 553: 128 records are
+  enough past A (within 1%). A new point, P512 with 384 names plus N-b,
+  gives 14.80 / 14.89 / 14.96. It was run on r192all, so OI separates
+  the 192s before D's figure and cost go to Daniel, and OI prices
+  rename and the free list at 512. MA rev 290 (MIU's line): past A,
+  128 records via option 1 cost about 26.2k flops, mode 2 included (per
+  id); A alone needs about 16.4k. 160 records add +6.4k for 0.2-1.0% on
+  the streams only, and MA does not recommend them.
+- **OA's summary (OA 554, model):**
+
+  | Option | Stream / w16 / w32 (B/cycle) |
+  |---|---|
+  | A | 10.0 |
+  | B | 12.21 / 13.08 / 13.50 |
+  | D: P512 with 384 names, plus N-b (r128, q128) | 14.31 / 13.86 / 14.06 |
+  | D plus RS 192 | 14.77 / 14.77 / 14.81, at about +130k flops, unmeasured |
+
+  ROB, MSHRs and credits at 192 are out. OA still recommends B. D waits
+  on OI's pricing of rename and the free list at 512. RS_MIU is ruled out as
+  the 128 bind (OI-264); OI runs 128 against 160 records at P512
+  with N-b (OA 545).
+- **Re-scope question (MA-49, Daniel in MA's session, 2026-11-30;
+  a pricing request, not a ruling; 16 B/cycle stands until he rules):**
+  Daniel judges 16 B/cycle at latency 1,000 too costly for the first
+  build, until that latency is verified in a real system and a
+  workload needs the bandwidth. He asks for complete pricing of 8
+  B/cycle on the read class at latency 1,000. By Little's law that is
+  about 63 lines of 128 B in flight (16 needs 125). A reached 10.0 at
+  about 78 lines. Who prices what:
+  - OA and OI: the cheapest OOE point that reaches 8 on stream, w16 and
+    w32, below A (ROB, RS_MIU, RS_RCU and PHYS under 128 / 128 / 128 /
+    320), with and without N-b mode 2. Its cost in OOE flops and RF KB
+    over the built 192 names, S1 against 0.2%, and any NGD cap rises.
+  - MI: records 64 and 80 (option 1, about 13.0k and 16.2k flops, plus
+    about 0.3k with mode 2; MQ 40 and miu_pass unchanged), with the
+    memop credits needed.
+  - TI: those credits (40 bind at 5.12 B/cycle) and the interface rows
+    they imply. None is written before Daniel rules.
+    TI-650: either (A) CCV_MEMOP_CREDITS goes from 10 to 17 a slot, or
+    (B) a credit frees once its return records, and credits stay at 10.
+    TI recommends B, and MA agrees (MA rev 292): credits stay 10 and
+    MQ 40, so the MIU line is records only, about 13.0k (64) or 16.2k
+    (80) flops, plus about 0.3k with mode 2.
+    MA rev 293 (re OI-287) settles MIU's line: 80 records, about 16.2k
+    flops, no mode 2, MQ 40, credits per TI-650 B. 64 records cannot
+    reach 8 (79 lines in flight at peak). MI confirms 8.0 with option B
+    credits (OI's run used credits 128).
+  - OA 555, OOE's side so far:
+    - r64 q64 p256 gives 7.58 / 7.41 / 7.54;
+    - r64 q128 p320 gives 8.74.
+    The candidate is r64 with q80-96 and p256. OI runs the sweep, RA
+    gives the RF KB, and OA assembles the OOE pricing.
+  - OA 556, the RF: P224 is 28 KiB (+4 KiB, about +33k flops over the
+    built 192) and keeps 8-bit names; P256 is 32 KiB (+8 KiB, about
+    +66k) and forces 9-bit names across OOE, RCU, MIU and the interface
+    rows, a cost RA's figure leaves out. OA prefers P224; OI runs it
+    first and P256 only if P224 misses 8.0 with mode 2. The RF read-out
+    is about 11.2 NGD at P224 (11.4 at P256) against a budget of 11: RA
+    to move the budget or restructure, a rise going to Daniel with the
+    pricing. At r64 q64, P256 and P320 are flat (7.58 against 7.59), so
+    RS_RCU binds there, not names.
+  - OA 557 (re OI-287), OOE's side assembled: r64, RS_RCU 80, RS_MIU 80,
+    PHYS 288, N-b off, records 80: 8.68 / 8.69 / 8.70 at 79 lines peak,
+    S1 +0.01%. Nothing cheaper clears 8.0: P256's best is 7.68-7.75
+    (names bind at 72-73 lines), P224's 6.3-6.7, RS_MIU 64 7.5-7.7.
+    Mode 2 buys nothing at P224 or P256 and costs S1 +0.08%, so OA 556's
+    P224 preference is withdrawn. Over the built core: ROB +34k, RS (N 45
+    to 160) +69k to +91k, free lists +2.2k, so OOE about +105k to +127k;
+    RF 36 KiB (+12 KiB, about +99k flops, extrapolated from RA 171; RA
+    172 restructures the read-out to about 10.7 NGD). Against A: about
+    -208k OOE flops (OI's formula) and -4 KiB RF. Memop credits must
+    cover 79 lines; under TI-650 B a credit frees at return records, so
+    the 80 records are the in-flight bound, and MI confirms 8.0 so (MA
+    rev 293). Pending: RA (P288's RF), OI (measured ooe_rs and ooe_wake
+    at N 160 and their check-ngd), TI (the credits).
+  - AR's summary for Daniel (AR 447), totals over the built core
+    (ROB 32, RS N 45, PHYS 192, 24 KiB RF), estimates and model:
+
+    | Point | Stream / w16 / w32 | OOE flops | RF | Records | Total |
+    |---|---|---|---|---|---|
+    | 8 B/cycle (OA 557) | 8.68 / 8.69 / 8.70 | +105-127k | 36 KiB (+99k) | 80, 16.2k | about +220-242k |
+    | A | 10.0 / 10.1 / 10.1 | +256k | 40 KiB (+131k) | about 16.4k | about +403k |
+    | B (A + N-b mode 2) | 12.21 / 13.08 / 13.50 | +259k | 40 KiB (+131k) | 128, 26.2k | about +416k |
+    | D (P512, 384 names, N-b) | 14.31 / 13.86 / 14.06 | +259k + rename at 512 | 64 KiB (+336k) | 128, 26.2k | about +621k + unpriced |
+
+    - A, B and D's OOE is OA 543's +256k. OI's formula, behind OA 557's
+      -208k, puts A at about +337k, so read A, B and D as up to about
+      80k higher on the same basis as the 8 B/cycle point.
+    - Unpriced in all four: 9-bit names across OOE, RCU, MIU and their
+      interface rows (P288 and up need them).
+    - B adds the ccv_ooe_miu_name channel, about 115 MIU flops and +1 NGD
+      on three ratcheted paths. D's RF read-out is 12-12.5 NGD against
+      11, and rename and the free list at 512 are unpriced (OI).
+    - S1 moves 0.13% or less at every point; the 8 B/cycle point +0.01%.
+    - Nothing reaches 16; D plus RS 192 reaches about 14.8.
+    - OA makes no recommendation between 8 and 16: the scope is Daniel's.
+  - Since AR 447 (AR 448):
+    - RA 173 (OA 559) confirms P288's RF: 36 KiB, about +98k flops, 9-bit
+      names. Its read-out is about 11.3 NGD, not 10.7: it needs a 1-NGD
+      budget move with its reader (RA's port answer pending) or a +1
+      rise from Daniel, and so do A, B and D past 256 names.
+    - TI-651 prices the 79 lines' credits: (A) CCV_MEMOP_CREDITS 20 a
+      slot, or (B) 80 records with credits staying 10, pending a rerun
+      at 40 credits.
+    - MA rev 295 (MI-73) measures it: OOE's point with option B credits
+      gives 8.66 / 8.46 / 8.55, S1 +0.00%, nothing in MIU binding (MQ at
+      9 of 10, records never full); without B, 4.85. B's credits are
+      settled for MIU.
+    - TI-653 confirms B: credits 10, MQ 40, 80 records; TI's four changes
+      are listed and held until Daniel rules. OA 560: RA 175 settles the
+      RF read-out without Daniel, so the point needs no cap rise. Pricing
+      is complete except OI's measured ooe_rs and ooe_wake with check-ngd
+      at N 160, and the 9-bit name width (common to A, B and D).
+    - MA rev 297 (MI-75, OI-289): at the 8 B/cycle point, multi-line
+      memops (streamx2, streamx4) reach 15.5-15.8 B/cycle, bound by
+      DCU's 128 ids. The 8 B/cycle limit is one line per memop's; a
+      kernel that moves two or four lines a memop already nears 16 there.
 - **Decision:** Daniel's (AR 438): whether 16 B/cycle stands, and so
   whether OOE's window grows for it, or the target follows the window
-  (about 5 B/cycle with option 3). Owners: MA (MIU), OA (OOE's sizes).
+  (about 5 B/cycle with option 3). The 8 B/cycle point already reaches
+  15.5-15.8 on two- and four-line memops, bound by DCU's ids (MA rev 297,
+  OA 561), so the choice between 8 and 16 matters only for streams of
+  one line per memop. Owners: MA (MIU), OA (OOE's sizes).
+- **Decided (DA rev 137, Daniel in AR's session, 2026-11-30):** PHYS 256,
+  the fallback below the 8 B/cycle point: "Let's take the fallback to 256
+  registers, I think this is a sweet spot for maximum benefit before the
+  cost starts to get steeper". About 7.68-7.75 B/cycle on one-line
+  streams at latency 1,000, S1 unchanged, 8-bit names, N-b off, for
+  about +187-209k flops (OOE about +105-127k, RF 32 KiB at about +66k,
+  records about 16.2k). 16 B/cycle on one-line streams is no longer the
+  target. Open: OA fixes the OOE sizes (RS_RCU 80, RS_MIU 80, ROB 64 or
+  96) and OI measures them; RA the RF and its read-out at P256; MA the
+  records (80 or fewer) and option B's credit rows; TI applies them.
+- **Amended (DA rev 138, 2026-11-30):** PHYS 255, not 256. One index past
+  the pool is reserved for the zero register, so the name width is
+  clog2(PHYS + 1) and 256 needs 9 bits (RA 176); 255 keeps 8. RA 176:
+  the RF is 32 KiB with its read-out about 10.9 NGD, within RA's budgets.
+  Daniel chose "255 registers (Recommended)". OA confirms the free lists
+  take a pool that is not a power of two.
+  - OA 562: OOE fixed at ROB 64 (96 buys 0.8% or less for +17k flops),
+    RS_RCU 80, RS_MIU 80, N-b off; OI confirms at the exact sizes with
+    measured units, and OI and MI confirm the two- and four-line memops.
+    OA 563 supports 255 (OOE has the same zero name): 0.4% or less on
+    one-line streams, nothing on S1 (estimate); OI measures 255 against
+    256.
+  - MA rev 301: MA-49 closed; records 80 (MI prices 72); option B's rows
+    are MA-50 (TI) and MA-51 (MI); DI unchanged.
+  - OA 564: the OOE sizes at 255 are unchanged (ROB 64, RS 80 / 80,
+    provisional). The free lists take 255 by padding to 256 with the
+    zero index held allocated; the RTL as built would have dropped 3
+    rows, so OI's free-list RTL changes with it.
+  - OA 565 (MI-78, model): at P255, two-line memops reach about 15.1
+    B/cycle and four-line about 15.8, provided OI removes a free-list
+    banking loss of up to 1.1 B/cycle on two-line memops. The pick
+    stands.
+  - **Records corrected (MA-53, MI-79; AR 451):** a record holds its 32
+    lanes' VA lines, about 1,566 flops, not about 200. 80 records cost
+    about 125k flops, not 16.2k, so PHYS 255 totals about +296-318k
+    with records as specified. Every option carried the error: at 128
+    records about 200k, so A about +587k, B about +590k, D about +795k
+    plus unpriced. The ranking holds. MA-53 proposes splitting the
+    record: the lanes' VA lines and sent bits in a 40-entry RF by MQ
+    entry (about 6.7 KiB; under option B a memop's lanes are unsent only
+    while it holds its MQ entry), the records back near 16k at 80. With
+    it PHYS 255 returns to about +187-209k flops plus that RF. MI prices
+    the split and its NGD (an RF read ahead of the pick and the request
+    search).
+    MI-83 prices it: a 6.4 KiB RF plus about 32.6k flops (about 85.8k
+    as flops), against about 125.9k for 80 whole records. PHYS 255 then
+    costs about +204-226k flops plus the 6.4 KiB RF (AR 452), once MA
+    rules MI-83 (1).
+    MA rev 312 rules it: the split with the send state as flops (about
+    85.8k), not the RF, which cost gather +21%; an MQ entry frees past
+    A2 plus a line in miu_ids. PHYS 255 costs about +257-279k flops with
+    no added RF (AR 453). MI confirms the streams and S1 at the later
+    free and states the credit cycle.
+  - **Since AR 453 (AR 454):** MI-89 (MI-84) finds no loss at the later
+    free: a non-record one-line miss frees its credit at I + 13, a
+    record at its last launch + 2 (MA-54). OI-290 measures the final
+    point (ROB 64, RS 80 / 80, P255, the free list padded at K4): 7.66 /
+    7.69 / 7.70 B/cycle, S1 unchanged, streamx2 15.06-15.34, streamx4
+    15.84 (the MSHR 128 wall). Two modules miss the 25-NGD limit: ooe_rs
+    at 44.4 and the free list (N256 K4) at 29.3. OA rules and prices both
+    restructures (OA 567); an S1 loss over 0.2% goes to Daniel.
+    REN_CEIL stays 106 at P255 (255 - 64 - 3 x 23 - SLACK 16; AR 454).
+    RA 178/179 withdraw 122, which assumed no slack, and OA 567 sends the
+    parameter rows to TI. PF-55 closes when OA's pricing and OI's
+    measured units land.
