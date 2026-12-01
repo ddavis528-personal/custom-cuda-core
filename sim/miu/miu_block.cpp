@@ -70,7 +70,7 @@ public:
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
-                          "kill_answer_late", "kill_flight_void"}) {
+                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -426,7 +426,10 @@ private:
       bool live = false;
       for (const Job &j : jobs_) live = live || (j.atom && robOf(j.tag) == it->first);
       for (unsigned tag : order_) live = live || robOf(tag) == it->first;
-      if (in(it->second.warp) && !live) {
+      // A pass in flight (its A1 answered, its lines held) waits for its A3,
+      // which OOE sent before it saw the kill: accepted, and the ack waits
+      // for it (OA 594, MA rev 360).
+      if (in(it->second.warp) && !live && it->second.held.empty()) {
         pbin("kill_free_atomic");
         drainDown(atomKey(it->first));
         it = atom_.erase(it);
@@ -914,6 +917,7 @@ private:
             // MA-61: an arrival under the kill's mask, before MIU's ack, was
             // sent before OOE saw the kill: it is voided, and exempt.
             const bool kv = !a3 && (kmask_ >> (w & 31) & 1u) && !ctl("ack-before-flight");
+            if (a3 && (kmask_ >> (w & 31) & 1u)) pbin("kill_a3_accepted");   // OA 594
             if (kv) {
               pbin("kill_flight_void");
               kf_peak_ = std::max(kf_peak_, now_ - kq_start_);
