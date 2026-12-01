@@ -22,6 +22,7 @@
 #include <cstring>
 #include <deque>
 #include <list>
+#include <unordered_map>
 #include <map>
 #include <memory>
 #include <set>
@@ -67,7 +68,8 @@ public:
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
                           "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole",
                           "orphan_kill", "spm_empty", "discard_addr_pending",
-                          "rec_a1_cycles", "rec_presel_short"}) {
+                          "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
+                          "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -291,34 +293,149 @@ private:
       t.valid |= 1u << k;
     }
   }
-  // CCV_MIU_KILL_QUIESCE (MA-57), derived as MA's until TI's param lands:
-  // the MQ's committed stores of killed warps, 4 lines each, at DCU's
-  // lookup rate, then their memory rounds through one bank's MSHRs and an
-  // atomic's two, and the hops.
-  static constexpr uint64_t kKillLines = 4ull * ccv::prov::kMemopCredits * 4;
+  // CCV_MIU_KILL_QUIESCE (MA-59 (a), replacing MA-57's), derived as MA's
+  // until TI's param lands: the ack no longer waits for committed stores
+  // (the drain level carries them). A killed atomic already past A1 ends
+  // its pass, a read and a write, each within CCV_P_TIMEOUT_MEM; every
+  // other uncommitted memop of a killed warp is freed as the kill lands,
+  // its replay or completion within CCV_MIU_DISCARD_BOUND.
   static constexpr uint64_t kKillQuiesce =
-      kKillLines / ccv::prov::kDcacheLookups +
-      ((kKillLines + ccv::kDcuMshrPerBank - 1) / ccv::kDcuMshrPerBank + 2) * ccv::prov::kTimeoutMem +
-      2ull * ccv::kLatHop;
-  static_assert(kKillQuiesce == 24620, "MA-57's figure today");
-  /// kill_valid to kill_ack within CCV_MIU_KILL_QUIESCE (MA-57), from the
-  /// oldest kill not yet acked. The ack leaves on the cycle MIU is quiet.
-  /// kill-hold-drain: holds the first ack one cycle past the bound.
+      2ull * ccv::prov::kTimeoutMem + (4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag);
+  static_assert(kKillQuiesce == 4113, "MA-59's figure today");
+  /// MIU is quiet for a kill once it holds nothing for the killed warps
+  /// (MA-59 (a); WA-24 (15): a partial kill's survivors may keep it busy):
+  /// no memop of theirs unstarted or in flight, no atomic, no uncommitted
+  /// store, nothing queued to OOE or RCU on their behalf. Their committed
+  /// stores drain on, counted in the drain level, not here.
+  bool holdsFor(uint32_t mask) const {
+    const Ch &c = ch();
+    auto in = [&](unsigned w) { return (mask >> (w & 31) & 1u) != 0; };
+    auto tidIn = [&](uint64_t tid) {
+      const auto t = tid_warp_.find(tid);
+      return t != tid_warp_.end() && in(t->second);
+    };
+    for (unsigned tag : order_) {
+      const auto mo = memop_.find(tag);
+      if (mo != memop_.end() && in(unsigned(get(mo->second.msg, c.ooe_miu, "warp_id")))) return true;
+    }
+    for (const Job &j : jobs_)
+      if (!j.walk && !j.store && in(j.warp)) return true;
+    for (const auto &a : atom_) if (in(a.second.warp)) return true;
+    for (const auto &st : stores_) if (in(st.second.warp)) return true;
+    for (const Q &q : to_ooe_) if (tidIn(q.tid)) return true;
+    for (const Q &q : to_rcu_) if (tidIn(q.tid)) return true;
+    for (const Timed &t : timed_) if (tidIn(t.cmpl.tid) || tidIn(t.data.tid)) return true;
+    for (const Timed &t : held_) if (tidIn(t.cmpl.tid) || tidIn(t.data.tid)) return true;
+    for (const Hint &h : hints_) if (tidIn(h.q.tid)) return true;
+    for (const auto &f : late_faults_) if (tidIn(f.second.tid)) return true;
+    for (const auto &e : ecc_beats_) if (tidIn(e.second.tid)) return true;
+    for (unsigned w = 0; w != 32; ++w)
+      if (in(w) && ((ready_pend_ >> w & 1u) || orphans_.count(w) && orphans_.at(w))) return true;
+    return false;
+  }
+  /// kill_valid to kill_ack within CCV_MIU_KILL_QUIESCE (MA-59), from the
+  /// oldest kill not yet acked. The ack leaves on the cycle MIU is quiet,
+  /// and ends the kill's mask (kmask_). kill-hold-ack: holds the first ack
+  /// one cycle past the bound. kill-waits-stores: the ack waits for
+  /// committed stores too, as MA-57 had it.
   bool killQuiet(uint32_t) const override {
-    const bool q = !busy();
+    const bool q = ctl("kill-waits-stores") ? !busy() : !holdsFor(kmask_);
     if (!q || kq_start_ == UINT64_MAX) return q;
     const uint64_t d = now_ - kq_start_;
-    if (!kq_hold_done_ && ctl("kill-hold-drain")) {
+    if (!kq_hold_done_ && ctl("kill-hold-ack")) {
       if (d <= kKillQuiesce) return false;
       kq_hold_done_ = true;
     }
     k_.peak("kill_quiesce_peak", d);
     kq_peak_ = std::max(kq_peak_, d);
     if (d > kKillQuiesce)
-      k_.fail("miu: kill_ack %llu cycles after kill_valid, past CCV_MIU_KILL_QUIESCE %llu (MA-57)",
+      k_.fail("miu: kill_ack %llu cycles after kill_valid, past CCV_MIU_KILL_QUIESCE %llu (MA-59)",
               (unsigned long long)d, (unsigned long long)kKillQuiesce);
     kq_start_ = UINT64_MAX;
+    kmask_ = 0;
     return q;
+  }
+
+  /// MA-59: a kill frees each killed warp's uncommitted memops as it lands.
+  /// One not started completes now: with status replay, or an atomic's read
+  /// still before A1 with its pass ended (more 0), as a fence completes;
+  /// one whose address is on its way, when it lands (the discard's rule).
+  /// A load in flight is replayed, its requests' answers dropped (an id
+  /// only, kill_drop_); one sent safe or promised completes on its own path
+  /// (OA 528; the hint's promise). An uncommitted store frees its entry,
+  /// and a later retire or discard of it is a no-op. An atomic between
+  /// passes ends; one in its pass finishes it (OA 436).
+  void killFree(uint32_t mask) {
+    const Ch &c = ch();
+    auto in = [&](unsigned w) { return (mask >> (w & 31) & 1u) != 0; };
+    std::vector<unsigned> now;
+    for (unsigned tag : order_) {
+      Memop &mo = memop_[tag];
+      if (!in(unsigned(get(mo.msg, c.ooe_miu, "warp_id")))) continue;
+      const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
+      if (amop == kMemAtomicWrite) continue;   // its A1 went: the pass ends with it
+      if (addr_.count(tag)) now.push_back(tag);
+      else if (amop != kMemAtomicRead) { mo.discarded = true; mo.disc_at = now_; }
+      else now.push_back(tag);   // an atomic read waits for no address to end
+    }
+    for (unsigned tag : now) {
+      Memop mo = memop_[tag];
+      const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
+      disc_at_[mo.tid] = now_;
+      if (amop != kMemAtomicRead) { replay(tag, mo); pbin("kill_free_unstarted"); continue; }
+      Job f;
+      f.tag = tag;
+      f.memop_slot = mo.slot;
+      f.rs_idx = unsigned(get(mo.msg, c.ooe_miu, "rs_idx"));
+      f.tid = mo.tid;
+      Bits m = cmpl(f);
+      put(m, c.miu_ooe, "more", 0);
+      to_ooe_.push_back({f.memop_slot, m, f.tid});
+      atom_.erase(robOf(tag));
+      drainDown(atomKey(robOf(tag)));
+      order_.erase(std::find(order_.begin(), order_.end(), tag));
+      tried_.erase(tag);
+      memop_.erase(tag);
+      addr_.erase(tag);
+      win_miss_.erase(tag);
+      lost_.erase(tag);
+      pbin("kill_free_atomic");
+    }
+    // An atomic between passes: OOE starts no further pass (kill_stops).
+    for (auto it = atom_.begin(); it != atom_.end();) {
+      bool live = false;
+      for (const Job &j : jobs_) live = live || (j.atom && robOf(j.tag) == it->first);
+      for (unsigned tag : order_) live = live || robOf(tag) == it->first;
+      if (in(it->second.warp) && !live) {
+        pbin("kill_free_atomic");
+        drainDown(atomKey(it->first));
+        it = atom_.erase(it);
+      }
+      else ++it;
+    }
+    for (auto it = stores_.begin(); it != stores_.end();)
+      if (in(it->second.warp)) {
+        storeGone(it->second);
+        kill_freed_.insert(robOf(it->first));
+        pbin("kill_free_store");
+        it = stores_.erase(it);
+      } else {
+        ++it;
+      }
+    for (auto it = jobs_.begin(); it != jobs_.end();) {
+      Job &j = *it;
+      if (j.walk || j.store || j.atom || !in(j.warp) || j.promised || safe_.count(j.tag)) { ++it; continue; }
+      for (auto o = outstanding_.begin(); o != outstanding_.end();)
+        if (o->second.first == j.serial) { kill_drop_.insert(o->first); o = outstanding_.erase(o); }
+        else ++o;
+      for (auto o = spm_out_.begin(); o != spm_out_.end();)
+        if (o->second.first == j.serial) { spm_kill_drop_.insert(o->first); o = spm_out_.erase(o); }
+        else ++o;
+      if (k_.brk != "drop-replay") to_ooe_.push_back({j.memop_slot, replayMsg(j.tag, j.rs_idx), j.tid});
+      disc_at_[j.tid] = now_;
+      pbin("kill_free_inflight");
+      it = jobs_.erase(it);
+    }
   }
 
   void onKill(uint32_t mask, unsigned) override {
@@ -352,6 +469,8 @@ private:
       demo_wait_ &= ~(uint64_t(1) << w);
       ready_pend_ &= ~(uint64_t(1) << w);
     }
+    kmask_ |= mask;
+    if (!ctl("kill-keeps-memops")) killFree(mask);
     // A killed warp's read still owed by DCU is taken as answered now, with
     // no data, and DCU's answer, if one comes, is dropped (kill_drop_):
     // each job, load, store or atomic, then ends on its own path (a
@@ -376,6 +495,37 @@ private:
     }
   }
   uint32_t killed_ = 0;                 ///< warps a kill has ended
+  /// The warps a kill masks, from its landing to MIU's ack (MA-59; WA-24
+  /// (4), (17)): what an atomic's more reads, and what the ack waits on.
+  mutable uint32_t kmask_ = 0;
+  std::set<unsigned> kill_freed_;       ///< rob tags of stores a kill freed
+  /// The drain level's count per CTA slot (MA-59 (b)): each write-bearing
+  /// memop of the slot, a store (global, .shared or st.pred) from its
+  /// arrival to its write's answer, an atomic from A1's arrival to A3's
+  /// answer; it falls too when a discard or a kill frees one. The bit of a
+  /// slot is its count at 0, and no write of the slot issues while it is
+  /// set. Keyed by the store's identity, an atomic's by its rob tag.
+  std::map<unsigned, unsigned> dcount_;
+  std::map<uint64_t, unsigned> dslot_;
+  bool uncounted_done_ = false;   ///< write-after-drain-bit: one store left uncounted
+  static uint64_t atomKey(unsigned rtag) { return (uint64_t(1) << 63) | rtag; }
+  void drainUp(uint64_t key, unsigned cs) {
+    if (!dslot_.emplace(key, cs).second) return;
+    ++dcount_[cs];
+  }
+  void drainDown(uint64_t key) {
+    const auto d = dslot_.find(key);
+    if (d == dslot_.end()) return;
+    if (!dcount_[d->second]--) k_.fail("miu: CTA slot %u's drain count falls below 0", d->second);
+    dslot_.erase(d);
+  }
+  /// MA-59 (b): a write of slot s never issues while its drain bit is set.
+  void drainWrite(uint64_t key, unsigned rtag) {
+    const auto d = dslot_.find(key);
+    if (d == dslot_.end() || !dcount_[d->second])
+      k_.fail("miu: rob tag %u writes with its CTA slot's drain bit set, its count 0 (MA-59 (b))", rtag);
+  }
+  std::unordered_map<uint64_t, unsigned> tid_warp_;   ///< each memop's warp_id, by identity
   std::set<unsigned> kill_drop_;        ///< req_ids whose answer a kill made moot
   /// req_ids whose first answer carried a UE (a double-bit syndrome on any
   /// word): kept live for DCU's second answer from the refetch (AR 370; MIU
@@ -556,6 +706,17 @@ private:
 
   void work() override {
     const Ch &c = ch();
+    // MA-59 (b): with nothing held, every slot's drain count is 0; one left
+    // up is a write-bearing memop whose end was never counted down, which
+    // would hold RAU's done for ever.
+    if (!dslot_.empty() && atom_.empty() && !busy())
+      for (const auto &d : dcount_)
+        if (d.second) {
+          k_.fail("miu: MIU is idle, but CTA slot %u's drain count is %u (MA-59 (b))", d.first, d.second);
+          dslot_.clear();
+          dcount_.clear();
+          break;
+        }
     // A memop's credit stands for its queue entry (MA-5, AR rev 345): it
     // goes back when the memop's last completion leaves, a discard's as it
     // is taken. OOE's select waits for a credit (OI, efe09c78). The control
@@ -734,6 +895,20 @@ private:
         }
         tried_.erase(tag);   // a new memop under this tag forms again
         memop_[tag] = {s, m.payload, now_, m.tid};
+        tid_warp_[m.tid] = unsigned(get(m.payload, c.ooe_miu, "warp_id"));
+        {
+          const unsigned mop = unsigned(get(m.payload, c.ooe_miu, "mem_op"));
+          const unsigned cs = unsigned(get(m.payload, c.ooe_miu, "cta_slot"));
+          if (mop == kMemStore || mop == kMemPredStore) {
+            // write-after-drain-bit: the first store is left uncounted, so
+            // its write issues with the bit set, which must fail.
+            if (!uncounted_done_ && ctl("write-after-drain-bit")) uncounted_done_ = true;
+            else drainUp(m.tid, cs);
+          } else if (mop == kMemAtomicRead) {
+            drainUp(atomKey(rtag), cs);
+          }
+        }
+        kill_freed_.erase(rtag);   // the tag is live again
         cmpl_row_[tag] = unsigned(get(m.payload, c.ooe_miu, "done_row"));   // OI-85
         order_.push_back(tag);
         auto aw = addr_wait_.find(rtag);
@@ -780,6 +955,10 @@ private:
         // rob_tag names one store (MA rev 260 (a): the retire match).
         auto it = stores_.begin();
         while (it != stores_.end() && robOf(it->first) != tag) ++it;
+        if (it == stores_.end() && kill_freed_.erase(tag)) {
+          pbin("retire_after_kill");   // MA-59: the kill freed it
+          continue;
+        }
         if (it == stores_.end()) {
           k_.fail("miu: retire for rob tag %u, which holds no store", tag);
           continue;
@@ -1119,6 +1298,9 @@ private:
         (branch & ~((1u << ccv::prov::kWRobIdx) - 1)) |
         unsigned(m.get(field(c.ooe_miu, "disp").lsb, ccv::prov::kWRobIdx));
     k_.hit("bulk_discard");
+    // MA-59: a killed warp's discard finds nothing the kill did not free,
+    // and sends no ready while the kill masks it (MA-59 (c)).
+    if (kmask_ >> (w & 31) & 1u) { pbin("discard_after_kill"); return; }
     for (auto it = stores_.begin(); it != stores_.end();)
       if (it->second.warp == w && inRange(robOf(it->first), branch, tail)) {
         storeGone(it->second);
@@ -1324,6 +1506,7 @@ private:
   }
   /// A store's entry, when its life ends: discarded, or drained.
   void storeGone(const Job &j) {
+    drainDown(j.tid);
     if (!j.entry) return;
     if (keep_.count(j.tid)) {
       // Its completion has not left yet: that frees the entry instead.
@@ -2026,6 +2209,10 @@ private:
     memop_.erase(tag);
     win_miss_.erase(tag);
     addr_.erase(a);
+    if (fl || ro) {   // a faulting store or atomic read writes nothing (MA-59 (b))
+      if (j.store) drainDown(j.tid);
+      if (j.atom == 1) drainDown(atomKey(robOf(j.tag)));
+    }
     if (fl) {
       dropAll("drop_fault");
       // safe-then-fault: the beat sent ahead of the verdict, which the
@@ -2358,9 +2545,10 @@ private:
       st->second.left &= ~st->second.pass;
       st->second.held.clear();
       // A killed warp's atomic ends with this write (OA 436): no more passes.
-      more = st->second.left != 0 && !(killed_ >> (st->second.warp & 31) & 1u);
+      more = st->second.left != 0 && !(kmask_ >> (st->second.warp & 31) & 1u);
       if (!more) atom_.erase(st);
     }
+    drainDown(atomKey(robOf(j.tag)));
     put(m, c.miu_ooe, "more", more && k_.brk != "atom-no-more" ? 1 : 0);
     to_ooe_.push_back({j.memop_slot, m, j.tid});
   }
@@ -2915,6 +3103,7 @@ private:
       if (bank_held_.erase({job_.serial, idx})) k_.hit("credit_hold_then_sent");
       put(r, c.miu_dcu, "coh_op", wr ? kCohWrite : job_.atom == 1 ? kCohAcquireData : kCohRead);
       if (wr) {
+        drainWrite(job_.atom == 3 ? atomKey(robOf(job_.tag)) : job_.tid, robOf(job_.tag));
         putLine(r, field(c.miu_dcu, "write_data").lsb, lr.data);
         const uint32_t mlsb = field(c.miu_dcu, "byte_mask").lsb;
         for (unsigned k = 0; k != kLine; ++k) r.setBit(mlsb + k, lr.mask[k]);
@@ -3116,6 +3305,7 @@ private:
         const uint32_t mlsb = field(c.miu_spm, "byte_mask").lsb;
         for (unsigned k = 0; k != kLine; ++k) r.setBit(mlsb + k, ps.mask[k]);
         put(r, c.miu_spm, "spm_op", jb.store ? kSpmWrite : kSpmRead);
+        if (jb.store) drainWrite(jb.atom == 3 ? atomKey(robOf(jb.tag)) : jb.tid, robOf(jb.tag));
         send(c.miu_spm, ss, r, makeUid(IdClass::kTxn, uidSeq(jb.tid), p, /*owned=*/true));
         spm_out_[id] = {jb.serial, p};
         k_.hit("spm_pass");
