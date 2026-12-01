@@ -61,28 +61,30 @@ public:
     for (const char *n : {"credit_hold_other_bank", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
-                          "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused",
+                          "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
-                          "credit_at_record"}) {
+                          "credit_at_record", "reask_after_free", "rec_alloc_2up"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
     // late_pass_lat (OA 547): a record's fill write to its completion;
     // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
     for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
-                               {"miss_fill_lat", lat_miss_}, {"ans_cmpl_lat", lat_ans_}})
+                               {"miss_fill_lat", lat_miss_}, {"ans_cmpl_lat", lat_ans_},
+                               {"yield_repick_lat", lat_yield_}})
       std::fprintf(stderr, " %s_n=%llu %s_mean=%.2f %s_max=%llu", n, (unsigned long long)l.n, n,
                    l.n ? double(l.sum) / double(l.n) : 0.0, n, (unsigned long long)l.max);
-    std::fprintf(stderr, "\n");
+    std::fprintf(stderr, " reask_q_hw=%llu\n", (unsigned long long)reask_hw_);
   }
 
 private:
   struct FillAt { uint64_t at = 0; bool rec = false; };
   std::map<uint64_t, FillAt> fill_at_;   ///< by load tid: its last fill write
   struct Lat { uint64_t n = 0, sum = 0, max = 0; };
-  Lat lat_rec_, lat_miss_, lat_ans_;
+  Lat lat_rec_, lat_miss_, lat_ans_, lat_yield_;
+  uint64_t reask_hw_ = 0;   ///< MI-85: most passes awaiting a re-ask at once
   std::map<uint64_t, uint64_t> ans_at_;  ///< by record tid: its last line's DCU answer
   /// discarded: a bulk discard covered it before its address came, so the
   /// address ends it with a replay completion (TI-21).
@@ -103,6 +105,14 @@ private:
     bool answered = false, dsent = false;
     uint64_t ans_at = 0;
     unsigned rid = 0;
+    /// RA-28 (a), MI-80 (MA rev 308): its pass yielded at yield_at and is
+    /// owed a new request (the forward-progress check, kYieldRepickMax).
+    bool yielded = false;
+    uint64_t yield_at = 0;
+    /// MI-85: dropped after DCU answered (a yield or no miu_rcu credit) and
+    /// not yet asked again: what a re-ask queue by req_id would hold.
+    bool reask = false;
+    uint64_t reask_at = 0;           ///< when it was dropped (the progress bound)
   };
   struct Job {
     bool store = false;
@@ -141,6 +151,7 @@ private:
     unsigned dsent = 0, npass = 0;   ///< lines whose data has gone; requests made
     uint64_t last_data = 0;          ///< the cycle of its last pass's data
     uint64_t last_req = 0;           ///< a record's last line request
+    uint64_t last_any = 0;           ///< any job's last line request (A2's launch)
     bool any_req = false;
     unsigned last_idx = 0;           ///< the line that request asked
     bool cmpl_sent = false;          ///< control data-after: completed ahead of its last pass
@@ -375,6 +386,18 @@ private:
   }
   /// The job and line of each request to DCU, by req_id.
   std::map<unsigned, std::pair<uint64_t, uint64_t>> outstanding_;
+  std::map<unsigned, uint64_t> sent_at_;                   ///< a lookup id's send cycle (MI-76 (c))
+  std::set<unsigned> noticed_;                             ///< ids a notice named, under CCV_MIU_RSP_R3=1
+  std::vector<std::pair<uint64_t, Receiver::Msg>> rsp_late_;   ///< responses whose id reads at R2
+  uint64_t hit_gap_ = 0;                                   ///< a contract hit's send-to-response cycles
+  int rsp_r3_ = -1;
+  int rspR3() {
+    if (rsp_r3_ < 0) {
+      const char *v = std::getenv("CCV_MIU_RSP_R3");
+      rsp_r3_ = v && *v ? std::atoi(v) : 0;
+    }
+    return rsp_r3_;
+  }
   std::deque<Q> to_rcu_, to_ooe_, to_dcu_, to_fet_;
   /// Hints promised to OOE (OA-23), each launched at its cycle; and the
   /// credits held back for hinted completions and their data, by slot.
@@ -403,6 +426,8 @@ private:
   /// slot, with that slot's credit, the hint's and the data's held back.
   void notice(unsigned id) {
     const Ch &c = ch();
+    if (rspR3() >= 2) return;   // no notice read port (MI-76 (b), CCV_DCU_NOTICE=0)
+    if (rspR3() == 1) noticed_.insert(id);
     auto o = outstanding_.find(id);
     if (o == outstanding_.end()) return;   // a notice names what DCU owes; nothing here to hint
     for (Job &j : jobs_) {
@@ -677,9 +702,39 @@ private:
         }
         stores_.erase(it);
       }
+    // MA's ruling on MI-76 (c), CCV_MIU_RSP_R3: miu_ids reads a response's
+    // id at R1 only for a hit at its lookup's contract offset (miu_hitq
+    // names it); any other response reads it at R2 from miu_rcap's capture
+    // and is handled a cycle later. 1 keeps a noticed response at R1 (the
+    // CCV_DCU_NOTICE=1 read port); 2 builds no notice port, so no notice is
+    // read and nothing is hinted from one; 3 reads every id at R1 with no
+    // notice port (MI-77 (d), req_id a lead field); 0, today's model.
+    std::vector<Receiver::Msg> rsp;
+    for (auto d = rsp_late_.begin(); d != rsp_late_.end();)
+      if (d->first <= now_) { rsp.push_back(d->second); d = rsp_late_.erase(d); }
+      else ++d;
     for (unsigned s = 0; s != kChans[c.dcu_miu].rate; ++s)
       while (has(c.dcu_miu, s)) {
         Receiver::Msg m = take(c.dcu_miu, s);
+        if (rspR3() == 1 || rspR3() == 2) {
+          const unsigned id = unsigned(get(m.payload, c.dcu_miu, "req_id"));
+          auto sa = sent_at_.find(id);
+          const uint64_t gap = sa == sent_at_.end() ? 0 : now_ - sa->second;
+          const bool hit = get(m.payload, c.dcu_miu, "hit") != 0;
+          if (hit && sa != sent_at_.end() && (hit_gap_ == 0 || gap < hit_gap_)) hit_gap_ = gap;
+          const bool on = hit && sa != sent_at_.end() && gap == hit_gap_ && !ue_first_.count(id);
+          const bool told = rspR3() == 1 && noticed_.count(id);
+          noticed_.erase(id);
+          if (!on && !told) {
+            pbin(hit ? "rsp_r2_hit" : "rsp_id_at_r2");
+            rsp_late_.push_back({now_ + 1, m});
+            continue;
+          }
+        }
+        rsp.push_back(m);
+      }
+    for (Receiver::Msg &m : rsp) {
+      {
         // Matched by req_id, not by slot or arrival order: DCU may answer
         // four outstanding requests in any order.
         const unsigned id = unsigned(get(m.payload, c.dcu_miu, "req_id"));
@@ -762,6 +817,7 @@ private:
             answered(j, line, id);
           }
       }
+    }
 
     for (unsigned s = 0; s != kChans[c.spm_miu].rate; ++s)
       while (has(c.spm_miu, s)) {
@@ -873,10 +929,29 @@ private:
       for (Job &j : jobs_)
         if (!j.store && !j.walk && !j.atom && !j.spm && !j.rmw && !j.cmpl_sent &&
             !j.lines.empty() && j.next == j.lines.size() &&
-            (j.rec || (j.global && j.due && now_ > j.due && j.back < j.lines.size())) &&
+            // MA rev 312 (MA-53 (1)): once its last pass is past A2, so an
+            // A1/A2 failure still finds the entry; the drop flop names a
+            // failure at the launch + 2. CCV_MIU_FREE_AT_SEND=1 restores
+            // the free at the send (model-only, for the comparison).
+            (free_at_send_ || now_ + early_ >= j.last_any + kPastA2) &&
+            (j.rec || (j.global && j.due && now_ + early_ > j.due && j.back < j.lines.size())) &&
             early_free_.insert(j.tid).second) {
+          // MA-54 (MA rev 315): the exact cycle, checked apart from the
+          // decision above. A record's entry and credit free no earlier than
+          // its last pass's launch + 2; a non-record one-line miss no earlier
+          // than max(contract + 1, launch + 2). Control free-early frees each
+          // a cycle sooner and must fail here.
+          if (!free_at_send_ && (now_ < j.last_any + kPastA2 || (!j.rec && now_ < j.due + 1)))
+            k_.fail("miu: rob tag %u: its MQ entry and memop credit free at cycle %llu, before its last "
+                    "pass's launch + 2 (%llu)%s (MA-54)",
+                    robOf(j.tag), (unsigned long long)now_, (unsigned long long)(j.last_any + kPastA2),
+                    j.rec ? "" : " or its L1 contract + 1");
           freeEntry(j.memop_slot);
           pbin("credit_at_record");
+          if (ltrace_)
+            std::fprintf(stderr, "LTRACE %llu early_free tag %u issue %llu a1 %llu launch %llu lines %zu rec %d\n",
+                         (unsigned long long)now_, robOf(j.tag), (unsigned long long)j.issue_at,
+                         (unsigned long long)j.h, (unsigned long long)j.last_any, j.lines.size(), int(j.rec));
         }
     // A record's passes, after the hits and promises (MI-60 (4)).
     passes();
@@ -2141,9 +2216,18 @@ private:
   /// contract's data cycle, kLatL1Ecc after the R1 of DCU's nominal answer
   /// (the DCU model's own hits, every kernel).
   static constexpr uint64_t kPassDelay = ccv::prov::kLatL1Ecc;
+  /// RA-28 (a) forward progress (MI-80): the most cycles from a pass's
+  /// yield to its line's new request. miu_rec's S1 asks the lowest unsent
+  /// lane, one line each CCV_MIU_REC_REQ_GAP cycles, so a yielded lane waits
+  /// behind at most 31 others (93 cycles), plus id and bank waits; every
+  /// kernel measures 1 (rope's two yields, yield_repick_lat).
+  static constexpr uint64_t kYieldRepickMax = 256;
   /// The slice-2 controls, by --break once TI registers them, until then
   /// by CCV_MIU_BREAK (model-only): pass-over-hit (a pass ignores RA-28),
-  /// data-after (a record completes before its last pass's data).
+  /// yield-norepick (a yielded pass is never requested again; MI-80),
+  /// data-after (a record completes before its last pass's data),
+  /// reask-lose (a pass dropped after DCU answered is never asked again;
+  /// MI-85), free-early (an option-B free a cycle before MA-54's; MA rev 315).
   bool ctl(const char *n) const {
     if (k_.brk == n) return true;
     const char *v = std::getenv("CCV_MIU_BREAK");
@@ -2170,10 +2254,25 @@ private:
            !j.spm && !j.pxfer && !j.moot;
   }
   const bool credit_at_rec_ = envOn("CCV_MIU_CREDIT_AT_RECORD");
+  /// The cycles from a pass's launch (A2) to the drop flop that names its
+  /// A2 failure: an option-B early free waits for it (MA rev 312).
+  static constexpr uint64_t kPastA2 = 2;
+  const bool free_at_send_ = envOn("CCV_MIU_FREE_AT_SEND");
+  /// Control free-early (MA-54): every option-B free a cycle sooner.
+  const uint64_t early_ = ctl("free-early") ? 1 : 0;
+  uint64_t rec_alloc_at_ = ~uint64_t(0);
+  unsigned rec_alloc_n_ = 0;
+  const uint64_t rec_gap_ = [] {
+    const char *v = std::getenv("CCV_MIU_REC_GAP");
+    return v ? std::max<uint64_t>(1, std::strtoull(v, nullptr, 0)) : uint64_t(1);
+  }();
   std::set<uint64_t> early_free_;   ///< loads whose entry freed at their record
   void makeRecord(Job &j) {
     if (j.rec || !recOk(j)) return;
     j.rec = true;
+    // MA-53 (2): records allocated in one cycle (an RF's one write port).
+    if (rec_alloc_at_ != now_) { rec_alloc_at_ = now_; rec_alloc_n_ = 0; }
+    if (++rec_alloc_n_ == 2) pbin("rec_alloc_2up");
     dropFirsts(j);
     if (safe_on_) markSafe(j);
   }
@@ -2242,6 +2341,7 @@ private:
           if (lr.line == o->second.second && lr.sent && !lr.answered) {
             lr.sent = false;
             --j.next;
+            if (early_free_.count(j.tid)) pbin("reask_after_free");   // MA-53 (1)
           }
         rec_drop_.insert(o->first);
         first_ids_.erase(o->first);
@@ -2294,6 +2394,30 @@ private:
   /// (MI-60 (4)). A loser drops: its lanes are asked again.
   void passes() {
     const Ch &c = ch();
+    // Forward progress (MI-80, MA rev 308): a pass that yielded to a hit is
+    // requested again within kYieldRepickMax cycles.
+    for (Job &j : jobs_)
+      for (LineReq &lr : j.lines)
+        if (lr.yielded && now_ - lr.yield_at > kYieldRepickMax) {
+          k_.fail("miu: rob tag %u: the pass of line %llx, yielded and waiting since cycle %llu, was not "
+                  "requested again within %llu cycles (RA-28 (a) forward progress)",
+                  robOf(j.tag), (unsigned long long)lr.line, (unsigned long long)lr.yield_at,
+                  (unsigned long long)kYieldRepickMax);
+          lr.yield_at = now_;   // once a bound, not every cycle
+        }
+    // MI-85 (MA rev 314): no re-ask is lost. A pass dropped after DCU
+    // answered (a yield or no ccv_miu_rcu_data credit) keeps its req_id and
+    // is asked again within kYieldRepickMax cycles; a lost one never is.
+    // Control reask-lose: the dropped lane keeps sent, so it is never asked.
+    for (Job &j : jobs_)
+      for (LineReq &lr : j.lines)
+        if (lr.reask && now_ - lr.reask_at > kYieldRepickMax) {
+          k_.fail("miu: rob tag %u: the pass of line %llx, dropped after DCU answered at cycle %llu, was "
+                  "not asked again within %llu cycles (MI-85: a re-ask lost or starved)",
+                  robOf(j.tag), (unsigned long long)lr.line, (unsigned long long)lr.reask_at,
+                  (unsigned long long)kYieldRepickMax);
+          lr.reask_at = now_;
+        }
     std::vector<std::pair<Job *, unsigned>> cand;
     for (Job &j : jobs_)
       if (j.rec && !j.promised)
@@ -2319,12 +2443,45 @@ private:
         continue;
       }
       const char *lost = nullptr;
-      if ((rcuSecs(d) & secsNow()) && !ctl("pass-over-hit")) lost = "pass_ra28_yield";
-      else if (!free(c.miu_rcu, j.addr_slot)) lost = "pass_rcu_nocredit";
+      if (rcuSecs(d) & secsNow()) {
+        // Control pass-over-hit: the pass is written beside the hit, on
+        // another free slot when the hit holds its own, so two slots write
+        // its sections in one cycle and RCU's RA-28 check must catch it.
+        const unsigned kSlotsRcu = kChans[c.miu_rcu].rate;
+        unsigned other = kSlotsRcu;
+        if (ctl("pass-over-hit"))
+          for (unsigned s2 = 0; s2 != kSlotsRcu && other == kSlotsRcu; ++s2)
+            if (s2 != j.addr_slot && free(c.miu_rcu, s2)) other = s2;
+        if (other != kSlotsRcu && !free(c.miu_rcu, j.addr_slot)) {
+          sendRcu(other, d, j.tid);
+          sent();
+          continue;
+        }
+        if (!ctl("pass-over-hit")) lost = "pass_ra28_yield";
+      }
+      if (!lost && !free(c.miu_rcu, j.addr_slot)) lost = "pass_rcu_nocredit";
       if (lost) {
         pbin(lost);
-        lr.answered = lr.sent = false;
+        if (!lr.reask) {   // MI-85: the re-ask queue's occupancy, scanned (drops are rare)
+          lr.reask = true;
+          lr.reask_at = now_;
+          uint64_t q = 0;
+          for (const Job &o : jobs_)
+            for (const LineReq &x : o.lines) q += x.reask;
+          reask_hw_ = std::max(reask_hw_, q);
+        }
+        if (std::strcmp(lost, "pass_ra28_yield") == 0 && !lr.yielded) {   // pass_ra28_yield: owed a new request
+          lr.yielded = true;
+          lr.yield_at = now_;
+        }
+        lr.answered = false;
+        // Control yield-norepick (MI-80): the yielded lane keeps sent, so it
+        // is never asked again; the forward-progress check must catch it.
+        lr.sent = (lr.yielded && ctl("yield-norepick")) || ctl("reask-lose");
         --j.next;
+        // MA-53 (1): under option B the entry may have freed at the last
+        // send; the lane is unsent again and its line is asked again.
+        if (early_free_.count(j.tid)) pbin("reask_after_free");
         --j.back;
         j.got.erase(lr.line);
         continue;
@@ -2518,6 +2675,15 @@ private:
     auto request = [&](Job &job_, unsigned idx, unsigned s, bool first = false) {
       LineReq &lr = job_.lines[idx];
       lr.sent = true;
+      lr.reask = false;
+      job_.last_any = now_;
+      if (lr.yielded) {   // RA-28 (a): the yielded pass is asked again
+        const uint64_t age = now_ - lr.yield_at;
+        ++lat_yield_.n;
+        lat_yield_.sum += age;
+        lat_yield_.max = std::max(lat_yield_.max, age);
+        lr.yielded = false;
+      }
       if (job_.rec) {
         ++job_.npass;
         if (job_.any_req && job_.last_req + 1 == now_) pbin("rec_b2b_pick");
@@ -2550,6 +2716,7 @@ private:
         std::fprintf(stderr, "LTRACE %llu req tag %u slot %u line %llx\n", (unsigned long long)now_,
                      job_.tag, s, (unsigned long long)lr.line);
       outstanding_[id] = {job_.serial, lr.line};
+      sent_at_[id] = now_;
       if (first) first_ids_.insert(id);
       else first_ids_.erase(id);
       k_.hit("dcu_lookups");
@@ -2678,6 +2845,9 @@ private:
       // A record asks one line a cycle at best (miu_rec: MA rev 272), a
       // line whose hash matches the one asked just before it after another.
       if (j.rec && j.any_req && j.last_req == now_) continue;
+      // MA-53 (3) pricing (model-only): CCV_MIU_REC_GAP=n spaces a record's
+      // requests n cycles apart, as an RF read in front of its search would.
+      if (j.rec && j.any_req && now_ < j.last_req + rec_gap_) continue;
       int hdef = -1;   // the hash held back this cycle
       if (j.rec && rec_hash_ && j.any_req) {
         const unsigned h = lineHash(j.lines[j.last_idx].line);
