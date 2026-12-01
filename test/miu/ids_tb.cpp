@@ -105,7 +105,7 @@ struct Bench {
   unsigned xq[kNS] = {}, rp[kNS] = {};
   uint64_t xl[kNS] = {};
   unsigned xt[kNS] = {};
-  unsigned cov_keep = 0, cov_launch = 0, cov_reoffer = 0, cov_wrap = 0;
+  unsigned cov_keep = 0, cov_launch = 0, cov_reoffer = 0, cov_wrap = 0, cov_dx = 0;
 
   Bench(const char *vcd_path, Ctl c) : ctl(c) {
     ctx = std::make_unique<VerilatedContext>();
@@ -257,6 +257,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
   unsigned lv = 0;   // the leads driven last cycle: a lookup in A1 a slot,
   bool rs = false;   // a response captured
   unsigned dp = 0;   // drops due now, of the ids taken last cycle
+  unsigned tkl = 0;  // last cycle's takes: a drop elsewhere is a re-ask's, which took none
   unsigned dpid[kNS] = {};
   std::vector<unsigned> dpend;   // ids dropped last cycle, freed at this edge
   std::vector<unsigned> kq;      // ids kept last cycle, pending from this edge
@@ -413,7 +414,12 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     b.dut->lv_cm05h = lvn;
     b.dut->rs_cm04h = rsn;
     b.dut->tk_cm06h = tkw;
-    b.dut->dp_cm06h = dp;
+    {
+      // A re-ask's drop (MI-85) on a slot that took no id: nothing to give back.
+      const unsigned dx = g.below(8) == 0 ? (1u << g.below(kNS)) & ~tkl : 0u;
+      b.cov_dx += dx != 0;
+      b.dut->dp_cm06h = dp | dx;
+    }
     b.dut->te_cm06h = tew;
     b.dut->tp_cm06h = tpw;
     b.dut->tt_cm06h = ttw;
@@ -465,6 +471,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     for (unsigned k = 0; k < kNS; ++k) b.cov_refill += was_empty[k] && b.pv[k];
     rd_prev = rd;
     dp = dpn;
+    tkl = tkw;
     b.cov_drop += dpn != 0;
     lv = lvn;
     rs = rsn;
@@ -481,7 +488,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
     ++b.fails;
   }
   if (rnd && (!b.cov_drop || !b.cov_empty || !b.cov_refill || !b.cov_b2b || !b.cov_rel4 || !b.cov_low || !b.cov_pass ||
-              !b.cov_read[0] || !b.cov_read[1] || !b.cov_read[2] || !b.cov_read[3])) {
+              !b.cov_read[0] || !b.cov_read[1] || !b.cov_read[2] || !b.cov_read[3] || !b.cov_dx)) {
     std::fprintf(stderr,
                  "ids: coverage: drops %u, empty %u, refilled %u, back to back %u, four releases %u, "
                  "id 0 of a quarter %u, passes read %u, reads %u %u %u %u\n",
