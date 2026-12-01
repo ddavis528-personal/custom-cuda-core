@@ -36,6 +36,12 @@
       "by": "MA",
       "date": "2026-11-29",
       "why": "Straight from a flop: miu_rec's rm, from next cycle's stages. It masks the entry picked last cycle only when no further request stands (MI-67, MA rev 273)."
+    },
+    "xv_cm01h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "miu_ids' re-ask offer valid, straight from its (* keep *) xvo_q flop; arrival 2.0, as every other flop-driven input MA has set (revs 309, 316): 17.7 to flops, 19.7 with it (MA tab rev 317, re:MI-87 (a))"
     }
   }
 }

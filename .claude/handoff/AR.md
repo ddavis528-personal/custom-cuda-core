@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 442 .719149 (tab rev 447).
-  - **The next AR row inserts after .719149**, labelled AR 443.
+  - Latest row: AR 454 .733645 (tab rev 459).
+  - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 443, TI 629, OA 527, OI 439, IS 201,
-  RA 168, RI 104, CP 160, MA 262, DA 136, Conventions 20, MI 77, DI 108
-  (full sweep read 11-28).
+- **Bookmarks** (revs read through): AR 459, TI 670, OA 567, OI 492, IS 201,
+  RA 179, RI 108, CP 160, MA 317, DA 138, Conventions 20, MI 112, DI 128
+  (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
   to check. All 11 pinged AR too; each got a pong.
@@ -119,6 +119,72 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **Sweep 2026-11-30 PUSHED.** All 9 remote branches merged (n6402z by
+  scratchpad merge-override.sh, tools/check-ngd.py taken from TI's side,
+  its newer superset; doowtf/6msg93/5tdecg settled by history), regen
+  17451270, full gate PASS (CCV_JOBS=2, job-verify-20261130-100903-6017),
+  pushed 5f019043..17451270. Closes the 11-29 hold (AR 444 closed, TI-670).
+  session-home --check matched (rc 0).
+- **AR 454 .733645 (rev 459): OI-290/291.** Final point 7.66/7.69/7.70
+  B/cycle, S1 unchanged; MI-89 no loss at the later MQ free (I+13; record
+  last launch+2). ooe_rs 44.4 NGD and the free list (N256 K4) 29.3 need
+  restructures: OA rules and prices them (OA 567); S1 over 0.2% to Daniel.
+  REN_CEIL 106 stands (SLACK 16); RA 178/179 withdrew 122; param rows with
+  TI. Close PF-55 when OA's pricing and OI's units land.
+- **AR 451 .731564 (rev 456; Needs DA, MA/MI FYI): MA-53.** Records were priced
+  at ~200 flops; really ~1,566 (32 lanes' VA lines): 80 = ~125k. PHYS 255
+  total ~+296-318k as specified; A/B/D ~+587/590/795k; ranking holds.
+  MA-53 split (VA lines in a 40-entry MQ RF, ~6.7 KiB; records ~16k)
+  restores ~+187-209k + RF. AR 452: MI-83 priced the split (6.4 KiB RF +
+  ~32.6k flops). AR 453: MA rev 312 took the split as flops (~85.8k; RF
+  cost gather +21%): PHYS 255 ~+257-279k, no added RF. MI confirms
+  streams/S1 at the later MQ free.
+- **AR 450 .730394 (rev 455; MA, DI rung): MA-52.** Agreed lead_req_id on
+  ccv_dcu_miu_rsp (+0.95% S1 vs (c)), conditions: DCU from flops, no input
+  path; slice in DCU's 2%; MIU data only, never an enable; MA sets the
+  boundary port's NGD budgets (14.5 > 12); CCV_DCU_NOTICE retired only
+  with no other user. MA rev 306: budgets DCU out 10, MIU in 15 (sum 25,
+  MIU 14.5 fits). DI-89: every kind can if the lead rides with rsp valid
+  (a cycle before the payload), no new cycle; earlier costs credit
+  throughput. MA rev 311 ruled (A), lead with rsp valid; TI applies MA-52 (3).
+- **AR 449 .729219 (rev 454; TI, MA rung): TI-655.** ccv_common_err to N 64,
+  one unit (four instances refused); CSR array/INJECT fields fixed 6 bits
+  for every block; nothing fatal waits on the unit (ue stays DCU's flop);
+  MA rev 302 agrees, packing {bank, instance} bank-major. TI updates
+  rtl-coding-style.md text and the err unit.
+- **MA-49 (MA rev 291, P1, owner AR): Daniel asks for complete pricing
+  of 8 B/cycle at latency 1,000 (pricing, not a ruling). OA and OI find
+  the cheapest OOE point, MI prices records 64/80, TI the credits.
+  ANSWERED in AR 447 .727180 (rev 452; MA rung) and in chat: OA 557's
+  r64 q80 RS_MIU80 P288 N-b off, 8.68-8.70, about +220-242k flops, RF
+  36 KiB, records 80 (MA rev 293), against A about +403k, B +416k, D
+  +621k plus unpriced. AR 448 .728736: RA 173 confirms P288 RF (36 KiB,
+  +98k), read-out 11.3 NGD (1-NGD move or +1 to Daniel); TI-651 credits
+  (A) 20/slot or (B) 10 pending a 40-credit rerun. Pending OI (units at
+  N 160), RA's port answer. DECIDED: DA rev 137 .138904,
+  amended DA rev 138 .140883 to PHYS 255 (RA 176: 256 needs 9 bits): PHYS 255, 8-bit names, N-b off, ~7.7
+  B/cycle, ~+187-209k flops; OA/OI/RA/MA/TI notified. Watch for their
+  size rows; fold into PF-55 and close it when sizes land.
+- **AR 446 .726005 (rev 451; MA, OI rung): MA rev 284.** Records (MA rev 285,
+  superseding 284) at N 80/96/128: option 1 16.2k/19.4k/25.9k flops
+  (recommended), option 2 +5.2k/+12.7k/+28.5k + 27.6/33.1/44.2 KB RF. Missing:
+  option 1's S1 cost (nameless loads lose the hit path), and the 128 bind
+  (MA: RS_MIU 128; OA 543 ruled it out). Fold both into PF-55 on arrival.
+- **AR 445 .724039 (rev 450; OA, MA, OI rung): OA 543 (PF-55).** OA sized
+  and put PF-55 to Daniel; recommends N-b (12.3/13.0/13.4 B/cycle, OOE
+  about +1.1k flops on top of A's ROB 128: OOE about +256k, RF +131k).
+  AR 445: MIU records (param 8) are priced in no option; about 100 are
+  needed (MA option 1 or 2). OA 544: the runs used 160 records (not the
+  128 bind); B's 13.4 is the capped form; corrections b and d taken.
+  Four arithmetic corrections. PF-55 updated in perf-register (local
+  commit, goes with the sweep push). OWED BY AR: give Daniel PF-55's
+  summary (done in chat 11-29); fold MA's records price in when it lands.
+- **AR 443 .721086 (rev 448; RI, TI rung): TI-638.** Want arrival 8 failed
+  (cr_src_lead 12.7, cr_src_rcu_mig 12.0), stays 7; per-instance exception
+  refused; RI to bring rcu_mig's cone to 7, else REG 4+2N. RI-78 (rev 106):
+  cone 6.9 (0.1 margin), COMB stands; TI to merge 0be9dcb2 from
+  gate-scratch/RI. Closed for AR; no row owed.
+- **AR 444 .722764 (rev 449; TI rung): miu_rec heavy unit**, above.
 - **AR 442 .719149 (tab rev 447; RA, RI, TI rung): RI-75 (b) / RA-167/168.**
   COMB at rcu_pca_mig@rcu granted: no_flop_port_budget entry for the
   credit input of a no-flop SENDING end at 10 NGD (extends AR rev 326's

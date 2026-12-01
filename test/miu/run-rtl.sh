@@ -17,15 +17,29 @@
 #            lane 0's line copied for miu_grp (MA rev 209), control lcl1 (lane
 #            1's line taken)
 #   miu_rcap: test/miu/rcap_tb.cpp, one ccv_dcu_miu_rsp slot's capture,
-#   miu_hitq: test/miu/hitq_tb.cpp, the first-pass delay line (lookup slot to
-#     MQ entry and address slot, H+1 to R1); controls nodrop (A2's drop
-#     ignored) and early (R1 a cycle early),
+#   miu_rsp: test/miu/rsp_tb.cpp, R1 of a first pass's hit (data valid when
+#     every active group hit, the echo and lane-map reads, line selects),
+#     and a hitting pass's data on its memop's slot (merged per memop, the
+#     other memop yielding); controls partial (valid on any hit), nogroup
+#     (every lane on the lead slot), nomerge (a memop's second pass yields)
+#     and passslot (a pass's data on its lookup slot),
+#   miu_late: test/miu/late_tb.cpp, a record's completion (per slot the
+#     lowest done record, after a first pass's completion and with 2
+#     credits; mlc_miss over its passes, the echo by entry); controls
+#     nobusy (no hold for a first pass), nomlc (mlc_miss dropped) and
+#     nocredit (cr ignored) and early (dn a cycle early: the floor check),
+#   miu_hitq: test/miu/hitq_tb.cpp, the hit delay line (lookup slot to MQ
+#     entry and address slot, or a pass's entry and {pass, tag}, H+1 to R1);
+#     controls nodrop (A2's drop ignored), early (R1 a cycle early) and
+#     notag (a pass's tag lost),
 #   miu_pass: test/miu/pass_tb.cpp, the passes' pick, TLB lookup and
 #     candidates (MI-52); controls young (the youngest picked), order
 #     (fills before a fired drain), owned (taken on a slot a first pass
 #     owns), nogate (taken past the bank's credit gate), noroom (a pick
 #     with no register to come back to), norm (rf never follows itself:
-#     MA rev 272's rm ignored) and bbva (a back-to-back pick reads va),
+#     MA rev 272's rm ignored), bbva (a back-to-back pick reads va),
+#     xorder (a re-ask below rf; MI-85) and xmask (last cycle's re-ask
+#     quarter not masked),
 #   miu_rec: test/miu/rec_tb.cpp, the records of loads off the hit path
 #     (slice 2): reservations, allocation, requests, passes, frees;
 #     controls share-skip (a pick marks only its own lane sent), lowest
@@ -50,7 +64,14 @@
 #     refills in flight),
 #   miu_ids: test/miu/ids_tb.cpp, the DCU req_ids: quarter picks, releases
 #     and the id-to-entry table with its slice-2 pass bit and tag, control
-#     notag (an id keeps its previous pass bit and tag),
+#     notag (an id keeps its previous pass bit, tag and lanes), nomask (its
+#     lanes alone), noline (its line alone; MA rev 312), and the
+#     re-asks (MI-85, MA rev 314): lose (a pending id read and released;
+#     rl_pend), starve (quarter 0's offer never picked; x_prog) and norr
+#     (the pick modelled as the lowest pending id, not round robin); and
+#     miu_ids_norr, the RTL built to pick the lowest (CCV_CTL_IDS_NORR), with
+#     quarter 0's reads all kept: x_wait (each id launched within QN x 256
+#     cycles of its keep; MA, re:MI-87) must fire,
 #   miu_cred: test/miu/cred_tb.cpp, DCU bank credits and the A1 gate,
 #            controls early (a return counted as it lands) and norefund
 #   miu_form: test/miu/form_tb.cpp, the slot, local and private forms'
@@ -115,11 +136,35 @@ control miu_ids noskip
 control miu_ids relnow
 control miu_ids nodrop
 control miu_ids notag
+control miu_ids nomask
+control miu_ids noline
+control miu_ids lose
+control miu_ids starve
+control miu_ids norr
+# x_wait's control (MA, re:MI-87): the RTL built to pick the lowest pending id
+# (CCV_CTL_IDS_NORR), the bench keeping quarter 0's reads; it must fail.
+if test/miu/cg-build.sh miu_ids_norr "$B/miu_ids_norr" >"$B/miu_ids_norr.build.log" 2>&1 &&
+   ! "$B/miu_ids_norr/tb" >"$B/miu_ids_norr.log" 2>&1 && grep -q "TOP.miu_ids.x_wait" "$B/miu_ids_norr.log"; then
+  say "miu_ids_norr control x_wait" "caught"
+else
+  say "miu_ids_norr control x_wait" "NOT CAUGHT ($B/miu_ids_norr.log)"; fail=1
+fi
 bench miu_rcap test/miu/cg-build.sh miu_rcap "$B/miu_rcap" -- "$B/miu_rcap/tb"
 control miu_rcap early
 bench miu_hitq test/miu/cg-build.sh miu_hitq "$B/miu_hitq" -- "$B/miu_hitq/tb"
 control miu_hitq nodrop
 control miu_hitq early
+control miu_hitq notag
+bench miu_rsp test/miu/cg-build.sh miu_rsp "$B/miu_rsp" -- "$B/miu_rsp/tb"
+control miu_rsp partial
+control miu_rsp nogroup
+control miu_rsp nomerge
+control miu_rsp passslot
+bench miu_late test/miu/cg-build.sh miu_late "$B/miu_late" -- "$B/miu_late/tb"
+control miu_late nobusy
+control miu_late nomlc
+control miu_late nocredit
+control miu_late early
 bench miu_pass test/miu/cg-build.sh miu_pass "$B/miu_pass" -- "$B/miu_pass/tb"
 control miu_pass young
 control miu_pass order
@@ -128,6 +173,8 @@ control miu_pass nogate
 control miu_pass noroom
 control miu_pass norm
 control miu_pass bbva
+control miu_pass xorder
+control miu_pass xmask
 bench miu_lead test/miu/cg-build.sh miu_lead "$B/miu_lead" -- "$B/miu_lead/tb"
 control miu_lead used
 control miu_lead scale
