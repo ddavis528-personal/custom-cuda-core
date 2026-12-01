@@ -168,7 +168,7 @@ MA 372, DA 141, MI 133, WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHd
    when TI's landing row arrives.
 5. Sign the DCU bank parent's CCV-L23 relook-loop declaration when DI raises
    it (DI-71).
-6. Snapshots refreshed: miu-spec rev 303, dcu-spec rev 167 (refresh after
+6. Snapshots refreshed: miu-spec rev 306, dcu-spec rev 167 (refresh after
    each batch of tab edits).
 7. MA-33/35 figures row: missrun/plog were identical at 64/128/512 sets.
    cm128 runs one at a time if still wanted.
