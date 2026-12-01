@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare two CCV event traces as the same run, whatever the host.
 
-  tools/compare-traces.py A.ccvtrace B.ccvtrace
+  tools/compare-traces.py A.ccvtrace B.ccvtrace   (either may be .ccvtrace.gz)
 
 Equal means: the same schema hash, and the same MULTISET of records within
 every cycle. Order within a cycle is not compared -- it is the order the host
@@ -20,7 +20,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from trace2perfetto import read_trace  # noqa: E402
+from trace2perfetto import open_trace, read_trace  # noqa: E402
 
 
 def main():
@@ -29,7 +29,8 @@ def main():
     a, b = sys.argv[1], sys.argv[2]
     ha, ra = read_trace(a)
     hb, rb = read_trace(b)
-    same_bytes = open(a, "rb").read() == open(b, "rb").read()
+    with open_trace(a) as fa, open_trace(b) as fb:
+        same_bytes = fa.read() == fb.read()
     if ha["hash"] != hb["hash"]:
         print("TRACES records=%d/%d equal=no byte_identical=no (schema hash %s vs %s)"
               % (len(ra), len(rb), ha["hash"], hb["hash"]))

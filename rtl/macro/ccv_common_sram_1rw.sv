@@ -208,7 +208,9 @@ module ccv_common_sram_1rw #(
   // Column repair only where the instance has its spare column.
   `CCV_ASSERT(sram_rep_col_needs_repair, !rep_col_en || COL_REPAIR)
   // Every other cycle at most (DA tab rev 123): the bank is busy the cycle
-  // after an access.
+  // after an access. Sampled on the edges this macro gets: behind a
+  // ccv_common_array_cg, the gate opens on ce and on the edge after it (the
+  // read's data edge; DI-90), or this sees no idle cycle between accesses.
   `CCV_ASSERT(sram_ce_every_other, !(e_ce && ce_q))
 `undef CCV_CLK
 `undef CCV_RST
