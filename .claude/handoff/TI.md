@@ -50,38 +50,45 @@ Never run skeleton measurements beside a gate: on 11-23 a coremark run
 bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
-## State (2026-11-27)
-- Landed be7c37b7 on both branches (SCOPED PASS): the sweep's empty-pick skip,
-  on the 11-27 sweep db54eeb6 (release 73edf5d5; tag refused, local only).
-  Before it c0883a36: MA-34 (B) + AR 417 EXB 8, gate-scope ALWAYS_READERS
-  (lint-rtl.py, check-1d.sh name rtl/rcu/ but run in s1d). MI-47's 8566e6ff in.
-- 51c78bc4: a kernel run cut at its cycle cap names the cap and no longer
-  fails held checks of unretired instructions (colwalk-p1k was the 20000
-  cap at CCV_TB_LATENCY >= 560, not a stall). TI-593 corrected TI-592; AR 424
-  wants no control; TI-594 closed AR 422 (1).
-- TI-591 (RI-64): miu_form OOM is MI's clang++ fix 104678de, on MI's
-  ccr-58815650-0ch1hh at 208e4c46, pushed after the 11-27 fetch. Task 90: when
-  a landed tip has it, drop miu_form from tools/heavy-units.json.
+## State
+- Landed 7aea73b4 on both branches (SCOPED PASS 28/28): ti-safe = A3 credit
+  exemption (AR 434/436), OI-263 tool fixes, safe -> no_hit payload rule +
+  safe-on-refill, pa_fold 3 + tlb_tb straddle read, MI stub path A + stream
+  SAFE line / discard-after-safe (MI-64), DI's dcu_bctl ow/er/av gate. TI-645
+  rung to DI, MI, MA, AR, OI, OA.
+- MI's miu_rec peaks 2126-2127 MiB in check-cg (MA-48, OA 542, RI-79; every
+  sweep holding ccr-58815650 red). TI-642/643/644: listed in heavy-units in the
+  sweep commit 0d6c356b. MI owes the peak's command (update the entry's reason).
+- DI's ccr-5e4d6c70-n6402z conflicts with 7aea73b4 in dcu_bctl.sv (DI's
+  e1l/owb rewrite of the same next state): skipped from the 11-29 sweep; DI
+  merges the tip, ports under ow_en, drops dcu_btag's 2 "macro" ngd-ratchet
+  entries (TI-645). Never resolve DI's RTL for it.
+- OI may append control names + count to its OOE list itself until its push
+  lands (TI-641); gate-scratch/TI-oi265 @ 9c110c03 (count 84).
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
-- Known: MIU-model rows on bank bounds are stub-MIU only (slotform,
-  coremark128).
+  Keep one live synth-cache; delete or move stale ones before a gate.
+- register-reader: point it at a ti-* worktree's roster (custom-cuda-core
+  checkout's roster lacks MA/MI/DI).
 
 ## In flight
-- Nothing gating. 11-28 sweep landed 80e2e2b7 (8 branches, 189 commits;
-  release 9ccc0748, snapshot tag local only); it carries MI's 104678de, so
-  task 90 (drop miu_form from heavy-units) is unblocked. Landed 0dcdeab6 on both branches (SCOPED PASS, 11-28):
-  RA-164 + AR 431/432 (PCA spare place 29, RAU reserves at demote) and AR 430
-  (sweep-merge signs); rows TI-612/613 rung to RA, AR, OI, RI. Before it
-  d5903f2b (lint (a)(c)(e)(f)(g)+B, MA-35, MI-53, RI-70; TI-608..611 rung).
-  OI owes the gtw32 acceptance + OA-504 re-sweep.
-- Disk: 11-28 a gate died on a full disk. Stale build/synth-cache dirs in
-  finished worktrees (~2.6 GB each) were the cause: keep one live cache (now
-  ti-rau's) and delete or move the others before a gate.
-- register-reader: point it at a ti-* worktree's docs/register/roster.json
-  (the /home/user/custom-cuda-core checkout's roster lacks MA/MI/DI tabs).
-- Next: task 90; then the open work below, plus DI-38 (1) (task 72, needs DI's spec),
-  MI 29603c02 held-wait re-pin (task 80), AR 417 swap-class control (task 79),
-  task 76 credit modules.
+- 11-30 sweep LANDED 8664d46a (every branch; DI's then MI's merged first so
+  dcu_bctl/tlb_tb settle by history; release snapshot refused at 26.5 MB > 25 MB
+  cap, landed via gate-push --import of the same passing run, SPLIT PASS 28/28).
+  TI-670 rung to MA OA RI AR MI OI DI. Fix (release traces gzipped) in ti-r75.
+- ti-r75 bundle (gate-scratch/TI-r75) gating via gate-push: option-B credits
+  (MA-54: record frees at last launch + 2, non-record one-line miss at contract
+  + 1; exact-cycle stub witness + memop-credit-one-early control), records 80,
+  read class 7.50 tracked (OA 566 7.66 - 2%; fails once models default past M0
+  AND OA 567 params landed: OA 569/571, MA 321), lead_req_id step 1 (+ DI's
+  d5651d04 as 906e9965), check-cg memory trims (DI-82), DI-90 header notes,
+  release-trace gzip, miu_rec reason (MI-68). Rows to send on land: MA, DI, MI.
+- Next: ti-p255 (task 113): params PHYS 255 / ROB 64 / RS 80/80 / WARP_CAP 160
+  + RI's 7ab8ff9d (gate-scratch/RI-p255), gated ONLY together with OI's
+  ccv_ooe derivations + free-list/ooe_rs NGD restructures (OI to ring);
+  check rcu_bank_slice peak (~1.9 GiB) vs the 2048 MiB light limit.
+- Waiting: MI reads lead_req_id -> step 2 (drop payload req_id, retire
+  CCV_DCU_NOTICE); ccv_common_err N 64 (task 111, agreed: 6-bit fields,
+  ids {bank,instance} bank-major); DI-82 structural fix (task 108).
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).

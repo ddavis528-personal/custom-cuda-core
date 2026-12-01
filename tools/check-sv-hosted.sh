@@ -150,7 +150,7 @@ for spec in vadd:corrupt-fetch vadd:corrupt-load vadd:drop-store \
             merge:dirty-zero merge:wrong-merge mload:skip-copy \
             mload:late-copy mload:copy-from-new unal:one-line unal:skip-read-partial loop:free-new \
             vadd:corrupt-group-mask loop:stale-epoch pguard:swap-prat0 \
-            hit:early-hit hit:late-hit-data hit:no-rcu-bypass \
+            hit:early-hit hit:late-hit-data hit:no-rcu-bypass hit:dcu-lead-req-id \
             vadd:drop-src-valid plog:arch-pred-srcs vadd:no-resource-cap \
             vadd:bad-pos vadd:narrow-pipes vadd:ordering-on-load vadd:memop-ordering \
             callret:slot-field-aux callret:lead-corrupt vadd:sfu-valid-stray vadd:nop-real-op \
