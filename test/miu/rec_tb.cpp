@@ -151,6 +151,7 @@ struct Model {
   int tg[kNS] = {-1, -1, -1, -1};
   int ps[kNS] = {-1, -1, -1, -1};  // each quarter's preselected record (MA rev 338)
   unsigned rrq = 0;               // returns, flopped (counted a cycle late)
+  unsigned frd = 0;               // frees counted, flopped: in the count two cycles on (MI-105)
   unsigned ar[kNS] = {};
   bool arv = false;               // ar written last cycle
   unsigned fv1 = 0, fv2 = 0, bv1 = 0, bv2 = 0, qv1 = 0, qv2 = 0;
@@ -324,7 +325,10 @@ struct Bench {
     Model n = o;
     Recs frq;
     for (unsigned r = 0; r < kNR; ++r) frq[r] = o.frq[r];
-    n.cnt = o.cnt - pop(in.rq) + pop(o.rrq) + unsigned(frq.count());
+    // freelag: the model counts a free a cycle on, as before MI-105's
+    // flopped sum; the RTL's count then runs a cycle behind it.
+    n.cnt = o.cnt - pop(in.rq) + pop(o.rrq) + (ctl == "freelag" ? unsigned(frq.count()) : o.frd);
+    n.frd = ctl == "freelag" ? 0 : unsigned(frq.count());
     n.rrq = in.rr;
     Recs an, al;
     for (unsigned k = 0; k < kNS; ++k)
@@ -821,7 +825,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel") {
+      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag") {
         std::fprintf(stderr, "rec: unknown control %s\n", ctl.c_str());
         return 2;
       }

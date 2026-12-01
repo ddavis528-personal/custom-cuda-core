@@ -107,7 +107,7 @@ module miu_rec #(
   input  logic [NR-1:0]      fr_cm01h       // freed (its completion)
 );
 
-  if (NR < NS || NR % NS != 0 || (1 << LW) != NL || NR > (1 << RW)) begin : g_chk
+  if (NR < NS || NR % NS != 0 || NR % 4 != 0 || (1 << LW) != NL || NR > (1 << RW)) begin : g_chk
     $error("miu_rec: %0d records for %0d slots, %0d lanes", NR, NS, NL);
   end
 
@@ -131,13 +131,19 @@ module miu_rec #(
 
   // ---- Reservations --------------------------------------------------------
   // The count after last cycle, plus what came back: a standing hit's
-  // return a cycle late (its flop, rr_q) and the frees. From flops alone,
-  // so rq only selects: the count and rge for each number of spends. Last
-  // cycle's spends are the target valids' (tgv, a flop of rq).
+  // return a cycle late (its flop, rr_q) and the frees two cycles late
+  // (MI-105, MA rev 361): counted by quarters into flops, then summed into
+  // a flop, so the count adds four operands and fr's 80-bit count is off
+  // its path. A freed record is reusable a cycle later than before. From
+  // flops alone, so rq only selects: the count and rge for each number of
+  // spends. Last cycle's spends are the target valids' (tgv, a flop of rq).
   localparam int BW2 = $clog2(NR + NS + NR + 1);
+  localparam int FQ = NR / 4;          // records a free quarter counts
+  localparam int FW = $clog2(FQ + 1);
   logic [CW-1:0] cnt_q_cm02h;          // free reservations, before last cycle's spends
   logic [CW-1:0] rrc_q_cm02h;          // returns counted, flopped (a cycle late)
-  logic [CW-1:0] fra_q_cm02h, frb_q_cm02h;   // last cycle's frees counted, by halves (fr's depth)
+  logic [4*FW-1:0] frq_q_cm02h;        // last cycle's frees counted, by quarters
+  logic [CW-1:0] frs_q_cm02h;          //   and summed, a cycle on
   logic [NS-1:0] tgv_q_cm01h;          // slot k spent last cycle (its target's valid)
   logic [NS-1:0] pv_d_cm00h;           // each quarter's preselection, valid next cycle
   logic [BW2-1:0] base_cm02h;
@@ -145,15 +151,24 @@ module miu_rec #(
     logic [CW-1:0] sp;
     sp = '0;
     for (int i = 0; i < NS; i++) sp = sp + CW'(tgv_q_cm01h[i]);
-    base_cm02h = BW2'(cnt_q_cm02h) - BW2'(sp) + BW2'(rrc_q_cm02h) + BW2'(fra_q_cm02h)
-               + BW2'(frb_q_cm02h);
+    base_cm02h = BW2'(cnt_q_cm02h) - BW2'(sp) + BW2'(rrc_q_cm02h) + BW2'(frs_q_cm02h);
   end
-  logic [CW-1:0] rrc_cm01h, fra_cm01h, frb_cm01h;
+  logic [CW-1:0] rrc_cm01h;
+  logic [4*FW-1:0] frq_cm01h;
   always_comb begin
-    rrc_cm01h = '0; fra_cm01h = '0; frb_cm01h = '0;
+    rrc_cm01h = '0;
     for (int i = 0; i < NS; i++) rrc_cm01h = rrc_cm01h + CW'(rr_cm01h[i]);
-    for (int i = 0; i < NR / 2; i++) fra_cm01h = fra_cm01h + CW'(fr_cm01h[i]);
-    for (int i = NR / 2; i < NR; i++) frb_cm01h = frb_cm01h + CW'(fr_cm01h[i]);
+    for (int q = 0; q < 4; q++) begin
+      logic [FW-1:0] n;
+      n = '0;
+      for (int i = q * FQ; i < (q + 1) * FQ; i++) n = n + FW'(fr_cm01h[i]);
+      frq_cm01h[q*FW +: FW] = n;
+    end
+  end
+  logic [CW-1:0] frs_cm02h;
+  always_comb begin
+    frs_cm02h = '0;
+    for (int q = 0; q < 4; q++) frs_cm02h = frs_cm02h + CW'(frq_q_cm02h[q*FW +: FW]);
   end
   // rge: the thermometer of base (from flops), shifted down by the number
   // of spending slots, one-hot (from rq alone): one AND-OR, no adder on rq
@@ -183,12 +198,12 @@ module miu_rec #(
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       rrc_q_cm02h <= '0;
-      fra_q_cm02h <= '0;
-      frb_q_cm02h <= '0;
+      frq_q_cm02h <= '0;
+      frs_q_cm02h <= '0;
     end else begin
       rrc_q_cm02h <= rrc_cm01h;
-      fra_q_cm02h <= fra_cm01h;
-      frb_q_cm02h <= frb_cm01h;
+      frq_q_cm02h <= frq_cm01h;
+      frs_q_cm02h <= frs_cm02h;
     end
   end
   always_ff @(posedge miu_core_clk) begin

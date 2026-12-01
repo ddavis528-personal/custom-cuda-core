@@ -49,7 +49,8 @@
 #     line waiting in nx, so two requests of a line stand: MA rev 272),
 #     markcount (a failure counting the mark on its way to the leaders),
 #     nofree (record 0 never freed: the liveness check fires) and ldkeep
-#     (the free leaves the leaders: a pick's L may not lead itself); and
+#     (the free leaves the leaders: a pick's L may not lead itself), presel
+#     and freelag (a free in the count a cycle on, not two: MI-105); and
 #     miu_rec_r8, the same bench at 8 records, where every reservation can
 #     be out (at CCV_MIU_MEMOPS_INFLIGHT over the MQ's 40 entries it cannot
 #     while a record holds its entry),
@@ -222,6 +223,7 @@ control miu_rec markcount
 control miu_rec nofree
 control miu_rec ldkeep
 control miu_rec presel
+control miu_rec freelag
 bench miu_rec_r8 test/miu/cg-build.sh miu_rec_r8 "$B/miu_rec_r8" -- "$B/miu_rec_r8/tb"
 control miu_tlb pl0
 bench miu_a2 test/miu/cg-build.sh miu_a2 "$B/miu_a2" -- "$B/miu_a2/tb"
