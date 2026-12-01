@@ -45,20 +45,35 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 363, OA 595, AR 485, TI 691, DI 140, MI 129, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-107.
+MA 363, OA 595, AR 485, TI 691, DI 140, MI 132, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-110.
 
 ## Open work, most urgent first
-- Branches: mi-rec (gate-push running, scoped, on caa6a297) -> ccr-58815650-0ch1hh; worktree
-  /home/user/mi-next branch mi-next = mi-rec + a33cb007 (KillFlight, kill-ends-held-atomic,
-  kill_a3_void, atomkill) + 2db223e7 (miu_rec frees by quarters + flopped sum, control freelag)
-  + the 12-01 sweep merges (ffae9581). Next: full gate on mi-next, push.
-- MI-107 owed to MA, OA, TI: MA-61 rename, KillFlight unit control, kill-ends-held-atomic on
-  atomkill (23/291 FATAL_AT 100..3000 step 10 hit; never on atom/cas/atomf, MI-106 corrected),
-  kill_a3_void A3 lands after the ack (18 runs: MA/OA rule), miu_rec NGD/CG at 80 (r80.sh),
-  frs tag cm02h via OI-65 exemption (ask MA), freelag caught at 8 not 80, OOE TI-39 breaks on
-  two warps' atomics at once (TI/OI), sweep-merge.sh grep -q under pipefail (TI; scratch fix
-  sweep-merge-m.sh) and roster.json settled to ours.
+- MI-108 settled (OA 600, OI-307, MA rev 370-371): OOE should send no A3 after an A1's kill completion; OI fixes it
+  after its sweep push. Until OI's fix is on a pushed branch keep wait-and-void (mi-next 06b2b54f). Then: drop the
+  a3_void_ wait, assert that an A3 for an atomic not owed one never arrives, kill-a3-void its control.
+  Asserts done (1e968aab, local; MI-109 rev 132): one completion per memop (cmpl-twice caught); late address
+  keyed by seq, dropped, never meets a live job (late-addr-pairs unexercised: no tag reuse in flight).
+  streamw32/coremark32priv/coremark128priv hang in mi-ue with model MIU+DCU, on 6185c2cf too (records full). Push from a branch without the miu_rec split,
+  after merging TI's ce6eb9b3.
+- TI-697 (TI rev 693): merge TI's ce6eb9b3 (DA rev 139 sizes, Q-50 launch channels, RAU_KILL_LIMIT, pin 6536de5, sweep-merge -m) into mi-next and mi-hold before the next push after the one in flight.
+- PUSHED 6185c2cf (full PASS) = mi-hold: model kill work (a33cb007, 4e9f7466, 449d87fc, ea47fd72),
+  12-01 sweep merges, rtl/miu + test/miu held to the old version. MI-107 written (rev 130), notices
+  sent to MA OA OI TI. Wait for: OI's rerun without its discard (kill-waits-address must then fail),
+  MA/OA rulings (completion fields, held store, late address, kill_a3_void), TI's KILL_CMPL_BOUND.
+  Never merge mi-hold's revert commit into mi-next; merge origin into mi-next with -s ours on that commit's
+  rtl/miu revert only if needed (check the diff).
+- miu_rec split FAILS CG (scoped gate on caa6a297, mi-rec): 111 flops ungated vs 77 allowed
+  (scratchpad cg-rec-next.log: ar 12, tgb 12, al/dn/fr/frq/fv/mq 8 each, pv/qv/rge/tgv/bv/cnt/frs 4,
+  rrc 3, ps small 7). The inputs rq/mv can't enable (CG-5). Refactor on mi-next (which keeps the
+  split), then let it back in with its own gate. NGD passed in that gate.
+- OA 596 / MA-62 results (mi-ue): 144 FATAL_AT settings ok on ropediv/predkill/atomkill; noaddr path
+  in 4; kill_cmpl_peak 2 (bound 25); kill-cmpl-late caught (predkill 500, atomkill 500/620/1060);
+  kill-drops-store-cmpl caught on predkill 500 only; kill-waits-address uncaught while OOE keeps its
+  discard (expected to fail once OI drops it: ask OI to confirm). Not answered by the rows: the
+  completion's fields (model: replay; an A1 more 0), whether a held-for-retire store (completed at
+  translation) needs a second completion (model: no), the late address (model drops it).
+- Still owed beyond MI-107: miu_rec NGD/CG at 80 (r80.sh), frs tag cm02h via OI-65 exemption (ask MA), freelag caught at 8 not 80, sweep-merge.sh grep -q under pipefail (TI), roster.json settlement.
 - MI-106 (rev 129) to MA, OA: OA 594 / MA rev 360 done in model 2ce1c9c9 (killFree keeps an
   atomic whose pass holds lines until its A3; ack waits; bin kill_a3_accepted, 645 of 843
   FATAL_AT runs on atom/cas/atomf, all pass). Goes out with the next gate-push of mi-rec.

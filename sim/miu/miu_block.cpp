@@ -70,7 +70,7 @@ public:
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
-                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_free_noaddr", "kill_addr_late"}) {
+                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_runs_atomic", "kill_free_noaddr", "kill_addr_late", "kill_noaddr_reused"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -332,6 +332,11 @@ private:
     for (const Job &j : jobs_)
       if (!j.walk && !j.store && in(j.warp)) return true;
     for (const auto &a : atom_) if (in(a.second.warp)) return true;
+    // OA 598, MA rev 367 (MI-108): the ack waits for the A3 OOE still sends
+    // for an A1 the kill ended unstarted (no read ran, so it writes
+    // nothing). kill-a3-void: it does not, and the A3 lands after the ack.
+    if (!ctl("kill-a3-void"))
+      for (const auto &a : a3_void_) if (in(a.second)) return true;
     for (const auto &st : stores_) if (in(st.second.warp)) return true;
     for (const Q &q : to_ooe_) if (tidIn(q.tid)) return true;
     for (const Q &q : to_rcu_) if (tidIn(q.tid)) return true;
@@ -399,6 +404,10 @@ private:
       if (!in(unsigned(get(mo.msg, c.ooe_miu, "warp_id")))) continue;
       const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
       if (amop == kMemAtomicWrite) continue;   // its A1 went: the pass ends with it
+      // kill-a1-runs (OA 598's reading, tried for MI-108): an unstarted
+      // atomic read runs as a pass in flight; its read then leaves after the
+      // landing, which kill-read-silent (MA-61) catches.
+      if (amop == kMemAtomicRead && ctl("kill-a1-runs")) { pbin("kill_runs_atomic"); continue; }
       // OA 596 (OI-306): every memop of a killed warp completes now,
       // whatever its state, with no data: one whose address has not come
       // replays at once, and its address, if one still comes, is dropped
@@ -406,7 +415,7 @@ private:
       // before, so a memop whose address never comes holds the kill.
       if (addr_.count(tag) || amop == kMemAtomicRead) now.push_back(tag);
       else if (ctl("kill-waits-address")) { mo.discarded = true; mo.disc_at = now_; }
-      else { kill_noaddr_.insert(robOf(tag)); pbin("kill_free_noaddr"); now.push_back(tag); }
+      else { kill_late_.kill(robOf(tag), uidSeq(mo.tid)); pbin("kill_free_noaddr"); now.push_back(tag); }
     }
     for (unsigned tag : now) {
       Memop mo = memop_[tag];
@@ -438,7 +447,7 @@ private:
       atom_.erase(robOf(tag));
       // OOE takes the A1's completion as the pass's read and sends its A3
       // still, with the pass already ended: kill_a3_void takes it.
-      a3_void_.insert(robOf(tag));
+      a3_void_[robOf(tag)] = unsigned(get(mo.msg, c.ooe_miu, "warp_id"));
       drainDown(atomKey(robOf(tag)));
       order_.erase(std::find(order_.begin(), order_.end(), tag));
       tried_.erase(tag);
@@ -497,7 +506,8 @@ private:
       for (unsigned tag : order_) {
         const auto mo = memop_.find(tag);
         if (mo == memop_.end() || !in(unsigned(get(mo->second.msg, c.ooe_miu, "warp_id")))) continue;
-        if (unsigned(get(mo->second.msg, c.ooe_miu, "mem_op")) == kMemAtomicWrite) continue;
+        const unsigned op = unsigned(get(mo->second.msg, c.ooe_miu, "mem_op"));
+        if (op == kMemAtomicWrite || op == kMemAtomicRead) continue;   // a pass in flight (OA 598)
         k_.fail("miu: killed warp %u still holds memop rob tag %u after its kill completions (OA 596)",
                 unsigned(get(mo->second.msg, c.ooe_miu, "warp_id")), robOf(tag));
       }
@@ -590,7 +600,8 @@ private:
   /// until TI derives it.
   static constexpr uint64_t kKillCmplBound =
       4 + ccv::prov::kMemopCredits + ccv::kMiuMemopsInflight + ccv::prov::kLatMiuPairLag;
-  std::set<unsigned> kill_noaddr_;      ///< rob tags a kill completed before their address (OA 596)
+  miu::LateAddr kill_late_;   ///< memops a kill completed before their address, by seq (OA 596, MA rev 372)
+  std::set<uint64_t> late_addr_tids_;   ///< late addresses let through by late-addr-pairs
   /// The drain level's count per CTA slot (MA-59 (b)): each write-bearing
   /// memop of the slot, a store (global, .shared or st.pred) from its
   /// arrival to its write's answer, an atomic from A1's arrival to A3's
@@ -651,7 +662,9 @@ private:
     std::vector<uint64_t> held;
   };
   std::map<unsigned, Atom> atom_;   ///< by rob tag: an atomic's read and write share it, not its RS row
-  std::set<unsigned> a3_void_;      ///< rob tags whose A1 the kill ended unstarted: their A3 writes nothing
+  std::set<unsigned> owed_cmpl_;     ///< memKey of each memop owed its one completion (OA 598 (b))
+  bool cmpl_twice_done_ = false;
+  std::map<unsigned, unsigned> a3_void_;   ///< rob tag -> warp, whose A1 the kill ended unstarted: their A3 writes nothing, and the kill's ack waits for it (OA 598)
   /// Whether another atomic's pass holds one of `j`'s lines.
   bool held(const Job &j) const {
     for (const auto &a : atom_)
@@ -931,6 +944,8 @@ private:
         Receiver::Msg m = take(c.ooe_miu, s);
         const unsigned rtag = unsigned(get(m.payload, c.ooe_miu, "rob_tag"));
         const unsigned tag = memKey(rtag, unsigned(get(m.payload, c.ooe_miu, "rs_idx")));
+        // OA 598 (b): one completion per memop, killed or not.
+        if (get(m.payload, c.ooe_miu, "mem_op") != kMemBulkDiscard) owed_cmpl_.insert(tag);
         // The memop's pipe footprint (OI-33): its width's span of pipes, from
         // its data position. MIU sizes its per-pipe work by it. A bulk
         // discard's fields are reserved zero (A-41), pipes among them.
@@ -1022,12 +1037,13 @@ private:
           }
         }
         kill_freed_.erase(rtag);   // the tag is live again
-        kill_noaddr_.erase(rtag);
+        if (kill_late_.owed(rtag)) pbin("kill_noaddr_reused");   // its late address has not come yet
         if (get(m.payload, c.ooe_miu, "mem_op") == kMemAtomicRead) a3_void_.erase(rtag);
         cmpl_row_[tag] = unsigned(get(m.payload, c.ooe_miu, "done_row"));   // OI-85
         order_.push_back(tag);
         auto aw = addr_wait_.find(rtag);
         if (aw != addr_wait_.end()) {
+          addrMeets(rtag, aw->second.tid, m.tid);
           addr_[tag] = aw->second;
           addr_wait_.erase(aw);
         }
@@ -1053,9 +1069,22 @@ private:
                       rtag, tag >> 16, t >> 16);
             tag = t;
           }
-        if (tag == ~0u && kill_noaddr_.erase(rtag)) {   // OA 596: its memop ended at the kill
-          pbin("kill_addr_late");
-          continue;
+        // late-addr-pairs (MA rev 366 (c)'s control): a killed memop's late
+        // address waits for the tag's next memop, as before OA 596, which
+        // addrMeets must catch.
+        // OA 596: an address of the memop the kill completed (its seq) is
+        // late, and dropped; MA rev 366 (c), rev 372: it never lands while a
+        // live memop holds its tag, and never meets one (addrMeets). Another
+        // seq on the tag: that address never came (LateAddr).
+        switch (kill_late_.land(rtag, uidSeq(m.tid), tag != ~0u)) {
+          case miu::LateAddr::kFresh: break;
+          case miu::LateAddr::kLateMeetsLive:
+            k_.fail("miu: rob tag %u's late address (its memop ended at a kill) lands while a live memop holds the tag (MA rev 372)", rtag);
+            [[fallthrough]];
+          case miu::LateAddr::kLate:
+            if (!ctl("late-addr-pairs")) { pbin("kill_addr_late"); continue; }
+            late_addr_tids_.insert(m.tid);
+            break;
         }
         if (tag == ~0u) {   // ahead of its memop: it pairs when the memop comes
           if (!addr_wait_.emplace(rtag, Addr{s, m.payload, m.tid}).second)
@@ -1070,6 +1099,7 @@ private:
           replay(tag, mo->second);   // a discarded memop's address: it ends here
           continue;
         }
+        addrMeets(rtag, m.tid, mo == memop_.end() ? 0 : mo->second.tid);
         addr_[tag] = {s, m.payload, m.tid};
       }
     for (unsigned s = 0; s != kChans[c.ooe_ret].rate; ++s)
@@ -1589,6 +1619,16 @@ private:
     return false;
   }
 
+  /// MA rev 366 (c): an address never meets a live job other than its own
+  /// memop's, a killed memop's late address above all. Checked against
+  /// ccv-sim's sequence number, which the address and its memop share.
+  void addrMeets(unsigned rtag, uint64_t addr_tid, uint64_t memop_tid) {
+    if (late_addr_tids_.erase(addr_tid))
+      k_.fail("miu: rob tag %u's late address (its memop ended at a kill) meets a live job (MA rev 366 (c))", rtag);
+    if (!addr_tid || !memop_tid || uidSeq(addr_tid) == uidSeq(memop_tid)) return;
+    k_.fail("miu: rob tag %u's address (seq %llu) pairs with another instruction's memop (seq %llu) (MA rev 366 (c))",
+            rtag, (unsigned long long)uidSeq(addr_tid), (unsigned long long)uidSeq(memop_tid));
+  }
   void sendCmpl(unsigned slot, const Bits &m, uint64_t tid) {
     const Ch &c = ch();
     // A load sent safe completes once, with status ok (MA rev 266; OA 533).
@@ -1599,6 +1639,19 @@ private:
         const unsigned st = unsigned(get(m, c.miu_ooe, "status"));
         if (st != kStatusComplete)
           k_.fail("miu: rob tag %u (RS row %u), sent safe, completes with status %u", rt, rs, st);
+      }
+    }
+    {
+      // OA 598 (b): one completion per memop, killed or not. cmpl-twice:
+      // the first replay completion leaves twice, which must fail.
+      const unsigned rt = unsigned(get(m, c.miu_ooe, "rob_tag"));
+      const unsigned rs = unsigned(get(m, c.miu_ooe, "rs_idx"));
+      if (!owed_cmpl_.erase(memKey(rt, rs)))
+        k_.fail("miu: rob tag %u (RS row %u) completes with no memop owed one: a second completion (OA 598 (b))", rt, rs);
+      if (!cmpl_twice_done_ && ctl("cmpl-twice") && get(m, c.miu_ooe, "status") == kStatusReplay) {
+        cmpl_twice_done_ = true;
+        sendCmpl(slot, m, tid);
+        return;
       }
     }
     send(c.miu_ooe, slot, withLead(m), tid);
@@ -2654,8 +2707,12 @@ private:
     // The A3 of a pass whose A1 the kill ended unstarted (killFree, more 0):
     // OOE sent it on that completion. Its read never ran, so nothing is
     // held and nothing is written; it completes, more 0 (MI-107).
-    if (st == atom_.end() && a3_void_.erase(robOf(tag))) {
+    const auto av = a3_void_.find(robOf(tag));
+    if (st == atom_.end() && av != a3_void_.end()) {
       pbin("kill_a3_void");
+      if (!(kmask_ >> (av->second & 31) & 1u))
+        k_.fail("miu: rob tag %u's A3 landed after its kill's ack; the ack waits for it (OA 598)", robOf(tag));
+      a3_void_.erase(av);
       Bits m = cmpl(j);
       put(m, c.miu_ooe, "more", 0);
       to_ooe_.push_back({j.memop_slot, m, j.tid});

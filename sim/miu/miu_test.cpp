@@ -221,6 +221,27 @@ static void killFlight() {
   CHECK(!kf.open());
 }
 
+// MA rev 372, OA 601: the directed case for the late address. A memop the
+// kill completed before its address; a new live memop on its tag before the
+// late address lands (what RAU's kill completion forbids), which the check
+// must catch. Then: a late address with the tag free is dropped, and an
+// address of another seq clears the debt as an ordinary one.
+static void lateAddr() {
+  LateAddr la;
+  CHECK(la.land(5, 100, true) == LateAddr::kFresh);           // nothing owed
+  la.kill(5, 100);
+  CHECK(la.owed(5));
+  CHECK(la.land(5, 100, true) == LateAddr::kLateMeetsLive);   // the directed case
+  CHECK(!la.owed(5));
+  la.kill(5, 100);
+  CHECK(la.land(5, 100, false) == LateAddr::kLate);           // dropped, tag free
+  CHECK(la.land(5, 100, false) == LateAddr::kFresh);          // owed once only
+  la.kill(6, 200);
+  CHECK(la.land(6, 201, true) == LateAddr::kFresh && !la.owed(6));   // another seq
+  la.kill(7, 300);
+  CHECK(la.land(8, 300, true) == LateAddr::kFresh && la.owed(7));    // another tag
+}
+
 int main() {
   memopCredits();
   bankCredits();
@@ -229,6 +250,7 @@ int main() {
   sharedFaults();
   reqIds();
   killFlight();
+  lateAddr();
   std::printf("miu unit: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
