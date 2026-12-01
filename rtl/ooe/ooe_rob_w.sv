@@ -2258,7 +2258,12 @@ module ooe_rob_w #(
   always_comb
     for (int s = 0; s < S; s++) begin
       dc_nx_cq02h[s] = |(sqe_cq02h[s * D +: D] & st_cq02h[s * D +: D] & am_cq02h[s * D +: D]);
-      dcb_nx_cq02h[s * LD +: LD] = enc(sp_s_cq02h[s * D +: D]);
+      // OA 588: a to-retirement discard (the whole ROB: the squash point is
+      // head - 1, or the branch retired at R) names the youngest entry, so
+      // branch == tail exactly then and never for a mispredict.
+      dcb_nx_cq02h[s * LD +: LD] = (sq_rt_cq02h[s] | (sp_s_cq02h[s * D +: D] == rotl(hoh_cq02h[s * D +: D], D - 1)))
+                                   ? enc(rotl(toh_eff_cq02h[s * D +: D], D - 1))
+                                   : enc(sp_s_cq02h[s * D +: D]);
       dcd_nx_cq02h[s * LD +: LD] = enc(rotl(toh_eff_cq02h[s * D +: D], D - 1));   // the registered allocation is the youngest
       dc_en_cq02h[s] = rd_s_cq02h[s] | dc_v_cq03h[s];
       dcp_en_cq02h[s] = rd_s_cq02h[s];            // the payload, with a squash
