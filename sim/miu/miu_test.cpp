@@ -243,6 +243,18 @@ static void readyGap() {
     }
   }
   CHECK(readyAckGap(1, 1) == 0 && readyAckGap(0, 1) == 0);
+  // MA rev 375: the directed case, today's crossings (ready 2, ack 1) with
+  // the flight forced to 0. The floor at the gap: the ready sent in the
+  // landing's cycle lands with the ack, which passes; the floor at 0: the
+  // ack leaves at the landing and the ready lands after it, which fails.
+  {
+    KillFlight kf(0, readyAckGap(2, ack_lat));
+    kf.kill(k);
+    CHECK(!kf.mayAck(k) && kf.mayAck(k + 1));
+    CHECK(!readyAfterAck(k, 2, k + 1, ack_lat));
+    CHECK(kf.mayAckFlightOnly(k));
+    CHECK(readyAfterAck(k, 2, k, ack_lat));    // negative: floor at 0
+  }
 }
 
 // MA rev 372, OA 601: the directed case for the late address. A memop the
