@@ -221,6 +221,66 @@ static void killFlight() {
   CHECK(!kf.open());
 }
 
+// MA rev 374 (re TI-700): the ack's floor is max(flight, ready gap). A
+// ready MIU sent in the landing's cycle reaches RAU no later than the ack;
+// with the flight alone (ready-after-ack) and a flight under the gap, it
+// lands after it.
+static void readyGap() {
+  const uint64_t ack_lat = 1, k = 100;
+  for (uint64_t ready_lat : {2u, 3u, 5u}) {
+    const uint64_t g = readyAckGap(ready_lat, ack_lat);
+    CHECK(g == ready_lat - ack_lat);
+    for (uint64_t flight : {0u, 1u, 8u}) {
+      KillFlight kf(flight, g);
+      CHECK(kf.floor() == std::max(flight, g));
+      kf.kill(k);
+      uint64_t a = k;
+      while (!kf.mayAck(a)) ++a;
+      CHECK(!readyAfterAck(k, ready_lat, a, ack_lat));
+      uint64_t b = k;
+      while (!kf.mayAckFlightOnly(b)) ++b;
+      CHECK(readyAfterAck(k, ready_lat, b, ack_lat) == (flight < g));   // negative
+    }
+  }
+  CHECK(readyAckGap(1, 1) == 0 && readyAckGap(0, 1) == 0);
+  // MA rev 375: the directed case, today's crossings (ready 2, ack 1) with
+  // the flight forced to 0. The floor at the gap: the ready sent in the
+  // landing's cycle lands with the ack, which passes; the floor at 0: the
+  // ack leaves at the landing and the ready lands after it, which fails.
+  {
+    KillFlight kf(0, readyAckGap(2, ack_lat));
+    kf.kill(k);
+    CHECK(!kf.mayAck(k) && kf.mayAck(k + 1));
+    CHECK(!readyAfterAck(k, 2, k + 1, ack_lat));
+    CHECK(kf.mayAckFlightOnly(k));
+    CHECK(readyAfterAck(k, 2, k, ack_lat));    // negative: floor at 0
+  }
+}
+
+// MA-63 (MA rev 376): two demotions of a warp before its first ready owe
+// two readies, and the books balance; the count kept as a bit (ready-merge)
+// owes one and the books fail. A kill clears the count; past kMax overflows.
+static void readyOwed() {
+  ReadyOwed r;
+  CHECK(r.demote(3) && r.demote(3) && r.owed(3) == 2 && r.books(3));
+  r.sent(3);
+  CHECK(r.owed(3) == 1 && r.books(3));
+  r.sent(3);
+  CHECK(r.owed(3) == 0 && !r.any() && r.books(3) && r.sentN(3) == 2);
+  ReadyOwed m;   // negative: ready-merge
+  CHECK(m.demote(3, true) && m.books(3));
+  CHECK(m.demote(3, true) && m.owed(3) == 1 && !m.books(3));
+  m.sent(3);
+  CHECK(!m.books(3));
+  ReadyOwed k;
+  CHECK(k.demote(5) && k.demote(5));
+  k.kill(5);
+  CHECK(k.owed(5) == 0 && k.books(5) && k.cleared(5) == 2);
+  ReadyOwed o;
+  for (unsigned i = 0; i != ReadyOwed::kMax; ++i) CHECK(o.demote(7));
+  CHECK(!o.demote(7));   // past WA's bound of 2: the third fails (MA rev 377)
+}
+
 // MA rev 372, OA 601: the directed case for the late address. A memop the
 // kill completed before its address; a new live memop on its tag before the
 // late address lands (what RAU's kill completion forbids), which the check
@@ -251,6 +311,8 @@ int main() {
   reqIds();
   killFlight();
   lateAddr();
+  readyGap();
+  readyOwed();
   std::printf("miu unit: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
