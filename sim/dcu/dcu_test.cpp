@@ -1122,6 +1122,19 @@ int main(int argc, char **argv) {
     EXPECT(b.h.bins["dcu_store_write"] == 1 && b.h.fails.empty(), "written, no CHECK");
   });
 
+  // The proposed CCV_DCU_STORE_READ_BOUND (AR 484 (4), MA rev 345):
+  // BANK_AGE + 4 (QDEPTH - 1) + FILL_AGE + 5 = 85; a store hit held one
+  // cycle past it (CCV_DCU_ST_CONFLICT, the control) is refused.
+  test("st-read-bound-control", [&] {
+    Config c = cfg(9);
+    c.st_conflict = c.age + 4 * (c.qdepth - 1) + ccv::prov::kDcuFillAge + 6;
+    Bench b(c);
+    own(b, bank0(1), 61);
+    b.reqs[b.t] = {st(0, 1, bank0(1), 0, 0x5a)};
+    b.run(b.t + 140);
+    EXPECT(refused(b, "past the bound"), "the control is refused");
+  });
+
   // A store miss with a load and a store merged behind it (part 3): the
   // fill takes the leading store only, so the load sees it and not the
   // younger store, which looks up again after W. Answers at F+k+4 (k = 1).

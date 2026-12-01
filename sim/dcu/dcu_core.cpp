@@ -634,6 +634,17 @@ void Core::serve(const Acc &a, uint64_t born) {
     // The store's wait in its bank queue, placement to read (MA rev 343, for
     // AR's done hold, WA-28): its worst, a peak bin.
     h_.peak("dcu_store_read_wait_max", now_ - a.born);
+    // CHECK (AR 484 (4), MA rev 345): a store hit reads within the proposed
+    // CCV_DCU_STORE_READ_BOUND of its placement: it ages in BANK_AGE, then
+    // only the accesses ahead of it in a full queue (each at most a read and
+    // a booked write, 2 cycles apiece) and one held fill (FILL_AGE + 5) go
+    // first. CCV_DCU_ST_CONFLICT past it, the control, must trip it.
+    {
+      const uint64_t bound = c_.age + 4 * (c_.qdepth - 1) + kFillHold + 5;
+      if (now_ - a.born > bound)
+        h_.fail(fmt("dcu: a store hit read %llu cycles after its placement, past the bound %llu",
+                    now_ - a.born, bound));
+    }
     st_.store_rd_wait_max = std::max(st_.store_rd_wait_max, now_ - a.born);
     // A UE in the merge read (dcu-spec slice 2; WA-24 (23), DI-95) is
     // core-fatal: DCU withholds the read, so the store never writes over the
