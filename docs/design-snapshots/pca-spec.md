@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=PCA rev=79 exported=2026-12-01 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *PCA*, at revision 79 on 2026-12-01 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=PCA rev=80 exported=2026-12-01 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *PCA*, at revision 80 on 2026-12-01 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # PCA — parked context array
 
@@ -10,7 +10,7 @@ Arrays (AR 375, under TI-481's macro shape limits; places AR 431). The parked ro
 **Owner: WA (RAU and PCA architect, DA tab revs 139-140), from rev 28.** PI implements it once Daniel starts PI; PI's handoff is `docs/pca-impl.md`. **Status: model depth (2026-11-30); round 2's answers folded, RI-85 included (2026-12-01).** Scope and ports were drafted from `schema/interfaces.json` and rechecked against it on 2026-11-04 (AR). The internals below are WA's. They are built on AR's contracts (1) to (5) and the answers to WA-12 and WA-17. Round 2's own fixes and its answers are folded in: WA-20 to WA-28, and RI-85 with RA 186 and RA 187. Text marked "proposed, WA-n (k)" holds until the owner it names answers. "WA-27 (n), on ti-rau1" marks a change TI-692 has applied on ti-rau1 (b19167ca), which main gets when ti-rau1 lands. Still open for PCA:
 
 - WA-30, open only with TI: RI-85 measured the restore credit loop at 8 cycles, not 7, and RA 187 confirmed it. So `CCV_PCA_KILL_ACK_BOUND` becomes 28, and TI changes ti-rau1's 27. RI answered WA-23 (13) to (20) in RI-85, and RCU's two kill terms (RA 185 (2) and (3), as RA 186 corrects them) are on ri-wa12 until TI's combined gate. Still open there: the 3 × 2 restore table, which PI measures, and TI's gated SV-hosted wake run (RI-85 (20));
-- DA's IS-28: the ruling that adopts IS's round-2 text; until then PCA's controls cite it as provisional (IS re WA-25 (4));
+- IS-28: closed. Daniel agreed IS's round-2 text (WA tab rev 58), written in ISA v1.9 §5.10 (compiler 8d23f02) as O-88 to O-94; PCA's controls cite those numbers, no longer provisional;
 - WA-27 (1) to (7) and (9), applied by TI-692 on ti-rau1 (b19167ca): the ue as a machine check (1), the row channels' class and link\_n require (5), and `CCV_PCA_KILL_ACK_BOUND`'s derive, 27 (6), which WA-30 makes 28; main gets them when ti-rau1 lands;
 - TI's task 118, agreed in TI-691: the hooks, per-mask quiet, `CCV_PCA_ECC_INJECT` and the schema docs' fixes;
 - the base: TI's branch ti-rau1, now b19167ca with TI-692; PI builds on its tip once it lands (TI-691 (2)).
