@@ -415,6 +415,10 @@ def selftest(d):
              ("link_n('miu_ooe_cmpl')", "links", 1, "CCV_LAT_L1_CMPL"),
              ("link_n('ooe_syu_bar')", "links", 3, "CCV_LAT_SYU_SLOT_SLACK"),
              ("link_n('miu_rau_drain')", "links", 2, "CCV_LAT_DRAIN_SLACK"),
+             # WA rev 62 re TI-698: drain_wait's width follows the slack, and
+             # a slow slot release at FET breaks the launch's (WA-21 (16)).
+             ("CCV_LAT_DRAIN_SLACK", "value", 4, "CCV_P_W_DRAIN_WAIT"),
+             ("link_n('ooe_fet_ckpt_free')", "links", 3, "CCV_LAT_FET_SLOT_SLACK"),
              ("CCV_MIU_MEMOPS_INFLIGHT", "value", 10, "CCV_MIU_REC_QUARTER"),
              ("link_n('cru_rau_cfg')", "links", 1, "CCV_LAT_CFG_GRID_SKEW"),
              ("link_n('rau_fet_mig')", "links", 4, "CCV_LAT_FET_MIG_SLACK"),

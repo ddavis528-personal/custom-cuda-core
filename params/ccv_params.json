@@ -1637,6 +1637,24 @@
       "doc": "How far a store's drain bit (ccv_miu_rau_drain) may trail and still be current at RAU when the CTA's exit lands (MA-56): from the store's arrival at MIU, its completion's crossing back to OOE plus the exit's crossing to RAU, less the bit's flop at MIU and its crossing to RAU, each with its repeater stages. The exit cannot retire before the store completes, so the path through OOE is the exit's shortest. If a repeater stage breaks it, AR rules (as AR 472 (2) for SYU)."
     },
     {
+      "name": "CCV_P_W_DRAIN_WAIT",
+      "value": 2,
+      "status": "provisional",
+      "source": "WA-24 (7), RAU spec rev 122 (CTA table drain_wait); WA rev 62 re TI-698",
+      "decided_at": "RAU per-block session, with CCV_LAT_DRAIN_SLACK",
+      "derive": "clog2(CCV_LAT_HOP + CCV_LAT_DRAIN_SLACK + 1)",
+      "doc": "Width of the CTA table's drain_wait count (RAU spec, Tables): RAU counts CCV_LAT_HOP + CCV_LAT_DRAIN_SLACK cycles from a CTA's last exit before it reads the slot's bit of ccv_miu_rau_drain (WA-24 (7), MA), so the count holds 0 to that many."
+    },
+    {
+      "name": "CCV_LAT_FET_SLOT_SLACK",
+      "value": 2,
+      "status": "arch",
+      "source": "WA-21 (b), (16); AR 480; RAU spec rev 122, Launch (the formula TI's)",
+      "derive": "CCV_LAT_HOP + link_n('ooe_rau_status') + bnd_rx('ooe_rau_status') + CCV_LAT_HOP + link_n('rau_fet_launch') + bnd_rx('rau_fet_launch') - max(CCV_LAT_HOP + link_n('ooe_fet_ckpt_free') + bnd_rx('ooe_fet_ckpt_free'), CCV_LAT_HOP + link_n('ooe_fet_decq_credit') + bnd_rx('ooe_fet_decq_credit'))",
+      "require": "CCV_LAT_FET_SLOT_SLACK >= 0",
+      "doc": "How many cycles FET's own release of a tier-1 slot an exit freed may trail and still land before RAU's next launch into it (WA-21 (16), AR 480): the exited report's crossing to RAU plus RAU's crossing to FET on ccv_rau_fet_launch, less the later of OOE's ccv_ooe_fet_ckpt_free and its decode-queue credit (ccv_ooe_fet_decq_credit), each with its repeater stages, all taken as sent in the cycle the exit retires. RAU's own turnaround, at least a cycle, only adds to it. The require fails the params if a repeater stage breaks it; AR then rules, as for CCV_LAT_SYU_SLOT_SLACK."
+    },
+    {
       "name": "CCV_MIU_DISCARD_BOUND",
       "value": 17,
       "status": "provisional",
