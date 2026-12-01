@@ -415,7 +415,7 @@ private:
       // before, so a memop whose address never comes holds the kill.
       if (addr_.count(tag) || amop == kMemAtomicRead) now.push_back(tag);
       else if (ctl("kill-waits-address")) { mo.discarded = true; mo.disc_at = now_; }
-      else { kill_noaddr_[robOf(tag)] = uidSeq(mo.tid); pbin("kill_free_noaddr"); now.push_back(tag); }
+      else { kill_late_.kill(robOf(tag), uidSeq(mo.tid)); pbin("kill_free_noaddr"); now.push_back(tag); }
     }
     for (unsigned tag : now) {
       Memop mo = memop_[tag];
@@ -600,7 +600,7 @@ private:
   /// until TI derives it.
   static constexpr uint64_t kKillCmplBound =
       4 + ccv::prov::kMemopCredits + ccv::kMiuMemopsInflight + ccv::prov::kLatMiuPairLag;
-  std::map<unsigned, uint64_t> kill_noaddr_;   ///< rob tag -> seq of the memop a kill completed before its address (OA 596)
+  miu::LateAddr kill_late_;   ///< memops a kill completed before their address, by seq (OA 596, MA rev 372)
   std::set<uint64_t> late_addr_tids_;   ///< late addresses let through by late-addr-pairs
   /// The drain level's count per CTA slot (MA-59 (b)): each write-bearing
   /// memop of the slot, a store (global, .shared or st.pred) from its
@@ -1037,7 +1037,7 @@ private:
           }
         }
         kill_freed_.erase(rtag);   // the tag is live again
-        if (kill_noaddr_.count(rtag)) pbin("kill_noaddr_reused");   // its late address has not come yet
+        if (kill_late_.owed(rtag)) pbin("kill_noaddr_reused");   // its late address has not come yet
         if (get(m.payload, c.ooe_miu, "mem_op") == kMemAtomicRead) a3_void_.erase(rtag);
         cmpl_row_[tag] = unsigned(get(m.payload, c.ooe_miu, "done_row"));   // OI-85
         order_.push_back(tag);
@@ -1073,13 +1073,18 @@ private:
         // address waits for the tag's next memop, as before OA 596, which
         // addrMeets must catch.
         // OA 596: an address of the memop the kill completed (its seq) is
-        // late, and dropped; MA rev 366 (c): it never meets a live job
-        // (addrMeets). Another seq on the tag: that address never came.
-        if (const auto kn = kill_noaddr_.find(rtag); kn != kill_noaddr_.end()) {
-          const bool late = uidSeq(m.tid) == kn->second;
-          kill_noaddr_.erase(kn);
-          if (late && !ctl("late-addr-pairs")) { pbin("kill_addr_late"); continue; }
-          if (late) late_addr_tids_.insert(m.tid);
+        // late, and dropped; MA rev 366 (c), rev 372: it never lands while a
+        // live memop holds its tag, and never meets one (addrMeets). Another
+        // seq on the tag: that address never came (LateAddr).
+        switch (kill_late_.land(rtag, uidSeq(m.tid), tag != ~0u)) {
+          case miu::LateAddr::kFresh: break;
+          case miu::LateAddr::kLateMeetsLive:
+            k_.fail("miu: rob tag %u's late address (its memop ended at a kill) lands while a live memop holds the tag (MA rev 372)", rtag);
+            [[fallthrough]];
+          case miu::LateAddr::kLate:
+            if (!ctl("late-addr-pairs")) { pbin("kill_addr_late"); continue; }
+            late_addr_tids_.insert(m.tid);
+            break;
         }
         if (tag == ~0u) {   // ahead of its memop: it pairs when the memop comes
           if (!addr_wait_.emplace(rtag, Addr{s, m.payload, m.tid}).second)

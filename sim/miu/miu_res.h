@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -354,6 +355,31 @@ private:
   static constexpr uint64_t kNone = ~uint64_t(0);
   uint64_t flight_;
   uint64_t start_ = kNone;
+};
+
+/// OA 596 and MA rev 366-372: an address of a memop the kill completed
+/// before its address (a late address) is known by its instruction's seq.
+/// It is dropped; and since a rob tag is reused only after RAU completes the
+/// kill, which follows the address's flight, a late address must never land
+/// while a live memop holds its tag. An address of another seq on the tag
+/// means the killed one's never came, and is an ordinary address.
+class LateAddr {
+public:
+  enum Verdict { kFresh, kLate, kLateMeetsLive };
+  void kill(unsigned rtag, uint64_t seq) { owed_[rtag] = seq; }
+  bool owed(unsigned rtag) const { return owed_.count(rtag) != 0; }
+  /// An address lands for rtag with this seq; live: a memop holds the tag.
+  Verdict land(unsigned rtag, uint64_t seq, bool live) {
+    const auto it = owed_.find(rtag);
+    if (it == owed_.end()) return kFresh;
+    const bool late = it->second == seq;
+    owed_.erase(it);
+    if (!late) return kFresh;
+    return live ? kLateMeetsLive : kLate;
+  }
+
+private:
+  std::map<unsigned, uint64_t> owed_;
 };
 
 } // namespace miu
