@@ -45,10 +45,13 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 349, OA 588, AR 458, TI 687, DI 137, MI 125, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
-WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 296. Next MI row: MI-103.
+MA 349, OA 588, AR 458, TI 687, DI 140, MI 126, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 296. Next MI row: MI-104.
 
 ## Open work, most urgent first
+- MI-103 (rev 126) to MA, DI: DI's ac4f9055 FATAL_AT (fills, after a ue) fires; 4,480 runs, late 0 in
+  both arms; kill-answers-once needs kernel predkill (asked MA who writes it). List as open in
+  miu-impl.md section 7. Sweep script: scratchpad d99b.txt.
 - MI-101 (rev 124) to MA, DI: presel at 80, addendum names on mi-rec 4c6470bd (write-after-drain,
   drain-early, drain-skips-spm, drain_count_peak), MA rev 344 agreed (MC exemption +
   drain-waits-in-mc wait on TI's ue-launch Kernel field), DI-99 knob hits-only so kill-answers-once
