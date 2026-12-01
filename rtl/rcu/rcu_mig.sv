@@ -421,8 +421,9 @@ module rcu_mig #(
   wire [Q-1:0] mq_vn_cr02h = (mq_v_cr02h & ~mq_clr_cr02h) | mq_land_cr01h;
   wire [Q-1:0] cq_vn_cr02h = (cq_v_cr02h & ~cq_clr_cr02h) | cq_land_cr01h;
 
-  // Valid and free flops, under a land, a possible launch or a kill.
-  wire qv_en_cr01h = mrxv_cr01h | crxv_cr01h | dlp_cr02h | rlp_cr02h | kact_cr02h | (|mjl_cr02h) | (|cjl_cr02h);
+  // Valid and free flops, under a land, a possible launch, a kill or a late drop.
+  wire qv_en_cr01h = mrxv_cr01h | crxv_cr01h | dlp_cr02h | rlp_cr02h | kact_cr02h |
+                     (kld_cr02h & ((|mjl_cr02h) | (|cjl_cr02h)));
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       mq_v_cr02h    <= '0;
