@@ -21,6 +21,14 @@
 // cycle on: with a memop in A2 every output; without one the payload held
 // and the miss and the no-hit clear.
 //
+// Passes (MI-52, MA rev 224): miu_pass's candidate lead two cycles ahead
+// (cv), and on a slot no leader owns a pass miu_lead took (pv), with its PA
+// line, fold, tag, entry and a re-ask's id. Its payload is the candidate's
+// PA and fold, no L0; it is dropped only for its bank: every first pass
+// ranks ahead of every pass, then slot order within each. Its fate: a
+// re-ask's launch or drop by its id's quarter (xc, xd), another pass's drop
+// (pd) with its tag and entry a cycle on.
+//
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle is reset and no memop, the wires still; medium
 // a memop on about a third of the cycles; high nearly every cycle. Controls,
@@ -30,7 +38,9 @@
 // windows not caught), iblk (an interleaved lane off W's block not caught),
 // align (no F-ALIGN), lofold (the model's pa_fold leaves out the page
 // offset's tag bits, PA[15:7+log2 sets]: caught only below 512 sets, by the
-// miu_a2_s64 build, -GDS=64 and CCV_A2_SETS 64; MA-33 (3)).
+// miu_a2_s64 build, -GDS=64 and CCV_A2_SETS 64; MA-33 (3)), passbank (a pass
+// ranks with first passes by slot alone, so it may win a first pass's bank:
+// MI-52's pass-wins-bank).
 //===----------------------------------------------------------------------===//
 #include "Vmiu_a2.h"
 #include "verilated.h"
@@ -78,6 +88,9 @@ template <typename S> void putS(S &w, unsigned o, unsigned n, uint64_t v) {
 /// One cycle's A2 inputs.
 struct In {
   unsigned rv = 0, la = 0;
+  unsigned cv = 0, pv = 0, ppr = 0;           // the pass lead (H-1), the passes taken, re-asks
+  std::array<uint64_t, kNS> ppa{};            // a pass's PA line, PA[47:7]
+  std::array<unsigned, kNS> ppf{}, ppt{}, ppe{}, ppi{};
   std::array<unsigned, kNS> f{};              // address slot a's memop's F (0: none)
   std::array<uint32_t, kNS> am{};             // its active_mask
   std::array<std::array<uint64_t, 32>, kNS> lv{};   // its lanes' sums
@@ -97,7 +110,7 @@ struct Out {
   std::array<uint64_t, kNS> pa{};
   std::array<unsigned, kNS> pf{}, pm{};
   std::array<uint32_t, kNS> vpn{};
-  unsigned dr = 0, ms = 0, nh = 0;
+  unsigned dr = 0, ms = 0, nh = 0, xc = 0, xd = 0, pd = 0;
 };
 
 struct Bench {
@@ -108,6 +121,10 @@ struct Bench {
   unsigned fails = 0, checked = 0;
   std::string ctl;
   unsigned v1 = 0, v2 = 0;   // the valids one and two cycles ago
+  unsigned c1 = 0, c2 = 0;   // the pass leads one and two cycles ago
+  unsigned pdq = 0;          // last cycle's pd, and its passes' tags and entries
+  std::array<unsigned, kNS> pdt{}, pde{};
+  unsigned cov_pass = 0, cov_plost = 0, cov_pfirst = 0, cov_xc = 0, cov_xd = 0, cov_pd = 0;
   Out held;                  // the payload flops' last write
   unsigned cov_hit = 0, cov_miss = 0, cov_fa = 0, cov_bank = 0, cov_c1 = 0, cov_ilv = 0,
            cov_loc = 0, cov_ord = 0, cov_nh = 0, cov_skip = 0, cov_ge = 0, cov_hold = 0,
@@ -155,14 +172,33 @@ struct Bench {
   void drive(const In &x) {
     dut->rv_cm06h = x.rv;
     dut->la_cm06h = x.la;
+    dut->cv_cm04h = x.cv;
+    dut->pv_cm06h = x.pv;
+    dut->ppr_cm06h = x.ppr;
+    uint32_t pf = 0, pt = 0, pe = 0, pi = 0;
+    for (unsigned k = 0; k < kNS; ++k) {
+      putBits(dut->ppa_cm06h, k * 41, 41, x.ppa[k]);
+      pf |= x.ppf[k] << (k * kFW);
+      pt |= x.ppt[k] << (k * 8);
+      pe |= x.ppe[k] << (k * 6);
+      pi |= x.ppi[k] << (k * 8);
+    }
+    dut->ppf_cm06h = pf;
+    dut->ppt_cm06h = pt;
+    dut->ppe_cm06h = pe;
+    dut->ppi_cm06h = pi;
     dut->lsi_cm06h = 0;
     dut->lq_cm06h = 0;
     dut->fm_cm06h = 0;
+    dut->fmb_cm06h = 0;
+    dut->fmc_cm06h = 0;
     dut->l6_cm06h = 0;
     for (unsigned k = 0; k < kNS; ++k) {
       putS(dut->lsi_cm06h, k * kSW, kSW, x.lsi[k]);
       if (x.lead[k]) putS(dut->lq_cm06h, (k * kNS + x.a[k]) * kNQ + x.q[k], 1, 1);
       putS(dut->fm_cm06h, k * 2, 2, x.fm[k]);
+      putS(dut->fmb_cm06h, k * 2, 2, x.fm[k]);
+      putS(dut->fmc_cm06h, k * 2, 2, x.fm[k]);
       putS(dut->l6_cm06h, k * 7, 7, x.l6[k]);
       putBits(dut->rh_cm06h, k * 52, 26, x.r0[k]);
       putBits(dut->rh_cm06h, k * 52 + 26, 26, x.r1[k]);
@@ -260,9 +296,10 @@ struct Bench {
       const uint64_t off = lc ? ((c & 0xffffu) | (ln << 2))
                          : il ? (((s >> 2) & 0x1ffu) << 7 | ln << 2 | (s & 3u))
                               : (s & 0xffffu);
-      bool hit = false;
+      const bool pv = x.pv >> k & 1u;
+      bool hit = pv;
       uint32_t ppn = 0, fo = 0, pg = 0;
-      for (unsigned e = 0; e < kN0; ++e) {
+      for (unsigned e = 0; e < kN0 && !pv; ++e) {
         const unsigned i = k * kN0 + e;
         if (!x.l0v[i] || x.l0vpn[i] != vpn) continue;
         hit = true;
@@ -272,21 +309,36 @@ struct Bench {
       }
       const unsigned fk = x.lead[k] ? ft[x.a[k]] : 0u;
       const bool fa = fk != 0;
+      // The bank: a first pass loses to a lower slot's first pass; a pass to
+      // any first pass and to a lower slot's pass (passbank: slot order alone).
       bool bl = false;
       if (ctl != "bank")
-        for (unsigned j = 0; j < k; ++j)
-          bl = bl || ((x.rv >> j & 1u) && (x.lsi[j] & 7u) == (x.lsi[k] & 7u));
-      const bool la = x.la >> k & 1u, ge = x.lead[k] && gok[x.a[k]], rv = x.rv >> k & 1u;
-      const bool dr = !la || !hit || fa || bl || !ge;
-      o.pa[k] = uint64_t(ppn) << 16 | off;
+        for (unsigned j = 0; j < kNS; ++j) {
+          if (j == k || (x.lsi[j] & 7u) != (x.lsi[k] & 7u)) continue;
+          const bool fj = x.rv >> j & 1u, pj = x.pv >> j & 1u;
+          if (ctl == "passbank") bl = bl || ((fj || pj) && j < k);
+          else bl = bl || (fj && (j < k || pv)) || (pj && pv && j < k);
+        }
+      const bool la = (x.la >> k & 1u) || pv, ge = (x.lead[k] && gok[x.a[k]]) || pv, rv = x.rv >> k & 1u;
+      const bool dr = !la || !hit || (fa && !pv) || bl || !ge;
+      const uint64_t poff = (x.ppa[k] & 0x1ffu) << 7;
+      o.pa[k] = pv ? (x.ppa[k] << 7) : (uint64_t(ppn) << 16 | off);
       // MA-33 (3): below 512 sets the offset's tag bits fold in too.
-      o.pf[k] = fo ^ (ctl == "lofold" ? 0u : ccv::skel::wayFoldLow(off, kFW, kSetBits));
+      o.pf[k] = pv ? x.ppf[k] : fo ^ (ctl == "lofold" ? 0u : ccv::skel::wayFoldLow(off, kFW, kSetBits));
+      (void)poff;
+      if (pv) {
+        ++cov_pass;
+        cov_plost += bl;
+        cov_pfirst += x.rv != 0;
+        if (x.ppr >> k & 1u) (bl ? o.xd : o.xc) |= 1u << (x.ppi[k] & 3u);
+        else if (bl) o.pd |= 1u << k;
+      }
       o.pm[k] = pg;
       o.vpn[k] = vpn;
       o.dr |= unsigned(dr) << k;
       o.ms |= unsigned(rv && la && !hit) << k;
       if (rv && dr && x.lead[k]) o.nh |= 1u << x.a[k];
-      if (rv) {
+      if (rv && !pv) {
         cov_hit += hit && !dr;
         cov_miss += la && !hit;
         if (la && hit) {
@@ -315,17 +367,22 @@ struct Bench {
   void step(unsigned v, const In &x) {
     dut->v_cm04h = v;
     drive(x);
-    const bool pay = v2 != 0;
+    const bool pay = v2 != 0 || c2 != 0;
     Out want;
     if (pay) {
       want = model(x);
       held = want;
+      if (!v2) want.ms = 0, want.nh = 0;
     } else {
       want = held;
       want.ms = 0;
       want.nh = 0;
       ++cov_hold;
     }
+    if (!c2) want.xc = want.xd = want.pd = 0;
+    cov_xc += want.xc != 0;
+    cov_xd += want.xd != 0;
+    cov_pd += want.pd != 0;
     edge();
     Out got;
     for (unsigned k = 0; k < kNS; ++k) {
@@ -341,6 +398,21 @@ struct Bench {
     if ((got.dr != want.dr || got.ms != want.ms || got.nh != want.nh) && ++fails <= 20)
       std::fprintf(stderr, "a2: cycle %llu: dr %x ms %x nh %x, want %x %x %x\n", (unsigned long long)cyc,
                    got.dr, got.ms, got.nh, want.dr, want.ms, want.nh);
+    ++checked;
+    if ((unsigned(dut->xc_cm07h) != want.xc || unsigned(dut->xd_cm07h) != want.xd ||
+         unsigned(dut->pd_cm07h) != want.pd) && ++fails <= 20)
+      std::fprintf(stderr, "a2: cycle %llu: xc %x xd %x pd %x, want %x %x %x\n", (unsigned long long)cyc,
+                   unsigned(dut->xc_cm07h), unsigned(dut->xd_cm07h), unsigned(dut->pd_cm07h), want.xc, want.xd, want.pd);
+    // Last cycle's dropped passes: their tags and entries now.
+    for (unsigned k = 0; k < kNS; ++k) {
+      if (!(pdq >> k & 1u)) continue;
+      ++checked;
+      if (((dut->pdt_cm08h >> (k * 8) & 0xffu) != pdt[k] || (dut->pde_cm08h >> (k * 6) & 0x3fu) != pde[k]) &&
+          ++fails <= 20)
+        std::fprintf(stderr, "a2: cycle %llu: slot %u's dropped pass: tag or entry differs\n", (unsigned long long)cyc, k);
+    }
+    pdq = want.pd;
+    for (unsigned k = 0; k < kNS; ++k) pdt[k] = x.ppt[k], pde[k] = x.ppe[k];
     for (unsigned k = 0; k < kNS; ++k) {
       ++checked;
       if ((got.pa[k] != want.pa[k] || got.pf[k] != want.pf[k] || got.pm[k] != want.pm[k] ||
@@ -351,6 +423,8 @@ struct Bench {
     }
     v2 = v1;
     v1 = v;
+    c2 = c1;
+    c1 = x.cv;
   }
 };
 
@@ -460,6 +534,25 @@ struct Gen {
     }
     for (unsigned a = 0; a < kNS; ++a)   // F-ALIGN on an active lane now and then
       x.fal[a] = below(8) == 0 ? x.am[a] & (1u << below(32)) : 0u;
+    // Passes: on a slot no leader owns, while a candidate stood two cycles
+    // ago; the set index is the candidate's (miu_lead's 2:1).
+    for (unsigned k = 0; k < kNS; ++k) {
+      x.ppa[k] = r() & kLine;
+      x.ppf[k] = below(1u << kFW);
+      x.ppt[k] = below(256);
+      x.ppe[k] = below(40);
+      x.ppi[k] = below(160);
+      if (below(3) == 0) x.ppr |= 1u << k;
+      if (b.c2 && !(live && x.lead[k]) && !(x.rv >> k & 1u) && below(2)) {
+        x.pv |= 1u << k;
+        x.lsi[k] = unsigned(x.ppa[k] & 0x1ffu);
+        if (below(2)) {   // a bank shared with another lookup now and then
+          const unsigned j = below(kNS);
+          x.lsi[k] = (x.lsi[k] & ~7u) | (x.lsi[j] & 7u);
+          x.ppa[k] = (x.ppa[k] & ~uint64_t(7)) | (x.lsi[j] & 7u);
+        }
+      }
+    }
   }
 };
 
@@ -477,15 +570,17 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     for (unsigned s = 0; s < kNS; ++s)
       if (g.below(10) < dens) v |= 1u << s;
     const bool live = b.v2 != 0;
-    if (live || rnd) g.fill(x, b, live);
-    else x.rv = 0;
+    if (live || rnd || b.c2) g.fill(x, b, live);
+    else x.rv = 0, x.pv = 0;
+    const unsigned pc = scenario == "idle" ? 0 : scenario == "medium" ? 2 : scenario == "high" ? 5 : 4;
+    x.cv = g.below(10) < pc ? 1u << g.below(kNS) : 0u;
     b.step(v, x);
   }
   bool cov = true;
   if (rnd) {
     cov = b.cov_hit && b.cov_miss && b.cov_fa && b.cov_bank && b.cov_c1 && b.cov_ilv && b.cov_loc &&
           b.cov_ord && b.cov_nh && b.cov_skip && b.cov_ge && b.cov_hold && b.cov_al && b.cov_win &&
-          b.cov_ib;
+          b.cov_ib && b.cov_pass && b.cov_plost && b.cov_pfirst && b.cov_xc && b.cov_xd && b.cov_pd;
     for (unsigned i = 0; i < 3; ++i) cov = cov && b.cov_gok[i] && b.cov_gdr[i];
     if (!cov) {
       std::fprintf(stderr,
@@ -495,6 +590,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
                    b.cov_nh, b.cov_skip, b.cov_ge, b.cov_hold);
       std::fprintf(stderr, "a2: coverage: faults align %u window %u interleaved %u\n", b.cov_al,
                    b.cov_win, b.cov_ib);
+      std::fprintf(stderr, "a2: coverage: passes %u lost %u beside a first pass %u, re-ask launched %u dropped %u, pass dropped %u\n",
+                   b.cov_pass, b.cov_plost, b.cov_pfirst, b.cov_xc, b.cov_xd, b.cov_pd);
       std::fprintf(stderr, "a2: coverage: group ok F1 %u F2 %u F4 %u, dropped %u %u %u\n", b.cov_gok[0],
                    b.cov_gok[1], b.cov_gok[2], b.cov_gdr[0], b.cov_gdr[1], b.cov_gdr[2]);
       ++b.fails;
@@ -517,7 +614,7 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
       if (ctl != "carry" && ctl != "bank" && ctl != "addr" && ctl != "line" && ctl != "split" &&
-          ctl != "fone" && ctl != "win" && ctl != "iblk" && ctl != "align" && ctl != "lofold") {
+          ctl != "fone" && ctl != "win" && ctl != "iblk" && ctl != "align" && ctl != "lofold" && ctl != "passbank") {
         std::fprintf(stderr, "a2: unknown control %s\n", ctl.c_str());
         return 2;
       }

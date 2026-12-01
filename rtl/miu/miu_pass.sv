@@ -59,12 +59,18 @@
 // fill the NS registers, and while the walker's read is staged (the walker
 // first): it loads when a register is free beyond those reserved.
 //
-// A candidate on register k is offered to lookup slot k, and slot k takes
-// it (miu_lead's flop-selected 2:1, MI-52 (1)) when no first pass owns k
-// this cycle by footprint (own, miu_pair's flops) and A1's credit gate on
-// the candidate's bank passes (used[b] ? ge2[b] : ge1[b], as a first pass;
-// the pass spends its bank's entry credit through miu_cred). Taken, it
-// leaves; held (pass_slot_busy), it stays. The set index and the bank are
+// A candidate on register k is offered to lookup slot k at H-1, and it is
+// taken when no memop in A1 owns k next cycle by footprint (own, miu_pair's
+// H-1 flop) and the candidate's bank has no launch this cycle (used[b]) and
+// two cycles' credit (ge2[b]); the pass spends its bank's entry credit
+// through miu_cred. A pass launches at H+1, a cycle after the first passes
+// A1 admits beside this take, which this gate cannot see: ge2 covers those
+// (four slots at most) and the pass, so the count never goes below 0; rev
+// 235's used ? ge2 : ge1 let it reach -1 (MI-91 (5), MA rev 324;
+// test/miu/lead_tb.cpp --credit, control passrule). This module flops the take (tq), and at H miu_lead
+// loads the pass's valid and bank and its fields by that flop (MI-52 (1),
+// MA rev 224), reading the register, which holds
+// through H. Taken, it leaves; held (pass_slot_busy), it stays. The set index and the bank are
 // the PA line's bits [8:0] and [2:0] (PA[15:7], PA[9:7]: page offset, AR
 // 362, AR 364), sent as such, with no flops of their own. pa_fold is the
 // TLB entry's fold of the PPN with the page offset's tag bits PA[15:TL]
@@ -142,7 +148,7 @@ module miu_pass #(
   input  logic [PW-1:0]      pp_cm01h,      //   PPN
   input  logic [FW-1:0]      pf_cm01h,      //   and fold of the PPN
   // ---- A1, to take a candidate --------------------------------------------
-  input  logic [NS-1:0]      own_cm01h,     // a first pass owns slot k (miu_pair's flops)
+  input  logic [NS-1:0]      own_cm01h,     // A1 owns slot k next cycle, by footprint (miu_pair's H-1 flop)
   input  logic [NB-1:0]      ge1_cm01h,     // miu_cred's gate
   input  logic [NB-1:0]      ge2_cm01h,
   input  logic [NB-1:0]      used_cm01h,    // miu_lead's flop of last cycle's launches
@@ -167,7 +173,8 @@ module miu_pass #(
   output logic [NS*TW-1:0]   ct_cm02h,      // a candidate's tag (the walker's 0)
   output logic [NS*EW-1:0]   ce_cm02h,
   output logic [NS-1:0]      cr_cm02h,      // a candidate is a re-ask: it launches with ci, taking no id
-  output logic [NS*IW-1:0]   ci_cm02h
+  output logic [NS*IW-1:0]   ci_cm02h,
+  output logic [NS-1:0]      tq_cm03h       // candidate k taken: miu_lead's select at H (MA rev 224)
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -336,8 +343,13 @@ module miu_pass #(
   (* keep *) logic [EW-1:0] peo_q_cm02h;     // its entry, for pe
   (* keep *) logic [NS-1:0] xgo_q_cm02h;     // the re-ask pick, for xg
   logic pk_en_cm02h;
-  // A pick needs room; a free register is the shallow superset of it (CG-2).
-  assign pk_en_cm02h = (ra_q_cm02h && !ws_q_cm02h && !(&cv_q_cm02h)) || pv_q_cm02h || rst_r01h;
+  // A pick needs room. Its superset leaves out last cycle's pick, which
+  // enables the gate by itself; the held candidates and the picks at the
+  // TLB stay in, since a candidate may wait several cycles for its take
+  // (MI-91 (5)), a free register alone keeping the gate on (CG-3).
+  logic rmo_cm02h;
+  assign rmo_cm02h = (CW + 1)'(oc_cm02h) + (CW + 1)'(ni_q_cm02h) < (CW + 1)'(NS);
+  assign pk_en_cm02h = (ra_q_cm02h && !ws_q_cm02h && rmo_cm02h) || pv_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pk_en_cm02h) begin
       pk_q_cm02h  <= rst_r01h ? '0 : pn_cm02h;
@@ -524,21 +536,27 @@ module miu_pass #(
     for (int k = 0; k < NS; k++) begin
       logic [BW-1:0] b;
       b = cb_q_cm02h[k*BW +: BW];
-      tk_cm02h[k] = cv_q_cm02h[k] && !own_cm01h[k] && (used_cm01h[b] ? ge2_cm01h[b] : ge1_cm01h[b]);
+      tk_cm02h[k] = cv_q_cm02h[k] && !own_cm01h[k] && !used_cm01h[b] && ge2_cm01h[b];
     end
   end
   logic [LW-1:0] hpa_cm02h;                   // the hit's PA line and fold
   logic [FW-1:0] hpf_cm02h;
   assign hpa_cm02h = {pp_cm01h, ho_cm02h};
   assign hpf_cm02h = pf_cm01h ^ lofold(ho_cm02h);
+  // The take, flopped, shares the candidates' gate: miu_lead at H loads
+  // candidate k by it, and reads the register, which holds through H (a
+  // free one loads at H's end at the earliest).
+  logic [NS-1:0] tq_q_cm03h;
   logic cv_en_cm02h;
-  assign cv_en_cm02h = (|cv_q_cm02h) || pg_q_cm02h || ws_q_cm02h || rst_r01h;
+  assign cv_en_cm02h = (|cv_q_cm02h) || (|tq_q_cm03h) || pg_q_cm02h || ws_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
-    if (cv_en_cm02h)
+    if (cv_en_cm02h) begin
       for (int k = 0; k < NS; k++) begin
         cv_q_cm02h[k]  <= !rst_r01h && (lw_cm02h[k] || lr_cm02h[k] || (cv_q_cm02h[k] && !tk_cm02h[k]));
         cvo_q_cm02h[k] <= !rst_r01h && (lw_cm02h[k] || lr_cm02h[k] || (cv_q_cm02h[k] && !tk_cm02h[k]));
       end
+      tq_q_cm03h <= rst_r01h ? '0 : tk_cm02h;
+    end
   end
   for (genvar k = 0; k < NS; k++) begin : g_c
     logic c_en_cm02h;
@@ -559,6 +577,7 @@ module miu_pass #(
       end
     end
   end
+  assign tq_cm03h = tq_q_cm03h;
   assign cv_cm02h = cvo_q_cm02h;
   assign ca_cm02h = ca_q_cm02h;
   assign cf_cm02h = cf_q_cm02h;

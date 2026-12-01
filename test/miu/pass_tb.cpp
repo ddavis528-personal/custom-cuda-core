@@ -127,6 +127,7 @@ struct Model {
   uint64_t wa = 0;
   unsigned wf = 0;
   bool cv[kNS] = {};
+  unsigned tq = 0;       // the take, flopped (miu_lead's select at H)
   uint64_t ca[kNS] = {};
   unsigned cf[kNS] = {}, ck[kNS] = {}, ce[kNS] = {}, ct[kNS] = {};
   bool cr[kNS] = {};
@@ -237,11 +238,14 @@ struct Bench {
   }
   bool gate(const In &in, unsigned b) const {
     if (ctl == "nogate") return true;
-    return (in.used >> b & 1) ? (in.ge2 >> b & 1) : (in.ge1 >> b & 1);
+    // A pass takes only on a bank with no launch this cycle and ge2
+    // (MI-91 (5)): it launches a cycle after the first passes beside it.
+    return !(in.used >> b & 1) && (in.ge2 >> b & 1);
   }
   // The next state from the old state o and this cycle's inputs.
   Model next(const Model &o, const In &in, bool &picked, bool *took) {
     Model n = o;
+    n.tq = 0;
     // The age order: last cycle's leads, this cycle's entries, slot order.
     n.mvq = in.mv;
     n.raq = (in.rg | in.rf | in.rd) != 0 || in.xv != 0;
@@ -338,6 +342,7 @@ struct Bench {
       cov_race += o.cv[k] && tk && (int(k) == lw || int(k) == lr);
       took[k] = tk;
       cov_take += tk;
+      if (tk) n.tq |= 1u << k;
       n.cv[k] = int(k) == lw || int(k) == lr || (o.cv[k] && !tk);
       if (int(k) == lw) {
         n.ca[k] = o.wa; n.cf[k] = o.wf; n.ck[k] = kWalk; n.ce[k] = 0; n.ct[k] = 0; n.cr[k] = false;
@@ -360,7 +365,8 @@ struct Bench {
     bool ok = bool(dut->pv_cm02h) == m.pv && bool(dut->pk_cm02h) == m.pkv &&
               (!m.pkv || dut->pe_cm02h == m.pe) && bool(dut->tx_cm03h) == m.tx &&
               unsigned(dut->xg_cm02h) == (m.px >= 0 ? 1u << m.px : 0u) && unsigned(dut->xm_cm03h) == m.xm &&
-              (!m.tx || (dut->te_cm03h == m.te && dut->tt_cm03h == m.tt)) && bool(dut->wb_cm02h) == m.ws;
+              (!m.tx || (dut->te_cm03h == m.te && dut->tt_cm03h == m.tt)) && bool(dut->wb_cm02h) == m.ws &&
+              unsigned(dut->tq_cm03h) == m.tq;
     if (vq_due) ok = ok && dut->vq_cm03h == m.vq;
     for (unsigned k = 0; k < kNS; ++k) {
       ++checked;
@@ -429,6 +435,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   Xq xq[kNS];
   unsigned pxr = 8;
   Gen gx(0x5e1);   // the offers' own stream, so the other inputs' stay as they were
+  // used: last cycle's launches per bank, as miu_lead flops them. A first
+  // pass launches the cycle after A1 owns its slot, on a bank of its own
+  // (its own stream); a pass two cycles after its take (H-1 to H+1). lu is
+  // the launches of the cycle before, la this cycle's, lb next cycle's.
+  Gen gu(0x0ed);
+  unsigned lu = 0, la = 0, lb = 0, lc = 0;
   for (unsigned i = 0; i < n; ++i) {
     if (scenario == "medium") { pa = 6; pask = 4; pgr = 50; pw = 1; pown = 30; }
     else if (scenario == "high") { pa = 25; pask = 15; pgr = 70; pw = 3; pown = 60; }
@@ -522,8 +534,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     for (unsigned bk = 0; bk < kNB; ++bk) {
       in.ge1 |= unsigned(g.pct(pgate)) << bk;
       in.ge2 |= unsigned(g.pct(pgate - 10)) << bk;
-      in.used |= unsigned(g.pct(30)) << bk;
     }
+    in.used = lu;
     // The walker: one read, while wb is low and none sent in the last cycles.
     if (!b.dut->wb_cm02h && walk_quiet == 0 && g.pct(pw)) {
       in.wv = true;
@@ -589,6 +601,11 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     if (tq.size() > kNS && ++b.fails <= 20)
       std::fprintf(stderr, "pass: cycle %llu: %zu picks at the TLB, over its %u\n",
                    (unsigned long long)b.cyc, tq.size(), kNS);
+    for (unsigned k = 0; k < kNS; ++k) {
+      if (in.own >> k & 1) lb |= 1u << gu.below(kNB);
+      if (took[k]) lc |= 1u << unsigned(o.ca[k] & (kNB - 1));
+    }
+    lu = la; la = lb; lb = lc; lc = 0;
     prev = in;
     pmv = prev.mv;
     for (unsigned s = 0; s < kNS; ++s) { pme[s] = nme[s]; nme[s] = cme[s]; }
