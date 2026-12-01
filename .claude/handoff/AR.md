@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 484, TI 688, OA 592, OI 506, IS 206,
-  RA 185, RI 112, CP 166, MA 344, DA 140, Conventions 23, MI 123, DI 137,
+- **Bookmarks** (revs read through): AR 485, TI 688, OA 593, OI 506, IS 206,
+  RA 185, RI 112, CP 166, MA 345, DA 141, Conventions 23, MI 123, DI 139,
   WA 48 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
@@ -120,15 +120,22 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 485 .787083 (rev 485; Needs TI, WA, IS; MA FYI) - MOST URGENT.**
+  DA rev 141 (rows .145011, .146231; Daniel 12-01): WA-20 (7)(8)(9) agreed
+  as WA proposed; warm reset keeps memory by MA's (c), MLC recalls the
+  core's owned lines by probe before rst_n (CRU reset-prepare CSR,
+  ccv_cru_mlc_recall / ccv_mlc_cru_recall_done, recall probe_type).
+  Spec: MLC tab rev 6 (.8246 recall, .7613 coherent host reads), CRU tab
+  rev 18 (.10188 reset/ASID/done hold). Watch TI's row for the channels.
 - **AR 484 .781155 (rev 484; Needs OA, WA, MA, DI; DA on (6)) - MOST
   URGENT.** (1) SYU re-answers a re-run wait via per-context phase-done bits
   (SYU tab .14100). (2) OA 591 (c) rejected (DEC drop loses a credit and a
   beat); (d) CCV_FET_MIG_WAIT_BOUND = CCV_OOE_DRAIN_BOUND + 2 HOP, OA to
   confirm the term (FET tab rev 60). (3) host reads coherent through MLC,
   probe DCU; no flush (MLC tab .7613). (4) CCV_CRU_DONE_HOLD, MA/DI derive,
-  0 today. (5) ASID switch: CRU count 8 is idle, no RAU level. (6) DA OWED:
-  warm reset keeps memory (AR recommends), MA prices (a) DCU state on cold
-  reset vs (b) host never resets with needed memory. (7) MI-100 agreed: an
+  0 today (DI-101: worst ack-to-ue 82 cycles, MA/WA settle the derive).
+  (5) ASID switch: CRU count 8 is idle, no RAU level. (6) DECIDED, DA 141.
+  OA 593 agreed (d), withdrew (c) and OA 592. (7) MI-100 agreed: an
   MC kill waits on no drain bit. Roster: WA session filled.
 - **AR 481 .779967 (rev 483; Needs OA, WA; TI FYI): superseded by AR 484 (2).**
   AR 480 (13)'s CCV_FET_MIG_BOUND withdrawn: AR 470 (29)'s flush is DEC's
@@ -139,10 +146,7 @@ Credit rules (TI-49):
   over 64. Watch for OA's answer; then the FET and DEC tabs follow it.
 - **AR 479 .774378 / AR 480 .777289 (rev 482; Needs WA, TI; DA on WA-20
   (7)-(9)) - MOST URGENT.** WA-20 (23) and WA-21 (29) answered, mostly
-  agree. DA OWED: WA-20 (7) fault-identity CSR in RAU, (8) M0 counts from
-  the first launch after reset zero, (9) forward progress only for warps of
-  admitted CTAs; AR recommends agree on all three; ask Daniel, then a DA
-  row and notify WA. Tab writes DONE 12-01: SPM rev 11 (.6312, zero floor,
+  agree. DA 141 DECIDED (7)-(9) as recommended. Tab writes DONE 12-01: SPM rev 11 (.6312, zero floor,
   BIST), Common rev 11 (.10002 kill pulse/epoch, .10945 level waits), FET
   rev 59 (counters, restore/reuse/kill bullet), DEC rev 22 (.14569 flush
   and drop at kill), SYU rev 11 (alloc ops list .11879/.11941, no exit op;
