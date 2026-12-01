@@ -69,7 +69,8 @@ public:
                           "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole",
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
-                          "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill"}) {
+                          "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
+                          "kill_answer_late"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -478,8 +479,20 @@ private:
     // DCU withholds the read a core-fatal UE hit (AR 389), and this is how
     // MIU completes it (OA 436; TI-487 option (3)). A walk belongs to no
     // warp and runs on.
+    killAnswer(mask, false);
+  }
+  /// The kill's answers (above), at its landing and, under MA re DI-96, on
+  /// every cycle until MIU's ack: a read a killed warp's job sends after
+  /// the kill began (an atomic's pass, a drain's read) may take a second
+  /// fatal UE and be withheld too, and OOE's ack waits on its completion.
+  /// kill-answers-once: only at the landing, as before.
+  void killAnswer(uint32_t mask, bool late) {
     for (Job &j : jobs_) {
       if (j.walk || !(mask >> (j.warp & 31) & 1u)) continue;
+      // Only reads are withheld (AR 389; MA rev 328 (19)): a write's answer,
+      // DCU's acceptance, always comes, and the drain level waits for it
+      // (MA-59 (b)). A store's drain read (st.pred) is a read.
+      if ((j.store && j.rmw != 1) || j.atom == 3) continue;
       for (auto o = outstanding_.begin(); o != outstanding_.end();)
         if (o->second.first == j.serial) {
           kill_drop_.insert(o->first);
@@ -488,6 +501,7 @@ private:
           j.moot = true;
           answered(j, o->second.second, o->first);
           k_.hit("kill_cmpl");
+          if (late) pbin("kill_answer_late");
           o = outstanding_.erase(o);
         } else {
           ++o;
@@ -709,6 +723,7 @@ private:
     // MA-59 (b): with nothing held, every slot's drain count is 0; one left
     // up is a write-bearing memop whose end was never counted down, which
     // would hold RAU's done for ever.
+    if (kmask_ && !ctl("kill-answers-once")) killAnswer(kmask_, true);
     if (!dslot_.empty() && atom_.empty() && !busy())
       for (const auto &d : dcount_)
         if (d.second) {
@@ -1385,6 +1400,7 @@ private:
       to_ooe_.push_back(
           {mo.slot, replayMsg(tag, unsigned(get(mo.msg, c.ooe_miu, "rs_idx"))), mo.tid});
     k_.hit("replay");
+    drainDown(mo.tid);   // an unstarted store, replayed: it never writes (MA-59 (b))
     order_.erase(std::find(order_.begin(), order_.end(), tag));
     tried_.erase(tag);
     memop_.erase(tag);
