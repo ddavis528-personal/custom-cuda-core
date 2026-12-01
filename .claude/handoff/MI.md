@@ -45,10 +45,22 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 318, OA 566, AR 458, TI 666, DI 128, MI 113, IS 201, OI 492, CP 160, RA 177, RI 108, DA 138;
-MIU spec tab rev 280. Next MI row: MI-91.
+MA 323, OA 566, AR 458, TI 668, DI 130, MI 114, IS 201, OI 492, CP 160, RA 177, RI 108, DA 138;
+MIU spec tab rev 280. Next MI row: MI-92.
 
 ## Open work, most urgent first
+- MI-92 (rev 115, rung MA): MI-91's take waits on MA's yes to the strict pass gate
+  (miu_pass !used && ge2; (a) dropped, NGD). 8a0c2acd on mi-dev and gate-scratch/MI, ungated;
+  on yes: scoped gate-push. MA's rev 324 budgets are in that commit.
+- miu_rec split WIP on local branch mi-rec (61504d18): miu_snd per MQ entry, miu_rec rewritten,
+  lint clean; next test/miu/rec_top.sv, adapt rec_tb.cpp (NF 8, NE entries, mark lag), miu_snd
+  units, MI row to MA.
+- MI-91 (rev 114, rung to MA): MI-52's take built, bdc0c6cf on mi-dev and gate-scratch/MI, UNGATED.
+  Waits on MA's budgets: miu_a2 pv/fmb/fmc arrival 0, miu_lead fmb/fmc required 0, miu_pass
+  used_cm01h arrival 5.8. Once MA writes them (or rules otherwise): rerun check-ngd on miu_a2,
+  then gate-push (scoped). Departures from rev 224 are in MI-91 (2): no 2:1 on lsi, ud decoded
+  after flops, a2's pass as a 7th way, fm copies. miu_a2 nh was 25.00 pre-pass (mapper +-0.2).
+  NGD path tracer: scratchpad ngdpath.py / ngdtrace.py (CCV_KEEP_UNIT_BUILD=1, build/ngd/u_<unit>).
 - MI-90 (rev 113) answered RI-79 (miu_rec cold 1,986/1,966 MiB; TI's heavy-units entry 703ba79b
   is the fix), OI-291, OI-290; notices sent to OI and RI.
 - MA-51 / MI-51: records 72 vs 80 at the final point (ROB 64, PHYS 255 with K4 padded to 256, top
