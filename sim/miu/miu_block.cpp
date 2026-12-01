@@ -65,10 +65,13 @@ public:
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
-                          "credit_at_record", "reask_after_free", "rec_alloc_2up"}) {
+                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "discard_whole",
+                          "orphan_kill", "spm_empty", "discard_addr_pending"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
+    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu",
+                 (unsigned long long)disc_peak_, (unsigned long long)kq_peak_);
     // late_pass_lat (OA 547): a record's fill write to its completion;
     // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
     for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
@@ -88,7 +91,7 @@ private:
   std::map<uint64_t, uint64_t> ans_at_;  ///< by record tid: its last line's DCU answer
   /// discarded: a bulk discard covered it before its address came, so the
   /// address ends it with a replay completion (TI-21).
-  struct Memop { unsigned slot; Bits msg; uint64_t at; uint64_t tid; bool discarded = false; };
+  struct Memop { unsigned slot; Bits msg; uint64_t at; uint64_t tid; bool discarded = false; uint64_t disc_at = 0; };
   struct Addr { unsigned slot; Bits msg; uint64_t tid; };
   /// Path A (OA 528; MI-62): a memop is named by its rob_tag and its RS_MIU
   /// row, unique while the load holds the row, until its fill, so a rob_tag
@@ -286,7 +289,38 @@ private:
       t.valid |= 1u << k;
     }
   }
+  // CCV_MIU_KILL_QUIESCE (MA-57), derived as MA's until TI's param lands:
+  // the MQ's committed stores of killed warps, 4 lines each, at DCU's
+  // lookup rate, then their memory rounds through one bank's MSHRs and an
+  // atomic's two, and the hops.
+  static constexpr uint64_t kKillLines = 4ull * ccv::prov::kMemopCredits * 4;
+  static constexpr uint64_t kKillQuiesce =
+      kKillLines / ccv::prov::kDcacheLookups +
+      ((kKillLines + ccv::kDcuMshrPerBank - 1) / ccv::kDcuMshrPerBank + 2) * ccv::prov::kTimeoutMem +
+      2ull * ccv::kLatHop;
+  static_assert(kKillQuiesce == 24620, "MA-57's figure today");
+  /// kill_valid to kill_ack within CCV_MIU_KILL_QUIESCE (MA-57), from the
+  /// oldest kill not yet acked. The ack leaves on the cycle MIU is quiet.
+  /// kill-hold-drain: holds the first ack one cycle past the bound.
+  bool killQuiet(uint32_t) const override {
+    const bool q = !busy();
+    if (!q || kq_start_ == UINT64_MAX) return q;
+    const uint64_t d = now_ - kq_start_;
+    if (!kq_hold_done_ && ctl("kill-hold-drain")) {
+      if (d <= kKillQuiesce) return false;
+      kq_hold_done_ = true;
+    }
+    k_.peak("kill_quiesce_peak", d);
+    kq_peak_ = std::max(kq_peak_, d);
+    if (d > kKillQuiesce)
+      k_.fail("miu: kill_ack %llu cycles after kill_valid, past CCV_MIU_KILL_QUIESCE %llu (MA-57)",
+              (unsigned long long)d, (unsigned long long)kKillQuiesce);
+    kq_start_ = UINT64_MAX;
+    return q;
+  }
+
   void onKill(uint32_t mask, unsigned) override {
+    if (kq_start_ == UINT64_MAX) kq_start_ = now_ - 1;   // kill_valid leads the mask
     for (auto &t : win_) t.second.clear();
     // OA 436 (TI-485 (5)(a), MA rev 104): MIU completes every memop of a
     // killed warp. A killed warp's atomic keeps its pass and its hold until
@@ -298,6 +332,24 @@ private:
       for (auto it = atom_.begin(); it != atom_.end();)
         it = mask >> (it->second.warp & 31) & 1u ? atom_.erase(it) : std::next(it);
     killed_ |= mask;
+    // MA-55 (WA-13 (3)): a kill clears each killed warp's orphan count, with
+    // no ready, and an orphan's answer after it frees its id only.
+    // kill-keeps-orphans: the count and the wait stand, as before MA-55.
+    for (unsigned w = 0; w != 32; ++w) {
+      if (!(mask >> w & 1u)) continue;
+      kill_at_[w] = now_;
+      if (ctl("kill-keeps-orphans")) continue;
+      if (orphans_[w]) pbin("orphan_kill");
+      for (auto it = orphan_.begin(); it != orphan_.end();)
+        if (it->second == w) { kill_drop_.insert(it->first); it = orphan_.erase(it); }
+        else ++it;
+      for (auto it = spm_orphan_.begin(); it != spm_orphan_.end();)
+        if (it->second == w) { spm_kill_drop_.insert(it->first); it = spm_orphan_.erase(it); }
+        else ++it;
+      orphans_[w] = 0;
+      demo_wait_ &= ~(uint64_t(1) << w);
+      ready_pend_ &= ~(uint64_t(1) << w);
+    }
     // A killed warp's read still owed by DCU is taken as answered now, with
     // no data, and DCU's answer, if one comes, is dropped (kill_drop_):
     // each job, load, store or atomic, then ends on its own path (a
@@ -409,7 +461,27 @@ private:
   /// and a warp is reported ready to RAU when its count returns to zero.
   std::map<unsigned, unsigned> orphan_;
   std::map<unsigned, unsigned> orphans_;
-  std::deque<Q> to_rau_;
+  /// MA-55 (WA-13 (1)-(3), (14)): a ready answers a demotion's discard only
+  /// (branch == tail, the whole ROB). demo_wait_ marks a warp whose
+  /// demotion waits for its orphans; ready_pend_ a ready not yet sent, one
+  /// a warp at most, sent round robin from ready_rr_ on the credited channel.
+  uint64_t demo_wait_ = 0, ready_pend_ = 0;
+  unsigned ready_rr_ = 0;
+  /// A kill's orphans (MA-55): their answers free the id and nothing else.
+  std::set<unsigned> spm_kill_drop_;
+  /// MA-55 (WA-13 (7)): the cycle each CTA slot was last written by
+  /// ccv_rau_miu_cta, and each warp's last kill; a memop's slot must have
+  /// been written since its warp's last kill.
+  std::map<unsigned, uint64_t> cta_wr_, kill_at_;
+  // MA rev 330 (a): a discard's replays, by tid, with the discard's cycle;
+  // each must complete within CCV_MIU_DISCARD_BOUND of it.
+  std::map<uint64_t, uint64_t> disc_at_;
+  // MA-57: kill_valid's cycle of the oldest kill not yet acked.
+  mutable uint64_t kq_start_ = UINT64_MAX;
+  mutable bool kq_hold_done_ = false;
+  uint64_t disc_peak_ = 0;
+  mutable uint64_t kq_peak_ = 0;
+  bool replay_late_done_ = false;
   /// A slot an ordinary message may use: a credit, and one more than the
   /// hinted completions hold back.
   bool free(unsigned chan, unsigned slot) {
@@ -582,6 +654,7 @@ private:
       const unsigned cta = unsigned(get(m, c.rau_miu, "cta_slot"));
       ro_[cta] = {get(m, c.rau_miu, "const_base"), get(m, c.rau_miu, "const_limit")};
       spm_[cta] = {get(m, c.rau_miu, "spm_base"), get(m, c.rau_miu, "spm_limit")};
+      if (!ctl("cta-unwritten")) cta_wr_[cta] = now_;
       // And where its launch-slot windows come from; the old launch's go.
       Windows &t = win_[cta];
       t.block = get(m, c.rau_miu, "launch_block_addr");
@@ -626,6 +699,18 @@ private:
         {
           const unsigned w = unsigned(get(m.payload, c.ooe_miu, "warp_id"));
           const unsigned cs = unsigned(get(m.payload, c.ooe_miu, "cta_slot"));
+          // Its CTA slot was written since the warp's last kill (MA-55,
+          // WA-13 (7)): miu_cta lands before the CTA's first launch.
+          {
+            const auto wr = cta_wr_.find(cs);
+            const auto kl = kill_at_.find(w);
+            // A killed atomic's write step still lands after the kill, in its
+            // A1's entry (OA 436), so it is exempt: it is no new memop.
+            const bool a3 = get(m.payload, c.ooe_miu, "mem_op") == kMemAtomicWrite;
+            if (wr == cta_wr_.end() || (!a3 && kl != kill_at_.end() && wr->second <= kl->second))
+              k_.fail("miu: rob tag %u (warp %u) names CTA slot %u, unwritten since %s (MA-55)",
+                      rtag, w, cs, kl != kill_at_.end() ? "the warp's last kill" : "reset");
+          }
           if (k_.cta_slot_of.count(w) && cs != k_.cta_slot_of[w]) {
             k_.fail("miu: rob tag %u (warp %u) names CTA slot %u; RAU gave it %u", rtag, w, cs,
                     k_.cta_slot_of[w]);
@@ -677,6 +762,9 @@ private:
         }
         auto mo = memop_.find(tag);
         if (mo != memop_.end() && mo->second.discarded) {
+          // MA rev 336: its replay is in the bound, the pair lag later.
+          pbin("discard_addr_pending");
+          disc_at_[mo->second.tid] = mo->second.disc_at;
           replay(tag, mo->second);   // a discarded memop's address: it ends here
           continue;
         }
@@ -782,7 +870,7 @@ private:
           const unsigned w = orph->second;
           orphan_.erase(orph);
           ids_.release(id);
-          if (--orphans_[w] == 0 && k_.brk != "early-ready") ready(w);
+          if (--orphans_[w] == 0) orphansHome(w);
           continue;
         }
         auto o = outstanding_.find(id);
@@ -823,12 +911,16 @@ private:
       while (has(c.spm_miu, s)) {
         Receiver::Msg m = take(c.spm_miu, s);
         const unsigned id = unsigned(get(m.payload, c.spm_miu, "req_id"));
+        if (spm_kill_drop_.erase(id)) {   // a killed warp's orphan: its id only (MA-55)
+          spm_ids_.release(id);
+          continue;
+        }
         auto orph = spm_orphan_.find(id);
         if (orph != spm_orphan_.end()) {
           const unsigned w = orph->second;
           spm_orphan_.erase(orph);
           spm_ids_.release(id);
-          if (--orphans_[w] == 0 && k_.brk != "early-ready") ready(w);
+          if (--orphans_[w] == 0) orphansHome(w);
           continue;
         }
         auto o = spm_out_.find(id);
@@ -980,6 +1072,7 @@ private:
     auto drain = [&](std::deque<Q> &q, unsigned chan) {
       for (auto it = q.begin(); it != q.end();)
         if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid)) &&
+            !(chan == c.miu_ooe && replayLate(it->tid)) &&
             !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow()))) {
           if (chan == c.miu_ooe) sendCmpl(it->slot, it->msg, it->tid);
           else if (chan == c.miu_rcu) sendRcu(it->slot, it->msg, it->tid);
@@ -992,7 +1085,7 @@ private:
     drain(to_rcu_, c.miu_rcu);
     drain(to_ooe_, c.miu_ooe);
     drain(to_dcu_, c.miu_dcu);
-    drain(to_rau_, c.miu_ready);
+    sendReady();
     if (!l0_.empty()) l0Refill();
     a1GateFlop();
     ids_.tick();
@@ -1038,9 +1131,9 @@ private:
       const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
       if (amop == kMemAtomicRead || amop == kMemAtomicWrite) continue;
       if (addr_.erase(tag)) now.push_back(tag);
-      else mo.discarded = true;   // ended by its address, which is on its way
+      else { mo.discarded = true; mo.disc_at = now_; }   // ended by its address, which is on its way
     }
-    for (unsigned tag : now) replay(tag, memop_[tag]);
+    for (unsigned tag : now) { disc_at_[memop_[tag].tid] = now_; replay(tag, memop_[tag]); }
     for (auto it = jobs_.begin(); it != jobs_.end();) {
       Job &j = *it;
       if (j.walk || j.store || j.atom || j.warp != w || j.promised || !inRange(robOf(j.tag), branch, tail)) { ++it; continue; }
@@ -1076,12 +1169,24 @@ private:
           ++o;
         }
       if (k_.brk != "drop-replay") to_ooe_.push_back({j.memop_slot, replayMsg(j.tag, j.rs_idx), j.tid});
+      disc_at_[j.tid] = now_;
       if (k_.brk == "replay-twice") to_ooe_.push_back({j.memop_slot, cmpl(j), j.tid});
       k_.hit("replay");
       it = jobs_.erase(it);
     }
+    // MA-55 (WA-13 (2)) answers only a demotion's discard, told by branch ==
+    // tail (the schema's encoding). OOE sends a demotion's range as (head - 1,
+    // tail], equal only when its ROB is full or empty (ooe_core squashAfter),
+    // so MIU cannot tell it from a mispredict's yet (MI-95): every discard is
+    // answered, as before, once the warp's orphans are home. discard_whole
+    // counts the discards that do carry branch == tail.
     // early-ready: reported at the discard, not when its orphans are home.
-    if (!orphans_[w] || k_.brk == "early-ready") ready(w);
+    if (branch == tail) pbin("discard_whole");
+    if (!orphans_[w] || k_.brk == "early-ready") {
+      if (!(ready_pend_ >> w & 1u)) ready(w);   // one ready answers both
+    } else {
+      demo_wait_ |= uint64_t(1) << w;
+    }
   }
 
   /// A memop not started, ended by a discard: its replay completion.
@@ -1121,6 +1226,27 @@ private:
     putLane(m, c.miu_rcu, "load_data", l, getLane(m, c.miu_rcu, "load_data", l) ^ 1u);
   }
 
+  // CCV_MIU_DISCARD_BOUND (MA rev 330 (a)), local until TI adds the param;
+  // provisional until miu_out's RTL confirms it. From the discard landing to
+  // its last replay's payload: the discard flopped (RST-1, CG-5), its
+  // replays formed into the completion queue, every MQ entry of the slot's
+  // completion ahead of the last, one a cycle (OOE never delays taking one:
+  // fixed_latency, A-47), a data message already started first, and the
+  // valid's lead (lead_fault), and a memop whose address is on its way at
+  // the discard, ended when it lands (MIU's own pair lag; MA rev 336):
+  // 2 + CCV_MEMOP_CREDITS + 1 + 1 + CCV_LAT_MIU_PAIR_LAG.
+  static constexpr unsigned kDiscardBound = 4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag;
+  static_assert(kDiscardBound == 17, "MI's figure today (MA rev 336)");
+  // replay-late: holds the first discard's replay one cycle past the bound.
+  bool replayLate(uint64_t tid) {
+    if (replay_late_done_ || !ctl("replay-late")) return false;
+    const auto da = disc_at_.find(tid);
+    if (da == disc_at_.end()) return false;
+    if (now_ - da->second <= kDiscardBound) return true;
+    replay_late_done_ = true;
+    return false;
+  }
+
   void sendCmpl(unsigned slot, const Bits &m, uint64_t tid) {
     const Ch &c = ch();
     // A load sent safe completes once, with status ok (MA rev 266; OA 533).
@@ -1134,6 +1260,18 @@ private:
       }
     }
     send(c.miu_ooe, slot, withLead(m), tid);
+    if (auto da = disc_at_.find(tid); da != disc_at_.end()) {
+      if (get(m, c.miu_ooe, "status") == kStatusReplay) {
+        const uint64_t d = now_ - da->second;
+        k_.peak("discard_replay_peak", d);
+        disc_peak_ = std::max(disc_peak_, d);
+        if (d > kDiscardBound)
+          k_.fail("miu: rob tag %u's replay completes %llu cycles after its discard, past "
+                  "CCV_MIU_DISCARD_BOUND %u (MA rev 330 (a))",
+                  unsigned(get(m, c.miu_ooe, "rob_tag")), (unsigned long long)d, kDiscardBound);
+      }
+      disc_at_.erase(da);
+    }
     if (auto fa = fill_at_.find(tid); fa != fill_at_.end()) {
       if (get(m, c.miu_ooe, "status") == kStatusComplete && now_ >= fa->second.at) {
         Lat &l = fa->second.rec ? lat_rec_ : lat_miss_;
@@ -1296,9 +1434,32 @@ private:
 
   void ready(unsigned w) {
     if (k_.brk == "no-ready") return;
-    Bits r = msgOf(ch().miu_ready);
-    put(r, ch().miu_ready, "warp_id", w);
-    to_rau_.push_back({0, r, makeUid(IdClass::kNone, 0)});
+    // No ready is lost (MA-55): a demotion's ready is pending at most once,
+    // since RAU sends no second demotion before the first's restore.
+    if (ready_pend_ >> w & 1u)
+      k_.fail("miu: a ready for warp %u while its last is still pending: one is lost (MA-55)", w);
+    ready_pend_ |= uint64_t(1) << w;
+  }
+  /// One pending ready a cycle, round robin over the warps (MA-55).
+  void sendReady() {
+    const Ch &c = ch();
+    if (!ready_pend_ || !free(c.miu_ready, 0)) return;
+    for (unsigned i = 0; i != 64; ++i) {
+      const unsigned w = (ready_rr_ + i) & 63u;
+      if (!(ready_pend_ >> w & 1u)) continue;
+      Bits r = msgOf(c.miu_ready);
+      put(r, c.miu_ready, "warp_id", w);
+      send(c.miu_ready, 0, r, makeUid(IdClass::kNone, 0));
+      ready_pend_ &= ~(uint64_t(1) << w);
+      ready_rr_ = (w + 1) & 63u;
+      return;
+    }
+  }
+  /// A warp's orphan count fell to zero: its demotion, if one waits, is ready.
+  void orphansHome(unsigned w) {
+    if (!(demo_wait_ >> w & 1u)) return;
+    demo_wait_ &= ~(uint64_t(1) << w);
+    if (k_.brk != "early-ready") ready(w);
   }
 
   /// Committed stores first (they are older than anything still issuing),
@@ -1811,7 +1972,12 @@ private:
     uint32_t sbad = 0;
     if (j.spm) {
       const auto sp = spm_.find(cta);
-      const uint64_t size = sp == spm_.end() ? 0 : sp->second.second - sp->second.first + 1;
+      // Signed (MA-55, WA-13 (5)): limit < base is an empty region, size 0
+      // or less, and every access faults. empty-unsigned: the size wraps.
+      int64_t ssz = sp == spm_.end() ? 0 : int64_t(sp->second.second) - int64_t(sp->second.first) + 1;
+      if (sp != spm_.end() && ssz <= 0) pbin("spm_empty");
+      if (ctl("empty-unsigned") && sp != spm_.end()) ssz = int64_t(sp->second.second - sp->second.first + 1);
+      const uint64_t size = ssz > 0 ? uint64_t(ssz) : 0;
       for (unsigned l = 0; l != kLanes; ++l)
         if ((j.active >> l & 1u) && miu::sharedFault(j.addr[l], j.pxfer ? 4u : j.bytes, size)) {
           sbad |= 1u << l;
@@ -3244,7 +3410,7 @@ private:
   }
   bool busy() const override {
     return cred_pend_ent_ || cred_pend_std_ || !jobs_.empty() || !drops_.empty() || !late_faults_.empty() || !held_.empty() || !ecc_beats_.empty() || !order_.empty() || !stores_.empty() || !timed_.empty() ||
-           !hints_.empty() || !orphan_.empty() || !to_rau_.empty() || !ue_first_.empty() ||
+           !hints_.empty() || !orphan_.empty() || ready_pend_ != 0 || !ue_first_.empty() ||
            !rec_drop_.empty() || !addr_wait_.empty() ||
            !spm_out_.empty() || !spm_orphan_.empty() ||
            !committed_.empty() || !to_rcu_.empty() || !to_ooe_.empty() ||

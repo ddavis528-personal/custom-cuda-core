@@ -122,8 +122,9 @@ module miu_ids #(
   // MQ entry frees (no ccv_miu_rcu_data credit, an RA-28 (a) yield) is
   // asked again as {line, lanes} from its id.
   input  logic [NS*AW-1:0] tl_cm06h,
-  // A2's drop (miu_a2's flops, a cycle on): slot k's lookup that took an id
-  // last cycle was dropped; the id is free two cycles on.
+  // A2's drop (miu_a2's flops, a cycle on): slot k's lookup was dropped;
+  // if it took an id last cycle (a re-ask takes none: MI-85), the id is
+  // free two cycles on.
   input  logic [NS-1:0]    dp_cm06h,
   // A2: slot k's preselected id and whether it holds one.
   output logic [NS*IW-1:0] pid_cm06h,
@@ -180,20 +181,20 @@ module miu_ids #(
   logic          rs_q_cm05h;
   logic          rd_q_cm06h;
   logic          ch_q_cm06h;           // a release or a drop freed an id last cycle
-  logic          tl_q_cm06h;           // a take last cycle (a drop may follow)
+  logic [NS-1:0] tl_q_cm06h;           // slot k took an id last cycle (its drop gives it back)
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       lv_q_cm06h <= '0;
       rs_q_cm05h <= 1'b0;
       rd_q_cm06h <= 1'b0;
       ch_q_cm06h <= 1'b1;
-      tl_q_cm06h <= 1'b0;
+      tl_q_cm06h <= '0;
     end else begin
       lv_q_cm06h <= lv_cm05h;
       rs_q_cm05h <= rs_cm04h;
       rd_q_cm06h <= rs_q_cm05h;
       ch_q_cm06h <= (|rl_cm06h) || (|dqv_q_cm06h);
-      tl_q_cm06h <= |tk_cm06h;
+      tl_q_cm06h <= tk_cm06h;
     end
   end
 
@@ -226,11 +227,11 @@ module miu_ids #(
   // after a take, when a drop may arrive, or while one is held.
   logic [NS-1:0]    dqv_q_cm06h;
   logic [NS*QW-1:0] dqi_q_cm06h;
-  wire dq_en_cm06h = tl_q_cm06h || (|dqv_q_cm06h) || rst_r01h;
+  wire dq_en_cm06h = (|tl_q_cm06h) || (|dqv_q_cm06h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (dq_en_cm06h) begin
       if (rst_r01h) dqv_q_cm06h <= '0;
-      else          dqv_q_cm06h <= dp_cm06h;
+      else          dqv_q_cm06h <= dp_cm06h & tl_q_cm06h;
       dqi_q_cm06h <= tid_q_cm06h;
     end
   end
@@ -572,7 +573,6 @@ module miu_ids #(
     for (int j = 0; j < NR; j++)
       rd_out_cm05h[j] = qv_cm05h[j] && qid_cm05h[j*IW +: IW] >= IW'(NI);
   `CCV_ASSERT(tk_held, (tk_cm06h & ~(pv_q_cm06h & lv_q_cm06h)) == '0)
-  `CCV_ASSERT(dp_take, tl_q_cm06h || dp_cm06h == '0)
   `CCV_ASSERT(rs_lead, rs_q_cm05h || qv_cm05h == '0)
   `CCV_ASSERT(rl_read, rd_q_cm06h || rl_cm06h == '0)
   `CCV_ASSERT(rl_live, rl_free_cm06h == '0)
