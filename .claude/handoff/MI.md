@@ -51,7 +51,7 @@ WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev
 ## Open work, most urgent first
 - mi-m55 (branch, worktree /home/user/mi-m55) at 08491bd1: MA-55 model rules (880fe723) + MI-96/97
   bounds (CCV_MIU_DISCARD_BOUND 17 local per MA rev 336, bin discard_addr_pending, kill quiesce 24,620 local; controls replay-late,
-  kill-hold-drain via CCV_MIU_BREAK). Merge into mi-dev and gate after 6bbfe0d0's gate. Switch the
+  kill-hold-drain via CCV_MIU_BREAK). Switch the
   local constants to params when TI lands them (MI-96). MI-95: OA 588 and MA 335 agree to (A); OI
   fixes OOE's demotion rob_tag first, then MI builds the demotion-only ready (discard_whole bin).
 - MA-56 (after TI's schema lands): ccv_miu_rau_drain, per-CTA-slot 6-bit store counts from arrival
@@ -59,8 +59,8 @@ WA 26 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev
   .shared write passes (stores, st.pred .shared, A3) until SPM's answer, control drain-skips-spm.
   Plus the TLB invalidate from CRU (DTLB, L0, walker clear; done from a flop), with controls.
 - MI-96/97/98 open on TI (TI-687 added 14 in 9b5987c2, TI-688 17 at 6536de5; MI-98 says 17, CHECK texts, gate-scratch/MI da032ced holds 08491bd1). Switch the model to ccv::prov constants once TI's params merge.
-- Pushed 6bbfe0d0 (SCOPED PASS). Gate in flight: mi-dev at 08491bd1 (mi-m55 fast-forward), job log /root/ccv-logs/job-gate-push-20261130-235317-11474.log.
-- After the push: merge mi-dev into mi-rec (mi-rec predates MI-91), then bash scratchpad/r80.sh
+- Pushed 08491bd1 (SCOPED PASS) on 6bbfe0d0: MA-55 model rules and the MI-96/97 bounds are on ccr-58815650-0ch1hh.
+- mi-rec has mi-dev merged (21153d14). Next: bash scratchpad/r80.sh
   (miu_rec at 80 in throwaway /home/user/mi-r80, never commit it; remove after).
 - miu_rec split (branch mi-rec in /home/user/mi-wt, gate-scratch/MI 79122535): bench + 7 controls
   pass at 8 and 80 records; NGD clean; CG ~96 ungated vs 76 allowed: MI row to MA (waiver/pooling),
