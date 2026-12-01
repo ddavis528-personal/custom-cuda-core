@@ -66,7 +66,8 @@ public:
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
                           "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole",
-                          "orphan_kill", "spm_empty", "discard_addr_pending"}) {
+                          "orphan_kill", "spm_empty", "discard_addr_pending",
+                          "rec_a1_cycles", "rec_presel_short"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -151,6 +152,7 @@ private:
     /// lines asked again from all-unsent, each line's lanes written to RCU
     /// as their own pass, the completion after the last.
     bool rec = false;
+    int rid = -1;                    ///< its in-flight record's number (MA rev 338)
     unsigned dsent = 0, npass = 0;   ///< lines whose data has gone; requests made
     uint64_t last_data = 0;          ///< the cycle of its last pass's data
     uint64_t last_req = 0;           ///< a record's last line request
@@ -1556,11 +1558,44 @@ private:
     const unsigned n = v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : 0;
     return n >= 1 && n < ccv::kMiuMemopsInflight ? n : ccv::kMiuMemopsInflight;
   }();
-  bool recFull() const {
+  bool recFull() {
+    presel();
+    if (a1_at_ != now_) { a1_at_ = now_; pbin("rec_a1_cycles"); }
     unsigned n = 0;
     for (const Job &j : jobs_)
       if (!j.walk && (j.rec || j.back < j.lines.size())) ++n;
-    return n >= recs_;
+    if (n >= recs_) return true;
+    if (ctl("presel-off")) return false;
+    for (int p : ps_)
+      if (p >= 0) return false;
+    // Free records, none preselected yet: the cost of MA rev 338's rule.
+    if (short_at_ != now_) { short_at_ = now_; pbin("rec_presel_short"); }
+    return true;
+  }
+  /// The records in four quarters, each quarter's next free record
+  /// preselected (MA rev 338, MIU tab rev 288; miu_rec's ps): a record
+  /// freed this cycle is preselected from the next, and a taken
+  /// preselection is refilled from the next cycle.
+  int ps_[4] = {-1, -1, -1, -1};
+  std::vector<bool> rbusy_prev_;
+  uint64_t presel_at_ = ~uint64_t(0), a1_at_ = ~uint64_t(0), short_at_ = ~uint64_t(0);
+  void presel() {
+    if (presel_at_ == now_) return;
+    presel_at_ = now_;
+    std::vector<bool> busy(recs_, false);
+    for (Job &j : jobs_) {
+      if (j.rid < 0) continue;
+      if (j.walk || !(j.rec || j.back < j.lines.size())) j.rid = -1;   // freed
+      else busy[unsigned(j.rid)] = true;
+    }
+    if (rbusy_prev_.size() != recs_) rbusy_prev_.assign(recs_, false);
+    const unsigned qn = (recs_ + 3) / 4;
+    for (unsigned q = 0; q < 4; ++q) {
+      if (ps_[q] >= 0) continue;
+      for (unsigned r = q * qn; r < std::min(recs_, (q + 1) * qn); ++r)
+        if (!busy[r] && !rbusy_prev_[r]) { ps_[q] = int(r); break; }
+    }
+    rbusy_prev_ = busy;
   }
   /// Memops that waited at A2: started later, never as hits.
   std::set<unsigned> lost_;
@@ -2331,6 +2366,14 @@ private:
   }
 
   void launch(Job j) {
+    // A memop that holds an in-flight record takes the first valid
+    // quarter's preselected one (MA rev 338); recFull held it back if none.
+    // presel-off (CCV_MIU_BREAK, pricing only): any free record, as before.
+    if (!j.walk && (j.rec || j.back < j.lines.size()) && !ctl("presel-off")) {
+      for (int &p : ps_)
+        if (p >= 0) { j.rid = p; p = -1; break; }
+      if (j.rid < 0) k_.fail("miu: rob tag %u starts with no preselected record (MA rev 338)", robOf(j.tag));
+    }
     j.serial = ++serial_;
     j.h = now_;
     j.first = !j.fp.empty();
