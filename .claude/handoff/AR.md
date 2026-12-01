@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 483, TI 685, OA 584, OI 504, IS 201,
-  RA 182, RI 108, CP 161, MA 337, DA 140, Conventions 23, MI 112, DI 128,
-  WA 43 (tab node c7e32865-f040, made by AR 11-30)
+- **Bookmarks** (revs read through): AR 484, TI 688, OA 592, OI 506, IS 206,
+  RA 185, RI 112, CP 166, MA 344, DA 140, Conventions 23, MI 123, DI 137,
+  WA 48 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
@@ -120,7 +120,17 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
-- **AR 481 .779967 (rev 483; Needs OA, WA; TI FYI) - MOST URGENT.**
+- **AR 484 .781155 (rev 484; Needs OA, WA, MA, DI; DA on (6)) - MOST
+  URGENT.** (1) SYU re-answers a re-run wait via per-context phase-done bits
+  (SYU tab .14100). (2) OA 591 (c) rejected (DEC drop loses a credit and a
+  beat); (d) CCV_FET_MIG_WAIT_BOUND = CCV_OOE_DRAIN_BOUND + 2 HOP, OA to
+  confirm the term (FET tab rev 60). (3) host reads coherent through MLC,
+  probe DCU; no flush (MLC tab .7613). (4) CCV_CRU_DONE_HOLD, MA/DI derive,
+  0 today. (5) ASID switch: CRU count 8 is idle, no RAU level. (6) DA OWED:
+  warm reset keeps memory (AR recommends), MA prices (a) DCU state on cold
+  reset vs (b) host never resets with needed memory. (7) MI-100 agreed: an
+  MC kill waits on no drain bit. Roster: WA session filled.
+- **AR 481 .779967 (rev 483; Needs OA, WA; TI FYI): superseded by AR 484 (2).**
   AR 480 (13)'s CCV_FET_MIG_BOUND withdrawn: AR 470 (29)'s flush is DEC's
   fetch buffer, upstream of the held uop, which waits on OOE's shared
   decode queue (CCV_P_DECQ 15, OA 455). OA chooses: (a) OOE takes and drops
