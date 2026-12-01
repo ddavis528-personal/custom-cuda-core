@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 486, TI 693, OA 593, OI 506, IS 210,
+- **Bookmarks** (revs read through): AR 486, TI 695, OA 593, OI 506, IS 211,
   RA 187, RI 113, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
   WA 55 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
@@ -120,8 +120,10 @@ Credit rules (TI-49):
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
 - **AR 486 (rev 486), re WI-23 T6-T9 and WI-24 U5/U6:** notices to WI, TI
-  and IS. Open: IS on whether 8d23f02's fault record carries the grid tag;
-  TI on the formal flow and budget and CCV_SPM_ZERO_BOUND. WI is the RAU
+  and IS. IS 211: 8d23f02 is ISA only, no grid tag in ccv-sim's record;
+  IS proposes CP's ccv-grid stamps it (IS/CP's; U6's tag check waits).
+  TI-699 matches T6 (bench chparam). Open: TI on the formal flow, budget
+  and CCV_SPM_ZERO_BOUND. WI is the RAU
   implementer (session_01QPk2jzTVJ6n7VNnoinY5Md, tab a6f35a42-72ad), added
   to the roster 12-01; PI's id is not known yet. Bookmark WI 17.
 - **IS 210:** IS-28 closed (O-88 to O-94, ISA v1.9 §5.10, compiler 8d23f02).
