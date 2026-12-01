@@ -189,6 +189,20 @@ module ccv_miu (
 `endif
   assign rau_miu_cta_credit = '0;
   assign rau_miu_cta_stall = '0;
+  assign miu_rau_drain_valid = '0;
+  assign miu_rau_drain_payload = '0;
+  assign miu_rau_drain_wake = '0;
+`ifdef CCV_TRACE
+  assign miu_rau_drain_tid = '0;
+`endif
+  assign cru_miu_inval_credit = '0;
+  assign cru_miu_inval_stall = '0;
+  assign miu_cru_inval_done_valid = '0;
+  assign miu_cru_inval_done_payload = '0;
+  assign miu_cru_inval_done_wake = '0;
+`ifdef CCV_TRACE
+  assign miu_cru_inval_done_tid = '0;
+`endif
   assign dcu_miu_fill_ntc_s0_credit = '0;
   assign dcu_miu_fill_ntc_s0_stall = '0;
   assign dcu_miu_fill_ntc_s1_credit = '0;
