@@ -61,6 +61,7 @@ DA 114/115 bar for zero-cycle rx ends (S1 gain): <=0.2% stays flopped; 0.2-0.5% 
 architect may approve only if the end meets module NGD without the flop; can't meet 12 NGD -> Daniel.
 
 ## Open work, most urgent first
+- (-40) MOST URGENT. ri-wa12 (ri-cf) at dfd5a1f3 is not pushed. Gate red twice: (1) duplicate unit cr_src_rcu_mig, fixed dfd5a1f3 by dropping RCU's copy (TI's is in test/common); (2) check-ngd only, at TI's credit ends: cr_dst.ngd.json credit_o/credit_n required 20 per module (FLOPPED 0 should be a flop, 0), rel_n 8 vs mrel/crel 12.8, rcu_pca_mig_credit into a COMB cr_src (AR rev 285 (5)). RI-86 (rev 114) asks TI/AR/RA; notices sent. Logs verify-dfd5a1f3-20261201-1752.d/ngd.log. On TI's fix: merge it, gate-push ri-wa12, then notify TI+RA (RA 185 (10)). If RA allows (c), flop mrel/crel in rcu_mig.
 - (-39) 12-01 sweep pushed ef0daf34: merged 5e4d6c70 158, 564baaef 109 (roster WA date: kept 12-01), 58815650 47,
   80102643 39, doowtf 32, miu-dcu-spec 28, infra 25, 9eb50716 18, 126afa13 16, c22116ce 10, 3868632d 9 (sweep-merge.sh;
   git merge >300 s). Next: TI-692 warm-reset port on every RTL top (RCU too), after TI's DA-139 gate; watch for its notice.
