@@ -1122,16 +1122,16 @@ int main(int argc, char **argv) {
     EXPECT(b.h.bins["dcu_store_write"] == 1 && b.h.fails.empty(), "written, no CHECK");
   });
 
-  // The proposed CCV_DCU_STORE_READ_BOUND (AR 484 (4), MA rev 345):
-  // BANK_AGE + 4 (QDEPTH - 1) + FILL_AGE + 5 = 85; a store hit held one
-  // cycle past it (CCV_DCU_ST_CONFLICT, the control) is refused.
+  // The proposed CCV_DCU_ST_WAIT_MAX (AR 484 (4), MA-60, DI-102):
+  // BANK_AGE + 2 (2 (QDEPTH - 1) + 2 + 1 + 2 MSHR_PER_BANK) = 146; a store
+  // hit held one cycle past it (CCV_DCU_ST_CONFLICT, the control) is refused.
   test("st-read-bound-control", [&] {
     Config c = cfg(9);
-    c.st_conflict = c.age + 4 * (c.qdepth - 1) + ccv::prov::kDcuFillAge + 6;
+    c.st_conflict = c.age + 2 * (2 * (c.qdepth - 1) + 2 + 1 + 2 * ccv::kDcuMshrPerBank) + 1;
     Bench b(c);
     own(b, bank0(1), 61);
     b.reqs[b.t] = {st(0, 1, bank0(1), 0, 0x5a)};
-    b.run(b.t + 140);
+    b.run(b.t + 220);
     EXPECT(refused(b, "past the bound"), "the control is refused");
   });
 

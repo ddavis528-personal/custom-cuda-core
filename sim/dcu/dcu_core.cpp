@@ -634,13 +634,16 @@ void Core::serve(const Acc &a, uint64_t born) {
     // The store's wait in its bank queue, placement to read (MA rev 343, for
     // AR's done hold, WA-28): its worst, a peak bin.
     h_.peak("dcu_store_read_wait_max", now_ - a.born);
-    // CHECK (AR 484 (4), MA rev 345): a store hit reads within the proposed
-    // CCV_DCU_STORE_READ_BOUND of its placement: it ages in BANK_AGE, then
-    // only the accesses ahead of it in a full queue (each at most a read and
-    // a booked write, 2 cycles apiece) and one held fill (FILL_AGE + 5) go
-    // first. CCV_DCU_ST_CONFLICT past it, the control, must trip it.
+    // CHECK (AR 484 (4), MA-60, DI-102): a store hit reads within the
+    // proposed CCV_DCU_ST_WAIT_MAX of its placement: it ages in BANK_AGE;
+    // then a bank access every 2 cycles goes to, at most, the waiters ahead
+    // of it with their booked writes (2 (QDEPTH - 1)), the writes booked
+    // before it (2), a mispredict's re-read (1) and, since a held fill goes
+    // ahead of an aged waiter, each of its bank's misses' fill write and
+    // victim read (2 MSHR_PER_BANK). CCV_DCU_ST_CONFLICT past it, the
+    // control, must trip it.
     {
-      const uint64_t bound = c_.age + 4 * (c_.qdepth - 1) + kFillHold + 5;
+      const uint64_t bound = c_.age + 2 * (2 * (c_.qdepth - 1) + 2 + 1 + 2 * ccv::kDcuMshrPerBank);
       if (now_ - a.born > bound)
         h_.fail(fmt("dcu: a store hit read %llu cycles after its placement, past the bound %llu",
                     now_ - a.born, bound));
