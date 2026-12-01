@@ -1647,31 +1647,94 @@
     },
     {
       "name": "CCV_MIU_KILL_QUIESCE",
-      "value": 24620,
+      "value": 4113,
       "status": "provisional",
-      "source": "MA-57, WA-18 (3)",
+      "source": "MA-59 (replacing MA-57), WA-18 (3)",
       "decided_at": "MIU architecture session, with its inputs (a derived value is never more settled than they are)",
-      "derive": "(4 * CCV_MEMOP_CREDITS * 4) // CCV_DCACHE_LOOKUPS + ((4 * CCV_MEMOP_CREDITS * 4 + CCV_DCU_MSHR_PER_BANK - 1) // CCV_DCU_MSHR_PER_BANK + 2) * CCV_P_TIMEOUT_MEM + 2 * CCV_LAT_HOP",
-      "doc": "The most cycles from kill_valid landing at MIU to MIU's kill_ack (MA-57): the ack waits for the killed warps' committed stores to drain and for a killed atomic's pass. Worst case, every entry of the shared memop queue (4 memop slots x CCV_MEMOP_CREDITS) holds a store of up to 4 lines, all write-allocate misses to one bank: their lookups at CCV_DCACHE_LOOKUPS a cycle, ceil(lines / CCV_DCU_MSHR_PER_BANK) memory rounds, then the atomic's two, each round at CCV_P_TIMEOUT_MEM (standing in for CCV_MEM_LAT_MAX until that exists), plus the kill's hop and the ack's. A deliberate worst case, since a false escalation costs a machine check. MI asserts it in the model, with a control holding one drain past it. MIU's term in CCV_RAU_KILL_LIMIT."
+      "derive": "2 * CCV_P_TIMEOUT_MEM + CCV_MIU_DISCARD_BOUND",
+      "doc": "The most cycles from kill_valid landing at MIU to MIU's kill_ack (MA-59): the ack waits for the killed warps' uncommitted memops to be freed, their pending readies and orphan counts to be cleared, and any killed atomic already past A1 to end its pass (two memory round trips at CCV_P_TIMEOUT_MEM, standing in for CCV_MEM_LAT_MAX), plus the discard bound. It does not wait for committed stores (MA-57's 24,620 did). MI asserts it in the model, with a control holding the ack past it. MIU's term in CCV_RAU_KILL_LIMIT."
     },
     {
       "name": "CCV_PCA_KILL_ACK_BOUND",
-      "value": 72,
+      "value": 27,
       "status": "provisional",
-      "source": "WA's response to TI-684 (WA-18 (3))",
+      "source": "WA-23 (8), RA 185 (8), WA-27 (6)",
       "decided_at": "RAU per-block session (PCA's model)",
-      "require": "CCV_PCA_KILL_ACK_BOUND <= CCV_MIU_KILL_QUIESCE",
-      "doc": "The most cycles from kill_valid landing at PCA to PCA's kill_ack, about a migration's save; PCA's term in CCV_RAU_KILL_LIMIT. Required no slower than MIU's term, which the limit is derived from; if it ever is, the derive takes it."
+      "derive": "4 * CCV_CREDIT_DEPTH + 11",
+      "doc": "The most cycles from kill_valid landing at PCA to PCA's kill_ack (WA-27 (6)): one credit loop on its row channels (4 x CCV_CREDIT_DEPTH + 7) plus 4. PCA's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_DEC_KILL_ACK_BOUND",
+      "value": 8,
+      "status": "provisional",
+      "source": "AR 480 (24)",
+      "decided_at": "RAU per-block session, with DEC's",
+      "derive": "2 * CCV_LAT_HOP + 4",
+      "doc": "The most cycles from kill_valid landing at DEC to DEC's kill_ack (AR 480 (24)): DEC drops the killed warps' held uops at the kill (AR 480 (23)). DEC's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_SYU_KILL_ACK_BOUND",
+      "value": 8,
+      "status": "provisional",
+      "source": "AR 480 (24)",
+      "decided_at": "RAU per-block session, with SYU's",
+      "derive": "2 * CCV_LAT_HOP + 4",
+      "doc": "The most cycles from kill_valid landing at SYU to SYU's kill_ack, after its clear (AR 480 (24)). SYU's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_SPM_KILL_ACK_BOUND",
+      "value": 134,
+      "status": "provisional",
+      "source": "AR 480 (24)",
+      "decided_at": "RAU per-block session, with SPM's",
+      "derive": "CCV_CREDIT_DEPTH * CCV_SPM_BANKS + CCV_LAT_SPM_BASE + 2 * CCV_LAT_HOP",
+      "doc": "The most cycles from kill_valid landing at SPM to SPM's kill_ack (AR 480 (24)): a request SPM holds is at most CCV_CREDIT_DEPTH x CCV_SPM_BANKS passes, then the pipe and the hops. It never waits for zeroing (WA-8). SPM's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_PROGRESS_THRESHOLD",
+      "value": 8,
+      "status": "provisional",
+      "source": "AR 479 (12), WA-20 (12)",
+      "decided_at": "RAU per-block session",
+      "require": "CCV_PROGRESS_THRESHOLD < 2 ** CCV_W_RETIRED_CNT",
+      "doc": "The residency guard P: a restored warp is not demoted again until it has retired this many instructions since its restore (the RAU stub's CCV_RAU_P, 8). CRU sends it as ccv_cru_rau_cfg's progress_threshold (CCV_W_RETIRED_CNT bits); 0 turns the guard off."
+    },
+    {
+      "name": "CCV_LAT_CFG_GRID_SKEW",
+      "value": 0,
+      "status": "arch",
+      "source": "WA-27 (4), WA-20 (4)",
+      "derive": "link_n('cru_rau_cfg') + bnd_rx('cru_rau_cfg') - link_n('cru_rau_grid') - bnd_rx('cru_rau_grid')",
+      "require": "CCV_LAT_CFG_GRID_SKEW == 0",
+      "doc": "ccv_cru_rau_cfg's crossing less ccv_cru_rau_grid's, with their repeater stages: required equal, so no kill overtakes a grid CRU sent before it, and no grid overtakes a cfg (WA-27 (4))."
+    },
+    {
+      "name": "CCV_LAT_FET_MIG_SLACK",
+      "value": 3,
+      "status": "arch",
+      "source": "WA-27 (4), WA-21 (15), AR 480",
+      "derive": "CCV_LAT_HOP + link_n('rau_pca_mig') + bnd_rx('rau_pca_mig') + 1 + CCV_LAT_HOP + link_n('pca_fet_mig') + bnd_rx('pca_fet_mig') - CCV_LAT_HOP - link_n('rau_fet_mig') - bnd_rx('rau_fet_mig')",
+      "require": "CCV_LAT_FET_MIG_SLACK >= 0",
+      "doc": "A restore's ccv_rau_pca_mig crossing, PCA's turn (its PCs leave a cycle after the command), and ccv_pca_fet_mig's crossing, less ccv_rau_fet_mig's: required non-negative, so FET has the slot named before PCA's PCs land (WA-27 (4))."
+    },
+    {
+      "name": "CCV_LAT_PCA_ROW_STAGES",
+      "value": 0,
+      "status": "arch",
+      "source": "WA-27 (5), WA-23 (5), RA 185",
+      "derive": "link_n('rcu_pca_mig') + link_n('pca_rcu_mig')",
+      "require": "CCV_LAT_PCA_ROW_STAGES == 0",
+      "doc": "Repeater stages on PCA's two row channels, required none: both PCA ends are no-flop, so RCU's credit depth on them stays CCV_CREDIT_DEPTH (WA-27 (5))."
     },
     {
       "name": "CCV_RAU_KILL_LIMIT",
-      "value": 49248,
+      "value": 8234,
       "status": "provisional",
-      "source": "WA-18 (3), AR 469 (18), MA-57",
+      "source": "WA-18 (3), AR 469 (18), AR 480 (24), MA-59",
       "decided_at": "RAU per-block session, from the receivers' kill bounds",
-      "derive": "2 * (CCV_MIU_KILL_QUIESCE + 2 * CCV_LAT_HOP)",
+      "derive": "2 * max(CCV_MIU_KILL_QUIESCE + 2 * CCV_LAT_HOP, max(CCV_PCA_KILL_ACK_BOUND, max(CCV_SPM_KILL_ACK_BOUND, max(CCV_DEC_KILL_ACK_BOUND, CCV_SYU_KILL_ACK_BOUND))))",
       "require": "CCV_RAU_KILL_LIMIT < 2 ** 16",
-      "doc": "The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so the slowest receiver sets it: 2 x (the largest receiver bound + 2 x CCV_LAT_HOP), doubled since a false escalation costs a machine check. OOE's kill-to-ack (OA 586) already passes 4,096 (an atomic pass is about 2 x CCV_MEM_LAT_MAX, near CCV_P_TIMEOUT_MEM), MIU's (CCV_MIU_KILL_QUIESCE, MA-57) is the slowest today, so the derive takes it: 49,248. OOE's (CCV_OOE_KILL_ACK_BOUND, OA 587) and PCA's join as requires, each below CCV_MIU_KILL_QUIESCE or the derive takes theirs, once OI, MI and WA publish their terms. RCU's is CCV_LAT_RCU_KILL_DRAIN; FET, DEC, SPM and SYU take a few cycles each."
+      "doc": "The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18), no prescaler, WA-27 (9)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so it is twice the slowest receiver's bound (AR 480 (24)), doubled since a false escalation costs a machine check. MIU's (CCV_MIU_KILL_QUIESCE, with the kill's hop and the ack's) is the slowest today: 8,234. OOE's and FET's bounds join the maximum once OI's fixed terms are published (OA 587, OA 589). RCU's is CCV_LAT_RCU_KILL_DRAIN, far below."
     },
     {
       "name": "CCV_P_GRID_ENTRIES",
