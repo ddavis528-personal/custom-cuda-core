@@ -328,6 +328,16 @@
       "doc": "MIU's ids for ccv_miu_dcu_req, the accesses it holds outstanding at DCU (MA-34; MIU tab rev 236): every line DCU can have in flight to MLC plus four cycles of lookups at full rate, inside the req_id space. MIU's return state holds one entry per id."
     },
     {
+      "name": "CCV_MIU_REC_QUARTER",
+      "value": 2,
+      "status": "provisional",
+      "source": "MI-99, MA re MI-99",
+      "decided_at": "MIU model session, with CCV_MIU_MEMOPS_INFLIGHT",
+      "derive": "CCV_MIU_MEMOPS_INFLIGHT // 4",
+      "require": "CCV_MIU_REC_QUARTER * 4 == CCV_MIU_MEMOPS_INFLIGHT",
+      "doc": "Return records in each quarter of miu_rec, each quarter holding a preselected free record, as miu_ids does (MI-99): the require holds CCV_MIU_MEMOPS_INFLIGHT to a multiple of 4, so the quarters are equal."
+    },
+    {
       "name": "CCV_MIU_MEMOPS_INFLIGHT",
       "value": 8,
       "status": "arch",
