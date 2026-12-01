@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 485, TI 693, OA 593, OI 506, IS 206,
+- **Bookmarks** (revs read through): AR 485, TI 693, OA 593, OI 506, IS 210,
   RA 187, RI 113, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
   WA 55 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
@@ -119,6 +119,12 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **IS 210:** IS-28 closed (O-88 to O-94, ISA v1.9 §5.10, compiler 8d23f02).
+  The provisional cites are in WA's RAU/PCA docs; nothing in AR's tabs.
+- **Second merge 12-01:** TI-697's ce6eb9b3 and 8 moved branches, gate PASS
+  on e78b949d. tools/sweep-merge.sh's `grep -qx` under pipefail misses found
+  blobs (SIGPIPE), so it refuses merges that settle by history (TI-695, TI's
+  fix pending); this merge ran a scratch copy with `grep -x >/dev/null`.
 - **Sweep 12-01:** 11 branches merged (gate PASS on 1f72fb67, pushed) by tools/sweep-merge.sh (git's own
   merge ran past 300 s). roster.json on ccr-564baaef (both sides WA's id,
   dates differ) merged by hand over base b641c409, ours kept.
