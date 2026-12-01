@@ -72,6 +72,17 @@
 // (02 to 04). The fold table's write port is slice 2's; its tags are
 // placeholders.
 //
+// The data SRAMs (DI-87 (1)(a), MA rev 302): the bank's 8 instances of
+// ccv_common_sram_1rw, 512 x 137 (one (137,128) code word of each line
+// each), sit here beside the flops that own their ce, we and address
+// (CG-5), on one array clock gate (ccv_common_array_cg, MACRO-4) open on
+// an access's edge and the next (a read's data edge, a write's busy one). Their wdata is the 5:1 select
+// of DI-88: dcu_fill's 4 buffers (data and check bits) and dcu_fix's line,
+// wired straight in and selected by this module's own grant flops (gfd,
+// wfb, gxg). Their rdata leaves for dcu_bdat's flop behind the macro (a
+// macro launch), with the read's lead (rd, at D1) and its row (rrow, a
+// flop, at D2).
+//
 // The reference is the DCU model's bank (sim/dcu/dcu_core.cpp, schedule()
 // and serveLook()), and test/dcu/bctl_tb.cpp holds this module to a value
 // model of it.
@@ -115,7 +126,11 @@ module dcu_bctl #(
   localparam int WFE   = WF + 1,                                     // fold entry: valid, fold
   localparam int WFB   = NFB > 1 ? $clog2(NFB) : 1,                  // fill buffer index, 2
   localparam int NFW   = NFB,                                        // fill writes a bank holds
-  localparam int KH    = ccv_prov_pkg::CCV_DCU_FILL_AGE              // DI-37's hold, 4
+  localparam int KH    = ccv_prov_pkg::CCV_DCU_FILL_AGE,             // DI-37's hold, 4
+  localparam int NI    = 8,                                          // data SRAMs a bank
+  localparam int KD    = 128,                                        // data bits a code word
+  localparam int RC    = $clog2(KD + $clog2(KD) + 1) + 1,            // check bits a code word, 9
+  localparam int CWD   = KD + RC                                     // SRAM word, 137
 ) (
   input  logic                   dcu_core_clk,
   input  logic                   rst_n,
@@ -165,11 +180,22 @@ module dcu_bctl #(
   // SRAM takes (dcu_bdat's select) and which dcu_fill marks written.
   output logic                   wdv_cc04h,
   output logic [WFB-1:0]         wdb_cc04h,
-  // The data SRAM (dcu_bdat): {set, way}, ce and we, this cycle's access.
+  // The data SRAMs (below): {set, way}, ce and we, this cycle's access.
   output logic [WR+WWY-1:0]      sa_cc04h,
   output logic                   ce_cc04h,
   output logic                   we_cc04h,
   output logic                   fxg_cc04h,      // this cycle's access is dcu_fix's
+  // The data SRAMs' write sources (DI-88): dcu_fill's buffers (buffer b's
+  // code word i at data [(b*NI + i)*KD +: KD], check [(b*NI + i)*RC +: RC])
+  // and dcu_fix's line (code word i at [i*CWD +: CWD] = {check, data}).
+  input  logic [NFB*NI*KD-1:0]   fbd_cc04h,
+  input  logic [NFB*NI*RC-1:0]   fbc_cc04h,
+  input  logic [NI*CWD-1:0]      fxd_cc04h,
+  // dcu_bdat: the read's lead (D1), its row (D2, a flop) and the SRAMs'
+  // word (D3, code word i at [i*CWD +: CWD] = {check, data}).
+  output logic                   rd_cc04h,
+  output logic [WR+WWY-1:0]      rrow_cc05h,
+  output logic [NI*CWD-1:0]      rdata_cc06h,
   // D3: the access two cycles back answered (or missed).
   output logic                   av_cc04h,
   output logic [WI-1:0]          arid_cc04h,
@@ -599,6 +625,8 @@ module dcu_bctl #(
   (* keep *) logic gnc_q_cc04h, ceo_q_cc04h, gxg_q_cc04h;
   // The fill's write: the SRAM's address, we and the buffer's valid (keep).
   (* keep *) logic gfo_q_cc04h, weo_q_cc04h, gfd_q_cc04h;
+  // The data SRAMs' own copies (NGD-7): we, the fill's and dcu_fix's grants.
+  (* keep *) logic wei_q_cc04h, gfi_q_cc04h, gxi_q_cc04h;
   // The queue's head is CCV_DCU_BANK_AGE old (from flops, a cycle ahead).
   logic            aged_q_cc04h;
   logic [WR+WWY-1:0] ga_q_cc04h, ra_q_cc04h;
@@ -863,6 +891,9 @@ module dcu_bctl #(
       gfo_q_cc04h <= 1'b0;
       weo_q_cc04h <= 1'b0;
       gfd_q_cc04h <= 1'b0;
+      wei_q_cc04h <= 1'b0;
+      gfi_q_cc04h <= 1'b0;
+      gxi_q_cc04h <= 1'b0;
       aged_q_cc04h <= 1'b0;
       fp_q_cc04h <= 1'b0;
       gq_q_cc04h <= 1'b0;
@@ -890,6 +921,9 @@ module dcu_bctl #(
       gfo_q_cc04h <= tf_cc04h;
       weo_q_cc04h <= (tx_cc04h && fw_q_cc04h) || tf_cc04h;
       gfd_q_cc04h <= tf_cc04h;
+      wei_q_cc04h <= (tx_cc04h && fw_q_cc04h) || tf_cc04h;
+      gfi_q_cc04h <= tf_cc04h;
+      gxi_q_cc04h <= tx_cc04h;
       aged_q_cc04h <= (popq_cc04h || x4m_cc04h) ? ag1_cc04h : ag0_cc04h;
       fp_q_cc04h <= (fp_q_cc04h || fxv_q_cc04h) && !tx_cc04h;
       gq_q_cc04h <= tq_cc04h;
@@ -1943,7 +1977,8 @@ module dcu_bctl #(
     end
   end
   (* keep *) logic [WR+WWY-1:0] wfa_q_cc04h;   // the SRAM's address
-  logic [WFB-1:0] wfb_q_cc04h;
+  (* keep *) logic [WFB-1:0] wfb_q_cc04h;   // wdb's (NGD-7)
+  (* keep *) logic [WFB-1:0] wfbi_q_cc04h;   // the SRAMs' copy (NGD-7)
   always_ff @(posedge dcu_core_clk) begin
     if (wfg_en_cc04h) begin
       wfs_q_cc04h <= hse_cc04h;
@@ -1956,6 +1991,7 @@ module dcu_bctl #(
       wmw_q_cc04h <= hwe_cc04h;
       wff_q_cc04h <= hfe_cc04h;
       wfb_q_cc04h <= hbe_cc04h;
+      wfbi_q_cc04h <= hbe_cc04h;
     end
   end
   always_ff @(posedge dcu_core_clk) if (wf_en_cc04h) wfc_q_cc04h <= chg_cc04h;
@@ -2132,6 +2168,54 @@ module dcu_bctl #(
   `CCV_ASSERT(bctl_fill_grant_one, !tf_cc04h || $onehot(ch_cc04h))
   `CCV_ASSERT(bctl_tag_onehot, !(wn_q_cc04h || lq_q_cc04h) || $onehot0(way_cc04h))
 
+  // ---- the data SRAMs (DI-87 (1)(a)) ---------------------------------------
+  // The write data: the granted fill's buffer or dcu_fix's line, one hot
+  // from the grant flops (a write takes one of them; a read leaves wdata
+  // unread).
+  logic [NI*CWD-1:0] wd_cc04h;
+  always_comb begin
+    wd_cc04h = fxd_cc04h & {(NI*CWD){gxi_q_cc04h}};
+    for (int b = 0; b < NFB; b++)
+      for (int i = 0; i < NI; i++)
+        wd_cc04h[i*CWD +: CWD] |= {fbc_cc04h[(b*NI + i)*RC +: RC], fbd_cc04h[(b*NI + i)*KD +: KD]} &
+`ifdef CCV_CTL_BCTL_WDSEL
+                                  {CWD{gfi_q_cc04h && wfbi_q_cc04h == WFB'(b + 1)}};   // the control: the next buffer's line
+`else
+                                  {CWD{gfi_q_cc04h && wfbi_q_cc04h == WFB'(b)}};
+`endif
+  end
+  // The read's lead and its row, a cycle on.
+  assign rd_cc04h = ce_cc04h && !wei_q_cc04h;
+  wire rr_en_cc04h = rd_cc04h;
+  logic [WR+WWY-1:0] rr_q_cc05h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rr_en_cc04h) rr_q_cc05h <= sa_cc04h;
+  end
+  assign rrow_cc05h = rr_q_cc05h;
+  // The array gate: open on an access's edge (ce) and on the edge after it,
+  // a read's data edge or a write's busy one: the macro samples ce at every
+  // edge it gets, so it must see the 0 after an access (its every-other-
+  // cycle rule, sram_ce_every_other, reads that sample).
+  logic acp_q_cc05h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) acp_q_cc05h <= 1'b0;
+    else          acp_q_cc05h <= ce_cc04h;
+  end
+  wire  dcg_en_cc05h = ce_cc04h || acp_q_cc05h;
+  logic dat_clk;
+  ccv_common_array_cg u_dcg (.clk(dcu_core_clk), .en(dcg_en_cc05h), .test_en(1'b0), .gclk(dat_clk));
+  for (genvar i = 0; i < NI; i++) begin : g_dat
+    ccv_common_sram_1rw #(.W(CWD), .D(NSET * WAYS), .DATA_W(KD), .ECC_K(KD)) u_dat (
+      .clk   (dat_clk),
+      .ce    (ce_cc04h),
+      .we    (wei_q_cc04h),
+      .addr  (sa_cc04h),
+      .wdata (wd_cc04h[i*CWD +: CWD]),
+      .rdata (rdata_cc06h[i*CWD +: CWD]));
+  end
+  `CCV_ASSERT(bctl_wd_onehot, !wei_q_cc04h || $onehot({gxi_q_cc04h, gfi_q_cc04h}))
+  `CCV_ASSERT(bctl_dat_copies, {wei_q_cc04h, gfi_q_cc04h, gxi_q_cc04h, wfbi_q_cc04h} ==
+                               {weo_q_cc04h, gfd_q_cc04h, gxg_q_cc04h, wfb_q_cc04h})
 endmodule
 `undef CCV_CLK
 `undef CCV_RST
