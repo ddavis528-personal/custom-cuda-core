@@ -27,6 +27,10 @@
 // slot's bank is its PA line's, in A2); qv = rv | tq; the id take it = rv | (tq & ~cr); the pass's fields
 // flopped as taken; used (and ud) the banks of every launch, a pass's too.
 //
+// --credit drives ge1/ge2 from an exact count per bank, as miu_cred's lag,
+// passes taken by miu_pass's gate (no launch on the bank this cycle, ge2;
+// MI-91 (5)), and fails if a count goes below 0.
+//
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle is reset and no memop, the wires still; medium
 // a memop on about a third of the cycles; high nearly every cycle; the
@@ -34,7 +38,8 @@
 // model's gate reads ge1 alone, never last cycle's launches), scale (the
 // model ignores the index's scale), lowest (the model's leader is a group's
 // lowest active lane, the pick the fixed leader replaced), passused (the
-// model's used counts first passes alone).
+// model's used counts first passes alone), and with --credit, passrule (rev 235's
+// pass gate, used ? ge2 : ge1, which takes a count below 0).
 //===----------------------------------------------------------------------===//
 #include "Vmiu_lead.h"
 #include "verilated.h"
@@ -177,6 +182,9 @@ struct Bench {
     dut->cf_cm05h = cf; dut->ck_cm05h = ck; dut->ct_cm05h = ct;
     dut->ce_cm05h = ce; dut->ci_cm05h = ci; dut->cr_cm05h = cr;
     // The value model, from this cycle's wires.
+    // used: last cycle's launches. A take of this cycle need not be
+    // counted: miu_pass takes only on a bank with no launch last cycle and
+    // two credits (MI-91 (5); --credit holds it).
     bool gate = true;
     for (unsigned b = 0; b < kNB; ++b) {
       const bool u = ctl != "used" && (used >> b & 1u);
@@ -279,7 +287,12 @@ struct Bench {
     }
     vq = v;
     used = nused;
+    for (unsigned k = 0; k < kNS; ++k) {
+      if (dut->rv_cm06h >> k & 1u) ++spend[unsigned(uint64_t(dut->lsi_cm06h) >> (k * kSW)) & (kNB - 1)];
+      if (dut->pv_cm06h >> k & 1u) ++spend[unsigned(getBits(dut->pa_cm06h, k * kLW, kLW)) & (kNB - 1)];
+    }
   }
+  unsigned spend[kNB] = {};   // lookups launched (qv) since the caller last read them
 };
 
 struct Gen {
@@ -338,7 +351,14 @@ struct Gen {
   }
 };
 
-int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
+// --credit: ge1/ge2 from an exact count per bank, with miu_cred's timing
+// (A1 reads in cycle d the count after cycle d-1, a launch counted in the
+// cycle it launches), passes taken only where miu_pass's own gate passed a
+// cycle before (ud ? ge2 : ge1 on the candidate's bank), returns at random;
+// the count must never go below 0 (miu_cred's cred_bound, here as a count).
+constexpr unsigned kQD = 9, kLK = 4;
+
+int run(const std::string &scenario, const char *vcd, const std::string &ctl, bool credit) {
   Bench b(vcd, ctl);
   Gen g(0x1ead);
   b.reset();
@@ -348,6 +368,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   std::array<unsigned, kNS> pipes{}, next{};
   unsigned vnext = 0, ge1 = 0xff, ge2 = 0xff, cvprev = 0, cvnext = 0;
   std::array<Cand, kNS> cand{};
+  unsigned avail[kNB], last[kNB] = {}, ge1p = 0xff, ge2p = 0xff, udp = 0, cov_low = 0;
+  for (auto &x : avail) x = kQD;
+  int low = int(kQD);
   for (unsigned i = 0; i < n; ++i) {
     const unsigned dens = scenario == "idle" ? 0 : scenario == "medium" ? (i % 3 == 0 ? 8 : 0)
                           : scenario == "high" ? 9 : (i / 64) % 2 ? 9 : 3;
@@ -358,7 +381,17 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       for (unsigned s = 0; s < kNS; ++s)
         if (vnow >> s & 1u) a[s] = g.slot(pipes[s]);
         else if (rnd) a[s] = g.slot(g.below(16));   // noise
-    if (rnd || vnow) {
+    if (credit) {
+      // Returns, then the gate's view: every launch but last cycle's.
+      for (unsigned q = 0; q < kNB; ++q)
+        if (avail[q] < kQD && g.below(3) == 0) ++avail[q];
+      ge1 = ge2 = 0;
+      for (unsigned q = 0; q < kNB; ++q) {
+        const unsigned seen = avail[q] + last[q];
+        ge1 |= unsigned(seen >= kLK) << q;
+        ge2 |= unsigned(seen >= 2 * kLK) << q;
+      }
+    } else if (rnd || vnow) {
       ge1 = g.below(4) ? 0xffu : uint32_t(g.r()) & 0xffu;
       ge2 = g.below(2) ? ge1 : ge1 & uint32_t(g.r());
     }
@@ -371,7 +404,16 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     cvprev = cvnext;
     unsigned tq = 0;
     for (unsigned k = 0; k < kNS; ++k)
-      if ((cvprev >> k & 1u) && !(owned >> k & 1u) && g.below(4)) tq |= 1u << k;
+      if ((cvprev >> k & 1u) && !(owned >> k & 1u) && g.below(4)) {
+        // miu_pass's gate at H-1 (credit mode): its candidate's bank free of
+        // last cycle's launches (ud) and ge2 (MI-91 (5) on MA rev 324;
+        // control passrule: rev 235's ud ? ge2 : ge1).
+        const unsigned q = unsigned(cand[k].ca & (kNB - 1));
+        if (credit && (ctl == "passrule" ? !(((udp >> q & 1u) ? ge2p : ge1p) >> q & 1u)
+                                         : ((udp >> q & 1u) || !(ge2p >> q & 1u))))
+          continue;
+        tq |= 1u << k;
+      }
     const unsigned pc = scenario == "idle" ? 0 : scenario == "medium" ? 2 : scenario == "high" ? 4 : 3;
     cvnext = 0;
     for (unsigned k = 0; k < kNS; ++k) {
@@ -389,7 +431,26 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
         }
       }
     }
+    ge1p = ge1; ge2p = ge2; udp = unsigned(b.dut->ud_cm06h);
     b.step(vnext, a, ge1, ge2, cvnext, tq, cand);
+    if (credit)
+      for (unsigned q = 0; q < kNB; ++q) {
+        const int left = int(avail[q]) - int(b.spend[q]);
+        if (left < low) low = left;
+        if (left < 0 && ++b.fails <= 20)
+          std::fprintf(stderr, "lead: cycle %llu: bank %u's credit count %d, below 0\n",
+                       (unsigned long long)b.cyc, q, left);
+        cov_low += left == 0;
+        avail[q] = unsigned(left < 0 ? 0 : left);
+        last[q] = b.spend[q];
+        b.spend[q] = 0;
+      }
+    else
+      for (auto &x : b.spend) x = 0;
+  }
+  if (credit && !cov_low) {
+    std::fprintf(stderr, "lead: coverage: no bank's count reached 0 (lowest %d)\n", low);
+    ++b.fails;
   }
   bool cov = true;
   if (rnd) {
@@ -406,8 +467,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       ++b.fails;
     }
   }
-  std::printf("lead%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
-              ctl.empty() ? ":" : (" control " + ctl + ":").c_str(), rnd ? "random" : scenario.c_str(),
+  std::printf("lead%s %s%s: %llu cycles, %u values checked, %u mismatches: %s\n",
+              ctl.empty() ? ":" : (" control " + ctl + ":").c_str(), rnd ? "random" : scenario.c_str(), credit ? " (credit)" : "",
               (unsigned long long)b.cyc, b.checked, b.fails, b.fails ? "FAIL" : "PASS");
   return b.fails ? 1 : 0;
 }
@@ -422,7 +483,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "used" && ctl != "scale" && ctl != "lowest" && ctl != "passused") {
+      if (ctl != "used" && ctl != "scale" && ctl != "lowest" && ctl != "passused" && ctl != "passrule") {
         std::fprintf(stderr, "lead: unknown control %s\n", ctl.c_str());
         return 2;
       }
@@ -436,5 +497,7 @@ int main(int argc, char **argv) {
         return 2;
       }
     }
-  return run(scenario, vcd, ctl);
+  bool credit = false;
+  for (int i = 1; i < argc; ++i) credit = credit || !std::strcmp(argv[i], "--credit");
+  return run(scenario, vcd, ctl, credit);
 }

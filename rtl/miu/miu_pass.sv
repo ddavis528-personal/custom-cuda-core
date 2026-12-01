@@ -61,9 +61,13 @@
 //
 // A candidate on register k is offered to lookup slot k at H-1, and it is
 // taken when no memop in A1 owns k next cycle by footprint (own, miu_pair's
-// H-1 flop) and A1's credit gate on the candidate's bank passes (used[b] ?
-// ge2[b] : ge1[b], as a first pass; the pass spends its bank's entry credit
-// through miu_cred). This module flops the take (tq), and at H miu_lead
+// H-1 flop) and the candidate's bank has no launch this cycle (used[b]) and
+// two cycles' credit (ge2[b]); the pass spends its bank's entry credit
+// through miu_cred. A pass launches at H+1, a cycle after the first passes
+// A1 admits beside this take, which this gate cannot see: ge2 covers those
+// (four slots at most) and the pass, so the count never goes below 0; rev
+// 235's used ? ge2 : ge1 let it reach -1 (MI-91 (5), MA rev 324;
+// test/miu/lead_tb.cpp --credit, control passrule). This module flops the take (tq), and at H miu_lead
 // loads the pass's valid and bank and its fields by that flop (MI-52 (1),
 // MA rev 224), reading the register, which holds
 // through H. Taken, it leaves; held (pass_slot_busy), it stays. The set index and the bank are
@@ -339,8 +343,13 @@ module miu_pass #(
   (* keep *) logic [EW-1:0] peo_q_cm02h;     // its entry, for pe
   (* keep *) logic [NS-1:0] xgo_q_cm02h;     // the re-ask pick, for xg
   logic pk_en_cm02h;
-  // A pick needs room; a free register is the shallow superset of it (CG-2).
-  assign pk_en_cm02h = (ra_q_cm02h && !ws_q_cm02h && !(&cv_q_cm02h)) || pv_q_cm02h || rst_r01h;
+  // A pick needs room. Its superset leaves out last cycle's pick, which
+  // enables the gate by itself; the held candidates and the picks at the
+  // TLB stay in, since a candidate may wait several cycles for its take
+  // (MI-91 (5)), a free register alone keeping the gate on (CG-3).
+  logic rmo_cm02h;
+  assign rmo_cm02h = (CW + 1)'(oc_cm02h) + (CW + 1)'(ni_q_cm02h) < (CW + 1)'(NS);
+  assign pk_en_cm02h = (ra_q_cm02h && !ws_q_cm02h && rmo_cm02h) || pv_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (pk_en_cm02h) begin
       pk_q_cm02h  <= rst_r01h ? '0 : pn_cm02h;
@@ -527,21 +536,27 @@ module miu_pass #(
     for (int k = 0; k < NS; k++) begin
       logic [BW-1:0] b;
       b = cb_q_cm02h[k*BW +: BW];
-      tk_cm02h[k] = cv_q_cm02h[k] && !own_cm01h[k] && (used_cm01h[b] ? ge2_cm01h[b] : ge1_cm01h[b]);
+      tk_cm02h[k] = cv_q_cm02h[k] && !own_cm01h[k] && !used_cm01h[b] && ge2_cm01h[b];
     end
   end
   logic [LW-1:0] hpa_cm02h;                   // the hit's PA line and fold
   logic [FW-1:0] hpf_cm02h;
   assign hpa_cm02h = {pp_cm01h, ho_cm02h};
   assign hpf_cm02h = pf_cm01h ^ lofold(ho_cm02h);
+  // The take, flopped, shares the candidates' gate: miu_lead at H loads
+  // candidate k by it, and reads the register, which holds through H (a
+  // free one loads at H's end at the earliest).
+  logic [NS-1:0] tq_q_cm03h;
   logic cv_en_cm02h;
-  assign cv_en_cm02h = (|cv_q_cm02h) || pg_q_cm02h || ws_q_cm02h || rst_r01h;
+  assign cv_en_cm02h = (|cv_q_cm02h) || (|tq_q_cm03h) || pg_q_cm02h || ws_q_cm02h || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
-    if (cv_en_cm02h)
+    if (cv_en_cm02h) begin
       for (int k = 0; k < NS; k++) begin
         cv_q_cm02h[k]  <= !rst_r01h && (lw_cm02h[k] || lr_cm02h[k] || (cv_q_cm02h[k] && !tk_cm02h[k]));
         cvo_q_cm02h[k] <= !rst_r01h && (lw_cm02h[k] || lr_cm02h[k] || (cv_q_cm02h[k] && !tk_cm02h[k]));
       end
+      tq_q_cm03h <= rst_r01h ? '0 : tk_cm02h;
+    end
   end
   for (genvar k = 0; k < NS; k++) begin : g_c
     logic c_en_cm02h;
@@ -561,15 +576,6 @@ module miu_pass #(
         ci_q_cm02h[k*IW +: IW] <= hi_cm02h;
       end
     end
-  end
-  // The take, flopped: miu_lead at H loads candidate k by it, and
-  // reads the register, which holds through H (a free one loads at H's
-  // end at the earliest).
-  logic [NS-1:0] tq_q_cm03h;
-  logic tq_en_cm02h;
-  assign tq_en_cm02h = (|cv_q_cm02h) || (|tq_q_cm03h) || rst_r01h;
-  always_ff @(posedge miu_core_clk) begin
-    if (tq_en_cm02h) tq_q_cm03h <= rst_r01h ? '0 : tk_cm02h;
   end
   assign tq_cm03h = tq_q_cm03h;
   assign cv_cm02h = cvo_q_cm02h;
