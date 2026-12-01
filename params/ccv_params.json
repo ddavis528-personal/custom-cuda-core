@@ -1656,12 +1656,12 @@
     },
     {
       "name": "CCV_PCA_KILL_ACK_BOUND",
-      "value": 27,
+      "value": 28,
       "status": "provisional",
-      "source": "WA-23 (8), RA 185 (8), WA-27 (6)",
+      "source": "WA-23 (8), RA 185 (8), WA-27 (6), WA-30, RA 187",
       "decided_at": "RAU per-block session (PCA's model)",
-      "derive": "4 * CCV_CREDIT_DEPTH + 11",
-      "doc": "The most cycles from kill_valid landing at PCA to PCA's kill_ack (WA-27 (6)): one credit loop on its row channels (4 x CCV_CREDIT_DEPTH + 7) plus 4. PCA's term in CCV_RAU_KILL_LIMIT."
+      "derive": "4 * CCV_CREDIT_DEPTH + 12",
+      "doc": "The most cycles from kill_valid landing at PCA to PCA's kill_ack (WA-27 (6)): one credit loop on its row channels (4 x CCV_CREDIT_DEPTH + 8, RI-85's 8-cycle restore loop under COMB) plus 4. PCA's term in CCV_RAU_KILL_LIMIT."
     },
     {
       "name": "CCV_DEC_KILL_ACK_BOUND",
