@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 486, TI 695, OA 593, OI 506, IS 211,
-  RA 187, RI 113, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
+- **Bookmarks** (revs read through): AR 487, TI 695, OA 593, OI 506, IS 211,
+  RA 187, RI 114, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
   WA 55 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
   DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
@@ -119,6 +119,11 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 487 (rev 487), re RI-86 (d):** a credit_in is not its end's own flop
+  under AR 285 (5), but AR 442 (i) already budgets rcu_pca_mig@rcu's credit
+  input at 10 NGD (RI measures 9.1), so it stays unflopped. TI to add the
+  links.json no_flop_port_budget {port: credit} entry. WA keeps AR 442 (2)
+  in the PCA spec. Notices to RI, TI, WA. Bookmark RI 114.
 - **AR 486 (rev 486), re WI-23 T6-T9 and WI-24 U5/U6:** notices to WI, TI
   and IS. IS 211: 8d23f02 is ISA only, no grid tag in ccv-sim's record;
   IS proposes CP's ccv-grid stamps it (IS/CP's; U6's tag check waits).
