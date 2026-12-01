@@ -1386,6 +1386,11 @@ void Core::onFill(const Fill &f) {
       respond(at_k, s);
       continue;
     }
+    if (fatalAt(m.line, "a fill's answer")) {   // withheld: never owed (MI-101)
+      --m.owed;
+      h_.withheld(r.req_id);
+      continue;
+    }
     s.data = true;
     s.line = l;
     s.mlc_miss = f.miss;
@@ -1674,6 +1679,21 @@ void Core::fixDone() {
 
 // ---- machine errors (AR 370, MA-19; the stub's injection, CCV_DCU_UE_INJECT) --
 
+/// CCV_DCU_UE_FATAL_AT (MI-100, MI-101, MA rev 349): the first read hit or
+/// fill answer at or after the cycle is a core-fatal UE, withheld, once,
+/// even after an earlier UE (to show MIU answers a kill once).
+bool Core::fatalAt(uint64_t line, const char *where) {
+  if (!c_.ue_fatal_at || ue_at_fired_ || now_ < c_.ue_fatal_at) return false;
+  ue_at_fired_ = true;
+  ue_raised_ = true;
+  h_.hit("ue_fatal");
+  h_.hit("dcu_ue_fatal_at");
+  h_.fatal();
+  std::fprintf(stderr, "UE dcu: core-fatal at cycle %llu (CCV_DCU_UE_FATAL_AT) on %s, line %llx\n",
+               (unsigned long long)now_, where, (unsigned long long)line);
+  return true;
+}
+
 /// Every Nth read hit is a double-bit error at the array row the line
 /// occupies (its set and way). A clean line at a row the track table does
 /// not hold, with room in it, is recovered: the row recorded, the line
@@ -1681,15 +1701,7 @@ void Core::fixDone() {
 /// at a recorded row, or a full table is core-fatal (2): ue rises on
 /// ccv_dcu_cru_err. Controls: ue-no-track, ue-dirty-recover.
 int Core::ueOnHit(Way &w) {
-  if (c_.ue_fatal_at && !ue_raised_ && now_ >= c_.ue_fatal_at) {   // MI-100
-    ue_raised_ = true;
-    h_.hit("ue_fatal");
-    h_.hit("dcu_ue_fatal_at");
-    h_.fatal();
-    std::fprintf(stderr, "UE dcu: core-fatal at cycle %llu (CCV_DCU_UE_FATAL_AT), line %llx\n",
-                 (unsigned long long)now_, (unsigned long long)w.line);
-    return 2;
-  }
+  if (fatalAt(w.line, "a read hit")) return 2;   // MI-100
   if (!c_.ue_every || ue_raised_ || ++ue_hits_ % c_.ue_every) return 0;
   const uint64_t loc = uint64_t(&w - l1_.data());
   const bool hard = std::find(ue_loc_.begin(), ue_loc_.end(), loc) != ue_loc_.end();

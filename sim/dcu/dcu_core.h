@@ -489,6 +489,7 @@ private:
   void probeServe(unsigned id);
   void probeDone(unsigned id, const char *bin);
   bool ue_raised_ = false, ue_sent_ = false;
+  bool ue_at_fired_ = false;   ///< CCV_DCU_UE_FATAL_AT has fired
   uint64_t ue_merge_n_ = 0;   ///< store merge reads counted for ue_merge_every
   int64_t ue_merge_ack_ = -1; ///< the fatal merge read's store ack launch, or -1
   unsigned ecc_hits_ = 0;
@@ -503,6 +504,7 @@ private:
   /// non-zero syndrome the correction's rewrite, queued like an RMW's write.
   int eccOnHit(Way &w, const Req &r);
   int ueOnHit(Way &w);
+  bool fatalAt(uint64_t line, const char *where);
 };
 
 } // namespace dcu

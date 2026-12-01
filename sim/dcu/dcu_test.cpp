@@ -584,6 +584,35 @@ int main(int argc, char **argv) {
     EXPECT(b2.rsp(2) == nullptr && b2.h.bins["ue_fatal"] == 1, "the read after it is withheld, core-fatal");
   });
 
+  // CCV_DCU_UE_FATAL_AT on a fill's answer (MI-101, MA rev 349): a miss
+  // whose fill lands past the cycle is withheld, and it fires once even
+  // after an earlier core-fatal UE.
+  test("ue-fatal-at-fill", [] {
+    Config c = cfg(9);
+    c.ue_fatal_at = 5;
+    Bench b(c);
+    b.reqs[0] = {rd(0, 1, 0x7000)};   // a miss: its fill lands well past 5
+    b.run(120);
+    EXPECT(b.rsp(1) == nullptr && b.h.bins["dcu_ue_fatal_at"] == 1, "the fill's answer is withheld");
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+  test("ue-fatal-at-after-ue", [] {
+    Config c = cfg(8);
+    c.ue_every = 1;
+    c.ue_fatal_at = 150;
+    Bench b(c);
+    b.reqs[0] = {st(0, 1, 0x8000, 3, 0x5a)};   // owned and dirty
+    b.run(80);
+    b.reqs[b.t] = {rd(0, 2, 0x8000)};          // the dirty line's UE: fatal
+    b.run(b.t + 40);
+    EXPECT(b.h.bins["ue_fatal"] == 1, "the first fatal");
+    warm(b, 0x7000);
+    b.reqs[std::max<uint64_t>(b.t, 151)] = {rd(0, 3, 0x7000)};
+    b.run(std::max<uint64_t>(b.t, 151) + 40);
+    EXPECT(b.h.bins["dcu_ue_fatal_at"] == 1 && b.h.bins["ue_fatal"] == 2 && b.rsp(3) == nullptr,
+           "fires once more after the first, withheld");
+  });
+
   // ECC (MA-28 (c), AR 401): an injected stored-bit error reaches MIU on the
   // read (its check bits are the block's), DCU counts the CE and rewrites the
   // corrected line `gap` cycles on; a read before the rewrite is not held
