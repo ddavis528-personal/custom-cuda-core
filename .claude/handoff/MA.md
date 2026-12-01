@@ -62,7 +62,7 @@ MA 337, DA 139, MI 119, WA 33 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHd
     on cmpl_hint going in via TI, from MA's spec.
   - Sweep 11-30: all 11 branches merged, full gate PASS on 3bbb593d, pushed; MA-47/48 closed (MA rev 323).
   - OA 585/586 (11): MIU completion bound = fixed CCV_MIU_DISCARD_BOUND (MI derives) + memory term (atomic pass ~2x CCV_MEM_LAT_MAX); the kill-ack stores are MIU's own, in RAU's watchdog. TI-682: TLB invalidate MIU side confirmed (one-cycle clear, done from a flop); DCU/MLC need none. MA-56: ccv_miu_rau_drain raised (AR rev 478 placed it). AR: loaded MLC hit ~155 by design; OI measures.
-  - WA-13/WA-16 answered (MA rev 328): WA = RAU+PCA architect. Rulings: ready only after demotion discard (branch==tail); orphan count 8b (MIU tab rev 285); kill ack = snapshot, WA's watchdog bounds it; empty SPM = limit<base. MA-55 (rev 329): schema text to TI, model fixes to MI. Waiting on AR: MLC port queue bound (23), TLB invalidate at ASID change and per-slot store-drain level placement (WA-16). Still to do: MIU tab 'An SPM address' wording (spm_base, per-CTA limit), CTA valid clear on kill; DCU tab: keeps answering after dirty UE. TI-680: stub option B exact-cycle check landed; MA-54 waits on MI's RTL check.
+  - WA-13/WA-16 answered (MA rev 328): WA = RAU+PCA architect. Rulings: ready only after demotion discard (branch==tail); orphan count 8b (MIU tab rev 285); kill ack = snapshot, WA's watchdog bounds it; empty SPM = limit<base. MA-55 (rev 329): schema text to TI, model fixes to MI. Waiting on AR: MLC port queue bound (23), TLB invalidate at ASID change and per-slot store-drain level placement (WA-16). Spec fixes done: MIU rev 287 (SPM address checked against per-CTA limit, then spm_base added; window valids clear on miu_cta and every kill), DCU rev 164 (keeps answering after a dirty UE). TI-680: stub option B exact-cycle check landed; MA-54 waits on MI's RTL check.
   - DA rev 139 (PF-55 FINAL, supersedes DA 137-138): separate targets ~4 B/cyc light warps, 12-16 large via RAU demotion (occmo3); light OOE ROB 36 (rob_tag 8b), RS 30/32, PHYS 192; PCA 31 places. Records 80 + option B stay; MI-51 72-vs-80 withdrawn. MIU tab rev 283 updated; rob_tag derived everywhere in MIU (~+120 flops). Next block is RAU (new architect).
   - MI-91/92/93 CLOSED (MA rev 327): pass gate !used && ge2 final, priced S1 +1 cycle, others 0; MIU tab rev 281 states it.
   - MA-50 (4) CLOSED: read bar 7.50 stream (OA 566 less 2%), tracked; fails from the later of models-default-past-M0 and OA 567's landing (OA 569/571, TI-668, MA rev 321). w16/w32 lines are OA/OI's to name (TI-667 (1)).
@@ -168,7 +168,7 @@ MA 337, DA 139, MI 119, WA 33 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHd
    when TI's landing row arrives.
 5. Sign the DCU bank parent's CCV-L23 relook-loop declaration when DI raises
    it (DI-71).
-6. Snapshots refreshed: miu-spec rev 264, dcu-spec rev 153 (refresh after
+6. Snapshots refreshed: miu-spec rev 287, dcu-spec rev 164 (refresh after
    each batch of tab edits).
 7. MA-33/35 figures row: missrun/plog were identical at 64/128/512 sets.
    cm128 runs one at a time if still wanted.
