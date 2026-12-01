@@ -155,7 +155,19 @@
   input  ccv_syu_fet_rel_t syu_fet_rel_payload,
   output logic syu_fet_rel_credit,
   output logic syu_fet_rel_stall,
-  input  logic syu_fet_rel_wake
+  input  logic syu_fet_rel_wake,
+  // cru -> fet
+  input  logic cru_fet_inval_valid,
+  input  ccv_cru_fet_inval_t cru_fet_inval_payload,
+  output logic cru_fet_inval_credit,
+  output logic cru_fet_inval_stall,
+  input  logic cru_fet_inval_wake,
+  // fet -> cru
+  output logic fet_cru_inval_done_valid,
+  output ccv_fet_cru_inval_done_t fet_cru_inval_done_payload,
+  input  logic fet_cru_inval_done_credit,
+  input  logic fet_cru_inval_done_stall,
+  output logic fet_cru_inval_done_wake
 `ifdef CCV_CHECK
   , output logic clk_gated
 `endif
@@ -183,4 +195,6 @@
   , input  logic [63:0] pca_fet_mig_tid
   , input  logic [63:0] rau_fet_mig_tid
   , input  logic [63:0] syu_fet_rel_tid
+  , input  logic [63:0] cru_fet_inval_tid
+  , output logic [63:0] fet_cru_inval_done_tid
 `endif
