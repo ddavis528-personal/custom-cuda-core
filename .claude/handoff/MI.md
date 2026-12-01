@@ -45,10 +45,17 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 357, OA 588, AR 458, TI 690, DI 140, MI 127, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
-WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 296. Next MI row: MI-105.
+MA 358, OA 588, AR 458, TI 690, DI 140, MI 128, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 296. Next MI row: MI-106.
 
 ## Open work, most urgent first
+- MI-105 (rev 128) to MA, OA. mi-rec now: 33a13b19 (MA-61: CCV_MIU_KILL_FLIGHT local 8, voiding,
+  kill-read-silent, controls ack-before-flight / read-after-kill, kill-answers-once gone, kernel
+  predkill) and ea404d4e (miu_rec query AND-OR: 64.4 -> 29.5 NGD at 80). Remaining path: record
+  count base (5-operand add) -> rge 25.1 w/o fanout, fr in 29.7; proposed counting frees in
+  quarters + a flopped sum (a cycle later); await MA, then implement (RTL + rec_tb model), NGD/CG
+  at 80. TI's check-kernel row: predswap@UE_INJECT=1 with read-after-kill; ack-before-flight on
+  predkill@FATAL_AT=490 (needs DI's DCU knob on DI's branch).
 - MI-104 (rev 127) to MA, TI: predkill kernel written (scratchpad predkill/, also in throwaway mi-ue
   test/kernels/predkill; commit onto mi-rec with the next gate). 880 runs: kill-answers-once never
   fails (MIU sends no masked read after landing); proposed assertion + control read-after-kill.
