@@ -202,7 +202,9 @@ fi
 # no_flop_port_budget (AR's rev 326), on a copy of the design's own file with
 # one entry changed: each refused by name. Only a no-flop receiving end whose
 # link takes no stage is held to its port budget; a flopped end's logic is
-# behind the wrapper's flop, and a sending end stays at 0 NGD.
+# behind the wrapper's flop, and a sending end stays at 0 NGD but for its
+# credit input, an entry with "port": "credit" (AR 442 (1)): one naming its
+# valid, a payload field or its lead, or no port, is refused.
 refused=0; missed=""
 while IFS='|' read -r want edit; do
   [ -z "$want" ] && continue
@@ -227,11 +229,38 @@ its link takes a repeater stage|lk.append({"channel": "lane_rcu_res", "route": "
 listed twice|pb.append(dict(pb[0]))
 says no why|pb[0].pop("why")
 unknown key|pb[0]["when"] = "x"
+budgets its valid at a sending end|pb.append({"end": "rcu_pca_mig@rcu", "port": "valid", "why": "x"})
+budgets payload field row_data at a sending end|pb.append({"end": "rcu_pca_mig@rcu", "port": "row_data", "why": "x"})
+budgets its lead at a sending end|pb.append({"end": "rcu_ooe_done@rcu", "port": "lead_br_taken", "why": "x"})
+budgets its lead at a sending end|pb.append({"end": "rcu_pca_mig@rcu", "port": "lead", "why": "x"})
+is fixed_latency: its sending end has no credit|pb.append({"end": "rcu_lane_ops@rcu", "port": "credit", "why": "x"})
+a flopped end (not no_flop)|nf[1]["channels"].remove("rcu_pca_mig"); pb.append({"end": "rcu_pca_mig@rcu", "port": "credit", "why": "x"})
+names port 'credit' at a receiving end|pb[0]["port"] = "credit"
 CASES
 if [ -z "$missed" ]; then
   say "links.json: no_flop_port_budget off its ends refused" "PASS ($refused cases, each by name)"
 else
   bad "links.json no_flop_port_budget validator" "${missed# }"
+fi
+# ...and a sending end's credit input taken (AR 442 (1)): rcu_pca_mig@rcu's
+# entry is read as that end's credit budget, and as no receiving end's.
+if out=$(python3 - "$T/pbc.json" <<'PY' 2>&1
+import json, sys
+sys.path.insert(0, "tools")
+import ccv_links as lk
+d = json.load(open("params/links.json"))
+d["no_flop_port_budget"].append({"end": "rcu_pca_mig@rcu", "port": "credit", "why": "x"})
+json.dump(d, open(sys.argv[1], "w"))
+ends, _ = lk.schema_ends()
+recv, cred = lk.port_budget_entries(sorted(ends), ends, sys.argv[1])
+assert ("rcu", "rcu_pca_mig") in cred and ("rcu", "rcu_pca_mig") not in recv, (recv, cred)
+assert lk.no_flop_port_budget(sorted(ends), ends, sys.argv[1]) == recv
+assert lk.no_flop_credit_budget(sorted(ends), ends, sys.argv[1]) == cred
+PY
+); then
+  say "links.json: a sending end's credit budget taken" "PASS"
+else
+  bad "links.json no_flop_port_budget credit entry" "$(tail -1 <<<"$out")"
 fi
 
 # -- 2. a busy split, end to end -------------------------------------------------

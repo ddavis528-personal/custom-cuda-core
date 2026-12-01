@@ -24,6 +24,7 @@ divergence in a load-bearing event is a bug, a divergence in an
 arbitration-sensitive one may be a faithful-arbiter question, and the two
 should not be read on the same footing by eye any more than by script.
 """
+import gzip
 import argparse
 import json
 import os
@@ -42,8 +43,13 @@ def load_schema():
         return json.load(f)
 
 
+def open_trace(path):
+    """A trace, or a release's gzipped one (path ending .gz)."""
+    return gzip.open(path, "rb") if path.endswith(".gz") else open(path, "rb")
+
+
 def read_trace(path):
-    with open(path, "rb") as f:
+    with open_trace(path) as f:
         raw = f.read(HDR.size)
         if len(raw) < HDR.size:
             sys.exit("%s: short header" % path)
