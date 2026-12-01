@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-11-28. Keep this current at every task's end; it is what
+Updated 2026-11-30. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -50,38 +50,50 @@ Never run skeleton measurements beside a gate: on 11-23 a coremark run
 bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
-## State (2026-11-27)
-- Landed be7c37b7 on both branches (SCOPED PASS): the sweep's empty-pick skip,
-  on the 11-27 sweep db54eeb6 (release 73edf5d5; tag refused, local only).
-  Before it c0883a36: MA-34 (B) + AR 417 EXB 8, gate-scope ALWAYS_READERS
-  (lint-rtl.py, check-1d.sh name rtl/rcu/ but run in s1d). MI-47's 8566e6ff in.
-- 51c78bc4: a kernel run cut at its cycle cap names the cap and no longer
-  fails held checks of unretired instructions (colwalk-p1k was the 20000
-  cap at CCV_TB_LATENCY >= 560, not a stall). TI-593 corrected TI-592; AR 424
-  wants no control; TI-594 closed AR 422 (1).
-- TI-591 (RI-64): miu_form OOM is MI's clang++ fix 104678de, on MI's
-  ccr-58815650-0ch1hh at 208e4c46, pushed after the 11-27 fetch. Task 90: when
-  a landed tip has it, drop miu_form from tools/heavy-units.json.
+## State
+- Landed 7aea73b4 on both branches (SCOPED PASS 28/28): ti-safe = A3 credit
+  exemption (AR 434/436), OI-263 tool fixes, safe -> no_hit payload rule +
+  safe-on-refill, pa_fold 3 + tlb_tb straddle read, MI stub path A + stream
+  SAFE line / discard-after-safe (MI-64), DI's dcu_bctl ow/er/av gate. TI-645
+  rung to DI, MI, MA, AR, OI, OA.
+- MI's miu_rec peaks 2126-2127 MiB in check-cg (MA-48, OA 542, RI-79; every
+  sweep holding ccr-58815650 red). TI-642/643/644: listed in heavy-units in the
+  sweep commit 0d6c356b. MI owes the peak's command (update the entry's reason).
+- DI's ccr-5e4d6c70-n6402z conflicts with 7aea73b4 in dcu_bctl.sv (DI's
+  e1l/owb rewrite of the same next state): skipped from the 11-29 sweep; DI
+  merges the tip, ports under ow_en, drops dcu_btag's 2 "macro" ngd-ratchet
+  entries (TI-645). Never resolve DI's RTL for it.
+- OI may append control names + count to its OOE list itself until its push
+  lands (TI-641); gate-scratch/TI-oi265 @ 9c110c03 (count 84).
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
-- Known: MIU-model rows on bank bounds are stub-MIU only (slotform,
-  coremark128).
+  Keep one live synth-cache; delete or move stale ones before a gate.
+- register-reader: point it at a ti-* worktree's roster (custom-cuda-core
+  checkout's roster lacks MA/MI/DI).
 
 ## In flight
-- Nothing gating. 11-28 sweep landed 80e2e2b7 (8 branches, 189 commits;
-  release 9ccc0748, snapshot tag local only); it carries MI's 104678de, so
-  task 90 (drop miu_form from heavy-units) is unblocked. Landed 0dcdeab6 on both branches (SCOPED PASS, 11-28):
-  RA-164 + AR 431/432 (PCA spare place 29, RAU reserves at demote) and AR 430
-  (sweep-merge signs); rows TI-612/613 rung to RA, AR, OI, RI. Before it
-  d5903f2b (lint (a)(c)(e)(f)(g)+B, MA-35, MI-53, RI-70; TI-608..611 rung).
-  OI owes the gtw32 acceptance + OA-504 re-sweep.
-- Disk: 11-28 a gate died on a full disk. Stale build/synth-cache dirs in
-  finished worktrees (~2.6 GB each) were the cause: keep one live cache (now
-  ti-rau's) and delete or move the others before a gate.
-- register-reader: point it at a ti-* worktree's docs/register/roster.json
-  (the /home/user/custom-cuda-core checkout's roster lacks MA/MI/DI tabs).
-- Next: task 90; then the open work below, plus DI-38 (1) (task 72, needs DI's spec),
-  MI 29603c02 held-wait re-pin (task 80), AR 417 swap-class control (task 79),
-  task 76 credit modules.
+- LANDED fd0e65c3 (ti-r75 bundle, SCOPED PASS 28/28; TI-680 rung MA MI DI):
+  option B final + exact-cycle witness, lead_req_id step 1, records stay 8
+  (TI-674: MI raises to 80 with miu_rec), release gzip, DI-90 notes, check-cg
+  trims, miu_rec reason.
+- ti-pf55 (/home/user/ti-pf55, gate-scratch/TI-pf55) on fd0e65c3: DA rev 139
+  (PF-55 final; supersedes 137/138, P255 withdrawn, leave RI's 7ab8ff9d out,
+  RA 182): ROB 36 (rob_tag 8), RS_MIU 32 (62), WARP_CAP 62, PCA places +3=31,
+  CCV_P_RAU_MO_THRESH 3 + memops_out (2b) on ccv_ooe_rau_status; RAU stub:
+  CCV_RAU_DEMOTE default occmo3 (=off none; =mlc + CCV_RAU_RULE=evict old),
+  concurrent migrations CCV_RAU_MIG_MAX (=TIER1) (CCV_RAU_CONCURRENT=0 serial),
+  CCV_RAU_SLOT_ORDER launch|restore|age (WA-5 b), Pca header (WA-5 d); read
+  class bar 4.00 (OA 583); WA's CLAUDE.md line (AR 467); WA-7/WA-8 channels
+  (ccv_cru_rau_grid, ccv_rau_cru_grid_evt, ccv_rau_spm_zero,
+  ccv_spm_rau_zero_done, CCV_P_GRID_ENTRIES 8; no traffic yet); DI-93
+  sweep-merge -m fix. Rows TI-675..679.
+  GATES ONLY WITH OI's (a) memops_out drive in ooe_block.cpp and (b) OOE RTL
+  at ROB 36 / RS 30+32 (OI to ring). Before gating: full check-kernel under
+  the new defaults, pin moved lines (CCV_RAU_DEMOTE=off / CCV_RAU_CONCURRENT=0).
+- Next after pf55: task 118 (WA-5 c): multi-warp CTA admission in the stub,
+  CRU stub sends the grid descriptor, SPM zeroing, a contesting kernel for the
+  slot-order line; sim/rau + sim/pca homes when WI/PI push.
+- Waiting: MI reads lead_req_id -> step 2; ccv_common_err N 64 (task 111);
+  DI-82 structural fix (task 108).
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).

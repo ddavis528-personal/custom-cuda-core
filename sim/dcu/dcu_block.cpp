@@ -225,6 +225,9 @@ private:
     for (const D::Rsp &r : o.rsps) {
       Bits b = msgOf(c.dcu_miu);
       put(b, c.dcu_miu, "req_id", r.req_id);
+      // The req_id leads the response, with the slot's valid (MA-52 (A),
+      // DI-89; TI-659 step 1): --break dcu-lead-req-id flips its low bit.
+      put(b, c.dcu_miu, "lead_req_id", r.req_id ^ (k_.brk == "dcu-lead-req-id" ? 1u : 0u));
       if (r.data) putLine(b, field(c.dcu_miu, "read_data").lsb, r.line);
       // MA-28 (c), AR 401: the stored check bits of the line as written, and
       // the stored bit in error the core's arrays hold (CCV_DCU_ECC_INJECT)

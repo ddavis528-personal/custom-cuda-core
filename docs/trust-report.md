@@ -131,7 +131,7 @@ so this is a build artifact rather than something to remember.
 
 A module that carries one of these payload structs depends on a
 preliminary width without naming the package, so it does not
-appear above. **13 of 57 channels** carry at least one
+appear above. **14 of 67 channels** carry at least one
 preliminary field:
 
 | Channel | Preliminary fields |
@@ -148,6 +148,7 @@ preliminary field:
 | `ccv_mlc_exb_req` | `coh_op`, `ownership_class` |
 | `ccv_ooe_miu_memop` | `mem_op` |
 | `ccv_ooe_rcu_issue` | `bypass_group`, `opcode`, `lead_opcode` |
+| `ccv_rau_cru_grid_evt` | `grid_tag` |
 | `ccv_rcu_lane_ops` | `sec_opcode`, `operand`, `sec_opnd_pos`, `sec_opnd_width`, `operand_byp` |
 
 ## High-churn parameters

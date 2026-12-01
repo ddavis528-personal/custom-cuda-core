@@ -4,10 +4,12 @@ a gate failure.
 
 Reads one skeleton log (a streaming kernel at CCV_TB_LATENCY=1000, default
 jitter) and prints one READ-CLASS line: the sustained read bandwidth after
-warm-up, B/cycle, against the target of 16 (a line every 8 cycles, 125 lines
-in flight at 1000 cycles); each read-path queue's peak against its cap; and
+warm-up, B/cycle, against the bar of 4.00 (OA 583, DA rev 139, PF-55's
+light point: the 4-warp stream at latency 1,000, replacing OA 569's 7.50;
+the model's figure is 4.09, AR 466); each read-path queue's peak against its cap; and
 the longest hold against CCV_P_TIMEOUT_MEM. Missing the target is reported,
-never failed.
+never failed, until the MIU and DCU models are the default past M0 and DA
+rev 139's rows have landed (OA 583); then it fails.
 
 Sustained is measured over the testbench's answers: from the first line
 answered (warm-up is the first latency, before any answer) to the last, the
@@ -22,7 +24,7 @@ import re
 import sys
 
 LINE = 128
-TARGET = 16.0
+TARGET = 4.00
 
 
 def main(argv):
@@ -48,7 +50,7 @@ def main(argv):
     q = " ".join("%s=%s/%s" % (n, v.get(p, "?"), v.get(c, "?")) for n, p, c in queues)
     q += " tb_inflight=%s" % v.get("tb_inflight_peak", "?")
     hold = max(v.get("dcu_hold_max", 0), v.get("tb_hold_max", 0))
-    print("READ-CLASS %s latency=%s+-%s: %.2f B/cycle sustained (target %g, %s), %d lines in %d "
+    print("READ-CLASS %s latency=%s+-%s: %.2f B/cycle sustained (target %.2f, %s), %d lines in %d "
           "cycles after warm-up; queue peaks %s; longest hold %d of CCV_P_TIMEOUT_MEM %d (dcu %d, tb %d)"
           % (k.group(1), tb.group(1) if tb else "?", tb.group(2) if tb else "?", bpc, TARGET,
              "met" if bpc >= TARGET else "missed", lines, last - first, q, hold,
