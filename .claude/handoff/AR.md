@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 482, TI 685, OA 584, OI 504, IS 201,
+- **Bookmarks** (revs read through): AR 483, TI 685, OA 584, OI 504, IS 201,
   RA 182, RI 108, CP 161, MA 337, DA 140, Conventions 23, MI 112, DI 128,
   WA 43 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
@@ -120,17 +120,28 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 481 .779967 (rev 483; Needs OA, WA; TI FYI) - MOST URGENT.**
+  AR 480 (13)'s CCV_FET_MIG_BOUND withdrawn: AR 470 (29)'s flush is DEC's
+  fetch buffer, upstream of the held uop, which waits on OOE's shared
+  decode queue (CCV_P_DECQ 15, OA 455). OA chooses: (a) OOE takes and drops
+  a demoting warp's uop without a queue entry (AR prefers), or (b) a bound
+  param. Until then RAU's assertion omits FET's term; WI bins FET waits
+  over 64. Watch for OA's answer; then the FET and DEC tabs follow it.
 - **AR 479 .774378 / AR 480 .777289 (rev 482; Needs WA, TI; DA on WA-20
   (7)-(9)) - MOST URGENT.** WA-20 (23) and WA-21 (29) answered, mostly
   agree. DA OWED: WA-20 (7) fault-identity CSR in RAU, (8) M0 counts from
   the first launch after reset zero, (9) forward progress only for warps of
   admitted CTAs; AR recommends agree on all three; ask Daniel, then a DA
-  row and notify WA. AR OWES (task): CRU tab refresh; Common tab (level
-  waits keep the gate open; kill seen by kill_valid or epoch change); SPM
-  tab (1-in-8 floor, write ports only, model, credited, done from flop,
-  warm reset drop); SYU rev 10; FET tab (CCV_FET_MIG_BOUND, (14)-(18), no
-  ECC on parked PCs, VPN check in task 118); DEC rev 22 (flush, drop at
-  kill); PF-57 (launch <= 40), PF-58 (retire to admit <= 64).
+  row and notify WA. Tab writes DONE 12-01: SPM rev 11 (.6312, zero floor,
+  BIST), Common rev 11 (.10002 kill pulse/epoch, .10945 level waits), FET
+  rev 59 (counters, restore/reuse/kill bullet), DEC rev 22 (.14569 flush
+  and drop at kill), SYU rev 11 (alloc ops list .11879/.11941, no exit op;
+  syu_ooe_rel stays for held waits), CRU rev 17 (.6385 count at beat 0,
+  causes 0-4, closed launch refused; .8360/.8460 launch, kill and reset),
+  PF-57 and PF-58 in docs/perf-register.md. Notify WA (done) once pushed.
+  Schema text TI still owes via WA's one interface row (WA-25 (b)):
+  grid_evt doc says the count falls on accepted; WA-20 (5) moves it to
+  beat 0.
 - **AR 478 .773513 (rev 481; Needs TI; WA, MA FYI).** MA-58 confirmed as
   SPM owner: a write pass is answered only once in its bank (an RMW pass a
   cycle later, in conflict_serialization); no spm_zero hold. SPM tab rev 8,
