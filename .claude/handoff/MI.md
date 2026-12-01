@@ -45,15 +45,16 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 344, OA 588, AR 458, TI 687, DI 137, MI 124, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
-WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 296. Next MI row: MI-102.
+MA 344, OA 588, AR 458, TI 687, DI 137, MI 125, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 296. Next MI row: MI-103.
 
 ## Open work, most urgent first
 - MI-101 (rev 124) to MA, DI: presel at 80, addendum names on mi-rec 4c6470bd (write-after-drain,
   drain-early, drain-skips-spm, drain_count_peak), MA rev 344 agreed (MC exemption +
   drain-waits-in-mc wait on TI's ue-launch Kernel field), DI-99 knob hits-only so kill-answers-once
-  still unshown (asked DI to fire on fills / after a first ue). NGD of miu_rec at 80 (mi-r80,
-  scratchpad r80b-ngd.log) still running: send it as MI-102 to MA. drain_wait: asked MA if RAU's.
+  still unshown (asked DI to fire on fills / after a first ue). MI-102 (rev 125) to MA: miu_rec at 80
+  64.4 NGD f-f (57.6 w/o fanout; bt_q_cm02h L broadcast 3,118 loads); owed: trace the 57.6 path
+  (mi-r80 build/ngd/u_miu_rec kept) and propose the RTL fix; raise to 80 held. drain_wait: asked MA if RAU's.
 - MI-100 (rev 123) answered MA-59, MA re DI-96, WA-24 (13)-(21), TI-690. Model on mi-rec b55b050b +
   f463731c (ungated): kill frees uncommitted memops (killFree), quiet = holdsFor(kmask_), bound 4113,
   controls kill-hold-ack / kill-waits-stores / kill-keeps-memops / kill-answers-once /
