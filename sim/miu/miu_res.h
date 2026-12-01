@@ -380,6 +380,39 @@ inline uint64_t readyAckGap(uint64_t ready_lat, uint64_t ack_lat) {
   return ready_lat > ack_lat ? ready_lat - ack_lat : 0;
 }
 
+/// MA-63 (MA rev 376): each warp's owed-ready count, kBits wide: +1 per
+/// demotion discard, one ready per unit (once the warp's orphans are home,
+/// the caller's test), cleared by a kill. The books, per warp: readies sent
+/// + owed + cleared by a kill == demotions. merge (the control ready-merge)
+/// keeps the count as a bit, as MA-55 had it, and so breaks the books on a
+/// second demotion before the first's ready.
+class ReadyOwed {
+public:
+  static constexpr unsigned kBits = 2;
+  static constexpr unsigned kMax = (1u << kBits) - 1;
+  /// A demotion's discard; false if the count overflows.
+  bool demote(unsigned w, bool merge = false) {
+    ++demos_[w];
+    if (merge) { owed_[w] = 1; return true; }
+    return ++owed_[w] <= kMax;
+  }
+  unsigned owed(unsigned w) const { return owed_[w]; }
+  bool any() const {
+    for (unsigned o : owed_) if (o) return true;
+    return false;
+  }
+  void sent(unsigned w) { --owed_[w]; ++sent_[w]; }
+  void kill(unsigned w) { cleared_[w] += owed_[w]; owed_[w] = 0; }
+  bool books(unsigned w) const { return sent_[w] + owed_[w] + cleared_[w] == demos_[w]; }
+  uint64_t demos(unsigned w) const { return demos_[w]; }
+  uint64_t sentN(unsigned w) const { return sent_[w]; }
+  uint64_t cleared(unsigned w) const { return cleared_[w]; }
+
+private:
+  unsigned owed_[64] = {};
+  uint64_t demos_[64] = {}, sent_[64] = {}, cleared_[64] = {};
+};
+
 /// OA 596 and MA rev 366-372: an address of a memop the kill completed
 /// before its address (a late address) is known by its instruction's seq.
 /// It is dropped; and since a rob tag is reused only after RAU completes the

@@ -74,9 +74,9 @@ public:
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
-    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu drain_count_peak=%u kill_flight_peak=%llu kill_cmpl_peak=%llu",
+    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu drain_count_peak=%u kill_flight_peak=%llu kill_cmpl_peak=%llu ready_owed_peak=%u",
                  (unsigned long long)disc_peak_, (unsigned long long)kq_peak_, dpeak_,
-                 (unsigned long long)kf_peak_, (unsigned long long)kc_peak_);
+                 (unsigned long long)kf_peak_, (unsigned long long)kc_peak_, ro_peak_);
     // late_pass_lat (OA 547): a record's fill write to its completion;
     // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
     for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
@@ -356,7 +356,7 @@ private:
     for (const auto &f : late_faults_) if (tidIn(f.second.tid)) return true;
     for (const auto &e : ecc_beats_) if (tidIn(e.second.tid)) return true;
     for (unsigned w = 0; w != 32; ++w)
-      if (in(w) && ((ready_pend_ >> w & 1u) || orphans_.count(w) && orphans_.at(w))) return true;
+      if (in(w) && (rdy_.owed(w) || orphans_.count(w) && orphans_.at(w))) return true;
     return false;
   }
   /// kill_valid to kill_ack within CCV_MIU_KILL_QUIESCE (MA-59), from the
@@ -567,14 +567,14 @@ private:
         if (it->second == w) { spm_kill_drop_.insert(it->first); it = spm_orphan_.erase(it); }
         else ++it;
       orphans_[w] = 0;
-      demo_wait_ &= ~(uint64_t(1) << w);
-      ready_pend_ &= ~(uint64_t(1) << w);
+      rdy_.kill(w);   // MA-63: a kill clears the owed count
+      readyBooks(w);
     }
     kmask_ |= mask;
     // ready-after-ack: a ready for the lowest killed warp goes at the kill.
     if (ctl("ready-after-ack") && !ready_after_ack_done_)
       for (unsigned w = 0; w != 32; ++w)
-        if (mask >> w & 1u) { ready_pend_ |= uint64_t(1) << w; ready_after_ack_done_ = true; break; }
+        if (mask >> w & 1u) { rdy_.demote(w); ready_after_ack_done_ = true; break; }
     if (!ctl("kill-keeps-memops")) killFree(mask);
     // A killed warp's read still owed by DCU is taken as answered now, with
     // no data, and DCU's answer, if one comes, is dropped (kill_drop_):
@@ -753,11 +753,20 @@ private:
   /// and a warp is reported ready to RAU when its count returns to zero.
   std::map<unsigned, unsigned> orphan_;
   std::map<unsigned, unsigned> orphans_;
-  /// MA-55 (WA-13 (1)-(3), (14)): a ready answers a demotion's discard only
-  /// (branch == tail, the whole ROB). demo_wait_ marks a warp whose
-  /// demotion waits for its orphans; ready_pend_ a ready not yet sent, one
-  /// a warp at most, sent round robin from ready_rr_ on the credited channel.
-  uint64_t demo_wait_ = 0, ready_pend_ = 0;
+  /// MA-63 (MA rev 376; was MA-55's pending bit): each warp's owed-ready
+  /// count, CCV_MIU_READY_OWED_BITS (2) wide: +1 per demotion discard, one
+  /// ready per unit once the warp's orphans are home, cleared by a kill.
+  /// Sent round robin from ready_rr_ on the credited channel (ReadyOwed,
+  /// miu_res.h, with its books and the directed ready-merge case).
+  miu::ReadyOwed rdy_;
+  unsigned ro_peak_ = 0;   ///< ready_owed_peak (MA-63)
+  bool anyOwed() const { return rdy_.any(); }
+  void readyBooks(unsigned w) const {
+    if (!rdy_.books(w))
+      k_.fail("miu: warp %u's readies sent %llu + owed %u + killed %llu != its demotions %llu (MA-63)", w,
+              (unsigned long long)rdy_.sentN(w), rdy_.owed(w), (unsigned long long)rdy_.cleared(w),
+              (unsigned long long)rdy_.demos(w));
+  }
   /// MA rev 374: each warp's last ready's send cycle, checked at a kill's ack.
   std::map<unsigned, uint64_t> ready_at_;
   bool ready_after_ack_done_ = false;
@@ -1585,11 +1594,9 @@ private:
     // counts the discards that do carry branch == tail.
     // early-ready: reported at the discard, not when its orphans are home.
     if (branch == tail) pbin("discard_whole");
-    if (!orphans_[w] || k_.brk == "early-ready") {
-      if (!(ready_pend_ >> w & 1u)) ready(w);   // one ready answers both
-    } else {
-      demo_wait_ |= uint64_t(1) << w;
-    }
+    // MA-63: one ready owed per discard, sent once the orphans are home
+    // (sendReady); early-ready sends it at once.
+    ready(w);
   }
 
   /// A memop not started, ended by a discard: its replay completion.
@@ -1862,34 +1869,35 @@ private:
 
   void ready(unsigned w) {
     if (k_.brk == "no-ready") return;
-    // No ready is lost (MA-55): a demotion's ready is pending at most once,
-    // since RAU sends no second demotion before the first's restore.
-    if (ready_pend_ >> w & 1u)
-      k_.fail("miu: a ready for warp %u while its last is still pending: one is lost (MA-55)", w);
-    ready_pend_ |= uint64_t(1) << w;
+    // MA-63: no ready is lost; a second demotion before the first's ready
+    // owes a second. ready-merge: the count kept as a bit, as MA-55 had it.
+    if (!rdy_.demote(w, ctl("ready-merge")))
+      k_.fail("miu: warp %u owes %u readies, past the %u-bit count (MA-63)", w, rdy_.owed(w),
+              miu::ReadyOwed::kBits);
+    k_.peak("ready_owed_peak", rdy_.owed(w));
+    ro_peak_ = std::max(ro_peak_, rdy_.owed(w));
+    readyBooks(w);
   }
   /// One pending ready a cycle, round robin over the warps (MA-55).
   void sendReady() {
     const Ch &c = ch();
-    if (!ready_pend_ || !free(c.miu_ready, 0)) return;
+    if (!anyOwed() || !free(c.miu_ready, 0)) return;
     for (unsigned i = 0; i != 64; ++i) {
       const unsigned w = (ready_rr_ + i) & 63u;
-      if (!(ready_pend_ >> w & 1u)) continue;
+      if (!rdy_.owed(w)) continue;
+      if (orphans_.count(w) && orphans_.at(w) && k_.brk != "early-ready") continue;
       Bits r = msgOf(c.miu_ready);
       put(r, c.miu_ready, "warp_id", w);
       send(c.miu_ready, 0, r, makeUid(IdClass::kNone, 0));
       ready_at_[w] = now_;
-      ready_pend_ &= ~(uint64_t(1) << w);
+      rdy_.sent(w);
+      readyBooks(w);
       ready_rr_ = (w + 1) & 63u;
       return;
     }
   }
   /// A warp's orphan count fell to zero: its demotion, if one waits, is ready.
-  void orphansHome(unsigned w) {
-    if (!(demo_wait_ >> w & 1u)) return;
-    demo_wait_ &= ~(uint64_t(1) << w);
-    if (k_.brk != "early-ready") ready(w);
-  }
+  void orphansHome(unsigned) {}   // MA-63: sendReady polls the count
 
   /// Committed stores first (they are older than anything still issuing),
   /// then the oldest memop whose address has arrived.
@@ -3928,7 +3936,7 @@ private:
   }
   bool busy() const override {
     return cred_pend_ent_ || cred_pend_std_ || !jobs_.empty() || !drops_.empty() || !late_faults_.empty() || !held_.empty() || !ecc_beats_.empty() || !order_.empty() || !stores_.empty() || !timed_.empty() ||
-           !hints_.empty() || !orphan_.empty() || ready_pend_ != 0 || !ue_first_.empty() ||
+           !hints_.empty() || !orphan_.empty() || anyOwed() || !ue_first_.empty() ||
            !rec_drop_.empty() || !addr_wait_.empty() ||
            !spm_out_.empty() || !spm_orphan_.empty() ||
            !committed_.empty() || !to_rcu_.empty() || !to_ooe_.empty() ||

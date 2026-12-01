@@ -257,6 +257,30 @@ static void readyGap() {
   }
 }
 
+// MA-63 (MA rev 376): two demotions of a warp before its first ready owe
+// two readies, and the books balance; the count kept as a bit (ready-merge)
+// owes one and the books fail. A kill clears the count; past kMax overflows.
+static void readyOwed() {
+  ReadyOwed r;
+  CHECK(r.demote(3) && r.demote(3) && r.owed(3) == 2 && r.books(3));
+  r.sent(3);
+  CHECK(r.owed(3) == 1 && r.books(3));
+  r.sent(3);
+  CHECK(r.owed(3) == 0 && !r.any() && r.books(3) && r.sentN(3) == 2);
+  ReadyOwed m;   // negative: ready-merge
+  CHECK(m.demote(3, true) && m.books(3));
+  CHECK(m.demote(3, true) && m.owed(3) == 1 && !m.books(3));
+  m.sent(3);
+  CHECK(!m.books(3));
+  ReadyOwed k;
+  CHECK(k.demote(5) && k.demote(5));
+  k.kill(5);
+  CHECK(k.owed(5) == 0 && k.books(5) && k.cleared(5) == 2);
+  ReadyOwed o;
+  for (unsigned i = 0; i != ReadyOwed::kMax; ++i) CHECK(o.demote(7));
+  CHECK(!o.demote(7));   // the 2-bit count overflows at the fourth
+}
+
 // MA rev 372, OA 601: the directed case for the late address. A memop the
 // kill completed before its address; a new live memop on its tag before the
 // late address lands (what RAU's kill completion forbids), which the check
@@ -288,6 +312,7 @@ int main() {
   killFlight();
   lateAddr();
   readyGap();
+  readyOwed();
   std::printf("miu unit: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
