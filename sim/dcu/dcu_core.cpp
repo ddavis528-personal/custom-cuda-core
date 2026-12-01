@@ -1664,6 +1664,15 @@ void Core::fixDone() {
 /// at a recorded row, or a full table is core-fatal (2): ue rises on
 /// ccv_dcu_cru_err. Controls: ue-no-track, ue-dirty-recover.
 int Core::ueOnHit(Way &w) {
+  if (c_.ue_fatal_at && !ue_raised_ && now_ >= c_.ue_fatal_at) {   // MI-100
+    ue_raised_ = true;
+    h_.hit("ue_fatal");
+    h_.hit("dcu_ue_fatal_at");
+    h_.fatal();
+    std::fprintf(stderr, "UE dcu: core-fatal at cycle %llu (CCV_DCU_UE_FATAL_AT), line %llx\n",
+                 (unsigned long long)now_, (unsigned long long)w.line);
+    return 2;
+  }
   if (!c_.ue_every || ue_raised_ || ++ue_hits_ % c_.ue_every) return 0;
   const uint64_t loc = uint64_t(&w - l1_.data());
   const bool hard = std::find(ue_loc_.begin(), ue_loc_.end(), loc) != ue_loc_.end();

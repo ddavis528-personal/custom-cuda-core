@@ -147,6 +147,10 @@ struct Config {
   /// CCV_DCU_UE_MERGE_INJECT: every Nth store hit's merge read a UE, core-fatal
   /// (dcu-spec slice 2; WA-24 (23), DI-95)
   unsigned ue_merge_every = 0;
+  /// CCV_DCU_UE_FATAL_AT: the first read hit at or after this cycle is a
+  /// core-fatal UE, withheld (MI-100: a read withheld after a kill began;
+  /// DCU sees no kill, so the run picks a cycle past it). 0 is off.
+  uint64_t ue_fatal_at = 0;
   unsigned ue_track = ccv::prov::kDcuUeTrack;   ///< CCV_DCU_UE_TRACK
   unsigned ecc_every = 0;        ///< CCV_DCU_ECC_INJECT: a stored bit of every Nth read hit flipped
   std::string brk = "none";      ///< the run's negative control (--break)

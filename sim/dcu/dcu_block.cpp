@@ -87,6 +87,7 @@ private:
     c.hash = envU("CCV_DCU_BANK_HASH", 0) != 0;
     c.ue_every = envU("CCV_DCU_UE_INJECT", 0);
     c.ue_merge_every = envU("CCV_DCU_UE_MERGE_INJECT", 0);   // WA-24 (23), DI-95
+    c.ue_fatal_at = envU("CCV_DCU_UE_FATAL_AT", 0);   // MI-100
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
     c.ecc_every = envU("CCV_DCU_ECC_INJECT", 0);
     c.notice = envU("CCV_DCU_NOTICE", c.notice) != 0;

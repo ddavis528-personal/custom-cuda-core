@@ -568,6 +568,22 @@ int main(int argc, char **argv) {
       else EXPECT(b.rsp(2) == nullptr, "the read is withheld");
     });
 
+  // CCV_DCU_UE_FATAL_AT (MI-100): the first read hit at or after the cycle is
+  // core-fatal and withheld, whatever the line; one before it is answered.
+  test("ue-fatal-at", [] {
+    Config c2 = cfg(9);
+    c2.ue_fatal_at = 200;
+    Bench b2(c2);
+    warm(b2, 0x7000);
+    const uint64_t t0 = b2.t;
+    EXPECT(t0 < c2.ue_fatal_at, "warmed before the cycle (%llu)", (unsigned long long)t0);
+    b2.reqs[t0] = {rd(0, 1, 0x7000)};
+    b2.reqs[c2.ue_fatal_at + 1] = {rd(0, 2, 0x7000)};
+    b2.run(c2.ue_fatal_at + 40);
+    EXPECT(b2.rsp(1) != nullptr, "the read before the cycle is answered");
+    EXPECT(b2.rsp(2) == nullptr && b2.h.bins["ue_fatal"] == 1, "the read after it is withheld, core-fatal");
+  });
+
   // ECC (MA-28 (c), AR 401): an injected stored-bit error reaches MIU on the
   // read (its check bits are the block's), DCU counts the CE and rewrites the
   // corrected line `gap` cycles on; a read before the rewrite is not held
