@@ -719,7 +719,9 @@ module miu_rec #(
       for (int r = 0; r < NR; r++)
         // Every lane back leaves the stages empty: each holds an unsent
         // lane (pm_new). A load leaving now (an) is not complete.
-        dn_q_cm02h[r] <= al_q_cm02h[r] && !fr_q_cm02h[r] &&
+        // dn falls the cycle after the free (fr), so miu_late masks only
+        // the record it freed last cycle.
+        dn_q_cm02h[r] <= al_q_cm02h[r] && !fr_q_cm02h[r] && !fr_cm01h[r] &&
                          (bk_q_cm02h[r*NL +: NL] | bk_m_cm02h[r*NL +: NL]) == act_q_cm02h[r*NL +: NL] &&
                          !an_cm01h[r];
   end
