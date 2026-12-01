@@ -108,7 +108,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-52 | An L1 hit at 7 by reading every way in parallel | DCU, MIU, params | deferred (DA rev 128, 2026-11-19); re-priced -1.5%, S1 -1.15% (MA revs 253, 261), back to Daniel (AR 441) |
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
-| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params | decided (DA revs 137-138): PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454) |
+| PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params, RAU | decided (DA rev 139, superseding revs 137-138): the light point with ROB 36 (rob_tag 8 bits), RS_RCU 30, RS_MIU 32, PHYS 192, about +11-13k flops; occmo3 demotion (CCV_P_RAU_MO_THRESH 3, OA 582); 31 PCA places; about 4 B/cycle at 4 warps, 12-16 at large warp counts; open: ooe_rs NGD at 62 entries (OI). History: revs 137-138 had PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; occmo3 (occupancy or 3 memops outstanding): S1 -0.38%, 4-warp stream 4.09, w16 14.46, w32 14.51 at 31 PCA places; to Daniel with the light point in place of revs 137-138 (OI-302, AR 466) |
+| PF-56 | A free slot's next occupant: launch-first, restore-first or one age order | RAU, stub | open: WA-3 proposes age order (admission sequence, kept while parked); OI or RH to measure PF-55's four points and S1 under all three once the stub has the knob (WA-5 (b)); AR 468 |
+| PF-57 | Launch latency: beat 0 to the first fet_launch | RAU, CRU, FET | open: at most 40 cycles (WA estimates 30); WA-20 (14), AR 479 |
+| PF-58 | Retire to the next admission, zeroing excluded | RAU, SPM | open: at most 64 cycles; back-to-back 128 KB CTAs logged here (WA-21 (12)); WA-20 (14), AR 479 |
 
 ## Entries
 
@@ -2076,3 +2079,191 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
     RA 178/179 withdraw 122, which assumed no slack, and OA 567 sends the
     parameter rows to TI. PF-55 closes when OA's pricing and OI's
     measured units land.
+- **Re-scope by warp count (AR 455; Daniel in AR's session, a direction,
+  not yet a ruling):** "Maybe we could target something lower, like
+  4B/cycle, on the small warp counts, and shoot higher, maybe
+  12-16B/cycle, for the large warp case where we take advantage of the
+  RAU". PF-55's sweeps appear to have run with demotion off (the
+  skeleton's RAU demotes only under `CCV_RAU_DEMOTE=mlc`, and the 4-, 16-
+  and 32-warp streams ran alike), so every figure above is four tier-1
+  windows. Under evict, each parked warp with fills out adds about a
+  window of lines in flight, bound by RAU's demote and restore rate,
+  DCU's 128 MSHRs, MIU's 160 ids and PCA's 28 places, not by OOE's sizes
+  (AR's estimate: about 10 lines a demotion at ROB 32; 8 B/cycle needs a
+  demotion about every 160 cycles, 16 about every 80). OI runs streamw16
+  and w32 with demotion on at the built OOE and at P255 (and with
+  `CCV_RAU_CONCURRENT=1`), and the 4-warp stream at the cheapest point
+  reaching 4 B/cycle. DA revs 137-138 stand until Daniel rules on them.
+- **Demotion on (OI-292, RH's runs; AR 456):** every earlier PF-55 and
+  OI-290 figure was demotion off. With `CCV_RAU_DEMOTE=mlc` (evict,
+  MLC threshold 75), model MIU, records 80, option B credits, latency
+  1,000, as w8 / w16 / w32 B/cycle:
+
+  | Point | RAU | B/cycle | Peak lines | Binds |
+  |---|---|---|---|---|
+  | Built OOE (ROB 32, RS 30/15, P192) | serial | 4.10 / 3.36 / 3.05 | 79 / 51 / 62 | RS |
+  | Built OOE | concurrent | 7.13 / 12.13 / 3.29 | 80 / 125 / 128 | w16 MSHR; w32 RS, bursty |
+  | DA rev 138 (ROB 64, RS 80/80, P255) | serial | 8.28 / 10.92 / 10.51 | 117 / 128 / 128 | MSHR 128, then ROB |
+
+  - Light warp count (stream, 4 warps, demotion on): RS_MIU binds first,
+    then ROB. The cheapest point at or over 4.0 is ROB 36, RS_RCU 30,
+    RS_MIU 32, P192: 4.15 B/cycle, S1 -0.03% (ROB 40 / 48 / 64 give
+    4.48 / 4.79 / 4.89). OA prices it.
+  - Neither lever alone reaches 12-16 at large warp count; OI runs the
+    light point and DA rev 138's point each with concurrent demotion, and
+    finds why w32 collapses at the built OOE with it.
+  - **Demotion's own S1 cost:** threshold 75 on the built OOE costs S1
+    about 1.8% (52,685 cycles against 51,755-51,760 off), over the 0.2%
+    bar. Evict is the decided policy (DA, 2026-10-22), so S1 figures taken
+    demotion off leave it out. OA splits it by true miss and false hit and
+    names the trigger or threshold that brings it within 0.2%.
+- **The spec's RAU (OI-295; AR 457-459):** RAU spec rev 66 (RA-28)
+  overlaps up to 4 migrations; the stub's serial default was a
+  simplification, now the knob (TI-673). Concurrent, MLC trigger 75,
+  as w8 / w16 / w32 B/cycle:
+
+  | Point | B/cycle | Binds |
+  |---|---|---|
+  | Built OOE | 7.13 / 12.13 / 3.61 | w16 MSHR; w32 PCA places |
+  | Light (ROB 36, RS 30/32, P192; 4.15 on the 4-warp stream) | 7.95 / 14.46 / 9.47 | w16 MSHR; w32 ROB, RS |
+  | DA rev 138 (ROB 64, RS 80/80, P255) | 10.25 / 13.51 / 11.91 | MSHR 128 at w16, w32 |
+
+  - P255 buys about 2.3-2.4 B/cycle at w8 and w32, and nothing at w16.
+    AR proposes the light point to Daniel in place of DA revs 137-138
+    once w32 and S1 are understood. The light point is about +11-13k
+    flops (OA 574, estimate), and ROB 36 widens rob_tag to 8 bits (ROB
+    32 with RS_MIU 32 gives 3.87 and keeps 7).
+  - w32: at full occupancy (4 resident, 28 parked) a demotion can go only
+    into the one spare place (CCV_PCA_PLACES 29), so migrations run one
+    at a time (demote_no_place 224 at the built OOE). OI measures w32
+    with more spares (`CCV_RAU_PLACES=32`); AR prices spares in PCA if
+    they gain.
+  - S1: the MLC trigger costs +1.63% (+1.88% concurrent) at threshold 75,
+    and +3.09% at 50; the fallback threshold is inert. OA reads the true
+    miss and false hit split and the 100 / 150 / 250 arms, once OI fixes
+    a bin reading no true miss at w16. An early MLC-miss notice (PF-39)
+    is priced only if no threshold brings it within 0.2%.
+- **Demotion's S1 cost is the policy, not the trigger (OI-296; AR 460):**
+  S1 at MLC threshold 75 / 100 / 150 / 250 (concurrent) is +1.88 /
+  +1.47 / +1.48 / +1.33%, none within 0.2%, while w16 falls by up to
+  49% at 250. S1's 17-22 demotions are real MLC misses (orphan fills hit
+  3-4 at most), and on the streams every orphaned fill is a miss. So an
+  early MLC-miss notice (PF-39) would demote the same warps sooner, and
+  AR does not take it up. Evict demotes whether or not another warp wants
+  the slot; S1's kernels mostly have none waiting. OI runs swap mode
+  (demote only when a ready parked warp or a launch waits) on S1 and the
+  streams; if it holds the streams, the policy change goes to Daniel with
+  the targets.
+- **w32 is PCA's spare places (OI-297; AR 461):** at full occupancy
+  20-26 parked warps sit ready with 0.1 slots free, so w32 runs at the
+  one spare's exchange rate. Three more spares (32 places) lift w32 to
+  12.59 / 14.94 / 14.57 at the built, light and DA rev 138 points.
+  PCA's SRAMs are 256 rows deep at 17 rows a place over two banks: 30
+  places fit at no SRAM cost, and 31 or 32 need a deeper macro. OI runs
+  w32 at 30 and 31 places.
+  - OA 576's arms (P192, RS_RCU 30): ROB 32 / RS_MIU 32 gives 3.84 on
+    the stream and 14.32 at w16 (rob_tag stays 7 bits); ROB 48 / RS_MIU
+    32 gives 4.80 and 9.26 at w8; ROB 48 / RS_MIU 48 adds nothing.
+- **Swap fixes S1 and costs the streams; an occupancy rule (OI-298; AR
+  462):** swap mode brings S1 to -0.36% (built) and -0.38% (light), but
+  loses 44-49% (built) and 23-32% (light) on w8 and w16; w32 is the same
+  under both. S1's 19 costly demotions are all in kernels with no more
+  warps than slots (+67 to +280 cycles each, +974 in all). On w8 and w16
+  a demotion with no waiter still pays, since a parked warp whose fill
+  lands restores into the freed slot at once. AR's rule for RAU, pending
+  Daniel: demote on the MLC trigger only while the kernel's unexited
+  warps exceed CCV_TIER1_WARPS. OI measures it against evict and swap.
+- **PCA spares, measured and priced (OI-299; AR 464):** w32 B/cycle at
+  29 / 30 / 31 / 32 places: light point 9.47 / 12.30 / 14.51 / 14.94, ROB
+  32 / RS_MIU 32 7.38 / 12.30 / 15.11 / 15.11. PCA's 16 parked-row SRAMs
+  (137 bits, 256 deep, 17 rows a place over 2 banks) hold 30 places at
+  no cost; 31 places add 8 rows each (about +2.1 KiB, +3% of PCA's
+  arrays) and 32 add about +4.3 KiB. The place index stays 5 bits. AR
+  recommends 31 places (3 spares) for the large-warp target, pending
+  Daniel.
+- **Occupancy holds S1 and the large-warp streams, not the 4-warp stream
+  (OI-300; AR 465):** the occupancy rule matches OA 579's oversub. S1 is
+  -0.36% (built) and -0.38% (light), and w8, w16 and w32 match evict.
+  The 4-warp stream falls from 4.09 to 3.64 at the light point and from
+  3.59 to 1.81 at the built one. With nobody to take the slot, a demotion
+  still pays: the demoted warp's loads leave the OOE window as orphan
+  fills that still land, and its RS share goes to the three resident
+  warps. OI measures two fixes. (k1) is the window under occ: ROB 48 /
+  RS_MIU 32, ROB 48 / RS_MIU 48 and ROB 64 / RS_MIU 32. (k2) is whether
+  the triggering warp's loads outstanding at MIU separate S1's triggers
+  from the stream's. If they do, demote while unexited warps exceed the
+  slots or the warp has k or more loads outstanding, with the count on
+  ccv_ooe_rau_status. AR takes whichever reaches 4.0 with S1 within 0.2%
+  for less.
+- **occ or 3 memops outstanding (OI-301, OI-302, OA 580-582; AR 466):**
+  at every MLC trigger, S1's triggering warp has 1-2 memops outstanding
+  and the 4-warp stream's 3 or more (88-100% of its triggers). A
+  sibling's pool stall separates nothing: only share stalls fire, never
+  RS_MIU, ROB or free list. No window alone reaches 4.0 under occ: ROB 48
+  / RS_MIU 48 gives 3.84. occmo3 (demote while unexited warps exceed
+  CCV_TIER1_WARPS, or while the warp has 3 or more memops outstanding)
+  holds S1 at -0.36% (built) and -0.38% (light), with every stream at
+  evict's: 3.59 / 4.09 on the 4-warp stream, w8-w32 unchanged. mo3 alone
+  loses w32 5-10%, and occpool gives 2.67 / 3.68. The count is OA 582's:
+  2 bits, saturating at CCV_P_RAU_MO_THRESH 3, computed in OOE and sent
+  on ccv_ooe_rau_status with the trigger. AR puts the light point, PCA
+  31 places and occmo3 to Daniel in place of DA revs 137-138. Still to
+  measure: w32 at 31 places under occmo3, and ooe_rs check-ngd at RS 30
+  / 32.
+  - OI-303: w32 at 31 places, light point, is 14.51 under evict, occ and
+    occmo3 alike (cycle-identical; 3.80 with demotion off). S1 under
+    occmo3 is -0.30% against that build's demotion-off run. ooe_rs
+    check-ngd at RS 30 / 32 follows OI's running gate.
+- **Decided (DA rev 139, rows .141781 and .143461; supersedes revs
+  137-138):** Daniel took the proposal with ROB 36 for headroom, which
+  widens rob_tag to 8 bits: RS_RCU 30, RS_MIU 32, PHYS 192, about +11-13k
+  flops against revs 137-138's +257-279k; occmo3 with the count on
+  ccv_ooe_rau_status; CCV_PCA_PLACES = CCV_PARKED_WARPS + 3 = 31 (about
+  +2.1 KiB SRAM). Targets: about 4 B/cycle on the 4-warp stream, 12-16 at
+  large warp counts through demotion. The RAU and PCA spec tabs carry it
+  (RAU rev 72, PCA rev 27); the parameter and interface rows are TI's.
+  Open: ooe_rs check-ngd at 62 entries (OI). The RAU model reruns these
+  figures before it replaces the stub (docs/rau-arch.md, section 3).
+
+
+### PF-56 A free slot's next occupant
+
+- **Raised by WA-3 (AR 468).** The stub gives a freed tier-1 slot to a
+  waiting launch before a ready parked warp, and PF-55's figures were
+  measured that way. The spec said only "oldest ready parked warp". WA
+  proposes one age order over every context eligible for a slot: a
+  waiting-to-launch warp from its CTA's admission, a parked warp from its
+  ready report, age being the admission sequence (CTA order, then
+  warp_in_cta), kept while parked; about 190 flops.
+- **Why:** launch-first lets later CTAs' new warps pass an older CTA's
+  ready parked warp, delaying the exits that free scratchpad, barriers,
+  CTA slots and PCA places; restore-first starves a CTA's unlaunched
+  warps, which its own barrier may wait on.
+- **To measure:** the 4-warp stream, w8, w16, w32 and S1 under
+  launch-first, restore-first and age, once TI gives the stub the knob
+  (WA-5 (b)). Bar: an S1 change within 0.2% is WA's; 0.2 to 0.5% goes to
+  Daniel (DA 114/115); any stream below DA rev 139's targets or OA 583's
+  4.00 check-kernel bar goes to Daniel.
+
+### PF-57 Launch latency
+
+- **Raised by WA-20 (14) (AR 479).** Nothing bounds the time from CRU's
+  beat 0 of a grid's descriptor to RAU's first fet_launch for that grid.
+  WA estimates 30 cycles.
+- **Bar:** at most 40 cycles, uncontended (every grid entry, CTA slot
+  and tier-1 slot the grid needs free, its SPM region already zero).
+- **To measure:** WI's M0 kernels, once RAU's model runs them; a
+  launch over 40 cycles is a bin in RAU's coverage and comes back here.
+
+### PF-58 Retire to the next admission
+
+- **Raised by WA-20 (14) (AR 479).** Nothing bounds the time from a
+  CTA's last warp retiring to the next CTA's admission into the freed
+  resources. A 128 KB CTA's region takes up to 8,192 cycles to zero at
+  SPM's 1-in-8 floor, which this row leaves out: the zero rate is SPM's
+  (WA-21 (6), AR 480).
+- **Bar:** at most 64 cycles, zeroing excluded: exited, the free ops at
+  SYU and SPM, and admission of the next CTA whose region is already
+  zero.
+- **Logged here:** back-to-back 128 KB CTAs (WA-21 (12)), where the zero
+  is the whole turnover; the figure is recorded, not held to the bar.
