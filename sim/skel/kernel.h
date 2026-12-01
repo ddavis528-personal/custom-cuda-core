@@ -224,6 +224,8 @@ struct Kernel {
     std::array<uint64_t, kLanes> lane_pc{};                 ///< PCA's, from FET (IS-17)
     bool rewound = false;                                   ///< FET had OOE's beats
     bool held_wait = false;                                 ///< a beat stepped back over its retired wait (TI-40)
+    uint32_t held_lanes = 0;                                ///< lanes OOE's held beats named (rewind_held)
+    uint64_t held_pc = 0;                                   ///< the wait those lanes must resume at
     bool done = false;                                      ///< PCA acked it
     bool restored = false;                                  ///< and it came back
   };
@@ -302,6 +304,18 @@ struct Kernel {
       "demote_no_place",
       // A demotion into the last free place: at 28 parked, the spare (AR 431).
       "demote_spare",
+      // AR 457: a demotion declined at CCV_RAU_MIG_MAX migrations in flight,
+      // and two or more migrations in flight at once.
+      // A demoted warp's rewind beat stepping back over a held wait (TI-40),
+      // the scenario of the held-wait line and its control fet-ignore-held.
+      "rewind_held",
+      "rau_mig_cap", "rau_mig_overlap",
+      // A free slot both a launch and a restore wanted, by CCV_RAU_SLOT_ORDER
+      // (WA-3, WA-5 (b)).
+      "slot_launch_first", "slot_restore_first", "slot_age_restore",
+      // The occmo3 rule (DA rev 139): an MLC trigger demoted by occupancy,
+      // by the warp's memops_out count alone, or declined.
+      "occmo3_by_occupancy", "occmo3_by_count", "occmo3_declined",
       "lane_byp", "fill_notice", "cmpl_hint", "demote", "parked", "rewound", "restored", "resumed", "slot_reuse",
       "bulk_discard", "replay", "orphan", "ready", "refused", "provisional", "prov_demote", "pc_kept_launch", "pc_kept_restore",
       "split", "reconverge", "groups_peak", "fair_pick", "st_ld_wait", "order_diff", "ro_fault", "fault", "kill", "kill_lane",

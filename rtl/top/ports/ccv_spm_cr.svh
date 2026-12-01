@@ -15,3 +15,10 @@
   localparam bit CR_SPM_MIU_RSP_FLOPPED = 1'b0;
   localparam int CR_SPM_MIU_RSP_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
   localparam CR_SPM_MIU_RSP_AVAIL = "REG_LATE";
+  // ccv_rau_spm_zero, receiving end (rau -> spm)
+  localparam bit CR_RAU_SPM_ZERO_FLOPPED = 1'b0;
+  localparam int CR_RAU_SPM_ZERO_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_spm_rau_zero_done, sending end (spm -> rau)
+  localparam bit CR_SPM_RAU_ZERO_DONE_FLOPPED = 1'b0;
+  localparam int CR_SPM_RAU_ZERO_DONE_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam CR_SPM_RAU_ZERO_DONE_AVAIL = "REG_LATE";

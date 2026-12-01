@@ -53,6 +53,17 @@
   // ccv_rau_miu_cta, receiving end (rau -> miu)
   localparam bit CR_RAU_MIU_CTA_FLOPPED = 1'b0;
   localparam int CR_RAU_MIU_CTA_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_miu_rau_drain, sending end (miu -> rau)
+  localparam bit CR_MIU_RAU_DRAIN_FLOPPED = 1'b0;
+  localparam int CR_MIU_RAU_DRAIN_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam CR_MIU_RAU_DRAIN_AVAIL = "REG_LATE";
+  // ccv_cru_miu_inval, receiving end (cru -> miu)
+  localparam bit CR_CRU_MIU_INVAL_FLOPPED = 1'b0;
+  localparam int CR_CRU_MIU_INVAL_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  // ccv_miu_cru_inval_done, sending end (miu -> cru)
+  localparam bit CR_MIU_CRU_INVAL_DONE_FLOPPED = 1'b0;
+  localparam int CR_MIU_CRU_INVAL_DONE_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
+  localparam CR_MIU_CRU_INVAL_DONE_AVAIL = "REG_LATE";
   // ccv_dcu_miu_fill_ntc, receiving end (dcu -> miu)
   localparam bit CR_DCU_MIU_FILL_NTC_FLOPPED = 1'b0;
   localparam int CR_DCU_MIU_FILL_NTC_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
