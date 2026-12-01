@@ -24,7 +24,7 @@ Four layers, deliberately not one:
 | `tools/lint-rtl.py` | CCV-L01 … CCV-L29 below | Project rules. The central one (CCV-L08) is a *relationship* between a case selector and an assertion elsewhere in the file, which no stock rule set expresses. |
 | `verilator --lint-only` | width mismatches, inferred latches, unused and undriven signals, unsupported constructs | Already excellent at these. Reimplementing them would be strictly worse. |
 | The three tools themselves | anything that fails to parse | The tool-support intersection is narrow (Stage 1a), so "it compiles everywhere" is a real check, not a formality. |
-| `tools/check-cg.py` | CG-1 … CG-3, local clock gating (below) | Two of the three are measurements, not syntax: an enable's depth in a synthesised netlist and its efficiency in simulation. Lint sees neither. |
+| `tools/check-cg.py` | CG-1 … CG-3, local clock gating (below), and MACRO-4, the array clock gates | Two of the three are measurements, not syntax: an enable's depth in a synthesised netlist and its efficiency in simulation. Lint sees neither. |
 | `tools/check-ngd.py` | NGD-1 … NGD-8, logic depth and hard macros (below) | A measurement of the mapped netlist: the stage, each module port against its budget, and the assembled block as a sum of parts. |
 
 **On Verible.** §6 adds it as a fourth tool and says "lint enforces it" is
@@ -836,7 +836,10 @@ The module names say which is which (CCV-L28), so the rule reads:
 
 Outside `rtl/ctech/`, no clock is built from a clock with logic, and no
 `always_latch` exists. A clock gate is `ccv_common_ctech_icg`, reached through
-`ccv_common_clk`. It is simulated as a latch and an AND gate, and synthesised as
+`ccv_common_clk` (a block's gate) or `ccv_common_array_cg` (an array's,
+MACRO-4; Daniel, 2026-11-28): those two modules, and no other, may
+instantiate the cell (`rtl/lint/bad_module_names.sv`'s `reference_own_icg`
+is refused). It is simulated as a latch and an AND gate, and synthesised as
 the library's ICG cell, whatever synthesis would have inferred (see
 `docs/clock-gate.md`, *The ctech layer*).
 
@@ -1001,6 +1004,14 @@ end
   and **high** activity. An enable that is on while nothing changes clocks
   the flops for nothing, which is the power the gate was meant to save. A
   scenario in which the group is never enabled passes: the gate is closed.
+- **An array clock gate** (`ccv_common_array_cg`, MACRO-4; Daniel,
+  2026-11-28) is held as an ICG: CG-2 and CG-5 on its `en`. Its DCGE is the
+  share of the edges it delivers on which a macro it clocks has work (an
+  access sampled, or an SRAM read's data edge), at least its fanout floor
+  in each scenario (MACRO-4: from 75% for a gate of one macro down to
+  `CCV_DCGE_ARRAY_MIN_PCT` = 50% for eight or more); it has no 8-flop
+  minimum, since it clocks macros. A gate closed on an edge one of its
+  macros needs drops the access: MACRO-4 fails it.
 - **CG-4, coverage.** Every flop is in a clock gate, or, clocked every
   cycle, changes in at least 75% of counted cycles in every scenario. This
   is where a group under 8 flops lands, and a flop whose enable synthesis
@@ -1019,6 +1030,11 @@ end
   is what limits leads: only valid leads, except on the few buses where a
   lead buys a real IPC gain or is itself an enable (today `rcu_lane_ops`'
   `section_en` and `sec_pred_bit`, the lane's valid per section).
+- **The DFT pins are exempt from CG-5 by name, and only they** (Daniel,
+  2026-11-28): `scan_en`, a macro wrapper's scan flops' enable, and
+  `test_en`, an array gate's override, both tied off at the block's top
+  wrapper (`params/bist.json`), as narrow as the BIST class (an input of any
+  other name in an enable cone is CG-5's; `--selftest-macro` holds it).
 - **RST-1, the reset is flopped before use** (Daniel, 2026-10-18). A
   module's reset input reaches nothing but the D pins of plain flops that
   capture it, `rst_n_q <= rst_n;`, and every use of reset, a clock enable's
@@ -1132,8 +1148,13 @@ breaks them fails in any bench, not only the one that knew the rule.
     RI-15, 2026-11-06, RA rev 87; RI-17), and this is that check. So do the
     flops of a credit waiver (`"credit": true`), flops that capture a
     credit-return pulse (Daniel on RI-14, 2026-11-06, RA rev 88). Only those
-    flops take the marks. Other explicit waivers do not count here. This applies once a
-    block top is RTL, not a generated stub.
+    flops take the marks. A finding a lead- or credit-marked waiver takes
+    spends no module allowance: the module budget leaves it for that
+    waiver, and its flops count against the block's 2% (RI-75, RA-167). A
+    marked waiver that is refused exempts nothing, and an unmarked one's
+    findings are taken by the budget as before. Other explicit waivers do
+    not count here. This applies once a block top is RTL, not a generated
+    stub.
   - The block's numbers are a **sum of parts** (Daniel, 2026-11-06): a
     final synthesis of a whole block is infeasible within the gate's runtime
     and memory, so nothing above a module is synthesised. The hierarchy is
@@ -1233,7 +1254,16 @@ budgets (Daniel, 2026-11-24, DA tab rev 134): an OOE path already on the
 ratchet may rise up to 30 NGD where needed to move forward, its cap raised
 above its baseline but never past 30. New paths and non-OOE paths keep 25,
 and the caps fall again once assembly rebalances the budgets. NGD-7, and a block's outputs straight from a flop, are
-measured without it. The
+measured without it.
+
+The scan wrappers' read paths (Daniel, DA 2026-11-29, TI-628): the scan
+ruling's injection mux on every macro's rdata (TI-614, +2.2 NGD) put
+`dcu_btag`'s tag compare at 26.4 NGD, and Daniel took it in now, to flush
+such issues while the microarchitecture is still flexible. Its two paths
+sit in `rtl/ngd-ratchet.json`'s `macro`, each capped at its depth against
+a baseline held in `tools/check-ngd.py` (`MACRO_BASELINE`); the caps only
+fall, and an entry leaves once its path meets the stage. The block's owner
+retimes; a new entry needs a DA ruling. The
 static gates are costed by logical effort. The XOR family (XOR2, XNOR2, XOR3,
 XNOR3; Daniel, 2026-10-24) is taken from sky130hd's Liberty, pin by pin, over
 its NAND2 (`tools/genlib-xor.py`), and a path is timed at the delay of the pin
@@ -1265,7 +1295,7 @@ through a module would break the halves, and stacked ones would compound. In
 a parent, the same holds for the glue between its children: a path that
 touches none of the parent's own flops (a child's output to another child's
 input, a parent's input to a child's, a child's output to the parent's) is a
-wire: that is the parent's connection. Four exceptions:
+wire: that is the parent's connection. Five exceptions:
 
 - an **inner helper**, a combinational module timed only inside its parent
   (a priority pick, a ready function), declared in its own budget file,
@@ -1285,16 +1315,34 @@ wire: that is the parent's connection. Four exceptions:
   stages, in `rtl/top/` only.
 - the **credit-to-valid path of a flopped sending end** (Daniel, AR 415 (5)
   option A): its credit and stall, off the wrapper's boundary flops, may
-  reach the same channel's valid through `ccv_common_cr_go` and the
-  block's want (*Credit ends*, below). It is timed as the pair of port
+  reach the same channel's valid, and its lead (`ccv_common_cr_src`'s
+  `lead_o = lead_d & go` at FLOPPED 1; AR 434 (2)), through
+  `ccv_common_cr_go` and the block's want. It is timed as the pair of port
   budgets, the input's arrival plus the path within the output's required
-  time, with credit and stall arriving at 0 and want at its port's arrival.
-  `tools/check-ngd.py` recognises it structurally and nowhere else: an input
-  wired, every bit and by wire alone, to a `cr_go` instance's `credit_in`,
-  `stall` or `want` pin (through any depth of children holding it the same
-  way), and an output wired from that instance's `go`. A path to another
-  channel's valid, or one around `cr_go`, stays NGD-5 (the selftest's
-  `ngd_fx_crgo_other` and `ngd_fx_crgo_bypass`).
+  time, with credit and stall arriving at 0, want and the lead at their
+  ports' arrivals. `tools/check-ngd.py` recognises it structurally and
+  nowhere else: an input wired, every bit and by wire alone, to a `cr_go`
+  instance's `credit_in`, `stall` or `want` pin, or to a `cr_src`'s
+  `credit_in`, `stall`, `want` or `lead_d` (through any depth of children
+  holding it the same way), and an output wired from that instance's `go`
+  (or the `cr_src`'s `valid_o` or `lead_o`). A path to another channel's
+  valid or lead, or one around the instance, stays NGD-5 (the selftest's
+  `ngd_fx_crgo_other`, `ngd_fx_crgo_bypass`, `ngd_fx_crlead_other` and
+  `ngd_fx_crlead_bypass`);
+- its receiving twin, the **valid-to-credit path of a flopped receiving
+  end** (AR 434, AR's ruling extending Daniel's AR 415 (5) A; Daniel may
+  overrule): the path from the wrapper's boundary valid flop, through the
+  block's release decision (`land_rel`, `land_hold`, `rel_n`) and
+  `ccv_common_cr_dst`'s OR of its three terms, to the wrapper's credit
+  flop. An output wired, every bit and by wire alone, from a `cr_dst`
+  instance's `credit_o` or `credit_n` is a credit return, which the same
+  channel's boundary valid (`<ch>_valid` beside `<ch>_credit`) may reach,
+  timed as the pair of port budgets with the valid arriving at 0 and the
+  block's own logic within the output's required time; any other input
+  reaching that credit stays NGD-5 (`ngd_fx_crdst_other`: another
+  channel's valid in the decision; `ngd_fx_crdst_bypass`: a credit around
+  `cr_dst`). Inside `cr_dst` itself the release pins reach the credit at
+  their arrivals (`ccv_common_cr_dst.ngd.json`).
 
 **A register that drives an output serves only the output's budget**
 (Daniel, 2026-10-19). Every path it starts, to the module's own flops as to
@@ -1383,8 +1431,9 @@ with no flops):
   and on a port of that module, in the right direction; an inner helper's
   with no ports, of a module with no flops.
 - **NGD-5, nothing straight through.** No path from an input to an output,
-  wire or logic, but the named credit-to-valid path through
-  `ccv_common_cr_go` (timed as its pair of port budgets, above); and in a
+  wire or logic, but the named credit-to-valid (and lead) path through
+  `ccv_common_cr_go` and its receiving twin through `ccv_common_cr_dst`
+  (each timed as its pair of port budgets, above); and in a
   module that instantiates another (not an inner helper), no logic on a
   path that touches none of its own flops. The second is checked on the
   module's own level, its children cut out at their budgets, where each
@@ -1475,6 +1524,11 @@ instead to the receiving block's input budget for each slot's valid and
 payload, from the wrapper's port at 0 through every level into a flop: 12
 NGD by default, or what the block's `<block>.ngd.json` gives the port. Its
 link takes no repeater stage, and its sender stays at 0 NGD.
+A no-flop sending end may have its credit input alone budgeted the same way,
+an entry with `"port": "credit"` (AR 442 (1); first `rcu_pca_mig` at RCU, at
+10 NGD): its valid, payload and lead stay at 0 NGD, and an entry there naming
+any of them, or no port, is refused (`tools/ccv_links.py`
+`port_budget_entries`). check-ngd does not yet read such an entry.
 A lead field of such a payload may take its own budget, split across the
 crossing (DA tab rev 116, re:RI-26 and re:AR-334, 2026-11-09: on
 `ooe_rcu_issue` at RCU, lead_opcode, lead_done_row, lead_pred_we and
@@ -1551,8 +1605,9 @@ Wn(x) = `$clog2(x + 1)`, at least 1.
   spend a cycle. `AVAIL` "COMB": a count nonzero or a credit arriving; "REG"
   and "REG_LATE": `ok_q`. COMB with SPEND_W > 1 stops elaboration.
 - **`ccv_common_cr_src`**: one slot's sending end. FLOPPED 1 (the wrapper
-  holds the boundary flop, the RTL default): valid = go and lead = lead_d
-  from logic, the payload the parent's datapath's, the cycle after go.
+  holds the boundary flop, the RTL default): valid = go and lead =
+  lead_d & go from logic (zero with valid clear; AR 434 (2)), the payload
+  the parent's datapath's, the cycle after go.
   FLOPPED 0 (a `no_flop` end): valid, lead and a valid-enabled payload
   register are its own flops.
 - **`ccv_common_cr_dst`**: the receiving end's credit. PULSE 1: a flop of
@@ -1589,13 +1644,10 @@ one; each instance still counts against its block's 2%. `cr_src`'s and
 `cr_dst`'s fit their modules' allowance at the units' parameters
 (`test/common/cg-units.json`, at OOE's, MIU's, RCU's and DCU's).
 
-**Not yet placed.** `ccv_common_cr_dst` at FLOPPED 1, PULSE 0 returns a
-release's credit in the same cycle from logic, so `land_rel` and `rel_n`
-reach `credit_o` / `credit_n` straight through it, which NGD-5 refuses and
-the named exception (sending ends only) does not cover. Its units stand
-apart from the gate's (`test/common/cr-flopped-dst-units.json`) until a
-ruling: the receiving twin of the exception, or the release logic grouped
-with the block's own flops.
+**A flopped receiving end's credit is from logic** (AR 415): a release
+this cycle reaches `credit_o` / `credit_n` in the cycle, the receiving
+twin of the named exception above (AR 434 (1)), timed as its pair of port
+budgets. Its units (OOE's, MIU's, DCU's) are among the gate's.
 
 ### Hard macros: SRAM and register-file arrays, NGD-8
 
@@ -1874,6 +1926,33 @@ Every one is sampled at the edge, as the functional pins are, and is
 static in mission mode. With them all zero, the tie-off, a macro is bit
 for bit what it was without them.
 
+**Scan around the array** (Daniel, 2026-11-28). A macro is no scan cell,
+so without help every path ending at an array's inputs or starting from
+its read data would lose its scan coverage. Each wrapper instantiates
+`ccv_common_array_scan` (`rtl/common/`): a **shadow flop** sampling every
+functional input (`ce`/`we` or `re`/`we`, the addresses, `wdata`, `wmask`
+where there is one; never a `bist_` or `rep_` pin), and an **injection
+flop** on every `rdata` bit, capturing the array's own read data, which
+the wrapper muxes onto `rdata` while `scan_en` is set. All of them are one
+inferred clock gate on `scan_en`, each register `(* keep *)`, so in mission
+mode their clock never toggles: check-cg measures the module as a unit
+(`array_scan`, `test/common/cg-units.json`) and finds that gate enabled in
+no scenario, and its control, the shadow flops clocked in mission mode
+(`test/macro/array_scan_bad.sv`), fails. `scan_en` is a wrapper input,
+default 0, class `dft`: ported up and tied off at the block's top wrapper
+with the BIST pins (`params/bist.json` takes `scan_en` and `test_en` by
+exact name), untimed by check-ngd, exempt from CG-5 by name only. The
+`rdata` mux is on every read path, so check-ngd's `rdata` launch adds a
+measured 2:1 mux's data-to-output depth (`macro_ref("scanmux")`), and its
+macro contract fails a view without `scan_en` or whose `rdata` skips the
+mux. The scan flops sit inside the macro's black box, so a block's 2%
+count does not see them; they are always gated, so they would take none
+of it. Both hosts model it: `sim/skel/sram.h` captures the read data under
+`scan_en` and returns it while set, and `test/vl/vl_sram_tb.cpp` drives
+`scan_en` in phases on the three pin-driven instances, its control
+`noscan` (the mux missing) caught; with `scan_en` 0 the lockstep is as
+before.
+
 **The port-up rule.** A module that instantiates a macro brings its BIST
 and repair pins up as its own inputs, unchanged in value, and so does
 every parent, up to the block's top module `ccv_<blk>`, whose generated
@@ -1931,7 +2010,7 @@ with a setup; `rdata` is a start point with a launch (its clock-to-out):
 |---|---|---|
 | address (`addr`; `raddr`, `waddr`), and the enables with it (`ce`, `we`; `re`, `we`), which qualify the word lines (Daniel, 2026-11-17) | setup: one-hot decode of D words + `CCV_NGD_SRAM_ADDR_MARGIN` (6) | setup: one-hot decode of D words + `CCV_NGD_RF_ADDR_MARGIN` (4) |
 | write data (`wdata`; and `wmask` on the `_be` register file) | setup: `CCV_NGD_SRAM_DATA_SETUP` (8) | setup: `CCV_NGD_RF_DATA_SETUP` (6) |
-| read data (`rdata`) | launch: static W-bit D:1 read mux x 100 / `CCV_NGD_MACRO_READ_DYN_PCT` (150) + `CCV_NGD_SRAM_READ_GUARD` (6) | launch: the same mux / 1.5 + `CCV_NGD_RF_READ_GUARD` (4) |
+| read data (`rdata`) | launch: static W-bit D:1 read mux x 100 / `CCV_NGD_MACRO_READ_DYN_PCT` (150) + `CCV_NGD_SRAM_READ_GUARD` (6) + the scan injection mux | launch: the same mux / 1.5 + `CCV_NGD_RF_READ_GUARD` (4) + the scan injection mux |
 
 The decode and the read mux are not assumed: check-ngd synthesises a
 static one-hot decode and a static AND-OR read mux (its select decoded) at
@@ -1952,9 +2031,10 @@ is sampled a cycle before its data leaves (the SRAM's two cycles before),
 so it is an endpoint with the write address's setup.
 
 At the fixture's sizes these come to: a 128-word 512-bit SRAM, address
-setup 11.5 (decode 5.5), data 8, read data launched at 16.3 (a static mux
-of 15.4), 8.7 left for logic after it; a 128-word 64-bit register file,
-address 9.5, data 6, read data at 13.5. Read data wants a flop close
+setup 11.5 (decode 5.5), data 8, read data launched at 18.5 (a static mux
+of 15.4, and 2.2 for the scan injection mux, Daniel, 2026-11-28), 6.5 left
+for logic after it; a 128-word 64-bit register file, address 9.5, data 6,
+read data at 15.7. Read data wants a flop close
 behind it: the fixture's SRAM read
 data takes one XOR into its accumulator, and the XOR fold of the whole
 word it used before (12 NGD) is now a control that must fail.
@@ -1965,6 +2045,46 @@ nothing inside it is measured, and it has no unit of its own (`rtl/macro/`
 is no design module's directory). The instantiating module's own rules all
 still hold: no path straight through it, its outputs and inputs to their
 budgets.
+
+**Array clock gates: MACRO-4** (`tools/check-cg.py`; Daniel, 2026-11-28).
+Every macro instance's `clk` is the `gclk` of a `ccv_common_array_cg`
+(`rtl/clk/`) in the same module; one gate may clock several macros. The
+gate's enable is held as any ICG's (CG-2, CG-5), its `test_en` a DFT pin
+tied off at the block top, and its DCGE, in each of the idle, medium and
+high scenarios, to a floor set by its fanout k, the number of macro `clk`
+pins its `gclk` drives (DA 2026-11-28 (TI-615)):
+
+    floor(k) = 75 - 25 (k - 1) / 7 percent, for 1 <= k <= 8
+    floor(k) = 50 percent (CCV_DCGE_ARRAY_MIN_PCT), for k >= 8
+
+so k = 1: 75 (a gate of one macro saves no more than a flop gate, and is
+held as one), k = 2: 71.43, k = 4: 64.29, k = 8 and more: 50. In
+`tools/check-cg.py` that is `array_floor()`, under
+`ENFORCE_ARRAY_FANOUT_FLOOR` (on); off, the floor is a flat 50. A unit names the gate under
+`"blackbox"`, as it does the ICG. The instances that broke the rule when it
+was made sit on `rtl/array-cg-ratchet.json` (DCU's `dcu_btag`: `g_rf[0].u_rf`,
+`g_rf[1].u_rf`), which only shrinks: an entry outside its baseline, and one
+that now passes, fail. Controls (`--selftest-macro`): `sram_fx` with both
+macros on one gate passes, at 100%; on the raw clock (`ACG` 0) both fail;
+the gate always open (`ACG` 2) fails CG-3 in idle; the fanout floor at its
+edges, k = 1 at 74% failing and 75% passing, k = 4 at 64% failing and 64.3%
+passing, k = 8 at 50% passing, k = 12 at 50% passing and 49% failing (and,
+with it off, the flat 50%); the ratchet's listed, unlisted, out-of-baseline
+and stale entries.
+
+**Array clock metrics** (report only; Daniel is choosing what to enforce).
+check-cg prints one line a block, summed over its parts as the 2% is (by
+its units where the block has no top yet): its arrays, its array gates,
+arrays per gate (fanout), the ungated array clock load ratio (gates +
+ungated macros) / arrays, and an activity factor A = (c x gates + sum_i
+k_i (1 - DCGE_i)) / arrays, k_i gate i's fanout, an ungated macro counted
+as an always-open gate of one whose DCGE is its use, each DCGE its worst
+scenario's. c, an ICG's clock pin load over a macro's, is 0.1, a
+placeholder until the target library (Q-48) gives both. The load ratio and
+A are report only (DA 2026-11-28 (TI-615)): their ceiling is written and
+off, a one-line change in `tools/check-cg.py` with its fixture already in
+the selftest (`ENFORCE_ARRAY_LOAD_RATIO`, `ARRAY_LOAD_RATIO_MAX`); the
+fanout floor above is the one enforced.
 
 **Clock gating** (`tools/check-cg.py`). The macro's storage is not flops: it
 counts in neither the module's flop total, its 2% allowance, the block's,

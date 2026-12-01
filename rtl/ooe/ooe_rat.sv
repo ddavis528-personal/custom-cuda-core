@@ -541,6 +541,35 @@ module ooe_rat #(
   end
   `CCV_ASSERT(rename_excludes_events, (renamed_cq01h & whole_cq01h) == '0)
 
+`ifdef CCV_CHECK_RAT
+  // pw_conserve (OA 523 (a)(i), the rename-to-rat loop's conservation, a
+  // check on the parent's wiring that ccv_ooe's declarations cite): the
+  // heads ooe_rename takes for slot t at an edge (tk) are that many pending
+  // lanes of slot t here at the next (pw_v, less the restore-allocates'
+  // rst lanes, which rstl leads instead). No demote, kill, release or
+  // restore touches rename's register between, so no event exempts it. The
+  // lanes' fields need no check of their own here: the capture (po) is a
+  // plain register of pw, and rename's reads of it are held by po_seen
+  // (ooe_rename). The parent's control pw-lost (a lane dropped on the wire,
+  // test/ooe/ooe_rename_tb.sv) fires it.
+  logic [S*A-1:0] cs_tk_cq01h;
+  always_ff @(posedge ooe_core_clk) cs_tk_cq01h <= rst_r01h ? '0 : tk_cq00h;
+  logic cs_ok_cq01h;
+  always_comb begin
+    cs_ok_cq01h = 1'b1;
+    for (int t = 0; t < S; t++) begin
+      logic [$clog2(A+1)-1:0] nt, nq;
+      nt = '0; nq = '0;
+      for (int p = 0; p < A; p++) begin
+        nt = nt + cs_tk_cq01h[t * A + p];
+        nq = nq + (pw_v_cq01h[p] && !pw_rst_cq01h[p] && pw_slot_cq01h[p * LS +: LS] == LS'(t));
+      end
+      if (nt != nq) cs_ok_cq01h = 1'b0;
+    end
+  end
+  `CCV_ASSERT(pw_conserve, cs_ok_cq01h)
+`endif
+
 endmodule
 `undef CCV_CLK
 `undef CCV_RST

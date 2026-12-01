@@ -43,48 +43,38 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   tags _cmNNh; RST-1; CG-5; (* keep *) output copies; payload no-flop end: compute both, mux last.
   Sum == constant without a carry chain: A+B+c == K iff A^B^K == {Z[n-2:0], c}, Z = A&B | (A|B)&~K.
 
-## Register bookmarks (sweep of Fri 11-27)
-AR 426, OA 506, IS 201, TI 594, OI 428, CP 160, RA 159, RI 93, MA 232, MI 77, DI 99, DA 136,
-Conventions 20; specs MIU 236, Common 9, DCU 142. Friday pings sent 11-27; all 11 ponged ok, and
-every agent's ping to MI answered.
-- Sweep merges: ort on many criss-cross bases can run hours. Use scratchpad/sweep2.sh: merge-tree
-  against the one base with fewest conflicts, auto-resolving only where one side's blob is in the
-  other's history; anything else stops for a decision.
-- MI tab rev 72: MI-47 (8566e6ff to TI; MI-20/29/46 decided), MI-48 (TI-590, OA-505).
-- TI-569/571: ccv_miu.feedback.json lands with the ccv_miu assembly (held at
-  scratchpad/ccv_miu.feedback.held.json, "by": "MA" per DA-135).
-- AR 416: MIU NS multi-spend reads registered thr_q (+1 depth); {K,2K} QDEPTH 16 waiver 8 flops.
-- MA-34 rev 220 / DA 136 / TI-584 (option B): 160 DCU req ids, 8-bit req_id, memops in flight 8
-  (CCV_MIU_MEMOPS_INFLIGHT; TI params ec4270d4). IdPool caps at ccv::kMiuDcuIds (3rd arg).
-  AR 419: time the 160-id free pick against 25 NGD (free-list FIFO is flat); over -> split by bank (20/bank).
+
+## Register bookmarks
+MA 323, OA 566, AR 458, TI 668, DI 130, MI 114, IS 201, OI 492, CP 160, RA 177, RI 108, DA 138;
+MIU spec tab rev 280. Next MI row: MI-92.
 
 ## Open work, most urgent first
-0. Pushed 285eaef0 (SCOPED PASS). MI tab rev 77: MI-52 (ruled, below), MI-53 (TI: bin + merge).
-   MA tab rev 224: MI-52 ruled. New miu_pass (1 inst, stage H-1): picks every MQ-sourced lookup
-   (later passes, window fills, drains incl st.pred RMW and atomic A1/A3, walker reads); TLB lookup
-   (its one port, RR with L0 refills) before offering; flops per-lookup-slot candidate at H-1
-   {valid, PA line, set, bank, pa_fold, kind, MQ entry}. Order: walker, N_drain-fired drain, fills +
-   later passes oldest MQ first, other drains. miu_lead gains a flop-selected 2:1 before req valid
-   and lead flops: slot k takes the candidate only when no first pass owns k by footprint (miu_pair
-   H-1 flops), never on the late credit-gated valid. Pass spends bank credit via miu_cred; used[b]
-   counts it. miu_a2 muxes payload by flopped pass bit (PA from candidate, no L0). A2 ranks every
-   first pass ahead of every pass; loser dropped like a first-pass loser, re-offered later.
-   Bins pass_bank_lost, pass_slot_busy; controls pass-wins-bank, pass-on-owned-slot. Responses by
-   req_id (miu_ids), never hitq. Partition row comes with slice 2's notice (wait for it).
-   MA-35 merged (8bd5f9f2, MA's cd94f843: lofold in miu_a2, unit miu_a2_s64, control lofold) and
-   accepted in MI-54 (rev 77, rung MA); MI-51 closed (MA's 669cfdde). Gate-push of the merge in flight.
-1. Option B done in the model (0c891315): IdPool(width, slots, ids=kMiuDcuIds) interleaved
-   id%4 = slot; record gate recs_ = CCV_MIU_MEMOPS_INFLIGHT (env lowers it), bin miu_memop_rec_full.
-2. miu_pass (MI-52) once MA's slice-2 notice brings its partition row. miu_grp remaining: lines + lost flag (OA-486 assertion +
-   control); drop_held; predicate-transfer faults.
-3. miu_hitq landed (ef9bb022; 253 flops, 22 gates). Next: miu_rsp (fill assertion + orphan
-   control, MA rev 187; reads hitq's hv/he/hs at R1), miu_ext, miu_ecc (K=128, syndrome R2,
-   budget 17), miu_out, ccv_miu top (+ feedback.json); miu_cred -> TI's common counter.
-4. Model: UE on a clean line keeps req_id live (AR 403); mispredict late answer at due+2 (AR 405);
-   MI-11 (2); way-mispredict path (AR 390). Awaiting TI: MI-4, MI-8, MI-9 (3), MI-13. M0 report.
-- Scratch: scratchpad/wt-tr worktree (its sim/miu/miu_block.cpp has an L0T debug trace; never carry).
+- MI-92 (rev 115, rung MA): MI-91's take waits on MA's yes to the strict pass gate
+  (miu_pass !used && ge2; (a) dropped, NGD). 8a0c2acd on mi-dev and gate-scratch/MI, ungated;
+  on yes: scoped gate-push. MA's rev 324 budgets are in that commit.
+- miu_rec split WIP on local branch mi-rec (61504d18): miu_snd per MQ entry, miu_rec rewritten,
+  lint clean; next test/miu/rec_top.sv, adapt rec_tb.cpp (NF 8, NE entries, mark lag), miu_snd
+  units, MI row to MA.
+- MI-91 (rev 114, rung to MA): MI-52's take built, bdc0c6cf on mi-dev and gate-scratch/MI, UNGATED.
+  Waits on MA's budgets: miu_a2 pv/fmb/fmc arrival 0, miu_lead fmb/fmc required 0, miu_pass
+  used_cm01h arrival 5.8. Once MA writes them (or rules otherwise): rerun check-ngd on miu_a2,
+  then gate-push (scoped). Departures from rev 224 are in MI-91 (2): no 2:1 on lsi, ud decoded
+  after flops, a2's pass as a 7th way, fm copies. miu_a2 nh was 25.00 pre-pass (mapper +-0.2).
+  NGD path tracer: scratchpad ngdpath.py / ngdtrace.py (CCV_KEEP_UNIT_BUILD=1, build/ngd/u_<unit>).
+- MI-90 (rev 113) answered RI-79 (miu_rec cold 1,986/1,966 MiB; TI's heavy-units entry 703ba79b
+  is the fix), OI-291, OI-290; notices sent to OI and RI.
+- MA-51 / MI-51: records 72 vs 80 at the final point (ROB 64, PHYS 255 with K4 padded to 256, top
+  row held, RS 80/80, N-b off, option B, MSHR 128) once OA 564's b39bd663 reaches a branch; quote
+  streamx2 as a range; answer OI-290, OA 566, MA rev 318.
+- MA-52 (A) / TI-661: the model reads only lead_req_id (DI-91 drives it now); ring TI for step 2.
+- Slice 2 remaining: re-ask A2 end (miu_lead/miu_a2 take miu_pass candidates); miu_rec split (send
+  state per MQ entry, failure ports 12 -> 8); free past A2 in miu_out with the MA-54 RTL assertion;
+  MI-82 cmpl credit depth 4; MI-77 miu_late promise.
+- Retire CCV_MIU_FREE_AT_SEND once TI lands MA-54 (TI-662/663 in TI's branch).
+- Next sweep: merge TI 8664d46a and anything new (tools/sweep-merge.sh).
+- Arms: P288 = scratchpad/params-p288.json. Throwaway worktrees only.
+- Later: miu_ext, miu_ecc, miu_out, ccv_miu top; miu_grp lines + lost flag; model AR 403/405/390, M0.
 
 ## Pushed
-- ccr-58815650-0ch1hh at 208e4c46: SCOPED PASS (miu_form clang++, handoff); RI and TI rung.
-- ccr-58815650-0ch1hh at 285eaef0: SCOPED PASS (option B model, miu_hitq, handoff).
-- ccr-58815650-0ch1hh at 8719d88b: full PASS (sweep merge of 8 branches incl. TI's c0883a36).
+- ccr-58815650-0ch1hh at d2b74a41 (full PASS, daily sweep 11-30: slice 2 so far, MI-87 re-ask
+  with x_wait, hitq c06 gated, 7 branches merged).

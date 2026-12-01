@@ -48,9 +48,10 @@
 //
 // THE CSR STAR (Q-59; rcu_kill's responder): csr_v leads the request a
 // cycle, csr_req = {address, write data, write enable} (the address in
-// the high bits); the response, csr_rsp = {done, read data}, and its
-// credit come two cycles after the request lands (a write's read data is
-// not defined). One request at a time (the star's one credit).
+// the high bits); the response, csr_rsp = {read data, done} (done in bit 0,
+// the schema's order; AR 437), and its credit come two cycles after the
+// request lands, as built, not a contract (a write's read data is not
+// defined). One request at a time (the star's one credit).
 //
 // PIPELINE. t: ev_lead lands, ev_any_q (an ungated flop: the leads' OR).
 // t+1: the payload, under ev_any_q: the CE and UE vectors, and each group
@@ -366,7 +367,7 @@ module ccv_common_err #(
     if (rst_r) done_q <= 1'b0;
     else if (done_en) done_q <= cgo_q;
   end
-  assign csr_rsp    = {done_q, rdata_q};
+  assign csr_rsp    = {rdata_q, done_q};
   assign csr_credit = done_q;
 
   // ---- Contracts --------------------------------------------------------

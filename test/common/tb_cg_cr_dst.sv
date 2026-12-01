@@ -6,7 +6,11 @@
 //
 //   +scenario=idle    nothing lands
 //   +scenario=medium  a landing about 3 cycles in 10, releases now and then
-//   +scenario=high    a landing every cycle it has a credit, releases often
+//   +scenario=high    a landing every cycle it has a credit, releases often;
+//                     at PULSE 0 with REL_MAX 0, every other cycle (RI-75):
+//                     every landing is then released at once, so a landing
+//                     every cycle holds land_rel high and the inputs still,
+//                     below medium's activity (a CG-3 finding)
 //   +vcd=<file> +n=<cycles>
 module tb_cg_cr_dst #(
   parameter bit FLOPPED = 1'b1,
@@ -56,7 +60,7 @@ module tb_cg_cr_dst #(
       case (scen)
         "idle":   land = 1'b0;
         "medium": land = chance(300);
-        "high":   land = 1'b1;
+        "high":   land = (PULSE || REL_MAX > 0) ? 1'b1 : 1'(t % 2 == 0);
         default:  $fatal(1, "unknown scenario %s", scen);
       endcase
       if (PULSE) begin

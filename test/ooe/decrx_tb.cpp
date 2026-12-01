@@ -47,7 +47,9 @@
 // epoch, so it must be kept: the bench expects the model's drop),
 // no-ev-lead (the event lead never reaches it), no-rel (a release never
 // reaches it) and no-walk (a demotion's notice never opens its straggler
-// walk: the stragglers the model keeps for it are dropped, AR 395).
+// walk: the stragglers the model keeps for it are dropped, AR 395) and
+// row-early (an arrival of a warp in its allocation's drive, a cycle before
+// its row is written: keep_row_settled, by name; OA 509 (3c)).
 //
 // The straggler walk (AR 395, #71): a demotion's notice opens the slot's
 // walk (wo, from the model's log), and every resident slot's walk bit and,
@@ -241,6 +243,15 @@ void drive(const Edge &e, const Edge *nx, uint32_t lead) {
     setField(dut->arv_ep_cq01h, k * EP, EP, control == "late-lead" ? last_ep[k] : ep);
     if ((al_warps | rel_warps) >> a.warp & 1u) { ++same_drive; fail("an arrival led in its warp's allocation or release", a.warp, 0, 0); }
   }
+  // row-early (OA 509 (3c)): an arrival of a warp allocated in this drive,
+  // on a free port, so u_keep reads its slot's row a cycle before the
+  // allocation writes it; ooe_decrx's keep_row_settled must name it.
+  if (control == "row-early" && !e.log.alloc.empty() && arr.size() < E) {
+    const unsigned k = unsigned(arr.size());
+    dut->arv_v_cq01h |= 1u << k;
+    setField(dut->arv_warp_cq01h, k * LW, LW, e.log.alloc.front().second);
+    setField(dut->arv_ep_cq01h, k * EP, EP, 0);
+  }
   for (unsigned k = 0; k != E; ++k) { last_warp[k] = cur_warp[k]; last_ep[k] = cur_ep[k]; }
   tick();
   // After the edge: the verdict, from the flops ooe_decq takes it from, with
@@ -386,7 +397,11 @@ int main(int argc, char **argv) {
               "walk-slot-cycles=%llu walk-held=%llu order-fails=%llu flush-dropped=%llu right-path-dropped=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, arrivals, kept, dropped, advs, doubles, rels,
               allocs, reloc, flushes, same_drive, walks_open, (unsigned long long)walk_held, order_fails, (unsigned long long)held_flush, (unsigned long long)right_path, mismatches, model_fails);
-  const int rc = mismatches || model_fails ? 1 : 0;
+  // DI-81: without a redirect beside a notice, the no-double controls test nothing. The
+  // functional run only: a CG scenario measures activity, not coverage.
+  const bool no_double = !doubles && !cg.on();
+  if (no_double) std::fprintf(stderr, "decrx_tb: no redirect met an epoch notice on its slot (doubles=0)\n");
+  const int rc = mismatches || model_fails || no_double ? 1 : 0;
   dut.reset();
   ctx.reset();
   return rc;

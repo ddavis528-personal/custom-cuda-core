@@ -110,7 +110,7 @@ module credit_smoke #(
     .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_N)
   ) u_chk (
     .clk(clk), .rst_n(rst_n), .ch_valid(ch_valid), .ch_payload(ch_payload),
-    .ch_credit(ch_credit), .ch_stall(ch_stall)
+    .ch_credit(ch_credit), .ch_stall(ch_stall), .ch_exempt_en(1'b0)
   );
 
 endmodule

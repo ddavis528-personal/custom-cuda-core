@@ -34,8 +34,8 @@ std::string Config::apply(const std::string &spec) {
       {"lat_l1_cmpl", &lat_l1_cmpl}, {"cmpl_wake_delay", &cmpl_wake_delay}, {"payload_stages", &payload_stages}, {"rename_stages", &rename_stages}, {"branch_ends_group", &branch_ends_group}, {"rename_one_warp", &rename_one_warp}, {"demote_fallback", &demote_fallback},
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
-      {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"share_return", &share_return},
-      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
+      {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
+      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"late_pass_rule", &late_pass_rule}, {"late_pass_named", &late_pass_named}, {"late_pass_name", &late_pass_name}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
@@ -43,7 +43,7 @@ std::string Config::apply(const std::string &spec) {
       {"squash_held_room_lag", &squash_held_room_lag}, {"rx_lag", &rx_lag}, {"cmpl_split", &cmpl_split}};
   // `sectioned` itself is not a knob until the adapter places operands by
   // position (OI-32); place, loads_pass_loads and foot act only under it.
-  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit},
+  std::map<std::string, bool *> b = {{"bypass", &bypass}, {"demote_walk", &demote_walk}, {"beat_merge", &beat_merge}, {"straggler_walk", &straggler_walk}, {"inject_straggler_early_credit", &inject_straggler_early_credit}, {"inject_due_epoch_lost", &inject_due_epoch_lost}, {"l1_spec", &l1_spec}, {"l1_nohit", &l1_nohit}, {"late_zero_old", &late_zero_old}, {"inject_late_zero_old", &inject_late_zero_old}, {"inject_late_narrow_old", &inject_late_narrow_old}, {"inject_late_masked", &inject_late_masked}, {"late_fill_steal", &late_fill_steal}, {"inject_late_fill_cap", &inject_late_fill_cap}, {"inject_late_ret_cap", &inject_late_ret_cap}, {"inject_late_steal", &inject_late_steal}, {"inject_late_issue_overdraw", &inject_late_issue_overdraw},
                                      {"rename_preds", &rename_preds}, {"loads_pass_loads", &loads_pass_loads},
                                      {"decq_late_credit", &decq_late_credit},
                                      {"decq_flush_late", &decq_flush_late},
@@ -58,7 +58,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"full_rows", &full_rows},
                                      {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
-                                     {"inject_no_memop_credit", &inject_no_memop_credit},
+                                     {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
@@ -132,6 +132,20 @@ std::string Config::check() const {
   if (slots > ccv::kTier1Warps || slots == 0) return "slots must be 1..CCV_TIER1_WARPS";
   if (ckpts > (1u << ccv::prov::kWCkptId)) return "ckpts exceeds checkpoint_id";
   if (issue_width == 0 || rename_width == 0 || retire_per_rob == 0) return "a zero width";
+  if (load_retire_at_accept && memop_rcu_done) return "OA 527: load_retire_at_accept needs memop_rcu_done off";
+  if (late_names > 4) return "late_names is 0, 1 (a), 2 (b), 3 (OA 546: late at rename, named at issue if a unit is free) or 4 (OA 547: 3 plus (b)'s return past the MLC-miss threshold)";
+  if (late_names && (!name_budget || name_budget > phys_regs))
+    return "OA 532: late_names needs a name_budget within the index space phys_regs";
+  if (late_names && load_retire_at_accept) return "OA 532: late_names needs lra off";
+  if (opt_b && (late_names || load_retire_at_accept)) return "OA 535: opt_b needs late_names and lra off";
+  // V-31 holds of the budget too, its reserves aside: rename's floors and
+  // shares count the units, not the indices.
+  if (late_names && (name_budget < slots * (kArchGprs + late_reserve) ||
+                     ren_ceil + (slots - 1) * ren_floor > name_budget - slots * (kArchGprs + late_reserve))) {
+    std::snprintf(buf, sizeof buf, "V-31: GPR ceiling %u + %u x floor %u exceeds the name budget's rename pool",
+                  ren_ceil, slots - 1, ren_floor);
+    return buf;
+  }
   if (lat_lane_byp > lat_lane) return "CCV_LAT_LANE_BYP exceeds CCV_LAT_LANE";
   if ((fl_buf || fl_direct) && (fl_banks == 0 || phys_regs % fl_banks || pred_regs % fl_banks))
     return "fl_banks must divide phys_regs and pred_regs";
@@ -193,6 +207,7 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
   slot_of_.fill(-1);
   n_ = cfg_.rs_rcu + cfg_.rs_miu;
   rs_.resize(n_);
+  lra_rob_.assign(n_, RobEntry());
   ready_q_.assign(n_, 0);
   req_q_.assign(n_, 0);
   req_gnt_q_.assign(n_, 0);
@@ -208,8 +223,18 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
   pens_fit_ = pens_.size() <= kWakeLines - 1;
   const unsigned names = cfg_.phys_regs * kPos_;
   gprod_.assign(names, {kNoEntry, kNoEntry});
+  gbuf_.assign(names, 0);
+  pbuf_.assign(std::max(cfg_.pred_regs, 4u * kWarpIds), 0);
+  optb_q_.clear();
   pprod_.assign(std::max(cfg_.pred_regs, 4u * kWarpIds), {kNoEntry, kNoEntry});
   gfree_.reset(cfg_.phys_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step);
+  late_name_.assign(cfg_.phys_regs, 0);
+  late_n_ = 0;
+  late_unf_.clear();
+  res_left_.assign(cfg_.late_names ? cfg_.slots : 0, cfg_.late_reserve);
+  late_slot_n_.assign(cfg_.late_names ? cfg_.slots : 0, 0);
+  late_hold_.clear();
+  lateSync();
   pfree_.reset(cfg_.pred_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step);
   gowner_.assign(names, 0);
   powner_.assign(cfg_.pred_regs, 0);
@@ -255,6 +280,64 @@ Core::RobEntry *Core::byTag(unsigned tag, unsigned *slot) {
   if (s >= slot_.size() || i >= cfg_.rob_depth || !slot_[s].rob[i].valid) return nullptr;
   if (slot) *slot = s;
   return &slot_[s].rob[i];
+}
+
+Core::RobEntry *Core::cmplRob(unsigned tag, unsigned rs_idx, unsigned *slot, bool *lra) {
+  *lra = false;
+  if (cfg_.load_retire_at_accept && rs_idx < n_ && rs_[rs_idx].valid && rs_[rs_idx].lra &&
+      lra_rob_[rs_idx].lra_tag == tag) {
+    *lra = true;
+    if (slot) *slot = rs_[rs_idx].slot;
+    return &lra_rob_[rs_idx];
+  }
+  return byTag(tag, slot);
+}
+
+/// OA 527: a plain load at its warp's head, held sent safe by MIU (OA 533:
+/// its safe event, or under the old stand-in lra_accept_lag after its send),
+/// its data not yet in.
+bool Core::lraOk(const Slot &s, const RobEntry &r) const {
+  (void)s;
+  return cfg_.load_retire_at_accept && r.valid && !r.complete && !r.squashed && !r.fault && r.is_load &&
+         !r.atomic && !r.copy && r.rs_copy == kNoEntry && r.rs_a2 == kNoEntry && r.rs_a3 == kNoEntry &&
+         r.rs_main != kNoEntry && rs_[r.rs_main].valid && rs_[r.rs_main].issued && !r.u.pred_we &&
+         !r.u.attr.pair_first && !r.u.attr.pair_second && r.ptmp_t == kNoEntry && r.ptmp_n == kNoEntry &&
+         r.at_miu && !r.miu_done && (cfg_.lra_accept_lag ? now_ >= r.miu_at + cfg_.lra_accept_lag : r.safe) &&
+         r.rcu_dones_owed == 0;
+}
+
+bool Core::lraPending(unsigned slot, unsigned p) const {
+  for (unsigned e = 0; e != n_; ++e) {
+    const RsEntry &x = rs_[e];
+    if (x.valid && x.lra && x.slot == slot && lra_rob_[e].alloc_gpr &&
+        (lra_rob_[e].pnew == p || (cfg_.sectioned && nameRow(lra_rob_[e].pnew) == nameRow(p) &&
+                                   (sectionsOf(lra_rob_[e].pnew) & sectionsOf(p)))))
+      return true;
+  }
+  return false;
+}
+
+/// OA 527: a retired-at-acceptance load's data is in and its RS entry
+/// confirmed: free the entry, then the frees its fill held.
+void Core::lraDone(unsigned e) {
+  const unsigned slot = rs_[e].slot;
+  // The fill writes the load's name: still its own, not reallocated (V-01).
+  if (lra_rob_[e].alloc_gpr) {
+    const unsigned p = lra_rob_[e].pnew;
+    bool again = !cfg_.sectioned && gfree_.has(p);
+    for (const Slot &x : slot_)
+      for (const RobEntry &r : x.rob)
+        again = again || (r.valid && r.alloc_gpr && r.pnew == p);
+    if (again) err("V-01: p%u, a load's that retired at acceptance, was freed before its fill (OA 527)", p);
+  }
+  rsFree(e);
+  rs_[e].lra = false;
+  lra_rob_[e] = RobEntry();
+  --slot_[slot].lra_out;
+  count("lra.fill");
+  std::vector<std::pair<unsigned, unsigned>> d;
+  d.swap(lra_defer_);
+  for (const auto &f : d) freeGpr(f.first, f.second);   // a still-pending one defers again
 }
 
 // ---- inputs ---------------------------------------------------------------------------
@@ -333,6 +416,10 @@ bool Core::straggler(const Uop &u) {
 
 /// Into the decode queue, after this cycle's rename: renamed from the next.
 void Core::uop(const Uop &u) {
+  for (unsigned w : keep_prev_)
+    if (w == u.warp % kWarpIds)
+      err("keep_row_settled (OA 513 (3)): warp %u's uop arrived the cycle after its slot was allocated or released",
+          u.warp);
   // A uop fetched before its warp's last epoch change is wrong-path (A-70).
   // A killed warp's uop still on the link from DEC is one (RI-57, rokilllane
   // on test/phys/links_split.json): OOE advanced the epoch at the kill and
@@ -383,6 +470,7 @@ void Core::uop(const Uop &u) {
 void Core::done(const Done &d) { dones_.push_back(d); }
 void Core::cmpl(const Cmpl &c) { cmpls_.push_back(c); }
 void Core::hint(unsigned rob_tag, bool no_hit) { hints_.push_back({rob_tag, no_hit}); }
+void Core::safe(unsigned rob_tag, unsigned rs_idx) { safes_.push_back({rob_tag, rs_idx}); }
 void Core::alloc(const Alloc &a) { allocs_.push_back(a); }
 void Core::demote(unsigned warp) { demotes_.push_back(warp); }
 void Core::barRelease(uint32_t m) { released_ |= m; }
@@ -416,6 +504,9 @@ void Core::cycle(uint64_t now) {
   for (const auto &h : hints_) {
     const unsigned tag = h.first;
     RobEntry *r = byTag(tag, nullptr);
+    if (cfg_.load_retire_at_accept)   // OA 527: a retired load's, by its RS entry
+      for (unsigned e = 0; e != n_; ++e)
+        if (rs_[e].valid && rs_[e].lra && lra_rob_[e].lra_tag == tag) r = &lra_rob_[e];
     if (h.second) {
       // OA 410: a no-hit names an outstanding global load; a refill hint
       // for the same load wins, and the no-hit is dropped.
@@ -438,6 +529,23 @@ void Core::cycle(uint64_t now) {
       x.hinted = true;
   }
   hints_.clear();
+  // OA 533: MIU's sent-safe events (model-only), for a load still in the ROB.
+  for (const auto &sf : safes_) {
+    if (!cfg_.load_retire_at_accept) break;
+    const unsigned tag = sf.first;
+    unsigned s;
+    bool lra = false;
+    RobEntry *r = cmplRob(tag, sf.second, &s, &lra);   // a retired one too (a lag run)
+    if (r && r->squashed) { count("lra.safe_squashed"); continue; }
+    if (!r || !r->is_load || !r->at_miu || r->miu_done || r->safe) {
+      err("OA 533: a safe event for rob tag %u, not an outstanding load", tag);
+      continue;
+    }
+    r->safe = true;
+    safe_seen_ = true;
+    ++histograms["lra.safe_after_send"][now_ - r->miu_at];
+  }
+  safes_.clear();
   // The settings audit (docs/ooe-model.md): each slot's ROB room as the
   // cycle starts, the registered room the RTL's fits read.
   audit_room_.assign(slot_.size(), 0);
@@ -482,6 +590,51 @@ void Core::cycle(uint64_t now) {
   fr_now_.assign(slot_.size(), {0, 0});
   if (fr_prev_.size() != slot_.size()) fr_prev_.assign(slot_.size(), {0, 0});
   gfree_.clock();      // last cycle's frees become allocatable
+  if (cfg_.late_names) {
+    // N-b: a slot's reserve refills first from the budget's free units.
+    for (unsigned si = 0; si != res_left_.size(); ++si)
+      while (res_left_[si] < cfg_.late_reserve && budgetFree() - long(resAvail()) >= 1 &&
+             (cfg_.inject_late_reserve_seen || lateRoom(true))) {
+        ++res_left_[si];
+        lateSync();
+        count("late.reserve_refill");
+      }
+    // (b): a plain load outstanding past the MLC-miss threshold returns its
+    // unit (the cmpl_hint MLC-miss report's stand-in).
+    unsigned rets = 0;   // OA 540: this cycle's threshold rewrites
+    if (cfg_.late_names == 2 || cfg_.late_names == 4)
+      for (unsigned si = 0; si != slot_.size(); ++si)
+        for (RobEntry &r : slot_[si].rob) {
+          // OA 547 (mode 4): a load still nameless holds no unit to return.
+          if (cfg_.late_names == 4 && r.valid && r.alloc_gpr && late_name_[lateKey(r.pnew)] && !r.late_ret) continue;
+          if (!r.late_inelig && !r.squashed && !r.late_ret && r.at_miu && !r.miu_done &&
+              now_ > r.miu_at + cfg_.demote_mlc_miss && latePlain(r, true, false) && !latePlain(r)) {
+            r.late_inelig = true;
+            count("late.ineligible_mask");
+          }
+          if (cfg_.late_zero_old && !r.late_inelig && !lateOldOk(r.pold) && !r.squashed && !r.late_ret &&
+              r.at_miu && !r.miu_done && now_ > r.miu_at + cfg_.demote_mlc_miss) {
+            if (latePlain(r, false)) { r.late_inelig = true; count("late.ineligible_old"); }
+          }
+          if (latePlain(r) && !r.squashed && !r.late_ret && r.at_miu && !r.miu_done &&
+              now_ > r.miu_at + cfg_.demote_mlc_miss) {
+            if (!lateCap(si)) { if (!r.late_capped) { r.late_capped = true; count("late.capped"); } continue; }
+            if (cfg_.late_ret_cap && rets >= cfg_.late_ret_cap && !cfg_.inject_late_ret_cap) {
+              count("late.ret_cap_hold");   // a cycle a past-threshold load waits its turn
+              continue;
+            }
+            if (cfg_.late_ret_cap && rets >= cfg_.late_ret_cap)
+              err("OA 540: %u threshold rewrites in a cycle, over late_ret_cap %u", rets + 1, cfg_.late_ret_cap);
+            ++rets;
+            r.late_ret = true;
+            if (lateMasked(r)) err("RA-170: a late load in slot %u (p%u) has a copy half writing its rename-time name", si, r.pnew);
+            lateMark(si, r.pnew);
+            count("late.mlc_return");
+          }
+        }
+    lateSync();
+  }
+  if (cfg_.opt_b) optbPark();
   cyc_sa_.clear();
   cyc_sf_.clear();
   cyc_rt_.clear();
@@ -498,6 +651,8 @@ void Core::cycle(uint64_t now) {
   }
   pfree_.clock();
   rxlog_ = RxLog();
+  keep_prev_.swap(keep_now_);
+  keep_now_.clear();
   slotlog_ = SlotLog();
   decq_flushed_ = 0;
   decq_freed_prev_ = decq_freed_;
@@ -586,6 +741,10 @@ void Core::cycle(uint64_t now) {
     std::swap(out.memops, held_memops_);
   }
   rename();            // the decode queue; uop() refills it after the clock
+  // OA 540: rename's names and the cycle's late fills share its GPR ports.
+  if (cfg_.late_fill_steal && ren_tot_[2] - late_stolen_ + late_fills_now_ > cfg_.rename_width)
+    err("OA 540: rename took %u names and %u late fills popped, over rename_width %u",
+        ren_tot_[2] - late_stolen_, late_fills_now_, cfg_.rename_width);
   // The committed width tables after the cycle, for rename_tb (AR-24 (d)).
   rlog_.cw.resize(slot_.size());
   for (unsigned si = 0; si != slot_.size(); ++si) {
@@ -631,7 +790,7 @@ bool Core::busy() const {
       !held_memops_.empty())
     return true;
   for (const Slot &s : slot_) {
-    if (s.count) return true;
+    if (s.count || s.lra_out) return true;
     for (const RobEntry &r : s.rob) if (r.valid) return true;
   }
   return false;
@@ -857,6 +1016,7 @@ void Core::retPending() {
     if (si < slot_.size()) --slot_[si].held_gpr;
     if (si < fr_now_.size()) ++fr_now_[si][0];
     if (!gfree_.free(r)) err("V-01: row %u freed twice", r);
+    lateUnfilledFree(r);   // N-b: a late row's index is back only now
   }
 }
 
@@ -999,7 +1159,7 @@ unsigned Core::resOf(const RobEntry &r, bool copy_half, bool widen) const {
 
 unsigned Core::resEntry(unsigned e, bool widen) const {
   const RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   if (!x.atom) return resOf(r, x.copy, widen);
   // An atomic's steps: A1 and A3 the MIU pipes of their data, T and N; A2
   // the lane sections of T, N and its operands.
@@ -1028,6 +1188,13 @@ unsigned Core::allocPred(unsigned slot, unsigned arch) {
 
 void Core::freeGpr(unsigned slot, unsigned p) {
   if (isZeroName(p)) return;                // never freed (A-64)
+  // OA 527: a name whose load retired at acceptance is written at its fill;
+  // a retiring overwrite's free of it waits for that.
+  if (cfg_.load_retire_at_accept && !cfg_.inject_lra_free_early && lraPending(slot, p)) {
+    lra_defer_.push_back({slot, p});
+    count("lra.free_deferred");
+    return;
+  }
   if (cfg_.sectioned) {
     // A slice frees its sections; its row returns to the pool when its last
     // live section frees (OI-29).
@@ -1048,6 +1215,10 @@ void Core::freeGpr(unsigned slot, unsigned p) {
     }
     rowSec_[row] = uint8_t(rowSec_[row] & ~m);
     cyc_sf_.push_back({row, m, slot});
+    // N-b, sectioned: a late row holds one full-width slice, so its free
+    // empties the row; its index returns, the budget unchanged (under
+    // ret_late when the row returns, in retPending).
+    if (!rowSec_[row] && !cfg_.ret_late) lateUnfilledFree(row);
     if (!rowSec_[row] && cfg_.ret_late) {
       // Returned next cycle (retPending), its slot holding it until then.
       rowOwner_[row] = 0;
@@ -1072,6 +1243,344 @@ void Core::freeGpr(unsigned slot, unsigned p) {
   if (slot < fr_now_.size()) ++fr_now_[slot][0];
   if (gfree_.takenNow(p)) err("OI-58: GPR p%u freed in the cycle it was allocated (ooe_freelist)", p);
   if (!gfree_.free(p)) err("V-01: GPR p%u freed twice", p);
+  // N-b: a late name freed unfilled (discard, redirect, kill) held no unit:
+  // the index returns, the budget is unchanged.
+  lateUnfilledFree(p);
+}
+
+/// N-b: a late name freed unfilled (discard, redirect, kill) held no unit.
+// ---- OA 535 option B's stand-in (Config::opt_b) --------------------------------------
+
+void Core::optbMark(const RobEntry &r, int d) {
+  auto bump = [&](std::vector<uint16_t> &v, unsigned p) {
+    if (p >= v.size()) return;
+    if (d < 0 && !v[p]) { err("OA 535: name %u unbuffered twice", p); return; }
+    v[p] = uint16_t(v[p] + d);
+  };
+  if (r.alloc_gpr && !isZeroName(r.pnew)) bump(gbuf_, r.pnew);
+  if (r.u.pred_we && r.ppnew != cfg_.pred_zero) bump(pbuf_, r.ppnew);
+}
+
+/// A source buffered: addDeps's reads of a main entry.
+bool Core::optbHeld(const RobEntry &r) const {
+  const Uop &u = r.u;
+  auto g = [&](unsigned p) { return !isZeroName(p) && p < gbuf_.size() && gbuf_[p]; };
+  auto q = [&](unsigned p) { return p != cfg_.pred_zero && p < pbuf_.size() && pbuf_[p]; };
+  for (unsigned i = 0; i != 3; ++i)
+    if (((u.shape.gpr_reads >> i) & 1u) && g(r.psrc[i])) return true;
+  if (r.merge && r.alloc_gpr && !r.copy && g(r.pold)) return true;
+  // A masked load's copy half reads the old names (addDeps' copy_half).
+  if (r.copy && ((r.alloc_gpr && g(r.pold)) || (u.pred_we && r.alloc_pred && q(r.ppold)) ||
+                 (u.shape.guard && q(r.ppguard))))
+    return true;
+  if ((u.shape.guard || u.shape.pdata) && q(r.ppguard)) return true;
+  if (u.shape.pred_logic && !cfg_.inject_pq_no_dep && (q(r.pq[0]) || q(r.pq[1]))) return true;
+  if (u.pred_we && r.merge && !(r.copy && r.is_mem) && q(r.ppold)) return true;
+  return false;
+}
+
+bool Core::optbReads(unsigned si, const Uop &u, bool merge, bool copy, bool wgpr, bool mem) const {
+  if (cfg_.inject_optb_unmarked) return false;
+  const Slot &s = slot_[si];
+  RobEntry r;
+  r.u = u;
+  r.merge = merge;
+  r.copy = copy;
+  r.alloc_gpr = wgpr;
+  r.is_mem = mem;
+  r.alloc_pred = u.pred_we;
+  for (unsigned i = 0; i != 3; ++i) r.psrc[i] = s.rat[u.src[i] & 15];
+  r.pold = s.rat[u.dst & 15];
+  r.ppguard = s.prat[u.pred_guard & 3];
+  r.ppold = s.prat[u.pred_dst & 3];
+  if (u.shape.pred_logic) {
+    r.pq[0] = s.prat[u.imm & 3];
+    r.pq[1] = s.prat[(u.imm >> 3) & 3];
+  }
+  return optbHeld(r);
+}
+
+/// The miss: a plain load past demote_mlc_miss frees its RS_MIU row and
+/// column, and its waiters, transitively, move to the buffer.
+void Core::optbPark() {
+  for (unsigned si = 0; si != slot_.size(); ++si)
+    for (unsigned idx = 0; idx != cfg_.rob_depth; ++idx) {
+      RobEntry &r = slot_[si].rob[idx];
+      if (!r.valid || r.squashed || r.optb_park || r.optb_blk || !r.is_load || r.atomic || r.copy || !r.at_miu ||
+          r.miu_done || now_ <= r.miu_at + cfg_.demote_mlc_miss)
+        continue;
+      if (r.rs_copy != kNoEntry || r.rs_a2 != kNoEntry || r.rs_a3 != kNoEntry || r.u.pred_we ||
+          r.u.attr.pair_first || r.u.attr.pair_second)
+        continue;
+      const unsigned e = r.rs_main;
+      if (e == kNoEntry || !rs_[e].valid || !rs_[e].issued || rs_[e].spec || rs_[e].late || rs_[e].lra) continue;
+      std::vector<unsigned> set{e};
+      std::vector<char> in(n_, 0);
+      in[e] = 1;
+      for (size_t k = 0; k != set.size(); ++k)
+        for (unsigned i = 0; i != n_; ++i)
+          if (!in[i] && rs_[i].valid && (cell(i, set[k]) & 1)) {
+            in[i] = 1;
+            set.push_back(i);
+          }
+      bool ok = true;
+      for (size_t k = 1; k != set.size() && ok; ++k) {
+        const RsEntry &x = rs_[set[k]];
+        const RobEntry &q = robOf(x);
+        ok = !x.issued && !x.copy && !x.atom && !x.lra && !q.squashed && !q.atomic && q.rs_main == set[k] &&
+             q.rs_copy == kNoEntry && q.rs_a2 == kNoEntry && q.rs_a3 == kNoEntry && !q.u.attr.pair_first &&
+             !q.u.attr.pair_second && !q.u.attr.serial;
+        // RH oa536: memops issue in program order and hold younger memops
+        // only from RS, so a memop never leaves RS for the buffer; a chain
+        // with one keeps its load's row.
+        if (ok && q.is_mem && !cfg_.inject_optb_mem) { ok = false; count("optb.blocked_mem"); }
+      }
+      if (!ok || optb_q_.size() + set.size() - 1 > cfg_.opt_b) {
+        r.optb_blk = true;
+        count(ok ? "optb.blocked_full" : "optb.blocked");
+        continue;
+      }
+      std::sort(set.begin() + 1, set.end(), [&](unsigned a, unsigned b) { return rs_[a].age < rs_[b].age; });
+      r.optb_park = true;
+      optbMark(r, 1);
+      count("optb.park");
+      ++histograms["optb.moved_per_park"][set.size() - 1];
+      for (size_t k = 1; k != set.size(); ++k) {
+        RobEntry &q = robOf(rs_[set[k]]);
+        q.optb_buf = true;
+        optb_q_.push_back({rs_[set[k]].slot, rs_[set[k]].rob, q.seq});
+        optbMark(q, 1);
+        count("optb.moved");
+      }
+      for (unsigned i : set) rsFree(i);
+    }
+}
+
+/// Oldest first, each buffered entry no buffered name holds takes an RS
+/// row on rename's ports, ahead of the take.
+void Core::optbReinsert() {
+  ++histograms["optb.depth"][optb_q_.size()];
+  std::vector<OptbEnt> keep;
+  // Under fits_stale 6 the go admits this cycle against allowances split
+  // last cycle; the buffer takes only RS rows no allowance holds.
+  unsigned room[2] = {~0u, ~0u};
+  if (cfg_.fits_stale == 6 && share_reg_.size() == slot_.size()) {
+    const RenCredits rc = renCredits();
+    const bool one = cfg_.rename_one_warp == 1;
+    for (unsigned r = 0; r != 2; ++r) {
+      unsigned adm = 0;
+      for (unsigned si = 0; si != slot_.size(); ++si)
+        adm = one ? std::max(adm, share_reg_[si][r]) : adm + share_reg_[si][r];
+      adm = std::min(adm, cfg_.rename_width);
+      room[r] = rc.c[r] - std::min(adm, rc.c[r]);
+    }
+  }
+  for (const OptbEnt &b : optb_q_) {
+    RobEntry &q = slot_[b.slot].rob[b.idx];
+    if (!q.valid || q.seq != b.seq || !q.optb_buf) continue;   // squashed
+    if (q.is_mem && !cfg_.inject_optb_mem) err("OA 535: memop tag %u in the buffer", tagOf(b.slot, b.idx));
+    if (optbHeld(q)) { keep.push_back(b); continue; }
+    const unsigned c = q.is_mem ? 1 : 0;
+    if (ren_tot_[c] >= cfg_.rename_width) { count("optb.reinsert_ports"); keep.push_back(b); continue; }
+    if (!room[c]) { count("optb.reinsert_held"); keep.push_back(b); continue; }
+    const unsigned e = rsAlloc(c ? RsCls::kMiu : RsCls::kRcu, b.slot, b.idx, false);
+    if (e == kNoEntry) { count("optb.reinsert_full"); keep.push_back(b); continue; }
+    ++ren_tot_[c];
+    if (room[c] != ~0u) --room[c];
+    q.rs_main = e;
+    rs_[e].produces = q.alloc_gpr || q.u.pred_we;
+    addDeps(e, q, false);
+    if (cfg_.sectioned) rs_[e].res = resEntry(e);
+    if (q.alloc_gpr) gprod_[q.pnew] = {e, kNoEntry};
+    if (q.u.pred_we) pprod_[q.ppnew] = {e, kNoEntry};
+    q.optb_buf = false;
+    optbMark(q, -1);
+    count("optb.reinsert");
+  }
+  optb_q_.swap(keep);
+}
+
+void Core::optbDrop(RobEntry &r) {
+  if (r.optb_buf) { optbMark(r, -1); r.optb_buf = false; count("optb.squashed"); }
+  if (r.optb_park) { optbMark(r, -1); r.optb_park = false; }
+}
+
+void Core::lateUnfilledFree(unsigned k) {
+  if (late_name_.size() > k && late_name_[k]) {
+    --late_slot_n_[late_name_[k] - 1];
+    late_name_[k] = 0;
+    if (!cfg_.inject_late_leak) {
+      --late_n_;
+      // Its index reaches rename's counted credit only once the free list
+      // and rename's held lag have passed it (held_late), so the hold keeps
+      // it until then: the credit never dips under last cycle's allowances.
+      const unsigned lag = cfg_.held_late >= 3 ? 3 : cfg_.held_late >= 2 ? 2 : 1;
+      if (!cfg_.inject_late_unfilled_now) late_unf_.push_back(now_ + lag);
+    }
+    count("late.freed_unfilled");
+  }
+  lateSync();
+}
+
+// ---- N-b: late name allocation (OA 531/532) -------------------------------------------
+
+/// Rename sees the budget less the reserve units the slots hold now:
+/// min(raw free, budget free) - (reserve left). A fill from a reserve takes
+/// a unit rename never saw, so rename's credit is unchanged; the refill
+/// takes a unit rename saw, so it waits for one no go allowance holds
+/// (lateRoom; RH's rh-oa532 fits_stale 6 CHECK, where a used reserve left
+/// the counted credit below the allowances split the cycle before).
+void Core::lateSync() {
+  if (!cfg_.late_names) return;
+  const unsigned x = cfg_.phys_regs - cfg_.name_budget;
+  while (!late_unf_.empty() && late_unf_.front() <= now_) late_unf_.pop_front();
+  const unsigned n = late_n_ + unsigned(late_unf_.size());   // an unfilled free not yet counted
+  gfree_.setHold((x > n ? x - n : 0) + (cfg_.inject_late_reserve_seen ? lateR() : resAvail()));
+}
+
+void Core::lateMark(unsigned slot, unsigned p) {
+  const unsigned k = lateKey(p);
+  if (late_name_[k]) return;
+  late_name_[k] = uint8_t(slot + 1);
+  ++late_slot_n_[slot];
+  ++late_n_;
+  lateSync();
+}
+
+/// The cap: a load may go late only while its slot's reserve left covers
+/// every unfilled late load of the slot, so each reaches the head with a
+/// unit for it there.
+bool Core::lateCap(unsigned slot) const {
+  if (cfg_.inject_late_uncapped || cfg_.late_zero_old) return true;
+  return slot < late_slot_n_.size() && late_slot_n_[slot] < res_left_[slot];
+}
+
+/// The fill takes its unit; false when it must wait.
+bool Core::lateTake(unsigned p) {
+  const unsigned k = lateKey(p);
+  if (!late_name_[k]) return true;
+  --late_slot_n_[late_name_[k] - 1];
+  late_name_[k] = 0;
+  --late_n_;
+  lateSync();
+  return true;
+}
+
+/// A unit leaves the budget outside rename (a fill, a reserve refill) only
+/// if no rename allowance holds it: under fits_stale 6 rename admits this
+/// cycle against allowances split from last cycle's credit, which must
+/// still cover them (the pool only shrinks by rename's own takes).
+bool Core::lateRoom(bool refill) const {
+  const unsigned x = cfg_.phys_regs - cfg_.name_budget;
+  if (cfg_.fits_stale != 6 || (!refill && x < late_n_) || cfg_.inject_late_promised) return true;   // the hold is unchanged
+  unsigned adm = 0;
+  const bool one = cfg_.rename_one_warp == 1;
+  for (const auto &a : share_reg_) adm = one ? std::max(adm, a[2]) : adm + a[2];
+  adm = std::min(adm, cfg_.rename_width);
+  // And never a unit a slot's floor still owes: the go gives each warp its
+  // unspent floor whatever the pool, so the credit must keep covering every
+  // one after the allowances' takes (rh-oa532: a fill took the last unit
+  // under an unspent floor).
+  unsigned owed = 0;
+  for (const Slot &v : slot_) {
+    const unsigned want = kArchGprs + cfg_.ren_floor;
+    owed += v.held_gpr < want ? want - v.held_gpr : 0;
+  }
+  if (cfg_.inject_late_room_no_floor) owed = 0;
+  return renCredits().c[2] > adm + owed;   // an allowance's take may leave a floor owed
+}
+
+/// A plain GPR load: not atomic, copy, predicate or pair (OA 531 (a)), and
+/// with a full mask and no guard (RA-170).
+bool Core::latePlain(const RobEntry &r, bool old_rule, bool mask_rule) const {
+  return r.valid && r.is_load && r.alloc_gpr && !r.atomic && !r.copy && !r.u.pred_we && !r.u.attr.pair_first &&
+         !r.u.attr.pair_second && r.ptmp_t == kNoEntry && r.ptmp_n == kNoEntry && !isZeroName(r.pnew) &&
+         lateWide(r.pnew) && (!old_rule || lateOldOk(r.pold)) &&
+         (!mask_rule || cfg_.inject_late_masked || !lateMasked(r));
+}
+
+/// OA 536/537: under the zero-old-name arm a load may go late only if
+/// retiring its overwrite frees a whole unit: its old name is neither the
+/// zero name nor a slice of a shared row.
+bool Core::lateOldOk(unsigned pold) const {
+  if (!cfg_.late_zero_old || cfg_.inject_late_zero_old) return true;
+  return !isZeroName(pold) && (cfg_.inject_late_narrow_old || lateWide(pold));
+}
+
+/// Sectioned: only a full-width slice may be late. It fills its row, so no
+/// other name shares the row's unit and the row is the late unit.
+bool Core::lateWide(unsigned p) const {
+  return !cfg_.sectioned || (nameRow(p) < cfg_.phys_regs && sectionsOf(p) == 0xFu);
+}
+
+/// A completion of a late load takes a budget unit for its fill, or waits
+/// in OOE's capture. The general units first; the slot's reserve only for
+/// its ROB head (OA 532: a non-head taker deadlocks behind a late head).
+bool Core::lateGate(const Cmpl &c) {
+  if (!cfg_.late_names) return true;
+  unsigned s;
+  bool lra = false;
+  RobEntry *r = cmplRob(c.rob_tag, c.rs_idx, &s, &lra);
+  if (!r || r->squashed || !r->alloc_gpr || c.status) return true;
+  // OA 546: a nameless load's data waits for its unit, then its late pass.
+  if (r->late_pass_at) {
+    if (now_ < r->late_pass_at) return false;
+    r->late_pass_at = 0;
+    if (cfg_.late_pass_rule && r->late_fill_at) {
+      counters["late.pass_lat_sum"] += now_ - r->late_fill_at;
+      r->late_fill_at = 0;
+      if (!r->nameless) return true;
+    }
+    r->nameless = false;
+    counters["late.nameless_lat_sum"] += now_ - r->late_arr;
+    if (r->late_hit) counters["late.nameless_hit_lat_sum"] += now_ - r->late_arr;
+    return true;
+  }
+  if (!late_name_[lateKey(r->pnew)]) return true;
+  if (cfg_.late_pass_rule && !r->late_fill_at) r->late_fill_at = now_;
+  if (r->nameless && !r->late_arr) {
+    r->late_arr = now_;
+    r->late_hit = r->rs_main != kNoEntry && rs_[r->rs_main].valid &&
+                  (rs_[r->rs_main].spec || rs_[r->rs_main].issue_at + cfg_.payload_stages + cfg_.lat_l1_cmpl == now_);
+    if (r->late_hit) count("late.nameless_hit");
+  }
+  if (cfg_.late_fill_cap && late_fills_now_ >= cfg_.late_fill_cap) {
+    if (!cfg_.inject_late_fill_cap) {
+      count("late.fill_cap_hold");   // a cycle a fill waits for the one broadcast
+      return false;
+    }
+    err("OA 540: %u late fills in a cycle, over late_fill_cap %u", late_fills_now_ + 1, cfg_.late_fill_cap);
+  }
+  const unsigned idx = c.rob_tag & ((1u << ccv::prov::kWRobIdx) - 1);
+  const long bf = budgetFree();
+  if (bf - long(cfg_.inject_late_reserve_seen ? lateR() : resAvail()) >= 1 && lateRoom()) {
+    count("late.fill_general");
+  } else if (bf >= 1 && s < res_left_.size() && res_left_[s] &&
+             ((slot_[s].count && slot_[s].head == idx) || cfg_.inject_late_nonhead_reserve)) {
+    --res_left_[s];
+    count("late.fill_reserve");
+  } else {
+    count("late.fill_stall");   // a cycle a fill waits
+    if (!r->late_stalled) { r->late_stalled = true; count("late.fill_stalled_loads"); }
+    return false;
+  }
+  ++histograms["late.fill_wait"][r->late_stalled ? 1 : 0];
+  const bool took = lateTake(r->pnew);
+  if (took) ++late_fills_now_;
+  if (took && cfg_.late_pass_rule) {
+    // OA 549: named by the fill (its unit free then): fill + 2, DCU's answer
+    // carries the data; named after it: the name + 15, an L1 re-read.
+    const bool named = !r->late_stalled;
+    count(named ? "late.pass_named" : "late.pass_name_late");
+    r->late_pass_at = now_ + (named ? cfg_.late_pass_named : cfg_.late_pass_name);
+    if (r->late_pass_at == now_) { r->late_pass_at = 0; r->late_fill_at = 0; r->nameless = false; return true; }
+    return false;
+  }
+  if (took && r->nameless) {
+    r->late_pass_at = now_ + (cfg_.late_pass_lat ? cfg_.late_pass_lat : cfg_.lat_l1_cmpl);
+    return false;
+  }
+  return took;
 }
 
 void Core::freePred(unsigned slot, unsigned p) {
@@ -1129,8 +1638,8 @@ void Core::rsFree(unsigned e) {
   for (unsigned j = 0; j != n_; ++j) cell(e, j) = 0;
   for (auto &p : gprod_) for (unsigned &q : p) if (q == e) q = kNoEntry;
   for (auto &p : pprod_) for (unsigned &q : p) if (q == e) q = kNoEntry;
-  RobEntry &r = slot_[x.slot].rob[x.rob];
-  roblog_.rsf.push_back(tagOf(x.slot, x.rob));
+  RobEntry &r = robOf(x);
+  roblog_.rsf.push_back(x.lra ? r.lra_tag : tagOf(x.slot, x.rob));
   if (r.rs_main == e) r.rs_main = kNoEntry;
   if (r.rs_copy == e) r.rs_copy = kNoEntry;
   if (r.rs_a2 == e) r.rs_a2 = kNoEntry;
@@ -1158,7 +1667,7 @@ void Core::dep(unsigned e, unsigned preg, bool pred, int group) {
     if (j == kNoEntry || !rs_[j].valid) continue;
     if (j == e) { err("V-10: entry %u depends on itself", e); continue; }
     const RsEntry &p = rs_[j];
-    const RobEntry &pr = slot_[p.slot].rob[p.rob];
+    const RobEntry &pr = robOf(p);
     const unsigned unit = pr.u.attr.lat_class;
     uint8_t off = kLateOff;
     // Only a fixed-latency, non-cross-lane producer bypasses (A-59): never a
@@ -1219,7 +1728,7 @@ bool Core::cellOk(unsigned i, unsigned j) const {
 unsigned Core::cellCode(unsigned i, unsigned j) const {
   const uint8_t w = woff_[size_t(i) * n_ + j];
   if (w == kLateOff) return kLateLine;
-  const unsigned unit = slot_[rs_[j].slot].rob[rs_[j].rob].u.attr.lat_class;
+  const unsigned unit = robOf(rs_[j]).u.attr.lat_class;
   const unsigned pen = w - cfg_.fastOf(unit);
   for (unsigned k = 0; k != pens_.size(); ++k)
     if (pens_[k] == pen) return k;
@@ -1230,7 +1739,7 @@ bool Core::wakeLine(unsigned j, unsigned k) const {
   const RsEntry &p = rs_[j];
   if (k == kLateLine) return p.late;
   if (k >= pens_.size() || !p.issued) return false;
-  const unsigned unit = slot_[p.slot].rob[p.rob].u.attr.lat_class;
+  const unsigned unit = robOf(p).u.attr.lat_class;
   const unsigned f = unit < Config::kUnits ? cfg_.fastOf(unit) : 0;
   return f && now_ + skew_ >= p.issue_at + f + pens_[k];
 }
@@ -1268,13 +1777,13 @@ bool Core::rowReadyAt(unsigned i, uint64_t t) const {
 
 unsigned Core::issueRow(unsigned e) const {
   const RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   return r.atomic && e == r.rs_a2 ? 2u : 0u;
 }
 
 bool Core::rowHeld(unsigned e) const {
   const RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   // Only an issue that owes a done: an RCU op (not a copy), an atomic's A2,
   // a memop's RCU done under memop_rcu_done.
   const bool owes = !x.copy && (x.cls == RsCls::kRcu || cfg_.memop_rcu_done || (r.atomic && e == r.rs_a2));
@@ -1405,7 +1914,7 @@ bool Core::lineAt(unsigned j, unsigned k, uint64_t t) const {
   const RsEntry &p = rs_[j];
   if (k == kLateLine) return p.late || (p.issued && !p.on_completion && t + skew_ >= p.late_at);
   if (k >= pens_.size() || !p.issued) return false;
-  const unsigned unit = slot_[p.slot].rob[p.rob].u.attr.lat_class;
+  const unsigned unit = robOf(p).u.attr.lat_class;
   const unsigned f = unit < Config::kUnits ? cfg_.fastOf(unit) : 0;
   return f && t + skew_ >= p.issue_at + f + pens_[k];
 }
@@ -1462,7 +1971,7 @@ bool Core::rowConfirmed(unsigned i) const {
 
 std::pair<uint8_t, uint8_t> Core::wakeKindClass(unsigned e) const {
   const RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   const SchedAttr &a = r.u.attr;
   if (x.copy) return {kWakeCopy, uint8_t(a.lat_class)};
   if (x.atom == 2) return {kWakeTimed, uint8_t(kLatClsLane)};
@@ -1474,7 +1983,7 @@ std::pair<uint8_t, uint8_t> Core::wakeKindClass(unsigned e) const {
 
 void Core::setWakes(unsigned e) {
   RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   const SchedAttr &a = r.u.attr;
   x.late = false;
   x.spec = x.on_completion = false;
@@ -1524,7 +2033,7 @@ void Core::emitWakeups() {
       uint8_t &k = cok_[size_t(i) * n_ + j];
       const bool ok = cellOk(i, j);
       if (ok && !k)
-        ev("wakeup", slot_[rs_[i].slot].warp, i, j, slot_[rs_[i].slot].rob[rs_[i].rob].u.tid);
+        ev("wakeup", slot_[rs_[i].slot].warp, i, j, robOf(rs_[i]).u.tid);
       k = ok;
     }
   }
@@ -1598,7 +2107,7 @@ bool Core::cancelHop() {
         err("OI-58: a replay reached RS entry %u issued %llu cycles ago, past ooe_wake's age saturation (%u)", i,
             (unsigned long long)(now_ - y.issue_at), kWakeAgeMax);
       // Issued on a wake that has been withdrawn: back to Waiting.
-      RobEntry &r = slot_[y.slot].rob[y.rob];
+      RobEntry &r = robOf(y);
       if (y.cls == RsCls::kMiu || y.copy) {
         err("V-17: memop entry %u was issued on an unconfirmed source", i);
         continue;
@@ -1683,8 +2192,9 @@ void Core::confirmPass() {
   free_prompt_ = true;   // a confirmation's free: from flops in the RTL (TI-19)
   for (unsigned e : order)
     if (rs_[e].valid && rs_[e].confirmed &&
-        !(rs_[e].atom && !slot_[rs_[e].slot].rob[rs_[e].rob].atom_final)) {   // held across passes
+        !(rs_[e].atom && !robOf(rs_[e]).atom_final)) {   // held across passes
       const unsigned slot = rs_[e].slot, rob = rs_[e].rob;
+      if (rs_[e].lra) { lraDone(e); continue; }   // OA 527: retired already
       rsFree(e);
       complete(slot, rob);
     }
@@ -1872,7 +2382,8 @@ void Core::takeCompletions() {
   cs_next_.clear();
   auto part = [&](const Cmpl &c, unsigned parts, unsigned late) {
     unsigned s;
-    RobEntry *r = byTag(c.rob_tag, &s);
+    bool lra = false;
+    RobEntry *r = cmplRob(c.rob_tag, c.rs_idx, &s, &lra);
     if (!r) {
       if (late && !(parts & 1)) { count("cmpl_split.rs_after_retire"); return; }
       err("completion for rob tag %u, which is not in the ROB", c.rob_tag);
@@ -1886,7 +2397,15 @@ void Core::takeCompletions() {
         err("V-43: a second completion for rob tag %u", c.rob_tag);
         return;
       }
+      // OA 533 (MA rev 266): a load sent safe completes only ok.
+      if (r->safe && c.status != kCmplOk)
+        err("OA 533: rob tag %u, sent safe, completed with status %u", c.rob_tag, c.status);
       r->miu_done = true;
+      if (r->optb_park) {   // OA 535 B: the fill; its waiters re-insert
+        optbMark(*r, -1);
+        r->optb_park = false;
+        count("optb.fill");
+      }
       // OA 475: the MLC trigger's split, by the completion's own mlc_miss.
       // A false demotion is a hit (or an L1 miss MLC served) held past the
       // threshold; a replay after a squash decides nothing.
@@ -1904,6 +2423,10 @@ void Core::takeCompletions() {
     }
     if (parts & 1) {
       if (c.status == kCmplReplay) err("PF-23: a replay completion for rob tag %u, which is not discarded", c.rob_tag);
+      if (c.status && lra) {
+        err("OA 527: rob tag %u, a load retired at acceptance, faults after it (CRU, fatal: IS-2)", c.rob_tag);
+        return;
+      }
       if (c.status) {
         if (!c.cause) err("a faulting completion for rob tag %u carries no cause (ISA v1.9 section 12.6)", c.rob_tag);
         r->fault = true;
@@ -1940,19 +2463,37 @@ void Core::takeCompletions() {
         if (!cfg_.cmpl_wake_delay) wake(r->rs_main);
       }
     }
-    if (parts & 1) complete(s, idx);
+    if ((parts & 1) && !lra) complete(s, idx);
   };
   for (const auto &d : cs_due_) part(d.first, d.second, 1);
-  for (const Cmpl &c : cmpls_) {
+  // N-b: last cycle's held completions retry first, in arrival order, then
+  // this cycle's; one finding no budget unit waits (lateGate).
+  std::vector<std::pair<Cmpl, uint64_t>> in;
+  late_fills_now_ = 0;
+  in.swap(late_hold_);
+  for (const Cmpl &c : cmpls_) in.push_back({c, now_});
+  for (const auto &ci : in) {
+    const Cmpl &c = ci.first;
+    if (!lateGate(c)) {
+      if (now_ - ci.second == cfg_.late_watchdog)
+        err("late-deadlock: rob tag %u's fill has waited %u cycles for a name budget unit (OA 532)", c.rob_tag,
+            cfg_.late_watchdog);
+      late_hold_.push_back(ci);
+      continue;
+    }
     // 1: the ROB's part; 2: the RS part of a hit (the spec timer's
     // confirm); 4: the RS part of any other (a restart).
     unsigned later = 0;
     if (cfg_.cmpl_split) {
       unsigned s;
-      const RobEntry *r = byTag(c.rob_tag, &s);
+      bool lra = false;
+      const RobEntry *r = cmplRob(c.rob_tag, c.rs_idx, &s, &lra);
       if (r && !r->atomic) {
         const bool hit = r->rs_main != kNoEntry && rs_[r->rs_main].valid && rs_[r->rs_main].spec;
         later = (cfg_.cmpl_split & 1) | ((cfg_.cmpl_split & (hit ? 2 : 4)) ? 2 : 0);
+        // OA 527: a load retired at acceptance has no ROB part left to act
+        // (its entry is gone), so nothing of it waits behind the RS part.
+        if (lra) later &= ~1u;
       }
     }
     if (later) cs_next_.push_back({c, later});
@@ -1977,7 +2518,7 @@ bool Core::missStalled(unsigned slot) const {
 
 unsigned Core::readsOf(unsigned e) const {
   const RsEntry &x = rs_[e];
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   const unsigned g = r.u.shape.gpr_reads;
   if (x.copy) return 1;                                   // the old destination
   if (x.atom == 1) return g & 1u;
@@ -1990,7 +2531,7 @@ bool Core::atomIssueOk(unsigned e) const {
   const RsEntry &x = rs_[e];
   if (!x.atom) return true;
   const Slot &s = slot_[x.slot];
-  const RobEntry &r = s.rob[x.rob];
+  const RobEntry &r = robOf(x);
   // A2 and A3 only inside a pass, after its read: a return to Waiting
   // reaches the registered ready a cycle late (OI-51), and the read, a
   // memop, is never replayed to catch a lane op granted on the old bit.
@@ -2002,7 +2543,7 @@ bool Core::atomIssueOk(unsigned e) const {
 
 bool Core::atomFinishing(const RsEntry &x) const {
   if (!x.atom || x.atom == 1) return false;
-  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const RobEntry &r = robOf(x);
   return r.squashed && r.atom_pass;
 }
 
@@ -2014,6 +2555,7 @@ bool Core::atomAtHead(unsigned slot) const {
 }
 
 void Core::atomFree(RobEntry &r) {
+  r.a1_held = r.a3_out = false;   // MA-40: MIU releases A1's entry with the atomic
   for (unsigned e : {r.rs_main, r.rs_a2, r.rs_a3})
     if (e != kNoEntry && rs_[e].atom) rsFree(e);
 }
@@ -2078,6 +2620,7 @@ void Core::atomCmpl(unsigned slot, unsigned idx, const Cmpl &c) {
     return;
   }
   ++histograms["atomic.hold_cycles"][now_ - r.atom_pass_at];
+  r.a1_held = r.a3_out = false;   // MA-40: A3's completion releases A1's entry
   r.atom_pass = false;
   ++r.atom_passes;
   if (c.more && !r.squashed) {
@@ -2295,6 +2838,7 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
       atomFree(r);
       r.rs_main = r.rs_copy = kNoEntry;
     }
+    optbDrop(r);
     if (r.is_store && r.at_miu && !r.committed) stores_at_miu = true;
     if (s.chwidth_hold && s.chwidth_rob == idx) s.chwidth_hold = false;
     if (r.u.attr.serial == kSerBarrier) s.bar_hold = false;
@@ -2467,6 +3011,7 @@ void Core::releaseSlot(unsigned slot) {
       err("RI-12: slot %u released with %u of warp %u's uops queued, its count %u", slot, q, s.warp, s.decq);
   }
   slot_of_[s.warp % kWarpIds] = -1;
+  keep_now_.push_back(s.warp % kWarpIds);
   rxlog_.rel |= 1u << slot;
   if (slot < squash_due_.size()) squash_due_[slot].on = false;
   rlog_.release |= 1u << slot;
@@ -2522,6 +3067,7 @@ void Core::control() {
       s.warp_in_cta = a.warp_in_cta;
       slot_of_[a.warp % kWarpIds] = int(a.slot);
       rxlog_.alloc.push_back({a.slot, a.warp});
+      keep_now_.push_back(a.warp % kWarpIds);
       // The CTA's barrier count, at launch and at restore-allocate, since a
       // restored warp may land in another slot (OA's response IS-16).
       s.bar_count = a.barrier_count;
@@ -2812,13 +3358,19 @@ void Core::control() {
       held = held || (r.valid && !(cfg_.inject_drain_early && s.st == WarpState::kDemoting && r.squashed &&
                                    r.is_load && r.at_miu && !r.miu_done));
     held = held || s.walk_held;
+    held = held || s.lra_out;   // OA 527: a retired load's data not in yet
     // The notice and every rewind beat have landed in FET (TI-24 (3)).
     const bool landed = s.notice_sent && !s.rewind_pending && now_ >= s.notice_lands;
     if (held) sl.held |= 1u << si;
     if (landed) sl.landed |= 1u << si;
     // exited (OA's rev 149): the exit retired, nothing held in the ROB, a
     // deferred free included, so no memop is out at MIU either.
-    if (s.st == WarpState::kActive && s.exit_retired && !s.exited_sent && !held) {
+    // OA 520: no exited while the first-fault register is full, so the
+    // context cannot end with its fault still on the way to CRU.
+    const bool fault_full = cfg_.fault_one_reg && fault_reg_;
+    if (s.st == WarpState::kActive && s.exit_retired && !s.exited_sent && !held &&
+        (!fault_full || cfg_.inject_fault_stale_exit)) {
+      if (fault_full) err("OA 520: exited raised while the first-fault register is full");
       Status x;
       x.warp = s.warp;
       x.retired_since_restore = s.retired_since_restore;
@@ -2981,7 +3533,10 @@ void Core::retire() {
     while (n != cfg_.retire_per_rob && s.count && !s.fault_stop) {
       RobEntry &r = s.rob[s.head];
       if (r.complete && now_ < r.ret_at && r.alloc_held) count("retire.alloc_lag_wait");
-      if (!r.complete || now_ < r.ret_at) break;
+      // OA 527: a plain load MIU accepted with no fault retires before its
+      // data; its RS entry and destination wait for the fill.
+      const bool lra_now = lraOk(s, r);
+      if (!lra_now && (!r.complete || now_ < r.ret_at)) break;
       // resolve_lag: a branch retires only once its resolution has acted;
       // under retire_lag 0 it would otherwise retire in its completion's
       // cycle and its squash would be lost.
@@ -3018,7 +3573,15 @@ void Core::retire() {
         if (r.at_miu && (!s.fa_valid || s.fa_idx != s.head || s.fa_addr != r.fault_addr))
           err("V-74: the fault-address register does not hold rob tag %u's address", tagOf(si, s.head));
         roblog_.fault.push_back({si, s.head, r.fault_cause, r.u.pc, r.fault_lanes, f.address});
-        act([this, st, f] { out.status.push_back(st); out.faults.push_back(f); });
+        // OA 520: one first-fault register. A fault taken while it is full
+        // stops its warp and reaches RAU as fault_taken, but not CRU.
+        const bool report = !cfg_.fault_one_reg || !fault_reg_;
+        if (cfg_.fault_one_reg) fault_reg_ = true;
+        if (!report) count("fault.not_reported");
+        act([this, st, f, report] {
+          out.status.push_back(st);
+          if (report) out.faults.push_back(f);
+        });
         count("fault");
         ev("fault", s.warp, r.fault_cause, r.u.pc, r.u.tid);
         break;
@@ -3035,6 +3598,17 @@ void Core::retire() {
         act([this, c] { out.commits.push_back(c); });
         r.committed = true;
         roblog_.commit.push_back({si, s.head});
+      }
+      // OA 527: marked only once nothing above stops the retire.
+      if (lra_now) {
+        const unsigned e = r.rs_main;
+        // OA 533: never before its sent-safe event (MA: retire-before-safe).
+        if (safe_seen_ && !r.safe) err("OA 533: load rob tag %u retired before its safe event", tagOf(si, s.head));
+        lra_rob_[e] = r;
+        lra_rob_[e].lra_tag = tagOf(si, s.head);
+        rs_[e].lra = true;
+        ++s.lra_out;
+        count("lra.retire");
       }
       const unsigned idx = s.head;
       act([this, si, idx] {
@@ -3213,11 +3787,21 @@ void Core::retire() {
       // (5)): a load still outstanding at MIU, blocked past the threshold,
       // which exceeds MLC's worst hit (CCV_LAT_MLC_HIT_MAX). The completion's
       // mlc_miss comes with the data, too late to demote on.
-      const bool miss = h.is_load && h.at_miu && !h.miu_done;
+      // OA 528 (b): under load_retire_at_accept the load has left the ROB,
+      // so the head blocks instead on a consumer of its pending register:
+      // the oldest unretired uop waiting on a load retired at acceptance and
+      // not yet filled triggers alike, past the same threshold.
+      unsigned lw = kNoEntry;
+      if (cfg_.load_retire_at_accept && !cfg_.inject_lra_no_trigger && h.rs_main != kNoEntry &&
+          rs_[h.rs_main].valid && !rs_[h.rs_main].issued)
+        for (unsigned e = 0; e != n_ && lw == kNoEntry; ++e)
+          if (rs_[e].valid && rs_[e].lra && rs_[e].slot == si && depBit(h.rs_main, e)) lw = e;
+      const bool miss = (h.is_load && h.at_miu && !h.miu_done) || lw != kNoEntry;
       if (miss && stall > cfg_.demote_mlc_miss && !s.miss_reported) {
         out.status.push_back({s.warp, false, true, true, s.retired_since_restore});
         s.miss_reported = true;
-        s.rob[s.head].mlc_trig = true;
+        (lw != kNoEntry ? lra_rob_[lw] : s.rob[s.head]).mlc_trig = true;
+        if (lw != kNoEntry) count("demote_trigger.mlc_miss.lra_consumer");
         count("demote_trigger.mlc_miss");
         oev(OoeEv::kDemoteTrigger, s.warp, 0, stall, h.u.tid);
       }
@@ -3369,7 +3953,8 @@ void Core::memopCreditsLeft() {
   }
   if (cfg_.payload_stages)
     for (const Memop &m : held_memops_)
-      if (m.port < 4 && mleft_[m.port]) --mleft_[m.port];
+      if (m.port < 4 && mleft_[m.port] && !(m.row == 3 && cfg_.a3_credit_free && !cfg_.inject_a3_credit))
+        --mleft_[m.port];   // MA-40: a credit-free A3 spends none
   wlog_.sel_cok = mcok_;
 }
 
@@ -3405,7 +3990,7 @@ void Core::selectSectioned() {
   const auto pickRes = [&](unsigned e) {
     const unsigned m = rs_[e].res;
     if (!split || !((m >> kR) & 1u) || rs_[e].copy) return m;
-    if (slot_[rs_[e].slot].rob[rs_[e].rob].u.attr.lat_class != kLatClsCollective) return m;
+    if (robOf(rs_[e]).u.attr.lat_class != kLatClsCollective) return m;
     return (m & ~(1u << kR)) | (1u << kRc);
   };
   unsigned busy = 0;
@@ -3439,7 +4024,7 @@ void Core::selectSectioned() {
     // ret_hold 2 (OA's rev 319, sched (b)): the held branch still requests;
     // a win is cancelled after the pick and its resource loses the slot.
     if (retHeld() && !x.copy && cfg_.ret_hold != 2) {   // OA's rev 293
-      const RobEntry &rb = slot_[x.slot].rob[x.rob];
+      const RobEntry &rb = robOf(x);
       if (rb.u.attr.branch && !rb.u.attr.ret && x.cls == RsCls::kRcu) { count("issue.ret_hold"); return false; }
     }
     // The request register (OI-53): past rename, not issued, warp active
@@ -3448,7 +4033,7 @@ void Core::selectSectioned() {
     if (cfg_.req_reg ? !req_q_[e] || req_gnt_q_[e] : x.issued) return false;
     const Slot &s = slot_[x.slot];
     if (!rowReadySel(e)) return false;
-    const RobEntry &r = s.rob[x.rob];
+    const RobEntry &r = robOf(x);
     if (predHold(x.slot, r)) return false;
     if (cfg_.req_reg) {
       if (x.copy) return true;
@@ -3462,7 +4047,8 @@ void Core::selectSectioned() {
     if (x.cls != RsCls::kMiu) return true;
     if (memop_block[x.slot] || !rowConfirmed(e)) return false;
     // MA-5: a pipe of its footprint holds an MIU credit.
-    if (!memopCredited(x.res >> kP0)) { count("select.memop_no_credit"); return false; }
+    // MA-40: grant = req & (credit | a3).
+    if (!memopCredited(x.res >> kP0) && !a3Free(e)) { count("select.memop_no_credit"); return false; }
     // V-61: the copy went in an earlier cycle (or has confirmed and freed).
     if (r.copy && e == r.rs_main && r.rs_copy != kNoEntry &&
         (!rs_[r.rs_copy].issued || rs_[r.rs_copy].issue_at >= now_))
@@ -3482,7 +4068,7 @@ void Core::selectSectioned() {
     wlog_.sel_valid[e] = x.valid;
     if (!x.valid) continue;
     const Slot &s = slot_[x.slot];
-    const RobEntry &r = s.rob[x.rob];
+    const RobEntry &r = robOf(x);
     // What select used: the request term (the request register under
     // req_reg, else its terms live), the grant register, and the live
     // issued bit and confirmation a memop reads.
@@ -3547,7 +4133,7 @@ void Core::selectSectioned() {
   for (unsigned e : grant) {
     const RsEntry &x = rs_[e];
     if ((x.res & 0x10u) || !(x.res & 0xFu) || x.copy) continue;
-    if (slot_[x.slot].rob[x.rob].alloc_gpr) count("select.lane_elem");
+    if (robOf(x).alloc_gpr) count("select.lane_elem");
     else ctl_lanes = true;
   }
   if (ctl_lanes) count("select.lane_ctl_cycles");
@@ -3600,7 +4186,7 @@ void Core::selectSectioned() {
     r_granted |= (rs_[e].res >> kR) & 1;
     r_grants += (rs_[e].res >> kR) & 1;
     const RsEntry &x = rs_[e];
-    const RobEntry &r = slot_[x.slot].rob[x.rob];
+    const RobEntry &r = robOf(x);
     unsigned port = unsigned(__builtin_ctz(x.res));
     // An injected second memop takes MIU's next slot, its pipes still held.
     if (isExtra(e) && (x.res >> 5)) port = kP0 + 1;
@@ -3624,7 +4210,9 @@ void Core::selectSectioned() {
     // MA-5: the memop goes on the lowest credited pipe of its footprint
     // (an injected second memop keeps its own).
     if (!x.copy && x.cls == RsCls::kMiu && !isExtra(e)) {
-      const unsigned cp = memopCredited(x.res >> kP0);
+      unsigned cp = memopCredited(x.res >> kP0);
+      // MA-40: a credit-free A3 goes on its footprint's lowest pipe, credited or not.
+      if (!cp && a3Free(e)) cp = (x.res >> kP0) & 0xFu;
       memop_pick_ = cp ? unsigned(__builtin_ctz(cp)) : ~0u;
     }
     if (x.copy) issueCopy(x.slot, x.rob, port);
@@ -3651,11 +4239,12 @@ void Core::selectSectioned() {
   ++histograms["sections_idle"][4 - unsigned(__builtin_popcount(used & 0xFu))];
   // OI-81's figure: GPR rows not in the pool (held, buffered or not, and on
   // their way back), each cycle.
-  ++histograms["rows_in_use"][cfg_.phys_regs - unsigned(gfree_.size())];
+  ++histograms["rows_in_use"][cfg_.phys_regs - unsigned(gfree_.rawSize())];
+  if (cfg_.late_names) ++histograms["late.units_in_use"][cfg_.phys_regs - unsigned(gfree_.rawSize()) - late_n_];
   for (unsigned e : cand)
     if (!rs_[e].issued) {
       count("ready_not_selected");
-      oev(OoeEv::kReadyNotSelected, slot_[rs_[e].slot].warp, e, 0, slot_[rs_[e].slot].rob[rs_[e].rob].u.tid);
+      oev(OoeEv::kReadyNotSelected, slot_[rs_[e].slot].warp, e, 0, robOf(rs_[e]).u.tid);
     }
   rr_select_ = (rr_select_ + 1) % slot_.size();
 }
@@ -3693,13 +4282,13 @@ void Core::select() {
     if (!x.valid || x.issued || x.copy || x.eligible_at > now_) return false;
     if (rowHeld(e)) { count("issue.row_hold"); return false; }   // OI-90
     if (retHeld() && !x.copy && cfg_.ret_hold != 2) {   // OA's rev 293
-      const RobEntry &rb = slot_[x.slot].rob[x.rob];
+      const RobEntry &rb = robOf(x);
       if (rb.u.attr.branch && !rb.u.attr.ret && x.cls == RsCls::kRcu) { count("issue.ret_hold"); return false; }
     }
     const Slot &s = slot_[x.slot];
     if (s.st != WarpState::kActive && !atomFinishing(x)) return false;
     if (!rowReadySel(e)) return false;
-    const RobEntry &r = s.rob[x.rob];
+    const RobEntry &r = robOf(x);
     if (predHold(x.slot, r)) return false;
     if (!atomIssueOk(e)) return false;
     if (!miu) return true;
@@ -3740,10 +4329,12 @@ void Core::select() {
         if (ports == cfg_.issue_width) break;
         if (miu && (mports == cfg_.memop_width || memop_block[si])) continue;
         // MA-5: the memop leaves on its issue port's slot, which holds a credit.
-        if (miu && ports < 4 && !memopCredited(1u << ports)) { count("select.memop_no_credit"); continue; }
+        const bool port_credit = !(miu && ports < 4) || memopCredited(1u << ports);
         if (cancelled & (1ull << si)) continue;
         const unsigned e = oldest(si, miu);
         if (e == kNoEntry) continue;
+        // MA-40: grant = req & (credit | a3).
+        if (!port_credit && !a3Free(e)) { count("select.memop_no_credit"); continue; }
         const RobEntry &r = slot_[si].rob[rs_[e].rob];
         // ret_hold 2 (OA's rev 319, sched (b)): the held branch was picked;
         // cancelled, its port goes unused and its warp issues no more.
@@ -3789,11 +4380,11 @@ void Core::select() {
     // Counterfactual (Memory operations): a memop held only on an
     // unconfirmed source while an MIU slot went unused.
     const unsigned w = slot_[x.slot].warp;
-    const uint64_t tid = slot_[x.slot].rob[x.rob].u.tid;
+    const uint64_t tid = robOf(x).u.tid;
     if (miu && !rowConfirmed(e) && mports != cfg_.memop_width) {
       count("memop.held_unconfirmed");
       oev(OoeEv::kMemopHeld, w, e, 0, tid);
-    } else if (predHold(x.slot, slot_[x.slot].rob[x.rob])) {
+    } else if (predHold(x.slot, robOf(x))) {
       count("hold.pred_window");
     } else {
       count("ready_not_selected");   // per entry per cycle (Events)
@@ -3947,7 +4538,7 @@ void Core::issueCopy(unsigned slot, unsigned idx, unsigned copy_port) {
 void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port) {
   RsEntry &x = rs_[e];
   Slot &s = slot_[x.slot];
-  RobEntry &r = s.rob[x.rob];
+  RobEntry &r = robOf(x);
   const Uop &u = r.u;
   x.issued = true;
   x.issue_at = now_;
@@ -4021,6 +4612,20 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
     m.cta_slot = cfg_.inject_cta_slot_zero ? 0 : s.cta_slot;
     m.rs_idx = e;
     m.row = uint8_t(x.atom == 3 ? 3 : 0);   // OI-85
+    if (x.atom == 1) r.a1_held = true;
+    if (x.atom == 3) {
+      // MA-40 (AR 436 (d)): A3s in flight per warp never outnumber the A1
+      // entries MIU keeps for them; each A3 lands in its own pass's.
+      r.a3_out = true;
+      unsigned a1 = 0, a3 = 0;
+      for (unsigned k = 0; k != s.count; ++k) {
+        const RobEntry &q = s.rob[(s.head + k) % cfg_.rob_depth];
+        a1 += q.valid && q.a1_held;
+        a3 += q.valid && q.a3_out;
+      }
+      if (a3 > a1 || !r.a1_held)
+        err("MA-40: warp %u has %u A3s in flight over %u A1 entries held (rob tag %u)", s.warp, a3, a1, is.rob_tag);
+    }
     m.mem_op = u.mem_op;                 // DEC's, unexamined (A-68)
     m.issue_mask = u.group_mask;
     m.pdst = r.alloc_gpr ? r.pnew : noGpr();   // TI-37, as the issue
@@ -4049,7 +4654,21 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
       r.miu_done = false;
     }
     out.memops.push_back(m);
-    if (!r.at_miu) roblog_.miu.push_back(tagOf(x.slot, x.rob));
+    if (!r.at_miu) {
+      roblog_.miu.push_back(tagOf(x.slot, x.rob));
+      r.miu_at = now_;
+      // OA 546 (MA rev 286): a late load takes a unit at its issue to MIU
+      // if one has freed since rename; otherwise it goes nameless, fixed.
+      if (cfg_.late_names >= 3 && r.alloc_gpr && !x.atom && late_name_[lateKey(r.pnew)]) {
+        if (cfg_.inject_late_issue_overdraw || (budgetFree() - long(resAvail()) >= 1 && lateRoom())) {
+          lateTake(r.pnew);
+          count("late.issue_named");
+        } else {
+          r.nameless = true;
+          count("late.nameless");
+        }
+      }
+    }
     r.at_miu = true;
   }
 }
@@ -4266,8 +4885,26 @@ bool Core::tryRename(unsigned si, const Uop &u) {
         return false;
       }
   }
+  // OA 535 B: a uop reading a buffered name joins the buffer, with no RS
+  // row; one the buffer cannot take (not simple, or full) waits.
+  bool to_buf = false;
+  if (cfg_.opt_b && !nop && optbReads(si, u, merge, copy, wgpr, mem)) {
+    if (copy || atomic || u.attr.pair_first || u.attr.pair_second || a.serial) {
+      count("stall.optb_complex");
+      return false;
+    }
+    if (mem && !cfg_.inject_optb_mem) {   // RH oa536: memops stay in program order, in RS
+      count("stall.optb_mem");
+      return false;
+    }
+    if (optb_q_.size() >= cfg_.opt_b) {
+      count("stall.optb_full");
+      return false;
+    }
+    to_buf = true;
+  }
   // Reservation stations: class space and the per-warp cap (V-14).
-  if (!nop) {
+  if (!nop && !to_buf) {
     unsigned free_rcu = 0, free_miu = 0;
     for (unsigned e = 0; e != cfg_.rs_rcu; ++e) free_rcu += !rsHeld(e);
     for (unsigned e = cfg_.rs_rcu; e != n_; ++e) free_miu += !rsHeld(e);
@@ -4406,6 +5043,10 @@ bool Core::tryRename(unsigned si, const Uop &u) {
   if (ren_tot_[0] + need_rcu - sec[0] > cfg_.rename_width || ren_tot_[1] + need_miu - sec[1] > cfg_.rename_width ||
       ren_tot_[2] + ngpr - sec[2] > cfg_.rename_width) {
     count("stall.rename_ports");
+    // OA 540: the stall a late fill's stolen port caused (none without it).
+    if (late_stolen_ && ren_tot_[0] + need_rcu - sec[0] <= cfg_.rename_width &&
+        ren_tot_[1] + need_miu - sec[1] <= cfg_.rename_width && ren_tot_[2] - late_stolen_ + ngpr - sec[2] <= cfg_.rename_width)
+      count("late.fill_steal_stall");
     return false;
   }
 
@@ -4457,6 +5098,20 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     if (wgpr) {
       r.pnew = cfg_.sectioned && !atomic ? allocSlice(si, allocWidth(si, u), pos) : allocGpr(si);
       r.alloc_gpr = true;
+      // N-b (a): a plain load's name is an index only, its unit taken at the fill.
+      if ((cfg_.late_names == 1 || cfg_.late_names >= 3) && r.is_load && !atomic && !u.pred_we && !u.attr.pair_first && !u.attr.pair_second &&
+          !isZeroName(r.pnew) &&
+          (cfg_.inject_late_masked || !(u.group_mask != kFullMask || u.shape.guard) || (count("late.ineligible_mask"), false)) && (lateWide(r.pnew) || (count("late.narrow"), false)) &&
+          (lateOldOk(r.pold) || (count("late.ineligible_old"), false))) {
+        if (lateCap(si)) {
+          if (u.group_mask != kFullMask || u.shape.guard)
+            err("RA-170: a late load in slot %u (p%u) has a copy half writing its rename-time name", si, r.pnew);
+          lateMark(si, r.pnew);
+          count("late.rename");
+        } else {
+          count("late.capped");
+        }
+      }
       s.rat[u.dst & 15] = r.pnew;
       if (si < grp_written_.size()) grp_written_[si] = uint16_t(grp_written_[si] | (1u << (u.dst & 15)));
     }
@@ -4516,6 +5171,18 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       rlog_.ren.push_back(w);
     }
     if (a.serial == kSerChwidth) { s.chwidth_hold = true; s.chwidth_rob = idx; }
+    if (to_buf) {
+      // OA 535 B: no RS row; it waits in the buffer on the buffered names.
+      rlog_.ren.back().main = kNoEntry;
+      rlog_.ren.back().copy = kNoEntry;
+      rlog_.ren.back().mem = mem;
+      r.optb_buf = true;
+      optb_q_.push_back({si, idx, r.seq});
+      count("optb.renamed_in");
+      if (wgpr) gprod_[r.pnew] = {kNoEntry, kNoEntry};
+      if (u.pred_we) pprod_[r.ppnew] = {kNoEntry, kNoEntry};
+      optbMark(r, 1);
+    } else {
     // Reservation stations: the main entry, and a masked load's copy (A-38).
     r.rs_main = rsAlloc(mem ? RsCls::kMiu : RsCls::kRcu, si, idx, false);
     rs_[r.rs_main].produces = wgpr || u.pred_we;
@@ -4577,6 +5244,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     // An atomic's pd, as its rd, wakes its consumers once, on A3's last
     // pass (V-71); A2's last write lands before A3 reads N.
     if (u.pred_we) pprod_[r.ppnew] = {atomic ? r.rs_a3 : r.rs_main, kNoEntry};
+    }
   }
   if (u.cause) {
     // Fetch's or decode's, as DEC sent it (TI's 75b6a19).
@@ -4765,9 +5433,16 @@ void Core::rename() {
   for (unsigned si = 0; si != slot_.size() && si < ren_slot_.size(); ++si)
     last_take_[si] = {ren_slot_[si][2], ren_slot_[si][3]};
   ren_tot_.fill(0);
+  // OA 540: a late fill pops its name through rename's last GPR port.
+  if (cfg_.late_fill_steal && late_fills_now_ && !cfg_.inject_late_steal) {
+    ren_tot_[2] = std::min(late_fills_now_, cfg_.rename_width);
+    counters["late.fill_steal"] += ren_tot_[2];
+  }
+  late_stolen_ = ren_tot_[2];
   pair_tot_.assign(slot_.size(), {0, 0, 0});
   ren_slot_.assign(slot_.size(), {});
   ren_serial_.assign(slot_.size(), 0);
+  if (cfg_.opt_b) optbReinsert();   // OA 535 B: older than the take, on its ports
   took_.assign(slot_.size(), 0);
   took2_.assign(slot_.size(), 0);
   share_refused_.assign(slot_.size(), 0);
@@ -5053,7 +5728,9 @@ void Core::rename() {
           // more than the exact one.
           const bool pr = r == 3;
           const unsigned want = pr ? kArchPreds + cfg_.pred_ren_floor : kArchGprs + cfg_.ren_floor;
-          long base = long(pr ? cfg_.pred_regs : cfg_.phys_regs) - long(slot_.size()) * long(want);
+          // N-b: the GPR names are the budget's units (the free list's hold
+          // is what the index space has beyond them, and the reserves).
+          long base = long(pr ? cfg_.pred_regs : cfg_.phys_regs - gfree_.hold()) - long(slot_.size()) * long(want);
           for (unsigned si = 0; si != slot_.size(); ++si)
             base -= pool_hl_prev_[si][pr] > want ? long(pool_hl_prev_[si][pr] - want) : 0;
           base -= long(pool_tk1_[pr]) + long(pool_tk2_[pr]);
@@ -5513,6 +6190,16 @@ void Core::checkInvariants() {
       if (d.first == si) own.insert(d.second);   // ret_late: freed next cycle, live until then
     for (const NameFree &f : name_free_)
       if (f.slot == si && !f.pred) own.insert(f.name);   // release_names_lag: live until next cycle
+    // OA 527: an overwrite's free of a name a retired load still owes its
+    // fill waits for it, live until then; and that load's own name is still
+    // the slot's (committed, or so held), never freed before its fill.
+    for (const auto &d : lra_defer_)
+      if (d.first == si) own.insert(d.second);
+    for (unsigned e = 0; e != n_; ++e)
+      if (rs_[e].valid && rs_[e].lra && rs_[e].slot == si && lra_rob_[e].alloc_gpr && !own.count(lra_rob_[e].pnew)) {
+        std::snprintf(buf, sizeof buf, "slot %u: p%u freed before its load's fill (OA 527)", si, lra_rob_[e].pnew);
+        bad("V-01", buf);
+      }
     if (cfg_.sectioned) {
       // Sectioned (OI-29): the slot's live slices, by row. Every live section
       // of a row belongs to its owner (V-62), the row's section mask is
@@ -5598,7 +6285,38 @@ void Core::checkInvariants() {
     const unsigned want = kArchGprs + cfg_.ren_floor;
     owed += s.held_gpr < want ? want - s.held_gpr : 0;
   }
-  if (gfree_.size() < owed) bad("V-04", "free GPRs no longer cover the slots' floors");
+  // Under N-b a fill takes a unit with no allocation, past the floors:
+  // counted, not an error (the reserve, not the floors, keeps it live).
+  if (gfree_.size() < owed) {
+    if (cfg_.late_names) ++counters["late.floor_short"];
+    else bad("V-04", "free GPRs no longer cover the slots' floors");
+  }
+  // N-b (OA 532): the budget never negative, the reserve held, and the late
+  // count conserved across discard, redirect and kill: L is exactly the
+  // owned, unfilled late names, and the units in use never exceed the budget.
+  if (cfg_.late_names) {
+    unsigned l = 0;
+    for (unsigned p = 0; p != cfg_.phys_regs; ++p)
+      if (late_name_[p]) {
+        ++l;
+        // Under ret_late an emptied late row is on its way back (ret_owner_),
+        // its unit returned with it.
+        const bool own = cfg_.sectioned ? (rowOwner_[p] && rowSec_[p] == 0xFu) || (cfg_.ret_late && ret_owner_[p])
+                                        : gowner_[p];
+        if (gfree_.has(p) || !own) bad("late-conserve", "a late name is free or unowned");
+      }
+    if (l != late_n_) {
+      std::snprintf(buf, sizeof buf, "late count %u, late names %u", late_n_, l);
+      bad("late-conserve", buf);
+    }
+    if (!cfg_.inject_late_uncapped && !cfg_.late_zero_old)
+      for (unsigned si = 0; si != late_slot_n_.size(); ++si)
+        if (late_slot_n_[si] > res_left_[si]) bad("late-cap", "a slot's unfilled late loads exceed its reserve left");
+    if (budgetFree() < 0) bad("late-budget", "the name budget is negative");
+    if (budgetFree() < long(resAvail())) bad("late-reserve", "free units no longer cover the slots' reserves");
+    const unsigned used = cfg_.phys_regs - unsigned(gfree_.rawSize()) - l;
+    if (used > cfg_.name_budget) bad("late-budget", "more names hold units than the budget");
+  }
   if (cfg_.rename_preds) {
     // V-02, the predicate pool, by count.
     unsigned owned = 0, powed = 0;
