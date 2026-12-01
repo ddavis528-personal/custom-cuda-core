@@ -108,10 +108,14 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 485, TI 688, OA 593, OI 506, IS 206,
-  RA 185, RI 112, CP 166, MA 345, DA 141, Conventions 23, MI 123, DI 139,
-  WA 48 (tab node c7e32865-f040, made by AR 11-30)
-  (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
+- **Bookmarks** (revs read through): AR 485, TI 690, OA 593, OI 506, IS 206,
+  RA 187, RI 113, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
+  WA 55 (tab node c7e32865-f040, made by AR 11-30)
+  (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
+  DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
+- **Sweep 12-01:** 11 branches merged (gate PASS on 1f72fb67, pushed) by tools/sweep-merge.sh (git's own
+  merge ran past 300 s). roster.json on ccr-564baaef (both sides WA's id,
+  dates differ) merged by hand over base b641c409, ours kept.
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
   to check. All 11 pinged AR too; each got a pong.
