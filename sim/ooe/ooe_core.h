@@ -1291,7 +1291,12 @@ class FreeVec {
 public:
   void reset(unsigned n, unsigned cap = 0, unsigned banks = 1, unsigned lag = 0, bool direct = false,
              bool two_step = false) {
+    // OA 564: a pool that the banks do not divide is built at the next
+    // multiple, its top rows (the zero index at PHYS 255) held allocated.
+    const unsigned live = n;
+    if ((cap || (direct && banks > 1)) && banks > 1 && n % banks) n += banks - n % banks;
     bit_.assign(n, 1);
+    for (unsigned i = live; i != n; ++i) bit_[i] = 0;
     pend_.assign(n, 0);
     pend2_.assign(n, 0);
     npend2_ = 0;
@@ -1302,7 +1307,7 @@ public:
     pr_.clear();
     buf_.clear();
     transit_ = took_ = 0;
-    ready_ = n;
+    ready_ = live;
     npend_ = 0;
     ptr_ = 0;
     cap_ = cap;
