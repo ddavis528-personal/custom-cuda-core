@@ -10,7 +10,11 @@ Its twin for the PCA is [`pca-impl.md`](pca-impl.md). Read section 5 there
 too, since the two models meet at every migration.
 
 **Status (2026-12-01).** The RAU tab of the per-block specs is at model
-depth, rev 122. WA-1 to WA-28 are answered and folded in:
+depth, rev 137. Your round 1 (WI-2 to WI-17) is answered in the WA tab
+(rev 62) and folded into the tab, which wins over this file where they
+differ: the CTA age matrix, in-place grid staging, DEMOTING_EXITED, the
+new bins `kill_host_stale` and `decline_kill`, and the stat
+`rau.mig_done_max` among them. WA-1 to WA-28 are answered and folded in:
 
 - grid intake and its checks;
 - whole-CTA admission in order;

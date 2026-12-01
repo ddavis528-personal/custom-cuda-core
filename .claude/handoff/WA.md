@@ -63,13 +63,20 @@ this is only what is live.
 
 ## Bookmarks (tab revs read, sweep of 2026-12-01)
 DA 141, AR 485, OA 593, IS 209, TI 693, OI 505, CP 164, RA 187, RI 113,
-MA 349, MI 123, DI 131, Conventions 23, WA 58. No WI or PI tab yet.
+MA 349, MI 123, DI 131, Conventions 23, WA 62, WI 8, TI 694. No PI tab yet.
 Sweep 12-01: TI-688 pin 6536de5 and TI-689 (MA-58/AR-478 doc, SPM stub RMW
 a cycle later) on gate-scratch/TI-pf55, in the DA rev 139 gate, not on
 main. OA 588: a demotion's rob_tag = the youngest entry (branch == tail).
 MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
 
 ## Open work, most urgent first
+00. WI round 1 (WI-2..17, ~126 questions) answered 12-01 in WA tab rev 59-62
+   (rows re:WI-2..17, re:TI-698 with asks (a)-(f) to TI); WI and TI rung.
+   Folded 12-01: RAU tab rev 137 (two agents; logs wi-r1/fold-agent*.log),
+   rau-impl.md status names it. TI's asks (a)-(f) wait (Open items 15).
+0. WI started 12-01 (session_01QPk2jzTVJ6n7VNnoinY5Md); WA made its register tab
+   (tab c74a4a78-5606, body a6f35a42-72ad, order a61) and roster line (5183a325).
+   PI: same when Daniel starts it (order a62, sweep minute per pca-impl.md).
 1. Gate procedure: `CCV_JOBS=2 tools/gate-push.sh`, then tools/gate-wait.sh
    as a background task (exit 3: run it again; exit 4 = killed by a
    restart: rerun with CCV_RESUME=1). At 4 jobs check-cg OOMed; CCV_JOBS=1
