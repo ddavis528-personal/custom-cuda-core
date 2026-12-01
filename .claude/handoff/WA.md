@@ -62,8 +62,8 @@ this is only what is live.
   raises it to TI when PI starts.
 
 ## Bookmarks (tab revs read, sweep of 2026-12-01)
-DA 141, AR 485, OA 593, IS 203, TI 685, OI 505, CP 164, RA 187, RI 113,
-MA 349, MI 123, DI 131, Conventions 23, WA 56. No WI or PI tab yet.
+DA 141, AR 485, OA 593, IS 203, TI 693, OI 505, CP 164, RA 187, RI 113,
+MA 349, MI 123, DI 131, Conventions 23, WA 57. No WI or PI tab yet.
 Sweep 12-01: TI-688 pin 6536de5 and TI-689 (MA-58/AR-478 doc, SPM stub RMW
 a cycle later) on gate-scratch/TI-pf55, in the DA rev 139 gate, not on
 main. OA 588: a demotion's rob_tag = the youngest entry (branch == tail).
@@ -98,7 +98,7 @@ MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
    after the push. Key folds:
    PCA ue = machine check (IS); kill limit ~8.2k (MA-59 quiesce 4,113);
    PCA kill-ack 27; loop 7 COMB; idle-R window map send to done (OA 590);
-   WI/PI base = ti-rau1 (TI-691 (2)); SRAMs = rtl/macro ccv_common_sram_*.
+   WI/PI base = ce6eb9b3 (ti-rau1 landed, TI-697; merged at 001acdda); SRAMs = rtl/macro ccv_common_sram_*.
 3. Answers owed (above): fold each as it lands; set demotion_threshold's
    reset from OI's run; write the kill-limit derive once the bounds exist.
 4. Daily sweep trigger at minute 47 (create_trigger was refused by the
@@ -106,6 +106,8 @@ MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
 5. Pushed: da80f1fe (first-pass handoffs) and 70485cf1 (round-2 answers;
    RAU tab rev 113, PCA tab rev 78 snapshots), both SCOPED PASS. CP told
    (WA rev 50). RI-85 fold: RAU tab rev 114, PCA tab rev 79 (fold/*.pre-ri85
-   kept); landing as the next commit. Daniel told WI and PI can start once TI lands ti-rau1
-   (b19167ca); WA then adds their tabs and roster entries.
+   kept); landing as the next commit. TI-697: ti-rau1 landed as ce6eb9b3 (PCA bound 28, kill limit
+   8,234, pin 6536de5); WA-30 closed (rev 57); WA-29 waits on OI's fixed
+   terms, WA-31 on task 118. WI and PI can start now on ce6eb9b3; WA then
+   adds their tabs and roster entries when Daniel starts them.
 6. PF-56 sweep for the free-slot order default (CCV_RAU_SLOT_ORDER).
