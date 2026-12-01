@@ -381,9 +381,11 @@ MapMsg mapOf(unsigned warp, unsigned dir, unsigned base) {
 /// Demotion then restore of one warp: rows 0-15 then the predicate row, in
 /// order, a row a cycle from CCV_WAKE_LAT after the launch; R2 taken by R
 /// stalls it a cycle. The restore writes each row at A+2 and frees its FIFO
-/// entry when written.
-void testMigration(const char *brk) {
-  g_test = std::string("migration") + (*brk ? std::string(":") + brk : "");
+/// entry when written. The restore sends back what the demotion sent, and
+/// the round-trip check holds it to that (WA-23 (15)); with corrupt, PCA
+/// returns one lane of R7 changed, which it must catch (its control).
+void testMigration(const char *brk, bool corrupt = false) {
+  g_test = std::string("migration") + (*brk ? std::string(":") + brk : "") + (corrupt ? ":rt-corrupt" : "");
   Env e(brk);
   e.t = 200;
   const MapMsg dm = mapOf(2, 0, 20);
@@ -445,8 +447,7 @@ void testMigration(const char *brk) {
     // PCA sends a row a cycle while it holds a credit (CCV_CREDIT_DEPTH).
     if (sent < rows.size() && sent - credits < ccv::kCreditDepth && c >= 1) {
       MigRow r = rows[sent];
-      if (r.row < kArchGprs) for (unsigned l = 0; l != kLanes; ++l) r.data[l] = 0xc0de0000u | (r.row << 8) | l;
-      else for (unsigned p = 0; p != kArchPreds; ++p) r.data[p] = 0xf0f00000u | p;
+      if (corrupt && r.row == 7) r.data[5] ^= 0x10u;
       x.pca = r;
       ++sent;
     }
@@ -455,12 +456,20 @@ void testMigration(const char *brk) {
     for (const Event &ev : e.evs)
       if (ev.ev == Ev::RestoreDone && !done_at) done_at = ev.t;
   }
+  if (corrupt) {
+    CONTROL("rt-corrupt", e.failed("round trip"), "a restored row PCA changed passed the round-trip check");
+    return;
+  }
   EXPECT(credits == kMigRows, "%u restore credits, not %u", credits, kMigRows);
   EXPECT(done_at != 0, "the restore never finished");
+  // Into fresh rows: each holds what its demoted row held.
   for (unsigned i = 0; i != kArchGprs; ++i)
-    EXPECT(e.gpr[rm.gpr[i]][7] == (0xc0de0000u | (i << 8) | 7), "R%u restored as %08x", i, e.gpr[rm.gpr[i]][7]);
+    EXPECT(e.gpr[rm.gpr[i]][7] == rows[i].data[7] && rm.gpr[i] != dm.gpr[i], "R%u restored as %08x", i,
+           e.gpr[rm.gpr[i]][7]);
   for (unsigned p = 0; p != kArchPreds; ++p)
-    EXPECT(e.pred[rm.pred[p]] == (0xf0f00000u | p), "P%u restored as %08x", p, e.pred[rm.pred[p]]);
+    EXPECT(e.pred[rm.pred[p]] == rows[kArchGprs].data[p], "P%u restored as %08x", p, e.pred[rm.pred[p]]);
+  EXPECT(e.core.stats().rt_rows == kMigRows, "%llu rows held to the round trip",
+         (unsigned long long)e.core.stats().rt_rows);
   EXPECT(e.fails.empty(), "%s", e.fails.empty() ? "" : e.fails[0].c_str());
   if (g_verbose) std::fprintf(stderr, "  restore done %llu cycles after its first row\n",
                               (unsigned long long)(done_at - t0));
@@ -661,6 +670,7 @@ int main(int argc, char **argv) {
   testKillDrain();
   testMigration("");
   testMigration("mig-row-order");
+  testMigration("", true);
   testRestoreZero();
   testNarrowWrite();
   testSfuWrite();

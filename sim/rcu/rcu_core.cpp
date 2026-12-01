@@ -891,6 +891,21 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
       popped = true;
       ++st_.restore_rows;
       ev(Ev::MigRowIn, r.warp, r.row);
+      // The round trip (WA-23 (15)): a restored row is what the warp's last
+      // demotion sent for it, GPR rows whole, row 16's [127:0] (P0-P3). It
+      // catches a row PCA corrupts or files under the wrong place or bank
+      // without waiting for a kernel to read the register.
+      if (auto v = sent_v_.find(r.warp); v != sent_v_.end() && ((v->second >> r.row) & 1u)) {
+        const Word &w = sent_[r.warp][r.row];
+        const unsigned n = r.row == kArchGprs ? kArchPreds : kLanes;
+        for (unsigned l = 0; l != n; ++l)
+          if (r.data[l] != w[l]) {
+            fail("restore of warp %u: row %u %s %u is %08x, its demotion sent %08x (round trip)", r.warp, r.row,
+                 r.row == kArchGprs ? "word" : "lane", l, r.data[l], w[l]);
+            break;
+          }
+        ++st_.rt_rows;
+      }
       if (r.row == kArchGprs && rs_busy_ && r.warp == rs_.warp) {
         // The predicate row closes the transfer (PCA sends it last).
         rs_busy_ = false;
@@ -931,6 +946,8 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
       // mig-row-order: GPR rows numbered from the end.
       r.row = !prow && cfg_.brk == "mig-row-order" ? kArchGprs - 1 - dm_row_ : dm_row_;
       out.pca = r;
+      sent_[r.warp][r.row] = r.data;   // the round trip's record (a check)
+      sent_v_[r.warp] |= 1u << r.row;
       ++st_.demote_rows;
       ev(Ev::MigRowOut, r.warp, r.row);
       if (prow) {
@@ -992,6 +1009,7 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
     if (dir == 0) {
       dm_busy_ = true;
       dm_ = me->m;
+      sent_v_[me->m.warp] = 0;   // a new demotion: the record starts again
       dm_row_ = 0;
       dm_wcnt_ = ccv::kWakeLat - 1;
       dm_start_ = t + 1;   // c1
@@ -1056,6 +1074,7 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
     fifo_in_.reset();
   }
   if (in.pca) fifo_in_ = FifoEnt{*in.pca, ((kmask_ >> in.pca->warp) & 1u) != 0};
+  if (fifo_.size() >= kFifoDepth) ++st_.fifo_full;
 
   // The picks for the next cycle: the lowest (oldest) map entry with a
   // matching command, per direction, from entries landed before this cycle.
@@ -1107,12 +1126,17 @@ void Core::kill(uint32_t mask, unsigned epoch) {
   // A demotion stops at a row boundary.
   if (dm_busy_ && killed(dm_.warp)) dm_busy_ = false;
   // A restore stops; its FIFO rows are dead and drain without a write.
+  // Only its own rows leave unwritten_ (WA-23 (17)): another warp's
+  // landed restore map keeps its rows unwritten until they are.
   if (rs_busy_ && killed(rs_.warp)) {
     rs_busy_ = false;
     rs_last_ = false;
-    unwritten_.clear();
-    unwritten_p_.clear();
+    for (unsigned g : rs_.gpr) unwritten_.erase(g);
+    for (unsigned p : rs_.pred) unwritten_p_.erase(p);
   }
+  // A killed warp's record goes: no restore follows a demotion it stopped.
+  for (auto &v : sent_v_)
+    if (killed(v.first)) v.second = 0;
   for (size_t i = rs_inflight_; i < fifo_.size(); ++i)
     if (killed(fifo_[i].r.warp)) fifo_[i].dead = true;
   if (fifo_in_ && killed(fifo_in_->r.warp)) fifo_in_->dead = true;

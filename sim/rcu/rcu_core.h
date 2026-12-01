@@ -328,6 +328,8 @@ public:
     uint64_t byp_sels = 0, demote_rows = 0, restore_rows = 0, mig_r_waits = 0,
              mig_credit_waits = 0, restore_holds = 0, max_demote_cycles = 0, max_restore_cycles = 0;
     uint64_t rsrc_fwd = 0;                      ///< operand reads forwarded from MW in A
+    uint64_t rt_rows = 0;                       ///< restored rows held to their demotion's (WA-23 (15))
+    uint64_t fifo_full = 0;                     ///< cycles the restore FIFO is full (WA-23 (18))
     uint64_t dones_slot[kDoneSlots] = {};       ///< dones sent, by done slot
   };
   const Stats &stats() const { return st_; }
@@ -422,6 +424,10 @@ private:
   bool pca_pop_ = false;        ///< a PCA credit is owed (a dead row popped)
   uint32_t kmask_ = 0;          ///< warps killed since their last map (mig_kmask)
   std::set<unsigned> unwritten_, unwritten_p_;   ///< a restore's rows, until written
+  /// The round-trip check (WA-23 (15)), a check, never a decision: each
+  /// warp's rows as its last demotion sent them, and which rows it sent.
+  std::map<unsigned, std::array<Word, kArchGprs + 1>> sent_;
+  std::map<unsigned, uint32_t> sent_v_;
 
   // Kill.
   unsigned drain_ = 0;

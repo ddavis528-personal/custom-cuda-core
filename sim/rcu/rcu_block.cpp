@@ -81,7 +81,7 @@ public:
         {"rsrc_fwd", s.rsrc_fwd}, {"demote_rows", s.demote_rows}, {"restore_rows", s.restore_rows},
         {"mig_r_waits", s.mig_r_waits}, {"mig_credit_waits", s.mig_credit_waits},
         {"restore_holds", s.restore_holds}, {"max_demote_cycles", s.max_demote_cycles},
-        {"max_restore_cycles", s.max_restore_cycles}};
+        {"max_restore_cycles", s.max_restore_cycles}, {"rt_rows", s.rt_rows}, {"fifo_full", s.fifo_full}};
     for (const auto &e : c) std::fprintf(f, "    \"%s\": %llu,\n", e.first, (unsigned long long)e.second);
     std::fprintf(f, "    \"dones_slot\": [");
     for (unsigned i = 0; i != R::kDoneSlots; ++i)

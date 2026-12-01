@@ -151,6 +151,7 @@ struct Cfg {
   int rpattern = -1;     // >= 0: the M5 R pattern at this phase (busy 3 of 4, R2 and RW held)
   bool junk = true;      // drive junk on idle payload inputs
   unsigned pca_delay = 2;   // PCA's first row of a restore, cycles after its command may go
+  unsigned pca_lag = 0;     // --e2e: cycles more before PCA may spend a credit it saw (its form)
 };
 
 struct Bench {
@@ -177,7 +178,10 @@ struct Bench {
   bool mnow = false, cnow = false, pnow = false;   // a valid this cycle
   bool mlast = false, clast = false, plast = false;   // and last cycle's: captured, busy a cycle on
   unsigned ppay_row = 0;
-  std::deque<uint64_t> ocr_due;
+  std::deque<uint64_t> ocr_due, pcr_due;   // pcr_due: PCA's credits seen, spendable from
+  uint64_t t_pv0 = 0, t_pcr = 0;           // --e2e: the first PCA valid, the last PCA credit
+  std::vector<uint64_t> t_pv;              // --e2e: every PCA valid
+  std::vector<uint64_t> t_gvs, t_rwvs;     // --e2e: the PG and RW leads (decisions)
   int cur_dm = -1;
   uint64_t ov_last = 0, dm_gap = 0;   // full rate: the largest gap between one demotion's rows
   unsigned cur_rows = 0;
@@ -416,6 +420,8 @@ struct Bench {
     sample(s);
     if (t >= g_dbg0 && t <= g_dbg1) dbg(s);
     if (!rst) check(s, p1, p2);
+    if (s.gv) t_gvs.push_back(t);
+    if (s.rwv) t_rwvs.push_back(t);
     dut->rcu_core_clk = 1;
     eval();
     ++t;
@@ -521,6 +527,10 @@ struct Bench {
     plast = pnow;
     pnow = false;
     dut->pv_cr00h = 0;
+    while (!pcr_due.empty() && pcr_due.front() <= t) {
+      pcr_due.pop_front();
+      ++pcred;
+    }
     // A killed restore's rows stop a few cycles past K.
     while (!pcaq.empty()) {
       const Mig &m = migs[pcaq.front()];
@@ -545,6 +555,8 @@ struct Bench {
     ppay = id;
     ppay_row = m.pca_next++;
     pnow = true;
+    if (!t_pv0) t_pv0 = t;
+    t_pv.push_back(t);
     --pcred;
     ++pout;
   }
@@ -620,7 +632,9 @@ struct Bench {
     if (s.pcr) {
       if (pout <= 0) err("PCA credit with none owed");
       --pout;
-      ++pcred;
+      t_pcr = t;
+      if (cfg.pca_lag) pcr_due.push_back(t + 1 + cfg.pca_lag);
+      else ++pcred;
     }
     // Demotion rows: the valid, then the payload.
     if (s.ov) {
@@ -757,7 +771,7 @@ struct Bench {
     chk("quiet at the end", hs[(t + 7) % 8].quiet, 1);
     chk("map credits at the end", mcred, kQ);
     chk("command credits at the end", ccred, kQ);
-    chk("PCA credits at the end", pcred, ccv::kCreditDepth);
+    chk("PCA credits at the end", pcred + unsigned(pcr_due.size()), ccv::kCreditDepth);
     chk("receiver credits at the end", ocred + unsigned(ocr_due.size()), ctl == Ctl::cred ? kCD - 1 : kCD);
   }
   void reset() {
@@ -831,6 +845,102 @@ uint64_t fullrate_gap(Ctl ctl, unsigned cfix) {
   b.drain(200);
   if (!b.migs[id].done || b.fails) return ~0ull;
   return b.dm_gap;
+}
+
+// --e2e (WA-23 (13)): one restore end to end against a stand-in PCA that
+// sends row 0 two cycles after it takes the command (with RCU's map and
+// command landing as it takes it) and spends each credit pca_lag cycles
+// after the cycle it may first (lag 0: the bench's own, a cycle tighter
+// than WA's COMB). Cycles in WA's names (a PCA valid reaches RCU a cycle
+// after PCA drives it; PCA sees a credit a cycle after RCU drives it):
+// first valid to the last credit seen, and the command to the done PCA
+// sends the cycle it sees the last credit. ph -1 R idle, 0..3 OOE's
+// idle-R worst at K = 4 (the largest over the phases).
+struct E2E { uint64_t loop = 0, cmd_done = 0, cl_min = ~0ull, cl_max = 0; bool ok = true; };
+E2E e2e(unsigned lag, int ph) {
+  Bench b(nullptr, 0x6532u + unsigned(ph + 1) * 5 + lag, Ctl::none);
+  b.cfg.pnew = 0;
+  b.cfg.pkill = 0;
+  b.cfg.pstall = 0;
+  b.cfg.psend = 1;
+  b.cfg.cdelay = 2;
+  b.cfg.rpattern = ph;
+  b.cfg.pr = 0;
+  b.cfg.pca_delay = 2;
+  b.cfg.pca_lag = lag;
+  b.reset();
+  const int id = b.new_mig(1);
+  const uint64_t tc = b.t;   // PCA takes the command; RCU's map and command go too
+  b.ready[id] = tc;
+  for (unsigned i = 0; i < 600 && !b.migs[id].done; ++i) b.step();
+  b.drain(200);
+  E2E r;
+  r.ok = b.migs[id].done && !b.fails && b.t_pv0 && b.t_pcr;
+  // PCA drives its first valid at t_pv0 - 1 and sees the last credit at t_pcr + 1.
+  if (r.ok) {
+    r.loop = (b.t_pcr + 1) - (b.t_pv0 - 1);
+    r.cmd_done = (b.t_pcr + 1) - (tc - 1);
+  }
+  // The credit loop: row k to row k + CCV_CREDIT_DEPTH, the rows that wait on a credit.
+  for (size_t k = 0; k + ccv::kCreditDepth < b.t_pv.size(); ++k) {
+    const uint64_t d = b.t_pv[k + ccv::kCreditDepth] - b.t_pv[k];
+    r.cl_min = std::min(r.cl_min, d);
+    r.cl_max = std::max(r.cl_max, d);
+  }
+  return r;
+}
+// RA 185 (1) B: two restores back to back, R idle, PCA COMB: the cycles
+// from X's row 16 decided (its PG lead) to Y's row 0 decided (the next RW
+// lead), with Y's rows already in the FIFO.
+uint64_t e2e_gap() {
+  Bench b(nullptr, 0x6733u, Ctl::none);
+  b.cfg.pnew = 0;
+  b.cfg.pkill = 0;
+  b.cfg.pstall = 0;
+  b.cfg.psend = 1;
+  b.cfg.cdelay = 2;
+  b.cfg.rpattern = -1;
+  b.cfg.pr = 0;
+  b.cfg.pca_delay = 2;
+  b.cfg.pca_lag = 1;
+  b.reset();
+  const int x = b.new_mig(1), y = b.new_mig(1);
+  b.ready[x] = b.ready[y] = b.t;
+  for (unsigned i = 0; i < 800 && !(b.migs[x].done && b.migs[y].done); ++i) b.step();
+  b.drain(200);
+  if (!b.migs[x].done || !b.migs[y].done || b.fails || b.t_gvs.empty()) return ~0ull;
+  const uint64_t g = b.t_gvs.front();
+  for (uint64_t r : b.t_rwvs)
+    if (r > g) return r - g;
+  return ~0ull;
+}
+int run_e2e() {
+  int bad = 0;
+  std::printf("mig e2e: restore, stand-in PCA; cycles in WA's names (first valid -> last credit seen | command -> done)\n");
+  // WA's COMB is the bench's lag 1, REG_LATE 2, two read cycles after each credit 3.
+  const char *nm[] = {"COMB", "REG_LATE", "read+2"};
+  for (unsigned f = 0; f < 3; ++f) {
+    E2E idle = e2e(f + 1, -1), worst;
+    worst.cl_min = ~0ull;
+    for (int ph = 0; ph < 4; ++ph) {
+      const E2E w = e2e(f + 1, ph);
+      worst.ok &= w.ok;
+      worst.loop = std::max(worst.loop, w.loop);
+      worst.cmd_done = std::max(worst.cmd_done, w.cmd_done);
+      worst.cl_min = std::min(worst.cl_min, w.cl_min);
+      worst.cl_max = std::max(worst.cl_max, w.cl_max);
+    }
+    bad += !idle.ok + !worst.ok;
+    std::printf("mig e2e %-8s R idle %3llu | %3llu (row k to k+%u: %llu-%llu)   idle-R worst K=4 %3llu | %3llu (%llu-%llu)%s\n",
+                nm[f], (unsigned long long)idle.loop, (unsigned long long)idle.cmd_done, ccv::kCreditDepth,
+                (unsigned long long)idle.cl_min, (unsigned long long)idle.cl_max, (unsigned long long)worst.loop,
+                (unsigned long long)worst.cmd_done, (unsigned long long)worst.cl_min,
+                (unsigned long long)worst.cl_max, idle.ok && worst.ok ? "" : "  FAIL");
+  }
+  const uint64_t gap = e2e_gap();
+  std::printf("mig e2e: X's row 16 decided to Y's row 0 decided, Y's rows waiting: %lld cycles\n", (long long)gap);
+  bad += gap == ~0ull;
+  return bad ? 1 : 0;
 }
 
 int run(const std::string &scenario, const char *vcd, Ctl ctl, const char *cname) {
@@ -919,6 +1029,16 @@ int main(int argc, char **argv) {
     g_dbg0 = std::strtoull(d, nullptr, 0);
     if (const char *c = std::strchr(d, ',')) g_dbg1 = std::strtoull(c + 1, nullptr, 0);
   }
+  for (int i = 1; i < argc; ++i)
+    if (!std::strcmp(argv[i], "--e2e")) return run_e2e();
+  // --fullrate: the demotion's largest row gap with PCA's credit at payload + 0..4 (WA-23 (19)).
+  for (int i = 1; i < argc; ++i)
+    if (!std::strcmp(argv[i], "--fullrate")) {
+      for (unsigned c = 1; c <= 5; ++c)
+        std::printf("mig full rate at depth %u: credit at payload + %u: largest gap %lld\n", kCD, c - 1,
+                    (long long)fullrate_gap(Ctl::none, c));
+      return 0;
+    }
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--seed")) g_seed = unsigned(std::strtoul(argv[i + 1], nullptr, 0));
   for (int i = 1; i + 2 < argc; ++i)
