@@ -7,7 +7,7 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Who and what
 - WA is the RAU and PCA architect (DA tab revs 139-140). WA owns the
   *CCV RAU Architecture* doc (https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y,
-  tab node 1df7a085-db52, rev 20), the RAU tab (body 090626bb-a50c, rev 114)
+  tab node 1df7a085-db52, rev 20), the RAU tab (body 090626bb-a50c, rev 122)
   and the PCA tab (body 94b3a0ea-7224, rev 79) of *Per-block specs*
   (DJeg9Hh8rkPDecq4hrAz35). Both tabs carry WA's owner line.
 - WA writes only its own register tab (node c7e32865-f040; opens table
@@ -39,7 +39,7 @@ this is only what is live.
 - Session-home installed. Daily sweep trigger (minute 47,
   `CRON_TZ=America/Los_Angeles 47 2 * * *`) not created: create_trigger
   was refused by the permission check, needs Daniel's approval.
-- Rows: WA-1..19 all answered. RAU tab rev 114 and PCA tab rev 79 fold every
+- Rows: WA-1..19 all answered. RAU tab rev 122 and PCA tab rev 79 fold every
   answer (status line, open items, bins and controls, deadlock table, M0
   kernels list with CP-88's tools). WA-19 (drain counts SPM writes) settled
   by MA-58 and AR-478 (SPM answers a write pass only once in its bank, a
@@ -54,7 +54,7 @@ this is only what is live.
   reset); TI's pin bump to 6536de5 (CP-88) and landing of TI-675/679/683/
   684/686; PF-56 (free-slot order); IS-28 at DA.
 - Drafts in the scratchpad, path-checked: rau-impl.md (WI), pca-impl.md
-  (PI), this file, exports (RAU rev 114, PCA rev 79, arch rev 20) and
+  (PI), this file, exports (RAU rev 122, PCA rev 79, arch rev 20) and
   land.sh. CP-88 waits on rau-impl.md naming the M0 kernels' owners. The WI
   and PI Conventions rows are AR's (reserved); WA adds their tabs and roster
   entries when Daniel starts them (MA's precedent).
@@ -62,8 +62,8 @@ this is only what is live.
   raises it to TI when PI starts.
 
 ## Bookmarks (tab revs read, sweep of 2026-12-01)
-DA 140, AR 484, OA 593, IS 203, TI 685, OI 505, CP 164, RA 187, RI 113,
-MA 349, MI 123, DI 131, Conventions 23, WA 55. No WI or PI tab yet.
+DA 141, AR 485, OA 593, IS 203, TI 685, OI 505, CP 164, RA 187, RI 113,
+MA 349, MI 123, DI 131, Conventions 23, WA 56. No WI or PI tab yet.
 Sweep 12-01: TI-688 pin 6536de5 and TI-689 (MA-58/AR-478 doc, SPM stub RMW
 a cycle later) on gate-scratch/TI-pf55, in the DA rev 139 gate, not on
 main. OA 588: a demotion's rob_tag = the youngest entry (branch == tail).
@@ -76,7 +76,10 @@ MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
    if 2 dies, then tell TI. A scoped gate of cg+ngd takes about 100 min.
 2. Round 2 (WA tab revs 36-48). WA-20..26 raised; answers 12-01 digested
    in scratchpad grill2/answers/ (AR.md, OA-OI-RA-IS-CP.md, MA-DI-TI.md).
-   Still open: DA on WA-20 (7)-(9) and IS-28 A-G; OA on AR 481 (FET's wait,
+   DA 141 (via AR 485): WA-20 (7)-(9) agreed as proposed; warm reset keeps
+   memory via MLC recall (MA's (c)); WA-31 (fault-identity CSR) to TI, rev 56,
+   notice sent; folded: RAU tab rev 122, rau-impl.md 47.5 kB (fold/*.pre-da141).
+   Still open: IS-28 A-F at DA; OA on AR 481 (FET's wait,
    (a)/(b)) and WA-26 (15) (agreed OA 589 (9), TI applies); MI-100 owed parts of WA-24
    (13)-(21); RI-85 answered WA-23 (13)-(20) (loop 8, not 7; WA-30: PCA kill-ack 28, RA 187 confirmed, TI applies). WA-9..18 closed (rev 45). Response to
    DI-95 (take lines invalid at rst_n, ue table full core-fatal) rev 46.
