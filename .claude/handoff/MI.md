@@ -56,8 +56,10 @@ WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev
   drain-early, drain-skips-spm, drain_count_peak), MA rev 344 agreed (MC exemption +
   drain-waits-in-mc wait on TI's ue-launch Kernel field), DI-99 knob hits-only so kill-answers-once
   still unshown (asked DI to fire on fills / after a first ue). MI-102 (rev 125) to MA: miu_rec at 80
-  64.4 NGD f-f (57.6 w/o fanout; bt_q_cm02h L broadcast 3,118 loads); owed: trace the 57.6 path
-  (mi-r80 build/ngd/u_miu_rec kept) and propose the RTL fix; raise to 80 held. MA rev 349: drain_wait is RAU's; controls agreed
+  64.4 NGD f-f (57.6 w/o fanout; bt_q_cm02h L broadcast 3,118 loads); path traced: the query port's
+  per-record if chain (qt_q_cm02h -> qm_cm03h), an 80-deep priority mux. Fixed as an AND-OR in mi-r80
+  (bench + 7 controls pass at 80); NGD rerun in flight (scratchpad r80c-ngd.log). When it passes,
+  copy the miu_rec.sv hunk to mi-rec, commit, and write MI-104 to MA. Tracer: scratchpad blifpath.py. MA rev 349: drain_wait is RAU's; controls agreed
   (drain-skips-spm gated only as WA-19's kernel's control); before the MEMOPS_INFLIGHT raise lands,
   rerun rec_presel_short at the raised credits (p80.sh).
 - MI-100 (rev 123) answered MA-59, MA re DI-96, WA-24 (13)-(21), TI-690. Model on mi-rec b55b050b +
