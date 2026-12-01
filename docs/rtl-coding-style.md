@@ -1381,7 +1381,15 @@ today only `rtl/clk/ccv_common_clk.ngd.json`. An example:
 ```
 
 An input's `arrival` or an output's `required` time, in NGD from the flop
-that launches it, or `observation`, with who set it, when and why. The
+that launches it, or `observation`, with who set it, when and why. A port
+whose budget differs by the module's parameters (RI-86, TI-702) takes a
+list of entries instead, each with an optional `"when": {"PARAM": value,
+...}`, matched against the parameters of the unit that measures the module
+or of the instance a parent cuts out: the first that matches wins, and the
+one without `when`, last, is the fallback. A list that nothing matches with
+no fallback, or a `when` naming a parameter the module lacks, is refused
+(NGD-4). `ccv_common_cr_dst.ngd.json` is the first: at `FLOPPED 0` its
+credit is a flop, required at 0, and `rel_n` reaches only its own flops. The
 module's owner keeps the file and declares an inner helper. The module is
 checked against its file, and an assembled block is checked from all of
 them: the budgets must **converge**, each driver's required time no later
