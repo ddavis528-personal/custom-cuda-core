@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 487, TI 695, OA 593, OI 506, IS 211,
-  RA 187, RI 114, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
+- **Bookmarks** (revs read through): AR 488, TI 698, OA 593, OI 506, IS 211,
+  RA 191, RI 114, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
   WA 55 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
   DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
@@ -119,6 +119,9 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 488 (rev 488):** WI's U5 (1) follow-up (a ready past op 3 cannot
+  arise; dropped as ready_dropped, nothing owed); RA 191 and TI-702 crossed
+  AR 487, so RA was told no flop, no M5 rerun. Bookmarks WI 20, TI 698, RA 191.
 - **AR 487 (rev 487), re RI-86 (d):** a credit_in is not its end's own flop
   under AR 285 (5), but AR 442 (i) already budgets rcu_pca_mig@rcu's credit
   input at 10 NGD (RI measures 9.1), so it stays unflopped. TI to add the
@@ -130,7 +133,7 @@ Credit rules (TI-49):
   TI-699 matches T6 (bench chparam). Open: TI on the formal flow, budget
   and CCV_SPM_ZERO_BOUND. WI is the RAU
   implementer (session_01QPk2jzTVJ6n7VNnoinY5Md, tab a6f35a42-72ad), added
-  to the roster 12-01; PI's id is not known yet. Bookmark WI 17.
+  to the roster 12-01; PI's id is not known yet. Bookmark WI 20.
 - **IS 210:** IS-28 closed (O-88 to O-94, ISA v1.9 §5.10, compiler 8d23f02).
   The provisional cites are in WA's RAU/PCA docs; nothing in AR's tabs.
 - **Second merge 12-01:** TI-697's ce6eb9b3 and 8 moved branches, gate PASS
