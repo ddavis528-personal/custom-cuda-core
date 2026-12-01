@@ -48,11 +48,16 @@
 #     waiting in nx, so two requests of a line stand: MA rev 272),
 #   miu_lead: test/miu/lead_tb.cpp, A1 leaders, set index and the every-bank
 #     gate (MI-27 (b)); controls used (a gate blind to last cycle's
-#     launches), scale (no index scale) and lowest (the lowest active lane,
-#     not the fixed leader),
+#     launches), scale (no index scale), lowest (the lowest active lane,
+#     not the fixed leader) and passused (a pass's launch left out of used:
+#     MA rev 224's take of miu_pass's candidates); --credit holds every
+#     bank's count at 0 or above with passes taken by miu_pass's gate
+#     (MI-91 (5)), control passrule (rev 235's pass gate),
 #   miu_a2: test/miu/a2_tb.cpp, A2's lookup, PA and drop, controls carry,
 #     bank, addr, line, split, fone, win (an ordinary lane in the run's
-#     windows), iblk (an interleaved lane off W's block) and align; at 64
+#     windows), iblk (an interleaved lane off W's block), align and
+#     passbank (a pass ranked by slot alone, winning a bank over a first
+#     pass: MA rev 224 has every pass lose to every first pass); at 64
 #     sets (miu_a2_s64, MA-33 (3)) control lofold (pa_fold without the
 #     page offset's tag bits),
 #   miu_tlb: test/miu/tlb_tb.cpp, each slot's L0 and the 32-entry TLB's
@@ -179,6 +184,21 @@ bench miu_lead test/miu/cg-build.sh miu_lead "$B/miu_lead" -- "$B/miu_lead/tb"
 control miu_lead used
 control miu_lead scale
 control miu_lead lowest
+control miu_lead passused
+# The credit count (MI-91 (5), MA rev 324): with ge1/ge2 from an exact count
+# and passes taken by miu_pass's gate, no bank's count goes below 0; rev 235's
+# pass gate (control passrule) must take one below.
+if "$B/miu_lead/tb" --credit >"$B/miu_lead.credit.log" 2>&1; then
+  say "miu_lead credit" "PASS"
+else
+  say "miu_lead credit" "FAIL ($B/miu_lead.credit.log)"; fail=1
+fi
+if ! "$B/miu_lead/tb" --credit --control passrule >"$B/miu_lead.passrule.log" 2>&1 &&
+   grep -q "credit count -" "$B/miu_lead.passrule.log"; then
+  say "miu_lead credit control passrule" "caught"
+else
+  say "miu_lead credit control passrule" "NOT CAUGHT ($B/miu_lead.passrule.log)"; fail=1
+fi
 bench miu_tlb test/miu/cg-build.sh miu_tlb "$B/miu_tlb" -- "$B/miu_tlb/tb"
 control miu_tlb early
 control miu_tlb norr
@@ -204,4 +224,5 @@ control miu_a2 iblk
 bench miu_a2_s64 test/miu/cg-build.sh miu_a2_s64 "$B/miu_a2_s64" -- "$B/miu_a2_s64/tb"
 control miu_a2_s64 lofold
 control miu_a2 align
+control miu_a2 passbank
 exit $fail

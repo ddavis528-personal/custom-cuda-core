@@ -144,6 +144,24 @@
       "by": "MA",
       "date": "2026-11-24",
       "why": "miu_agu8's flops (out 0): the A2 faults, F-ALIGN and the window F-ADDR, routed by lq to the drop flop, 16.9 to 18.7 NGD inside (MA rev 217, re:MI-46)."
+    },
+    "pv_cm06h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "miu_lead's flop of the pass's take (out 0); a pass's PPN as a seventh way of the L0's AND-OR and its drop picked at the flop's D, 13.4 to flops (MI-91 (2)(c), MA rev 324)."
+    },
+    "fmb_cm06h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "From miu_lead's (* keep *) flops (out 0), as fm: the VPN's low half and the page offset each read their own copy, one fanout stage less on the drop's path (MI-91 (2)(d), MA rev 324)."
+    },
+    "fmc_cm06h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "From miu_lead's (* keep *) flops (out 0), as fm: the VPN's low half and the page offset each read their own copy, one fanout stage less on the drop's path (MI-91 (2)(d), MA rev 324)."
     }
   }
 }
