@@ -144,6 +144,9 @@ struct Config {
   bool hash = false;             ///< CCV_DCU_BANK_HASH (MA-20), off
   bool no_cycle_conflict = false;///< refuse two lookups due in one bank in one cycle (MIU model: DI-25 (4))
   unsigned ue_every = 0;         ///< CCV_DCU_UE_INJECT: every Nth read hit a UE
+  /// CCV_DCU_UE_MERGE_INJECT: every Nth store hit's merge read a UE, core-fatal
+  /// (dcu-spec slice 2; WA-24 (23), DI-95)
+  unsigned ue_merge_every = 0;
   unsigned ue_track = ccv::prov::kDcuUeTrack;   ///< CCV_DCU_UE_TRACK
   unsigned ecc_every = 0;        ///< CCV_DCU_ECC_INJECT: a stored bit of every Nth read hit flipped
   std::string brk = "none";      ///< the run's negative control (--break)
@@ -479,6 +482,11 @@ private:
   void probeServe(unsigned id);
   void probeDone(unsigned id, const char *bin);
   bool ue_raised_ = false, ue_sent_ = false;
+  uint64_t ue_merge_n_ = 0;   ///< store merge reads counted for ue_merge_every
+  int64_t ue_merge_ack_ = -1; ///< the fatal merge read's store ack launch, or -1
+  /// The line a fatal merge read hit: its bad bit stays, so every later read
+  /// of it is withheld too (containment, AR 370), until the machine check ends it.
+  int64_t ue_line_ = -1;
   unsigned ecc_hits_ = 0;
   /// dcu_fix (slice 1, DI-18): one rewrite in flight (its read, then its
   /// write 5 cycles on) and one pending, block-wide; the front is in flight.
