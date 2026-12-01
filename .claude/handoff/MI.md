@@ -45,10 +45,20 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 360, OA 594, AR 458, TI 690, DI 140, MI 128, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
-WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 302. Next MI row: MI-107.
+MA 363, OA 595, AR 485, TI 691, DI 140, MI 129, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-107.
 
 ## Open work, most urgent first
+- Branches: mi-rec (gate-push running, scoped, on caa6a297) -> ccr-58815650-0ch1hh; worktree
+  /home/user/mi-next branch mi-next = mi-rec + a33cb007 (KillFlight, kill-ends-held-atomic,
+  kill_a3_void, atomkill) + 2db223e7 (miu_rec frees by quarters + flopped sum, control freelag)
+  + the 12-01 sweep merges (ffae9581). Next: full gate on mi-next, push.
+- MI-107 owed to MA, OA, TI: MA-61 rename, KillFlight unit control, kill-ends-held-atomic on
+  atomkill (23/291 FATAL_AT 100..3000 step 10 hit; never on atom/cas/atomf, MI-106 corrected),
+  kill_a3_void A3 lands after the ack (18 runs: MA/OA rule), miu_rec NGD/CG at 80 (r80.sh),
+  frs tag cm02h via OI-65 exemption (ask MA), freelag caught at 8 not 80, OOE TI-39 breaks on
+  two warps' atomics at once (TI/OI), sweep-merge.sh grep -q under pipefail (TI; scratch fix
+  sweep-merge-m.sh) and roster.json settled to ours.
 - MI-106 (rev 129) to MA, OA: OA 594 / MA rev 360 done in model 2ce1c9c9 (killFree keeps an
   atomic whose pass holds lines until its A3; ack waits; bin kill_a3_accepted, 645 of 843
   FATAL_AT runs on atom/cas/atomf, all pass). Goes out with the next gate-push of mi-rec.
