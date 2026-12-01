@@ -3,9 +3,9 @@
      params/ccv_params.json. Edit a source and regenerate; tools/verify.sh
      fails if this file is stale. -->
 
-# Payload specification — all 57 channels
+# Payload specification — all 67 channels
 
-Every payload field has a width, so **every one of the 57
+Every payload field has a width, so **every one of the 67
 channels generates a packed struct** and the skeleton can be
 wired end to end. The cost is that some widths are guesses, and
 the job of this document is to make sure a guess can never be
@@ -43,10 +43,10 @@ since a struct is only as settled as its least-decided field.
 
 | Weakest width on the channel | Channels | Fields |
 |---|---|---|
-| All decided | 17 | 45 |
-| ⚠️ Some provisional | 27 | 149 |
-| ⛔ Some preliminary | 13 | 154 |
-| **Total** | **57** | **348** |
+| All decided | 24 | 53 |
+| ⚠️ Some provisional | 29 | 158 |
+| ⛔ Some preliminary | 14 | 158 |
+| **Total** | **67** | **369** |
 
 ## What still has to be decided
 
@@ -123,7 +123,7 @@ because those are the ones where a skeleton that reads the field
 
 | Parameter | Value | Churn | Basis |
 |---|---|---|---|
-| `CCV_L_W_GRID_SEL` | 8 | med | Grid selector on the host's kill request (ccv_cru_rau_cfg). RAU maps grid to warp mask from tables it owns. Sized for 256 grid slots; the real number is how many grids RAU tracks at once. |
+| `CCV_L_W_GRID_SEL` | 8 | med | A grid's host tag (WA-1, WA-7 (3)): set by the host in the descriptor, carried on ccv_cru_rau_grid's first beat and on ccv_rau_cru_grid_evt, and matched by the kill request's kill_grid (ccv_cru_rau_cfg) against RAU's CCV_P_GRID_ENTRIES entries; a tag that matches none kills nothing, and all ones selects every grid. A tag, not an index: once it sized 256 grid slots. |
 
 ### RCU/LANE session -- see the src_arch vs operand mismatch
 
@@ -181,22 +181,6 @@ fet → miu · rate 1 · memory
 | `virtual_page` | `CCV_W_VA-CCV_L_PAGE_SHIFT` | 48 | CCV_W_VA (arch); CCV_L_PAGE_SHIFT (arch) |
 | `asid` | `CCV_W_ASID` | 8 | CCV_W_ASID (arch) |
 | **total** | | **56** | |
-
-### `ccv_ooe_rau_status`
-
-Per-warp stall and progress reporting, feeding demotion policy -- and fault_taken, the fault path to RAU: OOE raises it at retirement with the warp_id, and RAU kills every warp of the context: with one resident context (the ASID field's contract), every valid warp context, resident and parked, with no lookup, and it stops every queued launch (DA's response IS-2, 2026-10-20: a fatal fault terminates the context, not the grid). The host's kill_grid on ccv_cru_rau_cfg stays grid-scoped: it is a request, not a fault. CRU records the fault in parallel (ccv_ooe_cru_fault) for the host, and is not on the path that stops execution. EXITED (AR's response TI-24 (2), OA's rev 149): a level, set once the warp's C_EXIT has retired and the warp holds no ROB entry, deferred-free or squashed-pending slot included, and no memop outstanding at MIU, the kill's quiesce; held until RAU frees the slot (alloc_op 0). RAU then frees the tier-1 slot, and on a CTA's last warp the CTA's scratchpad, barrier entries and CTA slot. A committed store still draining is never matched by rob_tag or warp_id again (MIU spec), so both may be reused.
-
-ooe → rau · rate 1 · control
-
-| Field | Width expression | Bits | Source |
-|---|---|---|---|
-| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
-| `fault_taken` | `1` | 1 | literal |
-| `stalled` | `1` | 1 | literal |
-| `mlc_miss_seen` | `1` | 1 | literal |
-| `retired_since_restore` | `CCV_W_RETIRED_CNT` | 8 | CCV_W_RETIRED_CNT (arch) |
-| `exited` | `1` | 1 | literal |
-| **total** | | **17** | |
 
 ### `ccv_rau_ooe_demote`
 
@@ -278,7 +262,7 @@ rau → fet · rate 1 · control
 
 ### `ccv_pca_rau_mig_done`
 
-A migration has landed, either way. direction 0: a demotion, PCA holds every row from RCU and the PC groups from FET for warp_id, and RAU may reallocate the warp's slot. direction 1: a restore, every row PCA sent to RCU on ccv_pca_rcu_mig has had its credit back, so RCU has written it, and PCA has sent the PC groups to FET; RAU may activate the warp. PCA sends it only once the last row's credit is back: a row sent but still in RCU's receiver, waiting for the warp's map, is not written, and a warp activated on it could read the row before it lands. Done means written (TI-13). One ack from the block that sees both halves, rather than one from each sender (arch open A-3; the restore COMMAND is Q-39).
+A migration has landed, either way. direction 0: a demotion, PCA holds the warp's 17 rows (one place) from RCU and its PCs from FET for warp_id, and RAU may reallocate the warp's slot. direction 1: a restore, every row PCA sent to RCU on ccv_pca_rcu_mig has had its credit back, so RCU has written it, and PCA has sent the PC groups to FET; RAU may activate the warp. PCA sends it only once the last row's credit is back: a row sent but still in RCU's receiver, waiting for the warp's map, is not written, and a warp activated on it could read the row before it lands. Done means written (TI-13). One ack from the block that sees both halves, rather than one from each sender (arch open A-3; the restore COMMAND is Q-39). UE (WA-17 (2), WA-27 (1)): set only on a restore's done (direction 1). On an uncorrectable error PCA stops the restore's rows at the bad row and sends this done with ue 1; RAU never sends the warp's activate and starts the machine-check kill (kill mask all ones, the seven acks but MIU's), then launches nothing until reset. CRU latches MACHINE_CHECK from ccv_pca_cru_err.
 
 pca → rau · rate 1 · control
 
@@ -286,7 +270,8 @@ pca → rau · rate 1 · control
 |---|---|---|---|
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | `direction` | `1` | 1 | literal |
-| **total** | | **6** | |
+| `ue` | `1` | 1 | literal |
+| **total** | | **7** | |
 
 ### `ccv_rau_pca_mig`
 
@@ -303,7 +288,7 @@ rau → pca · rate 1 · control
 
 ### `ccv_miu_rau_ready`
 
-A demoted warp is ready to restore (AR's response TI-21, rev 107; OA's rev 160): MIU sends its warp_id when the warp's count of orphaned loads, the requests a bulk discard abandoned at DCU, returns to zero. Then every line the warp asked for has landed in DCU, so its replayed loads hit after the restore; a restore before then would replay into the same miss and hold the slot again. Only MIU sees the orphan drop, so MIU counts, one counter per warp context (CCV_WARP_CONTEXTS, each up to 2^CCV_P_W_REQ_MIU_DCU). A kill clears a warp's count with no report. RAU restores a parked warp only once it is ready. RAU already sends to MIU (ccv_rau_miu_cta), so the blocks touch.
+A demoted warp is ready to restore (AR's response TI-21, rev 107; OA's rev 160): MIU sends its warp_id when the warp's count of orphaned loads, the requests a bulk discard abandoned at DCU, returns to zero. Then every line the warp asked for has landed in DCU, so its replayed loads hit after the restore; a restore before then would replay into the same miss and hold the slot again. Only MIU sees the orphan drop, so MIU counts, one counter per warp context (CCV_WARP_CONTEXTS, each up to 2^CCV_P_W_REQ_MIU_DCU). A kill clears a warp's count with no report. RAU restores a parked warp only once it is ready. RAU already sends to MIU (ccv_rau_miu_cta), so the blocks touch. ORDER (MA-55 (a), MA-59 (c)): exactly one ready per demotion's discard (branch == tail), including one with no orphan, sent once the warp's orphan count is 0. None for a mispredict's discard, and none while the warp is masked by a kill; a kill clears the warp's pending ready and its orphan count.
 
 miu → rau · rate 1 · control
 
@@ -348,7 +333,7 @@ syu → rau · rate 1 · control
 
 ### `ccv_dcu_cru_err`
 
-The machine-error report (AR 370, DA rev 124): DCU's sticky error levels, sent as a message each time either changes (so at most once for ue, which stays set until reset). ue: an uncorrectable error that is core-fatal -- one in a dirty L1 line, in a writeback's victim read or a fill, or a hard error (a second UE at a location already recorded in DCU's CCV_DCU_UE_TRACK table, or one that finds it full). CRU then latches MACHINE_CHECK, sends RAU its kill request for every grid (ccv_cru_rau_cfg kill_req, kill_grid all ones), and writes F-MACHINE (cause 10) into the first-fault record of every live context not yet written (ISA v1.9 O-86, the core-wide exception to §12.7). The access the UE hit gets no completion; RAU's kill ends it. A UE in a clean line is recovered inside DCU (the line invalidated and refetched as a miss) and is not reported here. ce_alert: the corrected-error count passed ccv_common_err's ERR_CTRL threshold, status only (no kill). One such channel per SRAM-bearing block, each to CRU, which ORs them; DCU's is the only one in v1 (SPM is register files, AR 371).
+The machine-error report (AR 370, DA rev 124): DCU's sticky error levels, sent as a message each time either changes (so at most once for ue, which stays set until reset). ue: an uncorrectable error that is core-fatal -- one in a dirty L1 line, in a writeback's victim read or a fill, or a hard error (a second UE at a location already recorded in DCU's CCV_DCU_UE_TRACK table, or one that finds it full). CRU then latches MACHINE_CHECK, sends RAU its kill request for every grid (ccv_cru_rau_cfg kill_req, kill_grid all ones), and writes F-MACHINE (cause 10) into the first-fault record of every live context not yet written (ISA v1.9 O-86, the core-wide exception to §12.7). The access the UE hit gets no completion; RAU's kill ends it. A UE in a clean line is recovered inside DCU (the line invalidated and refetched as a miss) and is not reported here. ce_alert: the corrected-error count passed ccv_common_err's ERR_CTRL threshold, status only (no kill). One such channel per SRAM-bearing block, each to CRU, which ORs them: DCU's and PCA's (ccv_pca_cru_err; WA-9 (4), AR 469) in v1 (SPM is register files, AR 371).
 
 dcu → cru · rate 1 · control
 
@@ -357,6 +342,99 @@ dcu → cru · rate 1 · control
 | `ue` | `1` | 1 | literal |
 | `ce_alert` | `1` | 1 | literal |
 | **total** | | **2** | |
+
+### `ccv_pca_cru_err`
+
+PCA's machine-error report (WA-9 (4), WA-27 (1); IS's answer to WA-25 (1), O-86): one ccv_common_err over PCA's 16 SRAMs (its register files carry no ECC), its levels sent as a message each time one changes. ue: a one-cycle pulse, an uncorrectable error in a parked warp's row. It is a MACHINE CHECK, core-wide (v1: every F-MACHINE is core-wide): CRU latches MACHINE_CHECK as on ccv_dcu_cru_err's ue, and no first-fault record is written for the warp; warp_id goes only to the host's privileged error log. RAU starts the machine-check kill itself, from ccv_pca_rau_mig_done's ue. ce_alert: a level, the corrected-error count passed ERR_CTRL's threshold, status only. warp_id is zero when ue is clear.
+
+pca → cru · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `ue` | `1` | 1 | literal |
+| `ce_alert` | `1` | 1 | literal |
+| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
+| **total** | | **7** | |
+
+### `ccv_cru_rau_grid`
+
+The host launch path (Q-50; WA-1, WA-7, AR 468): one grid descriptor at a time, in beats. The host writes the descriptor into CRU's CSRs in any order; a write to the launch CSR closes it and CRU sends it here, grid_beat_idx ascending from 0, the last beat marked grid_beat_last. RAU takes it into its staging entry and answers on ccv_rau_cru_grid_evt: accepted once the grid holds a table entry, or a launch error, decided at intake. CRU sends no new descriptor while one is staged; a launch write then, or with no entry free, sets a CRU error status and sends nothing (AR 468). Beats, each grid_beat_data's bits from 0: 0, host tag [7:0] (CCV_L_W_GRID_SEL, never all ones), asid [15:8], T, threads per CTA, 1 to 1024 [26:16], barrier_count [31:27] (CCV_L_W_BAR_COUNT), scratchpad in 128-byte granules [42:32] (to 128 KiB, CP-85's rounding), the rest zero; 1, the grid's CTA count, flat [31:0] (CCV_W_CTAID); 2, the entry PC; 3 and 4, code_bounds' low and high 48 bits, as ccv_rau_fet_launch carries it; 5, launch_block_addr, one per grid (WA-1 (a)), which ccv_rau_miu_cta repeats for each CTA slot; 6, const_base; 7, const_limit; 8, local_base [47:0]. Nine beats; launches are rare. Credited at CCV_CREDIT_DEPTH (4), as every channel (WA-9 (15), AR 474), and never held mid-grid (WA-27 (3)). The frame size rides the launch as host software state and never reaches RAU (WA-1 (c)). CONTRACT (WA-27 (3), WA-20 (4)(5)(13), AR 479): RAU matches the staged entry's tag from beat 0, returns a credit per beat and never holds one mid-grid. CRU sends all nine beats of a grid it has started, and never host-kills a tag whose beat 0 it has not sent. A staged grid that a kill names ends as killed, with that kill's cause, at its last beat, with no accepted; so does one staged during a fault or machine-check kill; a staged grid a host kill does not name goes on. Intake checks causes 0 to 4 in that order, and an all-ones tag is refused. first_ctaid is beat 1 [63:32] and the stride (log2, 4 bits) beat 0 [46:43]: the v1 RTL ignores both, the model asserts them zero, and a nonzero value is not a cause.
+
+cru → rau · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `grid_beat_idx` | `4` | 4 | literal |
+| `grid_beat_last` | `1` | 1 | literal |
+| `grid_beat_data` | `64` | 64 | literal |
+| **total** | | **69** | |
+
+### `ccv_rau_spm_zero`
+
+Zero a freed scratchpad region (WA-4, WA-8, AR 468): sent whenever RAU frees a CTA's region, every free (not only across ASIDs), a kill's included. spm_base and spm_limit are both included, as on ccv_rau_miu_cta. SPM zeroes regions in arrival order, in the background, writing zero rows only on cycles no live access wants the banks (a 16 KiB region costs 128 idle cycles), and reports each on ccv_spm_rau_zero_done. RAU marks the region dirty from this op until its done and admits no CTA whose region overlaps a dirty one. SPM's kill ack never waits for zeroing: the region is RAU's, not the killed warps'. At most CCV_P_MAX_CTA regions are dirty at once. Credited at the default depth (AR 480 (8)). spm_base and spm_limit are byte addresses, both included, as on ccv_rau_miu_cta; RAU's reset zero is bytes 0 to 131,071 (WA-17 (5)), sent before its first admission. A region is zeroed only after its drain (ccv_miu_rau_drain), which follows its last write's answer. SPM takes a zero row only on a cycle no pass wants the bank, but at least one row in every 8 cycles (the floor, AR 470 (13), AR 480 (6)); a row taken under the floor delays a pass and never reorders passes.
+
+rau → spm · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `spm_base` | `CCV_W_SPM_ADDR` | 17 | CCV_W_SPM_ADDR (arch) |
+| `spm_limit` | `CCV_W_SPM_ADDR` | 17 | CCV_W_SPM_ADDR (arch) |
+| **total** | | **34** | |
+
+### `ccv_spm_rau_zero_done`
+
+A region ccv_rau_spm_zero named is now zero (WA-8). Dones return in the ops' order, so RAU checks spm_base against its oldest dirty region and clears it. SPM sends them in send order; RAU refuses one whose base is not its FIFO head's (WA-27 (7)).
+
+spm → rau · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `spm_base` | `CCV_W_SPM_ADDR` | 17 | CCV_W_SPM_ADDR (arch) |
+| **total** | | **17** | |
+
+### `ccv_cru_fet_inval`
+
+Invalidate FET's I-cache and ITLB, every entry (Q-60, AR 472 (1), AR 475): CRU sends it on a module load (the host's invalidate CSR, after it writes the code through memory) and on a page-table base write, only while all CCV_P_GRID_ENTRIES grid entries are free, so no warp is fetching. CRU holds launch closed from the command until ccv_fet_cru_inval_done and ccv_miu_cru_inval_done have both answered; a launch write meanwhile waits, it is not refused.
+
+cru → fet · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `inval_req` | `1` | 1 | literal |
+| **total** | | **1** | |
+
+### `ccv_fet_cru_inval_done`
+
+FET's I-cache and ITLB are clear, answering ccv_cru_fet_inval.
+
+fet → cru · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `inval_done` | `1` | 1 | literal |
+| **total** | | **1** | |
+
+### `ccv_cru_miu_inval`
+
+Invalidate MIU's translations (Q-60, AR 472 (1), MA re TI-682), sent with ccv_cru_fet_inval under the same rule. MIU clears in one cycle every DTLB entry, the L0 translations, the walker's state and its cached page-table base, and answers on ccv_miu_cru_inval_done the next cycle from a flop. Legal only with every grid entry free, so no memop is in MIU's queue, which MIU asserts; committed stores still draining hold physical addresses and are not affected. DCU and MLC are physically addressed and take no invalidate.
+
+cru → miu · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `inval_req` | `1` | 1 | literal |
+| **total** | | **1** | |
+
+### `ccv_miu_cru_inval_done`
+
+MIU's translations are clear, answering ccv_cru_miu_inval, a cycle after it, from a flop.
+
+miu → cru · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `inval_done` | `1` | 1 | literal |
+| **total** | | **1** | |
 
 ### `ccv_dcu_miu_cred`
 
@@ -535,7 +613,7 @@ ooe → fet · rate 1 · instruction
 
 ### `ccv_spm_miu_rsp`
 
-Scratchpad read data plus how many extra cycles conflicts cost, which the timing model needs.
+Scratchpad read data plus how many extra cycles conflicts cost, which the timing model needs. A write's answer comes only once the write is in the bank (MA-58, AR 478), which ccv_miu_rau_drain's count waits for: a read-modify-write pass, whose merge writes the cycle after its read, answers a cycle later, and conflict_serialization counts that cycle.
 
 spm → miu · rate 4 · memory
 
@@ -548,7 +626,7 @@ spm → miu · rate 4 · memory
 
 ### `ccv_dcu_miu_rsp`
 
-Cache read data, hit indication and whether ownership was granted, and mlc_miss: the fill that served this access missed in MLC (ccv_mlc_dcu_rsp.miss, passed through). MIU reports it on ccv_miu_ooe_cmpl, since an MLC miss is the primary demotion trigger; without this field the signal stopped at DCU (arch open A-9). check_bits: the stored (137,128) SECDED check bits of every code word the slot's read_data carries, 9 a 128-bit word (CCV_DCU_ECC_K), 72 a slot (CCV_DCU_ECC_CHECK_W; MA-29, AR 404, amending MA-28 (c) and AR 401's 128). MIU's R2 computes the syndrome beside the lane extract, the OR over every code word the slot carries (the bank read, leader and followers alike), flops a non-zero flag and withholds that slot's completion; the corrected data returns under the original req_id with no new entry credit, and MIU keeps the req_id live until a completion is delivered, not withheld. CCV_LAT_L1_ECC stays 1. DCU's CCV_DCU_ECC_INJECT flips a stored bit to reach it (MIU's CCV_MIU_ECC_INJECT is retired).
+Cache read data, hit indication and whether ownership was granted, and mlc_miss: the fill that served this access missed in MLC (ccv_mlc_dcu_rsp.miss, passed through). MIU reports it on ccv_miu_ooe_cmpl, since an MLC miss is the primary demotion trigger; without this field the signal stopped at DCU (arch open A-9). check_bits: the stored (137,128) SECDED check bits of every code word the slot's read_data carries, 9 a 128-bit word (CCV_DCU_ECC_K), 72 a slot (CCV_DCU_ECC_CHECK_W; MA-29, AR 404, amending MA-28 (c) and AR 401's 128). MIU's R2 computes the syndrome beside the lane extract, the OR over every code word the slot carries (the bank read, leader and followers alike), flops a non-zero flag and withholds that slot's completion; the corrected data returns under the original req_id with no new entry credit, and MIU keeps the req_id live until a completion is delivered, not withheld. CCV_LAT_L1_ECC stays 1. DCU's CCV_DCU_ECC_INJECT flips a stored bit to reach it (MIU's CCV_MIU_ECC_INJECT is retired). The response's req_id leads it by a cycle as lead_req_id (MA-52 (A), DI-89, AR rev 455; lead_why), a copy of the payload's req_id until MA-52 (3) step 2 drops the payload field.
 
 dcu → miu · rate 4 · memory
 
@@ -560,7 +638,10 @@ dcu → miu · rate 4 · memory
 | `ownership_granted` | `1` | 1 | literal |
 | `mlc_miss` | `1` | 1 | literal |
 | `check_bits` | `CCV_DCU_ECC_CHECK_W` | 72 | CCV_DCU_ECC_CHECK_W (arch) |
-| **total** | | **1107** | ⚠️ 8 provisional |
+| `lead_req_id` | `CCV_P_W_REQ_MIU_DCU` | 8 ⚠️ | CCV_P_W_REQ_MIU_DCU (provisional) |
+| **total** | | **1115** | ⚠️ 16 provisional |
+
+Lead fields (driven with valid, a cycle ahead of the rest): `lead_req_id`.
 
 ### `ccv_mlc_dcu_rsp`
 
@@ -660,6 +741,23 @@ rau → ooe · rate 1 · control
 | `cta_slot` | `CCV_P_W_CTA_SLOT` | 3 ⚠️ | CCV_P_W_CTA_SLOT (provisional) |
 | **total** | | **54** | ⚠️ 3 provisional |
 
+### `ccv_ooe_rau_status`
+
+Per-warp stall and progress reporting, feeding demotion policy -- and fault_taken, the fault path to RAU: OOE raises it at retirement with the warp_id, and RAU kills every warp of the context: with one resident context (the ASID field's contract), every valid warp context, resident and parked, with no lookup, and it stops every queued launch (DA's response IS-2, 2026-10-20: a fatal fault terminates the context, not the grid). The host's kill_grid on ccv_cru_rau_cfg stays grid-scoped: it is a request, not a fault. CRU records the fault in parallel (ccv_ooe_cru_fault) for the host, and is not on the path that stops execution. EXITED (AR's response TI-24 (2), OA's rev 149): a level, set once the warp's C_EXIT has retired and the warp holds no ROB entry, deferred-free or squashed-pending slot included, and no memop outstanding at MIU, the kill's quiesce; held until RAU frees the slot (alloc_op 0). RAU then frees the tier-1 slot, and on a CTA's last warp the CTA's scratchpad, barrier entries and CTA slot. A committed store still draining is never matched by rob_tag or warp_id again (MIU spec), so both may be reused. MEMOPS_OUT (OA 582, OI-302; DA rev 139, PF-55's occmo3 rule): the warp's memops sent to MIU and not yet completed, saturating at CCV_P_RAU_MO_THRESH, reported with the status that carries the MLC trigger; on that trigger RAU demotes the warp while unexited warps exceed CCV_TIER1_WARPS or while memops_out reaches CCV_P_RAU_MO_THRESH.
+
+ooe → rau · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
+| `fault_taken` | `1` | 1 | literal |
+| `stalled` | `1` | 1 | literal |
+| `mlc_miss_seen` | `1` | 1 | literal |
+| `retired_since_restore` | `CCV_W_RETIRED_CNT` | 8 | CCV_W_RETIRED_CNT (arch) |
+| `exited` | `1` | 1 | literal |
+| `memops_out` | `CCV_P_W_RAU_MO` | 2 ⚠️ | CCV_P_W_RAU_MO (provisional) |
+| **total** | | **19** | ⚠️ 2 provisional |
+
 ### `ccv_ooe_rcu_map`
 
 Where a migrating warp's architectural registers live: its RAT, 16 physical GPR names and 4 physical predicate names. Physical locations exist only in OOE's RAT, so this replaces RAU's prf_base + arch addressing. direction 0: demote, RCU reads the named rows out to PCA; 1: restore, RCU writes PCA's rows into them. RCU pairs it with ccv_rau_rcu_mig by warp and direction (A-45), and ccv_ooe_rau_drained is sent only after it. Rate 1, separate from the issue channel, whose nine resource slots bind the machine's width. A message is one whole map, atomic and ordered by construction on a single slot, so no slot attributes are declared (the schema refuses them on a rate-1 channel). A demotion map may name the zero registers (A-64): RCU then reads zeros out to PCA. A restore map never does: restore-allocate allocates every register it names. SECTIONED (OI-29, TI-9): a register is a row, a position and a width, so gpr_pos and gpr_width ride beside gpr_map. Rows are warp-private, so demotion and restore move whole rows (OA's response TI-9 (2)). One row per architectural register (AR's and OA's responses TI-25 (1)): Ra moves as mig_row a, R0 to R15 and then the predicate row, 17 rows whatever the map shares, with no merging of shared or zero rows; a register naming the zero register moves a row of zeros. A restore map gives each register a row of its own, and RCU writes row a into Ra's. OOE keeps each register's position and committed width per warp while it is parked (64 bits a warp) and restores them on the restore map. Sharing and zero elision are deferred (PF-40).
@@ -710,7 +808,7 @@ pca → fet · rate 1 · control
 
 ### `ccv_rau_miu_cta`
 
-Per-CTA scratchpad bounds and the launch block address, so MIU can check F-SHARED and service launch-block reads. The CTA's .shared region is SPM bytes spm_base to spm_limit, both included, so a region may end at SPM's last byte within CCV_W_SPM_ADDR. A .shared address is the CTA-relative offset, modulo 2^32 (CP-33). MIU raises F-SHARED, cause 7, on any active lane whose bytes do not all lie within offset 0 to spm_limit - spm_base. It ranks after F-ADDR, which no .shared access can raise, and before F-RO, which only .global can raise (section 12.5). SPM's byte address is spm_base plus the offset (TI's rev 230). F-RO (O-51, O-61; AR's responses TI-26, revs 124-126): const_base and const_limit are the module's .const range, flat addresses (O-54), half-open [const_base, const_limit); equal, the range is empty. They come from the grid's descriptor (Q-50), set by its module, so they are per CTA. MIU raises F-RO, cause 8, on any lane in active_mask of a store or atomic any byte of which lies in that range or in the launch window, window 2 (address bits [47:16] equal to 2; the whole window is read-only, ISA section 5.2), compared on the effective address before MIU maps it. Loads are unaffected. F-RO is last among the execute causes (section 12.5). The instruction then has no effect on any lane: a store puts nothing committable in the store buffer, and an atomic sends no exclusive request. The completion's lane_mask is the faulting lanes, and its address the lowest such lane's. LOCAL_BASE (TI-47; AR's rev 253, MIU spec rev 44, RAU spec rev 33): the context's local_base, launch-block word 24, a window index, sent at dispatch from the launch descriptor. MIU forms from it, at the CTA's arrival, both O-69's spill-space base (local_base + CCV_LANE_CONTEXTS) and O-83's run base W = local_base + %privoff, so O-83's decision on a .global memop's rbase never waits for the launch block's line, and a local-form access no longer fills it.
+Per-CTA scratchpad bounds and the launch block address, so MIU can check F-SHARED and service launch-block reads. The CTA's .shared region is SPM bytes spm_base to spm_limit, both included, so a region may end at SPM's last byte within CCV_W_SPM_ADDR. A .shared address is the CTA-relative offset, modulo 2^32 (CP-33). MIU raises F-SHARED, cause 7, on any active lane whose bytes do not all lie within offset 0 to spm_limit - spm_base. It ranks after F-ADDR, which no .shared access can raise, and before F-RO, which only .global can raise (section 12.5). SPM's byte address is spm_base plus the offset (TI's rev 230). F-RO (O-51, O-61; AR's responses TI-26, revs 124-126): const_base and const_limit are the module's .const range, flat addresses (O-54), half-open [const_base, const_limit); equal, the range is empty. They come from the grid's descriptor (Q-50), set by its module, so they are per CTA. MIU raises F-RO, cause 8, on any lane in active_mask of a store or atomic any byte of which lies in that range or in the launch window, window 2 (address bits [47:16] equal to 2; the whole window is read-only, ISA section 5.2), compared on the effective address before MIU maps it. Loads are unaffected. F-RO is last among the execute causes (section 12.5). The instruction then has no effect on any lane: a store puts nothing committable in the store buffer, and an atomic sends no exclusive request. The completion's lane_mask is the faulting lanes, and its address the lowest such lane's. LOCAL_BASE (TI-47; AR's rev 253, MIU spec rev 44, RAU spec rev 33): the context's local_base, launch-block word 24, a window index, sent at dispatch from the launch descriptor. MIU forms from it, at the CTA's arrival, both O-69's spill-space base (local_base + CCV_LANE_CONTEXTS) and O-83's run base W = local_base + %privoff, so O-83's decision on a .global memop's rbase never waits for the launch block's line, and a local-form access no longer fills it. MA-55 (b)(c), MA-59 (d): spm_limit < spm_base is an empty region, on which every SPM access faults F-SHARED; and a CTA slot's miu_cta lands at least one cycle before that CTA's first ccv_rau_fet_launch, which the RAU stub asserts.
 
 rau → miu · rate 1 · control
 
@@ -775,6 +873,17 @@ ooe → cru · rate 1 · control
 | `cta_slot` | `CCV_P_W_CTA_SLOT` | 3 ⚠️ | CCV_P_W_CTA_SLOT (provisional) |
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | **total** | | **172** | ⚠️ 3 provisional |
+
+### `ccv_miu_rau_drain`
+
+A LEVEL, not a message stream (WA-16 (2), AR 475, MA-56): bit s set means no write of CTA slot s remains unanswered (MA-59). A slot's count is keyed only by each memop's own cta_slot, from its arrival at MIU, not from commit, and counts every write-bearing memop: global, .shared and st.pred stores, and .global and .shared atomics until A3's write is answered; loads and fences are not counted. A count falls when the write is answered, by DCU's answer (acceptance) or by SPM's once the write is in the bank, or when a kill frees the memop, or when the store or atomic faults (MA re MI-100, MIU tab rev 296); the bit may rise between an atomic's passes. No write of slot s is issued after its bit is set, which MIU asserts; once a CTA's last warp has exited, the bit only rises. RAU's done and killed wait for the bit of every slot the grid held; the bit is the count equal to zero, from a flop at MIU's output, driven every cycle. RAU reads a slot's bit only after its CTA's last exit and before its spm_zero and its grid's done. CCV_LAT_DRAIN_SLACK holds the bit current at that exit: a store's arrival at MIU is ahead of its completion, so the bit's flop and crossing to RAU must be no longer than the completion's crossing back to OOE plus the exit's to RAU.
+
+miu → rau · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `drained_slots` | `CCV_P_MAX_CTA` | 8 ⚠️ | CCV_P_MAX_CTA (provisional) |
+| **total** | | **8** | ⚠️ 8 provisional |
 
 ### `ccv_dcu_miu_fill_ntc`
 
@@ -937,7 +1046,7 @@ Lead fields (driven with valid, a cycle ahead of the rest): `section_en`, `sec_p
 
 ### `ccv_ooe_miu_memop`
 
-The memory operation itself: space, ordering, element width, CTA slot for bounds checking, and the displacement and scale enable the AGU needs (the shift is derived from chwidth). issue_mask is the issue group's lanes before the guard; the lanes that may access memory or fault are rcu_miu_addr.active_mask, which only RCU can compute. phys_dst and phys_pred are the write-back destinations (phys_pred is the uop's pred_dst, renamed), which MIU echoes on ccv_miu_rcu_data so RCU holds no table of outstanding loads. BULK DISCARD (A-41): mem_op 0xF discards every store of warp_id whose ROB index lies in the circular range (branch, tail]: rob_tag names the mispredicted branch and discard_tail, an overlay on disp, the warp's ROB tail, the youngest allocated entry inclusive. Every other field is reserved and zero. It is a command, not a memop: it gets no completion (A-53), the stores it discards still complete individually, and it is never sent in the same cycle as a memop of the same warp. mem_op, space and ordering arrive from DEC on ccv_dec_ooe_uop and pass through OOE unexamined (A-68); 0xF alone is OOE's own. mem_op 4 and 5 are a predicate transfer's uop (TI-36): MIU forms one address from lane 0, a load returns its word as pred_result, and a store completes at execute and drains after commit as a read-merge-write of its word, new = (old & ~m) | (d & m), m the address message's active_mask (MIU spec rev 25). SECTIONED (OI-33): pipes is the memop's footprint over MIU's pipes P0-P3, four at 32 bits, two at 16 and one at 8, at its data position; phys_dst is a row and dst_pos its position, echoed for the slice write-back. LOADS IN THE BULK DISCARD (AR's and OA's responses TI-21): the discard covers the warp's uncommitted loads in its range as well as its stores, each completed with status replay (ccv_miu_ooe_cmpl). A demotion's squash sends one for warp_id, whatever it holds, and drained waits only for the discarded loads' replay completions. A demotion's range is the whole ROB, branch == tail, which no other discard sends, since a mispredict's range is never empty. ATOMICS (OA's response re:TI rev 365, OI-127): a bulk discard exempts mem_op 2 (atomic-read) and 3 (atomic-write). A1 issues only at the ROB head (V-17), so a mispredict's range never covers an issued A1 or its A3, and a killed atomic finishes the pass in flight; MIU never replays them either, a lane whose line is not to be had going to a later pass. A discard of an empty ROB names no instruction and carries id class none; every memop carries instr, which MIU checks. LAUNCH-SLOT FORM (TI-31, AR's response; ISA O-45): slot_form set, the address is (window << 16) + (index << scale) + disp, where the window is the 32-bit word at launch_block_addr + 32 + 8 x arg_slot (ccv_rau_miu_cta). MIU keeps each CTA slot's sixteen windows in a table, filled a line at a time on first use: a memop whose window is not yet valid is an L1 miss, and completes as one. The table's valid bits clear on the slot's ccv_rau_miu_cta and on a kill; the windows are invariant within a launch (section 5.2, F-RO). F-RO, F-ADDR and F-ALIGN apply to the formed address as to any other. arg_slot is 4 bits, sixteen slots (OffArgs + 8k, k < 16). INTERLEAVED LOCAL FORM (IS-19, adopted by DA 2026-10-23; ISA v1.9 O-69): local_form set, disp is the unsigned byte offset b, and lane l's address is ((local_base + CCV_LANE_CONTEXTS) << 16) + (ctx << 22) + 128 x (b / 4) + 4l + b mod 4. local_base is the launch block's word at byte 24, which MIU's per-CTA table holds from the first line it already fills for the launch-slot form, on the same valid bit; ctx is the warp's hardware context, (CCV_P_CORE_ID << CCV_W_WARP_ID) | warp_id, which MIU forms itself, so no field carries it (OA's proposal IS-19). Word w of every lane's frame is one 128-byte line. A predicate transfer in this form (mem_op 4 or 5) is warp-scoped: its one address is the formula's with l = 0. base_per_lane is don't-care. F-ADDR, F-ALIGN and F-RO apply to the formed address. SIZED (O-80, DA tab rev 90; MIU spec rev 38): xfer_size and xfer_signed pass through from ccv_dec_ooe_uop. A nonzero xfer_size is the transfer, one byte (1) or two (2), and 0 leaves it at chwidth, rdata's width, as before. scale_en scales the index by the transfer size, and alignment (O-58) is the transfer's. A sized load's bytes are zero-extended, or sign-extended under xfer_signed, to chwidth before they leave on ccv_miu_rcu_data, which RCU writes at its dst_width as ever. A sized store moves rdata's low bytes. DONE_ROW (OI-85, OA's rev 282): the ROB entry's row this memop completes, 2 bits (0 the memop or an atomic's A1, 3 its A3), which MIU echoes on the completion. Credits (MA-5, AR rev 345; schema credits_param, CCV_MEMOP_CREDITS a slot): each credit is one entry of MIU's shared memop queue, returned on the memop's arrival slot when that entry frees, at its last completion; a bulk discard holds no entry, and its credit returns as MIU takes it. One exception (MA-40, OA 521, AR 436): an atomic-write lands in its A1's entry and spends no credit. A1's entry and credit are kept from A1's arrival until its A3 completes (A1's own completion frees neither), and exactly one credit then returns, on A1's slot; a kill or bulk discard between A1 and A3 frees the entry and returns A1's credit exactly once, as MIU releases it, and no A3 for it follows. Every other memop, each pass's A1 included, spends one. OOE sends a memop on the lowest credited slot of its footprint (OA rev 414).
+The memory operation itself: space, ordering, element width, CTA slot for bounds checking, and the displacement and scale enable the AGU needs (the shift is derived from chwidth). issue_mask is the issue group's lanes before the guard; the lanes that may access memory or fault are rcu_miu_addr.active_mask, which only RCU can compute. phys_dst and phys_pred are the write-back destinations (phys_pred is the uop's pred_dst, renamed), which MIU echoes on ccv_miu_rcu_data so RCU holds no table of outstanding loads. BULK DISCARD (A-41): mem_op 0xF discards every store of warp_id whose ROB index lies in the circular range (branch, tail]: rob_tag names the mispredicted branch and discard_tail, an overlay on disp, the warp's ROB tail, the youngest allocated entry inclusive. Every other field is reserved and zero. It is a command, not a memop: it gets no completion (A-53), the stores it discards still complete individually, and it is never sent in the same cycle as a memop of the same warp. mem_op, space and ordering arrive from DEC on ccv_dec_ooe_uop and pass through OOE unexamined (A-68); 0xF alone is OOE's own. mem_op 4 and 5 are a predicate transfer's uop (TI-36): MIU forms one address from lane 0, a load returns its word as pred_result, and a store completes at execute and drains after commit as a read-merge-write of its word, new = (old & ~m) | (d & m), m the address message's active_mask (MIU spec rev 25). SECTIONED (OI-33): pipes is the memop's footprint over MIU's pipes P0-P3, four at 32 bits, two at 16 and one at 8, at its data position; phys_dst is a row and dst_pos its position, echoed for the slice write-back. LOADS IN THE BULK DISCARD (AR's and OA's responses TI-21): the discard covers the warp's uncommitted loads in its range as well as its stores, each completed with status replay (ccv_miu_ooe_cmpl). A demotion's squash sends one for warp_id, whatever it holds, and drained waits only for the discarded loads' replay completions. A demotion's range is the whole ROB, branch == tail, which no other discard sends, since a mispredict's range is never empty. ATOMICS (OA's response re:TI rev 365, OI-127): a bulk discard exempts mem_op 2 (atomic-read) and 3 (atomic-write). A1 issues only at the ROB head (V-17), so a mispredict's range never covers an issued A1 or its A3, and a killed atomic finishes the pass in flight; MIU never replays them either, a lane whose line is not to be had going to a later pass. A discard of an empty ROB names no instruction and carries id class none; every memop carries instr, which MIU checks. LAUNCH-SLOT FORM (TI-31, AR's response; ISA O-45): slot_form set, the address is (window << 16) + (index << scale) + disp, where the window is the 32-bit word at launch_block_addr + 32 + 8 x arg_slot (ccv_rau_miu_cta). MIU keeps each CTA slot's sixteen windows in a table, filled a line at a time on first use: a memop whose window is not yet valid is an L1 miss, and completes as one. The table's valid bits clear on the slot's ccv_rau_miu_cta and on a kill; the windows are invariant within a launch (section 5.2, F-RO). F-RO, F-ADDR and F-ALIGN apply to the formed address as to any other. arg_slot is 4 bits, sixteen slots (OffArgs + 8k, k < 16). INTERLEAVED LOCAL FORM (IS-19, adopted by DA 2026-10-23; ISA v1.9 O-69): local_form set, disp is the unsigned byte offset b, and lane l's address is ((local_base + CCV_LANE_CONTEXTS) << 16) + (ctx << 22) + 128 x (b / 4) + 4l + b mod 4. local_base is the launch block's word at byte 24, which MIU's per-CTA table holds from the first line it already fills for the launch-slot form, on the same valid bit; ctx is the warp's hardware context, (CCV_P_CORE_ID << CCV_W_WARP_ID) | warp_id, which MIU forms itself, so no field carries it (OA's proposal IS-19). Word w of every lane's frame is one 128-byte line. A predicate transfer in this form (mem_op 4 or 5) is warp-scoped: its one address is the formula's with l = 0. base_per_lane is don't-care. F-ADDR, F-ALIGN and F-RO apply to the formed address. SIZED (O-80, DA tab rev 90; MIU spec rev 38): xfer_size and xfer_signed pass through from ccv_dec_ooe_uop. A nonzero xfer_size is the transfer, one byte (1) or two (2), and 0 leaves it at chwidth, rdata's width, as before. scale_en scales the index by the transfer size, and alignment (O-58) is the transfer's. A sized load's bytes are zero-extended, or sign-extended under xfer_signed, to chwidth before they leave on ccv_miu_rcu_data, which RCU writes at its dst_width as ever. A sized store moves rdata's low bytes. DONE_ROW (OI-85, OA's rev 282): the ROB entry's row this memop completes, 2 bits (0 the memop or an atomic's A1, 3 its A3), which MIU echoes on the completion. Credits (MA-5, AR rev 345; schema credits_param, CCV_MEMOP_CREDITS a slot): each credit is one entry of MIU's shared memop queue, returned on the memop's arrival slot when that entry frees (DA rev 137, PF-55 option B; MA-50, TI-652; amended by MA-54, MA rev 313, MI-84): a missed load frees it once every one of its lines has been sent to DCU and its last pass is past A2 (launch + 2), each line still unanswered held in MIU's return records (CCV_MIU_MEMOPS_INFLIGHT) and miu_ids. A load holding a record (one off the hit path) frees it at its last pass's launch + 2; a one-line miss that takes no record frees it the cycle after its L1-contract cycle (I + 13 at CCV_LAT_L1_CMPL 16, I its arrival), launch + 2 long past; a hit or a store, with nothing left outstanding, frees it at its last completion; a bulk discard holds no entry, and its credit returns as MIU takes it. One exception (MA-40, OA 521, AR 436): an atomic-write lands in its A1's entry and spends no credit. A1's entry and credit are kept from A1's arrival until its A3 completes (A1's own completion frees neither), and exactly one credit then returns, on A1's slot; a kill or bulk discard between A1 and A3 frees the entry and returns A1's credit exactly once, as MIU releases it, and no A3 for it follows. Every other memop, each pass's A1 included, spends one. OOE sends a memop on the lowest credited slot of its footprint (OA rev 414).
 
 ooe → miu · rate 4 · memory
 
@@ -1077,18 +1186,32 @@ exb → EXTERNAL · rate 1 · memory
 
 ### `ccv_cru_rau_cfg`
 
-Host-programmed policy (demotion threshold, progress threshold, launch enable) and the host's kill request with a grid selector. Every kill source -- a fault from OOE, a request from the host, CRU's machine check (AR 370) -- lands at RAU, the single issuer. kill_grid all ones selects every grid: CRU sends that on a machine check (ccv_dcu_cru_err's ue).
+Host-programmed policy (demotion threshold, progress threshold, launch enable) and the host's kill request with a grid selector. Every kill source -- a fault from OOE, a request from the host, CRU's machine check (AR 370) -- lands at RAU, the single issuer. kill_grid all ones selects every grid: CRU sends that on a machine check (ccv_dcu_cru_err's ue). Otherwise kill_grid is a grid's host tag (CCV_L_W_GRID_SEL; WA-1), matched against RAU's grid entries; a tag that matches none kills nothing, so a host tag is never all ones. ASID (WA-18 (2), AR 475): the core's current ASID (CCV_W_ASID), which RAU compares with each descriptor's at intake (grid_cause 4). CRU sets it in the same CSR write as the page-table base, a write that waits until every grid entry is free, so it changes only while no grid is live or staged and RAU holds nothing for it; its reset is the CSR's cold reset. CONTRACT (WA-27 (2), WA-20 (3)(12), AR 479 (3)): every cfg is a full image of CRU's CSRs, which RAU latches whole; kill_req is a one-message pulse, and kill_grid means nothing without it. CRU sends one full cfg after every reset hold, before its first grid beat; until then RAU holds launch_enable 0, asid 0 and the thresholds at their reset params. RAU never withholds cfg's credit. A cfg landing in the same cycle as a grid beat applies before the beat. progress_threshold is the residency guard P (CCV_PROGRESS_THRESHOLD), 0 turning it off; demotion_threshold 0 turns the time fallback off. CCV_LAT_CFG_GRID_SKEW holds cfg's crossing equal to the grid's, so no kill overtakes a grid sent before it and no grid a cfg.
 
 cru → rau · rate 1 · control
 
 | Field | Width expression | Bits | Source |
 |---|---|---|---|
-| `demotion_threshold` | `CCV_W_CSR` | 32 | CCV_W_CSR (arch) |
-| `progress_threshold` | `CCV_W_CSR` | 32 | CCV_W_CSR (arch) |
+| `demotion_threshold` | `CCV_W_DEMOTION_THRESHOLD` | 16 ⚠️ | CCV_W_DEMOTION_THRESHOLD (provisional) |
+| `progress_threshold` | `CCV_W_RETIRED_CNT` | 8 | CCV_W_RETIRED_CNT (arch) |
 | `launch_enable` | `1` | 1 | literal |
 | `kill_req` | `1` | 1 | literal |
 | `kill_grid` | `CCV_L_W_GRID_SEL` | 8 ⛔ | CCV_L_W_GRID_SEL (preliminary, churn med) |
-| **total** | | **74** | ⛔ 8 preliminary |
+| `asid` | `CCV_W_ASID` | 8 | CCV_W_ASID (arch) |
+| **total** | | **42** | ⛔ 8 preliminary, ⚠️ 16 provisional |
+
+### `ccv_rau_cru_grid_evt`
+
+A grid's events, by its host tag (WA-7 (2), AR 468). grid_evt 0, accepted: the staged descriptor holds a table entry, and CRU may send the next; 1, done: the grid's last CTA exited, its entry free, which the host polls for completion; 2, launch error: a CTA of the grid can never fit, and RAU dropped the grid at intake, before accepted, so the error is the grid's only event and it never holds an entry (WA-9 (1), AR 469), an event of the machine-error system at CRU (AR 370). grid_cause names the error (0, T zero or over 1,024; 1, scratchpad over CCV_SPM_BYTES; 2, barriers over 16 per CTA; 3, its host tag is already live, RAU checking tags, never CRU, AR 469 (8); 4, its asid is not the core's current one, ccv_cru_rau_cfg's asid, WA-18 (1), AR 475; an error takes no entry, whatever its cause); 3, killed (WA-9 (3), AR 469, WA-17 (4)): the grid's entry is free after a kill, grid_cause 0 for the host's kill (kill_grid naming its tag, the staged grid's included), 1 for a fault kill, which sends one killed per live entry and one for a staged grid, and 2 for a kill RAU's watchdog escalated to a machine check (AR 469 (18)), on which CRU latches MACHINE_CHECK as on ccv_dcu_cru_err's ue and writes F-MACHINE into every live context's record. grid_cause is zero for accepted and done. CRU's free-entry count falls when it sends beat 0 and rises on done, killed or error; accepted moves nothing (WA-27 (3)). A grid of zero CTAs is legal: accepted, then done, never an error (AR 476).
+
+rau → cru · rate 1 · control
+
+| Field | Width expression | Bits | Source |
+|---|---|---|---|
+| `grid_evt` | `2` | 2 | literal |
+| `grid_tag` | `CCV_L_W_GRID_SEL` | 8 ⛔ | CCV_L_W_GRID_SEL (preliminary, churn med) |
+| `grid_cause` | `3` | 3 | literal |
+| **total** | | **13** | ⛔ 8 preliminary |
 
 ### `ccv_ext_exb_in`
 

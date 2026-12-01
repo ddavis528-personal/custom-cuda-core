@@ -405,7 +405,7 @@ def selftest(d):
              ("CCV_P_PHYS_REGS", "value", 256, "CCV_P_REN_FLOOR"),
              ("CCV_P_REN_SLACK", "value", 0, "CCV_P_REN_CEIL"),
              ("CCV_P_PRED_REN_SLACK", "value", 30, "CCV_P_PRED_REN_CEIL"),
-             ("CCV_P_ROB_DEPTH", "value", 64, "CCV_P_W_ROB_IDX"),
+             ("CCV_P_ROB_DEPTH", "value", 128, "CCV_P_W_ROB_IDX"),
              ("CCV_P_BR_CKPTS", "value", 8, "CCV_P_W_CKPT_ID"),
              ("CCV_P_W_CKPT_ID", "status", "arch", "CCV_P_W_CKPT_ID"),
              ("link_n('rcu_lane_ops')", "links", 2, "CCV_LAT_LANE"),
@@ -413,12 +413,18 @@ def selftest(d):
              ("link_n('rcu_miu_addr')", "links", 1, "CCV_LAT_L1_WAKE"),
              ("link_n('ooe_miu_memop')", "links", 9, "CCV_LAT_L1_WAKE"),
              ("link_n('miu_ooe_cmpl')", "links", 1, "CCV_LAT_L1_CMPL"),
+             ("link_n('ooe_syu_bar')", "links", 3, "CCV_LAT_SYU_SLOT_SLACK"),
+             ("link_n('miu_rau_drain')", "links", 2, "CCV_LAT_DRAIN_SLACK"),
+             ("CCV_MIU_MEMOPS_INFLIGHT", "value", 10, "CCV_MIU_REC_QUARTER"),
+             ("link_n('cru_rau_cfg')", "links", 1, "CCV_LAT_CFG_GRID_SKEW"),
+             ("link_n('rau_fet_mig')", "links", 4, "CCV_LAT_FET_MIG_SLACK"),
+             ("link_n('pca_rcu_mig')", "links", 1, "CCV_LAT_PCA_ROW_STAGES"),
              # OI-13: a slower data path makes a miss's dependant wait.
              ("link_n('miu_rcu_data')", "links", 3, "CCV_LAT_L1_MISS_WAKE"),
              # AR 395 (2), OA-458: a credit crossing two stages faster than
              # the redirect's needs OOE's delay to cover it.
              ("link_n('ooe_fet_redirect')", "links", 2, "CCV_LAT_DECQ_CREDIT_DELAY"),
-             ("CCV_P_RS_WARP_CAP", "value", 46, "CCV_P_RS_WARP_CAP"),
+             ("CCV_P_RS_WARP_CAP", "value", 63, "CCV_P_RS_WARP_CAP"),
              # One past the queue's depth, whatever it is (OI-111).
              ("CCV_P_DECQ_WARP_MAX", "value",
               next(p["value"] for p in d["params"] if p["name"] == "CCV_P_DECQ") + 1,
