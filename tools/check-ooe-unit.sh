@@ -23,7 +23,7 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
          bypass-faster-than-contract complete-before-rs-free narrow-footprint no-alloc-lead late-event \
          no-bar-fault fa-youngest no-width-fault no-format-fault \
          atom-off-head atom-early-wake atom-demote-mid rewind-order drain-early \
-         no-refuse park-layout-lost final-exit-early cta-slot-zero pred-copy-lost none-row-zero local-base width-from-dec fallback-claims-mlc no-ceil-term \
+         no-refuse park-layout-lost final-exit-early cta-slot-zero discard-head pred-copy-lost none-row-zero local-base width-from-dec fallback-claims-mlc no-ceil-term \
          a1-base-only cas-split bar-no-hold beat-unheld sibling-uncommitted \
          no-sized-fault no-converged-fault pair-split partial-taken no-first-need in-group-follows pair-rounds \
          row-no-hold retire-unresolved no-ret-hold no-idle-r split-r-class pq-no-dep keep-released-uops no-call-link cas-no-pd no-cogrant reconv-issues \
@@ -41,7 +41,7 @@ for c in free-new shallow-cancel early-wake cmpl-wake-delay-ignored \
   fi
 done
 n=$(grep -c "^  control " "$log")
-if [ "$n" != 89 ]; then
-  say "control count" "$n, want 89 (add a new one to this list)"; fail=1
+if [ "$n" != 90 ]; then
+  say "control count" "$n, want 90 (add a new one to this list)"; fail=1
 fi
 exit $fail
