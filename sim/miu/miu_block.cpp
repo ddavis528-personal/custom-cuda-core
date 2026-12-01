@@ -313,6 +313,16 @@ private:
     const char *e = std::getenv("CCV_LAT_MEMOP_KILL_FLIGHT");
     return e ? std::strtoull(e, nullptr, 0) : 8ull;
   }()};
+  /// kill_ack's crossing to RAU: the kill fabric's one flop, no repeater
+  /// (TI-700, TI-698 I1).
+  static constexpr uint64_t kKillAckLat = 1;
+  /// CCV_LAT_READY_ACK_GAP (MA rev 374): max(0, lat(ccv_miu_rau_ready) -
+  /// lat(kill_ack to RAU)), 1 today; from the environment until TI derives
+  /// it (TI-700).
+  uint64_t readyAckGap() const {
+    if (const char *e = std::getenv("CCV_LAT_READY_ACK_GAP")) return std::strtoull(e, nullptr, 0);
+    return miu::readyAckGap(crossing(ch().miu_ready), kKillAckLat);
+  }
   /// MIU is quiet for a kill once it holds nothing for the killed warps
   /// (MA-59 (a); WA-24 (15): a partial kill's survivors may keep it busy):
   /// no memop of theirs unstarted or in flight, no atomic, no uncommitted
@@ -363,7 +373,14 @@ private:
     // ack-before-flight: as before MA-61, the ack at quiet alone and no
     // arrival voided, so a memop sent before OOE saw the kill lands after
     // the ack and MA-55's check must fire.
-    if (!kflight_.mayAck(now_) && !ctl("ack-before-flight")) return false;
+    // MA rev 374 (re TI-700): and no sooner than CCV_LAT_READY_ACK_GAP after
+    // the landing, so no ready for a killed warp lands at RAU after the ack.
+    // ready-after-ack: a ready for a killed warp sent at the kill, and the
+    // ack with no floor. At the flight alone it cannot fail today (the
+    // flight, 8, is past the gap, 1); the unit test's negative covers a
+    // flight under the gap (miu_test.cpp readyGap).
+    const bool flown = ctl("ready-after-ack") || kflight_.mayAck(now_);
+    if (!flown && !ctl("ack-before-flight")) return false;
     if (!kq_hold_done_ && ctl("kill-hold-ack")) {
       if (d <= kKillQuiesce) return false;
       kq_hold_done_ = true;
@@ -373,6 +390,13 @@ private:
     if (d > kKillQuiesce)
       k_.fail("miu: kill_ack %llu cycles after kill_valid, past CCV_MIU_KILL_QUIESCE %llu (MA-59)",
               (unsigned long long)d, (unsigned long long)kKillQuiesce);
+    // MA rev 374: no ready MIU sent for a killed warp lands at RAU after
+    // this ack (RAU asserts the same at its end).
+    for (unsigned w = 0; w != 32; ++w)
+      if ((kmask_ >> w & 1u) && ready_at_.count(w) &&
+          miu::readyAfterAck(ready_at_.at(w), crossing(ch().miu_ready), now_, kKillAckLat))
+        k_.fail("miu: warp %u's ready (sent cycle %llu) lands at RAU after the kill's ack (cycle %llu; MA rev 374)",
+                w, (unsigned long long)ready_at_.at(w), (unsigned long long)now_);
     kq_start_ = UINT64_MAX;
     kflight_.ack();
     kmask_ = 0;
@@ -516,6 +540,7 @@ private:
   void onKill(uint32_t mask, unsigned) override {
     if (kq_start_ == UINT64_MAX) kq_start_ = now_ - 1;   // kill_valid leads the mask
     kflight_.kill(now_ - 1);
+    kflight_.gap(readyAckGap());
     for (auto &t : win_) t.second.clear();
     // OA 436 (TI-485 (5)(a), MA rev 104): MIU completes every memop of a
     // killed warp. A killed warp's atomic keeps its pass and its hold until
@@ -546,6 +571,10 @@ private:
       ready_pend_ &= ~(uint64_t(1) << w);
     }
     kmask_ |= mask;
+    // ready-after-ack: a ready for the lowest killed warp goes at the kill.
+    if (ctl("ready-after-ack") && !ready_after_ack_done_)
+      for (unsigned w = 0; w != 32; ++w)
+        if (mask >> w & 1u) { ready_pend_ |= uint64_t(1) << w; ready_after_ack_done_ = true; break; }
     if (!ctl("kill-keeps-memops")) killFree(mask);
     // A killed warp's read still owed by DCU is taken as answered now, with
     // no data, and DCU's answer, if one comes, is dropped (kill_drop_):
@@ -729,6 +758,9 @@ private:
   /// demotion waits for its orphans; ready_pend_ a ready not yet sent, one
   /// a warp at most, sent round robin from ready_rr_ on the credited channel.
   uint64_t demo_wait_ = 0, ready_pend_ = 0;
+  /// MA rev 374: each warp's last ready's send cycle, checked at a kill's ack.
+  std::map<unsigned, uint64_t> ready_at_;
+  bool ready_after_ack_done_ = false;
   unsigned ready_rr_ = 0;
   /// A kill's orphans (MA-55): their answers free the id and nothing else.
   std::set<unsigned> spm_kill_drop_;
@@ -1846,6 +1878,7 @@ private:
       Bits r = msgOf(c.miu_ready);
       put(r, c.miu_ready, "warp_id", w);
       send(c.miu_ready, 0, r, makeUid(IdClass::kNone, 0));
+      ready_at_[w] = now_;
       ready_pend_ &= ~(uint64_t(1) << w);
       ready_rr_ = (w + 1) & 63u;
       return;

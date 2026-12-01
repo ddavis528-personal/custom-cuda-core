@@ -336,10 +336,19 @@ inline bool sharedNegative(uint64_t sum) { return ((sum >> 31) & 1u) != 0; }
 /// by k + flight - 1, under the mask, and is voided. A cycle's ack decides
 /// on the state the cycle began with, so a memop landing in the ack's own
 /// cycle is past the ack.
+///
+/// MA rev 374 (re TI-700): the ack's floor from the landing is
+/// max(flight, CCV_LAT_READY_ACK_GAP), the gap being
+/// max(0, lat(ccv_miu_rau_ready) - lat(kill_ack to RAU)), so a ready MIU
+/// sent before the landing reaches RAU no later than the ack (gap()).
 class KillFlight {
 public:
-  explicit KillFlight(uint64_t flight) : flight_(flight) {}
+  explicit KillFlight(uint64_t flight, uint64_t gap = 0) : flight_(flight), gap_(gap) {}
   uint64_t flight() const { return flight_; }
+  void gap(uint64_t g) { gap_ = g; }
+  uint64_t gap() const { return gap_; }
+  /// The ack's floor from kill_valid: the flight and the ready gap.
+  uint64_t floor() const { return flight_ > gap_ ? flight_ : gap_; }
   /// kill_valid at MIU; a kill landing before the last one's ack keeps the
   /// oldest start.
   void kill(uint64_t valid_at) {
@@ -348,14 +357,28 @@ public:
   bool open() const { return start_ != kNone; }
   uint64_t since(uint64_t now) const { return now - start_; }
   /// The ack may leave in cycle now (and MIU holds nothing else).
-  bool mayAck(uint64_t now) const { return !open() || now - start_ >= flight_; }
+  bool mayAck(uint64_t now) const { return !open() || now - start_ >= floor(); }
+  /// ready-after-ack's: the flight alone, the ready gap ignored.
+  bool mayAckFlightOnly(uint64_t now) const { return !open() || now - start_ >= flight_; }
   void ack() { start_ = kNone; }
 
 private:
   static constexpr uint64_t kNone = ~uint64_t(0);
-  uint64_t flight_;
+  uint64_t flight_, gap_;
   uint64_t start_ = kNone;
 };
+
+/// MA rev 374: a ready sent in cycle s crosses in ready_lat and lands at
+/// RAU after a kill_ack sent in cycle a, crossing in ack_lat, iff
+/// s + ready_lat > a + ack_lat (the same cycle is not after).
+inline bool readyAfterAck(uint64_t ready_sent, uint64_t ready_lat, uint64_t ack_sent,
+                          uint64_t ack_lat) {
+  return ready_sent + ready_lat > ack_sent + ack_lat;
+}
+/// The gap itself: max(0, ready_lat - ack_lat).
+inline uint64_t readyAckGap(uint64_t ready_lat, uint64_t ack_lat) {
+  return ready_lat > ack_lat ? ready_lat - ack_lat : 0;
+}
 
 /// OA 596 and MA rev 366-372: an address of a memop the kill completed
 /// before its address (a late address) is known by its instruction's seq.

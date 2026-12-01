@@ -221,6 +221,30 @@ static void killFlight() {
   CHECK(!kf.open());
 }
 
+// MA rev 374 (re TI-700): the ack's floor is max(flight, ready gap). A
+// ready MIU sent in the landing's cycle reaches RAU no later than the ack;
+// with the flight alone (ready-after-ack) and a flight under the gap, it
+// lands after it.
+static void readyGap() {
+  const uint64_t ack_lat = 1, k = 100;
+  for (uint64_t ready_lat : {2u, 3u, 5u}) {
+    const uint64_t g = readyAckGap(ready_lat, ack_lat);
+    CHECK(g == ready_lat - ack_lat);
+    for (uint64_t flight : {0u, 1u, 8u}) {
+      KillFlight kf(flight, g);
+      CHECK(kf.floor() == std::max(flight, g));
+      kf.kill(k);
+      uint64_t a = k;
+      while (!kf.mayAck(a)) ++a;
+      CHECK(!readyAfterAck(k, ready_lat, a, ack_lat));
+      uint64_t b = k;
+      while (!kf.mayAckFlightOnly(b)) ++b;
+      CHECK(readyAfterAck(k, ready_lat, b, ack_lat) == (flight < g));   // negative
+    }
+  }
+  CHECK(readyAckGap(1, 1) == 0 && readyAckGap(0, 1) == 0);
+}
+
 // MA rev 372, OA 601: the directed case for the late address. A memop the
 // kill completed before its address; a new live memop on its tag before the
 // late address lands (what RAU's kill completion forbids), which the check
@@ -251,6 +275,7 @@ int main() {
   reqIds();
   killFlight();
   lateAddr();
+  readyGap();
   std::printf("miu unit: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
