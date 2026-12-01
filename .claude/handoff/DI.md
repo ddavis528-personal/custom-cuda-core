@@ -36,6 +36,13 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+00000. WA-24 answered (DI-95: agree 22,23,26; 24 lines invalid at rst_n; 25 a
+   full ue track is core-fatal). DI-96: merge-read ue injection WIP on branch
+   di-ue-merge / gate-scratch/DI-uemerge (CCV_DCU_UE_MERGE_INJECT); ue leads
+   the store ack by 3; later loads of the line read pre-store data, and
+   withholding them hangs the MC kill. Waits on MA (a)/(b), MI. WA's roster
+   entry missing here: WA session_01QPk2jwgezMjVsZNHdwoLwG, tab c7e32865-f040
+   (bookmark 43). DI tab last DI-96 (.172949, rev 133).
 0000. Merged TI fd0e65c3 (lead step 1, cg trims; ungated, DI-94 answered TI-680). PUSHED 8f3fe399 (SPLIT SCOPED PASS 25/28): the 11-30 sweep. Waiting
    on TI ((lead step 1 landed);
    sweep-merge -m fix TI-672; check-cg trims d61d617b; ccv_common_err
@@ -50,7 +57,7 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    (git log --raw, no merges) misses; told TI (DI-93). OI's ccr-57eff422
    still held (DI-81, 02ac5c15 not on it). DI-92 answered OI-291 (TI
    merged DI first in 8664d46a, settled). Bookmarks: MI 112, MA 317, AR
-   458, OA 565, TI 666, OI 492, DA 138, RA 177, RI 108; DI tab last DI-94 (.169542, rev 131).
+   458, OA 565, TI 666, OI 492, DA 138, RA 177, RI 108; DI tab last DI-96 (.172949, rev 133).
 00. GATING (split, cg half first): HEAD 054ead64 = cc072e9f (dcu_btag array
    cg, ungated) + sweep of 6 branches (all but OI's ccr-57eff422; OI's fix
    02ac5c15 and TI's ti-r75 d61d617b still only on gate-scratch). cg half:
