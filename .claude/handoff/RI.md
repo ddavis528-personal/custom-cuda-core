@@ -56,11 +56,19 @@ docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch
 - Zero-cycle receiving ends only if IPC justifies; lane_rcu_res stays flopped; RI-16 runs decide (RA 91).
 
 ## Register
-Bookmarks (11-30 sweep): Conventions 20, AR 458, OA 565, IS 201, TI 659, OI 491, CP 160, DA 139, RA 183, RI 112, MA 317, MI 111, DI 128.
+Bookmarks (11-30 sweep): Conventions 20, AR 458, OA 565, IS 201, TI 659, OI 491, CP 160, DA 139, RA 183, RI 113, MA 317, MI 111, DI 128.
 DA 114/115 bar for zero-cycle rx ends (S1 gain): <=0.2% stays flopped; 0.2-0.5% Daniel; >0.5%
 architect may approve only if the end meets module NGD without the flop; can't meet 12 NGD -> Daniel.
 
 ## Open work, most urgent first
+- (-38) ri-wa12 also holds 82ce3957, 35eeb4ab (RA 185 (2)/(3): rcu_kill kpd_cr02h -> rcu_mig; kcur = pending
+  kill's own mask (not whole kmask: stale-kmask warp may relaunch); late map/cmd dropped K+2..ack, credit via
+  kill-drop count; dmk holds ack AND next demotion launch until dm_cred == CD; model kcur_/dmk_/late drops;
+  controls nold, nokd (rtl), late-keep, dmk-off (model)) and ff615eec (qv_en late term gated by kld: cleared
+  CG-3 on queue valids). run-rtl 39 controls, check-kernel, lockstep (on 35eeb4ab) clean. RI-85 (rev 113)
+  answers WA-23 (13)-(20) + RA 185; notices sent to WA, RA, TI. Credit at T+5 (loop 8). After push: tell RA
+  (RA 185 (10) tabs/snapshots). Merge ri-ho (this handoff) into that push. Open for TI: (16) control
+  messages, (20) gated svh run.
 - (-37) ri-wa12 (worktree /home/user/ri-cf) = 0be9dcb2 + aff0a83f (mig_tb --control interleave, WA-12 (17),
   caught by mig_rs_warp) + 2a911eb2 (KQ_CR: kill quiet waits on mcr|ccr|mkc|ckc, RA 183 (10); model killQuiet
   waits on map_drops_/cmd_drops_; control build rcu_mig_nokq in run-rtl.sh). Benches, controls, check-kernel
