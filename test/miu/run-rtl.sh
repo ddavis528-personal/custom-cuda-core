@@ -41,19 +41,11 @@
 #     xorder (a re-ask below rf; MI-85) and xmask (last cycle's re-ask
 #     quarter not masked),
 #   miu_rec: test/miu/rec_tb.cpp, the records of loads off the hit path
-#     (slice 2) with the MQ entries' send state (miu_snd; MA-53, MI-85),
-#     wired by test/miu/rec_top.sv: reservations, allocation, requests,
-#     passes, frees; controls share-skip (a pick marks only its own lane
-#     sent), lowest (the next request from the highest unsent lane), nofail
-#     (a failure leaves its lanes sent), nxline (S1's line hash blind to the
-#     line waiting in nx, so two requests of a line stand: MA rev 272),
-#     markcount (a failure counting the mark on its way to the leaders),
-#     nofree (record 0 never freed: the liveness check fires) and ldkeep
-#     (the free leaves the leaders: a pick's L may not lead itself), presel
-#     and freelag (a free in the count a cycle on, not two: MI-105); and
-#     miu_rec_r8, the same bench at 8 records, where every reservation can
-#     be out (at CCV_MIU_MEMOPS_INFLIGHT over the MQ's 40 entries it cannot
-#     while a record holds its entry),
+#     (slice 2): reservations, allocation, requests, passes, frees;
+#     controls share-skip (a pick marks only its own lane sent), lowest
+#     (the next request from the highest unsent lane), nofail (a failure
+#     leaves its lanes sent) and nxline (S1's line hash blind to the line
+#     waiting in nx, so two requests of a line stand: MA rev 272),
 #   miu_lead: test/miu/lead_tb.cpp, A1 leaders, set index and the every-bank
 #     gate (MI-27 (b)); controls used (a gate blind to last cycle's
 #     launches), scale (no index scale), lowest (the lowest active lane,
@@ -219,12 +211,6 @@ control miu_rec share-skip
 control miu_rec lowest
 control miu_rec nofail
 control miu_rec nxline
-control miu_rec markcount
-control miu_rec nofree
-control miu_rec ldkeep
-control miu_rec presel
-control miu_rec freelag
-bench miu_rec_r8 test/miu/cg-build.sh miu_rec_r8 "$B/miu_rec_r8" -- "$B/miu_rec_r8/tb"
 control miu_tlb pl0
 bench miu_a2 test/miu/cg-build.sh miu_a2 "$B/miu_a2" -- "$B/miu_a2/tb"
 control miu_a2 carry

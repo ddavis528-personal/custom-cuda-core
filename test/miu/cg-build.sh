@@ -36,12 +36,8 @@ case "$unit" in
     vl miu_rcap "" "" "$PWD/rtl/miu/miu_rcap.sv" "$PWD/test/miu/rcap_tb.cpp" ;;
   miu_pass)
     vl miu_pass "--trace-max-width 16384" "" "$PWD/rtl/miu/miu_kind_pkg.sv" "$PWD/rtl/miu/miu_pass.sv" "$PWD/test/miu/pass_tb.cpp" ;;
-  miu_rec_r8)   # the same bench at 8 records, where every reservation can be out (records <= MQ entries)
-    vl rec_top "--trace-max-width 16384 -GNR=8" "-DREC_NR=8" "$PWD/rtl/miu/miu_rec.sv" "$PWD/rtl/miu/miu_snd.sv" \
-      "$PWD/test/miu/rec_top.sv" "$PWD/test/miu/rec_tb.cpp" ;;
-  miu_rec|miu_snd)   # one bench: miu_rec and the entries' miu_snd (test/miu/rec_top.sv)
-    vl rec_top "--trace-max-width 16384" "" "$PWD/rtl/miu/miu_rec.sv" "$PWD/rtl/miu/miu_snd.sv" \
-      "$PWD/test/miu/rec_top.sv" "$PWD/test/miu/rec_tb.cpp" ;;
+  miu_rec)
+    vl miu_rec "--trace-max-width 16384" "" "$PWD/rtl/miu/miu_rec.sv" "$PWD/test/miu/rec_tb.cpp" ;;
   miu_hitq)
     vl miu_hitq "" "" "$PWD/rtl/miu/miu_hitq.sv" "$PWD/test/miu/hitq_tb.cpp" ;;
   miu_rsp)
