@@ -49,10 +49,24 @@ MA 363, OA 595, AR 485, TI 691, DI 140, MI 129, IS 209, OI 506, CP 166, RA 187, 
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-107.
 
 ## Open work, most urgent first
-- Branches: mi-rec (gate-push running, scoped, on caa6a297) -> ccr-58815650-0ch1hh; worktree
-  /home/user/mi-next branch mi-next = mi-rec + a33cb007 (KillFlight, kill-ends-held-atomic,
-  kill_a3_void, atomkill) + 2db223e7 (miu_rec frees by quarters + flopped sum, control freelag)
-  + the 12-01 sweep merges (ffae9581). Next: full gate on mi-next, push.
+- Push in flight: worktree /home/user/mi-hold, branch mi-hold = mi-next with rtl/miu and test/miu
+  held back to the pushed version (6185c2cf). Full gate-push job
+  /root/ccv-logs/job-gate-push-20261201-150143-23754.log; gate-wait it (exit 3 rerun, 4 CCV_RESUME=1).
+  Carries the model kill work: a33cb007 (KillFlight, kill-ends-held-atomic, kill_a3_void, atomkill),
+  4e9f7466 (OA 596: addressless killed memop completes at the landing, late address dropped,
+  assertion, controls kill-waits-address, kill-drops-store-cmpl), 449d87fc+ea47fd72 (MA-62: kill
+  completions first, one a cycle, bound 25 local, kill_cmpl_peak, control kill-cmpl-late), and the
+  12-01 sweep merges. After PASS: write MI-107 (below + OI-306/OA 596/MA-62 answers), notify MA OA OI TI.
+- miu_rec split FAILS CG (scoped gate on caa6a297, mi-rec): 111 flops ungated vs 77 allowed
+  (scratchpad cg-rec-next.log: ar 12, tgb 12, al/dn/fr/frq/fv/mq 8 each, pv/qv/rge/tgv/bv/cnt/frs 4,
+  rrc 3, ps small 7). The inputs rq/mv can't enable (CG-5). Refactor on mi-next (which keeps the
+  split), then let it back in with its own gate. NGD passed in that gate.
+- OA 596 / MA-62 results (mi-ue): 144 FATAL_AT settings ok on ropediv/predkill/atomkill; noaddr path
+  in 4; kill_cmpl_peak 2 (bound 25); kill-cmpl-late caught (predkill 500, atomkill 500/620/1060);
+  kill-drops-store-cmpl caught on predkill 500 only; kill-waits-address uncaught while OOE keeps its
+  discard (expected to fail once OI drops it: ask OI to confirm). Not answered by the rows: the
+  completion's fields (model: replay; an A1 more 0), whether a held-for-retire store (completed at
+  translation) needs a second completion (model: no), the late address (model drops it).
 - MI-107 owed to MA, OA, TI: MA-61 rename, KillFlight unit control, kill-ends-held-atomic on
   atomkill (23/291 FATAL_AT 100..3000 step 10 hit; never on atom/cas/atomf, MI-106 corrected),
   kill_a3_void A3 lands after the ack (18 runs: MA/OA rule), miu_rec NGD/CG at 80 (r80.sh),
