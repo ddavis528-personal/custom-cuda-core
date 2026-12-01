@@ -81,7 +81,7 @@ public:
         {"rsrc_fwd", s.rsrc_fwd}, {"demote_rows", s.demote_rows}, {"restore_rows", s.restore_rows},
         {"mig_r_waits", s.mig_r_waits}, {"mig_credit_waits", s.mig_credit_waits},
         {"restore_holds", s.restore_holds}, {"max_demote_cycles", s.max_demote_cycles},
-        {"max_restore_cycles", s.max_restore_cycles}, {"rt_rows", s.rt_rows}, {"fifo_full", s.fifo_full}};
+        {"max_restore_cycles", s.max_restore_cycles}, {"rt_rows", s.rt_rows}, {"fifo_full", s.fifo_full}, {"late_drops", s.late_drops}};
     for (const auto &e : c) std::fprintf(f, "    \"%s\": %llu,\n", e.first, (unsigned long long)e.second);
     std::fprintf(f, "    \"dones_slot\": [");
     for (unsigned i = 0; i != R::kDoneSlots; ++i)
@@ -397,6 +397,7 @@ private:
       in.pca = r;
     }
     in.pca_can_send = can(c.rcu_pca, 0);
+    in.pca_home = allHome(c.rcu_pca, 0);
     for (unsigned s = 0; s != R::kDoneSlots; ++s) in.done_can[s] = can(c.rcu_ooe, s);
     for (unsigned j = 0; j != R::kPipes; ++j) in.addr_can[j] = can(c.rcu_miu, j);
     for (unsigned l = 0; l != R::kLanes; ++l) in.lane_can = in.lane_can && can(c.rcu_lane, 0, l);

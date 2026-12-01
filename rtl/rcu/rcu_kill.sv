@@ -81,6 +81,7 @@ module rcu_kill #(
   input  logic          mq_cr01h,     // rcu_mig: no demotion, live restore row or unpaired entry of a killed warp
   output logic          kack_cr02h,   // kill_ack
   output logic [WE-1:0] kaep_cr03h,   // kill_ack_epoch
+  output logic          kpd_cr02h,    // to rcu_mig: a kill from K+1 to its ack (RA 185 (2))
   // Inbound valids on the wire, each a cycle ahead of its payload.
   input  logic [NS-1:0] iv_cr00h,     // ooe_rcu_issue_s*_valid
   input  logic [NL-1:0] lv_cr00h,     // lane_rcu_res_c*_valid
@@ -117,6 +118,10 @@ module rcu_kill #(
   logic          kvd_cr02h;
   logic [WD-1:0] kd_cr02h;
   logic          kack_q_cr02h, kpend_cr02h;
+  // kpend's copy for rcu_mig (a register that drives an output is held on
+  // every path it starts to that output's budget: one for the port, one for
+  // ack-ready), the same enable and value.
+  (* keep *) logic kpend_o_cr02h;
   wire rdy_cr01h = kpend_cr02h & (kd_cr02h == '0) & mq_cr01h;
   wire kep_en_cr02h = kvd_cr02h;                    // the epoch at K+1
   wire kd_en_cr01h = kv_cr01h | (kd_cr02h != '0);   // load at K, count to 0
@@ -128,6 +133,7 @@ module rcu_kill #(
       kaep_q_cr03h <= '0;
       kvd_cr02h    <= 1'b0;
       kpend_cr02h  <= 1'b0;
+      kpend_o_cr02h <= 1'b0;
     end else begin
       if (kd_en_cr01h) kd_cr02h <= kv_cr01h ? WD'(KILL_DRAIN - 1) : kd_cr02h - WD'(1);
       kvd_cr02h <= kv_cr01h;
@@ -135,11 +141,13 @@ module rcu_kill #(
       if (ka_en_cr01h) begin
         kack_q_cr02h <= ~kv_cr01h;
         kpend_cr02h  <= kv_cr01h;
+        kpend_o_cr02h <= kv_cr01h;
       end
     end
   end
   assign kack_cr02h = kack_q_cr02h;
   assign kaep_cr03h = kaep_q_cr03h;
+  assign kpd_cr02h  = kpend_o_cr02h;
 
   // ---- Credits ---------------------------------------------------------
   // The common credit return (TI-537, TI-595 v3): every end here is a

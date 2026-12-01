@@ -67,6 +67,8 @@
 module rcu_mig #(
   parameter int CD = ccv_params_pkg::CCV_CREDIT_DEPTH,    // rcu_pca_mig's credits (a unit or bench may set it)
   parameter bit KQ_CR = 1'b1,   // quiet waits on the pairing credits (RA 183 (10)); 0 only in mig_tb's control build
+  parameter bit LATE_DROP = 1'b1,   // RA 185 (2): drop a killed warp's late map or command; 0 only in mig_tb's control build
+  parameter bit KQ_DM = 1'b1,   // RA 185 (3): a killed demotion's credits hold the ack; 0 only in mig_tb's control build
   localparam int Q = ccv_params_pkg::CCV_TIER1_WARPS,     // pairing entries, 4
   localparam int F = ccv_params_pkg::CCV_CREDIT_DEPTH,    // restore FIFO, 4
   localparam int NG = ccv_params_pkg::CCV_GPRS,           // GPR rows, 16
@@ -112,6 +114,7 @@ module rcu_mig #(
   // Kill: valid in K-1, the warp mask in K.
   input  logic               kv_cr01h,      // kill_v_q, ccv_rcu's kill detector flop (K)
   input  logic [NWP-1:0]     kmn_cr02h,     // kill_warp_mask of K, ccv_rcu's kill detector flop (K+1)
+  input  logic               kpd_cr02h,     // rcu_kill's kill pending: K+1 to the ack (RA 185 (2))
   output logic               quiet_cr02h,   // to rcu_kill: nothing of a killed warp held
   output logic               busy_cr02h,    // to rcu_kill's idle
   // The R slot: its lead valid, then the payload's decode.
@@ -228,10 +231,19 @@ module rcu_mig #(
   // warp and the mask, never the input), unless a kill of that warp acts in
   // P+1 or P+2 (it drops the map). A PCA row of the new migration lands at
   // least two cycles after its map (RI's ordering note; the bench holds it).
+  // From the kill event to its ack (rcu_kill's kpend, kpd), a map or
+  // command landing for a warp this kill named (kcur, its mask held from
+  // K+2) is a late one OOE or RAU sent before the kill reached it: it is
+  // dropped a cycle after it lands (P+1, as a kill's drop at K+1), its
+  // credit returned, and a map then clears nothing (RA 185 (2)). No
+  // legitimate one of those warps lands before the ack: RAU relaunches
+  // only after it. Not the whole mask: a warp an earlier kill left in it
+  // may relaunch meanwhile, and its first map must land and clear it.
   logic kact_cr02h;
   wire  kvq_cr01h = kv_cr01h;   // kill_v_q: ccv_rcu's kill detector (RA rev 127)
   logic [NWP-1:0] kmask_cr02h;
   logic [Q-1:0] mjl_cr02h, kmh_cr03h;   // entry i landed last cycle; its warp clears next
+  logic [Q-1:0] cjl_cr02h;              // command entry i landed last cycle
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       kact_cr02h <= 1'b0;
@@ -239,6 +251,25 @@ module rcu_mig #(
       kact_cr02h <= kvq_cr01h;
     end
   end
+  // kpd lands straight in a flop (kpdq: K+2 to a cycle past the ack),
+  // the late-drop window: in K+1 killed() covers this kill's warps, and
+  // nothing of a pending kill's warps lands the cycle after its ack (RAU
+  // relaunches only after it).
+  // kcur: the pending kill's own mask, loaded at each kill's K+1. A kill
+  // landing while one is pending (kpdq in its K+1) joins it, as rcu_kill
+  // sends one ack for both; otherwise it starts afresh. Read only under kpdq.
+  logic kpdq_cr03h;
+  logic [NWP-1:0] kcur_cr03h;
+  wire kcur_en_cr02h = kact_cr02h;
+  wire kpdq_en_cr02h = kact_cr02h | kpdq_cr03h;
+  always_ff @(posedge rcu_core_clk) begin
+    if (rst_r01h) kpdq_cr03h <= 1'b0;
+    else if (kpdq_en_cr02h) kpdq_cr03h <= kpd_cr02h;
+  end
+  always_ff @(posedge rcu_core_clk) begin
+    if (kcur_en_cr02h) kcur_cr03h <= kmn_cr02h | (kpdq_cr03h ? kcur_cr03h : '0);
+  end
+  wire kld_cr02h = LATE_DROP & kpdq_cr03h;
   // The killed-now test: a warp in this kill's mask, in K+1.
   function automatic logic killed(input logic [WW-1:0] w, input logic act, input logic [NWP-1:0] m);
     killed = act & m[w];
@@ -267,18 +298,21 @@ module rcu_mig #(
   always_comb begin
     kmclr_cr03h = '0;
     for (int i = 0; i < Q; i++) begin
-      kmhn_cr02h[i] = mjl_cr02h[i] & inmask(mq_w_cr02h[i], kmask_cr02h, kact_cr02h, kmn_cr02h) & ~killed(mq_w_cr02h[i], kact_cr02h, kmn_cr02h);
+      kmhn_cr02h[i] = mjl_cr02h[i] & inmask(mq_w_cr02h[i], kmask_cr02h, kact_cr02h, kmn_cr02h) & ~killed(mq_w_cr02h[i], kact_cr02h, kmn_cr02h) &
+                      ~(kld_cr02h & kcur_cr03h[mq_w_cr02h[i]]);
       if (kmh_cr03h[i] & ~killed(mq_w_cr02h[i], kact_cr02h, kmn_cr02h))
         kmclr_cr03h |= NWP'(1) << mq_w_cr02h[i];
     end
   end
-  wire kmp_en_cr01h = mrxv_cr01h | (|mjl_cr02h) | (|kmh_cr03h);
+  wire kmp_en_cr01h = mrxv_cr01h | crxv_cr01h | (|mjl_cr02h) | (|cjl_cr02h) | (|kmh_cr03h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       mjl_cr02h <= '0;
+      cjl_cr02h <= '0;
       kmh_cr03h <= '0;
     end else if (kmp_en_cr01h) begin
       mjl_cr02h <= mq_land_cr01h;
+      cjl_cr02h <= cq_land_cr01h;
       kmh_cr03h <= kmhn_cr02h;
     end
   end
@@ -336,7 +370,11 @@ module rcu_mig #(
   logic [Q-1:0] dk_mi_cr02h, dk_ci_cr02h, rk_mi_cr02h, rk_ci_cr02h;
 
   // Launch possible, from flops: the engine is free and the pick holds.
-  wire dlp_cr02h = |(dk_mi_cr02h & mq_v_cr02h) & ~dm_busy_cr02h;
+  // A demotion a kill stopped holds the next one until its credits are
+  // home (dmk, below): a launch would spend them and starve the kill's
+  // ack (RA 185 (3)).
+  logic dmk_cr03h;
+  wire dlp_cr02h = |(dk_mi_cr02h & mq_v_cr02h) & ~dm_busy_cr02h & ~(KQ_DM & dmk_cr03h);
   wire rlp_cr02h = |(rk_mi_cr02h & mq_v_cr02h) & ~rs_busy_cr02h & hd_v_cr02h & ~hd_dead_cr02h;
 
   // The picked maps' fields (a 4:1 one-hot AND-OR on flops).
@@ -364,20 +402,27 @@ module rcu_mig #(
   // Entries a kill drops this cycle, and every entry leaving: a launch the
   // kill blocks drops its entries as a kill's, so the possible launches
   // name them (shallower than the launches).
-  logic [Q-1:0] mq_kd_cr02h, cq_kd_cr02h, mq_clr_cr02h, cq_clr_cr02h;
+  // A late drop (RA 185 (2)): an entry that landed last cycle, while a kill
+  // is pending, for a warp that kill named (this cycle's kill drops its
+  // own through mq_kd). No pick names it yet: picks are a cycle behind.
+  logic [Q-1:0] mq_kd_cr02h, cq_kd_cr02h, mq_ld_cr02h, cq_ld_cr02h, mq_clr_cr02h, cq_clr_cr02h;
   always_comb begin
     for (int i = 0; i < Q; i++) begin
       mq_kd_cr02h[i] = mq_v_cr02h[i] & killed(mq_w_cr02h[i], kact_cr02h, kmn_cr02h);
       cq_kd_cr02h[i] = cq_v_cr02h[i] & killed(cq_w_cr02h[i], kact_cr02h, kmn_cr02h);
+      mq_ld_cr02h[i] = kld_cr02h & mjl_cr02h[i] & mq_v_cr02h[i] & kcur_cr03h[mq_w_cr02h[i]] &
+                       ~killed(mq_w_cr02h[i], kact_cr02h, kmn_cr02h);
+      cq_ld_cr02h[i] = kld_cr02h & cjl_cr02h[i] & cq_v_cr02h[i] & kcur_cr03h[cq_w_cr02h[i]] &
+                       ~killed(cq_w_cr02h[i], kact_cr02h, kmn_cr02h);
     end
-    mq_clr_cr02h = (dlp_cr02h ? dk_mi_cr02h : '0) | (rlp_cr02h ? rk_mi_cr02h : '0) | mq_kd_cr02h;
-    cq_clr_cr02h = (dlp_cr02h ? dk_ci_cr02h : '0) | (rlp_cr02h ? rk_ci_cr02h : '0) | cq_kd_cr02h;
+    mq_clr_cr02h = (dlp_cr02h ? dk_mi_cr02h : '0) | (rlp_cr02h ? rk_mi_cr02h : '0) | mq_kd_cr02h | mq_ld_cr02h;
+    cq_clr_cr02h = (dlp_cr02h ? dk_ci_cr02h : '0) | (rlp_cr02h ? rk_ci_cr02h : '0) | cq_kd_cr02h | cq_ld_cr02h;
   end
   wire [Q-1:0] mq_vn_cr02h = (mq_v_cr02h & ~mq_clr_cr02h) | mq_land_cr01h;
   wire [Q-1:0] cq_vn_cr02h = (cq_v_cr02h & ~cq_clr_cr02h) | cq_land_cr01h;
 
   // Valid and free flops, under a land, a possible launch or a kill.
-  wire qv_en_cr01h = mrxv_cr01h | crxv_cr01h | dlp_cr02h | rlp_cr02h | kact_cr02h;
+  wire qv_en_cr01h = mrxv_cr01h | crxv_cr01h | dlp_cr02h | rlp_cr02h | kact_cr02h | (|mjl_cr02h) | (|cjl_cr02h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       mq_v_cr02h    <= '0;
@@ -458,11 +503,11 @@ module rcu_mig #(
   localparam int RM = 2 + Q;                       // REL_MAX
   localparam int WRN = $clog2(RM + 1);
   logic [WK-1:0] mkc_cr03h, ckc_cr03h;   // a kill's other drops, counted
-  wire [Q-1:0] mkx_cr02h = mq_kd_cr02h & ~(dlp_cr02h ? dk_mi_cr02h : '0) & ~(rlp_cr02h ? rk_mi_cr02h : '0);
-  wire [Q-1:0] ckx_cr02h = cq_kd_cr02h & ~(dlp_cr02h ? dk_ci_cr02h : '0) & ~(rlp_cr02h ? rk_ci_cr02h : '0);
+  wire [Q-1:0] mkx_cr02h = (mq_kd_cr02h & ~(dlp_cr02h ? dk_mi_cr02h : '0) & ~(rlp_cr02h ? rk_mi_cr02h : '0)) | mq_ld_cr02h;
+  wire [Q-1:0] ckx_cr02h = (cq_kd_cr02h & ~(dlp_cr02h ? dk_ci_cr02h : '0) & ~(rlp_cr02h ? rk_ci_cr02h : '0)) | cq_ld_cr02h;
   wire [WRN-1:0] mrel_cr02h = WRN'(dlp_cr02h) + WRN'(rlp_cr02h) + WRN'(mkc_cr03h);
   wire [WRN-1:0] crel_cr02h = WRN'(dlp_cr02h) + WRN'(rlp_cr02h) + WRN'(ckc_cr03h);
-  wire kc_en_cr02h = kact_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0);
+  wire kc_en_cr02h = kact_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0) | (|mjl_cr02h) | (|cjl_cr02h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       mkc_cr03h <= '0;
@@ -539,6 +584,15 @@ module rcu_mig #(
   // own copy of the valid (NGD-7: the port's flop is cr_src's).
   logic dm_go_cr02h;
   wire dm_kill_cr02h = killed(dm_w_cr02h, kact_cr02h, kmn_cr02h);
+  // A kill that stops a demotion holds its ack until dm_cred is back at its
+  // depth (RA 185 (3)): set at that stop, clear once the counter is full.
+  // A flag, never a bare full term, which would tie the ack to a surviving
+  // warp's demotion, and holds the next launch (above).
+  wire dmk_en_cr02h = (dm_busy_cr02h & kact_cr02h) | dmk_cr03h;
+  always_ff @(posedge rcu_core_clk) begin
+    if (rst_r01h) dmk_cr03h <= 1'b0;
+    else if (dmk_en_cr02h) dmk_cr03h <= (dm_busy_cr02h & dm_kill_cr02h) | (dmk_cr03h & (dm_cr_cr02h != WC'(CD)));
+  end
   wire dm_r16_cr03h = dm_oh_cr02h[NG];                            // the row in A+1 is 16
   wire dm_end_cr03h = dm_v_cr03h & dm_r16_cr03h;                  // row 16 goes out
   wire dm_busyn_cr02h = dl_cr02h | (dm_busy_cr02h & ~dm_end_cr03h & ~dm_kill_cr02h);
@@ -822,6 +876,7 @@ module rcu_mig #(
     // killed entry's drop is counted in mkc/ckc, then owed in the map and
     // command ends, whose credit flops stay high while anything is owed.
     if (KQ_CR) hold_k_cr01h |= mcr_cr02h | ccr_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0);
+    if (KQ_DM) hold_k_cr01h |= dmk_cr03h;
   end
   wire busyn_cr01h = dm_busy_cr02h | rs_busy_cr02h | |mq_v_cr02h | |cq_v_cr02h | |f_v_cr02h |
                      mcr_cr02h | ccr_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0) | dm_v_cr03h | rs_v_cr03h | rs_v_cr04h |
@@ -846,7 +901,8 @@ module rcu_mig #(
   `CCV_ASSERT(mig_map_room, !(mrxv_cr01h && mq_free_cr02h == '0))
   `CCV_ASSERT(mig_cmd_room, !(crxv_cr01h && cq_free_cr02h == '0))
   `CCV_ASSERT(mig_fifo_overrun, !(prxv2_cr02h && |(tl_cr02h & f_v_cr02h)))
-  // A map or command entry leaves only by a launch or the kill event (K+1),
+  // A map or command entry leaves only by a launch, the kill event (K+1) or
+  // a late drop while the kill is pending (RA 185 (2)),
   // never by kmask's level: a relaunched warp's command can land before its
   // map, or its map in the two cycles before kmask clears (RA, re:RI-19).
   logic q_drop_bad_cr02h;
@@ -855,10 +911,10 @@ module rcu_mig #(
     for (int i = 0; i < Q; i++) begin
       q_drop_bad_cr02h |= qv_en_cr01h & mq_v_cr02h[i] & ~mq_vn_cr02h[i] &
                           ~((dlp_cr02h & dk_mi_cr02h[i]) | (rlp_cr02h & rk_mi_cr02h[i])) &
-                          ~killed(mq_w_cr02h[i], kact_cr02h, kmn_cr02h);
+                          ~killed(mq_w_cr02h[i], kact_cr02h, kmn_cr02h) & ~mq_ld_cr02h[i];
       q_drop_bad_cr02h |= qv_en_cr01h & cq_v_cr02h[i] & ~cq_vn_cr02h[i] &
                           ~((dlp_cr02h & dk_ci_cr02h[i]) | (rlp_cr02h & rk_ci_cr02h[i])) &
-                          ~killed(cq_w_cr02h[i], kact_cr02h, kmn_cr02h);
+                          ~killed(cq_w_cr02h[i], kact_cr02h, kmn_cr02h) & ~cq_ld_cr02h[i];
     end
   end
   `CCV_ASSERT(mig_q_drop, !q_drop_bad_cr02h)

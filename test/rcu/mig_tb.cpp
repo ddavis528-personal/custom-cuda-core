@@ -126,6 +126,7 @@ struct Mig {
   bool map_sent = false, cmd_sent = false, map_first = false;
   uint64_t map_ok = ~0ull;       // a map-first warp: rows and the command from here
   unsigned pca_extra = 0;        // rows PCA still sends past a kill
+  unsigned late = 0;             // its map or command may still go in K-1 (1) or K (2) (RA 185 (2))
 };
 
 struct RSlot {
@@ -187,6 +188,10 @@ struct Bench {
   unsigned cur_rows = 0;
   // A kill: K, its mask, whether quiet has risen since K + 2.
   bool kpend = false, kquiet = true;
+  unsigned late_maps = 0, late_cmds = 0;
+  uint64_t last_ocr = ~0ull;
+  bool khome = false;   // a killed demotion's receiver credits all home since the kill
+  bool dut_ocr_recent() const { return last_ocr != ~0ull && t - last_ocr <= 1; }   // a killed warp's map or command sent at or past K - 1
   uint64_t kK = 0, last_kill = 0;
   uint32_t kmask = 0;
   // History.
@@ -309,6 +314,22 @@ struct Bench {
     warp_live[m.warp] = false;
   }
   bool stopped(const Mig &m) const { return m.killed && t >= m.kcyc; }
+  // A map or command goes up to m.late cycles past K - 1, so in K at the latest (RA 185 (2)): it
+  // lands from K + 1, after the kill event, and RCU drops it until the ack.
+  bool stopped_pair(const Mig &m) const { return m.killed && t >= m.kcyc + m.late; }
+  // In K, a killed warp's queued map or command that may still go goes
+  // first, so the late landing is common enough to cover.
+  bool late_now(const std::deque<int> &q) const { return kpend && t == kK && migs[q.front()].killed; }
+  void late_first(std::deque<int> &q) {
+    if (!kpend || t != kK) return;
+    for (auto it = q.begin(); it != q.end(); ++it)
+      if (migs[*it].killed && !stopped_pair(migs[*it]) && ready[*it] <= t) {
+        const int id = *it;
+        q.erase(it);
+        q.push_front(id);
+        return;
+      }
+  }
 
   // An R opcode and merge_en with this R2 and RW use: R2 needs a GPR
   // destination (so RW too); RW without R2 is a GPR write without merge or a
@@ -376,6 +397,8 @@ struct Bench {
     if (kpend && t == kK + 1) dut->kmn_cr02h = kmask;
     if (!rst_now && !kpend && cfg.pkill > 0 && t > last_kill + 40 && coin(cfg.pkill)) start_kill();
     if (kpend && t == kK) dut->kv_cr01h = 1;
+    // rcu_kill's kpend (RA 185 (2)): from K+1 to the edge that acks the kill.
+    dut->kpd_cr02h = kpend && t >= kK + 1 && !kquiet;
 
     // New migrations, at most CCV_TIER1_WARPS live (RAU's bound).
     if (!rst_now && live() < int(kQ) && coin(cfg.pnew)) new_mig();
@@ -394,6 +417,7 @@ struct Bench {
     if (!ocr_due.empty() && ocr_due.front() <= t) {
       ocr_due.pop_front();
       dut->ocr_cr01h = 1;
+      last_ocr = t;
       ++ocred;
     }
 
@@ -434,10 +458,17 @@ struct Bench {
       if (!migs[i].done && !migs[i].killed) cand.push_back(i);
     for (int n = 0; n < 2 && !cand.empty(); ++n)
       if (n == 0 || coin(0.3)) mask |= 1u << migs[cand[pick(unsigned(cand.size()))]].warp;
+    // Half the kills also name a warp whose map or command is still queued,
+    // the late landing's case (RA 185 (2)).
+    std::vector<int> unsent;
+    for (int i : cand)
+      if (!migs[i].map_sent || !migs[i].cmd_sent) unsent.push_back(i);
+    if (!unsent.empty() && coin(0.5)) mask |= 1u << migs[unsent[pick(unsigned(unsent.size()))]].warp;
     if (coin(0.3)) mask |= 1u << pick(kNW);
     if (!mask) return;
     kpend = true;
     kquiet = false;
+    khome = false;
     kK = t + 1;
     last_kill = t;
     kmask = mask;
@@ -449,6 +480,7 @@ struct Bench {
         m.killed = true;
         m.kcyc = kK;
         m.pca_extra = pick(4);
+        m.late = coin(0.75);   // OOE or RAU sent it in K-1 or K, before the kill reached it (RA 185 (2))
         (m.restore ? rs_killed : dm_killed) += m.restore ? (m.pca_next > 0) : (m.next > 0);
       }
     for (unsigned w = 0; w < kNW; ++w)
@@ -472,8 +504,9 @@ struct Bench {
     mlast = mnow;
     mnow = false;
     dut->mv_cr00h = 0;
-    while (!mapq.empty() && stopped(migs[mapq.front()])) mapq.pop_front();
-    if (rst_now || mapq.empty() || !mcred || !coin(cfg.psend)) return;
+    late_first(mapq);
+    while (!mapq.empty() && stopped_pair(migs[mapq.front()])) mapq.pop_front();
+    if (rst_now || mapq.empty() || !mcred || !(late_now(mapq) || coin(cfg.psend))) return;
     const int id = mapq.front();
     if (ready[id] > t) return;
     Mig &m = migs[id];
@@ -484,6 +517,7 @@ struct Bench {
     --mcred;
     ++mout;
     m.map_sent = true;
+    if (m.killed && t >= m.kcyc) ++late_maps;
     m.map_ok = t + 2;   // lands at the edge ending t+1; kmask clears two cycles on (RI)
     if (m.map_first && !m.killed) sticky[m.warp] = false;   // a kill in K wins the landing edge
   }
@@ -499,8 +533,9 @@ struct Bench {
     clast = cnow;
     cnow = false;
     dut->cv_cr00h = 0;
-    while (!cmdq.empty() && stopped(migs[cmdq.front()])) cmdq.pop_front();
-    if (rst_now || cmdq.empty() || !ccred || !coin(cfg.psend)) return;
+    late_first(cmdq);
+    while (!cmdq.empty() && stopped_pair(migs[cmdq.front()])) cmdq.pop_front();
+    if (rst_now || cmdq.empty() || !ccred || !(late_now(cmdq) || coin(cfg.psend))) return;
     const int id = cmdq.front();
     Mig &m = migs[id];
     // A relaunched warp's command may land before its map or in kmask's lag
@@ -513,6 +548,7 @@ struct Bench {
     --ccred;
     ++cout;
     m.cmd_sent = true;
+    if (m.killed && t >= m.kcyc) ++late_cmds;
   }
   void drive_pca() {
     if (ppay >= 0) {
@@ -714,6 +750,15 @@ struct Bench {
       const Samp &pv = hs[(t + 7) % 8];
       if (t > kK && s.quiet && !pv.quiet && (pv.mcr || pv.ccr))
         err("quiet rises with a pairing credit on the wire the cycle before", kmask);
+      // A kill that stopped a demotion acks only once every receiver
+      // credit is home (RA 185 (3)): none still due, none on the wire.
+      bool kdm = false;   // a demotion this kill stopped: some rows out, not row 16
+      for (const auto &m : migs)
+        if (!m.done && m.killed && m.kcyc == kK && !m.restore && m.next > 0 && m.next < kNR) kdm = true;
+      if (kdm && !kquiet && t >= kK + 2 && s.quiet && !khome)
+        err("quiet rises with a killed demotion's credits out", kmask);
+      // Home: none due, none on the wire (a later demotion launches only after).
+      if (kdm && ocr_due.empty() && !dut_ocr_recent()) khome = true;
       if (t >= kK + 2 && s.quiet) kquiet = true;
       if (!kquiet && t > kK + 24) {
         err("quiet not risen after a kill", kmask);
@@ -971,6 +1016,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl, const char *cname
                 (long long)gap, kCD, gap == 1 ? "met" : "MISSED");
     fails += gap != 1;
   }
+  if (!vcd) vcd = std::getenv("MIG_VCD");   // a trace of the random run, for debug
   Bench b(vcd, g_seed, ctl);
   if (scenario == "idle") {
     b.cfg = Cfg{};
@@ -987,13 +1033,17 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl, const char *cname
   for (unsigned i = 0; i < n; ++i) b.step();
   b.drain(2000);
   if (scenario.empty() && (!b.dm_done || !b.rs_done || !b.kills || !b.dm_killed || !b.rs_killed ||
-                           !b.held || !b.stalls)) {
-    std::fprintf(stderr, "mig: coverage: demotions %u restores %u kills %u (in a demotion %u, a restore %u) R2 held %u stalls %u\n",
-                 b.dm_done, b.rs_done, b.kills, b.dm_killed, b.rs_killed, b.held, b.stalls);
+                           !b.held || !b.stalls || !b.late_maps || !b.late_cmds)) {
+    std::fprintf(stderr, "mig: coverage: demotions %u restores %u kills %u (in a demotion %u, a restore %u) R2 held %u stalls %u"
+                 " late maps %u commands %u\n",
+                 b.dm_done, b.rs_done, b.kills, b.dm_killed, b.rs_killed, b.held, b.stalls, b.late_maps, b.late_cmds);
     ++b.fails;
   }
   fails += b.fails;
   checked += b.checked;
+  if (scenario.empty())
+    std::printf("mig kill coverage: %u kills, %u late maps, %u late commands (RA 185 (2))\n", b.kills, b.late_maps,
+                b.late_cmds);
   std::printf("mig%s%s %s: %llu cycles, %u demotions, %u restores, %u kills, %llu values checked, %u mismatches: %s\n",
               ctl != Ctl::none ? ", control " : "", ctl != Ctl::none ? cname : "",
               scenario.empty() ? "M5+random" : scenario.c_str(), (unsigned long long)b.t, b.dm_done,

@@ -788,6 +788,7 @@ module ccv_rcu (
   localparam int WMR = ccv_params_pkg::CCV_W_MIG_ROW;
   localparam int WD = ccv_params_pkg::CCV_W_DATA;
   logic g_mcr_cr02h, g_ccr_cr02h, g_pcr_cr04h, g_ov_cr03h, g_owk_cr03h, g_quiet_cr02h, g_busy_cr02h, g_r2v_cr01h, g_rwv_cr02h, g_rwsel_cr03h, g_gv_cr02h;
+  logic k_kpd_cr02h;   // rcu_kill -> rcu_mig: a kill from K+1 to its ack (RA 185 (2))
   logic [WW-1:0] g_ow_cr04h;
   logic [WMR-1:0] g_orow_cr04h;
   logic [WD-1:0] g_odat_cr04h, g_rwdat_cr04h;
@@ -1094,6 +1095,7 @@ module ccv_rcu (
     .owk_cr03h  (g_owk_cr03h),
     .kv_cr01h   (kill_detect_v_cr01h),
     .kmn_cr02h  (kill_detect_km_cr02h),
+    .kpd_cr02h  (k_kpd_cr02h),
     .quiet_cr02h(g_quiet_cr02h),
     .busy_cr02h (g_busy_cr02h),
     .riv_cr01h  (i_iv_cr00h[8]),
@@ -1176,6 +1178,7 @@ module ccv_rcu (
     .mq_cr01h      (g_quiet_cr02h),
     .kack_cr02h    (kill_ack),
     .kaep_cr03h    (kill_ack_epoch),
+    .kpd_cr02h     (k_kpd_cr02h),
     .iv_cr00h      (i_iv_cr00h),
     .lv_cr00h      (lr_v_cr00h),
     .mv_cr00h      (md_v_cr00h),

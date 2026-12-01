@@ -34,7 +34,10 @@
 #                   early), interleave (PCA sends the next restore's row
 #                   inside a restore, RA-28 (b): the RTL's mig_rs_warp
 #                   assertion), nokq (built without quiet's pairing-credit
-#                   term, RA 183 (10)), each of which must fail
+#                   term, RA 183 (10)), nold (a killed warp's late map or
+#                   command kept, RA 185 (2)), nokd (a kill that stopped a
+#                   demotion acked with its credits out, RA 185 (3)), each
+#                   of which must fail
 #   rcu_lanes:      test/rcu/lanes_tb.cpp, 4 copies (--full adds 32), SFU ops
 #                   through SW and done slot 4 included, and its controls
 #                   bypage (a forward's age one more), immpos (the immediate
@@ -151,7 +154,7 @@ for c in drop1 drop2; do
   fi
 done
 bench rcu_mig test/rcu/cg-build.sh rcu_mig "$B/rcu_mig" -- "$B/rcu_mig/tb"
-grep -h "^mig M5\|^mig full rate" "$B/rcu_mig.log" 2>/dev/null | sed 's/^/    /'
+grep -h "^mig M5\|^mig full rate\|^mig kill coverage" "$B/rcu_mig.log" 2>/dev/null | sed 's/^/    /'
 # The tight depth, one less than CCV_CREDIT_DEPTH (RA-163): COMB is full rate
 # there too; credlate is its control, credlate2 CCV_CREDIT_DEPTH's.
 bench rcu_mig_cd3 test/rcu/cg-build.sh rcu_mig_cd3 "$B/rcu_mig_cd3" -- "$B/rcu_mig_cd3/tb"
@@ -178,6 +181,19 @@ if test/rcu/cg-build.sh rcu_mig_nokq "$B/rcu_mig_nokq" >"$B/rcu_mig_nokq.build.l
 else
   say "rcu_mig control nokq" "NOT CAUGHT ($B/rcu_mig.nokq.log)"; fail=1
 fi
+# RA 185 (2): built keeping a killed warp's late map or command (LATE_DROP
+# 0), the late map pairs and its dead demotion runs; (3): built acking a
+# kill that stopped a demotion with its credits out (KQ_DM 0).
+for cw in "nold:demotion row of a warp with no demotion" "nokd:quiet rises with a killed demotion's credits out"; do
+  c=${cw%%:*}; want=${cw#*:}
+  if test/rcu/cg-build.sh rcu_mig_$c "$B/rcu_mig_$c" >"$B/rcu_mig_$c.build.log" 2>&1 &&
+     ! "$B/rcu_mig_$c/tb" >"$B/rcu_mig.$c.log" 2>&1 &&
+     grep -q "$want" "$B/rcu_mig.$c.log"; then
+    say "rcu_mig control $c" "caught"
+  else
+    say "rcu_mig control $c" "NOT CAUGHT ($B/rcu_mig.$c.log)"; fail=1
+  fi
+done
 for m in lanes mem; do
   us="rcu_${m}_c4"; [ "${1:-}" = --full ] && us="$us rcu_$m"
   for u in $us; do bench "$u" test/rcu/cg-build.sh "$u" "$B/$u" -- "$B/$u/tb"; done

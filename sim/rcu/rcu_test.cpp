@@ -378,6 +378,88 @@ MapMsg mapOf(unsigned warp, unsigned dir, unsigned base) {
   return m;
 }
 
+/// RA 185 (2): a killed warp's map and command that OOE and RAU sent
+/// before the kill reached them land after it; RCU drops both until the
+/// ack, returns their credits, and launches nothing. A warp an earlier
+/// kill left in mig_kmask relaunches meanwhile and runs. Control
+/// late-keep: the late pair launches a demotion of the killed warp.
+void testKillLate(const char *brk) {
+  g_test = std::string("kill-late") + (*brk ? std::string(":") + brk : "");
+  Env e(brk);
+  e.t = 300;
+  e.step();
+  e.core.kill(1u << 3, 0);   // K+1 here: the kill acts
+  unsigned mcr = 0, ccr = 0, rows3 = 0;
+  for (unsigned c = 0; c != 40; ++c) {
+    In x = Env::idleIn();
+    if (c == 0) { x.map = mapOf(3, 0, 20); x.cmd = CmdMsg{3, 0}; }   // late: sent in K
+    Out o = e.step(x);
+    mcr += o.map_credit;
+    ccr += o.cmd_credit;
+    if (o.pca && o.pca->warp == 3) ++rows3;
+  }
+  if (*brk) {
+    CONTROL("late-keep", rows3 != 0, "late-keep's late pair launched nothing");
+    return;
+  }
+  EXPECT(rows3 == 0, "the killed warp's late pair demoted %u rows", rows3);
+  EXPECT(mcr == 1 && ccr == 1, "late credits: %u maps, %u commands", mcr, ccr);
+  EXPECT(e.core.stats().late_drops == 2, "%llu late drops", (unsigned long long)e.core.stats().late_drops);
+  EXPECT(e.first(Ev::KillAck, 0) >= 0, "no KillAck");
+  // After the ack the warp's next map is its own and runs.
+  unsigned rows = 0;
+  for (unsigned c = 0; c != 40; ++c) {
+    In x = Env::idleIn();
+    if (c == 0) { x.map = mapOf(3, 0, 20); x.cmd = CmdMsg{3, 0}; }
+    Out o = e.step(x);
+    if (o.pca && o.pca->warp == 3) ++rows;
+  }
+  EXPECT(rows == kMigRows, "after the ack, %u rows demoted, not %u", rows, kMigRows);
+}
+
+/// RA 185 (3): a kill that stops a demotion holds its ack, and the next
+/// demotion's launch, until every rcu_pca_mig credit is home. Control
+/// dmk-off: the ack comes with credits out.
+void testKillDemoteCredits(const char *brk) {
+  g_test = std::string("kill-dm-credits") + (*brk ? std::string(":") + brk : "");
+  Env e(brk);
+  e.t = 400;
+  {
+    In x = Env::idleIn();
+    x.map = mapOf(4, 0, 20);
+    x.cmd = CmdMsg{4, 0};
+    e.step(x);
+  }
+  unsigned out = 0;
+  for (unsigned c = 0; c != 40 && out < 3; ++c) {
+    In x = Env::idleIn();
+    x.pca_home = out == 0;
+    out += bool(e.step(x).pca);
+  }
+  EXPECT(out == 3, "%u rows out before the kill", out);
+  e.core.kill(1u << 4, 0);
+  // A second warp's demotion waits behind the stopped one's credits.
+  uint64_t home = 0, ack = 0, row5 = 0;
+  for (unsigned c = 0; c != 60; ++c) {
+    In x = Env::idleIn();
+    if (c == 0) { x.map = mapOf(5, 0, 40); x.cmd = CmdMsg{5, 0}; }
+    x.pca_home = c >= 30;   // PCA returns the last credit late
+    x.pca_can_send = true;
+    if (c == 30) home = e.t;
+    Out o = e.step(x);
+    if (o.pca && o.pca->warp == 5 && !row5) row5 = e.t - 1;
+    if (!ack && e.first(Ev::KillAck, 0) >= 0) ack = uint64_t(e.first(Ev::KillAck, 0));
+  }
+  if (*brk) {
+    CONTROL("dmk-off", ack && ack < home, "dmk-off's ack still waited for the credits");
+    return;
+  }
+  EXPECT(ack >= home, "KillAck at %llu, before the credits were home at %llu", (unsigned long long)ack,
+         (unsigned long long)home);
+  EXPECT(row5 > home, "the next demotion's first row at %llu, before the credits were home at %llu",
+         (unsigned long long)row5, (unsigned long long)home);
+}
+
 /// Demotion then restore of one warp: rows 0-15 then the predicate row, in
 /// order, a row a cycle from CCV_WAKE_LAT after the launch; R2 taken by R
 /// stalls it a cycle. The restore writes each row at A+2 and frees its FIFO
@@ -668,6 +750,10 @@ int main(int argc, char **argv) {
   testV60();
   testLeadSecExact();
   testKillDrain();
+  testKillLate("");
+  testKillLate("late-keep");
+  testKillDemoteCredits("");
+  testKillDemoteCredits("dmk-off");
   testMigration("");
   testMigration("mig-row-order");
   testMigration("", true);

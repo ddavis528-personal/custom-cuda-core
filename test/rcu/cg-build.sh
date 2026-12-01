@@ -43,6 +43,10 @@ case "$unit" in
     vl rcu_mig "" "-I$PWD/sim/generated" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" "$PWD/rtl/common/ccv_common_cr_cnt.sv" "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rcu/rcu_mig.sv" "$PWD/test/rcu/mig_tb.cpp" ;;
   rcu_mig_nokq)   # mig_tb's control build: quiet without the pairing credits (RA 183 (10))
     vl rcu_mig "-GKQ_CR=0" "-I$PWD/sim/generated" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" "$PWD/rtl/common/ccv_common_cr_cnt.sv" "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rcu/rcu_mig.sv" "$PWD/test/rcu/mig_tb.cpp" ;;
+  rcu_mig_nold)   # mig_tb's control build: a killed warp's late map or command kept (RA 185 (2))
+    vl rcu_mig "-GLATE_DROP=0" "-I$PWD/sim/generated" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" "$PWD/rtl/common/ccv_common_cr_cnt.sv" "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rcu/rcu_mig.sv" "$PWD/test/rcu/mig_tb.cpp" ;;
+  rcu_mig_nokd)   # mig_tb's control build: the ack without a killed demotion's credits (RA 185 (3))
+    vl rcu_mig "-GKQ_DM=0" "-I$PWD/sim/generated" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" "$PWD/rtl/common/ccv_common_cr_cnt.sv" "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rcu/rcu_mig.sv" "$PWD/test/rcu/mig_tb.cpp" ;;
   rcu_mig_cd3)
     vl rcu_mig "-GCD=3" "-I$PWD/sim/generated -DMIG_CD=3" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" "$PWD/rtl/common/ccv_common_cr_cnt.sv" "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rcu/rcu_mig.sv" "$PWD/test/rcu/mig_tb.cpp" ;;
   rcu_mem|rcu_mem_c4)
