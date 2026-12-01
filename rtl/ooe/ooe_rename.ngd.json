@@ -20,10 +20,10 @@
    "why": "ooe_go's (straight to it): OA's response OI-66 (OA tab rev 174): confirmed at 2, every source a flop output (decq's output register, rename's pool and floor registers, the ROB's run, reach and registered retire count)"
   },
   "reach_cq01h": {
-   "arrival": 2.0,
-   "by": "OA",
-   "date": "2026-10-22",
-   "why": "ooe_go's (straight to it): OA's response OI-66 (OA tab rev 174): confirmed at 2, every source a flop output (decq's output register, rename's pool and floor registers, the ROB's run, reach and registered retire count)"
+   "arrival": 0.0,
+   "by": "OI",
+   "date": "2026-11-29",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_go's (straight to it): ooe_rob_w's reach register, 0.0 (ooe_rob_w's required); ooe_go's path from it is 23.2, clearing its fanout cap"
   },
   "ret_cq01h": {
    "arrival": 2.0,
@@ -284,10 +284,16 @@
    "why": "OA's response OI-83 (OA tab rev 273): by 20, ooe_rat's pw_gname arrival, since OI-83 (b) takes it only into ooe_rat's capture, with no logic in front (measured 18.1 at NS 4)"
   },
   "q_pname_cq03h": {
-   "required": 3.0,
-   "by": "OA",
-   "date": "2026-10-23",
-   "why": "OA's response OI-70 (OA tab rev 194): by 3, ooe_rat's pw_gname and pw_pname arrival (rev 185), met with the one-hot name index (measured 2.6); ooe_rat's paths from them are 11.3 and 10.1 NGD"
+   "required": 3.5,
+   "by": "OI",
+   "date": "2026-11-29",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): measured 3.32 with the one-hot name index; ooe_rat takes pw_pname only into its capture (0.0 to flops, arrival 20 per OI-83), so 3.5 holds the connection at 3.5 of 25, clearing the fanout cap"
+  },
+  "prv_dep_cq04h": {
+   "required": 0.0,
+   "by": "OI",
+   "date": "2026-11-29",
+   "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): prv_dep leaves rename's stage register (measured 0.0); ooe_rs takes it at that arrival"
   }
  }
 }

@@ -1,5 +1,5 @@
 {
-  "_comment": "Timing units for the common combinational modules (rtl/common/), for tools/check-ngd.py: one module at one parameterisation each. ccv_common_csa is an inner helper, timed in its parents; held alone, NGD-6's 16 caps it, so its unit is 6 operands (3 compressor levels and the add, TI's response OI-76); ooe_freelist's instance times the 16-group form. The SECDED helpers (ccv_common_secded_enc, _syn, _fix; DA rulings TI-474 to TI-476) are inner helpers too, each at K = 128, the widest SRAM word (MACRO-1), within the 16 alone. ccv_common_wayfold (MA-30, AR 405) is an inner helper as well, at K = 4, W = 32.",
+  "_comment": "Timing units for the common combinational modules (rtl/common/), for tools/check-ngd.py: one module at one parameterisation each. ccv_common_csa is an inner helper, timed in its parents; held alone, NGD-6's 16 caps it, so its unit is 6 operands (3 compressor levels and the add, TI's response OI-76); ooe_freelist's instance times the 16-group form. The SECDED helpers (ccv_common_secded_enc, _syn, _fix; DA rulings TI-474 to TI-476) are inner helpers too, each at K = 128, the widest SRAM word (MACRO-1), within the 16 alone. ccv_common_wayfold (MA-30, AR 405) is an inner helper as well, at K = 4, W = 32. ccv_common_cr_go (TI-537, AR 415 (5)) is an inner helper too, timed in ccv_common_cr_src; alone at its widest form, COMB at CW = 5. ccv_common_cr_nxt, the credit count's next value, an inner helper of ccv_common_cr_cnt and _cr_src, alone at MIU's widest (QDEPTH 16, 4 a cycle, two thresholds). ccv_common_array_cg (Daniel, 2026-11-28), an array's clock gate, the ctech ICG alone: its enable an endpoint at the ICG's pin (CG-2 times it), test_en a DFT pin.",
   "units": [
     {
       "name": "ccv_common_csa",
@@ -51,6 +51,41 @@
       "params": {
         "K": 4,
         "W": 32
+      }
+    },
+    {
+      "name": "ccv_common_cr_go",
+      "module": "ccv_common_cr_go",
+      "files": [
+        "rtl/common/ccv_common_cr_go.sv"
+      ],
+      "params": {
+        "AVAIL": "\"COMB\"",
+        "CW": 5
+      }
+    },
+    {
+      "name": "ccv_common_cr_nxt",
+      "module": "ccv_common_cr_nxt",
+      "files": [
+        "rtl/common/ccv_common_cr_nxt.sv"
+      ],
+      "params": {
+        "DEPTH": 16,
+        "SPEND_W": 3,
+        "NTHR": 2,
+        "THRESH": "32'h00080004"
+      }
+    },
+    {
+      "name": "ccv_common_array_cg",
+      "module": "ccv_common_array_cg",
+      "files": [
+        "rtl/clk/ccv_common_array_cg.sv"
+      ],
+      "params": {},
+      "blackbox": {
+        "ccv_common_ctech_icg": "rtl/ctech/sim/ccv_common_ctech_icg.sv"
       }
     }
   ]

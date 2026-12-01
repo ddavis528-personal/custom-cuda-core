@@ -169,7 +169,10 @@ def hard_reuse(block_types, links_path=None):
 def rtl_tops(root=ROOT):
     """Block types whose top, ccv_<type>, is RTL written by hand: a module of
     that name anywhere under rtl/ but the generated top (rtl/top/), whose
-    stubs and DPI shims are not RTL."""
+    stubs and DPI shims are not RTL. An interim top is not one either (OA
+    522, OI-249): a ccv_<type> whose ccv_<type>.tp.txt beside it lists a test
+    port is not the assembled block yet, so the hosts keep its stub or DPI
+    shell, and it counts here only once that list is empty."""
     out = set()
     pat = re.compile(r"^\s*module\s+ccv_([a-z][a-z0-9]*)\b", re.M)
     for d, _, fs in os.walk(os.path.join(root, "rtl")):
@@ -178,8 +181,20 @@ def rtl_tops(root=ROOT):
         for f in fs:
             if f.endswith(".sv"):
                 with open(os.path.join(d, f)) as fh:
-                    out.update(pat.findall(fh.read()))
+                    for t in pat.findall(fh.read()):
+                        if not interim_top(d, t):
+                            out.add(t)
     return out
+
+
+def interim_top(d, t):
+    """True when rtl/.../ccv_<t>.tp.txt beside its top lists a test port: any
+    line not blank and not a # comment."""
+    tp = os.path.join(d, "ccv_%s.tp.txt" % t)
+    if not os.path.isfile(tp):
+        return False
+    with open(tp) as fh:
+        return any(l.strip() and not l.lstrip().startswith("#") for l in fh)
 
 
 def no_flop(block_types, ends, links_path=None, root=ROOT):
@@ -276,27 +291,56 @@ def no_flop_port_budget(block_types, ends, links_path=None, root=ROOT):
     check-ngd holds that logic to the block's input budget for the port (its
     ngd.json, 12 NGD by default) instead.
 
-    An entry is {"end": "<channel>@<block type>", "why": ...}. Refused: an
-    end that is not the channel's destination (the sender's end stays at 0
-    NGD); an end that takes the boundary flop (not no_flop), whose logic is
-    the block's own behind that flop; and an end whose link takes a
-    repeater stage, since the port budget assumes the sender's flop drives
-    it across an abutted crossing (link_n 0)."""
+    An entry is {"end": "<channel>@<block type>", "why": ...} at a receiving
+    end, or {"end": ..., "port": "credit", "why": ...} at a sending end (AR
+    442 (1)): see port_budget_entries for what each holds and what is
+    refused. This returns the receiving ends; no_flop_credit_budget the
+    sending ends whose credit input is budgeted."""
+    return port_budget_entries(block_types, ends, links_path, root)[0]
+
+
+def no_flop_credit_budget(block_types, ends, links_path=None, root=ROOT):
+    """The no-flop SENDING ends whose credit input alone is held to the
+    block's input budget for it (params/links.json "no_flop_port_budget",
+    an entry with "port": "credit"; AR 442 (1), first rcu_pca_mig@rcu at
+    10 NGD): a set of (block type, channel name without ccv_)."""
+    return port_budget_entries(block_types, ends, links_path, root)[1]
+
+
+def port_budget_entries(block_types, ends, links_path=None, root=ROOT):
+    """params/links.json "no_flop_port_budget", validated: (receiving ends,
+    sending ends by their credit input), each a set of (block type, channel
+    name without ccv_).
+
+    At a receiving end an entry holds each slot's valid and payload to the
+    block's input budget for the port, and names no port. At a sending end
+    (AR 442 (1)) it holds the credit input alone, and says so with "port":
+    "credit"; the end's valid, payload and lead stay at 0 NGD, so an entry
+    there naming any of them, or none, is refused, and so is one on a
+    channel with no credit (fixed_latency).
+
+    Refused at either end: an end of no block the channel joins; an end that
+    takes the boundary flop (not no_flop), whose logic is the block's own
+    behind that flop, or whose credit comes off that flop at 0; and an end
+    whose link takes a repeater stage, since the port budget assumes the
+    other end's flop drives it across an abutted crossing (link_n 0)."""
     p = links_path or path()
     with open(p) as f:
         d = json.load(f)
+    with open(os.path.join(root, "schema", "interfaces.json")) as f:
+        sch = {c["name"][4:]: c for c in json.load(f)["channels"]}
     _, sd = schema_ends(root)
     nf = no_flop(block_types, ends, links_path, root)
     staged = {e.get("channel") for e in d.get("links", [])
               if any(int(m.group(2)) for m in (HOP.match(h) for h in
                                                 str(e.get("route", "")).split(">")) if m)}
-    errs, out = [], set()
+    errs, out, cred = [], set(), set()
     for no, e in enumerate(d.get("no_flop_port_budget", []), 1):
         where = "no_flop_port_budget[%d]" % no
         if not isinstance(e, dict):
             errs.append("%s: an entry is {\"end\": \"<channel>@<block>\", \"why\": ...}" % where)
             continue
-        unknown = set(e) - {"end", "why"}
+        unknown = set(e) - {"end", "port", "why"}
         if unknown:
             errs.append("%s: unknown key(s) %s" % (where, ", ".join(sorted(unknown))))
         if not e.get("why"):
@@ -306,9 +350,37 @@ def no_flop_port_budget(block_types, ends, links_path=None, root=ROOT):
         if ch not in sd or not b:
             errs.append("%s: an end is '<channel>@<block type>', channel without ccv_" % where)
             continue
-        if sd[ch][1] != b:
+        port = e.get("port")
+        sending = sd[ch][0] == b and sd[ch][1] != b
+        if sending and port is None:
+            errs.append("%s: %s is not %s's destination (%s is): a port budget holds a "
+                        "receiving end; a sending end stays at 0 NGD but for its credit "
+                        "input, an entry with \"port\": \"credit\" (AR 442 (1))"
+                        % (where, b, ch, sd[ch][1]))
+            continue
+        if sending:
+            c = sch[ch]
+            leads = set(c.get("lead_fields") or [])
+            if port != "credit":
+                kind = ("its valid" if port == "valid" else
+                        "its lead" if port == "lead" or port in leads else
+                        "payload field %s" % port if port in c.get("payload_fields", [])
+                        else "%r, no port of ccv_%s" % (port, ch))
+                errs.append("%s: budgets %s at a sending end, whose valid, payload and lead "
+                            "stay at 0 NGD: an entry there holds the credit input alone, "
+                            "\"port\": \"credit\" (AR 442 (1))" % (where, kind))
+                continue
+            if c.get("slot_attrs", {}).get("fixed_latency"):
+                errs.append("%s: ccv_%s is fixed_latency: its sending end has no credit "
+                            "input to budget" % (where, ch))
+                continue
+        elif sd[ch][1] != b:
             errs.append("%s: %s is not %s's destination (%s is): a port budget holds a "
                         "receiving end; a sending end stays at 0 NGD" % (where, b, ch, sd[ch][1]))
+            continue
+        elif port is not None:
+            errs.append("%s: names port %r at a receiving end, whose entry holds every "
+                        "slot's valid and payload and names no port" % (where, port))
             continue
         if (b, ch) not in nf:
             errs.append("%s: a flopped end (not no_flop): the wrapper's boundary flop takes "
@@ -318,13 +390,14 @@ def no_flop_port_budget(block_types, ends, links_path=None, root=ROOT):
             errs.append("%s: its link takes a repeater stage; a zero-cycle end held to its "
                         "port budget takes none (link_n 0)" % where)
             continue
-        if (b, ch) in out:
+        dest = cred if sending else out
+        if (b, ch) in dest:
             errs.append("%s: listed twice" % where)
-        out.add((b, ch))
+        dest.add((b, ch))
     if errs:
         raise SystemExit("%s: %d problem(s)\n  %s"
                          % (os.path.relpath(p, ROOT), len(errs), "\n  ".join(errs)))
-    return out
+    return out, cred
 
 
 def credit_on_receipt(block_types, ends, links_path=None, root=ROOT):
@@ -387,6 +460,87 @@ def credit_on_receipt(block_types, ends, links_path=None, root=ROOT):
     if errs:
         raise SystemExit("%s: %d problem(s)\n  %s"
                          % (os.path.relpath(p, ROOT), len(errs), "\n  ".join(errs)))
+    return out
+
+
+FORMS = ("COMB", "REG", "REG_LATE")
+
+
+def credit_form(block_types, ends, links_path=None, root=ROOT):
+    """Each credited channel's sending form (params/links.json
+    "credit_form"; AR 428, RA-160/162, TI-597): channel (without ccv_) ->
+    (form, late), where form is "COMB", "REG" or "REG_LATE", the end's
+    entry's, else "REG_LATE" (AR's default), and late is 1 where the form
+    adds its credit to the channel's depth: REG_LATE at the sending end of a
+    credited channel (not fixed_latency) whose block's top is RTL. A DPI
+    block's sending end is the skeleton's Sender (sim/skel/channel.h), the
+    REG form at its own register, so its depth stays 4 + 2(N + bnd_rx)
+    until its RTL top replaces it; a fixed-latency channel's sender never
+    waits on a credit. The generator, the checkers' DEPTH and the
+    skeleton's depth all read this one entry.
+
+    An entry is {"end": "<channel>@<block type>", "form": ..., "why": ...}.
+    Refused: an end that is not the channel's source, a form not in FORMS,
+    a fixed-latency channel, an end listed twice, and REG at a flopped
+    sending end (not no_flop): there the counter's register sits behind the
+    wrapper's boundary flop, two in series, and full rate needs
+    4 + 2N + 1, which REG does not add (tools/check-formal.sh, credit ends
+    reg: proved at 4 + 2N + 1, refuted at 4 + 2N); declare REG_LATE or
+    COMB there."""
+    p = links_path or path()
+    with open(p) as f:
+        d = json.load(f)
+    with open(os.path.join(root, "schema", "interfaces.json")) as f:
+        sch = {c["name"][4:]: c for c in json.load(f)["channels"]}
+    _, sd = schema_ends(root)
+    nf = no_flop(block_types, ends, links_path, root)
+    rtl = rtl_tops(root)
+    errs, decl = [], {}
+    for no, e in enumerate(d.get("credit_form", []), 1):
+        where = "credit_form[%d]" % no
+        if not isinstance(e, dict):
+            errs.append("%s: an entry is {\"end\": \"<channel>@<block>\", \"form\": ..., "
+                        "\"why\": ...}" % where)
+            continue
+        unknown = set(e) - {"end", "form", "why"}
+        if unknown:
+            errs.append("%s: unknown key(s) %s" % (where, ", ".join(sorted(unknown))))
+        if not e.get("why"):
+            errs.append("%s: says no why" % where)
+        ch, _, b = str(e.get("end", "")).partition("@")
+        where = "%s (%s)" % (where, e.get("end"))
+        if ch not in sd or not b:
+            errs.append("%s: an end is '<channel>@<block type>', channel without ccv_" % where)
+            continue
+        if sd[ch][0] != b:
+            errs.append("%s: %s is not %s's source (%s is): a form is a sending end's"
+                        % (where, b, ch, sd[ch][0]))
+            continue
+        form = e.get("form")
+        if form not in FORMS:
+            errs.append("%s: form %r is not one of %s" % (where, form, ", ".join(FORMS)))
+            continue
+        if sch[ch].get("slot_attrs", {}).get("fixed_latency"):
+            errs.append("%s: ccv_%s is fixed_latency: its sender never waits on a credit"
+                        % (where, ch))
+            continue
+        if form == "REG" and (b, ch) not in nf:
+            errs.append("%s: REG at a flopped sending end needs 4 + 2N + 1 (the counter "
+                        "behind the boundary flop; tools/check-formal.sh), which REG does "
+                        "not add: declare REG_LATE or COMB" % where)
+            continue
+        if ch in decl:
+            errs.append("%s: listed twice" % where)
+        decl[ch] = form
+    if errs:
+        raise SystemExit("%s: %d problem(s)\n  %s"
+                         % (os.path.relpath(p, ROOT), len(errs), "\n  ".join(errs)))
+    out = {}
+    for ch, (src, _) in sd.items():
+        form = decl.get(ch, "REG_LATE")
+        credited = not sch[ch].get("slot_attrs", {}).get("fixed_latency")
+        late = int(form == "REG_LATE" and credited and src in rtl)
+        out[ch] = (form, late)
     return out
 
 

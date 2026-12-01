@@ -36,13 +36,88 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+000. PUSHED 9e25ef6e (SPLIT SCOPED PASS 23/28): data SRAMs in dcu_bctl,
+   dcu_bdat, rdata budget 20.3 (launch 20.27; 20.2 failed NGD-8 once). Now
+   gating the 11-30 sweep (TI 8664d46a, 80102643, MI 58815650, IS 3868632d,
+   888218a3, OA 9eb50716, RH c22116ce, MA): split, cg half first. MI's merge
+   needed a scratch sweep-merge (scratchpad/sweep-merge-m.sh): HEAD's
+   miu_pass.sv blob was a merge result in MI's history, which blobs_of
+   (git log --raw, no merges) misses; told TI (DI-93). OI's ccr-57eff422
+   still held (DI-81, 02ac5c15 not on it). DI-92 answered OI-291 (TI
+   merged DI first in 8664d46a, settled). Bookmarks: MI 112, MA 317, AR
+   458, OA 565, TI 666, OI 492, DA 138, RA 177, RI 108; DI tab last DI-93.
+00. GATING (split, cg half first): HEAD 054ead64 = cc072e9f (dcu_btag array
+   cg, ungated) + sweep of 6 branches (all but OI's ccr-57eff422; OI's fix
+   02ac5c15 and TI's ti-r75 d61d617b still only on gate-scratch). cg half:
+   job log ~/ccv-logs/job-verify-20261130-053341-7329.log (gate-wait; exit 3
+   rerun, 4 rerun with CCV_RESUME=1). Then: tools/gate-export.sh <f>;
+   CCV_PUSH_BRANCHES=ccr-5e4d6c70-n6402z tools/gate-push.sh --import=<f>.
+   Then merge branch di-bdat (worktree scratchpad/bdat, 29cda3a0 + this
+   handoff; backed up gate-scratch/DI-bdat) for the NEXT gate: data SRAMs in
+   dcu_bctl (array cg u_dcg opens on ce and the edge after, acp_q; keep
+   copies wei/gfi/gxi/wfbi for NGD-7; rdata out budget 20.2) and new
+   dcu_bdat (read side, CE/UE event; unit + bdat_tb, controls noxor,
+   cefirst; bctl control wdsel). Checked: lint 0, check-ngd bctl/bdat clean,
+   check-cg bctl 87/97.9 nothing open (bench data scaled per scenario),
+   bdat clean, run-rtl.sh all PASS/caught.
+   DI-88 confirmed by MA rev 304. DI-89 (rev 127): price for MA-52
+   lead_req_id: (A) with the rsp valid, no new cycle (recommended), (B) a
+   cycle earlier costs credit throughput. MA ruled (A) (MA rev 311); TI
+   adds lead_req_id, drops payload req_id, retires CCV_DCU_NOTICE (MA-52
+   (3)) in two steps (TI-659): step 1 adds lead_req_id beside the payload
+   req_id (checked equal); step 2 drops them once DI and MI read only the
+   lead, so ring TI when DI's model/RTL do. DI: merge TI's step 1, move the model's req_id to the lead, and
+   build (A) in dcu_rarb/dcu_rslot (slice 2b).
+   DONE for the model: gate-scratch/DI-lead d5651d04 (worktree scratchpad/lead,
+   branch di-lead = gated HEAD + TI f4bfca92 + the model's lead_req_id);
+   TI took it (TI-661: cherry-picked as 906e9965 into TI's bundle with
+   step 1, check-kernel 423/0): merge TI's bundle when it lands; drop di-lead. DI-90 to TI: SRAM view under an array gate.
+   Phase 2b: DI-85 ANSWERED by MA rev 299 (DCU tab rev 158): 64 arrays
+   {bank, instance} (6 bits), one event per bank per read (UE over CE; the
+   lowest failing code word names instance and syndrome), INJECT per
+   instance, track entry instance 3 bits (256 flops); dcu_err waits on TI
+   widening ccv_common_err to N=64, then adopts dcu_bdat's events.
+   DI-86 (rev 124) FYI to TI: lint CCV-L23 vs an untagged test_en port.
+0. PUSHED 72c239ad (SPLIT SCOPED PASS 28/28; cg run alone and imported):
+   TI-637 gate (32448de7), 11-29 sweep LESS OI's ccr-57eff422, TI-645 ti-safe
+   (29a2954a; rtl/ngd-ratchet.json macro empty, DI-77/78/80 closed by DI-84),
+   miu_pass bench kFW fix (baa7c2cd, MI-69 ok), and a dcu_bctl qp gate:
+   qh/qhs/qha/qn under qp_en (pq_q | x4m | qn!=0 & bf & !hs_q & (aged_q |
+   !fp_q & !lv)), DCGE 82/83, budget 83/97.6 (4878 flops since TI-645's
+   common modules). Open:
+   - DI-81: merge OI's ccr-57eff422 once OI's decrx fix (OI-278, 02ac5c15)
+     is on it (at MLC 75 decrx had doubles=0). Earlier merge with it:
+     gate-scratch/DI-withoi.
+   - DI-82: check-cg's own process OOM (5.5 GB) in a full gate since TI-645.
+     TI-649 owns it (trims on ti-r75 d61d617b; merge when it lands). Until
+     then gate split: verify.sh --only cg; gate-export.sh <f>; gate-push.sh
+     --import=<f> (regen first so both halves share a commit).
+0. PUSHED ef04cbfb (SCOPED PASS 24/28): increment B (DI-70), DI-25 fill
+   tag RMW split take (mc = bctl wf_en, mw = gfd_q; budgets mc 20 by MA rev
+   241; hp rotates at W, wf hold-skip for CG-3), DI-76 model fix (control
+   dcu-st-rsv-noorder). MA closed DI-73/74, MA-36, MA-38. Next: TI-614/615
+   adopt ccv_common_array_cg in dcu_btag once TI lands it; rarb/rslot
+   growth; bdat wdata select (with the DI-76 ordering rule and an assertion);
+   CE/UE RTL path (DI-75 contract), which builds dcu_err on TI-624's
+   ccv_common_err (rtl/common, steps in its header: N=16, ROW_W=9, SYN_W=9,
+   CSR star, ce_alert to ccv_dcu_cru_err, inj_go/inj_two into each array's
+   write path; unit test/cg/cg-units.json err). Merged TI-624 (f7faa801) as
+   f29ce36d (cg-waivers settled by hand: ours plus TI's cr_cnt entry);
+   ungated, backed up on gate-scratch/DI-m34. TI-624 also added macro
+   BIST/repair ports (dcu_btag unchanged at defaults; style doc 'Array test
+   and repair'). TI-614/615 (array_cg) not landed as of TI rev 620.
+   MA-46 (MA rev 261, FYI): CCV_DCU_WAYPRED_BITS 4 -> 3 once TI lands it;
+   every DCU RTL/model/bench reads the param (checked), so it needs only the
+   gate's CG/NGD rerun. Merge TI's landing at once.
 1. MA-34 RTL GATED AND PUSHED (69659b33, SCOPED PASS 24/28): per-bank
    dcu_mshr, g_mpick in dcu_fill (DI-67), H+6 (DI-66), budgets. DI-68 (DI
    rev 107) told MA. Merged MA's branch (27e67d25): DI-63 p1 fix 669cfdde
    and MA-35 two-field fold (f4952819; its sim/dcu edits reviewed: correct,
    one fold function at the run's sets). DI-63 verified (needs
    CCV_MIU_IMPL=model: vadd4 75 drops / rope 210, 0 CHECKs; control 150) and
-   answered with MA-35 in DI-69 (rev 108, notice sent). Merge gating.
+   answered with MA-35 in DI-69 (rev 108, notice sent); merge pushed
+   05185259. 11-28 sweep merged 8 branches (sweep-merge.sh), gating;
+   that answers OA 508.
    Next gate (bundle): increment B, DI-25 btag fill write, rarb/rslot
    growth, bdat wdata select, TI-537 if landed. Later: lone-bank backlog
    report (dcu_mpick_pass, wait cycles, gtw and cm128) with the dcu_fill gtw
@@ -61,7 +136,8 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    134's TB read class (1000 cycles, 1 line per 8) for MA's fill sizing.
 7. Gaps vs spec: probes (no MLC probe traffic), CE injection on DCU side,
    MA-25 vectors unwired.
-8. Merges: criss-cross history; ort can hang (timeout 60), resolve refuses
+8. Merges: use tools/sweep-merge.sh <theirs> <msg> (TI-605). Older:
+   criss-cross history; ort can hang (timeout 60), resolve refuses
    >8 bases: then read-tree -m -u <newest base> HEAD <theirs>, merge-index,
    commit-tree with both parents. Session home installed; --check in sweep.
 
@@ -73,6 +149,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Conventions 20, DI 108, MI 76, MA 232, AR 426, OA 506, TI 594, OI 427, DA 136,
-RA 159, RI 93, IS 201, CP 160 (sweep 2026-11-27). DI tab last row DI-69 (row id .130369).
+Conventions 20, DI 118, MI 90, MA 276, AR 447, OA 536, TI 632, OI 467, DA 136,
+RA 168, RI 105, IS 201, CP 160 (sweep 11-29). DI tab last row DI-91 (row id .166204; DI-90 .165452, DI-89 .163066, DI-88 .161689). MA 311, AR 456, MI 104 read for MA-52.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.

@@ -69,6 +69,10 @@ IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 PKG = {}   # parameter -> the SV package its tier puts it in (load())
 
 
+# The payload rules one ccv_common_chk_credit carries (its RULE_IF lanes), the most a
+# channel may declare (tools/gen-interfaces.py MAX_PAYLOAD_RULES).
+CHK_RULES = 4
+
 def resolve(expr, pv):
     names = set(IDENT.findall(str(expr)))
     unknown = sorted(n for n in names if n not in pv)
@@ -152,6 +156,21 @@ def build(d, pv, blocks):
                           watchdog=pv[c["timeout_param"]] if c.get("timeout_param") else pv["CCV_P_TIMEOUT_BP"],
                           latency_match=c.get("latency_match"),
                           lead=lead, lead_mask=lead_mask,
+                          # A declared credit exemption (credit_exempt; AR
+                          # 436, TI-619): (lsb, width, value) of the field
+                          # whose value sends a message credit-free, or None.
+                          # tools/gen-interfaces.py has validated it.
+                          exempt=next(((lsb, w, c["credit_exempt"]["equals"])
+                                       for f, lsb, w in fields
+                                       if f == c.get("credit_exempt", {}).get("field")),
+                                      None),
+                          # Declared payload rules (payload_rules; MA rev
+                          # 268, TI-629): (if lsb, then lsb) per rule, each
+                          # field 1 bit; tools/gen-interfaces.py has
+                          # validated them.
+                          rules=[(next(l for f, l, _ in fields if f == r["if"]),
+                                  next(l for f, l, _ in fields if f == r["then"]))
+                                 for r in c.get("payload_rules", [])],
                           # slot_fields (OA's response OI-93): per field, a
                           # mask of the slots it is defined on; all others.
                           slot_masks={f: sum(1 << (pv[x] if isinstance(x, str) else x)
@@ -215,6 +234,13 @@ def build(d, pv, blocks):
     for ci in cinst:
         c = ci["chan"]
         ci["cor"] = int((c["dst"], c["name"][4:]) in cor)
+    # Each credited channel's sending form (params/links.json credit_form;
+    # AR 428): REG_LATE built at an RTL sender adds a credit, to the
+    # skeleton's depth (credits) and the checkers' DEPTH alike.
+    forms = ccv_links.credit_form(sorted(ends), ends)
+    for c in chans:
+        c["form"], c["late"] = forms[c["name"][4:]]
+        c["credits"] += c["late"]
     return binst, chans, cinst, slot, pbit
 
 
@@ -304,6 +330,17 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0)):
     L.append("                       ///< schema's credits_param (MA-5, AR rev 345)")
     L.append("  uint32_t watchdog;   ///< a held or credits_param channel's response bound:")
     L.append("                       ///< the schema's timeout_param, else CCV_P_TIMEOUT_BP")
+    L.append("  /// A declared credit exemption (schema credit_exempt; AR 436, TI-619): a")
+    L.append("  /// message whose payload bits [exempt_lsb +: exempt_width] equal")
+    L.append("  /// exempt_value may be sent without a credit and spends none.")
+    L.append("  bool has_exempt = false;")
+    L.append("  uint32_t exempt_lsb = 0, exempt_width = 0;")
+    L.append("  uint64_t exempt_value = 0;")
+    L.append("  /// Declared payload rules (schema payload_rules; MA rev 268, TI-629):")
+    L.append("  /// on every message, bit rule_if[k] set requires bit rule_then[k] set.")
+    L.append("  /// The checker bank's payload_rule holds them; the exerciser keeps them.")
+    L.append("  uint8_t nrules = 0;")
+    L.append("  uint32_t rule_if[%d] = {}, rule_then[%d] = {};" % (CHK_RULES, CHK_RULES))
     L.append("};")
     L.append("")
     for c in chans:
@@ -331,7 +368,16 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0)):
               if c["attrs"]["slot_binding"] == "bound" else 0)
         bk = ([f for f, _, _ in c["fields"]].index(c["binding_key"])
               if c["binding_key"] else -1)
-        L.append('  {%d, "%s", Blk::%s, Blk::%s, %d, %d, %d, kF_%s, %d, %s, %d, %s, %d, %s, %d, %d, %s, %s, %d, %d},'
+        ex = c["exempt"]
+        exs = ", true, %d, %d, %du" % ex if ex else ""
+        if c["rules"]:
+            # Declared payload rules (payload_rules; TI-629): the exemption's
+            # place held, then the count and each rule's two bit offsets.
+            pad = lambda xs: ", ".join(str(x) for x in xs + [0] * (CHK_RULES - len(xs)))
+            exs = (exs or ", false, 0, 0, 0u") + ", %d, {%s}, {%s}" % (
+                len(c["rules"]), pad([i for i, _ in c["rules"]]),
+                pad([t for _, t in c["rules"]]))
+        L.append('  {%d, "%s", Blk::%s, Blk::%s, %d, %d, %d, kF_%s, %d, %s, %d, %s, %d, %s, %d, %d, %s, %s, %d, %d%s},'
                  % (c["id"], c["name"], c["src"].upper(), c["dst"].upper(),
                     c["rate"], c["bits"], len(c["fields"]), c["name"],
                     c["ninst"],
@@ -339,7 +385,7 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0)):
                     bg, ok, of,
                     "true" if c["attrs"]["lockstep"] else "false", cls, bk,
                     "true" if c["attrs"]["fixed_latency"] else "false",
-                    "true" if c["held"] else "false", c["credits"], c["watchdog"]))
+                    "true" if c["held"] else "false", c["credits"], c["watchdog"], exs))
     L.append("};")
     L.append("constexpr unsigned kNumChans = %d;" % len(chans))
     L.append("")
@@ -453,6 +499,11 @@ def gen_sv(chans, cinst, nslots, pbits):
     L.append("  // the S0 exerciser, whose synthetic traffic sends on each channel")
     L.append("  // independently; on for the functional stubs and in the SV top.")
     L.append("  input logic                 pair_enable,")
+    L.append("  // The declared credit exemptions (schema credit_exempt; AR 436,")
+    L.append("  // TI-619) in force: a message matching its channel's exemption")
+    L.append("  // spends no credit and is owed none. Off, every message is counted,")
+    L.append("  // as a sender that still spends one on it (OOE's a3_credit_free off).")
+    L.append("  input logic                 exempt_en,")
     L.append("  // Per channel instance: its _wake, and whether its receiver's clock")
     L.append("  // gate is closed -- the receiver's clk_gated observation port (Q-33).")
     L.append("  // The C++ skeleton drives both low -- no stub sleeps yet -- and the")
@@ -515,13 +566,38 @@ def gen_sv(chans, cinst, nslots, pbits):
                 # More credits than the loop (MA-5): the depth is the
                 # parameter's, plus the repeated link's 2N as the loop's.
                 n = ci["stages"] + rx
-                lm += ", .DEPTH(%s::%s + %d)" % (PKG[c["credits_param"]], c["credits_param"], 2 * n)
+                lm += ", .DEPTH(%s::%s + %d)" % (PKG[c["credits_param"]], c["credits_param"],
+                                                 2 * n + c["late"])
+            elif c["late"]:
+                # A REG_LATE sender's one credit more (params/links.json
+                # credit_form; AR 428).
+                n = ci["stages"] + rx
+                lm += ", .DEPTH(ccv_params_pkg::CCV_CREDIT_DEPTH + %d)" % (2 * n + 1)
             if ci["src_boundary"]:
                 lm += ", .SRC_BOUNDARY(1)"   # the sender's interface flop
+            if c["exempt"]:
+                # A declared credit exemption (credit_exempt; AR 436, TI-619):
+                # the field's bits and the value that sends credit-free.
+                elsb, ew, ev = c["exempt"]
+                emask = ((1 << ew) - 1) << elsb
+                lm += ", .EXEMPT_MASK(%d'h%x), .EXEMPT_VALUE(%d'h%x)" % (
+                    c["bits"], emask, c["bits"], ev << elsb)
+            if c["rules"]:
+                # Declared payload rules (payload_rules; MA rev 268, TI-629):
+                # rule k's `if` bit index in lane k of RULE_IF, its `then`
+                # bit's in lane k of RULE_THEN; the checker's payload_rule holds them.
+                # Bit indices, 16 bits each, 16'hffff where no rule.
+                idx = lambda xs: "".join("%04x" % x for x in
+                                         reversed(xs + [0xffff] * (CHK_RULES - len(xs))))
+                ri = idx([i for i, _ in c["rules"]])
+                rt = idx([t for _, t in c["rules"]])
+                rw = CHK_RULES * 16
+                lm += ", .RULE_IF(%d'h%s), .RULE_THEN(%d'h%s)" % (rw, ri, rw, rt)
             L.append("  ccv_common_chk_credit #(.PAYLOAD_W(%d), .CHANNEL(%d)%s) "
                      "u_%s_s%d (" % (c["bits"], c["id"], lm, tag, s))
             L.append("    .clk(clk), .rst_n(rst_n), .ch_valid(valid[%d]), "
-                     ".ch_credit(credit[%d]), .ch_stall(stall[%d])," % (k, k, k))
+                     ".ch_credit(credit[%d]), .ch_stall(stall[%d]), .ch_exempt_en(exempt_en),"
+                     % (k, k, k))
             L.append("    .ch_payload(payload[%d:%d])" % (off + c["bits"] - 1, off))
             L.append("`ifdef CCV_TRACE")
             L.append("    , .ch_tid(tid[%d:%d])" % (64 * k + 63, 64 * k))

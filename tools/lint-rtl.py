@@ -843,6 +843,9 @@ MACROS = {
     "ccv_common_rf_1r1w_be": ("re", "we"),
 }
 MACRO_TYPES = ("sram", "rf")
+# The modules that may instantiate the ctech ICG (CCV-L27): the block's gate
+# and an array's (Daniel, 2026-11-28; MACRO-4).
+ICG_HOMES = ("ccv_common_clk", "ccv_common_array_cg")
 
 
 def is_macro(name):
@@ -1548,6 +1551,23 @@ def check_file(path, rel):
                     "a latch outside rtl/ctech/. The only latch in the design "
                     "is the one inside the ctech ICG's simulation view; "
                     "anything else that needs one is a ctech cell")
+
+        # The cell itself has two homes and no third (Daniel, 2026-11-28):
+        # ccv_common_clk, the block's gate, and ccv_common_array_cg, an
+        # array's (MACRO-4). An ICG instantiated anywhere else is a gate no
+        # rule sizes, times or measures as either.
+        if not ctech:
+            for s0, e0, n, ln in spans:
+                if n in ICG_HOMES:
+                    continue
+                body = src[s0:e0]
+                im = re.search(r"\bccv_common_ctech_icg\b\s*(?:#\s*\(|[a-z_]\w*\s*\()", body)
+                if im:
+                    add("CCV-L27", ln + body[:im.start()].count("\n"),
+                        "module %s instantiates ccv_common_ctech_icg. The ICG lives "
+                        "only inside ccv_common_clk (a block's gate) and "
+                        "ccv_common_array_cg (an array's, MACRO-4): instantiate one "
+                        "of those" % n)
 
         # -- CCV-L21: stage tags are well formed and consistent -------------
         for kind, clk, body, ln, pos in always_blocks(src):
@@ -2376,6 +2396,13 @@ def check_connections(src, rel, add, signers, fbdir):
         # ports and nets carry no stage, and a path through it is the
         # parent's combinational logic, held to the plain arithmetic.
         pseq = bool(dep_graph(pbody)[1])
+        # A library module's own nets carry no stage either (CCV-L29 holds a
+        # block's sequential modules only; "Not on a common module's
+        # formals"): one under rtl/common and the like that instantiates a
+        # helper (ccv_common_cr_cnt's ccv_common_cr_nxt, TI-537) is held to
+        # nothing here, as its own ports are to its parents.
+        if rel.startswith(CONN_OUT):
+            continue
         fp, decl, _, _ = feedback_decls(fbdir, parent)
         xdecl = {k: v for k, v in decl.items() if "." in k}
         table_regs = sibling_tables(pbody, local, idx, fbdir)

@@ -689,6 +689,8 @@ public:
   }
   bool release(unsigned i) { return used_.erase(i) != 0; }
   bool empty() const { return used_.empty(); }
+  unsigned cap() const { return n_; }                       ///< ids it may hold
+  unsigned inUse() const { return unsigned(used_.size()); } ///< ids out now
 private:
   unsigned n_;
   std::set<unsigned> used_;
@@ -718,9 +720,9 @@ public:
     // Every sender is clocked exactly once a cycle, launching or not.
     for (size_t j = 0; j != outs.size(); ++j) {
       Pend &p = pend_[j];
-      outs[j].tx->cycle(p.go, p.msg, p.tid);
+      outs[j].tx->cycle(p.go, p.msg, p.tid, p.exempt);
       if (p.go) logLaunch(uint16_t(outs[j].ci->chan), p.msg, p.tid);
-      p.go = false;
+      p.go = p.exempt = false;
     }
     if (busy() || kill_pending_) ++k_.busy;
     // A message left in a receiver is one this stub does not handle. The
@@ -750,9 +752,20 @@ protected:
     const int j = outIdx(chan, slot, inst);
     return !pend_[j].go && outs[j].tx->canSend();
   }
+  /// Under the run's declared credit exemptions (Kernel::credit_exempt;
+  /// schema credit_exempt, AR 436, TI-619), a message its channel exempts
+  /// goes credit-free here too, so a sender written before the exemption
+  /// spends none on it; exempt-any (control (i)) sends every message on
+  /// such a channel credit-free, which Sender::badExempt counts.
   void send(unsigned chan, unsigned slot, const Bits &msg, uint64_t tid,
             unsigned inst = 0) {
     const int j = outIdx(chan, slot, inst);
+    if (k_.credit_exempt && outs[j].tx->hasExemption() &&
+        (outs[j].tx->exempts(msg) || k_.brk == "exempt-any") && !pend_[j].go &&
+        outs[j].tx->canSendExempt()) {
+      sendExempt(chan, slot, msg, tid, inst);
+      return;
+    }
     if (pend_[j].go || !outs[j].tx->canSend()) {
       std::fprintf(stderr, "%s: send on %s slot %u without a credit\n", kind(),
                    kChans[chan].name, slot);
@@ -771,7 +784,34 @@ protected:
           break;
         }
     }
-    pend_[j] = {true, msg, tid};
+    pend_[j] = {true, msg, tid, false};
+  }
+  /// Whether a credit-exempt message may go on a slot this cycle: the run's
+  /// exemptions are in force, the channel declares one, nothing is pending
+  /// and there is no stall. No credit is needed.
+  bool canExempt(unsigned chan, unsigned slot, unsigned inst = 0) {
+    const int j = outIdx(chan, slot, inst);
+    return k_.credit_exempt && !pend_[j].go && outs[j].tx->canSendExempt();
+  }
+  /// Send `msg` under its channel's declared credit exemption (schema
+  /// credit_exempt; AR 436, TI-619): with no credit, spending none. Only
+  /// where canExempt() holds; a payload the exemption does not cover is a
+  /// check failure here, and is still sent credit-free, so Sender::badExempt
+  /// and the checker bank witness it too.
+  void sendExempt(unsigned chan, unsigned slot, const Bits &msg, uint64_t tid,
+                  unsigned inst = 0) {
+    const int j = outIdx(chan, slot, inst);
+    if (!canExempt(chan, slot, inst)) {
+      std::fprintf(stderr, "%s: credit-exempt send on %s slot %u, which may not take one now "
+                   "(exemptions %s, declared %d)\n", kind(), kChans[chan].name, slot,
+                   k_.credit_exempt ? "in force" : "not in force",
+                   int(outs[j].tx->hasExemption()));
+      std::abort();
+    }
+    if (!outs[j].tx->exempts(msg) && k_.brk != "exempt-any")
+      k_.fail("%s: a credit-free send on slot %u of a payload its exemption does not cover",
+              kChans[chan].name, slot);
+    pend_[j] = {true, msg, tid, true};
   }
   /// The credits a slot holds now: a sender that promises a message for a
   /// later cycle (a notice's partner, OA-23) keeps one back for it.
@@ -864,6 +904,9 @@ protected:
   }
   /// Under creditAtRelease: the resource one taken message held is free.
   void release(unsigned chan, unsigned slot, unsigned inst = 0) { rx(chan, slot, inst).release(); }
+  /// Under creditAtRelease: the message just taken on `slot` holds no
+  /// credit, by its channel's declared exemption (Receiver::exempt).
+  void exempt(unsigned chan, unsigned slot, unsigned inst = 0) { rx(chan, slot, inst).exempt(); }
   /// The oldest message on a slot, left in place.
   const Receiver::Msg &peek(unsigned chan, unsigned slot, unsigned inst = 0) {
     return rx(chan, slot, inst).front();
@@ -942,7 +985,7 @@ private:
   uint32_t kill_mask_ = 0;
   unsigned kill_epoch_ = 0;
 
-  struct Pend { bool go = false; Bits msg; uint64_t tid = 0; };
+  struct Pend { bool go = false; Bits msg; uint64_t tid = 0; bool exempt = false; };
   bool built_ = false;
   std::map<std::tuple<unsigned, unsigned, unsigned>, int> out_, in_;
   std::vector<Pend> pend_;

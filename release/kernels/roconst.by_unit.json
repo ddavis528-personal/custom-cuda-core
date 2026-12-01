@@ -2220,13 +2220,13 @@
    "s": "t",
    "ts": 63,
    "pid": 3,
-   "tid": 9,
+   "tid": 6,
    "args": {
-    "instr_uid": 4611686018427387908,
-    "unit": "ccv_ooe_miu_memop",
-    "channel_id": 9,
-    "payload_lo": 32768,
-    "payload_hi": 2148130816
+    "instr_uid": 4611686018427387906,
+    "unit": "ccv_rcu_ooe_done",
+    "channel_id": 6,
+    "payload_lo": 0,
+    "payload_hi": 0
    }
   },
   {
@@ -2236,13 +2236,13 @@
    "s": "t",
    "ts": 63,
    "pid": 3,
-   "tid": 6,
+   "tid": 9,
    "args": {
-    "instr_uid": 4611686018427387906,
-    "unit": "ccv_rcu_ooe_done",
-    "channel_id": 6,
-    "payload_lo": 0,
-    "payload_hi": 0
+    "instr_uid": 4611686018427387908,
+    "unit": "ccv_ooe_miu_memop",
+    "channel_id": 9,
+    "payload_lo": 32768,
+    "payload_hi": 2148130816
    }
   },
   {

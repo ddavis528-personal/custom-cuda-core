@@ -100,6 +100,12 @@ void init() {
   if (oracle.empty()) die("no +ccv_oracle=<oracle.jsonl>");
   if (std::string e = g->k.loadOracles(oracle); !e.empty()) die("%s", e.c_str());
   g->k.name = kernelName(oracle);
+  // The SV top's checker bank takes no credit exemption yet (its exempt_en
+  // is tied off; tools/gen-top.py): a run whose blocks send one credit-free
+  // would read there as a phantom credit, so it is refused by name.
+  if (g->k.credit_exempt)
+    die("the SV-hosted top does not take the declared credit exemptions yet "
+        "(CCV_CREDIT_EXEMPT=1 or a3_credit_free=1); run them in the C++ host");
   const std::string brk = plusarg("ccv_break");
   g->k.brk = brk.empty() ? "none" : brk;
   if (std::string c = plusarg("ccv_cycles"); !c.empty())

@@ -24,6 +24,12 @@
       "by": "MA",
       "date": "2026-11-23",
       "why": "straight from flops; pid and pv from (* keep *) copies of the preselects (MIU tab rev 181, Port NGD budgets: miu_ids outputs out 0)"
+    },
+    "tk_cm06h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "the take, miu_lead's launch flop rv_cm06h (out 0); arrival 2.0, as every other flop-driven input MA has set (revs 309, 316): 12.2 to flops, 14.2 with it (MA tab rev 317, re:MI-87 (b))"
     }
   }
 }

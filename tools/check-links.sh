@@ -63,6 +63,31 @@ else
   bad "links.json validator" "${missed# }"
 fi
 
+# An interim top (OA 522, OI-249): ccv_<b> with a non-empty ccv_<b>.tp.txt is
+# not RTL yet, so "all" stays legal for it; once the list empties it counts,
+# and the control (an emptied list) must put it back among the RTL tops.
+if python3 - <<'PY'
+import os, sys, tempfile
+sys.path.insert(0, "tools")
+import ccv_links as lk
+r = tempfile.mkdtemp()
+os.makedirs(os.path.join(r, "rtl", "zz"))
+open(os.path.join(r, "rtl", "zz", "ccv_zz.sv"), "w").write("module ccv_zz;\nendmodule\n")
+tp = os.path.join(r, "rtl", "zz", "ccv_zz.tp.txt")
+open(tp, "w").write("# test ports\ntp_a\n")
+interim = "zz" not in lk.rtl_tops(r)
+open(tp, "w").write("# emptied\n\n")
+emptied = "zz" in lk.rtl_tops(r)
+os.remove(tp)
+plain = "zz" in lk.rtl_tops(r)
+sys.exit(0 if (interim and emptied and plain) else 1)
+PY
+then
+  say "rtl_tops: an interim top with test ports is not RTL" "PASS (control: an emptied tp.txt counts it again)"
+else
+  bad "rtl_tops interim top" "a listed tp.txt was counted as RTL, or an emptied one was not"
+fi
+
 # no_flop, on a copy of the design's own file with one entry changed: each
 # refused by name. A DPI block's sending end off no_flop is a second register
 # in series, a link stage no derive counts (AR's rev 309 (1)). The first
@@ -135,10 +160,51 @@ else
   bad "links.json credit_on_receipt validator" "${missed# }"
 fi
 
+# credit_form (AR 428; RA-160/162), on a copy of the design's own file with
+# one entry changed: each refused by name. A form is a credited channel's
+# sending end's; REG at a flopped sending end runs below full rate at the
+# depth it adds (tools/check-formal.sh, credit ends reg). And the entry is
+# read: without rcu_pca_mig's REG, RCU's RTL sender takes the default
+# REG_LATE, and its checker's DEPTH (the generated bank) moves by one.
+refused=0; missed=""
+while IFS='|' read -r want edit; do
+  [ -z "$want" ] && continue
+  python3 - "$edit" >"$T/cf.json" <<'PY'
+import json, sys
+d = json.load(open("params/links.json"))
+exec(sys.argv[1], {"cf": d["credit_form"], "nf": d["no_flop"]})
+json.dump(d, sys.stdout)
+PY
+  if out=$(CCV_LINKS="$T/cf.json" python3 tools/gen-skel.py --check 2>&1); then
+    missed="$missed [accepted: $edit]"
+  elif ! grep -q -- "$want" <<<"$out"; then
+    missed="$missed [$want: $(grep -m1 -v problem <<<"$out" | xargs)]"
+  else
+    refused=$((refused + 1))
+  fi
+done <<'CASES'
+REG at a flopped sending end|nf[1]["channels"].remove("rcu_pca_mig")
+is not rcu_pca_mig's source|cf.append({"end": "rcu_pca_mig@pca", "form": "COMB", "why": "x"})
+is fixed_latency|cf.append({"end": "rcu_lane_ops@rcu", "form": "COMB", "why": "x"})
+is not one of|cf[0]["form"] = "FAST"
+listed twice|cf.append(dict(cf[0]))
+says no why|cf[0].pop("why")
+unknown key|cf[0]["when"] = "x"
+an end is '<channel>@<block type>'|cf.append({"end": "rcu_pca_mig", "form": "REG", "why": "x"})
+stale|cf.clear()
+CASES
+if [ -z "$missed" ]; then
+  say "links.json: credit_form off its ends refused, read" "PASS ($refused cases, each by name)"
+else
+  bad "links.json credit_form validator" "${missed# }"
+fi
+
 # no_flop_port_budget (AR's rev 326), on a copy of the design's own file with
 # one entry changed: each refused by name. Only a no-flop receiving end whose
 # link takes no stage is held to its port budget; a flopped end's logic is
-# behind the wrapper's flop, and a sending end stays at 0 NGD.
+# behind the wrapper's flop, and a sending end stays at 0 NGD but for its
+# credit input, an entry with "port": "credit" (AR 442 (1)): one naming its
+# valid, a payload field or its lead, or no port, is refused.
 refused=0; missed=""
 while IFS='|' read -r want edit; do
   [ -z "$want" ] && continue
@@ -163,11 +229,38 @@ its link takes a repeater stage|lk.append({"channel": "lane_rcu_res", "route": "
 listed twice|pb.append(dict(pb[0]))
 says no why|pb[0].pop("why")
 unknown key|pb[0]["when"] = "x"
+budgets its valid at a sending end|pb.append({"end": "rcu_pca_mig@rcu", "port": "valid", "why": "x"})
+budgets payload field row_data at a sending end|pb.append({"end": "rcu_pca_mig@rcu", "port": "row_data", "why": "x"})
+budgets its lead at a sending end|pb.append({"end": "rcu_ooe_done@rcu", "port": "lead_br_taken", "why": "x"})
+budgets its lead at a sending end|pb.append({"end": "rcu_pca_mig@rcu", "port": "lead", "why": "x"})
+is fixed_latency: its sending end has no credit|pb.append({"end": "rcu_lane_ops@rcu", "port": "credit", "why": "x"})
+a flopped end (not no_flop)|nf[1]["channels"].remove("rcu_pca_mig"); pb.append({"end": "rcu_pca_mig@rcu", "port": "credit", "why": "x"})
+names port 'credit' at a receiving end|pb[0]["port"] = "credit"
 CASES
 if [ -z "$missed" ]; then
   say "links.json: no_flop_port_budget off its ends refused" "PASS ($refused cases, each by name)"
 else
   bad "links.json no_flop_port_budget validator" "${missed# }"
+fi
+# ...and a sending end's credit input taken (AR 442 (1)): rcu_pca_mig@rcu's
+# entry is read as that end's credit budget, and as no receiving end's.
+if out=$(python3 - "$T/pbc.json" <<'PY' 2>&1
+import json, sys
+sys.path.insert(0, "tools")
+import ccv_links as lk
+d = json.load(open("params/links.json"))
+d["no_flop_port_budget"].append({"end": "rcu_pca_mig@rcu", "port": "credit", "why": "x"})
+json.dump(d, open(sys.argv[1], "w"))
+ends, _ = lk.schema_ends()
+recv, cred = lk.port_budget_entries(sorted(ends), ends, sys.argv[1])
+assert ("rcu", "rcu_pca_mig") in cred and ("rcu", "rcu_pca_mig") not in recv, (recv, cred)
+assert lk.no_flop_port_budget(sorted(ends), ends, sys.argv[1]) == recv
+assert lk.no_flop_credit_budget(sorted(ends), ends, sys.argv[1]) == cred
+PY
+); then
+  say "links.json: a sending end's credit budget taken" "PASS"
+else
+  bad "links.json no_flop_port_budget credit entry" "$(tail -1 <<<"$out")"
 fi
 
 # -- 2. a busy split, end to end -------------------------------------------------

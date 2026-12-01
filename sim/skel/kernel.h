@@ -149,7 +149,22 @@ struct Kernel {
   ///   dcu-one-miss   DCU keeps one miss in flight, as it once did: a fast
   ///                  miss waits behind a slow one, and the stall kernel's
   ///                  other warps finish after the stalled one
+  ///   exempt-any     under the declared credit exemptions, every memop is
+  ///                  sent credit-free, not only an A3 (AR 436, TI-619 (i)):
+  ///                  the sender's badExempt and overCredit refuse it
+  ///   a3-credit-return  MIU takes an A3 as holding a credit and returns
+  ///                  one for it on its slot, A1's as well (ii): one credit
+  ///                  too many, the bank's no_phantom_credit and overCredit
+  ///   a1-credit-at-cmpl  MIU returns A1's credit at A1's own completion and
+  ///                  again at its A3's (iii): likewise one too many
   std::string brk = "none";
+  /// The run's declared credit exemptions are in force (schema credit_exempt;
+  /// AR 436, MA-40, TI-619): an atomic-write is sent credit-free into its
+  /// A1's kept queue entry, the stubs keep that entry and the checker bank
+  /// owes it no credit. Set by loadOracles from CCV_CREDIT_EXEMPT=1, or from
+  /// OOE's own knob, a3_credit_free=1 in CCV_OOE_CONFIG (OI flips it). Off,
+  /// an atomic-write spends a credit like any memop, as before.
+  bool credit_exempt = false;
 
   // -- filled in by the stubs ------------------------------------------------
   std::map<uint64_t, uint8_t> mem;                 ///< testbench memory
@@ -298,6 +313,9 @@ struct Kernel {
       "fet_pred_partial",
       // .shared through SPM (TI's rev 230).
       "spm_pass", "spm_conflict", "spm_passes_peak", "spm_wait", "shared_fault",
+      // SPM's read-modify-write passes (AR 371), and the cycles a pass waited
+      // for a bank port one held.
+      "spm_rmw", "spm_rmw_wait",
       // Lanes at a barrier wait in FET (TI-40).
       "bar_park", "bar_diverged", "bar_unpark", "bar_syu_wait",
       // Decode-queue credits at FET (TI-46 (b)).
@@ -316,6 +334,16 @@ struct Kernel {
       "cas_lane", "cas_lane_off",
       // MIU's memop queue entries held on one slot, at most (MA-5).
       "memop_entries_peak",
+      // Misses whose entry and credit freed once every line was sent to DCU,
+      // ahead of their completion (DA rev 137, PF-55 option B; MA-50).
+      "memop_entry_at_send",
+      // Of those, loads holding a return record, freed at their last
+      // pass's launch + 2 (MA-54, MI-84).
+      "memop_entry_at_record",
+      // AR 436 (MA-40, TI-619), under the declared credit exemptions: A3s
+      // that arrived credit-free into their A1's kept entry, and A1
+      // completions whose entry and credit were kept for their A3.
+      "a3_credit_free", "a1_entry_held",
       // A demoted warp's straggler walked on arrival, and one whose lanes
       // no beat had named yet (AR 395).
       "decq_straggler", "decq_straggler_beat",

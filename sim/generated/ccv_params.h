@@ -124,15 +124,15 @@ static constexpr uint32_t kDcuMshr = 128;
 /// decided at the block-level grill-me (MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419))
 static constexpr uint32_t kMiuDcuIds = 160;
 
-/// Memops MIU tracks in flight between issue and completion, each with a record (bin miu_memop_rec_full when all are taken; MA-34, AR 419 (2)). CCV_MIU_PIPES stays 4: the AGU pipes are not the in-flight limit.  Requires: CCV_MIU_MEMOPS_INFLIGHT >= CCV_MIU_PIPES.
-/// decided at the block-level grill-me (MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419))
+/// Memops MIU tracks in flight between issue and completion, each with a record (bin miu_memop_rec_full when all are taken; MA-34, AR 419 (2)). Since DA rev 137 (MA-50; amended by MA-54, MA rev 313, MI-84) a missed load's queue entry, and its ccv_ooe_miu_memop credit, frees once every line is sent to DCU and its last pass is past A2 (a record's at its last launch + 2, a non-record one-line miss's at its L1-contract cycle + 1), so the records, not the credits, hold a miss's outstanding lines for the memory latency: 80 (MA-50), covering the 79 lines in flight OA 557 measured at the PF-55 point (MA-49). CCV_MIU_PIPES stays 4: the AGU pipes are not the in-flight limit. It stays 8 until MI's miu_rec RTL and bench are built for 80 (MA-50, DA rev 137; TI-674): miu_rec sizes its record vectors by it, and its bench does not build at 80. MI raises it with that change.  Requires: CCV_MIU_MEMOPS_INFLIGHT >= CCV_MIU_PIPES.
+/// decided at the block-level grill-me (MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419); MA-50 (DA rev 137, PF-55 option B; TI-652): 8 -> 80)
 static constexpr uint32_t kMiuMemopsInflight = 8;
 
 /// Scratchpad capacity, 128 KB.
 /// decided at the block-level grill-me (grill-me 2026-09-23)
 static constexpr uint32_t kSpmBytes = 131072;
 
-/// Scratchpad banks, 32 x 32 bits. Bank conflicts are a first-order GEMM effect, which is why the scratchpad is a design block rather than testbench.
+/// Scratchpad banks, 32 x 32 bits. Bank conflicts are a first-order GEMM effect, which is why the scratchpad is a design block rather than testbench. Each bank is one ccv_common_rf_1r1w of 1024 x 32 (4 KiB; AR 371, DA rev 124): full rate, a read and a write a cycle, no SECDED (CCV_LAT_SPM_BASE stays 2) and no byte enables. A sub-word write (a byte, a halfword, or a lane mask that splits a word) reads the word on the read port and writes the merge on the write port the next cycle, so it takes that bank's read slot, which the resolver gives no read pass that cycle (a bank conflict, in conflict_serialization); a whole-word write goes straight through. Fallback if the 1024-word read launch is too deep: 2 x 512-word RFs a bank.
 /// decided at the block-level grill-me (grill-me 2026-09-23)
 static constexpr uint32_t kSpmBanks = 32;
 
@@ -244,6 +244,14 @@ static constexpr uint32_t kMacroSramMinBytes = 4096;
 /// physical target, not a structure size (Daniel, 2026-11-17 (array size limits per macro instance, a waiver outside them))
 static constexpr uint32_t kMacroSramMaxBytes = 32768;
 
+/// The most data one BIST broadcast group may hold, in bytes (32 KiB), the bound itself allowed: the hard-macro instances of a block that share one BIST broadcast connection (BIST_GROUP, the same number above 0), counted on their data bits before ECC, the spare row and the spare column (a 512 x 512 SRAM with (72,64) is 32 KiB). Groups run in parallel. tools/check-ngd.py, MACRO-3. docs/rtl-coding-style.md, "Array test and repair".  Requires: CCV_MACRO_BIST_GROUP_MAX_BYTES >= CCV_MACRO_SRAM_MAX_BYTES.
+/// physical target, not a structure size (Daniel, 2026-11-17 (DA rulings TI-474 to TI-476: BIST broadcast groups of up to 32 KiB logical, groups run in parallel))
+static constexpr uint32_t kMacroBistGroupMaxBytes = 32768;
+
+/// An array macro instance holding more data than this, in bytes, has a spare column and its repair mux besides its spare row (ccv_common_sram_1rw's COL_REPAIR, its data bits before ECC: DATA_W x D / 8). No register file is over it (CCV_MACRO_RF_MAX_BYTES), so none has one. docs/rtl-coding-style.md, "Array test and repair".  Requires: CCV_MACRO_COL_REPAIR_BYTES >= CCV_MACRO_RF_MAX_BYTES.
+/// physical target, not a structure size (Daniel, 2026-11-17 (DA rulings TI-474 to TI-476: column repair for arrays over 8 KiB))
+static constexpr uint32_t kMacroColRepairBytes = 8192;
+
 /// The widest data word one 1RW SRAM (ccv_common_sram_1rw) instance may hold, in bits, before its SECDED check bits (every SRAM has them; TI-474 (6)): the macro's own W may be this plus those, CCV_MACRO_SRAM_MAX_W, the bound allowed. tools/check-ngd.py, MACRO-1; outside it an instance needs a waiver with its justification (rtl/macro-waivers.json). docs/rtl-coding-style.md, "Hard macros".  Requires: CCV_MACRO_SRAM_MAX_DATA_W >= 8.
 /// physical target, not a structure size (Daniel, 2026-11-17 (array shape limits per macro instance, set by layout: dimensions that can be repeated over top; a waiver outside them))
 static constexpr uint32_t kMacroSramMaxDataW = 128;
@@ -275,6 +283,10 @@ static constexpr uint32_t kNgdCgEn = 8;
 /// Minimum dynamic clock-gating efficiency of every enable group, in percent: of the cycles its clock is enabled, the share in which its value changes. Held in each of the idle, medium and high activity scenarios; a scenario with no enabled cycle passes. tools/check-cg.py measures it (CG-3, docs/rtl-coding-style.md).  Requires: CCV_DCGE_MIN_PCT <= 100.
 /// physical target, not a structure size (Daniel, 2026-10-16 (local clock gating))
 static constexpr uint32_t kDcgeMinPct = 75;
+
+/// The floor an array clock gate's fanout floor reaches (ccv_common_array_cg; DA 2026-11-28, TI-615): a gate clocking k macros keeps CCV_DCGE_MIN_PCT - (CCV_DCGE_MIN_PCT - this) (k - 1) / 7 percent, 75 - 25 (k - 1) / 7, for 1 <= k <= 8, and this from k = 8 on. Its DCGE is, of the edges it delivers, the share on which a hard macro it clocks has work (an access sampled, or an SRAM read's data edge). Held in each of the idle, medium and high activity scenarios, like CCV_DCGE_MIN_PCT, which flop gates keep; a scenario with no enabled edge passes. tools/check-cg.py measures it (CG-3, docs/rtl-coding-style.md, "Array clock gates: MACRO-4").  Requires: CCV_DCGE_ARRAY_MIN_PCT <= CCV_DCGE_MIN_PCT.
+/// physical target, not a structure size (Daniel, 2026-11-28 (coded array clock gates, MACRO-4))
+static constexpr uint32_t kDcgeArrayMinPct = 50;
 
 /// Fewest flops behind one logically distinct enable for it to be a clock gate. A smaller group gets no ICG, which would cost about the clock load it saves: its flops are clocked every cycle and count as ungated (CG-4, docs/rtl-coding-style.md).  Requires: CCV_CG_MIN_FLOPS >= 1.
 /// physical target, not a structure size (Daniel, 2026-10-16 (local clock gating))
@@ -489,9 +501,9 @@ static constexpr uint32_t kDcuWays = 8;
 /// PROVISIONAL -- decided by: MA-19 (re AR 370 (3), DA rev 124): one entry per spare row, 16 data instances
 static constexpr uint32_t kDcuUeTrack = 16;
 
-/// DCU's way predictor: the width of each way's partial-tag fold, the XOR fold of the line's tag, PA[47:7+log2 CCV_DCU_SETS]: the page's part PA[47:16] in its k-bit chunks XOR the page offset's tag bits PA[15:7+log2 sets] in theirs, the latter empty at the built 512 sets (MA-35, MA-33 (3); sim/skel/wayfold.h and rtl/common/ccv_common_wayfold.sv, the one fold MIU's TLB and DCU's table write share; AR 405 (3)). 0 turns prediction off (the hit is then 9, CCV_LAT_L1_HIT_BASE), 1 to 16 on (the hit is 8). When on, the fold table is flops in dcu_bctl, not a register file: 64 sets x 8 ways x this a bank, 16,384 flops at 4, written only on a fill or eviction (MA-30). MIU sends the lookup's fold as ccv_miu_dcu_req's pa_fold, since DCU cannot fold the PA itself in H+3 within 25 NGD. The p1 model's CCV_P1_WAYPRED maps to it. MA's to move, AR's runs deciding.  Requires: CCV_DCU_WAYPRED_BITS <= 16.
-/// PROVISIONAL -- decided by: DA rev 128 (MA-23), MA-26; MA-30 (MA rev 154), AR 405 (AR rev 409): 4, within 0.3% of 5 on cm128priv for 4,096 fewer flops; 3 not taken
-static constexpr uint32_t kDcuWaypredBits = 4;
+/// DCU's way predictor: the width of each way's partial-tag fold, the XOR fold of the line's tag, PA[47:7+log2 CCV_DCU_SETS]: the page's part PA[47:16] in its k-bit chunks XOR the page offset's tag bits PA[15:7+log2 sets] in theirs, the latter empty at the built 512 sets (MA-35, MA-33 (3); sim/skel/wayfold.h and rtl/common/ccv_common_wayfold.sv, the one fold MIU's TLB and DCU's table write share; AR 405 (3)). 0 turns prediction off (the hit is then 9, CCV_LAT_L1_HIT_BASE), 1 to 16 on (the hit is 8). When on, the fold table is flops in dcu_bctl, not a register file: 64 sets x 8 ways x this a bank, 12,288 flops at 3, written only on a fill or eviction (MA-30). MIU sends the lookup's fold as ccv_miu_dcu_req's pa_fold, since DCU cannot fold the PA itself in H+3 within 25 NGD. The p1 model's CCV_P1_WAYPRED maps to it. MA's to move, AR's runs deciding.  Requires: CCV_DCU_WAYPRED_BITS <= 16.
+/// PROVISIONAL -- decided by: DA rev 128 (MA-23), MA-26; MA-30, AR 405; AR 439 (MA rev 261): 3, a wash with 4 (cm32priv -0.36%, cm128priv +0.29% inside +-0.43% seed spread, S1 -0.01%) for 4,096 fewer flops; 2 out (+2.79% cm128priv)
+static constexpr uint32_t kDcuWaypredBits = 3;
 
 /// How the way predictor chooses among the ways whose fold matches: 0 index (the lowest matching way), 1 recent (the most recently used). 0 since MA-30 and AR 405: the tag RF keeps no LRU and PLRU moved to dcu_bctl's flops, so recent is dropped and stays only for the models' sweeps. Read only when CCV_DCU_WAYPRED_BITS is not 0. The p1 model's WPSEL maps to it (MA-26, AR 386).  Requires: CCV_DCU_WAYPRED_SEL <= 1.
 /// PROVISIONAL -- decided by: DA rev 128 (MA-23), MA-26; MA-30, AR 405: index (recent dropped)
@@ -499,15 +511,15 @@ static constexpr uint32_t kDcuWaypredSel = 0;
 
 /// ccv_miu_dcu_req's pa_fold width (MA-30, AR 405): CCV_DCU_WAYPRED_BITS, kept at 1 bit, unread, when prediction is off.  Derived: = max(1, CCV_DCU_WAYPRED_BITS).
 /// PROVISIONAL -- decided by: with CCV_DCU_WAYPRED_BITS
-static constexpr uint32_t kWPaFold = 4;
+static constexpr uint32_t kWPaFold = 3;
 
 /// Cycles before the CSR-programmable demotion fallback fires. MLC miss is the primary trigger; this is the backstop.
 /// PROVISIONAL -- decided by: Stage 4b sweep
 static constexpr uint32_t kDemotionThreshold = 50;
 
-/// Threshold of the MLC-miss demotion trigger, the primary one: how long an MLC miss may hold the ROB head before the warp demotes. A CSR, one per trigger (Q18). 50 (AR's rev 123, which voids rev 118's 100): OI's corrected 48-seed sweep under evict with the replay drain gives 0.588 of swap-off at 50 against 0.603 at 100. Formal sets all three small. Replaces the OOE model's demote_mlc_miss knob.  Requires: CCV_DEMOTION_THRESHOLD_MLC > CCV_LAT_MLC_HIT_MAX.
+/// Threshold of the MLC-miss demotion trigger, the primary one: how long an MLC miss may hold the ROB head before the warp demotes. A CSR, one per trigger (Q18). 75 (OA 519, which voids AR rev 123's 50): on 0dcdeab6+669cfdde with DCU p1, seeds 1-3, the model MIU gives S1 -1.82%, gtr4 -3.04%, gtw32 -2.33% and vadd6 +0.73% against 50. The stub's gtw32 +1.3% is accepted while the stub is the default, and the ruling reopens if the model MIU fails M0. Formal sets all three small. Replaces the OOE model's demote_mlc_miss knob.  Requires: CCV_DEMOTION_THRESHOLD_MLC > CCV_LAT_MLC_HIT_MAX.
 /// PROVISIONAL -- decided by: RAU per-block session (register OA-8)
-static constexpr uint32_t kDemotionThresholdMlc = 50;
+static constexpr uint32_t kDemotionThresholdMlc = 75;
 
 /// MLC's tag and data pipeline for a hit, from a request accepted at its port to the response leaving it. A placeholder until MLC's session; it bounds CCV_LAT_MLC_HIT_MAX, so a deeper MLC breaks the demotion threshold's require rather than the trigger.
 /// PROVISIONAL -- decided by: MLC per-block session
@@ -833,7 +845,7 @@ static constexpr uint32_t kTimeoutMem = 2048;
 /// PROVISIONAL -- decided by: with CCV_P_TIMEOUT_MEM
 static constexpr uint32_t kTimeoutBp = 8192;
 
-/// Outstanding-message watchdog for ccv_ooe_miu_memop, whose credit stands for an MIU queue entry held for the memop's life (MA-5). A memop can wait behind the fills of every other entry of its slot: CCV_MEMOP_CREDITS entries of up to CCV_WARP_LANES lines each, fetched CCV_DCU_MSHR_PER_BANK at a time (one bank's miss buffers: a stream of one bank's lines, a 1 KiB stride, puts them all there; AR 421, MA-34), each round within CCV_P_TIMEOUT_MEM, the bound on any external latency (AR-410, re TI-531). So it is ceil(CCV_MEMOP_CREDITS x CCV_WARP_LANES / CCV_DCU_MSHR_PER_BANK) rounds of CCV_P_TIMEOUT_MEM, and it moves by itself when the memory timeout follows a real DRAM latency. The skeleton's testbench refuses any latency over CCV_P_TIMEOUT_MEM (its slow regions and CCV_TB_LATENCY). The corpus's holds must stay under it: every gate run fires response_within_n past it, and check-kernel's coremark128 line runs at CCV_TB_LATENCY=1000 so its hold passes CCV_P_TIMEOUT_BP. A watchdog and a sizing signal: each gate run reports the channel's longest credit hold (BPAGE). Before AR-410 it was CCV_MEMOP_CREDITS x CCV_P_TIMEOUT_MEM (20480, AR 350), which coremark128 nearly met only because its data sat in the testbench's 1000-cycle region by accident.  Derived: = ((CCV_MEMOP_CREDITS * CCV_WARP_LANES + CCV_DCU_MSHR_PER_BANK - 1) // CCV_DCU_MSHR_PER_BANK) * CCV_P_TIMEOUT_MEM.
+/// Outstanding-message watchdog for ccv_ooe_miu_memop, whose credit stands for an MIU queue entry (MA-5). Under DA rev 137 (MA-50; amended by MA-54, MA rev 313, MI-84) a miss's entry is held only until every line is sent to DCU and its last pass is past A2 (a record's last launch + 2, a non-record one-line miss's L1-contract cycle + 1), its outstanding lines then waiting in MIU's return records and miu_ids, and a hit's or a store's until its last completion; neither can take longer than the bound below, which still holds unchanged. A memop can wait behind the fills of every other entry of its slot: CCV_MEMOP_CREDITS entries of up to CCV_WARP_LANES lines each, fetched CCV_DCU_MSHR_PER_BANK at a time (one bank's miss buffers: a stream of one bank's lines, a 1 KiB stride, puts them all there; AR 421, MA-34), each round within CCV_P_TIMEOUT_MEM, the bound on any external latency (AR-410, re TI-531). So it is ceil(CCV_MEMOP_CREDITS x CCV_WARP_LANES / CCV_DCU_MSHR_PER_BANK) rounds of CCV_P_TIMEOUT_MEM, and it moves by itself when the memory timeout follows a real DRAM latency. The skeleton's testbench refuses any latency over CCV_P_TIMEOUT_MEM (its slow regions and CCV_TB_LATENCY). The corpus's holds must stay under it: every gate run fires response_within_n past it, and check-kernel's coremark128 line runs at CCV_TB_LATENCY=1000 so its hold passes CCV_P_TIMEOUT_BP. A watchdog and a sizing signal: each gate run reports the channel's longest credit hold (BPAGE). Before AR-410 it was CCV_MEMOP_CREDITS x CCV_P_TIMEOUT_MEM (20480, AR 350), which coremark128 nearly met only because its data sat in the testbench's 1000-cycle region by accident.  Derived: = ((CCV_MEMOP_CREDITS * CCV_WARP_LANES + CCV_DCU_MSHR_PER_BANK - 1) // CCV_DCU_MSHR_PER_BANK) * CCV_P_TIMEOUT_MEM.
 /// PROVISIONAL -- decided by: with CCV_P_TIMEOUT_MEM
 static constexpr uint32_t kTimeoutMemop = 40960;
 

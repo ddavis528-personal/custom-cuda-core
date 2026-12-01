@@ -211,7 +211,7 @@ module tb_layout_probe (
   output logic [4:0] c15_f0,
   output logic [1023:0] c15_f1,
   output logic [5:0] c15_f2,
-  input  logic [1229:0] c16,
+  input  logic [1228:0] c16,
   output logic [7:0] c16_f0,
   output logic [47:0] c16_f1,
   output logic [2:0] c16_f2,
@@ -221,14 +221,15 @@ module tb_layout_probe (
   output logic [127:0] c16_f6,
   output logic [8:0] c16_f7,
   output logic c16_f8,
-  output logic [3:0] c16_f9,
-  input  logic [1106:0] c17,
+  output logic [2:0] c16_f9,
+  input  logic [1114:0] c17,
   output logic [7:0] c17_f0,
   output logic [1023:0] c17_f1,
   output logic c17_f2,
   output logic c17_f3,
   output logic c17_f4,
   output logic [71:0] c17_f5,
+  output logic [7:0] c17_f6,
   input  logic [1084:0] c18,
   output logic [6:0] c18_f0,
   output logic [47:0] c18_f1,
@@ -408,10 +409,11 @@ module tb_layout_probe (
   input  logic [15:0] c55,
   output logic [7:0] c55_f0,
   output logic [7:0] c55_f1,
-  input  logic [13:0] c56,
+  input  logic [14:0] c56,
   output logic [5:0] c56_f0,
   output logic [6:0] c56_f1,
-  output logic c56_f2
+  output logic c56_f2,
+  output logic c56_f3
 );
   ccv_fet_dec_instr_t s0;
   assign s0 = c0;
@@ -652,6 +654,7 @@ module tb_layout_probe (
   assign c17_f3 = s17.ownership_granted;
   assign c17_f4 = s17.mlc_miss;
   assign c17_f5 = s17.check_bits;
+  assign c17_f6 = s17.lead_req_id;
   ccv_dcu_mlc_req_t s18;
   assign s18 = c18;
   assign c18_f0 = s18.req_id;
@@ -874,4 +877,5 @@ module tb_layout_probe (
   assign c56_f0 = s56.rs_idx;
   assign c56_f1 = s56.rob_tag;
   assign c56_f2 = s56.no_hit;
+  assign c56_f3 = s56.safe;
 endmodule

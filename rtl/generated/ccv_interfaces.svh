@@ -419,6 +419,8 @@ typedef struct packed {
   logic [ccv_prov_pkg::CCV_W_PA_FOLD-1:0]        pa_fold;
 } ccv_miu_dcu_req_t;
 
+// LEAD fields are driven with valid, one cycle ahead of the
+// rest of the payload (schema lead_fields).
 typedef struct packed {
   logic [ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU-1:0]  req_id;
   logic [ccv_params_pkg::CCV_W_DATA-1:0]         read_data;
@@ -426,6 +428,7 @@ typedef struct packed {
   logic                                          ownership_granted;
   logic                                          mlc_miss;
   logic [ccv_params_pkg::CCV_DCU_ECC_CHECK_W-1:0] check_bits;
+  logic [ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU-1:0]  lead_req_id;  // LEAD
 } ccv_dcu_miu_rsp_t;
 
 typedef struct packed {
@@ -687,6 +690,7 @@ typedef struct packed {
   logic [ccv_prov_pkg::CCV_P_W_RS_IDX-1:0]       rs_idx;
   logic [ccv_prov_pkg::CCV_P_W_ROB_TAG-1:0]      rob_tag;
   logic                                          no_hit;
+  logic                                          safe;
 } ccv_miu_ooe_cmpl_hint_t;
 
 // Ports per block, derived from the channel list.

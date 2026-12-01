@@ -145,7 +145,10 @@ view() {
 for k in $KERNELS; do
   cp "build/rel_$k.log" "$A/kernels/$k.log"
   cp "build/oracle/$k/oracle.jsonl" "$A/kernels/$k.oracle.jsonl"
-  cp "build/rel_$k.ccvtrace" "$A/kernels/$k.ccvtrace"
+  # The trace too, over 64 KiB, gzipped (about fourteen-fold): stream's
+  # raw traces took release/ to 26.5 MB on 11-30; tools/compare-traces.py
+  # reads a .ccvtrace.gz as it is.
+  view "build/rel_$k.ccvtrace" "$A/kernels/$k.ccvtrace"
   for v in by_instr by_unit; do view "build/rel_$k.$v.json" "$A/kernels/$k.$v.json"; done
   # The same kernel with every block SV-hosted (tools/check-sv-hosted.sh).
   cp "build/svh_sv_$k.log" "$A/kernels/$k.sv-hosted.log" ||
