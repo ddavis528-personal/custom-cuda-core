@@ -9,12 +9,17 @@ raise the disagreement as a row.
 Its twin for the RAU is [`rau-impl.md`](rau-impl.md). Read section 5 there
 too, since RAU commands every migration PCA carries.
 
-**Status (2026-11-30).** The PCA tab of the per-block specs is at model
-depth, rev 32. It covers:
+**Status (2026-12-01).** The PCA tab of the per-block specs is at model
+depth, rev 78, with WA's grilling round 2 and its answers (WA-20 to
+WA-28) folded in. Text the tab marks "proposed, WA-n (k)" holds until the
+owner it names answers; RI's WA-23 (13) to (20) are PCA's open ones, and
+DA's IS-28 ruling still stands between IS's round-2 text and the ISA.
+"(WA-27 (n), on ti-rau1)" marks a change TI-692 has applied on ti-rau1
+(b19167ca) that main gets when ti-rau1 lands. The tab covers:
 
 - places and banking;
 - the row and divergence arrays, with SECDED;
-- the context map and restore queue;
+- the context map, receive buffer, skid, restore queue and tail;
 - demotion, restore, and the overlap of the two;
 - a double-bit error's path;
 - reset, kill and clock gating;
@@ -68,13 +73,13 @@ until they exist.
 | What | Where |
 |---|---|
 | Ports, fields, widths | [`schema/interfaces.json`](../schema/interfaces.json); [`payload-spec.md`](payload-spec.md) |
-| Sizes and latencies | [`params/ccv_params.json`](../params/ccv_params.json): `CCV_PCA_PLACES` (31), `CCV_PARKED_WARPS` (28), `CCV_MIGRATION_CYCLES` (17), `CCV_CREDIT_DEPTH` (4), `CCV_PCA_KILL_ACK_BOUND` (72) |
+| Sizes and latencies | [`params/ccv_params.json`](../params/ccv_params.json): `CCV_PCA_PLACES` (31), `CCV_PARKED_WARPS` (28), `CCV_MIGRATION_CYCLES` (17), `CCV_CREDIT_DEPTH` (4), `CCV_PCA_KILL_ACK_BOUND` (27 on ti-rau1, 4 × `CCV_CREDIT_DEPTH` + 11: RA 185 (8), WA-27 (6); 72 on main until ti-rau1 lands) |
 | **The PCA spec** | *CCV per-block architecture specs*, PCA tab: https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 ([`design-snapshots/pca-spec.md`](design-snapshots/pca-spec.md)). The live doc wins |
 | RAU, which commands every migration | the RAU tab ([`design-snapshots/rau-spec.md`](design-snapshots/rau-spec.md)): Flows, Drained, Restore and Kill |
 | RCU's side: row order, the restore FIFO, credits, the kill drain | *CCV RCU Architecture* ([`design-snapshots/rcu-arch-migration.md`](design-snapshots/rcu-arch-migration.md) and [`design-snapshots/rcu-arch-done-kill-reset.md`](design-snapshots/rcu-arch-done-kill-reset.md)); RA-28, RA 183, RA 184 |
-| Why each decision is what it is | the WA tab of the register (WA-12 for RCU, WA-17 for the error path), and Daniel's rulings in the DA tab |
+| Why each decision is what it is | the WA tab of the register (WA-12, WA-23 and RA 185 for RCU; WA-17, IS's answer to WA-25 (1) and WA-27 (1) for the error path; WA-26 and TI-691 for the skeleton), and Daniel's rulings in the DA tab |
 | The kill and wake rule | the Common tab of the per-block specs |
-| The memory macros and their shape limits | TI-481, AR 375, AR 464; `rtl/common/` |
+| The memory macros and their shape limits | TI-481, AR 375, AR 464, TI-691 (13): the macros in `rtl/macro/`, SECDED in `rtl/common/` |
 | Coding rules | [`rtl-coding-style.md`](rtl-coding-style.md) and CLAUDE.md |
 | The nearest precedent | `sim/rcu/`, whose migration engine is PCA's partner |
 
@@ -89,12 +94,17 @@ until they exist.
    its rows are sent in, its restore FIFO of `CCV_CREDIT_DEPTH`, and the
    write port R can hold (RA 183 (1)).
 4. **The PCA stub, `class Pca` in `sim/skel/kernel.cpp`.** It is your head
-   start, and its timing is not the spec's.
+   start, and its timing is not the spec's. Your model follows the tab, not
+   the stub (WA-23 (a)): the stub erases a killed warp's places and acks
+   without waiting for credits, where the tab keeps the places for RAU to
+   free and acks only once every credit is home.
 
 ## 4. Where the code goes
 
 - **The model:** sim/pca/, behind a `makePca` hook in `sim/skel/kernel.cpp`
-  that TI adds. `CCV_PCA_IMPL=stub` keeps the stub selectable in both hosts,
+  that TI adds with task 118, check-skel building both mixed builds (RAU
+  model with PCA stub, and the reverse; TI-691 (3)). `CCV_PCA_IMPL=stub`
+  keeps the stub selectable in both hosts,
   and the stub stays the default until the model passes M0. Unit tests run
   in a `check-pca-unit` job TI wires. The model is listed in
   `sim/skel/blocks.list`, and TI maps sim/pca/ in `tools/gate-scope.py`.
@@ -102,61 +112,111 @@ until they exist.
   rules are CLAUDE.md's and [`rtl-coding-style.md`](rtl-coding-style.md).
   Three things in PCA will bind first:
   - **The 1,024-bit row path:** SECDED over eight 128-bit slices, between
-    the SRAM's output and `ccv_pca_rcu_mig`. It is one stage in the tab's
-    table (s + 2).
+    the SRAM's output and the restore skid. It spans s + 1 and s + 2 of a
+    row's read, and its output flops at the end of s + 2, so the row leaves
+    from flops at 0 NGD (RA 185 (11)). Both row channels' PCA ends are
+    no-flop at 0 NGD, and a require holds their link_n at 0, so RCU's
+    depth and PCA's receive buffer stay at 4 (RA 185 (4); WA-27 (5), on
+    ti-rau1).
   - **The row address,** place × 17 + `mig_row`, computed as place × 16 +
     place + row.
-  - **The divergence RF read,** 1,056 bits onto `ccv_pca_fet_mig`.
+  - **The divergence RF read,** 1,051 stored bits (no `warp_id`) onto
+    `ccv_pca_fet_mig`.
 
   Report each one's depth from the model's structure as soon as you have
   it.
 - **The arrays are macros,** never flop arrays: 16 ×
   `ccv_common_sram_1rw` (264 × 137, half rate) and 5 ×
-  `ccv_common_rf_1r1w` (31 × 212). Model them by their ports and their
-  half-rate busy cycle.
+  `ccv_common_rf_1r1w` (31 × 212), the RFs without ECC, which AR accepts
+  for v1 (AR 480 (20), PF-48). They are TI's macros from `rtl/macro/`,
+  with no wrapper of PCA's own: black boxes to check-cg and check-ngd,
+  their read data registered at the macro's output (DA's macro pin
+  timing), within MACRO-1's and MACRO-2's limits (TI-691 (13)). Model them
+  by their ports and their half-rate busy cycle. One `ccv_common_err` at
+  N = 16, from `rtl/common/`, takes the SRAMs' SECDED events.
+- **CSRs:** PCA's 256-byte window sits at its schema block index × 0x100.
+  Its counters (saves, restores, ce and ue) are 32-bit, saturating and
+  cleared by a write (AR 479 (11)). They and the error status reset on
+  `rst_n` until Q-59's fabric exists, cold-only after it, and a host may
+  read them at any time (AR 479 (10)). Neither host models the CSR star
+  yet, so the model writes its counts into the run's result file
+  (TI-691 (12)).
 
 ## 5. The model, and how the RTL is verified against it
 
 **Cycle-accurate** in how it drives its interfaces and when the interesting
 events happen. The model must get these right:
 
-- **The restore's timing,** cycle by cycle:
+- **The restore's timing,** cycle by cycle, each cycle a valid's
+  (`Stub::send`), with its payload a cycle later:
   - the read at s;
-  - the divergence state at s + 1;
-  - row 0 at s + 2;
-  - each later row when a credit and its bank are free;
-  - the done one cycle after the last credit is home.
+  - the divergence state's valid at s + 1;
+  - row 0's valid at s + 2 if its credit was reserved at the read;
+  - each later row read ahead into a 2-row skid, while the credits in hand
+    plus the free skid entries exceed the rows in the pipe and skid;
+  - a skid row's valid in the cycle its credit lands (COMB), so the loop
+    is 7 cycles and v + 7 the earliest next valid (RA 185 (1));
+  - the done one cycle after the last credit is home;
+  - the next restore's rows back to back after this one's row 16, its
+    done tracked in the restore tail; RCU leaves 4 decision cycles, 3 of
+    them empty, between them (RA 185 (1)).
 
-  It is about 30 cycles a restore, and up to about 72 when RCU's write port
-  is held. The model asserts the 72: it is `CCV_PCA_KILL_ACK_BOUND`'s basis
-  and a term of RAU's kill limit.
-- **Demotion against restore:** two half-rate banks; the read wins a tie;
-  `bank_stall` counts the write's cost.
-- **A row before its command** waits in the receive slot holding its credit.
-  The divergence state is staged one cycle.
+  It is about 40 cycles from the command to RAU's done with R idle (RA 185
+  (1) agrees, from its Migration tab), and up to about 72 from RCU's launch
+  when RCU's write port is held; RI's measurement replaces both (proposed,
+  WA-23 (13), awaiting RI). The model asserts the 72, a term of RAU's
+  demotion watchdog. `CCV_PCA_KILL_ACK_BOUND` derives from the kill drain:
+  4 × `CCV_CREDIT_DEPTH` + 11, one loop plus 4, so 27 (RA 185 (8); WA-27
+  (6), on ti-rau1; main keeps the borrowed 72 until ti-rau1 lands).
+- **Demotion against restore:** one row a cycle across both banks; the read
+  wins a tie; a write waits at most 6 cycles, and a demotion runs at about
+  3/7 during a restore; `bank_stall` counts the write's cost. OOE keeps its
+  idle-R rule on through those credit waits, from its map send to RAU's
+  done (OA 590, RA 185 (6)).
+- **A row before its command** waits in the receive buffer holding its
+  credit. The divergence state waits in its staging register until the
+  command lands. Both row channels are backpressured, `CCV_P_TIMEOUT_BP`
+  (RA 185 (5); WA-27 (5), on ti-rau1).
 - **The kill,** following the tab's Kill section:
-  - stop starting rows at `kill_valid`;
+  - start no row for any warp in `kill_valid`'s own cycle;
   - at the mask, drop the killed warps' map entries, queued restores and
     receive-slot rows;
-  - drop a dead warp's late row on landing;
+  - drop a dead warp's late row on landing, the bit cleared by its next
+    command. RCU's ack will wait for a stopped demotion's credits (RA 185
+    (3)) and RCU drops a late map or command from the kill to its ack (RA
+    185 (2)); until RI lands both, the clear is safe only by timing;
+  - keep the killed warps' places for RAU to free;
   - ack with the epoch once every sent row's credit is home;
-  - take a kill whose epoch differs from the last one acked.
-- **SECDED:** a corrected error counted, with `ce_alert` at the threshold.
-  A double-bit error stops the restore's rows and pulses `ue` with the warp
-  on `ccv_pca_cru_err`, and the done carries `ue` = 1.
-- **Idle:** the clock enable is off whenever the map, the queue and the
-  receive slots are empty and no kill is pending, which is about 73% of the
-  time at one swap per 125 cycles.
+  - take a kill whose epoch differs from the last one acked, as when a
+    machine check preempts a running kill with the all-ones mask (AR 479
+    (2)).
+- **SECDED:** a corrected error counted per slice, with `ce_alert` at the
+  threshold (reset 0, off). A double-bit error, known at the end of the bad
+  row's s + 2, stops the restore's rows: from the bad row if it waited in
+  the skid, else from the next; a launched valid is binding, and the
+  channel has no dead bit (RA 185 (7)). Once the sent rows' credits are
+  home, the done carries `ue` = 1, and `ue` pulses with the warp on
+  `ccv_pca_cru_err` in the same cycle. The ue is a core-wide machine check:
+  CRU sets MACHINE_CHECK and logs the `warp_id` only for the host, with no
+  fault record, and RAU runs the machine-check kill (all ones, 7 acks) and
+  launches nothing until reset (IS's answer to WA-25 (1), O-86; WA-27 (1),
+  on ti-rau1). No restore starts again until the next `kill_valid`.
+- **Idle:** the clock enable is off whenever the map, the queue, the tail,
+  the receive buffer, the staging register and the skid are empty, no
+  credit is out and no kill is pending, which is about 73% of the time at
+  one swap per 125 cycles.
 
 **Obligations beyond the stub:** the banking and its stalls; the restore
-queue (4); the credit loop's rate; SECDED and the `ue` path; the dead mask;
+queue (3), skid and tail; the credit loop's rate; SECDED and the `ue` path; the dead mask;
 the epoch; clock gating; and the refusals. Every one is in the tab.
 
 **Bins and controls:** the tab's list. There are twelve bins, `row_before_cmd`
 to `ecc_ue_restore`, and four controls: `pca-interleave`, `pca-early-done`,
 `pca-ecc-off` and `pca-kill-early-ack`. Each bin is reached by a kernel or by
 directed stimulus at M0, and each control must fail. The ECC bins need the
-parked-bit inject (section 7). Never weaken a control to get green.
+parked-bit inject (section 7). The texts `pca-interleave` and
+`pca-early-done` match are proposed to RI (WA-23 (16), (17)). Never weaken
+a control to get green.
 
 **Verification, in order:**
 
@@ -172,8 +232,8 @@ These follow [`rau-impl.md`](rau-impl.md) section 5 and `rcu-impl.md`.
 
 | Phase | Build | Exit, and who reads the row |
 |---|---|---|
-| 0, setup | section 8 | roster, session home, handoff and sweep task; the first `PI-n` row (TI's hook, job and inject knob) |
-| 1, the model (M0) | sim/pca/ at PCA's ports: the banking, restore queue, credit loop, kill, SECDED and clock gating | every kernel and control passes on both hosts, every bin is reached, and restore times are reported (median and worst, against the tab's 30 and 72). TI flips `makePca`'s default. **WA reads it** |
+| 0, setup | section 8 | roster, session home, handoff and sweep task; check that task 118 has landed TI's hook, job and inject knob (TI-691 (3), (10)), and raise a `PI-n` row only for what it lacks |
+| 1, the model (M0) | sim/pca/ at PCA's ports: the banking, restore queue, credit loop, kill, SECDED and clock gating | every kernel and control passes on both hosts, every bin is reached, and restore times are reported (median and worst, against the tab's 40 and 72). TI flips `makePca`'s default. **WA reads it** |
 | 1a, with WI's model | both models in place | every kernel and control passes with both |
 | 2 onward, the RTL | each module WA's Phase 2 lands | per module, a bench against the model, then check-cg and check-ngd at WA's budgets; then the block, lock-stepped in the SV top. **WA reads it** |
 
@@ -181,9 +241,15 @@ These follow [`rau-impl.md`](rau-impl.md) section 5 and `rcu-impl.md`.
 
 | Item | Owner | Row | Default | Meanwhile |
 |---|---|---|---|---|
-| `ccv_pca_cru_err` (`ue` with `warp_id`, `ce_alert`), `ue` on `ccv_pca_rau_mig_done`, and `CCV_PCA_KILL_ACK_BOUND` | TI | WA-17 (1), (2), AR 477; TI-683, TI-686 | applied on TI's branch and on gate-scratch/TI-pf55 | build behind the named fields |
-| The `makePca` hook, blocks.list, gate-scope.py, `check-pca-unit` | TI | your first `PI-n` row | — | unit tests |
-| A parked-bit inject for the ECC bins, as `CCV_DCU_ECC_INJECT` is for DCU | WA raises it to TI | PCA tab, open item 3 | none | develop the error path under unit tests |
+| `ccv_pca_cru_err` (`ue` with `warp_id`, `ce_alert`), `ue` on `ccv_pca_rau_mig_done` as a machine check, and `CCV_PCA_KILL_ACK_BOUND` = 27 | TI | WA-17 (1), (2), AR 477; TI-683, TI-686; WA-27 (1), (6), TI-692 | applied on ti-rau1 (b19167ca) | build on ti-rau1's tip once it lands, and merge main when main has it (TI-691 (2)) |
+| PCA's own quiet test per kill mask, `killQuiet` beyond `!busy()` | TI, task 118 | WA-26 (5), TI-691 | `!busy()` | partial kills under unit tests |
+| The row channels' class, backpressured (`CCV_P_TIMEOUT_BP`), and link_n held at 0 | TI | RA 185 (4), (5); WA-27 (5), TI-692 | applied on ti-rau1; `CCV_P_TIMEOUT_N` (32) on main | build on ti-rau1 |
+| The measured restore figures (RA 185 (1) confirmed the 7-cycle loop and the read-ahead) | RI | WA-23 (13) | the tab's 40 and 72 | report the model's figures |
+| RCU's kill terms: a late map or command dropped from the kill to its ack, and the ack held until a stopped demotion's credits are home | RI | RA 185 (2), (3) | the dead mask's clear is safe only by timing | assert that no killed warp's row lands after every ack |
+| RI's round-trip check, the full-rate crediting at payload + 1, the two control texts and the wake lead | RI | WA-23 (15), (16), (17), (19), (20) | the tab's proposals | build to them |
+| The `makePca` hook, blocks.list, gate-scope.py, `check-pca-unit` | TI, task 118 | TI-691 (3) | — | unit tests |
+| A parked-bit inject for the ECC bins, as `CCV_DCU_ECC_INJECT` is for DCU: `CCV_PCA_ECC_INJECT` | TI, task 118 | WA-26 (10), TI-691 (10); PCA tab, open item 3 | none (RTL: `ccv_common_err`'s INJECT) | develop the error path under unit tests |
+| DA's ruling on IS's round-2 text | DA | IS-28 | IS's answers, provisional | controls cite them as provisional |
 | Whether RCU's restore runs near 4/7 row a cycle in the kernels | PF-56's sweep | PCA tab, open item 1 | the tab's credit-loop rate | report the model's figure |
 | WA's Phase 2 | WA | — | — | the model |
 

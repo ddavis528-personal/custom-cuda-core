@@ -7,8 +7,8 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 ## Who and what
 - WA is the RAU and PCA architect (DA tab revs 139-140). WA owns the
   *CCV RAU Architecture* doc (https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y,
-  tab node 1df7a085-db52, rev 20), the RAU tab (body 090626bb-a50c, rev 96)
-  and the PCA tab (body 94b3a0ea-7224, rev 32) of *Per-block specs*
+  tab node 1df7a085-db52, rev 20), the RAU tab (body 090626bb-a50c, rev 113)
+  and the PCA tab (body 94b3a0ea-7224, rev 78) of *Per-block specs*
   (DJeg9Hh8rkPDecq4hrAz35). Both tabs carry WA's owner line.
 - WA writes only its own register tab (node c7e32865-f040; opens table
   m8yvbw8rqgz.815), minting WA-n. Interface and parameter changes go in
@@ -39,7 +39,7 @@ this is only what is live.
 - Session-home installed. Daily sweep trigger (minute 47,
   `CRON_TZ=America/Los_Angeles 47 2 * * *`) not created: create_trigger
   was refused by the permission check, needs Daniel's approval.
-- Rows: WA-1..19 all answered. RAU tab rev 96 and PCA tab rev 32 fold every
+- Rows: WA-1..19 all answered. RAU tab rev 113 and PCA tab rev 78 fold every
   answer (status line, open items, bins and controls, deadlock table, M0
   kernels list with CP-88's tools). WA-19 (drain counts SPM writes) settled
   by MA-58 and AR-478 (SPM answers a write pass only once in its bank, a
@@ -54,31 +54,57 @@ this is only what is live.
   reset); TI's pin bump to 6536de5 (CP-88) and landing of TI-675/679/683/
   684/686; PF-56 (free-slot order); IS-28 at DA.
 - Drafts in the scratchpad, path-checked: rau-impl.md (WI), pca-impl.md
-  (PI), this file, exports (RAU rev 96, PCA rev 32, arch rev 20) and
+  (PI), this file, exports (RAU rev 113, PCA rev 78, arch rev 20) and
   land.sh. CP-88 waits on rau-impl.md naming the M0 kernels' owners. The WI
   and PI Conventions rows are AR's (reserved); WA adds their tabs and roster
   entries when Daniel starts them (MA's precedent).
 - PCA open item 3 (a parked-bit ECC inject, like CCV_DCU_ECC_INJECT): WA
   raises it to TI when PI starts.
 
-## Bookmarks (tab revs read, 2026-11-30)
-DA 140, AR 481, OA 587, IS 203, TI 682, OI 505, CP 164, RA 184, RI 111,
-MA 337 (334-336 unread), MI 117, DI 130, Conventions 23, WA 34.
+## Bookmarks (tab revs read, sweep of 2026-12-01)
+DA 140, AR 484, OA 593, IS 203, TI 685, OI 505, CP 164, RA 184, RI 112,
+MA 349, MI 123, DI 131, Conventions 23, WA 53. No WI or PI tab yet.
+Sweep 12-01: TI-688 pin 6536de5 and TI-689 (MA-58/AR-478 doc, SPM stub RMW
+a cycle later) on gate-scratch/TI-pf55, in the DA rev 139 gate, not on
+main. OA 588: a demotion's rob_tag = the youngest entry (branch == tail).
+MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
 
 ## Open work, most urgent first
-1. The push. The scoped gate on 99fc38a3 failed only by the memory
-   cgroup's OOM kill (check-cg's Python at 6.4 GB beside check-ngd, 14 GB
-   limit, CCV_JOBS = 4); no claim failed, nothing pushed. Rerun with the
-   docs landed (item 4) as `CCV_JOBS=2 tools/gate-push.sh`, then
-   tools/gate-wait.sh; CCV_JOBS=1 if it dies again, and then tell TI with
-   build/verify/cg.log kept.
-2. Answers owed (above): fold each as it lands; set demotion_threshold's
+1. Gate procedure: `CCV_JOBS=2 tools/gate-push.sh`, then tools/gate-wait.sh
+   as a background task (exit 3: run it again; exit 4 = killed by a
+   restart: rerun with CCV_RESUME=1). At 4 jobs check-cg OOMed; CCV_JOBS=1
+   if 2 dies, then tell TI. A scoped gate of cg+ngd takes about 100 min.
+2. Round 2 (WA tab revs 36-48). WA-20..26 raised; answers 12-01 digested
+   in scratchpad grill2/answers/ (AR.md, OA-OI-RA-IS-CP.md, MA-DI-TI.md).
+   Still open: DA on WA-20 (7)-(9) and IS-28 A-G; OA on AR 481 (FET's wait,
+   (a)/(b)) and WA-26 (15) (agreed OA 589 (9), TI applies); MI-100 owed parts of WA-24
+   (13)-(21); RI WA-23 (13)-(20). WA-9..18 closed (rev 45). Response to
+   DI-95 (take lines invalid at rst_n, ue table full core-fatal) rev 46.
+   WA-27 (TI interface batch) and WA-28 (done as a release: host read path;
+   MA, DI, AR) raised rev 48, notices sent. PCA done: self-fixes + answer fold, PCA tab
+   rev 78, scratchpad pca-impl.md updated (pre-r2 and pre-fold copies kept).
+   AR 484 (12-01): WA-28 closed (MLC probe: done at drain bits, no CRU
+   hold); OA 591 -> (d), WA-29 raised to TI (CCV_FET_MIG_WAIT_BOUND),
+   notice sent, WA rev 51; CCV_RAU_DONE_LAT offered (rev 52) then
+   withdrawn (rev 53): MA-60 derives CCV_CRU_DONE_HOLD (~80 + hops) without it; WA-24 (9) no RAU idle level; WA-24 (11) warm-
+   reset memory at DA; MC drain rule AR-agreed. Digest in grill2/answers/AR.md.
+   RAU self-fixes (tab rev 105) and the answer fold (tab rev 113) done;
+   rau-impl.md 43.7 kB (pre-r2 and fold/rau-impl.md.pre-r2fold kept). MI-100 answered
+   (MI's (16), (17) assertion and (18)-(21) owed); MA 344's MC drain rule
+   confirmed in WA rev 49. Then re-export snapshots and land the impl docs
+   after the push. Key folds:
+   PCA ue = machine check (IS); kill limit ~8.2k (MA-59 quiesce 4,113);
+   PCA kill-ack 27; loop 7 COMB; idle-R window map send to done (OA 590);
+   WI/PI base = ti-rau1 (TI-691 (2)); SRAMs = rtl/macro ccv_common_sram_*.
+3. Answers owed (above): fold each as it lands; set demotion_threshold's
    reset from OI's run; write the kill-limit derive once the bounds exist.
-3. Daily sweep trigger at minute 47 (create_trigger was refused by the
+4. Daily sweep trigger at minute 47 (create_trigger was refused by the
    permission check; needs Daniel's approval).
-4. Land with the next commit: docs/rau-impl.md and docs/pca-impl.md from
-   the scratchpad; snapshots rau-spec.md and pca-spec.md (re-exported after
-   rev 96/32) and rau-arch.md via tools/snapshot-doc.py, README table; this
-   handoff. Then tell CP (no row needed: CP-88 asked for the file) at the
-   next sweep, and advise Daniel that WI and PI can start.
-5. PF-56 sweep for the free-slot order default (CCV_RAU_SLOT_ORDER).
+5. da80f1fe pushed (SCOPED PASS, 2026-12-01): first-pass rau-impl.md,
+   pca-impl.md, snapshots RAU rev 96, PCA rev 32, arch rev 20. CP told
+   (WA rev 50, re CP-88/89 (16)/90, no notice). Next: copy scratchpad rau-impl.md and pca-impl.md to docs/,
+   re-export rau-spec.md and pca-spec.md (tools/snapshot-doc.py) at the new
+   revs, README table, this handoff; regen, CCV_JOBS=2 tools/gate-push.sh,
+   gate-wait. Then advise Daniel that WI and PI can start on ti-rau1
+   (b19167ca) once TI lands it; WA then adds their tabs and roster entries.
+6. PF-56 sweep for the free-slot order default (CCV_RAU_SLOT_ORDER).
