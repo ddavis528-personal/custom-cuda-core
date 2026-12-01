@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=MIU rev=288 exported=2026-12-01 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *MIU*, at revision 288 on 2026-12-01 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=MIU rev=294 exported=2026-12-01 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *MIU*, at revision 294 on 2026-12-01 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # MIU — memory interface unit
 
@@ -90,7 +90,7 @@ Fifteen channels, eight in and seven out, and the widest by far: `ccv_rcu_miu_ad
 - **(c) sends exactly one completion** when a discard races a normal completion in the same cycle;
 - **drops DCU's eventual answer**: no completion and no data. The line still fills DCU, so the restored warp's replayed load hits.
 
-**The ready report.** MIU counts each warp context's orphans in flight (32 counters, at most 2^`CCV_P_W_REQ_MIU_DCU` each). When a warp's count returns to zero, MIU sends `warp_id` on `ccv_miu_rau_ready` (rate 1, MIU to RAU). RAU marks the parked warp ready to restore. A kill clears the warp's count and sends no report. The cost: an orphan holds its entry and `req_id` until DCU answers, which is MIU's pressure and never the slot's.
+**The ready report.** MIU counts each warp context's orphans in flight (32 counters, at most 2^`CCV_P_W_REQ_MIU_DCU` each). After a demotion's discard (branch == tail), once the warp's count is zero, MIU sends `warp_id` on `ccv_miu_rau_ready` (rate 1, MIU to RAU). RAU marks the parked warp ready to restore. A mispredict's discard adds to the count but sends no report. A kill clears the warp's count and its pending report, and sends none (MA-55, MA-59 (c)). The cost: an orphan holds its entry and `req_id` until DCU answers, which is MIU's pressure and never the slot's.
 
 **Read-only memory and F-RO (AR, 2026-10-22; register TI-26; ISA O-51, §5.2, §12.5).** MIU raises F-RO, cause 8, on any lane in active\_mask of a store or atomic whose effective address lies in either read-only region. Loads are never checked. The check is on the effective address, before MIU maps the launch window.
 
@@ -580,18 +580,18 @@ MI reports the SPM kernels (GEMM's tiles, the reductions) before and after.
 
 Replay completions queue in miu\_late behind the cycle's other completions, at most the channel's rate a cycle. miu\_late keeps a 40-bit owed vector, so a discard of many loads drains over cycles. A discarded entry raises no hint and ignores its fill notice (TI-21 (b)).
 
-- **Orphans.** Each warp has an 8-bit count of its orphan ids (one warp can hold every id, DCU's 160 and SPM's 32; WA-13 (9), MA rev 328), incremented at the discard and decremented by each orphan answer, which is dropped with no data and no completion. When a warp's count returns to 0 (or the discard made none), MIU sends warp\_id on ccv\_miu\_rau\_ready. A wide or narrow store's write is never orphaned, since only uncommitted stores are discarded and they have no write out.
+- **Orphans.** Each warp has an 8-bit count of its orphan ids (one warp can hold every id, DCU's 160 and SPM's 32; WA-13 (9), MA rev 328), incremented at the discard and decremented by each orphan answer, which is dropped with no data and no completion. Only a demotion's discard (rob\_tag == tail, OA 588) sends a ready. It sets the warp's pending-ready bit, and MIU sends warp\_id on ccv\_miu\_rau\_ready once the count is 0, at once if the discard made no orphan. Pending bits go round robin, one a cycle, with an assertion that none is lost. A mispredict's discard counts its orphans and sends nothing. Exactly one ready per demotion (MA-55 (a), MA-59 (c)). A wide or narrow store's write is never orphaned, since only uncommitted stores are discarded and they have no write out.
 
 **The kill (OA 436).** For each warp in the kill's mask:
 
 - Every record of the warp is moot. Its lanes are all set back, with no data sent for the ones not yet answered, and its ids still out are marked kill-drop in miu\_ids, so their answers are dropped and counted nowhere. The record then completes on its own path: at its promise if it has one, otherwise as soon as miu\_late can.
 - A memop of the warp not yet at A2 completes with no data, through the same queue.
 - An atomic keeps its pass and its hold until A3, which OOE still issues. A3 completes with more = 0 (slice 4).
-- Committed stores drain, and uncommitted ones wait for OOE's retire or discard, as the model does.
-- The warp's orphan count clears, and no ready report is sent.
+- Committed stores drain. Every uncommitted memop of the warp, store or load, frees in the cycle the kill lands, with its credit, and its slot's drain count falls (WA-24 (3), MA-59). A retire or discard that names one later, even one OOE sent before it saw the kill, is a no-op, exempt from the retire assertion. A killed grid's memory is undefined past the kill (IS, through WA-25), so a store retired just before the kill may be lost.
+- The warp's orphan count and pending ready clear, and no ready report is sent. An orphan answer after the kill frees its id and touches no count.
 - A window fill for a killed warp's memop writes no table entry (MI-22).
 
-OOE's kill ack waits on every completion; MIU sends nothing more.
+OOE's kill ack waits on every completion. MIU's own kill ack waits only for the masked warps' uncommitted memops to free, their pending readies and orphan counts to clear, and any killed atomic past A1 to end its pass. It does not wait for committed stores, whose drain RAU sees on ccv\_miu\_rau\_drain instead. Its bound is CCV\_MIU\_KILL\_QUIESCE = 2 × CCV\_P\_TIMEOUT\_MEM + CCV\_MIU\_DISCARD\_BOUND = 4,113 cycles, from kill\_valid at MIU to the ack (MA-59 (a), TI-692), and MIU asserts it. Every window's valid bits clear on any kill (rev 287).
 
 **Bins:** the model's bulk\_discard, replay, orphan and kill\_cmpl; discard\_owed\_peak (the owed vector's peak); orphan\_ids\_peak.
 
@@ -601,6 +601,16 @@ OOE's kill ack waits on every completion; MIU sends nothing more.
 - **kill-no-drop:** a killed record's late answer completes it a second time. The one-completion check must fire.
 
 **Budgets:** MI proposes them from measurement, and MA sets them, for both slices.
+
+**Slice 7 addendum: the drain count (MA-56, MA-58, MA-59 (b); WA-24; TI-692).** MIU tells RAU, per CTA slot, when no write of the slot remains unanswered. RAU's done, killed and spm\_zero wait on it.
+
+- **The level.** ccv\_miu\_rau\_drain is CCV\_P\_MAX\_CTA bits, with no credit, straight from a flop at MIU's output. Bit s is (count\[s\] == 0), flopped.
+- **The count (miu\_drain, or a group in miu\_mq).** It is 6 bits a slot, keyed only by the memop's own cta\_slot. It rises at a write-bearing memop's arrival at MIU, not at commit. Write-bearing memops are global, .shared and st.pred stores, and .global and .shared atomics. Loads and fences are not counted.
+- **When a count falls.** It falls when the memop's last write is answered. For a global line that is DCU's answer, which means accepted: DCU orders every later access to the line after it (WA-24 (8)). For a .shared pass it is SPM's answer on ccv\_spm\_miu\_rsp, which comes once the write is in the bank, so a later spm\_zero cannot overtake it (AR 478). For an atomic it is A3's write answer. A count also falls when a discard or a kill frees the memop. A wide store counts once and falls at its last line's answer.
+- **Assertions.** No write of slot s is issued while its bit is set. Once a CTA's last warp has exited, the bit only rises. A slot whose warps are all killed and which holds no committed store has a count of 0.
+- **Timing.** RAU reads bit s only after its CTA's last exit (CCV\_LAT\_DRAIN\_SLACK = 1, TI-683). The exit's path to RAU is no shorter than a store's arrival at MIU plus the flop.
+- **Bins:** drain\_wait (cycles from a slot's last exit to its bit), drain\_count\_peak.
+- **Controls:** drain-early (the bit set while a store of the slot is in the MQ); drain-skips-spm (.shared writes not counted; WA-19's kernel must catch the nonzero word); write-after-drain (a write issued after the bit, so the assertion must fire); kill-hold-ack (the ack held 1 cycle past CCV\_MIU\_KILL\_QUIESCE, so the bound's assertion must fire); ready-after-mispredict (MA-55).
 
 ### Port NGD budgets (slice 1)
 
