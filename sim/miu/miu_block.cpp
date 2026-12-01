@@ -70,7 +70,7 @@ public:
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
-                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_runs_atomic", "kill_free_noaddr", "kill_addr_late"}) {
+                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_runs_atomic", "kill_free_noaddr", "kill_addr_late", "kill_noaddr_reused"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -415,7 +415,7 @@ private:
       // before, so a memop whose address never comes holds the kill.
       if (addr_.count(tag) || amop == kMemAtomicRead) now.push_back(tag);
       else if (ctl("kill-waits-address")) { mo.discarded = true; mo.disc_at = now_; }
-      else { kill_noaddr_.insert(robOf(tag)); pbin("kill_free_noaddr"); now.push_back(tag); }
+      else { kill_noaddr_[robOf(tag)] = uidSeq(mo.tid); pbin("kill_free_noaddr"); now.push_back(tag); }
     }
     for (unsigned tag : now) {
       Memop mo = memop_[tag];
@@ -600,7 +600,8 @@ private:
   /// until TI derives it.
   static constexpr uint64_t kKillCmplBound =
       4 + ccv::prov::kMemopCredits + ccv::kMiuMemopsInflight + ccv::prov::kLatMiuPairLag;
-  std::set<unsigned> kill_noaddr_;      ///< rob tags a kill completed before their address (OA 596)
+  std::map<unsigned, uint64_t> kill_noaddr_;   ///< rob tag -> seq of the memop a kill completed before its address (OA 596)
+  std::set<uint64_t> late_addr_tids_;   ///< late addresses let through by late-addr-pairs
   /// The drain level's count per CTA slot (MA-59 (b)): each write-bearing
   /// memop of the slot, a store (global, .shared or st.pred) from its
   /// arrival to its write's answer, an atomic from A1's arrival to A3's
@@ -1036,7 +1037,7 @@ private:
           }
         }
         kill_freed_.erase(rtag);   // the tag is live again
-        kill_noaddr_.erase(rtag);
+        if (kill_noaddr_.count(rtag)) pbin("kill_noaddr_reused");   // its late address has not come yet
         if (get(m.payload, c.ooe_miu, "mem_op") == kMemAtomicRead) a3_void_.erase(rtag);
         cmpl_row_[tag] = unsigned(get(m.payload, c.ooe_miu, "done_row"));   // OI-85
         order_.push_back(tag);
@@ -1071,9 +1072,14 @@ private:
         // late-addr-pairs (MA rev 366 (c)'s control): a killed memop's late
         // address waits for the tag's next memop, as before OA 596, which
         // addrMeets must catch.
-        if (tag == ~0u && kill_noaddr_.erase(rtag) && !ctl("late-addr-pairs")) {   // OA 596: its memop ended at the kill
-          pbin("kill_addr_late");
-          continue;
+        // OA 596: an address of the memop the kill completed (its seq) is
+        // late, and dropped; MA rev 366 (c): it never meets a live job
+        // (addrMeets). Another seq on the tag: that address never came.
+        if (const auto kn = kill_noaddr_.find(rtag); kn != kill_noaddr_.end()) {
+          const bool late = uidSeq(m.tid) == kn->second;
+          kill_noaddr_.erase(kn);
+          if (late && !ctl("late-addr-pairs")) { pbin("kill_addr_late"); continue; }
+          if (late) late_addr_tids_.insert(m.tid);
         }
         if (tag == ~0u) {   // ahead of its memop: it pairs when the memop comes
           if (!addr_wait_.emplace(rtag, Addr{s, m.payload, m.tid}).second)
@@ -1612,6 +1618,8 @@ private:
   /// memop's, a killed memop's late address above all. Checked against
   /// ccv-sim's sequence number, which the address and its memop share.
   void addrMeets(unsigned rtag, uint64_t addr_tid, uint64_t memop_tid) {
+    if (late_addr_tids_.erase(addr_tid))
+      k_.fail("miu: rob tag %u's late address (its memop ended at a kill) meets a live job (MA rev 366 (c))", rtag);
     if (!addr_tid || !memop_tid || uidSeq(addr_tid) == uidSeq(memop_tid)) return;
     k_.fail("miu: rob tag %u's address (seq %llu) pairs with another instruction's memop (seq %llu) (MA rev 366 (c))",
             rtag, (unsigned long long)uidSeq(addr_tid), (unsigned long long)uidSeq(memop_tid));
@@ -1637,7 +1645,6 @@ private:
         k_.fail("miu: rob tag %u (RS row %u) completes with no memop owed one: a second completion (OA 598 (b))", rt, rs);
       if (!cmpl_twice_done_ && ctl("cmpl-twice") && get(m, c.miu_ooe, "status") == kStatusReplay) {
         cmpl_twice_done_ = true;
-        owed_cmpl_.insert(memKey(rt, rs));
         sendCmpl(slot, m, tid);
         return;
       }
