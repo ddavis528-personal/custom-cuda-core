@@ -235,7 +235,7 @@ public:
 
   struct Stats {
     uint64_t lookups = 0, hits = 0, misses = 0, merged = 0, losers = 0, waited = 0,
-             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, rd_wr_cycles = 0,
+             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, rd_wr_cycles = 0, store_rd_wait_max = 0,
              fill_wait = 0, fills = 0, evicts = 0, notices = 0, held_cycles = 0,
              rsp_credit_wait = 0, at_qdepth = 0, at_stdata = 0, idle = 0, ce = 0, ce_full = 0;
   };
@@ -484,9 +484,6 @@ private:
   bool ue_raised_ = false, ue_sent_ = false;
   uint64_t ue_merge_n_ = 0;   ///< store merge reads counted for ue_merge_every
   int64_t ue_merge_ack_ = -1; ///< the fatal merge read's store ack launch, or -1
-  /// The line a fatal merge read hit: its bad bit stays, so every later read
-  /// of it is withheld too (containment, AR 370), until the machine check ends it.
-  int64_t ue_line_ = -1;
   unsigned ecc_hits_ = 0;
   /// dcu_fix (slice 1, DI-18): one rewrite in flight (its read, then its
   /// write 5 cycles on) and one pending, block-wide; the front is in flight.

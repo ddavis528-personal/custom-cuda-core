@@ -522,8 +522,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
       h_.hit("dcu_wp_wrong");
     }
   }
-  int ue = ueOnHit(*w);
-  if (ue_line_ >= 0 && w->line == uint64_t(ue_line_)) ue = 2;   // DI-95: its bad bit, read again
+  const int ue = ueOnHit(*w);
   if (ue == 1) {   // recovered: the line is gone, the read refetches it
     // Part 4: the refetch merges or allocates under the same req_id; the
     // fill's answer is the second. dcu-ue-noanswer drops the refetch;
@@ -629,16 +628,21 @@ void Core::serve(const Acc &a, uint64_t born) {
     if (w->rsv >= 0 && miss_.count(unsigned(w->rsv)) && miss_.at(unsigned(w->rsv)).vread &&
         miss_.at(unsigned(w->rsv)).line != w->line)
       h_.fail(fmt("dcu: a store wrote line %llx after its victim read", w->line));
+    // The store's wait in its bank queue, placement to read (MA rev 343, for
+    // AR's done hold, WA-28): its worst, a peak bin.
+    h_.peak("dcu_store_read_wait_max", now_ - a.born);
+    st_.store_rd_wait_max = std::max(st_.store_rd_wait_max, now_ - a.born);
     // A UE in the merge read (dcu-spec slice 2; WA-24 (23), DI-95) is
     // core-fatal: DCU withholds the read, so the store never writes over the
-    // lost bytes (AR 370, TI-487); its write leaves the line as it was. Its
+    // lost bytes (AR 370, TI-487); its write leaves the line as it was. Only
+    // that read is withheld (MA rev 343, DI-96 (b)): a later load of the
+    // line may read the pre-store data, harmless with the core dead. Its
     // ack has launched already or will: dcu_ue_ack_gap_max is the ack to
     // ccv_dcu_cru_err's ue, the delay WA-24 (8) waits out.
     const bool mue = c_.ue_merge_every && !ue_raised_ && ++ue_merge_n_ % c_.ue_merge_every == 0;
     if (mue) {
       ue_raised_ = true;
       ue_merge_ack_ = int64_t(a.req.born_p + dOff() + launchOff());
-      if (c_.brk != "dcu-ue-merge-reread") ue_line_ = int64_t(a.line);
       h_.hit("dcu_ue_merge_read");
       h_.hit("ue_fatal");
       h_.fatal();
@@ -647,7 +651,8 @@ void Core::serve(const Acc &a, uint64_t born) {
     }
     w->flip = -1;   // the RMW's read corrects, its write is good (MA-28 (c))
     w->ecc_wr = false;
-    if (!mue) merge(w->data, a.req);
+    // dcu-ue-merge-write, the control, writes the store over the lost bytes.
+    if (!mue || c_.brk == "dcu-ue-merge-write") merge(w->data, a.req);
     if (c_.brk != "dcu-st-dirty") {   // the control's write leaves the bit clear
       w->dirty = true;
       h_.dirty(a.line, w->data);

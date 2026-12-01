@@ -1063,6 +1063,33 @@ int main(int argc, char **argv) {
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
   });
 
+  // A UE in a store hit's merge read (WA-24 (23), DI-95, DI-96; MA rev 343):
+  // core-fatal, the store acked at its contract but never merged over the
+  // lost bytes, and only that read withheld, so a later load of the line
+  // reads the pre-store data (harmless, the core is dead). The control
+  // dcu-ue-merge-write merges it anyway, which the load then sees.
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-ue-merge-write-control" : "ue-merge-read", [&] {
+      Config c = cfg(9);
+      c.ue_merge_every = 1;
+      if (ctl) c.brk = "dcu-ue-merge-write";
+      Bench b(c);
+      own(b, bank0(1), 61);
+      const uint64_t P = b.t;
+      b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
+      b.run(P + 40);
+      b.reqs[b.t] = {rd(0, 2, bank0(1))};
+      b.run(b.t + 40);
+      EXPECT(b.rsp(1) && b.rsp(1)->hit && !b.rsp(1)->data, "the store's ack at its contract");
+      EXPECT(b.h.bins["dcu_ue_merge_read"] == 1 && b.h.bins["ue_fatal"] == 1, "core-fatal in the merge read");
+      EXPECT(b.h.peaks.count("dcu_store_read_wait_max"), "the store's queue wait measured");
+      EXPECT(b.rsp(2) && b.rsp(2)->data, "the later load is answered (only the merge read withheld)");
+      if (b.rsp(2) && b.rsp(2)->data) {
+        if (ctl) EXPECT(b.rsp(2)->line[0] == 0x5a, "the control wrote the store");
+        else EXPECT(b.rsp(2)->line[0] != 0x5a, "the store never wrote over the lost bytes");
+      }
+    });
+
   // A store miss with a load and a store merged behind it (part 3): the
   // fill takes the leading store only, so the load sees it and not the
   // younger store, which looks up again after W. Answers at F+k+4 (k = 1).

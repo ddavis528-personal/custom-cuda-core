@@ -49,7 +49,7 @@ public:
         {"lookups", s.lookups}, {"hits", s.hits}, {"misses", s.misses}, {"merged", s.merged},
         {"bank_losers", s.losers}, {"waited", s.waited}, {"age_blocks", s.age_blocks},
         {"wp_right", s.wp_right}, {"wp_wrong", s.wp_wrong}, {"store_deferred", s.store_def},
-        {"store_rdwr_cycles", s.rd_wr_cycles}, {"fill_wait", s.fill_wait}, {"fills", s.fills},
+        {"store_rdwr_cycles", s.rd_wr_cycles}, {"store_read_wait_max", s.store_rd_wait_max}, {"fill_wait", s.fill_wait}, {"fills", s.fills},
         {"evicts", s.evicts}, {"notices", s.notices}, {"held_cycles", s.held_cycles},
         {"rsp_credit_wait", s.rsp_credit_wait}, {"at_qdepth", s.at_qdepth},
         {"at_stdata", s.at_stdata}, {"idle", s.idle}};
