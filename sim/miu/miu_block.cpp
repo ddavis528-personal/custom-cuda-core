@@ -74,8 +74,8 @@ public:
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
-    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu",
-                 (unsigned long long)disc_peak_, (unsigned long long)kq_peak_);
+    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu drain_count_peak=%u",
+                 (unsigned long long)disc_peak_, (unsigned long long)kq_peak_, dpeak_);
     // late_pass_lat (OA 547): a record's fill write to its completion;
     // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
     for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
@@ -521,11 +521,14 @@ private:
   /// set. Keyed by the store's identity, an atomic's by its rob tag.
   std::map<unsigned, unsigned> dcount_;
   std::map<uint64_t, unsigned> dslot_;
-  bool uncounted_done_ = false;   ///< write-after-drain-bit: one store left uncounted
+  bool uncounted_done_ = false;   ///< write-after-drain: one store left uncounted
+  std::set<uint64_t> spm_skipped_;
+  unsigned dpeak_ = 0;              ///< drain_count_peak (slice 7 addendum)  ///< drain-skips-spm: .shared stores never counted
   static uint64_t atomKey(unsigned rtag) { return (uint64_t(1) << 63) | rtag; }
   void drainUp(uint64_t key, unsigned cs) {
     if (!dslot_.emplace(key, cs).second) return;
-    ++dcount_[cs];
+    k_.peak("drain_count_peak", ++dcount_[cs]);
+    dpeak_ = std::max(dpeak_, dcount_[cs]);
   }
   void drainDown(uint64_t key) {
     const auto d = dslot_.find(key);
@@ -535,6 +538,7 @@ private:
   }
   /// MA-59 (b): a write of slot s never issues while its drain bit is set.
   void drainWrite(uint64_t key, unsigned rtag) {
+    if (spm_skipped_.count(key)) return;   // drain-skips-spm: WA-19's kernel must catch it
     const auto d = dslot_.find(key);
     if (d == dslot_.end() || !dcount_[d->second])
       k_.fail("miu: rob tag %u writes with its CTA slot's drain bit set, its count 0 (MA-59 (b))", rtag);
@@ -915,12 +919,17 @@ private:
           const unsigned mop = unsigned(get(m.payload, c.ooe_miu, "mem_op"));
           const unsigned cs = unsigned(get(m.payload, c.ooe_miu, "cta_slot"));
           if (mop == kMemStore || mop == kMemPredStore) {
-            // write-after-drain-bit: the first store is left uncounted, so
-            // its write issues with the bit set, which must fail.
-            if (!uncounted_done_ && ctl("write-after-drain-bit")) uncounted_done_ = true;
+            // write-after-drain (slice 7 addendum): the first store is left
+            // uncounted, so its write issues with the bit set, which must fail.
+            // drain-skips-spm: no .shared store is counted, nor asserted on.
+            if (!uncounted_done_ && ctl("write-after-drain")) uncounted_done_ = true;
+            else if (get(m.payload, c.ooe_miu, "space") == kSpaceShared && ctl("drain-skips-spm"))
+              spm_skipped_.insert(m.tid);
             else drainUp(m.tid, cs);
           } else if (mop == kMemAtomicRead) {
-            drainUp(atomKey(rtag), cs);
+            if (get(m.payload, c.ooe_miu, "space") == kSpaceShared && ctl("drain-skips-spm"))
+              spm_skipped_.insert(atomKey(rtag));
+            else drainUp(atomKey(rtag), cs);
           }
         }
         kill_freed_.erase(rtag);   // the tag is live again
@@ -981,6 +990,9 @@ private:
         if (get(m.payload, c.ooe_ret, "commit_or_discard")) {
           if (k_.brk == "drop-store" && !dropped_) { dropped_ = true; storeGone(it->second); }
           else committed_.push_back(it->second);
+          // drain-early (slice 7 addendum): the count falls at commit, so the
+          // bit is set while the store is still in the MQ; its write must fail.
+          if (ctl("drain-early")) drainDown(it->second.tid);
         } else {
           storeGone(it->second);
         }
