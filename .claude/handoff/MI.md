@@ -45,7 +45,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 375, OA 601, AR 485, TI 691, DI 140, MI 135, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
+MA 375, OA 601, AR 485, TI 699, DI 140, MI 135, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-113.
 
 ## Open work, most urgent first
@@ -54,7 +54,7 @@ WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev
   After it: merge origin into mi-next keeping mi-next's rtl/miu and test/miu (6185c2cf reverted them on mi-hold).
 - MI-111 (rev 134; MA rev 374 re TI-700): kill ack floor max(flight, CCV_LAT_READY_ACK_GAP=1 from env/derived),
   ready-after-ack assertion and control (caught predkill 620/1060) on mi-next a5fc0e8d, not in the push in flight.
-  MA confirmed it (rev 375); MI-112 (rev 135) the directed flight-0 unit case, 71b93896. Waits on TI (derive the gap, check-kernel row).
+  MA confirmed it (rev 375); MI-112 (rev 135) the directed flight-0 unit case, 71b93896. TI-703 (rev 699): TI derives the gap and adds the check-kernel row with its kill-bound change.
 - MI-110 (rev 133): the LateAddr directed unit case (MA rev 372, OA 601) is done.
 - MI-108 settled (OA 600, OI-307, MA rev 370-371): OOE should send no A3 after an A1's kill completion; OI fixes it
   after its sweep push. Until OI's fix is on a pushed branch keep wait-and-void (mi-next 06b2b54f). Then: drop the
