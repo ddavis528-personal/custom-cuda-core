@@ -45,15 +45,15 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 376, OA 601, AR 485, TI 699, DI 140, MI 136, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-114.
+MA 377, OA 601, AR 485, TI 699, DI 140, MI 137, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-115.
 
 ## Open work, most urgent first
 - Push in flight: mi-hold 6617928e (6185c2cf + mi-next's sim/miu and handoff as 0f62845d + TI's ce6eb9b3, TI-697).
   Job /root/ccv-logs/job-gate-push-20261201-191729-6725.log, scoped gate; gate-wait (exit 3 rerun, 4 CCV_RESUME=1).
   After it: merge origin into mi-next keeping mi-next's rtl/miu and test/miu (6185c2cf reverted them on mi-hold).
 - MI-113 (rev 136; MA-63 rev 376): owed-ready count (ReadyOwed, e25c3e68 on mi-next); ready-merge only as a
-  unit case (no kernel has two demotions before a ready). Waits on MA to confirm; mispredict discards also owe one (MI-95).
+  unit case (MA rev 377 agreed; asserted <= 2, 1d0ca050, MI-114). Open for MA: mispredict discards also owe one (MI-95).
 - MI-111 (rev 134; MA rev 374 re TI-700): kill ack floor max(flight, CCV_LAT_READY_ACK_GAP=1 from env/derived),
   ready-after-ack assertion and control (caught predkill 620/1060) on mi-next a5fc0e8d, not in the push in flight.
   MA confirmed it (rev 375); MI-112 (rev 135) the directed flight-0 unit case, 71b93896. TI-703 (rev 699): TI derives the gap and adds the check-kernel row with its kill-bound change.
