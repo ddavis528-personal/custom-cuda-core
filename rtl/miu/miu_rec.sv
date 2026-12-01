@@ -516,12 +516,14 @@ module miu_rec #(
     assign qm_en_cm02h = qv_q_cm02h[j];
     logic [NL-1:0] qd_cm02h;
     always_comb begin
+      // One record matches, so an AND-OR over the records, not a priority
+      // chain: a chain of NR ifs is NR muxes deep (64.4 NGD at 80, MI-102).
       qd_cm02h = '0;
       for (int r = 0; r < NR; r++)
-        if (qt_q_cm02h[j*TW + LW +: RW] == RW'(r))
-          for (int l = 0; l < NL; l++)
-            qd_cm02h[l] = ld_q_cm02h[(r*NL + l)*LW +: LW] == qt_q_cm02h[j*TW +: LW] &&
-                          !bk_q_cm02h[r*NL + l];
+        for (int l = 0; l < NL; l++)
+          qd_cm02h[l] |= qt_q_cm02h[j*TW + LW +: RW] == RW'(r) &&
+                         ld_q_cm02h[(r*NL + l)*LW +: LW] == qt_q_cm02h[j*TW +: LW] &&
+                         !bk_q_cm02h[r*NL + l];
     end
     always_ff @(posedge miu_core_clk) begin
       if (qm_en_cm02h) qm_q_cm03h[j*NL +: NL] <= qd_cm02h;
