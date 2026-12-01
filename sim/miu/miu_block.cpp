@@ -70,7 +70,7 @@ public:
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
-                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted"}) {
+                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
@@ -304,13 +304,15 @@ private:
   static constexpr uint64_t kKillQuiesce =
       2ull * ccv::prov::kTimeoutMem + (4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag);
   static_assert(kKillQuiesce == 4113, "MA-59's figure today");
-  /// CCV_MIU_KILL_FLIGHT (MA-61): cycles from kill_valid at MIU before the
-  /// ack may go. Local until TI's derive lands (TI-694); the OOE stop bound
-  /// is OA's. kill_flight_peak reports the latest voided arrival seen.
-  const uint64_t kKillFlight = [] {
-    const char *e = std::getenv("CCV_MIU_KILL_FLIGHT");
+  /// CCV_LAT_MEMOP_KILL_FLIGHT (MA-61; MA rev 361): cycles from kill_valid
+  /// at MIU before the ack may go (KillFlight, miu_res.h, unit-tested with
+  /// its one-short control). Read from the environment until TI's derive
+  /// lands (TI-694); the OOE stop bound is OA's. kill_flight_peak reports
+  /// the latest voided arrival seen.
+  mutable miu::KillFlight kflight_{[] {
+    const char *e = std::getenv("CCV_LAT_MEMOP_KILL_FLIGHT");
     return e ? std::strtoull(e, nullptr, 0) : 8ull;
-  }();
+  }()};
   /// MIU is quiet for a kill once it holds nothing for the killed warps
   /// (MA-59 (a); WA-24 (15): a partial kill's survivors may keep it busy):
   /// no memop of theirs unstarted or in flight, no atomic, no uncommitted
@@ -356,7 +358,7 @@ private:
     // ack-before-flight: as before MA-61, the ack at quiet alone and no
     // arrival voided, so a memop sent before OOE saw the kill lands after
     // the ack and MA-55's check must fire.
-    if (d < kKillFlight && !ctl("ack-before-flight")) return false;
+    if (!kflight_.mayAck(now_) && !ctl("ack-before-flight")) return false;
     if (!kq_hold_done_ && ctl("kill-hold-ack")) {
       if (d <= kKillQuiesce) return false;
       kq_hold_done_ = true;
@@ -367,6 +369,7 @@ private:
       k_.fail("miu: kill_ack %llu cycles after kill_valid, past CCV_MIU_KILL_QUIESCE %llu (MA-59)",
               (unsigned long long)d, (unsigned long long)kKillQuiesce);
     kq_start_ = UINT64_MAX;
+    kflight_.ack();
     kmask_ = 0;
     return q;
   }
@@ -412,6 +415,9 @@ private:
       put(m, c.miu_ooe, "more", 0);
       to_ooe_.push_back({f.memop_slot, m, f.tid});
       atom_.erase(robOf(tag));
+      // OOE takes the A1's completion as the pass's read and sends its A3
+      // still, with the pass already ended: kill_a3_void takes it.
+      a3_void_.insert(robOf(tag));
       drainDown(atomKey(robOf(tag)));
       order_.erase(std::find(order_.begin(), order_.end(), tag));
       tried_.erase(tag);
@@ -428,8 +434,12 @@ private:
       for (unsigned tag : order_) live = live || robOf(tag) == it->first;
       // A pass in flight (its A1 answered, its lines held) waits for its A3,
       // which OOE sent before it saw the kill: accepted, and the ack waits
-      // for it (OA 594, MA rev 360).
-      if (in(it->second.warp) && !live && it->second.held.empty()) {
+      // for it (OA 594, MA rev 360). kill-ends-held-atomic (MA rev 362):
+      // the kill ends it too, as before, and its A3 finds no pass.
+      if (in(it->second.warp) && !live && !it->second.held.empty())
+        pbin("kill_keeps_held_atomic");
+      if (in(it->second.warp) && !live &&
+          (it->second.held.empty() || ctl("kill-ends-held-atomic"))) {
         pbin("kill_free_atomic");
         drainDown(atomKey(it->first));
         it = atom_.erase(it);
@@ -464,6 +474,7 @@ private:
 
   void onKill(uint32_t mask, unsigned) override {
     if (kq_start_ == UINT64_MAX) kq_start_ = now_ - 1;   // kill_valid leads the mask
+    kflight_.kill(now_ - 1);
     for (auto &t : win_) t.second.clear();
     // OA 436 (TI-485 (5)(a), MA rev 104): MIU completes every memop of a
     // killed warp. A killed warp's atomic keeps its pass and its hold until
@@ -597,6 +608,7 @@ private:
     std::vector<uint64_t> held;
   };
   std::map<unsigned, Atom> atom_;   ///< by rob tag: an atomic's read and write share it, not its RS row
+  std::set<unsigned> a3_void_;      ///< rob tags whose A1 the kill ended unstarted: their A3 writes nothing
   /// Whether another atomic's pass holds one of `j`'s lines.
   bool held(const Job &j) const {
     for (const auto &a : atom_)
@@ -966,6 +978,7 @@ private:
           }
         }
         kill_freed_.erase(rtag);   // the tag is live again
+        if (get(m.payload, c.ooe_miu, "mem_op") == kMemAtomicRead) a3_void_.erase(rtag);
         cmpl_row_[tag] = unsigned(get(m.payload, c.ooe_miu, "done_row"));   // OI-85
         order_.push_back(tag);
         auto aw = addr_wait_.find(rtag);
@@ -2560,6 +2573,16 @@ private:
     j.warp = unsigned(get(mo.msg, c.ooe_miu, "warp_id"));
     j.rs_idx = unsigned(get(mo.msg, c.ooe_miu, "rs_idx"));
     const auto st = atom_.find(robOf(tag));
+    // The A3 of a pass whose A1 the kill ended unstarted (killFree, more 0):
+    // OOE sent it on that completion. Its read never ran, so nothing is
+    // held and nothing is written; it completes, more 0 (MI-107).
+    if (st == atom_.end() && a3_void_.erase(robOf(tag))) {
+      pbin("kill_a3_void");
+      Bits m = cmpl(j);
+      put(m, c.miu_ooe, "more", 0);
+      to_ooe_.push_back({j.memop_slot, m, j.tid});
+      return;
+    }
     if (st == atom_.end()) {
       k_.fail("miu: rob tag %u's atomic write has no read before it", robOf(tag));
       return;

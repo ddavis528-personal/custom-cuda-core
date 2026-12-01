@@ -192,6 +192,35 @@ static void reqIds() {
   CHECK(ids.take(1) == 5);
 }
 
+// MA-61 (MA rev 361): a masked warp's memop at kill_valid + FLIGHT - 1 lands
+// before the ack and is voided; with the hold one cycle short the ack leaves
+// in that cycle, and the memop is past it (the directed control).
+static bool flightVoids(uint64_t hold, uint64_t flight) {
+  KillFlight kf(hold);
+  const uint64_t k = 100, arrive = k + flight - 1;
+  kf.kill(k);
+  bool acked = false, voided = false;
+  for (uint64_t t = k; t != k + 2 * flight + 2 && !acked; ++t) {
+    const bool ack = kf.mayAck(t);     // decided on the cycle's first state
+    if (t == arrive) voided = kf.open() && !ack;
+    if (ack) { kf.ack(); acked = true; }
+  }
+  return acked && voided;
+}
+static void killFlight() {
+  for (uint64_t f : {1u, 2u, 8u, 13u}) {
+    CHECK(flightVoids(f, f));
+    CHECK(!flightVoids(f - 1, f));      // negative: one cycle short
+  }
+  KillFlight kf(8);
+  CHECK(kf.mayAck(5) && !kf.open());   // no kill: nothing to hold
+  kf.kill(10);
+  kf.kill(12);                          // a second kill keeps the first start
+  CHECK(kf.since(17) == 7 && !kf.mayAck(17) && kf.mayAck(18));
+  kf.ack();
+  CHECK(!kf.open());
+}
+
 int main() {
   memopCredits();
   bankCredits();
@@ -199,6 +228,7 @@ int main() {
   walker();
   sharedFaults();
   reqIds();
+  killFlight();
   std::printf("miu unit: %d checks, %d failed\n", checks, fails);
   return fails ? 1 : 0;
 }
