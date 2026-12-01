@@ -2477,6 +2477,19 @@ def rtl_port_budget(name, root=ROOT):
     return {c for b, c in lk.no_flop_port_budget(sorted(ends), ends, None, root) if b == name}
 
 
+def rtl_credit_budget(name, root=ROOT):
+    """Block type `name`'s no-flop sending ends whose credit input alone is
+    held to the block's input budget for it, not straight into a flop
+    (params/links.json no_flop_port_budget, "port": "credit"; AR 442 (1),
+    AR 487): channel names without ccv_."""
+    spec = importlib.util.spec_from_file_location(
+        "ccv_links", os.path.join(root, "tools", "ccv_links.py"))
+    lk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lk)
+    ends, _ = lk.schema_ends(root)
+    return {c for b, c in lk.no_flop_credit_budget(sorted(ends), ends, None, root) if b == name}
+
+
 def lead_cross(budgets, ends=None, leads=None, rtl=None, root=ROOT):
     """Both sides of a zero-cycle end held per lead field (DA tab rev 116,
     re:RI-26 and re:AR-334: "RCU in-side 13 on the four lead fields; OOE's
@@ -2597,7 +2610,7 @@ def hidden_stages(name, t, ends, straight):
 
 
 def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, params=None,
-                ends=None, budgeted=None, taps=None, layout=None):
+                ends=None, budgeted=None, taps=None, layout=None, credit_budgeted=None):
     """A block assembled, as a sum of parts (Daniel, 2026-11-06): no
     whole-block synthesis, no child synthesised with its parent. The
     hierarchy of `top` (the partition: the block's hardening wrapper, or the
@@ -2639,7 +2652,12 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
           "<channel>_payload.<field>" for every slot; DA tab rev 116) has
           that field's bits held to STAGE less it, and the payload's other
           bits to the port's budget. `layout` is {channel: {lead field:
-          (lsb, width)}}, lead_layout() when not given.
+          (lsb, width)}}, lead_layout() when not given. A no-flop sending
+          end's credit input listed there with "port": "credit" (AR 442 (1);
+          AR 487, RI-86 (d)) is held the same way, from the wrapper's port
+          at 0 to the block's input budget for it, its valid, payload and
+          lead staying straight from flops: `credit_budgeted`, the block's
+          such channels, rtl_credit_budget(name) when not given.
       (f) wake (AR's rev 336, RI-25 (4) (b)): a *_wake input, and a listed
           tap's path into the block clock's wake (`taps`, WAKE_TAPS when not
           given), is a wake source, not a data port: held to PORT (12) NGD
@@ -2834,6 +2852,9 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
     bud = rtl_port_budget(name) if budgeted is None else budgeted
     bpat = re.compile(r"^(%s)(?:_c\d+)?(?:_s\d+)?_(?:valid|payload)$"
                       % "|".join(re.escape(c) for c in sorted(bud))) if bud else None
+    cbud = rtl_credit_budget(name) if credit_budgeted is None else credit_budgeted
+    cpat = re.compile(r"^(%s)(?:_c\d+)?(?:_s\d+)?_credit$"
+                      % "|".join(re.escape(c) for c in sorted(cbud))) if cbud else None
     for i in t.ins:
         # Wake and the reset are not data ports (RI-22 (3), AR 327). A *_wake
         # input, skipped here outright until AR's rev 336, is now held as a
@@ -2890,6 +2911,15 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
                              "links.json no_flop_port_budget; AR's rev 326), reach a flop %.1f "
                              "NGD in, over the %g its budget leaves (%s arriving at %g)"
                              % (name, i, ", ".join(sorted(per)), d, STAGE - arr, want, arr))
+            continue
+        if cpat and cpat.match(i) and start != st.top:
+            d, arr = reach(st.top, None, i), budgets.arrival(want, i)
+            if d > STAGE - arr + EPS:
+                fails.append("block %s: input %s, a no-flop sending end's credit held to its "
+                             "port budget (params/links.json no_flop_port_budget, \"port\": "
+                             "\"credit\"; AR 442 (1)), reaches a flop %.1f NGD in, over the %g "
+                             "its budget leaves (%s arriving at %g)"
+                             % (name, i, d, STAGE - arr, want, arr))
             continue
         if bm and start != st.top:
             d, arr = reach(st.top, None, i), budgets.arrival(want, i)
@@ -3762,6 +3792,23 @@ def selftest():
         else:
             expect(any("input r_payload" in x and want in x for x in f),
                    "a second-kind end's logic (%s) passed, or failed otherwise: %s" % (tag, f))
+    #    A no-flop sending end's credit input budgeted alone (AR 442 (1),
+    #    AR 487): listed, held to the block's input budget for it, as the
+    #    second kind's data; unlisted, straight in, and refused.
+    zcb = Budgets(extra={("ngd_fx_cblk", "r_credit"): dict(why, arrival=zarr)})
+    for tag, w, cbud, b, want in (("c2", 2, {"r"}, none, None),
+                                  ("c2_nf", 2, set(), none, "does not go straight into a flop"),
+                                  ("c8", 8, {"r"}, none, "credit held to its port budget"),
+                                  ("c8_wide", 8, {"r"}, zcb, None)):
+        _, f = block_check("fx_" + tag, "ngd_fx_cwrp", files, [], b, [dst2, dst8],
+                           block="ngd_fx_cblk", params={"W": w}, ends=[], budgeted=set(),
+                           credit_budgeted=cbud)
+        if want is None:
+            expect(not f, "a budgeted credit input within its port budget (%s) was refused: %s"
+                   % (tag, f))
+        else:
+            expect(any("input r_credit" in x and want in x for x in f),
+                   "a credit input's logic (%s) passed, or failed otherwise: %s" % (tag, f))
     #    Per-field lead budgets at a zero-cycle end (DA tab rev 116: "RCU
     #    in-side 13 on the four lead fields; OOE's out-side on them declared
     #    required 0 ... (0 + 13 <= 25)"). ngd_fx_lblk's lead_f takes a 4-bit
