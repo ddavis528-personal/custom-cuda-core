@@ -332,6 +332,11 @@ private:
     for (const Job &j : jobs_)
       if (!j.walk && !j.store && in(j.warp)) return true;
     for (const auto &a : atom_) if (in(a.second.warp)) return true;
+    // OA 598, MA rev 367 (MI-108): the ack waits for the A3 OOE still sends
+    // for an A1 the kill ended unstarted (no read ran, so it writes
+    // nothing). kill-a3-void: it does not, and the A3 lands after the ack.
+    if (!ctl("kill-a3-void"))
+      for (const auto &a : a3_void_) if (in(a.second)) return true;
     for (const auto &st : stores_) if (in(st.second.warp)) return true;
     for (const Q &q : to_ooe_) if (tidIn(q.tid)) return true;
     for (const Q &q : to_rcu_) if (tidIn(q.tid)) return true;
@@ -399,13 +404,10 @@ private:
       if (!in(unsigned(get(mo.msg, c.ooe_miu, "warp_id")))) continue;
       const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
       if (amop == kMemAtomicWrite) continue;   // its A1 went: the pass ends with it
-      // OA 598, MA rev 367: an atomic read OOE sent is a pass in flight,
-      // which keeps its steps (V-70): it runs, its A1 completes as any, and
-      // its A3, which OOE sends the kill notwithstanding, lands before the
-      // ack (atom_ holds the warp) and ends it (atomDone). kill-a3-void:
-      // the kill ends the A1 unstarted (more 0) and voids its A3, as
-      // before, and the A3 lands after the ack, which must fail.
-      if (amop == kMemAtomicRead && !ctl("kill-a3-void")) { pbin("kill_runs_atomic"); continue; }
+      // kill-a1-runs (OA 598's reading, tried for MI-108): an unstarted
+      // atomic read runs as a pass in flight; its read then leaves after the
+      // landing, which kill-read-silent (MA-61) catches.
+      if (amop == kMemAtomicRead && ctl("kill-a1-runs")) { pbin("kill_runs_atomic"); continue; }
       // OA 596 (OI-306): every memop of a killed warp completes now,
       // whatever its state, with no data: one whose address has not come
       // replays at once, and its address, if one still comes, is dropped
