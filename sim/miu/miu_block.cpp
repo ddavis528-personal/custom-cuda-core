@@ -74,9 +74,9 @@ public:
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
-    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu drain_count_peak=%u kill_flight_peak=%llu",
+    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu drain_count_peak=%u kill_flight_peak=%llu kill_cmpl_peak=%llu",
                  (unsigned long long)disc_peak_, (unsigned long long)kq_peak_, dpeak_,
-                 (unsigned long long)kf_peak_);
+                 (unsigned long long)kf_peak_, (unsigned long long)kc_peak_);
     // late_pass_lat (OA 547): a record's fill write to its completion;
     // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
     for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
@@ -731,6 +731,7 @@ private:
   mutable bool kq_hold_done_ = false;
   uint64_t disc_peak_ = 0;
   mutable uint64_t kq_peak_ = 0;
+  uint64_t kc_peak_ = 0;   ///< kill_cmpl_peak (MA-62): landing to a kill completion's send
   bool replay_late_done_ = false;
   /// A slot an ordinary message may use: a credit, and one more than the
   /// hinted completions hold back.
@@ -1407,6 +1408,7 @@ private:
       if (ctl("kill-cmpl-late") && !kill_late_done_ && d <= kKillCmplBound) break;
       kill_late_done_ = kill_late_done_ || ctl("kill-cmpl-late");
       k_.peak("kill_cmpl_peak", d);
+      kc_peak_ = std::max(kc_peak_, d);
       if (d > kKillCmplBound)
         k_.fail("miu: a kill completion left %llu cycles after the kill landed, past "
                 "CCV_MIU_KILL_CMPL_BOUND %llu (MA-62)",
