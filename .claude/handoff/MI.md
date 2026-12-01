@@ -45,10 +45,13 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 358, OA 588, AR 458, TI 690, DI 140, MI 128, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
-WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 296. Next MI row: MI-106.
+MA 360, OA 594, AR 458, TI 690, DI 140, MI 128, IS 201, OI 492, CP 160, RA 177, RI 108, DA 139,
+WA 43 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 302. Next MI row: MI-107.
 
 ## Open work, most urgent first
+- MI-106 (rev 129) to MA, OA: OA 594 / MA rev 360 done in model 2ce1c9c9 (killFree keeps an
+  atomic whose pass holds lines until its A3; ack waits; bin kill_a3_accepted, 645 of 843
+  FATAL_AT runs on atom/cas/atomf, all pass). Goes out with the next gate-push of mi-rec.
 - MI-105 (rev 128) to MA, OA. mi-rec now: 33a13b19 (MA-61: CCV_MIU_KILL_FLIGHT local 8, voiding,
   kill-read-silent, controls ack-before-flight / read-after-kill, kill-answers-once gone, kernel
   predkill) and ea404d4e (miu_rec query AND-OR: 64.4 -> 29.5 NGD at 80). Remaining path: record
