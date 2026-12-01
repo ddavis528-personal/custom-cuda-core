@@ -47,7 +47,8 @@
 // the RTL reads the written leaders only: those lanes stay sent, and return
 // with L's re-ask) and nofree (miu_late never frees record 0: the
 // liveness check's own control) and ldkeep (the free leaves each lane's
-// leader as it was, so a later L may not lead itself at its pick). REC_DBG set to an entry traces it for the first 60 cycles.
+// leader as it was, so a later L may not lead itself at its pick) and presel
+// (rge blind to the preselections, MA rev 338). REC_DBG set to an entry traces it for the first 60 cycles.
 //===----------------------------------------------------------------------===//
 #include "Vrec_top.h"
 #include "verilated.h"
@@ -146,8 +147,9 @@ struct Snd {
 };
 
 struct Model {
-  unsigned cnt = kNR, rge = (1u << kNS) - 1;
+  unsigned cnt = kNR, rge = 0;      // the preselections fill first
   int tg[kNS] = {-1, -1, -1, -1};
+  int ps[kNS] = {-1, -1, -1, -1};  // each quarter's preselected record (MA rev 338)
   unsigned rrq = 0;               // returns, flopped (counted a cycle late)
   unsigned ar[kNS] = {};
   bool arv = false;               // ar written last cycle
@@ -324,8 +326,6 @@ struct Bench {
     for (unsigned r = 0; r < kNR; ++r) frq[r] = o.frq[r];
     n.cnt = o.cnt - pop(in.rq) + pop(o.rrq) + unsigned(frq.count());
     n.rrq = in.rr;
-    n.rge = 0;
-    for (unsigned k = 0; k < kNS; ++k) n.rge |= unsigned(n.cnt >= k + 1) << k;
     Recs an, al;
     for (unsigned k = 0; k < kNS; ++k)
       if ((in.av >> k & 1) && o.tg[k] >= 0) an.set(unsigned(o.tg[k]));
@@ -336,14 +336,30 @@ struct Bench {
     for (unsigned k = 0; k < kNS; ++k)
       if (o.tg[k] >= 0) tgs.set(unsigned(o.tg[k]));
     Recs fr = ~(al & ~frq) & ~tgs;
-    unsigned fnext = 0;                 // the lowest free record not yet taken
+    // The k-th spending slot takes the k-th valid preselection, by quarter;
+    // a quarter whose preselection went, or has none, takes its lowest free
+    // record but that one (MA rev 338, MIU tab rev 288).
+    constexpr unsigned kQN = kNR / kNS;
+    bool tk[kNS] = {};
+    unsigned qn = 0;
     for (unsigned k = 0; k < kNS; ++k) {
       n.tg[k] = -1;
-      if (in.rq >> k & 1) {
-        while (fnext < kNR && !fr[fnext]) ++fnext;
-        if (fnext < kNR) n.tg[k] = int(fnext++);
-      }
+      if (!(in.rq >> k & 1)) continue;
+      while (qn < kNS && o.ps[qn] < 0) ++qn;
+      if (qn < kNS) { n.tg[k] = o.ps[qn]; tk[qn] = true; ++qn; }
     }
+    unsigned npv = 0;
+    for (unsigned q = 0; q < kNS; ++q) {
+      if (o.ps[q] >= 0 && !tk[q]) { ++npv; continue; }
+      n.ps[q] = -1;
+      for (unsigned i = 0; i < kQN; ++i) {
+        const unsigned rr = q * kQN + i;
+        if (fr[rr] && int(rr) != o.ps[q]) { n.ps[q] = int(rr); break; }
+      }
+      npv += n.ps[q] >= 0;
+    }
+    n.rge = 0;
+    for (unsigned k = 0; k < kNS; ++k) n.rge |= unsigned(n.cnt >= k + 1 && (ctl == "presel" || npv >= k + 1)) << k;
     bool anytg = false;
     for (unsigned k = 0; k < kNS; ++k) anytg = anytg || o.tg[k] >= 0;
     n.arv = anytg;
@@ -539,7 +555,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     unsigned spent = 0;
     for (unsigned k = 0; k < kNS; ++k)
       if (g.pct(pload)) {
-        if (!(o.rge >> spent & 1)) { ++cov_full; continue; }
+        // The DUT's rge as well, equal to the model's but under a control,
+        // so a control's wider rge shows as mismatches, not an RTL assertion.
+        if (!((o.rge & b.dut->rge_cm02h) >> spent & 1)) { ++cov_full; continue; }
         int e = -1;
         for (unsigned tries = 0; tries < 16 && e < 0; ++tries) {
           const unsigned c = g.below(kNE);
@@ -803,7 +821,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep") {
+      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel") {
         std::fprintf(stderr, "rec: unknown control %s\n", ctl.c_str());
         return 2;
       }

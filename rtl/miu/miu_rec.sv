@@ -107,7 +107,7 @@ module miu_rec #(
   input  logic [NR-1:0]      fr_cm01h       // freed (its completion)
 );
 
-  if (NR < NS || (1 << LW) != NL || NR > (1 << RW)) begin : g_chk
+  if (NR < NS || NR % NS != 0 || (1 << LW) != NL || NR > (1 << RW)) begin : g_chk
     $error("miu_rec: %0d records for %0d slots, %0d lanes", NR, NS, NL);
   end
 
@@ -139,6 +139,7 @@ module miu_rec #(
   logic [CW-1:0] rrc_q_cm02h;          // returns counted, flopped (a cycle late)
   logic [CW-1:0] fra_q_cm02h, frb_q_cm02h;   // last cycle's frees counted, by halves (fr's depth)
   logic [NS-1:0] tgv_q_cm01h;          // slot k spent last cycle (its target's valid)
+  logic [NS-1:0] pv_d_cm00h;           // each quarter's preselection, valid next cycle
   logic [BW2-1:0] base_cm02h;
   always_comb begin
     logic [CW-1:0] sp;
@@ -170,6 +171,13 @@ module miu_rec #(
     for (int n = 0; n < NS + 1; n++)
       for (int j = 0; j < NS; j++)
         rge_d_cm02h[j] |= sn[n] && th[j + n];
+    // And no more spends than next cycle's preselections (MA rev 338).
+    begin
+      logic [CW-1:0] np;
+      np = '0;
+      for (int q = 0; q < NS; q++) np = np + CW'(pv_d_cm00h[q]);
+      for (int j = 0; j < NS; j++) rge_d_cm02h[j] &= np >= CW'(j + 1);
+    end
   end
   logic [NS-1:0] rge_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
@@ -186,7 +194,7 @@ module miu_rec #(
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       cnt_q_cm02h <= CW'(NR);
-      rge_q_cm02h <= '1;
+      rge_q_cm02h <= '0;                // the preselections fill first
     end else begin
       cnt_q_cm02h <= CW'(base_cm02h);
       rge_q_cm02h <= rge_d_cm02h;
@@ -203,71 +211,85 @@ module miu_rec #(
       if (av_cm01h[k]) an_cm01h |= tg_cm01h[k*NR +: NR];
   end
   wire [NR-1:0] al_d_cm01h = (al_q_cm02h & ~fr_q_cm02h) | an_cm01h;
-  // Next cycle's targets: the k-th spending slot takes the k-th free record
-  // of fz, which is from flops alone: not allocated after this cycle's
-  // frees, and none of this cycle's targets, whether its load leaves or not
-  // (a target's reservation is still out, so the count never promises one
-  // of them; checked below). Each free record's rank among them, one-hot,
-  // from flops; rq only selects.
-  // One procedure, its steps locals, so tg_d is read only by its flops (its
-  // D side, stage 00) and the free set's steps need no stage of their own.
-  logic [NS*NR-1:0] tg_d_cm00h;
+  // Next cycle's targets (MA rev 338, MIU tab rev 288): the records in NS
+  // quarters of NR/NS, each quarter's next free record preselected in a
+  // flop (ps, valid pv), as miu_ids preselects its req_ids. The k-th
+  // spending slot takes the k-th valid preselection; rq only selects among
+  // four. A quarter whose preselection went, or has none, refills from the
+  // lowest record of its quarter in fz, which is from flops alone: not
+  // allocated after this cycle's frees, none of last cycle's targets (a
+  // target's reservation is still out, so the count never promises one of
+  // them), and not the quarter's own preselection. So a freed record is a
+  // target a cycle after its free at the soonest, and rge holds the spends
+  // to the preselections (above). The depth is a find-first over NR/NS, not
+  // a rank over NR (MI-99: the rank was 64 NGD at 80 records).
+  localparam int QN = NR / NS;
+  logic [NS*RW-1:0] ps_q_cm00h;        // quarter q's preselected record
+  logic [NS-1:0]    pv_q_cm00h;        //   valid
+  logic [NS*RW-1:0] ps_d_cm00h;
+  logic [NS*RW-1:0] tgb_d_cm00h;
   logic [NS-1:0]    tg_none_cm00h;
   always_comb begin
     logic [NR-1:0] t, fz;
-    logic [NR*NS-1:0] rk;              // record r is the j-th free, j < NS
     logic [NS*NS-1:0] sk;              // slot k is the j-th spender
+    logic [NS*NS-1:0] qk;              // quarter q is the j-th valid preselection
+    logic [NS*NS-1:0] dq;              // slot k takes quarter q
+    logic [NS-1:0] tk;                 // quarter q's preselection is taken
     t = '0;
     for (int k = 0; k < NS; k++) t |= tg_cm01h[k*NR +: NR];
     fz = ~(al_q_cm02h & ~fr_q_cm02h) & ~t;
-    // Each free record's rank: the free records below it, as a saturating
-    // thermometer (bit j: at least j), by a parallel prefix of log2 NR
-    // levels (an adder chain over NR was the deepest path from fr).
-    begin
-      logic [NS:0] pp [NR];
-      logic [NS:0] qq [NR];
-      for (int r = 0; r < NR; r++) begin
-        pp[r] = '0;
-        pp[r][0] = 1'b1;
-        pp[r][1] = fz[r];
-      end
-      for (int s = 1; s < NR; s = s * 2) begin
-        for (int r = 0; r < NR; r++) begin
-          qq[r] = pp[r];
-          if (r >= s)
-            for (int j = 1; j < NS + 1; j++) begin
-              qq[r][j] = 1'b0;
-              for (int i = 0; i < j + 1; i++) qq[r][j] |= pp[r-s][i] && pp[r][j-i];
-            end
-        end
-        for (int r = 0; r < NR; r++) pp[r] = qq[r];
-      end
-      for (int r = 0; r < NR; r++)
-        for (int j = 0; j < NS; j++)
-          rk[r*NS + j] = fz[r] && (r == 0 ? j == 0 : pp[r-1][j] && !pp[r-1][j+1]);
-    end
     for (int k = 0; k < NS; k++) begin
       logic [CW-1:0] n;
       n = '0;
       for (int i = 0; i < k; i++) n = n + CW'(rq_cm00h[i]);
       for (int j = 0; j < NS; j++) sk[k*NS + j] = rq_cm00h[k] && n == CW'(j);
     end
-    for (int k = 0; k < NS; k++) begin
-      logic [NR-1:0] d;
-      for (int r = 0; r < NR; r++) d[r] = |(sk[k*NS +: NS] & rk[r*NS +: NS]);
-      tg_d_cm00h[k*NR +: NR] = d;
-      tg_none_cm00h[k] = rq_cm00h[k] && d == '0;
+    for (int q = 0; q < NS; q++) begin
+      logic [CW-1:0] n;
+      n = '0;
+      for (int i = 0; i < q; i++) n = n + CW'(pv_q_cm00h[i]);
+      for (int j = 0; j < NS; j++) qk[q*NS + j] = pv_q_cm00h[q] && n == CW'(j);
     end
-  end
-  // Held in binary with a valid (16 flops written every cycle, not 32 and a
-  // copy), decoded where read.
-  logic [NS*RW-1:0] tgb_d_cm00h;
-  always_comb
+    tk = '0;
     for (int k = 0; k < NS; k++) begin
       tgb_d_cm00h[k*RW +: RW] = '0;
-      for (int r = 0; r < NR; r++)
-        tgb_d_cm00h[k*RW +: RW] |= {RW{tg_d_cm00h[k*NR + r]}} & RW'(r);
+      for (int q = 0; q < NS; q++) begin
+        dq[k*NS + q] = |(sk[k*NS +: NS] & qk[q*NS +: NS]);
+        tgb_d_cm00h[k*RW +: RW] |= {RW{dq[k*NS + q]}} & ps_q_cm00h[q*RW +: RW];
+        tk[q] |= dq[k*NS + q];
+      end
+      tg_none_cm00h[k] = rq_cm00h[k] && dq[k*NS +: NS] == '0;
     end
+    // Each quarter's refill: its lowest record in fz but its preselection.
+    for (int q = 0; q < NS; q++) begin
+      logic [QN-1:0] fq, lo;
+      logic [RW-1:0] fb;
+      logic sn;
+      for (int i = 0; i < QN; i++)
+        fq[i] = fz[q*QN + i] && !(pv_q_cm00h[q] && ps_q_cm00h[q*RW +: RW] == RW'(q*QN + i));
+      sn = 1'b0;
+      for (int i = 0; i < QN; i++) begin lo[i] = fq[i] && !sn; sn = sn || fq[i]; end
+      fb = '0;
+      for (int i = 0; i < QN; i++) fb |= {RW{lo[i]}} & RW'(q*QN + i);
+      if (pv_q_cm00h[q] && !tk[q]) begin
+        ps_d_cm00h[q*RW +: RW] = ps_q_cm00h[q*RW +: RW];
+        pv_d_cm00h[q] = 1'b1;
+      end else begin
+        ps_d_cm00h[q*RW +: RW] = fb;
+        pv_d_cm00h[q] = |fq;
+      end
+    end
+  end
+  // Written every cycle (4 x RW + 4 flops, within the 2%).
+  always_ff @(posedge miu_core_clk) begin
+    if (rst_r01h) begin
+      ps_q_cm00h <= '0;
+      pv_q_cm00h <= '0;
+    end else begin
+      ps_q_cm00h <= ps_d_cm00h;
+      pv_q_cm00h <= pv_d_cm00h;
+    end
+  end
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       tgb_q_cm01h <= '0;

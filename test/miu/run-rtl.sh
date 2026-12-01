@@ -221,6 +221,7 @@ control miu_rec nxline
 control miu_rec markcount
 control miu_rec nofree
 control miu_rec ldkeep
+control miu_rec presel
 bench miu_rec_r8 test/miu/cg-build.sh miu_rec_r8 "$B/miu_rec_r8" -- "$B/miu_rec_r8/tb"
 control miu_tlb pl0
 bench miu_a2 test/miu/cg-build.sh miu_a2 "$B/miu_a2" -- "$B/miu_a2/tb"
