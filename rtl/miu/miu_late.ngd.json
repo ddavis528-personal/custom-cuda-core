@@ -1,0 +1,41 @@
+{
+  "module": "miu_late",
+  "ports": {
+    "re_cm04h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "Driven straight from another module's flop (miu_rec's re); the pick takes the rest of the 25 (15.5 measured at arrival 13). MA sets it as architect while miu_late has no measured parent (MI-81 (2), MA rev 309)."
+    },
+    "dn_cm04h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "Driven straight from another module's flop (miu_rec's dn); the pick takes the rest of the 25 (14.5 measured at arrival 13). MA sets it as architect while miu_late has no measured parent (MI-81 (2), MA rev 309)."
+    },
+    "hv_cm04h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "Driven straight from another module's flop (miu_hitq's R1 hv); the pick takes the rest of the 25 (15.0 measured at arrival 13). MA sets it as architect while miu_late has no measured parent (MI-81 (2), MA rev 309)."
+    },
+    "hp_cm04h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "Driven straight from another module's flop (miu_hitq's R1 hp); the pick takes the rest of the 25 (15.0 measured at arrival 13). MA sets it as architect while miu_late has no measured parent (MI-81 (2), MA rev 309)."
+    },
+    "hs_cm04h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "Driven straight from another module's flop (miu_hitq's R1 hs); the pick takes the rest of the 25 (15.6 measured at arrival 13). MA sets it as architect while miu_late has no measured parent (MI-81 (2), MA rev 309)."
+    },
+    "cr_cm04h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "Driven straight from another module's flop (the completion credit count's flop, miu_out's); the pick takes the rest of the 25 (12.8 measured at arrival 13). MA sets it as architect while miu_late has no measured parent (MI-81 (2), MA rev 309)."
+    }
+  }
+}

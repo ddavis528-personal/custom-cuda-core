@@ -30,6 +30,8 @@ case "$unit" in
     vl miu_form "" "" "$PWD/rtl/miu/miu_form.sv" "$PWD/test/miu/form_tb.cpp" ;;
   miu_ids)
     vl miu_ids "" "" "$PWD/rtl/miu/miu_ids.sv" "$PWD/test/miu/ids_tb.cpp" ;;
+  miu_ids_norr)   # control x_wait (MA, re:MI-87): the pick without its round robin
+    vl miu_ids "+define+CCV_CTL_IDS_NORR" "-DCCV_IDS_NORR=1" "$PWD/rtl/miu/miu_ids.sv" "$PWD/test/miu/ids_tb.cpp" ;;
   miu_rcap)
     vl miu_rcap "" "" "$PWD/rtl/miu/miu_rcap.sv" "$PWD/test/miu/rcap_tb.cpp" ;;
   miu_pass)
@@ -38,6 +40,10 @@ case "$unit" in
     vl miu_rec "--trace-max-width 16384" "" "$PWD/rtl/miu/miu_rec.sv" "$PWD/test/miu/rec_tb.cpp" ;;
   miu_hitq)
     vl miu_hitq "" "" "$PWD/rtl/miu/miu_hitq.sv" "$PWD/test/miu/hitq_tb.cpp" ;;
+  miu_rsp)
+    vl miu_rsp "--trace-max-width 16384" "" "$PWD/rtl/miu/miu_rsp.sv" "$PWD/test/miu/rsp_tb.cpp" ;;
+  miu_late)
+    vl miu_late "--trace-max-width 4096" "" "$PWD/rtl/miu/miu_late.sv" "$PWD/test/miu/late_tb.cpp" ;;
   miu_lead)
     vl miu_lead "" "" "$PWD/rtl/miu/miu_lead.sv" "$PWD/test/miu/lead_tb.cpp" ;;
   miu_tlb)
