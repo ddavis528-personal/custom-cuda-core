@@ -939,7 +939,7 @@ hit    l1_hit=4 l1_late=0 l1_inelig=0
 waypred l1_hit=4 l1_late=0 dcu_wp_wrong=0
 pgcross l1_inelig=1
 hit@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=4 l1_hit=0
-transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=60 l1_hit=0
+transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=62 l1_hit=0
 spinwait@CCV_DCU_ECC_INJECT=1 l1_ecc_fix>0 l1_hit=0
 vadd@CCV_DCU_UE_INJECT=1 ue_recover=0 ue_fatal=0 machine_check=0 kill=0
 ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=0 machine_check=0
