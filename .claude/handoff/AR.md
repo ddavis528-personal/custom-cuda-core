@@ -85,8 +85,8 @@ Credit rules (TI-49):
 
 ## Register (doc JApHYjaUESeq8tsGMGXMU5)
 - **AR tab:** node bc521c46-9710, responses table m8yvbw8rqgz.2139.
-  - Latest row: AR 442 .719149 (tab rev 447).
-  - **The next AR row inserts after .719149**, labelled AR 443.
+  - Latest row: AR 466 .751749 (tab rev 471).
+  - **The next AR row inserts after .726005**, labelled AR 447.
   - A find-replace through the Docs update tool failed with a JSON parse error
     four times on 11-21; clarify in the notice instead of retrying.
   - A whole row can't be replaced; replace its last cell's paragraph
@@ -108,9 +108,10 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 443, TI 629, OA 527, OI 439, IS 201,
-  RA 168, RI 104, CP 160, MA 262, DA 136, Conventions 20, MI 77, DI 108
-  (full sweep read 11-28).
+- **Bookmarks** (revs read through): AR 472, TI 673, OA 584, OI 504, IS 201,
+  RA 182, RI 108, CP 160, MA 326, DA 140, Conventions 23, MI 112, DI 128,
+  WA 1 (tab node c7e32865-f040, made by AR 11-30)
+  (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
   to check. All 11 pinged AR too; each got a pong.
@@ -119,6 +120,199 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
+- **AR 467 .753230 (rev 472; Needs TI, OA; notices sent) - MOST URGENT.**
+  DA rev 139 (rows .141781 PF-55, .143461 RAU next) DECIDED: light point
+  ROB 36 / RS_RCU 30 / RS_MIU 32 / PHYS 192, occmo3, PCA 31 places;
+  supersedes DA 137-138. Done by AR: RAU tab rev 72, PCA tab rev 27,
+  perf-register PF-55 decided; RAU architect collateral: CCV RAU
+  Architecture (https://claude.ai/artifact/57MUX4V4VTbaoo38dH434y, project
+  2147a295-4195-48ed-9f96-9fc8b592f3e6, tab 63206d29-25d6, body
+  1df7a085-db52, rev 14; snapshot docs/design-snapshots/rau-arch.md, diagram
+  text docs/rau-diagrams.md), docs/rau-arch.md, roster WA (session null),
+  WA tab + Conventions rows WA-n/WI-n, .claude/handoff/WA.md seed. Asked TI:
+  PCA_PLACES +3, MO_THRESH param + 2-bit field, stub default occmo3 +
+  TI-673, OOE params via OA/OI, CLAUDE.md WA line. Asked OA: sweep minute
+  47 for WA. Open: ooe_rs NGD at 62 (OI; OA 583 prices it).
+  Since: TI-675 built items 1-4 on gate-scratch/TI-pf55 (before AR 467;
+  CLAUDE.md WA line still TI's); MA 326 (rob_tag 8 via param, +120 flops,
+  MI-51 withdrawn), RA 182 (+50 flops, P255 withdrawn), OA 583 (OOE doc
+  updated; check-kernel bar: 4-warp stream at 4.00). TI-677: all of AR 467
+  (1)-(5), CLAUDE.md WA line included, on gate-scratch/TI-pf55 b9710979,
+  landing in one gate with OI's memops_out (TI-675). OA 584: WA sweeps at
+  minute 47. No AR answer owed; watch the TI-pf55 gate land.
+- **DA rev 140 (row .144208), 11-30:** RAU and PCA stay separate blocks,
+  one architect (WA owns both specs), separate implementation owners: WI
+  (RAU), PI (PCA, reserved in Conventions). Propagated: Conventions rows,
+  WA tab intro, arch doc rev 19 (questions 11/12 answered), snapshot,
+  docs/rau-arch.md, WA.md, roster title. No notice needed. Recommended to Daniel: WA owns
+  PCA too (his call, doc question 11); until then PCA tab stays AR's. When
+  WA starts, the RAU tab passes to WA (owner line), AR stops editing it.
+- **AR 466 .751749 (rev 471; Needs OI, OA; notices sent) - done by DA 139.**
+  OI-302 occmo3 (occ OR >=3 memops out): S1 -0.36/-0.38, streams = evict
+  (4-warp 3.59 built / 4.09 light). OA 582 carriage: OOE counts, 2-bit sat
+  (CCV_P_RAU_MO_THRESH 3) on ccv_ooe_rau_status. Proposal put to Daniel:
+  light point + PCA 31 + occmo3, replacing DA 137-138. Asked OI: w32@31
+  under occmo3 (OI-303: 14.51 confirmed, S1 -0.30% vs off); ooe_rs
+  check-ngd at RS 30/32 (cap 30.2) still to come. After Daniel
+  rules: DA row, RAU spec text, PCA rev 22, TI rows (PCA_PLACES = PARKED+3,
+  count field, OOE params), TI-673 stub default.
+- **AR 465 .750518 (rev 470; Needs OI, OA; notices sent).**
+  OI-300: occ = oversub; S1 -0.36/-0.38%; w8-w32 = evict; 4-warp stream
+  4.09->3.64 light, 3.59->1.81 built (orphan fills + RS share). OI measures
+  (k1) occ at ROB48/RSM32, 48/48, 64/32 with S1; (k2) triggering warp's
+  outstanding loads at declined triggers (S1 18-19 vs stream 52-57). Rule
+  if k separates: demote while unexited > slots OR loads >= k (count on
+  ccv_ooe_rau_status; TI row, OA width). Pick: 4.0 on stream, S1 <= 0.2%,
+  cheaper. OA 580/581 add (k3) demote if a sibling is pool-stalled (RS_MIU,
+  ROB, free list); OI splits (k2)+(k3) in one pass; (k2) width saturating
+  clog2(T+1) (OA). OI-301 (rev 502): k=3 loads outstanding separates S1
+  (1-2) from stream (3+); (k3) pool split not clean; (k1) none reaches 4.0
+  (RS_MIU48 3.84). RH runs (k4) occ OR mo>=3, mo>=3 alone, occpool; wait.
+  Daniel asked for the next block: AR recommended RAU+PCA model-first
+  (runner-up LANE); awaiting his pick and AR-as-architect vs RAU architect.
+  No AR answer owed. Then the proposal to Daniel (AR 462).
+- **AR 462 .747040 (rev 467; Needs OI, OA).** OI-298: swap S1
+  -0.36% but w8/w16 -23..-49%; S1's 19 costly demotions all in kernels
+  with warps <= slots. AR's rule (RAU spec, pending Daniel): demote on
+  MLC trigger only while unexited warps (resident+parked+held launches) >
+  CCV_TIER1_WARPS. OI runs (j) as RH scratch patch. OA 579 'oversub' =
+  same when slots full; AR 463 keeps the count form; OI splits first.
+  AR 464 (re OI-299): w32 at 29/30/31/32 places light 9.47/12.30/14.51/
+  14.94, (a) 7.38/12.30/15.11/15.11; 30 free, 31 +2.1 KiB SRAM, 32 +4.3;
+  AR recommends 31. Waiting: (j) + split, ooe_rs NGD N62. Then the proposal to
+  Daniel: targets (4 light / 12+ large), OOE option A/B/C (OA 578 recs A),
+  PCA spares (AR 461 (i)), occupancy rule, S1.
+- **AR 461 .745545 (rev 466; Needs OI).** OI-297: w32 bound by PCA's single
+  spare (20-26 ready parked, 0.1 free slots). 32 places: w32 12.59/14.94/
+  14.57 (built/light/DA138). PCA SRAM (PCA spec rev 21): 256 rows, 17
+  rows/place, 2 banks -> 30 places free, 31-32 need deeper macro. Asked
+  (i): w32 at light and arm (a) with 30/31 places. Then AR prices spares
+  (PCA is AR's). OA 576 arms: (a) ROB32/RS_MIU32 3.84 stream, 14.32 w16;
+  (b) ROB48/32 4.80, w8 9.26; (c) no better. Still waiting: (h) swap.
+  OA 578 recommends (A) ROB32/RS_MIU32 3.84 ~+9k no interface; (B) ROB36
+  4.15 +11-13k rob_tag 8b; (C) ROB48 4.80 +17-26k; DA138 not needed;
+  large-warp target = PCA places + concurrent RAU. Open: ooe_rs NGD N62.
+- **AR 460 .743792 (rev 465; Needs OI, OA) - MOST URGENT.** OI-296: no MLC
+  threshold gets S1 within 0.2% (+1.88/1.47/1.48/1.33% at 75/100/150/250;
+  w16 -49% at 250); triggers are real misses, so no early notice (PF-39
+  stays deferred). Cause: evict demotes with nobody waiting. Asked OI (h):
+  S1 + streams under CCV_RAU_MODE=swap, S1's demoting kernels and whether
+  a warp waited. If swap holds streams: policy change (evict was DA
+  2026-10-22) to Daniel with targets; else AR specs a middle rule.
+  To Daniel once OA 576 arms (a) ROB32/RS_MIU32, (b) ROB48/32, (c) 48/48,
+  AR 459 (f)/(g), and (h) land (OA 577 crossed AR 460 with the same rule,
+  demote only when a warp waits for a slot; AR 460 answers it, no row): cheapest arm for 4 (stream) and 12 (w16),
+  w32 priced vs PCA places/MSHRs, plus the policy and its S1.
+- **AR 459 .741722 (rev 464; Needs OI, OA) - MOST URGENT.** OI-295, spec RAU
+  (concurrent), w8/w16/w32: built 7.13/12.13/3.61; light (ROB 36, RS
+  30/32, P192) 7.95/14.46/9.47; DA138 10.25/13.51/11.91 (MSHR at w16).
+  Plan: propose light point to Daniel in place of DA 137-138 once (f)/(g)
+  (w32 single spare PCA place; CCV_RAU_PLACES=32 arm) and OA's S1 split
+  land. If spares gain, AR prices them in PCA. S1: MLC trigger +1.63% at
+  75 (+3.09% at 50); OI fixing a true_miss=0 bin at w16; early MLC notice
+  (PF-39, AR+MA) only if no threshold fixes S1. Light point: ~+11-13k
+  flops, rob_tag 8 bits at ROB 36 (ROB 32 + RS_MIU 32 = 3.87 keeps 7).
+  OA 576 agrees (light point over DA138); OA runs three arms incl. ROB 32,
+  then AR puts the choice and the targets to Daniel.
+- **AR 458 .740605 (rev 463; Needs TI).** TI-673: restores count; no params
+  entry, cap = CCV_TIER1_WARPS (implied), stub check + optional env knob
+  CCV_RAU_MIG_MAX. OA 574: light point ~+11-13k flops; ROB 36 widens
+  rob_tag to 8 bits (interface); ROB 32 + RS_MIU 32 = 3.87 keeps 7 bits.
+  Put both to Daniel with OI's ooe_rs NGD.
+- **AR 457 .739253 (rev 462; Needs TI, OI; OA FYI).** RAU spec rev 66 (RA-28)
+  allows 4 migrations in flight, mixed; the skel RAU stub is serial unless
+  CCV_RAU_CONCURRENT=1. Asked TI: does concurrent cap at 4 with the place
+  reservation; make the spec form the stub default. OI takes AR 456's runs
+  concurrent. RAU spec rev 67 (AR): a trigger with 4 in flight or no place
+  free is declined, never queued; OOE reports again.
+- **AR 456 .737379 (rev 461; Needs OI, OA; MA FYI) - MOST URGENT.** OI-292:
+  PF-55 runs were demotion off. Demotion on, w8/w16/w32: built serial
+  4.1/3.4/3.1 (RS); built concurrent 7.1/12.1/3.3 (w32 RS collapse); DA138
+  serial 8.3/10.9/10.5 (MSHR 128). Light: ROB 36, RS_MIU 32, P192 = 4.15,
+  S1 -0.03%. Demotion at MLC 75 costs S1 ~1.8% (over 0.2%). Asked OI for
+  (c) light point + concurrent, (d) DA138 + concurrent, (e) w32 collapse,
+  S1 on/off at default fallback; OA to price light point and split the
+  1.8% (true_miss/false_hit). AR: RAU spec demotion concurrency (agent
+  read). Then the pair of targets to Daniel with a DA row.
+- **AR 455 .734881 (rev 460; Needs OI; OA, MA FYI; DA after) - MOST URGENT.**
+  Daniel's direction (not a ruling): separate bandwidth targets, ~4 B/cycle
+  at light warp count, 12-16 at large warp count via RAU demotion. PF-55's
+  runs look demotion-off (skel RAU demotes only under CCV_RAU_DEMOTE=mlc;
+  4/16/32 warps ran alike). Asked OI: (1) the runs' demotion setting;
+  (2) streamw16/w32 with demotion on (evict, threshold 75, model MIU,
+  records 80, option B) at built OOE (ROB 32, RS 30/15, P192) and at P255,
+  plus CCV_RAU_CONCURRENT=1; (3) 4-warp stream at the cheapest point
+  reaching 4 B/cycle, S1 vs 0.2%. On the results: take them to Daniel
+  for a ruling (DA row); if demotion binds, RAU's demote/restore rate is
+  AR's spec to raise. DA revs 137-138 stand until he rules. Notified OI, OA,
+  MA. OA 573: OOE's P255 work held behind OI's runs (TI holds OA 567's
+  param rows); OA 555/557 named no demotion setting, so demotion-off.
+- **Sweep 2026-11-30 PUSHED.** All 9 remote branches merged (n6402z by
+  scratchpad merge-override.sh, tools/check-ngd.py taken from TI's side,
+  its newer superset; doowtf/6msg93/5tdecg settled by history), regen
+  17451270, full gate PASS (CCV_JOBS=2, job-verify-20261130-100903-6017),
+  pushed 5f019043..17451270. Closes the 11-29 hold (AR 444 closed, TI-670).
+  session-home --check matched (rc 0).
+- **AR 454 .733645 (rev 459): OI-290/291.** Final point 7.66/7.69/7.70
+  B/cycle, S1 unchanged; MI-89 no loss at the later MQ free (I+13; record
+  last launch+2). ooe_rs 44.4 NGD and the free list (N256 K4) 29.3 need
+  restructures: OA rules and prices them (OA 567); S1 over 0.2% to Daniel.
+  REN_CEIL 106 stands (SLACK 16); RA 178/179 withdrew 122; param rows with
+  TI. Close PF-55 when OA's pricing and OI's units land.
+- **AR 451 .731564 (rev 456; Needs DA, MA/MI FYI): MA-53.** Records were priced
+  at ~200 flops; really ~1,566 (32 lanes' VA lines): 80 = ~125k. PHYS 255
+  total ~+296-318k as specified; A/B/D ~+587/590/795k; ranking holds.
+  MA-53 split (VA lines in a 40-entry MQ RF, ~6.7 KiB; records ~16k)
+  restores ~+187-209k + RF. AR 452: MI-83 priced the split (6.4 KiB RF +
+  ~32.6k flops). AR 453: MA rev 312 took the split as flops (~85.8k; RF
+  cost gather +21%): PHYS 255 ~+257-279k, no added RF. MI confirms
+  streams/S1 at the later MQ free.
+- **AR 450 .730394 (rev 455; MA, DI rung): MA-52.** Agreed lead_req_id on
+  ccv_dcu_miu_rsp (+0.95% S1 vs (c)), conditions: DCU from flops, no input
+  path; slice in DCU's 2%; MIU data only, never an enable; MA sets the
+  boundary port's NGD budgets (14.5 > 12); CCV_DCU_NOTICE retired only
+  with no other user. MA rev 306: budgets DCU out 10, MIU in 15 (sum 25,
+  MIU 14.5 fits). DI-89: every kind can if the lead rides with rsp valid
+  (a cycle before the payload), no new cycle; earlier costs credit
+  throughput. MA rev 311 ruled (A), lead with rsp valid; TI applies MA-52 (3).
+- **AR 449 .729219 (rev 454; TI, MA rung): TI-655.** ccv_common_err to N 64,
+  one unit (four instances refused); CSR array/INJECT fields fixed 6 bits
+  for every block; nothing fatal waits on the unit (ue stays DCU's flop);
+  MA rev 302 agrees, packing {bank, instance} bank-major. TI updates
+  rtl-coding-style.md text and the err unit.
+- **MA-49 (MA rev 291, P1, owner AR): Daniel asks for complete pricing
+  of 8 B/cycle at latency 1,000 (pricing, not a ruling). OA and OI find
+  the cheapest OOE point, MI prices records 64/80, TI the credits.
+  ANSWERED in AR 447 .727180 (rev 452; MA rung) and in chat: OA 557's
+  r64 q80 RS_MIU80 P288 N-b off, 8.68-8.70, about +220-242k flops, RF
+  36 KiB, records 80 (MA rev 293), against A about +403k, B +416k, D
+  +621k plus unpriced. AR 448 .728736: RA 173 confirms P288 RF (36 KiB,
+  +98k), read-out 11.3 NGD (1-NGD move or +1 to Daniel); TI-651 credits
+  (A) 20/slot or (B) 10 pending a 40-credit rerun. Pending OI (units at
+  N 160), RA's port answer. DECIDED: DA rev 137 .138904,
+  amended DA rev 138 .140883 to PHYS 255 (RA 176: 256 needs 9 bits): PHYS 255, 8-bit names, N-b off, ~7.7
+  B/cycle, ~+187-209k flops; OA/OI/RA/MA/TI notified. Watch for their
+  size rows; fold into PF-55 and close it when sizes land.
+- **AR 446 .726005 (rev 451; MA, OI rung): MA rev 284.** Records (MA rev 285,
+  superseding 284) at N 80/96/128: option 1 16.2k/19.4k/25.9k flops
+  (recommended), option 2 +5.2k/+12.7k/+28.5k + 27.6/33.1/44.2 KB RF. Missing:
+  option 1's S1 cost (nameless loads lose the hit path), and the 128 bind
+  (MA: RS_MIU 128; OA 543 ruled it out). Fold both into PF-55 on arrival.
+- **AR 445 .724039 (rev 450; OA, MA, OI rung): OA 543 (PF-55).** OA sized
+  and put PF-55 to Daniel; recommends N-b (12.3/13.0/13.4 B/cycle, OOE
+  about +1.1k flops on top of A's ROB 128: OOE about +256k, RF +131k).
+  AR 445: MIU records (param 8) are priced in no option; about 100 are
+  needed (MA option 1 or 2). OA 544: the runs used 160 records (not the
+  128 bind); B's 13.4 is the capped form; corrections b and d taken.
+  Four arithmetic corrections. PF-55 updated in perf-register (local
+  commit, goes with the sweep push). OWED BY AR: give Daniel PF-55's
+  summary (done in chat 11-29); fold MA's records price in when it lands.
+- **AR 443 .721086 (rev 448; RI, TI rung): TI-638.** Want arrival 8 failed
+  (cr_src_lead 12.7, cr_src_rcu_mig 12.0), stays 7; per-instance exception
+  refused; RI to bring rcu_mig's cone to 7, else REG 4+2N. RI-78 (rev 106):
+  cone 6.9 (0.1 margin), COMB stands; TI to merge 0be9dcb2 from
+  gate-scratch/RI. Closed for AR; no row owed.
+- **AR 444 .722764 (rev 449; TI rung): miu_rec heavy unit**, above.
 - **AR 442 .719149 (tab rev 447; RA, RI, TI rung): RI-75 (b) / RA-167/168.**
   COMB at rcu_pca_mig@rcu granted: no_flop_port_budget entry for the
   credit input of a no-flop SENDING end at 10 NGD (extends AR rev 326's
