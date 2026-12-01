@@ -45,15 +45,16 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 363, OA 595, AR 485, TI 691, DI 140, MI 131, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-109.
+MA 363, OA 595, AR 485, TI 691, DI 140, MI 132, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-110.
 
 ## Open work, most urgent first
 - MI-108 settled (OA 600, OI-307, MA rev 370-371): OOE should send no A3 after an A1's kill completion; OI fixes it
   after its sweep push. Until OI's fix is on a pushed branch keep wait-and-void (mi-next 06b2b54f). Then: drop the
   a3_void_ wait, assert that an A3 for an atomic not owed one never arrives, kill-a3-void its control.
-  Asserts done (3c731709, local): one completion per memop (cmpl-twice), address pairs only its own memop
-  (late-addr-pairs); run bhhohnmlv checks them (scratchpad c_*.txt). Push from a branch without the miu_rec split,
+  Asserts done (1e968aab, local; MI-109 rev 132): one completion per memop (cmpl-twice caught); late address
+  keyed by seq, dropped, never meets a live job (late-addr-pairs unexercised: no tag reuse in flight).
+  streamw32/coremark32priv/coremark128priv hang in mi-ue with model MIU+DCU, on 6185c2cf too (records full). Push from a branch without the miu_rec split,
   after merging TI's ce6eb9b3.
 - TI-697 (TI rev 693): merge TI's ce6eb9b3 (DA rev 139 sizes, Q-50 launch channels, RAU_KILL_LIMIT, pin 6536de5, sweep-merge -m) into mi-next and mi-hold before the next push after the one in flight.
 - PUSHED 6185c2cf (full PASS) = mi-hold: model kill work (a33cb007, 4e9f7466, 449d87fc, ea47fd72),
