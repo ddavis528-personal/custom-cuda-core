@@ -338,6 +338,9 @@ bool Core::eligible(unsigned b, size_t i) const {
   case Acc::StoreR: {
     if (olderLook(b, i, a.line, storeLike(a)) || inWb(a.line)) return false;
     if (a.k == Acc::StoreR && !bookable(b)) return false;
+    // CCV_DCU_ST_CONFLICT (AR 484 (4)): a store hit loses its bank for k
+    // cycles, as to a conflict, so the done hold's control has a late ue.
+    if (a.k == Acc::StoreR && c_.st_conflict && now_ < a.born + c_.st_conflict) return false;
     if (c_.brk == "dcu-st-noorder") return true;
     // A store read holds its own line from arrival: only another's write
     // blocks it, which its hold count shows as more than the store reads

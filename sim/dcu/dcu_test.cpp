@@ -1106,6 +1106,22 @@ int main(int argc, char **argv) {
       }
     });
 
+  // CCV_DCU_ST_CONFLICT (AR 484 (4)): a store hit waits k cycles in its bank
+  // queue, its ack still at the contract, its write the gap after its read.
+  test("st-conflict-wait", [&] {
+    Config c = cfg(9);
+    c.st_conflict = 12;
+    Bench b(c);
+    own(b, bank0(1), 61);
+    const uint64_t P = b.t;
+    b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
+    b.run(P + 60);
+    EXPECT(b.rsp(1) && b.rsp(1)->hit, "acked");
+    EXPECT(b.h.peaks["dcu_store_read_wait_max"] == 12, "waited 12 (%llu)",
+           (unsigned long long)b.h.peaks["dcu_store_read_wait_max"]);
+    EXPECT(b.h.bins["dcu_store_write"] == 1 && b.h.fails.empty(), "written, no CHECK");
+  });
+
   // A store miss with a load and a store merged behind it (part 3): the
   // fill takes the leading store only, so the load sees it and not the
   // younger store, which looks up again after W. Answers at F+k+4 (k = 1).

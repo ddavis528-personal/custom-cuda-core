@@ -151,6 +151,9 @@ struct Config {
   /// core-fatal UE, withheld (MI-100: a read withheld after a kill began;
   /// DCU sees no kill, so the run picks a cycle past it). 0 is off.
   uint64_t ue_fatal_at = 0;
+  /// CCV_DCU_ST_CONFLICT: cycles every store hit waits in its bank queue, as
+  /// if it lost the bank (AR 484 (4), the CCV_CRU_DONE_HOLD control). 0 is off.
+  unsigned st_conflict = 0;
   unsigned ue_track = ccv::prov::kDcuUeTrack;   ///< CCV_DCU_UE_TRACK
   unsigned ecc_every = 0;        ///< CCV_DCU_ECC_INJECT: a stored bit of every Nth read hit flipped
   std::string brk = "none";      ///< the run's negative control (--break)
