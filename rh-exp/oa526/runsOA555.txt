@@ -1,0 +1,4 @@
+a n8_r64q64p256 ren_floor=23,ren_ceil=119
+b n8_r64q80p256 ren_floor=23,ren_ceil=119
+c n8_r64q96p256 ren_floor=23,ren_ceil=119
+d n8_r96q80p256 ren_floor=23,ren_ceil=119

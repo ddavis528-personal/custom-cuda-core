@@ -1,0 +1,5 @@
+M3-192 n5_r128p448 late_names=3,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,name_budget=192,ren_floor=15,ren_ceil=79
+M3-320 n5_r128p448 late_names=3,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,name_budget=320,ren_floor=31,ren_ceil=159
+OFF-192 n5_r128p192 ren_floor=15,ren_ceil=79
+OFF-320 n5_r128p320 ren_floor=31,ren_ceil=159
+A2zc n5_r128p448 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,name_budget=320,ren_floor=31,ren_ceil=159

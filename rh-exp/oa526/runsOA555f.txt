@@ -1,0 +1,3 @@
+f-P224-off n8_r64q80p224 ren_floor=19,ren_ceil=99
+f-P224-m2b96 n8_r64q80p224 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=96,ren_floor=3,ren_ceil=19
+f-P224-m2b128 n8_r64q80p224 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=128,ren_floor=7,ren_ceil=39

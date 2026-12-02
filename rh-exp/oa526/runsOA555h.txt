@@ -1,0 +1,5 @@
+h-P224-m2b192 n8_r64q80p224 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=192,ren_floor=15,ren_ceil=79
+h-P224-m2b224 n8_r64q80p224 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=224,ren_floor=19,ren_ceil=99
+h-P256-m2b224 n8_r64q80p256 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=224,ren_floor=19,ren_ceil=99
+h-P256-m2b256 n8_r64q80p256 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=256,ren_floor=23,ren_ceil=119
+h-P288-off n8_r64q80p288 ren_floor=27,ren_ceil=139

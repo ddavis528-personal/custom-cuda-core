@@ -1,0 +1,523 @@
+diff --git a/sim/miu/miu_block.cpp b/sim/miu/miu_block.cpp
+index 2a5cf40ce..01863562b 100644
+--- a/sim/miu/miu_block.cpp
++++ b/sim/miu/miu_block.cpp
+@@ -28,6 +28,8 @@
+ #include <tuple>
+ #include <vector>
+ 
++/// AR 465 (k2) RH scratch: memops accepted and not yet completed, per warp (count only).
++unsigned g_rh_miu_out[64] = {};
+ namespace ccv {
+ namespace skel {
+ namespace {
+@@ -51,7 +53,7 @@ public:
+     std::fprintf(stderr, "MIUBINS");
+     for (const char *n : {"credit_hold_other_bank", "dcu_id_quarter_empty", "dcu_id_drop_held",
+                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
+-                          "miu_memop_rec_full"}) {
++                          "miu_memop_rec_full", "orphan_fill.mlc_miss", "orphan_fill.mlc_hit"}) {
+       const auto it = pbin_.find(n);
+       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
+     }
+@@ -532,6 +534,7 @@ private:
+         // table, F-RO's range and the launch block are indexed by it.
+         {
+           const unsigned w = unsigned(get(m.payload, c.ooe_miu, "warp_id"));
++          if (w < 64 && !rh_w_.count(m.tid)) { rh_w_[m.tid] = w; ++g_rh_miu_out[w]; }   // AR 465 (k2)
+           const unsigned cs = unsigned(get(m.payload, c.ooe_miu, "cta_slot"));
+           if (k_.cta_slot_of.count(w) && cs != k_.cta_slot_of[w]) {
+             k_.fail("miu: rob tag %u (warp %u) names CTA slot %u; RAU gave it %u", tag, w, cs,
+@@ -626,6 +629,8 @@ private:
+         auto orph = orphan_.find(id);
+         if (orph != orphan_.end()) {
+           // An orphan's response: dropped, no data, no completion (TI-21).
++          // RH local pricing counter (OI-295 / OA 574): the orphan fill's MLC outcome.
++          pbin(get(m.payload, c.dcu_miu, "mlc_miss") ? "orphan_fill.mlc_miss" : "orphan_fill.mlc_hit");
+           const unsigned w = orph->second;
+           orphan_.erase(orph);
+           ids_.release(id);
+@@ -902,12 +907,15 @@ private:
+     putLane(m, c.miu_rcu, "load_data", l, getLane(m, c.miu_rcu, "load_data", l) ^ 1u);
+   }
+ 
++  std::map<uint64_t, unsigned> rh_w_;   ///< AR 465 (k2): memop tid -> warp, until its completion
+   void sendCmpl(unsigned slot, const Bits &m, uint64_t tid) {
+     const Ch &c = ch();
++    { auto it = rh_w_.find(tid); if (it != rh_w_.end()) { if (g_rh_miu_out[it->second]) --g_rh_miu_out[it->second]; rh_w_.erase(it); } }   // AR 465 (k2)
+     send(c.miu_ooe, slot, withLead(m), tid);
+     if (ltrace_)
+       std::fprintf(stderr, "LTRACE %llu cmpl tag %u\n", (unsigned long long)now_,
+                    unsigned(get(m, c.miu_ooe, "rob_tag")));
++    if (early_.erase(tid)) return;  // RH OA 558: freed when its last line went to DCU
+     if (!entries_[slot]) {
+       k_.fail("miu: a last completion on slot %u, which holds no memop entry", slot);
+       return;
+@@ -1141,6 +1149,9 @@ private:
+   /// still owed holds one of CCV_MIU_MEMOPS_INFLIGHT until its last line
+   /// is answered; the walker's PTE reads hold none. CCV_MIU_MEMOPS_INFLIGHT
+   /// in the environment narrows it for a coverage run.
++  /// RH experiment, OA 558 option B: CCV_MIU_OPTB=1 turns it on.
++  const bool optb_ = [] { const char *v = std::getenv("CCV_MIU_OPTB"); return v && *v == '1'; }();
++  std::set<uint64_t> early_;
+   const unsigned recs_ = [] {
+     const char *v = std::getenv("CCV_MIU_MEMOPS_INFLIGHT");
+     const unsigned n = v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : 0;
+@@ -2127,6 +2138,16 @@ private:
+       LineReq &lr = job_.lines[idx];
+       lr.sent = true;
+       ++job_.next;
++      // RH experiment, OA 558 option B (OI-288 (a), TI-652): a plain load's
++      // MQ entry and credit go back once its last line has gone to DCU, its
++      // unanswered lines held in a record; hits and stores still at completion.
++      if (optb_ && !job_.store && !job_.atom && !job_.walk && !job_.pxfer &&
++          job_.next == job_.lines.size() && job_.back < job_.lines.size() &&
++          !early_.count(job_.tid)) {
++        early_.insert(job_.tid);
++        k_.hit("optb_early_free");
++        freeEntry(job_.memop_slot);
++      }
+       used |= 1u << s;
+       banks.insert(bankOf(lr.line));
+       Bits r = msgOf(c.miu_dcu);
+diff --git a/sim/ooe/ooe_core.cpp b/sim/ooe/ooe_core.cpp
+index 09db8d9d3..496ef3cc7 100644
+--- a/sim/ooe/ooe_core.cpp
++++ b/sim/ooe/ooe_core.cpp
+@@ -14,6 +14,7 @@
+ #include <set>
+ #include <sstream>
+ 
++unsigned g_rh_pool = 0;   // OA 580 (k0) RH scratch
+ namespace ccv {
+ namespace ooe {
+ 
+@@ -47,7 +48,7 @@ std::string Config::apply(const std::string &spec) {
+                                      {"rename_preds", &rename_preds}, {"loads_pass_loads", &loads_pass_loads},
+                                      {"decq_late_credit", &decq_late_credit},
+                                      {"decq_flush_late", &decq_flush_late},
+-                                     {"decq_take_late", &decq_take_late}, {"rs_same_edge", &rs_same_edge}, {"fl_direct", &fl_direct}, {"fl_two_step", &fl_two_step},
++                                     {"decq_take_late", &decq_take_late}, {"rs_same_edge", &rs_same_edge}, {"fl_direct", &fl_direct}, {"fl_two_step", &fl_two_step}, {"fl_refill_stage", &fl_refill_stage}, {"rs_sel_extra_rcu", &rs_sel_extra_rcu}, {"rs_sel_extra_miu", &rs_sel_extra_miu},
+                                      {"take_young", &take_young}, {"cand_return", &cand_return}, {"cand_indep", &cand_indep}, {"cand_indep_pend", &cand_indep_pend}, {"cand_home", &cand_home}, {"ret_late", &ret_late}, {"split_r_class", &split_r_class}, {"ret_now", &ret_now}, {"go_static", &go_static},
+                                      {"copy_conf_late", &copy_conf_late}, {"req_alloc_lead", &req_alloc_lead},
+                                      {"req_rows_late", &req_rows_late},
+@@ -147,8 +148,8 @@ std::string Config::check() const {
+     return buf;
+   }
+   if (lat_lane_byp > lat_lane) return "CCV_LAT_LANE_BYP exceeds CCV_LAT_LANE";
+-  if ((fl_buf || fl_direct) && (fl_banks == 0 || phys_regs % fl_banks || pred_regs % fl_banks))
+-    return "fl_banks must divide phys_regs and pred_regs";
++  // OA 564/565: a pool the banks do not divide rounds up, its top rows held.
++  if ((fl_buf || fl_direct) && fl_banks == 0) return "fl_banks must be nonzero";
+   for (unsigned u = 0; u != kUnits; ++u)
+     if (fastOf(u) && fastOf(u) >= unitLat(u)) {
+       std::snprintf(buf, sizeof buf, "unit %u's fastest bypass %u is not under its latency %u",
+@@ -209,6 +210,7 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
+   rs_.resize(n_);
+   lra_rob_.assign(n_, RobEntry());
+   ready_q_.assign(n_, 0);
++  ready_age_.assign(n_, 0);
+   req_q_.assign(n_, 0);
+   req_gnt_q_.assign(n_, 0);
+   req_gnt_now_.assign(n_, 0);
+@@ -227,7 +229,7 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
+   pbuf_.assign(std::max(cfg_.pred_regs, 4u * kWarpIds), 0);
+   optb_q_.clear();
+   pprod_.assign(std::max(cfg_.pred_regs, 4u * kWarpIds), {kNoEntry, kNoEntry});
+-  gfree_.reset(cfg_.phys_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step);
++  gfree_.reset(cfg_.phys_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step, cfg_.fl_refill_stage);
+   late_name_.assign(cfg_.phys_regs, 0);
+   late_n_ = 0;
+   late_unf_.clear();
+@@ -235,7 +237,7 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
+   late_slot_n_.assign(cfg_.late_names ? cfg_.slots : 0, 0);
+   late_hold_.clear();
+   lateSync();
+-  pfree_.reset(cfg_.pred_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step);
++  pfree_.reset(cfg_.pred_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step, cfg_.fl_refill_stage);
+   gowner_.assign(names, 0);
+   powner_.assign(cfg_.pred_regs, 0);
+   gever_.assign(names, 0);
+@@ -1956,6 +1958,8 @@ void Core::readyRegister() {
+         err("V-73: entry %u's ready register holds %d with no lead to capture %d", e, int(ready_q_[e]),
+             int(rowReadyNext(e)));
+   }
++  // OA 566: how many edges each entry's registered ready has held.
++  for (unsigned e = 0; e != n_; ++e) ready_age_[e] = ready_q_[e] ? ready_age_[e] + 1 : 0;
+   ready_lead_q_ = timer || alloc || (late && event);
+   row_pred_.swap(pred);
+   row_pred_live_ = true;
+diff --git a/sim/ooe/ooe_core.h b/sim/ooe/ooe_core.h
+index d13708725..d693d3757 100644
+--- a/sim/ooe/ooe_core.h
++++ b/sim/ooe/ooe_core.h
+@@ -33,6 +33,9 @@
+ #include <utility>
+ #include <vector>
+ 
++/// OA 580 (k0) RH scratch: dispatch pool-stall reasons since the RAU last looked (count only;
++/// peeks across the swap boundary). 1 rs_miu, 2 rob, 4 freelist, 8 share.
++extern unsigned g_rh_pool;
+ namespace ccv {
+ namespace ooe {
+ 
+@@ -90,6 +93,11 @@ struct Config {
+   /// fl_two_step 1: scan (a) as ooe_freelist builds it, each bank's
+   /// find-first registered and appended at the next edge (FreeVec::refill2).
+   bool fl_two_step = true;
++  /// OA 566 (c), for pricing (RH local copy of OI's patch).
++  bool fl_refill_stage = false;
++  /// OA 566 (a)/(b), for pricing.
++  bool rs_sel_extra_rcu = false;
++  bool rs_sel_extra_miu = false;
+   /// rs_free_lag 1: ooe_rs's free-entry candidates a cycle ahead; an entry
+   /// freed in a cycle is held (allocation and rename's room) through the
+   /// next. decq_free_lag 1: ooe_decq's likewise, a slot freed in a cycle
+@@ -1290,8 +1298,13 @@ enum class OoeEv : unsigned {
+ class FreeVec {
+ public:
+   void reset(unsigned n, unsigned cap = 0, unsigned banks = 1, unsigned lag = 0, bool direct = false,
+-             bool two_step = false) {
++             bool two_step = false, unsigned stage = 0) {
++    // OA 564: a pool that the banks do not divide is built at the next
++    // multiple, its top rows (the zero index at PHYS 255) held allocated.
++    const unsigned live = n;
++    if ((cap || (direct && banks > 1)) && banks > 1 && n % banks) n += banks - n % banks;
+     bit_.assign(n, 1);
++    for (unsigned i = live; i != n; ++i) bit_[i] = 0;
+     pend_.assign(n, 0);
+     pend2_.assign(n, 0);
+     npend2_ = 0;
+@@ -1302,7 +1315,7 @@ public:
+     pr_.clear();
+     buf_.clear();
+     transit_ = took_ = 0;
+-    ready_ = n;
++    ready_ = live;
+     npend_ = 0;
+     ptr_ = 0;
+     cap_ = cap;
+@@ -1310,6 +1323,8 @@ public:
+     bptr_.assign(banks_, 0);
+     rot_ = 0;
+     two_step_ = cap && two_step;
++    stage_n_ = cap ? stage : 0;
++    stage_.clear();
+     cq_.assign(banks_, n);
+     fresh_ = true;
+     hold_ = 0;
+@@ -1428,7 +1443,17 @@ public:
+       }
+       transit_ = took_;
+       took_ = 0;
++      // OA 566 (c): last edge's staged candidates enter the buffer first.
++      for (const unsigned p : stage_) buf_.push_back(p);
++      stage_.clear();
++      const size_t before = buf_.size();
+       if (two_step_) refill2(); else refill();
++      fresh_n_ = buf_.size() - before;
++      if (stage_n_) {   // this edge's appends wait a stage
++        const size_t keep = buf_.size() - fresh_n_;
++        for (size_t i = keep; i != buf_.size(); ++i) stage_.push_back(buf_[i]);
++        buf_.resize(keep);
++      }
+       if (two_step_) {
+         for (const unsigned p : pr_) inbuf_[p] = 0;
+         pr_ = std::move(popped);
+@@ -1526,6 +1551,9 @@ private:
+ 
+   std::vector<unsigned> cq_;
+   bool two_step_ = false;
++  unsigned stage_n_ = 0;
++  std::vector<unsigned> stage_;
++  size_t fresh_n_ = 0;
+   std::vector<uint8_t> bit_, pend_, inbuf_, pend2_, used_;
+   std::vector<unsigned> pr_;   ///< fl_two_step: the last edge's pops, still marked buffered
+   size_t npend2_ = 0;
+@@ -1926,7 +1954,11 @@ private:
+   /// A memop's program order in its warp (OI-15; OA-13 when loads pass loads).
+   bool memopOrderOk(const Slot &s, const RobEntry &r) const;
+   /// What select reads: the ready register (OI-51), or the lines now.
+-  bool rowReadySel(unsigned i) const { return cfg_.ready_reg ? bool(ready_q_[i]) : rowReady(i); }
++  bool rowReadySel(unsigned i) const {
++    const bool r = cfg_.ready_reg ? bool(ready_q_[i]) : rowReady(i);
++    const unsigned x = (rs_[i].cls == RsCls::kMiu ? cfg_.rs_sel_extra_miu : cfg_.rs_sel_extra_rcu) ? 1u : 0u;
++    return r && (!x || ready_age_[i] > x);   // OA 566: held for x more edges (age 1 on its rise)
++  }
+   /// The request register's next value for entry e (req_reg).
+   bool requestNext(unsigned e) const;
+   /// OI-90: the ROB row an RS entry's issue owes a done on, and whether
+@@ -2009,7 +2041,13 @@ private:
+     if (on_ooe_event) on_ooe_event(k, warp, b, c, tid);
+   }
+   void err(const char *fmt, ...);
+-  void count(const std::string &k, uint64_t n = 1) { counters[k] += n; }
++  void count(const std::string &k, uint64_t n = 1) {
++    counters[k] += n;
++    if (k == "stall.rs_full.miu") g_rh_pool |= 1u;
++    else if (k == "stall.rob_full") g_rh_pool |= 2u;
++    else if (k == "stall.gpr_empty" || k == "stall.pred_empty") g_rh_pool |= 4u;
++    else if (k == "stall.share.rs" || k == "stall.share.names") g_rh_pool |= 8u;
++  }
+   void namePressureStats();
+ 
+   Config cfg_;
+@@ -2490,6 +2528,7 @@ private:
+   std::vector<uint8_t> cok_;          ///< per cell, satisfied last cycle (EV_WAKEUP)
+   static constexpr uint8_t kLateOff = 0xFF;
+   uint64_t skew_ = 0;                 ///< inject_early_wake
++  std::vector<unsigned> ready_age_;   ///< OA 566: edges the registered ready has held
+   std::vector<uint8_t> ready_q_;      ///< the registered ready (OI-51): rowReadyNext at the last cycle's end
+   std::vector<uint8_t> req_q_;        ///< select's request register (req_reg)
+   bool req_lead_q_ = false;           ///< its change lead: the register differed from its next value
+diff --git a/sim/rcu/rcu_block.cpp b/sim/rcu/rcu_block.cpp
+index 3d19bf107..a6eff812a 100644
+--- a/sim/rcu/rcu_block.cpp
++++ b/sim/rcu/rcu_block.cpp
+@@ -49,10 +49,10 @@ public:
+     // A register file comes up holding garbage: each physical GPR a distinct
+     // pattern, so a read of one nothing wrote cannot pass by reading zero.
+     // The zero registers read zero (A-64): they have no row.
+-    k.gpr.assign(256, {});
++    k.gpr.assign(1024, {});
+     for (unsigned p = 0; p != ccv::prov::kPhysRegs; ++p)
+       for (unsigned l = 0; l != R::kLanes; ++l) k.gpr[p][l] = 0xdead0000u | p << 5 | l;
+-    k.pred.assign(256, 0);
++    k.pred.assign(1024, 0);
+     const Ch &c = ch();
+     // Map, command and PCA rows wait in their receivers until the core frees
+     // their entries: that is when their credits return (Migration tab).
+diff --git a/sim/skel/kernel.cpp b/sim/skel/kernel.cpp
+index 6720a97d9..29b56ed75 100644
+--- a/sim/skel/kernel.cpp
++++ b/sim/skel/kernel.cpp
+@@ -23,6 +23,9 @@
+ #include <tuple>
+ #include <unordered_map>
+ 
++// RH local scratch (OA 580 k0, AR 465 k2): globals defined in ooe_core.cpp and miu_block.cpp.
++extern unsigned g_rh_pool;
++extern unsigned g_rh_miu_out[64];
+ namespace ccv {
+ namespace skel {
+ 
+@@ -273,6 +276,24 @@ private:
+   static_assert(kDeepLatency <= ccv::prov::kTimeoutMem && kSlowLatency <= ccv::prov::kTimeoutMem,
+                 "a testbench latency past CCV_P_TIMEOUT_MEM breaks CCV_P_TIMEOUT_MEMOP's derive");
+   struct P { uint64_t due; Bits msg; uint64_t tid; bool first = true; };
++  /// The read class (AR 412 (3)): each Get's arrival, by source, until its
++  /// last beat leaves; the lines answered, the first and last answers' cycles,
++  /// and the longest a Get was held here.
++  std::map<unsigned, uint64_t> get_at_;
++  void answered(const Bits &d) {
++    if (d.get(kDOp, 3) != kTlAckData) return;
++    const unsigned src = unsigned(d.get(kDSrc, kTlSrcW));
++    auto it = get_at_.find(src);
++    if (it == get_at_.end()) return;
++    if (++beats_[src] != kBeats) return;
++    beats_.erase(src);
++    k_.peak("rd_tb_hold_max", now_ - it->second);
++    get_at_.erase(it);
++    if (!k_.cover.count("rd_first")) k_.cover["rd_first"] = now_;
++    k_.cover["rd_last"] = now_;
++    k_.hit("rd_lines");
++  }
++  std::map<unsigned, unsigned> beats_;
+   /// D beats, in the order they go: bursts by due cycle, ties in arrival
+   /// order, each burst's beats together and one a cycle. Responses are
+   /// matched by source, not order, so a fast line may pass a slow one: the
+@@ -311,6 +332,9 @@ private:
+       if (addr % kLine || a.get(kASize, 4) != kTlSizeLine)
+         k_.fail("testbench: not a whole-line access at %llx", (unsigned long long)addr);
+       if (op == kTlGet) {
++        // The read class's measures (AR 412 (3)): Gets in flight here.
++        get_at_[src] = now_;
++        k_.peak("rd_tb_inflight_peak", get_at_.size());
+         // AccessAckData: the line as a burst of beats, one a cycle.
+         Line l{};
+         for (unsigned k = 0; k != kLine; ++k) {
+@@ -347,6 +371,7 @@ private:
+       }
+     }
+     if (!q_.empty() && q_.front().due <= now_ && can(c.ext_exb, 0)) {
++      answered(q_.front().msg);
+       send(c.ext_exb, 0, q_.front().msg, q_.front().tid);
+       q_.pop_front();
+     }
+@@ -540,6 +565,8 @@ private:
+     if (!to_exb_.empty() && ids_.any() && can(c.mlc_exb, 0)) {
+       R &r = to_exb_.front();
+       const unsigned id = ids_.take();
++      k_.peak("rd_mlc_ids_peak", ids_.inUse());
++      k_.cover["rd_mlc_ids_cap"] = ids_.cap();
+       put(r.msg, c.mlc_exb, "req_id", id);
+       owner_[id] = r.o;
+       send(c.mlc_exb, 0, r.msg, r.tid);
+@@ -637,6 +664,7 @@ private:
+   enum Kind { kFill, kRmwRead, kAck, kAcquire, kPerm, kEvict, kAtomRead };
+   struct Miss { Op op; Kind kind; uint64_t line; };
+   std::map<unsigned, Miss> miss_;
++  std::map<unsigned, uint64_t> miss_at_;   ///< each miss's send, the read class's
+   std::set<uint64_t> busy_lines_;    ///< lines with a request to MLC in flight
+   std::deque<std::pair<uint64_t, Line>> evict_;   ///< dirty lines waiting for a req_id
+   IdPool ids_;
+@@ -910,10 +938,13 @@ private:
+     put(r, c.dcu_mlc, "phys_addr", pa);
+     put(r, c.dcu_mlc, "coh_op", coh);
+     const unsigned id = ids_.take();
++    k_.peak("rd_dcu_ids_peak", ids_.inUse());
++    k_.cover["rd_dcu_ids_cap"] = ids_.cap();
+     put(r, c.dcu_mlc, "req_id", id);
+     if (data) putLine(r, field(c.dcu_mlc, "writeback_data").lsb, *data);
+     to_mlc_.push_back({0, r, o.tid});
+     miss_[id] = {o, kind, pa};
++    miss_at_[id] = now_;
+     busy_lines_.insert(pa);
+   }
+ 
+@@ -983,6 +1014,9 @@ private:
+       } else {
+         const Miss x = it->second;
+         miss_.erase(it);
++        // The read class (AR 412 (3)): the longest DCU waited on MLC.
++        k_.peak("rd_dcu_hold_max", now_ - miss_at_[id]);
++        miss_at_.erase(id);
+         if (x.kind == kEvict) {
+           busy_lines_.erase(x.line);   // a writeback's ack: memory has the line
+         } else {
+@@ -1578,6 +1612,7 @@ private:
+         }
+         // The slot's queue entries: never more than its credits.
+         k_.peak("memop_entries_peak", entries_[s] + 1);
++        k_.cover["rd_memop_cap"] = kChans[c.ooe_miu].credits;
+         if (++entries_[s] > kChans[c.ooe_miu].credits)
+           k_.fail("miu: %u memops hold queue entries on slot %u, over its %u credits (MA-5)",
+                   entries_[s], s, unsigned(kChans[c.ooe_miu].credits));
+@@ -2075,6 +2110,8 @@ private:
+         Bits r = msgOf(c.miu_dcu);
+         const unsigned id = ids_.take();
+         put(r, c.miu_dcu, "req_id", id);
++        k_.peak("rd_miu_ids_peak", ids_.inUse());
++        k_.cover["rd_miu_ids_cap"] = ids_.cap();
+         put(r, c.miu_dcu, "phys_addr", line);
+         putIndexLead(r, line);
+         put(r, c.miu_dcu, "size", kSizeLine);
+@@ -2771,6 +2808,8 @@ private:
+       Bits r = msgOf(c.miu_dcu);
+       const unsigned id = ids_.take();
+       put(r, c.miu_dcu, "req_id", id);
++      k_.peak("rd_miu_ids_peak", ids_.inUse());
++      k_.cover["rd_miu_ids_cap"] = ids_.cap();
+       put(r, c.miu_dcu, "phys_addr", lr.line);
+       putIndexLead(r, lr.line);
+       put(r, c.miu_dcu, "size", kSizeLine);
+@@ -5758,6 +5797,38 @@ private:
+   /// whether or not another warp waits for the slot. CCV_RAU_MODE=swap
+   /// demotes only when one does: a ready parked warp or a launch.
+   const bool swap_ = std::string(env("CCV_RAU_MODE", "evict")) == "swap";
++  /// AR 462 / OA 579 scratch (RH local): CCV_RAU_MODE=occ demotes only while unexited warps exceed the
++  /// slots; CCV_RAU_MODE=oversub only while a launched warp lacks a slot or a launch waits.
++  const bool occ_ = std::string(env("CCV_RAU_MODE", "evict")) == "occ";
++  const bool oversub_ = std::string(env("CCV_RAU_MODE", "evict")) == "oversub";
++  unsigned pool_prev_ = 0;
++  /// OA 580 (k0): classify a no-waiter demotion occ would decline, by the OOE pool stall bit.
++  bool occCond() const { return slot_of_.size() + parked_.size() + waiting_.size() <= ccv::kTier1Warps; }
++  void classify(unsigned w) {
++    if (!occCond() || wanted()) return;
++    { const unsigned n = w < 64 ? g_rh_miu_out[w] : 0; const std::string b = "k2.out." + std::to_string(n < 16 ? n : 16); k_.hit(b.c_str()); }   // AR 465 (k2): its memops at MIU (16 = 16+)
++    if (!pool_prev_) { k_.hit("demote.occ_decl.nopool"); return; }
++    k_.hit("demote.occ_decl.pool");
++    if (pool_prev_ & 1u) k_.hit("demote.occ_decl.pool.rs_miu");
++    if (pool_prev_ & 2u) k_.hit("demote.occ_decl.pool.rob");
++    if (pool_prev_ & 4u) k_.hit("demote.occ_decl.pool.freelist");
++    if (pool_prev_ & 8u) k_.hit("demote.occ_decl.pool.share");
++  }
++  const bool occpool_ = std::string(env("CCV_RAU_MODE", "evict")) == "occpool";
++  /// AR 465 (k4) RH scratch: occmo3 = occ unless the warp has 3+ memops at MIU; mo3 = only with 3+.
++  const bool occmo3_ = std::string(env("CCV_RAU_MODE", "evict")) == "occmo3";
++  const bool mo3_ = std::string(env("CCV_RAU_MODE", "evict")) == "mo3";
++  unsigned memopsOut(unsigned w) const { return w < 64 ? g_rh_miu_out[w] : 0; }
++  bool modeDecline(unsigned w) {
++    if (occ_ && occCond()) classify(w);
++    if (occmo3_ && occCond() && !wanted() && memopsOut(w) < 3) { k_.hit("demote.declined_occmo3"); return true; }
++    if (mo3_ && memopsOut(w) < 3) { k_.hit("demote.declined_mo3"); return true; }
++    if (occpool_ && occCond()) classify(w);   // k4: pool reasons under occpool
++    if (occpool_ && occCond() && !wanted() && !pool_prev_) { k_.hit("demote.declined_occpool"); return true; }
++    if (occ_ && slot_of_.size() + parked_.size() + waiting_.size() <= ccv::kTier1Warps) { k_.hit("demote.declined_occ"); return true; }
++    if (oversub_ && parked_.empty() && waiting_.empty()) { k_.hit("demote.declined_oversub"); return true; }
++    return false;
++  }
+ 
+   std::set<unsigned> free_;                  ///< tier-1 slots
+   std::set<unsigned> demoted_slot_;          ///< freed by a demotion, not yet refilled
+@@ -6060,7 +6131,7 @@ private:
+         (restored_.count(w) && (!provisional_.count(w) || k_.brk == "guard-at-restore") &&
+          retired_[w] < p_base_[w] + P_) ||
+         (provisional_.count(w) && !wanted() && k_.brk != "demote-unwanted") ||
+-        (swap_ && !wanted()))
++        (swap_ && !wanted()) || modeDecline(w))
+       return;
+     // RA-164, AR 431 (1): a demotion takes a PCA place at drained, and only
+     // a restore frees one, so a demotion with no place left over the ones
+@@ -6075,6 +6146,10 @@ private:
+     }
+     if (provisional_.erase(w)) k_.hit("prov_demote");
+     demoting_.insert(w);
++    k_.hit(wanted() ? "demote.waiter" : "demote.no_waiter");   // RH local count (AR 460 / OA 577)
++    if (!wanted()) k_.hit(!parked_.empty() || !waiting_.empty() ? "demote.no_waiter.oversub" : "demote.no_waiter.not_oversub");   // OA 579
++    if (!wanted()) k_.hit(free_.empty() ? "demote.no_waiter.slots_full" : "demote.no_waiter.slot_free");   // AR 463
++    if (!occ_ && !occpool_ && !occmo3_ && !mo3_) classify(w);   // OA 580 (k0): evict/oversub/swap classify the demotion made
+     ready_.erase(w);   // the demotion's own discard reports it again
+     syu_ready_.erase(w);
+     syuOp(kSyuDemote, w);   // SYU answers its waits to RAU from now (TI-40)
+@@ -6223,6 +6298,8 @@ private:
+   }
+ 
+   void work() override {
++    pool_prev_ = g_rh_pool;   // OA 580 (k0): OOE pool stalls since RAU's last step
++    g_rh_pool = 0;
+     const Ch &c = ch();
+     const uint64_t none = makeUid(IdClass::kNone, 0);
+     status();
+@@ -7182,6 +7259,11 @@ void printKernelReport(Kernel &k, Machine &m, const KernelEnd &e,
+     std::printf("BPAGE %s max=%llu watchdog=%u\n", ch.name, (unsigned long long)age,
+                 unsigned(ch.watchdog));
+   }
++  std::printf("RHBINS demote.waiter=%llu demote.no_waiter=%llu demote.no_waiter.oversub=%llu demote.no_waiter.not_oversub=%llu demote.no_waiter.slots_full=%llu demote.no_waiter.slot_free=%llu demote.declined_occ=%llu demote.declined_oversub=%llu demote.declined_occpool=%llu demote.declined_occmo3=%llu demote.declined_mo3=%llu demote.occ_decl.pool=%llu demote.occ_decl.nopool=%llu demote.occ_decl.pool.rs_miu=%llu demote.occ_decl.pool.rob=%llu demote.occ_decl.pool.freelist=%llu demote.occ_decl.pool.share=%llu\n", (unsigned long long)(k.cover.count("demote.waiter") ? k.cover.at("demote.waiter") : 0), (unsigned long long)(k.cover.count("demote.no_waiter") ? k.cover.at("demote.no_waiter") : 0), (unsigned long long)(k.cover.count("demote.no_waiter.oversub") ? k.cover.at("demote.no_waiter.oversub") : 0), (unsigned long long)(k.cover.count("demote.no_waiter.not_oversub") ? k.cover.at("demote.no_waiter.not_oversub") : 0), (unsigned long long)(k.cover.count("demote.no_waiter.slots_full") ? k.cover.at("demote.no_waiter.slots_full") : 0), (unsigned long long)(k.cover.count("demote.no_waiter.slot_free") ? k.cover.at("demote.no_waiter.slot_free") : 0), (unsigned long long)(k.cover.count("demote.declined_occ") ? k.cover.at("demote.declined_occ") : 0), (unsigned long long)(k.cover.count("demote.declined_oversub") ? k.cover.at("demote.declined_oversub") : 0), (unsigned long long)(k.cover.count("demote.declined_occpool") ? k.cover.at("demote.declined_occpool") : 0), (unsigned long long)(k.cover.count("demote.declined_occmo3") ? k.cover.at("demote.declined_occmo3") : 0), (unsigned long long)(k.cover.count("demote.declined_mo3") ? k.cover.at("demote.declined_mo3") : 0), (unsigned long long)(k.cover.count("demote.occ_decl.pool") ? k.cover.at("demote.occ_decl.pool") : 0), (unsigned long long)(k.cover.count("demote.occ_decl.nopool") ? k.cover.at("demote.occ_decl.nopool") : 0), (unsigned long long)(k.cover.count("demote.occ_decl.pool.rs_miu") ? k.cover.at("demote.occ_decl.pool.rs_miu") : 0), (unsigned long long)(k.cover.count("demote.occ_decl.pool.rob") ? k.cover.at("demote.occ_decl.pool.rob") : 0), (unsigned long long)(k.cover.count("demote.occ_decl.pool.freelist") ? k.cover.at("demote.occ_decl.pool.freelist") : 0), (unsigned long long)(k.cover.count("demote.occ_decl.pool.share") ? k.cover.at("demote.occ_decl.pool.share") : 0));
++  std::printf("K2BINS");
++  for (const auto &kv : k.cover)
++    if (kv.first.compare(0, 7, "k2.out.") == 0) std::printf(" %s=%llu", kv.first.c_str(), (unsigned long long)kv.second);
++  std::printf("\n");
+   std::printf("COVER");
+   for (const char *b : Kernel::kCoverBins)
+     std::printf(" %s=%llu", b, (unsigned long long)(k.cover.count(b) ? k.cover.at(b) : 0));
+@@ -7197,6 +7279,16 @@ void printKernelReport(Kernel &k, Machine &m, const KernelEnd &e,
+                         "frame_lookups", "st_ld_wait", "fet_perfect_taken", "fet_perfect_split"})
+     std::printf(" %s=%llu", b, (unsigned long long)(k.cover.count(b) ? k.cover.at(b) : 0));
+   std::printf("\n");
++  // The read class's measures (AR 412 (3)): the read path's queue peaks
++  // and their caps, the longest holds and the testbench's answered lines,
++  // from the stubs that keep them. tools/read-class.py reads them.
++  std::printf("READ");
++  for (const auto &kv : k.cover)
++    if (kv.first.compare(0, 3, "rd_") == 0)
++      std::printf(" %s=%llu", kv.first.c_str() + 3, (unsigned long long)kv.second);
++  std::printf(" memop_peak=%llu timeout_mem=%u\n",
++              (unsigned long long)(k.cover.count("memop_entries_peak") ? k.cover.at("memop_entries_peak") : 0),
++              unsigned(ccv::prov::kTimeoutMem));
+   // MA's Phase 1 model's measures (CCV_DCU_IMPL=p1; MA-21), when it ran.
+   bool p1 = false;
+   for (const auto &kv : k.cover)
+diff --git a/sim/skel/stub.h b/sim/skel/stub.h
+index 7c4c611e7..a7bc8e34c 100644
+--- a/sim/skel/stub.h
++++ b/sim/skel/stub.h
+@@ -689,6 +689,8 @@ public:
+   }
+   bool release(unsigned i) { return used_.erase(i) != 0; }
+   bool empty() const { return used_.empty(); }
++  unsigned cap() const { return n_; }                       ///< ids it may hold
++  unsigned inUse() const { return unsigned(used_.size()); } ///< ids out now
+ private:
+   unsigned n_;
+   std::set<unsigned> used_;

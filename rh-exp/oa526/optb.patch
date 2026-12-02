@@ -1,0 +1,39 @@
+diff --git a/sim/miu/miu_block.cpp b/sim/miu/miu_block.cpp
+index 2a5cf40c..6392d497 100644
+--- a/sim/miu/miu_block.cpp
++++ b/sim/miu/miu_block.cpp
+@@ -908,6 +908,7 @@ private:
+     if (ltrace_)
+       std::fprintf(stderr, "LTRACE %llu cmpl tag %u\n", (unsigned long long)now_,
+                    unsigned(get(m, c.miu_ooe, "rob_tag")));
++    if (early_.erase(tid)) return;  // RH OA 558: freed when its last line went to DCU
+     if (!entries_[slot]) {
+       k_.fail("miu: a last completion on slot %u, which holds no memop entry", slot);
+       return;
+@@ -1141,6 +1142,9 @@ private:
+   /// still owed holds one of CCV_MIU_MEMOPS_INFLIGHT until its last line
+   /// is answered; the walker's PTE reads hold none. CCV_MIU_MEMOPS_INFLIGHT
+   /// in the environment narrows it for a coverage run.
++  /// RH experiment, OA 558 option B: CCV_MIU_OPTB=1 turns it on.
++  const bool optb_ = [] { const char *v = std::getenv("CCV_MIU_OPTB"); return v && *v == '1'; }();
++  std::set<uint64_t> early_;
+   const unsigned recs_ = [] {
+     const char *v = std::getenv("CCV_MIU_MEMOPS_INFLIGHT");
+     const unsigned n = v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : 0;
+@@ -2127,6 +2131,16 @@ private:
+       LineReq &lr = job_.lines[idx];
+       lr.sent = true;
+       ++job_.next;
++      // RH experiment, OA 558 option B (OI-288 (a), TI-652): a plain load's
++      // MQ entry and credit go back once its last line has gone to DCU, its
++      // unanswered lines held in a record; hits and stores still at completion.
++      if (optb_ && !job_.store && !job_.atom && !job_.walk && !job_.pxfer &&
++          job_.next == job_.lines.size() && job_.back < job_.lines.size() &&
++          !early_.count(job_.tid)) {
++        early_.insert(job_.tid);
++        k_.hit("optb_early_free");
++        freeEntry(job_.memop_slot);
++      }
+       used |= 1u << s;
+       banks.insert(bankOf(lr.line));
+       Bits r = msgOf(c.miu_dcu);

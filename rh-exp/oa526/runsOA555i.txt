@@ -1,0 +1,2 @@
+i-P288-off-miu80 n8_r64q80p288m80 ren_floor=27,ren_ceil=139
+i-P288-off-miu64 n8_r64q80p288m64 ren_floor=27,ren_ceil=139

@@ -1,0 +1,17 @@
+diff --git a/sim/rcu/rcu_block.cpp b/sim/rcu/rcu_block.cpp
+index 3d19bf10..a6eff812 100644
+--- a/sim/rcu/rcu_block.cpp
++++ b/sim/rcu/rcu_block.cpp
+@@ -49,10 +49,10 @@ public:
+     // A register file comes up holding garbage: each physical GPR a distinct
+     // pattern, so a read of one nothing wrote cannot pass by reading zero.
+     // The zero registers read zero (A-64): they have no row.
+-    k.gpr.assign(256, {});
++    k.gpr.assign(1024, {});
+     for (unsigned p = 0; p != ccv::prov::kPhysRegs; ++p)
+       for (unsigned l = 0; l != R::kLanes; ++l) k.gpr[p][l] = 0xdead0000u | p << 5 | l;
+-    k.pred.assign(256, 0);
++    k.pred.assign(1024, 0);
+     const Ch &c = ch();
+     // Map, command and PCA rows wait in their receivers until the core frees
+     // their entries: that is when their credits return (Migration tab).

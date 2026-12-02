@@ -1,0 +1,11 @@
+OFF-P192 n7_r128p192 ren_floor=15,ren_ceil=79
+OFF-P224 n7_r128p224 ren_floor=19,ren_ceil=99
+OFF-P256 n7_r128p256 ren_floor=23,ren_ceil=119
+OFF-P288 n7_r128p288 ren_floor=27,ren_ceil=139
+OFF-P320 n7_r128p320 ren_floor=31,ren_ceil=159
+M2-P192b96 n7_r128p192 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=96,ren_floor=3,ren_ceil=19
+M2-P224 n7_r128p224 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=96,ren_floor=3,ren_ceil=19
+M2-P256 n7_r128p256 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=128,ren_floor=7,ren_ceil=39
+M2-P288 n7_r128p288 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=160,ren_floor=11,ren_ceil=59
+M2-P320 n7_r128p320 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=192,ren_floor=15,ren_ceil=79
+M2-P320b256 n7_r128p320 late_names=2,late_zero_old=1,late_fill_cap=1,late_ret_cap=1,late_fill_steal=1,late_watchdog=262144,late_pass_rule=1,name_budget=256,ren_floor=23,ren_ceil=119

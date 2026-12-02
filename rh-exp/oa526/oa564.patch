@@ -1,0 +1,41 @@
+diff --git a/sim/ooe/ooe_core.cpp b/sim/ooe/ooe_core.cpp
+index 09db8d9d..71b708f7 100644
+--- a/sim/ooe/ooe_core.cpp
++++ b/sim/ooe/ooe_core.cpp
+@@ -147,8 +147,8 @@ std::string Config::check() const {
+     return buf;
+   }
+   if (lat_lane_byp > lat_lane) return "CCV_LAT_LANE_BYP exceeds CCV_LAT_LANE";
+-  if ((fl_buf || fl_direct) && (fl_banks == 0 || phys_regs % fl_banks || pred_regs % fl_banks))
+-    return "fl_banks must divide phys_regs and pred_regs";
++  // OA 564/565: a pool the banks do not divide rounds up, its top rows held.
++  if ((fl_buf || fl_direct) && fl_banks == 0) return "fl_banks must be nonzero";
+   for (unsigned u = 0; u != kUnits; ++u)
+     if (fastOf(u) && fastOf(u) >= unitLat(u)) {
+       std::snprintf(buf, sizeof buf, "unit %u's fastest bypass %u is not under its latency %u",
+diff --git a/sim/ooe/ooe_core.h b/sim/ooe/ooe_core.h
+index d1370872..c3cf55ab 100644
+--- a/sim/ooe/ooe_core.h
++++ b/sim/ooe/ooe_core.h
+@@ -1291,7 +1291,12 @@ class FreeVec {
+ public:
+   void reset(unsigned n, unsigned cap = 0, unsigned banks = 1, unsigned lag = 0, bool direct = false,
+              bool two_step = false) {
++    // OA 564: a pool that the banks do not divide is built at the next
++    // multiple, its top rows (the zero index at PHYS 255) held allocated.
++    const unsigned live = n;
++    if ((cap || (direct && banks > 1)) && banks > 1 && n % banks) n += banks - n % banks;
+     bit_.assign(n, 1);
++    for (unsigned i = live; i != n; ++i) bit_[i] = 0;
+     pend_.assign(n, 0);
+     pend2_.assign(n, 0);
+     npend2_ = 0;
+@@ -1302,7 +1307,7 @@ public:
+     pr_.clear();
+     buf_.clear();
+     transit_ = took_ = 0;
+-    ready_ = n;
++    ready_ = live;
+     npend_ = 0;
+     ptr_ = 0;
+     cap_ = cap;

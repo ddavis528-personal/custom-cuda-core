@@ -1,0 +1,157 @@
+diff --git a/sim/ooe/ooe_core.cpp b/sim/ooe/ooe_core.cpp
+index 09db8d9d..f02626c1 100644
+--- a/sim/ooe/ooe_core.cpp
++++ b/sim/ooe/ooe_core.cpp
+@@ -47,7 +47,7 @@ std::string Config::apply(const std::string &spec) {
+                                      {"rename_preds", &rename_preds}, {"loads_pass_loads", &loads_pass_loads},
+                                      {"decq_late_credit", &decq_late_credit},
+                                      {"decq_flush_late", &decq_flush_late},
+-                                     {"decq_take_late", &decq_take_late}, {"rs_same_edge", &rs_same_edge}, {"fl_direct", &fl_direct}, {"fl_two_step", &fl_two_step},
++                                     {"decq_take_late", &decq_take_late}, {"rs_same_edge", &rs_same_edge}, {"fl_direct", &fl_direct}, {"fl_two_step", &fl_two_step}, {"fl_refill_stage", &fl_refill_stage}, {"rs_sel_extra_rcu", &rs_sel_extra_rcu}, {"rs_sel_extra_miu", &rs_sel_extra_miu},
+                                      {"take_young", &take_young}, {"cand_return", &cand_return}, {"cand_indep", &cand_indep}, {"cand_indep_pend", &cand_indep_pend}, {"cand_home", &cand_home}, {"ret_late", &ret_late}, {"split_r_class", &split_r_class}, {"ret_now", &ret_now}, {"go_static", &go_static},
+                                      {"copy_conf_late", &copy_conf_late}, {"req_alloc_lead", &req_alloc_lead},
+                                      {"req_rows_late", &req_rows_late},
+@@ -147,8 +147,8 @@ std::string Config::check() const {
+     return buf;
+   }
+   if (lat_lane_byp > lat_lane) return "CCV_LAT_LANE_BYP exceeds CCV_LAT_LANE";
+-  if ((fl_buf || fl_direct) && (fl_banks == 0 || phys_regs % fl_banks || pred_regs % fl_banks))
+-    return "fl_banks must divide phys_regs and pred_regs";
++  // OA 564/565: a pool the banks do not divide rounds up, its top rows held.
++  if ((fl_buf || fl_direct) && fl_banks == 0) return "fl_banks must be nonzero";
+   for (unsigned u = 0; u != kUnits; ++u)
+     if (fastOf(u) && fastOf(u) >= unitLat(u)) {
+       std::snprintf(buf, sizeof buf, "unit %u's fastest bypass %u is not under its latency %u",
+@@ -209,6 +209,7 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
+   rs_.resize(n_);
+   lra_rob_.assign(n_, RobEntry());
+   ready_q_.assign(n_, 0);
++  ready_age_.assign(n_, 0);
+   req_q_.assign(n_, 0);
+   req_gnt_q_.assign(n_, 0);
+   req_gnt_now_.assign(n_, 0);
+@@ -227,7 +228,7 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
+   pbuf_.assign(std::max(cfg_.pred_regs, 4u * kWarpIds), 0);
+   optb_q_.clear();
+   pprod_.assign(std::max(cfg_.pred_regs, 4u * kWarpIds), {kNoEntry, kNoEntry});
+-  gfree_.reset(cfg_.phys_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step);
++  gfree_.reset(cfg_.phys_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step, cfg_.fl_refill_stage);
+   late_name_.assign(cfg_.phys_regs, 0);
+   late_n_ = 0;
+   late_unf_.clear();
+@@ -235,7 +236,7 @@ Core::Core(const Config &cfg) : cfg_(cfg) {
+   late_slot_n_.assign(cfg_.late_names ? cfg_.slots : 0, 0);
+   late_hold_.clear();
+   lateSync();
+-  pfree_.reset(cfg_.pred_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step);
++  pfree_.reset(cfg_.pred_regs, cfg_.fl_buf, cfg_.fl_banks, cfg_.fl_free_lag, cfg_.fl_direct, cfg_.fl_two_step, cfg_.fl_refill_stage);
+   gowner_.assign(names, 0);
+   powner_.assign(cfg_.pred_regs, 0);
+   gever_.assign(names, 0);
+@@ -1956,6 +1957,8 @@ void Core::readyRegister() {
+         err("V-73: entry %u's ready register holds %d with no lead to capture %d", e, int(ready_q_[e]),
+             int(rowReadyNext(e)));
+   }
++  // OA 566: how many edges each entry's registered ready has held.
++  for (unsigned e = 0; e != n_; ++e) ready_age_[e] = ready_q_[e] ? ready_age_[e] + 1 : 0;
+   ready_lead_q_ = timer || alloc || (late && event);
+   row_pred_.swap(pred);
+   row_pred_live_ = true;
+diff --git a/sim/ooe/ooe_core.h b/sim/ooe/ooe_core.h
+index d1370872..723dde9a 100644
+--- a/sim/ooe/ooe_core.h
++++ b/sim/ooe/ooe_core.h
+@@ -90,6 +90,11 @@ struct Config {
+   /// fl_two_step 1: scan (a) as ooe_freelist builds it, each bank's
+   /// find-first registered and appended at the next edge (FreeVec::refill2).
+   bool fl_two_step = true;
++  /// OA 566 (c), for pricing (RH local copy of OI's patch).
++  bool fl_refill_stage = false;
++  /// OA 566 (a)/(b), for pricing.
++  bool rs_sel_extra_rcu = false;
++  bool rs_sel_extra_miu = false;
+   /// rs_free_lag 1: ooe_rs's free-entry candidates a cycle ahead; an entry
+   /// freed in a cycle is held (allocation and rename's room) through the
+   /// next. decq_free_lag 1: ooe_decq's likewise, a slot freed in a cycle
+@@ -1290,8 +1295,13 @@ enum class OoeEv : unsigned {
+ class FreeVec {
+ public:
+   void reset(unsigned n, unsigned cap = 0, unsigned banks = 1, unsigned lag = 0, bool direct = false,
+-             bool two_step = false) {
++             bool two_step = false, unsigned stage = 0) {
++    // OA 564: a pool that the banks do not divide is built at the next
++    // multiple, its top rows (the zero index at PHYS 255) held allocated.
++    const unsigned live = n;
++    if ((cap || (direct && banks > 1)) && banks > 1 && n % banks) n += banks - n % banks;
+     bit_.assign(n, 1);
++    for (unsigned i = live; i != n; ++i) bit_[i] = 0;
+     pend_.assign(n, 0);
+     pend2_.assign(n, 0);
+     npend2_ = 0;
+@@ -1302,7 +1312,7 @@ public:
+     pr_.clear();
+     buf_.clear();
+     transit_ = took_ = 0;
+-    ready_ = n;
++    ready_ = live;
+     npend_ = 0;
+     ptr_ = 0;
+     cap_ = cap;
+@@ -1310,6 +1320,8 @@ public:
+     bptr_.assign(banks_, 0);
+     rot_ = 0;
+     two_step_ = cap && two_step;
++    stage_n_ = cap ? stage : 0;
++    stage_.clear();
+     cq_.assign(banks_, n);
+     fresh_ = true;
+     hold_ = 0;
+@@ -1428,7 +1440,17 @@ public:
+       }
+       transit_ = took_;
+       took_ = 0;
++      // OA 566 (c): last edge's staged candidates enter the buffer first.
++      for (const unsigned p : stage_) buf_.push_back(p);
++      stage_.clear();
++      const size_t before = buf_.size();
+       if (two_step_) refill2(); else refill();
++      fresh_n_ = buf_.size() - before;
++      if (stage_n_) {   // this edge's appends wait a stage
++        const size_t keep = buf_.size() - fresh_n_;
++        for (size_t i = keep; i != buf_.size(); ++i) stage_.push_back(buf_[i]);
++        buf_.resize(keep);
++      }
+       if (two_step_) {
+         for (const unsigned p : pr_) inbuf_[p] = 0;
+         pr_ = std::move(popped);
+@@ -1526,6 +1548,9 @@ private:
+ 
+   std::vector<unsigned> cq_;
+   bool two_step_ = false;
++  unsigned stage_n_ = 0;
++  std::vector<unsigned> stage_;
++  size_t fresh_n_ = 0;
+   std::vector<uint8_t> bit_, pend_, inbuf_, pend2_, used_;
+   std::vector<unsigned> pr_;   ///< fl_two_step: the last edge's pops, still marked buffered
+   size_t npend2_ = 0;
+@@ -1926,7 +1951,11 @@ private:
+   /// A memop's program order in its warp (OI-15; OA-13 when loads pass loads).
+   bool memopOrderOk(const Slot &s, const RobEntry &r) const;
+   /// What select reads: the ready register (OI-51), or the lines now.
+-  bool rowReadySel(unsigned i) const { return cfg_.ready_reg ? bool(ready_q_[i]) : rowReady(i); }
++  bool rowReadySel(unsigned i) const {
++    const bool r = cfg_.ready_reg ? bool(ready_q_[i]) : rowReady(i);
++    const unsigned x = (rs_[i].cls == RsCls::kMiu ? cfg_.rs_sel_extra_miu : cfg_.rs_sel_extra_rcu) ? 1u : 0u;
++    return r && (!x || ready_age_[i] > x);   // OA 566: held for x more edges (age 1 on its rise)
++  }
+   /// The request register's next value for entry e (req_reg).
+   bool requestNext(unsigned e) const;
+   /// OI-90: the ROB row an RS entry's issue owes a done on, and whether
+@@ -2490,6 +2519,7 @@ private:
+   std::vector<uint8_t> cok_;          ///< per cell, satisfied last cycle (EV_WAKEUP)
+   static constexpr uint8_t kLateOff = 0xFF;
+   uint64_t skew_ = 0;                 ///< inject_early_wake
++  std::vector<unsigned> ready_age_;   ///< OA 566: edges the registered ready has held
+   std::vector<uint8_t> ready_q_;      ///< the registered ready (OI-51): rowReadyNext at the last cycle's end
+   std::vector<uint8_t> req_q_;        ///< select's request register (req_reg)
+   bool req_lead_q_ = false;           ///< its change lead: the register differed from its next value

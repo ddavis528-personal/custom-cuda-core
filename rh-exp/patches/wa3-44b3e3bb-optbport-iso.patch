@@ -1,0 +1,64 @@
+diff --git a/sim/miu/miu_block.cpp b/sim/miu/miu_block.cpp
+index d0702ebe1..d68907a0b 100644
+--- a/sim/miu/miu_block.cpp
++++ b/sim/miu/miu_block.cpp
+@@ -1019,14 +1019,14 @@ private:
+     // completion, as before.
+     if (credit_at_rec_)
+       for (Job &j : jobs_)
+-        if (!j.store && !j.walk && !j.atom && !j.spm && !j.rmw && !j.cmpl_sent &&
++        if (!j.store && !j.walk && !j.atom && !j.spm && !j.rmw && (rh_no_cmplsent_ || !j.cmpl_sent) &&
+             !j.lines.empty() && j.next == j.lines.size() &&
+             // MA rev 312 (MA-53 (1)): once its last pass is past A2, so an
+             // A1/A2 failure still finds the entry; the drop flop names a
+             // failure at the launch + 2. CCV_MIU_FREE_AT_SEND=1 restores
+             // the free at the send (model-only, for the comparison).
+             (free_at_send_ || now_ + early_ >= j.last_any + kPastA2) &&
+-            (j.rec || (j.global && j.due && now_ + early_ > j.due && j.back < j.lines.size())) &&
++            (rh_no_recdue_ || j.rec || (j.global && j.due && now_ + early_ > j.due && j.back < j.lines.size())) &&
+             early_free_.insert(j.tid).second) {
+           // MA-54 (MA rev 315): the exact cycle, checked apart from the
+           // decision above. A record's entry and credit free no earlier than
+@@ -2432,6 +2432,7 @@ private:
+     const char *v = std::getenv("CCV_MIU_REC_GAP");
+     return v ? std::max<uint64_t>(1, std::strtoull(v, nullptr, 0)) : uint64_t(1);
+   }();
++  const bool rh_optb_ = envOn("RH_OPTB"), rh_no_recdue_ = envOn("RH_NO_RECDUE"), rh_no_cmplsent_ = envOn("RH_NO_CMPLSENT");   // RH scratch (WA-3 B)
+   std::set<uint64_t> early_free_;   ///< loads whose entry freed at their record
+   void makeRecord(Job &j) {
+     if (j.rec || !recOk(j)) return;
+@@ -2491,7 +2492,8 @@ private:
+         ++it;
+         continue;
+       }
+-      if (safe_field_) sendHint(it->q);
++      // RH isolation (OI, OI-310): CCV_MIU_BEAT_NOSEND=1 records safe, sends no beat.
++      if (safe_field_ && !std::getenv("CCV_MIU_BEAT_NOSEND")) sendHint(it->q);
+       safe_.insert(it->tag);
+       pbin("safe_sent");
+       it = hints_.erase(it);
+@@ -2858,6 +2860,11 @@ private:
+         job_.last_idx = idx;
+       }
+       ++job_.next;
++      if (rh_optb_ && !job_.store && !job_.walk && !job_.atom && !job_.spm && !job_.rmw && !job_.cmpl_sent &&
++          job_.next == job_.lines.size() && job_.back < job_.lines.size() && early_free_.insert(job_.tid).second) {
++        freeEntry(job_.memop_slot);   // RH scratch: OPTB port
++        pbin("rh_optb_free");
++      }
+       used |= 1u << s;
+       banks.insert(bankOf(lr.line));
+       Bits r = msgOf(c.miu_dcu);
+diff --git a/sim/ooe/ooe_block.cpp b/sim/ooe/ooe_block.cpp
+index ccc3616f0..1fc7dab75 100644
+--- a/sim/ooe/ooe_block.cpp
++++ b/sim/ooe/ooe_block.cpp
+@@ -429,6 +429,8 @@ private:
+         // OA 410: no_hit makes the hint advice (notice_of.unless): no
+         // completion is promised, and the bank does not hold one to it.
+         const bool no_hit = hasField(c.cmpl_hint, "no_hit") && get(m.payload, c.cmpl_hint, "no_hit");
++        // RH isolation (OI, OI-310): CCV_OOE_DROP_SAFE=1 drops every safe beat unread.
++        if (std::getenv("CCV_OOE_DROP_SAFE") && hasField(c.cmpl_hint, "safe") && get(m.payload, c.cmpl_hint, "safe")) continue;
+         rxAct(16, [this, tag, no_hit] { core_.hint(tag, no_hit); });
+         if (no_hit) continue;
+         rx_hinted_.insert(tag);
