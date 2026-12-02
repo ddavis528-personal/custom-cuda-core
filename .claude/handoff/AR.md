@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 491, TI 698, OA 606, OI 511, IS 211,
+- **Bookmarks** (revs read through): AR 492, TI 698, OA 606, OI 511, IS 211,
   RA 191, RI 114, CP 166, MA 384, DA 141, Conventions 23, MI 127, DI 140,
-  WA 55 (tab node c7e32865-f040, made by AR 11-30)
+  WA 79 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
   DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
 - **TI-697 (TI rev 693):** merge ce6eb9b3 (on origin/ccr-183cc441 and the
@@ -119,6 +119,9 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 492 (rev 492), re WA's "WI (re:PI-7 (3))":** FET drops a forced
+  direction-1 command for a masked warp, a same-cycle kill_valid included
+  (FET tab rev 63). Bookmark WA 79.
 - **AR 490 (rev 490), re PI-7 (4):** FET sends exactly one fet_pca_mig per
   direction-0 command, none if killed first, within CCV_FET_MIG_WAIT_BOUND,
   and FET asserts it and the credit on landing (FET tab rev 62). Bookmark PI 7.
