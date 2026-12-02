@@ -34,7 +34,11 @@ Register section 4 from the bookmarks. NO repository sweep once SW is live
 merge the source commit it names into the working worktree, settle a TI
 branch SWEEP-n dropped, and push with gate-push (its release_check refuses
 a push without one of the last two release sources). Until SW's roster
-entry has a session, TI still runs `tools/daily-sweep.sh` as before. TI
+entry has a session, TI still runs `tools/daily-sweep.sh` as before.
+TI is the ONLY fallback sweeper (Daniel, 2026-12-02): only when SW missed
+two of its scheduled sweeps while TI itself was active between them (not a
+shared usage outage), and only after a claim row in the TI tab with a notice
+to SW. After an outage, wait for SW's next scheduled sweep first. TI
 owns the sweep tools (daily-sweep.sh --integrator, push-lib release_check,
 check-sweep.sh); SW reports their bugs as rows.
 

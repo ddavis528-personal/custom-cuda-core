@@ -85,9 +85,24 @@ is the default.
 - Daily, at SW's scheduled task. An urgent cross-agent change (an interface
   change several blocks wait on) may ask SW for an extra sweep by a row with
   SW in Needs.
-- If no release lands for 36 hours (SW stalled or out of budget), any agent
-  may run the integrator sweep itself, with the same rules, and says so in
-  its tab. `CCV_RELEASE_LAG=3` lets a push through meanwhile.
+- **The fallback is one agent, TI, never everyone** (Daniel, 2026-12-02). A
+  release can stop because SW stalled, or because every session hit its usage
+  limit at once; after a shared outage, a dozen agents starting full sweeps
+  the moment usage resets is exactly the cost this process removes. So:
+  - Only TI may run the integrator sweep in SW's place. No other agent ever
+    does, however long the gap.
+  - TI does so only when SW has missed two of its own scheduled sweeps while
+    TI itself was active in between (TI turns ran, so the gap was not a shared
+    outage). If TI was out too, it waits: SW's next scheduled sweep after the
+    reset comes first, and TI checks again after that.
+  - Before it starts, TI writes a row in its tab claiming the sweep (no other
+    sweep may be running: no SWEEP-n row newer than the claim, no SW row
+    saying one is in flight), and notifies SW. SW, seeing a claim, does not
+    start its own until TI's SWEEP result lands.
+  - Meanwhile nobody is blocked: a usage outage cuts no new release, so the
+    last two release sources stay the same and `release_check` keeps passing
+    every agent's push. `CCV_RELEASE_LAG=3` is for a push that needs it
+    while TI's fallback sweep runs.
 - `release_check` passes when `origin/release` has no snapshot yet, and
   `CCV_RELEASE_CHECK=0` turns it off for a run (SW's own sweep does not call
   it; it makes the release).
