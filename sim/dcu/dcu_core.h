@@ -147,7 +147,7 @@ struct Config {
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
   unsigned park = 16;            ///< descriptor park entries (MA-66, MA rev 408: 16, never full), shared; 0: none (a late answer holds its bank)
   unsigned park_bank = 2;        ///< MA rev 413: a bank issues no read while this many of its answers are parked (MA rev 417: 2; 0: no cap)
-  /// The response stage's bounds (rsBound() 28, rsFillBound() 20; MA rev 421).
+  /// The response stage's bounds (rsBound() 28, rsFillBound() 20; MA rev 421-422, AR 501).
   /// Their CHECKs hold only where MIU yields to the level (DI-113): rs_check,
   /// off until that channel lands.
   bool rs_check = false;
@@ -157,6 +157,7 @@ struct Config {
   bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = 8;           ///< the slot-guarantee level's wait, W (MA rev 410: 8, final)
+  unsigned park_w_fill = 4;      ///< a fill answer's, W_f (CCV_DCU_PARK_W_FILL; MA rev 422, AR 501)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}
   unsigned wb = 2;               ///< the writeback buffer's entries
