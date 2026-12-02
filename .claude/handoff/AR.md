@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 496, TI 704, OA 614, OI 518, IS 211,
-  RA 201, RI 119, CP 167, MA 406, DA 141, Conventions 23, MI 156, DI 143,
+- **Bookmarks** (revs read through): AR 497, TI 704, OA 614, OI 518, IS 211,
+  RA 201, RI 119, CP 167, MA 408, DA 141, Conventions 23, MI 156, DI 152,
   WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -127,6 +127,14 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 497 (rev 497), re MA rev 408 (DI-113/114):** agreed the 1-bit
+  DCU->MIU slot-guarantee level (MIU contracts no hit on slot 0 while up;
+  TI adds it now, CCV_DCU_PARK_W 16 / CCV_DCU_PARK provisional). Conditions:
+  bound W + lambda + L_c + 1 (L_c = MIU's issue-to-slot contract horizon,
+  missing from both MA's and DI's forms); lambda from links.json, level from
+  a DCU flop, MIU flops it before any enable; MI prices W on S1 and streams
+  (0.2% bar); MIU-side negative control. Watch: DI's store-read and
+  probe-answer bounds (AR checks probe vs timeout). MA, TI, DI, MI notified.
 - **AR 496 (rev 496), re TI-712:** confirmed rcu_pca_mig_credit arrival 15
   in ccv_rcu.ngd.json (= 10 NGD inside, 9.1 measured; links entry
   a17225bae). PCA's credit stays a flop (AR 442 (2)). TI-owned: the
