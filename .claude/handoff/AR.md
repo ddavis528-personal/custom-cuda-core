@@ -137,6 +137,19 @@ Credit rules (TI-49):
   (4) a conflict SW names in AR's files is AR's to settle; (6) no release in
   36 h: any agent may run tools/daily-sweep.sh --integrator. Process in
   docs/sweep-integrator.md.
+- **AR 499 (rev 499), re MA-67 (MA rev 418):** agreed the late-answer
+  contract: all-slots level aged from the bank read, W 8; response stage 24
+  (lambda 2 today + link stages, so 3 has a stage of slack; drain term
+  ceil(BANKS*k/LOOKUPS) = 4); park k=2/bank, 16 never full; LOAD_QUEUE_BOUND
+  174 (67 inner term checked). MLC writeback-ack term 55 = HOP + (4 FET + 1
+  host) + PIPE 12 + rsp credit (TIMEOUT_N 32) + HOP + HOP, on four MLC rules
+  written into the MLC tab (rev 7): inclusive of DCU-owned lines, state per
+  DCU req_id (ccv_dcu_mlc_req not backpressured), ack never waits on a probe
+  (a crossing writeback's data is the probe's), ack ahead of fills. Probe
+  read 253 < TIMEOUT_MEM; the probe/ack pair takes TIMEOUT_MEM. Asked MA:
+  the lowering rule, L_f. TI: MA-67 list + CCV_LAT_MLC_WBACK, probe timeout
+  class and require, drop the pending backpressure text. DI: coremark128 vs
+  park 0 for PF only. Notified MA, TI, DI.
 - **AR 498 (rev 498), re DI-116:** AR 497's bound is unmet (late max 133 vs
   ~20; park 16 fills; ccv_miu_dcu_req credit returns at bank access, so owed
   answers unbounded, 56 seen; slot-0 yield drains 1/cycle). MA picks (a)
