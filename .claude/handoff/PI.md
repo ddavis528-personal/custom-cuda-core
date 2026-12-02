@@ -30,12 +30,10 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
 - Read the ISA from the pinned snapshot (tools/compiler.lock 6536de5 = v1.8
   era); v1.9 (O-88..O-94, IS-28) is on IS's compiler branch 8d23f02.
 
-## Register bookmarks (session-start read, 2026-12-02)
-Conventions 23, AR 489, OA 604, IS 211, TI 701 (TI-705), OI 509, CP 167,
-MA 380, MI 139, DI 140,
-DA 141, WA 73 (re:PI-2), RA 194, RI 116 (RI-88), PI 6 (PI-5; PI-1; re:TI-704: bit2 = UE in one slice, PI pushes sim/pca on
-its branch; PI-2 to PI-4, grilling round 1, rev 5). Nothing with PI in Needs. OA, IS, OI, CP, MA, MI, DI
-were not read row by row at start (revs only).
+## Register bookmarks (2026-12-02, after round 2)
+Conventions 23, AR 494, OA 604, IS 211, TI 702, OI 509, CP 167, MA 380, MI 139,
+DI 140, DA 141, WA 84, RA 196, RI 117, WI 30, PI 12. OA, IS, OI, CP, MA, MI,
+DI not read row by row yet (revs from the start read): sweep them next.
 
 ## Findings from ramp-up
 1. Task 118 (TI-691 (3), (5), (10)) not landed: no makePca/CCV_PCA_IMPL, no
@@ -53,6 +51,8 @@ were not read row by row at start (revs only).
 
 ## Model rules settled in round 1 (beyond tab rev 83; WA rev 73 re PI-2,
 ## RA 193/194, RI-87/88, AR 489, TI-705). Full digest: PI-2 rows in WA tab.
+Round 2 below supersedes this where they differ: every row "s+2" here is
+s+3, and the event list is round 2's.
 - Loop: COMB 8 cycles in model and RTL (A1). Skeleton can't yet (PI-5 (1));
   run its 9-cycle loop meanwhile, name it, report both, tag figures by mode.
 - K = 4 is OOE's idle-R (R busy 3 of every 4), not MIG_MAX (A2). No 72
@@ -92,38 +92,47 @@ were not read row by row at start (revs only).
 - RCU side: demotion row gap <= 1 while dm_cred > 0 and PCA not stalling
   (RA 194, RI asserts). RI-87 (1): name the ue-exemption hook for RI.
 
+## Round 2 rulings (PI-6..PI-11; WA rev 78-84, RA 195/196, RI-89, WI 29/30,
+## AR 490/494, TI-711). Inventory: test/pca/test-plan.md.
+- L2 timing: SRAM word at s+2, SECDED s+2/s+3, row valid s+3 (kRowLat),
+  div s+1. Read-ahead 2, skid 2 confirmed (WA 84): first burst's rows 6-7
+  a cycle late, done unchanged; PCA tab rev 89 says so. Tests pin both.
+- Kill: 28 from kill_valid, unconditional (WA 78; RA 196); guard: no row
+  sent with 4 out. Dead bit clears only at dir-0; dead dir-1 cmd dropped at
+  landing (KILL_DROP 3, c = place); held cmds count against quiet; dir-0 for
+  an unacked kill's warp is an env refusal (WA 80, WI 30). RAU asserts no
+  PCA done for a killed warp > 8 cycles into a kill.
+- Events: READ/WRITE (warp,row,place), SKID (0 push s+3 / 1 pop), ECC,
+  IDLE (1/0, one-sided), KILL_DROP 0-5 compared (6 model-only), DIV
+  (warp, 1 staged/0 direct). No DONE, no KILL_ACK. Counters at dump end.
+- Validation: env refusals in one checker test/pca/pca_env_chk.sv (bind in
+  sim, assume in formal); reset line per WA K5; random bench in
+  check-pca-unit (fixed seeds); M0 needs no new kernel.
+- Formal (Phase 2): exit items (a)-(f), (h); (g), M5 reported; mutants per
+  test/pca/run-formal.sh; PDR else BMC 56; reduced params per AR 494
+  (count-dependent logic: full-param BMC >= 56 or a named sim bin).
+  SECDED exhaustive proof, RST-2 cross-block check, CCV_PCA_EVLOG: TI's.
+- Cross-block (RI-89, RA 195): rows paired by EV_RCU_MIG_ROW_OUT/IN order
+  and count; no hard credit L before launch (liveness assume), L <= 15
+  after; no two-block harness. FET (AR 490): one fet_pca_mig per live
+  dir-0 command; pca_fet_mig credit at fixed turnaround.
+
 ## Open work, most urgent first
-0. Round 1 closed but PI-2 (WA answered all, rev 73; folded above) and
-   PI-4/PI-5 (TI). PI-5 raised at PI rev 6, notice delivered: COMB sender
-   mode, kill-quiet skeleton check, PI-4 (2)-(5) settled by WA. Close PI-2
-   once the model holds the rules; WA folds tab edits (A3, B1, B7, C4, G1,
-   H1, I2) in its next rev: re-snapshot pca-spec.md then.
-1. Phase 0: done: WA merge a416577a, roster 0bc6d11d, session home, sweep
-   task, this file; PI-1 (task 118 and findings 1-3, 5) raised to TI at PI
-   tab rev 2, notice delivered. Toolchain in; first gated push 06f2afa9
-   (SCOPED PASS 4/28). Ask OA to add PI (minute 55) to the
-   register skill's sweep series (rau-impl.md section 8) if WI has not.
-2. Phase 1 (M0): sim/pca/ committed (pca_core.{h,cpp} skeleton-free,
-   pca_block.cpp = makePcaModel, pca_test.cpp + run-tests.sh, "pca-test: all
-   passed (27 tests)"). Not built by either host until TI lands task 118
-   (kernel.cpp case Blk::PCA on CCV_PCA_IMPL=model, blocks.list, gate-scope
-   map for sim/pca, check-pca-unit). Tell TI makePcaModel exists (PI-1).
-   Trial: throwaway worktree /home/user/pca-try (kernel.cpp + blocks.list +
-   build-skel.sh patched, never commit from it); build/try/sweep.sh (69
-   kernels stub vs model) and build/try/stress.sh (11 forced-migration runs).
-   Results: all clean (rc 0, 0 check_failures, 0 violations). Default
-   runs: only swap +0.31% (648->650, one migration) and provswap +0.05%.
-   Stress: t4_at760 +0.68% (4 restores, bank_stall 36, max_write_wait 6 =
-   D2 limit), v6_pl3_mlc +0.22%, v6_tb1000 12 saves/restores +0.11%.
-   Skeleton cmd->done 43, valid->credit 40 (REG_LATE 9, R idle, lone).
-   No kill reaches PCA in any kernel: kill bins by unit test only.
-   Still to do: pca-interleave control (per WA), RI's ue-exemption hook name.
-3. Report depths early to WA (Phase 2): 1,024-bit SECDED row path, row
-   address place*16+place+row, divergence RF read onto ccv_pca_fet_mig.
-4. Bench table (pca-test --table; median/worst over 3 restores, 2 back to
-   back): REG_LATE R idle 48/84 cmd->done, 45/45 valid->credit; REG_LATE
-   K=4 76/143, 73/80; COMB R idle 43/75, 40/40; COMB K=4 75/142, 72/80.
-   Kill ack worst: lone REG_LATE 10, COMB 9; behind live rows R idle 10/9,
-   K=4 14/14; bound 28. Report to WA in a PI row (A3, I4 swap/t4 findings).
-   Was: measure the 3 x 2 restore table (first valid to last credit; command to
-   done; R idle and K = 4) for WA and TI-703's restore-done bound.
+1. Tell TI (PI row) that makePcaModel, test/pca/run-formal.sh and the
+   lock-step copies are on the branch (TI-711 (2), (4); PI-1 task 118), and
+   name the K9 stress line: CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760
+   transp4 must reach bank_stall and max_write_wait 6.
+2. Close PI-9 (WA 78), PI-11 (WA 84) and PI-2 (rules now in the model).
+   Re-snapshot docs/design-snapshots/pca-spec.md at PCA tab rev 89.
+3. Shared stats script (L7; read WA rev 81's L7 first), random bench (K10)
+   once TI's check-pca-unit exists, pca-interleave control, RI's
+   ue-exemption hook name.
+4. Phase 2 (WA's partition): rtl/pca, test/pca/pca_env_chk.sv, retarget
+   lockstep.py/evmon.py, the proofs; report depths early (SECDED row path,
+   row address, div RF read).
+5. Trial worktree /home/user/pca-try (never commit from it):
+   build/try/sweep.sh (69 kernels) and stress.sh (11 forced runs). At s+3:
+   all clean; swap +0.46%, t4_at760 +0.61% (bank_stall 33, wait 6),
+   skeleton cmd->done 44. Unit table (pca-test --table): REG_LATE R idle
+   49/85, 45/45; K=4 77/144, 73/80; COMB 44/76, 40/40; K=4 76/143, 72/80;
+   kill ack worst 10 lone, 14 at K=4, bound 28.
