@@ -1656,12 +1656,12 @@
     },
     {
       "name": "CCV_MIU_DISCARD_BOUND",
-      "value": 17,
+      "value": 25,
       "status": "provisional",
-      "source": "MI-96, OA 587, MA rev 330, MA re MI-96",
+      "source": "MI-96, OA 587, MA rev 330, MA re MI-96; MA-64 (MA rev 391), OA 614",
       "decided_at": "MIU model session, until miu_out's RTL confirms it (arch then, once CCV_MEMOP_CREDITS is)",
-      "derive": "2 + CCV_MEMOP_CREDITS + 1 + 1 + CCV_LAT_MIU_PAIR_LAG",
-      "doc": "The most cycles from a bulk discard landing at MIU to the payload of the last replay completion it causes (MI-96): the discard flopped and its replays formed into the completion queue (2); every memop-queue entry of the slot completing ahead of the last replay, one a cycle, since OOE never delays taking one (fixed_latency, A-47; CCV_MEMOP_CREDITS); a data message already started goes first (1); the valid's lead (lead_fault, 1); and a memop whose address is still on its way from RCU at the discard, which replays when it lands, MIU's term by MA's ruling (CCV_LAT_MIU_PAIR_LAG; MA re MI-96). MI's model asserts each replay within it, with the control replay-late. A term of OOE's CCV_OOE_KILL_ACK_BOUND and CCV_OOE_DRAIN_BOUND (OA 587)."
+      "derive": "4 + CCV_MEMOP_CREDITS + CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG",
+      "doc": "The most cycles from a bulk discard landing at MIU to the payload of the last replay completion it causes (MI-96), in the form of CCV_MIU_KILL_CMPL_BOUND since the memop credit frees at the return record (PF-55 option B; MA-64, OA 614): the discard flopped and its first completion formed (4); every memop-queue entry of the slot (CCV_MEMOP_CREDITS); every memop in flight with a record (CCV_MIU_MEMOPS_INFLIGHT), which the record-freed credit lets outnumber the queue; and a memop whose address is still on its way from RCU at the discard, which replays when it lands, MIU's term by MA's ruling (CCV_LAT_MIU_PAIR_LAG; MA re MI-96). 25 at 8 records, 97 at 80; 17 before credit-at-record. MI's model asserts each replay within it, with the control replay-late. A term of OOE's CCV_OOE_KILL_ACK_BOUND and CCV_OOE_DRAIN_BOUND (OA 587), which follow it with no other edit (OA 614)."
     },
     {
       "name": "CCV_MIU_KILL_CMPL_BOUND",

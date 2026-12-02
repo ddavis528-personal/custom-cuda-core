@@ -89,8 +89,49 @@ void Kernel::flushHeld() {
   held.clear();
 }
 
-void Kernel::snapshotFinal(unsigned w) {
-  Final &f = finals[w];
+void Kernel::bindCtx(unsigned hw, uint32_t ctaid, uint32_t wic) {
+  if (brk == "orc-by-hw") return;   // the control: every context its own oracle
+  // The oracle that ran (ctaid, warp_in_cta): context hw's own index first,
+  // so the stub's identity holds wherever the runs name a pair twice, then
+  // one no other context holds.
+  auto bound = [&](unsigned o) {
+    for (const auto &b : ctx_orc_)
+      if (b.second == o && b.first != hw) return true;
+    return false;
+  };
+  int pick = -1;
+  if (hw < orcs.size() && orcs[hw].ctaid == ctaid && orcs[hw].warp_in_cta == wic) pick = int(hw);
+  for (unsigned o = 0; pick < 0 && o != orcs.size(); ++o)
+    if (orcs[o].ctaid == ctaid && orcs[o].warp_in_cta == wic && !bound(o)) pick = int(o);
+  if (pick < 0) {
+    fail("host: context %u allocated for ctaid %u warp_in_cta %u, which no oracle ran", hw, ctaid, wic);
+    ctx_orc_.erase(hw);
+    unbound_said_.insert(hw);   // said here; its uses fall back to hw
+    return;
+  }
+  ctx_orc_[hw] = unsigned(pick);
+  orc_ctx_[unsigned(pick)] = hw;
+  unbound_said_.erase(hw);
+}
+
+void Kernel::unbindCtx(unsigned hw) {
+  if (brk == "orc-by-hw") return;
+  ctx_orc_.erase(hw);
+}
+
+unsigned Kernel::orcIdx(unsigned hw) {
+  if (brk == "orc-by-hw") return hw;
+  auto b = ctx_orc_.find(hw);
+  if (b != ctx_orc_.end()) return b->second;
+  if (unbound_said_.insert(hw).second)
+    fail("host: context %u's oracle asked while no launch binds it (WI-26)", hw);
+  return hw < orcs.size() ? hw : 0;
+}
+
+void Kernel::snapshotFinal(unsigned hw) {
+  // Read through context hw's maps, kept for the oracle it runs.
+  const unsigned w = hw;
+  Final &f = finals[orcIdx(hw)];
   const std::vector<unsigned> &r = ratOf(w);
   for (unsigned a = 0; a != kArchGprs; ++a)
     for (unsigned l = 0; l != kLanes; ++l) f.gpr[a][l] = gprAt(r[a], l);
@@ -1654,6 +1695,13 @@ private:
       // local_base (TI-47): O-69's spill base and O-83's W, from the CTA's
       // arrival, so neither waits for the launch block's line.
       lbase_[cta] = get(m, c.rau_miu, "local_base");
+      // A CTA admitted to the slot (WI-26 (1)): the slot's last CTA, and
+      // its pairing with the slot, are no longer the check's.
+      if (auto o = slot_cta_.find(cta); o != slot_cta_.end()) {
+        auto b = cta_slot_.find(o->second.first);
+        if (b != cta_slot_.end() && b->second.first == cta) cta_slot_.erase(b);
+        slot_cta_.erase(o);
+      }
     }
     for (unsigned s = 0; s != kChans[c.ooe_miu].rate; ++s)
       while (has(c.ooe_miu, s)) {
@@ -1726,16 +1774,18 @@ private:
           // A slot is one CTA's, and a CTA has one slot (CP-30): the warps
           // ccv-sim ran as one CTA share its state here, and no other's.
           // Checked once the slot is RAU's, so a memop is refused once.
-          else if (w < k_.cta_of.size()) {
-            const unsigned cta = k_.cta_of[w];
-            auto a = slot_cta_.emplace(cs, std::make_pair(cta, w)).first;
-            auto b = cta_slot_.emplace(cta, std::make_pair(cs, w)).first;
+          // By the oracle each context runs (WI-26 (1)): the pairs keep
+          // oracle indices, which a reused context does not mix.
+          else if (const unsigned o = k_.orcIdx(w); o < k_.cta_of.size()) {
+            const unsigned cta = k_.cta_of[o];
+            auto a = slot_cta_.emplace(cs, std::make_pair(cta, o)).first;
+            auto b = cta_slot_.emplace(cta, std::make_pair(cs, o)).first;
             if (a->second.first != cta)
               k_.fail("miu: CTA slot %u holds warp %u of ctaid %u and warp %u of ctaid %u", cs,
-                      a->second.second, k_.orcs[a->second.second].ctaid, w, k_.orcs[w].ctaid);
+                      a->second.second, k_.orcs[a->second.second].ctaid, o, k_.orcs[o].ctaid);
             else if (b->second.first != cs)
               k_.fail("miu: warps %u and %u of ctaid %u name CTA slots %u and %u", b->second.second,
-                      w, k_.orcs[w].ctaid, b->second.first, cs);
+                      o, k_.orcs[o].ctaid, b->second.first, cs);
           }
         }
         const unsigned key = memKey(tag, unsigned(get(m.payload, c.ooe_miu, "rs_idx")));
@@ -4866,7 +4916,7 @@ private:
   }();
   bool holding(const std::pair<Bits, uint64_t> &u) {
     if (hold_.warp == ~0u || unsigned(get(u.first, ch().dec_ooe, "warp_id")) != hold_.warp ||
-        uidSeq(u.second) != warpSeq(hold_.warp, hold_.seq))
+        uidSeq(u.second) != warpSeq(k_.orcIdx(hold_.warp), hold_.seq))
       return false;
     if (!hold_.on) { hold_.on = true; hold_.since = now_; }
     if (now_ - hold_.since >= hold_.cycles) { hold_.warp = ~0u; return false; }
@@ -5255,6 +5305,10 @@ private:
   /// group of ccv_fet_dec_instr; the ITLB and the fills are shared.
   struct Warp {
     bool launched = false;
+    /// The oracle it runs (WI-26 (1)): the host's binding of its context,
+    /// taken at its launch and restore, kept past its free for this stub's
+    /// own bookkeeping. Its instructions' identities carry it (warpSeq).
+    unsigned orc = ~0u;
     size_t next = 0;
     unsigned tier1 = 0;   ///< kNoSlot once another warp takes it
     uint32_t live = 0;
@@ -5395,6 +5449,11 @@ private:
     return unsigned(g.size());
   }
   static constexpr unsigned kNoSlot = ~0u;
+  /// The records of the oracle a warp runs: none before its launch.
+  const std::vector<Record> &recsOf(const Warp &x) const {
+    static const std::vector<Record> none;
+    return x.orc < k_.orcs.size() ? k_.orcs[x.orc].recs : none;
+  }
   /// A warp takes a tier-1 slot, at launch or restore. Whoever held it,
   /// exited or parked, holds it no longer, so a checkpoint free for the
   /// slot reaches the warp in it now.
@@ -5417,14 +5476,19 @@ private:
       Receiver::Msg m = take(c.rau_fet, 0);
       const unsigned w = unsigned(get(m.payload, c.rau_fet, "warp_id"));
       const uint64_t start = get(m.payload, c.rau_fet, "start_pc");
-      if (w >= k_.orcs.size()) {
+      const unsigned o = k_.orcIdx(w);
+      if (o >= k_.orcs.size()) {
         k_.fail("fet: a launch of warp %u, which ccv-sim never ran", w);
       } else {
-        const auto &recs = k_.orcs[w].recs;
+        const auto &recs = k_.orcs[o].recs;
         if (recs.empty() || start != recs[0].pc)
           k_.fail("fet: warp %u launches at %llx, but ccv-sim began elsewhere", w,
                   (unsigned long long)start);
+        // A context a later CTA reuses starts afresh (with the RAU stub a
+        // context runs one oracle for life, so this never happens there).
+        if (warps_.count(w) && warps_[w].orc != ~0u && warps_[w].orc != o) warps_[w] = Warp();
         Warp &x = warps_[w];
+        x.orc = o;
         x.launched = true;
         take_slot(x, unsigned(get(m.payload, c.rau_fet, "tier1_id")));   // A-65
         // Every live lane starts at the entry: the lanes are RAU's, from the
@@ -5463,25 +5527,25 @@ private:
           // What the beat asks, kept for checkParked: these lanes resume at
           // the wait, whatever FET then does with them.
           k_.hit("rewind_held");
-          k_.parked[rw].held_lanes |= lanes;
-          k_.parked[rw].held_pc = pc - (get(m.payload, c.ooe_fet, "held_long") ? 4 : 2);
+          k_.parked[x.orc].held_lanes |= lanes;
+          k_.parked[x.orc].held_pc = pc - (get(m.payload, c.ooe_fet, "held_long") ? 4 : 2);
         }
         if (get(m.payload, c.ooe_fet, "rewind_held") && k_.brk != "fet-ignore-held") {
           pc -= get(m.payload, c.ooe_fet, "held_long") ? 4 : 2;
-          const auto &recs = k_.orcs[rw].recs;
+          const auto &recs = recsOf(x);
           for (size_t i = std::min(x.next, recs.size()); i-- != 0;)
             if (recs[i].op == "C_BAR_WAIT" && recs[i].pc == pc) {
-              btid = instrUid(warpSeq(rw, recs[i].seq));
+              btid = instrUid(warpSeq(x.orc, recs[i].seq));
               break;
             }
           // The wait runs again, so it is not counted retired until it
           // retires again (trace-only bookkeeping, for the checks).
           for (size_t i = k_.retire_order.size(); btid && i-- != 0;)
-            if (seqWarp(uint32_t(k_.retire_order[i])) == (rw & 31)) {
+            if (seqWarp(uint32_t(k_.retire_order[i])) == x.orc) {
               if (k_.retire_order[i] == uidSeq(btid)) {
                 k_.retire_order.erase(k_.retire_order.begin() + long(i));
                 --k_.retired;
-                k_.parked[rw].held_wait = true;
+                k_.parked[x.orc].held_wait = true;
               }
               break;
             }
@@ -5595,7 +5659,7 @@ private:
       mw = mig_wait_.erase(mw);
       {
       Warp &x = warps_[w];
-      const auto &recs = k_.orcs[w].recs;
+      const auto &recs = recsOf(x);
       Bits g = msgOf(c.fet_pca);
       put(g, c.fet_pca, "warp_id", w);
       const FieldDesc &lp = field(c.fet_pca, "lane_pcs");
@@ -5623,7 +5687,7 @@ private:
       size_t bi = x.next;
       if (x.boundary_tid)
         for (size_t i = 0; i != recs.size(); ++i)
-          if (warpSeq(w, recs[i].seq) == uidSeq(x.boundary_tid)) { bi = i; break; }
+          if (warpSeq(x.orc, recs[i].seq) == uidSeq(x.boundary_tid)) { bi = i; break; }
       if (bi < x.lanes_at.size() && live != x.lanes_at[bi])
         k_.fail("fet: warp %u's live mask after the beats is %08x; at its boundary, %08x", w, live,
                 x.lanes_at[bi]);
@@ -5635,12 +5699,12 @@ private:
       for (unsigned i = 0; live && !(live >> ptr & 1u) && i != kLanes; ++i) ptr = (ptr + 1) % kLanes;
       put(g, c.fet_pca, "fair_ptr", ptr);
       put(g, c.fet_pca, "fair_cnt", fair_n_);
-      k_.parked[w].rewound = x.rewound == ~0u;
-      if (k_.parked[w].rewound) k_.hit("rewound");
+      k_.parked[x.orc].rewound = x.rewound == ~0u;
+      if (k_.parked[x.orc].rewound) k_.hit("rewound");
       // The trace identity of where it resumes rides with the PCs to PCA,
       // and back on a restore (trace-only).
       const uint64_t at = x.boundary_tid ? x.boundary_tid
-                          : x.next < recs.size() ? instrUid(warpSeq(w, recs[x.next].seq)) : 0;
+                          : x.next < recs.size() ? instrUid(warpSeq(x.orc, recs[x.next].seq)) : 0;
       pca_q_.push_back({g, at});
       }
     }
@@ -5655,7 +5719,8 @@ private:
       const Receiver::Msg mm = take(c.pca_fet, 0);
       const unsigned w = unsigned(get(mm.payload, c.pca_fet, "warp_id"));
       Warp &x = warps_[w];
-      const auto &recs = k_.orcs[w].recs;
+      x.orc = k_.orcIdx(w);   // its restore-allocate bound the context again
+      const auto &recs = recsOf(x);
       // It resumes at the instruction the identity names, from its first
       // uop: a demotion between a cracked instruction's uops runs it again
       // whole, which both transfers allow (AR's response TI-36).
@@ -5663,7 +5728,7 @@ private:
       // rest of its uops.
       size_t at = recs.size();
       for (size_t i = 0; i != recs.size(); ++i)
-        if (warpSeq(w, recs[i].seq) == uidSeq(mm.tid)) { at = i; break; }
+        if (warpSeq(x.orc, recs[i].seq) == uidSeq(mm.tid)) { at = i; break; }
       if (k_.brk == "resume-mid" && uidSub(mm.tid) && at != recs.size()) ++at;
       if (uidSub(mm.tid)) k_.hit("crack_split");
       if (!x.restoring || at == recs.size()) {
@@ -5783,7 +5848,7 @@ private:
     for (auto &wx : warps_) {
     const unsigned w = wx.first;
     Warp &x = wx.second;
-    const auto &recs = k_.orcs[w].recs;
+    const auto &recs = recsOf(x);
     if (x.tier1 == kNoSlot) continue;   // exited or parked, its slot taken
     // AR-24's front-end cost: cycles a warp's fetch waits on a redirect.
     if (x.launched && !x.stopped && x.await_redirect) k_.hit("redirect_wait");
@@ -5948,7 +6013,7 @@ private:
       if (warps_[w].stopped || warps_[w].restoring)
         k_.fail("fet: warp %u sent seq %llu between its epoch notice and its restore", w,
                 (unsigned long long)r.seq);
-      send(c.fet_dec, s, f, instrUid(warpSeq(w, r.seq)));
+      send(c.fet_dec, s, f, instrUid(warpSeq(x.orc, r.seq)));
       if (!k_.fetched) { k_.fetched = true; k_.first_fetch = now_; }
       if (r.kind == "return") k_.hit("ret");
       else if (r.op == "CALL") k_.hit("call");
@@ -6032,7 +6097,7 @@ private:
     bool left = false;
     for (auto &w : warps_)
       left = left || (w.second.launched && !w.second.stopped &&
-                      w.second.next != k_.orcs[w.first].recs.size());
+                      w.second.next != recsOf(w.second).size());
     return left || !itlb_wait_.empty() ||
            !ifill_wait_.empty() || !fills_.empty() || !itlbs_.empty() || !pca_q_.empty();
   }
@@ -6117,8 +6182,10 @@ private:
   /// The occmo3 rule (OA 582, AR 466; DA rev 139): on the MLC trigger,
   /// demote while the unexited warps outnumber the tier-1 slots, or while
   /// the warp has CCV_P_RAU_MO_THRESH memops outstanding (memops_out,
-  /// saturating). CCV_RAU_RULE=evict demotes on every trigger, as before.
-  const bool occmo3_ = std::string(env("CCV_RAU_DEMOTE", "occmo3")) == "occmo3" ||
+  /// saturating). CCV_RAU_RULE=evict demotes on every trigger, as before,
+  /// on its own (OI-309, TI-706): the MLC trigger is the default either way,
+  /// and only an explicit CCV_RAU_DEMOTE=occmo3 still asks for the rule.
+  const bool occmo3_ = (getenv("CCV_RAU_DEMOTE") && std::string(getenv("CCV_RAU_DEMOTE")) == "occmo3") ||
                       std::string(env("CCV_RAU_RULE", "occmo3")) != "evict";
   unsigned unexited() const { return unsigned(waiting_.size() + slot_of_.size() + parked_.size()); }
   /// RAU restores only warps MIU has reported ready (RAU spec rev 25).
@@ -6604,7 +6671,10 @@ private:
     if (mce_pending_ && kill_ == Kill::kNone) {
       mce_pending_ = false;
       mce_kill_ = true;
-      kill_cause_ = 0;
+      // grid_cause 2 for every machine-check kill, CRU's own included (WA re
+      // WI on TI-712): the cause follows the kill's kind alone. Control
+      // mce-cause-0 sends the host's 0, which CRU's check refuses.
+      kill_cause_ = k_.brk == "mce-cause-0" ? 0 : 2;
       startKill(~0u);
     } else if (host_pending_ && kill_ == Kill::kNone) {
       host_pending_ = false;
@@ -7095,7 +7165,7 @@ private:
       for (unsigned l = 0; l != kLanes; ++l) row[l] = uint32_t(m.get(dl + 32 * l, 32));
       Ctx &x = ctx_[w];
       x.rows[r] = row;
-      k_.parked[w].rows[r] = row;
+      k_.parked[k_.orcIdx(w)].rows[r] = row;
       if (r >= kArchGprs) x.preds = true;
       check(w);
     }
@@ -7108,7 +7178,7 @@ private:
       const uint64_t up = get(m, c.fet_pca, "pc_upper");
       const unsigned lw = lp.width / kLanes;
       for (unsigned l = 0; l != kLanes; ++l)
-        k_.parked[w].lane_pc[l] = up << ccv::kWPcWindow | m.get(lp.lsb + l * lw, lw) << 1;
+        k_.parked[k_.orcIdx(w)].lane_pc[l] = up << ccv::kWPcWindow | m.get(lp.lsb + l * lw, lw) << 1;
       Ctx &x = ctx_[w];
       x.pcs = true;
       x.pc_msg = m;
@@ -7313,6 +7383,12 @@ private:
         if (evt == 1 && staged_) k_.fail("cru: grid %u done before it was accepted", tag);
         if (evt == 1 && cause) k_.fail("cru: grid %u done with cause %u, not 0", tag, cause);
         if (evt == 2) k_.fail("cru: grid %u refused at intake, launch error cause %u", tag, cause);
+        // A grid killed after CRU's own machine check ends with cause 2 (WA re
+        // WI on TI-712); CRU sends no host kill, so any other killed is a
+        // fault's 1 or RAU's own escalation's 2.
+        if (evt == 3 && mce_ && kill_sent_ && cause != 2)
+          k_.fail("cru: grid %u killed with cause %u after CRU's machine check, not 2", tag, cause);
+        if (evt == 3 && cause == 2) k_.hit("grid_killed_mce");
         staged_ = false;
         live_.erase(tag);
         if (++free_ > ccv::prov::kGridEntries)
@@ -7355,7 +7431,9 @@ private:
     if (!has(chan_, 0)) return;
     const Bits m = take(chan_, 0).payload;
     Kernel::FaultSeen f;
-    const unsigned w = unsigned(get(m, chan_, "warp_id"));
+    const unsigned hw = unsigned(get(m, chan_, "warp_id"));
+    // The record is the oracle's the context runs (WI-26 (1)).
+    const unsigned w = k_.orcIdx(hw);
     // After the machine check every live record is written: a fault the
     // kill overtook finds its record taken (first fault), and is dropped.
     if (mce_ && k_.faults.count(w) && k_.faults[w].cause == kFaultMachine) return;
@@ -7365,8 +7443,8 @@ private:
     f.addr = get(m, chan_, "address");
     // The CTA slot OOE stamps, RAU's for the warp (TI-34).
     const unsigned cs = unsigned(get(m, chan_, "cta_slot"));
-    if (k_.cta_slot_of.count(w) && cs != k_.cta_slot_of[w])
-      k_.fail("cru: warp %u's fault names CTA slot %u; RAU gave it %u", w, cs, k_.cta_slot_of[w]);
+    if (k_.cta_slot_of.count(hw) && cs != k_.cta_slot_of[hw])
+      k_.fail("cru: warp %u's fault names CTA slot %u; RAU gave it %u", hw, cs, k_.cta_slot_of[hw]);
     if (k_.faults.count(w)) k_.fail("cru: warp %u faults twice", w);
     k_.faults[w] = f;
     k_.hit("fault");
@@ -7897,7 +7975,10 @@ KernelReport compareFinal(Kernel &k) {
     if (o.faults && !k.faults.count(w))
       k.fail("cru: warp %u never faulted; ccv-sim ended it with %s at pc %llx", w,
              o.fault.cause.c_str(), (unsigned long long)o.fault.pc);
-    const std::vector<unsigned> &rat = k.ratOf(w);
+    // A warp that never exited is read through the maps of the context it
+    // last ran in (WI-26 (1)); with the RAU stub, its own.
+    const unsigned cx = k.ctxOf(w);
+    const std::vector<unsigned> &rat = k.ratOf(cx);
     const char *who = k.orcs.size() == 1 ? "" : "warp ";
     const std::string wn = k.orcs.size() == 1 ? "" : std::to_string(w) + " ";
     // As it exited, if RAU saw it exit; else the registers as they are now.
@@ -7914,9 +7995,9 @@ KernelReport compareFinal(Kernel &k) {
                          wn.c_str(), a, l, got & em, o.final_gpr[a][l] & em);
         }
       }
-    std::vector<unsigned> pmap = w < k.prat.size() ? k.prat[w] : std::vector<unsigned>();
+    std::vector<unsigned> pmap = cx < k.prat.size() ? k.prat[cx] : std::vector<unsigned>();
     if (pmap.empty())
-      for (unsigned p = 0; p != kArchPreds; ++p) pmap.push_back(physPred(w, p));
+      for (unsigned p = 0; p != kArchPreds; ++p) pmap.push_back(physPred(cx, p));
     if (k.brk == "swap-prat0" && w == 0) std::swap(pmap[0], pmap[1]);
     for (unsigned p = 0; p != kArchPreds; ++p) {
       const uint32_t got = fin != k.finals.end() ? fin->second.pred[p] : k.predAt(pmap[p]);
