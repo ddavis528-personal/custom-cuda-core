@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 495, TI 698, OA 610, OI 511, IS 211,
-  RA 191, RI 114, CP 166, MA 387, DA 141, Conventions 23, MI 127, DI 140,
+- **Bookmarks** (revs read through): AR 495, TI 698, OA 611, OI 511, IS 211,
+  RA 191, RI 114, CP 166, MA 388, DA 141, Conventions 23, MI 127, DI 140,
   WA 82, PI 10 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
   DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
@@ -124,7 +124,8 @@ Credit rules (TI-49):
   retired; OOE names them), OA designs it. Told Daniel in session: don't
   decide early retirement until OA prices its benefit under (P) against DA
   139. OA 610 (crossed AR 495) adds a spare bit to the discard, i.e. (P);
-  watch OA for the pricing, then put the package to Daniel.
+  OA 611: (P) designed (MA rev 388 agrees); pricing waits on step 1 (OI,
+  MI), then OA runs S1 and stream against DA 139 and the figures go to DA.
 - **AR 494 (rev 494), re WA re:PI-6 (M2):** PCA reduced-parameter proofs
   count (as AR 486 for RAU): WA's must-not-shrink list whole (so 4 places,
   2 per parity, 4 warps), params requires hold at reduced values,
