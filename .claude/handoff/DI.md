@@ -36,23 +36,21 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-00000. GATING di-evr (merged into the branch after 8e06122f): DI-106 (held
-   fill's dirty-victim EvictR joins the held class, bin dcu_evictr_held,
-   CHECK DI-106, control dcu-evictr-unheld), DI-108's model side (CHECK kst
-   <= merge list 4, control dcu-fill-merge-uncapped, peak
-   dcu_fill_merge_max), DI-37's CHECK corrected per MA rev 403 (K + (gap+1)
-   + 2 (CREDIT_DEPTH - 1) = 16; a fill a late answer's bank hold delayed is
-   binned dcu_fill_late_exempt), CCV_DCU_STATS dumps the core's bins/peaks.
-   Verified: coremark128 pair on MI 796b916d + di-evr: rwn 15 -> 0, 0
-   CHECKs, hold peaks 17 dirty / 23 clean (~27/32); 71 kernels x 2 hosts 0
-   CHECKs. Rows DI-106..DI-110 (last .196733, rev 148). Waiting: TI adds
-   CCV_DCU_FILL_MERGE_MAX = 4 + require (DI-108; then model merge and
-   dcu_mshr LD read it, RTL assertion list <= LD) and the two --break modes
-   in sim/skel/main.cpp (DI-109). MA: DI-110 FYI. RTL of the promotion
-   waits for slice 2 part 2 (no victim read in dcu_bctl yet). Scratch
-   worktrees: evr (di-evr), base2 (di-evr-mi on MI 796b916d, uncommitted
-   main.cpp break-list patch, disposable; scratchpad/cm-evr.sh runs
-   coremark128 pair). DI-103: IMPL_PINS 18e4c8c7 on gate-scratch/DI-pins.
+00000. PUSHED ce4cc0b03 (SCOPED PASS 11/29): di-evr (DI-106 EvictR held,
+   DI-108 model side, DI-37 CHECK corrected to 16 per MA rev 403-404,
+   CCV_DCU_STATS bins/peaks). Open:
+   - MA-66 / DI-111 (.198465, rev 149): L (a late answer's bank hold) is
+     response-slot contention (coremark128 pair: 13217 waits, all
+     dcu_rsp_wait_slots, 0 credit, 0 rsp_can; max 61), unbounded under
+     today's order. Asked MA to choose (a) parking (late answer leaves the
+     bank for a small buffer) and/or (b) MIU slot guarantee after W cycles.
+     Bins on gate-scratch/DI-evr 40507e603 (ungated; bundle next gate).
+     Standing (MA rev 404): report dcu_fill_late_exempt + dcu_fill_wait_late_max
+     with each coremark128/stream run (scratchpad/cm-evr.sh in base2).
+   - TI: CCV_DCU_FILL_MERGE_MAX = 4 + require (DI-108; then model merge and
+     dcu_mshr LD read it + RTL assertion), two --break modes in
+     sim/skel/main.cpp (DI-109). DI-103: IMPL_PINS 18e4c8c7 (DI-pins).
+   - RTL of the EvictR promotion waits for slice 2 part 2.
 0000. PUSHED 6e02945e (SCOPED PASS 24/28): the 12-01 sweep, 7 branches
    (RA 126afa13, 564baaef, MI 58815650, AR 80102643, OA 9eb50716, RH
    c22116ce, MA spec). sweep-merge left 2 unsettled; settled by hand on its
@@ -143,6 +141,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Sweep 12-02: MI 156, MA 403, AR 496, OA 614, TI 704, OI 518, DA 141, RA 201,
-RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-110 (.196733, rev 148).
+Sweep 12-02: MI 157, MA 405, AR 496, OA 614, TI 704, OI 518, DA 141, RA 201,
+RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-111 (.198465, rev 149).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
