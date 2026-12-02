@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 489, TI 698, OA 593, OI 510, IS 211,
+- **Bookmarks** (revs read through): AR 490, TI 698, OA 593, OI 510, IS 211,
   RA 191, RI 114, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
   WA 55 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
@@ -119,6 +119,9 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 490 (rev 490), re PI-7 (4):** FET sends exactly one fet_pca_mig per
+  direction-0 command, none if killed first, within CCV_FET_MIG_WAIT_BOUND,
+  and FET asserts it and the credit on landing (FET tab rev 62). Bookmark PI 7.
 - **PF-59 (OI-309 (B)):** w8 to w32 at 5.5-6.2 B/cycle on release vs k4's
   7.95 / 14.46 / 9.47 light; RH bisecting 9e1e6d7e..release and the pin
   a293afe7 to 6536de5f. Don't compare earlier PF-55 figures to release
@@ -128,7 +131,7 @@ Credit rules (TI-49):
   the FET tab, rev 61); no direction-0 send after FET's kill mask, and PCA
   drops one in flight. TI asked for a params require that a late message
   lands before PCA's mask clears. PI (session_01QPk2jwn2SMZaq2ZEqkeg8m, tab
-  a7a89d54-1290) added to the roster. Bookmark PI 5.
+  a7a89d54-1290) added to the roster. Bookmark PI 5 (now 7).
 - **AR 488 (rev 488):** WI's U5 (1) follow-up (a ready past op 3 cannot
   arise; dropped as ready_dropped, nothing owed); RA 191 and TI-702 crossed
   AR 487, so RA was told no flop, no M5 rerun. Bookmarks WI 20, TI 698, RA 191.
