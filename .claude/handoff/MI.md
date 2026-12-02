@@ -45,10 +45,24 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 380, OA 601, AR 485, TI 699, DI 140, MI 140, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-118.
+MA 391, OA 613, AR 491, TI 703, DI 140, MI 150, IS 209, OI 517, CP 166, RA 187, RI 113, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-128.
 
 ## Open work, most urgent first
+- IN FLIGHT: gate-push of mi-next 6b452c22b (miu_rec CG refactor; job log
+  /root/ccv-logs/job-gate-push-20261202-043540-13316.log). Then merge mi-spare (worktree
+  /home/user/mi-spare, branch mi-spare) into mi-next, gate-push, send OA the sha (OA 611 step 1).
+  Then the MA rev 381 follow-up row: tgb_q 23.0 NGD at 80, snd DCGE 100/100/100, ~214 out at 80 (estimate; TI-690).
+- mi-spare holds: safe beat opt-in CCV_MIU_SAFE=1 (AR 491, MA 384-385); spared loads hold the warp's
+  ready (MA rev 389, control ready-before-spared, bins ready_held_spared, spared_per_discard_peak,
+  ready_spared_wait_peak); (rob_tag, rs_idx) unique among live loads (OA 613, control load-key-stale);
+  MA-64 discard bound 17, +records under CAR (MI-127 rev 150; bin replay_peak). Throwaway $S/wt-rel
+  (release 44b3e3bb, light params, X arms): never commit.
+- MA rev 388 / TI-709: build the spare bit on the bulk discard (spare=1 spares, spare=0 orphans +
+  replay + clears safe_; OA 528 check only under spare=1) once TI's bundle lands; then spare=1 vs
+  beat-off within 0.2% on OI-314's setup ($S/rh.sh, $S/ma64/run.sh).
+- TI-710: CCV_MIU_DISCARD_BOUND becomes 25 (records form); the model accepts either (0f38521ff).
+- TI-712: after merging TI 432c4f69, re-pin MI's IMPL_PINS rows (stub timing moved ~1,050 cycles).
 - Pushed: ccr-58815650-0ch1hh at 99c1139b (SCOPED PASS): MI-107 to MI-116 model work. mi-next merged it
   (keeping mi-next's rtl/miu, test/miu: the miu_rec split waits on its CG).
 - miu_rec CG refactor on mi-next: 71 flops outside vs 77; dn falls 2 cycles after fr, miu_late masks with fx.
