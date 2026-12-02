@@ -506,9 +506,11 @@ void Core::serveLook(const Req &r, uint64_t born) {
     h_.peak("dcu_wait_max", late);
     // CHECK (MA rev 417): a bank waiter reads within the load-queue bound;
     // bank-age-ignored, the control, starves one past it.
-    if (late > lqBound())
+    const uint64_t q = r.qd ? now_ - r.qd : late;   // a relooked miss waiter's from its relook
+    h_.peak("dcu_load_queue_max", q);
+    if (q > lqBound())
       h_.fail(fmt("dcu: a lookup waited %llu cycles in bank %llu's queue, past CCV_DCU_LOAD_QUEUE_BOUND %llu",
-                  late, b, lqBound()));
+                  q, b, lqBound()));
   }
   Way *w = stale_way_ ? stale_way_ : find(r.pa);
   stale_way_ = nullptr;
@@ -1233,6 +1235,7 @@ void Core::retryWaits() {
       if (r.op == Op::Store && rsvDirty(w)) break;   // until its fill's write
       if (w && (r.op == Op::Read || w->owned)) {
         a.k = Acc::Look;   // keeps its place and its credit: served as a waiter
+        a.req.qd = now_;   // its bank-queue bound counts from here (its miss wait is the miss path's)
         h_.hit("dcu_miss_wait_relook");
         break;
       }

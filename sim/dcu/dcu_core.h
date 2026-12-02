@@ -63,6 +63,9 @@ enum class MlcOp { Read, Write, AcquireData, AcquirePerm };
 /// A request as it lands (its payload cycle).
 struct Req {
   unsigned slot = 0, req_id = 0;
+  /// A miss waiter's relook (retryWaits): the cycle it became a bank waiter,
+  /// where CCV_DCU_LOAD_QUEUE_BOUND starts for it (0: its D).
+  uint64_t qd = 0;
   uint64_t pa = 0;   ///< the line's address (line aligned)
   Op op = Op::Read;
   Mask mask;         ///< a store's byte mask
