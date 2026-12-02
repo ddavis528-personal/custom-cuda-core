@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 501, TI 705, OA 614, OI 518, IS 211,
-  RA 201, RI 119, CP 167, MA 422, DA 141, Conventions 23, MI 158, DI 161,
+  RA 201, RI 119, CP 167, MA 422, DA 141, Conventions 23, MI 158, DI 162,
   WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -146,6 +146,7 @@ Credit rules (TI-49):
   20. DI may show a missing term and AR 501 yields. MA, DI notified.
   MA rev 422: W_f = 4 picked (fill 20 = 4+3+8+1+4, F+28); require to TI.
   Thread closed on AR's side; waiting on TI to apply MA-67 + AR 499-501.
+  DI-124: AR 501 stands, W_f 4 modelled; coremark to follow (PF-60 update).
 - **AR 500 (rev 500), re MA rev 420:** fill answers join the level's set
   (L_f = 5). Agreed, but the drain becomes (16 park + 4 fill bufs x 4 merges)
   / 4 = 8, so the bound is 28 unless MA shows fills don't drain behind the park
