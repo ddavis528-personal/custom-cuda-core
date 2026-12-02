@@ -320,6 +320,7 @@
     },
     {
       "name": "ooe_sched",
+      "replay_cxx": "clang++",
       "module": "ooe_sched",
       "files": [
         "rtl/generated/ccv_params_pkg.sv",

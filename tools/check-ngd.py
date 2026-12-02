@@ -218,6 +218,26 @@ MACRO_BASELINE = {
     },
 }
 
+# pf55's resize (DA rev 139's light point: ROB 36, RS/sched 62 rows, 32
+# memops) put OOE paths over the stage, and Daniel took them as interim caps
+# (DA, OI chat 2026-12-02, recorded as OI-318): each stands here, keyed as its
+# finding is and capped at its pf55 depth (the depth printed plus 0.05, its
+# rounding), until the ratchet work after the ccv_ooe top (#51-54) brings it
+# to 25. rtl/ngd-ratchet.json's "interim" holds the caps, which may only
+# fall, and an entry that meets the rule must go. One takes precedence over
+# a fanout cap on the same key. Never add to this without a DA ruling.
+INTERIM_BASELINE = {
+    "ooe_mempl": {"NGD-3 gnt_cq01h": 25.65, "NGD-3 hq_cq02h": 25.65},
+    "ooe_rendep": {"NGD-3 gsn_cq01h": 28.65},
+    "ooe_rob_w": {"NGD-1": 31.75, "NGD-3 cm_tag_cq02h": 27.85, "NGD-3 fl_m_cq02h": 29.35,
+                  "NGD-7 rsv_cq02h": 20.55},
+    "ooe_rs": {"NGD-1": 27.55, "NGD-3 grp_dep_cq01h": 25.55, "NGD-7 dep2_cq02h": 13.15},
+    "ooe_sched": {"NGD-3 block_cq03h": 27.05, "NGD-3 busy_cq03h": 25.75,
+                  "NGD-3 cidx_cq03h": 26.75, "NGD-3 older_m_cq03h": 25.45,
+                  "NGD-3 sdep_cq03h": 25.85, "NGD-3 siss_cq03h": 27.05,
+                  "NGD-3 sslot_cq03h": 28.25, "NGD-3 wake_cq02h": 25.15},
+}
+
 
 def capped_ratchet(name, caps, base, found, value, where):
     """The bookkeeping of a capped ratchet (the fanout term's, the macro
@@ -2042,7 +2062,8 @@ def ooe_module(mod):
 
 
 def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None,
-           fan_base=None, may_rise=ooe_module, macro=None, macro_base=None):
+           fan_base=None, may_rise=ooe_module, macro=None, macro_base=None,
+           interim=None, interim_base=None):
     """Findings excused by the ratchet; a ratchet entry that is no longer a
     finding, or was never in the baseline, refused; a design module no unit
     measures, refused. `fan` ({module: {key: cap}}, the ratchet's "fanout")
@@ -2052,6 +2073,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
     macro = macro or {}
     macro_base = MACRO_BASELINE if macro_base is None else macro_base
     macro_val = {}
+    interim = interim or {}
+    interim_base = INTERIM_BASELINE if interim_base is None else interim_base
+    interim_val = {}
     fails = list(budgets.check(units, modules))
     found = collections.defaultdict(set)
     parents = parented(units, modules)
@@ -2060,6 +2084,12 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
             found[u.module].add(key)
             if key in ratchet.get(u.module, []):
                 continue
+            if key in interim.get(u.module, {}):
+                # The worst over the module's units (ooe_rob_w has four).
+                v = finding_value(u, budgets, key)
+                w = interim_val.get((u.module, key), 0.0)
+                interim_val[(u.module, key)] = None if v is None or w is None else max(v, w)
+                continue      # held to its cap by capped_ratchet below
             if key in macro.get(u.module, {}):
                 macro_val[(u.module, key)] = finding_value(u, budgets, key)
                 continue      # held to its cap by capped_ratchet below
@@ -2088,6 +2118,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
                              % (mod, k, os.path.relpath(RATCHET, ROOT)))
     measured = {m: found.get(m, set()) for m in macro if any(u.module == m for u in units)}
     fails += capped_ratchet("macro", macro, macro_base, measured, macro_val,
+                            os.path.relpath(RATCHET, ROOT))
+    measured = {m: found.get(m, set()) for m in interim if any(u.module == m for u in units)}
+    fails += capped_ratchet("interim", interim, interim_base, measured, interim_val,
                             os.path.relpath(RATCHET, ROOT))
     for mod, keys in sorted(ratchet.items()):
         for k in keys:
@@ -2818,7 +2851,8 @@ def main_check(only=None, seed=False):
     fan = load(RATCHET, "fanout", {})
     fails = policy(units, budgets, ratchet, modules, fan=fan,
                    fan_base=load(FANOUT_BASELINE, "modules", {}),
-                   macro=load(RATCHET, "macro", {}))
+                   macro=load(RATCHET, "macro", {}),
+                   interim=load(RATCHET, "interim", {}))
     # The macros' own contract (Daniel, 2026-11-17): every pin timed, and
     # byte enables on the _be register file alone.
     fails += ["NGD-8 macro contract: " + x for x in macro_contract()]
@@ -3298,6 +3332,40 @@ def selftest():
                    c, c)
     expect(not any("fanout ratchet cap" in x for x in fails),
            "a two-unit module's seed did not excuse both units: %s" % fails)
+    # 6c. The interim caps (pf55, DA 2026-12-02, OI-318): a finding within
+    #     its cap excused, over a fanout cap on the same key too; the worst of
+    #     a module's units held to it; over it, above its baseline, outside
+    #     it, or met, refused.
+    ib = {"ngd_fx_out": {"NGD-2 y": y + 3}}
+    rest = [u for u in us if u.module != "ngd_fx_out"]
+    fails = policy(us, none, {}, mods, base, interim={"ngd_fx_out": {"NGD-2 y": y}},
+                   interim_base=ib)
+    expect(not fails, "a finding at its interim cap was not excused: %s" % fails)
+    fails = policy(us, none, {}, mods, base, {"ngd_fx_out": {"NGD-2 y": y - 0.5}}, fb,
+                   interim={"ngd_fx_out": {"NGD-2 y": y}}, interim_base=ib)
+    expect(not any("ngd_fx_out" in x and "cap" in x and "over" in x for x in fails),
+           "an interim cap did not take precedence over a fanout cap: %s" % fails)
+    fails = policy(pair + rest, none, {}, mods, base, interim={"ngd_fx_out": {"NGD-2 y": y + 1}},
+                   interim_base=ib)
+    expect(any("interim ratchet" in x and "over its cap" in x for x in fails),
+           "interim control: the deeper of two units was not held to its cap")
+    fails = policy(us, none, {}, mods, base, interim={"ngd_fx_out": {"NGD-2 y": y - 0.5}},
+                   interim_base=ib)
+    expect(any("interim ratchet" in x and "over its cap" in x for x in fails),
+           "interim control: a finding over its cap was excused")
+    fails = policy(us, none, {}, mods, base, interim={"ngd_fx_out": {"NGD-2 y": y + 4}},
+                   interim_base=ib)
+    expect(any("interim ratchet" in x and "above its baseline" in x for x in fails),
+           "interim control: a cap rose past its baseline")
+    fails = policy(us, none, {}, mods, base, interim={"ngd_fx_out": {"NGD-2 y": y}},
+                   interim_base={})
+    expect(any("interim ratchet" in x and "not in its baseline" in x for x in fails),
+           "interim control: a cap outside its baseline")
+    fails = policy(us, none, {}, mods, base, interim={"ngd_fx_out": {"NGD-2 y": y},
+                                                      "ngd_fx_ok": {"NGD-2 y": y}},
+                   interim_base=dict(ib, ngd_fx_ok={"NGD-2 y": y}))
+    expect(any("interim ratchet" in x and "ngd_fx_ok" in x and "now meets the rule" in x
+               for x in fails), "interim control: a met entry stayed on the list")
     # 7. The assembled block from its budget files, level by level: a
     #    driver required at 14 straight into a receiver arriving at 15
     #    converges; with the driver's budget moved to 16 it does not. Logic
