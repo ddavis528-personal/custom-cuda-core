@@ -6631,13 +6631,19 @@ private:
     waiting_.clear();
     k_.hit("kill");
   }
+  uint64_t kill_lane_at_ = ~uint64_t(0);   ///< the cycle kill_valid lands
   void killStep() {
+    // RI-57 (TI 452): a lane op is in flight as the kill lands (the cycle
+    // after kill_valid goes out), its result not yet sent to RCU, so RCU takes
+    // it under the kill. Read then from the slot of the cycle kill_valid went
+    // out, which every lane finished in both hosts (step-order independent).
+    if (now_ == kill_lane_at_) {
+      if (k_.lane_inflight_at[unsigned((now_ - 1) & 1)]) k_.hit("kill_lane");
+      kill_lane_at_ = ~uint64_t(0);
+    }
     if (kill_ == Kill::kValid) {
       fabOut("kill_valid", 1);
-      // RI-57 (TI 452): a lane op is in flight as the kill goes out, its
-      // result not yet sent to RCU, so RCU takes it under the kill.
-      // Last cycle's slot, complete in both hosts (step-order independent).
-      if (now_ > 0 && k_.lane_inflight_at[unsigned((now_ - 1) & 1)]) k_.hit("kill_lane");
+      kill_lane_at_ = now_ + 1;
       kill_ = Kill::kWait;
       return;
     }
