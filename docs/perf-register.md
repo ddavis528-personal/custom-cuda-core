@@ -112,7 +112,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-56 | A free slot's next occupant: launch-first, restore-first or one age order | RAU, stub | measured (OI-309, release 44b3e3bb): S1 0.00% under all three; stream and w8 unchanged; w16/w32 -2.9% to +2.0%; restore and age identical in the one-warp-a-CTA stub, so WA-3's age order is untested until WA-5 (c) admits real CTAs; open on that; AR 468 |
 | PF-57 | Launch latency: beat 0 to the first fet_launch | RAU, CRU, FET | open: at most 40 cycles (WA estimates 30); WA-20 (14), AR 479 |
 | PF-58 | Retire to the next admission, zeroing excluded | RAU, SPM | open: at most 64 cycles; back-to-back 128 KB CTAs logged here (WA-21 (12)); WA-20 (14), AR 479 |
-| PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; AR 491 asks MA and MI for the beat opt-in until Daniel picks early retirement; DA 139 stands (its inputs ran beat off) |
+| PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (root cause MI-118: OOE cancels on any no_hit without reading safe); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
 
 ## Entries
 
@@ -2296,6 +2296,12 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   DA 139's inputs ran with it off, so OI-309's caution is withdrawn and
   PF-55's figures stand. Until the default flips, release stream figures
   name CCV_MIU_SAFE.
+- **Root cause and outcome (MA rev 384, MI-118, OA 606):** OOE cancels on
+  any no_hit without reading safe. MA and OA agree that the beat stays
+  opt-in until Daniel decides on early retirement. The encoding stays (MA
+  rev 383), and OI's fix and TI's doc sentence go in, so an opted-in run is
+  correct. The beat-on and beat-off figures go to Daniel with that decision.
+  PF-59 closes once MI's default flips.
 - **Related (OI-309 (A)):** occmo3's memop term is dead on release, since
   nothing at OOE drives memops_out yet, so occmo3 runs as plain occupancy
   (stream 1.81 built, 3.64 light, against k4's 3.59 and 4.09). OI lands the

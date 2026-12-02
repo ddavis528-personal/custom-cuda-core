@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 491, TI 698, OA 606, OI 511, IS 211,
-  RA 191, RI 114, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
+  RA 191, RI 114, CP 166, MA 384, DA 141, Conventions 23, MI 127, DI 140,
   WA 55 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
   DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
@@ -122,7 +122,7 @@ Credit rules (TI-49):
 - **AR 490 (rev 490), re PI-7 (4):** FET sends exactly one fet_pca_mig per
   direction-0 command, none if killed first, within CCV_FET_MIG_WAIT_BOUND,
   and FET asserts it and the credit on landing (FET tab rev 62). Bookmark PI 7.
-- **PF-59 / AR 491 (rev 491), re OI-310:** the w8-w32 drop is MIU's safe
+- **PF-59 / AR 491 (rev 491), re OI-310 (MA 384 agrees, MI-118 cause):** the w8-w32 drop is MIU's safe
   beat (95bba6209, default on once TI-safe put the provisional field in the
   schema); about 54% on stream, no gain since OOE doesn't retire on it.
   Early retirement is undecided (DA 139 without it), so MA and MI were asked
