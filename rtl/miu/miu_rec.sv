@@ -147,13 +147,17 @@ module miu_rec #(
   logic [CW-1:0] rrc_q_cm02h;          // returns counted, flopped (a cycle late)
   logic [CW-1:0] frs_q_cm02h;          // last cycle's frees counted, a cycle on
   logic [NS-1:0] tgv_q_cm01h;          // slot k spent last cycle (its target's valid)
+  localparam int SW = $clog2(NS + 1);
+  logic [SW-1:0] spn_q_cm01h;          // how many spent last cycle (rq's count, flopped)
+  logic [SW-1:0] nq_cm00h;             // how many spend now
+  always_comb begin
+    nq_cm00h = '0;
+    for (int k = 0; k < NS; k++) nq_cm00h = nq_cm00h + SW'(rq_cm00h[k]);
+  end
   logic [NS-1:0] pv_d_cm00h;           // each quarter's preselection, valid next cycle
   logic [BW2-1:0] base_cm02h;
   always_comb begin
-    logic [CW-1:0] sp;
-    sp = '0;
-    for (int i = 0; i < NS; i++) sp = sp + CW'(tgv_q_cm01h[i]);
-    base_cm02h = BW2'(cnt_q_cm02h) - BW2'(sp) + BW2'(rrc_q_cm02h) + BW2'(frs_q_cm02h);
+    base_cm02h = BW2'(cnt_q_cm02h) - BW2'(spn_q_cm01h) + BW2'(rrc_q_cm02h) + BW2'(frs_q_cm02h);
   end
   logic [CW-1:0] rrc_cm01h;
   always_comb begin
@@ -196,11 +200,8 @@ module miu_rec #(
   always_comb begin
     logic [2*NS-1:0] th;
     logic [NS:0] sn;
-    logic [CW-1:0] nq;
     for (int m = 0; m < 2*NS; m++) th[m] = base_cm02h >= BW2'(m + 1);
-    nq = '0;
-    for (int k = 0; k < NS; k++) nq = nq + CW'(rq_cm00h[k]);
-    for (int n = 0; n < NS + 1; n++) sn[n] = nq == CW'(n);
+    for (int n = 0; n < NS + 1; n++) sn[n] = nq_cm00h == SW'(n);
     rge_d_cm02h = '0;
     for (int n = 0; n < NS + 1; n++)
       for (int j = 0; j < NS; j++)
@@ -333,10 +334,12 @@ module miu_rec #(
       tgb_q_cm01h <= '0;
       tgb_in_q_cm01h <= '0;
       tgv_q_cm01h <= '0;
+      spn_q_cm01h <= '0;
     end else begin
       tgb_q_cm01h <= tgb_d_cm00h;
       tgb_in_q_cm01h <= tgb_d_cm00h;
       tgv_q_cm01h <= rq_cm00h;
+      spn_q_cm01h <= nq_cm00h;
     end
   end
   always_comb

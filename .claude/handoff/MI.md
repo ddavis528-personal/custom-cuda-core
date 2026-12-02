@@ -14,7 +14,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 - Toolchain: ./tools/setup-toolchain.sh, then ./tools/regen.sh.
 
 ## Branch, push
-- Work tree /home/user/mi-wt, local branch mi-dev, pushed to ccr-58815650-0ch1hh.
+- Work tree /home/user/mi-spare, local branch mi-spare, pushed to ccr-58815650-0ch1hh.
   (/home/user/custom-cuda-core is an older checkout of the push branch; don't work there.)
 - Push: `CCV_JOBS=3 CCV_PUSH_BRANCHES=ccr-58815650-0ch1hh tools/gate-push.sh` (`--full` for the
   sweep), then `tools/gate-wait.sh <job log>` as a background task (timeout 7200000); exit 3 rerun,
@@ -45,36 +45,34 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 397, OA 614, AR 496, TI 704, DI 143, MI 156, OI 518, IS 211, RA 201, RI 119, CP 167, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG). Next MI row: MI-134.
-Older detail of every item below is in this file's git history (before the 12-02 sweep).
+MA 418, OA 614, AR 497, TI 705, DI 157, MI 160, OI 518, IS 211, RA 201, RI 119, CP 167, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
+Next MI row: MI-138. Older detail is in this file's git history.
 
 ## Open work, most urgent first
-- IN FLIGHT: 12-02 sweep on mi-spare (worktree /home/user/mi-spare, branch mi-spare): 14 branches
-  merged (TI's doowtf by a scratchpad copy of sweep-merge with settled files: others' files theirs,
-  MI.md ours, miu_block.cpp 3-way on base 08491bd11 = ours + TI c97863875's CTA-pairing check).
-  Then gate-push --full to ccr-58815650-0ch1hh. It carries DI-103's model fixes (5c5768ae, 7e47de01)
-  and MA rev 396's miu_rec (df878f57, 3923152d, 6d147906).
-- MA rev 396 / miu_rec: tgb_in_q restored; ft/bt/qt tags' L field copied per quarter with complement
-  flops; preselections held as in-quarter index (QI bits); MA's arrivals 2.0 for ml, fr, ft (drivers:
-  miu_snd ml_q, miu_late fr_q_cm04h, miu_pass tt_q / miu_a2 pdt_q). At 8: bench + 9 controls pass,
-  NGD 22.8, CG 80 ungated vs 88.2 allowed (no waiver). At 80 before bt/qt copies: 26.2 f-f via
-  bt_q's L (2,561 loads); NGD at 80 with them running in throwaway mi-r80 ($S/r80.sh). Then MI-134 to
-  MA with the figures and the next path if still over 25.
-- DI-103: MI-131 (rev 154) to DI, TI: model controls fixed; miu=model pins for TI (movi 266, gather
-  hit_under_miss 3, transp4 l1_ecc_fix 64; coremark128 hold 3752 < 4096 needs a model form);
-  pair-only reds listed. MI-133 (rev 156): the pair's 15 response_within_n on u_mlc_dcu_rsp_s0 bisect
-  to 565212cd (model record preselection hold); presel-off gives 0, retired equal. DI traces what DCU
-  waited on; if it names an MIU credit, check the model. Throwaway /home/user/mi-ck (bisect tree).
-- MA rev 388 / TI-709 / OI-317: build the spare bit on the bulk discard once TI's schema field lands
-  (spare=1 spares; spare=0 orphans + replay + clears safe_), then price vs beat-off on OI-314's setup.
-- TI-712: re-pin MI's IMPL_PINS rows after the merge of TI 432c4f69 (now merged).
-- miu_rec at 80 CG OOMs (TI-690 harness); frs tag via OI-65 exemption (ask MA); freelag caught at 8 not 80.
-- MI-108: once OI's fix (no A3 after an A1's kill completion) is pushed, drop a3_void_ wait, assert, control kill-a3-void.
-- Owed from MI-100: CCV_MIU_HOLD_STORE knob, orphan trace, masked-warp arrival assertion, ready_nondemote,
-  ue_second_orphan, stats ready_lat/orphan_peak/kill_ack, cold-TLB scattered-store kill run.
-- MA-56: ccv_miu_rau_drain per-CTA-slot store counts (+ .shared passes, MA-58) and CRU TLB invalidate,
-  once TI's schema lands. MI-95: demotion-only ready after OI's demotion rob_tag fix.
+- PUSHED: 12-02 sweep dff0bd369 on ccr-58815650-0ch1hh (full PASS); work tree /home/user/mi-spare
+  (branch mi-spare). TI-714: one sweep integrator (SW); from SWEEP-1 MI stops its own sweep
+  (disable trig_01Szj1auKDJc4j8N6oZMnp69 then) and merges the source SWEEP-n names.
+- IN FLIGHT: flopped spend count in miu_rec (spn_q_cm01h = popcount(rq) flopped; base uses it;
+  sn[] from nq_cm00h). At 80 (throwaway mi-r80): NGD 24.5 f-f (was 25.6), 21.9 in-f. Checking at
+  8 (bench, NGD, CG vs prior 22.8 / 80 ungated of 88.2), then gate-push, then MI-138 to MA (and WI):
+  MA rev 396 results (drivers, tgb_in_q, ft/bt/qt L copies, in-quarter preselect), figures at 8 and
+  80 (26.2 -> 25.6 -> 24.5), MA-65 answer (c9786387 merged in 73cd8fee2 + pushed sha), WI-29 note
+  (ccr-58815650 holds ccr-126afa13 and TI's miu_block check, so files settle by history).
+- Slot-guarantee level (MA-66; MA-67 rev 418, final): while DCU's level stands MIU offers no lookup
+  on ANY slot; level ages from DCU's bank read, W 8, flopped at MIU's boundary (CG-5); DCU receive
+  check is an interface assertion, control miu-ignores-level. Build RTL + model once TI's schema
+  row lands. Priced in MI-137 (rev 160): S1 and stream w16/w32 0.00%, coremark128 +2.3% vs tied
+  low, 0 park-full CHECKs. Throwaway pricing trees /home/user/mi-ck, /home/user/mi-evr (DI-evr +
+  wiring; patch $S/y413-allslots.patch sent to DI); never commit them.
+- DI-103: MI-131/MI-133 (pair's response_within_n bisects to 565212cd preselection hold); DI traces.
+- MA rev 388 / TI-709 / OI-317: spare bit on the bulk discard once TI's schema field lands.
+- TI-712: re-pin MI's IMPL_PINS rows after TI 432c4f69 (merged).
+- miu_rec at 80 CG OOMs (TI-690 harness); frs tag via OI-65 exemption (ask MA).
+- MI-108: after OI's fix (no A3 after an A1 kill completion): drop a3_void_ wait, assert, control.
+- Owed from MI-100: CCV_MIU_HOLD_STORE knob, orphan trace, masked-warp arrival assertion,
+  ready_nondemote, ue_second_orphan, stats ready_lat/orphan_peak/kill_ack, cold-TLB store kill run.
+- MA-56: ccv_miu_rau_drain per-CTA-slot store counts + CRU TLB invalidate, once TI's schema lands.
 - TI-674: raise CCV_MIU_MEMOPS_INFLIGHT to 80 with miu_rec built for 80.
 - Slice 2 rest: free past A2 in miu_out (MA-54 assertion); MI-82; MI-77; top wiring.
 - Later: miu_ext, miu_ecc, miu_out, ccv_miu top; miu_grp; model AR 403/405/390; M0 exit.
