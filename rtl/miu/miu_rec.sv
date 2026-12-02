@@ -346,7 +346,11 @@ module miu_rec #(
   // ---- The input ports' flops ------------------------------------------------
   // Each outcome and query, flopped with its tag, so every group below opens
   // on this module's own flops. A port matches record r by the tag's record.
-  logic [NF-1:0] fv_q_cm01h, fv_q_cm02h;  (* keep *) logic [NF*TW-1:0] ft_q_cm02h;
+  logic [NF-1:0] fv_q_cm01h, fv_q_cm02h;  (* keep *) logic [NF*RW-1:0] ftr_q_cm02h;
+  // The failure tags' L, read by every record's lanes: a copy per quarter of
+  // the records, each with its complement, so no compare inverts a net that
+  // fans out to the whole array (MA rev 396).
+  (* keep *) logic [4*NF*LW-1:0] ftl_q_cm02h, ftn_q_cm02h;
   logic [NB-1:0] bv_q_cm01h, bv_q_cm02h;  logic [NB*TW-1:0] bt_q_cm02h;
   logic [NQ-1:0] qv_q_cm01h, qv_q_cm02h;  logic [NQ*TW-1:0] qt_q_cm02h;
   always_ff @(posedge miu_core_clk) begin
@@ -364,7 +368,13 @@ module miu_rec #(
   assign qt_en_cm02h = (|qv_q_cm01h) || (|qv_q_cm02h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (ft_en_cm02h) begin
-      ft_q_cm02h <= ft_cm01h;
+      for (int j = 0; j < NF; j++) begin
+        ftr_q_cm02h[j*RW +: RW] <= ft_cm01h[j*TW + LW +: RW];
+        for (int q = 0; q < 4; q++) begin
+          ftl_q_cm02h[(q*NF + j)*LW +: LW] <= ft_cm01h[j*TW +: LW];
+          ftn_q_cm02h[(q*NF + j)*LW +: LW] <= ~ft_cm01h[j*TW +: LW];
+        end
+      end
       fv_q_cm02h <= rst_r01h ? '0 : fv_q_cm01h;
     end
   end
@@ -387,7 +397,7 @@ module miu_rec #(
   always_comb
     for (int r = 0; r < NR; r++) begin
       for (int j = 0; j < NF; j++)
-        fm_cm02h[r*NF + j] = fv_q_cm02h[j] && ft_q_cm02h[j*TW + LW +: RW] == RW'(r);
+        fm_cm02h[r*NF + j] = fv_q_cm02h[j] && ftr_q_cm02h[j*RW +: RW] == RW'(r);
       for (int j = 0; j < NB; j++)
         bm_cm02h[r*NB + j] = bv_q_cm02h[j] && bt_q_cm02h[j*TW + LW +: RW] == RW'(r);
     end
@@ -448,8 +458,13 @@ module miu_rec #(
       for (int l = 0; l < NL; l++) begin
         logic f, b;
         f = 1'b0; b = 1'b0;
-        for (int j = 0; j < NF; j++)
-          f |= fm_cm02h[r*NF + j] && ld_q_cm02h[(r*NL + l)*LW +: LW] == ft_q_cm02h[j*TW +: LW];
+        for (int j = 0; j < NF; j++) begin
+          logic [LW-1:0] d, t, tn;
+          d  = ld_q_cm02h[(r*NL + l)*LW +: LW];
+          t  = ftl_q_cm02h[((r / FQ)*NF + j)*LW +: LW];
+          tn = ftn_q_cm02h[((r / FQ)*NF + j)*LW +: LW];
+          f |= fm_cm02h[r*NF + j] && &((d & t) | (~d & tn));
+        end
         for (int j = 0; j < NB; j++)
           b |= bm_cm02h[r*NB + j] && ld_q_cm02h[(r*NL + l)*LW +: LW] == bt_q_cm02h[j*TW +: LW];
         fk_cm02h[r*NL + l]   = f && !bk_q_cm02h[r*NL + l];
