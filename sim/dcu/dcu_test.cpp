@@ -78,6 +78,10 @@ struct Bench {
   bool mlc_block = false;   ///< hold ccv_dcu_mlc_req's credit back
   std::vector<Req> held;   ///< requests the core did not accept yet
   std::array<bool, kSlots> can{{true, true, true, true}};   ///< each rsp slot's rsp_can
+  /// MIU's all-slots yield (MA rev 413): no lookup offered while the level,
+  /// seen 2 cycles on (DCU's flop and a link), stands.
+  bool yield = false;
+  bool lv1 = false, lv2 = false;
   explicit Bench(Config c) : core(c, h) {}
 
   void run(uint64_t until) {
@@ -85,7 +89,19 @@ struct Bench {
       std::vector<Req> in;
       auto it = reqs.find(t);
       if (it != reqs.end()) held.insert(held.end(), it->second.begin(), it->second.end());
-      if (core.accepting()) in.swap(held);
+      if (!yield) {
+        if (core.accepting()) in.swap(held);
+      } else if (core.accepting() && !lv2) {   // MIU offers one lookup a slot a cycle, oldest first
+        std::array<bool, kSlots> took{};
+        for (auto h = held.begin(); h != held.end();)
+          if (!took[h->slot]) {
+            took[h->slot] = true;
+            in.push_back(*h);
+            h = held.erase(h);
+          } else {
+            ++h;
+          }
+      }
       std::optional<Fill> f;
       auto fi = fills.find(t);
       if (fi != fills.end()) f = fi->second;
@@ -109,6 +125,8 @@ struct Bench {
       auto pi = probes.find(t);
       if (pi != probes.end()) pr = pi->second;
       Out o = core.cycle(t, in, f, p, pr);
+      lv2 = lv1;
+      lv1 = o.slot_guarantee;
       if (fill_credits) fcred += o.fill_release;
       if (o.prb_ack) acks.push_back({t, *o.prb_ack});
       for (const Rsp &r : o.rsps) rsps.push_back({t, r});
@@ -1460,7 +1478,9 @@ int main(int argc, char **argv) {
       const bool ctl = std::string(mode) == "dcu-no-pin";
       if (ctl) c.brk = mode;
       c.late_credit = std::string(mode) == "pin-credit";   // MA rev 411 (a): credit back at the launch
-      if (std::string(mode) == "pin-cap") c.park_bank = 1;   // MA rev 413: bank 0 reads nothing while one is parked
+      // MA rev 413: bank 0 reads nothing while one is parked (pin-cap); the
+      // others test the pin alone, uncapped (the bench sends without credits).
+      c.park_bank = std::string(mode) == "pin-cap" ? 1 : 0;
       Bench b(c);
       std::vector<uint64_t> l;
       for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
@@ -1489,6 +1509,68 @@ int main(int argc, char **argv) {
       EXPECT(b.rsp(9), "the store answered");
       if (std::string(mode) == "pin-cap") EXPECT(b.h.bins["dcu_park_cap_stall"] >= 1, "bank 0 stalled its reads while capped");
       EXPECT(b.rsp(2) && b.rsp(9) && b.at(9) > b.at(2) - 4, "the store waited for the re-read");
+    });
+
+  // CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417): 174 at the defaults; a bank
+  // waiter under an endless stream of on-time hits is served within it.
+  // bank-age-ignored, the control, starves it past, and the CHECK refuses.
+  for (bool ignored : {false, true})
+    test(ignored ? "load-queue-bound-control" : "load-queue-bound", [&] {
+      Config c = cfg(9);
+      if (ignored) c.brk = "bank-age-ignored";
+      Bench b(c);
+      EXPECT(b.core.lqBound() == 174, "CCV_DCU_LOAD_QUEUE_BOUND %u", b.core.lqBound());
+      EXPECT(b.core.rsBound() == 24, "the response stage's bound %u", b.core.rsBound());
+      warm(b, bank0(1), 60);
+      warm(b, bank0(2), 61);
+      warm(b, bank0(3), 62);
+      const uint64_t P = b.t;
+      b.reqs[P] = {rd(0, 2, bank0(2)), rd(1, 1, bank0(1))};
+      for (unsigned k = 1; k != 120; ++k) b.reqs[P + 2 * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
+      b.run(P + 300);
+      if (ignored) {
+        EXPECT(refused(b, "past CCV_DCU_LOAD_QUEUE_BOUND"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.h.peaks["dcu_wait_max"] <= b.core.lqBound(), "waited %llu", (unsigned long long)b.h.peaks["dcu_wait_max"]);
+    });
+
+  // The response stage's bound (MA rev 416-417): a late answer parks, then
+  // every slot answers every cycle; MIU (the bench) yields while the level
+  // stands, so its re-read finds a slot within 24 of its read. dcu-no-yield,
+  // the control, never raises the level: the stream keeps the slots, and the
+  // CHECK refuses.
+  for (const char *mode : {"bound", "dcu-no-yield"})
+    test(std::string("rsp-stage-").append(mode).c_str(), [&] {
+      Config c = cfg(9);
+      const bool ctl = std::string(mode) == "dcu-no-yield";
+      if (ctl) c.brk = mode;
+      c.rs_check = true;
+      Bench b(c);
+      b.yield = true;
+      std::vector<uint64_t> l;
+      for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+      const uint64_t pl = l[0] + 8 * kLineBytes, o0 = l[0] + 16 * kLineBytes;   // bank 0
+      for (uint64_t pa : l) warm(b, pa);
+      warm(b, pl);
+      warm(b, o0);
+      const uint64_t T = b.t;
+      b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, pl)};
+      unsigned id = 10;
+      // Banks 1-4 on even cycles, 5-7 and 0 on odd ones: each bank at its rate.
+      for (uint64_t d = 2; d != 100; ++d)
+        for (unsigned s = 0; s != kSlots; ++s, ++id)
+          b.reqs[T + d].push_back(rd(s, id, d % 2 ? (s == 3 ? o0 : l[5 + s]) : l[1 + s]));
+      b.run(T + 260);
+      if (ctl) {
+        EXPECT(refused(b, "past the response stage's bound"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.h.bins["dcu_rsp_parked"] >= 1 && b.h.bins["dcu_slot_guarantee"] >= 1, "parked %llu, level %llu",
+             (unsigned long long)b.h.bins["dcu_rsp_parked"], (unsigned long long)b.h.bins["dcu_slot_guarantee"]);
+      EXPECT(b.rsp(2) != nullptr, "the parked answer launched");
     });
 
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);

@@ -345,11 +345,32 @@ bool Core::parkReread(unsigned b) {
   r.slot = unsigned(s);
   h_.hit("dcu_park_reread");
   h_.peak("dcu_park_wait_max", at - x.born);
+  rsCheck(at - x.rd);
   if (at - x.born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
   promised_.emplace(at, r);
   promise_at_.insert({at, unsigned(s)});
   ++resv_[unsigned(s)];
   return true;
+}
+
+unsigned Core::rsBound() const { return c_.park_w + 3 + 8 + 1 + 2 * c_.park_bank; }
+
+/// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417; MA-60's form, the store-read bound
+/// plus the park's terms): BANK_AGE, then one access every other cycle for
+/// each of 2 x (QDEPTH - 1) (a waiter ahead and its re-read or booked write),
+/// 2 + 1 (MA-60), 2 x MSHR_PER_BANK (held fills and their victims' reads) and
+/// park_bank (the parked answers' re-reads), and one cap stall, ended by a
+/// parked answer's re-read within the response stage's bound.
+unsigned Core::lqBound() const {
+  if (c_.lq_bound) return c_.lq_bound;
+  return c_.age + 2 * (2 * (c_.qdepth - 1) + 2 + 1 + 2 * c_.ids + c_.park_bank) + (c_.park_bank ? rsBound() : 0);
+}
+
+void Core::rsCheck(uint64_t age) {
+  h_.peak("dcu_rsp_stage_max", age);
+  if (c_.rs_check && age > rsBound())
+    h_.fail(fmt("dcu: a late answer spent %llu cycles from its read, past the response stage's bound %llu", age,
+                rsBound()));
 }
 
 bool Core::parkCapped(unsigned b) const {
@@ -483,6 +504,11 @@ void Core::serveLook(const Req &r, uint64_t born) {
   if (late) {
     ++st_.waited;
     h_.peak("dcu_wait_max", late);
+    // CHECK (MA rev 417): a bank waiter reads within the load-queue bound;
+    // bank-age-ignored, the control, starves one past it.
+    if (late > lqBound())
+      h_.fail(fmt("dcu: a lookup waited %llu cycles in bank %llu's queue, past CCV_DCU_LOAD_QUEUE_BOUND %llu",
+                  late, b, lqBound()));
   }
   Way *w = stale_way_ ? stale_way_ : find(r.pa);
   stale_way_ = nullptr;
@@ -710,6 +736,12 @@ void Core::serve(const Acc &a, uint64_t born) {
   case Acc::StoreR: {
     // The store's read (SECDED-corrected, 2 stages): D3 merges under the
     // mask, and the whole line goes back to the bank `gap` cycles on.
+    // CHECK (MA-60, MA rev 417): it reads within the same bound, which
+    // CRU's done hold covers.
+    h_.peak("dcu_store_read_wait_max", now_ - born);
+    if (now_ - born > lqBound())
+      h_.fail(fmt("dcu: a store hit's read waited %llu cycles, past CCV_DCU_LOAD_QUEUE_BOUND %llu", now_ - born,
+                  lqBound()));
     entLeave(b);
     Way *w = find(a.line);
     if (!w) {
@@ -832,6 +864,7 @@ void Core::serve(const Acc &a, uint64_t born) {
     h_.fail("dcu: a waiting miss was served as a bank access");
     break;
   case Acc::Prb:
+    h_.peak("dcu_prb_read_wait_max", now_ - born);   // measured (MA rev 417 asks its bound)
     probeServe(a.fb);
     break;
   case Acc::EvictR: {
@@ -2166,6 +2199,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     }
     if (s >= 0) {
       if ((it->bank >= 0 || it->fid >= 0) && t - it->born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
+      if (it->bank >= 0 || it->fid >= 0) rsCheck(t - it->rd);
       it->slot = unsigned(s);
       o.rsps.push_back(*it);
       used[s] = true;
@@ -2219,6 +2253,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     uint64_t oldest = 0;
     for (const Rsp &x : late_)
       if (x.bank >= 0 || x.fid >= 0 || x.parked) oldest = std::max(oldest, t - x.rd);   // from the read (MA rev 416)
+    rsCheck(oldest);
     o.slot_guarantee = oldest >= c_.park_w && c_.brk != "dcu-no-yield";
     if (oldest >= c_.park_w) h_.hit("dcu_rsp_wait_ge_w");
     if (o.slot_guarantee) h_.hit("dcu_slot_guarantee");
