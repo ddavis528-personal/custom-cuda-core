@@ -764,6 +764,9 @@ struct Config {
   bool inject_complete_early = false;  ///< complete before RS entries free (V-58)
   bool inject_narrow_footprint = false; ///< a lane op claims only its lowest section (OI-30)
   bool inject_ignore_nohit = false;     ///< l1_nohit's control: a no-hit hint clears nothing (OA 410)
+  bool inject_safe_cancels = false;     ///< OI-311's control safe-beat-cancels: the safe beat taken as a plain no-hit
+  bool inject_discard_spare_off = false; ///< OA 610's control discard-spare-off: spare 0 under lra_out
+  bool inject_lra_rs_take = false;      ///< OA 613's control lra-rs-take: an allocation may take a retired load's RS entry
   bool inject_no_memop_credit = false;  ///< select grants a memop on a pipe MIU holds no credit for (MA-5)
   /// Sectioned select grants one more lane op a cycle onto sections already
   /// held, unchecked (V-60): the kernels' no-resource-cap control, which RCU
@@ -1158,6 +1161,7 @@ struct Memop {          ///< ccv_ooe_miu_memop
   uint32_t issue_mask = 0;
   unsigned pdst = 0, ppred = 0;
   uint32_t disp = 0;             ///< the uop's imm; the discard tail on 0xF
+  bool spare = false;            ///< OA 610/612: on 0xF (not a kill's), loads retired at acceptance still out
   bool scale_en = false;
   unsigned space = 0, ordering = 0, chwidth = 0;
   unsigned data_pos = 0;   ///< the data register's position (its pipes start there; AR-24 (d))
@@ -1305,7 +1309,12 @@ class FreeVec {
 public:
   void reset(unsigned n, unsigned cap = 0, unsigned banks = 1, unsigned lag = 0, bool direct = false,
              bool two_step = false) {
+    // OA 564: a pool that the banks do not divide is built at the next
+    // multiple, its top rows (the zero index at PHYS 255) held allocated.
+    const unsigned live = n;
+    if ((cap || (direct && banks > 1)) && banks > 1 && n % banks) n += banks - n % banks;
     bit_.assign(n, 1);
+    for (unsigned i = live; i != n; ++i) bit_[i] = 0;
     pend_.assign(n, 0);
     pend2_.assign(n, 0);
     npend2_ = 0;
@@ -1316,7 +1325,7 @@ public:
     pr_.clear();
     buf_.clear();
     transit_ = took_ = 0;
-    ready_ = n;
+    ready_ = live;
     npend_ = 0;
     ptr_ = 0;
     cap_ = cap;
@@ -1576,6 +1585,7 @@ public:
   }
   int tier1Of(unsigned warp) const { return slotOf(warp); }
   unsigned decqOf(unsigned warp) const { const int s = slotOf(warp); return s < 0 ? 0 : slot_[s].decq; }
+  unsigned robCount(unsigned warp) const { const int s = slotOf(warp); return s < 0 ? 0 : slot_[s].count; }   // OA 610 test
   bool barHeld(unsigned warp) const { const int s = slotOf(warp); return s >= 0 && slot_[s].bar_hold; }
   bool decqOneInstr(unsigned warp) const {
     uint64_t seq = UINT64_MAX;
@@ -1608,7 +1618,7 @@ public:
   void cmpl(const Cmpl &c);
   /// OA-23's completion hint: the completion for rob_tag comes two cycles
   /// from now (read only under Config::miss_lead).
-  void hint(unsigned rob_tag, bool no_hit = false);
+  void hint(unsigned rob_tag, bool no_hit = false, bool safe = false);
   /// OA 533 / MI-62, model-only until MA's field on ccv_miu_ooe_cmpl_hint
   /// lands: MIU holds the load rob_tag sent safe (its A3 with no fault; MA
   /// rev 265), so it completes only ok and no discard takes it. Keyed as
@@ -2363,6 +2373,7 @@ private:
   RatLog rlog_;
   RobLog roblog_;
   void robStop(const char *why) { if (!roblog_.stop) roblog_.stop = why; }
+  bool demote_squash_ = false;              ///< squashAfter from a demotion (OA 610: its discard may spare)
   bool branch_squash_ = false;              ///< squashAfter from a branch's resolution (ROB slice 2b builds it)
   uint64_t ret_sel_at_ = ~0ull;             ///< ret_hold: the cycle a ret was last selected for RCU
   /// ret_hold: no branch or call is selected for RCU this cycle.
@@ -2425,7 +2436,8 @@ private:
   bool ren_pair_cut_ = false;             ///< and the go's terms admitted it: the width cuts the take there
   std::vector<std::pair<unsigned, unsigned>> safes_;   ///< OA 533: safe events before this cycle (tag, RS index)
   bool safe_seen_ = false;        ///< any safe event has come: the retire check is on
-  std::vector<std::pair<unsigned, bool>> hints_;  ///< completion hints before this cycle: rob tag, no_hit (miss_lead, l1_nohit)
+  struct HintIn { unsigned first; bool second; bool safe; };   ///< rob tag, no_hit, safe
+  std::vector<HintIn> hints_;  ///< completion hints before this cycle (miss_lead, l1_nohit; the safe beat, OI-311)
   /// req_rows_late: each row's state one and two updates ago (bit 0
   /// valid, 1 issued, 2 confirmed, 3 freed or written in that cycle, 4
   /// held miss, 5 miss pulse, 6 final, 7 produces), and issued as

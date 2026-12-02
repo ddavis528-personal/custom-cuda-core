@@ -82,7 +82,7 @@ struct Bench {
   std::unique_ptr<VerilatedVcdC> vcd;
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0;
-  unsigned cov_quad = 0, cov_off_lead = 0, cov_bulk = 0, cov_b2b = 0, cov_noise = 0;
+  unsigned cov_quad = 0, cov_off_lead = 0, cov_bulk = 0, cov_b2b = 0, cov_noise = 0, cov_own = 0;
   unsigned cov_x = 0;   // the transfer decodes seen, a bit each (5 can occur)
   std::string control;
   // Memops by the cycle of their valid, the newest at the back.
@@ -188,6 +188,16 @@ struct Bench {
                      (unsigned long long)cyc, k, e, m->entry, e == m->entry ? " (fields differ)" : "");
     }
     for (unsigned k = 0; k < kNS; ++k) prev_a1[k] = a1_m && pairOn(*a1_m, k);
+    // H-1: the footprints A1 holds next cycle (MI-52), every memop's pipes.
+    if (const std::vector<Memop> *o_m = at(kLAG + late)) {
+      unsigned want = 0;
+      for (const Memop &m : *o_m) want |= m.pipes;
+      ++checked;
+      cov_own += want != 0;
+      if (unsigned(dut->own_cm04h) != want && ++fails <= 20)
+        std::fprintf(stderr, "pair: cycle %llu: own %x, want %x\n",
+                     (unsigned long long)cyc, unsigned(dut->own_cm04h), want);
+    }
   }
 };
 
@@ -267,7 +277,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     std::fprintf(stderr, "pair: coverage: transfer decodes %04x, want 0351\n", b.cov_x);
     ++b.fails;
   }
-  if (rnd && (!b.cov_quad || !b.cov_off_lead || !b.cov_bulk || !b.cov_b2b || !b.cov_noise)) {
+  if (rnd && (!b.cov_quad || !b.cov_off_lead || !b.cov_bulk || !b.cov_b2b || !b.cov_noise || !b.cov_own)) {
     std::fprintf(stderr, "pair: coverage: four memops %u, off their lead %u, bulk %u, back to back %u, noise %u\n",
                  b.cov_quad, b.cov_off_lead, b.cov_bulk, b.cov_b2b, b.cov_noise);
     ++b.fails;

@@ -112,14 +112,18 @@ done
 # and the hosts must agree on it either way (their summary lines). provswap
 # restores provisionally and demotes the provisional warp again
 # (CCV_RAU_READY=0, RAU spec rev 25), at OOE's thresholds as check-kernel
-# runs it.
+# runs it. The policy is pinned to the serial evict-on-trigger RAU these
+# runs were written for, as check-kernel pins it (DA rev 139 made concurrent
+# occmo3 the default, under which stall demotes nothing).
 for k in stall vadd4 swap provswap; do
   t="${k}_demote"
   cfg=""
   rdy=1
   [ "$k" = provswap ] && cfg=demote_mlc_miss=150,demote_fallback=150 rdy=0
-  CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RAU_DEMOTE=mlc cpp "$k" --trace "$B/svh_cpp_$t.ccvtrace" >"$B/svh_cpp_$t.log"
-  CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RAU_DEMOTE=mlc svh "$k" "+ccv_trace=$B/svh_sv_$t.ccvtrace" >"$B/svh_sv_$t.log"
+  CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RAU_DEMOTE=mlc \
+    CCV_RAU_RULE=evict CCV_RAU_CONCURRENT=0 CCV_RAU_MIG_MAX=64 cpp "$k" --trace "$B/svh_cpp_$t.ccvtrace" >"$B/svh_cpp_$t.log"
+  CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RAU_DEMOTE=mlc \
+    CCV_RAU_RULE=evict CCV_RAU_CONCURRENT=0 CCV_RAU_MIG_MAX=64 svh "$k" "+ccv_trace=$B/svh_sv_$t.ccvtrace" >"$B/svh_sv_$t.log"
   why=""
   grep -q " violations=0$" "$B/svh_sv_$t.log" || why="$why; checker violations"
   [ "$k" = vadd4 ] || grep -qE '(^| )restored=[1-9]' "$B/svh_sv_$t.log" || why="$why; nothing restored"

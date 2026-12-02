@@ -67,6 +67,7 @@ std::string g_random_only;   // testRandom runs only this test when set (testCog
     if (!(c)) {                                                             \
       ++g_fail;                                                             \
       if (!g_quiet) {                                                       \
+        std::fflush(stdout); /* keep a control's line whole in a 2>&1 log */ \
         std::fprintf(stderr, "FAIL %s:%d [%s] %s: ", __FILE__, __LINE__,    \
                      g_test.c_str(), #c);                                   \
         std::fprintf(stderr, __VA_ARGS__);                                  \
@@ -311,6 +312,7 @@ struct Env {
   bool nohit = false;                ///< OA 410: MIU sends a no-hit hint for each L1 miss
   /// Issue to the no-hit's payload landing (CCV_LAT_L1_NOHIT; AR 353).
   unsigned nohit_lat = ccv::prov::kLatL1Nohit;
+  bool nohit_safe = false;            ///< OI-311: each no-hit is the safe beat, {no_hit 1, safe 1}
   std::multimap<uint64_t, unsigned> nohits;  ///< no-hit hints due, by cycle: rob tag
   unsigned miss_extra = 25;          ///< past-L1 latency beyond CCV_LAT_L1_CMPL
   unsigned miss_add = 0;             ///< a fixed latency added to every miss
@@ -401,7 +403,7 @@ struct Env {
     for (const auto &x : pend) if (unsigned(x.first) == tag) return true;
     return false;
   }
-  uint64_t abandoned = 0, abandon_started = 0;
+  uint64_t abandoned = 0, abandon_started = 0, spare_discards = 0;
   unsigned replay_spread = 0;   ///< PF-23: MIU's replays come up to this many cycles after the discard
   std::multimap<uint64_t, Redirect> redirects;   ///< at FET
   std::multimap<uint64_t, uint64_t> frees;       ///< at FET
@@ -1180,6 +1182,7 @@ struct Env {
     // (a demotion's, full or empty).
     const unsigned D = cfg.rob_depth, mask = (1u << ccv::prov::kWRobIdx) - 1;
     const unsigned branch = d.rob_tag & mask, tail = d.disp & mask;
+    if (d.spare) ++spare_discards;   // OA 610
     auto covered = [&](unsigned tag) {
       const unsigned i = tag & mask;
       return branch == tail || (i + D - branch - 1) % D < (tail + D - branch) % D;
@@ -1189,7 +1192,8 @@ struct Env {
       if (q.warp != d.warp || !covered(unsigned(pe.first))) continue;
       // OA 527/528: MIU spares a load it holds sent safe (it may have
       // retired, and its tag gone to a younger uop); it completes as sent.
-      if (cfg.load_retire_at_accept && !safe_then_replay &&
+      // OA 610: only on a discard that asks (spare), else it orphans all.
+      if (cfg.load_retire_at_accept && !safe_then_replay && d.spare &&
           (safe_lag ? q.safe : t >= q.sent + cfg.lra_accept_lag)) { ++abandon_started; continue; }
       q.dropped = true;
       if (q.when <= t + 1 || (q.rd && q.rd <= t + 1)) {
@@ -1354,7 +1358,7 @@ struct Env {
     for (auto r = cmpls.equal_range(t + ((core.config().rx_lag & 16) ? 1 : 2)); r.first != r.second; ++r.first)
       if (r.first->second.status != kCmplReplay) core.hint(r.first->second.rob_tag);
     for (auto it = nohits.begin(); it != nohits.end() && it->first <= t;) {
-      if (pendTag(it->second)) core.hint(it->second, true);
+      if (pendTag(it->second)) core.hint(it->second, true, nohit_safe);
       it = nohits.erase(it);
     }
     // TI-21: a restore's rows hold a PRF write port (OA's rev 132): count
@@ -1852,6 +1856,58 @@ void testL1NoHit() {
     } else {
       EXPECT(replays == 2, "knob off: replays %u, as l1-spec's miss", replays);
     }
+  }
+}
+
+/// OI-311 (MA rev 383, OA 608): the safe beat, {no_hit 1, safe 1}, is not a
+/// no-hit. Sent where l1-nohit sends its no-hit, it cancels nothing and
+/// clears no wake, so the miss's child and grandchild replay as with no hint
+/// at all (l1-nohit off). Control safe-beat-cancels takes the beat as a plain
+/// no-hit, which the assertion "no wake cancel on a hint with safe set" must
+/// catch.
+void testL1SafeBeat() {
+  for (const bool control : {false, true}) {
+    g_test = control ? "l1-safe-beat (control)" : "l1-safe-beat";
+    Config c = baseConfig();
+    c.lat_l1_wake = ccv::prov::kLatL1Wake;   // as l1-nohit: the beat lands where its no-hit would
+    c.lat_l1_cmpl = c.lat_l1_wake + c.lat_lane;
+    c.l1_nohit = true;
+    c.inject_safe_cancels = control;
+    Env e(c);
+    e.keep_log = true;
+    e.miss_pct = 100;
+    e.miss_extra = 10;
+    e.nohit = true;
+    e.nohit_safe = true;
+    std::vector<Op> p;
+    Op ld; ld.k = kLoad; ld.dst = 1; ld.nsrc = 1; p.push_back(ld);
+    Op a; a.k = kLane; a.dst = 3; a.src[0] = 1; a.nsrc = 1; p.push_back(a);
+    Op g; g.k = kLane; g.dst = 4; g.src[0] = 3; g.nsrc = 1; p.push_back(g);
+    Op st; st.k = kStore; st.src[0] = 4; st.src[1] = 4; st.nsrc = 2; p.push_back(st);
+    Op ex; ex.k = kExit; p.push_back(ex);
+    unsigned safe_err = 0;   // finish() reports and clears e.errors, so count as they come
+    e.core.on_error = [&e, &safe_err](const std::string &m) {
+      if (m.find("hint with safe set") != std::string::npos) ++safe_err;
+      e.errors.push_back(m);
+    };
+    e.launch(0, 0, p);
+    if (control) g_quiet = true;
+    const int saved = g_fail;
+    e.finish();
+    g_quiet = false;
+    if (control) {
+      g_fail = saved;
+      std::printf("  %-24s %s\n", "control safe-beat-cancels", safe_err ? "caught" : "MISSED");
+      EXPECT(safe_err > 0, "a safe beat taken as a no-hit should be caught");
+      continue;
+    }
+    const unsigned replays = unsigned(e.core.counters["cancel.replay"]);
+    EXPECT(e.core.counters["errors"] == 0, "%llu errors", (unsigned long long)e.core.counters["errors"]);
+    EXPECT(e.core.counters["load.safe_beat"] == 1, "safe beats taken %llu", (unsigned long long)e.core.counters["load.safe_beat"]);
+    EXPECT(e.core.counters["load.no_hit"] == 0 && e.core.counters["cancel.no_hit"] == 0, "no-hits %llu, cancels %llu",
+           (unsigned long long)e.core.counters["load.no_hit"], (unsigned long long)e.core.counters["cancel.no_hit"]);
+    EXPECT(e.w[0].retired.size() == p.size(), "retired %zu of %zu", e.w[0].retired.size(), p.size());
+    EXPECT(replays == 2, "replays %u, want l1-nohit off's 2", replays);
   }
 }
 
@@ -4186,6 +4242,46 @@ void testFreeVec() {
   EXPECT(f.alloc() == 2 && f.alloc() == 4 && f.alloc() == 6, "rotating from p2");
 }
 
+/// OA 564 (DA rev 138, PHYS 255): a pool the banks do not divide is built
+/// at the next multiple, its top rows held: at 255 names and 4 banks, row
+/// 255 (the zero register's index) is never handed out, and 255 rows
+/// circulate. The control builds the pool at 256 unheld, so row 255 leaves.
+bool freePad(bool control) {
+  FreeVec f;
+  const unsigned live = control ? 256 : 255;
+  f.reset(live, 8, 4, 0, false, true);
+  std::deque<unsigned> held;
+  bool top = false;
+  for (unsigned cyc = 0; cyc != 4000; ++cyc) {
+    for (unsigned k = 0; k != 4 && !f.empty(); ++k) {
+      const unsigned p = f.alloc();
+      top = top || p >= 255;
+      held.push_back(p);
+    }
+    for (unsigned k = 0; k != 4 && held.size() > 200; ++k) {
+      f.free(held.front());
+      held.pop_front();
+    }
+    f.clock();
+  }
+  if (!control) {
+    g_test = "free-list pad (OA 564)";
+    EXPECT(f.capacity() == 256, "a 255-row pool at 4 banks is built at %u rows, not 256", f.capacity());
+    EXPECT(f.rawSize() + held.size() == 255, "%zu free + %zu held, not 255", f.rawSize(), held.size());
+  }
+  return !top;
+}
+
+void testFreePad() {
+  freePad(false);
+  g_test = "free-list pad (OA 564)";
+  EXPECT(freePad(false), "row 255 was allocated from a 255-row pool");
+  const bool held = freePad(true);
+  std::printf("  %-24s %s\n", "control free-pad", held ? "MISSED" : "caught");
+  g_test = "free-list pad (control)";
+  EXPECT(!held, "a 256-row pool should hand out row 255");
+}
+
 void testChwidth() {
   g_test = "chwidth";
   Config c = baseConfig();
@@ -5456,13 +5552,15 @@ void testLoadRetireAtAccept() {
 /// retires a cycle before its event, which must be an error. (3) A demotion
 /// after a load retired early: MIU spares it (sent safe) and it completes
 /// ok; control safe-then-replay, MIU replays it anyway, must be an error.
-struct LraSafeRun { uint64_t retire = 0, early_err = 0, replay_err = 0, other = 0; std::map<uint64_t, uint64_t> d; std::string first; };
-LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay) {
+struct LraSafeRun { uint64_t retire = 0, early_err = 0, replay_err = 0, orphan_err = 0, take_err = 0, other = 0, spare = 0, withheld = 0; std::map<uint64_t, uint64_t> d; std::string first; };
+LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay, bool spare_off = false, bool rs_take = false) {
   Config c = baseConfig();
   c.l1_spec = false;
   c.rob_depth = 8;
   c.load_retire_at_accept = 1;
   c.lra_accept_lag = lag;
+  c.inject_discard_spare_off = spare_off;
+  c.inject_lra_rs_take = rs_take;
   Env e(c);
   e.miss_pct = 100;
   e.miss_add = 300;
@@ -5480,12 +5578,16 @@ LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay) {
   bool demoted = false;
   for (unsigned k = 0; k != 1500 && !e.done(); ++k) {
     e.step();
-    if (demote && !demoted && e.core.counters["lra.retire"] >= 2) { e.core.demote(0); demoted = true; }
+    if (demote && !demoted && e.core.counters["lra.retire"] >= 2 && e.core.robCount(0) == c.rob_depth) { e.core.demote(0); demoted = true; }
   }
   r.retire = e.core.counters["lra.retire"];
+  r.spare = e.spare_discards;
+  r.withheld = e.core.counters["discard.spare_withheld"];
   for (const auto &x : e.core.histograms["lra.safe_after_send"]) r.d[x.first] = x.second;
   for (const std::string &x : e.errors) {
     if (x.find("before its safe event") != std::string::npos) ++r.early_err;
+    else if (x.find("orphaned by a discard") != std::string::npos) ++r.orphan_err;
+    else if (x.find("OA 613:") != std::string::npos) ++r.take_err;
     else if (x.find("sent safe, completed") != std::string::npos) ++r.replay_err;
     else { ++r.other; if (r.first.empty()) r.first = x; }
   }
@@ -5509,9 +5611,23 @@ void testLraSafe() {
   EXPECT(ea.early_err > 0, "lag %u retired %llu loads, none before its event", d - 1, (unsigned long long)ea.retire);
   g_test = "OA 533: a demotion spares a load sent safe";
   const LraSafeRun dm = lraSafeRun(0, true, false);
-  EXPECT(dm.retire >= 2 && !dm.replay_err && !dm.early_err && !dm.other, "retired %llu, errors %llu/%llu/%llu %s",
+  EXPECT(dm.retire >= 2 && !dm.replay_err && !dm.orphan_err && !dm.early_err && !dm.other, "retired %llu, errors %llu/%llu/%llu/%llu %s",
          (unsigned long long)dm.retire, (unsigned long long)dm.early_err, (unsigned long long)dm.replay_err,
-         (unsigned long long)dm.other, dm.first.c_str());
+         (unsigned long long)dm.orphan_err, (unsigned long long)dm.other, dm.first.c_str());
+  g_test = "OA 610: the demotion's discard asks MIU to spare";
+  EXPECT(dm.spare == 1, "%llu discards with spare", (unsigned long long)dm.spare);
+  // OA 610's control: spare withheld under lra_out; MIU orphans the
+  // retired load, which must be caught.
+  const LraSafeRun so = lraSafeRun(0, true, false, true);
+  std::printf("  %-24s %s\n", "control discard-spare-off", so.orphan_err ? "caught" : "MISSED");
+  // OA 613's control: an allocation takes a retired load's RS entry.
+  const LraSafeRun tk = lraSafeRun(0, false, false, false, true);
+  std::printf("  %-24s %s\n", "control lra-rs-take", tk.take_err ? "caught" : "MISSED");
+  g_test = "OA 613 (control: lra-rs-take)";
+  EXPECT(tk.take_err > 0, "retired %llu, none of their RS entries taken", (unsigned long long)tk.retire);
+  g_test = "OA 610 (control: discard-spare-off)";
+  EXPECT(so.withheld > 0 && so.orphan_err > 0, "withheld %llu, orphaned %llu (retired %llu)",
+         (unsigned long long)so.withheld, (unsigned long long)so.orphan_err, (unsigned long long)so.retire);
   const LraSafeRun rp = lraSafeRun(0, true, true);
   std::printf("  %-24s %s\n", "control safe-then-replay", rp.replay_err ? "caught" : "MISSED");
   g_test = "OA 533 (control: safe-then-replay)";
@@ -7847,6 +7963,7 @@ int main(int argc, char **argv) {
   testFormatFault();
   testSections();
   testFreeVec();
+  testFreePad();
   testReadyReg();
   testV59();
   testFixedWindowPreds();
@@ -7950,6 +8067,7 @@ int main(int argc, char **argv) {
   testReconv();
   testMemopCredits();
   testL1NoHit();
+  testL1SafeBeat();
   std::printf("ooe-test: %s (%d failure%s)\n", g_fail ? "FAIL" : "PASS", g_fail, g_fail == 1 ? "" : "s");
   return g_fail ? 1 : 0;
 }

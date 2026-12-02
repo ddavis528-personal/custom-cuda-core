@@ -85,6 +85,7 @@ constexpr unsigned kSets = 1u << kWR, kQD = 16, kAge = 16, kBank = 0, kWWY = 3, 
 
 uint64_t g_seed = 0x5eed;
 bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
+bool g_wdsel = false;    // --control wdsel (a label, against dcu_bctl_wds: the model unchanged)
 constexpr unsigned kWl = 41;
 
 template <typename W> void setBits(W &w, unsigned lsb, unsigned width, uint64_t v) {
@@ -177,6 +178,40 @@ struct Bench {
   unsigned pwMax = 0, phMax = 0, hwMax = 0, pqMax = 0, qwMax = 0;
   std::map<unsigned, uint64_t> heldAt;   // a slot's buf -> when it was held (DI-37's wait)
   std::map<std::string, unsigned> cov;
+  // The data SRAMs (DI-87 (1)(a), DI-88): the write sources driven (each a
+  // 1,096-bit word, code word i at [i*137, (i+1)*137) = data then check),
+  // the arrays' model, and the reads' rows and words due.
+  static constexpr unsigned kDB = 8 * 137, kDW = (kDB + 31) / 32;
+  using DWord = std::array<uint32_t, kDW>;
+  std::vector<DWord> dmem = std::vector<DWord>(512);
+  std::vector<bool> dknown = std::vector<bool>(512);
+  DWord fixd{}, fbuf[kNfw]{};
+  std::map<uint64_t, unsigned> rowDue, rdDue;
+  static bool dbit(const DWord &w, unsigned i) { return (w[i / 32] >> (i % 32)) & 1; }
+  // Its own generator, so the rest of the stimulus is what it was before
+  // the arrays were added (the controls' first failures stay where they were).
+  Gen dg{0xda7a};
+  DWord randWord(Gen &g);
+  // The clock-gating scenarios scale the data's own activity with the
+  // work (idle holds it, CG-3 orders the inputs' activity): 0 the random
+  // run (every cycle's line new), else the denominator of a change's odds.
+  unsigned dataRate = 0;
+  void driveData() {
+    Gen &g = dg;
+    if (dataRate == ~0u) return;
+    for (unsigned b = 0; b < kNfw; ++b)
+      if (g.below(dataRate ? dataRate : 8) == 0) fbuf[b] = randWord(g);
+    if (!dataRate || g.below(dataRate) == 0) fixd = randWord(g);
+    for (unsigned w = 0; w < kDW; ++w) dut->fxd_cc04h[w] = fixd[w];
+    for (unsigned b = 0; b < kNfw; ++b)
+      for (unsigned i = 0; i < 8; ++i)
+        for (unsigned k = 0; k < 137; ++k) {
+          const bool v = dbit(fbuf[b], i * 137 + k);
+          const unsigned at = k < 128 ? (b * 8 + i) * 128 + k : (b * 8 + i) * 9 + (k - 128);
+          uint32_t &x = k < 128 ? dut->fbd_cc04h[at / 32] : dut->fbc_cc04h[at / 32];
+          x = (x & ~(1u << (at % 32))) | (uint32_t(v) << (at % 32));
+        }
+  }
 
   // Slice 2: the miss-wait FIFO (oldest first), the head's stamp, the
   // offer, the retry's grants (this cycle, one and two back) and dcu_mshr's
@@ -584,6 +619,7 @@ struct Bench {
         ++cov["port_write"];
       }
     }
+    driveData();
     dut->eval();
 
     // ---- the model, this cycle ----
@@ -626,6 +662,41 @@ struct Bench {
     chk("we", dut->we_cc04h, (G.k == GK::Fix && G.w) || G.k == GK::Fill);
     chk("wdv", dut->wdv_cc04h, G.k == GK::Fill);
     if (G.k == GK::Fill) chk("wdb", dut->wdb_cc04h, G.slot);
+    // The data SRAMs: the read's lead now and its row a cycle on; a write
+    // takes the granted source's word; a read's word is on rdata two cycles
+    // on (the arrays' model; an address never written is not checked).
+    {
+      const bool dwe = (G.k == GK::Fix && G.w) || G.k == GK::Fill;
+      const bool drd = realAcc && !dwe;
+      chk("rd", dut->rd_cc04h, drd);
+      auto r = rowDue.find(c);
+      if (r != rowDue.end()) {
+        chk("rrow", dut->rrow_cc05h, r->second);
+        rowDue.erase(r);
+      }
+      auto d = rdDue.find(c);
+      if (d != rdDue.end()) {
+        if (dknown[d->second]) {
+          ++checked;
+          ++cov["dat_read"];
+          for (unsigned w = 0; w < kDW; ++w)
+            if (dut->rdata_cc06h[w] != dmem[d->second][w]) {
+              fail("rdata: word " + std::to_string(w) + " of row " + std::to_string(d->second));
+              break;
+            }
+        }
+        rdDue.erase(d);
+      }
+      if (realAcc && dwe) {
+        dmem[wsa] = G.k == GK::Fix ? fixd : fbuf[G.slot];
+        dknown[wsa] = true;
+        ++cov[G.k == GK::Fix ? "dat_write_fix" : "dat_write_fill"];
+      }
+      if (drd) {
+        rowDue[c + 1] = wsa;
+        rdDue[c + 2] = wsa;
+      }
+    }
     {
       auto it = wantEr.find(c);
       chk("ent_ret", dut->ent_ret_cc04h, it != wantEr.end() && it->second);
@@ -1008,6 +1079,13 @@ struct Bench {
   }
 };
 
+Bench::DWord Bench::randWord(Gen &g) {
+  DWord w{};
+  for (unsigned i = 0; i < kDW; ++i) w[i] = uint32_t(g.r());
+  w[kDW - 1] &= (1u << (kDB % 32)) - 1;   // 1,096 bits: the top word's low 8
+  return w;
+}
+
 int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bool order, bool unheld,
         bool nomargin, bool flood, bool creditPlus, bool nostale, bool narrow) {
   Bench b(vcd);
@@ -1020,6 +1098,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
   b.nomargin = nomargin;
   b.nostale = nostale;
   b.narrow = narrow;
+  b.dataRate = scenario.empty() ? 0 : scenario == "idle" ? ~0u : scenario == "medium" ? 12 : 2;
   // A control proves the bench's own comparison catches its fault: the RTL's
   // assertions, which a diverged stimulus can trip first, are off for it.
   if (flat || nofree || order || unheld || nomargin) Verilated::assertOn(false);
@@ -1073,7 +1152,8 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                           "margin_reread", "fill_resnap", "victim_rsv_at_grant", "victim_rsv_at_w",
                           "port_write", "fill_yield", "fill_yield_unheld", "fill_wins_port", "port_wait",
                           "stale_queue", "stale_d2_loser", "relook", "relook_held",
-                          "relook_hit", "relook_miss", "dcu_tag_rmw_wait", "dcu_tag_rmw_spare"})
+                          "relook_hit", "relook_miss", "dcu_tag_rmw_wait", "dcu_tag_rmw_spare",
+                          "dat_read", "dat_write_fill"})
       if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
         std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
         ++b.fails;
@@ -1091,6 +1171,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : nostale ? " control nostale:"
                     : narrow ? " control narrow:"
                     : g_mcmark ? " control mc_mark:"
+                    : g_wdsel ? " control wdsel:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -1120,6 +1201,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "nostale")) nostale = true;
       else if (!std::strcmp(argv[i + 1], "narrow")) narrow = true;
       else if (!std::strcmp(argv[i + 1], "mc_mark")) g_mcmark = true;   // (against dcu_bctl_mcm: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "wdsel")) g_wdsel = true;      // (against dcu_bctl_wds: the model unchanged)
       else {
         std::fprintf(stderr, "bctl: unknown control %s\n", argv[i + 1]);
         return 2;

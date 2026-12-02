@@ -78,5 +78,13 @@ module ccv_spm (
 `ifdef CCV_TRACE
   assign spm_miu_rsp_s3_tid = '0;
 `endif
+  assign rau_spm_zero_credit = '0;
+  assign rau_spm_zero_stall = '0;
+  assign spm_rau_zero_done_valid = '0;
+  assign spm_rau_zero_done_payload = '0;
+  assign spm_rau_zero_done_wake = '0;
+`ifdef CCV_TRACE
+  assign spm_rau_zero_done_tid = '0;
+`endif
 endmodule
 /* verilator lint_on UNUSEDSIGNAL */

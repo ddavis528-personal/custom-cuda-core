@@ -63,7 +63,13 @@
   input  ccv_rau_pca_mig_t rau_pca_mig_payload,
   output logic rau_pca_mig_credit,
   output logic rau_pca_mig_stall,
-  input  logic rau_pca_mig_wake
+  input  logic rau_pca_mig_wake,
+  // pca -> cru
+  output logic pca_cru_err_valid,
+  output ccv_pca_cru_err_t pca_cru_err_payload,
+  input  logic pca_cru_err_credit,
+  input  logic pca_cru_err_stall,
+  output logic pca_cru_err_wake
 `ifdef CCV_CHECK
   , output logic clk_gated
 `endif
@@ -74,4 +80,5 @@
   , output logic [63:0] pca_fet_mig_tid
   , output logic [63:0] pca_rau_mig_done_tid
   , input  logic [63:0] rau_pca_mig_tid
+  , output logic [63:0] pca_cru_err_tid
 `endif
