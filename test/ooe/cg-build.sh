@@ -56,7 +56,7 @@ case "$unit" in
     # One bench for both formatters (test/ooe/pl_tb.cpp), with the channels' layout from the schema.
     ns=$(val CCV_SECTIONS) adir=$(cd "$dir" && pwd)
     python3 test/ooe/pl-fields.py "$adir/pl_fields.h"
-    vl ooe_pl_tb "--trace-max-width 8192 -GNS=$ns" "-DPL_NS=$ns -I$adir" \
+    vl ooe_pl_tb "--trace-max-width 16384 -GNS=$ns" "-DPL_NS=$ns -I$adir" \
       "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ooe/ooe_rsread.sv" "$PWD/rtl/ooe/ooe_rcupl.sv" "$PWD/rtl/ooe/ooe_mempl.sv" \
       "$PWD/test/ooe/ooe_pl_tb.sv" "$PWD/test/ooe/pl_tb.cpp" ;;
   ooe_freelist_gpr|ooe_freelist_gsec|ooe_freelist_pred|ooe_freelist_gsec_fs1|ooe_freelist_pred_fs1)
