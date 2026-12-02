@@ -4,8 +4,8 @@
 // random MQ entry and a random count of passes owed (1 to 6). A pass's data
 // goes on a back port (bv at c, its tag {record, L} and mlc_miss at c+1);
 // once a record's last pass has gone at c, miu_rec's dn rises at c+3 and
-// stays until a cycle after miu_late's free (fr at T: dn low from T+1),
-// as miu_rec's flops do; the record is allocated again later. miu_hitq's R1
+// stays until two cycles after miu_late's free (fr at T: dn low from T+2),
+// as miu_rec's flops do (its flop of fr opens the record's gate); the record is allocated again later. miu_hitq's R1
 // line (hv, hp, hs per lookup slot) and the slots' credit flags (cr) are
 // random every cycle; miu_mq's echo (hi, by entry) changes now and then.
 // Checks, every cycle, against a value model: per slot, the lowest done
@@ -13,8 +13,8 @@
 // cr is up; the valid and the free a cycle after the pick, the payload (the
 // entry, mlc_miss ORed over the record's passes, rob_tag, done_row, rs_idx
 // and the issue mask from the entry's echo) a cycle after that, only under
-// the valid. The pick waits for its lead: a done record not freed, as of
-// the cycle before. The floor: a completion's valid is at least 4 cycles
+// the valid. The pick waits for its lead: a done record not freed in the
+// last two cycles, as of the cycle before. The floor: a completion's valid is at least 4 cycles
 // after its record's last data (5 with no other record done), and past its
 // memop's contract cycle (allocation + 5; its first data goes 10 cycles
 // after the allocation at the earliest): MI-81 (1), the due stamp's place.
@@ -141,6 +141,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   std::map<uint64_t, Pay> pay;     // payload, by cycle
   std::map<uint64_t, std::vector<std::pair<unsigned, unsigned>>> bnext;   // tags and mlc at c+1
   bool dl = false;
+  unsigned lastfp = 0;   // the free the cycle before lastw's (miu_late's fp)
   Want lastw;        // the flops' values this cycle (the model's)   // the pick's lead: a done record not freed, last cycle
   unsigned cov_busy = 0, cov_nocr = 0, cov_wait = 0, cov_ml = 0, cov_two = 0;
 
@@ -260,11 +261,11 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       unsigned done = 0;
       for (unsigned r = 0; r < kNR; ++r)
         if ((dn >> r & 1u) && !rec[r].sent) done |= 1u << r;
-      const unsigned cvnow = lastw.cv, frnow = lastw.fr;
-      // The flops open on the lead or a standing valid; a record whose dn
-      // rose this cycle waits for the lead.
-      const bool en = dl || cvnow;
-      dl = (dn & ~frnow) != 0;
+      const unsigned cvnow = lastw.cv, frnow = lastw.fr, fpnow = lastfp;
+      // The flops open on the lead, a standing valid or last cycle's free; a
+      // record whose dn rose this cycle waits for the lead.
+      const bool en = dl || cvnow || fpnow;
+      dl = (dn & ~frnow & ~fpnow) != 0;
       if (!en) done = 0;
       for (unsigned s = 0; s < kNS; ++s) {
         const bool bz = ctl == "nobusy" ? false : busy >> s & 1u;
@@ -304,11 +305,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     // ---- check (outputs now hold cycle c+1's flops) -------------------------
     const uint64_t oc = c + 1;
     for (unsigned r = 0; r < kNR; ++r)
-      if (b.dut->fr_cm04h >> r & 1u) rec[r].dn_until = oc + 1;
+      if (b.dut->fr_cm04h >> r & 1u) rec[r].dn_until = oc + 2;
     {
       Want w;
       auto it = want.find(oc);
       if (it != want.end()) { w = it->second; want.erase(it); }
+      lastfp = lastw.fr;
       lastw = w;
       ++b.checked;
       if (b.dut->cv_cm04h != w.cv || b.dut->fr_cm04h != w.fr) {
