@@ -149,7 +149,9 @@ Credit rules (TI-49):
   read 253 < TIMEOUT_MEM; the probe/ack pair takes TIMEOUT_MEM. Asked MA:
   the lowering rule, L_f. TI: MA-67 list + CCV_LAT_MLC_WBACK, probe timeout
   class and require, drop the pending backpressure text. DI: coremark128 vs
-  park 0 for PF only. Notified MA, TI, DI.
+  park 0 for PF only. Notified MA, TI, DI. MA rev 419 took all
+  three (lowering rule in DCU tab rev 170; L_f = fill-answer horizon <= 8,
+  DI states it). Waiting on TI to apply.
 - **AR 498 (rev 498), re DI-116:** AR 497's bound is unmet (late max 133 vs
   ~20; park 16 fills; ccv_miu_dcu_req credit returns at bank access, so owed
   answers unbounded, 56 seen; slot-0 yield drains 1/cycle). MA picks (a)
