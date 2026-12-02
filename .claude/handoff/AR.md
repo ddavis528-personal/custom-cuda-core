@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 493, TI 698, OA 606, OI 511, IS 211,
+- **Bookmarks** (revs read through): AR 494, TI 698, OA 606, OI 511, IS 211,
   RA 191, RI 114, CP 166, MA 384, DA 141, Conventions 23, MI 127, DI 140,
-  WA 80 (tab node c7e32865-f040, made by AR 11-30)
+  WA 82, PI 10 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
   DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
 - **TI-697 (TI rev 693):** merge ce6eb9b3 (on origin/ccr-183cc441 and the
@@ -119,6 +119,11 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 494 (rev 494), re WA re:PI-6 (M2):** PCA reduced-parameter proofs
+  count (as AR 486 for RAU): WA's must-not-shrink list whole (so 4 places,
+  2 per parity, 4 warps), params requires hold at reduced values,
+  count-dependent logic gets full-parameter BMC to 56 or named sim bins,
+  M7 (137,128) proof an exit item. PI and WA notified.
 - **AR 493 (rev 493), re WA rev 80 "PI (re:PI-7, rev 10)":** replaces AR
   492's mask rule with a per-warp parked bit at FET (32 flops: set on a
   direction-0, cleared on a direction-1 or a kill naming the warp). A
