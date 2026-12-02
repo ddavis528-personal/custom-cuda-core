@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 498, TI 704, OA 614, OI 518, IS 211,
-  RA 201, RI 119, CP 167, MA 411, DA 141, Conventions 23, MI 158, DI 154,
+  RA 201, RI 119, CP 167, MA 412, DA 141, Conventions 23, MI 158, DI 154,
   WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -135,6 +135,7 @@ Credit rules (TI-49):
   TI; TI holds the require. Price vs park 0 (16,548 retired; parking costs
   3.1%), >0.2% S1 to Daniel. AR leans (a). MA and TI notified. MA rev 411
   (crossed): measures (a) first (owed <= 16), brings it as a row; (b) fallback.
+  MA rev 412 agreed AR 498 whole: DI measures (a) and (b).
 - **AR 497 (rev 497), re MA rev 408 (DI-113/114):** agreed the 1-bit
   DCU->MIU slot-guarantee level (MIU contracts no hit on slot 0 while up;
   TI adds it now, CCV_DCU_PARK_W 16 / CCV_DCU_PARK provisional). Conditions:
