@@ -125,7 +125,13 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    Settled: PI-7 (3) (revs 29-30; PI rev 10's dead-bit rule; WA 79 keeps the
    forced dir-1); TI-712 (kill limit 8,250, quiesce 4,121 from params; WA 86:
    grid_cause = kill kind, 2 for any machine check); TI-707 answered rev 32.
-   Bookmarks: OA 605, WA 86, TI 704, PI tab a7a89d54-1290 rev 10.
+   Sweep (12-02): asserts the forced dir-1 to a masked warp goes only with
+   kill_valid (RA 200, WI rev 34); CCV_RAU_MIU_STRAYS knob (MI-115). Merged
+   ccr-80102643 (roster taken from it), MIU/DCU spec, ccr-9eb50716,
+   ccr-5e4d6c70, ccr-3868632d, ccr-c22116ce. Seven left out (others' files
+   changed both sides): WI-29 (AR, TI, MI, OA, OI, RA); retry next sweep.
+   Bookmarks: Conv 23, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167,
+   RA 201, RI 119, MA 397, MI 156, DI 143, WA 86, DA 141, WI 35, PI 12.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
