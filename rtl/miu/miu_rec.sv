@@ -474,11 +474,18 @@ module miu_rec #(
         ed_cm01h |= {EW{tg_cm01h[k*NR + r]}} & ae_cm01h[k*EW +: EW];
       end
     end
+    // Allocated shares the gate: it rises with a write (a load that
+    // leaves) and falls with the free, which clears the rest (read only
+    // while allocated). A target is a free record, so never freed as it is
+    // written.
+    logic rw_en_cm01h;
+    assign rw_en_cm01h = wr_en_cm01h || fr_q_cm02h[r] || rst_r01h;
     always_ff @(posedge miu_core_clk) begin
-      if (wr_en_cm01h) begin
-        act_q_cm02h[r*NL +: NL] <= ad_cm01h;
-        eno_q_cm02h[r*EW +: EW] <= ed_cm01h;
-        for (int e = 0; e < NE; e++) eh_q_cm02h[r*NE + e] <= ed_cm01h == EW'(e);
+      if (rw_en_cm01h) begin
+        act_q_cm02h[r*NL +: NL] <= wr_en_cm01h ? ad_cm01h : '0;
+        eno_q_cm02h[r*EW +: EW] <= wr_en_cm01h ? ed_cm01h : '0;
+        for (int e = 0; e < NE; e++) eh_q_cm02h[r*NE + e] <= wr_en_cm01h && ed_cm01h == EW'(e);
+        al_q_cm02h[r] <= !rst_r01h && al_d_cm01h[r];
       end
     end
 
@@ -498,25 +505,21 @@ module miu_rec #(
               ({LW{!lc_cm02h && !mm_cm02h[l]}} & ld_q_cm02h[(r*NL + l)*LW +: LW]);
     end
 
-    // Back, allocated and complete, under the record's one gate: a
-    // response (back), the free (which clears back and allocated), a write
-    // (which may allocate). Nothing else moves them: act changes only with
-    // a write, which leaves the record incomplete (a leaving load has an
-    // active lane, av_act), and back only with a response or the free.
+    // Back and complete, under the record's one gate: a response, or the
+    // free (which clears both, ready for the next record). Nothing else
+    // moves complete: a write lands only on a free record (complete low)
+    // and leaves it incomplete (a leaving load has an active lane, av_act).
     // So complete falls a cycle after this module's flop of the free, two
     // after fr, and miu_late masks the records it freed in its last two
     // cycles.
     logic bk_en_cm02h;
-    assign bk_en_cm02h = (|bm_cm02h[r*NB +: NB]) || fr_q_cm02h[r] || wr_en_cm01h || rst_r01h;
+    assign bk_en_cm02h = (|bm_cm02h[r*NB +: NB]) || fr_q_cm02h[r] || rst_r01h;
     always_ff @(posedge miu_core_clk) begin
       if (bk_en_cm02h) begin
         bk_q_cm02h[r*NL +: NL] <= (fr_q_cm02h[r] || rst_r01h) ? '0
                                 : bk_q_cm02h[r*NL +: NL] | bk_m_cm02h[r*NL +: NL];
-        al_q_cm02h[r] <= !rst_r01h && al_d_cm01h[r];
-        // A load leaving now (an) is not complete.
         dn_q_cm02h[r] <= !rst_r01h && al_q_cm02h[r] && !fr_q_cm02h[r] &&
-                         (bk_q_cm02h[r*NL +: NL] | bk_m_cm02h[r*NL +: NL]) == act_q_cm02h[r*NL +: NL] &&
-                         !an_cm01h[r];
+                         (bk_q_cm02h[r*NL +: NL] | bk_m_cm02h[r*NL +: NL]) == act_q_cm02h[r*NL +: NL];
       end
     end
   end

@@ -276,6 +276,16 @@
    "by": "TI",
    "date": "2026-11-28",
    "credit": true
+  },
+  {
+   "module": "miu_rec",
+   "rule": "CG-1",
+   "target": "ar_q_cm02h",
+   "max_flops": 12,
+   "measured_flops": 12,
+   "why": "The record each slot's load took, out to the MQ entries (miu_snd's rc) a cycle after its target: a copy of tgb_q_cm01h, whose D is the A1 spend's pick from rq_cm00h (an input, CG-5), so no own flop leads it; a gate on |tgv_q read 69% DCGE in idle. miu_rec's refactor (al, dn, act, eno and eh under each record's gates, the marks encoded, no quarter counts at 8 records) leaves 71 flops outside the rules besides these 12, against 77. These go if miu_snd takes tgb_q itself at cm01 under its own flop of the spend, which needs the ar port's budgets (no measured parent: MA's), asked in MI-117; this waiver is removed with that change or MA's other ruling.",
+   "by": "MI",
+   "date": "2026-12-02"
   }
  ]
 }
