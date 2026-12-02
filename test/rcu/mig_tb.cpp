@@ -189,6 +189,10 @@ struct Bench {
   // A kill: K, its mask, whether quiet has risen since K + 2.
   bool kpend = false, kquiet = true;
   unsigned late_maps = 0, late_cmds = 0;
+  // RA 198: RAU's forced restore command (dir 1) for a warp a kill left in
+  // mig_kmask, sent after the ack; RCU drops it whenever it lands.
+  int spay = -1;
+  unsigned stale_d1 = 0;
   uint64_t last_ocr = ~0ull;
   bool khome = false;   // a killed demotion's receiver credits all home since the kill
   bool dut_ocr_recent() const { return last_ocr != ~0ull && t - last_ocr <= 1; }   // a killed warp's map or command sent at or past K - 1
@@ -284,8 +288,17 @@ struct Bench {
         ws.push_back(w);
     if (ws.empty() || migs.size() >= ready.size()) return -1;
     Mig m;
-    m.warp = ws[pick(unsigned(ws.size()))];
     m.restore = dir < 0 ? coin(0.5) : dir == 1;
+    // A warp a kill left in mig_kmask relaunches with a demotion, never a
+    // restore: it has no place at PCA (RA 201).
+    if (m.restore) {
+      std::vector<unsigned> rw;
+      for (unsigned w : ws)
+        if (!sticky[w]) rw.push_back(w);
+      if (rw.empty()) return -1;
+      ws.swap(rw);
+    }
+    m.warp = ws[pick(unsigned(ws.size()))];
     for (unsigned a = 0; a < kNG; ++a)   // a demotion map may name the zero register
       m.g[a] = !m.restore && coin(0.1) ? kZR : free_row();
     for (unsigned q = 0; q < kNP; ++q) m.p[q] = !m.restore && coin(0.1) ? kZP : free_pred();
@@ -525,14 +538,34 @@ struct Bench {
     if (cpay >= 0) {
       dut->cw_cr01h = migs[cpay].warp;
       dut->cd_cr01h = migs[cpay].restore;
+    } else if (spay >= 0) {
+      dut->cw_cr01h = unsigned(spay);
+      dut->cd_cr01h = 1;
     } else if (cfg.junk) {
       dut->cw_cr01h = pick(32);
       dut->cd_cr01h = coin(0.5);
     }
     cpay = -1;
+    spay = -1;
     clast = cnow;
     cnow = false;
     dut->cv_cr00h = 0;
+    // RA 198: now and then, well after a kill's ack, RAU's forced restore
+    // command for a warp the kill left in mig_kmask with nothing live.
+    if (!rst_now && !kpend && ccred && last_kill && t > last_kill + 40 && coin(0.02)) {
+      std::vector<unsigned> sw;
+      for (unsigned w = 0; w < kNW; ++w)
+        if (sticky[w] && !warp_live[w]) sw.push_back(w);
+      if (!sw.empty()) {
+        dut->cv_cr00h = 1;
+        spay = int(sw[pick(unsigned(sw.size()))]);
+        cnow = true;
+        --ccred;
+        ++cout;
+        ++stale_d1;
+        return;
+      }
+    }
     late_first(cmdq);
     while (!cmdq.empty() && stopped_pair(migs[cmdq.front()])) cmdq.pop_front();
     if (rst_now || cmdq.empty() || !ccred || !(late_now(cmdq) || coin(cfg.psend))) return;
@@ -1033,17 +1066,18 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl, const char *cname
   for (unsigned i = 0; i < n; ++i) b.step();
   b.drain(2000);
   if (scenario.empty() && (!b.dm_done || !b.rs_done || !b.kills || !b.dm_killed || !b.rs_killed ||
-                           !b.held || !b.stalls || !b.late_maps || !b.late_cmds)) {
+                           !b.held || !b.stalls || !b.late_maps || !b.late_cmds || !b.stale_d1)) {
     std::fprintf(stderr, "mig: coverage: demotions %u restores %u kills %u (in a demotion %u, a restore %u) R2 held %u stalls %u"
-                 " late maps %u commands %u\n",
-                 b.dm_done, b.rs_done, b.kills, b.dm_killed, b.rs_killed, b.held, b.stalls, b.late_maps, b.late_cmds);
+                 " late maps %u commands %u stale dir-1 %u\n",
+                 b.dm_done, b.rs_done, b.kills, b.dm_killed, b.rs_killed, b.held, b.stalls, b.late_maps, b.late_cmds,
+                 b.stale_d1);
     ++b.fails;
   }
   fails += b.fails;
   checked += b.checked;
   if (scenario.empty())
-    std::printf("mig kill coverage: %u kills, %u late maps, %u late commands (RA 185 (2))\n", b.kills, b.late_maps,
-                b.late_cmds);
+    std::printf("mig kill coverage: %u kills, %u late maps, %u late commands (RA 185 (2)), %u stale dir-1 (RA 198)\n",
+                b.kills, b.late_maps, b.late_cmds, b.stale_d1);
   std::printf("mig%s%s %s: %llu cycles, %u demotions, %u restores, %u kills, %llu values checked, %u mismatches: %s\n",
               ctl != Ctl::none ? ", control " : "", ctl != Ctl::none ? cname : "",
               scenario.empty() ? "M5+random" : scenario.c_str(), (unsigned long long)b.t, b.dm_done,
