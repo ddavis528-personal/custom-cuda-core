@@ -221,31 +221,18 @@ behavioural C++ blocks, one per block type, that move real values over the
 real channels. It then compares the final state with the oracle's.
 
 ```
-<<<<<<< /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/o
-KERNEL name=vadd finished=1 cycles=197 from_fetch=152 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=34/67 violations=0
-XFER events=668 launched=668 match=yes channels_seen=34
-=======
 KERNEL name=vadd finished=1 cycles=1351 from_fetch=279 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/67 violations=0
 XFER events=685 launched=685 match=yes channels_seen=40
->>>>>>> /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/t
 ```
 
 Retired in order, every register, predicate and memory word equal to
 `ccv-sim`'s, and every one of the 685 messages
 launched was seen by the checker bank, which reported nothing. The run
-<<<<<<< /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/o
-touches 34/67 channel types. The rest are waiting for
-kernels that need them:
-
-```
-UNUSED ccv_ooe_fet_redirect ccv_miu_spm_req ccv_spm_miu_rsp ccv_mlc_dcu_probe ccv_dcu_mlc_probe_ack ccv_rau_ooe_demote ccv_ooe_rau_drained ccv_rau_rcu_mig ccv_ooe_rcu_map ccv_rcu_pca_mig ccv_pca_rcu_mig ccv_fet_pca_mig ccv_pca_fet_mig ccv_rau_fet_mig ccv_pca_rau_mig_done ccv_rau_pca_mig ccv_miu_rau_ready ccv_syu_ooe_rel ccv_syu_fet_rel ccv_syu_rau_ready ccv_ooe_cru_fault ccv_dcu_cru_err ccv_pca_cru_err ccv_cru_rau_cfg ccv_cru_rau_grid ccv_rau_cru_grid_evt ccv_rau_spm_zero ccv_spm_rau_zero_done ccv_miu_rau_drain ccv_cru_fet_inval ccv_fet_cru_inval_done ccv_cru_miu_inval ccv_miu_cru_inval_done
-=======
 touches 40/67 channel types. The rest are waiting for
 kernels that need them:
 
 ```
 UNUSED ccv_ooe_fet_redirect ccv_miu_spm_req ccv_spm_miu_rsp ccv_mlc_dcu_probe ccv_dcu_mlc_probe_ack ccv_rau_ooe_demote ccv_ooe_rau_drained ccv_rau_rcu_mig ccv_ooe_rcu_map ccv_rcu_pca_mig ccv_pca_rcu_mig ccv_fet_pca_mig ccv_pca_fet_mig ccv_rau_fet_mig ccv_pca_rau_mig_done ccv_rau_pca_mig ccv_miu_rau_ready ccv_syu_ooe_rel ccv_syu_fet_rel ccv_syu_rau_ready ccv_ooe_cru_fault ccv_dcu_cru_err ccv_pca_cru_err ccv_cru_fet_inval ccv_fet_cru_inval_done ccv_cru_miu_inval ccv_miu_cru_inval_done
->>>>>>> /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/t
 ```
 
 ## 7. One instruction through the machine
@@ -400,13 +387,8 @@ skeleton's:
 
 ```
 SVHOST shims=46/46 skewed=none
-<<<<<<< /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/o
-KERNEL name=vadd finished=1 cycles=197 from_fetch=152 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=34/67 violations=0
-TRACES records=775/775 equal=yes byte_identical=no differing_cycles=0
-=======
 KERNEL name=vadd finished=1 cycles=1351 from_fetch=279 retired=17 issue_groups=17 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 class_violations=0 overflows=0 credit_leaks=0 cor_late=0 channels_used=40/67 violations=0
 TRACES records=793/793 equal=yes byte_identical=no differing_cycles=0
->>>>>>> /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/t
 ```
 
 The same KERNEL line, and the same event trace, record for record. Swapping a
@@ -541,8 +523,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<<<<<<< /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/o
-<!-- walkthrough inputs: b65f030a1d678927 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
-=======
 <!-- walkthrough inputs: eb24e68947c95a3b (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
->>>>>>> /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/t
