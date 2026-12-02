@@ -1,0 +1,387 @@
+//===-- rau_block.cpp - the RAU model at the swap boundary ----------------===//
+//
+// Unpacks RAU's channels and the kill fabric into rau::Core's structs and
+// packs its outputs back. The core holds every structure, timing and
+// decision. This file reads only RAU's own receivers and fabric ends and
+// writes only its own senders (stub.h); the oracle is read for checks and
+// the kernel's check bookkeeping, never for a decision.
+//
+// What lives here rather than in the core:
+//   - the knobs, from the environment, as the stub reads them;
+//   - the kernel's check bookkeeping the stub keeps (Kernel::parked,
+//     killed, kill_unacked, mce_done, snapshotFinal, cta_slot_of), driven
+//     by the core's notes, in the same events the stub drives it;
+//   - CCV_RAU_NOTES=1: the core's notes on stderr;
+//   - EV_RAU_ADMIT, one per CTA (schema: grid tag, ctaid, CTA slot);
+//   - the identity check: the skeleton binds a warp's oracle by its warp id
+//     for the whole run, and RAU's warp id is the context its pick chose
+//     (WA's C13, I15). A context admitted for a (ctaid, warp_in_cta) whose
+//     oracle sits at another index fails here, named, until the host binds
+//     oracles per warp lifetime (WI-26, TI).
+// CCV_RAU_IMPL=model selects this file (makeRau, kernel.cpp).
+//===----------------------------------------------------------------------===//
+#include <string>
+#include "stub.h"
+#include "rau_core.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <memory>
+#include <set>
+
+namespace ccv {
+namespace skel {
+namespace {
+
+namespace R = ccv::rau;
+
+std::string envs(const char *n, const char *d) {
+  const char *v = std::getenv(n);
+  return v && *v ? std::string(v) : std::string(d);
+}
+unsigned envu(const char *n, unsigned d) {
+  const char *v = std::getenv(n);
+  return v && *v ? unsigned(std::strtoul(v, nullptr, 0)) : d;
+}
+
+/// The gather's order of the kill acks, as the core reads them.
+const Blk kAckOrder[R::kKillers] = {Blk::FET, Blk::DEC, Blk::OOE, Blk::RCU,
+                                    Blk::MIU, Blk::SPM, Blk::SYU, Blk::PCA};
+
+class RauModel : public Stub {
+public:
+  RauModel(int inst, Kernel &k) : Stub(inst, k), core_(knobs(k), hooks()) {
+    k.restores = core_knobs_.restore;
+  }
+  const char *kind() const override { return "rau"; }
+
+private:
+  R::Knobs core_knobs_;
+  R::Core core_;
+  bool armed_ = false;
+  uint64_t drain_level_ = ~uint64_t(0);   ///< the last drain level taken; all ones until MIU sends one
+  uint64_t kill_lane_at_ = ~uint64_t(0);  ///< the cycle kill_valid lands (bin kill_lane)
+  std::map<unsigned, uint64_t> launch_pc_;   ///< warp -> the start PC RAU sent it
+  std::set<unsigned> restored_;              ///< restored at least once
+  std::set<std::pair<unsigned, unsigned>> admitted_;   ///< (tag, ctaid) emitted
+  std::set<unsigned> admitted_orcs_;         ///< oracle indices admitted
+  bool dead_marked_ = false;
+
+  R::Knobs knobs(Kernel &k) {
+    R::Knobs n;
+    n.demote = envs("CCV_RAU_DEMOTE", "occmo3");
+    n.evict_rule = envs("CCV_RAU_RULE", "occmo3") == "evict" && n.demote != "occmo3";
+    n.swap_mode = envs("CCV_RAU_MODE", "evict") == "swap";
+    n.restore = envs("CCV_RAU_RESTORE", "1") != "0";
+    n.provisional = envs("CCV_RAU_READY", "1") == "0";
+    n.P = envu("CCV_RAU_P", n.P);
+    n.mig_max = envu("CCV_RAU_MIG_MAX", 0) ? envu("CCV_RAU_MIG_MAX", 0) : n.mig_max;
+    n.concurrent = envs("CCV_RAU_CONCURRENT", "1") != "0";
+    n.slot_order = envs("CCV_RAU_SLOT_ORDER", "launch");
+    n.places = envu("CCV_RAU_PLACES", n.places);
+    n.kill_limit = envu("CCV_RAU_KILL_LIMIT_OVR", n.kill_limit);
+    n.demotion_threshold = envu("CCV_RAU_DEMOTION_THRESHOLD", n.demotion_threshold);
+    n.fallback = envs("CCV_RAU_FALLBACK", "on") != "off";
+    n.self_zero = envs("CCV_RAU_SELF_ZERO", "0") != "0";
+    n.brk = k.brk;
+    core_knobs_ = n;
+    return n;
+  }
+
+  R::Hooks hooks() {
+    R::Hooks h;
+    h.fail = [this](const std::string &m) { k_.fail("rau: %s", m.c_str()); };
+    h.hit = [this](const char *b) { k_.hit(b); };
+    h.note = [this](const char *what, unsigned v) { note(what, v); };
+    h.drained = [this](const R::Drained &d) { drainedCheck(d); };
+    return h;
+  }
+
+  /// The oracle index of (ctaid, warp_in_cta): checks and bookkeeping only.
+  int orcOf(unsigned ctaid, unsigned wic) const {
+    for (unsigned v = 0; v != k_.orcs.size(); ++v)
+      if (k_.orcs[v].ctaid == ctaid && k_.orcs[v].warp_in_cta == wic) return int(v);
+    return -1;
+  }
+
+  /// CCV_RAU_NOTES=1: the core's notes on stderr, a line each (debugging).
+  const bool notes_ = envs("CCV_RAU_NOTES", "0") != "0";
+  void note(const char *what, unsigned w) {
+    const std::string n = what;
+    if (notes_) std::fprintf(stderr, "RAU %llu %s %u\n", (unsigned long long)now_, what, w);
+    if (n == "exit") {
+      k_.snapshotFinal(w);
+    } else if (n == "fault") {
+      k_.snapshotFinal(w);   // its state at the fault, before OOE releases it
+    } else if (n == "demote") {
+      const uint64_t kept = k_.parked.count(w) ? k_.parked[w].resume_pc : 0;
+      k_.parked[w] = Kernel::Parked();
+      k_.parked[w].resume_pc = kept;
+    } else if (n == "refused") {
+      k_.parked.erase(w);
+    } else if (n == "parked") {
+      k_.parked[w].done = true;
+      k_.checkParked(w);
+    } else if (n == "restored") {
+      restored_.insert(w);
+      k_.parked[w].restored = true;
+    } else if (n == "killed") {
+      k_.killed.insert(w);
+    }
+  }
+
+  /// The drained's resume PC, check-only (WA-22 (9)): as the stub keeps it.
+  void drainedCheck(const R::Drained &d) {
+    if (d.refused || !k_.parked.count(d.warp)) return;
+    if (d.pc_kept && k_.brk != "rau-pc-from-drained") {
+      if (restored_.count(d.warp)) {
+        k_.hit("pc_kept_restore");
+      } else {
+        auto p = launch_pc_.find(d.warp);
+        if (p != launch_pc_.end()) k_.parked[d.warp].resume_pc = p->second;
+        k_.hit("pc_kept_launch");
+      }
+    } else {
+      k_.parked[d.warp].resume_pc = d.resume_pc;
+    }
+  }
+
+  void work() override {
+    const Ch &c = ch();
+    const uint64_t none = makeUid(IdClass::kNone, 0);
+    if (!armed_) {
+      armed_ = true;
+      // Credit on receipt on every receiving end (WA rev 62, the schema's
+      // credit_on_receipt contracts): each input is taken the cycle it lands.
+      for (unsigned x : {c.ooe_status, c.ooe_drained, c.pca_done, c.miu_ready, c.syu_rau, c.cru_rau_cfg,
+                         c.cru_rau_grid, c.spm_zero_done, c.miu_rau_drain})
+        creditAtLanding(x);
+    }
+    if (now_ == kill_lane_at_) {
+      if (k_.lane_inflight_at[unsigned((now_ - 1) & 1)]) k_.hit("kill_lane");
+      kill_lane_at_ = ~uint64_t(0);
+    }
+
+    R::In in;
+    if (has(c.cru_rau_cfg, 0)) {
+      const Bits m = take(c.cru_rau_cfg, 0).payload;
+      R::Cfg f;
+      f.demotion_threshold = unsigned(get(m, c.cru_rau_cfg, "demotion_threshold"));
+      f.progress_threshold = unsigned(get(m, c.cru_rau_cfg, "progress_threshold"));
+      f.launch_enable = get(m, c.cru_rau_cfg, "launch_enable") != 0;
+      f.kill_req = get(m, c.cru_rau_cfg, "kill_req") != 0;
+      f.kill_grid = unsigned(get(m, c.cru_rau_cfg, "kill_grid"));
+      f.asid = unsigned(get(m, c.cru_rau_cfg, "asid"));
+      in.cfg = f;
+    }
+    if (has(c.cru_rau_grid, 0)) {
+      const Bits m = take(c.cru_rau_grid, 0).payload;
+      R::Beat b;
+      b.idx = unsigned(get(m, c.cru_rau_grid, "grid_beat_idx"));
+      b.last = get(m, c.cru_rau_grid, "grid_beat_last") != 0;
+      b.data = get(m, c.cru_rau_grid, "grid_beat_data");
+      in.beat = b;
+    }
+    if (has(c.ooe_drained, 0)) {
+      const Bits m = take(c.ooe_drained, 0).payload;
+      R::Drained d;
+      d.warp = unsigned(get(m, c.ooe_drained, "warp_id"));
+      d.refused = get(m, c.ooe_drained, "refused") != 0;
+      d.arch_state_ready = get(m, c.ooe_drained, "arch_state_ready") != 0;
+      d.pc_kept = get(m, c.ooe_drained, "pc_kept") != 0;
+      d.resume_pc = get(m, c.ooe_drained, "resume_pc");
+      in.drained = d;
+    }
+    if (has(c.ooe_status, 0)) {
+      const Bits m = take(c.ooe_status, 0).payload;
+      R::Status s;
+      s.warp = unsigned(get(m, c.ooe_status, "warp_id"));
+      s.retired = unsigned(get(m, c.ooe_status, "retired_since_restore"));
+      s.memops_out = unsigned(get(m, c.ooe_status, "memops_out"));
+      s.fault_taken = get(m, c.ooe_status, "fault_taken") != 0;
+      s.stalled = get(m, c.ooe_status, "stalled") != 0;
+      s.mlc_miss_seen = get(m, c.ooe_status, "mlc_miss_seen") != 0;
+      s.exited = get(m, c.ooe_status, "exited") != 0;
+      in.status = s;
+    }
+    if (has(c.pca_done, 0)) {
+      const Bits m = take(c.pca_done, 0).payload;
+      R::MigDone d;
+      d.warp = unsigned(get(m, c.pca_done, "warp_id"));
+      d.direction = unsigned(get(m, c.pca_done, "direction"));
+      d.ue = get(m, c.pca_done, "ue") != 0;
+      in.mig_done = d;
+    }
+    if (has(c.syu_rau, 0)) in.syu_ready = unsigned(get(take(c.syu_rau, 0).payload, c.syu_rau, "warp_id"));
+    if (has(c.miu_ready, 0)) in.miu_ready = unsigned(get(take(c.miu_ready, 0).payload, c.miu_ready, "warp_id"));
+    if (has(c.spm_zero_done, 0))
+      in.zero_done = unsigned(get(take(c.spm_zero_done, 0).payload, c.spm_zero_done, "spm_base"));
+    if (has(c.miu_rau_drain, 0))
+      drain_level_ = get(take(c.miu_rau_drain, 0).payload, c.miu_rau_drain, "drained_slots");
+    in.drain_level = unsigned(drain_level_);
+    const FabDesc &acks = Stub::fab("kill_ack");
+    for (unsigned i = 0; i != acks.nblks; ++i)
+      for (unsigned j = 0; j != R::kKillers; ++j)
+        if (acks.blks[i] == kAckOrder[j]) {
+          in.ack[j] = fabIn("kill_ack", i) != 0;
+          in.ack_epoch[j] = unsigned(fabIn("kill_ack_epoch", i));
+        }
+    const unsigned outs[R::kNumChans] = {c.rau_ooe, c.rau_demote, c.rau_fet, c.rau_miu, c.rau_syu,
+                                         c.rau_rcu_mig, c.rau_fet_mig, c.rau_pca_mig, c.rau_cru_evt,
+                                         c.rau_spm_zero};
+    for (unsigned j = 0; j != R::kNumChans; ++j) in.credits[j] = can(outs[j], 0) ? 1 : 0;
+
+    const R::Out o = core_.cycle(in);
+
+    // ---- the sends ----
+    if (o.alloc) {
+      Bits m = msgOf(c.rau_ooe);
+      put(m, c.rau_ooe, "warp_id", o.alloc->warp);
+      put(m, c.rau_ooe, "tier1_id", o.alloc->tier1);
+      put(m, c.rau_ooe, "alloc_op", o.alloc->op);
+      put(m, c.rau_ooe, "ctaid", o.alloc->ctaid);
+      put(m, c.rau_ooe, "warp_in_cta", o.alloc->warp_in_cta);
+      put(m, c.rau_ooe, "barrier_count", o.alloc->barrier_count);
+      put(m, c.rau_ooe, "cta_slot", o.alloc->cta_slot);
+      send(c.rau_ooe, 0, m, none);
+      if (notes_)
+        std::fprintf(stderr, "RAU %llu alloc op %u warp %u tier1 %u\n", (unsigned long long)now_, o.alloc->op,
+                     o.alloc->warp, o.alloc->tier1);
+    }
+    if (o.demote) {
+      Bits m = msgOf(c.rau_demote);
+      put(m, c.rau_demote, "warp_id", *o.demote);
+      put(m, c.rau_demote, "squash_to_retirement", 1);
+      send(c.rau_demote, 0, m, none);
+    }
+    if (o.fet_launch) {
+      const R::FetLaunch &f = *o.fet_launch;
+      Bits m = msgOf(c.rau_fet);
+      put(m, c.rau_fet, "warp_id", f.warp);
+      put(m, c.rau_fet, "tier1_id", f.tier1);
+      put(m, c.rau_fet, "start_pc", f.start_pc);
+      put(m, c.rau_fet, "asid", f.asid);
+      put(m, c.rau_fet, "cta_slot", f.cta_slot);
+      put(m, c.rau_fet, "live_mask", f.live_mask);
+      // code_bounds: the descriptor's beats 3 and 4, its low and high 48 bits.
+      const FieldDesc &cb = field(c.rau_fet, "code_bounds");
+      m.set(cb.lsb, 48, f.code_lo);
+      m.set(cb.lsb + 48, cb.width - 48, f.code_hi);
+      send(c.rau_fet, 0, m, none);
+      launch_pc_[f.warp] = f.start_pc;
+    }
+    if (o.miu_cta) {
+      const R::MiuCta &a = *o.miu_cta;
+      Bits m = msgOf(c.rau_miu);
+      put(m, c.rau_miu, "cta_slot", a.cta_slot);
+      put(m, c.rau_miu, "spm_base", a.spm_base);
+      put(m, c.rau_miu, "spm_limit", a.spm_limit);
+      put(m, c.rau_miu, "launch_block_addr", a.launch_block);
+      put(m, c.rau_miu, "const_base", a.const_base);
+      put(m, c.rau_miu, "const_limit", a.const_limit);
+      put(m, c.rau_miu, "local_base", a.local_base);
+      send(c.rau_miu, 0, m, none);
+    }
+    if (o.syu) {
+      const R::SyuAlloc &s = *o.syu;
+      Bits m = msgOf(c.rau_syu);
+      put(m, c.rau_syu, "cta_slot", s.cta_slot);
+      put(m, c.rau_syu, "barrier_base", s.barrier_base);
+      put(m, c.rau_syu, "barrier_count", s.barrier_count);
+      put(m, c.rau_syu, "syu_alloc_op", s.op);
+      put(m, c.rau_syu, "warp_mask", s.warp_mask);
+      put(m, c.rau_syu, "warp_id", s.warp);
+      put(m, c.rau_syu, "last_lanes", s.last_lanes);
+      send(c.rau_syu, 0, m, none);
+    }
+    if (o.mig) {
+      const R::Mig &g = *o.mig;
+      Bits r = msgOf(c.rau_rcu_mig);
+      put(r, c.rau_rcu_mig, "warp_id", g.warp);
+      put(r, c.rau_rcu_mig, "direction", g.direction);
+      send(c.rau_rcu_mig, 0, r, none);
+      Bits f = msgOf(c.rau_fet_mig);
+      put(f, c.rau_fet_mig, "warp_id", g.warp);
+      put(f, c.rau_fet_mig, "tier1_id", g.tier1);
+      put(f, c.rau_fet_mig, "direction", g.direction);
+      send(c.rau_fet_mig, 0, f, none);
+      Bits q = msgOf(c.rau_pca_mig);
+      put(q, c.rau_pca_mig, "warp_id", g.warp);
+      put(q, c.rau_pca_mig, "direction", g.direction);
+      put(q, c.rau_pca_mig, "pca_place", g.place);
+      send(c.rau_pca_mig, 0, q, none);
+    }
+    if (o.grid_evt) {
+      Bits m = msgOf(c.rau_cru_evt);
+      put(m, c.rau_cru_evt, "grid_evt", o.grid_evt->evt);
+      put(m, c.rau_cru_evt, "grid_tag", o.grid_evt->tag);
+      put(m, c.rau_cru_evt, "grid_cause", o.grid_evt->cause);
+      send(c.rau_cru_evt, 0, m, none);
+      if (o.grid_evt->evt == R::kEvtKilled) markUnlaunchedKilled();
+    }
+    if (o.spm_zero) {
+      Bits m = msgOf(c.rau_spm_zero);
+      put(m, c.rau_spm_zero, "spm_base", o.spm_zero->base);
+      put(m, c.rau_spm_zero, "spm_limit", o.spm_zero->limit);
+      send(c.rau_spm_zero, 0, m, none);
+    }
+
+    // ---- the kill fabric: a valid pulse, the mask and epoch held ----
+    if (o.kill.valid) {
+      fabOut("kill_valid", 1);
+      kill_lane_at_ = now_ + 1;
+    }
+    fabOut("kill_warp_mask", o.kill.mask);
+    fabOut("kill_epoch", o.kill.epoch);
+    // The kernel's view of the acks still out (the stub's kill_unacked).
+    uint32_t unacked = 0;
+    if (core_.killActive()) {
+      for (unsigned i = 0; i != acks.nblks; ++i) {
+        if (core_.killKind() == R::kCauseMachine && acks.blks[i] == Blk::MIU) continue;
+        if (!(fabIn("kill_ack", i) && fabIn("kill_ack_epoch", i) == o.kill.epoch)) unacked |= 1u << i;
+      }
+    }
+    k_.kill_unacked = unacked;
+    if (core_.isDead() && !core_.killActive() && !dead_marked_) {
+      dead_marked_ = true;
+      k_.mce_done = true;
+      markUnlaunchedKilled();
+    }
+
+    // ---- admissions: the identity check and EV_RAU_ADMIT, one per CTA ----
+    for (const R::Out::Admit &a : o.admits) {
+      const int v = orcOf(a.ctaid, a.warp_in_cta);
+      if (v < 0) {
+        k_.fail("rau: admits ctaid %u warp_in_cta %u, which the run has no oracle for", a.ctaid,
+                a.warp_in_cta);
+      } else if (unsigned(v) != a.ctx) {
+        k_.fail("rau: context %u admitted for ctaid %u warp_in_cta %u, whose oracle is warp %d: the "
+                "host binds a warp's oracle by its warp id for the run (WI-26, TI)",
+                a.ctx, a.ctaid, a.warp_in_cta, v);
+      } else {
+        admitted_orcs_.insert(unsigned(v));
+      }
+      k_.cta_slot_of[a.ctx] = a.cta_slot;
+      if (admitted_.insert({a.tag, a.ctaid}).second)
+        emit(now_, 0, EV_RAU_ADMIT, UNIT_RAU, a.tag, a.ctaid, a.cta_slot);
+    }
+  }
+
+  /// A grid ended killed, or the core died: every warp of the run never
+  /// admitted is killed for the kernel's end-of-run count (the stub's
+  /// k_.killed of its waiting warps). Bookkeeping only.
+  void markUnlaunchedKilled() {
+    for (unsigned v = 0; v != k_.orcs.size(); ++v)
+      if (!admitted_orcs_.count(v)) k_.killed.insert(v);
+  }
+
+  bool busy() const override { return core_.busy(); }
+};
+
+}  // namespace
+
+std::unique_ptr<Block> makeRauModel(int inst, Kernel &k) { return std::make_unique<RauModel>(inst, k); }
+
+}  // namespace skel
+}  // namespace ccv
