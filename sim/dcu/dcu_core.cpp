@@ -2026,6 +2026,20 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     } else {
       ++st_.rsp_credit_wait;
       h_.hit("dcu_rsp_wait");
+      // Why (MA-66): every slot it may take already launched this cycle,
+      // or a free one's channel cannot take it (rsp_can), or its credits
+      // are spent or reserved for promised refills.
+      {
+        bool any_free = false, any_can = false;
+        for (unsigned k = 0; k != kSlots; ++k) {
+          if ((it->bank < 0 && it->fid < 0) && k != it->slot) continue;
+          if (used[k]) continue;
+          any_free = true;
+          any_can |= p.rsp_can[k];
+        }
+        h_.hit(!any_free ? "dcu_rsp_wait_slots" : !any_can ? "dcu_rsp_wait_can" : "dcu_rsp_wait_credit");
+        h_.peak("dcu_rsp_wait_max", t - it->born);
+      }
       if (it->fid >= 0) h_.hit("dcu_fill_rsp_wait");
       if (it->bank >= 0) {
         h_.hit("dcu_late_holds_bank");
