@@ -451,8 +451,6 @@ endmodule
     exe = os.path.join(bdir, "obj", "rcu_ls_tb")
     rtl = sorted(os.path.join(ROOT, "rtl/rcu", f) for f in os.listdir(os.path.join(ROOT, "rtl/rcu"))
                  if f.endswith(".sv") and f != "rcu_dec_pkg.sv")
-    # TI's credit modules that rcu_mig and rcu_kill instantiate (RI-74).
-    rtl += [os.path.join(ROOT, "rtl/common", "ccv_common_cr_%s.sv" % m) for m in ("nxt", "go", "cnt", "src", "dst")]
     # The binary is reused only for the same testbench and the same RTL.
     h = hashlib.sha256()
     for f in rtl + [os.path.join(ROOT, f) for f in ("rtl/rcu/rcu_dec_pkg.sv", "rtl/clk/ccv_common_clk.sv",

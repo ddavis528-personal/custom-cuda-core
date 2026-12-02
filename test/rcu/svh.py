@@ -236,9 +236,6 @@ def prep(a):
     files = [os.path.join(RTL, "rcu_dec_pkg.sv")]
     files += sorted(os.path.join(RTL, f) for f in os.listdir(RTL)
                     if f.endswith(".sv") and f not in ("rcu_dec_pkg.sv", "ccv_rcu.sv"))
-    # TI's credit modules that rcu_mig and rcu_kill instantiate (RI-74).
-    files += [os.path.join(ROOT, "rtl/common", "ccv_common_cr_%s.sv" % m)
-              for m in ("nxt", "go", "cnt", "src", "dst")]
     files += [os.path.join(out, "ccv_rcu_rtl.sv"), os.path.join(HERE, "ccv_rcu_svh.sv")]
     if a.shim:
         shim = open(os.path.join(ROOT, "rtl/top/dpi/ccv_rcu.sv")).read()

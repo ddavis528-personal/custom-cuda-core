@@ -9,15 +9,25 @@ raise the disagreement as a row.
 Its twin for the RAU is [`rau-impl.md`](rau-impl.md). Read section 5 there
 too, since RAU commands every migration PCA carries.
 
-**Status (2026-12-01).** The PCA tab of the per-block specs is at model
-depth, rev 78, with WA's grilling round 2 and its answers (WA-20 to
-WA-28) folded in. Text the tab marks "proposed, WA-n (k)" holds until the
+**Status (2026-12-02).** The PCA tab of the per-block specs is at model
+depth, rev 89. Rev 88 folds your PI-2, PI-6, PI-7 and PI-9 as WA answered
+them (WA tab revs 72-83): the SRAM's two-cycle read (row valid at s+3), the
+reset line, the seven events, the Phase 2 formal exits with AR 494, the
+kill ack's 28 from `kill_valid`'s landing and the dead-warp rule; rev 89
+confirms a read-ahead and skid of 2 (re:PI-11, WA tab rev 84). Before that,
+rev 83 carried WA's grilling round 2 and its answers (WA-20 to
+WA-28) folded in, RI-85 (rev 79), IS-28's O-n (rev 80), AR 487's credit
+rule on `ccv_rcu_pca_mig` (rev 81), and WA's answer to WI-24 (2) (rev 83:
+the refusals are PCA's contract with RAU, PI writes them as RTL assertions
+too, and a restore-done bound follows PI's measured table). WI's rounds 1
+and 2 (WA tab revs 59-69) are RAU's, but read re:WI-24 and re:TI-700 there:
+they fix what RAU assumes of PCA. Text the tab marks "proposed, WA-n (k)" holds until the
 owner it names answers. RI answered WA-23 (13) to (20) in RI-85: the
 restore credit loop is 8 cycles, not RA 185's 7, and RA 187 confirmed it, so
-`CCV_PCA_KILL_ACK_BOUND` is 28 (WA-30, open only with TI to apply it).
-DA's IS-28 ruling still stands between IS's round-2 text and the ISA.
-"(WA-27 (n), on ti-rau1)" marks a change TI-692 has applied on ti-rau1
-(b19167ca) that main gets when ti-rau1 lands. The tab covers:
+`CCV_PCA_KILL_ACK_BOUND` is 28 (WA-30, in ce6eb9b3).
+IS-28 is settled: ISA v1.9 §5.10 holds it as O-88 to O-94 (compiler 8d23f02).
+"(WA-27 (n), on ti-rau1)" marks a change TI-692 applied on ti-rau1, which
+landed as ce6eb9b3 (TI-697), your base. The tab covers:
 
 - places and banking;
 - the row and divergence arrays, with SECDED;
@@ -175,8 +185,7 @@ events happen. The model must get these right:
   and command to RAU's done, at R idle and at idle-R worst (K = 4). PI
   measures it with its own model at phase 1. `CCV_PCA_KILL_ACK_BOUND`
   derives from the kill drain: 4 × `CCV_CREDIT_DEPTH` + 12, one 8-cycle
-  loop plus 4, so 28 (RA 187, WA-30; TI changes ti-rau1's 27, and main
-  keeps the borrowed 72 until ti-rau1 lands).
+  loop plus 4, so 28 (RA 187, WA-30; in ce6eb9b3, TI-697).
 - **Demotion against restore:** one row a cycle across both banks; the read
   wins a tie; a write waits at most 6 cycles. A demotion alone takes 20
   cycles from launch to row 16 (RI-85 (18)), and gets about half the cycles
@@ -268,16 +277,16 @@ These follow [`rau-impl.md`](rau-impl.md) section 5 and `rcu-impl.md`.
 
 | Item | Owner | Row | Default | Meanwhile |
 |---|---|---|---|---|
-| `ccv_pca_cru_err` (`ue` with `warp_id`, `ce_alert`), `ue` on `ccv_pca_rau_mig_done` as a machine check, and `CCV_PCA_KILL_ACK_BOUND` | TI | WA-17 (1), (2), AR 477; TI-683, TI-686; WA-27 (1), (6), TI-692 | applied on ti-rau1 (b19167ca), the bound at 27 | build on ti-rau1's tip once it lands, and merge main when main has it (TI-691 (2)) |
+| `ccv_pca_cru_err` (`ue` with `warp_id`, `ce_alert`), `ue` on `ccv_pca_rau_mig_done` as a machine check, and `CCV_PCA_KILL_ACK_BOUND` | TI | WA-17 (1), (2), AR 477; TI-683, TI-686; WA-27 (1), (6), TI-692 | in ce6eb9b3 (TI-697), the bound at 28 | build from ce6eb9b3 (TI-691 (2), TI-697) |
 | PCA's own quiet test per kill mask, `killQuiet` beyond `!busy()` | TI, task 118 | WA-26 (5), TI-691 | `!busy()` | partial kills under unit tests |
-| The row channels' class, backpressured (`CCV_P_TIMEOUT_BP`), and link_n held at 0 | TI | RA 185 (4), (5); WA-27 (5), TI-692 | applied on ti-rau1; `CCV_P_TIMEOUT_N` (32) on main | build on ti-rau1 |
-| `CCV_PCA_KILL_ACK_BOUND` = 4 × `CCV_CREDIT_DEPTH` + 12 = 28, from the 8-cycle loop | TI | WA-30; RI-85 (13), RA 187 | 27 on ti-rau1 | build to 28 |
+| The row channels' class, backpressured (`CCV_P_TIMEOUT_BP`), and link_n held at 0 | TI | RA 185 (4), (5); WA-27 (5), TI-692 | in ce6eb9b3 (TI-697) | build from ce6eb9b3 |
+| `CCV_PCA_KILL_ACK_BOUND` = 4 × `CCV_CREDIT_DEPTH` + 12 = 28, from the 8-cycle loop | TI | WA-30; RI-85 (13), RA 187 | 28 in ce6eb9b3 (TI-697) | done |
 | RCU's kill terms: a map or command of a warp in kcur dropped from K + 2 to the ack, and the ack and the next demotion's launch held until a stopped demotion's credits are home | RI, with TI's combined gate | RA 185 (2), (3), RA 186; RI-85 | on ri-wa12, not main. Main and the credit migration are cycle-identical on 139 runs, so its landing moves no kernel's count (RI-85 (14)) | assert that no killed warp's row lands after every ack |
 | Each control matched to its own failure message in check-kernel.sh | TI | RI-85 (16) | `pca-row-order` matched only by gpr_mismatch | name the message each control must hit |
 | A gated SV-hosted run of the wake lead (`u_pca_rcu_mig_wake`, with `-DCCV_RCU_SVH_GATE` and real wakes) | TI | RI-85 (20), WA-23 (20) | RCU's clock gate held open in the SV top | PI's own bench checks the lead of 4 |
 | The `makePca` hook, blocks.list, gate-scope.py, `check-pca-unit` | TI, task 118 | TI-691 (3) | — | unit tests |
 | A parked-bit inject for the ECC bins, as `CCV_DCU_ECC_INJECT` is for DCU: `CCV_PCA_ECC_INJECT` | TI, task 118 | WA-26 (10), TI-691 (10); PCA tab, open item 3 | none (RTL: `ccv_common_err`'s INJECT) | develop the error path under unit tests |
-| DA's ruling on IS's round-2 text | DA | IS-28 | IS's answers, provisional | controls cite them as provisional |
+| IS's round-2 text | Daniel: settled | IS-28, WA tab rev 58, IS rev 210 | O-88 to O-94, ISA v1.9 §5.10 (compiler 8d23f02) | controls cite the O-n; the text reaches the core at TI's next compiler pin |
 | Whether RCU's restore runs near 1/2 row a cycle in the kernels (4 rows per 8-cycle loop, RI-85) | PF-56's sweep | PCA tab, open item 1 | the tab's credit-loop rate | report the model's figure |
 | WA's Phase 2 | WA | — | — | the model |
 
