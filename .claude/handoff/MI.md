@@ -45,12 +45,15 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 380, OA 601, AR 485, TI 699, DI 140, MI 139, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-117.
+MA 380, OA 601, AR 485, TI 699, DI 140, MI 140, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-118.
 
 ## Open work, most urgent first
 - Pushed: ccr-58815650-0ch1hh at 99c1139b (SCOPED PASS): MI-107 to MI-116 model work. mi-next merged it
-  (keeping mi-next's rtl/miu, test/miu: the miu_rec split waits on its CG). Next: miu_rec CG refactor.
+  (keeping mi-next's rtl/miu, test/miu: the miu_rec split waits on its CG).
+- miu_rec CG refactor done on mi-next (5b4ac108, 37418ad4): 71 flops outside + ar_q 12 under an interim
+  MI waiver (rtl/cg-waivers.json) vs 77; dn falls 2 cycles after fr, miu_late masks with fx. MI-117 (rev 140)
+  asks MA for ar at cm01 from tgb_q (budgets); on yes drop ar_q and the waiver. Gate-push the split from mi-next.
 - MI-115 (rev 138; MA rev 379): only predkill sends RAU an unowed ready (1 bulk discard, 0 demotions); MA forwards to WI.
   predswap at:72 MA-59 (b) fixed (fa76d075, MI-116): drain count per live instance (TI-36 rerun of a cracked
   store's first uop); control drain-key-once.
