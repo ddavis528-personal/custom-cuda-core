@@ -1454,11 +1454,12 @@ int main(int argc, char **argv) {
   // ones), so the re-read waits; slot 3's store to the parked line, in the
   // stream, waits for it. dcu-no-pin, the control, lets the store write
   // first, and the re-read's CHECK must refuse the changed line.
-  for (const char *mode : {"pin", "dcu-no-pin"})
+  for (const char *mode : {"pin", "pin-credit", "dcu-no-pin"})
     test(std::string("rsp-park-").append(mode).c_str(), [&] {
       Config c = cfg(9);
-      const bool ctl = std::string(mode) != "pin";
+      const bool ctl = std::string(mode) == "dcu-no-pin";
       if (ctl) c.brk = mode;
+      c.late_credit = std::string(mode) == "pin-credit";   // MA rev 411 (a): credit back at the launch
       Bench b(c);
       std::vector<uint64_t> l;
       for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7

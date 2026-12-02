@@ -622,7 +622,12 @@ void Core::serveLook(const Req &r, uint64_t born) {
     missOrWait(r, now_ - dOff() + 1, late || r.reread);
     return;
   }
-  entLeave(b, r, hit_ret);
+  // MA rev 411 (a): a late answer keeps its entry credit until it launches
+  // (Config::late_credit), so the answers a bank owes stay within its
+  // credits and MIU, short of them, sends that bank nothing.
+  const bool hold = c_.late_credit && (late || r.reread) && c_.brk != "late-own-slot" && !r.ent_gone &&
+                    !(ue == 2 && c_.brk != "ue-answer");
+  if (!hold) entLeave(b, r, hit_ret);
   if (ue == 2) {
     // Core-fatal (AR 370 (4), AR 389, TI-487 (3)): DCU withholds the read.
     // MIU completes it on the machine-check kill, with no data. ue-answer,
@@ -662,6 +667,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
   if ((late || r.reread) && c_.brk != "late-own-slot") s.bank = int(b);
   s.pa = r.pa;
   s.way = int(w - l1_.data());
+  if (hold) s.ent = int(b);
   // The park's per-set reservation (MA rev 408): parked answers plus reads
   // issued and not yet answered in a set stay within ways - 1, so a victim
   // pick always finds an unpinned way. Measured here, at the read's issue:
@@ -2191,6 +2197,9 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     if (oldest >= c_.park_w) h_.hit("dcu_rsp_wait_ge_w");
     if (o.slot_guarantee) h_.hit("dcu_slot_guarantee");
   }
+  // A late answer's held entry credit goes back at its launch (MA rev 411 (a)).
+  for (const Rsp &r : o.rsps)
+    if (r.ent >= 0) entLeaveAt(unsigned(r.ent), t);
   // Fill answers that launched: their entries owe one fewer.
   // CHECKs (part 4): a recovered UE's second answer comes from a fill, and
   // comes (within kUeAnswerBound cycles).

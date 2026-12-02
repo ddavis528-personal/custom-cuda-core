@@ -98,6 +98,7 @@ struct Rsp {
   bool parked = false; ///< a bank answer that found no slot, moved to the response park (MA-66): its bank is free
   uint64_t pa = 0;     ///< a hit's line (the park's descriptor and pin; MA rev 408)
   int way = -1;        ///< a hit's way, an index into l1_, or -1
+  int ent = -1;        ///< a late answer's bank whose entry credit it holds until it launches (MA rev 411 (a)), or -1
 };
 
 /// A request launched on ccv_dcu_mlc_req.
@@ -141,6 +142,7 @@ struct Config {
   unsigned lat_notice = ccv::prov::kLatFillNotice;   ///< CCV_LAT_FILL_NOTICE
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
   unsigned park = 16;            ///< descriptor park entries (MA-66, MA rev 408: 16, never full), shared; 0: none (a late answer holds its bank)
+  bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
   unsigned park_w = 8;           ///< the slot-guarantee level's wait, W (MA rev 410: 8, final)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}
