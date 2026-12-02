@@ -857,28 +857,30 @@ cover() { sed -n 's/^COVER //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }
 NOTICE_ON=$([ "${CCV_DCU_IMPL:-stub}" = model ] && echo CCV_DCU_NOTICE=1)
 IMPL_PINS="
 dcu=model ldpar l1_hit=2
-dcu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=43
+dcu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=54
 dcu=model late l1_late=0
 dcu=model stall l1_late=0
-dcu=model no-resource-cap v60=12
+dcu=model no-resource-cap v60=16
+dcu=model privwin priv_form=27
+dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=62
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model privwin priv_form=10
-dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=56
+dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=58
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=371
-dcu=model,miu=model lnorm1-straggler demote=370
-dcu=model slotform dcu_evict=52
-dcu=model,miu=model slotform dcu_evict=57
+dcu=model,miu=model lnorm1-straggler demote=373
+dcu=model slotform dcu_evict=50
+dcu=model,miu=model slotform dcu_evict=56 frame_lookups=66
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
 miu=model fet-reset-on-kill scen=rope:11
 miu=model held-wait demote=875
-dcu=model held-wait demote=862
-dcu=model,miu=model fet-reset-on-kill scen=rope:12
-dcu=model,miu=model held-wait demote=876
+dcu=model held-wait demote=890
+dcu=model,miu=model fet-reset-on-kill scen=rope:11
+dcu=model,miu=model held-wait demote=890
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
   local key=$1 want=$2 impl k w bin out i ok p x hit
@@ -2031,12 +2033,14 @@ uelog() { echo "$B/kernel_ue_$1_${2:-none}.log"; }
 # provswap, not ldpar: its UE lands where the table is full under every
 # MIU and DCU implementation set (MI-4 (A2), MI rev 20). At its second hit
 # since MA-34 (DA rev 136): with eight memops in flight its first hit's UE
-# finds the table free under the stubs and under DCU's model.
+# finds the table free under the stubs and under DCU's model. At its fourth
+# since TI-712's timing: DCU's model's second lands on the first's line
+# (a recorded location), the fourth is table full under all four sets (DI).
 l=$(uelog provswap)
-CCV_DCU_UE_TRACK=1 CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl >"$l" 2>&1
+CCV_DCU_UE_TRACK=1 CCV_DCU_UE_INJECT=4 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl >"$l" 2>&1
 if [ "$(field "$l" check_failures)" = 0 ] && [ "$(cover "$l" ue_fatal)" = 1 ] &&
    [ "$(cover "$l" machine_check)" = 1 ] && grep -q '^UE dcu: core-fatal .*(table full)' "$l"; then
-  say "a UE that finds DCU's track table full is core-fatal" "PASS (provswap, CCV_DCU_UE_TRACK=1, second hit)"
+  say "a UE that finds DCU's track table full is core-fatal" "PASS (provswap, CCV_DCU_UE_TRACK=1, fourth hit)"
 else
   bad "a UE that finds DCU's track table full" "not core-fatal: $(grep '^KERNEL' "$l")"
 fi
