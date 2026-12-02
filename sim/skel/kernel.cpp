@@ -3419,11 +3419,13 @@ private:
     }
     // Coverage only (RI-57, TI 452): the lanes' results still to send, read
     // by RAU's kill_lane bin; no block decides anything on it.
-    k_.lane_inflight += q_.size();
-    k_.lane_inflight -= counted_;
-    counted_ = q_.size();
+    // Written to this cycle's parity slot only; RAU reads last cycle's.
+    const unsigned par = unsigned(now_ & 1);
+    k_.lane_inflight_at[par] += q_.size();
+    k_.lane_inflight_at[par] -= counted_[par];
+    counted_[par] = q_.size();
   }
-  size_t counted_ = 0;   ///< this lane's share of k_.lane_inflight
+  size_t counted_[2] = {0, 0};   ///< this lane's share of each parity slot
   /// One message per cycle at most: an SFU result due the cycle a lane
   /// result is rides in the same message (RCU takes both from it).
   void enqueue(Bits msg, uint64_t tid, uint64_t at, bool sfu) {
@@ -6634,7 +6636,8 @@ private:
       fabOut("kill_valid", 1);
       // RI-57 (TI 452): a lane op is in flight as the kill goes out, its
       // result not yet sent to RCU, so RCU takes it under the kill.
-      if (k_.lane_inflight) k_.hit("kill_lane");
+      // Last cycle's slot, complete in both hosts (step-order independent).
+      if (now_ > 0 && k_.lane_inflight_at[unsigned((now_ - 1) & 1)]) k_.hit("kill_lane");
       kill_ = Kill::kWait;
       return;
     }

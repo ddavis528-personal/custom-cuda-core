@@ -211,7 +211,11 @@ struct Kernel {
   uint32_t kill_unacked = 0;
   /// Lane results still to send, summed over the lanes: coverage only (the
   /// kill_lane bin, RI-57), never read by a block to decide anything.
-  size_t lane_inflight = 0;
+  /// RI-57 (TI 452), coverage only: the lanes' results still to send, at the
+  /// end of each cycle, kept by cycle parity so a reader in cycle t takes
+  /// slot (t-1)&1, which every lane finished writing in cycle t-1 whatever the
+  /// step order (the C++ block order and the SV top's DPI call order differ).
+  size_t lane_inflight_at[2] = {0, 0};
   /// A demoted warp, as the blocks that moved it saw it (TI-24). Observed for
   /// the check at the end, never read by a block: the resume PC RAU got, the
   /// rows RCU read out (each arch register's row name, in the map OOE sent),
