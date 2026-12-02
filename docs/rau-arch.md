@@ -109,7 +109,14 @@ MI and DI. When each starts is Daniel's, on WA's advice.
    are functional and run every kernel the gate runs on both hosts. Their
    knobs (`CCV_RAU_DEMOTE`, `CCV_RAU_MODE`, `CCV_RAU_CONCURRENT`,
    `CCV_RAU_PLACES`, `CCV_RAU_P`, `CCV_RAU_READY`, `CCV_RAU_RESTORE`) are
-   how PF-55 was measured. **They are not the spec**: the stub launches
+   how PF-55 was measured. Task 118 added the host's CSR knobs, which
+   CRU's stub sends in its cfg (neither host models the CSR star):
+   `CCV_RAU_P` as `progress_threshold`, `CCV_RAU_DEMOTION_THRESHOLD`
+   (`CCV_DEMOTION_THRESHOLD` unset) as `demotion_threshold`, 0 under
+   `CCV_RAU_FALLBACK=off`; and `CCV_RAU_KILL_LIMIT_OVR`, the watchdog's
+   `kill_limit` (`CCV_RAU_KILL_LIMIT` unset), which the stub reads.
+   `CCV_RAU_DEMOTE=at:<cycle>` now counts from the first launch, as if it
+   came in RAU's first cycle, since the grid and the reset zero precede it. **They are not the spec**: the stub launches
    from the oracle, defaults to one migration at a time and to the old evict
    rule (open question 5). TI owns them.
 

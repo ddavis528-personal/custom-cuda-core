@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-11-30. Keep this current at every task's end; it is what
+Updated 2026-12-02. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -34,10 +34,10 @@ detached; wait with gate-wait). Exit 3 = a real conflict to resolve.
 The sweep merges fewest bases first; a merge past 300 s falls back to
 tools/sweep-merge.sh (AR 425: virtual base (RI-65), conflicts settled only by
 exact-blob history, else exit 3 naming the files). /home/user/ti-ret is
-gone: run the sweep from /home/user/ti-rp.
+gone: run the sweep from /home/user/ti-rau1.
 
 ## Register bookmarks
-/home/user/ti-register-bookmarks.json (outside the repo). See the file (nested "bookmarks" object; keep updates there). Last row TI-613 (rev 609; TI-603/604 never written). Row insert payload: ops insert, target {"kind":"blocks",
+/home/user/ti-register-bookmarks.json (outside the repo). See the file (nested "bookmarks" object; keep updates there).  Row insert payload: ops insert, target {"kind":"blocks",
 "ids":["m8yvbw8rqgz.217"]}, side end, source {"as":"blocks","from":{"kind":
 "inline","content":[tableRow of 4 tableCells, each a paragraph of text]}}.
 
@@ -51,49 +51,35 @@ bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
 ## State
-- Landed 7aea73b4 on both branches (SCOPED PASS 28/28): ti-safe = A3 credit
-  exemption (AR 434/436), OI-263 tool fixes, safe -> no_hit payload rule +
-  safe-on-refill, pa_fold 3 + tlb_tb straddle read, MI stub path A + stream
-  SAFE line / discard-after-safe (MI-64), DI's dcu_bctl ow/er/av gate. TI-645
-  rung to DI, MI, MA, AR, OI, OA.
-- MI's miu_rec peaks 2126-2127 MiB in check-cg (MA-48, OA 542, RI-79; every
-  sweep holding ccr-58815650 red). TI-642/643/644: listed in heavy-units in the
-  sweep commit 0d6c356b. MI owes the peak's command (update the entry's reason).
-- DI's ccr-5e4d6c70-n6402z conflicts with 7aea73b4 in dcu_bctl.sv (DI's
-  e1l/owb rewrite of the same next state): skipped from the 11-29 sweep; DI
-  merges the tip, ports under ow_en, drops dcu_btag's 2 "macro" ngd-ratchet
-  entries (TI-645). Never resolve DI's RTL for it.
-- OI may append control names + count to its OOE list itself until its push
-  lands (TI-641); gate-scratch/TI-oi265 @ 9c110c03 (count 84).
+- LANDED 432c4f69 on both branches (SCOPED PASS 29/29): task 118 part 1,
+  RI-86 param-keyed NGD budgets, AR 487 links entry, kill/ready params
+  (KILL_CMPL_BOUND 25, KILL_QUIESCE 4,121, RAU_KILL_LIMIT 8,250), kill_lane
+  parity fix. Landing row TI-712 (rev 703). Worktree /home/user/ti-rau1 on it.
+- Register: last row TI-712 (rev 703). TI-706..711 (rev 702) answered OI-309,
+  WI-26, cmpl_hint, spare, DISCARD_BOUND, PI-8/PI-10 ahead of the work.
+  Bookmarks file updated. Every ruling and draft: /home/user/ti-rau2-notes.txt.
+- ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain; gates only
+  with OI's RTL at those sizes. Rebase onto 432c4f69 first.
+- Roster: WI (session_01QPk2jzTVJ6n7VNnoinY5Md, tab a6f35a42-72ad) and PI
+  (session_01QPk2jwn2SMZaq2ZEqkeg8m, tab a7a89d54-1290) not in roster: compose
+  notices by hand. /home/user/custom-cuda-core's roster is stale (no WA/MI/MA):
+  run notice.py from ti-rau1.
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
-  Keep one live synth-cache; delete or move stale ones before a gate.
-- register-reader: point it at a ti-* worktree's roster (custom-cuda-core
-  checkout's roster lacks MA/MI/DI).
 
-## In flight
-- LANDED fd0e65c3 (ti-r75 bundle, SCOPED PASS 28/28; TI-680 rung MA MI DI):
-  option B final + exact-cycle witness, lead_req_id step 1, records stay 8
-  (TI-674: MI raises to 80 with miu_rec), release gzip, DI-90 notes, check-cg
-  trims, miu_rec reason.
-- ti-pf55 (/home/user/ti-pf55, gate-scratch/TI-pf55) on fd0e65c3: DA rev 139
-  (PF-55 final; supersedes 137/138, P255 withdrawn, leave RI's 7ab8ff9d out,
-  RA 182): ROB 36 (rob_tag 8), RS_MIU 32 (62), WARP_CAP 62, PCA places +3=31,
-  CCV_P_RAU_MO_THRESH 3 + memops_out (2b) on ccv_ooe_rau_status; RAU stub:
-  CCV_RAU_DEMOTE default occmo3 (=off none; =mlc + CCV_RAU_RULE=evict old),
-  concurrent migrations CCV_RAU_MIG_MAX (=TIER1) (CCV_RAU_CONCURRENT=0 serial),
-  CCV_RAU_SLOT_ORDER launch|restore|age (WA-5 b), Pca header (WA-5 d); read
-  class bar 4.00 (OA 583); WA's CLAUDE.md line (AR 467); WA-7/WA-8 channels
-  (ccv_cru_rau_grid, ccv_rau_cru_grid_evt, ccv_rau_spm_zero,
-  ccv_spm_rau_zero_done, CCV_P_GRID_ENTRIES 8; no traffic yet); DI-93
-  sweep-merge -m fix. Rows TI-675..679.
-  GATES ONLY WITH OI's (a) memops_out drive in ooe_block.cpp and (b) OOE RTL
-  at ROB 36 / RS 30+32 (OI to ring). Before gating: full check-kernel under
-  the new defaults, pin moved lines (CCV_RAU_DEMOTE=off / CCV_RAU_CONCURRENT=0).
-- Next after pf55: task 118 (WA-5 c): multi-warp CTA admission in the stub,
-  CRU stub sends the grid descriptor, SPM zeroing, a contesting kernel for the
-  slot-order line; sim/rau + sim/pca homes when WI/PI push.
-- Waiting: MI reads lead_req_id -> step 2; ccv_common_err N 64 (task 111);
-  DI-82 structural fix (task 108).
+## In flight / next (in this order)
+1. Task 130 bundle (promised in TI-706..710): WI-26 (1) per-lifetime oracle
+   binding from ccv_rau_ooe_alloc ctaid+warp_in_cta (check-side); RAU stub
+   DEMOTE default from RULE (evict->mlc); grid CONTRACT first_ctaid text in
+   WA rev 75's wording + srd count 1 check; cmpl_hint safe sentence;
+   spare (1b) on ccv_ooe_miu_memop for mem_op 0xF, stub MIU spares only on 1,
+   stub OOE drives it (report discard_spares_safe reach); DISCARD_BOUND
+   derive = KILL_CMPL_BOUND's form (25). blocks.list rau files once WI pushes.
+2. Task 118 rest: compiler pin 125a7d5 (check it holds WI's m0spm..m0last
+   and -barriers), CTA/warp caps, CCV_CRU_SCRIPT, trace sideband,
+   ready_unowed_stopgap bin, multi-warp admission + SLOT_ORDER kernel,
+   miu_rau_drain level attribute. Task 126 rest: KILL_FLIGHT param, AR 489 (c)
+   require. Task 131 SECDED proof. Task 129 PI items (COMB Sender mode).
+3. Task 127: RAU formal flow when WI pushes its bench.
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).

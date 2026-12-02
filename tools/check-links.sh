@@ -172,7 +172,7 @@ while IFS='|' read -r want edit; do
   python3 - "$edit" >"$T/cf.json" <<'PY'
 import json, sys
 d = json.load(open("params/links.json"))
-exec(sys.argv[1], {"cf": d["credit_form"], "nf": d["no_flop"]})
+exec(sys.argv[1], {"cf": d["credit_form"], "nf": d["no_flop"], "pb": d["no_flop_port_budget"]})
 json.dump(d, sys.stdout)
 PY
   if out=$(CCV_LINKS="$T/cf.json" python3 tools/gen-skel.py --check 2>&1); then
@@ -183,7 +183,7 @@ PY
     refused=$((refused + 1))
   fi
 done <<'CASES'
-REG at a flopped sending end|nf[1]["channels"].remove("rcu_pca_mig")
+REG at a flopped sending end|nf[1]["channels"].remove("rcu_pca_mig"); pb[:] = [e for e in pb if e["end"] != "rcu_pca_mig@rcu"]
 is not rcu_pca_mig's source|cf.append({"end": "rcu_pca_mig@pca", "form": "COMB", "why": "x"})
 is fixed_latency|cf.append({"end": "rcu_lane_ops@rcu", "form": "COMB", "why": "x"})
 is not one of|cf[0]["form"] = "FAST"
@@ -234,7 +234,7 @@ budgets payload field row_data at a sending end|pb.append({"end": "rcu_pca_mig@r
 budgets its lead at a sending end|pb.append({"end": "rcu_ooe_done@rcu", "port": "lead_br_taken", "why": "x"})
 budgets its lead at a sending end|pb.append({"end": "rcu_pca_mig@rcu", "port": "lead", "why": "x"})
 is fixed_latency: its sending end has no credit|pb.append({"end": "rcu_lane_ops@rcu", "port": "credit", "why": "x"})
-a flopped end (not no_flop)|nf[1]["channels"].remove("rcu_pca_mig"); pb.append({"end": "rcu_pca_mig@rcu", "port": "credit", "why": "x"})
+a flopped end (not no_flop)|nf[1]["channels"].remove("rcu_pca_mig")
 names port 'credit' at a receiving end|pb[0]["port"] = "credit"
 CASES
 if [ -z "$missed" ]; then
@@ -243,19 +243,24 @@ else
   bad "links.json no_flop_port_budget validator" "${missed# }"
 fi
 # ...and a sending end's credit input taken (AR 442 (1)): rcu_pca_mig@rcu's
-# entry is read as that end's credit budget, and as no receiving end's.
+# entry, the design's own since AR 487 (RI-86 (d)), is read as that end's
+# credit budget, and as no receiving end's; with it dropped from a copy, the
+# end's credit is budgeted no more (the control).
 if out=$(python3 - "$T/pbc.json" <<'PY' 2>&1
 import json, sys
 sys.path.insert(0, "tools")
 import ccv_links as lk
-d = json.load(open("params/links.json"))
-d["no_flop_port_budget"].append({"end": "rcu_pca_mig@rcu", "port": "credit", "why": "x"})
-json.dump(d, open(sys.argv[1], "w"))
 ends, _ = lk.schema_ends()
-recv, cred = lk.port_budget_entries(sorted(ends), ends, sys.argv[1])
+recv, cred = lk.port_budget_entries(sorted(ends), ends, "params/links.json")
 assert ("rcu", "rcu_pca_mig") in cred and ("rcu", "rcu_pca_mig") not in recv, (recv, cred)
-assert lk.no_flop_port_budget(sorted(ends), ends, sys.argv[1]) == recv
-assert lk.no_flop_credit_budget(sorted(ends), ends, sys.argv[1]) == cred
+assert lk.no_flop_port_budget(sorted(ends), ends, "params/links.json") == recv
+assert lk.no_flop_credit_budget(sorted(ends), ends, "params/links.json") == cred
+d = json.load(open("params/links.json"))
+d["no_flop_port_budget"] = [e for e in d["no_flop_port_budget"]
+                            if not (e["end"] == "rcu_pca_mig@rcu" and e.get("port") == "credit")]
+json.dump(d, open(sys.argv[1], "w"))
+_, cred0 = lk.port_budget_entries(sorted(ends), ends, sys.argv[1])
+assert ("rcu", "rcu_pca_mig") not in cred0, ("control: still budgeted", cred0)
 PY
 ); then
   say "links.json: a sending end's credit budget taken" "PASS"
