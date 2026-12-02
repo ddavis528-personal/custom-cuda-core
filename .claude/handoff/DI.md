@@ -78,8 +78,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
      MA rev 413 (all-slots level + per-bank park cap k, evr be33fac7d):
      DI-118 (.212466, rev 156): k2 -0.15% vs park 0, 0 CHECKs, late max 59
      (k4 62/-1.7%, kinf 64/-1.9%, p0 61). Derived bound ~24 misses ~35:
-     NEXT run a per-cause split of late waits (level-off, contract drain,
-     OOE credit, due). Proposed k=2; WAIT MA pick. Standing (MA rev 404):
+     MA rev 414: k=2 picked + oldest-first rules (evr 35b5dd500,
+     CCV_DCU_OLDEST_FIRST, off). DI-119 (.214775, rev 157): split (base2
+     XWAIT instrumentation, scratchpad/cm-split3.sh): response stage max 14
+     at k=2 (bound 24 ok), bank queue before the read max 60 = the tail;
+     oldest-first -2.6%, 40 park-full CHECKs, propose drop. WAIT MA: bound
+     per stage, level age from bank read? Standing (MA rev 404):
      report dcu_fill_late_exempt + dcu_fill_wait_late_max with each run.
    - TI: CCV_DCU_FILL_MERGE_MAX = 4 + require (DI-108; then model merge and
      dcu_mshr LD read it + RTL assertion), two --break modes in
@@ -176,5 +180,5 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 
 ## Register bookmarks
 Sweep 12-02: MI 157, MA 405, AR 496, OA 614, TI 704, OI 518, DA 141, RA 201,
-RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-118 (.212466, rev 156); MA rev 413.
+RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-119 (.214775, rev 157); MA rev 414.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
