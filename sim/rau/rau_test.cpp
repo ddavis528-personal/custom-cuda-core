@@ -1454,6 +1454,9 @@ int main(int argc, char **argv) {
     return 0;
   }
 
+  // CCV_BREAK runs the plain suite under one control, so a caller (the gate's
+  // check-rau-unit) can show that a broken core loses the PASS line.
+  if (const char *b = std::getenv("CCV_BREAK")) g_brk = b;
   for (const T &t : tests) {
     const int before = g_fail;
     t.fn();

@@ -1081,7 +1081,7 @@ void Core::admit(unsigned s, unsigned gi, uint32_t m, Out &o) {
     y.cta = s;
     y.wic = wic++;
     readyJoin(c);   // a QUEUED warp is ready (the ready order; WA-21 (26))
-    o.admits.push_back({g.tag, x.ctaid, y.wic, c});
+    o.admits.push_back({g.tag, x.ctaid, y.wic, c, s});
     if (h_.note) h_.note("admit", c);
   }
   unexited_ += x.warps;

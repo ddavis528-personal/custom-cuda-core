@@ -173,7 +173,7 @@ struct Out {
   KillOut kill;
   /// An admission (the trace sideband's EV_RAU_ADMIT, TI-691 (4), WA's N2):
   /// one per warp, keyed by grid tag, ctaid and warp_in_cta, with its context.
-  struct Admit { unsigned tag, ctaid, warp_in_cta, ctx; };
+  struct Admit { unsigned tag, ctaid, warp_in_cta, ctx, cta_slot; };
   std::vector<Admit> admits;
 };
 
@@ -225,6 +225,12 @@ public:
   /// The result file's rau.<name> statistics (WA's J4).
   std::map<std::string, uint64_t> stats() const;
   uint64_t now() const { return now_; }
+  /// For the host's kill bookkeeping (rau_block.cpp): a kill is running,
+  /// its kind (kCauseHost, kCauseFault, kCauseMachine), and the machine
+  /// check has left the core dead.
+  bool killActive() const { return killing(); }
+  unsigned killKind() const { return kill_kind_; }
+  bool isDead() const { return dead_; }
 
   // ---- state, as the tab's Structures names it ----
   enum class W : uint8_t { Free, Queued, Active, Demoting, DemotingExited, Parking, Parked, Restoring };

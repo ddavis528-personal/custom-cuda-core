@@ -107,12 +107,28 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    ccv-sim's fault record has no grid tag (O-90).
 
 ## Open work, most urgent first
-0. In flight: gated push of the model (sim/rau/, 28 tests, 25 controls) and
-   this handoff, after merging WA's ccr-564baaef-1wyjsz (410dc8c6, roster WI
-   line from WA). sim/rau is unmapped in gate-scope (task 118), so it runs
-   the full gate. Job log: newest gate-push in ~/ccv-logs. Earlier push
-   ec859db0 passed (scoped). OA's ccr-9eb50716-lecnjf (217 commits) is left
-   to the daily sweep.
+0. Pushed: the model (6f8df905, RESUMED SCOPED PASS 28/28). Now in the tree:
+   rau_block.cpp (makeRauModel; EV_RAU_ADMIT a CTA; kernel bookkeeping from
+   the core's notes; CCV_RAU_NOTES=1 traces notes and allocs), core
+   accessors killActive/killKind/isDead, Admit.cta_slot, run-tests.sh ends
+   'rau-test: all passed' (TI's check-rau-unit) and honours CCV_BUILD;
+   CCV_BREAK runs the plain suite under one control. sim/rau is unmapped
+   until task 118 lands, so each push is a full gate.
+   Integration recipe (scratch only): git worktree of gate-scratch/TI-rau1 at
+   scratchpad/ti, build/compiler symlinked from the main checkout, gen-*.py,
+   add sim/rau/rau_core.cpp + rau_block.cpp to its blocks.list,
+   tools/build-skel.sh build/skel, tools/gen-oracle.sh; scratchpad/runall.sh
+   <wt> <out> runs all 69 kernels stub vs model. Result: 61/69 clean.
+   Raised at WI rev 26 (notices to TI, OA, WA delivered):
+   WI-26 (TI, WA) host binds oracle by warp id (swap/provswap/vadd6 fail on
+   context reuse: TI to bind per lifetime from rau_ooe alloc); srd
+   first_ctaid 7 vs v1's zero (WA-20 (13)); blocks.list entries.
+   WI-27 (OA, WA) OOE fallback report on by default (demote_fallback 50),
+   read as the barrier trigger (exempt P) -> slotform livelock, atom,
+   lnorm1, transp4; all clean with it off. atom's store mismatch under
+   demotion is the neighbours' (the stub shows it too). memops_out undriven.
+   WI-28 (WA, OA) V-64 fails on restore-allocates 2 cycles apart (OOE
+   serial); RAU spacing or OOE counting from its start?
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
