@@ -107,28 +107,31 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    ccv-sim's fault record has no grid tag (O-90).
 
 ## Open work, most urgent first
-0. Pushed: the model (6f8df905, RESUMED SCOPED PASS 28/28). Now in the tree:
-   rau_block.cpp (makeRauModel; EV_RAU_ADMIT a CTA; kernel bookkeeping from
-   the core's notes; CCV_RAU_NOTES=1 traces notes and allocs), core
-   accessors killActive/killKind/isDead, Admit.cta_slot, run-tests.sh ends
-   'rau-test: all passed' (TI's check-rau-unit) and honours CCV_BUILD;
-   CCV_BREAK runs the plain suite under one control. sim/rau is unmapped
-   until task 118 lands, so each push is a full gate.
-   Integration recipe (scratch only): git worktree of gate-scratch/TI-rau1 at
-   scratchpad/ti, build/compiler symlinked from the main checkout, gen-*.py,
-   add sim/rau/rau_core.cpp + rau_block.cpp to its blocks.list,
-   tools/build-skel.sh build/skel, tools/gen-oracle.sh; scratchpad/runall.sh
-   <wt> <out> runs all 69 kernels stub vs model. Result: 61/69 clean.
-   Raised at WI rev 26 (notices to TI, OA, WA delivered):
-   WI-26 (TI, WA) host binds oracle by warp id (swap/provswap/vadd6 fail on
-   context reuse: TI to bind per lifetime from rau_ooe alloc); srd
-   first_ctaid 7 vs v1's zero (WA-20 (13)); blocks.list entries.
-   WI-27 (OA, WA) OOE fallback report on by default (demote_fallback 50),
-   read as the barrier trigger (exempt P) -> slotform livelock, atom,
-   lnorm1, transp4; all clean with it off. atom's store mismatch under
-   demotion is the neighbours' (the stub shows it too). memops_out undriven.
-   WI-28 (WA, OA) V-64 fails on restore-allocates 2 cycles apart (OOE
-   serial); RAU spacing or OOE counting from its start?
+0. Pushed: the block layer 990e6337 (SCOPED PASS 28/28; rau_block.cpp,
+   makeRauModel, EV_RAU_ADMIT, kernel bookkeeping, CCV_RAU_NOTES=1). Next
+   push adds: WA's first_ctaid (beat 1 [63:32] loads the ctaid counter, done
+   at count; test first-ctaid) and PCA's guarantees (PI-7 (3)):
+   checkPcaGuarantees (mig_open_, state per direction, restore place bound,
+   mask/epoch move only after kill_valid), a non-mc kill while acks open
+   fails, non-concurrent cap 1, a PCA done >8 cycles into a kill fails
+   (kill_start_at_, bin pca_done_in_kill_race). Controls mig-resend,
+   kill-mask-early: 29 tests, 27 controls.
+   Integration (scratch only): worktree of gate-scratch/TI-rau1 (432c4f69,
+   task 118 part 1) at scratchpad/ti; build/compiler symlinked; gen-*.py;
+   blocks.list + sim/rau/rau_core.cpp, rau_block.cpp; tools/check-skel.sh;
+   scratchpad/runall.sh <wt> <out>. Kernels with the model: 66/69; swap,
+   provswap, vadd6 wait on WI-26 (TI binds the oracle per lifetime, TI-707,
+   first in TI's next bundle). atom runs with demotion off in M0's suite
+   (WA rev 75) until OI's fix; say so in the M0 notes.
+   Settled: WI-27/28 (OA 605: fallback report off by default, V-64 from
+   OOE's dequeue; rerun slotform/lnorm1/transp4/atom when OI lands OI-305
+   (18), then close WI-27/28). PI-7 (3) answered rev 29; PI rev 10 ruled a
+   dir-1 for a dead warp dropped, dead bit clears at dir-0 only (WI agreed
+   rev 30); WA rev 79 keeps the forced dir-1. TI-712: kill limit 8,250 and
+   quiesce 4,121 come from params; WA rev 86: grid_cause = kill kind, 2 for
+   every machine check (model already); TI fixes stub/schema/CRU check.
+   Owed: re:TI-707 row naming the pushed commits (990e6337 + the next).
+   Bookmarks: OA 605, WA 86, TI 703, PI tab a7a89d54-1290 rev 10.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
