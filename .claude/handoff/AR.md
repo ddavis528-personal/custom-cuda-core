@@ -108,11 +108,16 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 496, TI 703, OA 611, OI 511, IS 211,
-  RA 191, RI 114, CP 166, MA 388, DA 141, Conventions 23, MI 127, DI 140,
-  WA 82, PI 10 (WA tab node c7e32865-f040, made by AR 11-30)
-  (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
-  DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
+- **Bookmarks** (revs read through): AR 496, TI 704, OA 614, OI 518, IS 211,
+  RA 201, RI 119, CP 167, MA 396, DA 141, Conventions 23, MI 156, DI 143,
+  WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
+  (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
+  MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
+  OI-317 c547843c on gate-scratch/OI-spare is the commit OA prices early
+  retirement on, after TI's spare field; CP-91 ccv-grid stamps grid_tag
+  (release 125a7d5), answering IS on AR 486's U6; TI-695 grep fix landed
+  in tools/sweep-merge.sh; TI-713 closed AR 496. 12-02 sweep: 13 branches
+  merged, gate PASS on 2a4effc43, pushed.)
 - **TI-697 (TI rev 693):** merge ce6eb9b3 (on origin/ccr-183cc441 and the
   infra branch) before AR's next push; the next sweep does it, then gate.
   Check AR's tabs against it: kill-ack bounds DEC 8, SYU 8, SPM 134, PCA 28;
