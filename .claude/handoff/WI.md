@@ -107,31 +107,25 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    ccv-sim's fault record has no grid tag (O-90).
 
 ## Open work, most urgent first
-0. Pushed: the block layer 990e6337 (SCOPED PASS 28/28; rau_block.cpp,
-   makeRauModel, EV_RAU_ADMIT, kernel bookkeeping, CCV_RAU_NOTES=1). Next
-   push adds: WA's first_ctaid (beat 1 [63:32] loads the ctaid counter, done
-   at count; test first-ctaid) and PCA's guarantees (PI-7 (3)):
-   checkPcaGuarantees (mig_open_, state per direction, restore place bound,
-   mask/epoch move only after kill_valid), a non-mc kill while acks open
-   fails, non-concurrent cap 1, a PCA done >8 cycles into a kill fails
-   (kill_start_at_, bin pca_done_in_kill_race). Controls mig-resend,
-   kill-mask-early: 29 tests, 27 controls.
-   Integration (scratch only): worktree of gate-scratch/TI-rau1 (432c4f69,
-   task 118 part 1) at scratchpad/ti; build/compiler symlinked; gen-*.py;
-   blocks.list + sim/rau/rau_core.cpp, rau_block.cpp; tools/check-skel.sh;
-   scratchpad/runall.sh <wt> <out>. Kernels with the model: 66/69; swap,
-   provswap, vadd6 wait on WI-26 (TI binds the oracle per lifetime, TI-707,
-   first in TI's next bundle). atom runs with demotion off in M0's suite
-   (WA rev 75) until OI's fix; say so in the M0 notes.
-   Settled: WI-27/28 (OA 605: fallback report off by default, V-64 from
-   OOE's dequeue; rerun slotform/lnorm1/transp4/atom when OI lands OI-305
-   (18), then close WI-27/28). PI-7 (3) answered rev 29; PI rev 10 ruled a
-   dir-1 for a dead warp dropped, dead bit clears at dir-0 only (WI agreed
-   rev 30); WA rev 79 keeps the forced dir-1. TI-712: kill limit 8,250 and
-   quiesce 4,121 come from params; WA rev 86: grid_cause = kill kind, 2 for
-   every machine check (model already); TI fixes stub/schema/CRU check.
-   Owed: re:TI-707 row naming the pushed commits (990e6337 + the next).
-   Bookmarks: OA 605, WA 86, TI 703, PI tab a7a89d54-1290 rev 10.
+0. Pushed: c0af412d (first_ctaid, PCA guarantees; SCOPED PASS 28/28) on
+   990e6337 (block layer). Next push: rau_block keyed per lifetime for TI's
+   binding (256c1e16, TI-713): own ctx_orc_ map from admits (a parked warp's
+   context is unbound at its PARKING free), parked/killed/resume-pc by
+   oracle, snapshotFinal by context, the identity fail replaced by a
+   twice-admitted fail, bin rau_ctx_reuse.
+   JUDGE KERNEL RUNS BY THE KERNEL LINE: ccv-skel exits 0 on mismatches
+   (scratchpad/verdict.sh). WI's "66/69" at revs 29/32 was 62/69, corrected
+   at rev 33. On 256c1e16: 64/69. provswap fails on the host's rat/prat not
+   reset at bindCtx (TI; reset there fixes it in scratch). atom, lnorm1,
+   slotform, transp4 = WI-27/28, wait on OI-305 (18) and V-64 at dequeue;
+   then rerun and close WI-27/28. atom runs with demotion off in M0 (WA 75).
+   Integration (scratch only): worktree scratchpad/ti detached at 256c1e16;
+   build/compiler symlinked; gen-*.py; blocks.list + sim/rau/rau_core.cpp,
+   rau_block.cpp; tools/check-skel.sh; run kernels, then verdict.sh.
+   Settled: PI-7 (3) (revs 29-30; PI rev 10's dead-bit rule; WA 79 keeps the
+   forced dir-1); TI-712 (kill limit 8,250, quiesce 4,121 from params; WA 86:
+   grid_cause = kill kind, 2 for any machine check); TI-707 answered rev 32.
+   Bookmarks: OA 605, WA 86, TI 704, PI tab a7a89d54-1290 rev 10.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
