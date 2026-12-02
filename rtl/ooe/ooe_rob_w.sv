@@ -372,7 +372,10 @@ module ooe_rob_w #(
   // LS bits and the index in the low LD, so not WID * D + e unless D is a
   // power of two (D 36, DA rev 139).
   function automatic logic [TW-1:0] etag(input int e);
-    return {LS'(WID + e / D), LD'(e % D)};
+    logic [31:0] s, i;
+    s = WID + e / D;
+    i = e % D;
+    etag = {s[LS-1:0], i[LD-1:0]};
   endfunction
   function automatic logic [D-1:0] rotl(input logic [D-1:0] x, input int k);
     logic [D-1:0] r;
