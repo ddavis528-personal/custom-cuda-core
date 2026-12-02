@@ -128,6 +128,7 @@ module miu_rec #(
   logic [NR*NL-1:0] act_q_cm02h;
   logic [NR*NL-1:0] bk_q_cm02h;
   logic [NR*NL*LW-1:0] ld_q_cm02h;     // each lane's leader
+  logic [NR-1:0] dn_q_cm02h;           // complete
 
   // ---- Reservations --------------------------------------------------------
   // The count after last cycle, plus what came back: a standing hit's
@@ -142,8 +143,7 @@ module miu_rec #(
   localparam int FW = $clog2(FQ + 1);
   logic [CW-1:0] cnt_q_cm02h;          // free reservations, before last cycle's spends
   logic [CW-1:0] rrc_q_cm02h;          // returns counted, flopped (a cycle late)
-  logic [4*FW-1:0] frq_q_cm02h;        // last cycle's frees counted, by quarters
-  logic [CW-1:0] frs_q_cm02h;          //   and summed, a cycle on
+  logic [CW-1:0] frs_q_cm02h;          // last cycle's frees counted, a cycle on
   logic [NS-1:0] tgv_q_cm01h;          // slot k spent last cycle (its target's valid)
   logic [NS-1:0] pv_d_cm00h;           // each quarter's preselection, valid next cycle
   logic [BW2-1:0] base_cm02h;
@@ -154,21 +154,38 @@ module miu_rec #(
     base_cm02h = BW2'(cnt_q_cm02h) - BW2'(sp) + BW2'(rrc_q_cm02h) + BW2'(frs_q_cm02h);
   end
   logic [CW-1:0] rrc_cm01h;
-  logic [4*FW-1:0] frq_cm01h;
   always_comb begin
     rrc_cm01h = '0;
     for (int i = 0; i < NS; i++) rrc_cm01h = rrc_cm01h + CW'(rr_cm01h[i]);
-    for (int q = 0; q < 4; q++) begin
-      logic [FW-1:0] n;
-      n = '0;
-      for (int i = q * FQ; i < (q + 1) * FQ; i++) n = n + FW'(fr_cm01h[i]);
-      frq_cm01h[q*FW +: FW] = n;
-    end
   end
+  // The frees' count, a cycle after fr_q. Past 16 records by the quarters'
+  // flops (frq, the same cycle as fr_q), whose sum is shallow; up to 16 the
+  // count of fr_q itself, which is as shallow, so frq's flops (written every
+  // cycle, outside the gates) are not built.
   logic [CW-1:0] frs_cm02h;
-  always_comb begin
-    frs_cm02h = '0;
-    for (int q = 0; q < 4; q++) frs_cm02h = frs_cm02h + CW'(frq_q_cm02h[q*FW +: FW]);
+  if (NR > 16) begin : g_frq
+    logic [4*FW-1:0] frq_q_cm02h;      // last cycle's frees counted, by quarters
+    logic [4*FW-1:0] frq_cm01h;
+    always_comb
+      for (int q = 0; q < 4; q++) begin
+        logic [FW-1:0] n;
+        n = '0;
+        for (int i = q * FQ; i < (q + 1) * FQ; i++) n = n + FW'(fr_cm01h[i]);
+        frq_cm01h[q*FW +: FW] = n;
+      end
+    always_ff @(posedge miu_core_clk) begin
+      if (rst_r01h) frq_q_cm02h <= '0;
+      else          frq_q_cm02h <= frq_cm01h;
+    end
+    always_comb begin
+      frs_cm02h = '0;
+      for (int q = 0; q < 4; q++) frs_cm02h = frs_cm02h + CW'(frq_q_cm02h[q*FW +: FW]);
+    end
+  end else begin : g_frn
+    always_comb begin
+      frs_cm02h = '0;
+      for (int r = 0; r < NR; r++) frs_cm02h = frs_cm02h + CW'(fr_q_cm02h[r]);
+    end
   end
   // rge: the thermometer of base (from flops), shifted down by the number
   // of spending slots, one-hot (from rq alone): one AND-OR, no adder on rq
@@ -198,11 +215,9 @@ module miu_rec #(
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       rrc_q_cm02h <= '0;
-      frq_q_cm02h <= '0;
       frs_q_cm02h <= '0;
     end else begin
       rrc_q_cm02h <= rrc_cm01h;
-      frq_q_cm02h <= frq_cm01h;
       frs_q_cm02h <= frs_cm02h;
     end
   end
@@ -381,19 +396,36 @@ module miu_rec #(
   // At most one entry is picked a cycle. Its mv names the records it may mark,
   // by the entry's record (eh); the tag and lanes come a cycle on, zero from
   // every other entry, so they are ORed with no select.
-  logic [NR-1:0] mq_q_cm02h;           // record r's mark stands this cycle
-  logic [NR-1:0] mq_d_cm01h;
-  always_comb
+  // One mark a cycle names one record, so the flops hold it encoded (RW
+  // and a valid, written every cycle), decoded for the leaders' enables.
+  logic          mqv_d_cm01h;
+  logic [RW-1:0] mqr_d_cm01h;
+  always_comb begin
+    mqv_d_cm01h = 1'b0;
+    mqr_d_cm01h = '0;
     for (int r = 0; r < NR; r++) begin
       logic m;
       m = 1'b0;
       for (int e = 0; e < NE; e++) m |= mv_cm01h[e] && eh_q_cm02h[r*NE + e];
-      mq_d_cm01h[r] = m && al_q_cm02h[r];
+      m = m && al_q_cm02h[r];
+      mqv_d_cm01h |= m;
+      mqr_d_cm01h |= {RW{m}} & RW'(r);
     end
-  always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) mq_q_cm02h <= '0;
-    else          mq_q_cm02h <= mq_d_cm01h;
   end
+  logic          mqv_q_cm02h;          // a mark stands this cycle
+  logic [RW-1:0] mqr_q_cm02h;          //   of this record
+  always_ff @(posedge miu_core_clk) begin
+    if (rst_r01h) begin
+      mqv_q_cm02h <= 1'b0;
+      mqr_q_cm02h <= '0;
+    end else begin
+      mqv_q_cm02h <= mqv_d_cm01h;
+      mqr_q_cm02h <= mqr_d_cm01h;
+    end
+  end
+  logic [NR-1:0] mq_cm02h;             // record r's mark stands this cycle
+  always_comb
+    for (int r = 0; r < NR; r++) mq_cm02h[r] = mqv_q_cm02h && mqr_q_cm02h == RW'(r);
   logic [LW-1:0] mll_cm02h;             // the mark's L
   logic [NL-1:0] mm_cm02h;             //   and its lanes
   always_comb begin
@@ -455,7 +487,7 @@ module miu_rec #(
     // An AND-OR under the record's one enable, so the lanes' holds stay in
     // the record's gate (no per-lane enable from the mark's lanes).
     logic ld_en_cm02h;
-    assign ld_en_cm02h = fr_q_cm02h[r] || mq_q_cm02h[r] || rst_r01h;
+    assign ld_en_cm02h = fr_q_cm02h[r] || mq_cm02h[r] || rst_r01h;
     wire  lc_cm02h = fr_q_cm02h[r] || rst_r01h;   // back to each lane its own
     always_ff @(posedge miu_core_clk) begin
       if (ld_en_cm02h)
@@ -466,26 +498,33 @@ module miu_rec #(
               ({LW{!lc_cm02h && !mm_cm02h[l]}} & ld_q_cm02h[(r*NL + l)*LW +: LW]);
     end
 
-    // Back: a response, or the free (which clears it, ready for the next
-    // record).
+    // Back, allocated and complete, under the record's one gate: a
+    // response (back), the free (which clears back and allocated), a write
+    // (which may allocate). Nothing else moves them: act changes only with
+    // a write, which leaves the record incomplete (a leaving load has an
+    // active lane, av_act), and back only with a response or the free.
+    // So complete falls a cycle after this module's flop of the free, two
+    // after fr, and miu_late masks the records it freed in its last two
+    // cycles.
     logic bk_en_cm02h;
-    assign bk_en_cm02h = (|bm_cm02h[r*NB +: NB]) || fr_q_cm02h[r] || rst_r01h;
+    assign bk_en_cm02h = (|bm_cm02h[r*NB +: NB]) || fr_q_cm02h[r] || wr_en_cm01h || rst_r01h;
     always_ff @(posedge miu_core_clk) begin
-      if (bk_en_cm02h)
+      if (bk_en_cm02h) begin
         bk_q_cm02h[r*NL +: NL] <= (fr_q_cm02h[r] || rst_r01h) ? '0
                                 : bk_q_cm02h[r*NL +: NL] | bk_m_cm02h[r*NL +: NL];
+        al_q_cm02h[r] <= !rst_r01h && al_d_cm01h[r];
+        // A load leaving now (an) is not complete.
+        dn_q_cm02h[r] <= !rst_r01h && al_q_cm02h[r] && !fr_q_cm02h[r] &&
+                         (bk_q_cm02h[r*NL +: NL] | bk_m_cm02h[r*NL +: NL]) == act_q_cm02h[r*NL +: NL] &&
+                         !an_cm01h[r];
+      end
     end
   end
 
-  // The control: allocated, freed.
+  // Freed last cycle (written every cycle: a flop of fr, the gates' enable).
   always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) begin
-      al_q_cm02h  <= '0;
-      fr_q_cm02h  <= '0;
-    end else begin
-      al_q_cm02h  <= al_d_cm01h;
-      fr_q_cm02h  <= fr_cm01h;
-    end
+    if (rst_r01h) fr_q_cm02h <= '0;
+    else          fr_q_cm02h <= fr_cm01h;
   end
 
   // ---- The failed lanes out, by entry ---------------------------------------------
@@ -546,19 +585,7 @@ module miu_rec #(
   end
   assign qm_cm03h = qm_q_cm03h;
 
-  // ---- Completion out ----------------------------------------------------------
-  logic [NR-1:0] dn_q_cm02h;
-  always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) dn_q_cm02h <= '0;
-    else
-      for (int r = 0; r < NR; r++)
-        // A load leaving now (an) is not complete. dn falls the cycle after
-        // the free (fr), so miu_late masks only the record it freed last
-        // cycle.
-        dn_q_cm02h[r] <= al_q_cm02h[r] && !fr_q_cm02h[r] && !fr_cm01h[r] &&
-                         (bk_q_cm02h[r*NL +: NL] | bk_m_cm02h[r*NL +: NL]) == act_q_cm02h[r*NL +: NL] &&
-                         !an_cm01h[r];
-  end
+  // ---- Completion out (the records' dn, above) ----------------------------------
   assign dn_cm02h = dn_q_cm02h;
   assign re_cm02h = eno_q_cm02h;
 
@@ -568,11 +595,16 @@ module miu_rec #(
   `CCV_ASSERT(fr_al, rst_r01h || (fr_cm01h & ~al_q_cm02h) == '0)
   `CCV_ASSERT(cnt_rng, rst_r01h || CW'(NR) >= cnt_q_cm02h)
   // At most one mark a cycle, of an allocated record.
+  // A leaving load has an active lane (its record's dn waits on a back).
+  `CCV_ASSERT(av_act, rst_r01h || (av_cm01h & ~am_nz_cm01h) == '0)
   `CCV_ASSERT(mv_one, rst_r01h || $countones(mv_cm01h) <= 1)
-  `CCV_ASSERT(mq_al, rst_r01h || (mq_q_cm02h & ~al_q_cm02h) == '0)
+  `CCV_ASSERT(mq_al, rst_r01h || (mq_cm02h & ~al_q_cm02h) == '0)
   logic [NS-1:0] ar_tgv_cm01h;
   always_comb
     for (int k = 0; k < NS; k++) ar_tgv_cm01h[k] = tgv_q_cm01h[k];
+  logic [NS-1:0] am_nz_cm01h;
+  always_comb
+    for (int k = 0; k < NS; k++) am_nz_cm01h[k] = |am_cm01h[k*NL +: NL];
 
 endmodule
 `undef CCV_CLK

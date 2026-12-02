@@ -452,7 +452,7 @@ struct Bench {
       }
     n.dn.reset();
     for (unsigned r = 0; r < kNR; ++r)
-      if (o.al[r] && !o.frq[r] && !in.fr[r] && !an[r] && ((o.bk[r] | bkmv[r]) == o.act[r]))
+      if (o.al[r] && !o.frq[r] && !an[r] && ((o.bk[r] | bkmv[r]) == o.act[r]))
         n.dn.set(r);
     return n;
   }
