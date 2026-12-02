@@ -36,12 +36,12 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   the repo merge; after each SWEEP-n merge the source commit it names (never
   the release branch); gate-push refuses a branch lacking both of the last 2
   releases' sources. A conflict SWEEP-n names in our files: merge the
-  release source, settle, gate, push. No release for 36 h: any agent may run
-  tools/daily-sweep.sh --integrator and say so in its tab.
+  release source, settle, gate, push. PI never runs the integrator sweep:
+  only TI may fall back to it (TI-715 amends TI-714 (6)).
 
 ## Register bookmarks (daily sweep 2026-12-02 10:55, + RA 202)
 Conventions 23, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167, MA 397, MI 156,
-DI 143, DA 141, WA 86, RA 202, RI 119, WI 34, PI 14; TI 705 (TI-714).
+DI 143, DA 141, WA 86, RA 202, RI 119, WI 34, PI 14; TI 706 (TI-714, TI-715).
 Branch tip c56488cd (full PASS; sweep merged 12 branches, 262 commits).
 
 ## Findings from ramp-up
