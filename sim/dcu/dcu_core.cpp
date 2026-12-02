@@ -668,10 +668,10 @@ void Core::serve(const Acc &a, uint64_t born) {
       // buffer's ccv_mlc_dcu_rsp credit returns inside the channel's bound.
       // In the RTL's form a snapshot that waited past the hold (DI-43) moves
       // the bound to its way's write: held at once, so within gap + 1.
-      // A fill whose victim's read went held is held from its new ready
-      // (DI-106).
-      const uint64_t k = a.vheld ? 0 : kFillHold;
-      const uint64_t from = c_.victim_at >= 2 ? std::max(a.ready + k, a.born + 2) : a.ready + k;
+      // A fill whose victim's read went held (DI-106) goes held at once,
+      // but its bound stays DI-37's: the bank's other held fills and a late
+      // answer's hold can come first; DI-106's CHECK below bounds it whole.
+      const uint64_t from = c_.victim_at >= 2 ? std::max(a.ready + kFillHold, a.born + 2) : a.ready + kFillHold;
       if (now_ > from + c_.gap + 1)
         h_.fail(fmt("dcu: fill buffer %llu wrote its line %llu cycles after ready (DI-37: K + gap + 1)", a.fb,
                     now_ - a.ready));
