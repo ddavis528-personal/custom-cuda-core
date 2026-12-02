@@ -40,7 +40,9 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    SWEEP-n row: DI runs no repo sweep of its own (disable the daily sweep
    task trig_012HeCB5PRdC5uQzvjzTtU7g then, keep the register read), merges
    the source the SWEEP-n names, and gate-push refuses a push lacking one of
-   the last 2 release sources. Nothing changes until SWEEP-1.
+   the last 2 release sources. Nothing changes until SWEEP-1. TI-715 (DA):
+   only TI may ever run the integrator sweep in SW's place; DI never does,
+   however long the gap (after an outage, wait for SW's next sweep).
 00000. MA-66 park, gating now (merge of di-evr through 061246657 on
    9853171ff): fill answers rank ahead of parked re-reads (MA rev 421 (a));
    CCV_DCU_PARK_W_FILL 4 (a fill answer raises the level at W_f; cm128
@@ -145,6 +147,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Sweep 12-02: MI 157, MA 405, AR 496, OA 614, TI 704, OI 518, DA 141, RA 201,
+Sweep 12-02: MI 157, MA 405, AR 496, OA 614, TI 706, OI 518, DA 141, RA 201,
 RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-126 (.228578, rev 164); MA rev 423; AR 501.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
