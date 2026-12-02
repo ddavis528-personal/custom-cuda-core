@@ -1381,7 +1381,15 @@ today only `rtl/clk/ccv_common_clk.ngd.json`. An example:
 ```
 
 An input's `arrival` or an output's `required` time, in NGD from the flop
-that launches it, or `observation`, with who set it, when and why. The
+that launches it, or `observation`, with who set it, when and why. A port
+whose budget differs by the module's parameters (RI-86, TI-702) takes a
+list of entries instead, each with an optional `"when": {"PARAM": value,
+...}`, matched against the parameters of the unit that measures the module
+or of the instance a parent cuts out: the first that matches wins, and the
+one without `when`, last, is the fallback. A list that nothing matches with
+no fallback, or a `when` naming a parameter the module lacks, is refused
+(NGD-4). `ccv_common_cr_dst.ngd.json` is the first: at `FLOPPED 0` its
+credit is a flop, required at 0, and `rel_n` reaches only its own flops. The
 module's owner keeps the file and declares an inner helper. The module is
 checked against its file, and an assembled block is checked from all of
 them: the budgets must **converge**, each driver's required time no later
@@ -1528,7 +1536,10 @@ A no-flop sending end may have its credit input alone budgeted the same way,
 an entry with `"port": "credit"` (AR 442 (1); first `rcu_pca_mig` at RCU, at
 10 NGD): its valid, payload and lead stay at 0 NGD, and an entry there naming
 any of them, or no port, is refused (`tools/ccv_links.py`
-`port_budget_entries`). check-ngd does not yet read such an entry.
+`port_budget_entries`). check-ngd holds the credit input from the
+wrapper's port at 0 to the block's input budget for it (AR 487, RI-86 (d):
+`rcu_pca_mig_credit` at 15 in `ccv_rcu.ngd.json`, into `rcu_mig`'s COMB
+`cr_src`), as it holds a receiving end's data.
 A lead field of such a payload may take its own budget, split across the
 crossing (DA tab rev 116, re:RI-26 and re:AR-334, 2026-11-09: on
 `ooe_rcu_issue` at RCU, lead_opcode, lead_done_row, lead_pred_we and
