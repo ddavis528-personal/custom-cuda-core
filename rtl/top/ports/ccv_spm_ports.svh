@@ -69,7 +69,19 @@
   output ccv_spm_miu_rsp_t spm_miu_rsp_s3_payload,
   input  logic spm_miu_rsp_s3_credit,
   input  logic spm_miu_rsp_s3_stall,
-  output logic spm_miu_rsp_wake
+  output logic spm_miu_rsp_wake,
+  // rau -> spm
+  input  logic rau_spm_zero_valid,
+  input  ccv_rau_spm_zero_t rau_spm_zero_payload,
+  output logic rau_spm_zero_credit,
+  output logic rau_spm_zero_stall,
+  input  logic rau_spm_zero_wake,
+  // spm -> rau
+  output logic spm_rau_zero_done_valid,
+  output ccv_spm_rau_zero_done_t spm_rau_zero_done_payload,
+  input  logic spm_rau_zero_done_credit,
+  input  logic spm_rau_zero_done_stall,
+  output logic spm_rau_zero_done_wake
 `ifdef CCV_CHECK
   , output logic clk_gated
 `endif
@@ -82,4 +94,6 @@
   , output logic [63:0] spm_miu_rsp_s1_tid
   , output logic [63:0] spm_miu_rsp_s2_tid
   , output logic [63:0] spm_miu_rsp_s3_tid
+  , input  logic [63:0] rau_spm_zero_tid
+  , output logic [63:0] spm_rau_zero_done_tid
 `endif
