@@ -95,6 +95,7 @@ struct Rsp {
   /// valid until every answer has left; -1 for any other.
   int fid = -1;
   uint64_t born = 0;   ///< the cycle it was owed (a late answer's age)
+  bool parked = false; ///< a bank answer that found no slot, moved to the response park (MA-66): its bank is free
 };
 
 /// A request launched on ccv_dcu_mlc_req.
@@ -137,6 +138,8 @@ struct Config {
   unsigned victim_at = 1;
   unsigned lat_notice = ccv::prov::kLatFillNotice;   ///< CCV_LAT_FILL_NOTICE
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
+  unsigned park = 0;             ///< response park entries (MA-66, MA rev 406), shared; 0: none (a late answer holds its bank)
+  unsigned park_w = 16;          ///< the slot-guarantee level's wait, W (MA rev 406: start CCV_DCU_BANK_AGE)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}
   unsigned wb = 2;               ///< the writeback buffer's entries
@@ -185,6 +188,9 @@ struct Out {
   /// acknowledgement's at once).
   unsigned fill_release = 0;
   std::optional<ProbeAck> prb_ack;   ///< its payload launch returns the probe's credit
+  /// The slot-guarantee level (MA-66, MA rev 406): a late answer has waited
+  /// park_w cycles; MIU leaves a slot free while it is high.
+  bool slot_guarantee = false;
 };
 
 struct Hooks {

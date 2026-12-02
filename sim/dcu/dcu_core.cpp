@@ -2009,6 +2009,12 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     if (a == 3 || a == 1) return x.bank < y.bank;
     return false;
   });
+  // The response park (MA-66, MA rev 406): a bank answer that finds no
+  // slot moves into one of `park` shared entries and frees its bank; only
+  // with the park full does it hold its bank. dcu-no-park, the control,
+  // never parks.
+  unsigned parked = 0;
+  for (const Rsp &x : late_) parked += x.parked;
   for (auto it = late_.begin(); it != late_.end();) {
     int s = -1;
     if (it->bank < 0 && it->fid < 0) {
@@ -2018,6 +2024,11 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
         if (!used[k] && p.rsp_can[k] && cr[k] > resv_[k]) s = int(k);
     }
     if (s >= 0) {
+      if (it->parked) {
+        --parked;
+        h_.peak("dcu_park_wait_max", t - it->born);
+      }
+      if ((it->bank >= 0 || it->fid >= 0) && t - it->born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
       it->slot = unsigned(s);
       o.rsps.push_back(*it);
       used[s] = true;
@@ -2041,7 +2052,13 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
         h_.peak("dcu_rsp_wait_max", t - it->born);
       }
       if (it->fid >= 0) h_.hit("dcu_fill_rsp_wait");
-      if (it->bank >= 0) {
+      if (it->bank >= 0 && !it->parked && parked < c_.park && c_.brk != "dcu-no-park") {
+        it->parked = true;
+        ++parked;
+        h_.hit("dcu_rsp_parked");
+        h_.peak("dcu_park_max", parked);
+      }
+      if (it->bank >= 0 && !it->parked) {
         h_.hit("dcu_late_holds_bank");
         for (Acc &x : bq_[unsigned(it->bank)])
           if (x.k == Acc::FillW) {
@@ -2052,6 +2069,16 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
       }
       ++it;
     }
+  }
+  // The slot-guarantee level (MA rev 406): high while a late answer has
+  // waited W; dcu-no-yield, the control, never raises it.
+  {
+    uint64_t oldest = 0;
+    for (const Rsp &x : late_)
+      if (x.bank >= 0 || x.fid >= 0 || x.parked) oldest = std::max(oldest, t - x.born);
+    o.slot_guarantee = oldest >= c_.park_w && c_.brk != "dcu-no-yield";
+    if (oldest >= c_.park_w) h_.hit("dcu_rsp_wait_ge_w");
+    if (o.slot_guarantee) h_.hit("dcu_slot_guarantee");
   }
   // Fill answers that launched: their entries owe one fewer.
   // CHECKs (part 4): a recovered UE's second answer comes from a fill, and
