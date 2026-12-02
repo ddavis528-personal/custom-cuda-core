@@ -157,6 +157,7 @@ struct Config {
   bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = 8;           ///< the slot-guarantee level's wait, W (MA rev 410: 8, final)
+  bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
   unsigned park_w_fill = 4;      ///< a fill answer's, W_f (CCV_DCU_PARK_W_FILL; MA rev 422, AR 501)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}

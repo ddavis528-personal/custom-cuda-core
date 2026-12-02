@@ -410,7 +410,9 @@ void Core::rsCheck(uint64_t age, bool fill) {
 bool Core::parkCapped(unsigned b) const {
   if (!c_.park_bank) return false;
   unsigned n = 0;
-  for (const Rsp &x : late_) n += x.parked && unsigned(x.bank) == b;
+  for (const Rsp &x : late_) n += (x.parked || c_.park_resv) && x.bank >= 0 && unsigned(x.bank) == b;
+  if (c_.park_resv)   // a read in flight may park: its entry is reserved at issue
+    for (const auto &x : timed_) n += x.second.bank >= 0 && unsigned(x.second.bank) == b && x.second.way >= 0;
   return n >= c_.park_bank;
 }
 
