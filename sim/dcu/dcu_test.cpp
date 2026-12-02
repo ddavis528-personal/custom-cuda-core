@@ -1391,6 +1391,35 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
 
+  // DI-37 (MA rev 403): a fill write held K cycles takes the bank ahead of
+  // a lost lookups' queue, so it writes within K + (gap + 1) + 2 (fills - 1)
+  // of ready; dcu-fill-unheld, the control, leaves it in queue order behind
+  // them, refused by the corrected CHECK.
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-fill-unheld-control" : "fill-held", [&] {
+      Config c = cfg(9);
+      c.ways = 1;
+      if (ctl) c.brk = "dcu-fill-unheld";
+      Bench b(c);
+      std::vector<uint64_t> hot;
+      for (unsigned i = 1; hot.size() != 14; ++i)
+        if ((i * 8) % c.sets != (0x6000 / kLineBytes) % c.sets) hot.push_back(bank0(i));
+      for (uint64_t pa : hot) warm(b, pa);
+      b.reqs[b.t] = {rd(0, 2, 0x6000)};   // a clean miss: no victim read
+      b.run(b.t + 4);
+      const uint64_t F = b.mlc.back().first + b.mlc_lat;
+      unsigned id = 10;
+      for (uint64_t d = 0; d != 10; ++d)
+        for (unsigned s = 0; s != 2; ++s, ++id) b.reqs[F - 6 + d].push_back(rd(s, id, hot[(2 * d + s) % hot.size()]));
+      b.run(F + 200);
+      if (ctl) {
+        EXPECT(refused(b, "DI-37"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.bins["dcu_fill_held"] >= 1, "the fill went held");
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
   else std::printf("dcu-test: all passed\n");
   return g_fail ? 1 : 0;

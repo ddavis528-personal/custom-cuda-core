@@ -307,6 +307,7 @@ private:
     bool vheld = false;   ///< FillW: its victim's read went held (DI-106): held from its new ready, no second K
     uint64_t r0 = 0;      ///< FillW with a dirty victim: its first ready, the DI-106 bound's start
     bool unb = false;     ///< FillW: held, it waited on a term DI-37 leaves to the channel (a writeback buffer, an older store)
+    bool late = false;    ///< FillW: a late answer held its bank while it waited (no DCU-local bound; MA rev 403)
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
   std::vector<std::deque<Acc>> bq_;        ///< deferred work, oldest first
