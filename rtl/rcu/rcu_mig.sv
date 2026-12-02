@@ -251,6 +251,7 @@ module rcu_mig #(
   // clears the bit before any restore of it can come. Dropped a cycle after
   // landing as a late drop is, its credit returned, no launch.
   logic c1k_cr02h;
+  wire [NWP-1:0] kmv_cr02h = kmask_cr02h | (kact_cr02h ? kmn_cr02h : '0);   // inmask() as a vector, for c1k
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       kact_cr02h <= 1'b0;
@@ -321,7 +322,7 @@ module rcu_mig #(
     end else if (kmp_en_cr01h) begin
       mjl_cr02h <= mq_land_cr01h;
       cjl_cr02h <= cq_land_cr01h;
-      c1k_cr02h <= DIR1_DROP & crxv_cr01h & cd_cr01h & inmask(cw_cr01h, kmask_cr02h, kact_cr02h, kmn_cr02h);
+      c1k_cr02h <= DIR1_DROP & crxv_cr01h & cd_cr01h & kmv_cr02h[cw_cr01h];   // one mux off cw (NGD-3)
       kmh_cr03h <= kmhn_cr02h;
     end
   end
