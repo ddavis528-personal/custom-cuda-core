@@ -3263,6 +3263,53 @@ void testA3CreditFree() {
   EXPECT(!done, "an A3 that waits for a credit behind its own A1's held entry should hang");
 }
 
+/// OA 588 (re:MI-95 (A)): a demotion's and a kill's bulk discard name the
+/// youngest entry as the branch, so rob_tag's index == disp (branch == tail,
+/// the whole ROB); a mispredict's never does. Stores sit at MIU uncommitted
+/// behind a missing load when the warp is demoted (warp 0) or killed
+/// (warp 1). The control names head - 1. Returns whether the checks held.
+bool discardTail(bool control) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.inject_discard_head = control;
+  unsigned seen = 0, bad = 0;
+  for (unsigned kill = 0; kill != 2; ++kill) {
+    Env e(c, 11 + kill);
+    e.keep_log = true;
+    e.miss_extra = 80;
+    std::vector<Op> p;
+    for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = 1 + i; a.nsrc = 1; p.push_back(a); }
+    Op ld; ld.k = kLoad; ld.dst = 7; ld.nsrc = 1; p.push_back(ld);
+    for (unsigned i = 0; i != 3; ++i) { Op st; st.k = kStore; st.src[0] = 1 + i; st.src[1] = 2; st.nsrc = 2; p.push_back(st); }
+    for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 8 + i; a.src[0] = 7; a.nsrc = 1; p.push_back(a); }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(kill, kill, p);
+    for (unsigned k = 0; k != 30; ++k) e.step();
+    const size_t from = e.log.size();
+    if (kill) e.core.kill(1u << kill, 2); else e.core.demote(0);
+    for (unsigned k = 0; k != 200; ++k) e.step();
+    for (size_t i = from; i != e.log.size(); ++i)
+      for (const Memop &m : e.log[i].memops)
+        if (m.mem_op == 0xF) {
+          ++seen;
+          bad += (m.rob_tag & ((1u << ccv::prov::kWRobIdx) - 1)) != m.disp;
+        }
+    if (!control) for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  }
+  if (!control) {
+    g_test = "discard tail (OA 588)";
+    EXPECT(seen >= 2, "%u to-retirement discards, want one per demote and kill", seen);
+    EXPECT(!bad, "%u of %u to-retirement discards name a branch other than the youngest", bad, seen);
+  }
+  return seen >= 2 && !bad;
+}
+
+void testDiscardTail() {
+  discardTail(false);
+  const bool held = discardTail(true);
+  std::printf("  %-24s %s\n", "control discard-head", held ? "MISSED" : "caught");
+}
+
 void testCtaSlot() {
   ctaSlot(false);
   const bool held = ctaSlot(true);
@@ -7744,6 +7791,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testSwap();
     testDemote();
     testDemoteRefused();
+    testDiscardTail();
     testRestore();
     testKill();
     testFinalExit();
@@ -7981,6 +8029,7 @@ int main(int argc, char **argv) {
   testPairHeads();
   testSwap();
   testDemoteRefused();
+  testDiscardTail();
   testParkedLayout();
   testFinalExit();
   testCtaSlot();

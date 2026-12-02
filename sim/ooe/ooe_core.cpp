@@ -766,6 +766,7 @@ void Core::cycle(uint64_t now) {
     cw_prev_[si] = rlog_.cw[si];
   }
   sendRedirect();
+  mapQueueStep();
   readyRegister();
   requestRegister();
   namePressureStats();
@@ -2910,10 +2911,19 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
     d.warp = s.warp;
     d.cta_slot = cfg_.inject_cta_slot_zero ? 0 : s.cta_slot;
     d.mem_op = 0xF;
-    const unsigned branch = to_retirement ? (s.head + cfg_.rob_depth - 1) % cfg_.rob_depth
-                                          : unsigned(keep_idx);
-    d.rob_tag = tagOf(slot, branch);
+    // OA 588 (re:MI-95 (A)): a to-retirement discard's rob_tag index is
+    // disp, the youngest entry, so branch == tail exactly for a demotion or
+    // a kill (the whole ROB) and never for a mispredict, whose range is
+    // never empty. head - 1 breaks the contract once the ROB is not a power
+    // of two deep (MIU reads the index modulo 2^W).
     d.disp = (s.head + s.count - 1) % cfg_.rob_depth;   // youngest allocated
+    const unsigned branch = !to_retirement ? unsigned(keep_idx)
+                            : cfg_.inject_discard_head ? (s.head + cfg_.rob_depth - 1) % cfg_.rob_depth
+                                                       : d.disp;
+    if (!cfg_.inject_discard_head && to_retirement != (branch == d.disp))
+      err("OA 588: warp %u's %s discard names branch %u, youngest %u", s.warp,
+          to_retirement ? "to-retirement" : "mispredict", branch, d.disp);
+    d.rob_tag = tagOf(slot, branch);
     // OA 610: MIU spares a load at a bulk discard only when OOE asks: while
     // the slot has loads retired at acceptance whose data is not in
     // (lra_out, which already holds drained), on a demotion's or a
@@ -3071,6 +3081,41 @@ void Core::releaseSlot(unsigned slot) {
   s = fresh;
 }
 
+/// OA 604: ooe_ratmap's queue after the cycle's maps. They join behind those
+/// waiting; a kill drops every waiting map of a slot it holds killing (OA 589
+/// (5)), an arriving one unsent too; then the oldest is picked, its payload
+/// read next cycle.
+void Core::mapQueueStep() {
+  const size_t n_old = mapq_.size();
+  for (const RatMap &m : out.maps) {
+    const int si = slotOf(m.warp);
+    if (si < 0) { err("OA 604: a map of warp %u, which holds no slot", m.warp); continue; }
+    mapq_.push_back({unsigned(si), m.warp});
+  }
+  size_t k = 0;
+  for (auto it = mapq_.begin(); it != mapq_.end(); ++k) {
+    // Killing as ooe_slot's state shows it (a kill's release this cycle
+    // shows it empty; its maps went when the kill landed).
+    const bool kl = slot_[it->slot].st == WarpState::kKilling && !((slotlog_.release >> it->slot) & 1u);
+    if (!kl || cfg_.inject_kill_map_send) { ++it; continue; }
+    count("map.kill_dropped");
+    const unsigned w = it->warp;
+    if (k < n_old) out.map_drops.push_back(w);
+    else
+      for (auto m = out.maps.begin(); m != out.maps.end(); ++m)
+        if (m->warp == w) { out.maps.erase(m); break; }
+    it = mapq_.erase(it);
+  }
+  map_read_ = -1;
+  if (mapq_.empty()) return;
+  const MapWait &f = mapq_.front();
+  if (slot_[f.slot].st == WarpState::kKilling && !((slotlog_.release >> f.slot) & 1u))
+    err("OA 604: warp %u's map leaves after the kill of its slot %u landed", f.warp, f.slot);
+  if (mapq_.size() > 1) count("map.queued");
+  map_read_ = int(f.slot);
+  mapq_.pop_front();
+}
+
 void Core::control() {
   SlotLog &sl = slotlog_;
   sl.ran = true;
@@ -3085,6 +3130,33 @@ void Core::control() {
       if ((v.release >> si) & 1u) releaseSlot(si);
   sl.release = 0;   // logged at the decision, not here
   uint32_t kill_release = 0;
+  // OA 604: ooe_ratmap's queue as this cycle's pick finds it: the maps
+  // waiting, then the demotions' maps arriving now (decided a verdict lag
+  // ago), in order. A demoting slot's drained goes in the cycle its map is
+  // picked or later (map_wait: in the queue, not its head), so RAU never
+  // frees and reloads the slot before the map's payload is read. The pick
+  // among the waiting reads only ooe_ratmap's flops, so ooe_slot sees mpw
+  // and mpa from them; an arriving map waits behind any waiting one or a
+  // lower slot's (ooe_ratmap's order).
+  uint32_t map_wait = 0, map_pend = 0;
+  {
+    int front = -1;
+    for (const MapWait &q : mapq_) {
+      if (front < 0) front = int(q.slot);
+      map_pend |= 1u << q.slot;
+    }
+    sl.mpa = !mapq_.empty();
+    sl.mpw = map_pend & ~(front < 0 ? 0u : 1u << front);
+    for (const VerdictHold &v : due_now)
+      for (const RatMap &m : v.maps) {
+        const int si = slotOf(m.warp);
+        if (si < 0) continue;
+        if (front < 0) front = si;
+        map_pend |= 1u << si;
+      }
+    map_wait = map_pend & ~(front < 0 ? 0u : 1u << front);
+    if (map_read_ >= 0) map_pend |= 1u << map_read_;
+  }
   for (unsigned si = 0; si != slot_.size() && si != 8; ++si) {
     if (atomAtHead(si)) sl.ath |= 1u << si;
     if (slot_[si].exit_retired) sl.xr |= 1u << si;
@@ -3096,6 +3168,10 @@ void Core::control() {
   for (const Alloc &a : allocs_) {
     if (a.slot >= slot_.size()) { err("alloc names tier-1 slot %u", a.slot); continue; }
     Slot &s = slot_[a.slot];
+    // OA 604: no slot is released or rewritten while ooe_ratmap holds its
+    // map, or in the cycle it reads the map's payload.
+    if (a.op != kAllocRestoreActivate && ((map_pend >> a.slot) & 1u) && s.st != WarpState::kFree)
+      err("OA 604: slot %u (warp %u) freed or reloaded while ooe_ratmap holds its map", a.slot, s.warp);
     switch (a.op) {
     case kAllocLaunch:
     case kAllocRestoreAlloc: {
@@ -3453,6 +3529,8 @@ void Core::control() {
           if (narrow && nameWidth(n) != s.cw[a])
             err("OI-57: warp %u's R%u parks at width %u, its committed width %u", s.warp, a, nameWidth(n), s.cw[a]);
         }
+      } else if (((map_wait >> si) & 1u) && !cfg_.inject_release_early) {
+        count("drained.map_wait");   // OA 604: its map still waits in ooe_ratmap
       } else {
         // pc_kept (AR 408, OA 470): nothing retired since the allocation,
         // so RAU's PC stands; the PC this drain would send must be it, or
