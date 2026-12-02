@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 498, TI 705, OA 614, OI 518, IS 211,
-  RA 201, RI 119, CP 167, MA 413, DA 141, Conventions 23, MI 158, DI 160,
+- **Bookmarks** (revs read through): AR 499, TI 705, OA 614, OI 518, IS 211,
+  RA 201, RI 119, CP 167, MA 419, DA 141, Conventions 23, MI 158, DI 160,
   WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
