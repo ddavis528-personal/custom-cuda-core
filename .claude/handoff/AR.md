@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 494, TI 698, OA 606, OI 511, IS 211,
-  RA 191, RI 114, CP 166, MA 384, DA 141, Conventions 23, MI 127, DI 140,
+  RA 191, RI 114, CP 166, MA 386, DA 141, Conventions 23, MI 127, DI 140,
   WA 82, PI 10 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
   DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
