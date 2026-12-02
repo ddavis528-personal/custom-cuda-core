@@ -869,7 +869,17 @@ void Core::schedule() {
     ontime_.erase(it);
   }
   due_now_ = due;
-  for (unsigned b = 0; b != c_.banks; ++b) {
+  // MA rev 416: with park_age, the banks take their turns (and so their
+  // re-reads their slots) oldest parked answer first; else bank order.
+  std::vector<unsigned> order(c_.banks);
+  for (unsigned b = 0; b != c_.banks; ++b) order[b] = b;
+  if (c_.park_age) {
+    std::vector<uint64_t> key(c_.banks, ~0ull);
+    for (const Rsp &x : late_)
+      if (x.parked) key[unsigned(x.bank)] = std::min(key[unsigned(x.bank)], x.born);
+    std::stable_sort(order.begin(), order.end(), [&](unsigned x, unsigned y) { return key[x] < key[y]; });
+  }
+  for (const unsigned b : order) {
     std::vector<Req> in;
     for (const Req &r : due)
       if (bankOf(r.pa) == b) in.push_back(r);
@@ -2096,8 +2106,10 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     promise_at_.erase({it->first, s});
     it = promised_.erase(it);
   }
-  for (auto it = timed_.begin(); it != timed_.end() && it->first <= t; it = timed_.erase(it))
+  for (auto it = timed_.begin(); it != timed_.end() && it->first <= t; it = timed_.erase(it)) {
     late_.push_back(it->second);
+    late_.back().rd = t;
+  }
   // Contracted answers (and the miss path's) on their own slot first; then
   // late bank answers, lowest bank first, each on the lowest free slot. One
   // that finds none keeps its word and holds its bank (slice 1, response
@@ -2200,11 +2212,13 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     }
   }
   // The slot-guarantee level (MA rev 406): high while a late answer has
-  // waited W; dcu-no-yield, the control, never raises it.
+  // waited W since its bank read (rd, MA rev 416: the bank queue before
+  // the read is its own term, which no slot yield drains); dcu-no-yield,
+  // the control, never raises it.
   {
     uint64_t oldest = 0;
     for (const Rsp &x : late_)
-      if (x.bank >= 0 || x.fid >= 0 || x.parked) oldest = std::max(oldest, t - x.born);
+      if (x.bank >= 0 || x.fid >= 0 || x.parked) oldest = std::max(oldest, t - x.rd);   // from the read (MA rev 416)
     o.slot_guarantee = oldest >= c_.park_w && c_.brk != "dcu-no-yield";
     if (oldest >= c_.park_w) h_.hit("dcu_rsp_wait_ge_w");
     if (o.slot_guarantee) h_.hit("dcu_slot_guarantee");

@@ -95,6 +95,7 @@ struct Rsp {
   /// valid until every answer has left; -1 for any other.
   int fid = -1;
   uint64_t born = 0;   ///< the cycle it was owed (a late answer's age)
+  uint64_t rd = 0;     ///< the cycle it entered the response stage, its bank read's launch (the level's age; MA rev 416)
   bool parked = false; ///< a bank answer that found no slot, moved to the response park (MA-66): its bank is free
   uint64_t pa = 0;     ///< a hit's line (the park's descriptor and pin; MA rev 408)
   int way = -1;        ///< a hit's way, an index into l1_, or -1
@@ -144,6 +145,7 @@ struct Config {
   unsigned park = 16;            ///< descriptor park entries (MA-66, MA rev 408: 16, never full), shared; 0: none (a late answer holds its bank)
   unsigned park_bank = 0;        ///< MA rev 413: a bank issues no read while this many of its answers are parked (0: no cap)
   bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
+  bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = 8;           ///< the slot-guarantee level's wait, W (MA rev 410: 8, final)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}
