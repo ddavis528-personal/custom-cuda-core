@@ -145,7 +145,8 @@ struct Config {
   unsigned victim_at = 1;
   unsigned lat_notice = ccv::prov::kLatFillNotice;   ///< CCV_LAT_FILL_NOTICE
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
-  unsigned park = 16;            ///< descriptor park entries (MA-66, MA rev 408: 16, never full), shared; 0: none (a late answer holds its bank)
+  unsigned park = 32;            ///< descriptor park entries (MA-66; MA rev 423: banks x (k + i) = 32, never full), shared; 0: none (a late answer holds its bank)
+  unsigned park_inflight = 2;    ///< CCV_DCU_PARK_INFLIGHT, i: a bank's reads in flight that may park past its cap, ceil((D+3) / read interval) (MA rev 423)
   unsigned park_bank = 2;        ///< MA rev 413: a bank issues no read while this many of its answers are parked (MA rev 417: 2; 0: no cap)
   /// The response stage's bounds (rsBound() 28, rsFillBound() 20; MA rev 421-422, AR 501).
   /// Their CHECKs hold only where MIU yields to the level (DI-113): rs_check,

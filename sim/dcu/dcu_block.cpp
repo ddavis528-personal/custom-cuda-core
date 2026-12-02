@@ -98,6 +98,7 @@ private:
     c.gap = envU("CCV_DCU_STORE_GAP", c.gap);
     c.park = envU("CCV_DCU_PARK", c.park);       // MA-66: measured before MA sets N
     c.park_w = envU("CCV_DCU_PARK_W", c.park_w);
+    c.park_inflight = envU("CCV_DCU_PARK_INFLIGHT", c.park_inflight);
     c.park_w_fill = envU("CCV_DCU_PARK_W_FILL", c.park_w_fill);
     c.park_resv = envU("CCV_DCU_PARK_RESV", c.park_resv) != 0;
     c.park_bank = envU("CCV_DCU_PARK_BANK", c.park_bank);   // MA rev 413 cap k, measured
