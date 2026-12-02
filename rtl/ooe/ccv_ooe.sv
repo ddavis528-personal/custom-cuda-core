@@ -1002,7 +1002,7 @@ module ccv_ooe (
     .mo_pay_cq04h(mempl_mo_pay_cq09h)
   );
 
-  ooe_cmcap #(.NC(4), .PW(7), .R(4), .C(2)) u_cmcap (
+  ooe_cmcap #(.NC(4), .PW(8), .R(4), .C(2)) u_cmcap (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
     .cmpl_l_cq00h(tp_cmcap_cmpl_l_cq00h),
