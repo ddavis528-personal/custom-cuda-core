@@ -663,15 +663,35 @@ void Core::serve(const Acc &a, uint64_t born) {
       h_.hit("dcu_fill_write");
     } else {
       if (now_ - a.born >= c_.age) h_.hit("dcu_fill_write_aged");
-      // CHECK (DI-37): a fill writes within K + gap + 1 of ready (a store
-      // write booked just before its hold began can still go first), so its
+      // CHECK (DI-37, corrected by MA rev 403): a fill writes within
+      // K + (gap + 1) + 2 (CCV_CREDIT_DEPTH - 1) of ready: its hold, a
+      // store write booked just before the hold began, and the bank's other
+      // held fills (a victim read and a write each) ahead of it; so its
       // buffer's ccv_mlc_dcu_rsp credit returns inside the channel's bound.
-      // In the RTL's form a snapshot that waited past the hold (DI-43) moves
-      // the bound to its way's write: held at once, so within gap + 1.
+      // A late answer's hold of its bank waits on response credits, which
+      // DCU does not bound: such a fill is binned (dcu_fill_late_exempt)
+      // and left to the channel's check. In the RTL's form a snapshot that
+      // waited past the hold (DI-43) moves the bound's start to its way's
+      // write.
+      // A fill whose victim's read went held (DI-106) goes held at once,
+      // but its bound stays DI-37's: the bank's other held fills and a late
+      // answer's hold can come first; DI-106's CHECK below bounds it whole.
       const uint64_t from = c_.victim_at >= 2 ? std::max(a.ready + kFillHold, a.born + 2) : a.ready + kFillHold;
-      if (now_ > from + c_.gap + 1)
-        h_.fail(fmt("dcu: fill buffer %llu wrote its line %llu cycles after ready (DI-37: K + gap + 1)", a.fb,
-                    now_ - a.ready));
+      const uint64_t others = 2 * (uint64_t(ccv::kCreditDepth) - 1);
+      if (now_ > from + c_.gap + 1 + others) {
+        if (a.late) h_.hit("dcu_fill_late_exempt");
+        else
+          h_.fail(fmt("dcu: fill buffer %llu wrote its line %llu cycles after ready (DI-37: K + gap + 1 + 2 (fills - 1))",
+                      a.fb, now_ - a.ready));
+      }
+      // CHECK (DI-106): a fill behind its dirty victim's read writes within
+      // K + 2 (gap + 1) + 2 of its first ready: the read held at K, behind
+      // at most a booked write, then the write, 2 on, held at once. Not
+      // when it waited on a writeback buffer or an older store to its
+      // victim (the channel's check bounds those, DI-37).
+      if (a.r0 && !a.unb && now_ > a.r0 + kFillHold + 2 * (c_.gap + 1) + 2)
+        h_.fail(fmt("dcu: fill buffer %llu wrote its line %llu cycles after its victim's read was ready (DI-106: K + 2 (gap + 1) + 2)",
+                    a.fb, now_ - a.r0));
       fillWrite(a.fb);
     }
     break;
@@ -806,15 +826,29 @@ void Core::schedule() {
     size_t hf = bq_[b].size();
     for (size_t i = 0; i != bq_[b].size() && hf == bq_[b].size() && !flat; ++i) {
       const Acc &x = bq_[b][i];
-      if (x.k != Acc::FillW || now_ < x.ready + kFillHold || c_.brk == "dcu-fill-unheld") continue;
+      if (x.k != Acc::FillW || now_ < x.ready + (x.vheld ? 0 : kFillHold) || c_.brk == "dcu-fill-unheld") continue;
       // DI-37's unbounded terms (MA, DCU tab rev 115) rely on the channel's
       // 32-cycle check, each with its longest wait: a fill behind its
       // victim's read (no writeback buffer), behind an older store to its
       // victim (the hold suspended, its age kept), or in a bank a late
       // answer holds (in the response loop).
+      // DI-106 (MA's ruling, MA tab rev 400): a held fill's victim read
+      // joins the held class, so the fill behind it is not left behind a
+      // store burst: its EvictR goes first, still behind booked writes and
+      // an older store to the victim. dcu-evictr-unheld, the control,
+      // keeps the EvictR in queue order; the channel's 32-cycle check
+      // must catch the late credit.
+      size_t pick = i;
       if (!eligible(b, i)) {
-        h_.peak("dcu_fill_wait_victim_max", now_ - x.ready);
-        continue;
+        size_t ev = bq_[b].size();
+        for (size_t j = 0; j != i; ++j)
+          if (bq_[b][j].k == Acc::EvictR && bq_[b][j].fb == x.fb) { ev = j; break; }
+        if (ev != bq_[b].size() && c_.brk != "dcu-evictr-unheld" && !eligible(b, ev)) bq_[b][i].unb = true;
+        if (ev == bq_[b].size() || c_.brk == "dcu-evictr-unheld" || !eligible(b, ev)) {
+          h_.peak("dcu_fill_wait_victim_max", now_ - x.ready);
+          continue;
+        }
+        pick = ev;
       }
       // Its (set, way): the way its buffer reserved, whose line an older
       // store may still be reading or writing.
@@ -822,12 +856,16 @@ void Core::schedule() {
       uint64_t vl = ~uint64_t(0);
       for (unsigned k = 0; k != c_.ways; ++k)
         if (set[k].valid && set[k].rsv == int(x.fb)) vl = set[k].line;
+      if (pick != i) vl = bq_[b][pick].line;
       bool st = false;
-      for (size_t j = 0; j != i; ++j)
+      for (size_t j = 0; j != pick; ++j)
         st |= (bq_[b][j].k == Acc::StoreR || bq_[b][j].k == Acc::StoreW) &&
               (bq_[b][j].line == vl || bq_[b][j].line == x.line);
-      if (!st) hf = i;
-      else h_.peak("dcu_fill_wait_store_max", now_ - x.ready);
+      if (!st) hf = pick;
+      else {
+        bq_[b][i].unb = true;
+        h_.peak("dcu_fill_wait_store_max", now_ - x.ready);
+      }
     }
     const bool both = c_.brk == "bank-both-granted";
     // A store's booked write takes the bank now; an access now would still
@@ -843,11 +881,16 @@ void Core::schedule() {
     if ((bfree_[b] <= now_ && !next_booked) || (both && win != in.size())) {
       if (hf != bq_[b].size() && !(rf && rr != bq_[b].size())) {
         if (!in.empty()) h_.hit("dcu_fill_held_block");
-        h_.hit("dcu_fill_held");
+        h_.hit(bq_[b][hf].k == Acc::EvictR ? "dcu_evictr_held" : "dcu_fill_held");
         const Acc a = bq_[b][hf];
         bq_[b].erase(bq_[b].begin() + long(hf));
         claim(b);
         serve(a, a.born);
+        // Its fill stays held: it writes at the bank's next access after
+        // the read (ready, 2 on), without waiting K again.
+        if (a.k == Acc::EvictR)
+          for (Acc &x : bq_[b])
+            if (x.k == Acc::FillW && x.fb == a.fb) x.vheld = true;
       } else if (rr != bq_[b].size() || (!aged && fx != bq_[b].size())) {
         const size_t i = rr != bq_[b].size() ? rr : fx;
         if (!in.empty()) h_.hit(rr != bq_[b].size() ? "dcu_reread_block" : "dcu_fix_block");
@@ -1135,7 +1178,7 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
         *why = "dcu_miss_wait_filled";
         return false;
       }
-      if (m.second.reqs.size() >= c_.merge) {
+      if (m.second.reqs.size() >= c_.merge + (c_.brk == "dcu-fill-merge-uncapped" ? 1 : 0)) {
         *why = "dcu_miss_wait_list";
         return false;
       }
@@ -1333,6 +1376,14 @@ void Core::onFill(const Fill &f) {
       seen_load = true;
     }
   }
+  h_.peak("dcu_fill_merge_max", m.kst);
+  // CHECK (MA rev 401): a fill merges at most a merge list's stores
+  // (CCV_DCU_FILL_MERGE_MAX), whose term bounds its ready, F+k+3, and so
+  // its ccv_mlc_dcu_rsp credit (DI-107). dcu-fill-merge-uncapped, the
+  // control, lets a full list take one more, refused here.
+  if (m.kst > c_.merge)
+    h_.fail(fmt("dcu: the fill of line %llx merged %llu stores, past the cap %llu (DI-107)", m.line, m.kst,
+                c_.merge));
   // Answers: valid at F+4 with no store merged; else the encode follows the
   // last merge (F+k+3), so valid at F+k+5 (launch F+k+4), un-noticed.
   const uint64_t at_k = floorAt() + (m.kst ? m.kst + 1 : 0) - (c_.brk == "dcu-fill-early" ? 1 : 0);
@@ -1438,6 +1489,7 @@ bool Core::pickVictim(unsigned id) {
     }
   }
   bq_[b].push_back(Acc{Acc::FillW, now_, ready, m.line, Req{}, id, {}});
+  if (m.vdirty) bq_[b].back().r0 = ready;
   // dcu-wb-early, the control: the fill's write ahead of its victim's read.
   if (c_.brk == "dcu-wb-early" && m.vdirty) std::swap(bq_[b][bq_[b].size() - 1], bq_[b][bq_[b].size() - 2]);
   return true;
@@ -1551,6 +1603,9 @@ void Core::maybeFree(unsigned id) {
   if (m.fb && m.written && !m.owed) {
     m.fb = false;
     ++fill_release_;
+    // The fill buffer's hold, its landing to its credit's release (DI-106:
+    // the channel bound's DCU share), a dirty victim's apart.
+    h_.peak(m.vdirty ? "dcu_fill_hold_dirty_max" : "dcu_fill_hold_max", now_ - m.f_at);
   }
   const bool done = m.k == MK::Evict ? m.acked && !m.fb : m.written && !m.fb;
   if (done) {
@@ -1974,9 +2029,11 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
       if (it->fid >= 0) h_.hit("dcu_fill_rsp_wait");
       if (it->bank >= 0) {
         h_.hit("dcu_late_holds_bank");
-        for (const Acc &x : bq_[unsigned(it->bank)])
-          if (x.k == Acc::FillW && t >= x.ready + kFillHold)
-            h_.peak("dcu_fill_wait_late_max", t - x.ready);
+        for (Acc &x : bq_[unsigned(it->bank)])
+          if (x.k == Acc::FillW) {
+            x.late = true;
+            if (t >= x.ready + kFillHold) h_.peak("dcu_fill_wait_late_max", t - x.ready);
+          }
         bfree_[unsigned(it->bank)] = std::max(bfree_[unsigned(it->bank)], t + 1);
       }
       ++it;

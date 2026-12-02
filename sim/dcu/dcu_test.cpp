@@ -1090,6 +1090,33 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
 
+  // The merge cap (MA rev 401, DI-107): a fill merges at most its merge
+  // list's stores (4); a fifth store waits (miss-wait) and looks up after
+  // the write, so a later read sees every store. dcu-fill-merge-uncapped
+  // lets the list take a fifth, refused.
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-fill-merge-uncapped-control" : "fill-merge-cap", [&] {
+      Config c = cfg(9);
+      if (ctl) c.brk = "dcu-fill-merge-uncapped";
+      Bench b(c);
+      const unsigned n = c.merge + 1;
+      for (unsigned i = 0; i != n; ++i) b.reqs[i] = {st(i % kSlots, 1 + i, 0x2000, i, uint8_t(0x11 * (i + 1)))};
+      b.run(150);
+      b.reqs[150] = {rd(0, 20, 0x2000)};
+      b.run(200);
+      if (ctl) {
+        EXPECT(refused(b, "past the cap"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.peaks["dcu_fill_merge_max"] == c.merge, "merged %llu",
+             (unsigned long long)b.h.peaks["dcu_fill_merge_max"]);
+      bool all = b.rsp(20) != nullptr;
+      for (unsigned i = 0; all && i != n; ++i) all = b.rsp(20)->line[i] == uint8_t(0x11 * (i + 1));
+      EXPECT(all, "the read sees every store");
+      for (unsigned i = 0; i != n; ++i) EXPECT(b.rsp(1 + i), "store %u answered", 1 + i);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
   // A store hit on a shared line is an upgrade (AcquireData, its own way);
   // dcu-st-shared writes the shared line in place, refused.
   for (bool ctl : {false, true})
@@ -1317,6 +1344,79 @@ int main(int argc, char **argv) {
       }
       EXPECT(b.rsp(1) && b.rsp(1)->ue_first, "first answer before the fill");
       EXPECT(b.rspLast(1) && b.rspLast(1)->fid >= 0, "answered from a fill");
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
+  // DI-106 (MA's ruling, MA tab rev 400): a dirty victim's read, queued
+  // behind lookups that lost its bank while a lookup wins it every cycle,
+  // keeps its fill's write (and the fill buffer's ccv_mlc_dcu_rsp credit)
+  // waiting; once ready K, the read joins the held class, then the write.
+  // dcu-evictr-unheld, the control, keeps queue order: the write is late,
+  // refused (the DI-106 CHECK).
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-evictr-unheld-control" : "evictr-held", [&] {
+      Config c = cfg(9);
+      c.ways = 1;
+      if (ctl) c.brk = "dcu-evictr-unheld";
+      Bench b(c);
+      std::vector<uint64_t> hot;   // bank 0's lines, none in the victim's set
+      for (unsigned i = 1; hot.size() != 14; ++i)
+        if ((i * 8) % c.sets != (0x6000 / kLineBytes) % c.sets) hot.push_back(bank0(i));
+      for (uint64_t pa : hot) warm(b, pa);
+      b.reqs[b.t] = {st(0, 1, 0x6000, 0, 0x11)};
+      b.run(b.t + 60);
+      b.reqs[b.t] = {rd(0, 2, 0x6000 + uint64_t(c.sets) * kLineBytes)};
+      b.run(b.t + 4);
+      const uint64_t F = b.mlc.back().first + b.mlc_lat;
+      // Two hits a cycle to bank 0 from F - 6 for 10 cycles: one wins, one
+      // queues ahead of the victim's read (enqueued at F).
+      unsigned id = 10;
+      for (uint64_t d = 0; d != 10; ++d)
+        for (unsigned s = 0; s != 2; ++s, ++id) b.reqs[F - 6 + d].push_back(rd(s, id, hot[(2 * d + s) % hot.size()]));
+      b.fill_credits = true;
+      uint64_t rel = 0;   // the fill buffer's credit back
+      while (b.t < F + 200) {
+        const unsigned before = b.fcred;
+        b.run(b.t + 1);
+        if (b.fcred > before && !rel) rel = b.t - 1;
+      }
+      if (ctl) {
+        EXPECT(refused(b, "DI-106"), "the control is refused (credit back at F + %llu)",
+               (unsigned long long)(rel - F));
+        return;
+      }
+      EXPECT(b.h.bins["dcu_evictr_held"] == 1, "the victim's read went held");
+      EXPECT(rel && rel <= F + 3 + ccv::prov::kDcuFillAge + 2 * (c.gap + 1) + 2, "credit back at F + %llu",
+             (unsigned long long)(rel - F));
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
+  // DI-37 (MA rev 403): a fill write held K cycles takes the bank ahead of
+  // a lost lookups' queue, so it writes within K + (gap + 1) + 2 (fills - 1)
+  // of ready; dcu-fill-unheld, the control, leaves it in queue order behind
+  // them, refused by the corrected CHECK.
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-fill-unheld-control" : "fill-held", [&] {
+      Config c = cfg(9);
+      c.ways = 1;
+      if (ctl) c.brk = "dcu-fill-unheld";
+      Bench b(c);
+      std::vector<uint64_t> hot;
+      for (unsigned i = 1; hot.size() != 14; ++i)
+        if ((i * 8) % c.sets != (0x6000 / kLineBytes) % c.sets) hot.push_back(bank0(i));
+      for (uint64_t pa : hot) warm(b, pa);
+      b.reqs[b.t] = {rd(0, 2, 0x6000)};   // a clean miss: no victim read
+      b.run(b.t + 4);
+      const uint64_t F = b.mlc.back().first + b.mlc_lat;
+      unsigned id = 10;
+      for (uint64_t d = 0; d != 10; ++d)
+        for (unsigned s = 0; s != 2; ++s, ++id) b.reqs[F - 6 + d].push_back(rd(s, id, hot[(2 * d + s) % hot.size()]));
+      b.run(F + 200);
+      if (ctl) {
+        EXPECT(refused(b, "DI-37"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.bins["dcu_fill_held"] >= 1, "the fill went held");
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
 

@@ -14,8 +14,10 @@
 #include "dcu_core.h"
 #include "wayfold.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -56,6 +58,16 @@ public:
     for (size_t i = 0; i != sizeof c / sizeof *c; ++i)
       std::fprintf(f, "    \"%s\": %llu%s\n", c[i].first, (unsigned long long)c[i].second,
                    i + 1 == sizeof c / sizeof *c ? "" : ",");
+    std::fprintf(f, "  },\n  \"bins\": {\n");
+    size_t n = 0;
+    for (const auto &h : hits_)
+      std::fprintf(f, "    \"%s\": %llu%s\n", h.first.c_str(), (unsigned long long)h.second,
+                   ++n == hits_.size() ? "" : ",");
+    std::fprintf(f, "  },\n  \"peaks\": {\n");
+    n = 0;
+    for (const auto &p : peaks_)
+      std::fprintf(f, "    \"%s\": %llu%s\n", p.first.c_str(), (unsigned long long)p.second,
+                   ++n == peaks_.size() ? "" : ",");
     std::fprintf(f, "  }\n}\n");
     std::fclose(f);
   }
@@ -99,8 +111,17 @@ private:
 
   // ---- hooks ------------------------------------------------------------------
   void fail(const std::string &m) override { k_.fail("%s", m.c_str()); }
-  void hit(const char *bin, uint64_t n) override { k_.hit(bin, n); }
-  void peak(const char *bin, uint64_t v) override { k_.peak(bin, v); }
+  void hit(const char *bin, uint64_t n) override {
+    k_.hit(bin, n);
+    hits_[bin] += n;
+  }
+  std::map<std::string, uint64_t> hits_;    ///< the core's bins, for CCV_DCU_STATS
+  void peak(const char *bin, uint64_t v) override {
+    k_.peak(bin, v);
+    uint64_t &m = peaks_[bin];
+    m = std::max(m, v);
+  }
+  std::map<std::string, uint64_t> peaks_;   ///< the core's peaks, for CCV_DCU_STATS
   void dirty(uint64_t line, const D::Line &l) override {
     k_.dcu_dirty[line].assign(l.begin(), l.end());
   }
