@@ -122,7 +122,8 @@ module miu_rec #(
   // ---- The records' control (a few flops each, outside the gates) ---------
   (* keep *) logic [NR-1:0] al_q_cm02h;   // allocated
   logic [NR-1:0] fr_q_cm02h;           // freed last cycle
-  logic [NS*RW-1:0] tgb_q_cm01h;       // slot k's target record (A2)
+  (* keep *) logic [NS*RW-1:0] tgb_q_cm01h;     // slot k's target record (A2), out
+  (* keep *) logic [NS*RW-1:0] tgb_in_q_cm01h;  //   its copy for the paths inside
   logic [NS*NR-1:0] tg_cm01h;          //   decoded, one-hot
   (* keep *) logic [NR*EW-1:0] eno_q_cm02h;   // the MQ entry, out
   logic [NR*NE-1:0] eh_q_cm02h;        // the MQ entry, one-hot
@@ -324,19 +325,22 @@ module miu_rec #(
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       tgb_q_cm01h <= '0;
+      tgb_in_q_cm01h <= '0;
       tgv_q_cm01h <= '0;
     end else begin
       tgb_q_cm01h <= tgb_d_cm00h;
+      tgb_in_q_cm01h <= tgb_d_cm00h;
       tgv_q_cm01h <= rq_cm00h;
     end
   end
   always_comb
     for (int k = 0; k < NS; k++)
       for (int r = 0; r < NR; r++)
-        tg_cm01h[k*NR + r] = tgv_q_cm01h[k] && tgb_q_cm01h[k*RW +: RW] == RW'(r);
+        tg_cm01h[k*NR + r] = tgv_q_cm01h[k] && tgb_in_q_cm01h[k*RW +: RW] == RW'(r);
   // Slot k's target, out as it stands (MA rev 381): the entries take it
-  // under their own flop of the spend, so no copy a cycle on. tgb_q's
-  // paths inside are held to ar's budget (miu_rec.ngd.json).
+  // under their own flop of the spend, so no copy a cycle on. tgb_q drives
+  // only ar; the paths inside start at tgb_in_q, the same source and enable
+  // (MA rev 394: a copy, not a waiver; at every record count).
   assign ar_cm01h = tgb_q_cm01h;
 
   // ---- The input ports' flops ------------------------------------------------
