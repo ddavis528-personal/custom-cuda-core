@@ -357,8 +357,10 @@ module miu_rec #(
   // the records, each with its complement, so no compare inverts a net that
   // fans out to the whole array (MA rev 396).
   (* keep *) logic [4*NF*LW-1:0] ftl_q_cm02h, ftn_q_cm02h;
-  logic [NB-1:0] bv_q_cm01h, bv_q_cm02h;  logic [NB*TW-1:0] bt_q_cm02h;
-  logic [NQ-1:0] qv_q_cm01h, qv_q_cm02h;  logic [NQ*TW-1:0] qt_q_cm02h;
+  logic [NB-1:0] bv_q_cm01h, bv_q_cm02h;  (* keep *) logic [NB*RW-1:0] btr_q_cm02h;
+  (* keep *) logic [4*NB*LW-1:0] btl_q_cm02h, btn_q_cm02h;   // the back tags' L likewise
+  logic [NQ-1:0] qv_q_cm01h, qv_q_cm02h;  (* keep *) logic [NQ*RW-1:0] qtr_q_cm02h;
+  (* keep *) logic [4*NQ*LW-1:0] qtl_q_cm02h, qtn_q_cm02h;   // the query tags' L likewise
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       fv_q_cm01h <= '0; bv_q_cm01h <= '0; qv_q_cm01h <= '0;
@@ -386,13 +388,25 @@ module miu_rec #(
   end
   always_ff @(posedge miu_core_clk) begin
     if (bt_en_cm02h) begin
-      bt_q_cm02h <= bt_cm01h;
+      for (int j = 0; j < NB; j++) begin
+        btr_q_cm02h[j*RW +: RW] <= bt_cm01h[j*TW + LW +: RW];
+        for (int q = 0; q < 4; q++) begin
+          btl_q_cm02h[(q*NB + j)*LW +: LW] <= bt_cm01h[j*TW +: LW];
+          btn_q_cm02h[(q*NB + j)*LW +: LW] <= ~bt_cm01h[j*TW +: LW];
+        end
+      end
       bv_q_cm02h <= rst_r01h ? '0 : bv_q_cm01h;
     end
   end
   always_ff @(posedge miu_core_clk) begin
     if (qt_en_cm02h) begin
-      qt_q_cm02h <= qt_cm01h;
+      for (int j = 0; j < NQ; j++) begin
+        qtr_q_cm02h[j*RW +: RW] <= qt_cm01h[j*TW + LW +: RW];
+        for (int q = 0; q < 4; q++) begin
+          qtl_q_cm02h[(q*NQ + j)*LW +: LW] <= qt_cm01h[j*TW +: LW];
+          qtn_q_cm02h[(q*NQ + j)*LW +: LW] <= ~qt_cm01h[j*TW +: LW];
+        end
+      end
       qv_q_cm02h <= rst_r01h ? '0 : qv_q_cm01h;
     end
   end
@@ -405,7 +419,7 @@ module miu_rec #(
       for (int j = 0; j < NF; j++)
         fm_cm02h[r*NF + j] = fv_q_cm02h[j] && ftr_q_cm02h[j*RW +: RW] == RW'(r);
       for (int j = 0; j < NB; j++)
-        bm_cm02h[r*NB + j] = bv_q_cm02h[j] && bt_q_cm02h[j*TW + LW +: RW] == RW'(r);
+        bm_cm02h[r*NB + j] = bv_q_cm02h[j] && btr_q_cm02h[j*RW +: RW] == RW'(r);
     end
 
   // ---- The marks -----------------------------------------------------------------
@@ -471,8 +485,13 @@ module miu_rec #(
           tn = ftn_q_cm02h[((r / FQ)*NF + j)*LW +: LW];
           f |= fm_cm02h[r*NF + j] && &((d & t) | (~d & tn));
         end
-        for (int j = 0; j < NB; j++)
-          b |= bm_cm02h[r*NB + j] && ld_q_cm02h[(r*NL + l)*LW +: LW] == bt_q_cm02h[j*TW +: LW];
+        for (int j = 0; j < NB; j++) begin
+          logic [LW-1:0] d, t, tn;
+          d  = ld_q_cm02h[(r*NL + l)*LW +: LW];
+          t  = btl_q_cm02h[((r / FQ)*NB + j)*LW +: LW];
+          tn = btn_q_cm02h[((r / FQ)*NB + j)*LW +: LW];
+          b |= bm_cm02h[r*NB + j] && &((d & t) | (~d & tn));
+        end
         fk_cm02h[r*NL + l]   = f && !bk_q_cm02h[r*NL + l];
         bk_m_cm02h[r*NL + l] = b && !bk_q_cm02h[r*NL + l];
       end
@@ -598,10 +617,14 @@ module miu_rec #(
       // chain: a chain of NR ifs is NR muxes deep (64.4 NGD at 80, MI-102).
       qd_cm02h = '0;
       for (int r = 0; r < NR; r++)
-        for (int l = 0; l < NL; l++)
-          qd_cm02h[l] |= qt_q_cm02h[j*TW + LW +: RW] == RW'(r) &&
-                         ld_q_cm02h[(r*NL + l)*LW +: LW] == qt_q_cm02h[j*TW +: LW] &&
-                         !bk_q_cm02h[r*NL + l];
+        for (int l = 0; l < NL; l++) begin
+          logic [LW-1:0] d, t, tn;
+          d  = ld_q_cm02h[(r*NL + l)*LW +: LW];
+          t  = qtl_q_cm02h[((r / FQ)*NQ + j)*LW +: LW];
+          tn = qtn_q_cm02h[((r / FQ)*NQ + j)*LW +: LW];
+          qd_cm02h[l] |= qtr_q_cm02h[j*RW +: RW] == RW'(r) &&
+                         &((d & t) | (~d & tn)) && !bk_q_cm02h[r*NL + l];
+        end
     end
     always_ff @(posedge miu_core_clk) begin
       if (qm_en_cm02h) qm_q_cm03h[j*NL +: NL] <= qd_cm02h;
