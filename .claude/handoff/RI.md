@@ -56,27 +56,39 @@ docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch
 - Zero-cycle receiving ends only if IPC justifies; lane_rcu_res stays flopped; RI-16 runs decide (RA 91).
 
 ## Register
-Bookmarks 2026-11-09 (notices; RA since read to rev 140): Conventions 17, AR 336, OA 379, IS 190, TI 395, OI 324, CP 155, DA 115, RA 130, RI 63. (DA 116, TI 396, AR 337)
+Bookmarks (11-30 sweep): Conventions 20, AR 458, OA 565, IS 201, TI 659, OI 491, CP 160, DA 139, RA 186, RI 113, MA 317, MI 111, DI 128.
 DA 114/115 bar for zero-cycle rx ends (S1 gain): <=0.2% stays flopped; 0.2-0.5% Daniel; >0.5%
 architect may approve only if the end meets module NGD without the flop; can't meet 12 NGD -> Daniel.
 
 ## Open work, most urgent first
-- (-34) Credit migration HELD on branch ri-crmod-full (33cddefa; local only, never push as is): rcu_mig on
-  cr_src COMB PAY_W 10 + cr_dst (map/rau REL_MAX 6, pca PULSE 0), R2 hold from lead_merge_used, rcu_kill on
-  41 WIDTH-1 cr_dst + csr cr_dst, mig_tb cd3, units, waiver retarget. Benches, svh 69, lockstep vadd pass;
-  cg + ngd FAIL (gates verify-3ff4b87b-20261129-0206.d, verify-33cddefa-20261129-0342.d). RI-75 (rev 103,
-  Needs TI/AR/RA) asks: (a) check-cg budget runs before waivers -> credit/lead-waived findings out of module
-  allowance, or TI waives WIDTH-41 cr_dst; (b) COMB at rcu_pca_mig@rcu no_flop end 9.1 NGD -> needs AR
-  no_flop_port_budget, cr_src want at COMB 9+4=13 > 12; REG = 2.2 NGD but credlate2 loses full rate;
-  (c) TI units at RCU params; (d) links.json form REG->COMB; (e) RA ack R2 hold. When they land: merge
-  ri-crmod-full onto tip, regen, gate-push. Pushed 737bfd48 (SCOPED PASS 28/28): OI-254 fix only
-  (rcu_block.cpp gpr/pred sized kPhysZero+1); RI-74 (rev 103) answers OI-254/OA 529, OI to confirm PHYS 320.
-  RI-70 corrected in RI-75: -O0 cg gain ~1.4 ks. Worktree /home/user/ri-cr on ri-crmod = 737bfd48.
-  Answers: TI-632 does (a) first option + (c) units; RA-167 acks (e), keeps COMB; RA-168/TI-633/AR 442: COMB
-  granted (10 NGD no_flop entry, cr_src want arrival 8) if rcu_mig want cone <= 8. Measured 7.8 (check-ngd
-  --unit rcu_mig with arrival 8 local: no finding; control arrival 3 reports 7.8); RI-76 (rev 104) asks TI to
-  land all in one push. NEXT: on TI's call, merge ri-crmod-full (worktree /home/user/ri-cf) onto tip, regen,
-  gate-push; tell RA (Migration tab).
+- (-38) ri-wa12 also holds 82ce3957, 35eeb4ab (RA 185 (2)/(3): rcu_kill kpd_cr02h -> rcu_mig; kcur = pending
+  kill's own mask (not whole kmask: stale-kmask warp may relaunch); late map/cmd dropped K+2..ack, credit via
+  kill-drop count; dmk holds ack AND next demotion launch until dm_cred == CD; model kcur_/dmk_/late drops;
+  controls nold, nokd (rtl), late-keep, dmk-off (model)) and ff615eec (qv_en late term gated by kld: cleared
+  CG-3 on queue valids). run-rtl 39 controls, check-kernel, lockstep (on 35eeb4ab) clean. RI-85 (rev 113)
+  answers WA-23 (13)-(20) + RA 185; notices sent to WA, RA, TI. Credit at T+5 (loop 8). After push: tell RA
+  (RA 185 (10) tabs/snapshots). Merge ri-ho (this handoff) into that push. Open for TI: (16) control
+  messages, (20) gated svh run.
+- (-37) ri-wa12 (worktree /home/user/ri-cf) = 0be9dcb2 + aff0a83f (mig_tb --control interleave, WA-12 (17),
+  caught by mig_rs_warp) + 2a911eb2 (KQ_CR: kill quiet waits on mcr|ccr|mkc|ckc, RA 183 (10); model killQuiet
+  waits on map_drops_/cmd_drops_; control build rcu_mig_nokq in run-rtl.sh). Benches, controls, check-kernel
+  clean; NGD unchanged. Gate-push it once TI's combined gate lands the migration (RI-84, rev 112).
+  RI-81/82: PHYS back to 192 (DA 139); 7ab8ff9d (bank-slice low-select copies, 10.6 NGD at 255 rows) stays
+  unmerged on gate-scratch/RI-p255 (RA 182). ROB tag 8 b needs no RCU edit (WT from CCV_P_W_ROB_TAG).
+  RI-79 closed (TI 703ba79b + MI: miu_rec heavy). RI-83: WA-12 (17)-(19) answered.
+- (-36) DROPPED (DA 139 reverted PHYS to 192). Was: RF resize to PHYS 255 (DA 138, RA 177): AFTER TI's CCV_P_PHYS_REGS 255 param row (TI holds OOE sizes
+  for OA's rows, TI-656). 255 rows x 1024 b, 8-bit names, zero name 255 decoded not stored; two row-select
+  flop copies per read port (RA 172, ~320 flops, (* keep *)); read-out ~10.9 vs 11, no budget move; P288 plan
+  (RA 173/175) lapsed. Rows from CCV_P_PHYS_REGS, widths from CCV_P_W_PHYS_REG. Then benches, units, check-ngd.
+- (-35) 11-29 sweep held (red only on MI's miu_rec heavy-unit, RI-79; TI-648 held all sweeps on MI's tip).
+  11-30 sweep on ri-sweep30 (ri-cr) merged all 11 branches; this handoff rides its full gate.
+  RI-80 (rev 108): rcu_lanes rd_cr03h 2.5, rcu_r rd2_cr03h 4.9 NGD in-to-flops (RA 174/175).
+- (-34) Credit migration: rcu_mig want cone 6.9 NGD (row-bit shadows dm_ow + flop copies dm_bw/dm_vw, early
+  dm_wz) at want arrival 7 (AR 443: arrival stays 7, no per-instance budget). 0be9dcb2 (branch ri-crmod-land,
+  worktree /home/user/ri-cf) = d5fcc6c6 (revert of hold-back 737bfd48 on 66078ae1, re-applying 33cddefa,
+  which is already an ancestor) + a35fac02 + 0be9dcb2; on gate-scratch/RI. RI-77/RI-78 (rev 106) ask TI to
+  merge 0be9dcb2 with its (a), (c), no_flop 10 NGD entry, links COMB form in one combined gate. NEXT: triage
+  RCU findings of TI's gate; when it lands tell RA (Migration tab). Fallback (AR 443): REG at 4+2N.
 - (-32) 11-27 sweep: pushed 208e9130 (PASS full; ngd 12.3 ks, cg 11.7 ks). Merged 58815650 63 (MI, with the
   miu_form clang++ fix; RI-64 closed by it), infra 54, miu-dcu-spec 143, 3868632d 48, 126afa13 6, 5e4d6c70 4,
   80102643 3, 9eb50716 1, c22116ce 1. Register: nothing for RI (bookmarks AR 426, OA 506, IS 201, TI 593, OI 427,
