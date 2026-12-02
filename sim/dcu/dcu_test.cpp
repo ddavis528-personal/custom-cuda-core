@@ -1448,6 +1448,45 @@ int main(int argc, char **argv) {
       else EXPECT(parked == 0 && held >= 1, "parked %llu, held %llu", (unsigned long long)parked, (unsigned long long)held);
     });
 
+  // The pin (MA rev 408): a parked answer's line holds still until its
+  // re-read. Slot 1's read of a bank-0 line loses and parks; then every
+  // slot answers every cycle (banks 1-4 on even cycles, 5-7 and 0 on odd
+  // ones), so the re-read waits; slot 3's store to the parked line, in the
+  // stream, waits for it. dcu-no-pin, the control, lets the store write
+  // first, and the re-read's CHECK must refuse the changed line.
+  for (const char *mode : {"pin", "dcu-no-pin"})
+    test(std::string("rsp-park-").append(mode).c_str(), [&] {
+      Config c = cfg(9);
+      const bool ctl = std::string(mode) != "pin";
+      if (ctl) c.brk = mode;
+      Bench b(c);
+      std::vector<uint64_t> l;
+      for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+      const uint64_t pl = l[0] + 8 * kLineBytes, o0 = l[0] + 16 * kLineBytes;   // bank 0
+      for (uint64_t pa : l) warm(b, pa);
+      warm(b, pl);
+      warm(b, o0);
+      const uint64_t T = b.t;
+      b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, pl)};
+      unsigned id = 10;
+      for (uint64_t d = 2; d != 40; ++d)
+        for (unsigned s = 0; s != kSlots; ++s, ++id) {
+          if (d == 9 && s == 3) b.reqs[T + d].push_back(st(3, 9, pl, 0, uint8_t(pat(pl, 0) ^ 0xff)));
+          else b.reqs[T + d].push_back(rd(s, id, d % 2 ? (s == 3 ? o0 : l[5 + s]) : l[1 + s]));
+        }
+      b.run(T + 120);
+      if (ctl) {
+        EXPECT(refused(b, "changed before its re-read"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.h.bins["dcu_rsp_parked"] >= 1 && b.h.bins["dcu_park_reread"] >= 1, "parked %llu, re-read %llu",
+             (unsigned long long)b.h.bins["dcu_rsp_parked"], (unsigned long long)b.h.bins["dcu_park_reread"]);
+      EXPECT(b.rsp(2) && b.rsp(2)->line[0] == pat(pl, 0), "the parked answer carries the line it first read");
+      EXPECT(b.rsp(9), "the store answered");
+      EXPECT(b.rsp(2) && b.rsp(9) && b.at(9) > b.at(2) - 4, "the store waited for the re-read");
+    });
+
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
   else std::printf("dcu-test: all passed\n");
   return g_fail ? 1 : 0;

@@ -96,6 +96,8 @@ struct Rsp {
   int fid = -1;
   uint64_t born = 0;   ///< the cycle it was owed (a late answer's age)
   bool parked = false; ///< a bank answer that found no slot, moved to the response park (MA-66): its bank is free
+  uint64_t pa = 0;     ///< a hit's line (the park's descriptor and pin; MA rev 408)
+  int way = -1;        ///< a hit's way, an index into l1_, or -1
 };
 
 /// A request launched on ccv_dcu_mlc_req.
@@ -138,7 +140,7 @@ struct Config {
   unsigned victim_at = 1;
   unsigned lat_notice = ccv::prov::kLatFillNotice;   ///< CCV_LAT_FILL_NOTICE
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
-  unsigned park = 1;             ///< response park entries (MA-66; N=1 provisional, MA rev 407), shared; 0: none (a late answer holds its bank)
+  unsigned park = 16;            ///< descriptor park entries (MA-66, MA rev 408: 16, never full), shared; 0: none (a late answer holds its bank)
   unsigned park_w = 16;          ///< the slot-guarantee level's wait, W (MA rev 406: start CCV_DCU_BANK_AGE)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}
@@ -348,6 +350,10 @@ private:
   void entLeave(unsigned b, const Req &r, uint64_t t) { if (!r.ent_gone) entLeaveAt(b, t); }
   std::multimap<uint64_t, unsigned> ent_due_;
   void stdLeave(unsigned b);
+  /// A parked answer's line (MA rev 408, pin by check): a store, a probe
+  /// and a fill's write of it wait for its re-read; a victim pick skips it.
+  /// dcu-no-pin, the control, pins nothing.
+  bool pinned(uint64_t line) const;
   bool held(uint64_t line) const { auto it = held_.find(line); return it != held_.end() && it->second; }
   void hold(uint64_t line) { ++held_[line]; }
   void unhold(uint64_t line);
