@@ -6,6 +6,12 @@
       "by": "MA",
       "date": "2026-11-29",
       "why": "The lead of its A2, from a flop: the count and the slot targets take the rest of the 25 (12.3 measured). Growth goes to MA first (MI-67, MA rev 273)."
+    },
+    "ar_cm01h": {
+      "required": 20.0,
+      "by": "MA",
+      "date": "2026-12-02",
+      "why": "tgb_q_cm01h, the A1 spend's target, out as it stands (MA rev 381, re:MI-117): its paths inside, to the preselections' refill, measure 19.1 NGD at 8 records and 23.0 at 80; the budget is the larger, rounded up to the next 0.5 and capped at 20 (MA rev 381), the 80-record figure taken to MA rather than the budget raised."
     }
   }
 }
