@@ -147,10 +147,9 @@ struct Config {
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
   unsigned park = 16;            ///< descriptor park entries (MA-66, MA rev 408: 16, never full), shared; 0: none (a late answer holds its bank)
   unsigned park_bank = 2;        ///< MA rev 413: a bank issues no read while this many of its answers are parked (MA rev 417: 2; 0: no cap)
-  /// The response stage's bound (MA rev 416-417), a late answer's read to its
-  /// launch: W + lambda 3 (DCU flop, link, MIU flop) + L_c 8 (MIU's contract
-  /// horizon, MI-135) + 1 + 2 x park_bank = 24. Its CHECK holds only where MIU
-  /// yields to the level (DI-113): rs_check, off until that channel lands.
+  /// The response stage's bounds (rsBound() 28, rsFillBound() 20; MA rev 421).
+  /// Their CHECKs hold only where MIU yields to the level (DI-113): rs_check,
+  /// off until that channel lands.
   bool rs_check = false;
   /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417), a lookup's or store read's D to
   /// its bank read; 0: derived (lqBound()).
@@ -228,7 +227,8 @@ struct Hooks {
 class Core {
 public:
   Core(const Config &c, Hooks &h);
-  unsigned rsBound() const;   ///< the response stage's bound (Config::rs_check)
+  unsigned rsBound() const;       ///< a parked or bank answer's response-stage bound (Config::rs_check)
+  unsigned rsFillBound() const;   ///< a fill answer's, from launch-ready
   unsigned lqBound() const;   ///< CCV_DCU_LOAD_QUEUE_BOUND
   const Config &config() const { return c_; }
 
@@ -375,7 +375,7 @@ private:
   bool parkReread(unsigned b);
   bool parkCapped(unsigned b) const;
   /// A late answer's response stage so far, read to now (MA rev 417).
-  void rsCheck(uint64_t age);
+  void rsCheck(uint64_t age, bool fill);
   std::vector<Req> due_now_;   ///< schedule()'s lookups due now (parkReread's slot check)
   bool held(uint64_t line) const { auto it = held_.find(line); return it != held_.end() && it->second; }
   void hold(uint64_t line) { ++held_[line]; }

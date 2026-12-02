@@ -1508,10 +1508,14 @@ int main(int argc, char **argv) {
       EXPECT(b.rsp(2) && b.rsp(2)->line[0] == pat(pl, 0), "the parked answer carries the line it first read");
       EXPECT(b.rsp(9), "the store answered");
       if (std::string(mode) == "pin-cap") EXPECT(b.h.bins["dcu_park_cap_stall"] >= 1, "bank 0 stalled its reads while capped");
-      EXPECT(b.rsp(2) && b.rsp(9) && b.at(9) > b.at(2) - 4, "the store waited for the re-read");
+      // The store's write waited for the re-read (the pin). Its ack, a fill
+      // answer when the store misses, may launch first (MA rev 421 (a)).
+      EXPECT(b.h.bins["dcu_pin_wait_store"] + b.h.bins["dcu_pin_wait_fill"] >= 1 || (b.rsp(2) && b.rsp(9) && b.at(9) > b.at(2) - 4),
+             "the store's write waited, or came after the re-read: store %llu, fill %llu",
+             (unsigned long long)b.h.bins["dcu_pin_wait_store"], (unsigned long long)b.h.bins["dcu_pin_wait_fill"]);
     });
 
-  // CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417): 174 at the defaults; a bank
+  // CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417, 421): 178 at the defaults; a bank
   // waiter under an endless stream of on-time hits is served within it.
   // bank-age-ignored, the control, starves it past, and the CHECK refuses.
   for (bool ignored : {false, true})
@@ -1519,8 +1523,9 @@ int main(int argc, char **argv) {
       Config c = cfg(9);
       if (ignored) c.brk = "bank-age-ignored";
       Bench b(c);
-      EXPECT(b.core.lqBound() == 174, "CCV_DCU_LOAD_QUEUE_BOUND %u", b.core.lqBound());
-      EXPECT(b.core.rsBound() == 24, "the response stage's bound %u", b.core.rsBound());
+      EXPECT(b.core.lqBound() == 178, "CCV_DCU_LOAD_QUEUE_BOUND %u", b.core.lqBound());
+      EXPECT(b.core.rsBound() == 28 && b.core.rsFillBound() == 20, "the response stage's bounds %u, %u",
+             b.core.rsBound(), b.core.rsFillBound());
       warm(b, bank0(1), 60);
       warm(b, bank0(2), 61);
       warm(b, bank0(3), 62);
@@ -1538,7 +1543,7 @@ int main(int argc, char **argv) {
 
   // The response stage's bound (MA rev 416-417): a late answer parks, then
   // every slot answers every cycle; MIU (the bench) yields while the level
-  // stands, so its re-read finds a slot within 24 of its read. dcu-no-yield,
+  // stands, so its re-read finds a slot within 28 of its read. dcu-no-yield,
   // the control, never raises the level: the stream keeps the slots, and the
   // CHECK refuses.
   for (const char *mode : {"bound", "dcu-no-yield"})

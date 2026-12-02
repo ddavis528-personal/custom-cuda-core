@@ -310,6 +310,20 @@ bool Core::parkReread(unsigned b) {
     if (it->parked && unsigned(it->bank) == b && (best == late_.end() || it->born < best->born)) best = it;
   if (best == late_.end()) return false;
   const uint64_t at = now_ + launchOff();
+  // MA rev 421 (a): fill answers go ahead of the parked answers' re-reads,
+  // so a fill answer waits at most rsFillBound() (its fill buffer's credit,
+  // DI-123); no re-read while one waits or is owed by `at`.
+  // dcu-reread-before-fill, the control, keeps the old order.
+  if (c_.brk != "dcu-reread-before-fill") {
+    bool fill = false;
+    for (const Rsp &x : late_) fill |= x.fid >= 0 && !x.parked;
+    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at && !fill; ++r) fill |= r->second.fid >= 0;
+    if (fill) {
+      h_.hit("dcu_park_noslot_fill");
+      h_.hit("dcu_park_reread_noslot");
+      return false;
+    }
+  }
   int s = -1;
   for (unsigned k = 0; k != kSlots && s < 0; ++k) {
     // Why each slot is not free (dcu_park_noslot_*), the first reason found.
@@ -345,7 +359,7 @@ bool Core::parkReread(unsigned b) {
   r.slot = unsigned(s);
   h_.hit("dcu_park_reread");
   h_.peak("dcu_park_wait_max", at - x.born);
-  rsCheck(at - x.rd);
+  rsCheck(at - x.rd, false);
   if (at - x.born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
   promised_.emplace(at, r);
   promise_at_.insert({at, unsigned(s)});
@@ -353,7 +367,13 @@ bool Core::parkReread(unsigned b) {
   return true;
 }
 
-unsigned Core::rsBound() const { return c_.park_w + 3 + 8 + 1 + 2 * c_.park_bank; }
+/// The response stage's bounds (MA rev 416-421), read (or launch-ready) to
+/// launch: a fill answer's W + lambda 3 (DCU flop, link, MIU flop) + L_c 8
+/// (MIU's contract horizon, MI-135; L_f = 5 <= 8) + 1 = 20; a parked
+/// answer's that plus the k parked re-reads ahead of it (2k) and the fill
+/// answers ahead (one cycle of each of the 4 slots) = 28.
+unsigned Core::rsFillBound() const { return c_.park_w + 3 + 8 + 1; }
+unsigned Core::rsBound() const { return rsFillBound() + 2 * c_.park_bank + kSlots; }
 
 /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417; MA-60's form, the store-read bound
 /// plus the park's terms): BANK_AGE, then one access every other cycle for
@@ -366,11 +386,13 @@ unsigned Core::lqBound() const {
   return c_.age + 2 * (2 * (c_.qdepth - 1) + 2 + 1 + 2 * c_.ids + c_.park_bank) + (c_.park_bank ? rsBound() : 0);
 }
 
-void Core::rsCheck(uint64_t age) {
-  h_.peak("dcu_rsp_stage_max", age);
-  if (c_.rs_check && age > rsBound())
-    h_.fail(fmt("dcu: a late answer spent %llu cycles from its read, past the response stage's bound %llu", age,
-                rsBound()));
+void Core::rsCheck(uint64_t age, bool fill) {
+  h_.peak(fill ? "dcu_rsp_stage_fill_max" : "dcu_rsp_stage_max", age);
+  const unsigned bound = fill ? rsFillBound() : rsBound();
+  if (c_.rs_check && age > bound)
+    h_.fail(fmt(fill ? "dcu: a fill answer waited %llu cycles from launch-ready, past its bound %llu"
+                     : "dcu: a late answer spent %llu cycles from its read, past the response stage's bound %llu",
+                age, bound));
 }
 
 bool Core::parkCapped(unsigned b) const {
@@ -2202,7 +2224,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     }
     if (s >= 0) {
       if ((it->bank >= 0 || it->fid >= 0) && t - it->born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
-      if (it->bank >= 0 || it->fid >= 0) rsCheck(t - it->rd);
+      if (it->bank >= 0 || it->fid >= 0) rsCheck(t - it->rd, it->fid >= 0);
       it->slot = unsigned(s);
       o.rsps.push_back(*it);
       used[s] = true;
@@ -2253,10 +2275,14 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   // the read is its own term, which no slot yield drains); dcu-no-yield,
   // the control, never raises it.
   {
-    uint64_t oldest = 0;
+    uint64_t oldest = 0, oldest_fill = 0, oldest_other = 0;
     for (const Rsp &x : late_)
-      if (x.bank >= 0 || x.fid >= 0 || x.parked) oldest = std::max(oldest, t - x.rd);   // from the read (MA rev 416)
-    rsCheck(oldest);
+      if (x.bank >= 0 || x.fid >= 0 || x.parked) {
+        oldest = std::max(oldest, t - x.rd);   // from the read (MA rev 416); a fill answer's from launch-ready (rev 420)
+        (x.fid >= 0 ? oldest_fill : oldest_other) = std::max(x.fid >= 0 ? oldest_fill : oldest_other, t - x.rd);
+      }
+    rsCheck(oldest_fill, true);
+    rsCheck(oldest_other, false);
     o.slot_guarantee = oldest >= c_.park_w && c_.brk != "dcu-no-yield";
     if (oldest >= c_.park_w) h_.hit("dcu_rsp_wait_ge_w");
     if (o.slot_guarantee) h_.hit("dcu_slot_guarantee");
