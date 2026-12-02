@@ -120,6 +120,8 @@ so this is a build artifact rather than something to remember.
 | `test/formal/fv_link.sv` | — | `CCV_P_TIMEOUT_N` |
 | `test/miu/a2_tb.cpp` | — | — |
 | `test/miu/ids_tb.cpp` | — | — |
+| `test/miu/late_tb.cpp` | — | — |
+| `test/miu/mq_tb.cpp` | — | — |
 | `test/miu/pass_tb.cpp` | — | — |
 | `test/miu/rec_top.sv` | — | `CCV_MEMOP_CREDITS` |
 | `test/miu/rsp_tb.cpp` | — | — |
