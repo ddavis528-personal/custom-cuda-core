@@ -33,7 +33,8 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
 ## Register bookmarks (session-start read, 2026-12-02)
 Conventions 23, AR 488, OA 604, IS 211, TI 700 (TI-704, answered), OI 509, CP 167,
 RA 191, RI 114 (RI-86), MA 380, MI 139, DI 140, WA 70 (WA-31; resp AR 487),
-DA 141, PI 3 (PI-1; re:TI-704: bit2 = UE in one slice, PI pushes sim/pca on its branch). Nothing with PI in Needs. OA, IS, OI, CP, MA, MI, DI
+DA 141, PI 5 (PI-1; re:TI-704: bit2 = UE in one slice, PI pushes sim/pca on
+its branch; PI-2 to PI-4, grilling round 1, rev 5). Nothing with PI in Needs. OA, IS, OI, CP, MA, MI, DI
 were not read row by row at start (revs only).
 
 ## Findings from ramp-up
@@ -51,10 +52,16 @@ were not read row by row at start (revs only).
 5. CLAUDE.md has no start pointer for PI/WI; roadmap Part 0 predates RAU/PCA.
 
 ## Open work, most urgent first
+0. Grilling round 1 out (PI tab rev 5; draft in the session scratchpad
+   grill/pi-round1.md): PI-2 to WA (A-J, 42 questions), PI-3 to RI, RA, AR
+   (5), PI-4 to TI (5). Notices delivered to all five. Fold answers into
+   the model as they land; the sharpest: A1 (COMB vs the skeleton's sender:
+   8- or 9-cycle loop), B1 (the read-ahead formula), E5 (kill-ack counting),
+   F3 with PI-3 (1) (a ue row vs RCU's round-trip check), H2 (wake lead).
 1. Phase 0: done: WA merge a416577a, roster 0bc6d11d, session home, sweep
    task, this file; PI-1 (task 118 and findings 1-3, 5) raised to TI at PI
-   tab rev 2, notice delivered. Left: toolchain + regen, first gated push
-   (the branch is not on origin yet). Ask OA to add PI (minute 55) to the
+   tab rev 2, notice delivered. Toolchain in; first gated push 06f2afa9
+   (SCOPED PASS 4/28). Ask OA to add PI (minute 55) to the
    register skill's sweep series (rau-impl.md section 8) if WI has not.
 2. Phase 1 (M0): sim/pca/ in the RCU pattern: pca_core.{h,cpp}
    (skeleton-free), pca_block.cpp (ports, makePcaModel), pca_test.cpp +
