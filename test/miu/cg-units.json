@@ -275,7 +275,23 @@
    "bench": {
     "build": "test/miu/cg-build.sh miu_rec {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
-    "scope": "miu_rec"
+    "scope": "rec_top.u_rec"
+   }
+  },
+  {
+   "name": "miu_snd",
+   "module": "miu_snd",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/miu/miu_snd.sv"
+   ],
+   "params": {},
+   "clock": "miu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/miu/cg-build.sh miu_snd {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "rec_top.g_snd[0].u_snd"
    }
   }
  ]
