@@ -354,6 +354,8 @@ private:
   /// and a fill's write of it wait for its re-read; a victim pick skips it.
   /// dcu-no-pin, the control, pins nothing.
   bool pinned(uint64_t line) const;
+  bool parkReread(unsigned b);
+  std::vector<Req> due_now_;   ///< schedule()'s lookups due now (parkReread's slot check)
   bool held(uint64_t line) const { auto it = held_.find(line); return it != held_.end() && it->second; }
   void hold(uint64_t line) { ++held_[line]; }
   void unhold(uint64_t line);

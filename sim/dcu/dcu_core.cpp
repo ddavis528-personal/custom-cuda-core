@@ -297,6 +297,53 @@ void Core::arrive(const Req &r, uint64_t t) {
 
 // ---- the banks --------------------------------------------------------------
 
+/// A parked answer's re-read (MA rev 408): the bank's oldest parked answer
+/// takes the bank after a booked write and a held fill, ahead of every
+/// other access, when a slot is free at the read's launch (no promise
+/// there, credit to reserve, no contracted answer known there or waiting
+/// on it, no lookup due now on it); the answer is then promised on that slot, like a noticed refill.
+bool Core::parkReread(unsigned b) {
+  if (!ports_) return false;
+  const Ports &p = *ports_;
+  auto best = late_.end();
+  for (auto it = late_.begin(); it != late_.end(); ++it)
+    if (it->parked && unsigned(it->bank) == b && (best == late_.end() || it->born < best->born)) best = it;
+  if (best == late_.end()) return false;
+  const uint64_t at = now_ + launchOff();
+  int s = -1;
+  for (unsigned k = 0; k != kSlots && s < 0; ++k) {
+    if (promise_at_.count({at, k}) || p.rsp_credits[k] <= resv_[k] + 1) continue;
+    bool taken = false;
+    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at && !taken; ++r)
+      taken |= r->second.bank < 0 && r->second.fid < 0 && r->second.slot == k && r->first == at;
+    for (const Rsp &x : late_) taken |= x.bank < 0 && x.fid < 0 && x.slot == k;
+    for (const Req &x : due_now_) taken |= x.slot == k;   // lookups due now answer at `at` on their slot
+    if (!taken) s = int(k);
+  }
+  if (s < 0) {
+    h_.hit("dcu_park_reread_noslot");
+    return false;
+  }
+  claim(b);
+  const Rsp x = *best;
+  late_.erase(best);
+  const Way &w = l1_[size_t(x.way)];
+  if (!w.valid || w.line != x.pa || w.data != x.line)
+    h_.fail(fmt("dcu: a parked answer's line %llx changed before its re-read (MA rev 408: pinned until then)", x.pa));
+  Rsp r = x;
+  r.line = w.data;
+  r.parked = false;
+  r.bank = -1;
+  r.slot = unsigned(s);
+  h_.hit("dcu_park_reread");
+  h_.peak("dcu_park_wait_max", at - x.born);
+  if (at - x.born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
+  promised_.emplace(at, r);
+  promise_at_.insert({at, unsigned(s)});
+  ++resv_[unsigned(s)];
+  return true;
+}
+
 bool Core::pinned(uint64_t line) const {
   if (c_.brk == "dcu-no-pin") return false;
   for (const Rsp &x : late_)
@@ -799,6 +846,7 @@ void Core::schedule() {
     due = std::move(it->second);
     ontime_.erase(it);
   }
+  due_now_ = due;
   for (unsigned b = 0; b != c_.banks; ++b) {
     std::vector<Req> in;
     for (const Req &r : due)
@@ -924,6 +972,8 @@ void Core::schedule() {
         if (a.k == Acc::EvictR)
           for (Acc &x : bq_[b])
             if (x.k == Acc::FillW && x.fb == a.fb) x.vheld = true;
+      } else if (parkReread(b)) {
+        if (!in.empty()) h_.hit("dcu_park_reread_block");
       } else if (rr != bq_[b].size() || (!aged && fx != bq_[b].size())) {
         const size_t i = rr != bq_[b].size() ? rr : fx;
         if (!in.empty()) h_.hit(rr != bq_[b].size() ? "dcu_reread_block" : "dcu_fix_block");
@@ -2044,55 +2094,13 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   });
   // The response park (MA-66, MA rev 408): a bank answer that finds no
   // slot leaves its line as a descriptor in one of `park` shared entries
-  // and frees its bank. A parked answer re-reads its bank, oldest first,
-  // when the bank is free now and a slot is free at the read's launch
-  // (no promise there, credit to reserve, no contracted answer known
-  // there); the answer is then promised on that slot, like a noticed
-  // refill. Its line is pinned until then (pinned()), so the re-read finds
+  // and frees its bank; it re-reads its bank in schedule() (parkReread).
+  // Its line is pinned until then (pinned()), so the re-read finds
   // what the first read did (the CHECK; dcu-no-pin, the control, pins
   // nothing). dcu-no-park, the control, never parks: a late answer holds
   // its bank, and a fill behind it misses DI-37's bound.
   unsigned parked = 0;
   for (const Rsp &x : late_) parked += x.parked;
-  {
-    std::vector<std::deque<Rsp>::iterator> pk;
-    for (auto it = late_.begin(); it != late_.end(); ++it)
-      if (it->parked) pk.push_back(it);
-    std::stable_sort(pk.begin(), pk.end(), [](auto x, auto y) { return x->born < y->born; });
-    for (size_t i = 0; i != pk.size(); ++i) {
-      Rsp &x = *pk[i];
-      const unsigned b = unsigned(x.bank);
-      if (bfree_[b] > t || book_[b].count(t + 1)) continue;
-      const uint64_t at = t + launchOff();
-      int s = -1;
-      for (unsigned k = 0; k != kSlots && s < 0; ++k) {
-        if (promise_at_.count({at, k}) || p.rsp_credits[k] <= resv_[k]) continue;
-        bool taken = false;
-        for (auto r = timed_.lower_bound(at); r != timed_.end() && r->first == at; ++r)
-          taken |= r->second.bank < 0 && r->second.fid < 0 && r->second.slot == k;
-        if (!taken) s = int(k);
-      }
-      if (s < 0) continue;
-      claim(b);
-      const Way &w = l1_[size_t(x.way)];
-      if (!w.valid || w.line != x.pa || w.data != x.line)
-        h_.fail(fmt("dcu: a parked answer's line %llx changed before its re-read (MA rev 408: pinned until then)", x.pa));
-      Rsp r = x;
-      r.line = w.data;
-      r.parked = false;
-      r.bank = -1;
-      r.slot = unsigned(s);
-      h_.hit("dcu_park_reread");
-      h_.peak("dcu_park_wait_max", at - x.born);
-      if (at - x.born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
-      promised_.emplace(at, r);
-      promise_at_.insert({at, unsigned(s)});
-      ++resv_[unsigned(s)];
-      x.way = -2;   // gone: erased below (a deque's erase moves the rest)
-      --parked;
-    }
-    late_.erase(std::remove_if(late_.begin(), late_.end(), [](const Rsp &x) { return x.way == -2; }), late_.end());
-  }
   // What the pins hold back this cycle (MA rev 408 asks the drain terms):
   // a store, a probe, a fill of the line, a fill over it (its victim).
   for (const Rsp &x : late_) {
