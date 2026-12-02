@@ -64,7 +64,7 @@ public:
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
-                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
+                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
                           "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid",
                           "orphan_kill", "spm_empty", "discard_addr_pending",
@@ -1555,6 +1555,11 @@ private:
       else { mo.discarded = true; mo.disc_at = now_; }   // ended by its address, which is on its way
     }
     for (unsigned tag : now) { disc_at_[memop_[tag].tid] = now_; replay(tag, memop_[tag]); }
+    uint64_t n_spared = 0;
+    struct SparedPeak {
+      MiuModel &s; const uint64_t &n;
+      ~SparedPeak() { if (n) s.ppeak("spared_per_discard_peak", n); }
+    } spared_peak{*this, n_spared};
     for (auto it = jobs_.begin(); it != jobs_.end();) {
       Job &j = *it;
       if (j.walk || j.store || j.atom || j.warp != w || j.promised || !inRange(robOf(j.tag), branch, tail)) { ++it; continue; }
@@ -1565,6 +1570,9 @@ private:
       // the completion.
       if (safe_.count(j.tag) && !ctl("discard-after-safe") && !ctl("safe-then-replay")) {
         pbin("discard_spares_safe");
+        spared_[j.tid] = w;   // MA rev 389: holds the warp's ready until its last data write
+        if (!spare_at_.count(w)) spare_at_[w] = now_;
+        ++n_spared;
         ++it;
         continue;
       }
@@ -1887,6 +1895,28 @@ private:
     ro_peak_ = std::max(ro_peak_, rdy_.owed(w));
     readyBooks(w);
   }
+  /// MA rev 389 (re:MI-122): a load a bulk discard spares (OA 528) counts in
+  /// its warp's orphan count for the ready only, from the discard until its
+  /// last data write to RCU has left MIU; it keeps its data and completion,
+  /// and the drain count is unchanged. Control ready-before-spared sends
+  /// the ready anyway, which the check in sendReady catches.
+  std::map<uint64_t, unsigned> spared_;   ///< spared loads by identity -> warp
+  std::map<unsigned, uint64_t> spare_at_;  ///< warp -> its first sparing discard since its last ready
+  unsigned sparedLive(unsigned w) {
+    unsigned n = 0;
+    for (auto it = spared_.begin(); it != spared_.end();) {
+      const uint64_t t = it->first;
+      bool live = false;
+      for (const Job &j : jobs_) live = live || (!j.store && j.tid == t);
+      for (const Q &q : to_rcu_) live = live || q.tid == t;
+      for (const Timed &x : timed_) live = live || (x.data.tid == t && !x.ecc);
+      for (const Timed &x : held_) live = live || x.data.tid == t;
+      if (!live) { it = spared_.erase(it); continue; }
+      n += it->second == w;
+      ++it;
+    }
+    return n;
+  }
   /// One pending ready a cycle, round robin over the warps (MA-55).
   void sendReady() {
     const Ch &c = ch();
@@ -1895,6 +1925,14 @@ private:
       const unsigned w = (ready_rr_ + i) & 63u;
       if (!rdy_.owed(w)) continue;
       if (orphans_.count(w) && orphans_.at(w) && k_.brk != "early-ready") continue;
+      const unsigned sp = sparedLive(w);
+      if (sp && !ctl("ready-before-spared")) { pbin("ready_held_spared"); continue; }
+      if (sp)
+        k_.fail("miu: warp %u's ready goes with %u spared loads still to write (MA rev 389)", w, sp);
+      if (const auto sa = spare_at_.find(w); sa != spare_at_.end()) {
+        ppeak("ready_spared_wait_peak", now_ - sa->second);
+        spare_at_.erase(sa);
+      }
       Bits r = msgOf(c.miu_ready);
       put(r, c.miu_ready, "warp_id", w);
       send(c.miu_ready, 0, r, makeUid(IdClass::kNone, 0));
@@ -2956,13 +2994,15 @@ private:
   /// earliest: it yields its slot's cycle to a refill hint or a no_hit and
   /// goes the next cycle. Once it has gone, MIU completes the load exactly
   /// once, with data and status ok, and a bulk discard spares it (OA 528).
-  /// On while ccv_miu_ooe_cmpl_hint has the safe field (OI-260's
-  /// provisional one; CCV_MIU_SAFE=0 turns it off); without the field,
-  /// CCV_MIU_SAFE=1 marks loads sent safe with no beat (model-only).
+  /// Opt-in (AR 491, MA rev 384, OA 606; MI-119): off unless
+  /// CCV_MIU_SAFE=1, whatever the schema, until Daniel decides on early
+  /// retirement; the beat cost stream half its bandwidth (OI-310, OI-313).
+  /// With ccv_miu_ooe_cmpl_hint's safe field (OI-260) the beat goes; without
+  /// it, loads are marked sent safe with no beat (model-only).
   const bool safe_field_ = hasField(ch().cmpl_hint, "safe");
-  const bool safe_on_ = [this] {
+  const bool safe_on_ = [] {
     const char *v = std::getenv("CCV_MIU_SAFE");
-    return safe_field_ ? !(v && *v == '0') : (v && *v == '1');
+    return v && *v == '1';
   }();
   std::set<unsigned> safe_;   ///< memKeys sent safe, until their completion
   void markSafe(const Job &j) {
@@ -3892,6 +3932,11 @@ private:
   /// here as well, and printed as one MIUBINS line at the end of the run
   /// under CCV_MIU_PBINS=1.
   std::map<std::string, uint64_t> pbin_;
+  /// A peak among the MIU bins (MA rev 386's per-demotion figures).
+  void ppeak(const char *n, uint64_t v) {
+    k_.peak(n, v);
+    pbin_[n] = std::max(pbin_[n], v);
+  }
   void pbin(const char *n) {
     k_.hit(n);
     ++pbin_[n];
