@@ -728,6 +728,7 @@ public:
       Pend &p = pend_[j];
       outs[j].tx->cycle(p.go, p.msg, p.tid, p.exempt);
       if (p.go) logLaunch(uint16_t(outs[j].ci->chan), p.msg, p.tid);
+      if (p.go && outs[j].ci->chan == ch().rau_ooe) bindOnAlloc(p.msg);
       p.go = p.exempt = false;
     }
     if (busy() || kill_pending_) ++k_.busy;
@@ -933,6 +934,19 @@ protected:
   uint64_t now_ = 0;
 
 private:
+  /// The host's binding of a context to its oracle (WI-26 (1), TI-707),
+  /// whichever RAU sends the allocation: its launch and restore-allocate
+  /// bind it by the ctaid and warp_in_cta they carry, its free releases it.
+  /// Observed as the message goes, for the checks only.
+  void bindOnAlloc(const Bits &m) {
+    const Ch &c = ch();
+    const unsigned w = unsigned(get(m, c.rau_ooe, "warp_id"));
+    const unsigned op = unsigned(get(m, c.rau_ooe, "alloc_op"));
+    if (op == kAllocLaunch || op == kAllocRestoreAlloc)
+      k_.bindCtx(w, uint32_t(get(m, c.rau_ooe, "ctaid")), uint32_t(get(m, c.rau_ooe, "warp_in_cta")));
+    else if (op == kAllocFree)
+      k_.unbindCtx(w);
+  }
   Receiver &rx(unsigned chan, unsigned slot, unsigned inst) {
     auto it = in_.find({chan, inst, slot});
     if (it == in_.end()) {

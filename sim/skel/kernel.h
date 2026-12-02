@@ -41,7 +41,10 @@ namespace skel {
 /// An instruction's identity carries its warp in the sequence's top bits
 /// and its place in that warp's oracle stream below (kSeqWarpLsb): each
 /// warp's identities rise in fetch order, and warp 0's are the oracle's
-/// own sequence numbers, as before there were several.
+/// own sequence numbers, as before there were several. The warp is the
+/// ORACLE's index, which FET takes from the host's binding of its context
+/// (Kernel::orcIdx; WI-26 (1)), so identities of a context's successive
+/// warps never collide; with the RAU stub it is the warp_id too.
 constexpr unsigned kSeqWarpLsb = 24;
 inline uint32_t warpSeq(unsigned warp, uint64_t seq) {
   return uint32_t(warp) << kSeqWarpLsb | uint32_t(seq & ((1u << kSeqWarpLsb) - 1));
@@ -57,6 +60,34 @@ struct Kernel {
   /// Load the oracle at `path` as warp 0 and its siblings, <path less
   /// .jsonl>.<w>.jsonl for w = 1, 2, ..., as warps 1 upward.
   std::string loadOracles(const std::string &path);
+  /// A hardware warp context's oracle, bound per lifetime (WI-26 (1), TI-707):
+  /// RAU's warp_id is the context its pick chose, not the oracle's index, so
+  /// a context a later CTA reuses runs another warp's oracle. The host binds
+  /// a context as RAU sends its launch or restore-allocate on
+  /// ccv_rau_ooe_alloc, to the oracle whose (ctaid, warp_in_cta) the message
+  /// carries, and releases it as RAU sends the context's free (Stub::cycle;
+  /// a check, never a decision). A record of the warp's lifetime (finals,
+  /// faults, killed, parked, the retire order and every instruction's
+  /// identity, warpSeq) is keyed by the ORACLE index; what holds a hardware
+  /// id translates it through orcIdx while the context is bound. With the
+  /// RAU stub, warp w is context w for life, so the binding is the identity.
+  ///   orc-by-hw  the binding ignored: a context is its own oracle, as
+  ///              before, which a reused context's checks then take wrongly
+  void bindCtx(unsigned hw, uint32_t ctaid, uint32_t warp_in_cta);
+  void unbindCtx(unsigned hw);
+  /// The oracle index context hw is bound to; fails (once a lifetime) if
+  /// it is unbound, and answers hw then so the run goes on reporting.
+  unsigned orcIdx(unsigned hw);
+  Oracle &orcOf(unsigned hw) { return orcs[orcIdx(hw)]; }
+  /// The context oracle w last ran in (w until it is bound): where its
+  /// registers are read at the end if it never exited.
+  unsigned ctxOf(unsigned w) const {
+    auto i = orc_ctx_.find(w);
+    return i == orc_ctx_.end() ? w : i->second;
+  }
+  std::map<unsigned, unsigned> ctx_orc_;   ///< bound context -> oracle index
+  std::map<unsigned, unsigned> orc_ctx_;   ///< oracle index -> its last context
+  std::set<unsigned> unbound_said_;        ///< contexts whose unbound use was reported
   const Record *bySeq(uint32_t seq) const {
     const unsigned w = seqWarp(seq);
     return w < orcs.size() ? orcs[w].bySeq(seqIndex(seq)) : nullptr;
@@ -275,7 +306,7 @@ struct Kernel {
       "dcu_id_wait", "epoch_drop", "l1_hit", "l1_late", "hit_under_miss", "reexec",
       // DCU's uncorrectable errors (AR 370): a clean line's recovered, a
       // core-fatal one, and CRU's machine check.
-      "ue_recover", "ue_fatal", "machine_check",
+      "ue_recover", "ue_fatal", "machine_check", "grid_killed_mce",
       // An L1 hit corrected after an injected syndrome (RA 153 (5)).
       "l1_ecc_fix",
       // MA-4's eligibility and the early no-hit (OA 410; AR 356).
