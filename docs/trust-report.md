@@ -42,7 +42,10 @@ so this is a build artifact rather than something to remember.
 | `rtl/miu/miu_rec.sv` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/miu/miu_rsp.sv` | `CCV_L_W_MEM_OP` | `CCV_MEMOP_CREDITS`, `CCV_P_W_CTA_SLOT`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
 <<<<<<< /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/o
+<<<<<<< /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/o
 | `rtl/miu/miu_snd.sv` | — | `CCV_MEMOP_CREDITS` |
+=======
+>>>>>>> /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/t
 =======
 >>>>>>> /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/t
 | `rtl/miu/miu_tlb.sv` | — | `CCV_W_PA_FOLD` |
@@ -128,7 +131,10 @@ so this is a build artifact rather than something to remember.
 | `test/miu/ids_tb.cpp` | — | — |
 | `test/miu/pass_tb.cpp` | — | — |
 <<<<<<< /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/o
+<<<<<<< /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/o
 | `test/miu/rec_top.sv` | — | `CCV_MEMOP_CREDITS` |
+=======
+>>>>>>> /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/t
 =======
 >>>>>>> /tmp/claude-0/-home-user/3205af9c-62b2-5d56-a026-8700357d632b/scratchpad/hm/t
 | `test/miu/rsp_tb.cpp` | — | — |
