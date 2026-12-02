@@ -108,10 +108,14 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 472, TI 673, OA 584, OI 504, IS 201,
-  RA 182, RI 108, CP 160, MA 326, DA 140, Conventions 23, MI 112, DI 128,
-  WA 1 (tab node c7e32865-f040, made by AR 11-30)
-  (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
+- **Bookmarks** (revs read through): AR 485, TI 690, OA 593, OI 506, IS 206,
+  RA 187, RI 113, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
+  WA 55 (tab node c7e32865-f040, made by AR 11-30)
+  (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
+  DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
+- **Sweep 12-01:** 11 branches merged (gate PASS on 1f72fb67, pushed) by tools/sweep-merge.sh (git's own
+  merge ran past 300 s). roster.json on ccr-564baaef (both sides WA's id,
+  dates differ) merged by hand over base b641c409, ours kept.
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
   to check. All 11 pinged AR too; each got a pong.
@@ -120,7 +124,109 @@ Credit rules (TI-49):
   priority order; a dependency is met by reordering, never a due date. No date
   on a row, a handoff item or a promise; an old row's date is its priority.
   Dates here record when something happened, never when it is due.
-- **AR 467 .753230 (rev 472; Needs TI, OA; notices sent) - MOST URGENT.**
+- **AR 485 .787083 (rev 485; Needs TI, WA, IS; MA FYI) - MOST URGENT.**
+  DA rev 141 (rows .145011, .146231; Daniel 12-01): WA-20 (7)(8)(9) agreed
+  as WA proposed; warm reset keeps memory by MA's (c), MLC recalls the
+  core's owned lines by probe before rst_n (CRU reset-prepare CSR,
+  ccv_cru_mlc_recall / ccv_mlc_cru_recall_done, recall probe_type).
+  Spec: MLC tab rev 6 (.8246 recall, .7613 coherent host reads), CRU tab
+  rev 18 (.10188 reset/ASID/done hold). Watch TI's row for the channels.
+- **AR 484 .781155 (rev 484; Needs OA, WA, MA, DI; DA on (6)) - MOST
+  URGENT.** (1) SYU re-answers a re-run wait via per-context phase-done bits
+  (SYU tab .14100). (2) OA 591 (c) rejected (DEC drop loses a credit and a
+  beat); (d) CCV_FET_MIG_WAIT_BOUND = CCV_OOE_DRAIN_BOUND + 2 HOP, OA to
+  confirm the term (FET tab rev 60). (3) host reads coherent through MLC,
+  probe DCU; no flush (MLC tab .7613). (4) CCV_CRU_DONE_HOLD, MA/DI derive,
+  0 today (DI-101: worst ack-to-ue 82 cycles, MA/WA settle the derive).
+  (5) ASID switch: CRU count 8 is idle, no RAU level. (6) DECIDED, DA 141.
+  OA 593 agreed (d), withdrew (c) and OA 592. (7) MI-100 agreed: an
+  MC kill waits on no drain bit. Roster: WA session filled.
+- **AR 481 .779967 (rev 483; Needs OA, WA; TI FYI): superseded by AR 484 (2).**
+  AR 480 (13)'s CCV_FET_MIG_BOUND withdrawn: AR 470 (29)'s flush is DEC's
+  fetch buffer, upstream of the held uop, which waits on OOE's shared
+  decode queue (CCV_P_DECQ 15, OA 455). OA chooses: (a) OOE takes and drops
+  a demoting warp's uop without a queue entry (AR prefers), or (b) a bound
+  param. Until then RAU's assertion omits FET's term; WI bins FET waits
+  over 64. Watch for OA's answer; then the FET and DEC tabs follow it.
+- **AR 479 .774378 / AR 480 .777289 (rev 482; Needs WA, TI; DA on WA-20
+  (7)-(9)) - MOST URGENT.** WA-20 (23) and WA-21 (29) answered, mostly
+  agree. DA 141 DECIDED (7)-(9) as recommended. Tab writes DONE 12-01: SPM rev 11 (.6312, zero floor,
+  BIST), Common rev 11 (.10002 kill pulse/epoch, .10945 level waits), FET
+  rev 59 (counters, restore/reuse/kill bullet), DEC rev 22 (.14569 flush
+  and drop at kill), SYU rev 11 (alloc ops list .11879/.11941, no exit op;
+  syu_ooe_rel stays for held waits), CRU rev 17 (.6385 count at beat 0,
+  causes 0-4, closed launch refused; .8360/.8460 launch, kill and reset),
+  PF-57 and PF-58 in docs/perf-register.md. Notify WA (done) once pushed.
+  Schema text TI still owes via WA's one interface row (WA-25 (b)):
+  grid_evt doc says the count falls on accepted; WA-20 (5) moves it to
+  beat 0.
+- **AR 478 .773513 (rev 481; Needs TI; WA, MA FYI).** MA-58 confirmed as
+  SPM owner: a write pass is answered only once in its bank (an RMW pass a
+  cycle later, in conflict_serialization); no spm_zero hold. SPM tab rev 8,
+  point (3) of .6312. TI-689 (rev 685) applied it; check-kernel 426/0.
+- **TI-683 (rev 679, on gate-scratch/TI-pf55 0f9f94a3):** WA-17, AR 472 (1)
+  invalidates, AR 474-477 and MA-56 ccv_miu_rau_drain applied; zero-CTA
+  fixed. CCV_LAT_DRAIN_SLACK = 1 via store cmpl then exit status: the path
+  AR meant, so no answer (TI asked only for a different path).
+- **AR 477 .772142 (rev 480; Needs WA, TI).** WA-17 agreed whole: RAU
+  starts every fault kill (PCA restore done carries ue; AR 469 (4)'s
+  CRU-started kill void); killed cause 2 = watchdog machine check;
+  CCV_W_DEMOTION_THRESHOLD 16, value 50 until OI runs 50 vs 2,048 (RAU's
+  fallback counts waiting ready warps, so PF-55 may move; a miss of DA 139
+  goes to Daniel). WA-13 (25): MLC has no per-context state.
+- **AR 476 .771449 (rev 479; Needs TI, WA FYI).** TI-682 (bf9a0134 on
+  gate-scratch/TI-pf55) made a zero-CTA grid a launch error; WA-9 (3) and
+  AR 469 (3) make it legal (done after accepted). Warm reset: no new port
+  (AR 474). Check TI's fix before the DA 139 gate lands.
+- **AR 475 .768568 (rev 478; Needs MA, TI, OI; WA FYI; notices sent).**
+  MA rev 328: (23) AR 413 was wrong; a loaded MLC hit waits behind up to
+  127 unsent DCU misses (~155 cycles). MLC's miss table covers 132 read ids,
+  so it holds its ports only for writebacks. 75 covers uncontended hits by
+  design; TI rewords the HIT_MAX doc; OI measures hit-caused demotions, and
+  over 0.2% S1 sends MA's (24) early tag result to Daniel. This answers
+  WA-13 (25). WA-16 (1): CRU invalidates the ITLB and TLB at the page-table
+  base write (all 8 entries free); a mismatched ASID is a RAU launch error.
+  (2) ccv_miu_rau_drain, a CCV_P_MAX_CTA-bit level counted from store
+  arrival at MIU; MA raises it to TI.
+- **AR 474 .767119 (rev 477; Needs TI, WA FYI; notices sent).** TI-681:
+  apply WA-9 (3), (4), (11), (15) credits depth 4, (16) KILL_EPOCH 2. (5)
+  ruled: warm reset = rst_n itself, from outside the core; CSRs survive on
+  the CSR fabric's own cold-only reset (Q-59), so warm-clear state lives in
+  core flops; no new common port until the fabric is built.
+- **AR 469-472 (.757529, .760626, .763494, .764522; rev 475; notices to WA,
+  TI) - MOST URGENT.** Answered WA-9 (29 items, top level), WA-10 (31,
+  SYU/SPM/FET/DEC), WA-16 (4, cross-block). Mostly "agree". AR's own calls:
+  WA-9 (4) CRU writes F-MACHINE from PCA's ue; (6) RAU zeroes all SPM at
+  reset; (8) live tag = RAU launch error cause 3; (19) counters are RAU/PCA
+  CSRs; (24) half rate = 2-cycle multicycle, budgets Daniel's if wanted;
+  (26) MLC is AR's. WA-10 (3) latency order rule (AR 472 (2) to TI), (13)
+  zero gets >= 1 row in 8 cycles, (22) code_bounds per issued instruction
+  (corrected in AR 473), (23) invalidate channels (AR 472 (1) to TI). WA-16: ASID
+  check in RAU at intake; MIU per-slot drain report; RAU time fallback.
+  DONE since: AR 473 (.765618, rev 476; notice to WA) corrects WA-9 (14)
+  (kill flops stay gated per CCV-L22; kill_valid ORs into the registered
+  wake; RAU holds mask and epoch until acks; Common tab rev 10, .10002) and
+  WA-10 (22) (code_bounds = two inclusive 48-bit page numbers, 64 KiB
+  pages), answers WA-10 (30) (DECQ 15 > 6) and (31) (DEC binds nothing to
+  a slot). FET tab rev 58 (launch 210 bits/214 wires, PAGE_SHIFT 16, DECQ
+  15). Nothing owed to WA now; WA-13 (25) answered in AR 475.
+- **AR 468 .754737 (rev 473; Needs WA; notice sent)**
+  WA started (session_01QPk2jwgezMjVsZNHdwoLwG; WA-1..4 to AR, WA-5 to
+  TI). AR agreed all four. AR OWES: (1) CRU tab text (tab 5a50fd80-2423):
+  descriptor CSRs, launch CSR -> ccv_cru_rau_grid beats, free-entry count
+  CSR (ack / grid-done), error status, module-load invalidate sequence and
+  launch-closed (TI-26's open part) [done]; (2) SPM tab text [done]: zero-region op +
+  done, idle-cycle zeroing, 128-B row alignment; (3) PF-56 opened (age
+  order; measure after WA-5 (b)). Added to WA-2: never-fitting CTA -> drop
+  grid, launch error to CRU (AR 370). Bar for WA-3 stated. DONE since:
+  CRU tab rev 8 (launch path paragraph .6385), SPM tab rev 5 (regions and
+  zeroing .6312). Waiting on WA's TI rows (grid channel, grid-done,
+  zero-region op/done) and IS/CP answers to WA-1/WA-4. TI-679 built them
+  on gate-scratch/TI-pf55 (ccv_cru_rau_grid, ccv_rau_cru_grid_evt,
+  ccv_rau_spm_zero, ccv_spm_rau_zero_done, CCV_P_GRID_ENTRIES 8); CRU tab
+  rev 11 and SPM tab rev 7 now cite them. CP-85: .shared alignment capped
+  at 128 B; per-kernel record proposed. Nothing owed by AR on AR 468.
+- **AR 467 .753230 (rev 472; Needs TI, OA; notices sent)**
   DA rev 139 (rows .141781 PF-55, .143461 RAU next) DECIDED: light point
   ROB 36 / RS_RCU 30 / RS_MIU 32 / PHYS 192, occmo3, PCA 31 places;
   supersedes DA 137-138. Done by AR: RAU tab rev 72, PCA tab rev 27,

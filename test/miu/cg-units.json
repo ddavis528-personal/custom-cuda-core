@@ -165,6 +165,38 @@
    }
   },
   {
+   "name": "miu_rsp",
+   "module": "miu_rsp",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/miu/miu_rsp.sv"
+   ],
+   "params": {},
+   "clock": "miu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/miu/cg-build.sh miu_rsp {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "miu_rsp"
+   }
+  },
+  {
+   "name": "miu_late",
+   "module": "miu_late",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/miu/miu_late.sv"
+   ],
+   "params": {},
+   "clock": "miu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/miu/cg-build.sh miu_late {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "miu_late"
+   }
+  },
+  {
    "name": "miu_pass",
    "module": "miu_pass",
    "files": [
