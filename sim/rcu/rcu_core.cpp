@@ -1054,7 +1054,12 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // clears nothing of kmask_ and makes nothing unwritten (RA 185 (2)).
   auto late = [&](unsigned w) { return kill_pend_ && ((kcur_ >> w) & 1u) && cfg_.brk != "late-keep"; };
   const bool map_late = in.map && late(in.map->warp);
-  const bool cmd_late = in.cmd && late(in.cmd->warp);
+  // RA 198, RA 201: a restore command (dir 1) for a warp in kmask_ is stale
+  // whenever it lands, before or after the ack (a relaunched warp's first
+  // migration is a demotion, whose map clears the bit first): dropped the
+  // same way, a cycle on, its credit returned, no launch.
+  const bool cmd_late = in.cmd && (late(in.cmd->warp) ||
+                                   (in.cmd->dir == 1 && ((kmask_ >> in.cmd->warp) & 1u) && cfg_.brk != "dir1-keep"));
   if (map_late) { ++late_maps_; ++st_.late_drops; }
   if (cmd_late) { ++late_cmds_; ++st_.late_drops; }
   if (in.map && !map_late) {
@@ -1169,6 +1174,11 @@ bool Core::killQuiet() const {
   if (map_drops_ || cmd_drops_ || late_maps_ || late_cmds_) return false;
   // A demotion this kill stopped: every credit home first (RA 185 (3)).
   if (dmk_) return false;
+  // An unpaired command of a warp in kmask_ holds the ack, as rcu_mig's
+  // hold_k does (cq_v & inmask). With RA 198's drop a restore command of
+  // such a warp never stays queued, so this binds only under dir1-keep.
+  for (const CmdEnt &c : cq_)
+    if (c.c.dir == 1 && ((kmask_ >> c.c.warp) & 1u)) return false;
   for (const FifoEnt &e : fifo_)
     if (e.dead) return false;
   return !(fifo_in_ && fifo_in_->dead);

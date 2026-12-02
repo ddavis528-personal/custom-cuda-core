@@ -184,7 +184,10 @@ fi
 # RA 185 (2): built keeping a killed warp's late map or command (LATE_DROP
 # 0), the late map pairs and its dead demotion runs; (3): built acking a
 # kill that stopped a demotion with its credits out (KQ_DM 0).
-for cw in "nold:demotion row of a warp with no demotion" "nokd:quiet rises with a killed demotion's credits out"; do
+# RA 198: built keeping a killed warp's stale restore command (DIR1_DROP 0),
+# it sits unpaired and holds the next kill's quiet.
+for cw in "nold:demotion row of a warp with no demotion" "nokd:quiet rises with a killed demotion's credits out" \
+          "nod1:quiet not risen after a kill"; do
   c=${cw%%:*}; want=${cw#*:}
   if test/rcu/cg-build.sh rcu_mig_$c "$B/rcu_mig_$c" >"$B/rcu_mig_$c.build.log" 2>&1 &&
      ! "$B/rcu_mig_$c/tb" >"$B/rcu_mig.$c.log" 2>&1 &&
