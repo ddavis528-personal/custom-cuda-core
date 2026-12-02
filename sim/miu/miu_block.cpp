@@ -1669,9 +1669,13 @@ private:
   // CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG (25 at 8 records, 97 at
   // 80); the records are the run's, narrowed by the environment. Here until
   // TI derives it (MI-127). Replay order is unchanged.
-  static_assert(ccv::prov::kMiuDiscardBound == 4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag,
-                "CCV_MIU_DISCARD_BOUND's derivation (MA rev 336)");
-  unsigned discardBound() const { return ccv::prov::kMiuDiscardBound + (credit_at_rec_ ? recs_ : 0u); }
+  // TI-710 moves the parameter to the records form for every run; the
+  // model keeps the switch, so it takes either form and derives its own.
+  static constexpr unsigned kDiscardBase = 4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag;
+  static_assert(ccv::prov::kMiuDiscardBound == kDiscardBase ||
+                    ccv::prov::kMiuDiscardBound == kDiscardBase + ccv::kMiuMemopsInflight,
+                "CCV_MIU_DISCARD_BOUND's derivation (MA rev 336, TI-710)");
+  unsigned discardBound() const { return kDiscardBase + (credit_at_rec_ ? recs_ : 0u); }
   // replay-late: holds the first discard's replay one cycle past the bound.
   bool replayLate(uint64_t tid) {
     if (replay_late_done_ || !ctl("replay-late")) return false;
