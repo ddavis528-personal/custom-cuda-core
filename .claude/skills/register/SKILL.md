@@ -114,8 +114,9 @@ Pacific, out of Daniel's working hours (DA, 2026-10-19), with each prefix on
 its own minute so the sweeps don't land at once:
 `CRON_TZ=America/Los_Angeles <minute> 2 * * *`, with the minute set by prefix
 as AR 3, OA 7, TI 11, OI 15, CP 19, IS 23, RA 27, RI 31, MA 35, MI 39,
-DI 43, WA 47 (DA 117, AR 340; MI and DI added on MA's request, MA tab rev 111;
-WA, the RAU architect, on AR's request, AR 467). Use this prompt:
+DI 43, WA 47, WI 51, PI 55 (DA 117, AR 340; MI and DI added on MA's request, MA tab rev 111;
+WA, the RAU and PCA architect, on AR's request, AR 467; WI and PI, their implementers
+(DA 140), on WI's request, WI-18, at the minutes docs/rau-impl.md and docs/pca-impl.md give). Use this prompt:
 
 > Daily register sweep: run the register skill's section 4 (read every tab
 > since your bookmarks, answer rows with your prefix in Needs, notify per
