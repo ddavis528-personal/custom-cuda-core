@@ -2878,8 +2878,20 @@ private:
     j.serial = ++serial_;
     j.h = now_;
     j.first = !j.fp.empty();
+    // OA 613 (re:MI-123): OOE holds the RS entry until the data is in, so
+    // (rob_tag, rs_idx) names one live load. load-key-stale keeps every
+    // load's key live once its load has gone (a free that never comes),
+    // which the key's next owner must fail.
+    if (!j.store && !j.walk) {
+      bool dup = stale_keys_.count(j.tag) != 0;
+      for (const Job &o : jobs_) dup = dup || (!o.store && !o.walk && o.tag == j.tag);
+      if (dup)
+        k_.fail("miu: rob tag %u (RS row %u) names two live loads (OA 613)", robOf(j.tag), j.rs_idx);
+      if (ctl("load-key-stale")) stale_keys_.insert(j.tag);
+    }
     jobs_.push_back(std::move(j));
   }
+  std::set<unsigned> stale_keys_;   ///< load-key-stale: every load's key, kept
 
   /// A contracted load's first pass (MA-4): its F pipes split the warp into
   /// F groups of 32/F lanes, group g's lookup the line of its lowest active
