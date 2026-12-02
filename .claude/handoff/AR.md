@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 497, TI 704, OA 614, OI 518, IS 211,
-  RA 201, RI 119, CP 167, MA 410, DA 141, Conventions 23, MI 158, DI 152,
+- **Bookmarks** (revs read through): AR 498, TI 704, OA 614, OI 518, IS 211,
+  RA 201, RI 119, CP 167, MA 410, DA 141, Conventions 23, MI 158, DI 154,
   WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -127,6 +127,13 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 498 (rev 498), re DI-116:** AR 497's bound is unmet (late max 133 vs
+  ~20; park 16 fills; ccv_miu_dcu_req credit returns at bank access, so owed
+  answers unbounded, 56 seen; slot-0 yield drains 1/cycle). MA picks (a)
+  credit held to launch / (b) wider yield / (c) bounded hold; the bound must
+  hold by construction; (a)/(b) are cross-block and come back to AR before
+  TI; TI holds the require. Price vs park 0 (16,548 retired; parking costs
+  3.1%), >0.2% S1 to Daniel. AR leans (a). MA and TI notified.
 - **AR 497 (rev 497), re MA rev 408 (DI-113/114):** agreed the 1-bit
   DCU->MIU slot-guarantee level (MIU contracts no hit on slot 0 while up;
   TI adds it now, CCV_DCU_PARK_W 16 / CCV_DCU_PARK provisional). Conditions:
