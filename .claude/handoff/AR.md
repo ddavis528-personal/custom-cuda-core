@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 489, TI 698, OA 593, OI 506, IS 211,
+- **Bookmarks** (revs read through): AR 489, TI 698, OA 593, OI 510, IS 211,
   RA 191, RI 114, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
   WA 55 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
@@ -119,6 +119,10 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **PF-59 (OI-309 (B)):** w8 to w32 at 5.5-6.2 B/cycle on release vs k4's
+  7.95 / 14.46 / 9.47 light; RH bisecting 9e1e6d7e..release and the pin
+  a293afe7 to 6536de5f. Don't compare earlier PF-55 figures to release
+  until it is found. PF-56 updated (slot order 0% on S1). Bookmark OI 510.
 - **AR 489 (rev 489), re PI-3 (5):** FET's divergence-state channels at
   depth 4; FET takes pca_fet_mig on landing, credit never withheld (now in
   the FET tab, rev 61); no direction-0 send after FET's kill mask, and PCA

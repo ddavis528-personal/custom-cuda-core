@@ -109,9 +109,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
 | PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params, RAU | decided (DA rev 139, superseding revs 137-138): the light point with ROB 36 (rob_tag 8 bits), RS_RCU 30, RS_MIU 32, PHYS 192, about +11-13k flops; occmo3 demotion (CCV_P_RAU_MO_THRESH 3, OA 582); 31 PCA places; about 4 B/cycle at 4 warps, 12-16 at large warp counts; open: ooe_rs NGD at 62 entries (OI). History: revs 137-138 had PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; occmo3 (occupancy or 3 memops outstanding): S1 -0.38%, 4-warp stream 4.09, w16 14.46, w32 14.51 at 31 PCA places; to Daniel with the light point in place of revs 137-138 (OI-302, AR 466) |
-| PF-56 | A free slot's next occupant: launch-first, restore-first or one age order | RAU, stub | open: WA-3 proposes age order (admission sequence, kept while parked); OI or RH to measure PF-55's four points and S1 under all three once the stub has the knob (WA-5 (b)); AR 468 |
+| PF-56 | A free slot's next occupant: launch-first, restore-first or one age order | RAU, stub | measured (OI-309, release 44b3e3bb): S1 0.00% under all three; stream and w8 unchanged; w16/w32 -2.9% to +2.0%; restore and age identical in the one-warp-a-CTA stub, so WA-3's age order is untested until WA-5 (c) admits real CTAs; open on that; AR 468 |
 | PF-57 | Launch latency: beat 0 to the first fet_launch | RAU, CRU, FET | open: at most 40 cycles (WA estimates 30); WA-20 (14), AR 479 |
 | PF-58 | Retire to the next admission, zeroing excluded | RAU, SPM | open: at most 64 cycles; back-to-back 128 KB CTAs logged here (WA-21 (12)); WA-20 (14), AR 479 |
+| PF-59 | w8 to w32 stream bandwidth since k4 | OOE, MIU, RAU, compiler pin | open: release 44b3e3bb runs 5.5-6.2 B/cycle at w8/w16/w32 against k4's 7.13 / 12.13 / 3.61 built and 7.95 / 14.46 / 9.47 light; S1 unchanged; RH bisecting code since 9e1e6d7e and the pin a293afe7 to 6536de5f; no PF-55 figure from before it is compared against release until the cause is found (OI-309 (B)) |
 
 ## Entries
 
@@ -2267,3 +2268,22 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   zero.
 - **Logged here:** back-to-back 128 KB CTAs (WA-21 (12)), where the zero
   is the whole turnover; the figure is recorded, not held to the bar.
+
+### PF-59 w8 to w32 stream bandwidth since k4
+
+- **Raised by OI-309 (B).** On release 44b3e3bb, with no patches,
+  CONCURRENT=1, the model MIU and P192, the w8, w16 and w32 streams run at
+  5.5 to 6.2 B/cycle. At k4 they ran 7.13, 12.13 and 3.61 built (ROB 32,
+  RS 30/15) and 7.95, 14.46 and 9.47 light (ROB 36, RS 30/32). w16's peak
+  lines fell from 128 to 76. S1 is unchanged (51873 built, 51850 light).
+- **Not the cause:** option B (w16 built runs 4.62 without it), and the
+  slot order (PF-56).
+- **Suspects:** code since 9e1e6d7e, or the compiler pin a293afe7 to
+  6536de5f. RH is bisecting.
+- **Until it is found:** no PF-55 figure from before it is compared with
+  release, and PF-55's 12-16 B/cycle at large warp counts stays unconfirmed
+  on release.
+- **Related (OI-309 (A)):** occmo3's memop term is dead on release, since
+  nothing at OOE drives memops_out yet, so occmo3 runs as plain occupancy
+  (stream 1.81 built, 3.64 light, against k4's 3.59 and 4.09). OI lands the
+  producer. That explains the 4-warp stream, not w8 to w32.
