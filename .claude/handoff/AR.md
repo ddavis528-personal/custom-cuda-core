@@ -108,8 +108,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 494, TI 698, OA 606, OI 511, IS 211,
-  RA 191, RI 114, CP 166, MA 386, DA 141, Conventions 23, MI 127, DI 140,
+- **Bookmarks** (revs read through): AR 495, TI 698, OA 606, OI 511, IS 211,
+  RA 191, RI 114, CP 166, MA 387, DA 141, Conventions 23, MI 127, DI 140,
   WA 82, PI 10 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
   DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
@@ -119,6 +119,11 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 495 (rev 495), re MA rev 387 (MI-120):** safe-beat cost is all OA
+  528's sparing (54-58% stream). AR endorses MA's (P) (spare only loads OOE
+  retired; OOE names them), OA designs it. Told Daniel in session: don't
+  decide early retirement until OA prices its benefit under (P) against DA
+  139. Watch OA for the pricing; then put the package to Daniel.
 - **AR 494 (rev 494), re WA re:PI-6 (M2):** PCA reduced-parameter proofs
   count (as AR 486 for RAU): WA's must-not-shrink list whole (so 4 places,
   2 per parity, 4 warps), params requires hold at reduced values,
