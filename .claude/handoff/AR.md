@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 498, TI 704, OA 614, OI 518, IS 211,
+- **Bookmarks** (revs read through): AR 498, TI 705, OA 614, OI 518, IS 211,
   RA 201, RI 119, CP 167, MA 413, DA 141, Conventions 23, MI 158, DI 154,
   WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
@@ -127,6 +127,16 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **TI-714 (DA, in TI's session): one sweep integrator, SW.** Takes effect
+  at SW's first SWEEP-n notice; until then the daily sweep runs as now. From
+  SWEEP-1: (1) AR runs no repo sweep: update AR's daily scheduled task
+  (trig_01V1WipqEXd8e7TAaWnKvQGu) to keep the register read and drop the
+  merge/regen/gate/push; (2) on each SWEEP-n notice, merge the source commit
+  it names (not the release branch); (3) push with tools/gate-push.sh, which
+  refuses a branch carrying neither of the last two releases' sources;
+  (4) a conflict SW names in AR's files is AR's to settle; (6) no release in
+  36 h: any agent may run tools/daily-sweep.sh --integrator. Process in
+  docs/sweep-integrator.md.
 - **AR 498 (rev 498), re DI-116:** AR 497's bound is unmet (late max 133 vs
   ~20; park 16 fills; ccv_miu_dcu_req credit returns at bank access, so owed
   answers unbounded, 56 seen; slot-0 yield drains 1/cycle). MA picks (a)
