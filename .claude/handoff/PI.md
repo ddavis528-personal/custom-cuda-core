@@ -31,8 +31,8 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   era); v1.9 (O-88..O-94, IS-28) is on IS's compiler branch 8d23f02.
 
 ## Register bookmarks (session-start read, 2026-12-02)
-Conventions 23, AR 488, OA 604, IS 211, TI 700 (TI-704, answered), OI 509, CP 167,
-RA 191, RI 114 (RI-86), MA 380, MI 139, DI 140, WA 70 (WA-31; resp AR 487),
+Conventions 23, AR 489, OA 604, IS 211, TI 701 (TI-705), OI 509, CP 167,
+RA 192, RI 114 (RI-86), MA 380, MI 139, DI 140, WA 71 (re:RA-192),
 DA 141, PI 5 (PI-1; re:TI-704: bit2 = UE in one slice, PI pushes sim/pca on
 its branch; PI-2 to PI-4, grilling round 1, rev 5). Nothing with PI in Needs. OA, IS, OI, CP, MA, MI, DI
 were not read row by row at start (revs only).
@@ -58,6 +58,18 @@ were not read row by row at start (revs only).
    the model as they land; the sharpest: A1 (COMB vs the skeleton's sender:
    8- or 9-cycle loop), B1 (the read-ahead formula), E5 (kill-ack counting),
    F3 with PI-3 (1) (a ue row vs RCU's round-trip check), H2 (wake lead).
+   Answers in: TI-705 (PI-4: no sender mode unless WA wants 8; counts as
+   COVER bins pca_saves/restores/ce/ue; SV-top ERR_CTRL task for inject;
+   CCV_PCA_CE_THRESHOLD with TI task 129; events with makePca's batch).
+   AR 489 (PI-3 (5): FET depth 4 both ways, takes on landing, never
+   withholds credit; no dir-0 send after its mask, in-flight one dropped by
+   PCA's dead mask; B3, E4 agreed). RA 192 (PI-3 (3): no row-0/command order
+   promised, row gaps bounded only by PCA's credits; (4) NOT agreed: credits
+   are anonymous, a dead pop's credit can pass an earlier live row's, so the
+   kill ack counts credits: snapshot those outstanding at the mask, ack once
+   that many are home). WA re RA-192 (rev 71): row_before_cmd unreachable at
+   today's links (command by s+3, row 0 at s+7+), reach it by a unit test.
+   Still open: WA on PI-2, RI on PI-3 (1)-(3).
 1. Phase 0: done: WA merge a416577a, roster 0bc6d11d, session home, sweep
    task, this file; PI-1 (task 118 and findings 1-3, 5) raised to TI at PI
    tab rev 2, notice delivered. Toolchain in; first gated push 06f2afa9
