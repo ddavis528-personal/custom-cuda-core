@@ -1544,12 +1544,14 @@ private:
   /// of the same ROB. branch == tail is the whole ROB: a squash to
   /// retirement of a full ROB, since a discard is never sent for an empty
   /// range.
+  /// The index wraps at the ROB's depth, not at its field's power of two
+  /// (OI-318: ROB 36 in a 6-bit index).
   static bool inRange(unsigned tag, unsigned branch, unsigned tail) {
-    const unsigned w = ccv::prov::kWRobIdx, d = 1u << w, mask = d - 1;
+    const unsigned w = ccv::prov::kWRobIdx, d = ccv::prov::kRobDepth, mask = (1u << w) - 1;
     if (tag >> w != branch >> w) return false;
-    const unsigned b = branch & mask;
-    const unsigned len = (tail - b) & mask;
-    return ((tag & mask) - b - 1 & mask) < (len ? len : d);
+    const unsigned b = branch & mask, t = tail & mask, x = tag & mask;
+    const unsigned len = (t + d - b) % d;   // branch == tail: the whole ROB
+    return (x + d - b - 1) % d < (len ? len : d);
   }
 
   /// A bulk discard (A-41; TI-21): the warp's stores in its range are
