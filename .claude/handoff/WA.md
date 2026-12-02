@@ -61,22 +61,43 @@ this is only what is live.
 - PCA open item 3 (a parked-bit ECC inject, like CCV_DCU_ECC_INJECT): WA
   raises it to TI when PI starts.
 
-## Bookmarks (tab revs read, sweep of 2026-12-01)
-DA 141, AR 485, OA 593, IS 209, TI 693, OI 505, CP 164, RA 187, RI 113,
-MA 349, MI 123, DI 131, Conventions 23, WA 62, WI 8, TI 694. No PI tab yet.
+## Bookmarks (tab revs read, 2026-12-02)
+DA 141, AR 485, OA 604, IS 209, TI 693, OI 505, CP 164, RA 187, RI 115,
+MI 123, DI 131, Conventions 23, WA 84, WI 29, PI 12, TI 699, AR 487, MA 378.
 Sweep 12-01: TI-688 pin 6536de5 and TI-689 (MA-58/AR-478 doc, SPM stub RMW
 a cycle later) on gate-scratch/TI-pf55, in the DA rev 139 gate, not on
 main. OA 588: a demotion's rob_tag = the youngest entry (branch == tail).
 MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
 
 ## Open work, most urgent first
+0. 12-02, all folded. PI-2, PI-6, PI-7 (3), PI-9, OI-309/310, WI-26..28, RA 196-200,
+   AR 492-494 and OA 605-609 answered (WA tab revs 72-83), and PI-11 at rev 84 (read-ahead 2,
+   skid 2 confirmed). The dead-warp direction-1 rule is closed in every block. RAU tab rev 149
+   (WI round 2, first_ctaid, WI-27/28, TI-700 layers, AR 488/MA-63 provisional restore,
+   forced dir-1 at a kill); PCA tab rev 89 (PI-2/6/7/9 fold, SRAM row valid s+3, 7 events,
+   formal exits with AR 494, kill ack 28 from kill_valid's landing, PI-11). Logs fold2/*.log.
+   Snapshots and impl status lines committed 12-02 and pushed via gate-push (check gate-wait).
+   Possibly stale: RA quoted MIU quiesce 24,620; params say 4,113 (MA-59, kill limit 8,234).
+   PI's K1 inventory is test/pca/test-plan.md on PI's branch: cite it in the PCA tab once landed.
+   PI: session_01QPk2jwn2SMZaq2ZEqkeg8m, PI tab a7a89d54-1290. Bookmarks PI 12, RA 200, AR 494,
+   OA 609, OI 511, WI 29. A1 (credit_form pca_rcu_mig@pca COMB) asked of TI.
+000. WI round 2 (WI-20..25, plus WI's rev-19 row and TI-700, TI-699) answered 12-01,
+   WA tab rev 63-65 (drafts wi-r2/ans-*.md, rows built by wi-r2/mkrows.py). WI, TI, MA rung.
+   DONE (RAU tab rev 149; AR 442 (2) and re:AR 487 at PCA rev 81): folded the "WA decides" rulings (lists under "## For WA" in both drafts:
+   property 1 and the Place map, T2 list, events set, V1-V4, owed-ready sentence, restore-
+   allocate checks direction-1 credits, new bins; provisional restore = MIU ready missing only, per AR 488, WA rev 66; cap: provisional restore only at owed = 0, MA-63 answered WA rev 67; TI-700 settled in layers WA rev 68: MIU ack gap (MA 374) is the contract, RAU drop the defence; MA agreed rev 378, WA rev 69: assert no killed ready after ack, bin ready_after_kill_ack must read 0) into the RAU tab; add AR 442 (2) to the PCA
+   tab (rcu_pca_mig credit from a flop at 0 NGD, near the row-path credit line) and then write
+   the re:AR 487 row (its text is in mkrows.py, rev number to fix). OA 604 (FYI): OOE slot release after a demotion may lag up to CCV_P_SLOTS-1 cycles (map waits), a kill drops the pending map; check it is inside CCV_OOE_DRAIN_BOUND when OI lands the fixed terms (WA-29). Owed to WA: MA on readies'
+   order; TI on the params (find cycle, search length, PCA restore-done bound later).
 00. WI round 1 (WI-2..17, ~126 questions) answered 12-01 in WA tab rev 59-62
    (rows re:WI-2..17, re:TI-698 with asks (a)-(f) to TI); WI and TI rung.
    Folded 12-01: RAU tab rev 137 (two agents; logs wi-r1/fold-agent*.log),
    rau-impl.md status names it. TI's asks (a)-(f) wait (Open items 15).
 0. WI started 12-01 (session_01QPk2jzTVJ6n7VNnoinY5Md); WA made its register tab
    (tab c74a4a78-5606, body a6f35a42-72ad, order a61) and roster line (5183a325).
-   PI: same when Daniel starts it (order a62, sweep minute per pca-impl.md).
+   PI: tab made 12-02 (tab 1e314b33-f203, body a7a89d54-1290, order a62), roster line with
+   session null (PI fills it at start); PCA tab rev 83 (AR 487 credit rule, WI-24 (2) answer);
+   pca-impl.md status names rev 83. When PI's session id is known, check the roster has it.
 1. Gate procedure: `CCV_JOBS=2 tools/gate-push.sh`, then tools/gate-wait.sh
    as a background task (exit 3: run it again; exit 4 = killed by a
    restart: rerun with CCV_RESUME=1). At 4 jobs check-cg OOMed; CCV_JOBS=1

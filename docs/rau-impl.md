@@ -9,10 +9,14 @@ disagree, the spec wins; raise the disagreement as a row.
 Its twin for the PCA is [`pca-impl.md`](pca-impl.md). Read section 5 there
 too, since the two models meet at every migration.
 
-**Status (2026-12-01).** The RAU tab of the per-block specs is at model
-depth, rev 137. Your round 1 (WI-2 to WI-17) is answered in the WA tab
-(rev 62) and folded into the tab, which wins over this file where they
-differ: the CTA age matrix, in-place grid staging, DEMOTING_EXITED, the
+**Status (2026-12-02).** The RAU tab of the per-block specs is at model
+depth, rev 149. Your rounds 1 and 2 (WI-2 to WI-28) are answered in the WA
+tab (revs 59-83) and folded into the tab, which wins over this file where
+they differ. Rev 149 adds round 2: `first_ctaid` honoured (TI-707), the
+WI-27 barrier trigger, the bound of 20 from WI-28, TI-700's layers, AR 488's
+and MA-63's provisional restore, the forced direction-1 command at a kill
+(re:PI-7, RA 197-200), and the tiering, bins, events and formal list.
+Round 1 brought the CTA age matrix, in-place grid staging, DEMOTING_EXITED, the
 new bins `kill_host_stale` and `decline_kill`, and the stat
 `rau.mig_done_max` among them. WA-1 to WA-28 are answered and folded in:
 
