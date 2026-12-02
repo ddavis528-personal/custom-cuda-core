@@ -368,6 +368,12 @@ module ooe_rob_w #(
   // The faulting port (one-hot): the ports before it retire from the window
   // register as the fault is taken, so the record reads the head past them.
 
+  // Entry e's rob_tag (e over the S slots' entries): the slot in the high
+  // LS bits and the index in the low LD, so not WID * D + e unless D is a
+  // power of two (D 36, DA rev 139).
+  function automatic logic [TW-1:0] etag(input int e);
+    return {LS'(WID + e / D), LD'(e % D)};
+  endfunction
   function automatic logic [D-1:0] rotl(input logic [D-1:0] x, input int k);
     logic [D-1:0] r;
     r = x;
@@ -664,8 +670,8 @@ module ooe_rob_w #(
   logic [NM*S*D-1:0] dcm_cq02h;
   always_comb
     for (int e = 0; e < S * D; e++) begin
-      for (int p = 0; p < ND; p++) ddn_cq02h[p * S * D + e] = dn_tag_cq02h[p * TW +: TW] == TW'(WID * D + e);
-      for (int p = 0; p < NM; p++) dcm_cq02h[p * S * D + e] = cm_tag_cq02h[p * TW +: TW] == TW'(WID * D + e);
+      for (int p = 0; p < ND; p++) ddn_cq02h[p * S * D + e] = dn_tag_cq02h[p * TW +: TW] == etag(e);
+      for (int p = 0; p < NM; p++) dcm_cq02h[p * S * D + e] = cm_tag_cq02h[p * TW +: TW] == etag(e);
     end
   always_comb begin
     dn_e_cq02h = '0;
@@ -1568,7 +1574,7 @@ module ooe_rob_w #(
         fcp_cq02h[p] = 1'b0;
         for (int i = 0; i < D; i++)
           fcp_cq02h[p] = fcp_cq02h[p] | (cf_q_cq02h[p] & fok_cq02h[i] &&
-                                         cm_tag_cq02h[p * TW +: TW] == TW'(WID * D + s * D + i));
+                                         cm_tag_cq02h[p * TW +: TW] == etag(s * D + i));
         fkp_cq02h[p * (LD + 1) +: LD + 1] = {cm_tag_cq02h[p * TW +: LD] < fhb_cq02h, cm_tag_cq02h[p * TW +: LD]};
       end
       // A port wins over the register when strictly older, over a port
@@ -1879,7 +1885,7 @@ module ooe_rob_w #(
     ctag_nx_cq02h = '0;
     cn_cq02h      = '0;
     for (int s = 0; s < S; s++) begin
-      ctag_nx_cq02h[s * TW +: TW] = TW'((WID + s) * D);
+      ctag_nx_cq02h[s * TW +: TW] = etag(s * D);
       for (int k = 0; k < RP; k++) begin
         cn_cq02h = rotl(hrn_cq02h[s * D +: D], k);
         cmt_nx_cq02h[s] = cmt_nx_cq02h[s] | (w_cq02h[s * RP + k] & ~wn_cq02h[s * RP + k] & |(cn_cq02h & st_cq02h[s * D +: D]));
@@ -1894,7 +1900,7 @@ module ooe_rob_w #(
     else if (rb_en_cq02h) cmt_v_cq03h <= cmt_nx_cq02h;
   end
   // Reset, so the slot's bits read the same before the first store commits
-  // in the RTL as in a netlist that folds them to WID * D (CG replay, #52).
+  // in the RTL as in a netlist that folds them to the slot WID + s, index 0 (CG replay, #52).
   always_ff @(posedge ooe_core_clk)
     if (rst_r01h)         cmt_tag_cq03h <= '0;
     else if (rf_en_cq02h) cmt_tag_cq03h <= ctag_nx_cq02h;
@@ -1986,8 +1992,8 @@ module ooe_rob_w #(
     bo_ck_nx_cq02h = '0;
     bo_br_nx_cq02h = 1'b0;
     for (int e = 0; e < S * D; e++) begin
-      bo_ck_nx_cq02h = bo_ck_nx_cq02h | ({LK{dn_tag_cq02h[BS * TW +: TW] == TW'(WID * D + e)}} & ck_cq02h[e * LK +: LK]);
-      bo_br_nx_cq02h = bo_br_nx_cq02h | (dn_tag_cq02h[BS * TW +: TW] == TW'(WID * D + e) && br_cq02h[e]);
+      bo_ck_nx_cq02h = bo_ck_nx_cq02h | ({LK{dn_tag_cq02h[BS * TW +: TW] == etag(e)}} & ck_cq02h[e * LK +: LK]);
+      bo_br_nx_cq02h = bo_br_nx_cq02h | (dn_tag_cq02h[BS * TW +: TW] == etag(e) && br_cq02h[e]);
     end
     // The verdict against every record at once, from the done's outcome
     // and the records' flops, then the one the tag names: the mask's
@@ -2431,7 +2437,7 @@ module ooe_rob_w #(
     for (int p = 0; p < ND; p++) begin
       dn_brx_cq02h[p] = 1'b0;
       for (int e = 0; e < S * D; e++)
-        if (p != BS && dn_q_cq02h[p] && dn_tag_cq02h[p * TW +: TW] == TW'(WID * D + e) && v_cq02h[e] && br_cq02h[e] &&
+        if (p != BS && dn_q_cq02h[p] && dn_tag_cq02h[p * TW +: TW] == etag(e) && v_cq02h[e] && br_cq02h[e] &&
             !ufm_cq02h[e]) dn_brx_cq02h[p] = 1'b1;
     end
     bo_early_cq02h = 1'b0;
