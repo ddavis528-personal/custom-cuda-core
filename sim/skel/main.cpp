@@ -334,7 +334,10 @@ int main(int argc, char **argv) {
                       brk == "mig-before-credits" ||
                       brk == "bank-credit-ignore" || brk == "dcu-extra-credit" || brk == "fet-ignore-held" ||
                       brk == "dcu-drop-answers" || brk == "dcu-ecc-recode" || brk == "dcu-drop-credit" ||
-                      brk == "wp-late-at-due" || brk == "mce-no-exempt" || brk == "miu-keep-credit";
+                      brk == "wp-late-at-due" || brk == "mce-no-exempt" || brk == "miu-keep-credit" ||
+                      // the host launch path (task 118): a grid beat RAU takes a
+                      // cycle after it lands, SPM's zero dones out of send order
+                      brk == "rau-hold-grid" || brk == "spm-zero-order";
   if (kbreak && kernel.empty()) {
     std::fprintf(stderr, "--break %s needs --kernel\n", brk.c_str());
     return 2;

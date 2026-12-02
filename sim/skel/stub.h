@@ -81,7 +81,13 @@ struct Ch {
            // .shared (TI's rev 230): MIU's passes to SPM and its answers.
            miu_spm = chanId("ccv_miu_spm_req"), spm_miu = chanId("ccv_spm_miu_rsp"),
            // TI-46 (b): decode-queue credits back to FET.
-           ooe_cred = chanId("ccv_ooe_fet_decq_credit");
+           ooe_cred = chanId("ccv_ooe_fet_decq_credit"),
+           // The host launch path (Q-50; WA-1, WA-7, AR 468; task 118): CRU's
+           // grid beats, RAU's grid events, RAU's zero of a freed SPM region
+           // and SPM's answer (WA-8), and MIU's drain level (WA-16 (2)).
+           cru_rau_grid = chanId("ccv_cru_rau_grid"), rau_cru_evt = chanId("ccv_rau_cru_grid_evt"),
+           rau_spm_zero = chanId("ccv_rau_spm_zero"), spm_zero_done = chanId("ccv_spm_rau_zero_done"),
+           miu_rau_drain = chanId("ccv_miu_rau_drain");
 };
 inline const Ch &ch() { static const Ch c; return c; }
 /// ccv_ooe_syu_bar's bar_kind and ccv_rau_syu_alloc's syu_alloc_op (TI-40).

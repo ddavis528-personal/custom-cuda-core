@@ -415,7 +415,23 @@ def selftest(d):
              ("link_n('miu_ooe_cmpl')", "links", 1, "CCV_LAT_L1_CMPL"),
              ("link_n('ooe_syu_bar')", "links", 3, "CCV_LAT_SYU_SLOT_SLACK"),
              ("link_n('miu_rau_drain')", "links", 2, "CCV_LAT_DRAIN_SLACK"),
+             # WA rev 62 re TI-698: drain_wait's width follows the slack, and
+             # a slow slot release at FET breaks the launch's (WA-21 (16)).
+             ("CCV_LAT_DRAIN_SLACK", "value", 4, "CCV_P_W_DRAIN_WAIT"),
+             ("link_n('ooe_fet_ckpt_free')", "links", 3, "CCV_LAT_FET_SLOT_SLACK"),
              ("CCV_MIU_MEMOPS_INFLIGHT", "value", 10, "CCV_MIU_REC_QUARTER"),
+             # MA-62: the kill's completions bound follows the records, and
+             # MIU's quiesce and RAU's kill limit follow it; RCU's kill drain
+             # is in the limit's maximum (OA 598 (c), WA rev 62 (b)).
+             ("CCV_MIU_MEMOPS_INFLIGHT", "value", 9, "CCV_MIU_KILL_CMPL_BOUND"),
+             ("CCV_MIU_KILL_CMPL_BOUND", "value", 26, "CCV_MIU_KILL_QUIESCE"),
+             ("CCV_LAT_RCU_KILL_DRAIN", "value", 5000, "CCV_RAU_KILL_LIMIT"),
+             # MA rev 374: the ready's crossing sets the gap, which RAU's
+             # search must cover (TI-703: a search no longer than it refused);
+             # MIU's owed count follows WA's bound (MA-63).
+             ("link_n('miu_rau_ready')", "links", 1, "CCV_LAT_READY_ACK_GAP"),
+             ("CCV_P_RAU_SEARCH_LEN", "value", 1, "CCV_P_RAU_SEARCH_LEN"),
+             ("CCV_P_RAU_UNREADY_DEMOTES", "value", 4, "CCV_MIU_READY_OWED_W"),
              ("link_n('cru_rau_cfg')", "links", 1, "CCV_LAT_CFG_GRID_SKEW"),
              ("link_n('rau_fet_mig')", "links", 4, "CCV_LAT_FET_MIG_SLACK"),
              ("link_n('pca_rcu_mig')", "links", 1, "CCV_LAT_PCA_ROW_STAGES"),

@@ -211,7 +211,11 @@ struct Kernel {
   uint32_t kill_unacked = 0;
   /// Lane results still to send, summed over the lanes: coverage only (the
   /// kill_lane bin, RI-57), never read by a block to decide anything.
-  size_t lane_inflight = 0;
+  /// RI-57 (TI 452), coverage only: the lanes' results still to send, at the
+  /// end of each cycle, kept by cycle parity so a reader in cycle t takes
+  /// slot (t-1)&1, which every lane finished writing in cycle t-1 whatever the
+  /// step order (the C++ block order and the SV top's DPI call order differ).
+  size_t lane_inflight_at[2] = {0, 0};
   /// A demoted warp, as the blocks that moved it saw it (TI-24). Observed for
   /// the check at the end, never read by a block: the resume PC RAU got, the
   /// rows RCU read out (each arch register's row name, in the map OOE sent),
@@ -367,7 +371,20 @@ struct Kernel {
       // Cycles FET held a demotion's migration for its credits (OA 463).
       "mig_credit_wait",
       // A killed warp's uop landing after its slot's release (RI-57, OA 462).
-      "decq_killed_late"};
+      "decq_killed_late",
+      // RAU's own paths, the RAU model's (WI-19, RAU spec rev 122; WA rev 62
+      // (f)): declared, never required, as the MIU model's are. The model
+      // hits them by name; the stub reaches few of them. Which a kernel must
+      // reach, and which only a CCV_BREAK does, is WA's (WI-15 N4).
+      "admit_wait_ctx", "admit_wait_cta", "admit_wait_spm", "admit_wait_bar", "admit_wait_dirty",
+      "launch_error_T", "launch_error_spm", "launch_error_bar", "launch_error_tag", "launch_error_asid",
+      "grid_zero_cta", "grid_done", "drain_wait", "zero_queued_2", "syu_alloc_delayed",
+      "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_kill", "trigger_stale",
+      "barrier_exempt_P", "fallback_fire", "fallback_waiter_slot", "fet_mig_wait_64",
+      "ready_dropped", "ready_stale", "ready_on_parking",
+      "kill_host_partial", "kill_host_stale", "kill_mid_migration", "kill_machine_check",
+      "kill_watchdog", "kill_stale_ack", "kill_pca_ue", "mc_skips_drain", "mc_after_drain",
+      "cta_wider_than_tier1"};
   std::map<std::string, uint64_t> cover;
   /// DCU's dirty lines (DCU spec rev 8: write-back), by line address: what
   /// memory holds that the testbench does not yet. For the final memory
@@ -381,6 +398,11 @@ struct Kernel {
   /// CTA one slot, and MIU checks a slot names one CTA (oracle, for checks).
   std::vector<unsigned> cta_of;
   unsigned ctas = 0;
+  /// The kernel's .shared bytes a CTA, rounded to 128 (a release kernel's
+  /// launch.txt `shared`, CP-86; gen-oracle writes it beside the records):
+  /// the host's launch description, which CRU's grid descriptor carries.
+  /// 0 where the kernel has no launch.txt (ccv-sim's .shared unbounded).
+  uint64_t shared_bytes = 0;
   void hit(const char *bin, uint64_t n = 1) { cover[bin] += n; }
   void peak(const char *bin, uint64_t v) { cover[bin] = std::max(cover[bin], v); }
 
