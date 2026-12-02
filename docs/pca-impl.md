@@ -9,9 +9,14 @@ raise the disagreement as a row.
 Its twin for the RAU is [`rau-impl.md`](rau-impl.md). Read section 5 there
 too, since RAU commands every migration PCA carries.
 
-**Status (2026-12-01).** The PCA tab of the per-block specs is at model
-depth, rev 78, with WA's grilling round 2 and its answers (WA-20 to
-WA-28) folded in. Text the tab marks "proposed, WA-n (k)" holds until the
+**Status (2026-12-02).** The PCA tab of the per-block specs is at model
+depth, rev 83, with WA's grilling round 2 and its answers (WA-20 to
+WA-28) folded in, RI-85 (rev 79), IS-28's O-n (rev 80), AR 487's credit
+rule on `ccv_rcu_pca_mig` (rev 81), and WA's answer to WI-24 (2) (rev 83:
+the refusals are PCA's contract with RAU, PI writes them as RTL assertions
+too, and a restore-done bound follows PI's measured table). WI's rounds 1
+and 2 (WA tab revs 59-69) are RAU's, but read re:WI-24 and re:TI-700 there:
+they fix what RAU assumes of PCA. Text the tab marks "proposed, WA-n (k)" holds until the
 owner it names answers. RI answered WA-23 (13) to (20) in RI-85: the
 restore credit loop is 8 cycles, not RA 185's 7, and RA 187 confirmed it, so
 `CCV_PCA_KILL_ACK_BOUND` is 28 (WA-30, in ce6eb9b3).
