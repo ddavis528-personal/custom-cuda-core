@@ -110,5 +110,23 @@ module ccv_rau (
 `endif
   assign cru_rau_cfg_credit = '0;
   assign cru_rau_cfg_stall = '0;
+  assign cru_rau_grid_credit = '0;
+  assign cru_rau_grid_stall = '0;
+  assign rau_cru_grid_evt_valid = '0;
+  assign rau_cru_grid_evt_payload = '0;
+  assign rau_cru_grid_evt_wake = '0;
+`ifdef CCV_TRACE
+  assign rau_cru_grid_evt_tid = '0;
+`endif
+  assign rau_spm_zero_valid = '0;
+  assign rau_spm_zero_payload = '0;
+  assign rau_spm_zero_wake = '0;
+`ifdef CCV_TRACE
+  assign rau_spm_zero_tid = '0;
+`endif
+  assign spm_rau_zero_done_credit = '0;
+  assign spm_rau_zero_done_stall = '0;
+  assign miu_rau_drain_credit = '0;
+  assign miu_rau_drain_stall = '0;
 endmodule
 /* verilator lint_on UNUSEDSIGNAL */

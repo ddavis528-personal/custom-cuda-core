@@ -147,8 +147,8 @@ std::string Config::check() const {
     return buf;
   }
   if (lat_lane_byp > lat_lane) return "CCV_LAT_LANE_BYP exceeds CCV_LAT_LANE";
-  if ((fl_buf || fl_direct) && (fl_banks == 0 || phys_regs % fl_banks || pred_regs % fl_banks))
-    return "fl_banks must divide phys_regs and pred_regs";
+  // OA 564/565: a pool the banks do not divide rounds up, its top rows held.
+  if ((fl_buf || fl_direct) && fl_banks == 0) return "fl_banks must be nonzero";
   for (unsigned u = 0; u != kUnits; ++u)
     if (fastOf(u) && fastOf(u) >= unitLat(u)) {
       std::snprintf(buf, sizeof buf, "unit %u's fastest bypass %u is not under its latency %u",

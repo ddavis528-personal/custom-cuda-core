@@ -329,5 +329,32 @@ inline bool sharedFault(uint64_t sum, unsigned bytes, uint64_t size) {
 /// that large (the MIUBINS bin shared_neg_fault).
 inline bool sharedNegative(uint64_t sum) { return ((sum >> 31) & 1u) != 0; }
 
+/// MA-61 (MI-105; MA revs 360-361): kill_valid reaches MIU in cycle k, and
+/// the ack may leave no sooner than k + flight, flight being
+/// CCV_LAT_MEMOP_KILL_FLIGHT. A memop OOE sent before it saw the kill lands
+/// by k + flight - 1, under the mask, and is voided. A cycle's ack decides
+/// on the state the cycle began with, so a memop landing in the ack's own
+/// cycle is past the ack.
+class KillFlight {
+public:
+  explicit KillFlight(uint64_t flight) : flight_(flight) {}
+  uint64_t flight() const { return flight_; }
+  /// kill_valid at MIU; a kill landing before the last one's ack keeps the
+  /// oldest start.
+  void kill(uint64_t valid_at) {
+    if (!open()) start_ = valid_at;
+  }
+  bool open() const { return start_ != kNone; }
+  uint64_t since(uint64_t now) const { return now - start_; }
+  /// The ack may leave in cycle now (and MIU holds nothing else).
+  bool mayAck(uint64_t now) const { return !open() || now - start_ >= flight_; }
+  void ack() { start_ = kNone; }
+
+private:
+  static constexpr uint64_t kNone = ~uint64_t(0);
+  uint64_t flight_;
+  uint64_t start_ = kNone;
+};
+
 } // namespace miu
 } // namespace ccv
