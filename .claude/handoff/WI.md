@@ -132,6 +132,11 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    changed both sides): WI-29 (AR, TI, MI, OA, OI, RA); retry next sweep.
    Bookmarks: Conv 23, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167,
    RA 201, RI 119, MA 397, MI 156, DI 143, WA 86, DA 141, WI 35, PI 12.
+   Sweep merge pushed at 66bbad8e (full PASS).
+   TI-714 (DA): one sweep integrator, SW. From SW's first SWEEP-n, WI runs
+   no repo sweep of its own (the register sweep stays) and merges the source
+   SWEEP-n names; gate-push will refuse a push lacking one of the last 2
+   release sources. Then change the daily task trig_01XsWJno7bTUzH42yUUW3P2x.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
