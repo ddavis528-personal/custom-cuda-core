@@ -396,7 +396,7 @@ struct Env {
     for (const auto &x : pend) if (unsigned(x.first) == tag) return true;
     return false;
   }
-  uint64_t abandoned = 0, abandon_started = 0;
+  uint64_t abandoned = 0, abandon_started = 0, spare_discards = 0;
   unsigned replay_spread = 0;   ///< PF-23: MIU's replays come up to this many cycles after the discard
   std::multimap<uint64_t, Redirect> redirects;   ///< at FET
   std::multimap<uint64_t, uint64_t> frees;       ///< at FET
@@ -1172,6 +1172,9 @@ struct Env {
     // (a demotion's, full or empty).
     const unsigned D = cfg.rob_depth, mask = (1u << ccv::prov::kWRobIdx) - 1;
     const unsigned branch = d.rob_tag & mask, tail = d.disp & mask;
+    // OA 610: spare only on a demotion's discard (the whole ROB).
+    if (d.spare && branch != tail) errors.push_back("OA 610: spare on a discard that is not a demotion's");
+    if (d.spare) ++spare_discards;
     auto covered = [&](unsigned tag) {
       const unsigned i = tag & mask;
       return branch == tail || (i + D - branch - 1) % D < (tail + D - branch) % D;
@@ -1181,7 +1184,8 @@ struct Env {
       if (q.warp != d.warp || !covered(unsigned(pe.first))) continue;
       // OA 527/528: MIU spares a load it holds sent safe (it may have
       // retired, and its tag gone to a younger uop); it completes as sent.
-      if (cfg.load_retire_at_accept && !safe_then_replay &&
+      // OA 610: only on a discard that asks (spare), else it orphans all.
+      if (cfg.load_retire_at_accept && !safe_then_replay && d.spare &&
           (safe_lag ? q.safe : t >= q.sent + cfg.lra_accept_lag)) { ++abandon_started; continue; }
       q.dropped = true;
       if (q.when <= t + 1 || (q.rd && q.rd <= t + 1)) {
@@ -5448,13 +5452,14 @@ void testLoadRetireAtAccept() {
 /// retires a cycle before its event, which must be an error. (3) A demotion
 /// after a load retired early: MIU spares it (sent safe) and it completes
 /// ok; control safe-then-replay, MIU replays it anyway, must be an error.
-struct LraSafeRun { uint64_t retire = 0, early_err = 0, replay_err = 0, other = 0; std::map<uint64_t, uint64_t> d; std::string first; };
-LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay) {
+struct LraSafeRun { uint64_t retire = 0, early_err = 0, replay_err = 0, orphan_err = 0, other = 0, spare = 0, withheld = 0; std::map<uint64_t, uint64_t> d; std::string first; };
+LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay, bool spare_off = false) {
   Config c = baseConfig();
   c.l1_spec = false;
   c.rob_depth = 8;
   c.load_retire_at_accept = 1;
   c.lra_accept_lag = lag;
+  c.inject_discard_spare_off = spare_off;
   Env e(c);
   e.miss_pct = 100;
   e.miss_add = 300;
@@ -5475,9 +5480,12 @@ LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay) {
     if (demote && !demoted && e.core.counters["lra.retire"] >= 2) { e.core.demote(0); demoted = true; }
   }
   r.retire = e.core.counters["lra.retire"];
+  r.spare = e.spare_discards;
+  r.withheld = e.core.counters["discard.spare_withheld"];
   for (const auto &x : e.core.histograms["lra.safe_after_send"]) r.d[x.first] = x.second;
   for (const std::string &x : e.errors) {
     if (x.find("before its safe event") != std::string::npos) ++r.early_err;
+    else if (x.find("orphaned by a discard") != std::string::npos) ++r.orphan_err;
     else if (x.find("sent safe, completed") != std::string::npos) ++r.replay_err;
     else { ++r.other; if (r.first.empty()) r.first = x; }
   }
@@ -5501,9 +5509,18 @@ void testLraSafe() {
   EXPECT(ea.early_err > 0, "lag %u retired %llu loads, none before its event", d - 1, (unsigned long long)ea.retire);
   g_test = "OA 533: a demotion spares a load sent safe";
   const LraSafeRun dm = lraSafeRun(0, true, false);
-  EXPECT(dm.retire >= 2 && !dm.replay_err && !dm.early_err && !dm.other, "retired %llu, errors %llu/%llu/%llu %s",
+  EXPECT(dm.retire >= 2 && !dm.replay_err && !dm.orphan_err && !dm.early_err && !dm.other, "retired %llu, errors %llu/%llu/%llu/%llu %s",
          (unsigned long long)dm.retire, (unsigned long long)dm.early_err, (unsigned long long)dm.replay_err,
-         (unsigned long long)dm.other, dm.first.c_str());
+         (unsigned long long)dm.orphan_err, (unsigned long long)dm.other, dm.first.c_str());
+  g_test = "OA 610: the demotion's discard asks MIU to spare";
+  EXPECT(dm.spare == 1, "%llu discards with spare", (unsigned long long)dm.spare);
+  // OA 610's control: spare withheld under lra_out; MIU orphans the
+  // retired load, which must be caught.
+  const LraSafeRun so = lraSafeRun(0, true, false, true);
+  std::printf("  %-24s %s\n", "control discard-spare-off", so.orphan_err ? "caught" : "MISSED");
+  g_test = "OA 610 (control: discard-spare-off)";
+  EXPECT(so.withheld > 0 && so.orphan_err > 0, "withheld %llu, orphaned %llu (retired %llu)",
+         (unsigned long long)so.withheld, (unsigned long long)so.orphan_err, (unsigned long long)so.retire);
   const LraSafeRun rp = lraSafeRun(0, true, true);
   std::printf("  %-24s %s\n", "control safe-then-replay", rp.replay_err ? "caught" : "MISSED");
   g_test = "OA 533 (control: safe-then-replay)";

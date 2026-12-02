@@ -760,6 +760,7 @@ struct Config {
   bool inject_narrow_footprint = false; ///< a lane op claims only its lowest section (OI-30)
   bool inject_ignore_nohit = false;     ///< l1_nohit's control: a no-hit hint clears nothing (OA 410)
   bool inject_safe_cancels = false;     ///< OI-311's control safe-beat-cancels: the safe beat taken as a plain no-hit
+  bool inject_discard_spare_off = false; ///< OA 610's control discard-spare-off: spare 0 under lra_out
   bool inject_no_memop_credit = false;  ///< select grants a memop on a pipe MIU holds no credit for (MA-5)
   /// Sectioned select grants one more lane op a cycle onto sections already
   /// held, unchecked (V-60): the kernels' no-resource-cap control, which RCU
@@ -1149,6 +1150,7 @@ struct Memop {          ///< ccv_ooe_miu_memop
   uint32_t issue_mask = 0;
   unsigned pdst = 0, ppred = 0;
   uint32_t disp = 0;             ///< the uop's imm; the discard tail on 0xF
+  bool spare = false;            ///< OA 610: on 0xF, a demotion's with loads retired at acceptance still out
   bool scale_en = false;
   unsigned space = 0, ordering = 0, chwidth = 0;
   unsigned data_pos = 0;   ///< the data register's position (its pipes start there; AR-24 (d))
@@ -2347,6 +2349,7 @@ private:
   RatLog rlog_;
   RobLog roblog_;
   void robStop(const char *why) { if (!roblog_.stop) roblog_.stop = why; }
+  bool demote_squash_ = false;              ///< squashAfter from a demotion (OA 610: its discard may spare)
   bool branch_squash_ = false;              ///< squashAfter from a branch's resolution (ROB slice 2b builds it)
   uint64_t ret_sel_at_ = ~0ull;             ///< ret_hold: the cycle a ret was last selected for RCU
   /// ret_hold: no branch or call is selected for RCU this cycle.

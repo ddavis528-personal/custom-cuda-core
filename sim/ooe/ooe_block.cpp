@@ -636,6 +636,7 @@ private:
         // A bulk discard: every other field reserved and zero (V-40).
         const FieldDesc &d = field(c.ooe_miu, "disp");
         mo.set(d.lsb, ccv::prov::kWRobIdx, x.disp);
+        if (hasField(c.ooe_miu, "spare")) put(mo, c.ooe_miu, "spare", x.spare);   // OA 610
       } else {
         // The RS entry, which MIU echoes on the completion and names on its
         // hint (OA-23).

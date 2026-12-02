@@ -60,7 +60,8 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
                                      {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
-                                     {"inject_safe_cancels", &inject_safe_cancels}};
+                                     {"inject_safe_cancels", &inject_safe_cancels},
+                                     {"inject_discard_spare_off", &inject_discard_spare_off}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
   // table by group, the units' fastest points and the latencies 4-7.
@@ -2406,8 +2407,12 @@ void Core::takeCompletions() {
         err("V-43: a second completion for rob tag %u", c.rob_tag);
         return;
       }
-      // OA 533 (MA rev 266): a load sent safe completes only ok.
-      if (r->safe && c.status != kCmplOk)
+      // OA 610: a load retired at acceptance is never orphaned; its data lands.
+      if (lra && c.status == kCmplReplay)
+        err("OA 610: rob tag %u, retired at acceptance, orphaned by a discard (replay)", c.rob_tag);
+      // OA 533 (MA rev 266): a load sent safe completes only ok. OA 610: one
+      // still in the ROB that a demotion squashed replays like any other.
+      if (r->safe && c.status != kCmplOk && !(r->squashed && c.status == kCmplReplay))
         err("OA 533: rob tag %u, sent safe, completed with status %u", c.rob_tag, c.status);
       r->miu_done = true;
       if (r->optb_park) {   // OA 535 B: the fill; its waiters re-insert
@@ -2892,6 +2897,14 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
                                           : unsigned(keep_idx);
     d.rob_tag = tagOf(slot, branch);
     d.disp = (s.head + s.count - 1) % cfg_.rob_depth;   // youngest allocated
+    // OA 610: MIU spares a load at a bulk discard only when OOE asks: a
+    // demotion's, while the slot has loads retired at acceptance whose
+    // data is not in (lra_out, which already holds drained). They have
+    // left the ROB, so a mispredict's range never covers them, and a kill
+    // spares nothing (OA 596). An in-ROB load is squashed and replays.
+    d.spare = demote_squash_ && s.lra_out && !cfg_.inject_discard_spare_off;
+    if (d.spare) count("discard.spare");
+    else if (demote_squash_ && s.lra_out) count("discard.spare_withheld");
     discards_.push_back(d);
     roblog_.discard.push_back({slot, branch, d.disp});
     count("bulk_discard");
@@ -3250,7 +3263,9 @@ void Core::control() {
     // free resolved this cycle, which would land with it, is not sent
     // (ccv_ooe_fet_ckpt_free: freed exactly once; V-46).
     withdrawFree(((uint64_t(1) << cfg_.ckpts) - 1) << (unsigned(si) * cfg_.ckpts));
+    demote_squash_ = true;
     squashAfter(unsigned(si), -1, true, cfg_.replay_drain);
+    demote_squash_ = false;
     s.rat = s.crat;
     s.prat = s.cprat;
     rlog_.squash |= 1u << si;
