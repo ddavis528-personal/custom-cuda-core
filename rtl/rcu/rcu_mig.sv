@@ -69,6 +69,7 @@ module rcu_mig #(
   parameter bit KQ_CR = 1'b1,   // quiet waits on the pairing credits (RA 183 (10)); 0 only in mig_tb's control build
   parameter bit LATE_DROP = 1'b1,   // RA 185 (2): drop a killed warp's late map or command; 0 only in mig_tb's control build
   parameter bit KQ_DM = 1'b1,   // RA 185 (3): a killed demotion's credits hold the ack; 0 only in mig_tb's control build
+  parameter bit BUSY_DC = 1'b1,   // RA 202 (1): busy while a demotion credit is out; 0 only in mig_tb's control build
   parameter bit DIR1_DROP = 1'b1,   // RA 198: drop a killed warp's restore command whenever it lands; 0 only in mig_tb's control build
   localparam int Q = ccv_params_pkg::CCV_TIER1_WARPS,     // pairing entries, 4
   localparam int F = ccv_params_pkg::CCV_CREDIT_DEPTH,    // restore FIFO, 4
@@ -911,7 +912,11 @@ module rcu_mig #(
   end
   wire busyn_cr01h = dm_busy_cr02h | rs_busy_cr02h | |mq_v_cr02h | |cq_v_cr02h | |f_v_cr02h |
                      mcr_cr02h | ccr_cr02h | (mkc_cr03h != '0) | (ckc_cr03h != '0) | dm_v_cr03h | rs_v_cr03h | rs_v_cr04h |
-                     rs_cr_cr04h | mrxv_cr01h | crxv_cr01h | prxv_cr01h | prxv2_cr02h | kvq_cr01h | kact_cr02h;
+                     rs_cr_cr04h | mrxv_cr01h | crxv_cr01h | prxv_cr01h | prxv2_cr02h | kvq_cr01h | kact_cr02h |
+                     (BUSY_DC & (dm_cr_cr02h != WC'(CD)));
+  // RA 202 (1): rcu_pca_mig's credit is no wake, so the block's clock must
+  // not gate while one is out (after row 16, dm_busy is low): busy holds
+  // until u_dm_src's count is back at its depth.
   // Not the raw valids: map, rau, pca and kill land at no-flop ends, whose
   // inputs go straight into a flop (AR rev 285 (5)); their captures above
   // cover the cycle after, the clock gate's hysteresis the one before.

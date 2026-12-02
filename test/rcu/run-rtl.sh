@@ -186,8 +186,10 @@ fi
 # kill that stopped a demotion with its credits out (KQ_DM 0).
 # RA 198: built keeping a killed warp's stale restore command (DIR1_DROP 0),
 # it sits unpaired and holds the next kill's quiet.
+# RA 202 (1): built without the credit term in busy (BUSY_DC 0), busy falls
+# after row 16 with rcu_pca_mig credits still out.
 for cw in "nold:demotion row of a warp with no demotion" "nokd:quiet rises with a killed demotion's credits out" \
-          "nod1:quiet not risen after a kill"; do
+          "nod1:quiet not risen after a kill" "nobc:busy low with demotion credits out"; do
   c=${cw%%:*}; want=${cw#*:}
   if test/rcu/cg-build.sh rcu_mig_$c "$B/rcu_mig_$c" >"$B/rcu_mig_$c.build.log" 2>&1 &&
      ! "$B/rcu_mig_$c/tb" >"$B/rcu_mig.$c.log" 2>&1 &&
