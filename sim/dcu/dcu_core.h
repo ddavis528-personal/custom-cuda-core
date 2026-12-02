@@ -304,6 +304,9 @@ private:
     bool stale = false;   ///< Look: a fill wrote that way since: it reads its tags again
     uint64_t stamp = 0;   ///< MissW: when it became its bank's head, or last waited again (the retry pick's age; DI-35)
     bool headed = false;  ///< MissW: it has been its bank's head (stamped then)
+    bool vheld = false;   ///< FillW: its victim's read went held (DI-106): held from its new ready, no second K
+    uint64_t r0 = 0;      ///< FillW with a dirty victim: its first ready, the DI-106 bound's start
+    bool unb = false;     ///< FillW: held, it waited on a term DI-37 leaves to the channel (a writeback buffer, an older store)
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
   std::vector<std::deque<Acc>> bq_;        ///< deferred work, oldest first
