@@ -10,7 +10,11 @@ Its twin for the PCA is [`pca-impl.md`](pca-impl.md). Read section 5 there
 too, since the two models meet at every migration.
 
 **Status (2026-12-01).** The RAU tab of the per-block specs is at model
-depth, rev 122. WA-1 to WA-28 are answered and folded in:
+depth, rev 137. Your round 1 (WI-2 to WI-17) is answered in the WA tab
+(rev 62) and folded into the tab, which wins over this file where they
+differ: the CTA age matrix, in-place grid staging, DEMOTING_EXITED, the
+new bins `kill_host_stale` and `decline_kill`, and the stat
+`rau.mig_done_max` among them. WA-1 to WA-28 are answered and folded in:
 
 - grid intake and its checks;
 - whole-CTA admission in order;
@@ -47,15 +51,12 @@ responses), MI (MI-100, MI-101), DI (DI-95), IS, CP (CP-89, CP-90) and TI
 
 Still open:
 
-- Daniel on IS-28 A to F, which stay provisional; controls cite their
-  letters as provisional. IS-28 (G) now reads "visible to the host" with no
-  writeback (AR 484 (3)), and IS writes it.
 - MI's owed items (section 7).
-- TI's WA-29, WA-30 and WA-31 (section 7). WA-29 is
-  `CCV_FET_MIG_WAIT_BOUND`. WA-30: RI-85 measured the restore credit loop at
-  8 cycles, not 7, so `CCV_PCA_KILL_ACK_BOUND` is 28 (RA 187), and TI
-  changes ti-rau1's 27. WA-31 adds the fault-identity CSRs to the
-  block-window table.
+- TI's WA-29 and WA-31 (section 7). WA-29 is `CCV_FET_MIG_WAIT_BOUND`,
+  which joins once OI's fixed terms land. WA-31 adds the fault-identity
+  CSRs to the block-window table with task 118. WA-30's
+  `CCV_PCA_KILL_ACK_BOUND` of 28 (RI-85's 8-cycle loop, RA 187) is in
+  ce6eb9b3 (TI-697).
 - TI's task 118 and TI-691 (15) (section 7).
 
 AR has nothing open beyond Daniel's.
@@ -369,7 +370,7 @@ compiler release 27d18c6 (CP-90). That release's `ccv-grid.py` writes
 `shared` and `barriers` lines and passes `-shared-bytes` for grids, refuses
 grids whose images overlap with different contents, writes grids.json on
 exit 3 too, and takes `expect: launch_error <cause>` (CP-89). TI owes the
-pin bump to 27d18c6; ti-rau1 pins 6536de5. A kernel past 8 CTAs or 32 warps
+pin bump to 27d18c6; ce6eb9b3 pins 6536de5. A kernel past 8 CTAs or 32 warps
 also needs TI's task 118: the loader's CTA cap and FET's context check
 lifted, and RAU's admission event on the trace sideband, by which the
 harness keys each check by (grid tag, ctaid, warp\_in\_cta) (TI-691 (4)).
@@ -453,21 +454,30 @@ for sweeps and `gate-triage` for a red gate.
 Each item is a parameter or a field with the default the model builds with.
 None blocks the model.
 
-**Your base** is branch ti-rau1: ti-pf55 with OOE's sizes held at ROB 32,
-RS\_MIU 15 and WARP\_CAP 45. It carries every RAU, PCA, MIU and CRU
-interface row, the derives, the 6536de5 pin, the RAU stub's defaults and
-DI-93's fix (TI-691 (2)). TI-692 applied WA-27 (1) to (7) and (9) there at
-b19167ca, with the kill limit at 8,234; (8) comes with task 118. Build from
-b19167ca, and move to ti-rau1's tip when TI rings that it landed. Read that
-commit's `schema/interfaces.json` and `params/ccv_params.json`, not the
-brief's iface\_pf55.json, which lacks `asid` on cfg and the 3-bit
-`grid_cause`.
+**Your base** is ce6eb9b3 (TI-697), which ti-rau1 landed as. It is on
+TI's working branches and on WA's (merged at 001acdda). It is DA rev 139
+with OOE's sizes held at ROB 32, RS\_MIU 15 and WARP\_CAP 45 (ROB 36 and
+RS 62 stay on ti-pf55 until OI's RTL is ready). It carries every RAU, PCA,
+MIU and CRU interface row, the Q-50 launch channels, WA-27 (1) to (7) and
+(9), the kill limit at 8,234, `CCV_PCA_KILL_ACK_BOUND` at 28 (WA-30), the
+6536de5 pin with `-shared-bytes` from launch.txt, and DI-93's fix. WA-27
+(8) comes with task 118. Read its `schema/interfaces.json` and
+`params/ccv_params.json`, not the brief's iface\_pf55.json.
+
+The RAU stub's defaults changed there: concurrent migrations
+(`CCV_RAU_MIG_MAX` 4) under the occmo3 rule, `memops_out` on
+`ccv_ooe_rau_status` (`CCV_P_RAU_MO_THRESH` 3), and the knob
+`CCV_RAU_SLOT_ORDER=launch|restore|age` (PF-56's sweep). `CCV_RAU_DEMOTE=off`
+with `CCV_RAU_RULE=evict` gives the old serial evict policy, which
+check-kernel and the SV-hosted swap loop pin on their existing lines; a
+DA rev 139 block runs the new defaults. Your model's A/B runs against
+the stub at both.
 
 | Item | Owner | Row | Default, and what moves it | Meanwhile |
 |---|---|---|---|---|
-| The grid channels, `spm_zero` and `zero_done`, `memops_out`, `grid_cause` at 3 bits, `asid` on `ccv_cru_rau_cfg`, `ue` on `pca_rau_mig_done` as a machine check, `ccv_miu_rau_drain` and `CCV_LAT_DRAIN_SLACK`, `CCV_RAU_KILL_LIMIT` and `CCV_PCA_KILL_ACK_BOUND` | TI | TI-675, TI-679, TI-683, TI-684, TI-686, TI-692, WA-30 | on ti-rau1 (b19167ca); on main once ti-rau1 gates. ti-rau1's PCA bound is 27, and WA-30 makes it 28, which leaves the kill limit at 8,234 | build from b19167ca |
-| The compiler pin to 27d18c6, with CP's M0 kernels and ccv-grid's tools | TI | CP-90 | 6536de5 on ti-rau1 (TI-688); 27d18c6 owed | the kernels 6536de5 already has |
-| The drain bit's doc for SPM writes, and the SPM stub's RMW answer a cycle later | TI | TI-689, WA-19, MA-58, AR-478 | done, on ti-rau1 | build RAU's side as specified: zero only after the bit |
+| The grid channels, `spm_zero` and `zero_done`, `memops_out`, `grid_cause` at 3 bits, `asid` on `ccv_cru_rau_cfg`, `ue` on `pca_rau_mig_done` as a machine check, `ccv_miu_rau_drain` and `CCV_LAT_DRAIN_SLACK`, `CCV_RAU_KILL_LIMIT` and `CCV_PCA_KILL_ACK_BOUND` | TI | TI-675, TI-679, TI-683, TI-684, TI-686, TI-692, WA-30 | in ce6eb9b3 (TI-697), with the PCA bound at 28 and the kill limit at 8,234 | build from ce6eb9b3 |
+| The compiler pin to 27d18c6, with CP's M0 kernels and ccv-grid's tools | TI | CP-90 | 6536de5 in ce6eb9b3 (TI-688, TI-697); 27d18c6 owed | the kernels 6536de5 already has |
+| The drain bit's doc for SPM writes, and the SPM stub's RMW answer a cycle later | TI | TI-689, WA-19, MA-58, AR-478 | done, in ce6eb9b3 | build RAU's side as specified: zero only after the bit |
 | The `makeRau` hook, sim/rau/ in blocks.list and gate-scope.py, the `check-rau-unit` job and the lock-step job | TI | WA-26 (3), TI-678, TI-691 (3) | with task 118; check-skel holds both mixed builds | develop the model under its unit tests |
 | CRU, SPM and drain stubs: a full cfg at reset release and grids from launch.txt; zeroing a row a cycle with the floor, dones in order; a drain level at all ones. gen-oracle passing `-barriers` and `-shared-bytes` | TI | WA-26 (1), TI-691 (1), (9) | with task 118 | `CCV_RAU_SELF_ZERO`, and your unit harness |
 | Task 118's first item: the CTA cap and FET's context check lifted; RAU's admission event on the trace sideband, keyed (grid tag, ctaid, warp\_in\_cta) | TI | WA-26 (4), TI-691 (4) | agreed | kernels within 8 CTAs and 32 warps |
@@ -489,7 +499,7 @@ brief's iface\_pf55.json, which lacks `asid` on cfg and the 3-bit
 | The fault identity, the M0 count origin and "live" | Daniel: settled | WA-20 (7) to (9), DA 141, AR 485 | agreed as proposed: the fault-identity register, read as RAU's CSRs 0x08 and 0x0C; M0's count rule (section 5); forward progress for warps of admitted CTAs only | build them as section 5 says |
 | The fault-identity CSRs, 0x08 and 0x0C, in the block-window table | TI | WA-31, DA 141 | raised (WA rev 56); CRU's stub reads RAU's copy until Q-59's fabric exists | CSRs as core flops on `rst_n`; check them in the model |
 | The warm-reset memory contract | Daniel: settled | WA-24 (11), DA 141, AR 484 (6), AR 485 | MA's (c): `rst_n` keeps memory, by MLC's recall before it (MLC tab rev 6), and CRU's reset-prepare CSR and recall-done bit (CRU tab rev 18); DCU still comes up empty | nothing in RAU waits |
-| IS-28 A to F | Daniel | IS-28 | provisional; (G) now reads "visible to the host" with no writeback (AR 484 (3)), and IS writes it | cite the letters as provisional in controls |
+| IS-28's ISA text | Daniel: settled | IS-28, WA tab rev 58, IS rev 210 | ISA v1.9 §5.10 (compiler 8d23f02): O-88 `.shared` zero and barriers empty at a CTA's start; O-89 the 128 B-rounded allocation; O-90 the record's identity; O-91 host kill; O-92 lanes past the thread count; O-93 no `.shared` maximum; O-94 done and killed are scope-2 releases, visible to the host with no writeback | controls cite the O-n; the ISA text reaches the core at TI's next compiler pin |
 | WA's Phase 2: the partition, stage tables and port budgets | WA | — | — | the model |
 
 A barrier run may cross SYU's 16-entry groups (WA-21 (e)), so the first fit
