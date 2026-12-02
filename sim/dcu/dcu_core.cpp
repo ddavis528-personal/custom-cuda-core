@@ -309,6 +309,12 @@ bool Core::parkReread(unsigned b) {
   for (auto it = late_.begin(); it != late_.end(); ++it)
     if (it->parked && unsigned(it->bank) == b && (best == late_.end() || it->born < best->born)) best = it;
   if (best == late_.end()) return false;
+  if (oldestHold())
+    for (const Rsp &x : late_)
+      if ((x.bank >= 0 || x.fid >= 0) && x.born < best->born) {
+        h_.hit("dcu_oldest_hold_reread");
+        return false;
+      }
   const uint64_t at = now_ + launchOff();
   int s = -1;
   for (unsigned k = 0; k != kSlots && s < 0; ++k) {
@@ -1730,7 +1736,7 @@ void Core::maybeFree(unsigned id) {
 void Core::refill(const Rsp &r, const Ports &p) {
   const uint64_t at = now_ + 1 + c_.lat_notice + (c_.brk == "late-refill" ? 1 : 0);
   const unsigned s = r.slot;
-  const bool ok = c_.notice && p.ntc_can[s] && p.rsp_credits[s] > resv_[s] && !promise_at_.count({at, s}) &&
+  const bool ok = c_.notice && !oldestHold() && p.ntc_can[s] && p.rsp_credits[s] > resv_[s] && !promise_at_.count({at, s}) &&
                   std::none_of(notices_.begin(), notices_.end(),
                                [&](const Out::Notice &n) { return n.slot == s; });
   if (!ok) {
@@ -2111,7 +2117,13 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     if (x.bank >= 0 && t - x.born >= c_.age) return 1;
     return x.fid >= 0 ? 2 : 3;
   };
+  const bool hold = oldestHold();
   std::stable_sort(late_.begin(), late_.end(), [&](const Rsp &x, const Rsp &y) {
+    if (hold) {   // MA rev 414: contracted first, then every late answer oldest first
+      const bool cx = x.bank < 0 && x.fid < 0, cy = y.bank < 0 && y.fid < 0;
+      if (cx != cy) return cx;
+      return !cx && x.born < y.born;
+    }
     const int a = rank(x), b = rank(y);
     if (a != b) return a < b;
     if (a == 2) return x.born < y.born;
@@ -2140,13 +2152,17 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
       }
     }
   }
+  bool behind = false;   // MA rev 414: an older late answer is still waiting
   for (auto it = late_.begin(); it != late_.end();) {
     if (it->parked) {   // a descriptor: it leaves by its re-read (above)
+      behind |= hold;
       ++it;
       continue;
     }
     int s = -1;
-    if (it->bank < 0 && it->fid < 0) {
+    if (behind && (it->bank >= 0 || it->fid >= 0)) {
+      h_.hit("dcu_oldest_hold");
+    } else if (it->bank < 0 && it->fid < 0) {
       if (!used[it->slot] && p.rsp_can[it->slot] && cr[it->slot] > resv_[it->slot]) s = int(it->slot);
     } else {
       for (unsigned k = 0; k != kSlots && s < 0; ++k)
@@ -2160,6 +2176,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
       --cr[s];
       it = late_.erase(it);
     } else {
+      behind |= hold && (it->bank >= 0 || it->fid >= 0);
       ++st_.rsp_credit_wait;
       h_.hit("dcu_rsp_wait");
       // Why (MA-66): every slot it may take already launched this cycle,
@@ -2208,6 +2225,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     o.slot_guarantee = oldest >= c_.park_w && c_.brk != "dcu-no-yield";
     if (oldest >= c_.park_w) h_.hit("dcu_rsp_wait_ge_w");
     if (o.slot_guarantee) h_.hit("dcu_slot_guarantee");
+    lvl_ = o.slot_guarantee;
   }
   // A late answer's held entry credit goes back at its launch (MA rev 411 (a)).
   for (const Rsp &r : o.rsps)

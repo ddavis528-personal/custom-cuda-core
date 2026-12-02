@@ -144,6 +144,9 @@ struct Config {
   unsigned park = 16;            ///< descriptor park entries (MA-66, MA rev 408: 16, never full), shared; 0: none (a late answer holds its bank)
   unsigned park_bank = 0;        ///< MA rev 413: a bank issues no read while this many of its answers are parked (0: no cap)
   bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
+  /// MA rev 414: while the level stands, late answers leave oldest first (a
+  /// returned credit goes to the oldest), and no refill is noticed ahead of it.
+  bool oldest_first = false;
   unsigned park_w = 8;           ///< the slot-guarantee level's wait, W (MA rev 410: 8, final)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}
@@ -254,6 +257,8 @@ private:
   Hooks &h_;
   Pipe pipe_ = Pipe::A;
   uint64_t now_ = 0;
+  bool lvl_ = false;   ///< the slot-guarantee level as DCU's flop holds it (last cycle's)
+  bool oldestHold() const { return lvl_ && c_.oldest_first; }
   Stats st_;
 
   // ---- the arrays: tags, state, LRU, data -----------------------------------
