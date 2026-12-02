@@ -1169,7 +1169,7 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
         *why = "dcu_miss_wait_filled";
         return false;
       }
-      if (m.second.reqs.size() >= c_.merge) {
+      if (m.second.reqs.size() >= c_.merge + (c_.brk == "dcu-fill-merge-uncapped" ? 1 : 0)) {
         *why = "dcu_miss_wait_list";
         return false;
       }
@@ -1367,6 +1367,14 @@ void Core::onFill(const Fill &f) {
       seen_load = true;
     }
   }
+  h_.peak("dcu_fill_merge_max", m.kst);
+  // CHECK (MA rev 401): a fill merges at most a merge list's stores
+  // (CCV_DCU_FILL_MERGE_MAX), whose term bounds its ready, F+k+3, and so
+  // its ccv_mlc_dcu_rsp credit (DI-107). dcu-fill-merge-uncapped, the
+  // control, lets a full list take one more, refused here.
+  if (m.kst > c_.merge)
+    h_.fail(fmt("dcu: the fill of line %llx merged %llu stores, past the cap %llu (DI-107)", m.line, m.kst,
+                c_.merge));
   // Answers: valid at F+4 with no store merged; else the encode follows the
   // last merge (F+k+3), so valid at F+k+5 (launch F+k+4), un-noticed.
   const uint64_t at_k = floorAt() + (m.kst ? m.kst + 1 : 0) - (c_.brk == "dcu-fill-early" ? 1 : 0);

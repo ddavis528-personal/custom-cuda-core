@@ -1090,6 +1090,33 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
 
+  // The merge cap (MA rev 401, DI-107): a fill merges at most its merge
+  // list's stores (4); a fifth store waits (miss-wait) and looks up after
+  // the write, so a later read sees every store. dcu-fill-merge-uncapped
+  // lets the list take a fifth, refused.
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-fill-merge-uncapped-control" : "fill-merge-cap", [&] {
+      Config c = cfg(9);
+      if (ctl) c.brk = "dcu-fill-merge-uncapped";
+      Bench b(c);
+      const unsigned n = c.merge + 1;
+      for (unsigned i = 0; i != n; ++i) b.reqs[i] = {st(i % kSlots, 1 + i, 0x2000, i, uint8_t(0x11 * (i + 1)))};
+      b.run(150);
+      b.reqs[150] = {rd(0, 20, 0x2000)};
+      b.run(200);
+      if (ctl) {
+        EXPECT(refused(b, "past the cap"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.peaks["dcu_fill_merge_max"] == c.merge, "merged %llu",
+             (unsigned long long)b.h.peaks["dcu_fill_merge_max"]);
+      bool all = b.rsp(20) != nullptr;
+      for (unsigned i = 0; all && i != n; ++i) all = b.rsp(20)->line[i] == uint8_t(0x11 * (i + 1));
+      EXPECT(all, "the read sees every store");
+      for (unsigned i = 0; i != n; ++i) EXPECT(b.rsp(1 + i), "store %u answered", 1 + i);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
   // A store hit on a shared line is an upgrade (AcquireData, its own way);
   // dcu-st-shared writes the shared line in place, refused.
   for (bool ctl : {false, true})
