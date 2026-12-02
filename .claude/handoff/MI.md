@@ -45,20 +45,67 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 363, OA 595, AR 485, TI 691, DI 140, MI 129, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-107.
+MA 391, OA 613, AR 491, TI 703, DI 140, MI 150, IS 209, OI 517, CP 166, RA 187, RI 113, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-128.
 
 ## Open work, most urgent first
-- Branches: mi-rec (gate-push running, scoped, on caa6a297) -> ccr-58815650-0ch1hh; worktree
-  /home/user/mi-next branch mi-next = mi-rec + a33cb007 (KillFlight, kill-ends-held-atomic,
-  kill_a3_void, atomkill) + 2db223e7 (miu_rec frees by quarters + flopped sum, control freelag)
-  + the 12-01 sweep merges (ffae9581). Next: full gate on mi-next, push.
-- MI-107 owed to MA, OA, TI: MA-61 rename, KillFlight unit control, kill-ends-held-atomic on
-  atomkill (23/291 FATAL_AT 100..3000 step 10 hit; never on atom/cas/atomf, MI-106 corrected),
-  kill_a3_void A3 lands after the ack (18 runs: MA/OA rule), miu_rec NGD/CG at 80 (r80.sh),
-  frs tag cm02h via OI-65 exemption (ask MA), freelag caught at 8 not 80, OOE TI-39 breaks on
-  two warps' atomics at once (TI/OI), sweep-merge.sh grep -q under pipefail (TI; scratch fix
-  sweep-merge-m.sh) and roster.json settled to ours.
+- IN FLIGHT: gate-push of mi-next 6b452c22b (miu_rec CG refactor; job log
+  /root/ccv-logs/job-gate-push-20261202-043540-13316.log). Then merge mi-spare (worktree
+  /home/user/mi-spare, branch mi-spare) into mi-next, gate-push, send OA the sha (OA 611 step 1).
+  Then the MA rev 381 follow-up row: tgb_q 23.0 NGD at 80, snd DCGE 100/100/100, ~214 out at 80 (estimate; TI-690).
+- mi-spare holds: safe beat opt-in CCV_MIU_SAFE=1 (AR 491, MA 384-385); spared loads hold the warp's
+  ready (MA rev 389, control ready-before-spared, bins ready_held_spared, spared_per_discard_peak,
+  ready_spared_wait_peak); (rob_tag, rs_idx) unique among live loads (OA 613, control load-key-stale);
+  MA-64 discard bound 17, +records under CAR (MI-127 rev 150; bin replay_peak). Throwaway $S/wt-rel
+  (release 44b3e3bb, light params, X arms): never commit.
+- MA rev 388 / TI-709: build the spare bit on the bulk discard (spare=1 spares, spare=0 orphans +
+  replay + clears safe_; OA 528 check only under spare=1) once TI's bundle lands; then spare=1 vs
+  beat-off within 0.2% on OI-314's setup ($S/rh.sh, $S/ma64/run.sh).
+- TI-710: CCV_MIU_DISCARD_BOUND becomes 25 (records form); the model accepts either (0f38521ff).
+- TI-712: after merging TI 432c4f69, re-pin MI's IMPL_PINS rows (stub timing moved ~1,050 cycles).
+- Pushed: ccr-58815650-0ch1hh at 99c1139b (SCOPED PASS): MI-107 to MI-116 model work. mi-next merged it
+  (keeping mi-next's rtl/miu, test/miu: the miu_rec split waits on its CG).
+- miu_rec CG refactor on mi-next: 71 flops outside vs 77; dn falls 2 cycles after fr, miu_late masks with fx.
+  MA rev 381 (re:MI-117): ar out at cm01 straight from tgb_q, miu_snd takes it under we_q; budgets ar 20 out /
+  20 in; tgb_q inside 19.1 at 8, 23.0 at 80 (past 20: report to MA, don't raise). Owed MA after the push: snd
+  capture DCGE 100/100/100, out-of-rule count at 80 (CG at 80 OOMs: TI-690 harness), the 23.0.
+- OI-309 (C): model CHECK "rob tag N's replay completes 18-22 cycles after its discard, past
+  CCV_MIU_DISCARD_BOUND 17" at records 80 (release 44b3e3bb, CONCURRENT=1, MLC 75, CREDIT_AT_RECORD=1,
+  w8/w16/w32); reproduce, then answer OI. OA 605: atom store data across demotion, OI first.
+- MI-115 (rev 138; MA rev 379): only predkill sends RAU an unowed ready (1 bulk discard, 0 demotions); MA forwards to WI.
+  predswap at:72 MA-59 (b) fixed (fa76d075, MI-116): drain count per live instance (TI-36 rerun of a cracked
+  store's first uop); control drain-key-once.
+- MI-113 (rev 136; MA-63 rev 376): owed-ready count (ReadyOwed, e25c3e68 on mi-next); ready-merge only as a
+  unit case (MA rev 377 agreed; asserted <= 2, 1d0ca050, MI-114). Open for MA: mispredict discards also owe one (MI-95).
+- MI-111 (rev 134; MA rev 374 re TI-700): kill ack floor max(flight, CCV_LAT_READY_ACK_GAP=1 from env/derived),
+  ready-after-ack assertion and control (caught predkill 620/1060) on mi-next a5fc0e8d, pushed in 99c1139b.
+  MA confirmed it (rev 375); MI-112 (rev 135) the directed flight-0 unit case, 71b93896. TI-703 (rev 699): TI derives the gap and adds the check-kernel row with its kill-bound change.
+- MI-110 (rev 133): the LateAddr directed unit case (MA rev 372, OA 601) is done.
+- MI-108 settled (OA 600, OI-307, MA rev 370-371): OOE should send no A3 after an A1's kill completion; OI fixes it
+  after its sweep push. Until OI's fix is on a pushed branch keep wait-and-void (mi-next 06b2b54f). Then: drop the
+  a3_void_ wait, assert that an A3 for an atomic not owed one never arrives, kill-a3-void its control.
+  Asserts done (1e968aab, local; MI-109 rev 132): one completion per memop (cmpl-twice caught); late address
+  keyed by seq, dropped, never meets a live job (late-addr-pairs unexercised: no tag reuse in flight).
+  streamw32/coremark32priv/coremark128priv hang in mi-ue with model MIU+DCU, on 6185c2cf too (records full). Push from a branch without the miu_rec split,
+  after merging TI's ce6eb9b3.
+- TI-697 (TI rev 693): merge TI's ce6eb9b3 (DA rev 139 sizes, Q-50 launch channels, RAU_KILL_LIMIT, pin 6536de5, sweep-merge -m) into mi-next and mi-hold before the next push after the one in flight.
+- PUSHED 6185c2cf (full PASS) = mi-hold: model kill work (a33cb007, 4e9f7466, 449d87fc, ea47fd72),
+  12-01 sweep merges, rtl/miu + test/miu held to the old version. MI-107 written (rev 130), notices
+  sent to MA OA OI TI. Wait for: OI's rerun without its discard (kill-waits-address must then fail),
+  MA/OA rulings (completion fields, held store, late address, kill_a3_void), TI's KILL_CMPL_BOUND.
+  Never merge mi-hold's revert commit into mi-next; merge origin into mi-next with -s ours on that commit's
+  rtl/miu revert only if needed (check the diff).
+- miu_rec split FAILS CG (scoped gate on caa6a297, mi-rec): 111 flops ungated vs 77 allowed
+  (scratchpad cg-rec-next.log: ar 12, tgb 12, al/dn/fr/frq/fv/mq 8 each, pv/qv/rge/tgv/bv/cnt/frs 4,
+  rrc 3, ps small 7). The inputs rq/mv can't enable (CG-5). Refactor on mi-next (which keeps the
+  split), then let it back in with its own gate. NGD passed in that gate.
+- OA 596 / MA-62 results (mi-ue): 144 FATAL_AT settings ok on ropediv/predkill/atomkill; noaddr path
+  in 4; kill_cmpl_peak 2 (bound 25); kill-cmpl-late caught (predkill 500, atomkill 500/620/1060);
+  kill-drops-store-cmpl caught on predkill 500 only; kill-waits-address uncaught while OOE keeps its
+  discard (expected to fail once OI drops it: ask OI to confirm). Not answered by the rows: the
+  completion's fields (model: replay; an A1 more 0), whether a held-for-retire store (completed at
+  translation) needs a second completion (model: no), the late address (model drops it).
+- Still owed beyond MI-107: miu_rec NGD/CG at 80 (r80.sh), frs tag cm02h via OI-65 exemption (ask MA), freelag caught at 8 not 80, sweep-merge.sh grep -q under pipefail (TI), roster.json settlement.
 - MI-106 (rev 129) to MA, OA: OA 594 / MA rev 360 done in model 2ce1c9c9 (killFree keeps an
   atomic whose pass holds lines until its A3; ack waits; bin kill_a3_accepted, 645 of 843
   FATAL_AT runs on atom/cas/atomf, all pass). Goes out with the next gate-push of mi-rec.

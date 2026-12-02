@@ -143,6 +143,7 @@ module miu_late #(
   // ---- 03: each record's mlc_miss, ORed over its backs ----------------------
   logic [NR-1:0] ml_q_cm04h;
   logic [NR-1:0] fr_q_cm04h;
+  logic [NR-1:0] fx_q_cm04h;      // the records freed in the last two cycles (fr_q or its last)
   logic [NR-1:0] ml_d_cm04h;
   always_comb
     for (int r = 0; r < NR; r++) begin
@@ -166,7 +167,7 @@ module miu_late #(
   logic dl_q_cm04h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) dl_q_cm04h <= 1'b0;
-    else dl_q_cm04h <= |(dn_cm04h & ~fr_q_cm04h);
+    else dl_q_cm04h <= |(dn_cm04h & ~fx_q_cm04h);
   end
 
   // ---- 04: the pick, per slot ----------------------------------------------
@@ -183,9 +184,10 @@ module miu_late #(
     for (int k = 0; k < NS; k++)
       for (int s = 0; s < NS; s++)
         busy_cm04h[s] |= hv_cm04h[k] && !hp_cm04h[k] && hs_cm04h[k*SB +: SB] == SB'(s);
-    // miu_rec's dn falls the cycle after the free: the record freed last
-    // cycle is the one done record already sent.
-    cd_cm04h = dn_cm04h & ~fr_q_cm04h;
+    // miu_rec's dn falls two cycles after the free (its flop of fr opens
+    // the record's gate): the records freed in the last two cycles are the
+    // done records already sent.
+    cd_cm04h = dn_cm04h & ~fx_q_cm04h;
     for (int r = 0; r < NR; r++)
       for (int s = 0; s < NS; s++)
         rs_cm04h[r*NS + s] = re_cm04h[r*EW +: EW] >= EW'(s * NC) &&
@@ -212,14 +214,19 @@ module miu_late #(
   logic [NS*EW-1:0] pe_q_cm04h;
   logic [NS-1:0]    pm_q_cm04h;
   logic p_en_cm04h;
-  assign p_en_cm04h = dl_q_cm04h || |cv_q_cm04h;
+  // Open on a pick, the cycle after (its valid clears) and the one after
+  // that (fx clears), and while one waits. fx is its own flop of the pick
+  // and of fr_q, so fr_q (out) reaches no pick.
+  assign p_en_cm04h = dl_q_cm04h || |cv_q_cm04h || |fx_q_cm04h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       cv_q_cm04h <= '0;
       fr_q_cm04h <= '0;
+      fx_q_cm04h <= '0;
     end else if (p_en_cm04h) begin
       cv_q_cm04h <= sv_cm04h;
       fr_q_cm04h <= pk_cm04h;
+      fx_q_cm04h <= pk_cm04h | fr_q_cm04h;
     end
   end
   always_ff @(posedge miu_core_clk) begin
