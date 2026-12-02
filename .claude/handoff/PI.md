@@ -15,7 +15,7 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
 - Push only via `CCV_PUSH_BRANCHES=ccr-d7928e6a-vw8cq0 tools/gate-push.sh`,
   then `tools/gate-wait.sh` as a background task. Never ungated.
 - 4 cores / 15 GB: gate with `CCV_JOBS=2` (4 jobs OOMed check-cg for WA).
-  Toolchain not yet installed in this container (no build/, no verilator).
+  Toolchain installed in this container (Verilator 5.052, 2026-12-02).
 - Own only sim/pca/, test/pca/, rtl/pca/ (once WA's Phase 2 lands), the PI
   tab, and `<module>.ngd.json` files (numbers are WA's). Schema, params,
   tools, stubs, kernel.cpp make*, blocks.list, events.json, check-kernel.sh
@@ -31,9 +31,9 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   era); v1.9 (O-88..O-94, IS-28) is on IS's compiler branch 8d23f02.
 
 ## Register bookmarks (session-start read, 2026-12-02)
-Conventions 23, AR 488, OA 604, IS 211, TI 699 (TI-703), OI 509, CP 167,
+Conventions 23, AR 488, OA 604, IS 211, TI 700 (TI-704, answered), OI 509, CP 167,
 RA 191, RI 114 (RI-86), MA 380, MI 139, DI 140, WA 70 (WA-31; resp AR 487),
-DA 141, PI 2 (PI-1). Nothing with PI in Needs. OA, IS, OI, CP, MA, MI, DI
+DA 141, PI 3 (PI-1; re:TI-704: bit2 = UE in one slice, PI pushes sim/pca on its branch). Nothing with PI in Needs. OA, IS, OI, CP, MA, MI, DI
 were not read row by row at start (revs only).
 
 ## Findings from ramp-up
