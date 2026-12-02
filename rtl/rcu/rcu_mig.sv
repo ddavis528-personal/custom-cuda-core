@@ -250,8 +250,14 @@ module rcu_mig #(
   // the ack: a relaunched warp's first migration is a demotion, whose map
   // clears the bit before any restore of it can come. Dropped a cycle after
   // landing as a late drop is, its credit returned, no launch.
-  logic c1k_cr02h;
-  wire [NWP-1:0] kmv_cr02h = kmask_cr02h | (kact_cr02h ? kmn_cr02h : '0);   // inmask() as a vector, for c1k
+  // The payload (cw, cd) lands at a no-flop end, so it goes straight into
+  // the queue's flops (AR rev 285 (5)); the mask as of the landing cycle is
+  // kept beside it, and the check reads both a cycle later.
+  wire [NWP-1:0] kmv_cr02h = kmask_cr02h | (kact_cr02h ? kmn_cr02h : '0);   // inmask() as a vector
+  wire           kmq_en_cr01h = crxv_cr01h;
+  logic [NWP-1:0] kmq_cr02h;                                                  // kmv at the landing cycle
+  always_ff @(posedge rcu_core_clk) if (kmq_en_cr01h) kmq_cr02h <= kmv_cr02h;
+  logic [Q-1:0] c1k_cr02h;                                                    // per entry: landed last cycle, stale
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       kact_cr02h <= 1'b0;
@@ -317,12 +323,10 @@ module rcu_mig #(
     if (rst_r01h) begin
       mjl_cr02h <= '0;
       cjl_cr02h <= '0;
-      c1k_cr02h <= 1'b0;
       kmh_cr03h <= '0;
     end else if (kmp_en_cr01h) begin
       mjl_cr02h <= mq_land_cr01h;
       cjl_cr02h <= cq_land_cr01h;
-      c1k_cr02h <= DIR1_DROP & crxv_cr01h & cd_cr01h & kmv_cr02h[cw_cr01h];   // one mux off cw (NGD-3)
       kmh_cr03h <= kmhn_cr02h;
     end
   end
@@ -418,11 +422,12 @@ module rcu_mig #(
   logic [Q-1:0] mq_kd_cr02h, cq_kd_cr02h, mq_ld_cr02h, cq_ld_cr02h, mq_clr_cr02h, cq_clr_cr02h;
   always_comb begin
     for (int i = 0; i < Q; i++) begin
+      c1k_cr02h[i]   = DIR1_DROP & cjl_cr02h[i] & cq_d_cr02h[i] & kmq_cr02h[cq_w_cr02h[i]];
       mq_kd_cr02h[i] = mq_v_cr02h[i] & killed(mq_w_cr02h[i], kact_cr02h, kmn_cr02h);
       cq_kd_cr02h[i] = cq_v_cr02h[i] & killed(cq_w_cr02h[i], kact_cr02h, kmn_cr02h);
       mq_ld_cr02h[i] = kld_cr02h & mjl_cr02h[i] & mq_v_cr02h[i] & kcur_cr03h[mq_w_cr02h[i]] &
                        ~killed(mq_w_cr02h[i], kact_cr02h, kmn_cr02h);
-      cq_ld_cr02h[i] = cjl_cr02h[i] & cq_v_cr02h[i] & ((kld_cr02h & kcur_cr03h[cq_w_cr02h[i]]) | c1k_cr02h) &
+      cq_ld_cr02h[i] = cjl_cr02h[i] & cq_v_cr02h[i] & ((kld_cr02h & kcur_cr03h[cq_w_cr02h[i]]) | c1k_cr02h[i]) &
                        ~killed(cq_w_cr02h[i], kact_cr02h, kmn_cr02h);
     end
     mq_clr_cr02h = (dlp_cr02h ? dk_mi_cr02h : '0) | (rlp_cr02h ? rk_mi_cr02h : '0) | mq_kd_cr02h | mq_ld_cr02h;
@@ -433,7 +438,7 @@ module rcu_mig #(
 
   // Valid and free flops, under a land, a possible launch, a kill or a late drop.
   wire qv_en_cr01h = mrxv_cr01h | crxv_cr01h | dlp_cr02h | rlp_cr02h | kact_cr02h |
-                     (kld_cr02h & ((|mjl_cr02h) | (|cjl_cr02h))) | c1k_cr02h;
+                     (kld_cr02h & ((|mjl_cr02h) | (|cjl_cr02h))) | (|c1k_cr02h);
   always_ff @(posedge rcu_core_clk) begin
     if (rst_r01h) begin
       mq_v_cr02h    <= '0;
