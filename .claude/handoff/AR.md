@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 495, TI 698, OA 606, OI 511, IS 211,
+- **Bookmarks** (revs read through): AR 495, TI 698, OA 610, OI 511, IS 211,
   RA 191, RI 114, CP 166, MA 387, DA 141, Conventions 23, MI 127, DI 140,
   WA 82, PI 10 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
@@ -123,7 +123,8 @@ Credit rules (TI-49):
   528's sparing (54-58% stream). AR endorses MA's (P) (spare only loads OOE
   retired; OOE names them), OA designs it. Told Daniel in session: don't
   decide early retirement until OA prices its benefit under (P) against DA
-  139. Watch OA for the pricing; then put the package to Daniel.
+  139. OA 610 (crossed AR 495) adds a spare bit to the discard, i.e. (P);
+  watch OA for the pricing, then put the package to Daniel.
 - **AR 494 (rev 494), re WA re:PI-6 (M2):** PCA reduced-parameter proofs
   count (as AR 486 for RAU): WA's must-not-shrink list whole (so 4 places,
   2 per parity, 4 warps), params requires hold at reduced values,
