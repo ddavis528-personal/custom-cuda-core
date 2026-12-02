@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 497, TI 704, OA 614, OI 518, IS 211,
-  RA 201, RI 119, CP 167, MA 408, DA 141, Conventions 23, MI 156, DI 152,
+  RA 201, RI 119, CP 167, MA 409, DA 141, Conventions 23, MI 156, DI 152,
   WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -135,6 +135,7 @@ Credit rules (TI-49):
   a DCU flop, MIU flops it before any enable; MI prices W on S1 and streams
   (0.2% bar); MIU-side negative control. Watch: DI's store-read and
   probe-answer bounds (AR checks probe vs timeout). MA, TI, DI, MI notified.
+  MA rev 409 took all four; MI states L_c; CCV_DCU_PARK a derive (16).
 - **AR 496 (rev 496), re TI-712:** confirmed rcu_pca_mig_credit arrival 15
   in ccv_rcu.ngd.json (= 10 NGD inside, 9.1 measured; links entry
   a17225bae). PCA's credit stays a flop (AR 442 (2)). TI-owned: the
