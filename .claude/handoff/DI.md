@@ -64,7 +64,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
      late max 133 vs ~20, unbounded peak 56, -3.1% retired. The 16-entry
      argument was wrong (request credit returns at entLeave). Options to MA:
      (a) credit held to launch, (b) wider yield, (c) bounded hold. WAIT for
-     MA's pick; the descriptor park is NOT in main (evr b6b1fe7e7 only). Standing (MA rev 404):
+     MA's pick; the descriptor park is NOT in main (evr b6b1fe7e7 only).
+     MA rev 411 picked (a); DI-117 (.210130, rev 155): (a) in model (evr
+     10ffccb0b, CCV_DCU_LATE_CREDIT) bounds owed at 128 (per-bank credits),
+     late max still 135, -2.2%; S1/stream unchanged. Asked MA for (b) /
+     an owed cap, MI for a (b) yield patch. Scripts: scratchpad/cm-yield.sh,
+     s1-stream.sh (base2 = throwaway with MI-136 patch by hand). Standing (MA rev 404):
      report dcu_fill_late_exempt + dcu_fill_wait_late_max with each run.
    - TI: CCV_DCU_FILL_MERGE_MAX = 4 + require (DI-108; then model merge and
      dcu_mshr LD read it + RTL assertion), two --break modes in
@@ -161,5 +166,5 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 
 ## Register bookmarks
 Sweep 12-02: MI 157, MA 405, AR 496, OA 614, TI 704, OI 518, DA 141, RA 201,
-RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-116 (.207690, rev 154).
+RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-117 (.210130, rev 155).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
