@@ -59,7 +59,8 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
                                      {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
-                                     {"inject_ignore_nohit", &inject_ignore_nohit}};
+                                     {"inject_ignore_nohit", &inject_ignore_nohit},
+                                     {"inject_safe_cancels", &inject_safe_cancels}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
   // table by group, the units' fastest points and the latencies 4-7.
@@ -469,7 +470,7 @@ void Core::uop(const Uop &u) {
 }
 void Core::done(const Done &d) { dones_.push_back(d); }
 void Core::cmpl(const Cmpl &c) { cmpls_.push_back(c); }
-void Core::hint(unsigned rob_tag, bool no_hit) { hints_.push_back({rob_tag, no_hit}); }
+void Core::hint(unsigned rob_tag, bool no_hit, bool safe) { hints_.push_back({rob_tag, no_hit, safe}); }
 void Core::safe(unsigned rob_tag, unsigned rs_idx) { safes_.push_back({rob_tag, rs_idx}); }
 void Core::alloc(const Alloc &a) { allocs_.push_back(a); }
 void Core::demote(unsigned warp) { demotes_.push_back(warp); }
@@ -507,6 +508,13 @@ void Core::cycle(uint64_t now) {
     if (cfg_.load_retire_at_accept)   // OA 527: a retired load's, by its RS entry
       for (unsigned e = 0; e != n_; ++e)
         if (rs_[e].valid && rs_[e].lra && lra_rob_[e].lra_tag == tag) r = &lra_rob_[e];
+    // OI-311 (MA rev 383, OA 608): {no_hit 1, safe 1} is the safe beat, not
+    // a no-hit: it promises no completion and says the load is sent safe, so
+    // it neither cancels nor clears a wake. OOE reads safe before no_hit.
+    if (h.second && h.safe && !cfg_.inject_safe_cancels) {
+      count("load.safe_beat");
+      continue;
+    }
     if (h.second) {
       // OA 410: a no-hit names an outstanding global load; a refill hint
       // for the same load wins, and the no-hit is dropped.
@@ -517,6 +525,7 @@ void Core::cycle(uint64_t now) {
       if (x.valid && x.issued && x.spec) {
         count("load.no_hit");
         if (cfg_.l1_nohit && !cfg_.inject_ignore_nohit) {
+          if (h.safe) err("OI-311: a wake cancel on rob tag %u's hint with safe set (MA rev 383)", tag);
           cancel(r->rs_main);
           count("cancel.no_hit");
         }

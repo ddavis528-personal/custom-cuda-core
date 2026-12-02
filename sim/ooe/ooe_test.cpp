@@ -308,6 +308,7 @@ struct Env {
   bool nohit = false;                ///< OA 410: MIU sends a no-hit hint for each L1 miss
   /// Issue to the no-hit's payload landing (CCV_LAT_L1_NOHIT; AR 353).
   unsigned nohit_lat = ccv::prov::kLatL1Nohit;
+  bool nohit_safe = false;            ///< OI-311: each no-hit is the safe beat, {no_hit 1, safe 1}
   std::multimap<uint64_t, unsigned> nohits;  ///< no-hit hints due, by cycle: rob tag
   unsigned miss_extra = 25;          ///< past-L1 latency beyond CCV_LAT_L1_CMPL
   unsigned miss_add = 0;             ///< a fixed latency added to every miss
@@ -1345,7 +1346,7 @@ struct Env {
     for (auto r = cmpls.equal_range(t + ((core.config().rx_lag & 16) ? 1 : 2)); r.first != r.second; ++r.first)
       if (r.first->second.status != kCmplReplay) core.hint(r.first->second.rob_tag);
     for (auto it = nohits.begin(); it != nohits.end() && it->first <= t;) {
-      if (pendTag(it->second)) core.hint(it->second, true);
+      if (pendTag(it->second)) core.hint(it->second, true, nohit_safe);
       it = nohits.erase(it);
     }
     // TI-21: a restore's rows hold a PRF write port (OA's rev 132): count
@@ -1843,6 +1844,58 @@ void testL1NoHit() {
     } else {
       EXPECT(replays == 2, "knob off: replays %u, as l1-spec's miss", replays);
     }
+  }
+}
+
+/// OI-311 (MA rev 383, OA 608): the safe beat, {no_hit 1, safe 1}, is not a
+/// no-hit. Sent where l1-nohit sends its no-hit, it cancels nothing and
+/// clears no wake, so the miss's child and grandchild replay as with no hint
+/// at all (l1-nohit off). Control safe-beat-cancels takes the beat as a plain
+/// no-hit, which the assertion "no wake cancel on a hint with safe set" must
+/// catch.
+void testL1SafeBeat() {
+  for (const bool control : {false, true}) {
+    g_test = control ? "l1-safe-beat (control)" : "l1-safe-beat";
+    Config c = baseConfig();
+    c.lat_l1_wake = ccv::prov::kLatL1Wake;   // as l1-nohit: the beat lands where its no-hit would
+    c.lat_l1_cmpl = c.lat_l1_wake + c.lat_lane;
+    c.l1_nohit = true;
+    c.inject_safe_cancels = control;
+    Env e(c);
+    e.keep_log = true;
+    e.miss_pct = 100;
+    e.miss_extra = 10;
+    e.nohit = true;
+    e.nohit_safe = true;
+    std::vector<Op> p;
+    Op ld; ld.k = kLoad; ld.dst = 1; ld.nsrc = 1; p.push_back(ld);
+    Op a; a.k = kLane; a.dst = 3; a.src[0] = 1; a.nsrc = 1; p.push_back(a);
+    Op g; g.k = kLane; g.dst = 4; g.src[0] = 3; g.nsrc = 1; p.push_back(g);
+    Op st; st.k = kStore; st.src[0] = 4; st.src[1] = 4; st.nsrc = 2; p.push_back(st);
+    Op ex; ex.k = kExit; p.push_back(ex);
+    unsigned safe_err = 0;   // finish() reports and clears e.errors, so count as they come
+    e.core.on_error = [&e, &safe_err](const std::string &m) {
+      if (m.find("hint with safe set") != std::string::npos) ++safe_err;
+      e.errors.push_back(m);
+    };
+    e.launch(0, 0, p);
+    if (control) g_quiet = true;
+    const int saved = g_fail;
+    e.finish();
+    g_quiet = false;
+    if (control) {
+      g_fail = saved;
+      std::printf("  %-24s %s\n", "control safe-beat-cancels", safe_err ? "caught" : "MISSED");
+      EXPECT(safe_err > 0, "a safe beat taken as a no-hit should be caught");
+      continue;
+    }
+    const unsigned replays = unsigned(e.core.counters["cancel.replay"]);
+    EXPECT(e.core.counters["errors"] == 0, "%llu errors", (unsigned long long)e.core.counters["errors"]);
+    EXPECT(e.core.counters["load.safe_beat"] == 1, "safe beats taken %llu", (unsigned long long)e.core.counters["load.safe_beat"]);
+    EXPECT(e.core.counters["load.no_hit"] == 0 && e.core.counters["cancel.no_hit"] == 0, "no-hits %llu, cancels %llu",
+           (unsigned long long)e.core.counters["load.no_hit"], (unsigned long long)e.core.counters["cancel.no_hit"]);
+    EXPECT(e.w[0].retired.size() == p.size(), "retired %zu of %zu", e.w[0].retired.size(), p.size());
+    EXPECT(replays == 2, "replays %u, want l1-nohit off's 2", replays);
   }
 }
 
@@ -7824,6 +7877,7 @@ int main(int argc, char **argv) {
   testReconv();
   testMemopCredits();
   testL1NoHit();
+  testL1SafeBeat();
   std::printf("ooe-test: %s (%d failure%s)\n", g_fail ? "FAIL" : "PASS", g_fail, g_fail == 1 ? "" : "s");
   return g_fail ? 1 : 0;
 }
