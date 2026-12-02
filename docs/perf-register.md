@@ -112,7 +112,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-56 | A free slot's next occupant: launch-first, restore-first or one age order | RAU, stub | measured (OI-309, release 44b3e3bb): S1 0.00% under all three; stream and w8 unchanged; w16/w32 -2.9% to +2.0%; restore and age identical in the one-warp-a-CTA stub, so WA-3's age order is untested until WA-5 (c) admits real CTAs; open on that; AR 468 |
 | PF-57 | Launch latency: beat 0 to the first fet_launch | RAU, CRU, FET | open: at most 40 cycles (WA estimates 30); WA-20 (14), AR 479 |
 | PF-58 | Retire to the next admission, zeroing excluded | RAU, SPM | open: at most 64 cycles; back-to-back 128 KB CTAs logged here (WA-21 (12)); WA-20 (14), AR 479 |
-| PF-59 | w8 to w32 stream bandwidth since k4 | OOE, MIU, RAU, compiler pin | open: release 44b3e3bb runs 5.5-6.2 B/cycle at w8/w16/w32 against k4's 7.13 / 12.13 / 3.61 built and 7.95 / 14.46 / 9.47 light; S1 unchanged; RH bisecting code since 9e1e6d7e and the pin a293afe7 to 6536de5f; no PF-55 figure from before it is compared against release until the cause is found (OI-309 (B)) |
+| PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; AR 491 asks MA and MI for the beat opt-in until Daniel picks early retirement; DA 139 stands (its inputs ran beat off) |
 
 ## Entries
 
@@ -2280,9 +2280,22 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   slot order (PF-56).
 - **Suspects:** code since 9e1e6d7e, or the compiler pin a293afe7 to
   6536de5f. RH is bisecting.
-- **Until it is found:** no PF-55 figure from before it is compared with
-  release, and PF-55's 12-16 B/cycle at large warp counts stays unconfirmed
-  on release.
+- **Cause (OI-310, RH's bisect):** MIU's safe beat (a cmpl_hint with safe
+  set, yielding its slot's cycle to a refill hint or no_hit), on by default
+  since MI's 95bba6209 once TI-safe (8edbc9a3) put the provisional field in
+  the schema. Release at w16 / w32, B/cycle, peak lines in flight:
+
+  | | built off | built on | light off | light on |
+  |---|---|---|---|---|
+  | w16 | 12.18, 124 | 5.59, 76 | 14.49, 128 | 6.05, 77 |
+  | w32 | 12.29, 128 | 5.55, 77 | 14.93, 128 | 6.23, 83 |
+
+  The beat belongs to load_retire_at_accept (early retirement, OA 527, AR
+  440), which DA 139 did not adopt. On release, OOE does not retire on
+  safe, so the beat only costs. AR 491 asks MA and MI to make it opt-in.
+  DA 139's inputs ran with it off, so OI-309's caution is withdrawn and
+  PF-55's figures stand. Until the default flips, release stream figures
+  name CCV_MIU_SAFE.
 - **Related (OI-309 (A)):** occmo3's memop term is dead on release, since
   nothing at OOE drives memops_out yet, so occmo3 runs as plain occupancy
   (stream 1.81 built, 3.64 light, against k4's 3.59 and 4.09). OI lands the
