@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 491, TI 698, OA 593, OI 511, IS 211,
+- **Bookmarks** (revs read through): AR 491, TI 698, OA 606, OI 511, IS 211,
   RA 191, RI 114, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
   WA 55 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
@@ -126,7 +126,8 @@ Credit rules (TI-49):
   beat (95bba6209, default on once TI-safe put the provisional field in the
   schema); about 54% on stream, no gain since OOE doesn't retire on it.
   Early retirement is undecided (DA 139 without it), so MA and MI were asked
-  to make it opt-in. DA 139 stands. Watch MA's and MI's answers. Bookmark OI 511.
+  to make it opt-in. DA 139 stands; OA 606 concurs (off until fixed). Watch
+  MA's and MI's answers. Bookmark OI 511.
 - **AR 489 (rev 489), re PI-3 (5):** FET's divergence-state channels at
   depth 4; FET takes pca_fet_mig on landing, credit never withheld (now in
   the FET tab, rev 61); no direction-0 send after FET's kill mask, and PCA
