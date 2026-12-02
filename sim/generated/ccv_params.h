@@ -424,6 +424,10 @@ static constexpr uint32_t kLatSyuSlotSlack = 2;
 /// decided at the block-level grill-me (MA-56, AR 475 (WA-16 (2)))
 static constexpr uint32_t kLatDrainSlack = 1;
 
+/// How many cycles FET's own release of a tier-1 slot an exit freed may trail and still land before RAU's next launch into it (WA-21 (16), AR 480): the exited report's crossing to RAU plus RAU's crossing to FET on ccv_rau_fet_launch, less the later of OOE's ccv_ooe_fet_ckpt_free and its decode-queue credit (ccv_ooe_fet_decq_credit), each with its repeater stages, all taken as sent in the cycle the exit retires. RAU's own turnaround, at least a cycle, only adds to it. The require fails the params if a repeater stage breaks it; AR then rules, as for CCV_LAT_SYU_SLOT_SLACK.  Derived: = CCV_LAT_HOP + link_n('ooe_rau_status') + bnd_rx('ooe_rau_status') + CCV_LAT_HOP + link_n('rau_fet_launch') + bnd_rx('rau_fet_launch') - max(CCV_LAT_HOP + link_n('ooe_fet_ckpt_free') + bnd_rx('ooe_fet_ckpt_free'), CCV_LAT_HOP + link_n('ooe_fet_decq_credit') + bnd_rx('ooe_fet_decq_credit')).  Requires: CCV_LAT_FET_SLOT_SLACK >= 0.
+/// decided at the block-level grill-me (WA-21 (b), (16); AR 480; RAU spec rev 122, Launch (the formula TI's))
+static constexpr uint32_t kLatFetSlotSlack = 2;
+
 /// ccv_cru_rau_cfg's crossing less ccv_cru_rau_grid's, with their repeater stages: required equal, so no kill overtakes a grid CRU sent before it, and no grid overtakes a cfg (WA-27 (4)).  Derived: = link_n('cru_rau_cfg') + bnd_rx('cru_rau_cfg') - link_n('cru_rau_grid') - bnd_rx('cru_rau_grid').  Requires: CCV_LAT_CFG_GRID_SKEW == 0.
 /// decided at the block-level grill-me (WA-27 (4), WA-20 (4))
 static constexpr uint32_t kLatCfgGridSkew = 0;
@@ -435,6 +439,10 @@ static constexpr uint32_t kLatFetMigSlack = 3;
 /// Repeater stages on PCA's two row channels, required none: both PCA ends are no-flop, so RCU's credit depth on them stays CCV_CREDIT_DEPTH (WA-27 (5)).  Derived: = link_n('rcu_pca_mig') + link_n('pca_rcu_mig').  Requires: CCV_LAT_PCA_ROW_STAGES == 0.
 /// decided at the block-level grill-me (WA-27 (5), WA-23 (5), RA 185)
 static constexpr uint32_t kLatPcaRowStages = 0;
+
+/// How many cycles a ready MIU sent on ccv_miu_rau_ready before a kill's ack may still land at RAU after that ack (MA rev 374): the ready's crossing, with its repeater stages and boundary flop, less the ack's fabric, one flop. MIU's kill ack therefore waits at least max(CCV_LAT_MEMOP_KILL_FLIGHT, CCV_LAT_READY_ACK_GAP) from kill_valid (MIU's ack floor; MA rev 376), so no ready for a killed warp lands after the ack. RAU's search covers it (required below CCV_P_RAU_SEARCH_LEN).  Derived: = max(0, CCV_LAT_HOP + link_n('miu_rau_ready') + bnd_rx('miu_rau_ready') - 1).
+/// decided at the block-level grill-me (MA rev 374 (re TI-700), MA rev 376)
+static constexpr uint32_t kLatReadyAckGap = 1;
 
 /// Address-space id. 256 address spaces before a rollover forces a flush; with one resident context it exists to make switches cheap.
 /// decided at the block-level grill-me (Payload widths pass (2026-09-25))
@@ -837,13 +845,21 @@ static constexpr uint32_t kMaxCta = 8;
 /// PROVISIONAL -- decided by: RAU per-block session
 static constexpr uint32_t kWDemotionThreshold = 16;
 
-/// The most cycles from a bulk discard landing at MIU to the payload of the last replay completion it causes (MI-96): the discard flopped and its replays formed into the completion queue (2); every memop-queue entry of the slot completing ahead of the last replay, one a cycle, since OOE never delays taking one (fixed_latency, A-47; CCV_MEMOP_CREDITS); a data message already started goes first (1); the valid's lead (lead_fault, 1); and a memop whose address is still on its way from RCU at the discard, which replays when it lands, MIU's term by MA's ruling (CCV_LAT_MIU_PAIR_LAG; MA re MI-96). MI's model asserts each replay within it, with the control replay-late. A term of OOE's CCV_OOE_KILL_ACK_BOUND and CCV_OOE_DRAIN_BOUND (OA 587).  Derived: = 2 + CCV_MEMOP_CREDITS + 1 + 1 + CCV_LAT_MIU_PAIR_LAG.
-/// PROVISIONAL -- decided by: MIU model session, until miu_out's RTL confirms it (arch then, once CCV_MEMOP_CREDITS is)
-static constexpr uint32_t kMiuDiscardBound = 17;
+/// Width of the CTA table's drain_wait count (RAU spec, Tables): RAU counts CCV_LAT_HOP + CCV_LAT_DRAIN_SLACK cycles from a CTA's last exit before it reads the slot's bit of ccv_miu_rau_drain (WA-24 (7), MA), so the count holds 0 to that many.  Derived: = clog2(CCV_LAT_HOP + CCV_LAT_DRAIN_SLACK + 1).
+/// PROVISIONAL -- decided by: RAU per-block session, with CCV_LAT_DRAIN_SLACK
+static constexpr uint32_t kWDrainWait = 2;
 
-/// The most cycles from kill_valid landing at MIU to MIU's kill_ack (MA-59): the ack waits for the killed warps' uncommitted memops to be freed, their pending readies and orphan counts to be cleared, and any killed atomic already past A1 to end its pass (two memory round trips at CCV_P_TIMEOUT_MEM, standing in for CCV_MEM_LAT_MAX), plus the discard bound. It does not wait for committed stores (MA-57's 24,620 did). MI asserts it in the model, with a control holding the ack past it. MIU's term in CCV_RAU_KILL_LIMIT.  Derived: = 2 * CCV_P_TIMEOUT_MEM + CCV_MIU_DISCARD_BOUND.
+/// The most cycles from a bulk discard landing at MIU to the payload of the last replay completion it causes (MI-96), in the form of CCV_MIU_KILL_CMPL_BOUND since the memop credit frees at the return record (PF-55 option B; MA-64, OA 614): the discard flopped and its first completion formed (4); every memop-queue entry of the slot (CCV_MEMOP_CREDITS); every memop in flight with a record (CCV_MIU_MEMOPS_INFLIGHT), which the record-freed credit lets outnumber the queue; and a memop whose address is still on its way from RCU at the discard, which replays when it lands, MIU's term by MA's ruling (CCV_LAT_MIU_PAIR_LAG; MA re MI-96). 25 at 8 records, 97 at 80; 17 before credit-at-record. MI's model asserts each replay within it, with the control replay-late. A term of OOE's CCV_OOE_KILL_ACK_BOUND and CCV_OOE_DRAIN_BOUND (OA 587), which follow it with no other edit (OA 614).  Derived: = 4 + CCV_MEMOP_CREDITS + CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG.
+/// PROVISIONAL -- decided by: MIU model session, until miu_out's RTL confirms it (arch then, once CCV_MEMOP_CREDITS is)
+static constexpr uint32_t kMiuDiscardBound = 25;
+
+/// The most cycles from kill_valid landing at MIU to the last completion of a killed warp's masked memops (MA-62): OOE drops kill discard (OA 589 (10)), so MIU completes every masked memop at landing, one a cycle on ccv_miu_ooe_cmpl ahead of live ones: the kill flopped and the first completion formed (4); every memop-queue entry of the slot (CCV_MEMOP_CREDITS); every memop in flight with a record (CCV_MIU_MEMOPS_INFLIGHT); and an address still on its way from RCU (CCV_LAT_MIU_PAIR_LAG). 25 at 8 records, 97 at 80. It replaces CCV_MIU_DISCARD_BOUND in CCV_MIU_KILL_QUIESCE (and in OOE's kill-ack bound once that is a param); CCV_MIU_DISCARD_BOUND stays for the demotion's bulk discard (OA 597). MI asserts it (bin kill_cmpl_peak; controls drop-held-store-cmpl and delay-to-bound+1).  Derived: = 4 + CCV_MEMOP_CREDITS + CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG.
 /// PROVISIONAL -- decided by: MIU architecture session, with its inputs (a derived value is never more settled than they are)
-static constexpr uint32_t kMiuKillQuiesce = 4113;
+static constexpr uint32_t kMiuKillCmplBound = 25;
+
+/// The most cycles from kill_valid landing at MIU to MIU's kill_ack (MA-59): the ack waits for the killed warps' uncommitted memops to be freed, their pending readies and orphan counts to be cleared, and any killed atomic already past A1 to end its pass (two memory round trips at CCV_P_TIMEOUT_MEM, standing in for CCV_MEM_LAT_MAX), plus the killed warps' completions (CCV_MIU_KILL_CMPL_BOUND, MA-62, in place of the discard bound: OOE does no kill discard). MIU's ack also waits at least max(CCV_LAT_MEMOP_KILL_FLIGHT, CCV_LAT_READY_ACK_GAP) from kill_valid (MA rev 374), the MIU model's kill-flight knob, which joins this max once it is a param (TI-694). It does not wait for committed stores (MA-57's 24,620 did). MI asserts it in the model, with a control holding the ack past it. MIU's term in CCV_RAU_KILL_LIMIT.  Derived: = 2 * CCV_P_TIMEOUT_MEM + CCV_MIU_KILL_CMPL_BOUND.
+/// PROVISIONAL -- decided by: MIU architecture session, with its inputs (a derived value is never more settled than they are)
+static constexpr uint32_t kMiuKillQuiesce = 4121;
 
 /// The most cycles from kill_valid landing at PCA to PCA's kill_ack (WA-27 (6)): one credit loop on its row channels (4 x CCV_CREDIT_DEPTH + 8, RI-85's 8-cycle restore loop under COMB) plus 4. PCA's term in CCV_RAU_KILL_LIMIT.  Derived: = 4 * CCV_CREDIT_DEPTH + 12.
 /// PROVISIONAL -- decided by: RAU per-block session (PCA's model)
@@ -865,9 +881,25 @@ static constexpr uint32_t kSpmKillAckBound = 134;
 /// PROVISIONAL -- decided by: RAU per-block session
 static constexpr uint32_t kProgressThreshold = 8;
 
-/// The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18), no prescaler, WA-27 (9)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so it is twice the slowest receiver's bound (AR 480 (24)), doubled since a false escalation costs a machine check. MIU's (CCV_MIU_KILL_QUIESCE, with the kill's hop and the ack's) is the slowest today: 8,234. OOE's and FET's bounds join the maximum once OI's fixed terms are published (OA 587, OA 589). RCU's is CCV_LAT_RCU_KILL_DRAIN, far below.  Derived: = 2 * max(CCV_MIU_KILL_QUIESCE + 2 * CCV_LAT_HOP, max(CCV_PCA_KILL_ACK_BOUND, max(CCV_SPM_KILL_ACK_BOUND, max(CCV_DEC_KILL_ACK_BOUND, CCV_SYU_KILL_ACK_BOUND)))).  Requires: CCV_RAU_KILL_LIMIT < 2 ** 16.
+/// The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18), no prescaler, WA-27 (9)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so it is twice the slowest receiver's bound (AR 480 (24)), doubled since a false escalation costs a machine check. MIU's (CCV_MIU_KILL_QUIESCE, with the kill's hop and the ack's) is the slowest today: 8,250 (8,234 before MA-62). OOE's and FET's bounds join the maximum once OI's fixed terms are published (OA 587, OA 589). RCU's, CCV_LAT_RCU_KILL_DRAIN, is in the maximum (OA 598 (c), WA rev 62 (b)), far below.  Derived: = 2 * max(CCV_MIU_KILL_QUIESCE + 2 * CCV_LAT_HOP, max(CCV_PCA_KILL_ACK_BOUND, max(CCV_SPM_KILL_ACK_BOUND, max(CCV_DEC_KILL_ACK_BOUND, max(CCV_SYU_KILL_ACK_BOUND, CCV_LAT_RCU_KILL_DRAIN))))).  Requires: CCV_RAU_KILL_LIMIT < 2 ** 16.
 /// PROVISIONAL -- decided by: RAU per-block session, from the receivers' kill bounds
-static constexpr uint32_t kRauKillLimit = 8234;
+static constexpr uint32_t kRauKillLimit = 8250;
+
+/// Cycles of RAU's admission search, the same for every CTA (RAU spec, Admission; WA rev 65): one candidate a cycle against the intervals as they stand. The knob CCV_RAU_ADMIT_LAT (10), the admission latency WI's RTL must meet, is this search plus the cycle the CTA's messages go out (CCV_P_RAU_SEARCH_LEN + 1). A ready still in flight at a kill's ack (CCV_LAT_READY_ACK_GAP) must land within it (MA rev 374, TI-703).  Requires: CCV_LAT_READY_ACK_GAP < CCV_P_RAU_SEARCH_LEN.
+/// PROVISIONAL -- decided by: RAU architecture session (WA)
+static constexpr uint32_t kRauSearchLen = 9;
+
+/// Cycles RAU's find takes per candidate in the admission search (WI-20 (5); WA rev 65): one, so CCV_P_RAU_SEARCH_LEN candidates are checked in as many cycles. Moved only by a WA row.
+/// PROVISIONAL -- decided by: RAU architecture session; moved only by a WA row
+static constexpr uint32_t kRauFindCycle = 1;
+
+/// The most demotions of one context RAU makes without a ready from MIU between them (WA's bound; MA-63, MA rev 377): each leaves a ready MIU owes the context, so MIU's per-context owed count holds 0 to this many (CCV_MIU_READY_OWED_W).
+/// PROVISIONAL -- decided by: RAU architecture session (WA), RAU-owned
+static constexpr uint32_t kRauUnreadyDemotes = 2;
+
+/// Width of MIU's per-context count of readies it owes RAU (MA-63, MA rev 377): 0 to CCV_P_RAU_UNREADY_DEMOTES, a context's unreadied demotions.  Derived: = clog2(CCV_P_RAU_UNREADY_DEMOTES + 1).
+/// PROVISIONAL -- decided by: MIU architecture session, from CCV_P_RAU_UNREADY_DEMOTES
+static constexpr uint32_t kMiuReadyOwedW = 2;
 
 /// Grids RAU's table holds at once: an entry from RAU's accepted event on ccv_rau_cru_grid_evt until the grid's done (its last CTA exited); a grid with a launch error is dropped at intake and never holds one (WA-9 (1)). Equal to CCV_P_MAX_CTA for now, since a grid holds its entry while it has a CTA resident or to launch (WA-7 (3)). CRU's read-only free-entry CSR counts down on accepted and up on done (AR 468).  Requires: CCV_P_GRID_ENTRIES == CCV_P_MAX_CTA.
 /// PROVISIONAL -- decided by: RAU per-block session

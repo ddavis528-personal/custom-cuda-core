@@ -370,6 +370,9 @@ typedef struct packed {
 // OVERLAY discard_tail: disp[0 +: CCV_P_W_ROB_IDX], valid only when mem_op == 0xF.
 localparam int CCV_OOE_MIU_MEMOP_DISCARD_TAIL_LSB = 0;
 localparam int CCV_OOE_MIU_MEMOP_DISCARD_TAIL_W = ccv_prov_pkg::CCV_P_W_ROB_IDX;
+// OVERLAY spare: disp[15 +: 1], valid only when mem_op == 0xF.
+localparam int CCV_OOE_MIU_MEMOP_SPARE_LSB = 15;
+localparam int CCV_OOE_MIU_MEMOP_SPARE_W = 1;
 
 // LEAD fields are driven with valid, one cycle ahead of the
 // rest of the payload (schema lead_fields).

@@ -601,6 +601,19 @@
         "c": "unused"
       },
       "tolerance": null
+    },
+    {
+      "name": "EV_RAU_ADMIT",
+      "id": 48,
+      "class": "arbitration_sensitive",
+      "provisional": true,
+      "doc": "RAU admits a CTA: the cycle it takes a CTA slot, an SPM interval, a barrier run and its grid's next ctaid, before the CTA's ccv_rau_miu_cta and ccv_rau_syu_alloc leave (RAU spec, Admission). Arbitration-sensitive: which CTA admits when is RAU's search over its free resources and its grids. The only RAU event for M0 (WA rev 62 re TI-698, N2). a: the grid's host tag; b: the CTA's ctaid; c: its CTA slot.",
+      "fields": {
+        "a": "grid_tag",
+        "b": "ctaid",
+        "c": "cta_slot"
+      },
+      "tolerance": null
     }
   ],
   "uid_layout": {

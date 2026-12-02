@@ -13,6 +13,69 @@
    "name": "thread_name",
    "ph": "M",
    "pid": 3,
+   "tid": 56,
+   "args": {
+    "name": "ccv_rau_spm_zero"
+   }
+  },
+  {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 3,
+   "tid": 53,
+   "args": {
+    "name": "ccv_cru_rau_cfg"
+   }
+  },
+  {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 3,
+   "tid": 58,
+   "args": {
+    "name": "ccv_miu_rau_drain"
+   }
+  },
+  {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 3,
+   "tid": 54,
+   "args": {
+    "name": "ccv_cru_rau_grid"
+   }
+  },
+  {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 3,
+   "tid": 55,
+   "args": {
+    "name": "ccv_rau_cru_grid_evt"
+   }
+  },
+  {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 3,
+   "tid": 57,
+   "args": {
+    "name": "ccv_spm_rau_zero_done"
+   }
+  },
+  {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 1,
+   "tid": 11,
+   "args": {
+    "name": "UNIT_RAU"
+   }
+  },
+  {
+   "name": "thread_name",
+   "ph": "M",
+   "pid": 3,
    "tid": 44,
    "args": {
     "name": "ccv_rau_miu_cta"
@@ -301,6 +364,246 @@
    "s": "t",
    "ts": 2,
    "pid": 3,
+   "tid": 56,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_rau_spm_zero",
+    "channel_id": 56,
+    "payload_lo": 131071,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 2,
+   "pid": 3,
+   "tid": 53,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_cru_rau_cfg",
+    "channel_id": 53,
+    "payload_lo": 3357671424,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 2,
+   "pid": 3,
+   "tid": 58,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_miu_rau_drain",
+    "channel_id": 58,
+    "payload_lo": 255,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 3,
+   "pid": 3,
+   "tid": 54,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_cru_rau_grid",
+    "channel_id": 54,
+    "payload_lo": 2149580800,
+    "payload_hi": 128
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 4,
+   "pid": 3,
+   "tid": 54,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_cru_rau_grid",
+    "channel_id": 54,
+    "payload_lo": 1,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 5,
+   "pid": 3,
+   "tid": 54,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_cru_rau_grid",
+    "channel_id": 54,
+    "payload_lo": 4096,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 6,
+   "pid": 3,
+   "tid": 54,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_cru_rau_grid",
+    "channel_id": 54,
+    "payload_lo": 4096,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 7,
+   "pid": 3,
+   "tid": 54,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_cru_rau_grid",
+    "channel_id": 54,
+    "payload_lo": 1310720,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 8,
+   "pid": 3,
+   "tid": 54,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_cru_rau_grid",
+    "channel_id": 54,
+    "payload_lo": 131072,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 9,
+   "pid": 3,
+   "tid": 54,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_cru_rau_grid",
+    "channel_id": 54,
+    "payload_lo": 327680,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 10,
+   "pid": 3,
+   "tid": 54,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_cru_rau_grid",
+    "channel_id": 54,
+    "payload_lo": 327686,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 11,
+   "pid": 3,
+   "tid": 54,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_cru_rau_grid",
+    "channel_id": 54,
+    "payload_lo": 0,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 13,
+   "pid": 3,
+   "tid": 55,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_rau_cru_grid_evt",
+    "channel_id": 55,
+    "payload_lo": 0,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1027,
+   "pid": 3,
+   "tid": 57,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_spm_rau_zero_done",
+    "channel_id": 57,
+    "payload_lo": 0,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_RAU_ADMIT",
+   "cat": "arbitration_sensitive",
+   "ph": "i",
+   "s": "t",
+   "ts": 1029,
+   "pid": 1,
+   "tid": 11,
+   "args": {
+    "instr_uid": 0,
+    "unit": "UNIT_RAU",
+    "grid_tag": 0,
+    "ctaid": 0,
+    "cta_slot": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1029,
+   "pid": 3,
    "tid": 44,
    "args": {
     "instr_uid": 0,
@@ -315,7 +618,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 2,
+   "ts": 1029,
    "pid": 3,
    "tid": 30,
    "args": {
@@ -331,7 +634,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 2,
+   "ts": 1029,
    "pid": 3,
    "tid": 29,
    "args": {
@@ -347,7 +650,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 3,
+   "ts": 1030,
    "pid": 3,
    "tid": 49,
    "args": {
@@ -363,7 +666,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 4,
+   "ts": 1031,
    "pid": 3,
    "tid": 25,
    "args": {
@@ -379,7 +682,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 6,
+   "ts": 1033,
    "pid": 3,
    "tid": 24,
    "args": {
@@ -395,7 +698,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 8,
+   "ts": 1035,
    "pid": 3,
    "tid": 22,
    "args": {
@@ -411,7 +714,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 10,
+   "ts": 1037,
    "pid": 3,
    "tid": 26,
    "args": {
@@ -427,7 +730,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 12,
+   "ts": 1039,
    "pid": 3,
    "tid": 28,
    "args": {
@@ -443,7 +746,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 38,
+   "ts": 1065,
    "pid": 3,
    "tid": 63,
    "args": {
@@ -459,7 +762,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 39,
+   "ts": 1066,
    "pid": 3,
    "tid": 63,
    "args": {
@@ -475,7 +778,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 41,
+   "ts": 1068,
    "pid": 3,
    "tid": 27,
    "args": {
@@ -491,7 +794,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 43,
+   "ts": 1070,
    "pid": 3,
    "tid": 23,
    "args": {
@@ -507,7 +810,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 45,
+   "ts": 1072,
    "pid": 3,
    "tid": 0,
    "args": {
@@ -523,7 +826,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 45,
+   "ts": 1072,
    "pid": 3,
    "tid": 0,
    "args": {
@@ -539,7 +842,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 46,
+   "ts": 1073,
    "pid": 3,
    "tid": 0,
    "args": {
@@ -555,7 +858,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 46,
+   "ts": 1073,
    "pid": 3,
    "tid": 0,
    "args": {
@@ -571,7 +874,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 47,
+   "ts": 1074,
    "pid": 3,
    "tid": 0,
    "args": {
@@ -587,7 +890,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 47,
+   "ts": 1074,
    "pid": 3,
    "tid": 2,
    "args": {
@@ -603,7 +906,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 47,
+   "ts": 1074,
    "pid": 3,
    "tid": 2,
    "args": {
@@ -619,7 +922,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 48,
+   "ts": 1075,
    "pid": 3,
    "tid": 2,
    "args": {
@@ -635,7 +938,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 48,
+   "ts": 1075,
    "pid": 3,
    "tid": 2,
    "args": {
@@ -651,7 +954,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 49,
+   "ts": 1076,
    "pid": 3,
    "tid": 2,
    "args": {
@@ -667,7 +970,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 51,
+   "ts": 1078,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -683,7 +986,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 51,
+   "ts": 1078,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -699,7 +1002,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 52,
+   "ts": 1079,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -715,7 +1018,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 52,
+   "ts": 1079,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -731,7 +1034,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 51,
+   "ts": 1078,
    "pid": 3,
    "tid": 1,
    "args": {
@@ -747,7 +1050,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 53,
+   "ts": 1080,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -763,7 +1066,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 52,
+   "ts": 1079,
    "pid": 3,
    "tid": 1,
    "args": {
@@ -779,7 +1082,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 54,
+   "ts": 1081,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -795,7 +1098,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 54,
+   "ts": 1081,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -811,7 +1114,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 53,
+   "ts": 1080,
    "pid": 3,
    "tid": 1,
    "args": {
@@ -827,7 +1130,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 55,
+   "ts": 1082,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -843,7 +1146,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 55,
+   "ts": 1082,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -859,7 +1162,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 55,
+   "ts": 1082,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -875,7 +1178,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 56,
+   "ts": 1083,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -891,7 +1194,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 55,
+   "ts": 1082,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -907,7 +1210,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 57,
+   "ts": 1084,
    "pid": 1,
    "tid": 5,
    "args": {
@@ -922,7 +1225,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 56,
+   "ts": 1083,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -938,7 +1241,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 56,
+   "ts": 1083,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -954,7 +1257,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 56,
+   "ts": 1083,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -970,7 +1273,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 56,
+   "ts": 1083,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -986,7 +1289,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 56,
+   "ts": 1083,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -1002,7 +1305,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 57,
+   "ts": 1084,
    "pid": 3,
    "tid": 6,
    "args": {
@@ -1018,7 +1321,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 57,
+   "ts": 1084,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -1034,7 +1337,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 59,
+   "ts": 1086,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -1050,7 +1353,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 59,
+   "ts": 1086,
    "pid": 1,
    "tid": 5,
    "args": {
@@ -1066,7 +1369,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1082,7 +1385,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1098,7 +1401,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1114,7 +1417,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1130,7 +1433,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1146,7 +1449,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1162,7 +1465,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1178,7 +1481,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1194,7 +1497,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1210,7 +1513,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1226,7 +1529,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1242,7 +1545,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1258,7 +1561,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1274,7 +1577,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1290,7 +1593,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1306,7 +1609,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1322,7 +1625,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1338,7 +1641,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1354,7 +1657,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1370,7 +1673,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1386,7 +1689,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1402,7 +1705,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1418,7 +1721,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1434,7 +1737,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1450,7 +1753,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1466,7 +1769,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1482,7 +1785,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1498,7 +1801,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1514,7 +1817,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1530,7 +1833,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1546,7 +1849,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1562,7 +1865,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 4,
    "args": {
@@ -1578,7 +1881,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 58,
+   "ts": 1085,
    "pid": 3,
    "tid": 6,
    "args": {
@@ -1594,7 +1897,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 60,
+   "ts": 1087,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -1610,7 +1913,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 60,
+   "ts": 1087,
    "pid": 1,
    "tid": 5,
    "args": {
@@ -1626,7 +1929,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 59,
+   "ts": 1086,
    "pid": 3,
    "tid": 6,
    "args": {
@@ -1642,7 +1945,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 61,
+   "ts": 1088,
    "pid": 1,
    "tid": 5,
    "args": {
@@ -1658,7 +1961,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -1674,7 +1977,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -1690,7 +1993,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1706,7 +2009,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1722,7 +2025,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1738,7 +2041,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1754,7 +2057,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1770,7 +2073,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1786,7 +2089,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1802,7 +2105,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1818,7 +2121,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1834,7 +2137,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1850,7 +2153,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1866,7 +2169,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1882,7 +2185,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1898,7 +2201,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1914,7 +2217,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1930,7 +2233,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1946,7 +2249,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1962,7 +2265,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1978,7 +2281,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -1994,7 +2297,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2010,7 +2313,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2026,7 +2329,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2042,7 +2345,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2058,7 +2361,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2074,7 +2377,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2090,7 +2393,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2106,7 +2409,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2122,7 +2425,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2138,7 +2441,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2154,7 +2457,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2170,7 +2473,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2186,7 +2489,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 62,
+   "ts": 1089,
    "pid": 3,
    "tid": 5,
    "args": {
@@ -2202,7 +2505,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 64,
+   "ts": 1091,
    "pid": 1,
    "tid": 5,
    "args": {
@@ -2218,7 +2521,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 63,
+   "ts": 1090,
    "pid": 3,
    "tid": 6,
    "args": {
@@ -2234,7 +2537,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 63,
+   "ts": 1090,
    "pid": 3,
    "tid": 9,
    "args": {
@@ -2250,7 +2553,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 63,
+   "ts": 1090,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -2266,7 +2569,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 63,
+   "ts": 1090,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -2282,7 +2585,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 63,
+   "ts": 1090,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -2298,7 +2601,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 63,
+   "ts": 1090,
    "pid": 3,
    "tid": 3,
    "args": {
@@ -2314,7 +2617,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 65,
+   "ts": 1092,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -2330,7 +2633,7 @@
    "cat": "arbitration_sensitive",
    "ph": "i",
    "s": "t",
-   "ts": 65,
+   "ts": 1092,
    "pid": 1,
    "tid": 4,
    "args": {
@@ -2346,7 +2649,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 66,
+   "ts": 1093,
    "pid": 1,
    "tid": 5,
    "args": {
@@ -2361,7 +2664,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 65,
+   "ts": 1092,
    "pid": 3,
    "tid": 7,
    "args": {
@@ -2377,7 +2680,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 67,
+   "ts": 1094,
    "pid": 3,
    "tid": 10,
    "args": {
@@ -2393,7 +2696,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 70,
+   "ts": 1097,
    "pid": 3,
    "tid": 31,
    "args": {
@@ -2409,7 +2712,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 71,
+   "ts": 1098,
    "pid": 3,
    "tid": 50,
    "args": {
@@ -2425,7 +2728,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 73,
+   "ts": 1100,
    "pid": 1,
    "tid": 5,
    "args": {
@@ -2441,7 +2744,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 74,
+   "ts": 1101,
    "pid": 1,
    "tid": 5,
    "args": {
@@ -2456,7 +2759,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 74,
+   "ts": 1101,
    "pid": 3,
    "tid": 12,
    "args": {
@@ -2472,7 +2775,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 75,
+   "ts": 1102,
    "pid": 3,
    "tid": 9,
    "args": {
@@ -2488,7 +2791,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 77,
+   "ts": 1104,
    "pid": 3,
    "tid": 43,
    "args": {
@@ -2504,7 +2807,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 89,
+   "ts": 1116,
    "pid": 1,
    "tid": 5,
    "args": {
@@ -2519,7 +2822,7 @@
    "cat": "load_bearing",
    "ph": "i",
    "s": "t",
-   "ts": 89,
+   "ts": 1116,
    "pid": 1,
    "tid": 5,
    "args": {
@@ -2528,12 +2831,60 @@
     "idle": 1,
     "unused": 0
    }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1120,
+   "pid": 3,
+   "tid": 56,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_rau_spm_zero",
+    "channel_id": 56,
+    "payload_lo": 16383,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1120,
+   "pid": 3,
+   "tid": 55,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_rau_cru_grid_evt",
+    "channel_id": 55,
+    "payload_lo": 6145,
+    "payload_hi": 0
+   }
+  },
+  {
+   "name": "EV_CH_XFER",
+   "cat": "load_bearing",
+   "ph": "i",
+   "s": "t",
+   "ts": 1249,
+   "pid": 3,
+   "tid": 57,
+   "args": {
+    "instr_uid": 0,
+    "unit": "ccv_spm_rau_zero_done",
+    "channel_id": 57,
+    "payload_lo": 0,
+    "payload_hi": 0
+   }
   }
  ],
  "displayTimeUnit": "ns",
  "ccv": {
   "schema_version": 2,
-  "schema_hash": "2e08856f4ac360b5",
-  "events": 141
+  "schema_hash": "651a7a6aaf90ce9e",
+  "events": 159
  }
 }

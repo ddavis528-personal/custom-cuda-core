@@ -18,7 +18,7 @@
 // genuinely unused parameter in hand-written RTL still gets caught.
 /* verilator lint_off UNUSEDPARAM */
 localparam int CCV_SCHEMA_VERSION = 2;
-localparam string CCV_SCHEMA_HASH = "2e08856f4ac360b5";
+localparam string CCV_SCHEMA_HASH = "651a7a6aaf90ce9e";
 
 localparam int CCV_UNIT_UNKNOWN = 0;
 localparam int CCV_UNIT_TESTBENCH = 1;
@@ -121,6 +121,8 @@ localparam int CCV_EV_RCU_RESTORE_HOLD = 45;
 localparam int CCV_EV_RCU_RESTORE_DONE = 46;
 // RCU quiesces (its block gate may close) or turns busy again. RCU's events (RI-2 (d), RI's rev 4): RCU has no internal arbitration (its migration pairing takes the oldest entry, fixed by the RCU spec's Migration tab), so each event's cycle follows from its inputs and all are load_bearing, exact between the RCU model (sim/rcu/) and the RCU RTL.
 localparam int CCV_EV_RCU_IDLE = 47;
+// RAU admits a CTA: the cycle it takes a CTA slot, an SPM interval, a barrier run and its grid's next ctaid, before the CTA's ccv_rau_miu_cta and ccv_rau_syu_alloc leave (RAU spec, Admission). Arbitration-sensitive: which CTA admits when is RAU's search over its free resources and its grids. The only RAU event for M0 (WA rev 62 re TI-698, N2). a: the grid's host tag; b: the CTA's ctaid; c: its CTA slot.
+localparam int CCV_EV_RAU_ADMIT = 48;
 
 // Trace identity layout. Only meaningful under CCV_TRACE.
 localparam int CCV_UID_SEQ_LSB = 0;

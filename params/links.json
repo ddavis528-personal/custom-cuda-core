@@ -86,6 +86,11 @@
     {
       "end": "ooe_rcu_issue@rcu",
       "why": "RA-43 (RA's rev 113, approved under DA 115; AR's rev 329 confirmed the accounting) made this end zero-cycle: bnd_rx 0, link_n unchanged at 0, CCV_LAT_RCU_KILL_DRAIN 16 to 15 and CCV_LAT_L1_CMPL 19 to 18. OOE sends lead copies of the payload fields RCU's logic before its first register reads, a cycle ahead from its own flops (schema lead_fields), so RCU's in-side cone starts at flops; AR quotes a worst case of 10.9 NGD. The second kind (AR's rev 326), as lane_rcu_res: held to ccv_rcu's 12 NGD input budget for these ports, or it goes to Daniel; its link takes no repeater stage. Not credit_on_receipt (RA-43 (3)): a zero-cycle end has no boundary flop to return the credit from, so RCU drives it."
+    },
+    {
+      "end": "rcu_pca_mig@rcu",
+      "port": "credit",
+      "why": "AR 487 on AR 442 (i): rcu_mig's u_dm_src (cr_src, FLOPPED 0, AVAIL COMB) takes rcu_pca_mig_credit 9.1 NGD before a flop, held to ccv_rcu's input budget for the port (10 NGD), not straight into a flop (RI-86 (d))."
     }
   ],
   "credit_form": [

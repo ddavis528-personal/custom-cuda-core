@@ -59,7 +59,10 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
                                      {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
-                                     {"inject_ignore_nohit", &inject_ignore_nohit}};
+                                     {"inject_ignore_nohit", &inject_ignore_nohit},
+                                     {"inject_safe_cancels", &inject_safe_cancels},
+                                     {"inject_discard_spare_off", &inject_discard_spare_off},
+                                     {"inject_lra_rs_take", &inject_lra_rs_take}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
   // table by group, the units' fastest points and the latencies 4-7.
@@ -469,7 +472,7 @@ void Core::uop(const Uop &u) {
 }
 void Core::done(const Done &d) { dones_.push_back(d); }
 void Core::cmpl(const Cmpl &c) { cmpls_.push_back(c); }
-void Core::hint(unsigned rob_tag, bool no_hit) { hints_.push_back({rob_tag, no_hit}); }
+void Core::hint(unsigned rob_tag, bool no_hit, bool safe) { hints_.push_back({rob_tag, no_hit, safe}); }
 void Core::safe(unsigned rob_tag, unsigned rs_idx) { safes_.push_back({rob_tag, rs_idx}); }
 void Core::alloc(const Alloc &a) { allocs_.push_back(a); }
 void Core::demote(unsigned warp) { demotes_.push_back(warp); }
@@ -507,6 +510,13 @@ void Core::cycle(uint64_t now) {
     if (cfg_.load_retire_at_accept)   // OA 527: a retired load's, by its RS entry
       for (unsigned e = 0; e != n_; ++e)
         if (rs_[e].valid && rs_[e].lra && lra_rob_[e].lra_tag == tag) r = &lra_rob_[e];
+    // OI-311 (MA rev 383, OA 608): {no_hit 1, safe 1} is the safe beat, not
+    // a no-hit: it promises no completion and says the load is sent safe, so
+    // it neither cancels nor clears a wake. OOE reads safe before no_hit.
+    if (h.second && h.safe && !cfg_.inject_safe_cancels) {
+      count("load.safe_beat");
+      continue;
+    }
     if (h.second) {
       // OA 410: a no-hit names an outstanding global load; a refill hint
       // for the same load wins, and the no-hit is dropped.
@@ -517,6 +527,7 @@ void Core::cycle(uint64_t now) {
       if (x.valid && x.issued && x.spec) {
         count("load.no_hit");
         if (cfg_.l1_nohit && !cfg_.inject_ignore_nohit) {
+          if (h.safe) err("OI-311: a wake cancel on rob tag %u's hint with safe set (MA rev 383)", tag);
           cancel(r->rs_main);
           count("cancel.no_hit");
         }
@@ -1606,8 +1617,13 @@ unsigned Core::rsAlloc(RsCls c, unsigned slot, unsigned rob, bool copy) {
   // TI-19 leaves alone. Only rename's go counts this cycle's late frees as
   // held, and it has already checked there is room without them.
   for (unsigned e = lo; e != hi; ++e)
-    if (!rs_[e].valid && (cfg_.rs_same_edge || !wlog_.rfree[e]) && !(cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) &&
+    if ((!rs_[e].valid || (cfg_.inject_lra_rs_take && rs_[e].lra)) && (cfg_.rs_same_edge || !wlog_.rfree[e]) && !(cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) &&
         !((cfg_.cmpl_split & 8) && e < rs_prev_hfree_.size() && rs_prev_hfree_[e])) {
+      // OA 613: a load retired at acceptance keeps its RS entry (and its rob
+      // tag there) until its data lands; no allocation may take it.
+      if (rs_[e].lra || lra_rob_[e].valid)
+        err("OA 613: RS entry %u allocated while it holds a load retired at acceptance (tag %u)", e, lra_rob_[e].lra_tag);
+      if (rs_[e].valid) --slot_[rs_[e].slot].rs_held;   // only under the control
       rs_[e] = RsEntry();
       rs_[e].valid = true;
       rs_[e].cls = c;
@@ -2397,8 +2413,12 @@ void Core::takeCompletions() {
         err("V-43: a second completion for rob tag %u", c.rob_tag);
         return;
       }
-      // OA 533 (MA rev 266): a load sent safe completes only ok.
-      if (r->safe && c.status != kCmplOk)
+      // OA 610: a load retired at acceptance is never orphaned; its data lands.
+      if (lra && c.status == kCmplReplay)
+        err("OA 610: rob tag %u, retired at acceptance, orphaned by a discard (replay)", c.rob_tag);
+      // OA 533 (MA rev 266): a load sent safe completes only ok. OA 610: one
+      // still in the ROB that a demotion squashed replays like any other.
+      if (r->safe && c.status != kCmplOk && !(r->squashed && c.status == kCmplReplay))
         err("OA 533: rob tag %u, sent safe, completed with status %u", c.rob_tag, c.status);
       r->miu_done = true;
       if (r->optb_park) {   // OA 535 B: the fill; its waiters re-insert
@@ -2883,6 +2903,16 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
                                           : unsigned(keep_idx);
     d.rob_tag = tagOf(slot, branch);
     d.disp = (s.head + s.count - 1) % cfg_.rob_depth;   // youngest allocated
+    // OA 610: MIU spares a load at a bulk discard only when OOE asks: while
+    // the slot has loads retired at acceptance whose data is not in
+    // (lra_out, which already holds drained), on a demotion's or a
+    // mispredict's (OA 612: a retired load's tag can be reused while its
+    // data is out, so (branch, tail] can cover it). A kill spares nothing
+    // (OA 596). An in-ROB load is squashed and replays.
+    const bool may_spare = (demote_squash_ || branch_squash_ || !to_retirement) && s.lra_out;
+    d.spare = may_spare && !cfg_.inject_discard_spare_off;
+    if (d.spare) count(demote_squash_ ? "discard.spare" : "discard.spare_branch");
+    else if (may_spare) count("discard.spare_withheld");
     discards_.push_back(d);
     roblog_.discard.push_back({slot, branch, d.disp});
     count("bulk_discard");
@@ -3241,7 +3271,9 @@ void Core::control() {
     // free resolved this cycle, which would land with it, is not sent
     // (ccv_ooe_fet_ckpt_free: freed exactly once; V-46).
     withdrawFree(((uint64_t(1) << cfg_.ckpts) - 1) << (unsigned(si) * cfg_.ckpts));
+    demote_squash_ = true;
     squashAfter(unsigned(si), -1, true, cfg_.replay_drain);
+    demote_squash_ = false;
     s.rat = s.crat;
     s.prat = s.cprat;
     rlog_.squash |= 1u << si;

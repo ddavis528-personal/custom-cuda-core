@@ -15,7 +15,7 @@ static constexpr uint32_t kSchemaVersion = 2;
 /// Semantic hash of the schema. Written into every trace header
 /// and checked on read, so a trace can never be silently
 /// interpreted against a schema it was not written under.
-static constexpr const char *kSchemaHash = "2e08856f4ac360b5";
+static constexpr const char *kSchemaHash = "651a7a6aaf90ce9e";
 
 enum class EventClass : uint16_t {
   kLoadBearing = 0,          ///< exact match required (§1)
@@ -126,7 +126,9 @@ enum EventId : uint16_t {
   EV_RCU_RESTORE_DONE = 46,
   /// RCU quiesces (its block gate may close) or turns busy again. RCU's events (RI-2 (d), RI's rev 4): RCU has no internal arbitration (its migration pairing takes the oldest entry, fixed by the RCU spec's Migration tab), so each event's cycle follows from its inputs and all are load_bearing, exact between the RCU model (sim/rcu/) and the RCU RTL.
   EV_RCU_IDLE = 47,
-  kEventIdCount = 48,
+  /// RAU admits a CTA: the cycle it takes a CTA slot, an SPM interval, a barrier run and its grid's next ctaid, before the CTA's ccv_rau_miu_cta and ccv_rau_syu_alloc leave (RAU spec, Admission). Arbitration-sensitive: which CTA admits when is RAU's search over its free resources and its grids. The only RAU event for M0 (WA rev 62 re TI-698, N2). a: the grid's host tag; b: the CTA's ctaid; c: its CTA slot.
+  EV_RAU_ADMIT = 48,
+  kEventIdCount = 49,
 };
 
 /// Class of each event id, for the §5 correlation split.
@@ -174,6 +176,7 @@ inline EventClass eventClass(EventId id) {
   case EV_RCU_RESTORE_HOLD: return EventClass::kLoadBearing;
   case EV_RCU_RESTORE_DONE: return EventClass::kLoadBearing;
   case EV_RCU_IDLE: return EventClass::kLoadBearing;
+  case EV_RAU_ADMIT: return EventClass::kArbitrationSensitive;
   default: return EventClass::kLoadBearing;
   }
 }
@@ -222,6 +225,7 @@ inline const char *eventName(EventId id) {
   case EV_RCU_RESTORE_HOLD: return "EV_RCU_RESTORE_HOLD";
   case EV_RCU_RESTORE_DONE: return "EV_RCU_RESTORE_DONE";
   case EV_RCU_IDLE: return "EV_RCU_IDLE";
+  case EV_RAU_ADMIT: return "EV_RAU_ADMIT";
   default: return "EV_UNKNOWN";
   }
 }
@@ -336,6 +340,8 @@ inline const char *fieldName(EventId id, unsigned slot) {
     return slot == 0 ? "warp_id" : slot == 1 ? "unused" : "unused";
   case EV_RCU_IDLE:
     return slot == 0 ? "idle" : slot == 1 ? "unused" : "unused";
+  case EV_RAU_ADMIT:
+    return slot == 0 ? "grid_tag" : slot == 1 ? "ctaid" : "cta_slot";
   default: return "unused";
   }
 }

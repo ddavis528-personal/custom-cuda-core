@@ -109,9 +109,10 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-53 | Rotating bank arbitration in the DCU | DCU | deferred (MA-24, 2026-11-19) |
 | PF-54 | Read-path depth for a full read at the DRAM latency | MIU, DCU, MLC, params | decided: B, 128 lines (DA, 2026-11-24) |
 | PF-55 | In-flight memops for a line-per-memop stream at the DRAM latency | MIU, params, RAU | decided (DA rev 139, superseding revs 137-138): the light point with ROB 36 (rob_tag 8 bits), RS_RCU 30, RS_MIU 32, PHYS 192, about +11-13k flops; occmo3 demotion (CCV_P_RAU_MO_THRESH 3, OA 582); 31 PCA places; about 4 B/cycle at 4 warps, 12-16 at large warp counts; open: ooe_rs NGD at 62 entries (OI). History: revs 137-138 had PHYS 255, 8-bit names, N-b off, about 7.7 B/cycle, about +257-279k flops with MA-53's split as flops (MA rev 312, AR 453); MI-89: no loss at the later free; OI-290 7.66-7.70, S1 unchanged; ooe_rs and free-list restructures with OA (AR 454); re-scope by warp count: under the spec's RAU the light point (ROB 36, RS_MIU 32, P192) gives 4.15 at 4 warps and 7.95 / 14.46 / 9.47 at w8 / w16 / w32, against P255's 10.25 / 13.51 / 11.91; occmo3 (occupancy or 3 memops outstanding): S1 -0.38%, 4-warp stream 4.09, w16 14.46, w32 14.51 at 31 PCA places; to Daniel with the light point in place of revs 137-138 (OI-302, AR 466) |
-| PF-56 | A free slot's next occupant: launch-first, restore-first or one age order | RAU, stub | open: WA-3 proposes age order (admission sequence, kept while parked); OI or RH to measure PF-55's four points and S1 under all three once the stub has the knob (WA-5 (b)); AR 468 |
+| PF-56 | A free slot's next occupant: launch-first, restore-first or one age order | RAU, stub | measured (OI-309, release 44b3e3bb): S1 0.00% under all three; stream and w8 unchanged; w16/w32 -2.9% to +2.0%; restore and age identical in the one-warp-a-CTA stub, so WA-3's age order is untested until WA-5 (c) admits real CTAs; open on that; AR 468 |
 | PF-57 | Launch latency: beat 0 to the first fet_launch | RAU, CRU, FET | open: at most 40 cycles (WA estimates 30); WA-20 (14), AR 479 |
 | PF-58 | Retire to the next admission, zeroing excluded | RAU, SPM | open: at most 64 cycles; back-to-back 128 KB CTAs logged here (WA-21 (12)); WA-20 (14), AR 479 |
+| PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (MI-118's OOE cancel is fixed; MI-120 and MA rev 387 put the whole cost on OA 528's sparing of safe loads through a demotion's discard, each holding RAU's spill one DRAM latency; AR 495 endorses MA's (P), sparing only loads OOE retired, for OA to design and price); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
 
 ## Entries
 
@@ -2267,3 +2268,49 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   zero.
 - **Logged here:** back-to-back 128 KB CTAs (WA-21 (12)), where the zero
   is the whole turnover; the figure is recorded, not held to the bar.
+
+### PF-59 w8 to w32 stream bandwidth since k4
+
+- **Raised by OI-309 (B).** On release 44b3e3bb, with no patches,
+  CONCURRENT=1, the model MIU and P192, the w8, w16 and w32 streams run at
+  5.5 to 6.2 B/cycle. At k4 they ran 7.13, 12.13 and 3.61 built (ROB 32,
+  RS 30/15) and 7.95, 14.46 and 9.47 light (ROB 36, RS 30/32). w16's peak
+  lines fell from 128 to 76. S1 is unchanged (51873 built, 51850 light).
+- **Not the cause:** option B (w16 built runs 4.62 without it), and the
+  slot order (PF-56).
+- **Suspects:** code since 9e1e6d7e, or the compiler pin a293afe7 to
+  6536de5f. RH is bisecting.
+- **Cause (OI-310, RH's bisect):** MIU's safe beat (a cmpl_hint with safe
+  set, yielding its slot's cycle to a refill hint or no_hit), on by default
+  since MI's 95bba6209 once TI-safe (8edbc9a3) put the provisional field in
+  the schema. Release at w16 / w32, B/cycle, peak lines in flight:
+
+  | | built off | built on | light off | light on |
+  |---|---|---|---|---|
+  | w16 | 12.18, 124 | 5.59, 76 | 14.49, 128 | 6.05, 77 |
+  | w32 | 12.29, 128 | 5.55, 77 | 14.93, 128 | 6.23, 83 |
+
+  The beat belongs to load_retire_at_accept (early retirement, OA 527, AR
+  440), which DA 139 did not adopt. On release, OOE does not retire on
+  safe, so the beat only costs. AR 491 asks MA and MI to make it opt-in.
+  DA 139's inputs ran with it off, so OI-309's caution is withdrawn and
+  PF-55's figures stand. Until the default flips, release stream figures
+  name CCV_MIU_SAFE.
+- **Root cause and outcome (MA rev 384, MI-118, OA 606):** OOE cancels on
+  any no_hit without reading safe. MA and OA agree that the beat stays
+  opt-in until Daniel decides on early retirement. The encoding stays (MA
+  rev 383), and OI's fix and TI's doc sentence go in, so an opted-in run is
+  correct. The beat-on and beat-off figures go to Daniel with that decision.
+  PF-59 closes once MI's default flips.
+- **Where the cost sits (OI-313, MI-120, MA revs 386-387, AR 495):** the
+  whole cost is OA 528's sparing of safe loads through a demotion's
+  discard, not MI-118's cancel or the slot yield. Each spared load holds
+  RAU's spill for one DRAM latency: 54-55% built and 58% light on
+  streamw16/w32, for nothing while OOE never retires at accept. MA's (P)
+  spares only the loads OOE actually retired, and OOE names them; AR 495
+  endorses it for OA to design. Early retirement goes to Daniel as one
+  package once OA prices its benefit under (P) against DA 139's point.
+- **Related (OI-309 (A)):** occmo3's memop term is dead on release, since
+  nothing at OOE drives memops_out yet, so occmo3 runs as plain occupancy
+  (stream 1.81 built, 3.64 light, against k4's 3.59 and 4.09). OI lands the
+  producer. That explains the 4-warp stream, not w8 to w32.

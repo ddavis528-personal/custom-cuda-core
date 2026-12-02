@@ -2992,7 +2992,12 @@ def arrival(module, port, arrivals=None):
         ports = {}
         for f in glob.glob(os.path.join(ROOT, "rtl", "**", module + ".ngd.json"), recursive=True):
             ports.update(json.load(open(f)).get("ports", {}))
-        _ARRIVALS[module] = {n: float(v["arrival"]) for n, v in ports.items() if "arrival" in v}
+        # A parameter-keyed budget (a list; RI-86, TI-702) at its latest
+        # arrival: a waiver here is the module's, not one instance's.
+        _ARRIVALS[module] = {n: max(float(x["arrival"]) for x in vs if "arrival" in x)
+                             for n, v in ports.items()
+                             for vs in [v if isinstance(v, list) else [v]]
+                             if any("arrival" in x for x in vs)}
     return _ARRIVALS[module].get(port, NGD_DEFAULT_ARRIVAL)
 
 
