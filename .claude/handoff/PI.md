@@ -103,12 +103,27 @@ were not read row by row at start (revs only).
    tab rev 2, notice delivered. Toolchain in; first gated push 06f2afa9
    (SCOPED PASS 4/28). Ask OA to add PI (minute 55) to the
    register skill's sweep series (rau-impl.md section 8) if WI has not.
-2. Phase 1 (M0): sim/pca/ in the RCU pattern: pca_core.{h,cpp}
-   (skeleton-free), pca_block.cpp (ports, makePcaModel), pca_test.cpp +
-   run-tests.sh with an exact PASS line. Unit-test banking, restore pipe and
-   skid, credit loop, demotion vs restore, kill/epoch/dead mask, SECDED/ue,
-   clock-gate idle, every refusal.
+2. Phase 1 (M0): sim/pca/ committed (pca_core.{h,cpp} skeleton-free,
+   pca_block.cpp = makePcaModel, pca_test.cpp + run-tests.sh, "pca-test: all
+   passed (27 tests)"). Not built by either host until TI lands task 118
+   (kernel.cpp case Blk::PCA on CCV_PCA_IMPL=model, blocks.list, gate-scope
+   map for sim/pca, check-pca-unit). Tell TI makePcaModel exists (PI-1).
+   Trial: throwaway worktree /home/user/pca-try (kernel.cpp + blocks.list +
+   build-skel.sh patched, never commit from it); build/try/sweep.sh (69
+   kernels stub vs model) and build/try/stress.sh (11 forced-migration runs).
+   Results: all clean (rc 0, 0 check_failures, 0 violations). Default
+   runs: only swap +0.31% (648->650, one migration) and provswap +0.05%.
+   Stress: t4_at760 +0.68% (4 restores, bank_stall 36, max_write_wait 6 =
+   D2 limit), v6_pl3_mlc +0.22%, v6_tb1000 12 saves/restores +0.11%.
+   Skeleton cmd->done 43, valid->credit 40 (REG_LATE 9, R idle, lone).
+   No kill reaches PCA in any kernel: kill bins by unit test only.
+   Still to do: pca-interleave control (per WA), RI's ue-exemption hook name.
 3. Report depths early to WA (Phase 2): 1,024-bit SECDED row path, row
    address place*16+place+row, divergence RF read onto ccv_pca_fet_mig.
-4. Measure the 3 x 2 restore table (first valid to last credit; command to
+4. Bench table (pca-test --table; median/worst over 3 restores, 2 back to
+   back): REG_LATE R idle 48/84 cmd->done, 45/45 valid->credit; REG_LATE
+   K=4 76/143, 73/80; COMB R idle 43/75, 40/40; COMB K=4 75/142, 72/80.
+   Kill ack worst: lone REG_LATE 10, COMB 9; behind live rows R idle 10/9,
+   K=4 14/14; bound 28. Report to WA in a PI row (A3, I4 swap/t4 findings).
+   Was: measure the 3 x 2 restore table (first valid to last credit; command to
    done; R idle and K = 4) for WA and TI-703's restore-done bound.
