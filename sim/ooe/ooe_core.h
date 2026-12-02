@@ -1150,7 +1150,7 @@ struct Memop {          ///< ccv_ooe_miu_memop
   uint32_t issue_mask = 0;
   unsigned pdst = 0, ppred = 0;
   uint32_t disp = 0;             ///< the uop's imm; the discard tail on 0xF
-  bool spare = false;            ///< OA 610: on 0xF, a demotion's with loads retired at acceptance still out
+  bool spare = false;            ///< OA 610/612: on 0xF (not a kill's), loads retired at acceptance still out
   bool scale_en = false;
   unsigned space = 0, ordering = 0, chwidth = 0;
   unsigned data_pos = 0;   ///< the data register's position (its pipes start there; AR-24 (d))

@@ -2897,14 +2897,16 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
                                           : unsigned(keep_idx);
     d.rob_tag = tagOf(slot, branch);
     d.disp = (s.head + s.count - 1) % cfg_.rob_depth;   // youngest allocated
-    // OA 610: MIU spares a load at a bulk discard only when OOE asks: a
-    // demotion's, while the slot has loads retired at acceptance whose
-    // data is not in (lra_out, which already holds drained). They have
-    // left the ROB, so a mispredict's range never covers them, and a kill
-    // spares nothing (OA 596). An in-ROB load is squashed and replays.
-    d.spare = demote_squash_ && s.lra_out && !cfg_.inject_discard_spare_off;
-    if (d.spare) count("discard.spare");
-    else if (demote_squash_ && s.lra_out) count("discard.spare_withheld");
+    // OA 610: MIU spares a load at a bulk discard only when OOE asks: while
+    // the slot has loads retired at acceptance whose data is not in
+    // (lra_out, which already holds drained), on a demotion's or a
+    // mispredict's (OA 612: a retired load's tag can be reused while its
+    // data is out, so (branch, tail] can cover it). A kill spares nothing
+    // (OA 596). An in-ROB load is squashed and replays.
+    const bool may_spare = (demote_squash_ || branch_squash_ || !to_retirement) && s.lra_out;
+    d.spare = may_spare && !cfg_.inject_discard_spare_off;
+    if (d.spare) count(demote_squash_ ? "discard.spare" : "discard.spare_branch");
+    else if (may_spare) count("discard.spare_withheld");
     discards_.push_back(d);
     roblog_.discard.push_back({slot, branch, d.disp});
     count("bulk_discard");

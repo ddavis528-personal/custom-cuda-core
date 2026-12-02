@@ -1172,9 +1172,7 @@ struct Env {
     // (a demotion's, full or empty).
     const unsigned D = cfg.rob_depth, mask = (1u << ccv::prov::kWRobIdx) - 1;
     const unsigned branch = d.rob_tag & mask, tail = d.disp & mask;
-    // OA 610: spare only on a demotion's discard (the whole ROB).
-    if (d.spare && branch != tail) errors.push_back("OA 610: spare on a discard that is not a demotion's");
-    if (d.spare) ++spare_discards;
+    if (d.spare && branch == tail) ++spare_discards;   // OA 610: a demotion's
     auto covered = [&](unsigned tag) {
       const unsigned i = tag & mask;
       return branch == tail || (i + D - branch - 1) % D < (tail + D - branch) % D;
