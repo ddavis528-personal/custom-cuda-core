@@ -64,7 +64,7 @@ public:
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
-                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak",
+                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
                           "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid",
                           "orphan_kill", "spm_empty", "discard_addr_pending",
@@ -1662,15 +1662,22 @@ private:
   // fixed_latency, A-47), a data message already started first, and the
   // valid's lead (lead_fault), and a memop whose address is on its way at
   // the discard, ended when it lands (MIU's own pair lag; MA rev 336):
-  // 2 + CCV_MEMOP_CREDITS + 1 + 1 + CCV_LAT_MIU_PAIR_LAG.
-  static constexpr unsigned kDiscardBound = 4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag;
-  static_assert(kDiscardBound == 17, "MI's figure today (MA rev 336)");
+  // 2 + CCV_MEMOP_CREDITS + 1 + 1 + CCV_LAT_MIU_PAIR_LAG: TI's
+  // CCV_MIU_DISCARD_BOUND. MA-64 (re:MI-125): under CCV_MIU_CREDIT_AT_RECORD
+  // a slot also holds memops whose credits went home at their record, so
+  // the bound adds the in-flight records, 4 + CCV_MEMOP_CREDITS +
+  // CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG (25 at 8 records, 97 at
+  // 80); the records are the run's, narrowed by the environment. Here until
+  // TI derives it (MI-127). Replay order is unchanged.
+  static_assert(ccv::prov::kMiuDiscardBound == 4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag,
+                "CCV_MIU_DISCARD_BOUND's derivation (MA rev 336)");
+  unsigned discardBound() const { return ccv::prov::kMiuDiscardBound + (credit_at_rec_ ? recs_ : 0u); }
   // replay-late: holds the first discard's replay one cycle past the bound.
   bool replayLate(uint64_t tid) {
     if (replay_late_done_ || !ctl("replay-late")) return false;
     const auto da = disc_at_.find(tid);
     if (da == disc_at_.end()) return false;
-    if (now_ - da->second <= kDiscardBound) return true;
+    if (now_ - da->second <= discardBound()) return true;
     replay_late_done_ = true;
     return false;
   }
@@ -1715,11 +1722,12 @@ private:
       if (get(m, c.miu_ooe, "status") == kStatusReplay) {
         const uint64_t d = now_ - da->second;
         k_.peak("discard_replay_peak", d);
+        ppeak("replay_peak", d);
         disc_peak_ = std::max(disc_peak_, d);
-        if (d > kDiscardBound)
+        if (d > discardBound())
           k_.fail("miu: rob tag %u's replay completes %llu cycles after its discard, past "
-                  "CCV_MIU_DISCARD_BOUND %u (MA rev 330 (a))",
-                  unsigned(get(m, c.miu_ooe, "rob_tag")), (unsigned long long)d, kDiscardBound);
+                  "the discard bound %u (CCV_MIU_DISCARD_BOUND, plus the records under credit-at-record; MA-64)",
+                  unsigned(get(m, c.miu_ooe, "rob_tag")), (unsigned long long)d, discardBound());
       }
       disc_at_.erase(da);
     }
