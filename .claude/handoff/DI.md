@@ -36,6 +36,11 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+0000000. TI-714 (DA decision): one sweep integrator, SW. From SW's first
+   SWEEP-n row: DI runs no repo sweep of its own (disable the daily sweep
+   task trig_012HeCB5PRdC5uQzvjzTtU7g then, keep the register read), merges
+   the source the SWEEP-n names, and gate-push refuses a push lacking one of
+   the last 2 release sources. Nothing changes until SWEEP-1.
 00000. PUSHED 7f5083dd5 (SCOPED PASS 11/29; park model N=1 era), before that ce4cc0b03: di-evr (DI-106 EvictR held,
    DI-108 model side, DI-37 CHECK corrected to 16 per MA rev 403-404,
    CCV_DCU_STATS bins/peaks). Open:
