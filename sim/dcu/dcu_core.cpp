@@ -312,13 +312,21 @@ bool Core::parkReread(unsigned b) {
   const uint64_t at = now_ + launchOff();
   int s = -1;
   for (unsigned k = 0; k != kSlots && s < 0; ++k) {
-    if (promise_at_.count({at, k}) || p.rsp_credits[k] <= resv_[k] + 1) continue;
-    bool taken = false;
-    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at && !taken; ++r)
-      taken |= r->second.bank < 0 && r->second.fid < 0 && r->second.slot == k && r->first == at;
-    for (const Rsp &x : late_) taken |= x.bank < 0 && x.fid < 0 && x.slot == k;
-    for (const Req &x : due_now_) taken |= x.slot == k;   // lookups due now answer at `at` on their slot
-    if (!taken) s = int(k);
+    // Why each slot is not free (dcu_park_noslot_*), the first reason found.
+    const char *why = nullptr;
+    if (promise_at_.count({at, k})) why = "dcu_park_noslot_promise";
+    else if (p.rsp_credits[k] <= resv_[k]) why = "dcu_park_noslot_credit";
+    if (!why)
+      for (auto r = timed_.lower_bound(at); r != timed_.end() && r->first == at && !why; ++r)
+        if (r->second.bank < 0 && r->second.fid < 0 && r->second.slot == k) why = "dcu_park_noslot_timed";
+    if (!why)
+      for (const Rsp &x : late_)
+        if (x.bank < 0 && x.fid < 0 && x.slot == k) why = "dcu_park_noslot_late";
+    if (!why)
+      for (const Req &x : due_now_)   // lookups due now answer at `at` on their slot
+        if (x.slot == k) why = "dcu_park_noslot_due";
+    if (why) h_.hit(why);
+    else s = int(k);
   }
   if (s < 0) {
     h_.hit("dcu_park_reread_noslot");
