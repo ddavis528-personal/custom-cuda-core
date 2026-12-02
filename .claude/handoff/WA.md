@@ -61,16 +61,17 @@ this is only what is live.
 - PCA open item 3 (a parked-bit ECC inject, like CCV_DCU_ECC_INJECT): WA
   raises it to TI when PI starts.
 
-## Bookmarks (tab revs read, 2026-12-02)
-DA 141, AR 485, OA 604, IS 209, TI 693, OI 505, CP 164, RA 187, RI 115,
-MI 123, DI 131, Conventions 23, WA 84, WI 29, PI 12, TI 699, AR 487, MA 378.
+## Bookmarks (tab revs read, sweep of 2026-12-02)
+DA 141, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167, RA 202, RI 119, MA 397, MI 156,
+DI 143, Conventions 23, WA 87, WI 34, PI 12.
 Sweep 12-01: TI-688 pin 6536de5 and TI-689 (MA-58/AR-478 doc, SPM stub RMW
 a cycle later) on gate-scratch/TI-pf55, in the DA rev 139 gate, not on
 main. OA 588: a demotion's rob_tag = the youngest entry (branch == tail).
 MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
 
 ## Open work, most urgent first
-0. 12-02, all folded. TI-712 confirmed (WA rev 85; kill limit 8,250, quiesce 4,121); grid_cause 2 for every mc kill (WA rev 86, TI asked). RAU tab rev 156. PI-2, PI-6, PI-7 (3), PI-9, OI-309/310, WI-26..28, RA 196-200,
+00a. Sweep 12-02: merged 14 branches (roster conflict settled as ours+WI/PI, helper scratchpad/roster-merge.sh), gate-push running. Nothing asked of WA. Watch: DI-102 puts DCU's ack-to-ue at 143 (ST_WAIT_MAX 146) unless MA tightens the bank order; CCV_CRU_DONE_HOLD is MA's (MA-60), RAU waits on nothing new. OA 614/MA-64: DISCARD_BOUND 25. AR 496: PCA's rcu_pca_mig credit leaves a flop; logic after it comes back to WA. RI-88/89: restore row credit bound L = 6 + 3 x (CREDIT_DEPTH - 1), PCA formal may assume. WI: 64/69 clean under the model. RAU tab Kill line: grid_cause stub/schema landed at 256c1e16 (TI-713), say so at next fold.
+0. 12-02, all folded. TI-712 confirmed (WA rev 85; kill limit 8,250, quiesce 4,121); grid_cause 2 for every mc kill (WA rev 86, TI asked). RAU tab rev 157, PCA tab rev 90 (RA 202 K form; WA rev 87). Sweep 12-02 pushed be9826a4. PI-2, PI-6, PI-7 (3), PI-9, OI-309/310, WI-26..28, RA 196-200,
    AR 492-494 and OA 605-609 answered (WA tab revs 72-83), and PI-11 at rev 84 (read-ahead 2,
    skid 2 confirmed). The dead-warp direction-1 rule is closed in every block. RAU tab rev 149
    (WI round 2, first_ctaid, WI-27/28, TI-700 layers, AR 488/MA-63 provisional restore,
