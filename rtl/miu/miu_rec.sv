@@ -255,10 +255,14 @@ module miu_rec #(
   // target a cycle after its free at the soonest, and rge holds the spends
   // to the preselections (above). The depth is a find-first over NR/NS, not
   // a rank over NR (MI-99: the rank was 64 NGD at 80 records).
+  // A preselection is held by its index in its quarter (QI bits); the
+  // quarter supplies the rest, so the record is a constant plus it.
   localparam int QN = NR / NS;
-  logic [NS*RW-1:0] ps_q_cm00h;        // quarter q's preselected record
+  localparam int QI = QN > 1 ? $clog2(QN) : 1;
+  logic [NS*QI-1:0] ps_q_cm00h;        // quarter q's preselected record, in q
   logic [NS-1:0]    pv_q_cm00h;        //   valid
-  logic [NS*RW-1:0] ps_d_cm00h;
+  logic [NS*QI-1:0] ps_d_cm00h;
+  logic [NS*RW-1:0] psr_cm00h;         // the preselections as records
   logic [NS*RW-1:0] tgb_d_cm00h;
   logic [NS-1:0]    tg_none_cm00h;
   always_comb begin
@@ -267,6 +271,8 @@ module miu_rec #(
     logic [NS*NS-1:0] qk;              // quarter q is the j-th valid preselection
     logic [NS*NS-1:0] dq;              // slot k takes quarter q
     logic [NS-1:0] tk;                 // quarter q's preselection is taken
+    for (int q = 0; q < NS; q++)
+      psr_cm00h[q*RW +: RW] = RW'(q*QN) + RW'(ps_q_cm00h[q*QI +: QI]);
     t = '0;
     for (int k = 0; k < NS; k++) t |= tg_cm01h[k*NR +: NR];
     fz = ~(al_q_cm02h & ~fr_q_cm02h) & ~t;
@@ -287,7 +293,7 @@ module miu_rec #(
       tgb_d_cm00h[k*RW +: RW] = '0;
       for (int q = 0; q < NS; q++) begin
         dq[k*NS + q] = |(sk[k*NS +: NS] & qk[q*NS +: NS]);
-        tgb_d_cm00h[k*RW +: RW] |= {RW{dq[k*NS + q]}} & ps_q_cm00h[q*RW +: RW];
+        tgb_d_cm00h[k*RW +: RW] |= {RW{dq[k*NS + q]}} & psr_cm00h[q*RW +: RW];
         tk[q] |= dq[k*NS + q];
       end
       tg_none_cm00h[k] = rq_cm00h[k] && dq[k*NS +: NS] == '0;
@@ -295,24 +301,24 @@ module miu_rec #(
     // Each quarter's refill: its lowest record in fz but its preselection.
     for (int q = 0; q < NS; q++) begin
       logic [QN-1:0] fq, lo;
-      logic [RW-1:0] fb;
+      logic [QI-1:0] fb;
       logic sn;
       for (int i = 0; i < QN; i++)
-        fq[i] = fz[q*QN + i] && !(pv_q_cm00h[q] && ps_q_cm00h[q*RW +: RW] == RW'(q*QN + i));
+        fq[i] = fz[q*QN + i] && !(pv_q_cm00h[q] && ps_q_cm00h[q*QI +: QI] == QI'(i));
       sn = 1'b0;
       for (int i = 0; i < QN; i++) begin lo[i] = fq[i] && !sn; sn = sn || fq[i]; end
       fb = '0;
-      for (int i = 0; i < QN; i++) fb |= {RW{lo[i]}} & RW'(q*QN + i);
+      for (int i = 0; i < QN; i++) fb |= {QI{lo[i]}} & QI'(i);
       if (pv_q_cm00h[q] && !tk[q]) begin
-        ps_d_cm00h[q*RW +: RW] = ps_q_cm00h[q*RW +: RW];
+        ps_d_cm00h[q*QI +: QI] = ps_q_cm00h[q*QI +: QI];
         pv_d_cm00h[q] = 1'b1;
       end else begin
-        ps_d_cm00h[q*RW +: RW] = fb;
+        ps_d_cm00h[q*QI +: QI] = fb;
         pv_d_cm00h[q] = |fq;
       end
     end
   end
-  // Written every cycle (4 x RW + 4 flops, within the 2%).
+  // Written every cycle (4 x QI + 4 flops, within the 2%).
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       ps_q_cm00h <= '0;
