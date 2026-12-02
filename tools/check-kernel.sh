@@ -126,6 +126,12 @@
 #   a fatal fault kills the context: every   no-kill, withheld-ack, stale-ack
 #     owner drops the warps and acks at the      (rokill): never killed, or the
 #     kill's epoch (V-24)                        kill never completes
+#   RAU takes CRU's grid beats the cycle     rau-hold-grid (vadd): a beat
+#     they land, zeroes SPM at reset and at      taken late counts cor_late;
+#     each CTA's free, and dones come in         spm-zero-order (vadd4): RAU
+#     send order (task 118, WA-27)               refuses an overtaking done
+#   the kill's watchdog at kill_limit        withheld-ack (rokill), limit 300
+#     (AR 469 (18))                              and the param: it fires
 #   OOE ends a warp at the exit FET marks     early-mark (div): the warp ends
 #     final (TI-27)                              with lanes live, and the rest
 #                                                of its uops find no slot
@@ -939,7 +945,7 @@ hit    l1_hit=4 l1_late=0 l1_inelig=0
 waypred l1_hit=4 l1_late=0 dcu_wp_wrong=0
 pgcross l1_inelig=1
 hit@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=4 l1_hit=0
-transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=60 l1_hit=0
+transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=63 l1_hit=0
 spinwait@CCV_DCU_ECC_INJECT=1 l1_ecc_fix>0 l1_hit=0
 vadd@CCV_DCU_UE_INJECT=1 ue_recover=0 ue_fatal=0 machine_check=0 kill=0
 ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=0 machine_check=0
@@ -986,7 +992,7 @@ predmerge pred_xfer=3 pred_merge=2 pred_copy=1
 predlane pred_xfer=2 pred_merge=2 pred_copy=0
 predswap pred_xfer=32 pred_merge=16 crack_split=0 store_hit=15
 localsp local_form=12 window_fill=0 pred_xfer=4 frame_lookups=0
-privwin priv_form=16 priv_fault=0
+privwin priv_form=17 priv_fault=0
 rope local_form=44 frame_lookups=0
 fence fence=1 fence_wait>0
 addrhigh addr_fault=1 fault=1 kill=1
@@ -1385,7 +1391,10 @@ cbl=$B/kernel_cm128-bounded.log
 if ! CCV_ORACLE_DIR="$cb/o" tools/gen-oracle.sh "$cb/coremark128" >"$cb/oracle.log" 2>&1; then
   bad "coremark128, 45000 cycles: memop watchdog" "no partial oracle: $(grep -m1 FAIL "$cb/oracle.log")"
 else
-  CCV_TB_LATENCY=1000 "$SKEL" --kernel "$cb/o/coremark128/oracle.jsonl" --cycles 45000 >"$cbl" 2>&1
+  # Its stderr apart: the cap's note, unbuffered, can land inside a buffered
+  # %Error line and hide its quiesced_at_end (task 118's longer COVER line
+  # moved the buffer's edge there). The checks below read stdout's lines.
+  CCV_TB_LATENCY=1000 "$SKEL" --kernel "$cb/o/coremark128/oracle.jsonl" --cycles 45000 >"$cbl" 2>"$cbl.stderr"
   rwn=$(grep -c 'response_within_n' "$cbl")
   other=$(grep '^CHECK' "$cbl" | grep -vc '^CHECK lane [0-9]*: seq [0-9]* operand ')
   asrt=$(grep '%Error' "$cbl" | grep -vc 'quiesced_at_end')
@@ -1755,6 +1764,81 @@ for b in no-kill withheld-ack stale-ack; do
     bad "--break $b" "the kill's failure went unnoticed: $(grep '^KERNEL' "$B/kernel_$b.log")"
   fi
 done
+# The host launch path (Q-50; WA-27, AR 479; task 118): CRU's full cfg after
+# reset, then the kernel's grid as nine beats; RAU stages it, accepts it,
+# zeroes the whole SPM before its first admission and each CTA's region at
+# its free, after the drain wait, and sends done once nothing of the grid is
+# left. vadd4's four CTAs free together, so SPM holds two zeros at once.
+# Controls: RAU takes a grid beat a cycle after it lands (rau-hold-grid; its
+# end promises credit on receipt, held at landing), and SPM answers the
+# newest zero first (spm-zero-order), which RAU refuses (WA-27 (7)).
+L="$B/kernel_vadd4.log"
+"$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$L" 2>&1
+unused=$(grep '^UNUSED' "$L")
+miss=""
+for ch in ccv_cru_rau_cfg ccv_cru_rau_grid ccv_rau_cru_grid_evt ccv_rau_spm_zero ccv_spm_rau_zero_done ccv_miu_rau_drain; do
+  grep -qw "$ch" <<<"$unused" && miss="$miss $ch"
+done
+if [ -z "$miss" ] && [ "$(cover "$L" grid_done)" = 1 ] && [ "$(cover "$L" zero_queued_2)" -gt 0 ] &&
+   grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 .*cor_late=0" "$L"; then
+  say "vadd4: grid launched, zeroed and done" "PASS (grid_done=1, zero_queued_2=$(cover "$L" zero_queued_2), $(cycles "$L"))"
+else
+  bad "vadd4: grid launched, zeroed and done" "unused:${miss:- none}; grid_done=$(cover "$L" grid_done) zero_queued_2=$(cover "$L" zero_queued_2); $(grep '^KERNEL' "$L")"
+fi
+"$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break rau-hold-grid >"$B/kernel_rau-hold-grid.log" 2>&1
+n=$(field "$B/kernel_rau-hold-grid.log" cor_late)
+if grep -q "^CHECK ccv_cru_rau_grid: credit on receipt, slot 0" "$B/kernel_rau-hold-grid.log" && [ "${n:-0}" -gt 0 ]; then
+  say "--break rau-hold-grid: a beat taken late" "PASS (vadd, cor_late=$n)"
+else
+  bad "--break rau-hold-grid" "a grid beat taken a cycle after it landed went unnoticed (cor_late=${n:-none})"
+fi
+"$SKEL" --kernel build/oracle/vadd4/oracle.jsonl --break spm-zero-order >"$B/kernel_spm-zero-order.log" 2>&1
+n=$(grep -c "^CHECK rau: zero_done for SPM byte [0-9a-f]*, but the zero FIFO's head is byte" "$B/kernel_spm-zero-order.log")
+if [ "$n" -gt 0 ]; then
+  say "--break spm-zero-order: dones out of order" "PASS (vadd4, $n refused)"
+else
+  bad "--break spm-zero-order" "SPM's zero dones out of send order went unrefused: $(grep '^KERNEL' "$B/kernel_spm-zero-order.log")"
+fi
+# The RAU hook (makeRau; task 118, WA-26 (3)): CCV_RAU_IMPL=stub is the
+# default's stub, and =model, with no sim/rau/ file in blocks.list yet,
+# stops the run with its reason instead of running the stub in its place.
+CCV_RAU_IMPL=stub "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_rau-impl-stub.log" 2>&1
+CCV_RAU_IMPL=model "$SKEL" --kernel build/oracle/vadd4/oracle.jsonl >"$B/kernel_rau-impl-model.log" 2>&1
+st=$?
+if ! grep -q '^sim/rau/' sim/skel/blocks.list; then
+  if [ "$(grep '^KERNEL' "$B/kernel_rau-impl-stub.log")" = "$(grep '^KERNEL' "$B/kernel_vadd4.log")" ] && [ $st != 0 ] &&
+     grep -q "^CCV_RAU_IMPL=model: no RAU model is linked" "$B/kernel_rau-impl-model.log"; then
+    say "CCV_RAU_IMPL: stub the default, no model yet" "PASS (=model stops: no sim/rau/ in blocks.list)"
+  else
+    bad "CCV_RAU_IMPL" "=stub differs from the default, or =model ran without a model (exit $st)"
+  fi
+fi
+# cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
+# the fallback policy declines no demotion at the default P, and three at a
+# P no restored warp reaches, which only the cfg can have told RAU.
+L="$B/kernel_transp4_p.log"
+CCV_RAU_DEMOTE=fallback "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
+CCV_RAU_DEMOTE=fallback CCV_RAU_P=1000 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L.1000" 2>&1
+if [ "$(cover "$L" decline_P)" = 0 ] && [ "$(cover "$L.1000" decline_P)" -gt 0 ] &&
+   grep -q "finished=1 .*check_failures=0" "$L" && grep -q "finished=1 .*check_failures=0" "$L.1000"; then
+  say "CCV_RAU_P through cfg's progress_threshold" "PASS (transp4: decline_P 0 at P=8, $(cover "$L.1000" decline_P) at P=1000)"
+else
+  bad "CCV_RAU_P through cfg's progress_threshold" "decline_P $(cover "$L" decline_P) at P=8, $(cover "$L.1000" decline_P) at P=1000"
+fi
+# The kill's watchdog (AR 469 (18)): kill_limit, CCV_RAU_KILL_LIMIT or the
+# knob CCV_RAU_KILL_LIMIT_OVR. rokill's kill completes well within it (the
+# kernel above); with MIU's ack withheld and the limit at 300, it fires.
+"$SKEL" --kernel build/oracle/rokill/oracle.jsonl --break withheld-ack >"$B/kernel_kill-limit.log" 2>&1
+CCV_RAU_KILL_LIMIT_OVR=300 "$SKEL" --kernel build/oracle/rokill/oracle.jsonl --break withheld-ack \
+  >"$B/kernel_kill-limit-300.log" 2>&1
+if [ "$(cover "$B/kernel_kill-limit-300.log" kill_watchdog)" = 1 ] &&
+   grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, 300 cycles" "$B/kernel_kill-limit-300.log" &&
+   [ "$(cover "$B/kernel_kill-limit.log" kill_watchdog)" = 1 ] &&
+   grep -q "^CHECK rau: the kill's acks (missing [0-9a-f]*) not in within kill_limit, 8250 cycles" "$B/kernel_kill-limit.log"; then
+  say "kill watchdog at kill_limit (withheld-ack)" "PASS (rokill: fires at 300 under CCV_RAU_KILL_LIMIT_OVR, at 8250 without)"
+else
+  bad "kill watchdog at kill_limit" "kill_watchdog=$(cover "$B/kernel_kill-limit-300.log" kill_watchdog) at 300, $(cover "$B/kernel_kill-limit.log" kill_watchdog) at the param"
+fi
 # A demotion's live mask is FET's after the beats (AR's response TI-27 (b)):
 # stall's warp 0 has fetched its exit when it demotes, so without the beats'
 # lanes FET would park it with none live; held to the boundary's mask.
@@ -1956,7 +2040,7 @@ if [ "$(field "$l" check_failures)" = 0 ] && [ "$(cover "$l" ue_fatal)" = 1 ] &&
 else
   bad "a UE that finds DCU's track table full" "not core-fatal: $(grep '^KERNEL' "$l")"
 fi
-ue hit ue-no-track; ue predswap mce-ignore; ue predswap mce-no-record; ue predswap mce-no-kill; ue atom kill-drop-atomic; ue predswap ue-answer; ue predlane ue-answer-merge
+ue hit ue-no-track; ue predswap mce-ignore; ue predswap mce-no-record; ue predswap mce-no-kill; ue predswap mce-cause-0; ue atom kill-drop-atomic; ue predswap ue-answer; ue predlane ue-answer-merge
 # ue-dirty-recover at every second hit: its dirty line is predswap's only
 # UE there, recovered with its bytes lost, so no machine check hides it.
 CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break ue-dirty-recover >"$(uelog predswap ue-dirty-recover)" 2>&1
@@ -1971,12 +2055,13 @@ why=""
 grep -q '^CHECK cru: DCU raised a core-fatal UE on ccv_dcu_cru_err, and CRU never took' "$(uelog predswap mce-ignore)" || why="$why mce-ignore"
 grep -q '^CHECK cru: warp 0 ended in the machine check with no record (F-MACHINE)' "$(uelog predswap mce-no-record)" || why="$why mce-no-record"
 grep -q '^CHECK rau: warp 0 faulted and was never killed' "$(uelog predswap mce-no-kill)" || why="$why mce-no-kill"
+grep -q '^CHECK cru: grid [0-9]* killed with cause 0 after CRU.s machine check, not 2' "$(uelog predswap mce-cause-0)" || why="$why mce-cause-0"
 grep -q "^CHECK miu: rob tag [0-9]*'s atomic write has no read before it" "$(uelog atom kill-drop-atomic)" || why="$why kill-drop-atomic"
 grep -q '^CHECK fet: a free for tier-1 slot [0-9]* checkpoint [0-9]*, which is not live' "$(uelog "${frk%%:*}" fet-reset-on-kill)" || why="$why fet-reset-on-kill(${frk})"
 grep -q '^CHECK miu: DCU answered req_id [0-9]*, a read a core-fatal UE withheld' "$(uelog predswap ue-answer)" || why="$why ue-answer"
 grep -q '^CHECK miu: DCU answered req_id [0-9]*, a read a core-fatal UE withheld' "$(uelog predlane ue-answer-merge)" || why="$why ue-answer-merge"
 if [ -z "$why" ]; then
-  say "--break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic, ue-answer(-merge): the machine check" "PASS (9 controls caught)"
+  say "--break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic, ue-answer(-merge): the machine check" "PASS (10 controls caught)"
 else
   bad "machine-check controls" "not caught:$why"
 fi
@@ -2703,12 +2788,14 @@ mi7 "slotform, cold TLB: a load over two pages" "$log" tlb_two_page=2
 # fet-ignore-held resumes the warp past its wait, and its LD_SHARED reads
 # the other warps' stores before they are made (the cycle is per
 # implementation set, an IMPL_PINS row; the stubs' 881 became 868 with
-# MA-34's eight memops in flight: 867-869 and 885-887 catch it). The clean
+# MA-34's eight memops in flight: 867-869 and 885-887 catch it; 880 with
+# task 118's launch path ahead of the first launch, at:<cycle> counted from
+# it: 874-895 hold a warp, and catch it). The clean
 # line must show the held beat (rewind_held). At DA rev 139's sizes (ROB 36,
 # RS 62) the other warps' stores land before the skipped wait's load, so
 # ccv-sim's values no longer catch the control; checkParked does: a held
 # beat's lanes must resume at the wait its beat named.
-hw=$(impl_pins held-wait demote=868); hw=${hw#demote=}
+hw=$(impl_pins held-wait demote=880); hw=${hw#demote=}
 log="$B/kernel_transp4_held_wait.log"
 CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:$hw "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$log" 2>&1
 w=$(ok "$log")
