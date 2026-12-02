@@ -552,7 +552,7 @@ struct Bench {
     dut->cv_cr00h = 0;
     // RA 198: now and then, well after a kill's ack, RAU's forced restore
     // command for a warp the kill left in mig_kmask with nothing live.
-    if (!rst_now && !kpend && ccred && last_kill && t > last_kill + 40 && coin(0.02)) {
+    if (!rst_now && !kpend && cfg.pnew > 0 && ccred && last_kill && t > last_kill + 40 && coin(0.02)) {   // never while draining
       std::vector<unsigned> sw;
       for (unsigned w = 0; w < kNW; ++w)
         if (sticky[w] && !warp_live[w]) sw.push_back(w);
@@ -563,6 +563,8 @@ struct Bench {
         --ccred;
         ++cout;
         ++stale_d1;
+        if (t + 200 >= g_dbg0 && t <= g_dbg1)
+          std::fprintf(stderr, "%6llu stale dir-1 warp %d\n", (unsigned long long)t, spay);
         return;
       }
     }
