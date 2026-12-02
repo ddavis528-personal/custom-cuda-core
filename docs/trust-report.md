@@ -41,6 +41,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/miu/miu_rcap.sv` | — | `CCV_P_W_REQ_MIU_DCU` |
 | `rtl/miu/miu_rec.sv` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/miu/miu_rsp.sv` | `CCV_L_W_MEM_OP` | `CCV_MEMOP_CREDITS`, `CCV_P_W_CTA_SLOT`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
+| `rtl/miu/miu_snd.sv` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/miu/miu_tlb.sv` | — | `CCV_W_PA_FOLD` |
 | `rtl/ooe/ccv_ooe.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/ooe/ooe_mempl.sv` | `CCV_L_W_MEM_OP` | `CCV_P_W_CTA_SLOT`, `CCV_P_W_ROB_IDX`, `CCV_P_W_RS_IDX` |
@@ -117,6 +118,7 @@ so this is a build artifact rather than something to remember.
 | `test/miu/a2_tb.cpp` | — | — |
 | `test/miu/ids_tb.cpp` | — | — |
 | `test/miu/pass_tb.cpp` | — | — |
+| `test/miu/rec_top.sv` | — | `CCV_MEMOP_CREDITS` |
 | `test/miu/rsp_tb.cpp` | — | — |
 | `test/miu/tlb_tb.cpp` | — | — |
 | `test/neg/tb_credit_neg.sv` | — | `CCV_P_TIMEOUT_N` |
