@@ -310,6 +310,20 @@ bool Core::parkReread(unsigned b) {
     if (it->parked && unsigned(it->bank) == b && (best == late_.end() || it->born < best->born)) best = it;
   if (best == late_.end()) return false;
   const uint64_t at = now_ + launchOff();
+  // MA rev 421 (a): fill answers go ahead of the parked answers' re-reads,
+  // so a fill answer waits at most rsFillBound() (its fill buffer's credit,
+  // DI-123); no re-read while one waits or is owed by `at`.
+  // dcu-reread-before-fill, the control, keeps the old order.
+  if (c_.brk != "dcu-reread-before-fill") {
+    bool fill = false;
+    for (const Rsp &x : late_) fill |= x.fid >= 0 && !x.parked;
+    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at && !fill; ++r) fill |= r->second.fid >= 0;
+    if (fill) {
+      h_.hit("dcu_park_noslot_fill");
+      h_.hit("dcu_park_reread_noslot");
+      return false;
+    }
+  }
   int s = -1;
   for (unsigned k = 0; k != kSlots && s < 0; ++k) {
     // Why each slot is not free (dcu_park_noslot_*), the first reason found.
@@ -345,7 +359,7 @@ bool Core::parkReread(unsigned b) {
   r.slot = unsigned(s);
   h_.hit("dcu_park_reread");
   h_.peak("dcu_park_wait_max", at - x.born);
-  rsCheck(at - x.rd);
+  rsCheck(at - x.rd, false);
   if (at - x.born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
   promised_.emplace(at, r);
   promise_at_.insert({at, unsigned(s)});
@@ -353,7 +367,27 @@ bool Core::parkReread(unsigned b) {
   return true;
 }
 
-unsigned Core::rsBound() const { return c_.park_w + 3 + 8 + 1 + 2 * c_.park_bank; }
+/// The response stage's bounds (MA rev 416-422, AR 500-501), read (or
+/// launch-ready) to launch, term by term: the age the level rises at (W_f 4
+/// for a fill answer, W 8 for a parked or bank one) + lambda 3 (DCU flop,
+/// link, MIU flop) + L_c 8 (MIU's contract horizon, MI-135: hits it
+/// contracted before the level hold their slots that long) + 1 + the drain
+/// on the kSlots slots of the answers ranked ahead: a fill answer drains
+/// behind the other fill answers, ceil(CCV_CREDIT_DEPTH x
+/// CCV_DCU_FILL_MERGE_MAX / CCV_DCACHE_LOOKUPS) = ceil(16/4) = 4, so
+/// 4+3+8+1+4 = 20; a parked one behind those and the parked, ceil((16 +
+/// CCV_DCU_BANKS x (k + CCV_DCU_PARK_INFLIGHT)) / 4) = 12, so 8+3+8+1+12 =
+/// 32 (MA rev 423: the cap stops a bank's reads at k parked, and its i reads
+/// in flight may still park). A fill answer is
+/// launch-ready at most F + CCV_LAT_FILL_NOTICE - 1 + (CCV_DCU_FILL_MERGE_MAX
+/// + 1) = F + 8, so it launches by F + 28 against the 32-cycle credit check.
+static unsigned ceilDiv(unsigned a, unsigned b) { return (a + b - 1) / b; }
+unsigned Core::rsFillBound() const {
+  return c_.park_w_fill + 3 + 8 + 1 + ceilDiv(c_.fills * c_.merge, kSlots);
+}
+unsigned Core::rsBound() const {
+  return c_.park_w + 3 + 8 + 1 + ceilDiv(c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight), kSlots);
+}
 
 /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417; MA-60's form, the store-read bound
 /// plus the park's terms): BANK_AGE, then one access every other cycle for
@@ -363,20 +397,24 @@ unsigned Core::rsBound() const { return c_.park_w + 3 + 8 + 1 + 2 * c_.park_bank
 /// parked answer's re-read within the response stage's bound.
 unsigned Core::lqBound() const {
   if (c_.lq_bound) return c_.lq_bound;
-  return c_.age + 2 * (2 * (c_.qdepth - 1) + 2 + 1 + 2 * c_.ids + c_.park_bank) + (c_.park_bank ? rsBound() : 0);
+  return c_.age + 2 * (2 * (c_.qdepth - 1) + 2 + 1 + 2 * c_.ids + c_.park_bank + c_.park_inflight) + (c_.park_bank ? rsBound() : 0);
 }
 
-void Core::rsCheck(uint64_t age) {
-  h_.peak("dcu_rsp_stage_max", age);
-  if (c_.rs_check && age > rsBound())
-    h_.fail(fmt("dcu: a late answer spent %llu cycles from its read, past the response stage's bound %llu", age,
-                rsBound()));
+void Core::rsCheck(uint64_t age, bool fill) {
+  h_.peak(fill ? "dcu_rsp_stage_fill_max" : "dcu_rsp_stage_max", age);
+  const unsigned bound = fill ? rsFillBound() : rsBound();
+  if (c_.rs_check && age > bound)
+    h_.fail(fmt(fill ? "dcu: a fill answer waited %llu cycles from launch-ready, past its bound %llu"
+                     : "dcu: a late answer spent %llu cycles from its read, past the response stage's bound %llu",
+                age, bound));
 }
 
 bool Core::parkCapped(unsigned b) const {
   if (!c_.park_bank) return false;
   unsigned n = 0;
-  for (const Rsp &x : late_) n += x.parked && unsigned(x.bank) == b;
+  for (const Rsp &x : late_) n += (x.parked || c_.park_resv) && x.bank >= 0 && unsigned(x.bank) == b;
+  if (c_.park_resv)   // a read in flight may park: its entry is reserved at issue
+    for (const auto &x : timed_) n += x.second.bank >= 0 && unsigned(x.second.bank) == b && x.second.way >= 0;
   return n >= c_.park_bank;
 }
 
@@ -2202,7 +2240,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     }
     if (s >= 0) {
       if ((it->bank >= 0 || it->fid >= 0) && t - it->born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
-      if (it->bank >= 0 || it->fid >= 0) rsCheck(t - it->rd);
+      if (it->bank >= 0 || it->fid >= 0) rsCheck(t - it->rd, it->fid >= 0);
       it->slot = unsigned(s);
       o.rsps.push_back(*it);
       used[s] = true;
@@ -2253,12 +2291,18 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   // the read is its own term, which no slot yield drains); dcu-no-yield,
   // the control, never raises it.
   {
-    uint64_t oldest = 0;
+    uint64_t oldest = 0, oldest_fill = 0, oldest_other = 0;
     for (const Rsp &x : late_)
-      if (x.bank >= 0 || x.fid >= 0 || x.parked) oldest = std::max(oldest, t - x.rd);   // from the read (MA rev 416)
-    rsCheck(oldest);
-    o.slot_guarantee = oldest >= c_.park_w && c_.brk != "dcu-no-yield";
-    if (oldest >= c_.park_w) h_.hit("dcu_rsp_wait_ge_w");
+      if (x.bank >= 0 || x.fid >= 0 || x.parked) {
+        oldest = std::max(oldest, t - x.rd);   // from the read (MA rev 416); a fill answer's from launch-ready (rev 420)
+        (x.fid >= 0 ? oldest_fill : oldest_other) = std::max(x.fid >= 0 ? oldest_fill : oldest_other, t - x.rd);
+      }
+    rsCheck(oldest_fill, true);
+    rsCheck(oldest_other, false);
+    // A fill answer raises the level at W_f, a parked or bank one at W.
+    const bool lvl = oldest_fill >= c_.park_w_fill || oldest_other >= c_.park_w;
+    o.slot_guarantee = lvl && c_.brk != "dcu-no-yield";
+    if (lvl) h_.hit("dcu_rsp_wait_ge_w");
     if (o.slot_guarantee) h_.hit("dcu_slot_guarantee");
   }
   // A late answer's held entry credit goes back at its launch (MA rev 411 (a)).

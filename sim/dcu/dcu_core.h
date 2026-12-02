@@ -145,12 +145,12 @@ struct Config {
   unsigned victim_at = 1;
   unsigned lat_notice = ccv::prov::kLatFillNotice;   ///< CCV_LAT_FILL_NOTICE
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
-  unsigned park = 16;            ///< descriptor park entries (MA-66, MA rev 408: 16, never full), shared; 0: none (a late answer holds its bank)
+  unsigned park = 32;            ///< descriptor park entries (MA-66; MA rev 423: banks x (k + i) = 32, never full), shared; 0: none (a late answer holds its bank)
+  unsigned park_inflight = 2;    ///< CCV_DCU_PARK_INFLIGHT, i: a bank's reads in flight that may park past its cap, ceil((D+3) / read interval) (MA rev 423)
   unsigned park_bank = 2;        ///< MA rev 413: a bank issues no read while this many of its answers are parked (MA rev 417: 2; 0: no cap)
-  /// The response stage's bound (MA rev 416-417), a late answer's read to its
-  /// launch: W + lambda 3 (DCU flop, link, MIU flop) + L_c 8 (MIU's contract
-  /// horizon, MI-135) + 1 + 2 x park_bank = 24. Its CHECK holds only where MIU
-  /// yields to the level (DI-113): rs_check, off until that channel lands.
+  /// The response stage's bounds (rsBound() 28, rsFillBound() 20; MA rev 421-422, AR 501).
+  /// Their CHECKs hold only where MIU yields to the level (DI-113): rs_check,
+  /// off until that channel lands.
   bool rs_check = false;
   /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417), a lookup's or store read's D to
   /// its bank read; 0: derived (lqBound()).
@@ -158,6 +158,8 @@ struct Config {
   bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = 8;           ///< the slot-guarantee level's wait, W (MA rev 410: 8, final)
+  bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
+  unsigned park_w_fill = 4;      ///< a fill answer's, W_f (CCV_DCU_PARK_W_FILL; MA rev 422, AR 501)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}
   unsigned wb = 2;               ///< the writeback buffer's entries
@@ -228,7 +230,8 @@ struct Hooks {
 class Core {
 public:
   Core(const Config &c, Hooks &h);
-  unsigned rsBound() const;   ///< the response stage's bound (Config::rs_check)
+  unsigned rsBound() const;       ///< a parked or bank answer's response-stage bound (Config::rs_check)
+  unsigned rsFillBound() const;   ///< a fill answer's, from launch-ready
   unsigned lqBound() const;   ///< CCV_DCU_LOAD_QUEUE_BOUND
   const Config &config() const { return c_; }
 
@@ -375,7 +378,7 @@ private:
   bool parkReread(unsigned b);
   bool parkCapped(unsigned b) const;
   /// A late answer's response stage so far, read to now (MA rev 417).
-  void rsCheck(uint64_t age);
+  void rsCheck(uint64_t age, bool fill);
   std::vector<Req> due_now_;   ///< schedule()'s lookups due now (parkReread's slot check)
   bool held(uint64_t line) const { auto it = held_.find(line); return it != held_.end() && it->second; }
   void hold(uint64_t line) { ++held_[line]; }
