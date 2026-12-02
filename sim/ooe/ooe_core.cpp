@@ -3100,7 +3100,7 @@ void Core::mapQueueStep() {
     if (!kl || cfg_.inject_kill_map_send) { ++it; continue; }
     count("map.kill_dropped");
     const unsigned w = it->warp;
-    if (k < n_old) out.map_drops.push_back(w);
+    if (k < n_old) { out.map_drops.push_back(w); count("map.kill_dropped_waiting"); }
     else
       for (auto m = out.maps.begin(); m != out.maps.end(); ++m)
         if (m->warp == w) { out.maps.erase(m); break; }

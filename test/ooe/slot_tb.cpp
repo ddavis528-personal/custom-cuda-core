@@ -21,9 +21,11 @@
 // always reads landed), no-kill-lead (the kill's lead never reaches it),
 // no-ev-lead (the event lead never reaches it), no-free (a free never
 // reaches it) and rsa-no-clear-restore (a restore-allocate never clears
-// the slot's retired-since-allocation flop, so its pc_kept is lost) and
-// release-early (OA 604: ooe_ratmap's queue never shows a map waiting, so a
-// drained goes before its map is picked).
+// the slot's retired-since-allocation flop, so its pc_kept is lost). OA
+// 604's hold (mpw, mpa) has no control here: no test reaches it (a drained
+// never goes in its own map's cycle, and a map waiting past the pick at the
+// next needs three maps in two cycles), so its assertion free_map_wait and
+// ooe_ratmap's release-early control stand for it.
 //
 // With --cg <scenario> <vcd> it runs that scenario (test/ooe/cg_trace.h)
 // and dumps the VCD its clock-gating unit measures, checking as ever.
@@ -164,10 +166,9 @@ void drive(const Core::SlotLog &e, const Core::SlotLog *nx) {
     for (const auto &a : e.alloc)
       if (a.op == 2) ret |= 1u << a.slot;
   dut->ret_cq01h = ret;
-  // OA 604: ooe_ratmap's queue as the model's mirror of it stands, and the
-  // control release-early, which never shows a map waiting.
-  dut->mpw_cq01h = control == "release-early" ? 0 : e.mpw;
-  dut->mpa_cq01h = control == "release-early" ? 0 : e.mpa;
+  // OA 604: ooe_ratmap's queue as the model's mirror of it stands.
+  dut->mpw_cq01h = e.mpw;
+  dut->mpa_cq01h = e.mpa;
   map_waits += __builtin_popcount(e.mpw) + (e.mpa && (e.map & ~e.mpw) != 0);
   // The next cycle's leads.
   dut->ev_l_cq00h = nx && hasEvents(*nx) && control != "no-ev-lead";

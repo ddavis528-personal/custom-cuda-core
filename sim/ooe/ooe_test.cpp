@@ -4983,13 +4983,16 @@ void testRandom(unsigned seeds) {
   }
 }
 
+/// OA 604: what the slot random tests reached, for testMapWait.
+uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
+
 /// ooe_slot's bench only (test/ooe/slot_tb.cpp, scenario "slot"): four
 /// warps under random demotes, frees, relaunches and kills, so every slot
 /// state meets a kill (resident, demoting, draining, parked, killing again),
 /// kills name nothing OOE holds, and kills land beside frees and launches.
 /// The model's own errors fail it.
-[[maybe_unused]] void testSlotRandom(unsigned seeds, bool sectioned = false) {
-  for (unsigned seed = 1; seed <= seeds; ++seed) {
+[[maybe_unused]] void testSlotRandom(unsigned seeds, bool sectioned = false, unsigned first = 1) {
+  for (unsigned seed = first; seed < first + seeds; ++seed) {
     g_test = std::string(sectioned ? "sectioned " : "") + "slot random seed " + std::to_string(seed);
     Config c = baseConfig();
     c.l1_spec = false;
@@ -5054,8 +5057,31 @@ void testRandom(unsigned seeds) {
         kill_open = true;
       }
     }
+    g_map_waits += e.core.counters["drained.map_wait"];
+    g_map_kill_waiting += e.core.counters["map.kill_dropped_waiting"];
+    if (std::getenv("OOE_MAP_SCAN") && (e.core.counters["drained.map_wait"] || e.core.counters["map.kill_dropped_waiting"]))
+      std::printf("map scan: %s drained.map_wait %llu map.kill_dropped_waiting %llu\n", g_test.c_str(),
+                  (unsigned long long)e.core.counters["drained.map_wait"],
+                  (unsigned long long)e.core.counters["map.kill_dropped_waiting"]);
     for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
   }
+}
+
+/// OA 604 (A): the slot random seeds that reach what the few seeds a control
+/// runs do not: a demoting slot's drained held while its map arrives in
+/// ooe_ratmap's queue behind a lower slot's (drained.map_wait, seed 26), and a kill dropping a
+/// waiting map (map.kill_dropped_waiting, sectioned seed 395; arriving maps
+/// a kill drops never reach a bench). So ooe_ratmap's release-early and
+/// kill-map-send controls are caught at a control's few seeds. A model
+/// change that moves them off these seeds fails here: rescan with
+/// OOE_MAP_SCAN=1 ooe-test --map-scan and pick new ones.
+[[maybe_unused]] void testMapWait() {
+  const uint64_t w0 = g_map_waits, k0 = g_map_kill_waiting;
+  testSlotRandom(1, false, 26);
+  testSlotRandom(1, true, 395);
+  g_test = "map wait";
+  EXPECT(g_map_waits > w0, "slot random seed 26 no longer holds a drained behind its map");
+  EXPECT(g_map_kill_waiting > k0, "sectioned slot random seed 395 no longer drops a waiting map at a kill");
 }
 
 void testFixedWindowPreds() {
@@ -7820,6 +7846,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testBarrierDemote();
     testParkedLayout();
     testRestoreBesideDemote();
+    testMapWait();
     testSlotRandom(seeds * 2);
     testSlotRandom(seeds * 2, true);
   } else if (scenario == "idle") {
@@ -7865,6 +7892,16 @@ int main(int argc, char **argv) {
   if (argc > 1 && std::string(argv[1]) == "--cogrant") {   // OI-133's test alone
     testCogrant();
     std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--map-wait") {   // OA 604's directed test alone
+    testMapWait();
+    std::printf("ooe-test --map-wait: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--map-scan") {   // OA 604: seeds for testMapWait
+    testSlotRandom(400);
+    testSlotRandom(400, true);
     return g_fail ? 1 : 0;
   }
   if (argc > 1 && std::string(argv[1]) == "--late") {   // OA 532 N-b's tests alone
