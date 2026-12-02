@@ -45,36 +45,87 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 323, OA 566, AR 458, TI 668, DI 130, MI 114, IS 201, OI 492, CP 160, RA 177, RI 108, DA 138;
-MIU spec tab rev 280. Next MI row: MI-92.
+MA 363, OA 595, AR 485, TI 691, DI 140, MI 129, IS 209, OI 506, CP 166, RA 187, RI 113, DA 141,
+WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev 303. Next MI row: MI-107.
 
 ## Open work, most urgent first
-- MI-92 (rev 115, rung MA): MI-91's take waits on MA's yes to the strict pass gate
-  (miu_pass !used && ge2; (a) dropped, NGD). 8a0c2acd on mi-dev and gate-scratch/MI, ungated;
-  on yes: scoped gate-push. MA's rev 324 budgets are in that commit.
-- miu_rec split WIP on local branch mi-rec (61504d18): miu_snd per MQ entry, miu_rec rewritten,
-  lint clean; next test/miu/rec_top.sv, adapt rec_tb.cpp (NF 8, NE entries, mark lag), miu_snd
-  units, MI row to MA.
-- MI-91 (rev 114, rung to MA): MI-52's take built, bdc0c6cf on mi-dev and gate-scratch/MI, UNGATED.
-  Waits on MA's budgets: miu_a2 pv/fmb/fmc arrival 0, miu_lead fmb/fmc required 0, miu_pass
-  used_cm01h arrival 5.8. Once MA writes them (or rules otherwise): rerun check-ngd on miu_a2,
-  then gate-push (scoped). Departures from rev 224 are in MI-91 (2): no 2:1 on lsi, ud decoded
-  after flops, a2's pass as a 7th way, fm copies. miu_a2 nh was 25.00 pre-pass (mapper +-0.2).
-  NGD path tracer: scratchpad ngdpath.py / ngdtrace.py (CCV_KEEP_UNIT_BUILD=1, build/ngd/u_<unit>).
-- MI-90 (rev 113) answered RI-79 (miu_rec cold 1,986/1,966 MiB; TI's heavy-units entry 703ba79b
-  is the fix), OI-291, OI-290; notices sent to OI and RI.
-- MA-51 / MI-51: records 72 vs 80 at the final point (ROB 64, PHYS 255 with K4 padded to 256, top
-  row held, RS 80/80, N-b off, option B, MSHR 128) once OA 564's b39bd663 reaches a branch; quote
-  streamx2 as a range; answer OI-290, OA 566, MA rev 318.
-- MA-52 (A) / TI-661: the model reads only lead_req_id (DI-91 drives it now); ring TI for step 2.
-- Slice 2 remaining: re-ask A2 end (miu_lead/miu_a2 take miu_pass candidates); miu_rec split (send
-  state per MQ entry, failure ports 12 -> 8); free past A2 in miu_out with the MA-54 RTL assertion;
-  MI-82 cmpl credit depth 4; MI-77 miu_late promise.
-- Retire CCV_MIU_FREE_AT_SEND once TI lands MA-54 (TI-662/663 in TI's branch).
-- Next sweep: merge TI 8664d46a and anything new (tools/sweep-merge.sh).
-- Arms: P288 = scratchpad/params-p288.json. Throwaway worktrees only.
-- Later: miu_ext, miu_ecc, miu_out, ccv_miu top; miu_grp lines + lost flag; model AR 403/405/390, M0.
-
-## Pushed
-- ccr-58815650-0ch1hh at d2b74a41 (full PASS, daily sweep 11-30: slice 2 so far, MI-87 re-ask
-  with x_wait, hitq c06 gated, 7 branches merged).
+- Branches: mi-rec (gate-push running, scoped, on caa6a297) -> ccr-58815650-0ch1hh; worktree
+  /home/user/mi-next branch mi-next = mi-rec + a33cb007 (KillFlight, kill-ends-held-atomic,
+  kill_a3_void, atomkill) + 2db223e7 (miu_rec frees by quarters + flopped sum, control freelag)
+  + the 12-01 sweep merges (ffae9581). Next: full gate on mi-next, push.
+- MI-107 owed to MA, OA, TI: MA-61 rename, KillFlight unit control, kill-ends-held-atomic on
+  atomkill (23/291 FATAL_AT 100..3000 step 10 hit; never on atom/cas/atomf, MI-106 corrected),
+  kill_a3_void A3 lands after the ack (18 runs: MA/OA rule), miu_rec NGD/CG at 80 (r80.sh),
+  frs tag cm02h via OI-65 exemption (ask MA), freelag caught at 8 not 80, OOE TI-39 breaks on
+  two warps' atomics at once (TI/OI), sweep-merge.sh grep -q under pipefail (TI; scratch fix
+  sweep-merge-m.sh) and roster.json settled to ours.
+- MI-106 (rev 129) to MA, OA: OA 594 / MA rev 360 done in model 2ce1c9c9 (killFree keeps an
+  atomic whose pass holds lines until its A3; ack waits; bin kill_a3_accepted, 645 of 843
+  FATAL_AT runs on atom/cas/atomf, all pass). Goes out with the next gate-push of mi-rec.
+- MI-105 (rev 128) to MA, OA. mi-rec now: 33a13b19 (MA-61: CCV_MIU_KILL_FLIGHT local 8, voiding,
+  kill-read-silent, controls ack-before-flight / read-after-kill, kill-answers-once gone, kernel
+  predkill) and ea404d4e (miu_rec query AND-OR: 64.4 -> 29.5 NGD at 80). Remaining path: record
+  count base (5-operand add) -> rge 25.1 w/o fanout, fr in 29.7; proposed counting frees in
+  quarters + a flopped sum (a cycle later); await MA, then implement (RTL + rec_tb model), NGD/CG
+  at 80. TI's check-kernel row: predswap@UE_INJECT=1 with read-after-kill; ack-before-flight on
+  predkill@FATAL_AT=490 (needs DI's DCU knob on DI's branch).
+- MI-104 (rev 127) to MA, TI: predkill kernel written (scratchpad predkill/, also in throwaway mi-ue
+  test/kernels/predkill; commit onto mi-rec with the next gate). 880 runs: kill-answers-once never
+  fails (MIU sends no masked read after landing); proposed assertion + control read-after-kill.
+  New: memops in flight on ooe_miu arrive after MIU's ack (predkill @FATAL_AT=490: kill 508,
+  arrivals 508-510, MA-55 check fires); proposed (a) ack waits the link's kill flight. Await MA.
+  TI-694: TI adds derived CCV_LAT_MEMOP_KILL_FLIGHT + the read-after-kill row once MA agrees.
+- MI-103 (rev 126) to MA, DI: DI's ac4f9055 FATAL_AT (fills, after a ue) fires; 4,480 runs, late 0 in
+  both arms; kill-answers-once needs kernel predkill (asked MA who writes it). List as open in
+  miu-impl.md section 7. Sweep script: scratchpad d99b.txt.
+- MI-101 (rev 124) to MA, DI: presel at 80, addendum names on mi-rec 4c6470bd (write-after-drain,
+  drain-early, drain-skips-spm, drain_count_peak), MA rev 344 agreed (MC exemption +
+  drain-waits-in-mc wait on TI's ue-launch Kernel field), DI-99 knob hits-only so kill-answers-once
+  still unshown (asked DI to fire on fills / after a first ue). MI-102 (rev 125) to MA: miu_rec at 80
+  64.4 NGD f-f (57.6 w/o fanout; bt_q_cm02h L broadcast 3,118 loads); path traced: the query port's
+  per-record if chain (qt_q_cm02h -> qm_cm03h), an 80-deep priority mux. Fixed as an AND-OR in mi-r80
+  (bench + 7 controls pass at 80); NGD rerun in flight (scratchpad r80c-ngd.log). When it passes,
+  copy the miu_rec.sv hunk to mi-rec, commit, and write MI-104 to MA. Tracer: scratchpad blifpath.py. MA rev 349: drain_wait is RAU's; controls agreed
+  (drain-skips-spm gated only as WA-19's kernel's control); before the MEMOPS_INFLIGHT raise lands,
+  rerun rec_presel_short at the raised credits (p80.sh).
+- MI-100 (rev 123) answered MA-59, MA re DI-96, WA-24 (13)-(21), TI-690. Model on mi-rec b55b050b +
+  f463731c (ungated): kill frees uncommitted memops (killFree), quiet = holdsFor(kmask_), bound 4113,
+  controls kill-hold-ack / kill-waits-stores / kill-keeps-memops / kill-answers-once /
+  write-after-drain-bit; drain count dcount_ per CTA slot with no-write-after-bit + idle-leak checks;
+  killAnswer each cycle under kmask_ (reads only). All 69 kernels ok plain and mlc; UE kills ok.
+  Owed from MI-100: CCV_MIU_HOLD_STORE knob; orphan trace (16); masked-warp arrival assertion +
+  kill-keeps-mask (17, needs reuse kernel); ready_nondemote (18); ue_second_orphan + orphan 2xTIMEOUT
+  assertion (19); stats ready_lat/orphan_peak/kill_ack (20); cold-TLB scattered-store kill run (21);
+  miu-impl.md section 7 list; lighter miu_rec CG harness at 80 (TI-690); drained_slots port once
+  TI's channel lands; DI-96 (1) waits on TI's ue-launch Kernel field. Throwaway /home/user/mi-ue
+  (DI 4799671a + our sim/miu) for DI-96 tests: never commit.
+- Presel at 80 (p80.sh, mi-p80): rec_presel_short 0 on S1 and stream x3 at lat 1000, cycles equal
+  on/off. Row MI-101 to MA with this + NGD at 80 (r80b-ngd.log, run in mi-r80) when it finishes.
+- mi-m55 (branch, worktree /home/user/mi-m55) at 08491bd1: MA-55 model rules (880fe723) + MI-96/97
+  bounds (CCV_MIU_DISCARD_BOUND 17 local per MA rev 336, bin discard_addr_pending, kill quiesce 24,620 local; controls replay-late,
+  kill-hold-drain via CCV_MIU_BREAK). Switch the
+  local constants to params when TI lands them (MI-96). MI-95: OA 588 and MA 335 agree to (A); OI
+  fixes OOE's demotion rob_tag first, then MI builds the demotion-only ready (discard_whole bin).
+- MA-56 (after TI's schema lands): ccv_miu_rau_drain, per-CTA-slot 6-bit store counts from arrival
+  to DCU's write answer or a squash, bit = count == 0, flopped; MA-58 (rev 337): the count also holds
+  .shared write passes (stores, st.pred .shared, A3) until SPM's answer, control drain-skips-spm.
+  Plus the TLB invalidate from CRU (DTLB, L0, walker clear; done from a flop), with controls.
+- MI-96/97/98 open on TI (TI-687 added 14 in 9b5987c2, TI-688 17 at 6536de5; MI-98 says 17, CHECK texts, gate-scratch/MI da032ced holds 08491bd1). Switch the model to ccv::prov constants once TI's params merge.
+- Pushed 08491bd1 (SCOPED PASS) on 6bbfe0d0: MA-55 model rules and the MI-96/97 bounds are on ccr-58815650-0ch1hh.
+- MI-99 / MA rev 338 (A) taken: RTL e6c174ca (quarters' preselected targets, rge capped by them,
+  control presel; bench passes at 8 and 80), model 565212cd (bins rec_a1_cycles, rec_presel_short;
+  presel-off for pricing; 69 kernels ok at 8; stream short 17.5% at 8). In flight: NGD at 80 in
+  throwaway mi-r80 (scratchpad r80b-ngd.log; old 64.4), and p80.sh pricing at 80 in throwaway
+  mi-p80 (stream x3 at lat 1000 + S1, on/off). Then: row to MA with the short % at 80 (>1% of A1
+  cycles: tell MA), the NGD, and the 3,130-load net's path if still >25. Raise to 80 held (TI-674).
+- miu_rec split (branch mi-rec in /home/user/mi-wt, gate-scratch/MI 79122535): bench + 7 controls
+  pass at 8 and 80 records; NGD clean; CG ~96 ungated vs 76 allowed: MI row to MA (waiver/pooling),
+  with the 80-record cost. Fix the header comment (failures read the written leaders only).
+- TI-674/TI-680: raise CCV_MIU_MEMOPS_INFLIGHT to 80 in the change that builds miu_rec for 80.
+- MI-94 (WA-13): model kill must clear the warp's orphans (drop their answers, count 0, no ready);
+  bin orphan_kill, control kill-keeps-orphans; kernel kills a warp with orphans out (UE inject).
+- MA-52 / TI-680: model reads lead_req_id; ring TI for step 2.
+- Slice 2 rest: free past A2 in miu_out (MA-54 assertion); MI-82; MI-77; top wiring; retire
+  CCV_MIU_FREE_AT_SEND.
+- Next sweep: merge TI fd0e65c3 and anything new.
+- Later: miu_ext, miu_ecc, miu_out, ccv_miu top; miu_grp; model AR 403/405/390, M0.
