@@ -54,12 +54,6 @@ public:
     for (unsigned w = 0; w != k.orcs.size(); ++w) {
       k.ratOf(w);
       k.pratOf(w, core_.config().rename_preds);
-      // The final-exit assertion's lanes: the CTA's threads past this warp's
-      // first, as RAU's launch names them (TI-27 (a)); a check, not OOE's
-      // state.
-      const unsigned t = k.orcs[w].threads, first = 32 * k.orcs[w].warp_in_cta;
-      const unsigned n = t <= first ? 0 : t - first;
-      if (t && n < 32) core_.expectLanes(w, n ? (1u << n) - 1 : 0);
     }
     // A full decode queue holds DEC's uops in their slots: its backpressure.
     holdsBack(ch().dec_ooe);
@@ -365,6 +359,16 @@ private:
       a.warp_in_cta = uint32_t(get(m.payload, c.rau_ooe, "warp_in_cta"));
       a.barrier_count = unsigned(get(m.payload, c.rau_ooe, "barrier_count"));
       a.cta_slot = unsigned(get(m.payload, c.rau_ooe, "cta_slot"));
+      // The final-exit assertion's lanes: the CTA's threads past this warp's
+      // first, as RAU's launch names them (TI-27 (a)); a check, not OOE's
+      // state. Set at each launch from the oracle the host binds the context
+      // to (WI-26 (1)), so a reused context takes its new warp's.
+      if (a.op == kAllocLaunch) {
+        const Oracle &o = k_.orcOf(a.warp);
+        const unsigned t = o.threads, first = 32 * o.warp_in_cta;
+        const unsigned n = t <= first ? 0 : t - first;
+        core_.expectLanes(a.warp, t && n < 32 ? (n ? (1u << n) - 1 : 0) : ooe::kFullMask);
+      }
       rxAct(1, [this, a] { core_.alloc(a); });
     }
     if (hasIn(demote_) && has(unsigned(demote_), 0)) {

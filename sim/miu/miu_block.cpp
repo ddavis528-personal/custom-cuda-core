@@ -991,6 +991,13 @@ private:
       // local_base (TI-47): O-69's spill base and O-83's W, from the CTA's
       // arrival, so neither waits for the launch block's line.
       lbase_[cta] = get(m, c.rau_miu, "local_base");
+      // A CTA admitted to the slot (WI-26 (1)): the slot's last CTA, and
+      // its pairing with the slot, are no longer the check's.
+      if (auto o = slot_cta_.find(cta); o != slot_cta_.end()) {
+        auto b = cta_slot_.find(o->second.first);
+        if (b != cta_slot_.end() && b->second.first == cta) cta_slot_.erase(b);
+        slot_cta_.erase(o);
+      }
     }
     for (unsigned s = 0; s != kChans[c.ooe_miu].rate; ++s)
       while (has(c.ooe_miu, s)) {
@@ -1057,16 +1064,18 @@ private:
           // A slot is one CTA's, and a CTA has one slot (CP-30): the warps
           // ccv-sim ran as one CTA share its state here, and no other's.
           // Checked once the slot is RAU's, so a memop is refused once.
-          else if (w < k_.cta_of.size()) {
-            const unsigned cta = k_.cta_of[w];
-            auto a = slot_cta_.emplace(cs, std::make_pair(cta, w)).first;
-            auto b = cta_slot_.emplace(cta, std::make_pair(cs, w)).first;
+          // By the oracle each context runs (WI-26 (1)): the pairs keep
+          // oracle indices, which a reused context does not mix.
+          else if (const unsigned o = k_.orcIdx(w); o < k_.cta_of.size()) {
+            const unsigned cta = k_.cta_of[o];
+            auto a = slot_cta_.emplace(cs, std::make_pair(cta, o)).first;
+            auto b = cta_slot_.emplace(cta, std::make_pair(cs, o)).first;
             if (a->second.first != cta)
               k_.fail("miu: CTA slot %u holds warp %u of ctaid %u and warp %u of ctaid %u", cs,
-                      a->second.second, k_.orcs[a->second.second].ctaid, w, k_.orcs[w].ctaid);
+                      a->second.second, k_.orcs[a->second.second].ctaid, o, k_.orcs[o].ctaid);
             else if (b->second.first != cs)
               k_.fail("miu: warps %u and %u of ctaid %u name CTA slots %u and %u", b->second.second,
-                      w, k_.orcs[w].ctaid, b->second.first, cs);
+                      o, k_.orcs[o].ctaid, b->second.first, cs);
           }
         }
         tried_.erase(tag);   // a new memop under this tag forms again
