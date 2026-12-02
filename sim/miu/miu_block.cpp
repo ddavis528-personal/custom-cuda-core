@@ -64,19 +64,19 @@ public:
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
-                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe",
+                          "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
-                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole",
+                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid",
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
-                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_free_noaddr", "kill_addr_late"}) {
+                          "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_runs_atomic", "kill_free_noaddr", "kill_addr_late", "kill_noaddr_reused"}) {
       const auto it = pbin_.find(n);
       std::fprintf(stderr, " %s=%llu", n, (unsigned long long)(it == pbin_.end() ? 0 : it->second));
     }
-    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu drain_count_peak=%u kill_flight_peak=%llu kill_cmpl_peak=%llu",
+    std::fprintf(stderr, " discard_replay_peak=%llu kill_quiesce_peak=%llu drain_count_peak=%u kill_flight_peak=%llu kill_cmpl_peak=%llu ready_owed_peak=%u",
                  (unsigned long long)disc_peak_, (unsigned long long)kq_peak_, dpeak_,
-                 (unsigned long long)kf_peak_, (unsigned long long)kc_peak_);
+                 (unsigned long long)kf_peak_, (unsigned long long)kc_peak_, ro_peak_);
     // late_pass_lat (OA 547): a record's fill write to its completion;
     // miss_fill_lat, an unrecorded miss's (hinted, or completed as a miss).
     for (const auto &[n, l] : {std::pair<const char *, const Lat &>{"late_pass_lat", lat_rec_},
@@ -313,6 +313,16 @@ private:
     const char *e = std::getenv("CCV_LAT_MEMOP_KILL_FLIGHT");
     return e ? std::strtoull(e, nullptr, 0) : 8ull;
   }()};
+  /// kill_ack's crossing to RAU: the kill fabric's one flop, no repeater
+  /// (TI-700, TI-698 I1).
+  static constexpr uint64_t kKillAckLat = 1;
+  /// CCV_LAT_READY_ACK_GAP (MA rev 374): max(0, lat(ccv_miu_rau_ready) -
+  /// lat(kill_ack to RAU)), 1 today; from the environment until TI derives
+  /// it (TI-700).
+  uint64_t readyAckGap() const {
+    if (const char *e = std::getenv("CCV_LAT_READY_ACK_GAP")) return std::strtoull(e, nullptr, 0);
+    return miu::readyAckGap(crossing(ch().miu_ready), kKillAckLat);
+  }
   /// MIU is quiet for a kill once it holds nothing for the killed warps
   /// (MA-59 (a); WA-24 (15): a partial kill's survivors may keep it busy):
   /// no memop of theirs unstarted or in flight, no atomic, no uncommitted
@@ -332,6 +342,11 @@ private:
     for (const Job &j : jobs_)
       if (!j.walk && !j.store && in(j.warp)) return true;
     for (const auto &a : atom_) if (in(a.second.warp)) return true;
+    // OA 598, MA rev 367 (MI-108): the ack waits for the A3 OOE still sends
+    // for an A1 the kill ended unstarted (no read ran, so it writes
+    // nothing). kill-a3-void: it does not, and the A3 lands after the ack.
+    if (!ctl("kill-a3-void"))
+      for (const auto &a : a3_void_) if (in(a.second)) return true;
     for (const auto &st : stores_) if (in(st.second.warp)) return true;
     for (const Q &q : to_ooe_) if (tidIn(q.tid)) return true;
     for (const Q &q : to_rcu_) if (tidIn(q.tid)) return true;
@@ -341,7 +356,7 @@ private:
     for (const auto &f : late_faults_) if (tidIn(f.second.tid)) return true;
     for (const auto &e : ecc_beats_) if (tidIn(e.second.tid)) return true;
     for (unsigned w = 0; w != 32; ++w)
-      if (in(w) && ((ready_pend_ >> w & 1u) || orphans_.count(w) && orphans_.at(w))) return true;
+      if (in(w) && (rdy_.owed(w) || orphans_.count(w) && orphans_.at(w))) return true;
     return false;
   }
   /// kill_valid to kill_ack within CCV_MIU_KILL_QUIESCE (MA-59), from the
@@ -358,7 +373,14 @@ private:
     // ack-before-flight: as before MA-61, the ack at quiet alone and no
     // arrival voided, so a memop sent before OOE saw the kill lands after
     // the ack and MA-55's check must fire.
-    if (!kflight_.mayAck(now_) && !ctl("ack-before-flight")) return false;
+    // MA rev 374 (re TI-700): and no sooner than CCV_LAT_READY_ACK_GAP after
+    // the landing, so no ready for a killed warp lands at RAU after the ack.
+    // ready-after-ack: a ready for a killed warp sent at the kill, and the
+    // ack with no floor. At the flight alone it cannot fail today (the
+    // flight, 8, is past the gap, 1); the unit test's negative covers a
+    // flight under the gap (miu_test.cpp readyGap).
+    const bool flown = ctl("ready-after-ack") || kflight_.mayAck(now_);
+    if (!flown && !ctl("ack-before-flight")) return false;
     if (!kq_hold_done_ && ctl("kill-hold-ack")) {
       if (d <= kKillQuiesce) return false;
       kq_hold_done_ = true;
@@ -368,6 +390,13 @@ private:
     if (d > kKillQuiesce)
       k_.fail("miu: kill_ack %llu cycles after kill_valid, past CCV_MIU_KILL_QUIESCE %llu (MA-59)",
               (unsigned long long)d, (unsigned long long)kKillQuiesce);
+    // MA rev 374: no ready MIU sent for a killed warp lands at RAU after
+    // this ack (RAU asserts the same at its end).
+    for (unsigned w = 0; w != 32; ++w)
+      if ((kmask_ >> w & 1u) && ready_at_.count(w) &&
+          miu::readyAfterAck(ready_at_.at(w), crossing(ch().miu_ready), now_, kKillAckLat))
+        k_.fail("miu: warp %u's ready (sent cycle %llu) lands at RAU after the kill's ack (cycle %llu; MA rev 374)",
+                w, (unsigned long long)ready_at_.at(w), (unsigned long long)now_);
     kq_start_ = UINT64_MAX;
     kflight_.ack();
     kmask_ = 0;
@@ -399,6 +428,10 @@ private:
       if (!in(unsigned(get(mo.msg, c.ooe_miu, "warp_id")))) continue;
       const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
       if (amop == kMemAtomicWrite) continue;   // its A1 went: the pass ends with it
+      // kill-a1-runs (OA 598's reading, tried for MI-108): an unstarted
+      // atomic read runs as a pass in flight; its read then leaves after the
+      // landing, which kill-read-silent (MA-61) catches.
+      if (amop == kMemAtomicRead && ctl("kill-a1-runs")) { pbin("kill_runs_atomic"); continue; }
       // OA 596 (OI-306): every memop of a killed warp completes now,
       // whatever its state, with no data: one whose address has not come
       // replays at once, and its address, if one still comes, is dropped
@@ -406,7 +439,7 @@ private:
       // before, so a memop whose address never comes holds the kill.
       if (addr_.count(tag) || amop == kMemAtomicRead) now.push_back(tag);
       else if (ctl("kill-waits-address")) { mo.discarded = true; mo.disc_at = now_; }
-      else { kill_noaddr_.insert(robOf(tag)); pbin("kill_free_noaddr"); now.push_back(tag); }
+      else { kill_late_.kill(robOf(tag), uidSeq(mo.tid)); pbin("kill_free_noaddr"); now.push_back(tag); }
     }
     for (unsigned tag : now) {
       Memop mo = memop_[tag];
@@ -438,7 +471,7 @@ private:
       atom_.erase(robOf(tag));
       // OOE takes the A1's completion as the pass's read and sends its A3
       // still, with the pass already ended: kill_a3_void takes it.
-      a3_void_.insert(robOf(tag));
+      a3_void_[robOf(tag)] = unsigned(get(mo.msg, c.ooe_miu, "warp_id"));
       drainDown(atomKey(robOf(tag)));
       order_.erase(std::find(order_.begin(), order_.end(), tag));
       tried_.erase(tag);
@@ -497,7 +530,8 @@ private:
       for (unsigned tag : order_) {
         const auto mo = memop_.find(tag);
         if (mo == memop_.end() || !in(unsigned(get(mo->second.msg, c.ooe_miu, "warp_id")))) continue;
-        if (unsigned(get(mo->second.msg, c.ooe_miu, "mem_op")) == kMemAtomicWrite) continue;
+        const unsigned op = unsigned(get(mo->second.msg, c.ooe_miu, "mem_op"));
+        if (op == kMemAtomicWrite || op == kMemAtomicRead) continue;   // a pass in flight (OA 598)
         k_.fail("miu: killed warp %u still holds memop rob tag %u after its kill completions (OA 596)",
                 unsigned(get(mo->second.msg, c.ooe_miu, "warp_id")), robOf(tag));
       }
@@ -506,6 +540,7 @@ private:
   void onKill(uint32_t mask, unsigned) override {
     if (kq_start_ == UINT64_MAX) kq_start_ = now_ - 1;   // kill_valid leads the mask
     kflight_.kill(now_ - 1);
+    kflight_.gap(readyAckGap());
     for (auto &t : win_) t.second.clear();
     // OA 436 (TI-485 (5)(a), MA rev 104): MIU completes every memop of a
     // killed warp. A killed warp's atomic keeps its pass and its hold until
@@ -532,10 +567,14 @@ private:
         if (it->second == w) { spm_kill_drop_.insert(it->first); it = spm_orphan_.erase(it); }
         else ++it;
       orphans_[w] = 0;
-      demo_wait_ &= ~(uint64_t(1) << w);
-      ready_pend_ &= ~(uint64_t(1) << w);
+      rdy_.kill(w);   // MA-63: a kill clears the owed count
+      readyBooks(w);
     }
     kmask_ |= mask;
+    // ready-after-ack: a ready for the lowest killed warp goes at the kill.
+    if (ctl("ready-after-ack") && !ready_after_ack_done_)
+      for (unsigned w = 0; w != 32; ++w)
+        if (mask >> w & 1u) { rdy_.demote(w); ready_after_ack_done_ = true; break; }
     if (!ctl("kill-keeps-memops")) killFree(mask);
     // A killed warp's read still owed by DCU is taken as answered now, with
     // no data, and DCU's answer, if one comes, is dropped (kill_drop_):
@@ -590,7 +629,8 @@ private:
   /// until TI derives it.
   static constexpr uint64_t kKillCmplBound =
       4 + ccv::prov::kMemopCredits + ccv::kMiuMemopsInflight + ccv::prov::kLatMiuPairLag;
-  std::set<unsigned> kill_noaddr_;      ///< rob tags a kill completed before their address (OA 596)
+  miu::LateAddr kill_late_;   ///< memops a kill completed before their address, by seq (OA 596, MA rev 372)
+  std::set<uint64_t> late_addr_tids_;   ///< late addresses let through by late-addr-pairs
   /// The drain level's count per CTA slot (MA-59 (b)): each write-bearing
   /// memop of the slot, a store (global, .shared or st.pred) from its
   /// arrival to its write's answer, an atomic from A1's arrival to A3's
@@ -598,14 +638,23 @@ private:
   /// slot is its count at 0, and no write of the slot issues while it is
   /// set. Keyed by the store's identity, an atomic's by its rob tag.
   std::map<unsigned, unsigned> dcount_;
-  std::map<uint64_t, unsigned> dslot_;
+  std::multimap<uint64_t, unsigned> dslot_;   ///< one entry per live instance
   bool uncounted_done_ = false;   ///< write-after-drain: one store left uncounted
   std::set<uint64_t> spm_skipped_;
   unsigned dpeak_ = 0;
   uint64_t kf_peak_ = 0;             ///< kill_flight_peak (MA-61)              ///< drain_count_peak (slice 7 addendum)  ///< drain-skips-spm: .shared stores never counted
   static uint64_t atomKey(unsigned rtag) { return (uint64_t(1) << 63) | rtag; }
   void drainUp(uint64_t key, unsigned cs) {
-    if (!dslot_.emplace(key, cs).second) return;
+    // A demotion between a cracked store's uops (AR's response TI-36;
+    // predswap at CCV_RAU_DEMOTE=at:72) resumes at the instruction: its
+    // retired first uop still drains when the rerun sends it again, under
+    // the same identity. Each counts. drain-key-once: the second is not
+    // counted, as before, and its write must fail.
+    if (dslot_.count(key)) {
+      pbin("drain_same_uid");
+      if (ctl("drain-key-once")) return;
+    }
+    dslot_.emplace(key, cs);
     k_.peak("drain_count_peak", ++dcount_[cs]);
     dpeak_ = std::max(dpeak_, dcount_[cs]);
   }
@@ -651,7 +700,9 @@ private:
     std::vector<uint64_t> held;
   };
   std::map<unsigned, Atom> atom_;   ///< by rob tag: an atomic's read and write share it, not its RS row
-  std::set<unsigned> a3_void_;      ///< rob tags whose A1 the kill ended unstarted: their A3 writes nothing
+  std::set<unsigned> owed_cmpl_;     ///< memKey of each memop owed its one completion (OA 598 (b))
+  bool cmpl_twice_done_ = false;
+  std::map<unsigned, unsigned> a3_void_;   ///< rob tag -> warp, whose A1 the kill ended unstarted: their A3 writes nothing, and the kill's ack waits for it (OA 598)
   /// Whether another atomic's pass holds one of `j`'s lines.
   bool held(const Job &j) const {
     for (const auto &a : atom_)
@@ -711,11 +762,23 @@ private:
   /// and a warp is reported ready to RAU when its count returns to zero.
   std::map<unsigned, unsigned> orphan_;
   std::map<unsigned, unsigned> orphans_;
-  /// MA-55 (WA-13 (1)-(3), (14)): a ready answers a demotion's discard only
-  /// (branch == tail, the whole ROB). demo_wait_ marks a warp whose
-  /// demotion waits for its orphans; ready_pend_ a ready not yet sent, one
-  /// a warp at most, sent round robin from ready_rr_ on the credited channel.
-  uint64_t demo_wait_ = 0, ready_pend_ = 0;
+  /// MA-63 (MA rev 376; was MA-55's pending bit): each warp's owed-ready
+  /// count, CCV_MIU_READY_OWED_BITS (2) wide: +1 per demotion discard, one
+  /// ready per unit once the warp's orphans are home, cleared by a kill.
+  /// Sent round robin from ready_rr_ on the credited channel (ReadyOwed,
+  /// miu_res.h, with its books and the directed ready-merge case).
+  miu::ReadyOwed rdy_;
+  unsigned ro_peak_ = 0;   ///< ready_owed_peak (MA-63)
+  bool anyOwed() const { return rdy_.any(); }
+  void readyBooks(unsigned w) const {
+    if (!rdy_.books(w))
+      k_.fail("miu: warp %u's readies sent %llu + owed %u + killed %llu != its demotions %llu (MA-63)", w,
+              (unsigned long long)rdy_.sentN(w), rdy_.owed(w), (unsigned long long)rdy_.cleared(w),
+              (unsigned long long)rdy_.demos(w));
+  }
+  /// MA rev 374: each warp's last ready's send cycle, checked at a kill's ack.
+  std::map<unsigned, uint64_t> ready_at_;
+  bool ready_after_ack_done_ = false;
   unsigned ready_rr_ = 0;
   /// A kill's orphans (MA-55): their answers free the id and nothing else.
   std::set<unsigned> spm_kill_drop_;
@@ -931,6 +994,8 @@ private:
         Receiver::Msg m = take(c.ooe_miu, s);
         const unsigned rtag = unsigned(get(m.payload, c.ooe_miu, "rob_tag"));
         const unsigned tag = memKey(rtag, unsigned(get(m.payload, c.ooe_miu, "rs_idx")));
+        // OA 598 (b): one completion per memop, killed or not.
+        if (get(m.payload, c.ooe_miu, "mem_op") != kMemBulkDiscard) owed_cmpl_.insert(tag);
         // The memop's pipe footprint (OI-33): its width's span of pipes, from
         // its data position. MIU sizes its per-pipe work by it. A bulk
         // discard's fields are reserved zero (A-41), pipes among them.
@@ -1022,12 +1087,13 @@ private:
           }
         }
         kill_freed_.erase(rtag);   // the tag is live again
-        kill_noaddr_.erase(rtag);
+        if (kill_late_.owed(rtag)) pbin("kill_noaddr_reused");   // its late address has not come yet
         if (get(m.payload, c.ooe_miu, "mem_op") == kMemAtomicRead) a3_void_.erase(rtag);
         cmpl_row_[tag] = unsigned(get(m.payload, c.ooe_miu, "done_row"));   // OI-85
         order_.push_back(tag);
         auto aw = addr_wait_.find(rtag);
         if (aw != addr_wait_.end()) {
+          addrMeets(rtag, aw->second.tid, m.tid);
           addr_[tag] = aw->second;
           addr_wait_.erase(aw);
         }
@@ -1053,9 +1119,22 @@ private:
                       rtag, tag >> 16, t >> 16);
             tag = t;
           }
-        if (tag == ~0u && kill_noaddr_.erase(rtag)) {   // OA 596: its memop ended at the kill
-          pbin("kill_addr_late");
-          continue;
+        // late-addr-pairs (MA rev 366 (c)'s control): a killed memop's late
+        // address waits for the tag's next memop, as before OA 596, which
+        // addrMeets must catch.
+        // OA 596: an address of the memop the kill completed (its seq) is
+        // late, and dropped; MA rev 366 (c), rev 372: it never lands while a
+        // live memop holds its tag, and never meets one (addrMeets). Another
+        // seq on the tag: that address never came (LateAddr).
+        switch (kill_late_.land(rtag, uidSeq(m.tid), tag != ~0u)) {
+          case miu::LateAddr::kFresh: break;
+          case miu::LateAddr::kLateMeetsLive:
+            k_.fail("miu: rob tag %u's late address (its memop ended at a kill) lands while a live memop holds the tag (MA rev 372)", rtag);
+            [[fallthrough]];
+          case miu::LateAddr::kLate:
+            if (!ctl("late-addr-pairs")) { pbin("kill_addr_late"); continue; }
+            late_addr_tids_.insert(m.tid);
+            break;
         }
         if (tag == ~0u) {   // ahead of its memop: it pairs when the memop comes
           if (!addr_wait_.emplace(rtag, Addr{s, m.payload, m.tid}).second)
@@ -1070,6 +1149,7 @@ private:
           replay(tag, mo->second);   // a discarded memop's address: it ends here
           continue;
         }
+        addrMeets(rtag, m.tid, mo == memop_.end() ? 0 : mo->second.tid);
         addr_[tag] = {s, m.payload, m.tid};
       }
     for (unsigned s = 0; s != kChans[c.ooe_ret].rate; ++s)
@@ -1475,6 +1555,11 @@ private:
       else { mo.discarded = true; mo.disc_at = now_; }   // ended by its address, which is on its way
     }
     for (unsigned tag : now) { disc_at_[memop_[tag].tid] = now_; replay(tag, memop_[tag]); }
+    uint64_t n_spared = 0;
+    struct SparedPeak {
+      MiuModel &s; const uint64_t &n;
+      ~SparedPeak() { if (n) s.ppeak("spared_per_discard_peak", n); }
+    } spared_peak{*this, n_spared};
     for (auto it = jobs_.begin(); it != jobs_.end();) {
       Job &j = *it;
       if (j.walk || j.store || j.atom || j.warp != w || j.promised || !inRange(robOf(j.tag), branch, tail)) { ++it; continue; }
@@ -1485,6 +1570,9 @@ private:
       // the completion.
       if (safe_.count(j.tag) && !ctl("discard-after-safe") && !ctl("safe-then-replay")) {
         pbin("discard_spares_safe");
+        spared_[j.tid] = w;   // MA rev 389: holds the warp's ready until its last data write
+        if (!spare_at_.count(w)) spare_at_[w] = now_;
+        ++n_spared;
         ++it;
         continue;
       }
@@ -1523,11 +1611,9 @@ private:
     // counts the discards that do carry branch == tail.
     // early-ready: reported at the discard, not when its orphans are home.
     if (branch == tail) pbin("discard_whole");
-    if (!orphans_[w] || k_.brk == "early-ready") {
-      if (!(ready_pend_ >> w & 1u)) ready(w);   // one ready answers both
-    } else {
-      demo_wait_ |= uint64_t(1) << w;
-    }
+    // MA-63: one ready owed per discard, sent once the orphans are home
+    // (sendReady); early-ready sends it at once.
+    ready(w);
   }
 
   /// A memop not started, ended by a discard: its replay completion.
@@ -1576,19 +1662,40 @@ private:
   // fixed_latency, A-47), a data message already started first, and the
   // valid's lead (lead_fault), and a memop whose address is on its way at
   // the discard, ended when it lands (MIU's own pair lag; MA rev 336):
-  // 2 + CCV_MEMOP_CREDITS + 1 + 1 + CCV_LAT_MIU_PAIR_LAG.
-  static constexpr unsigned kDiscardBound = 4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag;
-  static_assert(kDiscardBound == 17, "MI's figure today (MA rev 336)");
+  // 2 + CCV_MEMOP_CREDITS + 1 + 1 + CCV_LAT_MIU_PAIR_LAG: TI's
+  // CCV_MIU_DISCARD_BOUND. MA-64 (re:MI-125): under CCV_MIU_CREDIT_AT_RECORD
+  // a slot also holds memops whose credits went home at their record, so
+  // the bound adds the in-flight records, 4 + CCV_MEMOP_CREDITS +
+  // CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG (25 at 8 records, 97 at
+  // 80); the records are the run's, narrowed by the environment. Here until
+  // TI derives it (MI-127). Replay order is unchanged.
+  // TI-710 moves the parameter to the records form for every run; the
+  // model keeps the switch, so it takes either form and derives its own.
+  static constexpr unsigned kDiscardBase = 4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag;
+  static_assert(ccv::prov::kMiuDiscardBound == kDiscardBase ||
+                    ccv::prov::kMiuDiscardBound == kDiscardBase + ccv::kMiuMemopsInflight,
+                "CCV_MIU_DISCARD_BOUND's derivation (MA rev 336, TI-710)");
+  unsigned discardBound() const { return kDiscardBase + (credit_at_rec_ ? recs_ : 0u); }
   // replay-late: holds the first discard's replay one cycle past the bound.
   bool replayLate(uint64_t tid) {
     if (replay_late_done_ || !ctl("replay-late")) return false;
     const auto da = disc_at_.find(tid);
     if (da == disc_at_.end()) return false;
-    if (now_ - da->second <= kDiscardBound) return true;
+    if (now_ - da->second <= discardBound()) return true;
     replay_late_done_ = true;
     return false;
   }
 
+  /// MA rev 366 (c): an address never meets a live job other than its own
+  /// memop's, a killed memop's late address above all. Checked against
+  /// ccv-sim's sequence number, which the address and its memop share.
+  void addrMeets(unsigned rtag, uint64_t addr_tid, uint64_t memop_tid) {
+    if (late_addr_tids_.erase(addr_tid))
+      k_.fail("miu: rob tag %u's late address (its memop ended at a kill) meets a live job (MA rev 366 (c))", rtag);
+    if (!addr_tid || !memop_tid || uidSeq(addr_tid) == uidSeq(memop_tid)) return;
+    k_.fail("miu: rob tag %u's address (seq %llu) pairs with another instruction's memop (seq %llu) (MA rev 366 (c))",
+            rtag, (unsigned long long)uidSeq(addr_tid), (unsigned long long)uidSeq(memop_tid));
+  }
   void sendCmpl(unsigned slot, const Bits &m, uint64_t tid) {
     const Ch &c = ch();
     // A load sent safe completes once, with status ok (MA rev 266; OA 533).
@@ -1601,16 +1708,30 @@ private:
           k_.fail("miu: rob tag %u (RS row %u), sent safe, completes with status %u", rt, rs, st);
       }
     }
+    {
+      // OA 598 (b): one completion per memop, killed or not. cmpl-twice:
+      // the first replay completion leaves twice, which must fail.
+      const unsigned rt = unsigned(get(m, c.miu_ooe, "rob_tag"));
+      const unsigned rs = unsigned(get(m, c.miu_ooe, "rs_idx"));
+      if (!owed_cmpl_.erase(memKey(rt, rs)))
+        k_.fail("miu: rob tag %u (RS row %u) completes with no memop owed one: a second completion (OA 598 (b))", rt, rs);
+      if (!cmpl_twice_done_ && ctl("cmpl-twice") && get(m, c.miu_ooe, "status") == kStatusReplay) {
+        cmpl_twice_done_ = true;
+        sendCmpl(slot, m, tid);
+        return;
+      }
+    }
     send(c.miu_ooe, slot, withLead(m), tid);
     if (auto da = disc_at_.find(tid); da != disc_at_.end()) {
       if (get(m, c.miu_ooe, "status") == kStatusReplay) {
         const uint64_t d = now_ - da->second;
         k_.peak("discard_replay_peak", d);
+        ppeak("replay_peak", d);
         disc_peak_ = std::max(disc_peak_, d);
-        if (d > kDiscardBound)
+        if (d > discardBound())
           k_.fail("miu: rob tag %u's replay completes %llu cycles after its discard, past "
-                  "CCV_MIU_DISCARD_BOUND %u (MA rev 330 (a))",
-                  unsigned(get(m, c.miu_ooe, "rob_tag")), (unsigned long long)d, kDiscardBound);
+                  "the discard bound %u (CCV_MIU_DISCARD_BOUND, plus the records under credit-at-record; MA-64)",
+                  unsigned(get(m, c.miu_ooe, "rob_tag")), (unsigned long long)d, discardBound());
       }
       disc_at_.erase(da);
     }
@@ -1777,33 +1898,65 @@ private:
 
   void ready(unsigned w) {
     if (k_.brk == "no-ready") return;
-    // No ready is lost (MA-55): a demotion's ready is pending at most once,
-    // since RAU sends no second demotion before the first's restore.
-    if (ready_pend_ >> w & 1u)
-      k_.fail("miu: a ready for warp %u while its last is still pending: one is lost (MA-55)", w);
-    ready_pend_ |= uint64_t(1) << w;
+    // MA-63: no ready is lost; a second demotion before the first's ready
+    // owes a second. ready-merge: the count kept as a bit, as MA-55 had it.
+    if (!rdy_.demote(w, ctl("ready-merge")))
+      k_.fail("miu: warp %u owes %u readies, past WA's bound %u (MA-63, MA rev 377)", w, rdy_.owed(w),
+              miu::ReadyOwed::kMax);
+    k_.peak("ready_owed_peak", rdy_.owed(w));
+    ro_peak_ = std::max(ro_peak_, rdy_.owed(w));
+    readyBooks(w);
+  }
+  /// MA rev 389 (re:MI-122): a load a bulk discard spares (OA 528) counts in
+  /// its warp's orphan count for the ready only, from the discard until its
+  /// last data write to RCU has left MIU; it keeps its data and completion,
+  /// and the drain count is unchanged. Control ready-before-spared sends
+  /// the ready anyway, which the check in sendReady catches.
+  std::map<uint64_t, unsigned> spared_;   ///< spared loads by identity -> warp
+  std::map<unsigned, uint64_t> spare_at_;  ///< warp -> its first sparing discard since its last ready
+  unsigned sparedLive(unsigned w) {
+    unsigned n = 0;
+    for (auto it = spared_.begin(); it != spared_.end();) {
+      const uint64_t t = it->first;
+      bool live = false;
+      for (const Job &j : jobs_) live = live || (!j.store && j.tid == t);
+      for (const Q &q : to_rcu_) live = live || q.tid == t;
+      for (const Timed &x : timed_) live = live || (x.data.tid == t && !x.ecc);
+      for (const Timed &x : held_) live = live || x.data.tid == t;
+      if (!live) { it = spared_.erase(it); continue; }
+      n += it->second == w;
+      ++it;
+    }
+    return n;
   }
   /// One pending ready a cycle, round robin over the warps (MA-55).
   void sendReady() {
     const Ch &c = ch();
-    if (!ready_pend_ || !free(c.miu_ready, 0)) return;
+    if (!anyOwed() || !free(c.miu_ready, 0)) return;
     for (unsigned i = 0; i != 64; ++i) {
       const unsigned w = (ready_rr_ + i) & 63u;
-      if (!(ready_pend_ >> w & 1u)) continue;
+      if (!rdy_.owed(w)) continue;
+      if (orphans_.count(w) && orphans_.at(w) && k_.brk != "early-ready") continue;
+      const unsigned sp = sparedLive(w);
+      if (sp && !ctl("ready-before-spared")) { pbin("ready_held_spared"); continue; }
+      if (sp)
+        k_.fail("miu: warp %u's ready goes with %u spared loads still to write (MA rev 389)", w, sp);
+      if (const auto sa = spare_at_.find(w); sa != spare_at_.end()) {
+        ppeak("ready_spared_wait_peak", now_ - sa->second);
+        spare_at_.erase(sa);
+      }
       Bits r = msgOf(c.miu_ready);
       put(r, c.miu_ready, "warp_id", w);
       send(c.miu_ready, 0, r, makeUid(IdClass::kNone, 0));
-      ready_pend_ &= ~(uint64_t(1) << w);
+      ready_at_[w] = now_;
+      rdy_.sent(w);
+      readyBooks(w);
       ready_rr_ = (w + 1) & 63u;
       return;
     }
   }
   /// A warp's orphan count fell to zero: its demotion, if one waits, is ready.
-  void orphansHome(unsigned w) {
-    if (!(demo_wait_ >> w & 1u)) return;
-    demo_wait_ &= ~(uint64_t(1) << w);
-    if (k_.brk != "early-ready") ready(w);
-  }
+  void orphansHome(unsigned) {}   // MA-63: sendReady polls the count
 
   /// Committed stores first (they are older than anything still issuing),
   /// then the oldest memop whose address has arrived.
@@ -2654,8 +2807,12 @@ private:
     // The A3 of a pass whose A1 the kill ended unstarted (killFree, more 0):
     // OOE sent it on that completion. Its read never ran, so nothing is
     // held and nothing is written; it completes, more 0 (MI-107).
-    if (st == atom_.end() && a3_void_.erase(robOf(tag))) {
+    const auto av = a3_void_.find(robOf(tag));
+    if (st == atom_.end() && av != a3_void_.end()) {
       pbin("kill_a3_void");
+      if (!(kmask_ >> (av->second & 31) & 1u))
+        k_.fail("miu: rob tag %u's A3 landed after its kill's ack; the ack waits for it (OA 598)", robOf(tag));
+      a3_void_.erase(av);
       Bits m = cmpl(j);
       put(m, c.miu_ooe, "more", 0);
       to_ooe_.push_back({j.memop_slot, m, j.tid});
@@ -2733,8 +2890,20 @@ private:
     j.serial = ++serial_;
     j.h = now_;
     j.first = !j.fp.empty();
+    // OA 613 (re:MI-123): OOE holds the RS entry until the data is in, so
+    // (rob_tag, rs_idx) names one live load. load-key-stale keeps every
+    // load's key live once its load has gone (a free that never comes),
+    // which the key's next owner must fail.
+    if (!j.store && !j.walk) {
+      bool dup = stale_keys_.count(j.tag) != 0;
+      for (const Job &o : jobs_) dup = dup || (!o.store && !o.walk && o.tag == j.tag);
+      if (dup)
+        k_.fail("miu: rob tag %u (RS row %u) names two live loads (OA 613)", robOf(j.tag), j.rs_idx);
+      if (ctl("load-key-stale")) stale_keys_.insert(j.tag);
+    }
     jobs_.push_back(std::move(j));
   }
+  std::set<unsigned> stale_keys_;   ///< load-key-stale: every load's key, kept
 
   /// A contracted load's first pass (MA-4): its F pipes split the warp into
   /// F groups of 32/F lanes, group g's lookup the line of its lowest active
@@ -2849,13 +3018,15 @@ private:
   /// earliest: it yields its slot's cycle to a refill hint or a no_hit and
   /// goes the next cycle. Once it has gone, MIU completes the load exactly
   /// once, with data and status ok, and a bulk discard spares it (OA 528).
-  /// On while ccv_miu_ooe_cmpl_hint has the safe field (OI-260's
-  /// provisional one; CCV_MIU_SAFE=0 turns it off); without the field,
-  /// CCV_MIU_SAFE=1 marks loads sent safe with no beat (model-only).
+  /// Opt-in (AR 491, MA rev 384, OA 606; MI-119): off unless
+  /// CCV_MIU_SAFE=1, whatever the schema, until Daniel decides on early
+  /// retirement; the beat cost stream half its bandwidth (OI-310, OI-313).
+  /// With ccv_miu_ooe_cmpl_hint's safe field (OI-260) the beat goes; without
+  /// it, loads are marked sent safe with no beat (model-only).
   const bool safe_field_ = hasField(ch().cmpl_hint, "safe");
-  const bool safe_on_ = [this] {
+  const bool safe_on_ = [] {
     const char *v = std::getenv("CCV_MIU_SAFE");
-    return safe_field_ ? !(v && *v == '0') : (v && *v == '1');
+    return v && *v == '1';
   }();
   std::set<unsigned> safe_;   ///< memKeys sent safe, until their completion
   void markSafe(const Job &j) {
@@ -3785,6 +3956,11 @@ private:
   /// here as well, and printed as one MIUBINS line at the end of the run
   /// under CCV_MIU_PBINS=1.
   std::map<std::string, uint64_t> pbin_;
+  /// A peak among the MIU bins (MA rev 386's per-demotion figures).
+  void ppeak(const char *n, uint64_t v) {
+    k_.peak(n, v);
+    pbin_[n] = std::max(pbin_[n], v);
+  }
   void pbin(const char *n) {
     k_.hit(n);
     ++pbin_[n];
@@ -3838,7 +4014,7 @@ private:
   }
   bool busy() const override {
     return cred_pend_ent_ || cred_pend_std_ || !jobs_.empty() || !drops_.empty() || !late_faults_.empty() || !held_.empty() || !ecc_beats_.empty() || !order_.empty() || !stores_.empty() || !timed_.empty() ||
-           !hints_.empty() || !orphan_.empty() || ready_pend_ != 0 || !ue_first_.empty() ||
+           !hints_.empty() || !orphan_.empty() || anyOwed() || !ue_first_.empty() ||
            !rec_drop_.empty() || !addr_wait_.empty() ||
            !spm_out_.empty() || !spm_orphan_.empty() ||
            !committed_.empty() || !to_rcu_.empty() || !to_ooe_.empty() ||
