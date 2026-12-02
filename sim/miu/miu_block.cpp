@@ -856,6 +856,9 @@ private:
       Bits m = msgOf(c.cmpl_hint);
       put(m, c.cmpl_hint, "rs_idx", j.rs_idx);
       put(m, c.cmpl_hint, "rob_tag", k_.brk == "hint-wrong-tag" ? robOf(j.tag) ^ 1u : robOf(j.tag));
+      // safe-on-refill, as the stub's (DI-103): safe on this refill hint,
+      // no_hit clear, which sendHint and the bank's payload_rule refuse.
+      if (ctl("safe-on-refill") && hasField(c.cmpl_hint, "safe")) put(m, c.cmpl_hint, "safe", 1);
       hints_.push_back({h, {ms, m, j.tid}});
       ++resv_[{c.cmpl_hint, ms}];
       ++resv_[{c.miu_ooe, ms}];
@@ -1715,12 +1718,17 @@ private:
     k_.fail("miu: rob tag %u's address (seq %llu) pairs with another instruction's memop (seq %llu) (MA rev 366 (c))",
             rtag, (unsigned long long)uidSeq(addr_tid), (unsigned long long)uidSeq(memop_tid));
   }
+  /// The RS row MIU's own key holds for a completion: rs-echo corrupts the
+  /// wire's copy only (OOE must refuse it), never MIU's bookkeeping (DI-103).
+  unsigned rsOwn(const Bits &m) const {
+    return unsigned(get(m, ch().miu_ooe, "rs_idx")) ^ (k_.brk == "rs-echo" ? 1u : 0u);
+  }
   void sendCmpl(unsigned slot, const Bits &m, uint64_t tid) {
     const Ch &c = ch();
     // A load sent safe completes once, with status ok (MA rev 266; OA 533).
     if (!safe_.empty()) {
       const unsigned rt = unsigned(get(m, c.miu_ooe, "rob_tag"));
-      const unsigned rs = unsigned(get(m, c.miu_ooe, "rs_idx"));
+      const unsigned rs = rsOwn(m);
       if (safe_.erase(memKey(rt, rs))) {
         const unsigned st = unsigned(get(m, c.miu_ooe, "status"));
         if (st != kStatusComplete)
@@ -1731,7 +1739,7 @@ private:
       // OA 598 (b): one completion per memop, killed or not. cmpl-twice:
       // the first replay completion leaves twice, which must fail.
       const unsigned rt = unsigned(get(m, c.miu_ooe, "rob_tag"));
-      const unsigned rs = unsigned(get(m, c.miu_ooe, "rs_idx"));
+      const unsigned rs = rsOwn(m);
       if (!owed_cmpl_.erase(memKey(rt, rs)))
         k_.fail("miu: rob tag %u (RS row %u) completes with no memop owed one: a second completion (OA 598 (b))", rt, rs);
       if (!cmpl_twice_done_ && ctl("cmpl-twice") && get(m, c.miu_ooe, "status") == kStatusReplay) {
@@ -3127,10 +3135,14 @@ private:
       }
   }
   /// The lanes of job j on line `line`.
-  static uint32_t lanesOn(const Job &j, uint64_t line) {
+  uint32_t lanesOn(const Job &j, uint64_t line) const {
+    // one-line: every lane taken to lie in the first active lane's line, as
+    // the job's line list has it, so the lanes past the boundary load from
+    // it and the load check below names them (DI-103, the stub's form).
+    const bool one = ctl("one-line") && !j.lines.empty();
     uint32_t m = 0;
     for (unsigned l = 0; l != kLanes; ++l)
-      if ((j.active >> l & 1u) && keyOf(j, l) == line) m |= 1u << l;
+      if ((j.active >> l & 1u) && (one ? j.lines[0].line : keyOf(j, l)) == line) m |= 1u << l;
     return m;
   }
   /// A record's line answered (or supplied by a kill).
