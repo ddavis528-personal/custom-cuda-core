@@ -41,58 +41,21 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    task trig_012HeCB5PRdC5uQzvjzTtU7g then, keep the register read), merges
    the source the SWEEP-n names, and gate-push refuses a push lacking one of
    the last 2 release sources. Nothing changes until SWEEP-1.
-00000. PUSHED 7f5083dd5 (SCOPED PASS 11/29; park model N=1 era), before that ce4cc0b03: di-evr (DI-106 EvictR held,
-   DI-108 model side, DI-37 CHECK corrected to 16 per MA rev 403-404,
-   CCV_DCU_STATS bins/peaks). Open:
-   - MA-66: DI-112 (.200676, rev 150) measured park N=1/2/4 + level W=16
-     on coremark128 pair (scratchpad/cm-park.sh in base2): park peak = N
-     always, bank holds 12465/6941/4293/2272, waits>=W 2831 unchanged (MIU
-     doesn't yield yet), no perf change. Model 89894dc75 (CCV_DCU_PARK/_W
-     env, controls dcu-no-park/no-yield) merged in main eaf058f58, gating.
-     DI-113 (.202443, rev 151): TI the level channel + params, MI honors.
-     MA rev 407: provisional W=16, N=1 (model default, evr 0ff0ead48, not
-     yet in main). DI-114 (.203367, rev 152): full park breaks the 32 bound
-     (51+lambda); descriptor park 16x38b priced. AFTER THE GATE: measure an
-     unbounded park's peak (CCV_DCU_PARK=64) and the line-conflict rate.
-     MA rev 408 RULED: descriptor park 16x38b, pin by check, fill bound 32,
-     DI-37 exemption gone; per-set cap 7 is a reservation at bank-read issue.
-     Model done: evr cb1ab04b7 (gate-scratch/DI-evr; base2 a098b450d has it +
-     local main.cpp break modes). Cap only MEASURED (dcu_park_cap_defer):
-     enforce next. AR 497 / MA rev 409: every late term is W + lambda + L_c + 1
-     (L_c = MIU contract horizon from MI; lambda from links.json), in the
-     store-read (146 + ...) and probe-answer bounds too; level from a DCU flop,
-     reset 0; dcu-no-yield must fail past the bound (needs MIU to yield).
-     MA rev 410: W = 8 final (evr commit after cb1ab04b7). DI-115 (.206104, rev 153)
-     asks MI to push the MI-135 yield prototype to scratch.
-     DI-116 (.207690, rev 154): re-measured with MI-136's yield patch (applied by
-     hand in base2; scratchpad/cm-yield.sh): park 16 still fills (607 CHECKs),
-     late max 133 vs ~20, unbounded peak 56, -3.1% retired. The 16-entry
-     argument was wrong (request credit returns at entLeave). Options to MA:
-     (a) credit held to launch, (b) wider yield, (c) bounded hold. WAIT for
-     MA's pick; the descriptor park is NOT in main (evr b6b1fe7e7 only).
-     MA rev 411 picked (a); DI-117 (.210130, rev 155): (a) in model (evr
-     10ffccb0b, CCV_DCU_LATE_CREDIT) bounds owed at 128 (per-bank credits),
-     late max still 135, -2.2%; S1/stream unchanged. Asked MA for (b) /
-     an owed cap, MI for a (b) yield patch. Scripts: scratchpad/cm-yield.sh,
-     s1-stream.sh (base2 = throwaway with MI-136 patch by hand).
-     MA rev 413 (all-slots level + per-bank park cap k, evr be33fac7d):
-     DI-118 (.212466, rev 156): k2 -0.15% vs park 0, 0 CHECKs, late max 59
-     (k4 62/-1.7%, kinf 64/-1.9%, p0 61). Derived bound ~24 misses ~35:
-     MA rev 414: k=2 picked + oldest-first rules (evr 35b5dd500,
-     CCV_DCU_OLDEST_FIRST, off). DI-119 (.214775, rev 157): split (base2
-     XWAIT instrumentation, scratchpad/cm-split3.sh): response stage max 14
-     at k=2 (bound 24 ok), bank queue before the read max 60 = the tail;
-     oldest-first -2.6%, 40 park-full CHECKs, propose drop.
-     MA rev 416: drop (evr 3506f6bcd), level ages from read (Rsp::rd, evr
-     64d532ee4), CCV_DCU_PARK_AGE tie-break (off). DI-120 (.216882, rev
-     158): k=2 rs max 18 <= 24, 0 CHECKs, -0.40%; control 2789 CHECKs; bank
-     queue worst 70 (2-cycle bank), derivation sent; tie-break off. WAIT MA:
-     defaults + bank-queue ceiling. Scripts: scratchpad/cm-416.sh (B arms). Standing (MA rev 404):
-     report dcu_fill_late_exempt + dcu_fill_wait_late_max with each run.
-   - TI: CCV_DCU_FILL_MERGE_MAX = 4 + require (DI-108; then model merge and
-     dcu_mshr LD read it + RTL assertion), two --break modes in
-     sim/skel/main.cpp (DI-109). DI-103: IMPL_PINS 18e4c8c7 (DI-pins).
-   - RTL of the EvictR promotion waits for slice 2 part 2.
+00000. PUSHED 9853171ff (SCOPED PASS 11/29): MA-66 park model (descriptor
+   park 16, per-bank cap k=2, level from the bank read Rsp::rd, tie-break
+   CCV_DCU_PARK_AGE off; oldest-first dropped at -2.6%). Since, in evr
+   (gate-scratch/DI-evr, NOT gated): e028868e9 fill answers rank ahead of
+   parked re-reads (MA rev 421 (a)); 82de8b1b9 CCV_DCU_PARK_W_FILL 4 (a fill
+   answer raises the level at W_f), bounds from terms: rsFillBound
+   4+3+8+1+ceil(16/4)=20, rsBound 8+3+8+1+ceil(32/4)=28, lqBound 178 (CHECK,
+   Req::qd counts from a relook), probe read 261 binned until a kernel probes.
+   NEXT: coremark128 k=2 on base2 (scratchpad/cm-422.sh, W_f 4 vs 8; baseline
+   16481 retired, p0 16548), the 71 kernels (scratchpad/evr-kern417.sh), post
+   to DI-124 (MA, AR), merge evr into main, gate. rs_check (CCV_DCU_RS_CHECK)
+   stays off in the hosts until TI lands DI-113 (level channel, params incl.
+   CCV_DCU_LOAD_QUEUE_BOUND) and MI the yield; then turn it on. base2 is a
+   throwaway (MIU yield hack, XWAIT/XQUEUE instrumentation): never push it.
+   Waiting on TI: DI-113, DI-108, DI-109, DI-103, DI-98.
 0000. PUSHED 6e02945e (SCOPED PASS 24/28): the 12-01 sweep, 7 branches
    (RA 126afa13, 564baaef, MI 58815650, AR 80102643, OA 9eb50716, RH
    c22116ce, MA spec). sweep-merge left 2 unsettled; settled by hand on its
@@ -184,5 +147,5 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 
 ## Register bookmarks
 Sweep 12-02: MI 157, MA 405, AR 496, OA 614, TI 704, OI 518, DA 141, RA 201,
-RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-120 (.216882, rev 158); MA rev 416.
+RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-124 (.225719, rev 162); MA rev 422; AR 501.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
