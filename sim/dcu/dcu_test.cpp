@@ -1420,6 +1420,34 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
 
+  // The response park (MA-66, MA rev 406): a bank's late answer that finds
+  // every slot taken by contracted answers moves to the park and frees its
+  // bank; without a park, or under dcu-no-park, it holds its bank. Slots 0
+  // and 1 read bank 0 (one loses: a late answer), then hits on all four
+  // slots to other banks take every slot in the cycle that answer is due.
+  for (const char *mode : {"park", "nopark", "dcu-no-park"})
+    test(std::string("rsp-park-").append(mode).c_str(), [&] {
+      Config c = cfg(9);
+      c.park = std::string(mode) == "nopark" ? 0 : 1;
+      if (std::string(mode) == "dcu-no-park") c.brk = mode;
+      Bench b(c);
+      std::vector<uint64_t> l;
+      for (unsigned k = 0; k != 5; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..4
+      for (uint64_t pa : l) warm(b, pa);
+      warm(b, l[0] + 8 * kLineBytes);
+      const uint64_t T = b.t;
+      b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, l[0] + 8 * kLineBytes)};
+      unsigned id = 10;
+      for (uint64_t d = 2; d != 10; d += 2)   // even cycles: a bank re-reads no sooner
+        for (unsigned s = 0; s != kSlots; ++s, ++id) b.reqs[T + d].push_back(rd(s, id, l[1 + s]));
+      b.run(T + 60);
+      EXPECT(b.rsp(1) && b.rsp(2), "both answered");
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      const uint64_t held = b.h.bins["dcu_late_holds_bank"], parked = b.h.bins["dcu_rsp_parked"];
+      if (std::string(mode) == "park") EXPECT(parked == 1 && held == 0, "parked %llu, held %llu", (unsigned long long)parked, (unsigned long long)held);
+      else EXPECT(parked == 0 && held >= 1, "parked %llu, held %llu", (unsigned long long)parked, (unsigned long long)held);
+    });
+
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
   else std::printf("dcu-test: all passed\n");
   return g_fail ? 1 : 0;
