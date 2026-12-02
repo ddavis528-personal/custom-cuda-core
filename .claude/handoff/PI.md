@@ -1,0 +1,65 @@
+# PI handoff (PCA implementation)
+
+Session session_01QPk2jwn2SMZaq2ZEqkeg8m. Branch `ccr-d7928e6a-vw8cq0` in
+both repos (the compiler checkout's branch is an old CP commit, cc69326; PI
+owns nothing there). Brief: docs/pca-impl.md (WA); spec: PCA tab of the
+per-block specs (live rev 83; snapshot docs/design-snapshots/pca-spec.md).
+Started by Daniel 2026-12-02. Session home installed (Daniel approved).
+Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
+
+## Working rules beyond CLAUDE.md
+- Base: main at bf2a7776 (ce6eb9b3, ti-rau1, is in it), merged with WA's
+  56253097 (PI tab, roster line, pca-impl.md at tab rev 83). Merge others
+  with `tools/sweep-merge.sh`; on "unsettled", a hand merge of only the
+  named files, with git merge --no-commit under a timeout.
+- Push only via `CCV_PUSH_BRANCHES=ccr-d7928e6a-vw8cq0 tools/gate-push.sh`,
+  then `tools/gate-wait.sh` as a background task. Never ungated.
+- 4 cores / 15 GB: gate with `CCV_JOBS=2` (4 jobs OOMed check-cg for WA).
+  Toolchain not yet installed in this container (no build/, no verilator).
+- Own only sim/pca/, test/pca/, rtl/pca/ (once WA's Phase 2 lands), the PI
+  tab, and `<module>.ngd.json` files (numbers are WA's). Schema, params,
+  tools, stubs, kernel.cpp make*, blocks.list, events.json, check-kernel.sh
+  = rows to TI. Architecture, budgets, partition, exit criteria = rows to WA.
+- Model follows the PCA tab, not the stub (WA-23 (a)): keep a killed warp's
+  places for RAU, ack only once every credit is home. Decisions from own
+  receivers and registered state only; oracle for checks only.
+- Refusals become RTL assertions in a bind file too (WA re WI-24 (2), tab
+  rev 83). Row credit on ccv_rcu_pca_mig leaves PCA from a flop at 0 NGD
+  (AR 487; never FLOPPED 1 PULSE 0).
+- Read register rows via `register-reader`; red gates via `gate-triage`.
+- Read the ISA from the pinned snapshot (tools/compiler.lock 6536de5 = v1.8
+  era); v1.9 (O-88..O-94, IS-28) is on IS's compiler branch 8d23f02.
+
+## Register bookmarks (session-start read, 2026-12-02)
+Conventions 23, AR 488, OA 604, IS 211, TI 699 (TI-703), OI 509, CP 167,
+RA 191, RI 114 (RI-86), MA 380, MI 139, DI 140, WA 70 (WA-31; resp AR 487),
+DA 141, PI 1 (empty). Nothing with PI in Needs. OA, IS, OI, CP, MA, MI, DI
+were not read row by row at start (revs only).
+
+## Findings from ramp-up
+1. Task 118 (TI-691 (3), (5), (10)) not landed: no makePca/CCV_PCA_IMPL, no
+   blocks.list or gate-scope entry (sim/pca falls to ALL = full gate per
+   push), no check-pca-unit, no CCV_PCA_ECC_INJECT, no per-mask killQuiet,
+   no mixed RAU/PCA check-skel builds. TI-698..TI-703 call it "next".
+2. schema/events.json has no PCA events; lock-step will need them (TI).
+3. None of the tab's four controls exists in the skeleton (pca-interleave,
+   pca-early-done, pca-ecc-off, pca-kill-early-ack); stub has pca-row-order,
+   early-restore-done, pca-place. check-kernel.sh ~2474 says places =
+   PARKED + 1 (now + 3).
+4. RCU's kill terms and RI's interleave bench control (aff0a83f) are on
+   ri-wa12, not main: clearing the dead mask is safe only by timing.
+5. CLAUDE.md has no start pointer for PI/WI; roadmap Part 0 predates RAU/PCA.
+
+## Open work, most urgent first
+1. Phase 0: done here: WA merge a416577a, roster 0bc6d11d, session home,
+   sweep task, this file. Left: toolchain + regen, first gated push; PI-1
+   to TI (task 118 and findings 1-3).
+2. Phase 1 (M0): sim/pca/ in the RCU pattern: pca_core.{h,cpp}
+   (skeleton-free), pca_block.cpp (ports, makePcaModel), pca_test.cpp +
+   run-tests.sh with an exact PASS line. Unit-test banking, restore pipe and
+   skid, credit loop, demotion vs restore, kill/epoch/dead mask, SECDED/ue,
+   clock-gate idle, every refusal.
+3. Report depths early to WA (Phase 2): 1,024-bit SECDED row path, row
+   address place*16+place+row, divergence RF read onto ccv_pca_fet_mig.
+4. Measure the 3 x 2 restore table (first valid to last credit; command to
+   done; R idle and K = 4) for WA and TI-703's restore-done bound.
