@@ -32,8 +32,8 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
 
 ## Register bookmarks (session-start read, 2026-12-02)
 Conventions 23, AR 489, OA 604, IS 211, TI 701 (TI-705), OI 509, CP 167,
-RA 192, RI 114 (RI-86), MA 380, MI 139, DI 140, WA 71 (re:RA-192),
-DA 141, PI 5 (PI-1; re:TI-704: bit2 = UE in one slice, PI pushes sim/pca on
+MA 380, MI 139, DI 140,
+DA 141, WA 73 (re:PI-2), RA 194, RI 116 (RI-88), PI 6 (PI-5; PI-1; re:TI-704: bit2 = UE in one slice, PI pushes sim/pca on
 its branch; PI-2 to PI-4, grilling round 1, rev 5). Nothing with PI in Needs. OA, IS, OI, CP, MA, MI, DI
 were not read row by row at start (revs only).
 
@@ -51,25 +51,53 @@ were not read row by row at start (revs only).
    ri-wa12, not main: clearing the dead mask is safe only by timing.
 5. CLAUDE.md has no start pointer for PI/WI; roadmap Part 0 predates RAU/PCA.
 
+## Model rules settled in round 1 (beyond tab rev 83; WA rev 73 re PI-2,
+## RA 193/194, RI-87/88, AR 489, TI-705). Full digest: PI-2 rows in WA tab.
+- Loop: COMB 8 cycles in model and RTL (A1). Skeleton can't yet (PI-5 (1));
+  run its 9-cycle loop meanwhile, name it, report both, tag figures by mode.
+- K = 4 is OOE's idle-R (R busy 3 of every 4), not MIG_MAX (A2). No 72
+  assert (A3): log cmd->done and first-valid->last-credit, median/worst.
+- Read row k when c + 2 > p + q (B1). Credits go oldest-first; to the skid
+  head, else the oldest unreserved pipe row, which sends at its s+2 (B2;
+  a credit landing that cycle counts under COMB). Row 0 + div RF read only
+  with a fet_mig credit (B3). Tail clears at last credit home; done pends
+  per warp; assert on the tail (B6). Refuse > MIG_MAX at PCA, cmd landing
+  to done send, demotions too (B7). Bank turn on back-to-back = stat
+  restore_bank_turn, not a bin (B8).
+- Demotion: receive FIFO depth 4, head-only writes; same-cycle cmd+row
+  writes (C2); refuse a demotion row/div state for a restoring warp, after
+  the dead-mask check (C4); staging register by directed test (C5).
+  Row before its command: accept, reach row_before_cmd by unit test (RA 192).
+- Banks: read wins a tie; write waits <= 6 from writable, steady state too;
+  report a 7, don't loosen (D2). bank_stall counts cycles (D3).
+- Kill: in kill_valid's cycle no read, no fet send, no done decided; rows
+  already read still go (E1). At mask: drop shadow for every warp in it,
+  queued restores, pipe/skid rows, rx rows, staged state; dead |= mask,
+  bit clears at that warp's next command (E2, E3). Credits return in landing
+  order (RA 193): count killed-warp rows sent through the mask cycle, ack
+  when that many are home (E5). New epoch: union, old never acked (E6).
+  Assert 28 from kill_valid's cycle to ack high (E8).
+- ECC: per-slice flip set, no Hamming (F1); ce counted at check s+2 for
+  every read (F2); ue row goes out as read (F3; RCU round-trip check fires
+  until RI's exemption, say so in notes); after a ue's s+2 read/send
+  nothing, drop pipe/skid incl. the next restore's (F4). ce_alert via
+  cru_err send ue 0 warp 0, a cycle after the count (F5). ue done waits for
+  both done and cru_err credits; a demotion done may pass it (G1).
+- Enable also on while a cru_err message waits (H1); assert no state change
+  with enable off but input landings. Wakes: flops written every cycle (H2).
+- Events: PCA_READ, _WRITE, _SKID, _DONE, _KILL_DROP, _ECC, _IDLE, _DIV.
+  Unit-harness bins count for M0 once check-pca-unit gates them (I1).
+  pca-kill-early-ack pending TI's kill-quiet check (I2, PI-5 (2)). No cycle
+  bar; >0.2% slowdown on S1/cm32/cm128 goes to WA (I4).
+- RCU side: demotion row gap <= 1 while dm_cred > 0 and PCA not stalling
+  (RA 194, RI asserts). RI-87 (1): name the ue-exemption hook for RI.
+
 ## Open work, most urgent first
-0. Grilling round 1 out (PI tab rev 5; draft in the session scratchpad
-   grill/pi-round1.md): PI-2 to WA (A-J, 42 questions), PI-3 to RI, RA, AR
-   (5), PI-4 to TI (5). Notices delivered to all five. Fold answers into
-   the model as they land; the sharpest: A1 (COMB vs the skeleton's sender:
-   8- or 9-cycle loop), B1 (the read-ahead formula), E5 (kill-ack counting),
-   F3 with PI-3 (1) (a ue row vs RCU's round-trip check), H2 (wake lead).
-   Answers in: TI-705 (PI-4: no sender mode unless WA wants 8; counts as
-   COVER bins pca_saves/restores/ce/ue; SV-top ERR_CTRL task for inject;
-   CCV_PCA_CE_THRESHOLD with TI task 129; events with makePca's batch).
-   AR 489 (PI-3 (5): FET depth 4 both ways, takes on landing, never
-   withholds credit; no dir-0 send after its mask, in-flight one dropped by
-   PCA's dead mask; B3, E4 agreed). RA 192 (PI-3 (3): no row-0/command order
-   promised, row gaps bounded only by PCA's credits; (4) NOT agreed: credits
-   are anonymous, a dead pop's credit can pass an earlier live row's, so the
-   kill ack counts credits: snapshot those outstanding at the mask, ack once
-   that many are home). WA re RA-192 (rev 71): row_before_cmd unreachable at
-   today's links (command by s+3, row 0 at s+7+), reach it by a unit test.
-   Still open: WA on PI-2, RI on PI-3 (1)-(3).
+0. Round 1 closed but PI-2 (WA answered all, rev 73; folded above) and
+   PI-4/PI-5 (TI). PI-5 raised at PI rev 6, notice delivered: COMB sender
+   mode, kill-quiet skeleton check, PI-4 (2)-(5) settled by WA. Close PI-2
+   once the model holds the rules; WA folds tab edits (A3, B1, B7, C4, G1,
+   H1, I2) in its next rev: re-snapshot pca-spec.md then.
 1. Phase 0: done: WA merge a416577a, roster 0bc6d11d, session home, sweep
    task, this file; PI-1 (task 118 and findings 1-3, 5) raised to TI at PI
    tab rev 2, notice delivered. Toolchain in; first gated push 06f2afa9
