@@ -29,7 +29,7 @@ module rec_top #(
   input  logic [NS*EW-1:0]   ae_cm01h,
   input  logic [NS*NL-1:0]   am_cm01h,
   input  logic [NS*NL*AW-1:0] vl_cm01h,
-  output logic [NS*RW-1:0]   ar_cm02h,
+  output logic [NS*RW-1:0]   ar_cm01h,
   output logic [NE-1:0]      rf_cm02h,
   output logic [NE*AW-1:0]   va_cm02h,
   output logic [NE*TW-1:0]   rt_cm02h,
@@ -63,7 +63,7 @@ module rec_top #(
   miu_rec #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NF(NF), .NB(NB), .NQ(NQ)) u_rec (
     .miu_core_clk, .rst_n,
     .rq_cm00h, .rr_cm01h, .rge_cm02h,
-    .av_cm01h, .ae_cm01h, .am_cm01h, .ar_cm02h,
+    .av_cm01h, .ae_cm01h, .am_cm01h, .ar_cm01h,
     .mv_cm01h(mv), .mt_cm02h(mt), .ml_cm02h(ml),
     .fv_cm00h, .ft_cm01h, .bv_cm00h, .bt_cm01h, .qv_cm00h, .qt_cm01h, .qm_cm03h,
     .fe_cm02h(fe), .fl_cm03h(fl),
@@ -74,7 +74,7 @@ module rec_top #(
     miu_snd #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .AW(AW)) u_snd (
       .miu_core_clk, .rst_n,
       .ix_cm00h(EW'(e)),
-      .rq_cm00h, .re_cm00h, .av_cm01h, .am_cm01h, .vl_cm01h, .ar_cm02h,
+      .rq_cm00h, .re_cm00h, .av_cm01h, .am_cm01h, .vl_cm01h, .ar_cm01h,
       .rf_cm02h(rf_cm02h[e]), .va_cm02h(va_cm02h[e*AW +: AW]), .rt_cm02h(rt_cm02h[e*TW +: TW]),
       .rm_cm02h(rm_cm02h[e]), .vn_cm02h(vn_cm02h[e*AW +: AW]), .tn_cm02h(tn_cm02h[e*TW +: TW]),
       .pk_cm01h, .pe_cm01h,

@@ -22,7 +22,8 @@
 // the k-th spending slot), and the target's storage group is written from
 // the slot's A2 flops whether or not the load leaves (CG-5: the enable is
 // this module's flop of the spend, never av); only av allocates it. The
-// record a load took goes out on ar, which its entry's tags carry.
+// record a load targets goes out on ar as it is chosen, which its entry
+// takes when it spends (MA rev 381) and its tags carry.
 //
 // Leaders. A lane's leader starts as the lane itself (set at the free, so
 // a record is ready when written), so a lane no pass has
@@ -83,7 +84,7 @@ module miu_rec #(
   input  logic [NS-1:0]      av_cm01h,
   input  logic [NS*EW-1:0]   ae_cm01h,      // its MQ entry
   input  logic [NS*NL-1:0]   am_cm01h,      // its active lanes
-  output logic [NS*RW-1:0]   ar_cm02h,      // the record slot k's load took (valid with av, a cycle on)
+  output logic [NS*RW-1:0]   ar_cm01h,      // slot k's target record (valid with the spend's flop, a cycle on)
   // ---- the entries' marks (miu_snd's): a cycle ahead, then tag and lanes ---
   input  logic [NE-1:0]      mv_cm01h,
   input  logic [NE*TW-1:0]   mt_cm02h,      // {record, L}, zero where no mark stands
@@ -333,15 +334,10 @@ module miu_rec #(
     for (int k = 0; k < NS; k++)
       for (int r = 0; r < NR; r++)
         tg_cm01h[k*NR + r] = tgv_q_cm01h[k] && tgb_q_cm01h[k*RW +: RW] == RW'(r);
-  // The record slot k took, out a cycle on.
-  // 12 flops written every cycle, within the 2% (a gate on |tg read 69%
-  // DCGE in idle).
-  logic [NS*RW-1:0] ar_q_cm02h;
-  always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) ar_q_cm02h <= '0;
-    else          ar_q_cm02h <= tgb_q_cm01h;
-  end
-  assign ar_cm02h = ar_q_cm02h;
+  // Slot k's target, out as it stands (MA rev 381): the entries take it
+  // under their own flop of the spend, so no copy a cycle on. tgb_q's
+  // paths inside are held to ar's budget (miu_rec.ngd.json).
+  assign ar_cm01h = tgb_q_cm01h;
 
   // ---- The input ports' flops ------------------------------------------------
   // Each outcome and query, flopped with its tag, so every group below opens
