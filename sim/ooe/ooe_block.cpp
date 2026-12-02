@@ -429,7 +429,10 @@ private:
         // OA 410: no_hit makes the hint advice (notice_of.unless): no
         // completion is promised, and the bank does not hold one to it.
         const bool no_hit = hasField(c.cmpl_hint, "no_hit") && get(m.payload, c.cmpl_hint, "no_hit");
-        rxAct(16, [this, tag, no_hit] { core_.hint(tag, no_hit); });
+        // OI-311 (MA rev 383): safe is read before no_hit; {no_hit 1, safe 1}
+        // is the safe beat, which the core neither cancels nor wakes on.
+        const bool safe = hasField(c.cmpl_hint, "safe") && get(m.payload, c.cmpl_hint, "safe");
+        rxAct(16, [this, tag, no_hit, safe] { core_.hint(tag, no_hit, safe); });
         if (no_hit) continue;
         rx_hinted_.insert(tag);
       }
@@ -633,6 +636,7 @@ private:
         // A bulk discard: every other field reserved and zero (V-40).
         const FieldDesc &d = field(c.ooe_miu, "disp");
         mo.set(d.lsb, ccv::prov::kWRobIdx, x.disp);
+        if (hasField(c.ooe_miu, "spare")) put(mo, c.ooe_miu, "spare", x.spare);   // OA 610
       } else {
         // The RS entry, which MIU echoes on the completion and names on its
         // hint (OA-23).
