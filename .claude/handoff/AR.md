@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 495, TI 698, OA 611, OI 511, IS 211,
+- **Bookmarks** (revs read through): AR 496, TI 703, OA 611, OI 511, IS 211,
   RA 191, RI 114, CP 166, MA 388, DA 141, Conventions 23, MI 127, DI 140,
   WA 82, PI 10 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
@@ -119,6 +119,10 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 496 (rev 496), re TI-712:** confirmed rcu_pca_mig_credit arrival 15
+  in ccv_rcu.ngd.json (= 10 NGD inside, 9.1 measured; links entry
+  a17225bae). PCA's credit stays a flop (AR 442 (2)). TI-owned: the
+  rtl-coding-style line "check-ngd does not yet read such an entry".
 - **AR 495 (rev 495), re MA rev 387 (MI-120):** safe-beat cost is all OA
   528's sparing (54-58% stream). AR endorses MA's (P) (spare only loads OOE
   retired; OOE names them), OA designs it. Told Daniel in session: don't
