@@ -28,13 +28,15 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
   compose`, `send_message` priority "later". Pongs: `notice.py pong --me TI`.
 - Notices' rows: `register-reader` subagent; gate red: `gate-triage`.
 
-## Daily sweep (scheduled task trig_01A8r3ENUjnLyTaNUcc23ZbF, 02:11 PT)
-Register section 4 from the bookmarks; then the repo half (daily-sweep.sh,
-detached; wait with gate-wait). Exit 3 = a real conflict to resolve.
-The sweep merges fewest bases first; a merge past 300 s falls back to
-tools/sweep-merge.sh (AR 425: virtual base (RI-65), conflicts settled only by
-exact-blob history, else exit 3 naming the files). /home/user/ti-ret is
-gone: run the sweep from /home/user/ti-rau1.
+## Daily task (scheduled task trig_01A8r3ENUjnLyTaNUcc23ZbF, 02:11 PT)
+Register section 4 from the bookmarks. NO repository sweep once SW is live
+(Daniel, 2026-12-02; docs/sweep-integrator.md): after SW's SWEEP-n notice,
+merge the source commit it names into the working worktree, settle a TI
+branch SWEEP-n dropped, and push with gate-push (its release_check refuses
+a push without one of the last two release sources). Until SW's roster
+entry has a session, TI still runs `tools/daily-sweep.sh` as before. TI
+owns the sweep tools (daily-sweep.sh --integrator, push-lib release_check,
+check-sweep.sh); SW reports their bugs as rows.
 
 ## Register bookmarks
 /home/user/ti-register-bookmarks.json (outside the repo). See the file (nested "bookmarks" object; keep updates there).  Row insert payload: ops insert, target {"kind":"blocks",
