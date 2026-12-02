@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 497, TI 704, OA 614, OI 518, IS 211,
-  RA 201, RI 119, CP 167, MA 409, DA 141, Conventions 23, MI 158, DI 152,
+  RA 201, RI 119, CP 167, MA 410, DA 141, Conventions 23, MI 158, DI 152,
   WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -138,8 +138,13 @@ Credit rules (TI-49):
   MA rev 409 took all four; MI states L_c; CCV_DCU_PARK a derive (16).
   MI-135: W 8/16 cost 0 on S1 and streams (W final, MA's); L_c 8, +1 MIU
   flop (in lambda), so the drain is 16 + lambda_link + 1 + 8 + 1 = 26 +
-  lambda_link; control miu-ignores-level fails. Still owed: DI's store-read
-  and probe-answer bounds with that term.
+  lambda_link; control miu-ignores-level fails. MA rev 410: W = 8 final, so
+  the drain is 8 + lambda_link + 1 + 8 + 1 = 18 + lambda_link. coremark128
+  window -1.1% vs level tied low (pre-park, partial oracle); DI re-measures
+  with the descriptor park; MA brings it to AR and Daniel if still > 0.2%.
+  If so: a forward-progress bound is not optional, so the question is W or
+  the mechanism, not whether. Still owed: DI's store-read and probe-answer
+  bounds with that term.
 - **AR 496 (rev 496), re TI-712:** confirmed rcu_pca_mig_credit arrival 15
   in ccv_rcu.ngd.json (= 10 NGD inside, 9.1 measured; links entry
   a17225bae). PCA's credit stays a flop (AR 442 (2)). TI-owned: the
