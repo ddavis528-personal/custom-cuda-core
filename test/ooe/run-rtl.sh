@@ -173,6 +173,26 @@ for cfg in "gpr 0 $phys 0" "gsec 0 $phys $ns" "pred 1 $preds 0"; do
   done
 done
 
+# OA 564: a pool the banks do not divide is padded, its top entries held
+# (HOLD); the require refuses it unpadded. PHYS 255 at K 4 is the control.
+for g in "pad 256 1 0" "pad-sec 256 1 $ns"; do
+  set -- $g
+  if verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME -GN="$2" -GK="$fl_banks" -GHOLD="$3" -GNS="$4" \
+       --top-module ooe_freelist -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+       "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/common/ccv_common_csa.sv" "$PWD/rtl/ooe/ooe_freelist.sv" >/dev/null 2>&1; then
+    say "freelist $1: N $2 at K $fl_banks, top $3 held, elaborates" "PASS"
+  else
+    say "freelist $1: N $2 at K $fl_banks, top $3 held, elaborates" "FAIL"; fail=1
+  fi
+done
+if verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME -GN=255 -GK=4 --top-module ooe_freelist \
+     -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+     "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/common/ccv_common_csa.sv" "$PWD/rtl/ooe/ooe_freelist.sv" >/dev/null 2>&1; then
+  say "  control unpadded (freelist N 255, K 4)" "MISSED"; fail=1
+else
+  say "  control unpadded (freelist N 255, K 4)" "caught"
+fi
+
 # ooe_age, driven from the model's RS allocations before every cycle: each
 # RS class.
 for cfg in "rcu 0 $n_rcu" "miu 1 $n_miu"; do
