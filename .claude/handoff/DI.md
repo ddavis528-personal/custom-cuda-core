@@ -59,9 +59,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
      reset 0; dcu-no-yield must fail past the bound (needs MIU to yield).
      MA rev 410: W = 8 final (evr commit after cb1ab04b7). DI-115 (.206104, rev 153)
      asks MI to push the MI-135 yield prototype to scratch.
-     AFTER THE GATE: PARKS="16 64" scratchpad/cm-park.sh (re-read rate,
-     cap-defer, unbounded peak, pin waits), evr-kern.sh (71 kernels), then
-     a DI row with the bounds written that way. Standing (MA rev 404):
+     DI-116 (.207690, rev 154): re-measured with MI-136's yield patch (applied by
+     hand in base2; scratchpad/cm-yield.sh): park 16 still fills (607 CHECKs),
+     late max 133 vs ~20, unbounded peak 56, -3.1% retired. The 16-entry
+     argument was wrong (request credit returns at entLeave). Options to MA:
+     (a) credit held to launch, (b) wider yield, (c) bounded hold. WAIT for
+     MA's pick; the descriptor park is NOT in main (evr b6b1fe7e7 only). Standing (MA rev 404):
      report dcu_fill_late_exempt + dcu_fill_wait_late_max with each run.
    - TI: CCV_DCU_FILL_MERGE_MAX = 4 + require (DI-108; then model merge and
      dcu_mshr LD read it + RTL assertion), two --break modes in
@@ -158,5 +161,5 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 
 ## Register bookmarks
 Sweep 12-02: MI 157, MA 405, AR 496, OA 614, TI 704, OI 518, DA 141, RA 201,
-RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-115 (.206104, rev 153).
+RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-116 (.207690, rev 154).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
