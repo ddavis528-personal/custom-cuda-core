@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 501, TI 705, OA 614, OI 518, IS 211,
+- **Bookmarks** (revs read through): AR 501, TI 706, OA 614, OI 518, IS 211,
   RA 201, RI 119, CP 167, MA 423, DA 141, Conventions 23, MI 158, DI 163,
   WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
@@ -134,9 +134,10 @@ Credit rules (TI-49):
   merge/regen/gate/push; (2) on each SWEEP-n notice, merge the source commit
   it names (not the release branch); (3) push with tools/gate-push.sh, which
   refuses a branch carrying neither of the last two releases' sources;
-  (4) a conflict SW names in AR's files is AR's to settle; (6) no release in
-  36 h: any agent may run tools/daily-sweep.sh --integrator. Process in
-  docs/sweep-integrator.md.
+  (4) a conflict SW names in AR's files is AR's to settle; (6) amended by DA in
+  TI-715 (TI rev 706): only TI may fall back to tools/daily-sweep.sh
+  --integrator, and never right after a shared usage-limit outage; AR never
+  runs it. Process in docs/sweep-integrator.md.
 - **AR 501 (rev 501), re MA rev 421 / DI-123:** MA picked (a): fill answers
   ahead of parked re-reads; parked bound 28, LQ 178, probe 261 agreed. DI's
   fill wait 20 (= 24 - 2k) drops the fill-to-fill drain ceil(16/4) = 4:
