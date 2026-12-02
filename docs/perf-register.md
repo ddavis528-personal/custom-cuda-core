@@ -113,6 +113,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-57 | Launch latency: beat 0 to the first fet_launch | RAU, CRU, FET | open: at most 40 cycles (WA estimates 30); WA-20 (14), AR 479 |
 | PF-58 | Retire to the next admission, zeroing excluded | RAU, SPM | open: at most 64 cycles; back-to-back 128 KB CTAs logged here (WA-21 (12)); WA-20 (14), AR 479 |
 | PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (MI-118's OOE cancel is fixed; MI-120 and MA rev 387 put the whole cost on OA 528's sparing of safe loads through a demotion's discard, each holding RAU's spill one DRAM latency; AR 495 endorses MA's (P), sparing only loads OOE retired, for OA to design and price); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
+| PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499): coremark128 -0.40% against park 0, S1 and streams 0.00%; recorded, within the 0.2% bar |
 
 ## Entries
 
@@ -2314,3 +2315,19 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   nothing at OOE drives memops_out yet, so occmo3 runs as plain occupancy
   (stream 1.81 built, 3.64 light, against k4's 3.59 and 4.09). OI lands the
   producer. That explains the 4-warp stream, not w8 to w32.
+
+### PF-60 DCU late answers: a bounded park in place of holding the bank
+
+- **Decided by MA-67 and AR 499 (AR 497, AR 498).** A late answer, one
+  past its contracted response slot, parks in DCU (k = 2 per bank, 16 in
+  all, never full). The DCU-to-MIU level withholds every response slot
+  once a parked answer is 8 cycles old, so the response stage is bounded
+  by 24 cycles and a bank waiter's read by 174, by construction. Holding
+  the bank, the design it replaces, was unbounded (61 cycles behind
+  contracted hits).
+- **Cost (DI-122):** coremark128 retires 16,481 against 16,548 at park 0,
+  -0.40%; the response stage measures 18 cycles against 33. S1 and the
+  w16/w32 streams are 0.00% (MA-67), within Daniel's 0.2% bar (DA
+  114/115), so the call stayed with the architect.
+- **Recorded, not open:** a later DCU change that moves this cost on S1
+  past 0.2% reopens it for Daniel.

@@ -109,7 +109,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through): AR 498, TI 705, OA 614, OI 518, IS 211,
-  RA 201, RI 119, CP 167, MA 413, DA 141, Conventions 23, MI 158, DI 154,
+  RA 201, RI 119, CP 167, MA 413, DA 141, Conventions 23, MI 158, DI 160,
   WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -151,7 +151,9 @@ Credit rules (TI-49):
   class and require, drop the pending backpressure text. DI: coremark128 vs
   park 0 for PF only. Notified MA, TI, DI. MA rev 419 took all
   three (lowering rule in DCU tab rev 170; L_f = fill-answer horizon <= 8,
-  DI states it). Waiting on TI to apply.
+  DI states it). Waiting on TI to apply. DI-122: probe CHECK at 253 when a
+  kernel probes; coremark128 -0.40% vs park 0 (16,481 vs 16,548), recorded
+  as PF-60 (decided, within bar).
 - **AR 498 (rev 498), re DI-116:** AR 497's bound is unmet (late max 133 vs
   ~20; park 16 fills; ccv_miu_dcu_req credit returns at bank access, so owed
   answers unbounded, 56 seen; slot-0 yield drains 1/cycle). MA picks (a)
