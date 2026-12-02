@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 492, TI 698, OA 606, OI 511, IS 211,
+- **Bookmarks** (revs read through): AR 493, TI 698, OA 606, OI 511, IS 211,
   RA 191, RI 114, CP 166, MA 384, DA 141, Conventions 23, MI 127, DI 140,
-  WA 79 (tab node c7e32865-f040, made by AR 11-30)
+  WA 80 (tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
   DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
 - **TI-697 (TI rev 693):** merge ce6eb9b3 (on origin/ccr-183cc441 and the
@@ -119,6 +119,12 @@ Credit rules (TI-49):
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 493 (rev 493), re WA rev 80 "PI (re:PI-7, rev 10)":** replaces AR
+  492's mask rule with a per-warp parked bit at FET (32 flops: set on a
+  direction-0, cleared on a direction-1 or a kill naming the warp). A
+  direction-1 without it is dropped whenever it lands, ack or relaunch
+  between; a pca_fet_mig with no direction-1 pending is dropped. FET tab rev
+  64. WA notified. Bookmark WA 80.
 - **AR 492 (rev 492), re WA's "WI (re:PI-7 (3))":** FET drops a forced
   direction-1 command for a masked warp, a same-cycle kill_valid included
   (FET tab rev 63). Bookmark WA 79.
