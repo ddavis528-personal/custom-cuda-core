@@ -39,14 +39,14 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 00000. PUSHED ce4cc0b03 (SCOPED PASS 11/29): di-evr (DI-106 EvictR held,
    DI-108 model side, DI-37 CHECK corrected to 16 per MA rev 403-404,
    CCV_DCU_STATS bins/peaks). Open:
-   - MA-66 / DI-111 (.198465, rev 149): L (a late answer's bank hold) is
-     response-slot contention (coremark128 pair: 13217 waits, all
-     dcu_rsp_wait_slots, 0 credit, 0 rsp_can; max 61), unbounded under
-     today's order. Asked MA to choose (a) parking (late answer leaves the
-     bank for a small buffer) and/or (b) MIU slot guarantee after W cycles.
-     Bins on gate-scratch/DI-evr 40507e603 (ungated; bundle next gate).
-     Standing (MA rev 404): report dcu_fill_late_exempt + dcu_fill_wait_late_max
-     with each coremark128/stream run (scratchpad/cm-evr.sh in base2).
+   - MA-66: DI-112 (.200676, rev 150) measured park N=1/2/4 + level W=16
+     on coremark128 pair (scratchpad/cm-park.sh in base2): park peak = N
+     always, bank holds 12465/6941/4293/2272, waits>=W 2831 unchanged (MIU
+     doesn't yield yet), no perf change. Model 89894dc75 (CCV_DCU_PARK/_W
+     env, controls dcu-no-park/no-yield) merged in main eaf058f58, gating.
+     DI-113 (.202443, rev 151): TI the level channel + params, MI honors.
+     Waiting MA for N/W; then the bound assertion. Standing (MA rev 404):
+     report dcu_fill_late_exempt + dcu_fill_wait_late_max with each run.
    - TI: CCV_DCU_FILL_MERGE_MAX = 4 + require (DI-108; then model merge and
      dcu_mshr LD read it + RTL assertion), two --break modes in
      sim/skel/main.cpp (DI-109). DI-103: IMPL_PINS 18e4c8c7 (DI-pins).
@@ -142,5 +142,5 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 
 ## Register bookmarks
 Sweep 12-02: MI 157, MA 405, AR 496, OA 614, TI 704, OI 518, DA 141, RA 201,
-RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-111 (.198465, rev 149).
+RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-113 (.202443, rev 151).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
