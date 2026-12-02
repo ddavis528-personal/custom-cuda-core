@@ -63,6 +63,9 @@ enum class MlcOp { Read, Write, AcquireData, AcquirePerm };
 /// A request as it lands (its payload cycle).
 struct Req {
   unsigned slot = 0, req_id = 0;
+  /// A miss waiter's relook (retryWaits): the cycle it became a bank waiter,
+  /// where CCV_DCU_LOAD_QUEUE_BOUND starts for it (0: its D).
+  uint64_t qd = 0;
   uint64_t pa = 0;   ///< the line's address (line aligned)
   Op op = Op::Read;
   Mask mask;         ///< a store's byte mask
@@ -95,7 +98,11 @@ struct Rsp {
   /// valid until every answer has left; -1 for any other.
   int fid = -1;
   uint64_t born = 0;   ///< the cycle it was owed (a late answer's age)
+  uint64_t rd = 0;     ///< the cycle it entered the response stage, its bank read's launch (the level's age; MA rev 416)
   bool parked = false; ///< a bank answer that found no slot, moved to the response park (MA-66): its bank is free
+  uint64_t pa = 0;     ///< a hit's line (the park's descriptor and pin; MA rev 408)
+  int way = -1;        ///< a hit's way, an index into l1_, or -1
+  int ent = -1;        ///< a late answer's bank whose entry credit it holds until it launches (MA rev 411 (a)), or -1
 };
 
 /// A request launched on ccv_dcu_mlc_req.
@@ -138,8 +145,19 @@ struct Config {
   unsigned victim_at = 1;
   unsigned lat_notice = ccv::prov::kLatFillNotice;   ///< CCV_LAT_FILL_NOTICE
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
-  unsigned park = 0;             ///< response park entries (MA-66, MA rev 406), shared; 0: none (a late answer holds its bank)
-  unsigned park_w = 16;          ///< the slot-guarantee level's wait, W (MA rev 406: start CCV_DCU_BANK_AGE)
+  unsigned park = 16;            ///< descriptor park entries (MA-66, MA rev 408: 16, never full), shared; 0: none (a late answer holds its bank)
+  unsigned park_bank = 2;        ///< MA rev 413: a bank issues no read while this many of its answers are parked (MA rev 417: 2; 0: no cap)
+  /// The response stage's bound (MA rev 416-417), a late answer's read to its
+  /// launch: W + lambda 3 (DCU flop, link, MIU flop) + L_c 8 (MIU's contract
+  /// horizon, MI-135) + 1 + 2 x park_bank = 24. Its CHECK holds only where MIU
+  /// yields to the level (DI-113): rs_check, off until that channel lands.
+  bool rs_check = false;
+  /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417), a lookup's or store read's D to
+  /// its bank read; 0: derived (lqBound()).
+  unsigned lq_bound = 0;
+  bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
+  bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
+  unsigned park_w = 8;           ///< the slot-guarantee level's wait, W (MA rev 410: 8, final)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}
   unsigned wb = 2;               ///< the writeback buffer's entries
@@ -210,6 +228,8 @@ struct Hooks {
 class Core {
 public:
   Core(const Config &c, Hooks &h);
+  unsigned rsBound() const;   ///< the response stage's bound (Config::rs_check)
+  unsigned lqBound() const;   ///< CCV_DCU_LOAD_QUEUE_BOUND
   const Config &config() const { return c_; }
 
   /// May the block take new requests this cycle? False while a missing
@@ -348,6 +368,15 @@ private:
   void entLeave(unsigned b, const Req &r, uint64_t t) { if (!r.ent_gone) entLeaveAt(b, t); }
   std::multimap<uint64_t, unsigned> ent_due_;
   void stdLeave(unsigned b);
+  /// A parked answer's line (MA rev 408, pin by check): a store, a probe
+  /// and a fill's write of it wait for its re-read; a victim pick skips it.
+  /// dcu-no-pin, the control, pins nothing.
+  bool pinned(uint64_t line) const;
+  bool parkReread(unsigned b);
+  bool parkCapped(unsigned b) const;
+  /// A late answer's response stage so far, read to now (MA rev 417).
+  void rsCheck(uint64_t age);
+  std::vector<Req> due_now_;   ///< schedule()'s lookups due now (parkReread's slot check)
   bool held(uint64_t line) const { auto it = held_.find(line); return it != held_.end() && it->second; }
   void hold(uint64_t line) { ++held_[line]; }
   void unhold(uint64_t line);
