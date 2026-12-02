@@ -10,7 +10,12 @@ Its twin for the RAU is [`rau-impl.md`](rau-impl.md). Read section 5 there
 too, since RAU commands every migration PCA carries.
 
 **Status (2026-12-02).** The PCA tab of the per-block specs is at model
-depth, rev 83, with WA's grilling round 2 and its answers (WA-20 to
+depth, rev 89. Rev 88 folds your PI-2, PI-6, PI-7 and PI-9 as WA answered
+them (WA tab revs 72-83): the SRAM's two-cycle read (row valid at s+3), the
+reset line, the seven events, the Phase 2 formal exits with AR 494, the
+kill ack's 28 from `kill_valid`'s landing and the dead-warp rule; rev 89
+confirms a read-ahead and skid of 2 (re:PI-11, WA tab rev 84). Before that,
+rev 83 carried WA's grilling round 2 and its answers (WA-20 to
 WA-28) folded in, RI-85 (rev 79), IS-28's O-n (rev 80), AR 487's credit
 rule on `ccv_rcu_pca_mig` (rev 81), and WA's answer to WI-24 (2) (rev 83:
 the refusals are PCA's contract with RAU, PI writes them as RTL assertions
