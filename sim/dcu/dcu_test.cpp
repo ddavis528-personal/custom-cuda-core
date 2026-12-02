@@ -1454,12 +1454,13 @@ int main(int argc, char **argv) {
   // ones), so the re-read waits; slot 3's store to the parked line, in the
   // stream, waits for it. dcu-no-pin, the control, lets the store write
   // first, and the re-read's CHECK must refuse the changed line.
-  for (const char *mode : {"pin", "pin-credit", "dcu-no-pin"})
+  for (const char *mode : {"pin", "pin-credit", "pin-cap", "dcu-no-pin"})
     test(std::string("rsp-park-").append(mode).c_str(), [&] {
       Config c = cfg(9);
       const bool ctl = std::string(mode) == "dcu-no-pin";
       if (ctl) c.brk = mode;
       c.late_credit = std::string(mode) == "pin-credit";   // MA rev 411 (a): credit back at the launch
+      if (std::string(mode) == "pin-cap") c.park_bank = 1;   // MA rev 413: bank 0 reads nothing while one is parked
       Bench b(c);
       std::vector<uint64_t> l;
       for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
@@ -1470,7 +1471,8 @@ int main(int argc, char **argv) {
       const uint64_t T = b.t;
       b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, pl)};
       unsigned id = 10;
-      for (uint64_t d = 2; d != 40; ++d)
+      const uint64_t dn = std::string(mode) == "pin-cap" ? 24 : 40;   // the bench sends without credits: a capped bank's queue stays within 16
+      for (uint64_t d = 2; d != dn; ++d)
         for (unsigned s = 0; s != kSlots; ++s, ++id) {
           if (d == 9 && s == 3) b.reqs[T + d].push_back(st(3, 9, pl, 0, uint8_t(pat(pl, 0) ^ 0xff)));
           else b.reqs[T + d].push_back(rd(s, id, d % 2 ? (s == 3 ? o0 : l[5 + s]) : l[1 + s]));
@@ -1485,6 +1487,7 @@ int main(int argc, char **argv) {
              (unsigned long long)b.h.bins["dcu_rsp_parked"], (unsigned long long)b.h.bins["dcu_park_reread"]);
       EXPECT(b.rsp(2) && b.rsp(2)->line[0] == pat(pl, 0), "the parked answer carries the line it first read");
       EXPECT(b.rsp(9), "the store answered");
+      if (std::string(mode) == "pin-cap") EXPECT(b.h.bins["dcu_park_cap_stall"] >= 1, "bank 0 stalled its reads while capped");
       EXPECT(b.rsp(2) && b.rsp(9) && b.at(9) > b.at(2) - 4, "the store waited for the re-read");
     });
 

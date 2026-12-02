@@ -142,6 +142,7 @@ struct Config {
   unsigned lat_notice = ccv::prov::kLatFillNotice;   ///< CCV_LAT_FILL_NOTICE
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
   unsigned park = 16;            ///< descriptor park entries (MA-66, MA rev 408: 16, never full), shared; 0: none (a late answer holds its bank)
+  unsigned park_bank = 0;        ///< MA rev 413: a bank issues no read while this many of its answers are parked (0: no cap)
   bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
   unsigned park_w = 8;           ///< the slot-guarantee level's wait, W (MA rev 410: 8, final)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
@@ -357,6 +358,7 @@ private:
   /// dcu-no-pin, the control, pins nothing.
   bool pinned(uint64_t line) const;
   bool parkReread(unsigned b);
+  bool parkCapped(unsigned b) const;
   std::vector<Req> due_now_;   ///< schedule()'s lookups due now (parkReread's slot check)
   bool held(uint64_t line) const { auto it = held_.find(line); return it != held_.end() && it->second; }
   void hold(uint64_t line) { ++held_[line]; }

@@ -352,6 +352,13 @@ bool Core::parkReread(unsigned b) {
   return true;
 }
 
+bool Core::parkCapped(unsigned b) const {
+  if (!c_.park_bank) return false;
+  unsigned n = 0;
+  for (const Rsp &x : late_) n += x.parked && unsigned(x.bank) == b;
+  return n >= c_.park_bank;
+}
+
 bool Core::pinned(uint64_t line) const {
   if (c_.brk == "dcu-no-pin") return false;
   for (const Rsp &x : late_)
@@ -399,6 +406,7 @@ bool Core::eligible(unsigned b, size_t i) const {
   switch (a.k) {
   case Acc::Look:
   case Acc::StoreR: {
+    if (parkCapped(b)) return false;   // MA rev 413: k of its answers parked, the bank issues no read
     if (olderLook(b, i, a.line, storeLike(a)) || inWb(a.line)) return false;
     if (a.k == Acc::StoreR && !bookable(b)) return false;
     if (c_.brk == "dcu-st-noorder") return true;
@@ -907,6 +915,10 @@ void Core::schedule() {
       const bool noord = c_.brk == "dcu-st-noorder";
       if (!earlier && (noord || !held(l)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store) && !inWb(l))
         win = i;
+    }
+    if (parkCapped(b) && !in.empty()) {   // MA rev 413: no read while k of its answers are parked
+      win = in.size();
+      h_.hit("dcu_park_cap_stall");
     }
     bool fill_waits = false;
     for (size_t i = 0; i != bq_[b].size(); ++i)

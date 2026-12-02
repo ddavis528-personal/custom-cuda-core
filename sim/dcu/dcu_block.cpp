@@ -98,6 +98,7 @@ private:
     c.gap = envU("CCV_DCU_STORE_GAP", c.gap);
     c.park = envU("CCV_DCU_PARK", c.park);       // MA-66: measured before MA sets N
     c.park_w = envU("CCV_DCU_PARK_W", c.park_w);
+    c.park_bank = envU("CCV_DCU_PARK_BANK", c.park_bank);   // MA rev 413 cap k, measured
     c.late_credit = envU("CCV_DCU_LATE_CREDIT", c.late_credit) != 0;   // MA rev 411 (a), measured first
     c.hash = envU("CCV_DCU_BANK_HASH", 0) != 0;
     c.ue_every = envU("CCV_DCU_UE_INJECT", 0);
