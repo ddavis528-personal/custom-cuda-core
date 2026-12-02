@@ -11,7 +11,7 @@
       "required": 20.0,
       "by": "MA",
       "date": "2026-12-02",
-      "why": "tgb_q_cm01h, the A1 spend's target, out as it stands (MA rev 381, re:MI-117). Its paths inside start at its copy tgb_in_q_cm01h, same source and enable, both kept (MA rev 394, re:MI-128: a copy, not a waiver), so this budget holds the output alone; inside they measured 19.1 NGD at 8 records and 23.0 at 80 before the copy."
+      "why": "tgb_q_cm01h, the A1 spend's target, out as it stands (MA rev 381, re:MI-117): its paths inside, to the preselections' refill, measure 19.1 NGD at 8 records and 23.0 at 80; the budget is the larger, rounded up to the next 0.5 and capped at 20 (MA rev 381), the 80-record figure taken to MA rather than the budget raised."
     }
   }
 }
