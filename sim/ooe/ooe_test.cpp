@@ -1172,7 +1172,7 @@ struct Env {
     // (a demotion's, full or empty).
     const unsigned D = cfg.rob_depth, mask = (1u << ccv::prov::kWRobIdx) - 1;
     const unsigned branch = d.rob_tag & mask, tail = d.disp & mask;
-    if (d.spare && branch == tail) ++spare_discards;   // OA 610: a demotion's
+    if (d.spare) ++spare_discards;   // OA 610
     auto covered = [&](unsigned tag) {
       const unsigned i = tag & mask;
       return branch == tail || (i + D - branch - 1) % D < (tail + D - branch) % D;
@@ -5476,7 +5476,7 @@ LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay, bool spare_off = f
   bool demoted = false;
   for (unsigned k = 0; k != 1500 && !e.done(); ++k) {
     e.step();
-    if (demote && !demoted && e.core.counters["lra.retire"] >= 2) { e.core.demote(0); demoted = true; }
+    if (demote && !demoted && e.core.counters["lra.retire"] >= 2 && e.core.robCount(0) == c.rob_depth) { e.core.demote(0); demoted = true; }
   }
   r.retire = e.core.counters["lra.retire"];
   r.spare = e.spare_discards;

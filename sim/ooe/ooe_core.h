@@ -1571,6 +1571,7 @@ public:
   }
   int tier1Of(unsigned warp) const { return slotOf(warp); }
   unsigned decqOf(unsigned warp) const { const int s = slotOf(warp); return s < 0 ? 0 : slot_[s].decq; }
+  unsigned robCount(unsigned warp) const { const int s = slotOf(warp); return s < 0 ? 0 : slot_[s].count; }   // OA 610 test
   bool barHeld(unsigned warp) const { const int s = slotOf(warp); return s >= 0 && slot_[s].bar_hold; }
   bool decqOneInstr(unsigned warp) const {
     uint64_t seq = UINT64_MAX;
