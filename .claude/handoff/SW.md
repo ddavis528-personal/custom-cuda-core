@@ -68,6 +68,10 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 - Commits end with the Co-Authored-By and Claude-Session lines of your
   session's attribution reminder. No model ids in commits or rows.
 - No dates on rows or tasks (Daniel, 2026-11-16).
+- After a usage-limit outage, run your next scheduled sweep as normal; do
+  not run extra catch-up sweeps. If TI's tab holds a fallback claim newer
+  than your last SWEEP-n, do not start: wait for TI's result
+  (docs/sweep-integrator.md, "Cadence and fallbacks").
 
 ## Sessions (roster.json is the source; this is a convenience copy)
 
