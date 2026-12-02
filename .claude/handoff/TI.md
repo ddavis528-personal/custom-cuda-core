@@ -51,35 +51,32 @@ bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
 ## State
-- LANDED 432c4f69 on both branches (SCOPED PASS 29/29): task 118 part 1,
-  RI-86 param-keyed NGD budgets, AR 487 links entry, kill/ready params
-  (KILL_CMPL_BOUND 25, KILL_QUIESCE 4,121, RAU_KILL_LIMIT 8,250), kill_lane
-  parity fix. Landing row TI-712 (rev 703). Worktree /home/user/ti-rau1 on it.
-- Register: last row TI-712 (rev 703). TI-706..711 (rev 702) answered OI-309,
-  WI-26, cmpl_hint, spare, DISCARD_BOUND, PI-8/PI-10 ahead of the work.
-  Bookmarks file updated. Every ruling and draft: /home/user/ti-rau2-notes.txt.
+- LANDED e172a5bd on both branches via the 12-02 daily sweep (full release
+  gate PASS; release 594301c2; snapshot tag refused, local only). It holds
+  256c1e16 (task 130: per-lifetime oracle binding, RULE=evict, grid_cause 2,
+  first_ctaid text, safe sentence, spare overlay, DISCARD_BOUND 25; TI-713)
+  and 13 merged branches (WI's RAU model 5f99894c among them).
+- Register: last row TI-713 (rev 704). Bookmarks file current.
+  Rulings and drafts: /home/user/ti-rau2-notes.txt.
 - ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain; gates only
-  with OI's RTL at those sizes. Rebase onto 432c4f69 first.
+  with OI's RTL at those sizes. Rebase first.
 - Roster: WI (session_01QPk2jzTVJ6n7VNnoinY5Md, tab a6f35a42-72ad) and PI
   (session_01QPk2jwn2SMZaq2ZEqkeg8m, tab a7a89d54-1290) not in roster: compose
-  notices by hand. /home/user/custom-cuda-core's roster is stale (no WA/MI/MA):
-  run notice.py from ti-rau1.
+  notices by hand. Run notice.py from ti-rau1 (main checkout's roster stale).
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
 
 ## In flight / next (in this order)
-1. Task 130 bundle (promised in TI-706..710): WI-26 (1) per-lifetime oracle
-   binding from ccv_rau_ooe_alloc ctaid+warp_in_cta (check-side); RAU stub
-   DEMOTE default from RULE (evict->mlc); grid CONTRACT first_ctaid text in
-   WA rev 75's wording + srd count 1 check; cmpl_hint safe sentence;
-   spare (1b) on ccv_ooe_miu_memop for mem_op 0xF, stub MIU spares only on 1,
-   stub OOE drives it (report discard_spares_safe reach); DISCARD_BOUND
-   derive = KILL_CMPL_BOUND's form (25). blocks.list rau files once WI pushes.
-2. Task 118 rest: compiler pin 125a7d5 (check it holds WI's m0spm..m0last
-   and -barriers), CTA/warp caps, CCV_CRU_SCRIPT, trace sideband,
-   ready_unowed_stopgap bin, multi-warp admission + SLOT_ORDER kernel,
-   miu_rau_drain level attribute. Task 126 rest: KILL_FLIGHT param, AR 489 (c)
-   require. Task 131 SECDED proof. Task 129 PI items (COMB Sender mode).
-3. Task 127: RAU formal flow when WI pushes its bench.
+1. Task 132 bundle: merge RI b638c9d7 (ccr-888218a3-20cauz) and, with it,
+   links.json credit_form rcu_pca_mig@rcu REG->COMB (RA 202 (3), task 94);
+   bindCtx resets the host rat/prat at a new lifetime (WI rev 33, provswap);
+   orc-by-hw check-kernel line on swap under CCV_RAU_IMPL=model reading
+   check_failures (exits 0); srd count-1 check; DI re-pin 18e4c8c7 (gate-
+   scratch/DI-pins) + MI-131's 3 miu=model pins; CCV_DCU_FILL_MERGE_MAX 4 +
+   require bound <= CCV_P_TIMEOUT_N (DI-108, MA rev 402: formula in DI-108);
+   pca_rcu_mig backpressure text (RA 185 (5); check AR agreement first).
+2. Stub MIU spares only on spare=1 together with OI-317's OOE push.
+3. Task 118 rest, task 126 rest, task 131 SECDED proof, task 129 PI items,
+   task 127 RAU formal. TI-690 CG at 80 for MA once MI's fixes land.
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
