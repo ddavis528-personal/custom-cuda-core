@@ -1586,6 +1586,9 @@ void Core::maybeFree(unsigned id) {
   if (m.fb && m.written && !m.owed) {
     m.fb = false;
     ++fill_release_;
+    // The fill buffer's hold, its landing to its credit's release (DI-106:
+    // the channel bound's DCU share), a dirty victim's apart.
+    h_.peak(m.vdirty ? "dcu_fill_hold_dirty_max" : "dcu_fill_hold_max", now_ - m.f_at);
   }
   const bool done = m.k == MK::Evict ? m.acked && !m.fb : m.written && !m.fb;
   if (done) {
