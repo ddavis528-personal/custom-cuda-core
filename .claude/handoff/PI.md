@@ -33,7 +33,7 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
 ## Register bookmarks (session-start read, 2026-12-02)
 Conventions 23, AR 488, OA 604, IS 211, TI 699 (TI-703), OI 509, CP 167,
 RA 191, RI 114 (RI-86), MA 380, MI 139, DI 140, WA 70 (WA-31; resp AR 487),
-DA 141, PI 1 (empty). Nothing with PI in Needs. OA, IS, OI, CP, MA, MI, DI
+DA 141, PI 2 (PI-1). Nothing with PI in Needs. OA, IS, OI, CP, MA, MI, DI
 were not read row by row at start (revs only).
 
 ## Findings from ramp-up
@@ -51,9 +51,11 @@ were not read row by row at start (revs only).
 5. CLAUDE.md has no start pointer for PI/WI; roadmap Part 0 predates RAU/PCA.
 
 ## Open work, most urgent first
-1. Phase 0: done here: WA merge a416577a, roster 0bc6d11d, session home,
-   sweep task, this file. Left: toolchain + regen, first gated push; PI-1
-   to TI (task 118 and findings 1-3).
+1. Phase 0: done: WA merge a416577a, roster 0bc6d11d, session home, sweep
+   task, this file; PI-1 (task 118 and findings 1-3, 5) raised to TI at PI
+   tab rev 2, notice delivered. Left: toolchain + regen, first gated push
+   (the branch is not on origin yet). Ask OA to add PI (minute 55) to the
+   register skill's sweep series (rau-impl.md section 8) if WI has not.
 2. Phase 1 (M0): sim/pca/ in the RCU pattern: pca_core.{h,cpp}
    (skeleton-free), pca_block.cpp (ports, makePcaModel), pca_test.cpp +
    run-tests.sh with an exact PASS line. Unit-test banking, restore pipe and
