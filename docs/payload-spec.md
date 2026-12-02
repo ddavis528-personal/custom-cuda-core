@@ -209,6 +209,8 @@ ooe → rau · rate 1 · control
 | `pc_kept` | `1` | 1 | literal |
 | **total** | | **72** | |
 
+Credit on receipt, at rau's end: CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every drained report in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a report about a context the kill covers that lands during the kill is taken and voided, never left or refused. RAU has no skid of its own on this end: any storage a drained report needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the drained report is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the drained report lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).
+
 ### `ccv_rau_rcu_mig`
 
 Which warp and direction a migration moves. RCU pairs it with ccv_ooe_rcu_map by warp_id and direction and proceeds once both have arrived, in either order; at most one migration per warp is in flight (A-45).
@@ -273,6 +275,8 @@ pca → rau · rate 1 · control
 | `ue` | `1` | 1 | literal |
 | **total** | | **7** | |
 
+Credit on receipt, at rau's end: CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every migration done in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a done about a context the kill covers that lands during the kill is taken and voided, never left or refused. RAU has no skid of its own on this end: any storage a migration done needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the migration done is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the migration done lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).
+
 ### `ccv_rau_pca_mig`
 
 The migration command to PCA (AR's response TI-24 (1); repo Q-39), the third beside ccv_rau_rcu_mig and ccv_rau_fet_mig: which warp, which direction, and its place in the parked array. RAU reserves the place from a free list of CCV_PCA_PLACES when it sends the demote (AR 431) and frees it once the warp is restored, so PCA stores by place and holds no table. direction 0: PCA files the rows from RCU and the PCs from FET at pca_place, and acks on ccv_pca_rau_mig_done once it holds both. direction 1: PCA sends the warp's rows on ccv_pca_rcu_mig and its PCs on ccv_pca_fet_mig, then acks direction 1 once every row's credit is back (done means written, TI-13). It replaces bank_select on the other two commands, which reached only RCU and FET, neither of which stores anything.
@@ -296,6 +300,8 @@ miu → rau · rate 1 · control
 |---|---|---|---|
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | **total** | | **5** | |
+
+Credit on receipt, at rau's end: CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every ready in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a ready about a context the kill covers that lands during the kill is taken and voided, never left or refused. RAU has no skid of its own on this end: any storage a ready needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the ready is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the ready lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).
 
 ### `ccv_syu_ooe_rel`
 
@@ -330,6 +336,8 @@ syu → rau · rate 1 · control
 |---|---|---|---|
 | `warp_id` | `CCV_W_WARP_ID` | 5 | CCV_W_WARP_ID (arch) |
 | **total** | | **5** | |
+
+Credit on receipt, at rau's end: CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every ready in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a ready about a context the kill covers that lands during the kill is taken and voided, never left or refused. RAU has no skid of its own on this end: any storage a ready needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the ready is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the ready lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).
 
 ### `ccv_dcu_cru_err`
 
@@ -369,6 +377,8 @@ cru → rau · rate 1 · control
 | `grid_beat_data` | `64` | 64 | literal |
 | **total** | | **69** | |
 
+Credit on receipt, at rau's end: CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every grid beat in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a beat landing during a kill, or while RAU is dead after a machine check, is taken (dropped while dead), its credit returned with it, never left or refused. One credit per beat, never one held mid-grid (WA-27 (3)). RAU has no skid of its own on this end: any storage a grid beat needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the grid beat is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the grid beat lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).
+
 ### `ccv_rau_spm_zero`
 
 Zero a freed scratchpad region (WA-4, WA-8, AR 468): sent whenever RAU frees a CTA's region, every free (not only across ASIDs), a kill's included. spm_base and spm_limit are both included, as on ccv_rau_miu_cta. SPM zeroes regions in arrival order, in the background, writing zero rows only on cycles no live access wants the banks (a 16 KiB region costs 128 idle cycles), and reports each on ccv_spm_rau_zero_done. RAU marks the region dirty from this op until its done and admits no CTA whose region overlaps a dirty one. SPM's kill ack never waits for zeroing: the region is RAU's, not the killed warps'. At most CCV_P_MAX_CTA regions are dirty at once. Credited at the default depth (AR 480 (8)). spm_base and spm_limit are byte addresses, both included, as on ccv_rau_miu_cta; RAU's reset zero is bytes 0 to 131,071 (WA-17 (5)), sent before its first admission. A region is zeroed only after its drain (ccv_miu_rau_drain), which follows its last write's answer. SPM takes a zero row only on a cycle no pass wants the bank, but at least one row in every 8 cycles (the floor, AR 470 (13), AR 480 (6)); a row taken under the floor delays a pass and never reorders passes.
@@ -391,6 +401,8 @@ spm → rau · rate 1 · control
 |---|---|---|---|
 | `spm_base` | `CCV_W_SPM_ADDR` | 17 | CCV_W_SPM_ADDR (arch) |
 | **total** | | **17** | |
+
+Credit on receipt, at rau's end: CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every zero done in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a done landing during a kill is taken and applied, being about a region, not a context, never left or refused. A done whose spm_base is not the zero FIFO's head is RAU's refusal (WA-27 (7)), and is still taken the cycle it lands. RAU has no skid of its own on this end: any storage a zero done needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the zero done is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the zero done lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).
 
 ### `ccv_cru_fet_inval`
 
@@ -757,6 +769,8 @@ ooe → rau · rate 1 · control
 | `exited` | `1` | 1 | literal |
 | `memops_out` | `CCV_P_W_RAU_MO` | 2 ⚠️ | CCV_P_W_RAU_MO (provisional) |
 | **total** | | **19** | ⚠️ 2 provisional |
+
+Credit on receipt, at rau's end: CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every status report in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a report about a context the kill covers that lands during the kill is taken and voided, never left or refused. RAU has no skid of its own on this end: any storage a status report needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the status report is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the status report lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).
 
 ### `ccv_ooe_rcu_map`
 
@@ -1199,6 +1213,8 @@ cru → rau · rate 1 · control
 | `kill_grid` | `CCV_L_W_GRID_SEL` | 8 ⛔ | CCV_L_W_GRID_SEL (preliminary, churn med) |
 | `asid` | `CCV_W_ASID` | 8 | CCV_W_ASID (arch) |
 | **total** | | **42** | ⛔ 8 preliminary, ⚠️ 16 provisional |
+
+Credit on receipt, at rau's end: CREDIT ON RECEIPT (WA rev 62 re TI-698; AR's rev 322, RA-41, as ccv_miu_rcu_data's): a promise RAU makes at its end of this channel. RAU takes every cfg in the cycle it is presented from its wrapper's boundary flop (that flop's valid; the payload follows a cycle later), under kill, flush and reset included: a cfg landing during a kill is taken and latched like any other, never left or refused. RAU never withholds cfg's credit (WA-27 (2)). RAU has no skid of its own on this end: any storage a cfg needs is RAU's own, sized from its own flops, and never borrowed from the credit. So the wrapper returns the credit itself, its boundary stage's credit flop loaded from that boundary valid flop, a cycle after the cfg is presented, and RAU has no credit port on this channel. params/links.json lists the end once RAU's RTL top exists (WA rev 62: RAU's end is DPI until then); meanwhile both hosts' RAU block returns the credit the cycle the cfg lands (CreditAt::Landing), so a block that takes one a cycle late, or drops one, fails the run (cor_late).
 
 ### `ccv_rau_cru_grid_evt`
 

@@ -695,7 +695,9 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   bool r2_busy = false, rw_busy = false;
   if (in.iss[kSlotR] && !in.iss[kSlotR]->cont) {
     const Issue &r = *in.iss[kSlotR];
-    r2_busy = r.merge && r.oc.gdst;
+    // From the lead (lead_merge_used, a superset of merge_en), as the RTL
+    // decodes it a cycle ahead so its demotion want is its own flops.
+    r2_busy = r.lead.merge && r.oc.gdst;
     rw_busy = r.oc.gdst || r.oc.unit == Unit::Coll;
   }
   migrate(t, in, r2_busy, rw_busy, out);
@@ -708,7 +710,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   // The kill drain (Done tab): KILL_DRAIN, loaded at K's edge, to 0.
   if (drain_ && !drain_loaded_) --drain_;
   drain_loaded_ = false;
-  if (kill_pend_ && killQuiet()) { ev(Ev::KillAck, kill_epoch_); kill_pend_ = false; }
+  if (kill_pend_ && killQuiet()) { ev(Ev::KillAck, kill_epoch_); kill_pend_ = false; kcur_ = 0; }
 
   // rcu_idle_q: nothing valid in any stage and nothing pending.
   bool input = in.lres.has_value() || in.map || in.cmd || in.pca;
@@ -719,7 +721,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   for (const FifoEnt &e : fifo_) dead = dead || e.dead;
   const bool idle = !input && !sent && !fifo_in_ && gsched_.empty() && psched_.empty() && lanes_.empty() && dsched_.empty() && asched_.empty() &&
                     late_.empty() && hist_.empty() && !dm_busy_ && !rs_busy_ && !dead && drain_ == 0 &&
-                    !map_drops_ && !cmd_drops_ && !pca_pop_ && rpop_.empty();
+                    !map_drops_ && !cmd_drops_ && !late_maps_ && !late_cmds_ && !dmk_ && !pca_pop_ && rpop_.empty();
   if (idle != idle_) ev(idle ? Ev::Idle : Ev::Wake);
   idle_ = idle;
   if (idle) ++idle_cycles_;
@@ -889,6 +891,21 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
       popped = true;
       ++st_.restore_rows;
       ev(Ev::MigRowIn, r.warp, r.row);
+      // The round trip (WA-23 (15)): a restored row is what the warp's last
+      // demotion sent for it, GPR rows whole, row 16's [127:0] (P0-P3). It
+      // catches a row PCA corrupts or files under the wrong place or bank
+      // without waiting for a kernel to read the register.
+      if (auto v = sent_v_.find(r.warp); v != sent_v_.end() && ((v->second >> r.row) & 1u)) {
+        const Word &w = sent_[r.warp][r.row];
+        const unsigned n = r.row == kArchGprs ? kArchPreds : kLanes;
+        for (unsigned l = 0; l != n; ++l)
+          if (r.data[l] != w[l]) {
+            fail("restore of warp %u: row %u %s %u is %08x, its demotion sent %08x (round trip)", r.warp, r.row,
+                 r.row == kArchGprs ? "word" : "lane", l, r.data[l], w[l]);
+            break;
+          }
+        ++st_.rt_rows;
+      }
       if (r.row == kArchGprs && rs_busy_ && r.warp == rs_.warp) {
         // The predicate row closes the transfer (PCA sends it last).
         rs_busy_ = false;
@@ -929,6 +946,8 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
       // mig-row-order: GPR rows numbered from the end.
       r.row = !prow && cfg_.brk == "mig-row-order" ? kArchGprs - 1 - dm_row_ : dm_row_;
       out.pca = r;
+      sent_[r.warp][r.row] = r.data;   // the round trip's record (a check)
+      sent_v_[r.warp] |= 1u << r.row;
       ++st_.demote_rows;
       ev(Ev::MigRowOut, r.warp, r.row);
       if (prow) {
@@ -990,6 +1009,7 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
     if (dir == 0) {
       dm_busy_ = true;
       dm_ = me->m;
+      sent_v_[me->m.warp] = 0;   // a new demotion: the record starts again
       dm_row_ = 0;
       dm_wcnt_ = ccv::kWakeLat - 1;
       dm_start_ = t + 1;   // c1
@@ -1007,7 +1027,10 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
     ++cmd_drops_;
     return true;
   };
-  if (dpick_.v && !dm_busy_) launch(dpick_, 0);
+  // A demotion a kill stopped holds the next until its credits are home
+  // (RA 185 (3)): a launch would spend them and starve the kill's ack.
+  if (dmk_ && in.pca_home) dmk_ = false;
+  if (dpick_.v && !dm_busy_ && !dmk_) launch(dpick_, 0);
   // The head: the FIFO's, or with it empty, the row in the capture flops
   // (rcu_mig's head-now term).
   const FifoEnt *hd = !fifo_.empty() ? &fifo_.front() : fifo_in_ ? &*fifo_in_ : nullptr;
@@ -1021,7 +1044,20 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
 
   // Landing: a map, a command or a PCA row in its payload cycle, visible
   // to the pick from the next cycle.
-  if (in.map) {
+  // Late maps and commands that landed last cycle drop now, their credits
+  // as a kill's drop (RA 185 (2)).
+  map_drops_ += late_maps_;
+  cmd_drops_ += late_cmds_;
+  late_maps_ = late_cmds_ = 0;
+  // A pending kill's warp lands a map or command OOE or RAU sent before
+  // the kill reached it: dropped a cycle on, its credit returned; a map
+  // clears nothing of kmask_ and makes nothing unwritten (RA 185 (2)).
+  auto late = [&](unsigned w) { return kill_pend_ && ((kcur_ >> w) & 1u) && cfg_.brk != "late-keep"; };
+  const bool map_late = in.map && late(in.map->warp);
+  const bool cmd_late = in.cmd && late(in.cmd->warp);
+  if (map_late) { ++late_maps_; ++st_.late_drops; }
+  if (cmd_late) { ++late_cmds_; ++st_.late_drops; }
+  if (in.map && !map_late) {
     const MapMsg &m = *in.map;
     if (m.dir == 1)
       for (unsigned i = 0; i != kArchGprs; ++i) {
@@ -1040,7 +1076,7 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
     mq_.push_back({m, t, next_id_++});
     kmask_ &= ~(1u << m.warp);
   }
-  if (in.cmd) {
+  if (in.cmd && !cmd_late) {
     if (cq_.size() >= kPairDepth) fail("a command lands with the pairing queue full (RA-28 (d))");
     cq_.push_back({*in.cmd, t, next_id_++});
   }
@@ -1054,6 +1090,7 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
     fifo_in_.reset();
   }
   if (in.pca) fifo_in_ = FifoEnt{*in.pca, ((kmask_ >> in.pca->warp) & 1u) != 0};
+  if (fifo_.size() >= kFifoDepth) ++st_.fifo_full;
 
   // The picks for the next cycle: the lowest (oldest) map entry with a
   // matching command, per direction, from entries landed before this cycle.
@@ -1082,6 +1119,8 @@ void Core::kill(uint32_t mask, unsigned epoch) {
   drain_ = killDrain();
   drain_loaded_ = true;
   ev(Ev::KillDrain, mask, epoch, drain_);
+  // A kill landing while one is pending joins it: one ack for both.
+  kcur_ = (kill_pend_ ? kcur_ : 0) | mask;
   kill_pend_ = true;
   kill_epoch_ = epoch;
   kmask_ |= mask;
@@ -1103,14 +1142,22 @@ void Core::kill(uint32_t mask, unsigned epoch) {
   if (dpick_.v && killed(dpick_.warp)) dpick_.v = false;
   if (rpick_.v && killed(rpick_.warp)) rpick_.v = false;
   // A demotion stops at a row boundary.
-  if (dm_busy_ && killed(dm_.warp)) dm_busy_ = false;
+  if (dm_busy_ && killed(dm_.warp)) {
+    dm_busy_ = false;
+    dmk_ = cfg_.brk != "dmk-off";
+  }
   // A restore stops; its FIFO rows are dead and drain without a write.
+  // Only its own rows leave unwritten_ (WA-23 (17)): another warp's
+  // landed restore map keeps its rows unwritten until they are.
   if (rs_busy_ && killed(rs_.warp)) {
     rs_busy_ = false;
     rs_last_ = false;
-    unwritten_.clear();
-    unwritten_p_.clear();
+    for (unsigned g : rs_.gpr) unwritten_.erase(g);
+    for (unsigned p : rs_.pred) unwritten_p_.erase(p);
   }
+  // A killed warp's record goes: no restore follows a demotion it stopped.
+  for (auto &v : sent_v_)
+    if (killed(v.first)) v.second = 0;
   for (size_t i = rs_inflight_; i < fifo_.size(); ++i)
     if (killed(fifo_[i].r.warp)) fifo_[i].dead = true;
   if (fifo_in_ && killed(fifo_in_->r.warp)) fifo_in_->dead = true;
@@ -1118,6 +1165,10 @@ void Core::kill(uint32_t mask, unsigned epoch) {
 
 bool Core::killQuiet() const {
   if (drain_ != 0) return false;
+  // No pairing credit still owed (RA 183 (10)): the ack never precedes one.
+  if (map_drops_ || cmd_drops_ || late_maps_ || late_cmds_) return false;
+  // A demotion this kill stopped: every credit home first (RA 185 (3)).
+  if (dmk_) return false;
   for (const FifoEnt &e : fifo_)
     if (e.dead) return false;
   return !(fifo_in_ && fifo_in_->dead);

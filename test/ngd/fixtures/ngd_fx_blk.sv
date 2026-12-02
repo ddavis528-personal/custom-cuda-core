@@ -433,6 +433,24 @@ module ngd_fx_zwrp #(parameter int W = 2) (
   ngd_fx_zblk #(.W(W)) u_blk (.clk(clk), .r_payload(r_payload), .q(q));
 endmodule
 
+// A no-flop sending end's credit input budgeted alone (AR 442 (1), AR 487):
+// r_credit into the multiply before u_dst's flop, as ngd_fx_zblk's payload.
+module ngd_fx_cblk #(parameter int W = 2) (
+  input  logic           clk,
+  input  logic [2*W-1:0] r_credit,
+  output logic [2*W-1:0] q
+);
+  ngd_fx_dst #(.W(W)) u_dst (.clk(clk), .a(r_credit), .q(q));
+endmodule
+
+module ngd_fx_cwrp #(parameter int W = 2) (
+  input  logic           clk,
+  input  logic [2*W-1:0] r_credit,
+  output logic [2*W-1:0] q
+);
+  ngd_fx_cblk #(.W(W)) u_blk (.clk(clk), .r_credit(r_credit), .q(q));
+endmodule
+
 // Per-field lead budgets at a zero-cycle end (DA tab rev 116): r_payload is
 // {lead_f, the rest}, lead_f's 2*W bits into one multiply (u_ld), the rest's
 // 2*V into another (u_rs). F = 1 also takes lead_f into four flops of the
