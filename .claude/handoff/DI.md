@@ -36,7 +36,7 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-00000. PUSHED ce4cc0b03 (SCOPED PASS 11/29): di-evr (DI-106 EvictR held,
+00000. PUSHED 7f5083dd5 (SCOPED PASS 11/29; park model N=1 era), before that ce4cc0b03: di-evr (DI-106 EvictR held,
    DI-108 model side, DI-37 CHECK corrected to 16 per MA rev 403-404,
    CCV_DCU_STATS bins/peaks). Open:
    - MA-66: DI-112 (.200676, rev 150) measured park N=1/2/4 + level W=16
@@ -45,7 +45,23 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
      doesn't yield yet), no perf change. Model 89894dc75 (CCV_DCU_PARK/_W
      env, controls dcu-no-park/no-yield) merged in main eaf058f58, gating.
      DI-113 (.202443, rev 151): TI the level channel + params, MI honors.
-     Waiting MA for N/W; then the bound assertion. Standing (MA rev 404):
+     MA rev 407: provisional W=16, N=1 (model default, evr 0ff0ead48, not
+     yet in main). DI-114 (.203367, rev 152): full park breaks the 32 bound
+     (51+lambda); descriptor park 16x38b priced. AFTER THE GATE: measure an
+     unbounded park's peak (CCV_DCU_PARK=64) and the line-conflict rate.
+     MA rev 408 RULED: descriptor park 16x38b, pin by check, fill bound 32,
+     DI-37 exemption gone; per-set cap 7 is a reservation at bank-read issue.
+     Model done: evr cb1ab04b7 (gate-scratch/DI-evr; base2 a098b450d has it +
+     local main.cpp break modes). Cap only MEASURED (dcu_park_cap_defer):
+     enforce next. AR 497 / MA rev 409: every late term is W + lambda + L_c + 1
+     (L_c = MIU contract horizon from MI; lambda from links.json), in the
+     store-read (146 + ...) and probe-answer bounds too; level from a DCU flop,
+     reset 0; dcu-no-yield must fail past the bound (needs MIU to yield).
+     MA rev 410: W = 8 final (evr commit after cb1ab04b7). DI-115 (.206104, rev 153)
+     asks MI to push the MI-135 yield prototype to scratch.
+     AFTER THE GATE: PARKS="16 64" scratchpad/cm-park.sh (re-read rate,
+     cap-defer, unbounded peak, pin waits), evr-kern.sh (71 kernels), then
+     a DI row with the bounds written that way. Standing (MA rev 404):
      report dcu_fill_late_exempt + dcu_fill_wait_late_max with each run.
    - TI: CCV_DCU_FILL_MERGE_MAX = 4 + require (DI-108; then model merge and
      dcu_mshr LD read it + RTL assertion), two --break modes in
@@ -142,5 +158,5 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 
 ## Register bookmarks
 Sweep 12-02: MI 157, MA 405, AR 496, OA 614, TI 704, OI 518, DA 141, RA 201,
-RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-113 (.202443, rev 151).
+RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-115 (.206104, rev 153).
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
