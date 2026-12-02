@@ -100,7 +100,6 @@ private:
     c.park_w = envU("CCV_DCU_PARK_W", c.park_w);
     c.park_bank = envU("CCV_DCU_PARK_BANK", c.park_bank);   // MA rev 413 cap k, measured
     c.late_credit = envU("CCV_DCU_LATE_CREDIT", c.late_credit) != 0;   // MA rev 411 (a), measured first
-    c.oldest_first = envU("CCV_DCU_OLDEST_FIRST", c.oldest_first) != 0;   // MA rev 414, measured first
     c.hash = envU("CCV_DCU_BANK_HASH", 0) != 0;
     c.ue_every = envU("CCV_DCU_UE_INJECT", 0);
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
