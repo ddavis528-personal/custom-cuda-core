@@ -761,6 +761,7 @@ struct Config {
   bool inject_ignore_nohit = false;     ///< l1_nohit's control: a no-hit hint clears nothing (OA 410)
   bool inject_safe_cancels = false;     ///< OI-311's control safe-beat-cancels: the safe beat taken as a plain no-hit
   bool inject_discard_spare_off = false; ///< OA 610's control discard-spare-off: spare 0 under lra_out
+  bool inject_lra_rs_take = false;      ///< OA 613's control lra-rs-take: an allocation may take a retired load's RS entry
   bool inject_no_memop_credit = false;  ///< select grants a memop on a pipe MIU holds no credit for (MA-5)
   /// Sectioned select grants one more lane op a cycle onto sections already
   /// held, unchecked (V-60): the kernels' no-resource-cap control, which RCU

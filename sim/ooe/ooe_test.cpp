@@ -5450,14 +5450,15 @@ void testLoadRetireAtAccept() {
 /// retires a cycle before its event, which must be an error. (3) A demotion
 /// after a load retired early: MIU spares it (sent safe) and it completes
 /// ok; control safe-then-replay, MIU replays it anyway, must be an error.
-struct LraSafeRun { uint64_t retire = 0, early_err = 0, replay_err = 0, orphan_err = 0, other = 0, spare = 0, withheld = 0; std::map<uint64_t, uint64_t> d; std::string first; };
-LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay, bool spare_off = false) {
+struct LraSafeRun { uint64_t retire = 0, early_err = 0, replay_err = 0, orphan_err = 0, take_err = 0, other = 0, spare = 0, withheld = 0; std::map<uint64_t, uint64_t> d; std::string first; };
+LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay, bool spare_off = false, bool rs_take = false) {
   Config c = baseConfig();
   c.l1_spec = false;
   c.rob_depth = 8;
   c.load_retire_at_accept = 1;
   c.lra_accept_lag = lag;
   c.inject_discard_spare_off = spare_off;
+  c.inject_lra_rs_take = rs_take;
   Env e(c);
   e.miss_pct = 100;
   e.miss_add = 300;
@@ -5484,6 +5485,7 @@ LraSafeRun lraSafeRun(unsigned lag, bool demote, bool replay, bool spare_off = f
   for (const std::string &x : e.errors) {
     if (x.find("before its safe event") != std::string::npos) ++r.early_err;
     else if (x.find("orphaned by a discard") != std::string::npos) ++r.orphan_err;
+    else if (x.find("OA 613:") != std::string::npos) ++r.take_err;
     else if (x.find("sent safe, completed") != std::string::npos) ++r.replay_err;
     else { ++r.other; if (r.first.empty()) r.first = x; }
   }
@@ -5516,6 +5518,11 @@ void testLraSafe() {
   // retired load, which must be caught.
   const LraSafeRun so = lraSafeRun(0, true, false, true);
   std::printf("  %-24s %s\n", "control discard-spare-off", so.orphan_err ? "caught" : "MISSED");
+  // OA 613's control: an allocation takes a retired load's RS entry.
+  const LraSafeRun tk = lraSafeRun(0, false, false, false, true);
+  std::printf("  %-24s %s\n", "control lra-rs-take", tk.take_err ? "caught" : "MISSED");
+  g_test = "OA 613 (control: lra-rs-take)";
+  EXPECT(tk.take_err > 0, "retired %llu, none of their RS entries taken", (unsigned long long)tk.retire);
   g_test = "OA 610 (control: discard-spare-off)";
   EXPECT(so.withheld > 0 && so.orphan_err > 0, "withheld %llu, orphaned %llu (retired %llu)",
          (unsigned long long)so.withheld, (unsigned long long)so.orphan_err, (unsigned long long)so.retire);
