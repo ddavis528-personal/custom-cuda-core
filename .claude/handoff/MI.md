@@ -51,9 +51,13 @@ WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG); MIU spec tab rev
 ## Open work, most urgent first
 - Pushed: ccr-58815650-0ch1hh at 99c1139b (SCOPED PASS): MI-107 to MI-116 model work. mi-next merged it
   (keeping mi-next's rtl/miu, test/miu: the miu_rec split waits on its CG).
-- miu_rec CG refactor done on mi-next (5b4ac108, 37418ad4): 71 flops outside + ar_q 12 under an interim
-  MI waiver (rtl/cg-waivers.json) vs 77; dn falls 2 cycles after fr, miu_late masks with fx. MI-117 (rev 140)
-  asks MA for ar at cm01 from tgb_q (budgets); on yes drop ar_q and the waiver. Gate-push the split from mi-next.
+- miu_rec CG refactor on mi-next: 71 flops outside vs 77; dn falls 2 cycles after fr, miu_late masks with fx.
+  MA rev 381 (re:MI-117): ar out at cm01 straight from tgb_q, miu_snd takes it under we_q; budgets ar 20 out /
+  20 in; tgb_q inside 19.1 at 8, 23.0 at 80 (past 20: report to MA, don't raise). Owed MA after the push: snd
+  capture DCGE 100/100/100, out-of-rule count at 80 (CG at 80 OOMs: TI-690 harness), the 23.0.
+- OI-309 (C): model CHECK "rob tag N's replay completes 18-22 cycles after its discard, past
+  CCV_MIU_DISCARD_BOUND 17" at records 80 (release 44b3e3bb, CONCURRENT=1, MLC 75, CREDIT_AT_RECORD=1,
+  w8/w16/w32); reproduce, then answer OI. OA 605: atom store data across demotion, OI first.
 - MI-115 (rev 138; MA rev 379): only predkill sends RAU an unowed ready (1 bulk discard, 0 demotions); MA forwards to WI.
   predswap at:72 MA-59 (b) fixed (fa76d075, MI-116): drain count per live instance (TI-36 rerun of a cracked
   store's first uop); control drain-key-once.

@@ -71,7 +71,7 @@ module miu_snd #(
   input  logic [NS-1:0]      av_cm01h,      // it leaves the hit path
   input  logic [NS*NL-1:0]   am_cm01h,      // its active lanes
   input  logic [NS*NL*AW-1:0] vl_cm01h,     // its lanes' lines (miu_agu8's A2 flops)
-  input  logic [NS*RW-1:0]   ar_cm02h,      // the record it took (miu_rec's, a cycle on)
+  input  logic [NS*RW-1:0]   ar_cm01h,      // its target record (miu_rec's, with the spend's flop)
   // ---- the requests (miu_pass's rf class) ----------------------------------
   output logic               rf_cm02h,
   output logic [AW-1:0]      va_cm02h,
@@ -130,7 +130,7 @@ module miu_snd #(
   logic tr_q_cm02h;                     // an event last cycle that may free a lane for S1
   logic pm_q_cm02h;                     // picked last cycle
   logic fr_q_cm02h;                     // freed last cycle
-  logic [NS-1:0] wa_q_cm02h;            // the slot whose load left last cycle (ar's select)
+  logic [NS-1:0] wa_q_cm02h;            // the slot whose load left last cycle
   logic fe_q_cm02h;                     // fl stands this cycle
   logic [NL-1:0] un_q_cm02h;            // the unsent lanes, act & ~snt, kept as flops
   logic [NL-1:0] act_q_cm02h;
@@ -268,18 +268,20 @@ module miu_snd #(
       act_q_cm02h <= ad_cm01h;
     end
   end
-  // The record, from ar a cycle after the load left.
-  logic rc_en_cm02h;
-  assign rc_en_cm02h = |wa_q_cm02h;
-  logic [RW-1:0] rc_d_cm02h;
+  // The record: the spend's target, taken with A2's write whether or not
+  // the load leaves (MA rev 381). It is read only while the entry is live,
+  // and a live entry never spends (we_live).
+  logic rc_en_cm01h;
+  assign rc_en_cm01h = |we_q_cm01h;
+  logic [RW-1:0] rc_d_cm01h;
   always_comb begin
-    rc_d_cm02h = '0;
-    for (int k = 0; k < NS; k++) rc_d_cm02h |= {RW{wa_q_cm02h[k]}} & ar_cm02h[k*RW +: RW];
+    rc_d_cm01h = '0;
+    for (int k = 0; k < NS; k++) rc_d_cm01h |= {RW{we_q_cm01h[k]}} & ar_cm01h[k*RW +: RW];
   end
   always_ff @(posedge miu_core_clk) begin
-    if (rc_en_cm02h) begin
-      rec_q_cm02h <= rc_d_cm02h;
-      reo_q_cm02h <= rc_d_cm02h;
+    if (rc_en_cm01h) begin
+      rec_q_cm02h <= rc_d_cm01h;
+      reo_q_cm02h <= rc_d_cm01h;
     end
   end
 
@@ -414,6 +416,8 @@ module miu_snd #(
 
   // ---- Checks ------------------------------------------------------------------
   `CCV_ASSERT(we_one, rst_r01h || $countones(we_q_cm01h) <= 1)
+  // A live entry never spends (rc is the record while live).
+  `CCV_ASSERT(we_live, rst_r01h || !(|we_q_cm01h) || !al_q_cm02h)
   `CCV_ASSERT(un_as, rst_r01h || !al_q_cm02h || un_q_cm02h == (act_q_cm02h & ~snt_q_cm02h))
   // A mark names a request in rq, whose own lane is unsent: no request in
   // the stages shares a line with an earlier one.

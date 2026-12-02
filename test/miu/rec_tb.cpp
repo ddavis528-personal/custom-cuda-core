@@ -302,7 +302,7 @@ struct Bench {
     n.frq = o.al && !o.wa && in.fr[o.rec];
     n.wa = o.we & in.av;
     for (unsigned k = 0; k < kNS; ++k)
-      if (o.wa >> k & 1) n.rec = om.ar[k];
+      if (o.we >> k & 1) n.rec = om.tg[k] >= 0 ? unsigned(om.tg[k]) : 0;
     n.feq = om.fe >> e & 1;
     // The lanes.
     const uint32_t sd = o.frq ? 0 : (o.snt | mk) & ~fk;
@@ -468,8 +468,8 @@ struct Bench {
   }
   void check() {
     cmp("rge", 0, dut->rge_cm02h, m.rge);
-    if (m.arv)
-      for (unsigned k = 0; k < kNS; ++k) cmp("ar", k, rd(dut->ar_cm02h, k * kRW, kRW), m.ar[k]);
+    for (unsigned k = 0; k < kNS; ++k)
+      if (m.tg[k] >= 0) cmp("ar", k, rd(dut->ar_cm01h, k * kRW, kRW), unsigned(m.tg[k]));
     uint64_t rf = 0, rm = 0;
     for (unsigned e = 0; e < kNE; ++e) {
       rf |= uint64_t(m.s[e].rf) << e;
