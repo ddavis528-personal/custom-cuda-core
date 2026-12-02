@@ -734,6 +734,13 @@ struct Config {
   unsigned slot_verdict_lag = 1;
   /// slot_verdict_lag's control: the verdicts leave at once whatever the lag.
   bool inject_verdict_early = false;
+  /// OA 604's control release-early: a demoting slot's drained goes while
+  /// its map still waits in ooe_ratmap's queue, so RAU may free and reload
+  /// the slot before the map's payload is read.
+  bool inject_release_early = false;
+  /// OA 604 (2)'s control kill-map-send: a kill does not drop its slot's
+  /// waiting map, which then leaves after the kill.
+  bool inject_kill_map_send = false;
   /// A squash that leaves the slot holding entries (squashed with an op in
   /// flight, this squash's or an earlier one's) registers a run of 0 for
   /// this many cycles from the squash's (the go reads that slot's run as 0):
@@ -1240,6 +1247,9 @@ struct Outputs {
   std::vector<Bar> bars;
   /// Kills acknowledged this cycle (kill_ack), by kill epoch.
   std::vector<unsigned> kill_acks;
+  /// OA 604 (2): warps whose map waited in ooe_ratmap's queue when a kill
+  /// named their slot; the adapter drops them unsent.
+  std::vector<unsigned> map_drops;
   void clear() { *this = Outputs(); }
 };
 
@@ -2659,6 +2669,10 @@ public:
     int kill_ack = -1;
     uint8_t st[8] = {};                    ///< after control: slotState
     uint32_t dmh = 0;                      ///< demotes held at an atomic, by slot
+    /// OA 604: ooe_ratmap's queue as ooe_slot reads it at the decision: the
+    /// slots whose map still waits past this cycle's pick among those
+    /// waiting (mpw), and whether any waits (mpa).
+    uint32_t mpw = 0; bool mpa = false;
     unsigned warp[8] = {}, wic[8] = {}, barc[8] = {}, cta[8] = {};
     uint32_t ctaid[8] = {};
   };
@@ -2816,6 +2830,13 @@ private:
   struct VerdictHold { uint64_t due; std::vector<RatMap> maps; std::vector<Drained> drained;
                        std::vector<unsigned> acks; uint32_t release = 0; };
   std::vector<VerdictHold> verdict_held_;   ///< slot_verdict_lag: decided, not yet out
+  /// OA 604: ooe_ratmap's queue (one map a cycle, oldest first), by slot
+  /// and warp, as it stands after the cycle's pick; map_read_ the slot its
+  /// pick took last cycle, whose payload is read this cycle (-1 none).
+  struct MapWait { unsigned slot, warp; };
+  std::deque<MapWait> mapq_;
+  int map_read_ = -1;
+  void mapQueueStep();
   /// redirect_send_lag's line: each cycle's redirects and free mask, oldest first.
   std::deque<std::pair<std::vector<Redirect>, uint64_t>> send_line_;
   uint64_t send_free_late_ = 0;   ///< inject_send_free_late's extra cycle

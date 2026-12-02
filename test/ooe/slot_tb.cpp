@@ -21,7 +21,9 @@
 // always reads landed), no-kill-lead (the kill's lead never reaches it),
 // no-ev-lead (the event lead never reaches it), no-free (a free never
 // reaches it) and rsa-no-clear-restore (a restore-allocate never clears
-// the slot's retired-since-allocation flop, so its pc_kept is lost).
+// the slot's retired-since-allocation flop, so its pc_kept is lost) and
+// release-early (OA 604: ooe_ratmap's queue never shows a map waiting, so a
+// drained goes before its map is picked).
 //
 // With --cg <scenario> <vcd> it runs that scenario (test/ooe/cg_trace.h)
 // and dumps the VCD its clock-gating unit measures, checking as ever.
@@ -57,7 +59,7 @@ bool exp_ack = false;
 unsigned exp_ack_ep = 0;
 unsigned long long kept_drains = 0, cycles = 0, cores = 0, mismatches = 0, allocs[4] = {}, demotes = 0, refused = 0, held_dm = 0,
                    kills = 0, acks = 0, acks_now = 0, ntcs = 0, maps = 0, drains = 0, rels = 0, skipped = 0,
-                   max_al = 0, max_dm = 0;
+                   max_al = 0, max_dm = 0, map_waits = 0;
 
 template <typename T> void setField(T &w, unsigned lsb, unsigned n, uint64_t v) {
   for (unsigned b = 0; b != n; ++b) {
@@ -162,6 +164,11 @@ void drive(const Core::SlotLog &e, const Core::SlotLog *nx) {
     for (const auto &a : e.alloc)
       if (a.op == 2) ret |= 1u << a.slot;
   dut->ret_cq01h = ret;
+  // OA 604: ooe_ratmap's queue as the model's mirror of it stands, and the
+  // control release-early, which never shows a map waiting.
+  dut->mpw_cq01h = control == "release-early" ? 0 : e.mpw;
+  dut->mpa_cq01h = control == "release-early" ? 0 : e.mpa;
+  map_waits += __builtin_popcount(e.mpw) + (e.mpa && (e.map & ~e.mpw) != 0);
   // The next cycle's leads.
   dut->ev_l_cq00h = nx && hasEvents(*nx) && control != "no-ev-lead";
   dut->kill_l_cq00h = nx && nx->kill && control != "no-kill-lead";
@@ -224,6 +231,8 @@ void resetDut() {
   dut->ath_cq01h = 0;
   dut->xr_cq01h = 0;
   dut->ret_cq01h = 0;
+  dut->mpw_cq01h = 0;
+  dut->mpa_cq01h = 0;
   dut->ooe_rst_r00h = 1;
   tick();
   tick();
@@ -284,10 +293,10 @@ int main(int argc, char **argv) {
   std::printf("slot_tb control=%s seeds=%u cores=%llu (skipped: other slots or a model control=%llu) cycles=%llu allocs=%llu/%llu/%llu/%llu "
               "(free/launch/ralloc/ract, max %llu a cycle) demotes=%llu (max %llu) refused=%llu held-at-atomic=%llu "
               "kills=%llu acks=%llu (naming none=%llu) notices=%llu maps=%llu drained=%llu releases=%llu "
-              "pc_kept=%llu protocol-error cores left=%llu mismatches=%llu model_failures=%d\n",
+              "pc_kept=%llu map-waits=%llu protocol-error cores left=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, skipped, cycles, allocs[0], allocs[1], allocs[2],
               allocs[3], max_al, demotes, max_dm, refused, held_dm, kills, acks, acks_now, ntcs, maps, drains, rels,
-              kept_drains, proto_skipped, mismatches, model_fails);
+              kept_drains, map_waits, proto_skipped, mismatches, model_fails);
   const int rc = mismatches || model_fails ? 1 : 0;
   dut.reset();
   ctx.reset();

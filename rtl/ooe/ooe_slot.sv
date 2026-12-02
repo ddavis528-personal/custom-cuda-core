@@ -80,6 +80,8 @@ module ooe_slot #(
   input  logic [S-1:0]     ath_cq01h,      // an atomic in progress at slot s's head (ooe_rob_w)
   input  logic [S-1:0]     xr_cq01h,       // slot s's exit has retired (ooe_rob_w)
   input  logic [S-1:0]     ret_cq01h,      // slot s retired an instruction (ooe_rob_w)
+  input  logic [S-1:0]     mpw_cq01h,      // slot s's map waits past this cycle's pick (ooe_ratmap, OA 604)
+  input  logic             mpa_cq01h,      // a map waits in ooe_ratmap's queue
   output logic [S*3-1:0]   st_cq02h,
   output logic [S*LW-1:0]  warp_cq02h,
   output logic [S*WC-1:0]  ctaid_cq02h,
@@ -185,7 +187,7 @@ module ooe_slot #(
       logic [2:0] st;
       logic [LW-1:0] w;
       logic is_e, is_r, is_rs, is_dm, is_dr, is_k;
-      logic rel_fr, act, dm, dmv, refuse, dmo, hitk, prog, drp;
+      logic rel_fr, act, dm, dmv, refuse, dmo, hitk, prog, drp, mwt;
       st = stq_cq02h[s * 3 +: 3];
       w = wq_cq02h[s * LW +: LW];
       is_e = st == EMPTY;
@@ -218,7 +220,13 @@ module ooe_slot #(
       // the notice's own cycle).
       prog = !held_cq01h[s] && lnd_cq01h[s] && !ntc_nx_cq01h[s];
       map_nx_cq01h[s] = prog && is_dm;
-      drp = prog && is_dr;
+      // OA 604: the drained goes in the cycle ooe_ratmap picks the slot's
+      // map or later, so RAU never frees and reloads the slot before the
+      // map's payload is read: not while it waits past the pick among those
+      // waiting (mpw), nor while this cycle's map arrives behind one waiting
+      // (mpa) or a lower slot's (ooe_ratmap's order). At most S - 1 cycles.
+      mwt = mpw_cq01h[s] || (map_cq02h[s] && (mpa_cq01h || (map_cq02h & ((S'(1) << s) - S'(1))) != '0));
+      drp = prog && is_dr && !mwt;
       kdn_cq01h[s] = prog && is_k;
       klg_cq01h[s] = hitk || is_k;
       rel_nx_cq01h[s] = rel_fr || kdn_cq01h[s];
@@ -244,6 +252,10 @@ module ooe_slot #(
       t_nx_cq01h[s * WT +: WT] = ({WT{ld_cq01h[s]}} & at_cq01h[s * WT +: WT]) |
                                  ({WT{!ld_cq01h[s]}} & cta_cq02h[s * WT +: WT]);
     end
+
+  // OA 604: no slot is freed while its map waits in ooe_ratmap or arrives
+  // there (its reload would change the payload read a cycle after the pick).
+  `CCV_ASSERT(free_map_wait, (fr_cq01h & (mpw_cq01h | map_cq02h)) == '0)
 
   // pc_kept (AR 406/408, OA 470): one flop a slot, rsa, set by a
   // retirement and cleared by the slot's launch or restore-allocate (its

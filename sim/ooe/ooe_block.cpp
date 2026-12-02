@@ -747,8 +747,12 @@ private:
       }
       for (unsigned p = 0; p != kArchPreds; ++p)
         m.set(pm.lsb + p * (pm.width / kArchPreds), pm.width / kArchPreds, x.pred[p]);
-      held_.push_back({mc, m});
+      held_.push_back({mc, m, 0, int(x.warp)});
     }
+    // OA 604 (2): a kill drops its slots' maps still waiting, unsent.
+    for (unsigned w : o.map_drops)
+      for (auto it = held_.begin(); it != held_.end(); ++it)
+        if (int(it->chan) == int(map_) && it->warp == int(w)) { held_.erase(it); break; }
     for (const ooe::Drained &x : o.drained) {
       const unsigned dc = unsigned(drained_);
       Bits m = msgOf(dc);
@@ -824,7 +828,7 @@ private:
   bool kill_live_ = false, kill_acked_ = false;
   unsigned kill_epoch_ = 0;
   uint32_t killed_ = 0;   ///< warp_ids a kill named, until each holds a slot again
-  struct Held { unsigned chan; Bits msg; uint64_t tid = 0; };   ///< tid: the fault's instruction
+  struct Held { unsigned chan; Bits msg; uint64_t tid = 0; int warp = -1; };   ///< tid: the fault's instruction; warp: a map's
   std::deque<Held> held_;   ///< status, maps and drained reports, in order
 
   /// ccv_ooe_rcu_issue is one slot per select resource (S0-S3, P0-P3, R): an

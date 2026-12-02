@@ -389,6 +389,8 @@ module ccv_ooe (
   logic [11:0] decq_crd_cq02h;
   logic [3:0] decq_arr_cq02h;
   logic [11:0] slot_st_cq02h;
+  logic [3:0] ratmap_mpw_cq02h;   // OA 604
+  logic ratmap_mpa_cq02h;
   logic [19:0] slot_warp_cq02h;
   logic [127:0] slot_ctaid_cq02h;
   logic [19:0] slot_wic_cq02h;
@@ -688,6 +690,8 @@ module ccv_ooe (
     .ath_cq01h(tp_slot_ath_cq01h),
     .xr_cq01h(tp_slot_xr_cq01h),
     .ret_cq01h(tp_slot_ret_cq01h),
+    .mpw_cq01h(ratmap_mpw_cq02h),
+    .mpa_cq01h(ratmap_mpa_cq02h),
     .st_cq02h(slot_st_cq02h),
     .warp_cq02h(slot_warp_cq02h),
     .ctaid_cq02h(slot_ctaid_cq02h),
@@ -829,6 +833,9 @@ module ccv_ooe (
     .sw_cq02h(decrx_sw_o_cq02h),
     .crat_cq02h(rat_crat_cq04h),
     .cw_cq02h(tp_ratmap_cw_cq02h),
+    .sst_cq02h(slot_st_cq02h),
+    .mpw_cq02h(ratmap_mpw_cq02h),
+    .mpa_cq02h(ratmap_mpa_cq02h),
     .map_v_cq03h(ratmap_map_v_cq05h),
     .map_warp_cq04h(ratmap_map_warp_cq06h),
     .map_dir_cq04h(ratmap_map_dir_cq06h),
