@@ -687,6 +687,8 @@ struct Bench {
       chk("busy low with a map uncredited", std::max(0, mout - int(mnow) - int(mlast)), 0);
       chk("busy low with a command uncredited", std::max(0, cout - int(cnow) - int(clast)), 0);
       chk("busy low with a PCA row uncredited", std::max(0, pout - int(pnow) - int(plast)), 0);
+      // RA 202 (1): rcu_pca_mig's credit is no wake; a gated clock would miss it.
+      chk("busy low with demotion credits out", int(ocr_due.size()), 0);
     }
     // Credits: one a cycle per channel, never more than were sent.
     if (s.mcr) {
@@ -1050,6 +1052,12 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl, const char *cname
     std::printf("mig full rate: demotion rows' largest gap %lld cycle(s) at depth %u: %s\n",
                 (long long)gap, kCD, gap == 1 ? "met" : "MISSED");
     fails += gap != 1;
+    // RA 202 (1): one demotion whose credits PCA returns 12 cycles after
+    // each row, so four are out past row 16; busy must hold until they
+    // are back (the check in check(), as the clock gate reads busy).
+    const bool held = fullrate_gap(ctl, 12) != ~0ull;
+    std::printf("mig busy across late demotion credits (RA 202 (1)): %s\n", held ? "held" : "FAILED");
+    fails += !held;
   }
   if (!vcd) vcd = std::getenv("MIG_VCD");   // a trace of the random run, for debug
   Bench b(vcd, g_seed, ctl);

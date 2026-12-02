@@ -721,7 +721,8 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   for (const FifoEnt &e : fifo_) dead = dead || e.dead;
   const bool idle = !input && !sent && !fifo_in_ && gsched_.empty() && psched_.empty() && lanes_.empty() && dsched_.empty() && asched_.empty() &&
                     late_.empty() && hist_.empty() && !dm_busy_ && !rs_busy_ && !dead && drain_ == 0 &&
-                    !map_drops_ && !cmd_drops_ && !late_maps_ && !late_cmds_ && !dmk_ && !pca_pop_ && rpop_.empty();
+                    !map_drops_ && !cmd_drops_ && !late_maps_ && !late_cmds_ && !dmk_ && !pca_pop_ && rpop_.empty() &&
+                    in.pca_home;   // RA 202 (1): no rcu_pca_mig credit out
   if (idle != idle_) ev(idle ? Ev::Idle : Ev::Wake);
   idle_ = idle;
   if (idle) ++idle_cycles_;
