@@ -30,10 +30,10 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
 - Read the ISA from the pinned snapshot (tools/compiler.lock 6536de5 = v1.8
   era); v1.9 (O-88..O-94, IS-28) is on IS's compiler branch 8d23f02.
 
-## Register bookmarks (2026-12-02, after round 2)
-Conventions 23, AR 494, OA 604, IS 211, TI 702, OI 509, CP 167, MA 380, MI 139,
-DI 140, DA 141, WA 84, RA 196, RI 117, WI 30, PI 12. OA, IS, OI, CP, MA, MI,
-DI not read row by row yet (revs from the start read): sweep them next.
+## Register bookmarks (daily sweep 2026-12-02 10:55, + RA 202)
+Conventions 23, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167, MA 397, MI 156,
+DI 143, DA 141, WA 86, RA 202, RI 119, WI 34, PI 14.
+Branch tip c56488cd (full PASS; sweep merged 12 branches, 262 commits).
 
 ## Findings from ramp-up
 1. Task 118 (TI-691 (3), (5), (10)) not landed: no makePca/CCV_PCA_IMPL, no
@@ -89,8 +89,10 @@ s+3, and the event list is round 2's.
   Unit-harness bins count for M0 once check-pca-unit gates them (I1).
   pca-kill-early-ack pending TI's kill-quiet check (I2, PI-5 (2)). No cycle
   bar; >0.2% slowdown on S1/cm32/cm128 goes to WA (I4).
-- RCU side: demotion row gap <= 1 while dm_cred > 0 and PCA not stalling
-  (RA 194, RI asserts). RI-87 (1): name the ue-exemption hook for RI.
+- RCU side: the next demotion row within K = 4 cycles of the last (gap <= 3,
+  R2 contention under idle-R) while dm_cred > 0 and PCA not stalling;
+  within 1 only when R doesn't hold R2 (RA 202 corrects RA 194; RI asserts).
+  A formal row-gap assume, if ever needed, uses 4. RI-87 (1): name the ue-exemption hook for RI.
 
 ## Round 2 rulings (PI-6..PI-11; WA rev 78-84, RA 195/196, RI-89, WI 29/30,
 ## AR 490/494, TI-711). Inventory: test/pca/test-plan.md.
@@ -118,14 +120,14 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. Tell TI (PI row) that makePcaModel and test/pca/run-formal.sh are on the
-   branch (TI-711 (4); PI-1 task 118); that TI-711 (2)'s verbatim lock-step
-   copies failed gate-scope's selftest (they read rtl/rcu/, unmapped), so
-   they come retargeted with rtl/pca instead; and
-   name the K9 stress line: CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760
-   transp4 must reach bank_stall and max_write_wait 6.
-2. Close PI-9 (WA 78), PI-11 (WA 84) and PI-2 (rules now in the model).
-   Re-snapshot docs/design-snapshots/pca-spec.md at PCA tab rev 89.
+1. PI-12 (TI, PI rev 13, notice delivered): makePcaModel, run-tests.sh and
+   run-formal.sh on the branch for task 118 / check-pca-unit /
+   check-pca-formal; lock-step copies dropped (gate-scope's RCU readers);
+   K9 stress line transp4 at:760. Wait for TI's answer; merge TI's branch
+   when makePca lands and run the model in both hosts.
+2. Closed PI-2, PI-9, PI-11 (PI rev 14). Open: PI-1, PI-4, PI-5 (TI),
+   PI-6..PI-8, PI-10 (answered; close once implemented), PI-12.
+   pca-spec.md snapshot is at PCA tab rev 89 (WA refreshed it).
 3. Shared stats script (L7; read WA rev 81's L7 first), random bench (K10)
    once TI's check-pca-unit exists, pca-interleave control, RI's
    ue-exemption hook name.
