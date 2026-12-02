@@ -118,8 +118,10 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. Tell TI (PI row) that makePcaModel, test/pca/run-formal.sh and the
-   lock-step copies are on the branch (TI-711 (2), (4); PI-1 task 118), and
+1. Tell TI (PI row) that makePcaModel and test/pca/run-formal.sh are on the
+   branch (TI-711 (4); PI-1 task 118); that TI-711 (2)'s verbatim lock-step
+   copies failed gate-scope's selftest (they read rtl/rcu/, unmapped), so
+   they come retargeted with rtl/pca instead; and
    name the K9 stress line: CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760
    transp4 must reach bank_stall and max_write_wait 6.
 2. Close PI-9 (WA 78), PI-11 (WA 84) and PI-2 (rules now in the model).
@@ -128,7 +130,7 @@ s+3, and the event list is round 2's.
    once TI's check-pca-unit exists, pca-interleave control, RI's
    ue-exemption hook name.
 4. Phase 2 (WA's partition): rtl/pca, test/pca/pca_env_chk.sv, retarget
-   lockstep.py/evmon.py, the proofs; report depths early (SECDED row path,
+   test/pca/lockstep.py, evmon.py (from test/rcu, retargeted: no rtl/rcu), the proofs; report depths early (SECDED row path,
    row address, div RF read).
 5. Trial worktree /home/user/pca-try (never commit from it):
    build/try/sweep.sh (69 kernels) and stress.sh (11 forced runs). At s+3:
