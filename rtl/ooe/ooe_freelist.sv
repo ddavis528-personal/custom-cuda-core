@@ -122,6 +122,8 @@ module ooe_freelist #(
   parameter int S = 4,     // owners: tier-1 slots (CCV_TIER1_WARPS)
   parameter int NS = 0,    // sections a row (4: the GPR rows, CCV_W_PHYS_POS; 0: none)
   parameter int FS = 1,    // free sources, ORed at the input: the four per-warp ROBs (OA-24)
+  parameter int HOLD = 0,  // top entries held allocated from reset, never granted or freed (OA 564:
+                           // PHYS 255 at K 4 is built at N 256, the zero register's row 255 held)
   localparam int W  = $clog2(N),
   localparam int NSB = (NS > 0) ? NS : 1,        // port widths when NS is 0
   localparam int NK = (NS > 0) ? 2 : 1,           // candidates a slot: its home position, one section and two
@@ -189,6 +191,13 @@ module ooe_freelist #(
       fms_cq01h = fms_cq01h | free_mask_cq01h[f * N +: N];
       fss_cq01h = fss_cq01h | free_sec_cq01h[f * N * NSB +: N * NSB];
     end
+  end
+
+  // OA 564: the banks interleave the entries (entry mod K), so K must divide
+  // N; a pool they do not divide is built at the next multiple, its top
+  // entries held (HOLD).
+  if (N % K != 0 || HOLD >= N) begin : g_chk
+    $error("ooe_freelist: K %0d does not divide N %0d (pad N, hold the top entries), or HOLD %0d >= N", K, N, HOLD);
   end
 
   // The state's fields.
@@ -513,6 +522,8 @@ module ooe_freelist #(
   `CCV_ASSERT(no_double_free, (((NS == 0) ? fms_cq01h : pend_cq02h) & st_cq02h[OBITS +: N] & ~transit_m_cq02h) == '0)
   `CCV_ASSERT(no_free_of_grant, (((NS == 0) ? fms_cq01h : pend_cq02h) & granted_cq02h) == '0)
   `CCV_ASSERT(free_led, fms_cq01h == '0 || free_en_cq01h)
+  // OA 564: a held entry is never freed (it was never granted).
+  `CCV_ASSERT(held_never_freed, (((NS == 0) ? fms_cq01h : pend_cq02h) & ~(N'({N{1'b1}} >> HOLD))) == '0)
   `CCV_ASSERT(free_sec_led, fss_cq01h == '0 || free_en_cq01h)
   `CCV_ASSERT(sa_led, (sa_v_cq01h & ~sa_en_cq01h) == '0)
   `CCV_ASSERT(rt_led, (rt_v_cq01h & ~rt_en_cq01h) == '0)
@@ -573,7 +584,7 @@ module ooe_freelist #(
     // The reset state: all free, the buffer empty, pointers and order at 0.
     // The buffer's entries are payload.
     if (rst_r01h) begin
-      st_cq02h[OBITS +: N]          <= '1;
+      st_cq02h[OBITS +: N]          <= N'({N{1'b1}} >> HOLD);
       st_cq02h[OCNT +: LB]          <= '0;
       st_cq02h[OPTR +: K * LM + LK] <= '0;
       st_cq02h[OIN +: N]            <= '0;
