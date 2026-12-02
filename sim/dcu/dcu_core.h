@@ -138,7 +138,7 @@ struct Config {
   unsigned victim_at = 1;
   unsigned lat_notice = ccv::prov::kLatFillNotice;   ///< CCV_LAT_FILL_NOTICE
   bool notice = false;           ///< refill notices: off by default, CCV_DCU_NOTICE=1 on (DI-4, MA rev 130)
-  unsigned park = 0;             ///< response park entries (MA-66, MA rev 406), shared; 0: none (a late answer holds its bank)
+  unsigned park = 1;             ///< response park entries (MA-66; N=1 provisional, MA rev 407), shared; 0: none (a late answer holds its bank)
   unsigned park_w = 16;          ///< the slot-guarantee level's wait, W (MA rev 406: start CCV_DCU_BANK_AGE)
   unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}
