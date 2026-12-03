@@ -527,7 +527,8 @@ def selftest(d):
     # answers within its ways, the fill answer's credit inside
     # CCV_P_TIMEOUT_N, the probe read inside CCV_P_TIMEOUT_MEM, and a stage
     # on the level's link moving every bound (AR 499 (2a)).
-    cases += [("CCV_DCU_PARK_INFLIGHT", "value", 6, "CCV_DCU_PARK_INFLIGHT"),
+    cases += [("CCV_DCU_READ_TO_SLOT", "value", 13, "CCV_DCU_PARK_INFLIGHT"),
+              ("CCV_DCU_PARK_INFLIGHT", "value", 6, "CCV_DCU_PARK_INFLIGHT"),
               ("CCV_DCU_PARK_W_FILL", "value", 9, "CCV_DCU_PARK_W_FILL"),
               ("CCV_P_TIMEOUT_N", "value", 28, "CCV_DCU_FILL_ANSWER_BOUND"),
               ("CCV_P_TIMEOUT_MEM", "value", 270, "CCV_LAT_MLC_WBACK"),
