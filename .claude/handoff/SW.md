@@ -91,15 +91,14 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
 
 ## State
 
-- First session (12-03): steps 1, 3-6 done. Roster: SW session and tab
+- First session (12-03): steps 1-6 done. Roster: SW session and tab
   (`8e904ad0-1626`, tab order a63; Sweeps, Opens, Responses tables), two
   commits on this branch, not yet pushed (the first sweep pushes them; until
   then other agents' rosters lack SW, so they cannot notice SW). Daily task
   `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json`.
-- Step 2 (session home) waits on Daniel's approval of
-  `python3 tools/setup-session-home.py`; until then the subagents are not
-  loaded by type at a fresh start (spawn general-purpose with the body).
+- Session home installed 12-03 (Daniel approved); `--check` matches and the
+  hook prints this file. Subagent types load from the next session start.
 - The clone came shallow: `git fetch --unshallow origin` once per container,
   or merge bases (and the sweep's order and merges) are wrong. Done 12-03.
 - No sweep run yet. Last release before SW: 75982d0f from da069eef (OA's
