@@ -160,10 +160,10 @@ struct Config {
   unsigned park_w = 8;           ///< the slot-guarantee level's wait, W (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
   unsigned park_w_fill = 4;      ///< a fill answer's, W_f (CCV_DCU_PARK_W_FILL; MA rev 422, AR 501)
-  unsigned merge = 4;            ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
+  unsigned merge = ccv::prov::kDcuFillMergeMax;          ///< requests a miss buffer holds (MA-12), so stores a fill merges (MA rev 401: CCV_DCU_FILL_MERGE_MAX)
   unsigned ids = ccv::kDcuMshrPerBank;   ///< miss buffers a bank (MA-34): MLC req_id = {bank, entry}
   unsigned wb = 2;               ///< the writeback buffer's entries
-  unsigned fills = 4;            ///< fill buffers: ccv_mlc_dcu_rsp's credits (DCU tab, part 1)
+  unsigned fills = ccv::kCreditDepth;          ///< fill buffers: ccv_mlc_dcu_rsp's credits (DCU tab, part 1)
   bool hash = false;             ///< CCV_DCU_BANK_HASH (MA-20), off
   bool no_cycle_conflict = false;///< refuse two lookups due in one bank in one cycle (MIU model: DI-25 (4))
   unsigned ue_every = 0;         ///< CCV_DCU_UE_INJECT: every Nth read hit a UE
