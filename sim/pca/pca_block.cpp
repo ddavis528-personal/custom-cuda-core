@@ -158,6 +158,7 @@ private:
       in.cmd = P::Cmd{unsigned(get(m, c.rau_pca_mig, "warp_id")), unsigned(get(m, c.rau_pca_mig, "direction")),
                       unsigned(get(m, c.rau_pca_mig, "pca_place"))};
     }
+    for (size_t i = 1; i < rcmd.size(); ++i) in.cmd_warps |= 1u << (get(rcmd.at(i).payload, c.rau_pca_mig, "warp_id") & 31);
     const unsigned dl = field(c.rcu_pca, "row_data").lsb;
     for (size_t i = 1; i < rrow.size(); ++i) in.row_warps |= 1u << (get(rrow.at(i).payload, c.rcu_pca, "warp_id") & 31);
     if (!rrow.empty()) {
