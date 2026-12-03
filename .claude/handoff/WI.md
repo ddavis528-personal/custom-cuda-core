@@ -107,28 +107,36 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    ccv-sim's fault record has no grid tag (O-90).
 
 ## Open work, most urgent first
-0. Pushed: the model (6f8df905, RESUMED SCOPED PASS 28/28). Now in the tree:
-   rau_block.cpp (makeRauModel; EV_RAU_ADMIT a CTA; kernel bookkeeping from
-   the core's notes; CCV_RAU_NOTES=1 traces notes and allocs), core
-   accessors killActive/killKind/isDead, Admit.cta_slot, run-tests.sh ends
-   'rau-test: all passed' (TI's check-rau-unit) and honours CCV_BUILD;
-   CCV_BREAK runs the plain suite under one control. sim/rau is unmapped
-   until task 118 lands, so each push is a full gate.
-   Integration recipe (scratch only): git worktree of gate-scratch/TI-rau1 at
-   scratchpad/ti, build/compiler symlinked from the main checkout, gen-*.py,
-   add sim/rau/rau_core.cpp + rau_block.cpp to its blocks.list,
-   tools/build-skel.sh build/skel, tools/gen-oracle.sh; scratchpad/runall.sh
-   <wt> <out> runs all 69 kernels stub vs model. Result: 61/69 clean.
-   Raised at WI rev 26 (notices to TI, OA, WA delivered):
-   WI-26 (TI, WA) host binds oracle by warp id (swap/provswap/vadd6 fail on
-   context reuse: TI to bind per lifetime from rau_ooe alloc); srd
-   first_ctaid 7 vs v1's zero (WA-20 (13)); blocks.list entries.
-   WI-27 (OA, WA) OOE fallback report on by default (demote_fallback 50),
-   read as the barrier trigger (exempt P) -> slotform livelock, atom,
-   lnorm1, transp4; all clean with it off. atom's store mismatch under
-   demotion is the neighbours' (the stub shows it too). memops_out undriven.
-   WI-28 (WA, OA) V-64 fails on restore-allocates 2 cycles apart (OOE
-   serial); RAU spacing or OOE counting from its start?
+0. Pushed: c0af412d (first_ctaid, PCA guarantees; SCOPED PASS 28/28) on
+   990e6337 (block layer). Next push: rau_block keyed per lifetime for TI's
+   binding (256c1e16, TI-713): own ctx_orc_ map from admits (a parked warp's
+   context is unbound at its PARKING free), parked/killed/resume-pc by
+   oracle, snapshotFinal by context, the identity fail replaced by a
+   twice-admitted fail, bin rau_ctx_reuse.
+   JUDGE KERNEL RUNS BY THE KERNEL LINE: ccv-skel exits 0 on mismatches
+   (scratchpad/verdict.sh). WI's "66/69" at revs 29/32 was 62/69, corrected
+   at rev 33. On 256c1e16: 64/69. provswap fails on the host's rat/prat not
+   reset at bindCtx (TI; reset there fixes it in scratch). atom, lnorm1,
+   slotform, transp4 = WI-27/28, wait on OI-305 (18) and V-64 at dequeue;
+   then rerun and close WI-27/28. atom runs with demotion off in M0 (WA 75).
+   Integration (scratch only): worktree scratchpad/ti detached at 256c1e16;
+   build/compiler symlinked; gen-*.py; blocks.list + sim/rau/rau_core.cpp,
+   rau_block.cpp; tools/check-skel.sh; run kernels, then verdict.sh.
+   Settled: PI-7 (3) (revs 29-30; PI rev 10's dead-bit rule; WA 79 keeps the
+   forced dir-1); TI-712 (kill limit 8,250, quiesce 4,121 from params; WA 86:
+   grid_cause = kill kind, 2 for any machine check); TI-707 answered rev 32.
+   Sweep (12-02): asserts the forced dir-1 to a masked warp goes only with
+   kill_valid (RA 200, WI rev 34); CCV_RAU_MIU_STRAYS knob (MI-115). Merged
+   ccr-80102643 (roster taken from it), MIU/DCU spec, ccr-9eb50716,
+   ccr-5e4d6c70, ccr-3868632d, ccr-c22116ce. Seven left out (others' files
+   changed both sides): WI-29 (AR, TI, MI, OA, OI, RA); retry next sweep.
+   Bookmarks: Conv 23, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167,
+   RA 201, RI 119, MA 397, MI 156, DI 143, WA 86, DA 141, WI 35, PI 12.
+   Sweep merge pushed at 66bbad8e (full PASS).
+   TI-714 (DA): one sweep integrator, SW. From SW's first SWEEP-n, WI runs
+   no repo sweep of its own (the register sweep stays) and merges the source
+   SWEEP-n names; gate-push will refuse a push lacking one of the last 2
+   release sources. Then change the daily task trig_01XsWJno7bTUzH42yUUW3P2x.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),

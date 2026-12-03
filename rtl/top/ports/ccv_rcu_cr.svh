@@ -38,7 +38,7 @@
   // ccv_rcu_pca_mig, sending end (rcu -> pca)
   localparam bit CR_RCU_PCA_MIG_FLOPPED = 1'b0;
   localparam int CR_RCU_PCA_MIG_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;
-  localparam CR_RCU_PCA_MIG_AVAIL = "REG";
+  localparam CR_RCU_PCA_MIG_AVAIL = "COMB";
   // ccv_pca_rcu_mig, receiving end (pca -> rcu)
   localparam bit CR_PCA_RCU_MIG_FLOPPED = 1'b0;
   localparam int CR_PCA_RCU_MIG_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH + 0;

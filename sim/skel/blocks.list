@@ -13,3 +13,5 @@ sim/dcu/dcu_p1.cpp
 sim/dcu/dcu_core.cpp
 sim/dcu/dcu_block.cpp
 sim/miu/miu_block.cpp
+sim/rau/rau_core.cpp
+sim/rau/rau_block.cpp

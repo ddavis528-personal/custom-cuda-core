@@ -417,6 +417,37 @@ void testKillLate(const char *brk) {
   EXPECT(rows == kMigRows, "after the ack, %u rows demoted, not %u", rows, kMigRows);
 }
 
+/// RA 198, RA 201: a restore command (dir 1) for a warp still in
+/// mig_kmask is stale whenever it lands, here after the kill's ack (RAU's
+/// forced dir-1): RCU drops it a cycle on, returns its credit, launches
+/// nothing, and a later kill's ack is not held by it. Control dir1-keep:
+/// the command sits unpaired and the next kill never acks.
+void testDir1Stale(const char *brk) {
+  g_test = std::string("dir1-stale") + (*brk ? std::string(":") + brk : "");
+  Env e(brk);
+  e.t = 500;
+  e.step();
+  e.core.kill(1u << 3, 0);
+  for (unsigned c = 0; c != 40; ++c) e.step();
+  EXPECT(e.first(Ev::KillAck, 0) >= 0, "no KillAck for the first kill");
+  unsigned ccr = 0;
+  for (unsigned c = 0; c != 10; ++c) {
+    In x = Env::idleIn();
+    if (c == 0) x.cmd = CmdMsg{3, 1};   // stale: after the ack
+    ccr += e.step(x).cmd_credit;
+  }
+  e.core.kill(1u << 6, 1);
+  for (unsigned c = 0; c != 40; ++c) ccr += e.step().cmd_credit;
+  const bool acked = e.first(Ev::KillAck, 1) >= 0;
+  if (*brk) {
+    CONTROL("dir1-keep", !acked, "dir1-keep's stale command did not hold the next ack");
+    return;
+  }
+  EXPECT(ccr == 1, "stale dir-1 credits: %u", ccr);
+  EXPECT(e.core.stats().late_drops == 1, "%llu late drops", (unsigned long long)e.core.stats().late_drops);
+  EXPECT(acked, "the next kill's ack was held by the stale dir-1 command");
+}
+
 /// RA 185 (3): a kill that stops a demotion holds its ack, and the next
 /// demotion's launch, until every rcu_pca_mig credit is home. Control
 /// dmk-off: the ack comes with credits out.
@@ -752,6 +783,8 @@ int main(int argc, char **argv) {
   testKillDrain();
   testKillLate("");
   testKillLate("late-keep");
+  testDir1Stale("");
+  testDir1Stale("dir1-keep");
   testKillDemoteCredits("");
   testKillDemoteCredits("dmk-off");
   testMigration("");

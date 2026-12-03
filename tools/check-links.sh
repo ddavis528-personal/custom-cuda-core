@@ -164,8 +164,10 @@ fi
 # one entry changed: each refused by name. A form is a credited channel's
 # sending end's; REG at a flopped sending end runs below full rate at the
 # depth it adds (tools/check-formal.sh, credit ends reg). And the entry is
-# read: without rcu_pca_mig's REG, RCU's RTL sender takes the default
-# REG_LATE, and its checker's DEPTH (the generated bank) moves by one.
+# read: without rcu_pca_mig's COMB entry (RA 202 (3)), RCU's RTL sender
+# takes the default REG_LATE, and its checker's DEPTH (the generated bank)
+# moves by one. The flopped-end case sets the entry back to REG on its copy,
+# the one form refused there.
 refused=0; missed=""
 while IFS='|' read -r want edit; do
   [ -z "$want" ] && continue
@@ -183,7 +185,7 @@ PY
     refused=$((refused + 1))
   fi
 done <<'CASES'
-REG at a flopped sending end|nf[1]["channels"].remove("rcu_pca_mig"); pb[:] = [e for e in pb if e["end"] != "rcu_pca_mig@rcu"]
+REG at a flopped sending end|cf[0]["form"] = "REG"; nf[1]["channels"].remove("rcu_pca_mig"); pb[:] = [e for e in pb if e["end"] != "rcu_pca_mig@rcu"]
 is not rcu_pca_mig's source|cf.append({"end": "rcu_pca_mig@pca", "form": "COMB", "why": "x"})
 is fixed_latency|cf.append({"end": "rcu_lane_ops@rcu", "form": "COMB", "why": "x"})
 is not one of|cf[0]["form"] = "FAST"
