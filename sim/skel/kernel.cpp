@@ -109,6 +109,17 @@ void Kernel::bindCtx(unsigned hw, uint32_t ctaid, uint32_t wic) {
     unbound_said_.insert(hw);   // said here; its uses fall back to hw
     return;
   }
+  // A new lifetime in the context (WI rev 33, provswap under the RAU model):
+  // its committed maps start at the zero registers again, made afresh by
+  // ratOf/pratOf at their first use, not the last occupant's.
+  // A restore of the same warp into the context it left keeps them: the
+  // context's last oracle is kept across the free (ctx_last_).
+  auto prev = ctx_last_.find(hw);
+  if (prev != ctx_last_.end() && prev->second != unsigned(pick)) {
+    if (hw < rat.size()) rat[hw].clear();
+    if (hw < prat.size()) prat[hw].clear();
+  }
+  ctx_last_[hw] = unsigned(pick);
   ctx_orc_[hw] = unsigned(pick);
   orc_ctx_[unsigned(pick)] = hw;
   unbound_said_.erase(hw);

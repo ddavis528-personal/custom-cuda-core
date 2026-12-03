@@ -1311,7 +1311,7 @@
         "row_data"
       ],
       "doc": "Architectural state back in on restore, one 1024-bit row per message in the same row numbering as ccv_rcu_pca_mig (rows 0 to 15 the GPRs, row 16 the predicate state alone), addressed by warp_id and mig_row so RCU writes it without state. RCU consumes a row only once it holds the warp's map (ccv_ooe_rcu_map, which it pairs with ccv_rau_rcu_mig in either order, A-45) and writes the row as it consumes it, so a row's credit coming back means the row is written (TI-13). The divergence state, the lanes' PCs (lane_pcs) with the shared upper bits, the fairness state and the live lanes, returns to FET on ccv_pca_fet_mig (AR-25).",
-      "backpressure": "held: RCU writes a restore's rows as its register file allows (RA 185 (5), WA-27 (5)), the backpressured class, CCV_P_TIMEOUT_BP; CCV_LAT_PCA_ROW_STAGES holds the link at no repeater stage",
+      "backpressure": "held: the backpressured class (RA 185 (5), AR 502), not a credits_param bound. A live row waits in RCU for its restore's launch: OOE's map for the warp (ccv_ooe_rcu_map) and the migrations ahead of it, so its credit is outstanding for as long as those are late, with no bound of its own; a dead row (its warp killed) returns its credit at pop + 1. CCV_P_TIMEOUT_BP is the watchdog (response_within_n) and each gate run's longest credit hold (BPAGE) the sizing signal. CCV_LAT_PCA_ROW_STAGES holds the link at no repeater stage",
       "id_classes": [
         "none"
       ]

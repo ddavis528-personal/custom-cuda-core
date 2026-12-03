@@ -43,6 +43,7 @@ done
 
 clean_tree
 [ "$PUSH" = 1 ] && ancestry           # fail before the gate, not after it
+[ "$PUSH" = 1 ] && release_check      # pulled work came through the integrator (DA, 2026-12-02)
 regen_commit
 PUSH_SHA=$(git rev-parse HEAD)
 SHA7=$(git rev-parse --short HEAD)
