@@ -14,8 +14,10 @@
 #include "dcu_core.h"
 #include "wayfold.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -56,6 +58,16 @@ public:
     for (size_t i = 0; i != sizeof c / sizeof *c; ++i)
       std::fprintf(f, "    \"%s\": %llu%s\n", c[i].first, (unsigned long long)c[i].second,
                    i + 1 == sizeof c / sizeof *c ? "" : ",");
+    std::fprintf(f, "  },\n  \"bins\": {\n");
+    size_t n = 0;
+    for (const auto &h : hits_)
+      std::fprintf(f, "    \"%s\": %llu%s\n", h.first.c_str(), (unsigned long long)h.second,
+                   ++n == hits_.size() ? "" : ",");
+    std::fprintf(f, "  },\n  \"peaks\": {\n");
+    n = 0;
+    for (const auto &p : peaks_)
+      std::fprintf(f, "    \"%s\": %llu%s\n", p.first.c_str(), (unsigned long long)p.second,
+                   ++n == peaks_.size() ? "" : ",");
     std::fprintf(f, "  }\n}\n");
     std::fclose(f);
   }
@@ -84,6 +96,15 @@ private:
       c.wp_mru = std::string(v) == "mru";
     }
     c.gap = envU("CCV_DCU_STORE_GAP", c.gap);
+    c.park = envU("CCV_DCU_PARK", c.park);       // MA-66: measured before MA sets N
+    c.park_w = envU("CCV_DCU_PARK_W", c.park_w);
+    c.park_inflight = envU("CCV_DCU_PARK_INFLIGHT", c.park_inflight);
+    c.park_w_fill = envU("CCV_DCU_PARK_W_FILL", c.park_w_fill);
+    c.park_resv = envU("CCV_DCU_PARK_RESV", c.park_resv) != 0;
+    c.park_bank = envU("CCV_DCU_PARK_BANK", c.park_bank);   // MA rev 413 cap k, measured
+    c.late_credit = envU("CCV_DCU_LATE_CREDIT", c.late_credit) != 0;   // MA rev 411 (a), measured first
+    c.park_age = envU("CCV_DCU_PARK_AGE", c.park_age) != 0;   // MA rev 416 tie-break, measured
+    c.rs_check = envU("CCV_DCU_RS_CHECK", c.rs_check) != 0;   // on once MIU yields to the level (DI-113)
     c.hash = envU("CCV_DCU_BANK_HASH", 0) != 0;
     c.ue_every = envU("CCV_DCU_UE_INJECT", 0);
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
@@ -99,8 +120,17 @@ private:
 
   // ---- hooks ------------------------------------------------------------------
   void fail(const std::string &m) override { k_.fail("%s", m.c_str()); }
-  void hit(const char *bin, uint64_t n) override { k_.hit(bin, n); }
-  void peak(const char *bin, uint64_t v) override { k_.peak(bin, v); }
+  void hit(const char *bin, uint64_t n) override {
+    k_.hit(bin, n);
+    hits_[bin] += n;
+  }
+  std::map<std::string, uint64_t> hits_;    ///< the core's bins, for CCV_DCU_STATS
+  void peak(const char *bin, uint64_t v) override {
+    k_.peak(bin, v);
+    uint64_t &m = peaks_[bin];
+    m = std::max(m, v);
+  }
+  std::map<std::string, uint64_t> peaks_;   ///< the core's peaks, for CCV_DCU_STATS
   void dirty(uint64_t line, const D::Line &l) override {
     k_.dcu_dirty[line].assign(l.begin(), l.end());
   }
