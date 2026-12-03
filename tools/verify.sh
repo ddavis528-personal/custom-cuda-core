@@ -239,6 +239,7 @@ job_iface() {
   run "gate scope map" python3 tools/gate-scope.py --selftest
   run "split gate join" python3 tools/gate-combine.py --selftest
   run "sweep merge settles by history only" tools/sweep-merge.sh --selftest
+  run "sweep integrator drops a conflict; pushes carry a release" ./tools/check-sweep.sh
   run "resumed gate carries only what passed on this tree" python3 tools/gate-resume.py --selftest
 }
 

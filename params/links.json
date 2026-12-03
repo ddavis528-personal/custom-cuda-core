@@ -96,8 +96,8 @@
   "credit_form": [
     {
       "end": "rcu_pca_mig@rcu",
-      "form": "REG",
-      "why": "RA-160/162 and AR 428: rcu_mig's demotion sender flops the returned credit a cycle before it counts it (RI-63), the REG form at a no_flop end, full rate at 4 + 2N with no +1. It becomes COMB only with RI's own move of the sender onto ccv_common_cr_go (RA-160), never before."
+      "form": "COMB",
+      "why": "RA 202 (3), RA 185 (1), AR 429: rcu_mig's demotion sender is ccv_common_cr_src in the COMB form (RA-160, RA-163; RI's move onto the common credit modules, ri-wa12 b638c9d7), a credit spent the cycle it returns, full rate at 4 + 2N. It was REG (RA-160/162, AR 428) while the sender flopped the returned credit first (RI-63)."
     }
   ],
   "links": []
