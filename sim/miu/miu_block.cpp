@@ -2061,6 +2061,12 @@ private:
     // on, so it must never wait behind one.
     for (unsigned t : order_)
       if (addr_.count(t) && get(memop_[t].msg, c.ooe_miu, "mem_op") == kMemAtomicWrite) {
+        // Its write takes an in-flight record of its own; only an atomic's
+        // write may take the last CCV_MIU_REC_ATOM_RESV (MA rev 425), so
+        // loads waiting on its held lines never hold them all. With none
+        // free it waits a cycle; atomw-no-wait launches regardless, which
+        // the no-preselected-record CHECK in launch() catches.
+        if (!ctl("atomw-no-wait") && atomWriteNeedsRec(t) && recFull(true)) { pbin("atomw_rec_wait"); break; }
         atomWrite(t);
         break;
       }
@@ -2102,13 +2108,35 @@ private:
     const unsigned n = v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : 0;
     return n >= 1 && n < ccv::kMiuMemopsInflight ? n : ccv::kMiuMemopsInflight;
   }();
-  bool recFull() {
+  /// CCV_MIU_REC_ATOM_RESV (MA rev 425): records only an atomic's write
+  /// may take. At most CCV_TIER1_WARPS atomics are in flight (A1 issues at
+  /// its warp's ROB head, V-17, and only resident warps issue), and each
+  /// write ends on its own answers, so one reserved record already ensures
+  /// progress; more only shortens a write's wait. From the environment
+  /// until TI's param lands; held below the record count.
+  const unsigned resv_ = [this] {
+    const char *v = std::getenv("CCV_MIU_REC_ATOM_RESV");
+    const unsigned n = v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : 1u;
+    return std::min(n, recs_ - 1);
+  }();
+  /// Whether this atomic write will start a pass that holds a record (its
+  /// read ran; a kill-voided A3 writes nothing and needs none).
+  bool atomWriteNeedsRec(unsigned tag) const {
+    return atom_.count(robOf(tag)) != 0;
+  }
+  bool recFull(bool atomw = false) {
     presel();
     if (a1_at_ != now_) { a1_at_ = now_; pbin("rec_a1_cycles"); }
-    unsigned n = 0;
+    unsigned n = 0, na = 0;
     for (const Job &j : jobs_)
-      if (!j.walk && (j.rec || j.back < j.lines.size())) ++n;
-    if (n >= recs_) return true;
+      if (!j.walk && (j.rec || j.back < j.lines.size())) { ++n; na += j.atom == 3; }
+    // The reserve's own check: memops other than atomic writes never hold
+    // more than recs_ - resv_ records. atom-resv-ignore lets them.
+    const bool ign = ctl("atom-resv-ignore");
+    if (n - na > recs_ - resv_)
+      k_.fail("miu: %u records held by memops other than atomic writes, over %u - %u reserved (MA rev 425)",
+              n - na, recs_, resv_);
+    if (n >= (atomw || ign ? recs_ : recs_ - resv_)) return true;
     if (ctl("presel-off")) return false;
     for (int p : ps_)
       if (p >= 0) return false;
