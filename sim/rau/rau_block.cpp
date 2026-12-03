@@ -84,6 +84,9 @@ private:
     n.demotion_threshold = envu("CCV_RAU_DEMOTION_THRESHOLD", n.demotion_threshold);
     n.fallback = envs("CCV_RAU_FALLBACK", "on") != "off";
     n.self_zero = envs("CCV_RAU_SELF_ZERO", "0") != "0";
+    // MI-95's stopgap: an unowed MIU ready is dropped into its bin while on;
+    // off once MI counts demotions only (MI-115), and then it fails.
+    n.miu_strays = envs("CCV_RAU_MIU_STRAYS", "1") != "0";
     n.brk = k.brk;
     core_knobs_ = n;
     return n;
@@ -107,13 +110,23 @@ private:
 
   /// CCV_RAU_NOTES=1: the core's notes on stderr, a line each (debugging).
   const bool notes_ = envs("CCV_RAU_NOTES", "0") != "0";
-  void note(const char *what, unsigned w) {
+  /// The oracle a context's current lifetime runs (from its admission):
+  /// the kernel's lifetime records are keyed by oracle (WI-26 (1), TI-713),
+  /// and a parked warp's context is unbound at its PARKING free, so the
+  /// block keeps its own map. Bookkeeping only.
+  std::map<unsigned, unsigned> ctx_orc_;
+  unsigned orc(unsigned ctx) const {
+    auto i = ctx_orc_.find(ctx);
+    return i == ctx_orc_.end() ? ctx : i->second;
+  }
+  void note(const char *what, unsigned ctx) {
     const std::string n = what;
-    if (notes_) std::fprintf(stderr, "RAU %llu %s %u\n", (unsigned long long)now_, what, w);
+    const unsigned w = orc(ctx);
+    if (notes_) std::fprintf(stderr, "RAU %llu %s %u (oracle %u)\n", (unsigned long long)now_, what, ctx, w);
     if (n == "exit") {
-      k_.snapshotFinal(w);
+      k_.snapshotFinal(ctx);   // read through the context, bound to its oracle
     } else if (n == "fault") {
-      k_.snapshotFinal(w);   // its state at the fault, before OOE releases it
+      k_.snapshotFinal(ctx);   // its state at the fault, before OOE releases it
     } else if (n == "demote") {
       const uint64_t kept = k_.parked.count(w) ? k_.parked[w].resume_pc : 0;
       k_.parked[w] = Kernel::Parked();
@@ -124,7 +137,7 @@ private:
       k_.parked[w].done = true;
       k_.checkParked(w);
     } else if (n == "restored") {
-      restored_.insert(w);
+      restored_.insert(ctx);
       k_.parked[w].restored = true;
     } else if (n == "killed") {
       k_.killed.insert(w);
@@ -133,17 +146,18 @@ private:
 
   /// The drained's resume PC, check-only (WA-22 (9)): as the stub keeps it.
   void drainedCheck(const R::Drained &d) {
-    if (d.refused || !k_.parked.count(d.warp)) return;
+    const unsigned w = orc(d.warp);
+    if (d.refused || !k_.parked.count(w)) return;
     if (d.pc_kept && k_.brk != "rau-pc-from-drained") {
       if (restored_.count(d.warp)) {
         k_.hit("pc_kept_restore");
       } else {
         auto p = launch_pc_.find(d.warp);
-        if (p != launch_pc_.end()) k_.parked[d.warp].resume_pc = p->second;
+        if (p != launch_pc_.end()) k_.parked[w].resume_pc = p->second;
         k_.hit("pc_kept_launch");
       }
     } else {
-      k_.parked[d.warp].resume_pc = d.resume_pc;
+      k_.parked[w].resume_pc = d.resume_pc;
     }
   }
 
@@ -355,12 +369,14 @@ private:
       if (v < 0) {
         k_.fail("rau: admits ctaid %u warp_in_cta %u, which the run has no oracle for", a.ctaid,
                 a.warp_in_cta);
-      } else if (unsigned(v) != a.ctx) {
-        k_.fail("rau: context %u admitted for ctaid %u warp_in_cta %u, whose oracle is warp %d: the "
-                "host binds a warp's oracle by its warp id for the run (WI-26, TI)",
-                a.ctx, a.ctaid, a.warp_in_cta, v);
       } else {
-        admitted_orcs_.insert(unsigned(v));
+        // A new lifetime of the context (WI-26 (1)): the host binds it to v at
+        // its launch on ccv_rau_ooe_alloc; the block's own records follow.
+        if (!admitted_orcs_.insert(unsigned(v)).second)
+          k_.fail("rau: ctaid %u warp_in_cta %u admitted twice", a.ctaid, a.warp_in_cta);
+        if (a.ctx != unsigned(v)) k_.hit("rau_ctx_reuse");
+        ctx_orc_[a.ctx] = unsigned(v);
+        restored_.erase(a.ctx);
       }
       k_.cta_slot_of[a.ctx] = a.cta_slot;
       if (admitted_.insert({a.tag, a.ctaid}).second)
