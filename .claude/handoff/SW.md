@@ -31,6 +31,9 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 
 ## The daily sweep (the whole job)
 
+0. Fresh container? (`git rev-parse --is-shallow-repository` says true, or
+   `verilator --version` fails): `git fetch --unshallow origin` and
+   `./tools/setup-toolchain.sh` (about 20 min) before anything else.
 1. Read rows naming SW since your bookmarks (`register-reader`): an extra
    sweep asked for, an owner saying a dropped branch is settled, a ruling.
 2. `CCV_PUSH_BRANCHES=<your branch> tools/daily-sweep.sh --integrator`, then
