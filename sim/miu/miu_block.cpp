@@ -2114,7 +2114,7 @@ private:
   /// write ends on its own answers, so one reserved record already ensures
   /// progress; more only shortens a write's wait. From the environment
   /// until TI's param lands; held below the record count.
-  const unsigned resv_ = [this] {
+  const unsigned atom_resv_ = [this] {
     const char *v = std::getenv("CCV_MIU_REC_ATOM_RESV");
     const unsigned n = v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : 1u;
     return std::min(n, recs_ - 1);
@@ -2129,14 +2129,14 @@ private:
     if (a1_at_ != now_) { a1_at_ = now_; pbin("rec_a1_cycles"); }
     unsigned n = 0, na = 0;
     for (const Job &j : jobs_)
-      if (!j.walk && (j.rec || j.back < j.lines.size())) { ++n; na += j.atom == 3; }
+      if (!j.walk && (j.rec || j.back < j.lines.size() || j.rmw == 1)) { ++n; na += j.atom == 3; }
     // The reserve's own check: memops other than atomic writes never hold
-    // more than recs_ - resv_ records. atom-resv-ignore lets them.
+    // more than recs_ - atom_resv_ records. atom-resv-ignore lets them.
     const bool ign = ctl("atom-resv-ignore");
-    if (n - na > recs_ - resv_)
+    if (n - na > recs_ - atom_resv_)
       k_.fail("miu: %u records held by memops other than atomic writes, over %u - %u reserved (MA rev 425)",
-              n - na, recs_, resv_);
-    if (n >= (atomw || ign ? recs_ : recs_ - resv_)) return true;
+              n - na, recs_, atom_resv_);
+    if (n >= (atomw || ign ? recs_ : recs_ - atom_resv_)) return true;
     if (ctl("presel-off")) return false;
     for (int p : ps_)
       if (p >= 0) return false;
@@ -2157,7 +2157,9 @@ private:
     std::vector<bool> busy(recs_, false);
     for (Job &j : jobs_) {
       if (j.rid < 0) continue;
-      if (j.walk || !(j.rec || j.back < j.lines.size())) j.rid = -1;   // freed
+      // A st.pred's read-merge-write keeps its record from the read to the
+      // write (rmw 1 is its read, answered, before merge() raises the write).
+      if (j.walk || !(j.rec || j.back < j.lines.size() || j.rmw == 1)) j.rid = -1;   // freed
       else busy[unsigned(j.rid)] = true;
     }
     if (rbusy_prev_.size() != recs_) rbusy_prev_.assign(recs_, false);
