@@ -81,7 +81,13 @@ struct Ch {
            // .shared (TI's rev 230): MIU's passes to SPM and its answers.
            miu_spm = chanId("ccv_miu_spm_req"), spm_miu = chanId("ccv_spm_miu_rsp"),
            // TI-46 (b): decode-queue credits back to FET.
-           ooe_cred = chanId("ccv_ooe_fet_decq_credit");
+           ooe_cred = chanId("ccv_ooe_fet_decq_credit"),
+           // The host launch path (Q-50; WA-1, WA-7, AR 468; task 118): CRU's
+           // grid beats, RAU's grid events, RAU's zero of a freed SPM region
+           // and SPM's answer (WA-8), and MIU's drain level (WA-16 (2)).
+           cru_rau_grid = chanId("ccv_cru_rau_grid"), rau_cru_evt = chanId("ccv_rau_cru_grid_evt"),
+           rau_spm_zero = chanId("ccv_rau_spm_zero"), spm_zero_done = chanId("ccv_spm_rau_zero_done"),
+           miu_rau_drain = chanId("ccv_miu_rau_drain");
 };
 inline const Ch &ch() { static const Ch c; return c; }
 /// ccv_ooe_syu_bar's bar_kind and ccv_rau_syu_alloc's syu_alloc_op (TI-40).
@@ -722,6 +728,7 @@ public:
       Pend &p = pend_[j];
       outs[j].tx->cycle(p.go, p.msg, p.tid, p.exempt);
       if (p.go) logLaunch(uint16_t(outs[j].ci->chan), p.msg, p.tid);
+      if (p.go && outs[j].ci->chan == ch().rau_ooe) bindOnAlloc(p.msg);
       p.go = p.exempt = false;
     }
     if (busy() || kill_pending_) ++k_.busy;
@@ -927,6 +934,19 @@ protected:
   uint64_t now_ = 0;
 
 private:
+  /// The host's binding of a context to its oracle (WI-26 (1), TI-707),
+  /// whichever RAU sends the allocation: its launch and restore-allocate
+  /// bind it by the ctaid and warp_in_cta they carry, its free releases it.
+  /// Observed as the message goes, for the checks only.
+  void bindOnAlloc(const Bits &m) {
+    const Ch &c = ch();
+    const unsigned w = unsigned(get(m, c.rau_ooe, "warp_id"));
+    const unsigned op = unsigned(get(m, c.rau_ooe, "alloc_op"));
+    if (op == kAllocLaunch || op == kAllocRestoreAlloc)
+      k_.bindCtx(w, uint32_t(get(m, c.rau_ooe, "ctaid")), uint32_t(get(m, c.rau_ooe, "warp_in_cta")));
+    else if (op == kAllocFree)
+      k_.unbindCtx(w);
+  }
   Receiver &rx(unsigned chan, unsigned slot, unsigned inst) {
     auto it = in_.find({chan, inst, slot});
     if (it == in_.end()) {

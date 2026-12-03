@@ -1,47 +1,61 @@
-//===-- rec_tb.cpp - miu_rec bench: the loads off the hit path -------------===//
+//===-- rec_tb.cpp - miu_rec and miu_snd bench: the loads off the hit path ===//
 //
-// MIU spec rev 260, slice 2: miu_rec holds the records of the loads whose
-// first pass did not stand, asks miu_pass for their lines, lowest unsent
-// lane first, and marks the lanes of each pass's line sent, failed or back
-// by the tag {record, L} the pass carries. MA rev 272: each record's
-// requests run in three stages (nx, vn, rq), so a record may be picked
-// every cycle; rm says a request stands past the one picked, vn and tn
-// carry it, and no two requests of a record in the stages share a line
-// (S1 skips the lines of vn and rq exactly, and nx's by a 4-bit hash).
+// MIU spec rev 260, slice 2, as split by MA-53 and MI-85 (MA revs 312 and
+// 314): miu_rec holds the records of the loads whose first pass did not
+// stand (leaders, back, the entry), and each MQ entry's miu_snd its send
+// state (lines, sent, the request stages), asking miu_pass for its lines,
+// lowest unsent lane first. A pass's lanes are found by the tag {record, L}
+// it carries. MA rev 272: an entry's requests run in three stages (nx, vn,
+// rq), so an entry may be picked every cycle; rm says a request stands past
+// the one picked, vn and tn carry it, and no two requests of an entry in
+// the stages share a line (S1 skips the lines of vn and rq exactly, and
+// nx's by a 4-bit hash). test/miu/rec_top.sv wires miu_rec to the 40
+// entries' miu_snd, as the ccv_miu top will.
 //
 // The bench plays every neighbour: A1 (each slot spends a reservation when
-// rge allows), A2 (a spent load leaves the hit path at random, with an MQ
-// entry, an active mask and lane lines drawn from a few lines; a hit
-// returns its reservation a few cycles on), miu_pass (picks an entry whose
-// rf is up, the entry again only while rm stands, and reads its line and
-// tag a cycle on: vn and tn after a pick of the same entry, va and rt
-// otherwise), the outcomes of each pass
-// (a failure, or a query of its lanes and then its back, each valid a
-// cycle ahead of its tag, a few of each a cycle), and miu_late (frees a
-// complete record a few cycles on). A value model mirrors the module cycle
-// by cycle, and every cycle the bench checks rge, the record each leaving
-// load took, rf and every live entry's va and tag, the queried lanes and
-// dn with each live record's entry, and rm, vn and tn where they stand.
-// End to end: the line read a cycle after a pick is the line picked, no
-// pass of a (record, line) stands while another is picked, every pass's
-// lanes share its line, every
+// rge allows, with an MQ entry no load holds), A2 (a spent load leaves the
+// hit path at random, with an active mask and lane lines drawn from a few
+// lines; a hit returns its reservation a few cycles on and its entry after
+// A2), miu_pass (picks an entry whose rf is up, the entry again only while
+// rm stands, and reads its line and tag a cycle on: vn and tn after a pick
+// of the same entry, va and rt otherwise), the outcomes of each pass (a
+// failure, from the cycle the pick reaches the module, while its mark is
+// still on its way to the leaders; or a query of its lanes and then its
+// back; each valid a cycle ahead of its tag, a few of each a cycle), and
+// miu_late (frees a complete record a few cycles on). A value model mirrors
+// both modules cycle by cycle, and every cycle the bench checks rge, the
+// record each leaving load took, rf and every live entry's va, tag and sent
+// lanes (rec_top's snt_dbg), the queried lanes and dn with each live
+// record's entry, and rm, vn and tn where they stand. End to end: the line
+// read a cycle after a pick is the line picked, no pass of a (record, line)
+// stands while another is picked, every pass's lanes share its line, every
 // active lane of a freed record went back exactly once, and the bench must
 // see a record full, two leaving loads in a cycle, a failure asked again,
-// a record of one pass and one of 8 or more, a hundred back-to-back picks,
-// runs of three, and a request held back by nx's hash.
+// one of a tag whose mark is in flight (its lanes left sent, so each
+// record must still finish: none stands allocated past 4000 cycles), a
+// record of one pass and one
+// of 8 or more, a hundred back-to-back picks, runs of three, and a request
+// held back by nx's hash.
 //
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
-// (tools/check-cg.py). Controls, each of which must fail: share-skip (a
-// pass marks only its leader lane: the spec's control, caught here as
-// extra passes against the model), lowest (the next request from the
-// highest unsent lane), nofail (a failure leaves its lanes sent) and
-// nxline (S1 blind to nx's line, so a line is asked for twice). REC_DBG
-// set traces the first 60 cycles.
+// (tools/check-cg.py; units miu_rec and miu_snd). Controls, each of which
+// must fail: share-skip (a pass marks only its leader lane: the spec's
+// control, caught here as extra passes against the model), lowest (the next
+// request from the highest unsent lane), nofail (a failure leaves its lanes
+// sent), nxline (S1 blind to nx's line, so a line is asked for twice) and
+// markcount (a failure that counts the mark in flight as written, where
+// the RTL reads the written leaders only: those lanes stay sent, and return
+// with L's re-ask) and nofree (miu_late never frees record 0: the
+// liveness check's own control) and ldkeep (the free leaves each lane's
+// leader as it was, so a later L may not lead itself at its pick) and presel
+// (rge blind to the preselections, MA rev 338). REC_DBG set to an entry traces it for the first 60 cycles.
 //===----------------------------------------------------------------------===//
-#include "Vmiu_rec.h"
+#include "Vrec_top.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
+#include "ccv_params.h"
 
+#include <bitset>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -51,12 +65,20 @@
 #include <memory>
 #include <random>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace {
 
-constexpr unsigned kNS = 4, kNR = 8, kNL = 32, kNE = 40, kAW = 41, kNF = 12, kNB = 4, kNQ = 4;
-constexpr unsigned kLW = 5, kRW = 3, kTW = kRW + kLW, kEW = 6;
+// The records: CCV_MIU_MEMOPS_INFLIGHT, or REC_NR for a build at other
+// parameters (with -GNR at the top).
+#ifndef REC_NR
+#define REC_NR ccv::kMiuMemopsInflight
+#endif
+constexpr unsigned clog2(unsigned n) { unsigned b = 0; while ((1u << b) < n) ++b; return b; }
+constexpr unsigned kNS = 4, kNR = REC_NR, kNL = 32, kNE = 40, kAW = 41, kNF = 8, kNB = 4, kNQ = 4;
+constexpr unsigned kLW = 5, kRW = clog2(kNR), kTW = kRW + kLW, kEW = 6;
+using Recs = std::bitset<kNR>;   // a bit a record
 constexpr uint64_t kAM = (uint64_t(1) << kAW) - 1;
 
 int g_argc;
@@ -73,47 +95,81 @@ template <typename W> void setb(W &w, unsigned lsb, unsigned n, uint64_t v) {
     w[b / 32] = (w[b / 32] & ~(1u << (b % 32))) | (uint32_t((v >> i) & 1u) << (b % 32));
   }
 }
+// A port's field, whatever its width: an integer port or a VlWide.
+template <typename W> uint64_t rd(const W &w, unsigned lsb, unsigned n) {
+  if constexpr (std::is_integral_v<W>) {
+    const uint64_t m = n >= 64 ? ~uint64_t(0) : (uint64_t(1) << n) - 1;
+    return lsb >= 64 ? 0 : (uint64_t(w) >> lsb) & m;
+  } else {
+    return getb(w, lsb, n);
+  }
+}
+template <typename W> void wr(W &w, unsigned lsb, unsigned n, uint64_t v) {
+  if constexpr (std::is_integral_v<W>) {
+    const uint64_t m = n >= 64 ? ~uint64_t(0) : (uint64_t(1) << n) - 1;
+    w = W((uint64_t(w) & ~(m << lsb)) | ((v & m) << lsb));
+  } else {
+    setb(w, lsb, n, v);
+  }
+}
 
 struct In {
   unsigned rq = 0, rr = 0, av = 0;
-  unsigned ae[kNS] = {};
+  unsigned re[kNS] = {};          // A1: each spend's MQ entry
+  unsigned ae[kNS] = {};          // A2: the same, a cycle on
   uint32_t am[kNS] = {};
   uint64_t vl[kNS][kNL] = {};
   bool pk = false;
   unsigned pe = 0;
   unsigned fv = 0, bv = 0, qv = 0;   // leads
   unsigned ft[kNF] = {}, bt[kNB] = {}, qt[kNQ] = {};
-  unsigned fr = 0;
+  Recs fr;
+};
+
+// One MQ entry's send state (miu_snd).
+struct Snd {
+  unsigned we = 0, wa = 0;        // A1's spend of this entry, by slot; a load that left last cycle
+  bool al = false, pm = false, frq = false, feq = false, tr = false;
+  bool rqv = false, vnv = false, na = false;   // the stages: rq, vn, nx
+  unsigned nx = 0, hn = 0;        // nx: a lane and its line's hash
+  uint64_t vn = 0;                // vn: a line and its lane
+  unsigned vnl = 0;
+  uint64_t rq = 0;                // rq: a line and its lane
+  unsigned rl = 0;
+  uint32_t eq = 0, eqn = 0;       // the lanes on rq's line, on vn's
+  uint32_t act = 0, snt = 0, un = 0;
+  uint64_t vl[kNL] = {};
+  unsigned rec = 0;
+  bool mv = false, mo = false;    // the mark out: a cycle ahead, then standing
+  unsigned mt = 0;
+  uint32_t ml = 0;
+  bool rf = false, rm = false;
 };
 
 struct Model {
-  unsigned cnt = kNR, rge = (1u << kNS) - 1;
+  unsigned cnt = kNR, rge = 0;      // the preselections fill first
   int tg[kNS] = {-1, -1, -1, -1};
+  int ps[kNS] = {-1, -1, -1, -1};  // each quarter's preselected record (MA rev 338)
   unsigned rrq = 0;               // returns, flopped (counted a cycle late)
+  unsigned frd = 0;               // frees counted, flopped: in the count two cycles on (MI-105)
   unsigned ar[kNS] = {};
   bool arv = false;               // ar written last cycle
   unsigned fv1 = 0, fv2 = 0, bv1 = 0, bv2 = 0, qv1 = 0, qv2 = 0;
   unsigned ft[kNF] = {}, bt[kNB] = {}, qt[kNQ] = {};
-  bool al[kNR] = {}, pm[kNR] = {}, frq[kNR] = {};
-  bool rqv[kNR] = {}, vnv[kNR] = {}, na[kNR] = {}, tr[kNR] = {};   // the stages: rq, vn, nx
-  unsigned nx[kNR] = {};          // nx: a lane
-  uint64_t vn[kNR] = {};          // vn: a line and its lane
-  unsigned vnl[kNR] = {};
-  uint32_t eq[kNR] = {}, eqn[kNR] = {};   // the lanes on rq's line, on vn's
-  uint64_t hdef = 0;              // S1 searches the hash shut a lane out of (not compared)
+  // The records (miu_rec).
+  bool al[kNR] = {}, frq[kNR] = {}, mq[kNR] = {};
   unsigned ent[kNR] = {};
-  uint32_t act[kNR] = {}, snt[kNR] = {}, bk[kNR] = {};
-  uint64_t vl[kNR][kNL] = {};
+  uint32_t act[kNR] = {}, bk[kNR] = {};
   unsigned ld[kNR][kNL] = {};
-  uint64_t rq[kNR] = {};
-  unsigned rl[kNR] = {};
-  uint64_t rf = 0, rm = 0;
+  uint64_t fe = 0;                // the failed lanes out, by entry: a cycle ahead
+  uint32_t fl[kNE] = {};          //   then the lanes
   uint32_t qm[kNQ] = {};
   bool qmv[kNQ] = {};
-  unsigned dn = 0;
+  Recs dn;
+  Snd s[kNE];
   Model() {
     for (auto &r : ld)
-      for (auto &l : r) l = kNL - 1;
+      for (unsigned l = 0; l < kNL; ++l) r[l] = l;
   }
 };
 
@@ -121,18 +177,21 @@ unsigned pop(unsigned v) { return unsigned(__builtin_popcount(v)); }
 
 struct Bench {
   std::unique_ptr<VerilatedContext> ctx;
-  std::unique_ptr<Vmiu_rec> dut;
+  std::unique_ptr<Vrec_top> dut;
   std::unique_ptr<VerilatedVcdC> vcd;
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0;
   std::string ctl;
   Model m;
+  mutable uint64_t cov_mfl = 0;    // a failure of a tag whose mark is in flight
+  mutable uint64_t ldchk_bad = 0;  // picks whose L did not lead itself
+  mutable uint64_t hdef = 0;      // S1 searches the hash shut a lane out of (not compared)
 
   Bench(const char *vcd_path, std::string c) : ctl(std::move(c)) {
     ctx = std::make_unique<VerilatedContext>();
     ctx->commandArgs(g_argc, g_argv);
     if (vcd_path) ctx->traceEverOn(true);
-    dut = std::make_unique<Vmiu_rec>(ctx.get());
+    dut = std::make_unique<Vrec_top>(ctx.get());
     if (vcd_path) {
       vcd = std::make_unique<VerilatedVcdC>();
       dut->trace(vcd.get(), 99);
@@ -159,25 +218,21 @@ struct Bench {
     dut->rq_cm00h = in.rq;
     dut->rr_cm01h = in.rr;
     dut->av_cm01h = in.av;
-    uint32_t ae = 0;
     for (unsigned k = 0; k < kNS; ++k) {
-      ae |= in.ae[k] << (k * kEW);
+      wr(dut->ae_cm01h, k * kEW, kEW, in.ae[k]);
+      wr(dut->re_cm00h, k * kEW, kEW, in.re[k]);
       setb(dut->am_cm01h, k * kNL, kNL, in.am[k]);
       for (unsigned l = 0; l < kNL; ++l) setb(dut->vl_cm01h, (k * kNL + l) * kAW, kAW, in.vl[k][l]);
     }
-    dut->ae_cm01h = ae;
     dut->pk_cm01h = in.pk;
     dut->pe_cm01h = in.pe;
     dut->fv_cm00h = in.fv;
-    for (unsigned j = 0; j < kNF; ++j) setb(dut->ft_cm01h, j * kTW, kTW, in.ft[j]);
+    for (unsigned j = 0; j < kNF; ++j) wr(dut->ft_cm01h, j * kTW, kTW, in.ft[j]);
     dut->bv_cm00h = in.bv;
-    uint32_t bt = 0, qt = 0;
-    for (unsigned j = 0; j < kNB; ++j) bt |= in.bt[j] << (j * kTW);
-    for (unsigned j = 0; j < kNQ; ++j) qt |= in.qt[j] << (j * kTW);
-    dut->bt_cm01h = bt;
+    for (unsigned j = 0; j < kNB; ++j) wr(dut->bt_cm01h, j * kTW, kTW, in.bt[j]);
     dut->qv_cm00h = in.qv;
-    dut->qt_cm01h = qt;
-    dut->fr_cm01h = in.fr;
+    for (unsigned j = 0; j < kNQ; ++j) wr(dut->qt_cm01h, j * kTW, kTW, in.qt[j]);
+    for (unsigned r = 0; r < kNR; ++r) wr(dut->fr_cm01h, r, 1, in.fr[r]);
   }
   void reset() {
     dut->rst_n = 0;
@@ -188,39 +243,131 @@ struct Bench {
     m = Model{};
   }
 
+  // One entry's send state, a cycle on (miu_snd).
+  void next_snd(const Model &om, const Snd &o, Snd &n, unsigned e, const In &in) const {
+    unsigned we = 0;
+    for (unsigned k = 0; k < kNS; ++k)
+      if ((in.rq >> k & 1) && in.re[k] == e) we |= 1u << k;
+    n.we = we;
+    const bool wr = o.we != 0;
+    const bool lv = (o.we & in.av) != 0;
+    uint32_t ad = 0;
+    for (unsigned k = 0; k < kNS; ++k)
+      if (o.we >> k & 1) {
+        ad = in.am[k];
+        for (unsigned l = 0; l < kNL; ++l) n.vl[l] = in.vl[k][l];
+      }
+    // The mark: rq's line's unsent lanes; a failure's lanes from miu_rec.
+    uint32_t mk = o.pm ? o.un & o.eq : 0;
+    if (ctl == "share-skip") mk &= 1u << o.rl;
+    uint32_t fk = o.feq ? om.fl[e] : 0;
+    if (ctl == "nofail") fk = 0;
+    // S1: the lowest unsent lane off rq's and vn's lines and nx's (by 4 bits
+    // of it).
+    uint32_t cd = o.un;
+    if (o.rqv) cd &= ~o.eq;
+    if (o.vnv) cd &= ~o.eqn;
+    if (o.na) {
+      uint32_t h = 0, x = 0;
+      for (unsigned l = 0; l < kNL; ++l) {
+        if ((o.vl[l] & 15) == o.hn) h |= 1u << l;
+        if (o.vl[l] == o.vl[o.nx]) x |= 1u << l;
+      }
+      if (ctl == "nxline") h = 1u << o.nx;
+      if (cd & h & ~x) ++hdef;
+      cd &= ~h;
+    }
+    const unsigned s1 = cd ? (ctl == "lowest" ? 31 - __builtin_clz(cd) : __builtin_ctz(cd)) : 0;
+    const bool mr = o.vnv && (o.pm || !o.rqv);
+    const bool mn = o.na && (!o.vnv || mr);
+    const bool mx = mn || (!o.na && o.al && o.un && o.tr);
+    const uint64_t nl = o.vl[o.nx];
+    n.rqv = !o.frq && (mr || (o.rqv && !o.pm));
+    n.vnv = !o.frq && (mn || (o.vnv && !mr));
+    n.na = !o.frq && (mx ? cd != 0 : o.na && !mn);
+    n.tr = mn || o.feq || wr;   // events that may free a lane for S1
+    if (mx && cd) { n.nx = s1; n.hn = unsigned(o.vl[s1] & 15); }
+    if (mn) {
+      n.vn = nl; n.vnl = o.nx;
+      uint32_t q = 0;
+      for (unsigned l = 0; l < kNL; ++l)
+        if (o.vl[l] == nl) q |= 1u << l;
+      n.eqn = q;
+    }
+    if (mr) { n.rq = o.vn; n.rl = o.vnl; n.eq = o.eqn; }
+    const bool pn = in.pk && o.al && in.pe == e;
+    n.pm = pn;
+    n.mv = pn;
+    n.al = (o.al && !o.frq) || lv;
+    n.frq = o.al && !o.wa && in.fr[o.rec];
+    n.wa = o.we & in.av;
+    for (unsigned k = 0; k < kNS; ++k)
+      if (o.we >> k & 1) n.rec = om.tg[k] >= 0 ? unsigned(om.tg[k]) : 0;
+    n.feq = om.fe >> e & 1;
+    // The lanes.
+    const uint32_t sd = o.frq ? 0 : (o.snt | mk) & ~fk;
+    n.snt = wr ? 0 : sd;
+    if (wr) { n.act = ad; n.un = ad; }
+    else if (o.pm || o.feq || o.frq) n.un = o.act & ~sd;
+    // The mark out, a cycle after pm, cleared the cycle after.
+    n.mo = o.pm;
+    if (o.pm) { n.mt = o.rec << kLW | o.rl; n.ml = mk; }
+    else if (o.mo) { n.mt = 0; n.ml = 0; }
+    // rf, rm: rq, vn two cycles on (a pick next cycle is read then).
+    const bool m1 = n.vnv && (pn || !n.rqv);
+    const bool v1 = n.na && (!n.vnv || m1);
+    n.rf = o.al && (m1 || (n.rqv && !pn));
+    n.rm = o.al && (v1 || (n.vnv && !m1));
+  }
+
   // The value model: one cycle, from the state o and the inputs in.
   Model next(const Model &o, const In &in) const {
     Model n = o;
-    unsigned frq = 0;
-    for (unsigned r = 0; r < kNR; ++r) frq |= unsigned(o.frq[r]) << r;
-    n.cnt = o.cnt - pop(in.rq) + pop(o.rrq) + pop(frq);
+    Recs frq;
+    for (unsigned r = 0; r < kNR; ++r) frq[r] = o.frq[r];
+    // freelag: the model counts a free a cycle on, as before MI-105's
+    // flopped sum; the RTL's count then runs a cycle behind it.
+    n.cnt = o.cnt - pop(in.rq) + pop(o.rrq) + (ctl == "freelag" ? unsigned(frq.count()) : o.frd);
+    n.frd = ctl == "freelag" ? 0 : unsigned(frq.count());
     n.rrq = in.rr;
-    n.rge = 0;
-    for (unsigned k = 0; k < kNS; ++k) n.rge |= unsigned(n.cnt >= k + 1) << k;
-    unsigned an = 0, al = 0;
+    Recs an, al;
     for (unsigned k = 0; k < kNS; ++k)
-      if ((in.av >> k & 1) && o.tg[k] >= 0) an |= 1u << o.tg[k];
-    for (unsigned r = 0; r < kNR; ++r) al |= unsigned(o.al[r]) << r;
-    const unsigned ald = (al & ~frq) | an;
+      if ((in.av >> k & 1) && o.tg[k] >= 0) an.set(unsigned(o.tg[k]));
+    for (unsigned r = 0; r < kNR; ++r) al[r] = o.al[r];
+    const Recs ald = (al & ~frq) | an;
     // The free set from flops only: last cycle's targets are out whether or not they left.
-    unsigned tgs = 0;
+    Recs tgs;
     for (unsigned k = 0; k < kNS; ++k)
-      if (o.tg[k] >= 0) tgs |= 1u << o.tg[k];
-    unsigned fr = ~(al & ~frq) & ~tgs & ((1u << kNR) - 1);
+      if (o.tg[k] >= 0) tgs.set(unsigned(o.tg[k]));
+    Recs fr = ~(al & ~frq) & ~tgs;
+    // The k-th spending slot takes the k-th valid preselection, by quarter;
+    // a quarter whose preselection went, or has none, takes its lowest free
+    // record but that one (MA rev 338, MIU tab rev 288).
+    constexpr unsigned kQN = kNR / kNS;
+    bool tk[kNS] = {};
+    unsigned qn = 0;
     for (unsigned k = 0; k < kNS; ++k) {
       n.tg[k] = -1;
-      if (in.rq >> k & 1) {
-        if (fr) {
-          n.tg[k] = __builtin_ctz(fr);
-          fr &= fr - 1;
-        }
-      }
+      if (!(in.rq >> k & 1)) continue;
+      while (qn < kNS && o.ps[qn] < 0) ++qn;
+      if (qn < kNS) { n.tg[k] = o.ps[qn]; tk[qn] = true; ++qn; }
     }
+    unsigned npv = 0;
+    for (unsigned q = 0; q < kNS; ++q) {
+      if (o.ps[q] >= 0 && !tk[q]) { ++npv; continue; }
+      n.ps[q] = -1;
+      for (unsigned i = 0; i < kQN; ++i) {
+        const unsigned rr = q * kQN + i;
+        if (fr[rr] && int(rr) != o.ps[q]) { n.ps[q] = int(rr); break; }
+      }
+      npv += n.ps[q] >= 0;
+    }
+    n.rge = 0;
+    for (unsigned k = 0; k < kNS; ++k) n.rge |= unsigned(n.cnt >= k + 1 && (ctl == "presel" || npv >= k + 1)) << k;
     bool anytg = false;
     for (unsigned k = 0; k < kNS; ++k) anytg = anytg || o.tg[k] >= 0;
     n.arv = anytg;
-    if (anytg)
-      for (unsigned k = 0; k < kNS; ++k) n.ar[k] = o.tg[k] >= 0 ? unsigned(o.tg[k]) : 0;
+    for (unsigned k = 0; k < kNS; ++k) n.ar[k] = o.tg[k] >= 0 ? unsigned(o.tg[k]) : 0;
     // The ports' flops.
     n.fv1 = in.fv; n.fv2 = o.fv1;
     n.bv1 = in.bv; n.bv2 = o.bv1;
@@ -228,118 +375,85 @@ struct Bench {
     if (o.fv1) for (unsigned j = 0; j < kNF; ++j) n.ft[j] = in.ft[j];
     if (o.bv1) for (unsigned j = 0; j < kNB; ++j) n.bt[j] = in.bt[j];
     if (o.qv1) for (unsigned j = 0; j < kNQ; ++j) n.qt[j] = in.qt[j];
+    // The entries.
+    for (unsigned e = 0; e < kNE; ++e) next_snd(o, o.s[e], n.s[e], e, in);
+    // The claim miu_snd's mv rests on: at its pick, L leads itself already
+    // (its written leader is L), so a mark of L alone writes nothing and
+    // miu_snd raises mv only for a mark with lanes beyond L.
+    for (unsigned e = 0; e < kNE; ++e)
+      if (o.s[e].pm && o.ld[o.s[e].rec][o.s[e].rl] != o.s[e].rl) ++ldchk_bad;
+    // The mark standing at the records: its tag and lanes, ORed over entries.
+    unsigned mll = 0;
+    uint32_t mm = 0;
+    for (unsigned e = 0; e < kNE; ++e) { mll |= o.s[e].mt & (kNL - 1); mm |= o.s[e].ml; }
     // The records.
-    uint32_t bkmv[kNR] = {};
-    bool r1[kNR] = {}, r2[kNR] = {};
+    uint32_t bkmv[kNR] = {}, fkr[kNR] = {};
     for (unsigned r = 0; r < kNR; ++r) {
-      const bool pn = in.pk && o.al[r] && o.ent[r] == in.pe;
-      const uint32_t un = o.act[r] & ~o.snt[r];
       uint32_t fk = 0, bkm = 0;
-      bool fel = false, fm = false;
-      for (unsigned j = 0; j < kNF; ++j)
-        if ((o.fv2 >> j & 1) && o.ft[j] >> kLW == r) {
-          fm = true;
-          fel = fel || (o.ft[j] & (kNL - 1)) == o.rl[r];
-        }
       for (unsigned l = 0; l < kNL; ++l) {
+        // A failure reads the written leaders only; markcount (the control)
+        // counts the mark standing this cycle as written.
+        const bool inf = o.mq[r] && (mm >> l & 1);
+        const unsigned ldl = inf && ctl == "markcount" ? mll : o.ld[r][l];
         bool f = false, b = false;
         for (unsigned j = 0; j < kNF; ++j)
-          f = f || ((o.fv2 >> j & 1) && o.ft[j] >> kLW == r && o.ld[r][l] == (o.ft[j] & (kNL - 1)));
+          f = f || ((o.fv2 >> j & 1) && o.ft[j] >> kLW == r && ldl == (o.ft[j] & (kNL - 1)));
+        for (unsigned j = 0; j < kNF; ++j)       // a failure the mark in flight would have found
+          if (inf && mll != o.ld[r][l] && (o.fv2 >> j & 1) && o.ft[j] >> kLW == r && mll == (o.ft[j] & (kNL - 1)))
+            ++cov_mfl;
         for (unsigned j = 0; j < kNB; ++j)
           b = b || ((o.bv2 >> j & 1) && o.bt[j] >> kLW == r && o.ld[r][l] == (o.bt[j] & (kNL - 1)));
-        const bool live = (o.snt[r] >> l & 1) && !(o.bk[r] >> l & 1);
-        if (f && live && ctl != "nofail") fk |= 1u << l;
-        if (b && live) bkm |= 1u << l;
+        if (f && !(o.bk[r] >> l & 1)) fk |= 1u << l;
+        if (b && !(o.bk[r] >> l & 1)) bkm |= 1u << l;
       }
-      if (ctl == "nofail") fel = false;
-      // pm marks rq's line (eq), unless a failure names rq's lane now.
-      uint32_t mp = (o.pm[r] && !fel) ? un & o.eq[r] : 0;
-      if (ctl == "share-skip") mp &= 1u << o.rl[r];
-      // S1: the lowest unsent lane off rq's and vn's lines and nx's (by 4
-      // bits of it).
-      uint32_t cd = un;
-      if (o.rqv[r]) cd &= ~o.eq[r];
-      if (o.vnv[r]) cd &= ~o.eqn[r];
-      if (o.na[r]) {
-        uint32_t h = 0, x = 0;
-        for (unsigned l = 0; l < kNL; ++l) {
-          if ((o.vl[r][l] & 15) == (o.vl[r][o.nx[r]] & 15)) h |= 1u << l;
-          if (o.vl[r][l] == o.vl[r][o.nx[r]]) x |= 1u << l;
-        }
-        if (ctl == "nxline") h = 1u << o.nx[r];
-        if (cd & h & ~x) ++n.hdef;
-        cd &= ~h;
-      }
-      const unsigned s1 = cd ? (ctl == "lowest" ? 31 - __builtin_clz(cd) : __builtin_ctz(cd)) : 0;
-      const bool mr = o.vnv[r] && (o.pm[r] || !o.rqv[r]);
-      const bool mv = o.na[r] && (!o.vnv[r] || mr);
-      const bool mx = mv || (!o.na[r] && o.al[r] && un && o.tr[r]);
-      const uint64_t nl = o.vl[r][o.nx[r]];
+      fkr[r] = fk;
+      bkmv[r] = bkm;
       bool wr = false;
-      for (unsigned k = 0; k < kNS; ++k) wr = wr || o.tg[k] == int(r);
-      n.rqv[r] = !o.frq[r] && (mr || (o.rqv[r] && !o.pm[r]));
-      n.vnv[r] = !o.frq[r] && (mv || (o.vnv[r] && !mr));
-      n.na[r] = !o.frq[r] && (mx ? cd != 0 : o.na[r] && !mv);
-      n.tr[r] = mv || fm || wr;   // events that may free a lane for S1
-      if (mx) n.nx[r] = s1;
-      if (mv) { n.vn[r] = nl; n.vnl[r] = o.nx[r]; }
-      if (mr) { n.rq[r] = o.vn[r]; n.rl[r] = o.vnl[r]; }
-      if (mv) {
-        uint32_t q = 0;
-        for (unsigned l = 0; l < kNL; ++l)
-          if (o.vl[r][l] == nl) q |= 1u << l;
-        n.eqn[r] = q;
-      }
-      if (mr) n.eq[r] = o.eqn[r];
-      n.al[r] = ald >> r & 1;
-      n.pm[r] = pn;
-      n.frq[r] = in.fr >> r & 1;
-      // A2's write.
       for (unsigned k = 0; k < kNS; ++k)
         if (o.tg[k] == int(r)) {
-          for (unsigned l = 0; l < kNL; ++l) n.vl[r][l] = in.vl[k][l];
+          wr = true;
           n.act[r] = in.am[k];
           n.ent[r] = in.ae[k];
         }
-      // The lanes.
-      if (o.frq[r]) {
-        n.snt[r] = 0;
-        n.bk[r] = 0;
-        for (unsigned l = 0; l < kNL; ++l) n.ld[r][l] = kNL - 1;
-      } else {
-        n.snt[r] = (o.snt[r] | mp) & ~fk;
-        n.bk[r] = o.bk[r] | bkm;
+      if (o.frq[r] && ctl != "ldkeep")
+        for (unsigned l = 0; l < kNL; ++l) n.ld[r][l] = l;
+      else if (o.mq[r])
         for (unsigned l = 0; l < kNL; ++l)
-          if (mp >> l & 1) n.ld[r][l] = o.rl[r];
+          if (mm >> l & 1) n.ld[r][l] = mll;
+      n.bk[r] = o.frq[r] ? 0 : o.bk[r] | bkm;
+      bool mv = false;
+      for (unsigned e = 0; e < kNE; ++e) mv = mv || (o.s[e].mv && o.ent[r] == e);
+      n.mq[r] = mv && o.al[r];
+      n.al[r] = ald[r];
+      n.frq[r] = in.fr[r];
+    }
+    // The failed lanes, to the entries: fe from the ports' first flops, fl a
+    // cycle on.
+    n.fe = 0;
+    for (unsigned j = 0; j < kNF; ++j)
+      if (o.fv1 >> j & 1)
+        for (unsigned r = 0; r < kNR; ++r)
+          if (in.ft[j] >> kLW == r && o.al[r]) n.fe |= uint64_t(1) << o.ent[r];
+    for (unsigned e = 0; e < kNE; ++e)
+      if (o.fe >> e & 1) {
+        uint32_t d = 0;
+        for (unsigned r = 0; r < kNR; ++r)
+          if (o.al[r] && o.ent[r] == e) d |= fkr[r];
+        n.fl[e] = d;
       }
-      bkmv[r] = bkm;
-      // rf, rm: rq, vn two cycles on (a pick next cycle is read then).
-      const bool m1 = n.vnv[r] && (pn || !n.rqv[r]);
-      const bool v1 = n.na[r] && (!n.vnv[r] || m1);
-      r1[r] = m1 || (n.rqv[r] && !pn);
-      r2[r] = v1 || (n.vnv[r] && !m1);
-    }
-    n.rf = 0;
-    n.rm = 0;
-    for (unsigned r = 0; r < kNR; ++r) {
-      if (!o.al[r]) continue;
-      if (r1[r]) n.rf |= uint64_t(1) << o.ent[r];
-      if (r2[r]) n.rm |= uint64_t(1) << o.ent[r];
-    }
     for (unsigned j = 0; j < kNQ; ++j)
       if (o.qv2 >> j & 1) {
         const unsigned r = o.qt[j] >> kLW, L = o.qt[j] & (kNL - 1);
         uint32_t q = 0;
         for (unsigned l = 0; l < kNL; ++l)
-          if (o.ld[r][l] == L && (o.snt[r] >> l & 1) && !(o.bk[r] >> l & 1)) q |= 1u << l;
+          if (o.ld[r][l] == L && !(o.bk[r] >> l & 1)) q |= 1u << l;
         n.qm[j] = q;
         n.qmv[j] = true;
       }
-    n.dn = 0;
+    n.dn.reset();
     for (unsigned r = 0; r < kNR; ++r)
-      if ((ald >> r & 1) && !(an >> r & 1) && !o.frq[r] && !(in.fr >> r & 1) && !n.rqv[r] && !n.vnv[r] && !n.na[r] &&
-          ((o.bk[r] | bkmv[r]) == o.act[r]))
-        n.dn |= 1u << r;
+      if (o.al[r] && !o.frq[r] && !an[r] && ((o.bk[r] | bkmv[r]) == o.act[r]))
+        n.dn.set(r);
     return n;
   }
 
@@ -354,28 +468,34 @@ struct Bench {
   }
   void check() {
     cmp("rge", 0, dut->rge_cm02h, m.rge);
-    if (m.arv)
-      for (unsigned k = 0; k < kNS; ++k) cmp("ar", k, getb(&dut->ar_cm02h, k * kRW, kRW), m.ar[k]);
-    cmp("rf", 0, dut->rf_cm02h, m.rf);
-    cmp("rm", 0, dut->rm_cm02h, m.rm);
-    // va/rt and vn/tn: an allocated record's rq and vn, where they hold one.
-    for (unsigned r = 0; r < kNR; ++r) {
-      if (!m.al[r]) continue;
-      if (m.rqv[r]) {
-        cmp("va", m.ent[r], getb(dut->va_cm02h, m.ent[r] * kAW, kAW), m.rq[r]);
-        cmp("rt", m.ent[r], getb(dut->rt_cm02h, m.ent[r] * kTW, kTW), r << kLW | m.rl[r]);
+    for (unsigned k = 0; k < kNS; ++k)
+      if (m.tg[k] >= 0) cmp("ar", k, rd(dut->ar_cm01h, k * kRW, kRW), unsigned(m.tg[k]));
+    uint64_t rf = 0, rm = 0;
+    for (unsigned e = 0; e < kNE; ++e) {
+      rf |= uint64_t(m.s[e].rf) << e;
+      rm |= uint64_t(m.s[e].rm) << e;
+    }
+    cmp("rf", 0, dut->rf_cm02h, rf);
+    cmp("rm", 0, dut->rm_cm02h, rm);
+    // va/rt and vn/tn: a live entry's rq and vn, where they hold one.
+    for (unsigned e = 0; e < kNE; ++e) {
+      const Snd &q = m.s[e];
+      if (!q.al) continue;
+      if (q.rqv) {
+        cmp("va", e, getb(dut->va_cm02h, e * kAW, kAW), q.rq);
+        cmp("rt", e, getb(dut->rt_cm02h, e * kTW, kTW), q.rec << kLW | q.rl);
       }
-      if (m.vnv[r]) {
-        cmp("vn", m.ent[r], getb(dut->vn_cm02h, m.ent[r] * kAW, kAW), m.vn[r]);
-        cmp("tn", m.ent[r], getb(dut->tn_cm02h, m.ent[r] * kTW, kTW), r << kLW | m.vnl[r]);
+      cmp("snt", e, getb(dut->snt_dbg, e * kNL, kNL), q.snt);
+      if (q.vnv) {
+        cmp("vn", e, getb(dut->vn_cm02h, e * kAW, kAW), q.vn);
+        cmp("tn", e, getb(dut->tn_cm02h, e * kTW, kTW), q.rec << kLW | q.vnl);
       }
-
     }
     for (unsigned j = 0; j < kNQ; ++j)
       if (m.qmv[j]) cmp("qm", j, getb(dut->qm_cm03h, j * kNL, kNL), m.qm[j]);
-    cmp("dn", 0, dut->dn_cm02h, m.dn);
+    for (unsigned r = 0; r < kNR; ++r) cmp("dn", r, rd(dut->dn_cm02h, r, 1), m.dn[r]);
     for (unsigned r = 0; r < kNR; ++r)
-      if (m.al[r]) cmp("re", r, (uint64_t(dut->re_cm02h) >> (r * kEW)) & 63u, m.ent[r]);
+      if (m.al[r]) cmp("re", r, rd(dut->re_cm02h, r * kEW, kEW), m.ent[r]);
   }
 };
 
@@ -392,6 +512,7 @@ struct Pass {
   unsigned tag = 0;
   uint64_t line = 0;
   uint64_t at = 0;                // the earliest cycle of its next step
+  uint64_t qat = 0;               // the earliest of its query (a failure may come sooner)
   int step = 0;                   // 0 sent, 1 queried (lanes due), 2 backing
   uint32_t lanes = 0;
   unsigned qport = 0;
@@ -410,6 +531,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   std::vector<Pass> passes;
   std::map<unsigned, uint64_t> freeing;         // record -> cycle its free goes
   bool ent_busy[kNE] = {};
+  std::vector<unsigned> unheld;                 // entries a hit frees after this cycle
   unsigned rec_ent[kNR] = {};
   uint32_t rec_back[kNR] = {};                  // lanes the bench has seen go back
   uint32_t rec_act[kNR] = {};
@@ -417,6 +539,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   unsigned hist[kNL + 2] = {};
   unsigned cov_full = 0, cov_two = 0, cov_fail = 0, cov_back = 0, cov_big = 0, cov_one = 0, cov_free = 0;
   bool freed[kNR] = {};
+  unsigned age[kNR] = {};                       // cycles allocated, unfreed
   int last_pk = -1;                             // last cycle's pick (the pass's pk_q)
   unsigned run_len = 0, cov_b2b = 0, cov_b3 = 0;
   struct Cv { int n = 0; bool failed = false; uint64_t lastfail = 0; };
@@ -432,12 +555,23 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     }
     In in{};
     const Model &o = b.m;
-    // A1: spend under rge.
+    // A1: spend under rge, each spend with an MQ entry no load holds.
     unsigned spent = 0;
     for (unsigned k = 0; k < kNS; ++k)
       if (g.pct(pload)) {
-        if (o.rge >> spent & 1) { in.rq |= 1u << k; ++spent; }
-        else ++cov_full;
+        // The DUT's rge as well, equal to the model's but under a control,
+        // so a control's wider rge shows as mismatches, not an RTL assertion.
+        if (!((o.rge & b.dut->rge_cm02h) >> spent & 1)) { ++cov_full; continue; }
+        int e = -1;
+        for (unsigned tries = 0; tries < 16 && e < 0; ++tries) {
+          const unsigned c = g.below(kNE);
+          if (!ent_busy[c]) e = int(c);
+        }
+        if (e < 0) continue;
+        ent_busy[e] = true;
+        in.rq |= 1u << k;
+        in.re[k] = unsigned(e);
+        ++spent;
       }
     // A2: last cycle's spenders leave or hit.
     unsigned nleave = 0;
@@ -451,20 +585,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       uint64_t pool[kNL];
       for (unsigned j = 0; j < nlines; ++j) pool[j] = g.r() & kAM;
       for (unsigned l = 0; l < kNL; ++l) in.vl[k][l] = pool[g.below(nlines)];
-      in.ae[k] = g.below(kNE);
-      int e = -1;
-      if (g.pct(pleave))
-        for (unsigned tries = 0; tries < 16 && e < 0; ++tries) {
-          const unsigned c = g.below(kNE);
-          if (!ent_busy[c]) e = int(c);
-        }
-      if (e < 0) {
+      in.ae[k] = prev.re[k];
+      if (!g.pct(pleave)) {
         hits.push_back({b.cyc + g.below(6), 1});
+        unheld.push_back(prev.re[k]);   // a hit's entry is free again after A2
         continue;
       }
-      ent_busy[e] = true;
       in.av |= 1u << k;
-      in.ae[k] = unsigned(e);
       leave_k[k] = 1;
       ++nleave;
     }
@@ -502,7 +629,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
           in.fv |= 1u << fj; ++fj; p.step = 9;   // its tag next cycle
           Cv &c = stand[{p.tag >> kLW, p.line}];
           --c.n; c.failed = true; c.lastfail = b.cyc;
-        } else if (qj < kNQ) {
+        } else if (qj < kNQ && p.qat <= b.cyc) {
           in.qv |= 1u << qj; ++qj; p.step = 10;
         }
       } else if (p.step == 1) {
@@ -532,23 +659,23 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     }
     // miu_late: free a complete record a few cycles on.
     for (unsigned r = 0; r < kNR; ++r)
-      if ((b.dut->dn_cm02h >> r & 1) && !freeing.count(r) && !freed[r]) {
+      if (rd(b.dut->dn_cm02h, r, 1) && !freeing.count(r) && !freed[r] && !(ctl == "nofree" && r == 0)) {
         freeing[r] = b.cyc + 1 + g.below(4);
         freed[r] = true;
       }
     for (auto it = freeing.begin(); it != freeing.end();)
       if (it->second <= b.cyc) {
-        in.fr |= 1u << it->first;
+        in.fr.set(it->first);
         it = freeing.erase(it);
       } else {
         ++it;
       }
     if (std::getenv("REC_DBG") && b.cyc < 60) {
-      const unsigned r = unsigned(std::atoi(std::getenv("REC_DBG")));
-      const Model &q = b.m;
-      std::fprintf(stderr, "c%llu pk%d pe%u | r%u al%d ent%u rqv%d rl%u vnv%d vnl%u na%d nx%u pm%d un%08x snt%08x eq%08x\n",
-                   (unsigned long long)b.cyc, in.pk, in.pe, r, q.al[r], q.ent[r], q.rqv[r], q.rl[r], q.vnv[r], q.vnl[r],
-                   q.na[r], q.nx[r], q.pm[r], q.act[r] & ~q.snt[r], q.snt[r], q.eq[r]);
+      const unsigned e = unsigned(std::atoi(std::getenv("REC_DBG")));
+      const Snd &q = b.m.s[e];
+      std::fprintf(stderr, "c%llu pk%d pe%u | e%u al%d rec%u rqv%d rl%u vnv%d vnl%u na%d nx%u pm%d un%08x snt%08x eq%08x\n",
+                   (unsigned long long)b.cyc, in.pk, in.pe, e, q.al, q.rec, q.rqv, q.rl, q.vnv, q.vnl,
+                   q.na, q.nx, q.pm, q.un, q.snt, q.eq);
     }
     b.drive(in);
     const Model om = b.m;
@@ -571,7 +698,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       const unsigned r = rt >> kLW, L = rt & (kNL - 1);
       // No pass of the line stands (a failed one may still be on its way).
       Cv &c = stand[{r, va}];
-      const bool ok = b.m.al[r] && b.m.ent[r] == e && b.m.vl[r][L] == va && c.n == 0;
+      const bool ok = b.m.al[r] && b.m.ent[r] == e && b.m.s[e].vl[L] == va && c.n == 0;
       if (!ok && ++b.fails <= 20)
         std::fprintf(stderr, "rec: cycle %llu: entry %u's pick read line %011llx tag %02x: not its tag's lane's, "
                      "or a second pass of the line\n", (unsigned long long)b.cyc, e, (unsigned long long)va, rt);
@@ -579,7 +706,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       Pass p;
       p.tag = rt;
       p.line = va;
-      p.at = b.cyc + 2;
+      // A failure from the cycle the pick reaches the module (its mark still
+      // in flight to the leaders); a query two cycles on, as before.
+      p.at = b.cyc;
+      p.qat = b.cyc + 2;
       passes.push_back(p);
       ++rec_passes[rt >> kLW];
     }
@@ -595,7 +725,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
           const unsigned r = p.tag >> kLW;
           bool ok = lanes != 0;
           for (unsigned l = 0; l < kNL; ++l)
-            if (lanes >> l & 1) ok = ok && b.m.vl[r][l] == p.line;
+            if (lanes >> l & 1) ok = ok && b.m.s[b.m.ent[r]].vl[l] == p.line;
           if (!ok && ++b.fails <= 20)
             std::fprintf(stderr, "rec: cycle %llu: tag %02x's lanes %08x are not all on its line\n",
                          (unsigned long long)b.cyc, p.tag, lanes);
@@ -621,9 +751,17 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       const uint32_t nb = b.m.bk[r] & ~rec_back[r];
       rec_back[r] |= nb;
     }
+    // Liveness: a lane a failure left sent must come back with its leader's
+    // re-ask, so every record finishes.
+    for (unsigned r = 0; r < kNR; ++r) {
+      age[r] = b.m.al[r] && !in.fr[r] ? age[r] + 1 : 0;
+      if (age[r] == 4000 && ++b.fails <= 20)
+        std::fprintf(stderr, "rec: cycle %llu: record %u allocated 4000 cycles, lanes %08x back of %08x\n",
+                     (unsigned long long)b.cyc, r, rec_back[r], rec_act[r]);
+    }
     // Freed records: the entry is free again; their pass count.
     for (unsigned r = 0; r < kNR; ++r)
-      if (in.fr >> r & 1) {
+      if (in.fr[r]) {
         for (auto it = stand.begin(); it != stand.end();)
           it = it->first.first == r ? stand.erase(it) : std::next(it);
         ent_busy[rec_ent[r]] = false;
@@ -639,15 +777,22 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     for (Pass &p : passes)
       if (p.step != 99) keep.push_back(p);
     passes.swap(keep);
+    for (unsigned e : unheld) ent_busy[e] = false;
+    unheld.clear();
     prev = in;
   }
-  const uint64_t cov_hdef = b.m.hdef;
-  if (rnd && (!cov_full || !cov_two || !cov_fail || !cov_back || !cov_big || !cov_one || cov_free < 100 ||
-              cov_b2b < 100 || !cov_b3 || (ctl.empty() && !cov_hdef))) {
+  const uint64_t cov_hdef = b.hdef;
+  // Every reservation out (full) needs more records taken than MQ entries
+  // while a record holds its entry to its free: reachable only where NR is
+  // at most NE. run-rtl.sh also builds this bench at 8 records
+  // (miu_rec_r8), where it is required.
+  const bool full_reach = kNR <= kNE;
+  if (rnd && ((full_reach && !cov_full) || !cov_two || !cov_fail || !cov_back || !cov_big || !cov_one || cov_free < 100 ||
+              cov_b2b < 100 || !cov_b3 || (ctl.empty() && (!cov_hdef || !b.cov_mfl)))) {
     std::fprintf(stderr, "rec: coverage: full %u two leaving %u failures %u backs %u records of 8+ passes %u "
-                 "of one %u freed %u back-to-back %u runs of 3+ %u hash-deferred %llu\n",
+                 "of one %u freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu\n",
                  cov_full, cov_two, cov_fail, cov_back, cov_big, cov_one, cov_free, cov_b2b, cov_b3,
-                 (unsigned long long)cov_hdef);
+                 (unsigned long long)cov_hdef, (unsigned long long)b.cov_mfl);
     ++b.fails;
   }
   std::printf("rec%s%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -656,11 +801,16 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
               b.fails ? "FAIL" : "PASS");
   if (rnd && ctl.empty()) {
     std::printf("rec: coverage: full %u two leaving %u failures %u backs %u records of 8+ passes %u of one %u "
-                "freed %u back-to-back %u runs of 3+ %u hash-deferred %llu\n", cov_full, cov_two,
-                cov_fail, cov_back, cov_big, cov_one, cov_free, cov_b2b, cov_b3, (unsigned long long)cov_hdef);
+                "freed %u back-to-back %u runs of 3+ %u hash-deferred %llu mark in flight %llu\n", cov_full, cov_two,
+                cov_fail, cov_back, cov_big, cov_one, cov_free, cov_b2b, cov_b3, (unsigned long long)cov_hdef,
+                (unsigned long long)b.cov_mfl);
     std::printf("rec: passes a record took (1..32, more):");
     for (unsigned i = 1; i <= kNL + 1; ++i) std::printf(" %u", hist[i]);
     std::printf("\n");
+  }
+  if (b.ldchk_bad) {
+    std::fprintf(stderr, "rec: %llu picks whose L did not lead itself\n", (unsigned long long)b.ldchk_bad);
+    ++b.fails;
   }
   return b.fails ? 1 : 0;
 }
@@ -675,7 +825,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i)
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline") {
+      if (ctl != "share-skip" && ctl != "lowest" && ctl != "nofail" && ctl != "nxline" && ctl != "markcount" && ctl != "nofree" && ctl != "ldkeep" && ctl != "presel" && ctl != "freelag") {
         std::fprintf(stderr, "rec: unknown control %s\n", ctl.c_str());
         return 2;
       }

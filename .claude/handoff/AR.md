@@ -108,10 +108,81 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 485, TI 688, OA 593, OI 506, IS 206,
-  RA 185, RI 112, CP 166, MA 345, DA 141, Conventions 23, MI 123, DI 139,
-  WA 48 (tab node c7e32865-f040, made by AR 11-30)
-  (full sweep read 11-30; RA 178/179, OA 566/567 and TI-670 via notices).
+- **Bookmarks** (revs read through): AR 496, TI 703, OA 611, OI 511, IS 211,
+  RA 191, RI 114, CP 166, MA 388, DA 141, Conventions 23, MI 127, DI 140,
+  WA 82, PI 10 (WA tab node c7e32865-f040, made by AR 11-30)
+  (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
+  DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
+- **TI-697 (TI rev 693):** merge ce6eb9b3 (on origin/ccr-183cc441 and the
+  infra branch) before AR's next push; the next sweep does it, then gate.
+  Check AR's tabs against it: kill-ack bounds DEC 8, SYU 8, SPM 134, PCA 28;
+  CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
+  later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
+  ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **AR 496 (rev 496), re TI-712:** confirmed rcu_pca_mig_credit arrival 15
+  in ccv_rcu.ngd.json (= 10 NGD inside, 9.1 measured; links entry
+  a17225bae). PCA's credit stays a flop (AR 442 (2)). TI-owned: the
+  rtl-coding-style line "check-ngd does not yet read such an entry".
+- **AR 495 (rev 495), re MA rev 387 (MI-120):** safe-beat cost is all OA
+  528's sparing (54-58% stream). AR endorses MA's (P) (spare only loads OOE
+  retired; OOE names them), OA designs it. Told Daniel in session: don't
+  decide early retirement until OA prices its benefit under (P) against DA
+  139. OA 610 (crossed AR 495) adds a spare bit to the discard, i.e. (P);
+  OA 611: (P) designed (MA rev 388 agrees); pricing waits on step 1 (OI,
+  MI), then OA runs S1 and stream against DA 139 and the figures go to DA.
+- **AR 494 (rev 494), re WA re:PI-6 (M2):** PCA reduced-parameter proofs
+  count (as AR 486 for RAU): WA's must-not-shrink list whole (so 4 places,
+  2 per parity, 4 warps), params requires hold at reduced values,
+  count-dependent logic gets full-parameter BMC to 56 or named sim bins,
+  M7 (137,128) proof an exit item. PI and WA notified.
+- **AR 493 (rev 493), re WA rev 80 "PI (re:PI-7, rev 10)":** replaces AR
+  492's mask rule with a per-warp parked bit at FET (32 flops: set on a
+  direction-0, cleared on a direction-1 or a kill naming the warp). A
+  direction-1 without it is dropped whenever it lands, ack or relaunch
+  between; a pca_fet_mig with no direction-1 pending is dropped. FET tab rev
+  64. WA notified. Bookmark WA 80.
+- **AR 492 (rev 492), re WA's "WI (re:PI-7 (3))":** FET drops a forced
+  direction-1 command for a masked warp, a same-cycle kill_valid included
+  (FET tab rev 63). Bookmark WA 79.
+- **AR 490 (rev 490), re PI-7 (4):** FET sends exactly one fet_pca_mig per
+  direction-0 command, none if killed first, within CCV_FET_MIG_WAIT_BOUND,
+  and FET asserts it and the credit on landing (FET tab rev 62). Bookmark PI 7.
+- **PF-59 / AR 491 (rev 491), re OI-310 (MA 384 agrees, MI-118 cause):** the w8-w32 drop is MIU's safe
+  beat (95bba6209, default on once TI-safe put the provisional field in the
+  schema); about 54% on stream, no gain since OOE doesn't retire on it.
+  Early retirement is undecided (DA 139 without it), so MA and MI were asked
+  to make it opt-in. DA 139 stands; OA 606 concurs (off until fixed). Watch
+  MA's and MI's answers. Bookmark OI 511.
+- **AR 489 (rev 489), re PI-3 (5):** FET's divergence-state channels at
+  depth 4; FET takes pca_fet_mig on landing, credit never withheld (now in
+  the FET tab, rev 61); no direction-0 send after FET's kill mask, and PCA
+  drops one in flight. TI asked for a params require that a late message
+  lands before PCA's mask clears. PI (session_01QPk2jwn2SMZaq2ZEqkeg8m, tab
+  a7a89d54-1290) added to the roster. Bookmark PI 5 (now 7).
+- **AR 488 (rev 488):** WI's U5 (1) follow-up (a ready past op 3 cannot
+  arise; dropped as ready_dropped, nothing owed); RA 191 and TI-702 crossed
+  AR 487, so RA was told no flop, no M5 rerun. Bookmarks WI 20, TI 698, RA 191.
+- **AR 487 (rev 487), re RI-86 (d):** a credit_in is not its end's own flop
+  under AR 285 (5), but AR 442 (i) already budgets rcu_pca_mig@rcu's credit
+  input at 10 NGD (RI measures 9.1), so it stays unflopped. TI to add the
+  links.json no_flop_port_budget {port: credit} entry. WA keeps AR 442 (2)
+  in the PCA spec. Notices to RI, TI, WA. Bookmark RI 114.
+- **AR 486 (rev 486), re WI-23 T6-T9 and WI-24 U5/U6:** notices to WI, TI
+  and IS. IS 211: 8d23f02 is ISA only, no grid tag in ccv-sim's record;
+  IS proposes CP's ccv-grid stamps it (IS/CP's; U6's tag check waits).
+  TI-699 matches T6 (bench chparam). Open: TI on the formal flow, budget
+  and CCV_SPM_ZERO_BOUND. WI is the RAU
+  implementer (session_01QPk2jzTVJ6n7VNnoinY5Md, tab a6f35a42-72ad), added
+  to the roster 12-01; Bookmark WI 20.
+- **IS 210:** IS-28 closed (O-88 to O-94, ISA v1.9 §5.10, compiler 8d23f02).
+  The provisional cites are in WA's RAU/PCA docs; nothing in AR's tabs.
+- **Second merge 12-01:** TI-697's ce6eb9b3 and 8 moved branches, gate PASS
+  on e78b949d. tools/sweep-merge.sh's `grep -qx` under pipefail misses found
+  blobs (SIGPIPE), so it refuses merges that settle by history (TI-695, TI's
+  fix pending); this merge ran a scratch copy with `grep -x >/dev/null`.
+- **Sweep 12-01:** 11 branches merged (gate PASS on 1f72fb67, pushed) by tools/sweep-merge.sh (git's own
+  merge ran past 300 s). roster.json on ccr-564baaef (both sides WA's id,
+  dates differ) merged by hand over base b641c409, ours kept.
 - **Pings:** Friday 11-27 to all 11 (OA IS TI OI CP RA RI MA RH MI DI); all
   ponged within a minute, every one `check` rc 0. Saturday has nothing left
   to check. All 11 pinged AR too; each got a pong.

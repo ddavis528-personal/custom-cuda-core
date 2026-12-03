@@ -1126,7 +1126,21 @@ class Budgets:
     input arriving at CCV_NGD_BUDGET - CCV_NGD_PORT. A combinational helper
     timed only inside its parent says so instead, and has no ports:
 
-      {"module": "ooe_pick", "inner": true, "by": ..., "date": ..., "why": ...}"""
+      {"module": "ooe_pick", "inner": true, "by": ..., "date": ..., "why": ...}
+
+    A port's budget may differ by the module's parameters (RI-86, TI-702):
+    its entry is then a list of entries, each with an optional "when":
+    {"PARAM": value, ...}, matched against the parameters of the unit
+    measuring the module, or of the instance a parent cuts out at it:
+
+      "credit_o": [{"when": {"FLOPPED": 0}, "required": 0.0, "by": ..., ...},
+                   {"required": 20.0, "by": ..., ...}]
+
+    The first entry whose "when" every parameter matches wins; the one
+    without "when", last, is the fallback. A list read at parameters no
+    entry matches, with no fallback, or whose "when" names a parameter the
+    module lacks, is refused (NGD-4). A per-field entry ("<port>.<field>",
+    or one that "carries" a field) is never a list."""
 
     def __init__(self, files=(), extra=None, inner=None):
         self.e, self.files, self.inner, self.bad = {}, {}, {}, []
@@ -1151,7 +1165,7 @@ class Budgets:
         self.inner.update(inner or {})
         self.lead = collections.defaultdict(dict)   # (mod, payload port) -> {field: entry}
         for (mod, port), b in self.e.items():
-            if "." in port:
+            if "." in port and not isinstance(b, list):
                 pp, _, f = port.partition(".")
                 self.lead[(mod, pp)][f] = b
 
@@ -1173,18 +1187,51 @@ class Budgets:
     def is_inner(self, mod):
         return mod in self.inner
 
-    def observation(self, mod, port):
+    def bound(self, mod, params):
+        """This file's budgets with `mod`'s parameter-keyed entries read at
+        `params` (a unit's, or the instance's)."""
+        return BoundBudgets(self, mod, params)
+
+    def entry(self, mod, port, params=None):
+        """A port's entry, a parameter-keyed one (a list; RI-86, TI-702)
+        read at `params`: the first whose "when" matches, else the fallback;
+        refused (SystemExit, NGD-4) with neither, or a "when" naming a
+        parameter `params` lacks."""
         b = self.e.get((mod, port))
+        if not isinstance(b, list):
+            return b
+        where = "%s.%s (%s)" % (mod, port, self.files.get(mod, "selftest"))
+        if params is None:
+            raise SystemExit("check-ngd: NGD-4 %s: a parameter-keyed budget read where the "
+                             "module's parameters are not known" % where)
+        have = {k: param_value(v) for k, v in params.items()}
+        for x in b:
+            w = x.get("when") if isinstance(x, dict) else None
+            if not w:
+                return x
+            unknown = sorted(set(w) - set(have))
+            if unknown:
+                raise SystemExit("check-ngd: NGD-4 %s: \"when\" names %s, not a parameter of "
+                                 "%s (it has %s)" % (where, ", ".join(unknown), mod,
+                                                     ", ".join(sorted(have)) or "none"))
+            if all(have[k] == param_value(v) for k, v in w.items()):
+                return x
+        raise SystemExit("check-ngd: NGD-4 %s: no entry matches %s's parameters (%s) and "
+                         "none is the fallback (an entry without \"when\")"
+                         % (where, mod, ", ".join("%s=%s" % kv for kv in sorted(have.items()))))
+
+    def observation(self, mod, port, params=None):
+        b = self.entry(mod, port, params)
         return bool(b and b.get("observation"))
 
-    def required(self, mod, port):
-        b = self.e.get((mod, port))
+    def required(self, mod, port, params=None):
+        b = self.entry(mod, port, params)
         if b and b.get("observation"):
             return STAGE
         return float(b["required"]) if b and "required" in b else PORT
 
-    def arrival(self, mod, port):
-        b = self.e.get((mod, port))
+    def arrival(self, mod, port, params=None):
+        b = self.entry(mod, port, params)
         return float(b["arrival"]) if b and "arrival" in b else STAGE - PORT
 
     def check(self, units, modules, leads=None):
@@ -1213,8 +1260,48 @@ class Budgets:
             if any(u.module == mod and u.t is not None and u.t.nflops for u in units):
                 fails.append("NGD-4 %s: an inner helper has flops; only a combinational "
                              "module is timed inside its parent" % where)
-        for (mod, port), b in sorted(self.e.items()):
+        pnames = {}
+        for u in units:
+            if u.t is not None:
+                pnames.setdefault(u.module, set()).update(unit_params(u))
+        flat = []
+        for (mod, port), raw in sorted(self.e.items(), key=lambda kv: kv[0]):
             where = "%s.%s (%s)" % (mod, port, self.files.get(mod, "selftest"))
+            if not isinstance(raw, list):
+                flat.append((mod, port, raw, where))
+                continue
+            # Parameter-keyed (RI-86, TI-702): entries with "when", then at
+            # most one fallback, last; each "when" on the module's own
+            # parameters; every unit of the module matched.
+            if "." in port or not raw or not all(isinstance(x, dict) for x in raw) or any(
+                    "carries" in x for x in raw):
+                fails.append("NGD-4 %s: a parameter-keyed budget is a non-empty list of "
+                             "entries, on a whole port (never a lead field's)" % where)
+                continue
+            falls = [i for i, x in enumerate(raw) if not x.get("when")]
+            if len(falls) > 1 or falls and falls[0] != len(raw) - 1:
+                fails.append("NGD-4 %s: one fallback at most (an entry without \"when\"), "
+                             "and it is the last" % where)
+            for i, x in enumerate(raw):
+                w = x.get("when")
+                if "when" in x and not (isinstance(w, dict) and w):
+                    fails.append("NGD-4 %s, entry %d: \"when\" is a non-empty object of "
+                                 "parameter values" % (where, i))
+                    continue
+                bad = sorted(set(w or {}) - pnames[mod]) if mod in pnames else []
+                if bad:
+                    fails.append("NGD-4 %s, entry %d: \"when\" names %s, not a parameter of %s"
+                                 % (where, i, ", ".join(bad), mod))
+                flat.append((mod, port, {k: v for k, v in x.items() if k != "when"},
+                             "%s, entry %d" % (where, i)))
+            for u in units:
+                if u.module == mod and u.t is not None:
+                    try:
+                        self.entry(mod, port, unit_params(u))
+                    except SystemExit as e:
+                        fails.append("%s (unit %s)" % (str(e).replace("check-ngd: ", ""),
+                                                       u.name))
+        for mod, port, b, where in flat:
             for k in ("by", "date", "why"):
                 if not b.get(k):
                     fails.append("NGD-4 %s: no %s" % (where, k))
@@ -1250,6 +1337,71 @@ class Budgets:
         return fails
 
 
+class BoundBudgets:
+    """A Budgets with one module's parameter-keyed entries read at a
+    unit's or an instance's parameters (RI-86, TI-702); any other module's
+    are read at what a call passes."""
+
+    def __init__(self, base, mod, params):
+        self.base, self.mod, self.params = base, mod, params
+
+    def __getattr__(self, k):
+        return getattr(self.base, k)
+
+    def bound(self, mod, params):
+        return BoundBudgets(self.base, mod, params)
+
+    def _at(self, mod, params):
+        return params if params is not None or mod != self.mod else self.params
+
+    def entry(self, mod, port, params=None):
+        return self.base.entry(mod, port, self._at(mod, params))
+
+    def observation(self, mod, port, params=None):
+        return self.base.observation(mod, port, self._at(mod, params))
+
+    def required(self, mod, port, params=None):
+        return self.base.required(mod, port, self._at(mod, params))
+
+    def arrival(self, mod, port, params=None):
+        return self.base.arrival(mod, port, self._at(mod, params))
+
+
+def param_value(v):
+    """A parameter's value, comparable whether Yosys wrote it (a bit string
+    made an integer by cg.norm_params) or a budget file or a unit did."""
+    if isinstance(v, bool):
+        return int(v)
+    if isinstance(v, int):
+        return v
+    t = str(v).strip()
+    try:
+        return int(t, 0)
+    except ValueError:
+        return t
+
+
+def unit_params(u):
+    """Every parameter of the module a unit measures, at the unit's values:
+    as its netlist records them once measured, else its spec's."""
+    ki = getattr(getattr(u, "t", None), "key_info", None)
+    out = dict(cg.unit_key(u.spec, ki)[1]) if ki else {}
+    for k, v in (u.spec.get("params") or {}).items():
+        out.setdefault(k, v)
+    return out
+
+
+def inst_params(st, parent, cell, typ):
+    """An instance's parameters in a structural read: its module's values as
+    Yosys derived them, a leaf read -lib's overrides over its defaults."""
+    out = cg.norm_params(st.mods.get(typ, {}).get("parameter_default_values"))
+    if typ in st.leaf and not typ.startswith("$paramod"):
+        c = st.mods.get(parent, {}).get("cells", {}).get(cell)
+        if c is not None:
+            out.update(cg.norm_params(c.get("parameters")))
+    return out
+
+
 def parented(units, modules):
     """The design modules some unit's module instantiates. An inner helper
     among them is timed inside that parent; one that is not is held alone to
@@ -1265,6 +1417,7 @@ def findings(u, budgets, parents=frozenset()):
     An inner helper is held only to the stage: its ports are its parent's
     logic. Until a module instantiates it (`parents`), it is held alone to
     CCV_NGD_INNER input to output: the parent's logic will share its stage."""
+    budgets = budgets.bound(u.module, unit_params(u))
     t, mod, out = u.t, u.module, []
     if t.rr > STAGE + EPS:
         out.append(("NGD-1", "NGD-1 %s (unit %s): flop to flop %.1f NGD, over the %g stage"
@@ -1911,6 +2064,7 @@ def macro_findings(u, budgets):
     arrival), a macro output to it (io, from that macro's launch); from a
     macro output, at its launch, to the flops (ir) and to an output (io,
     against its required time). Keyed by the macro pin."""
+    budgets = budgets.bound(u.module, unit_params(u))
     t, mod, out = u.t, u.module, []
     pins_in, pins_out = macro_pins(t)
     if not pins_in and not pins_out:
@@ -1955,6 +2109,7 @@ def finding_value(u, budgets, key):
     to flop, NGD-2's output ready time, NGD-3's arrival plus logic, NGD-6's
     input to output, NGD-7's reach from the register; None for NGD-5, which
     has no depth to cap (a path straight through is refused at any depth)."""
+    budgets = budgets.bound(u.module, unit_params(u))
     t, kind, _, rest = u.t, key[:5], key[5:6], key[6:]
     if kind == "NGD-1":
         return t.rr
@@ -2000,6 +2155,7 @@ def shared_flops(u, budgets):
 def shared_worst(u, budgets):
     """NGD-7's worst path per register: {register: (excess, q, port, required,
     depth, what)}."""
+    budgets = budgets.bound(u.module, unit_params(u))
     t, mod, worst = u.t, u.module, {}
     for q, outs in t.q_out.items():
         defs = {p: budgets.required(mod, p) for p in outs
@@ -2232,6 +2388,7 @@ def converge(name, top, files, bbs, budgets, lib=LIB, params=None, defines=(), u
         if not kids and not edge:
             continue
         own = src_name(mn)
+        ownp = dict(st.key(mn)[2])
         t = time_level(name, st, mn, kids, lib)
         if timings is not None:
             timings[mn] = t
@@ -2242,23 +2399,26 @@ def converge(name, top, files, bbs, budgets, lib=LIB, params=None, defines=(), u
             cell, typ, pn, _ = t.cut[p]
             if typ in st.lib or is_clock(pn):
                 return None
-            return src_name(typ), pn, "%s.%s" % (cell, pn)
+            # The child's budgets at the instance's parameters (RI-86, TI-702).
+            return src_name(typ), pn, "%s.%s" % (cell, pn), inst_params(st, mn, cell, typ)
 
         def start_(p):
             if p in t.cut:
                 c = pin(p)
-                return (budgets.required(c[0], c[1]), c[2], True) if c else (None, None, True)
+                return (budgets.required(c[0], c[1], c[3]), c[2], True) if c else \
+                    (None, None, True)
             if is_clock(p):
                 return None, None, False
-            return (0.0 if edge else budgets.arrival(own, p)), p, False
+            return (0.0 if edge else budgets.arrival(own, p, ownp)), p, False
 
         def end(p):
             if p in t.cut:
                 c = pin(p)
-                return (budgets.arrival(c[0], c[1]), c[2], True) if c else (None, None, True)
+                return (budgets.arrival(c[0], c[1], c[3]), c[2], True) if c else \
+                    (None, None, True)
             if edge:
                 return None, p, False      # the boundary rule: straight from a flop
-            return budgets.required(own, p), p, False
+            return budgets.required(own, p, ownp), p, False
 
         if unit:
             where = "%s (unit %s)" % (own, unit)
@@ -2350,6 +2510,19 @@ def rtl_port_budget(name, root=ROOT):
     return {c for b, c in lk.no_flop_port_budget(sorted(ends), ends, None, root) if b == name}
 
 
+def rtl_credit_budget(name, root=ROOT):
+    """Block type `name`'s no-flop sending ends whose credit input alone is
+    held to the block's input budget for it, not straight into a flop
+    (params/links.json no_flop_port_budget, "port": "credit"; AR 442 (1),
+    AR 487): channel names without ccv_."""
+    spec = importlib.util.spec_from_file_location(
+        "ccv_links", os.path.join(root, "tools", "ccv_links.py"))
+    lk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lk)
+    ends, _ = lk.schema_ends(root)
+    return {c for b, c in lk.no_flop_credit_budget(sorted(ends), ends, None, root) if b == name}
+
+
 def lead_cross(budgets, ends=None, leads=None, rtl=None, root=ROOT):
     """Both sides of a zero-cycle end held per lead field (DA tab rev 116,
     re:RI-26 and re:AR-334: "RCU in-side 13 on the four lead fields; OOE's
@@ -2377,6 +2550,8 @@ def lead_cross(budgets, ends=None, leads=None, rtl=None, root=ROOT):
     decl = collections.defaultdict(lambda: {"src": [], "dst": []})
     lines, fails = [], []
     for (mod, port), b in sorted(budgets.e.items()):
+        if isinstance(b, list):
+            continue                     # NGD-4's: a lead field's budget is never a list
         key = port if "." in port else b.get("carries")
         if key is None:
             continue
@@ -2468,7 +2643,7 @@ def hidden_stages(name, t, ends, straight):
 
 
 def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, params=None,
-                ends=None, budgeted=None, taps=None, layout=None):
+                ends=None, budgeted=None, taps=None, layout=None, credit_budgeted=None):
     """A block assembled, as a sum of parts (Daniel, 2026-11-06): no
     whole-block synthesis, no child synthesised with its parent. The
     hierarchy of `top` (the partition: the block's hardening wrapper, or the
@@ -2510,7 +2685,12 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
           "<channel>_payload.<field>" for every slot; DA tab rev 116) has
           that field's bits held to STAGE less it, and the payload's other
           bits to the port's budget. `layout` is {channel: {lead field:
-          (lsb, width)}}, lead_layout() when not given.
+          (lsb, width)}}, lead_layout() when not given. A no-flop sending
+          end's credit input listed there with "port": "credit" (AR 442 (1);
+          AR 487, RI-86 (d)) is held the same way, from the wrapper's port
+          at 0 to the block's input budget for it, its valid, payload and
+          lead staying straight from flops: `credit_budgeted`, the block's
+          such channels, rtl_credit_budget(name) when not given.
       (f) wake (AR's rev 336, RI-25 (4) (b)): a *_wake input, and a listed
           tap's path into the block clock's wake (`taps`, WAKE_TAPS when not
           given), is a wake source, not a data port: held to PORT (12) NGD
@@ -2541,6 +2721,7 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
     timings = {}
     fails = [msg for _, msg in converge(name, top, files, bbs, budgets, lib, st=st,
                                         start=start, timings=timings)]
+    budgets = budgets.bound(want, dict(st.key(start)[2]))
     if st.top != start:
         timings[st.top] = time_level(name, st, st.top, level_kids(st, st.top, budgets), lib)
     keyed = ngd_keyed(units)
@@ -2704,6 +2885,9 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
     bud = rtl_port_budget(name) if budgeted is None else budgeted
     bpat = re.compile(r"^(%s)(?:_c\d+)?(?:_s\d+)?_(?:valid|payload)$"
                       % "|".join(re.escape(c) for c in sorted(bud))) if bud else None
+    cbud = rtl_credit_budget(name) if credit_budgeted is None else credit_budgeted
+    cpat = re.compile(r"^(%s)(?:_c\d+)?(?:_s\d+)?_credit$"
+                      % "|".join(re.escape(c) for c in sorted(cbud))) if cbud else None
     for i in t.ins:
         # Wake and the reset are not data ports (RI-22 (3), AR 327). A *_wake
         # input, skipped here outright until AR's rev 336, is now held as a
@@ -2760,6 +2944,15 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
                              "links.json no_flop_port_budget; AR's rev 326), reach a flop %.1f "
                              "NGD in, over the %g its budget leaves (%s arriving at %g)"
                              % (name, i, ", ".join(sorted(per)), d, STAGE - arr, want, arr))
+            continue
+        if cpat and cpat.match(i) and start != st.top:
+            d, arr = reach(st.top, None, i), budgets.arrival(want, i)
+            if d > STAGE - arr + EPS:
+                fails.append("block %s: input %s, a no-flop sending end's credit held to its "
+                             "port budget (params/links.json no_flop_port_budget, \"port\": "
+                             "\"credit\"; AR 442 (1)), reaches a flop %.1f NGD in, over the %g "
+                             "its budget leaves (%s arriving at %g)"
+                             % (name, i, d, STAGE - arr, want, arr))
             continue
         if bm and start != st.top:
             d, arr = reach(st.top, None, i), budgets.arrival(want, i)
@@ -3416,6 +3609,76 @@ def selftest():
     f = msgs(converge("fx_asm_cut", "ngd_fx_asm_inner", files, [], fb))
     expect(any("do not converge" in x and "u_inn.a" in x for x in f),
            "a helper not declared inner was not cut out at its ports: %s" % f)
+    #    Parameter-keyed budgets (RI-86, TI-702): a port's entry a list,
+    #    the first whose "when" matches the instance's (or the unit's)
+    #    parameters, else the fallback. ngd_fx_psrc's y at F 0 is a flop,
+    #    required 0; the fallback 20 (a flopped end's credit from logic).
+    #    In a parent, the F 0 instance's y starts at 0 and converges through
+    #    a 16-bit add; held to the old single 20 it must not (the control);
+    #    the default F 1 instance, wired straight in, takes the fallback.
+    #    A list with no fallback that nothing matches, and a "when" on a
+    #    parameter the module lacks, are refused.
+    wfiles = ["%s/ngd_fx_psrc.sv" % FIX, "%s/ngd_fx_when.sv" % FIX]
+    wsig = {"by": "selftest", "date": "2026-12-01", "why": "the parameter-keyed control"}
+    w0 = dict(wsig, when={"F": 0}, required=0.0)
+    wfall = dict(wsig, required=20.0)
+
+    def wb(entry):
+        return Budgets(extra={("ngd_fx_psrc", "y"): entry})
+    f = msgs(converge("fx_when_deep", "ngd_fx_when_deep", wfiles, [], wb([w0, wfall])))
+    expect(not f, "a child's flop output keyed to required 0 by its parameters did not "
+           "converge: %s" % f)
+    f = msgs(converge("fx_when_old", "ngd_fx_when_deep", wfiles, [], wb(wfall)))
+    expect(any("do not converge" in x or "reaches a flop" in x for x in f),
+           "a FLOPPED 0 style child held to the old single required 20 converged (the "
+           "control): %s" % f)
+    f = msgs(converge("fx_when_wire", "ngd_fx_when_wire", wfiles, [], wb([w0, wfall])))
+    expect(not f, "the fallback entry was not taken at the default parameter: %s" % f)
+    for tag, entry, what, why in (
+            ("nomatch", [w0], "no entry matches", "a list with no fallback that no entry "
+             "matches"),
+            ("unknown", [dict(w0, when={"G": 0}), wfall], "not a parameter of",
+             "a \"when\" naming a parameter the module lacks")):
+        try:
+            converge("fx_when_" + tag, "ngd_fx_when_wire", wfiles, [], wb(entry))
+            got = None
+        except SystemExit as e:
+            got = str(e)
+        expect(got is not None and what in got, "%s was not refused: %s" % (why, got))
+    #    The same at a unit alone, and Budgets.check (NGD-4) on the list.
+    wu = {}
+    for fv in (0, 1):
+        wu[fv] = fixture("fx_when_u%d" % fv, "ngd_fx_psrc", ["%s/ngd_fx_psrc.sv" % FIX])
+        wu[fv].spec["params"] = {"F": fv}
+        wu[fv].measure()
+    wmod = {"ngd_fx_psrc": "f"}
+
+    def wkeys(u, entry):
+        return [k for k, _ in findings(u, wb(entry))]
+    expect(wkeys(wu[0], [w0, wfall]) == [] and wkeys(wu[1], [w0, wfall]) == [],
+           "a unit's parameter-keyed budgets refused a compliant unit: %s %s"
+           % (wkeys(wu[0], [w0, wfall]), wkeys(wu[1], [w0, wfall])))
+    expect("NGD-2 y" in wkeys(wu[1], [dict(w0, when={"F": 1}), wfall]),
+           "an entry matched by a unit's parameters (F 1, y one gate after its flops, "
+           "required 0) was not applied: %s" % wkeys(wu[1], [dict(w0, when={"F": 1}), wfall]))
+    expect(not wb([w0, wfall]).check([wu[0], wu[1]], wmod),
+           "a well-formed parameter-keyed budget was refused: %s"
+           % wb([w0, wfall]).check([wu[0], wu[1]], wmod))
+    for entry, what, why in (
+            ([w0], "no entry matches", "a list no unit's parameters match, with no fallback"),
+            ([dict(w0, when={"G": 0}), wfall], "not a parameter of",
+             "a \"when\" on a parameter the module lacks"),
+            ([wfall, w0], "it is the last", "a fallback before another entry"),
+            ([dict(w0, carries="x")], "never a lead field", "a list carrying a lead field")):
+        f = wb(entry).check([wu[0], wu[1]], wmod)
+        expect(any(what in x for x in f), "Budgets.check: %s was accepted: %s" % (why, f))
+    #    The design's own: ccv_common_cr_dst's credit at FLOPPED 0 a flop
+    #    (required 0), FLOPPED 1 as before (required 20).
+    cb = Budgets.load()
+    for port in ("credit_o", "credit_n"):
+        expect(cb.required("ccv_common_cr_dst", port, {"FLOPPED": 0, "PULSE": 0}) == 0.0
+               and cb.required("ccv_common_cr_dst", port, {"FLOPPED": 1, "PULSE": 0}) == 20.0,
+               "ccv_common_cr_dst.%s: not required 0 at FLOPPED 0 and 20 at FLOPPED 1" % port)
     #    A unit's own level is checked the same way, for the ratchet: glue
     #    in a module with children is its finding, keyed by the pins.
     blk = {m: "f" for m in ("ngd_fx_bsrc", "ngd_fx_bdst", "ngd_fx_inner", "ngd_fx_asm_gap",
@@ -3597,6 +3860,23 @@ def selftest():
         else:
             expect(any("input r_payload" in x and want in x for x in f),
                    "a second-kind end's logic (%s) passed, or failed otherwise: %s" % (tag, f))
+    #    A no-flop sending end's credit input budgeted alone (AR 442 (1),
+    #    AR 487): listed, held to the block's input budget for it, as the
+    #    second kind's data; unlisted, straight in, and refused.
+    zcb = Budgets(extra={("ngd_fx_cblk", "r_credit"): dict(why, arrival=zarr)})
+    for tag, w, cbud, b, want in (("c2", 2, {"r"}, none, None),
+                                  ("c2_nf", 2, set(), none, "does not go straight into a flop"),
+                                  ("c8", 8, {"r"}, none, "credit held to its port budget"),
+                                  ("c8_wide", 8, {"r"}, zcb, None)):
+        _, f = block_check("fx_" + tag, "ngd_fx_cwrp", files, [], b, [dst2, dst8],
+                           block="ngd_fx_cblk", params={"W": w}, ends=[], budgeted=set(),
+                           credit_budgeted=cbud)
+        if want is None:
+            expect(not f, "a budgeted credit input within its port budget (%s) was refused: %s"
+                   % (tag, f))
+        else:
+            expect(any("input r_credit" in x and want in x for x in f),
+                   "a credit input's logic (%s) passed, or failed otherwise: %s" % (tag, f))
     #    Per-field lead budgets at a zero-cycle end (DA tab rev 116: "RCU
     #    in-side 13 on the four lead fields; OOE's out-side on them declared
     #    required 0 ... (0 + 13 <= 25)"). ngd_fx_lblk's lead_f takes a 4-bit

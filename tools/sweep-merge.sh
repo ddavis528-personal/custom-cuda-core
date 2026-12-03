@@ -29,6 +29,10 @@ GENERATED=${CCV_GENERATED_RE:-'^(sim/generated/|rtl/generated/|rtl/top/|docs/pay
 # conflict it resolved by hand) is in no non-merge diff, so without -m it was
 # missed and such a file was left unsettled (DI-93, MI's miu_pass.sv).
 blobs_of() { git log -m --raw --no-abbrev --format= --full-history "$1" -- "$2" | awk '{print $3; print $4}'; }
+# has_blob <rev> <file> <blob>: reads blobs_of to its end. grep -q would stop
+# at the first match, git log would die of SIGPIPE, and pipefail would turn a
+# found blob into "unsettled" on a long history (OA 595).
+has_blob() { blobs_of "$1" "$2" | grep -x -- "$3" >/dev/null; }
 
 # The merge base: the one base, or with several the virtual base V (RI-65):
 # the bases merged flat, each onto V over their octopus base, every step a
@@ -62,10 +66,10 @@ merge() {
     o=$(git rev-parse -q --verify "HEAD:$f" 2>/dev/null || true)
     t=$(git rev-parse -q --verify "$theirs:$f" 2>/dev/null || true)
     if printf '%s\n' "$f" | grep -Eq "$GENERATED"; then :          # ours
-    elif [ -n "$o" ] && [ -n "$t" ] && blobs_of "$theirs" "$f" | grep -qx "$o"; then
+    elif [ -n "$o" ] && [ -n "$t" ] && has_blob "$theirs" "$f" "$o"; then
       GIT_INDEX_FILE=$idx git update-index --cacheinfo "$(git ls-tree "$theirs" -- "$f" | cut -d' ' -f1),$t,$f"
       continue
-    elif [ -n "$o" ] && [ -n "$t" ] && blobs_of HEAD "$f" | grep -qx "$t"; then :   # ours
+    elif [ -n "$o" ] && [ -n "$t" ] && has_blob HEAD "$f" "$t"; then :   # ours
     else unsettled="$unsettled$f"$'\n'; continue
     fi
     if [ -n "$o" ]; then
@@ -143,6 +147,18 @@ selftest() {
   local qb; qb=$(git rev-parse HEAD:q)
   ok "a merge's own blob is in blobs_of" 'blobs_of z1 q | grep -qx "$qb"'
   ok "control: without -m it is missed" '! git log --raw --no-abbrev --format= --full-history z1 -- q | awk "{print \$3; print \$4}" | grep -qx "$qb"'
+  # A long history whose newest blob is the one sought (OA 595): 3,000
+  # commits of w, so blobs_of writes far past a pipe's buffer after the match.
+  git checkout -q -b long main
+  { local i; for i in $(seq 1 3000); do
+      printf 'commit refs/heads/long\ncommitter s <s@s> %d +0000\ndata 1\nl\n' $((1000000000 + i))
+      [ $i = 1 ] && printf 'from refs/heads/long^0\n'
+      printf 'M 100644 inline w\ndata %d\nw%d\n\n' $(( ${#i} + 2 )) $i
+    done; } | git fast-import --quiet --force >/dev/null 2>&1
+  git checkout -q -f long
+  local wb; wb=$(git rev-parse HEAD:w)
+  ok "a long history's newest blob is found" 'has_blob long w "$wb"'
+  ok "control: grep -q there is not" '! (blobs_of long w | grep -qx "$wb")'
   git checkout -q x-ok
   # Negative control: c changed on both sides with neither in the other's
   # history; nothing may change and c is named.
