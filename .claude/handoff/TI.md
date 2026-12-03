@@ -57,32 +57,37 @@ bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
 ## State
-- LANDED e172a5bd on both branches via the 12-02 daily sweep (full release
-  gate PASS; release 594301c2; snapshot tag refused, local only). It holds
-  256c1e16 (task 130: per-lifetime oracle binding, RULE=evict, grid_cause 2,
-  first_ctaid text, safe sentence, spare overlay, DISCARD_BOUND 25; TI-713)
-  and 13 merged branches (WI's RAU model 5f99894c among them).
-- Register: last row TI-713 (rev 704). Bookmarks file current.
-  Rulings and drafts: /home/user/ti-rau2-notes.txt.
-- ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain; gates only
-  with OI's RTL at those sizes. Rebase first.
-- Roster: WI (session_01QPk2jzTVJ6n7VNnoinY5Md, tab a6f35a42-72ad) and PI
-  (session_01QPk2jwn2SMZaq2ZEqkeg8m, tab a7a89d54-1290) not in roster: compose
-  notices by hand. Run notice.py from ti-rau1 (main checkout's roster stale).
+- LANDED b67fecc1 on both branches (scoped gate, RESUMED after a restart):
+  merge WI 1aff39cc; orc-by-hw check-kernel line (keys on order=bad and
+  gpr_mismatch>0: check_failures stays 0 under the break); ccv_pca_rcu_mig
+  hold text (AR 502); DI-109 break names. Before it, a63a7b4e (task 132,
+  the SW integrator, RI sweep; TI-716) and e172a5bd (release 594301c2).
+- Register: last row TI-717 (rev 708), noticed WI, DI, AR. Bookmarks file
+  current. Rulings and drafts: /home/user/ti-rau2-notes.txt.
+- SW integrator ready (docs/sweep-integrator.md, .claude/handoff/SW.md);
+  Daniel launches it. TI runs no routine sweep once SW has a session; TI is
+  the only fallback (two missed SW sweeps with TI active between; claim row
+  first; never right after a shared outage).
+- ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain. RI no
+  longer holds them (RI-94: d9e88f4d + d367fd7e on ccr-888218a3-20cauz);
+  OI-318 still waits on MI (bench, miu_rsp NGD 25.6). Rebase first.
+- Run notice.py from ti-rau1 (main checkout's roster stale).
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
 
 ## In flight / next (in this order)
-1. Task 132 bundle: merge RI b638c9d7 (ccr-888218a3-20cauz) and, with it,
-   links.json credit_form rcu_pca_mig@rcu REG->COMB (RA 202 (3), task 94);
-   bindCtx resets the host rat/prat at a new lifetime (WI rev 33, provswap);
-   orc-by-hw check-kernel line on swap under CCV_RAU_IMPL=model reading
-   check_failures (exits 0); srd count-1 check; DI re-pin 18e4c8c7 (gate-
-   scratch/DI-pins) + MI-131's 3 miu=model pins; CCV_DCU_FILL_MERGE_MAX 4 +
-   require bound <= CCV_P_TIMEOUT_N (DI-108, MA rev 402: formula in DI-108);
-   pca_rcu_mig backpressure text (RA 185 (5); check AR agreement first).
-2. Stub MIU spares only on spare=1 together with OI-317's OOE push.
-3. Task 118 rest, task 126 rest, task 131 SECDED proof, task 129 PI items,
-   task 127 RAU formal. TI-690 CG at 80 for MA once MI's fixes land.
+1. Task 133 (MA-67 late-answer set; AR 499-501 agreed): read MA-67's final
+   text, AR 499-501 and DI-123/124/125 verbatim first. Level channel DCU->MIU
+   (1 bit, DCU flop, no credit; name it, e.g. ccv_dcu_miu_slot_guar),
+   CCV_DCU_PARK_W 8, _W_FILL 4, _BANK 2, _INFLIGHT derive 2, CCV_DCU_PARK =
+   BANKS x (k+i) = 32 with require k+i < WAYS, LOAD_QUEUE_BOUND 186,
+   CCV_LAT_MLC_WBACK 55, probe/ack on TIMEOUT_MEM with its require, drop
+   ccv_dcu_mlc_req's pending-backpressure text, fill require awaits DI-124,
+   MI's receive check as a generated assertion + control miu-ignores-level
+   (also dcu-no-yield break name).
+2. RA 203: measure miu_snd; heavy-units.json if heavy. MI-131 (4)
+   coremark128 model-form scenario. Stub MIU spare=1 with OI-317.
+3. Task 118 rest, 126 rest, 131 SECDED proof, 129 PI items (PI-12), PI-10
+   RST-2 top assertion, 127 RAU formal. TI-690 CG at 80 for MA.
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
