@@ -83,6 +83,7 @@ uint64_t beat0(unsigned tag, unsigned asid, unsigned T, unsigned bars, unsigned 
 
 struct GridDesc {
   unsigned tag = 1, asid = 0, T = 32, bars = 0, granules = 0, ctas = 1;
+  uint32_t first_ctaid = 0;
   uint64_t pc = 0x1000;
 };
 
@@ -103,7 +104,7 @@ void boot(Tb &tb) {
 }
 
 std::vector<Beat> gridBeats(const GridDesc &g) {
-  const uint64_t d[9] = {beat0(g.tag, g.asid, g.T, g.bars, g.granules), g.ctas, g.pc, 0x1000,
+  const uint64_t d[9] = {beat0(g.tag, g.asid, g.T, g.bars, g.granules), uint64_t(g.ctas) | uint64_t(g.first_ctaid) << 32, g.pc, 0x1000,
                          0x2000, 0x8000, 0x9000, 0x9fff, 0x10000};
   std::vector<Beat> v;
   for (unsigned i = 0; i != 9; ++i) v.push_back(Beat{i, i == 8, d[i]});
@@ -191,6 +192,57 @@ void testGridLifecycle() {
   CHECK(zo.spm_zero && zo.spm_zero->base == 0 && zo.spm_zero->limit == 3 * kGranule - 1);
   tb.next.zero_done = 0u;
   for (int i = 0; i != 4; ++i) tb.step();
+  CHECK(!tb.core.busy());
+  tb.core.finish();
+  CHECK(tb.fails.empty());
+  for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
+}
+
+/// first_ctaid (WA, re WI-26 (2)): the CTAs are first_ctaid to first_ctaid +
+/// count - 1, the ctaid counter loaded at intake; the grid is done after
+/// count CTAs, not at ctaid == count.
+void testFirstCtaid() {
+  Tb tb;
+  boot(tb);
+  GridDesc g;
+  g.first_ctaid = 7;
+  g.ctas = 2;
+  g.granules = 1;
+  sendGrid(tb, g);
+  std::vector<unsigned> ctaids, warps;
+  for (unsigned i = 0; i != 60; ++i) {
+    const Out &o = tb.step();
+    if (o.alloc && o.alloc->op == kOpLaunch) {
+      ctaids.push_back(o.alloc->ctaid);
+      warps.push_back(o.alloc->warp);
+    }
+    for (const Out::Admit &a : o.admits) CHECK(a.ctaid == 7 || a.ctaid == 8);
+  }
+  CHECK(ctaids.size() == 2 && ctaids[0] == 7 && ctaids[1] == 8);
+  // Both warps exit; every zero is answered 20 cycles after it leaves, past
+  // its floor; the grid's done comes after its second CTA, not at ctaid 2.
+  std::deque<std::pair<uint64_t, unsigned>> zq;
+  unsigned zeros = 0, dones = 0, exits = 0;
+  for (unsigned i = 0; i != 160; ++i) {
+    if (exits < warps.size() && i % 2 == 0) {
+      Status s;
+      s.warp = warps[exits++];
+      s.exited = true;
+      tb.next.status = s;
+    }
+    if (!zq.empty() && zq.front().first <= tb.at + 1) {
+      tb.next.zero_done = zq.front().second;
+      zq.pop_front();
+    }
+    const Out &o = tb.step();
+    if (o.spm_zero) {
+      zq.push_back({tb.at + 20, o.spm_zero->base});
+      ++zeros;
+    }
+    if (o.grid_evt && o.grid_evt->evt == kEvtDone) ++dones;
+  }
+  CHECK(dones == 1);
+  CHECK(zeros == 2);
   CHECK(!tb.core.busy());
   tb.core.finish();
   CHECK(tb.fails.empty());
@@ -1414,6 +1466,7 @@ int main(int argc, char **argv) {
                      {"provisional", testProvisional},
                      {"zero-cta-grid", testZeroCtaGrid},
                      {"gapped-beats", testGappedBeats},
+                     {"first-ctaid", testFirstCtaid},
                      {"kill-race", testKillRace},
                      {"kill-edges", testKillEdges},
                      {"self-zero", testSelfZero},
@@ -1425,8 +1478,8 @@ int main(int argc, char **argv) {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp",
                                 "cta-shared", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "ignore-refused", "kill-free",
-                                "latch-stale-ready", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
+                                "ignore-drain", "ignore-epoch", "ignore-refused", "kill-free", "kill-mask-early",
+                                "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "place-at-drained", "rau-mig-over-cap",
                                 "spm-shared-region", "whole-cta-mask"};
     std::FILE *null = std::fopen("/dev/null", "w");

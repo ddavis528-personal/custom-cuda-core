@@ -86,6 +86,7 @@ struct Kernel {
     return i == orc_ctx_.end() ? w : i->second;
   }
   std::map<unsigned, unsigned> ctx_orc_;   ///< bound context -> oracle index
+  std::map<unsigned, unsigned> ctx_last_;  ///< a context's last oracle, kept across its free (WI rev 33)
   std::map<unsigned, unsigned> orc_ctx_;   ///< oracle index -> its last context
   std::set<unsigned> unbound_said_;        ///< contexts whose unbound use was reported
   const Record *bySeq(uint32_t seq) const {
