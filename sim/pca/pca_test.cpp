@@ -86,6 +86,9 @@ struct Bench : Hooks {
   std::vector<std::pair<uint64_t, Err>> errs_out;
   std::map<unsigned, std::array<Row, kRows>> truth;
   bool done_can = true, err_can = true, fet_can = true;
+  /// Commands of these warps held behind the receive slot's head until then.
+  uint32_t hold_cmd_warps = 0;
+  uint64_t hold_cmd_until = 0;
 
   explicit Bench(Config c = {}) : cfg(c), core(cfg, *this) {}
 
@@ -119,6 +122,9 @@ struct Bench : Hooks {
     in.kill_valid = kills.count(t) != 0;
     if (t && kills.count(t - 1)) in.kill = kills[t - 1];
     if (!cmds.empty() && cmds.front().first <= t) in.cmd = cmds.front().second;
+    for (size_t i = 1; i < cmds.size(); ++i)
+      if (cmds[i].first <= t) in.cmd_warps |= 1u << cmds[i].second.warp;
+    if (t < hold_cmd_until) in.cmd_warps |= hold_cmd_warps;
     for (size_t i = 1; i < rx_row.size(); ++i)
       if (rx_row[i].first <= t) in.row_warps |= 1u << rx_row[i].second.warp;
     if (!rx_row.empty() && rx_row.front().first <= t) in.row = rx_row.front().second;
@@ -308,16 +314,20 @@ TEST(restore_timing_reg_late) {
   const auto s = b.sendTimes(7);
   EXPECT(s.size() == kRows, "17 rows sent");
   const auto rd = b.evTimes(Ev::Read, 7);
-  // Command at 40: row 0 read at 40, the state out at 41, row 0 out at 42.
+  // Command at 40: row 0 read at 40, the state out at 41, row 0 out at 43
+  // (the SRAM's word at s + 2, SECDED's fix at s + 3; WA rev 81, L2).
   EXPECT(rd.front() == 40, "row 0 read the cycle the command lands");
   EXPECT(b.divs_out.size() == 1 && b.divs_out[0].first == 41, "divergence state at s + 1");
-  EXPECT(s[0] == 42, "row 0 at s + 2");
+  EXPECT(s[0] == 43, "row 0 at s + 3");
   // Six reads back to back (B1): rows 0-3 on credits, 4 and 5 into the skid.
   for (unsigned i = 1; i != 6; ++i) EXPECT(rd[i] == rd[0] + i, "the first six reads back to back");
   EXPECT(rd[6] > rd[5] + 1, "a seventh read waits");
-  // The skeleton's loop (REG_LATE): row k + 4 nine cycles after row k.
+  // The skeleton's loop (REG_LATE): row k + 4 nine cycles after row k, but
+  // the first burst's rows 6 and 7 a cycle later: the read-ahead of 2 with
+  // the row at s + 3 (WA rev 81, L2; read-ahead 3 gives 9 throughout).
   for (unsigned k = 0; k + 4 < kRows; ++k)
-    if (s[k + 4] - s[k] != 9) return "loop " + std::to_string(s[k + 4] - s[k]) + " at row " + std::to_string(k);
+    if (s[k + 4] - s[k] != (k == 2 || k == 3 ? 10u : 9u))
+      return "loop " + std::to_string(s[k + 4] - s[k]) + " at row " + std::to_string(k);
   const long d = b.doneAt(7, 1);
   EXPECT(d > 0, "no restore done");
   // Last credit lands at s16 + 8, in the count a cycle later, done the next.
@@ -327,8 +337,10 @@ TEST(restore_timing_reg_late) {
 }
 
 TEST(restore_timing_comb) {
+  // The tab's 8-cycle loop needs a read-ahead of the row's read-to-valid, 3.
   Config c;
   c.comb = true;
+  c.read_ahead = kRowLat;
   Bench b = demoteRestore(c, 7, 9, 40);
   if (!b.clean()) return firstFail(b);
   const auto s = b.sendTimes(7);
@@ -337,6 +349,24 @@ TEST(restore_timing_comb) {
     if (s[k + 4] - s[k] != 8) return "COMB loop " + std::to_string(s[k + 4] - s[k]) + " at row " + std::to_string(k);
   const long d = b.doneAt(7, 1);
   EXPECT(uint64_t(d) == s[16] + 8 + 1, "COMB done not last credit + 1");
+  return "";
+}
+
+TEST(restore_timing_comb_read_ahead_2) {
+  // WA rev 81's read-ahead of 2 with the row at s + 3: the first burst's
+  // rows 6 and 7 a cycle late, 8 from there on, the done no later than at 3.
+  Config c;
+  c.comb = true;
+  Bench b = demoteRestore(c, 7, 9, 40);
+  if (!b.clean()) return firstFail(b);
+  const auto s = b.sendTimes(7);
+  EXPECT(s.size() == kRows, "17 rows sent");
+  for (unsigned k = 0; k + 4 < kRows; ++k)
+    if (s[k + 4] - s[k] != (k == 2 || k == 3 ? 9u : 8u))
+      return "COMB loop " + std::to_string(s[k + 4] - s[k]) + " at row " + std::to_string(k) + " at read-ahead 2";
+  c.read_ahead = kRowLat;
+  Bench b3 = demoteRestore(c, 7, 9, 40);
+  EXPECT(b3.clean() && b.doneAt(7, 1) == b3.doneAt(7, 1), "read-ahead 2's done later than 3's");
   return "";
 }
 
@@ -463,6 +493,111 @@ TEST(kill_valid_cycle_starts_nothing) {
   return "";
 }
 
+// The dead mask and the forced command (WA rev 80; PI rev 10; WI rev 30).
+
+TEST(dead_restore_cmd_dropped) {
+  // A parked warp killed; its forced restore lands after PCA's ack, then
+  // another: each dropped at landing (KILL_DROP 3, c = place), no read, no
+  // done, and the dead bit stays.
+  Bench b;
+  b.demote(3, 5, 10, 10, 13);
+  b.kill(100, 1u << 3, 1);
+  b.restore(3, 5, 150);
+  b.restore(3, 5, 160);
+  b.run(220);
+  if (!b.clean()) return firstFail(b);
+  EXPECT(b.ack && b.ack_t < 150, "no ack before the forced command");
+  EXPECT(b.bins.count("dead_cmd"), "bin dead_cmd");
+  unsigned drops = 0;
+  for (const Event &e : b.evs)
+    if (e.ev == Ev::KillDrop && e.a == 3 && e.b == kDropRow) {
+      EXPECT(e.c == 5 && (e.t == 150 || e.t == 160), "a dead command's drop: its place, at its landing");
+      ++drops;
+    }
+  EXPECT(drops == 2, "both forced restores dropped");
+  EXPECT(b.evTimes(Ev::Read, 3).empty() && b.doneAt(3, 1) < 0, "a dead warp's restore read or done");
+  return "";
+}
+
+TEST(dead_restore_cmd_at_mask) {
+  // The forced restore landing in the mask's cycle: the mask is taken
+  // first, so the command is dropped there, before the ack.
+  Bench b;
+  b.demote(3, 5, 10, 10, 13);
+  b.kill(100, 1u << 3, 1);
+  b.restore(3, 5, 101);
+  b.run(160);
+  if (!b.clean()) return firstFail(b);
+  EXPECT(b.bins.count("dead_cmd"), "bin dead_cmd");
+  EXPECT(b.evTimes(Ev::Read, 3).empty() && b.doneAt(3, 1) < 0, "a dead warp's restore read or done");
+  return "";
+}
+
+TEST(held_cmd_counts_against_quiet) {
+  // A killed warp's command still in the receive slot holds the ack (E5).
+  Bench b;
+  b.demote(3, 5, 10, 10, 13);
+  b.kill(100, 1u << 3, 1);
+  b.hold_cmd_warps = 1u << 3;
+  b.hold_cmd_until = 115;
+  b.run(160);
+  if (!b.clean()) return firstFail(b);
+  EXPECT(b.ack && b.ack_t > 115, "acked with a killed warp's command held: ack at " + std::to_string(b.ack_t));
+  return "";
+}
+
+TEST(dead_cleared_by_demotion) {
+  // The next lifetime's demotion, after the ack, clears the bit: its rows
+  // are written and its done goes.
+  Bench b;
+  b.demote(3, 5, 10, 10, 13);
+  b.kill(100, 1u << 3, 1);
+  b.demote(3, 6, 150, 150, 153, 1);
+  b.run(220);
+  if (!b.clean()) return firstFail(b);
+  bool again = false;
+  for (auto &[at, d] : b.dones_out) again = again || (d.warp == 3 && d.dir == 0 && at > 150);
+  EXPECT(again, "the new lifetime's demotion done");
+  EXPECT(b.core.placeOwner(6) == 3, "its place");
+  return "";
+}
+
+TEST(refuse_demotion_before_ack) {
+  // RAU sends no direction-0 command for a warp of a kill PCA has not acked
+  // (WI rev 30 (e)).
+  Bench b;
+  b.demote(3, 5, 10, 10, 13);
+  b.kill(100, 1u << 3, 1);
+  b.cmd(101, 3, 0, 6);
+  b.run(140);
+  EXPECT(b.failed("has not acked"), "a demotion of a killed warp before the ack passed");
+  return "";
+}
+
+TEST(event_fields) {
+  // READ and WRITE carry the place (WA rev 81, L4); SKID pushes (0) at s + 3
+  // and pops (1) at its send; no PCA_DONE.
+  Bench b = demoteRestore({}, 7, 9, 40);
+  if (!b.clean()) return firstFail(b);
+  bool read = false, write = false;
+  std::map<unsigned, uint64_t> push;
+  unsigned pops = 0;
+  for (const Event &e : b.evs) {
+    if (e.ev == Ev::Read) { EXPECT(e.c == 9, "READ's place"); read = true; }
+    if (e.ev == Ev::Write) { EXPECT(e.c == 9, "WRITE's place"); write = true; }
+    if (e.ev == Ev::Skid && e.c == 0) push[e.b] = e.t;
+    if (e.ev == Ev::Skid && e.c == 1) {
+      EXPECT(push.count(e.b) && push[e.b] < e.t, "a skid pop before its push");
+      ++pops;
+    }
+  }
+  EXPECT(read && write && pops == push.size() && pops > 0, "the skid's pushes and pops");
+  const auto rd = b.evTimes(Ev::Read, 7);
+  for (const Event &e : b.evs)
+    if (e.ev == Ev::Skid && e.c == 0) EXPECT(e.t == rd[e.b] + kRowLat, "a skid push not at s + 3");
+  return "";
+}
+
 // ---- SECDED ---------------------------------------------------------------------------------------
 
 TEST(ecc_one_bit_corrected) {
@@ -476,12 +611,12 @@ TEST(ecc_one_bit_corrected) {
   EXPECT(b.bins.count("ecc_corrected"), "bin ecc_corrected");
   EXPECT(b.core.stats().ce == 1 && b.core.stats().ue == 0, "one ce");
   // The knob at 1: a ccv_pca_cru_err send, ue 0 and warp 0, ce_alert up,
-  // kCeCountLag + kAlertLag after the check at row 5's s + 2 (F5).
+  // kCeCountLag + kAlertLag after the check at row 5's s + 3 (F5; WA rev 81, L2).
   EXPECT(b.errs_out.size() == 1, "one cru_err message");
   const auto &[et, e] = b.errs_out[0];
   EXPECT(!e.ue && e.ce_alert && e.warp == 0, "cru_err fields");
   const auto rd = b.evTimes(Ev::Read, 4);
-  EXPECT(et == rd[5] + 2 + kCeCountLag + kAlertLag, "ce_alert's cycle");
+  EXPECT(et == rd[5] + kRowLat + kCeCountLag + kAlertLag, "ce_alert's cycle");
   return "";
 }
 
@@ -638,14 +773,30 @@ TEST(clock_enable_idle) {
   EXPECT(!b.core.enabled(), "the enable stayed on with PCA empty");
   bool wake = false, idle = false;
   for (const Event &e : b.evs) {
-    wake = wake || e.ev == Ev::Wake;
-    idle = idle || (e.ev == Ev::Idle && wake);
+    wake = wake || (e.ev == Ev::Idle && e.a == 0);
+    idle = idle || (e.ev == Ev::Idle && e.a == 1 && wake);
   }
   EXPECT(wake && idle, "no wake and idle events");
   return "";
 }
 
 // ---- --table: the 3 x 2 restore table and the kill ack, for WA (A3, E8) ----------------------------
+
+/// --loops: a lone restore's row sends, row k+4 after row k, by loop mode and read-ahead.
+void loops() {
+  for (bool comb : {false, true})
+    for (unsigned ra : {2u, 3u}) {
+      Config c;
+      c.comb = comb;
+      c.read_ahead = ra;
+      Bench b = demoteRestore(c, 7, 9, 40);
+      const auto s = b.sendTimes(7);
+      std::printf("%-8s read-ahead %u: %s cmd->done %ld; s[k+4]-s[k]:", comb ? "COMB" : "REG_LATE", ra,
+                  b.clean() ? "clean" : "FAIL", b.doneAt(7, 1) - 40);
+      for (unsigned k = 0; k + 4 < s.size(); ++k) std::printf(" %u", unsigned(s[k + 4] - s[k]));
+      std::printf("\n");
+    }
+}
 
 void table() {
   std::printf("restore timing (cycles), one restore, command landing at PCA to its done's send, and\n"
@@ -722,6 +873,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i != argc; ++i)
     if (!std::strcmp(argv[i], "-v")) verbose = true;
     else if (!std::strcmp(argv[i], "--table")) { table(); return 0; }
+    else if (!std::strcmp(argv[i], "--loops")) { loops(); return 0; }
   for (const Test &t : tests()) {
     if (verbose) std::printf("  %s\n", t.name);
     const std::string r = t.fn();
