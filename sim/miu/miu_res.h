@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -328,6 +329,116 @@ inline bool sharedFault(uint64_t sum, unsigned bytes, uint64_t size) {
 /// A .shared offset at or above 2^31: a negative sum, since no region is
 /// that large (the MIUBINS bin shared_neg_fault).
 inline bool sharedNegative(uint64_t sum) { return ((sum >> 31) & 1u) != 0; }
+
+/// MA-61 (MI-105; MA revs 360-361): kill_valid reaches MIU in cycle k, and
+/// the ack may leave no sooner than k + flight, flight being
+/// CCV_LAT_MEMOP_KILL_FLIGHT. A memop OOE sent before it saw the kill lands
+/// by k + flight - 1, under the mask, and is voided. A cycle's ack decides
+/// on the state the cycle began with, so a memop landing in the ack's own
+/// cycle is past the ack.
+///
+/// MA rev 374 (re TI-700): the ack's floor from the landing is
+/// max(flight, CCV_LAT_READY_ACK_GAP), the gap being
+/// max(0, lat(ccv_miu_rau_ready) - lat(kill_ack to RAU)), so a ready MIU
+/// sent before the landing reaches RAU no later than the ack (gap()).
+class KillFlight {
+public:
+  explicit KillFlight(uint64_t flight, uint64_t gap = 0) : flight_(flight), gap_(gap) {}
+  uint64_t flight() const { return flight_; }
+  void gap(uint64_t g) { gap_ = g; }
+  uint64_t gap() const { return gap_; }
+  /// The ack's floor from kill_valid: the flight and the ready gap.
+  uint64_t floor() const { return flight_ > gap_ ? flight_ : gap_; }
+  /// kill_valid at MIU; a kill landing before the last one's ack keeps the
+  /// oldest start.
+  void kill(uint64_t valid_at) {
+    if (!open()) start_ = valid_at;
+  }
+  bool open() const { return start_ != kNone; }
+  uint64_t since(uint64_t now) const { return now - start_; }
+  /// The ack may leave in cycle now (and MIU holds nothing else).
+  bool mayAck(uint64_t now) const { return !open() || now - start_ >= floor(); }
+  /// ready-after-ack's: the flight alone, the ready gap ignored.
+  bool mayAckFlightOnly(uint64_t now) const { return !open() || now - start_ >= flight_; }
+  void ack() { start_ = kNone; }
+
+private:
+  static constexpr uint64_t kNone = ~uint64_t(0);
+  uint64_t flight_, gap_;
+  uint64_t start_ = kNone;
+};
+
+/// MA rev 374: a ready sent in cycle s crosses in ready_lat and lands at
+/// RAU after a kill_ack sent in cycle a, crossing in ack_lat, iff
+/// s + ready_lat > a + ack_lat (the same cycle is not after).
+inline bool readyAfterAck(uint64_t ready_sent, uint64_t ready_lat, uint64_t ack_sent,
+                          uint64_t ack_lat) {
+  return ready_sent + ready_lat > ack_sent + ack_lat;
+}
+/// The gap itself: max(0, ready_lat - ack_lat).
+inline uint64_t readyAckGap(uint64_t ready_lat, uint64_t ack_lat) {
+  return ready_lat > ack_lat ? ready_lat - ack_lat : 0;
+}
+
+/// MA-63 (MA rev 376): each warp's owed-ready count, kBits wide: +1 per
+/// demotion discard, one ready per unit (once the warp's orphans are home,
+/// the caller's test), cleared by a kill. The books, per warp: readies sent
+/// + owed + cleared by a kill == demotions. merge (the control ready-merge)
+/// keeps the count as a bit, as MA-55 had it, and so breaks the books on a
+/// second demotion before the first's ready.
+class ReadyOwed {
+public:
+  /// 2 bits, asserted at <= 2: WA's bound (MA rev 377).
+  static constexpr unsigned kBits = 2;
+  static constexpr unsigned kMax = 2;
+  static_assert(kMax < (1u << kBits), "the count holds its bound");
+  /// A demotion's discard; false if the count overflows.
+  bool demote(unsigned w, bool merge = false) {
+    ++demos_[w];
+    if (merge) { owed_[w] = 1; return true; }
+    return ++owed_[w] <= kMax;
+  }
+  unsigned owed(unsigned w) const { return owed_[w]; }
+  bool any() const {
+    for (unsigned o : owed_) if (o) return true;
+    return false;
+  }
+  void sent(unsigned w) { --owed_[w]; ++sent_[w]; }
+  void kill(unsigned w) { cleared_[w] += owed_[w]; owed_[w] = 0; }
+  bool books(unsigned w) const { return sent_[w] + owed_[w] + cleared_[w] == demos_[w]; }
+  uint64_t demos(unsigned w) const { return demos_[w]; }
+  uint64_t sentN(unsigned w) const { return sent_[w]; }
+  uint64_t cleared(unsigned w) const { return cleared_[w]; }
+
+private:
+  unsigned owed_[64] = {};
+  uint64_t demos_[64] = {}, sent_[64] = {}, cleared_[64] = {};
+};
+
+/// OA 596 and MA rev 366-372: an address of a memop the kill completed
+/// before its address (a late address) is known by its instruction's seq.
+/// It is dropped; and since a rob tag is reused only after RAU completes the
+/// kill, which follows the address's flight, a late address must never land
+/// while a live memop holds its tag. An address of another seq on the tag
+/// means the killed one's never came, and is an ordinary address.
+class LateAddr {
+public:
+  enum Verdict { kFresh, kLate, kLateMeetsLive };
+  void kill(unsigned rtag, uint64_t seq) { owed_[rtag] = seq; }
+  bool owed(unsigned rtag) const { return owed_.count(rtag) != 0; }
+  /// An address lands for rtag with this seq; live: a memop holds the tag.
+  Verdict land(unsigned rtag, uint64_t seq, bool live) {
+    const auto it = owed_.find(rtag);
+    if (it == owed_.end()) return kFresh;
+    const bool late = it->second == seq;
+    owed_.erase(it);
+    if (!late) return kFresh;
+    return live ? kLateMeetsLive : kLate;
+  }
+
+private:
+  std::map<unsigned, uint64_t> owed_;
+};
 
 } // namespace miu
 } // namespace ccv

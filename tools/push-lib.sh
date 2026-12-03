@@ -43,6 +43,28 @@ branches() {
   printf '%s\n' "$CCV_PUSH_BRANCHES" | tr ',' '\n' | sed '/^$/d'
 }
 
+# The release check (DA, 2026-12-02: the sweep integrator, SW): a scoped
+# gate trusts what it pulled only because that came through the
+# integrator's full clean gate, so a push must carry one of the latest
+# CCV_RELEASE_LAG (default 2) release snapshots' source trees. Read from
+# origin/release's own commit messages ("the source tree at <sha>"). No
+# release yet passes. CCV_RELEASE_CHECK=0 turns it off, for the integrator's
+# own sweep, which makes the release.
+release_check() {
+  local at=${PUSH_SHA:-HEAD} srcs s
+  [ "${CCV_RELEASE_CHECK:-1}" = 0 ] && return 0
+  with_retry git fetch -q origin release:refs/remotes/origin/release 2>/dev/null || true
+  git rev-parse -q --verify refs/remotes/origin/release >/dev/null || return 0
+  srcs=$(git log -"${CCV_RELEASE_LAG:-2}" --format=%B refs/remotes/origin/release |
+         sed -n 's/.*the source tree at \([0-9a-f]\{40\}\).*/\1/p')
+  [ -n "$srcs" ] || return 0
+  for s in $srcs; do
+    git cat-file -e "$s^{commit}" 2>/dev/null || with_retry git fetch -q origin "$s" 2>/dev/null || continue
+    git merge-base --is-ancestor "$s" "$at" 2>/dev/null && return 0
+  done
+  die "$at carries none of the last ${CCV_RELEASE_LAG:-2} releases' source trees ($(echo $srcs | cut -c1-7)...): git merge origin/release's source first (git merge $(echo $srcs | awk '{print $1}'))"
+}
+
 # Every push branch must be an ancestor of the commit pushed ($PUSH_SHA, set
 # where the gate ran; HEAD before that): a push never drops work.
 ancestry() {

@@ -89,8 +89,60 @@ void Kernel::flushHeld() {
   held.clear();
 }
 
-void Kernel::snapshotFinal(unsigned w) {
-  Final &f = finals[w];
+void Kernel::bindCtx(unsigned hw, uint32_t ctaid, uint32_t wic) {
+  if (brk == "orc-by-hw") return;   // the control: every context its own oracle
+  // The oracle that ran (ctaid, warp_in_cta): context hw's own index first,
+  // so the stub's identity holds wherever the runs name a pair twice, then
+  // one no other context holds.
+  auto bound = [&](unsigned o) {
+    for (const auto &b : ctx_orc_)
+      if (b.second == o && b.first != hw) return true;
+    return false;
+  };
+  int pick = -1;
+  if (hw < orcs.size() && orcs[hw].ctaid == ctaid && orcs[hw].warp_in_cta == wic) pick = int(hw);
+  for (unsigned o = 0; pick < 0 && o != orcs.size(); ++o)
+    if (orcs[o].ctaid == ctaid && orcs[o].warp_in_cta == wic && !bound(o)) pick = int(o);
+  if (pick < 0) {
+    fail("host: context %u allocated for ctaid %u warp_in_cta %u, which no oracle ran", hw, ctaid, wic);
+    ctx_orc_.erase(hw);
+    unbound_said_.insert(hw);   // said here; its uses fall back to hw
+    return;
+  }
+  // A new lifetime in the context (WI rev 33, provswap under the RAU model):
+  // its committed maps start at the zero registers again, made afresh by
+  // ratOf/pratOf at their first use, not the last occupant's.
+  // A restore of the same warp into the context it left keeps them: the
+  // context's last oracle is kept across the free (ctx_last_).
+  auto prev = ctx_last_.find(hw);
+  if (prev != ctx_last_.end() && prev->second != unsigned(pick)) {
+    if (hw < rat.size()) rat[hw].clear();
+    if (hw < prat.size()) prat[hw].clear();
+  }
+  ctx_last_[hw] = unsigned(pick);
+  ctx_orc_[hw] = unsigned(pick);
+  orc_ctx_[unsigned(pick)] = hw;
+  unbound_said_.erase(hw);
+}
+
+void Kernel::unbindCtx(unsigned hw) {
+  if (brk == "orc-by-hw") return;
+  ctx_orc_.erase(hw);
+}
+
+unsigned Kernel::orcIdx(unsigned hw) {
+  if (brk == "orc-by-hw") return hw;
+  auto b = ctx_orc_.find(hw);
+  if (b != ctx_orc_.end()) return b->second;
+  if (unbound_said_.insert(hw).second)
+    fail("host: context %u's oracle asked while no launch binds it (WI-26)", hw);
+  return hw < orcs.size() ? hw : 0;
+}
+
+void Kernel::snapshotFinal(unsigned hw) {
+  // Read through context hw's maps, kept for the oracle it runs.
+  const unsigned w = hw;
+  Final &f = finals[orcIdx(hw)];
   const std::vector<unsigned> &r = ratOf(w);
   for (unsigned a = 0; a != kArchGprs; ++a)
     for (unsigned l = 0; l != kLanes; ++l) f.gpr[a][l] = gprAt(r[a], l);
@@ -1574,6 +1626,16 @@ private:
       at_entry_ = k_.brk != "memop-credit-on-take";
       if (at_entry_) creditAtRelease(c.ooe_miu);
     }
+    // The drain level to RAU (ccv_miu_rau_drain; WA-16 (2), AR 475, MA-56):
+    // the stub's is all ones, every slot drained (rau-impl.md, task 118:
+    // WA-26 (1)). The schema has no level channel yet, so it goes as one
+    // message, the level's one value, and RAU holds the last it took.
+    if (!drain_sent_ && can(c.miu_rau_drain, 0)) {
+      Bits d = msgOf(c.miu_rau_drain);
+      put(d, c.miu_rau_drain, "drained_slots", ~uint64_t(0));
+      send(c.miu_rau_drain, 0, d, makeUid(IdClass::kNone, 0));
+      drain_sent_ = true;
+    }
     // DCU's credit returns (MA-25), taken the cycle they land.
     while (has(c.dcu_cred, 0)) {
       const Bits m = take(c.dcu_cred, 0).payload;
@@ -1644,6 +1706,13 @@ private:
       // local_base (TI-47): O-69's spill base and O-83's W, from the CTA's
       // arrival, so neither waits for the launch block's line.
       lbase_[cta] = get(m, c.rau_miu, "local_base");
+      // A CTA admitted to the slot (WI-26 (1)): the slot's last CTA, and
+      // its pairing with the slot, are no longer the check's.
+      if (auto o = slot_cta_.find(cta); o != slot_cta_.end()) {
+        auto b = cta_slot_.find(o->second.first);
+        if (b != cta_slot_.end() && b->second.first == cta) cta_slot_.erase(b);
+        slot_cta_.erase(o);
+      }
     }
     for (unsigned s = 0; s != kChans[c.ooe_miu].rate; ++s)
       while (has(c.ooe_miu, s)) {
@@ -1716,16 +1785,18 @@ private:
           // A slot is one CTA's, and a CTA has one slot (CP-30): the warps
           // ccv-sim ran as one CTA share its state here, and no other's.
           // Checked once the slot is RAU's, so a memop is refused once.
-          else if (w < k_.cta_of.size()) {
-            const unsigned cta = k_.cta_of[w];
-            auto a = slot_cta_.emplace(cs, std::make_pair(cta, w)).first;
-            auto b = cta_slot_.emplace(cta, std::make_pair(cs, w)).first;
+          // By the oracle each context runs (WI-26 (1)): the pairs keep
+          // oracle indices, which a reused context does not mix.
+          else if (const unsigned o = k_.orcIdx(w); o < k_.cta_of.size()) {
+            const unsigned cta = k_.cta_of[o];
+            auto a = slot_cta_.emplace(cs, std::make_pair(cta, o)).first;
+            auto b = cta_slot_.emplace(cta, std::make_pair(cs, o)).first;
             if (a->second.first != cta)
               k_.fail("miu: CTA slot %u holds warp %u of ctaid %u and warp %u of ctaid %u", cs,
-                      a->second.second, k_.orcs[a->second.second].ctaid, w, k_.orcs[w].ctaid);
+                      a->second.second, k_.orcs[a->second.second].ctaid, o, k_.orcs[o].ctaid);
             else if (b->second.first != cs)
               k_.fail("miu: warps %u and %u of ctaid %u name CTA slots %u and %u", b->second.second,
-                      w, k_.orcs[w].ctaid, b->second.first, cs);
+                      o, k_.orcs[o].ctaid, b->second.first, cs);
           }
         }
         const unsigned key = memKey(tag, unsigned(get(m.payload, c.ooe_miu, "rs_idx")));
@@ -2240,7 +2311,7 @@ private:
     if (entries_[s]) --entries_[s];
     release(ch().ooe_miu, s);
   }
-  bool armed_ = false, at_entry_ = false;
+  bool armed_ = false, at_entry_ = false, drain_sent_ = false;
   std::array<unsigned, 8> entries_{};   ///< queue entries held, by memop slot
 
   /// DCU's per-bank credits (MA-25), reset full: a lookup goes only with its
@@ -3409,11 +3480,13 @@ private:
     }
     // Coverage only (RI-57, TI 452): the lanes' results still to send, read
     // by RAU's kill_lane bin; no block decides anything on it.
-    k_.lane_inflight += q_.size();
-    k_.lane_inflight -= counted_;
-    counted_ = q_.size();
+    // Written to this cycle's parity slot only; RAU reads last cycle's.
+    const unsigned par = unsigned(now_ & 1);
+    k_.lane_inflight_at[par] += q_.size();
+    k_.lane_inflight_at[par] -= counted_[par];
+    counted_[par] = q_.size();
   }
-  size_t counted_ = 0;   ///< this lane's share of k_.lane_inflight
+  size_t counted_[2] = {0, 0};   ///< this lane's share of each parity slot
   /// One message per cycle at most: an SFU result due the cycle a lane
   /// result is rides in the same message (RCU takes both from it).
   void enqueue(Bits msg, uint64_t tid, uint64_t at, bool sfu) {
@@ -4854,7 +4927,7 @@ private:
   }();
   bool holding(const std::pair<Bits, uint64_t> &u) {
     if (hold_.warp == ~0u || unsigned(get(u.first, ch().dec_ooe, "warp_id")) != hold_.warp ||
-        uidSeq(u.second) != warpSeq(hold_.warp, hold_.seq))
+        uidSeq(u.second) != warpSeq(k_.orcIdx(hold_.warp), hold_.seq))
       return false;
     if (!hold_.on) { hold_.on = true; hold_.since = now_; }
     if (now_ - hold_.since >= hold_.cycles) { hold_.warp = ~0u; return false; }
@@ -5243,6 +5316,10 @@ private:
   /// group of ccv_fet_dec_instr; the ITLB and the fills are shared.
   struct Warp {
     bool launched = false;
+    /// The oracle it runs (WI-26 (1)): the host's binding of its context,
+    /// taken at its launch and restore, kept past its free for this stub's
+    /// own bookkeeping. Its instructions' identities carry it (warpSeq).
+    unsigned orc = ~0u;
     size_t next = 0;
     unsigned tier1 = 0;   ///< kNoSlot once another warp takes it
     uint32_t live = 0;
@@ -5383,6 +5460,11 @@ private:
     return unsigned(g.size());
   }
   static constexpr unsigned kNoSlot = ~0u;
+  /// The records of the oracle a warp runs: none before its launch.
+  const std::vector<Record> &recsOf(const Warp &x) const {
+    static const std::vector<Record> none;
+    return x.orc < k_.orcs.size() ? k_.orcs[x.orc].recs : none;
+  }
   /// A warp takes a tier-1 slot, at launch or restore. Whoever held it,
   /// exited or parked, holds it no longer, so a checkpoint free for the
   /// slot reaches the warp in it now.
@@ -5405,14 +5487,19 @@ private:
       Receiver::Msg m = take(c.rau_fet, 0);
       const unsigned w = unsigned(get(m.payload, c.rau_fet, "warp_id"));
       const uint64_t start = get(m.payload, c.rau_fet, "start_pc");
-      if (w >= k_.orcs.size()) {
+      const unsigned o = k_.orcIdx(w);
+      if (o >= k_.orcs.size()) {
         k_.fail("fet: a launch of warp %u, which ccv-sim never ran", w);
       } else {
-        const auto &recs = k_.orcs[w].recs;
+        const auto &recs = k_.orcs[o].recs;
         if (recs.empty() || start != recs[0].pc)
           k_.fail("fet: warp %u launches at %llx, but ccv-sim began elsewhere", w,
                   (unsigned long long)start);
+        // A context a later CTA reuses starts afresh (with the RAU stub a
+        // context runs one oracle for life, so this never happens there).
+        if (warps_.count(w) && warps_[w].orc != ~0u && warps_[w].orc != o) warps_[w] = Warp();
         Warp &x = warps_[w];
+        x.orc = o;
         x.launched = true;
         take_slot(x, unsigned(get(m.payload, c.rau_fet, "tier1_id")));   // A-65
         // Every live lane starts at the entry: the lanes are RAU's, from the
@@ -5451,25 +5538,25 @@ private:
           // What the beat asks, kept for checkParked: these lanes resume at
           // the wait, whatever FET then does with them.
           k_.hit("rewind_held");
-          k_.parked[rw].held_lanes |= lanes;
-          k_.parked[rw].held_pc = pc - (get(m.payload, c.ooe_fet, "held_long") ? 4 : 2);
+          k_.parked[x.orc].held_lanes |= lanes;
+          k_.parked[x.orc].held_pc = pc - (get(m.payload, c.ooe_fet, "held_long") ? 4 : 2);
         }
         if (get(m.payload, c.ooe_fet, "rewind_held") && k_.brk != "fet-ignore-held") {
           pc -= get(m.payload, c.ooe_fet, "held_long") ? 4 : 2;
-          const auto &recs = k_.orcs[rw].recs;
+          const auto &recs = recsOf(x);
           for (size_t i = std::min(x.next, recs.size()); i-- != 0;)
             if (recs[i].op == "C_BAR_WAIT" && recs[i].pc == pc) {
-              btid = instrUid(warpSeq(rw, recs[i].seq));
+              btid = instrUid(warpSeq(x.orc, recs[i].seq));
               break;
             }
           // The wait runs again, so it is not counted retired until it
           // retires again (trace-only bookkeeping, for the checks).
           for (size_t i = k_.retire_order.size(); btid && i-- != 0;)
-            if (seqWarp(uint32_t(k_.retire_order[i])) == (rw & 31)) {
+            if (seqWarp(uint32_t(k_.retire_order[i])) == x.orc) {
               if (k_.retire_order[i] == uidSeq(btid)) {
                 k_.retire_order.erase(k_.retire_order.begin() + long(i));
                 --k_.retired;
-                k_.parked[rw].held_wait = true;
+                k_.parked[x.orc].held_wait = true;
               }
               break;
             }
@@ -5583,7 +5670,7 @@ private:
       mw = mig_wait_.erase(mw);
       {
       Warp &x = warps_[w];
-      const auto &recs = k_.orcs[w].recs;
+      const auto &recs = recsOf(x);
       Bits g = msgOf(c.fet_pca);
       put(g, c.fet_pca, "warp_id", w);
       const FieldDesc &lp = field(c.fet_pca, "lane_pcs");
@@ -5611,7 +5698,7 @@ private:
       size_t bi = x.next;
       if (x.boundary_tid)
         for (size_t i = 0; i != recs.size(); ++i)
-          if (warpSeq(w, recs[i].seq) == uidSeq(x.boundary_tid)) { bi = i; break; }
+          if (warpSeq(x.orc, recs[i].seq) == uidSeq(x.boundary_tid)) { bi = i; break; }
       if (bi < x.lanes_at.size() && live != x.lanes_at[bi])
         k_.fail("fet: warp %u's live mask after the beats is %08x; at its boundary, %08x", w, live,
                 x.lanes_at[bi]);
@@ -5623,12 +5710,12 @@ private:
       for (unsigned i = 0; live && !(live >> ptr & 1u) && i != kLanes; ++i) ptr = (ptr + 1) % kLanes;
       put(g, c.fet_pca, "fair_ptr", ptr);
       put(g, c.fet_pca, "fair_cnt", fair_n_);
-      k_.parked[w].rewound = x.rewound == ~0u;
-      if (k_.parked[w].rewound) k_.hit("rewound");
+      k_.parked[x.orc].rewound = x.rewound == ~0u;
+      if (k_.parked[x.orc].rewound) k_.hit("rewound");
       // The trace identity of where it resumes rides with the PCs to PCA,
       // and back on a restore (trace-only).
       const uint64_t at = x.boundary_tid ? x.boundary_tid
-                          : x.next < recs.size() ? instrUid(warpSeq(w, recs[x.next].seq)) : 0;
+                          : x.next < recs.size() ? instrUid(warpSeq(x.orc, recs[x.next].seq)) : 0;
       pca_q_.push_back({g, at});
       }
     }
@@ -5643,7 +5730,8 @@ private:
       const Receiver::Msg mm = take(c.pca_fet, 0);
       const unsigned w = unsigned(get(mm.payload, c.pca_fet, "warp_id"));
       Warp &x = warps_[w];
-      const auto &recs = k_.orcs[w].recs;
+      x.orc = k_.orcIdx(w);   // its restore-allocate bound the context again
+      const auto &recs = recsOf(x);
       // It resumes at the instruction the identity names, from its first
       // uop: a demotion between a cracked instruction's uops runs it again
       // whole, which both transfers allow (AR's response TI-36).
@@ -5651,7 +5739,7 @@ private:
       // rest of its uops.
       size_t at = recs.size();
       for (size_t i = 0; i != recs.size(); ++i)
-        if (warpSeq(w, recs[i].seq) == uidSeq(mm.tid)) { at = i; break; }
+        if (warpSeq(x.orc, recs[i].seq) == uidSeq(mm.tid)) { at = i; break; }
       if (k_.brk == "resume-mid" && uidSub(mm.tid) && at != recs.size()) ++at;
       if (uidSub(mm.tid)) k_.hit("crack_split");
       if (!x.restoring || at == recs.size()) {
@@ -5771,7 +5859,7 @@ private:
     for (auto &wx : warps_) {
     const unsigned w = wx.first;
     Warp &x = wx.second;
-    const auto &recs = k_.orcs[w].recs;
+    const auto &recs = recsOf(x);
     if (x.tier1 == kNoSlot) continue;   // exited or parked, its slot taken
     // AR-24's front-end cost: cycles a warp's fetch waits on a redirect.
     if (x.launched && !x.stopped && x.await_redirect) k_.hit("redirect_wait");
@@ -5936,7 +6024,7 @@ private:
       if (warps_[w].stopped || warps_[w].restoring)
         k_.fail("fet: warp %u sent seq %llu between its epoch notice and its restore", w,
                 (unsigned long long)r.seq);
-      send(c.fet_dec, s, f, instrUid(warpSeq(w, r.seq)));
+      send(c.fet_dec, s, f, instrUid(warpSeq(x.orc, r.seq)));
       if (!k_.fetched) { k_.fetched = true; k_.first_fetch = now_; }
       if (r.kind == "return") k_.hit("ret");
       else if (r.op == "CALL") k_.hit("call");
@@ -6020,7 +6108,7 @@ private:
     bool left = false;
     for (auto &w : warps_)
       left = left || (w.second.launched && !w.second.stopped &&
-                      w.second.next != k_.orcs[w.first].recs.size());
+                      w.second.next != recsOf(w.second).size());
     return left || !itlb_wait_.empty() ||
            !ifill_wait_.empty() || !fills_.empty() || !itlbs_.empty() || !pca_q_.empty();
   }
@@ -6053,7 +6141,10 @@ public:
   Rau(int inst, Kernel &k) : Stub(inst, k) {
     k.restores = restore_;
     for (unsigned s = 0; s != ccv::kTier1Warps; ++s) free_.insert(s);
-    for (unsigned w = 0; w != k.orcs.size(); ++w) waiting_.push_back(w);
+    // The kernel's warps wait for their grid's acceptance (gridWork), and
+    // every admission for the reset zero of the whole SPM (WA-17 (5), AR 469
+    // (6)): 1,024 rows, so the first launch comes about 1,050 cycles in.
+    zq_.push_back({0, ccv::kSpmBytes - 1});
   }
   const char *kind() const override { return "rau"; }
 
@@ -6068,7 +6159,23 @@ private:
     return d == "occmo3" ? std::string("mlc") : d;
   }();
   const bool restore_ = std::string(env("CCV_RAU_RESTORE", "1")) != "0";
-  const unsigned P_ = unsigned(std::strtoul(env("CCV_RAU_P", "8"), nullptr, 0));
+  /// The residency guard P: cfg's progress_threshold (WA-20 (12), AR 479),
+  /// reset to CCV_PROGRESS_THRESHOLD; CRU's stub sends the CCV_RAU_P knob in
+  /// it, so a P experiment survives the first cfg. 0 turns the guard off.
+  unsigned P_ = ccv::prov::kProgressThreshold;
+  /// cfg's demotion_threshold (CCV_RAU_DEMOTION_THRESHOLD, 0 under
+  /// CCV_RAU_FALLBACK=off, through CRU's stub): latched whole with the rest,
+  /// as RAU does (WA-27 (2)). The stub has no time fallback yet; the model's
+  /// reads it (RAU spec, Policy).
+  uint64_t demotion_threshold_ = ccv::prov::kDemotionThreshold;
+  bool launch_enable_ = false;   ///< cfg's launch_enable, 0 until the first cfg
+  uint64_t asid_ = 0;            ///< cfg's asid, the core's current ASID (WA-18 (2))
+  /// kill_limit's reset (AR 469 (18)): CCV_RAU_KILL_LIMIT, or the knob
+  /// CCV_RAU_KILL_LIMIT_OVR for a short watchdog run (TI-691 (6)).
+  const uint64_t kill_limit_ = [] {
+    const char *v = std::getenv("CCV_RAU_KILL_LIMIT_OVR");
+    return v && *v ? std::strtoull(v, nullptr, 0) : uint64_t(ccv::prov::kRauKillLimit);
+  }();
   /// Migrations overlap (AR 457, RAU spec rev 66; DA rev 139, the default
   /// since): up to CCV_RAU_MIG_MAX in flight, demotions and the restore
   /// counted alike (demoting, or restore-allocated and not yet activated),
@@ -6086,8 +6193,10 @@ private:
   /// The occmo3 rule (OA 582, AR 466; DA rev 139): on the MLC trigger,
   /// demote while the unexited warps outnumber the tier-1 slots, or while
   /// the warp has CCV_P_RAU_MO_THRESH memops outstanding (memops_out,
-  /// saturating). CCV_RAU_RULE=evict demotes on every trigger, as before.
-  const bool occmo3_ = std::string(env("CCV_RAU_DEMOTE", "occmo3")) == "occmo3" ||
+  /// saturating). CCV_RAU_RULE=evict demotes on every trigger, as before,
+  /// on its own (OI-309, TI-706): the MLC trigger is the default either way,
+  /// and only an explicit CCV_RAU_DEMOTE=occmo3 still asks for the rule.
+  const bool occmo3_ = (getenv("CCV_RAU_DEMOTE") && std::string(getenv("CCV_RAU_DEMOTE")) == "occmo3") ||
                       std::string(env("CCV_RAU_RULE", "occmo3")) != "evict";
   unsigned unexited() const { return unsigned(waiting_.size() + slot_of_.size() + parked_.size()); }
   /// RAU restores only warps MIU has reported ready (RAU spec rev 25).
@@ -6116,6 +6225,187 @@ private:
   std::map<unsigned, unsigned> p_base_;
   std::set<unsigned> exited_;                ///< exited while RAU demotes it, awaiting the refusal (TI-25)
   bool restore_busy_ = false;
+
+  // ---- the host launch path (Q-50; WA-1, WA-7, WA-8, WA-27, AR 468, AR 479;
+  // task 118) -----------------------------------------------------------------
+  // CRU's cfg and grid beats, and SPM's zero dones, are taken the cycle they
+  // land, under kill and reset alike: credit on receipt (WA rev 62, the
+  // schema's contract on each of RAU's eight receiving ends), which the
+  // receivers here hold as CreditAt::Landing, so one taken a cycle late or
+  // dropped counts cor_late. The grid's nine beats are staged, checked
+  // (causes 0 to 4 in order) and answered on ccv_rau_cru_grid_evt; an
+  // accepted grid's warps join the launch order the stub already keeps
+  // (k_.orcs; a model must not read it), and the grid is done once nothing
+  // of it is left and every slot it held has drained. A CTA's SPM region is
+  // zeroed whenever it frees, a kill's included, after the drain wait
+  // (CCV_LAT_HOP + CCV_LAT_DRAIN_SLACK cycles, then the slot's bit of the
+  // drain level, all ones until MIU sends one); the whole SPM at reset. A
+  // region is dirty from its zero to its done, which must match the zero
+  // FIFO's head (WA-27 (7)), and no CTA admits over a dirty one.
+  //   rau-hold-grid   a grid beat taken a cycle after it lands
+  bool armed_ = false;
+  uint64_t c0_ = 0;                 ///< RAU's first cycle
+  uint64_t t_open_ = ~uint64_t(0);  ///< the first launch's cycle (CCV_RAU_DEMOTE=at:)
+  std::vector<uint64_t> gbeats_;    ///< the staging entry's beats so far
+  std::vector<uint64_t> grid_;      ///< the accepted grid's descriptor
+  bool grid_live_ = false, staged_killed_ = false, held_beat_ = false;
+  int grid_kill_cause_ = -1;        ///< the kill that ends the live grid, once its acks are in
+  unsigned grid_tag_ = 0;
+  std::deque<Bits> evt_q_;
+  struct Region { uint64_t base, limit; };
+  std::deque<Region> zq_;           ///< zeros to send
+  std::deque<Region> dirty_;        ///< the zero FIFO: sent, done not yet in
+  std::deque<std::pair<unsigned, uint64_t>> drain_wait_;   ///< CTA slot, the cycle its bit is read
+  uint64_t drain_level_ = ~uint64_t(0);   ///< MIU's drain level, the last value taken
+  std::set<unsigned> cta_freed_;
+  uint64_t kill_wait_ = 0;          ///< cycles the kill has waited for its acks
+  int kill_cause_ = 1;              ///< grid_cause of the kill in progress: 1 fault, 0 host
+  static uint64_t spmShare() { return ccv::kSpmBytes >> ccv::prov::kWCtaSlot; }
+  /// A CTA slot's .shared region, its first and last bytes in SPM (TI's rev
+  /// 230): an equal share of SPM a slot, until RAU sizes it from the grid's
+  /// .shared. spm-shared-region: every slot given slot 0's.
+  Region regionOf(unsigned cs) const {
+    const uint64_t sb = k_.brk == "spm-shared-region" ? 0 : cs * spmShare();
+    return {sb, sb + spmShare() - 1};
+  }
+  bool dirty(const Region &r) const {
+    for (const auto *q : {&zq_, &dirty_})
+      for (const Region &z : *q)
+        if (!(r.limit < z.base || r.base > z.limit)) return true;
+    return false;
+  }
+  void gridEvt(unsigned evt, unsigned tag, unsigned cause) {
+    const Ch &c = ch();
+    Bits m = msgOf(c.rau_cru_evt);
+    put(m, c.rau_cru_evt, "grid_evt", evt);
+    put(m, c.rau_cru_evt, "grid_tag", tag);
+    put(m, c.rau_cru_evt, "grid_cause", cause);
+    evt_q_.push_back(m);
+  }
+  /// The last beat: the causes in order (schema ccv_rau_cru_grid_evt), and a
+  /// grid staged while a kill is in progress, or one the host's kill named,
+  /// ends killed with that kill's cause, with no accepted (WA-27 (3)).
+  void intake() {
+    const Ch &c = ch();
+    const uint64_t b0 = gbeats_[0];
+    const unsigned tag = unsigned(b0 & 0xff), asid = unsigned(b0 >> 8 & 0xff),
+                   T = unsigned(b0 >> 16 & 0x7ff), bars = unsigned(b0 >> 27 & 0x1f);
+    const uint64_t gran = b0 >> 32 & 0x7ff;
+    int cause = T == 0 || T > 1024                       ? 0
+                : gran * 128 > ccv::kSpmBytes            ? 1
+                : bars > 16                              ? 2
+                : tag == 0xff || (grid_live_ && tag == grid_tag_) ? 3
+                : asid != asid_                          ? 4
+                                                         : -1;
+    (void)c;
+    if (staged_killed_ || kill_ != Kill::kNone || mce_kill_) {
+      gridEvt(3, tag, unsigned(kill_ != Kill::kNone ? kill_cause_ : 0));
+    } else if (cause >= 0) {
+      static const char *const bins[] = {"launch_error_T", "launch_error_spm", "launch_error_bar",
+                                         "launch_error_tag", "launch_error_asid"};
+      k_.hit(bins[cause]);
+      gridEvt(2, tag, unsigned(cause));
+    } else {
+      grid_ = gbeats_;
+      grid_live_ = true;
+      grid_tag_ = tag;
+      gridEvt(0, tag, 0);
+      // The descriptor is the host's word; the runs are ccv-sim's. Held to
+      // agree, for the check only.
+      if ((grid_[1] & 0xffffffffu) != k_.ctas)
+        k_.fail("rau: grid %u has %llu CTAs, but the kernel's runs have %u", tag,
+                (unsigned long long)(grid_[1] & 0xffffffffu), k_.ctas);
+      if (!(grid_[1] & 0xffffffffu)) k_.hit("grid_zero_cta");
+      for (unsigned w = 0; w != k_.orcs.size(); ++w) waiting_.push_back(w);
+    }
+    staged_killed_ = false;
+    gbeats_.clear();
+  }
+  /// A CTA's slot frees (its last exit, or the kill): the drain wait, then
+  /// its zero; at once under the machine check, which waits on no drain.
+  void ctaFree(unsigned cs, bool now) {
+    if (cta_freed_.count(cs)) return;
+    for (const auto &d : drain_wait_)
+      if (d.first == cs) return;
+    if (now) k_.hit("mc_skips_drain");
+    drain_wait_.push_back({cs, now ? now_ : now_ + ccv::kLatHop + ccv::kLatDrainSlack});
+  }
+  void gridWork() {
+    const Ch &c = ch();
+    const uint64_t none = makeUid(IdClass::kNone, 0);
+    if (has(c.cru_rau_grid, 0)) {
+      if (k_.brk == "rau-hold-grid" && !held_beat_) {
+        held_beat_ = true;   // the control: left a cycle, credited at landing
+      } else {
+        const Bits m = take(c.cru_rau_grid, 0).payload;
+        const unsigned idx = unsigned(get(m, c.cru_rau_grid, "grid_beat_idx"));
+        const bool last = get(m, c.cru_rau_grid, "grid_beat_last") != 0;
+        if (!(mce_kill_ && k_.mce_done)) {   // dropped, credit and all, while dead
+          if (idx != gbeats_.size())
+            k_.fail("rau: grid beat %u where beat %zu was due", idx, gbeats_.size());
+          gbeats_.push_back(get(m, c.cru_rau_grid, "grid_beat_data"));
+          if (last) {
+            if (gbeats_.size() != 9) k_.fail("rau: a grid of %zu beats, not 9", gbeats_.size());
+            else intake();
+            gbeats_.clear();
+          }
+        }
+      }
+    }
+    if (has(c.miu_rau_drain, 0))
+      drain_level_ = get(take(c.miu_rau_drain, 0).payload, c.miu_rau_drain, "drained_slots");
+    if (has(c.spm_zero_done, 0)) {
+      const uint64_t b = get(take(c.spm_zero_done, 0).payload, c.spm_zero_done, "spm_base");
+      if (dirty_.empty() || dirty_.front().base != b) {
+        // A refusal (WA-27 (7)): SPM answers in send order.
+        if (dirty_.empty())
+          k_.fail("rau: zero_done for SPM byte %llx, and the zero FIFO is empty", (unsigned long long)b);
+        else
+          k_.fail("rau: zero_done for SPM byte %llx, but the zero FIFO's head is byte %llx (WA-27 (7))",
+                  (unsigned long long)b, (unsigned long long)dirty_.front().base);
+        for (auto it = dirty_.begin(); it != dirty_.end(); ++it)
+          if (it->base == b) { dirty_.erase(it); break; }
+      } else {
+        dirty_.pop_front();
+      }
+    }
+    // The drain wait over: the slot's bit, then the region's zero.
+    for (auto it = drain_wait_.begin(); it != drain_wait_.end();) {
+      if (it->second <= now_ && (drain_level_ >> it->first & 1u)) {
+        const Region r = regionOf(it->first);
+        if (r.limit < ccv::kSpmBytes) zq_.push_back(r);
+        cta_freed_.insert(it->first);
+        it = drain_wait_.erase(it);
+      } else {
+        if (it->second <= now_) k_.hit("drain_wait");
+        ++it;
+      }
+    }
+    if (!zq_.empty() && can(c.rau_spm_zero, 0)) {
+      Bits z = msgOf(c.rau_spm_zero);
+      put(z, c.rau_spm_zero, "spm_base", zq_.front().base);
+      put(z, c.rau_spm_zero, "spm_limit", zq_.front().limit);
+      send(c.rau_spm_zero, 0, z, none);
+      dirty_.push_back(zq_.front());
+      zq_.pop_front();
+      if (dirty_.size() >= 2) k_.hit("zero_queued_2");
+    }
+    // The grid's end: nothing of it left, and every slot it held drained.
+    if (grid_live_ && kill_ == Kill::kNone && waiting_.empty() && slot_of_.empty() && parked_.empty() &&
+        demoting_.empty() && launch_q_.empty() && drain_wait_.empty()) {
+      if (grid_kill_cause_ >= 0) {
+        gridEvt(3, grid_tag_, unsigned(grid_kill_cause_));
+      } else {
+        gridEvt(1, grid_tag_, 0);
+        k_.hit("grid_done");
+      }
+      grid_live_ = false;
+    }
+    if (!evt_q_.empty() && can(c.rau_cru_evt, 0)) {
+      send(c.rau_cru_evt, 0, evt_q_.front(), none);
+      evt_q_.pop_front();
+    }
+  }
 
   /// Messages to OOE on ccv_rau_ooe_alloc, in order: a free lands before
   /// the slot's next allocation.
@@ -6221,8 +6511,12 @@ private:
   /// Bins slot_launch_first, slot_restore_first, slot_age_restore.
   const std::string slot_order_ = env("CCV_RAU_SLOT_ORDER", "launch");
   bool launchOne() {
-    if (free_.empty() || waiting_.empty()) return false;
+    if (free_.empty() || waiting_.empty() || !launch_enable_) return false;
     const unsigned slot = *free_.begin(), w = waiting_.front();
+    // A CTA admits only clear of every dirty region (WA-8): at first, the
+    // reset zero of the whole SPM.
+    if (!cta_sent_.count(ctaSlot(w)) && dirty(regionOf(ctaSlot(w)))) return false;
+    if (t_open_ == ~uint64_t(0)) t_open_ = now_;
     free_.erase(free_.begin());
     waiting_.pop_front();
     slot_of_[w] = slot;
@@ -6338,8 +6632,12 @@ private:
     alloc_q_.push_back({allocMsg(w, s->second, kAllocFree), -1});
     free_.insert(s->second);
     slot_of_.erase(s);
-    // The CTA's last warp: its barrier entries go (TI-40).
-    if (cta_left_.count(ctaSlot(w)) && --cta_left_[ctaSlot(w)] == 0) syuOp(kSyuFree, w);
+    // The CTA's last warp: its barrier entries go (TI-40), and its slot
+    // frees: the drain wait, then its SPM region's zero (task 118).
+    if (cta_left_.count(ctaSlot(w)) && --cta_left_[ctaSlot(w)] == 0) {
+      syuOp(kSyuFree, w);
+      ctaFree(ctaSlot(w), false);
+    }
     k_.hit("slot_reuse", waiting_.empty() && parked_.empty() ? 0 : 1);
   }
 
@@ -6355,21 +6653,50 @@ private:
   /// kill_req): no warp faulted, every valid context goes, and nothing
   /// launches after it (the core is dead until the host resets it). One
   /// that arrives during a fault's kill starts when that one completes.
-  bool mce_kill_ = false, mce_pending_ = false;
+  bool mce_kill_ = false, mce_pending_ = false, host_pending_ = false;
+  /// cfg is latched whole (WA-27 (2)): the thresholds, launch_enable and
+  /// asid, and kill_req with kill_grid. All ones is CRU's machine check;
+  /// the live grid's tag is the host's kill of it (cause 0), and a tag that
+  /// names no grid kills nothing (WA-27). A staged grid the kill names ends
+  /// killed at its last beat.
   void cfg() {
     const Ch &c = ch();
     if (has(c.cru_rau_cfg, 0)) {
       const Bits m = take(c.cru_rau_cfg, 0).payload;
-      if (get(m, c.cru_rau_cfg, "kill_req")) mce_pending_ = true;
+      demotion_threshold_ = get(m, c.cru_rau_cfg, "demotion_threshold");
+      P_ = unsigned(get(m, c.cru_rau_cfg, "progress_threshold"));
+      launch_enable_ = get(m, c.cru_rau_cfg, "launch_enable") != 0;
+      asid_ = get(m, c.cru_rau_cfg, "asid");
+      if (get(m, c.cru_rau_cfg, "kill_req")) {
+        const uint64_t g = get(m, c.cru_rau_cfg, "kill_grid");
+        const uint64_t all = (uint64_t(1) << field(c.cru_rau_cfg, "kill_grid").width) - 1;
+        if (g == all) {
+          mce_pending_ = true;
+        } else {
+          if (!gbeats_.empty() && (gbeats_[0] & 0xff) == g) staged_killed_ = true;
+          if (grid_live_ && g == grid_tag_) host_pending_ = true;
+          else if (!staged_killed_) k_.hit("kill_host_stale");
+        }
+      }
     }
     if (mce_pending_ && kill_ == Kill::kNone) {
       mce_pending_ = false;
       mce_kill_ = true;
+      // grid_cause 2 for every machine-check kill, CRU's own included (WA re
+      // WI on TI-712): the cause follows the kill's kind alone. Control
+      // mce-cause-0 sends the host's 0, which CRU's check refuses.
+      kill_cause_ = k_.brk == "mce-cause-0" ? 0 : 2;
+      startKill(~0u);
+    } else if (host_pending_ && kill_ == Kill::kNone) {
+      host_pending_ = false;
+      kill_cause_ = 0;
       startKill(~0u);
     }
   }
   void startKill(unsigned faulted) {
     if (kill_ != Kill::kNone || k_.brk == "no-kill") return;
+    if (faulted != ~0u) kill_cause_ = 1;
+    kill_wait_ = 0;
     if (faulted != ~0u) k_.snapshotFinal(faulted);   // its state at the fault, before OOE releases it
     uint32_t mask = 0;
     for (const auto &s : slot_of_) mask |= 1u << (s.first & 31);
@@ -6385,12 +6712,19 @@ private:
     waiting_.clear();
     k_.hit("kill");
   }
+  uint64_t kill_lane_at_ = ~uint64_t(0);   ///< the cycle kill_valid lands
   void killStep() {
+    // RI-57 (TI 452): a lane op is in flight as the kill lands (the cycle
+    // after kill_valid goes out), its result not yet sent to RCU, so RCU takes
+    // it under the kill. Read then from the slot of the cycle kill_valid went
+    // out, which every lane finished in both hosts (step-order independent).
+    if (now_ == kill_lane_at_) {
+      if (k_.lane_inflight_at[unsigned((now_ - 1) & 1)]) k_.hit("kill_lane");
+      kill_lane_at_ = ~uint64_t(0);
+    }
     if (kill_ == Kill::kValid) {
       fabOut("kill_valid", 1);
-      // RI-57 (TI 452): a lane op is in flight as the kill goes out, its
-      // result not yet sent to RCU, so RCU takes it under the kill.
-      if (k_.lane_inflight) k_.hit("kill_lane");
+      kill_lane_at_ = now_ + 1;
       kill_ = Kill::kWait;
       return;
     }
@@ -6409,6 +6743,15 @@ private:
       for (unsigned i = 0; i != acks.nblks; ++i)
         if (acks.blks[i] == Blk::MIU) need &= ~(1u << i);
     k_.kill_unacked = need & ~kill_acked_;
+    // The watchdog (AR 469 (18)): a fault's or the host's kill, never the
+    // machine check's, waits kill_limit cycles for its acks. RAU escalates
+    // to a machine check (grid_cause 2); the stub does not, so a kill past
+    // it fails the run, once.
+    if (k_.kill_unacked && !mce_kill_ && ++kill_wait_ == kill_limit_) {
+      k_.hit("kill_watchdog");
+      k_.fail("rau: the kill's acks (missing %x) not in within kill_limit, %llu cycles", k_.kill_unacked,
+              (unsigned long long)kill_limit_);
+    }
     if (k_.kill_unacked) return;
     if (mce_kill_) k_.mce_done = true;
     // Every owner has quiesced: the killed warps hold nothing anywhere.
@@ -6431,6 +6774,12 @@ private:
     demote_q_.clear();
     restore_busy_ = false;
     kill_ = Kill::kNone;
+    // Every CTA the kill ended frees its slot: the drain wait and its zero,
+    // at once under the machine check; the live grid ends killed once they
+    // have (gridWork).
+    for (unsigned cs : cta_sent_)
+      if (!cta_left_.count(cs) || cta_left_[cs]) ctaFree(cs, mce_kill_);
+    if (grid_live_) grid_kill_cause_ = kill_cause_;
   }
 
   /// A ready parked warp or a launch waits for a slot: what lets a
@@ -6449,10 +6798,12 @@ private:
       k_.hit("rau_mig_cap");
       return;
     }
+    // The residency guard (P, cfg's progress_threshold): bin decline_P.
+    const bool p_guard = restored_.count(w) && (!provisional_.count(w) || k_.brk == "guard-at-restore") &&
+                         retired_[w] < p_base_[w] + P_;
+    if (p_guard && slot_of_.count(w) && !demoting_.count(w)) k_.hit("decline_P");
     if ((!concurrent_ && !demoting_.empty()) || demoting_.count(w) || !slot_of_.count(w) || k_.parkedNow(w) ||
-        (k_.parked.count(w) && !k_.parked[w].restored) ||
-        (restored_.count(w) && (!provisional_.count(w) || k_.brk == "guard-at-restore") &&
-         retired_[w] < p_base_[w] + P_) ||
+        (k_.parked.count(w) && !k_.parked[w].restored) || p_guard ||
         (provisional_.count(w) && !wanted() && k_.brk != "demote-unwanted") ||
         (swap_ && !wanted()))
       return;
@@ -6619,12 +6970,20 @@ private:
   void work() override {
     const Ch &c = ch();
     const uint64_t none = makeUid(IdClass::kNone, 0);
+    if (!armed_) {
+      armed_ = true;
+      c0_ = now_;
+      for (unsigned x : {c.ooe_status, c.ooe_drained, c.pca_done, c.miu_ready, c.syu_rau, c.cru_rau_cfg,
+                         c.cru_rau_grid, c.spm_zero_done})
+        creditAtLanding(x);
+    }
+    cfg();   // before the grid's beat of the same cycle (WA-27 (2))
+    gridWork();
     status();
     // AR 457: never more than CCV_RAU_MIG_MAX migrations in flight.
     if (concurrent_ && migsInFlight() > mig_max_)
       k_.fail("rau: %zu migrations in flight, past CCV_RAU_MIG_MAX (%u)", migsInFlight(), mig_max_);
     if (migsInFlight() > 1) k_.hit("rau_mig_overlap");
-    cfg();
     killStep();
     if (kill_ != Kill::kNone || mce_kill_) {
       // Nothing launches or moves meanwhile. Reports about warps being
@@ -6638,8 +6997,11 @@ private:
     // CCV_RAU_DEMOTE=at:<cycle>: a stimulus, not a policy. Every resident
     // warp is demoted at that cycle, wherever its retirement stands, so a
     // sweep of the cycle lands a demotion between a cracked instruction's
-    // uops (AR's response TI-36).
-    if (policy_.compare(0, 3, "at:") == 0 && now_ == std::strtoull(policy_.c_str() + 3, nullptr, 0)) {
+    // uops (AR's response TI-36). The cycle counts as if the first launch
+    // came in RAU's first cycle, as it did before the grid and the reset
+    // zero went ahead of it (task 118), so a sweep's cycles keep their place.
+    if (policy_.compare(0, 3, "at:") == 0 && t_open_ != ~uint64_t(0) &&
+        now_ - t_open_ + c0_ == std::strtoull(policy_.c_str() + 3, nullptr, 0)) {
       std::vector<unsigned> res;
       for (const auto &kv : slot_of_) res.push_back(kv.first);
       for (unsigned w : res) demote(w);
@@ -6664,27 +7026,20 @@ private:
         if (first) {
           Bits a = msgOf(c.rau_miu);
           put(a, c.rau_miu, "cta_slot", cs);
-          // F-RO's .const range, the grid's from its module (TI-26): the
-          // launch's, which ccv-sim was run with, until Q-50's descriptor.
-          put(a, c.rau_miu, "const_base", k_.orcs[l.w].const_base);
-          put(a, c.rau_miu, "const_limit", k_.orcs[l.w].const_limit);
-          // Where MIU's window table fills from (TI-31).
-          put(a, c.rau_miu, "launch_block_addr", k_.orcs[l.w].launch_block);
-          // The context's local_base (TI-47): launch-block word 24, from the
-          // launch descriptor, which ccv-sim's launch block is here.
-          uint64_t lb = 0;
-          for (const auto &w : k_.orcs[l.w].init_mem)
-            if (w.first == k_.orcs[l.w].launch_block + 24) lb = w.second;
-          put(a, c.rau_miu, "local_base", lb);
-          // The CTA's .shared region, its first and last bytes in SPM (TI's
-          // rev 230): an equal share of SPM a CTA slot, until RAU sizes it
-          // from the kernel's .shared. spm-shared-region: every slot given
-          // slot 0's.
-          const uint64_t share = ccv::kSpmBytes >> ccv::prov::kWCtaSlot;
-          const uint64_t sb = k_.brk == "spm-shared-region" ? 0 : cs * share;
-          put(a, c.rau_miu, "spm_base", sb);
-          put(a, c.rau_miu, "spm_limit", sb + share - 1);
+          // F-RO's .const range (TI-26), the launch block MIU's window
+          // table fills from (TI-31) and the context's local_base (TI-47):
+          // the grid descriptor's beats 6, 7, 5 and 8 (task 118).
+          put(a, c.rau_miu, "const_base", grid_[6]);
+          put(a, c.rau_miu, "const_limit", grid_[7]);
+          put(a, c.rau_miu, "launch_block_addr", grid_[5]);
+          put(a, c.rau_miu, "local_base", grid_[8]);
+          // The CTA's .shared region (regionOf).
+          put(a, c.rau_miu, "spm_base", regionOf(cs).base);
+          put(a, c.rau_miu, "spm_limit", regionOf(cs).limit);
           send(c.rau_miu, 0, a, none);
+          // The admission (EV_RAU_ADMIT; WA rev 62, N2): grid tag, ctaid,
+          // CTA slot.
+          emit(now_, 0, EV_RAU_ADMIT, UNIT_RAU, grid_tag_, k_.orcs[l.w].ctaid, cs);
           cta_sent_.insert(cs);
           syuOp(kSyuAlloc, l.w);   // the CTA's barriers, before any warp of it runs
         }
@@ -6693,7 +7048,7 @@ private:
         put(f, c.rau_fet, "warp_id", l.w);
         put(f, c.rau_fet, "tier1_id", l.slot);
         put(f, c.rau_fet, "cta_slot", cs);
-        put(f, c.rau_fet, "start_pc", o.code_base + k_.orcs[0].entry);
+        put(f, c.rau_fet, "start_pc", grid_[2]);   // the descriptor's entry PC
         // The warp's lanes (AR's responses TI-27 (a), rev 134): [0, n), n
         // the CTA's threads past this warp's first, T - 32 x warp_in_cta, at
         // most 32. T is the launch's, which ccv-sim was run with.
@@ -6701,10 +7056,11 @@ private:
         const unsigned first = k_.brk == "whole-cta-mask" ? 0 : 32 * o.warp_in_cta;
         const unsigned n = !o.threads ? kLanes : o.threads <= first ? 0 : std::min(o.threads - first, kLanes);
         put(f, c.rau_fet, "live_mask", n == kLanes ? ~0u : (1u << n) - 1);
-        // code_bounds: [63:0] base, the rest length (placeholder split).
+        // code_bounds: the descriptor's beats 3 and 4, its low and high
+        // 48 bits ([63:0] base, the rest length: CRU's placeholder split).
         const FieldDesc &cb = field(c.rau_fet, "code_bounds");
-        f.set(cb.lsb, 64, o.code_base);
-        f.set(cb.lsb + 64, cb.width - 64, o.code.size());
+        f.set(cb.lsb, 48, grid_[3]);
+        f.set(cb.lsb + 48, cb.width - 48, grid_[4]);
         send(c.rau_fet, 0, f, none);
         launch_q_.pop_front();
       }
@@ -6713,7 +7069,9 @@ private:
   bool busy() const override {
     return !waiting_.empty() || !launch_q_.empty() || !alloc_q_.empty() || !mig_q_.empty() ||
            !demote_q_.empty() || !demoting_.empty() || restore_busy_ || (restore_ && !parked_.empty()) ||
-           !exited_.empty() || kill_ != Kill::kNone || !syu_q_.empty();
+           !exited_.empty() || kill_ != Kill::kNone || !syu_q_.empty() ||
+           // the launch path (task 118)
+           !gbeats_.empty() || !evt_q_.empty() || !zq_.empty() || !dirty_.empty() || !drain_wait_.empty();
   }
 };
 
@@ -6818,7 +7176,7 @@ private:
       for (unsigned l = 0; l != kLanes; ++l) row[l] = uint32_t(m.get(dl + 32 * l, 32));
       Ctx &x = ctx_[w];
       x.rows[r] = row;
-      k_.parked[w].rows[r] = row;
+      k_.parked[k_.orcIdx(w)].rows[r] = row;
       if (r >= kArchGprs) x.preds = true;
       check(w);
     }
@@ -6831,7 +7189,7 @@ private:
       const uint64_t up = get(m, c.fet_pca, "pc_upper");
       const unsigned lw = lp.width / kLanes;
       for (unsigned l = 0; l != kLanes; ++l)
-        k_.parked[w].lane_pc[l] = up << ccv::kWPcWindow | m.get(lp.lsb + l * lw, lw) << 1;
+        k_.parked[k_.orcIdx(w)].lane_pc[l] = up << ccv::kWPcWindow | m.get(lp.lsb + l * lw, lw) << 1;
       Ctx &x = ctx_[w];
       x.pcs = true;
       x.pc_msg = m;
@@ -6914,6 +7272,19 @@ private:
 /// a fault OOE reports after the machine check finds it written and is
 /// dropped. Controls: mce-ignore (CRU never takes the ue), mce-no-record
 /// (it writes no record), mce-no-kill (it never asks RAU for the kill).
+///
+/// The host launch path (Q-50; WA-1, WA-7, WA-27, AR 468, AR 479; task 118):
+/// CRU sends RAU one full cfg, the image of its CSRs, after the reset hold
+/// and before its first grid beat, then the kernel's grid, the host's launch
+/// description (the kernel's runs, launch.txt's entry and .shared), as nine
+/// beats on ccv_cru_rau_grid, a credit each. It counts RAU's grid events
+/// against CCV_P_GRID_ENTRIES: an entry is taken when beat 0 goes and given
+/// back on done, killed or error, never more live than that, and an event
+/// for a grid CRU has no record of fails the run. The CSRs the host would
+/// write come from the knobs, as neither host models the CSR star (TI-691
+/// (12)): progress_threshold is CCV_RAU_P (0, the guard off), demotion_
+/// threshold CCV_RAU_DEMOTION_THRESHOLD (CCV_DEMOTION_THRESHOLD by
+/// default), 0 under CCV_RAU_FALLBACK=off, which turns the time fallback off.
 class Cru : public Stub {
 public:
   Cru(int inst, Kernel &k) : Stub(inst, k), chan_(chanId("ccv_ooe_cru_fault")) {}
@@ -6922,6 +7293,120 @@ public:
 private:
   const unsigned chan_;
   bool mce_ = false, kill_sent_ = false;
+  static uint64_t knob(const char *n, uint64_t d) {
+    const char *v = std::getenv(n);
+    return v && *v ? std::strtoull(v, nullptr, 0) : d;
+  }
+  /// The full cfg, CRU's CSRs as RAU latches them whole (WA-27 (2)); kill_req
+  /// a one-message pulse, kill_grid all ones on the machine check.
+  Bits cfgMsg(bool kill) const {
+    const Ch &c = ch();
+    Bits r = msgOf(c.cru_rau_cfg);
+    const char *fb = std::getenv("CCV_RAU_FALLBACK");
+    const bool fallback = !(fb && std::string(fb) == "off");
+    put(r, c.cru_rau_cfg, "demotion_threshold",
+        fallback ? knob("CCV_RAU_DEMOTION_THRESHOLD", ccv::prov::kDemotionThreshold) : 0);
+    put(r, c.cru_rau_cfg, "progress_threshold", knob("CCV_RAU_P", ccv::prov::kProgressThreshold));
+    put(r, c.cru_rau_cfg, "launch_enable", 1);
+    put(r, c.cru_rau_cfg, "asid", 0);
+    put(r, c.cru_rau_cfg, "kill_req", kill ? 1 : 0);
+    put(r, c.cru_rau_cfg, "kill_grid", kill ? ~uint64_t(0) : 0);
+    return r;
+  }
+  bool cfg_sent_ = false;
+  /// The grid's nine beats (schema ccv_cru_rau_grid), built once.
+  std::vector<uint64_t> beats_;
+  unsigned beat_ = 0;                 ///< the next beat to send
+  bool staged_ = false;               ///< sent whole, no accepted or error yet
+  unsigned free_ = ccv::prov::kGridEntries;   ///< CRU's free-entry count (AR 468)
+  std::set<unsigned> live_;           ///< host tags holding an entry or staged
+  static constexpr unsigned kTag = 0; ///< the kernel's grid's host tag
+  void buildGrid() {
+    const Ch &c = ch();
+    const Oracle &o = k_.orcs[0];
+    unsigned warps0 = 0;   // the warps of the first CTA
+    for (unsigned w = 0; w != k_.orcs.size(); ++w) warps0 += k_.cta_of[w] == 0;
+    const uint64_t T = o.threads ? o.threads : 32ull * warps0;
+    // .shared in 128-byte granules: launch.txt's; a kernel without one runs
+    // at the stub RAU's equal share of SPM a CTA slot (ccv-sim unbounded).
+    const uint64_t share = ccv::kSpmBytes >> ccv::prov::kWCtaSlot;
+    const uint64_t gran = (k_.shared_bytes ? k_.shared_bytes : share) / 128 +
+                          (k_.shared_bytes % 128 ? 1 : 0);
+    unsigned first_cta = o.ctaid;
+    for (const Oracle &r : k_.orcs) first_cta = std::min(first_cta, r.ctaid);
+    beats_.assign(9, 0);
+    beats_[0] = uint64_t(kTag) | 0ull << 8 | T << 16 | uint64_t(1u << ccv::kWBarId) << 27 | gran << 32;
+    beats_[1] = uint64_t(k_.ctas) | uint64_t(first_cta) << 32;
+    beats_[2] = o.code_base + o.entry;
+    // code_bounds as ccv_rau_fet_launch carries it ([63:0] base, the rest
+    // length, the stub's placeholder split): its low and high 48 bits.
+    const FieldDesc &cb = field(c.rau_fet, "code_bounds");
+    Bits b(cb.width);
+    b.set(0, 64, o.code_base);
+    b.set(64, cb.width - 64, o.code.size());
+    beats_[3] = b.get(0, 48);
+    beats_[4] = b.get(48, cb.width - 48);
+    beats_[5] = o.launch_block;
+    beats_[6] = o.const_base;
+    beats_[7] = o.const_limit;
+    uint64_t lb = 0;   // the context's local_base, launch-block word 24 (TI-47)
+    for (const auto &w : o.init_mem)
+      if (w.first == o.launch_block + 24) lb = w.second;
+    beats_[8] = lb & ((uint64_t(1) << 48) - 1);
+  }
+  void launch() {
+    const Ch &c = ch();
+    const uint64_t none = makeUid(IdClass::kNone, 0);
+    if (!cfg_sent_) {
+      if (!can(c.cru_rau_cfg, 0)) return;
+      send(c.cru_rau_cfg, 0, cfgMsg(false), none);
+      cfg_sent_ = true;
+      buildGrid();
+      return;   // the first beat after the cfg, never before it
+    }
+    // One descriptor at a time: none while one is staged, none without a
+    // free entry (AR 468); all nine beats of one it has started (WA-27 (3)).
+    if (beat_ < beats_.size() && (beat_ > 0 || (!staged_ && free_ > 0)) &&
+        can(c.cru_rau_grid, 0)) {
+      Bits m = msgOf(c.cru_rau_grid);
+      put(m, c.cru_rau_grid, "grid_beat_idx", beat_);
+      put(m, c.cru_rau_grid, "grid_beat_last", beat_ + 1 == beats_.size());
+      put(m, c.cru_rau_grid, "grid_beat_data", beats_[beat_]);
+      send(c.cru_rau_grid, 0, m, none);
+      if (beat_ == 0) { --free_; live_.insert(kTag); }
+      if (++beat_ == beats_.size()) staged_ = true;
+    }
+    while (has(c.rau_cru_evt, 0)) {
+      const Bits m = take(c.rau_cru_evt, 0).payload;
+      const unsigned evt = unsigned(get(m, c.rau_cru_evt, "grid_evt"));
+      const unsigned tag = unsigned(get(m, c.rau_cru_evt, "grid_tag"));
+      const unsigned cause = unsigned(get(m, c.rau_cru_evt, "grid_cause"));
+      if (!live_.count(tag)) {
+        k_.fail("cru: grid event %u (cause %u) for host tag %u, which holds no entry and is not staged",
+                evt, cause, tag);
+        continue;
+      }
+      if (evt == 0) {          // accepted: moves nothing (WA-27 (3))
+        if (!staged_) k_.fail("cru: grid %u accepted twice, or after its error", tag);
+        staged_ = false;
+        if (cause) k_.fail("cru: grid %u accepted with cause %u, not 0", tag, cause);
+      } else {                 // done, error or killed: the entry is back
+        if (evt == 1 && staged_) k_.fail("cru: grid %u done before it was accepted", tag);
+        if (evt == 1 && cause) k_.fail("cru: grid %u done with cause %u, not 0", tag, cause);
+        if (evt == 2) k_.fail("cru: grid %u refused at intake, launch error cause %u", tag, cause);
+        // A grid killed after CRU's own machine check ends with cause 2 (WA re
+        // WI on TI-712); CRU sends no host kill, so any other killed is a
+        // fault's 1 or RAU's own escalation's 2.
+        if (evt == 3 && mce_ && kill_sent_ && cause != 2)
+          k_.fail("cru: grid %u killed with cause %u after CRU's machine check, not 2", tag, cause);
+        if (evt == 3 && cause == 2) k_.hit("grid_killed_mce");
+        staged_ = false;
+        live_.erase(tag);
+        if (++free_ > ccv::prov::kGridEntries)
+          k_.fail("cru: %u free grid entries, past CCV_P_GRID_ENTRIES", free_);
+      }
+    }
+  }
   void machineCheck() {
     const Ch &c = ch();
     if (has(c.dcu_cru_err, 0)) {
@@ -6938,11 +7423,8 @@ private:
           }
       }
     }
-    if (mce_ && !kill_sent_ && k_.brk != "mce-no-kill" && can(c.cru_rau_cfg, 0)) {
-      Bits r = msgOf(c.cru_rau_cfg);
-      put(r, c.cru_rau_cfg, "kill_req", 1);
-      put(r, c.cru_rau_cfg, "kill_grid", ~uint64_t(0));
-      send(c.cru_rau_cfg, 0, r, makeUid(IdClass::kNone, 0));
+    if (mce_ && !kill_sent_ && cfg_sent_ && k_.brk != "mce-no-kill" && can(c.cru_rau_cfg, 0)) {
+      send(c.cru_rau_cfg, 0, cfgMsg(true), makeUid(IdClass::kNone, 0));
       kill_sent_ = true;
     }
   }
@@ -6955,11 +7437,14 @@ private:
     return 0;
   }
   void work() override {
+    launch();
     machineCheck();
     if (!has(chan_, 0)) return;
     const Bits m = take(chan_, 0).payload;
     Kernel::FaultSeen f;
-    const unsigned w = unsigned(get(m, chan_, "warp_id"));
+    const unsigned hw = unsigned(get(m, chan_, "warp_id"));
+    // The record is the oracle's the context runs (WI-26 (1)).
+    const unsigned w = k_.orcIdx(hw);
     // After the machine check every live record is written: a fault the
     // kill overtook finds its record taken (first fault), and is dropped.
     if (mce_ && k_.faults.count(w) && k_.faults[w].cause == kFaultMachine) return;
@@ -6969,8 +7454,8 @@ private:
     f.addr = get(m, chan_, "address");
     // The CTA slot OOE stamps, RAU's for the warp (TI-34).
     const unsigned cs = unsigned(get(m, chan_, "cta_slot"));
-    if (k_.cta_slot_of.count(w) && cs != k_.cta_slot_of[w])
-      k_.fail("cru: warp %u's fault names CTA slot %u; RAU gave it %u", w, cs, k_.cta_slot_of[w]);
+    if (k_.cta_slot_of.count(hw) && cs != k_.cta_slot_of[hw])
+      k_.fail("cru: warp %u's fault names CTA slot %u; RAU gave it %u", hw, cs, k_.cta_slot_of[hw]);
     if (k_.faults.count(w)) k_.fail("cru: warp %u faults twice", w);
     k_.faults[w] = f;
     k_.hit("fault");
@@ -6986,6 +7471,7 @@ private:
               (unsigned long long)f.addr, o.cause.c_str(), (unsigned long long)o.pc, o.lanes,
               (unsigned long long)o.addr);
   }
+  bool busy() const override { return !cfg_sent_ || beat_ < beats_.size(); }
 };
 
 // ---- SYU: the barrier table --------------------------------------------------------
@@ -7208,8 +7694,69 @@ private:
     auto it = m.find(c);
     return it == m.end() ? 0 : it->second;
   }
+  /// Zeroing (WA-4, WA-8, AR 468, AR 470 (13), AR 480 (6); task 118): RAU's
+  /// regions on ccv_rau_spm_zero, in arrival order, a 128-byte row (every
+  /// bank's word) at a time, on a cycle no pass has booked a bank's write
+  /// port and none arrives, but at least one row in every 8 cycles: a row
+  /// taken under that floor goes at the first cycle no pass has booked and
+  /// delays the passes that come after it, never one booked before it.
+  /// Each region's done on ccv_spm_rau_zero_done, in send order. A kill ack
+  /// never waits for zeroing (killQuiet). spm-zero-order: the newest region
+  /// is zeroed first, so its done overtakes an older one's, which RAU must
+  /// refuse (WA-27 (7)).
+  struct Zero { uint64_t base, limit, row; };
+  std::deque<Zero> zops_;
+  std::deque<uint64_t> zdone_;
+  unsigned zskip_ = 0;   ///< cycles since the last zero row, with a region queued
+  void zero(bool pass_now) {
+    const Ch &c = ch();
+    while (has(c.rau_spm_zero, 0)) {
+      const Bits m = take(c.rau_spm_zero, 0).payload;
+      const uint64_t b = get(m, c.rau_spm_zero, "spm_base"), l = get(m, c.rau_spm_zero, "spm_limit");
+      if (b % kLine || (l + 1) % kLine || l < b || l >= ccv::kSpmBytes)
+        k_.fail("spm: a zero of bytes %llx to %llx, not whole rows of SPM",
+                (unsigned long long)b, (unsigned long long)l);
+      else if (k_.brk == "spm-zero-order")
+        zops_.push_front({b, l, b / kLine});
+      else
+        zops_.push_back({b, l, b / kLine});
+    }
+    if (!zops_.empty()) {
+      const uint64_t all = ccv::kSpmBanks == 64 ? ~0ull : (1ull << ccv::kSpmBanks) - 1;
+      uint64_t at_c = now_;
+      bool go = !pass_now && !(at(wr_, now_) & all);
+      if (!go && zskip_ + 1 >= 8) {          // the floor: one row in 8 cycles
+        while (at(wr_, at_c) & all) ++at_c;
+        go = true;
+      }
+      if (go) {
+        Zero &z = zops_.front();
+        wr_[at_c] |= all;
+        use(wr_used_, at_c, all, "write");
+        std::fill(mem_.begin() + z.row * kLine, mem_.begin() + (z.row + 1) * kLine, 0);
+        zskip_ = 0;
+        if (++z.row * kLine > z.limit) {
+          zdone_.push_back(z.base);
+          zops_.pop_front();
+        }
+      } else {
+        ++zskip_;
+      }
+    }
+    if (!zdone_.empty() && can(c.spm_zero_done, 0)) {
+      Bits r = msgOf(c.spm_zero_done);
+      put(r, c.spm_zero_done, "spm_base", zdone_.front());
+      send(c.spm_zero_done, 0, r, makeUid(IdClass::kNone, 0));
+      zdone_.pop_front();
+    }
+  }
   void work() override {
     const Ch &c = ch();
+    {
+      bool pass_now = false;
+      for (unsigned s = 0; s != kChans[c.miu_spm].rate; ++s) pass_now = pass_now || has(c.miu_spm, s);
+      zero(pass_now);
+    }
     for (unsigned s = 0; s != kChans[c.miu_spm].rate; ++s)
       while (has(c.miu_spm, s)) {
         Receiver::Msg m = take(c.miu_spm, s);
@@ -7282,7 +7829,9 @@ private:
         ++it;
       }
   }
-  bool busy() const override { return !out_.empty(); }
+  bool busy() const override { return !out_.empty() || !zops_.empty() || !zdone_.empty(); }
+  /// SPM's kill ack never waits for zeroing (WA-8): the region is RAU's.
+  bool killQuiet(uint32_t) const override { return out_.empty(); }
 };
 
 /// Any block with nothing on a kernel's path yet.
@@ -7332,6 +7881,30 @@ static std::unique_ptr<Block> makeMiu(int inst, Kernel &k) {
   return std::make_unique<Miu>(inst, k);
 }
 
+/// WI's RAU model (sim/rau/; WI-1, task 118): CCV_RAU_IMPL=model selects it,
+/// CCV_RAU_IMPL=stub (the default) the stub, until the model passes M0. No
+/// sim/rau/ file is in blocks.list yet, so the symbol is weak: with none
+/// linked, =model stops the run rather than run the stub in its place.
+std::unique_ptr<Block> makeRauModel(int inst, Kernel &k) __attribute__((weak));
+
+static std::unique_ptr<Block> makeRau(int inst, Kernel &k) {
+  const char *impl = std::getenv("CCV_RAU_IMPL");
+  const std::string v = impl ? impl : "";
+  if (v == "model") {
+    if (!makeRauModel) {
+      std::fprintf(stderr, "CCV_RAU_IMPL=model: no RAU model is linked into this build "
+                           "(sim/rau/ is not in sim/skel/blocks.list yet)\n");
+      std::abort();
+    }
+    return makeRauModel(inst, k);
+  }
+  if (!v.empty() && v != "stub") {
+    std::fprintf(stderr, "CCV_RAU_IMPL=%s: not stub or model\n", v.c_str());
+    std::abort();
+  }
+  return std::make_unique<Rau>(inst, k);
+}
+
 std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {
   if (inst < 0) return std::make_unique<Testbench>(inst, k);
   switch (kBlkInsts[inst].type) {
@@ -7344,7 +7917,7 @@ std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {
   case Blk::DCU:  return makeDcu(inst, k);          // CCV_DCU_IMPL
   case Blk::MLC:  return std::make_unique<Mlc>(inst, k);
   case Blk::EXB:  return std::make_unique<Exb>(inst, k);
-  case Blk::RAU:  return std::make_unique<Rau>(inst, k);
+  case Blk::RAU:  return makeRau(inst, k);          // CCV_RAU_IMPL
   case Blk::PCA:  return std::make_unique<Pca>(inst, k);
   case Blk::CRU:  return std::make_unique<Cru>(inst, k);
   case Blk::SYU:  return std::make_unique<Syu>(inst, k);
@@ -7413,7 +7986,10 @@ KernelReport compareFinal(Kernel &k) {
     if (o.faults && !k.faults.count(w))
       k.fail("cru: warp %u never faulted; ccv-sim ended it with %s at pc %llx", w,
              o.fault.cause.c_str(), (unsigned long long)o.fault.pc);
-    const std::vector<unsigned> &rat = k.ratOf(w);
+    // A warp that never exited is read through the maps of the context it
+    // last ran in (WI-26 (1)); with the RAU stub, its own.
+    const unsigned cx = k.ctxOf(w);
+    const std::vector<unsigned> &rat = k.ratOf(cx);
     const char *who = k.orcs.size() == 1 ? "" : "warp ";
     const std::string wn = k.orcs.size() == 1 ? "" : std::to_string(w) + " ";
     // As it exited, if RAU saw it exit; else the registers as they are now.
@@ -7430,9 +8006,9 @@ KernelReport compareFinal(Kernel &k) {
                          wn.c_str(), a, l, got & em, o.final_gpr[a][l] & em);
         }
       }
-    std::vector<unsigned> pmap = w < k.prat.size() ? k.prat[w] : std::vector<unsigned>();
+    std::vector<unsigned> pmap = cx < k.prat.size() ? k.prat[cx] : std::vector<unsigned>();
     if (pmap.empty())
-      for (unsigned p = 0; p != kArchPreds; ++p) pmap.push_back(physPred(w, p));
+      for (unsigned p = 0; p != kArchPreds; ++p) pmap.push_back(physPred(cx, p));
     if (k.brk == "swap-prat0" && w == 0) std::swap(pmap[0], pmap[1]);
     for (unsigned p = 0; p != kArchPreds; ++p) {
       const uint32_t got = fin != k.finals.end() ? fin->second.pred[p] : k.predAt(pmap[p]);
@@ -7522,6 +8098,14 @@ std::string Kernel::loadOracles(const std::string &path) {
     std::ifstream ef((sl == std::string::npos ? std::string(".") : path.substr(0, sl)) + "/entry");
     std::string t;
     if (ef >> t) orcs[0].entry = std::strtoull(t.c_str(), nullptr, 0);
+  }
+  // The CTA's .shared bytes (launch.txt's, rounded to 128), likewise: the
+  // launch description CRU's grid descriptor carries (task 118).
+  {
+    const size_t sl = path.rfind('/');
+    std::ifstream sf((sl == std::string::npos ? std::string(".") : path.substr(0, sl)) + "/shared");
+    std::string t;
+    shared_bytes = sf >> t ? std::strtoull(t.c_str(), nullptr, 0) : 0;
   }
   // The OOE model's settings a kernel runs under (kernel.cfg's OOE_CONFIG,
   // which gen-oracle writes beside the records: narrowadd's full_rows, AR-24's

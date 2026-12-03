@@ -41,7 +41,10 @@ namespace skel {
 /// An instruction's identity carries its warp in the sequence's top bits
 /// and its place in that warp's oracle stream below (kSeqWarpLsb): each
 /// warp's identities rise in fetch order, and warp 0's are the oracle's
-/// own sequence numbers, as before there were several.
+/// own sequence numbers, as before there were several. The warp is the
+/// ORACLE's index, which FET takes from the host's binding of its context
+/// (Kernel::orcIdx; WI-26 (1)), so identities of a context's successive
+/// warps never collide; with the RAU stub it is the warp_id too.
 constexpr unsigned kSeqWarpLsb = 24;
 inline uint32_t warpSeq(unsigned warp, uint64_t seq) {
   return uint32_t(warp) << kSeqWarpLsb | uint32_t(seq & ((1u << kSeqWarpLsb) - 1));
@@ -57,6 +60,35 @@ struct Kernel {
   /// Load the oracle at `path` as warp 0 and its siblings, <path less
   /// .jsonl>.<w>.jsonl for w = 1, 2, ..., as warps 1 upward.
   std::string loadOracles(const std::string &path);
+  /// A hardware warp context's oracle, bound per lifetime (WI-26 (1), TI-707):
+  /// RAU's warp_id is the context its pick chose, not the oracle's index, so
+  /// a context a later CTA reuses runs another warp's oracle. The host binds
+  /// a context as RAU sends its launch or restore-allocate on
+  /// ccv_rau_ooe_alloc, to the oracle whose (ctaid, warp_in_cta) the message
+  /// carries, and releases it as RAU sends the context's free (Stub::cycle;
+  /// a check, never a decision). A record of the warp's lifetime (finals,
+  /// faults, killed, parked, the retire order and every instruction's
+  /// identity, warpSeq) is keyed by the ORACLE index; what holds a hardware
+  /// id translates it through orcIdx while the context is bound. With the
+  /// RAU stub, warp w is context w for life, so the binding is the identity.
+  ///   orc-by-hw  the binding ignored: a context is its own oracle, as
+  ///              before, which a reused context's checks then take wrongly
+  void bindCtx(unsigned hw, uint32_t ctaid, uint32_t warp_in_cta);
+  void unbindCtx(unsigned hw);
+  /// The oracle index context hw is bound to; fails (once a lifetime) if
+  /// it is unbound, and answers hw then so the run goes on reporting.
+  unsigned orcIdx(unsigned hw);
+  Oracle &orcOf(unsigned hw) { return orcs[orcIdx(hw)]; }
+  /// The context oracle w last ran in (w until it is bound): where its
+  /// registers are read at the end if it never exited.
+  unsigned ctxOf(unsigned w) const {
+    auto i = orc_ctx_.find(w);
+    return i == orc_ctx_.end() ? w : i->second;
+  }
+  std::map<unsigned, unsigned> ctx_orc_;   ///< bound context -> oracle index
+  std::map<unsigned, unsigned> ctx_last_;  ///< a context's last oracle, kept across its free (WI rev 33)
+  std::map<unsigned, unsigned> orc_ctx_;   ///< oracle index -> its last context
+  std::set<unsigned> unbound_said_;        ///< contexts whose unbound use was reported
   const Record *bySeq(uint32_t seq) const {
     const unsigned w = seqWarp(seq);
     return w < orcs.size() ? orcs[w].bySeq(seqIndex(seq)) : nullptr;
@@ -211,7 +243,11 @@ struct Kernel {
   uint32_t kill_unacked = 0;
   /// Lane results still to send, summed over the lanes: coverage only (the
   /// kill_lane bin, RI-57), never read by a block to decide anything.
-  size_t lane_inflight = 0;
+  /// RI-57 (TI 452), coverage only: the lanes' results still to send, at the
+  /// end of each cycle, kept by cycle parity so a reader in cycle t takes
+  /// slot (t-1)&1, which every lane finished writing in cycle t-1 whatever the
+  /// step order (the C++ block order and the SV top's DPI call order differ).
+  size_t lane_inflight_at[2] = {0, 0};
   /// A demoted warp, as the blocks that moved it saw it (TI-24). Observed for
   /// the check at the end, never read by a block: the resume PC RAU got, the
   /// rows RCU read out (each arch register's row name, in the map OOE sent),
@@ -271,7 +307,7 @@ struct Kernel {
       "dcu_id_wait", "epoch_drop", "l1_hit", "l1_late", "hit_under_miss", "reexec",
       // DCU's uncorrectable errors (AR 370): a clean line's recovered, a
       // core-fatal one, and CRU's machine check.
-      "ue_recover", "ue_fatal", "machine_check",
+      "ue_recover", "ue_fatal", "machine_check", "grid_killed_mce",
       // An L1 hit corrected after an injected syndrome (RA 153 (5)).
       "l1_ecc_fix",
       // MA-4's eligibility and the early no-hit (OA 410; AR 356).
@@ -367,7 +403,20 @@ struct Kernel {
       // Cycles FET held a demotion's migration for its credits (OA 463).
       "mig_credit_wait",
       // A killed warp's uop landing after its slot's release (RI-57, OA 462).
-      "decq_killed_late"};
+      "decq_killed_late",
+      // RAU's own paths, the RAU model's (WI-19, RAU spec rev 122; WA rev 62
+      // (f)): declared, never required, as the MIU model's are. The model
+      // hits them by name; the stub reaches few of them. Which a kernel must
+      // reach, and which only a CCV_BREAK does, is WA's (WI-15 N4).
+      "admit_wait_ctx", "admit_wait_cta", "admit_wait_spm", "admit_wait_bar", "admit_wait_dirty",
+      "launch_error_T", "launch_error_spm", "launch_error_bar", "launch_error_tag", "launch_error_asid",
+      "grid_zero_cta", "grid_done", "drain_wait", "zero_queued_2", "syu_alloc_delayed",
+      "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_kill", "trigger_stale",
+      "barrier_exempt_P", "fallback_fire", "fallback_waiter_slot", "fet_mig_wait_64",
+      "ready_dropped", "ready_stale", "ready_on_parking",
+      "kill_host_partial", "kill_host_stale", "kill_mid_migration", "kill_machine_check",
+      "kill_watchdog", "kill_stale_ack", "kill_pca_ue", "mc_skips_drain", "mc_after_drain",
+      "cta_wider_than_tier1"};
   std::map<std::string, uint64_t> cover;
   /// DCU's dirty lines (DCU spec rev 8: write-back), by line address: what
   /// memory holds that the testbench does not yet. For the final memory
@@ -381,6 +430,11 @@ struct Kernel {
   /// CTA one slot, and MIU checks a slot names one CTA (oracle, for checks).
   std::vector<unsigned> cta_of;
   unsigned ctas = 0;
+  /// The kernel's .shared bytes a CTA, rounded to 128 (a release kernel's
+  /// launch.txt `shared`, CP-86; gen-oracle writes it beside the records):
+  /// the host's launch description, which CRU's grid descriptor carries.
+  /// 0 where the kernel has no launch.txt (ccv-sim's .shared unbounded).
+  uint64_t shared_bytes = 0;
   void hit(const char *bin, uint64_t n = 1) { cover[bin] += n; }
   void peak(const char *bin, uint64_t v) { cover[bin] = std::max(cover[bin], v); }
 
