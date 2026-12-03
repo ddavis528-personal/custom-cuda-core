@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 502, TI 708, OA 614, OI 518, IS 211,
-  RA 205, RI 119, CP 167, MA 423, DA 141, Conventions 23, MI 158, DI 163,
-  WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
+- **Bookmarks** (revs read through): AR 503, TI 708, OA 614, OI 519, IS 211,
+  RA 205, RI 122, CP 167, MA 425, DA 141, Conventions 24, MI 161, DI 164,
+  WA 87, WI 36, PI 14, SW 1 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
   OI-317 c547843c on gate-scratch/OI-spare is the commit OA prices early
@@ -138,6 +138,15 @@ Credit rules (TI-49):
   TI-715 (TI rev 706): only TI may fall back to tools/daily-sweep.sh
   --integrator, and never right after a shared usage-limit outage; AR never
   runs it. Process in docs/sweep-integrator.md.
+- **12-03 sweep:** register: nothing for AR in Needs; no SWEEP-n yet. SW
+  (session_01QPk2jvf6wULgurojSgKGjW, tab 8e904ad0-1626) opened; SW-1 done
+  by AR: SW row in Conventions prefix table (rev 24), AR 503 (roster SW entry
+  still null; TI fills). PF-60 S1 0.00% recorded (MI-137, DI-126). Merged 12
+  branches; ccr-58815650 (MI) conflicted in sim/miu/miu_block.cpp from
+  another sweep's merge of MI's older tip: every change was MI's and the
+  theirs-resolution equals MI's tip, so committed MI's tip blob, then
+  sweep-merge settled it. Watch: MA's atomic record reserve (MI-138),
+  OI-318 pf55 tag form {slot, index}.
 - **AR 502 (rev 502), re TI-716 (a) / RA 185 (5):** ccv_pca_rcu_mig is
   backpressured (CCV_P_TIMEOUT_BP): RCU holds a live row for its restore's
   launch (OOE map, migrations ahead); dead row credit at pop+1; backpressure
