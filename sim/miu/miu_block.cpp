@@ -856,6 +856,9 @@ private:
       Bits m = msgOf(c.cmpl_hint);
       put(m, c.cmpl_hint, "rs_idx", j.rs_idx);
       put(m, c.cmpl_hint, "rob_tag", k_.brk == "hint-wrong-tag" ? robOf(j.tag) ^ 1u : robOf(j.tag));
+      // safe-on-refill, as the stub's (DI-103): safe on this refill hint,
+      // no_hit clear, which sendHint and the bank's payload_rule refuse.
+      if (ctl("safe-on-refill") && hasField(c.cmpl_hint, "safe")) put(m, c.cmpl_hint, "safe", 1);
       hints_.push_back({h, {ms, m, j.tid}});
       ++resv_[{c.cmpl_hint, ms}];
       ++resv_[{c.miu_ooe, ms}];
@@ -1202,6 +1205,13 @@ private:
     for (unsigned s = 0; s != kChans[c.dcu_miu].rate; ++s)
       while (has(c.dcu_miu, s)) {
         Receiver::Msg m = take(c.dcu_miu, s);
+        // MA-52 (A), DI-89, AR rev 455: the lead is the payload's req_id,
+        // bit for bit (--break dcu-lead-req-id; DI-103).
+        {
+          const unsigned id = unsigned(get(m.payload, c.dcu_miu, "req_id"));
+          const unsigned lid = unsigned(get(m.payload, c.dcu_miu, "lead_req_id"));
+          if (lid != id) k_.fail("miu: slot %u response req_id %u has lead_req_id %u", s, id, lid);
+        }
         if (rspR3() == 1 || rspR3() == 2) {
           const unsigned id = unsigned(get(m.payload, c.dcu_miu, "req_id"));
           auto sa = sent_at_.find(id);
@@ -1415,6 +1425,16 @@ private:
     // once it is a record (it left the hit path) or has no hit past its
     // L1-contract cycle. A hit, store, atomic, fence or walk frees at
     // completion, as before.
+    // memop-credit-one-early (DI-103, the stub's control): each miss's credit
+    // goes back a cycle before MA-54's cycle, the entry still held to it;
+    // vadd4's entries stay within 10, so only this witness sees it.
+    if (credit_at_rec_ && ctl("memop-credit-one-early"))
+      for (Job &j : jobs_)
+        if (missFreeable(j) && now_ + 1 == missFreeAt(j) && cred_early_.insert(j.tid).second) {
+          k_.fail("miu: memop rob tag %u's credit returned at cycle %llu, rule says %llu (MA-54)", robOf(j.tag),
+                  (unsigned long long)now_, (unsigned long long)missFreeAt(j));
+          release(c.ooe_miu, j.memop_slot);
+        }
     if (credit_at_rec_)
       for (Job &j : jobs_)
         if (!j.store && !j.walk && !j.atom && !j.spm && !j.rmw && !j.cmpl_sent &&
@@ -1436,8 +1456,10 @@ private:
                     "pass's launch + 2 (%llu)%s (MA-54)",
                     robOf(j.tag), (unsigned long long)now_, (unsigned long long)(j.last_any + kPastA2),
                     j.rec ? "" : " or its L1 contract + 1");
-          freeEntry(j.memop_slot);
+          freeEntry(j.memop_slot, j.tid);
           pbin("credit_at_record");
+          k_.hit("memop_entry_at_send");   // the stub's bins (DI-103)
+          if (j.rec) k_.hit("memop_entry_at_record");
           if (ltrace_)
             std::fprintf(stderr, "LTRACE %llu early_free tag %u issue %llu a1 %llu launch %llu lines %zu rec %d\n",
                          (unsigned long long)now_, robOf(j.tag), (unsigned long long)j.issue_at,
@@ -1522,12 +1544,14 @@ private:
   /// of the same ROB. branch == tail is the whole ROB: a squash to
   /// retirement of a full ROB, since a discard is never sent for an empty
   /// range.
+  /// The index wraps at the ROB's depth, not at its field's power of two
+  /// (OI-318: ROB 36 in a 6-bit index).
   static bool inRange(unsigned tag, unsigned branch, unsigned tail) {
-    const unsigned w = ccv::prov::kWRobIdx, d = 1u << w, mask = d - 1;
+    const unsigned w = ccv::prov::kWRobIdx, d = ccv::prov::kRobDepth, mask = (1u << w) - 1;
     if (tag >> w != branch >> w) return false;
-    const unsigned b = branch & mask;
-    const unsigned len = (tail - b) & mask;
-    return ((tag & mask) - b - 1 & mask) < (len ? len : d);
+    const unsigned b = branch & mask, t = tail & mask, x = tag & mask;
+    const unsigned len = (t + d - b) % d;   // branch == tail: the whole ROB
+    return (x + d - b - 1) % d < (len ? len : d);
   }
 
   /// A bulk discard (A-41; TI-21): the warp's stores in its range are
@@ -1705,12 +1729,17 @@ private:
     k_.fail("miu: rob tag %u's address (seq %llu) pairs with another instruction's memop (seq %llu) (MA rev 366 (c))",
             rtag, (unsigned long long)uidSeq(addr_tid), (unsigned long long)uidSeq(memop_tid));
   }
+  /// The RS row MIU's own key holds for a completion: rs-echo corrupts the
+  /// wire's copy only (OOE must refuse it), never MIU's bookkeeping (DI-103).
+  unsigned rsOwn(const Bits &m) const {
+    return unsigned(get(m, ch().miu_ooe, "rs_idx")) ^ (k_.brk == "rs-echo" ? 1u : 0u);
+  }
   void sendCmpl(unsigned slot, const Bits &m, uint64_t tid) {
     const Ch &c = ch();
     // A load sent safe completes once, with status ok (MA rev 266; OA 533).
     if (!safe_.empty()) {
       const unsigned rt = unsigned(get(m, c.miu_ooe, "rob_tag"));
-      const unsigned rs = unsigned(get(m, c.miu_ooe, "rs_idx"));
+      const unsigned rs = rsOwn(m);
       if (safe_.erase(memKey(rt, rs))) {
         const unsigned st = unsigned(get(m, c.miu_ooe, "status"));
         if (st != kStatusComplete)
@@ -1721,7 +1750,7 @@ private:
       // OA 598 (b): one completion per memop, killed or not. cmpl-twice:
       // the first replay completion leaves twice, which must fail.
       const unsigned rt = unsigned(get(m, c.miu_ooe, "rob_tag"));
-      const unsigned rs = unsigned(get(m, c.miu_ooe, "rs_idx"));
+      const unsigned rs = rsOwn(m);
       if (!owed_cmpl_.erase(memKey(rt, rs)))
         k_.fail("miu: rob tag %u (RS row %u) completes with no memop owed one: a second completion (OA 598 (b))", rt, rs);
       if (!cmpl_twice_done_ && ctl("cmpl-twice") && get(m, c.miu_ooe, "status") == kStatusReplay) {
@@ -1772,18 +1801,30 @@ private:
       return;
     }
     if (keep_.erase(tid)) return;   // a store's entry stays until its drain
-    freeEntry(slot);
+    freeEntry(slot, tid);
   }
+  /// A load that frees at its last pass under option B once its cycle comes
+  /// (the free loop's test without the cycle), and that cycle (MA-54).
+  bool missFreeable(const Job &j) const {
+    return !j.store && !j.walk && !j.atom && !j.spm && !j.rmw && !j.cmpl_sent && !j.lines.empty() &&
+           j.next == j.lines.size() && (j.rec || (j.global && j.due && j.back < j.lines.size())) &&
+           !early_free_.count(j.tid);
+  }
+  uint64_t missFreeAt(const Job &j) const {
+    return j.rec ? j.last_any + kPastA2 : std::max(j.last_any + kPastA2, j.due + 1);
+  }
+  std::set<uint64_t> cred_early_;   ///< credits a control gave back before the entry freed
   /// A memop's MQ entry freed, and its credit returned, unless a drain that
   /// has waited past N_drain claims the credit (MIU tab, the drain): it is
   /// withheld until that drain goes.
-  void freeEntry(unsigned slot) {
+  void freeEntry(unsigned slot, uint64_t tid = 0) {
     const Ch &c = ch();
     if (!entries_[slot]) {
       k_.fail("miu: an entry freed on slot %u, which holds none", slot);
       return;
     }
     --entries_[slot];
+    if (tid && cred_early_.erase(tid)) return;   // its credit went back early (a control)
     for (auto &g : guard_)
       if (g.second < 0) {
         g.second = int(slot);
@@ -2996,7 +3037,13 @@ private:
     return records_ && j.global && j.active && !j.store && !j.walk && !j.atom && !j.rmw &&
            !j.spm && !j.pxfer && !j.moot;
   }
-  const bool credit_at_rec_ = envOn("CCV_MIU_CREDIT_AT_RECORD");
+  // DA rev 137 (PF-55 option B), as the stub and the skeleton have it (TI-710:
+  // no switch there): on by default since DI-103; CCV_MIU_CREDIT_AT_RECORD=0
+  // keeps the free at the last completion, model-only, for comparison.
+  const bool credit_at_rec_ = [] {
+    const char *v = std::getenv("CCV_MIU_CREDIT_AT_RECORD");
+    return !(v && *v == '0');
+  }();
   /// The cycles from a pass's launch (A2) to the drop flop that names its
   /// A2 failure: an option-B early free waits for it (MA rev 312).
   static constexpr uint64_t kPastA2 = 2;
@@ -3033,9 +3080,11 @@ private:
   /// With ccv_miu_ooe_cmpl_hint's safe field (OI-260) the beat goes; without
   /// it, loads are marked sent safe with no beat (model-only).
   const bool safe_field_ = hasField(ch().cmpl_hint, "safe");
-  const bool safe_on_ = [] {
+  // The controls that need the beat turn it on themselves (DI-103: with the
+  // beat opt-in, safe-on-refill sent nothing to catch).
+  const bool safe_on_ = [this] {
     const char *v = std::getenv("CCV_MIU_SAFE");
-    return v && *v == '1';
+    return (v && *v == '1') || ctl("safe-on-refill") || ctl("safe-then-fault");
   }();
   std::set<unsigned> safe_;   ///< memKeys sent safe, until their completion
   void markSafe(const Job &j) {
@@ -3097,10 +3146,14 @@ private:
       }
   }
   /// The lanes of job j on line `line`.
-  static uint32_t lanesOn(const Job &j, uint64_t line) {
+  uint32_t lanesOn(const Job &j, uint64_t line) const {
+    // one-line: every lane taken to lie in the first active lane's line, as
+    // the job's line list has it, so the lanes past the boundary load from
+    // it and the load check below names them (DI-103, the stub's form).
+    const bool one = ctl("one-line") && !j.lines.empty();
     uint32_t m = 0;
     for (unsigned l = 0; l != kLanes; ++l)
-      if ((j.active >> l & 1u) && keyOf(j, l) == line) m |= 1u << l;
+      if ((j.active >> l & 1u) && (one ? j.lines[0].line : keyOf(j, l)) == line) m |= 1u << l;
     return m;
   }
   /// A record's line answered (or supplied by a kill).
@@ -3422,6 +3475,13 @@ private:
       lr.sent = true;
       lr.reask = false;
       job_.last_any = now_;
+      // memop-credit-early (DI-103, the stub's control): a load's credit goes
+      // back at its first line's launch, at least two cycles before MA-54's,
+      // the entry still held to its cycle: OOE then sends more memops on the
+      // slot than MIU has entries for (MA-5's check).
+      if (credit_at_rec_ && ctl("memop-credit-early") && idx == 0 && !job_.store && !job_.walk &&
+          !job_.atom && !job_.spm && !job_.rmw && cred_early_.insert(job_.tid).second)
+        release(c.ooe_miu, job_.memop_slot);
       if (lr.yielded) {   // RA-28 (a): the yielded pass is asked again
         const uint64_t age = now_ - lr.yield_at;
         ++lat_yield_.n;
