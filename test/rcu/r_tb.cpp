@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "cls_pack.h"
+#include "ccv_params.h"
 #include "dec_tb.h"
 
 namespace {
@@ -273,7 +274,7 @@ struct Gen {
       dectb::R::OpClass oc;
       o.ireg = dectb::classOf(o.opc, 1, false, oc) && oc.ireg;
     }
-    o.tag = below(128);
+    o.tag = below(1u << ccv::prov::kWRobTag);   // rob_tag width from the params (RA 205)
     o.drow = below(4);
     o.dst = row();
     place(o.dwid, o.dpos);
