@@ -88,6 +88,28 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
 
 ## State
 
-- No sweep run yet. The last release before SW: whatever `origin/release`
-  holds when you start (12-02: 75982d0f from da069eef).
-- Open: none.
+- First session (12-03): steps 1, 3-6 done. Roster: SW session and tab
+  (`8e904ad0-1626`, tab order a63; Sweeps, Opens, Responses tables), two
+  commits on this branch, not yet pushed (the first sweep pushes them; until
+  then other agents' rosters lack SW, so they cannot notice SW). Daily task
+  `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
+  `/home/user/sw-register-bookmarks.json`.
+- Step 2 (session home) waits on Daniel's approval of
+  `python3 tools/setup-session-home.py`; until then the subagents are not
+  loaded by type at a fresh start (spawn general-purpose with the body).
+- The clone came shallow: `git fetch --unshallow origin` once per container,
+  or merge bases (and the sweep's order and merges) are wrong. Done 12-03.
+- No sweep run yet. Last release before SW: 75982d0f from da069eef (OA's
+  branch). SWEEP-1 is the first scheduled sweep.
+- Open: SW-1 (AR adds SW to the Conventions prefix table; noticed).
+
+## Branch owners (from commits' Claude-Session trailers, 12-03)
+
+RA ccr-126afa13-clcw9s, TI ccr-183cc441-doowtf, IS ccr-3868632d-p8esoz,
+WA ccr-564baaef-1wyjsz, OI ccr-57eff422-5tdecg, MI ccr-58815650-0ch1hh,
+DI ccr-5e4d6c70-n6402z, WI ccr-5f99894c-6m6fgl, AR ccr-80102643-4n8bv4,
+RI ccr-888218a3-20cauz, OA ccr-9eb50716-lecnjf, RH ccr-c22116ce-1vzyjg,
+PI ccr-d7928e6a-vw8cq0, MA claude/miu-dcu-microarch-spec-664pgr; the
+default branch claude/custom-cuda-core-infra-6msg93 carries TI's commits.
+Re-derive for a new branch: `git log --first-parent -15
+--format='%(trailers:key=Claude-Session,valueonly)' <branch>` against the roster.
