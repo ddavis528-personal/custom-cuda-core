@@ -367,26 +367,26 @@ bool Core::parkReread(unsigned b) {
   return true;
 }
 
-/// The response stage's bounds (MA rev 416-422, AR 500-501), read (or
-/// launch-ready) to launch, term by term: the age the level rises at (W_f 4
-/// for a fill answer, W 8 for a parked or bank one) + lambda 3 (DCU flop,
-/// link, MIU flop) + L_c 8 (MIU's contract horizon, MI-135: hits it
-/// contracted before the level hold their slots that long) + 1 + the drain
-/// on the kSlots slots of the answers ranked ahead: a fill answer drains
+/// The response stage's bounds (MA rev 416-423, AR 500-501; params since
+/// TI-718), read (or launch-ready) to launch, term by term: the age the
+/// level rises at (W_f 4 for a fill answer, W 8 for a parked or bank one) +
+/// lambda (CCV_LAT_SLOT_GUAR, 2: DCU flop and MIU's boundary flop) + the
+/// slots' horizon 8 (max(L_c, L_f): MIU's contracts and DCU's promised
+/// refills hold their slots that long, MI-135, DI-122) + 1 + the drain on
+/// the kSlots slots of the answers ranked ahead: a fill answer drains
 /// behind the other fill answers, ceil(CCV_CREDIT_DEPTH x
 /// CCV_DCU_FILL_MERGE_MAX / CCV_DCACHE_LOOKUPS) = ceil(16/4) = 4, so
-/// 4+3+8+1+4 = 20; a parked one behind those and the parked, ceil((16 +
-/// CCV_DCU_BANKS x (k + CCV_DCU_PARK_INFLIGHT)) / 4) = 12, so 8+3+8+1+12 =
-/// 32 (MA rev 423: the cap stops a bank's reads at k parked, and its i reads
-/// in flight may still park). A fill answer is
-/// launch-ready at most F + CCV_LAT_FILL_NOTICE - 1 + (CCV_DCU_FILL_MERGE_MAX
-/// + 1) = F + 8, so it launches by F + 28 against the 32-cycle credit check.
+/// 4+2+8+1+4 = 19; a parked one behind those and the park, ceil((16 +
+/// CCV_DCU_PARK) / 4) = 12, so 8+2+8+1+12 = 31 = CCV_DCU_RSP_STAGE_BOUND.
+/// A fill answer is launch-ready at most F + CCV_LAT_FILL_NOTICE - 1 +
+/// (CCV_DCU_FILL_MERGE_MAX + 1) = F + 8, so it launches by F + 27 =
+/// CCV_DCU_FILL_ANSWER_BOUND, within its credit's CCV_P_TIMEOUT_N.
 static unsigned ceilDiv(unsigned a, unsigned b) { return (a + b - 1) / b; }
 unsigned Core::rsFillBound() const {
-  return c_.park_w_fill + 3 + 8 + 1 + ceilDiv(c_.fills * c_.merge, kSlots);
+  return c_.park_w_fill + c_.lat_guar + c_.slot_horizon + 1 + ceilDiv(c_.fills * c_.merge, kSlots);
 }
 unsigned Core::rsBound() const {
-  return c_.park_w + 3 + 8 + 1 + ceilDiv(c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight), kSlots);
+  return c_.park_w + c_.lat_guar + c_.slot_horizon + 1 + ceilDiv(c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight), kSlots);
 }
 
 /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417; MA-60's form, the store-read bound
