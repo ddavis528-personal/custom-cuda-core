@@ -523,6 +523,15 @@ def selftest(d):
               ("CCV_LAT_RCU_ADDR", "derive",
                "CCV_LAT_RCU_ADDR_BASE + bnd_rx('ooe_rcu_issue')", "CCV_LAT_RCU_ADDR",
                {"bnd_rx:ooe_rcu_issue": 1})]
+    # MA-67's late-answer bounds (AR 499-501, MA rev 423): a set's parked
+    # answers within its ways, the fill answer's credit inside
+    # CCV_P_TIMEOUT_N, the probe read inside CCV_P_TIMEOUT_MEM, and a stage
+    # on the level's link moving every bound (AR 499 (2a)).
+    cases += [("CCV_DCU_PARK_INFLIGHT", "value", 6, "CCV_DCU_PARK_INFLIGHT"),
+              ("CCV_DCU_PARK_W_FILL", "value", 9, "CCV_DCU_PARK_W_FILL"),
+              ("CCV_P_TIMEOUT_N", "value", 28, "CCV_DCU_FILL_ANSWER_BOUND"),
+              ("CCV_P_TIMEOUT_MEM", "value", 270, "CCV_LAT_MLC_WBACK"),
+              ("link_n('dcu_miu_rsp')", "links", 1, "CCV_LAT_SLOT_GUAR")]
     missed = []
     for name, key, v, who, *extra in cases:
         m, lk = copy.deepcopy(d), dict(links)

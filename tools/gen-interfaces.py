@@ -361,6 +361,33 @@ def rule_errors(d):
     return errs
 
 
+def timeout_errors(d, pv):
+    """timeout_param (AR rev 350): a channel whose response bound is its own
+    watchdog, not CCV_P_TIMEOUT_BP or CCV_P_TIMEOUT_N. It must exist and be at
+    least CCV_P_TIMEOUT_N. Above CCV_P_TIMEOUT_BP it extends the watchdog a
+    held channel gets (ccv_ooe_miu_memop, ccv_dec_ooe_uop). Under it, it is a
+    tighter one, only on a held channel whose owner stated the hold, its bound
+    derived and required within the parameter in params (AR 499 (6):
+    ccv_mlc_dcu_probe on CCV_P_TIMEOUT_MEM)."""
+    out = []
+    for c in d["channels"]:
+        tp = c.get("timeout_param")
+        if tp is None:
+            continue
+        if tp not in pv:
+            out.append("channel %s: timeout_param %s is not in params/ccv_params.json"
+                       % (c["name"], tp))
+        elif pv[tp] < pv["CCV_P_TIMEOUT_N"]:
+            out.append("channel %s: %s = %d is under CCV_P_TIMEOUT_N = %d"
+                       % (c["name"], tp, pv[tp], pv["CCV_P_TIMEOUT_N"]))
+        elif (pv[tp] < pv["CCV_P_TIMEOUT_BP"]
+              and not c.get("backpressure", "").startswith("held:")):
+            out.append("channel %s: %s = %d is under CCV_P_TIMEOUT_BP = %d on a "
+                       "channel whose hold is not stated (backpressure 'held:')"
+                       % (c["name"], tp, pv[tp], pv["CCV_P_TIMEOUT_BP"]))
+    return out
+
+
 def selftest(d, pv):
     """Each tied rate, one off: the generator must refuse it by name."""
     tied = [c for c in d["channels"] if "rate_param" in c]
@@ -458,6 +485,28 @@ def selftest(d, pv):
             return 1
     print("  payload rules refuse a malformed declaration (%d kinds; %s)"
           % (len(bad_rules), ", ".join(x["name"] for x in pr)))
+    # Timeouts (AR rev 350, AR 499 (6)): the schema's pass; a tighter one on
+    # a channel with no stated hold, one under CCV_P_TIMEOUT_N and an unknown
+    # name are each refused by name.
+    tc = [c for c in d["channels"] if c.get("timeout_param")
+          and pv.get(c["timeout_param"], 0) < pv["CCV_P_TIMEOUT_BP"]]
+    if not tc or timeout_errors(d, pv):
+        sys.stderr.write("selftest: no tighter timeout_param, or the schema's is refused: %s\n"
+                         % "; ".join(timeout_errors(d, pv)))
+        return 1
+    c = tc[0]
+    saved = (c["timeout_param"], c["backpressure"])
+    for what, tp, bp in (("no stated hold", saved[0], "pending: x"),
+                         ("a bound under CCV_P_TIMEOUT_N", "CCV_LAT_HOP", saved[1]),
+                         ("an unknown name", "CCV_NO_SUCH_TIMEOUT", saved[1])):
+        c["timeout_param"], c["backpressure"] = tp, bp
+        caught = any(c["name"] in e for e in timeout_errors(d, pv))
+        c["timeout_param"], c["backpressure"] = saved
+        if not caught:
+            sys.stderr.write("selftest: timeout_param with %s went unrefused\n" % what)
+            return 1
+    print("  timeouts refuse a tighter watchdog with no stated hold (3 kinds; %s)"
+          % ", ".join(x["name"] for x in tc))
     return 0
 
 
@@ -738,21 +787,10 @@ def main():
     # credits_param (MA-5, AR rev 345): a channel whose slots hold more
     # credits than the loop names the parameter; it must exist and be at
     # least the loop, or the slot could not run at full rate.
-    # timeout_param (AR rev 350): a channel whose response bound is its own
-    # watchdog, not CCV_P_TIMEOUT_BP or CCV_P_TIMEOUT_N; it must exist and be
-    # at least CCV_P_TIMEOUT_BP, which every held channel already gets.
-    for c in d["channels"]:
-        tp = c.get("timeout_param")
-        if tp is None:
-            continue
-        if tp not in pv:
-            sys.stderr.write("channel %s: timeout_param %s is not in params/ccv_params.json\n"
-                             % (c["name"], tp))
-            bad = 1
-        elif pv[tp] < pv["CCV_P_TIMEOUT_BP"]:
-            sys.stderr.write("channel %s: %s = %d is under CCV_P_TIMEOUT_BP = %d\n"
-                             % (c["name"], tp, pv[tp], pv["CCV_P_TIMEOUT_BP"]))
-            bad = 1
+    # timeout_param: see timeout_errors.
+    for e in timeout_errors(d, pv):
+        sys.stderr.write(e + "\n")
+        bad = 1
     for c in d["channels"]:
         cp = c.get("credits_param")
         if cp is None:

@@ -941,7 +941,6 @@
       "src": "dcu",
       "dst": "mlc",
       "rate": 1,
-      "backpressure": "pending: a memory-path request, whose receiver holds it only while its miss buffers are full behind a memory stall, the backpressured class (AR's response TI-22). It takes the class, and CCV_P_TIMEOUT_BP, when MLC's owner states the hold; until then CCV_P_TIMEOUT_N, which holds only while memory is a fixed-latency stub",
       "group": "memory",
       "payload_fields": [
         "req_id",
@@ -983,6 +982,8 @@
       "src": "mlc",
       "dst": "dcu",
       "rate": 1,
+      "backpressure": "held: DCU answers a probe once it has read the line, a memory-path wait behind its bank queue, a response stage and MLC's writeback ack (AR 499 (6)): CCV_DCU_LOAD_QUEUE_BOUND + CCV_DCU_RSP_STAGE_BOUND + CCV_LAT_MLC_WBACK, held within CCV_P_TIMEOUT_MEM by CCV_LAT_MLC_WBACK's require. Under CCV_P_TIMEOUT_N it would fire. DCU's model CHECKs the probe read once a kernel probes (dcu_prb_read_wait_max binned until then)",
+      "timeout_param": "CCV_P_TIMEOUT_MEM",
       "group": "memory",
       "payload_fields": [
         "req_id",
