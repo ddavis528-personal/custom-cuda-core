@@ -108,17 +108,110 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 496, TI 703, OA 611, OI 511, IS 211,
-  RA 191, RI 114, CP 166, MA 388, DA 141, Conventions 23, MI 127, DI 140,
-  WA 82, PI 10 (WA tab node c7e32865-f040, made by AR 11-30)
-  (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
-  DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
+- **Bookmarks** (revs read through): AR 502, TI 708, OA 614, OI 518, IS 211,
+  RA 205, RI 119, CP 167, MA 423, DA 141, Conventions 23, MI 158, DI 163,
+  WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
+  (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
+  MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
+  OI-317 c547843c on gate-scratch/OI-spare is the commit OA prices early
+  retirement on, after TI's spare field; CP-91 ccv-grid stamps grid_tag
+  (release 125a7d5), answering IS on AR 486's U6; TI-695 grep fix landed
+  in tools/sweep-merge.sh; TI-713 closed AR 496. 12-02 sweep: 13 branches
+  merged, gate PASS on 2a4effc43, pushed. MA rev 406 (re:DI-111), coming
+  for AR's agreement before TI: a 1-bit DCU->MIU level guaranteeing late
+  answers a slot on ccv_dcu_miu_rsp (starvation behind contracted hits, 61
+  cyc measured, unbounded), once N/W are measured.)
 - **TI-697 (TI rev 693):** merge ce6eb9b3 (on origin/ccr-183cc441 and the
   infra branch) before AR's next push; the next sweep does it, then gate.
   Check AR's tabs against it: kill-ack bounds DEC 8, SYU 8, SPM 134, PCA 28;
   CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
   later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
   ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **TI-714 (DA, in TI's session): one sweep integrator, SW.** Takes effect
+  at SW's first SWEEP-n notice; until then the daily sweep runs as now. From
+  SWEEP-1: (1) AR runs no repo sweep: update AR's daily scheduled task
+  (trig_01V1WipqEXd8e7TAaWnKvQGu) to keep the register read and drop the
+  merge/regen/gate/push; (2) on each SWEEP-n notice, merge the source commit
+  it names (not the release branch); (3) push with tools/gate-push.sh, which
+  refuses a branch carrying neither of the last two releases' sources;
+  (4) a conflict SW names in AR's files is AR's to settle; (6) amended by DA in
+  TI-715 (TI rev 706): only TI may fall back to tools/daily-sweep.sh
+  --integrator, and never right after a shared usage-limit outage; AR never
+  runs it. Process in docs/sweep-integrator.md.
+- **AR 502 (rev 502), re TI-716 (a) / RA 185 (5):** ccv_pca_rcu_mig is
+  backpressured (CCV_P_TIMEOUT_BP): RCU holds a live row for its restore's
+  launch (OOE map, migrations ahead); dead row credit at pop+1; backpressure
+  form, not credits_param. TIMEOUT_BP is the watchdog; BPAGE the sizing
+  signal until OA/WA compose the pre-launch bound. L = 9 post-launch stays a
+  sim check; KILL_ACK_BOUND 28 rests on RA 196. TI notified. Landed in
+  b67fecc1 (TI-717); schema hold text checked, matches AR 502.
+- **AR 501 (rev 501), re MA rev 421 / DI-123:** MA picked (a): fill answers
+  ahead of parked re-reads; parked bound 28, LQ 178, probe 261 agreed. DI's
+  fill wait 20 (= 24 - 2k) drops the fill-to-fill drain ceil(16/4) = 4:
+  counted, 8+3+8+1+4 = 24, launch F+8+24 = F+32 fails the 32 credit check.
+  Fix (MA's): shorter fill age CCV_DCU_PARK_W_FILL (W_f 4 -> 20, F+28;
+  W_f 0 -> 16, F+24); MI confirms S1 ~0. TI require in params, no literal
+  20. DI may show a missing term and AR 501 yields. MA, DI notified.
+  MA rev 422: W_f = 4 picked (fill 20 = 4+3+8+1+4, F+28); require to TI.
+  Thread closed on AR's side; waiting on TI to apply MA-67 + AR 499-501.
+  DI-124: AR 501 stands, W_f 4 modelled; coremark to follow (PF-60 update).
+  DI-125 / MA rev 423: park 32 = 8 banks x (k 2 + 2 in flight), no read-issue
+  reservation (-0.86% cm128); parked bound 32 (drain 48/4), LQ 186, probe 273,
+  fill F+28 unchanged; all checked. cm128 16,565 (+0.10% vs park 0). PF-60
+  updated. Watch: DI-125's 71 kernels for S1 (>0.2% -> Daniel).
+- **AR 500 (rev 500), re MA rev 420:** fill answers join the level's set
+  (L_f = 5). Agreed, but the drain becomes (16 park + 4 fill bufs x 4 merges)
+  / 4 = 8, so the bound is 28 unless MA shows fills don't drain behind the park
+  ((a) 24 fills / 28 park, or (b) 28 both; either agreed). Then LQ bound 178,
+  probe 261; the fill answer has 4 cycles of margin vs its 32 credit check.
+  MA notified; TI applies what MA states.
+- **AR 499 (rev 499), re MA-67 (MA rev 418):** agreed the late-answer
+  contract: all-slots level aged from the bank read, W 8; response stage 24
+  (lambda 2 today + link stages, so 3 has a stage of slack; drain term
+  ceil(BANKS*k/LOOKUPS) = 4); park k=2/bank, 16 never full; LOAD_QUEUE_BOUND
+  174 (67 inner term checked). MLC writeback-ack term 55 = HOP + (4 FET + 1
+  host) + PIPE 12 + rsp credit (TIMEOUT_N 32) + HOP + HOP, on four MLC rules
+  written into the MLC tab (rev 7): inclusive of DCU-owned lines, state per
+  DCU req_id (ccv_dcu_mlc_req not backpressured), ack never waits on a probe
+  (a crossing writeback's data is the probe's), ack ahead of fills. Probe
+  read 253 < TIMEOUT_MEM; the probe/ack pair takes TIMEOUT_MEM. Asked MA:
+  the lowering rule, L_f. TI: MA-67 list + CCV_LAT_MLC_WBACK, probe timeout
+  class and require, drop the pending backpressure text. DI: coremark128 vs
+  park 0 for PF only. Notified MA, TI, DI. MA rev 419 took all
+  three (lowering rule in DCU tab rev 170; L_f = fill-answer horizon <= 8,
+  DI states it). Waiting on TI to apply. DI-122: probe CHECK at 253 when a
+  kernel probes; coremark128 -0.40% vs park 0 (16,481 vs 16,548), recorded
+  as PF-60 (decided, within bar).
+- **AR 498 (rev 498), re DI-116:** AR 497's bound is unmet (late max 133 vs
+  ~20; park 16 fills; ccv_miu_dcu_req credit returns at bank access, so owed
+  answers unbounded, 56 seen; slot-0 yield drains 1/cycle). MA picks (a)
+  credit held to launch / (b) wider yield / (c) bounded hold; the bound must
+  hold by construction; (a)/(b) are cross-block and come back to AR before
+  TI; TI holds the require. Price vs park 0 (16,548 retired; parking costs
+  3.1%), >0.2% S1 to Daniel. AR leans (a). MA and TI notified. MA rev 411
+  (crossed): measures (a) first (owed <= 16), brings it as a row; (b) fallback.
+  MA rev 412 agreed AR 498 whole: DI measures (a) and (b). MA rev 413
+  (DI-117): (a) failed (credits per bank, owed <= 128, late max 135); now
+  measuring the all-slots level (same 1 bit, wider meaning: a contract
+  change, so it comes to AR) plus a DCU-internal per-bank park cap.
+- **AR 497 (rev 497), re MA rev 408 (DI-113/114):** agreed the 1-bit
+  DCU->MIU slot-guarantee level (MIU contracts no hit on slot 0 while up;
+  TI adds it now, CCV_DCU_PARK_W 16 / CCV_DCU_PARK provisional). Conditions:
+  bound W + lambda + L_c + 1 (L_c = MIU's issue-to-slot contract horizon,
+  missing from both MA's and DI's forms); lambda from links.json, level from
+  a DCU flop, MIU flops it before any enable; MI prices W on S1 and streams
+  (0.2% bar); MIU-side negative control. Watch: DI's store-read and
+  probe-answer bounds (AR checks probe vs timeout). MA, TI, DI, MI notified.
+  MA rev 409 took all four; MI states L_c; CCV_DCU_PARK a derive (16).
+  MI-135: W 8/16 cost 0 on S1 and streams (W final, MA's); L_c 8, +1 MIU
+  flop (in lambda), so the drain is 16 + lambda_link + 1 + 8 + 1 = 26 +
+  lambda_link; control miu-ignores-level fails. MA rev 410: W = 8 final, so
+  the drain is 8 + lambda_link + 1 + 8 + 1 = 18 + lambda_link. coremark128
+  window -1.1% vs level tied low (pre-park, partial oracle); DI re-measures
+  with the descriptor park; MA brings it to AR and Daniel if still > 0.2%.
+  If so: a forward-progress bound is not optional, so the question is W or
+  the mechanism, not whether. Still owed: DI's store-read and probe-answer
+  bounds with that term.
 - **AR 496 (rev 496), re TI-712:** confirmed rcu_pca_mig_credit arrival 15
   in ccv_rcu.ngd.json (= 10 NGD inside, 9.1 measured; links entry
   a17225bae). PCA's credit stays a flop (AR 442 (2)). TI-owned: the
