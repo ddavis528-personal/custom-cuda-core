@@ -10,7 +10,7 @@ Its twin for the PCA is [`pca-impl.md`](pca-impl.md). Read section 5 there
 too, since the two models meet at every migration.
 
 **Status (2026-12-02).** The RAU tab of the per-block specs is at model
-depth, rev 156 (revs 150-156: TI-712's kill figures, `CCV_MIU_KILL_QUIESCE` 4,121 and `CCV_RAU_KILL_LIMIT` 8,250, and `grid_cause` 2 for every machine-check kill, WA tab rev 86). Your rounds 1 and 2 (WI-2 to WI-28) are answered in the WA
+depth, rev 157 (rev 157: RA 202 (2)'s demotion row gap, rows at most K = 4 cycles apart; revs 150-156: TI-712's kill figures, `CCV_MIU_KILL_QUIESCE` 4,121 and `CCV_RAU_KILL_LIMIT` 8,250, and `grid_cause` 2 for every machine-check kill, WA tab rev 86). Your rounds 1 and 2 (WI-2 to WI-28) are answered in the WA
 tab (revs 59-83) and folded into the tab, which wins over this file where
 they differ. Rev 149 adds round 2: `first_ctaid` honoured (TI-707), the
 WI-27 barrier trigger, the bound of 20 from WI-28, TI-700's layers, AR 488's
