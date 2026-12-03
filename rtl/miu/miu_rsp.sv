@@ -151,13 +151,19 @@ module miu_rsp #(
   // select alone, so neither drives the whole read (NGD fanout term).
   (* keep *) logic [NS-1:0] rq_q_cm12h;
   (* keep *) logic [NS-1:0] rql_q_cm12h;
+  // And the payload's open, |v flopped, a (* keep *) copy per response slot,
+  // so no one net enables all four slots' payload flops (OI-318: at an
+  // 8-bit rob_tag |rq_q's tree put the capture at 25.6).
+  (* keep *) logic [NS-1:0] pe_q_cm12h;
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       rq_q_cm12h  <= '0;
       rql_q_cm12h <= '0;
+      pe_q_cm12h  <= '0;
     end else begin
       rq_q_cm12h  <= v_cm11h;
       rql_q_cm12h <= v_cm11h;
+      pe_q_cm12h  <= {NS{|v_cm11h}};
     end
   end
 
@@ -340,7 +346,7 @@ module miu_rsp #(
   // A pass on any lookup slot may send on slot a, so the payload opens on
   // any response.
   for (genvar a = 0; a < NS; a = a + 1) begin : g_sl
-    wire py_en_cm12h = |rq_q_cm12h;
+    wire py_en_cm12h = pe_q_cm12h[a];
     logic [NL-1:0]    am_q_cm13h;
     logic [GW-1:0]    pd_q_cm13h;
     logic [OW-1:0]    pp_q_cm13h;
