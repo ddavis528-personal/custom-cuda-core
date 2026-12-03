@@ -57,37 +57,38 @@ bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
 ## State
-- LANDED b67fecc1 on both branches (scoped gate, RESUMED after a restart):
-  merge WI 1aff39cc; orc-by-hw check-kernel line (keys on order=bad and
-  gpr_mismatch>0: check_failures stays 0 under the break); ccv_pca_rcu_mig
-  hold text (AR 502); DI-109 break names. Before it, a63a7b4e (task 132,
-  the SW integrator, RI sweep; TI-716) and e172a5bd (release 594301c2).
-- Register: last row TI-717 (rev 708), noticed WI, DI, AR. Bookmarks file
-  current. Rulings and drafts: /home/user/ti-rau2-notes.txt.
-- SW integrator ready (docs/sweep-integrator.md, .claude/handoff/SW.md);
-  Daniel launches it. TI runs no routine sweep once SW has a session; TI is
-  the only fallback (two missed SW sweeps with TI active between; claim row
-  first; never right after a shared outage).
-- ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain. RI no
-  longer holds them (RI-94: d9e88f4d + d367fd7e on ccr-888218a3-20cauz);
-  OI-318 still waits on MI (bench, miu_rsp NGD 25.6). Rebase first.
-- Run notice.py from ti-rau1 (main checkout's roster stale).
+- LANDED eb2dbab0 on both branches (task 133 part A, RESUMED SCOPED PASS):
+  MA-67 bounds as params (lambda 2: stage 31, LQB 185, probe 271), probe on
+  TIMEOUT_MEM, gen-interfaces held-channel timeout rule, break names
+  dcu-no-yield / miu-ignores-level. TI-718 (rev 709), noticed MA AR DI MI.
+  Before it b67fecc1 (TI-717).
+- Usage outage 12-03 ~02:35-22:00 UTC: no sweep on reset. Daniel launching
+  SW now (12-03 22:10); no SW tab/SWEEP-n yet. TI runs no routine sweep
+  once SW has a session; TI is the only fallback (two missed SW sweeps with
+  TI active between; claim row first; never right after a shared outage).
+- ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain. RI-94
+  done; MI-138 (1): MIU ready for rob_tag 8 / ROB 36 (2bd7f9fcb on
+  ccr-58815650-0ch1hh). RA 205: RCU carries rob_tag only (answer hold vs
+  carry). Rebase first; with OI-318.
+- Run notice.py from ti-rau1. Rulings/drafts: /home/user/ti-rau2-notes.txt.
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
 
 ## In flight / next (in this order)
-1. Task 133 (MA-67 late-answer set; AR 499-501 agreed): read MA-67's final
-   text, AR 499-501 and DI-123/124/125 verbatim first. Level channel DCU->MIU
-   (1 bit, DCU flop, no credit; name it, e.g. ccv_dcu_miu_slot_guar),
-   CCV_DCU_PARK_W 8, _W_FILL 4, _BANK 2, _INFLIGHT derive 2, CCV_DCU_PARK =
-   BANKS x (k+i) = 32 with require k+i < WAYS, LOAD_QUEUE_BOUND 186,
-   CCV_LAT_MLC_WBACK 55, probe/ack on TIMEOUT_MEM with its require, drop
-   ccv_dcu_mlc_req's pending-backpressure text, fill require awaits DI-124,
-   MI's receive check as a generated assertion + control miu-ignores-level
-   (also dcu-no-yield break name).
-2. RA 203: measure miu_snd; heavy-units.json if heavy. MI-131 (4)
-   coremark128 model-form scenario. Stub MIU spare=1 with OI-317.
-3. Task 118 rest, 126 rest, 131 SECDED proof, 129 PI items (PI-12), PI-10
-   RST-2 top assertion, 127 RAU formal. TI-690 CG at 80 for MA.
+1. Task 133 part B (plan in notes): level port slot_guar (point kind,
+   dcu->miu), gen-top wiring (refuse staged dcu_miu_rsp), stub DCU knob,
+   stub MIU honours it, generated receive assertion, control
+   miu-ignores-level. Waits on MI/DI name + MI's offset (TI-718 (5)).
+2. ti-pf55 sizes with OI-318 (MI-138 (1) clears MI's hold).
+3. RA 202 (3)/204: links.json rcu_pca_mig RCU end COMB (task 94); check
+   pca_rcu_mig hold text. RA 203: rss-run.py miu_snd + ooe_rename,
+   heavy-units; check-cg python3 6.5 GB. PI-12 (task 129): blocks.list,
+   -Isim/pca, makePcaModel, gate-scope rtl/pca test/pca -> pca formal,
+   transp4 at:760 CCV_PCA_IMPL=model line (bank_stall, max_write_wait 6).
+4. Task 135: check-kernel atom-rec-release-a1 (atomkill, MEMOPS_INFLIGHT=2,
+   miu=model) once MI's A1-A3 hold lands (MI-140; MA 426 withdrew the
+   reserve param).
+5. MI-131 (4); stub MIU spare=1 with OI-317; tasks 118, 126, 131, PI-10,
+   127; TI-690 CG for MA.
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
