@@ -17,8 +17,11 @@
 // PCA's receivers in t (a message is there from its payload cycle) and the
 // credits PCA's senders hold. Its outputs are the messages PCA sends in t,
 // the tab's "valid goes on" cycle (Stub::send): valid on the wire in t+1,
-// the payload in t+2. A restore read in s puts the divergence state out at
-// s+1 and row k out at s+2 if a credit is free for it (Flows, Restore).
+// the payload in t+2. A restore read is decided in s, the SRAM's ce in s:
+// the macro puts the word on rdata at s+2 (ccv_common_sram_1rw, two cycles
+// on), SECDED runs across s+2 (syndrome, flopped) and s+3 (fix), and row k
+// goes out at s+3 if a credit is free for it. The divergence state, from the
+// RF, goes out at s+1 (WA rev 81, re PI-6 L2).
 //
 // THE CREDIT LOOP on ccv_pca_rcu_mig. The tab's loop is 8 cycles, a skid row
 // spending a credit in the cycle it lands (COMB; WA re PI-2 A1). The
@@ -50,6 +53,8 @@ constexpr unsigned kPlaces = ccv::kPcaPlaces;
 constexpr unsigned kDepth = ccv::kCreditDepth;       ///< credit depth of every PCA channel
 constexpr unsigned kQueue = 3;                       ///< restore queue (Structures)
 constexpr unsigned kSkid = 2;                        ///< restore skid (Structures)
+/// From a row's read (ce) to its valid: rdata at s+2, the fix at s+3 (WA rev 81, L2).
+constexpr unsigned kRowLat = 3;
 constexpr unsigned kSlices = 8;                      ///< SECDED slices a row, 128 data bits each
 constexpr unsigned kSliceBits = kLanes * 32 / kSlices;
 /// CCV_RAU_MIG_MAX (RA-28): not a parameter yet; the bound RAU keeps, which
@@ -90,6 +95,7 @@ struct In {
   uint32_t div_warps = 0;           ///< and behind ccv_fet_pca_mig's head
   unsigned rcu_cred = kDepth;       ///< ccv_pca_rcu_mig credits in hand, usable now
   bool rcu_cred_landing = false;    ///< a credit lands this cycle (counts only under COMB)
+  uint32_t cmd_warps = 0;           ///< warps with a command behind ccv_rau_pca_mig's head
   bool fet_can = true, done_can = true, err_can = true;
 };
 
@@ -116,13 +122,27 @@ struct Config {
   bool inject_two = false;
   unsigned ce_threshold = 0;        ///< CCV_PCA_CE_THRESHOLD, 0 off (ERR_CTRL's reset)
   unsigned ack_lat = 1;             ///< cycles from quiet to kill_ack high on the wire
+  /// The read-ahead: read row k when c + read_ahead > p + q, with a skid of
+  /// read_ahead rows. WA rev 81 (L2) keeps 2 with the row at s+3: the first
+  /// burst's rows 6 and 7 then go a cycle late (loop 9 at COMB for k = 2, 3),
+  /// and the done is no later than at 3, the row's read-to-valid.
+  unsigned read_ahead = kSkid;
 };
 
-/// The lock-step events (WA re PI-2 I3; TI writes them into schema/events.json).
-enum class Ev : uint8_t { Read, Write, Skid, Done, KillDrop, Ecc, Idle, Wake, Div };
+/// The lock-step events (WA rev 81, re PI-6 L2, L4; TI writes them into
+/// schema/events.json). Each is stamped in the cycle whose edge writes the
+/// change. Fields (a, b, c):
+///   READ (warp, row, place) at the read's ce; WRITE (warp, row, place) at the
+///   write's ce; SKID (warp, row, 0 push at s+3 / 1 pop at its send);
+///   ECC (warp, row, slice << 1 | ue) at s+3; IDLE (1 idle / 0 awake) at the
+///   cycle that changes the enable, compared one-sided; KILL_DROP (warp,
+///   code, row or place); DIV (warp, 1 staged / 0 direct) at the RF write.
+enum class Ev : uint8_t { Read, Write, Skid, KillDrop, Ecc, Idle, Div };
 const char *evName(Ev e);
 struct Event { uint64_t t; Ev ev; unsigned a = 0, b = 0, c = 0; };
-/// KillDrop's b: what was dropped.
+/// KillDrop's b: what was dropped, one event per item. 3 is also a dead
+/// warp's direction-1 command dropped at its landing (c = place). 6 is
+/// model-only, never compared (WA rev 81, L4, L5).
 enum : unsigned { kDropMap = 0, kDropQueued = 1, kDropPipe = 2, kDropRow = 3, kDropDiv = 4, kDropDone = 5,
                   kDropPlace = 6 };
 
@@ -234,7 +254,7 @@ private:
   int sending_warp_ = -1;           ///< the restore whose rows are on the wire (contract 5)
   unsigned sending_row_ = 0;
   bool sending_open_ = false;       ///< it has rows still to send
-  bool ue_stop_ = false;            ///< after a ue's s+2, until the next kill_valid
+  bool ue_stop_ = false;            ///< after a ue's s+3, until the next kill_valid
   uint64_t ue_known_ = 0;
 
   // Credits on ccv_pca_rcu_mig: sends not yet home, oldest first.
@@ -245,6 +265,8 @@ private:
   // Kill.
   bool kill_pending_ = false;
   uint32_t kill_union_ = 0;
+  unsigned kill_epoch_ = 0;         ///< the newest kill's epoch
+  unsigned acked_epoch_ = 0;        ///< the last epoch acked (0 at reset)
   uint64_t kill_target_ = 0, kill_valid_t_ = 0;
   bool kv_prev_ = false;
 
@@ -254,6 +276,7 @@ private:
   bool alert_ = false, alert_cand_ = false, alert_sent_ = false;
 
   bool en_ = false;
+  bool started_ = false;
 };
 
 } // namespace pca
