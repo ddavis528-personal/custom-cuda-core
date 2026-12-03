@@ -1817,6 +1817,21 @@ if ! grep -q '^sim/rau/' sim/skel/blocks.list; then
   else
     bad "CCV_RAU_IMPL" "=stub differs from the default, or =model ran without a model (exit $st)"
   fi
+else
+  # WI's model is linked (blocks.list). swap moves warps between hardware
+  # contexts, so the oracle a context checks against goes by the warp it
+  # holds (bindCtx); --break orc-by-hw indexes it by the hardware context,
+  # which must fail the same run (order bad, GPRs differ). It exits 0 either
+  # way: read KERNEL.
+  L="$B/kernel_swap-rau-model.log"
+  CCV_RAU_IMPL=model "$SKEL" --kernel build/oracle/swap/oracle.jsonl >"$L" 2>&1
+  CCV_RAU_IMPL=model "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break orc-by-hw >"$L.orc" 2>&1
+  if grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$L" &&
+     [ "$(field "$L.orc" order)" = bad ] && [ "$(field "$L.orc" gpr_mismatch)" -gt 0 ] 2>/dev/null; then
+    say "CCV_RAU_IMPL=model: swap's oracle follows the warp" "PASS (--break orc-by-hw: order bad, $(field "$L.orc" gpr_mismatch) GPR mismatches)"
+  else
+    bad "CCV_RAU_IMPL=model: swap's oracle follows the warp" "model: $(grep '^KERNEL' "$L"); orc-by-hw: $(grep '^KERNEL' "$L.orc")"
+  fi
 fi
 # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
 # the fallback policy declines no demotion at the default P, and three at a

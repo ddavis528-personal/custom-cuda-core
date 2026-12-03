@@ -296,6 +296,12 @@ void Core::checkPcaGuarantees(const Out &o) {
     if (m.direction == 1 && (c.place != m.place || ((place_free_ >> m.place) & 1u)))
       fail("warp %u's restore names place %u: its place is %u, %s (PI-7 (3))", w, m.place, c.place,
            (place_free_ >> m.place) & 1u ? "free" : "bound");
+    // The one command for a warp in the kill's mask is the forced direction-1
+    // half of a pair begun before the kill, sent with kill_valid, so before
+    // any block's ack (RA 200, AR 493, PI's ruling on PI-7 (3)).
+    if (inKill(w) && !(m.direction == 1 && o.kill.valid))
+      fail("a direction-%u migration command for warp %u in the open kill's mask, %s (PI-7 (3), RA 200)", m.direction,
+           w, o.kill.valid ? "beside kill_valid" : "after kill_valid");
     mig_open_ |= 1u << w;
   }
   // (4) The mask and epoch change only with kill_valid (they then hold to the next kill).
