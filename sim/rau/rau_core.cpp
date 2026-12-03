@@ -146,6 +146,7 @@ static int nextRank(uint32_t valid, const std::array<int, kTier1> &rank) {
 /// A context goes FREE at its ooe_alloc free's send (WA's H1), or at its
 /// kill's last ack. Its CTA retires with its last warp.
 void Core::freeContext(unsigned w) {
+  mig_open_ &= ~(1u << w);
   Context &c = ctx_[w];
   Slot &s = slots_[c.cta];
   releaseTier1(w);
@@ -182,12 +183,14 @@ Out Core::cycle(const In &in) {
   demoted_now_ = -1;
   ended_now_ = false;
   decide(in, o);
+  checkPcaGuarantees(o);
   // An accepted grid's entry is written in the cycle its event is decided
   // (B2), before the sends' effects mark it sent.
   if (intake_write_) {
     intake_write_ = false;
     Grid &g = grids_[intake_evt_.entry];
     g = intake_grid_;
+    g.next_ctaid = g.first_ctaid;   // the ctaid counter loads beat 1 [63:32] (WA, re WI-26 (2))
     if (g.cta_count == 0) {
       // 0 CTAs: straight to DRAINING, never in the grid order; its done
       // pends once its accepted is sent (AR 469 (3), AR 476).
@@ -277,9 +280,41 @@ void Core::decide(const In &in, Out &o) {
 
 // ---- the kill fabric's outputs ---------------------------------------------
 
+/// PI-7 (3): the guarantees PCA's formal assumes, asserted on every send.
+/// (1) is checkInvariants' count; RAU counts from its own send, wider than
+/// PCA's window from landing to done.
+void Core::checkPcaGuarantees(const Out &o) {
+  if (o.mig) {
+    const Mig &m = *o.mig;
+    const unsigned w = m.warp;
+    const Context &c = ctx_[w];
+    // (2) No second command for a warp whose migration is open.
+    if ((mig_open_ >> w) & 1u) fail("a direction-%u migration command for warp %u, whose last is not done (PI-7 (3))", m.direction, w);
+    if (m.direction == 0 ? c.st != W::Parking : c.st != W::Restoring)
+      fail("a direction-%u migration command for warp %u in %s (PI-7 (3))", m.direction, w, name(c.st));
+    // (3) A restore only of the place this warp was demoted to, still bound.
+    if (m.direction == 1 && (c.place != m.place || ((place_free_ >> m.place) & 1u)))
+      fail("warp %u's restore names place %u: its place is %u, %s (PI-7 (3))", w, m.place, c.place,
+           (place_free_ >> m.place) & 1u ? "free" : "bound");
+    // The one command for a warp in the kill's mask is the forced direction-1
+    // half of a pair begun before the kill, sent with kill_valid, so before
+    // any block's ack (RA 200, AR 493, PI's ruling on PI-7 (3)).
+    if (inKill(w) && !(m.direction == 1 && o.kill.valid))
+      fail("a direction-%u migration command for warp %u in the open kill's mask, %s (PI-7 (3), RA 200)", m.direction,
+           w, o.kill.valid ? "beside kill_valid" : "after kill_valid");
+    mig_open_ |= 1u << w;
+  }
+  // (4) The mask and epoch change only with kill_valid (they then hold to the next kill).
+  if (!last_kill_.valid && (o.kill.mask != last_kill_.mask || o.kill.epoch != last_kill_.epoch))
+    fail("the kill mask or epoch moved (%08x/%u to %08x/%u) with no kill_valid before it (PI-7 (3))", last_kill_.mask,
+         last_kill_.epoch, o.kill.mask, o.kill.epoch);
+  last_kill_ = o.kill;
+}
+
 void Core::decideKill(Out &o) {
   // The mask and epoch hold their values until the next kill (WA-20 (19)).
-  o.kill.mask = drv_mask_;
+  // kill-mask-early: the new mask driven with kill_valid, not after it (PI-7 (3)).
+  o.kill.mask = k_.brk == "kill-mask-early" && kill_st_ == KillSt::Valid ? kill_mask_ : drv_mask_;
   o.kill.epoch = drv_epoch_;
   if (kill_st_ == KillSt::Valid) {
     o.kill.valid = true;
@@ -824,7 +859,8 @@ void Core::decideMig(const In &in, Out &o) {
       m.direction = 0;
       m.place = pl;
       o.mig = m;
-      post_.push_back([this, w] { ctx_[w].dir0_pend = false; });
+      // mig-resend: the send never clears its pending bit, so it goes again (PI-7 (3)).
+      post_.push_back([this, w] { ctx_[w].dir0_pend = k_.brk == "mig-resend"; });
     } else if (in.credits[kChRcuMig] == 0) {
       fail("rcu_mig has no credit for warp %u's direction-0 commands (WA-23 (12))", w);
     }
@@ -1089,7 +1125,7 @@ void Core::admit(unsigned s, unsigned gi, uint32_t m, Out &o) {
   admit_pend_ = int(s);
   if (x.warps > kTier1) h_.hit("cta_wider_than_tier1");
   ++stat_["admissions"];
-  if (g.next_ctaid == g.cta_count) {
+  if (g.next_ctaid - g.first_ctaid == g.cta_count) {
     g.st = G::Draining;
     order_.erase(std::find(order_.begin(), order_.end(), gi));
   }
@@ -1178,8 +1214,12 @@ void Core::takeBeat(const Beat &b) {
     if ((d >> 43) & 0xf) fail("grid stride %u, which v1 asserts zero (WA-20 (13))", unsigned((d >> 43) & 0xf));
     break;
   case 1:
+    // v1 honours first_ctaid (WA, re WI-26 (2)): the ctaid counter loads it
+    // at intake; CRU never sends first_ctaid + count past 2^32 (asserted).
     stage_.cta_count = uint32_t(d);
-    if (d >> 32) fail("first_ctaid %u, which v1 asserts zero (WA-20 (13))", unsigned(d >> 32));
+    stage_.first_ctaid = uint32_t(d >> 32);
+    if (uint64_t(stage_.first_ctaid) + stage_.cta_count > (uint64_t(1) << 32))
+      fail("first_ctaid %u + count %u passes 2^32 (CRU's contract)", stage_.first_ctaid, stage_.cta_count);
     break;
   case 2: stage_.pc = d; break;
   case 3: stage_.code_lo = d & ((1ull << 48) - 1); break;
@@ -1305,6 +1345,7 @@ void Core::takeStatus(const Status &s) {
 
 void Core::takeMigDone(const MigDone &m) {
   const unsigned w = m.warp;
+  mig_open_ &= ~(1u << w);
   if (m.ue) {
     if (m.direction == 0) {
       fail("PCA's direction-0 done for warp %u carries ue (WA's G6)", w);
@@ -1315,6 +1356,15 @@ void Core::takeMigDone(const MigDone &m) {
     h_.hit("kill_pca_ue");
     requestMc(kMcPcaUe);
     return;
+  }
+  // PCA sends no done for a killed lifetime (PI's ruling on PI-7 (3) (f)): one
+  // that lands in a kill is one PCA sent before the mask reached it.
+  if (!dead_ && inKill(w)) {
+    if (now_ > kill_start_at_ + kKillRaceWindow)
+      fail("PCA's direction-%u done for warp %u lands %llu cycles into its kill (PI-7 (3) (f))", m.direction, w,
+           (unsigned long long)(now_ - kill_start_at_));
+    else
+      h_.hit("pca_done_in_kill_race");
   }
   if (dead_ || inKill(w)) return;
   Context &c = ctx_[w];
@@ -1507,6 +1557,8 @@ void Core::startPending() {
 /// epoch at t + 2.
 void Core::startKill(unsigned kind, uint32_t mask, uint32_t host_grids) {
   if (k_.brk == "no-kill") return;
+  // PI-7 (3) (5): a new epoch while acks are open only by a preempting machine check.
+  if (killing() && kind != kCauseMachine) fail("a kill of cause %u starts while epoch %u's acks are open", kind, kill_epoch_);
   // A kill aborts a search with no state change (C10); a host kill with no
   // broadcast holds nothing (WA, V3).
   if (!(kind == kCauseHost && mask == 0)) search_ = 0;
@@ -1571,6 +1623,7 @@ void Core::startKill(unsigned kind, uint32_t mask, uint32_t host_grids) {
   kill_mask_ = mask;
   kill_grids_ = host_grids;
   kill_epoch_ = (kill_epoch_ + 1) % kEpochs;
+  kill_start_at_ = now_;
   kill_st_ = KillSt::Valid;
   h_.hit("kill");
   if (h_.note) h_.note("kill", mask);
@@ -1642,6 +1695,7 @@ void Core::endKill() {
       break;
     default: break;
     }
+    mig_open_ &= ~(1u << w);   // PCA drops a killed warp's command at its ack
     c.exit_at = now_;
     ready_owed_[w] = 0;   // MIU clears a killed warp's pending ready
     killed_until_[w] = now_ + kKillRaceWindow;
@@ -1698,7 +1752,9 @@ void Core::checkInvariants(const In &in) {
     if (c.st != W::Free) ++held;
   }
   if (m != migs_) fail("migration count %u, but %u contexts migrate", migs_, m);
-  if (k_.concurrent && migs_ > k_.mig_max) fail("%u migrations in flight, past CCV_RAU_MIG_MAX (%u)", migs_, k_.mig_max);
+  if (migs_ > (k_.concurrent ? k_.mig_max : 1u))
+    fail("%u migrations in flight, past %s (%u)", migs_, k_.concurrent ? "CCV_RAU_MIG_MAX" : "one (not concurrent)",
+         k_.concurrent ? k_.mig_max : 1u);
   if (migs_ > 1) h_.hit("rau_mig_overlap");
   if (k_.brk != "place-at-drained" && k_.brk != "pca-place") {
     const unsigned places = std::min(k_.places, kPlaces);
