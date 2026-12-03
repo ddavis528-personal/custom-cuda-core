@@ -29,6 +29,7 @@
 // and --control local a local lane's byte as its sum's; each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_mq.h"
+#include "ccv_params.h"
 #include "ccv_skel_wiring.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
@@ -47,7 +48,13 @@
 namespace {
 
 constexpr unsigned kNS = 4, kNC = 10, kNE = kNS * kNC, kNF = 4, kEW = 6;
-constexpr unsigned kAW = 63, kHW = 63, kPL = kAW + kHW;
+// miu_mq's views, from the generated widths as the RTL takes them (OI-318:
+// rob_tag went 7 to 8 bits, HI 63 to 64).
+constexpr unsigned kHW = ccv::prov::kWRobTag + 2 + ccv::prov::kWRsIdx + ccv::prov::kWPhysReg +
+                         ccv::kWPhysPos + ccv::prov::kWPhysPred + ccv::kWLaneMask;
+constexpr unsigned kAW = 63, kPL = kAW + kHW;
+static_assert(kHW <= 64 && kAW <= 64, "a view wider than its uint64_t");
+constexpr uint64_t maskOf(unsigned n) { return n >= 64 ? ~0ull : (1ull << n) - 1; }
 constexpr unsigned kMemOpLsb = 51;   // miu_mq's MOP
 constexpr unsigned kNL = 32, kNQ = 4, kLB = 7;   // the lane map
 
@@ -65,7 +72,7 @@ constexpr unsigned lsbOf(const char *name) {
 static_assert(lsbOf("issue_mask") == kAW, "miu_mq's A1 view is not the payload's low fields");
 static_assert(lsbOf("mem_op") == kMemOpLsb, "mem_op moved in the memop payload");
 static_assert(lsbOf("warp_id") + 5 == kAW && lsbOf("xfer_signed") == 0, "A1 view's ends moved");
-static_assert(lsbOf("rob_tag") + 7 == kPL, "the memop payload is not 126 bits");
+static_assert(lsbOf("rob_tag") + ccv::prov::kWRobTag == kPL, "the memop payload is not A1 + HI wide");
 
 int g_argc;
 char **g_argv;
@@ -205,8 +212,8 @@ struct Bench {
         putBits(dut->pay_cm01h, j * kPL, kAW, m->pay.a1);
         putBits(dut->pay_cm01h, j * kPL + kAW, kHW, m->pay.hi);
       } else if (noise && r() % 2) {
-        putBits(dut->pay_cm01h, j * kPL, kAW, r() & ((1ull << kAW) - 1));
-        putBits(dut->pay_cm01h, j * kPL + kAW, kHW, r() & ((1ull << kHW) - 1));
+        putBits(dut->pay_cm01h, j * kPL, kAW, r() & maskOf(kAW));
+        putBits(dut->pay_cm01h, j * kPL + kAW, kHW, r() & maskOf(kHW));
         ++cov_noise;
       }
     }
@@ -331,9 +338,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
         m.pay.a1 = uint64_t(0xF) << kMemOpLsb;   // a bulk discard
         ++b.cov_discard;
       } else {
-        m.pay.a1 = r() & ((1ull << kAW) - 1);
+        m.pay.a1 = r() & maskOf(kAW);
         if (((m.pay.a1 >> kMemOpLsb) & 0xF) == 0xF) m.pay.a1 &= ~(uint64_t(1) << kMemOpLsb);
-        m.pay.hi = r() & ((1ull << kHW) - 1);
+        m.pay.hi = r() & maskOf(kHW);
       }
       --cred[j];
       now.push_back(m);
