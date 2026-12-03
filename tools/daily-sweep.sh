@@ -3,7 +3,16 @@
 # so it stays in the model's turn): merge every remote branch but release
 # and gate-scratch/*, regen and commit, the release (whose gate is the push's gate), push, clear.
 #
-#   tools/daily-sweep.sh [--branches=a,b] [--no-push] [--skip=b1,b2]
+#   tools/daily-sweep.sh [--branches=a,b] [--no-push] [--skip=b1,b2] [--integrator]
+#
+# --integrator (DA, 2026-12-02; docs/sweep-integrator.md): the one sweep the
+# project runs a day, by the integrator session SW. A merge that conflicts
+# outside generated files is not stopped on: it is undone, the branch left
+# out as --skip would, and named with its files for its owner, who merges
+# origin/release into the branch and settles it for the next sweep. A
+# branch that moves after the fetch is left to the next sweep. It writes
+# $CCV_LOGDIR/sweep-summary-<stamp>.txt: merged, dropped (with the files),
+# moved, and the release made, which SW's register row quotes.
 #
 # --skip leaves those branches unmerged on purpose (a conflict for their
 # owner to settle) and lets the release through without them. The snapshot
@@ -28,13 +37,14 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 ME=daily-sweep
 . tools/push-lib.sh
-PUSH=1 SKIP=""
+PUSH=1 SKIP="" INTEGRATOR=0
 for a in "$@"; do
   case "$a" in
     --branches=*) CCV_PUSH_BRANCHES=${a#--branches=} ;;
     --no-push)    PUSH=0 ;;
     --skip=*)     SKIP=${a#--skip=} ;;
-    *) echo "usage: $0 [--branches=a,b] [--no-push] [--skip=b1,b2]" >&2; exit 2 ;;
+    --integrator) INTEGRATOR=1 ;;
+    *) echo "usage: $0 [--branches=a,b] [--no-push] [--skip=b1,b2] [--integrator]" >&2; exit 2 ;;
   esac
 done
 # Without push branches the sweep would gate and then fail to push: say so
@@ -59,7 +69,12 @@ done | sort -k1,1n -k2,2 | awk '{print $2}')
 # recursive ran hours and resolve refused). A file it cannot settle is left
 # in UNSETTLED for the caller, HEAD at the tip. The tree was clean before it
 # (clean_tree), so a timed-out attempt is discarded with a hard reset.
-UNSETTLED=""
+UNSETTLED="" DROPPED=""
+# The tips this sweep fetched, so a branch pushed after it is told apart.
+declare -A FETCHED=()
+for rb in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin); do
+  FETCHED[$rb]=$(git rev-parse "$rb")
+done
 merge_one() {
   local rb=$1 msg=$2 head st
   UNSETTLED=""; head=$(git rev-parse HEAD)
@@ -93,6 +108,13 @@ for rb in $order; do
     if [ -n "$other" ]; then
       git merge --abort >/dev/null 2>&1
       git reset -q --hard "$pre"
+      if [ "$INTEGRATOR" = 1 ]; then
+        SKIP="${SKIP:+$SKIP,}$b"
+        DROPPED="$DROPPED
+$b($n): $(echo $other)"
+        say "left out $b: it conflicts outside generated files ($(echo $other)); its owner settles it"
+        continue
+      fi
       die "merging $rb conflicts outside generated files; resolve it, or rerun with --skip=$b:
 $(printf '  %s\n' $other)" 3
     fi
@@ -103,6 +125,29 @@ $(printf '  %s\n' $other)" 3
   merged="$merged $b($n)"
 done
 say "merged:${merged:- nothing new}"
+# --integrator: a branch pushed since the fetch goes to the next sweep, so
+# make-release's every-branch check does not stop on it.
+MOVED=""
+if [ "$INTEGRATOR" = 1 ]; then
+  with_retry git fetch -q origin || die "cannot fetch origin"
+  for rb in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin); do
+    b=${rb#origin/}
+    case "$b" in HEAD|origin|release|gate-scratch/*) continue ;; esac
+    case ",$SKIP," in *",$b,"*) continue ;; esac
+    git merge-base --is-ancestor "$rb" HEAD && continue
+    [ "${FETCHED[$rb]:-}" = "$(git rev-parse "$rb")" ] && continue
+    MOVED="$MOVED $b"; SKIP="${SKIP:+$SKIP,}$b"
+  done
+  [ -n "$MOVED" ] && say "moved since the fetch, left to the next sweep:$MOVED"
+fi
+SUMMARY="$LOGDIR/sweep-summary-$STAMP.txt"
+summary() {   # $1: the release line
+  { echo "sweep $WHEN on $(git rev-parse --short HEAD)"
+    echo "merged:${merged:- nothing new}"
+    echo "dropped (conflict outside generated files; owner merges origin/release and settles):${DROPPED:- none}"
+    echo "moved after the fetch (next sweep):${MOVED:- none}"
+    echo "$1"; } >"$SUMMARY"
+}
 regen_commit
 [ "$PUSH" = 1 ] && ancestry
 RLOG="$LOGDIR/release-$STAMP.log"
@@ -110,6 +155,7 @@ PUSH_SHA=$(git rev-parse HEAD)
 if git log -1 --format=%B origin/release 2>/dev/null | grep -q "source tree at $PUSH_SHA"; then
   say "release's latest snapshot is already of $(git rev-parse --short HEAD), and its gate passed: no new snapshot"
   [ "$PUSH" = 1 ] && { ancestry; push_all; }
+  [ "$INTEGRATOR" = 1 ] && { summary "release: none new (already of $(git rev-parse --short HEAD))"; say "summary: $SUMMARY"; }
   clear_build; exit 0
 fi
 say "release and its gate on $(git rev-parse --short HEAD) (log: $RLOG)"
@@ -117,11 +163,16 @@ if ! ./tools/make-release.sh $([ "$PUSH" = 1 ] && echo --push) \
      $([ -n "$SKIP" ] && echo "--allow-unmerged=$SKIP") >"$RLOG" 2>&1; then
   [ -f build/release-verify.log ] && python3 tools/gate-summary.py build/release-verify.log
   tail -3 "$RLOG"
+  [ "$INTEGRATOR" = 1 ] && { summary "release: FAILED, nothing pushed (log $RLOG)"; say "summary: $SUMMARY"; }
   die "make-release failed; nothing pushed"
 fi
 grep -E '^make-release:' "$RLOG" | tail -3
 if [ "$PUSH" = 1 ]; then
   ancestry
   push_all
+fi
+if [ "$INTEGRATOR" = 1 ]; then
+  summary "release: $(git rev-parse --short origin/release 2>/dev/null) from $(git rev-parse --short HEAD) ($(grep -m1 -o 'gate: [A-Z ]*PASS' "$RLOG" || echo 'gate passed'))"
+  say "summary: $SUMMARY"
 fi
 clear_build

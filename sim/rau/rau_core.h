@@ -270,6 +270,7 @@ public:
     G st = G::Free;
     unsigned tag = 0, T = 0, bar_count = 0, granules = 0, ctas_live = 0;
     uint32_t cta_count = 0, next_ctaid = 0;
+    uint32_t first_ctaid = 0;   ///< beat 1 [63:32]: the CTAs are first_ctaid .. first_ctaid + count - 1 (WA, re WI-26 (2))
     uint64_t pc = 0, code_lo = 0, code_hi = 0, launch_block = 0, const_base = 0,
              const_limit = 0, local_base = 0;
     bool accepted_sent = false;
@@ -340,6 +341,7 @@ private:
   uint32_t liveMask() const;
   uint32_t gridMask(unsigned g) const;
   void checkInvariants(const In &in);
+  void checkPcaGuarantees(const Out &o);   ///< PI-7 (3): what PCA's formal assumes of RAU
   unsigned freePlaces() const;
   unsigned barrierRun(unsigned n, uint64_t map) const;
   bool spmFits(unsigned base, unsigned g) const;
@@ -427,6 +429,9 @@ private:
   unsigned kill_kind_ = 0;              ///< kCauseHost, kCauseFault, kCauseMachine
   uint32_t kill_mask_ = 0, kill_grids_ = 0;
   unsigned kill_epoch_ = 0;
+  uint64_t kill_start_at_ = 0;          ///< the open kill's registration cycle (PI-7 (3) (f))
+  uint32_t mig_open_ = 0;               ///< warps with a migration command sent and its PCA done not in (PI-7 (3))
+  KillOut last_kill_;                   ///< the kill fabric as driven last cycle (PI-7 (3))
   uint32_t drv_mask_ = 0;               ///< the mask and epoch as driven, held to the next kill
   unsigned drv_epoch_ = 0;
   uint8_t acked_ = 0;
