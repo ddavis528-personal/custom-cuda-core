@@ -1,5 +1,7 @@
 # SW handoff (sweep integrator)
 
+Session session_01QPk2jvf6wULgurojSgKGjW, branch `ccr-b38c7f66-le34d0` (custom-cuda-core and custom-cuda-complier).
+
 Role created by Daniel, 2026-12-02. The process is `docs/sweep-integrator.md`:
 read it first, then CLAUDE.md. You are the one session that merges every
 agent's pushed work, runs the full clean gate, cuts the release and tells
