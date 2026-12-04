@@ -33,7 +33,9 @@ br bad a.txt bad
 br other a.txt other
 git checkout -q -B main "$base"
 
-sweep() { CCV_FOREGROUND=1 CCV_LOGDIR="$T/$1" bash tools/daily-sweep.sh --no-push "${@:2}" >"$T/$1.out" 2>&1; }
+# A fixture sweep is never a resumed one: a resumed gate exports CCV_RESUME=1,
+# under which daily-sweep.sh leaves every moved branch (WI-30, WA-32, RA 206).
+sweep() { CCV_RESUME=0 CCV_FOREGROUND=1 CCV_LOGDIR="$T/$1" bash tools/daily-sweep.sh --no-push "${@:2}" >"$T/$1.out" 2>&1; }
 
 # 1. --integrator: other conflicts with bad on a.txt (merged first by name).
 sweep l1 --integrator; st=$?
