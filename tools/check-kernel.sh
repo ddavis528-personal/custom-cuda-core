@@ -906,6 +906,20 @@ fi
 # (l1_late=4), so nothing recovers there (0, as under MIU's model), and
 # ldpar's second recovery away (1): hit and ldpar keep ue_recover covered.
 cover() { sed -n 's/^COVER //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }
+# ok: a run ended clean (field checks) and each named cover bin holds its
+# value; it prints why not, or nothing. Defined before its first use, the
+# dcu_drops check (DI-145 (3)): called before it, bash ran no function and
+# the check passed whatever the log said.
+ok() {   # $1 log, then cover bins name=value; prints why not, or nothing
+  local log=$1 why="" kv; shift
+  for kv in finished=1 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 violations=0; do
+    [ "$(field "$log" "${kv%%=*}")" = "${kv#*=}" ] || why="$why ${kv%%=*}=$(field "$log" "${kv%%=*}")"
+  done
+  for kv in "$@"; do
+    [ "$(cover "$log" "${kv%%=*}")" = "${kv#*=}" ] || why="$why ${kv%%=*}=$(cover "$log" "${kv%%=*}")"
+  done
+  echo "${why# }"
+}
 # Pins that hold only for the stubs' timing (DI-3, MI-4): under a block's
 # model (CCV_DCU_IMPL=model, CCV_MIU_IMPL=model) its row here replaces the
 # kernel's bin of that name. A row is the implementations it holds under
@@ -2562,16 +2576,6 @@ fi
 # after the instructions it retired. Restored, it resumes at that boundary
 # and must still end where ccv-sim does. Every kernel passes so; stall and
 # swap (six warps, four slots) are held to the whole round trip.
-ok() {   # $1 log, then cover bins name=value; prints why not, or nothing
-  local log=$1 why="" kv; shift
-  for kv in finished=1 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 violations=0; do
-    [ "$(field "$log" "${kv%%=*}")" = "${kv#*=}" ] || why="$why ${kv%%=*}=$(field "$log" "${kv%%=*}")"
-  done
-  for kv in "$@"; do
-    [ "$(cover "$log" "${kv%%=*}")" = "${kv#*=}" ] || why="$why ${kv%%=*}=$(cover "$log" "${kv%%=*}")"
-  done
-  echo "${why# }"
-}
 # The testbench's latency, CCV_TB_LATENCY +- CCV_TB_JITTER drawn per answer
 # from CCV_TB_SEED (DA rev 132, AR 412 (1)): with jitter on, a later Get's
 # answer overtakes an earlier one's (tb_overtaken) and transp4 still ends as
