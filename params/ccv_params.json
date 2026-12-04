@@ -413,6 +413,16 @@
       "doc": "A bank waiter's wait from D to its read, derived from structure as MA-60's store-read bound (MA rev 417): CCV_DCU_BANK_AGE, then each 2-cycle bank turn of what can go ahead: the other lookups (QDEPTH - 1) thrice over (each may be a CE answered twice, its re-read queued in the bank, MA rev 443 (2)), booked writes 2, a fix 1, held fills 2 x MSHR_PER_BANK, and the park's re-reads k + i (MA rev 423); plus one capped episode, a response stage. A latency bound of DCU's, not a new mechanism. 219 since a CE is answered twice and a CE's park entry counts (CCV_DCU_CE_SECOND on, TI-729; CCV_DCU_READ_TO_SLOT 5, DI-143, MA rev 452; 185 before, then 215); its lifetime 2 x (219 + 33) + 2 = 506 and the probe read 219 + 33 + 55 = 307, both under 2048; measured max 78 over 71 kernels without the re-reads. The require holds a CE'd load's whole lifetime within the memory timeout: its first answer and its re-read, each a bank wait and a response stage, plus 2 (MA rev 443, TI-729); the probe read's adds MLC's writeback ack (CCV_LAT_MLC_WBACK)."
     },
     {
+      "name": "CCV_DCU_STORE_READ_BOUND",
+      "value": 186,
+      "status": "provisional",
+      "source": "MA-60, AR 484 (4), DI-102, TI-693, DI-145 (2), MA rev 454",
+      "decided_at": "MA rev 454 (DI-145 (2))",
+      "derive": "CCV_DCU_BANK_AGE + 2 * (3 * (CCV_DCU_BANK_QDEPTH - 1) + 2 + 1 + 2 * CCV_DCU_MSHR_PER_BANK + CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT)",
+      "require": "CCV_DCU_STORE_READ_BOUND >= CCV_DCU_BANK_AGE",
+      "doc": "The longest a store hit's merge read waits in its bank queue, from placement to read; 0 for an undeferred hit. CCV_DCU_BANK_AGE, then each 2-cycle bank turn of what can go ahead of it: the other lookups (QDEPTH - 1) thrice over (a lookup's read, its mispredict re-read and its CE re-read), booked writes 2, a re-read 1, held fills 2 x MSHR_PER_BANK, and the park's re-reads k + i. CCV_DCU_LOAD_QUEUE_BOUND's bank-turn terms in full, without the response stage. 186 (146 under MA-60's form with 2 x (QDEPTH - 1) and no park terms); it replaces MA-60's CCV_DCU_ST_WAIT_MAX, which was never a param. A bound, not a performance figure: the DCU model's CHECK asserts no store hit waits longer, its control CCV_DCU_ST_CONFLICT set past the bound. CCV_CRU_DONE_HOLD derives from it once it lands (MA rev 356 (b))."
+    },
+    {
       "name": "CCV_LAT_MLC_WBACK",
       "value": 55,
       "status": "provisional",
