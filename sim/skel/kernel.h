@@ -380,6 +380,10 @@ struct Kernel {
       "kill_cmpl",
       // FET's killed warp's checkpoints reset on OOE's epoch notice (OA 436).
       "fet_kill_reset",
+      // A kill that names a warp every lane of which has exited: FET does not
+      // wait on its notice (WI re:MI-149 (1)); a killed warp's late row, PC
+      // group or command PCA dropped while the kill was pending ((2)).
+      "fet_kill_exited", "pca_kill_drop",
       // CAS (OI-127): its lane op on an active lane, and on a guarded-off one.
       "cas_lane", "cas_lane_off",
       // MIU's memop queue entries held on one slot, at most (MA-5).
