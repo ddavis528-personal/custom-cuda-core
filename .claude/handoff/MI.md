@@ -45,19 +45,20 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 424, OA 614, AR 502, TI 708, DI 164, MI 161, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
+MA 428, OA 614, AR 502, TI 709, DI 165, MI 167, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-139. Older detail is in this file's git history.
+Next MI row: MI-145. Older detail is in this file's git history.
 
 ## Open work, most urgent first
-- PUSHED: 12-02 sweep dff0bd369 on ccr-58815650-0ch1hh (full PASS); work tree /home/user/mi-spare
-  (branch mi-spare). TI-714: one sweep integrator (SW); from SWEEP-1 MI stops its own sweep
-  (disable trig_01Szj1auKDJc4j8N6oZMnp69 then) and merges the source SWEEP-n names.
-- PUSHED 2bd7f9fcb (RESUMED SCOPED PASS): spend count flopped in miu_rec (MA rev 396) + OI-318 fixes
-  (benches sized from ccv_params.h, miu_rsp pe_q_cm12h, model inRange wraps at kRobDepth).
-  MI-138 (rev 161) told OI, TI, MA, WI. Open: MA's ruling on atomWrite vs recFull (pf55 atomkill
-  "rob tag 73 starts with no preselected record"); probe in throwaway /home/user/mi-pf55.
-  TI-715/716: TI holds pf55 sizes until MI adapted (done). MA-67: slot-guarantee level (below).
+- PUSHED 44cb86529 on ccr-58815650-0ch1hh (SCOPED PASS over 580c514ab, the 12-03 sweep's RESUMED
+  full PASS). Work tree /home/user/mi-spare (branch mi-spare). 12-03 sweep settled miu_block.cpp vs TI
+  with $S/sm-mi.sh (ours when theirs adds nothing). MI-142 (RI-95), MI-143 (WA, WI), MI-144 (MA, TI).
+- TI-714: SW is the only sweeper; when SWEEP-1 lands, disable trig_01Szj1auKDJc4j8N6oZMnp69 and
+  merge the source SWEEP-n names. Until then MI sweeps.
+- Atomics (MA rev 426, MI-140, pushed 44cb86529): record held first A1 to last A3, found by rob_tag;
+  rev 425 reserve withdrawn; control atom-rec-release-a1 (atomkill fails). Costs nothing at 8 records.
+- slot_guar (TI-718 B): 1-bit level DCU to MIU; MI-141: level at MIU input in t-2 means no
+  ccv_miu_dcu_req lookup in t on any slot. TI, MA, DI agree the name. Build model + RTL once TI's port lands.
 - Slot-guarantee level (MA-66; MA-67 rev 418, final): while DCU's level stands MIU offers no lookup
   on ANY slot; level ages from DCU's bank read, W 8, flopped at MIU's boundary (CG-5); DCU receive
   check is an interface assertion, control miu-ignores-level. Build RTL + model once TI's schema
