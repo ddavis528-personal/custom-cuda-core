@@ -246,7 +246,9 @@ bool Core::rsvDirty(const Way *w) const {
   return it != miss_.end() && it->second.line != w->line;
 }
 
-void Core::arrive(const Req &r, uint64_t t) {
+void Core::arrive(const Req &r0, uint64_t t) {
+  Req r = r0;
+  r.seq = ++seq_;   // landing order (MA rev 444)
   const unsigned b = bankOf(r.pa);
   ++ent_used_[b];
   if (r.op == Op::Store) ++std_used_[b];
@@ -435,15 +437,38 @@ bool Core::parkPinned(uint64_t line) const {
   return false;
 }
 
-bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store) const {
+bool Core::heldFor(unsigned b, uint64_t line, uint64_t seq) const {
+  auto it = held_.find(line);
+  const unsigned h = it == held_.end() ? 0 : it->second;
+  if (c_.brk == "dcu-order-by-d") return h != 0;
+  unsigned young = 0;
+  for (const Acc &x : bq_[b]) young += x.k == Acc::StoreR && x.line == line && x.req.seq > seq;
+  return h > young;
+}
+
+bool Core::olderPending(uint64_t line, uint64_t seq) const {
+  for (const auto &d : ontime_)
+    for (const Req &q : d.second)
+      if (q.pa == line && q.op != Op::Store && q.seq < seq) return true;
+  for (const Req &q : due_now_)
+    if (q.pa == line && q.op != Op::Store && q.seq < seq) return true;
+  return false;
+}
+
+bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store, uint64_t seq) const {
   if (c_.brk == "dcu-st-noorder") return false;
+  // MA rev 444: by landing. dcu-order-by-d, the control, keeps the
+  // positional order, where a lookup is placed at its D.
+  const bool landing = seq != ~0ull && c_.brk != "dcu-order-by-d";
   if (store && parkPinned(line)) return true;   // a parked answer's line: the store waits for its re-read
   // A CE's re-read counts as its load's read in the same-line order (MA rev
   // 443 (3a)): a store waits for it; ce-reread-unordered, the control,
   // lets it pass, and the store CHECK refuses.
   if (store && ceOpen(line) && c_.brk != "ce-reread-unordered") return true;
-  for (size_t j = 0; j != upto && j != bq_[b].size(); ++j) {
+  const size_t end = landing ? bq_[b].size() : std::min(upto, bq_[b].size());
+  for (size_t j = 0; j != end; ++j) {
     const Acc &x = bq_[b][j];
+    if (landing && (j == upto || x.req.seq >= seq)) continue;   // itself, or younger by landing
     if (store && x.req.ce_fix && c_.brk == "ce-reread-unordered") continue;   // the control: the re-read leaves the order
     if (x.line == line && (x.k == Acc::Look || x.k == Acc::StoreR) && (store || storeLike(x)))
       return true;
@@ -481,7 +506,10 @@ bool Core::eligible(unsigned b, size_t i) const {
   case Acc::Look:
   case Acc::StoreR: {
     if (parkCapped(b)) return false;   // MA rev 413: k of its answers parked, the bank issues no read
-    if (olderLook(b, i, a.line, storeLike(a)) || inWb(a.line)) return false;
+    if (olderLook(b, i, a.line, storeLike(a), a.req.seq) || inWb(a.line)) return false;
+    // MA rev 444: a store read waits for an older lookup of its line that
+    // has landed and not reached its D (dcu-order-by-d, the control, lets it go).
+    if (a.k == Acc::StoreR && c_.brk != "dcu-order-by-d" && olderPending(a.line, a.req.seq)) return false;
     if (a.k == Acc::StoreR && !bookable(b)) return false;
     if (c_.brk == "dcu-st-noorder") return true;
     // A store read holds its own line from arrival: only another's write
@@ -850,9 +878,11 @@ void Core::serve(const Acc &a, uint64_t born) {
       h_.fail(fmt("dcu: a store wrote line %llx, which is not owned", a.line));
       break;
     }
+    // By landing (MA rev 444): a load still before its D counts too.
+    bool older = olderPending(a.line, a.req.seq);
     for (const Acc &x : bq_[b])
-      if (x.k == Acc::Look && x.line == a.line && !storeLike(x) && x.born < a.born)
-        h_.fail(fmt("dcu: a store to line %llx read before an older load of it", a.line));
+      older |= x.k == Acc::Look && x.line == a.line && !storeLike(x) && (x.born < a.born || x.req.seq < a.req.seq);
+    if (older) h_.fail(fmt("dcu: a store to line %llx read before an older load of it", a.line));
     // CHECK (slice 2, part 2): no store writes a reserved victim whose read
     // has gone to the writeback buffer (dcu-wb-store, the control).
     if (w->rsv >= 0 && miss_.count(unsigned(w->rsv)) && miss_.at(unsigned(w->rsv)).vread &&
@@ -1052,7 +1082,7 @@ void Core::schedule() {
       bool earlier = false;
       for (size_t j = 0; j != i; ++j) earlier |= in[j].pa == l;
       const bool noord = c_.brk == "dcu-st-noorder";
-      if (!earlier && (noord || !held(l)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store) && !inWb(l))
+      if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq) && !inWb(l))
         win = i;
     }
     if (parkCapped(b) && !in.empty()) {   // MA rev 413: no read while k of its answers are parked
@@ -1185,7 +1215,7 @@ void Core::schedule() {
     for (size_t li = 0; li != in.size(); ++li) {
       const Req &r = in[li];
       const bool wb = inWb(r.pa);
-      const bool ord = held(r.pa) || olderLook(b, bq_[b].size(), r.pa, r.op == Op::Store);
+      const bool ord = heldFor(b, r.pa, r.seq) || olderLook(b, bq_[b].size(), r.pa, r.op == Op::Store, r.seq);
       bool earlier = false;   // an earlier lookup of its line this cycle
       for (size_t j = 0; j != li; ++j) earlier |= in[j].pa == r.pa;
       if (wb) h_.hit("dcu_miss_wait_wb");   // its line's writeback awaits MLC's ack

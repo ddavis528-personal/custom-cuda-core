@@ -77,6 +77,7 @@ struct Req {
   bool ce_fix = false;   ///< a CE's second answer: the line re-read through bstm's corrector (MA rev 441 (2))
   int ce_way = -1;       ///< ce_fix: the way its first read hit (MA rev 443 (3b))
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
+  uint64_t seq = 0;      ///< landing order, slot order within a cycle: its age in the same-line order (MA rev 444)
 };
 
 /// A response launched on ccv_dcu_miu_rsp.
@@ -373,7 +374,18 @@ private:
   /// An older lookup of `line` ahead of position `upto` that this one may
   /// not pass (slice 2, part 3): a store ahead of anything, or anything
   /// ahead of a store (`store`); loads pass loads.
-  bool olderLook(unsigned b, size_t upto, uint64_t line, bool store = true) const;
+  /// An older same-line access holds this one back. With `seq` (the
+  /// requester's landing order, MA rev 444) every entry of the bank older
+  /// by landing counts, wherever it sits, and none younger; without, the
+  /// entries ahead of `upto` (a probe's positional order).
+  bool olderLook(unsigned b, size_t upto, uint64_t line, bool store = true, uint64_t seq = ~0ull) const;
+  /// held(), less the holds of younger store reads still queued: an older
+  /// lookup does not wait for a younger store (MA rev 444).
+  bool heldFor(unsigned b, uint64_t line, uint64_t seq) const;
+  /// An older lookup of the line that has landed and not reached its D (or
+  /// is due now): a store read waits for it (MA rev 444).
+  bool olderPending(uint64_t line, uint64_t seq) const;
+  uint64_t seq_ = 0;
   static bool storeLike(const Acc &x) { return x.k == Acc::StoreR || (x.k == Acc::Look && x.req.op == Op::Store); }
   /// Store hits' writes, booked at their read (part 3): cycle -> the write.
   std::vector<std::multimap<uint64_t, Acc>> book_;

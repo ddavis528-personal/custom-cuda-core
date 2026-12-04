@@ -1805,6 +1805,41 @@ int main(int argc, char **argv) {
       EXPECT(n == 2 && b.rspLast(2) && b.rspLast(2)->flip < 0, "the corrected second answer");
     });
 
+  // MA rev 444 (DI-135 (4)): same-line lookups order by landing (slot order
+  // within a cycle), a load from its landing to its D included. A store hit
+  // landing 0-3 cycles after an older load of its line (later slot in the
+  // same cycle) stays out of the load's answer; a store on an earlier slot
+  // of the same cycle is older, and the load sees it. dcu-order-by-d, the
+  // control, places the load at its D: the store landing a cycle behind
+  // reads first, and the store CHECK, by landing, refuses it.
+  for (bool ctl : {false, true})
+    test(ctl ? "order-by-d-control" : "order-by-landing", [&] {
+      for (int off = -1; off != 4; ++off) {
+        if (ctl && off != 1) continue;
+        Config c = cfg(9);
+        if (ctl) c.brk = "dcu-order-by-d";
+        Bench b(c);
+        b.reqs[b.t] = {st(0, 1, 0x8000, 0, 0x44)};   // owned and dirty, so the store hits
+        b.run(b.t + 120);
+        const uint64_t T = b.t;
+        if (off < 0) b.reqs[T] = {st(0, 3, 0x8000, 0, 0xa5), rd(1, 2, 0x8000)};   // the store is older
+        else if (off == 0) b.reqs[T] = {rd(0, 2, 0x8000), st(1, 3, 0x8000, 0, 0xa5)};
+        else {
+          b.reqs[T] = {rd(0, 2, 0x8000)};
+          b.reqs[T + uint64_t(off)] = {st(1, 3, 0x8000, 0, 0xa5)};
+        }
+        b.run(T + 80);
+        if (ctl) {
+          EXPECT(refused(b, "read before an older load of it"), "the control is refused");
+          continue;
+        }
+        EXPECT(b.h.fails.empty(), "off %d: %s", off, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+        EXPECT(b.rsp(2) && b.rsp(3), "off %d: both answered", off);
+        if (b.rsp(2))
+          EXPECT(b.rsp(2)->line[0] == (off < 0 ? 0xa5 : 0x44), "off %d: the load read %02x", off, b.rsp(2)->line[0]);
+      }
+    });
+
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
   else std::printf("dcu-test: all passed\n");
   return g_fail ? 1 : 0;
