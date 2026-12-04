@@ -1,4 +1,4 @@
-//===-- dcu_rarb.sv - DCU response-slot arbiter (MA-67, DI-142 to DI-147) --===//
+//===-- dcu_rarb.sv - DCU response-slot arbiter (MA-67, DI-142 to DI-148) --===//
 //
 // Spec: docs/design-snapshots/dcu-spec.md (live: CCV per-block architecture
 //       specs, DCU tab, rev 216: the module partition's dcu_rarb row,
@@ -12,68 +12,79 @@
 // ccv_dcu_miu_rsp takes at most one answer:
 //   0. a bank's answer on its own slot (alate clear): a contracted first-pass
 //      hit, or a parked answer's re-read on the slot its go promised;
-//   then, each on the lowest slot left free with a credit not promised,
+//   then, in this order, the k-th on the k-th slot free of those,
 //   1. a bank's late answer whose lookup has waited CCV_DCU_BANK_AGE,
 //      lowest bank first;
 //   2. fill answers, the oldest listed buffer first, each buffer's in list
 //      order (F+2: one slot a merged request);
 //   3. the banks' other late answers, lowest bank first.
-// A late bank answer that finds no slot is lost: its bank's lost bit,
-// flopped, tells dcu_park to take its descriptor at D4. A fill answer that
-// finds none waits in its buffer. Each slot's valid, its one-hot source
-// (8 banks, then the 4 fill buffers: dcu_rslot's 12:1 route), a fill
-// answer's list index and the answer's req_id (the channel's lead_req_id,
-// zero when the slot is idle) are flopped; so is the count each buffer gave
-// (atk, to dcu_fill, which takes it a cycle after the decision, so this
-// module counts what a buffer still owes itself and holds dcu_fill's count
-// to it).
+// A slot's credit is checked after the choice (DI-148, for MA): a late bank
+// answer takes its slot only with a credit beyond the promises not yet at
+// D3, a fill answer only if its slot and every free slot before it have one
+// (so a buffer's answers stay in order). A late bank answer that finds no
+// slot, or no credit on it, is lost: its bank's lost bit, flopped, tells
+// dcu_park to take its descriptor at D4. A fill answer that finds none
+// waits in its buffer. Each slot's valid, its one-hot source (8 banks, then
+// the 4 fill buffers: dcu_rslot's 12:1 route), a fill answer's list index
+// and the answer's req_id (the channel's lead_req_id, zero when the slot is
+// idle) are flopped; so is the count each buffer gave (atk, to dcu_fill).
+//
+// The fill answers owed. This module keeps its own count per buffer,
+// loaded at the listing lead from the banks' entry read (dcu_fill's fcnt,
+// the same wires; only the fill's bank's is not zero) and less its takes,
+// so no answer waits on dcu_fill's flopped count. The count is held a cycle
+// behind (before last cycle's takes, less them as it is read), and so are
+// the sums of what the older buffers and all of them owe: the takes are
+// always the first owed in age order, so each sum now is the held one less
+// last cycle's takes, a thermometer shift (WT wide: exact).
 //
 // The re-read go at L-5 (DI-144, DI-147). For a launch at L a parked
 // answer's re-read reads at L-3 and dcu_bctl arbitrates it at L-4, so the go
 // is decided at L-5 = G. A slot is free at L when no ccv_miu_dcu_req valid
-// is on it at G (the wire: a lookup there answers at G+5, dropped or not)
-// and its credits exceed the promises not yet launched. No go while a fill
-// answer is owed or a landed fill is not yet listed (fill answers rank
-// ahead). A bank may have a go when its dcu_park wants, its dcu_bctl free
-// bit is set, and it had no go last cycle (DI-146: dcu_park's want is a
-// cycle behind the go). Old parks first (dcu_park's old bit), then the
-// lowest bank; the k-th such bank takes the k-th free slot. The go and its
-// slot are flopped to dcu_bctl (the requester) and dcu_park; the promise is
-// held here, a slot a stage, until its D3, where its bank's answer arrives
-// on that slot with alate clear.
+// is on it at G (the wire: a lookup there answers at G+5, dropped or not).
+// No go while a fill answer is owed or a landed fill is not yet listed
+// (fill answers rank ahead). A bank may have a go when its dcu_park wants,
+// its dcu_bctl free bit is set, and it had no go last cycle (DI-146:
+// dcu_park's want is a cycle behind the go). Old parks first (dcu_park's old
+// bit), then the lowest bank; the k-th such bank takes the k-th free slot,
+// and goes if that slot's credits exceed every promise not yet launched
+// (checked after the choice, DI-148). The go and its slot are flopped to
+// dcu_bctl (the requester) and dcu_park; the promise is held here, a slot a
+// stage, until its D3, where its bank's answer arrives on that slot with
+// alate clear.
 //
-// The rsp credits. Per slot of ccv_dcu_miu_rsp, a count of launches and a
-// count of credits back, each mod 8, so a slot has CCV_CREDIT_DEPTH less
-// their difference. A credit back is captured in a flop first (the
+// The rsp credits. Per slot of ccv_dcu_miu_rsp, the credits in use as a
+// thermometer, up a launch and down a credit back, last cycle's launch
+// added as it is read. A credit back is captured in a flop first (the
 // channel's own pulse: a "credit" waiver, charged to DCU's 2%, Daniel's
-// ruling on RI-14), so each count's gate is its own capture flop. A late
-// answer takes a slot only with a credit beyond the promises not yet at
-// D3; an answer on its own slot always takes it, and the assertion holds a
-// credit there (MIU takes every response as it lands, sim/miu/miu_block.cpp).
+// ruling on RI-14); the count's gate is on when a slot has a launch or a
+// return and not both, so it changes every cycle it is on. An answer on its
+// own slot always takes it, and the assertion holds a credit there (MIU
+// takes every response as it lands, sim/miu/miu_block.cpp).
 //
 // The slot-guarantee level. Each listed buffer's answers age from the cycle
 // they are ready (its listing). The level is the OR of the 8 dcu_park old
 // bits and, per buffer, still owing answers aged CCV_DCU_PARK_W_FILL or
-// more (from dcu_fill's flopped count, this module's taken count and age),
-// flopped; that flop drives ccv_dcu_miu's port and nothing here.
+// more, flopped; that flop drives ccv_dcu_miu's port and nothing here.
 //
-// Depth: everything the ranking needs from this module's own state (the
-// credits net of launches and promises, each buffer's owed thresholds, its
-// place among the listed, its list items' req_ids) is formed beside the
-// inputs; the prefix counts are per group (aged banks, the buffers' blocks,
-// other banks), merged as saturating thermometers.
+// Depth (25 NGD): the fill side runs from this module's flops alone; the
+// credits are off the slots' order; the prefix counts are per group (aged
+// banks, the buffers' blocks, other banks), merged as saturating
+// thermometers. The ports' valids, the counts given and the takes' copies
+// are kept apart from this module's own (NGD-7, fanout).
 //
 // Clock gating (CG-5: every enable is this module's own flops). The D3
 // decision's flops (the slots' valids, sources, list indices and req_ids,
 // the lost bits, the counts given) behind the banks' answer lead (dcu_bctl's
-// D2 flop of the answer to come), the buffers' listing lead (dcu_fill's
-// capture flop), any buffer listed and any of them set; the fill state
-// behind the listing lead and any buffer listed; each credit count behind
-// its capture; the go, its slot and the newest promise behind a go possible
-// last cycle (some bank wanting and free, no fill owed) or a go set, so a
-// go waits a cycle after its first chance, which the bench's model holds;
-// the older promises behind any set. The leads' and the level's flops and
-// the flopped reset are ungated, within the allowance.
+// D2 flop of the answer to come), any buffer owing (before last cycle's
+// takes) and any of them set; the fill state behind fpend's flop (a fill
+// landed and not yet listed: on at the listing lead, which the assertion
+// holds) and any buffer owing; the credits as above; the go, its slot and
+// the newest promise behind a go possible last cycle (some bank wanting and
+// free, no fill owed) or a go set, so a go waits a cycle after its first
+// chance, which the bench's model holds; the older promises behind any set.
+// The leads' and the level's flops and the flopped reset are ungated,
+// within the allowance.
 //
 // Stage tags: the decision cycle is 05 (D3, and G for the go: both read
 // flops, and the req valids from the wire), the leads 04, the flops 06.
@@ -183,10 +194,8 @@ module dcu_rarb #(
       for (int i = 0; i < k; i++) thaddw[k] = thaddw[k] | (a[i] & b[k-1-i]);
     end
   endfunction
-  // A WT-wide count less an NS-wide one (both thermometers; no lower than 0).
-  function automatic logic [WT-1:0] thsubw(input logic [WT-1:0] a, input logic [NS-1:0] g);
-    logic [NS:0] gh;
-    for (int m = 0; m <= NS; m++) gh[m] = (m == 0 ? 1'b1 : g[m-1]) && (m == NS ? 1'b1 : !g[m]);
+  // A WT-wide count (a thermometer) less a count one hot, no lower than 0.
+  function automatic logic [WT-1:0] thsubw(input logic [WT-1:0] a, input logic [NS:0] gh);
     for (int k = 0; k < WT; k++) begin
       thsubw[k] = 1'b0;
       for (int m = 0; m <= NS; m++)
@@ -223,7 +232,8 @@ module dcu_rarb #(
   // now are these less it.
   logic [WT-1:0]   fsa_q_cc06h [NFB];
   logic [WT-1:0]   fst_q_cc06h;
-  logic [NS-1:0]   ftk_q_cc06h;
+  // The takes one hot, a copy for each sum (fanout).
+  (* keep *) logic [NS:0] ftk_q_cc06h [NFB+1];
   // The credits in use, last cycle's launch not yet counted (ocr[s][k]:
   // more than k).
   logic [NCR-1:0]  ocr_q_cc06h [NS];
@@ -292,10 +302,10 @@ module dcu_rarb #(
       fow_cc06h[b]  = oe_cc06h[b][0];
       fowr_cc06h[b] = ot_q_cc06h[b][0];
       tke_cc06h[b] = tk_q_cc06h[b] + WLI'(atkk_q_cc06h[b]);
-      fae_cc06h[b] = thsubw(fsa_q_cc06h[b], ftk_q_cc06h);
+      fae_cc06h[b] = thsubw(fsa_q_cc06h[b], ftk_q_cc06h[b]);
       fa_cc06h[b]  = fae_cc06h[b][NS-1:0];
     end
-    fte_cc06h  = thsubw(fst_q_cc06h, ftk_q_cc06h);
+    fte_cc06h  = thsubw(fst_q_cc06h, ftk_q_cc06h[NFB]);
     ftot_cc06h = fte_cc06h[NS-1:0];
   end
   // The req_id and list index of each buffer's j-th answer from now.
@@ -388,6 +398,7 @@ module dcu_rarb #(
   // The fill answers taken now: the free slots before the first one short
   // of credit, less A's, no more than are owed.
   logic [NS-1:0] ftk_nx_cc05h;
+  logic [NS:0]   ftkh_nx_cc05h;
   always_comb begin
     logic [NS-1:0] nfp, nah, sh;
     nfp = '0;
@@ -399,6 +410,8 @@ module dcu_rarb #(
         if (k + m < NS) sh[k] = sh[k] | (nah[m] & nfp[k+m]);
     end
     ftk_nx_cc05h = sh & ftot_cc06h;
+    for (int m = 0; m <= NS; m++)
+      ftkh_nx_cc05h[m] = (m == 0 ? 1'b1 : ftk_nx_cc05h[m-1]) && (m == NS ? 1'b1 : !ftk_nx_cc05h[m]);
   end
   // Each candidate's order, one-hot (oh[k]: exactly k ahead), and the
   // grants: the k-th candidate takes the k-th free slot.
@@ -504,7 +517,7 @@ module dcu_rarb #(
       if (rst_r01h) begin
         sv_q_cc06h   <= '0;
         svk_q_cc06h  <= '0;
-        ftk_q_cc06h  <= '0;
+        for (int c = 0; c <= NFB; c++) ftk_q_cc06h[c] <= (NS+1)'(1);
         lost_q_cc06h <= '0;
         for (int s = 0; s < NS; s++) begin
           ssel_q_cc06h[s] <= '0;
@@ -518,7 +531,7 @@ module dcu_rarb #(
       end else begin
         sv_q_cc06h   <= sv_nx_cc05h;
         svk_q_cc06h  <= sv_nx_cc05h;
-        ftk_q_cc06h  <= ftk_nx_cc05h;
+        for (int c = 0; c <= NFB; c++) ftk_q_cc06h[c] <= ftkh_nx_cc05h;
         lost_q_cc06h <= lost_nx_cc05h;
         for (int s = 0; s < NS; s++) begin
           ssel_q_cc06h[s] <= ssel_nx_cc05h[s];

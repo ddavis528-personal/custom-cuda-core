@@ -26,6 +26,12 @@
 #            (dcu-miss-reorder) and early (a miss offered at its own D2, not
 #            a cycle on: DI-66), which must fail, and twolook (two live lookups to
 #            the bank, MIU's pass-wins-bank), which must fail mshr_one_lookup
+#   dcu_rarb: test/dcu/rarb_tb.cpp, the response slots at D3 and the
+#            re-read's go at L-5 (DCU tab rev 216, MA-67; DI-142 to DI-148:
+#            own-slot answers, then aged late answers, fill answers oldest
+#            buffer first, the other late answers; a slot's credit checked
+#            after the choice; the go's slot and its promise), and its
+#            control rbf (CCV_CTL_RARB_REREAD_BEFORE_FILL), which must fail
 #   dcu_fill_mpick: test/dcu/mpick_tb.cpp, dcu_fill's cross-bank picks
 #            (g_mpick, folded in from dcu_mpick: DI-67) (the retry grant
 #            and its D2 port, the MLC send, its credits and payload), and its
@@ -154,4 +160,11 @@ for seed in 1 2 3; do
 done
 control dcu_fill nowait
 control dcu_fill highest
+for seed in 1 2 3; do
+  bench "dcu_rarb seed $seed" test/dcu/cg-build.sh dcu_rarb "$B/dcu_rarb" -- "$B/dcu_rarb/tb" --seed $seed
+done
+# The arbiter's control build: a re-read's go while a fill answer is owed
+# (the DCU model's dcu-reread-before-fill); the gos must differ.
+test/dcu/cg-build.sh dcu_rarb_rbf "$B/dcu_rarb_rbf" >"$B/dcu_rarb_rbf.build.log" 2>&1
+control dcu_rarb_rbf rbf
 exit $fail
