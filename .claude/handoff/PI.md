@@ -39,15 +39,20 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   release source, settle, gate, push. PI never runs the integrator sweep:
   only TI may fall back to it (TI-715 amends TI-714 (6)).
 
-## Register bookmarks (daily sweep 12-03/12-04)
-Conventions 23, AR 502, OA 614, IS 211, TI 714, OI 519, CP 167, MA 424, MI 161,
-DI 164, DA 141, WA 88, RA 205, RI 122, WI 36, PI 16, PCA tab 90.
-Pushed ceb0c8d1 (full PASS 12-04; sweep 12-03 merged 10 branches clean).
-ccr-58815650 (MI) left out: both sides changed sim/miu/miu_block.cpp; WA's
-"Sweep 12-03" row and MA-65/WI-29 already name MI. Then merged TI's
-ccr-183cc441-doowtf (13640bde, has 8945abb4 = PI-13 fix, closed PI rev 16):
-CCV_RESUME=1 is safe again once that merge is pushed; before it, a resumed
-gate leaked CCV_RESUME into check-sweep.sh and failed iface.
+## Register bookmarks (daily sweep 2026-12-04 10:55, Friday)
+Conventions 24, AR 505, OA 617, IS 212, TI 722, OI 520, CP 167, MA 446, MI 178,
+DI 175, DA 141, WA 91, RA 209, RI 124, WI 41, PI 16, SW 5, PCA tab 90.
+Pushed 1fd9fdcb (scoped PASS): TI's 8945abb4 (PI-13 fix; CCV_RESUME=1 safe
+again) and the K-form check. Sweep 12-04 merged 6 branches clean via
+sweep-merge (126afa13 14, 183cc441 26, 3868632d 17, 564baaef 90, 5e4d6c70 2,
+miu-dcu-microarch-spec 16; the rest already contained, MI's 58815650
+included); tip 30e7bf23, full gate next. Never merge origin/main yourself
+(stray from TI's check-sweep, TI-726; SW sweeps --skip=main); it came in
+through TI's branch. No SWEEP-n yet (SW tab rev 5).
+Pings Fri 12-04 to all 15 (AR OA IS TI OI CP RA RI MA RH MI DI WA WI SW):
+every pong checked ok. Next Friday: ping again.
+FYI WI re:MI-149: TI's PCA stub hangs on kill (onKill erases ctx_, late
+rows recreate it); our model already drops killed arrivals (PI-7).
 RA 202 (2) / PCA tab rev 90 K-form row stream = test-plan E13, in the model
 (Core::rowStream, Config::row_loop 4 RTL / 9 skeleton, max_row_gap, bin
 row_gap_k, 3 tests; 37 pass; 11 stress runs clean in pca-try).
