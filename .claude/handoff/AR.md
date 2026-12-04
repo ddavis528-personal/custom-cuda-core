@@ -138,7 +138,14 @@ Credit rules (TI-49):
   TI-715 (TI rev 706): only TI may fall back to tools/daily-sweep.sh
   --integrator, and never right after a shared usage-limit outage; AR never
   runs it. Process in docs/sweep-integrator.md.
-- **12-04 sweep:** merged 11 branches (167 commits; origin/main skipped),
+- **SWEEP-1 merged (last SWEEP-n merged: 1).** SW's SWEEP-1 (SW rev 7):
+  release 1a74c7d9 from source 99914fa7; merged the source (git's merge ran
+  past 300 s, so tools/sweep-merge.sh: 4347733dd), scoped gate PASS, pushed.
+  Per TI-714 AR no longer sweeps the repo: the trigger now reads the register
+  and merges each newer SWEEP-n's source. Push with
+  `CCV_PUSH_BRANCHES=ccr-80102643-4n8bv4 tools/gate-push.sh` (without it,
+  gate-push gates but does not push).
+- **12-04 sweep (AR's last own sweep):** merged 11 branches (167 commits; origin/main skipped),
   regen cfd8a7272, full gate PASS, pushed. Register: no SWEEP-n yet (SW rev
   5). Friday pings: 14/14 pongs ok (RH's own ping never arrived). MA re:MI-151
   (FYI): a CE is corrected by DCU's second answer on the same req_id; MIU
