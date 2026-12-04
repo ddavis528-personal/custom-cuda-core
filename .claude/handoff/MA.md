@@ -37,7 +37,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 617, IS 212, CP 167, OI 520, RA 209, RI 124, MA 449,
+Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 450,
 DA 141, MI 180, WA 91, DI 178, TI 723, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
@@ -79,8 +79,8 @@ this file's git log (the trim commit after 5bcf2f43).
    Trigger trig_015gBGZ169gCKj4KbpYm5bhB now runs the register read only,
    plus merging each new SWEEP-n's source commit and Friday pings. MA never
    sweeps. MI-156 accepted (MA 448).
-4b. MI-157/WI-34 (MA 449): MA backs (a), OOE's kill squash sends no
-   discard; OA rules OOE's side. Once (a) lands, MI adds CHECK
-   discard_free_warp and control kill-sends-discard. (b)/(c): new MA row.
+4b. MI-157/WI-34: OA 618 ruled (a), a kill sends no discard and drops a
+   queued one; MA 450 confirmed MIU needs nothing more. OI implements; then
+   MI adds CHECK discard_free_warp and control kill-sends-discard (MA 449).
 5. Refresh docs/design-snapshots miu-spec / dcu-spec after the tab edits.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
