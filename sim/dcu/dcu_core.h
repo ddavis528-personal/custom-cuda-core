@@ -75,6 +75,7 @@ struct Req {
   bool reread = false;   ///< pipe C: the true way's read after a mispredict
   bool ent_gone = false; ///< its entry credit went back already (a re-read, a relook)
   bool ce_fix = false;   ///< a CE's second answer: the line re-read through bstm's corrector (MA rev 441 (2))
+  int ce_way = -1;       ///< ce_fix: the way its first read hit (MA rev 443 (3b))
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
 };
 
@@ -396,6 +397,11 @@ private:
   /// and a fill's write of it wait for its re-read; a victim pick skips it.
   /// dcu-no-pin, the control, pins nothing.
   bool pinned(uint64_t line) const;
+  bool parkPinned(uint64_t line) const;   ///< pinned() by a parked answer alone
+  /// Lines with a CE's re-read pending (MA rev 443 (3)): a store waits for
+  /// it (same-line order) and the line stays put (pinned()).
+  std::multiset<uint64_t> ce_open_;
+  bool ceOpen(uint64_t line) const { return ce_open_.count(line) != 0; }
   bool parkReread(unsigned b);
   bool parkCapped(unsigned b) const;
   /// A late answer's response stage so far, read to now (MA rev 417).

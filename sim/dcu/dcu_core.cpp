@@ -394,10 +394,12 @@ unsigned Core::rsBound() const {
 /// each of 2 x (QDEPTH - 1) (a waiter ahead and its re-read or booked write),
 /// 2 + 1 (MA-60), 2 x MSHR_PER_BANK (held fills and their victims' reads) and
 /// park_bank (the parked answers' re-reads), and one cap stall, ended by a
-/// parked answer's re-read within the response stage's bound.
+/// parked answer's re-read within the response stage's bound. With a CE's
+/// second answer (CCV_DCU_CE_SECOND), each waiter ahead may also take a
+/// CE re-read: thrice, 215 (MA rev 443 (2)).
 unsigned Core::lqBound() const {
   if (c_.lq_bound) return c_.lq_bound;
-  return c_.age + 2 * (2 * (c_.qdepth - 1) + 2 + 1 + 2 * c_.ids + c_.park_bank + c_.park_inflight) + (c_.park_bank ? rsBound() : 0);
+  return c_.age + 2 * ((c_.ce_second ? 3 : 2) * (c_.qdepth - 1) + 2 + 1 + 2 * c_.ids + c_.park_bank + c_.park_inflight) + (c_.park_bank ? rsBound() : 0);
 }
 
 void Core::rsCheck(uint64_t age, bool fill) {
@@ -419,6 +421,14 @@ bool Core::parkCapped(unsigned b) const {
 }
 
 bool Core::pinned(uint64_t line) const {
+  // A CE's re-read pending (MA rev 443 (3b)): its way is not a victim and
+  // no probe of it completes until the re-read; ce-reread-unpinned, the
+  // control, lets them.
+  if (ceOpen(line) && c_.brk != "ce-reread-unpinned") return true;
+  return parkPinned(line);
+}
+
+bool Core::parkPinned(uint64_t line) const {
   if (c_.brk == "dcu-no-pin") return false;
   for (const Rsp &x : late_)
     if (x.parked && x.pa == line) return true;
@@ -427,9 +437,14 @@ bool Core::pinned(uint64_t line) const {
 
 bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store) const {
   if (c_.brk == "dcu-st-noorder") return false;
-  if (store && pinned(line)) return true;   // a parked answer's line: the store waits for its re-read
+  if (store && parkPinned(line)) return true;   // a parked answer's line: the store waits for its re-read
+  // A CE's re-read counts as its load's read in the same-line order (MA rev
+  // 443 (3a)): a store waits for it; ce-reread-unordered, the control,
+  // lets it pass, and the store CHECK refuses.
+  if (store && ceOpen(line) && c_.brk != "ce-reread-unordered") return true;
   for (size_t j = 0; j != upto && j != bq_[b].size(); ++j) {
     const Acc &x = bq_[b][j];
+    if (store && x.req.ce_fix && c_.brk == "ce-reread-unordered") continue;   // the control: the re-read leaves the order
     if (x.line == line && (x.k == Acc::Look || x.k == Acc::StoreR) && (store || storeLike(x)))
       return true;
     // A store waiting on its line's reserved dirty victim (rsvDirty) is
@@ -552,6 +567,14 @@ void Core::serveLook(const Req &r, uint64_t born) {
   }
   Way *w = stale_way_ ? stale_way_ : find(r.pa);
   stale_way_ = nullptr;
+  if (r.ce_fix) {
+    // CHECK (MA rev 443 (3b)): the re-read reads the tag its first read
+    // hit (ce-reread-unpinned, the control, lets the way go).
+    auto it = ce_open_.find(r.pa);
+    if (it != ce_open_.end()) ce_open_.erase(it);
+    if (!w || int(w - l1_.data()) != r.ce_way)
+      h_.fail(fmt("dcu: a CE's re-read of line %llx did not find the way its first read hit", r.pa));
+  }
   if (r.op == Op::Store && rsvDirty(w)) {   // back in its queue, its credit out
     h_.hit("dcu_store_rsv_wait");
     h_.hit("dcu_miss_wait");
@@ -781,7 +804,14 @@ void Core::serveLook(const Req &r, uint64_t born) {
     Req x = r;
     x.reread = true;   // its entry, if still held, leaves at its read (or its launch, under late_credit)
     x.ce_fix = true;
-    bq_[b].push_back(Acc{Acc::Look, born, now_ + 2, r.pa, x, 0, {}});
+    x.ce_way = s.way;
+    ce_open_.insert(r.pa);
+    // The model ranks re-reads first in their bank, so its queue keeps the
+    // order by itself; the controls also hold the re-read back, as an RTL
+    // re-read that lost its bank would be, so the store or probe they let
+    // through lands first.
+    const bool ctl = c_.brk == "ce-reread-unordered" || c_.brk == "ce-reread-unpinned";
+    bq_[b].push_back(Acc{Acc::Look, born, now_ + (ctl ? 12 : 2), r.pa, x, 0, {}});
     h_.hit("dcu_ce_reread");
   }
 }

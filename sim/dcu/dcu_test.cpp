@@ -1611,8 +1611,11 @@ int main(int argc, char **argv) {
       if (ignored) c.brk = "bank-age-ignored";
       if (v == 2) c.ecc_every = 1, c.ce_second = true;   // MA rev 441 (2): every read a CE
       Bench b(c);
-      EXPECT(b.core.lqBound() == ccv::prov::kDcuLoadQueueBound, "CCV_DCU_LOAD_QUEUE_BOUND %u, params %u",
-             b.core.lqBound(), ccv::prov::kDcuLoadQueueBound);
+      // MA rev 443 (2): thrice with the CE's second answer, 215 (params
+      // follow with TI's change; until then they hold the twice form).
+      if (v == 2) EXPECT(b.core.lqBound() == 215, "CCV_DCU_LOAD_QUEUE_BOUND with CE re-reads %u", b.core.lqBound());
+      else EXPECT(b.core.lqBound() == ccv::prov::kDcuLoadQueueBound, "CCV_DCU_LOAD_QUEUE_BOUND %u, params %u",
+                  b.core.lqBound(), ccv::prov::kDcuLoadQueueBound);
       EXPECT(b.core.rsBound() == ccv::prov::kDcuRspStageBound, "CCV_DCU_RSP_STAGE_BOUND %u, params %u",
              b.core.rsBound(), ccv::prov::kDcuRspStageBound);
       // launch-ready at F + (CCV_LAT_FILL_NOTICE - 1) + (CCV_DCU_FILL_MERGE_MAX + 1)
@@ -1740,6 +1743,66 @@ int main(int argc, char **argv) {
         std::printf("  park-full-bound-ce: park max %llu, rsp stage max %llu, wait max %llu, ce re-reads %llu\n",
                     (unsigned long long)b.h.peaks["dcu_park_max"], (unsigned long long)b.h.peaks["dcu_rsp_stage_max"],
                     (unsigned long long)b.h.peaks["dcu_wait_max"], (unsigned long long)b.h.bins["dcu_ce_reread"]);
+    });
+
+  // MA rev 443 (3a): a CE's re-read counts as its load's read in the
+  // same-line order, so a younger store to the line, queued before the CE
+  // was found, waits for it and stays out of the second answer.
+  // ce-reread-unordered, the control, lets the store go first, and the
+  // store CHECK refuses it.
+  for (bool ctl : {false, true})
+    test(ctl ? "ce-reread-unordered-control" : "ce-reread-order", [&] {
+      Config c = cfg(9);
+      c.ecc_every = 1;
+      c.ce_second = true;
+      if (ctl) c.brk = "ce-reread-unordered";
+      Bench b(c);
+      b.reqs[b.t] = {st(0, 1, 0x8000, 0, 0x44)};   // owned and dirty, so the store hits
+      b.run(b.t + 120);
+      const uint64_t T = b.t;
+      b.reqs[T] = {rd(0, 2, 0x8000)};
+      // The store lands after the load's first read (a store 0-1 cycles
+      // behind an older load is applied first today, a separate question:
+      // DI-135) and before its re-read.
+      b.reqs[T + 3] = {st(1, 3, 0x8000, 0, 0xa5)};
+      b.run(T + 80);
+      if (ctl) {
+        EXPECT(refused(b, "read before an older load of it"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      std::vector<const Rsp *> a;
+      for (const auto &l : b.rsps)
+        if (l.r.req_id == 2) a.push_back(&l.r);
+      EXPECT(a.size() == 2 && a[0]->line == a[1]->line && a[1]->line[0] == 0x44,
+             "two answers, the second without the younger store");
+      EXPECT(b.rsp(3) != nullptr, "the store answered");
+    });
+
+  // MA rev 443 (3b): from a CE's first read to its re-read the line stays
+  // put (pinned): an invalidating probe landing between waits, and the
+  // re-read finds the way its first read hit (the CHECK).
+  // ce-reread-unpinned, the control, lets the probe invalidate first.
+  for (bool ctl : {false, true})
+    test(ctl ? "ce-reread-unpinned-control" : "ce-reread-pin", [&] {
+      Config c = cfg(9);
+      c.ecc_every = 1;
+      c.ce_second = true;
+      if (ctl) c.brk = "ce-reread-unpinned";
+      Bench b(c);
+      warm(b, 0x7000);
+      const uint64_t T = b.t;
+      b.reqs[T] = {rd(0, 2, 0x7000)};
+      b.probes[T + 3] = Probe{9, 0x7000, true};
+      b.run(T + 120);
+      if (ctl) {
+        EXPECT(refused(b, "did not find the way its first read hit"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      unsigned n = 0;
+      for (const auto &l : b.rsps) n += l.r.req_id == 2;
+      EXPECT(n == 2 && b.rspLast(2) && b.rspLast(2)->flip < 0, "the corrected second answer");
     });
 
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
