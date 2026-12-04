@@ -20,6 +20,7 @@
 // inside the block. The top holds only block instances and nets.
   input  logic core_clk,
   input  logic rst_n,
+  output logic slot_guar,
   input  logic [48:0] csr_req,
   output logic [32:0] csr_rsp,
   output logic csr_credit,
