@@ -36,6 +36,18 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+000000. dcu_park BUILT (3e3dc535f on di-uem2 in scratchpad/uem2, backed up
+   at gate-scratch/DI-park; NOT gated). CG clean (one 49-flop state gate,
+   DCGE 96%+, 6 flops in allowance), 15.9/16.2 NGD, bench + controls
+   pinbypass/capce. Its unit fails at today's k+i=4 (park_bound fires: i=3
+   per MA rev 209), so it waits on TI's READ_TO_SLOT 5 (DI-145, notice
+   sent). On landing: merge it, cherry-pick 3e3dc535f onto main, bundle
+   into one scoped gate with whatever else is ready. Ports differ from the
+   partition for CG-5 (cv lead at D3; go is data, acted on from goq at D1):
+   DI-146 to MA, with the budgets to sign. Next RTL: dcu_rarb (after MA
+   rules DI-144/146), dcu_rslot, dcu_bctl's free bit, park requester, cv
+   lead and pin-check outputs. TI-693 answered in DI-145 (2); check-kernel
+   `ok` bug in DI-145 (3). DI tab last row DI-146 (.260196, rev 182).
 0000000. TI-714 (DA decision): one sweep integrator, SW. From SW's first
    SWEEP-n row: DI runs no repo sweep of its own (disable the daily sweep
    task trig_012HeCB5PRdC5uQzvjzTtU7g then, keep the register read), merges
