@@ -70,6 +70,10 @@ constexpr unsigned kDrainRead = ccv::kLatHop + ccv::kLatDrainSlack;
 /// after the kill ends (TI-700 option 2): CCV_LAT_HOP + link_n + bnd_rx - 1,
 /// which TI requires below 9. Within it the ready is dropped, not failed.
 constexpr unsigned kKillRaceWindow = 8;
+/// PF-57's and PF-58's bars (RAU tab, Admission; S18): beat 0 to the first
+/// fet_launch, and a retire to the next admission, zeroing excluded. Each is
+/// asserted only where its preconditions hold; the maxima are stats.
+constexpr unsigned kPf57Cycles = 40, kPf58Cycles = 64;
 
 // ---- codes the channels carry -------------------------------------------------
 
@@ -279,6 +283,7 @@ public:
     uint32_t mask = 0;                       ///< its contexts
     bool cfg_pend = false, cfg_sent = false; ///< miu_cta + syu_alloc alloc
     bool syu_free_pend = false;
+    unsigned dealt = 0;                      ///< admit-per-warp: contexts dealt so far
     bool zero_pend = false;
     bool drained = false;
     uint64_t last_exit = 0;                  ///< drain read from here + kDrainRead
@@ -322,6 +327,7 @@ private:
   void search(Out &o);
   void stepSearch(unsigned j, unsigned gi, Out &o);
   void admit(unsigned s, unsigned gi, uint32_t m, Out &o);
+  void dealWarp(Out &o);
   // register half
   void takeCfg(const Cfg &c);
   void takeBeat(const Beat &b);
@@ -436,6 +442,7 @@ private:
   unsigned search_grid_ = 0;
   uint32_t found_ctx_ = 0;
   int found_bar_ = -1, found_spm_ = -1;
+  unsigned deal_rr_ = 0;                ///< admit-per-warp: the next CTA slot dealt to
   int admit_pend_ = -1;                 ///< the CTA slot whose miu_cta and syu alloc wait
   // launches and migrations in flight between their halves
   std::optional<FetLaunch> fet_next_;   ///< t + 1 after its ooe_alloc launch
@@ -449,6 +456,10 @@ private:
   unsigned kill_kind_ = 0;              ///< kCauseHost, kCauseFault, kCauseMachine
   uint32_t kill_mask_ = 0, kill_grids_ = 0;
   unsigned kill_epoch_ = 0;
+  // PF-57 and PF-58 (S18): a span open while its preconditions held at its start.
+  uint64_t pf57_at_ = ~0ull, pf58_at_ = ~0ull, pf58_excl_ = 0;
+  unsigned pf57_tag_ = 0;
+  uint64_t pf57_max_ = 0, pf58_max_ = 0;
   uint64_t kill_start_at_ = 0;          ///< the open kill's registration cycle (PI-7 (3) (f))
   uint32_t mig_open_ = 0;               ///< warps with a migration command sent and its PCA done not in (PI-7 (3))
   KillOut last_kill_;                   ///< the kill fabric as driven last cycle (PI-7 (3))

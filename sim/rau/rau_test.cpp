@@ -155,6 +155,7 @@ void testAdmissionTiming() {
   const Out &f = tb.step();
   CHECK(f.fet_launch && f.fet_launch->warp == 0 && f.fet_launch->start_pc == 0x1000 &&
         f.fet_launch->live_mask == ~0u);
+  CHECK(tb.stat("pf57_max") == 21);   // beat 0 at c0, fet_launch at c21 (PF-57, 40)
   CHECK(tb.fails.empty());
   for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
 }
@@ -651,6 +652,29 @@ void testSoakContexts() {
   tb.core.finish();
   CHECK(tb.fails.empty());
   for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
+}
+
+/// WI-39 (WA's ruling (b)): 3 CTAs of 12 warps on one barrier each, the
+/// widebar3 shape. The T rule holds (12 <= 32 contexts), 3 CTA slots and 3
+/// barrier runs fit, so contexts are the only shortage: whole-CTA admission
+/// takes two CTAs, and the third waits for the first to retire. Under
+/// admit-per-warp the contexts deal 11, 11, 10 and no CTA ever launches.
+void testWideCtas() {
+  Tb tb;
+  boot(tb);
+  GridDesc g;
+  g.T = 12 * 32;
+  g.ctas = 3;
+  g.bars = 1;
+  g.granules = 4;
+  sendGrid(tb, g);
+  Soak sk(tb, 40);
+  sk.run(3000);
+  CHECK(sk.done == 1 && sk.launches == 36);
+  CHECK(tb.hit("admit_wait_ctx") && tb.hit("cta_wider_than_tier1"));
+  CHECK(!tb.core.busy());
+  tb.core.finish();
+  CHECK(tb.fails.empty());
 }
 
 /// Several grids at once, small CTAs, SPM tight enough to wait (admit_wait_spm).
@@ -1528,6 +1552,36 @@ void testSlotOrder() {
   }
 }
 
+/// PF-58 (S18): two CTAs that each need the whole SPM. CTA 1 waits; CTA 0's
+/// warp exits, the slot drains and zeroes, the zero held 100 cycles; CTA 1
+/// is admitted. The span from the retire, the zero left out, is held to 64.
+void testRetireAdmit() {
+  Tb tb;
+  boot(tb);
+  GridDesc g;
+  g.ctas = 2;
+  g.granules = kGranules;
+  sendGrid(tb, g);
+  tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+  for (int i = 0; i != 30; ++i) tb.step();   // CTA 1's search fails on SPM
+  CHECK(tb.hit("admit_wait_spm"));
+  Status s;
+  s.warp = 0;
+  s.exited = true;
+  tb.next.status = s;
+  tb.step();
+  const uint64_t z = tb.until([](const Out &o) { return o.spm_zero.has_value(); }, 40);
+  CHECK(z != ~0ull);
+  for (int i = 0; i != 100; ++i) CHECK(!tb.step().miu_cta);
+  tb.next.zero_done = 0u;
+  const uint64_t a = tb.until([](const Out &o) { return o.miu_cta.has_value(); }, 40);
+  CHECK(a != ~0ull);
+  const uint64_t pf58 = tb.stat("pf58_max");
+  CHECK(pf58 > 0 && pf58 <= kPf58Cycles);
+  CHECK(tb.fails.empty());
+  for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
+}
+
 /// Admission aborted in its search's last cycle (C10, C11): launch_enable
 /// falls (kill = false) or a fault kill starts (kill = true) in the cycle
 /// `off` after beat 8 of a second grid. Returns the bin hit, and whether
@@ -1802,17 +1856,19 @@ int main(int argc, char **argv) {
                      {"demote-at", testDemoteAt},
                      {"slot-order", testSlotOrder},
                      {"fault-host-merge", testFaultHostMerge},
-                     {"edge-bins", testEdgeBins}};
+                     {"edge-bins", testEdgeBins},
+                     {"retire-admit", testRetireAdmit},
+                     {"wide-ctas", testWideCtas}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.
   if (argc > 1 && std::string(argv[1]) == "--controls") {
-    const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp",
+    const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
                                 "cta-shared", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
                                 "ignore-drain", "ignore-epoch", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
-                                "pca-place", "place-at-drained", "rau-mig-over-cap",
+                                "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
     std::FILE *null = std::fopen("/dev/null", "w");
     unsigned missed = 0, n = 0;

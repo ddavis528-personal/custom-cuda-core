@@ -158,6 +158,10 @@ void Core::freeContext(unsigned w) {
   else if (--s.warps_left == 0) {
     s.last_exit = c.exit_at;
     retire(c.cta);
+  } else {
+    // A context another CTA still holds frees inside the span: the next
+    // admission may wait on it, not on the retire, so PF-58 does not hold.
+    pf58_at_ = ~0ull;
   }
   if (h_.note) h_.note("free", w);
   c = Context{};
@@ -172,6 +176,13 @@ void Core::retire(unsigned s) {
   x.syu_free_pend = true;   // a CTA with no barriers still sends its free (L2)
   x.drained = false;
   x.drain_waited = false;
+  // PF-58 opens at a retire while a CTA waits at the order's head (it was
+  // not admitted, so its resources were short) and no kill runs; the latest
+  // retire before the admission.
+  if (!order_.empty() && !killing() && !dead_) {
+    pf58_at_ = now_;
+    pf58_excl_ = 0;
+  }
 }
 
 // ---- the cycle ----------------------------------------------------------------
@@ -180,6 +191,9 @@ Out Core::cycle(const In &in) {
   Out o;
   post_.clear();
   late_.clear();
+  // PF-58 leaves the zero out (SPM's rate): every cycle a region is zeroing
+  // within the span, whichever CTA's, since the next CTA may wait on any.
+  if (pf58_at_ != ~0ull && !zero_fifo_.empty() && k_.brk != "pf58-count-zero") ++pf58_excl_;
   demoted_now_ = -1;
   ended_now_ = false;
   // unlisted-bin: a bin kBins does not name, which rau-test's bin check
@@ -244,6 +258,7 @@ Out Core::cycle(const In &in) {
   // What waits for the register half: an admission's success, which a kill
   // or launch_enable falling in this same cycle aborts (WA's C10, C11, I2).
   for (auto &f : late_) f(o);
+  if (k_.brk == "admit-per-warp") dealWarp(o);
   fallbackCount();
   if (!order_.empty() && grids_[order_.front()].st == G::Accepted) grids_[order_.front()].st = G::Launching;
   // The intake's decision becomes its event and entry write next cycle.
@@ -266,6 +281,14 @@ void Core::decide(const In &in, Out &o) {
   // Pairs already started complete, through a kill (Kill; WA-21 (c), (15)).
   if (fet_next_) {
     o.fet_launch = *fet_next_;
+    if (pf57_at_ != ~0ull && grids_[slots_[ctx_[fet_next_->warp].cta].grid].tag == pf57_tag_) {
+      const uint64_t d = now_ - pf57_at_;
+      pf57_max_ = std::max(pf57_max_, d);
+      if (d > kPf57Cycles || k_.brk == "pf57-zero")
+        fail("PF-57: grid %u's beat 0 to its first fet_launch took %llu cycles; the bar is %u", pf57_tag_,
+             (unsigned long long)d, kPf57Cycles);
+      pf57_at_ = ~0ull;
+    }
     post_.push_back([this] { fet_next_.reset(); });
   }
   if (dir1_next_) {
@@ -1038,7 +1061,8 @@ void Core::stepSearch(unsigned j, unsigned gi, Out &o) {
     }
     // The finders' picks (cycle kFindCycle), confirmed still free.
     const uint32_t m = found_ctx_;
-    bool ctx_ok = pop(m) == warps;
+    const bool per_warp = k_.brk == "admit-per-warp";
+    bool ctx_ok = per_warp || pop(m) == warps;
     for (unsigned c = 0; c != kCtx && ctx_ok; ++c)
       if ((m >> c) & 1u && ctx_[c].st != W::Free) ctx_ok = false;
     bool bar_ok = gg.bar_count == 0;
@@ -1053,7 +1077,7 @@ void Core::stepSearch(unsigned j, unsigned gi, Out &o) {
     if (ctx_ok && bar_ok && slot >= 0 && spm_ok) {
       // At most one admission's sends pend: wait here, re-checking (C2).
       if (admit_pend_ >= 0) return;
-      admit(unsigned(slot), gi, m, out);
+      admit(unsigned(slot), gi, per_warp ? 0u : m, out);
       search_ = 0;
       return;
     }
@@ -1096,6 +1120,14 @@ void Core::stepSearch(unsigned j, unsigned gi, Out &o) {
 void Core::admit(unsigned s, unsigned gi, uint32_t m, Out &o) {
   Grid &g = grids_[gi];
   Slot &x = slots_[s];
+  if (pf58_at_ != ~0ull) {
+    const uint64_t d = now_ - pf58_at_ - std::min(pf58_excl_, now_ - pf58_at_);
+    pf58_max_ = std::max(pf58_max_, d);
+    if (d > kPf58Cycles)
+      fail("PF-58: a retire to the next admission took %llu cycles, zeroing excluded; the bar is %u",
+           (unsigned long long)d, kPf58Cycles);
+    pf58_at_ = ~0ull;
+  }
   // The new CTA is younger than every CTA slot not FREE (C15).
   for (unsigned u = 0; u != kCtas; ++u)
     if (u != s && slots_[u].st != S::Free) slots_[u].younger |= 1u << s;
@@ -1112,7 +1144,12 @@ void Core::admit(unsigned s, unsigned gi, uint32_t m, Out &o) {
   if (g.bar_count) bar_free_ &= ~(((g.bar_count == 64 ? ~0ull : (1ull << g.bar_count) - 1)) << x.bar_base);
   x.warps = x.warps_left = g.warps();
   x.mask = m;
-  x.cfg_pend = true;
+  // admit-per-warp (WI-39, WA's ruling (b)): the CTA takes its slot, region
+  // and barrier run with no context; dealWarp hands contexts out one warp a
+  // cycle, round-robin across the CTAs, and its miu_cta and syu_alloc wait
+  // for its last warp's (the alloc names the whole mask), so its warps never
+  // launch: contexts held by CTAs that can never complete.
+  x.cfg_pend = m != 0;
   unsigned wic = 0;
   for (unsigned c = 0; c != kCtx; ++c) {
     if (!((m >> c) & 1u)) continue;
@@ -1127,12 +1164,43 @@ void Core::admit(unsigned s, unsigned gi, uint32_t m, Out &o) {
   }
   unexited_ += x.warps;
   ++g.ctas_live;
-  admit_pend_ = int(s);
+  if (m) admit_pend_ = int(s);
   if (x.warps > kTier1) h_.hit("cta_wider_than_tier1");
   ++stat_["admissions"];
   if (g.next_ctaid - g.first_ctaid == g.cta_count) {
     g.st = G::Draining;
     order_.erase(std::find(order_.begin(), order_.end(), gi));
+  }
+}
+
+/// admit-per-warp only: one free context a cycle to the next CTA slot
+/// short of its warps, round-robin, once no search could still admit a CTA
+/// (none runs, and the grid order is empty or its search failed).
+void Core::dealWarp(Out &o) {
+  if (killing() || dead_ || search_ != 0 || (!order_.empty() && !search_failed_)) return;
+  const uint32_t m = lowestFree(1);
+  if (!m) return;
+  for (unsigned i = 0; i != kCtas; ++i) {
+    const unsigned s = (deal_rr_ + i) % kCtas;
+    Slot &x = slots_[s];
+    if (x.st != S::Live || x.dealt == x.warps || x.cfg_sent) continue;
+    if (x.dealt + 1 == x.warps && admit_pend_ >= 0) continue;   // one admission's sends pend at a time
+    const unsigned c = unsigned(__builtin_ctz(m));
+    Context &y = ctx_[c];
+    y = Context{};
+    y.st = W::Queued;
+    y.cta = s;
+    y.wic = x.dealt++;
+    readyJoin(c);
+    x.mask |= 1u << c;
+    o.admits.push_back({grids_[x.grid].tag, x.ctaid, y.wic, c, s});
+    if (h_.note) h_.note("admit", c);
+    if (x.dealt == x.warps) {
+      x.cfg_pend = true;
+      admit_pend_ = int(s);
+    }
+    deal_rr_ = (s + 1) % kCtas;
+    return;
   }
 }
 
@@ -1147,6 +1215,7 @@ void Core::takeCfg(const Cfg &c) {
     for (const Grid &g : grids_) live = live || g.st != G::Free;
     if (live) fail("the ASID changes from %u to %u with a grid live or staging", cfg_.asid, c.asid);
   }
+  if (!c.launch_enable) pf57_at_ = pf58_at_ = ~0ull;   // a span launch_enable falls in is not held
   cfg_ = c;
   cfg_seen_ = true;
   demotion_threshold_ = c.demotion_threshold;   // compared at once (J2)
@@ -1185,6 +1254,17 @@ void Core::takeBeat(const Beat &b) {
     if (b.idx != 0) {
       fail("grid beat %u with no grid open", b.idx);
       return;
+    }
+    // PF-57 opens at beat 0 when the grid will be the order's head with its
+    // resources free (no CTA slot taken, no search), launch_enable high, no
+    // kill, and the reset zero done.
+    bool idle = order_.empty() && search_ == 0;
+    for (const Slot &x : slots_) idle = idle && x.st == S::Free;
+    if (idle && cfg_.launch_enable && !killing() && !dead_ && reset_zero_done_) {
+      pf57_at_ = now_;
+      pf57_tag_ = unsigned(b.data & 0xff);
+    } else {
+      pf57_at_ = ~0ull;
     }
     // Beats go straight into a free entry (M3); one is always free at beat 0.
     int e = -1;
@@ -1631,6 +1711,7 @@ void Core::startKill(unsigned kind, uint32_t mask, uint32_t host_grids) {
   kill_epoch_ = (kill_epoch_ + 1) % kEpochs;
   kill_start_at_ = now_;
   kill_st_ = KillSt::Valid;
+  pf57_at_ = pf58_at_ = ~0ull;   // no kill runs: a span a kill crosses is not held
   h_.hit("kill");
   if (h_.note) h_.note("kill", mask);
 }
@@ -1806,6 +1887,8 @@ std::map<std::string, uint64_t> Core::stats() const {
   std::map<std::string, uint64_t> s = stat_;
   s["drain_wait"] = drain_wait_max_;
   s["mig_done_max"] = mig_done_max_;
+  s["pf57_max"] = pf57_max_;
+  s["pf58_max"] = pf58_max_;
   s["sticky_out"] = sticky_out_;
   s["sticky_origin"] = sticky_origin_;
   s["fault_valid"] = fid_.valid;

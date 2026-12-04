@@ -184,14 +184,26 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    (rev 52). widebar (sim/rau/notes/widebar/, 8 warps on one barrier): the
    model passes its values (V-64 only), the stub deadlocks. WI-38 (OI, rev
    53): in swap mode a warp parked between C_BAR_ARRIVE and C_BAR_WAIT
-   resumes past the wait. WI-39 (WA): what admit-per-warp should model;
-   implement after WA rules. Move widebar into test/kernels once it passes
-   on the default host.
+   resumes past the wait. WI-39 ruled (b) (WA rev 95): admit-per-warp done
+   in the model (dealWarp, round-robin one context a cycle; cfg waits for
+   the last warp; 3x12 deals 11/11/10, nothing launches); rau-test
+   wide-ctas. Kernel side WI-40 -> TI-743 (CTAS x WARPS host, --break,
+   widebar3 check-kernel lines; after TI-ceon, with WI-31/32): then add
+   test/kernels/widebar3 (widebar's code, 384 threads). Move widebar into
+   test/kernels once it passes on the default host.
+   PF-57/58 (WA S18): asserted in the model, rau.pf57_max/pf58_max stats.
+   PF-58 opens at a retire while the order is non-empty, excludes every
+   zeroing cycle (any slot), and drops the span if a non-last warp's
+   context frees inside it (soak-contexts: the head waited on contexts,
+   not the retire). Controls pf57-zero, pf58-count-zero; test
+   retire-admit. Kernels: no PF failure, pf58_max 12. Model failures
+   unchanged: atom, lnorm1, slotform, transp4 (WI-27/28), atomkill (same
+   as before; host-kill path, WI-31/32).
    To do: CP-91: O-90
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 54.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
@@ -202,10 +214,10 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    stale ready, P guard, sticky fault, provisional, 0-CTA grid),
    run-tests.sh (PASS line "rau-test: PASS (23 tests)", then
    "--controls": all 25 CCV_BREAKs caught at unit level, 0.6 s total).
-   Since then: self-zero, demote-at, slot-order (all three orders; found the
+   Since then (34 tests, 33 controls now): self-zero, demote-at, slot-order (all three orders; found the
    fallback/at: victim taking an exited warp with its free pending -> stale
    demote; fixed, control victim-exited). 31 tests, 29 controls.
-   Not yet: admit-per-warp (a kernel control; split admission), swap mode.
+   Not yet: swap mode.
 2. Block layer: done (rau_block.cpp in both hosts). CCV_RAU_BREAK=<ctl>
    runs a core control in a kernel (as CCV_MIU_BREAK).
 3. DONE as WI-33 (confirmed, WA rev 92); depths DONE as WI-37. Was: interpretations made
