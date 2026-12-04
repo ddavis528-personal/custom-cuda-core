@@ -172,11 +172,19 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    to RI). The RTL drops mig/map credits after two overlapping migrations
    (stall 1248, stream 2252); lnorm1 has no close demote pair. Rerun the
    leg once RI fixes it.
+   RI took WI-36 as RI-97 (RI rev 125). RA 204 checked: the model already
+   follows it (credits from the channel's count; asserts at rau_core.cpp
+   cond-6, WA-23 (12)); no row. kBins (rau_core.h, 69 bins) and edge-bins
+   test: every bin reached at unit level, control unlisted-bin (32 tests, 30
+   controls; 9a98b3011). WI-19 update (rev 50) to TI: 10 kernel-reached
+   bins proposed for kCoverBins once the model is the default. WI-37 (rev 51)
+   to WA: C7/C13/O1 depths, sources in sim/rau/notes/depth-est/ (time.py
+   times them as check-ngd does).
    To do: CP-91: O-90
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 49, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 51, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
@@ -193,7 +201,7 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    Not yet: admit-per-warp (a kernel control; split admission), swap mode.
 2. Block layer: done (rau_block.cpp in both hosts). CCV_RAU_BREAK=<ctl>
    runs a core control in a kernel (as CCV_MIU_BREAK).
-3. Raise to WA (one WI row; NEXT, the core is pushed): interpretations made
+3. DONE as WI-33 (confirmed, WA rev 92); depths DONE as WI-37. Was: interpretations made
    in the model -- (a) the free-slot order picks the best ELIGIBLE warp (a
    QUEUED warp whose CTA's miu_cta/syu alloc has not left is skipped, not
    blocking); (b) the drain bit is read only after the CTA's syu_alloc free
