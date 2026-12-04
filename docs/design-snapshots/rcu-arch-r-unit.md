@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=R_unit_and_crossbar rev=33 exported=2026-11-18 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *R unit and crossbar*, at revision 33 on 2026-11-18 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=R_unit_and_crossbar rev=35 exported=2026-12-04 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *R unit and crossbar*, at revision 35 on 2026-12-04 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # R unit and crossbar
 
@@ -81,7 +81,7 @@ The collective semantics are O-85: RA-20, adopted by Daniel. Normative text: ISA
 - The register-index form's index register is a renamed source read on R1. Its architectural number sits in \[22:19\], with \[23\] zero, which is DEC's concern.
 - vote's and ballot's ps rides in `imm` in pand/por's first-source format (RA-29 (e)).
 
-Barriers do not reach the RCU in the first build (TI-40, TI-42; RA-25 closed by TI and OA).
+Unguarded barriers do not reach the RCU as barriers (TI-40, TI-42; RA-25 closed by TI and OA). Under release, an unguarded arrive reaches it only as a fence memop, and a guarded arrive as a C\_FENCE followed by the guarded arrive (MA-68 (A), AR 505, OA 617, RA 207, RA 209); see Done, kill and reset.
 
 ## Crossbar
 

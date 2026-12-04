@@ -10,7 +10,7 @@ Its twin for the RAU is [`rau-impl.md`](rau-impl.md). Read section 5 there
 too, since RAU commands every migration PCA carries.
 
 **Status (2026-12-02).** The PCA tab of the per-block specs is at model
-depth, rev 89. Rev 88 folds your PI-2, PI-6, PI-7 and PI-9 as WA answered
+depth, rev 90 (rev 90: RA 202 (2)'s K form for the demotion row stream, rows at most 4 cycles apart). Rev 88 folds your PI-2, PI-6, PI-7 and PI-9 as WA answered
 them (WA tab revs 72-83): the SRAM's two-cycle read (row valid at s+3), the
 reset line, the seven events, the Phase 2 formal exits with AR 494, the
 kill ack's 28 from `kill_valid`'s landing and the dead-warp rule; rev 89

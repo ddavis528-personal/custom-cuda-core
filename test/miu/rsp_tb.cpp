@@ -54,7 +54,7 @@ constexpr unsigned kHW = kTW + kDW + kIW + kGW + kOW + kPW + kNL;
 constexpr unsigned kCW = ccv::kWChwidth;
 constexpr unsigned kMOP = kCW + ccv::kMiuPipes + ccv::kWDisp + 1 + ccv::kLWSpace + ccv::kLWOrdering + 1 + 4 + 1 + 2 + 1;
 constexpr unsigned kAW = kMOP + ccv::prelim::kWMemOp + ccv::prov::kWCtaSlot + ccv::kWWarpId;
-static_assert(kHW == 63 && kAW == 63, "the MQ views' widths (miu_mq)");
+static_assert(kHW <= 64 && kAW == 63, "the MQ views' widths (miu_mq): HI from the generated rob_tag (OI-318)");
 
 enum class Ctl { none, partial, nogroup, nomerge, passslot };
 constexpr unsigned kNC = kNE / kNS, kRTW = 8;

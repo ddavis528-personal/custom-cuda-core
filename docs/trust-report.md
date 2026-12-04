@@ -120,6 +120,8 @@ so this is a build artifact rather than something to remember.
 | `test/formal/fv_link.sv` | — | `CCV_P_TIMEOUT_N` |
 | `test/miu/a2_tb.cpp` | — | — |
 | `test/miu/ids_tb.cpp` | — | — |
+| `test/miu/late_tb.cpp` | — | — |
+| `test/miu/mq_tb.cpp` | — | — |
 | `test/miu/pass_tb.cpp` | — | — |
 | `test/miu/rec_top.sv` | — | `CCV_MEMOP_CREDITS` |
 | `test/miu/rsp_tb.cpp` | — | — |
@@ -133,7 +135,9 @@ so this is a build artifact rather than something to remember.
 | `test/rcu/kill_tb.cpp` | — | — |
 | `test/rcu/killsleep_tb.cpp` | — | — |
 | `test/rcu/lanes_tb.cpp` | — | — |
+| `test/rcu/mem_tb.cpp` | — | — |
 | `test/rcu/mig_tb.cpp` | — | — |
+| `test/rcu/r_tb.cpp` | — | — |
 | `test/rcu/rcu_q53_chk.sv` | — | `CCV_LAT_LANE`, `CCV_LAT_SFU`, `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO`, `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
 | `test/rcu/tb_cg_rcu_clk.sv` | — | `CCV_CG_HYST_W` |
 | `test/smoke/credit_smoke.sv` | — | `CCV_P_TIMEOUT_N` |
