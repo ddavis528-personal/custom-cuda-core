@@ -284,6 +284,8 @@
 #   only a fence carries an ordering          ordering-on-load: DEC's output
 #     (IS-11)                                    and MIU refuse each of vadd's 7
 #                                                loads; memop-ordering: MIU alone
+#   a guarded bar.arrive is refused under     guarded-arrive: DEC refuses each
+#     CCV_BAR_RELEASE (OA 617)                   arrive transp4 decodes
 #   the suite issues out of order: enough     --in-order: the same traces held
 #     instructions ahead of older ones, deep     in program order fail the
 #     enough (tools/check-ooo.py)                floor
@@ -3368,6 +3370,15 @@ if [ "$n" = 7 ] && [ "$m" = 7 ] && [ "$o" = 7 ] && [ "$(field "$log" check_failu
   say "--break ordering-on-load: DEC, OOE and MIU refuse" "PASS (7 loads each)"
 else
   bad "--break ordering-on-load" "$n DEC, $o OOE and $m MIU refusals (want 7 each): $(grep '^KERNEL' "$log")"
+fi
+
+L="$B/kernel_guarded-arrive.log"
+"$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break guarded-arrive >"$L" 2>&1
+n=$(grep -c "^CHECK dec: seq [0-9]* is a guarded bar.arrive, which DEC refuses under CCV_BAR_RELEASE" "$L")
+if [ "$n" -ge 1 ]; then
+  say "--break guarded-arrive: DEC refuses it" "PASS ($n arrives)"
+else
+  bad "--break guarded-arrive" "no DEC refusal: $(grep '^KERNEL' "$L")"
 fi
 
 "$SKEL" --kernel "$K" --break memop-ordering >"$B/kernel_memop-ordering.log" 2>&1
