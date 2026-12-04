@@ -45,6 +45,7 @@ module ccv_dcu (
 `ifdef CCV_CHECK
   assign clk_gated = cg_gated;
 `endif
+  assign slot_guar = '0;
   assign csr_rsp = '0;
   assign csr_credit = '0;
   assign miu_dcu_req_s0_credit = '0;
