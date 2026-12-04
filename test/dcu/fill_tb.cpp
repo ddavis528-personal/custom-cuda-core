@@ -201,7 +201,7 @@ struct Bench {
   void quiet() {
     dut->fv_cc03h = 0;
     dut->wdv_cc05h = 0;
-    dut->atk_cc05h = 0;
+    dut->atk_cc06h = 0;
   }
   void reset() {
     dut->rst_n = 0;
@@ -241,6 +241,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   std::optional<Pay> pay;
   bool readNow = false;
   std::array<bool, kNfb> wreq{};   // a write already sent for the buffer
+  std::array<unsigned, kNfb> patk{};   // dcu_rarb's takes last cycle, its atk flop now
   unsigned rid_next = 0;
   unsigned cov_takes_before_write = 0, cov_write_before_takes = 0;
 
@@ -255,6 +256,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     b.expect(bool(d.crv_cc06h) == m.crv, "credit back");
     b.expect(bool(d.xv_cc06h) == m.xv, "entry free");
     if (m.xv) b.expect(d.xid_cc06h == m.xid, "freed entry " + std::to_string(d.xid_cc06h));
+    b.expect(d.bnl_cc04h == m.newq, "listing lead " + std::to_string(d.bnl_cc04h) + " want " +
+                                        std::to_string(m.newq));
+    b.expect(bool(d.fpend_cc05h) == (m.fv_q || m.newq != 0), "fill pending");
     for (unsigned i = 0; i < kNfb; ++i) {
       const Buf &x = m.b[i];
       b.expect(bool(d.bv_cc05h >> i & 1) == x.lst, "buffer " + std::to_string(i) + " listed");
@@ -280,7 +284,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     std::array<unsigned, kNfb> owe{};
     for (unsigned i = 0; i < kNfb; ++i) {
       lst[i] = d.bv_cc05h >> i & 1;
-      owe[i] = (d.bcnt_cc05h >> (i * kWlc)) & 7;
+      // Less last cycle's takes, which this cycle's atk carries in.
+      owe[i] = ((d.bcnt_cc05h >> (i * kWlc)) & 7) - patk[i];
       if (!lst[i]) wreq[i] = false;
     }
 
@@ -357,9 +362,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       atkw |= tk << (i * kWlc);
       if (tk && !wreq[i]) ++cov_takes_before_write;
     }
-    d.atk_cc05h = atkw;
+    // dcu_rarb's atk is its flop: last cycle's takes arrive now.
+    unsigned patkw = 0;
+    for (unsigned i = 0; i < kNfb; ++i) patkw |= patk[i] << (i * kWlc);
+    d.atk_cc06h = patkw;
 
-    m.step(fv, frid, fdata, fown, fmiss, fcnt, flist, wd, atk);
+    m.step(fv, frid, fdata, fown, fmiss, fcnt, flist, wd, patk);
+    patk = atk;
     b.edge();
 
     // The next cycle's payload and entry read.

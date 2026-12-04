@@ -35,7 +35,13 @@
 //        entry (the buffer's req_id) frees, both from flops a cycle on.
 //
 // Answers: dcu_rarb takes a buffer's answers in list order and reports how
-// many it took each cycle (atk); the count owed falls by them.
+// many it took each cycle (atk, from its flop: a cycle after the take); the
+// count owed falls by them, so a buffer frees a cycle after dcu_rarb's last
+// take at the earliest. dcu_rarb keeps its own count (DI-148): it reads the
+// listing lead (bnl, the buffer captured last cycle, one hot, with dcu_mshr's
+// entry read on the same cycle), the list from F+2, and fpend (a fill landed
+// and not yet listed: its take's cycle and its lead's), each from a flop of
+// its own here.
 //
 // Not here yet: part 2's writeback acknowledgement (no buffer, the credit at
 // once, the entry freed at F+1), part 3's store merge before the encode, and
@@ -45,8 +51,8 @@
 // capture (the flopped valid and its chosen buffer), the staging line behind
 // the flopped valid; its check bits, count and list behind the capture a
 // cycle on, and the write request's payload behind any capture a cycle on. The control (busy, written, the
-// counts owed as they fall, the pick, the pulses) is written every cycle,
-// within the module's 2%.
+// counts owed as they fall, the pick, the pulses, dcu_rarb's lead and fpend
+// copies) is written every cycle, within the module's 2%.
 //
 // The cross-bank picks (g_mpick): dcu_mpick folded in here, a named block
 // of its own (DI-67, MA rev 229; DCU tab rev 152), so that its grant and
@@ -147,8 +153,11 @@ module dcu_fill #(
   output logic [NFB-1:0]         bmiss_cc05h,
   output logic [NFB*LB-1:0]      bdata_cc05h,
   output logic [NFB*CW-1:0]      bchk_cc05h,
-  // dcu_rarb: the answers it took from each buffer this cycle.
-  input  logic [NFB*WLC-1:0]     atk_cc05h,
+  // dcu_rarb: the listing lead (F+1, one hot) and fpend (F and F+1).
+  output logic [NFB-1:0]         bnl_cc04h,
+  output logic                   fpend_cc05h,
+  // dcu_rarb: the answers it took from each buffer last cycle (its flop).
+  input  logic [NFB*WLC-1:0]     atk_cc06h,
   // The free: ccv_mlc_dcu_rsp's credit back, and dcu_mshr's entry.
   output logic                   crv_cc06h,
   output logic                   xv_cc06h,
@@ -257,6 +266,16 @@ module dcu_fill #(
   always_ff @(posedge dcu_core_clk) begin
     new_q_cc05h  <= rst_r01h ? '0 : take_cc05h;
   end
+  // dcu_rarb's copies (NGD-7): the lead, and a fill landed not yet listed
+  // (the flopped valid's cycle, the take, and the lead's).
+  (* keep *) logic [NFB-1:0] bnl_q_cc04h;
+  (* keep *) logic           fpend_q_cc05h;
+  always_ff @(posedge dcu_core_clk) begin
+    bnl_q_cc04h   <= rst_r01h ? '0 : take_cc05h;
+    fpend_q_cc05h <= !rst_r01h && (fv_cc03h || fv_q_cc04h);
+  end
+  assign bnl_cc04h   = bnl_q_cc04h;
+  assign fpend_cc05h = fpend_q_cc05h;
 
   // ---- F+2: the write request's payload (DI-39) -----------------------------
   logic [WFB-1:0] nidx_cc05h;
@@ -309,7 +328,7 @@ module dcu_fill #(
       wdone_cc05h[b] = 1'b0;
       for (int k = 0; k < NBK; k++)
         wdone_cc05h[b] = wdone_cc05h[b] || (wdv_cc05h[k] && wdb_cc05h[k*WFB +: WFB] == WFB'(b));
-      cntn_cc05h[b] = new_q_cc05h[b] ? frc_cc05h : cnt_q_cc05h[b] - atk_cc05h[b*WLC +: WLC];
+      cntn_cc05h[b] = new_q_cc05h[b] ? frc_cc05h : cnt_q_cc05h[b] - atk_cc06h[b*WLC +: WLC];
       // Written, listed and owing nothing (its own flops: a free is a cycle
       // after the last answer or the write).
       ready_cc05h[b] = busy_q_cc05h[b] && lst_q_cc05h[b] && wrt_q_cc05h[b] && cnt_q_cc05h[b] == '0;
@@ -359,8 +378,8 @@ module dcu_fill #(
     for (int b = 0; b < NFB; b++) begin
       wr_ok_cc05h = wr_ok_cc05h && (!wdone_cc05h[b] ||
                                     (busy_q_cc05h[b] && lst_q_cc05h[b] && !wrt_q_cc05h[b]));
-      tk_ok_cc05h = tk_ok_cc05h && cnt_q_cc05h[b] >= atk_cc05h[b*WLC +: WLC] &&
-                    (atk_cc05h[b*WLC +: WLC] == '0 || lst_q_cc05h[b]);
+      tk_ok_cc05h = tk_ok_cc05h && cnt_q_cc05h[b] >= atk_cc06h[b*WLC +: WLC] &&
+                    (atk_cc06h[b*WLC +: WLC] == '0 || lst_q_cc05h[b]);
     end
   end
   `CCV_ASSERT(fill_buffer_free, !fv_q_cc04h || !(|(fsel_q_cc05h & busy_q_cc05h)) && |fsel_q_cc05h)
