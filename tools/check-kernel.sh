@@ -1840,6 +1840,36 @@ else
   else
     bad "CCV_RAU_IMPL=model: swap's oracle follows the warp" "model: $(grep '^KERNEL' "$L"); orc-by-hw: $(grep '^KERNEL' "$L.orc")"
   fi
+  # A machine check's kill quiesces (WI re:MI-149, MI-150): its mask names
+  # every warp, and FET waits for the epoch notice only of a live, resident
+  # one (an exited or demoted warp gets none), and PCA drops a killed warp's
+  # late rows instead of building its context again. Each run below hung to
+  # the cycle cap before, under the RAU model; the controls bring it back.
+  why=""; fx=0; fd=0; pd=0
+  for c in swap:1 transp4:2 predmerge:3 provswap:1 provswap:2 stall:1; do
+    L="$B/kernel_mcekill_${c%%:*}_${c#*:}.log"
+    CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=${c#*:} "$SKEL" --kernel "build/oracle/${c%%:*}/oracle.jsonl" >"$L" 2>&1
+    [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why $c"
+    fx=$((fx + $(cover "$L" fet_kill_exited))); fd=$((fd + $(cover "$L" fet_kill_demoted))); pd=$((pd + $(cover "$L" pca_kill_drop)))
+  done
+  # vadd6's cold-TLB UE under the MIU model, with either RAU (MI-150).
+  for r in model stub; do
+    L="$B/kernel_mcekill_vadd6_$r.log"
+    CCV_RAU_IMPL=$r CCV_MIU_IMPL=model CCV_MIU_TLB=cold CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 60000 >"$L" 2>&1
+    [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why vadd6/rau=$r"
+  done
+  L="$B/kernel_mcekill_brk_fet.log"
+  CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
+  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from fet' "$L" || why="$why fet-kill-waits-exited"
+  L="$B/kernel_mcekill_brk_pca.log"
+  CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-kill-keeps-late >"$L" 2>&1
+  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from pca' "$L" || why="$why pca-kill-keeps-late"
+  [ "$fx" -gt 0 ] && [ "$fd" -gt 0 ] && [ "$pd" -gt 0 ] || why="$why bins(exited=$fx demoted=$fd pca_drop=$pd)"
+  if [ -z "$why" ]; then
+    say "a machine check's kill completes under the RAU model" "PASS (8 runs; fet_kill_exited=$fx fet_kill_demoted=$fd pca_kill_drop=$pd; 2 controls hang)"
+  else
+    bad "a machine check's kill completes under the RAU model" "failed:$why"
+  fi
 fi
 # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
 # the fallback policy declines no demotion at the default P, and three at a

@@ -5429,13 +5429,27 @@ private:
   /// exception), and FET acks the kill only once every killed warp's
   /// notice is in. Control fet-reset-on-kill: the slot goes at the kill,
   /// as before, and such a free finds nothing live.
+  /// A warp whose every lane has exited holds no slot OOE will send a
+  /// notice for once RAU frees it, and FET never sees that free (its slot
+  /// is cleared only when another warp takes it), so FET does not wait on
+  /// it (WI re:MI-149 (1): a machine check's all-ones mask named exited,
+  /// freed warps and FET waited on them to the cycle cap). Nor on a warp
+  /// demoted before the kill (below). Control fet-kill-waits-exited: it
+  /// waits on both again.
   void onKill(uint32_t mask, unsigned) override {
     for (auto &w : warps_)
       if (mask >> (w.first & 31) & 1u) {
+        // Demoted before the kill: its epoch notice came at the demotion and
+        // OOE holds nothing of it, so none comes for the kill (provswap under
+        // the RAU model, WI re:MI-150). Restoring warps still wait.
+        const bool demoted = w.second.stopped && !w.second.restoring;
         w.second.stopped = true;
         w.second.await_redirect = false;
         if (k_.brk == "fet-reset-on-kill" || w.second.tier1 == kNoSlot) w.second.tier1 = kNoSlot;
-        else kill_wait_ |= 1u << (w.first & 31);
+        else if (k_.brk == "fet-kill-waits-exited") kill_wait_ |= 1u << (w.first & 31);
+        else if (demoted) { w.second.tier1 = kNoSlot; w.second.live = 0; k_.hit("fet_kill_demoted"); }
+        else if (w.second.lanes) kill_wait_ |= 1u << (w.first & 31);
+        else k_.hit("fet_kill_exited");
       }
   }
   uint32_t kill_wait_ = 0;   ///< killed warps whose epoch notice FET awaits
@@ -7168,8 +7182,24 @@ private:
   std::deque<Out> out_;
   uint64_t hold_until_ = 0;            ///< early-restore-done's delay
 
-  /// A kill drops every killed warp's context, parked or moving (V-24).
+  /// A kill drops every killed warp's context, parked or moving (V-24),
+  /// and every row, PC group or demotion command of a killed warp that
+  /// lands while the kill is pending: one already on its link when the
+  /// kill came would otherwise make the context anew, and PCA would never
+  /// be quiet (WI re:MI-149 (2); the PCA model drops them too, PI-7).
+  /// Taking it returns its credit. After the ack a warp may be launched and
+  /// demoted afresh, so its next command is taken. Control
+  /// pca-kill-keeps-late: a late arrival is filed as before.
+  uint32_t dead_ = 0;
+  bool dropDead(unsigned w) {
+    if (!(dead_ >> (w & 31) & 1u)) return false;
+    if (!killPending()) { dead_ &= ~(1u << (w & 31)); return false; }
+    if (k_.brk == "pca-kill-keeps-late") return false;
+    k_.hit("pca_kill_drop");
+    return true;
+  }
   void onKill(uint32_t mask, unsigned) override {
+    dead_ |= mask;
     for (auto it = ctx_.begin(); it != ctx_.end();)
       it = mask >> (it->first & 31) & 1u ? ctx_.erase(it) : std::next(it);
     for (auto it = array_.begin(); it != array_.end();)
@@ -7187,7 +7217,9 @@ private:
       const Bits m = take(c.rau_pca_mig, 0).payload;
       const unsigned w = unsigned(get(m, c.rau_pca_mig, "warp_id"));
       const unsigned pl = unsigned(get(m, c.rau_pca_mig, "pca_place"));
-      if (get(m, c.rau_pca_mig, "direction") == 0) {
+      if (get(m, c.rau_pca_mig, "direction") == 0 && dropDead(w)) {
+        // a killed warp's late command: dropped (dropDead)
+      } else if (get(m, c.rau_pca_mig, "direction") == 0) {
         if (pl >= ccv::kPcaPlaces) k_.fail("pca: place %u is past CCV_PCA_PLACES (%u)", pl, ccv::kPcaPlaces);
         if (array_.count(pl)) k_.fail("pca: place %u is already held, by warp %u", pl, array_[pl].warp);
         // or claimed by a demotion still arriving
@@ -7230,16 +7262,19 @@ private:
       const unsigned dl = field(c.rcu_pca, "row_data").lsb;
       std::array<uint32_t, kLanes> row{};
       for (unsigned l = 0; l != kLanes; ++l) row[l] = uint32_t(m.get(dl + 32 * l, 32));
+      if (!dropDead(w)) {
       Ctx &x = ctx_[w];
       x.rows[r] = row;
       k_.parked[k_.orcIdx(w)].rows[r] = row;
       if (r >= kArchGprs) x.preds = true;
       check(w);
+      }
     }
     if (has(c.fet_pca, 0)) {
       const Receiver::Msg mm = take(c.fet_pca, 0);
       const Bits &m = mm.payload;
       const unsigned w = unsigned(get(m, c.fet_pca, "warp_id"));
+      if (!dropDead(w)) {
       // The PCs, as FET sent them (IS-17): recorded per lane for the check.
       const FieldDesc &lp = field(c.fet_pca, "lane_pcs");
       const uint64_t up = get(m, c.fet_pca, "pc_upper");
@@ -7251,6 +7286,7 @@ private:
       x.pc_msg = m;
       x.pc_tid = mm.tid;
       check(w);
+      }
     }
     // A restore: one row a cycle, then the PCs, then the ack.
     // early-restore-done: the PCs and the ack first, the rows 40 cycles
