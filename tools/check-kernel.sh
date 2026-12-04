@@ -1842,12 +1842,14 @@ else
   fi
 fi
 # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
-# the fallback policy declines no demotion at the default P, and three at a
+# the fallback policy declines no demotion at the default P, and some at a
 # P no restored warp reaches, which only the cfg can have told RAU. OOE's
 # head-stall report is off by default since OA 585 (1); the fallback policy
-# needs it, so this run sets the legacy threshold (kDemotionThreshold, 50).
+# needs it, so this run sets it. At pf55's sizes (ROB 36) the legacy 50
+# (kDemotionThreshold) leaves transp4 three demotions, none retriggered before
+# P, so nothing to decline; 40 gives 0 at P=8 and 26 at P=1000 (OI-320).
 L="$B/kernel_transp4_p.log"
-FB="CCV_OOE_CONFIG=demote_fallback=50"
+FB="CCV_OOE_CONFIG=demote_fallback=40"
 env "$FB" CCV_RAU_DEMOTE=fallback "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
 env "$FB" CCV_RAU_DEMOTE=fallback CCV_RAU_P=1000 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L.1000" 2>&1
 if [ "$(cover "$L" decline_P)" = 0 ] && [ "$(cover "$L.1000" decline_P)" -gt 0 ] &&
