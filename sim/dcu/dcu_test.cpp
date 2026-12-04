@@ -1136,6 +1136,31 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
 
+  // MA-68 (AR 505): a fill's merged stores are answered only once their
+  // bytes are in the line, and its loads read the merged line.
+  // store-answer-before-merge answers the stores at the floor, refused.
+  for (bool ctl : {false, true})
+    test(ctl ? "store-answer-before-merge-control" : "fill-merge-answer-order", [&] {
+      Config c = cfg(9);
+      if (ctl) c.brk = "store-answer-before-merge";
+      Bench b(c);
+      for (unsigned i = 0; i != c.merge; ++i) b.reqs[i] = {st(i % kSlots, 1 + i, 0x2000, i, uint8_t(0x21 * (i + 1)))};
+      b.reqs[c.merge] = {rd(0, 20, 0x2000)};
+      b.run(150);
+      if (ctl) {
+        EXPECT(refused(b, "before its last merge"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.peaks["dcu_fill_merge_max"] == c.merge, "merged %llu",
+             (unsigned long long)b.h.peaks["dcu_fill_merge_max"]);
+      bool all = b.rsp(20) != nullptr;
+      for (unsigned i = 0; all && i != c.merge; ++i) all = b.rsp(20)->line[i] == uint8_t(0x21 * (i + 1));
+      EXPECT(all, "the fill's load reads every merged store");
+      for (unsigned i = 0; i != c.merge; ++i)
+        EXPECT(b.rsp(1 + i), "store %u answered", 1 + i);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
   // A store hit on a shared line is an upgrade (AcquireData, its own way);
   // dcu-st-shared writes the shared line in place, refused.
   for (bool ctl : {false, true})

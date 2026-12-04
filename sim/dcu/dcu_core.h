@@ -104,6 +104,11 @@ struct Rsp {
   uint64_t pa = 0;     ///< a hit's line (the park's descriptor and pin; MA rev 408)
   int way = -1;        ///< a hit's way, an index into l1_, or -1
   int ent = -1;        ///< a late answer's bank whose entry credit it holds until it launches (MA rev 411 (a)), or -1
+  /// A fill's answer: the cycle its fill buffer took the last store it
+  /// merged (F + k + 1 for k merged), 0 if none; it may launch only after
+  /// (MA-68, AR 505: a store is answered once its bytes are in the line, and
+  /// every answer from that fill reads the merged line).
+  uint64_t merged = 0;
 };
 
 /// A request launched on ccv_dcu_mlc_req.
