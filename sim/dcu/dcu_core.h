@@ -86,6 +86,10 @@ struct Rsp {
   bool data = false;   ///< read_data carries a line
   Line line{};
   bool hit = false, mlc_miss = false;
+  /// ownership_granted (MA rev 458): an exclusive request (an AtomRead)
+  /// answered on a line DCU holds exclusive (owned) once its read is done,
+  /// a hit's or the fill's that granted it.
+  bool own = false;
   /// The stored bit in error under `line` (MA-28 (c), AR 401), or -1: the
   /// block sends the check bits of `line` as written and this bit flipped.
   int flip = -1;
@@ -545,6 +549,7 @@ private:
   }
   void mlcReq(MlcOp op, uint64_t pa, const Line *d, unsigned id, uint64_t tid, uint64_t d2);
   void onFill(const Fill &f);
+  void exclAnswer(const Req &r, const Way &w, Rsp &s);
   Way *install(uint64_t pa, const Line &l, bool owned, bool dirty);
   static bool fullLine(const Req &r, const std::string &brk);
   void merge(Line &l, const Req &r) const;
