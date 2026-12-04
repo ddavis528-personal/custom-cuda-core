@@ -57,32 +57,38 @@ bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
 ## State
-- LANDED e172a5bd on both branches via the 12-02 daily sweep (full release
-  gate PASS; release 594301c2; snapshot tag refused, local only). It holds
-  256c1e16 (task 130: per-lifetime oracle binding, RULE=evict, grid_cause 2,
-  first_ctaid text, safe sentence, spare overlay, DISCARD_BOUND 25; TI-713)
-  and 13 merged branches (WI's RAU model 5f99894c among them).
-- Register: last row TI-713 (rev 704). Bookmarks file current.
-  Rulings and drafts: /home/user/ti-rau2-notes.txt.
-- ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain; gates only
-  with OI's RTL at those sizes. Rebase first.
-- Roster: WI (session_01QPk2jzTVJ6n7VNnoinY5Md, tab a6f35a42-72ad) and PI
-  (session_01QPk2jwn2SMZaq2ZEqkeg8m, tab a7a89d54-1290) not in roster: compose
-  notices by hand. Run notice.py from ti-rau1 (main checkout's roster stale).
+- LANDED eb2dbab0 on both branches (task 133 part A, RESUMED SCOPED PASS):
+  MA-67 bounds as params (lambda 2: stage 31, LQB 185, probe 271), probe on
+  TIMEOUT_MEM, gen-interfaces held-channel timeout rule, break names
+  dcu-no-yield / miu-ignores-level. TI-718 (rev 709), noticed MA AR DI MI.
+  Before it b67fecc1 (TI-717).
+- Usage outage 12-03 ~02:35-22:00 UTC: no sweep on reset. Daniel launching
+  SW now (12-03 22:10); no SW tab/SWEEP-n yet. TI runs no routine sweep
+  once SW has a session; TI is the only fallback (two missed SW sweeps with
+  TI active between; claim row first; never right after a shared outage).
+- ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain. RI-94
+  done; MI-138 (1): MIU ready for rob_tag 8 / ROB 36 (2bd7f9fcb on
+  ccr-58815650-0ch1hh). RA 205: RCU carries rob_tag only (answer hold vs
+  carry). Rebase first; with OI-318.
+- Run notice.py from ti-rau1. Rulings/drafts: /home/user/ti-rau2-notes.txt.
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
 
 ## In flight / next (in this order)
-1. Task 132 bundle: merge RI b638c9d7 (ccr-888218a3-20cauz) and, with it,
-   links.json credit_form rcu_pca_mig@rcu REG->COMB (RA 202 (3), task 94);
-   bindCtx resets the host rat/prat at a new lifetime (WI rev 33, provswap);
-   orc-by-hw check-kernel line on swap under CCV_RAU_IMPL=model reading
-   check_failures (exits 0); srd count-1 check; DI re-pin 18e4c8c7 (gate-
-   scratch/DI-pins) + MI-131's 3 miu=model pins; CCV_DCU_FILL_MERGE_MAX 4 +
-   require bound <= CCV_P_TIMEOUT_N (DI-108, MA rev 402: formula in DI-108);
-   pca_rcu_mig backpressure text (RA 185 (5); check AR agreement first).
-2. Stub MIU spares only on spare=1 together with OI-317's OOE push.
-3. Task 118 rest, task 126 rest, task 131 SECDED proof, task 129 PI items,
-   task 127 RAU formal. TI-690 CG at 80 for MA once MI's fixes land.
+1. Task 133 part B (plan in notes): level port slot_guar (point kind,
+   dcu->miu), gen-top wiring (refuse staged dcu_miu_rsp), stub DCU knob,
+   stub MIU honours it, generated receive assertion, control
+   miu-ignores-level. Waits on MI/DI name + MI's offset (TI-718 (5)).
+2. ti-pf55 sizes with OI-318 (MI-138 (1) clears MI's hold).
+3. RA 202 (3)/204: links.json rcu_pca_mig RCU end COMB (task 94); check
+   pca_rcu_mig hold text. RA 203: rss-run.py miu_snd + ooe_rename,
+   heavy-units; check-cg python3 6.5 GB. PI-12 (task 129): blocks.list,
+   -Isim/pca, makePcaModel, gate-scope rtl/pca test/pca -> pca formal,
+   transp4 at:760 CCV_PCA_IMPL=model line (bank_stall, max_write_wait 6).
+4. Task 135: check-kernel atom-rec-release-a1 (atomkill, MEMOPS_INFLIGHT=2,
+   miu=model) once MI's A1-A3 hold lands (MI-140; MA 426 withdrew the
+   reserve param).
+5. MI-131 (4); stub MIU spare=1 with OI-317; tasks 118, 126, 131, PI-10,
+   127; TI-690 CG for MA.
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
