@@ -30,18 +30,21 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
 - Read the ISA from the pinned snapshot (tools/compiler.lock 6536de5 = v1.8
   era); v1.9 (O-88..O-94, IS-28) is on IS's compiler branch 8d23f02.
 
-- Sweep integrator (TI-714, DA; docs/sweep-integrator.md): nothing changes
-  until SW's first SWEEP-n notice. Then: edit the daily task
-  (trig_01MmZit7vdodk53aSzPFTW9G) to keep only the register read and drop
-  the repo merge; after each SWEEP-n merge the source commit it names (never
-  the release branch); gate-push refuses a branch lacking both of the last 2
-  releases' sources. A conflict SWEEP-n names in our files: merge the
-  release source, settle, gate, push. PI never runs the integrator sweep:
-  only TI may fall back to it (TI-715 amends TI-714 (6)).
+- Sweep integrator ACTIVE since SWEEP-1 (TI-714; docs/sweep-integrator.md):
+  SW merges every branch; PI never merges other agents' branches. After each
+  SWEEP-n (SW tab), merge the source commit it names (never release) with
+  sweep-merge, gate, push. gate-push refuses a branch lacking both of the
+  last 2 releases' sources. A conflict SWEEP-n names in our files: merge the
+  source, settle, gate, push. Daily task (trig_01MmZit7vdodk53aSzPFTW9G)
+  already edited to match. PI never runs the integrator sweep.
+- rtl/top/g: stray empty file (PI-14, TI). A gate deletes it from the
+  checkout; restore with git checkout -- rtl/top/g, never commit either way.
 
 ## Register bookmarks (daily sweep 2026-12-04 10:55, Friday)
 Conventions 24, AR 505, OA 617, IS 212, TI 722, OI 520, CP 167, MA 446, MI 178,
-DI 175, DA 141, WA 91, RA 209, RI 124, WI 41, PI 16, SW 5, PCA tab 90.
+DI 175, DA 141, WA 91, RA 209, RI 124, WI 41, PI 17, SW 7, PCA tab 90.
+SWEEP-1: release 1a74c7d9, source 99914fa7, merged as 097f2a46 (64107edd
+full PASS pushed before it). PI-14 raised (rev 17), TI notified.
 Pushed 1fd9fdcb (scoped PASS): TI's 8945abb4 (PI-13 fix; CCV_RESUME=1 safe
 again) and the K-form check. Sweep 12-04 merged 6 branches clean via
 sweep-merge (126afa13 14, 183cc441 26, 3868632d 17, 564baaef 90, 5e4d6c70 2,
