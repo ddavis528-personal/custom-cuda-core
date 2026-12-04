@@ -23,6 +23,12 @@ case "$unit" in
       "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" \
       "$PWD/rtl/dcu/dcu_btag.sv" \
       "$PWD/test/dcu/btag_tb.cpp" ;;
+  dcu_park)
+    vl dcu_park "" "" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_pb)   # the control build: an entry written in a check's cycle not compared (DCU tab rev 209)
+    vl dcu_park "+define+CCV_CTL_PARK_PIN_BYPASS" "" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_ce)   # the control build: CE entries left out of the cap's count (DCU tab rev 209)
+    vl dcu_park "+define+CCV_CTL_PARK_CAP_IGNORES_CE" "" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_bctl)
     vl dcu_bctl "" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_rel)   # the control build: a write's reservation released at its grant

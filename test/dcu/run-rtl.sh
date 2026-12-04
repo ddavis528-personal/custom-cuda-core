@@ -26,6 +26,12 @@
 #            (dcu-miss-reorder) and early (a miss offered at its own D2, not
 #            a cycle on: DI-66), which must fail, and twolook (two live lookups to
 #            the bank, MIU's pass-wins-bank), which must fail mshr_one_lookup
+#   dcu_park: test/dcu/park_tb.cpp, one bank's response park (DCU tab rev
+#            209: entries from the D4 carry and the D5 CE, the oldest's
+#            re-read on a go, the cap's count, the old bit and the three pin
+#            checks, the entry being written included), and its control
+#            builds pinbypass (CCV_CTL_PARK_PIN_BYPASS) and capce
+#            (CCV_CTL_PARK_CAP_IGNORES_CE), which must fail
 #   dcu_fill_mpick: test/dcu/mpick_tb.cpp, dcu_fill's cross-bank picks
 #            (g_mpick, folded in from dcu_mpick: DI-67) (the retry grant
 #            and its D2 port, the MLC send, its credits and payload), and its
@@ -154,4 +160,14 @@ for seed in 1 2 3; do
 done
 control dcu_fill nowait
 control dcu_fill highest
+for seed in 1 2 3; do
+  bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
+done
+# The park's two control builds (DCU tab rev 209 (5)): a descriptor written
+# in a matching check's cycle not compared, and CE entries left out of the
+# cap's count; the pin answers and the count must differ from the model's.
+test/dcu/cg-build.sh dcu_park_pb "$B/dcu_park_pb" >"$B/dcu_park_pb.build.log" 2>&1
+control dcu_park_pb pinbypass
+test/dcu/cg-build.sh dcu_park_ce "$B/dcu_park_ce" >"$B/dcu_park_ce.build.log" 2>&1
+control dcu_park_ce capce
 exit $fail
