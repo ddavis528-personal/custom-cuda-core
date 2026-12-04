@@ -90,7 +90,7 @@ else
   say "release arrive decodes as a fence" "FAIL ($B/dec_check.log)"; fail=1
 fi
 if [ -x "$B/dec_check" ] && ! CCV_BAR_RELEASE=1 "$B/dec_check" --control norel >"$B/dec_check.norel.log" 2>&1 &&
-   grep -q "control norel: .* [1-9][0-9]* mismatches)$" "$B/dec_check.norel.log"; then
+   grep -q "control norel: .*FAIL ([1-9][0-9]* mismatches)$" "$B/dec_check.norel.log"; then
   say "release arrive control norel" "caught"
 else
   say "release arrive control norel" "NOT CAUGHT ($B/dec_check.norel.log)"; fail=1
