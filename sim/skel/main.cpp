@@ -179,6 +179,13 @@ void drive(Vccv_common_chk_bank &bank, Machine &m) {
       setRange(bank.payload, ci.payload_base + uint64_t(s) * cd.bits, o.payload, 0, cd.bits);
     }
   }
+  // Level holds (schema level_hold; AR 497, MI-141, TI-718): each fabric as
+  // its channel's source reads it this cycle, fab_cur (gen-skel kHoldFab).
+  static_assert(kNumHolds <= 8, "hold_lvl is one Verilated byte");
+  uint32_t hl = 0;
+  for (unsigned i = 0; i != kNumHolds; ++i)
+    hl |= uint32_t(m.fabCur()[kHoldFab[i]] & 1) << i;
+  bank.hold_lvl = hl;
   // No stub sleeps and none wakes (Q-33): the wake checkers see a receiver
   // that is never gated, so they hold and stay quiet.
   for (unsigned k = 0; k != kNumChanInsts; ++k) {

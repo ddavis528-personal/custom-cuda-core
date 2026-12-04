@@ -330,13 +330,23 @@
       "doc": "k, DCU's park cap per bank (MA-67 (3), MA rev 413-414): a bank issues no read while k of its late answers are parked, so the excess waits in its bank queue holding its entry credit and no data. DCU-internal (AR 499 (3)); a term of CCV_DCU_PARK and of the bank-queue bound."
     },
     {
+      "name": "CCV_DCU_READ_TO_SLOT",
+      "value": 3,
+      "status": "tunable",
+      "source": "DI-128, MA rev 428",
+      "decided_at": "DI-128",
+      "require": "CCV_DCU_READ_TO_SLOT >= 1",
+      "doc": "R, a bank read's cycles from issue to the cycle its response slot is known missed (DI-128: D + 3, the response flop; no answer can park before then). DCU-internal, no MIU-visible latency; a term of CCV_DCU_PARK_INFLIGHT."
+    },
+    {
       "name": "CCV_DCU_PARK_INFLIGHT",
       "value": 2,
       "status": "provisional",
-      "source": "DI-125, MA rev 423, DI-126",
-      "decided_at": "MA rev 423 (DI's to restate as a derive once its read-lateness term D is a parameter)",
+      "decided_at": "DI-128 (MA rev 428)",
+      "derive": "cdiv(CCV_DCU_READ_TO_SLOT + 1, 2)",
+      "source": "DI-125, MA rev 423, DI-126, DI-128",
       "require": "CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT < CCV_DCU_WAYS",
-      "doc": "i, a bank's reads already issued within a read's lateness when its k-th answer parks, so they can still park past the cap (DI-125): ceil((D + 3) / the bank's read interval of 2) = 2 (MA rev 423). D, the read's lateness term, has no parameter yet, so this is a value: DI states it and this becomes the derive. Measured on coremark128: a bank's peak is k + 1 (DI-126). The require is a set's parked answers against its ways, each parked answer pinning its line (MA rev 423)."
+      "doc": "i, a bank's reads already issued within a read's lateness when its k-th answer parks, so they can still park past the cap (DI-125): cdiv(R + 1, 2) with R = CCV_DCU_READ_TO_SLOT and 2 the bank's read interval (one read every other cycle, the 2-cycle bank turn CCV_DCU_LOAD_QUEUE_BOUND already counts; DI-128). Measured on coremark128: a bank's peak is k + 1 (DI-126). The require is a set's parked answers against its ways, each parked answer pinning its line (MA rev 423)."
     },
     {
       "name": "CCV_DCU_PARK",
