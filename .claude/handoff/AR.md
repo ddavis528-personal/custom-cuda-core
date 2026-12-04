@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 503, TI 708, OA 614, OI 519, IS 211,
+- **Bookmarks** (revs read through): AR 505, TI 712, OA 617, OI 519, IS 211,
   RA 205, RI 122, CP 167, MA 425, DA 141, Conventions 24, MI 161, DI 164,
   WA 87, WI 36, PI 14, SW 1 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
@@ -857,11 +857,15 @@ Credit rules (TI-49):
 - DCU 64 sets now (512 on ti-nohit). CCV_L_PAGE_SHIFT 16.
 
 ## Open work (most urgent first)
-- 12-03 sweep (292 commits, HEAD past 85e4ec72b) unpushed until a full
-  gate PASS. The CCV_RESUME=1 run failed only check-sweep: CCV_RESUME leaks
-  into tools/check-sweep.sh's daily-sweep (SW's; fix CCV_RESUME=0 in its
-  sweep()), raised as AR 504 to SW. Rerun full gates without CCV_RESUME
-  until SW fixes it.
+- AR 505 (MA-68, barriers order memory): (A) ruled, every arrive is a
+  CTA-scope release fence. OA 615-617 (a guarded arrive cracks into fence +
+  arrive), RA 207-208, MA (3) closed with DI's CHECKs, TI-719 built behind
+  CCV_BAR_RELEASE (default 1; inert until OI's barNop and RI's rcu_decode).
+  Open: MA's cost (5) (S1 past 0.2% -> Daniel); IS's ISA text is held by
+  Daniel until (5) (IS O-95, with a wait-side acquire). AR owes the DEC
+  spec tab: a guarded arrive cracks into fence then arrive (OA 617).
+- AR 504 fixed by TI-722 (8945abb4): CCV_RESUME is safe for gates again.
+  MA-67 closed (part B, slot_guar, landed 8945abb4).
 
 000n. **PCA places (AR 431 .702820, 11-28; TI, RA, RI, OI rung).** gtw32
    (32 warps) hung: a demote took its PCA place only at drained, all 28 held.
