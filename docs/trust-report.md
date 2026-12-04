@@ -91,8 +91,8 @@ so this is a build artifact rather than something to remember.
 | `sim/dcu/dcu_core.cpp` | — | `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_WAYPRED_BITS`, `CCV_LAT_L1_HIT` |
 | `sim/dcu/dcu_core.h` | — | — |
 | `sim/dcu/dcu_p1.cpp` | — | `CCV_DCU_BANK_AGE`, `CCV_DCU_SETS`, `CCV_DCU_WAYS` |
-| `sim/dcu/dcu_test.cpp` | — | `CCV_DCU_LOAD_QUEUE_BOUND` |
-| `sim/miu/miu_block.cpp` | — | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_MIU_DISCARD_BOUND`, `CCV_MIU_KILL_CMPL_BOUND`, `CCV_MIU_KILL_QUIESCE`, `CCV_P_TIMEOUT_MEM` |
+| `sim/dcu/dcu_test.cpp` | — | `CCV_DCU_FILL_ANSWER_BOUND`, `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_RSP_STAGE_BOUND` |
+| `sim/miu/miu_block.cpp` | — | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_MIU_DISCARD_BOUND`, `CCV_MIU_KILL_CMPL_BOUND`, `CCV_MIU_KILL_QUIESCE` |
 | `sim/ooe/ooe_block.cpp` | — | `CCV_DONE_SLOT_RCU`, `CCV_LAT_L1_MISS_WAKE` |
 | `sim/ooe/ooe_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_P_BR_CKPTS`, `CCV_P_W_FETCH_EPOCH` |
 | `sim/ooe/ooe_core.h` | — | — |

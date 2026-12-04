@@ -33,7 +33,11 @@ HEAD = "REGISTER-NOTICE v1"
 PING = "REGISTER-PING v1"
 PONG = "REGISTER-PONG v1"
 FIELD = re.compile(r"(\w+)=(\S+)")
-ID = re.compile(r"^(re:)?[A-Z]{2}-\d+$")
+# A row ID: a tab's prefix (two letters, or SW's SWEEP-n announcements; SW-4)
+# and a number, or re: and one. selftest holds it, with the two-letter
+# pattern it replaced as the control.
+ID = re.compile(r"^(re:)?[A-Z]{2,5}-\d+$")
+ID_TWO = re.compile(r"^(re:)?[A-Z]{2}-\d+$")
 
 
 def roster():
@@ -55,7 +59,7 @@ def compose(args):
     rows = [x.strip() for x in args.rows.split(",") if x.strip()]
     bad = [x for x in rows if not ID.match(x)]
     if not rows or bad:
-        sys.exit(f"notice.py: rows must be IDs like OA-17 or re:OI-50, got {bad or rows}")
+        sys.exit(f"notice.py: rows must be IDs like OA-17, SWEEP-1 or re:OI-50, got {bad or rows}")
     summary = " ".join(args.summary.split())[:300]
     return (f"{HEAD} from={args.src.upper()} to={args.dst.upper()} tab={src['tab']} "
             f"rows={','.join(rows)} rev={args.rev}\n"
@@ -75,6 +79,37 @@ def parse(text):
     if not all(ID.match(x) for x in f["rows"]) or f["from"] not in roster()["agents"]:
         return None
     return f
+
+
+def selftest():
+    """SWEEP-n and SW-n compose and parse back; malformed IDs are refused.
+    The control: under the two-letter pattern SWEEP-1 is refused."""
+    global ID
+    good, bad = ["SWEEP-1", "re:SW-3", "TI-735", "re:OA-17"], ["sweep-1", "S-1", "SWEEPS-1", "SW3", "re:", "TI-"]
+
+    def run(pat):
+        global ID
+        ID, errs = pat, []
+        a = argparse.Namespace(src="SW", dst="TI", rows=",".join(good), rev=7, summary="selftest")
+        try:
+            f = parse(compose(a))
+        except SystemExit as e:
+            return [f"compose refused: {e}"]
+        if not f or f["rows"] != good or f["from"] != "SW" or f["rev"] != "7":
+            errs.append(f"parse gave {f}")
+        errs += [f"{x} accepted" for x in bad if ID.match(x)]
+        return errs
+
+    keep = ID
+    try:
+        errs, ctl = run(keep), run(ID_TWO)
+    finally:
+        ID = keep
+    if errs:
+        sys.exit("notice.py selftest: " + "; ".join(errs))
+    if not ctl:
+        sys.exit("notice.py selftest: control not caught (the two-letter pattern took SWEEP-1)")
+    print(f"notice.py selftest: {len(good)} IDs compose and parse, {len(bad)} refused; control caught ({ctl[0]})")
 
 
 def fields(text, head, need):
@@ -152,6 +187,7 @@ def main():
     c.add_argument("--rev", required=True, type=int, help="your tab's rev after the write")
     c.add_argument("--summary", required=True, help="one line: what the rows ask or answer")
     sub.add_parser("parse")
+    sub.add_parser("selftest")
     g = sub.add_parser("ping")
     g.add_argument("--from", dest="src", required=True)
     g.add_argument("--to", dest="dst", required=True)
@@ -173,6 +209,8 @@ def main():
         print(s)
     elif a.cmd == "compose":
         print(compose(a))
+    elif a.cmd == "selftest":
+        selftest()
     elif a.cmd == "parse":
         f = parse(sys.stdin.read())
         if f is None:

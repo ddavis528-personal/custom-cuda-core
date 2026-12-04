@@ -299,6 +299,13 @@ struct OpInfo {
   /// .shared (ISA section 5.1): space 1 on the memop, no window shift, and
   /// MIU sends it to SPM rather than DCU (TI's rev 230).
   bool shared = false;
+  /// A barrier arrive that is also a CTA-scope release fence (AR-505, MA-68
+  /// option A): sched_attr rs_miu with mem_kind fence beside serial arrive,
+  /// not exec_rcu, lat_class completion; DEC fills a fence's memop fields.
+  /// OOE sends it to MIU as a fence and retires it on MIU's completion,
+  /// reporting the arrive to SYU at retire. Under CCV_BAR_RELEASE=0
+  /// (barRelease()) the row reads as today's control-class arrive.
+  bool release = false;
 };
 // Where each executes (Q-32, Q-38): the lane executes any opcode with a
 // per-lane input -- a GPR, or its own hardwired index (srd #0). RCU executes
@@ -348,13 +355,32 @@ inline unsigned bypGroupOf(const OpInfo *op) {
   default: return kBypInt;
   }
 }
-/// A barrier uop: like exit, OOE completes it without issue (TI-40).
+/// A barrier uop (TI-40): reported to SYU at retire. A wait, and an arrive
+/// under CCV_BAR_RELEASE=0, complete in OOE without issue, as exit does; an
+/// arrive that carries its release fence (releaseFence) completes on MIU's.
 inline bool isBarrier(const OpInfo *op) { return op->cls == kBarArrive || op->cls == kBarWait; }
+/// CCV_BAR_RELEASE (MA-68): 1, the default, makes bar.arrive a CTA-scope
+/// release fence (AR-505); 0 restores the arrive with no fence, in the
+/// control class, for comparison runs. Read once, as every host reads it.
+inline bool barRelease() {
+  static const bool on = [] {
+    const char *v = std::getenv("CCV_BAR_RELEASE");
+    return !(v && *v) || std::strtoul(v, nullptr, 10) != 0;
+  }();
+  return on;
+}
+/// The op is a fence by its row's `release` (AR-505), and the knob is on.
+inline bool releaseFence(const OpInfo *op) { return op->release && barRelease(); }
+/// An arrive's fence ordering, in the ISA's fence layout (IS-11, O-73): scope
+/// [2:0] 0, the issuing CTA's threads; ordering [4:3] 2, release.
+enum : unsigned { kFenceScopeCta = 0, kFenceOrdRelease = 2,
+                  kArriveOrdering = kFenceScopeCta | kFenceOrdRelease << 3 };
 inline uint32_t schedAttrOf(const OpInfo *op) {
-  const bool mem = op->cls == kLoad || op->cls == kStore || op->cls == kFence || op->cls == kAtomic;
-  const unsigned memk = op->cls == kStore ? kMemKStore : op->cls == kFence ? kMemKFence
+  const bool rel = releaseFence(op);
+  const bool mem = op->cls == kLoad || op->cls == kStore || op->cls == kFence || op->cls == kAtomic || rel;
+  const unsigned memk = op->cls == kStore ? kMemKStore : op->cls == kFence || rel ? kMemKFence
                       : op->cls == kAtomic ? kMemKAtomic : kMemKLoad;
-  const bool ctl = op->cls == kExit || isBarrier(op);
+  const bool ctl = op->cls == kExit || (isBarrier(op) && !rel);
   const unsigned ser = op->cls == kExit ? kSerExit : op->cls == kBarWait ? kSerBarrier
                      : op->cls == kBarArrive ? kSerArrive : op->cls == kNop ? kSerNop
                      : op->chw ? kSerChwidth : kSerNone;
@@ -368,7 +394,7 @@ inline uint32_t schedAttrOf(const OpInfo *op) {
   // at CCV_LAT_SFU: lat_class 4, slot 4 (OI-145 (3), RA's rev 146, RI-51).
   const unsigned lat = op->cls == kNop ? kLatRcu
                      : op->cls == kLoad ? kLatL1
-                     : op->cls == kStore || op->cls == kFence || op->cls == kAtomic ? kLatCompletion
+                     : op->cls == kStore || op->cls == kFence || op->cls == kAtomic || rel ? kLatCompletion
                      : op->cross ? kLatCollective
                      : execRcu(op) || ctl ? kLatRcu
                      : op->byp == int(kBypSfu) ? kLatSfu : kLatLane;
@@ -754,6 +780,8 @@ protected:
   /// kills every warp of the context, IS-2), which is the only one yet.
   virtual void onKill(uint32_t /*mask*/, unsigned /*epoch*/) {}
   virtual bool killQuiet(uint32_t /*mask*/) const { return !busy(); }
+  /// A kill has come and this block has not yet acked it.
+  bool killPending() const { return kill_pending_; }
 
   bool can(unsigned chan, unsigned slot, unsigned inst = 0) {
     const int j = outIdx(chan, slot, inst);
@@ -1021,7 +1049,8 @@ struct Q { unsigned slot; Bits msg; uint64_t tid; };
 enum : unsigned { kPoolDone = ~0u, kRcuOnlyDone = ~0u - 1 };
 /// The class that completes on CCV_DONE_SLOT_RCU: what RCU executes alone at
 /// CCV_LAT_RCU (a cross-lane op is RCU's too, but warp-collective).
-inline bool rcuOnlyDone(const OpInfo *op) { return inRcu(op->cls) || isBarrier(op); }
+/// A barrier that carries its release fence is a memop, MIU's to complete.
+inline bool rcuOnlyDone(const OpInfo *op) { return inRcu(op->cls) || (isBarrier(op) && !releaseFence(op)); }
 /// R's GPR write (RA-16 (a), RA-29 (a); AR's rev 265): one write port, RW,
 /// for every class R executes, because each writes at A+2: the RCU-only
 /// class (movi, call's link) at CCV_LAT_RCU - 1, and the collectives early,
