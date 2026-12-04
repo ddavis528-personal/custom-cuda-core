@@ -89,7 +89,6 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds RH's.
   - MI-119 repro details sent to OI: env, params, commands, CHECK line, diff. The likely differences are RH's untracked streamw16/w32 kernels (oa526/kernels-untracked) and CCV_MIU_SAFE now opt-in (AR 491). E built w16 with SAFE=1 explicit: 48038 cycles, same as B. Offered the kernel files (push only with Daniel's OK).
   - Daniel APPROVED gate-scratch/RH-exp. Pushed a3ba21a9 (44b3e3bb + stream kernels + rh-exp/ scripts and patches). Worktree /home/user/rh-exp. Future RH scripts may go there. Told OI/MI.
 - TI-714 (DA): SW is the one sweep integrator. From SWEEP-1, merge the source SWEEP-n names before pushing the handoff; gate-push refuses pushes lacking one of the last 2 release sources. Ponged TI. TI-715: only TI may fall back to the integrator sweep; RH never sweeps.
-- Pongs: this branch's docs/register/roster.json is stale (it has no MI). Compose pongs with origin/release's notice.py and roster, copied into the scratchpad. The 12-04 weekly pings (AR, OA, TI, OI, CP, IS, RA, RI, MA, MI) were all answered.
 - DONE: OA 546 cm128 rerun reported (M3-192 2305867, M3-320 2297041, OFF-192 2290262, OFF-320 2315798, A2zc 2300800; all CHECK 0).
 - DONE (OI): P512-384 R160/R128 (OI-283; 14.80/14.89/14.96 at 153 lines) and OA 553 arms a/b/c reported (names >> RS 192 > MSHR/credits ~ ROB). Bins n7_* in /home/user/rh-jobs/oa526/bin; logs ~/ccv-logs/oa547.
 - MA-1 DONE and sent 19:41Z 11-17 (all clean): rh-jobs/ma1/ma1.sh at cc5f3f04, worktree dropped, ~/ccv-logs/ma1

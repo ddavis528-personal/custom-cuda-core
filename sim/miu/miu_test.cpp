@@ -243,18 +243,6 @@ static void readyGap() {
     }
   }
   CHECK(readyAckGap(1, 1) == 0 && readyAckGap(0, 1) == 0);
-  // MI-100 (17): an arrival under the mask is legal within the latest
-  // kill's flight only; a second kill restarts the window, not the floor.
-  {
-    KillFlight kf(8);
-    CHECK(!kf.pastFlight(k + 100));
-    kf.kill(k);
-    CHECK(!kf.pastFlight(k + 8) && kf.pastFlight(k + 9));   // negative: past the flight
-    kf.kill(k + 5);
-    CHECK(!kf.pastFlight(k + 13) && kf.pastFlight(k + 14));
-    kf.ack();
-    CHECK(!kf.pastFlight(k + 100));
-  }
   // MA rev 375: the directed case, today's crossings (ready 2, ack 1) with
   // the flight forced to 0. The floor at the gap: the ready sent in the
   // landing's cycle lands with the ack, which passes; the floor at 0: the

@@ -353,11 +353,7 @@ public:
   /// oldest start.
   void kill(uint64_t valid_at) {
     if (!open()) start_ = valid_at;
-    last_ = valid_at;
   }
-  /// MI-100 (17) (WA-24 (17)): a memop of a masked warp landing now was
-  /// sent after OOE saw the latest kill: past its flight, before the ack.
-  bool pastFlight(uint64_t now) const { return open() && now - last_ > flight_; }
   bool open() const { return start_ != kNone; }
   uint64_t since(uint64_t now) const { return now - start_; }
   /// The ack may leave in cycle now (and MIU holds nothing else).
@@ -370,7 +366,6 @@ private:
   static constexpr uint64_t kNone = ~uint64_t(0);
   uint64_t flight_, gap_;
   uint64_t start_ = kNone;
-  uint64_t last_ = kNone;
 };
 
 /// MA rev 374: a ready sent in cycle s crosses in ready_lat and lands at

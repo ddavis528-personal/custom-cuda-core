@@ -16,5 +16,5 @@ READ first=1066 last=1066 lines=1 memop_cap=10 mlc_ids_cap=256 mlc_ids_peak=1 tb
 XFER events=130 launched=130 match=yes channels_seen=32
 - test/top/tb_sv_hosted.sv:93: Verilog $finish
 - S i m u l a t i o n   R e p o r t: Verilator 5.052 2026-09-05
-- Verilator: $finish at 13us; walltime 0.379 s; speed 33.215 us/s
-- Verilator: cpu 0.375 s on 1 threads; allocated 10 MB
+- Verilator: $finish at 13us; walltime 0.719 s; speed 17.510 us/s
+- Verilator: cpu 0.635 s on 1 threads; allocated 10 MB
