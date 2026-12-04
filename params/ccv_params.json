@@ -404,13 +404,13 @@
     },
     {
       "name": "CCV_DCU_LOAD_QUEUE_BOUND",
-      "value": 185,
+      "value": 215,
       "status": "provisional",
-      "source": "MA-67 (4), MA rev 417, AR 499 (4), MA rev 421, MA rev 423, DI-126",
-      "decided_at": "MA rev 423",
-      "derive": "CCV_DCU_BANK_AGE + 2 * (2 * (CCV_DCU_BANK_QDEPTH - 1) + 2 + 1 + 2 * CCV_DCU_MSHR_PER_BANK + CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT) + CCV_DCU_RSP_STAGE_BOUND",
-      "require": "CCV_DCU_LOAD_QUEUE_BOUND + CCV_DCU_RSP_STAGE_BOUND < CCV_P_TIMEOUT_MEM",
-      "doc": "A bank waiter's wait from D to its read, derived from structure as MA-60's store-read bound (MA rev 417): CCV_DCU_BANK_AGE, then each 2-cycle bank turn of what can go ahead: the other lookups (QDEPTH - 1) twice over, booked writes 2, a fix 1, held fills 2 x MSHR_PER_BANK, and the park's re-reads k + i (MA rev 423); plus one capped episode, a response stage. A latency bound of DCU's, not a new mechanism. 185 today (MA rev 423 states 186 with lambda 3); measured max 78 over 71 kernels. The require holds it with a response stage within the memory timeout; the probe read's adds MLC's writeback ack (CCV_LAT_MLC_WBACK)."
+      "source": "MA-67 (4), MA rev 417, AR 499 (4), MA rev 421, MA rev 423, DI-126, MA revs 441 (2), 443, 445, TI-729",
+      "decided_at": "MA rev 443 (2)",
+      "derive": "CCV_DCU_BANK_AGE + 2 * (3 * (CCV_DCU_BANK_QDEPTH - 1) + 2 + 1 + 2 * CCV_DCU_MSHR_PER_BANK + CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT) + CCV_DCU_RSP_STAGE_BOUND",
+      "require": "2 * (CCV_DCU_LOAD_QUEUE_BOUND + CCV_DCU_RSP_STAGE_BOUND) + 2 < CCV_P_TIMEOUT_MEM",
+      "doc": "A bank waiter's wait from D to its read, derived from structure as MA-60's store-read bound (MA rev 417): CCV_DCU_BANK_AGE, then each 2-cycle bank turn of what can go ahead: the other lookups (QDEPTH - 1) thrice over (each may be a CE answered twice, its re-read queued in the bank, MA rev 443 (2)), booked writes 2, a fix 1, held fills 2 x MSHR_PER_BANK, and the park's re-reads k + i (MA rev 423); plus one capped episode, a response stage. A latency bound of DCU's, not a new mechanism. 215 since a CE is answered twice (CCV_DCU_CE_SECOND on, TI-729; 185 before); measured max 78 over 71 kernels without the re-reads. The require holds a CE'd load's whole lifetime within the memory timeout: its first answer and its re-read, each a bank wait and a response stage, plus 2 (MA rev 443, TI-729); the probe read's adds MLC's writeback ack (CCV_LAT_MLC_WBACK)."
     },
     {
       "name": "CCV_LAT_MLC_WBACK",

@@ -241,6 +241,7 @@ job_iface() {
   run "sweep merge settles by history only" tools/sweep-merge.sh --selftest
   run "sweep integrator drops a conflict; pushes carry a release" ./tools/check-sweep.sh
   run "resumed gate carries only what passed on this tree" python3 tools/gate-resume.py --selftest
+  run "register notices carry SWEEP-n and SW-n" python3 .claude/skills/register/notice.py selftest
 }
 
 job_xprop() {

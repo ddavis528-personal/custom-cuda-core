@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-02. Keep this current at every task's end; it is what
+Updated 2026-12-04. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -57,38 +57,43 @@ bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
 ## State
-- LANDED eb2dbab0 on both branches (task 133 part A, RESUMED SCOPED PASS):
-  MA-67 bounds as params (lambda 2: stage 31, LQB 185, probe 271), probe on
-  TIMEOUT_MEM, gen-interfaces held-channel timeout rule, break names
-  dcu-no-yield / miu-ignores-level. TI-718 (rev 709), noticed MA AR DI MI.
-  Before it b67fecc1 (TI-717).
-- Usage outage 12-03 ~02:35-22:00 UTC: no sweep on reset. Daniel launching
-  SW now (12-03 22:10); no SW tab/SWEEP-n yet. TI runs no routine sweep
-  once SW has a session; TI is the only fallback (two missed SW sweeps with
-  TI active between; claim row first; never right after a shared outage).
-- ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain. RI-94
-  done; MI-138 (1): MIU ready for rob_tag 8 / ROB 36 (2bd7f9fcb on
-  ccr-58815650-0ch1hh). RA 205: RCU carries rob_tag only (answer hold vs
-  carry). Rebase first; with OI-318.
-- Run notice.py from ti-rau1. Rulings/drafts: /home/user/ti-rau2-notes.txt.
+- LANDED 38fa6e3b on both branches (SCOPED PASS 29/29): AR-505 release
+  arrive (50b03265), guarded-arrive refusal (1e655e49), RI's rcu_decode fence
+  (RI-96), check-sweep/make-release fail closed. TI-733 (rev 723) noticed AR
+  MA OA RI SW. ti-bar holds 2a759026 (stray rtl/top/g removed) UNPUSHED,
+  backed up on gate-scratch/TI-bar: goes out with the next gated push.
+- 12-04 incident: a failed fixture clone ran check-sweep inside ti-bar,
+  emptied verify.sh, made a local release commit and pushed origin `main`
+  (now 71e141a8, an ancestor of both branches). A session cannot delete it;
+  Daniel asked (TI-726). Fixed in 38fa6e3b.
+- Friday pings 12-04: all 15 sent and ponged; every agent's ping ponged.
+- SW live (session in roster). TI sweeps only as fallback (rules below).
+- ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain (OI-318).
+- notice.py from /home/user/ti-133b. Rulings/drafts: /home/user/ti-rau2-notes.txt.
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
 
 ## In flight / next (in this order)
-1. Task 133 part B (plan in notes): level port slot_guar (point kind,
-   dcu->miu), gen-top wiring (refuse staged dcu_miu_rsp), stub DCU knob,
-   stub MIU honours it, generated receive assertion, control
-   miu-ignores-level. Waits on MI/DI name + MI's offset (TI-718 (5)).
-2. ti-pf55 sizes with OI-318 (MI-138 (1) clears MI's hold).
-3. RA 202 (3)/204: links.json rcu_pca_mig RCU end COMB (task 94); check
-   pca_rcu_mig hold text. RA 203: rss-run.py miu_snd + ooe_rename,
-   heavy-units; check-cg python3 6.5 GB. PI-12 (task 129): blocks.list,
-   -Isim/pca, makePcaModel, gate-scope rtl/pca test/pca -> pca formal,
-   transp4 at:760 CCV_PCA_IMPL=model line (bank_stall, max_write_wait 6).
-4. Task 135: check-kernel atom-rec-release-a1 (atomkill, MEMOPS_INFLIGHT=2,
-   miu=model) once MI's A1-A3 hold lands (MI-140; MA 426 withdrew the
-   reserve param).
-5. MI-131 (4); stub MIU spare=1 with OI-317; tasks 118, 126, 131, PI-10,
-   127; TI-690 CG for MA.
+0. Task 137 (ti-kh, /home/user/ti-kh, ff5ab7e9 on gate-scratch/TI-kh, built):
+   FET waits only on live warps at a machine-check kill, PCA drops late rows
+   of killed warps (WI re:MI-149); breaks fet-kill-waits-exited and
+   pca-kill-keeps-late; bins fet_kill_exited, pca_kill_drop. Reruns in
+   scratchpad kh/run.sh (summary.txt). Then check-kernel lines + controls,
+   gate, row re MI-149/150 to MI, WI, WA. MI's MIU-model controls
+   (replay-late, kill-hold-ack, orphan-lost) once MI's 6763f318a/4dbb7adc4 land.
+1. Task 138, the CE_SECOND flip (TI-728..732; MA revs 443, 445): one merge.
+   TI's commit on gate-scratch/TI-ceon from the landed tip: CCV_DCU_LOAD_QUEUE_BOUND
+   3*(QDEPTH-1) (185->215, probe 271->301) + require 2*(LQB+RSP)+2 <
+   CCV_P_TIMEOUT_MEM; stub MIU second answer after a CE; retire breaks
+   ecc-no-fix, ecc-cmpl-on-time; register ce-close-first (MIU model) and
+   ce-second-drop (DCU model); ce_second_answer lines. Merge DI's 9259cbac3
+   (gate-scratch/DI-ce-on) over it; check against MI's 12dc67648 (asked MI
+   for gate-scratch/MI-ceon, TI-732); ring MI, who merges, gates, pushes.
+2. Task 139: barrier-no-release control (transp4 CCV_MIU_HOLD_STORE=300,
+   CCV_BAR_RELEASE=0 fails) + DI's store-answer-before-merge line, after
+   OI's barNop() reads rs_miu.
+3. ti-pf55 sizes with OI-318.
+4. RA 202 (3)/204 (task 94); RA 203 rss; PI-12 (task 129).
+5. MI-131 (4); tasks 118, 126, 131, PI-10, 127; TI-690 CG for MA.
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
