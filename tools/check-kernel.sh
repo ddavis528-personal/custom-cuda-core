@@ -166,6 +166,9 @@
 #     (OA-23, TI-23)                           (vadd): the bank's notice check
 #   a hint's safe requires its no_hit       safe-on-refill (vadd): the bank's
 #     (MA rev 268, TI-629)                     payload_rule
+#   no lookup two cycles after DCU's        miu-ignores-level (vadd6 under
+#     slot_guar stood at MIU (AR 497,          CCV_DCU_FORCE_SLOT_GUAR=1): the
+#     MI-141, TI-718)                          bank's level_hold
 #   a completion echoes its memop's RS      rs-echo (vadd): OOE refuses
 #     entry (OA-23)                            every completion
 #   a done echoes its issue's ROB row       done-row (vadd): OOE refuses
@@ -973,6 +976,7 @@ mlp    l1_hit=0 reexec=4 fill_notice>0 cmpl_hint>0
 mwmiss l1_hit=0
 vadd4  full_line=4 memop_entries_peak=10 memop_entry_at_send>0
 vadd6  full_line=6
+vadd6@CCV_DCU_FORCE_SLOT_GUAR=1 slot_guar_held>0
 swap   slot_reuse=2
 provswap redirect>0 slot_reuse>0
 stall  l1_late>0
@@ -2464,6 +2468,19 @@ if [ "$n" -gt 0 ] && [ "${v:-0}" -gt 0 ]; then
   say "--break safe-on-refill: miu_ooe_cmpl_hint payload_rule" "PASS ($n; violations=$v)"
 else
   bad "--break safe-on-refill" "no payload_rule on miu_ooe_cmpl_hint: $(grep '^KERNEL' "$B/kernel_safe-on-refill.log")"
+fi
+# A declared level hold (schema level_hold; AR 497, MI-141, TI-718): with
+# DCU's slot_guar at MIU's input in t - 2, MIU sends no lookup in t. The bin
+# table runs vadd6 under CCV_DCU_FORCE_SLOT_GUAR=1 clean, lookups held
+# (slot_guar_held); --break miu-ignores-level sends them anyway, and the
+# bank's level_hold must catch it.
+CCV_DCU_FORCE_SLOT_GUAR=1 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --break miu-ignores-level >"$B/kernel_miu-ignores-level.log" 2>&1
+n=$(grep -c "u_miu_dcu_req_hold\.g_level_hold_as" "$B/kernel_miu-ignores-level.log")
+v=$(field "$B/kernel_miu-ignores-level.log" violations)
+if [ "$n" -gt 0 ] && [ "${v:-0}" -gt 0 ]; then
+  say "--break miu-ignores-level: miu_dcu_req level_hold" "PASS ($n; violations=$v)"
+else
+  bad "--break miu-ignores-level" "no level_hold on miu_dcu_req: $(grep '^KERNEL' "$B/kernel_miu-ignores-level.log")"
 fi
 # A discard spares a load sent safe (TI-627, MI-62, MI-64): under
 # CCV_MIU_SAFE=1 the stub marks a global load safe past its fault checks and
