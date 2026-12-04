@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 454,
-DA 141, MI 180, WA 91, DI 182, TI 729, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
+Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 455,
+DA 141, MI 180, WA 91, DI 183, TI 730, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -86,13 +86,13 @@ this file's git log (the trim commit after 5bcf2f43).
    entries, pin compares a cycle ahead, old bit; CE second answers take
    entries, cap counts them); level flop in dcu_rarb (~110 flops); dcu_bctl
    (24.96 NGD) gets one flopped requester, pre-qualified if over 25.
-   Controls park-pin-bypass, park-cap-ignores-ce. DI-143 (MA 454, tab rev
+   Controls park-pin-bypass, park-cap-ignores-ce. DI-143 (MA 455, tab rev
    209): re-read only with rarb's flopped per-bank go + slot; descriptor 23
    bits; i = 3 (CE write at D5), PARK 40, RSP_STAGE 33, LQ 219, probe 307.
-   TI-740 applied the params (e3ad85a3). DI-144 (MA 454, tab rev 213): go
+   TI-740 applied the params (e3ad85a3). DI-144 (MA 455, tab rev 213): go
    decided at L-5 from the req wire valids, go flop to dcu_bctl + dcu_park;
-   re-read beats a late-held fill (+2 on DI-37) if DI's bound report holds,
-   else free bit also excludes fills turning held by L-3. DI-145/146 (MA 454,
+   DI-147 (MA 455): free bit also excludes fills turning held by L-3 (the +2
+   broke FILL_MERGE_MAX's credit require); no param moves. DI-145/146 (MA 455,
    tab rev 215): STORE_READ_BOUND 186 (to TI); dcu_park ports signed; rarb
    never gives a bank go on consecutive cycles. Watch Phase 2b.
 5. Refresh docs/design-snapshots miu-spec / dcu-spec after the tab edits.
