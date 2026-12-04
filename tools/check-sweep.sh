@@ -33,7 +33,11 @@ br bad a.txt bad
 br other a.txt other
 git checkout -q -B main "$base"
 
-sweep() { CCV_FOREGROUND=1 CCV_LOGDIR="$T/$1" bash tools/daily-sweep.sh --no-push "${@:2}" >"$T/$1.out" 2>&1; }
+# A fixture sweep is never a resumed one: a resumed gate exports CCV_RESUME=1,
+# under which daily-sweep.sh leaves every moved branch (WI-30, WA-32, RA 206).
+# The check itself always runs as a resumed gate would run it (AR 504).
+export CCV_RESUME=1
+sweep() { CCV_RESUME=0 CCV_FOREGROUND=1 CCV_LOGDIR="$T/$1" bash tools/daily-sweep.sh --no-push "${@:2}" >"$T/$1.out" 2>&1; }
 
 # 1. --integrator: other conflicts with bad on a.txt (merged first by name).
 sweep l1 --integrator; st=$?
@@ -50,6 +54,16 @@ if [ $st = 3 ] && grep -q 'conflicts outside generated files' "$T/l2.out"; then
   ok "control: without --integrator the sweep stops on it" "exit 3"
 else
   bad "control: without --integrator the sweep stops on it" "exit $st"
+fi
+
+# Control: a fixture sweep that lets the resumed gate's CCV_RESUME=1 through
+# leaves every moved branch and merges nothing, which is why sweep() pins it.
+git reset -q --hard "$base"
+CCV_FOREGROUND=1 CCV_LOGDIR="$T/l3" bash tools/daily-sweep.sh --no-push --integrator >"$T/l3.out" 2>&1; st=$?
+if [ $st = 0 ] && grep -q 'resume: other moved' "$T/l3.out" && [ "$(git rev-parse HEAD)" = "$base" ]; then
+  ok "control: CCV_RESUME=1 let through leaves every branch" "merged nothing"
+else
+  bad "control: CCV_RESUME=1 let through leaves every branch" "exit $st: $(tail -2 "$T/l3.out" | tr '\n' ' ')"
 fi
 
 # 2. release_check: a release whose message names base's tree source.

@@ -166,6 +166,9 @@
 #     (OA-23, TI-23)                           (vadd): the bank's notice check
 #   a hint's safe requires its no_hit       safe-on-refill (vadd): the bank's
 #     (MA rev 268, TI-629)                     payload_rule
+#   no lookup two cycles after DCU's        miu-ignores-level (vadd6 under
+#     slot_guar stood at MIU (AR 497,          CCV_DCU_FORCE_SLOT_GUAR=1): the
+#     MI-141, TI-718)                          bank's level_hold
 #   a completion echoes its memop's RS      rs-echo (vadd): OOE refuses
 #     entry (OA-23)                            every completion
 #   a done echoes its issue's ROB row       done-row (vadd): OOE refuses
@@ -973,6 +976,7 @@ mlp    l1_hit=0 reexec=4 fill_notice>0 cmpl_hint>0
 mwmiss l1_hit=0
 vadd4  full_line=4 memop_entries_peak=10 memop_entry_at_send>0
 vadd6  full_line=6
+vadd6@CCV_DCU_FORCE_SLOT_GUAR=1 slot_guar_held>0
 swap   slot_reuse=2
 provswap redirect>0 slot_reuse>0
 stall  l1_late>0
@@ -1399,7 +1403,9 @@ else
   # Its stderr apart: the cap's note, unbuffered, can land inside a buffered
   # %Error line and hide its quiesced_at_end (task 118's longer COVER line
   # moved the buffer's edge there). The checks below read stdout's lines.
-  CCV_TB_LATENCY=1000 "$SKEL" --kernel "$cb/o/coremark128/oracle.jsonl" --cycles 45000 >"$cbl" 2>"$cbl.stderr"
+  # Pinned to the stub MIU (MI-146): the stress is the stub's memop hold;
+  # the MIU model's longest is 3752, under the 4096 the control narrows to.
+  CCV_MIU_IMPL=stub CCV_TB_LATENCY=1000 "$SKEL" --kernel "$cb/o/coremark128/oracle.jsonl" --cycles 45000 >"$cbl" 2>"$cbl.stderr"
   rwn=$(grep -c 'response_within_n' "$cbl")
   other=$(grep '^CHECK' "$cbl" | grep -vc '^CHECK lane [0-9]*: seq [0-9]* operand ')
   asrt=$(grep '%Error' "$cbl" | grep -vc 'quiesced_at_end')
@@ -1418,7 +1424,7 @@ else
     elif ! tools/build-skel.sh "$B/skel-memop-narrow" "$cb/bank-memop-narrow.sv"; then
       bad "coremark128: memop watchdog control" "the narrowed bank does not build ($B/skel-memop-narrow.log)"
     else
-      CCV_TB_LATENCY=1000 "$B/skel-memop-narrow/ccv-skel" --kernel "$cb/o/coremark128/oracle.jsonl" --cycles 45000 >"$cb/ctl.log" 2>&1
+      CCV_MIU_IMPL=stub CCV_TB_LATENCY=1000 "$B/skel-memop-narrow/ccv-skel" --kernel "$cb/o/coremark128/oracle.jsonl" --cycles 45000 >"$cb/ctl.log" 2>&1
       # Both narrowed must fire (AR 352 (3)): memop's at 4096, and
       # dec_ooe_uop's, whose credits wait on memop's (CCV_P_TIMEOUT_UOP), at
       # 2048: since MA-34 (eight memops in flight) the run's longest uop hold
@@ -2465,6 +2471,19 @@ if [ "$n" -gt 0 ] && [ "${v:-0}" -gt 0 ]; then
 else
   bad "--break safe-on-refill" "no payload_rule on miu_ooe_cmpl_hint: $(grep '^KERNEL' "$B/kernel_safe-on-refill.log")"
 fi
+# A declared level hold (schema level_hold; AR 497, MI-141, TI-718): with
+# DCU's slot_guar at MIU's input in t - 2, MIU sends no lookup in t. The bin
+# table runs vadd6 under CCV_DCU_FORCE_SLOT_GUAR=1 clean, lookups held
+# (slot_guar_held); --break miu-ignores-level sends them anyway, and the
+# bank's level_hold must catch it.
+CCV_DCU_FORCE_SLOT_GUAR=1 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --break miu-ignores-level >"$B/kernel_miu-ignores-level.log" 2>&1
+n=$(grep -c "u_miu_dcu_req_hold\.g_level_hold_as" "$B/kernel_miu-ignores-level.log")
+v=$(field "$B/kernel_miu-ignores-level.log" violations)
+if [ "$n" -gt 0 ] && [ "${v:-0}" -gt 0 ]; then
+  say "--break miu-ignores-level: miu_dcu_req level_hold" "PASS ($n; violations=$v)"
+else
+  bad "--break miu-ignores-level" "no level_hold on miu_dcu_req: $(grep '^KERNEL' "$B/kernel_miu-ignores-level.log")"
+fi
 # A discard spares a load sent safe (TI-627, MI-62, MI-64): under
 # CCV_MIU_SAFE=1 the stub marks a global load safe past its fault checks and
 # keeps it through a demotion's discard. stream under MLC demotion runs clean
@@ -2725,6 +2744,22 @@ for k in predlane predmerge; do
     bad "$k, MIU model, machine-checked" "${w:-quiesced_at_end asked}"
   fi
 done
+# MI-140 (MA rev 426): an atomic's A1 holds its MIU record until its A3,
+# so at CCV_MIU_MEMOPS_INFLIGHT=2 atomkill's A3s still find it. The control,
+# MI's atom-rec-release-a1 (read from CCV_MIU_BREAK by the model), frees the
+# record at A1's completion; every A3 behind it must then be refused.
+log="$B/kernel_atomkill_inflight2.log"
+CCV_MIU_IMPL=model CCV_MIU_MEMOPS_INFLIGHT=2 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl >"$log" 2>&1
+clog="$B/kernel_atom-rec-release-a1.log"
+CCV_MIU_IMPL=model CCV_MIU_MEMOPS_INFLIGHT=2 CCV_MIU_BREAK=atom-rec-release-a1 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl >"$clog" 2>&1
+n=$(grep -c "^CHECK miu: rob tag [0-9]*'s A3 finds no record held from its A1" "$clog")
+if [ "$(field "$log" finished)" != 1 ] || grep -q '^CHECK' "$log"; then
+  bad "atomkill, MIU model, two memops in flight" "$(grep -m1 '^CHECK' "$log") $(grep '^KERNEL' "$log")"
+elif [ "$n" -gt 0 ]; then
+  say "atomkill, MIU model, two memops in flight: A1 holds its record to A3" "PASS (atom-rec-release-a1 refused $n A3s)"
+else
+  bad "atom-rec-release-a1 (atomkill, MIU model)" "no A3 refused: $(grep '^KERNEL' "$clog")"
+fi
 log="$B/kernel_mce-no-exempt.log"
 CCV_MIU_IMPL=model CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/predlane/oracle.jsonl --break mce-no-exempt >"$log" 2>&1
 if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then

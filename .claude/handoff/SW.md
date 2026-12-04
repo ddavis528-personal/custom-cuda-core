@@ -1,5 +1,7 @@
 # SW handoff (sweep integrator)
 
+Session session_01QPk2jvf6wULgurojSgKGjW, branch `ccr-b38c7f66-le34d0` (custom-cuda-core and custom-cuda-complier).
+
 Role created by Daniel, 2026-12-02. The process is `docs/sweep-integrator.md`:
 read it first, then CLAUDE.md. You are the one session that merges every
 agent's pushed work, runs the full clean gate, cuts the release and tells
@@ -29,6 +31,9 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 
 ## The daily sweep (the whole job)
 
+0. Fresh container? (`git rev-parse --is-shallow-repository` says true, or
+   `verilator --version` fails): `git fetch --unshallow origin` and
+   `./tools/setup-toolchain.sh` (about 20 min) before anything else.
 1. Read rows naming SW since your bookmarks (`register-reader`): an extra
    sweep asked for, an owner saying a dropped branch is settled, a ruling.
 2. `CCV_PUSH_BRANCHES=<your branch> tools/daily-sweep.sh --integrator`, then
@@ -86,6 +91,27 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
 
 ## State
 
-- No sweep run yet. The last release before SW: whatever `origin/release`
-  holds when you start (12-02: 75982d0f from da069eef).
-- Open: none.
+- First session (12-03): steps 1-6 done. Roster: SW session and tab
+  (`8e904ad0-1626`, tab order a63; Sweeps, Opens, Responses tables), two
+  commits on this branch, not yet pushed (the first sweep pushes them; until
+  then other agents' rosters lack SW, so they cannot notice SW). Daily task
+  `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
+  `/home/user/sw-register-bookmarks.json`.
+- Session home installed 12-03 (Daniel approved); `--check` matches and the
+  hook prints this file. Subagent types load from the next session start.
+- The clone came shallow: `git fetch --unshallow origin` once per container,
+  or merge bases (and the sweep's order and merges) are wrong. Done 12-03.
+- No sweep run yet. Last release before SW: 75982d0f from da069eef (OA's
+  branch). SWEEP-1 is the first scheduled sweep.
+- Open: SW-1 (AR adds SW to the Conventions prefix table; noticed).
+
+## Branch owners (from commits' Claude-Session trailers, 12-03)
+
+RA ccr-126afa13-clcw9s, TI ccr-183cc441-doowtf, IS ccr-3868632d-p8esoz,
+WA ccr-564baaef-1wyjsz, OI ccr-57eff422-5tdecg, MI ccr-58815650-0ch1hh,
+DI ccr-5e4d6c70-n6402z, WI ccr-5f99894c-6m6fgl, AR ccr-80102643-4n8bv4,
+RI ccr-888218a3-20cauz, OA ccr-9eb50716-lecnjf, RH ccr-c22116ce-1vzyjg,
+PI ccr-d7928e6a-vw8cq0, MA claude/miu-dcu-microarch-spec-664pgr; the
+default branch claude/custom-cuda-core-infra-6msg93 carries TI's commits.
+Re-derive for a new branch: `git log --first-parent -15
+--format='%(trailers:key=Claude-Session,valueonly)' <branch>` against the roster.
