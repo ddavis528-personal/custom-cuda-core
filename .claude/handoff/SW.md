@@ -92,24 +92,27 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
 
 ## State
 
-- First session (12-03): steps 1-6 done. Roster: SW session and tab
-  (`8e904ad0-1626`, tab order a63; Sweeps, Opens, Responses tables), pushed
-  under a scoped gate at 697f34e4 (Daniel's go). Daily task
-  `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json`.
-- **Skip `main` (TI-726):** origin/main (71e141a8) is a stray push from a
-  check-sweep fixture on a full disk, not a working branch. Run every sweep
-  with `--skip=main` and name it as skipped in SWEEP-n, until Daniel deletes
-  it or it is an ancestor of a landed working branch (TI's 38fa6e3b).
-- SW-1 closed (AR 503), SW-2 closed (TI-722: check-sweep's CCV_RESUME leak
-  fixed in b8da879a, on TI's branch; resume works once merged).
-- Session home installed 12-03 (Daniel approved); `--check` matches and the
-  hook prints this file. Subagent types load from the next session start.
-- The clone came shallow: `git fetch --unshallow origin` once per container,
-  or merge bases (and the sweep's order and merges) are wrong. Done 12-03.
-- No sweep run yet. Last release before SW: 75982d0f from da069eef (OA's
-  branch). SWEEP-1 is the first scheduled sweep.
-- Open: none.
+- **Last: SWEEP-1** (12-04): release 1a74c7d9 from source 99914fa7, 11
+  branches merged, none dropped, main skipped. First gate red: check-cg
+  OOM-killed (14 GB cgroup, cg's python 7.25 GB beside ngd); resumed with
+  `CCV_RESUME=1 CCV_JOBS=2`, RESUMED PASS (28 of 29 carried). The remote
+  refuses tags; the snapshot tag stays local (expected, the commit is the
+  identity). Notices to all 15 sessions sent by hand (SW-4).
+- Merges are slow: seven of 11 branches hit the 300 s timeout and fell back to
+  sweep-merge.sh (about 50 min merging). Whole sweep about 9 h with the gate.
+- Open SW-3 (TI): find the unit that peaked in check-cg's OOM. Until TI
+  answers, an OOM-killed check-cg gets a `CCV_RESUME=1 CCV_JOBS=2` rerun, not
+  a skip (no branch is at fault), and it does not count as a design red.
+- Open SW-4 (TI): notice.py's ID pattern `[A-Z]{2}-\d+` refuses SWEEP-n.
+  Until fixed: compose with `--rows SW-<any>` and sed `rows=` to SWEEP-n.
+- `main` (71e141a8) is an ancestor of TI's landed branches since 12-04, so the
+  `--skip=main` rule (TI-726) is over; the next sweep merges it through TI's.
+- Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
+  `/home/user/sw-register-bookmarks.json` (SW tab at rev 7).
+- Session home installed 12-03; the clone was unshallowed 12-03 (repeat per
+  fresh container).
+- Next sweep (SWEEP-2) takes everything pushed after SWEEP-1's first fetch:
+  MI, PI, RH, TI (both), DI, RA, IS, WA, AR, OA, MA.
 
 ## Branch owners (from commits' Claude-Session trailers, 12-03)
 
