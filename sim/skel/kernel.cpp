@@ -4448,7 +4448,8 @@ private:
     }
     // Each class on its own resources: lane ops (the copy among them) on
     // the sections, memops on the pipes, RCU-only ops on R.
-    const bool mem = op && (op->cls == kLoad || op->cls == kStore || op->cls == kFence);
+    // An arrive carrying its release fence is a fence here (AR-505).
+    const bool mem = op && (op->cls == kLoad || op->cls == kStore || op->cls == kFence || releaseFence(op));
     const unsigned want = mem ? kSlotP0 : op && execRcu(op) ? kSlotR : kSlotS0;
     if (groupOf(s) != want)
       k_.fail("rcu: seq %llu, %s, issued on %s; its class issues on %s",
@@ -5163,6 +5164,14 @@ private:
       put(u, c.dec_ooe, "mem_op", kMemFence);
       put(u, c.dec_ooe, "space", kSpaceGlobal);
       put(u, c.dec_ooe, "ordering", r->imms.empty() ? 0u : unsigned(r->imms[0]));
+    } else if (releaseFence(op)) {
+      // A barrier arrive is also a CTA-scope release fence (AR-505, MA-68
+      // option A): a fence's memop, as above, its ordering fixed, not
+      // encoded (scope 0 CTA, ordering 2 release). Its immediate stays the
+      // barrier id, below.
+      put(u, c.dec_ooe, "mem_op", kMemFence);
+      put(u, c.dec_ooe, "space", kSpaceGlobal);
+      put(u, c.dec_ooe, "ordering", kArriveOrdering);
     }
     put(u, c.dec_ooe, "opcode", opcodeOf(op));
     // Three source fields: Format A's rs2 is an independent source (mad.lo's
