@@ -276,6 +276,17 @@
    "by": "TI",
    "date": "2026-11-28",
    "credit": true
+  },
+  {
+   "module": "dcu_rarb",
+   "rule": "CG-1",
+   "target": "crf_q_cc06h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "credit": true,
+   "by": "DI (the DCU tab's dcu_rarb row, rev 216, MA-67; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+   "date": "2026-12-04",
+   "why": "ccv_dcu_miu_rsp's credit returns, one flop a slot (4), each the channel's pulse captured as it arrives: rarb counts each slot's credits in use (up a launch, down a credit back) to give a late or fill answer, or a go, a slot only with a credit beyond the promises not yet launched. The only enable that names a return is the return itself, an input (CG-5), so the capture is written every cycle; the count it feeds is gated on it. rst_cr01h_n and the leads' and level's flops (al_q, fq_q, gq_q, lvl_q) sit within the module's own allowance (5 of 7; 342 flops). Credit-return pulse flops are charged to the receiving block's per-instance 2%, marked credit (Daniel's ruling on RI-14)."
   }
  ]
 }

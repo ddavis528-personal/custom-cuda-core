@@ -1,6 +1,6 @@
 //===-- rarb_tb.cpp - dcu_rarb bench: the response slots and the re-read go ===//
 //
-// Drives dcu_rarb as its neighbours do (DCU tab rev 216; DI-142 to DI-147):
+// Drives dcu_rarb as its neighbours do (DCU tab rev 216; DI-142 to DI-148):
 // dcu_bctl's 8 banks, each answering at most every other cycle, each answer
 // a cycle after its lead: contracted answers on their own slot 4 cycles
 // after ccv_miu_dcu_req's valid on it (some dropped), late answers (some
