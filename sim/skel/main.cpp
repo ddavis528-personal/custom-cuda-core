@@ -179,6 +179,13 @@ void drive(Vccv_common_chk_bank &bank, Machine &m) {
       setRange(bank.payload, ci.payload_base + uint64_t(s) * cd.bits, o.payload, 0, cd.bits);
     }
   }
+  // Level holds (schema level_hold; AR 497, MI-141, TI-718): each fabric as
+  // its channel's source reads it this cycle, fab_cur (gen-skel kHoldFab).
+  static_assert(kNumHolds <= 8, "hold_lvl is one Verilated byte");
+  uint32_t hl = 0;
+  for (unsigned i = 0; i != kNumHolds; ++i)
+    hl |= uint32_t(m.fabCur()[kHoldFab[i]] & 1) << i;
+  bank.hold_lvl = hl;
   // No stub sleeps and none wakes (Q-33): the wake checkers see a receiver
   // that is never gated, so they hold and stay quiet.
   for (unsigned k = 0; k != kNumChanInsts; ++k) {
@@ -320,7 +327,7 @@ int main(int argc, char **argv) {
                       // completion (iii).
                       brk == "exempt-any" || brk == "a3-credit-return" || brk == "a1-credit-at-cmpl" ||
                       brk == "deny-ownership" || brk == "local-no-ctx" || brk == "local-base-slot" ||
-                      brk == "priv-lane0" || brk == "priv-no-ctx" || brk == "done-row" || brk == "rcu-done-pool" || brk == "lead-corrupt" || brk == "lead-fault-replay" || brk == "lead-fault-drop" || brk == "dcu-set-lead" || brk == "dcu-lead-req-id" || brk == "miu-fold-flip" || brk == "dcu-wp-nocompare" || brk == "dcu-fill-early" || brk == "dcu-fill-nostale" || brk == "dcu-mshr-nomerge" || brk == "dcu-miss-reorder" || brk == "dcu-wb-early" || brk == "dcu-wb-refetch" || brk == "dcu-wb-drop" || brk == "dcu-wb-store" || brk == "dcu-st-shared" || brk == "dcu-st-dirty" || brk == "dcu-st-noorder" || brk == "dcu-st-mergeall" || brk == "dcu-ue-noanswer" || brk == "dcu-ue-stale" || brk == "dcu-prb-nostore" || brk == "dcu-prb-nodirty" || brk == "dcu-prb-stale" || brk == "dcu-evictr-unheld" || brk == "dcu-fill-merge-uncapped" || brk == "lead-src-clear" || brk == "lead-copy-corrupt" || brk == "lead-guard-corrupt" || brk == "lead-src-corrupt" || brk == "pmov-all-lanes" || brk == "slot-field-aux" ||
+                      brk == "priv-lane0" || brk == "priv-no-ctx" || brk == "done-row" || brk == "rcu-done-pool" || brk == "lead-corrupt" || brk == "lead-fault-replay" || brk == "lead-fault-drop" || brk == "dcu-set-lead" || brk == "dcu-lead-req-id" || brk == "miu-fold-flip" || brk == "dcu-wp-nocompare" || brk == "dcu-fill-early" || brk == "dcu-fill-nostale" || brk == "dcu-mshr-nomerge" || brk == "dcu-miss-reorder" || brk == "dcu-wb-early" || brk == "dcu-wb-refetch" || brk == "dcu-wb-drop" || brk == "dcu-wb-store" || brk == "dcu-st-shared" || brk == "dcu-st-dirty" || brk == "dcu-st-noorder" || brk == "dcu-st-mergeall" || brk == "dcu-ue-noanswer" || brk == "dcu-ue-stale" || brk == "dcu-prb-nostore" || brk == "dcu-prb-nodirty" || brk == "dcu-prb-stale" || brk == "dcu-evictr-unheld" || brk == "dcu-no-yield" || brk == "miu-ignores-level" || brk == "dcu-fill-merge-uncapped" || brk == "lead-src-clear" || brk == "lead-copy-corrupt" || brk == "lead-guard-corrupt" || brk == "lead-src-corrupt" || brk == "pmov-all-lanes" || brk == "slot-field-aux" ||
                       brk == "narrow-carry" || brk == "lane-unmasked" || brk == "wide-xfer" || brk == "no-chw-mark" ||
                       brk == "xfer-unsigned" || brk == "xfer-ignored" || brk == "chw-mark-always" ||
                       brk == "ret-no-stay" || brk == "pred-taken-any" || brk == "ret-held-by-lanes" ||
