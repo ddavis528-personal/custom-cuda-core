@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 505, TI 712, OA 617, OI 519, IS 211,
-  RA 205, RI 122, CP 167, MA 425, DA 141, Conventions 24, MI 161, DI 164,
-  WA 87, WI 36, PI 14, SW 1 (WA tab node c7e32865-f040, made by AR 11-30)
+- **Bookmarks** (revs read through, 12-04): AR 505, TI 723, OA 617, OI 520,
+  IS 212, RA 209, RI 124, CP 167, MA 441, DA 141, Conventions 24, MI 172,
+  DI 171, WA 91, WI 39, PI 16, SW 5 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
   OI-317 c547843c on gate-scratch/OI-spare is the commit OA prices early
@@ -138,6 +138,11 @@ Credit rules (TI-49):
   TI-715 (TI rev 706): only TI may fall back to tools/daily-sweep.sh
   --integrator, and never right after a shared usage-limit outage; AR never
   runs it. Process in docs/sweep-integrator.md.
+- **12-04 sweep:** merged 11 branches (167 commits; origin/main skipped),
+  regen cfd8a7272, full gate PASS, pushed. Register: no SWEEP-n yet (SW rev
+  5). Friday pings: 14/14 pongs ok (RH's own ping never arrived). MA re:MI-151
+  (FYI): a CE is corrected by DCU's second answer on the same req_id; MIU
+  still checks the syndrome and withholds (AR 401); no interface change.
 - **12-03 sweep:** register: nothing for AR in Needs; no SWEEP-n yet. SW
   (session_01QPk2jvf6wULgurojSgKGjW, tab 8e904ad0-1626) opened; SW-1 done
   by AR: SW row in Conventions prefix table (rev 24), AR 503 (roster SW entry
@@ -862,8 +867,13 @@ Credit rules (TI-49):
   arrive), RA 207-208, MA (3) closed with DI's CHECKs, TI-719 built behind
   CCV_BAR_RELEASE (default 1; inert until OI's barNop and RI's rcu_decode).
   Open: MA's cost (5) (S1 past 0.2% -> Daniel); IS's ISA text is held by
-  Daniel until (5) (IS O-95, with a wait-side acquire). AR owes the DEC
-  spec tab: a guarded arrive cracks into fence then arrive (OA 617).
+  Daniel until (5) (IS 212: "Hold for now"; then IS O-95, with a wait-side
+  acquire). DEC spec tab done (rev 23: a guarded arrive cracks into fence
+  then arrive). TI-733 landed it in 38fa6e3b behind CCV_BAR_RELEASE, but
+  the DEC stub REFUSES a guarded arrive (control guarded-arrive): fail-closed
+  gap against the spec's crack; raise with TI if a kernel needs one. Next:
+  OI's barNop() excludes rs_miu, then the barrier-no-release control and
+  DI's store-answer-before-merge, then MA's cost (5).
 - AR 504 fixed by TI-722 (8945abb4): CCV_RESUME is safe for gates again.
   MA-67 closed (part B, slot_guar, landed 8945abb4).
 
