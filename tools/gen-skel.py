@@ -171,6 +171,10 @@ def build(d, pv, blocks):
                           rules=[(next(l for f, l, _ in fields if f == r["if"]),
                                   next(l for f, l, _ in fields if f == r["then"]))
                                  for r in c.get("payload_rules", [])],
+                          # A declared level hold (level_hold; AR 497, MI-141,
+                          # TI-718): the fabric and the offset at the source's
+                          # ports; tools/gen-interfaces.py has validated it.
+                          hold=c.get("level_hold"),
                           # slot_fields (OA's response OI-93): per field, a
                           # mask of the slots it is defined on; all others.
                           slot_masks={f: sum(1 << (pv[x] if isinstance(x, str) else x)
@@ -273,7 +277,28 @@ def fabrics(d, pv):
     return F, base
 
 
-def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0)):
+def holds(cinst, fabs):
+    """The level holds (level_hold; AR 497, MI-141, TI-718), one per channel
+    instance that declares one: (channel instance, the fabric's slot, the
+    offset where the checker bank watches). The bank sees the valid at the
+    source's wrapper output, its boundary flop and own stages after the
+    source's port, so those add to the schema's offset."""
+    F, _ = fabs
+    at = {f["name"]: f for f in F}
+    H = []
+    for ci in cinst:
+        h = ci["chan"]["hold"]
+        if not h:
+            continue
+        f = at.get(h["fabric"])
+        if f is None or f["kind"] != "broadcast":
+            raise SystemExit("gen-skel: level_hold on %s names %s, not a broadcast fabric"
+                             % (ci["chan"]["name"], h["fabric"]))
+        H.append((ci, f["base"], h["offset"] + ci["src_boundary"] + ci["src_stages"]))
+    return H
+
+
+def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0), H=()):
     L = [BANNER_C, "#ifndef CCV_SKEL_WIRING_H", "#define CCV_SKEL_WIRING_H",
          "", "#include <cstdint>", "", "namespace ccv {", "namespace skel {",
          ""]
@@ -468,13 +493,20 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0)):
     L.append("constexpr unsigned kNumFabs = %d;" % len(F))
     L.append("constexpr unsigned kNumFabSlots = %d;" % nfslots)
     L.append("")
+    L.append("/// Level holds (schema level_hold; AR 497, MI-141, TI-718): per hold,")
+    L.append("/// the fabric slot whose bit 0 drives the checker bank's hold_lvl[i].")
+    L.append("inline constexpr uint16_t kHoldFab[] = {%s};"
+             % ", ".join(str(b) for _, b, _ in H) if H else
+             "inline constexpr uint16_t kHoldFab[] = {0};  // none: hold_lvl[0] tied low")
+    L.append("constexpr unsigned kNumHolds = %d;" % len(H))
+    L.append("")
     L.append("} // namespace skel")
     L.append("} // namespace ccv")
     L.append("#endif // CCV_SKEL_WIRING_H")
     return "\n".join(L) + "\n"
 
 
-def gen_sv(chans, cinst, nslots, pbits):
+def gen_sv(chans, cinst, nslots, pbits, H=()):
     L = [BANNER_C.replace("C++", "SV"), ""]
     L.append("// One ccv_common_chk_credit per slot of every channel instance --")
     L.append("// %d in all. Verilated into the C++ skeleton, which drives these"
@@ -509,6 +541,10 @@ def gen_sv(chans, cinst, nslots, pbits):
     L.append("  // The C++ skeleton drives both low -- no stub sleeps yet -- and the")
     L.append("  // SV top drives the real nets, so the first block that gates its")
     L.append("  // clock is held to the wake contract from its first cycle.")
+    L.append("  // Per level hold (schema level_hold; AR 497, MI-141, TI-718): the")
+    L.append("  // fabric's level as the channel's source reads it this cycle (one")
+    L.append("  // bit, unused, when none is declared).")
+    L.append("  input logic [%d:0]          hold_lvl," % (max(len(H), 1) - 1))
     L.append("  input logic [%d:0]          wake," % (len(cinst) - 1))
     L.append("  input logic [%d:0]          rx_gated" % (len(cinst) - 1))
     L.append("`ifdef CCV_TRACE")
@@ -627,6 +663,18 @@ def gen_sv(chans, cinst, nslots, pbits):
         L.append("    .clk(clk), .rst_n(rst_n), .valid(valid[%d:%d]),"
                  % (hi, lo))
         L.append("    .key({%s}));" % keys)
+    for i, (ci, _, off) in enumerate(H):
+        c = ci["chan"]
+        tag = "%s_i%d" % (c["name"][4:], ci["inst"]) if c["ninst"] > 1 else c["name"][4:]
+        lo, hi = ci["slot_base"], ci["slot_base"] + c["rate"] - 1
+        L.append("  // level_hold: %s at %s's input in t - %d holds every slot in t;"
+                 % (c["hold"]["fabric"], c["src"], c["hold"]["offset"]))
+        L.append("  // + %d boundary + %d stages to the bank's watch point."
+                 % (ci["src_boundary"], ci["src_stages"]))
+        L.append("  ccv_common_chk_hold #(.N(%d), .OFFSET(%d)) u_%s_hold ("
+                 % (c["rate"], off, tag))
+        L.append("    .clk(clk), .rst_n(rst_n), .level(hold_lvl[%d]), .valid(valid[%d:%d]));"
+                 % (i, hi, lo))
     L.append("  // The wake contract (Q-33): valid toward a gated receiver needs this")
     L.append("  // channel instance's wake at least CCV_WAKE_LAT cycles earlier.")
     for k, ci in enumerate(cinst):
@@ -830,8 +878,10 @@ def main():
     check = "--check" in sys.argv
     d, pv, blocks = load()
     binst, chans, cinst, nslots, pbits = build(d, pv, blocks)
-    targets = [(OUT_H, gen_h(binst, chans, cinst, nslots, pbits, blocks, fabrics(d, pv))),
-               (OUT_SV, gen_sv(chans, cinst, nslots, pbits)),
+    fabs = fabrics(d, pv)
+    H = holds(cinst, fabs)
+    targets = [(OUT_H, gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs, H)),
+               (OUT_SV, gen_sv(chans, cinst, nslots, pbits, H)),
                (OUT_PROBE_SV, gen_probe_sv(chans)),
                (OUT_PROBE_INC, gen_probe_inc(chans)),
                (OUT_SLOTS_MD, gen_slots_md(chans, cinst, nslots))]

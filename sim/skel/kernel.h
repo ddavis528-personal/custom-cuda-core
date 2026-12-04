@@ -402,6 +402,9 @@ struct Kernel {
       "credit_hold", "credit_hold_then_sent", "dcu_ent_ret", "dcu_std_ret",
       // Cycles FET held a demotion's migration for its credits (OA 463).
       "mig_credit_wait",
+      // A lookup MIU held while DCU's slot_guar stood (AR 497, MI-141,
+      // TI-718); only CCV_DCU_FORCE_SLOT_GUAR raises it under the stub DCU.
+      "slot_guar_held",
       // A killed warp's uop landing after its slot's release (RI-57, OA 462).
       "decq_killed_late",
       // RAU's own paths, the RAU model's (WI-19, RAU spec rev 122; WA rev 62

@@ -323,6 +323,7 @@ DCU's wrapper, as the top instantiates it:
   ccv_dcu_w u_dcu (
     .core_clk(core_clk),
     .rst_n(rst_n),
+    .slot_guar(slot_guar),
     .csr_req(csr_reqs[1862 +: 49]),
     .csr_rsp(csr_rsps[1254 +: 33]),
     .csr_credit(csr_credits[38]),
@@ -409,6 +410,7 @@ SV top under `CCV_CHECK`.
 | `ccv_common_chk_notice` | 8 | a notice and the message it promises, slot by slot |
 | `ccv_common_chk_binding` | 2 | a slot's group key stays bound |
 | `ccv_common_chk_lockstep` | 2 | copies of a channel that must move in lockstep across the 32 lanes |
+| `ccv_common_chk_hold` | 1 | a channel a level holds back: nothing sent the declared cycles after the level stood at its source (level_hold) |
 | `ccv_common_chk_outstanding` | 1 | request / response pairs across two channels |
 
 One of them: slot 0 of the channel from section 5.
@@ -523,4 +525,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: ddf5c205b9946527 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: c6dc41bcc21de4fe (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
