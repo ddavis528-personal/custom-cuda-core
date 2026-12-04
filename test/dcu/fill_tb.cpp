@@ -201,7 +201,7 @@ struct Bench {
   void quiet() {
     dut->fv_cc03h = 0;
     dut->wdv_cc05h = 0;
-    dut->atk_cc06h = 0;
+    dut->atk_cc05h = 0;
   }
   void reset() {
     dut->rst_n = 0;
@@ -256,7 +256,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     b.expect(bool(d.crv_cc06h) == m.crv, "credit back");
     b.expect(bool(d.xv_cc06h) == m.xv, "entry free");
     if (m.xv) b.expect(d.xid_cc06h == m.xid, "freed entry " + std::to_string(d.xid_cc06h));
-    b.expect(d.bnl_cc04h == m.newq, "listing lead " + std::to_string(d.bnl_cc04h) + " want " +
+    b.expect(d.bnl_cc06h == m.newq, "listing lead " + std::to_string(d.bnl_cc06h) + " want " +
                                         std::to_string(m.newq));
     b.expect(bool(d.fpend_cc05h) == (m.fv_q || m.newq != 0), "fill pending");
     for (unsigned i = 0; i < kNfb; ++i) {
@@ -365,7 +365,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     // dcu_rarb's atk is its flop: last cycle's takes arrive now.
     unsigned patkw = 0;
     for (unsigned i = 0; i < kNfb; ++i) patkw |= patk[i] << (i * kWlc);
-    d.atk_cc06h = patkw;
+    d.atk_cc05h = patkw;
 
     m.step(fv, frid, fdata, fown, fmiss, fcnt, flist, wd, patk);
     patk = atk;

@@ -154,10 +154,10 @@ module dcu_fill #(
   output logic [NFB*LB-1:0]      bdata_cc05h,
   output logic [NFB*CW-1:0]      bchk_cc05h,
   // dcu_rarb: the listing lead (F+1, one hot) and fpend (F and F+1).
-  output logic [NFB-1:0]         bnl_cc04h,
+  output logic [NFB-1:0]         bnl_cc06h,
   output logic                   fpend_cc05h,
   // dcu_rarb: the answers it took from each buffer last cycle (its flop).
-  input  logic [NFB*WLC-1:0]     atk_cc06h,
+  input  logic [NFB*WLC-1:0]     atk_cc05h,
   // The free: ccv_mlc_dcu_rsp's credit back, and dcu_mshr's entry.
   output logic                   crv_cc06h,
   output logic                   xv_cc06h,
@@ -268,13 +268,13 @@ module dcu_fill #(
   end
   // dcu_rarb's copies (NGD-7): the lead, and a fill landed not yet listed
   // (the flopped valid's cycle, the take, and the lead's).
-  (* keep *) logic [NFB-1:0] bnl_q_cc04h;
+  (* keep *) logic [NFB-1:0] bnl_q_cc06h;
   (* keep *) logic           fpend_q_cc05h;
   always_ff @(posedge dcu_core_clk) begin
-    bnl_q_cc04h   <= rst_r01h ? '0 : take_cc05h;
+    bnl_q_cc06h   <= rst_r01h ? '0 : take_cc05h;
     fpend_q_cc05h <= !rst_r01h && (fv_cc03h || fv_q_cc04h);
   end
-  assign bnl_cc04h   = bnl_q_cc04h;
+  assign bnl_cc06h   = bnl_q_cc06h;
   assign fpend_cc05h = fpend_q_cc05h;
 
   // ---- F+2: the write request's payload (DI-39) -----------------------------
@@ -328,7 +328,7 @@ module dcu_fill #(
       wdone_cc05h[b] = 1'b0;
       for (int k = 0; k < NBK; k++)
         wdone_cc05h[b] = wdone_cc05h[b] || (wdv_cc05h[k] && wdb_cc05h[k*WFB +: WFB] == WFB'(b));
-      cntn_cc05h[b] = new_q_cc05h[b] ? frc_cc05h : cnt_q_cc05h[b] - atk_cc06h[b*WLC +: WLC];
+      cntn_cc05h[b] = new_q_cc05h[b] ? frc_cc05h : cnt_q_cc05h[b] - atk_cc05h[b*WLC +: WLC];
       // Written, listed and owing nothing (its own flops: a free is a cycle
       // after the last answer or the write).
       ready_cc05h[b] = busy_q_cc05h[b] && lst_q_cc05h[b] && wrt_q_cc05h[b] && cnt_q_cc05h[b] == '0;
@@ -378,8 +378,8 @@ module dcu_fill #(
     for (int b = 0; b < NFB; b++) begin
       wr_ok_cc05h = wr_ok_cc05h && (!wdone_cc05h[b] ||
                                     (busy_q_cc05h[b] && lst_q_cc05h[b] && !wrt_q_cc05h[b]));
-      tk_ok_cc05h = tk_ok_cc05h && cnt_q_cc05h[b] >= atk_cc06h[b*WLC +: WLC] &&
-                    (atk_cc06h[b*WLC +: WLC] == '0 || lst_q_cc05h[b]);
+      tk_ok_cc05h = tk_ok_cc05h && cnt_q_cc05h[b] >= atk_cc05h[b*WLC +: WLC] &&
+                    (atk_cc05h[b*WLC +: WLC] == '0 || lst_q_cc05h[b]);
     end
   end
   `CCV_ASSERT(fill_buffer_free, !fv_q_cc04h || !(|(fsel_q_cc05h & busy_q_cc05h)) && |fsel_q_cc05h)
