@@ -180,11 +180,18 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    bins proposed for kCoverBins once the model is the default. WI-37 (rev 51)
    to WA: C7/C13/O1 depths, sources in sim/rau/notes/depth-est/ (time.py
    times them as check-ngd does).
+   CCV_RAU_STATS=1 prints J4's stats (b7f1dfcb7); told TI re TI-691 (12)
+   (rev 52). widebar (sim/rau/notes/widebar/, 8 warps on one barrier): the
+   model passes its values (V-64 only), the stub deadlocks. WI-38 (OI, rev
+   53): in swap mode a warp parked between C_BAR_ARRIVE and C_BAR_WAIT
+   resumes past the wait. WI-39 (WA): what admit-per-warp should model;
+   implement after WA rules. Move widebar into test/kernels once it passes
+   on the default host.
    To do: CP-91: O-90
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 51, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
