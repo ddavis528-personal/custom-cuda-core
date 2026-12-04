@@ -55,8 +55,20 @@ public:
     k.restores = core_knobs_.restore;
   }
   const char *kind() const override { return "rau"; }
+  // CCV_RAU_BINS=1 (as MIU's CCV_MIU_PBINS): every bin in R::kBins, zeros
+  // included, on stderr at the end, kCoverBins or not (WI-19's list).
+  ~RauModel() override {
+    if (envs("CCV_RAU_BINS", "0") == "0") return;
+    std::fprintf(stderr, "RAUBINS");
+    for (const char *b : R::kBins) {
+      const auto it = bins_.find(b);
+      std::fprintf(stderr, " %s=%llu", b, (unsigned long long)(it == bins_.end() ? 0 : it->second));
+    }
+    std::fprintf(stderr, "\n");
+  }
 
 private:
+  std::map<std::string, uint64_t> bins_;   ///< every core bin hit (CCV_RAU_BINS)
   R::Knobs core_knobs_;
   R::Core core_;
   bool armed_ = false;
@@ -98,7 +110,7 @@ private:
   R::Hooks hooks() {
     R::Hooks h;
     h.fail = [this](const std::string &m) { k_.fail("rau: %s", m.c_str()); };
-    h.hit = [this](const char *b) { k_.hit(b); };
+    h.hit = [this](const char *b) { k_.hit(b); ++bins_[b]; };
     h.note = [this](const char *what, unsigned v) { note(what, v); };
     h.drained = [this](const R::Drained &d) { drainedCheck(d); };
     return h;

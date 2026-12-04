@@ -30,6 +30,9 @@ std::string g_brk;   ///< --controls: the CCV_BREAK every bench runs under
     }                                                                                \
   } while (0)
 
+/// Every bin any test hit, and any hit of a name kBins lacks (WI-19).
+std::set<std::string> g_hit, g_unlisted;
+
 /// A test bench: the core, its credits held full, its fails and bins.
 struct Tb {
   std::vector<std::string> fails;
@@ -42,7 +45,12 @@ struct Tb {
   static Hooks hooks(Tb *t) {
     Hooks h;
     h.fail = [t](const std::string &m) { t->fails.push_back(m); };
-    h.hit = [t](const char *b) { t->bins.insert(b); };
+    h.hit = [t](const char *b) {
+      t->bins.insert(b);
+      g_hit.insert(b);
+      if (std::none_of(std::begin(kBins), std::end(kBins), [b](const char *n) { return std::string(n) == b; }))
+        g_unlisted.insert(b);
+    };
     return h;
   }
   static Knobs withBrk(Knobs k) {
@@ -1520,6 +1528,245 @@ void testSlotOrder() {
   }
 }
 
+/// Admission aborted in its search's last cycle (C10, C11): launch_enable
+/// falls (kill = false) or a fault kill starts (kill = true) in the cycle
+/// `off` after beat 8 of a second grid. Returns the bin hit, and whether
+/// that grid's miu_cta went within 30 cycles (it must not, until re-searched).
+struct AbortRun { bool bin = false, cfg_sent = false; };
+AbortRun abortAt(unsigned off, bool kill) {
+  Tb tb;
+  boot(tb);
+  GridDesc g1;
+  g1.T = 32;
+  sendGrid(tb, g1);
+  tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+  GridDesc g2;
+  g2.tag = 2;
+  const uint64_t c8 = sendGrid(tb, g2);
+  AbortRun r;
+  while (tb.at + 1 < c8 + off) r.cfg_sent |= tb.step().miu_cta.has_value();
+  if (kill) {
+    Status s;
+    s.warp = 0;
+    s.fault_taken = true;
+    tb.next.status = s;
+  } else {
+    Cfg c = liveCfg();
+    c.launch_enable = false;
+    tb.next.cfg = c;
+  }
+  for (int i = 0; i != 3; ++i) r.cfg_sent |= tb.step().miu_cta.has_value();
+  r.bin = tb.hit(kill ? "admit_abort_kill" : "admit_abort_enable");
+  return r;
+}
+
+/// The bins only an edge reaches (WI-19): each in its own short run, so
+/// rau-test reaches every bin in kBins.
+void testEdgeBins() {
+  {   // zero_credit_wait: the reset zero waits a cycle for spm_zero's credit
+    Tb tb;
+    Cfg c = liveCfg();
+    tb.next.cfg = c;
+    tb.next.credits[kChSpmZero] = 0;
+    CHECK(!tb.step().spm_zero && tb.hit("zero_credit_wait"));
+    CHECK(tb.step().spm_zero.has_value());
+    CHECK(tb.fails.empty());
+  }
+  {   // grid_evt_credit_wait: accepted waits a cycle for grid_evt's credit
+    Tb tb;
+    boot(tb);
+    sendGrid(tb, GridDesc{});
+    tb.next.credits[kChGridEvt] = 0;
+    CHECK(!tb.step().grid_evt && tb.hit("grid_evt_credit_wait"));
+    const Out &e = tb.step();
+    CHECK(e.grid_evt && e.grid_evt->evt == kEvtAccepted);
+    CHECK(tb.fails.empty());
+  }
+  {   // launch_error_tag: a grid naming a live grid's tag is refused
+    Tb tb;
+    boot(tb);
+    sendGrid(tb, GridDesc{});
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    sendGrid(tb, GridDesc{});
+    const uint64_t e = tb.until([](const Out &o) { return o.grid_evt.has_value(); }, 5);
+    CHECK(e != ~0ull && tb.out.grid_evt->evt == kEvtError && tb.out.grid_evt->cause == kErrTag);
+    CHECK(tb.hit("launch_error_tag") && tb.fails.empty());
+  }
+  {   // launch_credit_wait: no fet_launch credit, so the launch waits
+    Tb tb;
+    boot(tb);
+    sendGrid(tb, GridDesc{});
+    tb.until([](const Out &o) { return o.miu_cta.has_value(); });
+    tb.next.credits[kChFetLaunch] = 0;
+    CHECK(!tb.step().alloc && tb.hit("launch_credit_wait"));
+    const uint64_t l = tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpLaunch; }, 3);
+    CHECK(l != ~0ull && tb.fails.empty());
+  }
+  {   // admit_wait_cta: nine one-warp CTAs, eight CTA slots
+    Tb tb;
+    boot(tb);
+    GridDesc g;
+    g.ctas = kCtas + 1;
+    sendGrid(tb, g);
+    for (int i = 0; i != 200 && !tb.hit("admit_wait_cta"); ++i) tb.step();
+    CHECK(tb.hit("admit_wait_cta") && tb.fails.empty());
+  }
+  {   // ready_dropped: SYU's ready for an ACTIVE warp is dropped
+    Tb tb;
+    boot(tb);
+    sendGrid(tb, GridDesc{});
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    tb.next.syu_ready = 0u;
+    tb.step();
+    tb.step();
+    CHECK(tb.hit("ready_dropped") && tb.fails.empty());
+  }
+  {   // decline_cmd_credit: no fet_mig credit when the demotion is decided
+    Knobs k;
+    k.evict_rule = true;
+    Tb tb(k);
+    boot(tb);
+    sendGrid(tb, GridDesc{});
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    Status s;
+    s.warp = 0;
+    s.stalled = true;
+    s.mlc_miss_seen = true;
+    tb.next.status = s;
+    tb.step();
+    tb.next.credits[kChFetMig] = 0;
+    CHECK(!tb.step().demote && tb.hit("decline_cmd_credit"));
+    CHECK(tb.fails.empty());
+  }
+  // A restore under way, for the two PCA dones below: warp 0 demoted,
+  // drained and parked, restore-allocated, direction 1 sent.
+  auto restoring = [](Tb &tb) {
+    boot(tb);
+    sendGrid(tb, GridDesc{});
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    Status s;
+    s.warp = 0;
+    s.stalled = true;
+    s.mlc_miss_seen = true;
+    tb.next.status = s;
+    tb.step();
+    tb.step();
+    tb.step();
+    Drained d;
+    d.warp = 0;
+    d.arch_state_ready = true;
+    tb.next.drained = d;
+    tb.until([](const Out &o) { return o.mig.has_value(); }, 5);
+  };
+  {   // kill_pca_ue: a restore's done with ue is a machine check
+    Knobs k;
+    k.evict_rule = true;
+    Tb tb(k);
+    restoring(tb);
+    tb.step();
+    tb.next.mig_done = MigDone{0, 0, false};
+    tb.step();
+    tb.step();
+    tb.next.miu_ready = 0u;
+    tb.next.syu_ready = 0u;
+    const uint64_t m1 = tb.until([](const Out &o) { return o.mig && o.mig->direction == 1; }, 10);
+    CHECK(m1 != ~0ull);
+    tb.next.mig_done = MigDone{0, 1, true};
+    tb.step();
+    CHECK(tb.hit("kill_pca_ue"));
+    CHECK(tb.until([](const Out &o) { return o.kill.valid; }, 4) != ~0ull && tb.out.kill.mask == 0);
+    CHECK(tb.fails.empty());
+  }
+  {   // pca_done_in_kill_race: a demotion's done lands just after its grid's host kill
+    Knobs k;
+    k.evict_rule = true;
+    Tb tb(k);
+    restoring(tb);
+    Cfg c = liveCfg();
+    c.kill_req = true;
+    c.kill_grid = 1;
+    tb.next.cfg = c;
+    tb.step();
+    tb.step();
+    tb.step();
+    tb.next.mig_done = MigDone{0, 0, false};
+    tb.step();
+    CHECK(tb.hit("pca_done_in_kill_race") && tb.fails.empty());
+  }
+  {   // admit_wait_bar(_frag): four CTAs of 15 barriers (0-59); CTA 1's
+      // exit frees 15-29, so 19 are free and no run of 16 is
+    Tb tb;
+    boot(tb);
+    GridDesc g;
+    g.ctas = 4;
+    g.bars = 15;
+    sendGrid(tb, g);
+    for (int i = 0; i != 100; ++i) tb.step();
+    Status s;
+    s.warp = 1;
+    s.exited = true;
+    tb.next.status = s;
+    for (int i = 0; i != 30; ++i) {
+      if (tb.step().spm_zero) tb.next.zero_done = tb.out.spm_zero->base;
+    }
+    GridDesc g2;
+    g2.tag = 2;
+    g2.bars = 16;
+    sendGrid(tb, g2);
+    for (int i = 0; i != 40 && !tb.hit("admit_wait_bar_frag"); ++i) tb.step();
+    CHECK(tb.hit("admit_wait_bar") && tb.hit("admit_wait_bar_frag"));
+    CHECK(tb.fails.empty());
+  }
+  // pc_kept_launch, pc_kept_restore: OOE kept the PC at a drain, before and
+  // after the warp's first restore
+  {
+    Knobs k;
+    k.evict_rule = true;
+    Tb tb(k);
+    boot(tb);
+    sendGrid(tb, GridDesc{});
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    for (int round = 0; round != 2; ++round) {
+      Status s;
+      s.warp = 0;
+      s.stalled = true;
+      s.mlc_miss_seen = true;
+      s.retired = 255;   // past P, so the restored warp may demote again
+      tb.next.status = s;
+      tb.step();
+      tb.step();
+      tb.step();
+      Drained d;
+      d.warp = 0;
+      d.arch_state_ready = true;
+      d.pc_kept = true;
+      tb.next.drained = d;
+      CHECK(tb.until([](const Out &o) { return o.mig.has_value(); }, 5) != ~0ull);
+      tb.next.mig_done = MigDone{0, 0, false};
+      tb.step();
+      tb.step();
+      tb.next.miu_ready = 0u;
+      tb.next.syu_ready = 0u;
+      CHECK(tb.until([](const Out &o) { return o.mig && o.mig->direction == 1; }, 10) != ~0ull);
+      tb.next.mig_done = MigDone{0, 1, false};
+      CHECK(tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpRestoreActivate; }, 5) != ~0ull);
+      tb.step();
+    }
+    CHECK(tb.hit("pc_kept_launch") && tb.hit("pc_kept_restore") && tb.fails.empty());
+    for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
+  }
+  // admit_abort_enable, admit_abort_kill: the last search cycle is the one
+  // before miu_cta (PF-57: miu_cta at c8 + 11), so the abort lands at c8 + 10.
+  for (bool kill : {false, true}) {
+    const AbortRun r = abortAt(10, kill);
+    if (!r.bin || r.cfg_sent) {
+      std::fprintf(stderr, "  FAIL edge-bins: admit_abort_%s bin %d, miu_cta %d\n", kill ? "kill" : "enable",
+                   r.bin, r.cfg_sent);
+      ++g_fail;
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -1554,7 +1801,8 @@ int main(int argc, char **argv) {
                      {"self-zero", testSelfZero},
                      {"demote-at", testDemoteAt},
                      {"slot-order", testSlotOrder},
-                     {"fault-host-merge", testFaultHostMerge}};
+                     {"fault-host-merge", testFaultHostMerge},
+                     {"edge-bins", testEdgeBins}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.
@@ -1565,13 +1813,14 @@ int main(int argc, char **argv) {
                                 "ignore-drain", "ignore-epoch", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "place-at-drained", "rau-mig-over-cap",
-                                "spm-shared-region", "whole-cta-mask"};
+                                "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
     std::FILE *null = std::fopen("/dev/null", "w");
     unsigned missed = 0, n = 0;
     for (const char *b : brks) {
       ++n;
       g_brk = b;
       std::string caught;
+      g_unlisted.clear();
       for (const T &t : tests) {
         const int before = g_fail;
         std::FILE *err = stderr;
@@ -1580,6 +1829,7 @@ int main(int argc, char **argv) {
         stderr = err;
         if (g_fail != before) caught += std::string(caught.empty() ? "" : ",") + t.name;
       }
+      if (!g_unlisted.empty()) caught += std::string(caught.empty() ? "" : ",") + "bin-check";
       missed += caught.empty();
       std::printf("%-20s %s\n", b, caught.empty() ? "- (NOT CAUGHT)" : caught.c_str());
     }
@@ -1600,6 +1850,17 @@ int main(int argc, char **argv) {
     ++g_tests;
     std::fprintf(stderr, "%s %s\n", g_fail == before ? "ok  " : "FAIL", t.name);
   }
+  // Bins (WI-19): a hit of a name kBins lacks fails; a listed bin no test
+  // reaches is named.
+  for (const std::string &b : g_unlisted) {
+    std::fprintf(stderr, "FAIL bin %s is hit but not in kBins\n", b.c_str());
+    ++g_fail;
+  }
+  for (const char *b : kBins)
+    if (!g_hit.count(b)) {
+      std::fprintf(stderr, "FAIL bin %s is in kBins but no test reaches it\n", b);
+      ++g_fail;
+    }
   if (g_fail) {
     std::printf("rau-test: FAIL (%d checks)\n", g_fail);
     return 1;

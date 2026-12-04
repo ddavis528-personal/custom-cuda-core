@@ -182,6 +182,9 @@ Out Core::cycle(const In &in) {
   late_.clear();
   demoted_now_ = -1;
   ended_now_ = false;
+  // unlisted-bin: a bin kBins does not name, which rau-test's bin check
+  // must catch (WI-19).
+  if (k_.brk == "unlisted-bin") h_.hit("unlisted_probe");
   decide(in, o);
   checkPcaGuarantees(o);
   // An accepted grid's entry is written in the cycle its event is decided

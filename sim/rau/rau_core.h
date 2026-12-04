@@ -203,6 +203,25 @@ struct Knobs {
   std::string brk;                 ///< CCV_BREAK, the negative controls
 };
 
+/// Every coverage bin the core can hit, in name order: rau-test fails a hit
+/// of a name not here, and names each one no unit test reaches (WI-19).
+inline constexpr const char *kBins[] = {
+    "admit_abort_enable", "admit_abort_kill", "admit_wait_bar", "admit_wait_bar_frag",
+    "admit_wait_cta", "admit_wait_ctx", "admit_wait_dirty", "admit_wait_spm", "admit_wait_spm_frag",
+    "barrier_exempt_P", "cta_wider_than_tier1", "decline_P", "decline_cmd_credit", "decline_kill",
+    "decline_occmo3", "demote", "demote_no_place", "demote_spare", "dir0_slip", "drain_wait",
+    "fallback_fire", "fallback_waiter_slot", "fault_under_mc", "grid_done", "grid_evt_credit_wait",
+    "grid_zero_ctas", "kill", "kill_host_partial", "kill_host_stale", "kill_machine_check",
+    "kill_mid_migration", "kill_pca_ue", "kill_stale_ack", "kill_watchdog", "launch_credit_wait",
+    "launch_error_T", "launch_error_asid", "launch_error_bar", "launch_error_spm",
+    "launch_error_tag", "mc_skips_drain", "occmo3_by_count", "occmo3_by_occupancy",
+    "occmo3_declined", "parked", "pc_kept_launch", "pc_kept_restore", "pca_done_in_kill_race",
+    "prov_demote", "provisional", "rau_mig_cap", "rau_mig_overlap", "ready", "ready_after_kill_ack",
+    "ready_dropped", "ready_on_parking", "ready_stale", "ready_unowed_stopgap", "refused",
+    "restored", "slot_age_restore", "slot_launch_first", "slot_refill_parked", "slot_restore_first",
+    "syu_alloc_delayed", "syu_ready", "trigger_stale", "zero_credit_wait", "zero_queued_2",
+};
+
 /// What the core reports to its host: failures, coverage bins, stats.
 struct Hooks {
   std::function<void(const std::string &)> fail = [](const std::string &) {};
