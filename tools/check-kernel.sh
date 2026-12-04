@@ -284,6 +284,8 @@
 #   only a fence carries an ordering          ordering-on-load: DEC's output
 #     (IS-11)                                    and MIU refuse each of vadd's 7
 #                                                loads; memop-ordering: MIU alone
+#   a guarded bar.arrive is refused under     guarded-arrive: DEC refuses each
+#     CCV_BAR_RELEASE (OA 617)                   arrive transp4 decodes
 #   the suite issues out of order: enough     --in-order: the same traces held
 #     instructions ahead of older ones, deep     in program order fail the
 #     enough (tools/check-ooo.py)                floor
@@ -1403,7 +1405,9 @@ else
   # Its stderr apart: the cap's note, unbuffered, can land inside a buffered
   # %Error line and hide its quiesced_at_end (task 118's longer COVER line
   # moved the buffer's edge there). The checks below read stdout's lines.
-  CCV_TB_LATENCY=1000 "$SKEL" --kernel "$cb/o/coremark128/oracle.jsonl" --cycles 45000 >"$cbl" 2>"$cbl.stderr"
+  # Pinned to the stub MIU (MI-146): the stress is the stub's memop hold;
+  # the MIU model's longest is 3752, under the 4096 the control narrows to.
+  CCV_MIU_IMPL=stub CCV_TB_LATENCY=1000 "$SKEL" --kernel "$cb/o/coremark128/oracle.jsonl" --cycles 45000 >"$cbl" 2>"$cbl.stderr"
   rwn=$(grep -c 'response_within_n' "$cbl")
   other=$(grep '^CHECK' "$cbl" | grep -vc '^CHECK lane [0-9]*: seq [0-9]* operand ')
   asrt=$(grep '%Error' "$cbl" | grep -vc 'quiesced_at_end')
@@ -1422,7 +1426,7 @@ else
     elif ! tools/build-skel.sh "$B/skel-memop-narrow" "$cb/bank-memop-narrow.sv"; then
       bad "coremark128: memop watchdog control" "the narrowed bank does not build ($B/skel-memop-narrow.log)"
     else
-      CCV_TB_LATENCY=1000 "$B/skel-memop-narrow/ccv-skel" --kernel "$cb/o/coremark128/oracle.jsonl" --cycles 45000 >"$cb/ctl.log" 2>&1
+      CCV_MIU_IMPL=stub CCV_TB_LATENCY=1000 "$B/skel-memop-narrow/ccv-skel" --kernel "$cb/o/coremark128/oracle.jsonl" --cycles 45000 >"$cb/ctl.log" 2>&1
       # Both narrowed must fire (AR 352 (3)): memop's at 4096, and
       # dec_ooe_uop's, whose credits wait on memop's (CCV_P_TIMEOUT_UOP), at
       # 2048: since MA-34 (eight memops in flight) the run's longest uop hold
@@ -2742,6 +2746,22 @@ for k in predlane predmerge; do
     bad "$k, MIU model, machine-checked" "${w:-quiesced_at_end asked}"
   fi
 done
+# MI-140 (MA rev 426): an atomic's A1 holds its MIU record until its A3,
+# so at CCV_MIU_MEMOPS_INFLIGHT=2 atomkill's A3s still find it. The control,
+# MI's atom-rec-release-a1 (read from CCV_MIU_BREAK by the model), frees the
+# record at A1's completion; every A3 behind it must then be refused.
+log="$B/kernel_atomkill_inflight2.log"
+CCV_MIU_IMPL=model CCV_MIU_MEMOPS_INFLIGHT=2 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl >"$log" 2>&1
+clog="$B/kernel_atom-rec-release-a1.log"
+CCV_MIU_IMPL=model CCV_MIU_MEMOPS_INFLIGHT=2 CCV_MIU_BREAK=atom-rec-release-a1 "$SKEL" --kernel build/oracle/atomkill/oracle.jsonl >"$clog" 2>&1
+n=$(grep -c "^CHECK miu: rob tag [0-9]*'s A3 finds no record held from its A1" "$clog")
+if [ "$(field "$log" finished)" != 1 ] || grep -q '^CHECK' "$log"; then
+  bad "atomkill, MIU model, two memops in flight" "$(grep -m1 '^CHECK' "$log") $(grep '^KERNEL' "$log")"
+elif [ "$n" -gt 0 ]; then
+  say "atomkill, MIU model, two memops in flight: A1 holds its record to A3" "PASS (atom-rec-release-a1 refused $n A3s)"
+else
+  bad "atom-rec-release-a1 (atomkill, MIU model)" "no A3 refused: $(grep '^KERNEL' "$clog")"
+fi
 log="$B/kernel_mce-no-exempt.log"
 CCV_MIU_IMPL=model CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/predlane/oracle.jsonl --break mce-no-exempt >"$log" 2>&1
 if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
@@ -3347,6 +3367,15 @@ if [ "$n" = 7 ] && [ "$m" = 7 ] && [ "$o" = 7 ] && [ "$(field "$log" check_failu
   say "--break ordering-on-load: DEC, OOE and MIU refuse" "PASS (7 loads each)"
 else
   bad "--break ordering-on-load" "$n DEC, $o OOE and $m MIU refusals (want 7 each): $(grep '^KERNEL' "$log")"
+fi
+
+L="$B/kernel_guarded-arrive.log"
+"$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break guarded-arrive >"$L" 2>&1
+n=$(grep -c "^CHECK dec: seq [0-9]* is a guarded bar.arrive, which DEC refuses under CCV_BAR_RELEASE" "$L")
+if [ "$n" -ge 1 ]; then
+  say "--break guarded-arrive: DEC refuses it" "PASS ($n arrives)"
+else
+  bad "--break guarded-arrive" "no DEC refusal: $(grep '^KERNEL' "$L")"
 fi
 
 "$SKEL" --kernel "$K" --break memop-ordering >"$B/kernel_memop-ordering.log" 2>&1
