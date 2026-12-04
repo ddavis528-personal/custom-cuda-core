@@ -43,21 +43,23 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    the last 2 release sources. Nothing changes until SWEEP-1. TI-715 (DA):
    only TI may ever run the integrator sweep in SW's place; DI never does,
    however long the gap (after an outage, wait for SW's next sweep).
-00000. MA-66 park, PUSHED 2e247456a (then TI a63a7b4e merged, fe5330675;
-   TI b67fecc1, DI-109 break names, merged e92ff0644; the model reads
-   CCV_DCU_FILL_MERGE_MAX and CCV_CREDIT_DEPTH): fill answers rank ahead of parked re-reads (MA rev 421 (a));
-   CCV_DCU_PARK_W_FILL 4 (a fill answer raises the level at W_f; cm128
-   16565 vs 16481 at W 8, +0.51%); park 32 = banks x (k + CCV_DCU_PARK_INFLIGHT
-   2) (MA rev 423, ACCEPTED MA rev 424; coremark peaks k+1 a bank, 18), park-full-bound test and its
-   control at 16; bounds from terms: fill 4+3+8+1+4 = 20, parked
-   8+3+8+1+12 = 32, CCV_DCU_LOAD_QUEUE_BOUND 186 (CHECK; Req::qd from a
-   relook), probe 273 binned. CCV_DCU_PARK_RESV (reserve at read issue, off,
-   -0.86%) stays as a measured option. Pin compare at 32: 13.8 NGD (DI-126).
-   rs_check (CCV_DCU_RS_CHECK) stays off in the hosts until TI lands DI-113
-   (level channel, params: LOAD_QUEUE_BOUND, PARK_INFLIGHT, W_f) and MI the
-   yield; then turn it on. base2 is a throwaway (MIU yield hack, XWAIT/XQUEUE/
-   XOVER instrumentation): never push it. Waiting on TI: DI-113, DI-108,
-   DI-103, DI-98 (DI-108, DI-109 landed: TI-716, TI-717).
+00000. PUSHED 04475c237 (SCOPED PASS 29/29): MA-66 park, TI-718 params,
+   slot_guar fabric, rs_check. Next gate = the evr bundle (now in main):
+   rs_check on with either MIU (DI-132); CCV_DCU_UE_LINE (DI-133); CE second
+   answer, knob CCV_DCU_CE_SECOND default OFF (2cbac2446, fb30e080f: order,
+   pin, lqBound thrice = 215 under it); landing order b73d08f87 (MA rev 444,
+   control dcu-order-by-d); set-compare pricing 08c3cab3b (MA 446: bin
+   dcu_order_set_false, knob CCV_DCU_ORDER_SET; S1 53 blocks, -0.0013%;
+   coremark128 OWED, run after a gate, then close DI-138); 9d55b61a6 (MA 447:
+   a recovered UE's 2nd answer may be a refilled hit; UE'd load holds its
+   line's order; control ue-refetch-unordered; CHECK keyed by req_id).
+   CE_SECOND flip: DI's knob-on commit 9259cbac3 on gate-scratch/DI-ce-on
+   (never overwrite it): TI merges it over gate-scratch/TI-ceon, MI merges
+   both under 12dc67648, gates, pushes, rings the final hash (TI-730/731);
+   DI then merges that. RTL landing-order: set compare + op bit, ~16 flops,
+   +~7 NGD on D0 (MA 446 accepted), lands with bctl's stores (slice 2 part 3).
+   TI-719 (ti-bar): merge when it lands. Waiting on TI: DI-103, DI-98.
+   CCV_DCU_PARK_RESV stays a measured option. base2 is a throwaway: never push.
 0000. PUSHED 6e02945e (SCOPED PASS 24/28): the 12-01 sweep, 7 branches
    (RA 126afa13, 564baaef, MI 58815650, AR 80102643, OA 9eb50716, RH
    c22116ce, MA spec). sweep-merge left 2 unsettled; settled by hand on its
@@ -148,6 +150,8 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Sweep 12-03: MI 161, MA 424, AR 502, OA 614, TI 708, OI 519, DA 141, RA 205,
-RI 122, WA 87 (tab c7e32865-f040), IS 211; SW no tab yet (no SWEEP-1). DI tab last DI-126 (.228578, rev 164); MA rev 423; AR 501.
+Sweep 12-04: MI 176, MA 446, AR 505, OA 617, TI 719, OI 520, DA 141, RA 209,
+RI 124, WA 91, IS 212, CP 167, WI 40, PI 16, SW 5 (no SWEEP-n yet), Conventions 24.
+DI tab last DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
+(roster sessions); check pongs next sweep.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
