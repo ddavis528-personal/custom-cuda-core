@@ -1840,6 +1840,44 @@ int main(int argc, char **argv) {
       }
     });
 
+  // MA rev 446 (DI-136): the RTL compares a lead's set, not its line, and
+  // only where a store is involved. A store hit queues as a store read; a
+  // load of another line in its set landing behind it is a false block
+  // (bin dcu_order_set_false); a load behind a load of the set is none.
+  // A store's write outstanding counts as the RTL's pending entry.
+  // CCV_DCU_ORDER_SET blocks it as the RTL would: the load loses its
+  // on-time access, waits, and answers no sooner.
+  for (bool set : {false, true})
+    test(set ? "order-set-blocks" : "order-set-false-bin", [&] {
+      Config c = cfg(9);
+      c.order_set = set;
+      Bench b(c);
+      const uint64_t other = 0x8000 + uint64_t(c.sets) * kLineBytes;   // same set, same bank
+      EXPECT(b.core.bankOf(other) == b.core.bankOf(0x8000), "same bank");
+      b.reqs[b.t] = {st(0, 1, other, 0, 0x44)};   // owned and dirty, so the store hits
+      b.reqs[b.t + 40] = {rd(0, 4, 0x8000)};
+      b.run(b.t + 160);
+      const uint64_t T = b.t;
+      b.reqs[T] = {rd(0, 5, 0x8000)};
+      b.reqs[T + 1] = {rd(1, 6, 0x8000 + 2 * uint64_t(c.sets) * kLineBytes)};   // load behind load: no block
+      b.run(T + 40);
+      EXPECT(b.h.bins["dcu_order_set_false"] == 0, "load behind load: %llu", (unsigned long long)b.h.bins["dcu_order_set_false"]);
+      const uint64_t lose0 = b.h.bins["dcu_bank_loser"];
+      const uint64_t U = b.t;
+      b.reqs[U] = {st(0, 3, other, 0, 0xa5), rd(1, 2, 0x8000)};
+      b.run(U + 80);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.rsp(2) && b.rsp(3), "both answered");
+      EXPECT(b.h.bins["dcu_order_set_false"] == 1, "false blocks %llu", (unsigned long long)b.h.bins["dcu_order_set_false"]);
+      const uint64_t lost = b.h.bins["dcu_bank_loser"] - lose0;
+      std::printf("  order-set: set=%d bank losers %llu, load answered at +%llu\n", int(set), (unsigned long long)lost,
+                  b.rsp(2) ? (unsigned long long)(b.at(2) - U) : 0ull);
+      static uint64_t at_full = 0;   // the full-line run's answer, first
+      if (!set) at_full = b.at(2) - U;
+      else EXPECT(b.at(2) - U >= at_full, "the set compare never answers sooner: +%llu, +%llu",
+                  (unsigned long long)(b.at(2) - U), (unsigned long long)at_full);
+    });
+
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
   else std::printf("dcu-test: all passed\n");
   return g_fail ? 1 : 0;

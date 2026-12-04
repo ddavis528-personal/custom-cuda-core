@@ -455,6 +455,22 @@ bool Core::olderPending(uint64_t line, uint64_t seq) const {
   return false;
 }
 
+bool Core::setFalse(unsigned b, uint64_t line, bool store, uint64_t seq) const {
+  const uint64_t set = setIdx(line);
+  auto other = [&](uint64_t l) { return l != line && setIdx(l) == set; };
+  for (const auto &h : held_)   // a store's write outstanding: the RTL holds a lead behind it by the set too
+    if (h.second && other(h.first) && bankOf(h.first) == b) return true;
+  for (const Acc &x : bq_[b])
+    if (x.req.seq < seq && other(x.line) && (x.k == Acc::Look || x.k == Acc::StoreR) && (store || storeLike(x)))
+      return true;
+  for (const auto &d : ontime_)
+    for (const Req &q : d.second)
+      if (q.seq < seq && bankOf(q.pa) == b && other(q.pa) && (store || q.op == Op::Store)) return true;
+  for (const Req &q : due_now_)
+    if (q.seq < seq && bankOf(q.pa) == b && other(q.pa) && (store || q.op == Op::Store)) return true;
+  return false;
+}
+
 bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store, uint64_t seq) const {
   if (c_.brk == "dcu-st-noorder") return false;
   // MA rev 444: by landing. dcu-order-by-d, the control, keeps the
@@ -1082,8 +1098,17 @@ void Core::schedule() {
       bool earlier = false;
       for (size_t j = 0; j != i; ++j) earlier |= in[j].pa == l;
       const bool noord = c_.brk == "dcu-st-noorder";
-      if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq) && !inWb(l))
+      if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq) && !inWb(l)) {
+        // MA rev 446 (2): the RTL's set compare would hold it here too.
+        bool sf = setFalse(b, l, in[i].op == Op::Store, in[i].seq);
+        for (size_t j = 0; j != i; ++j)   // an older lead this cycle
+          sf |= in[j].pa != l && setIdx(in[j].pa) == setIdx(l) && (in[i].op == Op::Store || in[j].op == Op::Store);
+        if (sf) {
+          h_.hit("dcu_order_set_false");
+          if (c_.order_set) continue;
+        }
         win = i;
+      }
     }
     if (parkCapped(b) && !in.empty()) {   // MA rev 413: no read while k of its answers are parked
       win = in.size();

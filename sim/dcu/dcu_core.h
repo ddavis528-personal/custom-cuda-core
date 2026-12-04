@@ -192,6 +192,10 @@ struct Config {
   /// second answer on its req_id, the line re-read through bstm's corrector
   /// (syndrome zero), as a late answer; off until both MIUs take it.
   bool ce_second = false;
+  /// CCV_DCU_ORDER_SET (MA rev 446, DI-136): the RTL's same-line order
+  /// compares a lead's set, not its line; on, the model blocks as the RTL
+  /// would (a same-set lead of another line waits too), to price it.
+  bool order_set = false;
   std::string brk = "none";      ///< the run's negative control (--break)
 };
 
@@ -385,6 +389,11 @@ private:
   /// An older lookup of the line that has landed and not reached its D (or
   /// is due now): a store read waits for it (MA rev 444).
   bool olderPending(uint64_t line, uint64_t seq) const;
+  /// MA rev 446 (2): an older lookup by landing, queued or pending, of the
+  /// lead's set but another line, store-involved: a block the RTL's set
+  /// compare makes and a full-line compare would not.
+  bool setFalse(unsigned b, uint64_t line, bool store, uint64_t seq) const;
+  uint64_t setIdx(uint64_t pa) const { return (pa / kLineBytes) % c_.sets; }
   uint64_t seq_ = 0;
   static bool storeLike(const Acc &x) { return x.k == Acc::StoreR || (x.k == Acc::Look && x.req.op == Op::Store); }
   /// Store hits' writes, booked at their read (part 3): cycle -> the write.
