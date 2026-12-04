@@ -10,12 +10,15 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   MA session_01QPk2jyUbWA7fW9YpUwqdxk, TI session_01J4Yp3xeV6DJtgCtcoqVsAq,
   OA session_01TbX2MyX6quhjarDR7J2bMR, DI session_01QPk2jz5TVESyWMKVKjqqEA.
 - session-home installed (Daniel OK'd); --check matches.
-- Daily sweep scheduled task trig_01Szj1auKDJc4j8N6oZMnp69, 02:39 America/Los_Angeles.
+- Daily sweep task trig_01Szj1auKDJc4j8N6oZMnp69 DISABLED (SWEEP-1 landed; SW sweeps). MI merges the
+  source commit each SWEEP-n names and pushes with the scoped gate. A merge past 300 s: tools/sweep-merge.sh.
 - Toolchain: ./tools/setup-toolchain.sh, then ./tools/regen.sh.
 
 ## Branch, push
 - Work tree /home/user/mi-spare, local branch mi-spare, pushed to ccr-58815650-0ch1hh.
   (/home/user/custom-cuda-core is an older checkout of the push branch; don't work there.)
+- Standing leave (user): push unmerged work to gate-scratch/MI-* (tools/gate-scratch.sh send-commit MI,
+  or git push -f origin <sha>:refs/heads/gate-scratch/MI-<topic>) when another agent needs to check it.
 - Push: `CCV_JOBS=3 CCV_PUSH_BRANCHES=ccr-58815650-0ch1hh tools/gate-push.sh` (`--full` for the
   sweep), then `tools/gate-wait.sh <job log>` as a background task (timeout 7200000); exit 3 rerun,
   exit 4 (killed) rerun gate-push with CCV_RESUME=1 (RESUMED PASS counts as full, TI-490).
@@ -45,19 +48,15 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 447, OA 617, AR 505, TI 722, DI 177, MI 178, OI 520, IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 448, OA 617, AR 505, TI 725, DI 177, MI 179, OI 520, IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 40 (session_01QPk2jzTVJ6n7VNnoinY5Md),
-SW 5 (no SWEEP-n yet). Next MI row: MI-156. Older detail is in this file's git history.
+SW 7 (SWEEP-1: source 99914fa7, merged). Next MI row: MI-157. Older detail is in this file's git history.
 
 ## Open work, most urgent first
-- CE_SECOND flip (TI-728/729/730; MA revs 441-447; MI-153/154/155). Knob-off commits 287dccfb9,
-  3cb33faee, f9b02cd3c (MA rev 447: UE second answer may be a hit) are in mi-spare's push. The knob-on
-  commit 12dc67648 (+ merge 9606d8b37) sits on local branch mi-ceon (worktree /home/user/mi-di134): knob
-  gone, fixLine and the flipped-bit path out, bin ue_on_ce_second. It cannot pass a gate alone. Order
-  agreed: TI's knob-on commit on gate-scratch/TI-ceon, DI's on top, MI merges both under mi-ceon, gates,
-  pushes to ccr-58815650-0ch1hh, rings TI the final hash. TI (rev 722) asked MI to push mi-ceon to
-  gate-scratch/MI-ceon; that is outside MI's push rule: ASKED THE USER, no answer yet (restart). The patch
-  by message arrived garbled. Throwaway test tree /home/user/mi-ce (DI's sim/dcu at 9d55b61a6): never commit.
+- CE_SECOND flip (TI-728/729/730/735; MA revs 441-447): mi-spare merges mi-ceon (12dc67648 knob-on,
+  9606d8b37), TI's cc9d5d86f (gate-scratch/TI-ceon, over SWEEP-1 source) and DI's 9259cbac3 (merge
+  8c3569a0a; sim/dcu taken from DI's tip, the recursive merge hung). Gate it, push, ring TI the hash
+  (and DI, MA). Throwaway test tree /home/user/mi-ce: never commit.
 - miu_out (slice 2c): RTL + bench pass in scratchpad out/ (miu_out.sv, miu_ecc.sv, out_tb.cpp; controls
   collide, stall, noflag, late fail as required). miu_late dl output (keep copy) drafted in out/miu_late.sv.
   Next: move into rtl/miu + test/miu, register unit, lint, check-cg/ngd; MI row to MA: cr threshold 3 not 2,
