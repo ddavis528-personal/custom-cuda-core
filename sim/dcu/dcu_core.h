@@ -310,6 +310,7 @@ private:
     Line data{};
     int rsv = -1;   ///< the fill entry that chose it as victim, until its write (W)
     bool fvalid = false;   ///< dcu_bctl's fold valid bit (tracks valid; part 4's CHECK)
+    uint64_t fill_t = 0;   ///< the cycle a fill (or an install) last wrote it (MA rev 447)
   };
   std::vector<Way> l1_;
   uint64_t tick_ = 0;
@@ -423,6 +424,17 @@ private:
   /// it (same-line order) and the line stays put (pinned()).
   std::multiset<uint64_t> ce_open_;
   bool ceOpen(uint64_t line) const { return ce_open_.count(line) != 0; }
+  /// MA rev 447 (DI-139): a recovered UE's load counts as unread in its
+  /// line's order from its landing until its second answer: line -> the
+  /// load's landing seq, per open UE.
+  std::multimap<uint64_t, uint64_t> ue_lopen_;
+  /// An open UE'd load of `line` landed before `seq` (a younger store waits).
+  bool ueOlder(uint64_t line, uint64_t seq) const {
+    auto r = ue_lopen_.equal_range(line);
+    for (auto it = r.first; it != r.second; ++it)
+      if (it->second < seq) return true;
+    return false;
+  }
   bool parkReread(unsigned b);
   bool parkCapped(unsigned b) const;
   /// A late answer's response stage so far, read to now (MA rev 417).
@@ -552,6 +564,7 @@ private:
   /// Recovered UEs' req_ids awaiting their second answer, from a fill
   /// (part 4): (slot, req_id) -> the cycle of the first.
   std::map<std::pair<unsigned, unsigned>, uint64_t> ue_open_;
+  std::map<std::pair<unsigned, unsigned>, std::pair<uint64_t, uint64_t>> ue_lkey_;   ///< its line and seq (ue_lopen_)
   static constexpr uint64_t kUeAnswerBound = 2000;
   // ---- probes (slice 2, part 4) ----
   static constexpr unsigned kPrbBufs = 4;   ///< ccv_mlc_dcu_probe's credits

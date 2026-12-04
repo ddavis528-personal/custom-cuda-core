@@ -198,6 +198,7 @@ Core::Way *Core::install(uint64_t pa, const Line &l, bool owned, bool dirty) {
   }
   w->valid = true;
   w->fvalid = true;
+  w->fill_t = now_;
   w->flip = -1;   // a fill writes good check bits
   w->ecc_wr = false;
   w->line = pa;
@@ -481,6 +482,9 @@ bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store, uint64_
   // 443 (3a)): a store waits for it; ce-reread-unordered, the control,
   // lets it pass, and the store CHECK refuses.
   if (store && ceOpen(line) && c_.brk != "ce-reread-unordered") return true;
+  // A recovered UE's load, likewise, until its second answer (MA rev 447);
+  // ue-refetch-unordered, the control, lets a younger store pass.
+  if (store && ueOlder(line, seq) && c_.brk != "ue-refetch-unordered") return true;
   const size_t end = landing ? bq_[b].size() : std::min(upto, bq_[b].size());
   for (size_t j = 0; j != end; ++j) {
     const Acc &x = bq_[b][j];
@@ -741,6 +745,8 @@ void Core::serveLook(const Req &r, uint64_t born) {
     // fill's answer is the second. dcu-ue-noanswer drops the refetch;
     // dcu-ue-stale keeps the line and looks it up again (no fill).
     ue_open_[{r.slot, r.req_id}] = now_;
+    ue_lopen_.emplace(r.pa, r.seq);   // MA rev 447: unread in its line's order until its second answer
+    ue_lkey_[{r.slot, r.req_id}] = {r.pa, r.seq};
     // The first answer (TI-528, MI-20): the line as read, with a double-bit
     // syndrome in its first word, on the lookup's own slot. MIU withholds
     // the completion and keeps the req_id for the second.
@@ -898,6 +904,7 @@ void Core::serve(const Acc &a, uint64_t born) {
     bool older = olderPending(a.line, a.req.seq);
     for (const Acc &x : bq_[b])
       older |= x.k == Acc::Look && x.line == a.line && !storeLike(x) && (x.born < a.born || x.req.seq < a.req.seq);
+    older |= ueOlder(a.line, a.req.seq);   // a recovered UE's load, until its second answer (MA rev 447)
     if (older) h_.fail(fmt("dcu: a store to line %llx read before an older load of it", a.line));
     // CHECK (slice 2, part 2): no store writes a reserved victim whose read
     // has gone to the writeback buffer (dcu-wb-store, the control).
@@ -1664,10 +1671,16 @@ void Core::onFill(const Fill &f) {
     const Req &r = m.reqs[cut];
     if (r.op != Op::Read && !want_own) break;
     if (r.op == Op::Store) {
-      if (seen_load && !all) {
+      // A recovered UE's load of the line, landed before this store and not
+      // yet answered again, is a load ahead (MA rev 447); the control
+      // ue-refetch-unordered merges the store anyway, and the CHECK refuses.
+      const bool ue_ahead = ueOlder(m.line, r.seq);
+      if (ue_ahead) h_.hit("dcu_st_merge_ue_wait");
+      if ((seen_load || ue_ahead) && !all && !(ue_ahead && !seen_load && c_.brk == "ue-refetch-unordered")) {
         h_.hit("dcu_st_merge_behind");
         break;
       }
+      if (ue_ahead) h_.fail(fmt("dcu: the fill of line %llx merged a store behind a recovered UE's load", m.line));
       if (m.k != MK::AcqPerm || cut) merge(l, r);
       ++m.kst;
       dirty = true;
@@ -1858,6 +1871,7 @@ void Core::fillWrite(unsigned id) {
   wnow_.push_back(size_t(m.way));
   w.valid = true;
   w.fvalid = true;
+  w.fill_t = now_;
   w.flip = -1;   // a fill writes good check bits
   w.ecc_wr = false;
   w.line = m.line;
@@ -2446,9 +2460,26 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   // comes (within kUeAnswerBound cycles).
   for (const Rsp &r : o.rsps) {
     if (r.ue_first) continue;
-    auto it = ue_open_.find({r.slot, r.req_id});
+    // By req_id alone, as MIU matches (a late second answer launches on
+    // slot 0, MA-33's retry port, not its request's slot).
+    auto it = ue_open_.begin();
+    while (it != ue_open_.end() && it->first.second != r.req_id) ++it;
     if (it == ue_open_.end() || it->second == t) continue;
-    if (r.fid < 0) h_.fail(fmt("dcu: a recovered UE's second answer (req_id %llu) is not a fill's", r.req_id));
+    // MA rev 447 (DI-139): or a hit on a line a fill wrote after the UE.
+    const auto key = ue_lkey_.at(it->first);
+    const bool refilled = r.fid < 0 && r.hit && r.way >= 0 && l1_[size_t(r.way)].line == key.first &&
+                          l1_[size_t(r.way)].fill_t > it->second;
+    if (r.fid < 0 && !refilled)
+      h_.fail(fmt("dcu: a recovered UE's second answer (req_id %llu) is neither a fill's nor a refilled line's hit",
+                  r.req_id));
+    if (refilled) h_.hit("ue_second_refilled_hit");
+    auto lo = ue_lopen_.equal_range(key.first);   // the load is read: its line's order goes on
+    for (auto li = lo.first; li != lo.second; ++li)
+      if (li->second == key.second) {
+        ue_lopen_.erase(li);
+        break;
+      }
+    ue_lkey_.erase(it->first);
     ue_open_.erase(it);
   }
   for (const auto &u : ue_open_)

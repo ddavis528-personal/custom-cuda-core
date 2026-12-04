@@ -1878,6 +1878,49 @@ int main(int argc, char **argv) {
                   (unsigned long long)(b.at(2) - U), (unsigned long long)at_full);
     });
 
+  // MA rev 447 (DI-139): a recovered UE's load counts as unread in its
+  // line's order until its second answer. Its refetch waits (it lost the
+  // bank, so it is late); a younger store to the line misses on the
+  // invalidated way and fills first. The store must not merge into that
+  // fill ahead of the load, nor write before the load's second answer, which
+  // reads the line as it was. ue-refetch-unordered, the control, lets the
+  // store merge: the second answer shows its byte, and the CHECK refuses.
+  for (bool ctl : {false, true})
+    test(ctl ? "ue-refetch-unordered-control" : "ue-refetch-order", [&] {
+      Config c = cfg(9);
+      c.ue_line_set = true;
+      c.ue_line = 0x8000;
+      c.ue_line_at = 1000;
+      if (ctl) c.brk = "ue-refetch-unordered";
+      Bench b(c);
+      uint64_t near = 0;
+      for (uint64_t k = 1; k != 4096 && !near; ++k)
+        if (b.core.bankOf(0x8000 + k * kLineBytes) == b.core.bankOf(0x8000)) near = 0x8000 + k * kLineBytes;
+      warm(b, 0x8000);
+      warm(b, near);
+      b.reqs[b.t] = {rd(0, 1, 0x8000)};
+      b.run(b.t + 40);
+      EXPECT(b.rsp(1) && b.rsp(1)->line[0] != 0xa5, "the line's first byte");
+      const uint8_t before = b.rsp(1) ? b.rsp(1)->line[0] : 0;
+      const uint64_t T = std::max(b.t, c.ue_line_at);
+      b.reqs[T] = {rd(0, 7, near), rd(1, 2, 0x8000)};   // 0x8000 loses the bank: its UE's refetch is late
+      b.reqs[T + 1] = {st(0, 3, 0x8000, 0, 0xa5)};
+      b.run(T + 200);
+      EXPECT(b.h.bins["ue_recover"] == 1, "the aimed UE recovers");
+      const Rsp *two = b.rspLast(2);
+      if (ctl) {
+        EXPECT(refused(b, "recovered UE's load") || refused(b, "before an older load"), "the control is refused");
+        EXPECT(two && two->line[0] == 0xa5, "the control's second answer shows the store: %02x", two ? two->line[0] : 0);
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.rsp(3) && two && !two->ue_first, "both answered: store %d, load %d (%d)", b.rsp(3) != nullptr, two != nullptr, two ? int(two->ue_first) : -1);
+      if (two) EXPECT(two->line[0] == before, "the second answer reads the line before the store: %02x", two->line[0]);
+      std::printf("  ue-refetch: merge waits %llu, refilled hits %llu, merged behind %llu\n",
+                  (unsigned long long)b.h.bins["dcu_st_merge_ue_wait"], (unsigned long long)b.h.bins["ue_second_refilled_hit"],
+                  (unsigned long long)b.h.bins["dcu_st_merge_behind"]);
+    });
+
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
   else std::printf("dcu-test: all passed\n");
   return g_fail ? 1 : 0;
