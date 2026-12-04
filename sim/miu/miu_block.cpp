@@ -695,6 +695,7 @@ private:
   struct Atom {
     std::array<uint64_t, kLanes> addr{}, paddr{};
     uint32_t left = 0, pass = 0;
+    int rid = -1;   ///< its record, from its first A1 to its last A3 (MA rev 426)
     bool global = false, spm = false;
     unsigned warp = 0, bytes = 4, passes = 0;
     std::vector<uint64_t> held;
@@ -2061,6 +2062,8 @@ private:
     // on, so it must never wait behind one.
     for (unsigned t : order_)
       if (addr_.count(t) && get(memop_[t].msg, c.ooe_miu, "mem_op") == kMemAtomicWrite) {
+        // Its write uses the record its A1 took and kept (MA rev 426), so
+        // it never waits for one behind loads on its held lines.
         atomWrite(t);
         break;
       }
@@ -2077,7 +2080,7 @@ private:
       const bool was_lost = lost_.count(t) != 0;
       // With every in-flight record taken (MA-34, AR 419 (2)) it waits
       // at A1, as any held memop: a global load loses its L1 hit.
-      const bool full = recFull();
+      const bool full = recFull() && !atomHoldsRec(t);
       if (full) pbin("miu_memop_rec_full");
       if (!full && tryStart(t)) {
         // MI-3: a younger load passing its warp's held one (MA rev 123).
@@ -2102,12 +2105,24 @@ private:
     const unsigned n = v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : 0;
     return n >= 1 && n < ccv::kMiuMemopsInflight ? n : ccv::kMiuMemopsInflight;
   }();
+  /// Whether memop `t` is an atomic's later A1 whose record its first
+  /// pass took and keeps (MA rev 426): it needs no free one.
+  bool atomHoldsRec(unsigned t) {
+    if (get(memop_[t].msg, ch().ooe_miu, "mem_op") != kMemAtomicRead) return false;
+    const auto a = atom_.find(robOf(t));
+    return a != atom_.end() && a->second.rid >= 0;
+  }
   bool recFull() {
     presel();
     if (a1_at_ != now_) { a1_at_ = now_; pbin("rec_a1_cycles"); }
+    // Records held: memops past A1 with lines owed (a st.pred's from its
+    // read to its write), and each atomic's from its first A1 to its last
+    // A3 (MA rev 426), however many passes it takes.
     unsigned n = 0;
     for (const Job &j : jobs_)
-      if (!j.walk && (j.rec || j.back < j.lines.size())) ++n;
+      if (!j.walk && !j.atom && (j.rec || j.back < j.lines.size() || j.rmw == 1)) ++n;
+    for (const auto &a : atom_) n += a.second.rid >= 0;
+    if (n > recs_) k_.fail("miu: %u records held, over %u (MA rev 338)", n, recs_);
     if (n >= recs_) return true;
     if (ctl("presel-off")) return false;
     for (int p : ps_)
@@ -2127,9 +2142,25 @@ private:
     if (presel_at_ == now_) return;
     presel_at_ = now_;
     std::vector<bool> busy(recs_, false);
+    // An atomic's record is its Atom's, held from its first A1 to its last
+    // A3. atom-rec-release-a1 frees it once its A1's lines are back, as a
+    // load's would be, so its A3 finds none (the CHECK in atomWrite).
+    for (auto &[tag, a] : atom_) {
+      if (a.rid < 0) continue;
+      if (ctl("atom-rec-release-a1") &&
+          std::none_of(jobs_.begin(), jobs_.end(), [&, t = tag](const Job &j) {
+            return j.atom && robOf(j.tag) == t && j.back < j.lines.size();
+          })) {
+        a.rid = -1;
+        continue;
+      }
+      busy[unsigned(a.rid)] = true;
+    }
     for (Job &j : jobs_) {
-      if (j.rid < 0) continue;
-      if (j.walk || !(j.rec || j.back < j.lines.size())) j.rid = -1;   // freed
+      if (j.rid < 0 || j.atom) continue;
+      // A st.pred's read-merge-write keeps its record from the read to the
+      // write (rmw 1 is its read, answered, before merge() raises the write).
+      if (j.walk || !(j.rec || j.back < j.lines.size() || j.rmw == 1)) j.rid = -1;   // freed
       else busy[unsigned(j.rid)] = true;
     }
     if (rbusy_prev_.size() != recs_) rbusy_prev_.assign(recs_, false);
@@ -2831,6 +2862,14 @@ private:
         }
       }
     if (j.spm) formPasses(j, am);
+    // Its first pass takes a quarter's preselected record and keeps it to
+    // its last A3; a later pass finds it by rob_tag (MA rev 426).
+    if (a.rid < 0 && !ctl("presel-off")) {
+      for (int &p : ps_)
+        if (p >= 0) { a.rid = p; p = -1; break; }
+      if (a.rid < 0) k_.fail("miu: rob tag %u starts with no preselected record (MA rev 338)", robOf(j.tag));
+    }
+    j.rid = a.rid;
     launch(j);
   }
 
@@ -2905,6 +2944,10 @@ private:
                     (unsigned long long)r->seq, l, v, w.val);
     }
     if (j.spm) formPasses(j, am);
+    // A3 writes under the record its A1 took (MA rev 426).
+    if (a.rid < 0 && !ctl("presel-off"))
+      k_.fail("miu: rob tag %u's A3 finds no record held from its A1 (MA rev 426)", robOf(tag));
+    j.rid = a.rid;
     k_.hit("atomic_write");
     launch(j);
   }
@@ -2932,7 +2975,7 @@ private:
     // A memop that holds an in-flight record takes the first valid
     // quarter's preselected one (MA rev 338); recFull held it back if none.
     // presel-off (CCV_MIU_BREAK, pricing only): any free record, as before.
-    if (!j.walk && (j.rec || j.back < j.lines.size()) && !ctl("presel-off")) {
+    if (j.rid < 0 && !j.atom && !j.walk && (j.rec || j.back < j.lines.size()) && !ctl("presel-off")) {
       for (int &p : ps_)
         if (p >= 0) { j.rid = p; p = -1; break; }
       if (j.rid < 0) k_.fail("miu: rob tag %u starts with no preselected record (MA rev 338)", robOf(j.tag));
