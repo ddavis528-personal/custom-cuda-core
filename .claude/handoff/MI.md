@@ -45,20 +45,19 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 418, OA 614, AR 497, TI 705, DI 157, MI 160, OI 518, IS 211, RA 201, RI 119, CP 167, DA 141,
+MA 424, OA 614, AR 502, TI 708, DI 164, MI 161, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-138. Older detail is in this file's git history.
+Next MI row: MI-139. Older detail is in this file's git history.
 
 ## Open work, most urgent first
 - PUSHED: 12-02 sweep dff0bd369 on ccr-58815650-0ch1hh (full PASS); work tree /home/user/mi-spare
   (branch mi-spare). TI-714: one sweep integrator (SW); from SWEEP-1 MI stops its own sweep
   (disable trig_01Szj1auKDJc4j8N6oZMnp69 then) and merges the source SWEEP-n names.
-- IN FLIGHT: flopped spend count in miu_rec (spn_q_cm01h = popcount(rq) flopped; base uses it;
-  sn[] from nq_cm00h). At 80 (throwaway mi-r80): NGD 24.5 f-f (was 25.6), 21.9 in-f. Checking at
-  8 (bench, NGD, CG vs prior 22.8 / 80 ungated of 88.2), then gate-push, then MI-138 to MA (and WI):
-  MA rev 396 results (drivers, tgb_in_q, ft/bt/qt L copies, in-quarter preselect), figures at 8 and
-  80 (26.2 -> 25.6 -> 24.5), MA-65 answer (c9786387 merged in 73cd8fee2 + pushed sha), WI-29 note
-  (ccr-58815650 holds ccr-126afa13 and TI's miu_block check, so files settle by history).
+- PUSHED 2bd7f9fcb (RESUMED SCOPED PASS): spend count flopped in miu_rec (MA rev 396) + OI-318 fixes
+  (benches sized from ccv_params.h, miu_rsp pe_q_cm12h, model inRange wraps at kRobDepth).
+  MI-138 (rev 161) told OI, TI, MA, WI. Open: MA's ruling on atomWrite vs recFull (pf55 atomkill
+  "rob tag 73 starts with no preselected record"); probe in throwaway /home/user/mi-pf55.
+  TI-715/716: TI holds pf55 sizes until MI adapted (done). MA-67: slot-guarantee level (below).
 - Slot-guarantee level (MA-66; MA-67 rev 418, final): while DCU's level stands MIU offers no lookup
   on ANY slot; level ages from DCU's bank read, W 8, flopped at MIU's boundary (CG-5); DCU receive
   check is an interface assertion, control miu-ignores-level. Build RTL + model once TI's schema
