@@ -45,14 +45,19 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 437, OA 614, AR 505, TI 710, DI 165, MI 169, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
+MA 439, OA 614, AR 505, TI 715, DI 169, MI 171, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-148. Older detail is in this file's git history.
+Next MI row: MI-149. Older detail is in this file's git history.
 
 ## Open work, most urgent first
+- PUSHED c9b50f967 (SCOPED PASS): MIU model yields to slot_guar (can() override on miu_dcu, level
+  flopped as lvl_q_ -> sg_held_; bin slot_guar_held; control miu-ignores-level); fence_immediate bin.
+  MI-148 (rev 171) to TI, MA, DI answers TI-721, MA-67, DI-131 and acks TI-725 (MI-140, MI-146 closed).
+  Next: MI-100 owed items (orphan trace, masked-warp arrival assertion, ready_nondemote,
+  ue_second_orphan, stats ready_lat/orphan_peak/kill_ack, cold-TLB store kill run), CHECK text for
+  replay-late and kill-hold-drain, then slice 2 RTL; slot_guar RTL with the ccv_miu top.
 - PUSHED 7b2826bd4 (SCOPED PASS): the model drives ccv_miu_rau_drain (MA-56; control drain-level-ones,
   caught only by CP's kernel (g)); CCV_MIU_HOLD_STORE=n (MI-100 (14), default off). MI-145 to MA, WI.
-  Local, unpushed: fence_immediate bin (AR-505 (4)).
 - MA-68 / AR-505 (A): bar.arrive becomes a release fence memop (mem_op 0xE, ordering 0x10). MIU's
   fence already waits for every unwritten store of its warp (tryStart), so nothing new from MIU.
   TI-719 (ti-bar 50b03265, CCV_BAR_RELEASE) is inert until OI's barNop() and RI's rcu_decode land.
@@ -69,7 +74,7 @@ Next MI row: MI-148. Older detail is in this file's git history.
 - Atomics (MA rev 426, MI-140, pushed 44cb86529): record held first A1 to last A3, found by rob_tag;
   rev 425 reserve withdrawn; control atom-rec-release-a1 (atomkill fails). Costs nothing at 8 records.
 - slot_guar (TI-718 B): 1-bit level DCU to MIU; MI-141: level at MIU input in t-2 means no
-  ccv_miu_dcu_req lookup in t on any slot. TI, MA, DI agree the name. Build model + RTL once TI's port lands.
+  ccv_miu_dcu_req lookup in t on any slot. TI, MA, DI agree the name. Model done (c9b50f967); RTL with ccv_miu top.
 - Slot-guarantee level (MA-66; MA-67 rev 418, final): while DCU's level stands MIU offers no lookup
   on ANY slot; level ages from DCU's bank read, W 8, flopped at MIU's boundary (CG-5); DCU receive
   check is an interface assertion, control miu-ignores-level. Build RTL + model once TI's schema
