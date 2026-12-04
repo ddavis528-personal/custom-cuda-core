@@ -1849,14 +1849,14 @@ else
   for c in swap:1 transp4:2 predmerge:3 provswap:1 provswap:2 stall:1; do
     L="$B/kernel_mcekill_${c%%:*}_${c#*:}.log"
     CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=${c#*:} "$SKEL" --kernel "build/oracle/${c%%:*}/oracle.jsonl" >"$L" 2>&1
-    [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" kill_machine_check)" = 1 ] || why="$why $c"
+    [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why $c"
     fx=$((fx + $(cover "$L" fet_kill_exited))); fd=$((fd + $(cover "$L" fet_kill_demoted))); pd=$((pd + $(cover "$L" pca_kill_drop)))
   done
   # vadd6's cold-TLB UE under the MIU model, with either RAU (MI-150).
   for r in model stub; do
     L="$B/kernel_mcekill_vadd6_$r.log"
     CCV_RAU_IMPL=$r CCV_MIU_IMPL=model CCV_MIU_TLB=cold CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 60000 >"$L" 2>&1
-    [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" kill_machine_check)" = 1 ] || why="$why vadd6/rau=$r"
+    [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why vadd6/rau=$r"
   done
   L="$B/kernel_mcekill_brk_fet.log"
   CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
