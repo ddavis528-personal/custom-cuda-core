@@ -1611,8 +1611,8 @@ int main(int argc, char **argv) {
       if (ignored) c.brk = "bank-age-ignored";
       if (v == 2) c.ecc_every = 1, c.ce_second = true;   // MA rev 441 (2): every read a CE
       Bench b(c);
-      // MA rev 443 (2): thrice with the CE's second answer, 215 (params
-      // follow with TI's change; until then they hold the twice form).
+      // MA rev 443 (2): thrice with the CE's second answer, 215; on by
+      // default since TI-729, the params' derive with it.
       if (v == 2) EXPECT(b.core.lqBound() == 215, "CCV_DCU_LOAD_QUEUE_BOUND with CE re-reads %u", b.core.lqBound());
       else EXPECT(b.core.lqBound() == ccv::prov::kDcuLoadQueueBound, "CCV_DCU_LOAD_QUEUE_BOUND %u, params %u",
                   b.core.lqBound(), ccv::prov::kDcuLoadQueueBound);

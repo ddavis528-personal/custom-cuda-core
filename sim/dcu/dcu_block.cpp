@@ -119,7 +119,7 @@ private:
     }
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
     c.ecc_every = envU("CCV_DCU_ECC_INJECT", 0);
-    c.ce_second = envU("CCV_DCU_CE_SECOND", 0) != 0;   // MA rev 441 (2): off until both MIUs take it
+    c.ce_second = envU("CCV_DCU_CE_SECOND", 1) != 0;   // MA rev 441 (2), on since TI-729 (both MIUs take it)
     c.notice = envU("CCV_DCU_NOTICE", c.notice) != 0;
     // Under MI's MIU model, MIU's A2 drops every other slot on a bank
     // (MA-27), so two lookups due in one bank in one cycle never happen
