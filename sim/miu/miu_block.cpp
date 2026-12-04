@@ -67,7 +67,7 @@ public:
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
                           "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid", "drain_bit_rise", "fence_immediate",
-                          "orphan_kill", "ready_nondemote", "ue_second_orphan", "spm_empty", "discard_addr_pending",
+                          "orphan_kill", "ready_nondemote", "ue_second_orphan", "ce_second_answer", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
                           "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_runs_atomic", "kill_free_noaddr", "kill_addr_late", "kill_noaddr_reused"}) {
@@ -704,6 +704,10 @@ private:
   /// word): kept live for DCU's second answer from the refetch (AR 370; MIU
   /// tab rev 163, ECC; DCU tab slice 2 part 4).
   std::set<unsigned> ue_first_;
+  /// Of those, the ones whose first answer was a CE (CCV_DCU_CE_SECOND,
+  /// DI-134): their second is DCU's corrected re-read, clean, hit or not.
+  std::set<unsigned> ce_first_;
+  const bool ce_second_ = envOn("CCV_DCU_CE_SECOND");
   /// True when any word of the answer's line has a double-bit syndrome. No
   /// ue field rides dcu_miu_rsp: R2's syndrome is the only mark.
   static bool lineUe(const Bits &payload, uint32_t data_lsb, uint32_t chk_lsb) {
@@ -1337,8 +1341,23 @@ private:
         // the second, from DCU's fill, is taken as the id's one answer.
         const bool ue = lineUe(m.payload, field(c.dcu_miu, "read_data").lsb,
                                field(c.dcu_miu, "check_bits").lsb);
+        // Under CCV_DCU_CE_SECOND (DI-134, MA rev 441 (2) and 443) a CE is
+        // answered twice too: the first answer's non-zero syndrome withholds
+        // the completion as a UE's does, and the second, DCU's corrected
+        // re-read, must be clean; the model's own correction (fixLine below)
+        // then never finds a syndrome. Control ce-close-first takes the CE's
+        // first answer as the id's one, so its second finds no id.
+        const bool ce = ce_second_ && !ue &&
+                        !lineClean(getLine(m.payload, field(c.dcu_miu, "read_data").lsb), m.payload,
+                                   field(c.dcu_miu, "check_bits").lsb);
         bool ue_second = false;
-        if (ue_first_.erase(id)) {
+        if (ce_first_.erase(id)) {
+          ue_first_.erase(id);
+          if (!lineClean(getLine(m.payload, field(c.dcu_miu, "read_data").lsb), m.payload,
+                         field(c.dcu_miu, "check_bits").lsb))
+            k_.fail("miu: req_id %u's second answer after a CE has a non-zero syndrome (DI-134)", id);
+          pbin("ce_second_answer");
+        } else if (ue_first_.erase(id)) {
           ue_second = true;
           if (ue || get(m.payload, c.dcu_miu, "hit"))
             k_.fail("miu: req_id %u's second answer after a UE is not a fill's (hit %u, UE %u; AR 370)",
@@ -1346,6 +1365,10 @@ private:
           k_.hit("ue_second_answer");
         } else if (ue && k_.brk != "ue-close-first") {
           ue_first_.insert(id);
+          continue;
+        } else if (ce && !ctl("ce-close-first")) {
+          ue_first_.insert(id);   // live, and the early take (rspR3) waits on it
+          ce_first_.insert(id);
           continue;
         }
         auto fl = fills_.find(id);
