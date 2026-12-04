@@ -43,7 +43,7 @@ if [ ! -x "$SKEL" ] || [ ! -f "$B/oracle/vadd/oracle.jsonl" ]; then
   exit 1
 fi
 
-CHK="rtl/if/ccv_common_chk_credit.sv rtl/if/ccv_common_chk_atomic.sv rtl/if/ccv_common_chk_lockstep.sv rtl/if/ccv_common_chk_binding.sv rtl/if/ccv_common_chk_outstanding.sv rtl/if/ccv_common_chk_notice.sv rtl/if/ccv_common_chk_wake.sv rtl/generated/ccv_common_chk_bank.sv"
+CHK="rtl/if/ccv_common_chk_credit.sv rtl/if/ccv_common_chk_atomic.sv rtl/if/ccv_common_chk_lockstep.sv rtl/if/ccv_common_chk_binding.sv rtl/if/ccv_common_chk_outstanding.sv rtl/if/ccv_common_chk_notice.sv rtl/if/ccv_common_chk_wake.sv rtl/if/ccv_common_chk_hold.sv rtl/generated/ccv_common_chk_bank.sv"
 GATE="rtl/clk/ccv_common_clk.sv $(python3 tools/ccv_ctech.py | tr '\n' ' ')"
 SV="rtl/ccv_assert_pkg.sv $CHK $GATE rtl/top/dpi/*.sv rtl/phys/ccv_common_rpt.sv rtl/top/wrap/*.sv rtl/top/ccv_top.sv test/top/tb_ext.sv test/top/tb_sv_hosted.sv"
 INC="-Irtl/include -Irtl/generated -Irtl/top/ports"
@@ -233,6 +233,27 @@ if [ -z "$diffs" ]; then
   say "injected L1 syndromes: the same KERNEL line" "PASS (hit, transp4, spinwait clean; ecc-no-fix fails on both)"
 else
   bad "injected L1 syndromes: the same KERNEL line" "differ, unclean or uncorrected:$diffs"
+fi
+
+# -- a level that holds a channel, both hosts (TI-718) ------------------------
+# DCU's slot_guar (AR 497, MI-141) raised by CCV_DCU_FORCE_SLOT_GUAR=1: vadd6
+# runs the same on both hosts, clean, lookups held (slot_guar_held), and its
+# control miu-ignores-level fails on both, the bank's level_hold in the SV
+# top on the real slot_guar net as in the skeleton.
+diffs=""
+for spec in vadd6 vadd6:miu-ignores-level; do
+  IFS=: read -r k brk <<<"$spec"
+  a=$(CCV_DCU_FORCE_SLOT_GUAR=1 cpp "$k" ${brk:+--break "$brk"} | grep -E '^(KERNEL|COVER) ')
+  s=$(CCV_DCU_FORCE_SLOT_GUAR=1 svh "$k" ${brk:++ccv_break=$brk} | grep -E '^(KERNEL|COVER) ')
+  held=$(grep '^COVER' <<<"$s" | tr ' ' '\n' | sed -n 's/^slot_guar_held=//p')
+  v=$(grep '^KERNEL' <<<"$s" | tr ' ' '\n' | sed -n 's/^violations=//p')
+  if [ -n "$brk" ]; then ok=$([ "${v:-0}" -gt 0 ] && echo 1); else ok=$([ "${v:-1}" = 0 ] && [ "${held:-0}" -gt 0 ] && echo 1); fi
+  [ -n "$a" ] && [ "$a" = "$s" ] && [ "$ok" = 1 ] || diffs="$diffs $spec"
+done
+if [ -z "$diffs" ]; then
+  say "slot_guar level hold: the same KERNEL line" "PASS (vadd6 clean, lookups held; miu-ignores-level fails on both)"
+else
+  bad "slot_guar level hold: the same KERNEL line" "differ, unclean or uncaught:$diffs"
 fi
 
 # -- the machine check, both hosts (AR 370) -----------------------------------

@@ -473,7 +473,7 @@ job_vlint() {
                 rtl/if/ccv_common_chk_credit.sv:CCV_TRACE rtl/if/ccv_common_chk_atomic.sv: \
                 rtl/if/ccv_common_chk_lockstep.sv: rtl/if/ccv_common_chk_lockstep.sv:CCV_TRACE \
                 rtl/if/ccv_common_chk_binding.sv: rtl/if/ccv_common_chk_outstanding.sv: rtl/if/ccv_common_chk_notice.sv: \
-                rtl/if/ccv_common_chk_wake.sv: rtl/clk/ccv_common_clk.sv: rtl/clk/ccv_common_array_cg.sv: \
+                rtl/if/ccv_common_chk_wake.sv: rtl/if/ccv_common_chk_hold.sv: rtl/clk/ccv_common_clk.sv: rtl/clk/ccv_common_array_cg.sv: \
                 rtl/common/ccv_common_array_scan.sv: \
                 rtl/macro/ccv_common_sram_1rw.sv: rtl/macro/ccv_common_rf_1r1w.sv: \
                 rtl/macro/ccv_common_rf_1r1w_be.sv: rtl/common/ccv_common_secded_enc.sv: \

@@ -10,7 +10,7 @@
 // three is a file-list change; tools/check-sv-hosted.sh builds the top
 // from these alone and requires the run the C++ skeleton produces.
 //
-// At each edge of its clock: sample every channel signal (41390 bits,
+// At each edge of its clock: sample every channel signal (41391 bits,
 // first port at the LSB), let the C++ block run its cycle, register
 // what it drove (17525 bits). Common-port outputs sit inactive, as in
 // the stub. Simulation only, and only with the trace sideband: the
@@ -53,7 +53,7 @@ module ccv_miu (
   import "DPI-C" function bit ccv_dpi_skew(input int h);
   import "DPI-C" context function void ccv_dpi_cycle_miu(
     input int h, input longint cyc, input bit rst,
-    input bit [41389:0] sample, output bit [17524:0] drive);
+    input bit [41390:0] sample, output bit [17524:0] drive);
 
   int h;
   bit skew;              // negative control: one extra register
@@ -155,9 +155,9 @@ module ccv_miu (
       rcu_miu_addr_s2_credit, rcu_miu_addr_s2_payload, rcu_miu_addr_s2_valid,
       rcu_miu_addr_s1_stall, rcu_miu_addr_s1_credit, rcu_miu_addr_s1_payload,
       rcu_miu_addr_s1_valid, rcu_miu_addr_s0_stall, rcu_miu_addr_s0_credit,
-      rcu_miu_addr_s0_payload, rcu_miu_addr_s0_valid, kill_ack_epoch,
-      kill_ack, kill_epoch, kill_warp_mask,
-      kill_valid
+      rcu_miu_addr_s0_payload, rcu_miu_addr_s0_valid, slot_guar,
+      kill_ack_epoch, kill_ack, kill_epoch,
+      kill_warp_mask, kill_valid
     }, drv);
     q <= drv;
     q2 <= q;

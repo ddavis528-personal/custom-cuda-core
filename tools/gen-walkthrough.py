@@ -297,6 +297,7 @@ def build():
         "ccv_common_chk_binding": "a slot's group key stays bound",
         "ccv_common_chk_outstanding": "request / response pairs across two channels",
         "ccv_common_chk_notice": "a notice and the message it promises, slot by slot",
+        "ccv_common_chk_hold": "a channel a level holds back: nothing sent the declared cycles after the level stood at its source (level_hold)",
     }
     for k in sorted(chk_counts, key=lambda k: -chk_counts[k]):
         chk_tbl.append("| `%s` | %d | %s |" % (k, chk_counts[k], judges.get(k, "")))
