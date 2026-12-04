@@ -57,10 +57,11 @@ constexpr unsigned kEpochs = 1u << ccv::prov::kWKillEpoch;
 constexpr unsigned kKillers = 8;                       ///< FET DEC OOE RCU MIU SPM SYU PCA
 constexpr unsigned kMiuAck = 4;                        ///< MIU's place in that order (I11)
 constexpr unsigned kTagNone = 0xff;                    ///< the reserved all-ones tag
-constexpr unsigned kSearchCycles = 9;                  ///< admission's fixed search (WA-4)
+constexpr unsigned kSearchCycles = ccv::prov::kRauSearchLen;   ///< admission's fixed search (WA-4; CCV_P_RAU_SEARCH_LEN)
 /// The search cycle at which the context and barrier-run finders read the
 /// registered maps (WA's C7, C13: WI picks it; both confirmed in cycle 9).
-constexpr unsigned kFindCycle = 1;
+/// CCV_P_RAU_FIND_CYCLE (WI-20 (5); its doc says this meaning, TI-739).
+constexpr unsigned kFindCycle = ccv::prov::kRauFindCycle;
 static_assert(kFindCycle >= 1 && kFindCycle <= kSearchCycles, "a search cycle");
 static_assert(kSpmBytes % kGranule == 0, "SPM is whole granules");
 /// The drain bit is read from the last exit's registration + this (WA-24 (7)).

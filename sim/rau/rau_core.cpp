@@ -1538,7 +1538,8 @@ void Core::startPending() {
   if (killing()) return;
   if (pend_fault_) {
     pend_fault_ = false;
-    pend_host_ = 0;   // they clear into the fault's mask (I7)
+    // they clear into the fault's mask (I7); host-after-fault: a second kill
+    if (k_.brk != "host-after-fault") pend_host_ = 0;
     startKill(kCauseFault, liveMask(), 0);
     return;
   }

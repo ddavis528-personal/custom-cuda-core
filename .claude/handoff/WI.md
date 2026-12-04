@@ -158,6 +158,14 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    MI-149 (16) kill half done in a scratch host (rev 45); the reuse half and
    every host-kill run wait on CCV_CRU_SCRIPT (WI-32, TI). transp4 fails
    V-64 under the RAU model with the stub MIU too (WI-27/28's, OI).
+   TI-738 takes WI-31 (spmlast check-kernel lines) and WI-32 (CRU script)
+   after TI-735. WI-33 all confirmed by WA (rev 92): fault-host-merge test +
+   host-after-fault control added (31 tests, 29 controls). WI-35: TI's
+   624ecce6 sets FIND_CYCLE's doc to the model's meaning; kSearchCycles,
+   kFindCycle now from params. WI-34: predkill's stray MIU ready = OOE's
+   late kill discard; OA-618 rules no discard at a kill (OI implements).
+   After OI lands it: rerun predkill with CCV_RAU_MIU_STRAYS=0, then flip
+   miu_strays' default off.
    To do: CP-91: O-90
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
@@ -175,7 +183,7 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    "--controls": all 25 CCV_BREAKs caught at unit level, 0.6 s total).
    Since then: self-zero, demote-at, slot-order (all three orders; found the
    fallback/at: victim taking an exited warp with its free pending -> stale
-   demote; fixed, control victim-exited). 30 tests, 28 controls.
+   demote; fixed, control victim-exited). 31 tests, 29 controls.
    Not yet: admit-per-warp (a kernel control; split admission), swap mode.
 2. Block layer: done (rau_block.cpp in both hosts). CCV_RAU_BREAK=<ctl>
    runs a core control in a kernel (as CCV_MIU_BREAK).

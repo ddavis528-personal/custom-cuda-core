@@ -1439,6 +1439,47 @@ void testDemoteAt() {
 }
 
 
+/// A fault and a host kill of its grid registered in one cycle are one kill
+/// (I7; WA re WI-33 (d)): one kill_valid, kind fault (it outranks host), the
+/// fault record written, and the grid ends killed with cause 1.
+void testFaultHostMerge() {
+  Tb tb;
+  boot(tb);
+  GridDesc g;
+  g.granules = 2;
+  sendGrid(tb, g);
+  tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+  Status s;
+  s.warp = 0;
+  s.fault_taken = true;
+  tb.next.status = s;
+  Cfg c = liveCfg();
+  c.kill_req = true;
+  c.kill_grid = g.tag;
+  tb.next.cfg = c;
+  tb.step();
+  unsigned valids = 0;
+  bool killed = false;
+  for (int i = 0; i != 30 && !killed; ++i) {
+    if (i >= 2) {
+      tb.next.ack.fill(true);
+      tb.next.ack_epoch.fill(1);
+    }
+    const Out &o = tb.step();
+    valids += o.kill.valid ? 1u : 0u;
+    if (o.spm_zero) tb.next.zero_done = 0u;
+    if (o.grid_evt && o.grid_evt->evt == kEvtKilled) {
+      killed = true;
+      CHECK(o.grid_evt->cause == kCauseFault);
+    }
+  }
+  CHECK(killed && valids == 1);
+  CHECK(tb.stat("kills_fault") == 1 && tb.stat("kills_host") == 0);
+  CHECK(tb.stat("fault_valid") == 1 && tb.stat("fault_warp_id") == 0);
+  CHECK(tb.fails.empty());
+  REPORT_FAILS();
+}
+
 /// The free-slot order (CCV_RAU_SLOT_ORDER): launch takes the oldest QUEUED
 /// warp first, restore the oldest ready PARKED warp first, age the older of
 /// the two. Each order, over seeded soaks that keep tier 1 full with warps
@@ -1512,7 +1553,8 @@ int main(int argc, char **argv) {
                      {"kill-edges", testKillEdges},
                      {"self-zero", testSelfZero},
                      {"demote-at", testDemoteAt},
-                     {"slot-order", testSlotOrder}};
+                     {"slot-order", testSlotOrder},
+                     {"fault-host-merge", testFaultHostMerge}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.
@@ -1520,7 +1562,7 @@ int main(int argc, char **argv) {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp",
                                 "cta-shared", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "victim-exited", "ignore-refused", "kill-free", "kill-mask-early",
+                                "ignore-drain", "ignore-epoch", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "place-at-drained", "rau-mig-over-cap",
                                 "spm-shared-region", "whole-cta-mask"};
