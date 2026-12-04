@@ -39,10 +39,18 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   release source, settle, gate, push. PI never runs the integrator sweep:
   only TI may fall back to it (TI-715 amends TI-714 (6)).
 
-## Register bookmarks (daily sweep 2026-12-02 10:55, + RA 202)
-Conventions 23, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167, MA 397, MI 156,
-DI 143, DA 141, WA 86, RA 202, RI 119, WI 34, PI 14; TI 706 (TI-714, TI-715).
-Branch tip c56488cd (full PASS; sweep merged 12 branches, 262 commits).
+## Register bookmarks (daily sweep 12-03/12-04)
+Conventions 23, AR 502, OA 614, IS 211, TI 714, OI 519, CP 167, MA 424, MI 161,
+DI 164, DA 141, WA 88, RA 205, RI 122, WI 36, PI 16, PCA tab 90.
+Pushed ceb0c8d1 (full PASS 12-04; sweep 12-03 merged 10 branches clean).
+ccr-58815650 (MI) left out: both sides changed sim/miu/miu_block.cpp; WA's
+"Sweep 12-03" row and MA-65/WI-29 already name MI. Then merged TI's
+ccr-183cc441-doowtf (13640bde, has 8945abb4 = PI-13 fix, closed PI rev 16):
+CCV_RESUME=1 is safe again once that merge is pushed; before it, a resumed
+gate leaked CCV_RESUME into check-sweep.sh and failed iface.
+RA 202 (2) / PCA tab rev 90 K-form row stream = test-plan E13, in the model
+(Core::rowStream, Config::row_loop 4 RTL / 9 skeleton, max_row_gap, bin
+row_gap_k, 3 tests; 37 pass; 11 stress runs clean in pca-try).
 
 ## Findings from ramp-up
 1. Task 118 (TI-691 (3), (5), (10)) not landed: no makePca/CCV_PCA_IMPL, no
