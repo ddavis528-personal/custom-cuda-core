@@ -43,11 +43,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    the last 2 release sources. Nothing changes until SWEEP-1. TI-715 (DA):
    only TI may ever run the integrator sweep in SW's place; DI never does,
    however long the gap (after an outage, wait for SW's next sweep).
-00000. MA-66 park, gating now (merge of di-evr through 061246657 on
-   9853171ff): fill answers rank ahead of parked re-reads (MA rev 421 (a));
+00000. MA-66 park, PUSHED 2e247456a (then TI a63a7b4e merged, fe5330675;
+   TI b67fecc1, DI-109 break names, merged e92ff0644; the model reads
+   CCV_DCU_FILL_MERGE_MAX and CCV_CREDIT_DEPTH): fill answers rank ahead of parked re-reads (MA rev 421 (a));
    CCV_DCU_PARK_W_FILL 4 (a fill answer raises the level at W_f; cm128
    16565 vs 16481 at W 8, +0.51%); park 32 = banks x (k + CCV_DCU_PARK_INFLIGHT
-   2) (MA rev 423; coremark peaks k+1 a bank, 18), park-full-bound test and its
+   2) (MA rev 423, ACCEPTED MA rev 424; coremark peaks k+1 a bank, 18), park-full-bound test and its
    control at 16; bounds from terms: fill 4+3+8+1+4 = 20, parked
    8+3+8+1+12 = 32, CCV_DCU_LOAD_QUEUE_BOUND 186 (CHECK; Req::qd from a
    relook), probe 273 binned. CCV_DCU_PARK_RESV (reserve at read issue, off,
@@ -56,7 +57,7 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    (level channel, params: LOAD_QUEUE_BOUND, PARK_INFLIGHT, W_f) and MI the
    yield; then turn it on. base2 is a throwaway (MIU yield hack, XWAIT/XQUEUE/
    XOVER instrumentation): never push it. Waiting on TI: DI-113, DI-108,
-   DI-109, DI-103, DI-98.
+   DI-103, DI-98 (DI-108, DI-109 landed: TI-716, TI-717).
 0000. PUSHED 6e02945e (SCOPED PASS 24/28): the 12-01 sweep, 7 branches
    (RA 126afa13, 564baaef, MI 58815650, AR 80102643, OA 9eb50716, RH
    c22116ce, MA spec). sweep-merge left 2 unsettled; settled by hand on its
@@ -147,6 +148,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Sweep 12-02: MI 157, MA 405, AR 496, OA 614, TI 706, OI 518, DA 141, RA 201,
-RI 119, WA 86 (tab c7e32865-f040), IS 211. DI tab last DI-126 (.228578, rev 164); MA rev 423; AR 501.
+Sweep 12-03: MI 161, MA 424, AR 502, OA 614, TI 708, OI 519, DA 141, RA 205,
+RI 122, WA 87 (tab c7e32865-f040), IS 211; SW no tab yet (no SWEEP-1). DI tab last DI-126 (.228578, rev 164); MA rev 423; AR 501.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
