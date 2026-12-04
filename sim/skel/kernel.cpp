@@ -4448,7 +4448,8 @@ private:
     }
     // Each class on its own resources: lane ops (the copy among them) on
     // the sections, memops on the pipes, RCU-only ops on R.
-    const bool mem = op && (op->cls == kLoad || op->cls == kStore || op->cls == kFence);
+    // An arrive carrying its release fence is a fence here (AR-505).
+    const bool mem = op && (op->cls == kLoad || op->cls == kStore || op->cls == kFence || releaseFence(op));
     const unsigned want = mem ? kSlotP0 : op && execRcu(op) ? kSlotR : kSlotS0;
     if (groupOf(s) != want)
       k_.fail("rcu: seq %llu, %s, issued on %s; its class issues on %s",
@@ -5099,6 +5100,14 @@ private:
                                     (unsigned long long)r->seq);
       else { pguard = r->quals[0] & 3; pneg = (r->quals[0] >> 2) & 1; }
     }
+    // A guarded arrive (OA 617): under CCV_BAR_RELEASE it cannot be one
+    // barrier-and-memop uop, since its guard lanes come back only on RCU's
+    // done. No kernel the compiler emits has one, so DEC refuses it rather
+    // than cracking it into a fence and an arrive. guarded-arrive: DEC
+    // reads every arrive as guarded, so the refusal must fire on each.
+    if (releaseFence(op) && (!r->quals.empty() || k_.brk == "guarded-arrive"))
+      k_.fail("dec: seq %llu is a guarded bar.arrive, which DEC refuses under CCV_BAR_RELEASE (OA 617)",
+              (unsigned long long)r->seq);
     unsigned pdst = pd ? pd->idx : 0;
     // The old single field: the destination named by the guard.
     if (k_.brk == "conflate-pred" && pd && op->guard) pdst = pguard;
@@ -5163,6 +5172,14 @@ private:
       put(u, c.dec_ooe, "mem_op", kMemFence);
       put(u, c.dec_ooe, "space", kSpaceGlobal);
       put(u, c.dec_ooe, "ordering", r->imms.empty() ? 0u : unsigned(r->imms[0]));
+    } else if (releaseFence(op)) {
+      // A barrier arrive is also a CTA-scope release fence (AR-505, MA-68
+      // option A): a fence's memop, as above, its ordering fixed, not
+      // encoded (scope 0 CTA, ordering 2 release). Its immediate stays the
+      // barrier id, below.
+      put(u, c.dec_ooe, "mem_op", kMemFence);
+      put(u, c.dec_ooe, "space", kSpaceGlobal);
+      put(u, c.dec_ooe, "ordering", kArriveOrdering);
     }
     put(u, c.dec_ooe, "opcode", opcodeOf(op));
     // Three source fields: Format A's rs2 is an independent source (mad.lo's
