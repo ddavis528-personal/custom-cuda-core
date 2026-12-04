@@ -45,11 +45,23 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 442, OA 614, AR 505, TI 715, DI 169, MI 175, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-153. Older detail is in this file's git history.
+MA 447, OA 617, AR 505, TI 722, DI 177, MI 178, OI 520, IS 212, RA 209, RI 124, CP 167, DA 141,
+WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 40 (session_01QPk2jzTVJ6n7VNnoinY5Md),
+SW 5 (no SWEEP-n yet). Next MI row: MI-156. Older detail is in this file's git history.
 
 ## Open work, most urgent first
+- CE_SECOND flip (TI-728/729/730; MA revs 441-447; MI-153/154/155). Knob-off commits 287dccfb9,
+  3cb33faee, f9b02cd3c (MA rev 447: UE second answer may be a hit) are in mi-spare's push. The knob-on
+  commit 12dc67648 (+ merge 9606d8b37) sits on local branch mi-ceon (worktree /home/user/mi-di134): knob
+  gone, fixLine and the flipped-bit path out, bin ue_on_ce_second. It cannot pass a gate alone. Order
+  agreed: TI's knob-on commit on gate-scratch/TI-ceon, DI's on top, MI merges both under mi-ceon, gates,
+  pushes to ccr-58815650-0ch1hh, rings TI the final hash. TI (rev 722) asked MI to push mi-ceon to
+  gate-scratch/MI-ceon; that is outside MI's push rule: ASKED THE USER, no answer yet (restart). The patch
+  by message arrived garbled. Throwaway test tree /home/user/mi-ce (DI's sim/dcu at 9d55b61a6): never commit.
+- miu_out (slice 2c): RTL + bench pass in scratchpad out/ (miu_out.sv, miu_ecc.sv, out_tb.cpp; controls
+  collide, stall, noflag, late fail as required). miu_late dl output (keep copy) drafted in out/miu_late.sv.
+  Next: move into rtl/miu + test/miu, register unit, lint, check-cg/ngd; MI row to MA: cr threshold 3 not 2,
+  miu_late dl lead, port arrivals for miu_out inputs.
 - IN PROGRESS slice 2c RTL. miu_ext committed locally (unpushed): bench ext_tb + controls early/nofill/
   nomask/line; miu_rsp gains xz_cm13h ({xfer_size, xfer_signed}). NGD to flops: xs 20.2, rd 14.8, dw 13.4,
   xz 12.5. rd arrival 1 is MA rev 311; MI-152 (rev 175): MA rev 442 granted 2.0 for xs/dw/xz/rv; ngd.json written; pushing:
