@@ -104,13 +104,10 @@ private:
     c.park_bank = envU("CCV_DCU_PARK_BANK", c.park_bank);   // MA rev 413 cap k, measured
     c.late_credit = envU("CCV_DCU_LATE_CREDIT", c.late_credit) != 0;   // MA rev 411 (a), measured first
     c.park_age = envU("CCV_DCU_PARK_AGE", c.park_age) != 0;   // MA rev 416 tie-break, measured
-    // The response stage's bound CHECKs hold where MIU yields to slot_guar
-    // (TI-721/722: the stub MIU does; MI's model not yet), so on by default
-    // unless the MIU is the model; CCV_DCU_RS_CHECK overrides either way.
-    {
-      const char *m = std::getenv("CCV_MIU_IMPL");
-      c.rs_check = !(m && std::string(m) == "model");
-    }
+    // The response stage's bound CHECKs hold wherever MIU yields to slot_guar
+    // (TI-721/722; the stub MIU and MI's model, MI-148), so on by default;
+    // CCV_DCU_RS_CHECK=0 turns them off.
+    c.rs_check = true;
     c.rs_check = envU("CCV_DCU_RS_CHECK", c.rs_check) != 0;
     c.hash = envU("CCV_DCU_BANK_HASH", 0) != 0;
     c.ue_every = envU("CCV_DCU_UE_INJECT", 0);

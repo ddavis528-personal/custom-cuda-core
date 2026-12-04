@@ -158,7 +158,7 @@ struct Config {
   /// rsFillBound() 19 from launch-ready, CCV_DCU_FILL_ANSWER_BOUND 27 from F;
   /// MA rev 421-423, AR 501, TI-718).
   /// Their CHECKs hold only where MIU yields to the level (slot_guar,
-  /// TI-721/722): rs_check, which the block turns on unless MIU is the model.
+  /// TI-721/722; both MIUs, MI-148): rs_check, which the block turns on.
   bool rs_check = false;
   /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417), a lookup's or store read's D to
   /// its bank read; 0: derived (lqBound()).
