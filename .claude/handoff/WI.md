@@ -144,21 +144,21 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    (fresh full PASS; a RESUMED gate failed check-sweep = WI-30, TI fixed it).
    12-04 sweep: every branch merged, ccr-58815650 included (WI-29, WI-30
    closed at rev 41). main left out (TI-726: stray fixture; SW skips it).
-   Still no SWEEP-1: SW tab 8e904ad0-1626 (session_01QPk2jvf6wULgurojSgKGjW,
-   AR 503), branch ccr-b38c7f66-le34d0. Fridays: pong every ping once.
-   MI-149/150 kill hangs (re: rows, WI revs 39-40): TI's kernel.cpp FET stub
-   keeps tier1 of an exited warp whose slot no one retook (waits on an OOE
-   notice that never comes); PCA stub re-creates ctx_ from a killed warp's
-   late rows. Model is fine; vadd6 cold-TLB is under the stub RAU. Rerun
-   predmerge@3 provswap@1/2 stall@1 swap@1 transp4@2 (CCV_RAU_IMPL=model
-   CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=n) and vadd6 once TI fixes them.
+   12-04 sweep pushed b588cb5b (full PASS). Friday pings: all 15 ponged ok.
+   SWEEP-1 (SW tab 8e904ad0-1626 rev 7, session_01QPk2jvf6wULgurojSgKGjW):
+   release 1a74c7d9, source 99914fa7; WI merged it (c36a21d0). FROM NOW ON:
+   no repo sweep of WI's own; each daily run merges the newest SWEEP-n
+   source (tools/sweep-merge.sh), settles WI's dropped branch if any, and
+   pushes with the scoped gate. notice.py cannot parse SWEEP-n (SW-4).
+   MI-149/150 kill hangs: TI's 3273ca2f fixed both stubs; all 14 reruns
+   (model+stub) clean, WI rev 42 re:TI-734. Closed for WI.
    To do: MI-145 held-store run (CCV_MIU_HOLD_STORE=n, control
    drain-level-ones) against the model, answer MI-145; MI-149 (16) host
    kill in stream near cycle 3290 (w1 has 4 orphans out); CP-91: O-90
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 41, PI 16, SW 5.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 42, PI 16, SW 7.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
