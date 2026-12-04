@@ -19,7 +19,7 @@ verilator --cc --exe --build -j 0 -Wno-fatal -Wno-TIMESCALEMOD -Irtl/include -Ir
   rtl/ccv_assert_pkg.sv rtl/if/ccv_common_chk_credit.sv \
   rtl/if/ccv_common_chk_atomic.sv rtl/if/ccv_common_chk_lockstep.sv \
   rtl/if/ccv_common_chk_binding.sv rtl/if/ccv_common_chk_outstanding.sv rtl/if/ccv_common_chk_notice.sv \
-  rtl/if/ccv_common_chk_wake.sv \
+  rtl/if/ccv_common_chk_wake.sv rtl/if/ccv_common_chk_hold.sv \
   "$BANK" \
   "$R/sim/skel/main.cpp" "$R/sim/skel/machine.cpp" "$R/sim/skel/portdump.cpp" \
   "$R/sim/skel/exerciser.cpp" $BLOCKS \

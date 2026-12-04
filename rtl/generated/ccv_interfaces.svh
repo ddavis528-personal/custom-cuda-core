@@ -28,6 +28,7 @@
 //   kill_epoch       in   broadcast Epoch of the kill being broadcast.
 //   kill_ack         out  gather    QUIESCED, not merely stopped: a block acks only when it holds no state for the killed warps AND has nothing in flight toward anyone else on their behalf.
 //   kill_ack_epoch   out  gather    The kill_epoch this ack answers.
+//   slot_guar        in   broadcast The slot-guarantee level, DCU to MIU, point to point (AR 497, MA rev 409-410, MA-67; named in TI-718, agreed MA rev 428, MI-141).
 //   csr_req          in   star      Address, write data, write enable, from CRU, which owns the CSR fabric.
 //   csr_rsp          out  star      Read data, done.
 //   csr_credit       out  star      Credit return for the CSR channel.

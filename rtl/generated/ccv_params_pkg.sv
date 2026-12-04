@@ -118,6 +118,10 @@ package ccv_params_pkg;
   // decided at the block-level grill-me (MA-29, AR 404)
   localparam int CCV_DCU_ECC_CHECK_W = 72;
 
+  // lambda, the slot-guarantee level's path: DCU's flop, the link's repeater stages, MIU's boundary flop (MIU flops it before any enable, CG-5). The level runs beside ccv_dcu_miu_rsp, so it takes that link's stages; abutted today, so 2. Read from links.json so a stage added there moves every bound below rather than passing them silently (AR 499 (2a)); the level's wiring (TI, next) is staged with that link. MA-67 counted 3, a stage of slack.  Derived: = 2 + link_n('dcu_miu_rsp').
+  // decided at the block-level grill-me (MA-67 (1), AR 499 (2a), MA rev 419 (2a))
+  localparam int CCV_LAT_SLOT_GUAR = 2;
+
   // Miss buffers (MSHRs) in each L1 bank: dcu_mshr is CCV_DCU_BANKS instances of this many entries, a miss's DCU -> MLC req_id {bank, entry} (MA-34; DCU tab rev 147). With 8 banks, 128 lines in flight at the DRAM latency (Daniel's option B, DA rev 136, over 64 and 192).  Requires: CCV_DCU_MSHR_PER_BANK >= 1.
   // decided at the block-level grill-me (MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419))
   localparam int CCV_DCU_MSHR_PER_BANK = 16;
@@ -531,6 +535,54 @@ package ccv_prov_pkg;
   // Requests a DCU miss buffer's merge list holds, so the stores a fill merges ahead of its write (MA-12; the model's Config::merge, dcu_mshr's LD); it bounds the fill's ready (F + k + 3) and so ccv_mlc_dcu_rsp's credit (DI-107, DI-108). The require is that channel's bound from MIU's send to the credit back, in cycles (DI-108): send to landing 3; ready at VICTIM_AT 1, 3; the merged stores (this + 2); CCV_DCU_FILL_AGE; one booked store write, 6 (gap 5 + 1); the bank's other held fills' read and write, 2 (CCV_CREDIT_DEPTH - 1); read to write 2; the write 1; the credit back 1. 32 today, exactly CCV_P_TIMEOUT_N. DI's model checks a fill merges at most the list (peak bin dcu_fill_merge_max, control dcu-fill-merge-uncapped), and dcu_mshr asserts its list count within LD.  Requires: 3 + 3 + (CCV_DCU_FILL_MERGE_MAX + 2) + CCV_DCU_FILL_AGE + 6 + 2 * (CCV_CREDIT_DEPTH - 1) + 2 + 1 + 1 <= CCV_P_TIMEOUT_N.
   // PROVISIONAL -- decided by: MA rev 401 (re:DI-107), MA rev 402 agreeing DI-108
   localparam int CCV_DCU_FILL_MERGE_MAX = 4;
+
+  // The slot-guarantee level's age for a late answer DCU owes on the response slots (MA-67; the parked ones and any bank answer): DCU raises the level while any such answer has waited this many cycles from its bank read, not from its missed slot (MA rev 416 (2)), and drops it the cycle after none has (MA rev 419 (1)). 8 over 16: both cost 0 on S1 and stream w16/w32 (MI-135), and 8 bounds tighter. A fill answer ages against CCV_DCU_PARK_W_FILL instead. A term of CCV_DCU_RSP_STAGE_BOUND.  Requires: CCV_DCU_PARK_W >= 1.
+  // PROVISIONAL -- decided by: MA rev 410 (final), AR 499
+  localparam int CCV_DCU_PARK_W = 8;
+
+  // The slot-guarantee level's age for a fill answer, counted from the cycle it is ready to launch (MA rev 420, 422): a fill answer holds its fill buffer and so its ccv_mlc_dcu_rsp credit until it launches, and at CCV_DCU_PARK_W its slot wait would put the launch at F + 32, the credit check's own bound (AR 501). At 4 the launch is CCV_DCU_FILL_ANSWER_BOUND after F, with the margin that require states. 0 would raise the level on every fill answer that misses a slot, a yield with no bound to buy (MA rev 422); +0.51% on coremark128 against 8 (DI-125).  Requires: (CCV_DCU_PARK_W_FILL >= 1) * (CCV_DCU_PARK_W_FILL <= CCV_DCU_PARK_W) == 1.
+  // PROVISIONAL -- decided by: MA rev 422
+  localparam int CCV_DCU_PARK_W_FILL = 4;
+
+  // k, DCU's park cap per bank (MA-67 (3), MA rev 413-414): a bank issues no read while k of its late answers are parked, so the excess waits in its bank queue holding its entry credit and no data. DCU-internal (AR 499 (3)); a term of CCV_DCU_PARK and of the bank-queue bound.  Requires: CCV_DCU_PARK_BANK >= 1.
+  // PROVISIONAL -- decided by: MA rev 414
+  localparam int CCV_DCU_PARK_BANK = 2;
+
+  // R, a bank read's cycles from issue to the cycle its response slot is known missed (DI-128: D + 3, the response flop; no answer can park before then). DCU-internal, no MIU-visible latency; a term of CCV_DCU_PARK_INFLIGHT.  Requires: CCV_DCU_READ_TO_SLOT >= 1.
+  // PROVISIONAL -- decided by: DI-128
+  localparam int CCV_DCU_READ_TO_SLOT = 3;
+
+  // i, a bank's reads already issued within a read's lateness when its k-th answer parks, so they can still park past the cap (DI-125): cdiv(R + 1, 2) with R = CCV_DCU_READ_TO_SLOT and 2 the bank's read interval (one read every other cycle, the 2-cycle bank turn CCV_DCU_LOAD_QUEUE_BOUND already counts; DI-128). Measured on coremark128: a bank's peak is k + 1 (DI-126). The require is a set's parked answers against its ways, each parked answer pinning its line (MA rev 423).  Derived: = cdiv(CCV_DCU_READ_TO_SLOT + 1, 2).  Requires: CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT < CCV_DCU_WAYS.
+  // PROVISIONAL -- decided by: DI-128 (MA rev 428)
+  localparam int CCV_DCU_PARK_INFLIGHT = 2;
+
+  // Entries of DCU's response park, late answers held as descriptors pinned by check (MA-67 (3)): every bank's cap plus its reads in flight, so the park never fills by construction and the fill bound keeps no late-hold term (the DI-37 exemption goes; AR 499 (3)). No reservation at read issue (MA rev 423: it cost 0.86% to save 16 entries). DI's model CHECKs 'the response park is full', with the control park-full-banks-x-k, a park of BANKS x k, which fails (DI-126). The earlier 16 (slots x credits) is withdrawn (AR 499 (8)).  Derived: = CCV_DCU_BANKS * (CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT).
+  // PROVISIONAL -- decided by: MA rev 423
+  localparam int CCV_DCU_PARK = 32;
+
+  // L_c, MIU's issue-to-slot horizon: from the cycle the slot-guarantee level gates a lookup's slot choice (tag 03, the ownership flopped at H-1) to the contracted answer's valid on that response slot (H+6), 8 cycles (MI-135 (1)). Once the level stands MIU contracts nothing new, so every response slot is free for DCU's late answers within this. A term of CCV_DCU_RSP_STAGE_BOUND and CCV_DCU_FILL_ANSWER_BOUND.
+  // PROVISIONAL -- decided by: MI-135, from miu_pair's RTL
+  localparam int CCV_MIU_SLOT_HORIZON = 8;
+
+  // L_f, DCU's fill-answer slot horizon: a noticed refill is promised at its notice and launches 1 + CCV_LAT_FILL_NOTICE later, the one fill answer that is a contract able to block a re-read (DI-122 (1)). The bounds take max(CCV_MIU_SLOT_HORIZON, this).  Derived: = 1 + CCV_LAT_FILL_NOTICE.
+  // PROVISIONAL -- decided by: DI-122
+  localparam int CCV_DCU_FILL_SLOT_HORIZON = 5;
+
+  // A parked answer's response stage, from its bank read to its launch, in cycles with a ccv_dcu_miu_rsp credit available (a consumer's credit is shared back-pressure, MA rev 414 (1)): W, the level's path, the slots' horizon, 1, and the drain of every answer that can rank ahead of it on the four slots: the fill answers (CCV_CREDIT_DEPTH fill buffers x CCV_DCU_FILL_MERGE_MAX, which rank first, MA rev 421 (a)) and the park. 31 today (MA rev 423 states 32 with lambda 3). The slot-starvation guarantee of AR 497; DI's model CHECKs it with the control dcu-no-yield, and MIU's side is the level's receive assertion (control miu-ignores-level). A term of CCV_DCU_LOAD_QUEUE_BOUND and the probe read's require (CCV_LAT_MLC_WBACK).  Derived: = CCV_DCU_PARK_W + CCV_LAT_SLOT_GUAR + max(CCV_MIU_SLOT_HORIZON, CCV_DCU_FILL_SLOT_HORIZON) + 1 + cdiv(CCV_CREDIT_DEPTH * CCV_DCU_FILL_MERGE_MAX + CCV_DCU_PARK, CCV_DCACHE_LOOKUPS).
+  // PROVISIONAL -- decided by: MA rev 423
+  localparam int CCV_DCU_RSP_STAGE_BOUND = 31;
+
+  // A fill answer's launch after its fill F, in cycles with a response credit available: launch-ready at F + (CCV_LAT_FILL_NOTICE - 1) + (CCV_DCU_FILL_MERGE_MAX + 1) behind the merged stores (DI-124), then its slot wait at CCV_DCU_PARK_W_FILL: the level's path, the slots' horizon, 1, and the other fill answers' drain on four slots (they rank ahead of parked re-reads, MA rev 421). The require holds its fill buffer's ccv_mlc_dcu_rsp credit, flopped return pulse included (+ 1), within that channel's CCV_P_TIMEOUT_N (AR 501): no literal 20 or 28.  Derived: = (CCV_LAT_FILL_NOTICE - 1) + (CCV_DCU_FILL_MERGE_MAX + 1) + CCV_DCU_PARK_W_FILL + CCV_LAT_SLOT_GUAR + max(CCV_MIU_SLOT_HORIZON, CCV_DCU_FILL_SLOT_HORIZON) + 1 + cdiv(CCV_CREDIT_DEPTH * CCV_DCU_FILL_MERGE_MAX, CCV_DCACHE_LOOKUPS).  Requires: CCV_DCU_FILL_ANSWER_BOUND + 1 < CCV_P_TIMEOUT_N.
+  // PROVISIONAL -- decided by: MA rev 422
+  localparam int CCV_DCU_FILL_ANSWER_BOUND = 27;
+
+  // A bank waiter's wait from D to its read, derived from structure as MA-60's store-read bound (MA rev 417): CCV_DCU_BANK_AGE, then each 2-cycle bank turn of what can go ahead: the other lookups (QDEPTH - 1) twice over, booked writes 2, a fix 1, held fills 2 x MSHR_PER_BANK, and the park's re-reads k + i (MA rev 423); plus one capped episode, a response stage. A latency bound of DCU's, not a new mechanism. 185 today (MA rev 423 states 186 with lambda 3); measured max 78 over 71 kernels. The require holds it with a response stage within the memory timeout; the probe read's adds MLC's writeback ack (CCV_LAT_MLC_WBACK).  Derived: = CCV_DCU_BANK_AGE + 2 * (2 * (CCV_DCU_BANK_QDEPTH - 1) + 2 + 1 + 2 * CCV_DCU_MSHR_PER_BANK + CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT) + CCV_DCU_RSP_STAGE_BOUND.  Requires: CCV_DCU_LOAD_QUEUE_BOUND + CCV_DCU_RSP_STAGE_BOUND < CCV_P_TIMEOUT_MEM.
+  // PROVISIONAL -- decided by: MA rev 423
+  localparam int CCV_DCU_LOAD_QUEUE_BOUND = 185;
+
+  // MLC's writeback ack: from the valid of DCU's writeback on ccv_dcu_mlc_req to its ack's arrival on ccv_mlc_dcu_rsp (AR 499 (5)): a hop in, MLC's request-port queue (2^CCV_P_W_REQ_FET_MLC FET ifills and one host request at its round-robin pick), the pipe, a ccv_mlc_dcu_rsp credit (every fill returns one within CCV_P_TIMEOUT_N), the credit's hop back and the ack's hop. It rests on MLC's four rules (AR 499 (5) (i)-(iv)): inclusive of every DCU line, request state for every DCU req_id (so ccv_dcu_mlc_req is never held, CCV_P_TIMEOUT_N), a writeback acked without waiting on any probe, and acks ahead of fills at the response pick. The require is the probe read, a pinned line's read behind the bank queue and a response stage and then this ack, within ccv_mlc_dcu_probe's CCV_P_TIMEOUT_MEM (AR 499 (6)); DI CHECKs it once a kernel probes, binned (dcu_prb_read_wait_max) until then.  Derived: = 3 * CCV_LAT_HOP + 2 ** CCV_P_W_REQ_FET_MLC + 1 + CCV_LAT_MLC_PIPE + CCV_P_TIMEOUT_N.  Requires: CCV_DCU_LOAD_QUEUE_BOUND + CCV_DCU_RSP_STAGE_BOUND + CCV_LAT_MLC_WBACK < CCV_P_TIMEOUT_MEM.
+  // PROVISIONAL -- decided by: AR 499 (as MLC's owner until an MLC agent exists), provisional with CCV_LAT_MLC_PIPE
+  localparam int CCV_LAT_MLC_WBACK = 55;
 
   // Lookup entries in each DCU bank's queue, and MIU's entry credits for that bank (MA-25): a hard reservation, so DCU never refuses a request and never holds more. MIU's counters reset full, a request to the bank spends one at send, and DCU returns one on ccv_dcu_miu_cred's ent_ret as an entry leaves the queue (answered, or gone to MLC as a miss; a fill uses its fill buffer, not an entry). The skeleton's stubs read it as their default, and the environment's CCV_DCU_BANK_QDEPTH overrides it in both for a test of the hold.  Requires: CCV_DCU_BANK_QDEPTH >= 1.
   // PROVISIONAL -- decided by: MA-25 (MA-24 under AR 382; Phase 1 cm128 at gap 5, 5,130,918 cycles with credits)

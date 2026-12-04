@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Done,_kill_and_reset rev=52 exported=2026-12-02 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Done, kill and reset*, at revision 52 on 2026-12-02 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Done,_kill_and_reset rev=54 exported=2026-12-04 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Done, kill and reset*, at revision 54 on 2026-12-04 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # Done, kill and reset
 
@@ -50,7 +50,7 @@ On every slot except 5, `branch_taken`, `branch_mask`, `aux` and the two leads a
 
 The payload's bra/call fields are a second copy of the outcome: `done_b*_q` is computed in A+1 from `rcu_pred`'s `active_a` and loads on a branch. For a ret, `done_b*_q`/`done_aux_q` load from the R unit's A+1 outputs.
 
-Barriers: RA-25. Settled: barriers are not in the first build (TI-42; OOE completes barrier arrive/wait without issue), so RCU never sees one. If a later build routes them through RCU, a barrier is an RCU-only op with `branch_mask` = issue mask AND guard and, for wait.phase, `aux` = ps's lanes, read at A on a guard-class port.
+Barriers: RA-25. Settled (TI-42): an unguarded arrive or wait with no predicate read completes in OOE without issue (barNop), so RCU never sees it as a barrier. Under release (MA-68 (A), AR 505), every arrive (bar.arrive and the arrive half of bar.sync's crack) also orders memory as a fence (mem\_op 0xE, CTA scope, release). An unguarded arrive becomes a single fence memop to RCU: one address message carrying rob\_tag and active\_mask, as for any fence, with the serialising bit ignored (RA 207, RA 208). A guarded arrive is cracked by DEC into a C\_FENCE followed by the arrive (OA 617). RCU sees an ordinary fence plus an ordinary guarded arrive, which issues as below with its guard lanes on RCU's done. A faulted arrive sends no memop and so no message. If a later build routes them through RCU, a barrier is an RCU-only op with `branch_mask` = issue mask AND guard and, for wait.phase, `aux` = ps's lanes, read at A on a guard-class port.
 
 ## Wakes RCU sends
 

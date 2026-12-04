@@ -626,7 +626,7 @@ inline constexpr ChanDesc kChans[] = {
   {17, "ccv_dcu_miu_rsp", Blk::DCU, Blk::MIU, 4, 1115, 7, kF_ccv_dcu_miu_rsp, 1, false, 0, Order::kNone, -1, false, 4, -1, false, false, 4, 8192},
   {18, "ccv_dcu_mlc_req", Blk::DCU, Blk::MLC, 1, 1085, 5, kF_ccv_dcu_mlc_req, 1, false, 0, Order::kNone, -1, false, 4, -1, false, false, 4, 8192},
   {19, "ccv_mlc_dcu_rsp", Blk::MLC, Blk::DCU, 1, 1033, 4, kF_ccv_mlc_dcu_rsp, 1, false, 0, Order::kNone, -1, false, 4, -1, false, false, 4, 8192},
-  {20, "ccv_mlc_dcu_probe", Blk::MLC, Blk::DCU, 1, 51, 3, kF_ccv_mlc_dcu_probe, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
+  {20, "ccv_mlc_dcu_probe", Blk::MLC, Blk::DCU, 1, 51, 3, kF_ccv_mlc_dcu_probe, 1, false, 0, Order::kNone, -1, false, 1, -1, false, true, 4, 2048},
   {21, "ccv_dcu_mlc_probe_ack", Blk::DCU, Blk::MLC, 1, 1027, 3, kF_ccv_dcu_mlc_probe_ack, 1, false, 0, Order::kNone, -1, false, 1, -1, false, false, 4, 8192},
   {22, "ccv_fet_mlc_ifill", Blk::FET, Blk::MLC, 1, 50, 2, kF_ccv_fet_mlc_ifill, 1, false, 0, Order::kNone, -1, false, 4, -1, false, false, 4, 8192},
   {23, "ccv_mlc_fet_ifill_rsp", Blk::MLC, Blk::FET, 1, 1026, 2, kF_ccv_mlc_fet_ifill_rsp, 1, false, 0, Order::kNone, -1, false, 4, -1, false, false, 4, 8192},
@@ -911,15 +911,22 @@ inline constexpr Blk kFabBlks_kill_warp_mask[] = {Blk::FET, Blk::DEC, Blk::OOE, 
 inline constexpr Blk kFabBlks_kill_epoch[] = {Blk::FET, Blk::DEC, Blk::OOE, Blk::RCU, Blk::MIU, Blk::SPM, Blk::SYU, Blk::PCA};
 inline constexpr Blk kFabBlks_kill_ack[] = {Blk::FET, Blk::DEC, Blk::OOE, Blk::RCU, Blk::MIU, Blk::SPM, Blk::SYU, Blk::PCA};
 inline constexpr Blk kFabBlks_kill_ack_epoch[] = {Blk::FET, Blk::DEC, Blk::OOE, Blk::RCU, Blk::MIU, Blk::SPM, Blk::SYU, Blk::PCA};
+inline constexpr Blk kFabBlks_slot_guar[] = {Blk::MIU};
 inline constexpr FabDesc kFabs[] = {
   {"kill_valid", "kill_valid", 1, FabKind::BROADCAST, Blk::RAU, kFabBlks_kill_valid, 8, 0},
   {"kill_warp_mask", "kill_warp_mask", 32, FabKind::BROADCAST, Blk::RAU, kFabBlks_kill_warp_mask, 8, 1},
   {"kill_epoch", "kill_epoch", 2, FabKind::BROADCAST, Blk::RAU, kFabBlks_kill_epoch, 8, 2},
   {"kill_ack", "kill_acks", 1, FabKind::GATHER, Blk::RAU, kFabBlks_kill_ack, 8, 3},
   {"kill_ack_epoch", "kill_ack_epochs", 2, FabKind::GATHER, Blk::RAU, kFabBlks_kill_ack_epoch, 8, 11},
+  {"slot_guar", "slot_guar", 1, FabKind::BROADCAST, Blk::DCU, kFabBlks_slot_guar, 1, 19},
 };
-constexpr unsigned kNumFabs = 5;
-constexpr unsigned kNumFabSlots = 19;
+constexpr unsigned kNumFabs = 6;
+constexpr unsigned kNumFabSlots = 20;
+
+/// Level holds (schema level_hold; AR 497, MI-141, TI-718): per hold,
+/// the fabric slot whose bit 0 drives the checker bank's hold_lvl[i].
+inline constexpr uint16_t kHoldFab[] = {19};
+constexpr unsigned kNumHolds = 1;
 
 } // namespace skel
 } // namespace ccv

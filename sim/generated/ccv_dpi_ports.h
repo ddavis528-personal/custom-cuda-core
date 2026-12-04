@@ -974,6 +974,7 @@ inline constexpr DpiPort kDpiPorts_miu[] = {
   {2, -1, 0, DpiSig::FABRIC, 2, false},  // kill_epoch
   {3, -1, 0, DpiSig::FABRIC, 1, true},  // kill_ack
   {4, -1, 0, DpiSig::FABRIC, 2, true},  // kill_ack_epoch
+  {5, -1, 0, DpiSig::FABRIC, 1, false},  // slot_guar
   {7, -1, 0, DpiSig::VALID, 1, false},  // rcu_miu_addr_s0_valid
   {7, -1, 0, DpiSig::PAYLOAD, 3111, false},  // rcu_miu_addr_s0_payload
   {7, -1, 0, DpiSig::CREDIT, 1, true},  // rcu_miu_addr_s0_credit
@@ -1293,6 +1294,7 @@ inline constexpr DpiPort kDpiPorts_spm[] = {
   {57, -1, 0, DpiSig::TID, 64, true},  // spm_rau_zero_done_tid
 };
 inline constexpr DpiPort kDpiPorts_dcu[] = {
+  {5, -1, 0, DpiSig::FABRIC, 1, true},  // slot_guar
   {16, -1, 0, DpiSig::VALID, 1, false},  // miu_dcu_req_s0_valid
   {16, -1, 0, DpiSig::PAYLOAD, 1229, false},  // miu_dcu_req_s0_payload
   {16, -1, 0, DpiSig::CREDIT, 1, true},  // miu_dcu_req_s0_credit
@@ -1695,9 +1697,9 @@ inline constexpr DpiType kDpiTypes[] = {
   {"ooe", kDpiPorts_ooe, 265, 10192, 5771},
   {"rcu", kDpiPorts_rcu, 461, 42097, 28190},
   {"lane", kDpiPorts_lane, 10, 551, 140},
-  {"miu", kDpiPorts_miu, 265, 41390, 17525},
+  {"miu", kDpiPorts_miu, 266, 41391, 17525},
   {"spm", kDpiPorts_spm, 55, 10815, 4495},
-  {"dcu", kDpiPorts_dcu, 90, 13828, 7414},
+  {"dcu", kDpiPorts_dcu, 91, 13829, 7415},
   {"mlc", kDpiPorts_mlc, 40, 6984, 3470},
   {"rau", kDpiPorts_rau, 100, 2253, 1380},
   {"syu", kDpiPorts_syu, 30, 589, 249},

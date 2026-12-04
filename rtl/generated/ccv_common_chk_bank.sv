@@ -37,6 +37,10 @@ module ccv_common_chk_bank (
   // The C++ skeleton drives both low -- no stub sleeps yet -- and the
   // SV top drives the real nets, so the first block that gates its
   // clock is held to the wake contract from its first cycle.
+  // Per level hold (schema level_hold; AR 497, MI-141, TI-718): the
+  // fabric's level as the channel's source reads it this cycle (one
+  // bit, unused, when none is declared).
+  input logic [0:0]          hold_lvl,
   input logic [128:0]          wake,
   input logic [128:0]          rx_gated
 `ifdef CCV_TRACE
@@ -1055,7 +1059,7 @@ module ccv_common_chk_bank (
     , .ch_tid(tid[8831:8768])
 `endif
   );
-  ccv_common_chk_credit #(.PAYLOAD_W(51), .CHANNEL(20)) u_mlc_dcu_probe_s0 (
+  ccv_common_chk_credit #(.PAYLOAD_W(51), .CHANNEL(20), .TIMEOUT_N(ccv_prov_pkg::CCV_P_TIMEOUT_MEM)) u_mlc_dcu_probe_s0 (
     .clk(clk), .rst_n(rst_n), .ch_valid(valid[138]), .ch_credit(credit[138]), .ch_stall(stall[138]), .ch_exempt_en(exempt_en),
     .ch_payload(payload[59089:59039])
 `ifdef CCV_TRACE
@@ -1438,6 +1442,10 @@ module ccv_common_chk_bank (
   ccv_common_chk_binding #(.N(4), .GROUP(1), .W(2)) u_ooe_fet_decq_credit_binding (
     .clk(clk), .rst_n(rst_n), .valid(valid[11:8]),
     .key({payload[1323:1322], payload[1316:1315], payload[1309:1308], payload[1302:1301]}));
+  // level_hold: slot_guar at miu's input in t - 2 holds every slot in t;
+  // + 0 boundary + 0 stages to the bank's watch point.
+  ccv_common_chk_hold #(.N(4), .OFFSET(2)) u_miu_dcu_req_hold (
+    .clk(clk), .rst_n(rst_n), .level(hold_lvl[0]), .valid(valid[131:128]));
   // The wake contract (Q-33): valid toward a gated receiver needs this
   // channel instance's wake at least CCV_WAKE_LAT cycles earlier.
   ccv_common_chk_wake u_fet_dec_instr_wake (.clk(clk), .rst_n(rst_n), .rx_gated(rx_gated[0]), .wake_seen(wake[0]), .valid_seen(|valid[7:0]));
