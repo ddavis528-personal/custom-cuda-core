@@ -18,7 +18,7 @@
 //   2. fill answers, the oldest listed buffer first, each buffer's in list
 //      order (F+2: one slot a merged request);
 //   3. the banks' other late answers, lowest bank first.
-// A slot's credit is checked after the choice (DI-148, for MA): a late bank
+// A slot's credit is checked after the choice (DI-148, MA rev 456): a late bank
 // answer takes its slot only with a credit beyond the promises not yet at
 // D3, a fill answer only if its slot and every free slot before it have one
 // (so a buffer's answers stay in order). A late bank answer that finds no
