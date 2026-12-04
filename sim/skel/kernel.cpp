@@ -5437,15 +5437,22 @@ private:
   /// notice for once RAU frees it, and FET never sees that free (its slot
   /// is cleared only when another warp takes it), so FET does not wait on
   /// it (WI re:MI-149 (1): a machine check's all-ones mask named exited,
-  /// freed warps and FET waited on them to the cycle cap). Control
-  /// fet-kill-waits-exited: it waits on them again.
+  /// freed warps and FET waited on them to the cycle cap). Nor on a warp
+  /// demoted before the kill (below). Control fet-kill-waits-exited: it
+  /// waits on both again.
   void onKill(uint32_t mask, unsigned) override {
     for (auto &w : warps_)
       if (mask >> (w.first & 31) & 1u) {
+        // Demoted before the kill: its epoch notice came at the demotion and
+        // OOE holds nothing of it, so none comes for the kill (provswap under
+        // the RAU model, WI re:MI-150). Restoring warps still wait.
+        const bool demoted = w.second.stopped && !w.second.restoring;
         w.second.stopped = true;
         w.second.await_redirect = false;
         if (k_.brk == "fet-reset-on-kill" || w.second.tier1 == kNoSlot) w.second.tier1 = kNoSlot;
-        else if (w.second.lanes || k_.brk == "fet-kill-waits-exited") kill_wait_ |= 1u << (w.first & 31);
+        else if (k_.brk == "fet-kill-waits-exited") kill_wait_ |= 1u << (w.first & 31);
+        else if (demoted) { w.second.tier1 = kNoSlot; w.second.live = 0; k_.hit("fet_kill_demoted"); }
+        else if (w.second.lanes) kill_wait_ |= 1u << (w.first & 31);
         else k_.hit("fet_kill_exited");
       }
   }
