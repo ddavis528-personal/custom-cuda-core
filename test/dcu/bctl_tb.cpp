@@ -247,7 +247,8 @@ struct Bench {
   std::deque<Ent> Q;
   unsigned owed = 0, qmax = 0;
   std::map<uint64_t, bool> wantEr;
-  struct Ans { bool v = false; unsigned rid = 0, slot = 0; bool late = false; };
+  struct Ans { bool v = false; unsigned rid = 0, slot = 0; bool late = false, age = false; };
+  bool prevWR = false;   // last cycle's access was a waiter's or a re-read's
   std::map<uint64_t, Ans> wantAv;
   std::array<std::array<uint8_t, kWays - 1>, kSets> pl{};
   std::multimap<uint64_t, std::pair<unsigned, unsigned>> plTouch;   // visible-from cycle -> set, way (in order)
@@ -711,6 +712,8 @@ struct Bench {
         chk("arid", dut->arid_cc04h, a.rid);
         chk("aslot", dut->aslot_cc04h, a.slot);
         chk("alate", dut->alate_cc04h, a.late);
+        chk("aage", dut->aage_cc04h, a.age);
+        if (a.age) ++cov["answer_aged"];
       }
       if (it != wantAv.end()) wantAv.erase(it);
       const bool d2 = c >= 2 && l2.valid && !l2.drop;
@@ -975,7 +978,19 @@ struct Bench {
       wantAv[c + 1] = Ans{true, l2.rid, l2.slot, false};
       if (l2.accLine != int(l2.line)) fail("model: a granted lookup answered from a way its line has left (tag-stale)");
     }
-    if (G.k == GK::Wait || G.k == GK::RR) wantAv[c + 2] = Ans{true, G.rid, G.slot, true};
+    // A waiter's answer launches at c + 3 (dcu_rarb's D3 a cycle after av);
+    // the model ranks it aged when CCV_DCU_BANK_AGE has passed from its
+    // lookup's D (its D2 - 1) by then (sim/dcu/dcu_core.cpp, the late
+    // answers' rank). A re-read is never so old.
+    if (G.k == GK::Wait || G.k == GK::RR)
+      wantAv[c + 2] = Ans{true, G.rid, G.slot, true, G.k == GK::Wait && c - G.d2q + 4 >= kAge};
+    // dcu_rarb's leads (DI-149): an answer may come next cycle (a waiter's
+    // or re-read's access last cycle, or a lookup granted at D2), and of
+    // those a lookup's, on its own slot.
+    chk("avl", dut->avl_cc04h, prevWR || wn2);
+    chk("aown", dut->aown_cc04h, wn2);
+    if (wn2) chk("aoslot", dut->aoslot_cc04h, l2.slot);
+    prevWR = G.k == GK::Wait || G.k == GK::RR;
     if ((wn2 || lq2) && l2.hit) plTouch.emplace(c + 2, std::make_pair(l2.set, l2.way));
     // The victim's snapshot (DI-43, MA rev 184): one a cycle, of a set outside
     // the fold table's margin: the oldest slot still without a way, else the
@@ -1143,7 +1158,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
     if (unheld && b.fails) break;
   }
   if (rnd) {
-    for (const char *k : {"reread", "aged", "fix", "new", "waiter", "bypass", "queue_deep",
+    for (const char *k : {"reread", "aged", "answer_aged", "fix", "new", "waiter", "bypass", "queue_deep",
                           "drop_freed", "nomatch_freed", "mispredict", "fold_match_miss",
                           "no_match_miss", "two_credits", "placed", "wait_mshr", "wait_order",
                           "wait_held", "retry_grant", "retry_placed", "retry_again", "waiters_deep",
