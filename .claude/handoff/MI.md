@@ -45,15 +45,23 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 439, OA 614, AR 505, TI 715, DI 169, MI 174, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
+MA 441, OA 614, AR 505, TI 715, DI 169, MI 175, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-152. Older detail is in this file's git history.
+Next MI row: MI-153. Older detail is in this file's git history.
 
 ## Open work, most urgent first
-- IN PROGRESS slice 2c RTL: miu_ext first (needs nothing new). MI-151 (rev 174) to MA asks: miu_ecc as
-  inner helper of miu_rcap (flag out 17); CE correction owner; miu_out sole ccv_miu_ooe_cmpl driver;
-  MI-77 promise on ccv_dcu_miu_fill_ntc (rev 310). Then miu_out (credit count/cr to miu_late, MI-82
-  count-at-0 + stalled-return control; MA-54 free generator + one-cycle-early control).
+- IN PROGRESS slice 2c RTL. miu_ext committed locally (unpushed): bench ext_tb + controls early/nofill/
+  nomask/line; miu_rsp gains xz_cm13h ({xfer_size, xfer_signed}). NGD to flops: xs 20.2, rd 14.8, dw 13.4,
+  xz 12.5. rd arrival 1 is MA rev 311; MI-152 (rev 175) asks MA arrivals 2.0 for xs/dw/xz/rv. Once they land:
+  write rtl/miu/miu_ext.ngd.json ("by": "MA"), check-ngd/cg, gate-push.
+  MA rev 441 (re:MI-151): (1) miu_ecc inner of miu_out (miu_ecc.ngd.json inner, timed in miu_out; miu_out rd/cb
+  from miu_rcap arrival 1; by MA citing rev 441, MI commits with RTL); (2) CE leaves MIU: DCU sends the corrected
+  line as a second answer on the same req_id; any slot with nonzero flag withholds the completion, req_id stays live,
+  MIU takes the next answer at R1 as a refill. MI's model correction goes when DI's DCU answers twice; keep
+  withheld==DCU count check and ecc-err-ignored control. (3) miu_out sole cmpl driver, miu_late flops at arrival 1,
+  assert no hit+late on one slot in a cycle + collision control; credit count (MI-82, depth 4) counts both.
+  (4) promise rides fill_ntc; miu_ids notice read port (one per notice slot, feeds miu_late only), after miu_out;
+  routes (b),(c) and CCV_MIU_RSP_R3 go. Order: miu_ext, miu_out (credit count, MA-54 free), notice port.
 - PUSHED c9b50f967 (SCOPED PASS): MIU model yields to slot_guar (can() override on miu_dcu, level
   flopped as lvl_q_ -> sg_held_; bin slot_guar_held; control miu-ignores-level); fence_immediate bin.
   MI-148 (rev 171) to TI, MA, DI answers TI-721, MA-67, DI-131 and acks TI-725 (MI-140, MI-146 closed).

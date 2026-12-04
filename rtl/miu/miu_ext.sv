@@ -95,27 +95,45 @@ module miu_ext #(
   end
 
   // ---- 13: per lane, the word, the align, the fill -------------------------
+  // The word is the deep part (a 128:1 select); everything after it is one
+  // AND-OR on selects made early from the lane map, chwidth and xz:
+  //   - byte 0 is word byte [1:0]; byte 1 word byte 1 or 3 (a halfword at
+  //     byte 2), or the fill for a one-byte transfer; bytes 2 and 3 the
+  //     word's own for a four-byte transfer, else the fill;
+  //   - the fill is the transfer's top bit when signed: word bit 8q + 7 for
+  //     q = {address [1], address [0] or a two-byte transfer};
+  //   - chwidth's mask folded into every select.
   logic [NU*32-1:0] ld_d_cm13h;
   always_comb
     for (int i = 0; i < NU; i++) begin
       logic [XW-1:0] x;
-      logic [31:0]   w;
-      logic [7:0]    b0, b1, fl;
-      logic          sb;
+      logic [31:0]   w, o;
+      logic [3:0]    s0;          // byte 0's source byte, one-hot
+      logic [1:0]    s1;          // byte 1's: word byte 1 or 3
+      logic [3:0]    sq;          // the fill's source byte, one-hot
+      logic          sb, f1, f23;
       x = xs_cm13h[i*XW +: XW];
       // The word: {line, word} one-hot over NS x 32, an AND-OR.
       w = '0;
       for (int k = 0; k < NS; k++)
         for (int j = 0; j < NW; j++)
           w = w | ({32{x[XW-1:LB] == SB'(k) && x[LB-1:2] == 5'(j)}} & rd_cm13h[k*WD + j*32 +: 32]);
-      // The align: byte 0 by address [1:0], byte 1 by address [1].
-      b0 = w[8*x[1:0] +: 8];
-      b1 = x[1] ? w[31:24] : w[15:8];
-      // The fill above the transfer: its top bit when signed, else zeros.
-      sb = one_cm13h ? b0[7] : b1[7];
-      fl = {8{sg_cm13h && sb}};
-      ld_d_cm13h[i*32 +: 32] = {four_cm13h ? w[31:24] : fl, four_cm13h ? w[23:16] : fl,
-                                one_cm13h ? fl : b1, b0} & mk_cm13h;
+      // The selects, early.
+      for (int q = 0; q < 4; q++) begin
+        s0[q] = x[1:0] == 2'(q);
+        sq[q] = {x[1], x[0] || !one_cm13h} == 2'(q);
+      end
+      s1  = {!one_cm13h && x[1], !one_cm13h && !x[1]};
+      f1  = one_cm13h && sg_cm13h;
+      f23 = !four_cm13h && sg_cm13h;
+      // The fill's bit, then each byte.
+      sb = 1'b0;
+      for (int q = 0; q < 4; q++) sb = sb | (sq[q] && w[8*q + 7]);
+      o[7:0] = '0;
+      for (int q = 0; q < 4; q++) o[7:0] = o[7:0] | ({8{s0[q]}} & w[8*q +: 8]);
+      o[15:8]  = ({8{s1[0]}} & w[15:8]) | ({8{s1[1]}} & w[31:24]) | {8{f1 && sb}};
+      o[31:16] = ({16{four_cm13h}} & w[31:16]) | {16{f23 && sb}};
+      ld_d_cm13h[i*32 +: 32] = o & mk_cm13h;
     end
 
   // ---- 14: load_data, under the lead ----------------------------------------
