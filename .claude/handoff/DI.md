@@ -45,11 +45,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    however long the gap (after an outage, wait for SW's next sweep).
 00000. PUSHED 04475c237 (SCOPED PASS 29/29): MA-66 park, TI-718 params,
    slot_guar fabric, rs_check. PUSHED 504219380 (SCOPED PASS 29/29, regen of
-   bd2ea6bc2) = the evr
+   bd2ea6bc2); SWEEP-1 source 99914fa7 merged (f346008f8, SCOPED PASS 23/29,
+   pushed). Sweeps are SW's now: merge each SWEEP-n source; daily task rewritten so.
+   TI-735: TI checked its CE half with 9259cbac3; MI gates the three = the evr
    bundle + 12-04 sweep merge (11 branches, sweep-merge.sh; origin/main left
    out, TI's stray, TI-725). DI-138 closed (DI-141: cm128 16,128 vs 16,023). MI-156: MIU CHECK
    widened (f9b02cd3c, in MI's gate), clean with 9d55b61a6; merge on MI's hash.
-   rtl/top/g: TI's stray empty file (71e141a89), genout deletes it; next regen commits that.
    The bundle:
    rs_check on with either MIU (DI-132); CCV_DCU_UE_LINE (DI-133); CE second
    answer, knob CCV_DCU_CE_SECOND default OFF (2cbac2446, fb30e080f: order,
