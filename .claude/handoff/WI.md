@@ -166,11 +166,17 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    late kill discard; OA-618 rules no discard at a kill (OI implements).
    After OI lands it: rerun predkill with CCV_RAU_MIU_STRAYS=0, then flip
    miu_strays' default off.
+   SV-hosted with CCV_RAU_IMPL=model: 85/90 (stub 90/90). slotform =
+   WI-27/28, transp4 syndromes = V-64, swap machine check waits on
+   3273ca2f (SWEEP-2). The RCU RTL leg diverges in 7 kernels: WI-36 (rev 49,
+   to RI). The RTL drops mig/map credits after two overlapping migrations
+   (stall 1248, stream 2252); lnorm1 has no close demote pair. Rerun the
+   leg once RI fixes it.
    To do: CP-91: O-90
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 45, PI 16, SW 7, MI 179.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 49, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
