@@ -44,13 +44,19 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    only TI may ever run the integrator sweep in SW's place; DI never does,
    however long the gap (after an outage, wait for SW's next sweep).
 00000. PUSHED 04475c237 (SCOPED PASS 29/29): MA-66 park, TI-718 params,
-   slot_guar fabric, rs_check. Next gate = the evr bundle (now in main):
+   slot_guar fabric, rs_check. PUSHED 504219380 (SCOPED PASS 29/29, regen of
+   bd2ea6bc2) = the evr
+   bundle + 12-04 sweep merge (11 branches, sweep-merge.sh; origin/main left
+   out, TI's stray, TI-725). DI-138 closed (DI-141: cm128 16,128 vs 16,023). MI-156: MIU CHECK
+   widened (f9b02cd3c, in MI's gate), clean with 9d55b61a6; merge on MI's hash.
+   rtl/top/g: TI's stray empty file (71e141a89), genout deletes it; next regen commits that.
+   The bundle:
    rs_check on with either MIU (DI-132); CCV_DCU_UE_LINE (DI-133); CE second
    answer, knob CCV_DCU_CE_SECOND default OFF (2cbac2446, fb30e080f: order,
    pin, lqBound thrice = 215 under it); landing order b73d08f87 (MA rev 444,
    control dcu-order-by-d); set-compare pricing 08c3cab3b (MA 446: bin
    dcu_order_set_false, knob CCV_DCU_ORDER_SET; S1 53 blocks, -0.0013%;
-   coremark128 OWED, run after a gate, then close DI-138); 9d55b61a6 (MA 447:
+   cm128 done, DI-138 closed); 9d55b61a6 (MA 447:
    a recovered UE's 2nd answer may be a refilled hit; UE'd load holds its
    line's order; control ue-refetch-unordered; CHECK keyed by req_id).
    CE_SECOND flip: DI's knob-on commit 9259cbac3 on gate-scratch/DI-ce-on
