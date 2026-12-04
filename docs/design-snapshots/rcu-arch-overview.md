@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Overview rev=84 exported=2026-12-02 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Overview*, at revision 84 on 2026-12-02 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Overview rev=86 exported=2026-12-04 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Overview*, at revision 86 on 2026-12-04 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # CCV RCU Architecture
 
@@ -98,7 +98,7 @@ It holds no warp state of its own beyond migration. Every select it uses is a pr
 | RA-22 | OA | atomics' A1/A2/A3 | **settled**: ordinary P or S issues (AR-21); OI confirms done\_row values | none |
 | RA-23 | AR | kill\_ack shape | **settled**: level with epoch | as written |
 | RA-24 | OA | rows stable through a demotion | **settled**: yes, no snapshot | as written |
-| RA-25 | OA, TI | barriers through RCU | **settled**: not in the first build (TI-42) | as written |
+| RA-25 | OA, TI | barriers through RCU | **settled**: not in the first build (TI-42) for unguarded ones; under release an arrive brings a fence (AR 505, OA 617, RA 209) | as written |
 | RA-26 | AR | RCU CSRs | **settled**: none; answer reads 0 with done, from flops | Done: 1-entry responder |
 | RA-27 | OA | RA in the register skill | **done** |  |
 | RA-14 | AR | kill during migration | **settled**: discard held map, command and restore rows of killed warps, return credits | as written |
