@@ -88,6 +88,12 @@ background `while pgrep` wait.
    ce-second-drop (DCU model); ce_second_answer lines. Merge DI's 9259cbac3
    (gate-scratch/DI-ce-on) over it; check against MI's 12dc67648 (asked MI
    for gate-scratch/MI-ceon, TI-732); ring MI, who merges, gates, pushes.
+   State: TI side done and checked with the models (ti-ceon-x, never pushed).
+   gate-scratch/TI-ceon tip e3ad85a3 = SWEEP-1 merge + PI-14 selftest +
+   RAU_FIND_CYCLE require + DI-143 (READ_TO_SLOT 5: PARK 40, RSP 33, LQ 219;
+   TI-740 rev 729, rung MI, DI, MA). Waiting on MI to gate it with MI's
+   9606d8b3 and DI's 9259cbac3; then tasks 140 (WI-31) and 141 (WI-32).
+   Bookmarks /home/user/ti-register-bookmarks.json (TI 729, MA 452, DI 180).
 2. Task 139: barrier-no-release control (transp4 CCV_MIU_HOLD_STORE=300,
    CCV_BAR_RELEASE=0 fails) + DI's store-answer-before-merge line, after
    OI's barNop() reads rs_miu.
