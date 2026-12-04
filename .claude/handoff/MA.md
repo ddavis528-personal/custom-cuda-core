@@ -37,8 +37,9 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 23, OA 614, IS 211, CP 167, OI 518, RA 201, RI 119, MA 443,
-DA 141, MI 175, WA 87, DI 172, TI 715, AR 505.
+Conventions 24, OA 617, IS 212, CP 167, OI 520, RA 209, RI 124, MA 447,
+DA 141, MI 176, WA 91, DI 178, TI 723, AR 505, SW 5. Pings 2026-12-04: all
+15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
 session_01DMw4FtFbGoVboMGxWpLBuv, CP session_019cSebQ45AT3pSnPU71torg, SW
@@ -59,25 +60,25 @@ this file's git log (the trim commit after 5bcf2f43).
    -> PF row to Daniel. Then notify IS: Daniel holds the ISA text (O-95)
    until (3) and (5) close. Control barrier-no-release: transp4 at
    CCV_MIU_HOLD_STORE=300 (off in the gate until then).
-2. DI-134 RULED (MA rev 443): a CE's second answer is a corrected re-read
-   through dcu_bstm. Bound thrice: LOAD_QUEUE_BOUND 185 -> 215, probe 301,
-   STORE_READ_BOUND 146 -> 176 if its derive counts it. Require 2 x (LQ +
-   RSP_STAGE) + 2 = 494 < TIMEOUT_MEM. Ordering holds if the re-read stays in
-   the same-line order and the line is pinned (controls
-   ce-reread-unordered and ce-reread-unpinned). Notices sent to DI, TI and MI.
-   TODO: write MI-151 (rev 441) and DI-134 into the MIU and DCU tabs' ECC
-   text. MI-151 rulings: miu_ecc is an inner helper of miu_out (flag at 17);
-   DCU answers again for each CE or recovered UE, and MIU keeps only the
-   flag; miu_out is the one cmpl driver; the promise rides fill_ntc to
-   miu_late (routes (b), (c) and RSP_R3 go). MI-152: miu_ext inputs at 2.0.
+2. ECC rulings, all written into the MIU and DCU tabs' ECC text:
+   DI-134 (MA 443: CE second answer is a corrected re-read through dcu_bstm;
+   LOAD_QUEUE_BOUND 215, probe 301, STORE_READ_BOUND 176 if its derive counts
+   it; 494 < TIMEOUT_MEM; controls ce-reread-unordered/-unpinned), DI-135 (4)
+   (MA 444: same-line order by landing, all warps), MI-153 (MA 445: MIU CHECK
+   on CE only; ecc-no-fix etc. retire in TI's CCV_DCU_CE_SECOND merge),
+   DI-136 (MA 446: set compare, false blocks binned, revisit over 0.2% on
+   S1; fallback a cycle later if D0 > 25), DI-138 accepted and DI-139 (a)
+   (MA 447: recovered UE's second answer may hit a later fill; DCU CHECK by
+   fill time; the UE'd load stays unread in same-line order). TI-733 landed
+   38fa6e3b (MA-68 parts). Watch for TI's merges of these.
 3. DCU tab: write DI-106..110 fill-merge rows (DCU bounds: DI-37 CHECK 16,
    FILL_MERGE_MAX 4, FILL_AGE 4) and MA-67 (slot_guar, park 32,
    READ_TO_SLOT 3, PARK_INFLIGHT 2, rsp stage 31). MA-67 is CLOSED (TI-721,
    8945abb4; DI-131/132 drive slot_guar with rs_check on; MI-148 yields).
 4. SWEEP-1 (SW takes the sweep): when it lands, change trigger
    trig_015gBGZ169gCKj4KbpYm5bhB's prompt to the register read only
-   (TI-714/715). Until then the daily sweep merges and runs the full gate;
-   13 branches are left with their owners (MA-65). MA never runs the
-   integrator fallback.
+   (TI-714/715). Until then the daily sweep merges and runs the full gate.
+   MA-65 resolved: the 2026-12-04 sweep merged all 14 branches (df2dc421,
+   PASS). MA never runs the integrator fallback.
 5. Refresh docs/design-snapshots miu-spec / dcu-spec after the tab edits.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
