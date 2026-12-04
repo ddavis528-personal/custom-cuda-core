@@ -17,6 +17,10 @@
 #            lane 0's line copied for miu_grp (MA rev 209), control lcl1 (lane
 #            1's line taken)
 #   miu_rcap: test/miu/rcap_tb.cpp, one ccv_dcu_miu_rsp slot's capture,
+#   miu_ext: test/miu/ext_tb.cpp, one data slot's lane octet of load_data
+#     (word select, byte align, O-80's sized fill, chwidth's mask: the model's
+#     dataMsg lane rule); controls early (taken with the lead), nofill,
+#     nomask and line (every lane's line from rsp slot 0),
 #   miu_rsp: test/miu/rsp_tb.cpp, R1 of a first pass's hit (data valid when
 #     every active group hit, the echo and lane-map reads, line selects),
 #     and a hitting pass's data on its memop's slot (merged per memop, the
@@ -164,6 +168,11 @@ else
 fi
 bench miu_rcap test/miu/cg-build.sh miu_rcap "$B/miu_rcap" -- "$B/miu_rcap/tb"
 control miu_rcap early
+bench miu_ext test/miu/cg-build.sh miu_ext "$B/miu_ext" -- "$B/miu_ext/tb"
+control miu_ext early
+control miu_ext nofill
+control miu_ext nomask
+control miu_ext line
 bench miu_hitq test/miu/cg-build.sh miu_hitq "$B/miu_hitq" -- "$B/miu_hitq/tb"
 control miu_hitq nodrop
 control miu_hitq early
