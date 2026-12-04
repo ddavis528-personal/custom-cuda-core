@@ -66,7 +66,7 @@ public:
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
-                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid", "drain_bit_rise",
+                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid", "drain_bit_rise", "fence_immediate",
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
@@ -718,6 +718,7 @@ private:
   std::deque<unsigned> order_;               ///< memops, as OOE issued them
   std::map<unsigned, Job> stores_;           ///< awaiting commit, by rob tag
   std::deque<Job> committed_;
+  std::set<unsigned> fence_waited_;   ///< fences that waited on an unwritten store (AR-505)
   /// CCV_MIU_HOLD_STORE=n (model-only, default 0, off): each committed
   /// store's drain waits n cycles from its commit (MI-100 (14)).
   const uint64_t hold_store_ = [] { const char *v = std::getenv("CCV_MIU_HOLD_STORE"); return v ? std::strtoull(v, nullptr, 0) : 0ull; }();
@@ -2315,7 +2316,9 @@ private:
       for (const auto &st : stores_) pending = pending || st.second.warp == w;
       for (const Job &cj : committed_) pending = pending || cj.warp == w;
       for (const Job &f : jobs_) pending = pending || (f.store && f.warp == w);
-      if (pending) { k_.hit("fence_wait"); return false; }
+      if (pending) { k_.hit("fence_wait"); fence_waited_.insert(tag); return false; }
+      // AR-505 (4): one with nothing unwritten completes at its A1.
+      if (!fence_waited_.erase(tag)) pbin("fence_immediate");
       Job f;
       f.tag = tag;
       f.warp = w;
