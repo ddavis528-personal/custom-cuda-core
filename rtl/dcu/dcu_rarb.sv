@@ -109,7 +109,8 @@ module dcu_rarb #(
   localparam int NC    = 2 * NBK + NFB * LD,                          // ranked candidates, 32
   localparam int NG    = 2 * NBK,                                     // go candidates, 16
   localparam int WAG   = 3,                                           // fill age, saturating
-  localparam int NP    = 4                                            // promise stages, G+1 to G+4
+  localparam int NP    = 4,                                           // promise stages, G+1 to G+4
+  localparam int WT    = NFB * LD                                     // the fill sums: all a buffer set can owe, 16
 ) (
   input  logic                   dcu_core_clk,
   input  logic                   rst_n,
@@ -122,12 +123,12 @@ module dcu_rarb #(
   input  logic [NBK*WSL-1:0]     aslot_cc05h,
   input  logic [NBK-1:0]         alate_cc05h,
   input  logic [NBK-1:0]         aage_cc05h,
-  // dcu_fill, per buffer: the listing lead (its capture), listed, the
-  // answers it owes (a cycle behind this module's atk) and its merge list;
-  // and whether a landed fill is not yet listed.
+  // dcu_fill, per buffer: the listing lead (its capture, one hot) and the
+  // merge list once listed; whether a landed fill is not yet listed (from
+  // its take to its lead, both included). The banks' entry counts, read at
+  // the lead (dcu_fill's fcnt: only the fill's bank's is not zero).
   input  logic [NFB-1:0]         bnl_cc04h,
-  input  logic [NFB-1:0]         bv_cc05h,
-  input  logic [NFB*WLC-1:0]     bcnt_cc05h,
+  input  logic [NBK*WLC-1:0]     fcnt_cc04h,
   input  logic [NFB*LD*WLE-1:0]  blist_cc05h,
   input  logic                   fpend_cc05h,
   // ccv_dcu_miu_rsp's credits back, a slot each.
@@ -170,29 +171,62 @@ module dcu_rarb #(
     end
   endfunction
 
+  function automatic logic [NS-1:0] onehot(input logic [NS-1:0] th);
+    for (int k = 0; k < NS; k++) onehot[k] = (k == 0 ? 1'b1 : th[k-1]) && !th[k];
+  endfunction
+  function automatic logic [NS-1:0] thshift(input logic [NS-1:0] th, input int j);
+    for (int k = 0; k < NS; k++) thshift[k] = k < j ? 1'b1 : th[k-j];
+  endfunction
+  function automatic logic [WT-1:0] thaddw(input logic [WT-1:0] a, input logic [WT-1:0] b);
+    for (int k = 0; k < WT; k++) begin
+      thaddw[k] = a[k] | b[k];
+      for (int i = 0; i < k; i++) thaddw[k] = thaddw[k] | (a[i] & b[k-1-i]);
+    end
+  endfunction
+  // A WT-wide count less an NS-wide one (both thermometers; no lower than 0).
+  function automatic logic [WT-1:0] thsubw(input logic [WT-1:0] a, input logic [NS-1:0] g);
+    logic [NS:0] gh;
+    for (int m = 0; m <= NS; m++) gh[m] = (m == 0 ? 1'b1 : g[m-1]) && (m == NS ? 1'b1 : !g[m]);
+    for (int k = 0; k < WT; k++) begin
+      thsubw[k] = 1'b0;
+      for (int m = 0; m <= NS; m++)
+        if (k + m < WT) thsubw[k] = thsubw[k] | (gh[m] & a[k+m]);
+    end
+  endfunction
+
   // ---- The flops' declarations --------------------------------------------
   // Ungated: the leads, a go possible, the level.
-  logic            al_q_cc05h, bl_q_cc05h, gq_q_cc06h, lvl_q_cc06h;
+  logic            al_q_cc05h, fq_q_cc06h, gq_q_cc06h, lvl_q_cc06h;
   // Credit returns, captured (waived: credit).
   logic [NS-1:0]   crf_q_cc06h;
   // The D3 decision.
-  logic [NS-1:0]   sv_q_cc06h;
+  // The slots' valids and the counts given: the ports' copies and this
+  // module's (NGD-7).
+  (* keep *) logic [NS-1:0] sv_q_cc06h;
+  (* keep *) logic [NS-1:0] svk_q_cc06h;
   logic [NSRC-1:0] ssel_q_cc06h [NS];
   logic [WLI-1:0]  sfi_q_cc06h [NS];
   logic [WI-1:0]   srid_q_cc06h [NS];
   logic [NBK-1:0]  lost_q_cc06h;
-  logic [WLC-1:0]  atk_q_cc06h [NFB];
-  // The fill state: listed last cycle, the list index before last cycle's
-  // takes, the answers' age, the order (older[i][j]: i listed before j) and
-  // each buffer's place among those listed last cycle.
-  logic [NFB-1:0]  bvq_q_cc06h;
+  (* keep *) logic [WLC-1:0] atk_q_cc06h [NFB];
+  (* keep *) logic [WLC-1:0] atkk_q_cc06h [NFB];
+  // The fill state: the answers owed (ot[b][j]: more than j), the list
+  // index before last cycle's takes, the answers' age and the order
+  // (older[i][b]: i listed before b).
+  logic [LD-1:0]   ot_q_cc06h  [NFB];
   logic [WLI-1:0]  tk_q_cc06h  [NFB];
   logic [WAG-1:0]  fag_q_cc06h [NFB];
   logic [NFB-1:0]  older_q_cc06h [NFB];
-  logic [1:0]      rank_q_cc06h [NFB];
-  // The credits: launches and returns, mod 8.
-  logic [2:0]      cl_q_cc06h [NS];
-  logic [2:0]      cb_q_cc06h [NS];
+  // The answers owed by the buffers older than each and by all, before last
+  // cycle's takes (exact: WT is every answer the buffers can owe), and the fill answers taken last cycle
+  // (a thermometer): the takes are the first owed in age order, so the sums
+  // now are these less it.
+  logic [WT-1:0]   fsa_q_cc06h [NFB];
+  logic [WT-1:0]   fst_q_cc06h;
+  logic [NS-1:0]   ftk_q_cc06h;
+  // The credits in use, last cycle's launch not yet counted (ocr[s][k]:
+  // more than k).
+  logic [NCR-1:0]  ocr_q_cc06h [NS];
   // The go: per bank (two copies: the port's and this module's), its slot,
   // and the promises by stage (pp[k]: a go k + 1 cycles back; its answer is
   // at D3 when k = NP - 1).
@@ -205,81 +239,82 @@ module dcu_rarb #(
   // Each slot's credits now, net of the launch decided last cycle; whether
   // it has one beyond the promises not yet at D3 (a late answer's), and
   // beyond every promise (a go's).
+  // Both are formed for either launch last cycle and the launch's own copy
+  // picks one, so the launch flop is not at the head of the ranking; with
+  // the credits in use a thermometer, each is one of its bits by the count
+  // of promises.
   logic [NS-1:0] crl_cc06h, crg_cc06h;
   always_comb begin
     for (int s = 0; s < NS; s++) begin
-      logic [2:0] out, p3, p4;
-      out = cl_q_cc06h[s] - cb_q_cc06h[s] + 3'(sv_q_cc06h[s]);
-      p3  = 3'(pp_q_cc06h[0][s]) + 3'(pp_q_cc06h[1][s]) + 3'(pp_q_cc06h[2][s]);
-      p4  = p3 + 3'(pp_q_cc06h[3][s]);
-      crl_cc06h[s] = 4'(out) + 4'(p3) < 4'(NCR);
-      crg_cc06h[s] = 4'(out) + 4'(p4) < 4'(NCR);
-    end
-  end
-  // Each buffer's list index now and its thresholds: it owes more than j
-  // when dcu_fill's count exceeds last cycle's takes + j.
-  logic [WLI-1:0] tke_cc06h [NFB];
-  logic [WLC:0]   thr_cc06h [NFB][LD];
-  logic [1:0]     cntq_cc06h;
-  always_comb begin
-    logic [2:0] n;
-    n = '0;
-    for (int b = 0; b < NFB; b++) begin
-      tke_cc06h[b] = tk_q_cc06h[b] + WLI'(atk_q_cc06h[b]);
-      for (int j = 0; j < LD; j++) thr_cc06h[b][j] = (WLC+1)'(atk_q_cc06h[b]) + (WLC+1)'(j);
-      n = n + 3'(bvq_q_cc06h[b]);
-    end
-    cntq_cc06h = n[1:0];
-  end
-
-  // ---- The buffers now -------------------------------------------------------
-  logic [NFB-1:0] newly_cc05h;
-  logic [NFB-1:0] fow_cc05h;            // owes an answer
-  logic [LD-1:0]  bth_cc05h [NFB];      // owes more than j
-  logic [1:0]     frank_cc05h [NFB];    // its place, oldest 0
-  logic [NFB-1:0] fro_cc05h [NFB];      // frank one-hot: fro[b][r]
-  logic [WI-1:0]  brid_cc05h [NFB][LD]; // the req_id of its j-th next answer
-  logic [WLI-1:0] bli_cc05h [NFB][LD];  // and its list index
-  always_comb begin
-    for (int b = 0; b < NFB; b++) begin
-      newly_cc05h[b] = bv_cc05h[b] && !bvq_q_cc06h[b];
-      for (int j = 0; j < LD; j++)
-        bth_cc05h[b][j] = bv_cc05h[b] && (WLC+1)'(bcnt_cc05h[b*WLC +: WLC]) > thr_cc06h[b][j];
-      fow_cc05h[b]   = bth_cc05h[b][0];
-      frank_cc05h[b] = newly_cc05h[b] ? cntq_cc06h : rank_q_cc06h[b];
-      for (int r = 0; r < NFB; r++) fro_cc05h[b][r] = bv_cc05h[b] && frank_cc05h[b] == 2'(r);
-      for (int j = 0; j < LD; j++) begin
-        bli_cc05h[b][j]  = tke_cc06h[b] + WLI'(j);
-        brid_cc05h[b][j] = '0;
-        for (int i = 0; i < LD; i++)
-          if (bli_cc05h[b][j] == WLI'(i)) brid_cc05h[b][j] = blist_cc05h[(b*LD + i)*WLE + WLE - WI +: WI];
+      logic [3:0] p3, p4;                // the promises' count, one hot
+      logic       l0, l1, g0, g1;
+      for (int c = 0; c < 4; c++) begin
+        p3[c] = 2'(pp_q_cc06h[0][s]) + 2'(pp_q_cc06h[1][s]) + 2'(pp_q_cc06h[2][s]) == 2'(c);
+        p4[c] = 3'(pp_q_cc06h[0][s]) + 3'(pp_q_cc06h[1][s]) + 3'(pp_q_cc06h[2][s]) + 3'(pp_q_cc06h[3][s]) == 3'(c);
       end
-    end
-  end
-  // By rank: owes more than j; req_id and list index of the j-th answer.
-  logic [LD-1:0]  nth_cc05h [NFB];
-  logic [WI-1:0]  rrid_cc05h [NFB][LD];
-  logic [WLI-1:0] rli_cc05h [NFB][LD];
-  always_comb begin
-    for (int r = 0; r < NFB; r++) begin
-      nth_cc05h[r] = '0;
-      for (int j = 0; j < LD; j++) begin
-        rrid_cc05h[r][j] = '0;
-        rli_cc05h[r][j]  = '0;
-      end
-      for (int b = 0; b < NFB; b++) begin
-        nth_cc05h[r] = nth_cc05h[r] | ({LD{fro_cc05h[b][r]}} & bth_cc05h[b]);
-        for (int j = 0; j < LD; j++) begin
-          rrid_cc05h[r][j] = rrid_cc05h[r][j] | ({WI{fro_cc05h[b][r]}} & brid_cc05h[b][j]);
-          rli_cc05h[r][j]  = rli_cc05h[r][j]  | ({WLI{fro_cc05h[b][r]}} & bli_cc05h[b][j]);
+      l0 = 1'b0;
+      l1 = 1'b0;
+      g0 = 1'b0;
+      g1 = 1'b0;
+      for (int c = 0; c < 4; c++) begin
+        if (NCR - 1 - c >= 0) begin
+          l0 = l0 | (p3[c] & !ocr_q_cc06h[s][NCR-1-c]);
+          g0 = g0 | (p4[c] & !ocr_q_cc06h[s][NCR-1-c]);
+        end
+        if (NCR - 2 - c >= 0) begin
+          l1 = l1 | (p3[c] & !ocr_q_cc06h[s][NCR-2-c]);
+          g1 = g1 | (p4[c] & !ocr_q_cc06h[s][NCR-2-c]);
         end
       end
+      crl_cc06h[s] = (svk_q_cc06h[s] & l1) | (!svk_q_cc06h[s] & l0);
+      crg_cc06h[s] = (svk_q_cc06h[s] & g1) | (!svk_q_cc06h[s] & g0);
     end
+  end
+  // Each buffer: owes an answer; its list index now; the answers owed by
+  // the buffers listed before it, and by all (saturating thermometers).
+  function automatic logic [NS-1:0] lth(input logic [LD-1:0] t);
+    for (int k = 0; k < NS; k++) lth[k] = k < LD ? t[k] : 1'b0;
+  endfunction
+  logic [LD-1:0]  oe_cc06h [NFB];       // owed now: ot less last cycle's takes
+  logic [NFB-1:0] fow_cc06h;            // owes an answer now
+  logic [NFB-1:0] fowr_cc06h;           // owed one before last cycle's takes
+  logic [WLI-1:0] tke_cc06h [NFB];
+  logic [NS-1:0]  fa_cc06h [NFB];
+  logic [NS-1:0]  ftot_cc06h;
+  logic [WT-1:0]  fae_cc06h [NFB];
+  logic [WT-1:0]  fte_cc06h;
+  always_comb begin
+    for (int b = 0; b < NFB; b++) begin
+      for (int j = 0; j < LD; j++) begin
+        oe_cc06h[b][j] = 1'b0;
+        for (int m = 0; j + m < LD; m++) oe_cc06h[b][j] = oe_cc06h[b][j] | (atkk_q_cc06h[b] == WLC'(m) && ot_q_cc06h[b][j+m]);
+      end
+      fow_cc06h[b]  = oe_cc06h[b][0];
+      fowr_cc06h[b] = ot_q_cc06h[b][0];
+      tke_cc06h[b] = tk_q_cc06h[b] + WLI'(atkk_q_cc06h[b]);
+      fae_cc06h[b] = thsubw(fsa_q_cc06h[b], ftk_q_cc06h);
+      fa_cc06h[b]  = fae_cc06h[b][NS-1:0];
+    end
+    fte_cc06h  = thsubw(fst_q_cc06h, ftk_q_cc06h);
+    ftot_cc06h = fte_cc06h[NS-1:0];
+  end
+  // The req_id and list index of each buffer's j-th answer from now.
+  logic [WI-1:0]  brid_cc05h [NFB][LD];
+  logic [WLI-1:0] bli_cc06h [NFB][LD];
+  always_comb begin
+    for (int b = 0; b < NFB; b++)
+      for (int j = 0; j < LD; j++) begin
+        bli_cc06h[b][j]  = tke_cc06h[b] + WLI'(j);
+        brid_cc05h[b][j] = '0;
+        for (int i = 0; i < LD; i++)
+          brid_cc05h[b][j] = brid_cc05h[b][j] |
+                             ({WI{bli_cc06h[b][j] == WLI'(i)}} & blist_cc05h[(b*LD + i)*WLE + WLE - WI +: WI]);
+      end
   end
 
   // ---- The D3 ranking ---------------------------------------------------------
   // Answers on their own slot, and the slots left to the late ones.
-  logic [NS-1:0]  used0_cc05h, fr_cc05h;
+  logic [NS-1:0]  used0_cc05h, fr_cc05h, pcs_cc05h;
   logic [NBK-1:0] own0_cc05h;
   logic [NS-1:0]  osel_cc05h [NBK];     // a bank's own slot, one-hot
   always_comb begin
@@ -291,7 +326,12 @@ module dcu_rarb #(
         used0_cc05h[s]   = used0_cc05h[s] | osel_cc05h[b][s];
       end
     end
-    fr_cc05h = ~used0_cc05h & crl_cc06h;
+    fr_cc05h = ~used0_cc05h;
+    // A fill answer's slot and every free slot before it have a credit.
+    for (int s = 0; s < NS; s++) begin
+      pcs_cc05h[s] = 1'b1;
+      for (int u = 0; u <= s; u++) pcs_cc05h[s] = pcs_cc05h[s] && (used0_cc05h[u] || crl_cc06h[u]);
+    end
   end
   // fi[s][k]: slot s is the k-th free one.
   logic [NS-1:0] fi_cc05h [NS];
@@ -337,46 +377,49 @@ module dcu_rarb #(
     end
     na_cc05h = p[NBK-1];
   end
-  // The buffers' blocks: rank r's base is A's count and the blocks before.
+  // Each buffer's block starts after A's and the older buffers' answers;
+  // the other banks' after all of them.
   logic [NS-1:0] fbase_cc05h [NFB];
   logic [NS-1:0] bbase_cc05h;
   always_comb begin
-    logic [NS-1:0] s01, s012, s23;
-    s01  = thadd(nth_cc05h[0], nth_cc05h[1]);
-    s012 = thadd(s01, nth_cc05h[2]);
-    s23  = thadd(nth_cc05h[2], nth_cc05h[3]);
-    fbase_cc05h[0] = na_cc05h;
-    fbase_cc05h[1] = thadd(na_cc05h, nth_cc05h[0]);
-    fbase_cc05h[2] = thadd(na_cc05h, s01);
-    fbase_cc05h[3] = thadd(na_cc05h, s012);
-    bbase_cc05h    = thadd(na_cc05h, thadd(s01, s23));
+    for (int b = 0; b < NFB; b++) fbase_cc05h[b] = thadd(na_cc05h, fa_cc06h[b]);
+    bbase_cc05h = thadd(na_cc05h, ftot_cc06h);
+  end
+  // The fill answers taken now: the free slots before the first one short
+  // of credit, less A's, no more than are owed.
+  logic [NS-1:0] ftk_nx_cc05h;
+  always_comb begin
+    logic [NS-1:0] nfp, nah, sh;
+    nfp = '0;
+    for (int s = 0; s < NS; s++) nfp = thadd(nfp, NS'(fr_cc05h[s] && pcs_cc05h[s]));
+    nah = onehot(na_cc05h);
+    for (int k = 0; k < NS; k++) begin
+      sh[k] = 1'b0;
+      for (int m = 0; m < NS; m++)
+        if (k + m < NS) sh[k] = sh[k] | (nah[m] & nfp[k+m]);
+    end
+    ftk_nx_cc05h = sh & ftot_cc06h;
   end
   // Each candidate's order, one-hot (oh[k]: exactly k ahead), and the
   // grants: the k-th candidate takes the k-th free slot.
-  function automatic logic [NS-1:0] onehot(input logic [NS-1:0] th);
-    for (int k = 0; k < NS; k++) onehot[k] = (k == 0 ? 1'b1 : th[k-1]) && !th[k];
-  endfunction
-  function automatic logic [NS-1:0] thshift(input logic [NS-1:0] th, input int j);
-    for (int k = 0; k < NS; k++) thshift[k] = k < j ? 1'b1 : th[k-j];
-  endfunction
   logic [NS-1:0] ga_cc05h [NBK];        // ga[b][s]: A bank b takes slot s
   logic [NS-1:0] gb_cc05h [NBK];
-  logic [NS-1:0] gf_cc05h [NFB][LD];    // gf[r][j][s]: rank r's j-th answer
+  logic [NS-1:0] gf_cc05h [NFB][LD];    // gf[b][j][s]: buffer b's j-th answer
   always_comb begin
     for (int b = 0; b < NBK; b++) begin
       logic [NS-1:0] oa, ob;
       oa = onehot(pa_cc05h[b]);
       ob = onehot(thadd(bbase_cc05h, pb_cc05h[b]));
       for (int s = 0; s < NS; s++) begin
-        ga_cc05h[b][s] = ca_cc05h[b] && |(oa & fi_cc05h[s]);
-        gb_cc05h[b][s] = cb_cc05h[b] && |(ob & fi_cc05h[s]);
+        ga_cc05h[b][s] = crl_cc06h[s] && ca_cc05h[b] && |(oa & fi_cc05h[s]);
+        gb_cc05h[b][s] = crl_cc06h[s] && cb_cc05h[b] && |(ob & fi_cc05h[s]);
       end
     end
-    for (int r = 0; r < NFB; r++)
+    for (int b = 0; b < NFB; b++)
       for (int j = 0; j < LD; j++) begin
         logic [NS-1:0] of;
-        of = onehot(thshift(fbase_cc05h[r], j));
-        for (int s = 0; s < NS; s++) gf_cc05h[r][j][s] = nth_cc05h[r][j] && |(of & fi_cc05h[s]);
+        of = onehot(thshift(fbase_cc05h[b], j));
+        for (int s = 0; s < NS; s++) gf_cc05h[b][j][s] = pcs_cc05h[s] && oe_cc06h[b][j] && |(of & fi_cc05h[s]);
       end
   end
   // What each slot carries, each bank lost, each buffer gave.
@@ -386,6 +429,7 @@ module dcu_rarb #(
   logic [WI-1:0]   srid_nx_cc05h [NS];
   logic [NBK-1:0]  lost_nx_cc05h;
   logic [WLC-1:0]  tkn_cc05h [NFB];
+  logic [LD-1:0]   gtk_cc05h [NFB];     // gtk[b][j]: buffer b's j-th answer taken
   always_comb begin
     for (int s = 0; s < NS; s++) begin
       ssel_nx_cc05h[s] = '0;
@@ -397,26 +441,22 @@ module dcu_rarb #(
         ssel_nx_cc05h[s][b] = t;
         srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{t}} & arid_cc05h[b*WI +: WI]);
       end
-      for (int r = 0; r < NFB; r++)
+      for (int b = 0; b < NFB; b++)
         for (int j = 0; j < LD; j++) begin
           logic t;
-          t = gf_cc05h[r][j][s];
-          sfi_nx_cc05h[s]  = sfi_nx_cc05h[s]  | ({WLI{t}} & rli_cc05h[r][j]);
-          srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{t}} & rrid_cc05h[r][j]);
-          for (int b = 0; b < NFB; b++)
-            ssel_nx_cc05h[s][NBK + b] = ssel_nx_cc05h[s][NBK + b] | (t && fro_cc05h[b][r]);
+          t = gf_cc05h[b][j][s];
+          sfi_nx_cc05h[s]  = sfi_nx_cc05h[s]  | ({WLI{t}} & bli_cc06h[b][j]);
+          srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{t}} & brid_cc05h[b][j]);
+          ssel_nx_cc05h[s][NBK + b] = ssel_nx_cc05h[s][NBK + b] | t;
         end
       sv_nx_cc05h[s] = |ssel_nx_cc05h[s];
     end
     for (int b = 0; b < NBK; b++) lost_nx_cc05h[b] = (ca_cc05h[b] && !(|ga_cc05h[b])) || (cb_cc05h[b] && !(|gb_cc05h[b]));
     for (int b = 0; b < NFB; b++) begin
-      logic [LD-1:0] g;
-      for (int j = 0; j < LD; j++) begin
-        g[j] = 1'b0;
-        for (int r = 0; r < NFB; r++) g[j] = g[j] | (fro_cc05h[b][r] && |gf_cc05h[r][j]);
-      end
-      // g is a thermometer (a block's grants are its first answers).
-      tkn_cc05h[b] = {g[3], g[1] && !g[3], (g[0] && !g[1]) || (g[2] && !g[3])};
+      for (int j = 0; j < LD; j++) gtk_cc05h[b][j] = |gf_cc05h[b][j];
+      // gtk is a thermometer (a block's grants are its first answers).
+      tkn_cc05h[b] = {gtk_cc05h[b][3], gtk_cc05h[b][1] && !gtk_cc05h[b][3],
+                      (gtk_cc05h[b][0] && !gtk_cc05h[b][1]) || (gtk_cc05h[b][2] && !gtk_cc05h[b][3])};
     end
   end
 
@@ -425,25 +465,25 @@ module dcu_rarb #(
   // its way.
   logic fblk_cc05h;
   always_comb begin
-    fblk_cc05h = fpend_cc05h || |fow_cc05h;
+    fblk_cc05h = fpend_cc05h || |fow_cc06h;
 `ifdef CCV_CTL_RARB_REREAD_BEFORE_FILL
     fblk_cc05h = 1'b0;   // the control: a re-read goes ahead of an owed fill answer
 `endif
   end
   logic [NFB-1:0] fold_cc05h;           // owes answers aged PARK_W_FILL or more
   always_comb begin
-    for (int b = 0; b < NFB; b++) fold_cc05h[b] = fow_cc05h[b] && bvq_q_cc06h[b] && 32'(fag_q_cc06h[b]) >= PWF;
+    for (int b = 0; b < NFB; b++) fold_cc05h[b] = fow_cc06h[b] && 32'(fag_q_cc06h[b]) >= PWF;
   end
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       al_q_cc05h  <= 1'b0;
-      bl_q_cc05h  <= 1'b0;
+      fq_q_cc06h  <= 1'b0;
       gq_q_cc06h  <= 1'b0;
       lvl_q_cc06h <= 1'b0;
       crf_q_cc06h <= '0;
     end else begin
       al_q_cc05h  <= |avl_cc04h;
-      bl_q_cc05h  <= |bnl_cc04h;
+      fq_q_cc06h  <= fpend_cc05h;
       gq_q_cc06h  <= |(want_cc05h & free_cc05h) && !fblk_cc05h;
       lvl_q_cc06h <= |old_cc05h || |fold_cc05h;
       crf_q_cc06h <= crt_cc05h;
@@ -455,30 +495,40 @@ module dcu_rarb #(
   logic atkz_cc06h;
   always_comb begin
     atkz_cc06h = 1'b1;
-    for (int b = 0; b < NFB; b++) atkz_cc06h = atkz_cc06h && atk_q_cc06h[b] == '0;
+    for (int b = 0; b < NFB; b++) atkz_cc06h = atkz_cc06h && atkk_q_cc06h[b] == '0;
   end
-  wire d3_en_cc06h = rst_r01h || al_q_cc05h || bl_q_cc05h || |bvq_q_cc06h || |sv_q_cc06h || |lost_q_cc06h ||
+  wire d3_en_cc06h = rst_r01h || al_q_cc05h || |fowr_cc06h || |svk_q_cc06h || |lost_q_cc06h ||
                      !atkz_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     if (d3_en_cc06h) begin
       if (rst_r01h) begin
         sv_q_cc06h   <= '0;
+        svk_q_cc06h  <= '0;
+        ftk_q_cc06h  <= '0;
         lost_q_cc06h <= '0;
         for (int s = 0; s < NS; s++) begin
           ssel_q_cc06h[s] <= '0;
           sfi_q_cc06h[s]  <= '0;
           srid_q_cc06h[s] <= '0;
         end
-        for (int b = 0; b < NFB; b++) atk_q_cc06h[b] <= '0;
+        for (int b = 0; b < NFB; b++) begin
+          atk_q_cc06h[b]  <= '0;
+          atkk_q_cc06h[b] <= '0;
+        end
       end else begin
         sv_q_cc06h   <= sv_nx_cc05h;
+        svk_q_cc06h  <= sv_nx_cc05h;
+        ftk_q_cc06h  <= ftk_nx_cc05h;
         lost_q_cc06h <= lost_nx_cc05h;
         for (int s = 0; s < NS; s++) begin
           ssel_q_cc06h[s] <= ssel_nx_cc05h[s];
           sfi_q_cc06h[s]  <= sfi_nx_cc05h[s];
           srid_q_cc06h[s] <= srid_nx_cc05h[s];
         end
-        for (int b = 0; b < NFB; b++) atk_q_cc06h[b] <= tkn_cc05h[b];
+        for (int b = 0; b < NFB; b++) begin
+          atk_q_cc06h[b]  <= tkn_cc05h[b];
+          atkk_q_cc06h[b] <= tkn_cc05h[b];
+        end
       end
     end
   end
@@ -494,49 +544,63 @@ module dcu_rarb #(
   assign lost_cc06h = lost_q_cc06h;
 
   // ---- The fill state's flops --------------------------------------------------
-  // The order and the places for next cycle: a buffer listed now is the
-  // youngest (its column takes the listed, its row clears); a place counts
-  // the listed now that are older.
-  logic [NFB-1:0] older_nx_cc05h [NFB];
-  logic [1:0]     rank_nx_cc05h [NFB];
+  // A buffer is loaded at its lead (its count from the banks' read, its
+  // index and age zero, the youngest: its column takes those owing, its row
+  // clears); else its count falls by the answers taken now.
+  logic [WLC-1:0] fc_cc04h;
   always_comb begin
-    for (int b = 0; b < NFB; b++)
-      for (int i = 0; i < NFB; i++)
-        older_nx_cc05h[i][b] = i != b && !newly_cc05h[i] &&
-                               ((older_q_cc06h[i][b] && !newly_cc05h[b]) || (newly_cc05h[b] && bvq_q_cc06h[i]));
+    fc_cc04h = '0;
+    for (int k = 0; k < NBK; k++) fc_cc04h = fc_cc04h | fcnt_cc04h[k*WLC +: WLC];
+  end
+  logic [LD-1:0]  ot_nx_cc04h [NFB];
+  logic [NFB-1:0] older_nx_cc04h [NFB];
+  always_comb begin
     for (int b = 0; b < NFB; b++) begin
-      logic [2:0] n;
-      n = '0;
-      for (int i = 0; i < NFB; i++) n = n + 3'(bv_cc05h[i] && older_nx_cc05h[i][b]);
-      rank_nx_cc05h[b] = n[1:0];
+      for (int j = 0; j < LD; j++)
+        ot_nx_cc04h[b][j] = bnl_cc04h[b] ? (WLC+1)'(fc_cc04h) > (WLC+1)'(j) : oe_cc06h[b][j];
+      for (int i = 0; i < NFB; i++)
+        older_nx_cc04h[i][b] = i != b && !bnl_cc04h[i] &&
+                               (bnl_cc04h[b] ? fow_cc06h[i] : older_q_cc06h[i][b]);
     end
   end
-  wire f_en_cc06h = rst_r01h || bl_q_cc05h || |bvq_q_cc06h;
+  // The sums: a buffer loaded is the youngest, so it is behind all now owed
+  // and the total takes its count.
+  logic [WT-1:0] fst_nx_cc04h;
+  always_comb begin
+    logic [WT-1:0] add;
+    for (int k = 0; k < WT; k++) add[k] = |bnl_cc04h && (WLC+1)'(fc_cc04h) > (WLC+1)'(k);
+    fst_nx_cc04h = thaddw(fte_cc06h, add);
+  end
+  wire f_en_cc06h = rst_r01h || fq_q_cc06h || |fowr_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     if (f_en_cc06h) begin
       for (int b = 0; b < NFB; b++) begin
         logic [WAG-1:0] ag;
-        ag = newly_cc05h[b] ? '0 : fag_q_cc06h[b];
-        bvq_q_cc06h[b]  <= !rst_r01h && bv_cc05h[b];
-        tk_q_cc06h[b]   <= {WLI{!rst_r01h && bv_cc05h[b]}} & tke_cc06h[b];
-        fag_q_cc06h[b]  <= {WAG{!rst_r01h && bv_cc05h[b]}} & (ag + WAG'(ag != '1));
-        rank_q_cc06h[b] <= {2{!rst_r01h}} & rank_nx_cc05h[b];
-        for (int i = 0; i < NFB; i++) older_q_cc06h[i][b] <= !rst_r01h && older_nx_cc05h[i][b];
+        ag = fag_q_cc06h[b];
+        ot_q_cc06h[b]  <= {LD{!rst_r01h}} & ot_nx_cc04h[b];
+        fsa_q_cc06h[b] <= {WT{!rst_r01h}} & (bnl_cc04h[b] ? fte_cc06h : fae_cc06h[b]);
+        tk_q_cc06h[b]  <= {WLI{!rst_r01h && !bnl_cc04h[b]}} & tke_cc06h[b];
+        fag_q_cc06h[b] <= {WAG{!rst_r01h && !bnl_cc04h[b] && fow_cc06h[b]}} & (ag + WAG'(ag != '1));
+        for (int i = 0; i < NFB; i++) older_q_cc06h[i][b] <= !rst_r01h && older_nx_cc04h[i][b];
       end
+      fst_q_cc06h <= {WT{!rst_r01h}} & fst_nx_cc04h;
     end
   end
 
-  // ---- The credits' counts ---------------------------------------------------
-  wire cl_en_cc06h = rst_r01h || |sv_q_cc06h;
-  wire cb_en_cc06h = rst_r01h || |crf_q_cc06h;
+  // ---- The credits in use ------------------------------------------------------
+  // Up a launch, down a credit back; the gate is on when some slot has one
+  // and not the other, so it changes every cycle it is on.
+  wire cr_en_cc06h = rst_r01h || |(svk_q_cc06h ^ crf_q_cc06h);
   always_ff @(posedge dcu_core_clk) begin
-    if (cl_en_cc06h) begin
-      for (int s = 0; s < NS; s++) cl_q_cc06h[s] <= {3{!rst_r01h}} & (cl_q_cc06h[s] + 3'(sv_q_cc06h[s]));
-    end
-  end
-  always_ff @(posedge dcu_core_clk) begin
-    if (cb_en_cc06h) begin
-      for (int s = 0; s < NS; s++) cb_q_cc06h[s] <= {3{!rst_r01h}} & (cb_q_cc06h[s] + 3'(crf_q_cc06h[s]));
+    if (cr_en_cc06h) begin
+      for (int s = 0; s < NS; s++) begin
+        logic up, dn;
+        up = svk_q_cc06h[s] && !crf_q_cc06h[s];
+        dn = crf_q_cc06h[s] && !svk_q_cc06h[s];
+        ocr_q_cc06h[s] <= {NCR{!rst_r01h}} & (({NCR{up}} & {ocr_q_cc06h[s][NCR-2:0], 1'b1}) |
+                                              ({NCR{dn}} & {1'b0, ocr_q_cc06h[s][NCR-1:1]}) |
+                                              ({NCR{!up && !dn}} & ocr_q_cc06h[s]));
+      end
     end
   end
 
@@ -546,7 +610,7 @@ module dcu_rarb #(
   logic [NS-1:0] gfr_cc05h;
   logic [NS-1:0] gfi_cc05h [NS];
   always_comb begin
-    gfr_cc05h = ~rv_cc05h & crg_cc06h;
+    gfr_cc05h = ~rv_cc05h;
     for (int s = 0; s < NS; s++) begin
       logic [2:0] n;
       n = '0;
@@ -566,7 +630,7 @@ module dcu_rarb #(
     logic [NS-1:0] y [NBK];
     for (int b = 0; b < NBK; b++) begin
       logic w;
-      w = want_cc05h[b] && free_cc05h[b] && !go_q_cc06h[b] && !fblk_cc05h && gq_q_cc06h;
+      w = want_cc05h[b] && free_cc05h[b] && !go_q_cc06h[b];
       gco_cc05h[b] = w && old_cc05h[b];
       gcn_cc05h[b] = w && !old_cc05h[b];
       p[b] = NS'(gco_cc05h[b]);
@@ -591,6 +655,9 @@ module dcu_rarb #(
   logic [NBK-1:0] go_nx_cc05h;
   logic [WSL-1:0] gsl_nx_cc05h [NBK];
   logic [NS-1:0]  pp0_nx_cc05h;
+  // A fill answer owed or on its way, or no go possible last cycle, holds
+  // every go: applied after the ranking, off its head.
+  wire gok_cc05h = gq_q_cc06h && !fblk_cc05h;
   always_comb begin
     pp0_nx_cc05h = '0;
     for (int b = 0; b < NBK; b++) begin
@@ -601,7 +668,7 @@ module dcu_rarb #(
       gsl_nx_cc05h[b] = '0;
       for (int s = 0; s < NS; s++) begin
         logic t;
-        t = (gco_cc05h[b] && |(oo & gfi_cc05h[s])) || (gcn_cc05h[b] && |(on & gfi_cc05h[s]));
+        t = gok_cc05h && crg_cc06h[s] && ((gco_cc05h[b] && |(oo & gfi_cc05h[s])) || (gcn_cc05h[b] && |(on & gfi_cc05h[s])));
         go_nx_cc05h[b]  = go_nx_cc05h[b] | t;
         gsl_nx_cc05h[b] = gsl_nx_cc05h[b] | ({WSL{t}} & WSL'(s));
         pp0_nx_cc05h[s] = pp0_nx_cc05h[s] | t;
@@ -647,16 +714,38 @@ module dcu_rarb #(
   always_comb begin
     crs_cc05h = 1'b0;
     for (int s = 0; s < NS; s++)
-      crs_cc05h = crs_cc05h || (used0_cc05h[s] && cl_q_cc06h[s] - cb_q_cc06h[s] + 3'(sv_q_cc06h[s]) >= 3'(NCR));
+      crs_cc05h = crs_cc05h || (used0_cc05h[s] && (ocr_q_cc06h[s][NCR-1] || (svk_q_cc06h[s] && ocr_q_cc06h[s][NCR-2])));
   end
   `CCV_ASSERT(rarb_rsp_credit, !crs_cc05h)
-  // A buffer listed now gave nothing last cycle (dcu_fill's count is fresh).
-  logic [NFB-1:0] anz_cc06h;
+  // A buffer loaded owes nothing; its lead comes with fpend's flop (the
+  // fill state's enable); one listing a cycle.
+  `CCV_ASSERT(rarb_fill_fresh, (bnl_cc04h & fow_cc06h) == '0)
+  `CCV_ASSERT(rarb_fill_lead, bnl_cc04h == '0 || fq_q_cc06h)
+  `CCV_ASSERT(rarb_one_listing, $countones(bnl_cc04h) <= 1)
+  // The held sums are the owed answers' sums; the takes formed early are
+  // the fill grants.
+  logic fsum_ok_cc06h;
   always_comb begin
-    for (int b = 0; b < NFB; b++) anz_cc06h[b] = atk_q_cc06h[b] != '0;
+    logic [NS-1:0] t, a;
+    logic [2:0]    n;
+    t = '0;
+    fsum_ok_cc06h = 1'b1;
+    for (int b = 0; b < NFB; b++) begin
+      a = '0;
+      for (int i = 0; i < NFB; i++)
+        if (i != b) a = thadd(a, {NS{older_q_cc06h[i][b]}} & lth(oe_cc06h[i]));
+      fsum_ok_cc06h = fsum_ok_cc06h && (!fow_cc06h[b] || a == fa_cc06h[b]);
+      t = thadd(t, lth(oe_cc06h[b]));
+    end
+    fsum_ok_cc06h = fsum_ok_cc06h && t == ftot_cc06h;
   end
-  `CCV_ASSERT(rarb_fill_fresh, (newly_cc05h & anz_cc06h) == '0)
-  `CCV_ASSERT(rarb_one_listing, $countones(newly_cc05h) <= 1)
+  `CCV_ASSERT(rarb_fill_sums, fsum_ok_cc06h)
+  logic [2:0] ftkn_cc05h;
+  always_comb begin
+    ftkn_cc05h = '0;
+    for (int b = 0; b < NFB; b++) ftkn_cc05h = ftkn_cc05h + tkn_cc05h[b];
+  end
+  `CCV_ASSERT(rarb_fill_taken, $countones(ftk_nx_cc05h) == 32'(ftkn_cc05h))
   // DI-146: never one bank on two consecutive cycles.
   `CCV_ASSERT(rarb_go_cadence, (go_q_cc06h & go_nx_cc05h) == '0)
 

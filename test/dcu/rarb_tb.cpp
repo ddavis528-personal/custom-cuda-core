@@ -63,14 +63,15 @@ struct Model {
   struct In {
     std::array<bool, NBK> avl{}, want{}, old{}, free{};
     std::array<Ans, NBK> a{};
-    std::array<bool, NFB> bnl{}, bv{};
-    std::array<unsigned, NFB> bcnt{};
+    std::array<bool, NFB> bnl{};
+    std::array<unsigned, NFB> fcnt{};                    // the count read at the lead
+    std::array<unsigned, NBK> fjunk{};                   // the banks' count reads otherwise
     std::array<std::array<unsigned, LD>, NFB> brid{};   // the list items' req_ids
     bool fpend = false;
     std::array<bool, NS> crt{}, rv{};
   };
   // Ungated.
-  bool al = false, bl = false, gq = false, lvl = false;
+  bool al = false, fq = false, gq = false, lvl = false;
   std::array<bool, NS> crf{};   // credits back, captured
   // The D3 flops.
   std::array<bool, NS> sv{};
@@ -78,7 +79,6 @@ struct Model {
   std::array<bool, NBK> lost{};
   std::array<unsigned, NFB> atk{};
   // The fill state.
-  std::array<bool, NFB> bvq{};
   std::array<unsigned, NFB> rem{}, tk{}, fag{};
   std::array<uint64_t, NFB> seq{};
   uint64_t nseq = 0;
@@ -95,13 +95,11 @@ struct Model {
 
   void step(const In &in) {
     // The buffers now.
-    std::array<bool, NFB> newly{};
     std::array<unsigned, NFB> fown{}, tke{}, fage{};
     for (unsigned b = 0; b != NFB; ++b) {
-      newly[b] = in.bv[b] && !bvq[b];
-      fown[b] = !in.bv[b] ? 0 : newly[b] ? in.bcnt[b] : rem[b];
-      tke[b] = newly[b] ? 0 : tk[b];
-      fage[b] = newly[b] ? 0 : fag[b];
+      fown[b] = rem[b];
+      tke[b] = tk[b];
+      fage[b] = fag[b];
     }
     // D3: answers on their own slot.
     std::array<bool, NS> used{}, svn{};
@@ -116,8 +114,16 @@ struct Model {
         sridn[s] |= in.a[b].rid;
         ++c_own;
       }
-    std::array<bool, NS> fr{};
-    for (unsigned s = 0; s != NS; ++s) fr[s] = !used[s] && cr[s] > unsigned(pp[0][s] + pp[1][s] + pp[2][s]);
+    // The late answers take the slots free of these in order; a slot's
+    // credit is checked after: a bank's answer on a slot without one beyond
+    // the promises is lost, a fill answer waits unless its slot and every
+    // free one before it have one.
+    std::array<bool, NS> fr{}, crl{}, pcs{};
+    for (unsigned s = 0; s != NS; ++s) {
+      fr[s] = !used[s];
+      crl[s] = cr[s] > unsigned(pp[0][s] + pp[1][s] + pp[2][s]);
+      pcs[s] = (s == 0 || pcs[s - 1]) && (used[s] || crl[s]);
+    }
     auto slot = [&]() {
       for (unsigned s = 0; s != NS; ++s)
         if (fr[s]) {
@@ -126,15 +132,13 @@ struct Model {
         }
       return -1;
     };
-    bool short_cr = false;
-    for (unsigned s = 0; s != NS; ++s) short_cr |= !used[s] && cr[s] <= unsigned(pp[0][s] + pp[1][s] + pp[2][s]);
     auto bank = [&](unsigned b) {
       ++c_late;
       const int s = slot();
-      if (s < 0) {
+      if (s < 0 || !crl[unsigned(s)]) {
         lostn[b] = true;
         ++c_lost;
-        if (short_cr) ++c_credit;
+        if (s >= 0) ++c_credit;
         return;
       }
       svn[unsigned(s)] = true;
@@ -150,16 +154,17 @@ struct Model {
     // 2. fill answers, the oldest listing first, in list order.
     std::vector<unsigned> ord;
     for (unsigned b = 0; b != NFB; ++b)
-      if (in.bv[b]) ord.push_back(b);
-    std::sort(ord.begin(), ord.end(), [&](unsigned x, unsigned y) {
-      const uint64_t sx = newly[x] ? ~0ull : seq[x], sy = newly[y] ? ~0ull : seq[y];
-      return sx < sy;
-    });
+      if (fown[b]) ord.push_back(b);
+    std::sort(ord.begin(), ord.end(), [&](unsigned x, unsigned y) { return seq[x] < seq[y]; });
     unsigned fb_given = 0;
     for (unsigned b : ord) {
       for (unsigned j = 0; j < fown[b]; ++j) {
         const int s = slot();
         if (s < 0) break;
+        if (!pcs[unsigned(s)]) {
+          ++c_credit;
+          continue;
+        }
         const unsigned li = (tke[b] + j) % LD;
         svn[unsigned(s)] = true;
         sseln[unsigned(s)] |= 1u << (NBK + b);
@@ -175,14 +180,17 @@ struct Model {
     for (unsigned b = 0; b != NBK; ++b)
       if (in.a[b].v && in.a[b].late && !in.a[b].aged) bank(b);
     // The D3 flops.
-    bool d3en = al || bl;
-    for (unsigned b = 0; b != NFB; ++b) d3en = d3en || bvq[b] || atk[b];
+    bool d3en = al;
+    for (unsigned b = 0; b != NFB; ++b) d3en = d3en || fown[b] || atk[b];
     for (unsigned s = 0; s != NS; ++s) d3en = d3en || sv[s];
     for (unsigned b = 0; b != NBK; ++b) d3en = d3en || lost[b];
     // The go at G.
     std::array<bool, NS> gf{};
-    for (unsigned s = 0; s != NS; ++s)
-      gf[s] = !in.rv[s] && cr[s] > unsigned(pp[0][s] + pp[1][s] + pp[2][s] + pp[3][s]);
+    std::array<bool, NS> crg{};
+    for (unsigned s = 0; s != NS; ++s) {
+      gf[s] = !in.rv[s];
+      crg[s] = cr[s] > unsigned(pp[0][s] + pp[1][s] + pp[2][s] + pp[3][s]);
+    }
     bool fblk = in.fpend;
     for (unsigned b = 0; b != NFB; ++b) fblk = fblk || fown[b];
     std::array<bool, NBK> gon{};
@@ -202,7 +210,7 @@ struct Model {
         if (w && fblk) ++c_fblk;
         if (!w || fblk || in.old[b] != (pass == 0)) continue;
         const int s = gslot();
-        if (s < 0) continue;
+        if (s < 0 || !crg[unsigned(s)]) continue;
         gon[b] = true;
         gsln[b] = unsigned(s);
         pp0[unsigned(s)] = true;
@@ -211,11 +219,12 @@ struct Model {
     bool gen = gq;
     for (unsigned b = 0; b != NBK; ++b) gen = gen || go[b];
     // The fill state.
-    const bool fen = bl || std::any_of(bvq.begin(), bvq.end(), [](bool x) { return x; });
+    bool fen = fq;   // owed before last cycle's takes
+    for (unsigned b = 0; b != NFB; ++b) fen = fen || fown[b] + atk[b] != 0;
     // Update, every flop from the old state.
     bool anyold = false, anyfold = false;
     for (unsigned b = 0; b != NBK; ++b) anyold |= in.old[b];
-    for (unsigned b = 0; b != NFB; ++b) anyfold |= in.bv[b] && !newly[b] && fown[b] && fag[b] >= PWF;
+    for (unsigned b = 0; b != NFB; ++b) anyfold |= fown[b] && fag[b] >= PWF;
     if (anyold || anyfold) ++c_lvl;
     bool wf = false;
     for (unsigned b = 0; b != NBK; ++b) wf |= in.want[b] && in.free[b];
@@ -223,13 +232,11 @@ struct Model {
     crf = in.crt;
     if (fen)
       for (unsigned b = 0; b != NFB; ++b) {
-        const unsigned rn = fown[b] - tkn[b];
         const unsigned an = std::min(fage[b] + 1, AGMAX);
-        if (newly[b]) seq[b] = nseq++;
-        bvq[b] = in.bv[b];
-        rem[b] = in.bv[b] ? rn : 0;
-        tk[b] = in.bv[b] ? (tke[b] + tkn[b]) % LD : 0;
-        fag[b] = in.bv[b] ? an : 0;
+        if (in.bnl[b]) seq[b] = nseq++;
+        rem[b] = in.bnl[b] ? in.fcnt[b] : fown[b] - tkn[b];
+        tk[b] = in.bnl[b] ? 0 : (tke[b] + tkn[b]) % LD;
+        fag[b] = in.bnl[b] || !fown[b] ? 0 : an;
       }
     if (d3en) {
       sv = svn;
@@ -246,7 +253,7 @@ struct Model {
       pp[0] = pp0;
     }
     al = std::any_of(in.avl.begin(), in.avl.end(), [](bool x) { return x; });
-    bl = std::any_of(in.bnl.begin(), in.bnl.end(), [](bool x) { return x; });
+    fq = in.fpend;
     gq = wf && !fblk;
     lvl = anyold || anyfold;
   }
@@ -310,11 +317,19 @@ struct Bench {
     dut->want_cc05h = want;
     dut->old_cc05h = old;
     dut->free_cc05h = fr;
-    uint32_t bnl = 0, bv = 0, bcnt = 0, crt = 0, rv = 0;
+    uint32_t bnl = 0, fcnt = 0, crt = 0, rv = 0;
+    bool lead = false;
+    for (unsigned b = 0; b != NFB; ++b)
+      if (in.bnl[b]) {
+        // The fill's bank (a pattern of the buffer and count) reads it; the
+        // others read zero.
+        fcnt |= in.fcnt[b] << (3 * ((b * 3 + in.fcnt[b]) % NBK));
+        lead = true;
+      }
+    if (!lead)
+      for (unsigned k = 0; k != NBK; ++k) fcnt |= (in.fjunk[k] & 7) << (3 * k);
     for (unsigned b = 0; b != NFB; ++b) {
       bnl |= uint32_t(in.bnl[b]) << b;
-      bv |= uint32_t(in.bv[b]) << b;
-      bcnt |= in.bcnt[b] << (3 * b);
       for (unsigned j = 0; j != LD; ++j) {
         const unsigned base = (b * LD + j) * WLE;
         for (unsigned i = 0; i != WLE; ++i) {
@@ -329,8 +344,7 @@ struct Bench {
       rv |= uint32_t(in.rv[s]) << s;
     }
     dut->bnl_cc04h = bnl;
-    dut->bv_cc05h = bv;
-    dut->bcnt_cc05h = bcnt;
+    dut->fcnt_cc04h = fcnt;
     dut->fpend_cc05h = in.fpend;
     dut->crt_cc05h = crt;
     dut->rv_cc05h = rv;
@@ -484,12 +498,10 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
         in.bnl[k] = now == x.at + 1;
         if (now == x.at + 2) x.st = 2;
       }
-      if (x.st == 2) {
-        in.bv[k] = true;
-        in.bcnt[k] = x.cnt;
-        in.brid[k] = x.rid;
-      }
+      if (in.bnl[k]) in.fcnt[k] = x.cnt;
+      if (x.st == 2) in.brid[k] = x.rid;
     }
+    for (unsigned k = 0; k != NBK; ++k) in.fjunk[k] = g.pct(20) ? g.below(8) : 0;
     // MIU's credits back.
     for (unsigned s = 0; s != NS; ++s) {
       auto &r = ret[s];
@@ -511,7 +523,7 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
     for (unsigned k = 0; k != NFB; ++k) {
       Buf &x = fb[k];
       if (x.st != 2) continue;
-      const unsigned shown = in.bcnt[k];
+      const unsigned shown = x.cnt;
       if (shown == 0 && now >= x.at + 2 + x.wdone) {
         x.st = 0;
         continue;
@@ -520,7 +532,7 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
     }
   }
   const Model &m = b.m;
-  if (rnd && (!m.c_lost || !m.c_fill || !m.c_fill2 || !m.c_go || !m.c_aged || !m.c_lvl || !m.c_fblk)) {
+  if (rnd && (!m.c_lost || !m.c_fill || !m.c_fill2 || !m.c_go || !m.c_aged || !m.c_lvl || !m.c_fblk || !m.c_credit)) {
     std::fprintf(stderr,
                  "rarb: coverage: lost %u, fill answers %u, two buffers a cycle %u, gos %u, aged %u, "
                  "short of credit %u, level %u, gos held by fills %u\n",
