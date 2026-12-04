@@ -286,7 +286,18 @@
    "credit": true,
    "by": "DI (the DCU tab's dcu_rarb row, rev 216, MA-67; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
    "date": "2026-12-04",
-   "why": "ccv_dcu_miu_rsp's credit returns, one flop a slot (4), each the channel's pulse captured as it arrives: rarb counts each slot's credits in use (up a launch, down a credit back) to give a late or fill answer, or a go, a slot only with a credit beyond the promises not yet launched. The only enable that names a return is the return itself, an input (CG-5), so the capture is written every cycle; the count it feeds is gated on it. rst_cr01h_n and the leads' and level's flops (al_q, fq_q, gq_q, lvl_q) sit within the module's own allowance (5 of 7; 342 flops). Credit-return pulse flops are charged to the receiving block's per-instance 2%, marked credit (Daniel's ruling on RI-14)."
+   "why": "ccv_dcu_miu_rsp's credit returns, one flop a slot (4), each the channel's pulse captured as it arrives: rarb counts each slot's credits in use (up a launch, down a credit back) to give a late or fill answer, or a go, a slot only with a credit beyond the promises not yet launched. The only enable that names a return is the return itself, an input (CG-5), so the capture is written every cycle; the count it feeds is gated on it. rst_cr01h_n and the leads' and level's flops (fq_q, gq_q, lvl_q) sit within the module's own allowance (4 of 7; 344 flops); dcu_rslot's lead sl_q is waived below. Credit-return pulse flops are charged to the receiving block's per-instance 2%, marked credit (Daniel's ruling on RI-14)."
+  },
+  {
+   "module": "dcu_rarb",
+   "rule": "CG-1",
+   "target": "sl_q_cc06h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "by": "DI (DI-149, MA rev 457: dcu_rslot's lead; Daniel's ruling on RI-15, RA rev 87, DA rev 109)",
+   "date": "2026-12-04",
+   "why": "dcu_rslot's lead, one flop a slot (4): per slot, it may carry an answer next cycle, a superset of the slot's valid (asserted), which each dcu_rslot captures in its own flop to gate its 1,105 payload flops (CG-5: dcu_rarb's valid is an input there). It is set from the inputs of the cycle before (dcu_bctl's answer leads and own slots, dcu_fill's fpend and listing lead) and this module's owed counts and promises, so no flop of this module names it earlier and it is written every cycle; it also replaces the answer lead al_q as the D3 gate's enable. With rst_cr01h_n, fq_q, gq_q and lvl_q it would be 8 flops against the module's 7. Interface lead flops, charged to the DCU block's per-instance 2% (Daniel's ruling on RI-15)."
   }
  ]
 }

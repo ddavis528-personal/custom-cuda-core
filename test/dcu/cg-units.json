@@ -140,6 +140,22 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_rarb"
    }
+  },
+  {
+   "name": "dcu_rslot",
+   "module": "dcu_rslot",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_rslot.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_rslot {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_rslot"
+   }
   }
  ]
 }

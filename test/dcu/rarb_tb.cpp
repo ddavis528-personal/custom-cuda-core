@@ -62,6 +62,8 @@ struct Ans {
 struct Model {
   struct In {
     std::array<bool, NBK> avl{}, want{}, old{}, free{};
+    std::array<bool, NBK> aown{};       // of the leads, an answer on its own slot
+    std::array<unsigned, NBK> aoslot{};
     std::array<Ans, NBK> a{};
     std::array<bool, NFB> bnl{};
     std::array<unsigned, NFB> fcnt{};                    // the count read at the lead
@@ -71,7 +73,9 @@ struct Model {
     std::array<bool, NS> crt{}, rv{};
   };
   // Ungated.
-  bool al = false, fq = false, gq = false, lvl = false;
+  bool fq = false, gq = false, lvl = false;
+  std::array<bool, NS> sl{};   // dcu_rslot's lead (DI-149)
+  bool anysl() const { return std::any_of(sl.begin(), sl.end(), [](bool x) { return x; }); }
   std::array<bool, NS> crf{};   // credits back, captured
   // The D3 flops.
   std::array<bool, NS> sv{};
@@ -94,7 +98,8 @@ struct Model {
   Model() { cr.fill(NCR); }
 
   void step(const In &in) {
-    // The buffers now.
+    // The buffers now, and last cycle's takes (before this step updates them).
+    const auto atko = atk;
     std::array<unsigned, NFB> fown{}, tke{}, fage{};
     for (unsigned b = 0; b != NFB; ++b) {
       fown[b] = rem[b];
@@ -180,7 +185,7 @@ struct Model {
     for (unsigned b = 0; b != NBK; ++b)
       if (in.a[b].v && in.a[b].late && !in.a[b].aged) bank(b);
     // The D3 flops.
-    bool d3en = al;
+    bool d3en = anysl();
     for (unsigned b = 0; b != NFB; ++b) d3en = d3en || fown[b] || atk[b];
     for (unsigned s = 0; s != NS; ++s) d3en = d3en || sv[s];
     for (unsigned b = 0; b != NBK; ++b) d3en = d3en || lost[b];
@@ -246,14 +251,27 @@ struct Model {
       lost = lostn;
       atk = tkn;
     }
+    const auto ppo = pp;
     for (unsigned k = NP - 1; k != 0; --k) pp[k] = pp[k - 1];
     if (gen) {
       go = gon;
       gsl = gsln;
       pp[0] = pp0;
     }
-    al = std::any_of(in.avl.begin(), in.avl.end(), [](bool x) { return x; });
+    {
+      bool late = false, fill = in.fpend;
+      for (unsigned b = 0; b != NBK; ++b) late = late || (in.avl[b] && !in.aown[b]);
+      for (unsigned b = 0; b != NFB; ++b) fill = fill || in.bnl[b] || fown[b] + atko[b] != 0;
+      std::array<bool, NS> sln{};
+      for (unsigned s = 0; s != NS; ++s) {
+        sln[s] = late || fill || ppo[NP - 2][s];
+        for (unsigned b = 0; b != NBK; ++b) sln[s] = sln[s] || (in.aown[b] && in.aoslot[b] == s);
+      }
+      sl = sln;
+    }
     fq = in.fpend;
+    {
+    }
     gq = wf && !fblk;
     lvl = anyold || anyfold;
   }
@@ -308,7 +326,14 @@ struct Bench {
       old |= uint32_t(in.old[b]) << b;
       fr |= uint32_t(in.free[b]) << b;
     }
-    dut->avl_cc04h = avl;
+    dut->avl_cc05h = avl;
+    uint32_t aown = 0, aoslot = 0;
+    for (unsigned b = 0; b != NBK; ++b) {
+      aown |= uint32_t(in.aown[b]) << b;
+      aoslot |= (in.aown[b] ? in.aoslot[b] : in.aoslot[b] & 3) << (2 * b);
+    }
+    dut->aown_cc05h = aown;
+    dut->aoslot_cc05h = aoslot;
     dut->av_cc05h = av;
     dut->alate_cc05h = alate;
     dut->aage_cc05h = aage;
@@ -343,8 +368,8 @@ struct Bench {
       crt |= uint32_t(in.crt[s]) << s;
       rv |= uint32_t(in.rv[s]) << s;
     }
-    dut->bnl_cc04h = bnl;
-    dut->fcnt_cc04h = fcnt;
+    dut->bnl_cc05h = bnl;
+    dut->fcnt_cc05h = fcnt;
     dut->fpend_cc05h = in.fpend;
     dut->crt_cc05h = crt;
     dut->rv_cc05h = rv;
@@ -386,6 +411,10 @@ struct Bench {
     }
     ++checked;
     if (bool(dut->lvl_cc06h) != m.lvl) fail("level differs");
+    for (unsigned s = 0; s != NS; ++s) {
+      ++checked;
+      if (bool(dut->sl_cc06h >> s & 1) != m.sl[s]) fail("slot " + std::to_string(s) + " lead differs: rtl " + std::to_string(dut->sl_cc06h >> s & 1));
+    }
   }
 };
 
@@ -471,6 +500,19 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
       auto it = sched[k].find(now);
       if (it != sched[k].end()) in.a[k] = it->second;
       in.avl[k] = sched[k].count(now + 1);
+      if (in.avl[k]) {
+        const Ans &nx = sched[k].at(now + 1);
+        in.aown[k] = !nx.late;
+        in.aoslot[k] = nx.slot;
+      } else if (rnd && g.pct(5)) {
+        // dcu_bctl's lead is a superset (a lookup that misses): a lead
+        // with no answer behind it, own-slot or not.
+        in.avl[k] = true;
+        in.aown[k] = g.pct(50);
+        in.aoslot[k] = g.below(NS);
+      } else {
+        in.aoslot[k] = rnd ? g.below(NS) : 0;   // noise under no lead
+      }
       sched[k].erase(sched[k].begin(), sched[k].lower_bound(now + 1));
       // The park's want and old; dcu_bctl's free bit: no answer of the
       // bank's near the re-read's, and now and then a booked write.

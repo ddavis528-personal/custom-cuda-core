@@ -1,63 +1,63 @@
 {
   "module": "dcu_rarb",
   "ports": {
-    "avl_cc04h": {
+    "avl_cc05h": {
       "arrival": 0.0,
-      "by": "DI (proposed, for MA to sign: no row yet names dcu_rarb's D3 inputs)",
+      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
     "av_cc05h": {
       "arrival": 0.0,
-      "by": "DI (proposed, for MA to sign: no row yet names dcu_rarb's D3 inputs)",
+      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
     "arid_cc05h": {
       "arrival": 0.0,
-      "by": "DI (proposed, for MA to sign: no row yet names dcu_rarb's D3 inputs)",
+      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
     "aslot_cc05h": {
       "arrival": 0.0,
-      "by": "DI (proposed, for MA to sign: no row yet names dcu_rarb's D3 inputs)",
+      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
     "alate_cc05h": {
       "arrival": 0.0,
-      "by": "DI (proposed, for MA to sign: no row yet names dcu_rarb's D3 inputs)",
+      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
     "aage_cc05h": {
       "arrival": 0.0,
-      "by": "DI (proposed, for MA to sign: no row yet names dcu_rarb's D3 inputs)",
+      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
-    "bnl_cc04h": {
+    "bnl_cc05h": {
       "arrival": 0.0,
-      "by": "DI (proposed, for MA to sign: no row yet names dcu_rarb's D3 inputs)",
+      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
     "blist_cc05h": {
       "arrival": 0.0,
-      "by": "DI (proposed, for MA to sign: no row yet names dcu_rarb's D3 inputs)",
+      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
     "fpend_cc05h": {
       "arrival": 0.0,
-      "by": "DI (proposed, for MA to sign: no row yet names dcu_rarb's D3 inputs)",
+      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
     "crt_cc05h": {
       "arrival": 0.0,
-      "by": "DI (proposed, for MA to sign: no row yet names dcu_rarb's D3 inputs)",
+      "by": "MA (MA rev 456, DCU tab rev 217: DI-148 (5), dcu_rarb's ports and budgets)",
       "date": "2026-12-04",
       "why": "From flops on the other side: dcu_bctl's D3 answer and its D2 lead, dcu_fill's list and listing lead, and the rsp channel's credit-return pulse (a flop at MIU); arrival 0, as the tab's rows give every flop-to-flop port in DCU."
     },
@@ -138,6 +138,24 @@
       "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
       "date": "2026-12-04",
       "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "aown_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 457, DI-149: dcu_rslot's lead sl and dcu_bctl's own-slot lead)",
+      "date": "2026-12-04",
+      "why": "From flops on the other side: dcu_bctl's D2 lookup flop and its slot flop, copies kept for this port (MA: flops, out 0)."
+    },
+    "aoslot_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 457, DI-149: dcu_rslot's lead sl and dcu_bctl's own-slot lead)",
+      "date": "2026-12-04",
+      "why": "From flops on the other side: dcu_bctl's D2 lookup flop and its slot flop, copies kept for this port (MA: flops, out 0)."
+    },
+    "sl_cc06h": {
+      "required": 0.0,
+      "by": "MA (MA rev 457, DI-149: dcu_rslot's lead sl and dcu_bctl's own-slot lead)",
+      "date": "2026-12-04",
+      "why": "Straight from its flop, which dcu_rslot captures in its own (CG-5)."
     }
   }
 }

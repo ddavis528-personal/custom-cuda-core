@@ -26,6 +26,10 @@
 #            (dcu-miss-reorder) and early (a miss offered at its own D2, not
 #            a cycle on: DI-66), which must fail, and twolook (two live lookups to
 #            the bank, MIU's pass-wins-bank), which must fail mshr_one_lookup
+#   dcu_rslot: test/dcu/rslot_tb.cpp, one rsp slot's 12:1 route (DCU tab
+#            rev 216: the banks' flops behind the macro and the fill
+#            buffers into the payload, behind dcu_rarb's lead), and its
+#            control nolead (CCV_CTL_RSLOT_NO_LEAD), which must fail
 #   dcu_rarb: test/dcu/rarb_tb.cpp, the response slots at D3 and the
 #            re-read's go at L-5 (DCU tab rev 216, MA-67; DI-142 to DI-148:
 #            own-slot answers, then aged late answers, fill answers oldest
@@ -160,6 +164,13 @@ for seed in 1 2 3; do
 done
 control dcu_fill nowait
 control dcu_fill highest
+for seed in 1 2 3; do
+  bench "dcu_rslot seed $seed" test/dcu/cg-build.sh dcu_rslot "$B/dcu_rslot" -- "$B/dcu_rslot/tb" --seed $seed
+done
+# The slot's control build: its payload gated on last cycle's valid, not
+# dcu_rarb's lead; the payload must differ.
+test/dcu/cg-build.sh dcu_rslot_nl "$B/dcu_rslot_nl" >"$B/dcu_rslot_nl.build.log" 2>&1
+control dcu_rslot_nl nolead
 for seed in 1 2 3; do
   bench "dcu_rarb seed $seed" test/dcu/cg-build.sh dcu_rarb "$B/dcu_rarb" -- "$B/dcu_rarb/tb" --seed $seed
 done

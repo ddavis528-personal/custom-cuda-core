@@ -36,6 +36,23 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+000000. GATING dcu_rarb (3ee8b3814 cherry-picked onto the branch without
+   dcu_park; regen b63074052; gate-push job log
+   ~/ccv-logs/job-gate-push-20261204-202321-19144.log). On pass: merge
+   origin into worktree scratchpad/rarb (branch di-rarb: 6abf300f7 dcu_fill
+   bnl/fpend ports + atk a cycle late, c59ad9d08 dcu_rslot 12:1 route
+   with bench, units, control nolead, ngd.json; backed up to
+   gate-scratch/DI-uemerge), fast-forward the main checkout and gate it
+   next. dcu_park (worktree scratchpad/uem2, gate-scratch/DI-park
+   21904499a) waits on TI's e3ad85a3 (READ_TO_SLOT 5): it is only on
+   TI-ceon and TI-next. DI-148 (rarb rule and ports) and DI-149 (rslot's
+   lead sl from dcu_rarb, bctl's own-slot lead and avl = oq|wn, aage
+   from the waiter's stamp, ownership_granted 0) wait on MA; the DI tab's
+   last row is DI-149 (.267592, rev 186). Then: rarb sl, bctl
+   avl/aage/own-slot lead, model alignment. Tools: scratchpad
+   ngdtrace6.py (TRACE_UNIT, TRACE_N, TRACE_SIDE). Copy rtl/generated
+   and sim/generated from the main checkout into a fresh worktree before
+   building benches there.
 0000000. TI-714 (DA decision): one sweep integrator, SW. From SW's first
    SWEEP-n row: DI runs no repo sweep of its own (disable the daily sweep
    task trig_012HeCB5PRdC5uQzvjzTtU7g then, keep the register read), merges
