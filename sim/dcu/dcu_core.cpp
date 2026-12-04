@@ -332,7 +332,6 @@ bool Core::parkReread(unsigned b) {
     // Why each slot is not free (dcu_park_noslot_*), the first reason found.
     const char *why = nullptr;
     if (promise_at_.count({at, k})) why = "dcu_park_noslot_promise";
-    else if (p.rsp_credits[k] <= resv_[k]) why = "dcu_park_noslot_credit";
     if (!why)
       for (auto r = timed_.lower_bound(at); r != timed_.end() && r->first == at && !why; ++r)
         if (r->second.bank < 0 && r->second.fid < 0 && r->second.slot == k) why = "dcu_park_noslot_timed";
@@ -346,6 +345,15 @@ bool Core::parkReread(unsigned b) {
     else s = int(k);
   }
   if (s < 0) {
+    h_.hit("dcu_park_reread_noslot");
+    return false;
+  }
+  // The slot's credit is checked after the choice (DI-148, MA rev 456):
+  // the go takes the first free slot or none, as dcu_rarb's k-th wanting
+  // bank takes the k-th free slot whatever its credit.
+  if (p.rsp_credits[unsigned(s)] <= resv_[unsigned(s)]) {
+    h_.hit("dcu_park_noslot_credit");
+    h_.hit("dcu_rsp_credit_short");
     h_.hit("dcu_park_reread_noslot");
     return false;
   }
@@ -2424,18 +2432,36 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
       }
     }
   }
+  // Late answers in rank order take the free slots in order, the k-th the
+  // k-th, and each slot's credit is checked after the choice (DI-148, MA
+  // rev 456): a bank answer on a slot without a credit beyond the
+  // promises finds none (it parks); a fill answer goes only if its slot
+  // and every free slot before it have one, so a buffer's answers stay in
+  // order. A slot so chosen is spent either way.
+  bool fill_short = false;  // a free slot handed out lacked a credit
+  std::array<bool, kSlots> spent{};
   for (auto it = late_.begin(); it != late_.end();) {
     if (it->parked) {   // a descriptor: it leaves by its re-read (above)
       ++it;
       continue;
     }
     int s = -1;
+    bool short_cr = false;
     if (it->bank < 0 && it->fid < 0) {
       if (!used[it->slot] && p.rsp_can[it->slot] && cr[it->slot] > resv_[it->slot]) s = int(it->slot);
     } else {
-      for (unsigned k = 0; k != kSlots && s < 0; ++k)
-        if (!used[k] && p.rsp_can[k] && cr[k] > resv_[k]) s = int(k);
+      int k = -1;
+      for (unsigned j = 0; j != kSlots && k < 0; ++j)
+        if (!used[j] && !spent[j] && p.rsp_can[j]) k = int(j);
+      if (k >= 0) {
+        spent[unsigned(k)] = true;
+        const bool ok = cr[unsigned(k)] > resv_[unsigned(k)];
+        fill_short |= !ok;
+        if (ok && !(it->fid >= 0 && fill_short)) s = k;
+        else short_cr = true;
+      }
     }
+    if (short_cr) h_.hit("dcu_rsp_credit_short");
     if (s >= 0) {
       if ((it->bank >= 0 || it->fid >= 0) && t - it->born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
       if (it->bank >= 0 || it->fid >= 0) rsCheck(t - it->rd, it->fid >= 0);
