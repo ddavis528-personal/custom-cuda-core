@@ -111,6 +111,12 @@ private:
     c.rs_check = envU("CCV_DCU_RS_CHECK", c.rs_check) != 0;
     c.hash = envU("CCV_DCU_BANK_HASH", 0) != 0;
     c.ue_every = envU("CCV_DCU_UE_INJECT", 0);
+    if (const char *v = std::getenv("CCV_DCU_UE_LINE")) {   // <hex line>[@<cycle>], MI-149
+      char *e = nullptr;
+      c.ue_line = std::strtoull(v, &e, 16);
+      c.ue_line_at = (e && *e == '@') ? std::strtoull(e + 1, nullptr, 10) : 0;
+      c.ue_line_set = true;
+    }
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
     c.ecc_every = envU("CCV_DCU_ECC_INJECT", 0);
     c.notice = envU("CCV_DCU_NOTICE", c.notice) != 0;

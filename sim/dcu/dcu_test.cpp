@@ -570,6 +570,32 @@ int main(int argc, char **argv) {
                b.rspLast(1)->flip2 < 0, "recovered as a miss");
   });
 
+  // CCV_DCU_UE_LINE (MI-149): the UE lands on the named line, once, at or
+  // after its cycle; a hit on another line, or before the cycle, is clean.
+  test("ue-line-aimed", [] {
+    Config c = cfg(9);
+    c.ue_line_set = true;
+    c.ue_line = 0x7000;
+    c.ue_line_at = 1000;   // past both lines' warm-up
+    Bench a(c);
+    warm(a, 0x7000);
+    warm(a, 0x9000);
+    EXPECT(a.t + 40 < c.ue_line_at, "the warm-up ends before the cycle");
+    const uint64_t t0 = a.t;
+    a.reqs[t0] = {rd(0, 1, 0x7000)};       // before the cycle: clean
+    a.reqs[t0 + 1] = {rd(0, 2, 0x9000)};   // another line: clean
+    a.run(t0 + 30);
+    EXPECT(a.h.bins["ue_recover"] == 0, "no UE before the cycle or on another line");
+    const uint64_t t1 = std::max(a.t, c.ue_line_at);
+    a.reqs[t1] = {rd(0, 3, 0x7000)};
+    a.run(t1 + 80);
+    EXPECT(a.h.bins["ue_line_aimed"] == 1 && a.h.bins["ue_recover"] == 1, "the aimed line's read is the UE");
+    EXPECT(a.rsp(3) && a.rsp(3)->ue_first, "its first answer carries the syndrome");
+    a.reqs[a.t] = {rd(0, 4, 0x7000)};
+    a.run(a.t + 80);
+    EXPECT(a.h.bins["ue_line_aimed"] == 1 && a.h.bins["ue_recover"] == 1, "once only");
+  });
+
   // A UE in a dirty line is core-fatal: DCU withholds the read (AR 389,
   // TI-487 (3)) and raises ue; the control ue-answer answers it anyway.
   for (bool ctl : {false, true})

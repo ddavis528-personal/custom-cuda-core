@@ -1896,7 +1896,14 @@ void Core::fixDone() {
 /// at a recorded row, or a full table is core-fatal (2): ue rises on
 /// ccv_dcu_cru_err. Controls: ue-no-track, ue-dirty-recover.
 int Core::ueOnHit(Way &w) {
-  if (!c_.ue_every || ue_raised_ || ++ue_hits_ % c_.ue_every) return 0;
+  if (ue_raised_) return 0;
+  const bool aimed = c_.ue_line_set && !ue_line_done_ && w.line == c_.ue_line && now_ >= c_.ue_line_at;
+  const bool every = c_.ue_every && !(++ue_hits_ % c_.ue_every);
+  if (!aimed && !every) return 0;
+  if (aimed) {
+    ue_line_done_ = true;
+    h_.hit("ue_line_aimed");
+  }
   const uint64_t loc = uint64_t(&w - l1_.data());
   const bool hard = std::find(ue_loc_.begin(), ue_loc_.end(), loc) != ue_loc_.end();
   const bool full = ue_loc_.size() >= c_.ue_track;

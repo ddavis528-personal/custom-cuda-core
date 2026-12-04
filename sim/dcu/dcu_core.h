@@ -178,6 +178,11 @@ struct Config {
   bool hash = false;             ///< CCV_DCU_BANK_HASH (MA-20), off
   bool no_cycle_conflict = false;///< refuse two lookups due in one bank in one cycle (MIU model: DI-25 (4))
   unsigned ue_every = 0;         ///< CCV_DCU_UE_INJECT: every Nth read hit a UE
+  /// CCV_DCU_UE_LINE=<line>[@<cycle>] (hex line address, as a UE message
+  /// prints it; MI-149): the first read hit on that line at or after the
+  /// cycle is a UE, once, beside or instead of ue_every.
+  bool ue_line_set = false;
+  uint64_t ue_line = 0, ue_line_at = 0;
   unsigned ue_track = ccv::prov::kDcuUeTrack;   ///< CCV_DCU_UE_TRACK
   unsigned ecc_every = 0;        ///< CCV_DCU_ECC_INJECT: a stored bit of every Nth read hit flipped
   std::string brk = "none";      ///< the run's negative control (--break)
@@ -510,6 +515,7 @@ private:
 
   // ---- machine errors (AR 370, MA-19) -------------------------------------
   unsigned ue_hits_ = 0;
+  bool ue_line_done_ = false;
   std::vector<uint64_t> ue_loc_;
   /// Recovered UEs' req_ids awaiting their second answer, from a fill
   /// (part 4): (slot, req_id) -> the cycle of the first.
