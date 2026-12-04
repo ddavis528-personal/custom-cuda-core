@@ -122,7 +122,8 @@ module miu_rec #(
   // ---- The records' control (a few flops each, outside the gates) ---------
   (* keep *) logic [NR-1:0] al_q_cm02h;   // allocated
   logic [NR-1:0] fr_q_cm02h;           // freed last cycle
-  logic [NS*RW-1:0] tgb_q_cm01h;       // slot k's target record (A2)
+  (* keep *) logic [NS*RW-1:0] tgb_q_cm01h;     // slot k's target record (A2), out
+  (* keep *) logic [NS*RW-1:0] tgb_in_q_cm01h;  //   its copy for the paths inside
   logic [NS*NR-1:0] tg_cm01h;          //   decoded, one-hot
   (* keep *) logic [NR*EW-1:0] eno_q_cm02h;   // the MQ entry, out
   logic [NR*NE-1:0] eh_q_cm02h;        // the MQ entry, one-hot
@@ -146,13 +147,17 @@ module miu_rec #(
   logic [CW-1:0] rrc_q_cm02h;          // returns counted, flopped (a cycle late)
   logic [CW-1:0] frs_q_cm02h;          // last cycle's frees counted, a cycle on
   logic [NS-1:0] tgv_q_cm01h;          // slot k spent last cycle (its target's valid)
+  localparam int SW = $clog2(NS + 1);
+  logic [SW-1:0] spn_q_cm01h;          // how many spent last cycle (rq's count, flopped)
+  logic [SW-1:0] nq_cm00h;             // how many spend now
+  always_comb begin
+    nq_cm00h = '0;
+    for (int k = 0; k < NS; k++) nq_cm00h = nq_cm00h + SW'(rq_cm00h[k]);
+  end
   logic [NS-1:0] pv_d_cm00h;           // each quarter's preselection, valid next cycle
   logic [BW2-1:0] base_cm02h;
   always_comb begin
-    logic [CW-1:0] sp;
-    sp = '0;
-    for (int i = 0; i < NS; i++) sp = sp + CW'(tgv_q_cm01h[i]);
-    base_cm02h = BW2'(cnt_q_cm02h) - BW2'(sp) + BW2'(rrc_q_cm02h) + BW2'(frs_q_cm02h);
+    base_cm02h = BW2'(cnt_q_cm02h) - BW2'(spn_q_cm01h) + BW2'(rrc_q_cm02h) + BW2'(frs_q_cm02h);
   end
   logic [CW-1:0] rrc_cm01h;
   always_comb begin
@@ -195,11 +200,8 @@ module miu_rec #(
   always_comb begin
     logic [2*NS-1:0] th;
     logic [NS:0] sn;
-    logic [CW-1:0] nq;
     for (int m = 0; m < 2*NS; m++) th[m] = base_cm02h >= BW2'(m + 1);
-    nq = '0;
-    for (int k = 0; k < NS; k++) nq = nq + CW'(rq_cm00h[k]);
-    for (int n = 0; n < NS + 1; n++) sn[n] = nq == CW'(n);
+    for (int n = 0; n < NS + 1; n++) sn[n] = nq_cm00h == SW'(n);
     rge_d_cm02h = '0;
     for (int n = 0; n < NS + 1; n++)
       for (int j = 0; j < NS; j++)
@@ -254,10 +256,14 @@ module miu_rec #(
   // target a cycle after its free at the soonest, and rge holds the spends
   // to the preselections (above). The depth is a find-first over NR/NS, not
   // a rank over NR (MI-99: the rank was 64 NGD at 80 records).
+  // A preselection is held by its index in its quarter (QI bits); the
+  // quarter supplies the rest, so the record is a constant plus it.
   localparam int QN = NR / NS;
-  logic [NS*RW-1:0] ps_q_cm00h;        // quarter q's preselected record
+  localparam int QI = QN > 1 ? $clog2(QN) : 1;
+  logic [NS*QI-1:0] ps_q_cm00h;        // quarter q's preselected record, in q
   logic [NS-1:0]    pv_q_cm00h;        //   valid
-  logic [NS*RW-1:0] ps_d_cm00h;
+  logic [NS*QI-1:0] ps_d_cm00h;
+  logic [NS*RW-1:0] psr_cm00h;         // the preselections as records
   logic [NS*RW-1:0] tgb_d_cm00h;
   logic [NS-1:0]    tg_none_cm00h;
   always_comb begin
@@ -266,6 +272,8 @@ module miu_rec #(
     logic [NS*NS-1:0] qk;              // quarter q is the j-th valid preselection
     logic [NS*NS-1:0] dq;              // slot k takes quarter q
     logic [NS-1:0] tk;                 // quarter q's preselection is taken
+    for (int q = 0; q < NS; q++)
+      psr_cm00h[q*RW +: RW] = RW'(q*QN) + RW'(ps_q_cm00h[q*QI +: QI]);
     t = '0;
     for (int k = 0; k < NS; k++) t |= tg_cm01h[k*NR +: NR];
     fz = ~(al_q_cm02h & ~fr_q_cm02h) & ~t;
@@ -286,7 +294,7 @@ module miu_rec #(
       tgb_d_cm00h[k*RW +: RW] = '0;
       for (int q = 0; q < NS; q++) begin
         dq[k*NS + q] = |(sk[k*NS +: NS] & qk[q*NS +: NS]);
-        tgb_d_cm00h[k*RW +: RW] |= {RW{dq[k*NS + q]}} & ps_q_cm00h[q*RW +: RW];
+        tgb_d_cm00h[k*RW +: RW] |= {RW{dq[k*NS + q]}} & psr_cm00h[q*RW +: RW];
         tk[q] |= dq[k*NS + q];
       end
       tg_none_cm00h[k] = rq_cm00h[k] && dq[k*NS +: NS] == '0;
@@ -294,24 +302,24 @@ module miu_rec #(
     // Each quarter's refill: its lowest record in fz but its preselection.
     for (int q = 0; q < NS; q++) begin
       logic [QN-1:0] fq, lo;
-      logic [RW-1:0] fb;
+      logic [QI-1:0] fb;
       logic sn;
       for (int i = 0; i < QN; i++)
-        fq[i] = fz[q*QN + i] && !(pv_q_cm00h[q] && ps_q_cm00h[q*RW +: RW] == RW'(q*QN + i));
+        fq[i] = fz[q*QN + i] && !(pv_q_cm00h[q] && ps_q_cm00h[q*QI +: QI] == QI'(i));
       sn = 1'b0;
       for (int i = 0; i < QN; i++) begin lo[i] = fq[i] && !sn; sn = sn || fq[i]; end
       fb = '0;
-      for (int i = 0; i < QN; i++) fb |= {RW{lo[i]}} & RW'(q*QN + i);
+      for (int i = 0; i < QN; i++) fb |= {QI{lo[i]}} & QI'(i);
       if (pv_q_cm00h[q] && !tk[q]) begin
-        ps_d_cm00h[q*RW +: RW] = ps_q_cm00h[q*RW +: RW];
+        ps_d_cm00h[q*QI +: QI] = ps_q_cm00h[q*QI +: QI];
         pv_d_cm00h[q] = 1'b1;
       end else begin
-        ps_d_cm00h[q*RW +: RW] = fb;
+        ps_d_cm00h[q*QI +: QI] = fb;
         pv_d_cm00h[q] = |fq;
       end
     end
   end
-  // Written every cycle (4 x RW + 4 flops, within the 2%).
+  // Written every cycle (4 x QI + 4 flops, within the 2%).
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       ps_q_cm00h <= '0;
@@ -324,27 +332,38 @@ module miu_rec #(
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       tgb_q_cm01h <= '0;
+      tgb_in_q_cm01h <= '0;
       tgv_q_cm01h <= '0;
+      spn_q_cm01h <= '0;
     end else begin
       tgb_q_cm01h <= tgb_d_cm00h;
+      tgb_in_q_cm01h <= tgb_d_cm00h;
       tgv_q_cm01h <= rq_cm00h;
+      spn_q_cm01h <= nq_cm00h;
     end
   end
   always_comb
     for (int k = 0; k < NS; k++)
       for (int r = 0; r < NR; r++)
-        tg_cm01h[k*NR + r] = tgv_q_cm01h[k] && tgb_q_cm01h[k*RW +: RW] == RW'(r);
+        tg_cm01h[k*NR + r] = tgv_q_cm01h[k] && tgb_in_q_cm01h[k*RW +: RW] == RW'(r);
   // Slot k's target, out as it stands (MA rev 381): the entries take it
-  // under their own flop of the spend, so no copy a cycle on. tgb_q's
-  // paths inside are held to ar's budget (miu_rec.ngd.json).
+  // under their own flop of the spend, so no copy a cycle on. tgb_q drives
+  // only ar; the paths inside start at tgb_in_q, the same source and enable
+  // (MA rev 394: a copy, not a waiver; at every record count).
   assign ar_cm01h = tgb_q_cm01h;
 
   // ---- The input ports' flops ------------------------------------------------
   // Each outcome and query, flopped with its tag, so every group below opens
   // on this module's own flops. A port matches record r by the tag's record.
-  logic [NF-1:0] fv_q_cm01h, fv_q_cm02h;  (* keep *) logic [NF*TW-1:0] ft_q_cm02h;
-  logic [NB-1:0] bv_q_cm01h, bv_q_cm02h;  logic [NB*TW-1:0] bt_q_cm02h;
-  logic [NQ-1:0] qv_q_cm01h, qv_q_cm02h;  logic [NQ*TW-1:0] qt_q_cm02h;
+  logic [NF-1:0] fv_q_cm01h, fv_q_cm02h;  (* keep *) logic [NF*RW-1:0] ftr_q_cm02h;
+  // The failure tags' L, read by every record's lanes: a copy per quarter of
+  // the records, each with its complement, so no compare inverts a net that
+  // fans out to the whole array (MA rev 396).
+  (* keep *) logic [4*NF*LW-1:0] ftl_q_cm02h, ftn_q_cm02h;
+  logic [NB-1:0] bv_q_cm01h, bv_q_cm02h;  (* keep *) logic [NB*RW-1:0] btr_q_cm02h;
+  (* keep *) logic [4*NB*LW-1:0] btl_q_cm02h, btn_q_cm02h;   // the back tags' L likewise
+  logic [NQ-1:0] qv_q_cm01h, qv_q_cm02h;  (* keep *) logic [NQ*RW-1:0] qtr_q_cm02h;
+  (* keep *) logic [4*NQ*LW-1:0] qtl_q_cm02h, qtn_q_cm02h;   // the query tags' L likewise
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       fv_q_cm01h <= '0; bv_q_cm01h <= '0; qv_q_cm01h <= '0;
@@ -360,19 +379,37 @@ module miu_rec #(
   assign qt_en_cm02h = (|qv_q_cm01h) || (|qv_q_cm02h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
     if (ft_en_cm02h) begin
-      ft_q_cm02h <= ft_cm01h;
+      for (int j = 0; j < NF; j++) begin
+        ftr_q_cm02h[j*RW +: RW] <= ft_cm01h[j*TW + LW +: RW];
+        for (int q = 0; q < 4; q++) begin
+          ftl_q_cm02h[(q*NF + j)*LW +: LW] <= ft_cm01h[j*TW +: LW];
+          ftn_q_cm02h[(q*NF + j)*LW +: LW] <= ~ft_cm01h[j*TW +: LW];
+        end
+      end
       fv_q_cm02h <= rst_r01h ? '0 : fv_q_cm01h;
     end
   end
   always_ff @(posedge miu_core_clk) begin
     if (bt_en_cm02h) begin
-      bt_q_cm02h <= bt_cm01h;
+      for (int j = 0; j < NB; j++) begin
+        btr_q_cm02h[j*RW +: RW] <= bt_cm01h[j*TW + LW +: RW];
+        for (int q = 0; q < 4; q++) begin
+          btl_q_cm02h[(q*NB + j)*LW +: LW] <= bt_cm01h[j*TW +: LW];
+          btn_q_cm02h[(q*NB + j)*LW +: LW] <= ~bt_cm01h[j*TW +: LW];
+        end
+      end
       bv_q_cm02h <= rst_r01h ? '0 : bv_q_cm01h;
     end
   end
   always_ff @(posedge miu_core_clk) begin
     if (qt_en_cm02h) begin
-      qt_q_cm02h <= qt_cm01h;
+      for (int j = 0; j < NQ; j++) begin
+        qtr_q_cm02h[j*RW +: RW] <= qt_cm01h[j*TW + LW +: RW];
+        for (int q = 0; q < 4; q++) begin
+          qtl_q_cm02h[(q*NQ + j)*LW +: LW] <= qt_cm01h[j*TW +: LW];
+          qtn_q_cm02h[(q*NQ + j)*LW +: LW] <= ~qt_cm01h[j*TW +: LW];
+        end
+      end
       qv_q_cm02h <= rst_r01h ? '0 : qv_q_cm01h;
     end
   end
@@ -383,9 +420,9 @@ module miu_rec #(
   always_comb
     for (int r = 0; r < NR; r++) begin
       for (int j = 0; j < NF; j++)
-        fm_cm02h[r*NF + j] = fv_q_cm02h[j] && ft_q_cm02h[j*TW + LW +: RW] == RW'(r);
+        fm_cm02h[r*NF + j] = fv_q_cm02h[j] && ftr_q_cm02h[j*RW +: RW] == RW'(r);
       for (int j = 0; j < NB; j++)
-        bm_cm02h[r*NB + j] = bv_q_cm02h[j] && bt_q_cm02h[j*TW + LW +: RW] == RW'(r);
+        bm_cm02h[r*NB + j] = bv_q_cm02h[j] && btr_q_cm02h[j*RW +: RW] == RW'(r);
     end
 
   // ---- The marks -----------------------------------------------------------------
@@ -444,10 +481,20 @@ module miu_rec #(
       for (int l = 0; l < NL; l++) begin
         logic f, b;
         f = 1'b0; b = 1'b0;
-        for (int j = 0; j < NF; j++)
-          f |= fm_cm02h[r*NF + j] && ld_q_cm02h[(r*NL + l)*LW +: LW] == ft_q_cm02h[j*TW +: LW];
-        for (int j = 0; j < NB; j++)
-          b |= bm_cm02h[r*NB + j] && ld_q_cm02h[(r*NL + l)*LW +: LW] == bt_q_cm02h[j*TW +: LW];
+        for (int j = 0; j < NF; j++) begin
+          logic [LW-1:0] d, t, tn;
+          d  = ld_q_cm02h[(r*NL + l)*LW +: LW];
+          t  = ftl_q_cm02h[((r / FQ)*NF + j)*LW +: LW];
+          tn = ftn_q_cm02h[((r / FQ)*NF + j)*LW +: LW];
+          f |= fm_cm02h[r*NF + j] && &((d & t) | (~d & tn));
+        end
+        for (int j = 0; j < NB; j++) begin
+          logic [LW-1:0] d, t, tn;
+          d  = ld_q_cm02h[(r*NL + l)*LW +: LW];
+          t  = btl_q_cm02h[((r / FQ)*NB + j)*LW +: LW];
+          tn = btn_q_cm02h[((r / FQ)*NB + j)*LW +: LW];
+          b |= bm_cm02h[r*NB + j] && &((d & t) | (~d & tn));
+        end
         fk_cm02h[r*NL + l]   = f && !bk_q_cm02h[r*NL + l];
         bk_m_cm02h[r*NL + l] = b && !bk_q_cm02h[r*NL + l];
       end
@@ -573,10 +620,14 @@ module miu_rec #(
       // chain: a chain of NR ifs is NR muxes deep (64.4 NGD at 80, MI-102).
       qd_cm02h = '0;
       for (int r = 0; r < NR; r++)
-        for (int l = 0; l < NL; l++)
-          qd_cm02h[l] |= qt_q_cm02h[j*TW + LW +: RW] == RW'(r) &&
-                         ld_q_cm02h[(r*NL + l)*LW +: LW] == qt_q_cm02h[j*TW +: LW] &&
-                         !bk_q_cm02h[r*NL + l];
+        for (int l = 0; l < NL; l++) begin
+          logic [LW-1:0] d, t, tn;
+          d  = ld_q_cm02h[(r*NL + l)*LW +: LW];
+          t  = qtl_q_cm02h[((r / FQ)*NQ + j)*LW +: LW];
+          tn = qtn_q_cm02h[((r / FQ)*NQ + j)*LW +: LW];
+          qd_cm02h[l] |= qtr_q_cm02h[j*RW +: RW] == RW'(r) &&
+                         &((d & t) | (~d & tn)) && !bk_q_cm02h[r*NL + l];
+        end
     end
     always_ff @(posedge miu_core_clk) begin
       if (qm_en_cm02h) qm_q_cm03h[j*NL +: NL] <= qd_cm02h;

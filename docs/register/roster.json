@@ -18,6 +18,7 @@
     "WA": {"session": "session_01QPk2jwgezMjVsZNHdwoLwG", "title": "RAU and PCA block architecture","tab": "c7e32865-f040", "updated": "2026-12-01"},
     "WI": {"session": "session_01QPk2jzTVJ6n7VNnoinY5Md", "title": "RAU block implementation",      "tab": "a6f35a42-72ad", "updated": "2026-12-01"},
     "PI": {"session": "session_01QPk2jwn2SMZaq2ZEqkeg8m", "title": "PCA block implementation",      "tab": "a7a89d54-1290", "updated": "2026-12-02"},
+    "SW": {"session": "session_01QPk2jvf6wULgurojSgKGjW", "title": "CCV sweep integrator",          "tab": "8e904ad0-1626", "updated": "2026-12-03"},
     "DA": {"session": null,                               "title": "Daniel (a person, not a session)", "tab": "d5076b00-ef1b", "updated": "2026-10-19"}
   },
   "conventions_tab": "55232329-ff5c"

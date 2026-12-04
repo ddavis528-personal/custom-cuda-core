@@ -528,6 +528,10 @@ package ccv_prov_pkg;
   // PROVISIONAL -- decided by: MA re:DI-37 (MA tab rev 171): option (a), K = 4; DCU tab rev 114, part 1's fill write paragraph
   localparam int CCV_DCU_FILL_AGE = 4;
 
+  // Requests a DCU miss buffer's merge list holds, so the stores a fill merges ahead of its write (MA-12; the model's Config::merge, dcu_mshr's LD); it bounds the fill's ready (F + k + 3) and so ccv_mlc_dcu_rsp's credit (DI-107, DI-108). The require is that channel's bound from MIU's send to the credit back, in cycles (DI-108): send to landing 3; ready at VICTIM_AT 1, 3; the merged stores (this + 2); CCV_DCU_FILL_AGE; one booked store write, 6 (gap 5 + 1); the bank's other held fills' read and write, 2 (CCV_CREDIT_DEPTH - 1); read to write 2; the write 1; the credit back 1. 32 today, exactly CCV_P_TIMEOUT_N. DI's model checks a fill merges at most the list (peak bin dcu_fill_merge_max, control dcu-fill-merge-uncapped), and dcu_mshr asserts its list count within LD.  Requires: 3 + 3 + (CCV_DCU_FILL_MERGE_MAX + 2) + CCV_DCU_FILL_AGE + 6 + 2 * (CCV_CREDIT_DEPTH - 1) + 2 + 1 + 1 <= CCV_P_TIMEOUT_N.
+  // PROVISIONAL -- decided by: MA rev 401 (re:DI-107), MA rev 402 agreeing DI-108
+  localparam int CCV_DCU_FILL_MERGE_MAX = 4;
+
   // Lookup entries in each DCU bank's queue, and MIU's entry credits for that bank (MA-25): a hard reservation, so DCU never refuses a request and never holds more. MIU's counters reset full, a request to the bank spends one at send, and DCU returns one on ccv_dcu_miu_cred's ent_ret as an entry leaves the queue (answered, or gone to MLC as a miss; a fill uses its fill buffer, not an entry). The skeleton's stubs read it as their default, and the environment's CCV_DCU_BANK_QDEPTH overrides it in both for a test of the hold.  Requires: CCV_DCU_BANK_QDEPTH >= 1.
   // PROVISIONAL -- decided by: MA-25 (MA-24 under AR 382; Phase 1 cm128 at gap 5, 5,130,918 cycles with credits)
   localparam int CCV_DCU_BANK_QDEPTH = 16;

@@ -28,6 +28,7 @@
 // Each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_late.h"
+#include "ccv_params.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 
@@ -44,7 +45,11 @@ namespace {
 
 constexpr unsigned kNS = 4, kNR = 8, kNE = 40, kNB = 4, kEW = 6, kSB = 2, kGT = 8, kLW = 5;
 constexpr unsigned kNC = kNE / kNS;
-constexpr unsigned kTW = 7, kDW = 2, kIW = 6, kNL = 32, kHW = 63;
+// The echo's widths, from the generated parameters as miu_late takes them (OI-318).
+constexpr unsigned kTW = ccv::prov::kWRobTag, kDW = 2, kIW = ccv::prov::kWRsIdx, kNL = ccv::kWLaneMask,
+                   kHW = kTW + kDW + kIW + ccv::prov::kWPhysReg + ccv::kWPhysPos + ccv::prov::kWPhysPred + kNL;
+static_assert(kHW <= 64, "HI wider than its uint64_t");
+constexpr uint64_t maskOf(unsigned n) { return n >= 64 ? ~0ull : (1ull << n) - 1; }
 
 int g_argc;
 char **g_argv;
@@ -136,7 +141,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
 
   Rec rec[kNR];
   uint64_t hi[kNE] = {};
-  for (unsigned e = 0; e < kNE; ++e) hi[e] = rng() & ((1ull << kHW) - 1);
+  for (unsigned e = 0; e < kNE; ++e) hi[e] = rng() & maskOf(kHW);
   std::map<uint64_t, Want> want;   // valid and free, by cycle
   std::map<uint64_t, Pay> pay;     // payload, by cycle
   std::map<uint64_t, std::vector<std::pair<unsigned, unsigned>>> bnext;   // tags and mlc at c+1
@@ -241,7 +246,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     // ---- the echo -----------------------------------------------------------
     if (rate && below(4) == 0) {
       const unsigned e = below(kNE);
-      hi[e] = rng() & ((1ull << kHW) - 1);
+      hi[e] = rng() & maskOf(kHW);
     }
     for (unsigned e = 0; e < kNE; ++e) put(b.dut->hi_cm04h.data(), e * kHW, kHW, hi[e]);
     // The payload due now reads the echo as it stands this cycle.
@@ -329,14 +334,14 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
           ++b.checked;
           const unsigned e = unsigned(b.dut->ce_cm05h >> (s * kEW) & 63u);
           const unsigned ml = b.dut->cm_cm05h >> s & 1u;
-          const unsigned rt = unsigned(b.dut->rt_cm05h >> (s * kTW) & 127u);
+          const unsigned rt = unsigned(b.dut->rt_cm05h >> (s * kTW) & maskOf(kTW));
           const unsigned dr = b.dut->dr_cm05h >> (s * kDW) & 3u;
-          const unsigned ri = unsigned(b.dut->ri_cm05h >> (s * kIW) & 63u);
+          const unsigned ri = unsigned(b.dut->ri_cm05h >> (s * kIW) & maskOf(kIW));
           const uint32_t lm = b.dut->lm_cm05h[s];
           const uint64_t h = p.hi[s];
-          const unsigned wrt = unsigned(h >> (kHW - kTW) & 127u);
+          const unsigned wrt = unsigned(h >> (kHW - kTW) & maskOf(kTW));
           const unsigned wdr = unsigned(h >> (kHW - kTW - kDW) & 3u);
-          const unsigned wri = unsigned(h >> (kHW - kTW - kDW - kIW) & 63u);
+          const unsigned wri = unsigned(h >> (kHW - kTW - kDW - kIW) & maskOf(kIW));
           const uint32_t wlm = uint32_t(h);
           if (e != p.e[s] || ml != p.ml[s] || rt != wrt || dr != wdr || ri != wri || lm != wlm) {
             if (++b.fails <= 20)

@@ -84,12 +84,13 @@ MAP = [
     ("tools/gate-resume.py", ["iface"]),          # so does its
     ("tools/gate-export.sh", []),
     ("tools/gate-scratch.sh", []),
-    ("tools/gate-push.sh", []),
+    ("tools/gate-push.sh", ["iface"]),       # check-sweep runs its push-lib there
     ("tools/gate-summary.py", []),
     ("tools/bg-run.sh", []),
-    ("tools/daily-sweep.sh", []),
+    ("tools/daily-sweep.sh", ["iface"]),     # and its --integrator (check-sweep)
     ("tools/sweep-merge.sh", ["iface"]),      # its selftest runs there
-    ("tools/push-lib.sh", []),
+    ("tools/push-lib.sh", ["iface"]),
+    ("tools/check-sweep.sh", ["iface"]),
     ("tools/make-release.sh", []),
     ("tools/setup-session-home.py", []),
     ("tools/", ALL),

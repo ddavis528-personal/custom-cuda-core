@@ -553,6 +553,59 @@ for brk in cor-late cor-drop; do
   fi
 done
 
+IMPL_PINS="
+dcu=model ldpar l1_hit=2
+dcu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=54
+dcu=model late l1_late=0
+dcu=model stall l1_late=0
+dcu=model no-resource-cap v60=16
+dcu=model privwin priv_form=27
+dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
+miu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=64
+miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+miu=model movi-in-lane total=266
+miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
+miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
+miu=model privwin priv_form=10
+dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=58
+dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
+dcu=model,miu=model no-resource-cap v60=16
+dcu=model lnorm1-straggler demote=371
+dcu=model,miu=model lnorm1-straggler demote=373
+dcu=model slotform dcu_evict=50
+dcu=model,miu=model slotform dcu_evict=56 frame_lookups=66
+dcu=model waypred dcu_wp_wrong=2
+dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
+miu=model fet-reset-on-kill scen=rope:11
+miu=model held-wait demote=875
+dcu=model held-wait demote=890
+dcu=model,miu=model fet-reset-on-kill scen=rope:11
+dcu=model,miu=model held-wait demote=890
+"
+impl_pins() {   # kernel key, its expectations: those under this run's models
+  local key=$1 want=$2 impl k w bin out i ok p x hit
+  while read -r impl k w; do
+    [ -n "$impl" ] && [ "$k" = "$key" ] || continue
+    ok=1
+    for i in ${impl//,/ }; do
+      case "$i" in
+        dcu=*) [ "${CCV_DCU_IMPL:-stub}" = "${i#dcu=}" ] || ok=0 ;;
+        miu=*) [ "${CCV_MIU_IMPL:-stub}" = "${i#miu=}" ] || ok=0 ;;
+        *) ok=0 ;;
+      esac
+    done
+    [ $ok = 1 ] || continue
+    for p in $w; do   # each pin replaces its own bin (DI, re:TI-506)
+      bin=${p%%[=>]*}; out=""; hit=0
+      for x in $want; do
+        if [ "${x%%[=>]*}" = "$bin" ]; then out="$out $p"; hit=1; else out="$out $x"; fi
+      done
+      [ $hit = 1 ] || out="$out $p"
+      want=${out# }
+    done
+  done <<<"$IMPL_PINS"
+  echo "$want"
+}
 # Where each op executes (Q-32, Q-38) is checked on every op. movi and
 # movi48 have no per-lane input, so RCU writes their immediate itself; sent
 # to the lanes instead, every lane must refuse both. The lane round trip also
@@ -585,7 +638,8 @@ done
 # 354 -> 258 when ccv_lane_rcu_res's end at RCU went zero-cycle (RA's rev
 # 95: CCV_LAT_LANE 7, CCV_LAT_SFU 12): the movi's result lands a cycle
 # sooner again, so the count is the one before the bases (RI-16's list).
-MOVI_TOTAL=258
+# Under the MIU model its own timing gives 266 (MI-131): an IMPL_PINS row.
+MOVI_TOTAL=$(impl_pins movi-in-lane total=258); MOVI_TOTAL=${MOVI_TOTAL#total=}
 run movi-in-lane
 L="$B/kernel_movi-in-lane.log"
 nmovi=$(grep -c "^CHECK lane [0-9]*: MOVI\(48\)\? " "$L")
@@ -855,55 +909,6 @@ cover() { sed -n 's/^COVER //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }
 # expectation; a later row wins, so the pair's rows come last. Their owners
 # keep them: the figures move with every timing change of the model.
 NOTICE_ON=$([ "${CCV_DCU_IMPL:-stub}" = model ] && echo CCV_DCU_NOTICE=1)
-IMPL_PINS="
-dcu=model ldpar l1_hit=2
-dcu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=43
-dcu=model late l1_late=0
-dcu=model stall l1_late=0
-dcu=model no-resource-cap v60=12
-miu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=62
-miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
-miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
-miu=model privwin priv_form=10
-dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=56
-dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
-dcu=model,miu=model no-resource-cap v60=16
-dcu=model lnorm1-straggler demote=371
-dcu=model,miu=model lnorm1-straggler demote=370
-dcu=model slotform dcu_evict=52
-dcu=model,miu=model slotform dcu_evict=57
-dcu=model waypred dcu_wp_wrong=2
-dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
-miu=model fet-reset-on-kill scen=rope:11
-miu=model held-wait demote=875
-dcu=model held-wait demote=862
-dcu=model,miu=model fet-reset-on-kill scen=rope:12
-dcu=model,miu=model held-wait demote=876
-"
-impl_pins() {   # kernel key, its expectations: those under this run's models
-  local key=$1 want=$2 impl k w bin out i ok p x hit
-  while read -r impl k w; do
-    [ -n "$impl" ] && [ "$k" = "$key" ] || continue
-    ok=1
-    for i in ${impl//,/ }; do
-      case "$i" in
-        dcu=*) [ "${CCV_DCU_IMPL:-stub}" = "${i#dcu=}" ] || ok=0 ;;
-        miu=*) [ "${CCV_MIU_IMPL:-stub}" = "${i#miu=}" ] || ok=0 ;;
-        *) ok=0 ;;
-      esac
-    done
-    [ $ok = 1 ] || continue
-    for p in $w; do   # each pin replaces its own bin (DI, re:TI-506)
-      bin=${p%%[=>]*}; out=""; hit=0
-      for x in $want; do
-        if [ "${x%%[=>]*}" = "$bin" ]; then out="$out $p"; hit=1; else out="$out $x"; fi
-      done
-      [ $hit = 1 ] || out="$out $p"
-      want=${out# }
-    done
-  done <<<"$IMPL_PINS"
-  echo "$want"
-}
 while read -r k want; do
   [ -z "$k" ] && continue
   want=$(impl_pins "$k" "$want")
@@ -1812,6 +1817,21 @@ if ! grep -q '^sim/rau/' sim/skel/blocks.list; then
   else
     bad "CCV_RAU_IMPL" "=stub differs from the default, or =model ran without a model (exit $st)"
   fi
+else
+  # WI's model is linked (blocks.list). swap moves warps between hardware
+  # contexts, so the oracle a context checks against goes by the warp it
+  # holds (bindCtx); --break orc-by-hw indexes it by the hardware context,
+  # which must fail the same run (order bad, GPRs differ). It exits 0 either
+  # way: read KERNEL.
+  L="$B/kernel_swap-rau-model.log"
+  CCV_RAU_IMPL=model "$SKEL" --kernel build/oracle/swap/oracle.jsonl >"$L" 2>&1
+  CCV_RAU_IMPL=model "$SKEL" --kernel build/oracle/swap/oracle.jsonl --break orc-by-hw >"$L.orc" 2>&1
+  if grep -q "finished=1 .*order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0" "$L" &&
+     [ "$(field "$L.orc" order)" = bad ] && [ "$(field "$L.orc" gpr_mismatch)" -gt 0 ] 2>/dev/null; then
+    say "CCV_RAU_IMPL=model: swap's oracle follows the warp" "PASS (--break orc-by-hw: order bad, $(field "$L.orc" gpr_mismatch) GPR mismatches)"
+  else
+    bad "CCV_RAU_IMPL=model: swap's oracle follows the warp" "model: $(grep '^KERNEL' "$L"); orc-by-hw: $(grep '^KERNEL' "$L.orc")"
+  fi
 fi
 # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
 # the fallback policy declines no demotion at the default P, and three at a
@@ -2031,12 +2051,14 @@ uelog() { echo "$B/kernel_ue_$1_${2:-none}.log"; }
 # provswap, not ldpar: its UE lands where the table is full under every
 # MIU and DCU implementation set (MI-4 (A2), MI rev 20). At its second hit
 # since MA-34 (DA rev 136): with eight memops in flight its first hit's UE
-# finds the table free under the stubs and under DCU's model.
+# finds the table free under the stubs and under DCU's model. At its fourth
+# since TI-712's timing: DCU's model's second lands on the first's line
+# (a recorded location), the fourth is table full under all four sets (DI).
 l=$(uelog provswap)
-CCV_DCU_UE_TRACK=1 CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl >"$l" 2>&1
+CCV_DCU_UE_TRACK=1 CCV_DCU_UE_INJECT=4 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl >"$l" 2>&1
 if [ "$(field "$l" check_failures)" = 0 ] && [ "$(cover "$l" ue_fatal)" = 1 ] &&
    [ "$(cover "$l" machine_check)" = 1 ] && grep -q '^UE dcu: core-fatal .*(table full)' "$l"; then
-  say "a UE that finds DCU's track table full is core-fatal" "PASS (provswap, CCV_DCU_UE_TRACK=1, second hit)"
+  say "a UE that finds DCU's track table full is core-fatal" "PASS (provswap, CCV_DCU_UE_TRACK=1, fourth hit)"
 else
   bad "a UE that finds DCU's track table full" "not core-fatal: $(grep '^KERNEL' "$l")"
 fi
