@@ -36,7 +36,8 @@ everyone to pull. You write no design, RTL, model, schema or params change.
    `./tools/setup-toolchain.sh` (about 20 min) before anything else.
 1. Read rows naming SW since your bookmarks (`register-reader`): an extra
    sweep asked for, an owner saying a dropped branch is settled, a ruling.
-2. `CCV_PUSH_BRANCHES=<your branch> tools/daily-sweep.sh --integrator`, then
+2. `CCV_PUSH_BRANCHES=<your branch> tools/daily-sweep.sh --integrator`
+   (plus `--skip=main` while State says so), then
    `tools/gate-wait.sh <job log>` as a background task (timeout 7200000).
    Exit 3 from the wait is its own 2-hour limit: wait again. Exit 4 (killed):
    rerun with `CCV_RESUME=1`. Nothing else runs in that container meanwhile.
@@ -92,18 +93,23 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
 ## State
 
 - First session (12-03): steps 1-6 done. Roster: SW session and tab
-  (`8e904ad0-1626`, tab order a63; Sweeps, Opens, Responses tables), two
-  commits on this branch, not yet pushed (the first sweep pushes them; until
-  then other agents' rosters lack SW, so they cannot notice SW). Daily task
+  (`8e904ad0-1626`, tab order a63; Sweeps, Opens, Responses tables), pushed
+  under a scoped gate at 697f34e4 (Daniel's go). Daily task
   `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json`.
+- **Skip `main` (TI-726):** origin/main (71e141a8) is a stray push from a
+  check-sweep fixture on a full disk, not a working branch. Run every sweep
+  with `--skip=main` and name it as skipped in SWEEP-n, until Daniel deletes
+  it or it is an ancestor of a landed working branch (TI's 38fa6e3b).
+- SW-1 closed (AR 503), SW-2 closed (TI-722: check-sweep's CCV_RESUME leak
+  fixed in b8da879a, on TI's branch; resume works once merged).
 - Session home installed 12-03 (Daniel approved); `--check` matches and the
   hook prints this file. Subagent types load from the next session start.
 - The clone came shallow: `git fetch --unshallow origin` once per container,
   or merge bases (and the sweep's order and merges) are wrong. Done 12-03.
 - No sweep run yet. Last release before SW: 75982d0f from da069eef (OA's
   branch). SWEEP-1 is the first scheduled sweep.
-- Open: SW-1 (AR adds SW to the Conventions prefix table; noticed).
+- Open: none.
 
 ## Branch owners (from commits' Claude-Session trailers, 12-03)
 
