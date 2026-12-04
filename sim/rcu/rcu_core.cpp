@@ -379,6 +379,11 @@ void Core::checkIssues(const In &in, std::array<int, kRes> &owner) {
 void Core::cycle(uint64_t t, const In &in, Out &out) {
   now_ = t;
   const std::string &brk = cfg_.brk;
+  // A demotion's busy clears at the edge where row 16's valid goes out
+  // (Migration tab, End): decided in A, valid in A+1, idle from A+2. The
+  // next launch therefore waits for A+2 (WI-36: a queued demotion launched
+  // in A, two cycles ahead of rcu_mig, and its launch credits with it).
+  if (dm_busy_ && dm_row_ > kArchGprs && t >= dm_free_) dm_busy_ = false;
   std::vector<GWrite> gw;
   std::vector<PWrite> pw;
   gatherWrites(t, in, gw, pw);
@@ -952,7 +957,7 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
       ++st_.demote_rows;
       ev(Ev::MigRowOut, r.warp, r.row);
       if (prow) {
-        dm_busy_ = false;
+        dm_free_ = cfg_.brk == "dm-end-early" ? t : t + 2;
         st_.max_demote_cycles = std::max<uint64_t>(st_.max_demote_cycles, t - dm_start_);
       }
       ++dm_row_;

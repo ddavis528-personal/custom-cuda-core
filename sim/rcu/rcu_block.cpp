@@ -95,6 +95,16 @@ private:
   static R::Config config(Kernel &k) {
     R::Config cfg;
     cfg.brk = k.brk;
+    // A break of the RCU model alone, for RI's own lock-step controls
+    // (test/rcu/run-lockstep.sh), which the skeleton's --break list need not
+    // name: only dm-end-early (WI-36), and only on a run with no --break.
+    if (const char *b = std::getenv("CCV_RCU_BREAK"); b && *b && cfg.brk == "none") {
+      if (std::string(b) != "dm-end-early") {
+        std::fprintf(stderr, "CCV_RCU_BREAK=%s: not an RCU model break\n", b);
+        std::exit(2);
+      }
+      cfg.brk = b;
+    }
     // AR-24's interim (no narrowing in this build); CCV_RCU_FULL_ROW=0 runs
     // the Register file tab's secmask writes instead.
     const char *fr = std::getenv("CCV_RCU_FULL_ROW");

@@ -412,6 +412,7 @@ private:
   MapMsg dm_;
   unsigned dm_row_ = 0, dm_wcnt_ = 0;
   uint64_t dm_start_ = 0;
+  uint64_t dm_free_ = 0;   // the first cycle the engine is idle after row 16 (A+2)
   bool rs_busy_ = false;
   MapMsg rs_;
   uint64_t rs_start_ = 0;
