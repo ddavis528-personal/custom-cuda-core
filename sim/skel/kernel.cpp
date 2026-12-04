@@ -5100,6 +5100,14 @@ private:
                                     (unsigned long long)r->seq);
       else { pguard = r->quals[0] & 3; pneg = (r->quals[0] >> 2) & 1; }
     }
+    // A guarded arrive (OA 617): under CCV_BAR_RELEASE it cannot be one
+    // barrier-and-memop uop, since its guard lanes come back only on RCU's
+    // done. No kernel the compiler emits has one, so DEC refuses it rather
+    // than cracking it into a fence and an arrive. guarded-arrive: DEC
+    // reads every arrive as guarded, so the refusal must fire on each.
+    if (releaseFence(op) && (!r->quals.empty() || k_.brk == "guarded-arrive"))
+      k_.fail("dec: seq %llu is a guarded bar.arrive, which DEC refuses under CCV_BAR_RELEASE (OA 617)",
+              (unsigned long long)r->seq);
     unsigned pdst = pd ? pd->idx : 0;
     // The old single field: the destination named by the guard.
     if (k_.brk == "conflate-pred" && pd && op->guard) pdst = pguard;
