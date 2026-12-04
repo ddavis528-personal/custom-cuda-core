@@ -59,7 +59,7 @@ public:
   ~MiuModel() override {
     if (!pbins_) return;
     std::fprintf(stderr, "MIUBINS");
-    for (const char *n : {"credit_hold_other_bank", "dcu_id_quarter_empty", "dcu_id_drop_held",
+    for (const char *n : {"credit_hold_other_bank", "slot_guar_held", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
                           "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused", "rsp_id_at_r2", "rsp_r2_hit",
@@ -804,6 +804,23 @@ private:
   mutable uint64_t kq_peak_ = 0;
   uint64_t kc_peak_ = 0;   ///< kill_cmpl_peak (MA-62): landing to a kill completion's send
   bool replay_late_done_ = false;
+  /// The slot-guarantee level from DCU (slot_guar; MA-67 rev 418, AR 497,
+  /// MI-141, TI-718): standing at MIU's input in cycle t - 2, no
+  /// ccv_miu_dcu_req lookup leaves in cycle t, on any slot. lvl_q_ is its
+  /// boundary flop (CG-5: an input, flopped before it gates anything), and
+  /// sg_held_ the value this cycle's sends obey. Hides Stub::can, so every
+  /// lookup path obeys it; a first pass it holds loses its contract.
+  /// Control miu-ignores-level sends anyway: the checker bank's level_hold.
+  bool lvl_q_ = false, sg_held_ = false;
+  uint64_t sg_cyc_ = ~0ull;
+  bool can(unsigned chan, unsigned slot, unsigned inst = 0) {
+    if (!Stub::can(chan, slot, inst)) return false;
+    if (sg_held_ && chan == ch().miu_dcu && !ctl("miu-ignores-level")) {
+      if (sg_cyc_ != now_) { sg_cyc_ = now_; pbin("slot_guar_held"); }
+      return false;
+    }
+    return true;
+  }
   /// A slot an ordinary message may use: a credit, and one more than the
   /// hinted completions hold back.
   bool free(unsigned chan, unsigned slot) {
@@ -879,6 +896,8 @@ private:
 
   void work() override {
     const Ch &c = ch();
+    sg_held_ = lvl_q_;
+    lvl_q_ = fabIn("slot_guar") & 1;
     // MA-59 (b): with nothing held, every slot's drain count is 0; one left
     // up is a write-bearing memop whose end was never counted down, which
     // would hold RAU's done for ever.
