@@ -139,6 +139,19 @@
       }
     },
     {
+      "name": "slot_guar",
+      "dir": "in",
+      "width": 1,
+      "doc": "The slot-guarantee level, DCU to MIU, point to point (AR 497, MA rev 409-410, MA-67; named in TI-718, agreed MA rev 428, MI-141). High while a DCU late answer (a bank re-read or a parked answer) has waited CCV_DCU_PARK_W cycles for a ccv_dcu_miu_rsp slot; while it stands MIU offers no ccv_miu_dcu_req lookup, so DCU sends its oldest late answer on the slot that frees. A level, not a message: no credit, no valid, not a channel. DCU drives it from a flop, reset 0; MIU flops it before it gates anything (CG-5), so its whole path, DCU's flop to MIU's use, is CCV_LAT_SLOT_GUAR (2 + link_n('dcu_miu_rsp')). The hold, with the level at MIU's input in cycle t - 2, no lookup leaves MIU in cycle t on any slot (MI-141), is ccv_miu_dcu_req's level_hold, which the checker bank holds both hosts to (ccv_common_chk_hold). The wire is unstaged: gen-interfaces refuses a repeated ccv_dcu_miu_rsp until the level is staged with it (level_hold staged_with).",
+      "fabric": {
+        "kind": "broadcast",
+        "from": "dcu",
+        "to": [
+          "miu"
+        ]
+      }
+    },
+    {
       "name": "csr_req",
       "dir": "in",
       "width": "CCV_L_W_CSR_ADDR+CCV_W_CSR+1",
@@ -882,6 +895,12 @@
       "dst": "dcu",
       "rate": 4,
       "rate_param": "CCV_DCACHE_LOOKUPS",
+      "level_hold": {
+        "fabric": "slot_guar",
+        "offset": 2,
+        "staged_with": "ccv_dcu_miu_rsp",
+        "why": "MI-141 (AR 497, MA-67, TI-718): with slot_guar at MIU's input in cycle t - 2, MIU sends no lookup in cycle t on any slot: one cycle into MIU's flop of the level (CG-5), one out of its request register. The checker bank holds it at the bank's watch point, the offset plus MIU's boundary flop and the stages in its wrapper."
+      },
       "backpressure": "held: DCU's owner states the hold (MA-12, AR rev 344, MA-15; it supersedes the wording of DCU spec rev 15, AR-25 and TI-22): DCU merges up to 4 requests into a line's miss buffer, and holds a request only while that line's merge list is full or every MLC req_id is in flight. Still a memory-path request in the backpressured class, so it takes CCV_P_TIMEOUT_BP",
       "group": "memory",
       "payload_fields": [
@@ -941,7 +960,6 @@
       "src": "dcu",
       "dst": "mlc",
       "rate": 1,
-      "backpressure": "pending: a memory-path request, whose receiver holds it only while its miss buffers are full behind a memory stall, the backpressured class (AR's response TI-22). It takes the class, and CCV_P_TIMEOUT_BP, when MLC's owner states the hold; until then CCV_P_TIMEOUT_N, which holds only while memory is a fixed-latency stub",
       "group": "memory",
       "payload_fields": [
         "req_id",
@@ -983,6 +1001,8 @@
       "src": "mlc",
       "dst": "dcu",
       "rate": 1,
+      "backpressure": "held: DCU answers a probe once it has read the line, a memory-path wait behind its bank queue, a response stage and MLC's writeback ack (AR 499 (6)): CCV_DCU_LOAD_QUEUE_BOUND + CCV_DCU_RSP_STAGE_BOUND + CCV_LAT_MLC_WBACK, held within CCV_P_TIMEOUT_MEM by CCV_LAT_MLC_WBACK's require. Under CCV_P_TIMEOUT_N it would fire. DCU's model CHECKs the probe read once a kernel probes (dcu_prb_read_wait_max binned until then)",
+      "timeout_param": "CCV_P_TIMEOUT_MEM",
       "group": "memory",
       "payload_fields": [
         "req_id",

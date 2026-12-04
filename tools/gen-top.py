@@ -996,6 +996,11 @@ def gen_top(d, binst, chans, cinst, ninst, common, ports, reuse=()):
     L.append("    .credit(%s)," % cat("credit"))
     L.append("    .stall(%s)," % cat("stall"))
     L.append("    .payload(%s)," % cat("payload"))
+    # Each level hold's fabric (schema level_hold; AR 497, MI-141, TI-718),
+    # the broadcast net as the channel's source reads it, in gen-skel's
+    # holds() order (channel instance order); none, one bit tied low.
+    hl = [ci["chan"]["hold"]["fabric"] for ci in cinst if ci["chan"]["hold"]]
+    L.append("    .hold_lvl(%s)," % ("{%s}" % ", ".join(reversed(hl)) if hl else "1'b0"))
     L.append("    .wake(%s)," % cat_wake())
     # Each channel instance's receiver's gate state, in the bank's channel
     # instance order; the testbench end of EXTERNAL never sleeps.
