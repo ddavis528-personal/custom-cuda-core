@@ -1,0 +1,41 @@
+{
+  "module": "miu_ext",
+  "ports": {
+    "rv_cm12h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-04",
+      "why": "from miu_rcap's (* keep *) rv's output flops (MA rev 442, re:MI-152: arrival 2.0 for miu_ext's xs, dw, xz and rv; xs then 22.2, within 25)"
+    },
+    "rd_cm13h": {
+      "arrival": 1.0,
+      "by": "MA",
+      "date": "2026-12-04",
+      "why": "read_data from miu_rcap's capture flops, fanned out to 16 miu_ext instances (MIU tab rev 311, Port NGD budgets: miu_ext read_data inputs at arrival 1)"
+    },
+    "xs_cm13h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-04",
+      "why": "from miu_rsp's output flops (MA rev 442, re:MI-152: arrival 2.0 for miu_ext's xs, dw, xz and rv; xs then 22.2, within 25)"
+    },
+    "dw_cm13h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-04",
+      "why": "from miu_rsp's output flops (MA rev 442, re:MI-152: arrival 2.0 for miu_ext's xs, dw, xz and rv; xs then 22.2, within 25)"
+    },
+    "xz_cm13h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-04",
+      "why": "from miu_rsp's output flops (MA rev 442, re:MI-152: arrival 2.0 for miu_ext's xs, dw, xz and rv; xs then 22.2, within 25)"
+    },
+    "ld_cm14h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-12-04",
+      "why": "load_data straight from flops (MIU tab rev 311, Port NGD budgets: MIU module outputs out 0)"
+    }
+  }
+}

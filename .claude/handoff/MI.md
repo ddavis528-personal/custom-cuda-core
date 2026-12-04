@@ -45,14 +45,14 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 441, OA 614, AR 505, TI 715, DI 169, MI 175, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
+MA 442, OA 614, AR 505, TI 715, DI 169, MI 175, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
 Next MI row: MI-153. Older detail is in this file's git history.
 
 ## Open work, most urgent first
 - IN PROGRESS slice 2c RTL. miu_ext committed locally (unpushed): bench ext_tb + controls early/nofill/
   nomask/line; miu_rsp gains xz_cm13h ({xfer_size, xfer_signed}). NGD to flops: xs 20.2, rd 14.8, dw 13.4,
-  xz 12.5. rd arrival 1 is MA rev 311; MI-152 (rev 175) asks MA arrivals 2.0 for xs/dw/xz/rv. Once they land:
+  xz 12.5. rd arrival 1 is MA rev 311; MI-152 (rev 175): MA rev 442 granted 2.0 for xs/dw/xz/rv; ngd.json written; pushing:
   write rtl/miu/miu_ext.ngd.json ("by": "MA"), check-ngd/cg, gate-push.
   MA rev 441 (re:MI-151): (1) miu_ecc inner of miu_out (miu_ecc.ngd.json inner, timed in miu_out; miu_out rd/cb
   from miu_rcap arrival 1; by MA citing rev 441, MI commits with RTL); (2) CE leaves MIU: DCU sends the corrected
