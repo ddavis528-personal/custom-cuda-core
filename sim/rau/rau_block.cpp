@@ -58,11 +58,33 @@ public:
   // CCV_RAU_BINS=1 (as MIU's CCV_MIU_PBINS): every bin in R::kBins, zeros
   // included, on stderr at the end, kCoverBins or not (WI-19's list).
   ~RauModel() override {
+    printStats();
     if (envs("CCV_RAU_BINS", "0") == "0") return;
     std::fprintf(stderr, "RAUBINS");
     for (const char *b : R::kBins) {
       const auto it = bins_.find(b);
       std::fprintf(stderr, " %s=%llu", b, (unsigned long long)(it == bins_.end() ? 0 : it->second));
+    }
+    std::fprintf(stderr, "\n");
+    // CCV_RAU_STATS=1: the M0 result's RAU stats (WA's J4), every one by
+    // name with its zero: the 19 counters of the CSR map's 0x40-0x88 row,
+    // then rau.drain_wait, rau.mig_done_max, the sticky kill status and the
+    // fault identity. A host result file is TI-691 (12)'s; until then, stderr.
+  }
+
+  void printStats() const {
+    if (envs("CCV_RAU_STATS", "0") == "0") return;
+    static const char *const kJ4[] = {
+        "launches", "admissions", "admit_wait_ctx", "admit_wait_cta", "admit_wait_spm", "admit_wait_bar",
+        "admit_wait_dirty", "demotions", "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_place",
+        "decline_mig_cap", "decline_kill", "restores", "fallbacks", "kills_host", "kills_fault", "kills_machine",
+        "drain_wait", "mig_done_max", "sticky_out", "sticky_origin", "fault_valid", "fault_tag", "fault_ctaid",
+        "fault_warp_in_cta", "fault_warp_id", "fault_writes"};
+    const auto st = core_.stats();
+    std::fprintf(stderr, "RAUSTATS");
+    for (const char *n : kJ4) {
+      const auto it = st.find(n);
+      std::fprintf(stderr, " rau.%s=%llu", n, (unsigned long long)(it == st.end() ? 0 : it->second));
     }
     std::fprintf(stderr, "\n");
   }
