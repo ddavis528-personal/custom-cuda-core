@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=RAU rev=156 exported=2026-12-02 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *RAU*, at revision 156 on 2026-12-02 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35 tab=RAU rev=157 exported=2026-12-02 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV per-block architecture specs*, tab *RAU*, at revision 157 on 2026-12-02 ([live doc](https://claude.ai/artifact/DJeg9Hh8rkPDecq4hrAz35)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # RAU — resource allocation unit
 
@@ -298,7 +298,7 @@ Migrations have no RTL watchdog: a stuck one shows as a stuck kill once the host
 
 - `CCV_OOE_DRAIN_BOUND` (OA 589 (2));
 - `CCV_FET_MIG_WAIT_BOUND`, FET's direction-0 wait (AR 484 (d));
-- PCA's save: 20 cycles from launch to row 16 alone (RI-85 (18)), about 40 beside a restore, whose credits limit it to 4 rows in 8 (WA-23 (d));
+- PCA's save: 20 cycles from launch to row 16 alone with R idle (RI-85 (18)), up to about 68 at idle-R worst (rows at most K = 4 cycles apart, RA 202 (2)), about 40 beside a restore, whose credits limit it to 4 rows in 8 (WA-23 (d));
 - about 8 cycles of crossings: RCU's command landing, the last row and the done.
 
 Until OOE's terms are params, WI logs the maximum as the stat `rau.mig_done_max` and asserts nothing (OI-305; WI-15 (5)).
