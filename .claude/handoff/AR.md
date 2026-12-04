@@ -166,7 +166,7 @@ Credit rules (TI-49):
   DI-124: AR 501 stands, W_f 4 modelled; coremark to follow (PF-60 update).
   DI-125 / MA rev 423: park 32 = 8 banks x (k 2 + 2 in flight), no read-issue
   reservation (-0.86% cm128); parked bound 32 (drain 48/4), LQ 186, probe 273,
-  fill F+28 unchanged; all checked. cm128 16,565 (+0.10% vs park 0). PF-60
+  fill F+28 at MA's lambda 3; TI-718 landed lambda 2: 31, 185, 271, F+27 (eb2dbab0); all checked. cm128 16,565 (+0.10% vs park 0). PF-60
   updated. Watch: DI-125's 71 kernels for S1 (>0.2% -> Daniel).
 - **AR 500 (rev 500), re MA rev 420:** fill answers join the level's set
   (L_f = 5). Agreed, but the drain becomes (16 park + 4 fill bufs x 4 merges)
@@ -857,6 +857,11 @@ Credit rules (TI-49):
 - DCU 64 sets now (512 on ti-nohit). CCV_L_PAGE_SHIFT 16.
 
 ## Open work (most urgent first)
+- 12-03 sweep (292 commits, HEAD past 85e4ec72b) unpushed until a full
+  gate PASS. The CCV_RESUME=1 run failed only check-sweep: CCV_RESUME leaks
+  into tools/check-sweep.sh's daily-sweep (SW's; fix CCV_RESUME=0 in its
+  sweep()), raised as AR 504 to SW. Rerun full gates without CCV_RESUME
+  until SW fixes it.
 
 000n. **PCA places (AR 431 .702820, 11-28; TI, RA, RI, OI rung).** gtw32
    (32 warps) hung: a demote took its PCA place only at drained, all 28 held.

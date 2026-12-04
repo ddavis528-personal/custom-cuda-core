@@ -2331,11 +2331,13 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   114/115), so the call stayed with the architect.
 - **Final design (AR 500-501, DI-123 to DI-125, MA revs 420-423):** fill
   answers join the level's set and rank ahead of parked re-reads, with
-  their own age CCV_DCU_PARK_W_FILL = 4. A fill answer launches by F + 28,
-  against its 32-cycle credit check. The park grows to banks x (k + 2 in
-  flight) = 32, since reserving at read issue cost 0.86% on coremark128.
-  The parked bound is 32, CCV_DCU_LOAD_QUEUE_BOUND 186, and the probe read
-  273 (with MLC's writeback ack, 55). coremark128: 16,565 retired, +0.10%
+  their own age CCV_DCU_PARK_W_FILL = 4. A fill answer launches by F + 27
+  (CCV_DCU_FILL_ANSWER_BOUND), against its 32-cycle credit check. The park
+  grows to banks x (k + 2 in flight) = 32, since reserving at read issue
+  cost 0.86% on coremark128. With the level's lambda = 2 + link stages = 2
+  (TI-718; AR's rows used MA's 3), the parked bound (CCV_DCU_RSP_STAGE_BOUND)
+  is 31, CCV_DCU_LOAD_QUEUE_BOUND 185, and the probe read 271 (with MLC's
+  writeback ack, 55), as TI landed them in eb2dbab0. coremark128: 16,565 retired, +0.10%
   against park 0 and +0.51% against W_f 8; peak park 18, 0 CHECKs.
 - **S1 and streams (MI-137, DI-126):** S1 is 15,596 cycles with the
   level tied low, on slot 0 only, and on all slots, 0.00%; stream w16
