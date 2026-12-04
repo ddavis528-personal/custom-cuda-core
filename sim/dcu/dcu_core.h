@@ -74,6 +74,7 @@ struct Req {
   uint64_t tid = 0;  ///< trace identity, carried to the response
   bool reread = false;   ///< pipe C: the true way's read after a mispredict
   bool ent_gone = false; ///< its entry credit went back already (a re-read, a relook)
+  bool ce_fix = false;   ///< a CE's second answer: the line re-read through bstm's corrector (MA rev 441 (2))
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
 };
 
@@ -185,6 +186,10 @@ struct Config {
   uint64_t ue_line = 0, ue_line_at = 0;
   unsigned ue_track = ccv::prov::kDcuUeTrack;   ///< CCV_DCU_UE_TRACK
   unsigned ecc_every = 0;        ///< CCV_DCU_ECC_INJECT: a stored bit of every Nth read hit flipped
+  /// CCV_DCU_CE_SECOND (MA rev 441 (2)): every CE answer is followed by a
+  /// second answer on its req_id, the line re-read through bstm's corrector
+  /// (syndrome zero), as a late answer; off until both MIUs take it.
+  bool ce_second = false;
   std::string brk = "none";      ///< the run's negative control (--break)
 };
 

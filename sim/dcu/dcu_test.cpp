@@ -638,6 +638,39 @@ int main(int argc, char **argv) {
     EXPECT(t2 < t1 + c.gap && r2->flip == r1->flip, "the second read does not wait, and sees the same bit");
   });
 
+  // MA rev 441 (2), CCV_DCU_CE_SECOND: a CE's answer is followed by a second
+  // on the same req_id, the line re-read through bstm's corrector (syndrome
+  // zero), a late answer within the response stage's bound of the first
+  // read. ce-second-drop, the control, sends only the first.
+  for (bool ctl : {false, true})
+    test(ctl ? "ce-second-drop-control" : "ce-second-answer", [&] {
+      Config c = cfg(9);
+      c.ecc_every = 1;
+      c.ce_second = true;
+      c.rs_check = true;
+      if (ctl) c.brk = "ce-second-drop";
+      Bench b(c);
+      warm(b, 0x7000);
+      const uint64_t t0 = b.t;
+      b.reqs[t0] = {rd(0, 1, 0x7000)};
+      b.run(t0 + 80);
+      std::vector<std::pair<uint64_t, const Rsp *>> a;
+      for (const auto &l : b.rsps)
+        if (l.r.req_id == 1) a.push_back({l.t, &l.r});
+      if (ctl) {
+        EXPECT(a.size() == 1 && a[0].second->flip >= 0, "the control sends only the CE answer");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(a.size() == 2, "two answers on req_id 1, got %zu", a.size());
+      if (a.size() != 2) return;
+      EXPECT(a[0].second->flip >= 0 && a[1].second->flip < 0, "the CE answer, then the corrected one");
+      EXPECT(a[0].second->line == a[1].second->line, "the same line, corrected");
+      EXPECT(a[1].first - a[0].first <= b.core.rsBound(), "second %llu cycles after the first",
+             (unsigned long long)(a[1].first - a[0].first));
+      std::printf("  ce-second: %llu cycles after the first answer\n", (unsigned long long)(a[1].first - a[0].first));
+    });
+
   // dcu_fix (slice 1): one rewrite in flight and one pending. Three CEs in
   // one cycle, in three banks: two are rewritten, read then written 5 cycles
   // later, and the third is counted (ce_rewrite_full) and not rewritten. The
@@ -1571,10 +1604,12 @@ int main(int argc, char **argv) {
   // built from its Config, equal the params' derives at the defaults; a bank
   // waiter under an endless stream of on-time hits is served within it.
   // bank-age-ignored, the control, starves it past, and the CHECK refuses.
-  for (bool ignored : {false, true})
-    test(ignored ? "load-queue-bound-control" : "load-queue-bound", [&] {
+  for (int v : {0, 1, 2})
+    test(v == 1 ? "load-queue-bound-control" : v == 2 ? "load-queue-bound-ce" : "load-queue-bound", [&] {
+      const bool ignored = v == 1;
       Config c = cfg(9);
       if (ignored) c.brk = "bank-age-ignored";
+      if (v == 2) c.ecc_every = 1, c.ce_second = true;   // MA rev 441 (2): every read a CE
       Bench b(c);
       EXPECT(b.core.lqBound() == ccv::prov::kDcuLoadQueueBound, "CCV_DCU_LOAD_QUEUE_BOUND %u, params %u",
              b.core.lqBound(), ccv::prov::kDcuLoadQueueBound);
@@ -1590,14 +1625,22 @@ int main(int argc, char **argv) {
       warm(b, bank0(3), 62);
       const uint64_t P = b.t;
       b.reqs[P] = {rd(0, 2, bank0(2)), rd(1, 1, bank0(1))};
-      for (unsigned k = 1; k != 120; ++k) b.reqs[P + 2 * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
-      b.run(P + 300);
+      // Every read a CE costs its bank a re-read and a rewrite: the -ce
+      // stream comes at half the rate, as MIU's credits would pace it (the
+      // bench does not model request credits).
+      const unsigned gap = v == 2 ? 4 : 2;
+      for (unsigned k = 1; k != 120; ++k) b.reqs[P + gap * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
+      b.run(P + 150 * gap);
       if (ignored) {
         EXPECT(refused(b, "past CCV_DCU_LOAD_QUEUE_BOUND"), "the control is refused");
         return;
       }
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
       EXPECT(b.h.peaks["dcu_wait_max"] <= b.core.lqBound(), "waited %llu", (unsigned long long)b.h.peaks["dcu_wait_max"]);
+      if (v == 2)
+        std::printf("  load-queue-bound-ce: wait max %llu, rsp stage max %llu, ce re-reads %llu\n",
+                    (unsigned long long)b.h.peaks["dcu_wait_max"], (unsigned long long)b.h.peaks["dcu_rsp_stage_max"],
+                    (unsigned long long)b.h.bins["dcu_ce_reread"]);
     });
 
   // The response stage's bound (MA rev 416-417): a late answer parks, then
@@ -1605,11 +1648,17 @@ int main(int argc, char **argv) {
   // stands, so its re-read finds a slot within 28 of its read. dcu-no-yield,
   // the control, never raises the level: the stream keeps the slots, and the
   // CHECK refuses.
-  for (const char *mode : {"bound", "dcu-no-yield"})
+  for (const char *mode : {"bound", "dcu-no-yield", "bound-ce"})
     test(std::string("rsp-stage-").append(mode).c_str(), [&] {
       Config c = cfg(9);
       const bool ctl = std::string(mode) == "dcu-no-yield";
       if (ctl) c.brk = mode;
+      const bool ce = std::string(mode) == "bound-ce";
+      // MA rev 441 (2): every read a CE. The stream is the bound test's, which
+      // the CE re-reads take past the banks' entries (the bench does not
+      // pace requests by MIU's credits), so over-admission is binned here,
+      // not refused: the response stage's bound is what this variant holds.
+      if (ce) c.ecc_every = 1, c.ce_second = true, c.credits_strict = false;
       c.rs_check = true;
       Bench b(c);
       b.yield = true;
@@ -1635,6 +1684,10 @@ int main(int argc, char **argv) {
       EXPECT(b.h.bins["dcu_rsp_parked"] >= 1 && b.h.bins["dcu_slot_guarantee"] >= 1, "parked %llu, level %llu",
              (unsigned long long)b.h.bins["dcu_rsp_parked"], (unsigned long long)b.h.bins["dcu_slot_guarantee"]);
       EXPECT(b.rsp(2) != nullptr, "the parked answer launched");
+      if (ce)
+        std::printf("  rsp-stage-bound-ce: rsp stage max %llu, wait max %llu, ce re-reads %llu, second answers %llu\n",
+                    (unsigned long long)b.h.peaks["dcu_rsp_stage_max"], (unsigned long long)b.h.peaks["dcu_wait_max"],
+                    (unsigned long long)b.h.bins["dcu_ce_reread"], (unsigned long long)b.h.bins["dcu_ce_second"]);
     });
 
   // MA rev 423: the park holds banks x (k + i) = 32 and is never full. A
@@ -1642,10 +1695,12 @@ int main(int argc, char **argv) {
   // they drain, parks k per bank plus the reads in flight past the cap
   // (24 here); the control, banks x k = 16 entries, overflows and the
   // CHECK refuses.
-  for (const char *mode : {"bound", "banks-x-k"})
+  for (const char *mode : {"bound", "banks-x-k", "bound-ce"})
     test(std::string("park-full-").append(mode).c_str(), [&] {
       Config c = cfg(9);
       const bool ctl = std::string(mode) == "banks-x-k";
+      const bool ce = std::string(mode) == "bound-ce";
+      if (ce) c.ecc_every = 1, c.ce_second = true;   // MA rev 441 (2): every read a CE
       if (ctl) c.park = c.banks * c.park_bank;
       EXPECT(c.park == (ctl ? 16u : 32u), "park entries %u", c.park);
       Bench b(c);
@@ -1681,6 +1736,10 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
       EXPECT(b.h.peaks["dcu_park_max"] > c.banks * c.park_bank, "the park passed banks x k: %llu",
              (unsigned long long)b.h.peaks["dcu_park_max"]);
+      if (ce)
+        std::printf("  park-full-bound-ce: park max %llu, rsp stage max %llu, wait max %llu, ce re-reads %llu\n",
+                    (unsigned long long)b.h.peaks["dcu_park_max"], (unsigned long long)b.h.peaks["dcu_rsp_stage_max"],
+                    (unsigned long long)b.h.peaks["dcu_wait_max"], (unsigned long long)b.h.bins["dcu_ce_reread"]);
     });
 
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);

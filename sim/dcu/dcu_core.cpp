@@ -701,7 +701,10 @@ void Core::serveLook(const Req &r, uint64_t born) {
   // credits and MIU, short of them, sends that bank nothing.
   const bool hold = c_.late_credit && (late || r.reread) && c_.brk != "late-own-slot" && !r.ent_gone &&
                     !(ue == 2 && c_.brk != "ue-answer");
-  if (!hold) entLeave(b, r, hit_ret);
+  // A UE's withheld read leaves now; any other hit leaves once its answer
+  // is known not to be a CE that DCU answers again (below).
+  const bool left_early = !hold && ue == 2;
+  if (left_early) entLeave(b, r, hit_ret);
   if (ue == 2) {
     // Core-fatal (AR 370 (4), AR 389, TI-487 (3)): DCU withholds the read.
     // MIU completes it on the machine-check kill, with no data. ue-answer,
@@ -727,7 +730,15 @@ void Core::serveLook(const Req &r, uint64_t born) {
   Rsp s = rspFor(r);
   s.data = true;
   s.line = w->data;
-  s.flip = eccOnHit(*w, r);
+  // A CE's second answer reads through bstm's corrector: syndrome zero,
+  // whatever the array still holds (MA rev 441 (2)).
+  s.flip = r.ce_fix ? -1 : eccOnHit(*w, r);
+  if (r.ce_fix) h_.hit("dcu_ce_second");
+  // MA rev 441 (2): a CE answered again keeps its lookup entry (MIU's
+  // credit) until its re-read, so MIU's credits pace the re-reads and
+  // the bank's work per entry stays counted (CCV_DCU_LOAD_QUEUE_BOUND).
+  const bool ce_again = c_.ce_second && s.flip >= 0 && !r.ce_fix && c_.brk != "ce-second-drop";
+  if (!hold && !left_early && !ce_again) entLeave(b, r, hit_ret);
   s.hit = true;
   if (noCompare() && wp_miss) {
     s.flip = -1;
@@ -737,11 +748,11 @@ void Core::serveLook(const Req &r, uint64_t born) {
     const Way *p = predictedWay(r.pa);
     if (p) s.line = p->data;
   }
-  if (r.reread) h_.hit("dcu_wp_reread");
+  if (r.reread && !r.ce_fix) h_.hit("dcu_wp_reread");
   if ((late || r.reread) && c_.brk != "late-own-slot") s.bank = int(b);
   s.pa = r.pa;
   s.way = int(w - l1_.data());
-  if (hold) s.ent = int(b);
+  if (hold && !ce_again) s.ent = int(b);   // a CE answered again: its re-read returns the entry
   // The park's per-set reservation (MA rev 408): parked answers plus reads
   // issued and not yet answered in a set stay within ways - 1, so a victim
   // pick always finds an unpinned way. Measured here, at the read's issue:
@@ -758,6 +769,21 @@ void Core::serveLook(const Req &r, uint64_t born) {
   }
   s.born = born + dOff();   // its D: a late answer's age counts from there
   respond(now_ + launchOff(), s);
+  // MA rev 441 (2): a CE answer is no answer to MIU, which withholds the
+  // completion and keeps the req_id; DCU sends the corrected line as a
+  // second answer, a re-read of the line through bstm's corrector, queued
+  // in its bank like a mispredict's re-read, holding the lookup's entry,
+  // and answered as a late answer, its age from the first read's D. Never
+  // dropped: it waits in the bank's queue.
+  // ce-second-drop, the control, drops it, and MIU must find the id
+  // never answered.
+  if (ce_again) {
+    Req x = r;
+    x.reread = true;   // its entry, if still held, leaves at its read (or its launch, under late_credit)
+    x.ce_fix = true;
+    bq_[b].push_back(Acc{Acc::Look, born, now_ + 2, r.pa, x, 0, {}});
+    h_.hit("dcu_ce_reread");
+  }
 }
 
 void Core::serve(const Acc &a, uint64_t born) {
