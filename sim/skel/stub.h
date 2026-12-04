@@ -11,6 +11,8 @@
 #define CCV_SKEL_STUB_H
 
 #include "kernel.h"
+#include "secded.h"
+#include "wayfold.h"
 
 #include "ccv/event.h"
 #include "ccv_params.h"
@@ -49,7 +51,8 @@ struct Ch {
            ooe_ret = chanId("ccv_ooe_miu_retire"), ooe_fet = chanId("ccv_ooe_fet_redirect"),
            ooe_free = chanId("ccv_ooe_fet_ckpt_free"), miu_dcu = chanId("ccv_miu_dcu_req"),
            dcu_miu = chanId("ccv_dcu_miu_rsp"), dcu_mlc = chanId("ccv_dcu_mlc_req"),
-           mlc_dcu = chanId("ccv_mlc_dcu_rsp"), fet_mlc = chanId("ccv_fet_mlc_ifill"),
+           mlc_dcu = chanId("ccv_mlc_dcu_rsp"), mlc_dcu_probe = chanId("ccv_mlc_dcu_probe"),
+           dcu_mlc_probe_ack = chanId("ccv_dcu_mlc_probe_ack"), fet_mlc = chanId("ccv_fet_mlc_ifill"),
            mlc_fet = chanId("ccv_mlc_fet_ifill_rsp"), miu_fet = chanId("ccv_miu_fet_itlb"),
            fet_miu = chanId("ccv_fet_miu_itlb_req"), mlc_exb = chanId("ccv_mlc_exb_req"),
            exb_mlc = chanId("ccv_exb_mlc_rsp"), exb_ext = chanId("ccv_exb_ext_out"),
@@ -58,6 +61,8 @@ struct Ch {
            // Notices (OA-23): each promises its partner's valid on the same
            // slot a fixed lead after the notice lands.
            fill_ntc = chanId("ccv_dcu_miu_fill_ntc"), cmpl_hint = chanId("ccv_miu_ooe_cmpl_hint"),
+           // DCU's per-bank credit returns (MA-25).
+           dcu_cred = chanId("ccv_dcu_miu_cred"),
            // Demotion and migration (TI-24).
            ooe_status = chanId("ccv_ooe_rau_status"), rau_demote = chanId("ccv_rau_ooe_demote"),
            ooe_drained = chanId("ccv_ooe_rau_drained"), ooe_map = chanId("ccv_ooe_rcu_map"),
@@ -67,6 +72,8 @@ struct Ch {
            pca_rcu = chanId("ccv_pca_rcu_mig"), pca_fet = chanId("ccv_pca_fet_mig"),
            // The replay drain (TI-21): a demoted warp's orphans are home.
            miu_ready = chanId("ccv_miu_rau_ready"),
+           // The machine check (AR 370): DCU's error levels, CRU's kill request.
+           dcu_cru_err = chanId("ccv_dcu_cru_err"), cru_rau_cfg = chanId("ccv_cru_rau_cfg"),
            // Barriers (TI-40): SYU's inputs and its three answers.
            rau_syu = chanId("ccv_rau_syu_alloc"), ooe_syu = chanId("ccv_ooe_syu_bar"),
            syu_ooe = chanId("ccv_syu_ooe_rel"), syu_fet = chanId("ccv_syu_fet_rel"),
@@ -74,7 +81,13 @@ struct Ch {
            // .shared (TI's rev 230): MIU's passes to SPM and its answers.
            miu_spm = chanId("ccv_miu_spm_req"), spm_miu = chanId("ccv_spm_miu_rsp"),
            // TI-46 (b): decode-queue credits back to FET.
-           ooe_cred = chanId("ccv_ooe_fet_decq_credit");
+           ooe_cred = chanId("ccv_ooe_fet_decq_credit"),
+           // The host launch path (Q-50; WA-1, WA-7, AR 468; task 118): CRU's
+           // grid beats, RAU's grid events, RAU's zero of a freed SPM region
+           // and SPM's answer (WA-8), and MIU's drain level (WA-16 (2)).
+           cru_rau_grid = chanId("ccv_cru_rau_grid"), rau_cru_evt = chanId("ccv_rau_cru_grid_evt"),
+           rau_spm_zero = chanId("ccv_rau_spm_zero"), spm_zero_done = chanId("ccv_spm_rau_zero_done"),
+           miu_rau_drain = chanId("ccv_miu_rau_drain");
 };
 inline const Ch &ch() { static const Ch c; return c; }
 /// ccv_ooe_syu_bar's bar_kind and ccv_rau_syu_alloc's syu_alloc_op (TI-40).
@@ -117,6 +130,81 @@ inline Line getLine(const Bits &b, uint32_t lsb) {
   return l;
 }
 
+// ---- L1 check bits on ccv_dcu_miu_rsp (MA-28 (c), AR 401; MA-29, AR 404) ------
+// The stored SECDED check bits of each CCV_DCU_ECC_K-bit code word of the
+// slot's line, (137,128) at K = 128: 9 a word, 72 a slot
+// (CCV_DCU_ECC_CHECK_W), the code rtl/common's SECDED computes (secded.h).
+constexpr unsigned kEccK = ccv::kDcuEccK;                 // data bits a code word
+constexpr unsigned kEccBytes = kEccK / 8;
+constexpr unsigned kLineWords = kLine / kEccBytes;        // code words a slot
+inline const Secded &secdedL1() { static const Secded s(kEccK); return s; }
+inline unsigned eccR() { return secdedL1().checkBits(); }
+static_assert(kLine * 8 % kEccK == 0 && kEccK % 8 == 0, "CCV_DCU_ECC_K");
+inline Bits lineWord(const Line &l, unsigned w) {
+  Bits d(kEccK);
+  for (unsigned b = 0; b != kEccBytes; ++b) d.set(8 * b, 8, l[kEccBytes * w + b]);
+  return d;
+}
+/// DCU's side: the check bits of the line it sends.
+inline void putCheckBits(Bits &r, uint32_t lsb, const Line &l) {
+  assert(kLineWords * eccR() == ccv::kDcuEccCheckW);
+  for (unsigned w = 0; w != kLineWords; ++w)
+    r.set(lsb + eccR() * w, eccR(), secdedL1().encode(lineWord(l, w)));
+}
+/// MIU's side (R2): every word corrected by its check bits; true when any
+/// word's syndrome is non-zero, the OR over the slot's code words.
+inline bool fixLine(Line &l, const Bits &r, uint32_t lsb) {
+  bool any = false;
+  for (unsigned w = 0; w != kLineWords; ++w) {
+    const Secded::Result x =
+        secdedL1().decode(lineWord(l, w), uint32_t(r.get(lsb + eccR() * w, eccR())));
+    if (!x.syn) continue;
+    any = true;
+    for (unsigned b = 0; b != kEccBytes; ++b) l[kEccBytes * w + b] = uint8_t(x.q.get(8 * b, 8));
+  }
+  return any;
+}
+/// Whether any word of the line has a double-bit syndrome: a recovered UE's
+/// first answer (MIU spec rev 163, ECC; DCU slice 2 part 4; MI-20).
+inline bool lineUe(const Line &l, const Bits &r, uint32_t lsb) {
+  for (unsigned w = 0; w != kLineWords; ++w)
+    if (secdedL1().decode(lineWord(l, w), uint32_t(r.get(lsb + eccR() * w, eccR()))).ded) return true;
+  return false;
+}
+/// Whether every word's syndrome is zero.
+inline bool lineClean(const Line &l, const Bits &r, uint32_t lsb) {
+  for (unsigned w = 0; w != kLineWords; ++w)
+    if (secdedL1().decode(lineWord(l, w), uint32_t(r.get(lsb + eccR() * w, eccR()))).syn) return false;
+  return true;
+}
+
+// ---- The way predictor's fold (MA-30, AR 405 (3)) -------------------------------
+// wayfold.h's fold of the tag, PA[47:7+s], k = CCV_DCU_WAYPRED_BITS and
+// s = log2 CCV_DCU_SETS (the environment's override each, the same on both
+// sides, as the DCU stub's and model's sets); 0 when off. The page's part,
+// PA[47:16], starts above the set index at its built size (MA-33 (3)).
+static_assert(kWayFoldLo == 7 + ccv::prov::kWDcuSet, "the fold's tag is above the set index");
+static_assert(kWayFoldLo + kWayFoldW == ccv::prov::kWPa, "the fold's tag ends at the PA's top");
+inline unsigned wayPredBits() {
+  static const unsigned k = [] {
+    const char *v = std::getenv("CCV_DCU_WAYPRED_BITS");
+    return v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : unsigned(ccv::prov::kDcuWaypredBits);
+  }();
+  return k;
+}
+/// log2 of the L1's sets: CCV_DCU_SETS, or the environment's, read as the
+/// DCU stub's setsOf() and the model's config read it.
+inline unsigned dcuSetBits() {
+  static const unsigned b = [] {
+    const char *v = std::getenv("CCV_DCU_SETS");
+    unsigned n = v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : unsigned(ccv::prov::kDcuSets);
+    if (!(n >= 1 && n <= 65536 && !(n & (n - 1)))) n = unsigned(ccv::prov::kDcuSets);
+    return wayFoldSetBits(n);
+  }();
+  return b;
+}
+inline unsigned paFold(uint64_t pa) { return wayFold(pa, wayPredBits(), dcuSetBits()); }
+
 // ---- S1 wire conventions (docs/skeleton.md lists them) ------------------------
 //
 // Placeholders for encodings the payload spec leaves to the owning block.
@@ -134,7 +222,8 @@ enum : unsigned { kAllocFree = 0, kAllocLaunch = 1,      // rau_ooe_alloc.alloc_
                   kAllocRestoreAlloc = 2, kAllocRestoreActivate = 3 };
 enum : unsigned { kSpaceGlobal = 0, kSpaceShared = 1 }; // ooe_miu_memop.space
 enum : unsigned { kFaultNone = 0, kFaultFetch = 1,          // CCV_W_FAULT_CAUSE (ISA §12)
-                  kFaultIllegal = 2, kFaultAddr = 6, kFaultShared = 7, kFaultRo = 8 };
+                  kFaultIllegal = 2, kFaultAddr = 6, kFaultShared = 7, kFaultRo = 8,
+                  kFaultMachine = 10 };                     // F-MACHINE (O-86, AR 370)
 /// ccv_miu_spm_req's spm_op (CCV_L_W_SPM_OP, preliminary): a pass reads or
 /// writes its banks' words under byte_mask.
 enum : unsigned { kSpmRead = 0, kSpmWrite = 1 };
@@ -584,11 +673,14 @@ inline const OpInfo *opByCode(unsigned c) {
 /// wrap -- a reused id would let a response match the wrong request.
 class IdPool {
 public:
-  /// `cap_env`, if set in the environment, narrows the pool below the
-  /// width for a coverage run: the exhaustion path a wider hop no longer
-  /// reaches (CCV_MIU_DCU_IDS; MA-6 widened MIU -> DCU to 64 ids).
-  explicit IdPool(unsigned chan, const char *cap_env = nullptr)
+  /// `cap` narrows the pool below the width when the block holds fewer ids
+  /// than its req_id can name (MIU's CCV_MIU_DCU_IDS, 160 inside 8 bits;
+  /// MA-34). `cap_env`, if set in the environment, narrows it further for a
+  /// coverage run: the exhaustion path a wider hop no longer reaches
+  /// (CCV_MIU_DCU_IDS=16; MA-6 widened MIU -> DCU to 64 ids).
+  explicit IdPool(unsigned chan, const char *cap_env = nullptr, unsigned cap = 0)
       : n_(1u << field(chan, "req_id").width) {
+    if (cap >= 1 && cap < n_) n_ = cap;
     if (const char *v = cap_env ? std::getenv(cap_env) : nullptr; v && *v) {
       const unsigned c = unsigned(std::strtoul(v, nullptr, 10));
       if (c >= 1 && c < n_) n_ = c;
@@ -603,6 +695,8 @@ public:
   }
   bool release(unsigned i) { return used_.erase(i) != 0; }
   bool empty() const { return used_.empty(); }
+  unsigned cap() const { return n_; }                       ///< ids it may hold
+  unsigned inUse() const { return unsigned(used_.size()); } ///< ids out now
 private:
   unsigned n_;
   std::set<unsigned> used_;
@@ -632,9 +726,10 @@ public:
     // Every sender is clocked exactly once a cycle, launching or not.
     for (size_t j = 0; j != outs.size(); ++j) {
       Pend &p = pend_[j];
-      outs[j].tx->cycle(p.go, p.msg, p.tid);
+      outs[j].tx->cycle(p.go, p.msg, p.tid, p.exempt);
       if (p.go) logLaunch(uint16_t(outs[j].ci->chan), p.msg, p.tid);
-      p.go = false;
+      if (p.go && outs[j].ci->chan == ch().rau_ooe) bindOnAlloc(p.msg);
+      p.go = p.exempt = false;
     }
     if (busy() || kill_pending_) ++k_.busy;
     // A message left in a receiver is one this stub does not handle. The
@@ -664,9 +759,20 @@ protected:
     const int j = outIdx(chan, slot, inst);
     return !pend_[j].go && outs[j].tx->canSend();
   }
+  /// Under the run's declared credit exemptions (Kernel::credit_exempt;
+  /// schema credit_exempt, AR 436, TI-619), a message its channel exempts
+  /// goes credit-free here too, so a sender written before the exemption
+  /// spends none on it; exempt-any (control (i)) sends every message on
+  /// such a channel credit-free, which Sender::badExempt counts.
   void send(unsigned chan, unsigned slot, const Bits &msg, uint64_t tid,
             unsigned inst = 0) {
     const int j = outIdx(chan, slot, inst);
+    if (k_.credit_exempt && outs[j].tx->hasExemption() &&
+        (outs[j].tx->exempts(msg) || k_.brk == "exempt-any") && !pend_[j].go &&
+        outs[j].tx->canSendExempt()) {
+      sendExempt(chan, slot, msg, tid, inst);
+      return;
+    }
     if (pend_[j].go || !outs[j].tx->canSend()) {
       std::fprintf(stderr, "%s: send on %s slot %u without a credit\n", kind(),
                    kChans[chan].name, slot);
@@ -685,7 +791,34 @@ protected:
           break;
         }
     }
-    pend_[j] = {true, msg, tid};
+    pend_[j] = {true, msg, tid, false};
+  }
+  /// Whether a credit-exempt message may go on a slot this cycle: the run's
+  /// exemptions are in force, the channel declares one, nothing is pending
+  /// and there is no stall. No credit is needed.
+  bool canExempt(unsigned chan, unsigned slot, unsigned inst = 0) {
+    const int j = outIdx(chan, slot, inst);
+    return k_.credit_exempt && !pend_[j].go && outs[j].tx->canSendExempt();
+  }
+  /// Send `msg` under its channel's declared credit exemption (schema
+  /// credit_exempt; AR 436, TI-619): with no credit, spending none. Only
+  /// where canExempt() holds; a payload the exemption does not cover is a
+  /// check failure here, and is still sent credit-free, so Sender::badExempt
+  /// and the checker bank witness it too.
+  void sendExempt(unsigned chan, unsigned slot, const Bits &msg, uint64_t tid,
+                  unsigned inst = 0) {
+    const int j = outIdx(chan, slot, inst);
+    if (!canExempt(chan, slot, inst)) {
+      std::fprintf(stderr, "%s: credit-exempt send on %s slot %u, which may not take one now "
+                   "(exemptions %s, declared %d)\n", kind(), kChans[chan].name, slot,
+                   k_.credit_exempt ? "in force" : "not in force",
+                   int(outs[j].tx->hasExemption()));
+      std::abort();
+    }
+    if (!outs[j].tx->exempts(msg) && k_.brk != "exempt-any")
+      k_.fail("%s: a credit-free send on slot %u of a payload its exemption does not cover",
+              kChans[chan].name, slot);
+    pend_[j] = {true, msg, tid, true};
   }
   /// The credits a slot holds now: a sender that promises a message for a
   /// later cycle (a notice's partner, OA-23) keeps one back for it.
@@ -778,6 +911,9 @@ protected:
   }
   /// Under creditAtRelease: the resource one taken message held is free.
   void release(unsigned chan, unsigned slot, unsigned inst = 0) { rx(chan, slot, inst).release(); }
+  /// Under creditAtRelease: the message just taken on `slot` holds no
+  /// credit, by its channel's declared exemption (Receiver::exempt).
+  void exempt(unsigned chan, unsigned slot, unsigned inst = 0) { rx(chan, slot, inst).exempt(); }
   /// The oldest message on a slot, left in place.
   const Receiver::Msg &peek(unsigned chan, unsigned slot, unsigned inst = 0) {
     return rx(chan, slot, inst).front();
@@ -798,6 +934,19 @@ protected:
   uint64_t now_ = 0;
 
 private:
+  /// The host's binding of a context to its oracle (WI-26 (1), TI-707),
+  /// whichever RAU sends the allocation: its launch and restore-allocate
+  /// bind it by the ctaid and warp_in_cta they carry, its free releases it.
+  /// Observed as the message goes, for the checks only.
+  void bindOnAlloc(const Bits &m) {
+    const Ch &c = ch();
+    const unsigned w = unsigned(get(m, c.rau_ooe, "warp_id"));
+    const unsigned op = unsigned(get(m, c.rau_ooe, "alloc_op"));
+    if (op == kAllocLaunch || op == kAllocRestoreAlloc)
+      k_.bindCtx(w, uint32_t(get(m, c.rau_ooe, "ctaid")), uint32_t(get(m, c.rau_ooe, "warp_in_cta")));
+    else if (op == kAllocFree)
+      k_.unbindCtx(w);
+  }
   Receiver &rx(unsigned chan, unsigned slot, unsigned inst) {
     auto it = in_.find({chan, inst, slot});
     if (it == in_.end()) {
@@ -856,7 +1005,7 @@ private:
   uint32_t kill_mask_ = 0;
   unsigned kill_epoch_ = 0;
 
-  struct Pend { bool go = false; Bits msg; uint64_t tid = 0; };
+  struct Pend { bool go = false; Bits msg; uint64_t tid = 0; bool exempt = false; };
   bool built_ = false;
   std::map<std::tuple<unsigned, unsigned, unsigned>, int> out_, in_;
   std::vector<Pend> pend_;

@@ -50,11 +50,39 @@ module ccv_cru (
   assign csr_credit = '0;
   assign ooe_cru_fault_credit = '0;
   assign ooe_cru_fault_stall = '0;
+  assign dcu_cru_err_credit = '0;
+  assign dcu_cru_err_stall = '0;
+  assign pca_cru_err_credit = '0;
+  assign pca_cru_err_stall = '0;
   assign cru_rau_cfg_valid = '0;
   assign cru_rau_cfg_payload = '0;
   assign cru_rau_cfg_wake = '0;
 `ifdef CCV_TRACE
   assign cru_rau_cfg_tid = '0;
 `endif
+  assign cru_rau_grid_valid = '0;
+  assign cru_rau_grid_payload = '0;
+  assign cru_rau_grid_wake = '0;
+`ifdef CCV_TRACE
+  assign cru_rau_grid_tid = '0;
+`endif
+  assign rau_cru_grid_evt_credit = '0;
+  assign rau_cru_grid_evt_stall = '0;
+  assign cru_fet_inval_valid = '0;
+  assign cru_fet_inval_payload = '0;
+  assign cru_fet_inval_wake = '0;
+`ifdef CCV_TRACE
+  assign cru_fet_inval_tid = '0;
+`endif
+  assign fet_cru_inval_done_credit = '0;
+  assign fet_cru_inval_done_stall = '0;
+  assign cru_miu_inval_valid = '0;
+  assign cru_miu_inval_payload = '0;
+  assign cru_miu_inval_wake = '0;
+`ifdef CCV_TRACE
+  assign cru_miu_inval_tid = '0;
+`endif
+  assign miu_cru_inval_done_credit = '0;
+  assign miu_cru_inval_done_stall = '0;
 endmodule
 /* verilator lint_on UNUSEDSIGNAL */

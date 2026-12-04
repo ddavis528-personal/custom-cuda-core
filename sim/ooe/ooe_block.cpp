@@ -54,12 +54,6 @@ public:
     for (unsigned w = 0; w != k.orcs.size(); ++w) {
       k.ratOf(w);
       k.pratOf(w, core_.config().rename_preds);
-      // The final-exit assertion's lanes: the CTA's threads past this warp's
-      // first, as RAU's launch names them (TI-27 (a)); a check, not OOE's
-      // state.
-      const unsigned t = k.orcs[w].threads, first = 32 * k.orcs[w].warp_in_cta;
-      const unsigned n = t <= first ? 0 : t - first;
-      if (t && n < 32) core_.expectLanes(w, n ? (1u << n) - 1 : 0);
     }
     // A full decode queue holds DEC's uops in their slots: its backpressure.
     holdsBack(ch().dec_ooe);
@@ -138,6 +132,17 @@ private:
   }();
   std::array<unsigned, ccv::kTier1Warps> cred_prev_{}, cred_in_{};
   uint32_t cred_rel_ = 0;
+  /// OA 463 (re:OI-194): credits held decq_credit_lag cycles before they
+  /// leave, per slot: (cycle due, count, released).
+  struct CredDue { uint64_t at; unsigned n; bool rel; };
+  std::array<std::deque<CredDue>, ccv::kTier1Warps> cred_dly_{};
+  /// OA 455 (A, re OI-188): FET's count is credits sent less returned, never
+  /// reseeded, so OOE returns one credit for every uop it consumes. Those of
+  /// a warp with no tier-1 slot to return them on (a uop of a stale epoch
+  /// arriving after its release, or the slot's queue dropped at the
+  /// release) wait here, per warp_id, and go back on its next slot. Bounded
+  /// by what a warp may have outstanding, which the return field holds.
+  std::map<std::string, unsigned long long> strag_seen_;   ///< AR 395 bins
   int map_ = optChan("ccv_ooe_rcu_map"), bar_ = optChan("ccv_ooe_syu_bar");
   int drained_ = optChan("ccv_ooe_rau_drained"), status_ = optChan("ccv_ooe_rau_status");
   int fault_ = optChan("ccv_ooe_cru_fault");
@@ -168,9 +173,10 @@ private:
     // TI-46 (b), DA tab rev 96: FET holds each warp's share as credits on
     // ccv_ooe_fet_decq_credit, so OOE refuses no uop for a per-warp reason.
     c.decq_warp_max = 0;
-    unsigned data_link = ccv::kLatHop, cmpl_link = ccv::kLatHop;
+    unsigned data_link = ccv::kLatHop, cmpl_link = ccv::kLatHop, credit_link = ccv::kLatHop;
     for (const ChanInst &ci : kChanInsts) {
       if (ci.chan == chanId("ccv_ooe_fet_redirect")) c.redirect_lat = ccv::kLatHop + ci.stages + ci.bnd_rx;
+      if (ci.chan == chanId("ccv_ooe_fet_decq_credit")) credit_link = ccv::kLatHop + ci.stages + ci.bnd_rx;
       if (ci.chan == chanId("ccv_ooe_rcu_issue")) c.issue_link = ccv::kLatHop + ci.stages + ci.bnd_rx;
       if (ci.chan == chanId("ccv_rcu_ooe_done")) c.done_link = ccv::kLatHop + ci.stages + ci.bnd_rx;
       if (ci.chan == chanId("ccv_miu_rcu_data")) data_link = ccv::kLatHop + ci.stages + ci.bnd_rx;
@@ -187,6 +193,17 @@ private:
                    c.cmpl_wake_delay, want);
       std::abort();
     }
+    // AR 395 (2), OA 458: a walked uop's credit lands no earlier than its
+    // beat; OOE holds it past the beat's send by the redirect's crossing
+    // less the credit's (CCV_LAT_DECQ_CREDIT_DELAY on TI's ti-mi9 derives
+    // the same from params/links.json; read it from there once it lands).
+    c.decq_credit_delay = c.redirect_lat > credit_link ? c.redirect_lat - credit_link : 0;
+    // TI-493's controls: no-straggler-walk drops a demoted warp's straggler
+    // by its epoch, its lanes' beat lost; straggler-early-credit returns its
+    // credit before its beat leaves.
+    c.straggler_walk = k.brk != "no-straggler-walk";
+    c.inject_straggler_early_credit = k.brk == "straggler-early-credit";
+    c.inject_due_epoch_lost = k.brk == "due-epoch-lost";
     if (const char *s = std::getenv("CCV_OOE_CONFIG")) {
       const std::string e = c.apply(s);
       if (!e.empty()) {
@@ -342,6 +359,16 @@ private:
       a.warp_in_cta = uint32_t(get(m.payload, c.rau_ooe, "warp_in_cta"));
       a.barrier_count = unsigned(get(m.payload, c.rau_ooe, "barrier_count"));
       a.cta_slot = unsigned(get(m.payload, c.rau_ooe, "cta_slot"));
+      // The final-exit assertion's lanes: the CTA's threads past this warp's
+      // first, as RAU's launch names them (TI-27 (a)); a check, not OOE's
+      // state. Set at each launch from the oracle the host binds the context
+      // to (WI-26 (1)), so a reused context takes its new warp's.
+      if (a.op == kAllocLaunch) {
+        const Oracle &o = k_.orcOf(a.warp);
+        const unsigned t = o.threads, first = 32 * o.warp_in_cta;
+        const unsigned n = t <= first ? 0 : t - first;
+        core_.expectLanes(a.warp, t && n < 32 ? (n ? (1u << n) - 1 : 0) : ooe::kFullMask);
+      }
       rxAct(1, [this, a] { core_.alloc(a); });
     }
     if (hasIn(demote_) && has(unsigned(demote_), 0)) {
@@ -406,7 +433,10 @@ private:
         // OA 410: no_hit makes the hint advice (notice_of.unless): no
         // completion is promised, and the bank does not hold one to it.
         const bool no_hit = hasField(c.cmpl_hint, "no_hit") && get(m.payload, c.cmpl_hint, "no_hit");
-        rxAct(16, [this, tag, no_hit] { core_.hint(tag, no_hit); });
+        // OI-311 (MA rev 383): safe is read before no_hit; {no_hit 1, safe 1}
+        // is the safe beat, which the core neither cancels nor wakes on.
+        const bool safe = hasField(c.cmpl_hint, "safe") && get(m.payload, c.cmpl_hint, "safe");
+        rxAct(16, [this, tag, no_hit, safe] { core_.hint(tag, no_hit, safe); });
         if (no_hit) continue;
         rx_hinted_.insert(tag);
       }
@@ -494,7 +524,6 @@ private:
         if (taken.count(s)) { held.insert(w); continue; }
         if (held.count(w) || oldest[w] != std::make_tuple(r->front().arrived, s, size_t(0)))
           continue;
-        if ((core_.config().rx_lag & 64) && r->front().arrived + 1 > now_) continue;
         if (best < 0 || r->front().arrived < when) { best = int(s); when = r->front().arrived; }
       }
       if (best < 0) return;
@@ -510,7 +539,24 @@ private:
         continue;
       }
       taken.insert(unsigned(best));
-      if (const int ts = core_.tier1Of(w); ts >= 0 && size_t(ts) < cred_in_.size()) ++cred_in_[ts];
+      // OA 462 (re:OI-193): its credit returns on the warp's own slot. A uop
+      // of a warp_id holding no tier-1 slot (a released slot's, or one never
+      // allocated) is an error: FET sends nothing between a demotion's
+      // notice and the restore, and migrates only on full credits (AR 395
+      // (3)), so none is ever owed to a slot past its release. This CHECK
+      // replaces OA 455 A's pending counter; --break mig-before-credits
+      // (FET migrating on the migration alone) must trip it.
+      // A killed warp's uop still on the link from DEC (RI-57, rokilllane on
+      // test/phys/links_split.json) may land after the kill released its
+      // slot: the model drops it by epoch, and FET owes the dead warp no
+      // credit, so it is no break of the full-credit wait.
+      if (const int ts = core_.tier1Of(w); ts >= 0 && size_t(ts) < cred_in_.size()) {
+        ++cred_in_[ts];
+      } else if ((killed_ >> (w % 32)) & 1u)
+        k_.hit("decq_killed_late");
+      else
+        k_.fail("ooe: warp %u's uop seq %u arrives holding no tier-1 slot (OA 462)", w,
+                unsigned(uidSeq(r->front().tid)));
       core_.uop(decode(take(c.dec_ooe, unsigned(best))));
     }
   }
@@ -594,6 +640,7 @@ private:
         // A bulk discard: every other field reserved and zero (V-40).
         const FieldDesc &d = field(c.ooe_miu, "disp");
         mo.set(d.lsb, ccv::prov::kWRobIdx, x.disp);
+        if (hasField(c.ooe_miu, "spare")) put(mo, c.ooe_miu, "spare", x.spare);   // OA 610
       } else {
         // The RS entry, which MIU echoes on the completion and names on its
         // hint (OA-23).
@@ -717,6 +764,7 @@ private:
       put(m, dc, "resume_pc", x.resume_pc + (k_.brk == "resume-pc" ? 2u : 0u));
       put(m, dc, "arch_state_ready", x.refused ? 0 : 1);
       put(m, dc, "refused", x.refused);   // TI-25 (2)
+      put(m, dc, "pc_kept", x.pc_kept);   // AR 408
       held_.push_back({dc, m});
     }
     for (auto it = held_.begin(); it != held_.end();) {
@@ -724,6 +772,7 @@ private:
       for (auto j = held_.begin(); j != it; ++j) first = first && j->chan != it->chan;
       if (first && can(it->chan, 0)) {
         send(it->chan, 0, it->msg, it->tid ? it->tid : none);
+        if (int(it->chan) == fault_) core_.faultSent();   // OA 520: the register empties
         it = held_.erase(it);
       } else {
         ++it;
@@ -774,6 +823,7 @@ private:
   /// The kill (V-24): the model takes it, and acks once quiesced.
   void onKill(uint32_t mask, unsigned epoch) override {
     core_.kill(mask, epoch);
+    killed_ |= mask;
     kill_live_ = true;
     kill_acked_ = false;
     kill_epoch_ = epoch;
@@ -781,6 +831,7 @@ private:
   bool killQuiet(uint32_t) const override { return kill_acked_; }
   bool kill_live_ = false, kill_acked_ = false;
   unsigned kill_epoch_ = 0;
+  uint32_t killed_ = 0;   ///< warp_ids a kill named, until each holds a slot again
   struct Held { unsigned chan; Bits msg; uint64_t tid = 0; };   ///< tid: the fault's instruction
   std::deque<Held> held_;   ///< status, maps and drained reports, in order
 
@@ -846,30 +897,67 @@ private:
     for (unsigned t = 0; t != cred_warp_.size(); ++t) {
       const int w = core_.warpOfSlot(t);
       const unsigned occ = w < 0 ? 0 : core_.decqOf(unsigned(w));
-      // A slot newly given a warp, or freed, starts from what it holds now.
+      unsigned back;
       if (w < 0 || w != cred_warp_[t]) {
+        // OA 462: a warp leaves its slot only with every credit home (FET
+        // migrates on full credits, AR 395 (3)); none waits for a next slot.
+        if (const int o = cred_warp_[t]; o >= 0 && cred_prev_[t] + cred_in_[t])
+          k_.fail("ooe: slot %u leaves warp %d with %u decode-queue credits not returned (OA 462)", t, o,
+                  cred_prev_[t] + cred_in_[t]);
+        // OA 463: credits still in the return delay may outlive OOE's own
+        // release of the slot, never its next warp: FET's wait for full
+        // credits keeps the next one off it until they land.
+        if (w >= 0 && !cred_dly_[t].empty()) {
+          unsigned n = 0;
+          for (const CredDue &d : cred_dly_[t]) n += d.n;
+          k_.fail("ooe: slot %u goes to warp %d with %u decode-queue credits of warp %d still held in the return delay (OA 463)",
+                  t, w, n, cred_warp_[t]);
+          cred_dly_[t].clear();
+        }
+        // A slot newly given a warp starts from what it holds now.
         cred_warp_[t] = w;
+        if (w >= 0) killed_ &= ~(1u << (unsigned(w) % 32));   // launched again
         cred_prev_[t] = occ;
         cred_in_[t] = 0;
+        sendDue(t);
         continue;
+      } else {
+        back = cred_prev_[t] + cred_in_[t] - occ;
+        cred_prev_[t] = occ;
+        cred_in_[t] = 0;
       }
-      const unsigned back = cred_prev_[t] + cred_in_[t] - occ;
-      cred_prev_[t] = occ;
-      cred_in_[t] = 0;
       if (occ > ccv::prov::kDecqWarpMax && !core_.decqOneInstr(unsigned(w)))
         k_.fail("ooe: warp %d holds %u decode-queue slots, over its share outside a borrow (TI-46 (b))", w, occ);
       if (core_.barHeld(unsigned(w)) && occ > ccv::prov::kHeldAhead)
         k_.fail("ooe: warp %d holds %u slots past its held wait, over r = %u (TI-46 (b))", w, occ,
                 ccv::prov::kHeldAhead);
       const bool rel = cred_rel_ >> unsigned(w) & 1u;
-      if (cred_ < 0 || (!back && !rel)) continue;
-      Bits m = msgOf(unsigned(cred_));
-      put(m, unsigned(cred_), "tier1_id", t);
-      put(m, unsigned(cred_), "credit_count", back);
-      put(m, unsigned(cred_), "released", rel ? 1 : 0);
-      sendOn(unsigned(cred_), t, m, makeUid(IdClass::kNone, 0));
-      cred_rel_ &= ~(uint32_t(1) << unsigned(w));
+      if (cred_ >= 0 && (back || rel)) {
+        cred_dly_[t].push_back({now_ + core_.config().decq_credit_lag, back, rel});
+        cred_rel_ &= ~(uint32_t(1) << unsigned(w));
+      }
+      sendDue(t);
     }
+  }
+
+  /// Sends slot t's credits that are due, as one message (OA 463; at
+  /// decq_credit_lag 0 each leaves the cycle it was counted, as before).
+  void sendDue(unsigned t) {
+    unsigned n = 0;
+    bool rel = false, any = false;
+    while (!cred_dly_[t].empty() && cred_dly_[t].front().at <= now_) {
+      n += cred_dly_[t].front().n;
+      rel = rel || cred_dly_[t].front().rel;
+      any = true;
+      cred_dly_[t].pop_front();
+    }
+    if (!cred_dly_[t].empty()) core_.counters["decq.credit_lag_held"]++;
+    if (!any || cred_ < 0) return;
+    Bits m = msgOf(unsigned(cred_));
+    put(m, unsigned(cred_), "tier1_id", t);
+    put(m, unsigned(cred_), "credit_count", n);
+    put(m, unsigned(cred_), "released", rel ? 1 : 0);
+    sendOn(unsigned(cred_), t, m, makeUid(IdClass::kNone, 0));
   }
 
   void work() override {
@@ -885,6 +973,13 @@ private:
     takeUops();
     sendOutputs();
     credits();
+    // AR 395: a demoted warp's straggler walked on arrival, and one whose
+    // lanes no beat had named yet.
+    for (const char *n : {"demote.straggler", "demote.straggler_beat"})
+      if (const auto c = core_.counters.find(n); c != core_.counters.end() && c->second > strag_seen_[n]) {
+        strag_seen_[n] = c->second;
+        k_.hit(n[16] ? "decq_straggler_beat" : "decq_straggler");
+      }
     for (const ooe::Retired &r : core_.retired) {
       // An instruction retires with its last uop (TI-36's cracked ones).
       if (k_.lastUop(r.tid)) {

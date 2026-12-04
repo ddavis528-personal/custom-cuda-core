@@ -43,7 +43,7 @@ if [ ! -x "$SKEL" ] || [ ! -f "$B/oracle/vadd/oracle.jsonl" ]; then
   exit 1
 fi
 
-CHK="rtl/if/ccv_common_chk_credit.sv rtl/if/ccv_common_chk_atomic.sv rtl/if/ccv_common_chk_lockstep.sv rtl/if/ccv_common_chk_binding.sv rtl/if/ccv_common_chk_outstanding.sv rtl/if/ccv_common_chk_notice.sv rtl/if/ccv_common_chk_wake.sv rtl/generated/ccv_common_chk_bank.sv"
+CHK="rtl/if/ccv_common_chk_credit.sv rtl/if/ccv_common_chk_atomic.sv rtl/if/ccv_common_chk_lockstep.sv rtl/if/ccv_common_chk_binding.sv rtl/if/ccv_common_chk_outstanding.sv rtl/if/ccv_common_chk_notice.sv rtl/if/ccv_common_chk_wake.sv rtl/if/ccv_common_chk_hold.sv rtl/generated/ccv_common_chk_bank.sv"
 GATE="rtl/clk/ccv_common_clk.sv $(python3 tools/ccv_ctech.py | tr '\n' ' ')"
 SV="rtl/ccv_assert_pkg.sv $CHK $GATE rtl/top/dpi/*.sv rtl/phys/ccv_common_rpt.sv rtl/top/wrap/*.sv rtl/top/ccv_top.sv test/top/tb_ext.sv test/top/tb_sv_hosted.sv"
 INC="-Irtl/include -Irtl/generated -Irtl/top/ports"
@@ -112,14 +112,18 @@ done
 # and the hosts must agree on it either way (their summary lines). provswap
 # restores provisionally and demotes the provisional warp again
 # (CCV_RAU_READY=0, RAU spec rev 25), at OOE's thresholds as check-kernel
-# runs it.
+# runs it. The policy is pinned to the serial evict-on-trigger RAU these
+# runs were written for, as check-kernel pins it (DA rev 139 made concurrent
+# occmo3 the default, under which stall demotes nothing).
 for k in stall vadd4 swap provswap; do
   t="${k}_demote"
   cfg=""
   rdy=1
   [ "$k" = provswap ] && cfg=demote_mlc_miss=150,demote_fallback=150 rdy=0
-  CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RAU_DEMOTE=mlc cpp "$k" --trace "$B/svh_cpp_$t.ccvtrace" >"$B/svh_cpp_$t.log"
-  CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RAU_DEMOTE=mlc svh "$k" "+ccv_trace=$B/svh_sv_$t.ccvtrace" >"$B/svh_sv_$t.log"
+  CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RAU_DEMOTE=mlc \
+    CCV_RAU_RULE=evict CCV_RAU_CONCURRENT=0 CCV_RAU_MIG_MAX=64 cpp "$k" --trace "$B/svh_cpp_$t.ccvtrace" >"$B/svh_cpp_$t.log"
+  CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RAU_DEMOTE=mlc \
+    CCV_RAU_RULE=evict CCV_RAU_CONCURRENT=0 CCV_RAU_MIG_MAX=64 svh "$k" "+ccv_trace=$B/svh_sv_$t.ccvtrace" >"$B/svh_sv_$t.log"
   why=""
   grep -q " violations=0$" "$B/svh_sv_$t.log" || why="$why; checker violations"
   [ "$k" = vadd4 ] || grep -qE '(^| )restored=[1-9]' "$B/svh_sv_$t.log" || why="$why; nothing restored"
@@ -150,7 +154,7 @@ for spec in vadd:corrupt-fetch vadd:corrupt-load vadd:drop-store \
             merge:dirty-zero merge:wrong-merge mload:skip-copy \
             mload:late-copy mload:copy-from-new unal:one-line unal:skip-read-partial loop:free-new \
             vadd:corrupt-group-mask loop:stale-epoch pguard:swap-prat0 \
-            hit:early-hit hit:late-hit-data hit:no-rcu-bypass \
+            hit:early-hit hit:late-hit-data hit:no-rcu-bypass hit:dcu-lead-req-id \
             vadd:drop-src-valid plog:arch-pred-srcs vadd:no-resource-cap \
             vadd:bad-pos vadd:narrow-pipes vadd:ordering-on-load vadd:memop-ordering \
             callret:slot-field-aux callret:lead-corrupt vadd:sfu-valid-stray vadd:nop-real-op \
@@ -207,6 +211,72 @@ if [ -z "$diffs" ]; then
   say "with OOE's bypass: the same KERNEL line" "PASS ($nbyp runs, no-lane-bypass among them)"
 else
   bad "with OOE's bypass: the same KERNEL line" "differ:$diffs"
+fi
+
+# -- an L1 hit's injected syndrome, both hosts --------------------------------
+# RA 153 (5): MIU's injected syndrome (CCV_DCU_ECC_INJECT=1, every hit: its
+# data on time with a bit flipped, no completion then, the corrected data
+# and completion later) must run the same on both hosts, clean, the
+# corrected beat counted (l1_ecc_fix), and so must its control ecc-no-fix,
+# which fails on both.
+diffs=""
+for spec in hit transp4 spinwait hit:ecc-no-fix; do
+  IFS=: read -r k brk <<<"$spec"
+  a=$(CCV_DCU_ECC_INJECT=1 cpp "$k" ${brk:+--break "$brk"} | grep -E '^(KERNEL|COVER) ')
+  s=$(CCV_DCU_ECC_INJECT=1 svh "$k" ${brk:++ccv_break=$brk} | grep -E '^(KERNEL|COVER) ')
+  fix=$(grep '^COVER' <<<"$s" | tr ' ' '\n' | sed -n 's/^l1_ecc_fix=//p')
+  clean=$(grep '^KERNEL' <<<"$s" | grep -c ' gpr_mismatch=0 .*check_failures=0 ')
+  want=1; [ -n "$brk" ] && want=0
+  [ -n "$a" ] && [ "$a" = "$s" ] && [ "${fix:-0}" -gt 0 ] && [ "$clean" = "$want" ] || diffs="$diffs $spec"
+done
+if [ -z "$diffs" ]; then
+  say "injected L1 syndromes: the same KERNEL line" "PASS (hit, transp4, spinwait clean; ecc-no-fix fails on both)"
+else
+  bad "injected L1 syndromes: the same KERNEL line" "differ, unclean or uncorrected:$diffs"
+fi
+
+# -- a level that holds a channel, both hosts (TI-718) ------------------------
+# DCU's slot_guar (AR 497, MI-141) raised by CCV_DCU_FORCE_SLOT_GUAR=1: vadd6
+# runs the same on both hosts, clean, lookups held (slot_guar_held), and its
+# control miu-ignores-level fails on both, the bank's level_hold in the SV
+# top on the real slot_guar net as in the skeleton.
+diffs=""
+for spec in vadd6 vadd6:miu-ignores-level; do
+  IFS=: read -r k brk <<<"$spec"
+  a=$(CCV_DCU_FORCE_SLOT_GUAR=1 cpp "$k" ${brk:+--break "$brk"} | grep -E '^(KERNEL|COVER) ')
+  s=$(CCV_DCU_FORCE_SLOT_GUAR=1 svh "$k" ${brk:++ccv_break=$brk} | grep -E '^(KERNEL|COVER) ')
+  held=$(grep '^COVER' <<<"$s" | tr ' ' '\n' | sed -n 's/^slot_guar_held=//p')
+  v=$(grep '^KERNEL' <<<"$s" | tr ' ' '\n' | sed -n 's/^violations=//p')
+  if [ -n "$brk" ]; then ok=$([ "${v:-0}" -gt 0 ] && echo 1); else ok=$([ "${v:-1}" = 0 ] && [ "${held:-0}" -gt 0 ] && echo 1); fi
+  [ -n "$a" ] && [ "$a" = "$s" ] && [ "$ok" = 1 ] || diffs="$diffs $spec"
+done
+if [ -z "$diffs" ]; then
+  say "slot_guar level hold: the same KERNEL line" "PASS (vadd6 clean, lookups held; miu-ignores-level fails on both)"
+else
+  bad "slot_guar level hold: the same KERNEL line" "differ, unclean or uncaught:$diffs"
+fi
+
+# -- the machine check, both hosts (AR 370) -----------------------------------
+# DCU's injected uncorrectable errors (CCV_DCU_UE_INJECT=1): swap recovers a
+# clean line under every MIU and DCU (MI-14; vadd recovers none under the MIU
+# model, its lookups landing while the miss is open); hit's hard error and predswap's dirty line end the core (CRU's
+# MACHINE_CHECK, RAU's kill, F-MACHINE in every record). Each must print the
+# same KERNEL and COVER lines on both hosts, clean, and so must the control
+# mce-ignore, which fails on both.
+diffs=""
+for spec in swap hit predswap predswap:mce-ignore; do
+  IFS=: read -r k brk <<<"$spec"
+  a=$(CCV_DCU_UE_INJECT=1 cpp "$k" ${brk:+--break "$brk"} | grep -E '^(KERNEL|COVER) ')
+  s=$(CCV_DCU_UE_INJECT=1 svh "$k" ${brk:++ccv_break=$brk} | grep -E '^(KERNEL|COVER) ')
+  ue=$(grep '^COVER' <<<"$s" | tr ' ' '\n' | grep -cE '^ue_(recover|fatal)=[1-9]')
+  clean=$(grep '^KERNEL' <<<"$s" | grep -c ' gpr_mismatch=0 .*check_failures=0 ')
+  want=1; [ -n "$brk" ] && want=0
+  [ -n "$a" ] && [ "$a" = "$s" ] && [ "$ue" -gt 0 ] && [ "$clean" = "$want" ] || diffs="$diffs $spec"
+done
+if [ -z "$diffs" ]; then
+  say "machine check: the same KERNEL line" "PASS (swap, hit, predswap clean; mce-ignore fails on both)"
+else
+  bad "machine check: the same KERNEL line" "differ, unclean or no UE:$diffs"
 fi
 
 # -- the partner: one block one cycle late must not compare equal ------------

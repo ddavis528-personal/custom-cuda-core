@@ -12,16 +12,16 @@ multi-instance endpoint (LANE has 32).
 
 | Channel types | Rate | Instances each | Slots |
 |---|---|---|---|
-| 37 | 1 | 1 | 37 |
+| 49 | 1 | 1 | 49 |
 | 2 | 1 | 32 | 64 |
 | 12 | 4 | 1 | 48 |
 | 1 | 6 | 1 | 6 |
 | 1 | 7 | 1 | 7 |
 | 1 | 8 | 1 | 8 |
 | 1 | 9 | 1 | 9 |
-| **55** | | | **179** |
+| **67** | | | **191** |
 
-55 channel types; **117 channel instances** (53 types at one instance, plus 2 at 32 each); **179 slots**, one `ccv_common_chk_credit` each.
+67 channel types; **129 channel instances** (65 types at one instance, plus 2 at 32 each); **191 slots**, one `ccv_common_chk_credit` each.
 
 The terms that matter most are the ones multiplied by 32: a rate wrong by one on either lane channel moves the total by 32 and every run stays clean.
 
@@ -82,7 +82,19 @@ Slot attributes apply to rate > 1 only; lockstep to channels replicated across a
 | 48 | `ccv_syu_rau_ready` | 1 × 1 | 1 | — | — | — | — | *false* | none |
 | 49 | `ccv_rau_syu_alloc` | 1 × 1 | 1 | — | — | — | — | *false* | none |
 | 50 | `ccv_ooe_cru_fault` | 1 × 1 | 1 | — | — | — | — | *false* | instr |
-| 51 | `ccv_cru_rau_cfg` | 1 × 1 | 1 | — | — | — | — | *false* | none |
-| 52 | `ccv_ext_exb_in` | 1 × 1 | 1 | — | — | — | — | *false* | txn, none |
-| 53 | `ccv_dcu_miu_fill_ntc` | 4 × 1 | 4 | *partial* | *free* | **none** — each notice names its refill by req_id, and its slot is its refill's | — | **true** — the promise counts cycles from the notice's landing, which means something only if MIU takes every notice the cycle it lands | txn |
-| 54 | `ccv_miu_ooe_cmpl_hint` | 4 × 1 | 4 | *partial* | *free* | **none** — each hint names its completion by rob_tag, and its slot is its completion's | — | **true** — the promise counts cycles from the hint's landing, which means something only if OOE takes every hint the cycle it lands | instr |
+| 51 | `ccv_dcu_cru_err` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 52 | `ccv_pca_cru_err` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 53 | `ccv_cru_rau_cfg` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 54 | `ccv_cru_rau_grid` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 55 | `ccv_rau_cru_grid_evt` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 56 | `ccv_rau_spm_zero` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 57 | `ccv_spm_rau_zero_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 58 | `ccv_miu_rau_drain` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 59 | `ccv_cru_fet_inval` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 60 | `ccv_fet_cru_inval_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 61 | `ccv_cru_miu_inval` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 62 | `ccv_miu_cru_inval_done` | 1 × 1 | 1 | — | — | — | — | *false* | none |
+| 63 | `ccv_ext_exb_in` | 1 × 1 | 1 | — | — | — | — | *false* | txn, none |
+| 64 | `ccv_dcu_miu_fill_ntc` | 4 × 1 | 4 | *partial* | *free* | **none** — each notice names its refill by req_id, and its slot is its refill's | — | **true** — the promise counts cycles from the notice's landing, which means something only if MIU takes every notice the cycle it lands | txn |
+| 65 | `ccv_dcu_miu_cred` | 1 × 1 | 1 | — | — | — | — | **true** — MA-25: a return is a count MIU adds the cycle it lands; a stalled return would hold a credit back from a request already waiting for it, and nothing queues behind it to take its place | none |
+| 66 | `ccv_miu_ooe_cmpl_hint` | 4 × 1 | 4 | *partial* | *free* | **none** — each hint names its completion by rob_tag, and its slot is its completion's | — | **true** — the promise counts cycles from the hint's landing, which means something only if OOE takes every hint the cycle it lands | instr |

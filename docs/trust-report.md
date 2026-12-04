@@ -18,8 +18,35 @@ so this is a build artifact rather than something to remember.
 | File | Preliminary | Provisional |
 |---|---|---|
 | `rtl/clk/ccv_common_clk.sv` | — | `CCV_CG_HYST_W` |
+| `rtl/common/ccv_common_err.sv` | `CCV_L_W_CSR_ADDR` | — |
+| `rtl/dcu/dcu_bctl.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_BANK_AGE`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_FILL_AGE`, `CCV_DCU_WAYPRED_BITS`, `CCV_DCU_WAYS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_bdat.sv` | — | `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_btag.sv` | — | `CCV_DCU_WAYS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_cap.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_fill.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_CORE_ID`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_DCU_MLC`, `CCV_P_W_REQ_MIU_DCU` |
+| `rtl/dcu/dcu_mshr.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_DCU_MLC`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/if/ccv_common_chk_credit.sv` | — | `CCV_P_TIMEOUT_N` |
+| `rtl/include/ooe_pl.svh` | `CCV_L_W_MEM_OP`, `CCV_L_W_OPCODE`, `CCV_P_W_BYP_GROUP` | `CCV_P_W_CTA_SLOT`, `CCV_P_W_IMM`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_IDX`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
+| `rtl/miu/miu_a2.sv` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS`, `CCV_MEMOP_CREDITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_PA_FOLD` |
+| `rtl/miu/miu_agu8.sv` | — | `CCV_PRIV_WINDOWS` |
+| `rtl/miu/miu_cred.sv` | — | `CCV_DCACHE_LOOKUPS`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA` |
+| `rtl/miu/miu_form.sv` | `CCV_L_W_MEM_OP` | `CCV_LANE_CONTEXTS`, `CCV_MEMOP_CREDITS`, `CCV_PRIV_WINDOWS`, `CCV_P_CORE_ID`, `CCV_P_W_CTA_SLOT`, `CCV_P_W_DEV_CORE` |
+| `rtl/miu/miu_hitq.sv` | — | `CCV_MEMOP_CREDITS` |
+| `rtl/miu/miu_ids.sv` | — | `CCV_MEMOP_CREDITS`, `CCV_P_W_REQ_MIU_DCU` |
+| `rtl/miu/miu_late.sv` | — | `CCV_MEMOP_CREDITS`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
+| `rtl/miu/miu_lead.sv` | — | `CCV_MEMOP_CREDITS`, `CCV_PRIV_WINDOWS`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_PA_FOLD` |
+| `rtl/miu/miu_mq.sv` | `CCV_L_W_MEM_OP` | `CCV_MEMOP_CREDITS`, `CCV_P_W_CTA_SLOT`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
+| `rtl/miu/miu_pair.sv` | `CCV_L_W_MEM_OP` | `CCV_LAT_MIU_PAIR_LAG`, `CCV_MEMOP_CREDITS`, `CCV_P_W_CTA_SLOT` |
+| `rtl/miu/miu_pass.sv` | — | `CCV_DCU_SETS`, `CCV_MEMOP_CREDITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_PA_FOLD` |
+| `rtl/miu/miu_rcap.sv` | — | `CCV_P_W_REQ_MIU_DCU` |
+| `rtl/miu/miu_rec.sv` | — | `CCV_MEMOP_CREDITS` |
+| `rtl/miu/miu_rsp.sv` | `CCV_L_W_MEM_OP` | `CCV_MEMOP_CREDITS`, `CCV_P_W_CTA_SLOT`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
+| `rtl/miu/miu_snd.sv` | — | `CCV_MEMOP_CREDITS` |
+| `rtl/miu/miu_tlb.sv` | — | `CCV_W_PA_FOLD` |
+| `rtl/ooe/ccv_ooe.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/ooe/ooe_mempl.sv` | `CCV_L_W_MEM_OP` | `CCV_P_W_CTA_SLOT`, `CCV_P_W_ROB_IDX`, `CCV_P_W_RS_IDX` |
 | `rtl/ooe/ooe_sched.sv` | — | `CCV_MEMOP_CREDITS` |
+| `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
 | `rtl/rcu/ccv_rcu.sv` | `CCV_L_OPERANDS_PER_LANE`, `CCV_L_W_OPCODE` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_W_LANE_BYP_SEL`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
 | `rtl/rcu/rcu_bank_slice.sv` | — | `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO` |
 | `rtl/rcu/rcu_isd.sv` | — | `CCV_P_PHYS_ZERO`, `CCV_P_W_PHYS_REG` |
@@ -44,6 +71,8 @@ so this is a build artifact rather than something to remember.
 | `rtl/top/dpi/ccv_rcu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/top/dpi/ccv_spm.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/top/dpi/ccv_syu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `rtl/top/ports/ccv_miu_cr.svh` | — | `CCV_MEMOP_CREDITS` |
+| `rtl/top/ports/ccv_ooe_cr.svh` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/top/stubs/ccv_cru.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/top/stubs/ccv_dcu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/top/stubs/ccv_dec.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
@@ -58,28 +87,57 @@ so this is a build artifact rather than something to remember.
 | `rtl/top/stubs/ccv_rcu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/top/stubs/ccv_spm.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
 | `rtl/top/stubs/ccv_syu.sv` | — | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W` |
+| `sim/dcu/dcu_block.cpp` | — | `CCV_DCU_BANK_AGE`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_DCU_PARK`, `CCV_DCU_PARK_BANK`, `CCV_DCU_PARK_INFLIGHT`, `CCV_DCU_PARK_W`, `CCV_DCU_PARK_W_FILL`, `CCV_DCU_SETS`, `CCV_DCU_UE_TRACK`, `CCV_DCU_WAYPRED_BITS`, `CCV_DCU_WAYPRED_SEL`, `CCV_DCU_WAYS` |
+| `sim/dcu/dcu_core.cpp` | — | `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_WAYPRED_BITS`, `CCV_LAT_L1_HIT` |
+| `sim/dcu/dcu_core.h` | — | — |
+| `sim/dcu/dcu_p1.cpp` | — | `CCV_DCU_BANK_AGE`, `CCV_DCU_SETS`, `CCV_DCU_WAYS` |
+| `sim/dcu/dcu_test.cpp` | — | `CCV_DCU_FILL_ANSWER_BOUND`, `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_RSP_STAGE_BOUND` |
+| `sim/miu/miu_block.cpp` | — | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_MIU_DISCARD_BOUND`, `CCV_MIU_KILL_CMPL_BOUND`, `CCV_MIU_KILL_QUIESCE` |
 | `sim/ooe/ooe_block.cpp` | — | `CCV_DONE_SLOT_RCU`, `CCV_LAT_L1_MISS_WAKE` |
 | `sim/ooe/ooe_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_P_BR_CKPTS`, `CCV_P_W_FETCH_EPOCH` |
 | `sim/ooe/ooe_core.h` | — | — |
 | `sim/ooe/ooe_test.cpp` | — | `CCV_P_FOOT_MIN_FP` |
+| `sim/pca/pca_core.cpp` | — | `CCV_PCA_KILL_ACK_BOUND` |
+| `sim/pca/pca_core.h` | — | — |
+| `sim/rau/rau_core.cpp` | — | `CCV_MIU_KILL_QUIESCE` |
+| `sim/rau/rau_core.h` | — | — |
+| `sim/rau/rau_test.cpp` | — | — |
 | `sim/rcu/rcu_block.cpp` | — | — |
 | `sim/rcu/rcu_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP` |
 | `sim/rcu/rcu_core.h` | — | `CCV_LAT_RCU`, `CCV_LAT_RCU_KILL_DRAIN` |
 | `sim/rcu/rcu_test.cpp` | — | `CCV_LAT_LANE_BYP`, `CCV_LAT_RCU_ADDR`, `CCV_LAT_RCU_KILL_DRAIN` |
-| `sim/skel/kernel.cpp` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYS`, `CCV_FAIR_N`, `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_LAT_SFU`, `CCV_P_MAX_CTA` |
+| `sim/skel/kernel.cpp` | `CCV_L_W_TL_IN`, `CCV_L_W_TL_OUT` | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_DCU_SETS`, `CCV_DCU_UE_TRACK`, `CCV_DCU_WAYS`, `CCV_FAIR_N`, `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_LAT_SFU`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_TIMEOUT_MEM`, `CCV_P_TIMEOUT_MEMOP` |
 | `sim/skel/ooe.cpp` | — | `CCV_DONE_SLOT_RCU` |
 | `sim/skel/portdump.cpp` | — | `CCV_P_PHYS_REGS` |
-| `sim/skel/stub.h` | — | — |
+| `sim/skel/stub.h` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS` |
 | `test/cg/tb_cg_clk.sv` | — | `CCV_CG_HYST_W` |
+| `test/dcu/bctl_tb.cpp` | — | — |
+| `test/dcu/cap_tb.cpp` | — | — |
+| `test/dcu/fill_tb.cpp` | — | — |
+| `test/dcu/mpick_tb.cpp` | — | — |
+| `test/dcu/mshr_tb.cpp` | — | — |
 | `test/formal/fv_clk_gate.sv` | — | `CCV_CG_HYST_W` |
 | `test/formal/fv_link.sv` | — | `CCV_P_TIMEOUT_N` |
+| `test/miu/a2_tb.cpp` | — | — |
+| `test/miu/ids_tb.cpp` | — | — |
+| `test/miu/late_tb.cpp` | — | — |
+| `test/miu/mq_tb.cpp` | — | — |
+| `test/miu/pass_tb.cpp` | — | — |
+| `test/miu/rec_top.sv` | — | `CCV_MEMOP_CREDITS` |
+| `test/miu/rsp_tb.cpp` | — | — |
+| `test/miu/tlb_tb.cpp` | — | — |
 | `test/neg/tb_credit_neg.sv` | — | `CCV_P_TIMEOUT_N` |
+| `test/ooe/ooe_pl_tb.sv` | — | `CCV_P_W_RS_IDX` |
+| `test/ooe/ooe_trio.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
+| `test/ooe/pl_tb.cpp` | — | — |
 | `test/phys/tb_seq_rpt.sv` | — | `CCV_P_TIMEOUT_N` |
 | `test/rcu/ccv_rcu_svh.sv` | — | `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO`, `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO` |
 | `test/rcu/kill_tb.cpp` | — | — |
 | `test/rcu/killsleep_tb.cpp` | — | — |
 | `test/rcu/lanes_tb.cpp` | — | — |
+| `test/rcu/mem_tb.cpp` | — | — |
 | `test/rcu/mig_tb.cpp` | — | — |
+| `test/rcu/r_tb.cpp` | — | — |
 | `test/rcu/rcu_q53_chk.sv` | — | `CCV_LAT_LANE`, `CCV_LAT_SFU`, `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO`, `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG` |
 | `test/rcu/tb_cg_rcu_clk.sv` | — | `CCV_CG_HYST_W` |
 | `test/smoke/credit_smoke.sv` | — | `CCV_P_TIMEOUT_N` |
@@ -88,7 +146,7 @@ so this is a build artifact rather than something to remember.
 
 A module that carries one of these payload structs depends on a
 preliminary width without naming the package, so it does not
-appear above. **13 of 55 channels** carry at least one
+appear above. **14 of 67 channels** carry at least one
 preliminary field:
 
 | Channel | Preliminary fields |
@@ -105,6 +163,7 @@ preliminary field:
 | `ccv_mlc_exb_req` | `coh_op`, `ownership_class` |
 | `ccv_ooe_miu_memop` | `mem_op` |
 | `ccv_ooe_rcu_issue` | `bypass_group`, `opcode`, `lead_opcode` |
+| `ccv_rau_cru_grid_evt` | `grid_tag` |
 | `ccv_rcu_lane_ops` | `sec_opcode`, `operand`, `sec_opnd_pos`, `sec_opnd_width`, `operand_byp` |
 
 ## High-churn parameters
@@ -119,8 +178,9 @@ to code that merely carries it, which will not.
 | `CCV_L_OPERANDS_PER_LANE` | 3 | **HIGH** | RCU/LANE session -- see the src_arch vs operand mismatch |
 | `CCV_L_PRF_LANE_READ_BITS` | 4096 | **HIGH** | RCU/LANE session, with CCV_L_OPERANDS_PER_LANE |
 | `CCV_L_W_OPCODE` | 9 | **HIGH** | ISA opcode census, then DEC/OOE/RCU agree the hops |
-| `CCV_L_W_TL_IN` | 1176 | **HIGH** | EXB session -- flattened bundle or separate TL channels |
-| `CCV_L_W_TL_OUT` | 1225 | **HIGH** | EXB session -- flattened bundle or separate TL channels |
+| `CCV_L_W_TL_IN` | 1180 | **HIGH** | EXB session -- flattened bundle or separate TL channels |
+| `CCV_L_W_TL_OUT` | 1229 | **HIGH** | EXB session -- flattened bundle or separate TL channels |
+| `CCV_L_W_TL_SOURCE` | 8 | **HIGH** | EXB session -- flattened bundle or separate TL channels |
 | `CCV_L_W_COH_OP` | 4 | med | MLC/EXB session, once the TL-C subset is chosen |
 | `CCV_L_W_CSR_ADDR` | 16 | med | CRU session -- the CSR fabric has no topology yet |
 | `CCV_L_W_GRID_SEL` | 8 | med | RAU / CRU sessions |

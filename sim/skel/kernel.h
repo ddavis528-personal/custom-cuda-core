@@ -41,7 +41,10 @@ namespace skel {
 /// An instruction's identity carries its warp in the sequence's top bits
 /// and its place in that warp's oracle stream below (kSeqWarpLsb): each
 /// warp's identities rise in fetch order, and warp 0's are the oracle's
-/// own sequence numbers, as before there were several.
+/// own sequence numbers, as before there were several. The warp is the
+/// ORACLE's index, which FET takes from the host's binding of its context
+/// (Kernel::orcIdx; WI-26 (1)), so identities of a context's successive
+/// warps never collide; with the RAU stub it is the warp_id too.
 constexpr unsigned kSeqWarpLsb = 24;
 inline uint32_t warpSeq(unsigned warp, uint64_t seq) {
   return uint32_t(warp) << kSeqWarpLsb | uint32_t(seq & ((1u << kSeqWarpLsb) - 1));
@@ -57,6 +60,35 @@ struct Kernel {
   /// Load the oracle at `path` as warp 0 and its siblings, <path less
   /// .jsonl>.<w>.jsonl for w = 1, 2, ..., as warps 1 upward.
   std::string loadOracles(const std::string &path);
+  /// A hardware warp context's oracle, bound per lifetime (WI-26 (1), TI-707):
+  /// RAU's warp_id is the context its pick chose, not the oracle's index, so
+  /// a context a later CTA reuses runs another warp's oracle. The host binds
+  /// a context as RAU sends its launch or restore-allocate on
+  /// ccv_rau_ooe_alloc, to the oracle whose (ctaid, warp_in_cta) the message
+  /// carries, and releases it as RAU sends the context's free (Stub::cycle;
+  /// a check, never a decision). A record of the warp's lifetime (finals,
+  /// faults, killed, parked, the retire order and every instruction's
+  /// identity, warpSeq) is keyed by the ORACLE index; what holds a hardware
+  /// id translates it through orcIdx while the context is bound. With the
+  /// RAU stub, warp w is context w for life, so the binding is the identity.
+  ///   orc-by-hw  the binding ignored: a context is its own oracle, as
+  ///              before, which a reused context's checks then take wrongly
+  void bindCtx(unsigned hw, uint32_t ctaid, uint32_t warp_in_cta);
+  void unbindCtx(unsigned hw);
+  /// The oracle index context hw is bound to; fails (once a lifetime) if
+  /// it is unbound, and answers hw then so the run goes on reporting.
+  unsigned orcIdx(unsigned hw);
+  Oracle &orcOf(unsigned hw) { return orcs[orcIdx(hw)]; }
+  /// The context oracle w last ran in (w until it is bound): where its
+  /// registers are read at the end if it never exited.
+  unsigned ctxOf(unsigned w) const {
+    auto i = orc_ctx_.find(w);
+    return i == orc_ctx_.end() ? w : i->second;
+  }
+  std::map<unsigned, unsigned> ctx_orc_;   ///< bound context -> oracle index
+  std::map<unsigned, unsigned> ctx_last_;  ///< a context's last oracle, kept across its free (WI rev 33)
+  std::map<unsigned, unsigned> orc_ctx_;   ///< oracle index -> its last context
+  std::set<unsigned> unbound_said_;        ///< contexts whose unbound use was reported
   const Record *bySeq(uint32_t seq) const {
     const unsigned w = seqWarp(seq);
     return w < orcs.size() ? orcs[w].bySeq(seqIndex(seq)) : nullptr;
@@ -149,7 +181,22 @@ struct Kernel {
   ///   dcu-one-miss   DCU keeps one miss in flight, as it once did: a fast
   ///                  miss waits behind a slow one, and the stall kernel's
   ///                  other warps finish after the stalled one
+  ///   exempt-any     under the declared credit exemptions, every memop is
+  ///                  sent credit-free, not only an A3 (AR 436, TI-619 (i)):
+  ///                  the sender's badExempt and overCredit refuse it
+  ///   a3-credit-return  MIU takes an A3 as holding a credit and returns
+  ///                  one for it on its slot, A1's as well (ii): one credit
+  ///                  too many, the bank's no_phantom_credit and overCredit
+  ///   a1-credit-at-cmpl  MIU returns A1's credit at A1's own completion and
+  ///                  again at its A3's (iii): likewise one too many
   std::string brk = "none";
+  /// The run's declared credit exemptions are in force (schema credit_exempt;
+  /// AR 436, MA-40, TI-619): an atomic-write is sent credit-free into its
+  /// A1's kept queue entry, the stubs keep that entry and the checker bank
+  /// owes it no credit. Set by loadOracles from CCV_CREDIT_EXEMPT=1, or from
+  /// OOE's own knob, a3_credit_free=1 in CCV_OOE_CONFIG (OI flips it). Off,
+  /// an atomic-write spends a credit like any memop, as before.
+  bool credit_exempt = false;
 
   // -- filled in by the stubs ------------------------------------------------
   std::map<uint64_t, uint8_t> mem;                 ///< testbench memory
@@ -185,12 +232,22 @@ struct Kernel {
   struct FaultSeen { unsigned cause = 0; uint64_t pc = 0, addr = 0; uint32_t lanes = 0; };
   std::map<unsigned, FaultSeen> faults;
   std::set<unsigned> killed;                       ///< warps RAU's kill ended (V-24)
+  /// The machine check (AR 370): DCU raised a core-fatal UE (its injection,
+  /// CCV_DCU_UE_INJECT), and CRU took it (latched MACHINE_CHECK, asked RAU
+  /// to kill every grid, wrote F-MACHINE into every live record).
+  bool mce_raised = false, mce_taken = false;
+  bool mce_done = false;                 ///< RAU's machine-check kill has its acks
+  std::set<unsigned> ue_withheld;        ///< req_ids DCU withheld for a core-fatal UE
   /// A kill RAU has broadcast and not seen through: the owners whose ack at
   /// its epoch has not come (kFabs kill_ack order), else 0.
   uint32_t kill_unacked = 0;
   /// Lane results still to send, summed over the lanes: coverage only (the
   /// kill_lane bin, RI-57), never read by a block to decide anything.
-  size_t lane_inflight = 0;
+  /// RI-57 (TI 452), coverage only: the lanes' results still to send, at the
+  /// end of each cycle, kept by cycle parity so a reader in cycle t takes
+  /// slot (t-1)&1, which every lane finished writing in cycle t-1 whatever the
+  /// step order (the C++ block order and the SV top's DPI call order differ).
+  size_t lane_inflight_at[2] = {0, 0};
   /// A demoted warp, as the blocks that moved it saw it (TI-24). Observed for
   /// the check at the end, never read by a block: the resume PC RAU got, the
   /// rows RCU read out (each arch register's row name, in the map OOE sent),
@@ -202,6 +259,9 @@ struct Kernel {
     std::map<unsigned, std::array<uint32_t, kLanes>> rows;  ///< PCA's, by mig_row
     std::array<uint64_t, kLanes> lane_pc{};                 ///< PCA's, from FET (IS-17)
     bool rewound = false;                                   ///< FET had OOE's beats
+    bool held_wait = false;                                 ///< a beat stepped back over its retired wait (TI-40)
+    uint32_t held_lanes = 0;                                ///< lanes OOE's held beats named (rewind_held)
+    uint64_t held_pc = 0;                                   ///< the wait those lanes must resume at
     bool done = false;                                      ///< PCA acked it
     bool restored = false;                                  ///< and it came back
   };
@@ -245,10 +305,55 @@ struct Kernel {
       "redirect", "ckpt_free", "ckpt_full", "ckpt_peak", "merge", "copy",
       "zero_read", "reg_reuse", "line_split", "lines_peak", "partial_line", "full_line", "store_hit", "dcu_evict",
       "dcu_id_wait", "epoch_drop", "l1_hit", "l1_late", "hit_under_miss", "reexec",
+      // DCU's uncorrectable errors (AR 370): a clean line's recovered, a
+      // core-fatal one, and CRU's machine check.
+      "ue_recover", "ue_fatal", "machine_check", "grid_killed_mce",
+      // An L1 hit corrected after an injected syndrome (RA 153 (5)).
+      "l1_ecc_fix",
       // MA-4's eligibility and the early no-hit (OA 410; AR 356).
       "l1_inelig", "l1_nohit", "l1_nohit_drop",
+      // The MIU model's own paths (MI-5 (2), MI-7, MI-9): its L1 first pass,
+      // holds, drain guard and TLB walks, a hint declined on a promised
+      // slot, and a hit DCU answered past the contract (taken as a miss).
+      "l1_first_pass", "l1_bank_loser", "l1_first_held", "l1_first_late", "l1_held_lost",
+      "ld_pass_held", "fence_hold", "drain_guard", "drain_guard_withheld", "st_wide_hold",
+      "tlb_miss", "tlb_walk", "itlb_walk", "tlb_two_page", "walk_reads", "tlb_two_page_lost",
+      "hint_slot_taken", "l1_dcu_late", "ue_second_answer",
+      // A memop held at A1 with every in-flight record taken (MA-34,
+      // option B; MI-53).
+      "miu_memop_rec_full",
+      // Lookups the MIU model launched and then dropped (drop on
+      // ccv_miu_dcu_req; MA-27, AR 400; MI-19), all and by cause.
+      "dcu_drops", "drop_tlb", "drop_fault", "drop_split", "drop_line", "drop_bank", "drop_dup", "drop_held",
+      // A testbench response that passed one asked for before it (DA rev
+      // 132, AR 412 (1)): the latency draw's reorder; CCV_TB_JITTER=0 is its
+      // control on a kernel clear of the slow regions.
+      "tb_overtaken",
+      // The DCU model's way mispredicts (MA-26, AR 390; MI-9 (3)).
+      "dcu_wp_wrong",
+      // A uop DEC held past a demotion's walk (AR 395).
+      "dec_hold",
+      // A demoted warp's tier-1 slot refilled by a parked warp's restore (the
+      // swap class, AR 412 (2)).
+      "slot_refill_parked",
+      // A demotion RAU declined for want of a PCA place (RA-164).
+      "demote_no_place",
+      // A demotion into the last free place: at 28 parked, the spare (AR 431).
+      "demote_spare",
+      // AR 457: a demotion declined at CCV_RAU_MIG_MAX migrations in flight,
+      // and two or more migrations in flight at once.
+      // A demoted warp's rewind beat stepping back over a held wait (TI-40),
+      // the scenario of the held-wait line and its control fet-ignore-held.
+      "rewind_held",
+      "rau_mig_cap", "rau_mig_overlap",
+      // A free slot both a launch and a restore wanted, by CCV_RAU_SLOT_ORDER
+      // (WA-3, WA-5 (b)).
+      "slot_launch_first", "slot_restore_first", "slot_age_restore",
+      // The occmo3 rule (DA rev 139): an MLC trigger demoted by occupancy,
+      // by the warp's memops_out count alone, or declined.
+      "occmo3_by_occupancy", "occmo3_by_count", "occmo3_declined",
       "lane_byp", "fill_notice", "cmpl_hint", "demote", "parked", "rewound", "restored", "resumed", "slot_reuse",
-      "bulk_discard", "replay", "orphan", "ready", "refused", "provisional", "prov_demote",
+      "bulk_discard", "replay", "orphan", "ready", "refused", "provisional", "prov_demote", "pc_kept_launch", "pc_kept_restore",
       "split", "reconverge", "groups_peak", "fair_pick", "st_ld_wait", "order_diff", "ro_fault", "fault", "kill", "kill_lane",
       "slot_form", "window_fill", "dcu_lookups", "frame_lookups", "local_form",
       "pred_xfer", "pred_merge", "pred_copy", "crack_split",
@@ -258,6 +363,9 @@ struct Kernel {
       "fet_pred_partial",
       // .shared through SPM (TI's rev 230).
       "spm_pass", "spm_conflict", "spm_passes_peak", "spm_wait", "shared_fault",
+      // SPM's read-modify-write passes (AR 371), and the cycles a pass waited
+      // for a bank port one held.
+      "spm_rmw", "spm_rmw_wait",
       // Lanes at a barrier wait in FET (TI-40).
       "bar_park", "bar_diverged", "bar_unpark", "bar_syu_wait",
       // Decode-queue credits at FET (TI-46 (b)).
@@ -268,10 +376,50 @@ struct Kernel {
       // the passes and the holds between a pass's read and write.
       "atomic_pair", "atomic", "atomic_repass", "atomic_write", "atomic_lane",
       "atomic_acquire", "atomic_hold_wait",
+      // A killed warp's load completed by MIU at the kill (OA 436).
+      "kill_cmpl",
+      // FET's killed warp's checkpoints reset on OOE's epoch notice (OA 436).
+      "fet_kill_reset",
       // CAS (OI-127): its lane op on an active lane, and on a guarded-off one.
       "cas_lane", "cas_lane_off",
       // MIU's memop queue entries held on one slot, at most (MA-5).
-      "memop_entries_peak"};
+      "memop_entries_peak",
+      // Misses whose entry and credit freed once every line was sent to DCU,
+      // ahead of their completion (DA rev 137, PF-55 option B; MA-50).
+      "memop_entry_at_send",
+      // Of those, loads holding a return record, freed at their last
+      // pass's launch + 2 (MA-54, MI-84).
+      "memop_entry_at_record",
+      // AR 436 (MA-40, TI-619), under the declared credit exemptions: A3s
+      // that arrived credit-free into their A1's kept entry, and A1
+      // completions whose entry and credit were kept for their A3.
+      "a3_credit_free", "a1_entry_held",
+      // A demoted warp's straggler walked on arrival, and one whose lanes
+      // no beat had named yet (AR 395).
+      "decq_straggler", "decq_straggler_beat",
+      // DCU's per-bank credits (MA-25): a request MIU held for one, the same
+      // request sent once it came, and DCU's returns of each kind.
+      "credit_hold", "credit_hold_then_sent", "dcu_ent_ret", "dcu_std_ret",
+      // Cycles FET held a demotion's migration for its credits (OA 463).
+      "mig_credit_wait",
+      // A lookup MIU held while DCU's slot_guar stood (AR 497, MI-141,
+      // TI-718); only CCV_DCU_FORCE_SLOT_GUAR raises it under the stub DCU.
+      "slot_guar_held",
+      // A killed warp's uop landing after its slot's release (RI-57, OA 462).
+      "decq_killed_late",
+      // RAU's own paths, the RAU model's (WI-19, RAU spec rev 122; WA rev 62
+      // (f)): declared, never required, as the MIU model's are. The model
+      // hits them by name; the stub reaches few of them. Which a kernel must
+      // reach, and which only a CCV_BREAK does, is WA's (WI-15 N4).
+      "admit_wait_ctx", "admit_wait_cta", "admit_wait_spm", "admit_wait_bar", "admit_wait_dirty",
+      "launch_error_T", "launch_error_spm", "launch_error_bar", "launch_error_tag", "launch_error_asid",
+      "grid_zero_cta", "grid_done", "drain_wait", "zero_queued_2", "syu_alloc_delayed",
+      "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_kill", "trigger_stale",
+      "barrier_exempt_P", "fallback_fire", "fallback_waiter_slot", "fet_mig_wait_64",
+      "ready_dropped", "ready_stale", "ready_on_parking",
+      "kill_host_partial", "kill_host_stale", "kill_mid_migration", "kill_machine_check",
+      "kill_watchdog", "kill_stale_ack", "kill_pca_ue", "mc_skips_drain", "mc_after_drain",
+      "cta_wider_than_tier1"};
   std::map<std::string, uint64_t> cover;
   /// DCU's dirty lines (DCU spec rev 8: write-back), by line address: what
   /// memory holds that the testbench does not yet. For the final memory
@@ -285,6 +433,11 @@ struct Kernel {
   /// CTA one slot, and MIU checks a slot names one CTA (oracle, for checks).
   std::vector<unsigned> cta_of;
   unsigned ctas = 0;
+  /// The kernel's .shared bytes a CTA, rounded to 128 (a release kernel's
+  /// launch.txt `shared`, CP-86; gen-oracle writes it beside the records):
+  /// the host's launch description, which CRU's grid descriptor carries.
+  /// 0 where the kernel has no launch.txt (ccv-sim's .shared unbounded).
+  uint64_t shared_bytes = 0;
   void hit(const char *bin, uint64_t n = 1) { cover[bin] += n; }
   void peak(const char *bin, uint64_t v) { cover[bin] = std::max(cover[bin], v); }
 
@@ -301,6 +454,11 @@ struct Kernel {
   void failHeld(const std::string &where, uint64_t tid, const char *fmt, ...);
   void executing(const std::string &where, uint64_t tid);
   void flushHeld();
+  /// The run stopped at its cycle cap, not at KernelEnd's finish: a check
+  /// held for an instruction its warp had not yet retired may still have
+  /// been made moot by its replay, so flushHeld drops it. The run fails on
+  /// finished=0 regardless (colwalk-p1k at CCV_TB_LATENCY 600, 11-27).
+  bool cut_short = false;
   std::map<std::pair<std::string, uint64_t>, std::vector<std::string>> held;
   std::set<std::pair<std::string, uint64_t>> executed;
   std::set<uint64_t> reexecuted;                   ///< tids that ran twice

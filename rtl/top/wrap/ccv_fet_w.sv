@@ -27,7 +27,9 @@ module ccv_fet_w #(
   parameter int RPT_FET_PCA_MIG = 0,
   parameter int RPT_PCA_FET_MIG = 0,
   parameter int RPT_RAU_FET_MIG = 0,
-  parameter int RPT_SYU_FET_REL = 0
+  parameter int RPT_SYU_FET_REL = 0,
+  parameter int RPT_CRU_FET_INVAL = 0,
+  parameter int RPT_FET_CRU_INVAL_DONE = 0
 ) (
   `include "ccv_fet_ports.svh"
 );
@@ -138,6 +140,16 @@ module ccv_fet_w #(
   logic b_syu_fet_rel_credit;
   logic b_syu_fet_rel_stall;
   logic b_syu_fet_rel_wake;
+  logic b_cru_fet_inval_valid;
+  ccv_cru_fet_inval_t b_cru_fet_inval_payload;
+  logic b_cru_fet_inval_credit;
+  logic b_cru_fet_inval_stall;
+  logic b_cru_fet_inval_wake;
+  logic b_fet_cru_inval_done_valid;
+  ccv_fet_cru_inval_done_t b_fet_cru_inval_done_payload;
+  logic b_fet_cru_inval_done_credit;
+  logic b_fet_cru_inval_done_stall;
+  logic b_fet_cru_inval_done_wake;
 `ifdef CCV_TRACE
   logic [63:0] b_fet_dec_instr_s0_tid;
   logic [63:0] b_fet_dec_instr_s1_tid;
@@ -162,6 +174,8 @@ module ccv_fet_w #(
   logic [63:0] b_pca_fet_mig_tid;
   logic [63:0] b_rau_fet_mig_tid;
   logic [63:0] b_syu_fet_rel_tid;
+  logic [63:0] b_cru_fet_inval_tid;
+  logic [63:0] b_fet_cru_inval_done_tid;
 `endif
 
   ccv_fet u_blk (
@@ -279,7 +293,17 @@ module ccv_fet_w #(
     .syu_fet_rel_payload(b_syu_fet_rel_payload),
     .syu_fet_rel_credit(b_syu_fet_rel_credit),
     .syu_fet_rel_stall(b_syu_fet_rel_stall),
-    .syu_fet_rel_wake(b_syu_fet_rel_wake)
+    .syu_fet_rel_wake(b_syu_fet_rel_wake),
+    .cru_fet_inval_valid(b_cru_fet_inval_valid),
+    .cru_fet_inval_payload(b_cru_fet_inval_payload),
+    .cru_fet_inval_credit(b_cru_fet_inval_credit),
+    .cru_fet_inval_stall(b_cru_fet_inval_stall),
+    .cru_fet_inval_wake(b_cru_fet_inval_wake),
+    .fet_cru_inval_done_valid(b_fet_cru_inval_done_valid),
+    .fet_cru_inval_done_payload(b_fet_cru_inval_done_payload),
+    .fet_cru_inval_done_credit(b_fet_cru_inval_done_credit),
+    .fet_cru_inval_done_stall(b_fet_cru_inval_done_stall),
+    .fet_cru_inval_done_wake(b_fet_cru_inval_done_wake)
 `ifdef CCV_CHECK
     , .clk_gated(clk_gated)
 `endif
@@ -307,6 +331,8 @@ module ccv_fet_w #(
     , .pca_fet_mig_tid(b_pca_fet_mig_tid)
     , .rau_fet_mig_tid(b_rau_fet_mig_tid)
     , .syu_fet_rel_tid(b_syu_fet_rel_tid)
+    , .cru_fet_inval_tid(b_cru_fet_inval_tid)
+    , .fet_cru_inval_done_tid(b_fet_cru_inval_done_tid)
 `endif
   );
 
@@ -594,6 +620,50 @@ module ccv_fet_w #(
     assign {syu_fet_rel_stall} = {b_syu_fet_rel_stall};
 `ifdef CCV_TRACE
     assign {b_syu_fet_rel_tid} = {syu_fet_rel_tid};
+`endif
+  end
+  // ccv_cru_fet_inval, destination end, no-flop (params/links.json no_flop)
+  if (RPT_CRU_FET_INVAL > 0) begin : g_rpt_cru_fet_inval
+    ccv_common_rpt #(.STAGES(RPT_CRU_FET_INVAL), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_cru_fet_inval (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({cru_fet_inval_valid}), .src_payload({cru_fet_inval_payload}),
+      .src_wake(cru_fet_inval_wake), .src_credit({cru_fet_inval_credit}), .src_stall({cru_fet_inval_stall}),
+      .dst_valid({b_cru_fet_inval_valid}), .dst_payload({b_cru_fet_inval_payload}),
+      .dst_wake(b_cru_fet_inval_wake), .dst_credit({b_cru_fet_inval_credit}), .dst_stall({b_cru_fet_inval_stall})
+`ifdef CCV_TRACE
+      , .src_tid({cru_fet_inval_tid}), .dst_tid({b_cru_fet_inval_tid})
+`endif
+    );
+  end else begin : g_wire_cru_fet_inval
+    assign {b_cru_fet_inval_valid} = {cru_fet_inval_valid};
+    assign {b_cru_fet_inval_payload} = {cru_fet_inval_payload};
+    assign b_cru_fet_inval_wake = cru_fet_inval_wake;
+    assign {cru_fet_inval_credit} = {b_cru_fet_inval_credit};
+    assign {cru_fet_inval_stall} = {b_cru_fet_inval_stall};
+`ifdef CCV_TRACE
+    assign {b_cru_fet_inval_tid} = {cru_fet_inval_tid};
+`endif
+  end
+  // ccv_fet_cru_inval_done, source end, no-flop (params/links.json no_flop)
+  if (RPT_FET_CRU_INVAL_DONE > 0) begin : g_rpt_fet_cru_inval_done
+    ccv_common_rpt #(.STAGES(RPT_FET_CRU_INVAL_DONE), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(1)) u_rpt_fet_cru_inval_done (
+      .clk(core_clk), .rst_n(rst_n),
+      .src_valid({b_fet_cru_inval_done_valid}), .src_payload({b_fet_cru_inval_done_payload}),
+      .src_wake(b_fet_cru_inval_done_wake), .src_credit({b_fet_cru_inval_done_credit}), .src_stall({b_fet_cru_inval_done_stall}),
+      .dst_valid({fet_cru_inval_done_valid}), .dst_payload({fet_cru_inval_done_payload}),
+      .dst_wake(fet_cru_inval_done_wake), .dst_credit({fet_cru_inval_done_credit}), .dst_stall({fet_cru_inval_done_stall})
+`ifdef CCV_TRACE
+      , .src_tid({b_fet_cru_inval_done_tid}), .dst_tid({fet_cru_inval_done_tid})
+`endif
+    );
+  end else begin : g_wire_fet_cru_inval_done
+    assign {fet_cru_inval_done_valid} = {b_fet_cru_inval_done_valid};
+    assign {fet_cru_inval_done_payload} = {b_fet_cru_inval_done_payload};
+    assign fet_cru_inval_done_wake = b_fet_cru_inval_done_wake;
+    assign {b_fet_cru_inval_done_credit} = {fet_cru_inval_done_credit};
+    assign {b_fet_cru_inval_done_stall} = {fet_cru_inval_done_stall};
+`ifdef CCV_TRACE
+    assign {fet_cru_inval_done_tid} = {b_fet_cru_inval_done_tid};
 `endif
   end
 endmodule

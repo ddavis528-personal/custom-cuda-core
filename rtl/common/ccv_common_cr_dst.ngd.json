@@ -1,0 +1,68 @@
+{
+  "module": "ccv_common_cr_dst",
+  "ports": {
+    "land_rel": {
+      "arrival": 8.0,
+      "by": "TI",
+      "date": "2026-11-28",
+      "why": "AR 434 (1), the receiving twin of the named exception: at a flopped receiving end the block's release decision, from the boundary valid (arriving at 0) through its own logic, reaches credit_o / credit_n in the cycle; the decision arrives here by 8."
+    },
+    "land_hold": {
+      "arrival": 8.0,
+      "by": "TI",
+      "date": "2026-11-28",
+      "why": "AR 434 (1), the receiving twin of the named exception: at a flopped receiving end the block's release decision, from the boundary valid (arriving at 0) through its own logic, reaches credit_o / credit_n in the cycle; the decision arrives here by 8."
+    },
+    "rel_n": [
+      {
+        "when": {
+          "FLOPPED": 0
+        },
+        "arrival": 15.5,
+        "by": "TI",
+        "date": "2026-12-01",
+        "why": "RI-86, TI-702, RA 191: at FLOPPED 0 (a no_flop end) the credit is a flop, so rel_n reaches only the end's own flops, owed_q and the credit flop, never an output; measured 9.4 NGD at REL_MAX 6 (cr_dst_rcu_mig_rel, cr_dst_rcu_rel6; 9.0 at REL_MAX 2, 8.6 at 0), so it arrives at 15.5, 24.9 in all, within the stage. RI measured rcu_mig's release counts (mrel, crel) at 12.8 NGD from their flops."
+      },
+      {
+        "arrival": 8.0,
+        "by": "TI",
+        "date": "2026-11-28",
+        "why": "AR 434 (1), the receiving twin of the named exception: at a flopped receiving end the block's release decision, from the boundary valid (arriving at 0) through its own logic, reaches credit_o / credit_n in the cycle; the decision arrives here by 8. Kept at FLOPPED 1 when the FLOPPED 0 entry was keyed apart (RI-86, TI-702, RA 191)."
+      }
+    ],
+    "credit_o": [
+      {
+        "when": {
+          "FLOPPED": 0
+        },
+        "required": 0.0,
+        "by": "TI",
+        "date": "2026-12-01",
+        "why": "RI-86, TI-702, RA 191: at FLOPPED 0 (a no_flop end; PULSE 1 too) the credit is straight from the end's own credit flop (credit_q, credit_n_q or pulse_q), so it is required at 0: in the parent it starts at 0, a flop's output, not at 20 (held to 20, rcu_kill's and rcu_mig's credit ends did not converge, RI-86)."
+      },
+      {
+        "required": 20.0,
+        "by": "TI",
+        "date": "2026-11-28",
+        "why": "AR 434 (1): the credit from logic at FLOPPED 1 (9.7 NGD from rel_n at RET_MAX 4, measured) goes straight to the wrapper's credit flop, the block's port wired to it; required at 20 leaves the decision's 8. FLOPPED 1 only; FLOPPED 0's entry above (RI-86, TI-702, RA 191)."
+      }
+    ],
+    "credit_n": [
+      {
+        "when": {
+          "FLOPPED": 0
+        },
+        "required": 0.0,
+        "by": "TI",
+        "date": "2026-12-01",
+        "why": "RI-86, TI-702, RA 191: at FLOPPED 0 (a no_flop end; PULSE 1 too) the credit is straight from the end's own credit flop (credit_q, credit_n_q or pulse_q), so it is required at 0: in the parent it starts at 0, a flop's output, not at 20 (held to 20, rcu_kill's and rcu_mig's credit ends did not converge, RI-86)."
+      },
+      {
+        "required": 20.0,
+        "by": "TI",
+        "date": "2026-11-28",
+        "why": "AR 434 (1): the credit from logic at FLOPPED 1 (9.7 NGD from rel_n at RET_MAX 4, measured) goes straight to the wrapper's credit flop, the block's port wired to it; required at 20 leaves the decision's 8. FLOPPED 1 only; FLOPPED 0's entry above (RI-86, TI-702, RA 191)."
+      }
+    ]
+  }
+}

@@ -92,6 +92,11 @@ for k in "${kdirs[@]}"; do
       "oracle $name from the pinned ccv-sim" "${entry:-0}" "$lentry"
     rm -rf "${O:?}/$name"; rc=1; continue
   fi
+  # A release kernel's launch.txt gives its .shared bytes, rounded to 128
+  # (CP-86, from .ccv_kinfo): ccv-sim raises F-SHARED past them, where RAU's
+  # region for the CTA ends (WA-15 (4)). A kernel with no launch.txt keeps
+  # ccv-sim's unbounded .shared.
+  lshared=$(sed -n 's/^shared //p' "$(dirname "$srcpath")/launch.txt" 2>/dev/null)
   maxsteps=$(sed -n 's/^MAXSTEPS=//p' "$k/kernel.cfg")
   # PARTIAL=1: ccv-sim stops at MAXSTEPS with lanes still active (exit 1),
   # and each run gets a placeholder final record marked "partial", for a
@@ -104,6 +109,9 @@ for k in "${kdirs[@]}"; do
   rm -rf "$out" && mkdir -p "$out"
   # The launch entry, for the skeleton's RAU (Kernel::loadOracles).
   [ -n "$entry" ] && echo "$entry" > "$out/entry"
+  # The CTA's .shared bytes, launch.txt's, for CRU's grid descriptor
+  # (Kernel::loadOracles; task 118, WA-26 (1)).
+  [ -n "$lshared" ] && echo "$lshared" > "$out/shared"
   [ -n "$ooecfg" ] && echo "$ooecfg" > "$out/ooe_config"
   ok=1
   python3 "$C/tools/ccv-as.py" "$C/build/generated/CCV.json" "$srcpath" \
@@ -126,6 +134,7 @@ for k in "${kdirs[@]}"; do
     "$C/release/bin/ccv-sim" "$out/kernel.bin" "${args[@]}" "${cta[@]}" \
       ${threads:+-threads "$threads"} ${crange:+-const-range "$crange"} \
       ${entry:+-entry "$entry"} ${maxsteps:+-max-steps "$maxsteps"} \
+      ${lshared:+-shared-bytes "$lshared"} \
       -fairness="$fair" -oracle "$o" >/dev/null
     st=$?
     if [ "$partial" = 1 ]; then

@@ -21,7 +21,7 @@
     "deq_sel_cq01h"
    ],
    "enable_ngd": 4.2,
-   "why": "OA's response OI-65 (OA tab, 2026-10-21, rev 156): the group of each slot's take, count and valid bits (14 flops) is clocked by rename's per-slot take-enable, deq_sel_cq01h (a superset of its take, from rename's flops at 2.0 NGD, ooe_decq.ngd.json; the superset is asserted, deq_sel_covers), or the slot's own transit, arrival and flush flops. check-cg measures the cone at 2.0 to 2.2 NGD, 4.2 in all with the arrival, within CG-2's 8. One enable shared by the slots gave 61 to 71% DCGE; per slot, 90% and over. It replaces OI-58's \"some warp takes\" waiver of about 5 (deq_any_cq01h, dropped).",
+   "why": "OA's response OI-65 (OA tab, 2026-10-21, rev 156): the group of each slot's take, its kept copy for the count output (NGD-7), count base and valid bits (17 flops; 14 before the copy) is clocked by rename's per-slot take-enable, deq_sel_cq01h (a superset of its take, from rename's flops at 2.0 NGD, ooe_decq.ngd.json; the superset is asserted, deq_sel_covers), or the slot's own transit, arrival and flush flops. check-cg measures the cone at 2.0 to 2.2 NGD, 4.2 in all with the arrival, within CG-2's 8. One enable shared by the slots gave 61 to 71% DCGE; per slot, 90% and over. It replaces OI-58's \"some warp takes\" waiver of about 5 (deq_any_cq01h, dropped).",
    "by": "OI",
    "date": "2026-10-21"
   },
@@ -158,11 +158,11 @@
   },
   {
    "module": "rcu_kill",
-   "rule": "CG-1",
-   "target": "cr_q_cr01h",
+   "rule": "CG-4",
+   "target": "credit_o",
    "max_flops": 41,
    "measured_flops": 41,
-   "why": "RCU's credit returns on its inbound fixed-rate channels (Done, kill and reset tab, Credits RCU returns): one flop a slot, its D the slot's valid on the wire, so the credit returns in the cycle the payload lands; 9 issue slots and 32 lane-result copies, 41 flops written every cycle; miu_rcu_data returns no credit at RCU (RA-41). They are the channels' own control pulses, captured every cycle like any receiver's: a repeater's are charged to its block's budget, not its own allowance (Daniel, 2026-10-19), and these are the same pulses at the block's own end, about 0.02% of RCU's 246,000 flops. A gate cannot hold them: the only enable that names a return is the valid itself, an input (CG-5). The module's allowance (7) takes its other single flops (reset, kvd_cr02h, kill_ack_q, its pending bit, done wake, idle, CSR responder; kill_v_q is ccv_rcu's kill detector, AR 336 (b), AR 338). Daniel's ruling on RI-14 (RA rev 88, DA rev 110, 2026-11-06): credit-return pulse flops are charged to the receiving block's per-instance 2%, marked credit for check-cg (TI rev 344). 45 to 41 (2026-11-08): miu_rcu_data has no credit port at RCU (RA-41, TI 9894da1; AR 331); the 9 issue credits stay for RA-43 (TI rev 385).",
+   "why": "RCU's credit returns on its inbound fixed-rate channels (Done, kill and reset tab, Credits RCU returns): one flop a slot, its D the slot's valid on the wire, so the credit returns in the cycle the payload lands; 9 issue slots and 32 lane-result copies, 41 flops written every cycle; miu_rcu_data returns no credit at RCU (RA-41). They are the channels' own control pulses, captured every cycle like any receiver's: a repeater's are charged to its block's budget, not its own allowance (Daniel, 2026-10-19), and these are the same pulses at the block's own end, about 0.02% of RCU's 246,000 flops. A gate cannot hold them: the only enable that names a return is the valid itself, an input (CG-5). The module's allowance (7) takes its other single flops (reset, kvd_cr02h, kill_ack_q, its pending bit, done wake, idle, CSR responder; kill_v_q is ccv_rcu's kill detector, AR 336 (b), AR 338). Daniel's ruling on RI-14 (RA rev 88, DA rev 110, 2026-11-06): credit-return pulse flops are charged to the receiving block's per-instance 2%, marked credit for check-cg (TI rev 344). 45 to 41 (2026-11-08): miu_rcu_data has no credit port at RCU (RA-41, TI 9894da1; AR 331); the 9 issue credits stay for RA-43 (TI rev 385). Since RI-74 each is the credit_o flop of one ccv_common_cr_dst (FLOPPED 0, PULSE 1), g_cr[i].u_cr, in no gate: CG-4, the same 41 flops.",
    "by": "RI",
    "date": "2026-11-09",
    "credit": true
@@ -196,6 +196,85 @@
    "why": "MA-5's credit returns (AR 345/347, OA-412): one flop a memop channel slot, P0-P3, its D the slot's credit-return lead from MIU (cret_cq02h), so the return counts in the cycle its credit lands. A gate cannot hold them: the only enable that names a return is the return itself, an input (CG-5). The module's allowance (7) takes its other single flops (reset, alc, chg, gl, ready_en, stop and the bulk-discard capture dsc). Daniel's ruling on RI-14 (RA rev 88, DA rev 110, 2026-11-06): credit-return pulse flops are charged to the receiving block's per-instance 2%, marked credit.",
    "by": "OI (Daniel's ruling on RI-14)",
    "date": "2026-11-13",
+   "credit": true
+  },
+  {
+   "module": "ooe_decrx",
+   "rule": "CG-1",
+   "target": "enq_slot_cq02h",
+   "max_flops": 12,
+   "measured_flops": 12,
+   "lead": true,
+   "by": "OI (OA 434; Daniel's ruling on RI-15, RA rev 87)",
+   "date": "2026-11-18",
+   "why": "decq's enq slot, flopped every cycle on the edge the uop's payload lands (2 bits a port, 6 ports at E=6, S=4). DA chose the lead-field form (DA rev 127; AR 380, OA 433): ooe_decrx computes the keep and its slot in the lead cycle from ccv_dec_ooe_uop's lead fields (warp_id, fetch_epoch) beside each slot's valid, so the verdict is an interface lead signal held for the payload's cycle. Nothing earlier names the arrival, so its only enable would be the lead valid, an input (CG-5); gated on it the 12 flops would see that valid's 50-55% activity. enq_v (6) and ev_q (1) fill the module's own allowance (7). Allowed by Daniel's ruling on RI-15 (RA rev 87, DA rev 109): module-level CG waivers for interface lead signals, each flop charged to the OOE block's per-instance 2% (OA 434, re:OI-170)."
+  },
+  {
+   "module": "ooe_redir",
+   "rule": "CG-5",
+   "target": "ee_cq04h",
+   "ports": [
+    "rd_l_cq03h"
+   ],
+   "enable_ngd": 2.7,
+   "lead": true,
+   "why": "Each pending entry's warp and epoch, ee_cq04h and ew_cq04h (8 bits a slot, one gate a slot; 32 flops at S=4), capture the redirect's write id in the squash's own cycle: rd_l_cq03h, ooe_rob_w's squash lead, is the only signal that names the entry being written (OA 435 (5a)), and rd_e_cq02h a cycle earlier is a superset that gave the gate far below 75% DCGE. rd_l comes straight from ooe_rob_w's kept flop rd_o_cq03h (arrival 1.0, ooe_redir.ngd.json; required 1.0 in ooe_rob_w.ngd.json), and the cone is one AND with the slot's own flops, 2.7 NGD in all, within CG-2's 8. Staging the write a cycle (A/B) fails CG-3 instead: the bench drives wid/ep1 only on redirects. Approved by Daniel under his ruling on RI-15 (RA rev 87, DA rev 109): its flops count against the OOE block's 2%.",
+   "by": "OI (DA approved; Daniel's ruling on RI-15)",
+   "date": "2026-11-20"
+  },
+  {
+   "module": "ooe_decrx",
+   "rule": "CG-1",
+   "target": "enq_v_cq02h",
+   "max_flops": 6,
+   "measured_flops": 6,
+   "lead": true,
+   "by": "OI (DA approved; Daniel's ruling on RI-15)",
+   "date": "2026-11-20",
+   "why": "decq's enq valid, one bit a port (6 at E=6), flopped every cycle on the edge the uop's payload lands: the keep verdict computed in the lead cycle from ccv_dec_ooe_uop's lead fields, an interface lead signal like enq_slot beside it. Its only enable would be the lead valid, an input (CG-5). The flopped reset rst_r01h (RST-1) and ev_q take 2 of the module's 7, so enq_v no longer fits. Allowed by Daniel's ruling on RI-15 (module-level CG waivers for interface lead signals), approved by DA in chat 2026-11-20; its flops count against the OOE block's per-instance 2%."
+  },
+  {
+   "module": "dcu_cap",
+   "rule": "CG-1",
+   "target": "lsi_q_cc02h",
+   "max_flops": 9,
+   "measured_flops": 9,
+   "lead": true,
+   "by": "DI (MA's Phase 2 slice 1, DCU tab rev 82: dcu_cap's row; Daniel's ruling on RI-15, RA rev 87)",
+   "date": "2026-11-22",
+   "why": "ccv_miu_dcu_req's lead field lead_set_index, flopped every cycle beside the slot's valid (9 bits, one slot; 4 instances). It is held at D0 = H+2 for the bank's tag read and arbitration, and nothing earlier names the lookup, so its only enable would be the valid on the wire, an input (CG-5). check-cg measures it at 0% idle, 26% medium and 90% high activity. rst_cr01h_n, v_q_cc02h and vo_q_cc02h (3) sit within the module's own allowance (7 of 70 flops). Allowed by Daniel's ruling on RI-15 (RA rev 87, DA rev 109): module-level CG waivers for interface lead signals, each flop charged to the DCU block's per-instance 2%, as MA's partition plans (a lead: true waiver against the block's 2%)."
+  },
+  {
+   "module": "dcu_btag",
+   "rule": "CG-1",
+   "target": "pk_q_cc02h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "by": "DI (MA's Phase 2 slice 1, DCU tab rev 82: dcu_btag's row; Daniel's ruling on RI-15, RA rev 87; split from the pk_q_cc03h waiver when increment B's relook port took 2 flops of the allowance, DI-70)",
+   "date": "2026-11-28",
+   "why": "The bank's pick of ccv_miu_dcu_req's leads (each slot's valid and lead_set_index's bank bits, the lowest slot naming the bank), flopped every cycle at H+1 (pk_q_cc02h, the tag RFs' read enable at D0 = H+2, which must come from this module's own flops: CG-5, 'Hard macros') and again a cycle on (pk_q_cc03h, the read's slot for the PA select at D1); 4 bits each, one bank, 8 instances. Nothing earlier names the lookup, so their only enable would be the valid on the wire, an input; check-cg measures both at 0% idle activity. The module's allowance (7 of 71 flops, taken smallest first; 71 since TI-628 flopped each way's state and dirty) holds rst_cr01h_n, we_q_cc03h, the relook's take (xg_q_cc02h, xg_q_cc03h; DI-70) and the fill's tag RMW take and write (mg_q_cc02h, mwe_q_cc03h; DI-25), so this waiver and its twin for pk_q_cc02h name the 8 left over. Allowed by Daniel's ruling on RI-15 (RA rev 87, DA rev 109): module-level CG waivers for interface lead signals, each flop charged to the DCU block's per-instance 2% (a lead: true waiver against the block's 2%, as dcu_cap's lsi_q_cc02h)."
+  },
+  {
+   "module": "dcu_btag",
+   "rule": "CG-1",
+   "target": "pk_q_cc03h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "by": "DI (MA's Phase 2 slice 1, DCU tab rev 82: dcu_btag's row; Daniel's ruling on RI-15, RA rev 87)",
+   "date": "2026-11-22",
+   "why": "The bank's pick of ccv_miu_dcu_req's leads (each slot's valid and lead_set_index's bank bits, the lowest slot naming the bank), flopped every cycle at H+1 (pk_q_cc02h, the tag RFs' read enable at D0 = H+2, which must come from this module's own flops: CG-5, 'Hard macros') and again a cycle on (pk_q_cc03h, the read's slot for the PA select at D1); 4 bits each, one bank, 8 instances. Nothing earlier names the lookup, so their only enable would be the valid on the wire, an input; check-cg measures both at 0% idle activity. The module's allowance (7 of 71 flops, taken smallest first; 71 since TI-628 flopped each way's state and dirty) holds rst_cr01h_n, we_q_cc03h, the relook's take (xg_q_cc02h, xg_q_cc03h; DI-70) and the fill's tag RMW take and write (mg_q_cc02h, mwe_q_cc03h; DI-25), so this waiver and its twin for pk_q_cc02h name the 8 left over. Allowed by Daniel's ruling on RI-15 (RA rev 87, DA rev 109): module-level CG waivers for interface lead signals, each flop charged to the DCU block's per-instance 2% (a lead: true waiver against the block's 2%, as dcu_cap's lsi_q_cc02h)."
+  },
+  {
+   "module": "ccv_common_cr_cnt",
+   "rule": "CG-1",
+   "target": "cr_q",
+   "max_flops": 9,
+   "measured_flops": 8,
+   "why": "The common credit counter's register, {ok_q, thr_q, count_q} (TI-537; AR 415 (3), AR 416 and 426): written every cycle, since a credit's arrival is an input and no enable can come from the module's own flops (CG-5), and gating it would cost about the clock it saves at this size. The largest instance is MIU's DCU bank credits, QDEPTH 16 spent up to 4 a cycle with thresholds K and 2K: 5 + 2 + 1 = 8 flops (unit cr_cnt_miu), past the module's allowance of 7; max_flops 9 adds csr_cr's one flop (AR 426). One module-level waiver for every block's credit counters, which no longer keep their own (TI-537); ccv_common_cr_src's own register, at most 7 at the units' parameters, fits its allowance. Marked credit: the flops capture credit returns, so each instance's count against its block's 2% (Daniel's ruling on RI-14, RA rev 88).",
+   "by": "TI",
+   "date": "2026-11-28",
    "credit": true
   }
  ]

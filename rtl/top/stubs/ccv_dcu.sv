@@ -45,6 +45,7 @@ module ccv_dcu (
 `ifdef CCV_CHECK
   assign clk_gated = cg_gated;
 `endif
+  assign slot_guar = '0;
   assign csr_rsp = '0;
   assign csr_credit = '0;
   assign miu_dcu_req_s0_credit = '0;
@@ -92,6 +93,12 @@ module ccv_dcu (
 `ifdef CCV_TRACE
   assign dcu_mlc_probe_ack_tid = '0;
 `endif
+  assign dcu_cru_err_valid = '0;
+  assign dcu_cru_err_payload = '0;
+  assign dcu_cru_err_wake = '0;
+`ifdef CCV_TRACE
+  assign dcu_cru_err_tid = '0;
+`endif
   assign dcu_miu_fill_ntc_s0_valid = '0;
   assign dcu_miu_fill_ntc_s0_payload = '0;
   assign dcu_miu_fill_ntc_s1_valid = '0;
@@ -112,6 +119,12 @@ module ccv_dcu (
 `endif
 `ifdef CCV_TRACE
   assign dcu_miu_fill_ntc_s3_tid = '0;
+`endif
+  assign dcu_miu_cred_valid = '0;
+  assign dcu_miu_cred_payload = '0;
+  assign dcu_miu_cred_wake = '0;
+`ifdef CCV_TRACE
+  assign dcu_miu_cred_tid = '0;
 `endif
 endmodule
 /* verilator lint_on UNUSEDSIGNAL */

@@ -1,121 +1,113 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-11-15. Keep this current at every task's end; it is what
+Updated 2026-12-02. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
 - Push only to `ccr-183cc441-doowtf` and
-  `claude/custom-cuda-core-infra-6msg93`, each after
-  `git merge-base --is-ancestor origin/<b> HEAD`. No PRs. Never bare `git stash`.
-- Push with `CCV_PUSH_BRANCHES=ccr-183cc441-doowtf,claude/custom-cuda-core-infra-6msg93
-  tools/gate-push.sh` (regen+commit, scoped gate by default, `--full` for a
-  gate-infrastructure change, ancestry, push, clear build but synth-cache);
-  run it in the background and read its summary lines only.
-- Notices: hand the text to the `register-reader` subagent with prefix TI
-  (not loaded in this session: general-purpose, model sonnet, the file's
-  body as prompt); act on its digest. Gate red: `gate-triage` subagent.
+  `claude/custom-cuda-core-infra-6msg93`, only through
+  `CCV_PUSH_BRANCHES=ccr-183cc441-doowtf,claude/custom-cuda-core-infra-6msg93
+  tools/gate-push.sh` or `tools/daily-sweep.sh` with the same env (ALWAYS set
+  it for the sweep). No PRs, no force-push of a working branch, never ungated.
+  Ungated backup: `git push -qf origin HEAD:refs/heads/gate-scratch/TI`.
+- Never bare `git stash`. Never edit a worktree while a gate, check or sweep
+  runs in it (`ps aux | grep -E 'check-|gate-|verify|daily'`). One heavy job
+  at a time (15 GB container).
+- Never merge another agent's gate-scratch branch wholesale (OI's ungated RTL
+  broke ti-mi9, 11-20): take only the commits or paths needed.
+- Deleting other agents' /tmp/tmp.* was denied by the auto-mode classifier:
+  don't work around it; ask Daniel if space is needed. Scratchpad priv/ is
+  unknown: leave it.
 - Commits end with the Co-Authored-By and Claude-Session lines from the
   session's attribution reminder. No model ids in commits or artifacts.
 - Edits to OI's files (sim/ooe/*) follow OI-18: edit, then notify OI.
+- Record a DA decision only on Daniel's word or a DA-tab entry.
 - Register: write only the TI tab (node e8b1d9d9-df9b; responses table
-  m8yvbw8rqgz.217, opens table m8yvbw8rqgz.122). Notices via
-  `.claude/skills/register/notice.py`, `send_message` priority "later".
-  Never answer a notice with a notice unless the row needs that agent.
-- Long runs go in the background, writing logs to files; read summaries,
-  not whole logs.
+  m8yvbw8rqgz.217). Writes need container {"kind":"project","id":
+  "JApHYjaUESeq8tsGMGXMU5"}. Notices via `.claude/skills/register/notice.py
+  compose`, `send_message` priority "later". Pongs: `notice.py pong --me TI`.
+- Notices' rows: `register-reader` subagent; gate red: `gate-triage`.
 
-## Daily sweep (scheduled task trig_01A8r3ENUjnLyTaNUcc23ZbF, 02:11 PT)
-Register section 4 (read through `register-reader` from the bookmarks
-below); then `CCV_PUSH_BRANCHES=... tools/daily-sweep.sh` in the background
-(exit 3 = a real merge conflict to resolve); pings and pongs; report in a
-few lines.
+## Daily task (scheduled task trig_01A8r3ENUjnLyTaNUcc23ZbF, 02:11 PT)
+Register section 4 from the bookmarks. NO repository sweep once SW is live
+(Daniel, 2026-12-02; docs/sweep-integrator.md): after SW's SWEEP-n notice,
+merge the source commit it names into the working worktree, settle a TI
+branch SWEEP-n dropped, and push with gate-push (its release_check refuses
+a push without one of the last two release sources). Until SW's roster
+entry has a session, TI still runs `tools/daily-sweep.sh` as before.
+TI is the ONLY fallback sweeper (Daniel, 2026-12-02): only when SW missed
+two of its scheduled sweeps while TI itself was active between them (not a
+shared usage outage), and only after a claim row in the TI tab with a notice
+to SW. After an outage, wait for SW's next scheduled sweep first. TI
+owns the sweep tools (daily-sweep.sh --integrator, push-lib release_check,
+check-sweep.sh); SW reports their bugs as rows.
 
-## Register bookmarks (revs read through)
-Full bookmarks: /home/user/ti-register-bookmarks.json (outside the repo).
-TI 441, RA 148, RI 82, OI 350, AR 356, OA 418, MA 57, IS 193, CP 157,
-DA 119, Conventions 19 (2026-11-15). MA is session_01QPk2jyUbWA7fW9YpUwqdxk.
+## Register bookmarks
+/home/user/ti-register-bookmarks.json (outside the repo). See the file (nested "bookmarks" object; keep updates there).  Row insert payload: ops insert, target {"kind":"blocks",
+"ids":["m8yvbw8rqgz.217"]}, side end, source {"as":"blocks","from":{"kind":
+"inline","content":[tableRow of 4 tableCells, each a paragraph of text]}}.
 
 ## Long runs
-Every long tool detaches itself and exits 5 (never 0) when it does (OA-414,
-518cb3c3). Wait with `tools/gate-wait.sh <job log>` as a background task,
-timeout 7200000 (exit 3 = still running: rerun at once; 4 = killed by a
-restart: rerun the job). Logs in /root/ccv-logs/.
+Every long tool detaches and exits 5. Wait with `tools/gate-wait.sh <log>` as
+a background task, timeout 7200000 (exit 3: rerun the wait; 4: rerun the job
+with CCV_RESUME=1; RESUMED PASS counts as the full gate, Daniel 11-20).
+Never run skeleton measurements beside a gate: on 11-23 a coremark run
+(2.7 GB) beside check-cg (5.4 GB) OOM-killed the cg job and lost a 7 h gate.
+bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
+background `while pgrep` wait.
 
-## State (2026-11-17)
-- Landed 11-15: bd1cc5a2 (SCOPED PASS 24/24 since e48fa517) on both working
-  branches: PF-47 (base 1: RCU_ADDR 1, L1_WAKE 13, L1_CMPL 14; ooe_wake defaults
-  13/15), CCV_P_TIMEOUT_UOP, RI's SFU pair, CCV_LAT_MIU_NOHIT_A2=2 (MA 56),
-  CCV_LAT_L1_NOHIT (AR 353/354; require NOHIT+2 <= L1_WAKE, OA 416).
-  TI row rev 439 rang OI, AR, MA, OA.
-- cm128 unbounded (AR 350/352) answered at TI rev 436: 73.6M cycles, holds
-  uop 8252, memop 19201 (< 20480).
-- Daily sweep conflicts were all .claude/handoff/RA.md: take RA's newest.
-- Worktree: /home/user/ti-sram. Backups to gate-scratch/TI-<name>, plain
-  push only. Disk: deleting other sessions' /tmp/tmp.* was denied; ask.
+## State
+- LANDED eb2dbab0 on both branches (task 133 part A, RESUMED SCOPED PASS):
+  MA-67 bounds as params (lambda 2: stage 31, LQB 185, probe 271), probe on
+  TIMEOUT_MEM, gen-interfaces held-channel timeout rule, break names
+  dcu-no-yield / miu-ignores-level. TI-718 (rev 709), noticed MA AR DI MI.
+  Before it b67fecc1 (TI-717).
+- Usage outage 12-03 ~02:35-22:00 UTC: no sweep on reset. Daniel launching
+  SW now (12-03 22:10); no SW tab/SWEEP-n yet. TI runs no routine sweep
+  once SW has a session; TI is the only fallback (two missed SW sweeps with
+  TI active between; claim row first; never right after a shared outage).
+- ti-pf55 (/home/user/ti-pf55) at 714ecba5: only OOE sizes remain. RI-94
+  done; MI-138 (1): MIU ready for rob_tag 8 / ROB 36 (2bd7f9fcb on
+  ccr-58815650-0ch1hh). RA 205: RCU carries rob_tag only (answer hold vs
+  carry). Rebase first; with OI-318.
+- Run notice.py from ti-rau1. Rulings/drafts: /home/user/ti-rau2-notes.txt.
+- Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
+
+## In flight / next (in this order)
+1. Task 133 part B (plan in notes): level port slot_guar (point kind,
+   dcu->miu), gen-top wiring (refuse staged dcu_miu_rsp), stub DCU knob,
+   stub MIU honours it, generated receive assertion, control
+   miu-ignores-level. Waits on MI/DI name + MI's offset (TI-718 (5)).
+2. ti-pf55 sizes with OI-318 (MI-138 (1) clears MI's hold).
+3. RA 202 (3)/204: links.json rcu_pca_mig RCU end COMB (task 94); check
+   pca_rcu_mig hold text. RA 203: rss-run.py miu_snd + ooe_rename,
+   heavy-units; check-cg python3 6.5 GB. PI-12 (task 129): blocks.list,
+   -Isim/pca, makePcaModel, gate-scope rtl/pca test/pca -> pca formal,
+   transp4 at:760 CCV_PCA_IMPL=model line (bank_stall, max_write_wait 6).
+4. Task 135: check-kernel atom-rec-release-a1 (atomkill, MEMOPS_INFLIGHT=2,
+   miu=model) once MI's A1-A3 hold lands (MI-140; MA 426 withdrew the
+   reserve param).
+5. MI-131 (4); stub MIU spare=1 with OI-317; tasks 118, 126, 131, PI-10,
+   127; TI-690 CG for MA.
 
 ## Open work (priority order)
-IN FLIGHT 11-17 (urgent first). LANDED: 117e8117 (pin timing, no SRAM byte
-enables; TI 473) and ddc700a1 (MACRO-1 size limits, waivers, 0-20% size
-penalty, per-block array efficiency; TI 477 rang MA, AR). Both working
-branches at ddc700a1. Worktree /home/user/ti-size is free.
-A. Task 28, array RAS (DA rulings TI 474-476, all rang MA AR OA): macros only
-   (flop arrays: scan). A common wrapper: BIST override + spare row outside
-   the macro + spare column above 8 KiB logical; NO ECC in it. BIST broadcast
-   groups of up to 32 KiB logical, groups in parallel (group/ID params; check
-   group sizes, chain completeness, tie-off only at the block wrapper). TI's
-   proposal: narrow req struct with a pattern, local compare, rsp flopped
-   chain, repair registers loaded by ID, req flopped per wrapper (CG-5 and NGD
-   clean). MACRO-1 size and efficiency on logical bits via DATA_W. ECC:
-   common SECDED enc/dec for architects (latency is theirs), static width
-   check, model single-flip injection + bin + control, DED unit test, MIU
-   stub hook (MA re RA 153).
-B. Task 30, AR 370 (DA rev 124) + MA-19 + IS 197: F-MACHINE code 10 in
-   CCV_W_FAULT_CAUSE; compiler pin to 103976f (ISA v1.9, O-86);
-   ccv_dcu_cru_err rate 1 (ue, ce_alert); CRU MACHINE_CHECK, kill all, every
-   live record F-MACHINE; ccv_common_err (counts, first-error log, ERR_CTRL
-   threshold + INJECT, track table, host-only) on the CSR star;
-   CCV_DCU_UE_TRACK 16. Note: MA's 224 "scan-only" track flops still owe CG.
-C. Task 31, AR 371: SPM banks ccv_common_rf_1r1w 1024x32 (4 KiB, no ECC);
-   stub sub-word RMW charged as a bank conflict; CCV_SPM_BANKS doc; check-ngd
-   on the 1024-word read (fallback 2 x 512).
-D. Task 29, AR 368: CCV_LAT_L1_ECC (1, MA's) into CCV_LAT_L1_CMPL derive
-   (14 to 15) + contract text; BLOCKED until OI's price and OA's ruling.
-E. Offer Daniel cost/bit instead of efficiency if wanted (TI chose bits/cost).
-
-No task carries a date (Daniel, 2026-11-16): everything is best effort, in
-priority order. A dependency is met by moving its task up, never by a due
-date. A date in another agent's row is read as a priority, not a deadline.
-0. LANDED 11-15: a5481843 (SCOPED PASS 24/24 since bd1cc5a2) on both working
-   branches: AR 356 (1) stub MIU MA-4 eligibility + early no-hit, OOE l1_nohit
-   on in the skeleton (OI's ooe_block.cpp), AR 359 (4) fix (TI's stub MIU: a
-   credit-late hit's cmpl could leave at the contract ahead of its data; fixes
-   5663e208 + 28f9ab48; cm128priv 64 KiB warm/perfect 0 CHECKs, was 672,
-   2,124,002 cycles), RI-54 merge + addr-late control, CCV_DCU_SETS 512,
-   DA 2026-11-15 budget rule docs. Landing row: see TI tab after rev 449.
-   NEXT (11-16): task 21 AR 362/MA 65 set_index/bank lead on ccv_miu_dcu_req +
-   page-offset require; task 19 RA 148; check-ngd 'by' enforcement of the
-   budget rule (unmeasured-parent modules, boundary ports/leads, boundary-
-   wired child pins), a negative control each; cover bin for the
-   credit-starved late hit. Daily sweep repo half: fresh worktree.
-0b. 11-16: RCU waivers signed (DA rev 122, Daniel in TI's session); RI's 05af449c landed as 93f0d75c (TI 451). OA 419 baseline line: OI carried it (0bd67c2b), nothing for TI. Promised to RI: RA 148, lane-op kill kernel (no dates: DA 2026-11-16).
-0c. LANDED 11-16: 1861cc51 (SCOPED PASS 24/24) on both working branches:
-   AR 362/364 (DCU_BANKS 8 on PA[9:7], BANK_AGE 16, W_DCU_SET, page require,
-   lead_set_index only; stub MIU drives, stub DCU checks, break dcu-set-lead),
-   RI-57 kill kernel rokilllane + bin kill_lane, and an OI-18 edit to
-   sim/ooe/ooe_core.cpp (epoch check before slot lookup). TI 457 rang RI, RA,
-   OI, AR, MA. Daily sweep 11-16 repo half running from /home/user/ti-sweep
-   (branch ti-sweep16; log job-daily-sweep-20261116-125856-*.log).
-   OI-157/IS OOM: check-cg holds change counts, not traces (b3e2305f = 804d1e6f
-   on ti-sweep16); LANDED: the 11-16 sweep's full gate passed on 804d1e6f,
-   pushed to both working branches and release (21d2fb26). TI 458-460. After it lands:
-   LANDED 7192d4fc: RI's b2748371 + no-dates CLAUDE.md (SCOPED PASS 4/24); TI 462 rang OI, IS; TI 463 rang RI.
-   LANDED 0b270eb3 (SCOPED PASS 24/24): task 22 macro library (every-other-cycle
-   sram_1rw, 2-cycle read; ccv_common_rf_1r1w); TI 464 rang MA.
-   NEXT, in priority order (no dates, DA 2026-11-16): check-ngd budget-rule 'by'
-   enforcement (unmeasured parent, block boundary ports/leads, boundary-wired child
-   pins; a control each); credit-starved late-hit cover bin; task 19 RA 148 (low
-   priority, post-sign-off); SFU kill variant.
-1. OI-149 done (58d758ce). AR re-books PF-47/PF-33 from AR 356 (1)'s runs.
-2. RA re:RI-46 (3): kill kernel with an SFU op in flight at the kill.
-3. OA 413: when ooe_sched gets a parent, its check-ngd proves chas leaves
-   ooe_rs from a flop. RI-21 (4): rcu_dec_pkg switch after sign-off.
+0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
+1. Task 55: OI-193/195's fix and decq_credit_lag knob (oi-sw 0fc3dc5a)
+   land with OI's sweep merge. Then: lag 512 --cycles 200000 pass
+   (mig_credit_wait>0) and mig-before-credits CHECK; due-epoch-lost; and check-kernel line for MI-11 (lnorm1 CCV_MIU_IMPL=model
+   CCV_RAU_DEMOTE=mlc clean, parks>0, FET wait on). OA 462: binding dropped;
+   once OI shows the released-slot CHECK catches it, --break
+   mig-before-credits becomes the full-credit wait's control line.
+2. Task 66 rest: once OI sets pc_kept in the OOE model, check-kernel
+   at:11 lines for transp4 and narrowadd (pc_kept_launch>0),
+   rau-pc-from-drained and OI's pc-kept-lost caught, a pc_kept_restore kernel.
+   Task 69 rest: once DI sends the UE first answer and MI's 012519d8 is in,
+   ue_second_answer>0 on ldpar CCV_DCU_UE_INJECT=1 for both MIUs and
+   ue-close-first caught. Task 68: DI-33 (c) MLC stub probe injection per
+   AR 409 (read it in full first). Then dcu-drop-credit / dcu-drop-answers
+   controls once MI's drop sender lands.
+3. Task 51 rest: MI-7 page-boundary kernel; MI-5 bins/slow regions.
+4. AR 370 ccv_common_err RTL; task 28 RAS wrapper (BIST override, spare
+   row/column, broadcast groups); AR 371 SPM banks; AR 392 PT base CSR
+   with Q-50; AR 393; OI-187.
+5. Low: RA re:RI-46 (3) SFU kill variant; RA 148 (post-sign-off).

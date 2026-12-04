@@ -639,7 +639,7 @@ module ccv_ooe_w #(
   end
   // ccv_dec_ooe_uop, destination end, no-flop (params/links.json no_flop)
   if (RPT_DEC_OOE_UOP > 0) begin : g_rpt_dec_ooe_uop
-    ccv_common_rpt #(.STAGES(RPT_DEC_OOE_UOP), .BOUNDARY(0), .SLOTS(6), .PAYLOAD_W(236)) u_rpt_dec_ooe_uop (
+    ccv_common_rpt #(.STAGES(RPT_DEC_OOE_UOP), .BOUNDARY(0), .SLOTS(6), .PAYLOAD_W(236), .LEAD_MASK(236'hf8000000000000000000000007000000000000000000000000000000000)) u_rpt_dec_ooe_uop (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({dec_ooe_uop_s5_valid, dec_ooe_uop_s4_valid, dec_ooe_uop_s3_valid, dec_ooe_uop_s2_valid, dec_ooe_uop_s1_valid, dec_ooe_uop_s0_valid}), .src_payload({dec_ooe_uop_s5_payload, dec_ooe_uop_s4_payload, dec_ooe_uop_s3_payload, dec_ooe_uop_s2_payload, dec_ooe_uop_s1_payload, dec_ooe_uop_s0_payload}),
       .src_wake(dec_ooe_uop_wake), .src_credit({dec_ooe_uop_s5_credit, dec_ooe_uop_s4_credit, dec_ooe_uop_s3_credit, dec_ooe_uop_s2_credit, dec_ooe_uop_s1_credit, dec_ooe_uop_s0_credit}), .src_stall({dec_ooe_uop_s5_stall, dec_ooe_uop_s4_stall, dec_ooe_uop_s3_stall, dec_ooe_uop_s2_stall, dec_ooe_uop_s1_stall, dec_ooe_uop_s0_stall}),
@@ -837,7 +837,7 @@ module ccv_ooe_w #(
   end
   // ccv_ooe_rau_status, source end, no-flop (params/links.json no_flop)
   if (RPT_OOE_RAU_STATUS > 0) begin : g_rpt_ooe_rau_status
-    ccv_common_rpt #(.STAGES(RPT_OOE_RAU_STATUS), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(17)) u_rpt_ooe_rau_status (
+    ccv_common_rpt #(.STAGES(RPT_OOE_RAU_STATUS), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(19)) u_rpt_ooe_rau_status (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_ooe_rau_status_valid}), .src_payload({b_ooe_rau_status_payload}),
       .src_wake(b_ooe_rau_status_wake), .src_credit({b_ooe_rau_status_credit}), .src_stall({b_ooe_rau_status_stall}),
@@ -881,7 +881,7 @@ module ccv_ooe_w #(
   end
   // ccv_ooe_rau_drained, source end, no-flop (params/links.json no_flop)
   if (RPT_OOE_RAU_DRAINED > 0) begin : g_rpt_ooe_rau_drained
-    ccv_common_rpt #(.STAGES(RPT_OOE_RAU_DRAINED), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(71)) u_rpt_ooe_rau_drained (
+    ccv_common_rpt #(.STAGES(RPT_OOE_RAU_DRAINED), .BOUNDARY(0), .SLOTS(1), .PAYLOAD_W(72)) u_rpt_ooe_rau_drained (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({b_ooe_rau_drained_valid}), .src_payload({b_ooe_rau_drained_payload}),
       .src_wake(b_ooe_rau_drained_wake), .src_credit({b_ooe_rau_drained_credit}), .src_stall({b_ooe_rau_drained_stall}),
@@ -991,7 +991,7 @@ module ccv_ooe_w #(
   end
   // ccv_miu_ooe_cmpl_hint, destination end, no-flop (params/links.json no_flop)
   if (RPT_MIU_OOE_CMPL_HINT > 0) begin : g_rpt_miu_ooe_cmpl_hint
-    ccv_common_rpt #(.STAGES(RPT_MIU_OOE_CMPL_HINT), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(14)) u_rpt_miu_ooe_cmpl_hint (
+    ccv_common_rpt #(.STAGES(RPT_MIU_OOE_CMPL_HINT), .BOUNDARY(0), .SLOTS(4), .PAYLOAD_W(15)) u_rpt_miu_ooe_cmpl_hint (
       .clk(core_clk), .rst_n(rst_n),
       .src_valid({miu_ooe_cmpl_hint_s3_valid, miu_ooe_cmpl_hint_s2_valid, miu_ooe_cmpl_hint_s1_valid, miu_ooe_cmpl_hint_s0_valid}), .src_payload({miu_ooe_cmpl_hint_s3_payload, miu_ooe_cmpl_hint_s2_payload, miu_ooe_cmpl_hint_s1_payload, miu_ooe_cmpl_hint_s0_payload}),
       .src_wake(miu_ooe_cmpl_hint_wake), .src_credit({miu_ooe_cmpl_hint_s3_credit, miu_ooe_cmpl_hint_s2_credit, miu_ooe_cmpl_hint_s1_credit, miu_ooe_cmpl_hint_s0_credit}), .src_stall({miu_ooe_cmpl_hint_s3_stall, miu_ooe_cmpl_hint_s2_stall, miu_ooe_cmpl_hint_s1_stall, miu_ooe_cmpl_hint_s0_stall}),

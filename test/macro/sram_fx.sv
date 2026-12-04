@@ -9,8 +9,9 @@
 // (CG-5), and c_q, a cycle later, is the command's valid beside the captured
 // op_q. Each command is one access to the register file and, on every
 // other command, one to the SRAM:
-//   1rw  (W x D, 64 Kibit by default: 512 words of 128 bits, within an
-//        SRAM's shape, MACRO-1, Daniel, 2026-11-17), on a command whose ptr_q is odd, so
+//   1rw  (W x D, 64 Kibit by default: 512 words of 128 bits, 120 data and
+//        8 SECDED (DW; DA ruling TI-474 (6)), within an SRAM's shape and,
+//        at 60 Kibit of data, its size; MACRO-1, Daniel, 2026-11-17), on a command whose ptr_q is odd, so
 //        never two cycles running (consecutive commands count ptr_q up by
 //        one; DA tab rev 123): op_q[15] writes a whole word (an SRAM has no
 //        byte enables; Daniel, 2026-11-17), else reads, at op_q[AW-1:0] +
@@ -43,6 +44,16 @@
 //   RST_CE = 1    the 1rw's ce gated by the flopped reset: check-cg's RST-2
 //                 then sees the reset reach the macro's pin, as it would a
 //                 flop's D (a macro has no reset, so it is otherwise none)
+//   GROUP = n     both macros in BIST broadcast group n (BIST_GROUP):
+//                 check-ngd's MACRO-3 reads it from the netlist
+// and, for MACRO-4 (Daniel, 2026-11-28), ACG, 1 in the compliant fixture:
+//   ACG = 1       both macros on one array gate (ccv_common_array_cg),
+//                 enabled by c_q | rv1_q, the edges they need (a command's
+//                 access, the SRAM read's data edge): DCGE 100%
+//   ACG = 0       both on the raw clock: MACRO-4 fails
+//   ACG = 2       the gate always open: in idle nothing needs an edge, so
+//                 its DCGE is 0, under CCV_DCGE_ARRAY_MIN_PCT (CG-3)
+// Both macros leave their BIST and repair pins off: the tie-off.
 module sram_fx #(
   parameter int MACRO = 1,
   parameter int EN_IN = 0,
@@ -50,7 +61,10 @@ module sram_fx #(
   parameter int DEEP_RD = 0,
   parameter int RST_CE = 0,
   parameter int FOLD_RD = 0,
+  parameter int GROUP = 0,
+  parameter int ACG = 1,
   parameter int W = 128,
+  parameter int DW = 120,      // the SRAM's data bits: 120 and SECDED's 8 make W
   parameter int D = 512,
   parameter int W2 = 64,
   parameter int D2 = 128
@@ -130,11 +144,21 @@ module sram_fx #(
     assign wdata2[i] = ^(din & mix(W + i));
   end
 
+  // The arrays' clock (MACRO-4): an array gate's, open on the edges the
+  // macros need, every one from this module's flops (CG-5).
+  logic mclk;
+  if (ACG != 0) begin : g_acg
+    wire acg_en = ACG == 2 ? 1'b1 : c_q | rv1_q;
+    ccv_common_array_cg u_acg (.clk, .en(acg_en), .test_en(1'b0), .gclk(mclk));
+  end else begin : g_raw
+    assign mclk = clk;
+  end
+
   if (MACRO != 0) begin : g_macro
-    ccv_common_sram_1rw #(.W(W), .D(D)) u_sram (
-      .clk, .ce, .we, .addr, .wdata, .rdata);
-    ccv_common_rf_1r1w_be #(.W(W2), .D(D2)) u_rf (
-      .clk, .re(re2), .raddr(raddr2), .rdata(rdata2),
+    ccv_common_sram_1rw #(.W(W), .D(D), .DATA_W(DW), .BIST_GROUP(GROUP)) u_sram (
+      .clk(mclk), .ce, .we, .addr, .wdata, .rdata);
+    ccv_common_rf_1r1w_be #(.W(W2), .D(D2), .BIST_GROUP(GROUP)) u_rf (
+      .clk(mclk), .re(re2), .raddr(raddr2), .rdata(rdata2),
       .we(we2), .waddr(waddr2), .wdata(wdata2), .wmask(wmask2));
   end else begin : g_flops
     // The same arrays as flops: ccv_common_sram_1rw's and _rf_1r1w_be's bodies.

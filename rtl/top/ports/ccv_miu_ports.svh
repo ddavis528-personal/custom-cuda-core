@@ -25,6 +25,7 @@
   input  logic [1:0] kill_epoch,
   output logic kill_ack,
   output logic [1:0] kill_ack_epoch,
+  input  logic slot_guar,
   input  logic [48:0] csr_req,
   output logic [32:0] csr_rsp,
   output logic csr_credit,
@@ -241,6 +242,24 @@
   output logic rau_miu_cta_credit,
   output logic rau_miu_cta_stall,
   input  logic rau_miu_cta_wake,
+  // miu -> rau
+  output logic miu_rau_drain_valid,
+  output ccv_miu_rau_drain_t miu_rau_drain_payload,
+  input  logic miu_rau_drain_credit,
+  input  logic miu_rau_drain_stall,
+  output logic miu_rau_drain_wake,
+  // cru -> miu
+  input  logic cru_miu_inval_valid,
+  input  ccv_cru_miu_inval_t cru_miu_inval_payload,
+  output logic cru_miu_inval_credit,
+  output logic cru_miu_inval_stall,
+  input  logic cru_miu_inval_wake,
+  // miu -> cru
+  output logic miu_cru_inval_done_valid,
+  output ccv_miu_cru_inval_done_t miu_cru_inval_done_payload,
+  input  logic miu_cru_inval_done_credit,
+  input  logic miu_cru_inval_done_stall,
+  output logic miu_cru_inval_done_wake,
   // dcu -> miu, slot 0 of 4
   input  logic dcu_miu_fill_ntc_s0_valid,
   input  ccv_dcu_miu_fill_ntc_t dcu_miu_fill_ntc_s0_payload,
@@ -262,6 +281,12 @@
   output logic dcu_miu_fill_ntc_s3_credit,
   output logic dcu_miu_fill_ntc_s3_stall,
   input  logic dcu_miu_fill_ntc_wake,
+  // dcu -> miu
+  input  logic dcu_miu_cred_valid,
+  input  ccv_dcu_miu_cred_t dcu_miu_cred_payload,
+  output logic dcu_miu_cred_credit,
+  output logic dcu_miu_cred_stall,
+  input  logic dcu_miu_cred_wake,
   // miu -> ooe, slot 0 of 4
   output logic miu_ooe_cmpl_hint_s0_valid,
   output ccv_miu_ooe_cmpl_hint_t miu_ooe_cmpl_hint_s0_payload,
@@ -327,10 +352,14 @@
   , input  logic [63:0] fet_miu_itlb_req_tid
   , output logic [63:0] miu_rau_ready_tid
   , input  logic [63:0] rau_miu_cta_tid
+  , output logic [63:0] miu_rau_drain_tid
+  , input  logic [63:0] cru_miu_inval_tid
+  , output logic [63:0] miu_cru_inval_done_tid
   , input  logic [63:0] dcu_miu_fill_ntc_s0_tid
   , input  logic [63:0] dcu_miu_fill_ntc_s1_tid
   , input  logic [63:0] dcu_miu_fill_ntc_s2_tid
   , input  logic [63:0] dcu_miu_fill_ntc_s3_tid
+  , input  logic [63:0] dcu_miu_cred_tid
   , output logic [63:0] miu_ooe_cmpl_hint_s0_tid
   , output logic [63:0] miu_ooe_cmpl_hint_s1_tid
   , output logic [63:0] miu_ooe_cmpl_hint_s2_tid

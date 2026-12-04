@@ -179,6 +179,13 @@ void drive(Vccv_common_chk_bank &bank, Machine &m) {
       setRange(bank.payload, ci.payload_base + uint64_t(s) * cd.bits, o.payload, 0, cd.bits);
     }
   }
+  // Level holds (schema level_hold; AR 497, MI-141, TI-718): each fabric as
+  // its channel's source reads it this cycle, fab_cur (gen-skel kHoldFab).
+  static_assert(kNumHolds <= 8, "hold_lvl is one Verilated byte");
+  uint32_t hl = 0;
+  for (unsigned i = 0; i != kNumHolds; ++i)
+    hl |= uint32_t(m.fabCur()[kHoldFab[i]] & 1) << i;
+  bank.hold_lvl = hl;
   // No stub sleeps and none wakes (Q-33): the wake checkers see a receiver
   // that is never gated, so they hold and stay quiet.
   for (unsigned k = 0; k != kNumChanInsts; ++k) {
@@ -201,8 +208,12 @@ int runKernel(const std::string &path, const std::string &brk, uint64_t cap,
   Machine m(ccv::kCreditDepth, [&](int inst) { return makeKernelBlock(inst, k); });
   if (g_dump.active()) m.dump = &g_dump;
   bank.pair_enable = 1;
+  // The declared credit exemptions, as the run takes them (Kernel::
+  // credit_exempt; AR 436, TI-619).
+  bank.exempt_en = k.credit_exempt;
   if (brk == "late-lead")
     for (Slot &s : m.slots()) s.late_lead = true;
+  if (brk == "uop-late-lead") uopLateLead(m);
   if (brk == "cor-late" || brk == "cor-drop")
     for (unsigned s = 0; s != kNumSlots; ++s)
       if (m.slots()[s].cor) m.rx(s).holdNext(brk == "cor-drop");
@@ -218,6 +229,14 @@ int runKernel(const std::string &path, const std::string &brk, uint64_t cap,
     if (end.after(c, k, m)) break;
   }
   g_dump.close();
+  // MI-8: a run whose CRU took the machine check ends with a dead core, its
+  // withheld store's queue entry and credit out by rule (AR 387, AR 389), so
+  // the checkers' quiesced_at_end is not asked of it (+ccv_eot_mce). Control
+  // mce-no-exempt asks it anyway: such a run must fail it.
+  if (k.mce_taken && brk != "mce-no-exempt") {
+    static const char *mce_arg[] = {"+ccv_eot_mce"};
+    ctx.commandArgsAdd(1, mce_arg);
+  }
   bank.final();
   ccv::traceWriter().close();
   printKernelReport(k, m, end, ctx.errorCount());
@@ -289,19 +308,32 @@ int main(int argc, char **argv) {
                       brk == "srd-selector" || brk == "corrupt-ctaid" ||
                       brk == "cta-per-warp" || brk == "cta-shared" || brk == "no-wait-mark" || brk == "bar-own-warp" || brk == "bar-no-exit" ||
                       brk == "bar-full-last" || brk == "addr-wrap" ||
-                      brk == "conflate-pred" || brk == "late-lead" || brk == "cor-late" || brk == "cor-drop" || brk == "swap-prat0" || brk == "early-hit" || brk == "late-hit-data" || brk == "rs-echo" || brk == "corrupt-map" || brk == "mig-row-order" || brk == "resume-pc" || brk == "pca-place" || brk == "rewind-pc" || brk == "early-restore-done" || brk == "pca-row-order" || brk == "drop-replay" || brk == "replay-twice" || brk == "no-ready" || brk == "early-ready" || brk == "restore-share" || brk == "guard-at-restore" || brk == "demote-unwanted" || brk == "ignore-refused" || brk == "notice-wrong-id" || brk == "late-refill" || brk == "hint-wrong-tag" || brk == "no-nohit" || brk == "late-cmpl" || brk == "no-rcu-bypass" || brk == "no-lane-bypass" || brk == "drop-src-valid" || brk == "arch-pred-srcs" ||
+                      brk == "conflate-pred" || brk == "late-lead" || brk == "uop-late-lead" || brk == "cor-late" || brk == "cor-drop" || brk == "swap-prat0" || brk == "early-hit" || brk == "late-hit-data" || brk == "ecc-no-fix" || brk == "ue-no-track" || brk == "ue-dirty-recover" || brk == "mce-ignore" || brk == "mce-no-record" || brk == "mce-no-kill" || brk == "mce-cause-0" || brk == "kill-drop-atomic" || brk == "fet-reset-on-kill" || brk == "ue-answer" || brk == "ue-answer-merge" || brk == "ecc-cmpl-on-time" || brk == "rs-echo" || brk == "corrupt-map" || brk == "mig-row-order" || brk == "resume-pc" || brk == "pca-place" || brk == "rewind-pc" || brk == "early-restore-done" || brk == "pca-row-order" || brk == "rau-pc-from-drained" || brk == "parked-full-width" || brk == "ue-close-first" || brk == "drop-replay" || brk == "replay-twice" || brk == "no-ready" || brk == "early-ready" || brk == "restore-share" || brk == "guard-at-restore" || brk == "demote-unwanted" || brk == "demote-no-place" || brk == "rau-mig-over-cap" || brk == "ignore-refused" || brk == "notice-wrong-id" || brk == "late-refill" || brk == "hint-wrong-tag" || brk == "safe-on-refill" || brk == "discard-after-safe" || brk == "hint-same-slot" || brk == "walk-no-dcu" || brk == "itlb-no-walk" || brk == "walk-before-faddr" || brk == "two-page-hit" || brk == "no-nohit" || brk == "late-cmpl" || brk == "no-rcu-bypass" || brk == "no-lane-bypass" || brk == "drop-src-valid" || brk == "arch-pred-srcs" ||
+                      // WI-26 (1), TI-707: the host binds each context to an oracle
+                      // by RAU's launch; this binds it by hardware id, as before.
+                      // The RAU stub keeps warp w in context w for life, so no
+                      // stub run reuses a context and this cannot fail there yet;
+                      // it fails under the RAU model on any kernel that admits a
+                      // CTA into a retired one's context (swap, provswap, vadd6).
+                      brk == "orc-by-hw" ||
                       brk == "no-resource-cap" || brk == "bad-pos" || brk == "narrow-pipes" ||
                       brk == "ignore-mask" || brk == "skip-read-partial" ||
                       brk == "ordering-on-load" || brk == "memop-ordering" ||
                       brk == "dcu-one-miss" || brk == "write-through" || brk == "drop-writeback" ||
-                      brk == "memop-credit-on-take" ||
+                      brk == "memop-credit-on-take" || brk == "memop-credit-early" || brk == "memop-credit-one-early" ||
+                      // AR 436's controls (TI-619), under the declared credit
+                      // exemptions: a credit-free send of any memop (i), a
+                      // credit returned for an A3 (ii), A1's at its own
+                      // completion (iii).
+                      brk == "exempt-any" || brk == "a3-credit-return" || brk == "a1-credit-at-cmpl" ||
                       brk == "deny-ownership" || brk == "local-no-ctx" || brk == "local-base-slot" ||
-                      brk == "priv-lane0" || brk == "priv-no-ctx" || brk == "done-row" || brk == "rcu-done-pool" || brk == "lead-corrupt" || brk == "lead-fault-replay" || brk == "lead-fault-drop" || brk == "dcu-set-lead" || brk == "lead-src-clear" || brk == "lead-copy-corrupt" || brk == "lead-guard-corrupt" || brk == "lead-src-corrupt" || brk == "pmov-all-lanes" || brk == "slot-field-aux" ||
+                      brk == "priv-lane0" || brk == "priv-no-ctx" || brk == "done-row" || brk == "rcu-done-pool" || brk == "lead-corrupt" || brk == "lead-fault-replay" || brk == "lead-fault-drop" || brk == "dcu-set-lead" || brk == "dcu-lead-req-id" || brk == "miu-fold-flip" || brk == "dcu-wp-nocompare" || brk == "dcu-fill-early" || brk == "dcu-fill-nostale" || brk == "dcu-mshr-nomerge" || brk == "dcu-miss-reorder" || brk == "dcu-wb-early" || brk == "dcu-wb-refetch" || brk == "dcu-wb-drop" || brk == "dcu-wb-store" || brk == "dcu-st-shared" || brk == "dcu-st-dirty" || brk == "dcu-st-noorder" || brk == "dcu-st-mergeall" || brk == "dcu-ue-noanswer" || brk == "dcu-ue-stale" || brk == "dcu-prb-nostore" || brk == "dcu-prb-nodirty" || brk == "dcu-prb-stale" || brk == "dcu-evictr-unheld" || brk == "dcu-no-yield" || brk == "miu-ignores-level" || brk == "dcu-fill-merge-uncapped" || brk == "lead-src-clear" || brk == "lead-copy-corrupt" || brk == "lead-guard-corrupt" || brk == "lead-src-corrupt" || brk == "pmov-all-lanes" || brk == "slot-field-aux" ||
                       brk == "narrow-carry" || brk == "lane-unmasked" || brk == "wide-xfer" || brk == "no-chw-mark" ||
                       brk == "xfer-unsigned" || brk == "xfer-ignored" || brk == "chw-mark-always" ||
                       brk == "ret-no-stay" || brk == "pred-taken-any" || brk == "ret-held-by-lanes" ||
                       // .shared and SPM (TI's rev 230); FET's barrier parking (TI-40)
                       brk == "spm-one-pass" || brk == "spm-no-wait" || brk == "spm-shared-region" ||
+                      brk == "spm-rmw-uncharged" || brk == "spm-rmw-no-merge" ||
                       brk == "bar-park-off" || brk == "held-over-r" || brk == "held-no-clear" ||
                       brk == "borrow-partial" ||
                       // the SFU result on ccv_lane_rcu_res (RA-16 (b))
@@ -310,7 +342,16 @@ int main(int argc, char **argv) {
                       brk == "nop-real-op" ||
                       // register pmov's negate (OA's rev 396)
                       brk == "pmov-negate" || brk == "pmov-ps1" ||
-                      brk == "lead-src2-copy" || brk == "lead-sec-superset" || brk == "lead-sec-cont";
+                      brk == "lead-src2-copy" || brk == "lead-sec-superset" || brk == "lead-sec-cont" ||
+                      // decode-queue credits across a demotion (OA 455 A; AR 395, TI-493)
+                      brk == "due-epoch-lost" || brk == "no-straggler-walk" || brk == "straggler-early-credit" ||
+                      brk == "mig-before-credits" ||
+                      brk == "bank-credit-ignore" || brk == "dcu-extra-credit" || brk == "fet-ignore-held" ||
+                      brk == "dcu-drop-answers" || brk == "dcu-ecc-recode" || brk == "dcu-drop-credit" ||
+                      brk == "wp-late-at-due" || brk == "mce-no-exempt" || brk == "miu-keep-credit" ||
+                      // the host launch path (task 118): a grid beat RAU takes a
+                      // cycle after it lands, SPM's zero dones out of send order
+                      brk == "rau-hold-grid" || brk == "spm-zero-order";
   if (kbreak && kernel.empty()) {
     std::fprintf(stderr, "--break %s needs --kernel\n", brk.c_str());
     return 2;
@@ -362,7 +403,8 @@ int main(int argc, char **argv) {
   // (the checkers' quiesced_at_end). Runs cut off mid-traffic -- the wiring
   // controls -- are not asked.
   std::vector<const char *> args(argv, argv + argc);
-  if (brk == "none" || brk == "double-pop")
+  if (brk == "none" || brk == "double-pop" || brk == "mce-no-exempt" || brk == "miu-keep-credit" ||
+      brk == "exempt-any" || brk == "a3-credit-return" || brk == "a1-credit-at-cmpl")
     args.push_back("+ccv_eot_quiesce");
   ctx->commandArgs(int(args.size()), args.data());
   // Count violations and keep going, rather than stopping at the first: a
@@ -414,6 +456,7 @@ int main(int argc, char **argv) {
   // independently, so a request/response pairing cannot hold (see
   // ccv_common_chk_outstanding). The functional stubs turn it on.
   bank->pair_enable = 0;
+  bank->exempt_en = 0;   // the exerciser's traffic spends a credit on every message
   Machine m(ccv::kCreditDepth, [&](int inst) { return makeExerciser(inst, cfg); });
   if (g_dump.active()) m.dump = &g_dump;
 

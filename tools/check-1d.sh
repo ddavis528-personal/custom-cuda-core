@@ -35,6 +35,23 @@ python3 tools/lint-rtl.py --schema=rtl/lint/bad_interfaces.json \
 python3 tools/lint-rtl.py rtl/lint/bad_xprop.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_naming.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_feedback.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_table.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_table2.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_table3.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn2.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_tport.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn3.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn4.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_tport2.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn5.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn6.sv >>"$TMP/bad.log" 2>&1
+CCV_LINT_FIXTURE_UNITS=reference_xc python3 tools/lint-rtl.py rtl/lint/bad_conn7.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn8.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_tport3.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn9.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn10.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_tport4.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_module_names.sv >"$TMP/names.log" 2>&1
 python3 tools/lint-rtl.py --blocks=rtl/lint/bad_blocks.json \
   rtl/lint/ccv_reference.sv >>"$TMP/names.log" 2>&1
@@ -100,7 +117,8 @@ for want in "CCV-L28: module widget:" "CCV-L28: module ccv_nosuch:" \
             "CCV-L28: block common is a reserved" "CCV-L28: block top is a reserved" \
             "CCV-L28: block ooe_w is not one" "CCV-L28: block Lane is not one" \
             "CCV-L28: module ccv_core_top:" \
-            "CCV-L27: module ccv_common_sram_wide is named as a hard macro"; do
+            "CCV-L27: module ccv_common_sram_wide is named as a hard macro" \
+            "CCV-L27: module reference_own_icg instantiates ccv_common_ctech_icg"; do
   grep -qF "$want" "$TMP/names.log" || nmiss="$nmiss [$want]"
 done
 nn=$(grep -c "CCV-L2[28]" "$TMP/names.log")
@@ -145,13 +163,37 @@ gfail=0
 for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/ccv_reference_w.sv rtl/lint/reference_gated_enable.sv \
          rtl/lint/reference_common_yosys.sv rtl/lint/reference_compare.sv \
-         rtl/lint/reference_feedback.sv rtl/lint/reference_loop.sv; do
+         rtl/lint/reference_feedback.sv rtl/lint/reference_loop.sv \
+         rtl/lint/reference_table.sv rtl/lint/reference_table2.sv \
+         rtl/lint/reference_table3.sv rtl/lint/reference_top.sv \
+         rtl/lint/reference_rd.sv rtl/lint/reference_wr.sv \
+         rtl/lint/reference_pp.sv rtl/lint/reference_pc.sv rtl/lint/reference_ph.sv \
+         rtl/lint/reference_tpp.sv rtl/lint/reference_tpr.sv rtl/lint/reference_tpw.sv \
+         rtl/lint/reference_hp.sv rtl/lint/reference_xp.sv rtl/lint/reference_xc.sv \
+         rtl/lint/reference_cnp.sv rtl/lint/reference_rhp.sv rtl/lint/reference_dc.sv \
+         rtl/lint/reference_mtpp.sv rtl/lint/reference_mtpr.sv rtl/lint/reference_mtpw.sv \
+         rtl/lint/reference_ttp.sv rtl/lint/reference_ttr.sv rtl/lint/reference_ttw.sv \
+         rtl/lint/reference_pttp.sv rtl/lint/reference_pttr.sv rtl/lint/reference_pttw.sv \
+         rtl/lint/reference_kp.sv rtl/lint/reference_fnp.sv rtl/lint/reference_csp.sv \
+         rtl/lint/reference_csh.sv rtl/lint/reference_otpp.sv rtl/lint/reference_otpr.sv \
+         rtl/lint/reference_gp.sv rtl/lint/reference_gc.sv rtl/lint/reference_gg.sv \
+         rtl/lint/reference_bkp.sv rtl/lint/reference_bkh.sv rtl/lint/reference_bkr.sv \
+         rtl/lint/reference_bnp.sv rtl/lint/reference_bnr.sv \
+         rtl/lint/reference_gtp.sv rtl/lint/reference_gtr.sv; do
   if ! python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
     gfail=1
   fi
 done
-[ "$gfail" = "0" ] && say "compliant code is silent (8 fixtures)" "PASS"
+# reference_lkp.sv's sibling has no timing unit: name it a verified unit for
+# this fixture alone (OA-501; the env honours reference_* modules only).
+for g in rtl/lint/reference_lkp.sv rtl/lint/reference_lh.sv; do
+  if ! CCV_LINT_FIXTURE_UNITS=reference_xc python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
+    bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
+    gfail=1
+  fi
+done
+[ "$gfail" = "0" ] && say "compliant code is silent (53 fixtures)" "PASS"
 
 # CCV-L23's feedback (OI-65): a register reading state of its own stage, and
 # a D-side net reading the state it feeds, pass (reference_feedback.sv, above);
@@ -196,6 +238,237 @@ a bypass whose source is off the reader's path|offp_cy02h's declared bypass of o
 a bypass at an offset the tags do not give|wofs_cy02h (stage 02) reads w2_cy03h (stage 03), 1 stage(s) ahead, but its bypass is declared 2 ahead
 a stage-03 read in an if's condition|cnd_cy02h is at stage 02 but combinational logic over stage(s) 02,03
 WANT
+
+# CCV-L23's declared table (DA rev 131, OA 452's seven conditions):
+# reference_table.sv, ooe_ratmap's shape, passes (above). bad_table.sv's
+# are refused, one condition each: a declared scalar, an index not at the
+# reader's stage, a table whose tag is not its writer's, a reader that does
+# not read it, a declaration not an architect's, and a module with no
+# assertion; and the shape undeclared, whose read the arithmetic refuses.
+while IFS='|' read -r what want; do
+  if grep -qF "$want" "$TMP/bad.log"; then
+    say "CCV-L23 table refused: $what" "PASS"
+  else
+    bad "CCV-L23 table refused: $what" "no finding: $want"
+  fi
+done <<'WANT'
+a declared scalar|table spark_cy04h is refused: spark_cy04h is not an array
+an index not at the reader's stage|table mpark_cy04h's read by mrd_cy01h is refused: its index 'mri_in_cy00h' is at stage 00, not the reader's own (01)
+a tag not its writer's|table bpark_cy05h is refused: bpark_cy05h is tagged stage 05, but its writes' data, index and enable reach stage 03
+a reader that does not read|table npark_cy04h lists reader nrd_out_cy02h, which does not read it
+not an architect's|table opark_cy04h is refused: not an architect's (by 'OI'
+no assertion|table apark_cy04h is refused: reference_tnoassert holds no assertion naming its write enable
+...and each refused read's stage skip reported|ord_cy01h is at stage 01 but combinational logic over stage(s) 01,04 gives 04
+undeclared, the arithmetic refuses it|urd_cy01h is at stage 01 but combinational logic over stage(s) 01,04 gives 04
+WANT
+
+# Two writers (OA-479 (b); Daniel, 2026-11-24): reference_table2.sv,
+# dcu_bctl's fold-table shape (a lookup's read-modify-write loop and a fill
+# at stage 04 at one port), passes (above). bad_table2.sv's are refused: a
+# fill enable asserted against no read, a third writer not declared, and a
+# fill enable asserted against no loop enable (DI-42's write conflict); and
+# each refused port's stage skip stays reported. reference_table3.sv, the
+# fold table as DI wrote it (DI-51: row registers in a generate loop, each
+# written and read under a compare of a tagged index with its row number,
+# the lookup's enable a net through the generate block), passes;
+# bad_table3.sv's row compare a stage early, and a declaration leaving
+# out the rows' own read-modify-write (DI-53), are refused.
+while IFS='|' read -r what want; do
+  if grep -qF "$want" "$TMP/bad.log"; then
+    say "CCV-L23 two-writer table refused: $what" "PASS"
+  else
+    bad "CCV-L23 two-writer table refused: $what" "no finding: $want"
+  fi
+done <<'WANT'
+an unasserted second enable|table ntab_cy03h is refused: writer fill's enable (nfe_cy04h) is named in no assertion with the read
+an undeclared second writer|table utab_cy03h is refused: an undeclared writer reaches its write port: ugd_cy05h, uge_cy05h, ugi_cy05h, at stage 05
+no write-conflict assertion|table ctab_cy03h is refused: writer fill's enable (cfe_cy04h) is named in no assertion with the loop writer's (cle_cy02h)
+a row compare not at the reader's stage|table mtab_cy03h's read by mrd_cy02h is refused: its index 'mli_cy01h' is at stage 01, not the reader's own (02)
+a row's own read not listed|table otab_cy03h is refused: its loop writer lookup reads no listed reader
+...and the refused port's stage skip reported|upe_cy02h is at stage 02 but combinational logic over stage(s) 02,04,05 gives 05
+WANT
+
+# reference_cnp.sv: a "from" cone over two listed parent registers (OA-495
+# (a)), and reference_rhp.sv: a hop through a child's register named
+# "u_d.a_cy02h>r_cy03h>y_cy03h" (OA-495 (c)), pass; bad_conn4.sv's cone
+# leaving a register out and hop naming a register its input does not reach
+# are refused.
+# reference_hp.sv: a register loop whose hop crosses a register-free helper,
+# traced as the parent's logic (OI-213), passes; reference_xp.sv names a
+# crossing of a child's combinational path, "u_x.a_cy02h>y_cy02h" (OA-494),
+# and passes; bad_conn3.sv's named crossing of a registered path is refused.
+# reference_kp.sv: a cone naming a crossing of a sibling whose input traces
+# back to a listed register (OA-498) passes; bad_conn6.sv's crossing tracing
+# to an unlisted register is refused. reference_lkp.sv: a cone from a
+# verified sibling's output through a register-free helper's named crossing
+# (OA-501), passes; bad_conn7.sv's cone omitting that output is refused.
+# reference_ttp's writer also has an
+# output the parent leaves unconnected, which reaches nothing (OI-219).
+# bad_conn5.sv's reference_vttp: a writer whose table does not verify (no
+# assertion) keeps its back edges (OA-497).
+# reference_ttp/ttr/ttw: a sibling table's writer fed from later registers,
+# its inputs reaching its output only through the table register, excused
+# by the verified table (OI-217); bad_conn5.sv's writer input reaching the
+# output around the register is reported. reference_pttp/pttr/pttw: the
+# writer's inputs reach the table register through write-pipeline registers
+# whose whole fanout ends there, excused (OA-500); bad_conn5.sv's
+# reference_xttp gives one pipeline register an output the parent reads,
+# and its input's back edge is reported.
+# reference_mtpp/mtpr/mtpw: a sibling's table register reaching its output
+# through a select, read by u_r (OA-496), passes; bad_tport2.sv's register
+# reaching the output through a second register is refused.
+# reference_tpp/tpr/tpw: a table read through an input port (OA-492 (3)),
+# rob_w and redir's shape, passes; bad_tport.sv's wrong ahead, port fed
+# through logic and missing assertion are refused.
+# reference_gtp/gtr: a register-free child's port table, its assertion a
+# `CCV_ASSERT_T in the parent naming the table, its connection's back edge
+# excused by the verified table (OI-230 (f) and (g), OA 514); bad_tport4.sv's
+# label in neither (a _T under another label), a registered reader's label
+# only in its parent, and a parent assertion naming no table net are refused.
+# reference_otpp/otpr: the port table's writer the parent's own register
+# (OI-226 (c)), passes; bad_tport3.sv's writer a parent wire, and its
+# declaration signed by OI, are refused.
+# reference_fnp.sv: a cone formed by a function call, declared after the
+# registers' always_ff, its argument and its body's register read the cone
+# (OI-226 (a)), passes; bad_conn8.sv's cones leaving out the call's
+# register argument, and the register its body reads, are refused.
+# reference_csp.sv: a helper sum of a register with nets at the helper
+# output's stage, feeding only that register (OI-226 (b), ooe_rename's
+# u_fg), exempt; bad_conn8.sv's sum with a net past that stage is reported.
+# reference_gp.sv: a child's input reaching its output only through the
+# child's own register-free child, traced as the child's logic (OI-227
+# (e)), declared and verified; bad_conn9.sv's same shape with a register in
+# the grandchild is refused.
+# reference_bkp.sv: a register read back a cycle on, its reader's input
+# reaching no output that feeds the register (OA 513, u_ren1's option B),
+# declared "readback" from the register's cone, passes, and so does
+# reference_bnp.sv's read-back of a parent register (u_ren1nr's pn_*,
+# OA 514); bad_conn10.sv's
+# same shape with a closing path through the reader is refused.
+# reference_pp.sv: a loop closed by two parent registers, declared hop by
+# hop (OI-207, OA-489), and a register-free helper in a same-stage self-loop,
+# exempt (OA-488 (1)); bad_conn2.sv's untraced hop and helper feeding a
+# second register are refused.
+# CCV-L23 across a connection (OA 481-483; TI-554..556): reference_top.sv,
+# the MIU L0 refill's shape, with its cross-module loop declared, passes
+# (above). bad_conn.sv's are refused: the loop undeclared, an untagged child
+# port, a wrong "ahead", a loop that does not close, and a declaration with
+# no assertion; and the ratchet excuses a listed back edge, refuses a stale
+# entry, and refuses one not in its baseline.
+while IFS='|' read -r what want; do
+  if grep -qF "$want" "$TMP/bad.log"; then
+    say "CCV-L23 connection refused: $what" "PASS"
+  else
+    bad "CCV-L23 connection refused: $what" "no finding: $want"
+  fi
+done <<'WANT'
+an undeclared back edge|reference_utop's u_rd (reference_urd): output ms_cy03h (its stage 03, the parent's 03) depends on input l0_cy02h (its stage 02, fed at 06), so the parent tags it 4 stage(s) earlier
+an untagged port on a connection|reference_ntop's u_rd.l0 is connected to nl0_cy06h, and the child's port carries no stage tag
+a wrong ahead|cross-module loop u_rd.l0_cy02h is refused: ahead is 3, but the net lies 4 stage(s) past the input's tag
+a loop that does not close|cross-module loop u_rd.l0_cy02h is refused: the loop does not close: no output of u_rd reaches an input of u_wr
+no stale-read assertion|cross-module loop u_rd.l0_cy02h is refused: no assertion 'conn_l0_fresh' in the parent or reference_ard
+a port table's wrong ahead|table rd_cy04h (an input port) is refused: ahead is 2, but rd_cy04h lies 1 stage(s) past its reader's (03)
+a port table fed through logic|table rd_cy04h (an input port) is refused: in reference_gtpp, rd_cy04h is not fed directly by u_w's register rd_cy04h
+a table writer whose table does not verify|reference_vttp's u_w (reference_vttw): output rd_cy02h (its stage 02, the parent's 02) depends on input en_cy01h
+a cone naming an unverified sibling's output|cross-module loop u_c.v_cy01h is refused: cone output u_x.y_cy02h: reference_xc's tags are not verified
+a helper crossing whose sibling source is unlisted|cross-module loop u_c.v_cy01h is refused: u_x.y_cy02h reaches u_c.v_cy01h through the cone but no listed crossing names it
+a cone crossing traced to an unlisted register|cross-module loop u_c.v_cy01h is refused: cone crossing u_x.a_cy02h>y_cy02h: its input a_cy02h traces to oq_cy04h, not only to listed registers
+a write-pipeline register with one more fanout|reference_xttp's u_w (reference_xttw): output rd_cy02h (its stage 02, the parent's 02) depends on input d_cy00h (its stage 00, fed at 04)
+a table writer's input around its register|reference_lttp's u_w (reference_lttw): output rd_cy02h (its stage 02, the parent's 02) depends on input d_cy01h (its stage 01, fed at 04) combinationally
+a sibling table through a second register|table rd_cy04h (an input port) is refused: u_w.tab_cy03h is not a register reaching an output of reference_qtpw through combinational logic only
+a port table with no assertion|table rd_cy04h (an input port) is refused: no assertion 'hd_read_not_written' in reference_stpr
+a cone missing a register|cross-module loop u_c.v_cy01h is refused: register(s) kk_cy04h reach u_c.v_cy01h through the cone but are not listed
+a registered hop its input does not reach|cross-module loop u_c.v_cy01h is refused: hop u_d.a_cy02h>s_cy03h>y_cy03h: reference_sdc's input a_cy02h does not reach s_cy03h's next value or enable
+a registered crossing|cross-module loop u_c.v_cy01h is refused: crossing u_q.a_cy02h>y_cy03h: reference_qqreg has no combinational path from a_cy02h to y_cy03h
+a register loop's untraced hop|cross-module loop u_c.v_cy01h is refused: the loop's hop rm_cy03h -> rm_cy04h is not traced
+a helper whose output feeds another register|reference_hpp's u_h (reference_hph): output y (its stage none, the parent's 02) depends on input a (its stage none, fed at 03) combinationally
+a control no bench names|cross-module loop u_rd.l0_cy02h is refused: its control 'conn-l0-nosuch' is named nowhere
+a port table's writer a parent wire|table rd_cy04h (an input port) is refused: wrd_cy04h is not a register of reference_wtpp
+a parent-register port table unsigned|reference_utpr.feedback.json: table rd_cy04h (an input port) is refused: not an architect's (by 'OI'
+a call's register argument left out|reference_fanp.feedback.json: cross-module loop u_c.v_cy01h is refused: register(s) fk_cy04h reach u_c.v_cy01h through the cone but are not listed
+a register a call's body reads left out|reference_fbnp.feedback.json: cross-module loop u_c.v_cy01h is refused: register(s) gk_cy04h reach u_c.v_cy01h through the cone but are not listed
+a helper sum with a net past its output's stage|reference_lcsp's u_h (reference_csh): output y (its stage none, the parent's 03) depends on input a (its stage none, fed at 04) combinationally
+a reach through a grandchild with a register|reference_rgp.feedback.json: cross-module loop u_c.a_cy01h is refused: u_c's input a_cy01h does not reach its output y_cy02h
+a read-back with a closing path|reference_ckp.feedback.json: cross-module loop u_r.c_cy01h is refused: a closing path exists: u_r.c_cy01h reaches its output l
+a register-free reader's label in neither|table rd_cy04h (an input port) is refused: no assertion 'hd_read_not_written' in reference_nqp, the parent of the register-free reference_nqr
+a registered reader's label only in its parent|reference_rqr.feedback.json: table rd_cy04h (an input port) is refused: no assertion 'hd_read_not_written' in reference_rqr
+a parent assertion naming no table net|reference_xqr.feedback.json: table rd_cy04h (an input port) is refused: assertion 'hd_read_not_written' in reference_xqp does not name the table
+...and its connection's back edge kept|reference_xqp's u_r (reference_xqr): output o_cy03h (its stage none, the parent's 03) depends on input rd_cy04h (its stage none, fed at 04) combinationally
+WANT
+python3 tools/lint-rtl.py --conn-ratchet=rtl/lint/bad_conn_ratchet.json \
+  --conn-baseline=rtl/lint/bad_conn_baseline.json rtl/lint/bad_conn.sv >"$TMP/cratchet.log" 2>&1
+if ! grep -q "reference_utop's u_rd (reference_urd)" "$TMP/cratchet.log" &&
+   grep -q "reference_utop.u_wr ms_cy03h now meets the rule" "$TMP/cratchet.log" &&
+   grep -q "reference_utop.u_rd a_cy01h was not on the list" "$TMP/cratchet.log"; then
+  say "CCV-L23's connection ratchet excuses, and only shrinks" "PASS (listed excused; stale and unlisted refused)"
+else
+  bad "CCV-L23's connection ratchet" "$(grep 'CCV-L23' "$TMP/cratchet.log" | head -3)"
+fi
+
+# An orphan declaration (MI-44): a <module>.feedback.json beside no .sv
+# defining that module is never read, so it is refused.
+mkdir -p "$TMP/orphan"
+cp rtl/lint/reference_hp.feedback.json "$TMP/orphan/ghost_miu.feedback.json"
+python3 tools/lint-rtl.py --orphan-root="$TMP/orphan" rtl/lint/reference_hp.sv >"$TMP/orphan.log" 2>&1
+if grep -q "ghost_miu.feedback.json is declared for module ghost_miu, which no .sv beside it defines" "$TMP/orphan.log"; then
+  say "CCV-L23: an orphan feedback declaration is refused" "PASS"
+else
+  bad "CCV-L23: an orphan feedback declaration" "no finding: $(head -2 "$TMP/orphan.log" | tr '\n' ' ')"
+fi
+
+# MA signs a declaration under rtl/miu/ or rtl/dcu/ only (MA-32): the
+# reference table, signed by MA, passes read as a DCU module and is refused
+# read as an OOE one.
+mkdir -p "$TMP/ma"
+cp rtl/lint/reference_table.sv "$TMP/ma/"
+sed 's/"by": "OA"/"by": "MA"/' rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+python3 tools/lint-rtl.py --signer-path=rtl/dcu "$TMP/ma/reference_table.sv" >"$TMP/ma-dcu.log" 2>&1; ma_dcu=$?
+python3 tools/lint-rtl.py --signer-path=rtl/ooe "$TMP/ma/reference_table.sv" >"$TMP/ma-ooe.log" 2>&1
+if [ "$ma_dcu" = 0 ] && grep -q "table park_cy04h is refused: not an architect's (by 'MA'" "$TMP/ma-ooe.log"; then
+  say "CCV-L23: MA signs only for MIU and DCU" "PASS (a DCU table passes; an OOE one is refused)"
+else
+  bad "CCV-L23: MA signs only for MIU and DCU" "dcu exit $ma_dcu: $(grep -m1 'CCV-L' "$TMP/ma-dcu.log"); ooe: $(grep -m1 'CCV-L23' "$TMP/ma-ooe.log")"
+fi
+
+# The block's architect signs, and no one else (DA-135): an AR-signed table
+# passes read as an AR block's module (rtl/common) and is refused read as an
+# OOE one; an RA-signed one passes read as RCU. A loop across two blocks needs
+# both: reference_kp's loop, with its sibling reference_xc placed in the MIU
+# (CCV_LINT_FIXTURE_BLOCKS), is refused signed by OA alone and by OA, MA and
+# AR, and passes signed by OA and MA.
+sed 's/"by": "OA"/"by": "AR"/' rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+python3 tools/lint-rtl.py --signer-path=rtl/common "$TMP/ma/reference_table.sv" >"$TMP/ar-common.log" 2>&1; ar_common=$?
+python3 tools/lint-rtl.py --signer-path=rtl/ooe "$TMP/ma/reference_table.sv" >"$TMP/ar-ooe.log" 2>&1
+sed 's/"by": "OA"/"by": "RA"/' rtl/lint/reference_table.feedback.json >"$TMP/ma/reference_table.feedback.json"
+python3 tools/lint-rtl.py --signer-path=rtl/rcu "$TMP/ma/reference_table.sv" >"$TMP/ra-rcu.log" 2>&1; ra_rcu=$?
+if [ "$ar_common" = 0 ] && [ "$ra_rcu" = 0 ] &&
+   grep -q "table park_cy04h is refused: not an architect's (by 'AR'; it needs OA)" "$TMP/ar-ooe.log"; then
+  say "CCV-L23: only the block's architect signs" "PASS (AR in its block, RA in RCU; AR in OOE refused)"
+else
+  bad "CCV-L23: only the block's architect signs" "ar/common exit $ar_common, ra/rcu exit $ra_rcu: $(grep -m1 'CCV-L23' "$TMP/ar-ooe.log")"
+fi
+for v in one both extra; do
+  mkdir -p "$TMP/xb-$v"
+  cp rtl/lint/reference_kp.sv rtl/lint/reference_pc.sv rtl/lint/reference_xc.sv "$TMP/xb-$v/"
+  case $v in
+    one) by='"OA"' ;; both) by='["OA", "MA"]' ;; extra) by='["OA", "MA", "AR"]' ;;
+  esac
+  python3 - "$TMP/xb-$v/reference_kp.feedback.json" "$by" <<'PY'
+import json, sys
+d = json.load(open("rtl/lint/reference_kp.feedback.json"))
+d["reads"]["u_c.v_cy01h"]["by"] = json.loads(sys.argv[2])
+json.dump(d, open(sys.argv[1], "w"), indent=2)
+PY
+  CCV_LINT_FIXTURE_BLOCKS=reference_xc=rtl/miu python3 tools/lint-rtl.py --signer-path=rtl/ooe \
+    "$TMP/xb-$v/reference_kp.sv" >"$TMP/xb-$v.log" 2>&1
+done
+if ! grep -q "CCV-L23" "$TMP/xb-both.log" &&
+   grep -q "is refused: not its block architect's (by 'OA'; it needs MA and OA)" "$TMP/xb-one.log" &&
+   grep -q "is refused: not its block architect's (by \['OA', 'MA', 'AR'\]; it needs MA and OA)" "$TMP/xb-extra.log"; then
+  say "CCV-L23: a loop across blocks needs both architects" "PASS (OA+MA passes; OA alone and OA+MA+AR refused)"
+else
+  bad "CCV-L23: a loop across blocks needs both architects" "both: $(grep -m1 'CCV-L23' "$TMP/xb-both.log"); one: $(grep -m1 'CCV-L23' "$TMP/xb-one.log"); extra: $(grep -m1 'CCV-L23' "$TMP/xb-extra.log")"
+fi
 
 # CCV-L29 (DA, 2026-10-23): an untagged net at module level and one in a
 # generate block are refused, and ccv_reference.sv's struct field, function

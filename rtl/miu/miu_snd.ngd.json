@@ -1,0 +1,11 @@
+{
+  "module": "miu_snd",
+  "ports": {
+    "ar_cm01h": {
+      "arrival": 20.0,
+      "by": "MA",
+      "date": "2026-12-02",
+      "why": "miu_rec's tgb_q_cm01h, out as it stands (MA rev 381, re:MI-117): arrival at its budget, 20 (tgb_q's inside paths, 19.1 at 8 records, 23.0 at 80, capped at 20); rc's AND-OR under the spend's own flop takes the rest of 25."
+    }
+  }
+}

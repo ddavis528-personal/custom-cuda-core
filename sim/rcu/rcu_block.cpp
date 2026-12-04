@@ -48,11 +48,15 @@ public:
       : Stub(inst, k), core_(config(k), R::Files{&k.gpr, &k.pred}, *this) {
     // A register file comes up holding garbage: each physical GPR a distinct
     // pattern, so a read of one nothing wrote cannot pass by reading zero.
-    // The zero registers read zero (A-64): they have no row.
-    k.gpr.assign(256, {});
+    // The zero registers read zero (A-64): they have no row. Both files are
+    // indexed by a physical register, the zero one included, which sits at or
+    // above the pool (CCV_P_PHYS_ZERO >= CCV_P_PHYS_REGS; OI-254).
+    constexpr unsigned kFile = ccv::prov::kPhysZero + 1;
+    static_assert(kFile > ccv::prov::kPhysRegs, "the zero GPR lies outside the pool");
+    k.gpr.assign(kFile, {});
     for (unsigned p = 0; p != ccv::prov::kPhysRegs; ++p)
       for (unsigned l = 0; l != R::kLanes; ++l) k.gpr[p][l] = 0xdead0000u | p << 5 | l;
-    k.pred.assign(256, 0);
+    k.pred.assign(kFile, 0);
     const Ch &c = ch();
     // Map, command and PCA rows wait in their receivers until the core frees
     // their entries: that is when their credits return (Migration tab).
@@ -77,7 +81,7 @@ public:
         {"rsrc_fwd", s.rsrc_fwd}, {"demote_rows", s.demote_rows}, {"restore_rows", s.restore_rows},
         {"mig_r_waits", s.mig_r_waits}, {"mig_credit_waits", s.mig_credit_waits},
         {"restore_holds", s.restore_holds}, {"max_demote_cycles", s.max_demote_cycles},
-        {"max_restore_cycles", s.max_restore_cycles}};
+        {"max_restore_cycles", s.max_restore_cycles}, {"rt_rows", s.rt_rows}, {"fifo_full", s.fifo_full}, {"late_drops", s.late_drops}};
     for (const auto &e : c) std::fprintf(f, "    \"%s\": %llu,\n", e.first, (unsigned long long)e.second);
     std::fprintf(f, "    \"dones_slot\": [");
     for (unsigned i = 0; i != R::kDoneSlots; ++i)
@@ -393,6 +397,7 @@ private:
       in.pca = r;
     }
     in.pca_can_send = can(c.rcu_pca, 0);
+    in.pca_home = allHome(c.rcu_pca, 0);
     for (unsigned s = 0; s != R::kDoneSlots; ++s) in.done_can[s] = can(c.rcu_ooe, s);
     for (unsigned j = 0; j != R::kPipes; ++j) in.addr_can[j] = can(c.rcu_miu, j);
     for (unsigned l = 0; l != R::kLanes; ++l) in.lane_can = in.lane_can && can(c.rcu_lane, 0, l);

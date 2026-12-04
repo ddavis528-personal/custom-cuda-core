@@ -103,6 +103,32 @@
       "doc": "Warps parked in PCA. 32 total contexts."
     },
     {
+      "name": "CCV_PCA_PLACES",
+      "value": 31,
+      "status": "arch",
+      "source": "AR 431, AR 432 (re RA-164, RI-72, OI-234); DA rev 139 (PF-55, AR 461, AR 464)",
+      "derive": "CCV_PARKED_WARPS + 3",
+      "require": "CCV_PCA_PLACES > CCV_PARKED_WARPS",
+      "doc": "Places in PCA's parked array, the count RAU's free list and PCA's storage take: three more than CCV_PARKED_WARPS (DA rev 139, PF-55: three spares carry 32 warps' demotion traffic, AR 461; about +2.1 KiB of PCA SRAM and the place index stays 5 bits, AR 464; one spare before). RAU reserves a place when it sends a demote, and frees it once the restore is done. With every context live (4 slots, 28 parked), a demotion goes into a spare, and the restore it makes room for frees the next; with no spare, a full core could not demote until a warp exited (AR 431 (2)). The spare fits in the padding of PCA's SRAM rows (AR 431 (3)). The skeleton's RAU stub reads CCV_RAU_PLACES, when set, as a test override of this count."
+    },
+    {
+      "name": "CCV_P_RAU_MO_THRESH",
+      "value": 3,
+      "status": "provisional",
+      "source": "OA 582, OI-302, AR 466; DA rev 139 (PF-55, occmo3)",
+      "decided_at": "RAU per-block session, with its demotion policy",
+      "doc": "The occmo3 demotion rule's memop threshold: on the MLC trigger RAU demotes the triggering warp while unexited warps exceed CCV_TIER1_WARPS, or while that warp has this many MIU memops outstanding or more. OOE reports the count, saturating here, as ccv_ooe_rau_status.memops_out."
+    },
+    {
+      "name": "CCV_P_W_RAU_MO",
+      "value": 2,
+      "status": "provisional",
+      "source": "OA 582",
+      "decided_at": "RAU per-block session, with CCV_P_RAU_MO_THRESH",
+      "derive": "clog2(CCV_P_RAU_MO_THRESH + 1)",
+      "doc": "Width of ccv_ooe_rau_status.memops_out, the warp's outstanding-memop count saturating at CCV_P_RAU_MO_THRESH."
+    },
+    {
       "name": "CCV_WARP_CONTEXTS",
       "value": 32,
       "status": "arch",
@@ -238,11 +264,222 @@
       "doc": "L1 data banks, each a half-rate 1RW SRAM (DA rev 123), 64 KiB each at 512 KiB: four lookups a cycle need at least 8. A lookup's bank is its line address's low clog2(CCV_DCU_BANKS) bits, [9:7] at 8, which are the set index's low bits, so ccv_miu_dcu_req's lead_set_index carries it and no bank field is sent (AR 364). Both counts are powers of two and the banks no more than the sets. MA-4's L1-hit eligibility refuses a group whose leaders' lookups meet in one bank."
     },
     {
+      "name": "CCV_DCU_ECC_K",
+      "value": 128,
+      "status": "arch",
+      "source": "MA-29 (MA rev 151), AR 404 (AR rev 408); MACRO-1 (DA, 2026-11-17)",
+      "require": "(CCV_DCU_ECC_K >= 3) * ((CCV_W_DATA // CCV_DCU_ECC_K) * CCV_DCU_ECC_K == CCV_W_DATA) * ((CCV_DCU_ECC_K // 8) * 8 == CCV_DCU_ECC_K) == 1",
+      "doc": "Data bits of one L1 SECDED code word: (137,128) words, since MACRO-1 caps an SRAM word at 137 bits and fails two (72,64) words at 144 (AR 404 (1)). A slot's read_data on ccv_dcu_miu_rsp is CCV_W_DATA / this many code words, each a whole number of bytes."
+    },
+    {
+      "name": "CCV_DCU_ECC_CHECK_W",
+      "value": 72,
+      "status": "arch",
+      "source": "MA-29, AR 404",
+      "derive": "(CCV_W_DATA // CCV_DCU_ECC_K) * (clog2(CCV_DCU_ECC_K + clog2(CCV_DCU_ECC_K) + 1) + 1)",
+      "doc": "ccv_dcu_miu_rsp's check_bits a slot: (CCV_W_DATA / CCV_DCU_ECC_K) x R(K), R(k) = clog2(k + clog2(k) + 1) + 1 check bits a code word (SEC plus the overall parity), 9 at K = 128, 72 a slot (MA-29, AR 404; AR 401's 128 retired)."
+    },
+    {
       "name": "CCV_DCU_BANK_AGE",
       "value": 16,
       "status": "tunable",
       "decided_at": "MA rev 68 (MA-16, AR 364): a start; MA's Phase 1 model sets it against AR's 729-cycle starvation case",
       "doc": "DCU's age bound on hole-filling, in cycles: a lookup that lost its bank waits at most this long; once a waiter reaches it, its bank takes no new lookup or fill until that waiter is served."
+    },
+    {
+      "name": "CCV_DCU_FILL_AGE",
+      "value": 4,
+      "status": "tunable",
+      "decided_at": "MA re:DI-37 (MA tab rev 171): option (a), K = 4; DCU tab rev 114, part 1's fill write paragraph",
+      "require": "(CCV_DCU_FILL_AGE >= 1) * (CCV_DCU_FILL_AGE < CCV_DCU_BANK_AGE) == 1",
+      "doc": "DCU's age bound on a fill's bank write, in cycles: once a ready fill write, or its dirty victim's read, has waited this long, it takes its bank's next free access cycle ahead of new lookups and queued store reads (the losing lookup queues as a bank-conflict loser), though never ahead of a booked store write or an older queued store to the same (set, way). The write then lands within this + 5 cycles of ready, so ccv_mlc_dcu_rsp's credit returns well inside its 32-cycle check (DI-37). Less than CCV_DCU_BANK_AGE."
+    },
+    {
+      "name": "CCV_DCU_FILL_MERGE_MAX",
+      "value": 4,
+      "status": "tunable",
+      "decided_at": "MA rev 401 (re:DI-107), MA rev 402 agreeing DI-108",
+      "require": "3 + 3 + (CCV_DCU_FILL_MERGE_MAX + 2) + CCV_DCU_FILL_AGE + 6 + 2 * (CCV_CREDIT_DEPTH - 1) + 2 + 1 + 1 <= CCV_P_TIMEOUT_N",
+      "doc": "Requests a DCU miss buffer's merge list holds, so the stores a fill merges ahead of its write (MA-12; the model's Config::merge, dcu_mshr's LD); it bounds the fill's ready (F + k + 3) and so ccv_mlc_dcu_rsp's credit (DI-107, DI-108). The require is that channel's bound from MIU's send to the credit back, in cycles (DI-108): send to landing 3; ready at VICTIM_AT 1, 3; the merged stores (this + 2); CCV_DCU_FILL_AGE; one booked store write, 6 (gap 5 + 1); the bank's other held fills' read and write, 2 (CCV_CREDIT_DEPTH - 1); read to write 2; the write 1; the credit back 1. 32 today, exactly CCV_P_TIMEOUT_N. DI's model checks a fill merges at most the list (peak bin dcu_fill_merge_max, control dcu-fill-merge-uncapped), and dcu_mshr asserts its list count within LD."
+    },
+    {
+      "name": "CCV_DCU_PARK_W",
+      "value": 8,
+      "status": "tunable",
+      "source": "MA-67 (1), MA rev 410, AR 499 (1)",
+      "decided_at": "MA rev 410 (final), AR 499",
+      "require": "CCV_DCU_PARK_W >= 1",
+      "doc": "The slot-guarantee level's age for a late answer DCU owes on the response slots (MA-67; the parked ones and any bank answer): DCU raises the level while any such answer has waited this many cycles from its bank read, not from its missed slot (MA rev 416 (2)), and drops it the cycle after none has (MA rev 419 (1)). 8 over 16: both cost 0 on S1 and stream w16/w32 (MI-135), and 8 bounds tighter. A fill answer ages against CCV_DCU_PARK_W_FILL instead. A term of CCV_DCU_RSP_STAGE_BOUND."
+    },
+    {
+      "name": "CCV_DCU_PARK_W_FILL",
+      "value": 4,
+      "status": "tunable",
+      "source": "AR 501, MA rev 422, DI-124, MA rev 423",
+      "decided_at": "MA rev 422",
+      "require": "(CCV_DCU_PARK_W_FILL >= 1) * (CCV_DCU_PARK_W_FILL <= CCV_DCU_PARK_W) == 1",
+      "doc": "The slot-guarantee level's age for a fill answer, counted from the cycle it is ready to launch (MA rev 420, 422): a fill answer holds its fill buffer and so its ccv_mlc_dcu_rsp credit until it launches, and at CCV_DCU_PARK_W its slot wait would put the launch at F + 32, the credit check's own bound (AR 501). At 4 the launch is CCV_DCU_FILL_ANSWER_BOUND after F, with the margin that require states. 0 would raise the level on every fill answer that misses a slot, a yield with no bound to buy (MA rev 422); +0.51% on coremark128 against 8 (DI-125)."
+    },
+    {
+      "name": "CCV_DCU_PARK_BANK",
+      "value": 2,
+      "status": "tunable",
+      "source": "MA-67 (3), MA rev 414, AR 499 (3)",
+      "decided_at": "MA rev 414",
+      "require": "CCV_DCU_PARK_BANK >= 1",
+      "doc": "k, DCU's park cap per bank (MA-67 (3), MA rev 413-414): a bank issues no read while k of its late answers are parked, so the excess waits in its bank queue holding its entry credit and no data. DCU-internal (AR 499 (3)); a term of CCV_DCU_PARK and of the bank-queue bound."
+    },
+    {
+      "name": "CCV_DCU_READ_TO_SLOT",
+      "value": 3,
+      "status": "tunable",
+      "source": "DI-128, MA rev 428",
+      "decided_at": "DI-128",
+      "require": "CCV_DCU_READ_TO_SLOT >= 1",
+      "doc": "R, a bank read's cycles from issue to the cycle its response slot is known missed (DI-128: D + 3, the response flop; no answer can park before then). DCU-internal, no MIU-visible latency; a term of CCV_DCU_PARK_INFLIGHT."
+    },
+    {
+      "name": "CCV_DCU_PARK_INFLIGHT",
+      "value": 2,
+      "status": "provisional",
+      "decided_at": "DI-128 (MA rev 428)",
+      "derive": "cdiv(CCV_DCU_READ_TO_SLOT + 1, 2)",
+      "source": "DI-125, MA rev 423, DI-126, DI-128",
+      "require": "CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT < CCV_DCU_WAYS",
+      "doc": "i, a bank's reads already issued within a read's lateness when its k-th answer parks, so they can still park past the cap (DI-125): cdiv(R + 1, 2) with R = CCV_DCU_READ_TO_SLOT and 2 the bank's read interval (one read every other cycle, the 2-cycle bank turn CCV_DCU_LOAD_QUEUE_BOUND already counts; DI-128). Measured on coremark128: a bank's peak is k + 1 (DI-126). The require is a set's parked answers against its ways, each parked answer pinning its line (MA rev 423)."
+    },
+    {
+      "name": "CCV_DCU_PARK",
+      "value": 32,
+      "status": "provisional",
+      "source": "MA rev 423, DI-125 option (2), DI-126",
+      "decided_at": "MA rev 423",
+      "derive": "CCV_DCU_BANKS * (CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT)",
+      "doc": "Entries of DCU's response park, late answers held as descriptors pinned by check (MA-67 (3)): every bank's cap plus its reads in flight, so the park never fills by construction and the fill bound keeps no late-hold term (the DI-37 exemption goes; AR 499 (3)). No reservation at read issue (MA rev 423: it cost 0.86% to save 16 entries). DI's model CHECKs 'the response park is full', with the control park-full-banks-x-k, a park of BANKS x k, which fails (DI-126). The earlier 16 (slots x credits) is withdrawn (AR 499 (8))."
+    },
+    {
+      "name": "CCV_MIU_SLOT_HORIZON",
+      "value": 8,
+      "status": "provisional",
+      "source": "MI-135 (1), MA rev 410, AR 499 (2)",
+      "decided_at": "MI-135, from miu_pair's RTL",
+      "doc": "L_c, MIU's issue-to-slot horizon: from the cycle the slot-guarantee level gates a lookup's slot choice (tag 03, the ownership flopped at H-1) to the contracted answer's valid on that response slot (H+6), 8 cycles (MI-135 (1)). Once the level stands MIU contracts nothing new, so every response slot is free for DCU's late answers within this. A term of CCV_DCU_RSP_STAGE_BOUND and CCV_DCU_FILL_ANSWER_BOUND."
+    },
+    {
+      "name": "CCV_DCU_FILL_SLOT_HORIZON",
+      "value": 5,
+      "status": "provisional",
+      "source": "DI-122 (1), MA rev 419 (2c), MA rev 420",
+      "decided_at": "DI-122",
+      "derive": "1 + CCV_LAT_FILL_NOTICE",
+      "doc": "L_f, DCU's fill-answer slot horizon: a noticed refill is promised at its notice and launches 1 + CCV_LAT_FILL_NOTICE later, the one fill answer that is a contract able to block a re-read (DI-122 (1)). The bounds take max(CCV_MIU_SLOT_HORIZON, this)."
+    },
+    {
+      "name": "CCV_LAT_SLOT_GUAR",
+      "value": 2,
+      "status": "arch",
+      "source": "MA-67 (1), AR 499 (2a), MA rev 419 (2a)",
+      "decided_at": "AR 499 (2a)",
+      "derive": "2 + link_n('dcu_miu_rsp')",
+      "doc": "lambda, the slot-guarantee level's path: DCU's flop, the link's repeater stages, MIU's boundary flop (MIU flops it before any enable, CG-5). The level runs beside ccv_dcu_miu_rsp, so it takes that link's stages; abutted today, so 2. Read from links.json so a stage added there moves every bound below rather than passing them silently (AR 499 (2a)); the level's wiring (TI, next) is staged with that link. MA-67 counted 3, a stage of slack."
+    },
+    {
+      "name": "CCV_DCU_RSP_STAGE_BOUND",
+      "value": 31,
+      "status": "provisional",
+      "source": "MA-67 (2), AR 499 (2), AR 500, MA rev 421, MA rev 423",
+      "decided_at": "MA rev 423",
+      "derive": "CCV_DCU_PARK_W + CCV_LAT_SLOT_GUAR + max(CCV_MIU_SLOT_HORIZON, CCV_DCU_FILL_SLOT_HORIZON) + 1 + cdiv(CCV_CREDIT_DEPTH * CCV_DCU_FILL_MERGE_MAX + CCV_DCU_PARK, CCV_DCACHE_LOOKUPS)",
+      "doc": "A parked answer's response stage, from its bank read to its launch, in cycles with a ccv_dcu_miu_rsp credit available (a consumer's credit is shared back-pressure, MA rev 414 (1)): W, the level's path, the slots' horizon, 1, and the drain of every answer that can rank ahead of it on the four slots: the fill answers (CCV_CREDIT_DEPTH fill buffers x CCV_DCU_FILL_MERGE_MAX, which rank first, MA rev 421 (a)) and the park. 31 today (MA rev 423 states 32 with lambda 3). The slot-starvation guarantee of AR 497; DI's model CHECKs it with the control dcu-no-yield, and MIU's side is the level's receive assertion (control miu-ignores-level). A term of CCV_DCU_LOAD_QUEUE_BOUND and the probe read's require (CCV_LAT_MLC_WBACK)."
+    },
+    {
+      "name": "CCV_DCU_FILL_ANSWER_BOUND",
+      "value": 27,
+      "status": "provisional",
+      "source": "AR 501, MA rev 422, DI-124, MA rev 423",
+      "decided_at": "MA rev 422",
+      "derive": "(CCV_LAT_FILL_NOTICE - 1) + (CCV_DCU_FILL_MERGE_MAX + 1) + CCV_DCU_PARK_W_FILL + CCV_LAT_SLOT_GUAR + max(CCV_MIU_SLOT_HORIZON, CCV_DCU_FILL_SLOT_HORIZON) + 1 + cdiv(CCV_CREDIT_DEPTH * CCV_DCU_FILL_MERGE_MAX, CCV_DCACHE_LOOKUPS)",
+      "require": "CCV_DCU_FILL_ANSWER_BOUND + 1 < CCV_P_TIMEOUT_N",
+      "doc": "A fill answer's launch after its fill F, in cycles with a response credit available: launch-ready at F + (CCV_LAT_FILL_NOTICE - 1) + (CCV_DCU_FILL_MERGE_MAX + 1) behind the merged stores (DI-124), then its slot wait at CCV_DCU_PARK_W_FILL: the level's path, the slots' horizon, 1, and the other fill answers' drain on four slots (they rank ahead of parked re-reads, MA rev 421). The require holds its fill buffer's ccv_mlc_dcu_rsp credit, flopped return pulse included (+ 1), within that channel's CCV_P_TIMEOUT_N (AR 501): no literal 20 or 28."
+    },
+    {
+      "name": "CCV_DCU_LOAD_QUEUE_BOUND",
+      "value": 185,
+      "status": "provisional",
+      "source": "MA-67 (4), MA rev 417, AR 499 (4), MA rev 421, MA rev 423, DI-126",
+      "decided_at": "MA rev 423",
+      "derive": "CCV_DCU_BANK_AGE + 2 * (2 * (CCV_DCU_BANK_QDEPTH - 1) + 2 + 1 + 2 * CCV_DCU_MSHR_PER_BANK + CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT) + CCV_DCU_RSP_STAGE_BOUND",
+      "require": "CCV_DCU_LOAD_QUEUE_BOUND + CCV_DCU_RSP_STAGE_BOUND < CCV_P_TIMEOUT_MEM",
+      "doc": "A bank waiter's wait from D to its read, derived from structure as MA-60's store-read bound (MA rev 417): CCV_DCU_BANK_AGE, then each 2-cycle bank turn of what can go ahead: the other lookups (QDEPTH - 1) twice over, booked writes 2, a fix 1, held fills 2 x MSHR_PER_BANK, and the park's re-reads k + i (MA rev 423); plus one capped episode, a response stage. A latency bound of DCU's, not a new mechanism. 185 today (MA rev 423 states 186 with lambda 3); measured max 78 over 71 kernels. The require holds it with a response stage within the memory timeout; the probe read's adds MLC's writeback ack (CCV_LAT_MLC_WBACK)."
+    },
+    {
+      "name": "CCV_LAT_MLC_WBACK",
+      "value": 55,
+      "status": "provisional",
+      "source": "AR 499 (5), (8)",
+      "decided_at": "AR 499 (as MLC's owner until an MLC agent exists), provisional with CCV_LAT_MLC_PIPE",
+      "derive": "3 * CCV_LAT_HOP + 2 ** CCV_P_W_REQ_FET_MLC + 1 + CCV_LAT_MLC_PIPE + CCV_P_TIMEOUT_N",
+      "require": "CCV_DCU_LOAD_QUEUE_BOUND + CCV_DCU_RSP_STAGE_BOUND + CCV_LAT_MLC_WBACK < CCV_P_TIMEOUT_MEM",
+      "doc": "MLC's writeback ack: from the valid of DCU's writeback on ccv_dcu_mlc_req to its ack's arrival on ccv_mlc_dcu_rsp (AR 499 (5)): a hop in, MLC's request-port queue (2^CCV_P_W_REQ_FET_MLC FET ifills and one host request at its round-robin pick), the pipe, a ccv_mlc_dcu_rsp credit (every fill returns one within CCV_P_TIMEOUT_N), the credit's hop back and the ack's hop. It rests on MLC's four rules (AR 499 (5) (i)-(iv)): inclusive of every DCU line, request state for every DCU req_id (so ccv_dcu_mlc_req is never held, CCV_P_TIMEOUT_N), a writeback acked without waiting on any probe, and acks ahead of fills at the response pick. The require is the probe read, a pinned line's read behind the bank queue and a response stage and then this ack, within ccv_mlc_dcu_probe's CCV_P_TIMEOUT_MEM (AR 499 (6)); DI CHECKs it once a kernel probes, binned (dcu_prb_read_wait_max) until then."
+    },
+    {
+      "name": "CCV_DCU_BANK_QDEPTH",
+      "value": 16,
+      "status": "tunable",
+      "decided_at": "MA-25 (MA-24 under AR 382; Phase 1 cm128 at gap 5, 5,130,918 cycles with credits)",
+      "require": "CCV_DCU_BANK_QDEPTH >= 1",
+      "doc": "Lookup entries in each DCU bank's queue, and MIU's entry credits for that bank (MA-25): a hard reservation, so DCU never refuses a request and never holds more. MIU's counters reset full, a request to the bank spends one at send, and DCU returns one on ccv_dcu_miu_cred's ent_ret as an entry leaves the queue (answered, or gone to MLC as a miss; a fill uses its fill buffer, not an entry). The skeleton's stubs read it as their default, and the environment's CCV_DCU_BANK_QDEPTH overrides it in both for a test of the hold."
+    },
+    {
+      "name": "CCV_DCU_MSHR_PER_BANK",
+      "value": 16,
+      "status": "arch",
+      "source": "MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419)",
+      "require": "CCV_DCU_MSHR_PER_BANK >= 1",
+      "doc": "Miss buffers (MSHRs) in each L1 bank: dcu_mshr is CCV_DCU_BANKS instances of this many entries, a miss's DCU -> MLC req_id {bank, entry} (MA-34; DCU tab rev 147). With 8 banks, 128 lines in flight at the DRAM latency (Daniel's option B, DA rev 136, over 64 and 192)."
+    },
+    {
+      "name": "CCV_DCU_MSHR",
+      "value": 128,
+      "status": "arch",
+      "source": "MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419)",
+      "derive": "CCV_DCU_BANKS * CCV_DCU_MSHR_PER_BANK",
+      "require": "CCV_DCU_MSHR <= 2 ** CCV_P_W_REQ_DCU_MLC",
+      "doc": "Lines DCU holds in flight to MLC, all banks: CCV_DCU_BANKS x CCV_DCU_MSHR_PER_BANK, inside the DCU -> MLC req_id space (MA-34)."
+    },
+    {
+      "name": "CCV_MIU_DCU_IDS",
+      "value": 160,
+      "status": "arch",
+      "source": "MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419)",
+      "require": "(CCV_MIU_DCU_IDS <= 2 ** CCV_P_W_REQ_MIU_DCU) * (CCV_MIU_DCU_IDS >= CCV_DCU_MSHR + 4 * CCV_DCACHE_LOOKUPS) == 1",
+      "doc": "MIU's ids for ccv_miu_dcu_req, the accesses it holds outstanding at DCU (MA-34; MIU tab rev 236): every line DCU can have in flight to MLC plus four cycles of lookups at full rate, inside the req_id space. MIU's return state holds one entry per id."
+    },
+    {
+      "name": "CCV_MIU_REC_QUARTER",
+      "value": 2,
+      "status": "provisional",
+      "source": "MI-99, MA re MI-99",
+      "decided_at": "MIU model session, with CCV_MIU_MEMOPS_INFLIGHT",
+      "derive": "CCV_MIU_MEMOPS_INFLIGHT // 4",
+      "require": "CCV_MIU_REC_QUARTER * 4 == CCV_MIU_MEMOPS_INFLIGHT",
+      "doc": "Return records in each quarter of miu_rec, each quarter holding a preselected free record, as miu_ids does (MI-99): the require holds CCV_MIU_MEMOPS_INFLIGHT to a multiple of 4, so the quarters are equal."
+    },
+    {
+      "name": "CCV_MIU_MEMOPS_INFLIGHT",
+      "value": 8,
+      "status": "arch",
+      "source": "MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419); MA-50 (DA rev 137, PF-55 option B; TI-652): 8 -> 80",
+      "require": "CCV_MIU_MEMOPS_INFLIGHT >= CCV_MIU_PIPES",
+      "doc": "Memops MIU tracks in flight between issue and completion, each with a record (bin miu_memop_rec_full when all are taken; MA-34, AR 419 (2)). Since DA rev 137 (MA-50; amended by MA-54, MA rev 313, MI-84) a missed load's queue entry, and its ccv_ooe_miu_memop credit, frees once every line is sent to DCU and its last pass is past A2 (a record's at its last launch + 2, a non-record one-line miss's at its L1-contract cycle + 1), so the records, not the credits, hold a miss's outstanding lines for the memory latency: 80 (MA-50), covering the 79 lines in flight OA 557 measured at the PF-55 point (MA-49). CCV_MIU_PIPES stays 4: the AGU pipes are not the in-flight limit. It stays 8 until MI's miu_rec RTL and bench are built for 80 (MA-50, DA rev 137; TI-674): miu_rec sizes its record vectors by it, and its bench does not build at 80. MI raises it with that change."
+    },
+    {
+      "name": "CCV_DCU_BANK_STDATA",
+      "value": 12,
+      "status": "tunable",
+      "decided_at": "MA-25 (MA-24 under AR 382): the store-data peak MA's Phase 1 cm128 held at 12 a bank",
+      "require": "(CCV_DCU_BANK_STDATA >= 1) * (CCV_DCU_BANK_STDATA <= CCV_DCU_BANK_QDEPTH) == 1",
+      "doc": "Store-data entries in each DCU bank, and MIU's store-data credits for that bank (MA-25): a store spends one beside its entry credit, and DCU returns it on ccv_dcu_miu_cred's std_ret once the store's write leaves (after its merge, which a miss waits for). No more than CCV_DCU_BANK_QDEPTH. The skeleton's stubs read it as their default, and the environment's CCV_DCU_BANK_STDATA overrides it in both."
     },
     {
       "name": "CCV_W_DCU_SET",
@@ -260,6 +497,38 @@
       "doc": "L1 data cache ways, least recently used replaced (MA-15, AR rev 344). The skeleton's DCU stub reads it as its default, and the environment's CCV_DCU_WAYS still overrides it (1 to 16) for a sweep or a kernel that needs evictions."
     },
     {
+      "name": "CCV_DCU_UE_TRACK",
+      "value": 16,
+      "status": "tunable",
+      "decided_at": "MA-19 (re AR 370 (3), DA rev 124): one entry per spare row, 16 data instances",
+      "require": "CCV_DCU_UE_TRACK >= 1",
+      "doc": "Entries in DCU's UE location table (AR 370 (3); DA rev 124: a clean line's uncorrectable error is recovered only a bounded number of times). Each holds a location: the array row a line occupied (bank, instance and row, MA-19's 13 bits), not the line's address, since a bad bit is physical. A clean line's first UE at a location is recovered (invalidated, refetched as a miss) and recorded; a second at a recorded location, or one that finds the table full, is a hard error, core-fatal on ccv_dcu_cru_err. Cleared only by reset; host-readable, so repair can map the rows out. MA's to size. The skeleton's DCU stub reads it as its default, and the environment's CCV_DCU_UE_TRACK overrides it for a test of the full table."
+    },
+    {
+      "name": "CCV_DCU_WAYPRED_BITS",
+      "value": 3,
+      "status": "tunable",
+      "decided_at": "DA rev 128 (MA-23), MA-26; MA-30, AR 405; AR 439 (MA rev 261): 3, a wash with 4 (cm32priv -0.36%, cm128priv +0.29% inside +-0.43% seed spread, S1 -0.01%) for 4,096 fewer flops; 2 out (+2.79% cm128priv)",
+      "require": "CCV_DCU_WAYPRED_BITS <= 16",
+      "doc": "DCU's way predictor: the width of each way's partial-tag fold, the XOR fold of the line's tag, PA[47:7+log2 CCV_DCU_SETS]: the page's part PA[47:16] in its k-bit chunks XOR the page offset's tag bits PA[15:7+log2 sets] in theirs, the latter empty at the built 512 sets (MA-35, MA-33 (3); sim/skel/wayfold.h and rtl/common/ccv_common_wayfold.sv, the one fold MIU's TLB and DCU's table write share; AR 405 (3)). 0 turns prediction off (the hit is then 9, CCV_LAT_L1_HIT_BASE), 1 to 16 on (the hit is 8). When on, the fold table is flops in dcu_bctl, not a register file: 64 sets x 8 ways x this a bank, 12,288 flops at 3, written only on a fill or eviction (MA-30). MIU sends the lookup's fold as ccv_miu_dcu_req's pa_fold, since DCU cannot fold the PA itself in H+3 within 25 NGD. The p1 model's CCV_P1_WAYPRED maps to it. MA's to move, AR's runs deciding."
+    },
+    {
+      "name": "CCV_DCU_WAYPRED_SEL",
+      "value": 0,
+      "status": "tunable",
+      "decided_at": "DA rev 128 (MA-23), MA-26; MA-30, AR 405: index (recent dropped)",
+      "require": "CCV_DCU_WAYPRED_SEL <= 1",
+      "doc": "How the way predictor chooses among the ways whose fold matches: 0 index (the lowest matching way), 1 recent (the most recently used). 0 since MA-30 and AR 405: the tag RF keeps no LRU and PLRU moved to dcu_bctl's flops, so recent is dropped and stays only for the models' sweeps. Read only when CCV_DCU_WAYPRED_BITS is not 0. The p1 model's WPSEL maps to it (MA-26, AR 386)."
+    },
+    {
+      "name": "CCV_W_PA_FOLD",
+      "value": 3,
+      "status": "tunable",
+      "decided_at": "with CCV_DCU_WAYPRED_BITS",
+      "derive": "max(1, CCV_DCU_WAYPRED_BITS)",
+      "doc": "ccv_miu_dcu_req's pa_fold width (MA-30, AR 405): CCV_DCU_WAYPRED_BITS, kept at 1 bit, unread, when prediction is off."
+    },
+    {
       "name": "CCV_SPM_BYTES",
       "value": 131072,
       "status": "arch",
@@ -271,7 +540,7 @@
       "value": 32,
       "status": "arch",
       "source": "grill-me 2026-09-23",
-      "doc": "Scratchpad banks, 32 x 32 bits. Bank conflicts are a first-order GEMM effect, which is why the scratchpad is a design block rather than testbench."
+      "doc": "Scratchpad banks, 32 x 32 bits. Bank conflicts are a first-order GEMM effect, which is why the scratchpad is a design block rather than testbench. Each bank is one ccv_common_rf_1r1w of 1024 x 32 (4 KiB; AR 371, DA rev 124): full rate, a read and a write a cycle, no SECDED (CCV_LAT_SPM_BASE stays 2) and no byte enables. A sub-word write (a byte, a halfword, or a lane mask that splits a word) reads the word on the read port and writes the merge on the write port the next cycle, so it takes that bank's read slot, which the resolver gives no read pass that cycle (a bank conflict, in conflict_serialization); a whole-word write goes straight through. Fallback if the 1024-word read launch is too deep: 2 x 512-word RFs a bank."
     },
     {
       "name": "CCV_BARRIER_ENTRIES",
@@ -293,16 +562,16 @@
       "value": 50,
       "status": "tunable",
       "decided_at": "Stage 4b sweep",
-      "doc": "Cycles before the CSR-programmable demotion fallback fires. MLC miss is the primary trigger; this is the backstop."
+      "doc": "The period of RAU's fallback demotion, in cycles (OA 585 (1), WA-16 (3), WA-17 (3), AR 471, AR 477): RAU demotes a resident warp when a ready warp has waited this long for a tier-1 slot, for forward progress (a CTA wider than tier 1 whose warps neither miss the MLC nor wait at a barrier). OOE's head-stall fallback report is gone, and with it the double report per miss (50 firing before the MLC trigger at 75). CRU sends it to RAU as ccv_cru_rau_cfg's demotion_threshold (CCV_W_DEMOTION_THRESHOLD). It stays 50 until OI's run with the fallback at 50 and at 2,048; WA then sets it. Earlier: OOE's CSR-programmable backstop to the MLC trigger."
     },
     {
       "name": "CCV_DEMOTION_THRESHOLD_MLC",
-      "value": 50,
+      "value": 75,
       "status": "tunable",
       "require": "CCV_DEMOTION_THRESHOLD_MLC > CCV_LAT_MLC_HIT_MAX",
       "decided_at": "RAU per-block session (register OA-8)",
-      "source": "AR's response TI-21 (rev 123), from OI's corrected evict sweep (rev 158); first build OI-6",
-      "doc": "Threshold of the MLC-miss demotion trigger, the primary one: how long an MLC miss may hold the ROB head before the warp demotes. A CSR, one per trigger (Q18). 50 (AR's rev 123, which voids rev 118's 100): OI's corrected 48-seed sweep under evict with the replay drain gives 0.588 of swap-off at 50 against 0.603 at 100. Formal sets all three small. Replaces the OOE model's demote_mlc_miss knob."
+      "source": "AR's response TI-21 (rev 123), from OI's corrected evict sweep (rev 158); first build OI-6; OA 519 re OI-239 (OA-504 post-fix sweep)",
+      "doc": "Threshold of the MLC-miss demotion trigger, the primary one: how long an MLC miss may hold the ROB head before the warp demotes. A CSR, one per trigger (Q18). 75 (OA 519, which voids AR rev 123's 50): on 0dcdeab6+669cfdde with DCU p1, seeds 1-3, the model MIU gives S1 -1.82%, gtr4 -3.04%, gtw32 -2.33% and vadd6 +0.73% against 50. The stub's gtw32 +1.3% is accepted while the stub is the default, and the ruling reopens if the model MIU fails M0. Formal sets all three small. Replaces the OOE model's demote_mlc_miss knob."
     },
     {
       "name": "CCV_LAT_MLC_PIPE",
@@ -314,20 +583,20 @@
     },
     {
       "name": "CCV_LAT_MLC_HIT_MAX",
-      "value": 39,
+      "value": 28,
       "status": "provisional",
-      "derive": "2 * CCV_LAT_HOP + CCV_LAT_MLC_PIPE + (2 ** CCV_P_W_REQ_DCU_MLC - 1) + CCV_LAT_FILL_NOTICE + CCV_LAT_MIU_FILL + CCV_LAT_HOP",
-      "source": "AR's response TI-24 (5) (2026-10-21)",
-      "doc": "MLC's worst hit, counted from the L1 miss to OOE holding the completion: DCU to MLC and back, MLC's pipe, the queue at MLC's rate-1 request port behind every other miss DCU can have in flight, the refill's notice and MIU's pass-through, and the completion's hop. A load that missed L1 and still blocks its warp's ROB head past CCV_DEMOTION_THRESHOLD_MLC, which must exceed this, has missed MLC or is queued as long; either is worth a swap, and nothing shorter is demoted by that trigger (CCV_TIER1_WARPS: true misses only).",
+      "derive": "2 * CCV_LAT_HOP + CCV_LAT_MLC_PIPE + 2 ** CCV_P_W_REQ_FET_MLC + CCV_LAT_FILL_NOTICE + CCV_LAT_MIU_FILL + CCV_LAT_HOP",
+      "source": "AR's response TI-24 (5) (2026-10-21); queue term AR 413 (re:MA rev 178 (d)), 39 -> 28",
+      "doc": "MLC's worst hit, counted from the L1 miss to OOE holding the completion: DCU to MLC and back, MLC's pipe, the queue at MLC's rate-1 request port behind FET's ifills, the other requester at MLC's pick (the uncontended hit: DCU's unsent misses ahead of it, up to CCV_DCU_MSHR - 1 in a burst, are load, which the trigger treats as a miss (AR 475)), the refill's notice and MIU's pass-through, and the completion's hop. A load that missed L1 and still blocks its warp's ROB head past CCV_DEMOTION_THRESHOLD_MLC, which must exceed this, has missed MLC or is queued as long; either is worth a swap, and nothing shorter is demoted by that trigger (CCV_TIER1_WARPS: true misses only).",
       "decided_at": "with CCV_LAT_MLC_PIPE"
     },
     {
       "name": "CCV_W_PCA_PLACE",
       "value": 5,
       "status": "arch",
-      "derive": "clog2(CCV_PARKED_WARPS)",
-      "source": "AR's response TI-24 (1) (2026-10-21)",
-      "doc": "A place in PCA's parked array: RAU allocates one from a free list of CCV_PARKED_WARPS on a demotion and names it on ccv_rau_pca_mig both ways, so PCA stores by place, not by warp, and holds no table. It replaces CCV_L_W_PCA_BANK's bank_select, which reached only RCU and FET, neither of which stores anything."
+      "derive": "clog2(CCV_PCA_PLACES)",
+      "source": "AR's response TI-24 (1) (2026-10-21); AR 431",
+      "doc": "A place in PCA's parked array: RAU allocates one from a free list of CCV_PCA_PLACES on a demotion and names it on ccv_rau_pca_mig both ways, so PCA stores by place, not by warp, and holds no table. It replaces CCV_L_W_PCA_BANK's bank_select, which reached only RCU and FET, neither of which stores anything."
     },
     {
       "name": "CCV_W_PC_WINDOW",
@@ -545,6 +814,22 @@
       "doc": "The largest 1RW SRAM one instance may be, in bytes (32 KiB), the bound itself allowed. tools/check-ngd.py, MACRO-1; outside the range an instance needs a waiver with its justification (rtl/macro-waivers.json). docs/rtl-coding-style.md, \"Hard macros\"."
     },
     {
+      "name": "CCV_MACRO_BIST_GROUP_MAX_BYTES",
+      "value": 32768,
+      "status": "target",
+      "source": "Daniel, 2026-11-17 (DA rulings TI-474 to TI-476: BIST broadcast groups of up to 32 KiB logical, groups run in parallel)",
+      "require": "CCV_MACRO_BIST_GROUP_MAX_BYTES >= CCV_MACRO_SRAM_MAX_BYTES",
+      "doc": "The most data one BIST broadcast group may hold, in bytes (32 KiB), the bound itself allowed: the hard-macro instances of a block that share one BIST broadcast connection (BIST_GROUP, the same number above 0), counted on their data bits before ECC, the spare row and the spare column (a 512 x 512 SRAM with (72,64) is 32 KiB). Groups run in parallel. tools/check-ngd.py, MACRO-3. docs/rtl-coding-style.md, \"Array test and repair\"."
+    },
+    {
+      "name": "CCV_MACRO_COL_REPAIR_BYTES",
+      "value": 8192,
+      "status": "target",
+      "source": "Daniel, 2026-11-17 (DA rulings TI-474 to TI-476: column repair for arrays over 8 KiB)",
+      "require": "CCV_MACRO_COL_REPAIR_BYTES >= CCV_MACRO_RF_MAX_BYTES",
+      "doc": "An array macro instance holding more data than this, in bytes, has a spare column and its repair mux besides its spare row (ccv_common_sram_1rw's COL_REPAIR, its data bits before ECC: DATA_W x D / 8). No register file is over it (CCV_MACRO_RF_MAX_BYTES), so none has one. docs/rtl-coding-style.md, \"Array test and repair\"."
+    },
+    {
       "name": "CCV_MACRO_SRAM_MAX_DATA_W",
       "value": 128,
       "status": "target",
@@ -607,6 +892,14 @@
       "source": "Daniel, 2026-10-16 (local clock gating)",
       "require": "CCV_DCGE_MIN_PCT <= 100",
       "doc": "Minimum dynamic clock-gating efficiency of every enable group, in percent: of the cycles its clock is enabled, the share in which its value changes. Held in each of the idle, medium and high activity scenarios; a scenario with no enabled cycle passes. tools/check-cg.py measures it (CG-3, docs/rtl-coding-style.md)."
+    },
+    {
+      "name": "CCV_DCGE_ARRAY_MIN_PCT",
+      "value": 50,
+      "status": "target",
+      "source": "Daniel, 2026-11-28 (coded array clock gates, MACRO-4)",
+      "require": "CCV_DCGE_ARRAY_MIN_PCT <= CCV_DCGE_MIN_PCT",
+      "doc": "The floor an array clock gate's fanout floor reaches (ccv_common_array_cg; DA 2026-11-28, TI-615): a gate clocking k macros keeps CCV_DCGE_MIN_PCT - (CCV_DCGE_MIN_PCT - this) (k - 1) / 7 percent, 75 - 25 (k - 1) / 7, for 1 <= k <= 8, and this from k = 8 on. Its DCGE is, of the edges it delivers, the share on which a hard macro it clocks has work (an access sampled, or an SRAM read's data edge). Held in each of the idle, medium and high activity scenarios, like CCV_DCGE_MIN_PCT, which flop gates keep; a scenario with no enabled edge passes. tools/check-cg.py measures it (CG-3, docs/rtl-coding-style.md, \"Array clock gates: MACRO-4\")."
     },
     {
       "name": "CCV_CG_MIN_FLOPS",
@@ -787,7 +1080,7 @@
       "name": "CCV_W_FAULT_CAUSE",
       "value": 4,
       "status": "arch",
-      "doc": "Fault cause, the ISA's set (v1.9 §12) in its table's order: 0 none, 1 F-FETCH, 2 F-ILLEGAL, 3 F-WIDTH, 4 F-FORMAT, 5 F-ALIGN, 6 F-ADDR, 7 F-SHARED, 8 F-RO, 9 F-BARRIER (O-59); 10-15 spare. The ISA names the causes and their priority; the codes are the schema owner's. Where each is known, by v1.9 §12's stages (OI's question on IS-16): A fetch fault rides DEC's uop to the ROB (ccv_fet_dec_instr), so ccv_dec_ooe_uop carries cause: 1 F-FETCH when FET flagged the instruction, else 2 F-ILLEGAL from DEC's check (AR's response IS-16: a field, not flags). F-WIDTH, F-FORMAT and F-BARRIER (3, 4, 9) are dispatch causes that need chwidth state or the barrier count, which only OOE holds, so OOE detects them itself. The execute causes are all memory causes, F-ALIGN, F-ADDR, F-SHARED and F-RO (5 to 8), and MIU's completion carries them: cause the highest-priority cause among its faulting lanes (§12.5), address the lowest faulting lane's effective address (§12.6). No v1.9 cause originates in RCU or a lane, so neither ccv_rcu_ooe_done nor ccv_lane_rcu_res carries a fault.",
+      "doc": "Fault cause, the ISA's set (v1.9 §12) in its table's order: 0 none, 1 F-FETCH, 2 F-ILLEGAL, 3 F-WIDTH, 4 F-FORMAT, 5 F-ALIGN, 6 F-ADDR, 7 F-SHARED, 8 F-RO, 9 F-BARRIER (O-59), 10 F-MACHINE (O-86; AR 370: in v1 written only by CRU's machine check, core-wide, into every live context's record not yet written, its other fields not applicable); 11-15 spare. The ISA names the causes and their priority; the codes are the schema owner's. Where each is known, by v1.9 §12's stages (OI's question on IS-16): A fetch fault rides DEC's uop to the ROB (ccv_fet_dec_instr), so ccv_dec_ooe_uop carries cause: 1 F-FETCH when FET flagged the instruction, else 2 F-ILLEGAL from DEC's check (AR's response IS-16: a field, not flags). F-WIDTH, F-FORMAT and F-BARRIER (3, 4, 9) are dispatch causes that need chwidth state or the barrier count, which only OOE holds, so OOE detects them itself. The execute causes are all memory causes, F-ALIGN, F-ADDR, F-SHARED and F-RO (5 to 8), and MIU's completion carries them: cause the highest-priority cause among its faulting lanes (§12.5), address the lowest faulting lane's effective address (§12.6). No v1.9 cause originates in RCU or a lane, so neither ccv_rcu_ooe_done nor ccv_lane_rcu_res carries a fault.",
       "source": "ports spec 2026-09-23; ISA v1.9 §12 and IS-16 (2026-10-20)"
     },
     {
@@ -837,6 +1130,16 @@
       "source": "ports spec 2026-09-23; AR's rev 289 (re:RI-11), 2 to 3"
     },
     {
+      "name": "CCV_LAT_DECQ_CREDIT_DELAY",
+      "value": 0,
+      "status": "tunable",
+      "decided_at": "generated",
+      "source": "AR 395 (2), OA-458 (re:TI-493)",
+      "derive": "max(0, link_n('ooe_fet_redirect') + bnd_rx('ooe_fet_redirect') - link_n('ooe_fet_decq_credit') - bnd_rx('ooe_fet_decq_credit'))",
+      "require": "link_n('ooe_fet_decq_credit') + bnd_rx('ooe_fet_decq_credit') + CCV_LAT_DECQ_CREDIT_DELAY >= link_n('ooe_fet_redirect') + bnd_rx('ooe_fet_redirect')",
+      "doc": "Cycles OOE holds a walked uop's decode-queue credit past its rewind beat's send cycle, so the credit on ccv_ooe_fet_decq_credit lands at FET no earlier than the beat on ccv_ooe_fet_redirect (AR 395 (2)): the redirect crossing less the credit crossing, from params/links.json, when that is positive. FET migrates a demoted warp once its credits are back to full, so a credit that overtook its beat would let FET decide the lanes in no beat before the beat landed. 0 while the two crossings are equal. OOE's model and RTL read it."
+    },
+    {
       "name": "CCV_WAKE_LAT",
       "value": 4,
       "status": "arch",
@@ -868,7 +1171,7 @@
       "name": "CCV_P_ROB_DEPTH",
       "value": 32,
       "status": "provisional",
-      "doc": "ROB entries per tier-1 warp. 32, confirmed for the first build by the OOE session.",
+      "doc": "ROB entries per tier-1 warp. 32 for the first build; DA rev 139 sets 36 (rob_tag 8 bits), which lands with OI's OOE RTL at that size (TI-675).",
       "decided_at": "OOE per-block session"
     },
     {
@@ -886,7 +1189,7 @@
       "decided_at": "OOE per-block session, with CCV_P_ROB_DEPTH",
       "source": "OOE Stage 4 session (2026-10-02), interface change set; A-41",
       "derive": "clog2(CCV_P_ROB_DEPTH)",
-      "doc": "ROB entry index within one tier-1 warp's ROB: the low part of rob_tag, and the width of a bulk discard's discard_tail (an overlay on displacement[4:0], A-41)."
+      "doc": "ROB entry index within one tier-1 warp's ROB: the low part of rob_tag, and the width of a bulk discard's discard_tail (an overlay on displacement[4:0], A-41; [5:0] at DA rev 139's ROB 36)."
     },
     {
       "name": "CCV_P_W_RS_IDX",
@@ -928,7 +1231,7 @@
       "status": "provisional",
       "decided_at": "OOE per-block session",
       "source": "OOE Stage 4 session (2026-10-02), interface change set",
-      "doc": "Reservation-station entries for MIU-class ops. With CCV_P_RS_RCU it sizes the wakeup dependency matrix, 45 x 45; each entry tracks up to six producers (A-43)."
+      "doc": "Reservation-station entries for MIU-class ops, 15; DA rev 139 sets 32, which lands with OI's OOE RTL at that size (TI-675). With CCV_P_RS_RCU it sizes the wakeup dependency matrix, 45 x 45; each entry tracks up to six producers (A-43)."
     },
     {
       "name": "CCV_P_DECQ",
@@ -1046,11 +1349,12 @@
     },
     {
       "name": "CCV_LAT_L1_HIT_BASE",
-      "value": 7,
+      "value": 8,
       "status": "tunable",
-      "decided_at": "MIU per-block session",
-      "source": "OOE Stage 4 session (2026-10-02), interface change set",
-      "doc": "L1 hit latency with abutted links, from MIU accepting the memop to its completion and data leaving MIU. An assumption until MIU's session confirms it."
+      "decided_at": "DA rev 128 (MA-23: arrays (B), tag then data, way prediction a parameter); MA-26, AR 386",
+      "source": "OOE Stage 4 session (2026-10-02), interface change set; MA-26",
+      "derive": "9 - (CCV_DCU_WAYPRED_BITS > 0)",
+      "doc": "L1 hit latency with abutted links, from MIU accepting the memop to its completion and data leaving MIU. DCU's data array is (B), tag then data (DA rev 128): 9 with no way prediction (CCV_DCU_WAYPRED_BITS 0), 8 with it, the predicted way read beside the tags. A mispredicted hit re-reads with a second bank access under the half-rate rule, on the bank-conflict loser's path: it answers no earlier than due + 2, and MIU takes it as a miss (MA-26; AR 390, OA-442; MI-9)."
     },
     {
       "name": "CCV_LAT_RCU",
@@ -1274,7 +1578,7 @@
     },
     {
       "name": "CCV_LAT_L1_HIT",
-      "value": 7,
+      "value": 8,
       "status": "tunable",
       "decided_at": "generated",
       "source": "OOE Stage 4 session (2026-10-02), interface change set; A-46, A-48; A-61",
@@ -1308,12 +1612,22 @@
     },
     {
       "name": "CCV_LAT_L1_WAKE",
-      "value": 13,
+      "value": 14,
       "status": "tunable",
       "decided_at": "generated",
       "source": "OOE session follow-up (2026-10-02), A-61",
       "derive": "max(CCV_LAT_HOP + link_n('ooe_miu_memop') + bnd_rx('ooe_miu_memop'), CCV_LAT_HOP + link_n('ooe_rcu_issue') + bnd_rx('ooe_rcu_issue') + CCV_LAT_RCU_ADDR + CCV_LAT_HOP + link_n('rcu_miu_addr') + bnd_rx('rcu_miu_addr')) + CCV_LAT_L1_HIT + CCV_LAT_HOP + link_n('miu_rcu_data') + bnd_rx('miu_rcu_data') - (CCV_LAT_HOP + link_n('ooe_rcu_issue') + bnd_rx('ooe_rcu_issue'))",
       "doc": "Issue to the earliest issue of an L1-hit load's dependant (A-57, A-61). MIU starts when it holds both the memop and the address from RCU, the max of the two paths from OOE's issue; the hit's data then crosses to RCU, and the dependant's own issue crosses ccv_ooe_rcu_issue, which is subtracted. When the address path binds, the issue crossing cancels. Each crossing is CCV_LAT_HOP + link_n + bnd_rx (AR's revs 300 and 301 (re:RI-16))."
+    },
+    {
+      "name": "CCV_LAT_MIU_PAIR_LAG",
+      "value": 3,
+      "status": "tunable",
+      "decided_at": "generated",
+      "source": "MI-18, MA's response (MA rev 145)",
+      "derive": "(CCV_LAT_HOP + link_n('ooe_rcu_issue') + bnd_rx('ooe_rcu_issue') + CCV_LAT_RCU_ADDR + CCV_LAT_HOP + link_n('rcu_miu_addr') + bnd_rx('rcu_miu_addr')) - (CCV_LAT_HOP + link_n('ooe_miu_memop') + bnd_rx('ooe_miu_memop'))",
+      "require": "CCV_LAT_MIU_PAIR_LAG >= 1",
+      "doc": "Cycles from MIU holding a memop's payload (ccv_ooe_miu_memop) to holding its address payload (ccv_rcu_miu_addr): the address path less the memop path, the two terms of the max in CCV_LAT_L1_WAKE's derive. miu_pair loads the A1 memop fields from the MQ entry at H-1, so it must be at least 1 (a lag of 0 would need the memop captured straight into A1). miu_pair takes it as a module parameter defaulting to this value (MI-18)."
     },
     {
       "name": "CCV_LAT_L1_ECC",
@@ -1326,7 +1640,7 @@
     },
     {
       "name": "CCV_LAT_L1_CMPL",
-      "value": 15,
+      "value": 16,
       "status": "tunable",
       "decided_at": "generated",
       "source": "OOE session follow-up (2026-10-02), A-61",
@@ -1424,6 +1738,211 @@
       "decided_at": "RAU per-block session"
     },
     {
+      "name": "CCV_LAT_SYU_SLOT_SLACK",
+      "value": 2,
+      "status": "arch",
+      "source": "AR 470 (3), AR 472 (2); WA-10",
+      "derive": "CCV_LAT_HOP + link_n('ooe_rau_status') + bnd_rx('ooe_rau_status') + CCV_LAT_HOP + link_n('rau_syu_alloc') + bnd_rx('rau_syu_alloc') - CCV_LAT_HOP - link_n('ooe_syu_bar') - bnd_rx('ooe_syu_bar')",
+      "require": "CCV_LAT_SYU_SLOT_SLACK >= 0",
+      "doc": "How many cycles a warp's last ccv_ooe_syu_bar may trail and still reach SYU before RAU's free op for its CTA, the exited report's crossing to RAU plus RAU's crossing to SYU, less the barrier report's crossing, each with its repeater stages. SYU tells CTA slots apart with no generation bit only while every report OOE sends before a warp's exited lands ahead of that free (AR 470 (3)), and SYU drops a report whose cta_slot is not live. The require fails the params if a repeater stage breaks it; AR then rules between a stage and a generation bit (AR 472 (2)). RAU's own turnaround between the exited and the free only adds margin."
+    },
+    {
+      "name": "CCV_W_DEMOTION_THRESHOLD",
+      "value": 16,
+      "status": "provisional",
+      "source": "WA-17 (3), AR 477",
+      "decided_at": "RAU per-block session",
+      "require": "CCV_DEMOTION_THRESHOLD < 2 ** CCV_W_DEMOTION_THRESHOLD",
+      "doc": "Width of ccv_cru_rau_cfg's demotion_threshold, the period of RAU's fallback demotion in cycles (CCV_DEMOTION_THRESHOLD; WA-16 (3), AR 471). A 16-bit CSR: WA proposes 2,048 once OI's run sets it."
+    },
+    {
+      "name": "CCV_LAT_DRAIN_SLACK",
+      "value": 1,
+      "status": "arch",
+      "source": "MA-56, AR 475 (WA-16 (2))",
+      "derive": "CCV_LAT_HOP + link_n('miu_ooe_cmpl') + bnd_rx('miu_ooe_cmpl') + CCV_LAT_HOP + link_n('ooe_rau_status') + bnd_rx('ooe_rau_status') - 1 - CCV_LAT_HOP - link_n('miu_rau_drain') - bnd_rx('miu_rau_drain')",
+      "require": "CCV_LAT_DRAIN_SLACK >= 0",
+      "doc": "How far a store's drain bit (ccv_miu_rau_drain) may trail and still be current at RAU when the CTA's exit lands (MA-56): from the store's arrival at MIU, its completion's crossing back to OOE plus the exit's crossing to RAU, less the bit's flop at MIU and its crossing to RAU, each with its repeater stages. The exit cannot retire before the store completes, so the path through OOE is the exit's shortest. If a repeater stage breaks it, AR rules (as AR 472 (2) for SYU)."
+    },
+    {
+      "name": "CCV_P_W_DRAIN_WAIT",
+      "value": 2,
+      "status": "provisional",
+      "source": "WA-24 (7), RAU spec rev 122 (CTA table drain_wait); WA rev 62 re TI-698",
+      "decided_at": "RAU per-block session, with CCV_LAT_DRAIN_SLACK",
+      "derive": "clog2(CCV_LAT_HOP + CCV_LAT_DRAIN_SLACK + 1)",
+      "doc": "Width of the CTA table's drain_wait count (RAU spec, Tables): RAU counts CCV_LAT_HOP + CCV_LAT_DRAIN_SLACK cycles from a CTA's last exit before it reads the slot's bit of ccv_miu_rau_drain (WA-24 (7), MA), so the count holds 0 to that many."
+    },
+    {
+      "name": "CCV_LAT_FET_SLOT_SLACK",
+      "value": 2,
+      "status": "arch",
+      "source": "WA-21 (b), (16); AR 480; RAU spec rev 122, Launch (the formula TI's)",
+      "derive": "CCV_LAT_HOP + link_n('ooe_rau_status') + bnd_rx('ooe_rau_status') + CCV_LAT_HOP + link_n('rau_fet_launch') + bnd_rx('rau_fet_launch') - max(CCV_LAT_HOP + link_n('ooe_fet_ckpt_free') + bnd_rx('ooe_fet_ckpt_free'), CCV_LAT_HOP + link_n('ooe_fet_decq_credit') + bnd_rx('ooe_fet_decq_credit'))",
+      "require": "CCV_LAT_FET_SLOT_SLACK >= 0",
+      "doc": "How many cycles FET's own release of a tier-1 slot an exit freed may trail and still land before RAU's next launch into it (WA-21 (16), AR 480): the exited report's crossing to RAU plus RAU's crossing to FET on ccv_rau_fet_launch, less the later of OOE's ccv_ooe_fet_ckpt_free and its decode-queue credit (ccv_ooe_fet_decq_credit), each with its repeater stages, all taken as sent in the cycle the exit retires. RAU's own turnaround, at least a cycle, only adds to it. The require fails the params if a repeater stage breaks it; AR then rules, as for CCV_LAT_SYU_SLOT_SLACK."
+    },
+    {
+      "name": "CCV_MIU_DISCARD_BOUND",
+      "value": 25,
+      "status": "provisional",
+      "source": "MI-96, OA 587, MA rev 330, MA re MI-96; MA-64 (MA rev 391), OA 614",
+      "decided_at": "MIU model session, until miu_out's RTL confirms it (arch then, once CCV_MEMOP_CREDITS is)",
+      "derive": "4 + CCV_MEMOP_CREDITS + CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG",
+      "doc": "The most cycles from a bulk discard landing at MIU to the payload of the last replay completion it causes (MI-96), in the form of CCV_MIU_KILL_CMPL_BOUND since the memop credit frees at the return record (PF-55 option B; MA-64, OA 614): the discard flopped and its first completion formed (4); every memop-queue entry of the slot (CCV_MEMOP_CREDITS); every memop in flight with a record (CCV_MIU_MEMOPS_INFLIGHT), which the record-freed credit lets outnumber the queue; and a memop whose address is still on its way from RCU at the discard, which replays when it lands, MIU's term by MA's ruling (CCV_LAT_MIU_PAIR_LAG; MA re MI-96). 25 at 8 records, 97 at 80; 17 before credit-at-record. MI's model asserts each replay within it, with the control replay-late. A term of OOE's CCV_OOE_KILL_ACK_BOUND and CCV_OOE_DRAIN_BOUND (OA 587), which follow it with no other edit (OA 614)."
+    },
+    {
+      "name": "CCV_MIU_KILL_CMPL_BOUND",
+      "value": 25,
+      "status": "provisional",
+      "source": "MA-62 (MA rev 364), OA 597 (MA rev 365 agreed)",
+      "decided_at": "MIU architecture session, with its inputs (a derived value is never more settled than they are)",
+      "derive": "4 + CCV_MEMOP_CREDITS + CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG",
+      "doc": "The most cycles from kill_valid landing at MIU to the last completion of a killed warp's masked memops (MA-62): OOE drops kill discard (OA 589 (10)), so MIU completes every masked memop at landing, one a cycle on ccv_miu_ooe_cmpl ahead of live ones: the kill flopped and the first completion formed (4); every memop-queue entry of the slot (CCV_MEMOP_CREDITS); every memop in flight with a record (CCV_MIU_MEMOPS_INFLIGHT); and an address still on its way from RCU (CCV_LAT_MIU_PAIR_LAG). 25 at 8 records, 97 at 80. It replaces CCV_MIU_DISCARD_BOUND in CCV_MIU_KILL_QUIESCE (and in OOE's kill-ack bound once that is a param); CCV_MIU_DISCARD_BOUND stays for the demotion's bulk discard (OA 597). MI asserts it (bin kill_cmpl_peak; controls drop-held-store-cmpl and delay-to-bound+1)."
+    },
+    {
+      "name": "CCV_MIU_KILL_QUIESCE",
+      "value": 4121,
+      "status": "provisional",
+      "source": "MA-59 (replacing MA-57), WA-18 (3), MA-62 (MA rev 364, OA 597, MA rev 365)",
+      "decided_at": "MIU architecture session, with its inputs (a derived value is never more settled than they are)",
+      "derive": "2 * CCV_P_TIMEOUT_MEM + CCV_MIU_KILL_CMPL_BOUND",
+      "doc": "The most cycles from kill_valid landing at MIU to MIU's kill_ack (MA-59): the ack waits for the killed warps' uncommitted memops to be freed, their pending readies and orphan counts to be cleared, and any killed atomic already past A1 to end its pass (two memory round trips at CCV_P_TIMEOUT_MEM, standing in for CCV_MEM_LAT_MAX), plus the killed warps' completions (CCV_MIU_KILL_CMPL_BOUND, MA-62, in place of the discard bound: OOE does no kill discard). MIU's ack also waits at least max(CCV_LAT_MEMOP_KILL_FLIGHT, CCV_LAT_READY_ACK_GAP) from kill_valid (MA rev 374), the MIU model's kill-flight knob, which joins this max once it is a param (TI-694). It does not wait for committed stores (MA-57's 24,620 did). MI asserts it in the model, with a control holding the ack past it. MIU's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_PCA_KILL_ACK_BOUND",
+      "value": 28,
+      "status": "provisional",
+      "source": "WA-23 (8), RA 185 (8), WA-27 (6), WA-30, RA 187",
+      "decided_at": "RAU per-block session (PCA's model)",
+      "derive": "4 * CCV_CREDIT_DEPTH + 12",
+      "doc": "The most cycles from kill_valid landing at PCA to PCA's kill_ack (WA-27 (6)): one credit loop on its row channels (4 x CCV_CREDIT_DEPTH + 8, RI-85's 8-cycle restore loop under COMB) plus 4. PCA's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_DEC_KILL_ACK_BOUND",
+      "value": 8,
+      "status": "provisional",
+      "source": "AR 480 (24)",
+      "decided_at": "RAU per-block session, with DEC's",
+      "derive": "2 * CCV_LAT_HOP + 4",
+      "doc": "The most cycles from kill_valid landing at DEC to DEC's kill_ack (AR 480 (24)): DEC drops the killed warps' held uops at the kill (AR 480 (23)). DEC's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_SYU_KILL_ACK_BOUND",
+      "value": 8,
+      "status": "provisional",
+      "source": "AR 480 (24)",
+      "decided_at": "RAU per-block session, with SYU's",
+      "derive": "2 * CCV_LAT_HOP + 4",
+      "doc": "The most cycles from kill_valid landing at SYU to SYU's kill_ack, after its clear (AR 480 (24)). SYU's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_SPM_KILL_ACK_BOUND",
+      "value": 134,
+      "status": "provisional",
+      "source": "AR 480 (24)",
+      "decided_at": "RAU per-block session, with SPM's",
+      "derive": "CCV_CREDIT_DEPTH * CCV_SPM_BANKS + CCV_LAT_SPM_BASE + 2 * CCV_LAT_HOP",
+      "doc": "The most cycles from kill_valid landing at SPM to SPM's kill_ack (AR 480 (24)): a request SPM holds is at most CCV_CREDIT_DEPTH x CCV_SPM_BANKS passes, then the pipe and the hops. It never waits for zeroing (WA-8). SPM's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_PROGRESS_THRESHOLD",
+      "value": 8,
+      "status": "provisional",
+      "source": "AR 479 (12), WA-20 (12)",
+      "decided_at": "RAU per-block session",
+      "require": "CCV_PROGRESS_THRESHOLD < 2 ** CCV_W_RETIRED_CNT",
+      "doc": "The residency guard P: a restored warp is not demoted again until it has retired this many instructions since its restore (the RAU stub's CCV_RAU_P, 8). CRU sends it as ccv_cru_rau_cfg's progress_threshold (CCV_W_RETIRED_CNT bits); 0 turns the guard off."
+    },
+    {
+      "name": "CCV_LAT_CFG_GRID_SKEW",
+      "value": 0,
+      "status": "arch",
+      "source": "WA-27 (4), WA-20 (4)",
+      "derive": "link_n('cru_rau_cfg') + bnd_rx('cru_rau_cfg') - link_n('cru_rau_grid') - bnd_rx('cru_rau_grid')",
+      "require": "CCV_LAT_CFG_GRID_SKEW == 0",
+      "doc": "ccv_cru_rau_cfg's crossing less ccv_cru_rau_grid's, with their repeater stages: required equal, so no kill overtakes a grid CRU sent before it, and no grid overtakes a cfg (WA-27 (4))."
+    },
+    {
+      "name": "CCV_LAT_FET_MIG_SLACK",
+      "value": 3,
+      "status": "arch",
+      "source": "WA-27 (4), WA-21 (15), AR 480",
+      "derive": "CCV_LAT_HOP + link_n('rau_pca_mig') + bnd_rx('rau_pca_mig') + 1 + CCV_LAT_HOP + link_n('pca_fet_mig') + bnd_rx('pca_fet_mig') - CCV_LAT_HOP - link_n('rau_fet_mig') - bnd_rx('rau_fet_mig')",
+      "require": "CCV_LAT_FET_MIG_SLACK >= 0",
+      "doc": "A restore's ccv_rau_pca_mig crossing, PCA's turn (its PCs leave a cycle after the command), and ccv_pca_fet_mig's crossing, less ccv_rau_fet_mig's: required non-negative, so FET has the slot named before PCA's PCs land (WA-27 (4))."
+    },
+    {
+      "name": "CCV_LAT_PCA_ROW_STAGES",
+      "value": 0,
+      "status": "arch",
+      "source": "WA-27 (5), WA-23 (5), RA 185",
+      "derive": "link_n('rcu_pca_mig') + link_n('pca_rcu_mig')",
+      "require": "CCV_LAT_PCA_ROW_STAGES == 0",
+      "doc": "Repeater stages on PCA's two row channels, required none: both PCA ends are no-flop, so RCU's credit depth on them stays CCV_CREDIT_DEPTH (WA-27 (5))."
+    },
+    {
+      "name": "CCV_RAU_KILL_LIMIT",
+      "value": 8250,
+      "status": "provisional",
+      "source": "WA-18 (3), AR 469 (18), AR 480 (24), MA-59, MA-62, OA 598 (c), WA rev 62 (b)",
+      "decided_at": "RAU per-block session, from the receivers' kill bounds",
+      "derive": "2 * max(CCV_MIU_KILL_QUIESCE + 2 * CCV_LAT_HOP, max(CCV_PCA_KILL_ACK_BOUND, max(CCV_SPM_KILL_ACK_BOUND, max(CCV_DEC_KILL_ACK_BOUND, max(CCV_SYU_KILL_ACK_BOUND, CCV_LAT_RCU_KILL_DRAIN)))))",
+      "require": "CCV_RAU_KILL_LIMIT < 2 ** 16",
+      "doc": "The reset value of RAU's 16-bit kill_limit CSR (AR 469 (18), no prescaler, WA-27 (9)): the cycles RAU waits for every kill ack before it escalates to a machine check (grid_evt killed, cause 2). The acks run in parallel, so it is twice the slowest receiver's bound (AR 480 (24)), doubled since a false escalation costs a machine check. MIU's (CCV_MIU_KILL_QUIESCE, with the kill's hop and the ack's) is the slowest today: 8,250 (8,234 before MA-62). OOE's and FET's bounds join the maximum once OI's fixed terms are published (OA 587, OA 589). RCU's, CCV_LAT_RCU_KILL_DRAIN, is in the maximum (OA 598 (c), WA rev 62 (b)), far below."
+    },
+    {
+      "name": "CCV_LAT_READY_ACK_GAP",
+      "value": 1,
+      "status": "arch",
+      "source": "MA rev 374 (re TI-700), MA rev 376",
+      "derive": "max(0, CCV_LAT_HOP + link_n('miu_rau_ready') + bnd_rx('miu_rau_ready') - 1)",
+      "doc": "How many cycles a ready MIU sent on ccv_miu_rau_ready before a kill's ack may still land at RAU after that ack (MA rev 374): the ready's crossing, with its repeater stages and boundary flop, less the ack's fabric, one flop. MIU's kill ack therefore waits at least max(CCV_LAT_MEMOP_KILL_FLIGHT, CCV_LAT_READY_ACK_GAP) from kill_valid (MIU's ack floor; MA rev 376), so no ready for a killed warp lands after the ack. RAU's search covers it (required below CCV_P_RAU_SEARCH_LEN)."
+    },
+    {
+      "name": "CCV_P_RAU_SEARCH_LEN",
+      "value": 9,
+      "status": "provisional",
+      "source": "WA rev 65 (RAU spec, Admission: a fixed 9-cycle search), TI-703",
+      "decided_at": "RAU architecture session (WA)",
+      "require": "CCV_LAT_READY_ACK_GAP < CCV_P_RAU_SEARCH_LEN",
+      "doc": "Cycles of RAU's admission search, the same for every CTA (RAU spec, Admission; WA rev 65): one candidate a cycle against the intervals as they stand. The knob CCV_RAU_ADMIT_LAT (10), the admission latency WI's RTL must meet, is this search plus the cycle the CTA's messages go out (CCV_P_RAU_SEARCH_LEN + 1). A ready still in flight at a kill's ack (CCV_LAT_READY_ACK_GAP) must land within it (MA rev 374, TI-703)."
+    },
+    {
+      "name": "CCV_P_RAU_FIND_CYCLE",
+      "value": 1,
+      "status": "provisional",
+      "source": "WI-20 (5), WA rev 65, TI-703",
+      "decided_at": "RAU architecture session; moved only by a WA row",
+      "doc": "Cycles RAU's find takes per candidate in the admission search (WI-20 (5); WA rev 65): one, so CCV_P_RAU_SEARCH_LEN candidates are checked in as many cycles. Moved only by a WA row."
+    },
+    {
+      "name": "CCV_P_RAU_UNREADY_DEMOTES",
+      "value": 2,
+      "status": "provisional",
+      "source": "MA-63 (MA rev 377), WA's bound",
+      "decided_at": "RAU architecture session (WA), RAU-owned",
+      "doc": "The most demotions of one context RAU makes without a ready from MIU between them (WA's bound; MA-63, MA rev 377): each leaves a ready MIU owes the context, so MIU's per-context owed count holds 0 to this many (CCV_MIU_READY_OWED_W)."
+    },
+    {
+      "name": "CCV_MIU_READY_OWED_W",
+      "value": 2,
+      "status": "provisional",
+      "source": "MA-63 (MA rev 377)",
+      "decided_at": "MIU architecture session, from CCV_P_RAU_UNREADY_DEMOTES",
+      "derive": "clog2(CCV_P_RAU_UNREADY_DEMOTES + 1)",
+      "doc": "Width of MIU's per-context count of readies it owes RAU (MA-63, MA rev 377): 0 to CCV_P_RAU_UNREADY_DEMOTES, a context's unreadied demotions."
+    },
+    {
+      "name": "CCV_P_GRID_ENTRIES",
+      "value": 8,
+      "status": "provisional",
+      "source": "WA-1, WA-7 (3); AR 468 (Q-50)",
+      "require": "CCV_P_GRID_ENTRIES == CCV_P_MAX_CTA",
+      "doc": "Grids RAU's table holds at once: an entry from RAU's accepted event on ccv_rau_cru_grid_evt until the grid's done (its last CTA exited); a grid with a launch error is dropped at intake and never holds one (WA-9 (1)). Equal to CCV_P_MAX_CTA for now, since a grid holds its entry while it has a CTA resident or to launch (WA-7 (3)). CRU's read-only free-entry CSR counts down on accepted and up on done (AR 468).",
+      "decided_at": "RAU per-block session"
+    },
+    {
       "name": "CCV_P_W_CTA_SLOT",
       "value": 3,
       "status": "provisional",
@@ -1510,16 +2029,16 @@
     },
     {
       "name": "CCV_P_TIMEOUT_MEMOP",
-      "value": 20480,
+      "value": 40960,
       "status": "provisional",
-      "derive": "CCV_MEMOP_CREDITS * CCV_P_TIMEOUT_MEM",
-      "source": "AR rev 350 (re TI rev 424, AR 349); MA confirms per slot",
-      "doc": "Outstanding-message watchdog for ccv_ooe_miu_memop, whose credit stands for an MIU queue entry held for the memop's life (MA-5). The spec's MIU parks misses and never blocks one warp behind another (AR rev 321, MA-14), so a slot's memop waits behind at most its own slot's CCV_MEMOP_CREDITS - 1 others, one memory-length stall each: the CCV_P_TIMEOUT_BP rule applied to MA-5's credits. A watchdog and a sizing signal, provisional until MA's Phase 1 model: each gate run reports the channel's longest credit hold (BPAGE). The MIU stub's cross-warp head-of-line block (MA-14's deviation) is not what it is sized to.",
+      "derive": "((CCV_MEMOP_CREDITS * CCV_WARP_LANES + CCV_DCU_MSHR_PER_BANK - 1) // CCV_DCU_MSHR_PER_BANK) * CCV_P_TIMEOUT_MEM",
+      "source": "AR rev 350 (re TI rev 424, AR 349); AR-410 (re TI-531): derived from the fill rounds a full queue can wait; AR 421 (re TI-584): one bank's miss buffers, not the whole id space",
+      "doc": "Outstanding-message watchdog for ccv_ooe_miu_memop, whose credit stands for an MIU queue entry (MA-5). Under DA rev 137 (MA-50; amended by MA-54, MA rev 313, MI-84) a miss's entry is held only until every line is sent to DCU and its last pass is past A2 (a record's last launch + 2, a non-record one-line miss's L1-contract cycle + 1), its outstanding lines then waiting in MIU's return records and miu_ids, and a hit's or a store's until its last completion; neither can take longer than the bound below, which still holds unchanged. A memop can wait behind the fills of every other entry of its slot: CCV_MEMOP_CREDITS entries of up to CCV_WARP_LANES lines each, fetched CCV_DCU_MSHR_PER_BANK at a time (one bank's miss buffers: a stream of one bank's lines, a 1 KiB stride, puts them all there; AR 421, MA-34), each round within CCV_P_TIMEOUT_MEM, the bound on any external latency (AR-410, re TI-531). So it is ceil(CCV_MEMOP_CREDITS x CCV_WARP_LANES / CCV_DCU_MSHR_PER_BANK) rounds of CCV_P_TIMEOUT_MEM, and it moves by itself when the memory timeout follows a real DRAM latency. The skeleton's testbench refuses any latency over CCV_P_TIMEOUT_MEM (its slow regions and CCV_TB_LATENCY). The corpus's holds must stay under it: every gate run fires response_within_n past it, and check-kernel's coremark128 line runs at CCV_TB_LATENCY=1000 so its hold passes CCV_P_TIMEOUT_BP. A watchdog and a sizing signal: each gate run reports the channel's longest credit hold (BPAGE). Before AR-410 it was CCV_MEMOP_CREDITS x CCV_P_TIMEOUT_MEM (20480, AR 350), which coremark128 nearly met only because its data sat in the testbench's 1000-cycle region by accident.",
       "decided_at": "with CCV_P_TIMEOUT_MEM"
     },
     {
       "name": "CCV_P_TIMEOUT_UOP",
-      "value": 20480,
+      "value": 40960,
       "status": "provisional",
       "derive": "CCV_P_TIMEOUT_MEMOP",
       "require": "CCV_P_TIMEOUT_UOP >= CCV_P_TIMEOUT_MEMOP",
@@ -1618,18 +2137,18 @@
     },
     {
       "name": "CCV_P_W_REQ_MIU_DCU",
-      "value": 6,
+      "value": 8,
       "status": "provisional",
-      "source": "Payload spec response (2026-09-25)",
-      "doc": "req_id on MIU -> DCU: correlates a response with its request. Per hop, never shared across hops, and not rob_tag (one instruction can be several transactions; FET has no ROB tag). Sixty-four outstanding cache accesses: hits alone hold about 24 at full rate (six cycles x four slots), and misses more, since hits and misses return at different times (MA-6, AR rev 344, MA-15; was 4 bits, sixteen, which capped lookups near 2.7 a cycle).",
+      "source": "MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419)",
+      "doc": "req_id on MIU -> DCU: correlates a response with its request. Per hop, never shared across hops, and not rob_tag (one instruction can be several transactions; FET has no ROB tag). CCV_MIU_DCU_IDS, 160 outstanding cache accesses, inside 8 bits (MA-34, Daniel's B, DA rev 136; was 6 bits, sixty-four): hits alone hold about 24 at full rate (six cycles x four slots), and misses more, since hits and misses return at different times (MA-6, AR rev 344, MA-15; was 4 bits, sixteen, which capped lookups near 2.7 a cycle).",
       "decided_at": "the owning block's session, from its outstanding window"
     },
     {
       "name": "CCV_P_W_REQ_DCU_MLC",
-      "value": 4,
+      "value": 7,
       "status": "provisional",
-      "source": "Payload spec response (2026-09-25)",
-      "doc": "req_id on DCU -> MLC: correlates a response with its request. Per hop, never shared across hops, and not rob_tag (one instruction can be several transactions; FET has no ROB tag). Sixteen fills in flight, i.e. sixteen MSHRs.",
+      "source": "MA-34 (Daniel's option B, DA rev 136; MA-31, AR 419)",
+      "doc": "req_id on DCU -> MLC: correlates a response with its request. Per hop, never shared across hops, and not rob_tag (one instruction can be several transactions; FET has no ROB tag). 128 fills in flight, CCV_DCU_MSHR: 16 miss buffers in each of the 8 L1 banks, the id {bank, entry} (MA-34, Daniel's B, DA rev 136; was 4 bits, sixteen MSHRs).",
       "decided_at": "the owning block's session, from its outstanding window"
     },
     {
@@ -1642,10 +2161,11 @@
     },
     {
       "name": "CCV_P_W_REQ_MLC_EXB",
-      "value": 6,
+      "value": 8,
       "status": "provisional",
-      "source": "Payload spec response (2026-09-25)",
-      "doc": "req_id on MLC -> EXB: correlates a response with its request. Per hop, never shared across hops, and not rob_tag (one instruction can be several transactions; FET has no ROB tag). The TL-C source-id width the tilelink_tlc sizing assumed (6 bits), so EXB maps it without translation.",
+      "require": "2 ** CCV_P_W_REQ_MLC_EXB >= 2 ** CCV_P_W_REQ_DCU_MLC + 2 ** CCV_P_W_REQ_FET_MLC",
+      "source": "AR 417, AR 419 (DA rev 136)",
+      "doc": "req_id on MLC -> EXB: correlates a response with its request. Per hop, never shared across hops, and not rob_tag (one instruction can be several transactions; FET has no ROB tag). MLC holds 2^7 DCU misses + 2^2 FET ifills = 132 to EXB, plus its writebacks, inside 256 ids (AR 417, AR 419; was 6 bits, the TL-C source-id width the tilelink_tlc sizing assumed). The read class measures MIU's and DCU's queues, so the id space must not be the cap it finds.",
       "decided_at": "the owning block's session, from its outstanding window"
     },
     {
@@ -1744,7 +2264,7 @@
       "status": "preliminary",
       "churn": "med",
       "source": "Skeleton review response 2 (2026-09-25)",
-      "doc": "Grid selector on the host's kill request (ccv_cru_rau_cfg). RAU maps grid to warp mask from tables it owns. Sized for 256 grid slots; the real number is how many grids RAU tracks at once.",
+      "doc": "A grid's host tag (WA-1, WA-7 (3)): set by the host in the descriptor, carried on ccv_cru_rau_grid's first beat and on ccv_rau_cru_grid_evt, and matched by the kill request's kill_grid (ccv_cru_rau_cfg) against RAU's CCV_P_GRID_ENTRIES entries; a tag that matches none kills nothing, and all ones selects every grid. A tag, not an index: once it sized 256 grid slots.",
       "decided_at": "RAU / CRU sessions"
     },
     {
@@ -1810,11 +2330,22 @@
     {
       "status": "preliminary",
       "churn": "high",
+      "source": "AR 422 (re TI-586; AR 417, AR 420)",
+      "decided_at": "EXB session -- flattened bundle or separate TL channels",
+      "name": "CCV_L_W_TL_SOURCE",
+      "value": 8,
+      "derive": "CCV_P_W_REQ_MLC_EXB",
+      "doc": "TL-C source id width on A, B, C and D: MLC's req_id to EXB, which EXB maps to the link without translation (AR 422; was 6, the tilelink_tlc sizing's). CCV_L_W_TL_OUT and CCV_L_W_TL_IN are derived from it."
+    },
+    {
+      "status": "preliminary",
+      "churn": "high",
       "source": "Interface decisions (2026-09-24)",
       "decided_at": "EXB session -- flattened bundle or separate TL channels",
       "name": "CCV_L_W_TL_OUT",
-      "value": 1225,
-      "doc": "TL-C outbound, A + C + E plus a valid bit per TL channel, at 512-bit beat, 48-bit address, 6-bit source, 4-bit sink: A 641 (opcode 3, param 3, size 4, source 6, address 48, mask 64, data 512, corrupt 1), C 577 (A without mask), E 4 (sink), valids 3."
+      "value": 1229,
+      "derive": "(635 + CCV_L_W_TL_SOURCE) + (571 + CCV_L_W_TL_SOURCE) + 4 + 3",
+      "doc": "TL-C outbound, A + C + E plus a valid bit per TL channel, at 512-bit beat, 48-bit address, CCV_L_W_TL_SOURCE-bit source (8), 4-bit sink: A 635 + source (opcode 3, param 3, size 4, source, address 48, mask 64, data 512, corrupt 1), C 571 + source (A without mask), E 4 (sink), valids 3."
     },
     {
       "status": "preliminary",
@@ -1822,8 +2353,9 @@
       "source": "Interface decisions (2026-09-24)",
       "decided_at": "EXB session -- flattened bundle or separate TL channels",
       "name": "CCV_L_W_TL_IN",
-      "value": 1176,
-      "doc": "TL-C inbound, B + D plus a valid bit per TL channel: B 641 (as A), D 533 (opcode 3, param 2, size 4, source 6, sink 4, denied 1, data 512, corrupt 1), valids 2. The earlier single 1760 reproduces exactly as A + C + D + E + 5 valids -- it never included B, the probe."
+      "value": 1180,
+      "derive": "(635 + CCV_L_W_TL_SOURCE) + (527 + CCV_L_W_TL_SOURCE) + 2",
+      "doc": "TL-C inbound, B + D plus a valid bit per TL channel: B 635 + source (as A), D 527 + source (opcode 3, param 2, size 4, source CCV_L_W_TL_SOURCE, sink 4, denied 1, data 512, corrupt 1), valids 2. The earlier single 1760 reproduces exactly as A + C + D + E + 5 valids -- it never included B, the probe."
     },
     {
       "status": "preliminary",

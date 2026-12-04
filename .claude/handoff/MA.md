@@ -1,224 +1,174 @@
 # MA handoff (MIU and DCU architecture)
 
 Session `session_01QPk2jyUbWA7fW9YpUwqdxk`, started 2026-11-13. Start doc:
-`docs/miu-arch.md` (AR's handoff). Branch `claude/miu-dcu-microarch-spec-664pgr`
-in custom-cuda-core (and the same name in custom-cuda-complier, unused so far).
+`docs/miu-arch.md`. Branch `claude/miu-dcu-microarch-spec-664pgr` in
+custom-cuda-core. Earlier history (2026-11-13 to 11-28) is in this file's git
+log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Working rules beyond CLAUDE.md
 
-- MA owns the MIU and DCU tabs of *Per-block architecture specs*
-  (doc 63a486a6-7f71-4c05-82e8-e696c74779b4; MIU body aa7a288a-dae2, DCU body
-  c18a112b-d2c6). AR no longer edits them. MA never edits schema/params: a
+- MA owns the MIU and DCU tabs of *Per-block architecture specs* (doc
+  DJeg9Hh8rkPDecq4hrAz35). MIU body node aa7a288a-dae2 (tab c4c7d09e-a445 for
+  export), DCU body c18a112b-d2c6. MA never edits schema, params or tools: a
   change is an MA row with TI in Needs, after AR agrees where it crosses a block.
-- Register: MA tab body `1f971016-3f72` in doc JApHYjaUESeq8tsGMGXMU5
-  (Opens table and Responses table; columns ID|Decision|Severity|Impl|Needs|Description
-  and Re|Date|Impl|Response). Notify per `.claude/skills/register/SKILL.md` section 2.
-- gate-push: always `CCV_PUSH_BRANCHES=claude/miu-dcu-microarch-spec-664pgr`, else it
-  finds no base and runs the full gate. Run detached (setsid nohup tools/bg-run.sh ...)
-  and watch the real PID with kill -0; a background watcher dies at 2h, the gate does not.
-- Daily sweep: trigger `trig_015gBGZ169gCKj4KbpYm5bhB`, 02:35 Pacific.
-- gate-push and verify.sh now detach themselves (518cb3c3 in this branch): run
-  `CCV_PUSH_BRANCHES=claude/miu-dcu-microarch-spec-664pgr tools/gate-push.sh`, then
-  `tools/gate-wait.sh <job log>` as a background task (exit 3: run it again; 4: killed by a
-  restart, start the job again).
-- Daniel (2026-11-15): MA has standing permission to record his rulings in the DA tab (node
-  d5076b00-ef1b, table m8yvbw8rqgz.231; columns title(re:) | date | actions | decision with his
-  words quoted; end "Recorded by MA in Daniel's session"). Notify TI/AR as the row needs.
-- Docs edits: a `find` replace "as text" inherits the first run's formatting
-  (bold/code); for whole paragraphs use a guarded markdown replace.
-- A rendered copy of a tab: read with `{"kind":"view"}` and render with the
-  scratchpad script render.py (strips XML to `[id h=]` lines). Rebuild it if
-  the scratchpad is gone.
+- Register: MA tab node `1f971016-3f72` in doc JApHYjaUESeq8tsGMGXMU5. Opens
+  table m8yvbw8rqgz.1470 (ID|Status|Priority|Owner|Needs|Text), Responses
+  m8yvbw8rqgz.9397 (Re|Date|From|Answer). Write with
+  `mcp__Claude_Docs__update`, engine prose. Insert by blocks `side:end`; a
+  whole-block replace needs ifHash and ifRev; for find with bold markers, use
+  a chars range. Read with payload kind search, view or history.
+- Notices: send_message, priority later,
+  `REGISTER-NOTICE v1 from=MA to=X tab=1f971016-3f72 rows=... rev=N — ...`.
+  Sessions: AR session_01FnGhxke3r33MeArLeQJRcD, TI
+  session_01J4Yp3xeV6DJtgCtcoqVsAq, MI session_01QPk2jzH1Gd3DcxK4F4pwCC, DI
+  session_01QPk2jz5TVESyWMKVKjqqEA, RI session_01QPk2jvvXPLs4m8ZQbSk1g6, OA
+  session_01TbX2MyX6quhjarDR7J2bMR.
+- Push: `CCV_PUSH_BRANCHES=claude/miu-dcu-microarch-spec-664pgr
+  tools/gate-push.sh` (detaches, exit 5), then `tools/gate-wait.sh <job log>`
+  in the background (exit 3: rerun; 4: restart with CCV_RESUME=1). Never edit
+  the main tree while a gate runs on it. Commits use `-S` and the
+  Co-Authored-By/Claude-Session trailers.
+- Daniel (2026-11-15): MA may record his rulings in the DA tab (node
+  d5076b00-ef1b, table m8yvbw8rqgz.231), ending "Recorded by MA in Daniel's
+  session".
+- Daily sweep: trigger `trig_015gBGZ169gCKj4KbpYm5bhB`, 02:35 Pacific. Merge
+  with tools/sweep-merge.sh.
+- Model grids run at most 2 at a time; each run is ~4+ GB RSS, and 3 runs OOM.
 
-## Bookmarks (register revs, 2026-11-13 10:40 UTC sweep)
+## Bookmarks (register revs)
 
-Conventions 19, AR 372, TI 478, OA 428, IS 197, CP 159, OI 366, RA 154, RI 90, MA 83, DA 124 (2026-11-17 sweep; TI 478 read).
+Conventions 23, OA 614, IS 211, CP 167, OI 518, RA 201, RI 119,
+MA 436, DA 141, MI 168, WA 87 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), DI 167, TI 709, AR 505. MA-68 (barrier release, high): AR 505 ruled (A), bar.arrive (every arrive form) = CTA-scope release fence (mem_op 0xE) beside serialising barrier; OA 615 and RA 207 (RA session_01QPk2jzLmjd3MWXjayVUy9d) confirm OOE/RCU; (3) closed by DI-129 (fill-merge and parked re-read CHECKs, control store-answer-before-merge); (4) already true in the MIU model (fence completes at A1 if nothing unwritten). Open: (5) price S1, transp4, gemv-128, sgemm-128 and the reductions with and without the fence once TI lands the ops.json attribute behind CCV_BAR_RELEASE; S1 past 0.2% goes to Daniel as a PF row. Then notify IS (session_01989HiTNh4Gx7XMSsdvdE7Z): Daniel holds the ISA text (O-95) until (3) and (5) close. Control barrier-no-release: transp4 at CCV_MIU_HOLD_STORE=300; HOLD_STORE stays off in the gate until then. 12-03: TI-718 (eb2dbab0) landed MA-67 part A (park 32 = BANKS x (k2+i2), LAT_SLOT_GUAR 2+link_n, fill answer bound 27, rsp stage bound 31, LQ 185, probe 271); MA-67 closes when part B lands (1-bit slot_guar DCU->MIU, MI states offset, TI lands with receive assertion). MI-138/139/140: A1-to-A3 record hold (slice 4, <= TIER1_WARPS 4 records) is the form; reserve withdrawn (option 1 deadlocks; control atom-rec-release-a1); st.pred hold fix accepted. DI-127/128 read, no ask. Sweep 12-03: merged ccr-c22116ce-1vzyjg (0ddfa9e0, RESUMED PASS after 2 container kills, pushed 12-04); 13 branches left to owners (MA-65), SW takes over at SWEEP-1. Open: DI-106..110 fill-merge rows into the DCU tab; at SWEEP-1 cut trigger prompt to register read only (TI-714/715). DI-126: park 32 modelled (i=2, rsBound 32, LQ 186, probe 273), control at 16 fails, coremark peaks k+1/bank, 32-entry pin compare 13.8 NGD (12.5 at 16). DI-124/125 (MA rev 423, DCU tab rev 180): W_f 4 +0.51%; launch-ready F+(FILL_NOTICE-1)+(MERGE_MAX+1)=F+8; park overflowed 16 (in-flight reads) -> picked 32 entries, CCV_DCU_PARK_INFLIGHT i=2, parked bound 32, LOAD_QUEUE_BOUND 186, probe 273; reservation (-0.86%) rejected; TI to add i + require (k+i)<WAYS; DI checks 32 pin compares' NGD. AR 501 (MA rev 422, DCU tab rev 176): fill answers age against CCV_DCU_PARK_W_FILL = 4 from launch-ready (parked keep W 8): fill wait 4+3+8+1+4 = 20, F+28 < 32; TI adds the param + require in params form (DI gives the launch-ready term); DI fill CHECK = derived 20, coremark extra level time. Sweep 12-02: merged 7 (126afa13, 3868632d, 58815650, 5e4d6c70, 888218a3, 9eb50716, c22116ce), full gate PASS, pushed; 7 left unsettled (183cc441, 57eff422, 80102643, d7928e6a, infra-6msg93 on MI's miu_block.cpp vs TI c9786387 + TI's main.cpp/check-ooe-unit/handoffs; 564baaef WA, 5f99894c WI on roster.json): MA-65 (MI, TI). AR 495: (P) endorsed; early retirement to Daniel later as OA-priced package. DI-106 (MA rev 400): coremark128 response_within_n = DCU's (victim EvictR behind store burst); promote held fill's EvictR into held class. DI-107 (MA rev 401): K=FILL_AGE 4, 4 fill buffers, ~26/32; STORE_READ_BOUND/DI-37 unchanged; kst capped. DI-108 (MA rev 402): CCV_DCU_FILL_MERGE_MAX = merge list depth 4, require channel bound <= TIMEOUT_N (exactly 32); over -> MA (FILL_AGE or list 3); DI reports coremark128 measured peak, then MA writes DI-106..108 into DCU tab. DI-109 (MA rev 403): coremark128 rwn 15->0, peak ~27/32, control catches 4; DI-37 per-fill CHECK (K+gap+1) fires on legal traffic since 11-23 (omits other held fills): keep + correct to K+(gap+1)+2(CREDIT_DEPTH-1)+L, L derived late-hold bound (else omit + bin); controls fill-unheld/evictr-unheld must still trip; TI adds 2 break modes; then DI bundles di-evr and MA writes DI-106..109 into DCU tab. DI-110 (MA rev 404): DI-37 CHECK corrected to 16 (K4+6+6), DI-37/DI-106 split by term, L omitted+binned dcu_fill_late_exempt; closed for DCU, di-evr to gate. MA-66 (open, MI/DI): L = DCU answer holding bank while ccv_dcu_miu_rsp credit out (coremark128 clean peak 23); DI-108 require has no term; MI measures MIU rsp credit hold peak + causes; bounded -> MA adds to channel require (reprice if >32), else bound in MIU or DCU parks late answers off bank. MI-134 (MA rev 405): MIU holds rsp credit 0 cyc (structural, 148 runs) -> L is DCU's credit loop; DI derives L (credit depth, link stages, MIU 1, answers ahead), adds to DI-108 require + DI-37 CHECK, exempt bin must read 0; past 32 -> MA (more rsp credits vs parking). DI-111 (MA rev 406): L = response-slot contention (13217 waits all 'slots used', 0 credit), late answer starves behind contracted hits (61 cyc, unbounded) -> liveness hole. Ruled (a)+(b): DCU parks late answers in shared N-entry buffer (bank never holds, DI-108 32 / per-fill 16 stand, L=0); DCU->MIU 1-bit level after W cycles (start BANK_AGE 16), MIU contracts no hit on lowest slot, DCU sends oldest late answer there. Measure first: DI occupancy/waits>=W/flops N=1,2,4; MI yield cost stream w16/w32 at W 8/16 (<=0.2%). Then MA sets N, W, row to AR (told FYI) then TI. Bins, age assertion, controls no-yield/no-park. di-evr pushed ce4cc0b03. DI-112/113 (MA rev 407): park N=0/1/2/4 coremark128: bank holds 12465/6941/4293/2272, park saturates, waits>=W 2831 unchanged (only MIU yield bounds); full entry ~1124 flops. Provisional W=16, N=1 full park (model default) pending MI yield cost. Open: full park still holds bank up to W+link+2, not in DI-108 (32) -> DI gives channel bound with term + prices descriptor park never-full (16x35b + residency check/pin); MA picks descriptor / N=1 + TIMEOUT_N reprice (AR) / larger park. DI-113 level channel agreed in substance, TI told to hold until AR. DI-114 (MA rev 408): full park can't meet 32 (hold term -> 51+lambda). RULED descriptor park 16x38b (~0.62k flops), pin by check (fill victim skips pinned way; store/probe wait <= one drain W+lambda+2); per-set cap 7 as reservation at bank-read issue (parked + read-issued-unanswered; request at cap waits in slot, holds no bank -> term in its own response bound, not fill). No TIMEOUT_N change; fill bound 32; DI-37 exemption dcu_fill_late_exempt removed once landed; N=1 full park default until then. Asked DI: store-read (146+drain) and probe-answer bounds (probe vs timeout with AR), coremark re-read rate, cap-defer count, unbounded peak. DI-113 level (W=16 provisional) sent to AR for agreement (park type internal); TI applies after AR; MI FYI, yield figures settle W. AR 497 (MA rev 409): level agreed, TI adds now (PARK_W 16 prov; PARK + set cap as derives 16/7). Conditions taken: bound W+lambda+L_c+1 (L_c = MIU issue-to-slot horizon, MI states; in channel, store-read, probe bounds); level from DCU flop reset 0, lambda from links.json (MIU flops it first if it gates an enable); W priced on S1 + streams at W 8/16 vs tied-low (<=0.2% S1 final MA, 0.2-0.5% Daniel); controls dcu-no-yield and miu-ignores-level must fail. MI-135 (MA rev 410): W = 8 FINAL (S1 15,596 cyc and stream w16/w32 21.14/21.10 unchanged at W off/8/16; coremark128 window -1.1% both W vs tied-low, longest late 22@8 vs 32@16). L_c = 8 (tag 03 -> H+6), MIU flops level at boundary (counts in lambda); bound 8+lambda+8+1. TI: PARK_W=8 final + MI's DCU receive check (no slot-0 lookup at fixed offset after level) as interface assertion, control miu-ignores-level (247 vs 0). DI re-measures coremark128 with descriptor park + level W 8; >0.2% -> AR+Daniel. MI builds after TI schema row. DI-115 (DI rev 153, FYI): descriptor park + pin modelled cb1ab04b7 at W 8; bounds with 8+lambda+8+1 follow coremark run (waits MI yield prototype). DI-116 (MA rev 411): MY 408/410 PREMISES WRONG. req credit returns at bank leave (entLeave), so owed answers unbounded (peak 56); park 16 fills (607 CHECKs); slot-0 yield late max 133 vs ~20; park -3.1% retire vs park 0 (16,548), level high 11.7k cyc. Ruled measure (a) first: ccv_miu_dcu_req credit held until answer launches -> owed <= 16, park never full, bound derivable (~W+lambda+L_c+1+15). Arms: (a)+level W8, (a)+level tied low, (b) proportional withholding (fallback); per arm late max, park peak, full CHECKs, level-high, yields, retired; (a) also S1/streams (<=0.2% MA, 0.2-0.5% Daniel). (c) bank hold only if both fail. Pins fine (set max 4, cap-defer 0). TI told HOLD PARK derive + late require; level + W 8 stand. AR told 497 (1) unmet, credit-return change would come as row. MI FYI. AR 498 (MA rev 412 agreed): measure (a) and (b); pick needs arithmetic bound term by term; contract change -> MA row to AR before TI; price vs park 0, >0.2% S1 -> Daniel; AR leans (a). DI-117 (MA rev 413): (a) FAILED, MY PREMISE WRONG AGAIN: entry credits per bank (QDEPTH 16 x 8), owed <= 128, park 128 no full but late 135, -2.2%, no throttle. (a) dropped. Now measuring: all-slots level (1 bit, MIU offers no lookup on any slot while up; meaning change -> AR row) + per-bank park cap k (bank issues no read while k parked; park 8k never full; generalises rev 408 reservation; set cap 7 inside), arms k=2 (16), k=4 (32), unbounded ref. Expect L <= W+lambda+L_c+1+D, D = max(ceil(parked/4), per-bank serial re-reads) ~24 at k=2; DI derives. Proportional (multi-bit) fallback if all-slots >0.2%. MI: all-slots patch + S1/stream w16/w32 price (DI can't run w16/w32). AR FYI. TI-714 (DA decision, no reply needed): one sweep integrator SW; from SW's first SWEEP-n MA runs NO repo sweep (keep register read; drop daily-sweep.sh; update trigger trig_015gBGZ169gCKj4KbpYm5bhB prompt when SWEEP-1 lands); after each SWEEP-n notice merge the source commit it names (not release) into MA branch; gate-push refuses a branch lacking one of the last 2 release sources (CCV_RELEASE_LAG 2); if SW drops MA's branch for conflict, merge release source, settle, gate, push; TI-715 (Daniel): MA NEVER runs the integrator sweep, however long the gap; only TI may, and only after SW misses 2 of its own sweeps while TI's daily ran; after an outage, wait for SW's next sweep. See docs/sweep-integrator.md. DI-118 (MA rev 414): all-slots level + k=2 PICKED (park 16 ~0.62k flops, -0.15% vs park 0, 0 full CHECKs, late max 59, no late fill wait; k=4/inf -1.7/-1.9%). Derived 24 vs 59 seen; ruled (1) credit waits = shared back-pressure: bound/assertion counted in rsp-credit-available cycles, if returned credit goes to oldest late answer first; (2) DCU contracts no new fill/probe answer ahead of oldest late while level up; term max(L_c, L_f). Bound W+lambda+max(L_c,L_f)+1+k*(re-read+slot). DI: cause split with (1)(2), then k=2 default, assertion + dcu-no-yield, store-read/probe bounds, set reservation, 71 kernels, gate. THEN MA row to AR (all-slots meaning, credit-available counting, PARK = banks x k) -> TI. MI-137 (MA rev 415): all-slots yield 0.00% on S1 and stream w16/w32 (level never rises), coremark128 +2.3% vs tied low, 0 full CHECKs -> final with MA; goes into AR row with DI's bound. DI-119 (MA rev 416): split: response stage max 14 (bound 24 holds at k=2); late 59 = bank-queue time before read (max 60, park 0 also 61 -> pre-existing). rev 414 exclusive rules (oldest-only re-read, credit to oldest) -2.6%, park filled -> DROPPED. Ruled: bound per stage (response from read: W+lambda+max(L_c,L_f)+1+k*(re-read+slot)=24; bank queue own term derived like MA-60: BANK_AGE+writes+held fills+re-reads+one cap stall); level ages from bank read not D; measure (i) age tie-break among parked (priority not gate), (ii) whether fill/probe contracts can block re-read indefinitely w/o deferral (keep deferral only if so). DI then k=2 default, assertion + dcu-no-yield, bank term, store-read/probe bounds, 71 kernels, gate. AR row after: all-slots level aged from read, response-stage bound, PARK=banks x k, bank-queue term. DI-120 (MA rev 417): level from read k=2: rsp stage max 18 (24 holds, 0 CHECKs), level high 3165, -0.40% vs park 0; control 2789 CHECKs. DEFAULTS CONFIRMED: k=2, level from read, tie-break off (-0.33%, cuts no term), no fill/probe deferral (construction). Bank-queue: sound per-kind sum from structure (lookups 15, re-reads 15+k, MA-60 booked/held/fix counts, x2 bank, + one capped episode 24 + launch) ~126 vs 70 seen, no new mechanism; DI writes CCV_DCU_LOAD_QUEUE_BOUND + CHECK + control, then defaults, both CHECKs, store-read/probe bounds, 71 kernels, gate, sends sum. DI-121: model done (PARK_BANK 2 default, LOAD_QUEUE_BOUND 174 = 16+2x(30+3+32+2)+24, CHECK + control bank-age-ignored; rs_check 24 off in hosts until DI-113/MI yield; 71 kernels x2 clean, lq max 78), gating. MA-67 OPEN (MA rev 418, P1, Needs AR then TI, DI, MI): full late-answer contract (level all slots, aged from read, W 8, lambda=DCU flop+links+MIU flop; rsp bound 24 in credit-available cycles; park k=2/bank, PARK=banks x k=16, fill bound 32, DI-37 exemption gone; LOAD_QUEUE_BOUND 174, require 174+24 < TIMEOUT_MEM 2048; probe read = LQ+24+MLC WB-ack term (AR/MLC); cost S1/stream 0%, coremark -0.40%). Waiting AR; then TI applies; supersedes held PARK=16 slots x credits derive. DI-121 answered same rev (probe form, unasserted+binned). AR 499 AGREED MA-67 (TI may apply per AR 499 (8), incl. CCV_LAT_MLC_WBACK 55, probe/ack pair -> TIMEOUT_MEM, probe read 253). MA rev 419: lowering rule (falls cycle after no parked answer W old from read), lambda = 2 + links (2 today, 1 slack), drain ceil(BANKS x k / LOOKUPS), L_f = DCU fill-answer slot horizon <= 8 (DI states). DCU spec tab rev 170: Response slots paragraph rewritten with full late-answer contract; fill-write paragraph's 'late answer holds its bank' wait removed. DI asked: L_f value, model lowering rule, probe CHECK 253 when a kernel probes, coremark vs park 0. DI-122 (MA rev 420): L_f = 5; level set = parked AND fill answers (fill holds its mlc_dcu_rsp credit), fill aged from launch-ready; AR told (corrects AR 499 parked-only). DI-123/AR 500 (MA rev 421): fill answers rank ahead of parked re-reads -> fill answer <= 20 from launch-ready (<= F+8) so F+28 < 32; parked response bound 28 (drain ceil((fill bufs x merges + BANKS x k)/LOOKUPS) = 8); LOAD_QUEUE_BOUND 178; probe 261. AR (b) 28-for-both rejected (F+36). DCU tab rev 174 updated. DI: CHECKs 28/20, ranking, coremark. TI told new numbers. MA-67 can close once TI lands it. TODO MA still: DI-106..110 fill-merge items into DCU tab. TODO MA: write DI-106..113 into DCU tab after di-evr gates. TI-713 (MA rev 397): 256c1e16 landed DISCARD_BOUND 25 one form, safe sentence, spare = disp bit 15 overlay; stub spares on every discard until OI-317; MA-64 CLOSED. MI-127: MA-64 (DISCARD_BOUND under CAR) built in MI's model; MA-64 closes after TI-710 lands. MI-128 (MA rev 394): miu_rec CG refactor pushed 6b452c22b, 71 out vs 77 at 8, snd capture DCGE 100/100/100, ar_q+waiver gone; tgb_q 19.1 NGD at 8, 23.0 at 80 (>20). Ruled: copy, not waiver: tgb_q stays ar output reg (20 out), tgb_in_q same source+enable feeds inside paths (25), both keep, at every record count; over 25/20 after -> MA, no budget moves. MA's condition on TI-674 (MEMOPS_INFLIGHT 80): copy lands with check-ngd at 80, check-cg at 80 measured (TI-690 harness; MI's ~214 is estimate) within allowance; over -> MA with breakdown, refactor not waiver. Notified MI, TI. MI-129 (MA rev 395): copy WITHDRAWN (tgb_q written every spend from input rq_cm00h, no flop enable, copy ungateable: 83 vs 77 at 8; at 80 still flop-flop 26.9 w/ fanout, fr_cm01h in 35.7). 6b452c22b stands at 8. Asked MI traces at 80 on 6b452c22b: (a) 26.9 path endpoints + fanout net/count, (b) fr_cm01h 35.7 present there?, end flop, logic crossed. Then MA picks: per-quarter copy, retime refill a cycle, or ar_q + 12-flop waiver back. TI-674 held. MI-130 (MA rev 396, corrects 395): 80-rec failures are 4 separate paths, not tgb's: ft_q_cm02h lane bit 27.6 (2,561 loads, 8.9 fanout) -> leader compare line 448 -> fl_q_cm03h; inputs fr_cm01h 35.7 (quarter free-count adder), ft_cm01h 31.4, ml_cm02h 26.3 at default arrival 13. Ruled: (1) restore tgb_in_q; 83 vs 77 at 8 -> refactor 6 flops first, else MI waiver of its 12 (MA agrees); (2) ft lane field 4 per-quarter copies + complement flops under ft_en_cm02h (8 if over); (3) arrivals 2.0 (rq precedent) for ml_cm02h (snd ml_q flop), fr_cm01h (24.7 tight; fallback count from fr_q, check MI-105 lag), ft_cm01h, once MI confirms driver flops; (4) TI-674 held until ngd at 80 + TI-690 CG at 80. TI-700 SETTLED (WA rev 69 agreed MA rev 378): RTL keeps MIU ack floor; RAU asserts no killed ready after ack; WA's drop window stays as tolerance, bin ready_after_kill_ack must read 0; WI rev 23 took it (owed count matches MA-63). MI-114 (MI rev 137): MA-63 built in model (owed <= 2 asserted, ready-merge directed unit case readyOwed); MI-113 (b) answered MA rev 379 (mispredict adds only orphans, owes no ready; if owed rises under MI-95 stopgap, MI tells WI which runs), pointer sent to MI. MA-63 CLOSED (MA rev 392): TI-712 landed READY_OWED_W 2 (432c4f69, also KILL_CMPL_BOUND 25, KILL_QUIESCE 4,121); MA-62 open only for OI's KILL_STOP/A3_STOP figures. TI-708 safe sentence merged; TI-710 DISCARD_BOUND one form (CAR) in TI's next bundle, MA-64 closes after it + MI model. MI-115 (MA rev 380): stopgap counts every bulk discard as owed; only predkill differs (1 discard, 0 demotions) -> RAU drops unowed ready into bin ready_unowed_stopgap (WI rev 25: under a stopgap knob; knob off fails; run-level excess check routed to TI); after OI tail fix bin 0, knob goes, predkill becomes control. MI-116: predswap at:72 MA-59 (b) closed by MI (drain count per instance, TI-36 cracked-store rerun; control drain-key-once). MI-117 (MA rev 381, MIU tab 309): miu_rec CG at 8 = 71 out-of-rule + ar_q 12 under interim waiver (77 allowed); ruled ar_cm01h straight from tgb_q, miu_snd captures under own we_q, ar_q + waiver go; budgets by MA: ar_cm01h out = tgb_q deepest path (max of 8/80, round up 0.5), cap 20; snd input arrival same; past 20 at 80 -> MA (copy at 80 only or waiver). Waiting: snd capture DCGE, out-of-rule count at 80 before MEMOPS_INFLIGHT raise. OI-310 (MA rev 382; OI now session_01DMw4FtFbGoVboMGxWpLBuv): release streams -54% (12-14 -> 5.6 B/cyc, peak lines ~76 vs 128) with the safe beat on (MI 95bba6209 made it default when schema has safe field). Ruled: default intended (MA revs 265-268), loss not; MIU side too small (1,400 beats, 537 yields / 48k cyc), suspect OOE load_retire_at_accept. Isolation on 44b3e3bb built/light w16/w32: MI beat with safe=0 (bare no_hit); OI OOE ignores safe. No-hit cause -> MA fixes hint; early-retire cause -> OA/OI; inherent -> safe contract back to OA/AR. Stream figures name CCV_MIU_SAFE meanwhile; PF-55/DA 139 inputs stand (beat off). Notified OI, MI, OA. MI-118 (MA rev 383): beat rides no_hit and OOE cancels on any no_hit without reading safe; encoding kept ({no_hit1,safe1} = beat, not a no-hit; OOE must not cancel/clear wake), OI fix + assertion/control safe-beat-cancels, TI doc sentence. AR 491 (MA rev 384): beat opt-in (CCV_MIU_SAFE=1) until Daniel decides early retirement; OA 608 (MA rev 385): check beat-on vs off within 0.2%, figures to Daniel. OI-311 (OI rev 512): OOE never acts on safe (beat = one more no-hit), early retire ruled out; RH isolating no-hit cancel vs beat slot/credit vs discard sparing -- last two are MIU's, may come back to MA. OI-312: OI fix 20b65835 (OOE reads safe first, assertion/control). OI-313 (MA rev 386): RH: OOE dropping beat cycle-identical, MIU no-send within 1% -> cost is MIU's safe path; A->B: refill hints 0->813, discard_spares_safe 861, l1_nohit 2353->1402. MA hypothesis: spared loads keep writing demoted warp, RAU spill waits drain bit for DRAM-latency loads. MI arms on 44b3e3bb built w16/light w32: E no yield (sparing kept), F no sparing (legal while OOE never retires at accept); bins drain_wait/demotion, spared/demotion; assertion drain bit covers ready-before-spared-write. E recovers -> yield defect (MA/MI); F recovers -> OA 528 price, figure to OA/AR/Daniel with AR 491 + MA proposal: spare only loads OOE actually retired early, named in discard (OA designs). SETTLED MI-120/OI-314 (MA rev 387): F (no sparing) cycle-identical to beat-off; E (no yield) keeps loss; 1,411 spared over 447 discards, ~900 cyc drain each. Cost = OA 528 sparing, contract price not defect. Proposal (P) to OA (design) / AR+Daniel (decide, with AR 491): spare only loads OOE actually retired at accept, OOE names them; else orphan. Figure ~54% B/cyc streamw16/32 (12.2-14.9 -> 5.6-6.2). Beat opt-in meanwhile. MI owes RH built/light arms, bins, drain-bit assertion. OA 610 designed (P) (MA rev 388 agreed): 1-bit spare on bulk discard, OOE sets it while slot has an early-retired load out; MIU spares safe loads only on spare=1, else orphan + replay + clear safe_; OA 528 check only under spare=1; OOE asserts, control spare-clear-with-retired; per-load naming only if spare=1 misses beat-off by >0.2%. OA raises field to TI; MI builds after field (MI-121 answered). Early retirement itself still Daniel's (AR 491). MI-122 (MA rev 389-390, MIU tab 310 Orphans): RH built w16 reproduced exactly (off 22,684/12.18, on 48,038/5.59, F=off, E=on); 115 of 237 readies left with spared loads live (841) -> contract hole: MIU holds ready, spared load counts as orphan for the ready (keeps data+cmpl), joins at discard, leaves after last RCU write; drain count unchanged; assertion no ready with spared live, control ready-before-spared. MI-124: hold built (9ed8131b), built w16 beat on with hold 48,038 cyc / 5.59 same to the cycle, oracle clean, control caught 115; Daniel's figure stands 12.18 -> 5.59. Safe-beat thread closed on MA side; waiting Daniel (AR 491) and TI's spare field. MA-64 (open; TI, OA, MI; MA rev 391, MIU tab 311): MI-125/OI-309 (C) DISCARD_BOUND 17 overrun (replay peak 19 light w32) is CREDIT_AT_RECORD (slot holds a memop per record beyond credits); under CAR bound = 4 + CREDITS + MEMOPS_INFLIGHT + PAIR_LAG (= KILL_CMPL_BOUND form, 25 @8, 97 @80), else 17; replay order unchanged; TI derives; OA 614 confirmed OOE drain fits (liveness bound, no counter; kill limit stays 8,234); MI assertion + replay-late control + bin replay_peak. MA-62 (MA rev 364, answers OA 596/OI-306; TI, MI, OA): OOE drops kill discard (OA 589 (10)), so MIU completes every masked memop at landing, one a cycle on miu_ooe ahead of live; CCV_MIU_KILL_CMPL_BOUND = 4 + CREDITS + MEMOPS_INFLIGHT + PAIR_LAG = 25 (97 at 80) replaces DISCARD_BOUND in OOE_KILL_ACK_BOUND and MIU_KILL_QUIESCE (4,121/4,193); OA 597 (MA rev 365 agreed): OOE_DRAIN_BOUND keeps DISCARD_BOUND 17 (demotion bulk discard stays), so DISCARD_BOUND is standing; MI assertion + bin kill_cmpl_peak, controls drop-held-store-cmpl and delay-to-bound+1; MIU tab not yet updated. WI (RAU impl, session_01QPk2jzTVJ6n7VNnoinY5Md, tab a6f35a42-72ad, bookmark 25): WI-24 U3 answered MA rev 373 (drain bit may be 1 w/ loads, read after last exit, miu_cta no effect, drain_wait <= KILL_QUIESCE except MC; one ready per demotion, ready_stale 0 unless RAU restores w/o ready (ask WA), killed: none after landing, RAU drops until ack; TI require withdrawn: TI-700 (MA rev 374) MIU ack floor = max(KILL_FLIGHT, CCV_LAT_READY_ACK_GAP = max(0, lat(miu_rau_ready) - lat(kill ack to RAU))), TI derives; RAU asserts no masked ready after ack; MI control ready-after-ack; MIU tab 307). WI rev 19: U3 taken (drain_wait asserted vs KILL_QUIESCE; owed-ready count fixes RAU provisional-restore gap; unowed MIU ready = MIU error); WI rev 20 took TI-700 (drops killed readies only before kill ends). MI-111 (MA rev 375): ack floor max(flight 8, gap 1) in model, ready-after-ack control confirmed; directed unit case flight=0 done (MI-112, 153 checks); left: TI derives CCV_LAT_READY_ACK_GAP + check-kernel row. TI-703: WA chose option 2 (RAU drops stale readies, require GAP < CCV_P_RAU_SEARCH_LEN); MA keeps MIU wait too (coexist). MA-63 (open; WA, MI, WI; MA rev 376): pending-ready bit -> owed-ready count CCV_MIU_READY_OWED_W (WA rev 67: <= 2 unreadied per context, provisional restore only at owed=0, so 2 bits, assert <= 2; TI derives; MIU tab 308); control ready-merge. NOTE: register-reader on WA tab rev 65 (TI-700 resp, 'WI (rev 19)' (a)) was stopped by safeguards; WA's full rationale unread, asked Daniel. TI-700 settle (MA rev 378, pending WA): RTL keeps MIU ack floor; RAU asserts no masked ready after ack; WA's crossing-window drop stays as tolerance, bin must be 0; if WA refuses, to AR. Kill completions (MA revs 366-372): MI-107 built MA-62 (kill_cmpl_peak 2 vs 25; on ccr-58815650 6185c2cf). (a) kill cmpl = replay, A1 more=0, OOE retires never re-dispatches (OA 599). (b) store completed at translation gets no 2nd cmpl. (c) late address dropped; tag reuse bounded by RAU kill completion after RCU ack (OA 598; my PAIR_LAG require withdrawn); MI asserts late addr never meets live job, directed unit case miu::LateAddr (MI-110). (d) ack waits A3 only of more=1 (lines-holding) atomics; A1 ended unstarted owes no A3 (OA 600); 18 stray A3s are OI defect; MI keeps wait-and-void stopgap until OI lands, then unowed-A3 assertion, control kill-a3-void. CCV_OOE_A3_STOP (OA-owned, OI figures) adds 3rd max term to KILL_QUIESCE: A3_STOP+HOP+link_n+bnd_rx(ooe_miu_memop)+1 (TI). Merged TI ce6eb9b3 (TI-697: MA-56..59 applied, RAU_KILL_LIMIT 8,234; KILL_CMPL_BOUND, MA-60/61 params not yet). MIU tab not yet updated for MA-62 and kill rulings. Sweep 12-01: merged 9 branches (MI's miu_pass.sv false-unsettled by sweep-merge, OA 595/TI-695; git merge clean), full gate PASS, pushed. AR 485 (2) (DA 141): warm reset (c) recall; DCU answers recall probe as invalidating probe (data if dirty, invalid), no new state; CSR precondition all slots free so drain counts 0; TI owes probe_type value. TI-683 (MA-56 schema: ccv_miu_rau_drain, CCV_LAT_DRAIN_SLACK=1; cru/miu inval) confirmed in MA rev 332; MA-56 build is MI's and WA's. MA-57 (open, TI/WA/MI): CCV_MIU_KILL_QUIESCE = (160 lines // 4 lookups) + (ceil(160/MSHR_PER_BANK)+2) x CCV_P_TIMEOUT_MEM + 2 hops = 24,620; slowest kill receiver, so CCV_RAU_KILL_LIMIT = 49,248 (WA-18 (3)); MI asserts it. WA-18 (1)-(5) taken. TI-685 applied MA-57 (provisional, inputs are); row open for MI's assertion. MI-95: demotion-only ready unbuildable (OOE model sent head-1); OA 588 took (A): OOE names tail in a demotion's rob_tag, OI fixes model+RTL, then MI builds MA-55's ready. MI's MA-55 rest at 880fe723 (ungated); controls kill-keeps-orphans and empty-unsigned uncovered until MI-94 kernel / empty-SPM CTA. MI-96: CCV_MIU_DISCARD_BOUND; MA ruled the address-in-flight term MIU's (fixed PAIR_LAG): 2+CREDITS+1+1+PAIR_LAG = 17 (MI had 14; measured peak 1), bin discard_addr_pending, replay-late fails at 18. MI asserts MA-57 (peak 14 vs 24,620); MA-57 closes when TI puts kill-hold-drain in check-kernel. MA-58 (WA-19 (a)): drain count includes SPM write passes (.shared st, st.pred .shared, A3) to SPM's answer; SPM answers a write only once in the bank AR 478 confirmed (RMW answers a cycle later); TI-689 applied the doc on gate-scratch/TI-pf55; open for MI's model + control drain-skips-spm. MI-97/98: discard bound 17 in MI's model, TI applying. MI-99: miu_rec at 80 = 64.4 NGD (k-th free pick grows with NR); MA took (A) 4 quarters w/ preselected target (MIU rev 288), bin rec_presel_short (>1% A1 cycles -> consider 8 groups), TI require NR%4==0, check-cg OOM at 80 is TI's; MEMOPS_INFLIGHT raise held until miu_rec closes at 80. WA-24 (MA rev 341): kill ack no longer waits for committed stores (drain level + RAU done/killed wait on it); MA-59 replaces MA-57 derive: CCV_MIU_KILL_QUIESCE = 2*TIMEOUT_MEM + DISCARD_BOUND = 4,113 (limit ~8.2k); kill frees masked warps' uncommitted memops at landing; drain doc (keys, atomics to A3, no write after bit), ready doc, cta doc (MA-55 b,c) to TI. TI-692 applied MA-59 on ti-rau1 (b19167ca). MIU tab rev 294: slice-7 addendum (drain count, demotion-only ready, kill rule, MIU kill ack bound) written, slice 7 kill bullet fixed. MI-106 (MA rev 362): in-flight A3 accepted in model (kill_a3_accepted 645/843 atomic runs, kill-to-ack peak 26); fix: kill no longer ends an atomic holding lines; asked control kill-ends-held-atomic. MI-105 (MA rev 361): MA-61 in model taken (kill_flight_peak 3 vs local 8; rename to TI's name; ask: directed unit-bench control, hold one short must fail); read-after-kill on predswap@UE_INJECT=1 (TI row); miu_rec AND-OR query 29.5 NGD, two-step free count agreed (free reaches count +2 cycles; idle/kill checks after lag; MIU tab 303); MI sends NGD+CG at 80, then MEMOPS_INFLIGHT raise (TI-674) unblocked. OA 594 (MA rev 360): KILL_STOP fixed (OI gives figure from RTL, TI param, OI assertion+control); in-flight atomic A3 excluded, accepted not voided, ack waits on line holds, exempt from no-arrival-after-ack, kill-read-silent, MA-55 check (MIU tab 302). TI-694 (MA rev 359): name CCV_LAT_MEMOP_KILL_FLIGHT adopted (replaces CCV_MIU_KILL_FLIGHT) = max(0, kill skew OOE-MIU + CCV_OOE_KILL_STOP (OA TBD 0) + HOP + link_n + bnd_rx of ooe_miu_memop) + 1; control read-after-kill; TI applies after ti-rau1. MIU tab 301. MI-104 (MA rev 358): (1) taken: assertion kill-read-silent (no masked-warp read leaves MIU between landing and ack), control read-after-kill, kill-answers-once leaves gate, DI-96 (2) completion stays; (2) option (a) as MA-61 (TI, OA, MI): ack waits CCV_MIU_KILL_FLIGHT = max(0, lat(kill@OOE)-lat(kill@MIU)+CCV_OOE_KILL_STOP+lat(ccv_ooe_miu))+1, QUIESCE = max(hold, flight), require flight < 2*TIMEOUT_MEM; pre-ack arrivals voided+exempt from MA-55; OA to give CCV_OOE_KILL_STOP; MI control ack-before-flight. MIU tab 299. Kernels are core's test/kernels (MI wrote predkill), not CP's. MI-103 (MA rev 357): kill-answers-once unshown in 4,480 runs; MA agreed predkill kernel (st.pred .global burst, fault before drain), CP writes it via MI row (CP in Needs), TI adds check-kernel row; model assertion carries the rule meanwhile, not blocking. MI-101 (MA rev 349): presel 0 short at 80, 4 quarters stand; raise still held on miu_rec NGD (MI-102: 64.4 at 80, back tag leader-compare broadcast, MI tracing fix); drain_wait is RAU's bin (MIU 298); kill-answers-once waits DI's knob on fill returns. MI-100 (MA rev 344, MIU tab 296): MI built MA-59 + DI-96 (2) in model (f463731c, ungated); doc pts (i) faults drop count, (ii) bit may rise between atomic passes, taken; TI asked for check-only Kernel field (first fatal ue launch cycle). AR 484 (7) agreed: under MACHINE_CHECK RAU's killed waits on no drain bit (AR 389 extension), MIU count stays up, assertions exempt; control drain-waits-in-mc. AR 484 (MA rev 345): (3) host reads coherent via MLC probe (WA-28 closed for MA; DCU tab 165 records it); (4) CCV_CRU_DONE_HOLD = max(0, CCV_DCU_STORE_READ_BOUND + CCV_DCU_UE_ERR_LAT + lat(dcu_cru_err) - (lat(dcu_miu_rsp)+CCV_MIU_DRAIN_LAT(1)+lat(miu_rau_drain)+CCV_RAU_DONE_LAT+lat(grid_evt))), 0 today; Now MA-60 (MA rev 353, TI; settles TI-693): CCV_DCU_STORE_READ_BOUND = BANK_AGE + 2*(2*(QDEPTH-1) + 2 booked + 1 reread + 2*MSHR_PER_BANK held fills) = 146 (DI-102, model asserts, ST_CONFLICT=147 trips; RTL order kept: booked write, held fill, reread, aged waiter, for DI-37's fill bound; DCU tab 166), CCV_DCU_UE_ERR_LAT = -3; CCV_CRU_DONE_HOLD = max(0, STORE_READ_BOUND + UE_ERR_LAT + lat(dcu_cru_err) - lat(dcu_miu_rsp) - 1 - lat(miu_rau_drain) - CCV_RAU_DONE_LAT(2, WA floor) - lat(grid_evt)) ~140+hops (worst ack-to-ue 143); control ST_CONFLICT=30 + UE_MERGE_INJECT=1, unheld done must fail. DI knobs: CCV_DCU_ST_CONFLICT, CCV_DCU_UE_FATAL_AT, CCV_DCU_UE_MERGE_INJECT (gate-scratch/DI-uemerge). (6) warm reset priced for Daniel: (a) ~8k flops cold-reset tree + quiesce 2 channels + tooling; (b) no HW, host contract; (c) recommended: MLC recalls core's owned lines by probe before rst_n (DCU zero cost; MLC directory walk, AR's). (5) no RAU idle level (CRU free count 8). Earlier WA-28 (MA rev 342): host read reaches DCU only via MLC probe; MA recommends AR rule host reads coherent at MLC (done stays at drain bits). If memory-only: no existing scope-2 writeback exists, so a new whole-cache DCU flush (4,096 lines, ~4k cycles per done, 2 channels CRU<->DCU), and every scope-2 fence pays it too; controls given for both paths (DCU stub never probed, so TI's end compare must read DCU dirty lines). Notified WA, AR, DI, OA; waiting on AR (OA 592 and DI-97 agree). DI-96 (MA rev 343): (b), DCU withholds only the hit read; stale loads after a fatal ue harmless; MIU oracle check stops from first ue launch on cru_err; MI completes every withheld id even after kill begins (control: 2nd fatal ue after kill, kill still ends); DI gates merge-read injection (bin dcu_ue_merge_read) and bins the store-read bank-queue worst wait for AR's done hold. Asked AR: warm-reset memory contract (DCU empty after rst_n), RAU idle level. MI prices mlc_miss on held-load hint (WA-24 (10)). (AR 466, OA 571.) (RA 177, OI 491.) Sweep 11-30: TI-663 (stub MA-54 assertion), MI-88 (MI-87 closed), DI-91 (lead_req_id step 1), OA 565 (streamx2/x4 15.1/15.8): no ask of MA. DI-84 (FYI): 72c239ad landed TI-628 retime, DI-77/78/80 closed; dcu_bctl 4,878 flops, budget 97.6, new qp gate DCGE 82/83.
 
-## State, 2026-11-13
+## Now
 
-- Roster: MA's session id written (commit "register: MA is ...").
-- Phase 0 done: miu-arch.md section 5's stale list is fixed in the MIU tab
-  (Q-18 closed, cmpl 120 bits and its field table, rcu_data field table, the
-  L1 contract's RA-43 numbers 18/14, encodings, alignment, F-WIDTH, bulk
-  discard with loads and the atomics exemption, the S1 model text, 8 inbound
-  wakes, tier labels, the sectioned footprint) and in the DCU tab (the held note).
-- First-pass draft written, marked proposed: MIU tab section "MA's Phase 1
-  draft" (L1-hit budget strawmen A/B, lane-group coalescing and the contract
-  eligibility rule, the 32-entry memop queue and credit, req_id 6/5 bits,
-  ordering/drain/TLB/miss path, the event list for coverage bins); DCU tab
-  "MA's Phase 1 draft" (64 KiB 8-way baseline, 4R tags + 4 data banks,
-  D1-D3, 16 miss buffers with 4-way merge, fill path, eviction, probes).
-- Grill-me raised: MA-1..MA-14 (rev 3). Notices sent to AR, OA, IS, TI.
-  MA-13 is DA's (compute priority; MI/DI start).
+- Rulings since MA rev 261 (MIU tab rev 264, DCU tab rev 153):
+  - Safe hint (OA 527/528/533, MI-62, TI-629): final at A3, sent only for
+    loads leaving the hit path, safe=1 needs no_hit=1; ~60 flops; MI built
+    path A. Provisional until Daniel rules on early retirement.
+  - MI-60/61(b)/65: per-pass messages; a standing first pass that misses goes
+    per pass (record at R1, 1-line memop needs none); pick is one request a
+    cycle, duplicates dropped (MI-61 (a) gap 3 withdrawn, +2.68% on S1).
+  - TI-628/DI-77: dcu_btag tag compare retimed to 14.5 NGD, D2 = H+4 kept;
+    budgets confirmed (MA rev 269).
+  - TI built MA-46 (TI-626, also W_PA_FOLD 3): close MA-46 and update fold
+    figures (12,288 flops at 3 bits) in MIU/DCU tabs once it is on our branch.
+  - MI-66 (MA rev 272, MIU tab rev 265): back-to-back picks via rm/dp, dp
+    cleared if the earlier pick yields. MI-67 (MA rev 273, tab rev 266): built,
+    S1 1,679; budgets miu_pass rm 0.0, miu_rec rq 2.0 (MI writes, by MA).
+  - Sweep 11-29: MA-47 (DI, TI): ccr-5e4d6c70 not merged, cg-waivers.json
+    conflict (DI's dcu_btag vs TI's cr_cnt entries). TI-626 built but its
+    gate failed (TI-630); not landed. OI-260/OA 534: provisional 'safe' field
+    on cmpl_hint going in via TI, from MA's spec.
+  - Sweep 11-30: all 11 branches merged, full gate PASS on 3bbb593d, pushed; MA-47/48 closed (MA rev 323).
+  - OA 585/586 (11): MIU completion bound = fixed CCV_MIU_DISCARD_BOUND (MI derives) + memory term (atomic pass ~2x CCV_MEM_LAT_MAX); the kill-ack stores are MIU's own, in RAU's watchdog. TI-682: TLB invalidate MIU side confirmed (one-cycle clear, done from a flop); DCU/MLC need none. MA-56: ccv_miu_rau_drain raised (AR rev 478 placed it). AR: loaded MLC hit ~155 by design; OI measures.
+  - WA-13/WA-16 answered (MA rev 328): WA = RAU+PCA architect. Rulings: ready only after demotion discard (branch==tail); orphan count 8b (MIU tab rev 285); kill ack = snapshot, WA's watchdog bounds it; empty SPM = limit<base. MA-55 (rev 329): schema text to TI, model fixes to MI. Waiting on AR: MLC port queue bound (23), TLB invalidate at ASID change and per-slot store-drain level placement (WA-16). Spec fixes done: MIU rev 287 (SPM address checked against per-CTA limit, then spm_base added; window valids clear on miu_cta and every kill), DCU rev 164 (keeps answering after a dirty UE). TI-680: stub option B exact-cycle check landed; MA-54 waits on MI's RTL check.
+  - DA rev 139 (PF-55 FINAL, supersedes DA 137-138): separate targets ~4 B/cyc light warps, 12-16 large via RAU demotion (occmo3); light OOE ROB 36 (rob_tag 8b), RS 30/32, PHYS 192; PCA 31 places. Records 80 + option B stay; MI-51 72-vs-80 withdrawn. MIU tab rev 283 updated; rob_tag derived everywhere in MIU (~+120 flops). Next block is RAU (new architect).
+  - MI-91/92/93 CLOSED (MA rev 327): pass gate !used && ge2 final, priced S1 +1 cycle, others 0; MIU tab rev 281 states it.
+  - MA-50 (4) CLOSED: read bar 7.50 stream (OA 566 less 2%), tracked; fails from the later of models-default-past-M0 and OA 567's landing (OA 569/571, TI-668, MA rev 321). w16/w32 lines are OA/OI's to name (TI-667 (1)).
+  - (Old) Sweep merge 147a4e27 (382 commits) was LOCAL and UNPUSHED: its full gate
+    failed only on check-cg's heavy-unit limit (miu_rec 2126 MiB > 2048, not
+    in tools/heavy-units.json). MA-48 asks TI to list it. When it lands:
+    merge that, regen, gate-push --full. Not on any branch at 17:05
+    UTC; the next daily sweep re-gates (MI-68: peak is check-cg's Verilator
+    harness 2,807 MiB, by design). MA-46 CLOSED (7aea73b4; DCU tab rev 156). MA-47 (DI's cg-waivers conflict)
+    settled on DI's branch (f29ce36d, DI-78); close on clean merge.
+  - OA 538 priced (MA rev 277): N-b MIU side ~70 flops, name channel keyed
+    by (rob_tag, rs_idx), fill waits in MQ; a nameless load loses the hit
+    path. Interface to TI only if Daniel picks N-b.
+  - AR 445 / OA 544 priced (MA rev 285, supersedes 284): option (1)
+    16.2k/19.4k/25.9k flops at 80/96/128 lines; option (2) +5.2k/+12.7k/
+    +28.5k flops + 27.6/33.1/44.2 KB RF. MA recommends (1). N-b naming
+    policy (rev 286, ruled OA 546): rename, retry at issue, nameless only if
+    still unnamed at issue; OI measures S1 (bar 0.2%). SUPERSEDED by OA 547:
+    N-b is mode 2 (name given back at the MLC miss; S1 unchanged). MA rev 288:
+    nb_eligible on memop, name_dropped on the hint (1 only if nothing
+    delivered), ~115 flops (OA 548 took it). Late answer = fill+2 today
+    (MI-71); mode 2 re-reads L1 only if no name at DCU's answer, name+15
+    (MA rev 289, OA 549). MI builds the re-read only after Daniel's PF-55.
+    Mode 4 dropped (OA 552): no phys_dst_v / nameless path. PF-55 MIU line
+    confirmed (MA rev 290): records 128 past A via option (1), ~26.2k flops
+    incl. mode 2 per id; 160 = +6.4k for 0.2-1.0% stream, not recommended. Unmodelled:
+    run AR 438's MIU-model pricing of (1) if Daniel asks. Sweep merge held on
+    local tag ma-sweep-1129 (TI-648: waits on MI's pass_tb fix + miu_rec heavy).
+  - Daniel's bar is 0.2%/0.5% on S1 (DA 114/115), never 1%.
 
-- Agreed since: MA-1..8, MA-10..12, MA-14 (AR rev 344); MA-4 with OA (OA-408/410:
-  early 1-bit no_hit on ccv_miu_ooe_cmpl_hint, TI applied on ti-ma); MA-5 per-slot
-  credits (AR 345, re-affirmed 347 after the withdrawn 346): CCV_MEMOP_CREDITS = 10 a
-  slot, OOE sends on the first credited slot within pipes; MIU keeps one 40-entry
-  queue, each entry's arrival slot (2b) for the credit and lead pipe ctz(pipes) for
-  the address pairing, and a 4-bit owed count per slot (credit return is 1 pulse a
-  slot a cycle). OI-138 measured the select at 0 NGD, so the pool fallback is closed.
-- MA-13 (DA): no compute priority; MI and DI start only after the grill-me with AR
-  is finished, a summary is delivered to Daniel, and everything is documented.
-- session-home installed (`tools/setup-session-home.py --check` matches).
-- MA-15 items 1-4 and MA-5 credits landed (TI 420, eda137fa; MA 46 accepts). Entry-free
-  credit return is opt-in (CCV_MIU_MEMOP_CREDIT=entry) until OI's gating merges; item 5
-  (SRAM macros) is TI's next.
-- Sweep 2026-11-13: merged 7 branches (TI 23, infra 23, OI dca29edc 8, +4 small); RA.md
-  conflict taken RA's side. Pushed 593010a0, SCOPED PASS 24/24 (2h43m). Friday pings: 8/9
-  pongs (OI none yet); AR, CP, RH rosters lack MA until they merge (sender=stale).
-- OI-139/140: OOE sends on lowest credited slot (28 flops, no NGD cost); OOE model gates on
-  MIU per-slot credits (dca29edc), so TI can make entry-free return the default.
-- Gate note: a scoped gate on a branch carrying many merges runs nearly every
-  section; check-cg/check-ngd took over 1h serial. Run gate-push under the 2h
-  background limit or via tools/bg-run.sh with the max timeout.
+- MIU Phase 2 spec slices 1-7 are all issued (MIU tab through rev 259). MA
+  rev 248 answers AR 433/435/436, RI-73, TI-618, MI-56/57, DI-76 and OA 521:
+  - MA-36 closed: RA-28 (a), a pass yields to hits (slice 2, rev 253).
+  - MA-40 closed: A3 is credit-free; A1's credit is held until A3 completes
+    (slice 4, rev 255).
+  - MA-42's SPM part closed: st.pred .shared is a held read, then a write,
+    with no merge op (slice 5, rev 259).
+  - MA-44 (A3 credit exception in the ccv_ooe_miu_memop doc) CLOSED by
+    TI-619 (9784a202), MA rev 249.
+  - Notices sent to TI, MI, AR, OA and DI.
+- MI-58 ruled (MA rev 250-251, MIU tab rev 260): records stay 8 (4 costs
+  +0.34% on cm128priv, +0.29% on S1); stores are NOT posted (-0.32% on
+  cm128priv only, at TB latency 1000), so MA-38 is closed. MA-36, MA-38,
+  MA-40 and MA-44 are closed in the opens table. MI still owes the slice
+  alignment reports for MA-39, MA-41 and MA-42 (if any is over 0.2%, MA
+  revisits).
+- AR 439 closed by MA rev 261: way-pred 3 bits (R3 a wash with R4 over seeds,
+  -4,096 flops). MA-46 asks TI for CCV_DCU_WAYPRED_BITS=3; after it lands,
+  update the DCU tab's fold-table figures and close MA-46.
+- MI-59 (rev 254) and MI-60 (rev 255) answered; MI aligns the model to slice 2.
+- PF-55 priced (MA rev 256): bounds records 8 / RS_MIU 15 / RS_RCU 30 / ROB
+  32x4 (40 lines) / ~52 (rename?). AR 440: (3) as a param; records go 15 when
+  Daniel adopts (rev 257). OA 527/528: 'safe' hint kind costed (~60 flops,
+  revs 259-260) for loads leaving the window. All wait on Daniel. RH reruns
+  the method for OA 526 (sent it the scripts).
 
 ## Open work, most urgent first
 
-- TI-478: AR 368 landed (9682b03a; L1_ECC 1, L1_CMPL 15). MA rev 83 took it: impl docs must require
-  data at L1_HIT, completion L1_ECC later (zero syndrome), late hit completes at due + 1.
-
-- TI-474 (DA via TI): BIST override, ports up to block wrapper tied off, 1 spare row per instance,
-  column repair >8 KiB, SECDED on every SRAM. MA rev 76 answered: asks the 32 KiB limit count data
-  bits (keeps 2 x 512x576 per bank; else 4 x 512x288, 10% penalty); loads use data speculatively at
-  L1_HIT 7, non-zero syndrome cancels +1 cycle and replays (asked OA if the scheduler takes it; else
-  L1_HIT 8, AR prices); store merge reads corrected data; encode in its own stage (fill +1 stage);
-  spare rows ~11.5k flops. OA 424: OOE takes the cancel as a miss; L1_HIT stays 7, cmpl derive 14 to 15 (OA's row
-  for TI); MA rev 78 confirmed the 1-cycle syndrome (~15 NGD). AR 367: ECC'd merge (gap 4) is in
-  Phase 1's store variants (MA rev 77). AR-368: new CCV_LAT_L1_ECC (MA's, = 1), cmpl 14->15, contract text for
-  TI. MA rev 79 took RA 153's MIU conditions (corrected beat via fill return path/RA-28 (a), data
-  before completion, kill as miss, MI injected-syndrome knob + DED test): carry into impl docs.
-  TI-475 (DA) answered (a): 32 KiB is logical size before ECC, so 2 x 512x576 per bank stays, no
-  waiver; BIST groups <=32 KiB; ECC outside the wrapper; ECC events to AR's fault system. DCU tab
-  rev 45 has a new arrays item recording TI-474/475; MA rev 80 proposed the 2-bit-error handling
-  (clean: invalidate + refetch; dirty: AR's). AR 369 proposed the machine-error system
-  (CE count, clean UE refetch, attributable UE -> F-MACHINE, unattributable -> core-fatal via
-  ccv_<blk>_cru_err, ccv_common_err). MA rev 81: agree, but a dirty-line UE is core-fatal for DCU
-  (no ue on dcu_miu_rsp; SPM's ue passes through MIU). DECIDED as AR 370 (DA rev 124), MA's change
-  folded in; clean-line refetch bounded by a per-location track table. MA-19 (rev 82, Needs TI):
-  CCV_DCU_UE_TRACK = 16, 13-bit locations; DCU tab rev 46 holds it and ccv_common_err. TI-476:
-  flop arrays scan only. SPM is RF (AR 371), so DCU data is the only SRAM. Waiting: TI's BIST style. Then
-  update the DCU tab arrays paragraph and carry it into dcu-impl.md. TI-472/473: no action (TI-473
-  fixed 128w SRAM launch to 16.3; 512w stays TI-470's 18.5, 6.5 left).
-- TI-467 (DA, 2026-11-17): macro size per instance, RF 512 B-8 KiB, SRAM 4-32 KiB (check-ngd MACRO-1,
-  rtl/macro-waivers.json). MA-18 (rev 74): no waiver. Data bank = 2 x (512w x 512b, 32 KiB) SRAM, 16 in all
-  (MA rev 75, TI-469: size penalty 20% at a type's minimum, 0 at max; 16 KiB fallback only if timing fails;
-  TI 470: 512w SRAM addr setup 13.1, rdata launch 18.5, 6.5 NGD left: flopped rdata fits);
-  tag RF word = the set (8 x 35 tags + 7 PLRU, 64 x 288 b, 2,304 B, 8 instances; hit's LRU write-back dropped
-  if a fill wrote the set since its read); payload store RF only (5,760 B, or 2 x 2,880 B); window table RF
-  512 B passes: TI-468 (DA) rules limits inclusive. Size waivers are written by the block architect (MA
-  for MIU/DCU), DA approves before block completion. DCU tab rev 43, MIU tab rev 137.
-
-- TI-466 (DA, 2026-11-17): no SRAM byte enables; only ccv_common_rf_1r1w_be has wmask (4.5x SRAM/bit).
-  MA-17 (rev 71, Needs AR, TI FYI): store hit = its lookup's line read + D3 merge + whole-line write in the
-  bank's next free slot (2 slots a store); same-line lookups wait for the write; partial miss merges in the
-  fill buffer. DCU tab rev 41 (.14745, Arrays para). Fallback: idle-cycle write buffer with forwarding.
-  AR 365 (open-loop): (a)=MA-17, cm128 late loads 3.30->4.10% (2x 7.03->8.28%); (b) 1-bit lead_store,
-  read deferred: late loads unchanged, DCU deferred queue 5 (2x 15). MA rev 72: (a) now; (b) only if Phase 1
-  shows >0.2% on S1. Summary doc rev 20 updated. AR 366 (MA-17 as written): cm128 3.30->4.14%; 2x
-  7.05->9.10%, 40% of it same-line wait. MA rev 73: Phase 1 runs (a), (a+f: forwarding write buffer), (b)
-  closed-loop on S1; cheapest within 0.2% of best wins.
-
-- TI-465 (DA, 2026-11-17): macro pin timing. Addr setup = decode + 6 (SRAM) / 4 (RF); data setup 8/6;
-  rdata launch = static D:1 mux / 1.5 + 6/4 (128w SRAM 512b: 18.6, about 6 NGD left). MA rev 70: Phase 1 sizes
-  macros (words x width) per bank to fit, rdata straight into a flop; any shortfall is a hit stage on DI's
-  measured need (PF-51). Carry into docs/dcu-impl.md and the Phase 1 resource model.
-
-- DA ruling (TI-461, 2026-11-16): no task carries a date; best effort in priority order; a dependency
-  is met by reordering, never a due date. No dates on rows, handoff items or promises.
-
-- Sweep 2026-11-17: register had nothing for MA. Merged ccr-126afa13 9, ccr-183cc441 62,
-  ccr-3868632d 33, ccr-57eff422 24, ccr-80102643 17, ccr-9eb50716 7, ccr-c22116ce 9 (all clean);
-  full gate PASS on db5a70de (ngd 3.9h, cg 3.6h), pushed. Criss-cross sweep merges have ~8
-  merge bases and take minutes each: run them via tools/bg-run.sh, never in the foreground.
-- Sweep 2026-11-16: 9 branches merged (merge commits; 2 slow, multiple merge bases). TI-455: AR 362
-  lead landed (e6b1dd68); TI 457: AR 364 + DCU_BANKS 8, DCU_BANK_AGE 16, lead_set_index at 1861cc51. Only MI/DI blocker left: Daniel reads
-  the summary, then docs/miu-impl.md + docs/dcu-impl.md. CP-83: coremark-derived-pl-priv in a9241c2.
-
-- 2026-11-16: DA rev 123 (Daniel): SRAM is 1RW (6T) only, accessed every other cycle; banking for
-  bandwidth; 1R1W or every-cycle arrays are RF at 3x area/bit; tags RF, data SRAM. MA-16 (rev 67,
-  Needs AR, TI): DCU data >= 8 half-rate banks (bits [9:7], lead bank field 2->3 bits, 48 lead flops),
-  2-cycle read assumed (fits hit 7 under B), tags RF banked like data (not 4 copies), LRU + MIU window
-  table RF, MIU memop payload store (46 Kbit) RF or 2 half-rate banks. TI: macro library; AR: 8 vs 16
-  banks. SETTLED (MA rev 68): AR 364 agreed 8 banks (16 buys <0.2% open-loop); the bank is
-  set_index's low 3 bits, so no bank field: lead = 9 bits/slot, 36 DCU lead flops (my 48 was wrong).
-  DCU gets an age bound on hole-filling, CCV_DCU_BANK_AGE (start 16; AR saw 729-cycle starvation);
-  Phase 1 model sets it. TI 464: macro library landed 0b270eb3, checked against DA 123 (MA rev 69, matches); told TI the lead width derives from
-  CCV_DCU_SETS only. Spec tabs updated (MIU rev 136, DCU rev 39) and summary doc (rev 19).
-
-- 2026-11-15 late: doc check done (MIU tab rev 128, DCU tab rev 37: drafts -> decided, Strawman B
-  chosen, 512 KiB geometry, req_id/wire totals). AR 362 agreed B with 6 conditions (MA rev 65);
-  TI-449 lands the index lead + require 11-16. Q-42 stays open (AR, floorplan abutment).
-  Summary to Daniel delivered as a Claude doc: https://claude.ai/artifact/AEUqHyXyixyuxytWxc7mGd
-  NEXT, after Daniel reads it: docs/miu-impl.md, docs/dcu-impl.md; MI/DI start after TI-449's gate.
-  TI-450 (a5481843): the cm128priv CHECK bug was the stub MIU's completion ahead of late data;
-  fixed, cm128priv clean; also landed no-hit and CCV_DCU_SETS 512. Summary doc rev 12 says so.
-  AR 363 (PF-33/PF-47 at 512 KiB, a5481843): 0.6%/hit cycle cm128priv, 2.5% cm32priv; configured
-  down +0.59% (128K)/+1.14% (64K) per cycle. MA rev 66: L1_HIT stays 7; hit 8 only on DI's measured
-  timing need. PF-51 Signal updated.
-
-- 2026-11-15: MA-9 CLOSED (DA rev 121): MIU and DCU stay separate; merge/direct return is Phase 2,
-  priced on MI/DI's timing model (boundary hops as configurable latencies) + AR's PF-33/PF-47 at
-  512 KiB base 7/8/9. MA rev 63 answers AR-349 (Q-42 can close). The grill-me is finished. NEXT:
-  documentation check of the MIU/DCU tabs (no 'proposed' drafts, no superseded numbers), then
-  Daniel's summary, then docs/miu-impl.md and docs/dcu-impl.md.
-
-- MA 61-62 (DA in session, 2026-11-15): L1 BUILT FOR 512 KiB (8w, 512 sets, 128 B), configured
-  down by sets only; supersedes MA 60. TI to set CCV_DCU_SETS 512. DCU tab Geometry updated (rev 24;
-  the Capacity item's history below it still reads as history). Pinged AR for the PF-33/PF-47 status
-  on -priv at 512 KiB, hit base 7/8/9: that curve is the MA-9 number.
-  DA: fixed 512 KiB hit latency at every configured size for the first implementation; the
-  size-following latency is PF-51 in docs/perf-register.md (owner MA). TI-447: CCV_DCU_SETS 512
-  in params (6d36c1b2, lands with ti-nohit). Asked Daniel whether TI should log the 512 KiB decision
-  in the DA tab.
-- MA 60 (re:AR 360, superseded by 61): capacity on -priv: cm128priv 64/128/256/512 KiB = 2.133M/1.947M/1.928M/1.925M
-  (128 KiB takes 8.7 of 9.7 pts); cm32priv -0.17%, S1 flat. Accepted: 64 KiB baseline, Phase 1
-  resource model prices 64 and 128 KiB; area delta to Daniel in the summary (corpus sweep DA rev 95
-  decides). AR 360 (2): operand CHECKs track misses/evictions (672/128/0/32 lines), cm128priv only;
-  TI naming the owner; MA checks the spec's fill/return order against the cause.
-- TI-444 (cc MA, no ask): -priv has no ineligible load, knob k0=k1 (cm32priv 2,253,475; cm128priv
-  22.78M cold, k1 OOM-killed); PF-33/PF-47 can re-book on -priv. 128 operand CHECKs on cm128priv
-  (consumer reads before load lands, no replay): TI bisecting with RCU/OOE stubs; if it lands on
-  the MIU/DCU stubs it comes to MA.
-- Sweep 2026-11-15 pushed 313d6c04, SCOPED PASS 24/24 (ngd 2.6h). AR 358 made coremark-derived-priv the perf baseline (MA 59 taken); TI 442
-  moved benches (cm32priv/cm128priv). AR 356: stub gets MA-4 eligibility + no-hit, knob off/on
-  runs pending (TI). AR re-books PF-33/PF-47 on -priv: the MA-9 merge numbers come from those.
-
-- MA 57-58 (TI 440-441): cm32 gathers are all 25-32 lines (one per lane), PF-46 per-thread
-  blocks via ordinary .global, none in IS-24's window: ports closed as a fix (no 6/8-port
-  pricing in Phase 1). CP-82: coremark-derived-priv already uses the window; MA 59 asks AR to make it the
-  sweep baseline (.global secondary); Phase 1 sizes on the window form.
-  1-line late loads are stub effects; endorsed TI's AR 356 stub change (first pass first).
-
-- MA 55-56 (re:TI-437, AR 353-354, TI 438): no-hit settled. CCV_LAT_MIU_NOHIT_A2 = 2 (A1 at H,
-  A2 at H+1, launch H+2); CCV_LAT_L1_NOHIT = issue-to-H + 2 + HOP = 9 under PF-47 (TI applied).
-  MA 55's L1_WAKE-5 withdrawn (it moved with L1_HIT).
-- Phase 1 model: report max memop hold against CCV_P_TIMEOUT_MEMOP 20480 (stub's cm128 hit
-  19201, TI 436, from its global head-of-line block); send the no-hit for OI-142's knob.
-
-- Sweep 2026-11-14: merged 9 branches (+3 updates after a restart killed the first gate);
-  RA.md conflicts kept RA's newest (d4d4976c). Pushed 9d3acbae, SCOPED PASS 24/24.
-  For Phase 1: OI-142's l1_nohit knob waits on MA's model sending no-hits; AR 351 set
-  CCV_LAT_RCU_ADDR_BASE = 1 (L1_WAKE 13, L1_CMPL 14), so PF-33's merge numbers move.
-
-0. MA rev 51-52 (re:AR-350, TI-424): memop watchdog CCV_P_TIMEOUT_MEMOP = CCV_MEMOP_CREDITS x
-   CCV_P_TIMEOUT_MEM = 20480 (spec MIU blocks a warp only on its own; rev 50's 81920 withdrawn,
-   it was the stub's global head-of-line queue); TI applies
-   with an 8192 control and a bounded cm128 check. Caveat for Phase 1: measure DCU miss rounds
-   per 32-line memop; if >1 it joins the derive. AR-349 answer and the MA-9 close wait on
-   Daniel's OK of: close MA-9 with latency moved to the timing model; partition a Phase 2
-   decision priced on configurable boundary latencies; 64 KiB stays baseline.
-
-1. MA-9 (MIU-DCU boundary): waits on AR's capacity sweep (64 vs 512 KiB, L1_HIT
-   5/7/8). When it closes, the grill-me is finished.
-2. Then: the summary to Daniel (all MA rows, decisions, what changed in the spec
-   tabs), and confirm everything is documented. Only after that, MI and DI
-   handoffs (docs/miu-impl.md, docs/dcu-impl.md).
-3. MA-15 closed (MA 47-48; TI-420, a46afef7): all 5 items in, entry-free credits default.
-   For DI's handoff: rtl/macro/ccv_common_sram_{1rw,1r1w}.sv; 1r1w same-cycle read of the
-   written word returns OLD data (DCU forwards fills itself); W a multiple of 8 (pad tags).
-   TI's a46afef7 adds tools/gate-wait.sh <job log> (exit 3 rerun, 4 killed) once merged.
-4. Phase 2 (TI-445, DA ruling: a module's owner (MI/DI) sets/moves an NGD port budget where
-   check-ngd times the connection (parent has a unit) and passes; MA still sets the budgets
-   for unmeasured parents, the MIU/DCU block boundaries and boundary-wired ports; DA rev 120): module partition, per-port NGD budgets, index-lead schema row (after
-   AR's sweep), the payload-slot macro decision.
+000000. MA-53 RULED (rev 312, MIU tab 278; MI-83): send state per MQ entry (40) in flops, records keep return state (~240 each); ~85.8k total vs 125.9k; RF rejected (gather +21%). Load entry+credit now free once last pass past A2 (A1/A2 failures need the row); req_id's line in miu_ids (+6,560). MI-84 confirmed no change; MA-54 (rev 313) to TI: record credit at last pass launch+2, non-record one-line miss unchanged contract+1. AR 453 wrote cost line ~+257-279k. MI-85 ruled (rev 314, MIU tab 280): post-DCU failures re-ask from miu_ids row (88 bits) via miu_pass class ri, never reach miu_rec; re-ask store overflow-free by construction. TI-662 applied MA-54 (1); MA rev 315: TI exact-cycle stub assertion, MI exact-cycle free assertion in MIU; MA-54 closes when both land. MI-86: miu_rsp flop-driven inputs arrival 2.0 (rev 316). MI-87 (rev 317): MI-85 built (pending bit per id, ri class), MA-54 model assertion done; xv/tk arrival 2.0; add per-id QN x 256 re-ask bound assertion. TI-659: MA-52 landing in two steps.
+00000. MA-53 (rev 307): MA's record cost was wrong (200 flops; true ~1,566 incl. 32 lane VA lines, ~125k at 80; DA rev 137's +187-209k is really ~+296-318k). Told Daniel. Proposal: VA lines + sent bits per MQ entry (40) in an RF, records keep return state (~16k). MI to confirm/price, AR to correct DA 137 cost line. MI-80 (rev 308) replaces MI-79 ruling: hits use miu_rec query port (qm at R1); id-read responses carry mask in miu_ids row (47 bits, +5,120, or RF); pass-vs-pass yield confirmed. MI-81 (rev 309): due stamp dropped (floor as assertion), miu_late arrivals 2.0, miu_out counts cmpl credits; MI checks channel depth covers hits (else TI row). TI-657: MA-50 TI side built on ti-r75, lands next bundle. AR 451 corrected DA 137/138 cost line (+296-318k as specified; final after MI prices split). AR 450 agreed MA-52 with conditions; lead_req_id budgets DCU out 10, MIU in 15 (rev 306). DI-89 priced; MA ruled (A) lead with rsp valid (rev 311); MA-52 (3) now TI's: add lead_req_id, drop payload req_id, retire CCV_DCU_NOTICE. MI-82: cmpl credit depth covers hits, no TI row.
+0000. MA-52 (rev 305): MI-77 measured (c) at +0.95% S1 (+0.42% with notice port); MA rules (d) req_id lead field on ccv_dcu_miu_rsp (+0), pending DI price/feasibility per response kind and AR agreement; then TI row (lead_req_id, retire CCV_DCU_NOTICE). (c) stands until then.
+000. MA rev 302 (DCU tab rev 161): DI-87 ruled (1) (a) data SRAMs move into dcu_bctl (CG-5), (2) flop 72 recomputed check bits, syndrome = XOR at D5 (+1 NGD); DI-88 (rev 304, DCU tab 163): wdata selects also in dcu_bctl, dcu_bdat read side only. TI-655 agreed (AR 449 concurs): ccv_common_err N=64, ids dense {bank[2:0], instance[2:0]} bank-major; AR to confirm. DA rev 138: PHYS 255 (8-bit names), ROB 64 (OA 562); MA-50/51 unchanged; MI prices records 72 vs 80 after OI's peak-lines run (OA 564: MI has the point). MA-50 (4) bar from OI's measured figure (OA est. 7.65-7.72).
+00. DANIEL RULED PF-55 (DA rev 137): PHYS 256, 8-bit names, N-b off, ~7.7
+    B/cycle one-line streams. MA-49 CLOSED. MA-50 (TI): MEMOPS_INFLIGHT
+    8->80, credit doc/check at last line's send, check-kernel bar ~7.7,
+    watchdog check. MA-51 (MI): option B model+RTL, records 80 w/ payload
+    copy, no mode-2; price 72 vs 80 at OA's final ROB (64/96), lower to
+    smallest within 0.2%. MIU tab rev 275. DI: no change.
+  - DI-85 ruled (MA rev 299, DCU tab rev 158): 64 err arrays {bank,inst},
+    one event per bank read (UE>CE, lowest word), track instance 3 bits,
+    256 flops. TI to confirm ccv_common_err takes 64.
+0a. (history) MA-49 (MA rev 291, AR owns): Daniel asked for COMPLETE pricing of PF-55
+    relaxed to 8 B/cycle at latency 1,000 (not a ruling; 16 stands). OA/OI
+    sweep OOE windows below A with/without mode 2; MI runs records 64/80;
+    TI prices credits; AR summarizes for Daniel. MA estimate: ~13.0k (64) /
+    16.2k (80) + ~0.3k mode 2. Confirm the MIU line when MI measures.
+    TI-650: credits option B (free at return records, credits 10, MQ 40);
+    MA agreed (rev 292). OA 555: r64q64p256 7.58/7.41/7.54, r64q128p320
+    8.74; names don't bind at r64 so mode 2 likely not needed; candidate
+    ROB 64, RS_RCU 80-96, P256, RS_MIU 64-80. OI-287 RESULT: ROB 64,
+    RS_RCU 80, RS_MIU 80, PHYS 288, N-b off: 8.68/8.69/8.70, S1 +0.01%,
+    79 lines peak, ~-208k flops vs A. MA rev 293: MIU line 80 records
+    ~16.2k, no mode 2 (64 can't reach 8). MI to confirm with option-B
+    credits (OI ran credits 128). OA assembles; AR summarizes for Daniel.
+    AR 447: summary to Daniel (8 B/cycle ~+220-242k, A +403k, B +416k, D
+    +621k+). TI-652 credit point = MA's (rev 294). MI-73: option B measured
+    8.66/8.46/8.55, S1 +0.00%, no MIU bind (rev 295). MA's part DONE;
+    waits on Daniel's scope ruling (record in DA tab when he rules).
+    TI-654/MI-74 ruled (rev 296): credit frees at the LAST line's send, not
+    the first record's take. MI-75 (rev 297): credits closed at 40;
+    streamx2/x4 reach 15.5-15.8 B/cycle at the point (DCU ids 128 bind).
+    A record holds a memop's lines, not one line (rev 294 arithmetic fixed).
+  - MI-76 ruled (MA rev 298, MIU tab rev 269): pass's {record,L} at R1 via
+    (a) hitq {pass,tag} for hits; (b) notice read port only under
+    CCV_DCU_NOTICE=1 (off by default); (c) un-noticed responses read id at
+    R2, data R3. miu_ids 15 bits x 160 = 2,769 flops. MI reports S1 w/ (c).
+0. MA-45 / PF-55 costing (above). Slice change only after Daniel decides
+   (AR 438).
+1. MA-46 landing (above).
+2. Push handoff commits through gate-push.
+3. Rule on MI's MA-39/41/42 alignment reports as they arrive.
+4. TI-614: check DCU read paths against the scan-mux level on macro reads
+   when TI's landing row arrives.
+5. Sign the DCU bank parent's CCV-L23 relook-loop declaration when DI raises
+   it (DI-71).
+6. Snapshots refreshed: miu-spec rev 311, dcu-spec rev 167 (refresh after
+   each batch of tab edits).
+7. MA-33/35 figures row: missrun/plog were identical at 64/128/512 sets.
+   cm128 runs one at a time if still wanted.

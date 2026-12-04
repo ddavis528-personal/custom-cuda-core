@@ -27,9 +27,16 @@ Daniel, 2026-10-17 (docs/rtl-coding-style.md, "Logic depth"):
          floor(2 * 25 / 3) = 16 NGD input to output, not the whole stage, as
          its parent's logic will share the stage with it (Daniel,
          2026-10-19); a
-         checker-only observation port is exempt; and a channel the
+         checker-only observation port is exempt; a channel the
          generated hardening wrappers carry across themselves, the one
-         feedthrough allowed (rtl/top/, never a unit here).
+         feedthrough allowed (rtl/top/, never a unit here); and, named
+         (Daniel, AR 415 (5) option A), a flopped sending end's credit and
+         stall reaching the same channel's valid and lead through
+         ccv_common_cr_go and the block's want (AR 434 (2)), and its
+         receiving twin (AR 434 (1)): the same channel's boundary valid
+         reaching a credit wired from ccv_common_cr_dst through the block's
+         release decision; found structurally (cr_go_paths) and timed as
+         the pair of port budgets, credit, stall and valid arriving at 0.
   SHARED A register that drives an output is held, on every path it starts,
          to the flops inside as to any output, within that output's
          required time (Daniel, 2026-10-19): a flop on a critical path out
@@ -108,7 +115,9 @@ The rules, as findings:
          before the edge; write data and mask, CCV_NGD_<SRAM|RF>_DATA_SETUP;
          read data launches at a static D:1 read mux W bits wide over
          CCV_NGD_MACRO_READ_DYN_PCT / 100 (a dynamic mux), plus
-         CCV_NGD_<SRAM|RF>_READ_GUARD. The decode and the mux are measured,
+         CCV_NGD_<SRAM|RF>_READ_GUARD, plus the wrapper's scan injection
+         mux (a 2:1 mux's data input to its output; Daniel, 2026-11-28),
+         which every read path passes. The decode and the muxes are measured,
          synthesised and timed as a unit is, the fanout term included
          (macro_ref()). So a path from a flop, an input at its arrival or
          a macro's output at its launch to a macro's input pin is held to
@@ -119,7 +128,17 @@ The rules, as findings:
          data leaves (the 1RW SRAM's, two cycles: DA tab rev 123, MA-16),
          so it is an endpoint as the write address is; the parent's flop
          that takes rdata is the one its read-valid reaches (a lockstep's
-         matter, not a depth's; check-skel.sh).
+         matter, not a depth's; check-skel.sh). A macro's BIST and repair
+         pins (DA rulings TI-474 to TI-476; class "bist") and its scan_en
+         (class "dft") are tied off in mission mode and timed by no one
+         here: BIST and scan insertion time them.
+  MACRO-3 a BIST broadcast group (DA rulings TI-474 to TI-476): the macro
+         instances of a block with the same BIST_GROUP above 0 share one
+         BIST broadcast connection, and hold at most
+         CCV_MACRO_BIST_GROUP_MAX_BYTES (32 KiB) of data together, counted
+         as MACRO-1 counts (DATA_W x D / 8, before ECC and the spares);
+         BIST_GROUP 0, the default, is a group of its own. Checked per
+         unit and per block (its every instance path).
 
 Modules that broke a default when the rule was made sit on
 rtl/ngd-ratchet.json, awaiting budgets or a redesign; the list only
@@ -184,6 +203,47 @@ RATCHET_BASELINE = {(m, k) for m, ks in {
 # finding over its cap, and an entry that now meets the rule all fail. Never
 # add to the baseline: a path written since meets the rule with the term.
 FANOUT_BASELINE = os.path.join(ROOT, "rtl", "ngd-fanout-baseline.json")
+# Macro read paths the scan wrappers put over the stage (Daniel, DA
+# 2026-11-29, TI-628): the scan ruling's injection mux on every macro's rdata
+# (+2.2 NGD, TI-614) pushed dcu_btag's tag compare from 24.2 to 26.4, and
+# Daniel took it now, to flush such design issues while the
+# microarchitecture is still flexible. Each stands here, keyed as its NGD-8
+# finding is and capped at its value; rtl/ngd-ratchet.json's "macro" holds
+# the caps, which may only fall, and an entry that meets the rule must go.
+# DI owns the retime. Never add to this without a DA ruling.
+MACRO_BASELINE = {
+    "dcu_btag": {
+        "NGD-8 g_rf[0].u_rf.rdata": 26.4,
+        "NGD-8 g_rf[1].u_rf.rdata": 26.4,
+    },
+}
+
+
+def capped_ratchet(name, caps, base, found, value, where):
+    """The bookkeeping of a capped ratchet (the fanout term's, the macro
+    paths'): `caps` {module: {key: cap}} as rtl/ngd-ratchet.json holds them,
+    `base` their baseline, `found` {module: set(keys)} as measured, `value`
+    {(module, key): depth}. Returns the failures: an entry not in the
+    baseline, one capped above it, a finding over its cap, an entry that now
+    meets the rule."""
+    fails = []
+    for mod, ks in sorted(caps.items()):
+        for k, cap in sorted(ks.items()):
+            b = base.get(mod, {}).get(k)
+            if b is None:
+                fails.append("%s ratchet: %s %s is not in its baseline; the list only shrinks"
+                             % (name, mod, k))
+            elif cap > b + EPS:
+                fails.append("%s ratchet: %s %s capped at %g, above its baseline %g; a cap only "
+                             "falls" % (name, mod, k, cap, b))
+            elif mod in found and k not in found[mod]:
+                fails.append("%s ratchet: %s %s now meets the rule: remove it from %s"
+                             % (name, mod, k, where))
+            elif (mod, k) in value and (value[(mod, k)] is None
+                                        or value[(mod, k)] > cap + EPS):
+                fails.append("%s ratchet: %s %s at %s NGD, over its cap %g: a capped path may "
+                             "only get shorter" % (name, mod, k, value[(mod, k)], cap))
+    return fails
 EPS = 0.005
 # Wake taps (AR's register rev 336, on RI-25 (4), option (b)): a block input
 # that is not a credited channel's _wake but that the block ORs into its
@@ -733,6 +793,7 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     key_info = cg.net_key_info(d["modules"])
     capture = captures(d, set(blackbox), reset)
     macros = macro_cells(d)
+    groups = macro_groups(d)
     cut = ungate(d, set(blackbox))
     ug = os.path.join(work, "ug.json")
     json.dump(d, open(ug, "w"))
@@ -744,11 +805,11 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     def mapped_timing(how, out):
         r = abc_cached("read_blif %s; read_library %s; strash; dch; %s; "
                        "print_stats; write_blif %s" % (blif, GENLIB, how, out), blif, out)
-        m = re.search(r"delay\s*=\s*([\d.]+)", r.stdout)
-        if r.returncode or not m:
+        d = abc_delay_text(r.stdout)
+        if r.returncode or d is None:
             raise SystemExit("check-ngd: %s: ABC failed:\n%s"
                              % (work, (r.stdout + r.stderr)[-2000:]))
-        t = Timing(out, float(m.group(1)), lib, widen)
+        t = Timing(out, d, lib, widen)
         if abs(t.abc_like - t.abc) > EPS:
             raise SystemExit("check-ngd: %s: the timing pass's longest path, %.2f NGD, is not "
                              "ABC's, %.2f (%s)" % (work, t.abc_like, t.abc, how))
@@ -799,6 +860,7 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
                 q_out[q][p] = min(v, tr.q_out.get(q, {}).get(p, v))
         t.q_out = q_out
     t.cut, t.regname, t.capture, t.macros = cut, reg_names(d), capture, macros
+    t.groups = groups
     t.key_info = key_info
     if keep:
         t._r = tr
@@ -852,11 +914,124 @@ def children(module, files, modules):
     return out
 
 
+# The named exceptions to NGD-5 (docs/rtl-coding-style.md, "Nothing straight
+# through"). Sending (Daniel, AR 415 (5) option A): at a flopped sending end,
+# credit and stall reach the same channel's valid, and its lead (cr_src's
+# lead_o = lead_d & go at FLOPPED 1; AR 434 (2)), through ccv_common_cr_go
+# and the block's want. Pins by the kind each starts: credit and stall
+# arrive at 0 (the boundary flop's), want and lead_d at their ports'
+# arrivals. Receiving (AR 434 (1), AR's ruling extending Daniel's AR 415 (5)
+# A): at a flopped receiving end the block's release decision (land_rel,
+# land_hold, rel_n) reaches ccv_common_cr_dst's credit_o / credit_n in the
+# cycle; an output wired from those is a credit return, which the same
+# channel's boundary valid may reach through the block's logic, arriving at
+# 0, and no other input.
+CR_GO = "ccv_common_cr_go"
+CR_SRC = "ccv_common_cr_src"
+CR_DST = "ccv_common_cr_dst"
+CR_GO_PINS = (("credit_in", "credit"), ("stall", "stall"), ("want", "want"))
+CR_SRC_LEAD = CR_GO_PINS + (("lead_d", "lead"),)
+CR_DST_PINS = ("land_rel", "land_hold", "rel_n")
+CR_DST_OUTS = ("credit_o", "credit_n")
+CR_ZERO = ("credit", "stall", "valid")
+
+
+def cr_channel(port, sig):
+    """The channel prefix of a block port named <prefix><sig>[_n], or None:
+    a_credit -> a_, foo_s1_valid -> foo_s1_ (tools/gen-top.py's naming)."""
+    m = re.match(r"^(.*?)%s(?:_n)?$" % re.escape(sig), port)
+    return m.group(1) if m else None
+
+
+def cr_go_paths(name, top, files, params=None, defines=()):
+    """The named exceptions' structure in `top` at its parameters, as
+    ({(input port, output port): kind}, {output ports that return a
+    credit}): an input wired, every bit and by wire alone, to a cr_go
+    instance's credit_in, stall or want pin, or to a cr_src's credit_in,
+    stall, want or lead_d, and an output wired the same way from that
+    instance's go (or cr_src's valid_o, lead_o); an input wired to a cr_dst's
+    land_rel, land_hold or rel_n and an output wired from its credit_o or
+    credit_n, the latter also a credit return. Through any depth of
+    children, each holding it the same way. Read structurally (Yosys's
+    hierarchy and proc, nothing flattened), so a path that leaves the
+    instance's output through logic, or enters it other than at those pins,
+    is not one: it stays NGD-5. Empty unless the unit's files hold one of
+    the three modules."""
+    texts = [open(os.path.join(ROOT, f)).read() for f in files]
+    if not any(re.search(r"\bmodule\s+(%s|%s|%s)\b" % (CR_GO, CR_SRC, CR_DST), t)
+               for t in texts):
+        return {}, set()
+    work = os.path.join(BUILD, "crgo_" + name)
+    os.makedirs(work, exist_ok=True)
+    jf = os.path.join(work, "struct.json")
+    cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
+            % (" ".join("-D%s" % x for x in defines),
+               " ".join(["rtl/ccv_assert_pkg.sv"] + list(files)))]
+    if params:
+        cmds.append("chparam %s %s" % (" ".join(
+            "-set %s %s" % (k, v) for k, v in sorted(params.items())), top))
+    cmds += ["hierarchy -top %s" % top, "proc", "chformal -remove", "opt_clean"]
+    r = cg.yosys_json(cmds, jf)
+    if r.returncode:
+        raise SystemExit("check-ngd: %s: the structural read for the credit ends failed:\n%s"
+                         % (name, (r.stdout + r.stderr)[-2000:]))
+    mods = json.load(open(jf))["modules"]
+    cg.clean_unit_build(work)
+    memo = {}
+
+    def through(mn):
+        """([(input port, output port, kind)], {credit-return outputs}) of mn."""
+        if mn in memo:
+            return memo[mn]
+        memo[mn] = ([], set())
+        m = mods[mn]
+        ins = {p: v["bits"] for p, v in m["ports"].items() if v["direction"] == "input"}
+        outs = {p: v["bits"] for p, v in m["ports"].items() if v["direction"] == "output"}
+        res, ret = set(), set()
+        own = cg.src_name(mn)
+        if own == CR_SRC:
+            res |= {(pin, "lead_o", kind) for pin, kind in CR_SRC_LEAD
+                    if pin in ins and "lead_o" in outs}
+        if own == CR_DST:
+            res |= {(pin, o, "release") for pin in CR_DST_PINS for o in CR_DST_OUTS
+                    if pin in ins and o in outs}
+            ret |= {o for o in CR_DST_OUTS if o in outs}
+        for c in m.get("cells", {}).values():
+            t = c["type"]
+            kret = set()
+            if cg.src_name(t) == CR_GO:
+                pairs = [(pin, "go", kind) for pin, kind in CR_GO_PINS]
+            elif t in mods:
+                pairs, kret = through(t)
+            else:
+                continue
+            conn = c["connections"]
+            for po in kret:
+                ob = conn.get(po)
+                ret |= {q for q, qb in outs.items() if ob and qb == ob}
+            for pi, po, kind in pairs:
+                ib, ob = conn.get(pi), conn.get(po)
+                if not ib or not ob or any(isinstance(x, str) for x in ib):
+                    continue
+                for p, bits in ins.items():
+                    if bits != ib:
+                        continue
+                    for q, qb in outs.items():
+                        if qb == ob:
+                            res.add((p, q, kind))
+        memo[mn] = (sorted(res), ret)
+        return memo[mn]
+
+    tn = next(n for n, v in mods.items() if v.get("attributes", {}).get("top"))
+    pairs, ret = through(tn)
+    return {(i, o): k for i, o, k in pairs}, ret
+
+
 class Unit:
     def __init__(self, spec, src):
         self.spec, self.src = spec, src
         self.name, self.module = spec["name"], spec["module"]
-        self.t, self.h = None, []
+        self.t, self.h, self.cr, self.cr_ret = None, [], {}, set()
 
     def measure(self, lib=LIB, budgets=None, modules=None):
         """Flattened, the module's ports; and, if it instantiates a design
@@ -869,6 +1044,9 @@ class Unit:
                          bbfiles, s.get("params"), s.get("defines", []))
         self.jf = jf
         self.t = map_and_time(work, jf, bbs.keys(), lib, s.get("reset"))
+        self.cr, self.cr_ret = cr_go_paths("u_" + self.name, self.module, s["files"],
+                                           s.get("params"),
+                              s.get("defines", []))
         if budgets is not None and children(self.module, s["files"], modules or {}) - set(
                 budgets.inner):
             self.h = converge("u_" + self.name, self.module, s["files"], bbfiles, budgets, lib,
@@ -928,7 +1106,21 @@ class Budgets:
     input arriving at CCV_NGD_BUDGET - CCV_NGD_PORT. A combinational helper
     timed only inside its parent says so instead, and has no ports:
 
-      {"module": "ooe_pick", "inner": true, "by": ..., "date": ..., "why": ...}"""
+      {"module": "ooe_pick", "inner": true, "by": ..., "date": ..., "why": ...}
+
+    A port's budget may differ by the module's parameters (RI-86, TI-702):
+    its entry is then a list of entries, each with an optional "when":
+    {"PARAM": value, ...}, matched against the parameters of the unit
+    measuring the module, or of the instance a parent cuts out at it:
+
+      "credit_o": [{"when": {"FLOPPED": 0}, "required": 0.0, "by": ..., ...},
+                   {"required": 20.0, "by": ..., ...}]
+
+    The first entry whose "when" every parameter matches wins; the one
+    without "when", last, is the fallback. A list read at parameters no
+    entry matches, with no fallback, or whose "when" names a parameter the
+    module lacks, is refused (NGD-4). A per-field entry ("<port>.<field>",
+    or one that "carries" a field) is never a list."""
 
     def __init__(self, files=(), extra=None, inner=None):
         self.e, self.files, self.inner, self.bad = {}, {}, {}, []
@@ -953,7 +1145,7 @@ class Budgets:
         self.inner.update(inner or {})
         self.lead = collections.defaultdict(dict)   # (mod, payload port) -> {field: entry}
         for (mod, port), b in self.e.items():
-            if "." in port:
+            if "." in port and not isinstance(b, list):
                 pp, _, f = port.partition(".")
                 self.lead[(mod, pp)][f] = b
 
@@ -975,18 +1167,51 @@ class Budgets:
     def is_inner(self, mod):
         return mod in self.inner
 
-    def observation(self, mod, port):
+    def bound(self, mod, params):
+        """This file's budgets with `mod`'s parameter-keyed entries read at
+        `params` (a unit's, or the instance's)."""
+        return BoundBudgets(self, mod, params)
+
+    def entry(self, mod, port, params=None):
+        """A port's entry, a parameter-keyed one (a list; RI-86, TI-702)
+        read at `params`: the first whose "when" matches, else the fallback;
+        refused (SystemExit, NGD-4) with neither, or a "when" naming a
+        parameter `params` lacks."""
         b = self.e.get((mod, port))
+        if not isinstance(b, list):
+            return b
+        where = "%s.%s (%s)" % (mod, port, self.files.get(mod, "selftest"))
+        if params is None:
+            raise SystemExit("check-ngd: NGD-4 %s: a parameter-keyed budget read where the "
+                             "module's parameters are not known" % where)
+        have = {k: param_value(v) for k, v in params.items()}
+        for x in b:
+            w = x.get("when") if isinstance(x, dict) else None
+            if not w:
+                return x
+            unknown = sorted(set(w) - set(have))
+            if unknown:
+                raise SystemExit("check-ngd: NGD-4 %s: \"when\" names %s, not a parameter of "
+                                 "%s (it has %s)" % (where, ", ".join(unknown), mod,
+                                                     ", ".join(sorted(have)) or "none"))
+            if all(have[k] == param_value(v) for k, v in w.items()):
+                return x
+        raise SystemExit("check-ngd: NGD-4 %s: no entry matches %s's parameters (%s) and "
+                         "none is the fallback (an entry without \"when\")"
+                         % (where, mod, ", ".join("%s=%s" % kv for kv in sorted(have.items()))))
+
+    def observation(self, mod, port, params=None):
+        b = self.entry(mod, port, params)
         return bool(b and b.get("observation"))
 
-    def required(self, mod, port):
-        b = self.e.get((mod, port))
+    def required(self, mod, port, params=None):
+        b = self.entry(mod, port, params)
         if b and b.get("observation"):
             return STAGE
         return float(b["required"]) if b and "required" in b else PORT
 
-    def arrival(self, mod, port):
-        b = self.e.get((mod, port))
+    def arrival(self, mod, port, params=None):
+        b = self.entry(mod, port, params)
         return float(b["arrival"]) if b and "arrival" in b else STAGE - PORT
 
     def check(self, units, modules, leads=None):
@@ -1015,8 +1240,48 @@ class Budgets:
             if any(u.module == mod and u.t is not None and u.t.nflops for u in units):
                 fails.append("NGD-4 %s: an inner helper has flops; only a combinational "
                              "module is timed inside its parent" % where)
-        for (mod, port), b in sorted(self.e.items()):
+        pnames = {}
+        for u in units:
+            if u.t is not None:
+                pnames.setdefault(u.module, set()).update(unit_params(u))
+        flat = []
+        for (mod, port), raw in sorted(self.e.items(), key=lambda kv: kv[0]):
             where = "%s.%s (%s)" % (mod, port, self.files.get(mod, "selftest"))
+            if not isinstance(raw, list):
+                flat.append((mod, port, raw, where))
+                continue
+            # Parameter-keyed (RI-86, TI-702): entries with "when", then at
+            # most one fallback, last; each "when" on the module's own
+            # parameters; every unit of the module matched.
+            if "." in port or not raw or not all(isinstance(x, dict) for x in raw) or any(
+                    "carries" in x for x in raw):
+                fails.append("NGD-4 %s: a parameter-keyed budget is a non-empty list of "
+                             "entries, on a whole port (never a lead field's)" % where)
+                continue
+            falls = [i for i, x in enumerate(raw) if not x.get("when")]
+            if len(falls) > 1 or falls and falls[0] != len(raw) - 1:
+                fails.append("NGD-4 %s: one fallback at most (an entry without \"when\"), "
+                             "and it is the last" % where)
+            for i, x in enumerate(raw):
+                w = x.get("when")
+                if "when" in x and not (isinstance(w, dict) and w):
+                    fails.append("NGD-4 %s, entry %d: \"when\" is a non-empty object of "
+                                 "parameter values" % (where, i))
+                    continue
+                bad = sorted(set(w or {}) - pnames[mod]) if mod in pnames else []
+                if bad:
+                    fails.append("NGD-4 %s, entry %d: \"when\" names %s, not a parameter of %s"
+                                 % (where, i, ", ".join(bad), mod))
+                flat.append((mod, port, {k: v for k, v in x.items() if k != "when"},
+                             "%s, entry %d" % (where, i)))
+            for u in units:
+                if u.module == mod and u.t is not None:
+                    try:
+                        self.entry(mod, port, unit_params(u))
+                    except SystemExit as e:
+                        fails.append("%s (unit %s)" % (str(e).replace("check-ngd: ", ""),
+                                                       u.name))
+        for mod, port, b, where in flat:
             for k in ("by", "date", "why"):
                 if not b.get(k):
                     fails.append("NGD-4 %s: no %s" % (where, k))
@@ -1052,6 +1317,71 @@ class Budgets:
         return fails
 
 
+class BoundBudgets:
+    """A Budgets with one module's parameter-keyed entries read at a
+    unit's or an instance's parameters (RI-86, TI-702); any other module's
+    are read at what a call passes."""
+
+    def __init__(self, base, mod, params):
+        self.base, self.mod, self.params = base, mod, params
+
+    def __getattr__(self, k):
+        return getattr(self.base, k)
+
+    def bound(self, mod, params):
+        return BoundBudgets(self.base, mod, params)
+
+    def _at(self, mod, params):
+        return params if params is not None or mod != self.mod else self.params
+
+    def entry(self, mod, port, params=None):
+        return self.base.entry(mod, port, self._at(mod, params))
+
+    def observation(self, mod, port, params=None):
+        return self.base.observation(mod, port, self._at(mod, params))
+
+    def required(self, mod, port, params=None):
+        return self.base.required(mod, port, self._at(mod, params))
+
+    def arrival(self, mod, port, params=None):
+        return self.base.arrival(mod, port, self._at(mod, params))
+
+
+def param_value(v):
+    """A parameter's value, comparable whether Yosys wrote it (a bit string
+    made an integer by cg.norm_params) or a budget file or a unit did."""
+    if isinstance(v, bool):
+        return int(v)
+    if isinstance(v, int):
+        return v
+    t = str(v).strip()
+    try:
+        return int(t, 0)
+    except ValueError:
+        return t
+
+
+def unit_params(u):
+    """Every parameter of the module a unit measures, at the unit's values:
+    as its netlist records them once measured, else its spec's."""
+    ki = getattr(getattr(u, "t", None), "key_info", None)
+    out = dict(cg.unit_key(u.spec, ki)[1]) if ki else {}
+    for k, v in (u.spec.get("params") or {}).items():
+        out.setdefault(k, v)
+    return out
+
+
+def inst_params(st, parent, cell, typ):
+    """An instance's parameters in a structural read: its module's values as
+    Yosys derived them, a leaf read -lib's overrides over its defaults."""
+    out = cg.norm_params(st.mods.get(typ, {}).get("parameter_default_values"))
+    if typ in st.leaf and not typ.startswith("$paramod"):
+        c = st.mods.get(parent, {}).get("cells", {}).get(cell)
+        if c is not None:
+            out.update(cg.norm_params(c.get("parameters")))
+    return out
+
+
 def parented(units, modules):
     """The design modules some unit's module instantiates. An inner helper
     among them is timed inside that parent; one that is not is held alone to
@@ -1067,6 +1397,7 @@ def findings(u, budgets, parents=frozenset()):
     An inner helper is held only to the stage: its ports are its parent's
     logic. Until a module instantiates it (`parents`), it is held alone to
     CCV_NGD_INNER input to output: the parent's logic will share its stage."""
+    budgets = budgets.bound(u.module, unit_params(u))
     t, mod, out = u.t, u.module, []
     if t.rr > STAGE + EPS:
         out.append(("NGD-1", "NGD-1 %s (unit %s): flop to flop %.1f NGD, over the %g stage"
@@ -1102,6 +1433,22 @@ def findings(u, budgets, parents=frozenset()):
     for (i, o), d in sorted(t.io.items()):
         if i in t.cut or o in t.cut or is_clock(i) or budgets.observation(mod, o):
             continue
+        kind = getattr(u, "cr", {}).get((i, o))
+        if kind is None and o in getattr(u, "cr_ret", ()) and \
+                cr_channel(i, "valid") is not None and \
+                cr_channel(i, "valid") == cr_channel(o, "credit"):
+            kind = "valid"      # the same channel's boundary valid (AR 434 (1))
+        if kind is not None:
+            # A named exception (AR 415 (5) option A; AR 434): timed as the
+            # pair of port budgets, credit, stall and valid at 0.
+            arr = 0.0 if kind in CR_ZERO else budgets.arrival(mod, i)
+            req = budgets.required(mod, o)
+            if arr + d > req + EPS:
+                out.append(("NGD-5 %s>%s" % (i, o), "NGD-5 %s (unit %s): %s %s reaches %s "
+                            "through a credit end %.1f NGD after its arrival %g, %.1f in "
+                            "all, past the output's required %g (the named exception's pair "
+                            "of port budgets)" % (mod, u.name, kind, i, o, d, arr, arr + d, req)))
+            continue
         what = ("%.1f NGD of logic" % d) if d > EPS else "a wire"
         out.append(("NGD-5 %s>%s" % (i, o), "NGD-5 %s (unit %s): %s straight through, input "
                     "%s to output %s: connect a wire directly, group logic with a "
@@ -1117,6 +1464,8 @@ def macro_pins(t):
     for nm, (cell, typ, pin, d) in t.cut.items():
         if not cg.lint.is_macro(src_name(typ)) or is_clock(pin):
             continue
+        if MACRO_PIN_CLASS.get(src_name(typ), {}).get(pin) in UNTIMED:
+            continue      # BIST, repair, DFT: tied off in mission mode, timed by no one here
         (ins if d == "input" else outs)[nm] = "%s.%s" % (cell.lstrip("\\"), pin)
     return ins, outs
 
@@ -1136,13 +1485,40 @@ def macro_pins(t):
 # the write address, with the same setup.
 # Only the _be register file has a byte mask (Daniel, 2026-11-17), timed
 # as write data.
+# BIST and repair pins (DA rulings TI-474 to TI-476): BIST's override of
+# every functional input (bist_en, a bist_ twin of each) and the spare row's
+# mux (rep_row_en, rep_row), on an SRAM the spare column's too (rep_col_en,
+# rep_col). They are class "bist": tied off at the block's top wrapper until
+# BIST insertion, static in mission mode, and not timed here (macro_contract
+# holds every macro to the full set). scan_en (Daniel, 2026-11-28) is class
+# "dft", untimed the same way: tied off with them, static in mission mode.
+# The rdata launch pays the 2:1 mux it selects (scan injection), measured:
+#   rdata launch   ... + scanmux, a 2:1 mux's data input to its output
 MACRO_PIN_CLASS = {
-    "ccv_common_sram_1rw": {"addr": "addr", "ce": "addr", "we": "addr", "wdata": "data"},
+    "ccv_common_sram_1rw": {"addr": "addr", "ce": "addr", "we": "addr", "wdata": "data",
+                            "bist_en": "bist", "bist_ce": "bist", "bist_we": "bist",
+                            "bist_addr": "bist", "bist_wdata": "bist", "rep_row_en": "bist",
+                            "rep_row": "bist", "rep_col_en": "bist", "rep_col": "bist",
+                            "scan_en": "dft"},
     "ccv_common_rf_1r1w": {"raddr": "addr", "re": "addr", "waddr": "addr", "we": "addr",
-                           "wdata": "data"},
+                           "wdata": "data",
+                           "bist_en": "bist", "bist_re": "bist", "bist_raddr": "bist",
+                           "bist_we": "bist", "bist_waddr": "bist", "bist_wdata": "bist",
+                           "rep_row_en": "bist", "rep_row": "bist", "scan_en": "dft"},
     "ccv_common_rf_1r1w_be": {"raddr": "addr", "re": "addr", "waddr": "addr", "we": "addr",
-                              "wdata": "data", "wmask": "data"},
+                              "wdata": "data", "wmask": "data",
+                              "bist_en": "bist", "bist_re": "bist", "bist_raddr": "bist",
+                              "bist_we": "bist", "bist_waddr": "bist", "bist_wdata": "bist",
+                              "bist_wmask": "bist", "rep_row_en": "bist", "rep_row": "bist",
+                              "scan_en": "dft"},
 }
+# The untimed classes: "bist" (BIST and repair) and "dft" (scan_en, the
+# wrapper's scan flops' gate and its rdata injection mux; Daniel,
+# 2026-11-28), both tied off at the block's top wrapper (params/bist.json).
+UNTIMED = ("bist", "dft")
+MACRO_DFT_PINS = ("scan_en",)
+MACRO_REPAIR_PINS = ("rep_row_en", "rep_row")
+MACRO_COL_REPAIR_PINS = ("rep_col_en", "rep_col")
 MACRO_KIND = {"ccv_common_sram_1rw": "SRAM", "ccv_common_rf_1r1w": "RF",
               "ccv_common_rf_1r1w_be": "RF"}
 
@@ -1164,6 +1540,9 @@ module ngd_ref_dec #(parameter int D = 2, localparam int AW = $clog2(D))
   (input logic [AW-1:0] a, output logic [D-1:0] y);
   always_comb for (int i = 0; i < D; i++) y[i] = a == AW'(i);
 endmodule
+module ngd_ref_mux2 (input logic a, input logic b, input logic s, output logic y);
+  assign y = s ? b : a;
+endmodule
 module ngd_ref_muxw #(parameter int W = 1, parameter int D = 2, localparam int AW = $clog2(D))
   (input logic [W*D-1:0] d, input logic [AW-1:0] s, output logic [W-1:0] y);
   always_comb begin
@@ -1176,10 +1555,39 @@ _macro_ref = {}
 MACRO_SLICE = 8
 
 
+def macro_param(c, typ, name):
+    """A macro instance's integer parameter `name`, or the macro's default
+    where the instance leaves it (None if the macro has no such parameter,
+    or its default is another parameter's name, returned as that name)."""
+    v = c.get("parameters", {}).get(name)
+    if v is not None:
+        return int(v, 2) if isinstance(v, str) else int(v)
+    src = open(os.path.join(ROOT, "rtl", "macro", typ + ".sv")).read()
+    m = re.search(r"parameter\s+int\s+%s\s*=\s*(\w+)" % name, src)
+    if not m:
+        return None
+    return int(m.group(1)) if m.group(1).isdigit() else m.group(1)
+
+
+def secded_bits(k):
+    """SECDED check bits for k data bits (ccv_common_secded_enc's R)."""
+    return clog2(k + clog2(k) + 1) + 1
+
+
+def clog2(v):
+    r = 0
+    while (1 << r) < v:
+        r += 1
+    return r
+
+
 def macro_cells(d):
-    """{cell: (macro, W, D)} for every hard macro a Yosys JSON netlist
-    instantiates: W is its rdata's width, D its parameter, or the
-    macro's default where the instance leaves it."""
+    """{cell: (macro, W, D, DW, K)} for every hard macro a Yosys JSON
+    netlist instantiates: W is its rdata's width, D its parameter, or the
+    macro's default where the instance leaves it; DW the logical (data)
+    bits of a word and K the data bits of each SECDED code word, an SRAM's
+    DATA_W and ECC_K (DA rulings TI-474 to TI-476), a register file's W and
+    None (no ECC)."""
     out = {}
     for m in d["modules"].values():
         for cn, c in m.get("cells", {}).items():
@@ -1196,8 +1604,62 @@ def macro_cells(d):
                 depth = int(dp)
             else:
                 depth = int(dp, 2) if isinstance(dp, str) else int(dp)
-            out[cn] = (typ, len(c["connections"]["rdata"]), depth)
+            w = len(c["connections"]["rdata"])
+            dw, k = macro_param(c, typ, "DATA_W"), macro_param(c, typ, "ECC_K")
+            if dw is None:
+                dw, k = w, None
+            elif k == "DATA_W":
+                k = dw
+            out[cn] = (typ, w, depth, dw, k)
     return out
+
+
+def macro_groups(d):
+    """{cell: its BIST_GROUP} for every hard macro a Yosys JSON netlist
+    instantiates (MACRO-3; 0, the default, a group of its own)."""
+    out = {}
+    for m in d["modules"].values():
+        for cn, c in m.get("cells", {}).items():
+            typ = src_name(c["type"])
+            if cg.lint.is_macro(typ):
+                g = macro_param(c, typ, "BIST_GROUP")
+                out[cn] = g if isinstance(g, int) else 0
+    return out
+
+
+def bist_group_check(where, arrays, limit=None):
+    """MACRO-3 (DA rulings TI-474 to TI-476): the macro instances that share
+    a BIST broadcast group (BIST_GROUP n > 0) hold at most
+    CCV_MACRO_BIST_GROUP_MAX_BYTES of data together, counted on their data
+    bits (DATA_W x D / 8, before ECC and the spares). `arrays` is
+    [(macro_cells' tuple, group)], one per instance path. Returns
+    (groups, failures)."""
+    limit = int(cg.param("CCV_MACRO_BIST_GROUP_MAX_BYTES")) if limit is None else limit
+    size, n, fails = collections.defaultdict(float), collections.Counter(), []
+    for m, g in arrays:
+        if g < 0 or g >= 1 << 31:
+            fails.append("MACRO-3 %s: a %s with BIST_GROUP %d: a group is 0 (its own) or a "
+                         "number above it" % (where, m[0], g))
+            continue
+        if g == 0:
+            continue
+        _, dw, d = macro_logical([m])[0]
+        size[g] += dw * d / 8.0
+        n[g] += 1
+    for g in sorted(size):
+        if size[g] > limit:
+            fails.append("MACRO-3 %s: BIST broadcast group %d, %d instance(s), holds %g bytes "
+                         "of data, over the %d one group may (32 KiB logical; DA rulings "
+                         "TI-474 to TI-476): split it into groups, which run in parallel"
+                         % (where, g, n[g], size[g], limit))
+    return len(size), fails
+
+
+def unit_groups(u):
+    """[(macro tuple, group)] for a unit's own macro instances."""
+    t = u.t
+    return [(m, getattr(t, "groups", {}).get(c, 0))
+            for c, m in (getattr(t, "macros", None) or {}).items()]
 
 
 MACRO_WAIVERS = os.path.join(ROOT, "rtl", "macro-waivers.json")
@@ -1240,6 +1702,13 @@ def macro_cost(typ, w, d):
     return pen, w * d * k * (1.0 + pen / 100.0)
 
 
+def macro_logical(macros):
+    """(macro, W, D) per instance, W its logical (data) bits (DA ruling
+    TI-476 (2)), from macro_cells' (macro, W, D, DW, K) or a plain
+    (macro, W, D)."""
+    return [(x[0], x[3] if len(x) > 3 else x[1], x[2]) for x in macros]
+
+
 def macro_efficiency(macros):
     """The array efficiency of a block (Daniel, 2026-11-17): one number for
     all its hard macros, register files and SRAMs together, the bits they
@@ -1247,7 +1716,9 @@ def macro_efficiency(macros):
     (macro_cost's weight): 1.0 for arrays all of 32 KiB SRAMs, less for
     smaller ones (0.83 at the smallest SRAM) and for register files (0.33
     at the largest, 0.22 with byte enables). `macros` is [(macro, W, D)],
-    one per instance. Returns (instances, bits, efficiency or None)."""
+    one per instance, W its logical bits (macro_logical). Returns
+    (instances, bits, efficiency or None)."""
+    macros = macro_logical(macros)
     bits = sum(w * d for _, w, d in macros)
     cost = sum(macro_cost(typ, w, d)[1] for typ, w, d in macros)
     return len(macros), bits, (bits / cost if cost else None)
@@ -1283,12 +1754,25 @@ def macro_size(insts, waivers):
             fails.append("MACRO-1 waiver %d (%s.%s) lacks %s" % (
                 i, x.get("module"), x.get("instance"), ", ".join(miss)))
             used.add(i)
-    for mod, inst, typ, w, d in sorted(set(insts)):
+    for x in sorted(set(insts)):
+        mod, inst, typ, w, d = x[:5]
+        dw, k = (x[5], x[6]) if len(x) > 5 else (w, None)
         kind = MACRO_KIND[typ]
         lo, hi = macro_size_limits(kind)
         mw, md = macro_shape_limits(kind)
-        nb = w * d / 8.0
+        nb = dw * d / 8.0
         why = []
+        if len(x) > 5 and kind == "SRAM":
+            ok = isinstance(k, int) and k >= 3 and dw % k == 0
+            want = dw + (dw // k) * secded_bits(k) if ok else None
+            if want != w:
+                fails.append(
+                    "MACRO-1 %s %s.%s: a %d-bit word is not %d data bits (DATA_W) with "
+                    "the SECDED check bits of %s-bit code words (ECC_K)%s: every SRAM holds "
+                    "SECDED ECC (DA ruling TI-474 (6)), its check bits in its word" % (
+                        typ, mod, inst, w, dw, k,
+                        ", %d bits" % want if want else ", which do not divide it"))
+                continue
         if not lo <= nb <= hi:
             why.append("%s the %d to %d bytes one %s instance may hold"
                        % ("under" if nb < lo else "over", lo, hi, kind))
@@ -1298,8 +1782,9 @@ def macro_size(insts, waivers):
             why.append("deeper than the %d words one %s instance may hold" % (md, kind))
         if not why:
             continue
-        what = "%s %s.%s, %d x %d bits (%g bytes), %s" % (typ, mod, inst, d, w, nb,
-                                                          "; ".join(why))
+        what = "%s %s.%s, %d x %d bits (%g bytes%s), %s" % (
+            typ, mod, inst, d, w, nb, ", %d data bits a word" % dw if dw != w else "",
+            "; ".join(why))
         hit = [i for i, x in enumerate(waivers)
                if (x.get("module"), x.get("instance"), x.get("macro"), x.get("W"), x.get("D"))
                == (mod, inst, typ, w, d)]
@@ -1323,10 +1808,10 @@ def macro_size(insts, waivers):
 
 
 def macro_insts(units):
-    """[(module, instance, macro, W, D)] for every hard macro the units'
-    netlists instantiate, at their parameters."""
-    return [(u.module, cell.lstrip("\\"), typ, w, d) for u in units
-            for cell, (typ, w, d) in (getattr(u.t, "macros", None) or {}).items()]
+    """[(module, instance, macro, W, D, DW, K)] for every hard macro the
+    units' netlists instantiate, at their parameters (macro_cells)."""
+    return [(u.module, cell.lstrip("\\")) + tuple(m) for u in units
+            for cell, m in (getattr(u.t, "macros", None) or {}).items()]
 
 
 def macro_size_selftest(expect, ok, small):
@@ -1344,7 +1829,7 @@ def macro_size_selftest(expect, ok, small):
            and any("u_rf" in f and "under" in f for f in fails),
            "MACRO-1: a 2 KiB SRAM and a 256-byte register file passed: %s" % fails)
     wv = [{"module": m, "instance": i, "macro": t, "W": w, "D": d, "why": "selftest",
-           "by": "TI", "date": "2026-11-17"} for m, i, t, w, d in sorted(set(si))]
+           "by": "TI", "date": "2026-11-17"} for m, i, t, w, d, *_ in sorted(set(si))]
     lines, fails = macro_size(si, wv)
     expect(not fails and len(lines) == 2 and all("awaiting" in l for l in lines),
            "MACRO-1: waivers of the small fixture did not excuse it, or were not listed as "
@@ -1360,6 +1845,41 @@ def macro_size_selftest(expect, ok, small):
     _, fails = macro_size(macro_insts([ok]), wv)
     expect(len(fails) == 2 and all("excuses nothing" in f for f in fails),
            "MACRO-1: waivers that excuse nothing were not refused: %s" % fails)
+    # SECDED in every SRAM (DA rulings TI-474 to TI-476): the fixture's
+    # SRAM is 120 data bits and 8 check bits; a word that is not DATA_W and
+    # its code words' check bits fails, with or without a size waiver; a
+    # code word that does not divide DATA_W fails; two (72,64) code words
+    # pass. The size counts data bits: a 2048 x 137 SRAM (128 data bits a
+    # word) is 32 KiB and passes, the same counted on its 137 bits is over.
+    sram = "ccv_common_sram_1rw"
+    got = [x for x in macro_insts([ok]) if x[2] == sram]
+    expect(len(got) == 1 and got[0][3:] == (128, 512, 120, 120),
+           "MACRO-1: the fixture's SRAM is not 512 x 128 bits, 120 of them data in one "
+           "code word: %s" % got)
+    bad = [("m", "e", sram, 128, 512, 128, 128), ("m", "k", sram, 137, 512, 128, 48),
+           ("m", "f", sram, 136, 512, 128, 128)]
+    _, fails = macro_size(bad, [])
+    expect(len(fails) == 3 and all("SECDED" in f for f in fails),
+           "MACRO-1: an SRAM word without its check bits, one whose code words do not "
+           "divide its data, and one a check bit short were not all refused: %s" % fails)
+    _, fails = macro_size(bad[:1], [{"module": "m", "instance": "e", "macro": sram, "W": 128,
+                                     "D": 512, "why": "selftest", "by": "TI",
+                                     "date": "2026-11-18"}])
+    expect(any("SECDED" in f for f in fails),
+           "MACRO-1: a size waiver excused an SRAM without its check bits: %s" % fails)
+    good = [("m", "one", sram, 137, 512, 128, 128), ("m", "s64", sram, 72, 4096, 64, 64),
+            ("m", "big", sram, 137, 2048, 128, 128)]
+    lines, fails = macro_size(good, [])
+    expect(not fails and not lines,
+           "MACRO-1: SRAMs of one (137,128) code word, (72,64) at 4096 words, and 2048 x "
+           "137 (32 KiB of data) failed: %s" % fails)
+    _, fails = macro_size([good[2][:5]], [])
+    expect(len(fails) == 1 and "over" in fails[0],
+           "MACRO-1: 2048 x 137 counted on all its bits did not go over 32 KiB: %s" % fails)
+    _, fails = macro_size([("m", "p", sram, 144, 512, 128, 64)], [])
+    expect(len(fails) == 1 and "wider" in fails[0] and "SECDED" not in fails[0],
+           "MACRO-1: two (72,64) code words, 144 bits, were not held to the 137-bit shape "
+           "alone: %s" % fails)
     # The efficiency line (Daniel, 2026-11-17): 0 at the largest, the full
     # penalty at the smallest, half way at the middle, more below, none above.
     full = float(cg.param("CCV_MACRO_SIZE_PENALTY_PCT"))
@@ -1443,6 +1963,22 @@ def macro_ref(what, w, d):
     to output, the better of ABC's two maps, as a critical input's is
     (map_and_time); "muxw", the mux synthesised whole, is the selftest's
     check on the slice."""
+    if what == "scanmux":
+        # The wrapper's scan injection mux (Daniel, 2026-11-28): rdata's
+        # data input to its output through one 2:1 mux, the select static
+        # (scan_en, tied off), so a bit's own path, whatever W.
+        key = ("scanmux", 1, 2)
+        if key not in _macro_ref:
+            name = "macro_ref/scanmux"
+            work = os.path.join(BUILD, name)
+            os.makedirs(work, exist_ok=True)
+            sv = os.path.join(work, "ref.sv")
+            open(sv, "w").write(MACRO_REF_SV)
+            work, jf = synth(name, "ngd_ref_mux2", [os.path.relpath(sv, ROOT)])
+            t = map_and_time(work, jf, keep=True)
+            _macro_ref[key] = min(max(v for (i, o), v in x.io.items() if base(i) == "a")
+                                  for x in (t, t._r))
+        return _macro_ref[key]
     key = (what, 1 if what == "dec" else w, d)
     if key not in _macro_ref:
         name = "macro_ref/%s_w%d_d%d" % key
@@ -1465,7 +2001,8 @@ def macro_timing(typ, w, d):
     k = MACRO_KIND[typ]
     return ({"addr": macro_ref("dec", 1, d) + macro_knob(k, "ADDR_MARGIN"),
              "data": macro_knob(k, "DATA_SETUP")},
-            macro_ref("mux", w, d) / macro_dyn() + macro_knob(k, "READ_GUARD"))
+            macro_ref("mux", w, d) / macro_dyn() + macro_knob(k, "READ_GUARD")
+            + macro_ref("scanmux", 1, 2))
 
 
 def macro_pin_times(t):
@@ -1475,18 +2012,20 @@ def macro_pin_times(t):
     for nm, (cell, typ, pin, dr) in t.cut.items():
         if cell not in t.macros or is_clock(pin):
             continue
-        mac, w, d = t.macros[cell]
+        mac, w, d = t.macros[cell][:3]
         setup, launch = macro_timing(mac, w, d)
         k = MACRO_KIND[mac]
         if dr != "input":
             out[nm] = (launch, "launches at %.1f NGD (a %d-word %d-bit read mux, %.1f static, / %g + %g "
-                       "guard)" % (launch, d, w, macro_ref("mux", w, d), macro_dyn(),
-                          macro_knob(k, "READ_GUARD")))
+                       "guard + %.1f scan mux)" % (launch, d, w, macro_ref("mux", w, d), macro_dyn(),
+                          macro_knob(k, "READ_GUARD"), macro_ref("scanmux", 1, 2)))
             continue
         cls = MACRO_PIN_CLASS[mac].get(pin)
         if cls is None:
             raise SystemExit("check-ngd: %s pin %s has no timing class (MACRO_PIN_CLASS)"
                              % (mac, pin))
+        if cls in UNTIMED:
+            continue      # tied off in mission mode; BIST or scan insertion times it
         why = ("one-hot decode of %d words %.1f + %g margin" % (d, macro_ref("dec", 1, d),
                                                                 macro_knob(k, "ADDR_MARGIN"))
                if cls == "addr" else "%s data setup" % k)
@@ -1505,6 +2044,7 @@ def macro_findings(u, budgets):
     arrival), a macro output to it (io, from that macro's launch); from a
     macro output, at its launch, to the flops (ir) and to an output (io,
     against its required time). Keyed by the macro pin."""
+    budgets = budgets.bound(u.module, unit_params(u))
     t, mod, out = u.t, u.module, []
     pins_in, pins_out = macro_pins(t)
     if not pins_in and not pins_out:
@@ -1512,6 +2052,8 @@ def macro_findings(u, budgets):
     times = macro_pin_times(t)
     where = "%s (unit %s)" % (mod, u.name)
     for p, nm in sorted(pins_in.items()):
+        if p not in times:
+            continue      # a BIST or repair pin (class "bist"), untimed
         setup, how = times[p]
         worst = (t.ro.get(p, NEG), "its flops")
         for (i, o), d in t.io.items():
@@ -1547,6 +2089,7 @@ def finding_value(u, budgets, key):
     to flop, NGD-2's output ready time, NGD-3's arrival plus logic, NGD-6's
     input to output, NGD-7's reach from the register; None for NGD-5, which
     has no depth to cap (a path straight through is refused at any depth)."""
+    budgets = budgets.bound(u.module, unit_params(u))
     t, kind, _, rest = u.t, key[:5], key[5:6], key[6:]
     if kind == "NGD-1":
         return t.rr
@@ -1558,6 +2101,15 @@ def finding_value(u, budgets, key):
         i, o = rest.split(">", 1)
         return t.io.get((i, o))
     if kind == "NGD-8":
+        # A macro output to a flop: its launch plus the logic to the flop. A
+        # pin to a pin or an output has no capped form (None).
+        if ">" in rest:
+            return None
+        pins_in, pins_out = macro_pins(t)
+        times = macro_pin_times(t)
+        for q, nm in pins_out.items():
+            if nm == rest and q in t.ir and q in times:
+                return times[q][0] + t.ir[q]
         return None
     if kind == "NGD-7":
         w = shared_worst(u, budgets).get(rest)
@@ -1583,6 +2135,7 @@ def shared_flops(u, budgets):
 def shared_worst(u, budgets):
     """NGD-7's worst path per register: {register: (excess, q, port, required,
     depth, what)}."""
+    budgets = budgets.bound(u.module, unit_params(u))
     t, mod, worst = u.t, u.module, {}
     for q, outs in t.q_out.items():
         defs = {p: budgets.required(mod, p) for p in outs
@@ -1632,14 +2185,29 @@ def load(path, key, default):
     return json.load(open(path)).get(key, default) if os.path.exists(path) else default
 
 
+# Daniel, 2026-11-24 (DA tab rev 134): until block-level assembly gives
+# bottom-up budgets, an OOE path already on the ratchet may rise up to 30
+# NGD where needed to move forward; new paths and non-OOE paths keep 25, and
+# every cap falls again once assembly rebalances them. So an OOE module's
+# fanout cap may sit above its baseline, up to OOE_RISE_CAP, never past it.
+OOE_RISE_CAP = 30.0
+
+
+def ooe_module(mod):
+    return mod.startswith("ooe_") or mod == "ccv_ooe"
+
+
 def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None,
-           fan_base=None):
+           fan_base=None, may_rise=ooe_module, macro=None, macro_base=None):
     """Findings excused by the ratchet; a ratchet entry that is no longer a
     finding, or was never in the baseline, refused; a design module no unit
     measures, refused. `fan` ({module: {key: cap}}, the ratchet's "fanout")
     excuses a finding the fanout term made, up to its cap, which must be in
     `fan_base` and no higher than it. Returns the failures."""
     fan, fan_base = fan or {}, fan_base or {}
+    macro = macro or {}
+    macro_base = MACRO_BASELINE if macro_base is None else macro_base
+    macro_val = {}
     fails = list(budgets.check(units, modules))
     found = collections.defaultdict(set)
     parents = parented(units, modules)
@@ -1648,6 +2216,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
             found[u.module].add(key)
             if key in ratchet.get(u.module, []):
                 continue
+            if key in macro.get(u.module, {}):
+                macro_val[(u.module, key)] = finding_value(u, budgets, key)
+                continue      # held to its cap by capped_ratchet below
             cap = fan.get(u.module, {}).get(key)
             v = finding_value(u, budgets, key)
             if cap is None:
@@ -1662,12 +2233,18 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
                 fails.append("fanout ratchet: %s %s was not over the stage when the fanout term "
                              "was enforced (%s); the list only shrinks"
                              % (mod, k, os.path.relpath(FANOUT_BASELINE, ROOT)))
-            elif cap > b + EPS:
+            elif cap > b + EPS and not (may_rise(mod) and cap <= OOE_RISE_CAP + EPS):
                 fails.append("fanout ratchet: %s %s capped at %g, above its baseline %g; a cap "
-                             "only falls" % (mod, k, cap, b))
+                             "only falls%s" % (mod, k, cap, b,
+                                               " (an OOE path may rise to %g until block "
+                                               "assembly, DA rev 134)" % OOE_RISE_CAP
+                                               if may_rise(mod) else ""))
             elif k not in found.get(mod, set()) and any(u.module == mod for u in units):
                 fails.append("fanout ratchet: %s %s now meets the rule: remove it from %s"
                              % (mod, k, os.path.relpath(RATCHET, ROOT)))
+    measured = {m: found.get(m, set()) for m in macro if any(u.module == m for u in units)}
+    fails += capped_ratchet("macro", macro, macro_base, measured, macro_val,
+                            os.path.relpath(RATCHET, ROOT))
     for mod, keys in sorted(ratchet.items()):
         for k in keys:
             if (mod, k) not in baseline:
@@ -1778,6 +2355,7 @@ def converge(name, top, files, bbs, budgets, lib=LIB, params=None, defines=(), u
         if not kids and not edge:
             continue
         own = src_name(mn)
+        ownp = dict(st.key(mn)[2])
         t = time_level(name, st, mn, kids, lib)
         if timings is not None:
             timings[mn] = t
@@ -1788,23 +2366,26 @@ def converge(name, top, files, bbs, budgets, lib=LIB, params=None, defines=(), u
             cell, typ, pn, _ = t.cut[p]
             if typ in st.lib or is_clock(pn):
                 return None
-            return src_name(typ), pn, "%s.%s" % (cell, pn)
+            # The child's budgets at the instance's parameters (RI-86, TI-702).
+            return src_name(typ), pn, "%s.%s" % (cell, pn), inst_params(st, mn, cell, typ)
 
         def start_(p):
             if p in t.cut:
                 c = pin(p)
-                return (budgets.required(c[0], c[1]), c[2], True) if c else (None, None, True)
+                return (budgets.required(c[0], c[1], c[3]), c[2], True) if c else \
+                    (None, None, True)
             if is_clock(p):
                 return None, None, False
-            return (0.0 if edge else budgets.arrival(own, p)), p, False
+            return (0.0 if edge else budgets.arrival(own, p, ownp)), p, False
 
         def end(p):
             if p in t.cut:
                 c = pin(p)
-                return (budgets.arrival(c[0], c[1]), c[2], True) if c else (None, None, True)
+                return (budgets.arrival(c[0], c[1], c[3]), c[2], True) if c else \
+                    (None, None, True)
             if edge:
                 return None, p, False      # the boundary rule: straight from a flop
-            return budgets.required(own, p), p, False
+            return budgets.required(own, p, ownp), p, False
 
         if unit:
             where = "%s (unit %s)" % (own, unit)
@@ -1896,6 +2477,19 @@ def rtl_port_budget(name, root=ROOT):
     return {c for b, c in lk.no_flop_port_budget(sorted(ends), ends, None, root) if b == name}
 
 
+def rtl_credit_budget(name, root=ROOT):
+    """Block type `name`'s no-flop sending ends whose credit input alone is
+    held to the block's input budget for it, not straight into a flop
+    (params/links.json no_flop_port_budget, "port": "credit"; AR 442 (1),
+    AR 487): channel names without ccv_."""
+    spec = importlib.util.spec_from_file_location(
+        "ccv_links", os.path.join(root, "tools", "ccv_links.py"))
+    lk = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(lk)
+    ends, _ = lk.schema_ends(root)
+    return {c for b, c in lk.no_flop_credit_budget(sorted(ends), ends, None, root) if b == name}
+
+
 def lead_cross(budgets, ends=None, leads=None, rtl=None, root=ROOT):
     """Both sides of a zero-cycle end held per lead field (DA tab rev 116,
     re:RI-26 and re:AR-334: "RCU in-side 13 on the four lead fields; OOE's
@@ -1923,6 +2517,8 @@ def lead_cross(budgets, ends=None, leads=None, rtl=None, root=ROOT):
     decl = collections.defaultdict(lambda: {"src": [], "dst": []})
     lines, fails = [], []
     for (mod, port), b in sorted(budgets.e.items()):
+        if isinstance(b, list):
+            continue                     # NGD-4's: a lead field's budget is never a list
         key = port if "." in port else b.get("carries")
         if key is None:
             continue
@@ -2014,7 +2610,7 @@ def hidden_stages(name, t, ends, straight):
 
 
 def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, params=None,
-                ends=None, budgeted=None, taps=None, layout=None):
+                ends=None, budgeted=None, taps=None, layout=None, credit_budgeted=None):
     """A block assembled, as a sum of parts (Daniel, 2026-11-06): no
     whole-block synthesis, no child synthesised with its parent. The
     hierarchy of `top` (the partition: the block's hardening wrapper, or the
@@ -2056,7 +2652,12 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
           "<channel>_payload.<field>" for every slot; DA tab rev 116) has
           that field's bits held to STAGE less it, and the payload's other
           bits to the port's budget. `layout` is {channel: {lead field:
-          (lsb, width)}}, lead_layout() when not given.
+          (lsb, width)}}, lead_layout() when not given. A no-flop sending
+          end's credit input listed there with "port": "credit" (AR 442 (1);
+          AR 487, RI-86 (d)) is held the same way, from the wrapper's port
+          at 0 to the block's input budget for it, its valid, payload and
+          lead staying straight from flops: `credit_budgeted`, the block's
+          such channels, rtl_credit_budget(name) when not given.
       (f) wake (AR's rev 336, RI-25 (4) (b)): a *_wake input, and a listed
           tap's path into the block clock's wake (`taps`, WAKE_TAPS when not
           given), is a wake source, not a data port: held to PORT (12) NGD
@@ -2087,11 +2688,13 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
     timings = {}
     fails = [msg for _, msg in converge(name, top, files, bbs, budgets, lib, st=st,
                                         start=start, timings=timings)]
+    budgets = budgets.bound(want, dict(st.key(start)[2]))
     if st.top != start:
         timings[st.top] = time_level(name, st, st.top, level_kids(st, st.top, budgets), lib)
     keyed = ngd_keyed(units)
     found, missing, n = {}, collections.OrderedDict(), [0]
     arrays = []     # (macro, W, D) per macro instance, every path counted
+    grouped = []    # (that, its BIST_GROUP), for MACRO-3
 
     def walk(mn, cell, path):
         if mn not in (st.top, start) and not src_name(mn).endswith("_w") \
@@ -2104,14 +2707,17 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
             else:
                 found[(mn, cell)] = u
                 arrays.extend((getattr(u.t, "macros", None) or {}).values())
+                grouped.extend(unit_groups(u))
         elif mn == start and start != st.top:
             # The block's own module: its macros from its own unit, if any.
             own = [u for u in units if u.module == src_name(start)]
             if own:
                 arrays.extend((getattr(own[0].t, "macros", None) or {}).values())
+                grouped.extend(unit_groups(own[0]))
         for cn, t in st.cells(mn):
             walk(t, (mn, cn), "%s.%s" % (path, cn) if path else cn)
     walk(st.top, None, "")
+    fails += bist_group_check("block %s" % name, grouped)[1]
     for key, paths in missing.items():
         others = sorted(cg.show_key((None,) + k[:2] + (k[3],)) for _, k in keyed
                         if k[0] == key[1])
@@ -2246,6 +2852,9 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
     bud = rtl_port_budget(name) if budgeted is None else budgeted
     bpat = re.compile(r"^(%s)(?:_c\d+)?(?:_s\d+)?_(?:valid|payload)$"
                       % "|".join(re.escape(c) for c in sorted(bud))) if bud else None
+    cbud = rtl_credit_budget(name) if credit_budgeted is None else credit_budgeted
+    cpat = re.compile(r"^(%s)(?:_c\d+)?(?:_s\d+)?_credit$"
+                      % "|".join(re.escape(c) for c in sorted(cbud))) if cbud else None
     for i in t.ins:
         # Wake and the reset are not data ports (RI-22 (3), AR 327). A *_wake
         # input, skipped here outright until AR's rev 336, is now held as a
@@ -2302,6 +2911,15 @@ def block_check(name, top, files, bbs, budgets, units, block=None, lib=LIB, para
                              "links.json no_flop_port_budget; AR's rev 326), reach a flop %.1f "
                              "NGD in, over the %g its budget leaves (%s arriving at %g)"
                              % (name, i, ", ".join(sorted(per)), d, STAGE - arr, want, arr))
+            continue
+        if cpat and cpat.match(i) and start != st.top:
+            d, arr = reach(st.top, None, i), budgets.arrival(want, i)
+            if d > STAGE - arr + EPS:
+                fails.append("block %s: input %s, a no-flop sending end's credit held to its "
+                             "port budget (params/links.json no_flop_port_budget, \"port\": "
+                             "\"credit\"; AR 442 (1)), reaches a flop %.1f NGD in, over the %g "
+                             "its budget leaves (%s arriving at %g)"
+                             % (name, i, d, STAGE - arr, want, arr))
             continue
         if bm and start != st.top:
             d, arr = reach(st.top, None, i), budgets.arrival(want, i)
@@ -2392,7 +3010,8 @@ def main_check(only=None, seed=False):
     ratchet = load(RATCHET, "modules", {})
     fan = load(RATCHET, "fanout", {})
     fails = policy(units, budgets, ratchet, modules, fan=fan,
-                   fan_base=load(FANOUT_BASELINE, "modules", {}))
+                   fan_base=load(FANOUT_BASELINE, "modules", {}),
+                   macro=load(RATCHET, "macro", {}))
     # The macros' own contract (Daniel, 2026-11-17): every pin timed, and
     # byte enables on the _be register file alone.
     fails += ["NGD-8 macro contract: " + x for x in macro_contract()]
@@ -2400,14 +3019,24 @@ def main_check(only=None, seed=False):
     lines, more = macro_size(macro_insts(units), load(MACRO_WAIVERS, "waivers", []))
     for l in lines:
         print("  " + l)
-    for mod, inst, typ, w, d in sorted(set(macro_insts(units))):
-        pen, wt = macro_cost(typ, w, d)
-        print("  macro %s.%s: %s %d x %d bits, %g bytes, %.1f%% over its type's best per bit, "
-              "%.0f SRAM-bit equivalents" % (mod, inst, typ, d, w, w * d / 8.0, pen, wt))
+    for mod, inst, typ, w, d, dw, k in sorted(set(macro_insts(units))):
+        pen, wt = macro_cost(typ, dw, d)
+        print("  macro %s.%s: %s %d x %d bits%s, %g bytes, %.1f%% over its type's best per bit, "
+              "%.0f SRAM-bit equivalents" % (
+                  mod, inst, typ, d, w, " (%d data, SECDED per %d)" % (dw, k) if k else "",
+                  dw * d / 8.0, pen, wt))
     print("  macro sizes (MACRO-1): %d instance(s) at their units' parameters; RF %d to %d "
           "bytes, SRAM %d to %d" % ((len(set(macro_insts(units))),) + macro_size_limits("RF")
                                     + macro_size_limits("SRAM")))
     fails += more
+    # BIST broadcast groups (MACRO-3), each unit's own; block_check sums a
+    # block's every instance path.
+    ng = 0
+    for u in units:
+        k, f = bist_group_check("%s (unit %s)" % (u.module, u.name), unit_groups(u))
+        ng, fails = ng + k, fails + f
+    print("  BIST broadcast groups (MACRO-3): %d shared group(s) in the units, at most %d "
+          "bytes of data each" % (ng, int(cg.param("CCV_MACRO_BIST_GROUP_MAX_BYTES"))))
     if seed:
         seed_fanout(units, budgets, ratchet, modules)
     for mod in sorted(fan):
@@ -2458,6 +3087,22 @@ def fixture(name, module, files=None):
                  "files": files or ["%s/%s.sv" % (FIX, module)]}, "selftest")
 
 
+# ABC's print_stats delay. A netlist with no gates (a top of wires only, OI-248)
+# prints ABC's no-path sentinel, -1e9: that one is a delay of 0. Any other
+# negative, or no delay at all, is a failure.
+ABC_NO_PATH = -1e8
+
+
+def abc_delay_text(text):
+    m = re.search(r"delay\s*=\s*(-?[\d.]+)", text)
+    if not m:
+        return None
+    d = float(m.group(1))
+    if d < 0:
+        return 0.0 if d <= ABC_NO_PATH else None
+    return d
+
+
 def selftest():
     bad, checks = [], 0
 
@@ -2467,6 +3112,24 @@ def selftest():
         if not cond:
             bad.append(what)
 
+    # OI-248: ABC's no-path sentinel reads as 0; another negative or none fails.
+    expect(abc_delay_text("i/o = 3/2 lat = 0 and = 0 delay =-1000000000.00") == 0.0, "abc_delay: no-path sentinel")
+    expect(abc_delay_text("delay = 12.40") == 12.4, "abc_delay: plain")
+    expect(abc_delay_text("delay = -3.00") is None, "abc_delay control: a small negative must fail")
+    expect(abc_delay_text("no stats") is None, "abc_delay control: no delay must fail")
+    # The capped macro ratchet (DA 2026-11-29, TI-628): within its cap passes;
+    # over its cap, above its baseline, outside it, or met all fail.
+    mb = {"m": {"NGD-8 r": 26.4}}
+    expect(not capped_ratchet("macro", {"m": {"NGD-8 r": 26.4}}, mb, {"m": {"NGD-8 r"}},
+                              {("m", "NGD-8 r"): 26.4}, "x"), "macro ratchet: at its cap")
+    expect(capped_ratchet("macro", {"m": {"NGD-8 r": 26.4}}, mb, {"m": {"NGD-8 r"}},
+                          {("m", "NGD-8 r"): 26.6}, "x"), "macro ratchet control: over its cap")
+    expect(capped_ratchet("macro", {"m": {"NGD-8 r": 27.0}}, mb, {"m": {"NGD-8 r"}},
+                          {("m", "NGD-8 r"): 26.4}, "x"), "macro ratchet control: cap raised")
+    expect(capped_ratchet("macro", {"n": {"NGD-8 r": 26.4}}, mb, {"n": {"NGD-8 r"}},
+                          {("n", "NGD-8 r"): 26.4}, "x"), "macro ratchet control: not in baseline")
+    expect(capped_ratchet("macro", {"m": {"NGD-8 r": 26.4}}, mb, {"m": set()}, {}, "x"),
+           "macro ratchet control: met, so stale")
     fx = {m: fixture("fx_" + m[7:], m) for m in
           ("ngd_fx_ok", "ngd_fx_out", "ngd_fx_in", "ngd_fx_thru", "ngd_fx_stage",
            "ngd_fx_wire", "ngd_fx_relax")}
@@ -2585,6 +3248,74 @@ def selftest():
     expect("NGD-5 a>y" in keys(thru, b) and not b.check([thru], thru_mods),
            "port budgets cleared a path straight through: %s %s"
            % (findings(thru, b), b.check([thru], thru_mods)))
+    # 4b. The named exception (Daniel, AR 415 (5) option A): credit and stall
+    #     reach their own channel's valid through cr_go, timed as the pair of
+    #     port budgets with credit and stall at 0 (ngd_fx_crgo); refused for
+    #     another channel's valid (ngd_fx_crgo_other) and for a path around
+    #     cr_go (ngd_fx_crgo_bypass), and past the pair (a_valid required
+    #     before the path's depth).
+    crf = ["rtl/common/ccv_common_cr_go.sv"]
+    cr = {m: fixture("fx_" + m[7:], m, crf + ["%s/%s.sv" % (FIX, m)])
+          for m in ("ngd_fx_crgo", "ngd_fx_crgo_other", "ngd_fx_crgo_bypass")}
+    for u in cr.values():
+        u.measure()
+    cok = cr["ngd_fx_crgo"]
+    expect(cok.cr.get(("a_credit", "a_valid")) == "credit"
+           and cok.cr.get(("b_stall", "b_valid")) == "stall"
+           and not any(k.startswith("NGD-5") for k in keys(cok)),
+           "credit or stall through cr_go to its own valid was refused, or not seen: %s %s"
+           % (cok.cr, findings(cok, none)))
+    k5 = {k for k in keys(cr["ngd_fx_crgo_other"]) if k.startswith("NGD-5")}
+    expect("NGD-5 a_credit>b_valid" in k5,
+           "a credit reaching another channel's valid through cr_go passed: %s" % k5)
+    k5 = {k for k in keys(cr["ngd_fx_crgo_bypass"]) if k.startswith("NGD-5")}
+    expect("NGD-5 a_credit>a_valid" in k5,
+           "a credit reaching its valid around cr_go passed: %s" % k5)
+    sig5 = {"by": "selftest", "date": "2026-11-28", "why": "control"}
+    b = Budgets(extra={("ngd_fx_crgo", "a_valid"): dict(sig5, required=0.5)})
+    expect("NGD-5 a_credit>a_valid" in keys(cok, b),
+           "a path through cr_go past its pair of port budgets passed: %s" % findings(cok, b))
+    # 4c. The receiving twin (AR 434 (1)): a channel's boundary valid reaches
+    #     its own credit through the block's release decision and cr_dst,
+    #     timed as the pair at 0 (ngd_fx_crdst); another channel's valid in
+    #     the decision (ngd_fx_crdst_other) and a credit reached around
+    #     cr_dst (ngd_fx_crdst_bypass) stay NGD-5. And the sending exception
+    #     over a channel's lead (AR 434 (2)), lead_o = lead_d & go: credit and
+    #     stall reach their own lead (ngd_fx_crlead); another channel's lead
+    #     into lead_d (ngd_fx_crlead_other) and a lead around cr_src
+    #     (ngd_fx_crlead_bypass) stay NGD-5.
+    dsf = ["rtl/common/ccv_common_cr_dst.sv"]
+    srf = ["rtl/common/ccv_common_cr_nxt.sv", "rtl/common/ccv_common_cr_go.sv",
+           "rtl/common/ccv_common_cr_src.sv"]
+    tw = {m: fixture("fx_" + m[7:], m, (dsf if "crdst" in m else srf) + ["%s/%s.sv" % (FIX, m)])
+          for m in ("ngd_fx_crdst", "ngd_fx_crdst_other", "ngd_fx_crdst_bypass",
+                    "ngd_fx_crlead", "ngd_fx_crlead_other", "ngd_fx_crlead_bypass")}
+    for u in tw.values():
+        u.measure()
+
+    def k5(m):
+        return {k for k in keys(tw[m]) if k.startswith("NGD-5")}
+    dok = tw["ngd_fx_crdst"]
+    expect({"a_credit", "b_credit"} <= dok.cr_ret and not k5("ngd_fx_crdst"),
+           "a valid through its release decision and cr_dst to its own credit was refused, "
+           "or the credit not seen: %s %s" % (dok.cr_ret, findings(dok, none)))
+    expect("NGD-5 a_valid>b_credit" in k5("ngd_fx_crdst_other"),
+           "another channel's valid reaching a credit through cr_dst passed: %s"
+           % k5("ngd_fx_crdst_other"))
+    expect("NGD-5 a_valid>a_credit" in k5("ngd_fx_crdst_bypass"),
+           "a valid reaching its credit around cr_dst passed: %s" % k5("ngd_fx_crdst_bypass"))
+    b = Budgets(extra={("ngd_fx_crdst", "a_credit"): dict(sig5, required=0.5)})
+    expect("NGD-5 a_valid>a_credit" in keys(dok, b),
+           "a valid through cr_dst past its pair of port budgets passed: %s" % findings(dok, b))
+    lok = tw["ngd_fx_crlead"]
+    expect(lok.cr.get(("a_credit", "a_lead")) == "credit" and not k5("ngd_fx_crlead"),
+           "credit or stall through cr_src to its own lead was refused, or not seen: %s %s"
+           % (lok.cr, findings(lok, none)))
+    expect("NGD-5 b_lead_in>a_lead" in k5("ngd_fx_crlead_other"),
+           "another channel's lead reaching a lead through cr_src passed: %s"
+           % k5("ngd_fx_crlead_other"))
+    expect("NGD-5 a_credit>a_lead" in k5("ngd_fx_crlead_bypass"),
+           "a credit reaching its lead around cr_src passed: %s" % k5("ngd_fx_crlead_bypass"))
     sig = {"by": "selftest", "date": "2026-10-18", "why": "control"}
     b = Budgets(inner={"ngd_fx_thru": dict(sig)})
     expect(not keys(thru, b) and not b.check([thru], thru_mods),
@@ -2729,6 +3460,16 @@ def selftest():
            "a finding over its fanout cap was excused")
     fails = policy(us, none, {}, mods, base, {"ngd_fx_out": {"NGD-2 y": y + 2}}, fb)
     expect(any("above its baseline" in x for x in fails), "a fanout cap rose past its baseline")
+    #     DA rev 134: an OOE path's cap may rise past its baseline up to 30
+    #     NGD, never past it; any other module's cap still only falls.
+    ooe = lambda m: True
+    fails = policy(us, none, {}, mods, base, {"ngd_fx_out": {"NGD-2 y": y + 2}}, fb, ooe)
+    expect(not fails, "an OOE cap risen within 30 was refused: %s" % fails)
+    fails = policy(us, none, {}, mods, base, {"ngd_fx_out": {"NGD-2 y": OOE_RISE_CAP + 0.5}},
+                   fb, ooe)
+    expect(any("above its baseline" in x for x in fails), "an OOE cap rose past 30")
+    expect(ooe_module("ooe_go") and ooe_module("ccv_ooe") and not ooe_module("miu_a2"),
+           "ooe_module names the wrong modules")
     fails = policy(us, none, {}, mods, base, {"ngd_fx_out": {"NGD-2 y": y}}, {})
     expect(any("the list only shrinks" in x for x in fails), "the fanout ratchet grew")
     fails = policy(us, none, {}, mods, base, {"ngd_fx_out": {"NGD-2 y": y},
@@ -2800,6 +3541,76 @@ def selftest():
     f = msgs(converge("fx_asm_cut", "ngd_fx_asm_inner", files, [], fb))
     expect(any("do not converge" in x and "u_inn.a" in x for x in f),
            "a helper not declared inner was not cut out at its ports: %s" % f)
+    #    Parameter-keyed budgets (RI-86, TI-702): a port's entry a list,
+    #    the first whose "when" matches the instance's (or the unit's)
+    #    parameters, else the fallback. ngd_fx_psrc's y at F 0 is a flop,
+    #    required 0; the fallback 20 (a flopped end's credit from logic).
+    #    In a parent, the F 0 instance's y starts at 0 and converges through
+    #    a 16-bit add; held to the old single 20 it must not (the control);
+    #    the default F 1 instance, wired straight in, takes the fallback.
+    #    A list with no fallback that nothing matches, and a "when" on a
+    #    parameter the module lacks, are refused.
+    wfiles = ["%s/ngd_fx_psrc.sv" % FIX, "%s/ngd_fx_when.sv" % FIX]
+    wsig = {"by": "selftest", "date": "2026-12-01", "why": "the parameter-keyed control"}
+    w0 = dict(wsig, when={"F": 0}, required=0.0)
+    wfall = dict(wsig, required=20.0)
+
+    def wb(entry):
+        return Budgets(extra={("ngd_fx_psrc", "y"): entry})
+    f = msgs(converge("fx_when_deep", "ngd_fx_when_deep", wfiles, [], wb([w0, wfall])))
+    expect(not f, "a child's flop output keyed to required 0 by its parameters did not "
+           "converge: %s" % f)
+    f = msgs(converge("fx_when_old", "ngd_fx_when_deep", wfiles, [], wb(wfall)))
+    expect(any("do not converge" in x or "reaches a flop" in x for x in f),
+           "a FLOPPED 0 style child held to the old single required 20 converged (the "
+           "control): %s" % f)
+    f = msgs(converge("fx_when_wire", "ngd_fx_when_wire", wfiles, [], wb([w0, wfall])))
+    expect(not f, "the fallback entry was not taken at the default parameter: %s" % f)
+    for tag, entry, what, why in (
+            ("nomatch", [w0], "no entry matches", "a list with no fallback that no entry "
+             "matches"),
+            ("unknown", [dict(w0, when={"G": 0}), wfall], "not a parameter of",
+             "a \"when\" naming a parameter the module lacks")):
+        try:
+            converge("fx_when_" + tag, "ngd_fx_when_wire", wfiles, [], wb(entry))
+            got = None
+        except SystemExit as e:
+            got = str(e)
+        expect(got is not None and what in got, "%s was not refused: %s" % (why, got))
+    #    The same at a unit alone, and Budgets.check (NGD-4) on the list.
+    wu = {}
+    for fv in (0, 1):
+        wu[fv] = fixture("fx_when_u%d" % fv, "ngd_fx_psrc", ["%s/ngd_fx_psrc.sv" % FIX])
+        wu[fv].spec["params"] = {"F": fv}
+        wu[fv].measure()
+    wmod = {"ngd_fx_psrc": "f"}
+
+    def wkeys(u, entry):
+        return [k for k, _ in findings(u, wb(entry))]
+    expect(wkeys(wu[0], [w0, wfall]) == [] and wkeys(wu[1], [w0, wfall]) == [],
+           "a unit's parameter-keyed budgets refused a compliant unit: %s %s"
+           % (wkeys(wu[0], [w0, wfall]), wkeys(wu[1], [w0, wfall])))
+    expect("NGD-2 y" in wkeys(wu[1], [dict(w0, when={"F": 1}), wfall]),
+           "an entry matched by a unit's parameters (F 1, y one gate after its flops, "
+           "required 0) was not applied: %s" % wkeys(wu[1], [dict(w0, when={"F": 1}), wfall]))
+    expect(not wb([w0, wfall]).check([wu[0], wu[1]], wmod),
+           "a well-formed parameter-keyed budget was refused: %s"
+           % wb([w0, wfall]).check([wu[0], wu[1]], wmod))
+    for entry, what, why in (
+            ([w0], "no entry matches", "a list no unit's parameters match, with no fallback"),
+            ([dict(w0, when={"G": 0}), wfall], "not a parameter of",
+             "a \"when\" on a parameter the module lacks"),
+            ([wfall, w0], "it is the last", "a fallback before another entry"),
+            ([dict(w0, carries="x")], "never a lead field", "a list carrying a lead field")):
+        f = wb(entry).check([wu[0], wu[1]], wmod)
+        expect(any(what in x for x in f), "Budgets.check: %s was accepted: %s" % (why, f))
+    #    The design's own: ccv_common_cr_dst's credit at FLOPPED 0 a flop
+    #    (required 0), FLOPPED 1 as before (required 20).
+    cb = Budgets.load()
+    for port in ("credit_o", "credit_n"):
+        expect(cb.required("ccv_common_cr_dst", port, {"FLOPPED": 0, "PULSE": 0}) == 0.0
+               and cb.required("ccv_common_cr_dst", port, {"FLOPPED": 1, "PULSE": 0}) == 20.0,
+               "ccv_common_cr_dst.%s: not required 0 at FLOPPED 0 and 20 at FLOPPED 1" % port)
     #    A unit's own level is checked the same way, for the ratchet: glue
     #    in a module with children is its finding, keyed by the pins.
     blk = {m: "f" for m in ("ngd_fx_bsrc", "ngd_fx_bdst", "ngd_fx_inner", "ngd_fx_asm_gap",
@@ -2981,6 +3792,23 @@ def selftest():
         else:
             expect(any("input r_payload" in x and want in x for x in f),
                    "a second-kind end's logic (%s) passed, or failed otherwise: %s" % (tag, f))
+    #    A no-flop sending end's credit input budgeted alone (AR 442 (1),
+    #    AR 487): listed, held to the block's input budget for it, as the
+    #    second kind's data; unlisted, straight in, and refused.
+    zcb = Budgets(extra={("ngd_fx_cblk", "r_credit"): dict(why, arrival=zarr)})
+    for tag, w, cbud, b, want in (("c2", 2, {"r"}, none, None),
+                                  ("c2_nf", 2, set(), none, "does not go straight into a flop"),
+                                  ("c8", 8, {"r"}, none, "credit held to its port budget"),
+                                  ("c8_wide", 8, {"r"}, zcb, None)):
+        _, f = block_check("fx_" + tag, "ngd_fx_cwrp", files, [], b, [dst2, dst8],
+                           block="ngd_fx_cblk", params={"W": w}, ends=[], budgeted=set(),
+                           credit_budgeted=cbud)
+        if want is None:
+            expect(not f, "a budgeted credit input within its port budget (%s) was refused: %s"
+                   % (tag, f))
+        else:
+            expect(any("input r_credit" in x and want in x for x in f),
+                   "a credit input's logic (%s) passed, or failed otherwise: %s" % (tag, f))
     #    Per-field lead budgets at a zero-cycle end (DA tab rev 116: "RCU
     #    in-side 13 on the four lead fields; OOE's out-side on them declared
     #    required 0 ... (0 + 13 <= 25)"). ngd_fx_lblk's lead_f takes a 4-bit
@@ -3181,7 +4009,8 @@ def macro_unit(name, **params):
     names them (cg.macro_files())."""
     return Unit({"name": name, "module": "sram_fx", "files": [MACRO_FX], "params": params,
                  "reset": "rst",
-                 "blackbox": {os.path.basename(f)[:-3]: f for f in cg.macro_files()}},
+                 "blackbox": {os.path.basename(f)[:-3]: f
+                              for f in cg.macro_files() + [cg.ARRAY_CG_FILE]}},
                 "selftest")
 
 
@@ -3242,12 +4071,13 @@ def macro_selftest(expect):
     # The block's array efficiency (Daniel, 2026-11-17): a block of two
     # sram_fx counts each instance's macros, four in all.
     line, _ = block_check("fx_mac", "ngd_fx_blk_mac", [MACRO_FX, MACRO_FX_BLK],
-                          cg.macro_files(), none, [ok])
+                          cg.macro_files() + [cg.ARRAY_CG_FILE], none, [ok])
     want = macro_efficiency_text(list(ok.t.macros.values()) * 2)
     expect(want in line and "4 macro(s)" in want, "the block line does not give its array "
            "efficiency, %r: %s" % (want, line))
     MACRO_NUMBERS.update(block=want)
     macro_contract_selftest(expect)
+    bist_group_selftest(expect, ok)
     small = macro_unit("fx_sram_small", D=128, W2=128, D2=16)
     small.measure()
     macro_size_selftest(expect, ok, small)
@@ -3261,7 +4091,7 @@ def macro_ports(typ):
             } - {"clk"}
 
 
-def macro_contract(ports_of=None):
+def macro_contract(ports_of=None, col_bytes=None, scan_src=None):
     """Failures of the macro contract: every macro lint lists has its pins'
     timing (MACRO_PIN_CLASS), every input pin of its view a class; and only
     a register file has a byte mask, the _be one (Daniel, 2026-11-17): an
@@ -3283,7 +4113,71 @@ def macro_contract(ports_of=None):
         if masked != (typ.startswith("ccv_common_rf_") and typ.endswith("_be")):
             out.append("%s %s a byte mask: only a register file's _be macro has byte "
                        "enables (Daniel, 2026-11-17)" % (typ, "has" if masked else "lacks"))
+        # BIST and repair (DA rulings TI-474 to TI-476): the override of the
+        # whole interface, a bist_ twin of every functional input; the
+        # spare row's mux; an SRAM's spare column's (column repair over
+        # CCV_MACRO_COL_REPAIR_BYTES; no register file is that large).
+        func = {p for p in ports if not p.startswith(("bist_", "rep_"))
+                and p not in MACRO_DFT_PINS}
+        want = {"bist_en"} | {"bist_" + p for p in func} | set(MACRO_REPAIR_PINS) | (
+            set(MACRO_COL_REPAIR_PINS) if MACRO_KIND.get(typ) == "SRAM" else set())
+        lack = want - ports
+        if lack:
+            out.append("%s lacks BIST or repair pin(s) %s: BIST's enable overrides its whole "
+                       "interface, and it has its spare row%s (DA rulings TI-474 to TI-476)"
+                       % (typ, ", ".join(sorted(lack)), " and column" if
+                          MACRO_KIND.get(typ) == "SRAM" else ""))
+        # Scan around the array (Daniel, 2026-11-28): scan_en, the shadow and
+        # injection flops (ccv_common_array_scan), and rdata muxed from them.
+        body = scan_src(typ) if scan_src else cg.lint.strip_comments(
+            open(os.path.join(ROOT, "rtl", "macro", typ + ".sv")).read())
+        if "scan_en" not in ports:
+            out.append("%s lacks its scan_en: a macro wrapper keeps scan coverage around its "
+                       "array (Daniel, 2026-11-28)" % typ)
+        if not re.search(r"\bccv_common_array_scan\b", body) or \
+                not re.search(r"assign\s+rdata\s*=\s*scan_en\s*\?\s*inj_q\s*:", body):
+            out.append("%s has no scan flops, or its rdata is not muxed from them under "
+                       "scan_en (ccv_common_array_scan; Daniel, 2026-11-28)" % typ)
+        if MACRO_KIND.get(typ) == "SRAM":
+            src = open(os.path.join(ROOT, "rtl", "macro", typ + ".sv")).read()
+            m = re.search(r"COL_REPAIR_BYTES\s*=\s*(\d+)", src)
+            have = col_bytes if col_bytes is not None else (int(m.group(1)) if m else None)
+            if have != int(cg.param("CCV_MACRO_COL_REPAIR_BYTES")):
+                out.append("%s's COL_REPAIR_BYTES (%s) is not CCV_MACRO_COL_REPAIR_BYTES (%d)"
+                           % (typ, have, int(cg.param("CCV_MACRO_COL_REPAIR_BYTES"))))
     return out
+
+
+def bist_group_selftest(expect, ok):
+    """MACRO-3's controls: the fixture's two macros, alone (group 0) or
+    sharing a group, pass (7.5 KiB of SRAM data, a 1 KiB register file);
+    a 512 x 512 SRAM of (72,64) code words, 32 KiB of data, alone in a group
+    passes, and with a 1 KiB register file beside it, 33 KiB, fails; and a
+    fixture unit built with both its macros in group 1 reads that group
+    from the netlist and passes, and fails at a bound below its 8.5 KiB."""
+    sram, rf = "ccv_common_sram_1rw", "ccv_common_rf_1r1w"
+    base = unit_groups(ok)
+    expect(len(base) == 2 and all(g == 0 for _, g in base) and
+           not bist_group_check("fx", base)[1] and
+           not bist_group_check("fx", [(m, 1) for m, _ in base])[1],
+           "MACRO-3: the fixture's macros, alone or in one group, failed: %s"
+           % (bist_group_check("fx", [(m, 1) for m, _ in base]),))
+    big = (sram, 576, 512, 512, 64)        # 512 x 512 data bits, (72,64): 32 KiB
+    k1 = (rf, 64, 128, 64, None)           # 1 KiB
+    n, f = bist_group_check("m", [(big, 1)])
+    expect(n == 1 and not f, "MACRO-3: a 32 KiB group failed: %s" % f)
+    n, f = bist_group_check("m", [(big, 1), (k1, 1)])
+    expect(len(f) == 1 and "group 1" in f[0] and "33792 bytes" in f[0],
+           "MACRO-3: a 33 KiB group passed: %s" % f)
+    n, f = bist_group_check("m", [(big, 1), (k1, 2), (big, 0)])
+    expect(n == 2 and not f, "MACRO-3: groups of their own counted together: %s" % f)
+    grp = macro_unit("fx_sram_grp", GROUP=1)
+    grp.measure()
+    gs = unit_groups(grp)
+    expect(sorted(g for _, g in gs) == [1, 1] and not bist_group_check("fx", gs)[1] and
+           bist_group_check("fx", gs, limit=8192)[1],
+           "MACRO-3: sram_fx with both macros in group 1 did not read as one 8.5 KiB group: %s"
+           % gs)
 
 
 def macro_contract_selftest(expect):
@@ -3297,6 +4191,28 @@ def macro_contract_selftest(expect):
     lose = macro_contract(lambda t: macro_ports(t) - ({"wmask"} if t.endswith("_be") else set()))
     expect(any("_be lacks a byte mask" in x for x in lose),
            "a _be register file without its byte mask passed the macro contract: %s" % lose)
+    # BIST and repair (DA rulings TI-474 to TI-476): a view whose override
+    # misses a port, one without its spare row's mux, an SRAM without its
+    # spare column's, and a copy of the column-repair bound that drifts.
+    for typ, pin in (("ccv_common_sram_1rw", "bist_wdata"), ("ccv_common_rf_1r1w_be",
+                                                             "bist_wmask"),
+                     ("ccv_common_rf_1r1w", "rep_row"), ("ccv_common_sram_1rw", "rep_col_en")):
+        f = macro_contract(lambda t, typ=typ, pin=pin: macro_ports(t) - ({pin} if t == typ
+                                                                         else set()))
+        expect(any(x.startswith(typ + " lacks BIST or repair pin(s) " + pin) for x in f),
+               "%s without %s passed the macro contract: %s" % (typ, pin, f))
+    # Scan around the array (Daniel, 2026-11-28): a view without scan_en, and
+    # one whose rdata skips the injection mux, each fail.
+    f = macro_contract(lambda t: macro_ports(t) - {"scan_en"})
+    expect(sum("lacks its scan_en" in x for x in f) == 3,
+           "a macro view without scan_en passed the macro contract: %s" % f)
+    f = macro_contract(scan_src=lambda t: cg.lint.strip_comments(open(os.path.join(
+        ROOT, "rtl", "macro", t + ".sv")).read()).replace("scan_en ? inj_q : rdata_q", "rdata_q"))
+    expect(sum("has no scan flops, or its rdata is not muxed" in x for x in f) == 3,
+           "a macro view whose rdata skips the scan injection mux passed: %s" % f)
+    f = macro_contract(col_bytes=4096)
+    expect(any("is not CCV_MACRO_COL_REPAIR_BYTES" in x for x in f),
+           "an SRAM view's column-repair bound off the parameter passed: %s" % f)
 
 
 def macro_pin_selftest(expect, ok, none):
@@ -3314,8 +4230,11 @@ def macro_pin_selftest(expect, ok, none):
         a = macro_ref("dec", 1, d) + macro_knob(kind, "ADDR_MARGIN")
         for pin, cls in MACRO_PIN_CLASS[{"SRAM": "ccv_common_sram_1rw",
                                          "RF": "ccv_common_rf_1r1w_be"}[kind]].items():
-            want["%s.%s" % (cell, pin)] = a if cls == "addr" else macro_knob(kind, "DATA_SETUP")
-        want[cell + ".rdata"] = macro_ref("mux", w, d) / macro_dyn() + macro_knob(kind, "READ_GUARD")
+            if cls not in UNTIMED:     # tied off (the fixture leaves them off), untimed
+                want["%s.%s" % (cell, pin)] = a if cls == "addr" else macro_knob(kind,
+                                                                                  "DATA_SETUP")
+        want[cell + ".rdata"] = (macro_ref("mux", w, d) / macro_dyn() +
+                                 macro_knob(kind, "READ_GUARD") + macro_ref("scanmux", 1, 2))
     expect(set(by) == set(want) and all(abs(by[n] - want[n]) < EPS for n in want),
            "sram_fx's macro pin times are not the knobs' and references': %s, want %s"
            % (sorted(by.items()), sorted(want.items())))

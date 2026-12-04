@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Done,_kill_and_reset rev=51 exported=2026-11-16 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Done, kill and reset*, at revision 51 on 2026-11-16 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Done,_kill_and_reset rev=54 exported=2026-12-04 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Done, kill and reset*, at revision 54 on 2026-12-04 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # Done, kill and reset
 
@@ -50,7 +50,7 @@ On every slot except 5, `branch_taken`, `branch_mask`, `aux` and the two leads a
 
 The payload's bra/call fields are a second copy of the outcome: `done_b*_q` is computed in A+1 from `rcu_pred`'s `active_a` and loads on a branch. For a ret, `done_b*_q`/`done_aux_q` load from the R unit's A+1 outputs.
 
-Barriers: RA-25. Settled: barriers are not in the first build (TI-42; OOE completes barrier arrive/wait without issue), so RCU never sees one. If a later build routes them through RCU, a barrier is an RCU-only op with `branch_mask` = issue mask AND guard and, for wait.phase, `aux` = ps's lanes, read at A on a guard-class port.
+Barriers: RA-25. Settled (TI-42): an unguarded arrive or wait with no predicate read completes in OOE without issue (barNop), so RCU never sees it as a barrier. Under release (MA-68 (A), AR 505), every arrive (bar.arrive and the arrive half of bar.sync's crack) also orders memory as a fence (mem\_op 0xE, CTA scope, release). An unguarded arrive becomes a single fence memop to RCU: one address message carrying rob\_tag and active\_mask, as for any fence, with the serialising bit ignored (RA 207, RA 208). A guarded arrive is cracked by DEC into a C\_FENCE followed by the arrive (OA 617). RCU sees an ordinary fence plus an ordinary guarded arrive, which issues as below with its guard lanes on RCU's done. A faulted arrive sends no memop and so no message. If a later build routes them through RCU, a barrier is an RCU-only op with `branch_mask` = issue mask AND guard and, for wait.phase, `aux` = ps's lanes, read at A on a guard-class port.
 
 ## Wakes RCU sends
 
@@ -69,10 +69,10 @@ Each outbound wake is a flop, written every cycle. The receiver's gate holds thr
 | `ooe_rcu_issue_s*` | that slot's flopped valid (landed this cycle) | RCU never holds an issue. The model and the RTL both return this credit, and lane\_rcu\_res\_c\*'s, in the landing cycle (creditAtLanding; lock-step --credit-lead 0 and its 'lead' control; RA rev 138, RI-43, closing RA rev 135) |
 | `lane_rcu_res_c*` | that copy's flopped valid |  |
 | `miu_rcu_data_s*` | none: no RCU credit port | The wrapper returns the credit on receipt, from its own `b_` valid flop (`ccv_common_rpt` `CREDIT_ON_RECEIPT`; RA-41, AR 330, TI 383, RA rev 116) |
-| `ooe_rcu_map`, `rau_rcu_mig` | entry launched or kill-dropped | Migration tab |
-| `pca_rcu_mig` | row written or dead row popped | Migration tab (TI-13) |
+| `ooe_rcu_map`, `rau_rcu_mig` | `u_map_cr`, `u_rau_cr` (`ccv_common_cr_dst`, FLOPPED 0, PULSE 0): held from landing; released at launch, a kill's drop, a late drop (RA 185 (2)) or a stale restore command's drop (RA 198), one a cycle per channel. RAU's command credit is back at launch + 1 at the earliest; RAU's never-wait rests on its own count (RA 190) | Migration tab |
+| `pca_rcu_mig` | `u_pca_cr` (`ccv_common_cr_dst`, FLOPPED 0, PULSE 0): `land_rel` = the row's write (A+2) or a dead row's pop; the credit flop a cycle on. Landing order, at most one a cycle, a contract (RA 193): a row landing at T is credited at T+5 at the earliest; after launch within 9 cycles of its valid (RA 195). Backpressured (RA 185 (5)) | Migration tab (TI-13) |
 
-On the outbound side RCU keeps a credit counter only for `rcu_pca_mig`, the one outbound channel that is not fixed-latency (Migration tab).
+On the outbound side RCU keeps a credit counter only for `rcu_pca_mig`, the one outbound channel that is not fixed-latency: `u_dm_src` (`ccv_common_cr_src`, FLOPPED 0, AVAIL COMB, depth `CCV_CREDIT_DEPTH`; RA 185 (1); Migration tab, Credits). The issue and lane-result credits are `ccv_common_cr_dst` ends at FLOPPED 0, PULSE 1 (TI-537, TI-595). Each end's one flop is the wire's valid a cycle on, so the credit still returns in the landing cycle.
 
 The other three outbound channels are fixed-latency: `rcu_ooe_done`, `rcu_lane_ops` and `rcu_miu_addr`. On each, the receiver returns every credit in the cycle its message lands. Those credits are checked by `ccv_common_chk_credit` only, with no counter logic.
 
@@ -91,21 +91,22 @@ RCU's pipe carries no warp id: an issue carries only `rob_tag`. RCU therefore ca
 | `kill_drain` | 4 | `kill_v_q` or `kill_drain != 0` | loaded with `KILL_DRAIN` − 1 at K's edge, K being the drain's first cycle (K counts; RA rev 136), counts to 0 |
 | `kill_ack_q` | 1 | `kill_v_q` or ack-ready | `kill_ack`, a level (RA-23) |
 | `kill_ack_ep_q` | 2 | ack-ready | `kill_ack_epoch` |
+| `kpend`, `kpend_o` | 1 + 1 | `kill_v_q` or ack-ready | a kill from K+1 to its ack; gates ack-ready; kpend\_o is kpd to rcu\_mig (RA 185 (2)) |
 
-As built in `rcu_kill`: `kill_drain` is clog2(`KILL_DRAIN` + 1) = 4 flops, and the epoch is one register, `kaep_q_cr03h`, loaded at K+1 under `kvd_cr02h`, beside `kvd_cr02h` and `kpend_cr02h`.
+As built in `rcu_kill`: `kill_drain` is clog2(`KILL_DRAIN` + 1) = 4 flops, and the epoch is one register, `kaep_q_cr03h`, loaded at K+1 under `kvd_cr02h`, beside `kvd_cr02h` and `kpend_cr02h`. `kpend` (a kill pending) is set at K's edge and cleared at the ack's edge. Its `(* keep *)` copy `kpend_o` drives `kpd` to rcu\_mig, which flops it as `kpdq`, high from K+2 to the cycle the ack rises. Under `kpdq`, rcu\_mig drops a late map or command of the pending kill's warps (`kcur`), and a kill landing while one is pending joins it (Migration tab, Kill; RA 185 (2), RA 186 (2)).
 
 `KILL_DRAIN` = 2 + `link_n(ooe_rcu_issue)` + `bnd_rx(ooe_rcu_issue)` + `CCV_LAT_SFU` + 1 + `link_n(rcu_ooe_done)` + `bnd_rx(rcu_ooe_done)`, which is 15 at the defaults: abutted links, both ends zero-cycle (the issue end since RA-43, AR 329) and `CCV_LAT_SFU` 12 since `lane_rcu_res`'s end at RCU went zero-cycle (RA rev 95). The issue end's `bnd_rx` counts on the crossing, never in the base (AR revs 288, 300 and 301). It covers:
 
 - the last issue that OOE may send before it reacts to the same kill (valid at RCU's interface flop by K+1 + bnd\_rx(ooe\_rcu\_issue), so payload A = K+2 with the issue end zero-cycle, RA-43);
 - that issue's longest RCU life: an SFU done payload at A+12, which is on the wire to OOE until it lands (reachable since SFU ops decode U\_SFU, RA rev 146; no kernel exercises it yet).
 
-An address message (A+1) and a lane message (A+1) leave sooner. A load's data from MIU is MIU's own drain, and RCU writes whatever lands.
+An address message (A+1) and a lane message (A+1) leave sooner: RCU's last address send is by K+3 (RA 189). A load's data from MIU is MIU's own drain, and RCU writes whatever lands.
 
-**Ack-ready** = `kill_drain == 0` and migration's quiesce term (Migration tab: no demotion, live restore row or unpaired entry of a killed warp).
+**Ack-ready** = a kill pending (`kpend`), `kill_drain == 0`, and migration's quiesce term (`quiet`, a flop; Migration tab, Kill). The quiesce term holds when none of these remains: a demotion, a FIFO row (live or dead) or a map or command entry of a killed warp; a pairing credit still owed (RA 183 (10)); or `dmk`. `dmk` is set when a kill stops a demotion and holds until `dm_cred` is back at `CCV_CREDIT_DEPTH`; it also holds the next demotion's launch (RA 185 (3)). With nothing of migration held, the ack is high from K + `KILL_DRAIN` + 1 = K+16.
 
 - At its edge: `kill_ack_q` ← 1 and `kill_ack_ep_q` ← `kill_ep_q`.
 - `kill_ack_q` clears at the edge that ends K of the next kill, so the ack is low through that kill's drain.
-- A kill that arrives during a drain reloads `kill_drain`, ORs its mask into `mig_kmask`, takes the new epoch and is answered once, with the new epoch. RAU counts an ack only when its epoch matches (`CCV_P_W_KILL_EPOCH` = 2), so the earlier epoch's ack never appears, and needs not.
+- A kill that arrives during a drain reloads `kill_drain`, ORs its mask into `mig_kmask` and into the pending kill's `kcur` (RA 186 (2)), takes the new epoch and is answered once, with the new epoch. RAU counts an ack only when its epoch matches (`CCV_P_W_KILL_EPOCH` = 2), so the earlier epoch's ack never appears, and needs not.
 
 Kill inputs and sleep (AR 336 (b), AR 338/339; RI-27, RI-29, RI-33, RI-34; RA revs 127, 130, 131 and 134): the detector is in `ccv_rcu`, its own CG unit of 36 flops. `kill_detect_v_cr01h` flops `kill_valid` on the ungated `core_clk` every cycle, at 0 NGD and with no reset (it counts in the module's allowance); `kill_valid` is a wake port. `wake_detect_iw_cr01h`, beside it, takes `ooe_rcu_issue_wake` the same way, also without reset. `kill_detect_ep_cr02h` and `kill_detect_km_cr02h` (34 flops) also sit on `core_clk`, loaded under that valid flop (the module's own flop, CG-5; one gate, DCGE 100%) in the cycle after `kill_valid`, when the epoch and mask arrive, since valid leads the payload. None of it depends on RCU's gated clock, so a kill that lands asleep is captured. `rcu_kill` and `rcu_mig` load epoch and mask from those flops at K+1. The ack is high from K + `KILL_DRAIN` + 1 = 16 (RA rev 136, RI-37 (1)), the same awake and asleep, and a second kill across the wake is acked with the later epoch. An earlier ack changes nothing for RAU, which counts the ack by epoch (AR 338/339). Reset (RST-2, Daniel 2026-11-09): block rcu's reset arrives at cycle 1 at every endpoint (RI-34).
 
@@ -113,15 +114,15 @@ M4 is met (RA rev 139 (3)). The kill checker passes at this timing on the RTL an
 
 ## Reset (RST-1, A-29)
 
-`rst_n` is flopped once (`rcu_rst_q`) before any use. The block clock gate opens on reset by itself (`docs/clock-gate.md`). Only control state resets.
+`rst_n` is flopped once (`rcu_rst_q`) before any use. Each module flops its own copy at the same stage, and RCU and PCA flop `rst_n` in the same cycle (RA 185 (9)), so neither end of `rcu_pca_mig` or `pca_rcu_mig` leaves reset a cycle before the other. The block clock gate opens on reset by itself (`docs/clock-gate.md`). Only control state resets.
 
 | Reset (value) | Not reset (never read before written) |
 | --- | --- |
 | every valid flop: issue/lane/MIU/map/command/PCA receive valids, I/R/RW stage valids, `lwb_d`/`swb_d` stage valids, bypass history valids, `done_v_q`, lane-ops and address valids, `dm_v_q`, `rs_v_a*` (0) | PRF rows: 192 × 1,024 (A-29: launch maps every register to the zero registers) |
-| every wake and credit-return flop (0) | predicate file: 48 × 32 |
+| every wake and credit-return flop, and every receiving end's owed count (`u_map_cr`, `u_rau_cr`, `u_pca_cr`, issue/lane/CSR ends) (0) | predicate file: 48 × 32 |
 | `mig_mq_v`, `mig_cq_v`, `rs_f_v`, `rs_f_dead` (0); `rs_hd`, `rs_tl`, the free pointers (entry 0) | every payload register: stage payloads, descriptors' payloads, done payloads, lane and address payloads, `dm_pay`, `rs_f` data, map/command entry data |
-| `dm_busy`, `rs_busy`, `dm_wcnt` (0); `dm_cred` (`CCV_CREDIT_DEPTH`) | engine map copies (`dm_gpr`, `rs_gpr`, ...) |
-| `kill_drain`, `kill_ack_q`, `kill_ack_ep_q`, `mig_kmask` (0) | the MIU lead predecode flops: they are written every cycle and are gated by the valid that is reset; `lead_bt_q`, `lead_bm_q`: loaded under R's valid and read only with it (RA rev 140 (5)) |
+| `dm_busy`, `rs_busy`, `dm_wcnt` (0), `dmk` (0); `dm_cred` (`u_dm_src`'s count, `CCV_CREDIT_DEPTH`) | engine map copies (`dm_gpr`, `rs_gpr`, ...) |
+| `kill_drain`, `kill_ack_q`, `kill_ack_ep_q`, `kpend`, `mig_kmask`, `kpdq`, `kmq`, `mkc`/`ckc` (0); `kcur` is read only under `kpdq` | the MIU lead predecode flops: they are written every cycle and are gated by the valid that is reset; `lead_bt_q`, `lead_bm_q`: loaded under R's valid and read only with it (RA rev 140 (5)) |
 
 About 1,500 flops reset, out of 247,473 (measured). Every payload is ignored without its valid, and the `dirty-zero` control is unaffected: the zero registers are constants, not rows.
 

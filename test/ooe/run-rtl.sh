@@ -163,7 +163,7 @@ for cfg in "gpr 0 $phys 0" "gsec 0 $phys $ns" "pred 1 $preds 0"; do
     say "freelist $name == model, live" "FAIL"; echo "$out" | tail -8; fail=1
   fi
   ctl="drop-free extra-alloc no-lead wrong-owner one-step"
-  [ "$sec" != 0 ] && ctl="drop-sec-free sa-early no-lead one-step"
+  [ "$sec" != 0 ] && ctl="drop-sec-free sa-early sa-late rt-late sal-late rtl-late no-lead one-step"
   for c in $ctl; do
     if FL_CONTROL=$c "$dir/freelist_tb" 3 >/dev/null 2>&1; then
       say "  control $c (freelist $name)" "MISSED"; fail=1
@@ -172,6 +172,26 @@ for cfg in "gpr 0 $phys 0" "gsec 0 $phys $ns" "pred 1 $preds 0"; do
     fi
   done
 done
+
+# OA 564: a pool the banks do not divide is padded, its top entries held
+# (HOLD); the require refuses it unpadded. PHYS 255 at K 4 is the control.
+for g in "pad 256 1 0" "pad-sec 256 1 $ns"; do
+  set -- $g
+  if verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME -GN="$2" -GK="$fl_banks" -GHOLD="$3" -GNS="$4" \
+       --top-module ooe_freelist -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+       "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/common/ccv_common_csa.sv" "$PWD/rtl/ooe/ooe_freelist.sv" >/dev/null 2>&1; then
+    say "freelist $1: N $2 at K $fl_banks, top $3 held, elaborates" "PASS"
+  else
+    say "freelist $1: N $2 at K $fl_banks, top $3 held, elaborates" "FAIL"; fail=1
+  fi
+done
+if verilator --lint-only -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME -GN=255 -GK=4 --top-module ooe_freelist \
+     -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+     "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/common/ccv_common_csa.sv" "$PWD/rtl/ooe/ooe_freelist.sv" >/dev/null 2>&1; then
+  say "  control unpadded (freelist N 255, K 4)" "MISSED"; fail=1
+else
+  say "  control unpadded (freelist N 255, K 4)" "caught"
+fi
 
 # ooe_age, driven from the model's RS allocations before every cycle: each
 # RS class.
@@ -253,11 +273,106 @@ if out=$("$dir/decq_tb" "$seeds" 2>&1); then
 else
   say "decq == model, live" "FAIL"; echo "$out" | tail -8; fail=1
 fi
-for c in drop-flush enq-swap no-enq-lead no-take-enable no-free-lag; do
+for c in drop-flush enq-swap no-enq-lead no-take-enable no-free-lag keep-across-flush stale-credit-apart; do
   if DECQ_CONTROL=$c "$dir/decq_tb" 3 >/dev/null 2>&1; then
     say "  control $c (decq)" "MISSED"; fail=1
   else
     say "  control $c (decq)" "caught"
+  fi
+done
+
+# ooe_decrx (OA 428) and its arrival compare, ooe_decrx_keep, driven from
+# the model's arrival log (Core::rxLog) before every cycle.
+epbits=$(sed -n 's/.*localparam int CCV_P_W_FETCH_EPOCH = \([0-9]*\);.*/\1/p' rtl/generated/ccv_params_pkg.sv)
+dir=build/ooe-rtl/decrx
+mkdir -p "$dir"
+if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
+      --trace -GS="$slots" -GE="$uops" -GNW=32 -GEP="$epbits" --top-module ooe_decrx_tb \
+      --Mdir "$dir" -o decrx_tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+      -CFLAGS "-std=c++17 -O2 -DRX_S=$slots -DRX_E=$uops -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
+      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_decrx.sv" "$PWD/rtl/ooe/ooe_decrx_keep.sv" \
+      "$PWD/test/ooe/ooe_decrx_tb.sv" "$PWD/test/ooe/decrx_tb.cpp" \
+      "$PWD/sim/ooe/ooe_core.cpp" "$PWD/sim/ooe/ooe_test.cpp" >"$dir/build.log" 2>&1; then
+  say "decrx: builds" "FAIL (see $dir/build.log)"; tail -5 "$dir/build.log"; exit 1
+fi
+if out=$("$dir/decrx_tb" "$seeds" 2>&1); then
+  say "decrx ($slots slots, $uops in, $epbits-bit epochs) == model, live" "PASS ($(echo "$out" | tail -1 | sed 's/.*seeds=//'))"
+else
+  say "decrx == model, live" "FAIL"; echo "$out" | tail -8; fail=1
+fi
+for c in adv-late late-lead no-adv-bypass no-double no-double-adv keep-stale no-ev-lead no-rel no-walk; do
+  if DECRX_CONTROL=$c "$dir/decrx_tb" 3 >/dev/null 2>&1; then
+    say "  control $c (decrx)" "MISSED"; fail=1
+  else
+    say "  control $c (decrx)" "caught"
+  fi
+done
+# row-early: an arrival read a cycle before its warp's allocation writes the
+# row (OA 509 (3c), u_keep's tables): keep_row_settled (sv, sw) and
+# keep_ep_settled (se, sn, s2, wq, wep; OA 515 (1)) must each fire, by name.
+# Past the first failure (a sim stops at its first), so each is seen.
+re_out=$(DECRX_CONTROL=row-early "$dir/decrx_tb" 3 +verilator+error+limit+1000000 2>&1)
+for a in keep_row_settled keep_ep_settled; do
+  if grep -q "CCV $a failed" <<<"$re_out"; then
+    say "  control row-early (decrx, $a assertion)" "caught"
+  else
+    say "  control row-early (decrx, $a assertion)" "MISSED"; fail=1
+  fi
+done
+
+# ooe_slot (OA 435 (1)): the tier-1 slots' residency, demotion and kill,
+# driven from the model's control-step log (Core::slotLog) every cycle. Its
+# allocation ports are per slot, as the model's launches are (ooe_decrx's
+# too); demotes come one a cycle, ccv_rau_ooe_demote's rate.
+dir=build/ooe-rtl/slot
+mkdir -p "$dir"
+if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
+      --trace -GS="$slots" -GA="$slots" -GD=1 --top-module ooe_slot_tb \
+      --Mdir "$dir" -o slot_tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+      -CFLAGS "-std=c++17 -O2 -I$PWD/test/ooe -DSL_S=$slots -DSL_A=$slots -DSL_D=1 -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
+      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_slot.sv" "$PWD/test/ooe/ooe_slot_tb.sv" "$PWD/test/ooe/slot_tb.cpp" \
+      "$PWD/sim/ooe/ooe_core.cpp" "$PWD/sim/ooe/ooe_test.cpp" >"$dir/build.log" 2>&1; then
+  say "slot: builds" "FAIL (see $dir/build.log)"; tail -5 "$dir/build.log"; exit 1
+fi
+if out=$("$dir/slot_tb" "$seeds" 2>&1); then
+  say "slot ($slots slots) == model, live" "PASS ($(echo "$out" | tail -1 | sed 's/.*seeds=//'))"
+else
+  say "slot == model, live" "FAIL"; echo "$out" | tail -8; fail=1
+fi
+for c in no-ath no-xr no-held lnd-early no-kill-lead no-ev-lead no-free rsa-no-clear-restore; do
+  if SLOT_CONTROL=$c "$dir/slot_tb" 3 >/dev/null 2>&1; then
+    say "  control $c (slot)" "MISSED"; fail=1
+  else
+    say "  control $c (slot)" "caught"
+  fi
+done
+
+# ooe_rcupl and ooe_mempl (OA 435 (2)(3)), the issue and memop formatters,
+# driven from the model's grants and sends (scenario pl: the random tests,
+# the atomics', memop credits run dry and the squashes' discards), every
+# slot compared every cycle, leads in the grant's, the rest a cycle on.
+dir=build/ooe-rtl/pl
+mkdir -p "$dir"
+if ! python3 test/ooe/pl-fields.py "$dir/pl_fields.h" >"$dir/build.log" 2>&1 ||
+   ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
+      --trace -GNS="$secs" --top-module ooe_pl_tb \
+      --Mdir "$dir" -o pl_tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+      -CFLAGS "-std=c++17 -O2 -I$PWD/test/ooe -I$PWD/$dir -DPL_NS=$secs -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
+      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ooe/ooe_rsread.sv" "$PWD/rtl/ooe/ooe_rcupl.sv" \
+      "$PWD/rtl/ooe/ooe_mempl.sv" "$PWD/test/ooe/ooe_pl_tb.sv" "$PWD/test/ooe/pl_tb.cpp" \
+      "$PWD/sim/ooe/ooe_core.cpp" "$PWD/sim/ooe/ooe_test.cpp" >>"$dir/build.log" 2>&1; then
+  say "pl: builds" "FAIL (see $dir/build.log)"; tail -5 "$dir/build.log"; exit 1
+fi
+if out=$("$dir/pl_tb" "$seeds" 2>&1); then
+  say "rcupl, mempl ($secs sections) == model, live" "PASS ($(echo "$out" | tail -1 | sed 's/.*seeds=//'))"
+else
+  say "rcupl, mempl == model, live" "FAIL"; echo "$out" | tail -8; fail=1
+fi
+for c in no-gnt-lead no-mem-lead no-dsc-lead freed-entry no-cok no-fp; do
+  if PL_CONTROL=$c "$dir/pl_tb" 3 >/dev/null 2>&1; then
+    say "  control $c (pl)" "MISSED"; fail=1
+  else
+    say "  control $c (pl)" "caught"
   fi
 done
 
@@ -267,7 +382,7 @@ done
 dir=build/ooe-rtl/go
 mkdir -p "$dir"
 if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
-      --trace -GS="$slots" -GR="$width" --top-module ooe_go \
+      --trace -DCCV_CHECK_GO -GS="$slots" -GR="$width" --top-module ooe_go \
       --Mdir "$dir" -o go_tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
       -CFLAGS "-std=c++17 -O2 -I$PWD/test/ooe -DGO_S=$slots -DGO_R=$width -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
       "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_go.sv" "$PWD/test/ooe/go_tb.cpp" \
@@ -322,7 +437,7 @@ if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno
       --trace $(for kv in $rob_p; do printf -- '-G%s ' "$kv"; done) --top-module ooe_rob_tb \
       --Mdir "$dir" -o rob_tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
       -CFLAGS "-std=c++17 -O2 -I$PWD/test/ooe $(for kv in $rob_p; do printf -- '-DRB_%s ' "$kv"; done) -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
-      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_rob_w.sv" "$PWD/test/ooe/ooe_rob_tb.sv" "$PWD/test/ooe/rob_tb.cpp" \
+      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_rob_w.sv" "$PWD/rtl/ooe/ooe_redir.sv" "$PWD/test/ooe/ooe_rob_tb.sv" "$PWD/test/ooe/rob_tb.cpp" \
       "$PWD/sim/ooe/ooe_core.cpp" "$PWD/sim/ooe/ooe_test.cpp" >"$dir/build.log" 2>&1; then
   say "rob: builds" "FAIL (see $dir/build.log)"; tail -5 "$dir/build.log"; exit 1
 fi
@@ -342,7 +457,8 @@ fi
 # trace the first few seeds happen to draw stops being caught when the
 # traces move (no-copy, at CCV_P_DECQ 15: first caught at seed 6).
 for c in drop-free no-copy no-lead fill-order nop-real two-in-a-cycle wrong-row flip-taken right-always branch-off-slot \
-         no-branch-lead no-miu no-store drop-killed-fill late-fill shared-ports store-shift no-fault fault-cause fault-any-port fault-port0 no-fault-lead fault-addr; do
+         no-branch-lead no-miu no-store drop-killed-fill late-fill shared-ports store-shift no-fault fault-cause fault-any-port fault-port0 no-fault-lead fault-addr no-alloc-lag no-free-lag \
+         redir-warp redir-epoch redir-ntm rd-unled ckf-unled; do
   if ROB_CONTROL=$c "$dir/rob_tb" "$seeds" >/dev/null 2>&1; then
     say "  control $c (rob)" "MISSED"; fail=1
   else
@@ -371,7 +487,7 @@ if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno
       --trace ${wake_g//,/ } --top-module ooe_wake --Mdir "$dir" -o wake_tb \
       -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
       -CFLAGS "-std=c++17 -O2 ${wake_d//,/ } -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
-      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_wake.sv" "$PWD/rtl/ooe/ooe_confirm.sv" "$PWD/test/ooe/wake_tb.cpp" \
+      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ooe/ooe_wake.sv" "$PWD/rtl/ooe/ooe_confirm.sv" "$PWD/test/ooe/wake_tb.cpp" \
       "$PWD/sim/ooe/ooe_core.cpp" "$PWD/sim/ooe/ooe_test.cpp" >"$dir/build.log" 2>&1; then
   say "wake: builds" "FAIL (see $dir/build.log)"; tail -5 "$dir/build.log"; exit 1
 fi
@@ -612,6 +728,33 @@ for c in port-reverse drop-restore drop-retire drop-squash no-pending no-lead pe
   fi
 done
 
+# ooe_ratmap (OA 435 (8)): ccv_ooe_rcu_map and the parked layout, against
+# the model's maps as the adapter queues them and its parked layout,
+# through the scenario ratmap (demotes, restores, kills, sectioned).
+read -r rmap_g rmap_d < <(python3 test/ooe/ratmap-params.py)
+dir=build/ooe-rtl/ratmap
+mkdir -p "$dir"
+if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
+      --trace -DCCV_CHECK_RATMAP ${rmap_g//,/ } --top-module ooe_ratmap --Mdir "$dir" -o ratmap_tb \
+      -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+      -CFLAGS "-std=c++17 -O2 ${rmap_d//,/ } -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe -I$PWD/test/ooe" \
+      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_ratmap.sv" "$PWD/test/ooe/ratmap_tb.cpp" \
+      "$PWD/sim/ooe/ooe_core.cpp" "$PWD/sim/ooe/ooe_test.cpp" >"$dir/build.log" 2>&1; then
+  say "ratmap: builds" "FAIL (see $dir/build.log)"; tail -5 "$dir/build.log"; exit 1
+fi
+if out=$("$dir/ratmap_tb" "$seeds" 2>&1); then
+  say "ratmap (rcu_map, parked layout) == model, live" "PASS ($(echo "$out" | tail -1 | sed 's/.*seeds=//'))"
+else
+  say "ratmap == model, live" "FAIL"; echo "$out" | tail -8; fail=1
+fi
+for c in wrong-slot cw-shift no-read-lead restore-first read-at-write; do
+  if RATMAP_CONTROL=$c "$dir/ratmap_tb" 3 >/dev/null 2>&1; then
+    say "  control $c (ratmap)" "MISSED"; fail=1
+  else
+    say "  control $c (ratmap)" "caught"
+  fi
+done
+
 # Rename 1 (OI-67): ooe_headrd per slot, ooe_ren1, the Rename 1 register and
 # ooe_ren1n beside ooe_rat (test/ooe/ooe_ren1_tb.sv), driven from the
 # model's renames after every cycle, each lane in the register compared.
@@ -652,9 +795,9 @@ done
 # sectioned rows (NS 4, slice 6: the narrow allocator), its random cores
 # held to the decided form (its directed cores, timed for whole rows, are
 # the first build's).
-for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec" \
+for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost" \
            "rename_ceil RENAME_FLOORS=4,8 0 -" \
-           "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take" \
+           "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take,no-room-take,pool-en-short:8" \
            "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows"; do
   set -- $cfg
   name=$1 env=$2 nseeds=$3 ctls=$4
@@ -667,7 +810,7 @@ for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-
   dir=build/ooe-rtl/$name
   mkdir -p "$dir"
   if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
-        --trace -DCCV_CHECK_RENAME -DCCV_CHECK_RAT ${rename_g//,/ } --top-module ooe_rename_tb --Mdir "$dir" -o rename_tb \
+        --trace -DCCV_CHECK_RENAME -DCCV_CHECK_RAT -DCCV_CHECK_GO ${rename_g//,/ } --top-module ooe_rename_tb --Mdir "$dir" -o rename_tb \
         -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
         -CFLAGS "-std=c++17 -O2 ${rename_d//,/ } -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe -I$PWD/test/ooe" \
         "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_rat.sv" "$PWD/rtl/ooe/ooe_go.sv" "$PWD/rtl/common/ccv_common_csa.sv" "$PWD/rtl/ooe/ooe_freelist.sv" \
@@ -682,11 +825,39 @@ for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-
     say "$name == model, live" "FAIL"; echo "$out" | tail -8; fail=1
   fi
   [ "$ctls" = - ] && continue
-  for c in ${ctls//,/ }; do
-    if RENAME_CONTROL=$c "$dir/rename_tb" 3 >/dev/null 2>&1; then
+  # A control runs 3 seeds unless it names its own (<control>:<seeds>):
+  # pool-en-short's stale fits need a free the other change terms miss,
+  # first met at seed 5 (11 such cycles in 25 seeds).
+  for cs in ${ctls//,/ }; do
+    c=${cs%%:*} cn=3; [ "$c" != "$cs" ] && cn=${cs#*:}
+    if RENAME_CONTROL=$c "$dir/rename_tb" "$cn" >/dev/null 2>&1; then
       say "  control $c ($name)" "MISSED"; fail=1
     else
       say "  control $c ($name)" "caught"
+    fi
+  done
+  # pn-late must fire pn_bound itself (OA 514/515: the assertion the
+  # pn_gname/pn_pname read-backs cite), not only a check downstream of it.
+  case ",$ctls," in *,pn-late,*)
+    # Captured whole: grep -q quits at the first match, and the bench's
+    # SIGPIPE would fail the pipeline under pipefail.
+    pn_out=$(RENAME_CONTROL=pn-late "$dir/rename_tb" 3 +verilator+error+limit+1000000 2>&1)
+    if grep -q "CCV pn_bound failed" <<<"$pn_out"; then
+      say "  control pn-late ($name, pn_bound assertion)" "caught"
+    else
+      say "  control pn-late ($name, pn_bound assertion)" "MISSED"; fail=1
+    fi;;
+  esac
+  # OA 523's rename-to-rat loop: po-skip must fire po_seen (visibility) and
+  # pw-lost pw_conserve (conservation), the assertions its declarations cite.
+  for ca in po-skip:po_seen pw-lost:pw_conserve; do
+    c=${ca%%:*} a=${ca#*:}
+    case ",$ctls," in *,$c,*) ;; *) continue;; esac
+    a_out=$(RENAME_CONTROL=$c "$dir/rename_tb" 3 +verilator+error+limit+1000000 2>&1)
+    if grep -q "CCV $a failed" <<<"$a_out"; then
+      say "  control $c ($name, $a assertion)" "caught"
+    else
+      say "  control $c ($name, $a assertion)" "MISSED"; fail=1
     fi
   done
 done
@@ -735,11 +906,11 @@ mkdir -p "$dir"
 cdly=$(echo "$wake_d" | tr ',' '\n' | sed -n 's/-DWAKE_CMPL_DLY=//p')
 lmiss=$(echo "$wake_d" | tr ',' '\n' | sed -n 's/-DWAKE_LAT_MISS=//p')
 if ! verilator --cc --exe --build -j 0 -O2 --assert --public-flat-rw --trace -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
-      -Wno-PINCONNECTEMPTY ${wake_g//,/ } -GNR="$n_rcu" -GA="$width" -GS="$slots" -GFB="$pick_fb" \
+      -Wno-PINCONNECTEMPTY -DCCV_CHECK_SCHED ${wake_g//,/ } -GNR="$n_rcu" -GA="$width" -GS="$slots" -GFB="$pick_fb" \
       --top-module ooe_trio --Mdir "$dir" -o trio_tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
       -CFLAGS "-std=c++17 -O2 -I$PWD/test/ooe -DTR_N=$n -DTR_NR=$n_rcu -DTR_A=$width -DTR_S=$slots -DTR_NC=$nc -DTR_CMPL_DLY=$cdly -DTR_LAT_MISS=$lmiss -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
-      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_confirm.sv" "$PWD/rtl/ooe/ooe_rs.sv" "$PWD/rtl/ooe/ooe_wake.sv" \
-      "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ooe/ooe_ready.sv" "$PWD/rtl/ooe/ooe_pick.sv" "$PWD/rtl/ooe/ooe_select.sv" "$PWD/rtl/ooe/ooe_sched.sv" \
+      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ooe/ooe_confirm.sv" "$PWD/rtl/ooe/ooe_rs.sv" "$PWD/rtl/ooe/ooe_rsread.sv" "$PWD/rtl/ooe/ooe_wake.sv" \
+      "$PWD/rtl/ooe/ooe_ready.sv" "$PWD/rtl/ooe/ooe_pick.sv" "$PWD/rtl/ooe/ooe_select.sv" "$PWD/rtl/ooe/ooe_sched.sv" \
       "$PWD/test/ooe/ooe_trio.sv" "$PWD/test/ooe/trio_tb.cpp" "$PWD/sim/ooe/ooe_core.cpp" "$PWD/sim/ooe/ooe_test.cpp" \
       >"$dir/build.log" 2>&1; then
   say "trio: builds" "FAIL (see $dir/build.log)"; tail -5 "$dir/build.log"; exit 1
@@ -766,5 +937,35 @@ if grep -q 'CCV idle_r failed' <<<"$nf_out"; then
   say "  control no-force (trio, idle_r assertion)" "caught"
 else
   say "  control no-force (trio, idle_r assertion)" "MISSED"; fail=1
+fi
+# regrant: select's mask of last cycle's grants removed (OA 509, u_select's
+# grant loop); ooe_sched's no_regrant assertion must fire, by name.
+rg_out=$(TRIO_CONTROL=regrant "$dir/trio_tb" 3 2>&1)
+if grep -q 'CCV no_regrant failed' <<<"$rg_out"; then
+  say "  control regrant (trio, no_regrant assertion)" "caught"
+else
+  say "  control regrant (trio, no_regrant assertion)" "MISSED"; fail=1
+fi
+# no-hold: select's ret hold removed (OA 510, u_select's hold loop);
+# ooe_sched's ret_holds assertion must fire, by name.
+nh_out=$(TRIO_CONTROL=no-hold "$dir/trio_tb" 6 2>&1)
+if grep -q 'CCV ret_holds failed' <<<"$nh_out"; then
+  say "  control no-hold (trio, ret_holds assertion)" "caught"
+else
+  say "  control no-hold (trio, ret_holds assertion)" "MISSED"; fail=1
+fi
+# ccv_ooe's cross-module loops (OA 524): each declaration's ahead is its
+# signed lag plus the reader's offset in ccv_ooe, read from ccv_ooe.sv. The
+# control edits an offset, which must fail.
+if python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedback.json >/dev/null; then
+  say "ccv_ooe loops: ahead = lag + offset" "PASS"
+else
+  say "ccv_ooe loops: ahead = lag + offset" "FAIL"
+  python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedback.json | tail -5; fail=1
+fi
+if python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedback.json --control >/dev/null; then
+  say "  control offset-edit (ccv_ooe loops)" "MISSED"; fail=1
+else
+  say "  control offset-edit (ccv_ooe loops)" "caught"
 fi
 exit $fail

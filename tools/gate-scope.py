@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALL = "ALL"
 ALWAYS = ["s1a", "s1d", "iface", "vlint"]
 # Every section that reads RTL, its benches or its synthesis flow.
-RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "rcu_ls",
+RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "miu_rtl", "dcu_rtl", "rcu_ls",
        "top", "formal", "phys", "svh", "links"]
 # The sections that read RI's RCU RTL and its benches (RI-10; rcu_rtl, RI's
 # re:TI-371: test/rcu/run-rtl.sh), and, since RI's assembled ccv_rcu (RI-33)
@@ -43,6 +43,13 @@ RCU_READERS = {
     # RCU's RTL in the SV top (CCV_RCU_RTL, RI-44): svh runs it, and links
     # runs check-sv-hosted whole on its split tree.
     "tools/check-sv-hosted.sh": ["svh", "links"],
+}
+# Readers that name rtl/rcu/ but run in every gate, scoped or not, each with
+# the ALWAYS sections that run it: lint-rtl.py's signer table (DA-135; also
+# run by check-docs before any section) and check-1d's signer fixtures.
+ALWAYS_READERS = {
+    "tools/lint-rtl.py": ["s1d"],
+    "tools/check-1d.sh": ["s1d"],
 }
 # First match wins: the more specific prefix comes first.
 MAP = [
@@ -74,13 +81,16 @@ MAP = [
     ("tools/rcu-ls-corrupt.py", ["rcu_ls"]),
     # Not the gate's: the push, sweep and release scripts and the summary.
     ("tools/gate-combine.py", ["iface"]),         # its selftest runs there
+    ("tools/gate-resume.py", ["iface"]),          # so does its
     ("tools/gate-export.sh", []),
     ("tools/gate-scratch.sh", []),
-    ("tools/gate-push.sh", []),
+    ("tools/gate-push.sh", ["iface"]),       # check-sweep runs its push-lib there
     ("tools/gate-summary.py", []),
     ("tools/bg-run.sh", []),
-    ("tools/daily-sweep.sh", []),
-    ("tools/push-lib.sh", []),
+    ("tools/daily-sweep.sh", ["iface"]),     # and its --integrator (check-sweep)
+    ("tools/sweep-merge.sh", ["iface"]),      # its selftest runs there
+    ("tools/push-lib.sh", ["iface"]),
+    ("tools/check-sweep.sh", ["iface"]),
     ("tools/make-release.sh", []),
     ("tools/setup-session-home.py", []),
     ("tools/", ALL),
@@ -95,8 +105,10 @@ MAP = [
     # SV top from blocks.list, selected by CCV_DCU_IMPL / CCV_MIU_IMPL, so the
     # kernels, the SV top, check-links' split tree and check-top's wiring
     # dump build them.
-    ("sim/dcu/", ["skel", "kernel", "svh", "links", "top"]),
-    ("sim/miu/", ["skel", "kernel", "svh", "links", "top"]),
+    ("sim/dcu/", ["skel", "kernel", "dcu_unit", "svh", "links", "top"]),
+    ("sim/miu/", ["skel", "kernel", "miu_unit", "svh", "links", "top"]),
+    # WI's RAU model (WI-1, task 118), the same way: selected by CCV_RAU_IMPL.
+    ("sim/rau/", ["skel", "kernel", "rau_unit", "svh", "links", "top"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top"]),
     ("sim/", ALL),
@@ -110,15 +122,42 @@ MAP = [
     # The hard macros' views: every RTL section, and check-skel's lockstep
     # of the SRAM model against them (test/vl/vl_sram_tb.cpp).
     ("rtl/macro/", RTL + ["skel"]),
+    # The SECDED encoder and decoder: every RTL section, and check-skel's
+    # lockstep of sim/skel/secded.h against them (test/vl/vl_secded_tb.cpp).
+    ("rtl/common/ccv_common_secded_", RTL + ["skel"]),
+    ("rtl/include/ccv_secded.svh", RTL + ["skel"]),
+    # The way predictor's fold (MA-30, AR 405): every RTL section, and
+    # check-skel's lockstep of sim/skel/wayfold.h against it.
+    ("rtl/common/ccv_common_wayfold", RTL + ["skel"]),
+    # The common credit ends (TI-537): every RTL section (their proofs are
+    # formal's, their units cg's and ngd's), and check-skel's lockstep of
+    # channel.h's Sender and Receiver against them (test/vl/vl_cr_tb.cpp).
+    ("rtl/common/ccv_common_cr_", RTL + ["skel"]),
+    # The scan flops every macro wrapper holds (Daniel, 2026-11-28): every
+    # RTL section, and check-skel's lockstep of the macros (vl_sram_tb.cpp).
+    ("rtl/common/ccv_common_array_scan", RTL + ["skel"]),
     ("rtl/", RTL),
     ("test/kernels/", ["kernel", "rcu_ls", "svh"]),
     ("test/ooe/", ["ooe_rtl", "cg", "ngd"]),
     ("test/rcu/", RCU_RTL),
+    # MI's and DI's RTL benches (MI-16; DI-24 (4)) and the units check-cg and
+    # check-ngd measure from the same directories.
+    ("test/miu/", ["miu_rtl", "cg", "ngd"]),
+    ("test/dcu/", ["dcu_rtl", "cg", "ngd"]),
+    # WI's RAU benches and units, once its RTL comes (WA's Phase 2), and the
+    # model's harness if it keeps fixtures there.
+    ("test/rau/", ["rau_unit", "cg", "ngd"]),
     ("test/cg/", ["cg"]),
+    # The common modules' units and benches (check-cg, check-ngd), and
+    # ccv_common_csa's arithmetic bench (test/ooe/run-rtl.sh).
+    ("test/common/", ["cg", "ngd", "ooe_rtl"]),
     # The hard macros' fixture (AR's register rev 344): both selftests'.
     ("test/macro/", ["cg", "ngd"]),
     # The SRAM model's lockstep against rtl/macro/ (check-skel).
     ("test/vl/vl_sram_", ["skel"]),
+    ("test/vl/vl_secded_", ["skel"]),
+    ("test/vl/vl_wayfold_", ["skel"]),
+    ("test/vl/vl_cr_", ["skel"]),
     ("test/ngd/", ["ngd"]),
     ("test/neg/", ["iface"]),
     ("test/formal/", ["formal"]),
@@ -239,7 +278,7 @@ def selftest():
     s, _ = scope(["sim/rcu/rcu_core.cpp"])
     expect(s != ALL and {"kernel", "rcu_unit", "rcu_ls", "skel", "svh"} <= set(s),
            "an RCU model change skips a section that reads it: %s" % s)
-    for d in ("sim/dcu/dcu_p1.cpp", "sim/miu/miu_p1.cpp"):
+    for d in ("sim/dcu/dcu_p1.cpp", "sim/miu/miu_p1.cpp", "sim/rau/rau_block.cpp"):
         s, _ = scope([d])
         expect(s != ALL and {"skel", "kernel", "svh", "links", "top"} <= set(s)
                and "ooe_rtl" not in s and "cg" not in s,
@@ -255,6 +294,20 @@ def selftest():
                "an RCU RTL change skips a section that reads %s: %s" % (x, s))
     s, _ = scope(["test/rcu/r_tb.cpp"])
     expect(s != ALL and "rcu_rtl" in s, "an RCU bench change skips the benches: %s" % s)
+    s, _ = scope(["sim/rau/run-tests.sh"])
+    expect(s != ALL and "rau_unit" in s, "an RAU model change skips its unit job: %s" % s)
+    s, _ = scope(["test/rau/cg-units.json"])
+    expect(s != ALL and {"rau_unit", "cg", "ngd"} <= set(s),
+           "test/rau/ skips the RAU unit job or check-cg/check-ngd: %s" % s)
+    for blk in ("miu", "dcu"):
+        for p in ("rtl/%s/%s_cap.sv" % (blk, blk), "test/%s/cap_tb.cpp" % blk,
+                  "test/%s/cg-units.json" % blk):
+            s, _ = scope([p])
+            expect(s != ALL and {blk + "_rtl", "cg", "ngd"} <= set(s),
+                   "%s skips the %s RTL benches or check-cg/check-ngd: %s" % (p, blk.upper(), s))
+        s, _ = scope(["test/%s/run-rtl.sh" % blk])
+        expect(s != ALL and "ooe_rtl" not in s and "rcu_rtl" not in s,
+               "a %s bench change runs other blocks' benches: %s" % (blk.upper(), s))
     # The block's lock-step job (RI's, adopted for rcu_blk; RI-36, RI-37):
     # the RTL, the model, the skeleton that dumps its ports, the kernels it
     # runs, the port list and packages it reads, its scripts and TI's control
@@ -271,8 +324,11 @@ def selftest():
     for x, js in RCU_READERS.items():
         expect(set(js) <= set(RCU_RTL),
                "RCU_READERS maps %s to sections outside RCU_RTL: %s" % (x, js))
+    for x, js in ALWAYS_READERS.items():
+        expect(set(js) <= set(ALWAYS),
+               "ALWAYS_READERS maps %s to sections outside ALWAYS: %s" % (x, js))
     for x in rcu_rtl_readers():
-        if x not in RCU_READERS:
+        if x not in RCU_READERS and x not in ALWAYS_READERS:
             bad.append("rtl/rcu/ is read by %s, outside RCU_RTL's sections: map it there" % x)
     # Its control: a tree where the top instantiates an RCU module and a
     # script names the directory must show both.

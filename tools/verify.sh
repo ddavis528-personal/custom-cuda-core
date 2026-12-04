@@ -46,6 +46,16 @@
 #                            Every run writes build/verify/manifest.json: the
 #                            commit, its tree, each section's outcome and
 #                            log hash; tools/gate-export.sh packs it.
+#   tools/verify.sh --resume (or CCV_RESUME=1, which the wrappers pass on)
+#                            after a restart killed a run (IS-27): the
+#                            sections that run passed are carried over, if
+#                            it ran the same commit and tree, committed,
+#                            with the same arguments; the rest run again.
+#                            A full run keeps build/synth-cache only if that
+#                            run's own clear made it (its .gate marker), so
+#                            every netlist is still this gate's own. Its
+#                            result reads "RESUMED PASS" (or RESUMED before
+#                            whatever it would read) and names the count.
 #   CCV_JOBS=n               sections run n at a time after the generators
 #                            (default: every core; 1 is the serial gate).
 #                            Each section's log is build/verify/<job>.log.
@@ -65,6 +75,7 @@ FULL=0
 CACHED=0
 BASE=""
 ONLY="" SKIP=""
+RESUME=${CCV_RESUME:-0}
 CCV_ARGS=("$@")
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -76,7 +87,8 @@ while [ $# -gt 0 ]; do
                ONLY=$(echo "$2" | tr ',' ' '); shift ;;
     --skip)    [ $# -ge 2 ] || { echo "verify: --skip needs sections" >&2; exit 2; }
                SKIP=$(echo "$2" | tr ',' ' '); shift ;;
-    *) echo "usage: $0 [--full] [--cached] [--changed <base>] [--only a,b] [--skip a,b]" >&2; exit 2 ;;
+    --resume)  RESUME=1 ;;
+    *) echo "usage: $0 [--full] [--cached] [--changed <base>] [--only a,b] [--skip a,b] [--resume]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -226,6 +238,9 @@ job_iface() {
   # The gate's own joins, cheap, in a section every run takes (OI-95, OI-101).
   run "gate scope map" python3 tools/gate-scope.py --selftest
   run "split gate join" python3 tools/gate-combine.py --selftest
+  run "sweep merge settles by history only" tools/sweep-merge.sh --selftest
+  run "sweep integrator drops a conflict; pushes carry a release" ./tools/check-sweep.sh
+  run "resumed gate carries only what passed on this tree" python3 tools/gate-resume.py --selftest
 }
 
 job_xprop() {
@@ -317,6 +332,29 @@ job_rcu_unit() {
   run "RCU unit tests" ./tools/check-rcu-unit.sh
 }
 
+job_miu_unit() {
+  section "MIU model unit tests (sim/miu/; MI-1)"
+  # MI's own harness; CCV_MIU_IMPL=model selects the model in both hosts,
+  # the stub staying the kernels' default until MI's M0.
+  run "MIU unit tests" ./tools/check-miu-unit.sh
+}
+
+job_dcu_unit() {
+  section "DCU model unit tests (sim/dcu/; DI-1)"
+  # DI's own harness; CCV_DCU_IMPL=model selects the model in both hosts,
+  # the stub staying the kernels' default until DI's M0.
+  run "DCU unit tests" ./tools/check-dcu-unit.sh
+}
+
+job_rau_unit() {
+  section "RAU model unit tests (sim/rau/; WI-1)"
+  # WI's own harness, its line held exactly; until sim/rau/run-tests.sh
+  # exists it says 'no RAU model yet' and passes, checking nothing (task
+  # 118). CCV_RAU_IMPL=model selects the model in both hosts, the stub
+  # staying the kernels' default until WI's M0.
+  run "RAU unit tests" ./tools/check-rau-unit.sh
+}
+
 job_ooe_rtl() {
   section "Stage 4c -- OOE RTL (rtl/ooe/)"
   # Each OOE RTL module in lockstep with the model code it implements, at the
@@ -330,6 +368,21 @@ job_rcu_rtl() {
   # model, at the units' sizes (the 32-row slice; --full's 192-row one stays
   # RI's local loop), with each bench's named controls each caught.
   run "RCU RTL benches" ./test/rcu/run-rtl.sh
+}
+
+job_miu_rtl() {
+  section "MIU RTL benches (MI's test/miu/run-rtl.sh; MI-16)"
+  # Each MIU RTL module under Verilator, assertions on, against its value
+  # model at its units' sizes, with each bench's named controls each caught.
+  run "MIU RTL benches" ./test/miu/run-rtl.sh
+}
+
+job_dcu_rtl() {
+  section "DCU RTL benches (DI's test/dcu/run-rtl.sh; DI-24 (4), DI-27)"
+  # Each DCU RTL module under Verilator, assertions on, against its value
+  # model at its units' sizes (dcu_bctl at three seeds), with each bench's
+  # named controls each caught.
+  run "DCU RTL benches" ./test/dcu/run-rtl.sh
 }
 
 job_rcu_ls() {
@@ -420,15 +473,19 @@ job_vlint() {
                 rtl/if/ccv_common_chk_credit.sv:CCV_TRACE rtl/if/ccv_common_chk_atomic.sv: \
                 rtl/if/ccv_common_chk_lockstep.sv: rtl/if/ccv_common_chk_lockstep.sv:CCV_TRACE \
                 rtl/if/ccv_common_chk_binding.sv: rtl/if/ccv_common_chk_outstanding.sv: rtl/if/ccv_common_chk_notice.sv: \
-                rtl/if/ccv_common_chk_wake.sv: rtl/clk/ccv_common_clk.sv: \
+                rtl/if/ccv_common_chk_wake.sv: rtl/if/ccv_common_chk_hold.sv: rtl/clk/ccv_common_clk.sv: rtl/clk/ccv_common_array_cg.sv: \
+                rtl/common/ccv_common_array_scan.sv: \
                 rtl/macro/ccv_common_sram_1rw.sv: rtl/macro/ccv_common_rf_1r1w.sv: \
-                rtl/macro/ccv_common_rf_1r1w_be.sv:; do
+                rtl/macro/ccv_common_rf_1r1w_be.sv: rtl/common/ccv_common_secded_enc.sv: \
+                rtl/common/ccv_common_secded_syn.sv: rtl/common/ccv_common_secded_fix.sv: \
+                rtl/common/ccv_common_cr_nxt.sv: rtl/common/ccv_common_cr_go.sv: \
+                rtl/common/ccv_common_cr_dst.sv:; do
       f=${spec%%:*}; def=${spec#*:}
       top=$(basename "$f" .sv)
       [ "$top" = "ccv_assert_smoke" ] && top=dut
       if ! verilator --lint-only --assert -Wall -Wno-DECLFILENAME \
            -Wno-TIMESCALEMOD ${def:+-D$def} \
-           -Irtl/include -Irtl/generated --top-module "$top" \
+           -Irtl/include -Irtl/generated --top-module "$top" -y rtl/common \
            rtl/ccv_assert_pkg.sv $(python3 tools/ccv_ctech.py) "$f" >/tmp/vlint.$$ 2>&1; then
         echo "  $f${def:+ (+$def)}:"; sed 's/^/    /' /tmp/vlint.$$ | head -12; vfail=1
       fi
@@ -451,11 +508,11 @@ job_vlint() {
 JOBS="${CCV_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "verify: CCV_JOBS must be a positive count"; exit 2 ;; esac
 # Print order. Each section's own comment says what it reads from.
-ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit ooe_rtl
-       rcu_rtl rcu_ls top formal phys svh links walkthrough vlint"
+ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit ooe_rtl
+       rcu_rtl miu_rtl dcu_rtl rcu_ls top formal phys svh links walkthrough vlint"
 # Start order: the longest chain first, then the longest jobs, then the rest.
-START="skel ngd cg ooe_rtl formal kernel links svh top ctech phys rcu_rtl rcu_ls iface xprop s1c s1b
-       s1d ooe_unit rcu_unit s1a clockgate walkthrough vlint"
+START="skel ngd cg ooe_rtl formal kernel links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl iface xprop s1c s1b
+       s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit s1a clockgate walkthrough vlint"
 declare -A after=(
   [kernel]="skel"          # the binary check-skel builds
   [top]="skel"             # its wiring dump
@@ -476,21 +533,52 @@ declare -A owns=(
   [ngd]="build/ngd"             # check-ngd's, its structural reads too
   [ooe_rtl]="build/ooe-rtl"
   [rcu_rtl]="build/rcu-rtl"
+  [miu_rtl]="build/miu-rtl"
+  [dcu_rtl]="build/dcu-rtl"
   [rcu_ls]="build/rcu-ls"
   [links]="build/links_split"   # the split tree check-links copies
 )
 LOGS=build/verify
+# --resume (IS-27): an earlier run of this commit and tree, committed, with
+# these arguments, keeps its passed sections (build/verify/progress, one
+# line a finished section: name, outcome, its log's hash).
+RUNID="$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}') $(echo "${CCV_ARGS[@]+${CCV_ARGS[@]}}" | tr ' ' '\n' | grep -vx -- --resume | tr '\n' ' ')"
+DIRTY=$([ -n "$(git status --porcelain --untracked-files=no)" ] && echo 1 || echo 0)
+PREV=build/verify.prev
+rm -rf "$PREV"
+CARRY=""
+if [ "$RESUME" = 1 ]; then
+  CARRY=$(python3 tools/gate-resume.py "$LOGS" "$RUNID" "$DIRTY" | tr '\n' ' ')
+  if [ -n "$CARRY" ]; then
+    mv "$LOGS" "$PREV"
+  else
+    echo "verify: --resume: no earlier run of this commit, tree and arguments to resume; a whole run"
+    RESUME=0
+  fi
+fi
 rm -rf "$LOGS" && mkdir -p "$LOGS"
+echo "$RUNID" >"$LOGS/runid"
 # check-cg and check-ngd share their Yosys netlists through this cache, keyed
 # by everything a run reads, ABC's maps among them (OI-95). Cleared here
 # unless --cached or --changed, so the full gate (the daily sweep's merge,
 # every release, the nightly) synthesises each one itself (Daniel,
 # 2026-10-21); a working-branch push reuses it (DA, 2026-10-31).
-[ "$CACHED" = 1 ] || rm -rf build/synth-cache
+# A resumed full run keeps the cache its own clear began (the .gate marker
+# names the commit and tree): those netlists are this gate's own.
+GATEMARK="$(git rev-parse HEAD) $(git rev-parse 'HEAD^{tree}')"
+KEPT=0
+if [ "$CACHED" = 0 ]; then
+  if [ "$RESUME" = 1 ] && [ "$(cat build/synth-cache/.gate 2>/dev/null)" = "$GATEMARK" ]; then
+    KEPT=1
+  else
+    rm -rf build/synth-cache && mkdir -p build/synth-cache && echo "$GATEMARK" >build/synth-cache/.gate
+  fi
+fi
 # Only a clean gate's unit times are work, not cache hits: check-cg and
 # check-ngd record them then, and queue their units slowest first by them
 # (DA, 2026-11-03).
-if [ "$CACHED" = 1 ]; then export CCV_CLEAN_GATE=0; else export CCV_CLEAN_GATE=1; fi
+# A resumed run's cache hits are not work either.
+if [ "$CACHED" = 1 ] || [ "$KEPT" = 1 ]; then export CCV_CLEAN_GATE=0; else export CCV_CLEAN_GATE=1; fi
 # --changed: the sections the change needs, and the ones they wait on. The
 # walkthrough is built from skel, kernel and svh's runs: with any of them.
 SCOPE=""
@@ -589,6 +677,23 @@ if [ -n "$ONLY$SKIP" ]; then
     done
   done
 fi
+# --resume: the earlier run's passed sections, each log checked against the
+# hash its run recorded, are carried over; every other section runs again,
+# from its own build directory cleared (a killed build may have left a
+# truncated file make would trust).
+nres=0
+if [ "$RESUME" = 1 ]; then
+  for j in $START; do
+    [ "${state[$j]}" = wait ] || continue
+    if case " $CARRY " in *" $j "*) true ;; *) false ;; esac; then
+      { cat "$PREV/$j.log"; echo "  [carried over by --resume: passed in an earlier run of this commit and tree]"; } >"$LOGS/$j.log"
+      state[$j]=done; outcome[$j]=pass; nres=$((nres + 1))
+      echo "$j pass $(sha256sum "$LOGS/$j.log" | cut -c1-64)" >>"$LOGS/progress"
+    elif [ -n "${owns[$j]:-}" ]; then
+      rm -rf ${owns[$j]}
+    fi
+  done
+fi
 flush
 while :; do
   for j in $START; do
@@ -602,6 +707,7 @@ while :; do
   state[$j]=done
   printf '  [%s: %ds]\n' "$j" $((SECONDS - ${t0[$j]})) >>"$LOGS/$j.log"
   [ "$rc" = 0 ] && outcome[$j]=pass || { outcome[$j]=fail; fail=1; }
+  echo "$j ${outcome[$j]} $(sha256sum "$LOGS/$j.log" | cut -c1-64)" >>"$LOGS/progress"
   clean_done
   flush
 done
@@ -651,14 +757,18 @@ PENDING
 } >"$LOGS/manifest.json"
 
 section "result"
+R=""
+[ "$nres" -gt 0 ] && R="RESUMED "
+RN=""
+[ "$nres" -gt 0 ] && RN=" ($nres of $(echo $ORDER | wc -w) sections carried over from an earlier run of this commit and tree)"
 if [ "$fail" = "0" ] && [ -n "$ONLY$SKIP" ]; then
-  echo "  PARTIAL PASS -- $(( $(echo $ORDER | wc -w) - nskip )) of $(echo $ORDER | wc -w) sections${BASE:+, the change since $BASE}; half of a split gate, not a gate"
+  echo "  ${R}PARTIAL PASS -- $(( $(echo $ORDER | wc -w) - nskip )) of $(echo $ORDER | wc -w) sections${BASE:+, the change since $BASE}; half of a split gate, not a gate$RN"
 elif [ "$fail" = "0" ] && [ -n "$BASE" ]; then
-  echo "  SCOPED PASS -- $(( $(echo $ORDER | wc -w) - nskip )) of $(echo $ORDER | wc -w) sections, the change since $BASE, netlists from build/synth-cache"
+  echo "  ${R}SCOPED PASS -- $(( $(echo $ORDER | wc -w) - nskip )) of $(echo $ORDER | wc -w) sections, the change since $BASE, netlists from build/synth-cache$RN"
 elif [ "$fail" = "0" ] && [ "$CACHED" = 1 ]; then
-  echo "  CACHED PASS -- netlists from build/synth-cache; not the gate for a push"
+  echo "  ${R}CACHED PASS -- netlists from build/synth-cache; not the gate for a push$RN"
 elif [ "$fail" = "0" ]; then
-  echo "  PASS"
+  echo "  ${R}PASS$RN"
 else
   echo "  FAIL"
 fi

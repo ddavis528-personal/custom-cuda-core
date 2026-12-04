@@ -28,6 +28,15 @@ The rules are docs/rtl-coding-style.md, "Local clock gating":
         a blackboxed child's at its reset port's stage plus its unit's
         latency; the shallower ones are named with the stages they lack.
         Across blocks and repeaters, reported only until Q-37's tree.
+  MACRO-4 array clock gates (Daniel, 2026-11-28): every hard macro's clk is
+        the gclk of a ccv_common_array_cg of its module, whose enable is held
+        as an ICG's (CG-2, CG-5) and whose DCGE, its delivered edges on which
+        a macro it clocks has work, to its fanout floor, 75 - 25 (k - 1) / 7
+        percent for k macros up to 8, CCV_DCGE_ARRAY_MIN_PCT (50) from there
+        (DA 2026-11-28, TI-615); a gate closed
+        on an edge a macro needs fails. rtl/array-cg-ratchet.json, which
+        only shrinks, holds the instances that stood. Each block's array
+        metrics are reported (fanout, ungated load, activity), not enforced.
 
 A clock gate is a group of at least CCV_CG_MIN_FLOPS flops that Yosys infers
 one enable for; the unit's own reset does not split a group. A smaller group
@@ -158,6 +167,37 @@ FINDINGS_BASELINE = {(m, k) for m, ks in {
 DESIGN_SKIP = ("rtl/include/", "rtl/generated/", "rtl/top/", "rtl/ctech/",
                "rtl/lint/", "rtl/macro/")
 ICG = "ccv_common_ctech_icg"
+# An array's coded clock gate (Daniel, 2026-11-28; MACRO-4): the ICG's second
+# home (CCV-L27). A unit names it under "blackbox", as it does the ICG, so it
+# is one cell here: its enable is held as an ICG's (CG-2, CG-5), its DCGE to
+# CCV_DCGE_ARRAY_MIN_PCT over the edges its macros need, with no 8-flop
+# minimum, and every hard macro's clk must be one's gclk (MACRO-4).
+ARRAY_CG = "ccv_common_array_cg"
+ARRAY_CG_FILE = "rtl/clk/ccv_common_array_cg.sv"
+# MACRO-4's shrink-only list: macro instances on a clock no array gate makes,
+# as {"instances": {module: [instance, ...]}}.
+ARRAY_RATCHET = os.path.join(ROOT, "rtl", "array-cg-ratchet.json")
+# Those that stood when MACRO-4 was made (2026-11-28): DCU's tag register
+# files (DI's dcu_btag). Never add to this.
+ARRAY_BASELINE = {("dcu_btag", "g_rf[0].u_rf"), ("dcu_btag", "g_rf[1].u_rf")}
+# The DFT pins (Daniel, 2026-11-28), by exact name: a macro wrapper's scan_en
+# and an array gate's test_en, tied off at the block's top wrapper
+# (params/bist.json, gen-top). The one exemption from CG-5 is by these names.
+DFT_PINS = frozenset(("scan_en", "test_en"))
+# The array metrics (report only; Daniel, 2026-11-28, is choosing what to
+# enforce). C: an ICG's clock pin load over a macro's, from the ctech
+# library where it gives both; neither view's library has a macro, so 0.1
+# is a PLACEHOLDER until the target library's macros are in (Q-48).
+ARRAY_C = 0.1
+# Two enforcements were written for Daniel to choose from, each with its
+# fixtures in the selftest: (a) a DCGE floor by fanout, ON (DA 2026-11-28,
+# TI-615): a gate clocking k macros keeps floor(k) = 75 - 25 (k - 1) / 7
+# percent for 1 <= k <= 8, CCV_DCGE_ARRAY_MIN_PCT (50) from 8 on; off, the
+# flat 50; (b) a ceiling on a block's ungated array clock load, (gates +
+# ungated macros) / macros, OFF: the ratio and A stay report only.
+ENFORCE_ARRAY_FANOUT_FLOOR = True
+ENFORCE_ARRAY_LOAD_RATIO = False
+ARRAY_LOAD_RATIO_MAX = 0.5
 # A repeater's control pulses and its flopped reset, by register name
 # (rtl/phys/ccv_common_rpt.sv): counted against the hardening wrapper's
 # CCV_CG_BUDGET_PCT, not the repeater's own allowance (Daniel, 2026-10-19).
@@ -179,6 +219,10 @@ _spec = importlib.util.spec_from_file_location(
     "lint_rtl", os.path.join(ROOT, "tools", "lint-rtl.py"))
 lint = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lint)
+_lspec = importlib.util.spec_from_file_location(
+    "ccv_links", os.path.join(ROOT, "tools", "ccv_links.py"))
+links = importlib.util.module_from_spec(_lspec)
+_lspec.loader.exec_module(links)
 
 
 def reg_is(name, reg):
@@ -213,6 +257,7 @@ CG5_WAIVER_KEYS = ("ports", "enable_ngd")
 CG3_WAIVER_KEYS = ("floor_pct", "measured_pct")
 FLOPS_WAIVER_KEYS = ("max_flops", "measured_flops")
 DCGE_MIN = float(param("CCV_DCGE_MIN_PCT"))
+DCGE_ARRAY_MIN = float(param("CCV_DCGE_ARRAY_MIN_PCT"))
 MIN_FLOPS = int(param("CCV_CG_MIN_FLOPS"))
 BUDGET_PCT = float(param("CCV_CG_BUDGET_PCT"))
 MODULE_FLOPS = int(param("CCV_CG_MODULE_FLOPS"))
@@ -873,7 +918,12 @@ class Netlist:
         if reset:
             rbit = self.ports[reset.lstrip("!")]["bits"][0]
             rhigh = not reset.startswith("!")
-        self.cells = m["cells"]
+        # Only what reset_tree and sinks read later, kept for every unit until
+        # the run ends: a cell's attributes (Yosys src strings) are most of a
+        # netlist's JSON (DI-82: check-cg's own process at 5.5 GB).
+        self.cells = {cn: {k: c[k] for k in ("type", "connections", "port_directions",
+                                             "parameters") if k in c}
+                      for cn, c in m["cells"].items()}
         # The module's reset: its port, and the flops that capture it
         # straight, plain flops in a chain from the port (RST-1), each net
         # with its stage. A synchronous reset on any of them, at the port's
@@ -906,6 +956,9 @@ class Netlist:
         # for each pin lint.MACROS lists. Its storage is no flop here: the
         # cell is read -lib, so nothing of it is counted.
         self.macro_ens = []
+        # Array gates (MACRO-4): (cell, en net, gclk net); hard macros: (cell,
+        # macro, clk net, {enable pin: net}).
+        self.array_gates, self.macros = [], []
         for cname, c in self.cells.items():
             t = c["type"]
             con = c["connections"]
@@ -915,9 +968,16 @@ class Netlist:
             if t == ICG:
                 self.icgs.append((cname, con["en"][0]))
                 continue
+            if cell_module(t) == ARRAY_CG:
+                # Its enable is an ICG's: CG-2's depth and CG-5's sources.
+                self.icgs.append((cname, con["en"][0]))
+                self.array_gates.append((cname, con["en"][0], con["gclk"][0]))
+                continue
             if lint.is_macro(cell_module(t)):
                 for pin in lint.MACROS[cell_module(t)]:
                     self.macro_ens.append((cname, pin, con[pin][0]))
+                self.macros.append((cname, cell_module(t), con["clk"][0],
+                                    {p: con[p][0] for p in lint.MACROS[cell_module(t)]}))
                 continue
             fm = FLOP_RE.match(t)
             if fm:
@@ -1284,8 +1344,8 @@ def depths(nl, nets, work):
 def read_vcd(path, scope, ports, clock):
     """Each port's value just before every rising edge of `clock`, read from
     the VCD's `scope` (matched as a suffix of the scope path)."""
-    ids, want = {}, set(ports) | {clock}
-    path_stack, snaps = [], []
+    ids, want, width = {}, set(ports) | {clock}, {}
+    path_stack, snaps = [], Snaps()
     cur, start = {}, {}
     with open(path) as f:
         header = True
@@ -1304,11 +1364,13 @@ def read_vcd(path, scope, ports, clock):
                     sp = ".".join(path_stack)
                     if (sp == scope or sp.endswith("." + scope)) and name in want:
                         ids.setdefault(parts[3], []).append(name)
+                        width[name] = int(parts[2])
                 elif line.startswith("$enddefinitions"):
                     header = False
                     if clock not in {n for v in ids.values() for n in v}:
                         raise SystemExit("check-cg: %s: no clock %s in scope %s"
                                          % (path, clock, scope))
+                    snaps.lay(width)
                 continue
             c = line[0]
             if c == "#":
@@ -1328,13 +1390,63 @@ def read_vcd(path, scope, ports, clock):
             v = int(re.sub(r"[xXzZ]", "0", val), 2)
             for name in names:
                 if name == clock and v == 1 and cur.get(clock, 0) == 0 and start:
-                    snaps.append(dict(start))
+                    snaps.add(start)
                 cur[name] = v
     missing = set(ports) - {n for v in ids.values() for n in v}
     if missing:
         raise SystemExit("check-cg: %s: ports %s not in scope %s"
                          % (path, ", ".join(sorted(missing)), scope))
     return snaps
+
+
+class _Snap:
+    """One clock edge's port values, read from its packed row."""
+    __slots__ = ("v", "at")
+
+    def __init__(self, v, at):
+        self.v, self.at = v, at
+
+    def get(self, name, default=0):
+        ow = self.at.get(name)
+        return default if ow is None else (self.v >> ow[0]) & ((1 << ow[1]) - 1)
+
+
+class Snaps:
+    """A trace: each edge's ports packed into one int (DI-82: a dict per edge
+    held 5.5 GB in check-cg's own process across parallel units). Reads give a
+    _Snap, which has the .get a dict snapshot had."""
+
+    def __init__(self):
+        self.rows, self.at = [], {}
+
+    def lay(self, widths):
+        off = 0
+        for n in sorted(widths):
+            self.at[n] = (off, widths[n])
+            off += widths[n]
+
+    def add(self, vals):
+        v = 0
+        for n, x in vals.items():
+            ow = self.at.get(n)
+            if ow:
+                v |= (x & ((1 << ow[1]) - 1)) << ow[0]
+        self.rows.append(v)
+
+    def __len__(self):
+        return len(self.rows)
+
+    def __bool__(self):
+        return bool(self.rows)
+
+    def __iter__(self):
+        at = self.at
+        return (_Snap(v, at) for v in self.rows)
+
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return [_Snap(v, self.at) for v in self.rows[i]]
+        return _Snap(self.rows[i], self.at)
 
 
 def pack(snap, names, widths):
@@ -1437,8 +1549,12 @@ class Unit:
                              % (self.name, cxx))
         # Verilator is configured for g++ (gnu++17 and its -fcoroutines);
         # clang++ takes --timing's coroutines from C++20, with no flag.
+        # All -O0 (RI-70): the precompiled header carries __OPTIMIZE__, so
+        # the three levels must agree, and at -O1 the two 16 MB files took
+        # 385 s of rcu_bank_slice_k2's 650 s for a replay -O0 runs in 2-4 s;
+        # every scenario's .obs matched -O1's byte for byte.
         return ["-MAKEFLAGS", "CXX=clang++ CFG_CXXFLAGS_STD=-std=c++20 "
-                "CFG_CXXFLAGS_COROUTINES= OPT_FAST=-O1 OPT_SLOW=-O0 OPT_GLOBAL=-O0"]
+                "CFG_CXXFLAGS_COROUTINES= OPT_FAST=-O0 OPT_SLOW=-O0 OPT_GLOBAL=-O0"]
 
     def harness(self, n):
         """The netlist with every flop's Q and every group's enable brought
@@ -1456,6 +1572,14 @@ class Unit:
             lay["q"] = list(range(len(obs), len(obs) + len(g.q)))
             obs.extend(g.q)
             self.layout[key] = lay
+        # Array gates' enables and their macros' enable pins (MACRO-4,
+        # CG-3 at CCV_DCGE_ARRAY_MIN_PCT): which edges a macro needs.
+        self.alay = {}
+        for c, en, _ in nl.array_gates:
+            self.alay[("g", c)] = len(obs); obs.append(en)
+        for c, _, _, pins in nl.macros:
+            for p, net in sorted(pins.items()):
+                self.alay[("m", c, p)] = len(obs); obs.append(net)
         self.qpos = {}
         for key, lay in self.layout.items():
             for q, pos in zip(nl.groups[key].q, lay["q"]):
@@ -1531,7 +1655,10 @@ endmodule
                 # A blackboxed child may instantiate a shared cell (OI-77: ooe_freelist's
                 # ccv_common_csa). A library directory resolves only modules still
                 # missing, so the netlist's flattened copy never clashes.
-                + [x for d in ("rtl/common",) if os.path.isdir(os.path.join(ROOT, d))
+                # A macro's view takes its scan flops from rtl/common, an array
+                # gate its ICG from the sim view (Daniel, 2026-11-28).
+                + [x for d in ("rtl/common", "rtl/clk", "rtl/ctech/sim")
+                   if os.path.isdir(os.path.join(ROOT, d))
                    for x in ("-y", d)]
                 # A blackboxed design child's assertions name the package (OI-71).
                 + ["--Mdir", hd, "-o", "cg_tb", "rtl/ccv_assert_pkg.sv", tf, nv]
@@ -1626,11 +1753,49 @@ endmodule
             # (changed()), held in place of the trace (OI-157).
             chg = collections.Counter(obs[t] ^ obs[t + 1] for t in counted)
             chg.pop(0, None)
+            acg, mac = self.array_stats(obs, counted)
             if self.keep_obs:
                 self.counted[sc] = counted
             self.data[sc] = {"cycles": len(counted), "chg": dict(chg),
                              "activity": toggles / float(iw * max(1, len(counted))),
-                             "en": g_en, "use": g_use}
+                             "en": g_en, "use": g_use, "acg": acg, "mac": mac}
+
+    def array_stats(self, obs, counted):
+        """Per array gate, (enabled edges, enabled edges a macro it clocks
+        needs, needed edges it closed); per macro, the edges it needs. A
+        macro needs the edge that samples an access (ce; re or we) and an
+        SRAM the one after a read too, which delivers its word."""
+        nl, acg, mac = self.nl, {}, {}
+        if not nl.macros:
+            return acg, mac
+
+        def bit(t, k):
+            return (obs[t] >> self.alay[k]) & 1 if k in self.alay else 0
+        drives = collections.defaultdict(list)
+        for c, typ, clk, _ in nl.macros:
+            drives[clk].append(c)
+        for c, _, _ in nl.array_gates:
+            acg[c] = [0, 0, 0]
+        for c, _, _, _ in nl.macros:
+            mac[c] = 0
+        for t in counted:
+            need = {}
+            for c, typ, _, pins in nl.macros:
+                # An SRAM's access is ce (we alone does nothing); a register
+                # file's, re or we.
+                acc = ("ce",) if typ == "ccv_common_sram_1rw" else tuple(pins)
+                n = any(bit(t, ("m", c, p)) for p in acc)
+                if typ == "ccv_common_sram_1rw" and t > 0 and bit(t - 1, ("m", c, "ce")) \
+                        and not bit(t - 1, ("m", c, "we")):
+                    n = True
+                need[c] = n
+                mac[c] += n
+            for c, _, g in nl.array_gates:
+                e, n = bit(t, ("g", c)), any(need[m] for m in drives.get(g, []))
+                acg[c][0] += e
+                acg[c][1] += e and n
+                acg[c][2] += n and not e
+        return acg, mac
 
     def reg_qs(self, reg):
         """The Q nets of every register named `reg`, at any scope."""
@@ -1727,7 +1892,187 @@ def unit_findings(u):
             out.append(Finding("CG-2", u.module, {c},
                                "ICG %s's enable is %.1f NGD deep, over %g"
                                % (c, dep, NGD_MAX), u.name))
+    out += array_gate_findings(u)
     return out
+
+
+def array_fanout(nl):
+    """{array gate: the macros its gclk clocks}."""
+    by = collections.defaultdict(list)
+    for c, _, clk, _ in nl.macros:
+        by[clk].append(c)
+    return {c: sorted(by.get(g, [])) for c, _, g in nl.array_gates}
+
+
+def array_floor(fanout):
+    """An array gate's DCGE floor (DA 2026-11-28, TI-615): with
+    ENFORCE_ARRAY_FANOUT_FLOOR, for a gate clocking k macro clk pins,
+    floor(k) = CCV_DCGE_MIN_PCT - (CCV_DCGE_MIN_PCT - CCV_DCGE_ARRAY_MIN_PCT)
+    (k - 1) / 7, i.e. 75 - 25 (k - 1) / 7, for 1 <= k <= 8, and
+    CCV_DCGE_ARRAY_MIN_PCT (50) from 8 on: one macro's gate saves no more
+    than a flop gate does, so it is held as one; each more it clocks earns
+    it slack. Without it, the flat CCV_DCGE_ARRAY_MIN_PCT."""
+    if not ENFORCE_ARRAY_FANOUT_FLOOR:
+        return DCGE_ARRAY_MIN
+    k = min(max(int(fanout), 1), 8)
+    return DCGE_MIN - (DCGE_MIN - DCGE_ARRAY_MIN) * (k - 1) / 7.0
+
+
+def array_gate_findings(u, floor=None):
+    """CG-3 for an array gate (Daniel, 2026-11-28): the share of its
+    enabled edges on which a macro it clocks has work, at least its floor
+    (array_floor) in each scenario that enables it. A gate that closes on
+    an edge one of its macros needs drops an access: MACRO-4, always."""
+    out = []
+    fan = array_fanout(u.nl)
+    for c, _, _ in sorted(u.nl.array_gates):
+        fl = floor if floor is not None else array_floor(len(fan[c]))
+        for sc in SCENARIOS:
+            a = u.data.get(sc, {}).get("acg", {}).get(c)
+            if not a:
+                continue
+            en, use, miss = a
+            if miss:
+                out.append(Finding("MACRO-4", u.module, {c}, "array gate %s is closed on %d "
+                                   "edge(s) in %s that its macro(s) %s need (an access, or "
+                                   "an SRAM read's data edge)" % (c, miss, sc,
+                                                                  ", ".join(fan[c])), u.name))
+            if en == 0:
+                continue
+            v = 100.0 * use / en
+            if v < fl:
+                f = Finding("CG-3", u.module, {c}, "array gate %s's macros (%s) have work on "
+                            "%.1f%% of its %d enabled edges in %s, under its floor %.2f%%"
+                            % (c, ", ".join(fan[c]) or "none", v, en, sc, fl), u.name)
+                f.scenario, f.pct, f.enable = sc, v, c
+                out.append(f)
+    return out
+
+
+def unit_arrays(u):
+    """A unit's arrays for the metrics: (macros, [(gate, fanout, DCGE)],
+    [(ungated macro, its use)]), each DCGE and use the worst scenario's as
+    a fraction: a gate's enabled edges with work, of those it delivers (1 in
+    a scenario that never enables it: no waste); an ungated macro's edges
+    with work, of all counted edges."""
+    nl = u.nl
+    if nl is None or not nl.macros:
+        return 0, [], []
+    fan = array_fanout(nl)
+    on_gate = {m for ms in fan.values() for m in ms}
+    gates = []
+    for c, _, _ in sorted(nl.array_gates):
+        vals = [a[1] / float(a[0]) for sc in SCENARIOS
+                for a in [u.data.get(sc, {}).get("acg", {}).get(c)] if a and a[0]]
+        gates.append((c, len(fan[c]), min(vals) if vals else 1.0))
+    ung = []
+    for c, _, _, _ in sorted(nl.macros):
+        if c in on_gate:
+            continue
+        vals = [u.data[sc]["mac"].get(c, 0) / float(max(1, u.data[sc]["cycles"]))
+                for sc in SCENARIOS if sc in u.data and "mac" in u.data[sc]]
+        ung.append((c, min(vals) if vals else 0.0))
+    return len(nl.macros), gates, ung
+
+
+def array_metrics(parts_of):
+    """The array clock metrics of each block (Daniel, 2026-11-28; report
+    only), summed over its parts as the block budget is: `parts_of` is
+    {block: [(unit_arrays() of a unit, instances)]}. Per block: N arrays,
+    N array gates, arrays per gate, the ungated array clock load ratio
+    (gates + ungated macros) / arrays, and the activity factor
+    A = (c x gates + sum_i k_i (1 - DCGE_i)) / arrays, an ungated macro a
+    gate of one that is always open (its DCGE its use), c = ARRAY_C.
+    Returns ({block: metrics}, lines, failures); a failure only under
+    ENFORCE_ARRAY_LOAD_RATIO."""
+    out, lines, fails = {}, [], []
+    for blk, items in sorted(parts_of.items()):
+        n = sum(a[0] * k for a, k in items)
+        if not n:
+            continue
+        g = sum(len(a[1]) * k for a, k in items)
+        un = sum(len(a[2]) * k for a, k in items)
+        fans = [f for a, _ in items for _, f, _ in a[1]]
+        waste = sum(k * (f * (1.0 - d)) for a, k in items for _, f, d in a[1]) + \
+            sum(k * (1.0 - x) for a, k in items for _, x in a[2])
+        m = {"arrays": n, "gates": g, "ungated": un,
+             "fanout": (n - un) / float(g) if g else 0.0, "fanout_max": max(fans or [0]),
+             "ratio": (g + un) / float(n), "A": (ARRAY_C * g + waste) / float(n)}
+        out[blk] = m
+        lines.append("arrays: %-6s %d array(s), %d array gate(s), %.1f per gate (max %d), "
+                     "%d ungated; ungated clock load (gates + ungated) / arrays %.2f; "
+                     "activity A %.3f (c %.2f, a placeholder)"
+                     % (blk, n, g, m["fanout"], m["fanout_max"], un, m["ratio"], m["A"],
+                        ARRAY_C))
+        if ENFORCE_ARRAY_LOAD_RATIO and m["ratio"] > ARRAY_LOAD_RATIO_MAX:
+            fails.append("arrays: block %s's ungated array clock load is %.2f of its %d "
+                         "arrays, over %g" % (blk, m["ratio"], n, ARRAY_LOAD_RATIO_MAX))
+    return out, lines, fails
+
+
+def array_parts(units, parts=()):
+    """{block: [(unit_arrays(u), instances)]}: a block with RTL by its
+    structural read's instances (block_parts); one without a top yet by
+    its units, one per module (DCU today)."""
+    _, by_letter = lint.load_blocks()
+    blocknames = {b["name"] for b in by_letter.values()}
+    out = collections.defaultdict(list)
+    done = set()
+    by = {u.name: u for u in units}
+    for name, top, files, bbs in parts:
+        _, inst, _, _ = block_parts(name, top, files, bbs, units)
+        for mod, k, _, un in inst:
+            out[name].append((unit_arrays(by[un]), k))
+        done.add(name)
+    seen = set()
+    for u in units:
+        blk = lint.classify(u.module, blocknames).block
+        if blk is None or blk in done or u.module in seen or u.nl is None:
+            continue
+        seen.add(u.module)
+        out[blk].append((unit_arrays(u), 1))
+    return out
+
+
+def macro4_findings(u):
+    """MACRO-4 (Daniel, 2026-11-28): every hard macro's clk is the gclk of a
+    ccv_common_array_cg of its own module. {macro instance: why} for each
+    that is not."""
+    gclk = {g for _, _, g in u.nl.array_gates}
+    return {c: "macro %s (%s) is clocked by %s, not by an array gate's gclk "
+               "(ccv_common_array_cg)" % (c, typ, u.nl.net_name(clk, True))
+            for c, typ, clk, _ in u.nl.macros if clk not in gclk}
+
+
+def array_ratchet(units, ratchet, baseline=None):
+    """MACRO-4 against rtl/array-cg-ratchet.json, which only shrinks: an
+    instance on it is excused; one not on it fails; an entry outside the
+    baseline fails, and so does one that now meets the rule (or is gone)
+    in a module some unit measures. Returns (failures, lines)."""
+    baseline = ARRAY_BASELINE if baseline is None else baseline
+    fails, lines = [], []
+    seen = collections.defaultdict(set)
+    measured = set()
+    for u in units:
+        if u.nl is None:
+            continue
+        measured.add(u.module)
+        for c, why in sorted(macro4_findings(u).items()):
+            seen[u.module].add(c)
+            if c in ratchet.get(u.module, []):
+                continue
+            fails.append("MACRO-4 %s (unit %s): %s" % (u.module, u.name, why))
+    for mod, insts in sorted(ratchet.items()):
+        for c in insts:
+            if (mod, c) not in baseline:
+                fails.append("array ratchet: %s %s was not on the list when MACRO-4 was "
+                             "made; the list only shrinks" % (mod, c))
+            elif mod in measured and c not in seen[mod]:
+                fails.append("array ratchet: %s %s now meets MACRO-4: remove it from %s"
+                             % (mod, c, os.path.relpath(ARRAY_RATCHET, ROOT)))
+            else:
+                lines.append("array ratchet: %s %s on the raw clock, excused" % (mod, c))
+    return fails, lines
 
 
 def child_resets(units):
@@ -1747,6 +2092,7 @@ def source_findings(u, resets=None):
         if not g.gated:
             continue
         ins = nl.cone_inputs(g.e) | (nl.cone_inputs(g.r) if g.kind == "ER" else set())
+        ins -= DFT_PINS     # scan_en, test_en: tied off, by name alone (Daniel, 2026-11-28)
         if ins:
             f = Finding("CG-5", u.module, g.best,
                         "enable of %s comes from input %s, not only from the module's "
@@ -1755,7 +2101,7 @@ def source_findings(u, resets=None):
             f.inputs, f.cone = set(ins), getattr(g, "depth", None)
             out.append(f)
     for c, en in sorted(nl.icgs):
-        ins = nl.cone_inputs(en)
+        ins = nl.cone_inputs(en) - DFT_PINS
         if ins:
             f = Finding("CG-5", u.module, {c}, "ICG %s's enable comes from input %s, not "
                         "only from the module's own flops" % (c, ", ".join(sorted(ins))), u.name)
@@ -2412,10 +2758,14 @@ def partitions(modules):
     for b in names:
         if "ccv_%s" % b not in defined:
             continue
+        # An interim top (its ccv_<b>.tp.txt lists a test port) is no
+        # assembled block yet: OA 522 keeps it out of the block sums.
+        if links.interim_top(os.path.join(ROOT, os.path.dirname(defined["ccv_%s" % b])), b):
+            continue
         wrap = os.path.join("rtl", "top", "wrap", "ccv_%s_w.sv" % b)
         top = "ccv_%s_w" % b if os.path.exists(os.path.join(ROOT, wrap)) else "ccv_%s" % b
         fs = files + ([wrap] if top.endswith("_w") else [])
-        out.append((b, top, fs, ["rtl/ctech/sim/%s.sv" % ICG] + macro_files()))
+        out.append((b, top, fs, ["rtl/ctech/sim/%s.sv" % ICG, ARRAY_CG_FILE] + macro_files()))
     return out
 
 
@@ -2439,17 +2789,21 @@ def rpt_control(f):
         reg_base(r) in RPT_CONTROL + RPT_BOUNDARY for r in f.regs)
 
 
-def module_budget(findings, units):
+def module_budget(findings, units, waivers=(), arrivals=None):
     """Each unit may leave the larger of CCV_CG_BUDGET_PCT of its flops and
     fewer than CCV_CG_MODULE_FLOPS flops outside the rules: its budgetable
     findings are taken smallest first while they fit. A finding of a module
     measured in several units is excused only if every one takes it. A
     repeater's control pulses are not its own to take: they count against
-    its wrapper's budget (status "wrapper"). Returns a line per unit."""
+    its wrapper's budget (status "wrapper"). A finding a lead- or
+    credit-marked waiver in `waivers` takes (block_charged_waiver) spends no
+    module allowance: it is left for that waiver, whose flops count against
+    the block's 2% (RI-75, RA-167). Returns a line per unit."""
     for f in findings:
         if f.status == "open" and rpt_control(f):
             f.status = "wrapper"
-    cand = [f for f in findings if f.status == "open" and f.budgetable]
+    cand = [f for f in findings if f.status == "open" and f.budgetable
+            and block_charged_waiver(f, waivers, arrivals) is None]
     seen, taken, lines = collections.defaultdict(set), collections.defaultdict(set), []
     for u in units:
         if u.errors or u.nl is None:
@@ -2596,6 +2950,35 @@ def block_charged(f):
             and any(w.get(k) is True for k in BLOCK_CHARGED_MARKS))
 
 
+def waiver_for(f, waivers):
+    """The waiver policy() tries for finding f, or None: the first of its
+    module and rule naming one of f's registers (and, if it names an
+    enable, f's)."""
+    for w in waivers:
+        if w.get("module") != f.module or w.get("rule") != f.rule:
+            continue
+        if not any(reg_is(r, w.get("target", "")) for r in f.regs):
+            continue
+        # A CG-3 waiver may name one gate of its register by its enable
+        # (OA's response OI-66): one register gated per slot, each slot's
+        # gate held to its own floor.
+        if w.get("enable") is not None and w["enable"] != f.enable:
+            continue
+        return w
+    return None
+
+
+def block_charged_waiver(f, waivers, arrivals=None):
+    """The lead- or credit-marked waiver that will take finding f, or None:
+    the waiver policy() tries for it, marked, and not refused. Such a finding
+    spends no module allowance (RI-75, RA-167); an unmarked waiver's, or a
+    refused one's, does as before."""
+    w = waiver_for(f, waivers)
+    if w is None or not any(w.get(k) is True for k in BLOCK_CHARGED_MARKS):
+        return None
+    return None if waiver_refusal(w, f, arrivals) else w
+
+
 _ARRIVALS = {}
 
 
@@ -2609,7 +2992,12 @@ def arrival(module, port, arrivals=None):
         ports = {}
         for f in glob.glob(os.path.join(ROOT, "rtl", "**", module + ".ngd.json"), recursive=True):
             ports.update(json.load(open(f)).get("ports", {}))
-        _ARRIVALS[module] = {n: float(v["arrival"]) for n, v in ports.items() if "arrival" in v}
+        # A parameter-keyed budget (a list; RI-86, TI-702) at its latest
+        # arrival: a waiver here is the module's, not one instance's.
+        _ARRIVALS[module] = {n: max(float(x["arrival"]) for x in vs if "arrival" in x)
+                             for n, v in ports.items()
+                             for vs in [v if isinstance(v, list) else [v]]
+                             if any("arrival" in x for x in vs)}
     return _ARRIVALS[module].get(port, NGD_DEFAULT_ARRIVAL)
 
 
@@ -2690,7 +3078,9 @@ def load(path, key):
 def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE, parts=(),
            fratchet=None, fbaseline=FINDINGS_BASELINE, arrivals=None):
     """Apply each module's budget, then the waivers, then the ratchets: a
-    waiver for what a budget already takes is refused as excusing nothing,
+    budget leaves what a lead- or credit-marked waiver takes to that waiver
+    (RI-75, RA-167), and a waiver for what a budget already takes is refused
+    as excusing nothing,
     and a waiver takes effect with no ratchet edit, the ratchet entry it
     supersedes reported but not failed (OI-59). Then check that each block's
     budget holds what its modules' took. Returns the failures and the
@@ -2701,38 +3091,30 @@ def policy(findings, modules, units, waivers, ratchet, baseline=RATCHET_BASELINE
     for name, top, files, bbs in parts:
         more, blats[name] = block_reset(name, top, files, bbs, units)
         findings.extend(more)
-    lines = module_budget(findings, units)
+    lines = module_budget(findings, units, waivers, arrivals)
     lines += reset_global(units, blats)
     for f in findings:
         if f.status != "open":
             continue
-        for w in waivers:
-            if w.get("module") != f.module or w.get("rule") != f.rule:
-                continue
-            if not any(reg_is(r, w.get("target", "")) for r in f.regs):
-                continue
-            # A CG-3 waiver may name one gate of its register by its enable
-            # (OA's response OI-66): one register gated per slot, each slot's
-            # gate held to its own floor.
-            if w.get("enable") is not None and w["enable"] != f.enable:
-                continue
-            w["_used"] = True
-            why = waiver_refusal(w, f, arrivals)
-            if why:
-                fails.append("waiver %s %s %s refused: %s" % (w["module"], w["rule"],
-                                                              w["target"], why))
-            else:
-                f.status = "waived"
-                f.waiver = w
-                # A gain since the waiver was written: its floor may tighten.
-                if f.rule == "CG-3" and f.scenario is not None:
-                    at = float(w["measured_pct"][f.scenario])
-                    if f.pct >= at + 1:
-                        lines.append("  waiver: %s %s %s measures %.1f%% in %s, over the "
-                                     "%g%% it records; its floor may tighten"
-                                     % (w["module"], w["rule"], w["target"], f.pct,
-                                        f.scenario, at))
-            break
+        w = waiver_for(f, waivers)
+        if w is None:
+            continue
+        w["_used"] = True
+        why = waiver_refusal(w, f, arrivals)
+        if why:
+            fails.append("waiver %s %s %s refused: %s" % (w["module"], w["rule"],
+                                                          w["target"], why))
+        else:
+            f.status = "waived"
+            f.waiver = w
+            # A gain since the waiver was written: its floor may tighten.
+            if f.rule == "CG-3" and f.scenario is not None:
+                at = float(w["measured_pct"][f.scenario])
+                if f.pct >= at + 1:
+                    lines.append("  waiver: %s %s %s measures %.1f%% in %s, over the "
+                                 "%g%% it records; its floor may tighten"
+                                 % (w["module"], w["rule"], w["target"], f.pct,
+                                    f.scenario, at))
     for f in findings:
         if f.status == "open" and f.module in ratchet:
             f.status = "ratchet"
@@ -2859,6 +3241,14 @@ def report(u, verbose):
                 kind, len(g.q), g.depth, " ".join(cells), g.name, g.en_name or "always"))
         for c, dep in sorted(u.icg_depth.items()):
             print("    ICG                %4.1f NGD  %s's enable" % (dep, c))
+    fan = array_fanout(u.nl)
+    for c, _, _ in sorted(u.nl.array_gates):
+        cells = []
+        for sc in SCENARIOS:
+            a = u.data.get(sc, {}).get("acg", {}).get(c)
+            cells.append("%5s" % ("-" if not a or not a[0] else "%.0f%%" % (100.0 * a[1] / a[0])))
+        print("    array gate %4.1f NGD  %s  %s, clocking %s" % (
+            u.icg_depth.get(c, 0.0), " ".join(cells), c, ", ".join(fan[c]) or "nothing"))
 
 
 def unmeasured(units):
@@ -2897,13 +3287,25 @@ def main_check(only=None, verbose=False):
             off = any(f.rule == "RST-2" and f.unit == u.name for f in findings)
             print("  RST-2: %s's reset arrives at cycle %d at %s" % (
                 u.name, rlat[u.name], "its deepest endpoints" if off else "every endpoint"))
+    aratchet = load(ARRAY_RATCHET, "instances")
     if only:
         for f in findings:
             print("    " + str(f))
-        return 1 if unmeasured(units) else 0
+        afails, alines = array_ratchet(units, {m: v for m, v in aratchet.items()
+                                               if m in {u.module for u in units}})
+        _, mlines, _ = array_metrics(array_parts(units))
+        for l in alines + mlines:
+            print("  " + l)
+        for f in afails:
+            print("    " + f)
+        return 1 if unmeasured(units) or afails else 0
     parts = partitions(modules)
     fails, lines = policy(findings, modules, units, waivers, ratchet, parts=parts,
                           fratchet=fratchet)
+    afails, alines = array_ratchet(units, aratchet)
+    _, mlines, mfails = array_metrics(array_parts(units, parts))
+    fails += afails + mfails
+    lines += alines + mlines
     fails += unmeasured(units)
     more, over = heavy_check("check-cg")
     lines += more + time_lines()
@@ -2951,6 +3353,68 @@ def fixture_unit(name, module, scope=None):
 
 MEASURED_FIXTURES = ("cg_fx_good", "cg_fx_form", "cg_fx_deep", "cg_fx_dcge", "cg_fx_small",
                      "cg_fx_wide", "cg_fx_big", "cg_fx_name", "cg_fx_gen")
+
+
+def charged_budget_selftest(expect):
+    """A finding a lead- or credit-marked waiver takes spends no module
+    allowance (RI-75, RA-167), each a control, in pure Python (stand-in
+    units, no synthesis): rcu_kill's form, eight one-flop credit captures
+    and a 3-flop finding in a 300-flop unit (7 flops allowed). With the
+    captures credit-waived, the 3 flops are auto-waived and the 11 flops
+    count against the block's 2%; with the waiver unmarked, or marked but
+    refused, the captures spend the allowance as before and the 3 flops
+    stand (the controls)."""
+    class _NL:
+        flops = range(300)
+
+    class _U:
+        name, module, errors, nl, data = "fx_cr", "cg_fx_cr", [], _NL(), {}
+
+    def run(w):
+        fs = [Finding("CG-4", "cg_fx_cr", ["cr_q[%d]" % i], "credit capture %d" % i,
+                      "fx_cr", 1, True) for i in range(8)]
+        fs.append(Finding("CG-4", "cg_fx_cr", ["kack_q"], "kack", "fx_cr", 3, True))
+        ws = [dict(w)] if w else []
+        fails, _ = policy(fs, {"cg_fx_cr": ("f", "", 1)}, [_U()], ws, {})
+        return fails, fs, ws
+
+    w = {"module": "cg_fx_cr", "rule": "CG-4", "target": "cr_q", "why": "control",
+         "by": "TI", "date": "2026-11-29", "max_flops": 1, "measured_flops": 1}
+    fails, fs, _ = run(dict(w, credit=True))
+    kack, cr = fs[-1], fs[:-1]
+    expect(not fails and kack.status == "module"
+           and all(f.status == "waived" and block_charged(f) for f in cr),
+           "credit-waived captures spent the module allowance, or were not waived as "
+           "block-charged: %s; kack %s" % (fails, kack.status))
+    fails, fs, _ = run(dict(w, lead=True))
+    expect(not fails and fs[-1].status == "module",
+           "lead-waived flops spent the module allowance: %s" % fails)
+    #     Their flops still count against the block's 2%: 11 of 300 (6.0
+    #     allowed) fail, naming the credit waiver; 11 of 1000 hold.
+    fails, fs, _ = run(dict(w, credit=True))
+    saved = globals()["block_parts"]
+    try:
+        for total, over in ((300, True), (1000, False)):
+            globals()["block_parts"] = lambda *a, t=total: (
+                t, [("cg_fx_cr", 1, {}, "fx_cr")], [], type("st", (), {"seconds": 0.0}))
+            _, bf = block_budget(fs, [("fx_cr", "cg_fx_cr", [], [])], [_U()])
+            expect(bool(bf) == over and (not over or any("8 by lead or credit waivers" in x
+                                                         and "11 flops" in x for x in bf)),
+                   "a block of %d flops with 3 auto-waived and 8 credit-waived flops: %s"
+                   % (total, bf))
+    finally:
+        globals()["block_parts"] = saved
+    #     The controls: the waiver unmarked, the captures spend the allowance
+    #     (7 taken, the eighth waived), and the 3 flops stand; marked but
+    #     refused (max_flops 0), the same, the refusal named.
+    fails, fs, _ = run(w)
+    expect(fs[-1].status == "open" and any("kack" in x for x in fails)
+           and sum(f.status == "module" for f in fs[:-1]) == 7,
+           "an unmarked waiver's captures left the module allowance: %s" % fails)
+    fails, fs, _ = run(dict(w, credit=True, max_flops=0))
+    expect(fs[-1].status == "open" and any("refused" in x for x in fails)
+           and any("kack" in x for x in fails),
+           "a refused credit waiver's captures left the module allowance: %s" % fails)
 
 
 def heavy_selftest(expect):
@@ -3824,12 +4288,14 @@ def selftest():
     expect(widths == [3, 5], "the synthesis cache handed back a netlist after an -I header "
            "changed: %s flops, want [3, 5]" % widths)
     heavy_selftest(expect)
+    charged_budget_selftest(expect)
     macro_selftest(expect)
     for x in bad:
         sys.stderr.write("check-cg selftest: %s\n" % x)
     if not bad:
         print("  form, names, enable depth, DCGE, small groups, replay, scenarios, waivers, "
               "ratchet, coverage, module and block budgets as a sum of parts, "
+              "lead and credit waivers outside the module budget, "
               "enable sources and the reset, the reset's balance (RST-2), repeater "
               "instantiations, kept copies, the "
               "synthesis cache, heavy units one at a time, hard macros (%d controls)" % checks)
@@ -3843,15 +4309,16 @@ MACRO_NUMBERS = {}
 def macro_unit(name, bench=False, **params):
     """test/macro/sram_fx.sv at `params`, its macros read -lib (macro_files),
     with its bench (test/macro/tb_sram_fx.sv) when `bench`."""
-    bb = {os.path.basename(f)[:-3]: f for f in macro_files()}
+    bb = {os.path.basename(f)[:-3]: f for f in macro_files() + [ARRAY_CG_FILE]}
     spec = {"name": name, "module": "sram_fx", "files": [MACRO_FX], "params": params,
             "blackbox": bb, "clock": "clk", "reset": "rst"}
     if bench:
         spec["bench"] = {
             "build": "verilator --binary --timing --trace -Wno-fatal -Wno-lint -Wno-style "
-                     "-Irtl/include --top-module tb_sram_fx --Mdir {dir} -o tb "
+                     "-Irtl/include -y rtl/common -y rtl/ctech/sim "
+                     "-GACG=%d --top-module tb_sram_fx --Mdir {dir} -o tb "
                      "rtl/ccv_assert_pkg.sv %s %s test/macro/tb_sram_fx.sv"
-                     % (" ".join(sorted(bb.values())), MACRO_FX),
+                     % (params.get("ACG", 1), " ".join(sorted(bb.values())), MACRO_FX),
             "run": "{dir}/tb +scenario={scenario} +vcd={vcd} +n=1500",
             "scope": "tb_sram_fx.u_fx"}
     return Unit(spec, "selftest")
@@ -3917,6 +4384,150 @@ def macro_selftest(expect):
     pins = [e for es in x.rst_own.values() for e in es if "g_macro" in e]
     expect(pins == ["pin ce of g_macro.u_sram"], "a reset gating a macro's ce was not seen "
            "at its pin: %s" % pins)
+    array_selftest(expect, ok)
+
+
+def array_unit(name, bad=False):
+    """test/common/cg-units.json's array_scan unit, or (bad) its control,
+    the shadow flops clocked in mission mode (test/macro/array_scan_bad.sv)."""
+    spec = json.loads(json.dumps(next(x for x in json.load(open(os.path.join(
+        ROOT, "test", "common", "cg-units.json")))["units"] if x["name"] == "array_scan")))
+    spec["name"] = name
+    if bad:
+        spec["module"] = "array_scan_bad"
+        spec["files"] = ["test/macro/array_scan_bad.sv"]
+        spec["bench"]["build"] = spec["bench"]["build"].replace(
+            "rtl/common/ccv_common_array_scan.sv", "test/macro/array_scan_bad.sv").replace(
+            "--top-module", "+define+SCAN_BAD --top-module")
+    return Unit(spec, "selftest")
+
+
+def array_selftest(expect, ok):
+    """Array clock gates and scan around the arrays (Daniel, 2026-11-28).
+    sram_fx (ACG 1) clocks both macros from one array gate, open on the
+    edges they need: MACRO-4 holds, the gate's DCGE is 100%, it closes on no
+    needed edge. Controls: both macros on the raw clock (ACG 0) fail
+    MACRO-4, unless the ratchet lists them, which it may only if its
+    baseline does, and an entry that now passes is stale; the gate always
+    open (ACG 2) fails CG-3 in idle; a gate at 49% fails, at 50% passes;
+    the fanout floor and the load-ratio ceiling, each off, fail what they
+    would once turned on. The scan flops' unit passes with its gate never
+    enabled in any scenario, its scan_en exempt from CG-5 by name only;
+    its control, the shadow flops clocked in mission mode, fails."""
+    import types
+    fan = array_fanout(ok.nl)
+    expect(list(fan.values()) == [["g_macro.u_rf", "g_macro.u_sram"]] and
+           not macro4_findings(ok),
+           "sram_fx's array gate does not clock both macros: %s, %s" % (fan, macro4_findings(ok)))
+    acg = {sc: ok.data[sc]["acg"] for sc in SCENARIOS if sc in ok.data}
+    expect(all(a[2] == 0 for d in acg.values() for a in d.values()) and
+           all(a[1] == a[0] for d in acg.values() for a in d.values()) and
+           any(a[0] for d in acg.values() for a in d.values()) and
+           not array_gate_findings(ok),
+           "sram_fx's array gate is not open on exactly the edges its macros need: %s" % acg)
+    MACRO_NUMBERS["acg"] = acg
+    raw = macro_unit("fx_sram_raw", ACG=0)
+    raw.synth()
+    m4 = macro4_findings(raw)
+    expect(sorted(m4) == ["g_macro.u_rf", "g_macro.u_sram"],
+           "macros on the raw clock passed MACRO-4: %s" % m4)
+    MACRO_NUMBERS["macro4"] = sorted(m4.values())
+    bl = {("sram_fx", "g_macro.u_rf"), ("sram_fx", "g_macro.u_sram")}
+    lst = {"sram_fx": ["g_macro.u_rf", "g_macro.u_sram"]}
+    f1, _ = array_ratchet([raw], {}, baseline=bl)
+    f2, _ = array_ratchet([raw], lst, baseline=set())
+    f3, _ = array_ratchet([raw], lst, baseline=bl)
+    f4, _ = array_ratchet([ok], lst, baseline=bl)
+    expect(len(f1) == 2 and all(x.startswith("MACRO-4 sram_fx") for x in f1) and
+           sum("was not on the list" in x for x in f2) == 2 and not f3 and
+           sum("now meets MACRO-4" in x for x in f4) == 2,
+           "the array ratchet: unlisted %s; outside its baseline %s; listed %s; stale %s"
+           % (f1, f2, f3, f4))
+    f, _ = array_ratchet([raw], {"sram_fx": ["g_macro.u_rf"]}, baseline=bl)
+    expect(len(f) == 1 and "g_macro.u_sram" in f[0], "a ratchet entry excused another "
+           "instance: %s" % f)
+    opn = macro_unit("fx_sram_open", bench=True, ACG=2)
+    opn.measure()
+    fo = [x for x in array_gate_findings(opn) if x.rule == "CG-3"]
+    expect(not opn.errors and any(x.scenario == "idle" and x.pct == 0 for x in fo),
+           "an array gate open on every edge passed CG-3 in idle: %s %s"
+           % ([str(x) for x in fo], opn.errors[:1]))
+    MACRO_NUMBERS["open"] = [str(x) for x in fo]
+
+    # The floor at its edge, the fanout floor and the load ceiling, on
+    # numbers a bench would give (one gate, of 1 or 2 macros).
+    def fake(pct, nmac):
+        # pct in thousandths of a percent's tenth: 1000 enabled edges.
+        g = types.SimpleNamespace(
+            array_gates=[("u_acg", 1, 2)],
+            macros=[("u_m%d" % i, "ccv_common_rf_1r1w", 2, {}) for i in range(nmac)])
+        return types.SimpleNamespace(nl=g, module="fx", name="fx", data={
+            "medium": {"acg": {"u_acg": [1000, int(round(pct * 10)), 0]}, "mac": {},
+                       "cycles": 1000}})
+    # The fanout floor (DA 2026-11-28, TI-615), on: floor(k) = 75 - 25 (k - 1)
+    # / 7 up to 8 macro clk pins, 50 from there.
+    cases = ((1, 74, 1), (1, 75, 0), (4, 64, 1), (4, 64.3, 0), (8, 50, 0), (12, 50, 0),
+             (12, 49, 1), (2, 71.4, 1), (2, 71.5, 0))
+    got = [(k, p, len(array_gate_findings(fake(p, k)))) for k, p, _ in cases]
+    expect(got == list(cases) and abs(array_floor(2) - 75 + 25 / 7.0) < 1e-9 and
+           array_floor(100) == DCGE_ARRAY_MIN,
+           "the fanout floor (k: pct -> findings) %s, want %s" % (got, list(cases)))
+    global ENFORCE_ARRAY_FANOUT_FLOOR, ENFORCE_ARRAY_LOAD_RATIO
+    ENFORCE_ARRAY_FANOUT_FLOOR = False
+    try:
+        off = [len(array_gate_findings(fake(p, k))) for k, p in ((1, 60), (1, 49), (12, 50))]
+    finally:
+        ENFORCE_ARRAY_FANOUT_FLOOR = True
+    expect(off == [0, 1, 0], "the flat 50%% floor with the fanout floor off: %s" % off)
+    items = {"fx": [((4, [("u_acg", 1, 1.0)], [("u_m1", 0.5), ("u_m2", 0.5), ("u_m3", 0.5)]),
+                     1)]}
+    m, lines, offf = array_metrics(items)
+    ENFORCE_ARRAY_LOAD_RATIO = True
+    try:
+        _, _, onf = array_metrics(items)
+        _, _, onok = array_metrics({"fx": [((4, [("u_acg", 4, 1.0)], []), 1)]})
+    finally:
+        ENFORCE_ARRAY_LOAD_RATIO = False
+    expect(abs(m["fx"]["ratio"] - 1.0) < 1e-9 and abs(m["fx"]["A"] - (0.1 + 1.5) / 4) < 1e-9
+           and not offf and len(onf) == 1 and not onok,
+           "the load ratio and A: %s; off %s, on %s, a gate of 4 %s" % (m, offf, onf, onok))
+    MACRO_NUMBERS["metric"] = lines
+
+    # The scan flops (Daniel, 2026-11-28).
+    sc_ok, sc_bad = array_unit("fx_array_scan"), array_unit("fx_array_scan_bad", bad=True)
+    for x in (sc_ok, sc_bad):
+        x.measure()
+    if sc_ok.errors or sc_bad.errors:
+        expect(False, "the scan units were not measured: %s" % (sc_ok.errors + sc_bad.errors)[0][:400])
+        return
+    src = "rtl/common/ccv_common_array_scan.sv"
+    mods = {"ccv_common_array_scan": (src, lint.strip_comments(open(os.path.join(ROOT, src)).read()), 1)}
+    own = source_findings(sc_ok) + unit_findings(sc_ok) + scenario_findings(sc_ok)
+    own += form_check(mods, [sc_ok]) + coverage_check(mods, [sc_ok])
+    fails, _ = policy(own, mods, [sc_ok], [], {})
+    gates = [(k, g) for k, g in sc_ok.nl.groups.items() if g.gated]
+    never = all(sc_ok.data[sc]["en"][k] == 0 for k, _ in gates for sc in SCENARIOS)
+    expect(not fails and len(gates) == 1 and len(gates[0][1].q) == 28 and never and
+           gates[0][1].en_name == "scan_en",
+           "the scan flops are not one gate on scan_en, closed in mission mode: %s, %s"
+           % (fails, [(g.name, g.en_name, [sc_ok.data[sc]["en"][k] for sc in SCENARIOS])
+                      for k, g in gates]))
+    global DFT_PINS
+    keep, DFT_PINS = DFT_PINS, frozenset()
+    try:
+        c5 = [x for x in source_findings(sc_ok) if x.rule == "CG-5"]
+    finally:
+        DFT_PINS = keep
+    expect(len(c5) == 1 and c5[0].inputs == {"scan_en"},
+           "scan_en is not what the DFT exemption excuses: %s" % [str(x) for x in c5])
+    bsrc = "test/macro/array_scan_bad.sv"
+    bmods = {"array_scan_bad": (bsrc, lint.strip_comments(open(os.path.join(ROOT, bsrc)).read()), 1)}
+    bown = source_findings(sc_bad) + unit_findings(sc_bad) + scenario_findings(sc_bad)
+    bown += form_check(bmods, [sc_bad]) + coverage_check(bmods, [sc_bad])
+    bfails, _ = policy(bown, bmods, [sc_bad], [], {})
+    expect(any("shadow_q" in x for x in bfails),
+           "shadow flops clocked in mission mode passed: %s" % bfails)
+    MACRO_NUMBERS["scan_bad"] = [x for x in bfails if "shadow_q" in x][:2]
 
 
 def main():
@@ -3941,6 +4552,11 @@ def main():
                       n.get("small", {}).get(0, -1), n.get("small", {}).get(1, -1)))
             for x in n.get("cg5", []):
                 print("  control: " + x)
+            print("  array gate: %s" % n.get("acg"))
+            for x in n.get("macro4", []) + n.get("open", [])[:1] + n.get("scan_bad", []):
+                print("  control: " + x)
+            for x in n.get("metric", []):
+                print("  " + x)
         return 1 if bad else 0
     return main_check(a.unit, verbose=bool(a.unit))
 

@@ -20,6 +20,7 @@
 // inside the block. The top holds only block instances and nets.
   input  logic core_clk,
   input  logic rst_n,
+  output logic slot_guar,
   input  logic [48:0] csr_req,
   output logic [32:0] csr_rsp,
   output logic csr_credit,
@@ -89,6 +90,12 @@
   input  logic dcu_mlc_probe_ack_credit,
   input  logic dcu_mlc_probe_ack_stall,
   output logic dcu_mlc_probe_ack_wake,
+  // dcu -> cru
+  output logic dcu_cru_err_valid,
+  output ccv_dcu_cru_err_t dcu_cru_err_payload,
+  input  logic dcu_cru_err_credit,
+  input  logic dcu_cru_err_stall,
+  output logic dcu_cru_err_wake,
   // dcu -> miu, slot 0 of 4
   output logic dcu_miu_fill_ntc_s0_valid,
   output ccv_dcu_miu_fill_ntc_t dcu_miu_fill_ntc_s0_payload,
@@ -109,7 +116,13 @@
   output ccv_dcu_miu_fill_ntc_t dcu_miu_fill_ntc_s3_payload,
   input  logic dcu_miu_fill_ntc_s3_credit,
   input  logic dcu_miu_fill_ntc_s3_stall,
-  output logic dcu_miu_fill_ntc_wake
+  output logic dcu_miu_fill_ntc_wake,
+  // dcu -> miu
+  output logic dcu_miu_cred_valid,
+  output ccv_dcu_miu_cred_t dcu_miu_cred_payload,
+  input  logic dcu_miu_cred_credit,
+  input  logic dcu_miu_cred_stall,
+  output logic dcu_miu_cred_wake
 `ifdef CCV_CHECK
   , output logic clk_gated
 `endif
@@ -126,8 +139,10 @@
   , input  logic [63:0] mlc_dcu_rsp_tid
   , input  logic [63:0] mlc_dcu_probe_tid
   , output logic [63:0] dcu_mlc_probe_ack_tid
+  , output logic [63:0] dcu_cru_err_tid
   , output logic [63:0] dcu_miu_fill_ntc_s0_tid
   , output logic [63:0] dcu_miu_fill_ntc_s1_tid
   , output logic [63:0] dcu_miu_fill_ntc_s2_tid
   , output logic [63:0] dcu_miu_fill_ntc_s3_tid
+  , output logic [63:0] dcu_miu_cred_tid
 `endif

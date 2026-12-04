@@ -1,0 +1,47 @@
+{
+  "module": "miu_pass",
+  "ports": {
+    "rg_cm01h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-11-28",
+      "why": "Straight from a flop: the requester's level flops. The pick over 40 entries in three classes (about 19.5), the credit gate (15.5) and the allocation decode (13.1) take the rest of the 25 (MI-55, MA rev 235)."
+    },
+    "rf_cm01h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-11-28",
+      "why": "Straight from a flop: the requester's level flops. The pick over 40 entries in three classes (about 19.5), the credit gate (15.5) and the allocation decode (13.1) take the rest of the 25 (MI-55, MA rev 235)."
+    },
+    "rd_cm01h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-11-28",
+      "why": "Straight from a flop: the requester's level flops. The pick over 40 entries in three classes (about 19.5), the credit gate (15.5) and the allocation decode (13.1) take the rest of the 25 (MI-55, MA rev 235)."
+    },
+    "me_cm01h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-11-28",
+      "why": "Straight from a flop: miu_mq's output flops. The pick over 40 entries in three classes (about 19.5), the credit gate (15.5) and the allocation decode (13.1) take the rest of the 25 (MI-55, MA rev 235)."
+    },
+    "used_cm01h": {
+      "arrival": 5.8,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "miu_lead's ud: the bank decode of (* keep *) copies of its valid and bank flops, out 5.8, since a flop of used would decode the bank after the leader adders (27.5); the credit gate reads it 15.1 later, 20.9 in all (MI-91 (2)(b), MA rev 324, in place of rev 235's 0)."
+    },
+    "rm_cm01h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-11-29",
+      "why": "Straight from a flop: miu_rec's rm, from next cycle's stages. It masks the entry picked last cycle only when no further request stands (MI-67, MA rev 273)."
+    },
+    "xv_cm01h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-11-30",
+      "why": "miu_ids' re-ask offer valid, straight from its (* keep *) xvo_q flop; arrival 2.0, as every other flop-driven input MA has set (revs 309, 316): 17.7 to flops, 19.7 with it (MA tab rev 317, re:MI-87 (a))"
+    }
+  }
+}

@@ -399,12 +399,13 @@ def selftest(d):
              ("CCV_W_PRED_STATE", "value", 2048, "CCV_MIGRATION_CYCLES"),
              ("CCV_MIGRATION_CYCLES", "value", 33, "CCV_W_MIG_ROW"),
              ("CCV_PARKED_WARPS", "value", 60, "CCV_WARP_CONTEXTS"),
+             ("CCV_PCA_PLACES", "value", 28, "CCV_PCA_PLACES"),
              ("CCV_P_PRED_REGS", "value", 16, "CCV_P_PRED_REGS"),
              ("CCV_P_PHYS_REGS", "value", 64, "CCV_P_PHYS_REGS"),
              ("CCV_P_PHYS_REGS", "value", 256, "CCV_P_REN_FLOOR"),
              ("CCV_P_REN_SLACK", "value", 0, "CCV_P_REN_CEIL"),
              ("CCV_P_PRED_REN_SLACK", "value", 30, "CCV_P_PRED_REN_CEIL"),
-             ("CCV_P_ROB_DEPTH", "value", 64, "CCV_P_W_ROB_IDX"),
+             ("CCV_P_ROB_DEPTH", "value", 128, "CCV_P_W_ROB_IDX"),
              ("CCV_P_BR_CKPTS", "value", 8, "CCV_P_W_CKPT_ID"),
              ("CCV_P_W_CKPT_ID", "status", "arch", "CCV_P_W_CKPT_ID"),
              ("link_n('rcu_lane_ops')", "links", 2, "CCV_LAT_LANE"),
@@ -412,9 +413,34 @@ def selftest(d):
              ("link_n('rcu_miu_addr')", "links", 1, "CCV_LAT_L1_WAKE"),
              ("link_n('ooe_miu_memop')", "links", 9, "CCV_LAT_L1_WAKE"),
              ("link_n('miu_ooe_cmpl')", "links", 1, "CCV_LAT_L1_CMPL"),
+             ("link_n('ooe_syu_bar')", "links", 3, "CCV_LAT_SYU_SLOT_SLACK"),
+             ("link_n('miu_rau_drain')", "links", 2, "CCV_LAT_DRAIN_SLACK"),
+             # WA rev 62 re TI-698: drain_wait's width follows the slack, and
+             # a slow slot release at FET breaks the launch's (WA-21 (16)).
+             ("CCV_LAT_DRAIN_SLACK", "value", 4, "CCV_P_W_DRAIN_WAIT"),
+             ("link_n('ooe_fet_ckpt_free')", "links", 3, "CCV_LAT_FET_SLOT_SLACK"),
+             ("CCV_MIU_MEMOPS_INFLIGHT", "value", 10, "CCV_MIU_REC_QUARTER"),
+             # MA-62: the kill's completions bound follows the records, and
+             # MIU's quiesce and RAU's kill limit follow it; RCU's kill drain
+             # is in the limit's maximum (OA 598 (c), WA rev 62 (b)).
+             ("CCV_MIU_MEMOPS_INFLIGHT", "value", 9, "CCV_MIU_KILL_CMPL_BOUND"),
+             ("CCV_MIU_KILL_CMPL_BOUND", "value", 26, "CCV_MIU_KILL_QUIESCE"),
+             ("CCV_LAT_RCU_KILL_DRAIN", "value", 5000, "CCV_RAU_KILL_LIMIT"),
+             # MA rev 374: the ready's crossing sets the gap, which RAU's
+             # search must cover (TI-703: a search no longer than it refused);
+             # MIU's owed count follows WA's bound (MA-63).
+             ("link_n('miu_rau_ready')", "links", 1, "CCV_LAT_READY_ACK_GAP"),
+             ("CCV_P_RAU_SEARCH_LEN", "value", 1, "CCV_P_RAU_SEARCH_LEN"),
+             ("CCV_P_RAU_UNREADY_DEMOTES", "value", 4, "CCV_MIU_READY_OWED_W"),
+             ("link_n('cru_rau_cfg')", "links", 1, "CCV_LAT_CFG_GRID_SKEW"),
+             ("link_n('rau_fet_mig')", "links", 4, "CCV_LAT_FET_MIG_SLACK"),
+             ("link_n('pca_rcu_mig')", "links", 1, "CCV_LAT_PCA_ROW_STAGES"),
              # OI-13: a slower data path makes a miss's dependant wait.
              ("link_n('miu_rcu_data')", "links", 3, "CCV_LAT_L1_MISS_WAKE"),
-             ("CCV_P_RS_WARP_CAP", "value", 46, "CCV_P_RS_WARP_CAP"),
+             # AR 395 (2), OA-458: a credit crossing two stages faster than
+             # the redirect's needs OOE's delay to cover it.
+             ("link_n('ooe_fet_redirect')", "links", 2, "CCV_LAT_DECQ_CREDIT_DELAY"),
+             ("CCV_P_RS_WARP_CAP", "value", 63, "CCV_P_RS_WARP_CAP"),
              # One past the queue's depth, whatever it is (OI-111).
              ("CCV_P_DECQ_WARP_MAX", "value",
               next(p["value"] for p in d["params"] if p["name"] == "CCV_P_DECQ") + 1,
@@ -497,6 +523,16 @@ def selftest(d):
               ("CCV_LAT_RCU_ADDR", "derive",
                "CCV_LAT_RCU_ADDR_BASE + bnd_rx('ooe_rcu_issue')", "CCV_LAT_RCU_ADDR",
                {"bnd_rx:ooe_rcu_issue": 1})]
+    # MA-67's late-answer bounds (AR 499-501, MA rev 423): a set's parked
+    # answers within its ways, the fill answer's credit inside
+    # CCV_P_TIMEOUT_N, the probe read inside CCV_P_TIMEOUT_MEM, and a stage
+    # on the level's link moving every bound (AR 499 (2a)).
+    cases += [("CCV_DCU_READ_TO_SLOT", "value", 13, "CCV_DCU_PARK_INFLIGHT"),
+              ("CCV_DCU_PARK_INFLIGHT", "value", 6, "CCV_DCU_PARK_INFLIGHT"),
+              ("CCV_DCU_PARK_W_FILL", "value", 9, "CCV_DCU_PARK_W_FILL"),
+              ("CCV_P_TIMEOUT_N", "value", 28, "CCV_DCU_FILL_ANSWER_BOUND"),
+              ("CCV_P_TIMEOUT_MEM", "value", 270, "CCV_LAT_MLC_WBACK"),
+              ("link_n('dcu_miu_rsp')", "links", 1, "CCV_LAT_SLOT_GUAR")]
     missed = []
     for name, key, v, who, *extra in cases:
         m, lk = copy.deepcopy(d), dict(links)
@@ -548,17 +584,21 @@ def selftest(d):
     # AR 368 (OA 426): the completion lands CCV_LAT_L1_ECC after the data,
     # so each pinned completion below moves by it, and only by it.
     ecc = next(p["value"] for p in d["params"] if p["name"] == "CCV_LAT_L1_ECC")
+    # DA rev 128 (MA-26): the pinned figures were taken at an L1 hit base of
+    # 7; the wake and the completion each move by the base's change, and
+    # only by it (8 with way prediction, 9 without).
+    dh = next(p["value"] for p in d["params"] if p["name"] == "CCV_LAT_L1_HIT_BASE") - 7
     if links.get("bnd_rx:ooe_rcu_issue") == 0 and not any(
             v for k, v in links.items() if not k.startswith("bnd_rx:")):
         for got, want, what in (
-                (l1(base=5), (17, 18 + ecc), "base 5, the issue's end zero-cycle (RA-43)"),
-                (l1(base=5, lk=flop), (17, 19 + ecc), "base 5, the issue's end flopped"),
-                (l1(base=1), (13, 14 + ecc), "PF-47 (CCV_LAT_RCU_ADDR_BASE 1), zero-cycle"),
-                (l1(base=1, lk=flop), (13, 15 + ecc), "PF-47 (CCV_LAT_RCU_ADDR_BASE 1), flopped"),
+                (l1(base=5), (17 + dh, 18 + dh + ecc), "base 5, the issue's end zero-cycle (RA-43)"),
+                (l1(base=5, lk=flop), (17 + dh, 19 + dh + ecc), "base 5, the issue's end flopped"),
+                (l1(base=1), (13 + dh, 14 + dh + ecc), "PF-47 (CCV_LAT_RCU_ADDR_BASE 1), zero-cycle"),
+                (l1(base=1, lk=flop), (13 + dh, 15 + dh + ecc), "PF-47 (CCV_LAT_RCU_ADDR_BASE 1), flopped"),
                 (l1(base=5, addr_derive="CCV_LAT_RCU_ADDR_BASE + bnd_rx('ooe_rcu_issue')", lk=flop),
-                 (18, 20 + ecc), "base 5, the issue flop counted twice (the control)")):
+                 (18 + dh, 20 + dh + ecc), "base 5, the issue flop counted twice (the control)")):
             if got != want:
-                missed.append("L1_WAKE/L1_CMPL at %s: %s, want %s (AR's revs 301, 329; AR 368)"
+                missed.append("L1_WAKE/L1_CMPL at %s: %s, want %s (AR's revs 301, 329; AR 368; MA-26)"
                               % (what, got, want))
         # AR 353: the no-hit moves with the address, OA 410's I+13 at base 5
         # and 9 at PF-47's base 1, and it never lands with the wake.

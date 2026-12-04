@@ -1,0 +1,317 @@
+{
+  "module": "dcu_bctl",
+  "ports": {
+    "rv_cc01h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "lsb_cc01h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "rid_cc02h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fold_cc02h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "drop_cc02h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "lsi_cc02h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "hit_cc04h": {
+      "arrival": 2.0,
+      "by": "MA (MA rev 269, on DI-77)",
+      "date": "2026-11-29",
+      "why": "dcu_btag's hit, an OR of two flops (TI-628; its required 2.0); hit to flops measured 16.8 here, 18.8 with it."
+    },
+    "way_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fxv_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fxw_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fxa_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fwe_cc00h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fws_cc01h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fwy_cc01h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fwf_cc01h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "sa_cc04h": {
+      "required": 9.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 9, pairing with dcu_bdat's address arrival 9: 9 + 1.4 fanout + 13.1 setup = 23.5 (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "ce_cc04h": {
+      "required": 4.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 4, pairing with dcu_bdat's ce arrival 4 (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "we_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "fxg_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "av_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "arid_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "aslot_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "alate_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "mslot_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "ent_ret_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 157, DI-26)",
+      "date": "2026-11-22",
+      "why": "Required 0: straight from flops (MA's DI-26 response; DCU tab rev 84)."
+    },
+    "pa_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "From each slot's dcu_cap flops (the tab's rule: every input from a flop or a channel arrives at 0)."
+    },
+    "fold_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "From each slot's dcu_cap flops (the tab's rule)."
+    },
+    "coh_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "From each slot's dcu_cap flops (the tab's rule)."
+    },
+    "excl_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "From each slot's dcu_cap flops (the tab's rule)."
+    },
+    "ov_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "dcu_mshr's outcome, from its flops (the tab's rule)."
+    },
+    "owait_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "dcu_mshr's outcome, from its flops (the tab's rule)."
+    },
+    "owhy_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "dcu_mshr's outcome, from its flops (the tab's rule)."
+    },
+    "rgv_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "dcu_mshr's retry grant, from its flops (DI-35; the tab's rule)."
+    },
+    "rgb_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "dcu_mshr's retry grant, from its flops (DI-35; the tab's rule)."
+    },
+    "dv_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
+    },
+    "rov_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
+    },
+    "rstp_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
+    },
+    "rpa_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
+    },
+    "rrid_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
+    },
+    "rop_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
+    },
+    "rexcl_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
+    },
+    "rfold_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
+    },
+    "rsti_cc04h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 104's rule; the ports of DI-36, tab rev 112)",
+      "date": "2026-11-23",
+      "why": "Required 0: straight from flops (the tab's rule; dcu_mshr reads them at arrival 0)."
+    },
+    "flv_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
+      "date": "2026-11-23",
+      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
+    },
+    "fbk_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
+      "date": "2026-11-23",
+      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
+    },
+    "fwset_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
+      "date": "2026-11-23",
+      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
+    },
+    "fwfold_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
+      "date": "2026-11-23",
+      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
+    },
+    "fwb_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 180, DI-40; renamed DI-41)",
+      "date": "2026-11-23",
+      "why": "From a neighbour's flops (the DCU tab's rev 104 rule): the fill's lead and line from dcu_mshr's flops, the buffer index from dcu_fill's (DI-39); the senders' required-0 entries hold the other end."
+    },
+    "wdv_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 180, DI-40)",
+      "date": "2026-11-23",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+    },
+    "wdb_cc04h": {
+      "required": 0.0,
+      "by": "MA (MA rev 180, DI-40)",
+      "date": "2026-11-23",
+      "why": "Straight from a flop (the DCU tab's rev 104 rule); its receiver's arrival 0 rests on it (DI-40)."
+    },
+    "mc_cc04h": {
+      "required": 20.0,
+      "by": "MA (DCU tab rev 241, on DI-74)",
+      "date": "2026-11-28",
+      "why": "The fill's offer to dcu_btag's tag RMW (DI-25, the split take MA ruled on DI-73, rev 240): the write group's gate, wf_en, from flops (8 NGD deep, CG-2; ready 11.1). NGD-7 holds every register in its cone to the output's required time: 21 of them (the bank's access flops, the queue's and the slots') reach flops up to 19.8 away (hp_q_cc04h), so 20, not the default 12, rather than 21 copied registers. dcu_btag flops it at once (its mc_cc01h, arrival 20, 2.5 to mg_q: 22.5 of 25). Set by MA on DI-74 (no measured parent yet): dcu_btag's side must fit in 5."
+    },
+    "rdata_cc06h": {
+      "required": 20.3,
+      "by": "DI (MA rev 302, DI-87)",
+      "date": "2026-11-30",
+      "why": "The data SRAMs' rdata, straight from the macro (its launch 20.27 NGD, NGD-8, 512x137); dcu_bdat flops it at its arrival 20.3 (dcu_bdat.ngd.json)."
+    }
+  }
+}

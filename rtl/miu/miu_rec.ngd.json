@@ -1,0 +1,35 @@
+{
+  "module": "miu_rec",
+  "ports": {
+    "rq_cm00h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-11-29",
+      "why": "The lead of its A2, from a flop: the count and the slot targets take the rest of the 25 (12.3 measured). Growth goes to MA first (MI-67, MA rev 273)."
+    },
+    "ar_cm01h": {
+      "required": 20.0,
+      "by": "MA",
+      "date": "2026-12-02",
+      "why": "tgb_q_cm01h, the A1 spend's target, out as it stands (MA rev 381, re:MI-117). Its paths inside start at its copy tgb_in_q_cm01h, same source and enable, both kept (MA rev 394, re:MI-128: a copy, not a waiver), so this budget holds the output alone; inside they measured 19.1 NGD at 8 records and 23.0 at 80 before the copy."
+    },
+    "ml_cm02h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-02",
+      "why": "The mark's lanes, miu_snd's ml_q_cm02h flop out as it stands (MA rev 396, re:MI-130; drivers confirmed by MI)."
+    },
+    "fr_cm01h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-02",
+      "why": "The records freed, miu_late's fr_q_cm04h flop out as it stands; the quarter counts take the rest (24.7 measured at 80, tight: the fallback counts from fr_q) (MA rev 396, re:MI-130; drivers confirmed by MI)."
+    },
+    "ft_cm01h": {
+      "arrival": 2.0,
+      "by": "MA",
+      "date": "2026-12-02",
+      "why": "The A1/A2 failure tags, miu_pass's tt_q_cm03h and miu_a2's pdt_q_cm08h flops out as they stand (MA rev 396, re:MI-130; drivers confirmed by MI)."
+    }
+  }
+}

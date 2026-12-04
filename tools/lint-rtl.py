@@ -264,29 +264,314 @@ def stage_ratchet():
 # <module>.feedback.json: {"reads": {reader: {"from": [read, ...], "by": an
 # architect, "date", "why"}}}. The lint finds the loop itself and refuses a
 # declaration it cannot find, so the exemption is no wider than the loop.
-FEEDBACK_BY = ("OA", "AR", "DA")
+# Who signs (DA-135, 2026-11-24): the architect who owns the block, and no
+# one else -- MA for MIU and DCU, OA for OOE, RA for RCU, AR for the blocks AR
+# owns (every other rtl/ directory). A loop that crosses two blocks needs both
+# architects: "by" is then a list naming each, and nothing more.
+BLOCK_ARCH = (("rtl/ooe/", "OA"), ("rtl/miu/", "MA"), ("rtl/dcu/", "MA"),
+              ("rtl/rcu/", "RA"),
+              # check-1d's fixtures read as OOE modules unless --signer-path
+              # places them elsewhere.
+              ("rtl/lint/", "OA"))
+BLOCK_ARCH_DEFAULT = "AR"
+
+
+# check-1d reads a fixture as if it stood at this repo path (--signer-path=).
+_signer_path = {"rel": None}
+
+
+def block_arch(rel):
+    """The architect who owns the block a repo path lies in (DA-135)."""
+    rel = rel.replace(os.sep, "/").rstrip("/") + "/"
+    for d, who in BLOCK_ARCH:
+        if rel.startswith(d):
+            return who
+    return BLOCK_ARCH_DEFAULT
+
+
+def feedback_signers(path):
+    """The architect(s) who must sign a CCV-L23 declaration beside this
+    module: its block's owner (DA-135)."""
+    rel = _signer_path["rel"] or os.path.relpath(os.path.abspath(path), ROOT)
+    return (block_arch(rel),)
+
+
+def module_block_arch(name, rel):
+    """A child module's block architect, from its source path. check-1d places
+    a reference_* fixture module in a block with CCV_LINT_FIXTURE_BLOCKS
+    ("<module>=rtl/<dir>,..."); a design module is never moved."""
+    for kv in os.environ.get("CCV_LINT_FIXTURE_BLOCKS", "").split(","):
+        if "=" in kv:
+            m, d = kv.split("=", 1)
+            if m.strip() == name and name.startswith("reference_"):
+                return block_arch(d.strip())
+    return block_arch(rel) if rel else None
+
+
+def signed(by, signers):
+    """Whether "by" names exactly the architects required: one, or for a
+    loop across blocks, a list of each (DA-135)."""
+    names = by if isinstance(by, list) else [by]
+    return bool(names) and all(isinstance(n, str) for n in names) and \
+        sorted(set(names)) == sorted(set(signers)) and len(names) == len(set(names))
+
+
 IDENT_RE = re.compile(r"\b[a-z]\w*\b")
+# The names an expression reads as nets: IDENT_RE less a call's name (a
+# function, declared in the module or a package, called as name(...)): the
+# call is logic, not a net or a register; its arguments still count (OI-226
+# (a)).
+READ_RE = re.compile(r"(?<![$`'])\b[a-z]\w*\b(?!\s*\()")
 
 
 def feedback_decls(dirpath, module):
-    """(path, reads, bypass) from <module>.feedback.json."""
+    """(path, reads, bypass, table) from <module>.feedback.json."""
     p = os.path.join(dirpath, module + ".feedback.json")
     if not os.path.exists(p):
-        return None, {}, {}
+        return None, {}, {}, {}
     d = json.load(open(p))
-    return os.path.relpath(p, ROOT), d.get("reads", {}), d.get("bypass", {})
+    # "tables" (OA-492) is the same form's spelling for an input port.
+    return (os.path.relpath(p, ROOT), d.get("reads", {}), d.get("bypass", {}),
+            dict(d.get("table", {}), **d.get("tables", {})))
+
+
+# CCV-L23's declared table (DA rev 131, OA 452 with its seven conditions;
+# OI-187): an array written at its writer's stage and read long after, through
+# an index at the reader's own stage, as ooe_ratmap's parked table is (a
+# demotion parks a word, a restore reads it). The read counts at the reader's
+# stage, as a bypass read does. Declared in <module>.feedback.json:
+# {"table": {"<array>": {"readers": ["<reader>", ...], "by", "date", "why"}}}.
+def two_writers(d, sa, arr):
+    """(writers, their signals, why) for a declared table's "writers" (OA-479
+    (b)): None, set(), None when it has none (one writer, the plain form).
+    Each is {"name", "stage", "loop": true} for the one loop writer, at the
+    table's stage less one, or {"name", "stage", "enable": [...], "from":
+    [...]} for a later writer from another pipeline; every writer names its
+    enable, and a non-loop writer's registers reaching the port are its
+    enable and "from"."""
+    ws = d.get("writers")
+    if ws is None:
+        return None, set(), None
+    if not isinstance(ws, list) or len(ws) < 2:
+        return None, set(), ("\"writers\" lists every writer, one loop writer and at "
+                             "least one other: a single writer is the plain form")
+    out, sig = [], set()
+    for i, w in enumerate(ws):
+        if not isinstance(w, dict) or not isinstance(w.get("stage"), int):
+            return None, set(), "writer %d gives no stage" % i
+        en = w.get("enable") or []
+        en = [en] if isinstance(en, str) else list(en)
+        fr = list(w.get("from") or [])
+        if not en:
+            return None, set(), "writer %s names no enable" % w.get("name", i)
+        out.append(dict(w, name=w.get("name", str(i)), enable=en,
+                        sigs=sorted(set(en) | set(fr))))
+    loops = [w for w in out if w.get("loop")]
+    if len(loops) != 1:
+        return None, set(), ("%d loop writers: a table has exactly one (its back edge "
+                             "the table's own read)" % len(loops))
+    if loops[0]["stage"] != sa[2] - 1:
+        return None, set(), ("its loop writer %s is at stage %02d, not %02d, one before "
+                             "the table's tag" % (loops[0]["name"], loops[0]["stage"],
+                                                  sa[2] - 1))
+    for w in out:
+        if not w.get("loop"):
+            if w["stage"] <= sa[2] - 1:
+                return None, set(), ("writer %s is at stage %02d, not past the loop "
+                                     "writer's %02d: an earlier writer is the plain "
+                                     "arithmetic's" % (w["name"], w["stage"], sa[2] - 1))
+            sig |= set(w["sigs"])
+    return out, sig, None
+
+
+def loop_vars(body):
+    """The genvars and procedural loop variables of a module body: a row
+    number, never a tagged net."""
+    out = set(re.findall(r"\bgenvar\s+([a-z]\w*)", body))
+    out |= set(re.findall(r"\bfor\s*\(\s*(?:genvar|int|integer|int\s+unsigned)?\s*"
+                          r"([a-z]\w*)\s*=", body))
+    return out
+
+
+def row_index(expr, ctx, loopv):
+    """The index a read of a row-register table goes through (DI-51): expr
+    itself when it reads anything but loop variables; else the tagged side of
+    each compare, in the read's conditions or right-hand side, of a tagged
+    index with the row's number."""
+    ws = re.findall(r"[a-z]\w*", expr)
+    rv = [w for w in ws if w in loopv]
+    if not rv or any(w not in loopv for w in ws):
+        return expr
+    sides = []
+    for c in ctx:
+        for clause in re.split(r"&&|\|\||\?|:", c):
+            if "==" not in clause or not any(re.search(r"\b%s\b" % v, clause) for v in rv):
+                continue
+            tagged = [w for w in re.findall(r"[a-z]\w*", clause) if stage_of(w)]
+            if tagged:
+                sides.append(" ".join(tagged))
+    return " ".join(sides) if sides else expr
+
+
+ASSERT_RE = re.compile(r"(?:`CCV_ASSERT\w*|\bassert\s+property|\bassert)\s*\(")
+_amacros = {}
+
+
+def assert_macros():
+    """{macro: index of its NAME argument}: every `CCV_ASSERT* macro the
+    repo's assertion header defines (CCV_ASSERT, _AT, _T, _KNOWN, ...;
+    OI-230 (f))."""
+    if not _amacros:
+        p = os.path.join(ROOT, "rtl", "include", "ccv_assert.svh")
+        txt = open(p).read() if os.path.exists(p) else ""
+        for m in re.finditer(r"`define\s+(CCV_ASSERT\w*)\s*\(([^)]*)\)", txt):
+            ps = [x.strip() for x in m.group(2).split(",")]
+            if "NAME" in ps:
+                _amacros.setdefault(m.group(1), ps.index("NAME"))
+        _amacros.setdefault("CCV_ASSERT", 0)
+        _amacros.setdefault("CCV_ASSERT_AT", 2)
+    return _amacros
+
+
+def assertion_args(label, text):
+    """The argument texts of every assertion labelled label in text, by
+    any `CCV_ASSERT* macro, the label read at its NAME position."""
+    out = []
+    mac = assert_macros()
+    for m in re.finditer(r"`(CCV_ASSERT\w*)\s*\(", text):
+        if m.group(1) not in mac:
+            continue
+        inner, _ = balanced(text, m.end() - 1)
+        args, depth, cur = [], 0, ""
+        for ch in inner:
+            if ch in "([{":
+                depth += 1
+            elif ch in ")]}":
+                depth -= 1
+            if ch == "," and depth == 0:
+                args.append(cur)
+                cur = ""
+            else:
+                cur += ch
+        args.append(cur)
+        i = mac[m.group(1)]
+        if i < len(args) and args[i].strip() == str(label):
+            out.append(inner)
+    return out
+
+
+def array_decl(body, name):
+    """(words, decl text) for name's declaration in a module body: words is its
+    unpacked dimension's count (None for a plain register or vector)."""
+    m = re.search(r"\b(?:logic|reg|bit)\b[^;]*?\b%s\b\s*(\[[^\]]*\])?[^;]*;" % re.escape(name), body)
+    if not m:
+        return None, None
+    if not m.group(1):
+        return None, m.group(0)
+    dim = m.group(1)[1:-1]
+    r = re.fullmatch(r"\s*(\d+)\s*:\s*(\d+)\s*", dim)
+    if r:
+        return abs(int(r.group(1)) - int(r.group(2))) + 1, m.group(0)
+    r = re.fullmatch(r"\s*(\d+)\s*", dim)
+    return (int(r.group(1)) if r else 2), m.group(0)
+
+
+def index_reads(text, name):
+    """The index expressions name is read through in text, and whether every
+    read of it is indexed."""
+    idx, bare = [], False
+    for m in re.finditer(r"\b%s\b" % re.escape(name), text):
+        nxt = text[m.end():]
+        if re.match(r"\s*\[", nxt):
+            j = m.end() + nxt.index("[")
+            depth = 0
+            for k in range(j, len(text)):
+                if text[k] == "[":
+                    depth += 1
+                elif text[k] == "]":
+                    depth -= 1
+                    if not depth:
+                        idx.append(text[j + 1:k])
+                        break
+        else:
+            bare = True
+    return idx, bare
+
+
+_funcs = {}
+FUNC_RE = re.compile(r"\b(function|task)\b(.*?)\bend(?:function|task)\b", re.S)
+LOCAL_RE = re.compile(r"\b(?:input|output|inout|ref|logic|bit|int|integer|reg|byte|shortint|"
+                      r"longint|automatic|static|signed|unsigned|genvar)\b"
+                      r"(?:\s+(?:logic|bit|signed|unsigned|int))*\s*(?:\[[^\]]*\]\s*)*"
+                      r"([a-z]\w*)")
+
+
+def module_funcs(src):
+    """{name: the names its body reads from the module's scope}: each
+    function or task declared in src, less its own name, arguments and
+    locals, its calls of the others expanded (OI-226 (a)). A call reads its
+    arguments and these: a function reading a module net directly is logic
+    over that net."""
+    key = hash(src)
+    if key in _funcs:
+        return _funcs[key]
+    raw = {}
+    for m in FUNC_RE.finditer(src):
+        txt = m.group(2)
+        k = re.search(r"(?<![$\w`'])([a-z]\w*)\s*(?=\(|;)", txt)
+        if not k:
+            continue
+        name = txt[k.start(1):k.end(1)]
+        body = txt[k.end(1):]
+        local = {name} | set(re.findall(r"\bfor\s*\(\s*(?:int|integer|genvar)?\s*([a-z]\w*)\s*=", body))
+        # Its arguments and locals: each declaration's names, to its ; or ).
+        for d in LOCAL_RE.finditer(body):
+            j = d.start(1)
+            e = min([x for x in (body.find(";", j), body.find(")", j)) if x >= 0] or [len(body)])
+            decl = re.sub(r"\[[^\]]*\]|=[^,]*", " ", body[j:e])
+            for part in decl.split(","):
+                w = re.findall(r"[a-z]\w*", part)
+                if w:
+                    local.add(w[-1])
+            local.add(d.group(1))
+        calls = set(re.findall(r"(?<![$`'])\b([a-z]\w*)\s*\(", body))
+        kw = SV_KEYWORDS | {"automatic", "static", "integer", "ref", "void", "unique0",
+                            "shortint", "longint", "genvar", "type"}
+        raw[name] = (set(READ_RE.findall(body)) - local - kw, calls - {name})
+    out = {}
+    for f in raw:
+        seen, todo, got = set(), [f], set()
+        while todo:
+            g = todo.pop()
+            if g in seen or g not in raw:
+                continue
+            seen.add(g)
+            got |= raw[g][0]
+            todo.extend(raw[g][1])
+        out[f] = got
+    _funcs[key] = out
+    return out
+
+
+def reads(expr, funcs):
+    """The names an expression reads: READ_RE's, and for each call of a
+    function of the module, the module names its body reads."""
+    out = set(READ_RE.findall(expr))
+    for f in re.findall(r"(?<![$`'])\b([a-z]\w*)\s*\(", expr):
+        out |= funcs.get(f, set())
+    return out
 
 
 def data_graph(src):
     """deps[net]: the names its assignments' right-hand sides read, and no
     condition: the data a register is loaded with, apart from its enable."""
-    deps = {}
+    deps, fn = {}, module_funcs(src)
     for kind, clk, body, ln, pos in always_blocks(src):
         for _, lhs, _, rhs in assignments(body):
-            deps.setdefault(lhs, set()).update(IDENT_RE.findall(rhs))
+            deps.setdefault(lhs, set()).update(reads(rhs, fn))
     for m in re.finditer(r"\bassign\s+[^;]+;", src):
         for _, lhs, _, rhs in assignments(m.group(0)[len("assign"):]):
-            deps.setdefault(lhs, set()).update(IDENT_RE.findall(rhs))
+            deps.setdefault(lhs, set()).update(reads(rhs, fn))
     return deps
 
 
@@ -316,21 +601,21 @@ def dep_graph(src):
     assignments read, conditions included (an if's or a case's selector
     steers the value as much as its right-hand side does); flops are the
     names an always_ff assigns."""
-    deps, flops = {}, set()
+    deps, flops, fn = {}, set(), module_funcs(src)
     def conds(body):
         out = set()
         for m in re.finditer(r"\b(?:if|case|casez|casex)\s*\(", body):
-            out |= set(IDENT_RE.findall(balanced(body, m.end() - 1)[0]))
+            out |= reads(balanced(body, m.end() - 1)[0], fn)
         return out
     for kind, clk, body, ln, pos in always_blocks(src):
         c = conds(body)
         for _, lhs, _, rhs in assignments(body):
-            deps.setdefault(lhs, set()).update(IDENT_RE.findall(rhs), c)
+            deps.setdefault(lhs, set()).update(reads(rhs, fn), c)
             if kind == "ff":
                 flops.add(lhs)
     for m in re.finditer(r"\bassign\s+[^;]+;", src):
         for _, lhs, _, rhs in assignments(m.group(0)[len("assign"):]):
-            deps.setdefault(lhs, set()).update(IDENT_RE.findall(rhs))
+            deps.setdefault(lhs, set()).update(reads(rhs, fn))
     return deps, flops
 
 
@@ -413,8 +698,11 @@ def always_blocks(src):
         em = re.match(r"\s*@\s*\(\s*(pos|neg)edge\s+([\w.]+)", rest)
         if em:
             clk = (em.group(2), em.group(1))
-        nxt = re.search(r"\balways(_ff|_comb|_latch)?\b|\bassign\b|\bendmodule\b",
-                        rest)
+        # A function or task declared after the block ends it too: its body
+        # is no always block's, and its name, assigned there, no register
+        # (OI-226 (a)).
+        nxt = re.search(r"\balways(_ff|_comb|_latch)?\b|\bassign\b|\bendmodule\b|"
+                        r"\bfunction\b|\btask\b", rest)
         body = rest[:nxt.start()] if nxt else rest
         out.append((kind, clk, body, line_of(src, m.start()), m.start()))
     return out
@@ -555,6 +843,9 @@ MACROS = {
     "ccv_common_rf_1r1w_be": ("re", "we"),
 }
 MACRO_TYPES = ("sram", "rf")
+# The modules that may instantiate the ctech ICG (CCV-L27): the block's gate
+# and an array's (Daniel, 2026-11-28; MACRO-4).
+ICG_HOMES = ("ccv_common_clk", "ccv_common_array_cg")
 
 
 def is_macro(name):
@@ -1261,6 +1552,23 @@ def check_file(path, rel):
                     "is the one inside the ctech ICG's simulation view; "
                     "anything else that needs one is a ctech cell")
 
+        # The cell itself has two homes and no third (Daniel, 2026-11-28):
+        # ccv_common_clk, the block's gate, and ccv_common_array_cg, an
+        # array's (MACRO-4). An ICG instantiated anywhere else is a gate no
+        # rule sizes, times or measures as either.
+        if not ctech:
+            for s0, e0, n, ln in spans:
+                if n in ICG_HOMES:
+                    continue
+                body = src[s0:e0]
+                im = re.search(r"\bccv_common_ctech_icg\b\s*(?:#\s*\(|[a-z_]\w*\s*\()", body)
+                if im:
+                    add("CCV-L27", ln + body[:im.start()].count("\n"),
+                        "module %s instantiates ccv_common_ctech_icg. The ICG lives "
+                        "only inside ccv_common_clk (a block's gate) and "
+                        "ccv_common_array_cg (an array's, MACRO-4): instantiate one "
+                        "of those" % n)
+
         # -- CCV-L21: stage tags are well formed and consistent -------------
         for kind, clk, body, ln, pos in always_blocks(src):
             if kind != "ff" or not clk or reusable(pos):
@@ -1354,7 +1662,254 @@ def check_file(path, rel):
         ddeps = data_graph(src)
         byp_ok = {}
         for s0, e0, n, ln0 in spans:
-            fp, decl, byp = feedback_decls(os.path.dirname(path), n)
+            fp, decl, byp, tbl = feedback_decls(os.path.dirname(path), n)
+            signers = feedback_signers(os.path.dirname(path))
+            body = src[s0:e0]
+            # A declared table (DA rev 131, OA 452): verified against all seven
+            # conditions, the timing's (6) being check-ngd's, which measures
+            # the read whatever the tags say, and the fixtures' (7) check-1d's.
+            mports = module_headers(src).get(n, ({}, ""))[0]
+            for arr, d in sorted(tbl.items()):
+                # A table read through an input port (OA-492 (3)): the words
+                # are a register of a sibling, written at its stage and read
+                # here earlier, never in a cycle it is written.
+                if mports.get(arr) == "input":
+                    why = verify_port_table(n, arr, d, body, graph, signers, path)
+                    if why:
+                        add("CCV-L23", ln0, "%s: table %s (an input port) is refused: %s"
+                            % (fp, arr, why))
+                    else:
+                        fb_ok.setdefault(d.get("reader"), set()).add(arr)
+                    continue
+                readers = d.get("readers", [])
+                why = None
+                sa = stage_of(arr)
+                words, dtext = array_decl(body, arr)
+                if not signed(d.get("by"), signers):                  # (1)
+                    why = ("not an architect's (by %r; it needs %s): each is reviewed "
+                           "alone before it is listed" % (d.get("by"), ", ".join(signers)))
+                elif not isinstance(readers, list) or not readers:
+                    why = "it names no reader: write \"readers\": [\"<reader>\", ...]"
+                elif dtext is None:
+                    why = "%s is not declared in %s" % (arr, n)
+                elif words is None or words < 2:                # (2)
+                    why = ("%s is not an array: a table is an unpacked dimension of 2 or "
+                           "more words, read only through an index, never a plain register"
+                           % arr)
+                elif sa is None:
+                    why = "%s carries no stage tag: a table keeps its writer's" % arr
+                if why:
+                    add("CCV-L23", ln0, "%s: table %s is refused: %s" % (fp, arr, why))
+                    continue
+                # (2) read only through an index; (3) written only in an
+                # always_ff, under an enable, one stage past its write data,
+                # index and enable.
+                wr, rd_bare = [], False
+                for kind, clk, b, bl, bpos in always_blocks(body):
+                    regions = cond_regions(b)
+                    for apos, lhs, op, rhs in assignments(b):
+                        if lhs != arr:
+                            continue
+                        lidx = re.match(r"\s*%s\s*\[([^\]]*)\]" % re.escape(arr), b[apos:])
+                        conds = [c for a0, a1, c in regions if a0 <= apos < a1]
+                        wr.append((kind, rhs, lidx.group(1) if lidx else "", conds))
+                for m in re.finditer(r"\bassign\s+[^;]+;", body):
+                    for _, lhs, _, _ in assignments(m.group(0)[len("assign"):]):
+                        if lhs == arr:
+                            wr.append(("assign", "", "", []))
+                # OA-479 (b) (Daniel, 2026-11-24): one loop writer and later
+                # writers from other pipelines, every one listed with its
+                # stage; each non-loop writer's own registers (its data, index
+                # and enable) are held to the arithmetic up to the write port,
+                # where the port's nets may read them.
+                wl, wsig, why = two_writers(d, sa, arr)
+                cnets, leaves = set(), set()
+                if not why and wl is not None:
+                    roots = set(w for k, rhs, li, c in wr
+                                for w in IDENT_RE.findall(" ".join([rhs, li] + c))) - {arr}
+                    cnets, cregs = cone(graph[0], graph[1], roots)
+                    leaves = cregs | set(x for x in cnets if x not in graph[0])
+                    cnets -= leaves
+                    loopw = [w for w in wl if w.get("loop")][0]
+                    for w in wl:
+                        for x in w["sigs"]:
+                            sx = stage_of(x)
+                            if sx is None or sx[2] != w["stage"]:
+                                why = ("writer %s's %s is not tagged at its stage %02d: a "
+                                       "writer's data, index and enable are its own, held to "
+                                       "the arithmetic up to the write port"
+                                       % (w["name"], x, w["stage"]))
+                            elif x not in leaves and x not in cnets:
+                                why = ("writer %s's %s does not reach the write port of %s "
+                                       "(a stale writer is refused)" % (w["name"], x, arr))
+                            if why:
+                                break
+                        if why:
+                            break
+                    owned = set()
+                    for w in wl:
+                        if w.get("loop"):
+                            continue
+                        for x in w["sigs"]:
+                            if x in cnets:
+                                owned |= set(y for y in cone(graph[0], graph[1], [x])[1]
+                                             if stage_of(y) and stage_of(y)[2] == w["stage"])
+                    if not why:
+                        und = sorted(x for x in leaves
+                                     if x not in wsig and x not in owned and x != arr
+                                     and stage_of(x) and stage_of(x)[1] != "r"
+                                     and stage_of(x)[2] > sa[2] - 1)
+                        if und:
+                            why = ("an undeclared writer reaches its write port: %s, at stage "
+                                   "%s, past the loop writer's %02d; list every writer with "
+                                   "its stage" % (", ".join(und), ",".join(
+                                       sorted(set("%02d" % stage_of(x)[2] for x in und))),
+                                       sa[2] - 1))
+                    if not why and not (set(readers) & cnets or set(readers) & leaves):
+                        why = ("its loop writer %s reads no listed reader: a loop writer "
+                               "writes back what the table's own read gave" % loopw["name"])
+                if why:
+                    pass
+                elif not wr:
+                    why = "%s is never written" % arr
+                elif any(k != "ff" for k, _, _, _ in wr):
+                    why = "%s is written outside an always_ff" % arr
+                elif any(not c for _, _, _, c in wr):
+                    why = "%s is written without an enable: write it only under an if" % arr
+                else:
+                    ins = [stage_of(w)[2] for k, rhs, li, c in wr
+                           for w in re.findall(r"[a-z]\w*", " ".join([rhs, li] + c))
+                           if stage_of(w) and stage_of(w)[1] != "r" and w != arr
+                           and w not in wsig]
+                    if not ins:
+                        why = "%s's writes read no tagged signal, so its tag is no writer's" % arr
+                    elif sa[2] != max(ins) + 1:
+                        why = ("%s is tagged stage %02d, but its writes' data, index and enable "
+                               "reach stage %02d: a table keeps its writer's tag, one past it"
+                               % (arr, sa[2], max(ins)))
+                outside = re.sub(r"\b%s\s*\[[^\]]*\]\s*(<=|=)(?!=)" % re.escape(arr), "", body)
+                if not why and index_reads(outside, arr)[1]:
+                    why = "%s is read whole somewhere: a table is read only through an index" % arr
+                if why:
+                    add("CCV-L23", ln0, "%s: table %s is refused: %s" % (fp, arr, why))
+                    continue
+                # (1) every reader reads it; (4) through an index at its own stage.
+                # A row-register table (DI-51) is read by a loop over its rows,
+                # each selected by a compare of a tagged index with the row's
+                # number: that compare's tagged side is the read's index.
+                loopv = loop_vars(body)
+                wen = set(w for _, _, _, c in wr for w in IDENT_RE.findall(" ".join(c)))
+                ridx = set()
+                okr = []
+                for reader in readers:
+                    sr = stage_of(reader)
+                    if arr not in graph[0].get(reader, ()):
+                        add("CCV-L23", ln0, "%s: table %s lists reader %s, which does not read "
+                            "it: remove it (a stale reader is refused)" % (fp, arr, reader))
+                        continue
+                    if sr is None:
+                        add("CCV-L23", ln0, "%s: table %s's reader %s carries no stage tag"
+                            % (fp, arr, reader))
+                        continue
+                    seqr = reader in graph[1]
+                    at = sr[2] - 1 if seqr else sr[2]
+                    exprs = []
+                    for kind, clk, b, bl, bpos in always_blocks(body):
+                        regions = cond_regions(b)
+                        for apos, lhs, op, rhs in assignments(b):
+                            if lhs == reader:
+                                ctx = [c for a0, a1, c in regions if a0 <= apos < a1] + [rhs]
+                                exprs += [row_index(e, ctx, loopv)
+                                          for e in index_reads(rhs, arr)[0]]
+                    for m in re.finditer(r"\bassign\s+[^;]+;", body):
+                        for _, lhs, _, rhs in assignments(m.group(0)[len("assign"):]):
+                            if lhs == reader:
+                                exprs += [row_index(e, [rhs], loopv)
+                                          for e in index_reads(rhs, arr)[0]]
+                    # A row's own read-modify-write (DI-53): the row's value is
+                    # read through its loop variable and written back to the
+                    # same row; its compare is in the write's enable.
+                    wctx = []
+                    for k, rhs, li, c in wr:
+                        if reader in IDENT_RE.findall(rhs) and li.strip() in loopv:
+                            for cc in c:
+                                wctx.append(cc)
+                                for nm in IDENT_RE.findall(cc):
+                                    for m in re.finditer(r"\bassign\s+%s\s*=\s*([^;]+);"
+                                                         % re.escape(nm), body):
+                                        wctx.append(m.group(1))
+                    if wctx:
+                        exprs = [row_index(e, wctx, loopv) for e in exprs]
+                    bad_ix = None
+                    for e in exprs:
+                        ridx.update(re.findall(r"[a-z]\w*", e))
+                    for e in exprs or [""]:
+                        ws = [w for w in re.findall(r"[a-z]\w*", e)]
+                        tags = [stage_of(w) for w in ws]
+                        if not ws or any(t is None for t in tags):
+                            bad_ix = "its index %r is not a tagged register" % e.strip()
+                        elif max(t[2] for t in tags) != at or \
+                                not any(w in graph[1] or (stage_of(w)[2] == at) for w in ws):
+                            bad_ix = ("its index %r is at stage %02d, not the reader's own "
+                                      "(%02d%s)" % (e.strip(), max(t[2] for t in tags), at,
+                                                    ", its D side" if seqr else ""))
+                        if bad_ix:
+                            break
+                    if bad_ix:
+                        add("CCV-L23", ln0, "%s: table %s's read by %s is refused: %s"
+                            % (fp, arr, reader, bad_ix))
+                        continue
+                    okr.append(reader)
+                # (5), two writers (OA-479 (iii)): every non-loop writer's
+                # enable is asserted against the read (no read of a word in
+                # the cycle it writes it, nor the next) and against the loop
+                # writer's enable (no write conflict at the port).
+                if wl is not None:
+                    asserts = [set(IDENT_RE.findall(balanced(body, m.end() - 1)[0]))
+                               for m in ASSERT_RE.finditer(body)]
+                    le = set(loopw["enable"])
+                    for w in wl:
+                        if w.get("loop"):
+                            continue
+                        we = set(w["enable"])
+                        if not any(ids & we and (arr in ids or ids & ridx) for ids in asserts):
+                            why = ("writer %s's enable (%s) is named in no assertion with "
+                                   "the read: no lookup reads a word it wrote in that cycle "
+                                   "or the next (a forward is a bypass, declared as one)"
+                                   % (w["name"], ", ".join(sorted(we))))
+                        elif not any(ids & we and ids & le for ids in asserts):
+                            why = ("writer %s's enable (%s) is named in no assertion with "
+                                   "the loop writer's (%s): no write conflict at the port"
+                                   % (w["name"], ", ".join(sorted(we)), ", ".join(sorted(le))))
+                        if why:
+                            break
+                    if why:
+                        add("CCV-L23", ln0, "%s: table %s is refused: %s" % (fp, arr, why))
+                        continue
+                    for x in cnets:
+                        hit = graph[0].get(x, set()) & wsig
+                        if hit:
+                            fb_ok.setdefault(x, set()).update(hit)
+                    for reader in okr:
+                        fb_ok.setdefault(reader, set()).add(arr)
+                    continue
+                # (5) an assertion naming the write enable and the read.
+                named = False
+                for m in ASSERT_RE.finditer(body):
+                    txt = balanced(body, m.end() - 1)[0]
+                    ids = set(IDENT_RE.findall(txt))
+                    if ids & wen and (arr in ids or ids & ridx):
+                        named = True
+                        break
+                if not named:
+                    add("CCV-L23", ln0,
+                        "%s: table %s is refused: %s holds no assertion naming its write "
+                        "enable (%s) and its read, that a word is never read in the cycle it "
+                        "is written (a same-cycle forward is a bypass, declared as one)"
+                        % (fp, arr, n, ", ".join(sorted(wen)) or "none"))
+                    continue
+                for reader in okr:
+                    fb_ok.setdefault(reader, set()).add(arr)
             # A declared bypass (DA, 2026-10-23; OI-72 (A)): a reader at stage
             # N that reads a later pipeline copy of its own stage's register,
             # a bypass mux around a table written late. Each is reviewed, and
@@ -1363,11 +1918,11 @@ def check_file(path, rel):
             # on from a register at the reader's stage in its pipeline.
             for reader, d in sorted(byp.items()):
                 reads = d.get("from", {})
-                if d.get("by") not in FEEDBACK_BY:
+                if not signed(d.get("by"), signers):
                     add("CCV-L23", ln0,
-                        "%s: %s's declared bypass is not an architect's (by %r, not one of "
+                        "%s: %s's declared bypass is not an architect's (by %r; it needs "
                         "%s): each is reviewed before it is listed"
-                        % (fp, reader, d.get("by"), ", ".join(FEEDBACK_BY)))
+                        % (fp, reader, d.get("by"), ", ".join(signers)))
                     continue
                 if not isinstance(reads, dict) or not reads:
                     add("CCV-L23", ln0,
@@ -1403,13 +1958,13 @@ def check_file(path, rel):
                             # less its offset: the reader's own (OI's rev 189,
                             # OA's rev 212), so its other inputs stay checked.
                             byp_ok.setdefault(reader, {})[rd] = ahead
-            for reader, d in sorted(decl.items()):
+            for reader, d in sorted((k, v) for k, v in decl.items() if "." not in k):
                 reads = d.get("from", [])
-                if d.get("by") not in FEEDBACK_BY:
+                if not signed(d.get("by"), signers):
                     add("CCV-L23", ln0,
-                        "%s: %s's declared feedback reads are not an architect's (by %r, "
-                        "not one of %s): each is reviewed before it is listed"
-                        % (fp, reader, d.get("by"), ", ".join(FEEDBACK_BY)))
+                        "%s: %s's declared feedback reads are not an architect's (by %r; "
+                        "it needs %s): each is reviewed before it is listed"
+                        % (fp, reader, d.get("by"), ", ".join(signers)))
                     continue
                 # Each read with the alignment it is declared at (DA, 2026-10-23):
                 # how many stages its tag lies ahead of its reader's. The
@@ -1612,6 +2167,1239 @@ def check_file(path, rel):
                     "flip or the wrong suffix -- use `_n` for a signal that "
                     "is simply defined active-low" % sib)
 
+    # -- CCV-L23 across a connection (OA 481-483) --------------------------
+    if scope == "design" and not rel.startswith(("rtl/top/", "rtl/generated/")):
+        check_connections(src, rel, add, feedback_signers(os.path.dirname(path)),
+                          os.path.dirname(path))
+
+    return F
+
+
+# -- CCV-L23 across a connection (OA 481-483, TI-554..556; MI-35) -----------
+# A child's port tags are its own numbering, not the parent's: a parent may
+# feed a child's cq01h input from a cq04h net. So a connection is held to the
+# arithmetic relatively. For each instance and each child output O that
+# depends, through the child's own nets and registers, on a child input I, the
+# parent's nets must give P(O) - P(I) >= S(O) - S(I): no output is tagged
+# earlier than the child's own latency from that input allows. The deficit
+# (S(O) - S(I)) - (P(O) - P(I)) of 1 through a register is OI-65's same-stage
+# feedback, exempt as it is inside a module (OA 482); anything else is fixed,
+# declared as a cross-module loop in the parent's <parent>.feedback.json, or
+# stood when the check was made (rtl/conn-ratchet.json, shrink-only). A
+# connection with an untagged port or net is a finding too (OA 481 (1)).
+# Out of scope, by name: children with a register under rtl/common,
+# rtl/ctech, rtl/macro and rtl/clk (library modules, whose ports carry no
+# stage: CCV-L29 holds a block's sequential modules only); a register-free
+# one there is a helper like any other, traced at zero latency (OA 485). And
+# the generated design
+# (rtl/top, rtl/generated), outside the per-file walk, whose channels cross
+# repeaters by params/links.json and are held there by check-links.
+CONN_RATCHET = os.path.join(ROOT, "rtl", "conn-ratchet.json")
+CONN_BASELINE = os.path.join(ROOT, "tools", "conn-ratchet-baseline.json")
+CONN_OUT = ("rtl/common/", "rtl/ctech/", "rtl/macro/", "rtl/clk/")
+_conn = {"path": CONN_RATCHET, "baseline": CONN_BASELINE, "entries": None,
+         "found": set(), "seen": set(), "index": None}
+
+
+_units = {"mods": None}
+
+
+def unit_modules():
+    """Modules with a timing unit (test/**/cg-units.json or ngd-units.json)."""
+    if _units["mods"] is None:
+        mods = set()
+        for d, _, fns in os.walk(os.path.join(ROOT, "test")):
+            for fn in fns:
+                if fn in ("cg-units.json", "ngd-units.json"):
+                    try:
+                        u = json.load(open(os.path.join(d, fn))).get("units", [])
+                    except (OSError, ValueError):
+                        continue
+                    for e in (u.values() if isinstance(u, dict) else u):
+                        if isinstance(e, dict) and e.get("module"):
+                            mods.add(e["module"])
+        # check-1d's fixtures have no timing unit; CCV_LINT_FIXTURE_UNITS
+        # names those it treats as verified, and only reference_* fixture
+        # modules (rtl/lint/), never the design's.
+        for m in os.environ.get("CCV_LINT_FIXTURE_UNITS", "").split(","):
+            if m.strip().startswith("reference_"):
+                mods.add(m.strip())
+        _units["mods"] = mods
+    return _units["mods"]
+
+
+def conn_ratchet():
+    if _conn["entries"] is None:
+        p = _conn["path"]
+        _conn["entries"] = (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])
+    return _conn["entries"]
+
+
+def conn_key(e):
+    return tuple(e.get(k) for k in ("parent", "instance", "port", "net", "net_stage",
+                                    "port_stage", "deficit", "kind"))
+
+
+def module_headers(src):
+    """{module: (ports {name: direction}, body)} for comment-stripped text."""
+    out = {}
+    for m in re.finditer(r"\bmodule\s+([a-z]\w*)\b", src):
+        j = m.end()
+        k = re.match(r"\s*#\s*\(", src[j:])
+        if k:
+            _, j = balanced(src, j + k.end() - 1)
+        k = re.match(r"\s*\(", src[j:])
+        if not k:
+            continue
+        plist, j = balanced(src, j + k.end() - 1)
+        # A block top's port list is generated and included (`include
+        # "<top>_ports.svh", rtl/generated/): read it in place.
+        # (strip_comments blanks the string, so it is found by its name).
+        if "`include" in plist:
+            q = os.path.join(ROOT, "rtl", "top", "ports", m.group(1) + "_ports.svh")
+            if os.path.exists(q):
+                plist = plist.replace("`include", strip_comments(open(q).read()), 1)
+        e = src.find("endmodule", j)
+        ports, d = {}, None
+        for tok in re.finditer(r"\b(input|output|inout)\b|\[[^\]]*\]|([a-z]\w*)\s*(?=,|$)",
+                               plist.replace("\n", " ")):
+            if tok.group(1):
+                d = tok.group(1)
+            elif tok.group(2) and d:
+                ports[tok.group(2)] = d
+        out[m.group(1)] = (ports, src[j:e if e >= 0 else len(src)])
+    return out
+
+
+def module_index():
+    """{module: (rel path, ports, body)} over rtl/ (the generated design and
+    the lint fixtures aside), read once a run."""
+    if _conn["index"] is None:
+        idx = {}
+        for d, _, fns in os.walk(os.path.join(ROOT, "rtl")):
+            reld = os.path.relpath(d, ROOT).replace(os.sep, "/") + "/"
+            if reld.startswith(("rtl/top/", "rtl/generated/", "rtl/lint/")):
+                continue
+            for fn in fns:
+                if fn.endswith(".sv"):
+                    full = os.path.join(d, fn)
+                    for n, (ports, body) in module_headers(strip_comments(open(full).read())).items():
+                        idx.setdefault(n, (reld + fn, ports, body))
+        _conn["index"] = idx
+    return _conn["index"]
+
+
+def conn_ids(expr):
+    """The nets an instance connection reads: base names, never an index,
+    a member after a dot, a constant or a parameter."""
+    expr = re.sub(r"\[[^\]]*\]", " ", expr)
+    return [w for w in re.findall(r"(?<![.\w'])[a-z]\w*", expr)
+            if not UNSTAGED_RE.search(w) and w not in ("rst_n",)]
+
+
+_mods = {"extra": {}, "dirs": set(), "inl": {}}
+
+
+def known_modules(fbdir=None, local=None):
+    """{module: (ports, body)}: the tree's (module_index), the lint fixtures'
+    beside fbdir, and a file's own, for port_paths to inline children by
+    name. Registered as check_connections reads each file."""
+    if local:
+        for k, v in local.items():
+            _mods["extra"].setdefault(k, v)
+    if fbdir and fbdir not in _mods["dirs"] and os.path.isdir(fbdir):
+        _mods["dirs"].add(fbdir)
+        for fn in sorted(os.listdir(fbdir)):
+            if fn.endswith(".sv"):
+                for k, v in module_headers(strip_comments(
+                        open(os.path.join(fbdir, fn)).read())).items():
+                    _mods["extra"].setdefault(k, v)
+    out = dict((k, v[1:]) for k, v in module_index().items())
+    out.update(_mods["extra"])
+    return out
+
+
+def register_free(name, mods, depth=0):
+    """Whether module name, and every child it instantiates, has no register
+    or latch: its parent's combinational logic (OA 485)."""
+    if name not in mods or depth > 16:
+        return False
+    body = mods[name][1]
+    if dep_graph(body)[1] or re.search(r"\balways_latch\b", body):
+        return False
+    return all(register_free(c, mods, depth + 1)
+               for c, _, _, _ in instances(body, mods, {}).values())
+
+
+def inline_deps(body, depth=0):
+    """dep_graph(body), with each register-free child (recursively) inlined
+    as the module's combinational logic: each output's net reads the nets
+    of the inputs it reaches (OI-227 (e), as verify_regloop does for a
+    parent, OA 485). A child with a register is not inlined: its reach
+    stops there."""
+    key = hash(body)
+    if key in _mods["inl"]:
+        return _mods["inl"][key]
+    deps, flops = dep_graph(body)
+    mods = known_modules()
+    if depth <= 16:
+        deps = {k: set(v) for k, v in deps.items()}
+        for iname, (child, cports, cbody, conns) in instances(body, mods, {}).items():
+            if not register_free(child, mods):
+                continue
+            for o, reach in port_paths(cbody, cports, depth + 1).items():
+                for on in conn_ids(conns.get(o, "")):
+                    for i in reach:
+                        deps.setdefault(on, set()).update(conn_ids(conns.get(i, "")))
+    _mods["inl"][key] = (deps, flops)
+    return deps, flops
+
+
+def port_paths(body, ports, depth=0):
+    """({output: {input: comb}}): for each output, the inputs it depends on,
+    through the module's nets and registers, and whether some path is
+    combinational (no register on it). A register-free child is traced as
+    the module's own logic (OI-227 (e))."""
+    deps, flops = inline_deps(body, depth)
+    ins = {p for p, d in ports.items() if d == "input"}
+    out = {}
+    for o, d in ports.items():
+        if d != "output":
+            continue
+        reach = {}
+        todo, seen = [(o, o not in flops)], set()
+        while todo:
+            n, comb = todo.pop()
+            for x in deps.get(n, ()):
+                c = comb and x not in flops
+                if x in ins:
+                    reach[x] = reach.get(x, False) or c
+                if (x, c) in seen or x in ins:
+                    continue
+                seen.add((x, c))
+                todo.append((x, c))
+        if reach:
+            out[o] = reach
+    return out
+
+
+def check_connections(src, rel, add, signers, fbdir):
+    """CCV-L23 across each instance connection of the file's modules."""
+    local = module_headers(src)
+    idx = module_index()
+    known_modules(fbdir, local)
+    entries = {conn_key(e) for e in conn_ratchet()}
+    for parent, (pports, pbody) in local.items():
+        _conn["seen"].add(parent)
+        # A module with no register of its own is its parent's logic (an
+        # inner helper; CCV-L29 tags a block's sequential modules only): its
+        # ports and nets carry no stage, and a path through it is the
+        # parent's combinational logic, held to the plain arithmetic.
+        pseq = bool(dep_graph(pbody)[1])
+        # A library module's own nets carry no stage either (CCV-L29 holds a
+        # block's sequential modules only; "Not on a common module's
+        # formals"): one under rtl/common and the like that instantiates a
+        # helper (ccv_common_cr_cnt's ccv_common_cr_nxt, TI-537) is held to
+        # nothing here, as its own ports are to its parents.
+        if rel.startswith(CONN_OUT):
+            continue
+        fp, decl, _, _ = feedback_decls(fbdir, parent)
+        xdecl = {k: v for k, v in decl.items() if "." in k}
+        table_regs = sibling_tables(pbody, local, idx, fbdir)
+        used = set()
+        for m in re.finditer(r"\b([a-z]\w*)\s*(#\s*\()?", pbody):
+            child = m.group(1)
+            if child == parent:
+                continue
+            if child in local:
+                crel, cports, cbody = rel, local[child][0], local[child][1]
+            elif child in idx:
+                crel, cports, cbody = idx[child]
+            elif os.path.exists(os.path.join(fbdir, child + ".sv")):
+                sib = module_headers(strip_comments(open(os.path.join(fbdir, child + ".sv")).read()))
+                if child not in sib:
+                    continue
+                crel = os.path.relpath(os.path.join(fbdir, child + ".sv"), ROOT)
+                cports, cbody = sib[child]
+            else:
+                continue
+            # A library module with a register (a macro, a clock gate) is out of
+            # scope; one with none is a helper like any other (OA 485).
+            if crel.startswith(CONN_OUT) and (dep_graph(cbody)[1] or
+                                              re.search(r"\balways_latch\b", cbody)):
+                continue
+            j = m.end()
+            if m.group(2):
+                _, j = balanced(pbody, j - 1)
+            k = re.match(r"\s*([a-z]\w*)\s*(?:\[[^\]]*\]\s*)?\(\s*\.", pbody[j:])
+            if not k:
+                continue
+            inst = k.group(1)
+            cseq = bool(dep_graph(cbody)[1])
+            txt, _ = balanced(pbody, pbody.index("(", j + k.end(1)))
+            ln = line_of(src, src.find(pbody) + m.start()) if pbody in src else 1
+            pt = {}
+            # An output whose net the parent never reads (unconnected, or
+            # connected to a net nothing else names) reaches nothing (OI-219).
+            read_outs = set()
+            rest = pbody.replace(txt, " ")
+            rest = re.sub(r"\b(?:logic|wire|reg)\b[^;]*;", " ", rest)
+            for c in re.finditer(r"\.([a-z]\w*)\s*(\()?", txt):
+                if cports.get(c.group(1)) == "output":
+                    ex = balanced(txt, c.end() - 1)[0] if c.group(2) else c.group(1)
+                    if any(n in pports or re.search(r"\b%s\b" % re.escape(n), rest)
+                           for n in conn_ids(ex)):
+                        read_outs.add(c.group(1))
+            for c in re.finditer(r"\.([a-z]\w*)\s*(\()?", txt):
+                port = c.group(1)
+                if UNSTAGED_RE.search(port) or port not in cports:
+                    continue
+                expr = balanced(txt, c.end() - 1)[0] if c.group(2) else port
+                ids = conn_ids(expr)
+                if not ids:
+                    continue
+                for w in ids:
+                    # A block top's own boundary ports carry the schema's channel
+                    # names, untagged by design; the channel's timing is the
+                    # interface's (excluded by name, OA 481 (2)).
+                    bad = ("port" if stage_of(port) is None and cseq else
+                           "net" if stage_of(w) is None and pseq and
+                           not (parent.startswith("ccv_") and w in pports) else None)
+                    if bad:
+                        e = (parent, inst, port, w, None, None, None, "untagged " + bad)
+                        if e in entries:
+                            _conn["found"].add(e)
+                        else:
+                            add("CCV-L23", ln,
+                                "%s's %s.%s is connected to %s, and the %s carries no stage "
+                                "tag: a connection is held to the arithmetic, so both sides "
+                                "say their stage (OA 481 (1))"
+                                % (parent, inst, port, w, "child's port" if bad == "port" else "net"))
+                st = [stage_of(w)[2] for w in ids if stage_of(w) and stage_of(w)[1] != "r"]
+                if st:
+                    pt[port] = (min(st), max(st), ids)
+            for o, reach in port_paths(cbody, cports).items():
+                so = stage_of(o) if cseq else (None, None, 0, None)
+                if o not in pt or not so:
+                    continue
+                for i, comb in sorted(reach.items()):
+                    si = stage_of(i) if cseq else (None, "c", 0, None)
+                    if i not in pt or not si or si[1] == "r":
+                        continue
+                    deficit = (so[2] - si[2]) - (pt[o][0] - pt[i][1])
+                    if deficit <= 0 or (deficit == 1 and not comb):
+                        continue
+                    # OA-488 (1): through a register-free helper, a deficit of 1
+                    # is OI-65's same-stage feedback when the helper's output
+                    # feeds only the next value or enable of the register its
+                    # input reads, and nothing else.
+                    if deficit == 1 and not cseq and \
+                            helper_self_loop(pbody, pt[i][2], pt[o][2], inst, pports,
+                                             pt[o][0]):
+                        continue
+                    key = "%s.%s" % (inst, i)
+                    if key in xdecl:
+                        used.add(key)
+                        continue
+                    # A verified table (OI-217, OA-496): this child is a
+                    # sibling's declared table writer, and its input reaches
+                    # the output only through the table register.
+                    if inst in table_regs and only_into(cbody, cports, i, table_regs[inst], read_outs):
+                        continue
+                    # The child's own verified port table on this input (OA-492
+                    # (3)): the read of a later word is declared safe, within
+                    # its ahead (OI-230 (g): u_keep's rows in ooe_decrx).
+                    pta = port_table_ahead(child, crel, cbody, i)
+                    if pta is not None and deficit <= pta:
+                        continue
+                    e = (parent, inst, i, None, pt[i][1], si[2], deficit,
+                         "combinational" if comb else "register")
+                    hit = [x for x in entries if x[:3] == e[:3] and x[3] is None]
+                    if hit:
+                        _conn["found"].update(hit)
+                        if any(x[6] >= deficit and (x[7] == "combinational" or not comb)
+                               for x in hit):
+                            continue
+                    add("CCV-L23", ln,
+                        "%s's %s (%s): output %s (its stage %s, the parent's %02d) depends "
+                        "on input %s (its stage %s, fed at %02d)%s, so the parent tags it %d "
+                        "stage(s) earlier than %s's own latency allows: a back edge across "
+                        "the boundary. Fix it, or declare the loop in %s.feedback.json as "
+                        "\"%s\" (CCV-L23, a cross-module loop)"
+                        % (parent, inst, child, o, "%02d" % so[2] if cseq else "none",
+                           pt[o][0], i, "%02d" % si[2] if cseq else "none", pt[i][1],
+                           " combinationally" if comb else "", deficit, child, parent, key))
+        for key, d in sorted(xdecl.items()):
+            why = verify_xloop(key, d, pbody, local, idx, signers, src, fbdir)
+            if why:
+                add("CCV-L23", 1, "%s: cross-module loop %s is refused: %s" % (fp, key, why))
+            elif key not in used:
+                add("CCV-L23", 1, "%s: cross-module loop %s names no back edge the "
+                    "connections show (a stale declaration is refused)" % (fp, key))
+
+
+def verify_port_table(n, port, d, body, graph, signers, path):
+    """{"tables": {"<input port>": {"reader", "ahead", "writer": "<inst>.<reg>",
+    "assert", "control", "by", ...}}} (OA-492 (3)): by an architect; the
+    reader reads the port; ahead is the port's stage less the reader's own;
+    in the parent, the port is fed directly by instance <inst>'s output that
+    is its register <reg>, or with "writer": "<reg>" by the parent's own
+    register <reg>, at the port's stage (OI-226 (c)); an assertion with that
+    label in this module, that the read never meets a write; and a bench
+    control that breaks it."""
+    if not signed(d.get("by"), signers):
+        return "not an architect's (by %r; it needs %s)" % (d.get("by"), " and ".join(signers))
+    reader = d.get("reader")
+    if not reader or port not in graph[0].get(reader, ()):
+        return "its reader %r does not read %s" % (reader, port)
+    sr, sp = stage_of(reader), stage_of(port)
+    if not sr or not sp:
+        return "the reader and the port both carry a stage tag"
+    at = sr[2] - 1 if reader in graph[1] else sr[2]
+    if d.get("ahead") != sp[2] - at:
+        return "ahead is %r, but %s lies %d stage(s) past its reader's (%02d)" % (
+            d.get("ahead"), port, sp[2] - at, at)
+    w = str(d.get("writer", ""))
+    if not re.fullmatch(r"(?:[a-z]\w*\.)?[a-z]\w*", w):
+        return ("\"writer\" names no <instance>.<register>, nor <register> of the "
+                "parent's own")
+    own = "." not in w
+    wi, wreg = (None, w) if own else w.split(".", 1)
+    fbdir = os.path.dirname(path)
+    # The parent: a module, in the tree or beside this file, instantiating n.
+    cands = dict((k, v[1:]) for k, v in module_index().items())
+    for fn in os.listdir(fbdir):
+        if fn.endswith(".sv"):
+            for k, v in module_headers(strip_comments(open(os.path.join(fbdir, fn)).read())).items():
+                cands.setdefault(k, v)
+    parents = []
+    for pn, (pports, pbody) in cands.items():
+        if pn != n and re.search(r"\b%s\b\s*(?:#\s*\(|[a-z]\w*\s*\()" % re.escape(n), pbody):
+            parents.append((pn, pbody))
+    if not parents:
+        return "no module instantiates %s, so its writer cannot be traced" % n
+    pnets = []
+    for pn, pbody in parents:
+        insts = instances(pbody, {}, dict((k, (None,) + v) for k, v in cands.items()), fbdir)
+        rd = [v for v in insts.values() if v[0] == n]
+        pnets.append((pn, pbody, set(x for _, _, _, cc in rd for x in conn_ids(cc.get(port, "")))
+                      | {wreg}))
+        if own:
+            # The parent's own register (OI-226 (c)): the port is its net
+            # alone, the words arriving as the register holds them, at the
+            # port's own stage.
+            if wreg not in dep_graph(pbody)[1]:
+                return "%s is not a register of %s" % (wreg, pn)
+            sw = stage_of(wreg)
+            if not sw or sw[2] != sp[2]:
+                return ("%s's register %s is not at %s's stage (%02d)"
+                        % (pn, wreg, port, sp[2]))
+            for _, _, _, conns in rd:
+                if conn_ids(conns.get(port, "")) != [wreg]:
+                    return "in %s, %s is not fed directly by its register %s" % (pn, port, wreg)
+            continue
+        if wi not in insts:
+            return "%s has no instance %s" % (pn, wi)
+        wchild, wports, wbody, wconns = insts[wi]
+        # The register reaches the writer's output through its combinational
+        # logic only, no register between (OA-496): read from a sibling's
+        # table, the words arrive as that register holds them.
+        wdeps, wflops = dep_graph(wbody)
+        wout = []
+        for o, dr in wports.items():
+            if dr != "output":
+                continue
+            if o == wreg:
+                wout.append(o)
+                continue
+            _, rr = cone(wdeps, wflops, wdeps.get(o, ()) if o not in wflops else ())
+            if o not in wflops and wreg in rr:
+                wout.append(o)
+        if wreg not in wflops or not wout:
+            return ("%s.%s is not a register reaching an output of %s through "
+                    "combinational logic only" % (wi, wreg, wchild))
+        wnets = set(x for o in wout for x in conn_ids(wconns.get(o, "")))
+        for _, _, _, conns in rd:
+            if set(conn_ids(conns.get(port, ""))) != wnets or not wnets:
+                return ("in %s, %s is not fed directly by %s's register %s"
+                        % (pn, port, wi, wreg))
+    labs = d.get("assert") or []
+    labs = [labs] if isinstance(labs, str) else list(labs)
+    if not labs:
+        return "no assertion named in %s that the read never meets a write" % n
+    # A register-free module holds no assertion (no clock): its table's is
+    # its parent's, where the writer is, and must name that table, the nets
+    # the parent connects to the port or the register that writes it
+    # (OI-230 (g), OA 514). A module with a register holds its own.
+    mods = dict(cands)
+    if register_free(n, mods):
+        for pn, pbody, tnets in pnets:
+            for l in labs:
+                hits = assertion_args(l, pbody)
+                if not hits:
+                    return ("no assertion %r in %s, the parent of the register-free %s, that "
+                            "the read never meets a write" % (l, pn, n))
+                # Named directly, or through the parent's combinational nets
+                # its expression reads (a check net, as ooe_decrx's
+                # chk_rdwr_cq02h).
+                pdeps, pflops = dep_graph(pbody)
+                def names(h):
+                    ids = set(READ_RE.findall(h))
+                    nets, regs = cone(pdeps, pflops, ids)
+                    return (ids | nets | regs) & tnets
+                if not any(names(h) for h in hits):
+                    return ("assertion %r in %s does not name the table: it reads none of "
+                            "%s, directly or through its combinational nets"
+                            % (l, pn, ", ".join(sorted(tnets))))
+    elif any(not assertion_args(l, body) for l in labs):
+        return ("no assertion %s in %s that the read never meets a write"
+                % (", ".join(map(repr, labs)), n))
+    ctls = d.get("control") or []
+    ctls = [ctls] if isinstance(ctls, str) else list(ctls)
+    blk = os.path.relpath(fbdir, ROOT).replace(os.sep, "/").split("/")
+    homes = ([os.path.join(ROOT, "test", blk[1]), os.path.join(ROOT, "sim", blk[1])]
+             if len(blk) > 1 and blk[0] == "rtl" and blk[1] != "lint" else [fbdir])
+    if not ctls or any(not any(control_named(h, str(c)) for h in homes) for c in ctls):
+        return "its control is missing or named nowhere in %s" % " or ".join(
+            os.path.relpath(h, ROOT) for h in homes)
+    return None
+
+
+_ptab = {}
+
+
+def port_table_ahead(child, crel, cbody, port):
+    """The ahead of child's declared table on input port, if it verifies in
+    this run, else None."""
+    cdir = os.path.join(ROOT, os.path.dirname(crel)) if crel else ROOT
+    key = (child, cdir, port)
+    if key not in _ptab:
+        _ptab[key] = None
+        _, _, _, tbl = feedback_decls(cdir, child)
+        d = tbl.get(port)
+        if isinstance(d, dict) and isinstance(d.get("ahead"), int):
+            if not verify_port_table(child, port, d, cbody, dep_graph(cbody),
+                                     feedback_signers(cdir), os.path.join(cdir, child + ".sv")):
+                _ptab[key] = d["ahead"]
+    return _ptab[key]
+
+
+def sibling_tables(pbody, local, idx, fbdir):
+    """{instance: {register}}: the table registers this parent's children
+    declare a sibling writes, "writer": "<inst>.<reg>" in a child's
+    feedback.json "tables" (OA-492, OA-496). The declaration itself is
+    verified where its reader is linted."""
+    out = {}
+    for iname, (child, ports, body, conns) in instances(pbody, local, idx, fbdir).items():
+        src = idx.get(child)
+        cdir = os.path.join(ROOT, os.path.dirname(src[0])) if src and src[0] else fbdir
+        _, _, _, tbl = feedback_decls(cdir, child)
+        for port, d in tbl.items():
+            w = str(d.get("writer", "")) if isinstance(d, dict) else ""
+            if "." in w and ports.get(port) == "input":
+                # The table must verify in this same run (OA-497).
+                cpath = os.path.join(cdir, child + ".sv")
+                cg = dep_graph(body)
+                if verify_port_table(child, port, d, body, cg,
+                                     feedback_signers(cdir), cpath):
+                    continue
+                wi, wreg = w.split(".", 1)
+                out.setdefault(wi, set()).add(wreg)
+    return out
+
+
+def only_into(body, ports, i, regs, read=None):
+    """OA-497/500: input i's forward cone inside the module ends solely at the
+    declared table registers' next value or enable, directly or through
+    write-pipeline registers whose whole fanout ends at the table registers
+    (or at another such register). It reaches at least one table register,
+    and no other register and no output the parent reads (an output left
+    unconnected reaches nothing, OI-219)."""
+    deps, flops = dep_graph(body)
+    users = {}
+    for n, ds in deps.items():
+        for x in ds:
+            users.setdefault(x, set()).add(n)
+
+    def reach(start):
+        # (registers, outputs read) one combinational step beyond start.
+        seen, todo, rr, outs = set(), [start], set(), False
+        while todo:
+            n = todo.pop()
+            for u in users.get(n, ()):
+                if u in seen:
+                    continue
+                seen.add(u)
+                if u in flops:
+                    rr.add(u)
+                    # A declared table register drives the output its reader
+                    # takes: that is the table, not a path around it.
+                    if ports.get(u) == "output" and u not in regs and \
+                            (read is None or u in read):
+                        outs = True
+                elif ports.get(u) == "output":
+                    if read is None or u in read:
+                        outs = True
+                else:
+                    todo.append(u)
+        return rr, outs
+
+    # The write pipeline: registers whose whole fanout ends at the table
+    # registers or at other pipeline registers (a fixed point; a register
+    # feeding itself as well counts, a hold).
+    good = set(regs)
+    fan = {r: reach(r) for r in flops}
+    grew = True
+    while grew:
+        grew = False
+        for r in flops:
+            if r in good:
+                continue
+            rr, outs = fan[r]
+            # A register that feeds no other register and no output the
+            # parent reads (no fanout at all, or an output the parent leaves
+            # unconnected, OI-219) reaches nothing outward: a dead end.
+            dead = not (rr - {r}) and (ports.get(r) != "output" or
+                                       (read is not None and r not in read))
+            if not outs and (dead or (rr - {r} and (rr - {r}) <= good)):
+                good.add(r)
+                grew = True
+    rr, outs = reach(i)
+    return (not outs) and bool(rr) and rr <= good
+
+def helper_self_loop(pbody, inets, onets, inst, pports=None, ostage=None):
+    """Whether the helper's input reads one parent register R and its
+    output's nets feed, through the parent's combinational nets, R's next
+    value or enable and nothing else: no other register, no output port, no
+    other instance (OA-488 (1)). The input may concatenate R with other
+    nets (OI-226 (b)): its combinational cone's sources are R and nets
+    tagged at or before the output's own stage (ostage), nothing later and
+    nothing untagged. An output whose nets nothing reads reaches nothing
+    (OI-219), so it passes too."""
+    deps, flops = dep_graph(pbody)
+    if len(inets) == 1 and inets[0] in flops:
+        reg = inets[0]
+    else:
+        if ostage is None:
+            return False
+        loopv = loop_vars(pbody)
+        nets, regs = cone(deps, flops, inets)
+        srcs = set(regs) | {n for n in nets if not deps.get(n) and n not in loopv}
+        late = set()
+        for n in srcs:
+            st = stage_of(n)
+            if not st or st[1] == "r":
+                return False
+            if st[2] > ostage:
+                late.add(n)
+        if len(late) != 1 or not late <= flops:
+            return False
+        reg = late.pop()
+    users = {}
+    for n, ds in deps.items():
+        for x in ds:
+            users.setdefault(x, set()).add(n)
+    seen, todo = set(), list(onets)
+    sinks = set()
+    while todo:
+        n = todo.pop()
+        if n in seen:
+            continue
+        seen.add(n)
+        for u in users.get(n, ()):
+            if u in flops:
+                sinks.add(u)
+            else:
+                todo.append(u)
+    if not sinks <= {reg}:
+        return False
+    if pports and any(pports.get(n) == "output" for n in seen):
+        return False
+    # Read anywhere else (another instance's port, an output port's
+    # assignment outside an always): not a self-loop.
+    for n in seen:
+        for m in re.finditer(r"\.([a-z]\w*)\s*\(([^()]*\b%s\b[^()]*)\)" % re.escape(n), pbody):
+            if not re.search(r"\b%s\s*(?:#\s*\([^;]*?\))?\s*\(" % re.escape(inst),
+                             pbody[max(0, m.start() - 4000):m.start()]):
+                return False
+    return True
+
+
+def instances(pbody, local, idx, fbdir=None):
+    """{instance: (child, ports, body, {port: expr})} of a parent body."""
+    out = {}
+    for m in re.finditer(r"\b([a-z]\w*)\s*(#\s*\()?", pbody):
+        child = m.group(1)
+        src = local.get(child) or (idx[child][1:] if child in idx else None)
+        if not src and fbdir and os.path.exists(os.path.join(fbdir, child + ".sv")):
+            src = module_headers(strip_comments(open(os.path.join(fbdir, child + ".sv")).read())).get(child)
+        if not src:
+            continue
+        j = m.end()
+        if m.group(2):
+            _, j = balanced(pbody, j - 1)
+        k = re.match(r"\s*([a-z]\w*)\s*(?:\[[^\]]*\]\s*)?\(\s*\.", pbody[j:])
+        if not k:
+            continue
+        txt, _ = balanced(pbody, pbody.index("(", j + k.end(1)))
+        conns = {}
+        for c in re.finditer(r"\.([a-z]\w*)\s*(\()?", txt):
+            conns[c.group(1)] = balanced(txt, c.end() - 1)[0] if c.group(2) else c.group(1)
+        out[k.group(1)] = (child, src[0], src[1], conns)
+    return out
+
+
+def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
+    """A cross-module loop (OA 481 (3)): {"<inst>.<input>": {"from":
+    "<inst>.<output>", "ahead": N, "loop": [<inst>, ...], "assert": <label>,
+    "control": <name>, "by", "date", "why"}}. by an architect; ahead the
+    stages the net feeding the input lies past the input's own tag; from the
+    output driving that net; the loop closes through the listed instances,
+    the reader's input reaching the writer's output; and an assertion with
+    that label in the parent or the reader's module, for the hazard the stale
+    read opens, with its bench control named."""
+    insts = instances(pbody, local, idx, fbdir)
+    # A loop across blocks needs each block's architect (DA-135): every
+    # instance the declaration names adds its own block's owner.
+    named = {key.split(".", 1)[0]}
+    fr0 = d.get("from")
+    srcs = (fr0.get("cone") or []) if isinstance(fr0, dict) else [fr0]
+    for x in list(d.get("loop") or []) + list(d.get("via") or []) + [str(g) for g in srcs if g]:
+        if "." in str(x):
+            named.add(str(x).split(".", 1)[0])
+        elif str(x) in insts:
+            named.add(str(x))
+    need = set(signers)
+    fbrel = _signer_path["rel"] or (os.path.relpath(fbdir, ROOT) if fbdir else "")
+    for iname in sorted(named):
+        if iname in insts:
+            ch = insts[iname][0]
+            crel = idx[ch][0] if ch in idx and idx[ch][0] else fbrel
+            who = module_block_arch(ch, crel)
+            if who:
+                need.add(who)
+    signers = tuple(sorted(need))
+    if not signed(d.get("by"), signers):
+        return "not its block architect's (by %r; it needs %s)" % (
+            d.get("by"), " and ".join(signers))
+    ri, rp = key.split(".", 1)
+    fr = d.get("from", "")
+    if d.get("readback"):
+        why = verify_readback(ri, rp, d, pbody, insts)
+        if why:
+            return why
+        return verify_stale(d, pbody, insts, ri, fbdir)
+    if isinstance(fr, dict) or "." not in str(fr):
+        why = verify_regloop(ri, rp, fr, d, pbody, insts)
+        if why:
+            return why
+        return verify_stale(d, pbody, insts, ri, fbdir)
+    fr = str(fr)
+    wi, wp = fr.split(".", 1)
+    if ri not in insts or wi not in insts:
+        return "%s or %s is no instance of this module" % (ri, wi)
+    if rp not in insts[ri][1] or insts[ri][1][rp] != "input":
+        return "%s is no input of %s" % (rp, ri)
+    if wp not in insts[wi][1] or insts[wi][1][wp] != "output":
+        return "%s is no output of %s" % (wp, wi)
+    rnet = conn_ids(insts[ri][3].get(rp, ""))
+    wnet = conn_ids(insts[wi][3].get(wp, ""))
+    if not rnet or not wnet or set(rnet) != set(wnet):
+        return "%s.%s is not fed by %s.%s's net" % (ri, rp, wi, wp)
+    sn, sp = stage_of(rnet[0]), stage_of(rp)
+    if not sn or not sp or d.get("ahead") != sn[2] - sp[2]:
+        return "ahead is %r, but the net lies %s stage(s) past the input's tag" % (
+            d.get("ahead"), (sn[2] - sp[2]) if sn and sp else "?")
+    loop = d.get("loop") or []
+    if not loop or loop[0] != ri or loop[-1] != wi:
+        return "\"loop\" must list its instances from the reader (%s) to the writer (%s)" % (ri, wi)
+    deps, _ = dep_graph(pbody)
+    def feeds(a, b):
+        # Some output of instance a reaches some input of instance b, through
+        # the parent's own nets.
+        outs = set()
+        for o, (dr) in insts[a][1].items():
+            if dr == "output":
+                outs |= set(conn_ids(insts[a][3].get(o, "")))
+        for i, dr in insts[b][1].items():
+            if dr != "input":
+                continue
+            todo, seen = list(conn_ids(insts[b][3].get(i, ""))), set()
+            while todo:
+                n = todo.pop()
+                if n in outs:
+                    return True
+                if n in seen:
+                    continue
+                seen.add(n)
+                todo.extend(deps.get(n, ()))
+        return False
+    for a, b in zip(loop, loop[1:]):
+        if a not in insts or b not in insts or not feeds(a, b):
+            return "the loop does not close: no output of %s reaches an input of %s" % (a, b)
+    if not port_paths(insts[ri][2], insts[ri][1]) or \
+            not any(rp in r for r in port_paths(insts[ri][2], insts[ri][1]).values()):
+        return "%s's input %s reaches none of its outputs" % (ri, rp)
+    return verify_stale(d, pbody, insts, ri, fbdir)
+
+
+def parent_graph(pbody, insts, crossings=(), all_comb=False):
+    """(deps, flops) of a parent with each register-free child's in-to-out
+    paths joined as its logic (OA 485), each named crossing
+    "<inst>.<in>><out>" joined too, and with all_comb every child's
+    combinational in-to-out path."""
+    deps, flops = dep_graph(pbody)
+    deps = {k: set(v) for k, v in deps.items()}
+    for hi, (hchild, hports, hbody, hconns) in insts.items():
+        free = not dep_graph(hbody)[1]
+        if not free and not all_comb:
+            continue
+        for o, reach in port_paths(hbody, hports).items():
+            for on in conn_ids(hconns.get(o, "")):
+                for i, comb in reach.items():
+                    if free or comb:
+                        deps.setdefault(on, set()).update(conn_ids(hconns.get(i, "")))
+    for h in crossings:
+        if h.count(">") == 1 and "." in h:
+            ci, rest = h.split(".", 1)
+            cin, cout = rest.split(">", 1)
+            if ci in insts:
+                for on in conn_ids(insts[ci][3].get(cout, "")):
+                    deps.setdefault(on, set()).update(conn_ids(insts[ci][3].get(cin, "")))
+    return deps, flops
+
+
+def verify_readback(ri, rp, d, pbody, insts):
+    """A register read back a cycle on (OA 513, OI-229 option B):
+    {"<inst>.<input>": {"readback": true, "from": {"cone": [<parent
+    registers>], "ahead": {<register>: n}}, "via": ["<inst>.<in>><out>",
+    ...], "assert", "control", "by", "date", "why"}}, no "loop". (1) The
+    sources of the input's net past the stage the reader's outputs allow it
+    (registers, and sibling outputs), traced through the parent's
+    combinational nets, its register-free children and the named crossings,
+    are exactly the cone, each ahead its stage less the input's tag; each
+    crossing is a combinational path its output's net reaches the input
+    through. (2) No closing path: no output of the reader that the input
+    reaches feeds, through the parent's combinational nets and any child's
+    combinational path, the next value or enable of a cone register."""
+    if ri not in insts:
+        return "%s is no instance of this module" % ri
+    rchild, rports, rbody, rconns = insts[ri]
+    if rports.get(rp) != "input":
+        return "%s is no input of %s" % (rp, ri)
+    if d.get("loop"):
+        return "a read-back names no \"loop\": it is the form for a read with none"
+    fr = d.get("from")
+    listed = [str(x) for x in ((fr or {}).get("cone") or [])] if isinstance(fr, dict) else []
+    aheads = (fr or {}).get("ahead") or {} if isinstance(fr, dict) else {}
+    if not listed:
+        return "a read-back's \"from\" is {\"cone\": [<registers>], \"ahead\": {...}}"
+    via = [str(x) for x in (d.get("via") or [])]
+    deps, flops = parent_graph(pbody, insts, via)
+    for g in listed:
+        if g not in flops:
+            return "cone register %s is no register of this module" % g
+    inet = conn_ids(rconns.get(rp, ""))
+    nets, regs = cone(deps, flops, inet)
+    for h in via:
+        if h.count(">") != 1 or "." not in h:
+            return "via %s is not \"<inst>.<input>><output>\"" % h
+        ci, rest = h.split(".", 1)
+        cin, cout = rest.split(">", 1)
+        if ci not in insts or insts[ci][1].get(cin) != "input" or \
+                insts[ci][1].get(cout) != "output":
+            return "via %s names no input and output of an instance here" % h
+        if not port_paths(insts[ci][2], insts[ci][1]).get(cout, {}).get(cin):
+            return "via %s: %s has no combinational path from %s to %s" % (
+                h, insts[ci][0], cin, cout)
+        if not set(conn_ids(insts[ci][3].get(cout, ""))) & (nets | set(inet)):
+            return "via %s does not reach %s.%s" % (h, ri, rp)
+    # Sibling outputs the cone reads are sources as registers are.
+    outnet = {}
+    for oi, (och, opt, obody, oconns) in insts.items():
+        if oi == ri or not dep_graph(obody)[1]:
+            continue
+        for o, dr in opt.items():
+            if dr == "output":
+                for nn in conn_ids(oconns.get(o, "")):
+                    outnet[nn] = "%s.%s" % (oi, o)
+    srcs = {r: r for r in regs}
+    srcs.update({nn: outnet[nn] for nn in nets if nn in outnet})
+    # The stage the reader's outputs allow the input: the least of P(O)
+    # less the child's own latency S(O) - S(I) over the outputs it reaches.
+    paths = port_paths(rbody, rports)
+    cseq = bool(dep_graph(rbody)[1])
+    sp = stage_of(rp)
+    if not sp:
+        return "%s carries no stage tag" % rp
+    allow = []
+    for o, reach in paths.items():
+        if rp not in reach:
+            continue
+        po = [stage_of(w)[2] for w in conn_ids(rconns.get(o, "")) if stage_of(w)]
+        so = stage_of(o) if cseq else None
+        if po:
+            allow.append(min(po) - ((so[2] - sp[2]) if so else 0))
+    if not allow:
+        return "%s's input %s reaches no output the parent tags" % (ri, rp)
+    late = set()
+    for n, name in srcs.items():
+        st = stage_of(n)
+        if st and st[2] > min(allow):
+            late.add(name)
+    missing = sorted(late - set(listed))
+    extra = sorted(set(listed) - late)
+    if missing:
+        return ("source(s) %s reach %s.%s past its stage but are not listed: a read-back's "
+                "cone lists every late source" % (", ".join(missing), ri, rp))
+    if extra:
+        return ("cone register(s) %s do not reach %s.%s past its stage (%02d)"
+                % (", ".join(extra), ri, rp, min(allow)))
+    for g in listed:
+        sg = stage_of(g)
+        if aheads.get(g) != sg[2] - sp[2]:
+            return "ahead for %s is %r, but it lies %d stage(s) past the input's tag" % (
+                g, aheads.get(g), sg[2] - sp[2])
+    # (2) No closing path, through any child's combinational path too.
+    cdeps, _ = parent_graph(pbody, insts, via, all_comb=True)
+    users = {}
+    for n, ds in cdeps.items():
+        for x in ds:
+            users.setdefault(x, set()).add(n)
+    for o, reach in sorted(paths.items()):
+        if rp not in reach:
+            continue
+        prev, todo = {}, []
+        for on in conn_ids(rconns.get(o, "")):
+            prev[on] = None
+            todo.append(on)
+        while todo:
+            n = todo.pop(0)
+            for u in sorted(users.get(n, ())):
+                if u in prev:
+                    continue
+                prev[u] = n
+                if u in flops:
+                    if u in listed:
+                        chain, x = [], u
+                        while x is not None:
+                            chain.append(x)
+                            x = prev[x]
+                        return ("a closing path exists: %s.%s reaches its output %s, whose "
+                                "net reaches %s's next value or enable (%s): a loop, declared "
+                                "with its \"loop\", not read back"
+                                % (ri, rp, o, u, " -> ".join(reversed(chain))))
+                    continue
+                todo.append(u)
+    return None
+
+
+def verify_regloop(ri, rp, fr, d, pbody, insts):
+    """A loop closed by the parent's own registers (OI-207, OA-489): "from"
+    is the parent register the child input reads; "loop" lists the reader's
+    output(s) that close it, then the parent registers in order, the last
+    being "from". Each hop is traced: the first register's next value or
+    enable depends, through the parent's combinational nets only, on a
+    listed output's net, and each later one on the register before it."""
+    if ri not in insts:
+        return "%s is no instance of this module" % ri
+    if rp not in insts[ri][1] or insts[ri][1][rp] != "input":
+        return "%s is no input of %s" % (rp, ri)
+    deps, flops = dep_graph(pbody)
+    # A register-free child is its parent's logic (OA 485): its in-to-out
+    # paths join the parent's combinational graph, so a hop through it
+    # (OI-213, u_ren1) is traced as the parent's own logic would be.
+    deps = {k: set(v) for k, v in deps.items()}
+    for hi, (hchild, hports, hbody, hconns) in insts.items():
+        if dep_graph(hbody)[1]:
+            continue
+        for o, reach in port_paths(hbody, hports).items():
+            for on in conn_ids(hconns.get(o, "")):
+                for i in reach:
+                    deps.setdefault(on, set()).update(conn_ids(hconns.get(i, "")))
+    loop = [str(x) for x in (d.get("loop") or [])]
+    # Named crossings join the graph too, for the cone's reach (OA-495).
+    for h in loop:
+        if h.count(">") == 1 and "." in h:
+            ci, rest = h.split(".", 1)
+            cin, cout = rest.split(">", 1)
+            if ci in insts:
+                for on in conn_ids(insts[ci][3].get(cout, "")):
+                    deps.setdefault(on, set()).update(conn_ids(insts[ci][3].get(cin, "")))
+    sp = stage_of(rp)
+    if isinstance(fr, dict):
+        # A combinational cone over listed parent registers (OA-495 (a)):
+        # exactly the listed registers reach the input through the parent's
+        # combinational nets and crossings, each ahead matching its tags.
+        listed = [str(x) for x in (fr.get("cone") or [])]
+        aheads = fr.get("ahead") or {}
+        if not listed:
+            return "a cone \"from\" lists no register"
+        nets, rr = cone(deps, flops, conn_ids(insts[ri][3].get(rp, "")))
+        # A cone may also list a sibling's output, "<inst>.<output>" (OI-218):
+        # its net is a source as a register is, held to the same terms.
+        outnet = {}
+        for oi, (och, opt, obody, oconns) in insts.items():
+            if not dep_graph(obody)[1]:
+                continue
+            for o, dr in opt.items():
+                if dr == "output":
+                    for nn in conn_ids(oconns.get(o, "")):
+                        outnet[nn] = "%s.%s" % (oi, o)
+        # A cone source may be a named crossing "<inst>.<in>><out>" of a
+        # sibling (OA-498): its output's net is a source, and its input must
+        # trace back, through the parent's combinational nets, only to
+        # listed registers.
+        cone_regs, xsrc = [], {}
+        for g in listed:
+            if ">" in g:
+                ci, rest = g.split(".", 1)
+                cin, cout = rest.split(">", 1)
+                if ci not in insts or insts[ci][1].get(cin) != "input" or \
+                        insts[ci][1].get(cout) != "output":
+                    return "cone crossing %s names no input and output of an instance here" % g
+                if not port_paths(insts[ci][2], insts[ci][1]).get(cout, {}).get(cin):
+                    return ("cone crossing %s: %s has no combinational path from %s to %s"
+                            % (g, insts[ci][0], cin, cout))
+                xsrc["%s.%s" % (ci, cout)] = g
+            elif "." in g:
+                # A sibling's output named directly (TI-575, OA-499): only
+                # where that sibling's tags are verified in this same run,
+                # it has a timing unit and is not on the stage ratchet.
+                oi, op = g.split(".", 1)
+                if oi not in insts or insts[oi][1].get(op) != "output":
+                    return "cone output %s is no output of an instance here" % g
+                if insts[oi][0] not in unit_modules() or insts[oi][0] in stage_ratchet():
+                    return ("cone output %s: %s's tags are not verified (no timing unit, or on "
+                            "rtl/stage-ratchet.json): name it as a crossing traced to listed "
+                            "registers instead (OA-498, OA-499)" % (g, insts[oi][0]))
+                cone_regs.append(g)
+            elif g not in flops:
+                return "cone register %s is no register of this module" % g
+            else:
+                cone_regs.append(g)
+        reached_out = set(outnet[nn] for nn in nets if nn in outnet)
+        rr = set(rr) | (reached_out & set(cone_regs))
+        for o in sorted(reached_out - set(cone_regs)):
+            if o not in xsrc:
+                return ("%s reaches %s.%s through the cone but no listed crossing names "
+                        "it: a cone lists every source it reads" % (o, ri, rp))
+        def xsources(g):
+            # What a crossing's input traces back to: parent registers, and
+            # verified sibling outputs (OA-501: the leads' u_go.lane_v,
+            # crossed through the register-free u_ren1).
+            ci, rest = g.split(".", 1)
+            xn, xr = cone(deps, flops, conn_ids(insts[ci][3].get(rest.split(">", 1)[0], "")))
+            return set(xr) | set(outnet[nn] for nn in xn if nn in outnet)
+        for o, g in sorted(xsrc.items()):
+            ci, rest = g.split(".", 1)
+            cin, cout = rest.split(">", 1)
+            # A register-free child's crossing is the parent's logic: its
+            # output's net is reached when the cone's nets hold it.
+            if o not in reached_out and not set(conn_ids(insts[ci][3].get(cout, ""))) & set(nets):
+                return "cone crossing %s does not reach %s.%s" % (g, ri, rp)
+            xs = xsources(g)
+            if not xs or not xs <= set(cone_regs):
+                return ("cone crossing %s: its input %s traces to %s, not only to listed "
+                        "registers" % (g, cin, ", ".join(sorted(xs)) or "none"))
+        missing = sorted(set(rr) - set(cone_regs))
+        extra = sorted(set(cone_regs) - set(rr) - set().union(
+            *[xsources(g) for g in xsrc.values()] or [set()]))
+        if missing:
+            return ("register(s) %s reach %s.%s through the cone but are not listed: a "
+                    "cone lists every register it reads" % (", ".join(missing), ri, rp))
+        if extra:
+            return ("cone register(s) %s do not reach %s.%s through combinational logic"
+                    % (", ".join(extra), ri, rp))
+        for g in cone_regs:
+            gn = g
+            if "." in g:
+                oi, op = g.split(".", 1)
+                gn = (conn_ids(insts[oi][3].get(op, "")) or [op])[0]
+            sg = stage_of(gn)
+            if not sg or not sp or aheads.get(g) != sg[2] - sp[2]:
+                return "ahead for %s is %r, but it lies %s stage(s) past the input's tag" % (
+                    g, aheads.get(g), (sg[2] - sp[2]) if sg and sp else "?")
+        ends = set(cone_regs) | set(xsrc)
+    else:
+        if fr not in flops:
+            return ("\"from\" %s is neither <instance>.<output> nor a register of this "
+                    "module" % fr)
+        if conn_ids(insts[ri][3].get(rp, "")) != [fr]:
+            return "%s.%s does not read register %s directly" % (ri, rp, fr)
+        sn = stage_of(fr)
+        if not sn or not sp or d.get("ahead") != sn[2] - sp[2]:
+            return "ahead is %r, but %s lies %s stage(s) past the input's tag" % (
+                d.get("ahead"), fr, (sn[2] - sp[2]) if sn and sp else "?")
+        ends = {fr}
+    # The reader's output(s) first, then hops in order: a parent register, or
+    # a crossing "<inst>.<input>><output>" of a child with a combinational
+    # path from that input to that output (OA-494); the last is "from".
+    n_out = 0
+    while n_out < len(loop) and "." in loop[n_out] and ">" not in loop[n_out]:
+        n_out += 1
+    outs, hops = loop[:n_out], loop[n_out:]
+    last = hops[-1] if hops else ""
+    last_ok = last in ends or (">" in last and "%s.%s" % (
+        last.split(".", 1)[0], last.rsplit(">", 1)[-1]) in ends)
+    if not outs or not hops or not last_ok or any(
+            "." in h and ">" not in h for h in hops):
+        return ("\"loop\" lists the reader's output(s), then the hops in order (parent "
+                "registers, \"<inst>.<input>><output>\" crossings or \"<inst>.<input>>"
+                "<register>><output>\" registered hops), ending at %s"
+                % " or ".join(sorted(ends)))
+    paths = port_paths(insts[ri][2], insts[ri][1])
+    src = set()
+    for x in outs:
+        oi, op = x.split(".", 1)
+        if oi != ri:
+            return "loop output %s is not the reader's (%s)" % (x, ri)
+        if insts[ri][1].get(op) != "output":
+            return "%s is no output of %s" % (op, ri)
+        if rp not in paths.get(op, {}):
+            return "%s's input %s does not reach its output %s" % (ri, rp, op)
+        src |= set(conn_ids(insts[ri][3].get(op, "")))
+    prev = " / ".join(outs)
+    for h in hops:
+        if h.count(">") == 2:
+            # A registered hop (OA-495 (c)): the child's input reaches the
+            # named register's next value or enable, and the register its
+            # output, each combinationally.
+            ci, rest = h.split(".", 1)
+            cin, creg, cout = rest.split(">")
+            if ci not in insts:
+                return "hop %s names no instance of this module" % h
+            cports = insts[ci][1]
+            cdeps, cflops = dep_graph(insts[ci][2])
+            if cports.get(cin) != "input" or cports.get(cout) != "output" or creg not in cflops:
+                return ("hop %s: %s is no input, %s no register or %s no output of %s"
+                        % (h, cin, creg, cout, ci))
+            dn, dr = cone(cdeps, cflops, cdeps.get(creg, ()))
+            if cin not in dn:
+                return ("hop %s: %s's input %s does not reach %s's next value or enable "
+                        "combinationally" % (h, insts[ci][0], cin, creg))
+            on, orr = cone(cdeps, cflops, cdeps.get(cout, ()) | ({cout} if cout in cflops else set()))
+            if creg not in orr and cout != creg:
+                return ("hop %s: %s's register %s does not reach its output %s "
+                        "combinationally" % (h, insts[ci][0], creg, cout))
+            nets, rr = cone(deps, flops, conn_ids(insts[ci][3].get(cin, "")))
+            if not (src & (nets | rr)):
+                return ("the loop's hop %s -> %s is not traced: %s's input %s does not read "
+                        "it through combinational logic" % (prev, h, ci, cin))
+            src = set(conn_ids(insts[ci][3].get(cout, "")))
+        elif ">" in h:
+            ci, rest = h.split(".", 1)
+            cin, cout = rest.split(">", 1)
+            if ci not in insts:
+                return "crossing %s names no instance of this module" % h
+            cports = insts[ci][1]
+            if cports.get(cin) != "input" or cports.get(cout) != "output":
+                return "crossing %s: %s is no input or %s no output of %s" % (h, cin, cout, ci)
+            if not port_paths(insts[ci][2], cports).get(cout, {}).get(cin):
+                return ("crossing %s: %s has no combinational path from %s to %s; a "
+                        "registered crossing is refused" % (h, insts[ci][0], cin, cout))
+            nets, rr = cone(deps, flops, conn_ids(insts[ci][3].get(cin, "")))
+            if not (src & (nets | rr)):
+                return ("the loop's hop %s -> %s is not traced: %s's input %s does not read "
+                        "it through combinational logic" % (prev, h, ci, cin))
+            src = set(conn_ids(insts[ci][3].get(cout, "")))
+        else:
+            if h not in flops:
+                return "loop register %s is no register of this module" % h
+            nets, rr = cone(deps, flops, deps.get(h, ()))
+            if not (src & (nets | rr)):
+                return ("the loop's hop %s -> %s is not traced: %s's next value and enable "
+                        "do not read it through combinational logic" % (prev, h, h))
+            src = {h}
+        prev = h
+    return None
+
+
+def verify_stale(d, pbody, insts, ri, fbdir):
+    """A declared loop's stale-read assertion(s) and bench control(s)."""
+    # One label or several, and one control or several (MI-40 (4)).
+    labs = d.get("assert") or []
+    labs = [labs] if isinstance(labs, str) else list(labs)
+    rbody = insts[ri][2]
+    if not labs:
+        return "it names no assertion: a declared loop proves its stale read safe (OA 481 (3))"
+    for lab in labs:
+        if not assertion_args(lab, pbody + rbody):
+            return ("no assertion %r in the parent or %s: a declared loop proves its stale "
+                    "read safe (OA 481 (3))" % (lab, insts[ri][0]))
+    ctls = d.get("control") or []
+    ctls = [ctls] if isinstance(ctls, str) else list(ctls)
+    if not ctls:
+        return "it names no bench control that breaks %s" % ", ".join(map(str, labs))
+    # A control is the block bench's: its name appears in test/<block>/ or
+    # sim/<block>/ (a fixture's, beside it in rtl/lint/).
+    blk = os.path.relpath(fbdir or ROOT, ROOT).replace(os.sep, "/").split("/")
+    homes = ([os.path.join(ROOT, "test", blk[1]), os.path.join(ROOT, "sim", blk[1])]
+             if len(blk) > 1 and blk[0] == "rtl" and blk[1] != "lint" else [fbdir or ROOT])
+    for c in ctls:
+        if not any(control_named(h, str(c)) for h in homes):
+            return ("its control %r is named nowhere in %s: name the bench control that "
+                    "breaks the assertion, as the bench registers it"
+                    % (c, " or ".join(os.path.relpath(h, ROOT) for h in homes)))
+    return None
+
+
+def control_named(home, name):
+    """Whether a file under home, a feedback declaration aside, names the
+    bench control as a word."""
+    pat = re.compile(r"(?<![\w-])%s(?![\w-])" % re.escape(name))
+    for d, _, fns in os.walk(home):
+        for fn in fns:
+            if fn.endswith(".feedback.json"):
+                continue
+            try:
+                if pat.search(open(os.path.join(d, fn), errors="ignore").read()):
+                    return True
+            except OSError:
+                pass
+    return False
+
+
+def check_orphan_feedback(roots=("rtl",)):
+    """A <module>.feedback.json the lint never reads is a silent pass
+    (MI-44): its module must be defined in a .sv file beside it."""
+    F = []
+    for r in roots:
+        for d, _, fns in os.walk(os.path.join(ROOT, r)):
+            defined = None
+            for fn in sorted(fns):
+                if not fn.endswith(".feedback.json"):
+                    continue
+                if defined is None:
+                    defined = set()
+                    for g in fns:
+                        if g.endswith((".sv", ".v")):
+                            defined |= set(n for _, _, n, _ in module_spans(
+                                strip_comments(open(os.path.join(d, g)).read())))
+                mod = fn[:-len(".feedback.json")]
+                if mod not in defined:
+                    F.append(Finding("CCV-L23", os.path.relpath(os.path.join(d, fn), ROOT), 1,
+                                     "%s is declared for module %s, which no .sv beside it "
+                                     "defines: the lint never reads it, so it is refused "
+                                     "until the module lands with it (MI-44)" % (fn, mod)))
+    return F
+
+
+def check_conn_ratchet():
+    """rtl/conn-ratchet.json only shrinks: an entry not in the baseline is
+    refused, and so is one this run no longer finds, in a module it read."""
+    F = []
+    rel = os.path.relpath(_conn["path"], ROOT)
+    p = _conn["baseline"]
+    base = {conn_key(e) for e in (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])}
+    for e in conn_ratchet():
+        k = conn_key(e)
+        if k not in base:
+            F.append(Finding("CCV-L23", rel, 1, "%s.%s %s was not on the list when the "
+                             "connection check was made; the list only shrinks" % k[:3]))
+        elif k[0] in _conn["seen"] and k not in _conn["found"]:
+            F.append(Finding("CCV-L23", rel, 1, "%s.%s %s now meets the rule, or is gone: "
+                             "remove it from %s" % (k[0], k[1], k[2], rel)))
     return F
 
 
@@ -1777,10 +3565,17 @@ def main():
             schema = a.split("=", 1)[1]
         if a.startswith("--blocks="):
             blocks = a.split("=", 1)[1]
+        if a.startswith("--signer-path="):
+            _signer_path["rel"] = a.split("=", 1)[1]
         # CCV-L29's ratchet and baseline, pointed at fixtures by check-1d.
         if a.startswith("--stage-ratchet="):
             _stage_ratchet["path"] = os.path.join(ROOT, a.split("=", 1)[1])
             ratchet_given = True
+        if a.startswith("--conn-ratchet="):
+            _conn["path"] = os.path.join(ROOT, a.split("=", 1)[1])
+            ratchet_given = True
+        if a.startswith("--conn-baseline="):
+            _conn["baseline"] = os.path.join(ROOT, a.split("=", 1)[1])
         if a.startswith("--stage-baseline="):
             _stage_ratchet["baseline"] = os.path.join(ROOT, a.split("=", 1)[1])
     targets = args or ["rtl", "test", "spike"]
@@ -1799,6 +3594,12 @@ def main():
         findings.extend(check_module_names())
     if not args or ratchet_given:
         findings.extend(check_stage_ratchet())
+        findings.extend(check_conn_ratchet())
+    if not args:
+        findings.extend(check_orphan_feedback())
+    for a in sys.argv[1:]:
+        if a.startswith("--orphan-root="):
+            findings.extend(check_orphan_feedback((a.split("=", 1)[1],)))
     if names:
         findings.extend(check_module_names((names,)))
     for f in sorted(findings, key=lambda f: (f.path, f.line)):

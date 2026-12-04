@@ -43,6 +43,7 @@ done
 
 clean_tree
 [ "$PUSH" = 1 ] && ancestry           # fail before the gate, not after it
+[ "$PUSH" = 1 ] && release_check      # pulled work came through the integrator (DA, 2026-12-02)
 regen_commit
 PUSH_SHA=$(git rev-parse HEAD)
 SHA7=$(git rev-parse --short HEAD)
@@ -89,7 +90,7 @@ gate_ok() {
     # Here a PARTIAL PASS, half of the gate; the join decides.
     local sum; sum=$(python3 tools/gate-summary.py "$VLOG")
     echo "$sum"
-    case "$sum" in "gate: PARTIAL PASS"*) ;; *) return 1 ;; esac
+    case "$sum" in "gate: PARTIAL PASS"*|"gate: RESUMED PARTIAL PASS"*) ;; *) return 1 ;; esac
     python3 tools/gate-combine.py build/verify "${IMP_DIRS[@]}"
   else
     python3 tools/gate-summary.py "${SUM_ARGS[@]}" "$VLOG"

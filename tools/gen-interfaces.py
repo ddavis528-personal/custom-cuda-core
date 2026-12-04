@@ -269,6 +269,199 @@ def rate_drift(d, pv):
     return errs
 
 
+def exempt_errors(d, pv):
+    """Every declared credit exemption (credit_exempt; AR 436, TI-619): a
+    message whose payload field `field` equals `equals` is sent without
+    spending a credit, and its receiver returns none for it. Machine-read by
+    tools/gen-skel.py into the skeleton's Sender and the checker bank, so a
+    malformed one is refused here: exactly the keys field, equals and why; a
+    payload field that is not a lead field (the checker reads it a cycle
+    after valid, with the rest of the payload); a value that fits it; a
+    reason in words; and a receiver that returns credits itself, not at
+    landing (fixed_latency) or from its boundary flop (credit_on_receipt),
+    where no block could withhold the credit."""
+    errs = []
+    num = lambda e: eval(re.sub(r"\bCCV_\w+", lambda m: str(pv[m.group(0)]), str(e)),
+                         {"__builtins__": {}})
+    for c in d["channels"]:
+        ce = c.get("credit_exempt")
+        if ce is None:
+            continue
+        e = lambda m: errs.append("channel %s: credit_exempt %s" % (c["name"], m))
+        if not isinstance(ce, dict) or set(ce) != {"field", "equals", "why"}:
+            e("must be {field, equals, why}, exactly"); continue
+        f, v, why = ce["field"], ce["equals"], ce["why"]
+        if f not in c["payload_fields"]:
+            e("field %r is not a payload field" % (f,)); continue
+        if f in c.get("lead_fields", []):
+            e("field %s is a lead field; the checker reads the exemption with the "
+              "rest of the payload" % f)
+        if not isinstance(v, int) or isinstance(v, bool) or v < 0:
+            e("equals %r is not a non-negative integer" % (v,))
+        elif v >= 1 << num(field_width(d, c, f)):
+            e("equals %d does not fit %s" % (v, f))
+        if not (isinstance(why, str) and why.strip()):
+            e("has no reason recorded")
+        if c.get("slot_attrs", {}).get("fixed_latency") or c.get("credit_on_receipt"):
+            e("on a channel whose credit returns at landing: no block withholds it")
+        if c["dst"] == "EXTERNAL":
+            e("at EXTERNAL: no block withholds the credit")
+    return errs
+
+
+# The most payload_rules one channel may declare: the checker carries them as
+# that many bit-index pairs (rtl/if/ccv_common_chk_credit.sv RULE_IF/RULE_THEN).
+MAX_PAYLOAD_RULES = 4
+
+
+def rule_errors(d):
+    """Every declared payload rule (payload_rules; MA rev 268, TI-629): on
+    each message of the channel, a set `if` field requires its `then` field
+    set too, so {if=1, then=0} is illegal. Machine-read by tools/gen-skel.py
+    into the checker bank's ccv_common_chk_credit (payload_rule), which the
+    skeleton Verilates and the SV top instantiates, so a malformed one is
+    refused here: a list of at most MAX_PAYLOAD_RULES objects of exactly
+    if, then and why; two different 1-bit payload fields of the channel,
+    neither a lead field (the checker reads them when the payload lands)
+    nor a slot field (defined on some slots only); and a reason in words."""
+    errs = []
+    for c in d["channels"]:
+        rules = c.get("payload_rules")
+        if rules is None:
+            continue
+        e = lambda m: errs.append("channel %s: payload_rules %s" % (c["name"], m))
+        if not isinstance(rules, list) or not rules:
+            e("must be a non-empty list"); continue
+        if len(rules) > MAX_PAYLOAD_RULES:
+            e("has %d rules; the checker carries at most %d"
+              % (len(rules), MAX_PAYLOAD_RULES)); continue
+        seen = set()
+        for r in rules:
+            if not isinstance(r, dict) or set(r) != {"if", "then", "why"}:
+                e("each rule must be {if, then, why}, exactly"); continue
+            for k in ("if", "then"):
+                f = r[k]
+                if not isinstance(f, str) or f not in c["payload_fields"]:
+                    e("%s %r is not a payload field" % (k, f)); continue
+                if str(field_width(d, c, f)) != "1":
+                    e("%s %s is not a 1-bit field" % (k, f))
+                if f in c.get("lead_fields", []):
+                    e("%s %s is a lead field; the checker reads the rule with "
+                      "the rest of the payload" % (k, f))
+                if f in c.get("slot_fields", {}):
+                    e("%s %s is a slot field, absent from some slots" % (k, f))
+            if r["if"] == r["then"]:
+                e("if and then are both %s: the rule says nothing" % (r["if"],))
+            if not (isinstance(r["why"], str) and r["why"].strip()):
+                e("has no reason recorded")
+            key = (r["if"], r["then"]) if all(isinstance(r[k], str) for k in ("if", "then")) else None
+            if key in seen:
+                e("repeats %s -> %s" % key)
+            seen.add(key)
+    return errs
+
+
+def timeout_errors(d, pv):
+    """timeout_param (AR rev 350): a channel whose response bound is its own
+    watchdog, not CCV_P_TIMEOUT_BP or CCV_P_TIMEOUT_N. It must exist and be at
+    least CCV_P_TIMEOUT_N. Above CCV_P_TIMEOUT_BP it extends the watchdog a
+    held channel gets (ccv_ooe_miu_memop, ccv_dec_ooe_uop). Under it, it is a
+    tighter one, only on a held channel whose owner stated the hold, its bound
+    derived and required within the parameter in params (AR 499 (6):
+    ccv_mlc_dcu_probe on CCV_P_TIMEOUT_MEM)."""
+    out = []
+    for c in d["channels"]:
+        tp = c.get("timeout_param")
+        if tp is None:
+            continue
+        if tp not in pv:
+            out.append("channel %s: timeout_param %s is not in params/ccv_params.json"
+                       % (c["name"], tp))
+        elif pv[tp] < pv["CCV_P_TIMEOUT_N"]:
+            out.append("channel %s: %s = %d is under CCV_P_TIMEOUT_N = %d"
+                       % (c["name"], tp, pv[tp], pv["CCV_P_TIMEOUT_N"]))
+        elif (pv[tp] < pv["CCV_P_TIMEOUT_BP"]
+              and not c.get("backpressure", "").startswith("held:")):
+            out.append("channel %s: %s = %d is under CCV_P_TIMEOUT_BP = %d on a "
+                       "channel whose hold is not stated (backpressure 'held:')"
+                       % (c["name"], tp, pv[tp], pv["CCV_P_TIMEOUT_BP"]))
+    return out
+
+
+def link_stages():
+    """Channel (with ccv_) -> most repeater stages on any copy, read straight
+    from params/links.json, as tools/gen-params.py's link_n."""
+    sys.path.insert(0, os.path.join(ROOT, "tools"))
+    import ccv_links
+    with open(ccv_links.path()) as f:
+        entries = json.load(f).get("links", [])
+    out = {}
+    for e in entries:
+        n = sum(int(m.group(2)) for m in
+                (ccv_links.HOP.match(h) for h in e.get("route", "").split(">"))
+                if m)
+        ch = "ccv_" + e.get("channel", "")
+        out[ch] = max(out.get(ch, 0), n)
+    return out
+
+
+# The longest level_hold offset the checker bank's history carries.
+MAX_HOLD_OFFSET = 8
+
+
+def hold_errors(d, stages):
+    """level_hold (AR 497, MI-141, TI-718): a 1-bit common-port level that
+    runs into the channel's SOURCE holds it back: with the level at the
+    source's input in cycle t - offset, nothing leaves on any slot in cycle t.
+    Machine-read by tools/gen-skel.py into the checker bank's
+    ccv_common_chk_hold, which the skeleton Verilates and the SV top
+    instantiates, so a malformed one is refused here: exactly fabric, offset,
+    staged_with and why; the fabric a 1-bit broadcast whose readers include
+    the channel's source; an offset from 1 to MAX_HOLD_OFFSET (one cycle at
+    least: the source flops the level before it gates anything, CG-5);
+    staged_with a channel that runs beside the level, from the level's driver
+    to the channel's source, and with no repeater stages, since the level's
+    wire has none: a staged one would put the level behind its own lambda
+    (CCV_LAT_SLOT_GUAR counts link_n of that channel); and a reason."""
+    errs = []
+    ports = {p["name"]: p for p in d["common_ports"]}
+    chans = {c["name"]: c for c in d["channels"]}
+    for c in d["channels"]:
+        h = c.get("level_hold")
+        if h is None:
+            continue
+        e = lambda m: errs.append("channel %s: level_hold %s" % (c["name"], m))
+        if not isinstance(h, dict) or set(h) != {"fabric", "offset", "staged_with", "why"}:
+            e("must be {fabric, offset, staged_with, why}, exactly"); continue
+        p = ports.get(h["fabric"]) if isinstance(h["fabric"], str) else None
+        fab = (p or {}).get("fabric", {})
+        if p is None:
+            e("fabric %r is not a common port" % (h["fabric"],)); continue
+        if fab.get("kind") != "broadcast":
+            e("fabric %s is not a broadcast" % h["fabric"])
+        elif c["src"] not in fab.get("to", []):
+            e("fabric %s does not reach %s, the channel's source" % (h["fabric"], c["src"]))
+        if p.get("width") != 1:
+            e("fabric %s is not 1 bit" % h["fabric"])
+        off = h["offset"]
+        if not isinstance(off, int) or isinstance(off, bool) or not 1 <= off <= MAX_HOLD_OFFSET:
+            e("offset %r is not 1 to %d" % (off, MAX_HOLD_OFFSET))
+        sw = chans.get(h["staged_with"]) if isinstance(h["staged_with"], str) else None
+        if sw is None:
+            e("staged_with %r is not a channel" % (h["staged_with"],))
+        else:
+            if (sw["src"], sw["dst"]) != (fab.get("from"), c["src"]):
+                e("staged_with %s does not run beside the level, %s to %s"
+                  % (sw["name"], fab.get("from"), c["src"]))
+            if stages.get(sw["name"], 0):
+                e("staged_with %s has %d repeater stages in params/links.json, but "
+                  "the level %s is an unstaged wire: stage the level with it first"
+                  % (sw["name"], stages[sw["name"]], h["fabric"]))
+        if not (isinstance(h["why"], str) and h["why"].strip()):
+            e("has no reason recorded")
+    return errs
+
+
 def selftest(d, pv):
     """Each tied rate, one off: the generator must refuse it by name."""
     tied = [c for c in d["channels"] if "rate_param" in c]
@@ -285,6 +478,151 @@ def selftest(d, pv):
             return 1
     print("  channel rates refuse drift from their parameters (%d tied: %s)"
           % (len(tied), ", ".join(c["name"] for c in tied)))
+    # Credit exemptions (TI-619): the schema's own must pass, and each
+    # malformed variant of it be refused by name.
+    ex = [c for c in d["channels"] if "credit_exempt" in c]
+    if not ex or exempt_errors(d, pv):
+        sys.stderr.write("selftest: no credit_exempt, or the schema's is refused: %s\n"
+                         % "; ".join(exempt_errors(d, pv)))
+        return 1
+    c = ex[0]
+    good = dict(c["credit_exempt"])
+    lead = c.get("lead_fields")
+    bad_ones = [("no why", dict(good, why="")),
+                ("an unknown key", dict(good, mask=1)),
+                ("a missing key", {k: v for k, v in good.items() if k != "equals"}),
+                ("not a field", dict(good, field="no_such_field")),
+                ("a value too wide", dict(good, equals=1 << 40)),
+                ("a negative value", dict(good, equals=-1)),
+                ("a string value", dict(good, equals="3")),
+                ("not an object", 3),
+                ("a lead field", "lead")]
+    for what, v in bad_ones:
+        if v == "lead":
+            v = good
+            c["lead_fields"] = [good["field"]]
+        c["credit_exempt"] = v
+        caught = any(c["name"] in m for m in exempt_errors(d, pv))
+        c["credit_exempt"] = good
+        if lead is None:
+            c.pop("lead_fields", None)
+        else:
+            c["lead_fields"] = lead
+        if not caught:
+            sys.stderr.write("selftest: credit_exempt with %s went unrefused\n" % what)
+            return 1
+    print("  credit exemptions refuse a malformed declaration (%d kinds; %s)"
+          % (len(bad_ones), ", ".join(x["name"] for x in ex)))
+    # Payload rules (TI-629): the schema's own must pass, and each malformed
+    # variant of it be refused by name.
+    pr = [c for c in d["channels"] if "payload_rules" in c]
+    if not pr or rule_errors(d):
+        sys.stderr.write("selftest: no payload_rules, or the schema's is refused: %s\n"
+                         % "; ".join(rule_errors(d)))
+        return 1
+    c = pr[0]
+    good = [dict(r) for r in c["payload_rules"]]
+    g = good[0]
+    wide = next(f for f in c["payload_fields"] if str(field_width(d, c, f)) != "1")
+    bad_rules = [("no why", [dict(g, why="")]),
+                 ("an unknown key", [dict(g, mask=1)]),
+                 ("a missing key", [{k: v for k, v in g.items() if k != "then"}]),
+                 ("an unknown if field", [dict(g, **{"if": "no_such_field"})]),
+                 ("an unknown then field", [dict(g, then="no_such_field")]),
+                 ("a field not 1 bit", [dict(g, then=wide)]),
+                 ("a self-reference", [dict(g, then=g["if"])]),
+                 ("a repeated rule", [g, dict(g)]),
+                 ("too many rules", [g] * (MAX_PAYLOAD_RULES + 1)),
+                 ("an empty list", []),
+                 ("not a list", g),
+                 ("a rule not an object", ["safe"]),
+                 ("a lead field", "lead"),
+                 ("a slot field", "slot")]
+    for what, v in bad_rules:
+        saved = {k: c.get(k) for k in ("lead_fields", "slot_fields")}
+        if v == "lead":
+            v = good
+            c["lead_fields"] = [g["if"]]
+        elif v == "slot":
+            v = good
+            c["slot_fields"] = {g["then"]: [0]}
+        c["payload_rules"] = v
+        caught = any(c["name"] in m for m in rule_errors(d))
+        c["payload_rules"] = good
+        for k, x in saved.items():
+            if x is None:
+                c.pop(k, None)
+            else:
+                c[k] = x
+        if not caught:
+            sys.stderr.write("selftest: payload_rules with %s went unrefused\n" % what)
+            return 1
+    print("  payload rules refuse a malformed declaration (%d kinds; %s)"
+          % (len(bad_rules), ", ".join(x["name"] for x in pr)))
+    # Timeouts (AR rev 350, AR 499 (6)): the schema's pass; a tighter one on
+    # a channel with no stated hold, one under CCV_P_TIMEOUT_N and an unknown
+    # name are each refused by name.
+    tc = [c for c in d["channels"] if c.get("timeout_param")
+          and pv.get(c["timeout_param"], 0) < pv["CCV_P_TIMEOUT_BP"]]
+    if not tc or timeout_errors(d, pv):
+        sys.stderr.write("selftest: no tighter timeout_param, or the schema's is refused: %s\n"
+                         % "; ".join(timeout_errors(d, pv)))
+        return 1
+    c = tc[0]
+    saved = (c["timeout_param"], c["backpressure"])
+    for what, tp, bp in (("no stated hold", saved[0], "pending: x"),
+                         ("a bound under CCV_P_TIMEOUT_N", "CCV_LAT_HOP", saved[1]),
+                         ("an unknown name", "CCV_NO_SUCH_TIMEOUT", saved[1])):
+        c["timeout_param"], c["backpressure"] = tp, bp
+        caught = any(c["name"] in e for e in timeout_errors(d, pv))
+        c["timeout_param"], c["backpressure"] = saved
+        if not caught:
+            sys.stderr.write("selftest: timeout_param with %s went unrefused\n" % what)
+            return 1
+    print("  timeouts refuse a tighter watchdog with no stated hold (3 kinds; %s)"
+          % ", ".join(x["name"] for x in tc))
+    # Level holds (TI-718): the schema's pass; each malformed variant, and
+    # the channel staged_with given repeater stages, is refused by name.
+    st = link_stages()
+    lh = [c for c in d["channels"] if "level_hold" in c]
+    if not lh or hold_errors(d, st):
+        sys.stderr.write("selftest: no level_hold, or the schema's is refused: %s\n"
+                         % "; ".join(hold_errors(d, st)))
+        return 1
+    c = lh[0]
+    good = dict(c["level_hold"])
+    other = next(x["name"] for x in d["channels"] if x["name"] != good["staged_with"])
+    wide = next(p["name"] for p in d["common_ports"]
+                if p.get("fabric", {}).get("kind") == "broadcast" and p["width"] != 1)
+    gather = next(p["name"] for p in d["common_ports"]
+                  if p.get("fabric", {}).get("kind") == "gather")
+    bad_holds = [("no why", dict(good, why="")),
+                 ("an unknown key", dict(good, mask=1)),
+                 ("a missing key", {k: v for k, v in good.items() if k != "offset"}),
+                 ("not a common port", dict(good, fabric="no_such_port")),
+                 ("a fabric not a broadcast", dict(good, fabric=gather)),
+                 ("a fabric not 1 bit", dict(good, fabric=wide)),
+                 ("a fabric that misses the source", dict(good, fabric="kill_valid")),
+                 ("an offset of 0", dict(good, offset=0)),
+                 ("an offset past the history", dict(good, offset=MAX_HOLD_OFFSET + 1)),
+                 ("an offset not a number", dict(good, offset="2")),
+                 ("staged_with not a channel", dict(good, staged_with="ccv_no_such")),
+                 ("staged_with not beside the level", dict(good, staged_with=other)),
+                 ("not an object", 2),
+                 ("staged_with repeated", "staged")]
+    for what, v in bad_holds:
+        s2 = st
+        if v == "staged":
+            v = good
+            s2 = dict(st, **{good["staged_with"]: 1})
+        c["level_hold"] = v
+        caught = any(c["name"] in m for m in hold_errors(d, s2))
+        c["level_hold"] = good
+        if not caught:
+            sys.stderr.write("selftest: level_hold with %s went unrefused\n" % what)
+            return 1
+    print("  level holds refuse a malformed declaration or a staged level (%d kinds; %s)"
+          % (len(bad_holds), ", ".join(x["name"] for x in lh)))
     return 0
 
 
@@ -559,27 +897,16 @@ def main():
         pv = {p["name"]: p["value"] for p in json.load(f)["params"]}
     num = lambda e: eval(re.sub(r"\bCCV_\w+", lambda m: str(pv[m.group(0)]), str(e)),
                          {"__builtins__": {}})
-    for e in rate_drift(d, pv):
+    for e in rate_drift(d, pv) + exempt_errors(d, pv) + rule_errors(d) + hold_errors(d, link_stages()):
         sys.stderr.write(e + "\n")
         bad = 1
     # credits_param (MA-5, AR rev 345): a channel whose slots hold more
     # credits than the loop names the parameter; it must exist and be at
     # least the loop, or the slot could not run at full rate.
-    # timeout_param (AR rev 350): a channel whose response bound is its own
-    # watchdog, not CCV_P_TIMEOUT_BP or CCV_P_TIMEOUT_N; it must exist and be
-    # at least CCV_P_TIMEOUT_BP, which every held channel already gets.
-    for c in d["channels"]:
-        tp = c.get("timeout_param")
-        if tp is None:
-            continue
-        if tp not in pv:
-            sys.stderr.write("channel %s: timeout_param %s is not in params/ccv_params.json\n"
-                             % (c["name"], tp))
-            bad = 1
-        elif pv[tp] < pv["CCV_P_TIMEOUT_BP"]:
-            sys.stderr.write("channel %s: %s = %d is under CCV_P_TIMEOUT_BP = %d\n"
-                             % (c["name"], tp, pv[tp], pv["CCV_P_TIMEOUT_BP"]))
-            bad = 1
+    # timeout_param: see timeout_errors.
+    for e in timeout_errors(d, pv):
+        sys.stderr.write(e + "\n")
+        bad = 1
     for c in d["channels"]:
         cp = c.get("credits_param")
         if cp is None:

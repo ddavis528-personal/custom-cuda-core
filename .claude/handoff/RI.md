@@ -20,7 +20,7 @@ docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch
 - Work trees: /home/user/ri-wt2 (ri-asm2, assembly), ri-wt4 (ri-sweep, pushed); compiler repo read only.
 - Push: tools/gate-push.sh with CCV_PUSH_BRANCHES=ccr-888218a3-20cauz. Merge commits only.
   No PRs. No model ids in commits/code. Name commits for TI to merge in the RI tab.
-- Last push: 05af449c (2026-11-15, SCOPED PASS 21/24, ri-signoff in ri-wt12): waivers signed + rcu-exit.md.
+- Last push: d367fd7e (RA 205 / OI-318: benches take rob_tag width from kWRobTag; PASS at 7 and 8; SCOPED PASS 14/29; RI-94 to RA, OI, TI; answers TI-716). Earlier: 1b54570d (12-02 sweep, 14 branches + RA 202 (1) busy-while-credit-out fix a893caac; PASS full; RI-93). Earlier: b638c9d7 (ri-wa12: credit migration + RA 183/185/198, SCOPED PASS 29/29; RI-92 to TI, RA). Earlier: ef0daf34 (12-01 sweep, PASS full; ngd 12.3 ks, cg 12.0 ks; ri-sweep01 in ri-cr). Earlier: 737bfd48 (OI-254 model fix, SCOPED PASS 28/28). Earlier: edd0155a (mig_tb full-rate check + credlate); 208e9130 (11-27 sweep, PASS full); 634bb54e (11-25/26 sweep); 21dd6b95 (11-24 sweep); bd3bf7b8 (handoff, credit module); 9f124ce6 (11-23 sweep); c3f77676 (11-22 sweep); 769e4ca6 (11-21 sweep); 5d1b634d (11-20 sweep); cae55e0c (11-19 sweep); 05af449c (2026-11-15, SCOPED PASS 21/24, ri-signoff in ri-wt12): waivers signed + rcu-exit.md.
   Before: ce5f44dd (2026-11-15, PASS full, ri-sweep15 in ri-wt12): sweep + address from param (RI-54).
   Before: 9f513f3b (2026-11-14, SCOPED PASS 24/24, ri-sfuclass in ri-wt10): SFU pair (TI 996866d1+c27ff714,
   RI decode/dec_pkg/lanes_lockstep sfusec) on sweep 4be9f37b. Before: 7e10e72f (2026-11-13, SCOPED PASS 15/24, ri-svh in ri-wt9): SV top with RTL, Q-53, timing. Before: c64b7417, then 8fcec64b (2026-11-10, SPLIT PASS 23/23, chain-ri17b, branch ri-asm4 in ri-wt7): ccv_rcu.sv
@@ -42,6 +42,10 @@ docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch
 - Send every unverified commit to gate-scratch/RI (tools/gate-scratch.sh) before gating.
 - Split gate: cg part with CCV_JOBS=1 (OOM at 15 GB otherwise), ngd part CCV_JOBS=2, each
   gate-export, then gate-push --import=a.tgz,b.tgz. Chain script pattern ~/ccv-logs/chain-269efe6.sh.
+- check-cg.py --unit / check-ngd.py --unit only measure; rc=0 is no verdict. Judge from the gate or
+  the findings against the budget rules. check-cg module_budget spends the allowance before waivers.
+- Never edit tracked files in a worktree whose gate is running (killed one gate that way).
+- Waiters: tools/gate-wait.sh <job log> as run_in_background (2 h cap kills only the waiter; rerun it).
 - TI owns schema/params/tools/stub/kernel.cpp. rcu_block.cpp uses ci.stages + ci.bnd_rx.
 - Model events: rcu::Ev packed to schema ids in rcu_block.cpp event(); docs/rcu-model.md.
 
@@ -52,11 +56,122 @@ docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch
 - Zero-cycle receiving ends only if IPC justifies; lane_rcu_res stays flopped; RI-16 runs decide (RA 91).
 
 ## Register
-Bookmarks 2026-11-09 (notices; RA since read to rev 140): Conventions 17, AR 336, OA 379, IS 190, TI 395, OI 324, CP 155, DA 115, RA 130, RI 63. (DA 116, TI 396, AR 337)
+Bookmarks (12-02 sweep): Conventions 23, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167, DA 141, RA 202, RI 122, TI 707, MA 397, MI 156, DI 143, WA 86, WI 33 (a6f35a42-72ad), PI 12 (a7a89d54-1290).
 DA 114/115 bar for zero-cycle rx ends (S1 gain): <=0.2% stays flopped; 0.2-0.5% Daniel; >0.5%
 architect may approve only if the end meets module NGD without the flop; can't meet 12 NGD -> Daniel.
 
 ## Open work, most urgent first
+- (-43) TI-714 (DA): one sweep integrator SW. From SW's first SWEEP-n row, RI runs no repo sweep of its own: merge the source SWEEP-n names; gate-push refuses a push lacking one of the last 2 release sources. On SWEEP-1, change trig_01YVAyULgv3K9NymwVJXZybD's merge step accordingly. TI-715 (DA): only TI may fall back to running the integrator sweep (never right after a shared usage-limit outage); RI never sweeps in SW's place.
+- (-44) Owed (RI-87/88/89, RA 202 (2)): q53_dm gap check in the K form (dm_cred>0, no stall: next row within K=4, within 2 when R holds no R2; breach flagged as OOE's idle-R), q53_rcr (L = 9 measured), q53_dead, per-row ue exemption once PI names the hook, lockstep with a kill mid-restore. Each with a control.
+- (-40) DONE: TI-712 landed TI-702 (432c4f69); ri-wa12 merged it and pushed b638c9d7 (SCOPED PASS). RA 198's check moved after the payload flops (AR rev 285 (5) block-input rule): kmq_cr03h mask copy (enable kact|kmc), c1e superset in qv_en. RI-92 to TI (merge), RA.
+- (-41) RI-87 (rev 115) answered PI-3 (1)-(3) and RA 192 (4). PI = PCA model implementer, session_01QPk2jwn2SMZaq2ZEqkeg8m, tab a7a89d54-1290 (not yet on the roster). Promised: (a) the round-trip check's per-row ue exemption, via PCA's testbench hook once PI names it, with a control; (b) a lockstep dump with a kill mid-restore (dead-pop credit timing). RA 193 took D+3/D+4. RI-88 (rev 116): (c) owed: the pause-rule check, gap at most 1 while dm_cred > 0 and not stalled, plus R2 wait in a demotion = OOE idle-R breach, in rcu_q53_chk and rcu_core with controls. RA 194 accepted the wording. RI-89 (rev 117) answered PI-7: owed in rcu_q53_chk plus the model, each with a control: q53_dm (rows 0..16 in order, one demotion at a time, gap at most 1 while dm_cred > 0 and not stalled), q53_rcr (restore credit within L of its valid: derive the hard L on mig_tb's worst case, full FIFO with kills, and report it; ceiling 6 + 3(CD-1); RA 195 sets L = 9 from the valid once the restore has launched (counted from the launch's first decide for an earlier row): measure it and correct RA if any case exceeds it), q53_dead (dead pops in order, never beside a live pop). Also owed: the R2-wait breach flag.
+- (-42) RA 198 DONE on ri-wa12 (468a0b66 RTL+model+tb, a569ddd9 tb drain gate, 54a50da0 one-mux kmv_cr02h[cw] for NGD-3: cw 11.8). Verified: model tests (dir1-keep caught), mig_tb all scenarios, run-rtl (nod1 caught), check-kernel, check-cg rcu_mig PASS; check-ngd rcu_mig red only on TI-702 credit budgets. Answered RI-91 (rev 119), notified RA, WA, OA. Rides the ri-wa12 push (-40).
+- (-39) 12-01 sweep pushed ef0daf34: merged 5e4d6c70 158, 564baaef 109 (roster WA date: kept 12-01), 58815650 47,
+  80102643 39, doowtf 32, miu-dcu-spec 28, infra 25, 9eb50716 18, 126afa13 16, c22116ce 10, 3868632d 9 (sweep-merge.sh;
+  git merge >300 s). Next: TI-692 warm-reset port on every RTL top (RCU too), after TI's DA-139 gate; watch for its notice.
+- (-38) ri-wa12 also holds 82ce3957, 35eeb4ab (RA 185 (2)/(3): rcu_kill kpd_cr02h -> rcu_mig; kcur = pending
+  kill's own mask (not whole kmask: stale-kmask warp may relaunch); late map/cmd dropped K+2..ack, credit via
+  kill-drop count; dmk holds ack AND next demotion launch until dm_cred == CD; model kcur_/dmk_/late drops;
+  controls nold, nokd (rtl), late-keep, dmk-off (model)) and ff615eec (qv_en late term gated by kld: cleared
+  CG-3 on queue valids). run-rtl 39 controls, check-kernel, lockstep (on 35eeb4ab) clean. RI-85 (rev 113)
+  answers WA-23 (13)-(20) + RA 185; notices sent to WA, RA, TI. Credit at T+5 (loop 8). After push: tell RA
+  (RA 185 (10) tabs/snapshots). Merge ri-ho (this handoff) into that push. Open for TI: (16) control
+  messages, (20) gated svh run.
+- (-37) ri-wa12 (worktree /home/user/ri-cf) = 0be9dcb2 + aff0a83f (mig_tb --control interleave, WA-12 (17),
+  caught by mig_rs_warp) + 2a911eb2 (KQ_CR: kill quiet waits on mcr|ccr|mkc|ckc, RA 183 (10); model killQuiet
+  waits on map_drops_/cmd_drops_; control build rcu_mig_nokq in run-rtl.sh). Benches, controls, check-kernel
+  clean; NGD unchanged. Gate-push it once TI's combined gate lands the migration (RI-84, rev 112).
+  RI-81/82: PHYS back to 192 (DA 139); 7ab8ff9d (bank-slice low-select copies, 10.6 NGD at 255 rows) stays
+  unmerged on gate-scratch/RI-p255 (RA 182). ROB tag 8 b needs no RCU edit (WT from CCV_P_W_ROB_TAG).
+  RI-79 closed (TI 703ba79b + MI: miu_rec heavy). RI-83: WA-12 (17)-(19) answered.
+- (-36) DROPPED (DA 139 reverted PHYS to 192). Was: RF resize to PHYS 255 (DA 138, RA 177): AFTER TI's CCV_P_PHYS_REGS 255 param row (TI holds OOE sizes
+  for OA's rows, TI-656). 255 rows x 1024 b, 8-bit names, zero name 255 decoded not stored; two row-select
+  flop copies per read port (RA 172, ~320 flops, (* keep *)); read-out ~10.9 vs 11, no budget move; P288 plan
+  (RA 173/175) lapsed. Rows from CCV_P_PHYS_REGS, widths from CCV_P_W_PHYS_REG. Then benches, units, check-ngd.
+- (-35) 11-29 sweep held (red only on MI's miu_rec heavy-unit, RI-79; TI-648 held all sweeps on MI's tip).
+  11-30 sweep on ri-sweep30 (ri-cr) merged all 11 branches; this handoff rides its full gate.
+  RI-80 (rev 108): rcu_lanes rd_cr03h 2.5, rcu_r rd2_cr03h 4.9 NGD in-to-flops (RA 174/175).
+- (-34) Credit migration: rcu_mig want cone 6.9 NGD (row-bit shadows dm_ow + flop copies dm_bw/dm_vw, early
+  dm_wz) at want arrival 7 (AR 443: arrival stays 7, no per-instance budget). 0be9dcb2 (branch ri-crmod-land,
+  worktree /home/user/ri-cf) = d5fcc6c6 (revert of hold-back 737bfd48 on 66078ae1, re-applying 33cddefa,
+  which is already an ancestor) + a35fac02 + 0be9dcb2; on gate-scratch/RI. RI-77/RI-78 (rev 106) ask TI to
+  merge 0be9dcb2 with its (a), (c), no_flop 10 NGD entry, links COMB form in one combined gate. NEXT: triage
+  RCU findings of TI's gate; when it lands tell RA (Migration tab). Fallback (AR 443): REG at 4+2N.
+- (-32) 11-27 sweep: pushed 208e9130 (PASS full; ngd 12.3 ks, cg 11.7 ks). Merged 58815650 63 (MI, with the
+  miu_form clang++ fix; RI-64 closed by it), infra 54, miu-dcu-spec 143, 3868632d 48, 126afa13 6, 5e4d6c70 4,
+  80102643 3, 9eb50716 1, c22116ce 1. Register: nothing for RI (bookmarks AR 426, OA 506, IS 201, TI 593, OI 427,
+  CP 160, DA 136, RA 159, RI 93, MA 221, MI 74, DI 99, Conv 20). Friday pings: all 11 pongs ok.
+  Lesson: 9 merge bases (each agent's 11-24 tip) made ort's virtual base explode (90 min timeout, no result);
+  resolve caps at 6. Recipe: scratchpad vmerge.sh/vmerge2.sh = flat virtual base (octopus base + merge-tree of the
+  tips), final `git merge-tree --merge-base=V`, then every path where one side still equals a base tip takes the
+  other side, trust-report ours; commit-tree with both parents. ~2 s per branch.
+- (-31) 11-25/26 sweep: pushed 634bb54e (PASS full). Merged infra 2, c22116ce 3, 5e4d6c70 5, miu-dcu-spec 6,
+  9eb50716 7, 80102643 12, 3868632d 8, 126afa13 9 (trust-report taken ours, regenerated). Left out ccr-58815650
+  (45, MI) after three CG OOMs on miu_form (RI-64). Lesson: a cc1plus OOM in check-cg is a unit, not concurrency;
+  find it in dmesg and the cg log, not by rerunning; CCV_RESUME after a FAIL reruns everything (build cleared).
+-30. DONE (2026-11-24 sweep) PASS full, pushed 21dd6b95 (ri-sweep24 in ri-wt). Merged: infra 152, 9eb50716 33,
+   miu-dcu-spec 20, 58815650 (MI) 12 (resolve), 80102643 4, 57eff422 (OI) 2; no conflicts (1-base branches first).
+   Register: nothing for RI (AR 415/416 credit module, see -29; OA 484 RCU feedback decl signed by RA; OA 485 RCU's
+   16 schema-channel ports excused untagged; TI-557 RCU 0 back edges; no RCU conn-ratchet entries). Bookmarks:
+   Conv 20 AR 421 OA 502 IS 201 TI 582 OI 426 CP 160 DA 134 RA 159 RI 92 MA 211 MI 68 DI 93.
+-29. OPEN (waits on TI) TI-537 (DA): one common RTL credit module in rtl/common (TI): ccv_common_cr_src (sender),
+   cr_go (comb helper), cr_dst (receiver credit return). No new per-block credit counters from now on. Once it
+   lands, migrate rcu_kill (41 credit-on-landing flops) and rcu_mig (map/rau_mig pending-count returns, pca_mig
+   credit on write, rcu_pca_mig demotion sender counter) onto it. RI-63 (rev 92) gave TI those ends; noticed TI.
+   RA 159 adds rcu_kill's CSR responder credit; TI-539/540 cover all of it (no_flop credit flop WIDTH 41, owed
+   counter with rel_n + kill-drop count sized by queue depth, release-at-write, REG form for rcu_pca_mig).
+   TI-541 (DA, AR 415 (5)): a credit/stall port may reach its own channel's valid in-cycle only via cr_go; the
+   registered form stays legal at +1 depth. AR 415/416: at a flopped end cr_src is only the counter (valid is go,
+   the boundary flop is the repeater's); each end's form (COMB full rate at 4+2N; REG/LATE need 4+2N+1) is declared
+   per end in params/links.json by the sender's architect (RA for RCU's), TI's generator adds the +1. TI holds the
+   one credit:true waiver; migration removes rcu_kill's own credit waivers (flops still count in RCU's 2%).
+-28. DONE (2026-11-23 sweep) PASS full, pushed 9f124ce6 (ri-sweep23 in ri-wt). Merged: infra 154 (carried doowtf,
+   c22116ce, 3868632d, 126afa13, 57eff422), 58815650 (MI) 18, 5e4d6c70 (DI) 8, 80102643 6, 9eb50716 3,
+   miu-dcu-spec 3; no conflicts. Merging the 1-base infra first cut the others' bases to 1-2 (fast). Register:
+   nothing for RI (pc_kept on ccv_ooe_rau_drained is TI/OOE, RA 158: no RCU channel). Bookmarks: Conv 20 AR 414
+   OA 474 IS 201 TI 529 OI 405 CP 160 DA 131 RA 158 RI 91 MA 173 MI 38 DI 69. Still open: Daniel's RCU sign-off.
+-27. DONE (2026-11-22 sweep) PASS full, pushed c3f77676 (ri-sweep22 in ri-wt). Merged: infra 111, 57eff422 (OI,
+   AR 402 resolved per OI-196) 17, 5e4d6c70 (DI) 7, 3868632d 6, miu-dcu-spec 6, 9eb50716 5, c22116ce 2,
+   80102643 10 (ort ran >2h; -s resolve then conflicted only in sim/skel/main.cpp, a --break list where ours was a
+   superset -> ours, and generated trust-report -> regen). Register: nothing for RI. Tab nodes for the reader:
+   MA 1f971016-3f72, MI c1311541-4219, DI 1ea5d5b3-6e9c (not in roster.json). Bookmarks: Conv 20 AR 409 OA 468
+   IS 201 TI 516 OI 401 CP 160 DA 131 RA 157 RI 91 MA 157 MI 35 DI 41. Still open: Daniel's RCU sign-off.
+-26. DONE (2026-11-21 sweep) PASS full, pushed 769e4ca6 (ri-sweep21 in ri-wt). Merged: c22116ce 1, infra 209,
+   miu-dcu-spec 15+5 (resolve), 58815650 (MI) 2+2, 5e4d6c70 (DI) 4 (resolve), 80102643 4; no conflicts.
+   SKIPPED 57eff422 (20): conflicts in OI/TI files (OI.md, rtl/ooe/*, sim/ooe, sim/skel/kernel.h, test/ooe,
+   cg-waivers) - AR 402 raised it, OI resolves; merge in a later sweep once resolved, no RI row.
+   Register: nothing for RI (MA-18 MIU no-flop receivers, no RCU change; DI-8/9 RCU-RTL diff was MIU bug fixed
+   51cf5dd2; TI-502/OA 462-464 OOE demotion credit). Fri pongs all 11 OK. Bookmarks: Conv 20 AR 406 OA 466
+   IS 201 TI 511 OI 399 CP 160 DA 128 RA 157 RI 91 MA 145 MI 29 DI 29. Still open: Daniel's RCU sign-off (RA 155).
+-25. DONE (2026-11-20 sweep) PASS full, pushed 5d1b634d (ri-sweep20 in ri-wt). Merged: c22116ce 29, 126afa13 ~9,
+   3868632d (TI, has 6464a030 resume) 113 via -s resolve, 80102643 28, doowtf 4, miu-dcu-spec 6, 58815650 (MI) 2+1,
+   5e4d6c70 (DI) 7; no conflicts. Merges are slow (2-7 merge bases): run them detached with a per-merge timeout;
+   -s resolve fails past 6 bases ("cannot read more than 8 trees"), so let ort run. From now on, a killed gate
+   reruns the same command with CCV_RESUME=1 (TI-490/IS-27). Register: nothing for RI; MI's transp4 demotion bug
+   routed to the demotion/barrier owner, not RI. Fri pings 2026-11-20: pongs ok from all 11 (AR OA IS TI OI CP RA
+   MA RH MI DI); answered 10 pings (all me=ok). Bookmarks: Conv 20 AR 400 OA 460 IS 201 TI 498 OI 395 CP 160 DA 128
+   RA 157 RI 91 MA 135 MI 16 DI 12. Waiting: Daniel's sign-off.
+-24. DONE (2026-11-19 sweep) PASS full, pushed cae55e0c (ri-sweep19 in ri-wt; two gates lost to container
+   restarts first). Merged: ccr-58815650 (MI) 63, ccr-5e4d6c70 (DI; roster.json conflict: both MI and DI rows kept,
+   each with its own session id; trust-report.md ours, generated), 9eb50716 27, miu-dcu-spec 9, 80102643 27,
+   c22116ce 18, 57eff422 20, 3868632d 10. Register: nothing for RI; Conv 20 adds MI and DI. TI-490 (rev 489, DA):
+   RESUMED PASS counts as full; after gate-wait says killed, rerun the same command with CCV_RESUME=1, once TI's
+   6464a030 is merged (next sweep). Bookmarks: Conv 20 AR 395 OA 446 IS 199 TI 489 OI 380 CP 160 DA 128 RA 156
+   RI 91 MA 127. Waiting: Daniel's sign-off.
+-23. DONE (2026-11-18) Daily sweep, PASS full, pushed 54347d2f (ri-sweep18 in ri-wt): c22116ce 92, 57eff422 24,
+   9eb50716 11, 80102643 9, miu-dcu-spec 8; no conflicts. Register: nothing for RI. RA 155: RCU reconciled; RA's report
+   is with Daniel, who holds final sign-off pending review. RA 156: no RCU macros. OA 434 cites RCU's lead waivers as
+   precedent. Bookmarks: Conv 19 AR 384 OA 436 IS 197 TI 480 OI 374 CP 160 DA 127 RA 156 RI 91 MA 97.
+   Waiting: Daniel's sign-off.
+-22. DONE (2026-11-17) TI-479: lane-tid check fired falsely on SFU-only answers (sgemm, stride benches). Fix 536c9210
+   (ri-sfutid in ri-wt; core marks LaneMsg lane/sfu, block keeps sfu_tid_ at kSfuW), SCOPED PASS 10/24, pushed. Benches
+   on gate-scratch/TI-stride in ri-wt15 (scratch, detached): sgemm-n256/n512 + transpose-n256 PASS, cycles unchanged.
+   RI-62 (rev 91); TI 480: merged as 358ace66, sgemm passes. Bookmarks RI 91, TI 480.
+-21. DONE (2026-11-17) Daily sweep, PASS full, pushed 93bf1bb7 (ri-sweep17 in ri-wt): doowtf 38 (incl. TI rokilllane
+   1861cc51), miu-dcu-spec 25, 3868632d 42, 80102643 17, 57eff422 24, 9eb50716 7, c22116ce 9; no conflicts. First run
+   died on a full disk: deleted build/ in ri-wt3..14 (stale). Register: nothing for RI. RA 152 (no RCU macros), RA 153/154
+   (RCU takes the L1-ECC second data beat as is), AR 370/DA 124 machine check uses RAU's kill (TI's). Bookmarks: Conv 19
+   AR 372 OA 428 IS 197 TI 477 OI 366 CP 159 DA 124 RA 154 RI 90 MA 82. Waiting: RA's sign-off report, then Daniel.
 -20. DONE (2026-11-16 13:15) TI 457: rokilllane kill kernel at 1861cc51 (TI doowtf; NOT in ri-sweep16, whose full gate
    runs in ri-wt13, job-gate-push-20261116-103527-2546.log). Measured in ri-wt14 (detached 1861cc51, scratch): every
    CCV_RCU_KILL_DRAIN_CUT 0-15 passes on rokilllane (kill_lane 1) and rokill; cycles 1214->1206 by cut 8 then flat

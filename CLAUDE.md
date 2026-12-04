@@ -8,9 +8,15 @@ The RTL and verification flow for the CCV GPU core. The process contract is
 **An OOE model session starts at `docs/ooe-4b.md`.**
 **An RCU model session starts at `docs/rcu-impl.md`;** its model is the RCU
 in both hosts since M0 (RA, 2026-11-04), and `CCV_RCU_IMPL=stub` selects the stub.
+**An RAU architecture session (WA) starts at `docs/rau-arch.md`** (DA rev 139, AR 467).
 **An MIU and DCU architecture session (MA) starts at `docs/miu-arch.md`** (DA
 tab revs 117-118, 2026-11-10; MI and DI implement them); the skeleton's MIU and
 DCU stay the stubs until MA's Phase 1 resource model lands (miu-arch.md section 7).
+**The sweep integrator (SW) starts at `docs/sweep-integrator.md` and
+`.claude/handoff/SW.md`** (Daniel, 2026-12-02).
+**An MIU model session (MI) starts at `docs/miu-impl.md`, a DCU model session
+(DI) at `docs/dcu-impl.md`** (MA, 2026-11-19; DA rev 128); the stubs stay the
+default in both hosts until each model passes M0.
 
 ## Sources of truth: edit these, never what is generated from them
 
@@ -82,6 +88,15 @@ path the map does not name run every section. Its result reads `SCOPED
 PASS`, never `PASS`, and a push still never goes out red. The daily sweep's
 merge and every release take the full clean gate (Daniel, 2026-10-21, kept
 there), which catches a gap in the map or the cache key within a day.
+One session sweeps (Daniel, 2026-12-02; `docs/sweep-integrator.md`): the
+integrator, SW, merges every branch with `tools/daily-sweep.sh
+--integrator`, leaving out (never resolving) a branch that conflicts outside
+generated files, takes the full clean gate, releases, and announces SWEEP-n
+in its register tab. No other agent runs a sweep: each merges the source
+commit SWEEP-n names, settles its own dropped branch, and pushes with the
+scoped gate, which `tools/gate-push.sh` refuses unless the branch carries one
+of the last `CCV_RELEASE_LAG` (2) releases' source trees (`release_check`):
+what a scoped gate skips, it pulled from a commit the clean gate passed.
 A gate may be split across containers (OI-101; DA, 2026-11-01): run part of
 it in another one with `tools/verify.sh --only`/`--skip` (`PARTIAL PASS`),
 pack it with `tools/gate-export.sh` (`--cache` adds the synthesis cache,
@@ -99,10 +114,13 @@ ignores them.
 Routine moves are one command each, printing a few lines with the logs in
 `$CCV_LOGDIR` (default `~/ccv-logs`; DA, 2026-10-30): `tools/gate-push.sh`
 (regen and commit, the scoped gate against what the target branches hold, or
-the clean one with `--full`, an ancestry check, push to
-`$CCV_PUSH_BRANCHES`, clear build but the synthesis cache) and `tools/daily-sweep.sh` (merge every
+the clean one with `--full`, an ancestry check and the release check, push to
+`$CCV_PUSH_BRANCHES`, clear build but the synthesis cache) and, for SW alone, `tools/daily-sweep.sh` (merge every
 remote branch but release and `gate-scratch/*`, regen, `tools/make-release.sh --push`, push,
-clear; it stops, exit 3, on a conflict outside generated files). Read a
+clear; it stops, exit 3, on a conflict outside generated files; a merge
+past 300 s falls back to `tools/sweep-merge.sh`, one merge base (several merged into a virtual one, RI-65) with each
+conflict settled only where one side's history holds the other's exact
+blob, the one procedure every agent's sweep uses (AR 425)). Read a
 gate's result with `tools/gate-summary.py <log>`, not the log, and run any
 other long job as `tools/bg-run.sh <name> <cmd...>`, which ends in one line.
 
@@ -116,7 +134,13 @@ older caller reading it as the gate's stops (OA-414). Then run
 `tools/gate-wait.sh [<job log>]` (default the newest) as the session's
 background task: it ends with the job's result and exit status, or with
 `waiting` (exit 3) before 2 hours, when you run it again at once, or
-`killed` (exit 4) after a restart, when you start the job again. While it
+`killed` (exit 4) after a restart, when you start the job again with
+`CCV_RESUME=1` (IS-27): verify.sh carries over the sections the killed run
+passed on the same commit, tree and arguments (`tools/gate-resume.py`), a
+full run keeps the synthesis cache only if its own clear began it, and the
+result reads `RESUMED PASS` with the count, which counts as the full
+clean gate for a push, the sweep and a release (Daniel, 2026-11-20); the sweep then leaves branches
+that moved to the next sweep, as `--skip` would. While it
 waits the session is active, so the container stays. Calls between these
 tools, CI, and `CCV_FOREGROUND=1` run in place; `tools/check-detach.sh`
 holds it, with controls.
