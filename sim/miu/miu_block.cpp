@@ -1352,10 +1352,13 @@ private:
                                    field(c.dcu_miu, "check_bits").lsb);
         bool ue_second = false;
         if (ce_first_.erase(id)) {
+          // A UE on the re-read takes the UE path (MA rev 445): the id stays
+          // live (still in ue_first_) for DCU's fill. A CE on it is a CHECK.
+          if (ue) continue;
           ue_first_.erase(id);
           if (!lineClean(getLine(m.payload, field(c.dcu_miu, "read_data").lsb), m.payload,
                          field(c.dcu_miu, "check_bits").lsb))
-            k_.fail("miu: req_id %u's second answer after a CE has a non-zero syndrome (DI-134)", id);
+            k_.fail("miu: req_id %u's second answer after a CE has a CE syndrome (DI-134)", id);
           pbin("ce_second_answer");
         } else if (ue_first_.erase(id)) {
           ue_second = true;
