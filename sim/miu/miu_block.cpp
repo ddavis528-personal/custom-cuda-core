@@ -67,7 +67,7 @@ public:
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
                           "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid", "drain_bit_rise", "fence_immediate",
-                          "orphan_kill", "ready_nondemote", "ue_second_orphan", "ce_second_answer", "spm_empty", "discard_addr_pending",
+                          "orphan_kill", "ready_nondemote", "ue_second_orphan", "ce_second_answer", "ue_on_ce_second", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
                           "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_runs_atomic", "kill_free_noaddr", "kill_addr_late", "kill_noaddr_reused"}) {
@@ -149,7 +149,6 @@ private:
   };
   struct Job {
     bool store = false;
-    bool ecc = false;   ///< a line came with a non-zero syndrome (R2; MA-28 (c), AR 401)
     unsigned tag = 0, memop_slot = 0, addr_slot = 0, warp = 0;
     unsigned phys_dst = 0, phys_pred = 0;   ///< echoed on miu_rcu_data
     unsigned rs_idx = 0;                    ///< echoed on miu_ooe_cmpl (OA-23)
@@ -233,18 +232,11 @@ private:
     return r && uidSub(tid) < r->mem.size() ? &r->mem[uidSub(tid)] : nullptr;
   }
   /// A hit's completion and data, held for the contract cycle.
-  struct Timed { uint64_t at; Q data, cmpl; bool data_only = false; bool ecc = false; };
+  struct Timed { uint64_t at; Q data, cmpl; bool data_only = false; };
   std::vector<Timed> held_;   ///< ineligible loads' completions, held past the contract (MA-4)
-  /// An L1 hit whose line came with a non-zero syndrome (RA 153 (5); MA-28
-  /// (c), AR 401): R2 computes it from ccv_dcu_miu_rsp's check_bits, the OR
-  /// over every code word the slot carries (fixLine, which also corrects
-  /// the line); DCU's CCV_DCU_ECC_INJECT reaches it. Its data leaves on time
-  /// with one bit flipped, as the speculative data would; no completion at
-  /// the contract (the miss indication, CCV_LAT_L1_ECC's contract); the
-  /// corrected data and then the completion CCV_LAT_L1_ECC + 2 cycles after
-  /// the data, as a miss's would come (held_, data before completion).
-  /// Corrected beats alone (the controls), each at its cycle.
-  std::vector<std::pair<uint64_t, Q>> ecc_beats_;
+  /// L1 hits queued for their data's cycle, CCV_LAT_L1_ECC ahead of the
+  /// completion's contract (AR 368). A line with a non-zero syndrome never
+  /// gets here: its answer is withheld for DCU's second (DI-134).
   std::deque<Timed> timed_;
 
   std::map<unsigned, Memop> memop_;
@@ -377,7 +369,6 @@ private:
     for (const Timed &t : held_) if (tidIn(t.cmpl.tid) || tidIn(t.data.tid)) return true;
     for (const Hint &h : hints_) if (tidIn(h.q.tid)) return true;
     for (const auto &f : late_faults_) if (tidIn(f.second.tid)) return true;
-    for (const auto &e : ecc_beats_) if (tidIn(e.second.tid)) return true;
     for (unsigned w = 0; w != 32; ++w)
       if (in(w) && (rdy_.owed(w) || orphans_.count(w) && orphans_.at(w))) return true;
     return false;
@@ -707,7 +698,9 @@ private:
   /// Of those, the ones whose first answer was a CE (CCV_DCU_CE_SECOND,
   /// DI-134): their second is DCU's corrected re-read, clean, hit or not.
   std::set<unsigned> ce_first_;
-  const bool ce_second_ = envOn("CCV_DCU_CE_SECOND");
+  /// Always on since the flip (TI-728/729, MA rev 445 (2)): the MIU keeps
+  /// only the flag (MI-151 (2)), so a CE's line is never corrected here.
+  static constexpr bool ce_second_ = true;
   /// True when any word of the answer's line has a double-bit syndrome. No
   /// ue field rides dcu_miu_rsp: R2's syndrome is the only mark.
   static bool lineUe(const Bits &payload, uint32_t data_lsb, uint32_t chk_lsb) {
@@ -1341,12 +1334,12 @@ private:
         // the second, from DCU's fill, is taken as the id's one answer.
         const bool ue = lineUe(m.payload, field(c.dcu_miu, "read_data").lsb,
                                field(c.dcu_miu, "check_bits").lsb);
-        // Under CCV_DCU_CE_SECOND (DI-134, MA rev 441 (2) and 443) a CE is
-        // answered twice too: the first answer's non-zero syndrome withholds
-        // the completion as a UE's does, and the second, DCU's corrected
-        // re-read, must be clean; the model's own correction (fixLine below)
-        // then never finds a syndrome. Control ce-close-first takes the CE's
-        // first answer as the id's one, so its second finds no id.
+        // A CE is answered twice too (DI-134; MA revs 441 (2), 443, 445):
+        // the first answer's non-zero syndrome withholds the completion as a
+        // UE's does, and the second, DCU's corrected re-read, carries no CE
+        // syndrome. The MIU never corrects a line. Control ce-close-first
+        // takes the CE's first answer as the id's one, its line uncorrected,
+        // so its second finds no id.
         const bool ce = ce_second_ && !ue &&
                         !lineClean(getLine(m.payload, field(c.dcu_miu, "read_data").lsb), m.payload,
                                    field(c.dcu_miu, "check_bits").lsb);
@@ -1354,7 +1347,10 @@ private:
         if (ce_first_.erase(id)) {
           // A UE on the re-read takes the UE path (MA rev 445): the id stays
           // live (still in ue_first_) for DCU's fill. A CE on it is a CHECK.
-          if (ue) continue;
+          if (ue) {
+            pbin("ue_on_ce_second");   // MA rev 445 (1)
+            continue;
+          }
           ue_first_.erase(id);
           if (!lineClean(getLine(m.payload, field(c.dcu_miu, "read_data").lsb), m.payload,
                          field(c.dcu_miu, "check_bits").lsb))
@@ -1378,8 +1374,7 @@ private:
         if (fl != fills_.end()) {
           // A window fill: every slot its line holds (TI-31).
           Windows &t = win_[fl->second.cta];
-          Line ln = getLine(m.payload, field(c.dcu_miu, "read_data").lsb);
-          fixLine(ln, m.payload, field(c.dcu_miu, "check_bits").lsb);
+          const Line ln = getLine(m.payload, field(c.dcu_miu, "read_data").lsb);
           if (t.gen == fl->second.gen) fillWindows(t, fl->second.line, ln);
           fills_.erase(fl);
           ids_.release(id);
@@ -1429,10 +1424,9 @@ private:
         ids_.release(id);
         for (Job &j : jobs_)
           if (j.serial == serial) {
-            // R2: the syndrome over the slot's code words, the line corrected.
-            Line ln = getLine(m.payload, field(c.dcu_miu, "read_data").lsb);
-            if (fixLine(ln, m.payload, field(c.dcu_miu, "check_bits").lsb)) j.ecc = true;
-            j.got[line] = ln;
+            // Every answer taken here is clean: a syndrome withheld it above
+            // (a CE's re-read, a UE's fill).
+            j.got[line] = getLine(m.payload, field(c.dcu_miu, "read_data").lsb);
             if (!get(m.payload, c.dcu_miu, "hit")) j.hit = false;
             if (get(m.payload, c.dcu_miu, "mlc_miss")) {
               // name_kept_partial (OA 550, model-only): at a load's first
@@ -1515,27 +1509,6 @@ private:
       constexpr uint64_t kEcc = ccv::prov::kLatL1Ecc;
       if (t.at == now_ && free(c.miu_rcu, t.data.slot) &&
           (kEcc != 0 || free(c.miu_ooe, t.cmpl.slot))) {
-        const bool ecc = t.ecc;
-        if (ecc) {
-          // The speculative data, one bit wrong, on time; the corrected
-          // beat and its completion as a miss's (held_). The controls:
-          // ecc-no-fix completes on time and never corrects; ecc-cmpl-on-time
-          // corrects later but completes on time, so OOE keeps the
-          // dependants that read the bad value.
-          Q bad = t.data;
-          flipLoadBit(bad.msg);
-          sendRcu(bad.slot, bad.msg, bad.tid);
-          if (k_.brk == "ecc-no-fix") {
-            late_faults_.push_back({now_ + kEcc, t.cmpl});
-          } else if (k_.brk == "ecc-cmpl-on-time") {
-            late_faults_.push_back({now_ + kEcc, t.cmpl});
-            ecc_beats_.push_back({now_ + kEcc + 2, t.data});
-          } else {
-            held_.push_back({now_ + kEcc + 2, t.data, t.cmpl});
-          }
-          k_.hit("l1_ecc_fix");
-          continue;
-        }
         if (kEcc == 0) sendCmpl(t.cmpl.slot, t.cmpl.msg, t.cmpl.tid);
         else late_faults_.push_back({now_ + kEcc, t.cmpl});
         if (k_.brk == "late-hit-data")
@@ -1609,9 +1582,6 @@ private:
     passes();
     for (auto it = late_faults_.begin(); it != late_faults_.end();)
       if (it->first <= now_) { to_ooe_.push_back(it->second); it = late_faults_.erase(it); }
-      else ++it;
-    for (auto it = ecc_beats_.begin(); it != ecc_beats_.end();)
-      if (it->first <= now_) { to_rcu_.push_back(it->second); it = ecc_beats_.erase(it); }
       else ++it;
     for (auto it = held_.begin(); it != held_.end();)
       if (it->at <= now_) {
@@ -1827,13 +1797,6 @@ private:
   /// exactly one (ccv_miu_ooe), so it frees the memop's queue entry, and so
   /// its credit (MA-5). An atomic's more = 1 is not a second completion of
   /// this memop: OOE re-issues the steps as new memops (AR-21).
-  /// One bit of the lowest active lane's data flipped: what a single-bit
-  /// error in the array leaves in the speculative data.
-  void flipLoadBit(Bits &m) {
-    const Ch &c = ch();
-    const unsigned l = __builtin_ctz(uint32_t(get(m, c.miu_rcu, "active_mask")));
-    putLane(m, c.miu_rcu, "load_data", l, getLane(m, c.miu_rcu, "load_data", l) ^ 1u);
-  }
 
   // CCV_MIU_DISCARD_BOUND (MA rev 330 (a)), local until TI adds the param;
   // provisional until miu_out's RTL confirms it. From the discard landing to
@@ -2120,7 +2083,7 @@ private:
       bool live = false;
       for (const Job &j : jobs_) live = live || (!j.store && j.tid == t);
       for (const Q &q : to_rcu_) live = live || q.tid == t;
-      for (const Timed &x : timed_) live = live || (x.data.tid == t && !x.ecc);
+      for (const Timed &x : timed_) live = live || x.data.tid == t;
       for (const Timed &x : held_) live = live || x.data.tid == t;
       if (!live) { it = spared_.erase(it); continue; }
       n += it->second == w;
@@ -4099,7 +4062,7 @@ private:
         // Queued for the data's cycle, CCV_LAT_L1_ECC ahead of the
         // completion's contract (AR 368).
         timed_.push_back({job_.due - ccv::prov::kLatL1Ecc, {job_.addr_slot, d, job_.tid},
-                          {job_.memop_slot, cmpl(job_), job_.tid}, false, job_.ecc});
+                          {job_.memop_slot, cmpl(job_), job_.tid}});
       } else if (job_.inelig && now_ <= job_.due) {
         // An ineligible load completes past the contract's cycle, never on
         // or before it (MA-4: no completion at H+7; A-46, V-44).
@@ -4290,7 +4253,7 @@ private:
     a1_used_now_ = 0;
   }
   bool busy() const override {
-    return cred_pend_ent_ || cred_pend_std_ || !jobs_.empty() || !drops_.empty() || !late_faults_.empty() || !held_.empty() || !ecc_beats_.empty() || !order_.empty() || !stores_.empty() || !timed_.empty() ||
+    return cred_pend_ent_ || cred_pend_std_ || !jobs_.empty() || !drops_.empty() || !late_faults_.empty() || !held_.empty() || !order_.empty() || !stores_.empty() || !timed_.empty() ||
            !hints_.empty() || !orphan_.empty() || anyOwed() || !ue_first_.empty() ||
            !rec_drop_.empty() || !addr_wait_.empty() ||
            !spm_out_.empty() || !spm_orphan_.empty() ||
