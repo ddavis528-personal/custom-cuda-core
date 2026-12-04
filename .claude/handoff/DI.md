@@ -36,34 +36,19 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-000000. GATING the rarb bundle: main checkout cb160f0ac (merge of di-rarb
-   bcec831a6: dcu_fill bnl/fpend ports, dcu_rslot, dcu_rarb with DI-149's
-   sl lead and its lint retag, the model's credit-after-choice DI-148;
-   gate-scratch/DI-uemerge). Job log
-   ~/ccv-logs/job-gate-push-20261204-205302-5652.log, waited on by a
-   background gate-wait. The earlier rarb gate (b63074052) was killed:
-   whole-tree `tools/lint-rtl.py -q` (the gate's s1d) found 20 CCV-L23/L04
-   findings in rarb. ALWAYS run whole-tree lint -q before gating new RTL;
-   single-file lint lacks the cross-file context.
-   On pass: DI tab row (DI-150) answering MA rev 456/457 (DI-148
-   conditions: credit-short bins in, pricing on S1 + cm128 still owed;
-   DI-149 rarb done; bctl next), price dcu_rsp_credit_short (never beside a
-   gate), and gate the next bundle.
-   NEXT BUNDLE (uncommitted in worktree scratchpad/rarb): dcu_bctl avl/aown/
-   aoslot (copies of oq|wn's, wn's next values and slot_q, from flops),
-   aage (waiter's deadline gdl_q captured with grid_q; oage at o_en:
-   ts - gdl + 1 >= 0; launch c+3 = the model's t - born >= age),
-   assertions bctl_answer_one and bctl_answer_lead, bench checks
-   (avl/aown/aoslot exact, aage per late answer, cov answer_aged; the
-   threshold mutants +-1 fail), ngd.json required 0 for the four ports.
-   OPEN QUESTION for MA (in DI-150): "assert no exclusive request is
-   answered" fires as written: bctl answers exclusive hits and the model
-   answers AtomRead with an owned line. Ask where it belongs.
-   dcu_park (worktree scratchpad/uem2, gate-scratch/DI-park 21904499a)
-   still waits on TI's e3ad85a3 (READ_TO_SLOT 5). DI tab's last row is
-   DI-149 (.267592, rev 186). Tools: scratchpad ngdtrace6.py, cgbudget.py.
-   Copy rtl/generated and sim/generated from the main checkout into a
-   fresh worktree before building benches there.
+000000. GATING the bctl bundle: main checkout c65cc5911 (merge of di-rarb
+   a4cd77ead: dcu_bctl avl/aown/aoslot/aage leads for rarb (DI-149, MA rev
+   457), dcu_test bounds from params (DI-143)). Job log
+   ~/ccv-logs/job-gate-push-20261204-232412-11441.log (background gate-wait).
+   The rarb bundle PASSED and is pushed (7722c9b6e). DI-150 written (rev
+   187, row .270587) and MA notified: it asks MA where rev 457's "no
+   exclusive request is answered" assertion belongs (fires as written).
+   ALWAYS run whole-tree `tools/lint-rtl.py -q` before gating new RTL.
+   On pass: price dcu_rsp_credit_short on S1 + coremark128 (never beside a
+   gate; DI-148), then dcu_park once TI's READ_TO_SLOT 5 (e3ad85a30) lands.
+   MI's CE_SECOND flip (mi-spare) merged DI's test fix df7641064
+   (gate-scratch/DI-r2s5, on 9259cbac3) as fcd438528 and is regating;
+   MI rings the pushed hash. Merge it at once when it lands.
 0000000. TI-714 (DA decision): one sweep integrator, SW. From SW's first
    SWEEP-n row: DI runs no repo sweep of its own (disable the daily sweep
    task trig_012HeCB5PRdC5uQzvjzTtU7g then, keep the register read), merges
