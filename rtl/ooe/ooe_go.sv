@@ -879,11 +879,17 @@ module ooe_go #(
   // one while it has more than its take now (tko_nx) and its take in transit
   // (tko) remove, and no squash of it is in flight. While it holds, the
   // allowances' gate stays shut (he_en_covers below checks it).
-  logic [3:0] vr_cq01h;          // each credit's v at 2R, plus the take's margin under the pool lead, or more
+  // The take (tko_nx, late: it comes from the heads' attributes) joins last:
+  // the three cases (no pool lead or none taken, one taken, more) are
+  // exclusive, so each credit's check is precomputed per case (av) and the
+  // take only selects one; a warp's kept head is likewise its take's select
+  // over what each take would leave (hx).
+  logic [2:0] av_cq01h;          // every credit's v at 2R plus the case's margin, or more
+  logic vt_cq01h;                // the margin over a credit's index (one per credit, per case)
   logic tk0_cq01h, tk1_cq01h;    // the heads taken now: none, or one
   int unsigned vm;               // the margin
+  logic [S*(R+1)-1:0] hx_cq01h;  // a warp keeps a head if it takes b now
   logic [S-1:0] hr_cq01h;        // a warp that keeps a head
-  logic hr2_cq01h;              // some warp does
   logic hsat_nx_cq02h;
   always_comb begin
     tk0_cq01h = 1'b1;
@@ -892,28 +898,31 @@ module ooe_go #(
       tk1_cq01h = (tk1_cq01h & tko_nx_cq01h[s * (R + 1)]) | (tk0_cq01h & tko_nx_cq01h[s * (R + 1) + 1]);
       tk0_cq01h = tk0_cq01h & tko_nx_cq01h[s * (R + 1)];
     end
-    for (int c = 0; c < 4; c++) begin
-      vr_cq01h[c] = 1'b0;
-      for (int k = 0; k < R + 1; k++)
-        for (int t = 0; t < 3; t++) begin
-          // t: no pool lead or none taken (0), one taken (1), more (2)
-          vm = t == 0 ? 0 : t == 1 ? (R < 2 ? R : 2) : R;
-          vr_cq01h[c] = vr_cq01h[c] | (pl_cq02h[c * (R + 1) + k] &
-                                       (t == 0 ? (~pool_en_cq01h | tk0_cq01h) : t == 1 ? (pool_en_cq01h & tk1_cq01h) :
-                                                 (pool_en_cq01h & ~tk0_cq01h & ~tk1_cq01h)) &
-                                       (px_cq01h[c * LX +: LX] >= LX'(2 * R + vm + k)));
-        end
+    for (int t = 0; t < 3; t++) begin
+      // t: no pool lead or none taken (0), one taken (1), more (2)
+      vm = t == 0 ? 0 : t == 1 ? (R < 2 ? R : 2) : R;
+      av_cq01h[t] = 1'b1;
+      for (int c = 0; c < 4; c++) begin
+        vt_cq01h = 1'b0;
+        for (int k = 0; k < R + 1; k++)
+          vt_cq01h = vt_cq01h | (pl_cq02h[c * (R + 1) + k] & (px_cq01h[c * LX +: LX] >= LX'(2 * R + vm + k)));
+        av_cq01h[t] = av_cq01h[t] & vt_cq01h;
+      end
     end
     for (int s = 0; s < S; s++) begin
       hr_cq01h[s] = 1'b0;
-      for (int a = 0; a < R + 1; a++)
-        for (int b = 0; b < R + 1; b++)
-          if (a + b < H) hr_cq01h[s] = hr_cq01h[s] | (tko_cq02h[s * (R + 1) + a] & tko_nx_cq01h[s * (R + 1) + b] & hv_cq01h[s * H + a + b]);
-      hr_cq01h[s] = hr_cq01h[s] & ~sq_l_cq00h[s] & ~sq_cq01h[s];
+      for (int b = 0; b < R + 1; b++) begin
+        hx_cq01h[s * (R + 1) + b] = 1'b0;
+        for (int a = 0; a < R + 1; a++)
+          if (a + b < H) hx_cq01h[s * (R + 1) + b] = hx_cq01h[s * (R + 1) + b] | (tko_cq02h[s * (R + 1) + a] & hv_cq01h[s * H + a + b]);
+        hx_cq01h[s * (R + 1) + b] = hx_cq01h[s * (R + 1) + b] & ~sq_l_cq00h[s] & ~sq_cq01h[s];
+        hr_cq01h[s] = hr_cq01h[s] | (tko_nx_cq01h[s * (R + 1) + b] & hx_cq01h[s * (R + 1) + b]);
+      end
     end
-    hr2_cq01h = |hr_cq01h;
-    hsat_nx_cq02h = (&vr_cq01h) & ~rbusy_l_cq00h & ~rbusy_cq01h & hr2_cq01h;
+    hsat_nx_cq02h = ~rbusy_l_cq00h & ~rbusy_cq01h;
     for (int c = 0; c < 4; c++) hsat_nx_cq02h = hsat_nx_cq02h & he_cq02h[c * (R + 1) + R];
+    hsat_nx_cq02h = hsat_nx_cq02h & (|hr_cq01h) &
+                    ((~pool_en_cq01h | tk0_cq01h) ? av_cq01h[0] : tk1_cq01h ? av_cq01h[1] : av_cq01h[2]);
   end
   // And at any value: the allowances next cycle are this cycle's next value
   // (taken when the gate is open, equal to the register when it is shut, as

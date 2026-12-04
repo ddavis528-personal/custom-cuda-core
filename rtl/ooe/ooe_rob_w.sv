@@ -384,6 +384,12 @@ module ooe_rob_w #(
     rotl = r;
   endfunction
 
+  // A half of a slot's entries, ORed: the low D/2 (h 0) or the rest (h 1).
+  function automatic logic wth(input logic [D-1:0] x, input int h);
+    wth = 1'b0;
+    for (int i = 0; i < D; i++) if ((i >= D / 2) == (h != 0)) wth = wth | x[i];
+  endfunction
+
   // A window's count: its highest port retiring (the ports retire in order).
   function automatic logic [LA-1:0] nrw(input logic [RP-1:0] w);
     nrw = '0;
@@ -1268,6 +1274,19 @@ module ooe_rob_w #(
                         rd_s_cq02h[s] | (|hd_cq02h[s * D +: D]);
       win_en_cq02h[s] = ptr_en_cq02h[s] | fp_en_cq02h[s] | cm_en_cq02h[s] | ft_q_cq02h[s];
     end
+  // The completion registers' gates, a half of the slot's entries each (CG-2
+  // at D 36: each cone reads its own half's waiting and held entries only).
+  // A completion changes only an entry waiting for one, and a hold only a
+  // held entry (cm_half_covers below holds it).
+  localparam int DL = D / 2;
+  logic [2*S-1:0] cmh_en_cq02h;
+  always_comb
+    for (int s = 0; s < S; s++)
+      for (int h = 0; h < 2; h++) begin
+        cmh_en_cq02h[s * 2 + h] = (((|dn_q_cq02h) | (|cm_q_cq02h)) & wth(v_cq02h[s * D +: D] & ~cmp_q_cq02h[s * D +: D], h)) |
+                                  ev_q_cq02h[s] | (|w_cq02h[s * RP +: RP]) | (fl_q_cq02h & ~ufh_cq02h[s * NC]) | ar_q_cq02h[s] |
+                                  rd_s_cq02h[s] | wth(hd_cq02h[s * D +: D], h);
+      end
   // te_q: the tail one-hot past the registered allocation (toh rotated by al_r), its
   // own flop so the squash read starts there (OA 431, re:OI-167). It moves only on an
   // arrival (al_q), a release or a squash: in the cycle after an arrival alone (ar_q)
@@ -1340,24 +1359,28 @@ module ooe_rob_w #(
     end
     // The completion terms: reset, and cleared as their entry retires, so
     // a free entry holds none; complete, payload under the valid bits.
-    always_ff @(posedge ooe_core_clk) begin
-      if (cm_en_cq02h[gs]) cmp_q_cq02h[gs * D +: D] <= cmp_nx_cq02h[gs * D +: D];
-    end
-    always_ff @(posedge ooe_core_clk) begin
-      if (rst_r01h) begin
-        dn_cq02h[gs * D +: D]           <= '0;
-        md_cq02h[gs * D +: D]           <= '0;
-        cp_cq02h[gs * D +: D]           <= '0;
-        am_cq02h[gs * D +: D]           <= '0;
-        oc_cq02h[gs * D * NR * RCW +: D * NR * RCW] <= '0;
-        rc_cq02h[gs * D * 2 +: D * 2]   <= '0;
-      end else if (cm_en_cq02h[gs]) begin
-        dn_cq02h[gs * D +: D]           <= dn_nx_cq02h[gs * D +: D];
-        md_cq02h[gs * D +: D]           <= md_nx_cq02h[gs * D +: D];
-        cp_cq02h[gs * D +: D]           <= cp_nx_cq02h[gs * D +: D];
-        am_cq02h[gs * D +: D]           <= am_nx_cq02h[gs * D +: D];
-        oc_cq02h[gs * D * NR * RCW +: D * NR * RCW] <= oc_nx_cq02h[gs * D * NR * RCW +: D * NR * RCW];
-        rc_cq02h[gs * D * 2 +: D * 2]   <= rc_nx_cq02h[gs * D * 2 +: D * 2];
+    for (genvar gh = 0; gh < 2; gh++) begin : g_cmh
+      localparam int LO = gs * D + (gh == 0 ? 0 : DL);   // the half's first entry
+      localparam int N  = gh == 0 ? DL : D - DL;         // and its entries
+      always_ff @(posedge ooe_core_clk) begin
+        if (cmh_en_cq02h[gs * 2 + gh]) cmp_q_cq02h[LO +: N] <= cmp_nx_cq02h[LO +: N];
+      end
+      always_ff @(posedge ooe_core_clk) begin
+        if (rst_r01h) begin
+          dn_cq02h[LO +: N]                      <= '0;
+          md_cq02h[LO +: N]                      <= '0;
+          cp_cq02h[LO +: N]                      <= '0;
+          am_cq02h[LO +: N]                      <= '0;
+          oc_cq02h[LO * NR * RCW +: N * NR * RCW] <= '0;
+          rc_cq02h[LO * 2 +: N * 2]              <= '0;
+        end else if (cmh_en_cq02h[gs * 2 + gh]) begin
+          dn_cq02h[LO +: N]                      <= dn_nx_cq02h[LO +: N];
+          md_cq02h[LO +: N]                      <= md_nx_cq02h[LO +: N];
+          cp_cq02h[LO +: N]                      <= cp_nx_cq02h[LO +: N];
+          am_cq02h[LO +: N]                      <= am_nx_cq02h[LO +: N];
+          oc_cq02h[LO * NR * RCW +: N * NR * RCW] <= oc_nx_cq02h[LO * NR * RCW +: N * NR * RCW];
+          rc_cq02h[LO * 2 +: N * 2]              <= rc_nx_cq02h[LO * 2 +: N * 2];
+        end
       end
     end
     // The window and its copies, on everything its next value reads: the
@@ -2218,7 +2241,9 @@ module ooe_rob_w #(
       ow_w_nx_cq02h[r] = ow_en_cq02h[r] ? (!rw_en_cq02h[r] && bo_wrong_cq02h) : ow_w_cq02h[r];
     for (int s = 0; s < S; s++) begin
       rs_w_nx_cq02h[s] = (|ow_w_nx_cq02h[s * NK +: NK]) | bo_vw_nx_cq02h;
-      rs_en_cq02h[s]   = (|(cmp_q_cq02h[s * D +: D] & br_cq02h[s * D +: D] & ~rsv_cq02h[s * D +: D] & {D{rs_w_cq02h[s]}}))
+      // rs_w after the OR, not on each entry: a fanout of one, not of D
+      // (RA-33's inverter tree), keeps the enable within CG-2's 8 at D 36.
+      rs_en_cq02h[s]   = (rs_w_cq02h[s] & (|(cmp_q_cq02h[s * D +: D] & br_cq02h[s * D +: D] & ~rsv_cq02h[s * D +: D])))
                        | rd_s_cq02h[s];
     end
   end
@@ -2503,6 +2528,25 @@ module ooe_rob_w #(
   always_comb
     for (int s = 0; s < S; s++)
       r0_short_cq02h[s] = (LB + 1)'(al_n_cq02h[s * LA +: LA]) > {1'b0, r0_cq02h[s * LB +: LB]};
+  // A half's completion gate shut, where the slot's whole gate would have
+  // clocked it, holds every register it clocks: the split changes nothing
+  // but when a free entry's complete bit clears (every reader masks it with
+  // the valid bit but rs_en, a superset; the allocation rewrites it).
+  logic [2*S-1:0] cmh_off_cq02h;
+  always_comb
+    for (int s = 0; s < S; s++)
+      for (int h = 0; h < 2; h++) begin
+        cmh_off_cq02h[s * 2 + h] = 1'b0;
+        for (int i = 0; i < D; i++)
+          if ((i >= D / 2) == (h != 0))
+            cmh_off_cq02h[s * 2 + h] = cmh_off_cq02h[s * 2 + h] | (cm_en_cq02h[s] && !cmh_en_cq02h[s * 2 + h] &&
+              (v_cq02h[s * D + i] && cmp_nx_cq02h[s * D + i] != cmp_q_cq02h[s * D + i] || dn_nx_cq02h[s * D + i] != dn_cq02h[s * D + i] ||
+               md_nx_cq02h[s * D + i] != md_cq02h[s * D + i] || cp_nx_cq02h[s * D + i] != cp_cq02h[s * D + i] ||
+               am_nx_cq02h[s * D + i] != am_cq02h[s * D + i] ||
+               oc_nx_cq02h[(s * D + i) * NR * RCW +: NR * RCW] != oc_cq02h[(s * D + i) * NR * RCW +: NR * RCW] ||
+               rc_nx_cq02h[(s * D + i) * 2 +: 2] != rc_cq02h[(s * D + i) * 2 +: 2]));
+      end
+  `CCV_ASSERT(cm_half_covers, rst_r01h || cmh_off_cq02h == '0)
   `CCV_ASSERT(run_covers_count, r0_short_cq02h == '0)
   // A squash's cycle allocates nothing in its slot (the go holds it: the
   // model drops the warp's decode queue first); the fills it leaves owed fit
