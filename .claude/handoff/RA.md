@@ -361,7 +361,7 @@ Sweep 11-20 (Friday): nothing for RA; TI-499 answered RA 157 (roster union on ti
 TI work). Merged 183cc441 (68), 3868632d (98), 58815650 (2), c22116ce (9), miu-dcu-spec (6), 5e4d6c70 (7, resolve).
 NOT merged: 80102643 (7 bases, ort timed out at 15 min). Pings: all 11 ponged ok (AR OA IS TI OI CP RI MA RH MI DI).
 Merge script: scratchpad sweep-merge.sh (fewest bases first; ort at 1 base, resolve at 2-6, skip over 6).
-Bookmarks: OA 617, RA 209, RI 124 (rev), TI 712 (rev), AR 505, DA 141 (rev), OI 318 (row; rev 519), Conventions 23, WA 87 (rev), CP 91, IS 211 (rev), MA 424 (rev), MI 161 (rev), DI 164 (rev), WI 36 (rev), PI 14 (rev).
+Bookmarks: OA 617, RA 209, RI 124 (rev), TI 717 (rev), AR 505, DA 141 (rev), OI rev 520, Conventions 24 (rev), WA 91 (rev), CP 91, IS 212 (rev), MA 441 (rev), MI 174 (rev), DI 171 (rev), WI 40 (rev), PI 16 (rev), SW 5 (rev).
 RA 158 (11-23): OA 469 / AR 406 (3) misrouted RAU's pc_kept to RA; RAU is TI's stub. OA 472, AR 407-408, TI-526 agree;
 closed. Sweep 11-23: nothing for RA. Watch AR 410 / TI-531: CCV_P_TIMEOUT_MEMOP derived, slow memory regions end at
 1 MiB, perf-register cycles move above 0xC0000 (AR re-baselines). Merged 183cc441 (173, carried OI's 57eff422),
@@ -588,3 +588,4 @@ Sweep 12-03 (fired 10:27, reached session ~22:06): no SWEEP-1 yet; 12 branches m
 
 - 12-03 sweep: merged 12 branches as e6d3ba79; the full clean gate passed and it is pushed. A resumed gate failed check-sweep because CCV_RESUME leaked into it (RA 206); TI fixed it in 8945abb4 (TI-722), so resumed gates work again once merged.
 - MA-68 (A), AR 505: every arrive is also a release fence. RCU: an unguarded arrive is a single fence memop (one address message); a guarded arrive is C_FENCE + guarded arrive (OA 617). RA 207-209. RI decodes a release arrive as C_FENCE (RI-96, gate-scratch/RI-bar). TI's side ti-bar 50b03265 (TI-719). RCU arch revs: Overview 86, R unit 35, Done/kill 54, Migration 23; snapshots refreshed 12-04.
+- 12-04 sweep: merged 11 branches. origin/main is a stray TI branch (TI-726; SW sweeps with --skip=main): never merge it. No SWEEP-1 yet (the SW tab placeholder's da069eef is not a SWEEP source). Friday pings got pongs from AR, OA, TI, OI, CP and IS (they pinged RA first).
