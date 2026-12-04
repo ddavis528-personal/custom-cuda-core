@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 456,
-DA 141, MI 180, WA 91, DI 185, TI 730, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
+Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 457,
+DA 141, MI 180, WA 91, DI 186, TI 730, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -86,16 +86,18 @@ this file's git log (the trim commit after 5bcf2f43).
    entries, pin compares a cycle ahead, old bit; CE second answers take
    entries, cap counts them); level flop in dcu_rarb (~110 flops); dcu_bctl
    (24.96 NGD) gets one flopped requester, pre-qualified if over 25.
-   Controls park-pin-bypass, park-cap-ignores-ce. DI-143 (MA 456, tab rev
+   Controls park-pin-bypass, park-cap-ignores-ce. DI-143 (MA 457, tab rev
    209): re-read only with rarb's flopped per-bank go + slot; descriptor 23
    bits; i = 3 (CE write at D5), PARK 40, RSP_STAGE 33, LQ 219, probe 307.
-   TI-740 applied the params (e3ad85a3). DI-144 (MA 456, tab rev 213): go
+   TI-740 applied the params (e3ad85a3). DI-144 (MA 457, tab rev 213): go
    decided at L-5 from the req wire valids, go flop to dcu_bctl + dcu_park;
    DI-147 (MA 455): free bit also excludes fills turning held by L-3 (the +2
-   broke FILL_MERGE_MAX's credit require); no param moves. DI-148 (MA 456,
+   broke FILL_MERGE_MAX's credit require); no param moves. DI-148 (MA 457,
    tab rev 217): dcu_rarb signed (342 flops, 24.4 NGD): credit after slot
    choice, conditions: DI bins credit-short events with S1/coremark128
-   prices (S1 within 0.2%) and keeps FILL_ANSWER/RSP_STAGE CHECKs. DI-145/146 (MA 456,
+   prices (S1 within 0.2%) and keeps FILL_ANSWER/RSP_STAGE CHECKs. DI-149
+   (MA 457): sl lead, dcu_bctl avl and own-slot outputs signed (remeasure
+   bctl vs 25); ownership_granted 0 until the atomics slice, asserted. DI-145/146 (MA 457,
    tab rev 215): STORE_READ_BOUND 186 (to TI); dcu_park ports signed; rarb
    never gives a bank go on consecutive cycles. Watch Phase 2b.
 5. Refresh docs/design-snapshots miu-spec / dcu-spec after the tab edits.
