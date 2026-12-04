@@ -66,7 +66,7 @@ public:
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
-                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid",
+                          "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid", "drain_bit_rise",
                           "orphan_kill", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
@@ -640,6 +640,8 @@ private:
   std::map<unsigned, unsigned> dcount_;
   std::multimap<uint64_t, unsigned> dslot_;   ///< one entry per live instance
   bool uncounted_done_ = false;   ///< write-after-drain: one store left uncounted
+  uint64_t drain_lvl_ = 0;     ///< the drain level last sent to RAU (MA-56)
+  bool drain_sent_ = false;
   std::set<uint64_t> spm_skipped_;
   unsigned dpeak_ = 0;
   uint64_t kf_peak_ = 0;             ///< kill_flight_peak (MA-61)              ///< drain_count_peak (slice 7 addendum)  ///< drain-skips-spm: .shared stores never counted
@@ -716,6 +718,10 @@ private:
   std::deque<unsigned> order_;               ///< memops, as OOE issued them
   std::map<unsigned, Job> stores_;           ///< awaiting commit, by rob tag
   std::deque<Job> committed_;
+  /// CCV_MIU_HOLD_STORE=n (model-only, default 0, off): each committed
+  /// store's drain waits n cycles from its commit (MI-100 (14)).
+  const uint64_t hold_store_ = [] { const char *v = std::getenv("CCV_MIU_HOLD_STORE"); return v ? std::strtoull(v, nullptr, 0) : 0ull; }();
+  std::unordered_map<uint64_t, uint64_t> commit_at_;   ///< a held store's commit cycle, by identity
   /// A load's fault, held to its L1 contract cycle (V-44).
   std::vector<std::pair<uint64_t, Q>> late_faults_;
   /// Jobs in flight, oldest first, up to CCV_MIU_PIPES (AR-19): each sends
@@ -876,6 +882,26 @@ private:
     // up is a write-bearing memop whose end was never counted down, which
     // would hold RAU's done for ever.
     if (kmask_) killAnswer(kmask_, true);
+    // MA-56: the drain level to RAU, bit s = (count[s] == 0), from a flop at
+    // MIU's output: the counts as the last cycle left them. A level with no
+    // credit; RAU holds the last value it took, so it goes when it changes.
+    // Control drain-level-ones drives every slot drained, as the stub does:
+    // RAU then frees, zeroes and finishes a CTA under its unanswered writes.
+    {
+      uint64_t lvl = 0;
+      for (unsigned s = 0; s != ccv::prov::kMaxCta; ++s) {
+        const auto d = dcount_.find(s);
+        if (d == dcount_.end() || !d->second || ctl("drain-level-ones")) lvl |= uint64_t(1) << s;
+      }
+      if ((!drain_sent_ || lvl != drain_lvl_) && can(c.miu_rau_drain, 0)) {
+        Bits d = msgOf(c.miu_rau_drain);
+        put(d, c.miu_rau_drain, "drained_slots", lvl);
+        send(c.miu_rau_drain, 0, d, makeUid(IdClass::kNone, 0));
+        if (drain_sent_ && (lvl & ~drain_lvl_)) pbin("drain_bit_rise");
+        drain_lvl_ = lvl;
+        drain_sent_ = true;
+      }
+    }
     if (!dslot_.empty() && atom_.empty() && !busy())
       for (const auto &d : dcount_)
         if (d.second) {
@@ -1183,7 +1209,10 @@ private:
         }
         if (get(m.payload, c.ooe_ret, "commit_or_discard")) {
           if (k_.brk == "drop-store" && !dropped_) { dropped_ = true; storeGone(it->second); }
-          else committed_.push_back(it->second);
+          else {
+            committed_.push_back(it->second);
+            if (hold_store_) commit_at_[it->second.tid] = now_;
+          }
           // drain-early (slice 7 addendum): the count falls at commit, so the
           // bit is set while the store is still in the MQ; its write must fail.
           if (ctl("drain-early")) drainDown(it->second.tid);
@@ -1836,6 +1865,7 @@ private:
   }
   /// A store's entry, when its life ends: discarded, or drained.
   void storeGone(const Job &j) {
+    commit_at_.erase(j.tid);
     drainDown(j.tid);
     if (!j.entry) return;
     if (keep_.count(j.tid)) {
@@ -2026,6 +2056,17 @@ private:
       std::set<unsigned> seen;
       for (auto it = committed_.begin(); it != committed_.end(); ++it) {
         if (!seen.insert(it->warp).second) continue;
+        // CCV_MIU_HOLD_STORE=n (MI-100 (14), WA-24 (14)): the warp's head
+        // waits n cycles from its commit, so a store outlives its CTA's last
+        // exit and RAU's drain_wait must see the bit low (MI-101).
+        if (hold_store_) {
+          const auto ca = commit_at_.find(it->tid);
+          if (ca != commit_at_.end() && now_ < ca->second + hold_store_) {
+            k_.hit("store_held");
+            continue;
+          }
+          if (ca != commit_at_.end()) commit_at_.erase(ca);
+        }
         const uint64_t since = head_at_.emplace(it->tag, now_).first->second;
         const bool waits = inFlight(*it, kAnyWrite) || held(*it);
         if (waits) {
