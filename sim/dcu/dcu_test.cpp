@@ -613,6 +613,51 @@ int main(int argc, char **argv) {
       else EXPECT(b.rsp(2) == nullptr, "the read is withheld");
     });
 
+  // CCV_DCU_UE_FATAL_AT (MI-100): the first read hit at or after the cycle is
+  // core-fatal and withheld, whatever the line; one before it is answered.
+  test("ue-fatal-at", [] {
+    Config c2 = cfg(9);
+    c2.ue_fatal_at = 200;
+    Bench b2(c2);
+    warm(b2, 0x7000);
+    const uint64_t t0 = b2.t;
+    EXPECT(t0 < c2.ue_fatal_at, "warmed before the cycle (%llu)", (unsigned long long)t0);
+    b2.reqs[t0] = {rd(0, 1, 0x7000)};
+    b2.reqs[c2.ue_fatal_at + 1] = {rd(0, 2, 0x7000)};
+    b2.run(c2.ue_fatal_at + 40);
+    EXPECT(b2.rsp(1) != nullptr, "the read before the cycle is answered");
+    EXPECT(b2.rsp(2) == nullptr && b2.h.bins["ue_fatal"] == 1, "the read after it is withheld, core-fatal");
+  });
+
+  // CCV_DCU_UE_FATAL_AT on a fill's answer (MI-101, MA rev 349): a miss
+  // whose fill lands past the cycle is withheld, and it fires once even
+  // after an earlier core-fatal UE.
+  test("ue-fatal-at-fill", [] {
+    Config c = cfg(9);
+    c.ue_fatal_at = 5;
+    Bench b(c);
+    b.reqs[0] = {rd(0, 1, 0x7000)};   // a miss: its fill lands well past 5
+    b.run(120);
+    EXPECT(b.rsp(1) == nullptr && b.h.bins["dcu_ue_fatal_at"] == 1, "the fill's answer is withheld");
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+  test("ue-fatal-at-after-ue", [] {
+    Config c = cfg(8);
+    c.ue_every = 1;
+    c.ue_fatal_at = 150;
+    Bench b(c);
+    b.reqs[0] = {st(0, 1, 0x8000, 3, 0x5a)};   // owned and dirty
+    b.run(80);
+    b.reqs[b.t] = {rd(0, 2, 0x8000)};          // the dirty line's UE: fatal
+    b.run(b.t + 40);
+    EXPECT(b.h.bins["ue_fatal"] == 1, "the first fatal");
+    warm(b, 0x7000);
+    b.reqs[std::max<uint64_t>(b.t, 151)] = {rd(0, 3, 0x7000)};
+    b.run(std::max<uint64_t>(b.t, 151) + 40);
+    EXPECT(b.h.bins["dcu_ue_fatal_at"] == 1 && b.h.bins["ue_fatal"] == 2 && b.rsp(3) == nullptr,
+           "fires once more after the first, withheld");
+  });
+
   // ECC (MA-28 (c), AR 401): an injected stored-bit error reaches MIU on the
   // read (its check bits are the block's), DCU counts the CE and rewrites the
   // corrected line `gap` cycles on; a read before the rewrite is not held
@@ -1139,6 +1184,62 @@ int main(int argc, char **argv) {
            (unsigned long long)b.h.peaks["dcu_store_booked_max"]);
     EXPECT(b.h.bins["dcu_store_write"] == 3, "three writes");
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
+  // A UE in a store hit's merge read (WA-24 (23), DI-95, DI-96; MA rev 343):
+  // core-fatal, the store acked at its contract but never merged over the
+  // lost bytes, and only that read withheld, so a later load of the line
+  // reads the pre-store data (harmless, the core is dead). The control
+  // dcu-ue-merge-write merges it anyway, which the load then sees.
+  for (bool ctl : {false, true})
+    test(ctl ? "dcu-ue-merge-write-control" : "ue-merge-read", [&] {
+      Config c = cfg(9);
+      c.ue_merge_every = 1;
+      if (ctl) c.brk = "dcu-ue-merge-write";
+      Bench b(c);
+      own(b, bank0(1), 61);
+      const uint64_t P = b.t;
+      b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
+      b.run(P + 40);
+      b.reqs[b.t] = {rd(0, 2, bank0(1))};
+      b.run(b.t + 40);
+      EXPECT(b.rsp(1) && b.rsp(1)->hit && !b.rsp(1)->data, "the store's ack at its contract");
+      EXPECT(b.h.bins["dcu_ue_merge_read"] == 1 && b.h.bins["ue_fatal"] == 1, "core-fatal in the merge read");
+      EXPECT(b.h.peaks.count("dcu_store_read_wait_max"), "the store's queue wait measured");
+      EXPECT(b.rsp(2) && b.rsp(2)->data, "the later load is answered (only the merge read withheld)");
+      if (b.rsp(2) && b.rsp(2)->data) {
+        if (ctl) EXPECT(b.rsp(2)->line[0] == 0x5a, "the control wrote the store");
+        else EXPECT(b.rsp(2)->line[0] != 0x5a, "the store never wrote over the lost bytes");
+      }
+    });
+
+  // CCV_DCU_ST_CONFLICT (AR 484 (4)): a store hit waits k cycles in its bank
+  // queue, its ack still at the contract, its write the gap after its read.
+  test("st-conflict-wait", [&] {
+    Config c = cfg(9);
+    c.st_conflict = 12;
+    Bench b(c);
+    own(b, bank0(1), 61);
+    const uint64_t P = b.t;
+    b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
+    b.run(P + 60);
+    EXPECT(b.rsp(1) && b.rsp(1)->hit, "acked");
+    EXPECT(b.h.peaks["dcu_store_read_wait_max"] == 12, "waited 12 (%llu)",
+           (unsigned long long)b.h.peaks["dcu_store_read_wait_max"]);
+    EXPECT(b.h.bins["dcu_store_write"] == 1 && b.h.fails.empty(), "written, no CHECK");
+  });
+
+  // The proposed CCV_DCU_ST_WAIT_MAX (AR 484 (4), MA-60, DI-102):
+  // BANK_AGE + 2 (2 (QDEPTH - 1) + 2 + 1 + 2 MSHR_PER_BANK) = 146; a store
+  // hit held one cycle past it (CCV_DCU_ST_CONFLICT, the control) is refused.
+  test("st-read-bound-control", [&] {
+    Config c = cfg(9);
+    c.st_conflict = c.age + 2 * (2 * (c.qdepth - 1) + 2 + 1 + 2 * ccv::kDcuMshrPerBank) + 1;
+    Bench b(c);
+    own(b, bank0(1), 61);
+    b.reqs[b.t] = {st(0, 1, bank0(1), 0, 0x5a)};
+    b.run(b.t + 220);
+    EXPECT(refused(b, "past the bound"), "the control is refused");
   });
 
   // A store miss with a load and a store merged behind it (part 3): the

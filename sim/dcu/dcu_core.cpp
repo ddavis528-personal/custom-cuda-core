@@ -531,6 +531,9 @@ bool Core::eligible(unsigned b, size_t i) const {
     // has landed and not reached its D (dcu-order-by-d, the control, lets it go).
     if (a.k == Acc::StoreR && c_.brk != "dcu-order-by-d" && olderPending(a.line, a.req.seq)) return false;
     if (a.k == Acc::StoreR && !bookable(b)) return false;
+    // CCV_DCU_ST_CONFLICT (AR 484 (4)): a store hit loses its bank for k
+    // cycles, as to a conflict, so the done hold's control has a late ue.
+    if (a.k == Acc::StoreR && c_.st_conflict && now_ < a.born + c_.st_conflict) return false;
     if (c_.brk == "dcu-st-noorder") return true;
     // A store read holds its own line from arrival: only another's write
     // blocks it, which its hold count shows as more than the store reads
@@ -911,9 +914,45 @@ void Core::serve(const Acc &a, uint64_t born) {
     if (w->rsv >= 0 && miss_.count(unsigned(w->rsv)) && miss_.at(unsigned(w->rsv)).vread &&
         miss_.at(unsigned(w->rsv)).line != w->line)
       h_.fail(fmt("dcu: a store wrote line %llx after its victim read", w->line));
+    // The store's wait in its bank queue, placement to read (MA rev 343, for
+    // AR's done hold, WA-28): its worst, a peak bin.
+    h_.peak("dcu_store_read_wait_max", now_ - a.born);
+    // CHECK (AR 484 (4), MA-60, DI-102): a store hit reads within the
+    // proposed CCV_DCU_ST_WAIT_MAX of its placement: it ages in BANK_AGE;
+    // then a bank access every 2 cycles goes to, at most, the waiters ahead
+    // of it with their booked writes (2 (QDEPTH - 1)), the writes booked
+    // before it (2), a mispredict's re-read (1) and, since a held fill goes
+    // ahead of an aged waiter, each of its bank's misses' fill write and
+    // victim read (2 MSHR_PER_BANK). CCV_DCU_ST_CONFLICT past it, the
+    // control, must trip it.
+    {
+      const uint64_t bound = c_.age + 2 * (2 * (c_.qdepth - 1) + 2 + 1 + 2 * ccv::kDcuMshrPerBank);
+      if (now_ - a.born > bound)
+        h_.fail(fmt("dcu: a store hit read %llu cycles after its placement, past the bound %llu",
+                    now_ - a.born, bound));
+    }
+    st_.store_rd_wait_max = std::max(st_.store_rd_wait_max, now_ - a.born);
+    // A UE in the merge read (dcu-spec slice 2; WA-24 (23), DI-95) is
+    // core-fatal: DCU withholds the read, so the store never writes over the
+    // lost bytes (AR 370, TI-487); its write leaves the line as it was. Only
+    // that read is withheld (MA rev 343, DI-96 (b)): a later load of the
+    // line may read the pre-store data, harmless with the core dead. Its
+    // ack has launched already or will: dcu_ue_ack_gap_max is the ack to
+    // ccv_dcu_cru_err's ue, the delay WA-24 (8) waits out.
+    const bool mue = c_.ue_merge_every && !ue_raised_ && ++ue_merge_n_ % c_.ue_merge_every == 0;
+    if (mue) {
+      ue_raised_ = true;
+      ue_merge_ack_ = int64_t(a.req.born_p + dOff() + launchOff());
+      h_.hit("dcu_ue_merge_read");
+      h_.hit("ue_fatal");
+      h_.fatal();
+      std::fprintf(stderr, "UE dcu: core-fatal in a store's merge read, line %llx\n",
+                   (unsigned long long)a.line);
+    }
     w->flip = -1;   // the RMW's read corrects, its write is good (MA-28 (c))
     w->ecc_wr = false;
-    merge(w->data, a.req);
+    // dcu-ue-merge-write, the control, writes the store over the lost bytes.
+    if (!mue || c_.brk == "dcu-ue-merge-write") merge(w->data, a.req);
     if (c_.brk != "dcu-st-dirty") {   // the control's write leaves the bit clear
       w->dirty = true;
       h_.dirty(a.line, w->data);
@@ -1721,6 +1760,11 @@ void Core::onFill(const Fill &f) {
       respond(c_.brk == "store-answer-before-merge" ? floorAt() : at_k, s);
       continue;
     }
+    if (fatalAt(m.line, "a fill's answer")) {   // withheld: never owed (MI-101)
+      --m.owed;
+      h_.withheld(r.req_id);
+      continue;
+    }
     s.data = true;
     s.line = l;
     s.mlc_miss = f.miss;
@@ -2014,6 +2058,21 @@ void Core::fixDone() {
 
 // ---- machine errors (AR 370, MA-19; the stub's injection, CCV_DCU_UE_INJECT) --
 
+/// CCV_DCU_UE_FATAL_AT (MI-100, MI-101, MA rev 349): the first read hit or
+/// fill answer at or after the cycle is a core-fatal UE, withheld, once,
+/// even after an earlier UE (to show MIU answers a kill once).
+bool Core::fatalAt(uint64_t line, const char *where) {
+  if (!c_.ue_fatal_at || ue_at_fired_ || now_ < c_.ue_fatal_at) return false;
+  ue_at_fired_ = true;
+  ue_raised_ = true;
+  h_.hit("ue_fatal");
+  h_.hit("dcu_ue_fatal_at");
+  h_.fatal();
+  std::fprintf(stderr, "UE dcu: core-fatal at cycle %llu (CCV_DCU_UE_FATAL_AT) on %s, line %llx\n",
+               (unsigned long long)now_, where, (unsigned long long)line);
+  return true;
+}
+
 /// Every Nth read hit is a double-bit error at the array row the line
 /// occupies (its set and way). A clean line at a row the track table does
 /// not hold, with room in it, is recovered: the row recorded, the line
@@ -2021,6 +2080,7 @@ void Core::fixDone() {
 /// at a recorded row, or a full table is core-fatal (2): ue rises on
 /// ccv_dcu_cru_err. Controls: ue-no-track, ue-dirty-recover.
 int Core::ueOnHit(Way &w) {
+  if (fatalAt(w.line, "a read hit")) return 2;   // MI-100
   if (ue_raised_) return 0;
   const bool aimed = c_.ue_line_set && !ue_line_done_ && w.line == c_.ue_line && now_ >= c_.ue_line_at;
   const bool every = c_.ue_every && !(++ue_hits_ % c_.ue_every);
@@ -2526,6 +2586,12 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   if (ue_raised_ && !ue_sent_) {
     o.ue_raise = true;
     ue_sent_ = true;
+    if (ue_merge_ack_ >= 0) {   // WA-24 (23): the store's ack to the ue
+      const int64_t gap = int64_t(now_) - ue_merge_ack_;
+      if (gap >= 0) h_.peak("dcu_ue_ack_gap_max", uint64_t(gap));
+      else h_.hit("dcu_ue_merge_before_ack");
+      std::fprintf(stderr, "UE dcu: the store's ack to ccv_dcu_cru_err's ue, %lld cycles\n", (long long)gap);
+    }
   }
   if (!busy()) {
     ++st_.idle;

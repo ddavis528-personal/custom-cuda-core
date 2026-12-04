@@ -51,7 +51,7 @@ public:
         {"lookups", s.lookups}, {"hits", s.hits}, {"misses", s.misses}, {"merged", s.merged},
         {"bank_losers", s.losers}, {"waited", s.waited}, {"age_blocks", s.age_blocks},
         {"wp_right", s.wp_right}, {"wp_wrong", s.wp_wrong}, {"store_deferred", s.store_def},
-        {"store_rdwr_cycles", s.rd_wr_cycles}, {"fill_wait", s.fill_wait}, {"fills", s.fills},
+        {"store_rdwr_cycles", s.rd_wr_cycles}, {"store_read_wait_max", s.store_rd_wait_max}, {"fill_wait", s.fill_wait}, {"fills", s.fills},
         {"evicts", s.evicts}, {"notices", s.notices}, {"held_cycles", s.held_cycles},
         {"rsp_credit_wait", s.rsp_credit_wait}, {"at_qdepth", s.at_qdepth},
         {"at_stdata", s.at_stdata}, {"idle", s.idle}};
@@ -117,6 +117,9 @@ private:
       c.ue_line_at = (e && *e == '@') ? std::strtoull(e + 1, nullptr, 10) : 0;
       c.ue_line_set = true;
     }
+    c.ue_merge_every = envU("CCV_DCU_UE_MERGE_INJECT", 0);   // WA-24 (23), DI-95
+    c.ue_fatal_at = envU("CCV_DCU_UE_FATAL_AT", 0);   // MI-100
+    c.st_conflict = envU("CCV_DCU_ST_CONFLICT", 0);   // AR 484 (4)
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
     c.ecc_every = envU("CCV_DCU_ECC_INJECT", 0);
     c.ce_second = envU("CCV_DCU_CE_SECOND", 0) != 0;   // MA rev 441 (2): off until both MIUs take it

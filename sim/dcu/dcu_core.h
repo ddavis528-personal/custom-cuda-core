@@ -186,6 +186,16 @@ struct Config {
   /// cycle is a UE, once, beside or instead of ue_every.
   bool ue_line_set = false;
   uint64_t ue_line = 0, ue_line_at = 0;
+  /// CCV_DCU_UE_MERGE_INJECT: every Nth store hit's merge read a UE, core-fatal
+  /// (dcu-spec slice 2; WA-24 (23), DI-95)
+  unsigned ue_merge_every = 0;
+  /// CCV_DCU_UE_FATAL_AT: the first read hit at or after this cycle is a
+  /// core-fatal UE, withheld (MI-100: a read withheld after a kill began;
+  /// DCU sees no kill, so the run picks a cycle past it). 0 is off.
+  uint64_t ue_fatal_at = 0;
+  /// CCV_DCU_ST_CONFLICT: cycles every store hit waits in its bank queue, as
+  /// if it lost the bank (AR 484 (4), the CCV_CRU_DONE_HOLD control). 0 is off.
+  unsigned st_conflict = 0;
   unsigned ue_track = ccv::prov::kDcuUeTrack;   ///< CCV_DCU_UE_TRACK
   unsigned ecc_every = 0;        ///< CCV_DCU_ECC_INJECT: a stored bit of every Nth read hit flipped
   /// CCV_DCU_CE_SECOND (MA rev 441 (2)): every CE answer is followed by a
@@ -288,7 +298,7 @@ public:
 
   struct Stats {
     uint64_t lookups = 0, hits = 0, misses = 0, merged = 0, losers = 0, waited = 0,
-             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, rd_wr_cycles = 0,
+             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, rd_wr_cycles = 0, store_rd_wait_max = 0,
              fill_wait = 0, fills = 0, evicts = 0, notices = 0, held_cycles = 0,
              rsp_credit_wait = 0, at_qdepth = 0, at_stdata = 0, idle = 0, ce = 0, ce_full = 0;
   };
@@ -583,6 +593,9 @@ private:
   void probeServe(unsigned id);
   void probeDone(unsigned id, const char *bin);
   bool ue_raised_ = false, ue_sent_ = false;
+  bool ue_at_fired_ = false;   ///< CCV_DCU_UE_FATAL_AT has fired
+  uint64_t ue_merge_n_ = 0;   ///< store merge reads counted for ue_merge_every
+  int64_t ue_merge_ack_ = -1; ///< the fatal merge read's store ack launch, or -1
   unsigned ecc_hits_ = 0;
   /// dcu_fix (slice 1, DI-18): one rewrite in flight (its read, then its
   /// write 5 cycles on) and one pending, block-wide; the front is in flight.
@@ -595,6 +608,7 @@ private:
   /// non-zero syndrome the correction's rewrite, queued like an RMW's write.
   int eccOnHit(Way &w, const Req &r);
   int ueOnHit(Way &w);
+  bool fatalAt(uint64_t line, const char *where);
 };
 
 } // namespace dcu
