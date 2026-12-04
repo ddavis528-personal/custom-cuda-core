@@ -213,6 +213,7 @@ module ooe_go #(
   (* keep *) logic [S-1:0] blkx_cq01h;
   logic [S-1:0]         chg_cq02h;       // per slot, some input its fits read changed at the last edge
   logic                 hsat_cq02h;      // the allowances held stay as they are this cycle (saturated, or nothing they read moves)
+  logic                 hsa_cq02h, hsb_cq02h;   // its two terms, flopped apart: saturated; nothing moves (NGD-3: the pool's checks end at a flop)
 
   // -- The take ----------------------------------------------------------------
   // The take is formed three times, each from its own copies of the
@@ -940,7 +941,7 @@ module ooe_go #(
     hz_cq01h = (dq_ev_cq01h == '0);
     for (int s = 0; s < S; s++) hz_cq01h = hz_cq01h & ~hv_cq01h[s * H];
     for (int c = 0; c < 4; c++) hz_cq01h = hz_cq01h & he_cq02h[c * (R + 1)];
-    hhold_nx_cq02h = hsat_nx_cq02h | hz_cq01h |
+    hhold_nx_cq02h = hz_cq01h |
                      (~he_chg_cq02h & ~pool_en_cq01h & ~rbusy_l_cq00h & ~rbusy_cq01h & ~fhc_cq02h & (&wst_cq01h));
   end
   // The leads and the change bits, written every cycle (the module's
@@ -954,7 +955,8 @@ module ooe_go #(
       blkw_cq01h  <= '0;
       blkx_cq01h  <= '0;
       chg_cq02h   <= '0;
-      hsat_cq02h  <= 1'b0;
+      hsa_cq02h   <= 1'b0;
+      hsb_cq02h   <= 1'b0;
     end else begin
       rbusy_cq01h <= rbusy_l_cq00h;
       sq_cq01h    <= sq_l_cq00h;
@@ -962,7 +964,8 @@ module ooe_go #(
       blkw_cq01h  <= blk_nx_cq00h;
       blkx_cq01h  <= blk_nx_cq00h;
       chg_cq02h   <= chg_nx_cq02h;
-      hsat_cq02h  <= hhold_nx_cq02h;
+      hsa_cq02h   <= hsat_nx_cq02h;
+      hsb_cq02h   <= hhold_nx_cq02h;
     end
   end
   // Local clock gating, every enable from this module's flops (CG-5): a
@@ -973,6 +976,7 @@ module ooe_go #(
   logic         he_en_cq02h, tko_en_cq02h, prio_en_cq01h;
   // The allowances' shut gate (hsat) misses no change the slots' gate would
   // take.
+  assign hsat_cq02h = hsa_cq02h | hsb_cq02h;
   `CCV_ASSERT(he_en_covers, !((|chg_cq02h) && hsat_cq02h && he_nx_cq02h != he_cq02h))
   always_comb begin
     fits_en_cq02h = chg_cq02h;
