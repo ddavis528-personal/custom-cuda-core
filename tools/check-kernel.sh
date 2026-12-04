@@ -144,10 +144,10 @@
 #     a hard one or a full table's ends the      ue-dirty-recover, mce-ignore,
 #     core: CRU's MACHINE_CHECK, RAU's kill,     mce-no-record, mce-no-kill
 #     F-MACHINE in every record (AR 370)         (predswap)
-#   an L1 hit with a syndrome sends its data   ecc-no-fix, ecc-cmpl-on-time
-#     on time, no completion then, its            (hit, CCV_DCU_ECC_INJECT=1):
-#     corrected data and completion later         stale reads; no-fix leaves
-#     (RA 153 (5), CCV_LAT_L1_ECC)                two registers wrong
+#   an L1 hit with a CE is answered twice:     ce-close-first (MIU): the
+#     MIU withholds the first, DCU re-reads      first taken, uncorrected;
+#     through its corrector and MIU takes        ce-second-drop (DCU): the
+#     that (DI-134, MA revs 441-445, TI-729)     id never answered
 #   the DCU model's check bits are the line  dcu-ecc-recode (transp4, DCU
 #     as written, so MIU's syndrome sees a      model): no hit corrected,
 #     stored bit flipped (DI-16)                 stale reads
@@ -560,19 +560,19 @@ done
 
 IMPL_PINS="
 dcu=model ldpar l1_hit=2
-dcu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=54
+dcu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=@DT@
 dcu=model late l1_late=0
 dcu=model stall l1_late=0
 dcu=model no-resource-cap v60=16
 dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
-miu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=64
+miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=0
 miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
 miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model privwin priv_form=10
-dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=58
+dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=0
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=371
@@ -954,9 +954,9 @@ vadd   ckpt_free=1 redirect=0 epoch_drop=0 full_line=1 fill_notice=3 cmpl_hint=3
 hit    l1_hit=4 l1_late=0 l1_inelig=0
 waypred l1_hit=4 l1_late=0 dcu_wp_wrong=0
 pgcross l1_inelig=1
-hit@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=4 l1_hit=0
-transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=63 l1_hit=0
-spinwait@CCV_DCU_ECC_INJECT=1 l1_ecc_fix>0 l1_hit=0
+hit@CCV_DCU_ECC_INJECT=1 ce_second_answer=@H@ l1_hit=0
+transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=@T@ l1_hit=0
+spinwait@CCV_DCU_ECC_INJECT=1 ce_second_answer>0 l1_hit=0
 vadd@CCV_DCU_UE_INJECT=1 ue_recover=0 ue_fatal=0 machine_check=0 kill=0
 ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=0 machine_check=0
 hit@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=1 machine_check=1 kill=1
@@ -1963,41 +1963,65 @@ for brk in late-hit-data no-rcu-bypass; do
   fi
 done
 
-# An L1 hit's injected syndrome (RA 153 (5); SECDED on every SRAM, DA
-# rulings TI-474 to TI-476): CCV_DCU_ECC_INJECT=1 takes every hit as a
-# single-bit error, its data on time with a bit flipped and no completion
-# then (the miss indication), the corrected data and the completion later.
-# The bin table above runs hit, transp4 and spinwait so, clean. Its two
-# controls on hit: ecc-no-fix completes on time and never corrects (the
-# loads' dependants read the flipped bit and two registers end wrong);
-# ecc-cmpl-on-time completes on time but corrects later (every dependant
-# reads the flipped bit, yet the corrected beat leaves no register wrong).
-for brk in ecc-no-fix ecc-cmpl-on-time; do
-  CCV_DCU_ECC_INJECT=1 "$SKEL" --kernel build/oracle/hit/oracle.jsonl --break "$brk" >"$B/kernel_$brk.log" 2>&1
+# An L1 hit's injected CE is answered twice (DI-134; MA revs 441 (2), 443,
+# 445; TI-729; SECDED on every SRAM, DA rulings TI-474 to TI-476): a first
+# answer with a single-bit syndrome is no answer, so MIU withholds its
+# completion and keeps the req_id, and DCU re-reads the line through its
+# corrector and answers again; MIU never corrects a line. The bin table
+# above runs hit, transp4 and spinwait with every hit a CE, clean. Here
+# vadd6 and transp4 at every third hit (CCV_DCU_ECC_INJECT=3) under every
+# pairing of the stub and model MIU and DCU, each clean with second answers
+# taken (COVER's ce_second_answer under the stub MIU, MIUBINS' under the
+# model). Controls on transp4: ce-close-first, either MIU, takes the CE's
+# first answer as the id's one, its line uncorrected; ce-second-drop,
+# either DCU, never sends the second, and the id is never answered.
+miubin() {   # log, bin, MIU implementation: the stub's COVER, the model's MIUBINS
+  if [ "$3" = model ]; then sed -n 's/^MIUBINS //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"
+  else cover "$1" "$2"; fi
+}
+why=""; got=""
+for pair in stub:stub model:stub stub:model model:model; do
+  d=${pair%%:*}; m=${pair#*:}
+  for k in vadd6 transp4; do
+    L="$B/kernel_ce2_${k}_${d}_$m.log"
+    CCV_DCU_IMPL=$d CCV_MIU_IMPL=$m CCV_MIU_PBINS=1 CCV_DCU_ECC_INJECT=3 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$L" 2>&1
+    n=$(miubin "$L" ce_second_answer "$m")
+    for kv in finished=1 gpr_mismatch=0 mem_mismatch=0 check_failures=0; do
+      [ "$(field "$L" "${kv%%=*}")" = "${kv#*=}" ] || why="$why $k/dcu=$d,miu=$m:${kv%%=*}=$(field "$L" "${kv%%=*}")"
+    done
+    [ "${n:-0}" -gt 0 ] || why="$why $k/dcu=$d,miu=$m:ce_second_answer=${n:-none}"
+    got="$got $k/$d/$m=${n:-0}"
+  done
 done
-n1=$(grep -c "^CHECK lane 0: seq [0-9]* operand 1 (R[0-9]*) 00000001, oracle 00000000" "$B/kernel_ecc-no-fix.log")
-n2=$(grep -c "^CHECK lane 0: seq [0-9]* operand 1 (R[0-9]*) 00000001, oracle 00000000" "$B/kernel_ecc-cmpl-on-time.log")
-if [ "$n1" -gt 0 ] && [ "$(field "$B/kernel_ecc-no-fix.log" gpr_mismatch)" = 2 ] &&
-   [ "$n2" = 5 ] && [ "$(field "$B/kernel_ecc-cmpl-on-time.log" check_failures)" = 5 ] &&
-   [ "$(field "$B/kernel_ecc-cmpl-on-time.log" gpr_mismatch)" = 0 ]; then
-  say "--break ecc-no-fix, ecc-cmpl-on-time: a syndrome's hit" "PASS ($n1 stale reads and 2 registers; 5 stale reads, registers corrected)"
+for m in stub model; do
+  L="$B/kernel_ce-close-first_$m.log"
+  CCV_MIU_IMPL=$m CCV_DCU_ECC_INJECT=3 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break ce-close-first >"$L" 2>&1
+  grep -q "@CCF_$m@" "$L" || why="$why ce-close-first/miu=$m"
+done
+for d in stub model; do
+  L="$B/kernel_ce-second-drop_$d.log"
+  CCV_DCU_IMPL=$d CCV_DCU_ECC_INJECT=3 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break ce-second-drop >"$L" 2>&1
+  grep -q "@CSD_$d@" "$L" || why="$why ce-second-drop/dcu=$d"
+done
+if [ -z "$why" ]; then
+  say "a CE answered twice, every MIU and DCU" "PASS (8 runs clean, second answers${got}; 4 controls caught)"
 else
-  bad "--break ecc-no-fix / ecc-cmpl-on-time" "stale reads $n1 / $n2 (want >0 / 5): $(grep '^KERNEL' "$B/kernel_ecc-no-fix.log" "$B/kernel_ecc-cmpl-on-time.log" | tr '\n' ' ')"
+  bad "a CE answered twice, every MIU and DCU" "failed:$why"
 fi
 
 # The DCU model keeps the error in its arrays (DI-16): CCV_DCU_ECC_INJECT
 # flips a stored bit and the response carries the line's check bits as
 # written, so MIU's syndrome finds it. Its control, dcu-ecc-recode, sends
-# check bits recomputed over the bad line: MIU's syndrome misses it, no hit
-# is corrected and the loads' dependants read the flipped bit. Run under
+# check bits recomputed over the bad line: MIU's syndrome misses it, no CE
+# is answered twice and the loads' dependants read the flipped bit. Run under
 # the DCU model whatever the run's implementation set; the stub DCU has no
 # arrays to recode.
 CCV_DCU_IMPL=model CCV_DCU_ECC_INJECT=1 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break dcu-ecc-recode >"$B/kernel_dcu-ecc-recode.log" 2>&1
-rf=$(cover "$B/kernel_dcu-ecc-recode.log" l1_ecc_fix); rc=$(field "$B/kernel_dcu-ecc-recode.log" check_failures)
+rf=$(cover "$B/kernel_dcu-ecc-recode.log" ce_second_answer); rc=$(field "$B/kernel_dcu-ecc-recode.log" check_failures)
 if [ "${rf:-x}" = 0 ] && [ "${rc:-0}" -gt 0 ]; then
-  say "--break dcu-ecc-recode, DCU model: MIU misses it" "PASS (transp4: l1_ecc_fix=0, check_failures=$rc)"
+  say "--break dcu-ecc-recode, DCU model: MIU misses it" "PASS (transp4: ce_second_answer=0, check_failures=$rc)"
 else
-  bad "--break dcu-ecc-recode, DCU model" "l1_ecc_fix=${rf:-?} check_failures=${rc:-?} (want 0 / >0): $(grep '^KERNEL' "$B/kernel_dcu-ecc-recode.log")"
+  bad "--break dcu-ecc-recode, DCU model" "ce_second_answer=${rf:-?} check_failures=${rc:-?} (want 0 / >0): $(grep '^KERNEL' "$B/kernel_dcu-ecc-recode.log")"
 fi
 
 # Dropped lookups (MA-27, AR 400; DI-19 (b)). The MIU model launches a
