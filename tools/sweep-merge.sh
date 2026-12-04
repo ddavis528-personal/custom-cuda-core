@@ -89,11 +89,21 @@ merge() {
 }
 
 selftest() {
-  local d fails=0 me; me=$(readlink -f "$0"); d=$(mktemp -d); trap 'rm -rf "$d"' RETURN
+  local d fails=0 me; me=$(readlink -f "$0")
+  # The fixture commits rtl/top/g and more, so it must run only in its own
+  # throwaway repository (PI-14; the shape 38fa6e3b fixed in check-sweep):
+  # a failed mktemp or cd stops the selftest, FAIL, before any write, and
+  # the subshell checks it stands at its own fresh top level.
+  d=$(mktemp -d) && [ -n "$d" ] && [ -d "$d" ] || { echo "  FAIL: selftest fixture (mktemp failed)"; return 1; }
+  trap 'rm -rf "$d"' RETURN
+  d=$(cd "$d" && pwd -P) || { echo "  FAIL: selftest fixture (cd failed)"; return 1; }
   ok()  { if eval "$2"; then echo "  ok: $1"; else echo "  FAIL: $1"; fails=$((fails+1)); fi; }
   # Each commit a second apart, so "newest base" is defined for the
   # single-base comparison below.
-  ( cd "$d" && git init -q -b main && git config user.email t@t && git config user.name t && git config commit.gpgsign false
+  ( cd "$d" || exit 1
+    command git init -q -b main || exit 1
+    [ "$(command git rev-parse --show-toplevel 2>/dev/null)" = "$d" ] || exit 1
+    git config user.email t@t && git config user.name t && git config commit.gpgsign false
     n=0; tick() { n=$((n+1)); export GIT_AUTHOR_DATE="@$((1700000000+n)) +0000" GIT_COMMITTER_DATE="@$((1700000000+n)) +0000"; }
     git() { case "$1" in commit|merge) tick ;; esac; command git "$@"; }
     mkdir -p rtl/top
@@ -111,7 +121,7 @@ selftest() {
     git checkout -q x; git branch -q x-ok
     # A true conflict: both sides change c's one line differently.
     git checkout -qb x-bad; printf 'c-x\n' >c; git commit -qam x-bad
-    git checkout -q x-ok ) >/dev/null 2>&1
+    git checkout -q x-ok ) >/dev/null 2>&1 || { echo "  FAIL: selftest fixture (not built in its own repository $d)"; return 1; }
   cd "$d" || return 1
   ok "two merge bases" '[ "$(git merge-base --all x-ok y | wc -l)" -ge 2 ]'
   local nb vb; nb=$(for c in $(git merge-base --all x-ok y); do echo "$(git log -1 --format=%ct "$c") $c"; done | sort -rn | head -1 | cut -d" " -f2)
