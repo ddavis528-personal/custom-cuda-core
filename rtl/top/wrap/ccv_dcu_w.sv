@@ -134,6 +134,7 @@ module ccv_dcu_w #(
   ccv_dcu u_blk (
     .core_clk(core_clk),
     .rst_n(rst_n),
+    .slot_guar(slot_guar),
     .csr_req(csr_req),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),

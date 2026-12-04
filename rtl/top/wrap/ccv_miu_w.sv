@@ -329,6 +329,7 @@ module ccv_miu_w #(
     .kill_epoch(kill_epoch),
     .kill_ack(kill_ack),
     .kill_ack_epoch(kill_ack_epoch),
+    .slot_guar(slot_guar),
     .csr_req(csr_req),
     .csr_rsp(csr_rsp),
     .csr_credit(csr_credit),

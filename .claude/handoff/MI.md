@@ -45,19 +45,40 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 424, OA 614, AR 502, TI 708, DI 164, MI 161, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
+MA 439, OA 614, AR 505, TI 715, DI 169, MI 172, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-139. Older detail is in this file's git history.
+Next MI row: MI-150. Older detail is in this file's git history.
 
 ## Open work, most urgent first
-- PUSHED: 12-02 sweep dff0bd369 on ccr-58815650-0ch1hh (full PASS); work tree /home/user/mi-spare
-  (branch mi-spare). TI-714: one sweep integrator (SW); from SWEEP-1 MI stops its own sweep
-  (disable trig_01Szj1auKDJc4j8N6oZMnp69 then) and merges the source SWEEP-n names.
-- PUSHED 2bd7f9fcb (RESUMED SCOPED PASS): spend count flopped in miu_rec (MA rev 396) + OI-318 fixes
-  (benches sized from ccv_params.h, miu_rsp pe_q_cm12h, model inRange wraps at kRobDepth).
-  MI-138 (rev 161) told OI, TI, MA, WI. Open: MA's ruling on atomWrite vs recFull (pf55 atomkill
-  "rob tag 73 starts with no preselected record"); probe in throwaway /home/user/mi-pf55.
-  TI-715/716: TI holds pf55 sizes until MI adapted (done). MA-67: slot-guarantee level (below).
+- PUSHED c9b50f967 (SCOPED PASS): MIU model yields to slot_guar (can() override on miu_dcu, level
+  flopped as lvl_q_ -> sg_held_; bin slot_guar_held; control miu-ignores-level); fence_immediate bin.
+  MI-148 (rev 171) to TI, MA, DI answers TI-721, MA-67, DI-131 and acks TI-725 (MI-140, MI-146 closed).
+- PUSHED 6763f318a (SCOPED PASS): MI-100 owed items (WA-24 (16)-(20)): CCV_MIU_ORPHAN_TRACE,
+  pastFlight arrival assertion, ready_nondemote, orphan 2xTIMEOUT assertion + control orphan-lost,
+  ue_second_orphan (stays 0; DI's (22) kernel), ready_lat/kill_ack/orphan_peak. MI-149 (rev 172) to
+  MA, WA, WI, TI, DI with the CHECK text for replay-late/kill-hold-ack/orphan-lost and the fet/pca
+  kill-ack hang (not MIU's). DI-132: rs_check on beside the MIU model; DI-131 closed.
+  Still owed: kill-keeps-mask control (needs reuse kernel). Next: slice 2 RTL (free past A2 in
+  miu_out, MI-82, MI-77, miu_rec split); slot_guar RTL with the ccv_miu top.
+- PUSHED 7b2826bd4 (SCOPED PASS): the model drives ccv_miu_rau_drain (MA-56; control drain-level-ones,
+  caught only by CP's kernel (g)); CCV_MIU_HOLD_STORE=n (MI-100 (14), default off). MI-145 to MA, WI.
+- MA-68 / AR-505 (A): bar.arrive becomes a release fence memop (mem_op 0xE, ordering 0x10). MIU's
+  fence already waits for every unwritten store of its warp (tryStart), so nothing new from MIU.
+  TI-719 (ti-bar 50b03265, CCV_BAR_RELEASE) is inert until OI's barNop() and RI's rcu_decode land.
+  Control barrier-no-release is TI's: transp4 at CCV_MIU_HOLD_STORE=300 with CCV_BAR_RELEASE=0 fails.
+  Keep HOLD_STORE off in the gate until then. Reference: transp4 fails at a hold of 35 today, passes at 30.
+- MI-146 to TI: every miu=model IMPL_PINS row holds (TI-712 needs no re-pin); coremark128's watchdog
+  stress has a longest hold of 3752 under the model, below its >4096 (TI's check).
+- RAU model (WI): atom, atomkill, lnorm1, slotform fail under CCV_RAU_IMPL=model with either MIU.
+- PUSHED 44cb86529 on ccr-58815650-0ch1hh (SCOPED PASS over 580c514ab, the 12-03 sweep's RESUMED
+  full PASS). Work tree /home/user/mi-spare (branch mi-spare). 12-03 sweep settled miu_block.cpp vs TI
+  with $S/sm-mi.sh (ours when theirs adds nothing). MI-142 (RI-95), MI-143 (WA, WI), MI-144 (MA, TI).
+- TI-714: SW is the only sweeper; when SWEEP-1 lands, disable trig_01Szj1auKDJc4j8N6oZMnp69 and
+  merge the source SWEEP-n names. Until then MI sweeps.
+- Atomics (MA rev 426, MI-140, pushed 44cb86529): record held first A1 to last A3, found by rob_tag;
+  rev 425 reserve withdrawn; control atom-rec-release-a1 (atomkill fails). Costs nothing at 8 records.
+- slot_guar (TI-718 B): 1-bit level DCU to MIU; MI-141: level at MIU input in t-2 means no
+  ccv_miu_dcu_req lookup in t on any slot. TI, MA, DI agree the name. Model done (c9b50f967); RTL with ccv_miu top.
 - Slot-guarantee level (MA-66; MA-67 rev 418, final): while DCU's level stands MIU offers no lookup
   on ANY slot; level ages from DCU's bank read, W 8, flopped at MIU's boundary (CG-5); DCU receive
   check is an interface assertion, control miu-ignores-level. Build RTL + model once TI's schema

@@ -1041,8 +1041,32 @@ private:
               (unsigned long long)pa, paFold(pa));
   }
 
+  /// The slot-guarantee level to MIU (slot_guar; AR 497, MI-141, TI-718):
+  /// the stub serves every answer in its slot, so it never needs it and
+  /// drives 0. CCV_DCU_FORCE_SLOT_GUAR raises it anyway, to exercise MIU's
+  /// hold: "P:H" stands it H cycles of every P, "1" is 32:8, "0" or unset
+  /// never. It comes from the stub's own counter (CG-5: no input decides).
+  const std::pair<unsigned, unsigned> sg_ = [] {
+    const char *v = std::getenv("CCV_DCU_FORCE_SLOT_GUAR");
+    if (!v || !*v || std::string(v) == "0") return std::pair<unsigned, unsigned>{0, 0};
+    if (std::string(v) == "1") return std::pair<unsigned, unsigned>{32, 8};
+    char *e = nullptr;
+    const unsigned p = unsigned(std::strtoul(v, &e, 10));
+    const unsigned h = (e && *e == ':') ? unsigned(std::strtoul(e + 1, nullptr, 10)) : 0;
+    if (!p || !h || h >= p) {
+      std::fprintf(stderr, "CCV_DCU_FORCE_SLOT_GUAR=%s: want P:H with 0 < H < P, or 1\n", v);
+      std::exit(2);
+    }
+    return std::pair<unsigned, unsigned>{p, h};
+  }();
+  unsigned sg_n_ = 0;
+
   void work() override {
     const Ch &c = ch();
+    if (sg_.first) {
+      fabOut("slot_guar", sg_n_ < sg_.second);
+      sg_n_ = (sg_n_ + 1) % sg_.first;
+    }
     for (unsigned s = 0; s != kChans[c.miu_dcu].rate; ++s)
       while (has(c.miu_dcu, s)) {
         Receiver::Msg m = take(c.miu_dcu, s);
@@ -1612,8 +1636,24 @@ private:
     }
   }
 
+  /// The slot-guarantee level from DCU (slot_guar; AR 497, MI-141, TI-718):
+  /// with it at MIU's input in cycle t - 2, no ccv_miu_dcu_req lookup leaves
+  /// in cycle t, on any slot. One cycle into lvl_q_ (CG-5: the level is an
+  /// input, so it is flopped before it gates anything), and the send in the
+  /// step after that is the one held: sg_held_ is what the level was a step
+  /// ago, the value the step's sends obey. The control miu-ignores-level
+  /// sends anyway, and the checker bank's level_hold catches it.
+  bool lvl_q_ = false, sg_held_ = false;
+  bool lookupHeld() {
+    if (!sg_held_ || k_.brk == "miu-ignores-level") return false;
+    k_.hit("slot_guar_held");
+    return true;
+  }
+
   void work() override {
     const Ch &c = ch();
+    sg_held_ = lvl_q_;
+    lvl_q_ = fabIn("slot_guar") & 1;
     // A memop's credit stands for its queue entry (MA-5, AR rev 345): a
     // miss's goes back once every line is sent to DCU and its last pass is
     // past A2 (DA rev 137, PF-55 option B; MA-50, MA-54: freeMissEntries),
@@ -2050,7 +2090,8 @@ private:
     };
     auto drain = [&](std::deque<Q> &q, unsigned chan) {
       for (auto it = q.begin(); it != q.end();)
-        if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid))) {
+        if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid)) &&
+            !(chan == c.miu_dcu && lookupHeld())) {
           if (chan == c.miu_ooe) sendCmpl(it->slot, it->msg, it->tid);
           else send(chan, it->slot, it->msg, it->tid);
           it = q.erase(it);
@@ -2417,6 +2458,7 @@ private:
           return;                                               // on its way
       for (unsigned s = 0; s != kChans[c.miu_dcu].rate; ++s) {
         if (!free(c.miu_dcu, s) || !ids_.any()) continue;
+        if (lookupHeld()) break;                                // slot_guar (MI-141)
         if (!bankCan(dcuBankOf(line), false)) { k_.hit("credit_hold"); break; }   // MA-25
         bankTake(dcuBankOf(line), false);
         Bits r = msgOf(c.miu_dcu);
@@ -3106,6 +3148,7 @@ private:
     for (Job *jp : order)
     for (Job &job_ = *jp; s != rate && job_.next != job_.lines.size(); ++s) {
       if (!can(c.miu_dcu, s) || !ids_.any()) continue;
+      if (lookupHeld()) break;                                  // slot_guar (MI-141)
       {
         const LineReq &pk = job_.lines[job_.next];
         const bool st = job_.store && job_.rmw != 1;
