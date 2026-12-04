@@ -87,7 +87,10 @@ private:
     // MI-95's stopgap: an unowed MIU ready is dropped into its bin while on;
     // off once MI counts demotions only (MI-115), and then it fails.
     n.miu_strays = envs("CCV_RAU_MIU_STRAYS", "1") != "0";
-    n.brk = k.brk;
+    // CCV_RAU_BREAK=<control> (as MIU's CCV_MIU_BREAK): a core control
+    // the host's --break list does not name runs in a kernel (MI-145's
+    // ignore-drain under CCV_MIU_HOLD_STORE). --break wins when both are set.
+    n.brk = (k.brk.empty() || k.brk == "none") ? envs("CCV_RAU_BREAK", "none") : k.brk;
     core_knobs_ = n;
     return n;
   }
