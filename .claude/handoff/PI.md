@@ -37,14 +37,17 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   last 2 releases' sources. A conflict SWEEP-n names in our files: merge the
   source, settle, gate, push. Daily task (trig_01MmZit7vdodk53aSzPFTW9G)
   already edited to match. PI never runs the integrator sweep.
-- rtl/top/g: stray empty file (PI-14, TI). A gate deletes it from the
-  checkout; restore with git checkout -- rtl/top/g, never commit either way.
+- rtl/top/g: stray empty file (PI-14, closed PI rev 18 per TI-737). TI removed
+  it at source (2a759026/3273ca2f; selftest fail-closed d1169636); arrives with
+  SWEEP-2. Until then a gate deletes it from the checkout: restore with
+  git checkout -- rtl/top/g, never commit either way. Drop this rule after SWEEP-2.
 
 ## Register bookmarks (daily sweep 2026-12-04 10:55, Friday)
-Conventions 24, AR 505, OA 617, IS 212, TI 722, OI 520, CP 167, MA 446, MI 178,
-DI 175, DA 141, WA 91, RA 209, RI 124, WI 41, PI 17, SW 7, PCA tab 90.
+Conventions 24, AR 505, OA 617, IS 212, TI 726, OI 520, CP 167, MA 446, MI 178,
+DI 175, DA 141, WA 91, RA 209, RI 124, WI 41, PI 18, SW 7, PCA tab 90.
 SWEEP-1: release 1a74c7d9, source 99914fa7, merged as 097f2a46 (64107edd
-full PASS pushed before it). PI-14 raised (rev 17), TI notified.
+full PASS pushed before it); its scoped gate passed, 79423339 pushed. PI-14
+closed (rev 18).
 Pushed 1fd9fdcb (scoped PASS): TI's 8945abb4 (PI-13 fix; CCV_RESUME=1 safe
 again) and the K-form check. Sweep 12-04 merged 6 branches clean via
 sweep-merge (126afa13 14, 183cc441 26, 3868632d 17, 564baaef 90, 5e4d6c70 2,
