@@ -140,6 +140,22 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_park"
    }
+  },
+  {
+   "name": "dcu_rarb",
+   "module": "dcu_rarb",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_rarb.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_rarb {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_rarb"
+   }
   }
  ]
 }
