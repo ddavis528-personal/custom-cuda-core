@@ -1037,9 +1037,13 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // (RA 185 (3)): a launch would spend them and starve the kill's ack.
   if (dmk_ && in.pca_home) dmk_ = false;
   if (dpick_.v && !dm_busy_ && !dmk_) launch(dpick_, 0);
-  // The head: the FIFO's, or with it empty, the row in the capture flops
-  // (rcu_mig's head-now term).
-  const FifoEnt *hd = !fifo_.empty() ? &fifo_.front() : fifo_in_ ? &*fifo_in_ : nullptr;
+  // The head: the FIFO's own. rcu_mig's head-now term (hn_pw, a row in the
+  // capture flops landing into the empty FIFO) only lets its pick form a
+  // cycle ahead; the launch itself waits for the row in the FIFO (hd_v), a
+  // cycle after the capture flops (WI-36: a restore paired before its first
+  // row launched a cycle ahead of rcu_mig, its credits with it).
+  const FifoEnt *hd = !fifo_.empty() ? &fifo_.front() :
+                      fifo_in_ && cfg_.brk == "rs-head-now" ? &*fifo_in_ : nullptr;
   if (rpick_.v && !rs_busy_ && hd && !hd->dead && hd->r.warp == rpick_.warp)
     launch(rpick_, 1);
   else if (!rs_busy_ && hd && !hd->dead) {
@@ -1094,7 +1098,7 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // A PCA row lands in its payload cycle into capture flops beside the
   // flopped valid and enters the FIFO a cycle on (rcu_mig; RA's ruling on
   // RI-22 (7), option A), so the restore decides it from the cycle after
-  // that. The launch reads it at the head meanwhile (above).
+  // that, and the launch from then too (above).
   if (fifo_in_) {
     if (fifo_.size() >= kFifoDepth) fail("restore FIFO overrun");
     fifo_.push_back(*fifo_in_);

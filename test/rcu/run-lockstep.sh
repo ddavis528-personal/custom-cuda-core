@@ -24,11 +24,15 @@
 # Migration: stall, vadd4, swap and provswap again under CCV_RAU_DEMOTE=mlc
 # (<k>_demote), as tools/check-sv-hosted.sh runs them, so demotion, restore
 # and the A-45 pairing checker see real traffic.
-# Overlapping migrations (WI-36): stall under RAU's model (CCV_RAU_IMPL=model,
-# stall_raum), whose demotions queue one behind another, so a launch waits
-# out the one before it to the edge after its row 16's valid; its control
-# dm-end-early (CCV_RCU_BREAK: the model frees the engine a cycle early, so
-# the queued launch and its credits lead rcu_mig's) must diverge.
+# Overlapping migrations (WI-36), under RAU's model (CCV_RAU_IMPL=model):
+#   stall_raum   demotions queue one behind another, so a launch waits out
+#                the one before it to the edge after its row 16's valid;
+#                control dm-end-early (the model frees the engine a cycle
+#                early) must diverge
+#   stream_raum  a restore paired before its first row arrives launches once
+#                the row is in the FIFO, not from the capture flops; control
+#                rs-head-now (the model launches from them) must diverge
+# (CCV_RCU_BREAK: a break of the RCU model alone.)
 # Needs build/skel/ccv-skel (tools/check-skel.sh) and build/oracle/
 # (tools/check-kernel.sh).
 # Usage: test/rcu/run-lockstep.sh [KERNEL...]   (default: every oracle)
@@ -63,16 +67,21 @@ if [ $# -eq 0 ]; then
     fi
   done
 fi
-# Overlapping migrations under RAU's model (WI-36), and its control's dump.
-if [ $# -eq 0 ] && [ -f build/oracle/stall/oracle.jsonl ]; then
-  for v in raum raum_ctl; do
-    brk=""; [ $v = raum_ctl ] && brk=dm-end-early
-    if env -u CCV_RCU_IMPL CCV_RAU_IMPL=model CCV_RCU_BREAK=$brk CCV_RCU_EVLOG="$D/stall_$v.ev" \
-         "$SKEL" --kernel build/oracle/stall/oracle.jsonl --port-dump "rcu=$D/stall_$v.vcd" >"$D/stall_$v.skel.log" 2>&1; then
-      [ $v = raum ] && mig+=(stall_raum)
-    else
-      say "lockstep stall_$v" "FAIL (skeleton run; $D/stall_$v.skel.log)"; fail=1
-    fi
+# Overlapping migrations under RAU's model (WI-36), and each control's dump.
+raum_ctl=(stall:dm-end-early stream:rs-head-now)
+if [ $# -eq 0 ]; then
+  for kc in "${raum_ctl[@]}"; do
+    k=${kc%%:*}; c=${kc#*:}
+    [ -f "build/oracle/$k/oracle.jsonl" ] || { say "lockstep ${k}_raum" "FAIL (no oracle)"; fail=1; continue; }
+    for v in raum raum_ctl; do
+      brk=""; [ $v = raum_ctl ] && brk=$c
+      if env -u CCV_RCU_IMPL CCV_RAU_IMPL=model CCV_RCU_BREAK=$brk CCV_RCU_EVLOG="$D/${k}_$v.ev" \
+           "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --port-dump "rcu=$D/${k}_$v.vcd" >"$D/${k}_$v.skel.log" 2>&1; then
+        [ $v = raum ] && mig+=("${k}_raum")
+      else
+        say "lockstep ${k}_$v" "FAIL (skeleton run; $D/${k}_$v.skel.log)"; fail=1
+      fi
+    done
   done
 fi
 ks+=("${mig[@]}")
@@ -95,15 +104,19 @@ for d in "${dumps[@]}"; do
 done
 [ -s "$D/vadd.vcd" ] ||
   env -u CCV_RCU_IMPL CCV_RCU_EVLOG="$D/vadd.ev" "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --port-dump "rcu=$D/vadd.vcd" >"$D/vadd.skel.log" 2>&1
-if [ -s "$D/stall_raum_ctl.vcd" ]; then
-  if python3 test/rcu/lockstep.py --build "$B" "$D/stall_raum_ctl.vcd" >"$B/control.dm-end-early.log" 2>&1; then
-    say "lockstep control dm-end-early" "NOT CAUGHT ($B/control.dm-end-early.log)"; fail=1
-  elif grep -q "DIVERGES" "$B/control.dm-end-early.log"; then
-    say "lockstep control dm-end-early" "caught"
+for kc in "${raum_ctl[@]}"; do
+  [ $# -eq 0 ] || break
+  k=${kc%%:*}; c=${kc#*:}; d="$D/${k}_raum_ctl.vcd"
+  if [ ! -s "$d" ]; then
+    say "lockstep control $c" "NOT CAUGHT (no dump $d)"; fail=1
+  elif python3 test/rcu/lockstep.py --build "$B" "$d" >"$B/control.$c.log" 2>&1; then
+    say "lockstep control $c" "NOT CAUGHT ($B/control.$c.log)"; fail=1
+  elif grep -q "DIVERGES" "$B/control.$c.log"; then
+    say "lockstep control $c" "caught"
   else
-    say "lockstep control dm-end-early" "NOT CAUGHT, no divergence ($B/control.dm-end-early.log)"; fail=1
+    say "lockstep control $c" "NOT CAUGHT, no divergence ($B/control.$c.log)"; fail=1
   fi
-fi
+done
 for c in init opnd ev gate row lead arrival pair rzero pzero rdup iso; do
   if python3 test/rcu/lockstep.py --build "$B" --control "$c" "$D/vadd.vcd" >"$B/control.$c.log" 2>&1; then
     say "lockstep control $c" "caught"
