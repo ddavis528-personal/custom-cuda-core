@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 617, IS 212, CP 167, OI 520, RA 209, RI 124, MA 447,
-DA 141, MI 176, WA 91, DI 178, TI 723, AR 505, SW 5. Pings 2026-12-04: all
+Conventions 24, OA 617, IS 212, CP 167, OI 520, RA 209, RI 124, MA 448,
+DA 141, MI 179, WA 91, DI 178, TI 723, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -75,10 +75,9 @@ this file's git log (the trim commit after 5bcf2f43).
    FILL_MERGE_MAX 4, FILL_AGE 4) and MA-67 (slot_guar, park 32,
    READ_TO_SLOT 3, PARK_INFLIGHT 2, rsp stage 31). MA-67 is CLOSED (TI-721,
    8945abb4; DI-131/132 drive slot_guar with rs_check on; MI-148 yields).
-4. SWEEP-1 (SW takes the sweep): when it lands, change trigger
-   trig_015gBGZ169gCKj4KbpYm5bhB's prompt to the register read only
-   (TI-714/715). Until then the daily sweep merges and runs the full gate.
-   MA-65 resolved: the 2026-12-04 sweep merged all 14 branches (df2dc421,
-   PASS). MA never runs the integrator fallback.
+4. SWEEP-1 landed (source 99914fa7, release 1a74c7d9), merged here.
+   Trigger trig_015gBGZ169gCKj4KbpYm5bhB now runs the register read only,
+   plus merging each new SWEEP-n's source commit and Friday pings. MA never
+   sweeps. MI-156 accepted (MA 448).
 5. Refresh docs/design-snapshots miu-spec / dcu-spec after the tab edits.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
