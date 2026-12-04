@@ -201,6 +201,13 @@ module dcu_bctl #(
   output logic [WI-1:0]          arid_cc04h,
   output logic [WSL-1:0]         aslot_cc04h,
   output logic                   alate_cc04h,    // not its contracted slot
+  output logic                   aage_cc04h,     // a late answer CCV_DCU_BANK_AGE old at its launch
+  // D2, from flops, for dcu_rarb's lead of dcu_rslot's (DI-149, MA rev
+  // 457): an answer may come next cycle (a superset of av a cycle on), and
+  // of those, a lookup's on its own slot, with that slot.
+  output logic                   avl_cc04h,
+  output logic                   aown_cc04h,
+  output logic [WSL-1:0]         aoslot_cc04h,
   // D2: the lookup at D2, not dropped, for dcu_mshr (which takes dcu_btag's
   // hit beside it: a miss is dv && !hit), unless this bank holds a
   // miss-wait waiter, behind which it waits here (bank order).
@@ -590,6 +597,7 @@ module dcu_bctl #(
       slot_q_cc04h <= slot_q_cc03h;
       ei_q_cc04h   <= fei_cc04h;
       mslot_q_cc04h <= slot_q_cc03h;
+      aoslot_q_cc04h <= slot_q_cc03h;
       set_q_cc04h  <= set_q_cc03h;
       pw2_q_cc04h  <= lowest(fm_q_cc04h);
       am2_q_cc04h  <= am_q_cc04h;
@@ -656,7 +664,15 @@ module dcu_bctl #(
   logic            oq_q_cc04h;
   logic [WI-1:0]   orid_q_cc04h;
   logic [WSL-1:0]  oslot_q_cc04h;
-  logic            av_q_cc04h, alate_q_cc04h;
+  logic            av_q_cc04h, alate_q_cc04h, aage_q_cc04h;
+  // The waiter's deadline beside its fields, and the answer's age a cycle
+  // after its access (DI-149).
+  logic [WTS-1:0]  gdl_q_cc04h;
+  logic            oage_q_cc04h;
+  // The answer's leads (DI-149): each a copy of the next value of a flop
+  // the answer reads, so each drives its port straight.
+  (* keep *) logic avl_q_cc04h, aown_q_cc04h;
+  (* keep *) logic [WSL-1:0] aoslot_q_cc04h;
   logic [WI-1:0]   arid_q_cc04h;
   logic [WSL-1:0]  aslot_q_cc04h;
   // Entry credits: one a cycle, the rest owed.
@@ -737,16 +753,20 @@ module dcu_bctl #(
   logic [WI-1:0]     wrid_cc04h;
   logic [WSL-1:0]    wslot_cc04h;
   logic [WR+WWY-1:0] wa_cc04h;
+  logic [WTS-1:0]    wdl_cc04h;         // its deadline (as the queue holds it)
   always_comb begin
     if (qne_cc04h) begin
+      wdl_cc04h   = qts_q_cc04h[qh_q_cc04h];
       wrid_cc04h  = qrid_q_cc04h[qh_q_cc04h];
       wslot_cc04h = qslot_q_cc04h[qh_q_cc04h];
       wa_cc04h    = qa_q_cc04h[qh_q_cc04h];
     end else if (pq_q_cc04h) begin
+      wdl_cc04h   = pts_q_cc04h;
       wrid_cc04h  = prid_q_cc04h;
       wslot_cc04h = pslot_q_cc04h;
       wa_cc04h    = pa_q_cc04h;
     end else begin
+      wdl_cc04h   = ts_q_cc04h[WTS-1:0] + WTS'(AGE - 3);
       wrid_cc04h  = rid_q_cc04h;
       wslot_cc04h = slot_q_cc04h;
       wa_cc04h    = {set_q_cc04h, hw_cc04h};
@@ -906,6 +926,8 @@ module dcu_bctl #(
       tsb_q_cc04h <= '0;
       ts_q_cc04h <= '0;
       oq_q_cc04h <= 1'b0;
+      avl_q_cc04h <= 1'b0;
+      aown_q_cc04h <= 1'b0;
       pu_q_cc04h <= 1'b0;
       hn_q_cc04h <= 1'b0;
     end else begin
@@ -936,6 +958,8 @@ module dcu_bctl #(
       tsa_q_cc04h <= tsa_q_cc04h + 1'b1;
       tsb_q_cc04h <= tsb_q_cc04h + 1'b1;
       oq_q_cc04h <= gq_q_cc04h || gr_q_cc04h;
+      avl_q_cc04h <= gq_q_cc04h || gr_q_cc04h || (gn_q_cc04h && !drop_q_cc03h);
+      aown_q_cc04h <= gn_q_cc04h && !drop_q_cc03h;
       pu_q_cc04h <= (wn_q_cc04h || lq_q_cc04h) && hit_cc04h;
       hn_q_cc04h <= popq_cc04h || popp_cc04h || x4_q_cc04h || (wnd_cc04h && !ga_en_cc04h);
     end
@@ -970,6 +994,7 @@ module dcu_bctl #(
       ga_q_cc04h    <= wa_cc04h;
       grid_q_cc04h  <= wrid_cc04h;
       gslot_q_cc04h <= wslot_cc04h;
+      gdl_q_cc04h   <= wdl_cc04h;
     end
   end
 
@@ -984,12 +1009,20 @@ module dcu_bctl #(
   end
 
   // The answer's fields a cycle after a waiter's or re-read's access.
+  logic [WTS-1:0] oag_cc04h;           // now less the waiter's deadline, plus one
+  assign oag_cc04h = ts_q_cc04h[WTS-1:0] - gdl_q_cc04h + WTS'(1);
   logic o_en_cc04h;
   assign o_en_cc04h = gq_q_cc04h || gr_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (o_en_cc04h) begin
       orid_q_cc04h  <= gr_q_cc04h ? rrid_q_cc04h : grid_q_cc04h;
       oslot_q_cc04h <= gr_q_cc04h ? rslot_q_cc04h : gslot_q_cc04h;
+      // A waiter's answer launches two cycles on; the model ranks it aged
+      // when CCV_DCU_BANK_AGE has passed from its lookup's D by then
+      // (sim/dcu/dcu_core.cpp, the late answers' rank): its deadline less
+      // one, now. A re-read is a new lookup's, answered within a few
+      // cycles of its D, never so old.
+      oage_q_cc04h  <= !gr_q_cc04h && !oag_cc04h[WTS-1];
     end
   end
   logic a_en_cc04h;
@@ -999,6 +1032,7 @@ module dcu_bctl #(
       arid_q_cc04h  <= oq_q_cc04h ? orid_q_cc04h : rid_q_cc04h;
       aslot_q_cc04h <= oq_q_cc04h ? oslot_q_cc04h : slot_q_cc04h;
       alate_q_cc04h <= oq_q_cc04h;
+      aage_q_cc04h  <= oq_q_cc04h && oage_q_cc04h;
     end
   end
 
@@ -1315,6 +1349,12 @@ module dcu_bctl #(
     end
   end
   // The gate's enable covers every change of its flops.
+  // The answer's leads are copies of what the answer reads (DI-149): a
+  // waiter's or re-read's answer and a lookup's are never due together
+  // (one access a cycle), and an answer on its own slot is a lookup's.
+  `CCV_ASSERT(bctl_answer_one, !(oq_q_cc04h && wn_q_cc04h))
+  `CCV_ASSERT(bctl_answer_lead, avl_q_cc04h == (oq_q_cc04h || wn_q_cc04h) &&
+              aown_q_cc04h == wn_q_cc04h && (!wn_q_cc04h || aoslot_q_cc04h == slot_q_cc04h))
   `CCV_ASSERT(bctl_ow_gated, ow_en_cc04h || (ow_nx_cc04h == ow_q_cc04h &&
               er_nx_cc04h == er_q_cc04h && av_nx_cc04h == av_q_cc04h))
   logic [1:0] cz_cc04h;                // a new waiter's cause
@@ -2029,6 +2069,10 @@ module dcu_bctl #(
   assign arid_cc04h    = arid_q_cc04h;
   assign aslot_cc04h   = aslot_q_cc04h;
   assign alate_cc04h   = alate_q_cc04h;
+  assign aage_cc04h    = aage_q_cc04h;
+  assign avl_cc04h     = avl_q_cc04h;
+  assign aown_cc04h    = aown_q_cc04h;
+  assign aoslot_cc04h  = aoslot_q_cc04h;
   assign dv_cc04h      = dvo_q_cc04h;
   assign mslot_cc04h   = mslot_q_cc04h;
   assign rov_cc04h     = rov_q_cc04h;

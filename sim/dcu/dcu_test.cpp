@@ -1712,9 +1712,16 @@ int main(int argc, char **argv) {
       if (ignored) c.brk = "bank-age-ignored";
       if (v == 2) c.ecc_every = 1, c.ce_second = true;   // MA rev 441 (2): every read a CE
       Bench b(c);
-      // MA rev 443 (2): thrice with the CE's second answer, 215 (params
-      // follow with TI's change; until then they hold the twice form).
-      if (v == 2) EXPECT(b.core.lqBound() == 215, "CCV_DCU_LOAD_QUEUE_BOUND with CE re-reads %u", b.core.lqBound());
+      // MA rev 443 (2): thrice with the CE's second answer, built here from
+      // the params' terms (215 at READ_TO_SLOT 3, 219 at 5, DI-143), since
+      // the params hold the twice form until CCV_DCU_CE_SECOND is on.
+      namespace p = ccv::prov;
+      const unsigned thrice = p::kDcuBankAge +
+                              2 * (3 * (p::kDcuBankQdepth - 1) + 2 + 1 + 2 * ccv::kDcuMshrPerBank + p::kDcuParkBank +
+                                   p::kDcuParkInflight) +
+                              p::kDcuRspStageBound;
+      if (v == 2) EXPECT(b.core.lqBound() == thrice, "CCV_DCU_LOAD_QUEUE_BOUND with CE re-reads %u, want %u",
+                         b.core.lqBound(), thrice);
       else EXPECT(b.core.lqBound() == ccv::prov::kDcuLoadQueueBound, "CCV_DCU_LOAD_QUEUE_BOUND %u, params %u",
                   b.core.lqBound(), ccv::prov::kDcuLoadQueueBound);
       EXPECT(b.core.rsBound() == ccv::prov::kDcuRspStageBound, "CCV_DCU_RSP_STAGE_BOUND %u, params %u",
@@ -1794,7 +1801,7 @@ int main(int argc, char **argv) {
                     (unsigned long long)b.h.bins["dcu_ce_reread"], (unsigned long long)b.h.bins["dcu_ce_second"]);
     });
 
-  // MA rev 423: the park holds banks x (k + i) = 32 and is never full. A
+  // MA rev 423: the park holds banks x (k + i) (32; 40 at DI-143) and is never full. A
   // burst of conflict losers on every bank, with no response credit while
   // they drain, parks k per bank plus the reads in flight past the cap
   // (24 here); the control, banks x k = 16 entries, overflows and the
@@ -1806,7 +1813,9 @@ int main(int argc, char **argv) {
       const bool ce = std::string(mode) == "bound-ce";
       if (ce) c.ecc_every = 1, c.ce_second = true;   // MA rev 441 (2): every read a CE
       if (ctl) c.park = c.banks * c.park_bank;
-      EXPECT(c.park == (ctl ? 16u : 32u), "park entries %u", c.park);
+      // banks x (k + i): 32 at READ_TO_SLOT 3, 40 at 5 (DI-143); the control banks x k.
+      const unsigned want = c.banks * (c.park_bank + (ctl ? 0 : ccv::prov::kDcuParkInflight));
+      EXPECT(c.park == want, "park entries %u, want %u", c.park, want);
       Bench b(c);
       std::vector<uint64_t> l;
       for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(9 * k) * kLineBytes);   // banks 0..7, sets apart
