@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Migration rev=22 exported=2026-12-02 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Migration*, at revision 22 on 2026-12-02 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Migration rev=23 exported=2026-12-04 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Migration*, at revision 23 on 2026-12-04 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # Migration
 
@@ -32,7 +32,7 @@ A stall on the wire in cycle t forbids a valid in t+1. `ccv_common_chk_credit` c
 
 - `want` is computed in t from RCU's own flops, plus the slot-8 decode for the R2/RW test, which is data, not an enable.
 - The valid flop is written every cycle, ungated, with `D = want & ~<ch>_stall`.
-- Every state change that the send causes (row counter, payload register) is enabled by that flopped valid, one cycle later. The next cycle's `want` sees the advance through a combinational `+ valid_q` term on the flops. The credit count is not RCU's own any more. It belongs to the sending end, `ccv_common_cr_src` (`u_dm_src`: FLOPPED 0, AVAIL `"COMB"`, DEPTH `CCV_CREDIT_DEPTH`). The end writes its count every cycle (a returned credit is an input, so CG-5 allows no enable) and spends a credit in the cycle it arrives (RA 185 (1), RA-160/163, AR 429). Its `go` = `want` & a credit (held or arriving) & \~stall; its valid flop is the port's (`rcu_pca_mig_valid`). `params/links.json` still declares this end REG; setting it COMB is TI's row (RA 202 (3)).
+- Every state change that the send causes (row counter, payload register) is enabled by that flopped valid, one cycle later. The next cycle's `want` sees the advance through a combinational `+ valid_q` term on the flops. The credit count is not RCU's own any more. It belongs to the sending end, `ccv_common_cr_src` (`u_dm_src`: FLOPPED 0, AVAIL `"COMB"`, DEPTH `CCV_CREDIT_DEPTH`). The end writes its count every cycle (a returned credit is an input, so CG-5 allows no enable) and spends a credit in the cycle it arrives (RA 185 (1), RA-160/163, AR 429). Its `go` = `want` & a credit (held or arriving) & \~stall; its valid flop is the port's (`rcu_pca_mig_valid`). `params/links.json` declares this end COMB since TI's a63a7b4e (RA 202 (3), TI-716).
 
 RCU's one non-fixed-latency output is `rcu_pca_mig` (`u_dm_src`). Its three held inbound credits are receiving ends, `ccv_common_cr_dst` (FLOPPED 0, PULSE 0): `u_map_cr`, `u_rau_cr` and `u_pca_cr`. Each keeps an owed count and drives its credit from its own flop (Credits, below).
 
