@@ -1136,6 +1136,31 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
 
+  // MA-68 (AR 505): a fill's merged stores are answered only once their
+  // bytes are in the line, and its loads read the merged line.
+  // store-answer-before-merge answers the stores at the floor, refused.
+  for (bool ctl : {false, true})
+    test(ctl ? "store-answer-before-merge-control" : "fill-merge-answer-order", [&] {
+      Config c = cfg(9);
+      if (ctl) c.brk = "store-answer-before-merge";
+      Bench b(c);
+      for (unsigned i = 0; i != c.merge; ++i) b.reqs[i] = {st(i % kSlots, 1 + i, 0x2000, i, uint8_t(0x21 * (i + 1)))};
+      b.reqs[c.merge] = {rd(0, 20, 0x2000)};
+      b.run(150);
+      if (ctl) {
+        EXPECT(refused(b, "before its last merge"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.peaks["dcu_fill_merge_max"] == c.merge, "merged %llu",
+             (unsigned long long)b.h.peaks["dcu_fill_merge_max"]);
+      bool all = b.rsp(20) != nullptr;
+      for (unsigned i = 0; all && i != c.merge; ++i) all = b.rsp(20)->line[i] == uint8_t(0x21 * (i + 1));
+      EXPECT(all, "the fill's load reads every merged store");
+      for (unsigned i = 0; i != c.merge; ++i)
+        EXPECT(b.rsp(1 + i), "store %u answered", 1 + i);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
   // A store hit on a shared line is an upgrade (AcquireData, its own way);
   // dcu-st-shared writes the shared line in place, refused.
   for (bool ctl : {false, true})
@@ -1516,7 +1541,8 @@ int main(int argc, char **argv) {
              (unsigned long long)b.h.bins["dcu_pin_wait_store"], (unsigned long long)b.h.bins["dcu_pin_wait_fill"]);
     });
 
-  // CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417, 421): 178 at the defaults; a bank
+  // CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417, 423; TI-718): the model's bounds,
+  // built from its Config, equal the params' derives at the defaults; a bank
   // waiter under an endless stream of on-time hits is served within it.
   // bank-age-ignored, the control, starves it past, and the CHECK refuses.
   for (bool ignored : {false, true})
@@ -1524,9 +1550,15 @@ int main(int argc, char **argv) {
       Config c = cfg(9);
       if (ignored) c.brk = "bank-age-ignored";
       Bench b(c);
-      EXPECT(b.core.lqBound() == 186, "CCV_DCU_LOAD_QUEUE_BOUND %u", b.core.lqBound());
-      EXPECT(b.core.rsBound() == 32 && b.core.rsFillBound() == 20, "the response stage's bounds %u, %u",
-             b.core.rsBound(), b.core.rsFillBound());
+      EXPECT(b.core.lqBound() == ccv::prov::kDcuLoadQueueBound, "CCV_DCU_LOAD_QUEUE_BOUND %u, params %u",
+             b.core.lqBound(), ccv::prov::kDcuLoadQueueBound);
+      EXPECT(b.core.rsBound() == ccv::prov::kDcuRspStageBound, "CCV_DCU_RSP_STAGE_BOUND %u, params %u",
+             b.core.rsBound(), ccv::prov::kDcuRspStageBound);
+      // launch-ready at F + (CCV_LAT_FILL_NOTICE - 1) + (CCV_DCU_FILL_MERGE_MAX + 1)
+      const unsigned ready = c.lat_notice - 1 + c.merge + 1;
+      EXPECT(ready + b.core.rsFillBound() == ccv::prov::kDcuFillAnswerBound,
+             "CCV_DCU_FILL_ANSWER_BOUND %u + %u, params %u", ready, b.core.rsFillBound(),
+             ccv::prov::kDcuFillAnswerBound);
       warm(b, bank0(1), 60);
       warm(b, bank0(2), 61);
       warm(b, bank0(3), 62);

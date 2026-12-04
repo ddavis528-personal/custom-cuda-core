@@ -367,26 +367,26 @@ bool Core::parkReread(unsigned b) {
   return true;
 }
 
-/// The response stage's bounds (MA rev 416-422, AR 500-501), read (or
-/// launch-ready) to launch, term by term: the age the level rises at (W_f 4
-/// for a fill answer, W 8 for a parked or bank one) + lambda 3 (DCU flop,
-/// link, MIU flop) + L_c 8 (MIU's contract horizon, MI-135: hits it
-/// contracted before the level hold their slots that long) + 1 + the drain
-/// on the kSlots slots of the answers ranked ahead: a fill answer drains
+/// The response stage's bounds (MA rev 416-423, AR 500-501; params since
+/// TI-718), read (or launch-ready) to launch, term by term: the age the
+/// level rises at (W_f 4 for a fill answer, W 8 for a parked or bank one) +
+/// lambda (CCV_LAT_SLOT_GUAR, 2: DCU flop and MIU's boundary flop) + the
+/// slots' horizon 8 (max(L_c, L_f): MIU's contracts and DCU's promised
+/// refills hold their slots that long, MI-135, DI-122) + 1 + the drain on
+/// the kSlots slots of the answers ranked ahead: a fill answer drains
 /// behind the other fill answers, ceil(CCV_CREDIT_DEPTH x
 /// CCV_DCU_FILL_MERGE_MAX / CCV_DCACHE_LOOKUPS) = ceil(16/4) = 4, so
-/// 4+3+8+1+4 = 20; a parked one behind those and the parked, ceil((16 +
-/// CCV_DCU_BANKS x (k + CCV_DCU_PARK_INFLIGHT)) / 4) = 12, so 8+3+8+1+12 =
-/// 32 (MA rev 423: the cap stops a bank's reads at k parked, and its i reads
-/// in flight may still park). A fill answer is
-/// launch-ready at most F + CCV_LAT_FILL_NOTICE - 1 + (CCV_DCU_FILL_MERGE_MAX
-/// + 1) = F + 8, so it launches by F + 28 against the 32-cycle credit check.
+/// 4+2+8+1+4 = 19; a parked one behind those and the park, ceil((16 +
+/// CCV_DCU_PARK) / 4) = 12, so 8+2+8+1+12 = 31 = CCV_DCU_RSP_STAGE_BOUND.
+/// A fill answer is launch-ready at most F + CCV_LAT_FILL_NOTICE - 1 +
+/// (CCV_DCU_FILL_MERGE_MAX + 1) = F + 8, so it launches by F + 27 =
+/// CCV_DCU_FILL_ANSWER_BOUND, within its credit's CCV_P_TIMEOUT_N.
 static unsigned ceilDiv(unsigned a, unsigned b) { return (a + b - 1) / b; }
 unsigned Core::rsFillBound() const {
-  return c_.park_w_fill + 3 + 8 + 1 + ceilDiv(c_.fills * c_.merge, kSlots);
+  return c_.park_w_fill + c_.lat_guar + c_.slot_horizon + 1 + ceilDiv(c_.fills * c_.merge, kSlots);
 }
 unsigned Core::rsBound() const {
-  return c_.park_w + 3 + 8 + 1 + ceilDiv(c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight), kSlots);
+  return c_.park_w + c_.lat_guar + c_.slot_horizon + 1 + ceilDiv(c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight), kSlots);
 }
 
 /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417; MA-60's form, the store-read bound
@@ -1580,6 +1580,9 @@ void Core::onFill(const Fill &f) {
   // Answers: valid at F+4 with no store merged; else the encode follows the
   // last merge (F+k+3), so valid at F+k+5 (launch F+k+4), un-noticed.
   const uint64_t at_k = floorAt() + (m.kst ? m.kst + 1 : 0) - (c_.brk == "dcu-fill-early" ? 1 : 0);
+  // The k-th merge frees its store-data entry at F + k + 1 (std_at_ above):
+  // the last store's bytes are in the line then (MA-68).
+  const uint64_t merged = m.kst ? now_ + m.kst + 1 : 0;
   size_t i = 0;
   for (; i != cut; ++i) {
     const Req &r = m.reqs[i];
@@ -1587,8 +1590,11 @@ void Core::onFill(const Fill &f) {
     s.fid = int(f.id);
     s.born = now_;
     ++m.owed;
+    s.merged = merged;
     if (r.op == Op::Store) {   // merged: a late answer, hit 0, no data
-      respond(at_k, s);
+      // store-answer-before-merge, the control, answers a merged store at
+      // the floor, before the merges behind it: the launch CHECK refuses.
+      respond(c_.brk == "store-answer-before-merge" ? floorAt() : at_k, s);
       continue;
     }
     s.data = true;
@@ -2308,6 +2314,15 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   // A late answer's held entry credit goes back at its launch (MA rev 411 (a)).
   for (const Rsp &r : o.rsps)
     if (r.ent >= 0) entLeaveAt(unsigned(r.ent), t);
+  // CHECK (MA-68, AR 505: bar.arrive is a CTA-scope release fence): a fill's
+  // answer, a merged store's included and a W_f wait's, launches only after
+  // the fill buffer took its last merged store, so a store is answered once
+  // its bytes are in the line and a load from that fill reads them
+  // (store-answer-before-merge, the control).
+  for (const Rsp &r : o.rsps)
+    if (r.merged && t <= r.merged)
+      h_.fail(fmt("dcu: a fill's answer (req_id %llu) launched at %llu, before its last merge at %llu (MA-68)",
+                  r.req_id, t, r.merged));
   // Fill answers that launched: their entries owe one fewer.
   // CHECKs (part 4): a recovered UE's second answer comes from a fill, and
   // comes (within kUeAnswerBound cycles).
