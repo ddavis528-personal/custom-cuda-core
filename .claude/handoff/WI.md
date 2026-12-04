@@ -133,10 +133,16 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    Bookmarks: Conv 23, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167,
    RA 201, RI 119, MA 397, MI 156, DI 143, WA 86, DA 141, WI 35, PI 12.
    Sweep merge pushed at 66bbad8e (full PASS).
-   TI-714 (DA): one sweep integrator, SW. From SW's first SWEEP-n, WI runs
-   no repo sweep of its own (the register sweep stays) and merges the source
-   SWEEP-n names; gate-push will refuse a push lacking one of the last 2
-   release sources. Then change the daily task trig_01XsWJno7bTUzH42yUUW3P2x.
+   TI-714/715 (DA): one sweep integrator, SW. From SW's first SWEEP-n, WI
+   runs no repo sweep of its own (the register read stays) and merges the
+   source SWEEP-n names; only TI may fall back to sweeping. Then change the
+   daily task trig_01XsWJno7bTUzH42yUUW3P2x. No SWEEP-1 as of 12-03.
+   12-03: TI landed the per-lifetime maps reset and orc-by-hw's line
+   (a63a7b4e, b67fecc1, holding 1aff39cc): 65/69 under the model, only the
+   WI-27/28 set left. 12-03 sweep merged all but MI's ccr-58815650
+   (sim/miu/miu_block.cpp, MI's, changed both sides).
+   Bookmarks: Conv 23, AR 502, OA 614, IS 211, TI 708, OI 519, CP 167,
+   RA 205, RI 122, MA 424, MI 161, DI 164, WA 87, DA 141, WI 36, PI 14.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
