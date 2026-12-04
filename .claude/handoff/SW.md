@@ -105,6 +105,9 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
   a skip (no branch is at fault), and it does not count as a design red.
 - Open SW-4 (TI): notice.py's ID pattern `[A-Z]{2}-\d+` refuses SWEEP-n.
   Until fixed: compose with `--rows SW-<any>` and sed `rows=` to SWEEP-n.
+  TI-736: fixed in f65752b2 (on gate-scratch/TI-ceon, lands with TI-735's
+  gate). Once a sweep merges it, check `notice.py compose --rows SWEEP-2`
+  works, then close SW-4 citing TI-736.
 - `main` (71e141a8) is an ancestor of TI's landed branches since 12-04, so the
   `--skip=main` rule (TI-726) is over; the next sweep merges it through TI's.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
