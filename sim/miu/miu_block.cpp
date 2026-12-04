@@ -67,7 +67,7 @@ public:
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
                           "credit_at_record", "reask_after_free", "rec_alloc_2up", "pass_gate_hold", "discard_whole", "drain_same_uid", "drain_bit_rise", "fence_immediate",
-                          "orphan_kill", "ready_nondemote", "ue_second_orphan", "ce_second_answer", "ue_on_ce_second", "spm_empty", "discard_addr_pending",
+                          "orphan_kill", "ready_nondemote", "ue_second_orphan", "ce_second_answer", "ue_on_ce_second", "ue_second_hit", "spm_empty", "discard_addr_pending",
                           "rec_a1_cycles", "rec_presel_short", "kill_free_unstarted", "kill_free_atomic",
                           "kill_free_store", "kill_free_inflight", "discard_after_kill", "retire_after_kill",
                           "kill_answer_late", "kill_flight_void", "kill_a3_accepted", "kill_keeps_held_atomic", "kill_a3_void", "kill_runs_atomic", "kill_free_noaddr", "kill_addr_late", "kill_noaddr_reused"}) {
@@ -1358,9 +1358,12 @@ private:
           pbin("ce_second_answer");
         } else if (ue_first_.erase(id)) {
           ue_second = true;
-          if (ue || get(m.payload, c.dcu_miu, "hit"))
-            k_.fail("miu: req_id %u's second answer after a UE is not a fill's (hit %u, UE %u; AR 370)",
-                    id, unsigned(get(m.payload, c.dcu_miu, "hit")), unsigned(ue));
+          // A fill's, or a hit on the line refilled while the refetch
+          // waited (DI-139, MA rev 447 (a)): never a UE syndrome.
+          if (ue)
+            k_.fail("miu: req_id %u's second answer after a UE carries a UE syndrome (AR 370; MA rev 447)",
+                    id);
+          if (get(m.payload, c.dcu_miu, "hit")) pbin("ue_second_hit");
           k_.hit("ue_second_answer");
         } else if (ue && k_.brk != "ue-close-first") {
           ue_first_.insert(id);
