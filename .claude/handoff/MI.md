@@ -45,11 +45,22 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 428, OA 614, AR 502, TI 709, DI 165, MI 167, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
+MA 437, OA 614, AR 505, TI 710, DI 165, MI 169, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-145. Older detail is in this file's git history.
+Next MI row: MI-148. Older detail is in this file's git history.
 
 ## Open work, most urgent first
+- PUSHED 7b2826bd4 (SCOPED PASS): the model drives ccv_miu_rau_drain (MA-56; control drain-level-ones,
+  caught only by CP's kernel (g)); CCV_MIU_HOLD_STORE=n (MI-100 (14), default off). MI-145 to MA, WI.
+  Local, unpushed: fence_immediate bin (AR-505 (4)).
+- MA-68 / AR-505 (A): bar.arrive becomes a release fence memop (mem_op 0xE, ordering 0x10). MIU's
+  fence already waits for every unwritten store of its warp (tryStart), so nothing new from MIU.
+  TI-719 (ti-bar 50b03265, CCV_BAR_RELEASE) is inert until OI's barNop() and RI's rcu_decode land.
+  Control barrier-no-release is TI's: transp4 at CCV_MIU_HOLD_STORE=300 with CCV_BAR_RELEASE=0 fails.
+  Keep HOLD_STORE off in the gate until then. Reference: transp4 fails at a hold of 35 today, passes at 30.
+- MI-146 to TI: every miu=model IMPL_PINS row holds (TI-712 needs no re-pin); coremark128's watchdog
+  stress has a longest hold of 3752 under the model, below its >4096 (TI's check).
+- RAU model (WI): atom, atomkill, lnorm1, slotform fail under CCV_RAU_IMPL=model with either MIU.
 - PUSHED 44cb86529 on ccr-58815650-0ch1hh (SCOPED PASS over 580c514ab, the 12-03 sweep's RESUMED
   full PASS). Work tree /home/user/mi-spare (branch mi-spare). 12-03 sweep settled miu_block.cpp vs TI
   with $S/sm-mi.sh (ours when theirs adds nothing). MI-142 (RI-95), MI-143 (WA, WI), MI-144 (MA, TI).
