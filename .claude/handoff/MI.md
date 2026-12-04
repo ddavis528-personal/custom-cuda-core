@@ -45,11 +45,15 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 439, OA 614, AR 505, TI 715, DI 169, MI 173, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
+MA 439, OA 614, AR 505, TI 715, DI 169, MI 174, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-151. Older detail is in this file's git history.
+Next MI row: MI-152. Older detail is in this file's git history.
 
 ## Open work, most urgent first
+- IN PROGRESS slice 2c RTL: miu_ext first (needs nothing new). MI-151 (rev 174) to MA asks: miu_ecc as
+  inner helper of miu_rcap (flag out 17); CE correction owner; miu_out sole ccv_miu_ooe_cmpl driver;
+  MI-77 promise on ccv_dcu_miu_fill_ntc (rev 310). Then miu_out (credit count/cr to miu_late, MI-82
+  count-at-0 + stalled-return control; MA-54 free generator + one-cycle-early control).
 - PUSHED c9b50f967 (SCOPED PASS): MIU model yields to slot_guar (can() override on miu_dcu, level
   flopped as lvl_q_ -> sg_held_; bin slot_guar_held; control miu-ignores-level); fence_immediate bin.
   MI-148 (rev 171) to TI, MA, DI answers TI-721, MA-67, DI-131 and acks TI-725 (MI-140, MI-146 closed).
@@ -91,11 +95,8 @@ Next MI row: MI-151. Older detail is in this file's git history.
   wiring; patch $S/y413-allslots.patch sent to DI); never commit them.
 - DI-103: MI-131/MI-133 (pair's response_within_n bisects to 565212cd preselection hold); DI traces.
 - MA rev 388 / TI-709 / OI-317: spare bit on the bulk discard once TI's schema field lands.
-- TI-712: re-pin MI's IMPL_PINS rows after TI 432c4f69 (merged).
 - miu_rec at 80 CG OOMs (TI-690 harness); frs tag via OI-65 exemption (ask MA).
 - MI-108: after OI's fix (no A3 after an A1 kill completion): drop a3_void_ wait, assert, control.
-- Owed from MI-100: CCV_MIU_HOLD_STORE knob, orphan trace, masked-warp arrival assertion,
-  ready_nondemote, ue_second_orphan, stats ready_lat/orphan_peak/kill_ack, cold-TLB store kill run.
 - MA-56: ccv_miu_rau_drain per-CTA-slot store counts + CRU TLB invalidate, once TI's schema lands.
 - TI-674: raise CCV_MIU_MEMOPS_INFLIGHT to 80 with miu_rec built for 80.
 - Slice 2 rest: free past A2 in miu_out (MA-54 assertion); MI-82; MI-77; top wiring.
