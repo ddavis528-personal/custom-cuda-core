@@ -1565,7 +1565,7 @@ private:
   std::deque<unsigned> order_;               ///< memops, as OOE issued them
   std::map<unsigned, Job> stores_;           ///< awaiting commit, by rob tag
   std::set<unsigned> ue_pending_;             ///< req_ids past a UE's first answer (MI-20)
-  std::set<unsigned> ce_pending_;             ///< req_ids past a CE's first answer (DI-134)
+  std::map<unsigned, uint64_t> ce_pending_;   ///< req_ids past a CE's first answer, from when (DI-134)
   std::deque<Job> committed_;
   /// A load's fault, held to its L1 contract cycle (V-44).
   std::vector<std::pair<uint64_t, Q>> late_faults_;
@@ -1664,6 +1664,14 @@ private:
 
   void work() override {
     const Ch &c = ch();
+    // A CE's second answer is owed within CCV_P_TIMEOUT_MEM of its first
+    // (MA rev 443): ce-second-drop, DCU's control, never sends it.
+    for (auto it = ce_pending_.begin(); it != ce_pending_.end();)
+      if (now_ - it->second > ccv::prov::kTimeoutMem) {
+        k_.fail("miu: req_id %u's second answer after a CE never came (%u cycles)", it->first, unsigned(ccv::prov::kTimeoutMem));
+        it = ce_pending_.erase(it);
+      } else
+        ++it;
     sg_held_ = lvl_q_;
     lvl_q_ = fabIn("slot_guar") & 1;
     // A memop's credit stands for its queue entry (MA-5, AR rev 345): a
@@ -1953,7 +1961,7 @@ private:
             ue_pending_.insert(id);
             continue;
           } else if (!ue && !lineClean(raw, m.payload, cb) && k_.brk != "ce-close-first") {
-            ce_pending_.insert(id);
+            ce_pending_.emplace(id, now_);
             continue;
           }
         }

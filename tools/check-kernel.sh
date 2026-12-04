@@ -560,19 +560,19 @@ done
 
 IMPL_PINS="
 dcu=model ldpar l1_hit=2
-dcu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=@DT@
+dcu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
 dcu=model late l1_late=0
 dcu=model stall l1_late=0
 dcu=model no-resource-cap v60=16
 dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
-miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=0
+miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
 miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
 miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model privwin priv_form=10
-dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=0
+dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=371
@@ -954,8 +954,8 @@ vadd   ckpt_free=1 redirect=0 epoch_drop=0 full_line=1 fill_notice=3 cmpl_hint=3
 hit    l1_hit=4 l1_late=0 l1_inelig=0
 waypred l1_hit=4 l1_late=0 dcu_wp_wrong=0
 pgcross l1_inelig=1
-hit@CCV_DCU_ECC_INJECT=1 ce_second_answer=@H@ l1_hit=0
-transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=@T@ l1_hit=0
+hit@CCV_DCU_ECC_INJECT=1 ce_second_answer=4 l1_hit=0
+transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68 l1_hit=0
 spinwait@CCV_DCU_ECC_INJECT=1 ce_second_answer>0 l1_hit=0
 vadd@CCV_DCU_UE_INJECT=1 ue_recover=0 ue_fatal=0 machine_check=0 kill=0
 ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=0 machine_check=0
@@ -2001,21 +2001,16 @@ done
 # above runs hit, transp4 and spinwait with every hit a CE, clean. Here
 # vadd6 and transp4 at every third hit (CCV_DCU_ECC_INJECT=3) under every
 # pairing of the stub and model MIU and DCU, each clean with second answers
-# taken (COVER's ce_second_answer under the stub MIU, MIUBINS' under the
-# model). Controls on transp4: ce-close-first, either MIU, takes the CE's
+# taken (COVER's ce_second_answer, which both MIUs count). Controls on transp4: ce-close-first, either MIU, takes the CE's
 # first answer as the id's one, its line uncorrected; ce-second-drop,
 # either DCU, never sends the second, and the id is never answered.
-miubin() {   # log, bin, MIU implementation: the stub's COVER, the model's MIUBINS
-  if [ "$3" = model ]; then sed -n 's/^MIUBINS //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"
-  else cover "$1" "$2"; fi
-}
 why=""; got=""
 for pair in stub:stub model:stub stub:model model:model; do
   d=${pair%%:*}; m=${pair#*:}
   for k in vadd6 transp4; do
     L="$B/kernel_ce2_${k}_${d}_$m.log"
-    CCV_DCU_IMPL=$d CCV_MIU_IMPL=$m CCV_MIU_PBINS=1 CCV_DCU_ECC_INJECT=3 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$L" 2>&1
-    n=$(miubin "$L" ce_second_answer "$m")
+    CCV_DCU_IMPL=$d CCV_MIU_IMPL=$m CCV_DCU_ECC_INJECT=3 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$L" 2>&1
+    n=$(cover "$L" ce_second_answer)
     for kv in finished=1 gpr_mismatch=0 mem_mismatch=0 check_failures=0; do
       [ "$(field "$L" "${kv%%=*}")" = "${kv#*=}" ] || why="$why $k/dcu=$d,miu=$m:${kv%%=*}=$(field "$L" "${kv%%=*}")"
     done
@@ -2026,12 +2021,12 @@ done
 for m in stub model; do
   L="$B/kernel_ce-close-first_$m.log"
   CCV_MIU_IMPL=$m CCV_DCU_ECC_INJECT=3 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break ce-close-first >"$L" 2>&1
-  grep -q "@CCF_$m@" "$L" || why="$why ce-close-first/miu=$m"
+  grep -q 'a DCU response for req_id [0-9]*, which is not outstanding' "$L" || why="$why ce-close-first/miu=$m"
 done
 for d in stub model; do
   L="$B/kernel_ce-second-drop_$d.log"
   CCV_DCU_IMPL=$d CCV_DCU_ECC_INJECT=3 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break ce-second-drop >"$L" 2>&1
-  grep -q "@CSD_$d@" "$L" || why="$why ce-second-drop/dcu=$d"
+  grep -q "second answer after a CE never came" "$L" || why="$why ce-second-drop/dcu=$d"
 done
 if [ -z "$why" ]; then
   say "a CE answered twice, every MIU and DCU" "PASS (8 runs clean, second answers${got}; 4 controls caught)"
