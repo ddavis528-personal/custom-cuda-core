@@ -9,8 +9,16 @@ disagree, the spec wins; raise the disagreement as a row.
 Its twin for the PCA is [`pca-impl.md`](pca-impl.md). Read section 5 there
 too, since the two models meet at every migration.
 
-**Status (2026-12-01).** The RAU tab of the per-block specs is at model
-depth, rev 122. WA-1 to WA-28 are answered and folded in:
+**Status (2026-12-02).** The RAU tab of the per-block specs is at model
+depth, rev 157 (rev 157: RA 202 (2)'s demotion row gap, rows at most K = 4 cycles apart; revs 150-156: TI-712's kill figures, `CCV_MIU_KILL_QUIESCE` 4,121 and `CCV_RAU_KILL_LIMIT` 8,250, and `grid_cause` 2 for every machine-check kill, WA tab rev 86). Your rounds 1 and 2 (WI-2 to WI-28) are answered in the WA
+tab (revs 59-83) and folded into the tab, which wins over this file where
+they differ. Rev 149 adds round 2: `first_ctaid` honoured (TI-707), the
+WI-27 barrier trigger, the bound of 20 from WI-28, TI-700's layers, AR 488's
+and MA-63's provisional restore, the forced direction-1 command at a kill
+(re:PI-7, RA 197-200), and the tiering, bins, events and formal list.
+Round 1 brought the CTA age matrix, in-place grid staging, DEMOTING_EXITED, the
+new bins `kill_host_stale` and `decline_kill`, and the stat
+`rau.mig_done_max` among them. WA-1 to WA-28 are answered and folded in:
 
 - grid intake and its checks;
 - whole-CTA admission in order;
@@ -47,15 +55,12 @@ responses), MI (MI-100, MI-101), DI (DI-95), IS, CP (CP-89, CP-90) and TI
 
 Still open:
 
-- Daniel on IS-28 A to F, which stay provisional; controls cite their
-  letters as provisional. IS-28 (G) now reads "visible to the host" with no
-  writeback (AR 484 (3)), and IS writes it.
 - MI's owed items (section 7).
-- TI's WA-29, WA-30 and WA-31 (section 7). WA-29 is
-  `CCV_FET_MIG_WAIT_BOUND`. WA-30: RI-85 measured the restore credit loop at
-  8 cycles, not 7, so `CCV_PCA_KILL_ACK_BOUND` is 28 (RA 187), and TI
-  changes ti-rau1's 27. WA-31 adds the fault-identity CSRs to the
-  block-window table.
+- TI's WA-29 and WA-31 (section 7). WA-29 is `CCV_FET_MIG_WAIT_BOUND`,
+  which joins once OI's fixed terms land. WA-31 adds the fault-identity
+  CSRs to the block-window table with task 118. WA-30's
+  `CCV_PCA_KILL_ACK_BOUND` of 28 (RI-85's 8-cycle loop, RA 187) is in
+  ce6eb9b3 (TI-697).
 - TI's task 118 and TI-691 (15) (section 7).
 
 AR has nothing open beyond Daniel's.
@@ -290,7 +295,7 @@ Each is in the tab; this list is where to find it.
 | Restore: both ready bits; stray readies dropped and binned (`ready_dropped`, `ready_stale`, `ready_on_parking`); SYU's ready for a parked warp whose barrier phase completed, from SYU's phase bit per context and barrier (WA-22 (8), AR 484); no ECC on parked PCs (PF-48); restore-allocate, direction 1 under the `rau_fet_mig` links require, restore-activate with `syu_alloc` restore; OOE's idle-R rule from its map send to the activate (OOE's); a done with `ue` to the machine check; the provisional restore knob | Flows, Restore; MA rev 330, PF-41, WA-21 (a), (1), WA-24 (b), (e), WA-27 (1), (4), OA 590, IS (O-86), MI-100 (18) |
 | Exit and retire: one `exited` per exit; the CTA slot's four states; the drain bit read at the last exit + `CCV_LAT_HOP` + `CCV_LAT_DRAIN_SLACK` and latched once, none read under a machine check; `ctas_live` and the grid's done at the drain bit, never at `zero_done`; then `spm_zero` in bytes, both ends included, credited at the default depth, or none for an empty region; the zero FIFO; the barrier free. Done's host visibility is CRU's `CCV_CRU_DONE_HOLD` (MA-60, AR 484 (4)), and RAU adds nothing to it | States, A CTA slot; Flows, Exit and retire; AR 475, MA-56, MA-59 (b), TI-683, WA-19, WA-20 (a), WA-21 (d), WA-24 (c), (7), WA-27 (7), WA-28, AR 480 (8), AR 484 |
 | The kill: three kinds (host by tag; fault; machine check by an all-ones `kill_grid`, the watchdog or a PCA `ue`); `kill_valid` a pulse, then mask and epoch, held to the next kill, a gated receiver seeing it by its epoch; all eight acks, or seven on a machine check; pairs already started complete, a launched valid counting as sent; RCU dropping a map or command of a warp in the pending kill's own mask (kcur) from K + 2 until its ack, and holding its ack and the next demotion's launch until a stopped demotion's credits are home (RA 186); `zero_done` and the drain level still taken; up to link\_n(`rau_rcu_mig`) late credits; host kills pending and merged; a fault inside the running kill dropped, one outside queued; the fault identity latched at a fault kill's start only while its valid bit is 0, and never on a machine check; machine-check preemption; `grid_evt` killed after the drain bits, except that a machine check waits on none and ends every grid entry killed, cause 2, with no scope-2 release; the dead latch, with no zero | Flows, Kill; AR 389, AR 469, AR 473, AR 479 (19), RA 184, RA 185 (2), (3), (7), RA 186, RI-85, WA-20 (a), (d), (f), (2), (7), (19), (20), WA-25 (b), WA-27 (1), MA 344, AR 484, DA 141 |
-| The watchdog: fault and host kills only, once per kill, off during a machine check; `kill_limit`, 16 bits with no prescaler, from `CCV_RAU_KILL_LIMIT` = 8,234, twice the largest receiver term (MIU's 4,113 today; PCA's `CCV_PCA_KILL_ACK_BOUND` = 28, from RI-85's 8-cycle loop, RA 187, WA-30); escalation to a machine check, cause 2, and the sticky status naming who is out | Kill, Watchdogs; WA-18 (3), WA-20 (2), (16), (d), MA-59, AR 480 (24), RA 185 (8), RA 187, WA-30, TI-692 |
+| The watchdog: fault and host kills only, once per kill, off during a machine check; `kill_limit`, 16 bits with no prescaler, from `CCV_RAU_KILL_LIMIT` = 8,250 (TI-712; it was 8,234), twice the largest receiver term (MIU's 4,121 (TI-712; 4,113 at MA-59) today; PCA's `CCV_PCA_KILL_ACK_BOUND` = 28, from RI-85's 8-cycle loop, RA 187, WA-30); escalation to a machine check, cause 2, and the sticky status naming who is out | Kill, Watchdogs; WA-18 (3), WA-20 (2), (16), (d), MA-59, AR 480 (24), RA 185 (8), RA 187, WA-30, TI-692 |
 | The demotion bound, in the model only (migrations have no RTL watchdog): `CCV_OOE_DRAIN_BOUND` + `CCV_FET_MIG_WAIT_BOUND` + PCA's save (20 cycles from launch to row 16 alone, RI-85 (18); about 40 beside a restore, whose credits limit it to 4 rows in 8) + about 8 cycles of crossings. Until OOE's terms are params, log the maximum and assert nothing | Kill, Watchdogs; OA 589 (2), AR 484 (d), OA 593, OI-305, WA-23 (d) |
 | Reset: `rst_n` is the warm reset, and it keeps memory. Before `rst_n`, MLC recalls every line the core owns with probes of type recall on `ccv_mlc_dcu_probe`, which DCU answers with data if dirty and then invalidates. CRU takes its reset-prepare CSR only with launch closed and its free count at 8, so RAU holds no grid entry at `rst_n`; the host polls CRU's recall-done bit, then pulses `rst_n`. RAU does nothing for the recall and waits on nothing new. Under MACHINE_CHECK the host may skip the recall, since memory is undefined. Then, as before: the whole-SPM zero, bytes 0 to 131,071, after `rst_n` and before the first admission, since SPM's contents are never kept; DCU empty at `rst_n`; BIST at the cold reset only; CRU's full cfg after every reset hold, its credit never withheld; `launch_enable` 0 from the cold reset; the drain level taken as all ones until the zero is done; credit counters reset with their far ends, CRU's free count as core state; CSRs on `rst_n` until Q-59 and cold-only after, read through a snapshot | Kill, Reset; AR 469 (6), (9), AR 474, AR 479 (10), (15), RA 183 (15), WA-20 (3), (10), WA-24 (11), WA-27 (2), DI-95 (24), DA 141, AR 484 (6), AR 485, MLC tab rev 6, CRU tab rev 18 |
 | Output arbitration, channel by channel: one pending op per context, the lowest first in a class, and the slips that keep each pair together | Output arbitration |
@@ -369,7 +374,7 @@ compiler release 27d18c6 (CP-90). That release's `ccv-grid.py` writes
 `shared` and `barriers` lines and passes `-shared-bytes` for grids, refuses
 grids whose images overlap with different contents, writes grids.json on
 exit 3 too, and takes `expect: launch_error <cause>` (CP-89). TI owes the
-pin bump to 27d18c6; ti-rau1 pins 6536de5. A kernel past 8 CTAs or 32 warps
+pin bump to 27d18c6; ce6eb9b3 pins 6536de5. A kernel past 8 CTAs or 32 warps
 also needs TI's task 118: the loader's CTA cap and FET's context check
 lifted, and RAU's admission event on the trace sideband, by which the
 harness keys each check by (grid tag, ctaid, warp\_in\_cta) (TI-691 (4)).
@@ -453,21 +458,30 @@ for sweeps and `gate-triage` for a red gate.
 Each item is a parameter or a field with the default the model builds with.
 None blocks the model.
 
-**Your base** is branch ti-rau1: ti-pf55 with OOE's sizes held at ROB 32,
-RS\_MIU 15 and WARP\_CAP 45. It carries every RAU, PCA, MIU and CRU
-interface row, the derives, the 6536de5 pin, the RAU stub's defaults and
-DI-93's fix (TI-691 (2)). TI-692 applied WA-27 (1) to (7) and (9) there at
-b19167ca, with the kill limit at 8,234; (8) comes with task 118. Build from
-b19167ca, and move to ti-rau1's tip when TI rings that it landed. Read that
-commit's `schema/interfaces.json` and `params/ccv_params.json`, not the
-brief's iface\_pf55.json, which lacks `asid` on cfg and the 3-bit
-`grid_cause`.
+**Your base** is ce6eb9b3 (TI-697), which ti-rau1 landed as. It is on
+TI's working branches and on WA's (merged at 001acdda). It is DA rev 139
+with OOE's sizes held at ROB 32, RS\_MIU 15 and WARP\_CAP 45 (ROB 36 and
+RS 62 stay on ti-pf55 until OI's RTL is ready). It carries every RAU, PCA,
+MIU and CRU interface row, the Q-50 launch channels, WA-27 (1) to (7) and
+(9), the kill limit at 8,250 since TI-712 (8,234 then), `CCV_PCA_KILL_ACK_BOUND` at 28 (WA-30), the
+6536de5 pin with `-shared-bytes` from launch.txt, and DI-93's fix. WA-27
+(8) comes with task 118. Read its `schema/interfaces.json` and
+`params/ccv_params.json`, not the brief's iface\_pf55.json.
+
+The RAU stub's defaults changed there: concurrent migrations
+(`CCV_RAU_MIG_MAX` 4) under the occmo3 rule, `memops_out` on
+`ccv_ooe_rau_status` (`CCV_P_RAU_MO_THRESH` 3), and the knob
+`CCV_RAU_SLOT_ORDER=launch|restore|age` (PF-56's sweep). `CCV_RAU_DEMOTE=off`
+with `CCV_RAU_RULE=evict` gives the old serial evict policy, which
+check-kernel and the SV-hosted swap loop pin on their existing lines; a
+DA rev 139 block runs the new defaults. Your model's A/B runs against
+the stub at both.
 
 | Item | Owner | Row | Default, and what moves it | Meanwhile |
 |---|---|---|---|---|
-| The grid channels, `spm_zero` and `zero_done`, `memops_out`, `grid_cause` at 3 bits, `asid` on `ccv_cru_rau_cfg`, `ue` on `pca_rau_mig_done` as a machine check, `ccv_miu_rau_drain` and `CCV_LAT_DRAIN_SLACK`, `CCV_RAU_KILL_LIMIT` and `CCV_PCA_KILL_ACK_BOUND` | TI | TI-675, TI-679, TI-683, TI-684, TI-686, TI-692, WA-30 | on ti-rau1 (b19167ca); on main once ti-rau1 gates. ti-rau1's PCA bound is 27, and WA-30 makes it 28, which leaves the kill limit at 8,234 | build from b19167ca |
-| The compiler pin to 27d18c6, with CP's M0 kernels and ccv-grid's tools | TI | CP-90 | 6536de5 on ti-rau1 (TI-688); 27d18c6 owed | the kernels 6536de5 already has |
-| The drain bit's doc for SPM writes, and the SPM stub's RMW answer a cycle later | TI | TI-689, WA-19, MA-58, AR-478 | done, on ti-rau1 | build RAU's side as specified: zero only after the bit |
+| The grid channels, `spm_zero` and `zero_done`, `memops_out`, `grid_cause` at 3 bits, `asid` on `ccv_cru_rau_cfg`, `ue` on `pca_rau_mig_done` as a machine check, `ccv_miu_rau_drain` and `CCV_LAT_DRAIN_SLACK`, `CCV_RAU_KILL_LIMIT` and `CCV_PCA_KILL_ACK_BOUND` | TI | TI-675, TI-679, TI-683, TI-684, TI-686, TI-692, WA-30 | in ce6eb9b3 (TI-697), with the PCA bound at 28 and the kill limit at 8,250 since TI-712 (8,234 then) | build from ce6eb9b3 |
+| The compiler pin to 27d18c6, with CP's M0 kernels and ccv-grid's tools | TI | CP-90 | 6536de5 in ce6eb9b3 (TI-688, TI-697); 27d18c6 owed | the kernels 6536de5 already has |
+| The drain bit's doc for SPM writes, and the SPM stub's RMW answer a cycle later | TI | TI-689, WA-19, MA-58, AR-478 | done, in ce6eb9b3 | build RAU's side as specified: zero only after the bit |
 | The `makeRau` hook, sim/rau/ in blocks.list and gate-scope.py, the `check-rau-unit` job and the lock-step job | TI | WA-26 (3), TI-678, TI-691 (3) | with task 118; check-skel holds both mixed builds | develop the model under its unit tests |
 | CRU, SPM and drain stubs: a full cfg at reset release and grids from launch.txt; zeroing a row a cycle with the floor, dones in order; a drain level at all ones. gen-oracle passing `-barriers` and `-shared-bytes` | TI | WA-26 (1), TI-691 (1), (9) | with task 118 | `CCV_RAU_SELF_ZERO`, and your unit harness |
 | Task 118's first item: the CTA cap and FET's context check lifted; RAU's admission event on the trace sideband, keyed (grid tag, ctaid, warp\_in\_cta) | TI | WA-26 (4), TI-691 (4) | agreed | kernels within 8 CTAs and 32 warps |
@@ -482,14 +496,14 @@ brief's iface\_pf55.json, which lacks `asid` on cfg and the 3-bit
 | `demotion_threshold`'s reset value | OI's run, then WA | AR 471, OI-305, WA-20 (8), DA 141 | 50 today; WA proposes 2,048. M0 takes the param's value at M0's commit (DA 141) | build it as a CSR from `ccv_cru_rau_cfg`; run both |
 | P as cfg's `progress_threshold`, reset `CCV_PROGRESS_THRESHOLD` = 8 | TI | WA-20 (12), AR 479 | agreed; TI adds the param | `CCV_RAU_P` = 8 |
 | The free-slot order's default | PF-56's sweep, then Daniel | WA-3, AR 468 | `launch`; `age` after PF-56 | implement all three orders behind `CCV_RAU_SLOT_ORDER` |
-| The kill limit's OOE and FET terms, once OOE's bounds are params | OI, then TI | AR 480 (24), OA 589 | 8,234, set by MIU's term (TI-692); FET's term may then pass it, and the derive takes the larger | nothing waits |
+| The kill limit's OOE and FET terms, once OOE's bounds are params | OI, then TI | AR 480 (24), OA 589 | 8,250, set by MIU's term (TI-712; 8,234 at TI-692); FET's term may then pass it, and the derive takes the larger | nothing waits |
 | The CSR fabric | AR, then TI | WA-20 (10), (11), AR 479, Q-59 | windows at the schema index × 0x100, in TI's generated table; neither host models the star yet (TI-691 (12)) | CSRs as core flops on `rst_n`; the knobs set them; stats in the run's result file |
 | `CCV_PCA_ECC_INJECT` | TI, PI | TI-691 (10) | as proposed; the stub warns and ignores it | `kill_pca_ue` waits on PI's model |
 | `resume_pc` and `pc_kept` to the trace sideband | TI | TI-691 (15), OA 589 (9) | agreed; TI applies | read them as today |
 | The fault identity, the M0 count origin and "live" | Daniel: settled | WA-20 (7) to (9), DA 141, AR 485 | agreed as proposed: the fault-identity register, read as RAU's CSRs 0x08 and 0x0C; M0's count rule (section 5); forward progress for warps of admitted CTAs only | build them as section 5 says |
 | The fault-identity CSRs, 0x08 and 0x0C, in the block-window table | TI | WA-31, DA 141 | raised (WA rev 56); CRU's stub reads RAU's copy until Q-59's fabric exists | CSRs as core flops on `rst_n`; check them in the model |
 | The warm-reset memory contract | Daniel: settled | WA-24 (11), DA 141, AR 484 (6), AR 485 | MA's (c): `rst_n` keeps memory, by MLC's recall before it (MLC tab rev 6), and CRU's reset-prepare CSR and recall-done bit (CRU tab rev 18); DCU still comes up empty | nothing in RAU waits |
-| IS-28 A to F | Daniel | IS-28 | provisional; (G) now reads "visible to the host" with no writeback (AR 484 (3)), and IS writes it | cite the letters as provisional in controls |
+| IS-28's ISA text | Daniel: settled | IS-28, WA tab rev 58, IS rev 210 | ISA v1.9 §5.10 (compiler 8d23f02): O-88 `.shared` zero and barriers empty at a CTA's start; O-89 the 128 B-rounded allocation; O-90 the record's identity; O-91 host kill; O-92 lanes past the thread count; O-93 no `.shared` maximum; O-94 done and killed are scope-2 releases, visible to the host with no writeback | controls cite the O-n; the ISA text reaches the core at TI's next compiler pin |
 | WA's Phase 2: the partition, stage tables and port budgets | WA | — | — | the model |
 
 A barrier run may cross SYU's 16-entry groups (WA-21 (e)), so the first fit

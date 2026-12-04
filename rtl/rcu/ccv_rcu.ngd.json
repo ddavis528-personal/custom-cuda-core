@@ -216,6 +216,12 @@
       "by": "DA rev 116 (13 RCU / 0 OOE, re:RI-26; RA rev 129, AR 337, TI rev 399)",
       "date": "2026-11-09",
       "why": "RCU's in-side 13 on the zero-cycle issue end's lead_pred_we, every slot (RA-43): OOE drives it from its lead flop, wire only, required 0 on OOE's side (0 + 13 <= 25). It reaches rcu_isd's class flops (lpwe_cr01h carries it). Only the four class-word lead fields take 13; every other lead field and the payload stay at 12."
+    },
+    "rcu_pca_mig_credit": {
+      "arrival": 15.0,
+      "by": "AR 442 (1), AR 487 (RI-86 (d))",
+      "date": "2026-12-01",
+      "why": "AR 442 (1): rcu_pca_mig's no-flop sending end at RCU takes its credit input to ccv_rcu's input budget for it, 10 NGD, arriving at 15 (params/links.json no_flop_port_budget, \"port\": \"credit\"; AR 487 on AR 442 (i)): rcu_mig's u_dm_src (cr_src, FLOPPED 0, AVAIL COMB) takes it 9.1 NGD before a flop, not straight in."
     }
   }
 }

@@ -239,6 +239,7 @@ job_iface() {
   run "gate scope map" python3 tools/gate-scope.py --selftest
   run "split gate join" python3 tools/gate-combine.py --selftest
   run "sweep merge settles by history only" tools/sweep-merge.sh --selftest
+  run "sweep integrator drops a conflict; pushes carry a release" ./tools/check-sweep.sh
   run "resumed gate carries only what passed on this tree" python3 tools/gate-resume.py --selftest
 }
 
@@ -343,6 +344,15 @@ job_dcu_unit() {
   # DI's own harness; CCV_DCU_IMPL=model selects the model in both hosts,
   # the stub staying the kernels' default until DI's M0.
   run "DCU unit tests" ./tools/check-dcu-unit.sh
+}
+
+job_rau_unit() {
+  section "RAU model unit tests (sim/rau/; WI-1)"
+  # WI's own harness, its line held exactly; until sim/rau/run-tests.sh
+  # exists it says 'no RAU model yet' and passes, checking nothing (task
+  # 118). CCV_RAU_IMPL=model selects the model in both hosts, the stub
+  # staying the kernels' default until WI's M0.
+  run "RAU unit tests" ./tools/check-rau-unit.sh
 }
 
 job_ooe_rtl() {
@@ -498,11 +508,11 @@ job_vlint() {
 JOBS="${CCV_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "verify: CCV_JOBS must be a positive count"; exit 2 ;; esac
 # Print order. Each section's own comment says what it reads from.
-ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit ooe_rtl
+ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit ooe_rtl
        rcu_rtl miu_rtl dcu_rtl rcu_ls top formal phys svh links walkthrough vlint"
 # Start order: the longest chain first, then the longest jobs, then the rest.
 START="skel ngd cg ooe_rtl formal kernel links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl iface xprop s1c s1b
-       s1d ooe_unit rcu_unit miu_unit dcu_unit s1a clockgate walkthrough vlint"
+       s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit s1a clockgate walkthrough vlint"
 declare -A after=(
   [kernel]="skel"          # the binary check-skel builds
   [top]="skel"             # its wiring dump

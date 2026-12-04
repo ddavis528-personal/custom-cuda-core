@@ -109,6 +109,9 @@ for k in "${kdirs[@]}"; do
   rm -rf "$out" && mkdir -p "$out"
   # The launch entry, for the skeleton's RAU (Kernel::loadOracles).
   [ -n "$entry" ] && echo "$entry" > "$out/entry"
+  # The CTA's .shared bytes, launch.txt's, for CRU's grid descriptor
+  # (Kernel::loadOracles; task 118, WA-26 (1)).
+  [ -n "$lshared" ] && echo "$lshared" > "$out/shared"
   [ -n "$ooecfg" ] && echo "$ooecfg" > "$out/ooe_config"
   ok=1
   python3 "$C/tools/ccv-as.py" "$C/build/generated/CCV.json" "$srcpath" \

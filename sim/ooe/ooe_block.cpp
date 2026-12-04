@@ -54,12 +54,6 @@ public:
     for (unsigned w = 0; w != k.orcs.size(); ++w) {
       k.ratOf(w);
       k.pratOf(w, core_.config().rename_preds);
-      // The final-exit assertion's lanes: the CTA's threads past this warp's
-      // first, as RAU's launch names them (TI-27 (a)); a check, not OOE's
-      // state.
-      const unsigned t = k.orcs[w].threads, first = 32 * k.orcs[w].warp_in_cta;
-      const unsigned n = t <= first ? 0 : t - first;
-      if (t && n < 32) core_.expectLanes(w, n ? (1u << n) - 1 : 0);
     }
     // A full decode queue holds DEC's uops in their slots: its backpressure.
     holdsBack(ch().dec_ooe);
@@ -365,6 +359,16 @@ private:
       a.warp_in_cta = uint32_t(get(m.payload, c.rau_ooe, "warp_in_cta"));
       a.barrier_count = unsigned(get(m.payload, c.rau_ooe, "barrier_count"));
       a.cta_slot = unsigned(get(m.payload, c.rau_ooe, "cta_slot"));
+      // The final-exit assertion's lanes: the CTA's threads past this warp's
+      // first, as RAU's launch names them (TI-27 (a)); a check, not OOE's
+      // state. Set at each launch from the oracle the host binds the context
+      // to (WI-26 (1)), so a reused context takes its new warp's.
+      if (a.op == kAllocLaunch) {
+        const Oracle &o = k_.orcOf(a.warp);
+        const unsigned t = o.threads, first = 32 * o.warp_in_cta;
+        const unsigned n = t <= first ? 0 : t - first;
+        core_.expectLanes(a.warp, t && n < 32 ? (n ? (1u << n) - 1 : 0) : ooe::kFullMask);
+      }
       rxAct(1, [this, a] { core_.alloc(a); });
     }
     if (hasIn(demote_) && has(unsigned(demote_), 0)) {
@@ -429,7 +433,10 @@ private:
         // OA 410: no_hit makes the hint advice (notice_of.unless): no
         // completion is promised, and the bank does not hold one to it.
         const bool no_hit = hasField(c.cmpl_hint, "no_hit") && get(m.payload, c.cmpl_hint, "no_hit");
-        rxAct(16, [this, tag, no_hit] { core_.hint(tag, no_hit); });
+        // OI-311 (MA rev 383): safe is read before no_hit; {no_hit 1, safe 1}
+        // is the safe beat, which the core neither cancels nor wakes on.
+        const bool safe = hasField(c.cmpl_hint, "safe") && get(m.payload, c.cmpl_hint, "safe");
+        rxAct(16, [this, tag, no_hit, safe] { core_.hint(tag, no_hit, safe); });
         if (no_hit) continue;
         rx_hinted_.insert(tag);
       }
@@ -633,6 +640,7 @@ private:
         // A bulk discard: every other field reserved and zero (V-40).
         const FieldDesc &d = field(c.ooe_miu, "disp");
         mo.set(d.lsb, ccv::prov::kWRobIdx, x.disp);
+        if (hasField(c.ooe_miu, "spare")) put(mo, c.ooe_miu, "spare", x.spare);   // OA 610
       } else {
         // The RS entry, which MIU echoes on the completion and names on its
         // hint (OA-23).

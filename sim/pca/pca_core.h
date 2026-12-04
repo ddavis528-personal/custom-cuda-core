@@ -1,0 +1,285 @@
+//===-- pca_core.h - the PCA's cycle-accurate model -----------*- C++ -*-===//
+//
+// The PCA block as the PCA tab of the per-block specs times it
+// (docs/design-snapshots/pca-spec.md; the live doc wins), with WA's rulings
+// on PI-2 (WA tab rev 73) where the tab is behind them: banked parked rows,
+// the restore's read pipe, skid and credit loop, the demotion's receive
+// buffer and staging register, the kill with its dead mask and counted ack,
+// SECDED as a per-slice flip set, and the clock enable. It is NOT an RTL
+// clone: rows are values, and only the state the port timing needs is kept
+// (docs/pca-impl.md).
+//
+// The core knows nothing of the skeleton: pca_block.cpp decodes the channels
+// into the structs below and packs the core's outputs back, so the unit
+// tests (pca_test.cpp) drive it directly.
+//
+// THE CYCLE. cycle(t) is called once per cycle. Its inputs are what sits in
+// PCA's receivers in t (a message is there from its payload cycle) and the
+// credits PCA's senders hold. Its outputs are the messages PCA sends in t,
+// the tab's "valid goes on" cycle (Stub::send): valid on the wire in t+1,
+// the payload in t+2. A restore read is decided in s, the SRAM's ce in s:
+// the macro puts the word on rdata at s+2 (ccv_common_sram_1rw, two cycles
+// on), SECDED runs across s+2 (syndrome, flopped) and s+3 (fix), and row k
+// goes out at s+3 if a credit is free for it. The divergence state, from the
+// RF, goes out at s+1 (WA rev 81, re PI-6 L2).
+//
+// THE CREDIT LOOP on ccv_pca_rcu_mig. The tab's loop is 8 cycles, a skid row
+// spending a credit in the cycle it lands (COMB; WA re PI-2 A1). The
+// skeleton's Sender cannot (channel.h: a credit arriving this cycle is not
+// usable for a launch decided this cycle), so until TI's sender mode lands
+// (PI-5 (1)) the block runs Config::comb = false, the 9-cycle loop, and
+// every figure the model reports names the mode it ran at.
+//===----------------------------------------------------------------------===//
+#ifndef CCV_PCA_CORE_H
+#define CCV_PCA_CORE_H
+
+#include "ccv_params.h"
+
+#include <array>
+#include <cstdint>
+#include <deque>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace ccv {
+namespace pca {
+
+constexpr unsigned kLanes = ccv::kWarpLanes;
+constexpr unsigned kWarps = ccv::kWarpContexts;
+constexpr unsigned kRows = ccv::kMigrationCycles;    ///< 16 GPR rows + the predicate row
+constexpr unsigned kLastRow = kRows - 1;
+constexpr unsigned kPlaces = ccv::kPcaPlaces;
+constexpr unsigned kDepth = ccv::kCreditDepth;       ///< credit depth of every PCA channel
+constexpr unsigned kQueue = 3;                       ///< restore queue (Structures)
+constexpr unsigned kSkid = 2;                        ///< restore skid (Structures)
+/// From a row's read (ce) to its valid: rdata at s+2, the fix at s+3 (WA rev 81, L2).
+constexpr unsigned kRowLat = 3;
+constexpr unsigned kSlices = 8;                      ///< SECDED slices a row, 128 data bits each
+constexpr unsigned kSliceBits = kLanes * 32 / kSlices;
+/// CCV_RAU_MIG_MAX (RA-28): not a parameter yet; the bound RAU keeps, which
+/// PCA refuses past, counted from a command's landing to its done's send
+/// (WA re PI-2 B7).
+constexpr unsigned kMigMax = 4;
+/// The most cycles a writable demotion row waits for a bank (WA re PI-2 D2).
+constexpr unsigned kWriteWaitMax = 6;
+constexpr unsigned kKillAckBound = ccv::prov::kPcaKillAckBound;   // provisional: PCA's model decides it
+/// ccv_common_err: a cycle's corrected events reach CE_COUNT two cycles
+/// after the event (PIPELINE), and ce_alert rises a cycle after the count
+/// (alert_q) (WA re PI-2 F2, F5).
+constexpr unsigned kCeCountLag = 2, kAlertLag = 1;
+static_assert(kRows * kPlaces <= 2 * 264, "the places fit the two banks' 264 rows");
+static_assert(kQueue + 1 == kMigMax, "one restore sending and three queued fill RAU's bound");
+
+using Row = std::array<uint32_t, kLanes>;
+/// The divergence state: ccv_fet_pca_mig's payload as the block packs it,
+/// warp_id included (PCA stores the rest; the block rewrites warp_id).
+using Div = std::array<uint64_t, 17>;
+
+/// The row's linear index, bank and bank address (Structures, Row arrays).
+inline unsigned rowIndex(unsigned place, unsigned row) { return place * 16 + place + row; }
+inline unsigned bankOf(unsigned place, unsigned row) { return rowIndex(place, row) & 1u; }
+
+struct Cmd { unsigned warp = 0, dir = 0, place = 0; };
+struct RowMsg { unsigned warp = 0, row = 0; Row data{}; };
+struct DivMsg { unsigned warp = 0; Div bits{}; };
+struct Kill { uint32_t mask = 0; unsigned epoch = 0; };
+
+struct In {
+  bool kill_valid = false;          ///< kill_valid is on PCA's input this cycle
+  std::optional<Kill> kill;         ///< the mask's cycle (kill_valid's + 1)
+  std::optional<Cmd> cmd;           ///< the head of ccv_rau_pca_mig's receiver
+  std::optional<RowMsg> row;        ///< the head of ccv_rcu_pca_mig's receiver
+  std::optional<DivMsg> div;        ///< the head of ccv_fet_pca_mig's receiver
+  uint32_t row_warps = 0;           ///< warps with a row behind the head of that receiver
+  uint32_t div_warps = 0;           ///< and behind ccv_fet_pca_mig's head
+  unsigned rcu_cred = kDepth;       ///< ccv_pca_rcu_mig credits in hand, usable now
+  bool rcu_cred_landing = false;    ///< a credit lands this cycle (counts only under COMB)
+  uint32_t cmd_warps = 0;           ///< warps with a command behind ccv_rau_pca_mig's head
+  bool fet_can = true, done_can = true, err_can = true;
+};
+
+struct Done { unsigned warp = 0, dir = 0; bool ue = false; };
+struct Err { bool ue = false, ce_alert = false; unsigned warp = 0; };
+
+struct Out {
+  bool take_cmd = false, take_row = false, take_div = false;
+  bool drop_row = false;            ///< the row taken is a killed warp's, dropped
+  std::optional<RowMsg> row;        ///< on ccv_pca_rcu_mig
+  std::optional<DivMsg> div;        ///< on ccv_pca_fet_mig
+  std::optional<Done> done;         ///< on ccv_pca_rau_mig_done
+  std::optional<Err> err;           ///< on ccv_pca_cru_err
+};
+
+struct Config {
+  bool comb = false;                ///< a landing credit is spendable in its cycle (COMB)
+  std::string brk;                  ///< CCV_BREAK: pca-early-done, pca-ecc-off, pca-kill-early-ack
+  /// CCV_PCA_ECC_INJECT=<nth park>:<row>:<bit>[:<bit2>] (pca-impl.md; TI-704):
+  /// park counts the demotion commands PCA takes, from 0; the flips land in
+  /// the stored row at its write.
+  long inject_park = -1;
+  unsigned inject_row = 0, inject_bit = 0, inject_bit2 = 0;
+  bool inject_two = false;
+  unsigned ce_threshold = 0;        ///< CCV_PCA_CE_THRESHOLD, 0 off (ERR_CTRL's reset)
+  unsigned ack_lat = 1;             ///< cycles from quiet to kill_ack high on the wire
+  /// The read-ahead: read row k when c + read_ahead > p + q, with a skid of
+  /// read_ahead rows. WA rev 81 (L2) keeps 2 with the row at s+3: the first
+  /// burst's rows 6 and 7 then go a cycle late (loop 9 at COMB for k = 2, 3),
+  /// and the done is no later than at 3, the row's read-to-valid.
+  unsigned read_ahead = kSkid;
+};
+
+/// The lock-step events (WA rev 81, re PI-6 L2, L4; TI writes them into
+/// schema/events.json). Each is stamped in the cycle whose edge writes the
+/// change. Fields (a, b, c):
+///   READ (warp, row, place) at the read's ce; WRITE (warp, row, place) at the
+///   write's ce; SKID (warp, row, 0 push at s+3 / 1 pop at its send);
+///   ECC (warp, row, slice << 1 | ue) at s+3; IDLE (1 idle / 0 awake) at the
+///   cycle that changes the enable, compared one-sided; KILL_DROP (warp,
+///   code, row or place); DIV (warp, 1 staged / 0 direct) at the RF write.
+enum class Ev : uint8_t { Read, Write, Skid, KillDrop, Ecc, Idle, Div };
+const char *evName(Ev e);
+struct Event { uint64_t t; Ev ev; unsigned a = 0, b = 0, c = 0; };
+/// KillDrop's b: what was dropped, one event per item. 3 is also a dead
+/// warp's direction-1 command dropped at its landing (c = place). 6 is
+/// model-only, never compared (WA rev 81, L4, L5).
+enum : unsigned { kDropMap = 0, kDropQueued = 1, kDropPipe = 2, kDropRow = 3, kDropDiv = 4, kDropDone = 5,
+                  kDropPlace = 6 };
+
+struct Hooks {
+  virtual ~Hooks() = default;
+  virtual void fail(const std::string &msg) = 0;
+  virtual void event(const Event &) {}
+  virtual void hit(const char * /*bin*/) {}
+};
+
+class Core {
+public:
+  Core(const Config &cfg, Hooks &h) : cfg_(cfg), h_(h) {}
+
+  void cycle(uint64_t t, const In &in, Out &out);
+
+  /// Quiet for the pending kill: every row sent for a killed warp has its
+  /// credit home, and none of theirs is left in a receiver. False with no
+  /// kill pending is never asked.
+  bool killQuiet() const { return !kill_pending_; }
+  /// Anything in flight or held: the stub's busy(), the clock enable's terms.
+  bool busy() const;
+  /// The clock enable as the tab's Clock gating list defines it, last cycle.
+  bool enabled() const { return en_; }
+
+  struct Stats {
+    uint64_t saves = 0, restores = 0, ce = 0, ue = 0;   ///< PCA's four counters
+    uint64_t bank_stall = 0, restore_bank_turn = 0;
+    uint64_t rows_written = 0, rows_sent = 0, dead_rows = 0, idle_cycles = 0;
+    unsigned max_write_wait = 0, max_kill_ack = 0;
+    /// Per restore: command landing to done send; first valid to last credit in count.
+    std::vector<unsigned> cmd_to_done, valid_to_credit;
+  };
+  const Stats &stats() const { return st_; }
+  /// What a place holds now, for the tests: its owner (-1 none) and rows.
+  int placeOwner(unsigned p) const { return places_[p].owner; }
+
+private:
+  struct Place {
+    int owner = -1;                 ///< the shadow: RAU's allocation as PCA sees it
+    bool complete = false;          ///< a whole demotion is stored
+    std::array<Row, kRows> rows{};  ///< as stored: flips applied
+    std::array<std::vector<unsigned>, kRows> flips;   ///< injected bit flips, by row
+    Div div{};
+  };
+  struct Ctx {                      ///< the context map (Structures)
+    bool valid = false;
+    unsigned dir = 0, place = 0, rows = 0;
+    bool div = false;
+    uint64_t t_cmd = 0;
+    bool inject = false;            ///< this park is CCV_PCA_ECC_INJECT's
+  };
+  struct Restore {
+    unsigned warp = 0, place = 0, next = 0;   ///< next row to read
+    unsigned sent = 0;
+    uint64_t last_seq = 0, t_cmd = 0, t_first = 0;
+    bool ue = false, credited = false;
+  };
+  struct PipeRow {                  ///< a row read, on its way to the skid or the wire
+    unsigned warp = 0, row = 0, place = 0;
+    uint64_t s = 0;
+    Row data{};
+    bool ue = false;
+  };
+
+  void takeKill(uint64_t t, const Kill &k);
+  void credits(uint64_t t, const In &in);
+  void takeCmd(uint64_t t, const In &in, Out &out);
+  void sendRows(uint64_t t, unsigned &avail, Out &out);
+  void sendRow(uint64_t t, const PipeRow &r, unsigned &avail, Out &out);
+  void readRow(uint64_t t, const In &in, unsigned avail, bool used[2]);
+  void writeRow(uint64_t t, const In &in, Out &out, bool used[2]);
+  void takeDiv(uint64_t t, const In &in, Out &out);
+  void dones(uint64_t t, const In &in, Out &out);
+  void errs(uint64_t t, const In &in, Out &out);
+  void closeDemotion(uint64_t t, unsigned w);
+  Row check(uint64_t t, unsigned warp, unsigned place, unsigned row, bool &ue);
+  void ev(uint64_t t, Ev e, unsigned a = 0, unsigned b = 0, unsigned c = 0) { h_.event({t, e, a, b, c}); }
+  void fail(uint64_t t, const std::string &m);
+  bool brk(const char *c) const { return cfg_.brk == c; }
+  unsigned outstanding() const;     ///< migrations from command landing to done send
+
+  Config cfg_;
+  Hooks &h_;
+  Stats st_;
+
+  std::array<Place, kPlaces> places_{};
+  std::array<Ctx, kWarps> map_{};
+  uint32_t dead_ = 0;               ///< the dead mask (Kill)
+  long parks_ = 0;                  ///< demotion commands taken, for the inject
+
+  // Demotion.
+  std::optional<DivMsg> staged_;    ///< the divergence staging register
+  uint64_t head_writable_since_ = 0;
+  bool head_waiting_ = false;
+  uint32_t seen_row_ = 0;           ///< a row of the warp's migration has landed
+  /// The per-warp pending done (Output arbitration): decided in t, sent from t+1.
+  struct Pend { bool v = false; unsigned dir = 0; bool ue = false; uint64_t t = 0; };
+  std::array<Pend, kWarps> pend_{};
+
+  // Restore.
+  std::deque<unsigned> queue_;
+  std::optional<Restore> reader_;
+  std::deque<Restore> after_;       ///< read every row (or stopped); rows or credits out
+  std::deque<PipeRow> pipe_, skid_;
+  std::optional<DivMsg> fet_out_;   ///< the divergence payload flop
+  uint64_t fet_due_ = 0;
+  std::array<int64_t, 2> busy_{{-2, -2}};   ///< the cycle each bank was last accessed
+  int sending_warp_ = -1;           ///< the restore whose rows are on the wire (contract 5)
+  unsigned sending_row_ = 0;
+  bool sending_open_ = false;       ///< it has rows still to send
+  bool ue_stop_ = false;            ///< after a ue's s+3, until the next kill_valid
+  uint64_t ue_known_ = 0;
+
+  // Credits on ccv_pca_rcu_mig: sends not yet home, oldest first.
+  struct Sent { uint64_t seq; unsigned warp; };
+  std::deque<Sent> out_;
+  uint64_t seq_ = 0, home_ = 0;     ///< sends, and credits home, since reset
+
+  // Kill.
+  bool kill_pending_ = false;
+  uint32_t kill_union_ = 0;
+  unsigned kill_epoch_ = 0;         ///< the newest kill's epoch
+  unsigned acked_epoch_ = 0;        ///< the last epoch acked (0 at reset)
+  uint64_t kill_target_ = 0, kill_valid_t_ = 0;
+  bool kv_prev_ = false;
+
+  // Errors.
+  std::deque<std::pair<uint64_t, unsigned>> ce_pipe_;   ///< (cycle it counts, slices)
+  uint64_t ce_count_ = 0;
+  bool alert_ = false, alert_cand_ = false, alert_sent_ = false;
+
+  bool en_ = false;
+  bool started_ = false;
+};
+
+} // namespace pca
+} // namespace ccv
+
+#endif

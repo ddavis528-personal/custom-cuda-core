@@ -39,6 +39,7 @@
 #include <vector>
 
 #include "cls_pack.h"
+#include "ccv_params.h"
 #include "dec_tb.h"
 
 #ifndef MM_COPIES
@@ -47,7 +48,7 @@
 
 namespace {
 
-constexpr unsigned kN = MM_COPIES, kK = 4, kM = 3, kWT = 7;
+constexpr unsigned kN = MM_COPIES, kK = 4, kM = 3, kWT = ccv::prov::kWRobTag;   // rob_tag width from the params (RA 205)
 constexpr uint32_t kLanes = kN >= 32 ? 0xffffffffu : (1u << kN) - 1u;
 
 template <typename T> void put(T &s, unsigned lsb, unsigned w, uint64_t v) {
@@ -288,7 +289,7 @@ struct Gen {
       x.v[j] = true;
       o.mem = true;
       o.foot = f;
-      o.tag = tag++ & 127u;
+      o.tag = tag++ & ((1u << kWT) - 1u);
       o.act = uint32_t(r()) & kLanes;
       o.pst = uint32_t(r()) & kLanes;
       const unsigned roll = u(20);

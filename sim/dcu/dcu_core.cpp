@@ -182,11 +182,11 @@ Core::Way *Core::install(uint64_t pa, const Line &l, bool owned, bool dirty) {
       if (!s[i].valid) w = &s[i];
     if (!w) {
       Way *v = &s[plruVictim(size_t(s - l1_.data()) / c_.ways)];
-      if (!held(v->line)) w = v;
+      if (!held(v->line) && !pinned(v->line)) w = v;
       else {
         h_.hit("dcu_plru_held");
         for (unsigned i = 0; i != c_.ways && !w; ++i)
-          if (!held(s[i].line)) w = &s[i];
+          if (!held(s[i].line) && !pinned(s[i].line)) w = &s[i];
       }
     }
     if (!w) {
@@ -297,8 +297,137 @@ void Core::arrive(const Req &r, uint64_t t) {
 
 // ---- the banks --------------------------------------------------------------
 
+/// A parked answer's re-read (MA rev 408): the bank's oldest parked answer
+/// takes the bank after a booked write and a held fill, ahead of every
+/// other access, when a slot is free at the read's launch (no promise
+/// there, credit to reserve, no contracted answer known there or waiting
+/// on it, no lookup due now on it); the answer is then promised on that slot, like a noticed refill.
+bool Core::parkReread(unsigned b) {
+  if (!ports_) return false;
+  const Ports &p = *ports_;
+  auto best = late_.end();
+  for (auto it = late_.begin(); it != late_.end(); ++it)
+    if (it->parked && unsigned(it->bank) == b && (best == late_.end() || it->born < best->born)) best = it;
+  if (best == late_.end()) return false;
+  const uint64_t at = now_ + launchOff();
+  // MA rev 421 (a): fill answers go ahead of the parked answers' re-reads,
+  // so a fill answer waits at most rsFillBound() (its fill buffer's credit,
+  // DI-123); no re-read while one waits or is owed by `at`.
+  // dcu-reread-before-fill, the control, keeps the old order.
+  if (c_.brk != "dcu-reread-before-fill") {
+    bool fill = false;
+    for (const Rsp &x : late_) fill |= x.fid >= 0 && !x.parked;
+    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at && !fill; ++r) fill |= r->second.fid >= 0;
+    if (fill) {
+      h_.hit("dcu_park_noslot_fill");
+      h_.hit("dcu_park_reread_noslot");
+      return false;
+    }
+  }
+  int s = -1;
+  for (unsigned k = 0; k != kSlots && s < 0; ++k) {
+    // Why each slot is not free (dcu_park_noslot_*), the first reason found.
+    const char *why = nullptr;
+    if (promise_at_.count({at, k})) why = "dcu_park_noslot_promise";
+    else if (p.rsp_credits[k] <= resv_[k]) why = "dcu_park_noslot_credit";
+    if (!why)
+      for (auto r = timed_.lower_bound(at); r != timed_.end() && r->first == at && !why; ++r)
+        if (r->second.bank < 0 && r->second.fid < 0 && r->second.slot == k) why = "dcu_park_noslot_timed";
+    if (!why)
+      for (const Rsp &x : late_)
+        if (x.bank < 0 && x.fid < 0 && x.slot == k) why = "dcu_park_noslot_late";
+    if (!why)
+      for (const Req &x : due_now_)   // lookups due now answer at `at` on their slot
+        if (x.slot == k) why = "dcu_park_noslot_due";
+    if (why) h_.hit(why);
+    else s = int(k);
+  }
+  if (s < 0) {
+    h_.hit("dcu_park_reread_noslot");
+    return false;
+  }
+  claim(b);
+  const Rsp x = *best;
+  late_.erase(best);
+  const Way &w = l1_[size_t(x.way)];
+  if (!w.valid || w.line != x.pa || w.data != x.line)
+    h_.fail(fmt("dcu: a parked answer's line %llx changed before its re-read (MA rev 408: pinned until then)", x.pa));
+  Rsp r = x;
+  r.line = w.data;
+  r.parked = false;
+  r.bank = -1;
+  r.slot = unsigned(s);
+  h_.hit("dcu_park_reread");
+  h_.peak("dcu_park_wait_max", at - x.born);
+  rsCheck(at - x.rd, false);
+  if (at - x.born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
+  promised_.emplace(at, r);
+  promise_at_.insert({at, unsigned(s)});
+  ++resv_[unsigned(s)];
+  return true;
+}
+
+/// The response stage's bounds (MA rev 416-422, AR 500-501), read (or
+/// launch-ready) to launch, term by term: the age the level rises at (W_f 4
+/// for a fill answer, W 8 for a parked or bank one) + lambda 3 (DCU flop,
+/// link, MIU flop) + L_c 8 (MIU's contract horizon, MI-135: hits it
+/// contracted before the level hold their slots that long) + 1 + the drain
+/// on the kSlots slots of the answers ranked ahead: a fill answer drains
+/// behind the other fill answers, ceil(CCV_CREDIT_DEPTH x
+/// CCV_DCU_FILL_MERGE_MAX / CCV_DCACHE_LOOKUPS) = ceil(16/4) = 4, so
+/// 4+3+8+1+4 = 20; a parked one behind those and the parked, ceil((16 +
+/// CCV_DCU_BANKS x (k + CCV_DCU_PARK_INFLIGHT)) / 4) = 12, so 8+3+8+1+12 =
+/// 32 (MA rev 423: the cap stops a bank's reads at k parked, and its i reads
+/// in flight may still park). A fill answer is
+/// launch-ready at most F + CCV_LAT_FILL_NOTICE - 1 + (CCV_DCU_FILL_MERGE_MAX
+/// + 1) = F + 8, so it launches by F + 28 against the 32-cycle credit check.
+static unsigned ceilDiv(unsigned a, unsigned b) { return (a + b - 1) / b; }
+unsigned Core::rsFillBound() const {
+  return c_.park_w_fill + 3 + 8 + 1 + ceilDiv(c_.fills * c_.merge, kSlots);
+}
+unsigned Core::rsBound() const {
+  return c_.park_w + 3 + 8 + 1 + ceilDiv(c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight), kSlots);
+}
+
+/// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417; MA-60's form, the store-read bound
+/// plus the park's terms): BANK_AGE, then one access every other cycle for
+/// each of 2 x (QDEPTH - 1) (a waiter ahead and its re-read or booked write),
+/// 2 + 1 (MA-60), 2 x MSHR_PER_BANK (held fills and their victims' reads) and
+/// park_bank (the parked answers' re-reads), and one cap stall, ended by a
+/// parked answer's re-read within the response stage's bound.
+unsigned Core::lqBound() const {
+  if (c_.lq_bound) return c_.lq_bound;
+  return c_.age + 2 * (2 * (c_.qdepth - 1) + 2 + 1 + 2 * c_.ids + c_.park_bank + c_.park_inflight) + (c_.park_bank ? rsBound() : 0);
+}
+
+void Core::rsCheck(uint64_t age, bool fill) {
+  h_.peak(fill ? "dcu_rsp_stage_fill_max" : "dcu_rsp_stage_max", age);
+  const unsigned bound = fill ? rsFillBound() : rsBound();
+  if (c_.rs_check && age > bound)
+    h_.fail(fmt(fill ? "dcu: a fill answer waited %llu cycles from launch-ready, past its bound %llu"
+                     : "dcu: a late answer spent %llu cycles from its read, past the response stage's bound %llu",
+                age, bound));
+}
+
+bool Core::parkCapped(unsigned b) const {
+  if (!c_.park_bank) return false;
+  unsigned n = 0;
+  for (const Rsp &x : late_) n += (x.parked || c_.park_resv) && x.bank >= 0 && unsigned(x.bank) == b;
+  if (c_.park_resv)   // a read in flight may park: its entry is reserved at issue
+    for (const auto &x : timed_) n += x.second.bank >= 0 && unsigned(x.second.bank) == b && x.second.way >= 0;
+  return n >= c_.park_bank;
+}
+
+bool Core::pinned(uint64_t line) const {
+  if (c_.brk == "dcu-no-pin") return false;
+  for (const Rsp &x : late_)
+    if (x.parked && x.pa == line) return true;
+  return false;
+}
+
 bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store) const {
   if (c_.brk == "dcu-st-noorder") return false;
+  if (store && pinned(line)) return true;   // a parked answer's line: the store waits for its re-read
   for (size_t j = 0; j != upto && j != bq_[b].size(); ++j) {
     const Acc &x = bq_[b][j];
     if (x.line == line && (x.k == Acc::Look || x.k == Acc::StoreR) && (store || storeLike(x)))
@@ -336,6 +465,7 @@ bool Core::eligible(unsigned b, size_t i) const {
   switch (a.k) {
   case Acc::Look:
   case Acc::StoreR: {
+    if (parkCapped(b)) return false;   // MA rev 413: k of its answers parked, the bank issues no read
     if (olderLook(b, i, a.line, storeLike(a)) || inWb(a.line)) return false;
     if (a.k == Acc::StoreR && !bookable(b)) return false;
     if (c_.brk == "dcu-st-noorder") return true;
@@ -352,6 +482,14 @@ bool Core::eligible(unsigned b, size_t i) const {
     // (the RTL's form: its way is known a cycle after its snapshot, the
     // write a cycle on, however late the snapshot; DI-43)
     if (c_.victim_at >= 2 && a.fb != ~0u && now_ < a.born + 2) return false;
+    if (a.fb != ~0u) {   // its victim is a parked answer's line: it waits for the re-read (MA rev 408)
+      auto mi = miss_.find(a.fb);
+      if (mi != miss_.end() && mi->second.way >= 0) {
+        const Way &v = l1_[size_t(mi->second.way)];
+        if (v.valid && v.line != a.line && pinned(v.line)) return false;
+      }
+      if (pinned(a.line)) return false;   // an upgrade's fill rewrites the parked line itself
+    }
     if (c_.brk == "dcu-wb-early") return true;
     for (size_t j = 0; j != i; ++j)
       if (bq_[b][j].k == Acc::EvictR && bq_[b][j].fb == a.fb) return false;
@@ -369,6 +507,7 @@ bool Core::eligible(unsigned b, size_t i) const {
     // write (part 3's order; dcu-prb-nostore, the control, passes them); a
     // dirty line's read needs a writeback buffer (DI-21).
     if (c_.brk != "dcu-prb-nostore" && (held(a.line) || olderLook(b, i, a.line, false))) return false;
+    if (pinned(a.line)) return false;   // a parked answer's line waits for its re-read (MA rev 408)
     const Way *w = find(a.line);
     return !(w && w->dirty) || wb_used_ < c_.wb;
   }
@@ -403,6 +542,13 @@ void Core::serveLook(const Req &r, uint64_t born) {
   if (late) {
     ++st_.waited;
     h_.peak("dcu_wait_max", late);
+    // CHECK (MA rev 417): a bank waiter reads within the load-queue bound;
+    // bank-age-ignored, the control, starves one past it.
+    const uint64_t q = r.qd ? now_ - r.qd : late;   // a relooked miss waiter's from its relook
+    h_.peak("dcu_load_queue_max", q);
+    if (q > lqBound())
+      h_.fail(fmt("dcu: a lookup waited %llu cycles in bank %llu's queue, past CCV_DCU_LOAD_QUEUE_BOUND %llu",
+                  q, b, lqBound()));
   }
   Way *w = stale_way_ ? stale_way_ : find(r.pa);
   stale_way_ = nullptr;
@@ -550,7 +696,12 @@ void Core::serveLook(const Req &r, uint64_t born) {
     missOrWait(r, now_ - dOff() + 1, late || r.reread);
     return;
   }
-  entLeave(b, r, hit_ret);
+  // MA rev 411 (a): a late answer keeps its entry credit until it launches
+  // (Config::late_credit), so the answers a bank owes stay within its
+  // credits and MIU, short of them, sends that bank nothing.
+  const bool hold = c_.late_credit && (late || r.reread) && c_.brk != "late-own-slot" && !r.ent_gone &&
+                    !(ue == 2 && c_.brk != "ue-answer");
+  if (!hold) entLeave(b, r, hit_ret);
   if (ue == 2) {
     // Core-fatal (AR 370 (4), AR 389, TI-487 (3)): DCU withholds the read.
     // MIU completes it on the machine-check kill, with no data. ue-answer,
@@ -588,6 +739,23 @@ void Core::serveLook(const Req &r, uint64_t born) {
   }
   if (r.reread) h_.hit("dcu_wp_reread");
   if ((late || r.reread) && c_.brk != "late-own-slot") s.bank = int(b);
+  s.pa = r.pa;
+  s.way = int(w - l1_.data());
+  if (hold) s.ent = int(b);
+  // The park's per-set reservation (MA rev 408): parked answers plus reads
+  // issued and not yet answered in a set stay within ways - 1, so a victim
+  // pick always finds an unpinned way. Measured here, at the read's issue:
+  // dcu_park_cap_defer counts the reads the cap would have deferred.
+  {
+    const size_t set = size_t(s.way) / c_.ways;
+    unsigned n = 1;
+    auto in_set = [&](const Rsp &x) { return x.data && x.way >= 0 && size_t(x.way) / c_.ways == set; };
+    for (const auto &x : timed_) n += in_set(x.second);
+    for (const auto &x : promised_) n += in_set(x.second);
+    for (const Rsp &x : late_) n += in_set(x);
+    h_.peak("dcu_park_set_max", n);
+    if (n > c_.ways - 1) h_.hit("dcu_park_cap_defer");
+  }
   s.born = born + dOff();   // its D: a late answer's age counts from there
   respond(now_ + launchOff(), s);
 }
@@ -608,6 +776,12 @@ void Core::serve(const Acc &a, uint64_t born) {
   case Acc::StoreR: {
     // The store's read (SECDED-corrected, 2 stages): D3 merges under the
     // mask, and the whole line goes back to the bank `gap` cycles on.
+    // CHECK (MA-60, MA rev 417): it reads within the same bound, which
+    // CRU's done hold covers.
+    h_.peak("dcu_store_read_wait_max", now_ - born);
+    if (now_ - born > lqBound())
+      h_.fail(fmt("dcu: a store hit's read waited %llu cycles, past CCV_DCU_LOAD_QUEUE_BOUND %llu", now_ - born,
+                  lqBound()));
     entLeave(b);
     Way *w = find(a.line);
     if (!w) {
@@ -663,15 +837,35 @@ void Core::serve(const Acc &a, uint64_t born) {
       h_.hit("dcu_fill_write");
     } else {
       if (now_ - a.born >= c_.age) h_.hit("dcu_fill_write_aged");
-      // CHECK (DI-37): a fill writes within K + gap + 1 of ready (a store
-      // write booked just before its hold began can still go first), so its
+      // CHECK (DI-37, corrected by MA rev 403): a fill writes within
+      // K + (gap + 1) + 2 (CCV_CREDIT_DEPTH - 1) of ready: its hold, a
+      // store write booked just before the hold began, and the bank's other
+      // held fills (a victim read and a write each) ahead of it; so its
       // buffer's ccv_mlc_dcu_rsp credit returns inside the channel's bound.
-      // In the RTL's form a snapshot that waited past the hold (DI-43) moves
-      // the bound to its way's write: held at once, so within gap + 1.
+      // A late answer no longer holds its bank (MA rev 408: the descriptor
+      // park never fills), so no fill is exempt; one a late answer delayed
+      // (dcu-no-park, the control) is binned dcu_fill_late_exempt and
+      // refused. In the RTL's form a snapshot that
+      // waited past the hold (DI-43) moves the bound's start to its way's
+      // write.
+      // A fill whose victim's read went held (DI-106) goes held at once,
+      // but its bound stays DI-37's: the bank's other held fills and a late
+      // answer's hold can come first; DI-106's CHECK below bounds it whole.
       const uint64_t from = c_.victim_at >= 2 ? std::max(a.ready + kFillHold, a.born + 2) : a.ready + kFillHold;
-      if (now_ > from + c_.gap + 1)
-        h_.fail(fmt("dcu: fill buffer %llu wrote its line %llu cycles after ready (DI-37: K + gap + 1)", a.fb,
-                    now_ - a.ready));
+      const uint64_t others = 2 * (uint64_t(ccv::kCreditDepth) - 1);
+      if (now_ > from + c_.gap + 1 + others) {
+        if (a.late) h_.hit("dcu_fill_late_exempt");   // binned, no longer exempt (MA rev 408)
+        h_.fail(fmt("dcu: fill buffer %llu wrote its line %llu cycles after ready (DI-37: K + gap + 1 + 2 (fills - 1))",
+                      a.fb, now_ - a.ready));
+      }
+      // CHECK (DI-106): a fill behind its dirty victim's read writes within
+      // K + 2 (gap + 1) + 2 of its first ready: the read held at K, behind
+      // at most a booked write, then the write, 2 on, held at once. Not
+      // when it waited on a writeback buffer or an older store to its
+      // victim (the channel's check bounds those, DI-37).
+      if (a.r0 && !a.unb && now_ > a.r0 + kFillHold + 2 * (c_.gap + 1) + 2)
+        h_.fail(fmt("dcu: fill buffer %llu wrote its line %llu cycles after its victim's read was ready (DI-106: K + 2 (gap + 1) + 2)",
+                    a.fb, now_ - a.r0));
       fillWrite(a.fb);
     }
     break;
@@ -710,6 +904,7 @@ void Core::serve(const Acc &a, uint64_t born) {
     h_.fail("dcu: a waiting miss was served as a bank access");
     break;
   case Acc::Prb:
+    h_.peak("dcu_prb_read_wait_max", now_ - born);   // measured (MA rev 417 asks its bound)
     probeServe(a.fb);
     break;
   case Acc::EvictR: {
@@ -746,7 +941,18 @@ void Core::schedule() {
     due = std::move(it->second);
     ontime_.erase(it);
   }
-  for (unsigned b = 0; b != c_.banks; ++b) {
+  due_now_ = due;
+  // MA rev 416: with park_age, the banks take their turns (and so their
+  // re-reads their slots) oldest parked answer first; else bank order.
+  std::vector<unsigned> order(c_.banks);
+  for (unsigned b = 0; b != c_.banks; ++b) order[b] = b;
+  if (c_.park_age) {
+    std::vector<uint64_t> key(c_.banks, ~0ull);
+    for (const Rsp &x : late_)
+      if (x.parked) key[unsigned(x.bank)] = std::min(key[unsigned(x.bank)], x.born);
+    std::stable_sort(order.begin(), order.end(), [&](unsigned x, unsigned y) { return key[x] < key[y]; });
+  }
+  for (const unsigned b : order) {
     std::vector<Req> in;
     for (const Req &r : due)
       if (bankOf(r.pa) == b) in.push_back(r);
@@ -793,6 +999,10 @@ void Core::schedule() {
       if (!earlier && (noord || !held(l)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store) && !inWb(l))
         win = i;
     }
+    if (parkCapped(b) && !in.empty()) {   // MA rev 413: no read while k of its answers are parked
+      win = in.size();
+      h_.hit("dcu_park_cap_stall");
+    }
     bool fill_waits = false;
     for (size_t i = 0; i != bq_[b].size(); ++i)
       fill_waits |= bq_[b][i].k == Acc::FillW && eligible(b, i);
@@ -806,15 +1016,29 @@ void Core::schedule() {
     size_t hf = bq_[b].size();
     for (size_t i = 0; i != bq_[b].size() && hf == bq_[b].size() && !flat; ++i) {
       const Acc &x = bq_[b][i];
-      if (x.k != Acc::FillW || now_ < x.ready + kFillHold || c_.brk == "dcu-fill-unheld") continue;
+      if (x.k != Acc::FillW || now_ < x.ready + (x.vheld ? 0 : kFillHold) || c_.brk == "dcu-fill-unheld") continue;
       // DI-37's unbounded terms (MA, DCU tab rev 115) rely on the channel's
       // 32-cycle check, each with its longest wait: a fill behind its
       // victim's read (no writeback buffer), behind an older store to its
       // victim (the hold suspended, its age kept), or in a bank a late
       // answer holds (in the response loop).
+      // DI-106 (MA's ruling, MA tab rev 400): a held fill's victim read
+      // joins the held class, so the fill behind it is not left behind a
+      // store burst: its EvictR goes first, still behind booked writes and
+      // an older store to the victim. dcu-evictr-unheld, the control,
+      // keeps the EvictR in queue order; the channel's 32-cycle check
+      // must catch the late credit.
+      size_t pick = i;
       if (!eligible(b, i)) {
-        h_.peak("dcu_fill_wait_victim_max", now_ - x.ready);
-        continue;
+        size_t ev = bq_[b].size();
+        for (size_t j = 0; j != i; ++j)
+          if (bq_[b][j].k == Acc::EvictR && bq_[b][j].fb == x.fb) { ev = j; break; }
+        if (ev != bq_[b].size() && c_.brk != "dcu-evictr-unheld" && !eligible(b, ev)) bq_[b][i].unb = true;
+        if (ev == bq_[b].size() || c_.brk == "dcu-evictr-unheld" || !eligible(b, ev)) {
+          h_.peak("dcu_fill_wait_victim_max", now_ - x.ready);
+          continue;
+        }
+        pick = ev;
       }
       // Its (set, way): the way its buffer reserved, whose line an older
       // store may still be reading or writing.
@@ -822,12 +1046,16 @@ void Core::schedule() {
       uint64_t vl = ~uint64_t(0);
       for (unsigned k = 0; k != c_.ways; ++k)
         if (set[k].valid && set[k].rsv == int(x.fb)) vl = set[k].line;
+      if (pick != i) vl = bq_[b][pick].line;
       bool st = false;
-      for (size_t j = 0; j != i; ++j)
+      for (size_t j = 0; j != pick; ++j)
         st |= (bq_[b][j].k == Acc::StoreR || bq_[b][j].k == Acc::StoreW) &&
               (bq_[b][j].line == vl || bq_[b][j].line == x.line);
-      if (!st) hf = i;
-      else h_.peak("dcu_fill_wait_store_max", now_ - x.ready);
+      if (!st) hf = pick;
+      else {
+        bq_[b][i].unb = true;
+        h_.peak("dcu_fill_wait_store_max", now_ - x.ready);
+      }
     }
     const bool both = c_.brk == "bank-both-granted";
     // A store's booked write takes the bank now; an access now would still
@@ -843,11 +1071,18 @@ void Core::schedule() {
     if ((bfree_[b] <= now_ && !next_booked) || (both && win != in.size())) {
       if (hf != bq_[b].size() && !(rf && rr != bq_[b].size())) {
         if (!in.empty()) h_.hit("dcu_fill_held_block");
-        h_.hit("dcu_fill_held");
+        h_.hit(bq_[b][hf].k == Acc::EvictR ? "dcu_evictr_held" : "dcu_fill_held");
         const Acc a = bq_[b][hf];
         bq_[b].erase(bq_[b].begin() + long(hf));
         claim(b);
         serve(a, a.born);
+        // Its fill stays held: it writes at the bank's next access after
+        // the read (ready, 2 on), without waiting K again.
+        if (a.k == Acc::EvictR)
+          for (Acc &x : bq_[b])
+            if (x.k == Acc::FillW && x.fb == a.fb) x.vheld = true;
+      } else if (parkReread(b)) {
+        if (!in.empty()) h_.hit("dcu_park_reread_block");
       } else if (rr != bq_[b].size() || (!aged && fx != bq_[b].size())) {
         const size_t i = rr != bq_[b].size() ? rr : fx;
         if (!in.empty()) h_.hit(rr != bq_[b].size() ? "dcu_reread_block" : "dcu_fix_block");
@@ -1038,6 +1273,7 @@ void Core::retryWaits() {
       if (r.op == Op::Store && rsvDirty(w)) break;   // until its fill's write
       if (w && (r.op == Op::Read || w->owned)) {
         a.k = Acc::Look;   // keeps its place and its credit: served as a waiter
+        a.req.qd = now_;   // its bank-queue bound counts from here (its miss wait is the miss path's)
         h_.hit("dcu_miss_wait_relook");
         break;
       }
@@ -1135,7 +1371,7 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
         *why = "dcu_miss_wait_filled";
         return false;
       }
-      if (m.second.reqs.size() >= c_.merge) {
+      if (m.second.reqs.size() >= c_.merge + (c_.brk == "dcu-fill-merge-uncapped" ? 1 : 0)) {
         *why = "dcu_miss_wait_list";
         return false;
       }
@@ -1333,6 +1569,14 @@ void Core::onFill(const Fill &f) {
       seen_load = true;
     }
   }
+  h_.peak("dcu_fill_merge_max", m.kst);
+  // CHECK (MA rev 401): a fill merges at most a merge list's stores
+  // (CCV_DCU_FILL_MERGE_MAX), whose term bounds its ready, F+k+3, and so
+  // its ccv_mlc_dcu_rsp credit (DI-107). dcu-fill-merge-uncapped, the
+  // control, lets a full list take one more, refused here.
+  if (m.kst > c_.merge)
+    h_.fail(fmt("dcu: the fill of line %llx merged %llu stores, past the cap %llu (DI-107)", m.line, m.kst,
+                c_.merge));
   // Answers: valid at F+4 with no store merged; else the encode follows the
   // last merge (F+k+3), so valid at F+k+5 (launch F+k+4), un-noticed.
   const uint64_t at_k = floorAt() + (m.kst ? m.kst + 1 : 0) - (c_.brk == "dcu-fill-early" ? 1 : 0);
@@ -1382,7 +1626,7 @@ bool Core::pickVictim(unsigned id) {
     return rf && c_.brk != "dcu-fill-rsv-grant" &&
            std::count(wnow_.begin(), wnow_.end(), size_t(&x - l1_.data())) != 0;
   };
-  auto free_way = [&](const Way &x) { return x.rsv < 0 && !wn(x) && !(x.valid && held(x.line)); };
+  auto free_way = [&](const Way &x) { return x.rsv < 0 && !wn(x) && !(x.valid && (held(x.line) || pinned(x.line))); };
   Way *w = find(m.line);
   if (w && w->rsv >= 0) w = nullptr;
   if (!w)
@@ -1438,6 +1682,7 @@ bool Core::pickVictim(unsigned id) {
     }
   }
   bq_[b].push_back(Acc{Acc::FillW, now_, ready, m.line, Req{}, id, {}});
+  if (m.vdirty) bq_[b].back().r0 = ready;
   // dcu-wb-early, the control: the fill's write ahead of its victim's read.
   if (c_.brk == "dcu-wb-early" && m.vdirty) std::swap(bq_[b][bq_[b].size() - 1], bq_[b][bq_[b].size() - 2]);
   return true;
@@ -1551,6 +1796,9 @@ void Core::maybeFree(unsigned id) {
   if (m.fb && m.written && !m.owed) {
     m.fb = false;
     ++fill_release_;
+    // The fill buffer's hold, its landing to its credit's release (DI-106:
+    // the channel bound's DCU share), a dirty victim's apart.
+    h_.peak(m.vdirty ? "dcu_fill_hold_dirty_max" : "dcu_fill_hold_max", now_ - m.f_at);
   }
   const bool done = m.k == MK::Evict ? m.acked && !m.fb : m.written && !m.fb;
   if (done) {
@@ -1932,8 +2180,10 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     promise_at_.erase({it->first, s});
     it = promised_.erase(it);
   }
-  for (auto it = timed_.begin(); it != timed_.end() && it->first <= t; it = timed_.erase(it))
+  for (auto it = timed_.begin(); it != timed_.end() && it->first <= t; it = timed_.erase(it)) {
     late_.push_back(it->second);
+    late_.back().rd = t;
+  }
   // Contracted answers (and the miss path's) on their own slot first; then
   // late bank answers, lowest bank first, each on the lowest free slot. One
   // that finds none keeps its word and holds its bank (slice 1, response
@@ -1954,7 +2204,33 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     if (a == 3 || a == 1) return x.bank < y.bank;
     return false;
   });
+  // The response park (MA-66, MA rev 408): a bank answer that finds no
+  // slot leaves its line as a descriptor in one of `park` shared entries
+  // and frees its bank; it re-reads its bank in schedule() (parkReread).
+  // Its line is pinned until then (pinned()), so the re-read finds
+  // what the first read did (the CHECK; dcu-no-pin, the control, pins
+  // nothing). dcu-no-park, the control, never parks: a late answer holds
+  // its bank, and a fill behind it misses DI-37's bound.
+  unsigned parked = 0;
+  for (const Rsp &x : late_) parked += x.parked;
+  // What the pins hold back this cycle (MA rev 408 asks the drain terms):
+  // a store, a probe, a fill of the line, a fill over it (its victim).
+  for (const Rsp &x : late_) {
+    if (!x.parked || c_.brk == "dcu-no-pin") continue;
+    for (const Acc &a : bq_[unsigned(x.bank)]) {
+      if (a.line == x.pa && storeLike(a)) h_.hit("dcu_pin_wait_store");
+      if (a.line == x.pa && a.k == Acc::Prb) h_.hit("dcu_pin_wait_prb");
+      if (a.k == Acc::FillW && a.fb != ~0u) {
+        auto mi = miss_.find(a.fb);
+        if (a.line == x.pa || (mi != miss_.end() && mi->second.way == x.way)) h_.hit("dcu_pin_wait_fill");
+      }
+    }
+  }
   for (auto it = late_.begin(); it != late_.end();) {
+    if (it->parked) {   // a descriptor: it leaves by its re-read (above)
+      ++it;
+      continue;
+    }
     int s = -1;
     if (it->bank < 0 && it->fid < 0) {
       if (!used[it->slot] && p.rsp_can[it->slot] && cr[it->slot] > resv_[it->slot]) s = int(it->slot);
@@ -1963,6 +2239,8 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
         if (!used[k] && p.rsp_can[k] && cr[k] > resv_[k]) s = int(k);
     }
     if (s >= 0) {
+      if ((it->bank >= 0 || it->fid >= 0) && t - it->born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
+      if (it->bank >= 0 || it->fid >= 0) rsCheck(t - it->rd, it->fid >= 0);
       it->slot = unsigned(s);
       o.rsps.push_back(*it);
       used[s] = true;
@@ -1971,17 +2249,65 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     } else {
       ++st_.rsp_credit_wait;
       h_.hit("dcu_rsp_wait");
+      // Why (MA-66): every slot it may take already launched this cycle,
+      // or a free one's channel cannot take it (rsp_can), or its credits
+      // are spent or reserved for promised refills.
+      {
+        bool any_free = false, any_can = false;
+        for (unsigned k = 0; k != kSlots; ++k) {
+          if ((it->bank < 0 && it->fid < 0) && k != it->slot) continue;
+          if (used[k]) continue;
+          any_free = true;
+          any_can |= p.rsp_can[k];
+        }
+        h_.hit(!any_free ? "dcu_rsp_wait_slots" : !any_can ? "dcu_rsp_wait_can" : "dcu_rsp_wait_credit");
+        h_.peak("dcu_rsp_wait_max", t - it->born);
+      }
       if (it->fid >= 0) h_.hit("dcu_fill_rsp_wait");
-      if (it->bank >= 0) {
+      if (it->bank >= 0 && !it->parked && it->way >= 0 && c_.brk != "dcu-no-park") {
+        if (parked < c_.park) {
+          it->parked = true;
+          ++parked;
+          h_.hit("dcu_rsp_parked");
+          h_.peak("dcu_park_max", parked);
+        } else if (c_.park) {
+          h_.fail(fmt("dcu: the response park is full (%llu entries): a late answer holds its bank (MA rev 408: never full)", c_.park));
+        }
+      }
+      if (it->bank >= 0 && !it->parked) {
         h_.hit("dcu_late_holds_bank");
-        for (const Acc &x : bq_[unsigned(it->bank)])
-          if (x.k == Acc::FillW && t >= x.ready + kFillHold)
-            h_.peak("dcu_fill_wait_late_max", t - x.ready);
+        for (Acc &x : bq_[unsigned(it->bank)])
+          if (x.k == Acc::FillW) {
+            x.late = true;
+            if (t >= x.ready + kFillHold) h_.peak("dcu_fill_wait_late_max", t - x.ready);
+          }
         bfree_[unsigned(it->bank)] = std::max(bfree_[unsigned(it->bank)], t + 1);
       }
       ++it;
     }
   }
+  // The slot-guarantee level (MA rev 406): high while a late answer has
+  // waited W since its bank read (rd, MA rev 416: the bank queue before
+  // the read is its own term, which no slot yield drains); dcu-no-yield,
+  // the control, never raises it.
+  {
+    uint64_t oldest = 0, oldest_fill = 0, oldest_other = 0;
+    for (const Rsp &x : late_)
+      if (x.bank >= 0 || x.fid >= 0 || x.parked) {
+        oldest = std::max(oldest, t - x.rd);   // from the read (MA rev 416); a fill answer's from launch-ready (rev 420)
+        (x.fid >= 0 ? oldest_fill : oldest_other) = std::max(x.fid >= 0 ? oldest_fill : oldest_other, t - x.rd);
+      }
+    rsCheck(oldest_fill, true);
+    rsCheck(oldest_other, false);
+    // A fill answer raises the level at W_f, a parked or bank one at W.
+    const bool lvl = oldest_fill >= c_.park_w_fill || oldest_other >= c_.park_w;
+    o.slot_guarantee = lvl && c_.brk != "dcu-no-yield";
+    if (lvl) h_.hit("dcu_rsp_wait_ge_w");
+    if (o.slot_guarantee) h_.hit("dcu_slot_guarantee");
+  }
+  // A late answer's held entry credit goes back at its launch (MA rev 411 (a)).
+  for (const Rsp &r : o.rsps)
+    if (r.ent >= 0) entLeaveAt(unsigned(r.ent), t);
   // Fill answers that launched: their entries owe one fewer.
   // CHECKs (part 4): a recovered UE's second answer comes from a fill, and
   // comes (within kUeAnswerBound cycles).

@@ -54,7 +54,8 @@
 
 namespace {
 
-constexpr unsigned kN = LN_COPIES, kK = 4, kP = 4, kZero = 255, kWB = ccv::prov::kWLaneBypSel;
+constexpr unsigned kN = LN_COPIES, kK = 4, kP = 4, kZero = 255, kWB = ccv::prov::kWLaneBypSel,
+                   kWT = ccv::prov::kWRobTag;   // rob_tag width from the params (RA 205)
 constexpr unsigned kLat = ccv::prov::kLatLane, kByp = ccv::prov::kLatLaneByp, kSfu = ccv::prov::kLatSfu;
 constexpr unsigned kHi = kLat - 2;   // the oldest age forwarded
 // Forwarded ages kByp .. kHi, each a coverage bin; the select's age field
@@ -210,7 +211,7 @@ struct Bench {
         put(dut->pwe_cr02h, s, 1, o.pwe);
         put(dut->pd_cr02h, 6 * s, 6, o.pd);
         put(dut->pod_cr02h, 6 * s, 6, o.pod);
-        put(dut->tag_cr02h, 7 * s, 7, o.tag);
+        put(dut->tag_cr02h, kWT * s, kWT, o.tag);
         put(dut->drow_cr02h, 2 * s, 2, o.drow);
       }
     else
@@ -321,7 +322,7 @@ struct Bench {
       if (lead(g(a6), pv)) eq("pl_mm", get(dut->plmm_cr08h, kN * k, kN), g(a6)->op[k].act & kLanes, k);
       eq("done_v", get(dut->dnv_cr08h, k, 1), lead(g(a6), dv), k);
       if (lead(g(a7), dv)) {
-        eq("done_tag", get(dut->dntag_cr09h, 7 * k, 7), g(a7)->op[k].tag, k);
+        eq("done_tag", get(dut->dntag_cr09h, kWT * k, kWT), g(a7)->op[k].tag, k);
         eq("done_row", get(dut->dnrow_cr09h, 2 * k, 2), g(a7)->op[k].drow, k);
       }
     }
@@ -467,7 +468,7 @@ struct Gen {
       }
       taken |= o.foot;
       if (o.cls != None && (o.foot & (o.foot >> 1)) != o.foot >> 1) ++cov_split;   // a gap
-      o.tag = below(128);
+      o.tag = below(1u << kWT);
       o.drow = below(4);
       o.opc = o.cls == Copy ? ccv::skel::kOpCopy : below(511);
       o.imm = u32();

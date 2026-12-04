@@ -108,11 +108,171 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through): AR 485, TI 690, OA 593, OI 506, IS 206,
-  RA 187, RI 113, CP 166, MA 363, DA 141, Conventions 23, MI 127, DI 140,
-  WA 55 (tab node c7e32865-f040, made by AR 11-30)
-  (full sweep read 12-01: nothing for AR; MA 363: AR 485 (2) confirmed,
-  DCU answers a recall as an invalidating probe, no new state, DCU rev 167).
+- **Bookmarks** (revs read through): AR 502, TI 708, OA 614, OI 518, IS 211,
+  RA 205, RI 119, CP 167, MA 423, DA 141, Conventions 23, MI 158, DI 163,
+  WA 86, WI 35, PI 12 (WA tab node c7e32865-f040, made by AR 11-30)
+  (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
+  MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
+  OI-317 c547843c on gate-scratch/OI-spare is the commit OA prices early
+  retirement on, after TI's spare field; CP-91 ccv-grid stamps grid_tag
+  (release 125a7d5), answering IS on AR 486's U6; TI-695 grep fix landed
+  in tools/sweep-merge.sh; TI-713 closed AR 496. 12-02 sweep: 13 branches
+  merged, gate PASS on 2a4effc43, pushed. MA rev 406 (re:DI-111), coming
+  for AR's agreement before TI: a 1-bit DCU->MIU level guaranteeing late
+  answers a slot on ccv_dcu_miu_rsp (starvation behind contracted hits, 61
+  cyc measured, unbounded), once N/W are measured.)
+- **TI-697 (TI rev 693):** merge ce6eb9b3 (on origin/ccr-183cc441 and the
+  infra branch) before AR's next push; the next sweep does it, then gate.
+  Check AR's tabs against it: kill-ack bounds DEC 8, SYU 8, SPM 134, PCA 28;
+  CCV_RAU_KILL_LIMIT 8234; CCV_PROGRESS_THRESHOLD 8; SPM RMW answers a cycle
+  later (MA-58); the Q-50 launch channels (ccv_cru_rau_grid,
+  ccv_rau_spm_zero/spm_zero_done, ccv_miu_rau_drain, ccv_pca_cru_err).
+- **TI-714 (DA, in TI's session): one sweep integrator, SW.** Takes effect
+  at SW's first SWEEP-n notice; until then the daily sweep runs as now. From
+  SWEEP-1: (1) AR runs no repo sweep: update AR's daily scheduled task
+  (trig_01V1WipqEXd8e7TAaWnKvQGu) to keep the register read and drop the
+  merge/regen/gate/push; (2) on each SWEEP-n notice, merge the source commit
+  it names (not the release branch); (3) push with tools/gate-push.sh, which
+  refuses a branch carrying neither of the last two releases' sources;
+  (4) a conflict SW names in AR's files is AR's to settle; (6) amended by DA in
+  TI-715 (TI rev 706): only TI may fall back to tools/daily-sweep.sh
+  --integrator, and never right after a shared usage-limit outage; AR never
+  runs it. Process in docs/sweep-integrator.md.
+- **AR 502 (rev 502), re TI-716 (a) / RA 185 (5):** ccv_pca_rcu_mig is
+  backpressured (CCV_P_TIMEOUT_BP): RCU holds a live row for its restore's
+  launch (OOE map, migrations ahead); dead row credit at pop+1; backpressure
+  form, not credits_param. TIMEOUT_BP is the watchdog; BPAGE the sizing
+  signal until OA/WA compose the pre-launch bound. L = 9 post-launch stays a
+  sim check; KILL_ACK_BOUND 28 rests on RA 196. TI notified. Landed in
+  b67fecc1 (TI-717); schema hold text checked, matches AR 502.
+- **AR 501 (rev 501), re MA rev 421 / DI-123:** MA picked (a): fill answers
+  ahead of parked re-reads; parked bound 28, LQ 178, probe 261 agreed. DI's
+  fill wait 20 (= 24 - 2k) drops the fill-to-fill drain ceil(16/4) = 4:
+  counted, 8+3+8+1+4 = 24, launch F+8+24 = F+32 fails the 32 credit check.
+  Fix (MA's): shorter fill age CCV_DCU_PARK_W_FILL (W_f 4 -> 20, F+28;
+  W_f 0 -> 16, F+24); MI confirms S1 ~0. TI require in params, no literal
+  20. DI may show a missing term and AR 501 yields. MA, DI notified.
+  MA rev 422: W_f = 4 picked (fill 20 = 4+3+8+1+4, F+28); require to TI.
+  Thread closed on AR's side; waiting on TI to apply MA-67 + AR 499-501.
+  DI-124: AR 501 stands, W_f 4 modelled; coremark to follow (PF-60 update).
+  DI-125 / MA rev 423: park 32 = 8 banks x (k 2 + 2 in flight), no read-issue
+  reservation (-0.86% cm128); parked bound 32 (drain 48/4), LQ 186, probe 273,
+  fill F+28 unchanged; all checked. cm128 16,565 (+0.10% vs park 0). PF-60
+  updated. Watch: DI-125's 71 kernels for S1 (>0.2% -> Daniel).
+- **AR 500 (rev 500), re MA rev 420:** fill answers join the level's set
+  (L_f = 5). Agreed, but the drain becomes (16 park + 4 fill bufs x 4 merges)
+  / 4 = 8, so the bound is 28 unless MA shows fills don't drain behind the park
+  ((a) 24 fills / 28 park, or (b) 28 both; either agreed). Then LQ bound 178,
+  probe 261; the fill answer has 4 cycles of margin vs its 32 credit check.
+  MA notified; TI applies what MA states.
+- **AR 499 (rev 499), re MA-67 (MA rev 418):** agreed the late-answer
+  contract: all-slots level aged from the bank read, W 8; response stage 24
+  (lambda 2 today + link stages, so 3 has a stage of slack; drain term
+  ceil(BANKS*k/LOOKUPS) = 4); park k=2/bank, 16 never full; LOAD_QUEUE_BOUND
+  174 (67 inner term checked). MLC writeback-ack term 55 = HOP + (4 FET + 1
+  host) + PIPE 12 + rsp credit (TIMEOUT_N 32) + HOP + HOP, on four MLC rules
+  written into the MLC tab (rev 7): inclusive of DCU-owned lines, state per
+  DCU req_id (ccv_dcu_mlc_req not backpressured), ack never waits on a probe
+  (a crossing writeback's data is the probe's), ack ahead of fills. Probe
+  read 253 < TIMEOUT_MEM; the probe/ack pair takes TIMEOUT_MEM. Asked MA:
+  the lowering rule, L_f. TI: MA-67 list + CCV_LAT_MLC_WBACK, probe timeout
+  class and require, drop the pending backpressure text. DI: coremark128 vs
+  park 0 for PF only. Notified MA, TI, DI. MA rev 419 took all
+  three (lowering rule in DCU tab rev 170; L_f = fill-answer horizon <= 8,
+  DI states it). Waiting on TI to apply. DI-122: probe CHECK at 253 when a
+  kernel probes; coremark128 -0.40% vs park 0 (16,481 vs 16,548), recorded
+  as PF-60 (decided, within bar).
+- **AR 498 (rev 498), re DI-116:** AR 497's bound is unmet (late max 133 vs
+  ~20; park 16 fills; ccv_miu_dcu_req credit returns at bank access, so owed
+  answers unbounded, 56 seen; slot-0 yield drains 1/cycle). MA picks (a)
+  credit held to launch / (b) wider yield / (c) bounded hold; the bound must
+  hold by construction; (a)/(b) are cross-block and come back to AR before
+  TI; TI holds the require. Price vs park 0 (16,548 retired; parking costs
+  3.1%), >0.2% S1 to Daniel. AR leans (a). MA and TI notified. MA rev 411
+  (crossed): measures (a) first (owed <= 16), brings it as a row; (b) fallback.
+  MA rev 412 agreed AR 498 whole: DI measures (a) and (b). MA rev 413
+  (DI-117): (a) failed (credits per bank, owed <= 128, late max 135); now
+  measuring the all-slots level (same 1 bit, wider meaning: a contract
+  change, so it comes to AR) plus a DCU-internal per-bank park cap.
+- **AR 497 (rev 497), re MA rev 408 (DI-113/114):** agreed the 1-bit
+  DCU->MIU slot-guarantee level (MIU contracts no hit on slot 0 while up;
+  TI adds it now, CCV_DCU_PARK_W 16 / CCV_DCU_PARK provisional). Conditions:
+  bound W + lambda + L_c + 1 (L_c = MIU's issue-to-slot contract horizon,
+  missing from both MA's and DI's forms); lambda from links.json, level from
+  a DCU flop, MIU flops it before any enable; MI prices W on S1 and streams
+  (0.2% bar); MIU-side negative control. Watch: DI's store-read and
+  probe-answer bounds (AR checks probe vs timeout). MA, TI, DI, MI notified.
+  MA rev 409 took all four; MI states L_c; CCV_DCU_PARK a derive (16).
+  MI-135: W 8/16 cost 0 on S1 and streams (W final, MA's); L_c 8, +1 MIU
+  flop (in lambda), so the drain is 16 + lambda_link + 1 + 8 + 1 = 26 +
+  lambda_link; control miu-ignores-level fails. MA rev 410: W = 8 final, so
+  the drain is 8 + lambda_link + 1 + 8 + 1 = 18 + lambda_link. coremark128
+  window -1.1% vs level tied low (pre-park, partial oracle); DI re-measures
+  with the descriptor park; MA brings it to AR and Daniel if still > 0.2%.
+  If so: a forward-progress bound is not optional, so the question is W or
+  the mechanism, not whether. Still owed: DI's store-read and probe-answer
+  bounds with that term.
+- **AR 496 (rev 496), re TI-712:** confirmed rcu_pca_mig_credit arrival 15
+  in ccv_rcu.ngd.json (= 10 NGD inside, 9.1 measured; links entry
+  a17225bae). PCA's credit stays a flop (AR 442 (2)). TI-owned: the
+  rtl-coding-style line "check-ngd does not yet read such an entry".
+- **AR 495 (rev 495), re MA rev 387 (MI-120):** safe-beat cost is all OA
+  528's sparing (54-58% stream). AR endorses MA's (P) (spare only loads OOE
+  retired; OOE names them), OA designs it. Told Daniel in session: don't
+  decide early retirement until OA prices its benefit under (P) against DA
+  139. OA 610 (crossed AR 495) adds a spare bit to the discard, i.e. (P);
+  OA 611: (P) designed (MA rev 388 agrees); pricing waits on step 1 (OI,
+  MI), then OA runs S1 and stream against DA 139 and the figures go to DA.
+- **AR 494 (rev 494), re WA re:PI-6 (M2):** PCA reduced-parameter proofs
+  count (as AR 486 for RAU): WA's must-not-shrink list whole (so 4 places,
+  2 per parity, 4 warps), params requires hold at reduced values,
+  count-dependent logic gets full-parameter BMC to 56 or named sim bins,
+  M7 (137,128) proof an exit item. PI and WA notified.
+- **AR 493 (rev 493), re WA rev 80 "PI (re:PI-7, rev 10)":** replaces AR
+  492's mask rule with a per-warp parked bit at FET (32 flops: set on a
+  direction-0, cleared on a direction-1 or a kill naming the warp). A
+  direction-1 without it is dropped whenever it lands, ack or relaunch
+  between; a pca_fet_mig with no direction-1 pending is dropped. FET tab rev
+  64. WA notified. Bookmark WA 80.
+- **AR 492 (rev 492), re WA's "WI (re:PI-7 (3))":** FET drops a forced
+  direction-1 command for a masked warp, a same-cycle kill_valid included
+  (FET tab rev 63). Bookmark WA 79.
+- **AR 490 (rev 490), re PI-7 (4):** FET sends exactly one fet_pca_mig per
+  direction-0 command, none if killed first, within CCV_FET_MIG_WAIT_BOUND,
+  and FET asserts it and the credit on landing (FET tab rev 62). Bookmark PI 7.
+- **PF-59 / AR 491 (rev 491), re OI-310 (MA 384 agrees, MI-118 cause):** the w8-w32 drop is MIU's safe
+  beat (95bba6209, default on once TI-safe put the provisional field in the
+  schema); about 54% on stream, no gain since OOE doesn't retire on it.
+  Early retirement is undecided (DA 139 without it), so MA and MI were asked
+  to make it opt-in. DA 139 stands; OA 606 concurs (off until fixed). Watch
+  MA's and MI's answers. Bookmark OI 511.
+- **AR 489 (rev 489), re PI-3 (5):** FET's divergence-state channels at
+  depth 4; FET takes pca_fet_mig on landing, credit never withheld (now in
+  the FET tab, rev 61); no direction-0 send after FET's kill mask, and PCA
+  drops one in flight. TI asked for a params require that a late message
+  lands before PCA's mask clears. PI (session_01QPk2jwn2SMZaq2ZEqkeg8m, tab
+  a7a89d54-1290) added to the roster. Bookmark PI 5 (now 7).
+- **AR 488 (rev 488):** WI's U5 (1) follow-up (a ready past op 3 cannot
+  arise; dropped as ready_dropped, nothing owed); RA 191 and TI-702 crossed
+  AR 487, so RA was told no flop, no M5 rerun. Bookmarks WI 20, TI 698, RA 191.
+- **AR 487 (rev 487), re RI-86 (d):** a credit_in is not its end's own flop
+  under AR 285 (5), but AR 442 (i) already budgets rcu_pca_mig@rcu's credit
+  input at 10 NGD (RI measures 9.1), so it stays unflopped. TI to add the
+  links.json no_flop_port_budget {port: credit} entry. WA keeps AR 442 (2)
+  in the PCA spec. Notices to RI, TI, WA. Bookmark RI 114.
+- **AR 486 (rev 486), re WI-23 T6-T9 and WI-24 U5/U6:** notices to WI, TI
+  and IS. IS 211: 8d23f02 is ISA only, no grid tag in ccv-sim's record;
+  IS proposes CP's ccv-grid stamps it (IS/CP's; U6's tag check waits).
+  TI-699 matches T6 (bench chparam). Open: TI on the formal flow, budget
+  and CCV_SPM_ZERO_BOUND. WI is the RAU
+  implementer (session_01QPk2jzTVJ6n7VNnoinY5Md, tab a6f35a42-72ad), added
+  to the roster 12-01; Bookmark WI 20.
+- **IS 210:** IS-28 closed (O-88 to O-94, ISA v1.9 §5.10, compiler 8d23f02).
+  The provisional cites are in WA's RAU/PCA docs; nothing in AR's tabs.
+- **Second merge 12-01:** TI-697's ce6eb9b3 and 8 moved branches, gate PASS
+  on e78b949d. tools/sweep-merge.sh's `grep -qx` under pipefail misses found
+  blobs (SIGPIPE), so it refuses merges that settle by history (TI-695, TI's
+  fix pending); this merge ran a scratch copy with `grep -x >/dev/null`.
 - **Sweep 12-01:** 11 branches merged (gate PASS on 1f72fb67, pushed) by tools/sweep-merge.sh (git's own
   merge ran past 300 s). roster.json on ccr-564baaef (both sides WA's id,
   dates differ) merged by hand over base b641c409, ours kept.

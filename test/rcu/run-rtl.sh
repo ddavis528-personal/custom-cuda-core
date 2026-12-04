@@ -31,7 +31,13 @@
 #   rcu_mig:        test/rcu/mig_tb.cpp (M5 and random traffic with kills), and
 #                   its controls rlie (the R op's R2/RW use hidden), cred (a
 #                   credit fewer at the receiver), wake (the wake a cycle
-#                   early), each of which must fail
+#                   early), interleave (PCA sends the next restore's row
+#                   inside a restore, RA-28 (b): the RTL's mig_rs_warp
+#                   assertion), nokq (built without quiet's pairing-credit
+#                   term, RA 183 (10)), nold (a killed warp's late map or
+#                   command kept, RA 185 (2)), nokd (a kill that stopped a
+#                   demotion acked with its credits out, RA 185 (3)), each
+#                   of which must fail
 #   rcu_lanes:      test/rcu/lanes_tb.cpp, 4 copies (--full adds 32), SFU ops
 #                   through SW and done slot 4 included, and its controls
 #                   bypage (a forward's age one more), immpos (the immediate
@@ -148,10 +154,46 @@ for c in drop1 drop2; do
   fi
 done
 bench rcu_mig test/rcu/cg-build.sh rcu_mig "$B/rcu_mig" -- "$B/rcu_mig/tb"
-grep -h "^mig M5\|^mig full rate" "$B/rcu_mig.log" 2>/dev/null | sed 's/^/    /'
-for c in rlie cred wake stall2 credlate; do
-  if [ -x "$B/rcu_mig/tb" ] && ! "$B/rcu_mig/tb" --control "$c" >"$B/rcu_mig.$c.log" 2>&1 &&
-     grep -q "control $c .* [1-9][0-9]* mismatches: FAIL$" "$B/rcu_mig.$c.log"; then
+grep -h "^mig M5\|^mig full rate\|^mig kill coverage" "$B/rcu_mig.log" 2>/dev/null | sed 's/^/    /'
+# The tight depth, one less than CCV_CREDIT_DEPTH (RA-163): COMB is full rate
+# there too; credlate is its control, credlate2 CCV_CREDIT_DEPTH's.
+bench rcu_mig_cd3 test/rcu/cg-build.sh rcu_mig_cd3 "$B/rcu_mig_cd3" -- "$B/rcu_mig_cd3/tb"
+grep -h "^mig M5\|^mig full rate" "$B/rcu_mig_cd3.log" 2>/dev/null | sed 's/^/    /'
+for uc in rcu_mig:rlie rcu_mig:cred rcu_mig:wake rcu_mig:stall2 rcu_mig:credlate2 rcu_mig:interleave rcu_mig_cd3:credlate; do
+  u=${uc%%:*} c=${uc#*:}
+  # interleave (RA-28 (b); WA-12 (17)) is caught by the RTL's own
+  # mig_rs_warp assertion, which stops the run before it reports.
+  want="control $c .* [1-9][0-9]* mismatches: FAIL$"
+  [ "$c" = interleave ] && want="Assertion failed in TOP\.rcu_mig\.mig_rs_warp"
+  if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" >"$B/$u.$c.log" 2>&1 &&
+     grep -q "$want" "$B/$u.$c.log"; then
+    say "$u control $c" "caught"
+  else
+    say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
+  fi
+done
+# The kill ack never precedes a pairing credit (RA 183 (10)): built without
+# rcu_mig's credit term in quiet (KQ_CR 0), the bench must fail on it.
+if test/rcu/cg-build.sh rcu_mig_nokq "$B/rcu_mig_nokq" >"$B/rcu_mig_nokq.build.log" 2>&1 &&
+   ! "$B/rcu_mig_nokq/tb" >"$B/rcu_mig.nokq.log" 2>&1 &&
+   grep -q "quiet rises with a pairing credit" "$B/rcu_mig.nokq.log"; then
+  say "rcu_mig control nokq" "caught"
+else
+  say "rcu_mig control nokq" "NOT CAUGHT ($B/rcu_mig.nokq.log)"; fail=1
+fi
+# RA 185 (2): built keeping a killed warp's late map or command (LATE_DROP
+# 0), the late map pairs and its dead demotion runs; (3): built acking a
+# kill that stopped a demotion with its credits out (KQ_DM 0).
+# RA 198: built keeping a killed warp's stale restore command (DIR1_DROP 0),
+# it sits unpaired and holds the next kill's quiet.
+# RA 202 (1): built without the credit term in busy (BUSY_DC 0), busy falls
+# after row 16 with rcu_pca_mig credits still out.
+for cw in "nold:demotion row of a warp with no demotion" "nokd:quiet rises with a killed demotion's credits out" \
+          "nod1:quiet not risen after a kill" "nobc:busy low with demotion credits out"; do
+  c=${cw%%:*}; want=${cw#*:}
+  if test/rcu/cg-build.sh rcu_mig_$c "$B/rcu_mig_$c" >"$B/rcu_mig_$c.build.log" 2>&1 &&
+     ! "$B/rcu_mig_$c/tb" >"$B/rcu_mig.$c.log" 2>&1 &&
+     grep -q "$want" "$B/rcu_mig.$c.log"; then
     say "rcu_mig control $c" "caught"
   else
     say "rcu_mig control $c" "NOT CAUGHT ($B/rcu_mig.$c.log)"; fail=1

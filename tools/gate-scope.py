@@ -84,12 +84,13 @@ MAP = [
     ("tools/gate-resume.py", ["iface"]),          # so does its
     ("tools/gate-export.sh", []),
     ("tools/gate-scratch.sh", []),
-    ("tools/gate-push.sh", []),
+    ("tools/gate-push.sh", ["iface"]),       # check-sweep runs its push-lib there
     ("tools/gate-summary.py", []),
     ("tools/bg-run.sh", []),
-    ("tools/daily-sweep.sh", []),
+    ("tools/daily-sweep.sh", ["iface"]),     # and its --integrator (check-sweep)
     ("tools/sweep-merge.sh", ["iface"]),      # its selftest runs there
-    ("tools/push-lib.sh", []),
+    ("tools/push-lib.sh", ["iface"]),
+    ("tools/check-sweep.sh", ["iface"]),
     ("tools/make-release.sh", []),
     ("tools/setup-session-home.py", []),
     ("tools/", ALL),
@@ -106,6 +107,8 @@ MAP = [
     # dump build them.
     ("sim/dcu/", ["skel", "kernel", "dcu_unit", "svh", "links", "top"]),
     ("sim/miu/", ["skel", "kernel", "miu_unit", "svh", "links", "top"]),
+    # WI's RAU model (WI-1, task 118), the same way: selected by CCV_RAU_IMPL.
+    ("sim/rau/", ["skel", "kernel", "rau_unit", "svh", "links", "top"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top"]),
     ("sim/", ALL),
@@ -141,6 +144,9 @@ MAP = [
     # check-ngd measure from the same directories.
     ("test/miu/", ["miu_rtl", "cg", "ngd"]),
     ("test/dcu/", ["dcu_rtl", "cg", "ngd"]),
+    # WI's RAU benches and units, once its RTL comes (WA's Phase 2), and the
+    # model's harness if it keeps fixtures there.
+    ("test/rau/", ["rau_unit", "cg", "ngd"]),
     ("test/cg/", ["cg"]),
     # The common modules' units and benches (check-cg, check-ngd), and
     # ccv_common_csa's arithmetic bench (test/ooe/run-rtl.sh).
@@ -272,7 +278,7 @@ def selftest():
     s, _ = scope(["sim/rcu/rcu_core.cpp"])
     expect(s != ALL and {"kernel", "rcu_unit", "rcu_ls", "skel", "svh"} <= set(s),
            "an RCU model change skips a section that reads it: %s" % s)
-    for d in ("sim/dcu/dcu_p1.cpp", "sim/miu/miu_p1.cpp"):
+    for d in ("sim/dcu/dcu_p1.cpp", "sim/miu/miu_p1.cpp", "sim/rau/rau_block.cpp"):
         s, _ = scope([d])
         expect(s != ALL and {"skel", "kernel", "svh", "links", "top"} <= set(s)
                and "ooe_rtl" not in s and "cg" not in s,
@@ -288,6 +294,11 @@ def selftest():
                "an RCU RTL change skips a section that reads %s: %s" % (x, s))
     s, _ = scope(["test/rcu/r_tb.cpp"])
     expect(s != ALL and "rcu_rtl" in s, "an RCU bench change skips the benches: %s" % s)
+    s, _ = scope(["sim/rau/run-tests.sh"])
+    expect(s != ALL and "rau_unit" in s, "an RAU model change skips its unit job: %s" % s)
+    s, _ = scope(["test/rau/cg-units.json"])
+    expect(s != ALL and {"rau_unit", "cg", "ngd"} <= set(s),
+           "test/rau/ skips the RAU unit job or check-cg/check-ngd: %s" % s)
     for blk in ("miu", "dcu"):
         for p in ("rtl/%s/%s_cap.sv" % (blk, blk), "test/%s/cap_tb.cpp" % blk,
                   "test/%s/cg-units.json" % blk):
