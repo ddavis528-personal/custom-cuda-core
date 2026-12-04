@@ -1438,6 +1438,47 @@ void testDemoteAt() {
   REPORT_FAILS();
 }
 
+
+/// The free-slot order (CCV_RAU_SLOT_ORDER): launch takes the oldest QUEUED
+/// warp first, restore the oldest ready PARKED warp first, age the older of
+/// the two. Each order, over seeded soaks that keep tier 1 full with warps
+/// queued behind it while demotions park others, must meet the choice it
+/// decides (its bin) and finish every warp clean.
+void testSlotOrder() {
+  const struct { const char *order, *bin; } os[] = {
+      {"launch", "slot_launch_first"}, {"restore", "slot_restore_first"}, {"age", "slot_age_restore"}};
+  for (const auto &o : os) {
+    bool met = false;
+    for (uint64_t seed = 31; seed != 35; ++seed) {
+      Knobs k;
+      k.slot_order = o.order;
+      k.evict_rule = true;
+      Tb tb(k);
+      Cfg c = liveCfg(30);
+      c.progress_threshold = 2;
+      tb.next.cfg = c;
+      tb.step();
+      tb.next.zero_done = 0u;
+      tb.step();
+      MigSoak sk(tb, seed, 80, 300);
+      GridDesc g;
+      g.T = 32 * 12;
+      g.ctas = 3;
+      for (const Beat &b : gridBeats(g)) sk.beats.push_back(b);
+      sk.run(40000);
+      CHECK(sk.done == 1 && sk.launches == 36);
+      met = met || tb.hit(o.bin);
+      tb.core.finish();
+      CHECK(tb.fails.empty());
+      REPORT_FAILS();
+    }
+    if (!met) {
+      std::fprintf(stderr, "  FAIL slot-order %s: bin %s never met\n", o.order, o.bin);
+      ++g_fail;
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -1470,7 +1511,8 @@ int main(int argc, char **argv) {
                      {"kill-race", testKillRace},
                      {"kill-edges", testKillEdges},
                      {"self-zero", testSelfZero},
-                     {"demote-at", testDemoteAt}};
+                     {"demote-at", testDemoteAt},
+                     {"slot-order", testSlotOrder}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.
@@ -1478,7 +1520,7 @@ int main(int argc, char **argv) {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp",
                                 "cta-shared", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "ignore-refused", "kill-free", "kill-mask-early",
+                                "ignore-drain", "ignore-epoch", "victim-exited", "ignore-refused", "kill-free", "kill-mask-early",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "place-at-drained", "rau-mig-over-cap",
                                 "spm-shared-region", "whole-cta-mask"};

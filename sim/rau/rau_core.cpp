@@ -458,7 +458,7 @@ bool Core::decideAt(const In &in, Out &o) {
       if (ctx_[w].st == W::Active) at_set_ |= 1u << w;
   for (unsigned w = 0; w != kCtx; ++w) {
     if (!((at_set_ >> w) & 1u)) continue;
-    if (ctx_[w].st != W::Active) {
+    if (ctx_[w].st != W::Active || ctx_[w].free_pend) {   // exited: nothing to demote
       post_.push_back([this, w] { at_set_ &= ~(1u << w); });
       continue;
     }
@@ -490,7 +490,9 @@ void Core::decideFallback(const In &in, Out &o) {
   for (unsigned t = 0; t != kTier1; ++t) {
     if (!occupied(t)) continue;
     const unsigned w = t1_ctx_[t];
-    if (ctx_[w].st == W::Active && t1_rank_[t] >= 0 && unsigned(t1_rank_[t]) < best) {
+    // An exited warp whose free is pending is not a victim: its slot frees
+    // anyway, and OOE would refuse the demote (OA 603 (b)).
+    if (ctx_[w].st == W::Active && (!ctx_[w].free_pend || k_.brk == "victim-exited") && t1_rank_[t] >= 0 && unsigned(t1_rank_[t]) < best) {
       best = unsigned(t1_rank_[t]);
       victim = int(w);
     }

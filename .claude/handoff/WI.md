@@ -152,13 +152,17 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    pushes with the scoped gate. notice.py cannot parse SWEEP-n (SW-4).
    MI-149/150 kill hangs: TI's 3273ca2f fixed both stubs; all 14 reruns
    (model+stub) clean, WI rev 42 re:TI-734. Closed for WI.
-   To do: MI-145 held-store run (CCV_MIU_HOLD_STORE=n, control
-   drain-level-ones) against the model, answer MI-145; MI-149 (16) host
-   kill in stream near cycle 3290 (w1 has 4 orphans out); CP-91: O-90
+   MI-145 answered (rev 43): kernel (g) spmlast (d54c2550f) catches
+   ignore-drain and drain-level-ones under CCV_MIU_HOLD_STORE>=30; WI-31
+   asks TI for check-kernel lines; CP's m0last alone cannot (rev 44).
+   MI-149 (16) kill half done in a scratch host (rev 45); the reuse half and
+   every host-kill run wait on CCV_CRU_SCRIPT (WI-32, TI). transp4 fails
+   V-64 under the RAU model with the stub MIU too (WI-27/28's, OI).
+   To do: CP-91: O-90
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 42, PI 16, SW 7.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 45, PI 16, SW 7, MI 179.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
@@ -169,13 +173,13 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    stale ready, P guard, sticky fault, provisional, 0-CTA grid),
    run-tests.sh (PASS line "rau-test: PASS (23 tests)", then
    "--controls": all 25 CCV_BREAKs caught at unit level, 0.6 s total).
-   Not yet: admit-per-warp (a kernel control; split admission), the
-   CCV_RAU_SELF_ZERO path untested, swap mode, at:<c> untested.
-2. Block layer rau_block.cpp (makeRauModel, ports, rau-pc-from-drained in
-   the host's drained check, EV_RAU_ADMIT) waits on TI's task 118 (WI-19):
-   no branch has makeRau/CCV_RAU_IMPL or the new channels in stub.h (checked
-   every remote branch). Draft against stub.h's API once TI names the hook.
-3. Raise to WA (one WI row, once the core is pushed): interpretations made
+   Since then: self-zero, demote-at, slot-order (all three orders; found the
+   fallback/at: victim taking an exited warp with its free pending -> stale
+   demote; fixed, control victim-exited). 30 tests, 28 controls.
+   Not yet: admit-per-warp (a kernel control; split admission), swap mode.
+2. Block layer: done (rau_block.cpp in both hosts). CCV_RAU_BREAK=<ctl>
+   runs a core control in a kernel (as CCV_MIU_BREAK).
+3. Raise to WA (one WI row; NEXT, the core is pushed): interpretations made
    in the model -- (a) the free-slot order picks the best ELIGIBLE warp (a
    QUEUED warp whose CTA's miu_cta/syu alloc has not left is skipped, not
    blocking); (b) the drain bit is read only after the CTA's syu_alloc free
