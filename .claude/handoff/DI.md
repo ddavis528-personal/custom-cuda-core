@@ -46,6 +46,11 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    ALWAYS run whole-tree `tools/lint-rtl.py -q` before gating new RTL.
    On pass: price dcu_rsp_credit_short on S1 + coremark128 (never beside a
    gate; DI-148), then dcu_park once TI's READ_TO_SLOT 5 (e3ad85a30) lands.
+   NEXT BUNDLE (worktree di-rarb, committed): 4b6a45604, the model's
+   ownership_granted on an AtomRead answered owned + CHECK and control
+   excl-answer-shared (MA rev 458; DI-151, rev 188, MA notified). RTL owes
+   it when dcu_bctl takes btag's line state (owned-only AtomRead hit):
+   the bit and the assertion go in bctl's carry to dcu_rslot.
    MI's CE_SECOND flip (mi-spare) merged DI's test fix df7641064
    (gate-scratch/DI-r2s5, on 9259cbac3) as fcd438528 and is regating;
    MI rings the pushed hash. Merge it at once when it lands.
