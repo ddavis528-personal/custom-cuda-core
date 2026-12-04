@@ -905,8 +905,13 @@ module ooe_go #(
       av_cq01h[t] = 1'b1;
       for (int c = 0; c < 4; c++) begin
         vt_cq01h = 1'b0;
-        for (int k = 0; k < R + 1; k++)
-          vt_cq01h = vt_cq01h | (pl_cq02h[c * (R + 1) + k] & (px_cq01h[c * LX +: LX] >= LX'(2 * R + vm + k)));
+        // The pool's index exactly in the common case (t 0); a take's cases
+        // assume its largest, R, so pl drives one check, not three (NGD-3).
+        if (t == 0)
+          for (int k = 0; k < R + 1; k++)
+            vt_cq01h = vt_cq01h | (pl_cq02h[c * (R + 1) + k] & (px_cq01h[c * LX +: LX] >= LX'(2 * R + vm + k)));
+        else
+          vt_cq01h = px_cq01h[c * LX +: LX] >= LX'(2 * R + vm + R);
         av_cq01h[t] = av_cq01h[t] & vt_cq01h;
       end
     end
