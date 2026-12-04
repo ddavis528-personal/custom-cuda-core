@@ -45,14 +45,18 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 439, OA 614, AR 505, TI 715, DI 169, MI 172, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
+MA 439, OA 614, AR 505, TI 715, DI 169, MI 173, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-150. Older detail is in this file's git history.
+Next MI row: MI-151. Older detail is in this file's git history.
 
 ## Open work, most urgent first
 - PUSHED c9b50f967 (SCOPED PASS): MIU model yields to slot_guar (can() override on miu_dcu, level
   flopped as lvl_q_ -> sg_held_; bin slot_guar_held; control miu-ignores-level); fence_immediate bin.
   MI-148 (rev 171) to TI, MA, DI answers TI-721, MA-67, DI-131 and acks TI-725 (MI-140, MI-146 closed).
+- PUSHED 4dbb7adc4: model reads CCV_MIU_KILL_QUIESCE (4,121; WA re:MI-149). MI-150 (rev 173) to WA, TI,
+  DI, WI: new kill-hold-ack CHECK text (4122/4121); ue_second_orphan shown with DI's CCV_DCU_UE_LINE
+  (DI-133, 9120b5071, gate-scratch/DI-evr; 45/70 runs); fet/pca kill hangs are TI's stubs (WI rev 39).
+  Fri 12-04 pings from AR, OA, TI answered.
 - PUSHED 6763f318a (SCOPED PASS): MI-100 owed items (WA-24 (16)-(20)): CCV_MIU_ORPHAN_TRACE,
   pastFlight arrival assertion, ready_nondemote, orphan 2xTIMEOUT assertion + control orphan-lost,
   ue_second_orphan (stays 0; DI's (22) kernel), ready_lat/kill_ack/orphan_peak. MI-149 (rev 172) to
