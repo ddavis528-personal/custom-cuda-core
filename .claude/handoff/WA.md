@@ -61,15 +61,23 @@ this is only what is live.
 - PCA open item 3 (a parked-bit ECC inject, like CCV_DCU_ECC_INJECT): WA
   raises it to TI when PI starts.
 
-## Bookmarks (tab revs read, sweep of 2026-12-02)
-DA 141, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167, RA 202, RI 119, MA 397, MI 156,
-DI 143, Conventions 23, WA 87, WI 34, PI 12.
+- Sweep integrator (DA via TI-714, TI rev 705): from SW's first SWEEP-n notice, WA runs no
+  repo sweep. Then: update trigger trig_0148BRWsAU2FSh9ZW2Rfx3Ks's prompt to the register read
+  only; after each SWEEP-n, merge the source commit it names (not release) with sweep-merge.sh;
+  push as now via gate-push (it refuses a branch lacking one of the last 2 release sources).
+  A conflict SW names in a WA branch is WA's to settle. No release for 36 h: only TI may run the
+  integrator sweep, never right after a usage-limit outage; WA never sweeps (TI-715). Process: docs/sweep-integrator.md. Until SWEEP-1, as now.
+
+## Bookmarks (tab revs read, sweep of 2026-12-03)
+DA 141, AR 502, OA 614, IS 211, TI 708, OI 519, CP 167, RA 205, RI 122, MA 424, MI 161,
+DI 164, Conventions 23, WA 88, WI 36, PI 14.
 Sweep 12-01: TI-688 pin 6536de5 and TI-689 (MA-58/AR-478 doc, SPM stub RMW
 a cycle later) on gate-scratch/TI-pf55, in the DA rev 139 gate, not on
 main. OA 588: a demotion's rob_tag = the youngest entry (branch == tail).
 MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
 
 ## Open work, most urgent first
+00b. Sweep 12-03: merged 11 branches; left out MI's ccr-58815650 (sim/miu/miu_block.cpp, MI vs TI's c9786387), row 'Sweep 12-03' WA rev 88, MI rung. No SWEEP-1 yet (SW in roster, session null; TI-716 (g) a63a7b4e). AR 502: pca_rcu_mig backpressured class, CCV_P_TIMEOUT_BP 8,192 is a watchdog; the pre-launch wait is OA's and WA's to compose (open); PCA_KILL_ACK_BOUND 28 rests on RA 196. TI-717 schema text: a live row waits for its restore's launch, a dead row returns its credit at pop + 1. PI-12 asks TI for blocks.list/formal job. WI: 65/69 clean.
 00a. Sweep 12-02: merged 14 branches (roster conflict settled as ours+WI/PI, helper scratchpad/roster-merge.sh), gate-push running. Nothing asked of WA. Watch: DI-102 puts DCU's ack-to-ue at 143 (ST_WAIT_MAX 146) unless MA tightens the bank order; CCV_CRU_DONE_HOLD is MA's (MA-60), RAU waits on nothing new. OA 614/MA-64: DISCARD_BOUND 25. AR 496: PCA's rcu_pca_mig credit leaves a flop; logic after it comes back to WA. RI-88/89: restore row credit bound L = 6 + 3 x (CREDIT_DEPTH - 1), PCA formal may assume. WI: 64/69 clean under the model. RAU tab Kill line: grid_cause stub/schema landed at 256c1e16 (TI-713), say so at next fold.
 0. 12-02, all folded. TI-712 confirmed (WA rev 85; kill limit 8,250, quiesce 4,121); grid_cause 2 for every mc kill (WA rev 86, TI asked). RAU tab rev 157, PCA tab rev 90 (RA 202 K form; WA rev 87). Sweep 12-02 pushed be9826a4. PI-2, PI-6, PI-7 (3), PI-9, OI-309/310, WI-26..28, RA 196-200,
    AR 492-494 and OA 605-609 answered (WA tab revs 72-83), and PI-11 at rev 84 (read-ahead 2,
