@@ -320,15 +320,13 @@ private:
       t.valid |= 1u << k;
     }
   }
-  // CCV_MIU_KILL_QUIESCE (MA-59 (a), replacing MA-57's), derived as MA's
-  // until TI's param lands: the ack no longer waits for committed stores
-  // (the drain level carries them). A killed atomic already past A1 ends
-  // its pass, a read and a write, each within CCV_P_TIMEOUT_MEM; every
-  // other uncommitted memop of a killed warp is freed as the kill lands,
-  // its replay or completion within CCV_MIU_DISCARD_BOUND.
-  static constexpr uint64_t kKillQuiesce =
-      2ull * ccv::prov::kTimeoutMem + (4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag);
-  static_assert(kKillQuiesce == 4113, "MA-59's figure today");
+  // CCV_MIU_KILL_QUIESCE (MA-59 (a), MA-62), TI's param: 2 x
+  // CCV_P_TIMEOUT_MEM (a killed atomic past A1 ends its pass, a read and a
+  // write) + CCV_MIU_KILL_CMPL_BOUND (every other masked memop completed
+  // from the landing). The ack no longer waits for committed stores (the
+  // drain level carries them). Read from the param (WA re:MI-149), no
+  // longer derived here with MA-59's discard term (4,113).
+  static constexpr uint64_t kKillQuiesce = ccv::prov::kMiuKillQuiesce;
   /// CCV_LAT_MEMOP_KILL_FLIGHT (MA-61; MA rev 361): cycles from kill_valid
   /// at MIU before the ack may go (KillFlight, miu_res.h, unit-tested with
   /// its one-short control). Read from the environment until TI's derive

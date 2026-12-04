@@ -45,17 +45,21 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 439, OA 614, AR 505, TI 715, DI 169, MI 171, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
+MA 439, OA 614, AR 505, TI 715, DI 169, MI 172, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
 WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-149. Older detail is in this file's git history.
+Next MI row: MI-150. Older detail is in this file's git history.
 
 ## Open work, most urgent first
 - PUSHED c9b50f967 (SCOPED PASS): MIU model yields to slot_guar (can() override on miu_dcu, level
   flopped as lvl_q_ -> sg_held_; bin slot_guar_held; control miu-ignores-level); fence_immediate bin.
   MI-148 (rev 171) to TI, MA, DI answers TI-721, MA-67, DI-131 and acks TI-725 (MI-140, MI-146 closed).
-  Next: MI-100 owed items (orphan trace, masked-warp arrival assertion, ready_nondemote,
-  ue_second_orphan, stats ready_lat/orphan_peak/kill_ack, cold-TLB store kill run), CHECK text for
-  replay-late and kill-hold-drain, then slice 2 RTL; slot_guar RTL with the ccv_miu top.
+- PUSHED 6763f318a (SCOPED PASS): MI-100 owed items (WA-24 (16)-(20)): CCV_MIU_ORPHAN_TRACE,
+  pastFlight arrival assertion, ready_nondemote, orphan 2xTIMEOUT assertion + control orphan-lost,
+  ue_second_orphan (stays 0; DI's (22) kernel), ready_lat/kill_ack/orphan_peak. MI-149 (rev 172) to
+  MA, WA, WI, TI, DI with the CHECK text for replay-late/kill-hold-ack/orphan-lost and the fet/pca
+  kill-ack hang (not MIU's). DI-132: rs_check on beside the MIU model; DI-131 closed.
+  Still owed: kill-keeps-mask control (needs reuse kernel). Next: slice 2 RTL (free past A2 in
+  miu_out, MI-82, MI-77, miu_rec split); slot_guar RTL with the ccv_miu top.
 - PUSHED 7b2826bd4 (SCOPED PASS): the model drives ccv_miu_rau_drain (MA-56; control drain-level-ones,
   caught only by CP's kernel (g)); CCV_MIU_HOLD_STORE=n (MI-100 (14), default off). MI-145 to MA, WI.
 - MA-68 / AR-505 (A): bar.arrive becomes a release fence memop (mem_op 0xE, ordering 0x10). MIU's
