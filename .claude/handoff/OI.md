@@ -1,10 +1,10 @@
 # OI handoff (OOE model and RTL)
 
 MOST CURRENT (read first; the container was replaced once, so re-check worktrees and /root/ccv-logs):
-- TI-754 (rev 744, FYI): TI f352706b (ccr-183cc441-doowtf) carries pf55 + mcekill at demote_fallback=50 + PCA model + events 49-55. Merge it into oi-pf55 after the running gate (it bears on check-kernel), gate with the next push. TI bookmark 744.
+- PUSHED 47433bec (full gate PASS): OI-321 (b), OA-618 + TI 5ff956b5, discard-tail/kill-discard fix, idle_r_k key, TI f352706b. OI rows OI-324..OI-328 written (OI rev 525); rang WI (OI-327/325) and RI (OI-328). Next OI id OI-329.
+- SWEEP-2 source e3c927a5 merged clean in wt-pf55 (81929e6a, not yet pushed): goes out with the next gate-push (TI-719 work).
+- NEXT: task TI-719 / OA 617 / AR 505 barrier work; then top #79; then ratchet (ooe_go pl 27.3, ha 28.1; three rob_w CG waivers).
 - SWEEP 12-05 (Sat): nothing new for OI; OA 620 (FYI) agrees OI-321 (b). SWEEP-1 (src 99914fa7) already in HEAD; SWEEP-2 pending at SW. Settings check matches; Friday's pongs all ok. Bookmarks: OA 620, TI 743, AR 506, MA 467, DA 141, RA 210, MI 186, DI 199, WA 102, OI 524, WI 64, RI 128, SW 7.
-- RI-99 (2) DONE in the commit after 367c06f5: {"idle_r_k"} is a CCV_OOE_CONFIG key. After push: answer RI-99 in OI tab, ring RI.
-- GATE 367c06f5 FAILED only on 'discard tail (OA 588)' (expected a kill discard; OA-618 removed it; slot_tb links ooe_test.cpp so its model failure was the same). Fixed: kill run expects none, control kill-discard. New full gate-push launched on the fix + idle_r_k. After push: OI tab answers OA-618, OA-619/AR-506, TI-744/745, WI-41 (3), RI-99; ring WI, RI.
 - OI-323 (rev 524, rung TI) answered TI-753: pf55 UE recoveries = demote fallback off (OI-305 (18)); TI to run mcekill loop at demote_fallback=50. Next OI id OI-324; OI bookmark 524; TI bookmark 743.
 - OA-618: TI's stub kill fix 5ff956b5 (gate-scratch/TI-killfree, on my 4c217fd5) checked in a scratch worktree: all kill kernels pass, predkill control fails. After the OI-321 gate (job-gate-push-20261205-013845-19707), merge 5ff956b5 into wt-pf55 and full-gate. Then OI tab: answer OA-618, OA-619/AR-506, TI-744/745, WI-41 (3) (demote_fallback is 0 by default since a7004f28: merge it); ring WI (recheck predkill + widebar). MI: check-kernel conflict on transp4 count goes to TI; nothing for OI.
 - OI-321 (b) DONE in 0979d2ed (on TI's 848ff856 checkParked): held drain resume_pc = wait; control inject_held_resume_past; widebar in test/rau-kernels (RAU stub deadlocks it, so not test/kernels); full gate-push launched. Widebar swap also shows V-64 restore-allocate 6-10 > 5: OA 605 (4), not OI-321. Then answer OA-619/AR-506/TI-744 in OI tab, ring WI (rerun widebar).
