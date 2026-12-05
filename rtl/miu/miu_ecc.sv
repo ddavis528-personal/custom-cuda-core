@@ -9,7 +9,9 @@
 // (miu_ecc.ngd.json; NGD-5 allows no input-to-output path through a
 // module of its own). It reads miu_rcap's capture of one ccv_dcu_miu_rsp
 // slot, read_data (1,024 bits, 8 code words of 128) and check_bits (8 x 9),
-// and flags a non-zero syndrome on any word: a CE or a UE alike, since
+// and flags a non-zero syndrome per word (flag[w]; miu_out ORs them, with
+// the slots a memop reads, in one AND-OR, a level shallower than an OR
+// here first): a CE or a UE alike, since
 // either withholds the memop's completion and DCU answers the req_id again
 // (MA rev 441 (2): a CE's corrected line, a recovered UE's refetch). No
 // syndrome leaves it: MIU corrects nothing.
@@ -23,7 +25,7 @@ module miu_ecc #(
 ) (
   input  logic [WD-1:0] rd,
   input  logic [CW-1:0] cb,
-  output logic          flag
+  output logic [NW-1:0] flag
 );
   logic [NW*R-1:0] syn;
   for (genvar w = 0; w < NW; w++) begin : g_w
@@ -33,5 +35,7 @@ module miu_ecc #(
       .syn (syn[w*R +: R])
     );
   end
-  assign flag = |syn;
+  for (genvar w = 0; w < NW; w++) begin : g_f
+    assign flag[w] = |syn[w*R +: R];
+  end
 endmodule

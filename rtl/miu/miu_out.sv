@@ -131,7 +131,8 @@ module miu_out #(
   end
 
   // ---- 13: the flags, the slots each memop reads ---------------------------
-  logic [NS-1:0] fk_cm13h;          // rsp slot k's line has a non-zero syndrome
+  localparam int NW = WD / 128;     // code words a line, 8
+  logic [NW-1:0] fk_cm13h [NS];     // rsp slot k's words with a non-zero syndrome
   for (genvar k = 0; k < NS; k++) begin : g_ecc
     miu_ecc #(.WD(WD), .CW(KW)) u_ecc (
       .rd  (rd_cm13h[k*WD +: WD]),
@@ -158,7 +159,9 @@ module miu_out #(
       hv_cm13h[a] = dv_cm13h[a] && !ps_cm13h[a];
       uh_cm13h[a] = us_cm13h[a] & {NS{hv_cm13h[a] && !rst_r01h}};
       bv_cm13h[a] = (hv_cm13h[a] || lv_cm13h[a]) && !rst_r01h;
-      wd_cm13h[a] = |(uh_cm13h[a] & fk_cm13h);
+      wd_cm13h[a] = 1'b0;
+      for (int k = 0; k < NS; k++)
+        wd_cm13h[a] = wd_cm13h[a] | (|({NW{uh_cm13h[a][k]}} & fk_cm13h[k]));
       vd_cm13h[a] = bv_cm13h[a] && !wd_cm13h[a];
     end
 
