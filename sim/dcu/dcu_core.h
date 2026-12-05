@@ -400,8 +400,13 @@ private:
     bool late = false;    ///< FillW: a late answer held its bank while it waited (no DCU-local bound; MA rev 403)
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
-  std::vector<uint64_t> go_;               ///< MA rev 462: the cycle a bank's park re-read goes (0: none)
-  std::vector<uint64_t> hold_;             ///< MA rev 462: the cycle a bank's arbitration is held idle for it (0: none)
+  /// MA rev 462-463: the cycles a bank's park re-read may go (its free bit
+  /// was set two cycles before), and the cycles its arbitration is held idle
+  /// for one. A free bit is decided every cycle, pending gos or not, as
+  /// dcu_rarb takes it every cycle; the go a bank was given last (gave_)
+  /// bars one the next cycle (DI-146).
+  std::vector<std::set<uint64_t>> go_, hold_;
+  std::vector<uint64_t> gave_;
   void parkFree(unsigned b, bool claimed);
   bool capRead(const Acc &a) const;
   bool ceWaits(const Rsp &x) const;   ///< a CE entry behind its load's first answer   ///< MA rev 461 (2): a waiter the park cap stops   ///< the free bit, decided after the bank's arbitration

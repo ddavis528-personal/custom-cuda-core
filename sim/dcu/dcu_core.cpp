@@ -44,8 +44,9 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
   l1_.assign(size_t(c_.sets) * c_.ways, Way{});
   plru_.assign(size_t(c_.sets) * (c_.ways > 1 ? c_.ways - 1 : 0), 0);
   bfree_.assign(c_.banks, 0);
-  go_.assign(c_.banks, 0);
-  hold_.assign(c_.banks, 0);
+  go_.assign(c_.banks, {});
+  hold_.assign(c_.banks, {});
+  gave_.assign(c_.banks, 0);
   bq_.resize(c_.banks);
   book_.resize(c_.banks);
   ent_owed_.assign(c_.banks, 0);
@@ -1395,22 +1396,31 @@ void Core::schedule() {
     bool took = false, hold = false;
     if (c_.park_free) {
       const bool mp = rr != bq_[b].size();
-      if (go_[b] && go_[b] == now_) {
-        go_[b] = 0;
-        if (mp) h_.hit("dcu_park_go_mispredict_wait");
-        // CHECK: the free bit holds (the bank free now, no write booked next).
-        if (bfree_[b] > now_ || next_booked)
-          h_.fail(fmt("dcu: bank %llu is not free at cycle %llu, where the free bit sent its park re-read", b, now_));
-        if (bfree_[b] <= now_ && !next_booked && parkReread(b)) {
-          took = true;
-          h_.hit("dcu_park_go");
-          if (!in.empty()) h_.hit("dcu_park_reread_block");
+      if (go_[b].erase(now_)) {
+        // MA rev 463 (c): dcu_rarb gives no go a bank had last cycle
+        // (DI-146); the re-read it gave holds the bank now.
+        if (gave_[b] && gave_[b] + 1 == now_) {
+          h_.hit("dcu_park_go_skip");
         } else {
-          h_.hit("dcu_park_go_lost");
-          if (hold_[b] + 1 == now_) h_.hit("dcu_park_hold_nogo");
+          if (mp) h_.hit("dcu_park_go_mispredict_wait");
+          // CHECK: the free bit holds (the bank free now, no write booked next).
+          if (bfree_[b] > now_ || next_booked)
+            h_.fail(fmt("dcu: bank %llu is not free at cycle %llu, where the free bit sent its park re-read", b, now_));
+          if (bfree_[b] <= now_ && !next_booked && parkReread(b)) {
+            took = true;
+            gave_[b] = now_;
+            h_.hit("dcu_park_go");
+            if (!in.empty()) h_.hit("dcu_park_reread_block");
+          } else {
+            // No slot at the launch: dcu_rarb gives no go, and the bank's
+            // next free bit (decided meanwhile) may.
+            h_.hit("dcu_park_go_lost");
+            if (hold_[b].count(now_ - 1)) h_.hit("dcu_park_hold_nogo");
+          }
         }
       }
-      if (hold_[b] && hold_[b] == now_) {
+      hold_[b].erase(now_ - 1);
+      if (hold_[b].count(now_)) {
         hold = true;
         h_.hit("dcu_park_hold");
         if (!in.empty()) h_.hit("dcu_park_hold_lost", in.size());
@@ -1539,7 +1549,7 @@ bool Core::capRead(const Acc &a) const {
 /// park-hold-busy, the control, holds with work queued: the busy-hold bin
 /// must count it.
 void Core::parkFree(unsigned b, bool claimed) {
-  if (!c_.park_free || go_[b] || !ports_) return;
+  if (!c_.park_free || !ports_) return;
   bool want = false;
   for (const Rsp &x : late_) want |= x.parked && !x.fly && x.bank >= 0 && unsigned(x.bank) == b && !ceWaits(x);
   if (!want) return;
@@ -1566,7 +1576,7 @@ void Core::parkFree(unsigned b, bool claimed) {
     busy |= x.k != Acc::FillW && !(capped && capRead(x)) && eligible(b, i);
   }
   if (claimed) {
-    go_[b] = t;
+    go_[b].insert(t);
     h_.hit("dcu_park_free_access");
     return;
   }
@@ -1575,8 +1585,8 @@ void Core::parkFree(unsigned b, bool claimed) {
     return;
   }
   if (busy) h_.hit("dcu_park_hold_busy");
-  hold_[b] = now_ + 1;
-  go_[b] = t;
+  hold_[b].insert(now_ + 1);
+  go_[b].insert(t);
 }
 
 // ---- the miss path ------------------------------------------------------------
