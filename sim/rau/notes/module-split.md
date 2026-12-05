@@ -1,5 +1,11 @@
 # RAU module split: WI's draft for WA (re:WI-43)
 
+**Superseded.** WA's partition is in the RAU tab, "RTL partition (Phase 2)"
+(rev 158, from WA-33 and its rulings): four modules, `rau_intake`,
+`rau_admit`, `rau_ctx` (with demotion, the fallback and the migration
+sequencer folded in) and `rau_kill` (with the CSRs). The RTL is built from
+the tab. This draft stays as the review's record.
+
 A draft for WA to correct, not a partition. WA writes the partition, the
 per-module stage tables and the port budgets into the RAU tab (re:WI-43
 (1)); the RTL starts from those, module by module. The state below is the

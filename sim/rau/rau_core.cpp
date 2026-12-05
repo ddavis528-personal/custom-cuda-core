@@ -100,11 +100,29 @@ bool Core::before(unsigned a, unsigned b) const {
   return x.wic < y.wic;
 }
 
+/// Readies that join in one cycle enter lowest context first, whatever
+/// their source (WA-21 (26); the RAU tab's age matrix, WA-33 (14)): a join
+/// marks join_now_, and flushJoins() appends them in context order before
+/// the fallback count reads the order. join-by-source: append at once.
 void Core::readyJoin(unsigned w) {
-  if (std::find(ready_.begin(), ready_.end(), w) == ready_.end()) ready_.push_back(w);
+  if (std::find(ready_.begin(), ready_.end(), w) != ready_.end()) return;
+  if (k_.brk == "join-by-source") {
+    if (!((join_now_ >> w) & 1u)) ready_.push_back(w);
+    join_now_ |= 1u << w;
+    return;
+  }
+  join_now_ |= 1u << w;
 }
 void Core::readyLeave(unsigned w) {
   ready_.erase(std::remove(ready_.begin(), ready_.end(), w), ready_.end());
+  join_now_ &= ~(1u << w);
+}
+void Core::flushJoins() {
+  if (k_.brk != "join-by-source")
+    for (unsigned w = 0; w != kCtx; ++w)
+      if ((join_now_ >> w) & 1u) ready_.push_back(w);
+  if (__builtin_popcount(join_now_) > 1) h_.hit("ready_join_multi");
+  join_now_ = 0;
 }
 
 uint32_t Core::liveMask() const {
@@ -191,6 +209,11 @@ Out Core::cycle(const In &in) {
   Out o;
   post_.clear();
   late_.clear();
+  // A decline is no send: its counter counts a cycle after the decision, from
+  // the registered cause, as the RTL does (WA-33 (16)). decline-same-cycle:
+  // count at the decision.
+  for (auto &d : decl_pend_) stat_[d.first] += d.second;
+  decl_pend_.clear();
   // PF-58 leaves the zero out (SPM's rate): every cycle a region is zeroing
   // within the span, whichever CTA's, since the next CTA may wait on any.
   if (pf58_at_ != ~0ull && !zero_fifo_.empty() && k_.brk != "pf58-count-zero") ++pf58_excl_;
@@ -259,6 +282,7 @@ Out Core::cycle(const In &in) {
   // or launch_enable falling in this same cycle aborts (WA's C10, C11, I2).
   for (auto &f : late_) f(o);
   if (k_.brk == "admit-per-warp") dealWarp(o);
+  flushJoins();
   fallbackCount();
   if (!order_.empty() && grids_[order_.front()].st == G::Accepted) grids_[order_.front()].st = G::Launching;
   // The intake's decision becomes its event and entry write next cycle.
@@ -364,7 +388,7 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   const Context &c = ctx_[w];
   auto decline = [&](const char *bin, const char *stat) {
     h_.hit(bin);
-    ++stat_[stat];
+    countDecline(stat);
     return false;
   };
   // 1. No kill runs or waits to start, and the warp is ACTIVE (the caller
@@ -376,7 +400,7 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   const bool cap = k_.concurrent ? migs_ >= k_.mig_max : migs_ > 0;
   if (cap && k_.brk != "rau-mig-over-cap") {
     h_.hit("rau_mig_cap");
-    ++stat_["decline_mig_cap"];
+    countDecline("decline_mig_cap");
     return false;
   }
   // 3. Free places > reserved places (RA-164, AR 431). place-at-drained:
@@ -384,7 +408,7 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   const bool place_ok = k_.brk == "place-at-drained" ? true : freePlaces() > place_reserved_;
   if (!place_ok && k_.brk != "demote-no-place") {
     h_.hit("demote_no_place");
-    ++stat_["decline_place"];
+    countDecline("decline_place");
     return false;
   }
   // 4. occmo3, on an MLC trigger only (WA's E9).
@@ -462,7 +486,7 @@ bool Core::decideDemote(const In &in, Out &o) {
   // bin (WA's E7); one for a warp that is not ACTIVE is stale (WA-22 (d)).
   if (killing() || dead_) {
     h_.hit("decline_kill");
-    ++stat_["decline_kill"];
+    countDecline("decline_kill");
     return false;
   }
   if (ctx_[w].st != W::Active) {

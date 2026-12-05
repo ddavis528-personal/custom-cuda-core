@@ -190,3 +190,131 @@ module est_demote_ok2 (input logic [4:0] free_cnt, reserved,
   always_comb ok = !killing && credits_ok && free_cnt > reserved && migs < mig_max &&
                    (!restored || retired >= P) && unexited > occ_lim;
 endmodule
+
+// The free-slot order and the ooe_alloc arbiter in one stage, as proposal B
+// puts them (WA-33 (12)): launch and restore-allocate picks from
+// est_slot_order3, then the four-class arbiter.
+module est_pick_arb (input logic [31:0] free_pend, act_pend, launch_cand, ralloc_cand,
+                     input logic [8*32-1:0] smask, input logic [63:0] older,
+                     input logic credit, syu_free_for_restore,
+                     output logic [31:0] win, output logic [1:0] op, output logic valid);
+  logic [31:0] lp, rp;
+  est_slot_order3 u_l (.cand(launch_cand), .smask, .older, .pick(lp));
+  est_slot_order3 u_r (.cand(ralloc_cand), .smask, .older, .pick(rp));
+  est_alloc_arb u_a (.free_pend, .act_pend, .ralloc_pick(rp), .launch_pick(lp), .credit, .syu_free_for_restore,
+                     .win, .op, .valid);
+endmodule
+
+// WA-33 P6 option (b): slot membership replicated, (* keep *) flop copies in
+// RTL: one copy per use (has, select) per pick (launch, restore-allocate).
+module est_pick_arb_b (input logic [31:0] free_pend, act_pend, launch_cand, ralloc_cand,
+                       input logic [8*32-1:0] sm_hl, sm_sl, sm_hr, sm_sr, input logic [63:0] older_l, older_r,
+                       input logic credit, syu_free_for_restore,
+                       output logic [31:0] win, output logic [1:0] op, output logic valid);
+  logic [31:0] lp, rp;
+  est_slot_order4 u_l (.cand(launch_cand), .sm_h(sm_hl), .sm_s(sm_sl), .older(older_l), .pick(lp));
+  est_slot_order4 u_r (.cand(ralloc_cand), .sm_h(sm_hr), .sm_s(sm_sr), .older(older_r), .pick(rp));
+  est_alloc_arb u_a (.free_pend, .act_pend, .ralloc_pick(rp), .launch_pick(lp), .credit, .syu_free_for_restore,
+                     .win, .op, .valid);
+endmodule
+module est_slot_order4 (input logic [31:0] cand, input logic [8*32-1:0] sm_h, sm_s,
+                        input logic [63:0] older, output logic [31:0] pick);
+  logic [7:0] has, oldest;
+  logic [31:0] in_slot;
+  always_comb begin
+    for (int a = 0; a < 8; a++) has[a] = |(cand & sm_h[a*32 +: 32]);
+    for (int a = 0; a < 8; a++) begin
+      oldest[a] = has[a];
+      for (int b = 0; b < 8; b++) if (b != a && has[b] && older[b*8+a]) oldest[a] = 1'b0;
+    end
+    in_slot = '0;
+    for (int a = 0; a < 8; a++) if (oldest[a]) in_slot = in_slot | (cand & sm_s[a*32 +: 32]);
+    pick = in_slot & (~in_slot + 32'd1);
+  end
+endmodule
+// (b) plus a parallel class select: the one-hot winner as an AND-OR of the
+// four classes' lowest-first vectors with their precedence terms, so the
+// pick enters the last two levels only.
+module est_alloc_arb2 (input logic [31:0] free_pend, act_pend, ralloc_pick, launch_pick,
+                       input logic credit, syu_free_for_restore,
+                       output logic [31:0] win, output logic [1:0] op, output logic valid);
+  logic f, a, r;
+  logic [31:0] lf, la;
+  always_comb begin
+    lf = free_pend & (~free_pend + 32'd1);
+    la = act_pend & (~act_pend + 32'd1);
+    f = |free_pend; a = |act_pend & syu_free_for_restore; r = |ralloc_pick;
+    win = {32{credit}} & ((f ? lf : '0) | (!f && a ? la : '0) | (!f && !a ? ralloc_pick : '0) |
+                          (!f && !a && !r ? launch_pick : '0));
+    op = f ? 2'd0 : a ? 2'd3 : r ? 2'd2 : 2'd1;
+    valid = credit & (f | a | r | |launch_pick);
+  end
+endmodule
+module est_pick_arb_b2 (input logic [31:0] free_pend, act_pend, launch_cand, ralloc_cand,
+                        input logic [8*32-1:0] sm_hl, sm_sl, sm_hr, sm_sr, input logic [63:0] older_l, older_r,
+                        input logic credit, syu_free_for_restore,
+                        output logic [31:0] win, output logic [1:0] op, output logic valid);
+  logic [31:0] lp, rp;
+  est_slot_order4 u_l (.cand(launch_cand), .sm_h(sm_hl), .sm_s(sm_sl), .older(older_l), .pick(lp));
+  est_slot_order4 u_r (.cand(ralloc_cand), .sm_h(sm_hr), .sm_s(sm_sr), .older(older_r), .pick(rp));
+  est_alloc_arb2 u_a (.free_pend, .act_pend, .ralloc_pick(rp), .launch_pick(lp), .credit, .syu_free_for_restore,
+                      .win, .op, .valid);
+endmodule
+
+// Lowest set bit with a log-depth exclusive prefix OR (Kogge-Stone), and the
+// candidates in two copies (has, select).
+module est_lowest_ks (input logic [31:0] v, output logic [31:0] lo);
+  logic [31:0] p [6];
+  always_comb begin
+    p[0] = {v[30:0], 1'b0};
+    for (int s = 0; s < 5; s++) p[s+1] = p[s] | (p[s] << (1 << s));
+    lo = v & ~p[5];
+  end
+endmodule
+module est_slot_order5 (input logic [31:0] cand_h, cand_s, input logic [8*32-1:0] sm_h, sm_s,
+                        input logic [63:0] older, output logic [31:0] pick);
+  logic [7:0] has, oldest;
+  logic [31:0] in_slot;
+  always_comb begin
+    for (int a = 0; a < 8; a++) has[a] = |(cand_h & sm_h[a*32 +: 32]);
+    for (int a = 0; a < 8; a++) begin
+      oldest[a] = has[a];
+      for (int b = 0; b < 8; b++) if (b != a && has[b] && older[b*8+a]) oldest[a] = 1'b0;
+    end
+    in_slot = '0;
+    for (int a = 0; a < 8; a++) if (oldest[a]) in_slot = in_slot | (cand_s & sm_s[a*32 +: 32]);
+  end
+  est_lowest_ks u_lo (.v(in_slot), .lo(pick));
+endmodule
+module est_pick_arb_b3 (input logic [31:0] free_pend, act_pend, lc_h, lc_s, rc_h, rc_s,
+                        input logic [8*32-1:0] sm_hl, sm_sl, sm_hr, sm_sr, input logic [63:0] older_l, older_r,
+                        input logic credit, syu_free_for_restore,
+                        output logic [31:0] win, output logic [1:0] op, output logic valid);
+  logic [31:0] lp, rp;
+  est_slot_order5 u_l (.cand_h(lc_h), .cand_s(lc_s), .sm_h(sm_hl), .sm_s(sm_sl), .older(older_l), .pick(lp));
+  est_slot_order5 u_r (.cand_h(rc_h), .cand_s(rc_s), .sm_h(sm_hr), .sm_s(sm_sr), .older(older_r), .pick(rp));
+  est_alloc_arb2 u_a (.free_pend, .act_pend, .ralloc_pick(rp), .launch_pick(lp), .credit, .syu_free_for_restore,
+                      .win, .op, .valid);
+endmodule
+
+// The restore class's "any" from the candidates themselves (|rc, shallow),
+// not from its pick, so the picks enter only a final 2-level AND-OR whose
+// selects settle early.
+module est_pick_arb_b4 (input logic [31:0] free_pend, act_pend, lc_h, lc_s, rc_h, rc_s, rc_any,
+                        input logic [8*32-1:0] sm_hl, sm_sl, sm_hr, sm_sr, input logic [63:0] older_l, older_r,
+                        input logic credit, syu_free_for_restore,
+                        output logic [31:0] win, output logic [1:0] op, output logic valid);
+  logic [31:0] lp, rp, lf, la;
+  logic f, a, r;
+  est_slot_order5 u_l (.cand_h(lc_h), .cand_s(lc_s), .sm_h(sm_hl), .sm_s(sm_sl), .older(older_l), .pick(lp));
+  est_slot_order5 u_r (.cand_h(rc_h), .cand_s(rc_s), .sm_h(sm_hr), .sm_s(sm_sr), .older(older_r), .pick(rp));
+  est_lowest_ks u_f (.v(free_pend), .lo(lf));
+  est_lowest_ks u_a (.v(act_pend), .lo(la));
+  always_comb begin
+    f = |free_pend; a = |act_pend & syu_free_for_restore; r = |rc_any;
+    win = (f ? lf : '0) | (!f && a ? la : '0) | (!f && !a && r ? rp : '0) | (!f && !a && !r ? lp : '0);
+    win = win & {32{credit}};
+    op = f ? 2'd0 : a ? 2'd3 : r ? 2'd2 : 2'd1;
+    valid = credit & (f | a | r | |lc_h);
+  end
+endmodule

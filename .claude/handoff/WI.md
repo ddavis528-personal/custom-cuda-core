@@ -218,11 +218,22 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    from rau_block/rau_core in the push after TI lands them. WI-43 -> WA:
    Phase 2 status, offer of a draft module split, and whether RAU needs
    an idle event (a=1/0) for check-cg scenarios; implement on answer.
+   Phase 2 (WA-33, closed; RAU tab rev 158 'RTL partition (Phase 2)'):
+   four modules rau_intake, rau_admit, rau_ctx (ctx, tier 1, ready age
+   matrix, demotion, fallback, migration trio, place map + kept count,
+   8 output channels), rau_kill (kill, CSRs, snapshot). Build the RTL
+   from the tab, module by module; stage tables + port budgets there.
+   Depth estimates sim/rau/notes/depth-est/rau_est5-7.sv. Model aligned:
+   same-cycle ready joins lowest context first (flushJoins; control
+   join-by-source), declines counted a cycle late (decl_pend_; control
+   decline-same-cycle); 36 tests, 35 controls. Still to raise: the
+   rau.<name> counter -> instance/flop table row to TI once RTL names
+   exist (WA-34). TI: WA-34's FIND_CYCLE require.
    To do: CP-91: O-90
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619, WA 97, TI 742, WI 60.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619, WA 102, TI 742, WI 63.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),

@@ -221,7 +221,7 @@ inline constexpr const char *kBins[] = {
     "launch_error_tag", "mc_skips_drain", "occmo3_by_count", "occmo3_by_occupancy",
     "occmo3_declined", "parked", "pc_kept_launch", "pc_kept_restore", "pca_done_in_kill_race",
     "prov_demote", "provisional", "rau_mig_cap", "rau_mig_overlap", "ready", "ready_after_kill_ack",
-    "ready_dropped", "ready_on_parking", "ready_stale", "ready_unowed_stopgap", "refused",
+    "ready_dropped", "ready_join_multi", "ready_on_parking", "ready_stale", "ready_unowed_stopgap", "refused",
     "restored", "slot_age_restore", "slot_launch_first", "slot_refill_parked", "slot_restore_first",
     "syu_alloc_delayed", "syu_ready", "trigger_stale", "zero_credit_wait", "zero_queued_2",
 };
@@ -255,6 +255,8 @@ public:
   bool killActive() const { return killing(); }
   unsigned killKind() const { return kill_kind_; }
   bool isDead() const { return dead_; }
+  /// The ready order, oldest first (rau-test's join-order check only).
+  std::vector<unsigned> readyOrder() const { return {ready_.begin(), ready_.end()}; }
 
   // ---- state, as the tab's Structures names it ----
   enum class W : uint8_t { Free, Queued, Active, Demoting, DemotingExited, Parking, Parked, Restoring };
@@ -353,6 +355,11 @@ private:
   bool before(unsigned a, unsigned b) const;   ///< the free-slot order's key
   bool isReady(unsigned w) const { return ctx_[w].ready_miu && ctx_[w].ready_syu; }
   void readyJoin(unsigned w);
+  void flushJoins();
+  void countDecline(const char *s) {
+    if (k_.brk == "decline-same-cycle") ++stat_[s];
+    else ++decl_pend_[s];
+  }
   void readyLeave(unsigned w);
   void freeContext(unsigned w);
   void retire(unsigned s);
@@ -429,6 +436,8 @@ private:
   unsigned P_ = 0, demotion_threshold_ = 0;
   // the ready order: ready QUEUED and PARKED warps, in the order they became ready
   std::deque<unsigned> ready_;
+  uint32_t join_now_ = 0;   ///< this cycle's joins, appended lowest context first (flushJoins)
+  std::map<std::string, uint64_t> decl_pend_;   ///< declines decided this cycle, counted next
   // the fallback
   unsigned fb_count_ = 0;
   bool fb_fired_ = false;

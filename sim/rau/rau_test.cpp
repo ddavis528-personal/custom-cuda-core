@@ -1823,6 +1823,83 @@ void testEdgeBins() {
 
 }  // namespace
 
+/// Demotes warp w to PARKED, with only the readies asked for (park()'s
+/// sequence for any warp).
+void parkW(Tb &tb, unsigned w, bool miu, bool syu) {
+  Status s;
+  s.warp = w;
+  s.stalled = true;
+  s.mlc_miss_seen = true;
+  s.retired = 100;
+  tb.next.status = s;
+  tb.step();
+  tb.step();
+  Drained d;
+  d.warp = w;
+  d.arch_state_ready = true;
+  tb.next.drained = d;
+  if (syu) tb.next.syu_ready = w;
+  tb.step();
+  if (miu) tb.next.miu_ready = w;
+  tb.step();
+  tb.next.mig_done = MigDone{w, 0, false};
+  tb.step();
+  tb.step();   // the PARKING free
+}
+
+/// Readies that join in one cycle enter lowest context first, whatever their
+/// source (WA-21 (26), WA-33 (14)): warp 2 completes by SYU's ready and warp
+/// 1 by MIU's in one cycle; SYU registers first, yet 1 is ahead of 2.
+void testJoinOrder() {
+  Knobs k;
+  k.evict_rule = true;
+  k.fallback = false;
+  k.restore = false;   // PARKED ready warps stay in the order
+  Tb tb(k);
+  boot(tb);
+  GridDesc g;
+  g.T = 4 * 32;
+  sendGrid(tb, g);
+  tb.until([](const Out &o) { return o.fet_launch && o.fet_launch->warp == 3; });
+  parkW(tb, 1, false, true);
+  parkW(tb, 2, true, false);
+  CHECK(tb.core.readyOrder().empty());
+  tb.next.syu_ready = 2u;
+  tb.next.miu_ready = 1u;
+  tb.step();
+  CHECK((tb.core.readyOrder() == std::vector<unsigned>{1, 2}));
+  CHECK(tb.hit("ready_join_multi"));
+  CHECK(tb.fails.empty());
+  REPORT_FAILS();
+}
+
+/// A decline is counted a cycle after its decision, from the registered
+/// cause, as the RTL counts it (WA-33 (16)): no place, so warp 0's MLC
+/// trigger is declined in the cycle its demote would have gone.
+void testDeclineLate() {
+  Knobs k;
+  k.evict_rule = true;
+  k.places = 0;
+  Tb tb(k);
+  boot(tb);
+  GridDesc g;
+  sendGrid(tb, g);
+  tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+  Status s;
+  s.warp = 0;
+  s.stalled = true;
+  s.mlc_miss_seen = true;
+  tb.next.status = s;
+  tb.step();
+  const Out &o = tb.step();   // the decision: declined, no demote
+  CHECK(!o.demote && tb.hit("demote_no_place"));
+  CHECK(tb.stat("decline_place") == 0);
+  tb.step();
+  CHECK(tb.stat("decline_place") == 1);
+  CHECK(tb.fails.empty());
+  REPORT_FAILS();
+}
+
 int main(int argc, char **argv) {
   struct T { const char *name; void (*fn)(); };
   const T tests[] = {{"admission-timing", testAdmissionTiming},
@@ -1858,15 +1935,17 @@ int main(int argc, char **argv) {
                      {"fault-host-merge", testFaultHostMerge},
                      {"edge-bins", testEdgeBins},
                      {"retire-admit", testRetireAdmit},
-                     {"wide-ctas", testWideCtas}};
+                     {"wide-ctas", testWideCtas},
+                     {"join-order", testJoinOrder},
+                     {"decline-late", testDeclineLate}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.
   if (argc > 1 && std::string(argv[1]) == "--controls") {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
-                                "cta-shared", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
+                                "cta-shared", "decline-same-cycle", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early",
+                                "ignore-drain", "ignore-epoch", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
