@@ -36,6 +36,15 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+0. MI-161 -> DI-159 written (.292668, rev 198; notices MA+MI sent). Both cm128 first
+   breaches traced (scratchpad rst/ worktree, local CCV_DCU_RS_TRACE knob, logs
+   rstf-0.log/rstf-1.log; oracle at scratchpad/cmo, current pin; NO RAU env overrides).
+   Waits on MA's ruling (fill-first, go to credited slot, booked writes). DI-156 re-price waits.
+0b. bctl (rarb 2505d801d, backed up gate-scratch/DI-uemerge): remaining NGD-1 25.2 ->
+   hv_q from gqx_q (exm) via npk window exclusion -> pe -> ps -> sset -> rsv -> hv;
+   mc NGD-7 at 20.7 (copies reverted: CG allowance full) -> ask MA mc 20->21 in the
+   bctl DI row (with sa 9.2>9, fls arrival 0). vck_q CG-1 6 flops: lead waiver.
+   vs/yd CG fixes applied, bench passes (not yet re-measured: meas.sh m11).
 000000000. NOW (DI-158 RTL, worktree scratchpad/rarb, branch di-rarb, tip
    ba79f9934 + uncommitted; backup gate-scratch/DI-uemerge). 445398de5
    (DI-157 model bundle) SCOPED PASS and pushed. rarb's RTL since
@@ -238,6 +247,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 ## Register bookmarks
 Sweep 12-04: MI 176, MA 446, AR 505, OA 617, TI 719, OI 520, DA 141, RA 209,
 RI 124, WA 91, IS 212, CP 167, WI 40, PI 16, SW 5 (no SWEEP-n yet), Conventions 24.
-DI tab last DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
+DI tab last DI-159 (.292668, rev 198); DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
