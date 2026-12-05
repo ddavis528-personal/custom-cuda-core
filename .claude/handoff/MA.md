@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 467,
-DA 141, MI 186, WA 91, DI 199, TI 742, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
+Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 467,
+DA 141, MI 186, WA 102, DI 199, TI 743, AR 506, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
