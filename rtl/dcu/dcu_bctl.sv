@@ -1759,10 +1759,11 @@ module dcu_bctl #(
     // one compare, from F+2's set.)
     mgn_cc04h = (ftfe_cc04h && mwn_q_cc04h) || mgn1_q_cc04h;
     for (int f = 0; f < NFW; f++)
-      pe_cc04h[f] = (sv_q_cc04h[f] && fpw_q_cc04h[f] && !vn_cc04h[f] &&
+      pe_cc04h[f] = (sv_q_cc04h[f] && fpw_q_cc04h[f] &&
                      !((ftfe_cc04h && mwq_q_cc04h[f]) || mgp_q_cc04h[f])) ||
                     (snt_q_cc04h[f] && !mgn_cc04h);   // (valid, and no way yet)
     pe_cc04h = pe_cc04h & vs_q_cc04h;   // the pin check's candidate alone
+    // (never the slot picking its victim now (bctl_vs_not_vt), so no !vn)
     // (the ring's order from the head, from its flop alone: t is older
     // than f when t is at or past the head and f is not, or both are on
     // one side and t comes first)
@@ -1782,26 +1783,35 @@ module dcu_bctl #(
   // without a way next cycle (one this cycle's snapshot does not take, or
   // the payload that missed its snapshot now). The snapshot takes only the
   // candidate (vs_q, pe above), when its set is outside the margin.
-  logic [NFW-1:0]  wln_cc04h, cdn_cc04h, vsn_nx_cc04h;
-  logic [NFW-1:0]  tsn_cc04h, sntn_cc04h;
-  logic [WR-1:0]   vck_nx_cc04h;
+  // The victim found now (hv, from the pins) comes late: the candidate is
+  // chosen both ways, as if the slot picking now found none (A) and as if
+  // it found one (B, that slot then out), and hv selects.
+  logic [NFW-1:0]  wln_cc04h, vsn_nx_cc04h;
+  logic [NFW-1:0]  tsn_cc04h, sntn_cc04h, vtn_cc04h;
+  logic [NFW-1:0]  cda_cc04h, cdb_cc04h, vsa_cc04h, vsb_cc04h;
+  logic [WR-1:0]   vck_nx_cc04h, vca_cc04h, vcb_cc04h;
   logic            fln_cc03h;
   logic [WR-1:0]   vckl_cc03h;         // the lead's set, when the lead is this bank's
   assign fln_cc03h  = flv_cc03h && fbk_cc03h[BANK];
   assign tsn_cc04h  = (pa_cc04h ? ps_cc04h : fsel_q_cc04h) & {NFW{tk_cc04h}};
   assign sntn_cc04h = fsel_q_cc04h & {NFW{fl_q_cc04h && (pa_cc04h || nm_cc04h)}};
-  assign wln_cc04h  = svn_cc04h & (fpw_q_cc04h | sn_cc04h) & ~vn_cc04h & ~tsn_cc04h;
-  assign cdn_cc04h  = wln_cc04h | sntn_cc04h;
+  assign wln_cc04h  = svn_cc04h & (fpw_q_cc04h | sn_cc04h) & ~tsn_cc04h;
+  assign vtn_cc04h  = tsl_q_cc04h & {NFW{vt_q_cc04h}};
+  assign cda_cc04h  = wln_cc04h | sntn_cc04h;
+  assign cdb_cc04h  = (wln_cc04h & ~vtn_cc04h) | sntn_cc04h;
   assign vckl_cc03h = flset_cc03h & {WR{fln_cc03h}};
-  logic [WR-1:0]   vcks_cc04h;         // the slot's set, when a slot is the candidate
   always_comb begin
-    vcks_cc04h = '0;
+    vca_cc04h = '0;
+    vcb_cc04h = '0;
     for (int f = 0; f < NFW; f++) begin
-      vsn_nx_cc04h[f] = !fln_cc03h && cdn_cc04h[f] && !(|(cdn_cc04h & old_cc04h[f]));
-      vcks_cc04h = vcks_cc04h | ((sntn_cc04h[f] ? fs_cc03h : sse_cc04h[f]) & {WR{vsn_nx_cc04h[f]}});
+      vsa_cc04h[f] = !fln_cc03h && cda_cc04h[f] && !(|(cda_cc04h & old_cc04h[f]));
+      vsb_cc04h[f] = !fln_cc03h && cdb_cc04h[f] && !(|(cdb_cc04h & old_cc04h[f]));
+      vca_cc04h = vca_cc04h | ((sntn_cc04h[f] ? fs_cc03h : sse_cc04h[f]) & {WR{vsa_cc04h[f]}});
+      vcb_cc04h = vcb_cc04h | ((sntn_cc04h[f] ? fs_cc03h : sse_cc04h[f]) & {WR{vsb_cc04h[f]}});
     end
   end
-  assign vck_nx_cc04h = vcks_cc04h | vckl_cc03h;
+  assign vsn_nx_cc04h = hv_cc04h ? vsb_cc04h : vsa_cc04h;
+  assign vck_nx_cc04h = (hv_cc04h ? vcb_cc04h : vca_cc04h) | vckl_cc03h;
   // vck is the lead's slice (ungated, a lead: the block's 2%); vs, which
   // changes only while a slot is without a way, a payload is near or one
   // is set, behind its own gate.
@@ -1814,6 +1824,7 @@ module dcu_bctl #(
   always_ff @(posedge dcu_core_clk) begin
     if (vs_en_cc04h) vs_q_cc04h <= rst_r01h ? '0 : vsn_nx_cc04h;
   end
+  `CCV_ASSERT(bctl_vs_not_vt, !(|(vs_q_cc04h & vtn_cc04h)))
   `CCV_ASSERT(bctl_vs_gated, vs_en_cc04h || vsn_nx_cc04h == vs_q_cc04h)
   logic            pa_cc04h, nm_cc04h, tk_cc04h;
   assign pa_cc04h = |pe_cc04h;
@@ -2135,7 +2146,14 @@ module dcu_bctl #(
   // group's gate (every grant's, from flops); at W the confirmation is the
   // data write's own flop (gfd, wdv's) and the fill's set and way the write
   // group's own copies.
-  assign mc_cc04h  = wf_en_cc04h;
+  // The offer is wf_en as if the slot picking now found its victim: a
+  // superset (a take not granted is a spare read), so that the pins
+  // (an input) reach no output.
+  logic [NFW-1:0] fhs_cc04h;
+  logic           afs_cc04h;
+  assign fhs_cc04h = vtn_cc04h | (~fpw_q_cc04h & ~sn_cc04h);
+  assign afs_cc04h = |(hp_q_cc04h & sv_q_cc04h & fhs_cc04h);
+  assign mc_cc04h  = bf_cc04h && afs_cc04h && ((|(sv_q_cc04h & hd_q_cc04h)) || !fp_q_cc04h);
   assign mw_cc04h  = gfd_q_cc04h;
   assign ms_cc04h  = wms_q_cc04h;
   assign mwy_cc04h = wmw_q_cc04h;
