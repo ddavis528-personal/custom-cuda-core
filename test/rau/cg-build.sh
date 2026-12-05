@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Builds a RAU RTL unit's bench (test/rau/cg-units.json) under Verilator,
+# assertions on, at the unit's parameters.
+# Usage: test/rau/cg-build.sh <unit> <dir>   (the bench is <dir>/tb)
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+unit=$1 dir=$2
+mkdir -p "$dir"
+vl() {   # top, -G params, -CFLAGS extras, RTL files..., bench
+  local top=$1 g=$2 d=$3; shift 3
+  verilator --cc --exe --build --trace -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style $g \
+    --top-module "$top" --Mdir "$dir" -o tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+    -CFLAGS "-std=c++17 -O2 -I$PWD/sim/generated $d" \
+    "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ccv_assert_pkg.sv" "$@"
+}
+case "$unit" in
+  rau_kill)
+    vl rau_kill "" "" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/rau/rau_kill.sv" \
+      "$PWD/test/rau/kill_tb.cpp" ;;
+  *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
+esac

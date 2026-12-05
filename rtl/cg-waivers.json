@@ -276,6 +276,57 @@
    "by": "TI",
    "date": "2026-11-28",
    "credit": true
+  },
+  {
+   "module": "rau_kill",
+   "rule": "CG-3",
+   "target": "kv_q_ca02h",
+   "enable": "st_en_ca02h",
+   "floor_pct": {
+    "medium": 2,
+    "high": 4
+   },
+   "measured_pct": {
+    "medium": 4,
+    "high": 6
+   },
+   "why": "The start's flops (kv, hk0, fl, pf, the kind, and their output copies, 14): enabled while a start is possible (a cfg, status or mig_done capture, a pending fault or host kill, a running kill) or to fall back. Measured 4% (medium) and 6% (high); idle enables none. Floors 2 under. Every write is enabled by this module's own flops (CG-5; WA-33): a kill request (cfg kill_req), a fault (status fault_taken) and a machine check (mig_done ue) are named only by payload fields, inputs, so the enable is the channel's lead capture, high for every cfg (or status, or mig_done) message, while a kill is rare. WI asks WA for kill_req and fault_taken as lead fields (WI tab), which would enable these on the request alone.",
+   "by": "WI",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "rau_kill",
+   "rule": "CG-3",
+   "target": "ph_q_ca02h",
+   "enable": "ph_en_ca02h",
+   "floor_pct": {
+    "medium": 1,
+    "high": 1
+   },
+   "measured_pct": {
+    "medium": 3,
+    "high": 3
+   },
+   "why": "The pending host kills and their output copy (18): enabled by every cfg capture, a kill's take of a nonzero set, and the staged grid's end. Measured 3% (medium, high); idle enables none. Floors 2 under. Every write is enabled by this module's own flops (CG-5; WA-33): a kill request (cfg kill_req), a fault (status fault_taken) and a machine check (mig_done ue) are named only by payload fields, inputs, so the enable is the channel's lead capture, high for every cfg (or status, or mig_done) message, while a kill is rare. WI asks WA for kill_req and fault_taken as lead fields (WI tab), which would enable these on the request alone.",
+   "by": "WI",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "rau_kill",
+   "rule": "CG-3",
+   "target": "slm_q_ca02h",
+   "enable": "slm_en_ca02h",
+   "floor_pct": {
+    "medium": 0,
+    "high": 0
+   },
+   "measured_pct": {
+    "medium": 1,
+    "high": 1
+   },
+   "why": "The host kill's 8-bit slot mask, registered in the start's cycle (the RAU tab's Kill flow: t to t + 1): enabled by every cfg capture and a nonzero pending set, when a host kill can start. Measured 1% (medium, high); idle enables none. Floor 0. Every write is enabled by this module's own flops (CG-5; WA-33): a kill request (cfg kill_req), a fault (status fault_taken) and a machine check (mig_done ue) are named only by payload fields, inputs, so the enable is the channel's lead capture, high for every cfg (or status, or mig_done) message, while a kill is rare. WI asks WA for kill_req and fault_taken as lead fields (WI tab), which would enable these on the request alone.",
+   "by": "WI",
+   "date": "2026-12-05"
   }
  ]
 }

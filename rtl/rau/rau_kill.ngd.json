@@ -1,0 +1,113 @@
+{
+  "module": "rau_kill",
+  "ports": {
+    "clive_ca01h": {
+      "arrival": 5.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "The CTA table and contexts from rau_admit's and rau_ctx's flops for the host-kill mask: out 0, in 20 (the RAU tab's port budgets)."
+    },
+    "cslot_ca01h": {
+      "arrival": 5.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "The CTA table and contexts from rau_admit's and rau_ctx's flops for the host-kill mask: out 0, in 20 (the RAU tab's port budgets)."
+    },
+    "dead_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "hk0_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kend_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kep_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kkind_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kmask_a_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kmask_c_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kmask_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kpf_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kph_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "krk_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kv_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kwait_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "ocnt_ca01h": {
+      "arrival": 19.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "The 16 outside counters from rau_admit's and rau_ctx's flops, for the snapshot: out 0, in 6 (the RAU tab's port budgets)."
+    },
+    "sgrid_ca01h": {
+      "arrival": 5.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "The CTA table and contexts from rau_admit's and rau_ctx's flops for the host-kill mask: out 0, in 20 (the RAU tab's port budgets)."
+    },
+    "slive_ca01h": {
+      "arrival": 5.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "The CTA table and contexts from rau_admit's and rau_ctx's flops for the host-kill mask: out 0, in 20 (the RAU tab's port budgets)."
+    }
+  }
+}

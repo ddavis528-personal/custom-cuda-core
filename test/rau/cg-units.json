@@ -1,0 +1,22 @@
+{
+  "_comment": "Clock-gating and logic-depth units for WI's RAU RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'), one per module of the RAU tab's RTL partition. Each bench is the module's value-model bench (test/rau/*_tb.cpp) in its --cg mode, built by test/rau/cg-build.sh at the unit's parameters: idle is reset and then no work, medium requests on about a third of the rate of high, high a kill request, fault or CSR access every few cycles. rau_kill is the kill fabric, the fault identity, RAU's CSRs and the three kill counters, at its one size.",
+  "units": [
+    {
+      "name": "rau_kill",
+      "module": "rau_kill",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/common/ccv_common_cr_dst.sv",
+        "rtl/rau/rau_kill.sv"
+      ],
+      "params": {},
+      "clock": "rau_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/rau/cg-build.sh rau_kill {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "rau_kill"
+      }
+    }
+  ]
+}
