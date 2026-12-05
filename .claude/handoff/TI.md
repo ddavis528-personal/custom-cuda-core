@@ -80,6 +80,9 @@ background `while pgrep` wait.
    ce_second_answer, re-measure transp4's pin under pf55's OOE sizes. Use
    sweep-merge.sh (git merge hangs on the 3 bases). TI-ceon bundle LANDED
    via MI (fcd438528): rebase TI-next to drop e3ad85a3 and below.
+000a. MI-158 (4) DONE: cr_cnt_miu_out unit + bench LATE_COUNT, 3863c11d on
+   ti-ceon (gate-scratch/TI-next), answered TI-747 (rev 736), MI notified.
+   Ships with TI-next's rebase/push.
 000. CACHE (Daniel 12-05: "build it", heavy untouched units are the
    bottleneck). /home/user/ti-cache (branch ti-cache, backup
    gate-scratch/TI-cache): 59ae834e (.verilator + synth-cache kept) +
