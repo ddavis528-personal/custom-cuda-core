@@ -20,9 +20,12 @@
 //                   hit 0, mlc_miss the fill's (ccv_mlc_dcu_rsp.miss).
 //
 // req_id is the answer's, dcu_rarb's lead_req_id a cycle on. ownership_granted
-// is 0: the DCU model never grants it on a response (sim/dcu/dcu_block.cpp
-// sends it clear), and no slice yet says when it would. With no source (the
-// slot idle) every field routes to zero.
+// is 0 here for now. MA rev 458 sets it to 1 iff an exclusive request (an
+// AtomRead) is answered on a line DCU holds exclusive, and the model does
+// (sim/dcu/dcu_core.cpp, exclAnswer). This RTL has no line state in
+// dcu_bctl yet: an AtomRead's owned-only hit is unbuilt. The bit rides
+// dcu_bctl's carry here once it is (DI-151); MIU reads nothing from it yet.
+// With no source (the slot idle) every field routes to zero.
 //
 // Clock gating (CG-5: every enable is this module's own flops). The payload
 // (1,105 flops) sits behind a lead: dcu_rarb's flopped "this slot may carry

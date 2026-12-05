@@ -9,7 +9,8 @@
 // mlc_miss) against a value model of the DCU model's response fields
 // (sim/dcu/dcu_block.cpp: a bank's answer carries the stored check bits,
 // hit 1, mlc_miss 0; a fill's answer its encoded check bits, hit 0, the
-// fill's mlc_miss; ownership_granted never set).
+// fill's mlc_miss; ownership_granted 0 until dcu_bctl carries the line's
+// state, DI-151, though the model sets it on an AtomRead, MA rev 458).
 // In random mode every data wire changes every cycle, the lead is set on
 // cycles with no valid after it, and valids come back to back.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario

@@ -641,7 +641,10 @@ module dcu_bctl #(
   logic [WI-1:0]   grid_q_cc04h, rrid_q_cc04h;
   logic [WSL-1:0]  gslot_q_cc04h, rslot_q_cc04h;
   // The lookup at D2: granted and not dropped (wn), or a loser not dropped (lq).
-  logic            wn_q_cc04h, lq_q_cc04h;
+  // wn is kept: aown_q_cc04h is its copy for the port (NGD-7), the same next
+  // value, which synthesis would otherwise merge back into one flop.
+  (* keep *) logic wn_q_cc04h;
+  logic            lq_q_cc04h;
   // A loser that hit, waiting to be written into the queue (pq), and its entry.
   logic            pq_q_cc04h;
   logic [WI-1:0]   prid_q_cc04h;

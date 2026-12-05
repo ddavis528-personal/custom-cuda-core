@@ -289,6 +289,7 @@ private:
       putLine(b, field(c.dcu_miu, "read_data").lsb, ln);
       put(b, c.dcu_miu, "hit", r.hit);
       put(b, c.dcu_miu, "mlc_miss", r.mlc_miss);
+      put(b, c.dcu_miu, "ownership_granted", r.own);
       send(c.dcu_miu, r.slot, b, r.tid);
     }
     if (o.mlc) {

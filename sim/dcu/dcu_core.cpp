@@ -212,6 +212,22 @@ Core::Way *Core::install(uint64_t pa, const Line &l, bool owned, bool dirty) {
 
 // ---- requests in ------------------------------------------------------------
 
+/// A hit's ownership_granted (MA rev 458): 1 iff an exclusive request (an
+/// AtomRead) is answered on a line DCU holds exclusive (owned) when its read
+/// is done. CHECK: no exclusive request is answered hit 1 on a line DCU does
+/// not hold exclusive; excl-answer-shared, the control, answers one from a
+/// shared line, and this refuses it.
+void Core::exclAnswer(const Req &r, const Way &w, Rsp &s) {
+  if (r.op != Op::AtomRead) return;
+  s.own = w.owned;
+  if (!w.owned)
+    h_.fail(fmt("dcu: an exclusive request (req_id %u) was answered hit from line %llx, which DCU does not hold "
+                "exclusive (MA rev 458)",
+                r.req_id, (unsigned long long)r.pa));
+  else
+    h_.hit("dcu_excl_hit");
+}
+
 Rsp Core::rspFor(const Req &r) const {
   Rsp s;
   s.slot = r.slot;
@@ -227,6 +243,7 @@ bool Core::needsMlc(const Req &r) const {
   if (r.op == Op::Read) return !w;
   if (r.op == Op::Store && c_.brk == "write-through") return true;
   if (r.op == Op::Store && c_.brk == "dcu-st-shared") return !w;   // writes a shared line in place
+  if (r.op == Op::AtomRead && c_.brk == "excl-answer-shared") return !w;   // answers it from a shared line
   return !w || !w->owned;
 }
 
@@ -667,7 +684,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
     missOrWait(r, now_ - dOff() + 1, late || r.reread);
     return;
   }
-  const bool hit = w && (r.op == Op::Read || w->owned);
+  const bool hit = w && (r.op == Op::Read || w->owned || (r.op == Op::AtomRead && c_.brk == "excl-answer-shared"));
   // Pipe C's fold compare (slice 1, MA-30): a lookup whose fold matches no
   // valid way of its set is a miss that reads nothing (dcu_bctl clears the
   // SRAM ce at D1, so the bank's next cycle is free); a fold match on a
@@ -767,6 +784,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
     f.flip = 0;
     f.flip2 = 1;
     f.hit = true;
+    exclAnswer(r, *w, f);
     f.ue_first = true;
     if ((late || r.reread) && c_.brk != "late-own-slot") f.bank = int(b);
     f.born = born + dOff();
@@ -824,6 +842,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
   const bool ce_again = c_.ce_second && s.flip >= 0 && !r.ce_fix && c_.brk != "ce-second-drop";
   if (!hold && !left_early && !ce_again) entLeave(b, r, hit_ret);
   s.hit = true;
+  exclAnswer(r, *w, s);
   if (noCompare() && wp_miss) {
     s.flip = -1;
     // The predicted way's line, not the line asked for (the control): the
@@ -1776,6 +1795,7 @@ void Core::onFill(const Fill &f) {
     s.data = true;
     s.line = l;
     s.mlc_miss = f.miss;
+    s.own = r.op == Op::AtomRead && f.own;   // MA rev 458: the fill granted it
     if (r.op == Op::Read && !m.kst) refill(s, *ports_);
     else respond(at_k, s);
   }

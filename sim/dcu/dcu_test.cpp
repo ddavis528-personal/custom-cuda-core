@@ -1168,6 +1168,35 @@ int main(int argc, char **argv) {
     b.run(b.t + 60);
   };
 
+  // ownership_granted (MA rev 458): 1 iff an exclusive request is answered
+  // on a line DCU holds exclusive. A shared line's AtomRead misses, and the
+  // AcquireData fill answers it hit 0, owned; the next hits, owned; a load
+  // never. excl-answer-shared, the control, answers an AtomRead hit from a
+  // shared line, and the CHECK refuses it.
+  for (bool ctl : {false, true})
+    test(ctl ? "excl-answer-shared-control" : "excl-answer-owned", [&] {
+      Config c = cfg(9);
+      if (ctl) c.brk = "excl-answer-shared";
+      Bench b(c);
+      const uint64_t pa = bank0(3);
+      warm(b, pa);   // shared: a load's fill
+      EXPECT(!b.core.ownedLine(pa), "the warmed line is shared");
+      b.reqs[b.t].push_back(excl(0, 1, pa));
+      b.run(b.t + 60);
+      if (ctl) {
+        EXPECT(refused(b, "does not hold exclusive"), "the control is refused");
+        return;
+      }
+      EXPECT(b.rsp(1) && !b.rsp(1)->hit && b.rsp(1)->own, "the acquire's fill answer grants ownership");
+      b.reqs[b.t].push_back(excl(0, 2, pa));
+      b.reqs[b.t + 1].push_back(rd(1, 3, pa));
+      b.run(b.t + 40);
+      EXPECT(b.rsp(2) && b.rsp(2)->hit && b.rsp(2)->own, "the owned line's AtomRead hits, owned");
+      EXPECT(b.rsp(3) && b.rsp(3)->hit && !b.rsp(3)->own, "a load is never granted ownership");
+      EXPECT(b.h.bins["dcu_excl_hit"] >= 1, "dcu_excl_hit");
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+    });
+
   // Store hits book their writes at the read: exactly the gap on, at most
   // two a bank between read and write. Three store hits in one bank: reads
   // at R and R+2, the third once the first write is done.
