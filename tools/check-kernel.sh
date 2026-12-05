@@ -3436,6 +3436,24 @@ else
   bad "--break guarded-arrive" "no DEC refusal: $(grep '^KERNEL' "$L")"
 fi
 
+# PI's PCA model in the kernels (PI-1, TI-749; test/pca/test-plan.md K9):
+# transp4 demoted at 760 under concurrent migrations reaches a bank stall
+# and the 6-cycle write wait, and runs clean. Its control: the same run
+# under the stub writes no PCA stats, so the line reads the model it names.
+L="$B/kernel_pca_k9.log"; J="$B/kernel_pca_k9.json"; rm -f "$J" "$J.stub"
+CCV_PCA_IMPL=model CCV_PCA_STATS="$J" CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 \
+  "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
+CCV_PCA_IMPL=stub CCV_PCA_STATS="$J.stub" CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 \
+  "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L.stub" 2>&1
+bs=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["counters"]["bank_stall"])' "$J" 2>/dev/null)
+ww=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["counters"]["max_write_wait"])' "$J" 2>/dev/null)
+if [ "$(field "$L" finished)" = 1 ] && [ "$(field "$L" check_failures)" = 0 ] && [ "$(field "$L" gpr_mismatch)" = 0 ] &&
+   [ "${bs:-0}" -gt 0 ] && [ "$ww" = 6 ] && [ ! -e "$J.stub" ]; then
+  say "PCA model: transp4 at:760 stalls a bank (K9)" "PASS (bank_stall=$bs max_write_wait=$ww; the stub writes no stats)"
+else
+  bad "PCA model: transp4 at:760 stalls a bank (K9)" "bank_stall=${bs:-none} max_write_wait=${ww:-none} stub_stats=$([ -e "$J.stub" ] && echo yes || echo no): $(grep '^KERNEL' "$L")"
+fi
+
 "$SKEL" --kernel "$K" --break memop-ordering >"$B/kernel_memop-ordering.log" 2>&1
 log="$B/kernel_memop-ordering.log"
 n=$(grep -c "^CHECK miu: rob tag [0-9]* has ordering 1 but is not a fence" "$log")
