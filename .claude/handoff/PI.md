@@ -30,19 +30,38 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
 - Read the ISA from the pinned snapshot (tools/compiler.lock 6536de5 = v1.8
   era); v1.9 (O-88..O-94, IS-28) is on IS's compiler branch 8d23f02.
 
-- Sweep integrator (TI-714, DA; docs/sweep-integrator.md): nothing changes
-  until SW's first SWEEP-n notice. Then: edit the daily task
-  (trig_01MmZit7vdodk53aSzPFTW9G) to keep only the register read and drop
-  the repo merge; after each SWEEP-n merge the source commit it names (never
-  the release branch); gate-push refuses a branch lacking both of the last 2
-  releases' sources. A conflict SWEEP-n names in our files: merge the
-  release source, settle, gate, push. PI never runs the integrator sweep:
-  only TI may fall back to it (TI-715 amends TI-714 (6)).
+- Sweep integrator ACTIVE since SWEEP-1 (TI-714; docs/sweep-integrator.md):
+  SW merges every branch; PI never merges other agents' branches. After each
+  SWEEP-n (SW tab), merge the source commit it names (never release) with
+  sweep-merge, gate, push. gate-push refuses a branch lacking both of the
+  last 2 releases' sources. A conflict SWEEP-n names in our files: merge the
+  source, settle, gate, push. Daily task (trig_01MmZit7vdodk53aSzPFTW9G)
+  already edited to match. PI never runs the integrator sweep.
+- rtl/top/g: stray empty file (PI-14, closed PI rev 18 per TI-737). TI removed
+  it at source (2a759026/3273ca2f; selftest fail-closed d1169636); arrives with
+  SWEEP-2. Until then a gate deletes it from the checkout: restore with
+  git checkout -- rtl/top/g, never commit either way. Drop this rule after SWEEP-2.
 
-## Register bookmarks (daily sweep 2026-12-02 10:55, + RA 202)
-Conventions 23, AR 496, OA 614, IS 211, TI 704, OI 518, CP 167, MA 397, MI 156,
-DI 143, DA 141, WA 86, RA 202, RI 119, WI 34, PI 14; TI 706 (TI-714, TI-715).
-Branch tip c56488cd (full PASS; sweep merged 12 branches, 262 commits).
+## Register bookmarks (daily sweep 2026-12-04 10:55, Friday)
+Conventions 24, AR 505, OA 617, IS 212, TI 726, OI 520, CP 167, MA 446, MI 178,
+DI 175, DA 141, WA 91, RA 209, RI 124, WI 41, PI 18, SW 7, PCA tab 90.
+SWEEP-1: release 1a74c7d9, source 99914fa7, merged as 097f2a46 (64107edd
+full PASS pushed before it); its scoped gate passed, 79423339 pushed. PI-14
+closed (rev 18).
+Pushed 1fd9fdcb (scoped PASS): TI's 8945abb4 (PI-13 fix; CCV_RESUME=1 safe
+again) and the K-form check. Sweep 12-04 merged 6 branches clean via
+sweep-merge (126afa13 14, 183cc441 26, 3868632d 17, 564baaef 90, 5e4d6c70 2,
+miu-dcu-microarch-spec 16; the rest already contained, MI's 58815650
+included); tip 30e7bf23, full gate next. Never merge origin/main yourself
+(stray from TI's check-sweep, TI-726; SW sweeps --skip=main); it came in
+through TI's branch. No SWEEP-n yet (SW tab rev 5).
+Pings Fri 12-04 to all 15 (AR OA IS TI OI CP RA RI MA RH MI DI WA WI SW):
+every pong checked ok. Next Friday: ping again.
+FYI WI re:MI-149: TI's PCA stub hangs on kill (onKill erases ctx_, late
+rows recreate it); our model already drops killed arrivals (PI-7).
+RA 202 (2) / PCA tab rev 90 K-form row stream = test-plan E13, in the model
+(Core::rowStream, Config::row_loop 4 RTL / 9 skeleton, max_row_gap, bin
+row_gap_k, 3 tests; 37 pass; 11 stress runs clean in pca-try).
 
 ## Findings from ramp-up
 1. Task 118 (TI-691 (3), (5), (10)) not landed: no makePca/CCV_PCA_IMPL, no

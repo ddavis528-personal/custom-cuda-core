@@ -36,7 +36,7 @@
 `define CCV_RST rst_r01h
 module ooe_rcupl #(
   parameter int NS  = 4,                 // sections (CCV_SECTIONS): S and P slots each
-  parameter int N   = 45,                // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
+  parameter int N   = 62,                // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
   parameter int NR  = 30,                // the RCU class's, below the MIU class's
   localparam int K  = 2 * NS + 1,        // issue slots: S0..S(NS-1), P0..P(NS-1), R
   localparam int EW = OOE_PL_EW,
