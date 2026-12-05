@@ -38,7 +38,7 @@
 //===----------------------------------------------------------------------===//
 module ooe_cmcap #(
   parameter int NC = 4,                  // completions a cycle (ccv_miu_ooe_cmpl's rate)
-  parameter int PW = 7,                  // the payload the ROB reads (the ROB tag)
+  parameter int PW = 8,                  // the payload the ROB reads (the ROB tag)
   parameter int R  = 4,                  // ROB slices (CCV_TIER1_WARPS)
   parameter int C  = 2,                  // payload copies, each for R / C slices
   parameter int FW = 100                 // a fault's fields: cause, lanes, address

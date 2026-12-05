@@ -12,7 +12,7 @@
 `include "ooe_pl.svh"
 module ooe_pl_tb #(
   parameter int NS  = 4,
-  parameter int N   = 45,
+  parameter int N   = 62,
   parameter int NR  = 30,
   localparam int K  = 2 * NS + 1,
   localparam int EW = OOE_PL_EW,

@@ -127,6 +127,7 @@ fi
 # compiled them, so a build/ another version made is cleared (OI-40).
 run "build/ made by this Verilator" python3 tools/build-stamp.py
 run "another Verilator's build/ refused" python3 tools/build-stamp.py --selftest
+run "a fetched synthesis cache is checked before use" python3 tools/cache-fetch.py --selftest
 # OI's 5.020 miscompile (an if/else of two function calls in an always_ff),
 # frozen with its flop in both forms: the pinned Verilator must compile both
 # alike, and a planted difference must be caught (OI-40).
@@ -350,6 +351,21 @@ job_dcu_unit() {
   run "DCU unit tests" ./tools/check-dcu-unit.sh
 }
 
+job_pca_unit() {
+  section "PCA model unit tests (sim/pca/; PI-1)"
+  # PI's own harness, its PASS line and test count held (TI-749);
+  # CCV_PCA_IMPL=model selects the model in both hosts, the stub staying
+  # the kernels' default until PI's M0.
+  run "PCA unit tests" ./tools/check-pca-unit.sh
+}
+
+job_pca_formal() {
+  section "PCA formal (test/pca/run-formal.sh; TI-711 (4))"
+  # PI's proofs and mutants; until rtl/pca/ holds the block it proves
+  # nothing and its line says so (TI-749).
+  run "PCA formal" ./tools/check-pca-formal.sh
+}
+
 job_rau_unit() {
   section "RAU model unit tests (sim/rau/; WI-1)"
   # WI's own harness, its line held exactly; until sim/rau/run-tests.sh
@@ -512,11 +528,11 @@ job_vlint() {
 JOBS="${CCV_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "verify: CCV_JOBS must be a positive count"; exit 2 ;; esac
 # Print order. Each section's own comment says what it reads from.
-ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit ooe_rtl
-       rcu_rtl miu_rtl dcu_rtl rcu_ls top formal phys svh links walkthrough vlint"
+ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit ooe_rtl
+       rcu_rtl miu_rtl dcu_rtl rcu_ls top formal pca_formal phys svh links walkthrough vlint"
 # Start order: the longest chain first, then the longest jobs, then the rest.
 START="skel ngd cg ooe_rtl formal kernel links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl iface xprop s1c s1b
-       s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit s1a clockgate walkthrough vlint"
+       s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit pca_formal s1a clockgate walkthrough vlint"
 declare -A after=(
   [kernel]="skel"          # the binary check-skel builds
   [top]="skel"             # its wiring dump

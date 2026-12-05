@@ -55,6 +55,8 @@ struct Bench : Hooks {
   struct Dm { unsigned w; uint64_t start; unsigned next = 0; bool stop_at = false; unsigned stop = kRows; };
   std::deque<Dm> dms;
   unsigned dm_cred = kDepth;
+  unsigned dm_gap = 1;     ///< RCU sends a demotion row at most one in this many cycles (K form: up to 4)
+  int64_t dm_last = -1000;
   std::deque<uint64_t> dm_cred_back;              // cycles a credit is usable at RCU again
   std::deque<std::pair<uint64_t, RowMsg>> rx_row;  // PCA's receiver: (payload cycle, row)
   std::deque<std::pair<uint64_t, DivMsg>> rx_div;
@@ -128,6 +130,8 @@ struct Bench : Hooks {
     for (size_t i = 1; i < rx_row.size(); ++i)
       if (rx_row[i].first <= t) in.row_warps |= 1u << rx_row[i].second.warp;
     if (!rx_row.empty() && rx_row.front().first <= t) in.row = rx_row.front().second;
+    for (auto &[at, r] : rx_row)
+      if (at == t) in.row_land = RowLand{r.warp, r.row};
     for (size_t i = 1; i < rx_div.size(); ++i)
       if (rx_div[i].first <= t) in.div_warps |= 1u << rx_div[i].second.warp;
     if (!rx_div.empty() && rx_div.front().first <= t) in.div = rx_div.front().second;
@@ -203,8 +207,9 @@ struct Bench : Hooks {
       dm_cred_back.pop_front();
       ++dm_cred;
     }
-    if (!dms.empty() && dms.front().start <= t && dm_cred) {
+    if (!dms.empty() && dms.front().start <= t && dm_cred && int64_t(t) >= dm_last + int64_t(dm_gap)) {
       Dm &d = dms.front();
+      dm_last = int64_t(t);
       rx_row.push_back({t + 2, RowMsg{d.w, d.next, truth[d.w][d.next]}});
       --dm_cred;
       if (++d.next == (d.stop_at ? d.stop : kRows)) dms.pop_front();
@@ -269,6 +274,52 @@ TEST(demote_basic) {
   for (size_t i = 1; i != w.size(); ++i) EXPECT(w[i] == w[i - 1] + 1, "demotion writes not back to back");
   EXPECT(uint64_t(d) == w.back() + 1, "done not the cycle after row 16's write");
   EXPECT(b.core.stats().saves == 1, "saves counter");
+  return "";
+}
+
+// The row stream's K form (PCA tab rev 90, RA 202 (2)): RCU's next demotion
+// row within 4 cycles of the last while it holds a credit; a gap of 3 is the
+// idle-R worst and passes, 4 is refused, and a PCA that holds its credits
+// (rows before their command) excuses any gap.
+TEST(demote_row_gap_k) {
+  Bench b;
+  b.dm_gap = kRowGapK;
+  b.demote(3, 5, 0, 0, 3);
+  b.run(120);
+  if (!b.clean()) return firstFail(b);
+  EXPECT(b.doneAt(3, 0) > 0, "no demotion done");
+  EXPECT(b.bins.count("row_gap_k"), "bin row_gap_k");
+  EXPECT(b.core.stats().max_row_gap == kRowGapK - 1, "max_row_gap not 3");
+  return "";
+}
+
+TEST(refuse_row_gap_past_k) {
+  Bench b;
+  b.dm_gap = kRowGapK + 1;
+  b.demote(3, 5, 0, 0, 3);
+  b.run(120);
+  EXPECT(b.failed("not sent within K"), "a row 5 cycles after the last, with a credit, passed");
+  return "";
+}
+
+TEST(row_gap_excused_without_credit) {
+  // Rows from 0 at full rate, the command at 40: four rows fill the
+  // receiver, RCU waits on its credits, and the gap is no break.
+  Bench b;
+  b.demote(3, 5, 40, 0, 45);
+  b.run(140);
+  if (!b.clean()) return firstFail(b);
+  EXPECT(b.doneAt(3, 0) > 0, "no demotion done");
+  // And at the K form's spacing against a restore's reads (bank stalls).
+  Bench c;
+  c.dm_gap = kRowGapK;
+  c.demote(1, 2, 0, 0, 3);
+  c.run(120);
+  c.demote(4, 6, 130, 130, 133);
+  c.restore(1, 2, 128);
+  c.run(200);
+  if (!c.clean()) return firstFail(c);
+  EXPECT(c.doneAt(4, 0) > 0 && c.doneAt(1, 1) > 0, "no done for the overlap");
   return "";
 }
 
