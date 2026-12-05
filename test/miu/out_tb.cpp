@@ -22,6 +22,7 @@
 // payload taken a cycle late in the value model).
 //===----------------------------------------------------------------------===//
 #include "Vmiu_out.h"
+#include "ccv_params.h"
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 #include "secded.h"
@@ -37,8 +38,10 @@
 
 namespace {
 
-constexpr unsigned kNS = 4, kNL = 32, kWD = 1024, kWW = kWD / 32, kKW = 72, kK = 128, kR = 9,
-                   kSB = 2, kLB = 7, kXW = kSB + kLB, kTW = 7, kDW = 2, kIW = 6, kDep = 4, kCRT = 3;
+constexpr unsigned kNS = ccv::kMiuPipes, kNL = ccv::kWLaneMask, kWD = ccv::kWData, kWW = kWD / 32,
+                   kKW = ccv::kDcuEccCheckW, kK = 128, kR = 9, kSB = 2, kLB = 7, kXW = kSB + kLB,
+                   kTW = ccv::prov::kWRobTag, kDW = 2, kIW = ccv::prov::kWRsIdx, kDep = ccv::kCreditDepth, kCRT = 3;
+static_assert(kNS == 4, "kSB assumes 4 slots");
 
 enum Ctl { kNone, kCollide, kStall, kNoFlag, kLate };
 
