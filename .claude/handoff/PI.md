@@ -42,13 +42,15 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   (PI rev 21, notice to TI). If a generated file vanishes after a gate, commit
   the deletion; it is genout's, not a fault.
 
-## Register bookmarks (daily sweep 2026-12-05 10:55, Saturday)
-Conventions 24, AR 506, OA 620, IS 212, TI 744, OI 524, CP 167, MA 467, MI 186,
-DI 199, DA 141, WA 102, RA 210, RI 128, WI 64, PI 21, SW 7, PCA tab 90.
-No SWEEP-2 yet (SW tab rev 7). Branch tip 2319c899 (scoped PASS, pushed).
-SWEEP-1: release 1a74c7d9, source 99914fa7, merged as 097f2a46 (64107edd
-full PASS pushed before it); its scoped gate passed, 79423339 pushed. PI-14
-closed (rev 18).
+## Register bookmarks (daily sweep 2026-12-05 10:55; TI, SW read since)
+Conventions 24, AR 506, OA 620, IS 212, TI 745, OI 524, CP 167, MA 467, MI 186,
+DI 199, DA 141, WA 102, RA 210, RI 128, WI 64, PI 21, SW 10, PCA tab 90.
+SWEEP-2 (SW rev 10): release e29fd901, source e3c927a5 (the 04:05 sweep; has
+2319c899, not TI's f352706b/38a09369). Merged as fe286e02, full PASS, pushed
+(with 1d4c324a). Branch tip fe286e02. SWEEP-1: source 99914fa7 (097f2a46).
+TI-755 (TI rev 745, Needs WI, FYI to PI): 38a09369 on TI's branches adds
+Kernel::Parked::ue_rows (PI's comment text) and FIND_CYCLE 1..SEARCH_LEN-2;
+answered PI rev 21: PI's rtl/top/g deletion merges cleanly, no wait needed.
 Never merge origin/main yourself (stray, TI-726; SW sweeps --skip=main).
 FYI 12-05: TI-752 (04f32607) scoped gates seed build/synth-cache from CI's
 release archive (CCV_CACHE_FETCH=0 skips); TI-746: don't delete
@@ -158,8 +160,8 @@ s+3, and the event list is round 2's.
 1a. RI's ue exemption (RI-87 (1), RI-99): PI named the hook (PI rev 20,
    notices to RI and TI): Kernel::Parked::ue_rows, bit r = mig_row r sent
    with a ue; cleared at the warp's dir-1 cmd take, set at the ue row's
-   send (out.row needs a ue flag from PipeRow). TI adds the field in the
-   makePca batch; then PI sets it in pca_block.cpp + a unit test, and names
+   send (out.row needs a ue flag from PipeRow). TI added the field in
+   38a09369 (TI-755); not in SWEEP-2. Once a SWEEP-n source has it, PI sets it in pca_block.cpp + a unit test, and names
    the commit for RI. RTL later: from PCA_ECC with ue = 1.
 1b. RA 210: restore credit L after launch = 6+(K-1)+(F-1)K = 21 at K=4
    (9 R idle). Model assumes no L. RA 196's 'drain one a cycle' was the 28
