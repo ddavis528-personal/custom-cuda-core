@@ -295,13 +295,13 @@
       "doc": "DCU's age bound on a fill's bank write, in cycles: once a ready fill write, or its dirty victim's read, has waited this long, it takes its bank's next free access cycle ahead of new lookups and queued store reads (the losing lookup queues as a bank-conflict loser), though never ahead of a booked store write or an older queued store to the same (set, way). The write then lands within this + 5 cycles of ready, so ccv_mlc_dcu_rsp's credit returns well inside its 32-cycle check (DI-37). Less than CCV_DCU_BANK_AGE."
     },
     {
-      "name": "CCV_DCU_STORE_GAP",
+      "name": "CCV_DCU_GAP",
       "value": 5,
       "status": "provisional",
       "source": "MA-17, TI-483; DI-161 (a), MA rev 468",
       "decided_at": "MA rev 468 (DI-161 (a)): the gap param goes in now, the bounds that name it move once DI's row names the final terms",
-      "require": "CCV_DCU_STORE_GAP >= 1",
-      "doc": "A store hit's bank read to its bank write, in cycles: the read goes only when its write can be booked this many cycles on, and the merged line goes back to the bank exactly then (TI-483). DCU's model's Config::gap (CCV_DCU_STORE_GAP in its environment). Twice a term of CCV_DCU_RSP_STAGE_BOUND's derive (MA rev 468, DI-161 (a), DI-162)."
+      "require": "CCV_DCU_GAP >= 1",
+      "doc": "A store hit's bank read to its bank write, in cycles: the read goes only when its write can be booked this many cycles on, and the merged line goes back to the bank exactly then (TI-483). DCU's model's Config::gap (its environment knob CCV_DCU_STORE_GAP). Twice a term of CCV_DCU_RSP_STAGE_BOUND's derive (MA rev 468, DI-161 (a), DI-162)."
     },
     {
       "name": "CCV_DCU_FILL_MERGE_MAX",
@@ -398,8 +398,8 @@
       "status": "provisional",
       "source": "MA-67 (2), AR 499 (2), AR 500, MA rev 421, MA rev 423, DI-161 (a), MA rev 468, DI-162",
       "decided_at": "MA rev 423; the two store terms MA rev 468 (DI-161 (a), DI-162)",
-      "derive": "CCV_DCU_PARK_W + CCV_LAT_SLOT_GUAR + max(CCV_MIU_SLOT_HORIZON, CCV_DCU_FILL_SLOT_HORIZON) + 1 + cdiv(CCV_CREDIT_DEPTH * CCV_DCU_FILL_MERGE_MAX + CCV_DCU_PARK, CCV_DCACHE_LOOKUPS) + (CCV_DCU_STORE_GAP + 2) + (CCV_DCU_FILL_AGE + CCV_DCU_STORE_GAP + 1)",
-      "doc": "A parked answer's response stage, from its bank read to its launch, in cycles with a ccv_dcu_miu_rsp credit available (a consumer's credit is shared back-pressure, MA rev 414 (1)): W, the level's path, the slots' horizon, 1, and the drain of every answer that can rank ahead of it on the four slots: the fill answers (CCV_CREDIT_DEPTH fill buffers x CCV_DCU_FILL_MERGE_MAX, which rank first, MA rev 421 (a)) and the park; then a store hit's booked write ahead of it (CCV_DCU_STORE_GAP + 2) and a fill write at its age bound (CCV_DCU_FILL_AGE + CCV_DCU_STORE_GAP + 1), MA rev 468 (DI-161 (a), DI-162). 52 with those terms; 35 since CCV_DCU_READ_TO_SLOT went to 7 (DI-153, MA rev 460; 33 at 5 under DI-143, 31 before). The slot-starvation guarantee of AR 497; DI's model CHECKs it with the control dcu-no-yield, and MIU's side is the level's receive assertion (control miu-ignores-level). A term of CCV_DCU_LOAD_QUEUE_BOUND and the probe read's require (CCV_LAT_MLC_WBACK)."
+      "derive": "CCV_DCU_PARK_W + CCV_LAT_SLOT_GUAR + max(CCV_MIU_SLOT_HORIZON, CCV_DCU_FILL_SLOT_HORIZON) + 1 + cdiv(CCV_CREDIT_DEPTH * CCV_DCU_FILL_MERGE_MAX + CCV_DCU_PARK, CCV_DCACHE_LOOKUPS) + (CCV_DCU_GAP + 2) + (CCV_DCU_FILL_AGE + CCV_DCU_GAP + 1)",
+      "doc": "A parked answer's response stage, from its bank read to its launch, in cycles with a ccv_dcu_miu_rsp credit available (a consumer's credit is shared back-pressure, MA rev 414 (1)): W, the level's path, the slots' horizon, 1, and the drain of every answer that can rank ahead of it on the four slots: the fill answers (CCV_CREDIT_DEPTH fill buffers x CCV_DCU_FILL_MERGE_MAX, which rank first, MA rev 421 (a)) and the park; then (gap + 2): a re-read the fill-first rule holds while the free slots do not outnumber the fill answers owed (MA rev 467 (1)), at most one gap; and (FILL_AGE + gap + 1): one held fill's answer ahead of it (MA rev 467, DI-159); gap is CCV_DCU_GAP. Not counted from the level's rise: MIU's 2-cycle reaction (MI-163) is CCV_LAT_SLOT_GUAR, already a term (DI-162, MA rev 469). 52 with those terms; 35 since CCV_DCU_READ_TO_SLOT went to 7 (DI-153, MA rev 460; 33 at 5 under DI-143, 31 before). The slot-starvation guarantee of AR 497; DI's model CHECKs it with the control dcu-no-yield, and MIU's side is the level's receive assertion (control miu-ignores-level). A term of CCV_DCU_LOAD_QUEUE_BOUND and the probe read's require (CCV_LAT_MLC_WBACK)."
     },
     {
       "name": "CCV_DCU_FILL_ANSWER_BOUND",
