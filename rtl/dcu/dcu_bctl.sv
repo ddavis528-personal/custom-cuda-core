@@ -959,7 +959,9 @@ module dcu_bctl #(
   assign qhs_nx_cc04h = tq_cc04h && qne_cc04h ? qh1x_cc04h : qhx_cc04h;
   // (each from its own flops, not qh's: qh is loaded heavily)
   assign qha_nx_cc04h = tq_cc04h && qne_cc04h ? qha_q_cc04h + WQ'(1) + WQ'(x4m_cc04h) : qha_q_cc04h + WQ'(x4m_cc04h);
-  assign qt_nx_cc04h  = tq_cc04h && !qne_cc04h ? qt_q_cc04h : qtp_cc04h;
+  // (a push into an empty queue popped at once leaves the tail: in the
+  // increment, not a hold mux, which synthesis split into a gate of its own)
+  assign qt_nx_cc04h  = qt_q_cc04h + WQ'(pq_q_cc04h && !(tq_cc04h && !qne_cc04h));
   assign qn_nx_cc04h  = tq_cc04h ? (qne_cc04h ? qnb_cc04h - 1'b1 : '0) : qnb_cc04h;
   wire qp_en_cc04h = rst_r01h || pq_q_cc04h || (x4_q_cc04h && !xh_q_cc04h) ||
                      (qn_q_cc04h != '0 && bf_cc04h && !hs_q_cc04h && !hnw_q_cc04h &&
@@ -1790,7 +1792,19 @@ module dcu_bctl #(
   assign vn_cc04h = tsl_q_cc04h & {NFW{vt_q_cc04h && hv_cc04h}};   // the way's
   logic [NFW-1:0] vtn_cc04h;           // the slot picking its victim now
   assign vtn_cc04h = tsl_q_cc04h & {NFW{vt_q_cc04h}};
-  assign fhw_cc04h = vn_cc04h | (~fpw_q_cc04h & ~sn_cc04h); // it has its way (if valid)
+  // it has its way (if valid): its victim's way now, or no way owed (hw0_q:
+  // ~fpw & ~sn, formed a cycle ahead, so the head's write check, the bank's
+  // free bit and the waiter's grant (mc_cc04h's cone and the hit FIFO's
+  // pointers) start at one flop, not at nsl, fl2 and fpw; NGD-1, NGD-7).
+  // It changes only when a fill lands (F+1, fl_q: its slot owes a way next
+  // cycle) or a victim is found (vn), one gate on those flops (CG-5).
+  logic [NFW-1:0] hw0_q_cc04h, hw0_nx_cc04h;
+  assign hw0_nx_cc04h = ~((fpw_q_cc04h | sn_cc04h) & ~vn_cc04h) & ~(fsel_q_cc04h & {NFW{fl_q_cc04h}});
+  wire hw0_en_cc04h = rst_r01h || fl_q_cc04h || (vt_q_cc04h && hv_cc04h);
+  always_ff @(posedge dcu_core_clk)
+    if (hw0_en_cc04h) hw0_q_cc04h <= rst_r01h ? '1 : hw0_nx_cc04h;
+  `CCV_ASSERT(bctl_hw0_copy, rst_r01h || hw0_q_cc04h == (~fpw_q_cc04h & ~sn_cc04h))
+  assign fhw_cc04h = vn_cc04h | hw0_q_cc04h;
   always_comb begin
     for (int f = 0; f < NFW; f++) begin
       sse_cc04h[f] = (fsn_q_cc04h & {WR{sn_cc04h[f]}})  | (ss_q_cc04h[f] & {WR{!sn_cc04h[f]}});
