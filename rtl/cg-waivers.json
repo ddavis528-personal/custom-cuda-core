@@ -300,6 +300,16 @@
    "why": "dcu_rslot's lead, one flop a slot (4): per slot, it may carry an answer next cycle, a superset of the slot's valid (asserted), which each dcu_rslot captures in its own flop to gate its 1,105 payload flops (CG-5: dcu_rarb's valid is an input there). It is set from the inputs of the cycle before (dcu_bctl's answer leads and own slots, dcu_fill's fpend and listing lead) and this module's owed counts and promises, so no flop of this module names it earlier and it is written every cycle; it also replaces the answer lead al_q as the D3 gate's enable. With rst_cr01h_n, fq_q, gq_q and lvl_q it would be 8 flops against the module's 7. Interface lead flops, charged to the DCU block's per-instance 2% (Daniel's ruling on RI-15)."
   },
   {
+   "module": "dcu_rarb",
+   "rule": "CG-3",
+   "target": "go_q_cc06h",
+   "floor_pct": {"high": 61},
+   "measured_pct": {"high": 63},
+   "why": "The go's flops (go, goo, gsl and pp[0], 36 flops) under g_en_cc06h = gq_q || |go_q, the go possible a cycle ahead or a go to clear. MA rev 467 (1) lets the k-th go take a free slot only while the free slots at L outnumber the fill answers owed; the free slots come from rv_cc05h, this cycle's input, which CG-5 keeps out of the enable, so in the high scenario a go possible ends in no go on some enabled cycles: 63% of 2304 enabled cycles change (gate on a6ee9e1db), medium and idle at 75% or over. Floor 2 under.",
+   "by": "DI (MA rev 467 (1)-(2), DI-159/161; dcu_rarb's allowance, 7 flops, holds 4 auto-waived)",
+   "date": "2026-12-05"
+  },
+  {
    "module": "dcu_park",
    "rule": "CG-1",
    "target": "avq_cc06h",
@@ -350,26 +360,6 @@
    "lead": true,
    "why": "The victim check's set, vck_q_cc04h (WR = 6 flops), dcu_park's pin-check lead (DI-157 (b), MA rev 464): the set dcu_bctl will check next cycle, formed from the candidate fill slot's set (a lead's fs_cc03h or the slot's sse) and flopped every cycle so dcu_park answers vpin from its own flops a cycle on. A lead field: its only enable would be the candidate's own change, past CG-2's 8 NGD. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87).",
    "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
-   "date": "2026-12-05"
-  },
-  {
-   "module": "dcu_bctl",
-   "rule": "CG-1",
-   "target": "vs_q_cc04h",
-   "max_flops": 4,
-   "measured_flops": 4,
-   "why": "The fill slot whose set is checked now, one-hot (NFW = 4 flops), vsn_nx_cc04h flopped every cycle. A gate on what moves the candidate (a payload at F+2 and F+3, a snapshot, its victim, the ring's head) was enabled on 1638 medium and 3495 high cycles and changed on under 1% of them (CG-3, m11); the exact change (vsn_nx != vs) is the candidate pick itself, past CG-2's 8 NGD. dcu_bctl's module allowance holds 96 auto-waived flops of 101, so these do not fit.",
-   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
-   "date": "2026-12-05"
-  },
-  {
-   "module": "dcu_bctl",
-   "rule": "CG-1",
-   "target": "vs2r_q_cc04h",
-   "max_flops": 4,
-   "measured_flops": 4,
-   "why": "vs_q_cc04h a cycle on (NFW = 4 flops), the slot checked last cycle whose snapshot is taken now (vs2 = vs2r unless a fill's lead took the check); flopped every cycle beside vs_q for the same reason (its gate, vs's enable or its own a cycle on, measured under 1% change, CG-3).",
-   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
    "date": "2026-12-05"
   },
   {
