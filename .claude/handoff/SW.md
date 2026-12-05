@@ -65,8 +65,15 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 - `make-release.sh --push` writes the `release` branch. If the remote refuses
   it, stop and tell Daniel; never push the snapshot another way.
 - One heavy job per container (15 GB): no other gate, check-cg or kernel
-  run beside the sweep. If check-cg runs out of memory, `CCV_JOBS=2` and
-  tell TI which unit peaked (TI owns `tools/heavy-units.json`).
+  run beside the sweep. If check-cg runs out of memory, tell TI which unit
+  peaked (TI owns `tools/heavy-units.json`).
+- **Reliability over speed (Daniel, 2026-12-05):** be conservative about
+  parallel jobs on sweeps; serialize the jobs with a history of memory or
+  disk trouble. Today that is check-cg and check-ngd, which must never run
+  side by side (three OOMs together). Until the gate can serialize just those
+  two (SW-7 to TI), start every sweep, and every resume, with `CCV_JOBS=1`.
+  `CCV_JOBS=2` is not enough: with the light sections done, it runs cg and
+  ngd together.
 - Disk: clear only `build/` (the sweep does). Never delete other sessions'
   files under /tmp or the scratchpad; ask Daniel if space runs out.
 - The gate's own tools are TI's. A sweep tool bug: a row to TI, and run the
@@ -100,10 +107,12 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
   branches again: check that c013a8d3 is in, and drop the skip.
 - Three attempts: a release race (SW-6), a red check-kernel (SW-5, the day's
   one design red), then a check-cg OOM resumed with CCV_JOBS=2.
-- **check-cg OOMs on every full gate** (SW-3: SWEEP-1 7.25 GB, SWEEP-2 6.0 GB,
-  RI-97 7 GB). Until TI fixes it: when only cg failed and cg.log ends in
-  'Killed', let ngd finish, then `CCV_RESUME=1 CCV_JOBS=2` with the same
-  --skip list. Not a design red. Consider starting with CCV_JOBS=2 if TI agrees.
+- **check-cg and check-ngd OOM together on every parallel full gate** (SW-3:
+  SWEEP-1 7.25 GB, SWEEP-2 6.0 GB, SWEEP-3 cg 5.4 GB + ngd's yosys on
+  u_ooe_wake, killed at the same instant; RI-97 7 GB). A section red with
+  'Killed' in its log, or an empty "yosys failed:", plus a memcg OOM in dmesg,
+  is not a design red: let the other section finish, then `CCV_RESUME=1
+  CCV_JOBS=1` with the same --skip list.
 - To redo a sweep after a design red: kill the job's session (`kill -TERM
   -- -<pid>`), `git reset --hard` to the pre-sweep commit (your own, unpushed
   merges only), then `--skip=<branch>` plus any branch carrying the same
