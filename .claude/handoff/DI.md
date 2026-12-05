@@ -51,17 +51,17 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    benches (a stale READ_TO_SLOT 3 failed dcu_park's default build).
    On pass: commit this handoff in main (and di-rarb), re-check that
    run-rtl's park lines pass at the default NE.
-00000000. DI-156 (rev 195, row .284646; MA and TI notified): MA rev 460-462
-   modeled. The free bit (4) is CCV_DCU_PARK_FREE, DEFAULT OFF until MA
-   rules: S1 0% (nothing parks on S1), coremark128 -4.3% retired and 8
-   response-stage bound CHECKs (34-40 > 33); over half the gos are lost at
-   the slot check (the model checks at L-3, rarb at L-5). Options to MA:
-   (a) raise the bound, (b) a lost go keeps its free bit, (c) other.
-   park-hold-busy measured on cm128 (busy holds 155 vs 0). TI asked to add
-   --break park-reread-ce-retires to main.cpp. Pricing scripts:
-   scratchpad/free-s1.sh (S1; oracles in ~/ccv-logs/oracle) and the cm128
-   oracle at scratchpad/base2/build/cm128-bounded/o (45000 cycles).
-   The local env CCV_DCU_BRK_LOCAL was never committed.
+00000000. DI-156 RULED (c) by MA rev 463: lost gos are a model artifact;
+   mirror dcu_rarb's go (free bit every cycle, a go without a slot just not
+   given, retried next cycle). Done in a1934dee2 (di-rarb, backed up; not in
+   main yet). Bar: coremark128 within 0.5% retired of the free bit off, with
+   the RSP_STAGE CHECK quiet at 35 (the spec's bound; check the params' value).
+   Re-price AFTER the gate (task 25; never beside a gate): scratchpad
+   free-s1.sh, cm128 oracle at scratchpad/base2/build/cm128-bounded/o (45000
+   cycles). Pass: PARK_FREE on by default, DI row to MA. Fail: bins to MA,
+   then (b) retry in the window or (a) a half-rate-derived bound.
+   TI-751: TI registered --break park-reread-ce-retires in main.cpp
+   (029c8a70, with TI's next push): merge it then and run it on a kernel.
 00000000. TI-750's READ_TO_SLOT 7 (964ce518) is on gate-scratch/TI-next only:
    merge it once it is on a working branch (park default NE becomes 6;
    recheck run-rtl's park lines).
@@ -69,7 +69,9 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    (1) vck_set flop at F+2 from mshr's fpa_cc05h (F+1) or a wayless slot,
    vpin at F+3 masks the pick; (2) the cap stops tn, ta, tw (lost lead =
    loser path lq_q); (3) av for every answer but a park re-read; (4) the
-   free bit only once MA rules on DI-156. wpin has no user until stores.
+   free bit after task 25 passes. The spec extract (rev 240): the park go
+   ranks after booked writes and held fills, ahead of tr (a tr at the go
+   waits as a loser); cap registered at the arbitration a cycle ahead. wpin has no user until stores.
 000000. (older) GATING the bctl bundle: main checkout c65cc5911 (merge of di-rarb
    a4cd77ead: dcu_bctl avl/aown/aoslot/aage leads for rarb (DI-149, MA rev
    457), dcu_test bounds from params (DI-143)). Job log
