@@ -37,14 +37,14 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   last 2 releases' sources. A conflict SWEEP-n names in our files: merge the
   source, settle, gate, push. Daily task (trig_01MmZit7vdodk53aSzPFTW9G)
   already edited to match. PI never runs the integrator sweep.
-- rtl/top/g: stray empty file (PI-14, closed PI rev 18 per TI-737). TI removed
-  it at source (2a759026/3273ca2f; selftest fail-closed d1169636); arrives with
-  SWEEP-2. Until then a gate deletes it from the checkout: restore with
-  git checkout -- rtl/top/g, never commit either way. Drop this rule after SWEEP-2.
+- rtl/top/g: deleted on purpose by the gate's regen (tools/genout.py; TI-737,
+  TI's 2a759026). NEVER restore it (Daniel, 12-05). PI committed the deletion
+  (PI rev 21, notice to TI). If a generated file vanishes after a gate, commit
+  the deletion; it is genout's, not a fault.
 
 ## Register bookmarks (daily sweep 2026-12-05 10:55, Saturday)
-Conventions 24, AR 506, OA 620, IS 212, TI 743, OI 524, CP 167, MA 467, MI 186,
-DI 199, DA 141, WA 102, RA 210, RI 128, WI 64, PI 20, SW 7, PCA tab 90.
+Conventions 24, AR 506, OA 620, IS 212, TI 744, OI 524, CP 167, MA 467, MI 186,
+DI 199, DA 141, WA 102, RA 210, RI 128, WI 64, PI 21, SW 7, PCA tab 90.
 No SWEEP-2 yet (SW tab rev 7). Branch tip 2319c899 (scoped PASS, pushed).
 SWEEP-1: release 1a74c7d9, source 99914fa7, merged as 097f2a46 (64107edd
 full PASS pushed before it); its scoped gate passed, 79423339 pushed. PI-14
@@ -151,8 +151,10 @@ s+3, and the event list is round 2's.
 1. PI-12: TI-749 (TI rev 739) answered: the makePca batch is next in TI's
    order (behind TI's synth-cache gate), bundled with the cache cap and a
    check-kernel fix; takes 2319c899; check-pca-unit (37), check-pca-formal,
-   CCV_PCA_EVLOG, the K9 line. TI rings PI when it lands; it reaches PI via
-   a SWEEP-n source. Then run the model in both hosts.
+   CCV_PCA_EVLOG, the K9 line. LANDED: TI-754, f352706b on TI's branches
+   (SCOPED PASS 31/31; jobs pca_unit, pca_formal; K9 line; stub default;
+   contains 2319c899; no ue_rows yet, EVLOG not mentioned). Reaches PI via a
+   SWEEP-n source (don't merge TI's branch). Then run the model in both hosts.
 1a. RI's ue exemption (RI-87 (1), RI-99): PI named the hook (PI rev 20,
    notices to RI and TI): Kernel::Parked::ue_rows, bit r = mig_row r sent
    with a ue; cleared at the warp's dir-1 cmd take, set at the ue row's

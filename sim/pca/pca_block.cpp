@@ -24,8 +24,8 @@
 // block runs the core at the 9-cycle loop (Config::comb false) until TI's
 // sender mode lands (PI-5 (1)); CCV_PCA_STATS names the mode.
 //
-// Not wired yet: makePca under CCV_PCA_IMPL and this file in blocks.list are
-// TI's task 118 (PI-1); until then the model runs in its unit tests only.
+// Wired by TI (PI-1, TI-754): CCV_PCA_IMPL=model selects this model through
+// makePca; the stub stays the default until the model passes M0.
 //===----------------------------------------------------------------------===//
 #include "stub.h"
 #include "pca_core.h"
