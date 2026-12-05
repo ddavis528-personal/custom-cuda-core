@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 460,
-DA 141, MI 181, WA 91, DI 190, TI 730, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
+Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 461,
+DA 141, MI 181, WA 91, DI 193, TI 740, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -115,4 +115,12 @@ this file's git log (the trim commit after 5bcf2f43).
    6 entries a bank, 64 pin compares. TI asked: READ_TO_SLOT 7 -> PARK 48,
    RSP_STAGE 35, LQ 223, STORE_READ 188. DI reports the CE-OR depth (over 25
    -> R = 8, back to MA). DI-152 is TI's (synth-cache kept), not MA's.
+   TI-750 applied READ_TO_SLOT 7 (964ce518). DI-154: CE-OR <= 18.2 NGD,
+   dcu_park 15.6 NGD, pin answers on CG-1 waivers.
+4f. DI-155 RULED (MA 461; DCU tab rev 238, stale numbers fixed): victim set
+   on dcu_mshr's F+1 lead (pick stays F+3); cap bit stops tn/ta/tw, not the
+   mispredict/fix/park re-reads (i = 4 holds; condition: park-bound CHECK
+   quiet at WAYPRED_BITS 1 + ECC inject); no av on park re-read, but its
+   entry stays to D7 and a fresh CE sets ce (control
+   park-reread-ce-retires; DI aligns the model).
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
