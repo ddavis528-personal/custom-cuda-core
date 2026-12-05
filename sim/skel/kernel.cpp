@@ -166,10 +166,12 @@ void Kernel::checkParked(unsigned w) {
       if (d.pred) pwant[d.idx & 3] = d.p;
       else if (d.idx < kArchGprs) want[d.idx] = d.v;
     }
-  // A held warp's lanes step back to its retired wait, run again; OOE's
-  // resume_pc is still the one past it (TI-40, AR's rev 164).
-  const uint32_t rn = pk.held_wait ? n + 1 : n;
-  const uint64_t pc = rn < o.recs.size() ? o.recs[rn].pc : 0;
+  // A held warp's lanes step back to its retired wait, which is un-retired
+  // and runs again; a held drain's resume_pc names that wait, the arch PC
+  // after the step-back (OA rev 619, OI-321 (b); before it, TI-40's +1 for a
+  // resume_pc past the wait). So it is ccv-sim's next after the n retired,
+  // held or not, and the old past-the-wait PC fails here.
+  const uint64_t pc = n < o.recs.size() ? o.recs[n].pc : 0;
   if (pk.resume_pc != pc)
     fail("parked warp %u resumes at %llx; ccv-sim's next after %u retired is %llx", w,
          (unsigned long long)pk.resume_pc, n, (unsigned long long)pc);
