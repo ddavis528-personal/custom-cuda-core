@@ -520,13 +520,13 @@ module dcu_rarb #(
   // ---- Ungated flops ---------------------------------------------------------
   // A go possible: some bank wanting and free, and no landed fill unlisted.
   // The fill answers owed (ftot) count against the free slots (lim, below).
-  logic          fblk_cc06h;
+  logic          fblk_cc05h;
   logic [NS-1:0] fgo_cc06h;             // fill answers owed, as the go counts them
   always_comb begin
-    fblk_cc06h = fpend_cc05h;
+    fblk_cc05h = fpend_cc05h;
     fgo_cc06h  = ftot_cc06h;
 `ifdef CCV_CTL_RARB_REREAD_BEFORE_FILL
-    fblk_cc06h = 1'b0;   // the control: a re-read goes as if no fill answer were owed
+    fblk_cc05h = 1'b0;   // the control: a re-read goes as if no fill answer were owed
     fgo_cc06h  = '0;
 `endif
   end
@@ -567,7 +567,7 @@ module dcu_rarb #(
     end else begin
       sl_q_cc06h  <= sl_nx_cc05h;
       fq_q_cc06h  <= fpend_cc05h;
-      gq_q_cc06h  <= |(want_cc05h & free_cc05h) && !fblk_cc06h;
+      gq_q_cc06h  <= |(want_cc05h & free_cc05h) && !fblk_cc05h;
       lvl_q_cc06h <= |old_cc05h || |fold_cc05h;
       crf_q_cc06h <= crt_cc05h;
     end
@@ -687,15 +687,15 @@ module dcu_rarb #(
   // ---- The go at G ---------------------------------------------------------
   // Free at L: no req valid on the slot now, and a spare credit beyond
   // every promise not yet launched (spg, from flops).
-  logic [NS-1:0] gfr_cc05h;
-  logic [NS-1:0] gfi_cc05h [NS];
+  logic [NS-1:0] gfr_cc06h;
+  logic [NS-1:0] gfi_cc06h [NS];
   always_comb begin
-    gfr_cc05h = ~rv_cc05h & spg_cc06h;
+    gfr_cc06h = ~rv_cc05h & spg_cc06h;
     for (int s = 0; s < NS; s++) begin
       logic [2:0] n;
       n = '0;
-      for (int u = 0; u < s; u++) n = n + 3'(gfr_cc05h[u]);
-      for (int k = 0; k < NS; k++) gfi_cc05h[s][k] = gfr_cc05h[s] && n == 3'(k);
+      for (int u = 0; u < s; u++) n = n + 3'(gfr_cc06h[u]);
+      for (int k = 0; k < NS; k++) gfi_cc06h[s][k] = gfr_cc06h[s] && n == 3'(k);
     end
   end
   // The banks that may go: old first, then the rest, each lowest first.
@@ -739,7 +739,7 @@ module dcu_rarb #(
   // applied after the ranking, off its head. lim[k]: the free slots at L
   // outnumber the fill answers owed by more than k (MA rev 467 (1)), so the
   // k-th go (by its rank, one hot) may go; formed beside the ranking.
-  wire gok_cc06h = gq_q_cc06h && !fblk_cc06h;
+  wire gok_cc06h = gq_q_cc06h && !fblk_cc05h;
   logic [NS-1:0] nfr_cc05h, lim_cc05h;
   always_comb begin
     logic [NS-1:0] fo;
@@ -761,8 +761,8 @@ module dcu_rarb #(
       gsl_nx_cc05h[b] = '0;
       for (int s = 0; s < NS; s++) begin
         logic t;
-        t = gok_cc06h && ((gco_cc05h[b] && |(oo & gfi_cc05h[s]) && |(oo & lim_cc05h)) ||
-                          (gcn_cc05h[b] && |(on & gfi_cc05h[s]) && |(on & lim_cc05h)));
+        t = gok_cc06h && ((gco_cc05h[b] && |(oo & gfi_cc06h[s]) && |(oo & lim_cc05h)) ||
+                          (gcn_cc05h[b] && |(on & gfi_cc06h[s]) && |(on & lim_cc05h)));
         go_nx_cc05h[b]  = go_nx_cc05h[b] | t;
         gsl_nx_cc05h[b] = gsl_nx_cc05h[b] | ({WSL{t}} & WSL'(s));
         pp0_nx_cc05h[s] = pp0_nx_cc05h[s] | t;

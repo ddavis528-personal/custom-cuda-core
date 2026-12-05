@@ -525,8 +525,22 @@ static unsigned ceilDiv(unsigned a, unsigned b) { return (a + b - 1) / b; }
 unsigned Core::rsFillBound() const {
   return c_.park_w_fill + c_.lat_guar + c_.slot_horizon + 1 + ceilDiv(c_.fills * c_.merge, kSlots);
 }
+/// MA rev 467-469 (DI-161/162) add two terms: (gap + 2), a re-read the
+/// fill-first rule holds while the free slots do not outnumber the fill
+/// answers owed, and (FILL_AGE + gap + 1), one held fill's answer ahead of
+/// it: 35 + 17 = 52. MIU's 2-cycle reaction to the level (MI-163) is
+/// lat_guar, already a term.
 unsigned Core::rsBound() const {
-  return c_.park_w + c_.lat_guar + c_.slot_horizon + 1 + ceilDiv(c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight), kSlots);
+  return c_.park_w + c_.lat_guar + c_.slot_horizon + 1 + ceilDiv(c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight), kSlots) +
+         (c_.gap + 2) + unsigned(kFillHold + c_.gap + 1);
+}
+/// CCV_DCU_STORE_READ_BOUND (MA-60, MA rev 454, 468 (b)): a store's read
+/// waits as a load's does (lqBound's terms without its capped episode), plus
+/// one old park entry's hold of the bank's new store reads (MA rev 467 (3)),
+/// at most its response stage less PARK_W: 232.
+unsigned Core::srBound() const {
+  return c_.age + 2 * ((c_.ce_second ? 3 : 2) * (c_.qdepth - 1) + 2 + 1 + 2 * c_.ids + c_.park_bank + c_.park_inflight) +
+         (rsBound() - c_.park_w);
 }
 
 /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417; MA-60's form, the store-read bound

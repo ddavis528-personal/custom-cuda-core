@@ -1848,6 +1848,8 @@ int main(int argc, char **argv) {
                   b.core.lqBound(), ccv::prov::kDcuLoadQueueBound);
       EXPECT(b.core.rsBound() == ccv::prov::kDcuRspStageBound, "CCV_DCU_RSP_STAGE_BOUND %u, params %u",
              b.core.rsBound(), ccv::prov::kDcuRspStageBound);
+      if (v != 2) EXPECT(b.core.srBound() == ccv::prov::kDcuStoreReadBound, "CCV_DCU_STORE_READ_BOUND %u, params %u",
+                         b.core.srBound(), ccv::prov::kDcuStoreReadBound);
       // launch-ready at F + (CCV_LAT_FILL_NOTICE - 1) + (CCV_DCU_FILL_MERGE_MAX + 1)
       const unsigned ready = c.lat_notice - 1 + c.merge + 1;
       EXPECT(ready + b.core.rsFillBound() == ccv::prov::kDcuFillAnswerBound,
@@ -1864,8 +1866,10 @@ int main(int argc, char **argv) {
       // lookup as the bound counts them, as MIU's credits would pace it
       // (the bench does not model request credits).
       const unsigned gap = v == 2 ? 6 : 2;
-      for (unsigned k = 1; k != 120; ++k) b.reqs[P + gap * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
-      b.run(P + 150 * gap);
+      // The stream outlasts the bound (240 at MA rev 469, DI-162), so the
+      // control's starved waiter crosses it.
+      for (unsigned k = 1; k != 180; ++k) b.reqs[P + gap * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
+      b.run(P + 210 * gap);
       if (ignored) {
         EXPECT(refused(b, "past CCV_DCU_LOAD_QUEUE_BOUND"), "the control is refused");
         return;

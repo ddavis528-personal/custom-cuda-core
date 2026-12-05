@@ -262,6 +262,11 @@ struct Kernel {
     bool held_wait = false;                                 ///< a beat stepped back over its retired wait (TI-40)
     uint32_t held_lanes = 0;                                ///< lanes OOE's held beats named (rewind_held)
     uint64_t held_pc = 0;                                   ///< the wait those lanes must resume at
+    /// Bit r: PCA sent mig_row r of the warp's current restore with a ue.
+    /// A testbench record, never read by a block: PCA's model clears it at the
+    /// warp's direction-1 command and sets the bit when it sends a ue row
+    /// (PI re:RI-87); RCU's restore check skips marked rows.
+    uint32_t ue_rows = 0;
     bool done = false;                                      ///< PCA acked it
     bool restored = false;                                  ///< and it came back
   };

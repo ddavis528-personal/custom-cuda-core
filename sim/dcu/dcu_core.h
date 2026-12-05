@@ -165,7 +165,7 @@ struct Config {
   unsigned wp_bits = ccv::prov::kDcuWaypredBits;     ///< CCV_DCU_WAYPRED_BITS (MA-26)
   bool wp_recent = ccv::prov::kDcuWaypredSel == 1;   ///< CCV_DCU_WAYPRED_SEL: 1 recent, 0 index
   bool wp_mru = false;   ///< CCV_DCU_WAYPRED_SEL=mru: the set's MRU way, no tag fold (MA-29, pricing)
-  unsigned gap = 5;              ///< a store hit's read to its write (MA-17, TI-483)
+  unsigned gap = ccv::prov::kDcuGap;   ///< CCV_DCU_GAP: a store hit's read to its write (MA-17, TI-483)
   /// Test knob (DI-38, TI-530): MLC's writeback acknowledgement takes
   /// effect this many cycles after it lands, so its line stays in the
   /// writeback buffer longer and a refetch meets it (CCV_DCU_WB_ACK_DELAY).
@@ -303,6 +303,7 @@ class Core {
 public:
   Core(const Config &c, Hooks &h);
   unsigned rsBound() const;       ///< a parked or bank answer's response-stage bound (Config::rs_check)
+  unsigned srBound() const;       ///< CCV_DCU_STORE_READ_BOUND: a store's read, the old-park hold included (MA rev 468 (b))
   unsigned rsFillBound() const;   ///< a fill answer's, from launch-ready
   unsigned lqBound() const;   ///< CCV_DCU_LOAD_QUEUE_BOUND
   const Config &config() const { return c_; }
