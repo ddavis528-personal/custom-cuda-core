@@ -73,6 +73,18 @@ background `while pgrep` wait.
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
 
 ## In flight / next (in this order)
+000. CACHE (Daniel 12-05: "build it", heavy untouched units are the
+   bottleneck). /home/user/ti-cache (branch ti-cache, backup
+   gate-scratch/TI-cache): 59ae834e (.verilator + synth-cache kept) +
+   3d340dda (root-relative synth_key; tools/cache-fetch.py in gate-push
+   before a scoped gate; tools/cache-publish.sh from CI on release push,
+   job permission contents: write; CLAUDE.md) + 04f32607 release merge.
+   Sessions CANNOT create/edit releases (platform 403), so CI publishes.
+   Gate job /root/ccv-logs/job-gate-push-20261205-021116-3129.log. After
+   it lands: row to every agent (TI-747) + notices; confirm CI's next
+   release run publishes synth-cache-<sha>.tgz, then a scoped gate's
+   "cache-fetch: merged" line and the hit rate. Same commits also sit on
+   ti-ceon (TI-next) -- drop them there when rebasing TI-next.
 00. OI-321 (b) / OI-322 (OA rev 619, OA-618): both TI halves on scratch for
    OI to merge with oi-oa618 and gate together. gate-scratch/TI-heldpc
    848ff856 (checkParked: no held_wait +1; TI-744 rev 733) and
