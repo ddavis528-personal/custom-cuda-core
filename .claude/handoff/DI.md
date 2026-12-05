@@ -41,7 +41,16 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    build/ but compiler, compiler.git, oracle). Asked TI for the KEEP fix and
    release-cache inheritance (Daniel's intent). Once in: time a DCU-only
    scoped gate's cg/ngd warm and report it in DI-152.
-000000. GATING the bctl bundle: main checkout c65cc5911 (merge of di-rarb
+0000000. GATING 86ae04c2f (main checkout): the bctl bundle + NGD-7 fix
+   f69c05e7a (wn_q kept apart from aown_q) + the model's ownership_granted
+   4b6a45604. Job log ~/ccv-logs/job-gate-push-20261205-015710-17531.log;
+   cold cache (DI-152), ~4 h; rerun gate-wait on exit 3. c65cc5911 FAILED
+   NGD-7 only. NEXT BUNDLE: worktree de155ffba (gate-scratch/DI-uemerge),
+   MI's CE_SECOND flip fcd438528 + TI's READ_TO_SLOT 5, merged by hand
+   (sim/dcu/dcu_block.cpp, dcu_core.h ce_second on; dcu_test.cpp ours);
+   dcu-test passes. Merge it into main once 86ae04c2f pushes. dcu_park RTL
+   is unblocked: live DCU tab's park rows being read (snapshot has none).
+000000. (older) GATING the bctl bundle: main checkout c65cc5911 (merge of di-rarb
    a4cd77ead: dcu_bctl avl/aown/aoslot/aage leads for rarb (DI-149, MA rev
    457), dcu_test bounds from params (DI-143)). Job log
    ~/ccv-logs/job-gate-push-20261204-232412-11441.log (background gate-wait).
