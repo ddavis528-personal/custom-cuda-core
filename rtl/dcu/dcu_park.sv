@@ -56,6 +56,20 @@
 // lost write in flight, or a read that may yet CE) and s2 at D6 and D7 (the
 // CE write in flight). So a read is pinned from D5 to its re-read.
 //
+// The victim check (DI-157, MA rev 464 (b)). vck names the set two cycles
+// ahead of dcu_bctl's snapshot; in a cycle dcu_mshr's F+1 lead comes for
+// the bank (flv, its own flop, with its line's set as data), the check is
+// the new fill's set instead. Its rows also take dcu_bctl's D3 carry: the
+// answer at D3 (av) and at D4 (its flop), with the row dcu_bctl read
+// (taken at D2, held through D4). So at the check, cycle T, every read at
+// D3 or later is compared: a read is pinned from D3 to its re-read.
+// The window it covers: from the check T to the snapshot at T+1. A read
+// at D0 to D2 at T, or granted after T, whose data read still comes before
+// the fill's first write W (a later one is tag-stale and looks up again),
+// is not compared here; the model holds the fill's write while its victim
+// is pinned (MA rev 408), which closes that gap, and the RTL's form of it
+// is DI-158's ask to MA.
+//
 // Clock gating (CG-5: every enable is this module's own flops). Each
 // entry's descriptor is behind its allocation (lsq or ceq, and the target
 // from the valid bits); the valid, lst and ce bits and the cap behind any
@@ -81,7 +95,10 @@
 // compared (park-pin-bypass); CCV_CTL_PARK_CAP_IGNORES_CE, CE entries
 // left out of the cap (park-cap-ignores-ce); CCV_CTL_PARK_REREAD_CE_RETIRES,
 // a re-read's CE ignored, its entry retired at D7 (park-reread-ce-retires,
-// MA rev 461). The bench must fail each.
+// MA rev 461); CCV_CTL_PARK_NO_CARRY, the answers at D3 and D4 not
+// compared (park-pin-no-carry), and CCV_CTL_PARK_NO_LEAD, a fill lead's
+// cycle checked against vck (park-pin-no-lead; DI-157, MA rev 464). The
+// bench must fail each.
 //
 // test/dcu/park_tb.cpp holds this module to a value model of the same
 // rules, a cycle at a time.
@@ -126,6 +143,11 @@ module dcu_park #(
   // dcu_bctl, a cycle ahead: the fill victim pick's set, and the store
   // write's or probe invalidate's set and way.
   input  logic [WR-1:0]          vck_set_cc08h,
+  // dcu_mshr, F+1: a fill's lead for this bank (its flop) and the set of
+  // its line (the same read's entry, data): that cycle's check is the new
+  // fill's, its snapshot at F+2 (DI-157, MA rev 464).
+  input  logic                   flv_cc07h,
+  input  logic [WR-1:0]          fls_cc07h,
   input  logic [WR-1:0]          wck_set_cc08h,
   input  logic [WWY-1:0]         wck_way_cc08h,
   // The re-read request (to dcu_bctl; want to dcu_rarb as well): ce is the
@@ -436,21 +458,37 @@ module dcu_park #(
   assign s2pv_cc08h = s2v_cc08h;
   assign s2pc_cc09h = ceq_cc09h;
 `endif
+  // The check's set: a new fill's lead takes its cycle (MA rev 464 (1)).
+  logic [WR-1:0]   chk_cc08h;
+`ifdef CCV_CTL_PARK_NO_LEAD
+  assign chk_cc08h = vck_set_cc08h;                          // the control: the lead's cycle checks vck
+`else
+  assign chk_cc08h = flv_cc07h ? fls_cc07h : vck_set_cc08h;
+`endif
   logic [WAYS-1:0] vpe_cc09h, vp1_cc08h, vp2_cc09h, vpin_nx_cc09h;
   logic            wpe_cc09h, wp1_cc08h, wp2_cc09h, wpin_nx_cc09h;
   always_comb begin
     vpe_cc09h = '0;
     wpe_cc09h = 1'b0;
     for (int e = 0; e < NE; e++) begin
-      vpe_cc09h = vpe_cc09h | vrow(v_q_cc09h[e], d_q_cc09h[e], vck_set_cc08h);
+      vpe_cc09h = vpe_cc09h | vrow(v_q_cc09h[e], d_q_cc09h[e], chk_cc08h);
       wpe_cc09h = wpe_cc09h | wrow(v_q_cc09h[e], d_q_cc09h[e], wck_set_cc08h, wck_way_cc08h);
     end
   end
-  assign vp1_cc08h     = vrow(s1pv_cc07h, s1_cc07h, vck_set_cc08h);
+  // The answers at D3 and D4, from dcu_bctl's carry (its row from flops,
+  // taken at D2 and held through D4), before s1 holds them (MA rev 464 (2)).
+  logic [WAYS-1:0] vp0_cc08h;
+  always_comb begin
+    vp0_cc08h = '0;
+`ifndef CCV_CTL_PARK_NO_CARRY                                   // the control: D3 and D4 not compared
+    if ((av_cc05h || avq_cc06h) && ds_set_cc06h == chk_cc08h) vp0_cc08h[ds_way_cc06h] = 1'b1;
+`endif
+  end
+  assign vp1_cc08h     = vrow(s1pv_cc07h, s1_cc07h, chk_cc08h);
   assign wp1_cc08h     = wrow(s1pv_cc07h, s1_cc07h, wck_set_cc08h, wck_way_cc08h);
-  assign vp2_cc09h     = vrow(s2pv_cc08h || s2pc_cc09h, s2_cc08h, vck_set_cc08h);
+  assign vp2_cc09h     = vrow(s2pv_cc08h || s2pc_cc09h, s2_cc08h, chk_cc08h);
   assign wp2_cc09h     = wrow(s2pv_cc08h || s2pc_cc09h, s2_cc08h, wck_set_cc08h, wck_way_cc08h);
-  assign vpin_nx_cc09h = vpe_cc09h | vp1_cc08h | vp2_cc09h;
+  assign vpin_nx_cc09h = vpe_cc09h | vp0_cc08h | vp1_cc08h | vp2_cc09h;
   assign wpin_nx_cc09h = wpe_cc09h | wp1_cc08h | wp2_cc09h;
   logic [WAYS-1:0] vpin_q_cc09h;
   logic            wpin_q_cc09h;

@@ -198,6 +198,10 @@ PARK_G=-GNI=4 PARK_D=-DPARK_NE=6 \
   bench "dcu_park k+i 6 cap lag" test/dcu/cg-build.sh dcu_park "$B/dcu_park6" -- "$B/dcu_park6/tb" --cap-lag 1
 test/dcu/cg-build.sh dcu_park_pb "$B/dcu_park_pb" >"$B/dcu_park_pb.build.log" 2>&1
 control dcu_park_pb pinbypass
+test/dcu/cg-build.sh dcu_park_nc "$B/dcu_park_nc" >"$B/dcu_park_nc.build.log" 2>&1
+control dcu_park_nc nocarry
+test/dcu/cg-build.sh dcu_park_nl "$B/dcu_park_nl" >"$B/dcu_park_nl.build.log" 2>&1
+control dcu_park_nl nolead
 test/dcu/cg-build.sh dcu_park_cc "$B/dcu_park_cc" >"$B/dcu_park_cc.build.log" 2>&1
 control dcu_park_cc capce
 test/dcu/cg-build.sh dcu_park_rc "$B/dcu_park_rc" >"$B/dcu_park_rc.build.log" 2>&1

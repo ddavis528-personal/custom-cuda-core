@@ -18,7 +18,10 @@
 // --control pinbypass builds on CCV_CTL_PARK_PIN_BYPASS (the write-in rows
 // not compared), capce on CCV_CTL_PARK_CAP_IGNORES_CE (CE entries left out
 // of the cap), rrce on CCV_CTL_PARK_REREAD_CE_RETIRES (a re-read's CE
-// ignored, its entry retired at D7; MA rev 461): each must fail.
+// ignored, its entry retired at D7; MA rev 461), nocarry on
+// CCV_CTL_PARK_NO_CARRY (the answers at D3 and D4 not compared) and nolead on
+// CCV_CTL_PARK_NO_LEAD (a fill lead's cycle checked against vck; MA rev
+// 464): each must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_park.h"
 #include "verilated.h"
@@ -86,11 +89,14 @@ struct In {
   bool av = false, lost = false, ce = false, go = false;
   Desc ds;
   unsigned vck = 0, wck = 0, wway = 0;
+  bool fl = false;      // dcu_mshr's F+1 lead for the bank: its set is the check's
+  unsigned fls = 0;
 };
 
 // Coverage of the model's own events.
 struct Cov {
   unsigned merge = 0, second = 0, cap = 0, old = 0, go = 0, w1 = 0, w2 = 0, wc = 0, room = 0, noans = 0, rce = 0;
+  unsigned d34 = 0, lead = 0;   // a pin from the D3/D4 carry; a lead's check pinned
 };
 
 // The reference: no control changes it (the RTL's control builds must diverge).
@@ -174,18 +180,23 @@ Model step(const Model &m, const In &in, Cov &cov, bool &overflow) {
   n.old = old;
   cov.cap += n.cap;
   cov.old += n.old;
-  // The pin: the entries, s1 at D5, s2 at D6 and D7 (the write-in rows).
+  // The pin: the entries, s1 at D5, s2 at D6 and D7 (the write-in rows),
+  // and the answers at D3 and D4 from dcu_bctl's carry, against the check's
+  // set: a fill's lead's when one comes, else vck (MA rev 464).
   unsigned vp = 0;
   bool wp = false;
+  const unsigned chk = in.fl ? in.fls : in.vck;
   auto row = [&](bool v, const Desc &x, unsigned *hit) {
     if (!v) return;
-    if (x.set == in.vck) vp |= 1u << x.way;
+    if (x.set == chk) vp |= 1u << x.way;
     if (x.set == in.wck && x.way == in.wway) wp = true;
-    if (hit && (x.set == in.vck || (x.set == in.wck && x.way == in.wway))) ++*hit;
+    if (hit && (x.set == chk || (x.set == in.wck && x.way == in.wway))) ++*hit;
   };
+  if ((in.av || m.avq) && in.ds.set == chk) vp |= 1u << in.ds.way, ++cov.d34;
   for (unsigned e = 0; e < kNe; ++e) row(m.v[e], m.d[e], nullptr);
   row(m.s1v, m.s1, m.lsq ? &cov.w1 : nullptr);
   row(m.s2v || m.ceq, m.s2, m.ceq ? &cov.w2 : nullptr);
+  if (in.fl && vp) ++cov.lead;
   n.vpin = vp;
   n.wpin = wp;
   return n;
@@ -247,6 +258,8 @@ void drive(Vdcu_park &d, const In &in) {
   d.ce_cc08h = in.ce;
   d.go_cc08h = in.go;
   d.vck_set_cc08h = in.vck;
+  d.flv_cc07h = in.fl;
+  d.fls_cc07h = in.fls;
   d.wck_set_cc08h = in.wck;
   d.wck_way_cc08h = in.wway;
 }
@@ -369,7 +382,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     if (go_next) busy.insert(now + 2);   // reserve the re-read's read
     // The accesses' events now.
     for (const Acc &a : accs) {
-      if (a.at + 3 == now && a.ans) ni.av = true;
+      // (dcu_bctl's carry holds the row from D3 through D4)
+      if (a.at + 3 == now && a.ans) ni.av = true, ni.ds = a.ds;
       if (a.at + 4 == now && a.ans) {
         ni.ds = a.ds;
         ni.lost = a.lost;
@@ -387,9 +401,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
         if (m.v[e]) live.push_back(m.d[e]);
       if (m.s1v) live.push_back(m.s1);
       if (m.s2v || m.ceq) live.push_back(m.s2);
+      if (ni.av || m.avq) live.push_back(ni.ds);   // the D3/D4 carry
       auto pickd = [&]() { return live.empty() || below(3) == 0 ? Desc{below(64), below(8)} : live[below(unsigned(live.size()))]; };
-      const Desc a = pickd(), bb = pickd();
+      const Desc a = pickd(), bb = pickd(), lf = pickd();
       vck = a.set;
+      ni.fl = below(6) == 0;
+      ni.fls = lf.set;
       wck = bb.set;
       wway = below(4) == 0 ? below(8) : bb.way;
     }
@@ -405,9 +422,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     b.edge();
   }
   if (rnd && ctl.empty() &&
-      (!cov.merge || !cov.second || !cov.cap || !cov.old || !cov.go || !cov.w1 || !cov.w2 || !cov.wc || !cov.noans || !cov.rce)) {
-    std::fprintf(stderr, "park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u\n",
-                 cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce);
+      (!cov.merge || !cov.second || !cov.cap || !cov.old || !cov.go || !cov.w1 || !cov.w2 || !cov.wc || !cov.noans || !cov.rce || !cov.d34 || !cov.lead)) {
+    std::fprintf(stderr, "park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u, D3/D4 pin %u, lead pin %u\n",
+                 cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce, cov.d34, cov.lead);
     ++b.fails;
   }
   std::printf("park%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -415,8 +432,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");
   if (rnd && ctl.empty())
-    std::printf("park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u\n",
-                cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce);
+    std::printf("park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u, D3/D4 pin %u, lead pin %u\n",
+                cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce, cov.d34, cov.lead);
   return b.fails ? 1 : 0;
 }
 
@@ -434,7 +451,8 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) ctl = argv[i + 1];
     if (!std::strcmp(argv[i], "--seed")) seed = std::strtoull(argv[i + 1], nullptr, 0);
   }
-  if (!ctl.empty() && ctl != "pinbypass" && ctl != "capce" && ctl != "rrce") {
+  if (!ctl.empty() && ctl != "pinbypass" && ctl != "capce" && ctl != "rrce" &&
+      ctl != "nocarry" && ctl != "nolead") {
     std::fprintf(stderr, "park: unknown control %s\n", ctl.c_str());
     return 2;
   }
