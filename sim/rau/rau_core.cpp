@@ -831,6 +831,7 @@ void Core::decideSlot(const In &in, Out &o) {
       t1_rank_[slot] = nextRank(t1_valid_ & ~(1u << slot), t1_rank_);
       t1_demoted_ &= ~(1u << slot);
       ++stat_["launches"];
+      if (!stat_.count("first_launch")) stat_["first_launch"] = now_;
       if (h_.note) h_.note("launch", w);
     } else {
       // restore-allocate: unranked until its activate (D6); the count rises.
@@ -1249,6 +1250,7 @@ void Core::takeCfg(const Cfg &c) {
 
 void Core::takeBeat(const Beat &b) {
   ++stat_["grid_beats"];
+  if (!stat_.count("first_beat")) stat_["first_beat"] = now_;   // M0's cycle count starts at the launch write
   if (!staging_) {
     if (dead_) return;   // dropped, its credit returned, no event (B10)
     if (b.idx != 0) {
@@ -1538,6 +1540,7 @@ void Core::takeZeroDone(unsigned base) {
   if (dead_) return;   // pops, and changes nothing else (I13)
   if (q.slot < 0) {
     reset_zero_done_ = true;
+    stat_["reset_zero_done"] = now_;
   } else {
     slots_[unsigned(q.slot)] = Slot{};   // ZEROING -> FREE: the interval is clean
   }
