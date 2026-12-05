@@ -233,7 +233,7 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619, WA 102, TI 742, WI 63.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619, WA 102, TI 742, WI 63. 12-05 sweep: AR 506, OA 620, TI 743, OI 524, RA 210, RI 128, MA 467, MI 186, DI 199, WI 64, PI 19, SW 7 (no SWEEP-2 yet). OI-321 (b) is OI's 0979d2ed (AR 506: no RAU change); rerun widebar swap and close WI-38 once it reaches a SWEEP. OI-323: OI's a7004f28 turns demote_fallback off by default.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
