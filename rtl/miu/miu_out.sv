@@ -139,8 +139,15 @@ module miu_out #(
       .flag(fk_cm13h[k])
     );
   end
+  // The flags are the late arrivals (miu_ecc's 16 NGD over the line): each
+  // enters last, through one AND-OR a slot. Everything else is folded
+  // early into uh (the rsp slots a completing hit reads, out of reset) and
+  // bv (a valid unless flagged): a hit and a late one never share a slot
+  // (collide), so a flag withholds the whole of bv. bd, the flagged hit, is
+  // computed once a slot and feeds both flops (fk's fanout NS, not 2 NS).
   logic [NS-1:0] us_cm13h [NS];     // data slot a: the rsp slots its active lanes read
-  logic [NS-1:0] hv_cm13h, wd_cm13h, vd_cm13h;
+  logic [NS-1:0] uh_cm13h [NS];     // the same, for a hit that completes now, out of reset
+  logic [NS-1:0] hv_cm13h, bv_cm13h, wd_cm13h, vd_cm13h;
   always_comb
     for (int a = 0; a < NS; a++) begin
       us_cm13h[a] = '0;
@@ -149,8 +156,10 @@ module miu_out #(
           us_cm13h[a][k] = us_cm13h[a][k] |
                            (am_cm13h[a*NL + l] && xs_cm13h[(a*NL + l)*XW + LB +: SB] == SB'(k));
       hv_cm13h[a] = dv_cm13h[a] && !ps_cm13h[a];
-      wd_cm13h[a] = hv_cm13h[a] && (|(us_cm13h[a] & fk_cm13h));
-      vd_cm13h[a] = (hv_cm13h[a] && !wd_cm13h[a]) || lv_cm13h[a];
+      uh_cm13h[a] = us_cm13h[a] & {NS{hv_cm13h[a] && !rst_r01h}};
+      bv_cm13h[a] = (hv_cm13h[a] || lv_cm13h[a]) && !rst_r01h;
+      wd_cm13h[a] = |(uh_cm13h[a] & fk_cm13h);
+      vd_cm13h[a] = bv_cm13h[a] && !wd_cm13h[a];
     end
 
   // ---- 14: the valid, a record's pick, the withheld -------------------------
@@ -161,18 +170,13 @@ module miu_out #(
   logic v_en_cm13h;
   assign v_en_cm13h = e_q_cm13h || q_q_cm13h || (|v_q_cm14h) || (|wh_q_cm14h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
+    // Reset is folded into vd and wd (uh, bv), so the late flag meets no
+    // reset mux; ls takes it here, as it is early.
     if (v_en_cm13h) begin
-      if (rst_r01h) begin
-        v_q_cm14h  <= '0;
-        vo_q_cm14h <= '0;
-        ls_q_cm14h <= '0;
-        wh_q_cm14h <= '0;
-      end else begin
-        v_q_cm14h  <= vd_cm13h;
-        vo_q_cm14h <= vd_cm13h;
-        ls_q_cm14h <= lv_cm13h;
-        wh_q_cm14h <= wd_cm13h;
-      end
+      v_q_cm14h  <= vd_cm13h;
+      vo_q_cm14h <= vd_cm13h;
+      ls_q_cm14h <= rst_r01h ? '0 : lv_cm13h;
+      wh_q_cm14h <= wd_cm13h;
     end
   end
   assign cv_cm14h = vo_q_cm14h;
