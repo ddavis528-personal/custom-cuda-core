@@ -65,7 +65,17 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 00000000. TI-750's READ_TO_SLOT 7 (964ce518) is on gate-scratch/TI-next only:
    merge it once it is on a working branch (park default NE becomes 6;
    recheck run-rtl's park lines).
-0000000. NEXT (task 24): wire dcu_park into dcu_bctl per DI-155's rulings:
+0000000. task 24 pieces A+C BUILT on di-rarb (3aca0453c, c22913b35; backed up to
+   gate-scratch/DI-uemerge), NOT gated: cap, pav+descriptor, vck/vpin pin check,
+   sticky aged (8-bit stamp wrapped under flood+cap) and gta_q for aage. run-rtl
+   all pass, lint 0, check-cg 94/98.5. check-ngd FAILS: 27.4 (base 23.8) since hv
+   (victim found, rsv|vpin) now gates vn->fhw->af0/wf_en (1096-load net), grant,
+   qha/hsk/fvr. DI-157 (rev 196, row .287500) asks MA: (a) fill picked now writes
+   next cycle, (b) vck two ahead, vpin into rsv_q at snapshot (DI's lean), (c);
+   plus pcap/vpin arrival 0 budgets (MA's). Hold the push until ruled+closed.
+   Trace helper: scratchpad/ngdtrace6.py (TRACE_N, TRACE_SIDE) run from rarb.
+   Original plan:
+   wire dcu_park into dcu_bctl per DI-155's rulings:
    (1) vck_set flop at F+2 from mshr's fpa_cc05h (F+1) or a wayless slot,
    vpin at F+3 masks the pick; (2) the cap stops tn, ta, tw (lost lead =
    loser path lq_q); (3) av for every answer but a park re-read; (4) the
@@ -213,6 +223,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 ## Register bookmarks
 Sweep 12-04: MI 176, MA 446, AR 505, OA 617, TI 719, OI 520, DA 141, RA 209,
 RI 124, WA 91, IS 212, CP 167, WI 40, PI 16, SW 5 (no SWEEP-n yet), Conventions 24.
-DI tab last DI-156 (.284646, rev 195). DI-155 .281045. DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
+DI tab last DI-157 (.287500, rev 196). DI-156 .284646. DI-155 .281045. DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
