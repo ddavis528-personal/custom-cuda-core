@@ -49,11 +49,23 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 450, OA 618, AR 505, TI 729, DI 177, MI 181, OI 521, IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 466, OA 618, AR 505, TI 742, DI 198 (DI tab 1ea5d5b3-6e9c), MI 185, OI 521, IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
-SW 7 (SWEEP-1: source 99914fa7, merged). Next MI row: MI-159. Older detail is in this file's git history.
+SW 7 (SWEEP-1: source 99914fa7, merged). Next MI row: MI-163. Older detail is in this file's git history.
 
 ## Open work, most urgent first
+- RSP-stage breach (MI-161/162, MA rev 466, DI-159): MI's trace says DCU's (no MIU lookup after the level
+  reached it; slots free 4/0 while a parked answer waits). Waits on DI: req_ids on slots 0-1 at 240,843-860
+  of DI's park-free run (or its branch); then read MIU's side. Trace build: /home/user/mi-try (worktree,
+  NEVER commit: hooks in sim/dcu/dcu_core.cpp, sim/skel/stub.h, sim/skel/midbg.h, sim/miu; env MI_RSDBG=1;
+  scratchpad cmdbg.sh <thr> <cpu>, logs cmdbg-thr{0,1}.log). mi-try also merges TI-next (c6fb811b4, a56d176b).
+  Revert its debug edits once DI answers; remove the worktree when done.
+- Threshold 3 default in model: 939507ebc (local, unpushed). coremark128 (S1 is 0.038%, cm128 +0.27%) runs
+  ~1.5 h: launch detached (setsid nohup), never as a 2 h background task.
+- miu_out: TI-747 (cr_cnt_miu_out unit, 3863c11d) and TI-748 (thr_q required 0, ed583bea) are on
+  gate-scratch/TI-next only; with them in mi-try check-cg and check-ngd pass for miu_out (24.6 in, 12.4 ff).
+  When TI's gated push (or SW's sweep) carries them: merge, run test/miu/run-rtl.sh, gate-push from mi-spare.
+  TI-747: 5 flops a counter, 20 credit flops for miu_out's 4 (MI-160 confirmed).
 - After OI lands OA-618 (a) (a kill sends no discard; MI-157, WI-34): add CHECK discard_free_warp and
   control kill-sends-discard to the MIU model; rerun predkill with CCV_RAU_MIU_STRAYS=0.
 - pf55 (OI-320, a7004f28): take it from SW's next sweep source, not by hand. Merging it into fcd438528
