@@ -219,6 +219,8 @@ Out Core::cycle(const In &in) {
   if (pf58_at_ != ~0ull && !zero_fifo_.empty() && k_.brk != "pf58-count-zero") ++pf58_excl_;
   demoted_now_ = -1;
   ended_now_ = false;
+  kedge_prev_ = kedge_now_;   // a kill started or ended at the cycle before's end
+  kedge_now_ = false;
   // unlisted-bin: a bin kBins does not name, which rau-test's bin check
   // must catch (WI-19).
   if (k_.brk == "unlisted-bin") h_.hit("unlisted_probe");
@@ -243,6 +245,8 @@ Out Core::cycle(const In &in) {
       resourceFree();
     }
   }
+  for (unsigned i = 0; i != kGrids; ++i)
+    seen_[i] = {grids_[i].st != G::Free, grids_[i].kill_cause_set, grids_[i].tag};
   for (auto &f : post_) f();
   // Register: the inputs, in the fixed order (WA's A4).
   trig_.reset();
@@ -285,6 +289,15 @@ Out Core::cycle(const In &in) {
   flushJoins();
   fallbackCount();
   if (!order_.empty() && grids_[order_.front()].st == G::Accepted) grids_[order_.front()].st = G::Launching;
+  // A machine-check-waiting intake event: released a cycle after the
+  // kill's end (WI-48; the RTL's release through its valid flop).
+  if (mc_rel_ == 2) {
+    intake_next_ = intake_wait_mc_;
+    intake_wait_mc_ = IntakeEvt{};
+    mc_rel_ = 0;
+  } else if (mc_rel_ == 1) {
+    mc_rel_ = 2;
+  }
   // The intake's decision becomes its event and entry write next cycle.
   if (intake_next_.valid && !intake_evt_.valid) {
     intake_evt_ = intake_next_;
@@ -943,26 +956,31 @@ void Core::decideMig(const In &in, Out &o) {
 // ---- grid events and the zeros -----------------------------------------------
 
 void Core::decideGridEvt(const In &in, Out &o) {
+  // The ready snapshot (WI-48): an entry's done or killed is decided a cycle
+  // ahead, from this cycle's table less this cycle's send, and sent from the
+  // next; a kill started or ended at the cycle before's end masks the
+  // decision, and the entry is read again a cycle on with the kill's marks
+  // in. The kind and cause are the snapshot's.
+  const uint32_t rdy = gev_rdy_, rkill = gev_kill_;
+  int sent = -1;
   if (!in.credits[kChGridEvt]) {
-    bool due = intake_evt_.valid;
-    for (const Grid &g : grids_)
-      due = due || (g.st != G::Free && g.accepted_sent && (g.done_pend || g.killed_pend));
-    if (due) h_.hit("grid_evt_credit_wait");
-    return;
-  }
-  // An entry's done or killed first, the lowest entry; each only once the
-  // grid's accepted has left (Output arbitration; AR 476).
-  for (unsigned e = 0; e != kGrids; ++e) {
+    if (intake_evt_.valid || rdy) h_.hit("grid_evt_credit_wait");
+  } else if (rdy) {
+    // An entry's done or killed first, the lowest entry; each only once the
+    // grid's accepted has left (Output arbitration; AR 476).
+    const unsigned e = unsigned(__builtin_ctz(rdy));
     const Grid &g = grids_[e];
-    if (g.st == G::Free || !g.accepted_sent || !(g.done_pend || g.killed_pend)) continue;
+    if (g.st == G::Free) fail("grid_evt: entry %u's snapshot names a free entry", e);
+    const bool killed = (rkill >> e) & 1u;
     GridEvt v;
-    v.evt = g.killed_pend ? kEvtKilled : kEvtDone;
+    v.evt = killed ? kEvtKilled : kEvtDone;
     v.tag = g.tag;
-    v.cause = g.killed_pend ? g.kill_cause : 0;
+    v.cause = killed ? gev_cause_[e] : 0;
     o.grid_evt = v;
-    post_.push_back([this, e] {
+    sent = int(e);
+    post_.push_back([this, e, killed] {
       Grid &x = grids_[e];
-      if (x.killed_pend) {
+      if (killed) {
         ++stat_["grids_killed"];
       } else {
         ++stat_["grids_done"];
@@ -970,18 +988,28 @@ void Core::decideGridEvt(const In &in, Out &o) {
       }
       x = Grid{};   // the entry frees in the cycle its event is sent
     });
-    return;
+  } else if (intake_evt_.valid) {
+    // The intake class: accepted, error, or killed in staging (L4).
+    const IntakeEvt *p = &intake_evt_;
+    o.grid_evt = p->e;
+    const unsigned entry = p->entry;
+    const bool acc = p->e.evt == kEvtAccepted;
+    post_.push_back([this, entry, acc] {
+      intake_evt_ = IntakeEvt{};
+      if (acc) grids_[entry].accepted_sent = true;
+    });
   }
-  // The intake class: accepted, error, or killed in staging (L4).
-  const IntakeEvt *p = intake_evt_.valid ? &intake_evt_ : nullptr;
-  if (!p) return;
-  o.grid_evt = p->e;
-  const unsigned entry = p->entry;
-  const bool acc = p->e.evt == kEvtAccepted;
-  post_.push_back([this, entry, acc] {
-    intake_evt_ = IntakeEvt{};
-    if (acc) grids_[entry].accepted_sent = true;
-  });
+  // The next cycle's snapshot.
+  uint32_t nr = 0, nk = 0;
+  if (!kedge_prev_)
+    for (unsigned e = 0; e != kGrids; ++e) {
+      const Grid &g = grids_[e];
+      if (int(e) == sent || g.st == G::Free || !g.accepted_sent || !(g.done_pend || g.killed_pend)) continue;
+      nr |= 1u << e;
+      if (g.killed_pend) nk |= 1u << e, gev_cause_[e] = g.kill_cause;
+    }
+  gev_rdy_ = nr;
+  gev_kill_ = nk;
 }
 
 void Core::decideZero(const In &in, Out &o) {
@@ -1370,8 +1398,8 @@ void Core::takeBeat(const Beat &b) {
   else if (g.granules > kGranules) cause = kErrSpm;
   else if (g.bar_count > kBarsPerCta) cause = kErrBar;
   else {
-    for (const Grid &x : grids_)
-      if (x.st != G::Free && x.tag == g.tag) cause = kErrTag;
+    for (const Seen &x : seen_)
+      if (x.live && x.tag == g.tag) cause = kErrTag;
     if (cause < 0 && stage_asid_ != cfg_.asid) cause = kErrAsid;
   }
   if (cause >= 0) {
@@ -1670,6 +1698,7 @@ void Core::startPending() {
 /// epoch at t + 2.
 void Core::startKill(unsigned kind, uint32_t mask, uint32_t host_grids) {
   if (k_.brk == "no-kill") return;
+  kedge_now_ = true;
   // PI-7 (3) (5): a new epoch while acks are open only by a preempting machine check.
   if (killing() && kind != kCauseMachine) fail("a kill of cause %u starts while epoch %u's acks are open", kind, kill_epoch_);
   // A kill aborts a search with no state change (C10); a host kill with no
@@ -1830,6 +1859,7 @@ void Core::endKill() {
   }
   kill_st_ = KillSt::None;
   ended_now_ = true;
+  kedge_now_ = true;
   resourceFree();   // a kill ending (C8)
   if (mc) {
     for (unsigned e = 0; e != kGrids; ++e) {
@@ -1844,10 +1874,7 @@ void Core::endKill() {
       g.killed_pend = g.ctas_live == 0 || k_.brk != "drain-waits-in-mc";
       if (g.ctas_live) h_.hit("mc_skips_drain");
     }
-    if (intake_wait_mc_.valid) {
-      intake_next_ = intake_wait_mc_;
-      intake_wait_mc_ = IntakeEvt{};
-    }
+    if (intake_wait_mc_.valid) mc_rel_ = 1;
     for (Slot &x : slots_) x.zero_pend = false;
     dead_ = true;
     return;

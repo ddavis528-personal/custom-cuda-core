@@ -193,12 +193,17 @@ void testGridLifecycle() {
   CHECK(fr1.alloc && fr1.alloc->op == kOpFree && fr1.alloc->warp == 1);
   const Out &sf = tb.step();
   CHECK(sf.syu && sf.syu->op == kSyuFree && sf.syu->barrier_count == 2);
-  // The drain bit: done goes at once, never waiting for zero_done (WA-20 (a)),
-  // and the zero goes the cycle after the drain bit's.
-  const uint64_t d = tb.until([](const Out &o) { return o.grid_evt.has_value(); }, 20);
+  // The drain bit: done goes without waiting for zero_done (WA-20 (a)), its
+  // ready decided a cycle ahead (WI-48), and the zero goes the cycle after
+  // the drain bit's, so first.
+  std::optional<SpmZero> z;
+  const uint64_t d = tb.until([&z](const Out &o) {
+    if (o.spm_zero) z = o.spm_zero;
+    return o.grid_evt.has_value();
+  }, 20);
   CHECK(d != ~0ull && tb.out.grid_evt->evt == kEvtDone && tb.out.grid_evt->tag == 1);
-  const Out &zo = tb.out.spm_zero ? tb.out : tb.step();
-  CHECK(zo.spm_zero && zo.spm_zero->base == 0 && zo.spm_zero->limit == 3 * kGranule - 1);
+  if (!z) z = tb.step().spm_zero;
+  CHECK(z && z->base == 0 && z->limit == 3 * kGranule - 1);
   tb.next.zero_done = 0u;
   for (int i = 0; i != 4; ++i) tb.step();
   CHECK(!tb.core.busy());
@@ -1407,7 +1412,9 @@ void testKillEdges() {
   }
 }
 
-/// A grid of 0 CTAs: accepted, then done the cycle after, and nothing else.
+/// A grid of 0 CTAs: accepted, then done two cycles after (its entry's write
+/// in the accepted's cycle, its ready decided the next; WI-48), and nothing
+/// else.
 void testZeroCtaGrid() {
   Tb tb;
   boot(tb);
@@ -1416,6 +1423,7 @@ void testZeroCtaGrid() {
   sendGrid(tb, g);
   const Out &a = tb.step();
   CHECK(a.grid_evt && a.grid_evt->evt == kEvtAccepted);
+  CHECK(!tb.step().grid_evt);
   const Out &d = tb.step();
   CHECK(d.grid_evt && d.grid_evt->evt == kEvtDone && d.grid_evt->tag == 1);
   for (int i = 0; i != 20; ++i) CHECK(!tb.step().miu_cta);

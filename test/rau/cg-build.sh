@@ -17,5 +17,8 @@ case "$unit" in
   rau_kill)
     vl rau_kill "" "" "$PWD/rtl/common/ccv_common_cr_dst.sv" "$PWD/rtl/rau/rau_kill.sv" \
       "$PWD/test/rau/kill_tb.cpp" ;;
+  rau_intake)
+    vl rau_intake "" "" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" \
+      "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rau/rau_intake.sv" "$PWD/test/rau/intake_tb.cpp" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac

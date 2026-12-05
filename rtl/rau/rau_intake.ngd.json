@@ -1,0 +1,137 @@
+{
+  "module": "rau_intake",
+  "ports": {
+    "acc_bar_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "accepted to rau_admit from intake's event and stage flops: out 0, in 12 (WI-46; the RAU tab's port budgets)."
+    },
+    "acc_cnt_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "accepted to rau_admit from intake's event and stage flops: out 0, in 12 (WI-46; the RAU tab's port budgets)."
+    },
+    "acc_e_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "accepted to rau_admit from intake's event and stage flops: out 0, in 12 (WI-46; the RAU tab's port budgets)."
+    },
+    "acc_first_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "accepted to rau_admit from intake's event and stage flops: out 0, in 12 (WI-46; the RAU tab's port budgets)."
+    },
+    "acc_gran_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "accepted to rau_admit from intake's event and stage flops: out 0, in 12 (WI-46; the RAU tab's port budgets)."
+    },
+    "acc_v_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "accepted to rau_admit from intake's event and stage flops: out 0, in 12 (WI-46; the RAU tab's port budgets)."
+    },
+    "acc_w_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "accepted to rau_admit from intake's event and stage flops: out 0, in 12 (WI-46; the RAU tab's port budgets)."
+    },
+    "fchi_ca02h": {
+      "required": 5.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid payload to rau_ctx, read by its one-hot from the table's flops: out 5, in 1 (the RAU tab's port budgets)."
+    },
+    "fclo_ca02h": {
+      "required": 5.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid payload to rau_ctx, read by its one-hot from the table's flops: out 5, in 1 (the RAU tab's port budgets)."
+    },
+    "fpc_ca02h": {
+      "required": 5.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid payload to rau_ctx, read by its one-hot from the table's flops: out 5, in 1 (the RAU tab's port budgets)."
+    },
+    "fsel_ca01h": {
+      "arrival": 24.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid one-hot request from rau_ctx's flops: out 0, in 1 (the RAU tab's port budgets)."
+    },
+    "gkset_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid table to rau_kill from intake's flops, for the host-kill mask: out 0, in 20 (WA rev 103, re:WI-44; the RAU tab's port budgets)."
+    },
+    "glive_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid table to rau_kill from intake's flops, for the host-kill mask: out 0, in 20 (WA rev 103, re:WI-44; the RAU tab's port budgets)."
+    },
+    "gtag_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid table to rau_kill from intake's flops, for the host-kill mask: out 0, in 20 (WA rev 103, re:WI-44; the RAU tab's port budgets)."
+    },
+    "mcb_ca02h": {
+      "required": 5.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid payload to rau_ctx, read by its one-hot from the table's flops: out 5, in 1 (the RAU tab's port budgets)."
+    },
+    "mcl_ca02h": {
+      "required": 5.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid payload to rau_ctx, read by its one-hot from the table's flops: out 5, in 1 (the RAU tab's port budgets)."
+    },
+    "mlb_ca02h": {
+      "required": 5.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid payload to rau_ctx, read by its one-hot from the table's flops: out 5, in 1 (the RAU tab's port budgets)."
+    },
+    "mlo_ca02h": {
+      "required": 5.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid payload to rau_ctx, read by its one-hot from the table's flops: out 5, in 1 (the RAU tab's port budgets)."
+    },
+    "msel_ca01h": {
+      "arrival": 24.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid one-hot request from rau_ctx's flops: out 0, in 1 (the RAU tab's port budgets)."
+    },
+    "sgtag_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid table to rau_kill from intake's flops, for the host-kill mask: out 0, in 20 (WA rev 103, re:WI-44; the RAU tab's port budgets)."
+    },
+    "sgv_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid table to rau_kill from intake's flops, for the host-kill mask: out 0, in 20 (WA rev 103, re:WI-44; the RAU tab's port budgets)."
+    },
+    "stend_ca03h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "The grid table to rau_kill from intake's flops, for the host-kill mask: out 0, in 20 (WA rev 103, re:WI-44; the RAU tab's port budgets)."
+    }
+  }
+}

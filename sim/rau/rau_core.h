@@ -419,8 +419,24 @@ private:
   // entry write the cycle after (intake_evt_, intake_write_; B2, PF-57)
   struct IntakeEvt { bool valid = false; GridEvt e; unsigned entry = ~0u; };
   IntakeEvt intake_next_{}, intake_evt_{}, intake_wait_mc_{};
+  // The machine-check wait's release: the kill's end (1), then its next
+  // cycle's end moves the event to intake_next_ (2), the RTL's release
+  // through its event-valid flop.
+  unsigned mc_rel_ = 0;
+  // grid_evt's ready snapshot (decideGridEvt): the entries whose done or
+  // killed the cycle before decided, sent from this cycle, with their kind
+  // and cause as of that cycle; empty when a kill started or ended at the
+  // end of the cycle before that (kedge_prev_).
+  uint32_t gev_rdy_ = 0, gev_kill_ = 0;
+  unsigned gev_cause_[kGrids] = {};
+  bool kedge_now_ = false, kedge_prev_ = false;
   Grid intake_grid_{};
   bool intake_write_ = false;
+  // The table as the cycle's sends find it, the intake write in and the
+  // sends' frees not yet: what the last beat's tag check reads, as
+  // rau_intake's table does.
+  struct Seen { bool live = false, kset = false; unsigned tag = 0; };
+  std::array<Seen, kGrids> seen_{};
   // places
   uint32_t place_free_ = 0;
   unsigned place_reserved_ = 0;
