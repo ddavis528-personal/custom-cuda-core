@@ -1535,7 +1535,7 @@ bool Core::capRead(const Acc &a) const {
 /// after the bank's turn at t - 2 for a re-read at t). The bank is free at
 /// t when it was accessed now (busy through t - 1), or when its queue is
 /// empty and dcu_bctl holds the cycle between idle; never with a write
-/// booked at t - 1 or t, nor while a fill may turn held by t.
+/// booked through t + 1, nor while a fill may turn held by t.
 /// park-hold-busy, the control, holds with work queued: the busy-hold bin
 /// must count it.
 void Core::parkFree(unsigned b, bool claimed) {
@@ -1544,7 +1544,9 @@ void Core::parkFree(unsigned b, bool claimed) {
   for (const Rsp &x : late_) want |= x.parked && !x.fly && x.bank >= 0 && unsigned(x.bank) == b && !ceWaits(x);
   if (!want) return;
   const uint64_t t = now_ + 2;
-  if (book_[b].count(t) || book_[b].count(t - 1)) {
+  // A write booked through t + 1 (an overdue one included) takes the bank
+  // in the re-read's two cycles.
+  if (!book_[b].empty() && book_[b].begin()->first <= t + 1) {
     h_.hit("dcu_park_free_booked");
     return;
   }

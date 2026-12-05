@@ -1792,6 +1792,7 @@ int main(int argc, char **argv) {
   test("park-free-hold", [&] {
       Config c = cfg(9);
       c.park_bank = 0;
+      c.park_free = true;
       Bench b(c);
       std::vector<uint64_t> l;
       for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7

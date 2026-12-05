@@ -103,7 +103,7 @@ private:
     c.park_resv = envU("CCV_DCU_PARK_RESV", c.park_resv) != 0;
     c.park_bank = envU("CCV_DCU_PARK_BANK", c.park_bank);   // MA rev 413 cap k, measured
     c.late_credit = envU("CCV_DCU_LATE_CREDIT", c.late_credit) != 0;   // MA rev 411 (a), measured first
-    c.park_free = envU("CCV_DCU_PARK_FREE", c.park_free) != 0;   // MA rev 462 (4); 0 for pricing
+    c.park_free = envU("CCV_DCU_PARK_FREE", c.park_free) != 0;   // MA rev 462 (4); off until DI-156
     c.park_age = envU("CCV_DCU_PARK_AGE", c.park_age) != 0;   // MA rev 416 tie-break, measured
     // The response stage's bound CHECKs hold wherever MIU yields to slot_guar
     // (TI-721/722; the stub MIU and MI's model, MI-148), so on by default;

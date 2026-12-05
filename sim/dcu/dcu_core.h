@@ -186,8 +186,10 @@ struct Config {
   /// it three cycles ahead (the free bit at L-6): the bank's access two
   /// cycles before, or a hold of the cycle between when nothing else
   /// queues; never on a booked write nor where a fill may turn held. Off:
-  /// the old opportunistic re-read, for pricing (CCV_DCU_PARK_FREE=0).
-  bool park_free = true;
+  /// the old opportunistic re-read. Off by default until MA rules on its
+  /// cost (DI-156: coremark128 past the response stage's bound, retired
+  /// -4.3%); CCV_DCU_PARK_FREE=1 on.
+  bool park_free = false;
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
