@@ -647,6 +647,11 @@ struct Config {
   /// unsent checkpoint frees in place, so they land after the kill's epoch
   /// notice freed the warp's checkpoints in FET (V-46).
   bool inject_kill_free_kept = false;
+  /// OA-618's control (re:MI-157): a kill still queues its own bulk discard
+  /// and keeps the warp's queued ones, which reach MIU after its kill mask
+  /// has cleared (predkill's RAU check, ready for a FREE warp); the OOE
+  /// assertion is skipped so the RAU check is what catches it.
+  bool inject_kill_discard = false;
   /// OI-321's control (AR-506): a held drain's resume_pc is the PC past
   /// the wait (the old encoding), so a pc_kept drain after the held restore
   /// resumes the warp past its barrier (widebar's parked check, swap mode).
@@ -2392,6 +2397,7 @@ private:
   void robStop(const char *why) { if (!roblog_.stop) roblog_.stop = why; }
   bool demote_squash_ = false;              ///< squashAfter from a demotion (OA 610: its discard may spare)
   bool branch_squash_ = false;              ///< squashAfter from a branch's resolution (ROB slice 2b builds it)
+  bool kill_squash_ = false;                ///< squashAfter from a kill (OA-618: no bulk discard)
   uint64_t ret_sel_at_ = ~0ull;             ///< ret_hold: the cycle a ret was last selected for RCU
   /// ret_hold: no branch or call is selected for RCU this cycle.
   bool retHeld() const { return cfg_.ret_hold && !cfg_.inject_no_ret_hold && ret_sel_at_ + 1 == now_; }
@@ -2853,6 +2859,13 @@ private:
   uint32_t released_ = 0;
   bool kill_pending_ = false;
   uint32_t kill_mask_ = 0;
+  /// OA-618: warps killed and not yet relaunched; nothing of theirs leaves
+  /// OOE (memop or discard) after their kill's cycle (killed_at_).
+  uint32_t killed_ = 0;
+  std::array<uint64_t, kWarpIds> killed_at_{};
+  /// V-70: an atomic's pass in flight at the kill keeps its steps, whose
+  /// write releases MIU's hold; the OA-618 assertion lets those tags leave.
+  std::array<std::vector<unsigned>, kWarpIds> killed_atoms_{};
   unsigned kill_epoch_ = 0;
 
   // outbound queues on rate-limited channels

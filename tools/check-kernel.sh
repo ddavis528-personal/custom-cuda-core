@@ -2076,6 +2076,20 @@ else
   bad "a UE that finds DCU's track table full" "not core-fatal: $(grep '^KERNEL' "$l")"
 fi
 ue hit ue-no-track; ue predswap mce-ignore; ue predswap mce-no-record; ue predswap mce-no-kill; ue predswap mce-cause-0; ue atom kill-drop-atomic; ue predswap ue-answer; ue predlane ue-answer-merge
+# OA-618 (OI-322): OOE sends no discard for a kill, so the kill itself ends
+# a killed warp's memops in MIU. ropediv's third UE kills a warp with
+# memops in flight; under the stub MIU (the model has its kill_free_*
+# paths) control kill-keeps-memops ends none of them and the kill never
+# completes.
+kkm="$B/kernel_ue_ropediv_kill-keeps-memops.log"
+CCV_MIU_IMPL=stub CCV_DCU_UE_INJECT=3 "$SKEL" --kernel build/oracle/ropediv/oracle.jsonl >"$kkm.ok" 2>&1
+CCV_MIU_IMPL=stub CCV_DCU_UE_INJECT=3 "$SKEL" --kernel build/oracle/ropediv/oracle.jsonl --break kill-keeps-memops >"$kkm" 2>&1
+if [ "$(field "$kkm.ok" finished)" = 1 ] && [ "$(field "$kkm.ok" check_failures)" = 0 ] &&
+   grep -q '^CHECK rau: the kill never completed' "$kkm"; then
+  say "a kill ends its warps' memops in the stub MIU (OA-618)" "PASS (ropediv UE 3; control kill-keeps-memops caught)"
+else
+  bad "a kill ends its warps' memops in the stub MIU (OA-618)" "run: $(grep -m1 '^KERNEL' "$kkm.ok"); control: $(grep -m1 '^CHECK' "$kkm")"
+fi
 # ue-dirty-recover at every second hit: its dirty line is predswap's only
 # UE there, recovered with its bytes lost, so no machine check hides it.
 CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break ue-dirty-recover >"$(uelog predswap ue-dirty-recover)" 2>&1
@@ -2766,6 +2780,21 @@ elif [ "$n" -gt 0 ]; then
   say "atomkill, MIU model, two memops in flight: A1 holds its record to A3" "PASS (atom-rec-release-a1 refused $n A3s)"
 else
   bad "atom-rec-release-a1 (atomkill, MIU model)" "no A3 refused: $(grep '^KERNEL' "$clog")"
+fi
+# OA-618 (re MI-157, WI-34): a kill sends no bulk discard and drops its
+# warp's queued ones, so with MIU's strays off (CCV_RAU_MIU_STRAYS=0) RAU
+# never sees a ready for a FREE warp. The control keeps the kill's discard.
+OK618="CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_IMPL=model CCV_RAU_MIU_STRAYS=0"
+log="$B/kernel_predkill_oa618.log"
+env $OK618 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$log" 2>&1
+clog="$B/kernel_predkill_kill-discard.log"
+env $OK618 CCV_OOE_CONFIG=inject_kill_discard=1 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$clog" 2>&1
+if [ "$(field "$log" finished)" != 1 ] || grep -q '^CHECK' "$log"; then
+  bad "predkill, a kill sends no discard (OA-618)" "$(grep -m1 '^CHECK' "$log") $(grep '^KERNEL' "$log")"
+elif grep -q "^CHECK rau: rau: MIU sends a ready for warp [0-9]* in FREE" "$clog"; then
+  say "predkill: a kill sends no discard (OA-618)" "PASS (inject_kill_discard refused)"
+else
+  bad "inject_kill_discard (predkill)" "no stray ready caught: $(grep '^KERNEL' "$clog")"
 fi
 # OI-321 (AR-506, OA-619): a held drain's resume_pc names the wait, so
 # widebar's warps parked after a held restore resume at ccv-sim's next PC
