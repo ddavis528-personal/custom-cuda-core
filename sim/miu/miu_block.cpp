@@ -745,11 +745,12 @@ private:
   /// store's drain waits n cycles from its commit (MI-100 (14)).
   /// The RTL's late-completion credit threshold (MA rev 459, re:MI-158 (3))
   /// and its lagged count per completion slot, now and one and two cycles
-  /// back. CCV_MIU_LATE_CMPL_THR=1 holds a late completion on it (pricing
-  /// only); unset, the cycles it would hold are binned.
+  /// back. A late completion is held on it by default (MA rev 466, on
+  /// MI-161's price: S1 +0.038%, coremark128 +0.27%); CCV_MIU_LATE_CMPL_THR=0
+  /// sends past it, binning the cycles it would hold.
   static constexpr unsigned kLateCmplThr = 3;
   std::array<std::array<unsigned, 3>, ccv::kMiuPipes> cr_hist_{};
-  const bool late_cmpl_thr_on_ = [] { const char *v = std::getenv("CCV_MIU_LATE_CMPL_THR"); return v && *v && *v != '0'; }();
+  const bool late_cmpl_thr_on_ = [] { const char *v = std::getenv("CCV_MIU_LATE_CMPL_THR"); return !v || !*v || *v != '0'; }();
   const uint64_t hold_store_ = [] { const char *v = std::getenv("CCV_MIU_HOLD_STORE"); return v ? std::strtoull(v, nullptr, 0) : 0ull; }();
   std::unordered_map<uint64_t, uint64_t> commit_at_;   ///< a held store's commit cycle, by identity
   /// A load's fault, held to its L1 contract cycle (V-44).
