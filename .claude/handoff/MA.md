@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 468,
-DA 141, MI 186, WA 102, DI 200, TI 744, AR 506, SW 7 (SWEEP-1). Pings 2026-12-04: all
+Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 469,
+DA 141, MI 186, WA 102, DI 201, TI 744, AR 506, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -171,4 +171,9 @@ this file's git log (the trim commit after 5bcf2f43).
    fpw/fl2/nsl (else 21 with flop count), fls_cc03h arrival 0. Four CG
    waivers DI's; show block 2%. Waiting: DI's terms row, then TI;
    DCU tab text for DI-159/161 after that. DI-158 CE-miss bound still owed.
+   DI-162 (MA 469): final 52 (MI-163's reaction is LAT_SLOT_GUAR, already
+   in), STORE_READ 232, CCV_DCU_GAP 5 -> TI. Follow-ons by derive:
+   LOAD_QUEUE 240, probe 347, 2nd answer 294, req_id life 586. bctl fixed
+   by hw0_q (25.3 -> 24.6, no NGD finding); six waivers, 26 flops. Close
+   DI-162 once DI posts the block 2% line. DCU tab rev 249 has it all.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
