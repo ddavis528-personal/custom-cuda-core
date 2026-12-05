@@ -134,7 +134,10 @@ struct Config {
   unsigned rename_stages = 3;
   /// Demotion trigger thresholds (CSRs, one per trigger; Q18), each its own
   /// parameter (OI-6); the values wait on OA-8.
-  unsigned demote_fallback = ccv::prov::kDemotionThreshold;
+  /// OA 585 (1): OOE sends no head-stall fallback report; RAU times
+  /// CCV_DEMOTION_THRESHOLD. Nonzero only for the legacy RAU fallback-policy
+  /// runs that set it.
+  unsigned demote_fallback = 0;
   unsigned demote_mlc_miss = ccv::prov::kDemotionThresholdMlc;
   unsigned demote_barrier = ccv::prov::kDemotionThresholdBarrier;
 
@@ -595,6 +598,8 @@ struct Config {
   /// OA 528 (b)'s control: a head waiting on a load retired at acceptance
   /// never trips the MLC trigger.
   bool inject_lra_no_trigger = false;
+  /// OA 582's control: memops_out reports 0 on every trigger.
+  bool inject_mo_zero = false;
   /// N-b's controls (OA 532): a fill that is not its slot's ROB head may
   /// take the slot's reserved unit (must deadlock on the directed test);
   /// a freed late name leaves the late count (conservation must catch it).
@@ -734,6 +739,13 @@ struct Config {
   unsigned slot_verdict_lag = 1;
   /// slot_verdict_lag's control: the verdicts leave at once whatever the lag.
   bool inject_verdict_early = false;
+  /// OA 604's control release-early: a demoting slot's drained goes while
+  /// its map still waits in ooe_ratmap's queue, so RAU may free and reload
+  /// the slot before the map's payload is read.
+  bool inject_release_early = false;
+  /// OA 604 (2)'s control kill-map-send: a kill does not drop its slot's
+  /// waiting map, which then leaves after the kill.
+  bool inject_kill_map_send = false;
   /// A squash that leaves the slot holding entries (squashed with an op in
   /// flight, this squash's or an earlier one's) registers a run of 0 for
   /// this many cycles from the squash's (the go reads that slot's run as 0):
@@ -902,6 +914,11 @@ struct Config {
   /// AR's rev 118's control: the fallback's report claims mlc_miss_seen for
   /// any outstanding head load, before the MLC trigger's threshold.
   bool inject_fallback_claims_mlc = false;
+  /// OA 585 controls: (2) the MLC trigger reported once per head, never
+  /// re-armed; (16) a launched warp's count from 0, and uops counted.
+  bool inject_mlc_no_rearm = false;
+  bool inject_launch_count_zero = false;
+  bool inject_count_uops = false;
   /// OA 475's control: the MLC trigger's split counts every completion as
   /// a true miss, so a hit held past the threshold reads as one.
   bool inject_mlc_split_all_miss = false;
@@ -911,6 +928,9 @@ struct Config {
   bool inject_park_layout_lost = false;
   /// TI-34's control: the memops, barriers and faults carry CTA slot 0.
   bool inject_cta_slot_zero = false;
+  /// OA 588's control discard-head: a to-retirement discard names the entry
+  /// before the head (the old head-1), not the youngest, as its branch.
+  bool inject_discard_head = false;
   /// RI-12's control: a released slot keeps its warp's queued uops, which
   /// the warp's next slot then takes against a count that never held them.
   bool inject_keep_released_uops = false;
@@ -1198,6 +1218,10 @@ struct Status {         ///< ccv_ooe_rau_status
   /// ROB entry and no memop at MIU, until RAU frees the slot. Sent once,
   /// as it rises.
   bool exited = false;
+  /// memops_out (OA 582, DA rev 139): the warp's memops sent to MIU and not
+  /// yet completed, saturating at CCV_P_RAU_MO_THRESH, set only on the
+  /// report that carries the MLC trigger and 0 on every other (OA 585 (4)).
+  unsigned memops_out = 0;
 };
 struct Fault {          ///< ccv_ooe_cru_fault
   uint64_t tid = 0;      ///< the faulting instruction (trace identity; TI-26)
@@ -1241,6 +1265,9 @@ struct Outputs {
   std::vector<Bar> bars;
   /// Kills acknowledged this cycle (kill_ack), by kill epoch.
   std::vector<unsigned> kill_acks;
+  /// OA 604 (2): warps whose map waited in ooe_ratmap's queue when a kill
+  /// named their slot; the adapter drops them unsent.
+  std::vector<unsigned> map_drops;
   void clear() { *this = Outputs(); }
 };
 
@@ -1716,6 +1743,7 @@ private:
     uint8_t owed_row[4] = {};
     unsigned stale_dones = 0;      ///< of those, issues a cancel voided
     bool rcu_done = false, miu_done = false, at_miu = false;
+    bool mo_cnt = false;   // OA 582: a send counted in its slot's mo_out, not yet completed (an atomic counts each of its two)
     uint64_t miu_at = 0;           ///< its first send to MIU (OA 527's acceptance)
     unsigned lra_tag = 0;          ///< OA 527: its rob_tag, once retired at acceptance
     bool late_ret = false;         ///< N-b (b): its unit returned at the MLC-miss stand-in
@@ -1867,6 +1895,12 @@ private:
     uint64_t head_since = 0;                  ///< head-stall timer (demotion)
     unsigned head_seen = ~0u;
     bool stalled_reported = false, miss_reported = false;
+    uint64_t miss_rep_at = 0;                 ///< OA 585 (2): the MLC trigger's last report
+    uint32_t ret_seq = 0;                     ///< OA 585 (16): the last instruction counted retired
+    bool ret_seq_valid = false;
+    /// OA 582: memops sent to MIU and not yet completed (a counter, as the
+    /// RTL keeps it: up at the send, down at the completion).
+    unsigned mo_out = 0;
     uint32_t retired_since_restore = 0;
     uint64_t next_pc = 0;                     ///< after the last retirement
     /// pc_kept (AR 406/408, OA 469/470): rsa is set by a retirement and
@@ -1967,6 +2001,7 @@ private:
   void squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool discard_all = false);
   void releaseEntry(unsigned slot, unsigned idx);
   bool outstanding(const RobEntry &r) const;
+  unsigned moOut(const Slot &s) const;   ///< OA 582
   bool gprAllowed(unsigned slot, unsigned n) const;
   bool predAllowed(unsigned slot, unsigned n) const;
   unsigned allocGpr(unsigned slot);
@@ -2663,6 +2698,10 @@ public:
     int kill_ack = -1;
     uint8_t st[8] = {};                    ///< after control: slotState
     uint32_t dmh = 0;                      ///< demotes held at an atomic, by slot
+    /// OA 604: ooe_ratmap's queue as ooe_slot reads it at the decision: the
+    /// slots whose map still waits past this cycle's pick among those
+    /// waiting (mpw), and whether any waits (mpa).
+    uint32_t mpw = 0; bool mpa = false;
     unsigned warp[8] = {}, wic[8] = {}, barc[8] = {}, cta[8] = {};
     uint32_t ctaid[8] = {};
   };
@@ -2820,6 +2859,13 @@ private:
   struct VerdictHold { uint64_t due; std::vector<RatMap> maps; std::vector<Drained> drained;
                        std::vector<unsigned> acks; uint32_t release = 0; };
   std::vector<VerdictHold> verdict_held_;   ///< slot_verdict_lag: decided, not yet out
+  /// OA 604: ooe_ratmap's queue (one map a cycle, oldest first), by slot
+  /// and warp, as it stands after the cycle's pick; map_read_ the slot its
+  /// pick took last cycle, whose payload is read this cycle (-1 none).
+  struct MapWait { unsigned slot, warp; };
+  std::deque<MapWait> mapq_;
+  int map_read_ = -1;
+  void mapQueueStep();
   /// redirect_send_lag's line: each cycle's redirects and free mask, oldest first.
   std::deque<std::pair<std::vector<Redirect>, uint64_t>> send_line_;
   uint64_t send_free_late_ = 0;   ///< inject_send_free_late's extra cycle

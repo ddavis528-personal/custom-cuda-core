@@ -21,7 +21,7 @@
 `define CCV_CLK ooe_core_clk
 `define CCV_RST ooe_rst_r00h
 module ooe_rnrs #(
-  parameter int N  = 45,
+  parameter int N  = 62,
   parameter int NR = 30,
   parameter int A  = 4,
   parameter int NG = 768,
