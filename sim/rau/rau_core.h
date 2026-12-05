@@ -57,10 +57,11 @@ constexpr unsigned kEpochs = 1u << ccv::prov::kWKillEpoch;
 constexpr unsigned kKillers = 8;                       ///< FET DEC OOE RCU MIU SPM SYU PCA
 constexpr unsigned kMiuAck = 4;                        ///< MIU's place in that order (I11)
 constexpr unsigned kTagNone = 0xff;                    ///< the reserved all-ones tag
-constexpr unsigned kSearchCycles = 9;                  ///< admission's fixed search (WA-4)
+constexpr unsigned kSearchCycles = ccv::prov::kRauSearchLen;   ///< admission's fixed search (WA-4; CCV_P_RAU_SEARCH_LEN)
 /// The search cycle at which the context and barrier-run finders read the
 /// registered maps (WA's C7, C13: WI picks it; both confirmed in cycle 9).
-constexpr unsigned kFindCycle = 1;
+/// CCV_P_RAU_FIND_CYCLE (WI-20 (5); its doc says this meaning, TI-739).
+constexpr unsigned kFindCycle = ccv::prov::kRauFindCycle;
 static_assert(kFindCycle >= 1 && kFindCycle <= kSearchCycles, "a search cycle");
 static_assert(kSpmBytes % kGranule == 0, "SPM is whole granules");
 /// The drain bit is read from the last exit's registration + this (WA-24 (7)).
@@ -69,6 +70,10 @@ constexpr unsigned kDrainRead = ccv::kLatHop + ccv::kLatDrainSlack;
 /// after the kill ends (TI-700 option 2): CCV_LAT_HOP + link_n + bnd_rx - 1,
 /// which TI requires below 9. Within it the ready is dropped, not failed.
 constexpr unsigned kKillRaceWindow = 8;
+/// PF-57's and PF-58's bars (RAU tab, Admission; S18): beat 0 to the first
+/// fet_launch, and a retire to the next admission, zeroing excluded. Each is
+/// asserted only where its preconditions hold; the maxima are stats.
+constexpr unsigned kPf57Cycles = 40, kPf58Cycles = 64;
 
 // ---- codes the channels carry -------------------------------------------------
 
@@ -202,6 +207,25 @@ struct Knobs {
   std::string brk;                 ///< CCV_BREAK, the negative controls
 };
 
+/// Every coverage bin the core can hit, in name order: rau-test fails a hit
+/// of a name not here, and names each one no unit test reaches (WI-19).
+inline constexpr const char *kBins[] = {
+    "admit_abort_enable", "admit_abort_kill", "admit_wait_bar", "admit_wait_bar_frag",
+    "admit_wait_cta", "admit_wait_ctx", "admit_wait_dirty", "admit_wait_spm", "admit_wait_spm_frag",
+    "barrier_exempt_P", "cta_wider_than_tier1", "decline_P", "decline_cmd_credit", "decline_kill",
+    "decline_occmo3", "demote", "demote_no_place", "demote_spare", "dir0_slip", "drain_wait",
+    "fallback_fire", "fallback_waiter_slot", "fault_under_mc", "grid_done", "grid_evt_credit_wait",
+    "grid_zero_ctas", "kill", "kill_host_partial", "kill_host_stale", "kill_machine_check",
+    "kill_mid_migration", "kill_pca_ue", "kill_stale_ack", "kill_watchdog", "launch_credit_wait",
+    "launch_error_T", "launch_error_asid", "launch_error_bar", "launch_error_spm",
+    "launch_error_tag", "mc_skips_drain", "occmo3_by_count", "occmo3_by_occupancy",
+    "occmo3_declined", "parked", "pc_kept_launch", "pc_kept_restore", "pca_done_in_kill_race",
+    "prov_demote", "provisional", "rau_mig_cap", "rau_mig_overlap", "ready", "ready_after_kill_ack",
+    "ready_dropped", "ready_join_multi", "ready_on_parking", "ready_stale", "ready_unowed_stopgap", "refused",
+    "restored", "slot_age_restore", "slot_launch_first", "slot_refill_parked", "slot_restore_first",
+    "syu_alloc_delayed", "syu_ready", "trigger_stale", "zero_credit_wait", "zero_queued_2",
+};
+
 /// What the core reports to its host: failures, coverage bins, stats.
 struct Hooks {
   std::function<void(const std::string &)> fail = [](const std::string &) {};
@@ -231,6 +255,8 @@ public:
   bool killActive() const { return killing(); }
   unsigned killKind() const { return kill_kind_; }
   bool isDead() const { return dead_; }
+  /// The ready order, oldest first (rau-test's join-order check only).
+  std::vector<unsigned> readyOrder() const { return {ready_.begin(), ready_.end()}; }
 
   // ---- state, as the tab's Structures names it ----
   enum class W : uint8_t { Free, Queued, Active, Demoting, DemotingExited, Parking, Parked, Restoring };
@@ -259,6 +285,7 @@ public:
     uint32_t mask = 0;                       ///< its contexts
     bool cfg_pend = false, cfg_sent = false; ///< miu_cta + syu_alloc alloc
     bool syu_free_pend = false;
+    unsigned dealt = 0;                      ///< admit-per-warp: contexts dealt so far
     bool zero_pend = false;
     bool drained = false;
     uint64_t last_exit = 0;                  ///< drain read from here + kDrainRead
@@ -302,6 +329,7 @@ private:
   void search(Out &o);
   void stepSearch(unsigned j, unsigned gi, Out &o);
   void admit(unsigned s, unsigned gi, uint32_t m, Out &o);
+  void dealWarp(Out &o);
   // register half
   void takeCfg(const Cfg &c);
   void takeBeat(const Beat &b);
@@ -327,6 +355,11 @@ private:
   bool before(unsigned a, unsigned b) const;   ///< the free-slot order's key
   bool isReady(unsigned w) const { return ctx_[w].ready_miu && ctx_[w].ready_syu; }
   void readyJoin(unsigned w);
+  void flushJoins();
+  void countDecline(const char *s) {
+    if (k_.brk == "decline-same-cycle") ++stat_[s];
+    else ++decl_pend_[s];
+  }
   void readyLeave(unsigned w);
   void freeContext(unsigned w);
   void retire(unsigned s);
@@ -403,6 +436,8 @@ private:
   unsigned P_ = 0, demotion_threshold_ = 0;
   // the ready order: ready QUEUED and PARKED warps, in the order they became ready
   std::deque<unsigned> ready_;
+  uint32_t join_now_ = 0;   ///< this cycle's joins, appended lowest context first (flushJoins)
+  std::map<std::string, uint64_t> decl_pend_;   ///< declines decided this cycle, counted next
   // the fallback
   unsigned fb_count_ = 0;
   bool fb_fired_ = false;
@@ -416,6 +451,7 @@ private:
   unsigned search_grid_ = 0;
   uint32_t found_ctx_ = 0;
   int found_bar_ = -1, found_spm_ = -1;
+  unsigned deal_rr_ = 0;                ///< admit-per-warp: the next CTA slot dealt to
   int admit_pend_ = -1;                 ///< the CTA slot whose miu_cta and syu alloc wait
   // launches and migrations in flight between their halves
   std::optional<FetLaunch> fet_next_;   ///< t + 1 after its ooe_alloc launch
@@ -429,6 +465,10 @@ private:
   unsigned kill_kind_ = 0;              ///< kCauseHost, kCauseFault, kCauseMachine
   uint32_t kill_mask_ = 0, kill_grids_ = 0;
   unsigned kill_epoch_ = 0;
+  // PF-57 and PF-58 (S18): a span open while its preconditions held at its start.
+  uint64_t pf57_at_ = ~0ull, pf58_at_ = ~0ull, pf58_excl_ = 0;
+  unsigned pf57_tag_ = 0;
+  uint64_t pf57_max_ = 0, pf58_max_ = 0;
   uint64_t kill_start_at_ = 0;          ///< the open kill's registration cycle (PI-7 (3) (f))
   uint32_t mig_open_ = 0;               ///< warps with a migration command sent and its PCA done not in (PI-7 (3))
   KillOut last_kill_;                   ///< the kill fabric as driven last cycle (PI-7 (3))

@@ -38,7 +38,7 @@
 // runs OA-17's directed case.
 //===----------------------------------------------------------------------===//
 module ooe_confirm #(
-  parameter int N = 45     // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
+  parameter int N = 62     // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
 ) (
   input  logic [N-1:0]   iss_cq01h,      // issued and unconfirmed
   input  logic [N*N-1:0] dep_cq01h,      // row i, column j: i waits on j

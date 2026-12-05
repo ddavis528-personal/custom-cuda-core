@@ -211,9 +211,14 @@ struct Cyc {
 std::deque<std::vector<Core::RobLog::Alloc>> hist;
 size_t fillLag() { return 2; }
 
+// The bench's per-entry tables are indexed by rob_tag (slot in the high
+// bits, index in the low LD), which is not s * D + i once D is no power of
+// two (D 36, DA rev 139).
+constexpr unsigned NT = S << LD;
+unsigned tagOf(unsigned s, unsigned i) { return s << LD | i; }
 bool slotOf(unsigned tag, unsigned &s, unsigned &i) {
   s = tag >> LD;
-  i = tag & (D - 1);
+  i = tag & ((1u << LD) - 1);
   return s < S;
 }
 bool hasEvent(const Core::RobLog &r, unsigned s) {
@@ -223,12 +228,12 @@ bool hasEvent(const Core::RobLog &r, unsigned s) {
 }
 
 // ROB_DEBUG: a shadow of each tag's dones owed, as the RTL counts them.
-std::vector<int> owed_dbg(S * D, 0);
+std::vector<int> owed_dbg(NT, 0);
 std::vector<unsigned> tl_dbg(S, 0);
-std::vector<std::string> hist_dbg(S * D);
+std::vector<std::string> hist_dbg(NT);
 // Each tag's branch fields, from its allocation: a done on it is routed to
 // slot BS, and the controls read its prediction.
-std::vector<Core::RobLog::Alloc> br_of(S * D);
+std::vector<Core::RobLog::Alloc> br_of(NT);
 unsigned long long br_two = 0;
 
 // A cycle's dones by slot (-1 none): a branch's on slot BS, the rest from
@@ -241,7 +246,7 @@ std::vector<int> doneSlots(const Core::RobLog &r) {
   bool br_seen = false;
   for (size_t k = 0; k != r.done.size(); ++k) {
     const unsigned t = r.done[k];
-    const bool br = t < S * D && br_of[t].br && (k >= r.dpay.size() || r.dpay[k].row == 0);
+    const bool br = t < NT && br_of[t].br && (k >= r.dpay.size() || r.dpay[k].row == 0);
     if (br && !br_seen && control != "branch-off-slot") { sl[BS] = int(k); br_seen = true; }
     else { if (br && br_seen) ++br_two; rest.push_back(k); }
   }
@@ -264,9 +269,9 @@ std::vector<int> doneSlots(const Core::RobLog &r) {
 // sections it holds, the predicate it allocated under rename_preds.
 struct Frees { std::vector<uint8_t> g, p; };
 std::map<unsigned long long, Frees> sq_frees;
-std::vector<unsigned long long> alloc_cyc(S * D, 0);
+std::vector<unsigned long long> alloc_cyc(NT, 0);
 std::map<unsigned, Core::RobLog::Alloc> held;   // squashed, held for an op in flight
-std::vector<uint8_t> killed(S * D, 0);           // squashed before its fill landed
+std::vector<uint8_t> killed(NT, 0);           // squashed before its fill landed
 bool kill_dropped = false;
 std::vector<Core::RobLog::Alloc> late_fl;   // late-fill: the cycle's fills it holds back
 bool late_done = false;
@@ -295,10 +300,10 @@ bool unfilledAt(unsigned tag, unsigned long long q) { return alloc_cyc[tag] + fi
 void account(Cyc &c) {
   const unsigned long long q = c.n;
   squashes += c.r.squash.size();
-  std::vector<uint8_t> unf(S * D, 0);
+  std::vector<uint8_t> unf(NT, 0);
   for (const auto &e : c.r.sq_ent) {
     const unsigned t = e.first;
-    if (t >= S * D) continue;
+    if (t >= NT) continue;
     ++sq_ents;
     const Core::RobLog::Alloc &a = br_of[t];
     if (unfilledAt(t, q)) {
@@ -320,7 +325,7 @@ void account(Cyc &c) {
     held.erase(it);
   }
   std::vector<unsigned> rsf;
-  for (unsigned t : c.r.rsf) if (t >= S * D || !unf[t]) rsf.push_back(t);
+  for (unsigned t : c.r.rsf) if (t >= NT || !unf[t]) rsf.push_back(t);
   c.r.rsf = rsf;
 }
 
@@ -383,14 +388,14 @@ void resetRtl() {
   redirReset();
   dut->lead_off = control == "rd-unled" ? 1 : control == "ckf-unled" ? 2 : 0;
   hist.clear();
-  br_of.assign(S * D, Core::RobLog::Alloc());
-  alloc_cyc.assign(S * D, 0);
-  killed.assign(S * D, 0);
+  br_of.assign(NT, Core::RobLog::Alloc());
+  alloc_cyc.assign(NT, 0);
+  killed.assign(NT, 0);
   sq_frees.clear();
   held.clear();
   act1 = act2 = false;
   tl_dbg.assign(S, 0);
-  owed_dbg.assign(S * D, 0);
+  owed_dbg.assign(NT, 0);
   // A core can end a cycle after a lead promised it more (a done next
   // cycle); the first reset edge, before the flopped reset rises, still
   // sees that lead. No assertion looks across the reset.
@@ -424,8 +429,8 @@ void driveFills(const std::vector<Core::RobLog::Alloc> &alloc) {
     // landed never comes (its names are never freed, the kill count waits).
     if (control == "drop-killed-fill" && !kill_dropped)
       for (auto it = fl.begin(); it != fl.end(); ++it)
-        if (it->slot < S && killed[it->slot * D + it->idx]) { fl.erase(it); kill_dropped = true; break; }
-    for (const auto &a : fl) if (a.slot < S) killed[a.slot * D + a.idx] = 0;
+        if (it->slot < S && killed[tagOf(it->slot, it->idx)]) { fl.erase(it); kill_dropped = true; break; }
+    for (const auto &a : fl) if (a.slot < S) killed[tagOf(a.slot, a.idx)] = 0;
     unsigned l = 0;
     for (const auto &a : fl) {
       if (l == A) { fail("more fills than lanes", 0, l, unsigned(fl.size())); break; }
@@ -474,10 +479,10 @@ void drive(const Cyc &c, const Cyc &nx) {
         ++mismatches;
       }
       tl[a.slot] = (a.idx + 1) % D;
-      owed_dbg[a.slot * D + a.idx] = 0; hist_dbg[a.slot * D + a.idx] = "A" + std::to_string(cycles);
+      owed_dbg[tagOf(a.slot, a.idx)] = 0; hist_dbg[tagOf(a.slot, a.idx)] = "A" + std::to_string(cycles);
     }
-    for (unsigned t : r.owe) if (t < S * D) { ++owed_dbg[t]; hist_dbg[t] += " o" + std::to_string(cycles); }
-    for (unsigned t : r.done) if (t < S * D) {
+    for (unsigned t : r.owe) if (t < NT) { ++owed_dbg[t]; hist_dbg[t] += " o" + std::to_string(cycles); }
+    for (unsigned t : r.done) if (t < NT) {
       hist_dbg[t] += " d" + std::to_string(cycles);
       if (--owed_dbg[t] < 0 && mismatches < 3) {
         std::fprintf(stderr, "ROB_DEBUG cycle %llu: tag %u done with none owed: %s\n", cycles, t, hist_dbg[t].c_str());
@@ -498,8 +503,8 @@ void drive(const Cyc &c, const Cyc &nx) {
     setField(dut->al_pc_cq02h, al * 31, 31, a.pclo);
     setField(dut->al_pchi_cq02h, al * 16, 16, a.epchi);
     setField(dut->al_gm_cq02h, al * 32, 32, a.egmask);
-    br_of[a.slot * D + a.idx] = a;
-    alloc_cyc[a.slot * D + a.idx] = c.n;
+    br_of[tagOf(a.slot, a.idx)] = a;
+    alloc_cyc[tagOf(a.slot, a.idx)] = c.n;
     ++n[a.slot];
     ++allocs;
     nops += a.nop;
@@ -544,7 +549,7 @@ void drive(const Cyc &c, const Cyc &nx) {
   // The outcome rides slot BS (don't-care elsewhere).
   if (sl[BS] >= 0 && size_t(sl[BS]) < r.dpay.size()) {
     const Core::RobLog::DonePay &d = r.dpay[size_t(sl[BS])];
-    const Core::RobLog::Alloc &b = br_of[r.done[size_t(sl[BS])] % (S * D)];
+    const Core::RobLog::Alloc &b = br_of[r.done[size_t(sl[BS])] % NT];
     bool taken = d.taken;
     uint32_t mask = d.mask;
     // right-always: every outcome agrees with its prediction (a missed
@@ -705,7 +710,7 @@ void check(const Cyc &c, const Cyc *prev) {
       if (v != (ci[q] >= 0)) { fail("store commit differs", q, v, ci[q] >= 0); continue; }
       if (!v) continue;
       ++commits;
-      const unsigned want = q * D + unsigned(ci[q]);
+      const unsigned want = tagOf(q, unsigned(ci[q]));
       if (getField(dut->cmt_tag_cq03h, q * TW, TW) != want) fail("store commit tag differs", q, getField(dut->cmt_tag_cq03h, q * TW, TW), want);
     }
   }
@@ -914,11 +919,11 @@ void hook(const Core &c) {
       const unsigned long long lo = std::strtoull(w, nullptr, 10);
       if (cycles + 12 >= lo && cycles <= lo + 4) {
         std::string t = "TRACE " + std::to_string(cycles) + " t" + std::to_string(cg.t) + ":";
-        for (const auto &a : pend.r.alloc) t += " A" + std::to_string(a.slot * D + a.idx);
+        for (const auto &a : pend.r.alloc) t += " A" + std::to_string(tagOf(a.slot, a.idx));
         for (const auto &q : pend.r.squash) t += " SQ" + std::to_string(q.slot) + "/" + std::to_string(q.keep);
         for (const auto &e : pend.r.sq_ent) t += std::string(e.second ? " h" : " s") + std::to_string(e.first);
         for (unsigned x : pend.r.hrel) t += " R" + std::to_string(x);
-        for (const auto &q : pend.r.ret) t += " ret" + std::to_string(q.slot * D + q.idx);
+        for (const auto &q : pend.r.ret) t += " ret" + std::to_string(tagOf(q.slot, q.idx));
         for (unsigned x : pend.r.miu) t += " m" + std::to_string(x);
         for (unsigned x : pend.r.done) t += " d" + std::to_string(x);
         for (unsigned x : pend.r.cmpl) t += " c" + std::to_string(x);

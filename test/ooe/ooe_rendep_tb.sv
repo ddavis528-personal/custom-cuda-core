@@ -9,7 +9,7 @@
 // u_dep.
 //===----------------------------------------------------------------------===//
 module ooe_rendep_tb #(
-  parameter int N  = 45,
+  parameter int N  = 62,
   parameter int NR = 30,
   parameter int A  = 4,
   parameter int NG = 768,
