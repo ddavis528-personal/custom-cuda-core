@@ -1979,6 +1979,67 @@ int main(int argc, char **argv) {
                     (unsigned long long)b.h.peaks["dcu_wait_max"], (unsigned long long)b.h.bins["dcu_ce_reread"]);
     });
 
+  // DI-158, MA rev 465 (b): an answer on a fill's victim never parks. A
+  // set's eight lines are warm and a ninth misses; lines 1-7 are read round
+  // robin (a read every 4 cycles), so line 0 is the PLRU victim. A first
+  // run finds the cycle P of the fill's pick; then line 0 is read once, k
+  // cycles before P (its PLRU touch lands after the pick), with MIU's
+  // response credits stopped from then to P + 12, so its answer is lost on
+  // the reserved victim: it relooks (after the write, a miss). relook-ce:
+  // every read a CE, so the read's second answer comes from the relook,
+  // never a park entry. victim-hit-parks, the control, parks it, and the
+  // fill's CHECK (or the re-read's) refuses.
+  for (const char *mode : {"relook", "relook-ce", "victim-hit-parks"})
+    test(std::string("park-victim-").append(mode).c_str(), [&] {
+      const bool ctl = std::string(mode) == "victim-hit-parks";
+      const bool ce = std::string(mode) == "relook-ce";
+      uint64_t rl = 0, cerl = 0, second = 0, P = 0;
+      bool refusedAny = false;
+      std::string fail;
+      for (int k = -1; k != 10; ++k) {   // -1: the run that finds P
+        Config c = cfg(9);
+        if (ctl) c.brk = mode;
+        if (ce) c.ecc_every = 1, c.ce_second = true;
+        Bench b(c);
+        std::vector<uint64_t> a;
+        for (unsigned w = 0; w != 9; ++w) a.push_back(0x10000 + uint64_t(w) * c.sets * kLineBytes);   // one set
+        for (unsigned w = 0; w != 8; ++w) warm(b, a[w], 60 + w);
+        const uint64_t T = b.t;
+        b.reqs[T].push_back(rd(0, 9, a[8]));
+        unsigned id = 10;
+        for (uint64_t d = 0; d < 80; d += 4, ++id) b.reqs[T + 1 + d].push_back(rd(1 + unsigned(d / 4) % 3, id, a[1 + (d / 4) % 7]));
+        if (k < 0) {
+          const uint64_t v0 = b.h.bins["dcu_victim_plru"] + b.h.bins["dcu_victim_invalid"];
+          while (b.t < T + 200 && b.h.bins["dcu_victim_plru"] + b.h.bins["dcu_victim_invalid"] == v0) b.run(b.t + 1);
+          P = b.t - 1;
+          EXPECT(b.t < T + 200, "the fill picked its victim");
+          continue;
+        }
+        const uint64_t at = P - uint64_t(k);
+        b.reqs[at].push_back(rd(3, 50, a[0]));
+        b.run(at);
+        b.cred = 0;
+        b.run(P + 12);
+        b.cred = 8;
+        b.run(T + 400);
+        rl += b.h.bins["dcu_np_relook"];
+        cerl += b.h.bins["dcu_np_ce_relook"];
+        second += b.h.bins["dcu_ce_second"];
+        if (ctl) refusedAny |= refused(b, "pinned for a parked answer") || refused(b, "changed before its re-read");
+        else if (!b.h.fails.empty() && fail.empty()) fail = b.h.fails[0];
+        if (!ctl) EXPECT(b.rsp(50), "k %d: line 0's read answered", k);
+      }
+      if (ctl) {
+        EXPECT(refusedAny, "the control is refused");
+        return;
+      }
+      EXPECT(fail.empty(), "%s", fail.c_str());
+      if (ce) EXPECT(cerl >= 1, "a CE'd read on the victim relooked: %llu", (unsigned long long)cerl);
+      else EXPECT(rl >= 1, "a lost answer on the victim relooked: %llu", (unsigned long long)rl);
+      std::printf("  park-victim-%s: pick at cycle %llu, relooks %llu, ce relooks %llu, ce second %llu\n", mode,
+                  (unsigned long long)P, (unsigned long long)rl, (unsigned long long)cerl, (unsigned long long)second);
+    });
+
   // MA rev 443 (3a): a CE's re-read counts as its load's read in the
   // same-line order, so a younger store to the line, queued before the CE
   // was found, waits for it and stays out of the second answer.

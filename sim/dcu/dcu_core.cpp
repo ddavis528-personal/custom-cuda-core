@@ -548,6 +548,28 @@ bool Core::parkCapped(unsigned b) const {
   return n >= c_.park_bank;
 }
 
+bool Core::victimHit(const Rsp &x) const {
+  if (x.way < 0 || c_.brk == "victim-hit-parks") return false;
+  const Way &v = l1_[size_t(x.way)];
+  if (!v.valid || v.line != x.pa) return true;   // written (or invalidated) since its read
+  auto it = v.rsv >= 0 ? miss_.find(unsigned(v.rsv)) : miss_.end();
+  return it != miss_.end() && it->second.line != x.pa;   // a fill's victim; an upgrade keeps its line
+}
+
+/// The relook (DI-158, MA rev 465 (b)): the lookup again, its tags read
+/// anew (a re-read, so no fold compare), in its bank's queue from the next
+/// cycle. Its entry credit, if the answer held it, goes with it; its load
+/// queue bound counts from now.
+void Core::npRelook(const Rsp &x, bool holds) {
+  Req q = x.rq;
+  q.reread = true;
+  q.np_relook = true;
+  q.ent_gone = !holds;
+  q.qd = now_;
+  const unsigned b = bankOf(x.pa);
+  bq_[b].push_back(Acc{Acc::Look, x.born - dOff(), now_ + 1, x.pa, q, 0, {}});
+}
+
 bool Core::pinned(uint64_t line) const {
   // A CE's re-read pending (MA rev 443 (3b)): its way is not a victim and
   // no probe of it completes until the re-read; ce-reread-unpinned, the
@@ -676,14 +698,12 @@ bool Core::eligible(unsigned b, size_t i) const {
     // (the RTL's form: its way is known a cycle after its snapshot, the
     // write a cycle on, however late the snapshot; DI-43)
     if (c_.victim_at >= 2 && a.fb != ~0u && now_ < a.born + 2) return false;
-    if (a.fb != ~0u) {   // its victim is a parked answer's line: it waits for the re-read (MA rev 408)
-      auto mi = miss_.find(a.fb);
-      if (mi != miss_.end() && mi->second.way >= 0) {
-        const Way &v = l1_[size_t(mi->second.way)];
-        if (v.valid && v.line != a.line && pinned(v.line)) return false;
-      }
-      if (pinned(a.line)) return false;   // an upgrade's fill rewrites the parked line itself
-    }
+    // No pin on its victim holds it (DI-158, MA rev 465 (b), which drops
+    // MA rev 408's hold): the pick skipped pinned ways, and no answer on a
+    // reserved victim parks after it (victimHit()); fillWrite() CHECKs it.
+    // An upgrade's fill rewrites the parked line itself, whose way it did
+    // not pick: that hold stays (part 3, not yet in the RTL).
+    if (a.fb != ~0u && pinned(a.line)) return false;
     if (c_.brk == "dcu-wb-early") return true;
     for (size_t j = 0; j != i; ++j)
       if (bq_[b][j].k == Acc::EvictR && bq_[b][j].fb == a.fb) return false;
@@ -751,7 +771,9 @@ void Core::serveLook(const Req &r, uint64_t born) {
     // hit (ce-reread-unpinned, the control, lets the way go).
     auto it = ce_open_.find(r.pa);
     if (it != ce_open_.end()) ce_open_.erase(it);
-    if (!w || int(w - l1_.data()) != r.ce_way)
+    // A relook (DI-158) looks the line up anew: once the fill has written,
+    // it misses, and the fill's answer is the corrected second one.
+    if (!r.np_relook && (!w || int(w - l1_.data()) != r.ce_way))
       h_.fail(fmt("dcu: a CE's re-read of line %llx did not find the way its first read hit", r.pa));
   }
   if (r.op == Op::Store && rsvDirty(w)) {   // back in its queue, its credit out
@@ -958,6 +980,8 @@ void Core::serveLook(const Req &r, uint64_t born) {
   if ((late || r.reread) && c_.brk != "late-own-slot") s.bank = int(b);
   s.pa = r.pa;
   s.way = int(w - l1_.data());
+  s.has_rq = true;
+  s.rq = r;
   if (hold && !ce_again) s.ent = int(b);   // a CE answered again: its re-read returns the entry
   // The park's per-set reservation (MA rev 408): parked answers plus reads
   // issued and not yet answered in a set stay within ways - 1, so a victim
@@ -988,6 +1012,15 @@ void Core::serveLook(const Req &r, uint64_t born) {
     x.reread = true;   // its entry, if still held, leaves at its read (or its launch, under late_credit)
     x.ce_fix = true;
     x.ce_way = s.way;
+    // DI-158, MA rev 465 (b): on a way a fill holds, the second answer is
+    // no park entry and no pin: it looks the line up again, a miss once the
+    // fill has written (the fill's answer, corrected), else a corrected
+    // re-read; its entry credit stays with it.
+    if (victimHit(s)) {
+      h_.hit("dcu_np_ce_relook");
+      npRelook(s, !r.ent_gone);   // a CE answered again keeps its entry (above)
+      return;
+    }
     ce_open_.insert(r.pa);
     if (c_.park_bank) {
       // DI-153, MA rev 460: the second answer is the park's. dcu_park
@@ -2174,6 +2207,13 @@ void Core::fillWrite(unsigned id) {
   Way &w = l1_[size_t(m.way)];
   if (m.vdirty && !m.vread)
     h_.fail(fmt("dcu: the fill of line %llx wrote over dirty victim %llx before its read", m.line, m.vline));
+  // CHECK (DI-158, MA rev 465 (b)): no pin names the line the fill writes
+  // over (a parked answer's, a CE's re-read): the pick skipped pinned ways
+  // and nothing parks on a reserved one. victim-hit-parks, the control,
+  // parks such answers, and this (or the re-read's own CHECK) must fire.
+  if (w.valid && w.line != m.line && pinned(w.line))
+    h_.fail(fmt("dcu: the fill of line %llx wrote over line %llx, pinned for a parked answer's re-read (DI-158)",
+                m.line, w.line));
   // DI-42: the fill's fold write, when it changes the way's entry (dcu_bctl
   // skips an unchanged one), opens the set's read-after-write margin.
   if (!w.fvalid || fold(w.line) != fold(m.line)) {
@@ -2748,6 +2788,15 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
         h_.peak("dcu_rsp_wait_max", t - it->born);
       }
       if (it->fid >= 0) h_.hit("dcu_fill_rsp_wait");
+      if (it->bank >= 0 && !it->parked && it->way >= 0 && c_.brk != "dcu-no-park" && it->has_rq && victimHit(*it)) {
+        // DI-158, MA rev 465 (b): its way is a fill's victim (or written
+        // since its read): it never parks, as its re-read would find the
+        // fill's line; it looks up again, its entry credit with it.
+        h_.hit("dcu_np_relook");
+        npRelook(*it, it->ent >= 0);   // a late answer's credit (MA rev 411 (a)) goes with it
+        it = late_.erase(it);
+        continue;
+      }
       if (it->bank >= 0 && !it->parked && it->way >= 0 && c_.brk != "dcu-no-park") {
         if (parked < c_.park) {
           it->parked = true;

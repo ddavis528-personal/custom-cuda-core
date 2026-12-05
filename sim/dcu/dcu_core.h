@@ -76,6 +76,10 @@ struct Req {
   bool ent_gone = false; ///< its entry credit went back already (a re-read, a relook)
   bool ce_fix = false;   ///< a CE's second answer: the line re-read through bstm's corrector (MA rev 441 (2))
   int ce_way = -1;       ///< ce_fix: the way its first read hit (MA rev 443 (3b))
+  /// DI-158, MA rev 465 (b): a relook of a read whose answer hit a fill's
+  /// victim (reserved, or its line already written) and could not park:
+  /// it looks its line up again, a miss once the fill has written.
+  bool np_relook = false;
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
   uint64_t seq = 0;      ///< landing order, slot order within a cycle: its age in the same-line order (MA rev 444)
 };
@@ -127,6 +131,10 @@ struct Rsp {
   /// reads (DCU tab, "Where the park, pin and level sit" (1)).
   bool has_cfx = false;
   Req cfx;
+  /// A bank hit's own lookup, for a relook (DI-158, MA rev 465 (b)): an
+  /// answer on a fill's victim never parks; lost, it looks up again.
+  bool has_rq = false;
+  Req rq;
 };
 
 /// A request launched on ccv_dcu_mlc_req.
@@ -480,6 +488,10 @@ private:
   }
   bool parkReread(unsigned b);
   void parkTick();
+  /// DI-158, MA rev 465 (b): an answer whose way a fill holds (reserved
+  /// from its victim pick to its write, or written since) never parks.
+  bool victimHit(const Rsp &x) const;
+  void npRelook(const Rsp &x, bool holds);
   /// A CE's entry, written at the read's D7 (seen from D8): merged into the
   /// read's own lost entry if it parked, else a new entry (DI-153).
   struct CePend {
