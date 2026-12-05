@@ -67,7 +67,7 @@ public:
         {"saves", s.saves}, {"restores", s.restores}, {"ce", s.ce}, {"ue", s.ue},
         {"bank_stall", s.bank_stall}, {"restore_bank_turn", s.restore_bank_turn},
         {"rows_written", s.rows_written}, {"rows_sent", s.rows_sent}, {"dead_rows", s.dead_rows},
-        {"idle_cycles", s.idle_cycles}, {"max_write_wait", s.max_write_wait}, {"max_kill_ack", s.max_kill_ack}};
+        {"idle_cycles", s.idle_cycles}, {"max_write_wait", s.max_write_wait}, {"max_kill_ack", s.max_kill_ack}, {"max_row_gap", s.max_row_gap}};
     for (const auto &e : c) std::fprintf(f, "    \"%s\": %llu,\n", e.first, (unsigned long long)e.second);
     auto list = [&](const char *n, const std::vector<unsigned> &v, bool last) {
       std::fprintf(f, "    \"%s\": [", n);
@@ -104,6 +104,8 @@ private:
       c.inject_two = got == 4;
     }
     if (const char *s = std::getenv("CCV_PCA_CE_THRESHOLD")) c.ce_threshold = unsigned(std::atoi(s));
+    // The row stream's check counts RCU's credits on the skeleton's loop.
+    c.row_loop = 9;
     cfg_ = c;
     return c;
   }
@@ -161,6 +163,10 @@ private:
     for (size_t i = 1; i < rcmd.size(); ++i) in.cmd_warps |= 1u << (get(rcmd.at(i).payload, c.rau_pca_mig, "warp_id") & 31);
     const unsigned dl = field(c.rcu_pca, "row_data").lsb;
     for (size_t i = 1; i < rrow.size(); ++i) in.row_warps |= 1u << (get(rrow.at(i).payload, c.rcu_pca, "warp_id") & 31);
+    for (size_t i = 0; i < rrow.size(); ++i)
+      if (rrow.at(i).arrived == now_)
+        in.row_land = P::RowLand{unsigned(get(rrow.at(i).payload, c.rcu_pca, "warp_id")),
+                                 unsigned(get(rrow.at(i).payload, c.rcu_pca, "mig_row"))};
     if (!rrow.empty()) {
       const Bits &m = rrow.front().payload;
       P::RowMsg r;
