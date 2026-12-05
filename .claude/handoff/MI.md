@@ -49,9 +49,9 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 450, OA 618, AR 505, TI 729, DI 177, MI 180, OI 521, IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 450, OA 618, AR 505, TI 729, DI 177, MI 181, OI 521, IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
-SW 7 (SWEEP-1: source 99914fa7, merged). Next MI row: MI-158. Older detail is in this file's git history.
+SW 7 (SWEEP-1: source 99914fa7, merged). Next MI row: MI-159. Older detail is in this file's git history.
 
 ## Open work, most urgent first
 - After OI lands OA-618 (a) (a kill sends no discard; MI-157, WI-34): add CHECK discard_free_warp and
@@ -59,10 +59,12 @@ SW 7 (SWEEP-1: source 99914fa7, merged). Next MI row: MI-158. Older detail is in
 - pf55 (OI-320, a7004f28): take it from SW's next sweep source, not by hand. Merging it into fcd438528
   conflicts in TI's tools/check-kernel.sh (ce_second_answer rename vs l1_ecc_fix transp4 62); told TI and OI.
   Plain git merge/merge-tree hang on its 3 bases; sweep-merge returns at once.
-- miu_out (slice 2c): RTL + bench pass in scratchpad out/ (miu_out.sv, miu_ecc.sv, out_tb.cpp; controls
-  collide, stall, noflag, late fail as required). miu_late dl output (keep copy) drafted in out/miu_late.sv.
-  Next: move into rtl/miu + test/miu, register unit, lint, check-cg/ngd; MI row to MA: cr threshold 3 not 2,
-  miu_late dl lead, port arrivals for miu_out inputs.
+- miu_out (slice 2c): in rtl/miu + test/miu on mi-spare (a5f2486da..da500b0d2, local, unpushed): bench,
+  controls collide/stall/noflag/late, unit registered, lint clean. miu_ecc gives a flag per code word.
+  Waits on MI-158 (rev 181): MA picks the read_data depth fix (24.6 from 0, 25.6 at arrival 1; MI prefers
+  arrival <= 0.4), sets miu_out's port budgets (then write rtl/miu/miu_out.ngd.json "by": "MA"), rules
+  cr threshold 3 and miu_late's dl; TI adds a cr_cnt unit at miu_out's params (its 16 ungated flops).
+  Then check-ngd/cg, gate-push. Next after: MA-54's free generator.
 - IN PROGRESS slice 2c RTL. miu_ext committed locally (unpushed): bench ext_tb + controls early/nofill/
   nomask/line; miu_rsp gains xz_cm13h ({xfer_size, xfer_signed}). NGD to flops: xs 20.2, rd 14.8, dw 13.4,
   xz 12.5. rd arrival 1 is MA rev 311; MI-152 (rev 175): MA rev 442 granted 2.0 for xs/dw/xz/rv; ngd.json written; pushing:
