@@ -22,17 +22,21 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## RTL in flight (most urgent)
-- rau_kill PUSHED (cebbd21cb, SCOPED PASS; WA ruled WI-44 at rev 103).
-- rau_intake committed locally c1f9d3a9f, NOT pushed: waits on WI-48
-  (WI rev 71, WA notified): payload out 5.3 vs 5 (ask out 6), boundary
-  asid 12.6-14.3 in (ask 15, or latched asid), kgrid/kreq ~12 (ask 13),
-  and the grid_evt timing shift (model aligned in sim/rau, rau-test PASS).
-  On WA's answer: edit rtl/rau/rau_intake.ngd.json (add asid/kgrid/kreq
-  arrivals, payload required), check-ngd --unit rau_intake clean, then
-  CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-5f99894c-6m6fgl tools/gate-push.sh.
-  Bench + 5 controls PASS (test/rau/run-rtl.sh); check-cg: 84 of 88
-  outside gates, no waivers. The model change may move kernel cycles:
-  the gate's kernel/svh sections will show it.
+- rau_kill pushed at cebbd21cb. Local, NOT pushed: c1f9d3a9f (rau_intake),
+  c90466439 (WA's Q-a of re:WI-48: kph cleared at an entry's free; model
+  test kill-marks-free + control kph-across-free; rau_kill fpv_q in kc's
+  gate + bench control keepph; rau_intake.ngd.json at WA's ruled numbers),
+  69b4c5cc9 (SWEEP-2 merge of e3c927a5; cg-waivers.json union by hand),
+  1776a3d74 (ph waiver text).
+- Push waits on WI-49 (WI rev 72, WA notified): rau_kill kgrid 16.1 / kreq
+  13.1 in (25.1, +0.1 from ABC noise; eight variants tried); asked kgrid in
+  17 (arrival 8), kreq in 14 (arrival 11) in rtl/rau/rau_kill.ngd.json. On
+  the ruling: edit that file, check-ngd --unit rau_kill and rau_intake
+  clean, then CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-5f99894c-6m6fgl
+  tools/gate-push.sh and gate-wait. Benches: run-rtl.sh PASS, 10 controls.
+  rau-test PASS (37 controls). The model's grid_evt shift may move kernel cycles.
+- WI-50 (WA): rau_admit's last-cycle kill abort (C10/C11); WI recommends a
+  conservative abort plus one rau_kill export 'a start may come next'.
 - Measure one unit: tools/bg-run.sh <n> bash -c 'export PATH="$PWD/tools/shim:$PATH"
   CCV_JOBS=2; python3 tools/check-ngd.py --unit U; python3 tools/check-cg.py --unit U'.
   A kept copy needs (* keep *) on BOTH registers. Lint misparses 1'b0 in
@@ -40,8 +44,6 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Next: rau_admit (scratchpad ri/admit-spec.md, ri/admit-ports.md;
   WI-46, WI-47 ruled WA rev 107; controls noreset, killins, ctxsend,
   rdstale; answer G5), then rau_ctx, then parent rau.
-- Open corner for integration: rau_kill's ph bits can latch onto an
-  entry freed in the same cycle.
 
 ## Register state
 WI tab a6f35a42-72ad (WA made it; table ids: Opens m8yvbw8rqgz.663, Responses
