@@ -204,8 +204,8 @@ struct Config {
   unsigned ecc_every = 0;        ///< CCV_DCU_ECC_INJECT: a stored bit of every Nth read hit flipped
   /// CCV_DCU_CE_SECOND (MA rev 441 (2)): every CE answer is followed by a
   /// second answer on its req_id, the line re-read through bstm's corrector
-  /// (syndrome zero), as a late answer; off until both MIUs take it.
-  bool ce_second = false;
+  /// (syndrome zero), as a late answer; on since TI-729 (both MIUs take it).
+  bool ce_second = true;
   /// CCV_DCU_ORDER_SET (MA rev 446, DI-136): the RTL's same-line order
   /// compares a lead's set, not its line; on, the model blocks as the RTL
   /// would (a same-set lead of another line waits too), to price it.

@@ -239,8 +239,12 @@ job_iface() {
   run "gate scope map" python3 tools/gate-scope.py --selftest
   run "split gate join" python3 tools/gate-combine.py --selftest
   run "sweep merge settles by history only" tools/sweep-merge.sh --selftest
+  # Its control (PI-14): no temp dir, and the fixture refuses to build
+  # anywhere else, leaving this worktree untouched.
+  run "sweep merge fixture fails closed" sh -c 'h=$(git status --porcelain); ! TMPDIR=/nonexistent/ccv tools/sweep-merge.sh --selftest >/dev/null 2>&1 && [ "$(git status --porcelain)" = "$h" ]'
   run "sweep integrator drops a conflict; pushes carry a release" ./tools/check-sweep.sh
   run "resumed gate carries only what passed on this tree" python3 tools/gate-resume.py --selftest
+  run "register notices carry SWEEP-n and SW-n" python3 .claude/skills/register/notice.py selftest
 }
 
 job_xprop() {

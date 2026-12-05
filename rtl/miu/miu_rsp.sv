@@ -23,7 +23,8 @@
 //   - rob_tag, and the completion state: done_row, rs_idx, the entry;
 //   - per lane, its line select (the rsp slot of its group, a + l/(32/F))
 //     and its lane map (address [6:0]: the word in the line and the byte),
-//     which miu_ext reads at R2.
+//     which miu_ext reads at R2, with the memop's xfer_size and
+//     xfer_signed (O-80's sized fill; xz, the A1 view's bottom 3 bits).
 // pred_we and pred_result are 0 here (a load writes no predicate): the
 // predicate transfer (TI-36) comes with its map, a later slice's hook.
 // Slice 2 (MA's ruling on MI-76 (a), MA rev 298): a later pass that hits
@@ -122,6 +123,7 @@ module miu_rsp #(
   output logic [NS*GW-1:0]   pd_cm13h,      // phys_dst
   output logic [NS*OW-1:0]   pp_cm13h,      // dst_pos
   output logic [NS*CW-1:0]   dw_cm13h,      // dst_width
+  output logic [NS*3-1:0]    xz_cm13h,      // {xfer_size, xfer_signed} (O-80), miu_ext's fill
   output logic [NS*PW-1:0]   pr_cm13h,      // phys_pred
   output logic [NS*TW-1:0]   rt_cm13h,      // rob_tag
   output logic [NS*DW-1:0]   dr_cm13h,      // done_row
@@ -233,6 +235,7 @@ module miu_rsp #(
   // net, and the footprint after the read (NGD-1 31.4 with fanout).
   logic [HW-1:0]    hk_cm12h [NS];
   logic [CW+NS-1:0] fk_cm12h [NS];     // {chwidth, pipes}
+  logic [2:0]       zk_cm12h [NS];     // {xfer_size, xfer_signed}
   logic [NL*LB-1:0] lk_cm12h [NS];
   logic [NS-1:0]    f4k_cm12h;         // k's memop spans all four slots
   logic [NS-1:0]    f2k_cm12h [NS];    // [k][a]: two, from slot a
@@ -247,10 +250,12 @@ module miu_rsp #(
       logic [NL-1:0] am;
       hk_cm12h[k] = '0;
       fk_cm12h[k] = '0;
+      zk_cm12h[k] = '0;
       lk_cm12h[k] = '0;
       for (int e = 0; e < NE; e++) begin
         hk_cm12h[k] = hk_cm12h[k] | ({HW{dk_cm12h[k][e]}} & hi_cm02h[e*HW +: HW]);
         fk_cm12h[k] = fk_cm12h[k] | ({(CW+NS){dk_cm12h[k][e]}} & a1_cm02h[e*AW + MOP - CW - NS +: CW + NS]);
+        zk_cm12h[k] = zk_cm12h[k] | ({3{dk_cm12h[k][e]}} & a1_cm02h[e*AW +: 3]);
         lk_cm12h[k] = lk_cm12h[k] | ({(NL*LB){dk_cm12h[k][e]}} & lm_cm07h[e*NL*LB +: NL*LB]);
       end
       // Footprint F from pipes (1, 2 or 4 bits set); group g of 32/F lanes
@@ -276,6 +281,7 @@ module miu_rsp #(
     end
   logic [HW-1:0]    hr_cm12h [NS];
   logic [CW+NS-1:0] fr_cm12h [NS];
+  logic [2:0]       zr_cm12h [NS];
   logic [NL*LB-1:0] lr_cm12h [NS];
   logic [EW-1:0]    er_cm12h [NS];
   logic [NS-1:0]    f4_cm12h, f2_cm12h;
@@ -284,6 +290,7 @@ module miu_rsp #(
     for (int a = 0; a < NS; a++) begin
       hr_cm12h[a] = '0;
       fr_cm12h[a] = '0;
+      zr_cm12h[a] = '0;
       lr_cm12h[a] = '0;
       er_cm12h[a] = '0;
       f4_cm12h[a] = 1'b0;
@@ -295,6 +302,7 @@ module miu_rsp #(
         sl = m_cm12h[a][k] || fl_cm12h[a][k];
         hr_cm12h[a] = hr_cm12h[a] | ({HW{s}} & hk_cm12h[k]);
         fr_cm12h[a] = fr_cm12h[a] | ({(CW+NS){s}} & fk_cm12h[k]);
+        zr_cm12h[a] = zr_cm12h[a] | ({3{s}} & zk_cm12h[k]);
         lr_cm12h[a] = lr_cm12h[a] | ({(NL*LB){sl}} & lk_cm12h[k]);
         er_cm12h[a] = er_cm12h[a] | ({EW{s}} & he_cm12h[k*EW +: EW]);
         f4_cm12h[a] = f4_cm12h[a] | (m_cm12h[a][k] && f4k_cm12h[k]);
@@ -351,6 +359,7 @@ module miu_rsp #(
     logic [GW-1:0]    pd_q_cm13h;
     logic [OW-1:0]    pp_q_cm13h;
     logic [CW-1:0]    dw_q_cm13h;
+    logic [2:0]       xz_q_cm13h;
     logic [PW-1:0]    pr_q_cm13h;
     logic [TW-1:0]    rt_q_cm13h;
     logic [DW-1:0]    dr_q_cm13h;
@@ -366,6 +375,7 @@ module miu_rsp #(
         ps_q_cm13h <= ps_d_cm12h[a];
         pt_q_cm13h <= ft_cm12h[a];
         dw_q_cm13h <= fr_cm12h[a][CW+NS-1 -: CW];
+        xz_q_cm13h <= zr_cm12h[a];
         me_q_cm13h <= er_cm12h[a];
         for (int l = 0; l < NL; l++)
           xs_q_cm13h[l*XW +: XW] <= {ls_cm12h[a][l*SB +: SB], lr_cm12h[a][l*LB +: LB]};
@@ -375,6 +385,7 @@ module miu_rsp #(
     assign pd_cm13h[a*GW +: GW]    = pd_q_cm13h;
     assign pp_cm13h[a*OW +: OW]    = pp_q_cm13h;
     assign dw_cm13h[a*CW +: CW]    = dw_q_cm13h;
+    assign xz_cm13h[a*3 +: 3]      = xz_q_cm13h;
     assign pr_cm13h[a*PW +: PW]    = pr_q_cm13h;
     assign rt_cm13h[a*TW +: TW]    = rt_q_cm13h;
     assign dr_cm13h[a*DW +: DW]    = dr_q_cm13h;

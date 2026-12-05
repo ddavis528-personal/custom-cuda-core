@@ -122,7 +122,7 @@ private:
     c.st_conflict = envU("CCV_DCU_ST_CONFLICT", 0);   // AR 484 (4)
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
     c.ecc_every = envU("CCV_DCU_ECC_INJECT", 0);
-    c.ce_second = envU("CCV_DCU_CE_SECOND", 0) != 0;   // MA rev 441 (2): off until both MIUs take it
+    c.ce_second = envU("CCV_DCU_CE_SECOND", 1) != 0;   // MA rev 441 (2), on since TI-729 (both MIUs take it)
     c.order_set = envU("CCV_DCU_ORDER_SET", 0) != 0;   // MA rev 446 (2): price the RTL's set compare
     c.notice = envU("CCV_DCU_NOTICE", c.notice) != 0;
     // Under MI's MIU model, MIU's A2 drops every other slot on a bank
