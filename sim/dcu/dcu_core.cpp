@@ -44,8 +44,9 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
   l1_.assign(size_t(c_.sets) * c_.ways, Way{});
   plru_.assign(size_t(c_.sets) * (c_.ways > 1 ? c_.ways - 1 : 0), 0);
   bfree_.assign(c_.banks, 0);
-  go_.assign(c_.banks, 0);
-  hold_.assign(c_.banks, 0);
+  go_.assign(c_.banks, {});
+  hold_.assign(c_.banks, {});
+  gave_.assign(c_.banks, 0);
   bq_.resize(c_.banks);
   book_.resize(c_.banks);
   ent_owed_.assign(c_.banks, 0);
@@ -389,22 +390,27 @@ bool Core::parkReread(unsigned b) {
       best = it;
   if (best == late_.end()) return false;
   const uint64_t at = now_ + launchOff();
-  // MA rev 421 (a): fill answers go ahead of the parked answers' re-reads,
-  // so a fill answer waits at most rsFillBound() (its fill buffer's credit,
-  // DI-123); no re-read while one waits or is owed by `at`.
-  // dcu-reread-before-fill, the control, keeps the old order.
+  // MA rev 421 (a), narrowed by MA rev 467 (1) (DI-159): fill answers go
+  // ahead of the parked answers' re-reads, so a fill answer waits at most
+  // rsFillBound() (its fill buffer's credit, DI-123): a re-read takes a
+  // free slot at `at` only while the free slots there outnumber the fill
+  // answers waiting. A fill answer still timed by then is a landed fill
+  // not yet listed, its count unknown to dcu_rarb at G: it holds every go.
+  // dcu-reread-before-fill, the control, keeps no order.
+  unsigned nfill = 0;
   if (c_.brk != "dcu-reread-before-fill") {
-    bool fill = false;
-    for (const Rsp &x : late_) fill |= x.fid >= 0 && !x.parked;
-    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at && !fill; ++r) fill |= r->second.fid >= 0;
-    if (fill) {
-      h_.hit("dcu_park_noslot_fill");
-      h_.hit("dcu_park_reread_noslot");
-      return false;
-    }
+    for (const Rsp &x : late_) nfill += x.fid >= 0 && !x.parked;
+    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at; ++r)
+      if (r->second.fid >= 0) nfill = kSlots;
   }
+  // The go takes the first free slot whose credits exceed its promises
+  // (MA rev 467 (2), DI-159: dcu_rarb's k-th wanting bank to the k-th such
+  // slot, from its spare-credit flops); a late answer and a fill answer keep
+  // the credit after the choice (DI-148, MA rev 456).
   int s = -1;
-  for (unsigned k = 0; k != kSlots && s < 0; ++k) {
+  unsigned nfree = 0;
+  bool short_cr = false;
+  for (unsigned k = 0; k != kSlots; ++k) {
     // Why each slot is not free (dcu_park_noslot_*), the first reason found.
     const char *why = nullptr;
     if (promise_at_.count({at, k})) why = "dcu_park_noslot_promise";
@@ -417,19 +423,26 @@ bool Core::parkReread(unsigned b) {
     if (!why)
       for (const Req &x : due_now_)   // lookups due now answer at `at` on their slot
         if (x.slot == k) why = "dcu_park_noslot_due";
-    if (why) h_.hit(why);
-    else s = int(k);
+    if (why) {
+      if (s < 0) h_.hit(why);
+      continue;
+    }
+    ++nfree;
+    if (s >= 0) continue;
+    if (p.rsp_credits[k] > resv_[k]) s = int(k);
+    else short_cr = true;
   }
-  if (s < 0) {
+  if (nfree && nfree <= nfill) {
+    h_.hit("dcu_park_noslot_fill");
     h_.hit("dcu_park_reread_noslot");
     return false;
   }
-  // The slot's credit is checked after the choice (DI-148, MA rev 456):
-  // the go takes the first free slot or none, as dcu_rarb's k-th wanting
-  // bank takes the k-th free slot whatever its credit.
-  if (p.rsp_credits[unsigned(s)] <= resv_[unsigned(s)]) {
-    h_.hit("dcu_park_noslot_credit");
-    h_.hit("dcu_rsp_credit_short");
+  if (nfill) h_.hit("dcu_park_reread_beside_fill");
+  if (s < 0) {
+    if (short_cr) {
+      h_.hit("dcu_park_noslot_credit");
+      h_.hit("dcu_rsp_credit_short");
+    }
     h_.hit("dcu_park_reread_noslot");
     return false;
   }
@@ -547,6 +560,28 @@ bool Core::parkCapped(unsigned b) const {
   return n >= c_.park_bank;
 }
 
+bool Core::victimHit(const Rsp &x) const {
+  if (x.way < 0 || c_.brk == "victim-hit-parks") return false;
+  const Way &v = l1_[size_t(x.way)];
+  if (!v.valid || v.line != x.pa) return true;   // written (or invalidated) since its read
+  auto it = v.rsv >= 0 ? miss_.find(unsigned(v.rsv)) : miss_.end();
+  return it != miss_.end() && it->second.line != x.pa;   // a fill's victim; an upgrade keeps its line
+}
+
+/// The relook (DI-158, MA rev 465 (b)): the lookup again, its tags read
+/// anew (a re-read, so no fold compare), in its bank's queue from the next
+/// cycle. Its entry credit, if the answer held it, goes with it; its load
+/// queue bound counts from now.
+void Core::npRelook(const Rsp &x, bool holds) {
+  Req q = x.rq;
+  q.reread = true;
+  q.np_relook = true;
+  q.ent_gone = !holds;
+  q.qd = now_;
+  const unsigned b = bankOf(x.pa);
+  bq_[b].push_back(Acc{Acc::Look, x.born - dOff(), now_ + 1, x.pa, q, 0, {}});
+}
+
 bool Core::pinned(uint64_t line) const {
   // A CE's re-read pending (MA rev 443 (3b)): its way is not a victim and
   // no probe of it completes until the re-read; ce-reread-unpinned, the
@@ -658,6 +693,11 @@ bool Core::eligible(unsigned b, size_t i) const {
     // has landed and not reached its D (dcu-order-by-d, the control, lets it go).
     if (a.k == Acc::StoreR && c_.brk != "dcu-order-by-d" && olderPending(a.line, a.req.seq)) return false;
     if (a.k == Acc::StoreR && !bookable(b)) return false;
+    // MA rev 467 (3) (DI-159): while the bank's park holds an old entry (one
+    // that raises the level), the bank grants no new store read until that
+    // entry's go, so no write is booked across its re-read; those booked
+    // drain within the gap + 2. park-old-stores, the control, grants them.
+    if (a.k == Acc::StoreR && parkOld(b) && c_.brk != "park-old-stores") return false;
     // CCV_DCU_ST_CONFLICT (AR 484 (4)): a store hit loses its bank for k
     // cycles, as to a conflict, so the done hold's control has a late ue.
     if (a.k == Acc::StoreR && c_.st_conflict && now_ < a.born + c_.st_conflict) return false;
@@ -675,14 +715,12 @@ bool Core::eligible(unsigned b, size_t i) const {
     // (the RTL's form: its way is known a cycle after its snapshot, the
     // write a cycle on, however late the snapshot; DI-43)
     if (c_.victim_at >= 2 && a.fb != ~0u && now_ < a.born + 2) return false;
-    if (a.fb != ~0u) {   // its victim is a parked answer's line: it waits for the re-read (MA rev 408)
-      auto mi = miss_.find(a.fb);
-      if (mi != miss_.end() && mi->second.way >= 0) {
-        const Way &v = l1_[size_t(mi->second.way)];
-        if (v.valid && v.line != a.line && pinned(v.line)) return false;
-      }
-      if (pinned(a.line)) return false;   // an upgrade's fill rewrites the parked line itself
-    }
+    // No pin on its victim holds it (DI-158, MA rev 465 (b), which drops
+    // MA rev 408's hold): the pick skipped pinned ways, and no answer on a
+    // reserved victim parks after it (victimHit()); fillWrite() CHECKs it.
+    // An upgrade's fill rewrites the parked line itself, whose way it did
+    // not pick: that hold stays (part 3, not yet in the RTL).
+    if (a.fb != ~0u && pinned(a.line)) return false;
     if (c_.brk == "dcu-wb-early") return true;
     for (size_t j = 0; j != i; ++j)
       if (bq_[b][j].k == Acc::EvictR && bq_[b][j].fb == a.fb) return false;
@@ -750,7 +788,9 @@ void Core::serveLook(const Req &r, uint64_t born) {
     // hit (ce-reread-unpinned, the control, lets the way go).
     auto it = ce_open_.find(r.pa);
     if (it != ce_open_.end()) ce_open_.erase(it);
-    if (!w || int(w - l1_.data()) != r.ce_way)
+    // A relook (DI-158) looks the line up anew: once the fill has written,
+    // it misses, and the fill's answer is the corrected second one.
+    if (!r.np_relook && (!w || int(w - l1_.data()) != r.ce_way))
       h_.fail(fmt("dcu: a CE's re-read of line %llx did not find the way its first read hit", r.pa));
   }
   if (r.op == Op::Store && rsvDirty(w)) {   // back in its queue, its credit out
@@ -869,6 +909,21 @@ void Core::serveLook(const Req &r, uint64_t born) {
       h_.hit("dcu_wp_wrong");
     }
   }
+  // DI-158: a read on a fill's reserved victim. Counted (the price of
+  // MA rev 465 (b)'s window); under np_stale it never answers from this
+  // read and relooks, its entry credit with it, until the fill has written.
+  if (w->rsv >= 0 && miss_.count(unsigned(w->rsv)) && miss_.at(unsigned(w->rsv)).line != r.pa) {
+    h_.hit("dcu_np_read");
+    if (c_.np_stale && c_.brk != "victim-hit-parks") {
+      Req x = r;
+      x.reread = true;
+      x.np_relook = true;
+      x.qd = now_;
+      bq_[b].push_back(Acc{Acc::Look, born, now_ + 2, r.pa, x, 0, {}});
+      h_.hit("dcu_np_stale_relook");
+      return;
+    }
+  }
   const int ue = ueOnHit(*w);
   if (ue == 1) {   // recovered: the line is gone, the read refetches it
     // Part 4: the refetch merges or allocates under the same req_id; the
@@ -957,6 +1012,8 @@ void Core::serveLook(const Req &r, uint64_t born) {
   if ((late || r.reread) && c_.brk != "late-own-slot") s.bank = int(b);
   s.pa = r.pa;
   s.way = int(w - l1_.data());
+  s.has_rq = true;
+  s.rq = r;
   if (hold && !ce_again) s.ent = int(b);   // a CE answered again: its re-read returns the entry
   // The park's per-set reservation (MA rev 408): parked answers plus reads
   // issued and not yet answered in a set stay within ways - 1, so a victim
@@ -987,6 +1044,15 @@ void Core::serveLook(const Req &r, uint64_t born) {
     x.reread = true;   // its entry, if still held, leaves at its read (or its launch, under late_credit)
     x.ce_fix = true;
     x.ce_way = s.way;
+    // DI-158, MA rev 465 (b): on a way a fill holds, the second answer is
+    // no park entry and no pin: it looks the line up again, a miss once the
+    // fill has written (the fill's answer, corrected), else a corrected
+    // re-read; its entry credit stays with it.
+    if (victimHit(s)) {
+      h_.hit("dcu_np_ce_relook");
+      npRelook(s, !r.ent_gone);   // a CE answered again keeps its entry (above)
+      return;
+    }
     ce_open_.insert(r.pa);
     if (c_.park_bank) {
       // DI-153, MA rev 460: the second answer is the park's. dcu_park
@@ -1395,22 +1461,31 @@ void Core::schedule() {
     bool took = false, hold = false;
     if (c_.park_free) {
       const bool mp = rr != bq_[b].size();
-      if (go_[b] && go_[b] == now_) {
-        go_[b] = 0;
-        if (mp) h_.hit("dcu_park_go_mispredict_wait");
-        // CHECK: the free bit holds (the bank free now, no write booked next).
-        if (bfree_[b] > now_ || next_booked)
-          h_.fail(fmt("dcu: bank %llu is not free at cycle %llu, where the free bit sent its park re-read", b, now_));
-        if (bfree_[b] <= now_ && !next_booked && parkReread(b)) {
-          took = true;
-          h_.hit("dcu_park_go");
-          if (!in.empty()) h_.hit("dcu_park_reread_block");
+      if (go_[b].erase(now_)) {
+        // MA rev 463 (c): dcu_rarb gives no go a bank had last cycle
+        // (DI-146); the re-read it gave holds the bank now.
+        if (gave_[b] && gave_[b] + 1 == now_) {
+          h_.hit("dcu_park_go_skip");
         } else {
-          h_.hit("dcu_park_go_lost");
-          if (hold_[b] + 1 == now_) h_.hit("dcu_park_hold_nogo");
+          if (mp) h_.hit("dcu_park_go_mispredict_wait");
+          // CHECK: the free bit holds (the bank free now, no write booked next).
+          if (bfree_[b] > now_ || next_booked)
+            h_.fail(fmt("dcu: bank %llu is not free at cycle %llu, where the free bit sent its park re-read", b, now_));
+          if (bfree_[b] <= now_ && !next_booked && parkReread(b)) {
+            took = true;
+            gave_[b] = now_;
+            h_.hit("dcu_park_go");
+            if (!in.empty()) h_.hit("dcu_park_reread_block");
+          } else {
+            // No slot at the launch: dcu_rarb gives no go, and the bank's
+            // next free bit (decided meanwhile) may.
+            h_.hit("dcu_park_go_lost");
+            if (hold_[b].count(now_ - 1)) h_.hit("dcu_park_hold_nogo");
+          }
         }
       }
-      if (hold_[b] && hold_[b] == now_) {
+      hold_[b].erase(now_ - 1);
+      if (hold_[b].count(now_)) {
         hold = true;
         h_.hit("dcu_park_hold");
         if (!in.empty()) h_.hit("dcu_park_hold_lost", in.size());
@@ -1527,6 +1602,12 @@ bool Core::ceWaits(const Rsp &x) const {
   return false;
 }
 
+bool Core::parkOld(unsigned b) const {
+  for (const Rsp &x : late_)
+    if (x.parked && !x.fly && x.bank >= 0 && unsigned(x.bank) == b && now_ - x.rd >= c_.park_w) return true;
+  return false;
+}
+
 bool Core::capRead(const Acc &a) const {
   return a.k == Acc::Look && a.req.op != Op::Store && !a.req.reread && !a.req.ce_fix;
 }
@@ -1539,7 +1620,7 @@ bool Core::capRead(const Acc &a) const {
 /// park-hold-busy, the control, holds with work queued: the busy-hold bin
 /// must count it.
 void Core::parkFree(unsigned b, bool claimed) {
-  if (!c_.park_free || go_[b] || !ports_) return;
+  if (!c_.park_free || !ports_) return;
   bool want = false;
   for (const Rsp &x : late_) want |= x.parked && !x.fly && x.bank >= 0 && unsigned(x.bank) == b && !ceWaits(x);
   if (!want) return;
@@ -1566,7 +1647,7 @@ void Core::parkFree(unsigned b, bool claimed) {
     busy |= x.k != Acc::FillW && !(capped && capRead(x)) && eligible(b, i);
   }
   if (claimed) {
-    go_[b] = t;
+    go_[b].insert(t);
     h_.hit("dcu_park_free_access");
     return;
   }
@@ -1575,8 +1656,8 @@ void Core::parkFree(unsigned b, bool claimed) {
     return;
   }
   if (busy) h_.hit("dcu_park_hold_busy");
-  hold_[b] = now_ + 1;
-  go_[b] = t;
+  hold_[b].insert(now_ + 1);
+  go_[b].insert(t);
 }
 
 // ---- the miss path ------------------------------------------------------------
@@ -2079,6 +2160,7 @@ bool Core::pickVictim(unsigned id) {
   }
   if (!w) {
     h_.hit("dcu_fill_victim_wait");
+    if (!m.vnofree) m.vno_at = now_;
     m.vnofree = true;
     return false;
   }
@@ -2087,6 +2169,9 @@ bool Core::pickVictim(unsigned id) {
   if (rf && std::count(wnow_.begin(), wnow_.end(), size_t(w - l1_.data())))
     h_.fail(fmt("dcu: a fill of line %llx took way %llu, which a fill writes this cycle (DI-43)", m.line,
                 unsigned(w - l1_.data()) % c_.ways));
+  // DI-158 (MA rev 465): a slot pinned (or reserved) out waits for a way;
+  // its wait, from its first pick that found none.
+  if (m.vnofree) h_.peak("dcu_fill_pinout_wait_max", now_ - m.vno_at);
   if (!w->valid) h_.hit("dcu_victim_invalid");
   else if (plru) h_.hit("dcu_victim_plru");
   w->rsv = int(id);
@@ -2164,6 +2249,13 @@ void Core::fillWrite(unsigned id) {
   Way &w = l1_[size_t(m.way)];
   if (m.vdirty && !m.vread)
     h_.fail(fmt("dcu: the fill of line %llx wrote over dirty victim %llx before its read", m.line, m.vline));
+  // CHECK (DI-158, MA rev 465 (b)): no pin names the line the fill writes
+  // over (a parked answer's, a CE's re-read): the pick skipped pinned ways
+  // and nothing parks on a reserved one. victim-hit-parks, the control,
+  // parks such answers, and this (or the re-read's own CHECK) must fire.
+  if (w.valid && w.line != m.line && pinned(w.line))
+    h_.fail(fmt("dcu: the fill of line %llx wrote over line %llx, pinned for a parked answer's re-read (DI-158)",
+                m.line, w.line));
   // DI-42: the fill's fold write, when it changes the way's entry (dcu_bctl
   // skips an unchanged one), opens the set's read-after-write margin.
   if (!w.fvalid || fold(w.line) != fold(m.line)) {
@@ -2738,6 +2830,15 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
         h_.peak("dcu_rsp_wait_max", t - it->born);
       }
       if (it->fid >= 0) h_.hit("dcu_fill_rsp_wait");
+      if (it->bank >= 0 && !it->parked && it->way >= 0 && c_.brk != "dcu-no-park" && it->has_rq && victimHit(*it)) {
+        // DI-158, MA rev 465 (b): its way is a fill's victim (or written
+        // since its read): it never parks, as its re-read would find the
+        // fill's line; it looks up again, its entry credit with it.
+        h_.hit("dcu_np_relook");
+        npRelook(*it, it->ent >= 0);   // a late answer's credit (MA rev 411 (a)) goes with it
+        it = late_.erase(it);
+        continue;
+      }
       if (it->bank >= 0 && !it->parked && it->way >= 0 && c_.brk != "dcu-no-park") {
         if (parked < c_.park) {
           it->parked = true;

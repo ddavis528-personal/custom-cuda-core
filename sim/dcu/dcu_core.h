@@ -76,6 +76,10 @@ struct Req {
   bool ent_gone = false; ///< its entry credit went back already (a re-read, a relook)
   bool ce_fix = false;   ///< a CE's second answer: the line re-read through bstm's corrector (MA rev 441 (2))
   int ce_way = -1;       ///< ce_fix: the way its first read hit (MA rev 443 (3b))
+  /// DI-158, MA rev 465 (b): a relook of a read whose answer hit a fill's
+  /// victim (reserved, or its line already written) and could not park:
+  /// it looks its line up again, a miss once the fill has written.
+  bool np_relook = false;
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
   uint64_t seq = 0;      ///< landing order, slot order within a cycle: its age in the same-line order (MA rev 444)
 };
@@ -127,6 +131,10 @@ struct Rsp {
   /// reads (DCU tab, "Where the park, pin and level sit" (1)).
   bool has_cfx = false;
   Req cfx;
+  /// A bank hit's own lookup, for a relook (DI-158, MA rev 465 (b)): an
+  /// answer on a fill's victim never parks; lost, it looks up again.
+  bool has_rq = false;
+  Req rq;
 };
 
 /// A request launched on ccv_dcu_mlc_req.
@@ -178,6 +186,10 @@ struct Config {
   /// Their CHECKs hold only where MIU yields to the level (slot_guar,
   /// TI-721/722; both MIUs, MI-148): rs_check, which the block turns on.
   bool rs_check = false;
+  /// DI-158's pricing: a read whose hit way is a fill's reserved victim
+  /// never answers from that read, lost or not; it relooks (the RTL's
+  /// tag-stale form of MA rev 465 (b)). Off: only a lost answer relooks.
+  bool np_stale = false;
   /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417), a lookup's or store read's D to
   /// its bank read; 0: derived (lqBound()).
   unsigned lq_bound = 0;
@@ -400,10 +412,16 @@ private:
     bool late = false;    ///< FillW: a late answer held its bank while it waited (no DCU-local bound; MA rev 403)
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
-  std::vector<uint64_t> go_;               ///< MA rev 462: the cycle a bank's park re-read goes (0: none)
-  std::vector<uint64_t> hold_;             ///< MA rev 462: the cycle a bank's arbitration is held idle for it (0: none)
+  /// MA rev 462-463: the cycles a bank's park re-read may go (its free bit
+  /// was set two cycles before), and the cycles its arbitration is held idle
+  /// for one. A free bit is decided every cycle, pending gos or not, as
+  /// dcu_rarb takes it every cycle; the go a bank was given last (gave_)
+  /// bars one the next cycle (DI-146).
+  std::vector<std::set<uint64_t>> go_, hold_;
+  std::vector<uint64_t> gave_;
   void parkFree(unsigned b, bool claimed);
   bool capRead(const Acc &a) const;
+  bool parkOld(unsigned b) const;   ///< the bank's park holds an old entry (MA rev 467 (3))
   bool ceWaits(const Rsp &x) const;   ///< a CE entry behind its load's first answer   ///< MA rev 461 (2): a waiter the park cap stops   ///< the free bit, decided after the bank's arbitration
   std::vector<std::deque<Acc>> bq_;        ///< deferred work, oldest first
   std::map<uint64_t, std::vector<Req>> ontime_;   ///< D -> lookups due then
@@ -475,6 +493,10 @@ private:
   }
   bool parkReread(unsigned b);
   void parkTick();
+  /// DI-158, MA rev 465 (b): an answer whose way a fill holds (reserved
+  /// from its victim pick to its write, or written since) never parks.
+  bool victimHit(const Rsp &x) const;
+  void npRelook(const Rsp &x, bool holds);
   /// A CE's entry, written at the read's D7 (seen from D8): merged into the
   /// read's own lost entry if it parked, else a new entry (DI-153).
   struct CePend {
@@ -512,6 +534,7 @@ private:
     unsigned kst = 0;        ///< stores merged into the fill buffer (part 3)
     bool pcancel = false;    ///< a probe took its unlaunched writeback (part 4, AR-409)
     bool vnofree = false;    ///< its pick found no free way once (DI-43's bound then is not its)
+    uint64_t vno_at = 0;     ///< the cycle its pick first found no free way (DI-158: the pin-out wait)
   };
   static Miss newMiss(MK k, uint64_t line, std::vector<Req> reqs, const Line &wb) {
     Miss m;

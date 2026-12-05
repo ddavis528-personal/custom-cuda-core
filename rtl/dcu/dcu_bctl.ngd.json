@@ -92,10 +92,10 @@
       "why": "An input arrives at 0: the channel's leads and payload straight from the abutted link's wires (bnd_rx 0), hit/way from dcu_btag's flops, fxv/fxw/fxa from dcu_fix's flops, the fold write and PLRU read from flops (MA's DI-26 response; DCU tab rev 84)."
     },
     "sa_cc04h": {
-      "required": 9.0,
-      "by": "MA (MA rev 157, DI-26)",
-      "date": "2026-11-22",
-      "why": "Required 9, pairing with dcu_bdat's address arrival 9: 9 + 1.4 fanout + 13.1 setup = 23.5 (MA's DI-26 response; DCU tab rev 84)."
+      "required": 9.5,
+      "by": "MA (MA rev 468, on DI-161)",
+      "date": "2026-12-05",
+      "why": "Required 9.5 (9 before): dcu_bctl's side measures 9.2 after the D3 no-park window's set copy (DI-158); granted by MA on the condition that dcu_bdat's side from the address, its driver's receiver, measures 15.5 or less (9.5 + 15.5 = 25)."
     },
     "ce_cc04h": {
       "required": 4.0,
@@ -336,6 +336,24 @@
       "by": "MA (MA rev 457, DI-149: dcu_bctl's own-slot due slot and avl, from flops, out 0)",
       "date": "2026-12-04",
       "why": "Required 0: straight from flops, copies kept for the port (dcu_rarb reads them at arrival 0)."
+    },
+    "pcap_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 464, on DI-157)",
+      "date": "2026-12-05",
+      "why": "Straight from dcu_park's flops (cap_q), arrival 0, signed by MA on DI-157."
+    },
+    "vpin_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 464, on DI-157)",
+      "date": "2026-12-05",
+      "why": "Straight from dcu_park's flops (vpin_q), arrival 0, signed by MA on DI-157."
+    },
+    "fls_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 468, on DI-161)",
+      "date": "2026-12-05",
+      "why": "From dcu_fill's flop: the fill's set at F+2, driven straight from a flop with an out budget of 0, arrival 0 as flv and fls at dcu_park (MA rev 465); signed by MA on DI-161."
     }
   }
 }

@@ -193,11 +193,16 @@ struct Model {
     std::array<bool, NS> gf{};
     std::array<bool, NS> crg{};
     for (unsigned s = 0; s != NS; ++s) {
-      gf[s] = !in.rv[s];
       crg[s] = cr[s] > unsigned(pp[0][s] + pp[1][s] + pp[2][s] + pp[3][s]);
+      gf[s] = !in.rv[s] && crg[s];   // MA rev 467 (2): a credited free slot
     }
+    // MA rev 467 (1): a landed fill unlisted holds every go; the k-th go
+    // goes only while the free slots at L outnumber the fill answers owed
+    // by more than k.
     bool fblk = in.fpend;
-    for (unsigned b = 0; b != NFB; ++b) fblk = fblk || fown[b];
+    unsigned nfill = 0, nfree = 0, rank = 0;
+    for (unsigned b = 0; b != NFB; ++b) nfill += fown[b];
+    for (unsigned s = 0; s != NS; ++s) nfree += !in.rv[s];
     std::array<bool, NBK> gon{};
     std::array<unsigned, NBK> gsln{};
     std::array<bool, NS> pp0{};
@@ -212,10 +217,14 @@ struct Model {
     for (unsigned pass = 0; pass != 2; ++pass)
       for (unsigned b = 0; b != NBK; ++b) {
         const bool w = in.want[b] && in.free[b] && !go[b] && gq;
-        if (w && fblk) ++c_fblk;
-        if (!w || fblk || in.old[b] != (pass == 0)) continue;
+        if (!w || in.old[b] != (pass == 0)) continue;
+        const bool lim = nfree > nfill + rank++;
+        if (fblk || !lim) {
+          ++c_fblk;
+          continue;
+        }
         const int s = gslot();
-        if (s < 0 || !crg[unsigned(s)]) continue;
+        if (s < 0) continue;
         gon[b] = true;
         gsln[b] = unsigned(s);
         pp0[unsigned(s)] = true;

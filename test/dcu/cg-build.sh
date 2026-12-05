@@ -35,12 +35,19 @@ case "$unit" in
     vl dcu_park "${PARK_G:-}" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_pb)   # the control build: the write-in rows not compared (park-pin-bypass)
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_PIN_BYPASS" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_nc)   # the control build: the answers at D3 and D4 not compared (park-pin-no-carry)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_NO_CARRY" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_nl)   # the control build: a fill lead's cycle checked against vck (park-pin-no-lead)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_NO_LEAD" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_cc)   # the control build: CE entries left out of the cap (park-cap-ignores-ce)
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_CAP_IGNORES_CE" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_rc)   # the control build: a re-read's CE ignored, its entry retired (park-reread-ce-retires)
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_REREAD_CE_RETIRES" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_bctl)
     vl dcu_bctl "" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_vhp)   # the control build: a read on a fill's victim answers in the no-park window (victim-hit-parks)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_VICTIM_HIT_PARKS" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
+      "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_rel)   # the control build: a write's reservation released at its grant
     vl dcu_bctl "+define+CCV_CTL_BCTL_REL_AT_GRANT" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;

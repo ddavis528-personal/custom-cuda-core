@@ -104,8 +104,11 @@ control dcu_bctl unheld
 control dcu_bctl nomargin
 # Tag-stale marking off in the RTL and the model (DI-70): a lookup reads a
 # way its line has left, which the bench's access check must catch.
+# (The assertions off: once the bench has diverged, the outcomes it drives
+# no longer fit the RTL, and bctl_outcome_d3 would stop the run before its
+# count; the access check is the first mismatch either way.)
 test/dcu/cg-build.sh dcu_bctl_nst "$B/dcu_bctl_nst" >"$B/dcu_bctl_nst.build.log" 2>&1
-control dcu_bctl_nst nostale
+control dcu_bctl_nst nostale +ccv_assert_off=1
 # The stale window W alone in the RTL and the model, where dcu_btag writes
 # the tag at W+1 (DI-72): a lookup reads its old tag at W+1, and the access
 # check must catch it.
@@ -117,6 +120,12 @@ control dcu_bctl_nrw narrow
 # bctl_outcome_d3 names it first).
 test/dcu/cg-build.sh dcu_bctl_mcm "$B/dcu_bctl_mcm" >"$B/dcu_bctl_mcm.build.log" 2>&1
 control dcu_bctl_mcm mc_mark --seed 1 --flood +ccv_assert_off=1
+# Reads on a fill's victim answer in the no-park window (DI-158, MA rev 465
+# (b)): the RTL's window off and the model's too, so that only the bench's
+# window check (no answer from a victim from its check to its write) must
+# catch it.
+test/dcu/cg-build.sh dcu_bctl_vhp "$B/dcu_bctl_vhp" >"$B/dcu_bctl_vhp.build.log" 2>&1
+control dcu_bctl_vhp victim_hit_parks
 # A control build or option the bench must fail with an assertion's name.
 asserts() {   # name, unit, assertion, bench options...
   local n=$1 u=$2 a=$3; shift 3
@@ -135,7 +144,9 @@ asserts rel_at_grant dcu_bctl_rel bctl_one_fill_per_way --seed 1
 # fill that yields every time (starved under a flood of port writes); a
 # credit the queue has no entry for.
 asserts port_nowait dcu_bctl_pnw bctl_ft_one_writer --seed 1
-asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 1 --flood
+# (seed 3: under seed 1 the bench's model, which never yields twice, hands
+# a slot back before the held bound, and bctl_fill_slot fires first)
+asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 3 --flood
 asserts credit_plus dcu_bctl bctl_port_overflow --seed 1 --flood --control credit_plus
 asserts rmw_rbw dcu_btag btag_rmw_rbw --control rmwrbw
 # A fill's write takes the next buffer's line (DI-88): the arrays' model
@@ -196,6 +207,10 @@ PARK_G=-GNI=4 PARK_D=-DPARK_NE=6 \
   bench "dcu_park k+i 6 cap lag" test/dcu/cg-build.sh dcu_park "$B/dcu_park6" -- "$B/dcu_park6/tb" --cap-lag 1
 test/dcu/cg-build.sh dcu_park_pb "$B/dcu_park_pb" >"$B/dcu_park_pb.build.log" 2>&1
 control dcu_park_pb pinbypass
+test/dcu/cg-build.sh dcu_park_nc "$B/dcu_park_nc" >"$B/dcu_park_nc.build.log" 2>&1
+control dcu_park_nc nocarry
+test/dcu/cg-build.sh dcu_park_nl "$B/dcu_park_nl" >"$B/dcu_park_nl.build.log" 2>&1
+control dcu_park_nl nolead
 test/dcu/cg-build.sh dcu_park_cc "$B/dcu_park_cc" >"$B/dcu_park_cc.build.log" 2>&1
 control dcu_park_cc capce
 test/dcu/cg-build.sh dcu_park_rc "$B/dcu_park_rc" >"$B/dcu_park_rc.build.log" 2>&1

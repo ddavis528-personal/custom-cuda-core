@@ -342,6 +342,67 @@
    "why": "The write-check pin answer (1): every cycle dcu_bctl asks whether a parked or staging entry pins the set and way a write would take (wck_set_cc08h, wck_way_cc08h, inputs), and the answer must be a flop that follows the question each cycle, so its only enable would be an input (CG-5). check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. MA rev 460 puts pin answers in the module allowance first and a waiver only where they don't fit; these 9 (this and vpin_q_cc09h) don't. Its flop counts against the DCU block's per-instance 2%."
   },
   {
+   "module": "dcu_bctl",
+   "rule": "CG-1",
+   "target": "vck_q_cc04h",
+   "max_flops": 6,
+   "measured_flops": 6,
+   "lead": true,
+   "why": "The victim check's set, vck_q_cc04h (WR = 6 flops), dcu_park's pin-check lead (DI-157 (b), MA rev 464): the set dcu_bctl will check next cycle, formed from the candidate fill slot's set (a lead's fs_cc03h or the slot's sse) and flopped every cycle so dcu_park answers vpin from its own flops a cycle on. A lead field: its only enable would be the candidate's own change, past CG-2's 8 NGD. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87).",
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-1",
+   "target": "vs_q_cc04h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "The fill slot whose set is checked now, one-hot (NFW = 4 flops), vsn_nx_cc04h flopped every cycle. A gate on what moves the candidate (a payload at F+2 and F+3, a snapshot, its victim, the ring's head) was enabled on 1638 medium and 3495 high cycles and changed on under 1% of them (CG-3, m11); the exact change (vsn_nx != vs) is the candidate pick itself, past CG-2's 8 NGD. dcu_bctl's module allowance holds 96 auto-waived flops of 101, so these do not fit.",
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-1",
+   "target": "vs2r_q_cc04h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "vs_q_cc04h a cycle on (NFW = 4 flops), the slot checked last cycle whose snapshot is taken now (vs2 = vs2r unless a fill's lead took the check); flopped every cycle beside vs_q for the same reason (its gate, vs's enable or its own a cycle on, measured under 1% change, CG-3).",
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-4",
+   "target": "yd_q_cc04h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "The no-park window's yielded flags, one a fill slot (NFW = 4 flops; DI-158, MA rev 465 (b)): set when a held fill yields the fold table's port, cleared by the slot's next fill. Its own gate (yd_en: a held fill at the bank or a fill's lead) is 4 flops, under CG-4's 8; joined with pnv's gate it changed on 0% of 729 medium and 1734 high enabled cycles (CG-3) and its enable took inputs (CG-5), so it stays alone. dcu_bctl's module allowance is full.",
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-4",
+   "target": "hw0_q_cc04h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "Each fill slot's no-way-owed bit (NFW = 4 flops), ~fpw & ~sn formed a cycle ahead (DI-161, MA rev 468 (c)): it takes nsl, fl2 and fpw out of the head's write check, which put dcu_bctl at 25.3 NGD flop to flop and mc_cc04h's registers over its 20 (NGD-1, NGD-7), now 24.6 with none. Its gate opens on a fill landing (fl_q) or a victim found (vt && hv), the only cycles it changes; no 8-flop group shares that enable, and joined with pnv's (vt or fl2) it would be enabled on cycles neither changes (CG-3). dcu_bctl's module allowance is full.",
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-4",
+   "target": "pnv_q_cc04h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "Each fill slot's pinned-out mark (NFW = 4 flops; MA rev 408, DI-157): set by a snapshot that found every way of its set reserved or pinned, cleared by its victim or its slot's next payload. Its gate (vt_q or fl2_q, from flops) is 4 flops, under CG-4's 8; joined with yd's it changed on 0% of 729 medium and 1734 high enabled cycles (CG-3, m11) and took inputs into the enable (CG-5), and with hw0's it would be enabled on fill cycles neither changes. dcu_bctl's module allowance is full.",
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
+   "date": "2026-12-05"
+  },
+  {
    "module": "ooe_rob_w",
    "rule": "CG-2",
    "target": "cmp_q_cq02h",
