@@ -353,6 +353,11 @@ def abc_cached(script, blif, out, genlib=None, cache=None):
             os.replace(hit + ".tmp", hit + ".blif")
             return r
     shutil.copyfile(hit + ".blif", out)
+    for x in (".blif", ".log"):    # a use (cache-fetch.py --prune)
+        try:
+            os.utime(hit + x)
+        except OSError:
+            pass
     return subprocess.CompletedProcess([], 0, open(hit + ".log").read(), "")
 
 

@@ -65,6 +65,7 @@ if [ "$FULLGATE" != 1 ] && [ "$PUSH" = 1 ]; then
     # (DI-152). Never fails the push: no asset, no network, a bad checksum
     # each leave the cache as it was.
     python3 tools/cache-fetch.py
+    python3 tools/cache-fetch.py --prune
   else
     say "no base on the target branches: the full gate"
   fi

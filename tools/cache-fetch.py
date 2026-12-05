@@ -2,6 +2,7 @@
 """Seed build/synth-cache from the newest release's clean gate (DI-152).
 
     tools/cache-fetch.py              fetch and merge, if there is a newer one
+    tools/cache-fetch.py --prune      cap the cache at CCV_SYNTH_CACHE_MAX_GB
     tools/cache-fetch.py --selftest   the checks' negative controls, offline
 
 GitHub's CI runs the full clean gate on every push to `release` and then
@@ -27,6 +28,13 @@ What it takes, and what it refuses:
 Nothing here can fail a gate: no network, no asset, no space, a bad
 checksum or a bad member each print why and leave the cache as it was, and
 the gate synthesises what it lacks, as before. CCV_CACHE_FETCH=0 skips it.
+
+--prune: the cache only grows (each release's archive adds what changed,
+each scoped gate its own netlists), so before a scoped gate gate-push
+removes the least recently used entries until it is within
+CCV_SYNTH_CACHE_MAX_GB (default 6; a clean gate's is about 3). A hit
+refreshes its entry's mtime (check-cg.py, check-ngd.py), so the units a
+session works on stay. It runs only between gates, never beside one.
 """
 import hashlib
 import json
@@ -97,6 +105,46 @@ def install(archive, want, dest, name):
     with open(os.path.join(dest, MARK), "w") as fh:
         fh.write(name + "\n")
     return added, None
+
+
+ENTRY_RE = re.compile(r"^(abc-)?[0-9a-f]{64}\.(json|blif|log)$")
+DEFAULT_MAX_GB = 6
+
+
+def prune(dest, cap):
+    """Remove the least recently used entries of `dest` (by mtime) until its
+    entries total at most `cap` bytes; an ABC map's .blif and .log go
+    together. Returns (entries removed, bytes left)."""
+    groups = {}
+    for f in os.listdir(dest) if os.path.isdir(dest) else []:
+        if not ENTRY_RE.match(f):
+            continue
+        p = os.path.join(dest, f)
+        st = os.stat(p)
+        g = groups.setdefault(f.rsplit(".", 1)[0], [0, 0.0, []])
+        g[0] += st.st_size
+        g[1] = max(g[1], st.st_mtime)
+        g[2].append(p)
+    total = sum(g[0] for g in groups.values())
+    gone = 0
+    for key, (size, _, paths) in sorted(groups.items(), key=lambda kv: kv[1][1]):
+        if total <= cap:
+            break
+        for p in paths:
+            os.remove(p)
+            gone += 1
+            if os.path.exists(p + ".lock"):
+                os.remove(p + ".lock")
+        total -= size
+    return gone, total
+
+
+def prune_main():
+    gb = float(os.environ.get("CCV_SYNTH_CACHE_MAX_GB", DEFAULT_MAX_GB))
+    gone, left = prune(CACHE, int(gb * (1 << 30)))
+    say("cache %.1f GB of %.1f GB%s" % (left / (1 << 30), gb,
+        ", %d least recently used entries removed" % gone if gone else ""))
+    return 0
 
 
 def repo():
@@ -224,14 +272,33 @@ def selftest():
         n, why = install(junk, sha256(junk), os.path.join(t, "c4"), "junk")
         if not why:
             bad.append("a file that is no archive was merged")
+        # 5. Prune: over the cap, the least recently used go first, an ABC
+        #    map's .blif and .log together, and a recent entry stays.
+        pd = os.path.join(t, "prune")
+        os.makedirs(pd)
+        ents = [("c" * 64 + ".json", 100), ("abc-" + "d" * 64 + ".blif", 60),
+                ("abc-" + "d" * 64 + ".log", 40), ("e" * 64 + ".json", 100)]
+        for i, (f, n) in enumerate(ents):
+            open(os.path.join(pd, f), "wb").write(b"x" * n)
+            os.utime(os.path.join(pd, f), (1000 + i, 1000 + i))
+        open(os.path.join(pd, ".release"), "w").write("keep\n")
+        gone, left = prune(pd, 200)
+        have = sorted(os.listdir(pd))
+        if have != sorted([".release", "abc-" + "d" * 64 + ".blif", "abc-" + "d" * 64 + ".log",
+                           "e" * 64 + ".json"]) or left != 200:
+            bad.append("prune kept %s (%d bytes), not the newest within the cap" % (have, left))
+        gone, left = prune(pd, 10 << 30)
+        if gone:
+            bad.append("prune removed entries under the cap")
     finally:
         shutil.rmtree(t)
     for x in bad:
         sys.stderr.write("cache-fetch selftest: %s\n" % x)
     if not bad:
-        print("  a fetched synthesis cache merges only when whole and checked (6 controls)")
+        print("  a fetched synthesis cache merges only when whole and checked (8 controls)")
     return 1 if bad else 0
 
 
 if __name__ == "__main__":
-    sys.exit(selftest() if "--selftest" in sys.argv else fetch())
+    sys.exit(selftest() if "--selftest" in sys.argv
+             else prune_main() if "--prune" in sys.argv else fetch())

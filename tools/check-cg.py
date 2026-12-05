@@ -536,6 +536,12 @@ def yosys_json(cmds, out):
             os.replace(hit + ".tmp", hit)
             return r
     shutil.copyfile(hit, out)
+    # A hit is a use: tools/cache-fetch.py --prune drops the least recently
+    # used entries first, by this time, not the filesystem's access time.
+    try:
+        os.utime(hit)
+    except OSError:
+        pass
     return subprocess.CompletedProcess([], 0, "", "")
 
 

@@ -97,6 +97,9 @@ and `tools/gate-push.sh` merges the newest before a scoped gate
 cache entry, never over a local one; `CCV_CACHE_FETCH=0` skips it). A cache
 key names files relative to the repo root, so an entry made in CI hits in
 any checkout. A unit the change does not touch is then a cache hit.
+The cache only grows, so gate-push also caps it before a scoped gate
+(`tools/cache-fetch.py --prune`: least recently used first, a hit refreshes
+its entry; `CCV_SYNTH_CACHE_MAX_GB`, default 6).
 One session sweeps (Daniel, 2026-12-02; `docs/sweep-integrator.md`): the
 integrator, SW, merges every branch with `tools/daily-sweep.sh
 --integrator`, leaving out (never resolving) a branch that conflicts outside
