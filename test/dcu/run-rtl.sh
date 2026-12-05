@@ -135,7 +135,9 @@ asserts rel_at_grant dcu_bctl_rel bctl_one_fill_per_way --seed 1
 # fill that yields every time (starved under a flood of port writes); a
 # credit the queue has no entry for.
 asserts port_nowait dcu_bctl_pnw bctl_ft_one_writer --seed 1
-asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 1 --flood
+# (seed 3: under seed 1 the bench's model, which never yields twice, hands
+# a slot back before the held bound, and bctl_fill_slot fires first)
+asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 3 --flood
 asserts credit_plus dcu_bctl bctl_port_overflow --seed 1 --flood --control credit_plus
 asserts rmw_rbw dcu_btag btag_rmw_rbw --control rmwrbw
 # A fill's write takes the next buffer's line (DI-88): the arrays' model

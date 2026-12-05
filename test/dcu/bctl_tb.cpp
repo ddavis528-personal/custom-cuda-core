@@ -82,6 +82,7 @@ namespace {
 
 constexpr unsigned kSlots = 4, kNB = 3, kWS = 9, kWays = 8, kWI = ccv::prov::kWReqMiuDcu, kWF = ccv::prov::kDcuWaypredBits, kWR = kWS - kNB;
 constexpr unsigned kSets = 1u << kWR, kQD = 16, kAge = 16, kBank = 0, kWWY = 3, kLines = 24;
+constexpr uint64_t kPinLife = 48;   // the bench's longest pin (dcu_park's entries drain)
 
 uint64_t g_seed = 0x5eed;
 bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
@@ -136,6 +137,7 @@ struct FSlot {
   uint64_t wayAt = ~uint64_t(0);            // the cycle its way is known (its snapshot's + 1)
   bool yd = false;                          // held, it yielded to the port once (DI-46)
   bool pw = false;                          // it found every way reserved or pinned once
+  uint64_t pwAt = 0;                        // the cycle it first found that
 };
 constexpr unsigned kNfw = 4, kKh = ccv::prov::kDcuFillAge;   // CCV_DCU_FILL_AGE (DI-37)
 struct Ent {
@@ -256,8 +258,12 @@ struct Bench {
   // dcu_park's pins (DI-155 (1)): each set's pinned ways, a random walk; the
   // answer to the set dcu_bctl checks comes a cycle on (park's flop).
   std::array<uint8_t, kSets> pinM{};
-  uint8_t vpinNext = 0;
-  uint64_t predPick = ~uint64_t(0);   // the pin check's candidate for next cycle: a slot's pick
+  std::array<std::array<uint64_t, 8>, kSets> pinAt{};   // when each pin was set
+  uint8_t vpinNext = 0, vpinDrv = 0;
+  int vpinSetNext = -1, vpinSetDrv = -1;   // the set each answer is for
+  uint64_t predPick = ~uint64_t(0);   // the slot checked next cycle (named now: its pick)
+  uint64_t chkPrev = ~uint64_t(0);    // the slot checked last cycle: this cycle's snapshot
+  uint64_t snapPrev = ~uint64_t(0);   // the slot snapshotted last cycle (picking now)
   bool vckDue = false;
   unsigned vckWant = 0;
   bool prevWR = false;   // last cycle's access was a waiter's or a re-read's
@@ -612,15 +618,26 @@ struct Bench {
     } else if (rnd && g.below(4) == 0) {
       dut->flv_cc03h = 1;   // another bank's
     }
-    dut->flset_cc03h = fLead ? fNew.set : rnd ? g.below(kSets) : 0;
     // dcu_park's pins: now and then a way of a set a fill holds (or any)
     // pinned or let go, at most 6 a set (k + i).
     if (rnd && g.below(6) == 0) {
       const unsigned st = !FS.empty() && g.below(2) ? FS[g.below(unsigned(FS.size()))].set : g.below(kSets);
       const unsigned w = g.below(kWays);
-      if ((pinM[st] >> w & 1) || __builtin_popcount(pinM[st]) < 6) pinM[st] ^= uint8_t(1u << w);
+      if ((pinM[st] >> w & 1) || __builtin_popcount(pinM[st]) < 6) pinM[st] ^= uint8_t(1u << w), pinAt[st][w] = c;
     }
+    // Now and then a burst: a fill's set gets its six pins at once (the
+    // way a set's late answers park together), so a set pinned out happens.
+    if (rnd && !FS.empty() && g.below(300) == 0) {
+      const unsigned st = FS[g.below(unsigned(FS.size()))].set;
+      for (unsigned w = 0; w < kWays && __builtin_popcount(pinM[st]) < 6; ++w)
+        if (!(pinM[st] >> w & 1)) pinM[st] |= uint8_t(1u << w), pinAt[st][w] = c;
+    }
+    // A pin lasts while its parked answer drains, never long (kPinLife).
+    for (unsigned st = 0; st < kSets; ++st)
+      for (unsigned w = 0; pinM[st] && w < kWays; ++w)
+        if ((pinM[st] >> w & 1) && c - pinAt[st][w] > kPinLife) pinM[st] &= uint8_t(~(1u << w));
     dut->vpin_cc04h = vpinNext;
+    vpinDrv = vpinNext, vpinSetDrv = vpinSetNext;
     // The write port's other user (part 4's invalidations; DI-45): in the
     // random run, now and then a write of a valid way's own fold, in a set
     // no fill holds or is about to, so it changes nothing but takes the
@@ -1047,9 +1064,12 @@ struct Bench {
       return false;
     };
     {
-      // The candidate (DI-155 (1)), named a cycle ahead with its set on
-      // vck_set: the payload when its lead came, else the oldest slot still
-      // without a way. The snapshot takes it alone, outside the margin.
+      // The candidate (DI-155 (1); DI-157, MA rev 464), named two cycles
+      // ahead of its snapshot: its set on vck_set next cycle (the check),
+      // dcu_park's answer the cycle after with the snapshot. A fill's lead
+      // takes its cycle's check (dcu_park reads the lead's set), so the
+      // payload is snapshotted next and the slot checked then waits. The
+      // snapshot takes it alone, outside the margin.
       if (vckDue) chk("vck_set", dut->vck_set_cc04h, vckWant);
       int pk = -1;
       if (fPay) {
@@ -1058,9 +1078,9 @@ struct Bench {
         FS.push_back(f);
         if (inMargin(f.set)) ++cov["fill_resnap"];
         else pk = int(FS.size() - 1);
-      } else if (predPick != ~uint64_t(0)) {
+      } else if (chkPrev != ~uint64_t(0)) {
         for (size_t k = 0; k != FS.size(); ++k)
-          if (FS[k].pick == predPick && FS[k].wayAt == ~uint64_t(0) && FS[k].gone > c) {
+          if (FS[k].pick == chkPrev && FS[k].pick != snapPrev && FS[k].wayAt == ~uint64_t(0) && FS[k].gone > c) {
             if (inMargin(FS[k].set)) ++cov["snap_cand_margin"];
             else pk = int(k);
           }
@@ -1075,7 +1095,8 @@ struct Bench {
             rsv |= 1u << x.way;
             if (x.gone <= c + 1) ++cov[x.gone == c ? "victim_rsv_at_w" : "victim_rsv_at_grant"];
           }
-        const unsigned pin = pinM[f.set];
+        if (vpinSetDrv != int(f.set)) fail("bench: the snapshot's set is not the one checked");
+        const unsigned pin = vpinDrv;
         const unsigned rsvp = rsv | pin;
         int vw = -1;
         for (unsigned w = 0; w < kWays && vw < 0; ++w)
@@ -1093,31 +1114,39 @@ struct Bench {
         if (rsv) ++cov["victim_rsv_set"];
         if (vw < 0) {
           ++cov["victim_pin_wait"];
+          if (!f.pw) f.pwAt = c;
           f.pw = true;
         } else {
           f.way = unsigned(vw);
           f.wayAt = c + 1;
           const uint64_t wt = c - f.pick;
           ++cov["snap_wait_" + std::to_string(wt)];
-          if (!f.pw && wt > 3 * (kNfw - 1) + 2) fail("model: a fill waited past its snapshot bound");
+          if (!f.pw && wt > 4 * (kNfw - 1) + 2) fail("model: a fill waited past its snapshot bound");
           plFill.emplace(c + 3, std::make_pair(f.set, f.way));
         }
       }
       if (fPay) ++cov["fill"];
-      // Next cycle's candidate.
+      // The slot checked next cycle: not the one snapshotted now (the one
+      // checked now may be named again).
+      const uint64_t chkNow = fLead ? ~uint64_t(0) : predPick;
+      const uint64_t chkName = predPick;
       predPick = ~uint64_t(0);
-      vckDue = false;
-      if (fLead) {
-        vckDue = true, vckWant = fNew.set;
-      } else {
-        for (const FSlot &x : FS)
-          if (x.wayAt == ~uint64_t(0) && x.gone > c + 1 && x.pick != snapPick &&
-              (predPick == ~uint64_t(0) || x.pick < predPick))
-            predPick = x.pick, vckWant = x.set;
-        vckDue = predPick != ~uint64_t(0);
-      }
+      bool predPw = false;   // (a pinned-out slot is named last)
+      // (the RTL's pnv, two cycles after the no-victim snapshot)
+      auto xpw = [&](const FSlot &x) { return x.pw && c >= x.pwAt + 2; };
+      for (const FSlot &x : FS)
+        if (x.wayAt == ~uint64_t(0) && x.gone > c + 1 && x.pick != snapPick &&
+            (predPick == ~uint64_t(0) || xpw(x) < predPw || (xpw(x) == predPw && x.pick < predPick)))
+          predPick = x.pick, predPw = xpw(x), vckWant = x.set;
+      vckDue = predPick != ~uint64_t(0);
+      if (fLead && chkName != ~uint64_t(0)) ++cov["pin_check_lost_to_lead"];
+      chkPrev = chkNow;
+      snapPrev = snapPick;
     }
-    vpinNext = pinM[dut->vck_set_cc04h & (kSets - 1)];
+    // dcu_park's check now: the lead's set (from dcu_mshr) when a lead
+    // came, else vck_set; its answer next cycle.
+    vpinSetNext = fLead ? int(fNew.set) : int(dut->vck_set_cc04h & (kSets - 1));
+    vpinNext = pinM[unsigned(vpinSetNext)];
     FS.erase(std::remove_if(FS.begin(), FS.end(), [&](const FSlot &x) { return x.gone <= c; }), FS.end());
     if (fLead) fNext = fNew;
     // dcu_fix sees its access and lets go.

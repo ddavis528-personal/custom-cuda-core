@@ -336,6 +336,18 @@
       "by": "MA (MA rev 457, DI-149: dcu_bctl's own-slot due slot and avl, from flops, out 0)",
       "date": "2026-12-04",
       "why": "Required 0: straight from flops, copies kept for the port (dcu_rarb reads them at arrival 0)."
+    },
+    "pcap_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 464, on DI-157)",
+      "date": "2026-12-05",
+      "why": "Straight from dcu_park's flops (cap_q), arrival 0, signed by MA on DI-157."
+    },
+    "vpin_cc04h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 464, on DI-157)",
+      "date": "2026-12-05",
+      "why": "Straight from dcu_park's flops (vpin_q), arrival 0, signed by MA on DI-157."
     }
   }
 }
