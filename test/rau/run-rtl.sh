@@ -15,8 +15,9 @@
 #     entry's), conv (an accepted not turned killed by a kill at its
 #     decision's end), fresh (rau_admit's levels read in the cycle after the
 #     write), mcwait (a machine-check killed not waiting for the kill's
-#     end) and kmask (a ready bit decided in a cycle a kill starts or ends),
-#     each of which must fail.
+#     end), kmask (a ready bit decided in a cycle a kill starts or ends) and
+#     nolead (an acc_v with no acc_ld the cycle before; WI-51), each of which
+#     must fail.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/rau-rtl; mkdir -p "$B"
@@ -56,4 +57,5 @@ control rau_intake conv
 control rau_intake fresh
 control rau_intake mcwait
 control rau_intake kmask
+control rau_intake nolead
 exit $fail

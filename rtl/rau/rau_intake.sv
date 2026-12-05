@@ -128,6 +128,7 @@ module rau_intake #(
   output logic [WT-1:0]        sgtag_ca02h,
   output logic                 stend_ca03h,    // the staged grid's last beat was held in the cycle before
   // to rau_admit
+  output logic                 acc_ld_ca03h,   // acc_v may come next cycle (WI-51; a superset)
   output logic                 acc_v_ca02h,    // an accepted entry is written in this cycle
   output logic [WGE-1:0]       acc_e_ca02h,
   output logic [WW-1:0]        acc_w_ca02h,    // with acc_v: the grid's warps per CTA, ceil(T / 32)
@@ -373,6 +374,7 @@ module rau_intake #(
   logic [2:0]      e0_q_ca02h;    // beat 0's checks: T, SPM, barriers
   (* keep *) logic           sgvo_q_ca02h;
   (* keep *) logic [WT-1:0]  sgto_q_ca02h;
+  logic                      ald_q_ca03h;     // acc_ld's flop
 
   // The pending event's entry is held from beat 0.
   wire [NG-1:0] evres_ca02h = (ev_v_q_ca02h | wmc_q_ca02h) ? NG'(1) << eve_q_ca02h : '0;
@@ -416,11 +418,18 @@ module rau_intake #(
     if (rst_r02h) begin
       stg_q_ca02h  <= 1'b0;
       sgvo_q_ca02h <= 1'b0;
+      ald_q_ca03h  <= 1'b0;
     end else if (stg_en_ca02h) begin
       stg_q_ca02h  <= stg_d_ca02h;
       sgvo_q_ca02h <= stg_d_ca02h;
+      ald_q_ca03h  <= stg_d_ca02h & nb_d_ca02h[NB-1];
     end
   end
+  // acc_ld (WI-51): the next beat may be the last, so acc_v may come the
+  // cycle after it; acc_v's only cause is the last beat (acco_q below; the
+  // machine-check wait and the credit delay grid_evt, never acc_v). Held
+  // at 0 while stg_en is low (stg is 0 then, so its last D was 0).
+  assign acc_ld_ca03h = ald_q_ca03h;
   always_ff @(posedge rau_core_clk) begin
     if (stg_en_ca02h) begin
       nb_q_ca02h <= nb_d_ca02h;
@@ -697,14 +706,10 @@ module rau_intake #(
       ev_v_q_ca02h <= 1'b0;
       evvw_q_ca02h <= 1'b0;
       wmc_q_ca02h  <= 1'b0;
-    end else if (bl_ca02h) begin
-      ev_v_q_ca02h <= !dwmc_ca02h;
-      evvw_q_ca02h <= !dwmc_ca02h;
-      wmc_q_ca02h  <= dwmc_ca02h;
-    end else begin
-      ev_v_q_ca02h <= (evval_ca02h & !go_ev_ca02h) | rel_ca02h;
-      evvw_q_ca02h <= (evval_ca02h & !go_ev_ca02h) | rel_ca02h;
-      wmc_q_ca02h  <= wmc_q_ca02h & !rel_ca02h;
+    end else begin   // ungated (CG-1: the last beat's priority is in the D)
+      ev_v_q_ca02h <= bl_ca02h ? !dwmc_ca02h : ((evval_ca02h & !go_ev_ca02h) | rel_ca02h);
+      evvw_q_ca02h <= bl_ca02h ? !dwmc_ca02h : ((evval_ca02h & !go_ev_ca02h) | rel_ca02h);
+      wmc_q_ca02h  <= bl_ca02h ?  dwmc_ca02h : (wmc_q_ca02h & !rel_ca02h);
     end
   end
   wire evw_en_ca02h = bl_ca02h | evw_q_ca02h;
@@ -829,6 +834,7 @@ module rau_intake #(
   `CCV_ASSERT(intake_free_entry, !(b0_ca02h && pick_ca02h == '0))
   `CCV_ASSERT(intake_tag_reserved, !(b0_ca02h && gdata_ca01h[WT-1:0] == {WT{1'b1}}))
   `CCV_ASSERT(intake_stride_zero, !(b0_ca02h && gdata_ca01h[46:43] != '0))
+  `CCV_ASSERT(intake_ld_before_v, !(bl_ca02h && !ald_q_ca03h))
   `CCV_ASSERT(intake_one_event, !(bl_ca02h && (evval_ca02h || wmc_q_ca02h)))
   `CCV_ASSERT(intake_ctaid_range, !(take_ca02h && bsel_ca02h[1] &&
                                      33'(gdata_ca01h[63:32]) + 33'(gdata_ca01h[31:0]) > 33'h1_0000_0000))

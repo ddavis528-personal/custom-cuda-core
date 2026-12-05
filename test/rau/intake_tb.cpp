@@ -35,6 +35,8 @@
 //   fresh    an entry's admit levels are read in the cycle after its write
 //   mcwait   a machine-check killed in staging does not wait for the kill's end
 //   kmask    a kill registered or ended does not mask the ready bits' write
+//   nolead   acc_ld is not seen, so an acc_v comes with no lead the cycle
+//            before (WI-51, L1; the RTL's intake_ld_before_v holds it too)
 // Exit 0 only with no mismatch and every coverage point hit (outside --cg).
 //===----------------------------------------------------------------------===//
 #include "Vrau_intake.h"
@@ -367,6 +369,7 @@ struct Bench {
     t += 5;
     ctx->timeInc(5);
   }
+  uint64_t ld_prev = 0;   // acc_ld in the cycle before
   void chk(const char *what, uint64_t got, uint64_t want) {
     ++checked;
     if (got != want && ++fails <= 20)
@@ -386,6 +389,9 @@ struct Bench {
     if (exp.sgv) chk("sgtag", dut->sgtag_ca02h, exp.sgtag);
     chk("stend", dut->stend_ca03h, exp.stend);
     chk("acc_v", dut->acc_v_ca02h, exp.acc);
+    // WI-51 (L1): acc_v has acc_ld the cycle before (control nolead hides it)
+    if (dut->acc_v_ca02h) chk("acc_ld the cycle before acc_v", ld_prev, 1);
+    ld_prev = g_ctl == "nolead" ? 0 : dut->acc_ld_ca03h;
     if (exp.acc) {
       chk("acc_e", dut->acc_e_ca02h, exp.acc_e);
       chk("acc warps", dut->acc_w_ca02h, exp.acc_w);
@@ -476,6 +482,7 @@ struct Bench {
       m.s = State{};
       exp = Exp{};
       pay_due = false;
+      ld_prev = 0;
       live = true;
     } else if (live) {
       State before = m.s;
