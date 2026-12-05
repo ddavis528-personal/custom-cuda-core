@@ -36,6 +36,28 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+000000000. NOW (DI-158 RTL, worktree scratchpad/rarb, branch di-rarb, tip
+   ba79f9934 + uncommitted; backup gate-scratch/DI-uemerge). 445398de5
+   (DI-157 model bundle) SCOPED PASS and pushed. rarb's RTL since
+   37faae7ae (DI-155/157/158) is UNGATED and must pass check-ngd and the
+   CG budget for dcu_bctl before one bundled scoped gate:
+   - NGD: flop-flop was 24.7 (fanout) before the ck1/vckw removal; the
+     window's check key is now split (npk[0] slot's sp_q, npk[3] fsp_q,
+     sn in the valids). Measure: scratchpad/meas.sh <tag> (bench seeds
+     1-3 + flood, check-ngd --unit, cgbudget2). ABC times the unit to its
+     no-fanout max (main 19.3, DI-157 20.2): above ~20, NGD-7 on mc
+     (budget 20) and NGD-2 on ce (4) and sa (9) appear by relaxation.
+   - NGD-3 fls_cc03h (arrival 13, the window's lead term): ask MA for an
+     arrival-0 budget in the DI-159 row, or take the lead term out.
+   - CG (allowance 100 of ~5014 flops, 98 auto-waived): open vs/vs2 (8,
+     CG-3 1%: vs_en too wide), vck_q (6, CG-1, the lead slice: lead
+     waiver?), yd_q (4, CG-4), qag (16, one gate now, DCGE 57-59%: the
+     write term now only when the entry's flag is set; remeasure).
+   - Then run-rtl.sh, commit, merge di-rarb into main, regen, gate-push
+     (scoped), then DI-159 row to MA (RTL form, D1 shift + exm argument,
+     sticky aged on a tick, pin-wait vs FILL_MERGE_MAX, fls budget,
+     upgrade hold kept) and notify MA; run scratchpad/np-s1.sh (model S1
+     price for DI-158) with no gate running.
 00000000. DI-152 (rev 189, TI notified): scoped gates never hit build/synth-cache
    (gate-push clear_build drops build/.verilator; build-stamp.py then wipes
    build/ but compiler, compiler.git, oracle). Asked TI for the KEEP fix and
