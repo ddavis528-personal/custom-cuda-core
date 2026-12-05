@@ -44,6 +44,8 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
   l1_.assign(size_t(c_.sets) * c_.ways, Way{});
   plru_.assign(size_t(c_.sets) * (c_.ways > 1 ? c_.ways - 1 : 0), 0);
   bfree_.assign(c_.banks, 0);
+  go_.assign(c_.banks, 0);
+  hold_.assign(c_.banks, 0);
   bq_.resize(c_.banks);
   book_.resize(c_.banks);
   ent_owed_.assign(c_.banks, 0);
@@ -327,8 +329,11 @@ void Core::parkTick() {
     }
     auto own = late_.end();
     for (auto l = late_.begin(); l != late_.end(); ++l)
-      if (l->parked && l->lst && !l->ce && l->tid == it->e.tid && l->bank == it->e.bank) own = l;
-    if (own != late_.end()) {   // late and CE'd: one entry
+      if (l->parked && l->lst && !l->ce && l->req_id == it->e.req_id && l->pa == it->e.pa && l->tid == it->e.tid)
+        own = l;
+    // Late and CE'd: one entry, merged even while its re-read is in flight
+    // (dcu_park's keep2: lst and ce keep it past the re-read's D7).
+    if (own != late_.end()) {
       own->ce = true;
       own->has_cfx = true;
       own->cfx = it->e.cfx;
@@ -344,7 +349,7 @@ void Core::parkTick() {
       ++it;
       continue;
     }
-    if (it->stay) {   // keeps the ce bit, owes the corrected second answer
+    if (it->stay || (it->ce && it->lst)) {   // keeps the ce bit, owes the corrected second answer
       it->fly = 0;
       it->stay = false;
       it->lst = false;
@@ -379,7 +384,9 @@ bool Core::parkReread(unsigned b) {
   const Ports &p = *ports_;
   auto best = late_.end();
   for (auto it = late_.begin(); it != late_.end(); ++it)
-    if (it->parked && !it->fly && unsigned(it->bank) == b && (best == late_.end() || it->born < best->born)) best = it;
+    if (it->parked && !it->fly && unsigned(it->bank) == b && !ceWaits(*it) &&
+        (best == late_.end() || it->born < best->born))
+      best = it;
   if (best == late_.end()) return false;
   const uint64_t at = now_ + launchOff();
   // MA rev 421 (a): fill answers go ahead of the parked answers' re-reads,
@@ -1277,6 +1284,14 @@ void Core::schedule() {
         old = i;
         break;
       }
+    // MA rev 461 (2): the cap stops a new lead, the aged head and a waiter
+    // that may park an answer (a read's lookup); the mispredict re-read,
+    // dcu_fix's read and the park re-read go regardless.
+    const bool capped = parkCapped(b);
+    if (capped && old != bq_[b].size() && capRead(bq_[b][old])) {
+      h_.hit("dcu_park_cap_stall_wait");
+      old = bq_[b].size();
+    }
     const bool aged = old != bq_[b].size() && now_ - bq_[b][old].born >= c_.age &&
                       c_.brk != "bank-age-ignored";
     // The re-read and the CE rewrite, which go ahead of new lookups.
@@ -1305,7 +1320,7 @@ void Core::schedule() {
         win = i;
       }
     }
-    if (parkCapped(b) && !in.empty()) {   // MA rev 413: no read while k of its answers are parked
+    if (capped && !in.empty()) {   // MA rev 413: no read while k of its answers are parked
       win = in.size();
       h_.hit("dcu_park_cap_stall");
     }
@@ -1374,7 +1389,36 @@ void Core::schedule() {
       serve(a, a.born);
     }
     const bool next_booked = book_[b].count(now_ + 1) != 0;
-    if ((bfree_[b] <= now_ && !next_booked) || (both && win != in.size())) {
+    // MA rev 462 (4): the re-read the free bit granted goes first; in a held
+    // cycle the bank takes nothing (its new lookups lose, a mispredict's
+    // re-read waits behind the go).
+    bool took = false, hold = false;
+    if (c_.park_free) {
+      const bool mp = rr != bq_[b].size();
+      if (go_[b] && go_[b] == now_) {
+        go_[b] = 0;
+        if (mp) h_.hit("dcu_park_go_mispredict_wait");
+        // CHECK: the free bit holds (the bank free now, no write booked next).
+        if (bfree_[b] > now_ || next_booked)
+          h_.fail(fmt("dcu: bank %llu is not free at cycle %llu, where the free bit sent its park re-read", b, now_));
+        if (bfree_[b] <= now_ && !next_booked && parkReread(b)) {
+          took = true;
+          h_.hit("dcu_park_go");
+          if (!in.empty()) h_.hit("dcu_park_reread_block");
+        } else {
+          h_.hit("dcu_park_go_lost");
+          if (hold_[b] + 1 == now_) h_.hit("dcu_park_hold_nogo");
+        }
+      }
+      if (hold_[b] && hold_[b] == now_) {
+        hold = true;
+        h_.hit("dcu_park_hold");
+        if (!in.empty()) h_.hit("dcu_park_hold_lost", in.size());
+        if (mp) h_.hit("dcu_park_hold_mispredict");
+      }
+    }
+    if (took || hold) {
+    } else if ((bfree_[b] <= now_ && !next_booked) || (both && win != in.size())) {
       if (hf != bq_[b].size() && !(rf && rr != bq_[b].size())) {
         if (!in.empty()) h_.hit("dcu_fill_held_block");
         h_.hit(bq_[b][hf].k == Acc::EvictR ? "dcu_evictr_held" : "dcu_fill_held");
@@ -1387,7 +1431,7 @@ void Core::schedule() {
         if (a.k == Acc::EvictR)
           for (Acc &x : bq_[b])
             if (x.k == Acc::FillW && x.fb == a.fb) x.vheld = true;
-      } else if (parkReread(b)) {
+      } else if (!c_.park_free && parkReread(b)) {
         if (!in.empty()) h_.hit("dcu_park_reread_block");
       } else if (rr != bq_[b].size() || (!aged && fx != bq_[b].size())) {
         const size_t i = rr != bq_[b].size() ? rr : fx;
@@ -1468,7 +1512,69 @@ void Core::schedule() {
         if (w && (r.op == Op::Read || w->owned)) touchLater(*w);
       }
     }
+    parkFree(b, bfree_[b] == now_ + 2);
   }
+}
+
+/// A CE entry whose load's first answer has not launched (late, waiting for
+/// its slot, or re-read and in flight) waits for it: its corrected second
+/// answer never goes first. (A late answer parked when the CE is written
+/// merges with it instead, parkTick().)
+bool Core::ceWaits(const Rsp &x) const {
+  if (!x.ce || x.lst || !x.has_cfx) return false;
+  for (const Rsp &y : late_)
+    if (&y != &x && y.tid == x.tid && y.req_id == x.req_id && y.pa == x.pa && !(y.ce && !y.lst)) return true;
+  return false;
+}
+
+bool Core::capRead(const Acc &a) const {
+  return a.k == Acc::Look && a.req.op != Op::Store && !a.req.reread && !a.req.ce_fix;
+}
+
+/// MA rev 462 (4): the free bit, at L-6 for the read at L-3 (here: decided
+/// after the bank's turn at t - 2 for a re-read at t). The bank is free at
+/// t when it was accessed now (busy through t - 1), or when its queue is
+/// empty and dcu_bctl holds the cycle between idle; never with a write
+/// booked at t - 1 or t, nor while a fill may turn held by t.
+/// park-hold-busy, the control, holds with work queued: the busy-hold bin
+/// must count it.
+void Core::parkFree(unsigned b, bool claimed) {
+  if (!c_.park_free || go_[b] || !ports_) return;
+  bool want = false;
+  for (const Rsp &x : late_) want |= x.parked && !x.fly && x.bank >= 0 && unsigned(x.bank) == b && !ceWaits(x);
+  if (!want) return;
+  const uint64_t t = now_ + 2;
+  if (book_[b].count(t) || book_[b].count(t - 1)) {
+    h_.hit("dcu_park_free_booked");
+    return;
+  }
+  // The queue as dcu_bctl's arbitration sees it: its eligible waiters; under
+  // the cap its reads cannot go (MA rev 461 (2)), so they leave the bank
+  // idle and count as empty.
+  const bool capped = parkCapped(b);
+  bool busy = false;
+  for (size_t i = 0; i != bq_[b].size(); ++i) {
+    const Acc &x = bq_[b][i];
+    if (x.k == Acc::FillW && t >= x.ready + (x.vheld ? 0 : kFillHold)) {
+      h_.hit("dcu_park_free_fill");
+      return;
+    }
+    // A waiter held back (by its line's order, a pin, its writeback) asks
+    // for nothing.
+    busy |= x.k != Acc::FillW && !(capped && capRead(x)) && eligible(b, i);
+  }
+  if (claimed) {
+    go_[b] = t;
+    h_.hit("dcu_park_free_access");
+    return;
+  }
+  if (busy && c_.brk != "park-hold-busy") {
+    h_.hit("dcu_park_free_busy");
+    return;
+  }
+  if (busy) h_.hit("dcu_park_hold_busy");
+  hold_[b] = now_ + 1;
+  go_[b] = t;
 }
 
 // ---- the miss path ------------------------------------------------------------

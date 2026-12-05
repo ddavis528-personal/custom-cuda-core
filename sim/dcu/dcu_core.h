@@ -182,6 +182,12 @@ struct Config {
   /// its bank read; 0: derived (lqBound()).
   unsigned lq_bound = 0;
   bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
+  /// MA rev 462 (4): a park re-read goes only on a bank dcu_bctl frees for
+  /// it three cycles ahead (the free bit at L-6): the bank's access two
+  /// cycles before, or a hold of the cycle between when nothing else
+  /// queues; never on a booked write nor where a fill may turn held. Off:
+  /// the old opportunistic re-read, for pricing (CCV_DCU_PARK_FREE=0).
+  bool park_free = true;
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
@@ -392,6 +398,11 @@ private:
     bool late = false;    ///< FillW: a late answer held its bank while it waited (no DCU-local bound; MA rev 403)
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
+  std::vector<uint64_t> go_;               ///< MA rev 462: the cycle a bank's park re-read goes (0: none)
+  std::vector<uint64_t> hold_;             ///< MA rev 462: the cycle a bank's arbitration is held idle for it (0: none)
+  void parkFree(unsigned b, bool claimed);
+  bool capRead(const Acc &a) const;
+  bool ceWaits(const Rsp &x) const;   ///< a CE entry behind its load's first answer   ///< MA rev 461 (2): a waiter the park cap stops   ///< the free bit, decided after the bank's arbitration
   std::vector<std::deque<Acc>> bq_;        ///< deferred work, oldest first
   std::map<uint64_t, std::vector<Req>> ontime_;   ///< D -> lookups due then
   std::map<uint64_t, unsigned> held_;      ///< line -> its writes not yet done
