@@ -533,6 +533,7 @@ private:
     unsigned kst = 0;        ///< stores merged into the fill buffer (part 3)
     bool pcancel = false;    ///< a probe took its unlaunched writeback (part 4, AR-409)
     bool vnofree = false;    ///< its pick found no free way once (DI-43's bound then is not its)
+    uint64_t vno_at = 0;     ///< the cycle its pick first found no free way (DI-158: the pin-out wait)
   };
   static Miss newMiss(MK k, uint64_t line, std::vector<Req> reqs, const Line &wb) {
     Miss m;

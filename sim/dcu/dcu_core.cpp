@@ -2137,6 +2137,7 @@ bool Core::pickVictim(unsigned id) {
   }
   if (!w) {
     h_.hit("dcu_fill_victim_wait");
+    if (!m.vnofree) m.vno_at = now_;
     m.vnofree = true;
     return false;
   }
@@ -2145,6 +2146,9 @@ bool Core::pickVictim(unsigned id) {
   if (rf && std::count(wnow_.begin(), wnow_.end(), size_t(w - l1_.data())))
     h_.fail(fmt("dcu: a fill of line %llx took way %llu, which a fill writes this cycle (DI-43)", m.line,
                 unsigned(w - l1_.data()) % c_.ways));
+  // DI-158 (MA rev 465): a slot pinned (or reserved) out waits for a way;
+  // its wait, from its first pick that found none.
+  if (m.vnofree) h_.peak("dcu_fill_pinout_wait_max", now_ - m.vno_at);
   if (!w->valid) h_.hit("dcu_victim_invalid");
   else if (plru) h_.hit("dcu_victim_plru");
   w->rsv = int(id);
