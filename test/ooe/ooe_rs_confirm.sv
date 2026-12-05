@@ -5,7 +5,7 @@
 // confirmations, from flops, as ooe_rs's frees, through allocation into
 // the row write.
 //===----------------------------------------------------------------------===//
-module ooe_rs_confirm #(parameter int N = 45, parameter int NR = 30, parameter int A = 4) (
+module ooe_rs_confirm #(parameter int N = 62, parameter int NR = 30, parameter int A = 4) (
   input  logic ooe_core_clk, input logic ooe_rst_r00h,
   input  logic [2*A-1:0] req, input logic [2*A*N-1:0] rd, input logic [4*A*N-1:0] rc,
   input  logic [4*A*A-1:0] gd, input logic [8*A*A-1:0] gc,

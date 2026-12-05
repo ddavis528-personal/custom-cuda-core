@@ -27,7 +27,10 @@
 // and its warp at the next edge, a cycle after the valid. Nothing writes a
 // slot's committed maps or widths while its map waits: a demoting slot
 // retires nothing, a restoring one has renamed nothing yet, and its
-// release follows its drained (asserted).
+// release follows its drained, which ooe_slot holds until this module picks
+// the slot's map (OA 604: mpw and mpa, registered here; ooe_slot asserts no
+// free while its map waits). A kill drops a killing slot's map, waiting or
+// arriving (OA 604 (2), asserted; sst, ooe_slot's state).
 //
 // The parked layout: 32 warps x 16 x (position 2 + width 2) bits, 2 Kb,
 // below CCV_MACRO_RF_MIN_BYTES, so flops, each warp's 64 behind its own
@@ -44,8 +47,8 @@
 // (RST-1). Local clock gating (docs/rtl-coding-style.md): the channel's
 // payload is one gate on mv, the parked write's register one on mv and a
 // demotion, each warp's parked entry one, the read register one on prl;
-// the queue's and the pick's flops are outside any gate, within the
-// module's allowance.
+// the queue's and the pick's flops, mpw and mpa among them, are outside any
+// gate, within the module's allowance.
 //
 // The reference is the model's maps (Core::out.maps) as the adapter queues
 // them, and its parked layout (Core::parkedPos/parkedWidth):
@@ -77,6 +80,12 @@ module ooe_ratmap #(
   input  logic [S*LW-1:0]   sw_cq02h,
   input  logic [S*MW-1:0]   crat_cq02h,
   input  logic [S*NG*WB-1:0] cw_cq02h,
+  // Each slot's state (ooe_slot's st): a killing slot's map is dropped.
+  input  logic [S*3-1:0]    sst_cq02h,
+  // OA 604, to ooe_slot: the slots whose map still waits past the next
+  // cycle's pick among those waiting (mpw), and whether any waits (mpa).
+  output logic [S-1:0]      mpw_cq02h,
+  output logic              mpa_cq02h,
   // ccv_ooe_rcu_map: the valid a cycle ahead of its payload.
   output logic              map_v_cq03h,
   output logic [LW-1:0]     map_warp_cq04h,
@@ -93,9 +102,11 @@ module ooe_ratmap #(
 `ifdef CCV_CHECK_RATMAP
   ,
   // Read only by the bench (test/ooe/ratmap_tb.cpp): its view of the
-  // parked layout, and the control restore-first, which makes a restore's
-  // request older than a demotion's arriving with it.
+  // parked layout, and the controls restore-first, which makes a restore's
+  // request older than a demotion's arriving with it, and kill-map-send,
+  // which keeps a killing slot's map (OA 604 (2)).
   input  logic              ctl_rfirst,
+  input  logic              ctl_ksend,
   input  logic [LW-1:0]     dbg_w,
   output logic [KW-1:0]     dbg_pk
 `endif
@@ -116,6 +127,16 @@ module ooe_ratmap #(
   logic [S-1:0]   pv_cq02h, pd_cq02h, nw_cq02h, cand_cq02h, pick_cq02h, pv_nx_cq02h, pd_nx_cq02h;
   logic [S*S-1:0] ag_cq02h, ag_nx_cq02h;
   assign nw_cq02h = mq_cq02h | rq_cq02h;
+  // OA 604 (2): a kill drops a map of a slot it holds killing, waiting or
+  // arriving, as it drops the slot's other queued messages (OA 589 (5)).
+  logic [S-1:0] kl_cq02h, kd_cq02h;
+  always_comb
+    for (int i = 0; i < S; i++) kl_cq02h[i] = sst_cq02h[i * 3 +: 3] == 3'd6;
+`ifdef CCV_CHECK_RATMAP
+  assign kd_cq02h = ctl_ksend ? '0 : kl_cq02h;
+`else
+  assign kd_cq02h = kl_cq02h;
+`endif
   // i older than j among the candidates.
   logic rf_cq02h;
 `ifdef CCV_CHECK_RATMAP
@@ -131,7 +152,7 @@ module ooe_ratmap #(
     else                   older = i < j;
   endfunction
   always_comb begin
-    cand_cq02h = pv_cq02h | nw_cq02h;
+    cand_cq02h = (pv_cq02h | nw_cq02h) & ~kd_cq02h;
     for (int i = 0; i < S; i++) begin
       pick_cq02h[i] = cand_cq02h[i];
       for (int j = 0; j < S; j++)
@@ -141,6 +162,17 @@ module ooe_ratmap #(
     pv_nx_cq02h = cand_cq02h & ~pick_cq02h;
     pd_nx_cq02h = (pd_cq02h & pv_cq02h) | rq_cq02h;
   end
+  // OA 604: what ooe_slot reads next cycle. Every map waiting then is older
+  // than any arriving, so the next pick among them is known now: mpw is the
+  // waiting less that pick, registered.
+  logic [S-1:0] mpw_nx_cq02h;
+  always_comb
+    for (int i = 0; i < S; i++) begin
+      mpw_nx_cq02h[i] = 1'b0;
+      for (int j = 0; j < S; j++)
+        if (j != i && pv_nx_cq02h[j] && !ag_nx_cq02h[i * S + j]) mpw_nx_cq02h[i] = pv_nx_cq02h[i];
+    end
+  `CCV_ASSERT(kill_no_map, (pick_cq02h & kl_cq02h) == '0)
   `CCV_ASSERT(one_pending, (pv_cq02h & nw_cq02h) == '0 && (mq_cq02h & rq_cq02h) == '0)
   `CCV_ASSERT(pick_one_hot, $onehot0(pick_cq02h) && ((cand_cq02h == '0) == (pick_cq02h == '0)))
 
@@ -152,11 +184,15 @@ module ooe_ratmap #(
     if (rst_r01h) begin
       pv_cq02h <= '0;
       ag_cq02h <= '0;
+      mpw_cq02h <= '0;
+      mpa_cq02h <= 1'b0;
       mv_cq03h <= 1'b0;
       map_en_cq03h <= 1'b0;
     end else begin
       pv_cq02h <= pv_nx_cq02h;
       ag_cq02h <= ag_nx_cq02h;
+      mpw_cq02h <= mpw_nx_cq02h;
+      mpa_cq02h <= pv_nx_cq02h != '0;
       mv_cq03h <= |pick_cq02h;
       map_en_cq03h <= |pick_cq02h;
     end

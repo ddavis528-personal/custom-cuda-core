@@ -284,6 +284,8 @@
 #   only a fence carries an ordering          ordering-on-load: DEC's output
 #     (IS-11)                                    and MIU refuse each of vadd's 7
 #                                                loads; memop-ordering: MIU alone
+#   a guarded bar.arrive is refused under     guarded-arrive: DEC refuses each
+#     CCV_BAR_RELEASE (OA 617)                   arrive transp4 decodes
 #   the suite issues out of order: enough     --in-order: the same traces held
 #     instructions ahead of older ones, deep     in program order fail the
 #     enough (tools/check-ooo.py)                floor
@@ -953,7 +955,7 @@ hit    l1_hit=4 l1_late=0 l1_inelig=0
 waypred l1_hit=4 l1_late=0 dcu_wp_wrong=0
 pgcross l1_inelig=1
 hit@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=4 l1_hit=0
-transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=63 l1_hit=0
+transp4@CCV_DCU_ECC_INJECT=1 l1_ecc_fix=62 l1_hit=0
 spinwait@CCV_DCU_ECC_INJECT=1 l1_ecc_fix>0 l1_hit=0
 vadd@CCV_DCU_UE_INJECT=1 ue_recover=0 ue_fatal=0 machine_check=0 kill=0
 ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1 ue_fatal=0 machine_check=0
@@ -1840,11 +1842,16 @@ else
   fi
 fi
 # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
-# the fallback policy declines no demotion at the default P, and three at a
-# P no restored warp reaches, which only the cfg can have told RAU.
+# the fallback policy declines no demotion at the default P, and some at a
+# P no restored warp reaches, which only the cfg can have told RAU. OOE's
+# head-stall report is off by default since OA 585 (1); the fallback policy
+# needs it, so this run sets it. At pf55's sizes (ROB 36) the legacy 50
+# (kDemotionThreshold) leaves transp4 three demotions, none retriggered before
+# P, so nothing to decline; 40 gives 0 at P=8 and 26 at P=1000 (OI-320).
 L="$B/kernel_transp4_p.log"
-CCV_RAU_DEMOTE=fallback "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
-CCV_RAU_DEMOTE=fallback CCV_RAU_P=1000 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L.1000" 2>&1
+FB="CCV_OOE_CONFIG=demote_fallback=40"
+env "$FB" CCV_RAU_DEMOTE=fallback "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
+env "$FB" CCV_RAU_DEMOTE=fallback CCV_RAU_P=1000 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L.1000" 2>&1
 if [ "$(cover "$L" decline_P)" = 0 ] && [ "$(cover "$L.1000" decline_P)" -gt 0 ] &&
    grep -q "finished=1 .*check_failures=0" "$L" && grep -q "finished=1 .*check_failures=0" "$L.1000"; then
   say "CCV_RAU_P through cfg's progress_threshold" "PASS (transp4: decline_P 0 at P=8, $(cover "$L.1000" decline_P) at P=1000)"
@@ -3365,6 +3372,15 @@ if [ "$n" = 7 ] && [ "$m" = 7 ] && [ "$o" = 7 ] && [ "$(field "$log" check_failu
   say "--break ordering-on-load: DEC, OOE and MIU refuse" "PASS (7 loads each)"
 else
   bad "--break ordering-on-load" "$n DEC, $o OOE and $m MIU refusals (want 7 each): $(grep '^KERNEL' "$log")"
+fi
+
+L="$B/kernel_guarded-arrive.log"
+"$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break guarded-arrive >"$L" 2>&1
+n=$(grep -c "^CHECK dec: seq [0-9]* is a guarded bar.arrive, which DEC refuses under CCV_BAR_RELEASE" "$L")
+if [ "$n" -ge 1 ]; then
+  say "--break guarded-arrive: DEC refuses it" "PASS ($n arrives)"
+else
+  bad "--break guarded-arrive" "no DEC refusal: $(grep '^KERNEL' "$L")"
 fi
 
 "$SKEL" --kernel "$K" --break memop-ordering >"$B/kernel_memop-ordering.log" 2>&1
