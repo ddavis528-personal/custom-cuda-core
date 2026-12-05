@@ -103,7 +103,11 @@ are doing.
    bookmark, read the outline and `search` your prefix.
 2. Answer every row with your prefix in Needs that you have not answered.
    Run section 2 for what you wrote.
-3. Update your bookmarks. Report to Daniel in a few lines, or in one line if
+3. Look at the SW tab's Sweeps table for the newest SWEEP-n. If your branch
+   lacks the source commit it names, merge it now
+   (`docs/sweep-integrator.md`). A regular sweep sends no notice (Daniel,
+   SW-8); only an urgent-infrastructure sweep does.
+4. Update your bookmarks. Report to Daniel in a few lines, or in one line if
    nothing changed.
 
 ## 5. The daily sweep timer

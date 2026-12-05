@@ -109,8 +109,10 @@ One session sweeps (Daniel, 2026-12-02; `docs/sweep-integrator.md`): the
 integrator, SW, merges every branch with `tools/daily-sweep.sh
 --integrator`, leaving out (never resolving) a branch that conflicts outside
 generated files, takes the full clean gate, releases, and announces SWEEP-n
-in its register tab. No other agent runs a sweep: each merges the source
-commit SWEEP-n names, settles its own dropped branch, and pushes with the
+in its register tab, once a day and without notices (Daniel, SW-8: a notice
+only for a sweep carrying urgent infrastructure). No other agent runs a
+sweep: each, at its own daily register read, merges the source commit the
+newest SWEEP-n names, settles its own dropped branch, and pushes with the
 scoped gate, which `tools/gate-push.sh` refuses unless the branch carries one
 of the last `CCV_RELEASE_LAG` (2) releases' source trees (`release_check`):
 what a scoped gate skips, it pulled from a commit the clean gate passed.

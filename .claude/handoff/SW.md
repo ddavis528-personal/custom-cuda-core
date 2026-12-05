@@ -44,10 +44,12 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 3. Green: read `$CCV_LOGDIR/sweep-summary-<stamp>.txt` and write SWEEP-n:
    release commit, source commit (the one agents merge), merged branches
    with counts, dropped branches with owner and files, moved branches.
-   Notice every agent with a session (`.claude/skills/register/notice.py
-   compose --from SW --to <X> --rows SWEEP-n --rev <rev>`, send_message
-   priority "later"); WI and PI are not in the older roster copies, so read
-   the roster at the release's source commit.
+   A regular sweep sends no notices (Daniel, SW-8): agents find SWEEP-n in
+   their daily read. Only a sweep Daniel or TI names as carrying urgent
+   infrastructure (as SWEEP-3, TI-756) gets a notice to every agent with a
+   session (`.claude/skills/register/notice.py compose --from SW --to <X>
+   --rows SWEEP-n --rev <rev>`, send_message priority "later"; read the
+   roster at the release's source commit).
 4. Red: hand the release log to `gate-triage`. It names the branch whose
    change broke the gate: rerun with `--skip=<branch>` (the synthesis cache
    keeps it short), and raise SW-n to that branch's owner with the failing
