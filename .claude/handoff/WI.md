@@ -21,6 +21,21 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Read register rows via `register-reader`; red gates via `gate-triage`.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
+## RTL in flight (most urgent)
+- rau_kill done locally, commit 2543e49ec (NOT pushed: check-ngd red on 6
+  ports until WA rules WI-44). Bench test/rau/kill_tb.cpp PASS + 4 controls
+  (test/rau/run-rtl.sh), check-cg passes with 3 CG-3 waivers (st, ph, slm),
+  flop-flop 21.5. Open NGD-3: kgrid 16.0, stw 15.4, kreq 12.8 (boundary),
+  gtag 13.2, glive 12.3 (intake), fw 12.5 (ctx) at arrival 13.
+- Timing now differs from model (WI-44 (2)): ack latched first (kill ends
+  a cycle after takeAcks), fault id 2 stages (CSR t+3), ocnt sampled at
+  request landing. Align sim/rau model to (a) when WA rules.
+- WI-45 -> TI: rau_rtl gate section. On WA's answer: add the ngd.json
+  entries WA sets, rerun check-ngd, gate-push.
+- Policy check for one unit without the full run:
+  scratchpad cgpol.py (imports tools/check-cg.py, policy() on one unit).
+- Next modules: rau_intake, rau_admit, rau_ctx, then parent rau.
+
 ## Register state
 WI tab a6f35a42-72ad (WA made it; table ids: Opens m8yvbw8rqgz.663, Responses
 m8yvbw8rqgz.725). Write rows: Claude_Docs update, ref node a6f35a42-72ad,
@@ -233,7 +248,7 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619, WA 102, TI 742, WI 63. 12-05 sweep: AR 506, OA 620, TI 743, OI 524, RA 210, RI 128, MA 467, MI 186, DI 199, WI 64, PI 19, SW 7 (no SWEEP-2 yet). OI-321 (b) is OI's 0979d2ed (AR 506: no RAU change); rerun widebar swap and close WI-38 once it reaches a SWEEP. OI-323: OI's a7004f28 turns demote_fallback off by default.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619, WA 102, TI 742, WI 65 (WI-44/45 written). 12-05 sweep: AR 506, OA 620, TI 743, OI 524, RA 210, RI 128, MA 467, MI 186, DI 199, WI 64, PI 19, SW 7 (no SWEEP-2 yet). OI-321 (b) is OI's 0979d2ed (AR 506: no RAU change); rerun widebar swap and close WI-38 once it reaches a SWEEP. OI-323: OI's a7004f28 turns demote_fallback off by default.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
