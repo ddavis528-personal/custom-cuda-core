@@ -276,6 +276,11 @@ struct Config {
   std::string brk;
   /// CCV_RCU_KILL_DRAIN_CUT=<n>: the kill drain n cycles short (M4's control).
   unsigned kill_drain_cut = 0;
+  /// CCV_RCU_IDLE_R_K=<k>: OOE's idle-R rule, K (OA 590), held as a check
+  /// (q53_dmgap, q53_rcr): R never holds R2 in a demotion's, or RW in a
+  /// restore's, k decisions running. 0, the default, only measures
+  /// (max_mig_r_run): OOE runs the rule only under its idle_r_k (0 is off).
+  unsigned idle_r_k = 0;
 };
 
 /// What the core reports to its host. fail() is a check failure (a contract
@@ -332,6 +337,7 @@ public:
     uint64_t rt_rows = 0;                       ///< restored rows held to their demotion's (WA-23 (15))
     uint64_t fifo_full = 0;                     ///< cycles the restore FIFO is full (WA-23 (18))
     uint64_t late_drops = 0;                    ///< a pending kill's late maps and commands dropped (RA 185 (2))
+    uint64_t max_mig_r_run = 0;                 ///< most migration decisions running that R held R2 or RW
     uint64_t dones_slot[kDoneSlots] = {};       ///< dones sent, by done slot
   };
   const Stats &stats() const { return st_; }
@@ -384,6 +390,10 @@ private:
               uint32_t rpa, uint32_t rpb, Out &out);
   void issueMem(const Issue &is, unsigned slot, uint32_t active, uint32_t pstore, Out &out);
   void migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &out);
+  void stopEngines(uint32_t mask);
+  /// Kills whose engine stop is still to come: n cycles' tops to go.
+  struct EngStop { uint32_t mask; unsigned n; };
+  std::vector<EngStop> eng_stop_;
   void ev(Ev e, uint32_t a = 0, uint32_t b = 0, uint32_t c = 0, uint32_t d = 0);
   void fail(const char *fmt, ...);
 
@@ -413,6 +423,9 @@ private:
   unsigned dm_row_ = 0, dm_wcnt_ = 0;
   uint64_t dm_start_ = 0;
   uint64_t dm_free_ = 0;   // the first cycle the engine is idle after row 16 (A+2)
+  // Decisions running that R's op held R2 (a demotion's GPR row) or RW (a
+  // restore's): OOE's idle-R rule (K = 4, OA 590) frees both one cycle in 4.
+  unsigned dm_r2run_ = 0, rs_rwrun_ = 0;
   bool rs_busy_ = false;
   MapMsg rs_;
   uint64_t rs_start_ = 0;

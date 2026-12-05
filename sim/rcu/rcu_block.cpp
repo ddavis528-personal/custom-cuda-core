@@ -81,7 +81,8 @@ public:
         {"rsrc_fwd", s.rsrc_fwd}, {"demote_rows", s.demote_rows}, {"restore_rows", s.restore_rows},
         {"mig_r_waits", s.mig_r_waits}, {"mig_credit_waits", s.mig_credit_waits},
         {"restore_holds", s.restore_holds}, {"max_demote_cycles", s.max_demote_cycles},
-        {"max_restore_cycles", s.max_restore_cycles}, {"rt_rows", s.rt_rows}, {"fifo_full", s.fifo_full}, {"late_drops", s.late_drops}};
+        {"max_restore_cycles", s.max_restore_cycles}, {"rt_rows", s.rt_rows}, {"fifo_full", s.fifo_full}, {"late_drops", s.late_drops},
+        {"max_mig_r_run", s.max_mig_r_run}};
     for (const auto &e : c) std::fprintf(f, "    \"%s\": %llu,\n", e.first, (unsigned long long)e.second);
     std::fprintf(f, "    \"dones_slot\": [");
     for (unsigned i = 0; i != R::kDoneSlots; ++i)
@@ -97,9 +98,10 @@ private:
     cfg.brk = k.brk;
     // A break of the RCU model alone, for RI's own lock-step controls
     // (test/rcu/run-lockstep.sh), which the skeleton's --break list need not
-    // name: dm-end-early and rs-head-now (WI-36), only on a run with no --break.
+    // name: dm-end-early and rs-head-now (WI-36), kill-k-stop (the engines
+    // stopped by a kill in K, not at K+1's edge), only on a run with no --break.
     if (const char *b = std::getenv("CCV_RCU_BREAK"); b && *b && cfg.brk == "none") {
-      if (std::string(b) != "dm-end-early" && std::string(b) != "rs-head-now") {
+      if (std::string(b) != "dm-end-early" && std::string(b) != "rs-head-now" && std::string(b) != "kill-k-stop") {
         std::fprintf(stderr, "CCV_RCU_BREAK=%s: not an RCU model break\n", b);
         std::exit(2);
       }
@@ -110,6 +112,7 @@ private:
     const char *fr = std::getenv("CCV_RCU_FULL_ROW");
     cfg.full_row = !(fr && std::string(fr) == "0");
     if (const char *kc = std::getenv("CCV_RCU_KILL_DRAIN_CUT")) cfg.kill_drain_cut = unsigned(std::atoi(kc));
+    if (const char *ik = std::getenv("CCV_RCU_IDLE_R_K")) cfg.idle_r_k = unsigned(std::atoi(ik));
     for (const ChanInst &ci : kChanInsts) {
       if (ci.chan == chanId("ccv_ooe_rcu_issue")) cfg.issue_stages = std::max(cfg.issue_stages, unsigned(ci.stages + ci.bnd_rx));
       if (ci.chan == chanId("ccv_rcu_ooe_done")) cfg.done_stages = std::max(cfg.done_stages, unsigned(ci.stages + ci.bnd_rx));

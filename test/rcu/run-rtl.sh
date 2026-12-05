@@ -154,7 +154,7 @@ for c in drop1 drop2; do
   fi
 done
 bench rcu_mig test/rcu/cg-build.sh rcu_mig "$B/rcu_mig" -- "$B/rcu_mig/tb"
-grep -h "^mig M5\|^mig full rate\|^mig kill coverage" "$B/rcu_mig.log" 2>/dev/null | sed 's/^/    /'
+grep -h "^mig M5\|^mig restore credit\|^mig full rate\|^mig kill coverage" "$B/rcu_mig.log" 2>/dev/null | sed 's/^/    /'
 # The tight depth, one less than CCV_CREDIT_DEPTH (RA-163): COMB is full rate
 # there too; credlate is its control, credlate2 CCV_CREDIT_DEPTH's.
 bench rcu_mig_cd3 test/rcu/cg-build.sh rcu_mig_cd3 "$B/rcu_mig_cd3" -- "$B/rcu_mig_cd3/tb"

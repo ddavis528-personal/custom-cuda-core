@@ -21,6 +21,10 @@
 #   arrival, pair, rzero, pzero, rdup, iso  a fault forced into the block that the
 #         Q-53 checker of that name (test/rcu/rcu_q53_chk.sv, bound into
 #         every replay) must report
+#   dm, dmgap, rcr, dead  the same on swap_demote's dump: a demotion row
+#         misnumbered, the engine idle 5 cycles mid-demotion (under
+#         +q53_idle_r=4), a restore credit withheld, a credit before any
+#         write
 # Migration: stall, vadd4, swap and provswap again under CCV_RAU_DEMOTE=mlc
 # (<k>_demote), as tools/check-sv-hosted.sh runs them, so demotion, restore
 # and the A-45 pairing checker see real traffic.
@@ -32,7 +36,16 @@
 #   stream_raum  a restore paired before its first row arrives launches once
 #                the row is in the FIFO, not from the capture flops; control
 #                rs-head-now (the model launches from them) must diverge
+# A kill mid-restore (RI-87 (b)): atomkill under RAU's model with DCU's
+# injected error (CCV_DCU_UE_INJECT=1), whose machine check kills a warp
+# while its restore runs, so rows decided in K and K+1 still write and the
+# rest go dead and pop without a write (atomkill_kill; its dump must hold a
+# dead row); control kill-k-stop (the model stops its engines in K, not at
+# K+1's edge) must diverge.
 # (CCV_RCU_BREAK: a break of the RCU model alone.)
+# The model's idle-R check (CCV_RCU_IDLE_R_K, q53_dmgap and q53_rcr's model
+# half): swap under RAU's model, whose OOE holds no idle-R rule, has R hold
+# RW 5 decisions running, so the check at K = 4 must fail there.
 # Needs build/skel/ccv-skel (tools/check-skel.sh) and build/oracle/
 # (tools/check-kernel.sh).
 # Usage: test/rcu/run-lockstep.sh [KERNEL...]   (default: every oracle)
@@ -68,18 +81,21 @@ if [ $# -eq 0 ]; then
   done
 fi
 # Overlapping migrations under RAU's model (WI-36), and each control's dump.
-raum_ctl=(stall:dm-end-early stream:rs-head-now)
+# Each: the dump's name, its kernel, the control's break, the run's own
+# environment (UE: DCU's injected error).
+raum_ctl=(stall_raum:stall:dm-end-early: stream_raum:stream:rs-head-now: atomkill_kill:atomkill:kill-k-stop:UE)
 if [ $# -eq 0 ]; then
-  for kc in "${raum_ctl[@]}"; do
-    k=${kc%%:*}; c=${kc#*:}
-    [ -f "build/oracle/$k/oracle.jsonl" ] || { say "lockstep ${k}_raum" "FAIL (no oracle)"; fail=1; continue; }
-    for v in raum raum_ctl; do
-      brk=""; [ $v = raum_ctl ] && brk=$c
-      if env -u CCV_RCU_IMPL CCV_RAU_IMPL=model CCV_RCU_BREAK=$brk CCV_RCU_EVLOG="$D/${k}_$v.ev" \
-           "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --port-dump "rcu=$D/${k}_$v.vcd" >"$D/${k}_$v.skel.log" 2>&1; then
-        [ $v = raum ] && mig+=("${k}_raum")
+  for nc in "${raum_ctl[@]}"; do
+    IFS=: read -r n k c e <<<"$nc"
+    [ -f "build/oracle/$k/oracle.jsonl" ] || { say "lockstep $n" "FAIL (no oracle)"; fail=1; continue; }
+    ue=0; [ "$e" = UE ] && ue=1
+    for v in "$n" "${n}_ctl"; do
+      brk=""; [ "$v" = "${n}_ctl" ] && brk=$c
+      if env -u CCV_RCU_IMPL CCV_RAU_IMPL=model CCV_DCU_UE_INJECT=$ue CCV_RCU_BREAK=$brk CCV_RCU_EVLOG="$D/$v.ev" \
+           "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --port-dump "rcu=$D/$v.vcd" >"$D/$v.skel.log" 2>&1; then
+        [ "$v" = "$n" ] && mig+=("$n")
       else
-        say "lockstep ${k}_$v" "FAIL (skeleton run; $D/${k}_$v.skel.log)"; fail=1
+        say "lockstep $v" "FAIL (skeleton run; $D/$v.skel.log)"; fail=1
       fi
     done
   done
@@ -104,9 +120,13 @@ for d in "${dumps[@]}"; do
 done
 [ -s "$D/vadd.vcd" ] ||
   env -u CCV_RCU_IMPL CCV_RCU_EVLOG="$D/vadd.ev" "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --port-dump "rcu=$D/vadd.vcd" >"$D/vadd.skel.log" 2>&1
-for kc in "${raum_ctl[@]}"; do
+# The kill mid-restore must pop a dead row (the checker's count).
+if [ $# -eq 0 ] && ! grep -qE "^$D/atomkill_kill.vcd \(q53\): rcr .* [1-9][0-9]* dead" "$B/lockstep.log"; then
+  say "lockstep atomkill_kill: a dead row popped" "FAIL (none; $B/lockstep.log)"; fail=1
+fi
+for nc in "${raum_ctl[@]}"; do
   [ $# -eq 0 ] || break
-  k=${kc%%:*}; c=${kc#*:}; d="$D/${k}_raum_ctl.vcd"
+  IFS=: read -r n k c e <<<"$nc"; d="$D/${n}_ctl.vcd"
   if [ ! -s "$d" ]; then
     say "lockstep control $c" "NOT CAUGHT (no dump $d)"; fail=1
   elif python3 test/rcu/lockstep.py --build "$B" "$d" >"$B/control.$c.log" 2>&1; then
@@ -117,11 +137,24 @@ for kc in "${raum_ctl[@]}"; do
     say "lockstep control $c" "NOT CAUGHT, no divergence ($B/control.$c.log)"; fail=1
   fi
 done
-for c in init opnd ev gate row lead arrival pair rzero pzero rdup iso; do
-  if python3 test/rcu/lockstep.py --build "$B" --control "$c" "$D/vadd.vcd" >"$B/control.$c.log" 2>&1; then
+for c in init opnd ev gate row lead arrival pair rzero pzero rdup iso dm dmgap rcr dead; do
+  d="$D/vadd.vcd"
+  case $c in dm|dmgap|rcr|dead) d="$D/swap_demote.vcd"; [ $# -eq 0 ] || continue ;; esac
+  if python3 test/rcu/lockstep.py --build "$B" --control "$c" "$d" >"$B/control.$c.log" 2>&1; then
     say "lockstep control $c" "caught"
   else
     say "lockstep control $c" "NOT CAUGHT ($B/control.$c.log)"; fail=1
   fi
 done
+# The model's idle-R check at K = 4 on swap under RAU's model (R holds RW 5
+# running there): the run must fail, naming it.
+if [ $# -eq 0 ]; then
+  env -u CCV_RCU_IMPL CCV_RAU_IMPL=model CCV_RCU_IDLE_R_K=4 "$SKEL" --kernel build/oracle/swap/oracle.jsonl \
+    >"$D/swap_idler.skel.log" 2>&1
+  if grep -qE "q53_(dmgap|rcr): R held" "$D/swap_idler.skel.log"; then
+    say "model idle-R check at K = 4, swap under RAU's model" "caught"
+  else
+    say "model idle-R check at K = 4, swap under RAU's model" "NOT CAUGHT ($D/swap_idler.skel.log)"; fail=1
+  fi
+fi
 exit $fail
