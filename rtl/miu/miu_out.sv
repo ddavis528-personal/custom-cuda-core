@@ -166,9 +166,10 @@ module miu_out #(
     end
 
   // ---- 14: the valid, a record's pick, the withheld -------------------------
-  // The valid's own copy for the port, (* keep *): the other is the payload's
-  // enable and the count's spend.
-  logic [NS-1:0]            v_q_cm14h, ls_q_cm14h, wh_q_cm14h;
+  // The valid's own copy for the port and the other, the payload's enable
+  // and the count's spend, each (* keep *) so synthesis keeps them apart.
+  (* keep *) logic [NS-1:0] v_q_cm14h;
+  logic [NS-1:0]            ls_q_cm14h, wh_q_cm14h;
   (* keep *) logic [NS-1:0] vo_q_cm14h;
   logic v_en_cm13h;
   assign v_en_cm13h = e_q_cm13h || q_q_cm13h || (|v_q_cm14h) || (|wh_q_cm14h) || rst_r01h;
