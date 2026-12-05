@@ -56,17 +56,35 @@ allows.
 | SPM search (one candidate a cycle, 8 intervals) | 2 | 22.5 | |
 | Kill mask | 6 | 19.4 | |
 
-Not yet estimated; WI times these next with the same method
-(`sim/rau/notes/depth-est/time.py`):
+Timed since, the same way (`depth-est/rau_est5.sv`; logic / with fanout):
 
-- the ooe_alloc arbiter (four classes, lowest of 32);
-- the free-slot order (age matrix row plus `warp_in_cta`);
-- the ready order's head and its lowest-first multi-insert;
-- demotion's condition chain (the tab's order, first fail declines);
-- the fallback victim (rank compare);
-- the tier-1 rank update (every rank above falls by one);
-- the syu_alloc arbiter;
-- the place map's popcount against the reserved count (or a kept count, WI-14 (2)).
+| Structure | Module | Depth | Note |
+|---|---|---|---|
+| ooe_alloc arbiter (4 classes, lowest of 32) | 3 | 10.3 / 12.9 | the free-slot order's picks as inputs |
+| syu_alloc arbiter | 3 | 7.5 / 11.6 | |
+| Free-slot order, pairwise warp_in_cta compare | 3 | 21.2 / 27.3 | over 25 |
+| ... lowest context in the oldest slot | 3 | 18.8 / 22.2 | `est_slot_order3`: whole-CTA admission gives warp_in_cta in context order (`Core::admit`), so the lowest candidate context is the lowest warp_in_cta; slot membership from the CTA table's context masks |
+| Demotion conditions, 31-bit place popcount | 4 | 27.9 / 28.4 | over 25 |
+| ... with a kept free-place count | 4 | 9.5 / 9.5 | WI-14 (2)'s count; Phase 2 should keep it |
+| Fallback count and fire compare | 4 | 9.1 / 11.7 | |
+| Tier-1 rank update | 3 | 9.9 / 11.9 | |
+| Ready order next state, count-compared | 3 | 29.5 / 41.1 | over 25 |
+| ... with valid bits and a one-hot tail | 3 | 23.4 / 32.7 | still over 25 with fanout: the leave's 5-bit match and its any-hit drive all 32 entries (66 loads) |
+
+**The ready order needs WA's choice.** The model reads it only at its head
+(`firstWaiter`, the fallback's first waiter) and to check whether it is
+empty, so a structure that yields only the oldest ready context will do.
+The options:
+
+- **(a)** a two-cycle leave: match in t, collapse in t + 1, with the head
+  masked in between;
+- **(b)** a 32 × 32 ready-age matrix: 1,024 flops, and the head is one AND
+  per row;
+- **(c)** the queue with the leave's match kept in registered copies,
+  `(* keep *)`, to cut the fanout.
+
+The two that should not move the model are (b), which is exact, and (a),
+if the head is masked in the gap.
 
 ## 3. Who owns the shared channels (C-a, C-b): the coupled sends
 
@@ -171,6 +189,6 @@ The big gating candidates:
 
 ## 6. What WI does next
 
-1. Time section 2's missing structures with `time.py`, and add them here.
+1. The ready order's structure, once WA picks (section 2).
 2. Fold in WA's corrections, then start the RTL from WA's partition,
    module by module.
