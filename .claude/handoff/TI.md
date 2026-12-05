@@ -73,6 +73,13 @@ background `while pgrep` wait.
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
 
 ## In flight / next (in this order)
+0000. After the cache gate (no skeleton runs beside it): settle the
+   check-kernel.sh conflict MI flagged between the CE flip (fcd438528 on
+   ccr-58815650-0ch1hh: hit/transp4/spinwait ce_second_answer=4/68/>0) and
+   OI's pf55 a7004f28 (same lines as l1_ecc_fix=4/62/>0): keep
+   ce_second_answer, re-measure transp4's pin under pf55's OOE sizes. Use
+   sweep-merge.sh (git merge hangs on the 3 bases). TI-ceon bundle LANDED
+   via MI (fcd438528): rebase TI-next to drop e3ad85a3 and below.
 000. CACHE (Daniel 12-05: "build it", heavy untouched units are the
    bottleneck). /home/user/ti-cache (branch ti-cache, backup
    gate-scratch/TI-cache): 59ae834e (.verilator + synth-cache kept) +
