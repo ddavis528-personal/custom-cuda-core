@@ -104,7 +104,14 @@ private:
     c.park_bank = envU("CCV_DCU_PARK_BANK", c.park_bank);   // MA rev 413 cap k, measured
     c.late_credit = envU("CCV_DCU_LATE_CREDIT", c.late_credit) != 0;   // MA rev 411 (a), measured first
     c.park_age = envU("CCV_DCU_PARK_AGE", c.park_age) != 0;   // MA rev 416 tie-break, measured
-    c.rs_check = envU("CCV_DCU_RS_CHECK", c.rs_check) != 0;   // on once MIU yields to the level (DI-113)
+    // The response stage's bound CHECKs hold where MIU yields to slot_guar
+    // (TI-721/722: the stub MIU does; MI's model not yet), so on by default
+    // unless the MIU is the model; CCV_DCU_RS_CHECK overrides either way.
+    {
+      const char *m = std::getenv("CCV_MIU_IMPL");
+      c.rs_check = !(m && std::string(m) == "model");
+    }
+    c.rs_check = envU("CCV_DCU_RS_CHECK", c.rs_check) != 0;
     c.hash = envU("CCV_DCU_BANK_HASH", 0) != 0;
     c.ue_every = envU("CCV_DCU_UE_INJECT", 0);
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
@@ -239,6 +246,9 @@ private:
     p.mlc_can = can(c.dcu_mlc, 0);
     p.prb_can = can(prb_ack_, 0);
     const D::Out o = core_.cycle(now_, in, fill, p, prb);
+    // The slot-guarantee level (MA-67 part B, TI-721/722): fabOut drives it
+    // next cycle, DCU's flop; MIU flops it again (CCV_LAT_SLOT_GUAR 2).
+    fabOut("slot_guar", o.slot_guarantee);
     if (o.prb_ack) {
       Bits b = msgOf(prb_ack_);
       put(b, prb_ack_, "req_id", o.prb_ack->id);

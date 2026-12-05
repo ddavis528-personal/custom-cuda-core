@@ -63,7 +63,7 @@
 `define CCV_CLK ooe_core_clk
 `define CCV_RST rst_r01h
 module ooe_rendep #(
-  parameter int N  = 45,                 // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
+  parameter int N  = 62,                 // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
   parameter int A  = 4,                  // uops a group, allocation ports a class (CCV_ISSUE_WIDTH)
   parameter int NG = 768,                // GPR names
   parameter int NP = 48,                 // predicate names

@@ -38,10 +38,14 @@ inline R::OpClass classOf(const OpInfo *op, bool copy, bool pred_copy) {
   oc.base_src = op->base_src;
   oc.index_src = op->index_src;
   oc.data_src = op->data_src;
-  const bool mem = op->cls == kLoad || op->cls == kStore || op->cls == kFence;
+  // A barrier arrive whose row carries its release fence (AR-505, RA 208)
+  // is a fence memop to RCU: one address message, no operand, no done.
+  // Under CCV_BAR_RELEASE=0 it stays a control-class op RCU never sees.
+  const bool fence = op->cls == kFence || releaseFence(op);
+  const bool mem = op->cls == kLoad || op->cls == kStore || fence;
   if (mem) {
     oc.unit = R::Unit::Mem;
-    oc.mk = op->cls == kFence ? R::MemKind::Fence
+    oc.mk = fence ? R::MemKind::Fence
             : op->cls == kLoad ? (op->pxfer ? R::MemKind::PredLoad : R::MemKind::Load)
                                : (op->pxfer ? R::MemKind::PredStore : R::MemKind::Store);
     // A predicate transfer's active mask is the issue mask (TI-36).

@@ -212,6 +212,8 @@ module ooe_go #(
   (* keep *) logic [S-1:0] blkw_cq01h;   // its copies
   (* keep *) logic [S-1:0] blkx_cq01h;
   logic [S-1:0]         chg_cq02h;       // per slot, some input its fits read changed at the last edge
+  logic                 hsat_cq02h;      // the allowances held stay as they are this cycle (saturated, or nothing they read moves)
+  logic                 hsa_cq02h, hsb_cq02h;   // its two terms, flopped apart: saturated; nothing moves (NGD-3: the pool's checks end at a flop)
 
   // -- The take ----------------------------------------------------------------
   // The take is formed three times, each from its own copies of the
@@ -813,13 +815,13 @@ module ooe_go #(
   // decq still shows its heads now (its registered flush masks them from the
   // next cycle). The block of the next cycle is registered from the leads.
   logic [S-1:0]       sel_nx_cq01h, blk_nx_cq00h;
-  logic [S*(R+1)-1:0] tko_nx_cq01h;
+  logic [S*(R+1)-1:0] tko_nx_cq02h;
   always_comb
     for (int s = 0; s < S; s++) begin
       blk_nx_cq00h[s] = hold_l_cq00h[s] | rbusy_l_cq00h | sq_l_cq00h[s];
       for (int k = 0; k < R + 1; k++)
         // The take (its copy): decq's heads move by it alone.
-        tko_nx_cq01h[s * (R + 1) + k] = (k == 0 || tk_xw_cq02h[((k + R - 1) % R) * S + s]) &&
+        tko_nx_cq02h[s * (R + 1) + k] = (k == 0 || tk_xw_cq02h[((k + R - 1) % R) * S + s]) &&
                                   (k == R || !tk_xw_cq02h[(k % R) * S + s]);
       // Any take needs the slot's first head now (heads are contiguous).
       sel_nx_cq01h[s] = hv_cq01h[s * H];
@@ -864,6 +866,87 @@ module ooe_go #(
     for (int s = 0; s < S; s++)
       chg_nx_cq02h[s] = hd_ev_cq02h[s] | (hv_cq01h[s * H] & (any_ev_cq02h | rob_en_cq01h[s] | pool_en_cq01h |
                                                  (rbusy_l_cq00h ^ rbusy_cq01h) | he_chg_cq02h | rem_cq02h | fhc_cq02h));
+  // The allowances held saturated (CG-3, under pf55's larger pool): with
+  // every credit's allowance at R, it stays R next cycle while the pool
+  // beyond the allowances, v - R (v = px less its correction), plus the
+  // floors (never negative) covers R, a warp has a head, and no restore
+  // runs. A cycle takes at most R of each credit, so v falls by at most R
+  // (the bench's 200 seeds: 1 to 4 while a warp has a head), and by at most
+  // twice the heads taken now (tko_nx; an atomic takes two MIU rows; the
+  // bench's 400 seeds: names never past the take, MIU rows past it twice,
+  // never past twice): v at 2R plus min(R, 2 x the take) now holds 2R next
+  // cycle. Without rename's pool lead (pool_en, its registers' enable) v
+  // holds as it is, so 2R now. The heads: a warp keeps
+  // one while it has more than its take now (tko_nx) and its take in transit
+  // (tko) remove, and no squash of it is in flight. While it holds, the
+  // allowances' gate stays shut (he_en_covers below checks it).
+  // The take (tko_nx, late: it comes from the heads' attributes) joins last:
+  // the three cases (no pool lead or none taken, one taken, more) are
+  // exclusive, so each credit's check is precomputed per case (av) and the
+  // take only selects one; a warp's kept head is likewise its take's select
+  // over what each take would leave (hx).
+  logic [2:0] av_cq02h;          // every credit's v at 2R plus the case's margin, or more
+  logic vt_cq02h;                // the margin over a credit's index (one per credit, per case)
+  logic tk0_cq02h, tk1_cq02h;    // the heads taken now: none, or one
+  int unsigned vm;               // the margin
+  logic [S*(R+1)-1:0] hx_cq02h;  // a warp keeps a head if it takes b now
+  logic [S-1:0] hr_cq02h;        // a warp that keeps a head
+  logic hsat_nx_cq02h;
+  always_comb begin
+    tk0_cq02h = 1'b1;
+    tk1_cq02h = 1'b0;
+    for (int s = 0; s < S; s++) begin
+      tk1_cq02h = (tk1_cq02h & tko_nx_cq02h[s * (R + 1)]) | (tk0_cq02h & tko_nx_cq02h[s * (R + 1) + 1]);
+      tk0_cq02h = tk0_cq02h & tko_nx_cq02h[s * (R + 1)];
+    end
+    for (int t = 0; t < 3; t++) begin
+      // t: no pool lead or none taken (0), one taken (1), more (2)
+      vm = t == 0 ? 0 : t == 1 ? (R < 2 ? R : 2) : R;
+      av_cq02h[t] = 1'b1;
+      for (int c = 0; c < 4; c++) begin
+        vt_cq02h = 1'b0;
+        for (int k = 0; k < R + 1; k++)
+          vt_cq02h = vt_cq02h | (pl_cq02h[c * (R + 1) + k] & (px_cq01h[c * LX +: LX] >= LX'(2 * R + vm + k)));
+        av_cq02h[t] = av_cq02h[t] & vt_cq02h;
+      end
+    end
+    for (int s = 0; s < S; s++) begin
+      hr_cq02h[s] = 1'b0;
+      for (int b = 0; b < R + 1; b++) begin
+        hx_cq02h[s * (R + 1) + b] = 1'b0;
+        for (int a = 0; a < R + 1; a++)
+          // (the squash mask folded into each term: one stage per statement, CCV-L23)
+          if (a + b < H) hx_cq02h[s * (R + 1) + b] = hx_cq02h[s * (R + 1) + b] |
+                           (tko_cq02h[s * (R + 1) + a] & hv_cq01h[s * H + a + b] & ~sq_l_cq00h[s] & ~sq_cq01h[s]);
+        hr_cq02h[s] = hr_cq02h[s] | (tko_nx_cq02h[s * (R + 1) + b] & hx_cq02h[s * (R + 1) + b]);
+      end
+    end
+    hsat_nx_cq02h = ~rbusy_l_cq00h & ~rbusy_cq01h & he_cq02h[R];
+    for (int c = 1; c < 4; c++) hsat_nx_cq02h = hsat_nx_cq02h & he_cq02h[c * (R + 1) + R];
+    hsat_nx_cq02h = hsat_nx_cq02h & (|hr_cq02h) &
+                    ((~pool_en_cq01h | tk0_cq02h) ? av_cq02h[0] : tk1_cq02h ? av_cq02h[1] : av_cq02h[2]);
+  end
+  // And at any value: the allowances next cycle are this cycle's next value
+  // (taken when the gate is open, equal to the register when it is shut, as
+  // he_en_covers holds), so they stay put when this edge does not change them
+  // (no he_chg) and nothing they read moves at the next: no pool lead, no
+  // restore, no floor-held bit changing, and every warp's head kept (above)
+  // or, for a warp without one, none arriving (decq's lead, dq_ev).
+  logic [S-1:0] wst_cq02h;       // a warp's having a head holds next cycle
+  logic hz0_cq01h;              // no heads, none arriving
+  logic hz_cq02h;               // no heads, none arriving, none held
+  logic hhold_nx_cq02h;
+  always_comb begin
+    for (int s = 0; s < S; s++) wst_cq02h[s] = hv_cq01h[s * H] ? hr_cq02h[s] : ~dq_ev_cq01h[s];
+    // With no warp holding a head and none arriving, the allowances are none
+    // (held_nx's mask) next cycle as now.
+    hz0_cq01h = (dq_ev_cq01h == '0);
+    for (int s = 0; s < S; s++) hz0_cq01h = hz0_cq01h & ~hv_cq01h[s * H];
+    hz_cq02h = hz0_cq01h & he_cq02h[0];
+    for (int c = 1; c < 4; c++) hz_cq02h = hz_cq02h & he_cq02h[c * (R + 1)];
+    hhold_nx_cq02h = hz_cq02h |
+                     (~he_chg_cq02h & ~pool_en_cq01h & ~rbusy_l_cq00h & ~rbusy_cq01h & ~fhc_cq02h & (&wst_cq02h));
+  end
   // The leads and the change bits, written every cycle (the module's
   // allowance and its waiver): the restore, each slot's block, squash and
   // change.
@@ -875,6 +958,8 @@ module ooe_go #(
       blkw_cq01h  <= '0;
       blkx_cq01h  <= '0;
       chg_cq02h   <= '0;
+      hsa_cq02h   <= 1'b0;
+      hsb_cq02h   <= 1'b0;
     end else begin
       rbusy_cq01h <= rbusy_l_cq00h;
       sq_cq01h    <= sq_l_cq00h;
@@ -882,6 +967,8 @@ module ooe_go #(
       blkw_cq01h  <= blk_nx_cq00h;
       blkx_cq01h  <= blk_nx_cq00h;
       chg_cq02h   <= chg_nx_cq02h;
+      hsa_cq02h   <= hsat_nx_cq02h;
+      hsb_cq02h   <= hhold_nx_cq02h;
     end
   end
   // Local clock gating, every enable from this module's flops (CG-5): a
@@ -890,9 +977,13 @@ module ooe_go #(
   // rotation unless a restore owns the ports.
   logic [S-1:0] fits_en_cq02h;
   logic         he_en_cq02h, tko_en_cq02h, prio_en_cq01h;
+  // The allowances' shut gate (hsat) misses no change the slots' gate would
+  // take.
+  assign hsat_cq02h = hsa_cq02h | hsb_cq02h;
+  `CCV_ASSERT(he_en_covers, !((|chg_cq02h) && hsat_cq02h && he_nx_cq02h != he_cq02h))
   always_comb begin
     fits_en_cq02h = chg_cq02h;
-    he_en_cq02h   = |chg_cq02h;
+    he_en_cq02h   = (|chg_cq02h) & ~hsat_cq02h;
     tko_en_cq02h  = 1'b0;
     for (int s = 0; s < S; s++) tko_en_cq02h = tko_en_cq02h | run_t_cq02h[s * R] | ~tko_cq02h[s * (R + 1)];
     prio_en_cq01h = ~rbusy_cq01h;
@@ -941,9 +1032,9 @@ module ooe_go #(
       for (int s = 0; s < S; s++) tkow_cq02h[s * (R + 1) +: R + 1] <= (R + 1)'(1);
       for (int s = 0; s < S; s++) tkox_cq02h[s * (R + 1) +: R + 1] <= (R + 1)'(1);
     end else if (tko_en_cq02h) begin
-      tko_cq02h  <= tko_nx_cq01h;
-      tkow_cq02h <= tko_nx_cq01h;
-      tkox_cq02h <= tko_nx_cq01h;
+      tko_cq02h  <= tko_nx_cq02h;
+      tkow_cq02h <= tko_nx_cq02h;
+      tkox_cq02h <= tko_nx_cq02h;
     end
   end
   always_ff @(posedge ooe_core_clk) begin

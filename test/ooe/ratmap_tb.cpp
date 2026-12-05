@@ -29,7 +29,11 @@
 // restore-allocate's read is not led), restore-first (ooe_ratmap's
 // ctl_rfirst: among requests arriving together, a restore's is older) and
 // read-at-write (a read of a warp while its parked write is in flight:
-// read_not_written, the declared table's assertion, must fire).
+// read_not_written, the declared table's assertion, must fire),
+// release-early (OA 604: the model's drained goes while the slot's map
+// waits here, so the slot is reloaded before its payload is read) and
+// kill-map-send (OA 604 (2): ooe_ratmap's ctl_ksend keeps a killing slot's
+// map, which then leaves after the kill).
 //
 // With --cg <scenario> <vcd> it runs that scenario (test/ooe/cg_trace.h)
 // and dumps the VCD its clock-gating unit measures, checking as ever.
@@ -63,7 +67,7 @@ CgRun cg;
 uint64_t current = 0;
 bool skip = false;
 unsigned scale = 1;
-unsigned long long cycles = 0, cores = 0, skipped = 0, maps = 0, demotes = 0, restores = 0, queued = 0,
+unsigned long long kill_drops = 0, cycles = 0, cores = 0, skipped = 0, maps = 0, demotes = 0, restores = 0, queued = 0,
                    together = 0, parked_checks = 0, reads = 0, narrow = 0, posd = 0, mismatches = 0;
 
 template <typename T> void setBit(T &w, unsigned i, bool v) {
@@ -117,6 +121,13 @@ void clearInputs() {
   dut->rq_cq02h = 0;
   dut->prl_cq00h = 0;
   dut->ctl_rfirst = control == "restore-first";
+  dut->ctl_ksend = control == "kill-map-send";
+}
+
+// release-early (OA 604): the model sends a demoting slot's drained while
+// its map waits here, so RAU may reload the slot before the payload is read.
+void cfgHook(ccv::ooe::Config &c) {
+  if (control == "release-early") c.inject_release_early = true;
 }
 
 void checkParked(const Core &c, unsigned w) {
@@ -154,6 +165,11 @@ void hook(const Core &c) {
   ++cycles;
   const Core::SlotLog &sl = c.slotLog();
   clearInputs();
+  // OA 604 (2): a kill drops its slots' maps still waiting (the model's
+  // queue names them; ooe_ratmap reads each slot's state).
+  for (unsigned w : c.out.map_drops)
+    for (auto it = fifo.begin(); it != fifo.end(); ++it)
+      if (it->warp == w) { fifo.erase(it); ++kill_drops; break; }
   // This cycle's map requests, in the model's order.
   unsigned dq = 0, rq = 0;
   for (const ccv::ooe::RatMap &m : c.out.maps) {
@@ -171,6 +187,7 @@ void hook(const Core &c) {
   if (dq && rq) ++together;
   // Each slot's warp, committed maps and widths, as they stand.
   for (unsigned t = 0; t != S; ++t) {
+    setField(dut->sst_cq02h, t * 3, 3, sl.st[t]);
     setField(dut->sw_cq02h, t * LW, LW, sl.warp[t] % NW);
     for (unsigned a = 0; a != NG; ++a) {
       setField(dut->crat_cq02h, t * MW + a * GW, GW, gname(c.cratGpr(t, a)));
@@ -255,13 +272,13 @@ int main(int argc, char **argv) {
   if (cg.parse(argc, argv, vcd)) CgRun::prepare(*ctx);
   dut = std::make_unique<Vooe_ratmap>(ctx.get());
   if (cg.on()) cg.open(*dut, vcd);
-  const int model_fails = cg.on() ? cg.run(seeds, nullptr, hook) : ooeTestScenario("ratmap", seeds, 0, nullptr, hook, nullptr);
+  const int model_fails = cg.on() ? cg.run(seeds, nullptr, hook) : ooeTestScenario("ratmap", seeds, 0, nullptr, hook, cfgHook);
   cg.close();
   dut->final();
   std::printf("ratmap_tb control=%s seeds=%u cores=%llu cycles=%llu skipped=%llu maps=%llu demotes=%llu "
-              "restores=%llu queued=%llu together=%llu parked=%llu reads=%llu narrow=%llu positioned=%llu mismatches=%llu model_failures=%d\n",
+              "restores=%llu queued=%llu together=%llu kill-dropped=%llu parked=%llu reads=%llu narrow=%llu positioned=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, skipped, maps, demotes, restores,
-              queued, together, parked_checks, reads, narrow, posd, mismatches, model_fails);
+              queued, together, kill_drops, parked_checks, reads, narrow, posd, mismatches, model_fails);
   const int rc = mismatches || model_fails ? 1 : 0;
   dut.reset();
   ctx.reset();

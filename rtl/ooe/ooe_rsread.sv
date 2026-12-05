@@ -18,12 +18,12 @@
 // select.
 //===----------------------------------------------------------------------===//
 module ooe_rsread #(
-  parameter int N  = 45,   // RS entries
+  parameter int N  = 62,   // RS entries
   parameter int K  = 9,    // home slots an entry names (its one-hot's width)
   parameter int K0 = 0,    // the first slot read
   parameter int KS = 9,    // slots read: K0 .. K0 + KS - 1
   parameter int E0 = 0,    // the class's entries: E0 .. E1 - 1
-  parameter int E1 = 45,
+  parameter int E1 = 62,
   parameter int W  = 1     // bits read per entry
 ) (
   input  logic [N-1:0]    g_cq01h,   // the grants read through (the grant register, or a copy)
