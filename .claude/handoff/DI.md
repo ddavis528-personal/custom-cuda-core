@@ -46,7 +46,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    TI-750 applied READ_TO_SLOT 7 as 964ce518, NOT yet merged here: merge
    it, then the default park build is NE=6; recheck run-rtl's park lines),
    dcu_bdat ce2_cc09h (CE second answer, control ce2any). DI-154 (rev 192,
-   MA notified): OR flop <= 18.2 NGD. Then wire dcu_park into dcu_bctl
+   MA notified): OR flop <= 18.2 NGD. bctl hookup BLOCKED on DI-155
+   (rev 193-194, MA notified): (1) victim pin cycle (propose set on
+   mshr's F+1 lead), (2) which reads cap stops, (3) no av on park re-read,
+   (4) bctl's free bit vs half-rate bank (L-4 must be idle; mispredict
+   at L-4 waits as loser). Stores/probes (wpin users) not in bctl yet.
+   Then wire dcu_park into dcu_bctl
    (requester, cap, pins, av lead fanout, a re-read's own read excluded
    from av/CE) and the model's CE entry at D7 + cap timing (DI-153 next).
 0000000. GATING 86ae04c2f (main checkout): the bctl bundle + NGD-7 fix
@@ -199,6 +204,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 ## Register bookmarks
 Sweep 12-04: MI 176, MA 446, AR 505, OA 617, TI 719, OI 520, DA 141, RA 209,
 RI 124, WA 91, IS 212, CP 167, WI 40, PI 16, SW 5 (no SWEEP-n yet), Conventions 24.
-DI tab last DI-154 (.279835, rev 192). Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
+DI tab last DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
