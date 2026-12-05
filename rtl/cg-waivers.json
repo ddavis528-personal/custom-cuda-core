@@ -336,7 +336,7 @@
     "medium": 3,
     "high": 3
    },
-   "why": "The pending host kills and their output copy (18): enabled by every cfg capture, a kill's take of a nonzero set, and the staged grid's end. Measured 3% (medium, high); idle enables none. Floors 2 under. Every write is enabled by this module's own flops (CG-5; WA-33): a kill request (cfg kill_req), a fault (status fault_taken) and a machine check (mig_done ue) are named only by payload fields, inputs, so the enable is the channel's lead capture, high for every cfg (or status, or mig_done) message, while a kill is rare. WI asks WA for kill_req and fault_taken as lead fields (WI tab), which would enable these on the request alone.",
+   "why": "The pending host kills and their output copy (18): enabled by every cfg capture, a kill's take of a nonzero set, a captured free of a pending entry (fpv_q; WA's Q-a of re:WI-48), and the staged grid's end. Measured 3% (medium, high); idle enables none. Floors 2 under. Every write is enabled by this module's own flops (CG-5; WA-33): a kill request (cfg kill_req), a fault (status fault_taken) and a machine check (mig_done ue) are named only by payload fields, inputs, so the enable is the channel's lead capture, high for every cfg (or status, or mig_done) message, while a kill is rare. WI asks WA for kill_req and fault_taken as lead fields (WI tab), which would enable these on the request alone.",
    "by": "WI",
    "date": "2026-12-05"
   },
