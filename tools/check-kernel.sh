@@ -2767,6 +2767,21 @@ elif [ "$n" -gt 0 ]; then
 else
   bad "atom-rec-release-a1 (atomkill, MIU model)" "no A3 refused: $(grep '^KERNEL' "$clog")"
 fi
+# OA-618 (re MI-157, WI-34): a kill sends no bulk discard and drops its
+# warp's queued ones, so with MIU's strays off (CCV_RAU_MIU_STRAYS=0) RAU
+# never sees a ready for a FREE warp. The control keeps the kill's discard.
+OK618="CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_IMPL=model CCV_RAU_MIU_STRAYS=0"
+log="$B/kernel_predkill_oa618.log"
+env $OK618 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$log" 2>&1
+clog="$B/kernel_predkill_kill-discard.log"
+env $OK618 CCV_OOE_CONFIG=inject_kill_discard=1 "$SKEL" --kernel build/oracle/predkill/oracle.jsonl >"$clog" 2>&1
+if [ "$(field "$log" finished)" != 1 ] || grep -q '^CHECK' "$log"; then
+  bad "predkill, a kill sends no discard (OA-618)" "$(grep -m1 '^CHECK' "$log") $(grep '^KERNEL' "$log")"
+elif grep -q "^CHECK rau: rau: MIU sends a ready for warp [0-9]* in FREE" "$clog"; then
+  say "predkill: a kill sends no discard (OA-618)" "PASS (inject_kill_discard refused)"
+else
+  bad "inject_kill_discard (predkill)" "no stray ready caught: $(grep '^KERNEL' "$clog")"
+fi
 # OI-321 (AR-506, OA-619): a held drain's resume_pc names the wait, so
 # widebar's warps parked after a held restore resume at ccv-sim's next PC
 # (swap mode). The control drains past the wait, the old encoding.

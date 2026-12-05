@@ -59,6 +59,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"full_rows", &full_rows},
                                      {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
+                                     {"inject_kill_discard", &inject_kill_discard},
                                      {"inject_held_resume_past", &inject_held_resume_past},
                                      {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
@@ -753,6 +754,21 @@ void Core::cycle(uint64_t now) {
     std::swap(out.issues, held_issues_);
     std::swap(out.memops, held_memops_);
   }
+  // OA-618 (3): nothing of a killed warp leaves OOE after its kill's cycle
+  // until it is launched again (a memop selected the cycle before leaves in
+  // the kill's own cycle, beside it, under MIU's kill mask).
+  if (killed_ && !cfg_.inject_kill_discard)
+    for (const Memop &m : out.memops) {
+      const unsigned w = m.warp % kWarpIds;
+      const auto &ka = killed_atoms_[w];
+      if ((killed_ >> w & 1u) && now_ > killed_at_[w] && m.mem_op != 0xF &&
+          std::find(ka.begin(), ka.end(), m.rob_tag) != ka.end())
+        count("kill.atomic_step_out");   // V-70: its pass keeps its steps
+      else if ((killed_ >> w & 1u) && now_ > killed_at_[w])
+        err("OA-618: warp %u's %s (op %u, row %u, rob tag %u) leaves OOE at %llu, after its kill at %llu", m.warp,
+            m.mem_op == 0xF ? "discard" : "memop", m.mem_op, m.row, m.rob_tag, (unsigned long long)now_,
+            (unsigned long long)killed_at_[w]);
+    }
   rename();            // the decode queue; uop() refills it after the clock
   // OA 540: rename's names and the cycle's late fills share its GPR ports.
   if (cfg_.late_fill_steal && ren_tot_[2] - late_stolen_ + late_fills_now_ > cfg_.rename_width)
@@ -2865,6 +2881,7 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
     if (r.atomic && r.atom_pass) {
       if (r.rs_copy != kNoEntry) rsFree(r.rs_copy);
       count("atomic.kill_in_flight");
+      if (kill_squash_) killed_atoms_[s.warp % kWarpIds].push_back(tagOf(slot, idx));
     } else {
       if (r.rs_main != kNoEntry) rsFree(r.rs_main);
       if (r.rs_copy != kNoEntry) rsFree(r.rs_copy);
@@ -2903,7 +2920,13 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
   squash_held_[slot] = 0;
   for (const RobEntry &e : s.rob)
     if (e.valid && e.squashed) squash_held_[slot] = 1;
-  if (stores_at_miu || discard_all) {
+  // OA-618 (re:MI-157 (a)): a kill sends no bulk discard. MIU's kill frees
+  // every uncommitted memop of the warp (MA-59 (c)) and spares nothing (OA
+  // 596); a discard queued behind a memop credit reached MIU after the kill
+  // mask had cleared, and MIU answered it with a ready for a FREE warp.
+  if ((stores_at_miu || discard_all) && kill_squash_ && !cfg_.inject_kill_discard) {
+    count("kill.discard_withheld");
+  } else if (stores_at_miu || discard_all) {
     // One bulk discard of the circular range (branch, tail] (A-41, A-53),
     // which takes the loads with the stores (TI-21). A demotion's covers the
     // whole ROB, branch == tail when it is full or empty.
@@ -3197,6 +3220,8 @@ void Core::control() {
       s.rsa = false;
       s.alloc_restore = a.op == kAllocRestoreAlloc;
       s.first_pc_valid = false;
+      killed_ &= ~(1u << (a.warp % kWarpIds));   // OA-618: relaunched
+      killed_atoms_[a.warp % kWarpIds].clear();
       s.next_pc = 0;
       // Every register 32 bits wide: at launch, and at restore-allocate
       // until the map carries the saved widths (A-64, OI-32).
@@ -3435,7 +3460,21 @@ void Core::control() {
       const uint64_t km = ((uint64_t(1) << cfg_.ckpts) - 1) << (si * cfg_.ckpts);
       if ((free_mask_ | free_held_) & km) count("kill.free_withdrawn");
       if (!cfg_.inject_kill_free_kept) withdrawFree(km);
+      kill_squash_ = true;
       squashAfter(si, -1, true);
+      kill_squash_ = false;
+      // OA-618 (2): a discard of the warp still queued (a demotion's or a
+      // mispredict's, waiting on a memop credit) is dropped, never sent
+      // after the kill.
+      if (!cfg_.inject_kill_discard) {
+        const size_t before = discards_.size();
+        discards_.erase(std::remove_if(discards_.begin(), discards_.end(),
+                                       [&](const Memop &d) { return d.warp == s.warp; }),
+                        discards_.end());
+        count("kill.discard_dropped", before - discards_.size());
+      }
+      killed_ |= 1u << (s.warp % kWarpIds);
+      killed_at_[s.warp % kWarpIds] = now_;
       s.rat = s.crat;
       s.prat = s.cprat;
       rlog_.squash |= 1u << si;
