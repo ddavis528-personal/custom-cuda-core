@@ -209,11 +209,20 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    retire-admit. Kernels: no PF failure, pf58_max 12. Model failures
    unchanged: atom, lnorm1, slotform, transp4 (WI-27/28), atomkill (same
    as before; host-kill path, WI-31/32).
+   WI-41 ruled (b) (DA, WA 97): S1 held to 0.2% after kernels x 13
+   launch allowance, OOE fallback report off (CCV_OOE_CONFIG=
+   demote_fallback=1000000000): S1 5,430/5,300, cm128 +13, cm32 +13,
+   residual 0. M0 exit row must state the 13-cycle allowance.
+   RTL prep (rev 60): WI-42 -> TI: WA's 7 RTL-phase events (CTX, SLOT,
+   SEARCH, DECLINE, FALLBACK, READY, KILL; fields in the row); emit them
+   from rau_block/rau_core in the push after TI lands them. WI-43 -> WA:
+   Phase 2 status, offer of a draft module split, and whether RAU needs
+   an idle event (a=1/0) for check-cg scenarios; implement on answer.
    To do: CP-91: O-90
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619, WA 97, TI 742, WI 60.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),
