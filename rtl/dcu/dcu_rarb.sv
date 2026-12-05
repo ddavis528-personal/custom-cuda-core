@@ -42,13 +42,17 @@
 // answer's re-read reads at L-3 and dcu_bctl arbitrates it at L-4, so the go
 // is decided at L-5 = G. A slot is free at L when no ccv_miu_dcu_req valid
 // is on it at G (the wire: a lookup there answers at G+5, dropped or not).
-// No go while a fill answer is owed or a landed fill is not yet listed
-// (fill answers rank ahead). A bank may have a go when its dcu_park wants,
+// Fill answers rank ahead (MA rev 421 (a), narrowed by MA rev 467 (1)): no
+// go while a landed fill is not yet listed (its count unknown), and the
+// k-th go only while the free slots at L outnumber the fill answers owed by
+// k (lim, formed beside the ranking). A bank may have a go when its dcu_park wants,
 // its dcu_bctl free bit is set, and it had no go last cycle (DI-146:
 // dcu_park's want is a cycle behind the go). Old parks first (dcu_park's old
-// bit), then the lowest bank; the k-th such bank takes the k-th free slot,
-// and goes if that slot's credits exceed every promise not yet launched
-// (checked after the choice, DI-148). The go and its slot are flopped to
+// bit), then the lowest bank; the k-th such bank takes the k-th free slot
+// whose credits exceed every promise not yet launched (MA rev 467 (2): the
+// spare credit is a flop formed a cycle ahead, so it is among the free
+// slots, ahead of the ranking; late and fill answers still check theirs
+// after the choice, DI-148). The go and its slot are flopped to
 // dcu_bctl (the requester) and dcu_park; the promise is held here, a slot a
 // stage, until its D3, where its bank's answer arrives on that slot with
 // alate clear.
@@ -92,8 +96,8 @@
 // lead) are tagged 05 here too; the logic that reads the state's flops is
 // at their stage, 06, as is the state itself.
 //
-// Control (build): CCV_CTL_RARB_REREAD_BEFORE_FILL, a go while a fill answer
-// is owed (the DCU model's dcu-reread-before-fill); the bench must fail.
+// Control (build): CCV_CTL_RARB_REREAD_BEFORE_FILL, a go as if no fill answer
+// were owed (the DCU model's dcu-reread-before-fill); the bench must fail.
 //
 // Not here: refill notices (CCV_DCU_NOTICE = 0: no promised fill answer),
 // and the select's copies per 137-bit group for dcu_rslot's fanout (with
@@ -293,6 +297,33 @@ module dcu_rarb #(
       crg_cc06h[s] = (svk_q_cc06h[s] & g1) | (!svk_q_cc06h[s] & g0);
     end
   end
+  // The go's spare credit (MA rev 467 (2)), a flop formed a cycle ahead:
+  // spq[j][s], slot s's credits next cycle, net of the launch now in svk,
+  // exceed the promises then at G+2 to G+4 (pp[0..2] now) by j more; the go
+  // reads spq[svk + pp[0]], its launch and newest promise from flops, so
+  // its free slots are those with a spare credit, ahead of the ranking.
+  logic [NS-1:0] spq_q_cc06h [3];
+  logic [NS-1:0] spn_cc06h [3];
+  always_comb begin
+    for (int s = 0; s < NS; s++) begin
+      logic [NCR-1:0] o;
+      logic [1:0]     c;
+      o = (crup_cc06h[s] ? {ocr_q_cc06h[s][NCR-2:0], 1'b1} :
+           crdn_cc06h[s] ? {1'b0, ocr_q_cc06h[s][NCR-1:1]} : ocr_q_cc06h[s]);
+      c = 2'(pp_q_cc06h[0][s]) + 2'(pp_q_cc06h[1][s]) + 2'(pp_q_cc06h[2][s]);
+      for (int j = 0; j < 3; j++) begin
+        spn_cc06h[j][s] = 1'b0;
+        for (int u = 0; u < 4; u++)
+          if (NCR - 1 - u - j >= 0) spn_cc06h[j][s] = spn_cc06h[j][s] | (c == 2'(u) && !o[NCR-1-u-j]);
+      end
+    end
+  end
+  logic [NS-1:0] spg_cc06h;            // a spare credit for a go, now
+  always_comb begin
+    for (int s = 0; s < NS; s++)
+      spg_cc06h[s] = pp_q_cc06h[0][s] ? (svk_q_cc06h[s] ? spq_q_cc06h[2][s] : spq_q_cc06h[1][s])
+                                      : (svk_q_cc06h[s] ? spq_q_cc06h[1][s] : spq_q_cc06h[0][s]);
+  end
   // Each buffer: owes an answer; its list index now; the answers owed by
   // the buffers listed before it, and by all (saturating thermometers).
   function automatic logic [NS-1:0] lth(input logic [LD-1:0] t);
@@ -487,13 +518,16 @@ module dcu_rarb #(
   end
 
   // ---- Ungated flops ---------------------------------------------------------
-  // A go possible: some bank wanting and free, and no fill answer owed or on
-  // its way.
-  logic fblk_cc06h;
+  // A go possible: some bank wanting and free, and no landed fill unlisted.
+  // The fill answers owed (ftot) count against the free slots (lim, below).
+  logic          fblk_cc06h;
+  logic [NS-1:0] fgo_cc06h;             // fill answers owed, as the go counts them
   always_comb begin
-    fblk_cc06h = fpend_cc05h || |fow_cc06h;
+    fblk_cc06h = fpend_cc05h;
+    fgo_cc06h  = ftot_cc06h;
 `ifdef CCV_CTL_RARB_REREAD_BEFORE_FILL
-    fblk_cc06h = 1'b0;   // the control: a re-read goes ahead of an owed fill answer
+    fblk_cc06h = 1'b0;   // the control: a re-read goes as if no fill answer were owed
+    fgo_cc06h  = '0;
 `endif
   end
   logic [NFB-1:0] fold_cc05h;           // owes answers aged PARK_W_FILL or more
@@ -651,12 +685,12 @@ module dcu_rarb #(
   end
 
   // ---- The go at G ---------------------------------------------------------
-  // Free at L: no req valid on the slot now, and a credit beyond every
-  // promise not yet launched.
+  // Free at L: no req valid on the slot now, and a spare credit beyond
+  // every promise not yet launched (spg, from flops).
   logic [NS-1:0] gfr_cc05h;
   logic [NS-1:0] gfi_cc05h [NS];
   always_comb begin
-    gfr_cc05h = ~rv_cc05h;
+    gfr_cc05h = ~rv_cc05h & spg_cc06h;
     for (int s = 0; s < NS; s++) begin
       logic [2:0] n;
       n = '0;
@@ -701,9 +735,22 @@ module dcu_rarb #(
   logic [NBK-1:0] go_nx_cc05h;
   logic [WSL-1:0] gsl_nx_cc05h [NBK];
   logic [NS-1:0]  pp0_nx_cc05h;
-  // A fill answer owed or on its way, or no go possible last cycle, holds
-  // every go: applied after the ranking, off its head.
+  // A landed fill unlisted, or no go possible last cycle, holds every go:
+  // applied after the ranking, off its head. lim[k]: the free slots at L
+  // outnumber the fill answers owed by more than k (MA rev 467 (1)), so the
+  // k-th go (by its rank, one hot) may go; formed beside the ranking.
   wire gok_cc06h = gq_q_cc06h && !fblk_cc06h;
+  logic [NS-1:0] nfr_cc05h, lim_cc05h;
+  always_comb begin
+    logic [NS-1:0] fo;
+    nfr_cc05h = '0;
+    for (int s = 0; s < NS; s++) nfr_cc05h = thadd(nfr_cc05h, NS'(!rv_cc05h[s]));
+    fo = onehot(fgo_cc06h);
+    for (int k = 0; k < NS; k++) begin
+      lim_cc05h[k] = 1'b0;
+      for (int j = 0; j + k < NS; j++) lim_cc05h[k] = lim_cc05h[k] | (fo[j] & nfr_cc05h[j+k]);
+    end
+  end
   always_comb begin
     pp0_nx_cc05h = '0;
     for (int b = 0; b < NBK; b++) begin
@@ -714,7 +761,8 @@ module dcu_rarb #(
       gsl_nx_cc05h[b] = '0;
       for (int s = 0; s < NS; s++) begin
         logic t;
-        t = gok_cc06h && crg_cc06h[s] && ((gco_cc05h[b] && |(oo & gfi_cc05h[s])) || (gcn_cc05h[b] && |(on & gfi_cc05h[s])));
+        t = gok_cc06h && ((gco_cc05h[b] && |(oo & gfi_cc05h[s]) && |(oo & lim_cc05h)) ||
+                          (gcn_cc05h[b] && |(on & gfi_cc05h[s]) && |(on & lim_cc05h)));
         go_nx_cc05h[b]  = go_nx_cc05h[b] | t;
         gsl_nx_cc05h[b] = gsl_nx_cc05h[b] | ({WSL{t}} & WSL'(s));
         pp0_nx_cc05h[s] = pp0_nx_cc05h[s] | t;
@@ -735,6 +783,11 @@ module dcu_rarb #(
     if (pp_en_cc06h) begin
       for (int k = 1; k < NP; k++) pp_q_cc06h[k] <= {NS{!rst_r01h}} & pp_q_cc06h[k-1];
     end
+  end
+  wire sp_en_cc06h = rst_r01h || cr_en_cc06h || g_en_cc06h || pp_en_cc06h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (sp_en_cc06h)
+      for (int j = 0; j < 3; j++) spq_q_cc06h[j] <= rst_r01h ? {NS{j < NCR}} : spn_cc06h[j];
   end
   assign go_cc06h = goo_q_cc06h;
   always_comb begin
@@ -797,6 +850,7 @@ module dcu_rarb #(
   end
   `CCV_ASSERT(rarb_fill_taken, $countones(ftk_nx_cc06h) == 32'(ftkn_cc05h))
   // DI-146: never one bank on two consecutive cycles.
+  `CCV_ASSERT(rarb_spare_credit, rst_r01h || spg_cc06h == crg_cc06h)
   `CCV_ASSERT(rarb_go_cadence, (go_q_cc06h & go_nx_cc05h) == '0)
 
 endmodule

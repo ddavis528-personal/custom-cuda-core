@@ -394,12 +394,14 @@ bool Core::parkReread(unsigned b) {
   // ahead of the parked answers' re-reads, so a fill answer waits at most
   // rsFillBound() (its fill buffer's credit, DI-123): a re-read takes a
   // free slot at `at` only while the free slots there outnumber the fill
-  // answers waiting or owed by then. dcu-reread-before-fill, the control,
-  // keeps no order.
+  // answers waiting. A fill answer still timed by then is a landed fill
+  // not yet listed, its count unknown to dcu_rarb at G: it holds every go.
+  // dcu-reread-before-fill, the control, keeps no order.
   unsigned nfill = 0;
   if (c_.brk != "dcu-reread-before-fill") {
     for (const Rsp &x : late_) nfill += x.fid >= 0 && !x.parked;
-    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at; ++r) nfill += r->second.fid >= 0;
+    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at; ++r)
+      if (r->second.fid >= 0) nfill = kSlots;
   }
   // The go takes the first free slot whose credits exceed its promises
   // (MA rev 467 (2), DI-159: dcu_rarb's k-th wanting bank to the k-th such
