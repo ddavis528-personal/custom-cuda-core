@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 617, IS 212, CP 167, OI 520, RA 209, RI 124, MA 447,
-DA 141, MI 176, WA 91, DI 178, TI 723, AR 505, SW 5. Pings 2026-12-04: all
+Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 467,
+DA 141, MI 186, WA 102, DI 199, TI 743, AR 506, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -75,10 +75,90 @@ this file's git log (the trim commit after 5bcf2f43).
    FILL_MERGE_MAX 4, FILL_AGE 4) and MA-67 (slot_guar, park 32,
    READ_TO_SLOT 3, PARK_INFLIGHT 2, rsp stage 31). MA-67 is CLOSED (TI-721,
    8945abb4; DI-131/132 drive slot_guar with rs_check on; MI-148 yields).
-4. SWEEP-1 (SW takes the sweep): when it lands, change trigger
-   trig_015gBGZ169gCKj4KbpYm5bhB's prompt to the register read only
-   (TI-714/715). Until then the daily sweep merges and runs the full gate.
-   MA-65 resolved: the 2026-12-04 sweep merged all 14 branches (df2dc421,
-   PASS). MA never runs the integrator fallback.
+4. SWEEP-1 landed (source 99914fa7, release 1a74c7d9), merged here.
+   Trigger trig_015gBGZ169gCKj4KbpYm5bhB now runs the register read only,
+   plus merging each new SWEEP-n's source commit and Friday pings. MA never
+   sweeps. MI-156 accepted (MA 448).
+4b. MI-157/WI-34: OA 618 ruled (a), a kill sends no discard and drops a
+   queued one; MA 450 confirmed MIU needs nothing more. OI implements; then
+   MI adds CHECK discard_free_warp and control kill-sends-discard (MA 449).
+4c. DI-142 RULED (MA 451; DCU tab rev 192): new dcu_park per bank (4
+   entries, pin compares a cycle ahead, old bit; CE second answers take
+   entries, cap counts them); level flop in dcu_rarb (~110 flops); dcu_bctl
+   (24.96 NGD) gets one flopped requester, pre-qualified if over 25.
+   Controls park-pin-bypass, park-cap-ignores-ce. DI-143 (MA 458, tab rev
+   209): re-read only with rarb's flopped per-bank go + slot; descriptor 23
+   bits; i = 3 (CE write at D5), PARK 40, RSP_STAGE 33, LQ 219, probe 307.
+   TI-740 applied the params (e3ad85a3). DI-144 (MA 458, tab rev 213): go
+   decided at L-5 from the req wire valids, go flop to dcu_bctl + dcu_park;
+   DI-147 (MA 455): free bit also excludes fills turning held by L-3 (the +2
+   broke FILL_MERGE_MAX's credit require); no param moves. DI-148 (MA 458,
+   tab rev 217): dcu_rarb signed (342 flops, 24.4 NGD): credit after slot
+   choice, conditions: DI bins credit-short events with S1/coremark128
+   prices (S1 within 0.2%) and keeps FILL_ANSWER/RSP_STAGE CHECKs. DI-149
+   (MA 457): sl lead, dcu_bctl avl and own-slot outputs signed (remeasure
+   bctl vs 25). DI-150 (MA 458): 457's exclusive assertion withdrawn (MA's
+   error); ownership_granted = excl request on exclusive line; assert no
+   excl answer hit=1 on a non-exclusive line. DI owes DI-148's price. DI-145/146 (MA 458,
+   tab rev 215): STORE_READ_BOUND 186 (to TI); dcu_park ports signed; rarb
+   never gives a bank go on consecutive cycles. Watch Phase 2b.
 5. Refresh docs/design-snapshots miu-spec / dcu-spec after the tab edits.
+4d. MI-158 RULED (MA 459): miu_out read_data/check_bits arrive 0.4 (option a;
+   miu_out loads first on the tree; MI reports miu_ext slack at 1.5; fallback
+   (c) H+10 only if assembled miu convergence fails); port budgets signed
+   (by MA); late credit threshold 3 (bin withheld cycles, S1 within 0.2%);
+   dl_cm04h signed; TI's cr_cnt unit supported. CE_SECOND now on by default
+   (MI fcd438528). DI-151 FYI: model sets ownership_granted; RTL 0 until
+   dcu_bctl reads line state.
+4e. DI-153 RULED (MA 460; DCU tab rev 223): CE entry written at D7 (dcu_bdat
+   flops CE-OR at D5 edge, dcu_park flops it; staging D4/D5/D6), R = 7, i = 4,
+   6 entries a bank, 64 pin compares. TI asked: READ_TO_SLOT 7 -> PARK 48,
+   RSP_STAGE 35, LQ 223, STORE_READ 188. DI reports the CE-OR depth (over 25
+   -> R = 8, back to MA). DI-152 is TI's (synth-cache kept), not MA's.
+   TI-750 applied READ_TO_SLOT 7 (964ce518). DI-154: CE-OR <= 18.2 NGD,
+   dcu_park 15.6 NGD, pin answers on CG-1 waivers.
+4f. DI-155 RULED (MA 461; DCU tab rev 238, stale numbers fixed): victim set
+   on dcu_mshr's F+1 lead (pick stays F+3); cap bit stops tn/ta/tw, not the
+   mispredict/fix/park re-reads (i = 4 holds; condition: park-bound CHECK
+   quiet at WAYPRED_BITS 1 + ECC inject); no av on park re-read, but its
+   entry stays to D7 and a fresh CE sets ce (control
+   park-reread-ce-retires; DI aligns the model).
+   DI-155 (4) (MA 462; DCU tab rev 239): free bit = L-5 granted, or want AND
+   bank queue empty at L-6 (hold L-5 idle); no bound moves; mispredict
+   re-read waits behind a go; bins + control park-hold-busy.
+   DI-156 (MA 463; DCU tab rev 240): 460-461 modeled clean; free bit cost
+   -4.3% cm128 + RSP overruns from model's lost gos (go at L-6, slot at
+   L-3). Ruled (c): model's go mirrors rarb at L-5 (slot check inside),
+   re-price: cm128 within 0.5% of old re-read, RSP CHECK quiet at 35. Fail
+   -> (b) retry in window or (a) half-rate-derived bound. PARK_FREE off
+   until it passes. Booked-write term through L-2 (CHECK).
+   DI-157 (MA 464; DCU tab rev 241): bctl hv at 27.4 NGD -> (b) vck two
+   cycles ahead, vpin into rsv_q at snapshot; new fill's set to dcu_park at
+   F+1 (DI picks lead-as-data or lead at F); dcu_park also compares bctl's
+   D3 carry (window check->first write covered; tag CHECK quiet fill-heavy
+   + ECC). pcap/vpin arrival 0 by MA. Sticky aged ok. TI-752 FYI: scoped
+   gates seed synth-cache from release.
+   DI-158 (MA 465; DCU tab rev 242): gap check->W ruled (b), not the
+   model's write-time pin hold (unbounded vs credit require): a read of a
+   checked/reserved victim never parks (no-park bit at D1); lost -> relook
+   + miss, CE -> second answer from that miss (DI derives bound < TIMEOUT_MEM);
+   model drops FillW pin hold; control victim-hit-parks. flv/fls arrival 0.
+   Snapshot 4(NFW-1)+2 ok, but DI owes the worst pin-wait of a pinned-out
+   slot vs FILL_MERGE_MAX credit require (else cap counts reservations).
+4g. MI-161 (MA 466): threshold 3 CLOSED (S1 +0.038%, cm128 +0.27%); MI
+   makes it default. cm128 breaks DCU's RSP_STAGE CHECK even knob off (9x
+   to 45 at 33; 23x to 58 on). MI traces (rerun at 35; name answer, level
+   rise, MIU's sight, slots used: lookup after level = MIU bug, untaken
+   freed slot = DCU). Shared with DI (DI-156 baseline). Re-derive, never
+   raise to measured. Later: ask TI for a short cm128 slice in check-kernel.
+   MI-159/160 are TI's (cr_cnt required-0 budgets).
+   DI-159 (MA 467): both cm128 breaches DCU's. Ruled (1) re-read may take a
+   slot when free slots > fill answers owed (FILL_ANSWER CHECK quiet);
+   (2) go takes first free slot with spare credit (spare bit a rarb flop;
+   remeasure rarb vs 25); (3) old park entry blocks new store reads on its
+   bank until its go. DI derives RSP_STAGE terms (gap+2, one held fill)
+   and STORE_READ old-park hold -> MA -> TI. Then cm128 both ways + S1,
+   then DI-156. MI-162/163 + DI-160: MIU clean (threshold 3 default; every
+   contracted lookup before MIU's hold, last 2 inside lambda). Tab text
+   after the bounds land.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
