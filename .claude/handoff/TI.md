@@ -92,6 +92,8 @@ background `while pgrep` wait.
    release run publishes synth-cache-<sha>.tgz, then a scoped gate's
    "cache-fetch: merged" line and the hit rate. Same commits also sit on
    ti-ceon (TI-next) -- drop them there when rebasing TI-next.
+   NEXT: cherry-pick 322c7f71 (LRU cap, --prune, 6 GB) onto the landed
+   cache tip and gate it with the pf55 x CE-flip check-kernel fix.
 00. OI-321 (b) / OI-322 (OA rev 619, OA-618): both TI halves on scratch for
    OI to merge with oi-oa618 and gate together. gate-scratch/TI-heldpc
    848ff856 (checkParked: no held_wait +1; TI-744 rev 733) and
