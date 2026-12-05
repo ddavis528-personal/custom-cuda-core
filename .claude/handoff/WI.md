@@ -22,19 +22,26 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## RTL in flight (most urgent)
-- rau_kill done locally, commit 2543e49ec (NOT pushed: check-ngd red on 6
-  ports until WA rules WI-44). Bench test/rau/kill_tb.cpp PASS + 4 controls
-  (test/rau/run-rtl.sh), check-cg passes with 3 CG-3 waivers (st, ph, slm),
-  flop-flop 21.5. Open NGD-3: kgrid 16.0, stw 15.4, kreq 12.8 (boundary),
-  gtag 13.2, glive 12.3 (intake), fw 12.5 (ctx) at arrival 13.
-- Timing now differs from model (WI-44 (2)): ack latched first (kill ends
-  a cycle after takeAcks), fault id 2 stages (CSR t+3), ocnt sampled at
-  request landing. Align sim/rau model to (a) when WA rules.
-- WI-45 -> TI: rau_rtl gate section. On WA's answer: add the ngd.json
-  entries WA sets, rerun check-ngd, gate-push.
-- Policy check for one unit without the full run:
-  scratchpad cgpol.py (imports tools/check-cg.py, policy() on one unit).
-- Next modules: rau_intake, rau_admit, rau_ctx, then parent rau.
+- rau_kill PUSHED (cebbd21cb, SCOPED PASS; WA ruled WI-44 at rev 103).
+- rau_intake committed locally c1f9d3a9f, NOT pushed: waits on WI-48
+  (WI rev 71, WA notified): payload out 5.3 vs 5 (ask out 6), boundary
+  asid 12.6-14.3 in (ask 15, or latched asid), kgrid/kreq ~12 (ask 13),
+  and the grid_evt timing shift (model aligned in sim/rau, rau-test PASS).
+  On WA's answer: edit rtl/rau/rau_intake.ngd.json (add asid/kgrid/kreq
+  arrivals, payload required), check-ngd --unit rau_intake clean, then
+  CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-5f99894c-6m6fgl tools/gate-push.sh.
+  Bench + 5 controls PASS (test/rau/run-rtl.sh); check-cg: 84 of 88
+  outside gates, no waivers. The model change may move kernel cycles:
+  the gate's kernel/svh sections will show it.
+- Measure one unit: tools/bg-run.sh <n> bash -c 'export PATH="$PWD/tools/shim:$PATH"
+  CCV_JOBS=2; python3 tools/check-ngd.py --unit U; python3 tools/check-cg.py --unit U'.
+  A kept copy needs (* keep *) on BOTH registers. Lint misparses 1'b0 in
+  concatenations/calls: use '0 or casts.
+- Next: rau_admit (scratchpad ri/admit-spec.md, ri/admit-ports.md;
+  WI-46, WI-47 ruled WA rev 107; controls noreset, killins, ctxsend,
+  rdstale; answer G5), then rau_ctx, then parent rau.
+- Open corner for integration: rau_kill's ph bits can latch onto an
+  entry freed in the same cycle.
 
 ## Register state
 WI tab a6f35a42-72ad (WA made it; table ids: Opens m8yvbw8rqgz.663, Responses
