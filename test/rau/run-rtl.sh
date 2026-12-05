@@ -5,8 +5,10 @@
 #   rau_kill: test/rau/kill_tb.cpp, the kill fabric, fault identity, CSRs and
 #     kill counters against a value model of the Kill flow in the model's
 #     terms; controls epoch (an ack of any epoch counts), watchdog (it never
-#     fires), fidover (the fault identity latched at every fault) and merge
-#     (a fault kill leaves the pending host kills), each of which must fail.
+#     fires), fidover (the fault identity latched at every fault), merge
+#     (a fault kill leaves the pending host kills) and keepph (a pending host
+#     kill kept across its entry's free; WA, Q-a of re:WI-48), each of which
+#     must fail.
 #   rau_intake: test/rau/intake_tb.cpp, the grid intake, grid table and
 #     grid_evt against a value model of the Intake flow and the grid entry's
 #     states in the model's terms; controls prio (intake's event before an
@@ -47,6 +49,7 @@ control rau_kill epoch
 control rau_kill watchdog
 control rau_kill fidover
 control rau_kill merge
+control rau_kill keepph
 bench rau_intake test/rau/cg-build.sh rau_intake "$B/rau_intake" -- "$B/rau_intake/tb"
 control rau_intake prio
 control rau_intake conv

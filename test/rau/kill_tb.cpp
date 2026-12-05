@@ -116,6 +116,7 @@ struct State {
   unsigned slm = 0;              // the slot mask, registered at the start's cycle
   // Pending: host kills by grid entry ([kNG] the staged grid), the fault.
   unsigned ph = 0;
+  unsigned fpv = 0;              // pending entries gone free, captured while a kill runs (kc's group)
   bool pf = false, fl = false;   // fl: a fault registered in the cycle before
   // CSRs.
   unsigned limit = kLimit0, sticky = 0, dbg = 0, bu = 0, cgo = 1, cghq = kHq0, cghs = kHs0;
@@ -186,7 +187,12 @@ struct Model {
       if (hs) ++cov["host_staged"];
       if (hm && killing) ++cov["host_in_kill"];
     }
-    const unsigned grids = ((cons ? 0 : c.ph) | hm) & 0xffu;
+    // A pending bit counts only while its entry is live (WA, Q-a of re:WI-48).
+    unsigned gl = 0;
+    for (unsigned e = 0; e < kNG; ++e) gl |= unsigned(tb.glive[e]) << e;
+    const unsigned phl = g_ctl == "keepph" ? (c.ph & 0xffu) : (c.ph & gl);
+    if (c.ph & 0xffu & ~gl) ++cov["host_pending_freed"];
+    const unsigned grids = ((cons ? 0 : phl) | hm) & 0xffu;
     unsigned slots = 0;
     for (unsigned i = 0; i < kNS; ++i)
       if (tb.slive[i] && ((grids >> tb.sgrid[i]) & 1u)) slots |= 1u << i;
@@ -232,11 +238,18 @@ struct Model {
 
     // The pending host kills: a start takes the grid bits (cons, a cycle on);
     // the staged one ends at its last beat or with a machine check.
+    // The register moves only when enabled; then it drops the free entries'.
+    const bool phen = rq.host || rq.cfgo || (cons && (c.ph & 0xffu)) || c.fpv ||
+                      (((c.ph >> kNG) & 1u) && (rq.stend || (c.kv && isMc(c.kind))));
     unsigned phg = c.ph & 0xffu;
+    if (phen && g_ctl != "keepph") phg &= ~c.fpv;
     if (cons && !(g_ctl == "merge" && c.kv && c.kind == kFault)) phg = 0;
     const bool st = (((c.ph >> kNG) & 1u) && !(rq.stend || (c.kv && isMc(c.kind)))) || hs;
     n.ph = (phg | hm) | (unsigned(st) << kNG);
     n.slm = slots;
+
+    // kc's group (a kill valid, waiting or just ended) captures a free under a pending bit.
+    if (c.kv || c.wait || c.kend) n.fpv = c.ph & 0xffu & ~gl;
 
     // The waiting kill.
     if (c.kv) {
@@ -674,7 +687,7 @@ int run(const std::string &scenario, const char *vcd) {
   }
   static const char *const need[] = {
       "kill_host", "kill_fault", "kill_mc_cru", "kill_mc_wd", "kill_mc_ue", "host_no_broadcast",
-      "host_multi_grid", "host_staged", "host_stale", "host_in_kill", "fault_queued", "fault_in_mask",
+      "host_multi_grid", "host_staged", "host_stale", "host_in_kill", "host_pending_freed", "fault_queued", "fault_in_mask",
       "fault_dead", "fault_takes_host", "ack_stale", "watchdog", "watchdog_at_kv", "mc_preempt",
       "kill_end", "kill_end_mc", "fid_latch", "fid_kept", "fid_clear", "fid_read", "sticky_clear",
       "count_clear", "outside_clear", "csr_read", "csr_write"};

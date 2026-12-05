@@ -232,6 +232,7 @@ module rau_kill #(
   (* keep *) logic [1:0]    rk_q_ca02h;
   (* keep *) logic [WE-1:0] ep_q_ca02h;
   logic          kend_q_ca02h, wdge_q_ca02h;
+  logic [NG-1:0] fpv_q_ca02h;  // pending host kills whose entries went free (kc's group)
   logic [NK-1:0] ack_q_ca02h;
   logic [15:0]   wd_q_ca02h;
   // Pending host kills.
@@ -315,7 +316,14 @@ module rau_kill #(
   // The grid set a host kill starting now takes: the pending bits not taken
   // by the kill of the cycle before, and the match.
   wire cons_ca02h = kv_q_ca02h | hk0_q_ca02h;
-  wire [NG-1:0] phe_ca02h = (ph_q_ca02h[NG-1:0] & {NG{!cons_ca02h}}) | hm_ca02h;
+  // A pending bit counts only while its entry is live: a done or killed that
+  // frees the entry drops it (WA, Q-a of re:WI-48). Here at once; in the
+  // register a cycle after kc's group captures the free (fpv_q), well before
+  // the entry's next grid's last beat makes it live again (9 beats on). A
+  // bit pending past a kill's end is live there (the start in that cycle
+  // takes every bit) or already captured, since kc's group runs to kend.
+  wire [NG-1:0] pkm_ca02h = glive_ca01h & {NG{!cons_ca02h}};
+  wire [NG-1:0] phe_ca02h = (ph_q_ca02h[NG-1:0] & pkm_ca02h) | hm_ca02h;
   // Its first cycle (t to t + 1): the 8-bit slot mask, each LIVE slot's
   // bit, registered; no LIVE slot, no broadcast. The broadcast's test reads
   // each entry's LIVE-slot bit, off the grid set's path.
@@ -402,11 +410,12 @@ module rau_kill #(
   // Set by a request, taken by the next kill (every start takes the grid
   // bits; a machine check the staged one too), and the staged grid's bit
   // cleared at its last beat.
-  wire ph_en_ca02h = cfgc_ca01h | (cons_ca02h & phg_ca02h) |
+  // fpv_q (a free captured while a kill runs) also enables it.
+  wire ph_en_ca02h = cfgc_ca01h | (cons_ca02h & phg_ca02h) | (|fpv_q_ca02h) |
                      (ph_q_ca02h[NG] & (sendc_ca01h | (kv_q_ca02h & kmc_q_ca02h)));
   wire stclr_ca02h = sendc_ca01h | (kv_q_ca02h & kmc_q_ca02h);
   wire [NG:0] phd_ca02h = {(ph_q_ca02h[NG] & !stclr_ca02h) | hs_ca02h,
-                           (ph_q_ca02h[NG-1:0] & {NG{!cons_ca02h}}) | hm_ca02h};
+                           (ph_q_ca02h[NG-1:0] & ~fpv_q_ca02h & {NG{!cons_ca02h}}) | hm_ca02h};
   (* keep *) logic [NG:0] pho_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
@@ -446,10 +455,12 @@ module rau_kill #(
       epo_q_ca02h   <= '0;
       ack_q_ca02h   <= '0;
       wd_q_ca02h    <= '0;
+      fpv_q_ca02h   <= '0;
       wdge_q_ca02h  <= 1'b0;
     end else if (kc_en_ca02h) begin
       wd_q_ca02h    <= wdn_ca02h;
       wdge_q_ca02h  <= wdged_ca02h;
+      fpv_q_ca02h   <= ph_q_ca02h[NG-1:0] & ~glive_ca01h;
       wt_q_ca02h    <= wtd_ca02h;
       wto_q_ca02h   <= wtd_ca02h;
       kend_q_ca02h  <= allin_ca02h;

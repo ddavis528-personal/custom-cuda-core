@@ -987,6 +987,10 @@ void Core::decideGridEvt(const In &in, Out &o) {
         h_.hit("grid_done");
       }
       x = Grid{};   // the entry frees in the cycle its event is sent
+      // Its kill marks go with it, a host kill still pending for it too, so
+      // a grid accepted into the entry later is not killed by it (WA, Q-a of
+      // re:WI-48).
+      if (k_.brk != "kph-across-free") pend_host_ &= ~(1u << e);
     });
   } else if (intake_evt_.valid) {
     // The intake class: accepted, error, or killed in staging (L4).

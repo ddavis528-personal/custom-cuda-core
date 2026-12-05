@@ -1910,6 +1910,67 @@ void testDeclineLate() {
   REPORT_FAILS();
 }
 
+/// A done that frees an entry mid-kill drops the entry's kill marks, a host
+/// kill still pending for it included: a fault kill runs (SYU's ack held), a
+/// 0-CTA grid is accepted, a host kill names it and waits behind the fault's,
+/// its done frees the entry, a grid accepted into the entry runs to done
+/// once the fault's kill ends, never killed (WA, Q-a of re:WI-48).
+void testKillMarksFree() {
+  Tb tb;
+  boot(tb);
+  GridDesc a;
+  a.T = 64;
+  sendGrid(tb, a);
+  tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+  Cfg ka = liveCfg();
+  ka.kill_req = true;
+  ka.kill_grid = 1;
+  tb.next.cfg = ka;
+  tb.until([](const Out &o) { return o.kill.valid; });
+  const unsigned ep = 1;   // the first kill's epoch (on the mask's cycle)
+  const uint8_t no_syu = uint8_t(0xff & ~(1u << 6));
+  GridDesc c;
+  c.tag = 2;
+  c.ctas = 0;
+  for (const Beat &b : gridBeats(c)) {
+    acks(tb, ep, no_syu);
+    tb.next.beat = b;
+    tb.step();
+  }
+  acks(tb, ep, no_syu);
+  const Out &ca = tb.step();
+  CHECK(ca.grid_evt && ca.grid_evt->evt == kEvtAccepted && ca.grid_evt->tag == 2);
+  Cfg k = liveCfg();
+  k.kill_req = true;
+  k.kill_grid = 2;
+  tb.next.cfg = k;
+  acks(tb, ep, no_syu);
+  tb.step();
+  acks(tb, ep, no_syu);
+  const Out &cd = tb.step();
+  CHECK(cd.grid_evt && cd.grid_evt->evt == kEvtDone && cd.grid_evt->tag == 2);
+  GridDesc d;
+  d.tag = 3;
+  for (const Beat &b : gridBeats(d)) {
+    acks(tb, ep, no_syu);
+    tb.next.beat = b;
+    tb.step();
+  }
+  bool d_acc = false, d_launch = false, d_killed = false;
+  for (int i = 0; i != 300; ++i) {
+    acks(tb, ep, i < 4 ? no_syu : 0xff);
+    const Out &o = tb.step();
+    if (o.grid_evt && o.grid_evt->tag == 3) {
+      d_acc = d_acc || o.grid_evt->evt == kEvtAccepted;
+      d_killed = d_killed || o.grid_evt->evt == kEvtKilled;
+    }
+    d_launch = d_launch || (d_acc && o.fet_launch.has_value());
+  }
+  CHECK(d_acc && d_launch && !d_killed);
+  CHECK(tb.fails.empty());
+  REPORT_FAILS();
+}
+
 int main(int argc, char **argv) {
   struct T { const char *name; void (*fn)(); };
   const T tests[] = {{"admission-timing", testAdmissionTiming},
@@ -1947,7 +2008,8 @@ int main(int argc, char **argv) {
                      {"retire-admit", testRetireAdmit},
                      {"wide-ctas", testWideCtas},
                      {"join-order", testJoinOrder},
-                     {"decline-late", testDeclineLate}};
+                     {"decline-late", testDeclineLate},
+                     {"kill-marks-free", testKillMarksFree}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.
@@ -1955,7 +2017,7 @@ int main(int argc, char **argv) {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
                                 "cta-shared", "decline-same-cycle", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early",
+                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
