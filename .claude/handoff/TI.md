@@ -82,6 +82,7 @@ background `while pgrep` wait.
    via MI (fcd438528): rebase TI-next to drop e3ad85a3 and below.
 000a. MI-158 (4) DONE: cr_cnt_miu_out unit + bench LATE_COUNT, 3863c11d on
    ti-ceon (gate-scratch/TI-next), answered TI-747 (rev 736), MI notified.
+   MI-159: thr_q required 0 in cr_cnt.ngd.json (ed583bea), TI-748 rev 738.
    Ships with TI-next's rebase/push.
 000. CACHE (Daniel 12-05: "build it", heavy untouched units are the
    bottleneck). /home/user/ti-cache (branch ti-cache, backup
