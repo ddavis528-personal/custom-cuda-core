@@ -36,6 +36,11 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+00000000. DI-152 (rev 189, TI notified): scoped gates never hit build/synth-cache
+   (gate-push clear_build drops build/.verilator; build-stamp.py then wipes
+   build/ but compiler, compiler.git, oracle). Asked TI for the KEEP fix and
+   release-cache inheritance (Daniel's intent). Once in: time a DCU-only
+   scoped gate's cg/ngd warm and report it in DI-152.
 000000. GATING the bctl bundle: main checkout c65cc5911 (merge of di-rarb
    a4cd77ead: dcu_bctl avl/aown/aoslot/aage leads for rarb (DI-149, MA rev
    457), dcu_test bounds from params (DI-143)). Job log
