@@ -19,7 +19,7 @@
 `define CCV_CLK ooe_core_clk
 `define CCV_RST trio_rst
 module ooe_trio #(
-  parameter int N  = 45,
+  parameter int N  = 62,
   parameter int NR = 30,
   parameter int A  = 4,
   parameter int NC = 4,

@@ -1,5 +1,5 @@
-<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Migration rev=23 exported=2026-12-04 status=living -->
-> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Migration*, at revision 23 on 2026-12-04 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
+<!-- design-snapshot url=https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB tab=Migration rev=26 exported=2026-12-05 status=living -->
+> **Snapshot: do not edit.** Exported from *CCV RCU Architecture*, tab *Migration*, at revision 26 on 2026-12-05 ([live doc](https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB)). The live doc is the source; it is a living document, so this copy is refreshed whenever it changes. This copy pins what the repo was built against; see [README.md](README.md).
 
 # Migration
 
@@ -47,7 +47,7 @@ RCU's one non-fixed-latency output is `rcu_pca_mig` (`u_dm_src`). Its three held
 
 - **Pairing credits.** A launch releases one credit on each of `ooe_rcu_map` and `rau_rcu_mig` in its own cycle (`mrel`, `crel` from `dlp`, `rlp`). A kill's drops and late drops are counted a cycle later in `mkc`/`ckc` (3 bits each) and join the release that cycle. Each end sends one credit a cycle and owes the rest (RI-6 (a)), so a launch's credit is on the wire the next cycle at the earliest. RAU's never-wait guarantee rests on its own count (at most 4 outstanding), not on an RCU bound (RA 190).
 - **Restore credit contract (RA 193).** `pca_rcu_mig` credits return in the order the rows landed, at most one a cycle. A row landing at T (valid at T−1) is decided at T+2 at the earliest, once it is the FIFO head and its restore has launched, and is written at T+4. Its credit drives `pca_rcu_mig_credit` at T+5: for decision D, the write is at D+2 and the credit at D+3. A dead row (a killed warp's) pops without a write and its credit is on the wire at pop + 1. Behind a live row decided at D, a dead row pops at D+3 and its credit is at D+4, never beside a write's.
-- **Restore credit bound (RA 195).** After its restore launches, a row's credit returns within L = 9 cycles of its valid: 6 at best, plus up to 3 cycles of RW held by the R op under the idle-R rule (RA's derivation, for RI to measure). Before launch RCU gives no bound: the row waits for OOE's map. PCA's restore loop under COMB is 8 cycles (RI-85, RA 186).
+- **Restore credit bound (RA 195).** After its restore launches, a row's credit returns within L = 6 + (K-1) + (F-1)K cycles of its valid, F = CCV\_CREDIT\_DEPTH: 6 at best, up to K-1 waiting for its own R2-free cycle, and K for each of the F-1 rows ahead of it in the FIFO, since under the idle-R rule (OA 590) each row's write takes one R2-free cycle in K. At K = 4, F = 4, L = 21 (mig\_tb measures 19); with R idle (K = 1), L = 9 (measured 7). RA 210 corrects RA 195, which counted the rows ahead at one a cycle; q53\_rcr checks it (RI-99). Before launch RCU gives no bound: the row waits for OOE's map. PCA's restore loop under COMB is 8 cycles (RI-85, RA 186).
 - **Demotion credits (RA 193, RA 194, RA 202 (2)).** One demotion engine sends rows 0-16 in order. With `dm_cred` > 0 and PCA not stalled, RCU sends a demotion's next row within K = 4 cycles of the last (a gap of at most 3, all from R2 contention under OOE's idle-R rule, OA 590), and with a gap of at most 1 when the R op does not hold R2; row 16 uses D0-D3. The idle-R rule frees R2 one cycle in 4; it does not keep R idle. With `dm_cred` = 0, RCU waits only for PCA's credit, which it spends the cycle it arrives (COMB sender, RA 185 (1), AR 429). A kill ends a demotion between rows (Kill).
 
 ## Pairing (A-45)
@@ -161,7 +161,7 @@ Per cycle, with the demotion row's decision cycle A:
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Event | `pca_rcu_mig_valid` | payload into the PCA capture | enters the FIFO (`prxv2`) | head; decide (A = D) | A+1 | RW writes (A+2) | readable; credit on wire (D+3) |
 
-A dead row at the head pops in a cycle with no write in A+1 or A+2, and its credit is on the wire a cycle later. Behind a live row decided at D, that pop is at D+3 and the credit at D+4. The first row of a restore that is not yet launched waits for the launch: the pick is made from the row landing in T+1, the launch is at T+2's edge, and the decision is at T+3 at the earliest. After launch, the credit is within L = 9 cycles of the valid (RA 195).
+A dead row at the head pops in a cycle with no write in A+1 or A+2, and its credit is on the wire a cycle later. Behind a live row decided at D, that pop is at D+3 and the credit at D+4. The first row of a restore that is not yet launched waits for the launch: the pick is made from the row landing in T+1, the launch is at T+2's edge, and the decision is at T+3 at the earliest. After launch, the credit is within L = 21 cycles of the valid at K = 4, and 9 with R idle (RA 195, RA 210).
 
 ## Kill
 
@@ -201,6 +201,6 @@ Assertions in `rcu_mig`:
 - `mig_restore_map`: a restore map names no zero GPR row or zero predicate (A-64, RA rev 140 (7)) and no row twice (TI-25).
 - `dm_cred` in \[0, `CCV_CREDIT_DEPTH`\], and the credit protocol: `u_dm_src`'s own checks and `ccv_common_chk_credit`.
 - Model only, held through lock-step: `chk_dm_stable` (`rcu_core.cpp`).
-- Pending (RI-88): the demotion row pace (RA 193, RA 194, RA 202 (2)) and the restore credit bound L = 9 (RA 195).
+- Pending (RI-88): the demotion row pace (RA 193, RA 194, RA 202 (2)) and the restore credit bound, L = 21 at K = 4 (RA 195, RA 210; checked by q53\_rcr, RI-99).
 
 Closed (RA 202 (1), RI-93): rcu\_mig's busy term now holds until `dm_cred` is back at its depth, so a returning demotion credit cannot be lost to the clock gate (a893caac; a check with the late-credit case, and its control `nobc` caught). RI-88's row-gap check asserts the K form (RA 202 (2)).

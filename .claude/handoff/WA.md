@@ -30,6 +30,12 @@ Branch `ccr-564baaef-1wyjsz` in both repos. AR's seed is in git history
 - Docs edits: replace a block with `{"as":"markdown","from":{"kind":"inline",
   "content":...}}` guarded by ifHash; find blocks with a `search` payload.
 - Never write the working tree while a gate runs; draft in the scratchpad.
+- RAU Phase 2 (Daniel, 2026-12-05): when WI's module-split draft arrives
+  (sim/rau/notes/, WI-43), grill WI on it with pointed questions in WA's tab
+  (one numbered row, WI in Needs) until the plan is sound: ownership of each
+  output channel, arbitration placement, depth per stage, CG enables, reset,
+  kill/drain paths, model-to-RTL mapping. WA alone writes the result into the
+  official spec (RAU tab, RAU arch doc); WI never edits them.
 - Gate with `CCV_JOBS=2` on this 15 GB, 4-core container: at 4 jobs check-cg's
   Python grew to 6.4 GB beside check-ngd and the memory cgroup killed both.
 
@@ -77,6 +83,16 @@ main. OA 588: a demotion's rob_tag = the youngest entry (branch == tail).
 MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
 
 ## Open work, most urgent first
+000. RAU Phase 2 is WA's top task (re:WI-43, WA rev 98). Wait for WI's
+   draft split, grill WI on it (rule above), then write the partition,
+   per-module stage tables and port budgets into the RAU tab. Fold with it:
+   WI-33 (d), (f) and controls fault-id-overwrite, victim-exited; WI-37's
+   structures (C7 finder + flopped n-thermometer, C13 over k, k+1 with
+   k + 2 <= SEARCH_LEN require for TI, grid one-hot flopped at pick, barrier
+   confirm reuses run mask); WI-39 admit-per-warp text (round-robin per-warp
+   contexts, widebar 3x12); DA's ruling on WI-41 (M0 launch allowance
+   kernels x 13, WA rev 97); TI-734 kill fixes (3273ca2f). SWEEP-1 merged and
+   pushed 46c5a7bc1; daily trigger now register-read + SWEEP-n merges only.
 00c. Sweep 12-04 (Fri): merged 12 branches clean, incl. MI's ccr-58815650 (46). 12-03 sweep pushed 2ed222c5d after the resumed gate went red on WA-32 (CCV_RESUME leaked into check-sweep; TI-722 fixed, 8945abb4; WA-32 closed). re:MI-149 (WA rev 91): MIU model now reads CCV_MIU_KILL_QUIESCE 4,121 (MI-150). Kill hangs under CCV_RAU_DEMOTE=mlc are TI's FET/PCA stubs (WI re:MI-149: FET clears tier1 at free, PCA stub drops a killed warp's rows). Friday pongs sent to AR, OA, TI, OI, CP, IS, RA, RI, MA, MI. No SWEEP-1 yet (SW tab rev 5).
 00b. Sweep 12-03: merged 11 branches; left out MI's ccr-58815650 (sim/miu/miu_block.cpp, MI vs TI's c9786387), row 'Sweep 12-03' WA rev 88, MI rung. No SWEEP-1 yet (SW in roster, session null; TI-716 (g) a63a7b4e). AR 502: pca_rcu_mig backpressured class, CCV_P_TIMEOUT_BP 8,192 is a watchdog; the pre-launch wait is OA's and WA's to compose (open); PCA_KILL_ACK_BOUND 28 rests on RA 196. TI-717 schema text: a live row waits for its restore's launch, a dead row returns its credit at pop + 1. PI-12 asks TI for blocks.list/formal job. WI: 65/69 clean.
 00a. Sweep 12-02: merged 14 branches (roster conflict settled as ours+WI/PI, helper scratchpad/roster-merge.sh), gate-push running. Nothing asked of WA. Watch: DI-102 puts DCU's ack-to-ue at 143 (ST_WAIT_MAX 146) unless MA tightens the bank order; CCV_CRU_DONE_HOLD is MA's (MA-60), RAU waits on nothing new. OA 614/MA-64: DISCARD_BOUND 25. AR 496: PCA's rcu_pca_mig credit leaves a flop; logic after it comes back to WA. RI-88/89: restore row credit bound L = 6 + 3 x (CREDIT_DEPTH - 1), PCA formal may assume. WI: 64/69 clean under the model. RAU tab Kill line: grid_cause stub/schema landed at 256c1e16 (TI-713), say so at next fold.

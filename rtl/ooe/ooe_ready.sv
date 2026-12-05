@@ -24,7 +24,7 @@
 //===----------------------------------------------------------------------===//
 
 module ooe_ready #(
-  parameter int N  = 45,   // RS entries, both classes (CCV_P_RS_RCU + CCV_P_RS_MIU)
+  parameter int N  = 62,   // RS entries, both classes (CCV_P_RS_RCU + CCV_P_RS_MIU)
   parameter int W  = 4,    // wake lines per producer: three bypass points and late
   parameter int CW = 2     // bits per cell's line select, clog2(W)
 ) (

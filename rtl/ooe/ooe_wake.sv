@@ -130,7 +130,7 @@
 `define CCV_CLK ooe_core_clk
 `define CCV_RST rst_r01h
 module ooe_wake #(
-  parameter int N  = 45,               // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
+  parameter int N  = 62,               // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
   parameter int AW = 5,                // age bits; every threshold is below 2**AW
   // Per latency class (8 classes, 8 bits each, class 0 lowest): the full
   // latency (CCV_LAT_RCU, CCV_LAT_LANE, -, -, CCV_LAT_SFU,
