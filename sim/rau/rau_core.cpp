@@ -1753,6 +1753,10 @@ void Core::takeAcks(const In &in) {
   if (kill_st_ != KillSt::Wait) return;
   const bool mc = kill_kind_ == kCauseMachine;
   const uint8_t need = mc ? uint8_t(0xff & ~(1u << kMiuAck)) : uint8_t(0xff);
+  // Each ack is latched first and the kill ends on the latch, a cycle after
+  // the ack registers (WI-44 (2)(a), WA rev 103): the end and the watchdog
+  // both read the latch as it stood at this cycle's start.
+  const uint8_t latched = k_.brk == "end-on-ack" ? 0 : acked_;
   for (unsigned i = 0; i != kKillers; ++i) {
     const bool cur = in.ack[i] && (in.ack_epoch[i] == kill_epoch_ || k_.brk == "ignore-epoch");
     if (in.ack[i] && in.ack_epoch[i] != kill_epoch_) h_.hit("kill_stale_ack");
@@ -1761,7 +1765,7 @@ void Core::takeAcks(const In &in) {
       fail("kill ack %u fell at epoch %u before the next kill", i, kill_epoch_);
     if (cur) acked_ |= uint8_t(1u << i);
   }
-  if ((acked_ & need) == need) {
+  if (((k_.brk == "end-on-ack" ? acked_ : latched) & need) == need) {
     endKill();
     return;
   }
@@ -1773,7 +1777,7 @@ void Core::takeAcks(const In &in) {
   ++watchdog_;
   if (!mc && !wd_fired_ && fire && k_.brk != "no-watchdog") {
     wd_fired_ = true;
-    sticky_out_ = uint8_t(need & ~acked_);
+    sticky_out_ = uint8_t(need & ~(k_.brk == "end-on-ack" ? acked_ : latched));
     h_.hit("kill_watchdog");
     requestMc(kMcWatchdog);
   }

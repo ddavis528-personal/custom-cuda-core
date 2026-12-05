@@ -1344,7 +1344,9 @@ void testKillRace() {
     CHECK(tb.step().kill.valid);
     tb.step();
     acks(tb, 1);
-    tb.step();   // the last ack: the kill ends here (E)
+    tb.step();   // the last ack, latched
+    acks(tb, 1);
+    tb.step();   // the kill ends on the latch, a cycle on (E; WI-44 (2)(a); end-on-ack)
     for (unsigned i = 1; i != late; ++i) {
       acks(tb, 1);
       tb.step();
@@ -1945,7 +1947,7 @@ int main(int argc, char **argv) {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
                                 "cta-shared", "decline-same-cycle", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early",
+                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
