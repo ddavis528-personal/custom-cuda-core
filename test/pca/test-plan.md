@@ -38,6 +38,7 @@ Kinds:
 | E10 | Credits on ccv_pca_rcu_mig: never more than CCV_CREDIT_DEPTH in hand, never more home than sent | credits | (bench) | assume |
 | E11 | The ccv_pca_rcu_mig credit comes home: a liveness assume, with no hard bound before launch (RA 195; RI-89) | — | — | assume (liveness) |
 | E12 | fet_pca_mig: exactly one per direction-0 command of a live warp, at most one for a killed one; the pca_fet_mig credit at a fixed turnaround (AR 490) | — | — | assume |
+| E13 | The demotion row stream's K form (PCA tab rev 90; RA 202 (2)): with a credit at RCU, a demotion's next row lands within K = 4 cycles of the last. RCU's credit is counted from what PCA saw land and took, at the channel's credit loop (Config::row_loop: the RTL's 4 + 2N, the skeleton's 9; a longer loop only loosens it); a PCA stall shows to RCU only as credits it holds, so the credit is the whole condition. kill_valid ends the stream. A break is OOE's contract (RA 202, RI-88); stat max_row_gap | rowStream | demote_row_gap_k, refuse_row_gap_past_k, row_gap_excused_without_credit | assume, only if a proof needs it (at 4) |
 
 ## Assertions about PCA (own)
 
@@ -62,7 +63,8 @@ Kinds:
 
 bank_stall, dead_cmd, dead_row, demote_restore_overlap, div_before_rows,
 ecc_corrected, ecc_ue_restore, kill_mid_demote, kill_mid_restore,
-kill_queued_restore, restore_back_to_back, restore_queue_2, row_before_cmd.
+kill_queued_restore, restore_back_to_back, restore_queue_2, row_before_cmd,
+row_gap_k (a gap of 3 with a credit at RCU, E13).
 The unit harness counts each for M0 once check-pca-unit gates it (I1). In
 the kernels, transp4 at:760 must reach bank_stall and the 6-cycle write wait
 (K9). It does at +0.68%. Formal has a cover per bin.

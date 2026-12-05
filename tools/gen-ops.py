@@ -53,11 +53,11 @@ REQUIRED = ["name", "cls", "nsrc", "gdst", "pread", "pwrite", "guard", "pdata",
 DEFAULTS = [("srd_sel", -1), ("or_lane", False), ("cross", False), ("byp", -1),
             ("slot_imm", -1), ("pxfer", False), ("local", False),
             ("old_dst_use", False), ("unread_fields", False), ("chw", 0),
-            ("ret", False), ("shared", False)]
+            ("ret", False), ("shared", False), ("release", False)]
 FIELDS = REQUIRED + [f for f, _ in DEFAULTS]
 DEFAULT = dict(DEFAULTS)
 BOOLS = {"gdst", "pread", "pwrite", "guard", "pdata", "or_lane", "cross",
-         "pxfer", "local", "old_dst_use", "unread_fields", "ret", "shared"}
+         "pxfer", "local", "old_dst_use", "unread_fields", "ret", "shared", "release"}
 INT8 = {"base_src", "index_src", "data_src", "disp_imm", "scale_imm",
         "alu_imm", "imm_slot", "srd_sel", "slot_imm"}
 ROW_EXTRA = {"note"}
@@ -148,6 +148,9 @@ def validate(d, classes, E, P):
                 raise Refused("%s: byp %r is not a bypass group" % (where, b))
         elif isinstance(b, bool) or not isinstance(b, int) or b != -1:
             raise Refused("%s: byp must be a kByp* name" % where)
+        # A release fence rides only on a barrier arrive (AR-505, MA-68).
+        if x["release"] and x["cls"] != "kBarArrive":
+            raise Refused("%s: release is a barrier arrive's fence; %s is not one" % (where, x["cls"]))
         rows.append(x)
     keys = [key(x) for x in rows]
     seen = {}
@@ -210,15 +213,19 @@ def exec_rcu(x):
 def sched_attr(x, E):
     """schedAttrOf() in sim/skel/stub.h."""
     c = x["cls"]
-    mem = c in ("kLoad", "kStore", "kFence", "kAtomic")
-    memk = (E["kMemKStore"] if c == "kStore" else E["kMemKFence"] if c == "kFence"
+    # An arrive that is also a CTA-scope release fence (AR-505, MA-68
+    # option A): rs_miu, mem_kind fence, not the control class, completion.
+    # stub.h's CCV_BAR_RELEASE=0 drops it; this table is the default's.
+    rel = x["release"]
+    mem = c in ("kLoad", "kStore", "kFence", "kAtomic") or rel
+    memk = (E["kMemKStore"] if c == "kStore" else E["kMemKFence"] if c == "kFence" or rel
             else E["kMemKAtomic"] if c == "kAtomic" else E["kMemKLoad"])
-    ctl = c in ("kExit", "kBarArrive", "kBarWait")
+    ctl = c in ("kExit", "kBarArrive", "kBarWait") and not rel
     ser = (E["kSerExit"] if c == "kExit" else E["kSerBarrier"] if c == "kBarWait"
            else E["kSerArrive"] if c == "kBarArrive" else E["kSerNop"] if c == "kNop"
            else E["kSerChwidth"] if x["chw"] else E["kSerNone"])
     lat = (E["kLatRcu"] if c == "kNop" else E["kLatL1"] if c == "kLoad"
-           else E["kLatCompletion"] if c in ("kStore", "kFence", "kAtomic")
+           else E["kLatCompletion"] if c in ("kStore", "kFence", "kAtomic") or rel
            else E["kLatCollective"] if x["cross"]
            else E["kLatRcu"] if exec_rcu(x) or ctl
            else E["kLatSfu"] if byp_group(x, E) == E["kBypSfu"] and x["byp"] != -1
@@ -408,6 +415,11 @@ def selftest(d):
     def repin(m):
         m["pinned"][3], m["pinned"][4] = m["pinned"][4], m["pinned"][3]
 
+    def relwait(m):
+        for r in m["ops"]:
+            if r["name"] == "C_BAR_WAIT":
+                r["release"] = True
+
     cases = [("a duplicated key", dup, "share the key"),
              ("a row inserted, its key appended", insert, "inserted"),
              ("a row removed", remove, "never removed"),
@@ -419,7 +431,8 @@ def selftest(d):
              ("an unknown bypass group", badbyp, "not a bypass group"),
              ("a required field missing", missing, "does not default"),
              ("an unknown top-level key", topkey, "unknown top-level key"),
-             ("pinned reordered", repin, "never move")]
+             ("pinned reordered", repin, "never move"),
+             ("release on a barrier wait", relwait, "not one")]
     missed = []
     for what, mut, want in cases:
         m = copy.deepcopy(d)

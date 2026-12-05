@@ -68,7 +68,7 @@ module ooe_rename #(
   parameter int FLP = 4,                 // predicates' (CCV_P_PRED_REN_FLOOR)
   parameter int CLP = 20,                // (CCV_P_PRED_REN_CEIL)
   parameter int F  = 4,                  // ooe_rs's prompt free count, per class (TI-19's cap)
-  parameter int N  = 45,                 // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
+  parameter int N  = 62,                 // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
   parameter int NR = 30,                 // RS RCU entries (CCV_P_RS_RCU)
   parameter int NU = 8,                  // lat_class codes
   parameter int G  = 8,                  // bypass groups (CCV_P_BYP_GROUPS)

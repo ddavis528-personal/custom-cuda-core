@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-02. Keep this current at every task's end; it is what
+Updated 2026-12-04. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -74,19 +74,21 @@ background `while pgrep` wait.
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
 
 ## In flight / next (in this order)
-1. Task 133 part B (plan in notes): level port slot_guar (point kind,
-   dcu->miu), gen-top wiring (refuse staged dcu_miu_rsp), stub DCU knob,
-   stub MIU honours it, generated receive assertion, control
-   miu-ignores-level. Waits on MI/DI name + MI's offset (TI-718 (5)).
+0. Task 136 (ti-bar, backup gate-scratch/TI-bar): AR-505 release arrive
+   (ops.json release, gen-ops, DEC/RCU stubs, guarded-arrive refusal +
+   control, RI's f1434fbc merged) on top of ebd230ee; regen then gate-push.
+   After OI's barNop() reads rs_miu: barrier-no-release control (transp4
+   CCV_MIU_HOLD_STORE=300, CCV_BAR_RELEASE=0 fails) + DI's
+   store-answer-before-merge line. Landing row to AR, MA, OA, RI.
+1. Landed: 8945abb4 (task 133 B, TI-721), ebd230ee (task 135: MI-140
+   atomkill control via CCV_MIU_BREAK, MI-146 cm128 stress on stub MIU;
+   TI-725). TI-723/724 answered OI-319/PI-13 (check-sweep RESUME, fixed).
 2. ti-pf55 sizes with OI-318 (MI-138 (1) clears MI's hold).
 3. RA 202 (3)/204: links.json rcu_pca_mig RCU end COMB (task 94); check
    pca_rcu_mig hold text. RA 203: rss-run.py miu_snd + ooe_rename,
    heavy-units; check-cg python3 6.5 GB. PI-12 (task 129): blocks.list,
    -Isim/pca, makePcaModel, gate-scope rtl/pca test/pca -> pca formal,
    transp4 at:760 CCV_PCA_IMPL=model line (bank_stall, max_write_wait 6).
-4. Task 135: check-kernel atom-rec-release-a1 (atomkill, MEMOPS_INFLIGHT=2,
-   miu=model) once MI's A1-A3 hold lands (MI-140; MA 426 withdrew the
-   reserve param).
 5. MI-131 (4); stub MIU spare=1 with OI-317; tasks 118, 126, 131, PI-10,
    127; TI-690 CG for MA.
 
