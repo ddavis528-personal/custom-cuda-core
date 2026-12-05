@@ -72,7 +72,12 @@ Under `CCV_HEAVY_SERIAL`, on by default in every gate, local and GitHub's
 (DA, 2026-11-01 and 2026-11-02; `CCV_HEAVY_SERIAL=0` turns it off for a run),
 check-cg and check-ngd measure each unit `tools/heavy-units.json` names
 alone, with nothing else of either beside it, and fail a unit it does not
-name whose one command peaks over its light limit.
+name whose one command peaks over its light limit. The same switch keeps
+the sections that file lists under `sections` (check-cg and check-ngd)
+from ever running side by side, every other section keeping `CCV_JOBS`
+(SW-7; Daniel, for sweeps: serialize the jobs with a history of memory or
+disk trouble); `tools/gate-apart.py` checks the gate's own spans after its
+pool and fails it if two overlapped.
 Both queue their heavy units first, then the rest slowest first by the last
 clean gate's unit times (DA, 2026-11-03), a record in
 `$CCV_LOGDIR/unit-times/` that only a clean gate writes.
