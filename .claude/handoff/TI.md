@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-04. Keep this current at every task's end; it is what
+Updated 2026-12-05. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -73,6 +73,14 @@ background `while pgrep` wait.
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
 
 ## In flight / next (in this order)
+00. OI-321 (b) / OI-322 (OA rev 619, OA-618): both TI halves on scratch for
+   OI to merge with oi-oa618 and gate together. gate-scratch/TI-heldpc
+   848ff856 (checkParked: no held_wait +1; TI-744 rev 733) and
+   gate-scratch/TI-killfree 5ff956b5 (stub MIU onKill -> killFree: stores
+   dropped, unstarted memops replayed, late address dropped, atomics kept;
+   break kill-keeps-memops + check-kernel line; TI-745 rev 734, rung OI).
+   Worktree /home/user/ti-heldpc on OI's 4c217fd5. Nothing for TI until OI
+   reports.
 0. Task 137 (ti-kh, /home/user/ti-kh, ff5ab7e9 on gate-scratch/TI-kh, built):
    FET waits only on live warps at a machine-check kill, PCA drops late rows
    of killed warps (WI re:MI-149); breaks fet-kill-waits-exited and
@@ -92,8 +100,13 @@ background `while pgrep` wait.
    gate-scratch/TI-ceon tip e3ad85a3 = SWEEP-1 merge + PI-14 selftest +
    RAU_FIND_CYCLE require + DI-143 (READ_TO_SLOT 5: PARK 40, RSP 33, LQ 219;
    TI-740 rev 729, rung MI, DI, MA). Waiting on MI to gate it with MI's
-   9606d8b3 and DI's 9259cbac3; then tasks 140 (WI-31) and 141 (WI-32).
-   Bookmarks /home/user/ti-register-bookmarks.json (TI 729, MA 452, DI 180).
+   9606d8b3 and DI's 9259cbac3. MI's gate failed only dcu_unit (DI's
+   dcu_test expects LQB 215/park 16/32): DI to move it, MI regates; hold
+   further commits off TI-ceon (MI). gate-scratch/TI-next 7df38290 = ok()
+   fix (DI-145 (3)) + CCV_DCU_STORE_READ_BOUND 186 (MA rev 454): push after
+   TI-ceon lands, with tasks 140 (WI-31), 141 (WI-32), 143 (WI-40, + 118);
+   merge OI's pf55 a7004f28 first for the OOE sizes.
+   Bookmarks in /home/user/ti-register-bookmarks.json.
 2. Task 139: barrier-no-release control (transp4 CCV_MIU_HOLD_STORE=300,
    CCV_BAR_RELEASE=0 fails) + DI's store-answer-before-merge line, after
    OI's barNop() reads rs_miu.
