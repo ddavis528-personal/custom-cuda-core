@@ -1922,10 +1922,10 @@
       "name": "CCV_P_RAU_FIND_CYCLE",
       "value": 1,
       "status": "provisional",
-      "source": "WI-20 (5), WA rev 65, TI-703; meaning per WI-35 (WA rev 93)",
+      "source": "WI-20 (5), WA rev 65, TI-703; meaning per WI-35 (WA rev 93); bound per WA-34 (WA rev 102)",
       "decided_at": "RAU architecture session; moved only by a WA row",
-      "require": "(CCV_P_RAU_FIND_CYCLE - 1) * (CCV_P_RAU_FIND_CYCLE - CCV_P_RAU_SEARCH_LEN) <= 0",
-      "doc": "The cycle of RAU's admission search at which the finders read the intervals (WI-35; WA rev 93): their picks are taken at search cycle CCV_P_RAU_FIND_CYCLE, counted from 1, and confirmed still free when the search ends, so it lies within the search, 1 to CCV_P_RAU_SEARCH_LEN (the require, as one comparison: a product of the two distances is never positive inside). It is not a per-candidate cost (WI-20 (5) first read it so). The RAU model's kFindCycle. Moved only by a WA row."
+      "require": "(CCV_P_RAU_FIND_CYCLE - 1) * (CCV_P_RAU_FIND_CYCLE + 2 - CCV_P_RAU_SEARCH_LEN) <= 0",
+      "doc": "The cycle of RAU's admission search at which the finders read the intervals (WI-35; WA rev 93): their picks are taken at search cycle CCV_P_RAU_FIND_CYCLE, counted from 1, and confirmed still free when the search ends, so it lies within the search, 1 to CCV_P_RAU_SEARCH_LEN - 2 (WA-34, WA rev 102; the require, as one comparison: a product of the two distances is never positive inside). Only a WA row moves it, model and RTL in one commit. It is not a per-candidate cost (WI-20 (5) first read it so). The RAU model's kFindCycle."
     },
     {
       "name": "CCV_P_RAU_UNREADY_DEMOTES",
