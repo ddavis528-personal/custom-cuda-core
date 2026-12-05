@@ -31,6 +31,12 @@ case "$unit" in
     vl dcu_rarb "" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_rbf)   # the control build: a re-read's go while a fill answer is owed
     vl dcu_rarb "+define+CCV_CTL_RARB_REREAD_BEFORE_FILL" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_park)
+    vl dcu_park "${PARK_G:-}" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_pb)   # the control build: the write-in rows not compared (park-pin-bypass)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_PIN_BYPASS" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_cc)   # the control build: CE entries left out of the cap (park-cap-ignores-ce)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_CAP_IGNORES_CE" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_bctl)
     vl dcu_bctl "" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_rel)   # the control build: a write's reservation released at its grant
@@ -59,6 +65,9 @@ case "$unit" in
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
   dcu_bdat_cf)   # the control build: the lowest nonzero code word named over a UE
     vl dcu_bdat "+define+CCV_CTL_BDAT_CE_FIRST" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
+  dcu_bdat_c2)   # the control build: the second-answer flop set on any nonzero code word, UE too
+    vl dcu_bdat "+define+CCV_CTL_BDAT_CE2_ANY" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
   dcu_bctl_wds)   # the control build: a fill's write takes the next buffer's line (DI-88)
     vl dcu_bctl "+define+CCV_CTL_BCTL_WDSEL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;

@@ -1,0 +1,439 @@
+//===-- dcu_park.sv - DCU park: one bank's parked answers, re-read and pins -===//
+//
+// Spec: docs/design-snapshots/dcu-spec.md (live: CCV per-block architecture
+//       specs, DCU tab, rev 219: "Response slots and late answers (MA-67)",
+//       "Where the park, pin and level sit (DI-142, MA rev 451)" (1)-(5),
+//       the module partition's dcu_park row, and the port NGD budget rows
+//       "dcu_park outputs" and "dcu_bctl inputs from dcu_park; dcu_park
+//       inputs from dcu_bctl and dcu_rarb"); DI-153 (the write stages below,
+//       which wait on MA's ruling).
+//
+// One instance per bank (8). It holds the bank's late answers that found
+// no response slot, and the reads whose CE needs a second answer, as
+// descriptors (req_id, set, way, hit, ownership_granted, mlc_miss, ce, a
+// saturating 4-bit age from the bank read: DI-143), NE = k + i of them
+// (CCV_DCU_PARK_BANK + CCV_DCU_PARK_INFLIGHT). From them it gives dcu_bctl
+// and dcu_rarb, all from flops: the oldest entry's re-read request (want,
+// set, way, req_id, flags), the cap (k entries valid, CE entries counted),
+// the pin answers for the bank's checks, and the old bit (an entry PARK_W
+// or more cycles from its read) for the slot-guarantee level.
+//
+// Stages, counted from the bank read D (DI-153 (2); CG-5: no enable is an
+// input, so each write is enabled by this module's flop of the input a
+// cycle on):
+//
+//   D3  dcu_bctl's answer valid for the bank (av), flopped: the lead of the
+//       descriptor's capture.
+//   D4  the answer's descriptor, from dcu_bctl's pipeline carry, captured
+//       (s1); dcu_rarb's lost bit, flopped (lsq).
+//   D5  a lost answer's entry written from s1 under lsq; s1 copied to s2.
+//   D6  dcu_bdat's "this read CE'd" (a flop of its D5 classification),
+//       flopped (ceq) for a read s2 holds (one that answered).
+//   D7  a CE entry written from s2 under ceq. A read both late and CE'd
+//       holds one entry: its lost entry (age 7 now, written at D5) takes
+//       the ce bit, so its first re-read sends the first answer with the
+//       CE flag and the entry stays for the corrected second (rev 219 (1)).
+//
+// So R, a read's cycles to the last cycle it can take an entry, is 7
+// (CCV_DCU_READ_TO_SLOT, MA rev 460); NE follows the params.
+//
+// The re-read (rev 219 (2)). An entry is eligible once its merge window is
+// past (age 7 or more: the ce bit it carries is final) and it is not in
+// flight. While no request stands, the oldest eligible entry (highest age,
+// the lowest entry on a tie) loads the request's flops and want rises; the
+// pick is then frozen, so the payload is its own flops and never changes
+// under a go. dcu_rarb's go (flopped there) marks the picked entry in
+// flight for one cycle, the re-read's read (L-3), and drops want for that
+// cycle; at its end the entry frees, or, a late answer's entry with the ce
+// bit, keeps the ce bit for its second re-read. Want is down the cycle
+// after a go, so no bank goes on two consecutive cycles (asserted, DI-146).
+//
+// The pin (rev 219 (3)). dcu_bctl presents each check's set a cycle ahead:
+// the fill's victim pick (vck: a way mask answered), and the store write
+// or probe invalidate (wck, set and way: one pinned bit; a bank's write and
+// invalidate never share a cycle). Compared are the valid entries and the
+// two staged descriptors of reads that may still park: s1 at D5 (the
+// lost write in flight, or a read that may yet CE) and s2 at D6 and D7 (the
+// CE write in flight). So a read is pinned from D5 to its re-read.
+//
+// Clock gating (CG-5: every enable is this module's own flops). Each
+// entry's descriptor is behind its allocation (lsq or ceq, and the target
+// from the valid bits); the valid, lst and ce bits and the cap behind any
+// event (lsq, ceq, the in-flight flop); the ages and the old bit behind any
+// age still counting or any event; s1
+// behind av's flop, s2 behind s1's valid; the request behind "no request
+// stands and an entry is eligible". The pin answers are computed from
+// inputs and are nearly always 0: neither a gate nor 75% toggling can hold
+// them, so they are ungated (DI-153 (4); MA rev 460: the allowance first,
+// a waiver if they do not fit; they do not), with the leads' flops (av and
+// s1's valid, under lead waivers), the lost, CE and go flops, s2's valid,
+// want and its port copy and the flopped reset, in the allowance.
+//
+// Depth: the age pick of NE (about 6), the pin compare (set and way
+// equality, the valid AND, the way decode, the OR: about 7) and the
+// write-in rows (the same); every output straight from a flop.
+//
+// Stage tags: the descriptor's capture 07 (s1), s2 08, the entries, the
+// request and the answers 09 (the latest write, D7), with same-stage
+// feedback as dcu_mshr's entries.
+//
+// Controls (build): CCV_CTL_PARK_PIN_BYPASS, the write-in rows not
+// compared (park-pin-bypass); CCV_CTL_PARK_CAP_IGNORES_CE, CE entries
+// left out of the cap (park-cap-ignores-ce). The bench must fail each.
+//
+// test/dcu/park_tb.cpp holds this module to a value model of the same
+// rules, a cycle at a time.
+//===----------------------------------------------------------------------===//
+`include "ccv_assert.svh"
+`define CCV_CLK dcu_core_clk
+`define CCV_RST rst_r01h
+module dcu_park #(
+  parameter  int K     = ccv_prov_pkg::CCV_DCU_PARK_BANK,            // k, the cap, 2
+  parameter  int NI    = ccv_prov_pkg::CCV_DCU_PARK_INFLIGHT,        // i, 3 (4 at R = 7)
+  parameter  int PW    = ccv_prov_pkg::CCV_DCU_PARK_W,                 // the level's age, 8
+  parameter  int WS    = ccv_prov_pkg::CCV_W_DCU_SET,                  // set index, 9
+  parameter  int WAYS  = ccv_prov_pkg::CCV_DCU_WAYS,                   // 8
+  parameter  int WI    = ccv_prov_pkg::CCV_P_W_REQ_MIU_DCU,            // req_id, 6
+  localparam int NE    = K + NI,                                       // entries, 5
+  localparam int NB    = $clog2(ccv_params_pkg::CCV_DCU_BANKS),        // bank bits, 3
+  localparam int WR    = WS - NB,                                      // set in the bank, 6
+  localparam int WWY   = WAYS > 1 ? $clog2(WAYS) : 1,                  // 3
+  localparam int WD    = WR + WWY + WI + 3,                            // descriptor, 18
+  localparam int WAG   = 4,                                            // age, saturating
+  localparam int AGL   = 6,                                            // a lost entry's age when valid (D6)
+  localparam int AGC   = 8,                                            // a CE entry's age when valid (D8)
+  localparam int AGM   = 7                                             // a lost entry's age at its merge (D7)
+) (
+  input  logic                   dcu_core_clk,
+  input  logic                   rst_n,
+  // dcu_bctl, D3: an answer from the bank's read (its av to dcu_rarb).
+  input  logic                   av_cc05h,
+  // dcu_bctl's pipeline carry, D4: the answer's descriptor.
+  input  logic [WR-1:0]          ds_set_cc06h,
+  input  logic [WWY-1:0]         ds_way_cc06h,
+  input  logic [WI-1:0]          ds_rid_cc06h,
+  input  logic                   ds_hit_cc06h,
+  input  logic                   ds_og_cc06h,
+  input  logic                   ds_miss_cc06h,
+  // dcu_rarb, D4: the bank's late answer found no slot (its flop).
+  input  logic                   lost_cc06h,
+  // dcu_bdat, D6: the read's CE needs its second answer (its flop).
+  input  logic                   ce_cc08h,
+  // dcu_rarb: the re-read's go for this bank (its go flop).
+  input  logic                   go_cc08h,
+  // dcu_bctl, a cycle ahead: the fill victim pick's set, and the store
+  // write's or probe invalidate's set and way.
+  input  logic [WR-1:0]          vck_set_cc08h,
+  input  logic [WR-1:0]          wck_set_cc08h,
+  input  logic [WWY-1:0]         wck_way_cc08h,
+  // The re-read request (to dcu_bctl; want to dcu_rarb as well): ce is the
+  // entry's ce bit, first that the answer has not gone yet (a late
+  // answer's), so a CE entry's re-read with first 0 is the corrected second.
+  output logic                   want_cc09h,
+  output logic [WR-1:0]          rq_set_cc09h,
+  output logic [WWY-1:0]         rq_way_cc09h,
+  output logic [WI-1:0]          rq_rid_cc09h,
+  output logic                   rq_hit_cc09h,
+  output logic                   rq_og_cc09h,
+  output logic                   rq_miss_cc09h,
+  output logic                   rq_ce_cc09h,
+  output logic                   rq_first_cc09h,
+  // The cap (to dcu_bctl), the old bit (to dcu_rarb), the pin answers (to
+  // dcu_bctl): the victim pick's pinned ways, the write's or invalidate's
+  // way pinned.
+  output logic                   cap_cc09h,
+  output logic                   old_cc09h,
+  output logic [WAYS-1:0]        vpin_cc09h,
+  output logic                   wpin_cc09h
+);
+
+  // rst_n flopped before any use (RST-1), inverted after the flop.
+  logic rst_cr01h_n;
+  always_ff @(posedge dcu_core_clk) begin
+    rst_cr01h_n <= rst_n;
+  end
+  wire rst_r01h = !rst_cr01h_n;
+
+  // The descriptor's fields, packed.
+  function automatic logic [WR-1:0] d_set(input logic [WD-1:0] d);
+    d_set = d[WD-1 -: WR];
+  endfunction
+  function automatic logic [WWY-1:0] d_way(input logic [WD-1:0] d);
+    d_way = d[WI+3 +: WWY];
+  endfunction
+
+  // ---- D3, D4: the leads and the capture -------------------------------------
+  logic avq_cc06h, s1v_cc07h, s2v_cc08h, lsq_cc07h, ceq_cc09h;
+  always_ff @(posedge dcu_core_clk) begin
+    avq_cc06h <= !rst_r01h && av_cc05h;
+    s1v_cc07h <= !rst_r01h && avq_cc06h;
+    s2v_cc08h <= !rst_r01h && s1v_cc07h;
+    lsq_cc07h <= !rst_r01h && lost_cc06h;
+    ceq_cc09h <= !rst_r01h && ce_cc08h && s2v_cc08h;
+  end
+  logic [WD-1:0] s1_cc07h, s2_cc08h;
+  logic          s1_en_cc06h, s2_en_cc07h;
+  assign s1_en_cc06h = avq_cc06h;
+  assign s2_en_cc07h = s1v_cc07h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (s1_en_cc06h) begin
+      s1_cc07h <= {ds_set_cc06h, ds_way_cc06h, ds_rid_cc06h, ds_hit_cc06h, ds_og_cc06h, ds_miss_cc06h};
+    end
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (s2_en_cc07h) begin
+      s2_cc08h <= s1_cc07h;
+    end
+  end
+
+  // ---- The entries -----------------------------------------------------------
+  logic [NE-1:0]  v_q_cc09h, lst_q_cc09h, ce_q_cc09h;
+  logic [WAG-1:0] age_q_cc09h [NE];
+  logic [WD-1:0]  d_q_cc09h [NE];
+  logic [NE-1:0]  p_q_cc09h;               // the request's entry, one hot
+  logic           gq_q_cc09h;              // a go last cycle: p_q's entry in flight
+  (* keep *) logic want_q_cc09h;           // a request stands (internal)
+  (* keep *) logic wo_q_cc09h;             // its copy for the port (NGD-7)
+
+  // In flight: the go's entry, for the cycle after the go (the read).
+  logic [NE-1:0] inf_cc09h;
+  assign inf_cc09h = gq_q_cc09h ? p_q_cc09h : '0;
+
+  // The merge: a CE for the read whose lost entry was written at D5 (age 7,
+  // no ce yet). One read a bank every other cycle, so at most one matches.
+  logic [NE-1:0] mrg_cc09h;
+  always_comb begin
+    for (int e = 0; e < NE; e++)
+      mrg_cc09h[e] = ceq_cc09h && v_q_cc09h[e] && lst_q_cc09h[e] && !ce_q_cc09h[e] &&
+                     age_q_cc09h[e] == WAG'(AGM);
+  end
+  logic mrg_any_cc09h;
+  assign mrg_any_cc09h = |mrg_cc09h;
+
+  // The targets: the lowest free entry for a lost write, and for a CE
+  // write the lowest free after it when both write this cycle.
+  logic [NE-1:0] tl_cc09h, tc_cc09h;
+  always_comb begin
+    logic took;
+    tl_cc09h = '0;
+    tc_cc09h = '0;
+    took = 1'b0;
+    for (int e = 0; e < NE; e++)
+      if (!v_q_cc09h[e] && !took) begin
+        tl_cc09h[e] = 1'b1;
+        took = 1'b1;
+      end
+    took = 1'b0;
+    for (int e = 0; e < NE; e++)
+      if (!v_q_cc09h[e] && !(lsq_cc07h && tl_cc09h[e]) && !took) begin
+        tc_cc09h[e] = 1'b1;
+        took = 1'b1;
+      end
+  end
+  logic [NE-1:0] wl_cc09h, wc_cc09h;      // written this cycle: lost, CE
+  assign wl_cc09h = lsq_cc07h ? tl_cc09h : '0;
+  assign wc_cc09h = ceq_cc09h && !mrg_any_cc09h ? tc_cc09h : '0;
+
+  // The next valid, lst and ce bits.
+  logic [NE-1:0] v_nx_cc09h, lst_nx_cc09h, ce_nx_cc09h;
+  always_comb begin
+    for (int e = 0; e < NE; e++) begin
+      // A read's end: the in-flight entry frees, or a late answer's with
+      // the ce bit sends its first answer and stays for the second.
+      logic keep2;
+      keep2 = lst_q_cc09h[e] && ce_q_cc09h[e];
+      v_nx_cc09h[e]   = wl_cc09h[e] || wc_cc09h[e] || (v_q_cc09h[e] && !(inf_cc09h[e] && !keep2));
+      lst_nx_cc09h[e] = wl_cc09h[e] || (lst_q_cc09h[e] && !inf_cc09h[e] && !wc_cc09h[e]);
+      ce_nx_cc09h[e]  = wc_cc09h[e] || mrg_cc09h[e] || (ce_q_cc09h[e] && !wl_cc09h[e] && !(inf_cc09h[e] && !keep2));
+    end
+  end
+  logic st_en_cc09h;
+  assign st_en_cc09h = rst_r01h || lsq_cc07h || ceq_cc09h || gq_q_cc09h;
+  // The cap changes only with the valid bits, so it shares their gate.
+  logic cap_q_cc09h, cap_nx_cc09h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (st_en_cc09h) begin
+      v_q_cc09h   <= rst_r01h ? '0 : v_nx_cc09h;
+      lst_q_cc09h <= rst_r01h ? '0 : lst_nx_cc09h;
+      ce_q_cc09h  <= rst_r01h ? '0 : ce_nx_cc09h;
+      cap_q_cc09h <= !rst_r01h && cap_nx_cc09h;
+    end
+  end
+
+  // The descriptors, each behind its own allocation.
+  for (genvar e = 0; e < NE; e++) begin : g_ent
+    logic d_en_cc09h;
+    assign d_en_cc09h = wl_cc09h[e] || wc_cc09h[e];
+    always_ff @(posedge dcu_core_clk) begin
+      if (d_en_cc09h) begin
+        d_q_cc09h[e] <= wl_cc09h[e] ? s1_cc07h : s2_cc08h;
+      end
+    end
+  end
+
+  // The ages: from the read, counted while valid, saturating.
+  logic [WAG-1:0] age_nx_cc09h [NE];
+  logic           age_run_cc09h;
+  always_comb begin
+    age_run_cc09h = 1'b0;
+    for (int e = 0; e < NE; e++) begin
+      age_run_cc09h = age_run_cc09h || (v_q_cc09h[e] && age_q_cc09h[e] != '1);
+      age_nx_cc09h[e] = wl_cc09h[e] ? WAG'(AGL)
+                      : wc_cc09h[e] ? WAG'(AGC)
+                      : (v_q_cc09h[e] && age_q_cc09h[e] != '1) ? age_q_cc09h[e] + 1'b1
+                      : age_q_cc09h[e];
+    end
+  end
+  // The old bit changes only with an age or a free, so it shares the ages'
+  // gate, which opens for the in-flight entry's free as well.
+  logic old_q_cc09h, old_nx_cc09h;
+  logic age_en_cc09h;
+  assign age_en_cc09h = rst_r01h || age_run_cc09h || lsq_cc07h || ceq_cc09h || gq_q_cc09h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (age_en_cc09h) begin
+      for (int e = 0; e < NE; e++) age_q_cc09h[e] <= age_nx_cc09h[e];
+      old_q_cc09h <= !rst_r01h && old_nx_cc09h;
+    end
+  end
+
+  // ---- The re-read request ---------------------------------------------------
+  // Eligible: valid, past its merge window, not in flight.
+  logic [NE-1:0] el_cc09h, pk_cc09h;
+  always_comb begin
+    for (int e = 0; e < NE; e++)
+      el_cc09h[e] = v_q_cc09h[e] && age_q_cc09h[e] >= WAG'(AGM) && !inf_cc09h[e];
+    // The oldest: e beats f when older, or as old and lower.
+    for (int e = 0; e < NE; e++) begin
+      pk_cc09h[e] = el_cc09h[e];
+      for (int f = 0; f < NE; f++)
+        if (f != e && el_cc09h[f] &&
+            (age_q_cc09h[f] > age_q_cc09h[e] || (age_q_cc09h[f] == age_q_cc09h[e] && f < e)))
+          pk_cc09h[e] = 1'b0;
+    end
+  end
+  logic [WD-1:0] pd_cc09h;
+  logic          pce_cc09h, plst_cc09h;
+  always_comb begin
+    pd_cc09h   = '0;
+    pce_cc09h  = 1'b0;
+    plst_cc09h = 1'b0;
+    for (int e = 0; e < NE; e++) begin
+      pd_cc09h   = pd_cc09h | ({WD{pk_cc09h[e]}} & d_q_cc09h[e]);
+      pce_cc09h  = pce_cc09h | (pk_cc09h[e] && ce_nx_cc09h[e]);
+      plst_cc09h = plst_cc09h | (pk_cc09h[e] && lst_q_cc09h[e]);
+    end
+  end
+  // A request loads while none stands and an entry is eligible; it stands
+  // until its go, and want is down the cycle after.
+  logic [WD-1:0] rq_q_cc09h;
+  logic          rqce_q_cc09h, rqfst_q_cc09h;
+  logic          rq_en_cc09h;
+  assign rq_en_cc09h = !want_q_cc09h && |el_cc09h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rq_en_cc09h) begin
+      p_q_cc09h     <= pk_cc09h;
+      rq_q_cc09h    <= pd_cc09h;
+      rqce_q_cc09h  <= pce_cc09h;
+      rqfst_q_cc09h <= plst_cc09h;
+    end
+  end
+  logic want_nx_cc09h;
+  assign want_nx_cc09h = !rst_r01h && (want_q_cc09h ? !go_cc08h : |el_cc09h);
+  always_ff @(posedge dcu_core_clk) begin
+    want_q_cc09h <= want_nx_cc09h;
+    wo_q_cc09h   <= want_nx_cc09h;
+    gq_q_cc09h   <= !rst_r01h && go_cc08h;
+  end
+  assign want_cc09h     = wo_q_cc09h;
+  assign rq_set_cc09h   = d_set(rq_q_cc09h);
+  assign rq_way_cc09h   = d_way(rq_q_cc09h);
+  assign rq_rid_cc09h   = rq_q_cc09h[3 +: WI];
+  assign rq_hit_cc09h   = rq_q_cc09h[2];
+  assign rq_og_cc09h    = rq_q_cc09h[1];
+  assign rq_miss_cc09h  = rq_q_cc09h[0];
+  assign rq_ce_cc09h    = rqce_q_cc09h;
+  assign rq_first_cc09h = rqfst_q_cc09h;
+
+  // ---- The cap and the old bit -----------------------------------------------
+  always_comb begin
+    logic [3:0] n;
+    logic o;
+    n = '0;
+    o = 1'b0;
+    for (int e = 0; e < NE; e++) begin
+`ifdef CCV_CTL_PARK_CAP_IGNORES_CE
+      n = n + 4'(v_nx_cc09h[e] && !ce_nx_cc09h[e]);
+`else
+      n = n + 4'(v_nx_cc09h[e]);
+`endif
+      o = o || (v_nx_cc09h[e] && age_nx_cc09h[e] >= WAG'(PW));
+    end
+    cap_nx_cc09h = n >= 4'(K);
+    old_nx_cc09h = o;
+  end
+  assign cap_cc09h = cap_q_cc09h;
+  assign old_cc09h = old_q_cc09h;
+
+  // ---- The pin ----------------------------------------------------------------
+  // Rows: the entries; s1 at D5 and s2 at D6 and D7 (the write-in rows).
+  function automatic logic [WAYS-1:0] vrow(input logic v, input logic [WD-1:0] d,
+                                           input logic [WR-1:0] set);
+    vrow = '0;
+    if (v && d_set(d) == set) vrow[d_way(d)] = 1'b1;
+  endfunction
+  function automatic logic wrow(input logic v, input logic [WD-1:0] d,
+                                input logic [WR-1:0] set, input logic [WWY-1:0] way);
+    wrow = v && d_set(d) == set && d_way(d) == way;
+  endfunction
+  // The write-in rows' valids (the bypass control drops the write in flight).
+  logic s1pv_cc07h, s2pv_cc08h, s2pc_cc09h;
+`ifdef CCV_CTL_PARK_PIN_BYPASS
+  assign s1pv_cc07h = s1v_cc07h && !lsq_cc07h;
+  assign s2pv_cc08h = s2v_cc08h;
+  assign s2pc_cc09h = 1'b0;
+`else
+  assign s1pv_cc07h = s1v_cc07h;
+  assign s2pv_cc08h = s2v_cc08h;
+  assign s2pc_cc09h = ceq_cc09h;
+`endif
+  logic [WAYS-1:0] vpe_cc09h, vp1_cc08h, vp2_cc09h, vpin_nx_cc09h;
+  logic            wpe_cc09h, wp1_cc08h, wp2_cc09h, wpin_nx_cc09h;
+  always_comb begin
+    vpe_cc09h = '0;
+    wpe_cc09h = 1'b0;
+    for (int e = 0; e < NE; e++) begin
+      vpe_cc09h = vpe_cc09h | vrow(v_q_cc09h[e], d_q_cc09h[e], vck_set_cc08h);
+      wpe_cc09h = wpe_cc09h | wrow(v_q_cc09h[e], d_q_cc09h[e], wck_set_cc08h, wck_way_cc08h);
+    end
+  end
+  assign vp1_cc08h     = vrow(s1pv_cc07h, s1_cc07h, vck_set_cc08h);
+  assign wp1_cc08h     = wrow(s1pv_cc07h, s1_cc07h, wck_set_cc08h, wck_way_cc08h);
+  assign vp2_cc09h     = vrow(s2pv_cc08h || s2pc_cc09h, s2_cc08h, vck_set_cc08h);
+  assign wp2_cc09h     = wrow(s2pv_cc08h || s2pc_cc09h, s2_cc08h, wck_set_cc08h, wck_way_cc08h);
+  assign vpin_nx_cc09h = vpe_cc09h | vp1_cc08h | vp2_cc09h;
+  assign wpin_nx_cc09h = wpe_cc09h | wp1_cc08h | wp2_cc09h;
+  logic [WAYS-1:0] vpin_q_cc09h;
+  logic            wpin_q_cc09h;
+  always_ff @(posedge dcu_core_clk) begin
+    vpin_q_cc09h <= vpin_nx_cc09h;
+    wpin_q_cc09h <= wpin_nx_cc09h;
+  end
+  assign vpin_cc09h = vpin_q_cc09h;
+  assign wpin_cc09h = wpin_q_cc09h;
+
+  // ---- CHECKs -------------------------------------------------------------
+  // A bank's reads are at least two cycles apart, so are its answers.
+  `CCV_ASSERT(park_answer_gap, !(av_cc05h && avq_cc06h))
+  // A lost answer is an answer.
+  `CCV_ASSERT(park_lost_answer, !lost_cc06h || avq_cc06h)
+  // Every write finds a free entry (k + i: the cap and R, DI-153).
+  `CCV_ASSERT(park_room_lost, !lsq_cc07h || |tl_cc09h)
+  `CCV_ASSERT(park_room_ce, !(ceq_cc09h && !mrg_any_cc09h) || |tc_cc09h)
+  // A go only on a standing request, never on two consecutive cycles
+  // (DI-146; dcu_rarb asserts it too).
+  `CCV_ASSERT(park_go_wanted, !go_cc08h || want_q_cc09h)
+  `CCV_ASSERT(park_go_gap, !(go_cc08h && gq_q_cc09h))
+
+endmodule
+`undef CCV_CLK
+`undef CCV_RST
