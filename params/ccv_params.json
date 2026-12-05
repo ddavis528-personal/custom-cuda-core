@@ -295,6 +295,15 @@
       "doc": "DCU's age bound on a fill's bank write, in cycles: once a ready fill write, or its dirty victim's read, has waited this long, it takes its bank's next free access cycle ahead of new lookups and queued store reads (the losing lookup queues as a bank-conflict loser), though never ahead of a booked store write or an older queued store to the same (set, way). The write then lands within this + 5 cycles of ready, so ccv_mlc_dcu_rsp's credit returns well inside its 32-cycle check (DI-37). Less than CCV_DCU_BANK_AGE."
     },
     {
+      "name": "CCV_DCU_STORE_GAP",
+      "value": 5,
+      "status": "provisional",
+      "source": "MA-17, TI-483; DI-161 (a), MA rev 468",
+      "decided_at": "MA rev 468 (DI-161 (a)): the gap param goes in now, the bounds that name it move once DI's row names the final terms",
+      "require": "CCV_DCU_STORE_GAP >= 1",
+      "doc": "A store hit's bank read to its bank write, in cycles: the read goes only when its write can be booked this many cycles on, and the merged line goes back to the bank exactly then (TI-483). DCU's model's Config::gap (CCV_DCU_STORE_GAP in its environment). A term of CCV_DCU_RSP_STAGE_BOUND's derive once DI-161 (a)'s terms are final (MA rev 468)."
+    },
+    {
       "name": "CCV_DCU_FILL_MERGE_MAX",
       "value": 4,
       "status": "tunable",
