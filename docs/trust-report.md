@@ -123,6 +123,7 @@ so this is a build artifact rather than something to remember.
 | `test/miu/ids_tb.cpp` | — | — |
 | `test/miu/late_tb.cpp` | — | — |
 | `test/miu/mq_tb.cpp` | — | — |
+| `test/miu/out_tb.cpp` | — | — |
 | `test/miu/pass_tb.cpp` | — | — |
 | `test/miu/rec_top.sv` | — | `CCV_MEMOP_CREDITS` |
 | `test/miu/rsp_tb.cpp` | — | — |
