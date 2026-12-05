@@ -87,6 +87,7 @@ background `while pgrep` wait.
    all passed', 37 tests); check-pca-formal (test/pca/run-formal.sh);
    CCV_PCA_EVLOG; K9 line transp4 RAU_CONCURRENT=1 DEMOTE=at:760 PCA_IMPL=model,
    bank_stall + max_write_wait=6. No lockstep/evmon copies. Ring PI on landing.
+000c. DI-153: READ_TO_SLOT 7 + derives (964ce518), TI-750 rev 740, MA+DI notified.
 000a. MI-158 (4) DONE: cr_cnt_miu_out unit + bench LATE_COUNT, 3863c11d on
    ti-ceon (gate-scratch/TI-next), answered TI-747 (rev 736), MI notified.
    MI-159: thr_q required 0 in cr_cnt.ngd.json (ed583bea), TI-748 rev 738.
