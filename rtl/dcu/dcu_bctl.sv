@@ -663,7 +663,9 @@ module dcu_bctl #(
   logic [WR+WWY-1:0] fa_q_cc04h;
   // ga, ra and gq's copies for the pick's exclusion (exm; NGD-7: sa, mc)
   (* keep *) logic gqx_q_cc04h;
-  (* keep *) logic [WR+WWY-1:0] gax_q_cc04h, rax_q_cc04h;
+  // (the exclusion's copies of ga/ra, predecoded: set and way one-hot; NGD)
+  (* keep *) logic [NSP-1:0]  gaxd_q_cc04h, raxd_q_cc04h;
+  (* keep *) logic [WAYS-1:0] gaxo_q_cc04h, raxo_q_cc04h;
   (* keep *) logic gq_q_cc04h;     // a waiter (the queue's head, or the bypass)
   (* keep *) logic gr_q_cc04h;     // the mispredict re-read
   (* keep *) logic gx_q_cc04h;     // dcu_fix's
@@ -1072,7 +1074,8 @@ module dcu_bctl #(
   always_ff @(posedge dcu_core_clk) begin
     if (r_en_cc04h) begin
       ra_q_cc04h    <= {set_q_cc04h, hw_cc04h};
-      rax_q_cc04h   <= {set_q_cc04h, hw_cc04h};
+      raxd_q_cc04h  <= pdec(set_q_cc04h);
+      raxo_q_cc04h  <= WAYS'(1) << hw_cc04h;
       rrid_q_cc04h  <= rid_q_cc04h;
       rslot_q_cc04h <= slot_q_cc04h;
     end
@@ -1088,7 +1091,8 @@ module dcu_bctl #(
     if (ga_en_cc04h) begin
       gae_q_cc04h   <= wae_cc04h;
       ga_q_cc04h    <= wa_cc04h;
-      gax_q_cc04h   <= wa_cc04h;
+      gaxd_q_cc04h  <= pdec(wa_cc04h[WWY +: WR]);
+      gaxo_q_cc04h  <= WAYS'(1) << wa_cc04h[WWY-1:0];
       grid_q_cc04h  <= wrid_cc04h;
       gslot_q_cc04h <= wslot_cc04h;
       gdl_q_cc04h   <= wdl_cc04h;
@@ -1888,35 +1892,24 @@ module dcu_bctl #(
       vck_nx_cc04h = vck_nx_cc04h | ((sntn_cc04h[f] ? fs_cc03h : sse_cc04h[f]) & {WR{vsn_nx_cc04h[f]}});
     end
   end
-  // vck is the lead's slice (ungated, a lead: the block's 2%); vs, which
-  // changes only while a slot is without a way, a payload is near or one
-  // is set, behind its own gate.
+  // vck is the lead's slice (ungated, a lead: the block's 2%). vs and its
+  // copy a cycle on, vs2r, are written every cycle too (8 flops, waived in
+  // rtl/cg-waivers.json): the candidate moves with a payload (F+2, F+3), a
+  // snapshot (pa), its victim (vt) and the ring's head (gfa), a gate on those
+  // was enabled 1600-3500 cycles a scenario and changed on under 1% of them
+  // (CG-3), and the exact change is past CG-2's 8 NGD.
   logic [WR-1:0]   vck_q_cc04h;
   logic [NFW-1:0]  vs_q_cc04h;          // the slot checked now
   logic [NFW-1:0]  vs2_q_cc04h;         // the slot checked last cycle, its snapshot now
   logic [NFW-1:0]  vs2r_q_cc04h;        // (vs, a cycle on: vs2 unless a lead took the check)
   logic            fln_q_cc04h;         // (a fill's lead took last cycle's check)
-  logic            vse_q_cc04h;         // (vs_en last cycle: vs2r follows vs)
   always_ff @(posedge dcu_core_clk) begin
-    vck_q_cc04h <= vck_nx_cc04h;
-  end
-  // The candidate changes only with what moves the candidates or their
-  // order: a payload (F+2, F+3), a snapshot taken (pa) or its victim (vt),
-  // the ring's head (gfa); vs2r follows vs a cycle on (vse).
-  wire vs_en_cc04h = rst_r01h || fl_q_cc04h || fl2_q_cc04h || vt_q_cc04h || gfa_q_cc04h || pa_cc04h;
-  wire vsg_en_cc04h = vs_en_cc04h || vse_q_cc04h;
-  always_ff @(posedge dcu_core_clk) begin
-    vse_q_cc04h <= vs_en_cc04h;
-    fln_q_cc04h <= fln_cc03h;
-  end
-  always_ff @(posedge dcu_core_clk) begin
-    if (vsg_en_cc04h) begin
-      vs_q_cc04h   <= rst_r01h ? '0 : vsn_nx_cc04h;
-      vs2r_q_cc04h <= rst_r01h ? '0 : vs_q_cc04h;
-    end
+    vck_q_cc04h  <= vck_nx_cc04h;
+    fln_q_cc04h  <= fln_cc03h;
+    vs_q_cc04h   <= rst_r01h ? '0 : vsn_nx_cc04h;
+    vs2r_q_cc04h <= rst_r01h ? '0 : vs_q_cc04h;
   end
   assign vs2_q_cc04h = vs2r_q_cc04h & {NFW{!fln_q_cc04h}};
-  `CCV_ASSERT(bctl_vs_gated, vsg_en_cc04h || (vsn_nx_cc04h == vs_q_cc04h && vs2r_q_cc04h == vs_q_cc04h))
 
   // ---- the no-park window (DI-158; MA rev 465 (b)) ----
   // From a set's check (C: vck, or the lead's set when a fill's lead names
@@ -2150,16 +2143,14 @@ module dcu_bctl #(
   logic [WAYS-1:0] exc_cc04h [NFW];     // each slot's, as rsc
   always_comb begin
     logic [NSP-1:0]    xd1_cc04h, xd0_cc04h;
-    logic [WR+WWY-1:0] xc0_cc04h;
     logic              xv1_cc04h, xv0_cc04h;
     logic [WAYS-1:0]   xo1_cc04h, xo0_cc04h, xk_cc04h, xf_cc04h;
     xv1_cc04h = NPON && (exv1_q_cc04h || exv2_q_cc04h);
-    xc0_cc04h = gqx_q_cc04h ? gax_q_cc04h : rax_q_cc04h;
     xv0_cc04h = NPON && (gqx_q_cc04h || gr_q_cc04h);
     xd1_cc04h = pdec(exr_q_cc04h[WWY +: WR]);
-    xd0_cc04h = pdec(xc0_cc04h[WWY +: WR]);
+    xd0_cc04h = gqx_q_cc04h ? gaxd_q_cc04h : raxd_q_cc04h;
     xo1_cc04h = WAYS'(1) << exr_q_cc04h[WWY-1:0];
-    xo0_cc04h = WAYS'(1) << xc0_cc04h[WWY-1:0];
+    xo0_cc04h = gqx_q_cc04h ? gaxo_q_cc04h : raxo_q_cc04h;
     exn_cc04h = (xo1_cc04h & {WAYS{xv1_cc04h && psame(xd1_cc04h, fsd_cc03h)}}) |
                 (xo0_cc04h & {WAYS{xv0_cc04h && psame(xd0_cc04h, fsd_cc03h)}});
     // (each slot's set and the payload's from their flops, then sn selects:
@@ -2171,6 +2162,8 @@ module dcu_bctl #(
       exc_cc04h[g] = sn_cc04h[g] ? xf_cc04h : xk_cc04h;
     end
   end
+  `CCV_ASSERT(bctl_gax_copy, !gqx_q_cc04h || gaxd_q_cc04h == pdec(ga_q_cc04h[WWY +: WR]) && gaxo_q_cc04h == WAYS'(1) << ga_q_cc04h[WWY-1:0])
+  `CCV_ASSERT(bctl_rax_copy, gqx_q_cc04h || !gr_q_cc04h || raxd_q_cc04h == pdec(ra_q_cc04h[WWY +: WR]) && raxo_q_cc04h == WAYS'(1) << ra_q_cc04h[WWY-1:0])
   logic [NFW-1:0] nw_cc04h;
   assign nw_cc04h = fsel_q_cc04h & {NFW{fl_q_cc04h}};
   logic fv_en_cc04h;
@@ -2245,7 +2238,11 @@ module dcu_bctl #(
   logic yd_en_cc04h;
   // (A superset of yev: with mp, nothing yields and the flags hold.)
   assign yd_en_cc04h = rst_r01h || (bf_cc04h && hf_cc04h && ywf_cc04h) || fl_q_cc04h;
-  // (one gate with pnv's below, CG-4: each holds outside its own enable)
+  always_ff @(posedge dcu_core_clk) begin
+    if (yd_en_cc04h)
+      for (int f = 0; f < NFW; f++)
+        yd_q_cc04h[f] <= !rst_r01h && !nw_cc04h[f] && (yd_q_cc04h[f] || (yev_cc04h && ch_cc04h[f]));
+  end
   logic [WTS-1:0] sdt_cc04h [NFW];
   always_comb begin
     for (int f = 0; f < NFW; f++) sdt_cc04h[f] = ts_q_cc04h[WTS-1:0] - st_q_cc04h[f];
@@ -2600,13 +2597,9 @@ module dcu_bctl #(
   // victim it finds (or its slot's next payload); the candidate order
   // reads it too (above).
   wire pnv_en_cc04h = rst_r01h || vt_q_cc04h || fl2_q_cc04h;
-  wire ydp_en_cc04h = pnv_en_cc04h || yd_en_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    if (ydp_en_cc04h) begin
+    if (pnv_en_cc04h)
       pnv_q_cc04h <= rst_r01h ? '0 : (pnv_q_cc04h & ~sn_cc04h & ~vn_cc04h) | (tsl_q_cc04h & {NFW{vt_q_cc04h && !hv_cc04h}});
-      for (int f = 0; f < NFW; f++)
-        yd_q_cc04h[f] <= !rst_r01h && !nw_cc04h[f] && (yd_q_cc04h[f] || (yev_cc04h && ch_cc04h[f]));
-    end
   end
   logic snap_wait_ok_cc04h;
   always_comb begin
