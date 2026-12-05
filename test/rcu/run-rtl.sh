@@ -47,6 +47,8 @@
 #   rcu_mem:        test/rcu/mem_tb.cpp, 4 lanes (--full adds 32), and its
 #                   controls align (operands not right-aligned) and pstlane
 #                   (a predicate store's word in lane 1), each of which must fail
+#   dec_check:      test/rcu/dec_check.cpp, a release arrive decodes as a
+#                   fence (AR-505, RA 208-209), and its control norel
 #   rcu_dec_pkg:    rtl/rcu/rcu_dec_pkg.sv is what test/rcu/gen_dec.cpp prints
 #                   from the model's decode (sim/rcu/rcu_decode.h)
 # Usage: test/rcu/run-rtl.sh [--full]   (--full adds the 192-row slice and the
@@ -77,6 +79,21 @@ if g++ -std=c++17 -O1 -Wall -Wextra -Werror -Isim/skel -Isim/generated -Isim/rcu
   say "rcu_dec_pkg current with the model's decode" "PASS"
 else
   say "rcu_dec_pkg current with the model's decode" "FAIL (run $B/gen_dec > rtl/rcu/rcu_dec_pkg.sv)"; fail=1
+fi
+# A release arrive decodes as a fence memop (AR-505, RA 208-209, TI-719),
+# and its control (the row without `release`) must fail.
+if g++ -std=c++17 -O1 -Wall -Wextra -Werror -Isim/skel -Isim/generated -Isim/rcu -Isim/include \
+     test/rcu/dec_check.cpp -o "$B/dec_check" >"$B/dec_check.build.log" 2>&1 &&
+   CCV_BAR_RELEASE=1 "$B/dec_check" >"$B/dec_check.log" 2>&1; then
+  say "release arrive decodes as a fence" "PASS"
+else
+  say "release arrive decodes as a fence" "FAIL ($B/dec_check.log)"; fail=1
+fi
+if [ -x "$B/dec_check" ] && ! CCV_BAR_RELEASE=1 "$B/dec_check" --control norel >"$B/dec_check.norel.log" 2>&1 &&
+   grep -q "control norel: .*FAIL ([1-9][0-9]* mismatches)$" "$B/dec_check.norel.log"; then
+  say "release arrive control norel" "caught"
+else
+  say "release arrive control norel" "NOT CAUGHT ($B/dec_check.norel.log)"; fail=1
 fi
 units="rcu_bank_slice_r32 rcu_bank_slice_r32_sec rcu_bank_slice_r32_k3"
 [ "${1:-}" = --full ] && units="$units rcu_bank_slice"

@@ -283,39 +283,39 @@ inline constexpr DpiPort kDpiPorts_ooe[] = {
   {2, -1, 4, DpiSig::TID, 64, false},  // dec_ooe_uop_s4_tid
   {2, -1, 5, DpiSig::TID, 64, false},  // dec_ooe_uop_s5_tid
   {3, -1, 0, DpiSig::VALID, 1, true},  // ooe_rcu_issue_s0_valid
-  {3, -1, 0, DpiSig::PAYLOAD, 290, true},  // ooe_rcu_issue_s0_payload
+  {3, -1, 0, DpiSig::PAYLOAD, 291, true},  // ooe_rcu_issue_s0_payload
   {3, -1, 0, DpiSig::CREDIT, 1, false},  // ooe_rcu_issue_s0_credit
   {3, -1, 0, DpiSig::STALL, 1, false},  // ooe_rcu_issue_s0_stall
   {3, -1, 1, DpiSig::VALID, 1, true},  // ooe_rcu_issue_s1_valid
-  {3, -1, 1, DpiSig::PAYLOAD, 290, true},  // ooe_rcu_issue_s1_payload
+  {3, -1, 1, DpiSig::PAYLOAD, 291, true},  // ooe_rcu_issue_s1_payload
   {3, -1, 1, DpiSig::CREDIT, 1, false},  // ooe_rcu_issue_s1_credit
   {3, -1, 1, DpiSig::STALL, 1, false},  // ooe_rcu_issue_s1_stall
   {3, -1, 2, DpiSig::VALID, 1, true},  // ooe_rcu_issue_s2_valid
-  {3, -1, 2, DpiSig::PAYLOAD, 290, true},  // ooe_rcu_issue_s2_payload
+  {3, -1, 2, DpiSig::PAYLOAD, 291, true},  // ooe_rcu_issue_s2_payload
   {3, -1, 2, DpiSig::CREDIT, 1, false},  // ooe_rcu_issue_s2_credit
   {3, -1, 2, DpiSig::STALL, 1, false},  // ooe_rcu_issue_s2_stall
   {3, -1, 3, DpiSig::VALID, 1, true},  // ooe_rcu_issue_s3_valid
-  {3, -1, 3, DpiSig::PAYLOAD, 290, true},  // ooe_rcu_issue_s3_payload
+  {3, -1, 3, DpiSig::PAYLOAD, 291, true},  // ooe_rcu_issue_s3_payload
   {3, -1, 3, DpiSig::CREDIT, 1, false},  // ooe_rcu_issue_s3_credit
   {3, -1, 3, DpiSig::STALL, 1, false},  // ooe_rcu_issue_s3_stall
   {3, -1, 4, DpiSig::VALID, 1, true},  // ooe_rcu_issue_s4_valid
-  {3, -1, 4, DpiSig::PAYLOAD, 290, true},  // ooe_rcu_issue_s4_payload
+  {3, -1, 4, DpiSig::PAYLOAD, 291, true},  // ooe_rcu_issue_s4_payload
   {3, -1, 4, DpiSig::CREDIT, 1, false},  // ooe_rcu_issue_s4_credit
   {3, -1, 4, DpiSig::STALL, 1, false},  // ooe_rcu_issue_s4_stall
   {3, -1, 5, DpiSig::VALID, 1, true},  // ooe_rcu_issue_s5_valid
-  {3, -1, 5, DpiSig::PAYLOAD, 290, true},  // ooe_rcu_issue_s5_payload
+  {3, -1, 5, DpiSig::PAYLOAD, 291, true},  // ooe_rcu_issue_s5_payload
   {3, -1, 5, DpiSig::CREDIT, 1, false},  // ooe_rcu_issue_s5_credit
   {3, -1, 5, DpiSig::STALL, 1, false},  // ooe_rcu_issue_s5_stall
   {3, -1, 6, DpiSig::VALID, 1, true},  // ooe_rcu_issue_s6_valid
-  {3, -1, 6, DpiSig::PAYLOAD, 290, true},  // ooe_rcu_issue_s6_payload
+  {3, -1, 6, DpiSig::PAYLOAD, 291, true},  // ooe_rcu_issue_s6_payload
   {3, -1, 6, DpiSig::CREDIT, 1, false},  // ooe_rcu_issue_s6_credit
   {3, -1, 6, DpiSig::STALL, 1, false},  // ooe_rcu_issue_s6_stall
   {3, -1, 7, DpiSig::VALID, 1, true},  // ooe_rcu_issue_s7_valid
-  {3, -1, 7, DpiSig::PAYLOAD, 290, true},  // ooe_rcu_issue_s7_payload
+  {3, -1, 7, DpiSig::PAYLOAD, 291, true},  // ooe_rcu_issue_s7_payload
   {3, -1, 7, DpiSig::CREDIT, 1, false},  // ooe_rcu_issue_s7_credit
   {3, -1, 7, DpiSig::STALL, 1, false},  // ooe_rcu_issue_s7_stall
   {3, -1, 8, DpiSig::VALID, 1, true},  // ooe_rcu_issue_s8_valid
-  {3, -1, 8, DpiSig::PAYLOAD, 290, true},  // ooe_rcu_issue_s8_payload
+  {3, -1, 8, DpiSig::PAYLOAD, 291, true},  // ooe_rcu_issue_s8_payload
   {3, -1, 8, DpiSig::CREDIT, 1, false},  // ooe_rcu_issue_s8_credit
   {3, -1, 8, DpiSig::STALL, 1, false},  // ooe_rcu_issue_s8_stall
   {3, -1, 0, DpiSig::TID, 64, true},  // ooe_rcu_issue_s0_tid
@@ -328,31 +328,31 @@ inline constexpr DpiPort kDpiPorts_ooe[] = {
   {3, -1, 7, DpiSig::TID, 64, true},  // ooe_rcu_issue_s7_tid
   {3, -1, 8, DpiSig::TID, 64, true},  // ooe_rcu_issue_s8_tid
   {6, -1, 0, DpiSig::VALID, 1, false},  // rcu_ooe_done_s0_valid
-  {6, -1, 0, DpiSig::PAYLOAD, 107, false},  // rcu_ooe_done_s0_payload
+  {6, -1, 0, DpiSig::PAYLOAD, 108, false},  // rcu_ooe_done_s0_payload
   {6, -1, 0, DpiSig::CREDIT, 1, true},  // rcu_ooe_done_s0_credit
   {6, -1, 0, DpiSig::STALL, 1, true},  // rcu_ooe_done_s0_stall
   {6, -1, 1, DpiSig::VALID, 1, false},  // rcu_ooe_done_s1_valid
-  {6, -1, 1, DpiSig::PAYLOAD, 107, false},  // rcu_ooe_done_s1_payload
+  {6, -1, 1, DpiSig::PAYLOAD, 108, false},  // rcu_ooe_done_s1_payload
   {6, -1, 1, DpiSig::CREDIT, 1, true},  // rcu_ooe_done_s1_credit
   {6, -1, 1, DpiSig::STALL, 1, true},  // rcu_ooe_done_s1_stall
   {6, -1, 2, DpiSig::VALID, 1, false},  // rcu_ooe_done_s2_valid
-  {6, -1, 2, DpiSig::PAYLOAD, 107, false},  // rcu_ooe_done_s2_payload
+  {6, -1, 2, DpiSig::PAYLOAD, 108, false},  // rcu_ooe_done_s2_payload
   {6, -1, 2, DpiSig::CREDIT, 1, true},  // rcu_ooe_done_s2_credit
   {6, -1, 2, DpiSig::STALL, 1, true},  // rcu_ooe_done_s2_stall
   {6, -1, 3, DpiSig::VALID, 1, false},  // rcu_ooe_done_s3_valid
-  {6, -1, 3, DpiSig::PAYLOAD, 107, false},  // rcu_ooe_done_s3_payload
+  {6, -1, 3, DpiSig::PAYLOAD, 108, false},  // rcu_ooe_done_s3_payload
   {6, -1, 3, DpiSig::CREDIT, 1, true},  // rcu_ooe_done_s3_credit
   {6, -1, 3, DpiSig::STALL, 1, true},  // rcu_ooe_done_s3_stall
   {6, -1, 4, DpiSig::VALID, 1, false},  // rcu_ooe_done_s4_valid
-  {6, -1, 4, DpiSig::PAYLOAD, 107, false},  // rcu_ooe_done_s4_payload
+  {6, -1, 4, DpiSig::PAYLOAD, 108, false},  // rcu_ooe_done_s4_payload
   {6, -1, 4, DpiSig::CREDIT, 1, true},  // rcu_ooe_done_s4_credit
   {6, -1, 4, DpiSig::STALL, 1, true},  // rcu_ooe_done_s4_stall
   {6, -1, 5, DpiSig::VALID, 1, false},  // rcu_ooe_done_s5_valid
-  {6, -1, 5, DpiSig::PAYLOAD, 107, false},  // rcu_ooe_done_s5_payload
+  {6, -1, 5, DpiSig::PAYLOAD, 108, false},  // rcu_ooe_done_s5_payload
   {6, -1, 5, DpiSig::CREDIT, 1, true},  // rcu_ooe_done_s5_credit
   {6, -1, 5, DpiSig::STALL, 1, true},  // rcu_ooe_done_s5_stall
   {6, -1, 6, DpiSig::VALID, 1, false},  // rcu_ooe_done_s6_valid
-  {6, -1, 6, DpiSig::PAYLOAD, 107, false},  // rcu_ooe_done_s6_payload
+  {6, -1, 6, DpiSig::PAYLOAD, 108, false},  // rcu_ooe_done_s6_payload
   {6, -1, 6, DpiSig::CREDIT, 1, true},  // rcu_ooe_done_s6_credit
   {6, -1, 6, DpiSig::STALL, 1, true},  // rcu_ooe_done_s6_stall
   {6, -1, 0, DpiSig::TID, 64, false},  // rcu_ooe_done_s0_tid
@@ -363,19 +363,19 @@ inline constexpr DpiPort kDpiPorts_ooe[] = {
   {6, -1, 5, DpiSig::TID, 64, false},  // rcu_ooe_done_s5_tid
   {6, -1, 6, DpiSig::TID, 64, false},  // rcu_ooe_done_s6_tid
   {9, -1, 0, DpiSig::VALID, 1, true},  // ooe_miu_memop_s0_valid
-  {9, -1, 0, DpiSig::PAYLOAD, 126, true},  // ooe_miu_memop_s0_payload
+  {9, -1, 0, DpiSig::PAYLOAD, 127, true},  // ooe_miu_memop_s0_payload
   {9, -1, 0, DpiSig::CREDIT, 1, false},  // ooe_miu_memop_s0_credit
   {9, -1, 0, DpiSig::STALL, 1, false},  // ooe_miu_memop_s0_stall
   {9, -1, 1, DpiSig::VALID, 1, true},  // ooe_miu_memop_s1_valid
-  {9, -1, 1, DpiSig::PAYLOAD, 126, true},  // ooe_miu_memop_s1_payload
+  {9, -1, 1, DpiSig::PAYLOAD, 127, true},  // ooe_miu_memop_s1_payload
   {9, -1, 1, DpiSig::CREDIT, 1, false},  // ooe_miu_memop_s1_credit
   {9, -1, 1, DpiSig::STALL, 1, false},  // ooe_miu_memop_s1_stall
   {9, -1, 2, DpiSig::VALID, 1, true},  // ooe_miu_memop_s2_valid
-  {9, -1, 2, DpiSig::PAYLOAD, 126, true},  // ooe_miu_memop_s2_payload
+  {9, -1, 2, DpiSig::PAYLOAD, 127, true},  // ooe_miu_memop_s2_payload
   {9, -1, 2, DpiSig::CREDIT, 1, false},  // ooe_miu_memop_s2_credit
   {9, -1, 2, DpiSig::STALL, 1, false},  // ooe_miu_memop_s2_stall
   {9, -1, 3, DpiSig::VALID, 1, true},  // ooe_miu_memop_s3_valid
-  {9, -1, 3, DpiSig::PAYLOAD, 126, true},  // ooe_miu_memop_s3_payload
+  {9, -1, 3, DpiSig::PAYLOAD, 127, true},  // ooe_miu_memop_s3_payload
   {9, -1, 3, DpiSig::CREDIT, 1, false},  // ooe_miu_memop_s3_credit
   {9, -1, 3, DpiSig::STALL, 1, false},  // ooe_miu_memop_s3_stall
   {9, -1, 0, DpiSig::TID, 64, true},  // ooe_miu_memop_s0_tid
@@ -383,19 +383,19 @@ inline constexpr DpiPort kDpiPorts_ooe[] = {
   {9, -1, 2, DpiSig::TID, 64, true},  // ooe_miu_memop_s2_tid
   {9, -1, 3, DpiSig::TID, 64, true},  // ooe_miu_memop_s3_tid
   {10, -1, 0, DpiSig::VALID, 1, false},  // miu_ooe_cmpl_s0_valid
-  {10, -1, 0, DpiSig::PAYLOAD, 120, false},  // miu_ooe_cmpl_s0_payload
+  {10, -1, 0, DpiSig::PAYLOAD, 121, false},  // miu_ooe_cmpl_s0_payload
   {10, -1, 0, DpiSig::CREDIT, 1, true},  // miu_ooe_cmpl_s0_credit
   {10, -1, 0, DpiSig::STALL, 1, true},  // miu_ooe_cmpl_s0_stall
   {10, -1, 1, DpiSig::VALID, 1, false},  // miu_ooe_cmpl_s1_valid
-  {10, -1, 1, DpiSig::PAYLOAD, 120, false},  // miu_ooe_cmpl_s1_payload
+  {10, -1, 1, DpiSig::PAYLOAD, 121, false},  // miu_ooe_cmpl_s1_payload
   {10, -1, 1, DpiSig::CREDIT, 1, true},  // miu_ooe_cmpl_s1_credit
   {10, -1, 1, DpiSig::STALL, 1, true},  // miu_ooe_cmpl_s1_stall
   {10, -1, 2, DpiSig::VALID, 1, false},  // miu_ooe_cmpl_s2_valid
-  {10, -1, 2, DpiSig::PAYLOAD, 120, false},  // miu_ooe_cmpl_s2_payload
+  {10, -1, 2, DpiSig::PAYLOAD, 121, false},  // miu_ooe_cmpl_s2_payload
   {10, -1, 2, DpiSig::CREDIT, 1, true},  // miu_ooe_cmpl_s2_credit
   {10, -1, 2, DpiSig::STALL, 1, true},  // miu_ooe_cmpl_s2_stall
   {10, -1, 3, DpiSig::VALID, 1, false},  // miu_ooe_cmpl_s3_valid
-  {10, -1, 3, DpiSig::PAYLOAD, 120, false},  // miu_ooe_cmpl_s3_payload
+  {10, -1, 3, DpiSig::PAYLOAD, 121, false},  // miu_ooe_cmpl_s3_payload
   {10, -1, 3, DpiSig::CREDIT, 1, true},  // miu_ooe_cmpl_s3_credit
   {10, -1, 3, DpiSig::STALL, 1, true},  // miu_ooe_cmpl_s3_stall
   {10, -1, 0, DpiSig::TID, 64, false},  // miu_ooe_cmpl_s0_tid
@@ -403,19 +403,19 @@ inline constexpr DpiPort kDpiPorts_ooe[] = {
   {10, -1, 2, DpiSig::TID, 64, false},  // miu_ooe_cmpl_s2_tid
   {10, -1, 3, DpiSig::TID, 64, false},  // miu_ooe_cmpl_s3_tid
   {11, -1, 0, DpiSig::VALID, 1, true},  // ooe_miu_retire_s0_valid
-  {11, -1, 0, DpiSig::PAYLOAD, 8, true},  // ooe_miu_retire_s0_payload
+  {11, -1, 0, DpiSig::PAYLOAD, 9, true},  // ooe_miu_retire_s0_payload
   {11, -1, 0, DpiSig::CREDIT, 1, false},  // ooe_miu_retire_s0_credit
   {11, -1, 0, DpiSig::STALL, 1, false},  // ooe_miu_retire_s0_stall
   {11, -1, 1, DpiSig::VALID, 1, true},  // ooe_miu_retire_s1_valid
-  {11, -1, 1, DpiSig::PAYLOAD, 8, true},  // ooe_miu_retire_s1_payload
+  {11, -1, 1, DpiSig::PAYLOAD, 9, true},  // ooe_miu_retire_s1_payload
   {11, -1, 1, DpiSig::CREDIT, 1, false},  // ooe_miu_retire_s1_credit
   {11, -1, 1, DpiSig::STALL, 1, false},  // ooe_miu_retire_s1_stall
   {11, -1, 2, DpiSig::VALID, 1, true},  // ooe_miu_retire_s2_valid
-  {11, -1, 2, DpiSig::PAYLOAD, 8, true},  // ooe_miu_retire_s2_payload
+  {11, -1, 2, DpiSig::PAYLOAD, 9, true},  // ooe_miu_retire_s2_payload
   {11, -1, 2, DpiSig::CREDIT, 1, false},  // ooe_miu_retire_s2_credit
   {11, -1, 2, DpiSig::STALL, 1, false},  // ooe_miu_retire_s2_stall
   {11, -1, 3, DpiSig::VALID, 1, true},  // ooe_miu_retire_s3_valid
-  {11, -1, 3, DpiSig::PAYLOAD, 8, true},  // ooe_miu_retire_s3_payload
+  {11, -1, 3, DpiSig::PAYLOAD, 9, true},  // ooe_miu_retire_s3_payload
   {11, -1, 3, DpiSig::CREDIT, 1, false},  // ooe_miu_retire_s3_credit
   {11, -1, 3, DpiSig::STALL, 1, false},  // ooe_miu_retire_s3_stall
   {11, -1, 0, DpiSig::TID, 64, true},  // ooe_miu_retire_s0_tid
@@ -473,19 +473,19 @@ inline constexpr DpiPort kDpiPorts_ooe[] = {
   {50, -1, 0, DpiSig::STALL, 1, false},  // ooe_cru_fault_stall
   {50, -1, 0, DpiSig::TID, 64, true},  // ooe_cru_fault_tid
   {66, -1, 0, DpiSig::VALID, 1, false},  // miu_ooe_cmpl_hint_s0_valid
-  {66, -1, 0, DpiSig::PAYLOAD, 15, false},  // miu_ooe_cmpl_hint_s0_payload
+  {66, -1, 0, DpiSig::PAYLOAD, 16, false},  // miu_ooe_cmpl_hint_s0_payload
   {66, -1, 0, DpiSig::CREDIT, 1, true},  // miu_ooe_cmpl_hint_s0_credit
   {66, -1, 0, DpiSig::STALL, 1, true},  // miu_ooe_cmpl_hint_s0_stall
   {66, -1, 1, DpiSig::VALID, 1, false},  // miu_ooe_cmpl_hint_s1_valid
-  {66, -1, 1, DpiSig::PAYLOAD, 15, false},  // miu_ooe_cmpl_hint_s1_payload
+  {66, -1, 1, DpiSig::PAYLOAD, 16, false},  // miu_ooe_cmpl_hint_s1_payload
   {66, -1, 1, DpiSig::CREDIT, 1, true},  // miu_ooe_cmpl_hint_s1_credit
   {66, -1, 1, DpiSig::STALL, 1, true},  // miu_ooe_cmpl_hint_s1_stall
   {66, -1, 2, DpiSig::VALID, 1, false},  // miu_ooe_cmpl_hint_s2_valid
-  {66, -1, 2, DpiSig::PAYLOAD, 15, false},  // miu_ooe_cmpl_hint_s2_payload
+  {66, -1, 2, DpiSig::PAYLOAD, 16, false},  // miu_ooe_cmpl_hint_s2_payload
   {66, -1, 2, DpiSig::CREDIT, 1, true},  // miu_ooe_cmpl_hint_s2_credit
   {66, -1, 2, DpiSig::STALL, 1, true},  // miu_ooe_cmpl_hint_s2_stall
   {66, -1, 3, DpiSig::VALID, 1, false},  // miu_ooe_cmpl_hint_s3_valid
-  {66, -1, 3, DpiSig::PAYLOAD, 15, false},  // miu_ooe_cmpl_hint_s3_payload
+  {66, -1, 3, DpiSig::PAYLOAD, 16, false},  // miu_ooe_cmpl_hint_s3_payload
   {66, -1, 3, DpiSig::CREDIT, 1, true},  // miu_ooe_cmpl_hint_s3_credit
   {66, -1, 3, DpiSig::STALL, 1, true},  // miu_ooe_cmpl_hint_s3_stall
   {66, -1, 0, DpiSig::TID, 64, false},  // miu_ooe_cmpl_hint_s0_tid
@@ -500,39 +500,39 @@ inline constexpr DpiPort kDpiPorts_rcu[] = {
   {3, -1, 0, DpiSig::FABRIC, 1, true},  // kill_ack
   {4, -1, 0, DpiSig::FABRIC, 2, true},  // kill_ack_epoch
   {3, -1, 0, DpiSig::VALID, 1, false},  // ooe_rcu_issue_s0_valid
-  {3, -1, 0, DpiSig::PAYLOAD, 290, false},  // ooe_rcu_issue_s0_payload
+  {3, -1, 0, DpiSig::PAYLOAD, 291, false},  // ooe_rcu_issue_s0_payload
   {3, -1, 0, DpiSig::CREDIT, 1, true},  // ooe_rcu_issue_s0_credit
   {3, -1, 0, DpiSig::STALL, 1, true},  // ooe_rcu_issue_s0_stall
   {3, -1, 1, DpiSig::VALID, 1, false},  // ooe_rcu_issue_s1_valid
-  {3, -1, 1, DpiSig::PAYLOAD, 290, false},  // ooe_rcu_issue_s1_payload
+  {3, -1, 1, DpiSig::PAYLOAD, 291, false},  // ooe_rcu_issue_s1_payload
   {3, -1, 1, DpiSig::CREDIT, 1, true},  // ooe_rcu_issue_s1_credit
   {3, -1, 1, DpiSig::STALL, 1, true},  // ooe_rcu_issue_s1_stall
   {3, -1, 2, DpiSig::VALID, 1, false},  // ooe_rcu_issue_s2_valid
-  {3, -1, 2, DpiSig::PAYLOAD, 290, false},  // ooe_rcu_issue_s2_payload
+  {3, -1, 2, DpiSig::PAYLOAD, 291, false},  // ooe_rcu_issue_s2_payload
   {3, -1, 2, DpiSig::CREDIT, 1, true},  // ooe_rcu_issue_s2_credit
   {3, -1, 2, DpiSig::STALL, 1, true},  // ooe_rcu_issue_s2_stall
   {3, -1, 3, DpiSig::VALID, 1, false},  // ooe_rcu_issue_s3_valid
-  {3, -1, 3, DpiSig::PAYLOAD, 290, false},  // ooe_rcu_issue_s3_payload
+  {3, -1, 3, DpiSig::PAYLOAD, 291, false},  // ooe_rcu_issue_s3_payload
   {3, -1, 3, DpiSig::CREDIT, 1, true},  // ooe_rcu_issue_s3_credit
   {3, -1, 3, DpiSig::STALL, 1, true},  // ooe_rcu_issue_s3_stall
   {3, -1, 4, DpiSig::VALID, 1, false},  // ooe_rcu_issue_s4_valid
-  {3, -1, 4, DpiSig::PAYLOAD, 290, false},  // ooe_rcu_issue_s4_payload
+  {3, -1, 4, DpiSig::PAYLOAD, 291, false},  // ooe_rcu_issue_s4_payload
   {3, -1, 4, DpiSig::CREDIT, 1, true},  // ooe_rcu_issue_s4_credit
   {3, -1, 4, DpiSig::STALL, 1, true},  // ooe_rcu_issue_s4_stall
   {3, -1, 5, DpiSig::VALID, 1, false},  // ooe_rcu_issue_s5_valid
-  {3, -1, 5, DpiSig::PAYLOAD, 290, false},  // ooe_rcu_issue_s5_payload
+  {3, -1, 5, DpiSig::PAYLOAD, 291, false},  // ooe_rcu_issue_s5_payload
   {3, -1, 5, DpiSig::CREDIT, 1, true},  // ooe_rcu_issue_s5_credit
   {3, -1, 5, DpiSig::STALL, 1, true},  // ooe_rcu_issue_s5_stall
   {3, -1, 6, DpiSig::VALID, 1, false},  // ooe_rcu_issue_s6_valid
-  {3, -1, 6, DpiSig::PAYLOAD, 290, false},  // ooe_rcu_issue_s6_payload
+  {3, -1, 6, DpiSig::PAYLOAD, 291, false},  // ooe_rcu_issue_s6_payload
   {3, -1, 6, DpiSig::CREDIT, 1, true},  // ooe_rcu_issue_s6_credit
   {3, -1, 6, DpiSig::STALL, 1, true},  // ooe_rcu_issue_s6_stall
   {3, -1, 7, DpiSig::VALID, 1, false},  // ooe_rcu_issue_s7_valid
-  {3, -1, 7, DpiSig::PAYLOAD, 290, false},  // ooe_rcu_issue_s7_payload
+  {3, -1, 7, DpiSig::PAYLOAD, 291, false},  // ooe_rcu_issue_s7_payload
   {3, -1, 7, DpiSig::CREDIT, 1, true},  // ooe_rcu_issue_s7_credit
   {3, -1, 7, DpiSig::STALL, 1, true},  // ooe_rcu_issue_s7_stall
   {3, -1, 8, DpiSig::VALID, 1, false},  // ooe_rcu_issue_s8_valid
-  {3, -1, 8, DpiSig::PAYLOAD, 290, false},  // ooe_rcu_issue_s8_payload
+  {3, -1, 8, DpiSig::PAYLOAD, 291, false},  // ooe_rcu_issue_s8_payload
   {3, -1, 8, DpiSig::CREDIT, 1, true},  // ooe_rcu_issue_s8_credit
   {3, -1, 8, DpiSig::STALL, 1, true},  // ooe_rcu_issue_s8_stall
   {3, -1, 0, DpiSig::TID, 64, false},  // ooe_rcu_issue_s0_tid
@@ -865,31 +865,31 @@ inline constexpr DpiPort kDpiPorts_rcu[] = {
   {5, 30, 0, DpiSig::TID, 64, false},  // lane_rcu_res_c30_tid
   {5, 31, 0, DpiSig::TID, 64, false},  // lane_rcu_res_c31_tid
   {6, -1, 0, DpiSig::VALID, 1, true},  // rcu_ooe_done_s0_valid
-  {6, -1, 0, DpiSig::PAYLOAD, 107, true},  // rcu_ooe_done_s0_payload
+  {6, -1, 0, DpiSig::PAYLOAD, 108, true},  // rcu_ooe_done_s0_payload
   {6, -1, 0, DpiSig::CREDIT, 1, false},  // rcu_ooe_done_s0_credit
   {6, -1, 0, DpiSig::STALL, 1, false},  // rcu_ooe_done_s0_stall
   {6, -1, 1, DpiSig::VALID, 1, true},  // rcu_ooe_done_s1_valid
-  {6, -1, 1, DpiSig::PAYLOAD, 107, true},  // rcu_ooe_done_s1_payload
+  {6, -1, 1, DpiSig::PAYLOAD, 108, true},  // rcu_ooe_done_s1_payload
   {6, -1, 1, DpiSig::CREDIT, 1, false},  // rcu_ooe_done_s1_credit
   {6, -1, 1, DpiSig::STALL, 1, false},  // rcu_ooe_done_s1_stall
   {6, -1, 2, DpiSig::VALID, 1, true},  // rcu_ooe_done_s2_valid
-  {6, -1, 2, DpiSig::PAYLOAD, 107, true},  // rcu_ooe_done_s2_payload
+  {6, -1, 2, DpiSig::PAYLOAD, 108, true},  // rcu_ooe_done_s2_payload
   {6, -1, 2, DpiSig::CREDIT, 1, false},  // rcu_ooe_done_s2_credit
   {6, -1, 2, DpiSig::STALL, 1, false},  // rcu_ooe_done_s2_stall
   {6, -1, 3, DpiSig::VALID, 1, true},  // rcu_ooe_done_s3_valid
-  {6, -1, 3, DpiSig::PAYLOAD, 107, true},  // rcu_ooe_done_s3_payload
+  {6, -1, 3, DpiSig::PAYLOAD, 108, true},  // rcu_ooe_done_s3_payload
   {6, -1, 3, DpiSig::CREDIT, 1, false},  // rcu_ooe_done_s3_credit
   {6, -1, 3, DpiSig::STALL, 1, false},  // rcu_ooe_done_s3_stall
   {6, -1, 4, DpiSig::VALID, 1, true},  // rcu_ooe_done_s4_valid
-  {6, -1, 4, DpiSig::PAYLOAD, 107, true},  // rcu_ooe_done_s4_payload
+  {6, -1, 4, DpiSig::PAYLOAD, 108, true},  // rcu_ooe_done_s4_payload
   {6, -1, 4, DpiSig::CREDIT, 1, false},  // rcu_ooe_done_s4_credit
   {6, -1, 4, DpiSig::STALL, 1, false},  // rcu_ooe_done_s4_stall
   {6, -1, 5, DpiSig::VALID, 1, true},  // rcu_ooe_done_s5_valid
-  {6, -1, 5, DpiSig::PAYLOAD, 107, true},  // rcu_ooe_done_s5_payload
+  {6, -1, 5, DpiSig::PAYLOAD, 108, true},  // rcu_ooe_done_s5_payload
   {6, -1, 5, DpiSig::CREDIT, 1, false},  // rcu_ooe_done_s5_credit
   {6, -1, 5, DpiSig::STALL, 1, false},  // rcu_ooe_done_s5_stall
   {6, -1, 6, DpiSig::VALID, 1, true},  // rcu_ooe_done_s6_valid
-  {6, -1, 6, DpiSig::PAYLOAD, 107, true},  // rcu_ooe_done_s6_payload
+  {6, -1, 6, DpiSig::PAYLOAD, 108, true},  // rcu_ooe_done_s6_payload
   {6, -1, 6, DpiSig::CREDIT, 1, false},  // rcu_ooe_done_s6_credit
   {6, -1, 6, DpiSig::STALL, 1, false},  // rcu_ooe_done_s6_stall
   {6, -1, 0, DpiSig::TID, 64, true},  // rcu_ooe_done_s0_tid
@@ -900,19 +900,19 @@ inline constexpr DpiPort kDpiPorts_rcu[] = {
   {6, -1, 5, DpiSig::TID, 64, true},  // rcu_ooe_done_s5_tid
   {6, -1, 6, DpiSig::TID, 64, true},  // rcu_ooe_done_s6_tid
   {7, -1, 0, DpiSig::VALID, 1, true},  // rcu_miu_addr_s0_valid
-  {7, -1, 0, DpiSig::PAYLOAD, 3111, true},  // rcu_miu_addr_s0_payload
+  {7, -1, 0, DpiSig::PAYLOAD, 3112, true},  // rcu_miu_addr_s0_payload
   {7, -1, 0, DpiSig::CREDIT, 1, false},  // rcu_miu_addr_s0_credit
   {7, -1, 0, DpiSig::STALL, 1, false},  // rcu_miu_addr_s0_stall
   {7, -1, 1, DpiSig::VALID, 1, true},  // rcu_miu_addr_s1_valid
-  {7, -1, 1, DpiSig::PAYLOAD, 3111, true},  // rcu_miu_addr_s1_payload
+  {7, -1, 1, DpiSig::PAYLOAD, 3112, true},  // rcu_miu_addr_s1_payload
   {7, -1, 1, DpiSig::CREDIT, 1, false},  // rcu_miu_addr_s1_credit
   {7, -1, 1, DpiSig::STALL, 1, false},  // rcu_miu_addr_s1_stall
   {7, -1, 2, DpiSig::VALID, 1, true},  // rcu_miu_addr_s2_valid
-  {7, -1, 2, DpiSig::PAYLOAD, 3111, true},  // rcu_miu_addr_s2_payload
+  {7, -1, 2, DpiSig::PAYLOAD, 3112, true},  // rcu_miu_addr_s2_payload
   {7, -1, 2, DpiSig::CREDIT, 1, false},  // rcu_miu_addr_s2_credit
   {7, -1, 2, DpiSig::STALL, 1, false},  // rcu_miu_addr_s2_stall
   {7, -1, 3, DpiSig::VALID, 1, true},  // rcu_miu_addr_s3_valid
-  {7, -1, 3, DpiSig::PAYLOAD, 3111, true},  // rcu_miu_addr_s3_payload
+  {7, -1, 3, DpiSig::PAYLOAD, 3112, true},  // rcu_miu_addr_s3_payload
   {7, -1, 3, DpiSig::CREDIT, 1, false},  // rcu_miu_addr_s3_credit
   {7, -1, 3, DpiSig::STALL, 1, false},  // rcu_miu_addr_s3_stall
   {7, -1, 0, DpiSig::TID, 64, true},  // rcu_miu_addr_s0_tid
@@ -920,16 +920,16 @@ inline constexpr DpiPort kDpiPorts_rcu[] = {
   {7, -1, 2, DpiSig::TID, 64, true},  // rcu_miu_addr_s2_tid
   {7, -1, 3, DpiSig::TID, 64, true},  // rcu_miu_addr_s3_tid
   {8, -1, 0, DpiSig::VALID, 1, false},  // miu_rcu_data_s0_valid
-  {8, -1, 0, DpiSig::PAYLOAD, 1114, false},  // miu_rcu_data_s0_payload
+  {8, -1, 0, DpiSig::PAYLOAD, 1115, false},  // miu_rcu_data_s0_payload
   {8, -1, 0, DpiSig::STALL, 1, true},  // miu_rcu_data_s0_stall
   {8, -1, 1, DpiSig::VALID, 1, false},  // miu_rcu_data_s1_valid
-  {8, -1, 1, DpiSig::PAYLOAD, 1114, false},  // miu_rcu_data_s1_payload
+  {8, -1, 1, DpiSig::PAYLOAD, 1115, false},  // miu_rcu_data_s1_payload
   {8, -1, 1, DpiSig::STALL, 1, true},  // miu_rcu_data_s1_stall
   {8, -1, 2, DpiSig::VALID, 1, false},  // miu_rcu_data_s2_valid
-  {8, -1, 2, DpiSig::PAYLOAD, 1114, false},  // miu_rcu_data_s2_payload
+  {8, -1, 2, DpiSig::PAYLOAD, 1115, false},  // miu_rcu_data_s2_payload
   {8, -1, 2, DpiSig::STALL, 1, true},  // miu_rcu_data_s2_stall
   {8, -1, 3, DpiSig::VALID, 1, false},  // miu_rcu_data_s3_valid
-  {8, -1, 3, DpiSig::PAYLOAD, 1114, false},  // miu_rcu_data_s3_payload
+  {8, -1, 3, DpiSig::PAYLOAD, 1115, false},  // miu_rcu_data_s3_payload
   {8, -1, 3, DpiSig::STALL, 1, true},  // miu_rcu_data_s3_stall
   {8, -1, 0, DpiSig::TID, 64, false},  // miu_rcu_data_s0_tid
   {8, -1, 1, DpiSig::TID, 64, false},  // miu_rcu_data_s1_tid
@@ -976,19 +976,19 @@ inline constexpr DpiPort kDpiPorts_miu[] = {
   {4, -1, 0, DpiSig::FABRIC, 2, true},  // kill_ack_epoch
   {5, -1, 0, DpiSig::FABRIC, 1, false},  // slot_guar
   {7, -1, 0, DpiSig::VALID, 1, false},  // rcu_miu_addr_s0_valid
-  {7, -1, 0, DpiSig::PAYLOAD, 3111, false},  // rcu_miu_addr_s0_payload
+  {7, -1, 0, DpiSig::PAYLOAD, 3112, false},  // rcu_miu_addr_s0_payload
   {7, -1, 0, DpiSig::CREDIT, 1, true},  // rcu_miu_addr_s0_credit
   {7, -1, 0, DpiSig::STALL, 1, true},  // rcu_miu_addr_s0_stall
   {7, -1, 1, DpiSig::VALID, 1, false},  // rcu_miu_addr_s1_valid
-  {7, -1, 1, DpiSig::PAYLOAD, 3111, false},  // rcu_miu_addr_s1_payload
+  {7, -1, 1, DpiSig::PAYLOAD, 3112, false},  // rcu_miu_addr_s1_payload
   {7, -1, 1, DpiSig::CREDIT, 1, true},  // rcu_miu_addr_s1_credit
   {7, -1, 1, DpiSig::STALL, 1, true},  // rcu_miu_addr_s1_stall
   {7, -1, 2, DpiSig::VALID, 1, false},  // rcu_miu_addr_s2_valid
-  {7, -1, 2, DpiSig::PAYLOAD, 3111, false},  // rcu_miu_addr_s2_payload
+  {7, -1, 2, DpiSig::PAYLOAD, 3112, false},  // rcu_miu_addr_s2_payload
   {7, -1, 2, DpiSig::CREDIT, 1, true},  // rcu_miu_addr_s2_credit
   {7, -1, 2, DpiSig::STALL, 1, true},  // rcu_miu_addr_s2_stall
   {7, -1, 3, DpiSig::VALID, 1, false},  // rcu_miu_addr_s3_valid
-  {7, -1, 3, DpiSig::PAYLOAD, 3111, false},  // rcu_miu_addr_s3_payload
+  {7, -1, 3, DpiSig::PAYLOAD, 3112, false},  // rcu_miu_addr_s3_payload
   {7, -1, 3, DpiSig::CREDIT, 1, true},  // rcu_miu_addr_s3_credit
   {7, -1, 3, DpiSig::STALL, 1, true},  // rcu_miu_addr_s3_stall
   {7, -1, 0, DpiSig::TID, 64, false},  // rcu_miu_addr_s0_tid
@@ -996,19 +996,19 @@ inline constexpr DpiPort kDpiPorts_miu[] = {
   {7, -1, 2, DpiSig::TID, 64, false},  // rcu_miu_addr_s2_tid
   {7, -1, 3, DpiSig::TID, 64, false},  // rcu_miu_addr_s3_tid
   {8, -1, 0, DpiSig::VALID, 1, true},  // miu_rcu_data_s0_valid
-  {8, -1, 0, DpiSig::PAYLOAD, 1114, true},  // miu_rcu_data_s0_payload
+  {8, -1, 0, DpiSig::PAYLOAD, 1115, true},  // miu_rcu_data_s0_payload
   {8, -1, 0, DpiSig::CREDIT, 1, false},  // miu_rcu_data_s0_credit
   {8, -1, 0, DpiSig::STALL, 1, false},  // miu_rcu_data_s0_stall
   {8, -1, 1, DpiSig::VALID, 1, true},  // miu_rcu_data_s1_valid
-  {8, -1, 1, DpiSig::PAYLOAD, 1114, true},  // miu_rcu_data_s1_payload
+  {8, -1, 1, DpiSig::PAYLOAD, 1115, true},  // miu_rcu_data_s1_payload
   {8, -1, 1, DpiSig::CREDIT, 1, false},  // miu_rcu_data_s1_credit
   {8, -1, 1, DpiSig::STALL, 1, false},  // miu_rcu_data_s1_stall
   {8, -1, 2, DpiSig::VALID, 1, true},  // miu_rcu_data_s2_valid
-  {8, -1, 2, DpiSig::PAYLOAD, 1114, true},  // miu_rcu_data_s2_payload
+  {8, -1, 2, DpiSig::PAYLOAD, 1115, true},  // miu_rcu_data_s2_payload
   {8, -1, 2, DpiSig::CREDIT, 1, false},  // miu_rcu_data_s2_credit
   {8, -1, 2, DpiSig::STALL, 1, false},  // miu_rcu_data_s2_stall
   {8, -1, 3, DpiSig::VALID, 1, true},  // miu_rcu_data_s3_valid
-  {8, -1, 3, DpiSig::PAYLOAD, 1114, true},  // miu_rcu_data_s3_payload
+  {8, -1, 3, DpiSig::PAYLOAD, 1115, true},  // miu_rcu_data_s3_payload
   {8, -1, 3, DpiSig::CREDIT, 1, false},  // miu_rcu_data_s3_credit
   {8, -1, 3, DpiSig::STALL, 1, false},  // miu_rcu_data_s3_stall
   {8, -1, 0, DpiSig::TID, 64, true},  // miu_rcu_data_s0_tid
@@ -1016,19 +1016,19 @@ inline constexpr DpiPort kDpiPorts_miu[] = {
   {8, -1, 2, DpiSig::TID, 64, true},  // miu_rcu_data_s2_tid
   {8, -1, 3, DpiSig::TID, 64, true},  // miu_rcu_data_s3_tid
   {9, -1, 0, DpiSig::VALID, 1, false},  // ooe_miu_memop_s0_valid
-  {9, -1, 0, DpiSig::PAYLOAD, 126, false},  // ooe_miu_memop_s0_payload
+  {9, -1, 0, DpiSig::PAYLOAD, 127, false},  // ooe_miu_memop_s0_payload
   {9, -1, 0, DpiSig::CREDIT, 1, true},  // ooe_miu_memop_s0_credit
   {9, -1, 0, DpiSig::STALL, 1, true},  // ooe_miu_memop_s0_stall
   {9, -1, 1, DpiSig::VALID, 1, false},  // ooe_miu_memop_s1_valid
-  {9, -1, 1, DpiSig::PAYLOAD, 126, false},  // ooe_miu_memop_s1_payload
+  {9, -1, 1, DpiSig::PAYLOAD, 127, false},  // ooe_miu_memop_s1_payload
   {9, -1, 1, DpiSig::CREDIT, 1, true},  // ooe_miu_memop_s1_credit
   {9, -1, 1, DpiSig::STALL, 1, true},  // ooe_miu_memop_s1_stall
   {9, -1, 2, DpiSig::VALID, 1, false},  // ooe_miu_memop_s2_valid
-  {9, -1, 2, DpiSig::PAYLOAD, 126, false},  // ooe_miu_memop_s2_payload
+  {9, -1, 2, DpiSig::PAYLOAD, 127, false},  // ooe_miu_memop_s2_payload
   {9, -1, 2, DpiSig::CREDIT, 1, true},  // ooe_miu_memop_s2_credit
   {9, -1, 2, DpiSig::STALL, 1, true},  // ooe_miu_memop_s2_stall
   {9, -1, 3, DpiSig::VALID, 1, false},  // ooe_miu_memop_s3_valid
-  {9, -1, 3, DpiSig::PAYLOAD, 126, false},  // ooe_miu_memop_s3_payload
+  {9, -1, 3, DpiSig::PAYLOAD, 127, false},  // ooe_miu_memop_s3_payload
   {9, -1, 3, DpiSig::CREDIT, 1, true},  // ooe_miu_memop_s3_credit
   {9, -1, 3, DpiSig::STALL, 1, true},  // ooe_miu_memop_s3_stall
   {9, -1, 0, DpiSig::TID, 64, false},  // ooe_miu_memop_s0_tid
@@ -1036,19 +1036,19 @@ inline constexpr DpiPort kDpiPorts_miu[] = {
   {9, -1, 2, DpiSig::TID, 64, false},  // ooe_miu_memop_s2_tid
   {9, -1, 3, DpiSig::TID, 64, false},  // ooe_miu_memop_s3_tid
   {10, -1, 0, DpiSig::VALID, 1, true},  // miu_ooe_cmpl_s0_valid
-  {10, -1, 0, DpiSig::PAYLOAD, 120, true},  // miu_ooe_cmpl_s0_payload
+  {10, -1, 0, DpiSig::PAYLOAD, 121, true},  // miu_ooe_cmpl_s0_payload
   {10, -1, 0, DpiSig::CREDIT, 1, false},  // miu_ooe_cmpl_s0_credit
   {10, -1, 0, DpiSig::STALL, 1, false},  // miu_ooe_cmpl_s0_stall
   {10, -1, 1, DpiSig::VALID, 1, true},  // miu_ooe_cmpl_s1_valid
-  {10, -1, 1, DpiSig::PAYLOAD, 120, true},  // miu_ooe_cmpl_s1_payload
+  {10, -1, 1, DpiSig::PAYLOAD, 121, true},  // miu_ooe_cmpl_s1_payload
   {10, -1, 1, DpiSig::CREDIT, 1, false},  // miu_ooe_cmpl_s1_credit
   {10, -1, 1, DpiSig::STALL, 1, false},  // miu_ooe_cmpl_s1_stall
   {10, -1, 2, DpiSig::VALID, 1, true},  // miu_ooe_cmpl_s2_valid
-  {10, -1, 2, DpiSig::PAYLOAD, 120, true},  // miu_ooe_cmpl_s2_payload
+  {10, -1, 2, DpiSig::PAYLOAD, 121, true},  // miu_ooe_cmpl_s2_payload
   {10, -1, 2, DpiSig::CREDIT, 1, false},  // miu_ooe_cmpl_s2_credit
   {10, -1, 2, DpiSig::STALL, 1, false},  // miu_ooe_cmpl_s2_stall
   {10, -1, 3, DpiSig::VALID, 1, true},  // miu_ooe_cmpl_s3_valid
-  {10, -1, 3, DpiSig::PAYLOAD, 120, true},  // miu_ooe_cmpl_s3_payload
+  {10, -1, 3, DpiSig::PAYLOAD, 121, true},  // miu_ooe_cmpl_s3_payload
   {10, -1, 3, DpiSig::CREDIT, 1, false},  // miu_ooe_cmpl_s3_credit
   {10, -1, 3, DpiSig::STALL, 1, false},  // miu_ooe_cmpl_s3_stall
   {10, -1, 0, DpiSig::TID, 64, true},  // miu_ooe_cmpl_s0_tid
@@ -1056,19 +1056,19 @@ inline constexpr DpiPort kDpiPorts_miu[] = {
   {10, -1, 2, DpiSig::TID, 64, true},  // miu_ooe_cmpl_s2_tid
   {10, -1, 3, DpiSig::TID, 64, true},  // miu_ooe_cmpl_s3_tid
   {11, -1, 0, DpiSig::VALID, 1, false},  // ooe_miu_retire_s0_valid
-  {11, -1, 0, DpiSig::PAYLOAD, 8, false},  // ooe_miu_retire_s0_payload
+  {11, -1, 0, DpiSig::PAYLOAD, 9, false},  // ooe_miu_retire_s0_payload
   {11, -1, 0, DpiSig::CREDIT, 1, true},  // ooe_miu_retire_s0_credit
   {11, -1, 0, DpiSig::STALL, 1, true},  // ooe_miu_retire_s0_stall
   {11, -1, 1, DpiSig::VALID, 1, false},  // ooe_miu_retire_s1_valid
-  {11, -1, 1, DpiSig::PAYLOAD, 8, false},  // ooe_miu_retire_s1_payload
+  {11, -1, 1, DpiSig::PAYLOAD, 9, false},  // ooe_miu_retire_s1_payload
   {11, -1, 1, DpiSig::CREDIT, 1, true},  // ooe_miu_retire_s1_credit
   {11, -1, 1, DpiSig::STALL, 1, true},  // ooe_miu_retire_s1_stall
   {11, -1, 2, DpiSig::VALID, 1, false},  // ooe_miu_retire_s2_valid
-  {11, -1, 2, DpiSig::PAYLOAD, 8, false},  // ooe_miu_retire_s2_payload
+  {11, -1, 2, DpiSig::PAYLOAD, 9, false},  // ooe_miu_retire_s2_payload
   {11, -1, 2, DpiSig::CREDIT, 1, true},  // ooe_miu_retire_s2_credit
   {11, -1, 2, DpiSig::STALL, 1, true},  // ooe_miu_retire_s2_stall
   {11, -1, 3, DpiSig::VALID, 1, false},  // ooe_miu_retire_s3_valid
-  {11, -1, 3, DpiSig::PAYLOAD, 8, false},  // ooe_miu_retire_s3_payload
+  {11, -1, 3, DpiSig::PAYLOAD, 9, false},  // ooe_miu_retire_s3_payload
   {11, -1, 3, DpiSig::CREDIT, 1, true},  // ooe_miu_retire_s3_credit
   {11, -1, 3, DpiSig::STALL, 1, true},  // ooe_miu_retire_s3_stall
   {11, -1, 0, DpiSig::TID, 64, false},  // ooe_miu_retire_s0_tid
@@ -1216,19 +1216,19 @@ inline constexpr DpiPort kDpiPorts_miu[] = {
   {65, -1, 0, DpiSig::STALL, 1, true},  // dcu_miu_cred_stall
   {65, -1, 0, DpiSig::TID, 64, false},  // dcu_miu_cred_tid
   {66, -1, 0, DpiSig::VALID, 1, true},  // miu_ooe_cmpl_hint_s0_valid
-  {66, -1, 0, DpiSig::PAYLOAD, 15, true},  // miu_ooe_cmpl_hint_s0_payload
+  {66, -1, 0, DpiSig::PAYLOAD, 16, true},  // miu_ooe_cmpl_hint_s0_payload
   {66, -1, 0, DpiSig::CREDIT, 1, false},  // miu_ooe_cmpl_hint_s0_credit
   {66, -1, 0, DpiSig::STALL, 1, false},  // miu_ooe_cmpl_hint_s0_stall
   {66, -1, 1, DpiSig::VALID, 1, true},  // miu_ooe_cmpl_hint_s1_valid
-  {66, -1, 1, DpiSig::PAYLOAD, 15, true},  // miu_ooe_cmpl_hint_s1_payload
+  {66, -1, 1, DpiSig::PAYLOAD, 16, true},  // miu_ooe_cmpl_hint_s1_payload
   {66, -1, 1, DpiSig::CREDIT, 1, false},  // miu_ooe_cmpl_hint_s1_credit
   {66, -1, 1, DpiSig::STALL, 1, false},  // miu_ooe_cmpl_hint_s1_stall
   {66, -1, 2, DpiSig::VALID, 1, true},  // miu_ooe_cmpl_hint_s2_valid
-  {66, -1, 2, DpiSig::PAYLOAD, 15, true},  // miu_ooe_cmpl_hint_s2_payload
+  {66, -1, 2, DpiSig::PAYLOAD, 16, true},  // miu_ooe_cmpl_hint_s2_payload
   {66, -1, 2, DpiSig::CREDIT, 1, false},  // miu_ooe_cmpl_hint_s2_credit
   {66, -1, 2, DpiSig::STALL, 1, false},  // miu_ooe_cmpl_hint_s2_stall
   {66, -1, 3, DpiSig::VALID, 1, true},  // miu_ooe_cmpl_hint_s3_valid
-  {66, -1, 3, DpiSig::PAYLOAD, 15, true},  // miu_ooe_cmpl_hint_s3_payload
+  {66, -1, 3, DpiSig::PAYLOAD, 16, true},  // miu_ooe_cmpl_hint_s3_payload
   {66, -1, 3, DpiSig::CREDIT, 1, false},  // miu_ooe_cmpl_hint_s3_credit
   {66, -1, 3, DpiSig::STALL, 1, false},  // miu_ooe_cmpl_hint_s3_stall
   {66, -1, 0, DpiSig::TID, 64, true},  // miu_ooe_cmpl_hint_s0_tid
@@ -1694,10 +1694,10 @@ inline constexpr DpiPort kDpiPorts_ext[] = {
 inline constexpr DpiType kDpiTypes[] = {
   {"fet", kDpiPorts_fet, 130, 6732, 3268},
   {"dec", kDpiPorts_dec, 75, 3688, 1825},
-  {"ooe", kDpiPorts_ooe, 265, 10192, 5771},
-  {"rcu", kDpiPorts_rcu, 461, 42097, 28190},
+  {"ooe", kDpiPorts_ooe, 265, 10224, 5788},
+  {"rcu", kDpiPorts_rcu, 461, 42121, 28201},
   {"lane", kDpiPorts_lane, 10, 551, 140},
-  {"miu", kDpiPorts_miu, 266, 41391, 17525},
+  {"miu", kDpiPorts_miu, 266, 41415, 17537},
   {"spm", kDpiPorts_spm, 55, 10815, 4495},
   {"dcu", kDpiPorts_dcu, 91, 13829, 7415},
   {"mlc", kDpiPorts_mlc, 40, 6984, 3470},

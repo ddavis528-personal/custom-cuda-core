@@ -668,17 +668,17 @@ package ccv_prov_pkg;
   // PROVISIONAL -- decided by: power analysis, with the first real block
   localparam int CCV_CG_HYST_STALL = 16;
 
-  // ROB entries per tier-1 warp. 32 for the first build; DA rev 139 sets 36 (rob_tag 8 bits), which lands with OI's OOE RTL at that size (TI-675).
+  // ROB entries per tier-1 warp. 36 (DA rev 139, PF-55's light point: ROB 36 over OA 578's 32 for headroom; rob_tag 8 bits); 32 for the first build before.
   // PROVISIONAL -- decided by: OOE per-block session
-  localparam int CCV_P_ROB_DEPTH = 32;
+  localparam int CCV_P_ROB_DEPTH = 36;
 
   // rob_tag: the tier-1 slot's ROB (2 bits) and the entry index in it (CCV_P_W_ROB_IDX). Carries no age, since the ROB is circular (A-41).  Derived: = clog2(CCV_ROB_INSTANCES) + clog2(CCV_P_ROB_DEPTH).
   // PROVISIONAL -- decided by: OOE per-block session
-  localparam int CCV_P_W_ROB_TAG = 7;
+  localparam int CCV_P_W_ROB_TAG = 8;
 
-  // ROB entry index within one tier-1 warp's ROB: the low part of rob_tag, and the width of a bulk discard's discard_tail (an overlay on displacement[4:0], A-41; [5:0] at DA rev 139's ROB 36).  Derived: = clog2(CCV_P_ROB_DEPTH).
+  // ROB entry index within one tier-1 warp's ROB: the low part of rob_tag, and the width of a bulk discard's discard_tail (an overlay on displacement[5:0], A-41; [4:0] at ROB 32).  Derived: = clog2(CCV_P_ROB_DEPTH).
   // PROVISIONAL -- decided by: OOE per-block session, with CCV_P_ROB_DEPTH
-  localparam int CCV_P_W_ROB_IDX = 5;
+  localparam int CCV_P_W_ROB_IDX = 6;
 
   // An RS entry's index, as ccv_ooe_miu_memop carries it and MIU echoes it on ccv_miu_ooe_cmpl, so a completion names the entry it wakes with no lookup on its path (OA-23). Both RS classes' entries in one index space, the wakeup matrix's.  Derived: = clog2(CCV_P_RS_RCU + CCV_P_RS_MIU).
   // PROVISIONAL -- decided by: OOE per-block session, with CCV_P_RS_RCU and CCV_P_RS_MIU
@@ -696,9 +696,9 @@ package ccv_prov_pkg;
   // PROVISIONAL -- decided by: OOE per-block session
   localparam int CCV_P_RS_RCU = 30;
 
-  // Reservation-station entries for MIU-class ops, 15; DA rev 139 sets 32, which lands with OI's OOE RTL at that size (TI-675). With CCV_P_RS_RCU it sizes the wakeup dependency matrix, 45 x 45; each entry tracks up to six producers (A-43).
+  // Reservation-station entries for MIU-class ops, 32 (DA rev 139, PF-55's light point; 15 before). With CCV_P_RS_RCU it sizes the wakeup dependency matrix, 62 x 62; each entry tracks up to six producers (A-43).
   // PROVISIONAL -- decided by: OOE per-block session
-  localparam int CCV_P_RS_MIU = 15;
+  localparam int CCV_P_RS_MIU = 32;
 
   // Decode queue depth ahead of rename. 15 with decq_free_lag 1, was 13 (DA-106, OA's rev 327): a freed entry's credit returns an edge late, and the two extra entries cover it; DEC's credit pool follows it. 13 was for rename's take popped an edge late (option (c), DA's response OA-21); 12 before that.
   // PROVISIONAL -- decided by: DA-106 (2026-11-04)
@@ -706,7 +706,7 @@ package ccv_prov_pkg;
 
   // Reservation-station entries one warp may hold at once, across both classes, so a stalled warp cannot fill the stations. The first-build value is both classes' total, which is no cap; the sweep sets it. Replaces the OOE model's rs_warp_cap knob.  Requires: CCV_P_RS_WARP_CAP <= CCV_P_RS_RCU + CCV_P_RS_MIU.
   // PROVISIONAL -- decided by: Stage 4b sweep (register OA-7)
-  localparam int CCV_P_RS_WARP_CAP = 45;
+  localparam int CCV_P_RS_WARP_CAP = 62;
 
   // Decode-queue slots one warp may hold at once, now FET's per-warp credits (TI-46, (b), DA tab rev 96): FET picks a warp only while its credits cover the next instruction's slots, counted exactly by predecode, and OOE refuses no uop for a per-warp reason. An instruction needing more slots than this (chwidth.multi) borrows, only from full credits, into a signed counter (OA's rev 263). Measured with (b) built, at r = 2 and a 13-entry queue (TI's rev 241): shares 7, 8 and 10 pass check-ooo's floors and 6 does not; on S1, 7 is +0.04% and 10 +0.02% against the pre-(b) build, and mlp, the lone-warp floor kernel, +5.8% at 7 and +2.5% at 10. OA took 10 (rev 274) on the condition that TI-21's even-stall sweep, where a larger share lets a stalled warp hold more of the queue, not lose more than 0.5% against the best share; its cycles at 5, 6, 7, 8 and 10 are 854, 877, 901, 921 and 967, so 10 is 7.3% and 8 2.2% over 7, and the largest share within 0.5% of the best passing share is 7. The counters and the return field are the same width at 7, 8 and 10. With no limit (the queue's depth), a warp stalled behind a miss held all 13 entries for its whole stall (TI-21's stall_hole). test/ooe/cg-units.json's ooe_decq unit carries the same D, since its bench builds the RTL at this parameter.  Requires: CCV_P_DECQ_WARP_MAX <= CCV_P_DECQ.
   // PROVISIONAL -- decided by: OA's rev 274 (TI-46), on its even-stall condition

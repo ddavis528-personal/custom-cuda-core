@@ -100,11 +100,29 @@ bool Core::before(unsigned a, unsigned b) const {
   return x.wic < y.wic;
 }
 
+/// Readies that join in one cycle enter lowest context first, whatever
+/// their source (WA-21 (26); the RAU tab's age matrix, WA-33 (14)): a join
+/// marks join_now_, and flushJoins() appends them in context order before
+/// the fallback count reads the order. join-by-source: append at once.
 void Core::readyJoin(unsigned w) {
-  if (std::find(ready_.begin(), ready_.end(), w) == ready_.end()) ready_.push_back(w);
+  if (std::find(ready_.begin(), ready_.end(), w) != ready_.end()) return;
+  if (k_.brk == "join-by-source") {
+    if (!((join_now_ >> w) & 1u)) ready_.push_back(w);
+    join_now_ |= 1u << w;
+    return;
+  }
+  join_now_ |= 1u << w;
 }
 void Core::readyLeave(unsigned w) {
   ready_.erase(std::remove(ready_.begin(), ready_.end(), w), ready_.end());
+  join_now_ &= ~(1u << w);
+}
+void Core::flushJoins() {
+  if (k_.brk != "join-by-source")
+    for (unsigned w = 0; w != kCtx; ++w)
+      if ((join_now_ >> w) & 1u) ready_.push_back(w);
+  if (__builtin_popcount(join_now_) > 1) h_.hit("ready_join_multi");
+  join_now_ = 0;
 }
 
 uint32_t Core::liveMask() const {
@@ -158,6 +176,10 @@ void Core::freeContext(unsigned w) {
   else if (--s.warps_left == 0) {
     s.last_exit = c.exit_at;
     retire(c.cta);
+  } else {
+    // A context another CTA still holds frees inside the span: the next
+    // admission may wait on it, not on the retire, so PF-58 does not hold.
+    pf58_at_ = ~0ull;
   }
   if (h_.note) h_.note("free", w);
   c = Context{};
@@ -172,6 +194,13 @@ void Core::retire(unsigned s) {
   x.syu_free_pend = true;   // a CTA with no barriers still sends its free (L2)
   x.drained = false;
   x.drain_waited = false;
+  // PF-58 opens at a retire while a CTA waits at the order's head (it was
+  // not admitted, so its resources were short) and no kill runs; the latest
+  // retire before the admission.
+  if (!order_.empty() && !killing() && !dead_) {
+    pf58_at_ = now_;
+    pf58_excl_ = 0;
+  }
 }
 
 // ---- the cycle ----------------------------------------------------------------
@@ -180,8 +209,19 @@ Out Core::cycle(const In &in) {
   Out o;
   post_.clear();
   late_.clear();
+  // A decline is no send: its counter counts a cycle after the decision, from
+  // the registered cause, as the RTL does (WA-33 (16)). decline-same-cycle:
+  // count at the decision.
+  for (auto &d : decl_pend_) stat_[d.first] += d.second;
+  decl_pend_.clear();
+  // PF-58 leaves the zero out (SPM's rate): every cycle a region is zeroing
+  // within the span, whichever CTA's, since the next CTA may wait on any.
+  if (pf58_at_ != ~0ull && !zero_fifo_.empty() && k_.brk != "pf58-count-zero") ++pf58_excl_;
   demoted_now_ = -1;
   ended_now_ = false;
+  // unlisted-bin: a bin kBins does not name, which rau-test's bin check
+  // must catch (WI-19).
+  if (k_.brk == "unlisted-bin") h_.hit("unlisted_probe");
   decide(in, o);
   checkPcaGuarantees(o);
   // An accepted grid's entry is written in the cycle its event is decided
@@ -241,6 +281,8 @@ Out Core::cycle(const In &in) {
   // What waits for the register half: an admission's success, which a kill
   // or launch_enable falling in this same cycle aborts (WA's C10, C11, I2).
   for (auto &f : late_) f(o);
+  if (k_.brk == "admit-per-warp") dealWarp(o);
+  flushJoins();
   fallbackCount();
   if (!order_.empty() && grids_[order_.front()].st == G::Accepted) grids_[order_.front()].st = G::Launching;
   // The intake's decision becomes its event and entry write next cycle.
@@ -263,6 +305,14 @@ void Core::decide(const In &in, Out &o) {
   // Pairs already started complete, through a kill (Kill; WA-21 (c), (15)).
   if (fet_next_) {
     o.fet_launch = *fet_next_;
+    if (pf57_at_ != ~0ull && grids_[slots_[ctx_[fet_next_->warp].cta].grid].tag == pf57_tag_) {
+      const uint64_t d = now_ - pf57_at_;
+      pf57_max_ = std::max(pf57_max_, d);
+      if (d > kPf57Cycles || k_.brk == "pf57-zero")
+        fail("PF-57: grid %u's beat 0 to its first fet_launch took %llu cycles; the bar is %u", pf57_tag_,
+             (unsigned long long)d, kPf57Cycles);
+      pf57_at_ = ~0ull;
+    }
     post_.push_back([this] { fet_next_.reset(); });
   }
   if (dir1_next_) {
@@ -338,7 +388,7 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   const Context &c = ctx_[w];
   auto decline = [&](const char *bin, const char *stat) {
     h_.hit(bin);
-    ++stat_[stat];
+    countDecline(stat);
     return false;
   };
   // 1. No kill runs or waits to start, and the warp is ACTIVE (the caller
@@ -350,7 +400,7 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   const bool cap = k_.concurrent ? migs_ >= k_.mig_max : migs_ > 0;
   if (cap && k_.brk != "rau-mig-over-cap") {
     h_.hit("rau_mig_cap");
-    ++stat_["decline_mig_cap"];
+    countDecline("decline_mig_cap");
     return false;
   }
   // 3. Free places > reserved places (RA-164, AR 431). place-at-drained:
@@ -358,7 +408,7 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   const bool place_ok = k_.brk == "place-at-drained" ? true : freePlaces() > place_reserved_;
   if (!place_ok && k_.brk != "demote-no-place") {
     h_.hit("demote_no_place");
-    ++stat_["decline_place"];
+    countDecline("decline_place");
     return false;
   }
   // 4. occmo3, on an MLC trigger only (WA's E9).
@@ -436,7 +486,7 @@ bool Core::decideDemote(const In &in, Out &o) {
   // bin (WA's E7); one for a warp that is not ACTIVE is stale (WA-22 (d)).
   if (killing() || dead_) {
     h_.hit("decline_kill");
-    ++stat_["decline_kill"];
+    countDecline("decline_kill");
     return false;
   }
   if (ctx_[w].st != W::Active) {
@@ -458,7 +508,7 @@ bool Core::decideAt(const In &in, Out &o) {
       if (ctx_[w].st == W::Active) at_set_ |= 1u << w;
   for (unsigned w = 0; w != kCtx; ++w) {
     if (!((at_set_ >> w) & 1u)) continue;
-    if (ctx_[w].st != W::Active) {
+    if (ctx_[w].st != W::Active || ctx_[w].free_pend) {   // exited: nothing to demote
       post_.push_back([this, w] { at_set_ &= ~(1u << w); });
       continue;
     }
@@ -490,7 +540,9 @@ void Core::decideFallback(const In &in, Out &o) {
   for (unsigned t = 0; t != kTier1; ++t) {
     if (!occupied(t)) continue;
     const unsigned w = t1_ctx_[t];
-    if (ctx_[w].st == W::Active && t1_rank_[t] >= 0 && unsigned(t1_rank_[t]) < best) {
+    // An exited warp whose free is pending is not a victim: its slot frees
+    // anyway, and OOE would refuse the demote (OA 603 (b)).
+    if (ctx_[w].st == W::Active && (!ctx_[w].free_pend || k_.brk == "victim-exited") && t1_rank_[t] >= 0 && unsigned(t1_rank_[t]) < best) {
       best = unsigned(t1_rank_[t]);
       victim = int(w);
     }
@@ -803,6 +855,7 @@ void Core::decideSlot(const In &in, Out &o) {
       t1_rank_[slot] = nextRank(t1_valid_ & ~(1u << slot), t1_rank_);
       t1_demoted_ &= ~(1u << slot);
       ++stat_["launches"];
+      if (!stat_.count("first_launch")) stat_["first_launch"] = now_;
       if (h_.note) h_.note("launch", w);
     } else {
       // restore-allocate: unranked until its activate (D6); the count rises.
@@ -1033,7 +1086,8 @@ void Core::stepSearch(unsigned j, unsigned gi, Out &o) {
     }
     // The finders' picks (cycle kFindCycle), confirmed still free.
     const uint32_t m = found_ctx_;
-    bool ctx_ok = pop(m) == warps;
+    const bool per_warp = k_.brk == "admit-per-warp";
+    bool ctx_ok = per_warp || pop(m) == warps;
     for (unsigned c = 0; c != kCtx && ctx_ok; ++c)
       if ((m >> c) & 1u && ctx_[c].st != W::Free) ctx_ok = false;
     bool bar_ok = gg.bar_count == 0;
@@ -1048,7 +1102,7 @@ void Core::stepSearch(unsigned j, unsigned gi, Out &o) {
     if (ctx_ok && bar_ok && slot >= 0 && spm_ok) {
       // At most one admission's sends pend: wait here, re-checking (C2).
       if (admit_pend_ >= 0) return;
-      admit(unsigned(slot), gi, m, out);
+      admit(unsigned(slot), gi, per_warp ? 0u : m, out);
       search_ = 0;
       return;
     }
@@ -1091,6 +1145,14 @@ void Core::stepSearch(unsigned j, unsigned gi, Out &o) {
 void Core::admit(unsigned s, unsigned gi, uint32_t m, Out &o) {
   Grid &g = grids_[gi];
   Slot &x = slots_[s];
+  if (pf58_at_ != ~0ull) {
+    const uint64_t d = now_ - pf58_at_ - std::min(pf58_excl_, now_ - pf58_at_);
+    pf58_max_ = std::max(pf58_max_, d);
+    if (d > kPf58Cycles)
+      fail("PF-58: a retire to the next admission took %llu cycles, zeroing excluded; the bar is %u",
+           (unsigned long long)d, kPf58Cycles);
+    pf58_at_ = ~0ull;
+  }
   // The new CTA is younger than every CTA slot not FREE (C15).
   for (unsigned u = 0; u != kCtas; ++u)
     if (u != s && slots_[u].st != S::Free) slots_[u].younger |= 1u << s;
@@ -1107,7 +1169,12 @@ void Core::admit(unsigned s, unsigned gi, uint32_t m, Out &o) {
   if (g.bar_count) bar_free_ &= ~(((g.bar_count == 64 ? ~0ull : (1ull << g.bar_count) - 1)) << x.bar_base);
   x.warps = x.warps_left = g.warps();
   x.mask = m;
-  x.cfg_pend = true;
+  // admit-per-warp (WI-39, WA's ruling (b)): the CTA takes its slot, region
+  // and barrier run with no context; dealWarp hands contexts out one warp a
+  // cycle, round-robin across the CTAs, and its miu_cta and syu_alloc wait
+  // for its last warp's (the alloc names the whole mask), so its warps never
+  // launch: contexts held by CTAs that can never complete.
+  x.cfg_pend = m != 0;
   unsigned wic = 0;
   for (unsigned c = 0; c != kCtx; ++c) {
     if (!((m >> c) & 1u)) continue;
@@ -1122,12 +1189,43 @@ void Core::admit(unsigned s, unsigned gi, uint32_t m, Out &o) {
   }
   unexited_ += x.warps;
   ++g.ctas_live;
-  admit_pend_ = int(s);
+  if (m) admit_pend_ = int(s);
   if (x.warps > kTier1) h_.hit("cta_wider_than_tier1");
   ++stat_["admissions"];
   if (g.next_ctaid - g.first_ctaid == g.cta_count) {
     g.st = G::Draining;
     order_.erase(std::find(order_.begin(), order_.end(), gi));
+  }
+}
+
+/// admit-per-warp only: one free context a cycle to the next CTA slot
+/// short of its warps, round-robin, once no search could still admit a CTA
+/// (none runs, and the grid order is empty or its search failed).
+void Core::dealWarp(Out &o) {
+  if (killing() || dead_ || search_ != 0 || (!order_.empty() && !search_failed_)) return;
+  const uint32_t m = lowestFree(1);
+  if (!m) return;
+  for (unsigned i = 0; i != kCtas; ++i) {
+    const unsigned s = (deal_rr_ + i) % kCtas;
+    Slot &x = slots_[s];
+    if (x.st != S::Live || x.dealt == x.warps || x.cfg_sent) continue;
+    if (x.dealt + 1 == x.warps && admit_pend_ >= 0) continue;   // one admission's sends pend at a time
+    const unsigned c = unsigned(__builtin_ctz(m));
+    Context &y = ctx_[c];
+    y = Context{};
+    y.st = W::Queued;
+    y.cta = s;
+    y.wic = x.dealt++;
+    readyJoin(c);
+    x.mask |= 1u << c;
+    o.admits.push_back({grids_[x.grid].tag, x.ctaid, y.wic, c, s});
+    if (h_.note) h_.note("admit", c);
+    if (x.dealt == x.warps) {
+      x.cfg_pend = true;
+      admit_pend_ = int(s);
+    }
+    deal_rr_ = (s + 1) % kCtas;
+    return;
   }
 }
 
@@ -1142,6 +1240,7 @@ void Core::takeCfg(const Cfg &c) {
     for (const Grid &g : grids_) live = live || g.st != G::Free;
     if (live) fail("the ASID changes from %u to %u with a grid live or staging", cfg_.asid, c.asid);
   }
+  if (!c.launch_enable) pf57_at_ = pf58_at_ = ~0ull;   // a span launch_enable falls in is not held
   cfg_ = c;
   cfg_seen_ = true;
   demotion_threshold_ = c.demotion_threshold;   // compared at once (J2)
@@ -1175,11 +1274,23 @@ void Core::takeCfg(const Cfg &c) {
 
 void Core::takeBeat(const Beat &b) {
   ++stat_["grid_beats"];
+  if (!stat_.count("first_beat")) stat_["first_beat"] = now_;   // M0's cycle count starts at the launch write
   if (!staging_) {
     if (dead_) return;   // dropped, its credit returned, no event (B10)
     if (b.idx != 0) {
       fail("grid beat %u with no grid open", b.idx);
       return;
+    }
+    // PF-57 opens at beat 0 when the grid will be the order's head with its
+    // resources free (no CTA slot taken, no search), launch_enable high, no
+    // kill, and the reset zero done.
+    bool idle = order_.empty() && search_ == 0;
+    for (const Slot &x : slots_) idle = idle && x.st == S::Free;
+    if (idle && cfg_.launch_enable && !killing() && !dead_ && reset_zero_done_) {
+      pf57_at_ = now_;
+      pf57_tag_ = unsigned(b.data & 0xff);
+    } else {
+      pf57_at_ = ~0ull;
     }
     // Beats go straight into a free entry (M3); one is always free at beat 0.
     int e = -1;
@@ -1453,6 +1564,7 @@ void Core::takeZeroDone(unsigned base) {
   if (dead_) return;   // pops, and changes nothing else (I13)
   if (q.slot < 0) {
     reset_zero_done_ = true;
+    stat_["reset_zero_done"] = now_;
   } else {
     slots_[unsigned(q.slot)] = Slot{};   // ZEROING -> FREE: the interval is clean
   }
@@ -1536,7 +1648,8 @@ void Core::startPending() {
   if (killing()) return;
   if (pend_fault_) {
     pend_fault_ = false;
-    pend_host_ = 0;   // they clear into the fault's mask (I7)
+    // they clear into the fault's mask (I7); host-after-fault: a second kill
+    if (k_.brk != "host-after-fault") pend_host_ = 0;
     startKill(kCauseFault, liveMask(), 0);
     return;
   }
@@ -1625,6 +1738,7 @@ void Core::startKill(unsigned kind, uint32_t mask, uint32_t host_grids) {
   kill_epoch_ = (kill_epoch_ + 1) % kEpochs;
   kill_start_at_ = now_;
   kill_st_ = KillSt::Valid;
+  pf57_at_ = pf58_at_ = ~0ull;   // no kill runs: a span a kill crosses is not held
   h_.hit("kill");
   if (h_.note) h_.note("kill", mask);
 }
@@ -1800,6 +1914,8 @@ std::map<std::string, uint64_t> Core::stats() const {
   std::map<std::string, uint64_t> s = stat_;
   s["drain_wait"] = drain_wait_max_;
   s["mig_done_max"] = mig_done_max_;
+  s["pf57_max"] = pf57_max_;
+  s["pf58_max"] = pf58_max_;
   s["sticky_out"] = sticky_out_;
   s["sticky_origin"] = sticky_origin_;
   s["fault_valid"] = fid_.valid;

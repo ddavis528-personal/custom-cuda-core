@@ -128,7 +128,14 @@ inline constexpr OpInfo kOps[] = {
   // bar.init and bar.wait.phase have no row yet: no kernel the compiler emits
   // uses them (F-118), and DEC refuses what it cannot decode.
   {"C_FENCE",         kFence,      0, false, false, false, false, false, -1, -1, -1, -1, -1, -1, -1},  // 66
-  {"C_BAR_ARRIVE",    kBarArrive,  0, false, false, false, false, false, -1, -1, -1, -1, -1, -1, -1},  // 67
+  // bar.arrive is also a CTA-scope release fence (AR-505, MA-68 option A):
+  // rs_miu with mem_kind fence beside serial arrive, out of the control
+  // class, lat_class completion. DEC fills a fence's memop (0xE, global,
+  // scope 0 CTA and ordering 2 release); OOE sends it to MIU, retires it on
+  // MIU's completion and reports the arrive to SYU at retire. Its immediate
+  // stays the barrier id. The skeleton's CCV_BAR_RELEASE=0 restores the
+  // arrive with no fence.
+  {"C_BAR_ARRIVE",    kBarArrive,  0, false, false, false, false, false, -1, -1, -1, -1, -1, -1, -1, -1, false, false, -1, -1, false, false, false, false, 0, false, false, true},  // 67
   {"C_BAR_WAIT",      kBarWait,    0, false, false, false, false, false, -1, -1, -1, -1, -1, -1, -1},  // 68
   // CoreMark-derived's (AR-20, AR-24): the integer ALU forms, register and
   // immediate, 32-bit and compressed, as their siblings above.

@@ -70,6 +70,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   if (in.kill_valid) ue_stop_ = false;
   kv_prev_ = in.kill_valid;
   if (in.kill) takeKill(t, *in.kill);
+  rowStream(t, in);
 
   // A ue known at s+3: from the cycle after, nothing is read or sent, and the
   // rows read ahead are dropped, the next restore's too (WA re PI-2 F4).
@@ -98,6 +99,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   }
   dones(t, in, out);
   errs(t, in, out);
+  if (out.take_row) row_takes_.push_back(t);
 
   // The ack (RA-14, RA-23): every row sent for a killed warp has its credit
   // home, counted in landing order (RA 193; WA re PI-2 E5), and no row or
@@ -449,6 +451,42 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
 }
 
 // ---- the demotion ------------------------------------------------------------------------
+
+// The row stream's contract (PCA tab rev 90; RA 202 (2), RI-88): with a
+// credit in hand, RCU sends a demotion's next row within K = 4 cycles of the
+// last (a gap of at most 3, from R2 contention under OOE's idle-R rule). PCA
+// sees the stream a fixed delay after RCU sends it, so a landing's cycle
+// stands for its send's, and RCU holds a credit in it when fewer rows have
+// landed before it than CCV_CREDIT_DEPTH plus the rows PCA took row_loop or
+// more cycles ago. A PCA stall shows to RCU only as credits it does not
+// get back, so the credit is the whole condition. A break is OOE's contract
+// (RA 202), checked here as RTL asserts it. kill_valid ends the stream: RCU
+// stops a killed warp's demotion.
+void Core::rowStream(uint64_t t, const In &in) {
+  while (!row_takes_.empty() && row_takes_.front() + cfg_.row_loop <= t) {
+    row_takes_.pop_front();
+    ++row_aged_;
+  }
+  const bool cred = kDepth + row_aged_ > row_landed_;
+  if (in.kill_valid) stream_open_ = false;
+  if (in.row_land) {
+    const RowLand &l = *in.row_land;
+    ++row_landed_;
+    const bool next = stream_open_ && l.warp == stream_next_.warp && l.row == stream_next_.row;
+    if (next) {
+      st_.max_row_gap = std::max(st_.max_row_gap, stream_gap_);
+      if (stream_gap_ == kRowGapK - 1) h_.hit("row_gap_k");
+    }
+    stream_open_ = !in.kill_valid && (next || (l.row == 0 && !bit(dead_, l.warp))) && l.row != kLastRow;
+    stream_next_ = RowLand{l.warp, l.row + 1};
+    stream_gap_ = 0;
+    return;
+  }
+  if (stream_open_ && cred && ++stream_gap_ == kRowGapK)
+    fail(t, "demotion row " + std::to_string(stream_next_.row) + " of warp " + std::to_string(stream_next_.warp) +
+                " not sent within K = " + std::to_string(kRowGapK) +
+                " cycles of the last, with a credit at RCU (RA 202)");
+}
 
 void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   if (!in.row) { head_waiting_ = false; return; }

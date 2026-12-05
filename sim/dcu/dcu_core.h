@@ -157,8 +157,8 @@ struct Config {
   /// The response stage's bounds (rsBound() = CCV_DCU_RSP_STAGE_BOUND 31;
   /// rsFillBound() 19 from launch-ready, CCV_DCU_FILL_ANSWER_BOUND 27 from F;
   /// MA rev 421-423, AR 501, TI-718).
-  /// Their CHECKs hold only where MIU yields to the level (DI-113): rs_check,
-  /// off until that channel lands.
+  /// Their CHECKs hold only where MIU yields to the level (slot_guar,
+  /// TI-721/722): rs_check, which the block turns on unless MIU is the model.
   bool rs_check = false;
   /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417), a lookup's or store read's D to
   /// its bank read; 0: derived (lqBound()).

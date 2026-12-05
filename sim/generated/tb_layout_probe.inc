@@ -74,10 +74,10 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_dec_ooe_uop", "xfer_signed", p.c2_f34, b, 0, 1);
   }
   {
-    const Bits b = randomBits(290, seed ^ 23757u);
+    const Bits b = randomBits(291, seed ^ 23757u);
     put(p.c3, b);
     p.eval();
-    bad += check("ccv_ooe_rcu_issue", "rob_tag", p.c3_f0, b, 283, 7);
+    bad += check("ccv_ooe_rcu_issue", "rob_tag", p.c3_f0, b, 283, 8);
     bad += check("ccv_ooe_rcu_issue", "done_row", p.c3_f1, b, 281, 2);
     bad += check("ccv_ooe_rcu_issue", "warp_id", p.c3_f2, b, 276, 5);
     bad += check("ccv_ooe_rcu_issue", "issue_mask", p.c3_f3, b, 244, 32);
@@ -151,10 +151,10 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_lane_rcu_res", "sfu_result", p.c5_f4, b, 0, 32);
   }
   {
-    const Bits b = randomBits(107, seed ^ 47514u);
+    const Bits b = randomBits(108, seed ^ 47514u);
     put(p.c6, b);
     p.eval();
-    bad += check("ccv_rcu_ooe_done", "rob_tag", p.c6_f0, b, 100, 7);
+    bad += check("ccv_rcu_ooe_done", "rob_tag", p.c6_f0, b, 100, 8);
     bad += check("ccv_rcu_ooe_done", "done_row", p.c6_f1, b, 98, 2);
     bad += check("ccv_rcu_ooe_done", "branch_taken", p.c6_f2, b, 97, 1);
     bad += check("ccv_rcu_ooe_done", "branch_mask", p.c6_f3, b, 65, 32);
@@ -163,20 +163,20 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_rcu_ooe_done", "lead_br_mask", p.c6_f6, b, 0, 32);
   }
   {
-    const Bits b = randomBits(3111, seed ^ 55433u);
+    const Bits b = randomBits(3112, seed ^ 55433u);
     put(p.c7, b);
     p.eval();
-    bad += check("ccv_rcu_miu_addr", "rob_tag", p.c7_f0, b, 3104, 7);
+    bad += check("ccv_rcu_miu_addr", "rob_tag", p.c7_f0, b, 3104, 8);
     bad += check("ccv_rcu_miu_addr", "active_mask", p.c7_f1, b, 3072, 32);
     bad += check("ccv_rcu_miu_addr", "base_per_lane", p.c7_f2, b, 2048, 1024);
     bad += check("ccv_rcu_miu_addr", "index_per_lane", p.c7_f3, b, 1024, 1024);
     bad += check("ccv_rcu_miu_addr", "store_data", p.c7_f4, b, 0, 1024);
   }
   {
-    const Bits b = randomBits(1114, seed ^ 63352u);
+    const Bits b = randomBits(1115, seed ^ 63352u);
     put(p.c8, b);
     p.eval();
-    bad += check("ccv_miu_rcu_data", "rob_tag", p.c8_f0, b, 1107, 7);
+    bad += check("ccv_miu_rcu_data", "rob_tag", p.c8_f0, b, 1107, 8);
     bad += check("ccv_miu_rcu_data", "active_mask", p.c8_f1, b, 1075, 32);
     bad += check("ccv_miu_rcu_data", "pred_result", p.c8_f2, b, 1043, 32);
     bad += check("ccv_miu_rcu_data", "phys_dst", p.c8_f3, b, 1035, 8);
@@ -187,10 +187,10 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_miu_rcu_data", "load_data", p.c8_f8, b, 0, 1024);
   }
   {
-    const Bits b = randomBits(126, seed ^ 71271u);
+    const Bits b = randomBits(127, seed ^ 71271u);
     put(p.c9, b);
     p.eval();
-    bad += check("ccv_ooe_miu_memop", "rob_tag", p.c9_f0, b, 119, 7);
+    bad += check("ccv_ooe_miu_memop", "rob_tag", p.c9_f0, b, 119, 8);
     bad += check("ccv_ooe_miu_memop", "done_row", p.c9_f1, b, 117, 2);
     bad += check("ccv_ooe_miu_memop", "rs_idx", p.c9_f2, b, 111, 6);
     bad += check("ccv_ooe_miu_memop", "phys_dst", p.c9_f3, b, 103, 8);
@@ -213,10 +213,10 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_ooe_miu_memop", "xfer_signed", p.c9_f20, b, 0, 1);
   }
   {
-    const Bits b = randomBits(120, seed ^ 79190u);
+    const Bits b = randomBits(121, seed ^ 79190u);
     put(p.c10, b);
     p.eval();
-    bad += check("ccv_miu_ooe_cmpl", "rob_tag", p.c10_f0, b, 113, 7);
+    bad += check("ccv_miu_ooe_cmpl", "rob_tag", p.c10_f0, b, 113, 8);
     bad += check("ccv_miu_ooe_cmpl", "done_row", p.c10_f1, b, 111, 2);
     bad += check("ccv_miu_ooe_cmpl", "rs_idx", p.c10_f2, b, 105, 6);
     bad += check("ccv_miu_ooe_cmpl", "status", p.c10_f3, b, 103, 2);
@@ -228,10 +228,10 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_miu_ooe_cmpl", "lead_fault", p.c10_f9, b, 0, 1);
   }
   {
-    const Bits b = randomBits(8, seed ^ 87109u);
+    const Bits b = randomBits(9, seed ^ 87109u);
     put(p.c11, b);
     p.eval();
-    bad += check("ccv_ooe_miu_retire", "rob_tag", p.c11_f0, b, 1, 7);
+    bad += check("ccv_ooe_miu_retire", "rob_tag", p.c11_f0, b, 1, 8);
     bad += check("ccv_ooe_miu_retire", "commit_or_discard", p.c11_f1, b, 0, 1);
   }
   {
@@ -704,11 +704,11 @@ static unsigned probeOnce(Vtb_layout_probe &p, uint64_t seed) {
     bad += check("ccv_dcu_miu_cred", "std_ret", p.c65_f1, b, 0, 8);
   }
   {
-    const Bits b = randomBits(15, seed ^ 522654u);
+    const Bits b = randomBits(16, seed ^ 522654u);
     put(p.c66, b);
     p.eval();
-    bad += check("ccv_miu_ooe_cmpl_hint", "rs_idx", p.c66_f0, b, 9, 6);
-    bad += check("ccv_miu_ooe_cmpl_hint", "rob_tag", p.c66_f1, b, 2, 7);
+    bad += check("ccv_miu_ooe_cmpl_hint", "rs_idx", p.c66_f0, b, 10, 6);
+    bad += check("ccv_miu_ooe_cmpl_hint", "rob_tag", p.c66_f1, b, 2, 8);
     bad += check("ccv_miu_ooe_cmpl_hint", "no_hit", p.c66_f2, b, 1, 1);
     bad += check("ccv_miu_ooe_cmpl_hint", "safe", p.c66_f3, b, 0, 1);
   }

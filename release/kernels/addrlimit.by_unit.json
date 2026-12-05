@@ -1663,7 +1663,7 @@
     "instr_uid": 0,
     "unit": "ccv_ooe_rau_status",
     "channel_id": 31,
-    "payload_lo": 44,
+    "payload_lo": 2044,
     "payload_hi": 0
    }
   },

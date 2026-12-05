@@ -1186,7 +1186,7 @@
     "instr_uid": 0,
     "unit": "ccv_ooe_rau_status",
     "channel_id": 31,
-    "payload_lo": 8200,
+    "payload_lo": 10232,
     "payload_hi": 0
    }
   },
