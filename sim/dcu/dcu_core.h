@@ -186,6 +186,10 @@ struct Config {
   /// Their CHECKs hold only where MIU yields to the level (slot_guar,
   /// TI-721/722; both MIUs, MI-148): rs_check, which the block turns on.
   bool rs_check = false;
+  /// DI-158's pricing: a read whose hit way is a fill's reserved victim
+  /// never answers from that read, lost or not; it relooks (the RTL's
+  /// tag-stale form of MA rev 465 (b)). Off: only a lost answer relooks.
+  bool np_stale = false;
   /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417), a lookup's or store read's D to
   /// its bank read; 0: derived (lqBound()).
   unsigned lq_bound = 0;

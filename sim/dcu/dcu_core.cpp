@@ -892,6 +892,21 @@ void Core::serveLook(const Req &r, uint64_t born) {
       h_.hit("dcu_wp_wrong");
     }
   }
+  // DI-158: a read on a fill's reserved victim. Counted (the price of
+  // MA rev 465 (b)'s window); under np_stale it never answers from this
+  // read and relooks, its entry credit with it, until the fill has written.
+  if (w->rsv >= 0 && miss_.count(unsigned(w->rsv)) && miss_.at(unsigned(w->rsv)).line != r.pa) {
+    h_.hit("dcu_np_read");
+    if (c_.np_stale && c_.brk != "victim-hit-parks") {
+      Req x = r;
+      x.reread = true;
+      x.np_relook = true;
+      x.qd = now_;
+      bq_[b].push_back(Acc{Acc::Look, born, now_ + 2, r.pa, x, 0, {}});
+      h_.hit("dcu_np_stale_relook");
+      return;
+    }
+  }
   const int ue = ueOnHit(*w);
   if (ue == 1) {   // recovered: the line is gone, the read refetches it
     // Part 4: the refetch merges or allocates under the same req_id; the

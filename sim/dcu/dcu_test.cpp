@@ -1987,12 +1987,15 @@ int main(int argc, char **argv) {
   // response credits stopped from then to P + 12, so its answer is lost on
   // the reserved victim: it relooks (after the write, a miss). relook-ce:
   // every read a CE, so the read's second answer comes from the relook,
-  // never a park entry. victim-hit-parks, the control, parks it, and the
-  // fill's CHECK (or the re-read's) refuses.
-  for (const char *mode : {"relook", "relook-ce", "victim-hit-parks"})
+  // never a park entry. relook-stale (np_stale, the RTL's tag-stale form):
+  // the read never answers from its first read and relooks, lost or not.
+  // victim-hit-parks, the control, parks it, and the fill's CHECK (or the
+  // re-read's) refuses.
+  for (const char *mode : {"relook", "relook-ce", "relook-stale", "victim-hit-parks"})
     test(std::string("park-victim-").append(mode).c_str(), [&] {
       const bool ctl = std::string(mode) == "victim-hit-parks";
       const bool ce = std::string(mode) == "relook-ce";
+      const bool stale = std::string(mode) == "relook-stale";   // np_stale: every read on the victim relooks
       uint64_t rl = 0, cerl = 0, second = 0, P = 0;
       bool refusedAny = false;
       std::string fail;
@@ -2000,6 +2003,7 @@ int main(int argc, char **argv) {
         Config c = cfg(9);
         if (ctl) c.brk = mode;
         if (ce) c.ecc_every = 1, c.ce_second = true;
+        c.np_stale = stale;
         Bench b(c);
         std::vector<uint64_t> a;
         for (unsigned w = 0; w != 9; ++w) a.push_back(0x10000 + uint64_t(w) * c.sets * kLineBytes);   // one set
@@ -2022,7 +2026,7 @@ int main(int argc, char **argv) {
         b.run(P + 12);
         b.cred = 8;
         b.run(T + 400);
-        rl += b.h.bins["dcu_np_relook"];
+        rl += b.h.bins["dcu_np_relook"] + b.h.bins["dcu_np_stale_relook"];
         cerl += b.h.bins["dcu_np_ce_relook"];
         second += b.h.bins["dcu_ce_second"];
         if (ctl) refusedAny |= refused(b, "pinned for a parked answer") || refused(b, "changed before its re-read");
