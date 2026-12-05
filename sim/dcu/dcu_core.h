@@ -421,6 +421,7 @@ private:
   std::vector<uint64_t> gave_;
   void parkFree(unsigned b, bool claimed);
   bool capRead(const Acc &a) const;
+  bool parkOld(unsigned b) const;   ///< the bank's park holds an old entry (MA rev 467 (3))
   bool ceWaits(const Rsp &x) const;   ///< a CE entry behind its load's first answer   ///< MA rev 461 (2): a waiter the park cap stops   ///< the free bit, decided after the bank's arbitration
   std::vector<std::deque<Acc>> bq_;        ///< deferred work, oldest first
   std::map<uint64_t, std::vector<Req>> ontime_;   ///< D -> lookups due then

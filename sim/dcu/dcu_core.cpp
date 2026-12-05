@@ -390,22 +390,25 @@ bool Core::parkReread(unsigned b) {
       best = it;
   if (best == late_.end()) return false;
   const uint64_t at = now_ + launchOff();
-  // MA rev 421 (a): fill answers go ahead of the parked answers' re-reads,
-  // so a fill answer waits at most rsFillBound() (its fill buffer's credit,
-  // DI-123); no re-read while one waits or is owed by `at`.
-  // dcu-reread-before-fill, the control, keeps the old order.
+  // MA rev 421 (a), narrowed by MA rev 467 (1) (DI-159): fill answers go
+  // ahead of the parked answers' re-reads, so a fill answer waits at most
+  // rsFillBound() (its fill buffer's credit, DI-123): a re-read takes a
+  // free slot at `at` only while the free slots there outnumber the fill
+  // answers waiting or owed by then. dcu-reread-before-fill, the control,
+  // keeps no order.
+  unsigned nfill = 0;
   if (c_.brk != "dcu-reread-before-fill") {
-    bool fill = false;
-    for (const Rsp &x : late_) fill |= x.fid >= 0 && !x.parked;
-    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at && !fill; ++r) fill |= r->second.fid >= 0;
-    if (fill) {
-      h_.hit("dcu_park_noslot_fill");
-      h_.hit("dcu_park_reread_noslot");
-      return false;
-    }
+    for (const Rsp &x : late_) nfill += x.fid >= 0 && !x.parked;
+    for (auto r = timed_.begin(); r != timed_.end() && r->first <= at; ++r) nfill += r->second.fid >= 0;
   }
+  // The go takes the first free slot whose credits exceed its promises
+  // (MA rev 467 (2), DI-159: dcu_rarb's k-th wanting bank to the k-th such
+  // slot, from its spare-credit flops); a late answer and a fill answer keep
+  // the credit after the choice (DI-148, MA rev 456).
   int s = -1;
-  for (unsigned k = 0; k != kSlots && s < 0; ++k) {
+  unsigned nfree = 0;
+  bool short_cr = false;
+  for (unsigned k = 0; k != kSlots; ++k) {
     // Why each slot is not free (dcu_park_noslot_*), the first reason found.
     const char *why = nullptr;
     if (promise_at_.count({at, k})) why = "dcu_park_noslot_promise";
@@ -418,19 +421,26 @@ bool Core::parkReread(unsigned b) {
     if (!why)
       for (const Req &x : due_now_)   // lookups due now answer at `at` on their slot
         if (x.slot == k) why = "dcu_park_noslot_due";
-    if (why) h_.hit(why);
-    else s = int(k);
+    if (why) {
+      if (s < 0) h_.hit(why);
+      continue;
+    }
+    ++nfree;
+    if (s >= 0) continue;
+    if (p.rsp_credits[k] > resv_[k]) s = int(k);
+    else short_cr = true;
   }
-  if (s < 0) {
+  if (nfree && nfree <= nfill) {
+    h_.hit("dcu_park_noslot_fill");
     h_.hit("dcu_park_reread_noslot");
     return false;
   }
-  // The slot's credit is checked after the choice (DI-148, MA rev 456):
-  // the go takes the first free slot or none, as dcu_rarb's k-th wanting
-  // bank takes the k-th free slot whatever its credit.
-  if (p.rsp_credits[unsigned(s)] <= resv_[unsigned(s)]) {
-    h_.hit("dcu_park_noslot_credit");
-    h_.hit("dcu_rsp_credit_short");
+  if (nfill) h_.hit("dcu_park_reread_beside_fill");
+  if (s < 0) {
+    if (short_cr) {
+      h_.hit("dcu_park_noslot_credit");
+      h_.hit("dcu_rsp_credit_short");
+    }
     h_.hit("dcu_park_reread_noslot");
     return false;
   }
@@ -681,6 +691,11 @@ bool Core::eligible(unsigned b, size_t i) const {
     // has landed and not reached its D (dcu-order-by-d, the control, lets it go).
     if (a.k == Acc::StoreR && c_.brk != "dcu-order-by-d" && olderPending(a.line, a.req.seq)) return false;
     if (a.k == Acc::StoreR && !bookable(b)) return false;
+    // MA rev 467 (3) (DI-159): while the bank's park holds an old entry (one
+    // that raises the level), the bank grants no new store read until that
+    // entry's go, so no write is booked across its re-read; those booked
+    // drain within the gap + 2. park-old-stores, the control, grants them.
+    if (a.k == Acc::StoreR && parkOld(b) && c_.brk != "park-old-stores") return false;
     // CCV_DCU_ST_CONFLICT (AR 484 (4)): a store hit loses its bank for k
     // cycles, as to a conflict, so the done hold's control has a late ue.
     if (a.k == Acc::StoreR && c_.st_conflict && now_ < a.born + c_.st_conflict) return false;
@@ -1582,6 +1597,12 @@ bool Core::ceWaits(const Rsp &x) const {
   if (!x.ce || x.lst || !x.has_cfx) return false;
   for (const Rsp &y : late_)
     if (&y != &x && y.tid == x.tid && y.req_id == x.req_id && y.pa == x.pa && !(y.ce && !y.lst)) return true;
+  return false;
+}
+
+bool Core::parkOld(unsigned b) const {
+  for (const Rsp &x : late_)
+    if (x.parked && !x.fly && x.bank >= 0 && unsigned(x.bank) == b && now_ - x.rd >= c_.park_w) return true;
   return false;
 }
 
