@@ -116,6 +116,17 @@ struct Rsp {
   /// (MA-68, AR 505: a store is answered once its bytes are in the line, and
   /// every answer from that fill reads the merged line).
   uint64_t merged = 0;
+  /// The park's entry state (DI-153, MA rev 460-461), on a parked answer:
+  /// lst, a late answer's entry whose first answer is still owed; ce, the
+  /// entry owes the CE's corrected second answer; fly, its re-read is in
+  /// flight until this cycle (the re-read's D7, then retired or kept);
+  /// stay, it is kept then (late and CE'd, or its re-read CE'd).
+  bool lst = false, ce = false, stay = false;
+  uint64_t fly = 0;
+  /// A CE entry's lookup, whose entry credit it holds until its re-read
+  /// reads (DCU tab, "Where the park, pin and level sit" (1)).
+  bool has_cfx = false;
+  Req cfx;
 };
 
 /// A request launched on ccv_dcu_mlc_req.
@@ -171,6 +182,12 @@ struct Config {
   /// its bank read; 0: derived (lqBound()).
   unsigned lq_bound = 0;
   bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
+  /// MA rev 462 (4): a park re-read goes only on a bank dcu_bctl frees for
+  /// it three cycles ahead (the free bit at L-6): the bank's access two
+  /// cycles before, or a hold of the cycle between when nothing else
+  /// queues; never on a booked write nor where a fill may turn held. Off:
+  /// the old opportunistic re-read, for pricing (CCV_DCU_PARK_FREE=0).
+  bool park_free = true;
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
@@ -204,8 +221,8 @@ struct Config {
   unsigned ecc_every = 0;        ///< CCV_DCU_ECC_INJECT: a stored bit of every Nth read hit flipped
   /// CCV_DCU_CE_SECOND (MA rev 441 (2)): every CE answer is followed by a
   /// second answer on its req_id, the line re-read through bstm's corrector
-  /// (syndrome zero), as a late answer; off until both MIUs take it.
-  bool ce_second = false;
+  /// (syndrome zero), as a late answer; on since TI-729 (both MIUs take it).
+  bool ce_second = true;
   /// CCV_DCU_ORDER_SET (MA rev 446, DI-136): the RTL's same-line order
   /// compares a lead's set, not its line; on, the model blocks as the RTL
   /// would (a same-set lead of another line waits too), to price it.
@@ -381,6 +398,11 @@ private:
     bool late = false;    ///< FillW: a late answer held its bank while it waited (no DCU-local bound; MA rev 403)
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
+  std::vector<uint64_t> go_;               ///< MA rev 462: the cycle a bank's park re-read goes (0: none)
+  std::vector<uint64_t> hold_;             ///< MA rev 462: the cycle a bank's arbitration is held idle for it (0: none)
+  void parkFree(unsigned b, bool claimed);
+  bool capRead(const Acc &a) const;
+  bool ceWaits(const Rsp &x) const;   ///< a CE entry behind its load's first answer   ///< MA rev 461 (2): a waiter the park cap stops   ///< the free bit, decided after the bank's arbitration
   std::vector<std::deque<Acc>> bq_;        ///< deferred work, oldest first
   std::map<uint64_t, std::vector<Req>> ontime_;   ///< D -> lookups due then
   std::map<uint64_t, unsigned> held_;      ///< line -> its writes not yet done
@@ -450,6 +472,14 @@ private:
     return false;
   }
   bool parkReread(unsigned b);
+  void parkTick();
+  /// A CE's entry, written at the read's D7 (seen from D8): merged into the
+  /// read's own lost entry if it parked, else a new entry (DI-153).
+  struct CePend {
+    uint64_t due;
+    Rsp e;
+  };
+  std::vector<CePend> ce_pend_;
   bool parkCapped(unsigned b) const;
   /// A late answer's response stage so far, read to now (MA rev 417).
   void rsCheck(uint64_t age, bool fill);

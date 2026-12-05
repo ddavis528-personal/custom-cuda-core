@@ -103,6 +103,7 @@ private:
     c.park_resv = envU("CCV_DCU_PARK_RESV", c.park_resv) != 0;
     c.park_bank = envU("CCV_DCU_PARK_BANK", c.park_bank);   // MA rev 413 cap k, measured
     c.late_credit = envU("CCV_DCU_LATE_CREDIT", c.late_credit) != 0;   // MA rev 411 (a), measured first
+    c.park_free = envU("CCV_DCU_PARK_FREE", c.park_free) != 0;   // MA rev 462 (4); 0 for pricing
     c.park_age = envU("CCV_DCU_PARK_AGE", c.park_age) != 0;   // MA rev 416 tie-break, measured
     // The response stage's bound CHECKs hold wherever MIU yields to slot_guar
     // (TI-721/722; the stub MIU and MI's model, MI-148), so on by default;
@@ -122,7 +123,7 @@ private:
     c.st_conflict = envU("CCV_DCU_ST_CONFLICT", 0);   // AR 484 (4)
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
     c.ecc_every = envU("CCV_DCU_ECC_INJECT", 0);
-    c.ce_second = envU("CCV_DCU_CE_SECOND", 0) != 0;   // MA rev 441 (2): off until both MIUs take it
+    c.ce_second = envU("CCV_DCU_CE_SECOND", 1) != 0;   // MA rev 441 (2), on since TI-729 (both MIUs take it)
     c.order_set = envU("CCV_DCU_ORDER_SET", 0) != 0;   // MA rev 446 (2): price the RTL's set compare
     c.notice = envU("CCV_DCU_NOTICE", c.notice) != 0;
     // Under MI's MIU model, MIU's A2 drops every other slot on a bank

@@ -308,8 +308,10 @@ struct Kernel {
       // DCU's uncorrectable errors (AR 370): a clean line's recovered, a
       // core-fatal one, and CRU's machine check.
       "ue_recover", "ue_fatal", "machine_check", "grid_killed_mce",
-      // An L1 hit corrected after an injected syndrome (RA 153 (5)).
-      "l1_ecc_fix",
+      // An L1 hit's injected CE answered twice (DI-134; MA revs 441 (2),
+      // 443, 445; TI-729): the stub MIU's taken second answer, and a UE on
+      // that re-read (the MIU model counts both in its MIUBINS).
+      "ce_second_answer", "ue_on_ce_second",
       // MA-4's eligibility and the early no-hit (OA 410; AR 356).
       "l1_inelig", "l1_nohit", "l1_nohit_drop",
       // The MIU model's own paths (MI-5 (2), MI-7, MI-9): its L1 first pass,
@@ -380,6 +382,10 @@ struct Kernel {
       "kill_cmpl",
       // FET's killed warp's checkpoints reset on OOE's epoch notice (OA 436).
       "fet_kill_reset",
+      // A kill that names a warp every lane of which has exited: FET does not
+      // wait on its notice (WI re:MI-149 (1)); a killed warp's late row, PC
+      // group or command PCA dropped while the kill was pending ((2)).
+      "fet_kill_exited", "fet_kill_demoted", "pca_kill_drop",
       // CAS (OI-127): its lane op on an active lane, and on a guarded-off one.
       "cas_lane", "cas_lane_off",
       // MIU's memop queue entries held on one slot, at most (MA-5).

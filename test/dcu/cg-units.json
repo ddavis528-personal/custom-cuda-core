@@ -156,6 +156,22 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_rslot"
    }
+  },
+  {
+   "name": "dcu_park",
+   "module": "dcu_park",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_park.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_park {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_park"
+   }
   }
  ]
 }

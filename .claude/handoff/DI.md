@@ -41,7 +41,41 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    build/ but compiler, compiler.git, oracle). Asked TI for the KEEP fix and
    release-cache inheritance (Daniel's intent). Once in: time a DCU-only
    scoped gate's cg/ngd warm and report it in DI-152.
-000000. GATING the bctl bundle: main checkout c65cc5911 (merge of di-rarb
+00000000. NEXT BUNDLE ready (worktree 5334384c7, gate-scratch/DI-uemerge):
+   dcu_park RTL + bench + waivers (DI-153: MA rev 460 ruled R=7, i=4;
+   TI-750 applied READ_TO_SLOT 7 as 964ce518, NOT yet merged here: merge
+   it, then the default park build is NE=6; recheck run-rtl's park lines),
+   dcu_bdat ce2_cc09h (CE second answer, control ce2any). DI-154 (rev 192,
+   MA notified): OR flop <= 18.2 NGD. DI-155 RULED (MA rev 461-462):
+   (1) set on mshr's F+1 lead: fpa_cc05h already is (no mshr change);
+   bctl presents vck_set as a flop at F+2, vpin at F+3 masks the pick.
+   (2) cap stops tn, ta, tw (stopped lead = loser); not tr/tx/park.
+   (3) no av on park re-read; entry in flight to D7, re-read CE on a
+   non-ce entry -> ce, stays: DONE in dcu_park 03f59f379 (control rrce).
+   MODEL OWES: CE second answer via park CE entries (not bq_ ce_fix),
+   parkReread matching (3), control park-reread-ce-retires.
+   (4) free = (L-6 grants for L-5) or (want AND queue (waiters, aged
+   head) empty at L-6, then hold L-5's arbitration); no fill turning held
+   by L-3. Mispredict at L-4 waits as a loser behind the go. Bins: holds,
+   holds w/o go, delayed mispredicts; control park-hold-busy (model and
+   RTL). Back to MA if S1 moves > 0.2%. Was: bctl hookup on DI-155
+   (rev 193-194, MA notified): (1) victim pin cycle (propose set on
+   mshr's F+1 lead), (2) which reads cap stops, (3) no av on park re-read,
+   (4) bctl's free bit vs half-rate bank (L-4 must be idle; mispredict
+   at L-4 waits as loser). Stores/probes (wpin users) not in bctl yet.
+   Then wire dcu_park into dcu_bctl
+   (requester, cap, pins, av lead fanout, a re-read's own read excluded
+   from av/CE) and the model's CE entry at D7 + cap timing (DI-153 next).
+0000000. GATING 86ae04c2f (main checkout): the bctl bundle + NGD-7 fix
+   f69c05e7a (wn_q kept apart from aown_q) + the model's ownership_granted
+   4b6a45604. Job log ~/ccv-logs/job-gate-push-20261205-015710-17531.log;
+   cold cache (DI-152), ~4 h; rerun gate-wait on exit 3. c65cc5911 FAILED
+   NGD-7 only. NEXT BUNDLE: worktree de155ffba (gate-scratch/DI-uemerge),
+   MI's CE_SECOND flip fcd438528 + TI's READ_TO_SLOT 5, merged by hand
+   (sim/dcu/dcu_block.cpp, dcu_core.h ce_second on; dcu_test.cpp ours);
+   dcu-test passes. Merge it into main once 86ae04c2f pushes. dcu_park RTL
+   is unblocked: live DCU tab's park rows being read (snapshot has none).
+000000. (older) GATING the bctl bundle: main checkout c65cc5911 (merge of di-rarb
    a4cd77ead: dcu_bctl avl/aown/aoslot/aage leads for rarb (DI-149, MA rev
    457), dcu_test bounds from params (DI-143)). Job log
    ~/ccv-logs/job-gate-push-20261204-232412-11441.log (background gate-wait).
@@ -182,6 +216,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 ## Register bookmarks
 Sweep 12-04: MI 176, MA 446, AR 505, OA 617, TI 719, OI 520, DA 141, RA 209,
 RI 124, WA 91, IS 212, CP 167, WI 40, PI 16, SW 5 (no SWEEP-n yet), Conventions 24.
-DI tab last DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
+DI tab last DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.

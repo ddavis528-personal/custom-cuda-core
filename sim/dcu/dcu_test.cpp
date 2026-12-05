@@ -1706,7 +1706,10 @@ int main(int argc, char **argv) {
       const uint64_t T = b.t;
       b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, pl)};
       unsigned id = 10;
-      const uint64_t dn = std::string(mode) == "pin-cap" ? 24 : 40;   // the bench sends without credits: a capped bank's queue stays within 16
+      // The bench sends without credits, bank 0 at its read rate: a capped
+      // bank's queue stays within 16 at 24 cycles, and under pin-credit the
+      // re-read, which waits for the free bit (MA rev 462 (4)), at 32.
+      const uint64_t dn = std::string(mode) == "pin-cap" ? 24 : std::string(mode) == "pin-credit" ? 32 : 40;
       for (uint64_t d = 2; d != dn; ++d)
         for (unsigned s = 0; s != kSlots; ++s, ++id) {
           if (d == 9 && s == 3) b.reqs[T + d].push_back(st(3, 9, pl, 0, uint8_t(pat(pl, 0) ^ 0xff)));
@@ -1729,6 +1732,95 @@ int main(int argc, char **argv) {
              "the store's write waited, or came after the re-read: store %llu, fill %llu",
              (unsigned long long)b.h.bins["dcu_pin_wait_store"], (unsigned long long)b.h.bins["dcu_pin_wait_fill"]);
     });
+
+  // MA rev 461 (3): a park re-read has no av; a CE it finds on an entry
+  // without the ce bit sends that first answer and the entry stays, in
+  // flight to D7, for the corrected second. park-reread-ce-retires, the
+  // control, retires the entry with the CE'd first answer alone: one
+  // answer, where MIU's CE-second CHECK (sim/miu) refuses it.
+  for (bool ctl : {false, true})
+    test(ctl ? "park-reread-ce-retires-control" : "park-reread-ce", [&] {
+      // The stream is fixed; which read a CE lands on is the inject period's
+      // choice: periods 2 to 9 together put one on a park re-read.
+      uint64_t rrce = 0;
+      unsigned lone_all = 0;
+      for (unsigned ev = 2; ev != 10; ++ev) {
+        Config c = cfg(9);
+        c.ecc_every = ev;
+        c.ce_second = true;
+        c.park_bank = 1;
+        if (ctl) c.brk = "park-reread-ce-retires";
+        Bench b(c);
+        std::vector<uint64_t> l;
+        for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+        const uint64_t pl = l[0] + 8 * kLineBytes, o0 = l[0] + 16 * kLineBytes;   // bank 0
+        for (uint64_t pa : l) warm(b, pa);
+        warm(b, pl);
+        warm(b, o0);
+        const uint64_t T = b.t;
+        b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, pl)};
+        unsigned id = 10;
+        for (uint64_t d = 2; d != 24; ++d)
+          for (unsigned s = 0; s != kSlots; ++s, ++id)
+            b.reqs[T + d].push_back(rd(s, id, d % 2 ? (s == 3 ? o0 : l[5 + s]) : l[1 + s]));
+        b.run(T + 160);
+        EXPECT(b.h.fails.empty(), "period %u: %s", ev, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+        rrce += b.h.bins["dcu_park_reread_ce"];
+        // Every CE'd answer (its flip set) has a second, corrected answer of
+        // its request after it; the control leaves one without.
+        unsigned lone = 0;
+        for (size_t i = 0; i != b.rsps.size(); ++i) {
+          if (b.rsps[i].r.flip < 0) continue;
+          bool again = false;
+          for (size_t k = i + 1; k != b.rsps.size() && !again; ++k) again = b.rsps[k].r.req_id == b.rsps[i].r.req_id;
+          lone += !again;
+        }
+        if (!ctl) EXPECT(lone == 0, "period %u: %u CE'd answer(s) without a second", ev, lone);
+        lone_all += lone;
+      }
+      EXPECT(rrce >= 1, "a park re-read found a CE: %llu", (unsigned long long)rrce);
+      if (ctl) EXPECT(lone_all >= 1, "the control leaves a CE'd answer without its second");
+    });
+
+  // MA rev 462 (4): a park re-read goes on a bank freed for it at L-6: the
+  // bank's access two cycles before, or a hold of the cycle between when
+  // nothing else queues (its waiters held back by order or a pin ask for
+  // nothing: the store here waits on the parked line). The CHECK in
+  // schedule() holds the bank free at every go. park-hold-busy, the
+  // control, holds with work queued; MA's measure of it is S1's busy-hold
+  // bin (dcu_park_hold_busy > 0), too rare to build here.
+  test("park-free-hold", [&] {
+      Config c = cfg(9);
+      c.park_bank = 0;
+      Bench b(c);
+      std::vector<uint64_t> l;
+      for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+      const uint64_t pl = l[0] + 8 * kLineBytes, o0 = l[0] + 16 * kLineBytes;   // bank 0
+      for (uint64_t pa : l) warm(b, pa);
+      warm(b, pl);
+      warm(b, o0);
+      const uint64_t o1 = l[0] + 24 * kLineBytes;   // bank 0
+      warm(b, o1);
+      const uint64_t T = b.t;
+      b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, pl)};
+      unsigned id = 10;
+      for (uint64_t d = 2; d != 40; ++d)
+        for (unsigned s = 0; s != kSlots; ++s, ++id) {
+          if (d == 9 && s == 3) b.reqs[T + d].push_back(st(3, 9, pl, 0, uint8_t(pat(pl, 0) ^ 0xff)));
+          else b.reqs[T + d].push_back(rd(s, id, d % 2 ? (s == 3 && d < 24 ? o0 : l[5 + s]) : l[1 + s]));
+        }
+      b.run(T + 200);
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.h.bins["dcu_park_go"] >= 1 && b.h.bins["dcu_park_free_access"] >= 1 && b.h.bins["dcu_park_hold"] >= 1,
+             "re-reads on a freed bank %llu (by an access %llu, by a hold %llu)",
+             (unsigned long long)b.h.bins["dcu_park_go"], (unsigned long long)b.h.bins["dcu_park_free_access"],
+             (unsigned long long)b.h.bins["dcu_park_hold"]);
+      EXPECT(b.h.bins["dcu_park_reread"] == b.h.bins["dcu_park_go"], "every re-read on a go: %llu of %llu",
+             (unsigned long long)b.h.bins["dcu_park_go"], (unsigned long long)b.h.bins["dcu_park_reread"]);
+      EXPECT(b.h.bins["dcu_park_hold_busy"] == 0, "no hold with work queued: %llu",
+             (unsigned long long)b.h.bins["dcu_park_hold_busy"]);
+      EXPECT(b.rsp(2) && b.rsp(9), "the parked answer and the store answered");
+  });
 
   // CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417, 423; TI-718): the model's bounds,
   // built from its Config, equal the params' derives at the defaults; a bank
@@ -1765,10 +1857,12 @@ int main(int argc, char **argv) {
       warm(b, bank0(3), 62);
       const uint64_t P = b.t;
       b.reqs[P] = {rd(0, 2, bank0(2)), rd(1, 1, bank0(1))};
-      // Every read a CE costs its bank a re-read and a rewrite: the -ce
-      // stream comes at half the rate, as MIU's credits would pace it (the
-      // bench does not model request credits).
-      const unsigned gap = v == 2 ? 4 : 2;
+      // Every read a CE costs its bank a re-read and a rewrite, and its
+      // park entry counts in the cap until the re-read's D7 (DI-153, MA rev
+      // 461): the -ce stream comes at a third of the rate, three accesses a
+      // lookup as the bound counts them, as MIU's credits would pace it
+      // (the bench does not model request credits).
+      const unsigned gap = v == 2 ? 6 : 2;
       for (unsigned k = 1; k != 120; ++k) b.reqs[P + gap * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
       b.run(P + 150 * gap);
       if (ignored) {

@@ -18,7 +18,8 @@
 #   dcu_bdat: test/dcu/bdat_tb.cpp, one bank's read side (the flop behind the
 #            macro, the recomputed check bits, the CE/UE event; DI-85, DI-87),
 #            and its controls noxor (the stored check bits left out of the
-#            syndrome) and cefirst (a CE named over a UE), which must fail
+#            syndrome), cefirst (a CE named over a UE) and ce2any (a UE asking
+#            for a CE's second answer), which must fail
 #   dcu_mshr: test/dcu/mshr_tb.cpp, one bank's miss buffers (merge, allocate,
 #            wait, bank order, the MLC offers and their payload, a fill's
 #            entry read, other banks' fills and frees), built at banks 0 and
@@ -36,6 +37,13 @@
 #            buffer first, the other late answers; a slot's credit checked
 #            after the choice; the go's slot and its promise), and its
 #            control rbf (CCV_CTL_RARB_REREAD_BEFORE_FILL), which must fail
+#   dcu_park: test/dcu/park_tb.cpp, one bank's parked answers (DCU tab rev
+#            219, "Where the park, pin and level sit"; DI-153's write stages:
+#            the entries, the merge, the re-read request and its go, the cap,
+#            the old bit, the pins with their write-in rows), at the params'
+#            k + i, and at k + i = 6 with the cap seen a cycle late (R = 7,
+#            DI-153 (5)); its controls pinbypass (park-pin-bypass) and capce
+#            (park-cap-ignores-ce), which must fail
 #   dcu_fill_mpick: test/dcu/mpick_tb.cpp, dcu_fill's cross-bank picks
 #            (g_mpick, folded in from dcu_mpick: DI-67) (the retry grant
 #            and its D2 port, the MLC send, its credits and payload), and its
@@ -141,6 +149,8 @@ test/dcu/cg-build.sh dcu_bdat_nx "$B/dcu_bdat_nx" >"$B/dcu_bdat_nx.build.log" 2>
 control dcu_bdat_nx noxor
 test/dcu/cg-build.sh dcu_bdat_cf "$B/dcu_bdat_cf" >"$B/dcu_bdat_cf.build.log" 2>&1
 control dcu_bdat_cf cefirst
+test/dcu/cg-build.sh dcu_bdat_c2 "$B/dcu_bdat_c2" >"$B/dcu_bdat_c2.build.log" 2>&1
+control dcu_bdat_c2 ce2any
 for seed in 1 2 3; do
   bench "dcu_mshr seed $seed" test/dcu/cg-build.sh dcu_mshr "$B/dcu_mshr" -- "$B/dcu_mshr/tb" --seed $seed
 done
@@ -178,4 +188,16 @@ done
 # (the DCU model's dcu-reread-before-fill); the gos must differ.
 test/dcu/cg-build.sh dcu_rarb_rbf "$B/dcu_rarb_rbf" >"$B/dcu_rarb_rbf.build.log" 2>&1
 control dcu_rarb_rbf rbf
+for seed in 1 2 3; do
+  bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
+done
+# k + i = 6 (R = 7, DI-153), the cap a cycle late as dcu_bctl takes it.
+PARK_G=-GNI=4 PARK_D=-DPARK_NE=6 \
+  bench "dcu_park k+i 6 cap lag" test/dcu/cg-build.sh dcu_park "$B/dcu_park6" -- "$B/dcu_park6/tb" --cap-lag 1
+test/dcu/cg-build.sh dcu_park_pb "$B/dcu_park_pb" >"$B/dcu_park_pb.build.log" 2>&1
+control dcu_park_pb pinbypass
+test/dcu/cg-build.sh dcu_park_cc "$B/dcu_park_cc" >"$B/dcu_park_cc.build.log" 2>&1
+control dcu_park_cc capce
+test/dcu/cg-build.sh dcu_park_rc "$B/dcu_park_rc" >"$B/dcu_park_rc.build.log" 2>&1
+control dcu_park_rc rrce
 exit $fail

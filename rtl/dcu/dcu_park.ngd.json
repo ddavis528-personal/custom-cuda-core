@@ -1,0 +1,155 @@
+{
+  "module": "dcu_park",
+  "ports": {
+    "av_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "ds_set_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "ds_way_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "ds_rid_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "ds_hit_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "ds_og_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "ds_miss_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "lost_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "vck_set_cc08h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "wck_set_cc08h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "wck_way_cc08h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_bctl inputs from dcu_park; dcu_park inputs from dcu_bctl and dcu_rarb)",
+      "date": "2026-12-05",
+      "why": "Flops on both sides: the carry and the checks' sets from dcu_bctl's flops, the lost bits and the go from dcu_rarb's (the tab's row: arrival 0)."
+    },
+    "go_cc08h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_rarb inputs from ccv_miu_dcu_req's valids (wire); dcu_bctl and dcu_park go inputs)",
+      "date": "2026-12-05",
+      "why": "The go reaches dcu_bctl and dcu_park straight from dcu_rarb's go flop (DI-144, MA rev 453); here it is data into want's flop, never an enable (CG-5)."
+    },
+    "want_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "rq_set_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "rq_way_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "rq_rid_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "rq_hit_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "rq_og_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "rq_miss_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "rq_ce_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "rq_first_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "cap_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "old_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "vpin_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "wpin_cc09h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
+      "date": "2026-12-05",
+      "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    }
+  }
+}
