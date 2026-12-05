@@ -872,8 +872,9 @@ Credit rules (TI-49):
 - AR 506 (.823780, rev 506; OI, OA rung) re:OI-321: ruled (b), a held
   drain's resume_pc names the held wait; amends AR 406/408 to "resume_pc =
   oldest unretired PC on every drained". OI implements (drain, checkParked
-  drops held_wait +1); OA to confirm the OOE drain text and OA 470's assertion.
-  RAU unchanged. Bookmarks for this read: OI 522, OA 618, WA 95, WI 54.
+  drops held_wait +1). OA's part closed (OA 619-620: OOE doc rev 414 names
+  the held wait; OA 470 carried no held exception). Only OI's landing is
+  open. RAU unchanged. Bookmarks for this read: OI 522, OA 620, WA 95, WI 54.
 - AR 505 (MA-68, barriers order memory): (A) ruled, every arrive is a
   CTA-scope release fence. OA 615-617 (a guarded arrive cracks into fence +
   arrive), RA 207-208, MA (3) closed with DI's CHECKs, TI-719 built behind
