@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-04): AR 505, TI 723, OA 617, OI 520,
+- **Bookmarks** (revs read through, 12-04): AR 506, TI 723, OA 617, OI 520,
   IS 212, RA 209, RI 124, CP 167, MA 441, DA 141, Conventions 24, MI 172,
   DI 171, WA 91, WI 39, PI 16, SW 5 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
@@ -869,6 +869,11 @@ Credit rules (TI-49):
 - DCU 64 sets now (512 on ti-nohit). CCV_L_PAGE_SHIFT 16.
 
 ## Open work (most urgent first)
+- AR 506 (.823780, rev 506; OI, OA rung) re:OI-321: ruled (b), a held
+  drain's resume_pc names the held wait; amends AR 406/408 to "resume_pc =
+  oldest unretired PC on every drained". OI implements (drain, checkParked
+  drops held_wait +1); OA to confirm the OOE drain text and OA 470's assertion.
+  RAU unchanged. Bookmarks for this read: OI 522, OA 618, WA 95, WI 54.
 - AR 505 (MA-68, barriers order memory): (A) ruled, every arrive is a
   CTA-scope release fence. OA 615-617 (a guarded arrive cracks into fence +
   arrive), RA 207-208, MA (3) closed with DI's CHECKs, TI-719 built behind
