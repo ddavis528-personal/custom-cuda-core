@@ -116,6 +116,17 @@ struct Rsp {
   /// (MA-68, AR 505: a store is answered once its bytes are in the line, and
   /// every answer from that fill reads the merged line).
   uint64_t merged = 0;
+  /// The park's entry state (DI-153, MA rev 460-461), on a parked answer:
+  /// lst, a late answer's entry whose first answer is still owed; ce, the
+  /// entry owes the CE's corrected second answer; fly, its re-read is in
+  /// flight until this cycle (the re-read's D7, then retired or kept);
+  /// stay, it is kept then (late and CE'd, or its re-read CE'd).
+  bool lst = false, ce = false, stay = false;
+  uint64_t fly = 0;
+  /// A CE entry's lookup, whose entry credit it holds until its re-read
+  /// reads (DCU tab, "Where the park, pin and level sit" (1)).
+  bool has_cfx = false;
+  Req cfx;
 };
 
 /// A request launched on ccv_dcu_mlc_req.
@@ -450,6 +461,14 @@ private:
     return false;
   }
   bool parkReread(unsigned b);
+  void parkTick();
+  /// A CE's entry, written at the read's D7 (seen from D8): merged into the
+  /// read's own lost entry if it parked, else a new entry (DI-153).
+  struct CePend {
+    uint64_t due;
+    Rsp e;
+  };
+  std::vector<CePend> ce_pend_;
   bool parkCapped(unsigned b) const;
   /// A late answer's response stage so far, read to now (MA rev 417).
   void rsCheck(uint64_t age, bool fill);
