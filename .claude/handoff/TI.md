@@ -103,7 +103,8 @@ background `while pgrep` wait.
    9606d8b3 and DI's 9259cbac3. MI's gate failed only dcu_unit (DI's
    dcu_test expects LQB 215/park 16/32): DI to move it, MI regates; hold
    further commits off TI-ceon (MI). gate-scratch/TI-next 7df38290 = ok()
-   fix (DI-145 (3)) + CCV_DCU_STORE_READ_BOUND 186 (MA rev 454): push after
+   fix (DI-145 (3)) + CCV_DCU_STORE_READ_BOUND 186 (MA rev 454) + a53d2d0b
+   synth-cache kept across gate-push (DI-152, TI-746): push after
    TI-ceon lands, with tasks 140 (WI-31), 141 (WI-32), 143 (WI-40, + 118);
    merge OI's pf55 a7004f28 first for the OOE sizes.
    Bookmarks in /home/user/ti-register-bookmarks.json.
