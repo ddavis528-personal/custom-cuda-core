@@ -46,7 +46,19 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    TI-750 applied READ_TO_SLOT 7 as 964ce518, NOT yet merged here: merge
    it, then the default park build is NE=6; recheck run-rtl's park lines),
    dcu_bdat ce2_cc09h (CE second answer, control ce2any). DI-154 (rev 192,
-   MA notified): OR flop <= 18.2 NGD. bctl hookup BLOCKED on DI-155
+   MA notified): OR flop <= 18.2 NGD. DI-155 RULED (MA rev 461-462):
+   (1) set on mshr's F+1 lead: fpa_cc05h already is (no mshr change);
+   bctl presents vck_set as a flop at F+2, vpin at F+3 masks the pick.
+   (2) cap stops tn, ta, tw (stopped lead = loser); not tr/tx/park.
+   (3) no av on park re-read; entry in flight to D7, re-read CE on a
+   non-ce entry -> ce, stays: DONE in dcu_park 03f59f379 (control rrce).
+   MODEL OWES: CE second answer via park CE entries (not bq_ ce_fix),
+   parkReread matching (3), control park-reread-ce-retires.
+   (4) free = (L-6 grants for L-5) or (want AND queue (waiters, aged
+   head) empty at L-6, then hold L-5's arbitration); no fill turning held
+   by L-3. Mispredict at L-4 waits as a loser behind the go. Bins: holds,
+   holds w/o go, delayed mispredicts; control park-hold-busy (model and
+   RTL). Back to MA if S1 moves > 0.2%. Was: bctl hookup on DI-155
    (rev 193-194, MA notified): (1) victim pin cycle (propose set on
    mshr's F+1 lead), (2) which reads cap stops, (3) no av on park re-read,
    (4) bctl's free bit vs half-rate bank (L-4 must be idle; mispredict
