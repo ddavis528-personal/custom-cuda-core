@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 462,
-DA 141, MI 181, WA 91, DI 194, TI 740, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
+Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 463,
+DA 141, MI 181, WA 91, DI 195, TI 740, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -126,4 +126,10 @@ this file's git log (the trim commit after 5bcf2f43).
    DI-155 (4) (MA 462; DCU tab rev 239): free bit = L-5 granted, or want AND
    bank queue empty at L-6 (hold L-5 idle); no bound moves; mispredict
    re-read waits behind a go; bins + control park-hold-busy.
+   DI-156 (MA 463; DCU tab rev 240): 460-461 modeled clean; free bit cost
+   -4.3% cm128 + RSP overruns from model's lost gos (go at L-6, slot at
+   L-3). Ruled (c): model's go mirrors rarb at L-5 (slot check inside),
+   re-price: cm128 within 0.5% of old re-read, RSP CHECK quiet at 35. Fail
+   -> (b) retry in window or (a) half-rate-derived bound. PARK_FREE off
+   until it passes. Booked-write term through L-2 (CHECK).
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
