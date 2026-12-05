@@ -12,7 +12,7 @@
 //===----------------------------------------------------------------------===//
 module ooe_rob_tb #(
   parameter int S = 4,
-  parameter int D = 32,
+  parameter int D = 36,
   parameter int RP = 2,
   parameter int A = 4,
   parameter int ND = 7,

@@ -906,6 +906,20 @@ fi
 # (l1_late=4), so nothing recovers there (0, as under MIU's model), and
 # ldpar's second recovery away (1): hit and ldpar keep ue_recover covered.
 cover() { sed -n 's/^COVER //p' "$1" | tr ' ' '\n' | sed -n "s/^$2=//p"; }
+# ok: a run ended clean (field checks) and each named cover bin holds its
+# value; it prints why not, or nothing. Defined before its first use, the
+# dcu_drops check (DI-145 (3)): called before it, bash ran no function and
+# the check passed whatever the log said.
+ok() {   # $1 log, then cover bins name=value; prints why not, or nothing
+  local log=$1 why="" kv; shift
+  for kv in finished=1 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 violations=0; do
+    [ "$(field "$log" "${kv%%=*}")" = "${kv#*=}" ] || why="$why ${kv%%=*}=$(field "$log" "${kv%%=*}")"
+  done
+  for kv in "$@"; do
+    [ "$(cover "$log" "${kv%%=*}")" = "${kv#*=}" ] || why="$why ${kv%%=*}=$(cover "$log" "${kv%%=*}")"
+  done
+  echo "${why# }"
+}
 # Pins that hold only for the stubs' timing (DI-3, MI-4): under a block's
 # model (CCV_DCU_IMPL=model, CCV_MIU_IMPL=model) its row here replaces the
 # kernel's bin of that name. A row is the implementations it holds under
@@ -1845,10 +1859,12 @@ else
   # one (an exited or demoted warp gets none), and PCA drops a killed warp's
   # late rows instead of building its context again. Each run below hung to
   # the cycle cap before, under the RAU model; the controls bring it back.
+  # pf55 turned OOE's demote fallback off (OI-305 (18)), so these kernels
+  # would never demote; the loop turns it back on (OI-323, re:TI-753).
   why=""; fx=0; fd=0; pd=0
   for c in swap:1 transp4:2 predmerge:3 provswap:1 provswap:2 stall:1; do
     L="$B/kernel_mcekill_${c%%:*}_${c#*:}.log"
-    CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=${c#*:} "$SKEL" --kernel "build/oracle/${c%%:*}/oracle.jsonl" >"$L" 2>&1
+    CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=${c#*:} "$SKEL" --kernel "build/oracle/${c%%:*}/oracle.jsonl" >"$L" 2>&1
     [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why $c"
     fx=$((fx + $(cover "$L" fet_kill_exited))); fd=$((fd + $(cover "$L" fet_kill_demoted))); pd=$((pd + $(cover "$L" pca_kill_drop)))
   done
@@ -1859,10 +1875,10 @@ else
     [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why vadd6/rau=$r"
   done
   L="$B/kernel_mcekill_brk_fet.log"
-  CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
+  CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
   grep -q '^CHECK rau: the kill never completed: no ack at its epoch from fet' "$L" || why="$why fet-kill-waits-exited"
   L="$B/kernel_mcekill_brk_pca.log"
-  CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-kill-keeps-late >"$L" 2>&1
+  CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-kill-keeps-late >"$L" 2>&1
   grep -q '^CHECK rau: the kill never completed: no ack at its epoch from pca' "$L" || why="$why pca-kill-keeps-late"
   [ "$fx" -gt 0 ] && [ "$fd" -gt 0 ] && [ "$pd" -gt 0 ] || why="$why bins(exited=$fx demoted=$fd pca_drop=$pd)"
   if [ -z "$why" ]; then
@@ -1872,11 +1888,16 @@ else
   fi
 fi
 # cfg's progress_threshold carries CCV_RAU_P (WA rev 62 (d)): transp4 under
-# the fallback policy declines no demotion at the default P, and three at a
-# P no restored warp reaches, which only the cfg can have told RAU.
+# the fallback policy declines no demotion at the default P, and some at a
+# P no restored warp reaches, which only the cfg can have told RAU. OOE's
+# head-stall report is off by default since OA 585 (1); the fallback policy
+# needs it, so this run sets it. At pf55's sizes (ROB 36) the legacy 50
+# (kDemotionThreshold) leaves transp4 three demotions, none retriggered before
+# P, so nothing to decline; 40 gives 0 at P=8 and 26 at P=1000 (OI-320).
 L="$B/kernel_transp4_p.log"
-CCV_RAU_DEMOTE=fallback "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
-CCV_RAU_DEMOTE=fallback CCV_RAU_P=1000 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L.1000" 2>&1
+FB="CCV_OOE_CONFIG=demote_fallback=40"
+env "$FB" CCV_RAU_DEMOTE=fallback "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
+env "$FB" CCV_RAU_DEMOTE=fallback CCV_RAU_P=1000 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L.1000" 2>&1
 if [ "$(cover "$L" decline_P)" = 0 ] && [ "$(cover "$L.1000" decline_P)" -gt 0 ] &&
    grep -q "finished=1 .*check_failures=0" "$L" && grep -q "finished=1 .*check_failures=0" "$L.1000"; then
   say "CCV_RAU_P through cfg's progress_threshold" "PASS (transp4: decline_P 0 at P=8, $(cover "$L.1000" decline_P) at P=1000)"
@@ -2562,16 +2583,6 @@ fi
 # after the instructions it retired. Restored, it resumes at that boundary
 # and must still end where ccv-sim does. Every kernel passes so; stall and
 # swap (six warps, four slots) are held to the whole round trip.
-ok() {   # $1 log, then cover bins name=value; prints why not, or nothing
-  local log=$1 why="" kv; shift
-  for kv in finished=1 order=ok gpr_mismatch=0 pred_mismatch=0 mem_mismatch=0 check_failures=0 violations=0; do
-    [ "$(field "$log" "${kv%%=*}")" = "${kv#*=}" ] || why="$why ${kv%%=*}=$(field "$log" "${kv%%=*}")"
-  done
-  for kv in "$@"; do
-    [ "$(cover "$log" "${kv%%=*}")" = "${kv#*=}" ] || why="$why ${kv%%=*}=$(cover "$log" "${kv%%=*}")"
-  done
-  echo "${why# }"
-}
 # The testbench's latency, CCV_TB_LATENCY +- CCV_TB_JITTER drawn per answer
 # from CCV_TB_SEED (DA rev 132, AR 412 (1)): with jitter on, a later Get's
 # answer overtakes an earlier one's (tb_overtaken) and transp4 still ends as
@@ -3425,6 +3436,24 @@ if [ "$n" -ge 1 ]; then
   say "--break guarded-arrive: DEC refuses it" "PASS ($n arrives)"
 else
   bad "--break guarded-arrive" "no DEC refusal: $(grep '^KERNEL' "$L")"
+fi
+
+# PI's PCA model in the kernels (PI-1, TI-749; test/pca/test-plan.md K9):
+# transp4 demoted at 760 under concurrent migrations reaches a bank stall
+# and the 6-cycle write wait, and runs clean. Its control: the same run
+# under the stub writes no PCA stats, so the line reads the model it names.
+L="$B/kernel_pca_k9.log"; J="$B/kernel_pca_k9.json"; rm -f "$J" "$J.stub"
+CCV_PCA_IMPL=model CCV_PCA_STATS="$J" CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 \
+  "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
+CCV_PCA_IMPL=stub CCV_PCA_STATS="$J.stub" CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 \
+  "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L.stub" 2>&1
+bs=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["counters"]["bank_stall"])' "$J" 2>/dev/null)
+ww=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["counters"]["max_write_wait"])' "$J" 2>/dev/null)
+if [ "$(field "$L" finished)" = 1 ] && [ "$(field "$L" check_failures)" = 0 ] && [ "$(field "$L" gpr_mismatch)" = 0 ] &&
+   [ "${bs:-0}" -gt 0 ] && [ "$ww" = 6 ] && [ ! -e "$J.stub" ]; then
+  say "PCA model: transp4 at:760 stalls a bank (K9)" "PASS (bank_stall=$bs max_write_wait=$ww; the stub writes no stats)"
+else
+  bad "PCA model: transp4 at:760 stalls a bank (K9)" "bank_stall=${bs:-none} max_write_wait=${ww:-none} stub_stats=$([ -e "$J.stub" ] && echo yes || echo no): $(grep '^KERNEL' "$L")"
 fi
 
 "$SKEL" --kernel "$K" --break memop-ordering >"$B/kernel_memop-ordering.log" 2>&1

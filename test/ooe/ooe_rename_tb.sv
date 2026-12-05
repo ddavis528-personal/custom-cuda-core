@@ -19,7 +19,7 @@ module ooe_rename_tb #(
   parameter int PW = 6,
   parameter logic [GW-1:0] GZERO = '1,
   parameter logic [PW-1:0] PZERO = '1,
-  parameter int N  = 45,
+  parameter int N  = 62,
   parameter int NR = 30,
   parameter int NU = 8,
   parameter int G  = 8,

@@ -8005,6 +8005,21 @@ static std::unique_ptr<Block> makeRau(int inst, Kernel &k) {
   return std::make_unique<Rau>(inst, k);
 }
 
+/// PI's PCA model (sim/pca/; PI-1, TI-749): CCV_PCA_IMPL=model selects it,
+/// CCV_PCA_IMPL=stub (the default) the stub, until the model passes M0.
+std::unique_ptr<Block> makePcaModel(int inst, Kernel &k);
+
+static std::unique_ptr<Block> makePca(int inst, Kernel &k) {
+  const char *impl = std::getenv("CCV_PCA_IMPL");
+  const std::string v = impl ? impl : "";
+  if (v == "model") return makePcaModel(inst, k);
+  if (!v.empty() && v != "stub") {
+    std::fprintf(stderr, "CCV_PCA_IMPL=%s: not stub or model\n", v.c_str());
+    std::abort();
+  }
+  return std::make_unique<Pca>(inst, k);
+}
+
 std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {
   if (inst < 0) return std::make_unique<Testbench>(inst, k);
   switch (kBlkInsts[inst].type) {
@@ -8018,7 +8033,7 @@ std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {
   case Blk::MLC:  return std::make_unique<Mlc>(inst, k);
   case Blk::EXB:  return std::make_unique<Exb>(inst, k);
   case Blk::RAU:  return makeRau(inst, k);          // CCV_RAU_IMPL
-  case Blk::PCA:  return std::make_unique<Pca>(inst, k);
+  case Blk::PCA:  return makePca(inst, k);          // CCV_PCA_IMPL
   case Blk::CRU:  return std::make_unique<Cru>(inst, k);
   case Blk::SYU:  return std::make_unique<Syu>(inst, k);
   case Blk::SPM:  return std::make_unique<Spm>(inst, k);

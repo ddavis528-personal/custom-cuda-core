@@ -35,10 +35,10 @@ module ooe_rencred #(
   parameter int S  = 4,                  // tier-1 slots (CCV_TIER1_WARPS)
   parameter int A  = 4,                  // rename width, and allocation ports per RS class (CCV_ISSUE_WIDTH)
   parameter int NR = 30,                 // RS RCU entries (CCV_P_RS_RCU)
-  parameter int NM = 15,                 // RS MIU entries (CCV_P_RS_MIU)
+  parameter int NM = 32,                 // RS MIU entries (CCV_P_RS_MIU)
   parameter int NG = 192,                // GPR names (CCV_P_PHYS_REGS)
   parameter int NP = 48,                 // predicate names (CCV_P_PRED_REGS)
-  parameter int RD = 32,                 // ROB slots per warp (CCV_P_ROB_DEPTH)
+  parameter int RD = 36,                 // ROB slots per warp (CCV_P_ROB_DEPTH)
   parameter int F  = 4,                  // ooe_rs's prompt free count, per class (TI-19's cap)
   localparam int LR = $clog2(NR + 1),
   localparam int LM = $clog2(NM + 1),

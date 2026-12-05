@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-04. Keep this current at every task's end; it is what
+Updated 2026-12-05. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -73,6 +73,48 @@ background `while pgrep` wait.
 - Disk: scratchpad priv/ and ~/.cache/ccache untouched: ask Daniel first.
 
 ## In flight / next (in this order)
+0000. After the cache gate (no skeleton runs beside it): settle the
+   check-kernel.sh conflict MI flagged between the CE flip (fcd438528 on
+   ccr-58815650-0ch1hh: hit/transp4/spinwait ce_second_answer=4/68/>0) and
+   OI's pf55 a7004f28 (same lines as l1_ecc_fix=4/62/>0): keep
+   ce_second_answer, re-measure transp4's pin under pf55's OOE sizes. Use
+   sweep-merge.sh (git merge hangs on the 3 bases). TI-ceon bundle LANDED
+   via MI (fcd438528): rebase TI-next to drop e3ad85a3 and below.
+000b. PI-12 (TI-749 rev 739, task 129): makePca batch NEXT, bundled with the
+   cache cap gate: merge ccr-d7928e6a-vw8cq0@2319c899; makePca/CCV_PCA_IMPL ->
+   makePcaModel(int inst, Kernel &k); blocks.list pca_core/pca_block + -Isim/pca;
+   gate-scope sim/pca,test/pca (+rtl/pca to formal); check-pca-unit ('pca-test:
+   all passed', 37 tests); check-pca-formal (test/pca/run-formal.sh);
+   CCV_PCA_EVLOG; K9 line transp4 RAU_CONCURRENT=1 DEMOTE=at:760 PCA_IMPL=model,
+   bank_stall + max_write_wait=6. No lockstep/evmon copies. Ring PI on landing.
+000c. DI-153: READ_TO_SLOT 7 + derives (964ce518), TI-750 rev 740, MA+DI notified.
+000d. DI-156: brk park-reread-ce-retires (029c8a70), TI-751 rev 741.
+000a. MI-158 (4) DONE: cr_cnt_miu_out unit + bench LATE_COUNT, 3863c11d on
+   ti-ceon (gate-scratch/TI-next), answered TI-747 (rev 736), MI notified.
+   MI-159: thr_q required 0 in cr_cnt.ngd.json (ed583bea), TI-748 rev 738.
+   Ships with TI-next's rebase/push.
+000. CACHE (Daniel 12-05: "build it", heavy untouched units are the
+   bottleneck). /home/user/ti-cache (branch ti-cache, backup
+   gate-scratch/TI-cache): 59ae834e (.verilator + synth-cache kept) +
+   3d340dda (root-relative synth_key; tools/cache-fetch.py in gate-push
+   before a scoped gate; tools/cache-publish.sh from CI on release push,
+   job permission contents: write; CLAUDE.md) + 04f32607 release merge.
+   Sessions CANNOT create/edit releases (platform 403), so CI publishes.
+   Gate job /root/ccv-logs/job-gate-push-20261205-021116-3129.log. After
+   it lands: row to every agent (TI-747) + notices; confirm CI's next
+   release run publishes synth-cache-<sha>.tgz, then a scoped gate's
+   "cache-fetch: merged" line and the hit rate. Same commits also sit on
+   ti-ceon (TI-next) -- drop them there when rebasing TI-next.
+   NEXT: cherry-pick 322c7f71 (LRU cap, --prune, 6 GB) onto the landed
+   cache tip and gate it with the pf55 x CE-flip check-kernel fix.
+00. OI-321 (b) / OI-322 (OA rev 619, OA-618): both TI halves on scratch for
+   OI to merge with oi-oa618 and gate together. gate-scratch/TI-heldpc
+   848ff856 (checkParked: no held_wait +1; TI-744 rev 733) and
+   gate-scratch/TI-killfree 5ff956b5 (stub MIU onKill -> killFree: stores
+   dropped, unstarted memops replayed, late address dropped, atomics kept;
+   break kill-keeps-memops + check-kernel line; TI-745 rev 734, rung OI).
+   Worktree /home/user/ti-heldpc on OI's 4c217fd5. Nothing for TI until OI
+   reports.
 0. Task 137 (ti-kh, /home/user/ti-kh, ff5ab7e9 on gate-scratch/TI-kh, built):
    FET waits only on live warps at a machine-check kill, PCA drops late rows
    of killed warps (WI re:MI-149); breaks fet-kill-waits-exited and
@@ -88,6 +130,18 @@ background `while pgrep` wait.
    ce-second-drop (DCU model); ce_second_answer lines. Merge DI's 9259cbac3
    (gate-scratch/DI-ce-on) over it; check against MI's 12dc67648 (asked MI
    for gate-scratch/MI-ceon, TI-732); ring MI, who merges, gates, pushes.
+   State: TI side done and checked with the models (ti-ceon-x, never pushed).
+   gate-scratch/TI-ceon tip e3ad85a3 = SWEEP-1 merge + PI-14 selftest +
+   RAU_FIND_CYCLE require + DI-143 (READ_TO_SLOT 5: PARK 40, RSP 33, LQ 219;
+   TI-740 rev 729, rung MI, DI, MA). Waiting on MI to gate it with MI's
+   9606d8b3 and DI's 9259cbac3. MI's gate failed only dcu_unit (DI's
+   dcu_test expects LQB 215/park 16/32): DI to move it, MI regates; hold
+   further commits off TI-ceon (MI). gate-scratch/TI-next 7df38290 = ok()
+   fix (DI-145 (3)) + CCV_DCU_STORE_READ_BOUND 186 (MA rev 454) + a53d2d0b
+   synth-cache kept across gate-push (DI-152, TI-746): push after
+   TI-ceon lands, with tasks 140 (WI-31), 141 (WI-32), 143 (WI-40, + 118);
+   merge OI's pf55 a7004f28 first for the OOE sizes.
+   Bookmarks in /home/user/ti-register-bookmarks.json.
 2. Task 139: barrier-no-release control (transp4 CCV_MIU_HOLD_STORE=300,
    CCV_BAR_RELEASE=0 fails) + DI's store-answer-before-merge line, after
    OI's barNop() reads rs_miu.
