@@ -647,6 +647,10 @@ struct Config {
   /// unsent checkpoint frees in place, so they land after the kill's epoch
   /// notice freed the warp's checkpoints in FET (V-46).
   bool inject_kill_free_kept = false;
+  /// OI-321's control (AR-506): a held drain's resume_pc is the PC past
+  /// the wait (the old encoding), so a pc_kept drain after the held restore
+  /// resumes the warp past its barrier (widebar's parked check, swap mode).
+  bool inject_held_resume_past = false;
   /// ROB slice 2's timing (OI-86): a branch's resolution (squash, RAT
   /// restore, redirect, checkpoint free) acts resolve_lag cycles after it
   /// completes, the redirect then leaving from flops (with DA, OA's rev

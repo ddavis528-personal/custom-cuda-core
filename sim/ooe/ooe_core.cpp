@@ -59,6 +59,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"full_rows", &full_rows},
                                      {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
+                                     {"inject_held_resume_past", &inject_held_resume_past},
                                      {"inject_no_memop_credit", &inject_no_memop_credit}, {"a3_credit_free", &a3_credit_free}, {"inject_a3_credit", &inject_a3_credit},
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
                                      {"inject_safe_cancels", &inject_safe_cancels},
@@ -3287,6 +3288,20 @@ void Core::control() {
     s.resume_pc = s.count ? s.rob[s.head].u.pc : s.next_pc;
     if (!s.count)
       for (const Uop &u : decq_) if (u.warp == w) { s.resume_pc = u.pc; break; }
+    // OI-321 (AR-506, OA-619; ruling (b)): a warp held behind a retired
+    // converged wait drains at the wait itself, the architectural PC once
+    // FET steps its lanes back to it (TI-40), so RAU's parked record, and a
+    // later pc_kept drain (AR 408), resume there. FET's beat is unchanged
+    // (target_pc past the wait, rewind_held). inject_held_resume_past: the
+    // old PC, past the wait.
+    if (s.bar_hold && s.bar_retired && !s.count && !cfg_.inject_held_resume_past) {
+      const uint64_t wait_pc = s.next_pc - (s.bar_long ? 4 : 2);
+      if (s.resume_pc != s.next_pc)
+        err("OI-321: warp %u held behind its wait at %#llx drains with %#llx unretired past it", w,
+            (unsigned long long)wait_pc, (unsigned long long)s.resume_pc);
+      s.resume_pc = wait_pc;
+      count("demote.held_resume_wait");
+    }
     // The rewind (TI-24 (3), OA's revs 150-151): each lane's oldest
     // unretired uop, across the ROB and then the decode queue, lanes that
     // share a PC merged into one beat, oldest first. Lanes with none keep

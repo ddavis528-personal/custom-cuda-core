@@ -2767,6 +2767,23 @@ elif [ "$n" -gt 0 ]; then
 else
   bad "atom-rec-release-a1 (atomkill, MIU model)" "no A3 refused: $(grep '^KERNEL' "$clog")"
 fi
+# OI-321 (AR-506, OA-619): a held drain's resume_pc names the wait, so
+# widebar's warps parked after a held restore resume at ccv-sim's next PC
+# (swap mode). The control drains past the wait, the old encoding.
+WB="CCV_RAU_IMPL=model CCV_RAU_MODE=swap"
+CCV_ORACLE_DIR="$B/rau-kernels" tools/gen-oracle.sh test/rau-kernels/widebar >"$B/oracle_widebar.log" 2>&1
+log="$B/kernel_widebar_held.log"
+env $WB "$SKEL" --kernel "$B/rau-kernels/widebar/oracle.jsonl" >"$log" 2>&1
+clog="$B/kernel_widebar_resume-past.log"
+env $WB CCV_OOE_CONFIG=inject_held_resume_past=1 "$SKEL" --kernel "$B/rau-kernels/widebar/oracle.jsonl" >"$clog" 2>&1
+n=$(grep -c "^CHECK parked warp [0-9]* resumes at" "$clog")
+if [ "$(field "$log" finished)" != 1 ] || grep -q '^CHECK parked\|OI-321' "$log"; then
+  bad "widebar, a held drain resumes at its wait (OI-321)" "$(grep -m1 '^CHECK parked\|OI-321' "$log") $(grep '^KERNEL' "$log")"
+elif [ "$n" -gt 0 ]; then
+  say "widebar: a held drain resumes at its wait (OI-321)" "PASS (inject_held_resume_past: $n parked)"
+else
+  bad "inject_held_resume_past (widebar)" "no parked check failed: $(grep '^KERNEL' "$clog")"
+fi
 log="$B/kernel_mce-no-exempt.log"
 CCV_MIU_IMPL=model CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/predlane/oracle.jsonl --break mce-no-exempt >"$log" 2>&1
 if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
