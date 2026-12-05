@@ -55,8 +55,42 @@ public:
     k.restores = core_knobs_.restore;
   }
   const char *kind() const override { return "rau"; }
+  // CCV_RAU_BINS=1 (as MIU's CCV_MIU_PBINS): every bin in R::kBins, zeros
+  // included, on stderr at the end, kCoverBins or not (WI-19's list).
+  ~RauModel() override {
+    printStats();
+    if (envs("CCV_RAU_BINS", "0") == "0") return;
+    std::fprintf(stderr, "RAUBINS");
+    for (const char *b : R::kBins) {
+      const auto it = bins_.find(b);
+      std::fprintf(stderr, " %s=%llu", b, (unsigned long long)(it == bins_.end() ? 0 : it->second));
+    }
+    std::fprintf(stderr, "\n");
+    // CCV_RAU_STATS=1: the M0 result's RAU stats (WA's J4), every one by
+    // name with its zero: the 19 counters of the CSR map's 0x40-0x88 row,
+    // then rau.drain_wait, rau.mig_done_max, the sticky kill status and the
+    // fault identity. A host result file is TI-691 (12)'s; until then, stderr.
+  }
+
+  void printStats() const {
+    if (envs("CCV_RAU_STATS", "0") == "0") return;
+    static const char *const kJ4[] = {
+        "launches", "admissions", "admit_wait_ctx", "admit_wait_cta", "admit_wait_spm", "admit_wait_bar",
+        "admit_wait_dirty", "demotions", "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_place",
+        "decline_mig_cap", "decline_kill", "restores", "fallbacks", "kills_host", "kills_fault", "kills_machine",
+        "drain_wait", "mig_done_max", "pf57_max", "pf58_max", "first_beat", "reset_zero_done", "first_launch", "sticky_out", "sticky_origin", "fault_valid", "fault_tag", "fault_ctaid",
+        "fault_warp_in_cta", "fault_warp_id", "fault_writes"};
+    const auto st = core_.stats();
+    std::fprintf(stderr, "RAUSTATS");
+    for (const char *n : kJ4) {
+      const auto it = st.find(n);
+      std::fprintf(stderr, " rau.%s=%llu", n, (unsigned long long)(it == st.end() ? 0 : it->second));
+    }
+    std::fprintf(stderr, "\n");
+  }
 
 private:
+  std::map<std::string, uint64_t> bins_;   ///< every core bin hit (CCV_RAU_BINS)
   R::Knobs core_knobs_;
   R::Core core_;
   bool armed_ = false;
@@ -87,7 +121,10 @@ private:
     // MI-95's stopgap: an unowed MIU ready is dropped into its bin while on;
     // off once MI counts demotions only (MI-115), and then it fails.
     n.miu_strays = envs("CCV_RAU_MIU_STRAYS", "1") != "0";
-    n.brk = k.brk;
+    // CCV_RAU_BREAK=<control> (as MIU's CCV_MIU_BREAK): a core control
+    // the host's --break list does not name runs in a kernel (MI-145's
+    // ignore-drain under CCV_MIU_HOLD_STORE). --break wins when both are set.
+    n.brk = (k.brk.empty() || k.brk == "none") ? envs("CCV_RAU_BREAK", "none") : k.brk;
     core_knobs_ = n;
     return n;
   }
@@ -95,7 +132,7 @@ private:
   R::Hooks hooks() {
     R::Hooks h;
     h.fail = [this](const std::string &m) { k_.fail("rau: %s", m.c_str()); };
-    h.hit = [this](const char *b) { k_.hit(b); };
+    h.hit = [this](const char *b) { k_.hit(b); ++bins_[b]; };
     h.note = [this](const char *what, unsigned v) { note(what, v); };
     h.drained = [this](const R::Drained &d) { drainedCheck(d); };
     return h;
