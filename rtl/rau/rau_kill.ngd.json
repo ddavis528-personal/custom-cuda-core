@@ -68,10 +68,10 @@
       "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
     },
     "kgrid_ca01h": {
-      "arrival": 9.0,
-      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "arrival": 8.0,
+      "by": "WA's re:WI-49 (RAU tab, Port budgets)",
       "date": "2026-12-05",
-      "why": "Boundary-fed: wired to RAU's boundary, driven by the wrapper's boundary flop; kill_grid's in-side budget is 16, arrival 25 less it."
+      "why": "Boundary-fed: wired to RAU's boundary, driven by the wrapper's boundary flop; kill_grid's in-side budget is 17, arrival 25 less it."
     },
     "kkind_ca02h": {
       "required": 0.0,
@@ -110,10 +110,10 @@
       "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
     },
     "kreq_ca01h": {
-      "arrival": 12.0,
-      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "arrival": 11.0,
+      "by": "WA's re:WI-49 (RAU tab, Port budgets)",
       "date": "2026-12-05",
-      "why": "Boundary-fed: wired to RAU's boundary, driven by the wrapper's boundary flop; kill_req's in-side budget is 13, arrival 25 less it."
+      "why": "Boundary-fed: wired to RAU's boundary, driven by the wrapper's boundary flop; kill_req's in-side budget is 14, arrival 25 less it."
     },
     "krk_ca02h": {
       "required": 0.0,
