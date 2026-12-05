@@ -30,8 +30,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, "build")
 STAMP = ".verilator"
 # Made without Verilator, and slow to remake: the compiler snapshot is
-# fetched and built by tools/fetch-compiler.sh, the oracles run from it.
-KEEP = {"compiler", "compiler.git", "oracle"}
+# fetched and built by tools/fetch-compiler.sh, the oracles run from it,
+# and the synthesis cache, whose key holds Yosys's version and every file a
+# run reads, never Verilator's (DI-152: with it cleared here, no scoped gate
+# ever hit the cache). A full gate clears the cache itself.
+KEEP = {"compiler", "compiler.git", "oracle", "synth-cache"}
 
 
 def version():
@@ -73,17 +76,18 @@ def selftest():
         b = os.path.join(t, "build")
 
         def fill():
-            for d in ("skel", "compiler", "oracle"):
+            for d in ("skel", "compiler", "oracle", "synth-cache"):
                 os.makedirs(os.path.join(b, d), exist_ok=True)
                 open(os.path.join(b, d, "f"), "w").write(d)
             open(os.path.join(b, "top.log"), "w").write("x")
 
         fill()
         # 1. No record: whatever made build/ is unknown, so it is cleared,
-        #    and the compiler snapshot and the oracles stay.
+        #    and the compiler snapshot, the oracles and the synthesis cache
+        #    stay (DI-152).
         stamp(b, "Verilator 1")
         left = sorted(os.listdir(b))
-        if left != sorted(["compiler", "oracle", STAMP]):
+        if left != sorted(["compiler", "oracle", "synth-cache", STAMP]):
             bad.append("a build/ with no record kept %s" % left)
         # 2. The same version clears nothing.
         fill()
@@ -94,6 +98,8 @@ def selftest():
             bad.append("another Verilator's build/ was not cleared")
         if not os.path.exists(os.path.join(b, "compiler", "f")):
             bad.append("the compiler snapshot was cleared with it")
+        if not os.path.exists(os.path.join(b, "synth-cache", "f")):
+            bad.append("the synthesis cache was cleared with it (DI-152)")
         rec = os.path.join(b, STAMP)
         if not os.path.exists(rec) or open(rec).read().strip() != "Verilator 2":
             bad.append("the record was not rewritten")
@@ -102,7 +108,7 @@ def selftest():
     for x in bad:
         sys.stderr.write("build-stamp selftest: %s\n" % x)
     if not bad:
-        print("  a build/ made by another Verilator is cleared (3 controls)")
+        print("  a build/ made by another Verilator is cleared (4 controls)")
     return 1 if bad else 0
 
 
