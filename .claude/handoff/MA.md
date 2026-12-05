@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 464,
-DA 141, MI 181, WA 91, DI 196, TI 742, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
+Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 465,
+DA 141, MI 181, WA 91, DI 197, TI 742, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -138,4 +138,11 @@ this file's git log (the trim commit after 5bcf2f43).
    D3 carry (window check->first write covered; tag CHECK quiet fill-heavy
    + ECC). pcap/vpin arrival 0 by MA. Sticky aged ok. TI-752 FYI: scoped
    gates seed synth-cache from release.
+   DI-158 (MA 465; DCU tab rev 242): gap check->W ruled (b), not the
+   model's write-time pin hold (unbounded vs credit require): a read of a
+   checked/reserved victim never parks (no-park bit at D1); lost -> relook
+   + miss, CE -> second answer from that miss (DI derives bound < TIMEOUT_MEM);
+   model drops FillW pin hold; control victim-hit-parks. flv/fls arrival 0.
+   Snapshot 4(NFW-1)+2 ok, but DI owes the worst pin-wait of a pinned-out
+   slot vs FILL_MERGE_MAX credit require (else cap counts reservations).
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
