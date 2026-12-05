@@ -20,6 +20,7 @@
 //===----------------------------------------------------------------------===//
 #include "ooe_core.h"
 #include "ccv_interfaces.h"
+#include "ccv_event_ids.h"
 
 #include <algorithm>
 #include <functional>
@@ -130,6 +131,9 @@ struct Op {
   /// FET fetches no further; final, the mark FET sends (the last exit's, or
   /// under the control the exit before it).
   bool last = false, final = false;
+  /// OA 585 (16): another uop of this instruction follows (TI-36's cracked
+  /// instructions): the next op's tid shares this one's seq (uidSeq).
+  bool more = false;
   int srd = -1;                  ///< kLane: an srd identity OOE substitutes (A-25, O-64)
   bool pred_only = false;        ///< kLoad: ld.pred, its only destination predicate pdst (TI-36)
   bool local = false;            ///< a memop: an interleaved local form, no base (IS-19, O-69)
@@ -350,6 +354,9 @@ struct Env {
     uint64_t wrong_branch_tid = 0;
     unsigned junk = 0;
     std::vector<uint64_t> retired;
+    bool crack_open = false;         ///< the last op fetched had more: the next shares its seq
+    uint32_t crack_seq = 0;
+    uint16_t crack_sub = 0;
     std::map<uint64_t, unsigned> ckpt_of;   ///< branch tid -> checkpoint
     // TI-21's swap: parked (not in a slot), ready from ready_at, restored at
     // least once (P applies), and the fill its demoting miss waits for.
@@ -806,7 +813,10 @@ struct Env {
           x.live |= 1u << ck;
           x.taken_order.push_back(ck);
         }
-        const uint64_t tid = next_tid++;
+        uint64_t tid;
+        if (x.crack_open) tid = uint64_t(++x.crack_sub) << ccv::kUidSubLsb | x.crack_seq;
+        else { tid = next_tid++; x.crack_sub = 0; x.crack_seq = uint32_t(tid); }
+        x.crack_open = o.more;
         op_of[tid] = o;
         correct[tid] = corr;
         Uop u = makeUop(o, x.id, tid, x.epoch, ck);
@@ -2577,40 +2587,140 @@ void testWidthFromTable() {
   EXPECT(!held, "renaming at DEC's width should break the committed-width assertion");
 }
 
-/// AR's rev 118: the MLC trigger's threshold governs RAU's MLC policy. With
-/// the MLC threshold at 100 and the fallback at 50, a head load that misses
-/// L1 and stays out past both reports the fallback's stall first, without
-/// mlc_miss_seen, and the MLC trigger some 50 cycles later. The control has
-/// the fallback's report claim the miss, so RAU would demote at 50.
-bool mlcTrigger(bool control) {
+/// OA 585 (1), (2), (4): the MLC trigger alone reports a head stall. With
+/// the threshold at 100 and a head load out some 600 cycles, the first
+/// stalled report comes past 100 with mlc_miss_seen and memops_out 1, none
+/// before it, and it is re-reported every 100 cycles while the same head
+/// stays stalled. Controls: `legacy`, the old fallback report at 50 (it
+/// reports before the MLC trigger, without the miss); `norearm`, one
+/// report per head.
+bool mlcTrigger(bool legacy, bool norearm) {
   Config c = baseConfig();
   c.demote_mlc_miss = 100;
-  c.demote_fallback = 50;
-  c.inject_fallback_claims_mlc = control;
+  if (legacy) c.demote_fallback = 50;
+  c.inject_mlc_no_rearm = norearm;
   Env e(c);
   e.keep_log = true;
   e.miss_pct = 100;
-  e.miss_extra = 600;
+  e.miss_add = 450;
+  e.miss_extra = 20;
   std::vector<Op> p;
   Op ld; ld.k = kLoad; ld.dst = 8; ld.nsrc = 1; p.push_back(ld);
   Op u; u.k = kLane; u.dst = 9; u.src[0] = 8; u.nsrc = 1; p.push_back(u);
   Op ex; ex.k = kExit; p.push_back(ex);
   e.launch(0, 0, p);
-  uint64_t stalled_at = 0, mlc_at = 0;
-  for (unsigned k = 0; k != 600; ++k) {
+  std::vector<uint64_t> at;
+  bool early = false, no_mlc = false, bad_mo = false, mo_off_trigger = false;
+  for (unsigned k = 0; k != 700; ++k) {
     e.step();
     for (const Status &st : e.log.back().status) {
-      if (st.stalled && !stalled_at) stalled_at = e.t;
-      if (st.stalled && st.mlc_miss_seen && !mlc_at) mlc_at = e.t;
+      if (!st.stalled) { mo_off_trigger = mo_off_trigger || st.memops_out; continue; }
+      if (!st.mlc_miss_seen) { no_mlc = true; mo_off_trigger = mo_off_trigger || st.memops_out; continue; }
+      at.push_back(e.t);
+      bad_mo = bad_mo || st.memops_out != 1;
     }
   }
-  const bool ok = stalled_at && mlc_at && mlc_at >= stalled_at + 40;
-  if (!control) {
-    g_test = "MLC trigger at its own threshold";
-    EXPECT(ok, "the fallback's stall at cycle %llu, mlc_miss_seen first at %llu: want it about 50 later",
-           (unsigned long long)stalled_at, (unsigned long long)mlc_at);
+  bool spaced = at.size() >= 3;
+  for (size_t i = 1; i < at.size(); ++i) spaced = spaced && at[i] - at[i - 1] == c.demote_mlc_miss;
+  early = !at.empty() && at[0] < 100;
+  const bool ok = !at.empty() && !early && !no_mlc && !bad_mo && !mo_off_trigger && spaced;
+  if (!legacy && !norearm) {
+    g_test = "MLC trigger alone, re-armed per period";
+    EXPECT(!at.empty() && !early, "first MLC report at %llu: want past 100",
+           at.empty() ? 0ull : (unsigned long long)at[0]);
+    EXPECT(!no_mlc, "a stalled report without mlc_miss_seen: the fallback report is gone (OA 585 (1))");
+    EXPECT(!bad_mo && !mo_off_trigger, "memops_out: 1 on each MLC report, 0 on every other (OA 585 (4))");
+    EXPECT(spaced, "%zu MLC reports, want 3 or more, %u apart", at.size(), c.demote_mlc_miss);
+  }
+  for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  return ok;
+}
+
+void testMlcTrigger() {
+  mlcTrigger(false, false);
+  const bool fb = mlcTrigger(true, false), nr = mlcTrigger(false, true);
+  std::printf("  %-24s %s\n", "control fallback-report", fb ? "MISSED" : "caught");
+  std::printf("  %-24s %s\n", "control mlc-no-rearm", nr ? "MISSED" : "caught");
+  g_test = "MLC trigger (controls)";
+  EXPECT(!fb, "the legacy fallback report should break the MLC-only check");
+  EXPECT(!nr, "one report per head should break the re-arm check");
+}
+
+/// OA 585 (16): retired_since_restore counts instructions, each at its
+/// last uop's retire; a launched warp's starts saturated, a restored
+/// warp's at 0. A restored warp retires four lane instructions, one of
+/// them cracked in two uops, then a load that misses past the MLC
+/// threshold: the trigger's report says 4. A launched warp's says the
+/// max. Controls: `uops`, uops counted (5); `launch0`, a launch from 0.
+bool retCount(bool uops, bool launch0) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.demote_mlc_miss = 60;
+  c.inject_count_uops = uops;
+  c.inject_launch_count_zero = launch0;
+  Env e(c);
+  e.keep_log = true;
+  e.miss_pct = 100;
+  e.miss_add = 200;
+  e.miss_extra = 10;
+  std::vector<Op> p;
+  for (unsigned i = 0; i != 5; ++i) {
+    Op a; a.k = kLane; a.dst = 4 + i; a.nsrc = 1;
+    a.more = i == 1;              // ops 1 and 2: one instruction's two uops
+    p.push_back(a);
+  }
+  Op ld; ld.k = kLoad; ld.dst = 12; ld.nsrc = 1; p.push_back(ld);
+  Op u; u.k = kLane; u.dst = 13; u.src[0] = 12; u.nsrc = 1; p.push_back(u);
+  Op ex; ex.k = kExit; p.push_back(ex);
+  // Warp 0 is restored into slot 0, then runs it.
+  {
+    Env::Warp x;
+    x.id = 0; x.slot = 0; x.prog = p;
+    e.markExits(x.prog);
+    x.cta_slot = Env::ctaSlotOf(0);
+    x.restoring = true;
+    e.w.push_back(x);
+    e.slot_owner[0] = 0;
+  }
+  for (unsigned k = 0; k != 6; ++k) e.step();   // as testRestore: the restore lands on a running core
+  Alloc ra; ra.warp = 0; ra.slot = 0; ra.op = kAllocRestoreAlloc; ra.cta_slot = Env::ctaSlotOf(0);
+  e.core.alloc(ra);
+  bool mapped = false;
+  for (unsigned k = 0; k != 30 && !mapped; ++k) {
+    e.step();
+    for (const RatMap &m : e.log.back().maps) mapped = mapped || m.direction == 1;
+  }
+  Alloc act; act.warp = 0; act.slot = 0; act.op = kAllocRestoreActivate;
+  e.core.alloc(act);
+  e.warpOf(0)->restoring = false;
+  // Warp 1 launches in slot 1 with the same program, once the restore is done.
+  e.launch(1, 1, p);
+  int got0 = -1, got1 = -1;
+  for (unsigned k = 0; k != 400; ++k) {
+    e.step();
+    for (const Status &st : e.log.back().status)
+      if (st.stalled && st.mlc_miss_seen) (st.warp == 0 ? got0 : got1) = int(st.retired_since_restore);
+  }
+  const int max = (1 << ccv::kWRetiredCnt) - 1;
+  const bool ok = mapped && got0 == 4 && got1 == max;
+  if (!uops && !launch0) {
+    g_test = "instructions retired since restore";
+    EXPECT(mapped, "no restore map");
+    EXPECT(got0 == 4, "the restored warp's trigger says %d retired: want 4 instructions (5 uops)", got0);
+    EXPECT(got1 == max, "the launched warp's trigger says %d: want %d, saturated at launch", got1, max);
+    for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
   }
   return ok;
+}
+
+void testRetCount() {
+  retCount(false, false);
+  const bool cu = retCount(true, false), lz = retCount(false, true);
+  std::printf("  %-24s %s\n", "control count-uops", cu ? "MISSED" : "caught");
+  std::printf("  %-24s %s\n", "control launch-count-zero", lz ? "MISSED" : "caught");
+  g_test = "instructions retired since restore (controls)";
+  EXPECT(!cu, "counting uops should break the instruction count");
+  EXPECT(!lz, "a launch counted from 0 should break the saturated count");
 }
 
 /// OA 475: the MLC trigger's split. A head load out past the threshold
@@ -2730,14 +2840,6 @@ void testPcKept() {
   std::printf("  %-24s %s\n", "control pc-kept-lost", held ? "MISSED" : "caught");
   g_test = "pc_kept (control)";
   EXPECT(!held, "a drain claiming pc_kept after a retirement should fail the PC check");
-}
-
-void testMlcTrigger() {
-  mlcTrigger(false);
-  const bool held = mlcTrigger(true);
-  std::printf("  %-24s %s\n", "control fallback-claims-mlc", held ? "MISSED" : "caught");
-  g_test = "MLC trigger at its own threshold (control)";
-  EXPECT(!held, "a fallback report claiming the miss should demote at the fallback's threshold");
 }
 
 /// TI-34 (OA's revs 176-177): every memop, barrier and fault carries the
@@ -3159,6 +3261,53 @@ void testA3CreditFree() {
   std::printf("  %-24s %s\n", "control a3-credit-hang", done ? "MISSED" : "caught");
   g_test = "A3 credit-free (control)";
   EXPECT(!done, "an A3 that waits for a credit behind its own A1's held entry should hang");
+}
+
+/// OA 588 (re:MI-95 (A)): a demotion's and a kill's bulk discard name the
+/// youngest entry as the branch, so rob_tag's index == disp (branch == tail,
+/// the whole ROB); a mispredict's never does. Stores sit at MIU uncommitted
+/// behind a missing load when the warp is demoted (warp 0) or killed
+/// (warp 1). The control names head - 1. Returns whether the checks held.
+bool discardTail(bool control) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.inject_discard_head = control;
+  unsigned seen = 0, bad = 0;
+  for (unsigned kill = 0; kill != 2; ++kill) {
+    Env e(c, 11 + kill);
+    e.keep_log = true;
+    e.miss_extra = 80;
+    std::vector<Op> p;
+    for (unsigned i = 0; i != 3; ++i) { Op a; a.k = kLane; a.dst = 1 + i; a.nsrc = 1; p.push_back(a); }
+    Op ld; ld.k = kLoad; ld.dst = 7; ld.nsrc = 1; p.push_back(ld);
+    for (unsigned i = 0; i != 3; ++i) { Op st; st.k = kStore; st.src[0] = 1 + i; st.src[1] = 2; st.nsrc = 2; p.push_back(st); }
+    for (unsigned i = 0; i != 4; ++i) { Op a; a.k = kLane; a.dst = 8 + i; a.src[0] = 7; a.nsrc = 1; p.push_back(a); }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(kill, kill, p);
+    for (unsigned k = 0; k != 30; ++k) e.step();
+    const size_t from = e.log.size();
+    if (kill) e.core.kill(1u << kill, 2); else e.core.demote(0);
+    for (unsigned k = 0; k != 200; ++k) e.step();
+    for (size_t i = from; i != e.log.size(); ++i)
+      for (const Memop &m : e.log[i].memops)
+        if (m.mem_op == 0xF) {
+          ++seen;
+          bad += (m.rob_tag & ((1u << ccv::prov::kWRobIdx) - 1)) != m.disp;
+        }
+    if (!control) for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+  }
+  if (!control) {
+    g_test = "discard tail (OA 588)";
+    EXPECT(seen >= 2, "%u to-retirement discards, want one per demote and kill", seen);
+    EXPECT(!bad, "%u of %u to-retirement discards name a branch other than the youngest", bad, seen);
+  }
+  return seen >= 2 && !bad;
+}
+
+void testDiscardTail() {
+  discardTail(false);
+  const bool held = discardTail(true);
+  std::printf("  %-24s %s\n", "control discard-head", held ? "MISSED" : "caught");
 }
 
 void testCtaSlot() {
@@ -4834,13 +4983,16 @@ void testRandom(unsigned seeds) {
   }
 }
 
+/// OA 604: what the slot random tests reached, for testMapWait.
+uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
+
 /// ooe_slot's bench only (test/ooe/slot_tb.cpp, scenario "slot"): four
 /// warps under random demotes, frees, relaunches and kills, so every slot
 /// state meets a kill (resident, demoting, draining, parked, killing again),
 /// kills name nothing OOE holds, and kills land beside frees and launches.
 /// The model's own errors fail it.
-[[maybe_unused]] void testSlotRandom(unsigned seeds, bool sectioned = false) {
-  for (unsigned seed = 1; seed <= seeds; ++seed) {
+[[maybe_unused]] void testSlotRandom(unsigned seeds, bool sectioned = false, unsigned first = 1) {
+  for (unsigned seed = first; seed < first + seeds; ++seed) {
     g_test = std::string(sectioned ? "sectioned " : "") + "slot random seed " + std::to_string(seed);
     Config c = baseConfig();
     c.l1_spec = false;
@@ -4905,8 +5057,31 @@ void testRandom(unsigned seeds) {
         kill_open = true;
       }
     }
+    g_map_waits += e.core.counters["drained.map_wait"];
+    g_map_kill_waiting += e.core.counters["map.kill_dropped_waiting"];
+    if (std::getenv("OOE_MAP_SCAN") && (e.core.counters["drained.map_wait"] || e.core.counters["map.kill_dropped_waiting"]))
+      std::printf("map scan: %s drained.map_wait %llu map.kill_dropped_waiting %llu\n", g_test.c_str(),
+                  (unsigned long long)e.core.counters["drained.map_wait"],
+                  (unsigned long long)e.core.counters["map.kill_dropped_waiting"]);
     for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
   }
+}
+
+/// OA 604 (A): the slot random seeds that reach what the few seeds a control
+/// runs do not: a demoting slot's drained held while its map arrives in
+/// ooe_ratmap's queue behind a lower slot's (drained.map_wait, seed 26), and a kill dropping a
+/// waiting map (map.kill_dropped_waiting, sectioned seed 395; arriving maps
+/// a kill drops never reach a bench). So ooe_ratmap's release-early and
+/// kill-map-send controls are caught at a control's few seeds. A model
+/// change that moves them off these seeds fails here: rescan with
+/// OOE_MAP_SCAN=1 ooe-test --map-scan and pick new ones.
+[[maybe_unused]] void testMapWait() {
+  const uint64_t w0 = g_map_waits, k0 = g_map_kill_waiting;
+  testSlotRandom(1, false, 26);
+  testSlotRandom(1, true, 395);
+  g_test = "map wait";
+  EXPECT(g_map_waits > w0, "slot random seed 26 no longer holds a drained behind its map");
+  EXPECT(g_map_kill_waiting > k0, "sectioned slot random seed 395 no longer drops a waiting map at a kill");
 }
 
 void testFixedWindowPreds() {
@@ -5536,7 +5711,7 @@ void testLraSafe() {
 /// OA 528 (b): under load_retire_at_accept a missing load leaves the head,
 /// so the MLC trigger moves to the oldest unretired uop waiting on its
 /// register: a consumer at the head whose RS entry waits on a load still out
-/// reports the stall with mlc_miss_seen past the threshold, once. The control
+/// reports the stall with mlc_miss_seen past the threshold. The control
 /// (lra-no-trigger) drops the new source, and no MLC trigger may fire.
 bool lraConsumerTrigger(bool control) {
   Config c = baseConfig();
@@ -5562,7 +5737,9 @@ bool lraConsumerTrigger(bool control) {
   }
   auto &n = e.core.counters;
   const uint64_t lr = n["lra.retire"], lc = n["demote_trigger.mlc_miss.lra_consumer"];
-  const bool ok = lr == 1 && lc == 1 && reports == 1 && mlc_at > 100 && e.errors.empty();
+  // Re-reported each period while the head stays stalled (OA 585 (2)); the
+  // consumer source counts once, at the first.
+  const bool ok = lr == 1 && lc == 1 && reports >= 1 && mlc_at > 100 && e.errors.empty();
   if (!control) {
     g_test = "OA 528 (b): MLC trigger on a pending load's consumer";
     EXPECT(ok, "lra.retire %llu, consumer triggers %llu, reports %u at %llu, %zu errors%s%s",
@@ -5578,6 +5755,49 @@ void testLraConsumerTrigger() {
   std::printf("  %-24s %s\n", "control lra-no-trigger", held ? "MISSED" : "caught");
   g_test = "OA 528 (b) (control)";
   EXPECT(!held, "with the consumer source dropped, no MLC trigger should fire");
+}
+
+/// OA 582 (DA rev 139): the MLC trigger's report carries memops_out, the
+/// warp's memops sent to MIU and not yet completed, saturating at
+/// CCV_P_RAU_MO_THRESH. Four independent missing loads ahead of the head's
+/// consumer: the report says 3. A lone missing load says 1. The control
+/// (mo-zero) reports 0, which the four-load case must catch.
+bool moOutReport(bool control, unsigned loads, unsigned want) {
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.demote_mlc_miss = 100;
+  c.inject_mo_zero = control;
+  Env e(c);
+  e.keep_log = true;
+  e.miss_pct = 100;
+  e.miss_add = 400;
+  std::vector<Op> p;
+  for (unsigned k = 0; k != loads; ++k) { Op ld; ld.k = kLoad; ld.dst = 8 + k; ld.nsrc = 1; p.push_back(ld); }
+  Op ex; ex.k = kExit; p.push_back(ex);
+  e.launch(0, 0, p);
+  int got = -1;
+  unsigned reports = 0;
+  for (unsigned k = 0; k != 800; ++k) {
+    e.step();
+    for (const Status &st : e.log.back().status)
+      if (st.stalled && st.mlc_miss_seen) { ++reports; if (got < 0) got = int(st.memops_out); }
+  }
+  const bool ok = reports >= 1 && got == int(want) && e.errors.empty();   // re-armed per period (OA 585 (2))
+  if (!control) {
+    g_test = "OA 582: memops_out on the MLC trigger";
+    EXPECT(ok, "%u loads: %u reports, memops_out %d, want %u; %zu errors%s%s", loads, reports, got, want,
+           e.errors.size(), e.errors.empty() ? "" : ", first: ", e.errors.empty() ? "" : e.errors[0].c_str());
+  }
+  return ok;
+}
+
+void testMoOut() {
+  moOutReport(false, 1, 1);
+  moOutReport(false, 4, ccv::prov::kRauMoThresh);
+  const bool held = moOutReport(true, 4, ccv::prov::kRauMoThresh);
+  std::printf("  %-24s %s\n", "control mo-zero", held ? "MISSED" : "caught");
+  g_test = "OA 582 (control)";
+  EXPECT(!held, "with memops_out forced to 0, the four-load report must not read 3");
 }
 
 /// OA 531/532 N-b, late name allocation: a slow load at the head, its
@@ -5844,6 +6064,10 @@ void testLateNames() {
       c.inject_late_reserve_seen = ctl == 1;
       c.inject_late_room_no_floor = ctl == 2;
       c.inject_late_unfilled_now = ctl == 3;
+      if (ctl == 3) {   // the geometry it was tuned at (DA rev 139 moved the defaults)
+        c.rs_miu = 15;
+        c.rob_depth = 32;
+      }
       c.sectioned = sec;
       c.late_zero_old = zold;
       std::mt19937 rng(seed);
@@ -6427,6 +6651,11 @@ void testCogrant() {
   g_config_hook = [](Config &c) {
     c.lat_l1_wake = 16;
     c.lat_l1_cmpl = 19;
+    // The geometry that found them too (DA rev 139 moved the defaults to
+    // RS 30/32, ROB 36, which moves both cases off the co-grant edge).
+    c.rs_rcu = 30;
+    c.rs_miu = 15;
+    c.rob_depth = 32;
     c.inject_no_cogrant = no_cogrant;
   };
   for (const bool control : {false, true}) {
@@ -7588,6 +7817,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testSwap();
     testDemote();
     testDemoteRefused();
+    testDiscardTail();
     testRestore();
     testKill();
     testFinalExit();
@@ -7600,6 +7830,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testAtomicFault();
     testBarrierFault();
     testMlcTrigger();
+    testRetCount();
     testBarrierTimer();
     testSlotRandom(seeds * 4);
   } else if (scenario == "ratmap") {
@@ -7615,6 +7846,7 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
     testBarrierDemote();
     testParkedLayout();
     testRestoreBesideDemote();
+    testMapWait();
     testSlotRandom(seeds * 2);
     testSlotRandom(seeds * 2, true);
   } else if (scenario == "idle") {
@@ -7637,6 +7869,9 @@ int ooeTestScenario(const std::string &scenario, unsigned seeds, unsigned idle_c
 }
 #else
 int main(int argc, char **argv) {
+  // Whole lines on stdout, so a control's verdict line is never split by
+  // the FAIL text it provokes on stderr when both go to one log.
+  std::setvbuf(stdout, nullptr, _IOLBF, 0);
   unsigned seeds = 25;
   // OOE_TEST_CONFIG="name=value,...": settings over every test's, for the
   // measurement modes' arms (replay_drain=0, decq_warp_max=6).
@@ -7652,6 +7887,21 @@ int main(int argc, char **argv) {
     if (std::string(argv[i]) == "--seeds" && i + 1 < argc) seeds = unsigned(std::atoi(argv[++i]));
   if (argc > 1 && std::string(argv[1]) == "--sweep-sections") {
     sweepSections();
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--cogrant") {   // OI-133's test alone
+    testCogrant();
+    std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--map-wait") {   // OA 604's directed test alone
+    testMapWait();
+    std::printf("ooe-test --map-wait: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--map-scan") {   // OA 604: seeds for testMapWait
+    testSlotRandom(400);
+    testSlotRandom(400, true);
     return g_fail ? 1 : 0;
   }
   if (argc > 1 && std::string(argv[1]) == "--late") {   // OA 532 N-b's tests alone
@@ -7729,6 +7979,7 @@ int main(int argc, char **argv) {
     testFinalExit();
     testWidthFromTable();
     testMlcTrigger();
+    testRetCount();
     testSwap();
     std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
@@ -7759,6 +8010,7 @@ int main(int argc, char **argv) {
   testRobAllocLag();
   testLoadRetireAtAccept();
   testLraConsumerTrigger();
+  testMoOut();
   testLraSafe();
   testLateNames();
   testOptB();
@@ -7814,6 +8066,7 @@ int main(int argc, char **argv) {
   testPairHeads();
   testSwap();
   testDemoteRefused();
+  testDiscardTail();
   testParkedLayout();
   testFinalExit();
   testCtaSlot();
@@ -7824,6 +8077,7 @@ int main(int argc, char **argv) {
   testCallLink();
   testWidthFromTable();
   testMlcTrigger();
+  testRetCount();
   testMlcSplit();
   testPcKept();
   testKeepRowSettled();

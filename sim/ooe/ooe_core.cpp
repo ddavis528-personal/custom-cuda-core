@@ -6,6 +6,7 @@
 //===----------------------------------------------------------------------===//
 #include "ooe_core.h"
 #include "ccv_interfaces.h"
+#include "ccv_event_ids.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -765,6 +766,7 @@ void Core::cycle(uint64_t now) {
     cw_prev_[si] = rlog_.cw[si];
   }
   sendRedirect();
+  mapQueueStep();
   readyRegister();
   requestRegister();
   namePressureStats();
@@ -2276,6 +2278,13 @@ void Core::advanceWakes() {
 
 // ---- completions -------------------------------------------------------------------------
 
+/// OA 582 (DA rev 139): the count RAU's occmo3 rule reads, saturating at
+/// CCV_P_RAU_MO_THRESH; its control reports it 0.
+unsigned Core::moOut(const Slot &s) const {
+  if (cfg_.inject_mo_zero) return 0;
+  return std::min(s.mo_out, unsigned(ccv::prov::kRauMoThresh));
+}
+
 bool Core::outstanding(const RobEntry &r) const {
   return r.rcu_dones_owed > 0 || (r.at_miu && !r.miu_done) || r.copy_pending || r.atom_pass;
 }
@@ -2421,6 +2430,9 @@ void Core::takeCompletions() {
       if (r->safe && c.status != kCmplOk && !(r->squashed && c.status == kCmplReplay))
         err("OA 533: rob tag %u, sent safe, completed with status %u", c.rob_tag, c.status);
       r->miu_done = true;
+      if (!r->mo_cnt || !slot_[s].mo_out) err("OA 582: a completion for rob tag %u with no memop counted out", c.rob_tag);
+      else --slot_[s].mo_out;
+      r->mo_cnt = false;
       if (r->optb_park) {   // OA 535 B: the fill; its waiters re-insert
         optbMark(*r, -1);
         r->optb_park = false;
@@ -2899,10 +2911,19 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
     d.warp = s.warp;
     d.cta_slot = cfg_.inject_cta_slot_zero ? 0 : s.cta_slot;
     d.mem_op = 0xF;
-    const unsigned branch = to_retirement ? (s.head + cfg_.rob_depth - 1) % cfg_.rob_depth
-                                          : unsigned(keep_idx);
-    d.rob_tag = tagOf(slot, branch);
+    // OA 588 (re:MI-95 (A)): a to-retirement discard's rob_tag index is
+    // disp, the youngest entry, so branch == tail exactly for a demotion or
+    // a kill (the whole ROB) and never for a mispredict, whose range is
+    // never empty. head - 1 breaks the contract once the ROB is not a power
+    // of two deep (MIU reads the index modulo 2^W).
     d.disp = (s.head + s.count - 1) % cfg_.rob_depth;   // youngest allocated
+    const unsigned branch = !to_retirement ? unsigned(keep_idx)
+                            : cfg_.inject_discard_head ? (s.head + cfg_.rob_depth - 1) % cfg_.rob_depth
+                                                       : d.disp;
+    if (!cfg_.inject_discard_head && to_retirement != (branch == d.disp))
+      err("OA 588: warp %u's %s discard names branch %u, youngest %u", s.warp,
+          to_retirement ? "to-retirement" : "mispredict", branch, d.disp);
+    d.rob_tag = tagOf(slot, branch);
     // OA 610: MIU spares a load at a bulk discard only when OOE asks: while
     // the slot has loads retired at acceptance whose data is not in
     // (lra_out, which already holds drained), on a demotion's or a
@@ -3060,6 +3081,41 @@ void Core::releaseSlot(unsigned slot) {
   s = fresh;
 }
 
+/// OA 604: ooe_ratmap's queue after the cycle's maps. They join behind those
+/// waiting; a kill drops every waiting map of a slot it holds killing (OA 589
+/// (5)), an arriving one unsent too; then the oldest is picked, its payload
+/// read next cycle.
+void Core::mapQueueStep() {
+  const size_t n_old = mapq_.size();
+  for (const RatMap &m : out.maps) {
+    const int si = slotOf(m.warp);
+    if (si < 0) { err("OA 604: a map of warp %u, which holds no slot", m.warp); continue; }
+    mapq_.push_back({unsigned(si), m.warp});
+  }
+  size_t k = 0;
+  for (auto it = mapq_.begin(); it != mapq_.end(); ++k) {
+    // Killing as ooe_slot's state shows it (a kill's release this cycle
+    // shows it empty; its maps went when the kill landed).
+    const bool kl = slot_[it->slot].st == WarpState::kKilling && !((slotlog_.release >> it->slot) & 1u);
+    if (!kl || cfg_.inject_kill_map_send) { ++it; continue; }
+    count("map.kill_dropped");
+    const unsigned w = it->warp;
+    if (k < n_old) { out.map_drops.push_back(w); count("map.kill_dropped_waiting"); }
+    else
+      for (auto m = out.maps.begin(); m != out.maps.end(); ++m)
+        if (m->warp == w) { out.maps.erase(m); break; }
+    it = mapq_.erase(it);
+  }
+  map_read_ = -1;
+  if (mapq_.empty()) return;
+  const MapWait &f = mapq_.front();
+  if (slot_[f.slot].st == WarpState::kKilling && !((slotlog_.release >> f.slot) & 1u))
+    err("OA 604: warp %u's map leaves after the kill of its slot %u landed", f.warp, f.slot);
+  if (mapq_.size() > 1) count("map.queued");
+  map_read_ = int(f.slot);
+  mapq_.pop_front();
+}
+
 void Core::control() {
   SlotLog &sl = slotlog_;
   sl.ran = true;
@@ -3074,6 +3130,33 @@ void Core::control() {
       if ((v.release >> si) & 1u) releaseSlot(si);
   sl.release = 0;   // logged at the decision, not here
   uint32_t kill_release = 0;
+  // OA 604: ooe_ratmap's queue as this cycle's pick finds it: the maps
+  // waiting, then the demotions' maps arriving now (decided a verdict lag
+  // ago), in order. A demoting slot's drained goes in the cycle its map is
+  // picked or later (map_wait: in the queue, not its head), so RAU never
+  // frees and reloads the slot before the map's payload is read. The pick
+  // among the waiting reads only ooe_ratmap's flops, so ooe_slot sees mpw
+  // and mpa from them; an arriving map waits behind any waiting one or a
+  // lower slot's (ooe_ratmap's order).
+  uint32_t map_wait = 0, map_pend = 0;
+  {
+    int front = -1;
+    for (const MapWait &q : mapq_) {
+      if (front < 0) front = int(q.slot);
+      map_pend |= 1u << q.slot;
+    }
+    sl.mpa = !mapq_.empty();
+    sl.mpw = map_pend & ~(front < 0 ? 0u : 1u << front);
+    for (const VerdictHold &v : due_now)
+      for (const RatMap &m : v.maps) {
+        const int si = slotOf(m.warp);
+        if (si < 0) continue;
+        if (front < 0) front = si;
+        map_pend |= 1u << si;
+      }
+    map_wait = map_pend & ~(front < 0 ? 0u : 1u << front);
+    if (map_read_ >= 0) map_pend |= 1u << map_read_;
+  }
   for (unsigned si = 0; si != slot_.size() && si != 8; ++si) {
     if (atomAtHead(si)) sl.ath |= 1u << si;
     if (slot_[si].exit_retired) sl.xr |= 1u << si;
@@ -3085,6 +3168,10 @@ void Core::control() {
   for (const Alloc &a : allocs_) {
     if (a.slot >= slot_.size()) { err("alloc names tier-1 slot %u", a.slot); continue; }
     Slot &s = slot_[a.slot];
+    // OA 604: no slot is released or rewritten while ooe_ratmap holds its
+    // map, or in the cycle it reads the map's payload.
+    if (a.op != kAllocRestoreActivate && ((map_pend >> a.slot) & 1u) && s.st != WarpState::kFree)
+      err("OA 604: slot %u (warp %u) freed or reloaded while ooe_ratmap holds its map", a.slot, s.warp);
     switch (a.op) {
     case kAllocLaunch:
     case kAllocRestoreAlloc: {
@@ -3117,6 +3204,12 @@ void Core::control() {
       // (OI-57's table survives the park).
       if (a.op == kAllocRestoreAlloc && !cfg_.inject_park_layout_lost)
         for (unsigned r = 0; r != kArchGprs; ++r) s.cw[r] = parked_[a.warp % kWarpIds].w[r];
+      // OA 585 (4): memops_out from zero at launch and restore-allocate.
+      s.mo_out = 0;
+      // OA 585 (16): a launched warp's count starts saturated, so it is
+      // never P-guarded; a restore's at 0 (below).
+      s.retired_since_restore = a.op == kAllocLaunch && !cfg_.inject_launch_count_zero ? (1u << ccv::kWRetiredCnt) - 1 : 0;
+      s.ret_seq_valid = false;
       if (a.op == kAllocLaunch) {
         exit_lanes_[a.warp % kWarpIds] = 0;
         // Every architectural register maps to the zero registers (A-64):
@@ -3403,6 +3496,7 @@ void Core::control() {
     if (s.st == WarpState::kActive && s.exit_retired && !s.exited_sent && !held &&
         (!fault_full || cfg_.inject_fault_stale_exit)) {
       if (fault_full) err("OA 520: exited raised while the first-fault register is full");
+      if (s.mo_out) err("OA 582: exited with %u memops counted out at MIU", s.mo_out);
       Status x;
       x.warp = s.warp;
       x.retired_since_restore = s.retired_since_restore;
@@ -3435,6 +3529,8 @@ void Core::control() {
           if (narrow && nameWidth(n) != s.cw[a])
             err("OI-57: warp %u's R%u parks at width %u, its committed width %u", s.warp, a, nameWidth(n), s.cw[a]);
         }
+      } else if (((map_wait >> si) & 1u) && !cfg_.inject_release_early) {
+        count("drained.map_wait");   // OA 604: its map still waits in ooe_ratmap
       } else {
         // pc_kept (AR 408, OA 470): nothing retired since the allocation,
         // so RAU's PC stands; the PC this drain would send must be it, or
@@ -3777,7 +3873,23 @@ void Core::retire() {
       retired.push_back(rt);
       ev("retire", s.warp, rt.rob_tag, r.u.group_mask, r.u.tid);
       // Saturating (CCV_W_RETIRED_CNT's contract), as ooe_slot counts.
-      if (s.retired_since_restore < (1u << ccv::kWRetiredCnt) - 1) ++s.retired_since_restore;
+      // OA 585 (16): instructions, each at its last uop's retire. DEC sends
+      // no last-uop mark yet (ccv_dec_ooe_uop), so the model reads the
+      // instruction from the trace id's seq (uidSeq; cracked uops share it,
+      // TI-36): the last uop is the one whose next ROB entry is another
+      // instruction's. A sibling allocated after that retire is not counted
+      // again.
+      {
+        const uint32_t q = ccv::uidSeq(r.u.tid);
+        const bool more = s.count > 1 && ccv::uidSeq(s.rob[(s.head + 1) % cfg_.rob_depth].u.tid) == q;
+        if (cfg_.inject_count_uops || (!more && !(s.ret_seq_valid && s.ret_seq == q))) {
+          if (s.retired_since_restore < (1u << ccv::kWRetiredCnt) - 1) ++s.retired_since_restore;
+          s.ret_seq = q;
+          s.ret_seq_valid = true;
+        } else if (!more) {
+          count("retire.count_late_sibling");
+        }
+      }
       act([this, si, idx] {
         slot_[si].rob[idx] = RobEntry();
         robFreed(si, idx, true);
@@ -3829,21 +3941,31 @@ void Core::retire() {
         for (unsigned e = 0; e != n_ && lw == kNoEntry; ++e)
           if (rs_[e].valid && rs_[e].lra && rs_[e].slot == si && depBit(h.rs_main, e)) lw = e;
       const bool miss = (h.is_load && h.at_miu && !h.miu_done) || lw != kNoEntry;
-      if (miss && stall > cfg_.demote_mlc_miss && !s.miss_reported) {
+      // OA 585 (2): re-reported every demote_mlc_miss cycles while the same
+      // head stays stalled on its miss (RAU may have refused or been busy);
+      // a new head restarts the timer.
+      const bool rearm = s.miss_reported && now_ - s.miss_rep_at >= cfg_.demote_mlc_miss;
+      if (miss && stall > cfg_.demote_mlc_miss && (!s.miss_reported || (rearm && !cfg_.inject_mlc_no_rearm))) {
         out.status.push_back({s.warp, false, true, true, s.retired_since_restore});
-        s.miss_reported = true;
-        (lw != kNoEntry ? lra_rob_[lw] : s.rob[s.head]).mlc_trig = true;
-        if (lw != kNoEntry) count("demote_trigger.mlc_miss.lra_consumer");
-        count("demote_trigger.mlc_miss");
+        out.status.back().memops_out = moOut(s);   // OA 585 (4): on this report only
+        s.miss_rep_at = now_;
+        if (s.miss_reported) {
+          count("demote_trigger.mlc_miss.rearm");
+        } else {
+          s.miss_reported = true;
+          (lw != kNoEntry ? lra_rob_[lw] : s.rob[s.head]).mlc_trig = true;
+          if (lw != kNoEntry) count("demote_trigger.mlc_miss.lra_consumer");
+          count("demote_trigger.mlc_miss");
+        }
         oev(OoeEv::kDemoteTrigger, s.warp, 0, stall, h.u.tid);
       }
-      // A held wait's own trigger is the barrier timer below: the wait
-      // retires, so it is never the stalled head.
+      // OA 585 (1) (WA-16 (3)): no head-stall fallback report. RAU times
+      // CCV_DEMOTION_THRESHOLD itself, as its waiting-warp period. The
+      // legacy report stays behind demote_fallback (0, off, by default)
+      // only for the RAU fallback-policy runs that still set it, until RAU
+      // keeps its own timer.
       const unsigned lim = cfg_.demote_fallback;
-      // The fallback's report says mlc_miss_seen only once the MLC trigger
-      // itself has fired: a head load outstanding past the fallback alone
-      // is not an MLC miss, and RAU's MLC policy keys on that bit.
-      if (stall > lim && !s.stalled_reported) {
+      if (lim && stall > lim && !s.stalled_reported) {
         out.status.push_back({s.warp, false, true, miss && (s.miss_reported || cfg_.inject_fallback_claims_mlc),
                                  s.retired_since_restore});
         s.stalled_reported = true;
@@ -4700,6 +4822,10 @@ void Core::doIssue(unsigned e, unsigned port, bool with_copy, unsigned copy_port
           count("late.nameless");
         }
       }
+    }
+    if (!r.mo_cnt && !r.miu_done) {   // OA 582: once a send; an atomic's write after its read completes
+      ++slot_[x.slot].mo_out;
+      r.mo_cnt = true;
     }
     r.at_miu = true;
   }

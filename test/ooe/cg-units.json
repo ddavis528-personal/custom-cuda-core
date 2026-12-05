@@ -10,7 +10,7 @@
         "rtl/ooe/ooe_confirm.sv"
       ],
       "params": {
-        "N": 45,
+        "N": 62,
         "LAT_SPEC": 14,
         "LAT_MISS": 17
       },
@@ -47,7 +47,7 @@
         "rtl/ooe/ooe_age.sv"
       ],
       "params": {
-        "N": 15,
+        "N": 32,
         "A": 4
       },
       "clock": "ooe_core_clk",
@@ -65,7 +65,7 @@
         "rtl/ooe/ooe_rs.sv"
       ],
       "params": {
-        "N": 45,
+        "N": 62,
         "NR": 30,
         "A": 4,
         "PW": 176
@@ -320,6 +320,7 @@
     },
     {
       "name": "ooe_sched",
+      "replay_cxx": "clang++",
       "module": "ooe_sched",
       "files": [
         "rtl/generated/ccv_params_pkg.sv",
@@ -329,7 +330,7 @@
         "rtl/ooe/ooe_sched.sv"
       ],
       "params": {
-        "N": 45,
+        "N": 62,
         "NR": 30,
         "S": 4,
         "FB": 1,
@@ -350,7 +351,7 @@
         "rtl/ooe/ooe_prodmap.sv"
       ],
       "params": {
-        "N": 45,
+        "N": 62,
         "NR": 30,
         "A": 4,
         "NG": 768,
@@ -371,7 +372,7 @@
         "rtl/ooe/ooe_rendep.sv"
       ],
       "params": {
-        "N": 45,
+        "N": 62,
         "A": 4,
         "NG": 768,
         "NP": 48
@@ -434,7 +435,7 @@
       ],
       "params": {
         "NC": 4,
-        "PW": 7,
+        "PW": 8,
         "R": 4,
         "C": 2
       },
@@ -455,7 +456,7 @@
       "params": {
         "SA": 4,
         "WID": 0,
-        "D": 32,
+        "D": 36,
         "RP": 2,
         "A": 4,
         "ND": 7,
@@ -484,7 +485,7 @@
       "params": {
         "SA": 4,
         "WID": 1,
-        "D": 32,
+        "D": 36,
         "RP": 2,
         "A": 4,
         "ND": 7,
@@ -513,7 +514,7 @@
       "params": {
         "SA": 4,
         "WID": 2,
-        "D": 32,
+        "D": 36,
         "RP": 2,
         "A": 4,
         "ND": 7,
@@ -542,7 +543,7 @@
       "params": {
         "SA": 4,
         "WID": 3,
-        "D": 32,
+        "D": 36,
         "RP": 2,
         "A": 4,
         "ND": 7,

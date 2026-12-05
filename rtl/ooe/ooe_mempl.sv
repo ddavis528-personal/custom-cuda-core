@@ -31,7 +31,7 @@
 `define CCV_RST rst_r01h
 module ooe_mempl #(
   parameter int NS  = 4,                 // MIU pipes (CCV_SECTIONS): P0..P(NS-1)
-  parameter int N   = 45,                // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
+  parameter int N   = 62,                // RS entries (CCV_P_RS_RCU + CCV_P_RS_MIU)
   parameter int NR  = 30,                // the RCU class's, below the MIU class's
   localparam int K  = 2 * NS + 1,        // ooe_rs's home slots: S0..S(NS-1), P0..P(NS-1), R
   localparam int EW = OOE_PL_EW,
