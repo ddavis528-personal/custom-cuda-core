@@ -88,7 +88,7 @@ echo "make-release: running the gate on $SRCBRANCH@$SHA7"
 # The log lives outside build/: verify.sh clears build/ when another
 # Verilator made it, which unlinked a log written there, and the snapshot
 # then shipped no verify.log and an empty Gate line (7a22ed3).
-LOGDIR=$(mktemp -d)
+LOGDIR=$(mktemp -d) && [ -d "$LOGDIR" ] || die "mktemp failed"
 VLOG="$LOGDIR/release-verify.log"
 if ! ./tools/verify.sh >"$VLOG" 2>&1; then
   tail -5 "$VLOG" >&2
@@ -118,8 +118,8 @@ done
 "$SKEL" --dump-wiring build/rel_wiring.txt >/dev/null || die "wiring dump failed"
 
 # -- 3. stage the tree -------------------------------------------------------
-STAGE=$(mktemp -d)
-WT=$(mktemp -d)
+STAGE=$(mktemp -d) && [ -d "$STAGE" ] || die "mktemp failed"
+WT=$(mktemp -d) && [ -d "$WT" ] || die "mktemp failed"
 trap 'rm -rf "$STAGE" "$LOGDIR"; git worktree remove --force "$WT" >/dev/null 2>&1; rm -rf "$WT"' EXIT
 git archive "$SHA" | tar -x -C "$STAGE"
 for d in rtl/generated sim/generated; do
@@ -230,7 +230,7 @@ fi
 rm -rf "$WT"
 git worktree add --detach "$WT" "$SHA" >/dev/null 2>&1 || die "worktree failed"
 (
-  cd "$WT"
+  cd "$WT" || exit 1
   # The snapshot's tree is exactly the stage: clear the checkout, copy in.
   git rm -rq --cached . >/dev/null
   find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +

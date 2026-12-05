@@ -10,14 +10,24 @@
 # Prints one PASS or FAIL line per claim; exit 1 on any FAIL.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+# The fixture commits, removes every file and pushes, so it must never run
+# anywhere but its own throwaway clone: on 2026-12-04 a full disk failed its
+# clone, the cd below failed, and the fixture ran in the gate's own worktree,
+# emptying it and pushing that worktree's commit to the real origin as
+# "main". Any step of the setup that fails stops the check here, FAIL.
+die() { printf '  %-58s FAIL (%s)\n' "check-sweep fixture" "$1"; exit 1; }
+T=$(mktemp -d) && [ -n "$T" ] && [ -d "$T" ] || die "mktemp failed"
+trap 'rm -rf "$T"' EXIT
 fail=0
 ok()  { printf '  %-58s PASS (%s)\n' "$1" "$2"; }
 bad() { printf '  %-58s FAIL (%s)\n' "$1" "$2"; fail=1; }
 
-git init -q --bare "$T/origin.git"
-git clone -q "$T/origin.git" "$T/w" 2>/dev/null
-cd "$T/w"
+git init -q --bare "$T/origin.git" || die "bare origin not created"
+git clone -q "$T/origin.git" "$T/w" 2>/dev/null || die "clone failed"
+cd "$T/w" || die "cd into the clone failed"
+[ "$(git rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$T/w" && pwd -P)" ] &&
+  [ "$(git remote get-url origin 2>/dev/null)" = "$T/origin.git" ] ||
+  die "not in the throwaway clone: $(pwd)"
 git config user.email sweep@test; git config user.name sweep-test
 mkdir tools
 cp "$ROOT"/tools/{daily-sweep.sh,push-lib.sh,detach.sh,sweep-merge.sh} tools/

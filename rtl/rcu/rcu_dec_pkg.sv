@@ -133,7 +133,7 @@ package rcu_dec_pkg;
       64: c = 27'h7e0c302;   // LD_PRED_LOCAL
       65: c = 27'h7e0d402;   // ST_PRED_LOCAL
       66: c = 27'h7e0c502;   // C_FENCE
-      67: c = 27'h7e0c000;   // C_BAR_ARRIVE
+      67: c = 27'h7e0c502;   // C_BAR_ARRIVE
       68: c = 27'h7e0c000;   // C_BAR_WAIT
       69: c = 27'h7e56000;   // ADDI
       70: c = 27'h7e56000;   // ANDI
@@ -418,7 +418,7 @@ package rcu_dec_pkg;
       0: t = 27'h7e0c302;
       1: t = 27'h7e0d402;
       2: t = 27'h7e0c502;
-      3: t = 27'h7e0c000;
+      3: t = 27'h7e0c502;
       4: t = 27'h7e0c000;
       5: t = 27'h7e56000;
       6: t = 27'h7e56000;
