@@ -80,6 +80,13 @@ background `while pgrep` wait.
    ce_second_answer, re-measure transp4's pin under pf55's OOE sizes. Use
    sweep-merge.sh (git merge hangs on the 3 bases). TI-ceon bundle LANDED
    via MI (fcd438528): rebase TI-next to drop e3ad85a3 and below.
+000b. PI-12 (TI-749 rev 739, task 129): makePca batch NEXT, bundled with the
+   cache cap gate: merge ccr-d7928e6a-vw8cq0@2319c899; makePca/CCV_PCA_IMPL ->
+   makePcaModel(int inst, Kernel &k); blocks.list pca_core/pca_block + -Isim/pca;
+   gate-scope sim/pca,test/pca (+rtl/pca to formal); check-pca-unit ('pca-test:
+   all passed', 37 tests); check-pca-formal (test/pca/run-formal.sh);
+   CCV_PCA_EVLOG; K9 line transp4 RAU_CONCURRENT=1 DEMOTE=at:760 PCA_IMPL=model,
+   bank_stall + max_write_wait=6. No lockstep/evmon copies. Ring PI on landing.
 000a. MI-158 (4) DONE: cr_cnt_miu_out unit + bench LATE_COUNT, 3863c11d on
    ti-ceon (gate-scratch/TI-next), answered TI-747 (rev 736), MI notified.
    MI-159: thr_q required 0 in cr_cnt.ngd.json (ed583bea), TI-748 rev 738.
