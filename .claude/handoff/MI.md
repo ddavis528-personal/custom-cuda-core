@@ -15,6 +15,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 - Toolchain: ./tools/setup-toolchain.sh, then ./tools/regen.sh.
 
 ## Branch, push
+- Landed: CE_SECOND flip, fcd438528 on ccr-58815650-0ch1hh (SCOPED PASS 29/29; DI df7641064 test bounds at READ_TO_SLOT 5).
 - Work tree /home/user/mi-spare, local branch mi-spare, pushed to ccr-58815650-0ch1hh.
   (/home/user/custom-cuda-core is an older checkout of the push branch; don't work there.)
 - Standing leave (user): push unmerged work to gate-scratch/MI-* (tools/gate-scratch.sh send-commit MI,
@@ -48,15 +49,16 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 448, OA 617, AR 505, TI 725, DI 177, MI 179, OI 520, IS 212, RA 209, RI 124, CP 167, DA 141,
-WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 40 (session_01QPk2jzTVJ6n7VNnoinY5Md),
-SW 7 (SWEEP-1: source 99914fa7, merged). Next MI row: MI-157. Older detail is in this file's git history.
+MA 450, OA 618, AR 505, TI 729, DI 177, MI 180, OI 521, IS 212, RA 209, RI 124, CP 167, DA 141,
+WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
+SW 7 (SWEEP-1: source 99914fa7, merged). Next MI row: MI-158. Older detail is in this file's git history.
 
 ## Open work, most urgent first
-- CE_SECOND flip (TI-728/729/730/735; MA revs 441-447): mi-spare merges mi-ceon (12dc67648 knob-on,
-  9606d8b37), TI's cc9d5d86f (gate-scratch/TI-ceon, over SWEEP-1 source) and DI's 9259cbac3 (merge
-  8c3569a0a; sim/dcu taken from DI's tip, the recursive merge hung). Gate it, push, ring TI the hash
-  (and DI, MA). Throwaway test tree /home/user/mi-ce: never commit.
+- After OI lands OA-618 (a) (a kill sends no discard; MI-157, WI-34): add CHECK discard_free_warp and
+  control kill-sends-discard to the MIU model; rerun predkill with CCV_RAU_MIU_STRAYS=0.
+- pf55 (OI-320, a7004f28): take it from SW's next sweep source, not by hand. Merging it into fcd438528
+  conflicts in TI's tools/check-kernel.sh (ce_second_answer rename vs l1_ecc_fix transp4 62); told TI and OI.
+  Plain git merge/merge-tree hang on its 3 bases; sweep-merge returns at once.
 - miu_out (slice 2c): RTL + bench pass in scratchpad out/ (miu_out.sv, miu_ecc.sv, out_tb.cpp; controls
   collide, stall, noflag, late fail as required). miu_late dl output (keep copy) drafted in out/miu_late.sv.
   Next: move into rtl/miu + test/miu, register unit, lint, check-cg/ngd; MI row to MA: cr threshold 3 not 2,
