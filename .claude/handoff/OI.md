@@ -1,6 +1,8 @@
 # OI handoff (OOE model and RTL)
 
 MOST CURRENT (read first; the container was replaced once, so re-check worktrees and /root/ccv-logs):
+- TI-754 (rev 744, FYI): TI f352706b (ccr-183cc441-doowtf) carries pf55 + mcekill at demote_fallback=50 + PCA model + events 49-55. Merge it into oi-pf55 after the running gate (it bears on check-kernel), gate with the next push. TI bookmark 744.
+- SWEEP 12-05 (Sat): nothing new for OI; OA 620 (FYI) agrees OI-321 (b). SWEEP-1 (src 99914fa7) already in HEAD; SWEEP-2 pending at SW. Settings check matches; Friday's pongs all ok. Bookmarks: OA 620, TI 743, AR 506, MA 467, DA 141, RA 210, MI 186, DI 199, WA 102, OI 524, WI 64, RI 128, SW 7.
 - RI-99 (2) DONE in the commit after 367c06f5: {"idle_r_k"} is a CCV_OOE_CONFIG key. After push: answer RI-99 in OI tab, ring RI.
 - GATE 367c06f5 FAILED only on 'discard tail (OA 588)' (expected a kill discard; OA-618 removed it; slot_tb links ooe_test.cpp so its model failure was the same). Fixed: kill run expects none, control kill-discard. New full gate-push launched on the fix + idle_r_k. After push: OI tab answers OA-618, OA-619/AR-506, TI-744/745, WI-41 (3), RI-99; ring WI, RI.
 - OI-323 (rev 524, rung TI) answered TI-753: pf55 UE recoveries = demote fallback off (OI-305 (18)); TI to run mcekill loop at demote_fallback=50. Next OI id OI-324; OI bookmark 524; TI bookmark 743.
