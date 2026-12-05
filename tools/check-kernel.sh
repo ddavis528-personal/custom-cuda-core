@@ -2770,7 +2770,7 @@ fi
 # OI-321 (AR-506, OA-619): a held drain's resume_pc names the wait, so
 # widebar's warps parked after a held restore resume at ccv-sim's next PC
 # (swap mode). The control drains past the wait, the old encoding.
-WB="CCV_RAU_IMPL=model CCV_RAU_MODE=swap"
+WB="CCV_RAU_IMPL=model CCV_RAU_MODE=swap CCV_RAU_DEMOTE=mlc"   # the section pins demote off
 CCV_ORACLE_DIR="$B/rau-kernels" tools/gen-oracle.sh test/rau-kernels/widebar >"$B/oracle_widebar.log" 2>&1
 log="$B/kernel_widebar_held.log"
 env $WB "$SKEL" --kernel "$B/rau-kernels/widebar/oracle.jsonl" >"$log" 2>&1
