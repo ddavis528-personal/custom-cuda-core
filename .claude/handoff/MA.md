@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 465,
-DA 141, MI 181, WA 91, DI 197, TI 742, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
+Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 466,
+DA 141, MI 184, WA 91, DI 197, TI 742, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -145,4 +145,11 @@ this file's git log (the trim commit after 5bcf2f43).
    model drops FillW pin hold; control victim-hit-parks. flv/fls arrival 0.
    Snapshot 4(NFW-1)+2 ok, but DI owes the worst pin-wait of a pinned-out
    slot vs FILL_MERGE_MAX credit require (else cap counts reservations).
+4g. MI-161 (MA 466): threshold 3 CLOSED (S1 +0.038%, cm128 +0.27%); MI
+   makes it default. cm128 breaks DCU's RSP_STAGE CHECK even knob off (9x
+   to 45 at 33; 23x to 58 on). MI traces (rerun at 35; name answer, level
+   rise, MIU's sight, slots used: lookup after level = MIU bug, untaken
+   freed slot = DCU). Shared with DI (DI-156 baseline). Re-derive, never
+   raise to measured. Later: ask TI for a short cm128 slice in check-kernel.
+   MI-159/160 are TI's (cr_cnt required-0 budgets).
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
