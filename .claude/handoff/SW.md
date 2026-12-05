@@ -112,8 +112,13 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
   a release, so notices are still hand-written: compose with `--rows SW-1` and
   sed `rows=`), SW-5 (fixed by f352706b; close once SWEEP-3 is green with it),
   SW-6 (the race).
+- **Pending: out-of-cycle SWEEP-3 (TI-756, agreed in SW's re:TI-756).** Start
+  the full integrator sweep (no TI skip) when TI's notice names the landed
+  tip (ti-b5 = e3c927a5 merged, on both TI branches). Before posting, check
+  2a3a2069 (cache-fetch/publish) and c013a8d3 are in the source. If it is
+  still running at 01:13, the scheduled firing starts nothing.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json` (SW tab at rev 10).
+  `/home/user/sw-register-bookmarks.json` (SW tab at rev 11).
 - Sweeps take about 6-9 h (merges with the one-base fallback, about 1 h;
   ngd about 3 h; cg about 2.5 h before the OOM).
 
