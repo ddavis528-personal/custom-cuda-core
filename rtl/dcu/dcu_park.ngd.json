@@ -150,6 +150,18 @@
       "by": "MA (DCU tab rev 219, port NGD budget rows: dcu_park outputs (re-read request, cap count, pin results, old bit))",
       "date": "2026-12-05",
       "why": "All from flops (DI-142, MA rev 451); want has a (* keep *) copy for the port (NGD-7) (the tab's row: 0)."
+    },
+    "flv_cc07h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 465, on DI-158)",
+      "date": "2026-12-05",
+      "why": "From dcu_mshr's flops: flv_q (the fill's F+1 lead) and fpa_q's set bits (the same read's entry), arrival 0, signed by MA on DI-158."
+    },
+    "fls_cc07h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 465, on DI-158)",
+      "date": "2026-12-05",
+      "why": "From dcu_mshr's flops: flv_q (the fill's F+1 lead) and fpa_q's set bits (the same read's entry), arrival 0, signed by MA on DI-158."
     }
   }
 }
