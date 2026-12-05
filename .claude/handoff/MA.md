@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 24, OA 618, IS 212, CP 167, OI 520, RA 209, RI 124, MA 467,
-DA 141, MI 184, WA 91, DI 198, TI 742, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
+DA 141, MI 186, WA 91, DI 199, TI 742, AR 505, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -158,6 +158,7 @@ this file's git log (the trim commit after 5bcf2f43).
    remeasure rarb vs 25); (3) old park entry blocks new store reads on its
    bank until its go. DI derives RSP_STAGE terms (gap+2, one held fill)
    and STORE_READ old-park hold -> MA -> TI. Then cm128 both ways + S1,
-   then DI-156. MI owes lambda read (slots 0-1, 240,843-860). Tab text
+   then DI-156. MI-162/163 + DI-160: MIU clean (threshold 3 default; every
+   contracted lookup before MIU's hold, last 2 inside lambda). Tab text
    after the bounds land.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
