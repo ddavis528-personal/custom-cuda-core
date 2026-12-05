@@ -63,6 +63,9 @@ constexpr unsigned kSliceBits = kLanes * 32 / kSlices;
 constexpr unsigned kMigMax = 4;
 /// The most cycles a writable demotion row waits for a bank (WA re PI-2 D2).
 constexpr unsigned kWriteWaitMax = 6;
+/// The demotion row stream's contract (PCA tab rev 90, RA 202 (2)): with a
+/// credit in hand, RCU sends a demotion's next row within K cycles of the last.
+constexpr unsigned kRowGapK = 4;
 constexpr unsigned kKillAckBound = ccv::prov::kPcaKillAckBound;   // provisional: PCA's model decides it
 /// ccv_common_err: a cycle's corrected events reach CE_COUNT two cycles
 /// after the event (PIPELINE), and ce_alert rises a cycle after the count
@@ -82,6 +85,7 @@ inline unsigned bankOf(unsigned place, unsigned row) { return rowIndex(place, ro
 
 struct Cmd { unsigned warp = 0, dir = 0, place = 0; };
 struct RowMsg { unsigned warp = 0, row = 0; Row data{}; };
+struct RowLand { unsigned warp = 0, row = 0; };
 struct DivMsg { unsigned warp = 0; Div bits{}; };
 struct Kill { uint32_t mask = 0; unsigned epoch = 0; };
 
@@ -96,6 +100,9 @@ struct In {
   unsigned rcu_cred = kDepth;       ///< ccv_pca_rcu_mig credits in hand, usable now
   bool rcu_cred_landing = false;    ///< a credit lands this cycle (counts only under COMB)
   uint32_t cmd_warps = 0;           ///< warps with a command behind ccv_rau_pca_mig's head
+  /// A row landed in ccv_rcu_pca_mig's receiver this cycle (for the row
+  /// stream's check only, never a decision).
+  std::optional<RowLand> row_land;
   bool fet_can = true, done_can = true, err_can = true;
 };
 
@@ -127,6 +134,13 @@ struct Config {
   /// burst's rows 6 and 7 then go a cycle late (loop 9 at COMB for k = 2, 3),
   /// and the done is no later than at 3, the row's read-to-valid.
   unsigned read_ahead = kSkid;
+  /// ccv_rcu_pca_mig's credit loop: from a row's send to its credit's reuse
+  /// at RCU when PCA takes the row as it lands. It sets when RCU holds a
+  /// credit, in the row stream's check (kRowGapK). The RTL's is 4 + 2N, the
+  /// REG form at a no-flop end with N repeater stages (params/links.json;
+  /// N = 0); the skeleton's is its REG_LATE loop, 9. A larger value only
+  /// loosens the check.
+  unsigned row_loop = 4;
 };
 
 /// The lock-step events (WA rev 81, re PI-6 L2, L4; TI writes them into
@@ -173,6 +187,8 @@ public:
     uint64_t bank_stall = 0, restore_bank_turn = 0;
     uint64_t rows_written = 0, rows_sent = 0, dead_rows = 0, idle_cycles = 0;
     unsigned max_write_wait = 0, max_kill_ack = 0;
+    /// The demotion row stream's longest gap: cycles with a credit at RCU and no row (kRowGapK).
+    unsigned max_row_gap = 0;
     /// Per restore: command landing to done send; first valid to last credit in count.
     std::vector<unsigned> cmd_to_done, valid_to_credit;
   };
@@ -216,6 +232,7 @@ private:
   void readRow(uint64_t t, const In &in, unsigned avail, bool used[2]);
   void writeRow(uint64_t t, const In &in, Out &out, bool used[2]);
   void takeDiv(uint64_t t, const In &in, Out &out);
+  void rowStream(uint64_t t, const In &in);
   void dones(uint64_t t, const In &in, Out &out);
   void errs(uint64_t t, const In &in, Out &out);
   void closeDemotion(uint64_t t, unsigned w);
@@ -269,6 +286,14 @@ private:
   unsigned acked_epoch_ = 0;        ///< the last epoch acked (0 at reset)
   uint64_t kill_target_ = 0, kill_valid_t_ = 0;
   bool kv_prev_ = false;
+
+  // The row stream's check (RA 202 (2)): what PCA saw land and took, from
+  // which it counts RCU's credits; not design state.
+  std::deque<uint64_t> row_takes_;  ///< cycles PCA took a row, until row_loop past
+  uint64_t row_aged_ = 0, row_landed_ = 0;
+  bool stream_open_ = false;        ///< a demotion's row landed and its next is due
+  RowLand stream_next_{};
+  unsigned stream_gap_ = 0;         ///< cycles since, with a credit at RCU
 
   // Errors.
   std::deque<std::pair<uint64_t, unsigned>> ce_pipe_;   ///< (cycle it counts, slices)

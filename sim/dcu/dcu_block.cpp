@@ -104,11 +104,22 @@ private:
     c.park_bank = envU("CCV_DCU_PARK_BANK", c.park_bank);   // MA rev 413 cap k, measured
     c.late_credit = envU("CCV_DCU_LATE_CREDIT", c.late_credit) != 0;   // MA rev 411 (a), measured first
     c.park_age = envU("CCV_DCU_PARK_AGE", c.park_age) != 0;   // MA rev 416 tie-break, measured
-    c.rs_check = envU("CCV_DCU_RS_CHECK", c.rs_check) != 0;   // on once MIU yields to the level (DI-113)
+    // The response stage's bound CHECKs hold wherever MIU yields to slot_guar
+    // (TI-721/722; the stub MIU and MI's model, MI-148), so on by default;
+    // CCV_DCU_RS_CHECK=0 turns them off.
+    c.rs_check = true;
+    c.rs_check = envU("CCV_DCU_RS_CHECK", c.rs_check) != 0;
     c.hash = envU("CCV_DCU_BANK_HASH", 0) != 0;
     c.ue_every = envU("CCV_DCU_UE_INJECT", 0);
+    if (const char *v = std::getenv("CCV_DCU_UE_LINE")) {   // <hex line>[@<cycle>], MI-149
+      char *e = nullptr;
+      c.ue_line = std::strtoull(v, &e, 16);
+      c.ue_line_at = (e && *e == '@') ? std::strtoull(e + 1, nullptr, 10) : 0;
+      c.ue_line_set = true;
+    }
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
     c.ecc_every = envU("CCV_DCU_ECC_INJECT", 0);
+    c.ce_second = envU("CCV_DCU_CE_SECOND", 1) != 0;   // MA rev 441 (2), on since TI-729 (both MIUs take it)
     c.notice = envU("CCV_DCU_NOTICE", c.notice) != 0;
     // Under MI's MIU model, MIU's A2 drops every other slot on a bank
     // (MA-27), so two lookups due in one bank in one cycle never happen
@@ -239,6 +250,9 @@ private:
     p.mlc_can = can(c.dcu_mlc, 0);
     p.prb_can = can(prb_ack_, 0);
     const D::Out o = core_.cycle(now_, in, fill, p, prb);
+    // The slot-guarantee level (MA-67 part B, TI-721/722): fabOut drives it
+    // next cycle, DCU's flop; MIU flops it again (CCV_LAT_SLOT_GUAR 2).
+    fabOut("slot_guar", o.slot_guarantee);
     if (o.prb_ack) {
       Bits b = msgOf(prb_ack_);
       put(b, prb_ack_, "req_id", o.prb_ack->id);

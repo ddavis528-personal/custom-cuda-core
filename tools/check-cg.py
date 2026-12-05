@@ -488,6 +488,34 @@ SYNTH_CACHE = os.path.join(ROOT, "build", "synth-cache")
 _YOSYS_VERSION = []
 
 
+def synth_key(cmds, root, version, shim=None):
+    """The cache key of Yosys `cmds` run in `root`: the script, Yosys's
+    version, and every file it reads (named on it, or in an -I directory),
+    each by its path relative to `root` and its content. Relative, so the
+    same tree keys the same in any checkout, container or CI runner, and a
+    cache made in one hits in the others (DI-152; TI's release cache); a
+    path outside `root` keys by its absolute name."""
+    h = hashlib.sha256()
+    h.update(("\n".join(" ".join(c.split()) for c in cmds) + "\n" + version).encode())
+    paths = set()
+    if shim:
+        paths.add(shim)
+    for c in cmds:
+        for t in c.split():
+            if t.startswith("-I") and os.path.isdir(os.path.join(root, t[2:])):
+                d = os.path.join(root, t[2:])
+                paths |= {os.path.join(d, f) for f in os.listdir(d)
+                          if os.path.isfile(os.path.join(d, f))}
+            elif os.path.isfile(os.path.join(root, t)):
+                paths.add(os.path.join(root, t))
+    for f in sorted(paths):
+        r = os.path.relpath(f, root)
+        h.update((f if r.startswith("..") else r).encode() + b"\0")
+        with open(f, "rb") as fh:
+            h.update(hashlib.sha256(fh.read()).digest())
+    return h.hexdigest()
+
+
 def yosys_json(cmds, out):
     """Yosys `cmds`, then write_json `out`; from the cache if this script on
     these files has run before. One run per key at a time, so a second
@@ -495,26 +523,9 @@ def yosys_json(cmds, out):
     the CompletedProcess of the run (returncode 0 for a hit)."""
     if not _YOSYS_VERSION:
         _YOSYS_VERSION.append(run(["yosys", "-V"]).stdout.strip())
-    h = hashlib.sha256()
-    h.update(("\n".join(" ".join(c.split()) for c in cmds) + "\n" + _YOSYS_VERSION[0]).encode())
-    paths = set()
-    shim = shutil.which("yosys")
-    if shim:
-        paths.add(shim)
-    for c in cmds:
-        for t in c.split():
-            if t.startswith("-I") and os.path.isdir(os.path.join(ROOT, t[2:])):
-                d = os.path.join(ROOT, t[2:])
-                paths |= {os.path.join(d, f) for f in os.listdir(d)
-                          if os.path.isfile(os.path.join(d, f))}
-            elif os.path.isfile(os.path.join(ROOT, t)):
-                paths.add(os.path.join(ROOT, t))
-    for f in sorted(paths):
-        h.update(f.encode() + b"\0")
-        with open(f, "rb") as fh:
-            h.update(hashlib.sha256(fh.read()).digest())
     os.makedirs(SYNTH_CACHE, exist_ok=True)
-    hit = os.path.join(SYNTH_CACHE, h.hexdigest() + ".json")
+    hit = os.path.join(SYNTH_CACHE, synth_key(cmds, ROOT, _YOSYS_VERSION[0],
+                                              shutil.which("yosys")) + ".json")
     with open(hit + ".lock", "w") as lk:
         fcntl.flock(lk, fcntl.LOCK_EX)
         if not os.path.exists(hit):
@@ -525,6 +536,12 @@ def yosys_json(cmds, out):
             os.replace(hit + ".tmp", hit)
             return r
     shutil.copyfile(hit, out)
+    # A hit is a use: tools/cache-fetch.py --prune drops the least recently
+    # used entries first, by this time, not the filesystem's access time.
+    try:
+        os.utime(hit)
+    except OSError:
+        pass
     return subprocess.CompletedProcess([], 0, "", "")
 
 
@@ -4287,6 +4304,26 @@ def selftest():
                           if "DFF" in c["type"].upper()) if not r.returncode else -1)
     expect(widths == [3, 5], "the synthesis cache handed back a netlist after an -I header "
            "changed: %s flops, want [3, 5]" % widths)
+    # 20b. The key is the tree's, not its checkout's: the same files in two
+    # roots key the same (a cache made in CI or another worktree hits here),
+    # and one changed byte misses.
+    import tempfile
+    t = tempfile.mkdtemp()
+    keys = []
+    try:
+        for i, w in enumerate((3, 3, 4)):
+            rt = os.path.join(t, "root%d" % i)
+            os.makedirs(os.path.join(rt, "inc"))
+            os.makedirs(os.path.join(rt, "tools", "shim"))
+            open(os.path.join(rt, "inc", "w.svh"), "w").write("localparam int W = %d;\n" % w)
+            open(os.path.join(rt, "top.sv"), "w").write('`include "w.svh"\n')
+            open(os.path.join(rt, "tools", "shim", "yosys"), "w").write("shim\n")
+            keys.append(synth_key(["read_verilog -sv -Iinc top.sv"], rt, "Yosys 0",
+                                  os.path.join(rt, "tools", "shim", "yosys")))
+    finally:
+        shutil.rmtree(t)
+    expect(keys[0] == keys[1], "the synthesis cache keys one tree differently in two checkouts")
+    expect(keys[0] != keys[2], "the synthesis cache key missed a changed -I header")
     heavy_selftest(expect)
     charged_budget_selftest(expect)
     macro_selftest(expect)
