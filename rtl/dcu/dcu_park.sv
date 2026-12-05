@@ -79,7 +79,9 @@
 //
 // Controls (build): CCV_CTL_PARK_PIN_BYPASS, the write-in rows not
 // compared (park-pin-bypass); CCV_CTL_PARK_CAP_IGNORES_CE, CE entries
-// left out of the cap (park-cap-ignores-ce). The bench must fail each.
+// left out of the cap (park-cap-ignores-ce); CCV_CTL_PARK_REREAD_CE_RETIRES,
+// a re-read's CE ignored, its entry retired at D7 (park-reread-ce-retires,
+// MA rev 461). The bench must fail each.
 //
 // test/dcu/park_tb.cpp holds this module to a value model of the same
 // rules, a cycle at a time.
@@ -195,9 +197,43 @@ module dcu_park #(
   (* keep *) logic want_q_cc09h;           // a request stands (internal)
   (* keep *) logic wo_q_cc09h;             // its copy for the port (NGD-7)
 
-  // In flight: the go's entry, for the cycle after the go (the read).
-  logic [NE-1:0] inf_cc09h;
-  assign inf_cc09h = gq_q_cc09h ? p_q_cc09h : '0;
+  // In flight (MA rev 461, DI-155 (3)): the go's entry from the cycle after
+  // the go (its read, D0) to the re-read's D7. A counter an entry, loaded
+  // at D0 and counted down to D7 (fd: done), and the re-read's CE flopped
+  // at D7's edge (rcq, as ceq for a read that answered), under one gate
+  // that is open while any entry is in flight.
+  localparam int WFC = 3;
+  localparam int RD7 = 7;                  // D0 to D7
+  logic [NE-1:0]  fly_q_cc09h;
+  logic [WFC-1:0] fc_q_cc09h [NE];
+  logic           rcq_cc09h;
+  logic [NE-1:0]  go0_cc09h, fd_cc09h, inf_cc09h;
+  assign go0_cc09h = gq_q_cc09h ? p_q_cc09h : '0;
+  always_comb begin
+    for (int e = 0; e < NE; e++) begin
+      fd_cc09h[e]  = fly_q_cc09h[e] && fc_q_cc09h[e] == '0;
+      inf_cc09h[e] = go0_cc09h[e] || fly_q_cc09h[e];
+    end
+  end
+  logic fl_en_cc09h;
+  assign fl_en_cc09h = rst_r01h || gq_q_cc09h || |fly_q_cc09h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (fl_en_cc09h) begin
+      for (int e = 0; e < NE; e++) begin
+        fly_q_cc09h[e] <= !rst_r01h && (go0_cc09h[e] || (fly_q_cc09h[e] && !fd_cc09h[e]));
+        fc_q_cc09h[e]  <= go0_cc09h[e] ? WFC'(RD7 - 1) : fc_q_cc09h[e] - WFC'(fly_q_cc09h[e]);
+      end
+      rcq_cc09h <= !rst_r01h && ce_cc08h;
+    end
+  end
+  // The re-read's CE on an entry without one: the entry takes the ce bit
+  // and stays for the corrected second answer.
+  logic rcv_cc09h;
+`ifdef CCV_CTL_PARK_REREAD_CE_RETIRES
+  assign rcv_cc09h = 1'b0;
+`else
+  assign rcv_cc09h = rcq_cc09h;
+`endif
 
   // The merge: a CE for the read whose lost entry was written at D5 (age 7,
   // no ce yet). One read a bank every other cycle, so at most one matches.
@@ -238,17 +274,21 @@ module dcu_park #(
   logic [NE-1:0] v_nx_cc09h, lst_nx_cc09h, ce_nx_cc09h;
   always_comb begin
     for (int e = 0; e < NE; e++) begin
-      // A read's end: the in-flight entry frees, or a late answer's with
-      // the ce bit sends its first answer and stays for the second.
-      logic keep2;
+      // A re-read's end, at its D7: the entry frees; or a late answer's
+      // with the ce bit sent its first answer and stays for the second; or
+      // the re-read CE'd on an entry without one, which takes it and stays.
+      logic keep2, cv, rt;
       keep2 = lst_q_cc09h[e] && ce_q_cc09h[e];
-      v_nx_cc09h[e]   = wl_cc09h[e] || wc_cc09h[e] || (v_q_cc09h[e] && !(inf_cc09h[e] && !keep2));
-      lst_nx_cc09h[e] = wl_cc09h[e] || (lst_q_cc09h[e] && !inf_cc09h[e] && !wc_cc09h[e]);
-      ce_nx_cc09h[e]  = wc_cc09h[e] || mrg_cc09h[e] || (ce_q_cc09h[e] && !wl_cc09h[e] && !(inf_cc09h[e] && !keep2));
+      cv    = rcv_cc09h && !ce_q_cc09h[e];
+      rt    = fd_cc09h[e] && !keep2 && !cv;
+      v_nx_cc09h[e]   = wl_cc09h[e] || wc_cc09h[e] || (v_q_cc09h[e] && !rt);
+      lst_nx_cc09h[e] = wl_cc09h[e] || (lst_q_cc09h[e] && !fd_cc09h[e] && !wc_cc09h[e]);
+      ce_nx_cc09h[e]  = wc_cc09h[e] || mrg_cc09h[e] || (fd_cc09h[e] && cv) ||
+                        (ce_q_cc09h[e] && !wl_cc09h[e] && !rt);
     end
   end
   logic st_en_cc09h;
-  assign st_en_cc09h = rst_r01h || lsq_cc07h || ceq_cc09h || gq_q_cc09h;
+  assign st_en_cc09h = rst_r01h || lsq_cc07h || ceq_cc09h || |fd_cc09h;
   // The cap changes only with the valid bits, so it shares their gate.
   logic cap_q_cc09h, cap_nx_cc09h;
   always_ff @(posedge dcu_core_clk) begin
@@ -288,7 +328,7 @@ module dcu_park #(
   // gate, which opens for the in-flight entry's free as well.
   logic old_q_cc09h, old_nx_cc09h;
   logic age_en_cc09h;
-  assign age_en_cc09h = rst_r01h || age_run_cc09h || lsq_cc07h || ceq_cc09h || gq_q_cc09h;
+  assign age_en_cc09h = rst_r01h || age_run_cc09h || lsq_cc07h || ceq_cc09h || |fd_cc09h;
   always_ff @(posedge dcu_core_clk) begin
     if (age_en_cc09h) begin
       for (int e = 0; e < NE; e++) age_q_cc09h[e] <= age_nx_cc09h[e];

@@ -37,6 +37,8 @@ case "$unit" in
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_PIN_BYPASS" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_cc)   # the control build: CE entries left out of the cap (park-cap-ignores-ce)
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_CAP_IGNORES_CE" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_rc)   # the control build: a re-read's CE ignored, its entry retired (park-reread-ce-retires)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_REREAD_CE_RETIRES" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_bctl)
     vl dcu_bctl "" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_rel)   # the control build: a write's reservation released at its grant

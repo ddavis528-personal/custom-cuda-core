@@ -198,4 +198,6 @@ test/dcu/cg-build.sh dcu_park_pb "$B/dcu_park_pb" >"$B/dcu_park_pb.build.log" 2>
 control dcu_park_pb pinbypass
 test/dcu/cg-build.sh dcu_park_cc "$B/dcu_park_cc" >"$B/dcu_park_cc.build.log" 2>&1
 control dcu_park_cc capce
+test/dcu/cg-build.sh dcu_park_rc "$B/dcu_park_rc" >"$B/dcu_park_rc.build.log" 2>&1
+control dcu_park_rc rrce
 exit $fail
