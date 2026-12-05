@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-04): AR 506, TI 723, OA 617, OI 520,
-  IS 212, RA 209, RI 124, CP 167, MA 441, DA 141, Conventions 24, MI 172,
-  DI 171, WA 91, WI 39, PI 16, SW 5 (WA tab node c7e32865-f040, made by AR 11-30)
+- **Bookmarks** (revs read through, 12-05): AR 506, TI 743, OA 620, OI 524,
+  IS 212, RA 210, RI 128, CP 167, MA 467, DA 141, Conventions 24, MI 185,
+  DI 199, WA 102, WI 64, PI 19, SW 7 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
   OI-317 c547843c on gate-scratch/OI-spare is the commit OA prices early
@@ -138,6 +138,9 @@ Credit rules (TI-49):
   TI-715 (TI rev 706): only TI may fall back to tools/daily-sweep.sh
   --integrator, and never right after a shared usage-limit outage; AR never
   runs it. Process in docs/sweep-integrator.md.
+- **12-05 register read:** nothing for AR; no SWEEP-2 yet (SW rev 7).
+  OI-321 (b) landing: TI-744 hosts' half 848ff856, OI-322 0979d2ed, gating.
+  Saturday pong check: Friday's 14/14 already answered ok.
 - **SWEEP-1 merged (last SWEEP-n merged: 1).** SW's SWEEP-1 (SW rev 7):
   release 1a74c7d9 from source 99914fa7; merged the source (git's merge ran
   past 300 s, so tools/sweep-merge.sh: 4347733dd), scoped gate PASS, pushed.
