@@ -87,6 +87,7 @@ constexpr uint64_t kPinLife = 48;   // the bench's longest pin (dcu_park's entri
 uint64_t g_seed = 0x5eed;
 bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
 bool g_wdsel = false;    // --control wdsel (a label, against dcu_bctl_wds: the model unchanged)
+bool g_vhp = false;      // --control victim_hit_parks (against dcu_bctl_vhp: the model's window off too)
 constexpr unsigned kWl = 41;
 
 template <typename W> void setBits(W &w, unsigned lsb, unsigned width, uint64_t v) {
@@ -266,6 +267,34 @@ struct Bench {
   uint64_t snapPrev = ~uint64_t(0);   // the slot snapshotted last cycle (picking now)
   bool vckDue = false;
   unsigned vckWant = 0;
+  // The no-park window (DI-158, MA rev 465 (b)): each cycle's sets in it
+  // (the check, the snapshot, the pick) and its slots' {set, way}; the
+  // check's set and whether a lead took it; the snapshot's set; each read's
+  // address by its access; the answered reads, for the window's check.
+  std::map<uint64_t, std::vector<unsigned>> npS, npR;
+  std::map<uint64_t, std::pair<int, bool>> ckAt;
+  std::map<uint64_t, int> snapSet;
+  std::map<uint64_t, unsigned> rdAt;
+  std::vector<std::pair<uint64_t, unsigned>> ansAcc;
+  /// An answered read's access: checked against the victims already picked
+  /// (to their writes), and kept for those picked later.
+  void ansRec(uint64_t a, unsigned addr) {
+    for (const FSlot &f : FS)
+      if (f.wayAt != ~uint64_t(0) && (f.set << kWWY | f.way) == addr && a + 3 >= f.wayAt && a < f.gone)
+        fail("model: a read answered from a fill's victim inside the no-park window (DI-158), access " +
+             std::to_string(a) + ", pick " + std::to_string(f.wayAt));
+    ansAcc.emplace_back(a, addr);
+  }
+  bool npAt(uint64_t x, unsigned a) const {
+    if (g_vhp) return false;
+    auto s = npS.find(x);
+    if (s != npS.end())
+      for (unsigned v : s->second) if (v == a >> kWWY) return true;
+    auto r = npR.find(x);
+    if (r != npR.end())
+      for (unsigned v : r->second) if (v == a) return true;
+    return false;
+  }
   bool prevWR = false;   // last cycle's access was a waiter's or a re-read's
   std::map<uint64_t, Ans> wantAv;
   std::array<std::array<uint8_t, kWays - 1>, kSets> pl{};
@@ -382,6 +411,14 @@ struct Bench {
     if (L.size() < c + 3) L.resize(c + 3);
     // The head as the RTL's flops hold it now (before this cycle's marks).
     const bool hs0 = !Q.empty() && Q.front().stale && Q.front().inQ <= c;
+    // The head is held (DI-158): in the no-park window as its flag, a cycle
+    // ahead, saw it; it neither goes nor relooks. A loser queued at its D2
+    // last cycle is not yet among the flag's candidates (the RTL's pa_q
+    // bypass): its D2 was not in the window a cycle before (else stale), so
+    // only a check at that D2 could hold it; granted now, its access is in
+    // flight at that check's snapshot and its way is not picked (exm).
+    const bool npH = !Q.empty() && c >= 1 && Q.front().d2 + 1 != c && npAt(c - 1, Q.front().addr);
+    if (!Q.empty() && c >= 1 && Q.front().d2 + 1 == c && !Q.front().stale && npAt(c - 1, Q.front().addr)) ++cov["np_head_new"];
     const bool xb0 = rel.on && c >= rel.a + 1 && c <= rel.a + 4;
     // Every access reads its own lookup's line (a waiter's, a re-read's).
     if ((G.k == GK::Wait || G.k == GK::RR) && tags[G.addr >> kWWY][G.addr & (kWays - 1)] != G.ln)
@@ -618,6 +655,30 @@ struct Bench {
     } else if (rnd && g.below(4) == 0) {
       dut->flv_cc03h = 1;   // another bank's
     }
+    dut->fls_cc03h = fLead ? fNew.set : dut->fwset_cc03h;   // (no draw: the random stream unchanged)
+    // The no-park window now: the check (the lead's set, vck's), the
+    // snapshot (the payload's set, the slot checked last cycle unless a lead
+    // took that check), the pick (last cycle's snapshot); the slots that
+    // hold their ways (from the cycle after the pick to their grant).
+    {
+      std::vector<unsigned> &v = npS[c];
+      if (fLead) v.push_back(fNew.set);
+      if (vckDue) v.push_back(vckWant);
+      if (fPay) v.push_back(fNext.set);
+      auto k = ckAt.find(c - 1);
+      if (c >= 1 && k != ckAt.end() && k->second.first >= 0 && !k->second.second) v.push_back(unsigned(k->second.first));
+      auto sn = snapSet.find(c - 1);
+      if (c >= 1 && sn != snapSet.end()) v.push_back(unsigned(sn->second));
+      ckAt[c] = {vckDue ? int(vckWant) : -1, fLead};
+      std::vector<unsigned> &r = npR[c];
+      for (const FSlot &f : FS)
+        if (f.wayAt < c && c < f.gone) r.push_back(f.set << kWWY | f.way);
+      for (auto *m : {&npS, &npR})
+        while (!m->empty() && m->begin()->first + 8 < c) m->erase(m->begin());
+      while (!ckAt.empty() && ckAt.begin()->first + 8 < c) ckAt.erase(ckAt.begin());
+      while (!snapSet.empty() && snapSet.begin()->first + 8 < c) snapSet.erase(snapSet.begin());
+      while (!rdAt.empty() && rdAt.begin()->first + 8 < c) rdAt.erase(rdAt.begin());
+    }
     // dcu_park's pins: now and then a way of a set a fill holds (or any)
     // pinned or let go, at most 6 a set (k + i).
     if (rnd && g.below(6) == 0) {
@@ -713,6 +774,7 @@ struct Bench {
       const bool dwe = (G.k == GK::Fix && G.w) || G.k == GK::Fill;
       const bool drd = realAcc && !dwe;
       chk("rd", dut->rd_cc04h, drd);
+      if (drd) rdAt[c] = wsa;
       auto r = rowDue.find(c);
       if (r != rowDue.end()) {
         chk("rrow", dut->rrow_cc05h, r->second);
@@ -817,21 +879,28 @@ struct Bench {
       return it != fillAt.end() && it->second == a;
     };
     // dcu_btag writes the tag at W+1 (DI-72): W at D0 - 1 is stale too.
-    const bool dst = !nostale && l2v && l2.hit && (wn2 || lq2) && c >= 3 &&
+    const bool dsw = !nostale && l2v && l2.hit && (wn2 || lq2) && c >= 3 &&
                      (wAt(c - 2, a2) || (!narrow && wAt(c - 3, a2)) ||
                       ((lq2 || mpr) && (wAt(c - 1, a2) || wAt(c, a2))));
-    if (dst) ++cov[wn2 ? (mpr ? "stale_d2_reread" : "stale_d2_won") : "stale_d2_loser"];
+    // In the no-park window (DI-158): stale too, for every kind. The RTL
+    // takes it at the lookup's D1 (the window a cycle back); a check in
+    // this cycle is not in it (the read is in flight at its snapshot).
+    const bool dnp = l2v && l2.hit && (wn2 || lq2) && c >= 1 && npAt(c - 1, a2);
+    const bool dst = dsw || dnp;
+    if (dsw) ++cov[wn2 ? (mpr ? "stale_d2_reread" : "stale_d2_won") : "stale_d2_loser"];
+    if (dnp && !dsw) ++cov[wn2 ? "np_d2_won" : "np_d2_loser"];
     const bool mp = mpr && !dst;
     if (wn2 && l2.hit && mg2) ++cov["margin_reread"];
-    const bool aged = !Q.empty() && !Q.front().stale && c - Q.front().d2 >= kAge - 2;
+    const bool aged = !Q.empty() && !Q.front().stale && !npH && c - Q.front().d2 >= kAge - 2;
     const bool l2wait = (lq2 && l2.hit) || (wn2 && dst);
     const Ent l2e{a2, l2.rid, l2.slot, c, int(l2.line), dst, c + 2, l2.pa, l2.op, l2.fold, l2.excl};
     // The waiter that may go: the queue's head unless stale; with none
     // queued, the D2 loser that hit unless stale.
     bool candOk = false;
     Ent candE;
-    if (!Q.empty()) candOk = !Q.front().stale, candE = Q.front();
+    if (!Q.empty()) candOk = !Q.front().stale && !npH, candE = Q.front();
     else if (l2wait && !dst) candOk = true, candE = l2e;
+    if (npH && !Q.front().stale) ++cov["np_head"];
     Grant n;
     bool popped = false;
     // A held fill waiting 16 cycles or more blocks the FIFO's accesses
@@ -884,6 +953,12 @@ struct Bench {
         n = Grant{GK::Fill, f.set << kWWY | f.way, 0, f.buf, true, int(f.line),
                   c == f.pick + 1 || c == f.wayAt};
         f.gone = c + 1;
+        // No read answered from the victim from a cycle before the check
+        // (its pick - 3; dcu_park pins those before) to the write.
+        for (const auto &x : ansAcc)
+          if (x.second == (f.set << kWWY | f.way) && x.first + 3 >= f.wayAt && x.first <= c)
+            fail("model: a read answered from a fill's victim inside the no-park window (DI-158), access " +
+                 std::to_string(x.first) + ", pick " + std::to_string(f.wayAt));
         if (c >= f.pick + kKh + 1) hwMax = std::max(hwMax, unsigned(c - (f.pick + kKh + 1)));
         ++cov[bin];
         if (c - f.pick > kKh + 2) ++cov["fill_late"];
@@ -1035,12 +1110,15 @@ struct Bench {
     // Answers and misses.
     if (wn2 && l2.hit && !mpr && !dst) {
       wantAv[c + 1] = Ans{true, l2.rid, l2.slot, false, false, l2.set << kWWY | l2.way};
+      ansRec(c - 1, l2.set << kWWY | l2.way);
       if (l2.accLine != int(l2.line)) fail("model: a granted lookup answered from a way its line has left (tag-stale)");
     }
     // A waiter's answer launches at c + 3 (dcu_rarb's D3 a cycle after av);
     // the model ranks it aged when CCV_DCU_BANK_AGE has passed from its
     // lookup's D (its D2 - 1) by then (sim/dcu/dcu_core.cpp, the late
     // answers' rank). A re-read is never so old.
+    if (G.k == GK::Wait || G.k == GK::RR) ansRec(c, G.addr);
+    while (!ansAcc.empty() && ansAcc.front().first + 200 < c) ansAcc.erase(ansAcc.begin());
     if (G.k == GK::Wait || G.k == GK::RR)
       wantAv[c + 2] = Ans{true, G.rid, G.slot, true, G.k == GK::Wait && c - G.d2q + 4 >= kAge, G.addr};
     // dcu_rarb's leads (DI-149): an answer may come next cycle (a waiter's
@@ -1097,7 +1175,17 @@ struct Bench {
           }
         if (vpinSetDrv != int(f.set)) fail("bench: the snapshot's set is not the one checked");
         const unsigned pin = vpinDrv;
-        const unsigned rsvp = rsv | pin;
+        // The reads in flight (DI-158): the last read (an access one or two
+        // cycles back) and this cycle's waiter or re-read, out of the pick.
+        unsigned exm = 0;
+        if (!g_vhp) {
+          auto r1 = rdAt.find(c - 1);
+          if (r1 == rdAt.end()) r1 = rdAt.find(c - 2);
+          if (r1 != rdAt.end() && r1->second >> kWWY == f.set) exm |= 1u << (r1->second & (kWays - 1));
+          if ((G.k == GK::Wait || G.k == GK::RR) && G.addr >> kWWY == f.set) exm |= 1u << (G.addr & (kWays - 1));
+          if (exm & ~(rsv | pin)) ++cov["np_exclude"];
+        }
+        const unsigned rsvp = rsv | pin | exm;
         int vw = -1;
         for (unsigned w = 0; w < kWays && vw < 0; ++w)
           if (tags[f.set][w] < 0 && !(rsvp >> w & 1)) vw = int(w);
@@ -1112,6 +1200,7 @@ struct Bench {
           }
         }
         if (rsv) ++cov["victim_rsv_set"];
+        snapSet[c] = int(f.set);
         if (vw < 0) {
           ++cov["victim_pin_wait"];
           if (!f.pw) f.pwAt = c;
@@ -1285,6 +1374,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : narrow ? " control narrow:"
                     : g_mcmark ? " control mc_mark:"
                     : g_wdsel ? " control wdsel:"
+                    : g_vhp ? " control victim_hit_parks:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -1314,7 +1404,8 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "nostale")) nostale = true;
       else if (!std::strcmp(argv[i + 1], "narrow")) narrow = true;
       else if (!std::strcmp(argv[i + 1], "mc_mark")) g_mcmark = true;   // (against dcu_bctl_mcm: the model unchanged)
-      else if (!std::strcmp(argv[i + 1], "wdsel")) g_wdsel = true;      // (against dcu_bctl_wds: the model unchanged)
+      else if (!std::strcmp(argv[i + 1], "wdsel")) g_wdsel = true;
+      else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
       else {
         std::fprintf(stderr, "bctl: unknown control %s\n", argv[i + 1]);
         return 2;
