@@ -2076,6 +2076,20 @@ else
   bad "a UE that finds DCU's track table full" "not core-fatal: $(grep '^KERNEL' "$l")"
 fi
 ue hit ue-no-track; ue predswap mce-ignore; ue predswap mce-no-record; ue predswap mce-no-kill; ue predswap mce-cause-0; ue atom kill-drop-atomic; ue predswap ue-answer; ue predlane ue-answer-merge
+# OA-618 (OI-322): OOE sends no discard for a kill, so the kill itself ends
+# a killed warp's memops in MIU. ropediv's third UE kills a warp with
+# memops in flight; under the stub MIU (the model has its kill_free_*
+# paths) control kill-keeps-memops ends none of them and the kill never
+# completes.
+kkm="$B/kernel_ue_ropediv_kill-keeps-memops.log"
+CCV_MIU_IMPL=stub CCV_DCU_UE_INJECT=3 "$SKEL" --kernel build/oracle/ropediv/oracle.jsonl >"$kkm.ok" 2>&1
+CCV_MIU_IMPL=stub CCV_DCU_UE_INJECT=3 "$SKEL" --kernel build/oracle/ropediv/oracle.jsonl --break kill-keeps-memops >"$kkm" 2>&1
+if [ "$(field "$kkm.ok" finished)" = 1 ] && [ "$(field "$kkm.ok" check_failures)" = 0 ] &&
+   grep -q '^CHECK rau: the kill never completed' "$kkm"; then
+  say "a kill ends its warps' memops in the stub MIU (OA-618)" "PASS (ropediv UE 3; control kill-keeps-memops caught)"
+else
+  bad "a kill ends its warps' memops in the stub MIU (OA-618)" "run: $(grep -m1 '^KERNEL' "$kkm.ok"); control: $(grep -m1 '^CHECK' "$kkm")"
+fi
 # ue-dirty-recover at every second hit: its dirty line is predswap's only
 # UE there, recovered with its bytes lost, so no machine check hides it.
 CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break ue-dirty-recover >"$(uelog predswap ue-dirty-recover)" 2>&1
