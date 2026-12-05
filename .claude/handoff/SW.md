@@ -92,30 +92,30 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
 
 ## State
 
-- **Last: SWEEP-1** (12-04): release 1a74c7d9 from source 99914fa7, 11
-  branches merged, none dropped, main skipped. First gate red: check-cg
-  OOM-killed (14 GB cgroup, cg's python 7.25 GB beside ngd); resumed with
-  `CCV_RESUME=1 CCV_JOBS=2`, RESUMED PASS (28 of 29 carried). The remote
-  refuses tags; the snapshot tag stays local (expected, the commit is the
-  identity). Notices to all 15 sessions sent by hand (SW-4).
-- Merges are slow: seven of 11 branches hit the 300 s timeout and fell back to
-  sweep-merge.sh (about 50 min merging). Whole sweep about 9 h with the gate.
-- Open SW-3 (TI): find the unit that peaked in check-cg's OOM. Until TI
-  answers, an OOM-killed check-cg gets a `CCV_RESUME=1 CCV_JOBS=2` rerun, not
-  a skip (no branch is at fault), and it does not count as a design red.
-- Open SW-4 (TI): notice.py's ID pattern `[A-Z]{2}-\d+` refuses SWEEP-n.
-  Until fixed: compose with `--rows SW-<any>` and sed `rows=` to SWEEP-n.
-  TI-736: fixed in f65752b2 (on gate-scratch/TI-ceon, lands with TI-735's
-  gate). Once a sweep merges it, check `notice.py compose --rows SWEEP-2`
-  works, then close SW-4 citing TI-736.
-- `main` (71e141a8) is an ancestor of TI's landed branches since 12-04, so the
-  `--skip=main` rule (TI-726) is over; the next sweep merges it through TI's.
+- **Last: SWEEP-2** (12-05): release e29fd901 from source e3c927a5. 10
+  branches merged. Left out: RI (conflict in its RI.md); MI and DI (conflicts
+  in check-kernel.sh, plus cg-waivers.json and verify.sh for DI, and they carry
+  TI's kill loop); TI's two branches (SW-5: kill loop vs OI pf55's demote
+  fallback off; TI landed the fix f352706b, TI-754). SWEEP-3 should take TI's
+  branches again: check that c013a8d3 is in, and drop the skip.
+- Three attempts: a release race (SW-6), a red check-kernel (SW-5, the day's
+  one design red), then a check-cg OOM resumed with CCV_JOBS=2.
+- **check-cg OOMs on every full gate** (SW-3: SWEEP-1 7.25 GB, SWEEP-2 6.0 GB,
+  RI-97 7 GB). Until TI fixes it: when only cg failed and cg.log ends in
+  'Killed', let ngd finish, then `CCV_RESUME=1 CCV_JOBS=2` with the same
+  --skip list. Not a design red. Consider starting with CCV_JOBS=2 if TI agrees.
+- To redo a sweep after a design red: kill the job's session (`kill -TERM
+  -- -<pid>`), `git reset --hard` to the pre-sweep commit (your own, unpushed
+  merges only), then `--skip=<branch>` plus any branch carrying the same
+  commits (`git branch -r --contains <sha>`).
+- Open (TI): SW-3 (OOM), SW-4 (notice.py's ID pattern; fix f65752b2 not yet in
+  a release, so notices are still hand-written: compose with `--rows SW-1` and
+  sed `rows=`), SW-5 (fixed by f352706b; close once SWEEP-3 is green with it),
+  SW-6 (the race).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json` (SW tab at rev 7).
-- Session home installed 12-03; the clone was unshallowed 12-03 (repeat per
-  fresh container).
-- Next sweep (SWEEP-2) takes everything pushed after SWEEP-1's first fetch:
-  MI, PI, RH, TI (both), DI, RA, IS, WA, AR, OA, MA.
+  `/home/user/sw-register-bookmarks.json` (SW tab at rev 10).
+- Sweeps take about 6-9 h (merges with the one-base fallback, about 1 h;
+  ngd about 3 h; cg about 2.5 h before the OOM).
 
 ## Branch owners (from commits' Claude-Session trailers, 12-03)
 
