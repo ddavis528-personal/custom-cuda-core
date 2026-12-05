@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 467,
-DA 141, MI 186, WA 102, DI 199, TI 743, AR 506, SW 7 (SWEEP-1). Pings 2026-12-04: all
+Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 468,
+DA 141, MI 186, WA 102, DI 200, TI 744, AR 506, SW 7 (SWEEP-1). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -161,4 +161,14 @@ this file's git log (the trim commit after 5bcf2f43).
    then DI-156. MI-162/163 + DI-160: MIU clean (threshold 3 default; every
    contracted lookup before MIU's hold, last 2 inside lambda). Tab text
    after the bounds land.
+   DI-161 (MA 468): rules built; cm128 free off -2.09%, RSP CHECK quiet
+   at 33; free on +6.5% vs off -> free bit WITHDRAWN from RTL (model knob
+   only, DI-156 closed). (a) derive terms (gap+2)+(FILL_AGE+gap+1) on
+   TI-750's 35 -> 52 (54 if counted from the level's rise; DI states);
+   DI's model CHECK must read the param (reads 33). (b) STORE_READ +=
+   RSP_STAGE-PARK_W -> 232. TI: gap param now, bounds after DI's final
+   terms row. bctl: sa_cc04h 9.5 (driver <=15.5), mc_cc04h copy
+   fpw/fl2/nsl (else 21 with flop count), fls_cc03h arrival 0. Four CG
+   waivers DI's; show block 2%. Waiting: DI's terms row, then TI;
+   DCU tab text for DI-159/161 after that. DI-158 CE-miss bound still owed.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
