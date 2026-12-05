@@ -212,16 +212,27 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl, const char *cname
   bool have = false;
   // Plan the first cycle's events.
   auto plan = [&](Cyc &c, bool use_cr, unsigned crv, unsigned i) {
-    c = Cyc{};
+    // A clock-gating scenario holds what no event moves (a slot's line, a
+    // hit's echo and selects, a late one's echo), so its input activity
+    // follows its event rate (CG-3: idle < medium < high); the random run
+    // redraws everything each cycle.
+    if (rnd) {
+      c = Cyc{};
+    } else {
+      for (unsigned a = 0; a < kNS; ++a) c.h[a].dv = c.h[a].ps = c.l[a].v = false;
+    }
     const unsigned hp = rnd ? ((i / 200) % 2 ? 85 : 25) : hit_pct;
     const unsigned bad = rnd ? 12 : 4;
-    for (unsigned k = 0; k < kNS; ++k) g.line(c, k, bad);
+    for (unsigned k = 0; k < kNS; ++k)
+      if (rnd || g.below(100) < hp) g.line(c, k, bad);
     for (unsigned a = 0; a < kNS; ++a) {
       Hit &h = c.h[a];
       h.dv = g.below(100) < hp;
       h.ps = h.dv && g.below(8) == 0;
-      h.e = g.echo();
-      for (unsigned l = 0; l < kNL; ++l) h.sel[l] = uint8_t(g.below(kNS));
+      if (rnd || h.dv) {
+        h.e = g.echo();
+        for (unsigned l = 0; l < kNL; ++l) h.sel[l] = uint8_t(g.below(kNS));
+      }
     }
     const unsigned lp = scenario == "idle" ? 0 : scenario == "medium" ? 20 : scenario == "high" ? 40 : 45;
     for (unsigned a = 0; a < kNS; ++a) {
@@ -229,8 +240,10 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl, const char *cname
       bool v = g.below(100) < lp && (!use_cr || (crv >> a & 1u));
       if (hitv && !(ctl == kCollide && i > 500)) v = false;
       c.l[a].v = v;
-      c.l[a].mlc = g.below(2);
-      c.l[a].e = g.echo();
+      if (rnd || v) {
+        c.l[a].mlc = g.below(2);
+        c.l[a].e = g.echo();
+      }
     }
     if (rnd && !c.h[0].dv && g.below(3) == 0)   // noise on idle wires
       for (unsigned a = 0; a < kNS; ++a) c.h[a].e = g.echo();
