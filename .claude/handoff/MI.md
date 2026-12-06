@@ -55,20 +55,26 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 484, OA 618, AR 505, TI 754, DI 216 (DI tab 1ea5d5b3-6e9c), MI 192, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 487, OA 618, AR 505, TI 754, DI 216 (DI tab 1ea5d5b3-6e9c), MI 192, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
 SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-170. Older detail is in this file's git history.
 
 ## Open work, most urgent first
-- MI-166 gate (local e46c246d9, 3e64d1ec4, knob commit): NOT default-on. MI-167/168 (rev 190-191): it costs
-  stream at latency 1000 +14% (49,523 vs 43,412, discard-bound CHECK 26>25) by serializing later-pass miss
-  launches; gemv-128 gains (pair 23,901 -> 12,163). Control pass-over-pass caught (MIU A1 check + RCU RA-28).
-  MA rev 484: (a) default, (b) not taken, price (c)/(d). MI-169 (rev 192): (c) hold 1/2 worse than a and b;
-  (d) breaks RA-28 progress on cm128. Left (a) or (b) + discard bound. Waiting for MA. Knobs committed, off.
-  Logs build/mi-a1price/ (cm128 oracle there; cm128 doesn't finish in 4M cycles).
-  Waiting for MA: (a) today's yield, (b) gate + raise discard bound, (c) bounded hold N (MI prices 1,2,4).
-  Gate on, MIU model: check-kernel adds gather hit_under_miss 4 (want 3) + occmo3 stream CHECK; pair: no new.
-  DI-174: OI-330's remaining 3 FAILs (fet-kill-waits-exited, ce-second-drop, fet-reset-on-kill) are MIU's.
+- MA rev 487 (answers MI-169) asks: (1) cm128 FINISHED under (a),(b), MIU model + pair; (2) price (e) = gate
+  only passes of a memop whose first pass hit; (3) which path takes the 26 under (b). Then MA rules (e) or Daniel.
+  Done (local, unpushed): baadb255c CCV_MIU_A1_E=1 (MA's wording) / =2 (any answer of its lines hit).
+  e=1 == (a) everywhere: gemv-128's memops send no first pass (32 lines, drop_line), so MIU never knows a hit.
+  e=2: gemv MIU 12,199 / pair 12,361; stream L20 4,372, L1000 47,475 (+9.4%), clean. S1 15,753 for a,b,e1,e2.
+  (3) found: miu_out's threshold hold (thrHeld, CCV_MIU_LATE_CMPL_THR 3 read 2 cycles late, MA rev 459) sends
+  a slot's queued replays 4 then idles 4; the bound assumes one a cycle. (a) already peaks at 25 exactly
+  (stream L1000), (b) 26; with CCV_MIU_LATE_CMPL_THR=0 (b) is clean. The bound lacks the hold term.
+  (b) also trips OOE's OI-80 share CHECK x2 on cm128 (as c2).
+  IN FLIGHT: build/mi-a1price/cmfull.sh (setsid) cm128 --cycles 30M: a,e2,pa on cpu0; b,e1,pb on cpu1;
+  logs cmf_<cfg>.log, done lines in cmf-summary.txt. Then write MI-170 to MA with all of it.
+- OI-330 (task #47): c3899b998 model watchdog on a CE's second answer (ce-second-drop now caught, stub+model DCU).
+  fet-kill-waits-exited caught now. pca-kill-keeps-late (transp4:2) and fet-reset-on-kill (rope:11) not caught
+  under MIU model: FET/PCA stub controls whose race the new timing misses = stale pins (check-kernel.sh is
+  TI/IN's). Search running: build/mi-oi330/srch/hits.txt; propose new pins to IN/TI as a row.
 - MI-165 (rev 188) corrects MI-164: no gemv-128 hang; MI's runs hit ccv-skel's default --cycles 20000 (use
   --cycles 400000). Both models clean at 23,901 (2e426c637); stub 4,363; MIU alone 12,805. Owed: find the MIU
   record-table bottleneck (miu_memop_rec_full 413,902, credit_hold 545,385 in the pair), report MIU's vs the
