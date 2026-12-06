@@ -361,7 +361,7 @@ Sweep 11-20 (Friday): nothing for RA; TI-499 answered RA 157 (roster union on ti
 TI work). Merged 183cc441 (68), 3868632d (98), 58815650 (2), c22116ce (9), miu-dcu-spec (6), 5e4d6c70 (7, resolve).
 NOT merged: 80102643 (7 bases, ort timed out at 15 min). Pings: all 11 ponged ok (AR OA IS TI OI CP RI MA RH MI DI).
 Merge script: scratchpad sweep-merge.sh (fewest bases first; ort at 1 base, resolve at 2-6, skip over 6).
-Bookmarks: OA 620, RA 210, RI 128 (rev), TI 743 (rev), AR 506, DA 141 (rev), OI rev 524, Conventions 24 (rev), WA 102 (rev), CP 167, IS 212 (rev), MA 467 (rev), MI 186 (rev), DI 199 (rev), WI 64 (rev), PI 19 (rev), SW 10 (rev).
+Bookmarks: OA 620, RA 210, RI 128 (rev), TI 743 (rev), AR 506, DA 141 (rev), OI rev 524, Conventions 24 (rev), WA 102 (rev), CP 167, IS 212 (rev), MA 467 (rev), MI 186 (rev), DI 199 (rev), WI 64 (rev), PI 19 (rev), SW 15 (rev).
 RA 158 (11-23): OA 469 / AR 406 (3) misrouted RAU's pc_kept to RA; RAU is TI's stub. OA 472, AR 407-408, TI-526 agree;
 closed. Sweep 11-23: nothing for RA. Watch AR 410 / TI-531: CCV_P_TIMEOUT_MEMOP derived, slow memory regions end at
 1 MiB, perf-register cycles move above 0xC0000 (AR re-baselines). Merged 183cc441 (173, carried OI's 57eff422),
@@ -593,3 +593,4 @@ Sweep 12-03 (fired 10:27, reached session ~22:06): no SWEEP-1 yet; 12 branches m
 - SWEEP-1 landed (SW rev 7): release 1a74c7d9 from source 99914fa7, merged as ff22e093 (brought only SW.md). From now on RA's daily sweep is the register read plus merging the latest SWEEP-n source, scoped gate (TI-714/715). Ask Daniel before changing trig_01JZMJCYRH5T7SqDydL9Smps to that.
 - 12-05 sweep: register only (SWEEP model, TI-714/715); no SWEEP-2 yet, SWEEP-1 already merged. Nothing for RA. Daniel approved the trigger rewrite: trig_01JZMJCYRH5T7SqDydL9Smps now = register read + merge latest SWEEP-n source (sweep-merge.sh) + scoped gate-push + Friday pings; no own repo sweep.
 - SWEEP-2 (SW rev 10): release e29fd901 from source e3c927a5, merged as 0c097acd (tree equals the source; RA's files untouched).
+- SWEEP-3 (SW rev 15, out of cycle): release 667b00b8 from source aee89824, merged as 4658279b. Lesson: a scoped gate after a big SWEEP merge runs every section; always use CCV_JOBS=2 (CCV_JOBS default OOM-killed check-cg on SWEEP-2).
