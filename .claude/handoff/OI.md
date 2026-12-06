@@ -2,7 +2,7 @@
 
 MOST CURRENT (read first; the container was replaced once, so re-check worktrees and /root/ccv-logs):
 - PUSHED 47433bec (full gate PASS): OI-321 (b), OA-618 + TI 5ff956b5, discard-tail/kill-discard fix, idle_r_k key, TI f352706b. OI rows OI-324..OI-328 written (OI rev 525); rang WI (OI-327/325) and RI (OI-328). Next OI id OI-329.
-- SWEEP-2 source e3c927a5 merged clean in wt-pf55 (81929e6a, not yet pushed): goes out with the next gate-push (TI-719 work).
+- SWEEP-2 (e3c927a5, 81929e6a) and SWEEP-3 (aee89824, badc76d8; release 667b00b8) merged clean in wt-pf55, not yet pushed: goes out with the next gate-push (TI-719 work).
 - NEXT: task TI-719 / OA 617 / AR 505 barrier work; then top #79; then ratchet (ooe_go pl 27.3, ha 28.1; three rob_w CG waivers).
 - SWEEP 12-05 (Sat): nothing new for OI; OA 620 (FYI) agrees OI-321 (b). SWEEP-1 (src 99914fa7) already in HEAD; SWEEP-2 pending at SW. Settings check matches; Friday's pongs all ok. Bookmarks: OA 620, TI 743, AR 506, MA 467, DA 141, RA 210, MI 186, DI 199, WA 102, OI 524, WI 64, RI 128, SW 7.
 - OI-323 (rev 524, rung TI) answered TI-753: pf55 UE recoveries = demote fallback off (OI-305 (18)); TI to run mcekill loop at demote_fallback=50. Next OI id OI-324; OI bookmark 524; TI bookmark 743.
