@@ -18,8 +18,12 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   Toolchain installed in this container (Verilator 5.052, 2026-12-02).
 - Own only sim/pca/, test/pca/, rtl/pca/ (once WA's Phase 2 lands), the PI
   tab, and `<module>.ngd.json` files (numbers are WA's). Schema, params,
-  tools, stubs, kernel.cpp make*, blocks.list, events.json, check-kernel.sh
-  = rows to TI. Architecture, budgets, partition, exit criteria = rows to WA.
+  stubs, generators, kernel.cpp make*, blocks.list, events.json,
+  check-kernel/check-skel/check-sv-hosted = rows to TI. Gate, verify.sh
+  sections, gate-scope, lint, formal flow (pca_formal, SECDED proof), sweep,
+  CI, notice.py, hooks/agents = rows to IN (TI-764, Daniel's split; IN tab,
+  .claude/handoff/IN.md). Architecture, budgets, partition, exit criteria =
+  rows to WA.
 - Model follows the PCA tab, not the stub (WA-23 (a)): keep a killed warp's
   places for RAU, ack only once every credit is home. Decisions from own
   receivers and registered state only; oracle for checks only.
@@ -44,7 +48,8 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
 
 ## Register bookmarks (daily sweep 2026-12-05 10:55; TI, SW read since)
 Conventions 24, AR 506, OA 620, IS 212, TI 745, OI 524, CP 167, MA 467, MI 186,
-DI 199, DA 141, WA 102, RA 210, RI 128, WI 64, PI 22, SW 15, PCA tab 90.
+DI 199, DA 141, WA 102, RA 210, RI 128, WI 64, PI 22, SW 15, PCA tab 90;
+TI 754 (TI-764 read).
 SWEEP-3 (SW rev 15): release 667b00b8, source aee89824 (has TI's f352706b
 makePca wiring and 38a09369 ue_rows). Merged as ad9a2ba8; with 7d7086cc,
 full PASS, pushed. Branch tip 7d7086cc. SWEEP-2: source e3c927a5 (fe286e02).
