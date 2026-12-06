@@ -55,16 +55,15 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 479, OA 618, AR 505, TI 754, DI 203 (DI tab 1ea5d5b3-6e9c), MI 187, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 480, OA 618, AR 505, TI 754, DI 203 (DI tab 1ea5d5b3-6e9c), MI 188, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
-SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-165. Older detail is in this file's git history.
+SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-166. Older detail is in this file's git history.
 
 ## Open work, most urgent first
-- MI-164 (rev 187, to MA, DI): gemv-128. MIU+DCU models hang at the 200k cap with gpr/mem mismatches and
-  uncredited dec_ooe_uop, dcu_miu_rsp, miu_dcu_req, on 81627f18, DI 05c0daf37 and 2e426c637 (not DI's park
-  bug). MIU model alone ~3x stub, clean; miu_memop_rec_full 80k. Asked MA for the setup of its 26,805
-  finished run. Oracle: mi-spare build/mi-gemv/oracle/gemv-128 (CTA 0). Next: trace the pair's hang with DI,
-  then the MIU-alone slowdown. Ahead of MA-54.
+- MI-165 (rev 188) corrects MI-164: no gemv-128 hang; MI's runs hit ccv-skel's default --cycles 20000 (use
+  --cycles 400000). Both models clean at 23,901 (2e426c637); stub 4,363; MIU alone 12,805. Owed: find the MIU
+  record-table bottleneck (miu_memop_rec_full 413,902, credit_hold 545,385 in the pair), report MIU's vs the
+  pair's share. Oracle: build/mi-gemv/oracle/gemv-128 (CTA 0). Ahead of MA-54.
 - OI-330 (FYI, MI+DI): check-kernel with CCV_MIU_IMPL=model fails pins (gate runs stubs only), at 81627f18:
   machine-check kill under RAU model (fet-kill-waits-exited, pca-kill-keeps-late); CE answered twice
   (ce-second-drop /dcu=stub and /dcu=model; may be DI-164's park fix 8fb947405, check after it);
