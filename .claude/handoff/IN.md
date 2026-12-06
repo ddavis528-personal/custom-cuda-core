@@ -141,10 +141,28 @@ listed: ask in the register before taking it.
   (yosys build-rel, bin, bin-mix = new yosys + old yosys-abc),
   /home/user/berkeley-abc/abc (abc + sn). Scratch patch for check-ngd:
   /tmp/claude-0/s/802083633433/scratchpad/try-slang-check-ngd.patch
-  (CCV_TRY_SLANG=1); profiling worktree /home/user/in-prof. Plan:
-  inventory every read; full check-ngd + check-cg under slang (every unit,
-  NGD deltas, NGD-7 cause); formal flow under slang; toolchain pin and
-  build (setup-toolchain, CI); then Daniel's re-baseline ruling, one gate.
+  (CCV_TRY_SLANG=1); profiling worktree /home/user/in-prof.
+  **Daniel: "execute the switch to latest yosys 71 with slang front-end"**
+  (2026-12-06). Work on gate-scratch/IN-slang (3add63f3, ungated):
+  worktree /home/user/in-slang (branch in-slang, ddb05ebb: ccv_slang.py,
+  check-cg/check-ngd reads, `synth -noabc`, ngd fixture retunes, strict
+  check slang section, setup-toolchain builds v0.71 into /opt/yosys-0.71,
+  CI cache, lock) and /home/user/in-formal (branch in-formal, 3add63f3:
+  check-formal/1b/1d/clockgate/rpt-enables/spike-1a through ccv_slang;
+  $check fix; fv_gclk.v for $global_clock). Findings: 0.71 makes asserts
+  $check (t:$assert matched nothing; fixed + empty-target control); stat
+  prints count first; read_slang has no $global_clock; spike matrix: 6
+  limitations lifted (01, 06, 11, 23, 24, 31 bind), no regressions, Icarus
+  still binds every Stage 1 decision (not yet --accept'ed). check-cg's
+  wall time is mostly Verilator replay builds, not synthesis (sampled).
+  In flight: full check-cg + check-ngd on in-slang, job log
+  ~/ccv-logs/slang-meas.log (tools/gate-wait.sh it); compare with
+  verify-e93106e7-20261206-0233.log (cg 7663 s, ngd 11790 s). Then: full
+  check-formal on in-formal; matrix --accept with a findings note; ruling
+  package for Daniel (synth -noabc, fixture retunes, ratchet/fanout
+  re-baseline, --allow-use-before-declare); one full gated switch; rows to
+  TI (check-if, check-top*, check-top-pure $paramod, check-skel,
+  check-ctech) and OI (test/ooe/depth.sh, probes) to move their reads.
 - Next: wait for the next SWEEP to carry e93106e7 (item 1), and for WI's
   RAU RTL in a sweep (item 8). Register bookmark IN tab at rev 8.
 
