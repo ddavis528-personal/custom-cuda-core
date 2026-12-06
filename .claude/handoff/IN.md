@@ -125,6 +125,26 @@ listed: ask in the register before taking it.
   TI's/RI's), DI-86 (waits for DFT pins), item 8 (AR 486 T6/T7 RAU formal:
   PDR direct, smtbmc only as fallback, bind-style checkers, reduced
   parameters only if non-degenerate with full-parameter BMC beside).
+- **Slang (Daniel, 2026-12-06, in session): move every Yosys HDL read to
+  slang (`read_slang`, Yosys >= 0.67), for consistency.** Measured on
+  ooe_rs (check-ngd unit, cold): Yosys 0.33 synth 2547 s (80% in
+  read_verilog + chparam, elaborated twice), whole unit 2696 s; Yosys
+  0.71+ (bc7e35f) read_slang synth 125 s, unit 275 s; same 26226 flops by
+  kind. Yosys 0.71+ read_verilog is ~3x SLOWER than 0.33 (so upgrade only
+  with slang); its back end is faster. NGD moves up to ~1.4 either way
+  (ooe_rs ff 27.5 -> 25.4, in-flop 20.3 -> 21.1) and NGD-7 on dep2_cq02h
+  vanished under slang (suspect (* keep *) copies): explain before any
+  switch. Re-baselining ratchets/fanout caps needs Daniel's ruling on the
+  data. ABC master's own slang path (SN, @slang/@blast) is faster still but
+  not usable yet ($onehot/$countones/$value$plusargs unsupported, no
+  parameter override, depths up to 8 NGD off). Builds: /home/user/yosyshq
+  (yosys build-rel, bin, bin-mix = new yosys + old yosys-abc),
+  /home/user/berkeley-abc/abc (abc + sn). Scratch patch for check-ngd:
+  /tmp/claude-0/s/802083633433/scratchpad/try-slang-check-ngd.patch
+  (CCV_TRY_SLANG=1); profiling worktree /home/user/in-prof. Plan:
+  inventory every read; full check-ngd + check-cg under slang (every unit,
+  NGD deltas, NGD-7 cause); formal flow under slang; toolchain pin and
+  build (setup-toolchain, CI); then Daniel's re-baseline ruling, one gate.
 - Next: wait for the next SWEEP to carry e93106e7 (item 1), and for WI's
   RAU RTL in a sweep (item 8). Register bookmark IN tab at rev 8.
 
