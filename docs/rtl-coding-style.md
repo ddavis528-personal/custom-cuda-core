@@ -1841,17 +1841,21 @@ bits, over), and two (72,64) code words held to the 137-bit shape.
 MIU's `CCV_MIU_ECC_INJECT`). With `CCV_DCU_ECC_INJECT=N` the DCU stub flips
 one stored bit of every Nth hit's line under the check bits it carries on
 `ccv_dcu_miu_rsp` (`check_bits`, 9 a 128-bit word, 72 a slot: `CCV_DCU_ECC_K`,
-`CCV_DCU_ECC_CHECK_W`; MA-29, AR 404); the MIU stub computes the
-syndrome over every code word of the slot, corrects the line, and on a
-non-zero one its data leaves on time with a bit flipped (the speculative data), no
-completion at the contract (the miss indication, `CCV_LAT_L1_ECC`), and the
-corrected data and then the completion follow `CCV_LAT_L1_ECC` + 2 cycles
-after, as a miss's would. Coverage bin `l1_ecc_fix`. check-kernel runs hit,
-transp4 and spinwait with every hit injected, clean; its controls on hit:
-`ecc-no-fix` (completes on time, never corrects: dependants read the bad
-bit, two registers end wrong) and `ecc-cmpl-on-time` (corrects later but
-completes on time: all five dependants read the bad bit). check-sv-hosted
-requires the same results on both hosts, the control's included.
+`CCV_DCU_ECC_CHECK_W`; MA-29, AR 404). A non-zero syndrome on any code
+word of the slot is a CE, and a CE is answered twice (DI-134; MA revs 441
+(2), 443, 445; TI-729): the MIU withholds the first answer's completion and
+keeps its req_id, as for a UE's; DCU re-reads the line through its
+corrector, its re-read queued in the bank like a mispredict's (hence
+`CCV_DCU_LOAD_QUEUE_BOUND`'s three turns a waiter), and answers again with a
+clean line, which is the id's one answer. The MIU never corrects a line. A
+UE on the re-read takes the UE path. Coverage bins `ce_second_answer` and
+`ue_on_ce_second` (the MIU model counts them in its MIUBINS). check-kernel
+runs hit, transp4 and spinwait with every hit a CE, clean, and vadd6 and
+transp4 at every third under each pairing of stub and model MIU and DCU;
+its controls: `ce-close-first` (either MIU takes the first answer, its line
+uncorrected) and `ce-second-drop` (either DCU never sends the second: the
+id is never answered). check-sv-hosted requires the same results on both
+hosts, `ce-close-first` included.
 
 **Uncorrectable errors and the machine check** (AR 370; DA rev 124; ISA
 v1.9 O-86). A UE in a clean L1 line is recovered: DCU invalidates the line

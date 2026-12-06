@@ -15,7 +15,7 @@ static constexpr uint32_t kSchemaVersion = 2;
 /// Semantic hash of the schema. Written into every trace header
 /// and checked on read, so a trace can never be silently
 /// interpreted against a schema it was not written under.
-static constexpr const char *kSchemaHash = "651a7a6aaf90ce9e";
+static constexpr const char *kSchemaHash = "1706ebfd671be4cc";
 
 enum class EventClass : uint16_t {
   kLoadBearing = 0,          ///< exact match required (§1)
@@ -128,7 +128,21 @@ enum EventId : uint16_t {
   EV_RCU_IDLE = 47,
   /// RAU admits a CTA: the cycle it takes a CTA slot, an SPM interval, a barrier run and its grid's next ctaid, before the CTA's ccv_rau_miu_cta and ccv_rau_syu_alloc leave (RAU spec, Admission). Arbitration-sensitive: which CTA admits when is RAU's search over its free resources and its grids. The only RAU event for M0 (WA rev 62 re TI-698, N2). a: the grid's host tag; b: the CTA's ctaid; c: its CTA slot.
   EV_RAU_ADMIT = 48,
-  kEventIdCount = 49,
+  /// Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). A warp's RAU context state changes on one of two causes, the only two this event logs: 1 refused ooe_drained (DEMOTING to ACTIVE), 2 exit held while DEMOTING (DEMOTING to DEMOTING_EXITED). a: the warp; b: old<<4|new context state; c: the cause.
+  EV_RAU_CTX = 49,
+  /// Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). A CTA slot's drain bit latches. a: the CTA slot; b: its new state (1 ZEROING, 0 FREE for an empty region); c: the grid's host tag.
+  EV_RAU_SLOT = 50,
+  /// Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). An admission search ends without an admission; it started at end - 8 (C8). a: the head grid's host tag; b: 1 failed, 2 aborted (kill or launch_enable falling, C10, C11); c: the short-resource mask (bit 0 contexts, 1 CTA slot, 2 SPM, 3 barrier run, 4 dirty; C9).
+  EV_RAU_SEARCH = 51,
+  /// Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). RAU declines a demotion. A declined fallback retries each cycle, so it logs one a cycle. Arbitration-sensitive: which candidate RAU weighs when is its own choice. a: the warp; b: 1 kill, 2 stale, 3 migration cap, 4 place, 5 occmo3, 6 P, 7 command credit; c: the trigger (0 MLC, 1 barrier, 2 fallback).
+  EV_RAU_DECLINE = 52,
+  /// Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). The fallback's demote is sent. Arbitration-sensitive: the victim is RAU's choice. a: the victim warp; b: the first waiter; c: the reserved tier-1 slot.
+  EV_RAU_FALLBACK = 53,
+  /// Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). A ready notice from MIU or SYU is taken. Arbitration-sensitive: the ready order is RAU's. a: the warp; b: 0 MIU, 1 SYU; c: 1 set, 2 set while DEMOTING (ready_on_parking), 3 duplicate, 4 dropped (SYU ready_dropped, MIU ready_stale), 5 joined the ready order (both bits).
+  EV_RAU_READY = 54,
+  /// Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). A kill's phases in RAU. a: the kind (0 host, 1 fault, 2 machine check); b: its epoch; c: 1 registered, 2 ignored stale (kill_host_stale), 3 acks complete (kill end), 4 watchdog fired, 5 dead.
+  EV_RAU_KILL = 55,
+  kEventIdCount = 56,
 };
 
 /// Class of each event id, for the §5 correlation split.
@@ -177,6 +191,13 @@ inline EventClass eventClass(EventId id) {
   case EV_RCU_RESTORE_DONE: return EventClass::kLoadBearing;
   case EV_RCU_IDLE: return EventClass::kLoadBearing;
   case EV_RAU_ADMIT: return EventClass::kArbitrationSensitive;
+  case EV_RAU_CTX: return EventClass::kLoadBearing;
+  case EV_RAU_SLOT: return EventClass::kLoadBearing;
+  case EV_RAU_SEARCH: return EventClass::kLoadBearing;
+  case EV_RAU_DECLINE: return EventClass::kArbitrationSensitive;
+  case EV_RAU_FALLBACK: return EventClass::kArbitrationSensitive;
+  case EV_RAU_READY: return EventClass::kArbitrationSensitive;
+  case EV_RAU_KILL: return EventClass::kLoadBearing;
   default: return EventClass::kLoadBearing;
   }
 }
@@ -226,6 +247,13 @@ inline const char *eventName(EventId id) {
   case EV_RCU_RESTORE_DONE: return "EV_RCU_RESTORE_DONE";
   case EV_RCU_IDLE: return "EV_RCU_IDLE";
   case EV_RAU_ADMIT: return "EV_RAU_ADMIT";
+  case EV_RAU_CTX: return "EV_RAU_CTX";
+  case EV_RAU_SLOT: return "EV_RAU_SLOT";
+  case EV_RAU_SEARCH: return "EV_RAU_SEARCH";
+  case EV_RAU_DECLINE: return "EV_RAU_DECLINE";
+  case EV_RAU_FALLBACK: return "EV_RAU_FALLBACK";
+  case EV_RAU_READY: return "EV_RAU_READY";
+  case EV_RAU_KILL: return "EV_RAU_KILL";
   default: return "EV_UNKNOWN";
   }
 }
@@ -342,6 +370,20 @@ inline const char *fieldName(EventId id, unsigned slot) {
     return slot == 0 ? "idle" : slot == 1 ? "unused" : "unused";
   case EV_RAU_ADMIT:
     return slot == 0 ? "grid_tag" : slot == 1 ? "ctaid" : "cta_slot";
+  case EV_RAU_CTX:
+    return slot == 0 ? "warp" : slot == 1 ? "states" : "cause";
+  case EV_RAU_SLOT:
+    return slot == 0 ? "cta_slot" : slot == 1 ? "state" : "grid_tag";
+  case EV_RAU_SEARCH:
+    return slot == 0 ? "grid_tag" : slot == 1 ? "outcome" : "short_mask";
+  case EV_RAU_DECLINE:
+    return slot == 0 ? "warp" : slot == 1 ? "reason" : "trigger";
+  case EV_RAU_FALLBACK:
+    return slot == 0 ? "victim" : slot == 1 ? "waiter" : "slot";
+  case EV_RAU_READY:
+    return slot == 0 ? "warp" : slot == 1 ? "source" : "what";
+  case EV_RAU_KILL:
+    return slot == 0 ? "kind" : slot == 1 ? "epoch" : "phase";
   default: return "unused";
   }
 }
