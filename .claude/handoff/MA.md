@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 471,
-DA 141, MI 186, WA 102, DI 202, TI 744, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 472,
+DA 141, MI 186, WA 102, DI 203, TI 744, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -180,6 +180,12 @@ this file's git log (the trim commit after 5bcf2f43).
    block CG line until dcu assembles; module lines 257 of ~354 for one
    instance each; park's 7-flop floor first suspect if short. rarb go
    CG-3 waiver agreed. DI-162 closed.
+   DI-164 (MA 472): park CE bugs fixed in DI's model. Ruled: an entry
+   staying for a CE second answer resets age+old bit (model, dcu_park);
+   52 holds. Invariant: 2nd answer iff MIU saw CE, exactly one; asserts
+   one park entry per req_id, retiring CE entry drops pin. DI reruns
+   cm128 inject 7. MA backs a short inject-7 kernel in the gate (TI).
+   DCU tab rev 250.
    Gate note: a scoped gate over a sweep merge took 4 h and check-cg was
    OOM-killed (7.4 GB) under full CCV_JOBS; rerun with CCV_JOBS=2.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
