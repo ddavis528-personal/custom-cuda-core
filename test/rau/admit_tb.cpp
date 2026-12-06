@@ -62,6 +62,7 @@ namespace {
 
 constexpr unsigned kNG = 8, kNS = 8, kNW = 32, kNB = 64, kSL = 9, kNGR = 1024, kDepth = 4, kNCN = 6;
 std::string g_ctl;
+uint64_t g_seed = 12345;   // --seed n: the random run's world
 int g_argc;
 char **g_argv;
 
@@ -684,7 +685,7 @@ struct World {
 int run(const std::string &scenario, const char *vcd) {
   Bench b(vcd);
   const bool cg = !scenario.empty();
-  World w(cg ? 7 : 12345);
+  World w(cg ? 7 : g_seed);
   const unsigned nseg = cg ? 1 : 30;
   std::map<std::string, unsigned> hits_all;
   for (unsigned seg = 0; seg < nseg; ++seg) {
@@ -747,6 +748,7 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) g_ctl = argv[i + 1];
     if (!std::strcmp(argv[i], "--cg")) scen = argv[i + 1], vcd = i + 2 < argc ? argv[i + 2] : nullptr;
     if (!std::strcmp(argv[i], "--vcd")) vcd = argv[i + 1];
+    if (!std::strcmp(argv[i], "--seed")) g_seed = std::strtoull(argv[i + 1], nullptr, 0);
   }
   return run(scen, vcd);
 }
