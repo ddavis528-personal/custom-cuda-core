@@ -318,8 +318,13 @@ module rau_admit #(
   end
 
   // ---- C13: the context pick (stage 1 at j = 1, stage 2 at j = 2) -------------
-  logic           admv_q_ca02h;                  // an admission went to rau_ctx in the cycle before
-  logic [NW-1:0]  admm_q_ca02h;
+  // the admission's valid, slot and contexts: kept copies, one for the
+  // outputs (NGD-7) and one for the rest
+  (* keep *) logic admv_q_ca02h;                 // an admission went to rau_ctx in the cycle before
+  (* keep *) logic [NW-1:0] admm_q_ca02h;
+  (* keep *) logic admvo_q_ca02h;
+  (* keep *) logic [NW-1:0] admmo_q_ca02h;
+  (* keep *) logic [WSL-1:0] admso_q_ca02h;
   wire  [NW-1:0]  cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0));
   logic [NW-1:0]  cf1_q_ca02h;
   // A population count of 8 as a tree (a loop of adds is a chain).
@@ -640,7 +645,7 @@ module rau_admit #(
   // Readable: RETIRING and not drained (BUSY, rau_ctx's level), not the slot
   // admitted in the cycle before (rau_ctx drops the level at its capture).
   logic [NS-1:0] admo_ca02h;
-  logic [WSL-1:0] adms_q_ca02h;
+  (* keep *) logic [WSL-1:0] adms_q_ca02h;
   always_comb begin  for (int s = 0; s < NS; s++) admo_ca02h[s] = admv_q_ca02h & (adms_q_ca02h == WSL'(s)); end
   wire [NS-1:0] drn_ca02h = (rzd_q_ca02h & !dead_ca01h) ?
                             (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
@@ -830,14 +835,21 @@ module rau_admit #(
   logic [WW-1:0]  admw_q_ca02h;
   wire adm_en_ca02h = jl_ca02h | admv_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
-    if (o_rst_r02h) admv_q_ca02h <= 1'b0;
-    else if (adm_en_ca02h) admv_q_ca02h <= succ_ca02h;
+    if (o_rst_r02h) begin
+      admv_q_ca02h  <= 1'b0;
+      admvo_q_ca02h <= 1'b0;
+    end else if (adm_en_ca02h) begin
+      admv_q_ca02h  <= succ_ca02h;
+      admvo_q_ca02h <= succ_ca02h;
+    end
   end
   wire admp_en_ca02h = jl_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (admp_en_ca02h) begin
       adms_q_ca02h  <= spi_ca02h;
+      admso_q_ca02h <= spi_ca02h;
       admm_q_ca02h  <= fct_q_ca02h;
+      admmo_q_ca02h <= fct_q_ca02h;
       admg_q_ca02h  <= hsi_ca02h;
       admct_q_ca02h <= hn_q_ca02h;
       admsb_q_ca02h <= (hgr_q_ca02h != '0) ? fsb_q_ca02h : WGB'(0);
@@ -872,9 +884,9 @@ module rau_admit #(
   end
 
   // ---- Outputs ---------------------------------------------------------------------
-  assign adm_v_ca02h  = admv_q_ca02h;
-  assign adm_s_ca02h  = adms_q_ca02h;
-  assign adm_m_ca02h  = admm_q_ca02h;
+  assign adm_v_ca02h  = admvo_q_ca02h;
+  assign adm_s_ca02h  = admso_q_ca02h;
+  assign adm_m_ca02h  = admmo_q_ca02h;
   assign adm_g_ca02h  = admg_q_ca02h;
   assign adm_ct_ca02h = admct_q_ca02h;
   assign adm_sb_ca02h = admsb_q_ca02h;
