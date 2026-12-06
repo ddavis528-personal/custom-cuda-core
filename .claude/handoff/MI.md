@@ -55,11 +55,17 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 480, OA 618, AR 505, TI 754, DI 214 (DI tab 1ea5d5b3-6e9c), MI 188, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 482, OA 618, AR 505, TI 754, DI 216 (DI tab 1ea5d5b3-6e9c), MI 189, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
-SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-166. Older detail is in this file's git history.
+SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-167. Older detail is in this file's git history.
 
 ## Open work, most urgent first
+- MI-166 ruled yes (MA rev 482, MIU tab rev 319): A1 footprint gate among later passes, req_id order,
+  skip-not-stop. Model: e46c246d9 (gate, CCV_MIU_A1_FP=0 off) + 3e64d1ec4 (control pass-over-pass, A1
+  check), local. Before default-on/push: check-kernel MIU model and pair vs A1_FP=0 (running, detached
+  scratchpad ck.sh, ck-*.log), control caught on gemv-128, S1 <=0.2%, cm128 <=0.5%, QDEPTH 8 moot; then
+  miu_pass.sv gate + check-ngd. Check model's oldest-first vs req_id order. DI-174: pair's remaining 3
+  OI-330 FAILs (fet-kill-waits-exited, ce-second-drop, fet-reset-on-kill) are MIU's.
 - MI-165 (rev 188) corrects MI-164: no gemv-128 hang; MI's runs hit ccv-skel's default --cycles 20000 (use
   --cycles 400000). Both models clean at 23,901 (2e426c637); stub 4,363; MIU alone 12,805. Owed: find the MIU
   record-table bottleneck (miu_memop_rec_full 413,902, credit_hold 545,385 in the pair), report MIU's vs the
