@@ -134,6 +134,7 @@ struct Model {
   int fbar = -1, fspm = -1;
   bool rf = false, sf = false;
   uint64_t bf = ~0ull;
+  uint64_t relp = 0;      // R4: the syu free's release, in the map a cycle later (release late)
   std::array<Slot, kNS> s{};
   std::deque<unsigned> zq;   // slot + 1; 0 the reset zero
   unsigned cr = kDepth;
@@ -351,10 +352,13 @@ struct Model {
       // the slot fields the RTL writes at j = 9 regardless (FREE slot: unread)
     }
     admv = admv_n;
-    // the syu free's barrier release (rau_ctx, a cycle late)
+    // the syu free's barrier release (rau_ctx, a cycle late), seen by C7 a
+    // cycle after that (R4: the map's flops take it, the finder reads them)
+    bf |= relp;
+    relp = 0;
     if (in.sfv) {
       const Slot &x = s[in.sfs];
-      if (x.bc) bf |= ((1ull << x.bc) - 1) << x.bb;
+      if (x.bc) relp = ((1ull << x.bc) - 1) << x.bb;
       hit("syu_free");
     }
     // drains
