@@ -215,6 +215,7 @@ module rau_admit #(
   logic [WBC-1:0]    ebc_q_ca02h [NG];
   (* keep *) logic [NG-1:0] exh_q_ca02h;
   (* keep *) logic [NG-1:0] exho_q_ca02h, nolo_q_ca02h;   // the outputs' copies
+  logic           dr1_q_ca02h;                   // a drain in the cycle before (nol's gate)
 
   // The head's registers (G4, G5): written at every edge the order may change.
   (* keep *) logic [NG-1:0] hs_q_ca02h;          // the head, one-hot (0: the order is empty)
@@ -224,6 +225,7 @@ module rau_admit #(
   logic [WBC-1:0] hbc_q_ca02h;
   (* keep *) logic [BMAX-1:0] hth_q_ca02h [4];   // C7's thermometer, a copy per 16 window ANDs
   logic [WCT-1:0] hn_q_ca02h, hl_q_ca02h;        // next ctaid, CTAs left
+  logic           hl1_q_ca02h;                   // hl == 1 (the order's enable)
   logic           hchg_q_ca02h;                  // the head changed: its shape loads now
   logic           kpc_q_ca02h;                   // kqc a cycle on: the kill_req removal's cycle
   logic [NG-1:0]  kphc_q_ca02h;                  // its grids, kph captured; 0 but while kpc
@@ -237,7 +239,6 @@ module rau_admit #(
   (* keep *) logic admvo_q_ca02h;
   (* keep *) logic [NW-1:0] admmo_q_ca02h;
   (* keep *) logic [WSL-1:0] admso_q_ca02h;
-  (* keep *) logic [WSL-1:0] adms_q_ca02h;
   // internal copies of the staged fields (the outputs' flops start no other path)
   (* keep *) logic [WGE-1:0] isg_q_ca02h;
   (* keep *) logic [WGB-1:0] isb_q_ca02h;
@@ -250,7 +251,7 @@ module rau_admit #(
   logic [NS-1:0]  admo_ca02h;                    // the staged slot, one-hot (the rows' write)
   (* keep *) logic [NS-1:0] abs_q_ca02h;         // the same, a flop: the bypasses' select (so
                                                  // synthesis keeps the rows' clock gate apart)
-  always_comb begin  for (int s = 0; s < NS; s++) admo_ca02h[s] = admv_q_ca02h & (adms_q_ca02h == WSL'(s)); end
+  assign admo_ca02h = abs_q_ca02h;               // succ ? sp : 0, at admv (adm_en)
 
   // ---- Search state ----------------------------------------------------------
   logic [WSC-1:0] sc_q_ca02h;                    // 0 idle; j while searching (1 is the start)
@@ -263,6 +264,7 @@ module rau_admit #(
   // release) until the capture's write lands.
   logic [NB-1:0]  bf_q_ca02h;
   logic [WBB-1:0] srb_q_ca02h [NS];
+  logic [NB/8-1:0] srm_q_ca02h [NS];            // the run's bytes of the map (bf's gates)
   logic [6:0]     sre_q_ca02h [NS];              // the run's end, base + count (no adder at the release)
   logic           sfvc_ca02h;                    // the syu free's capture (ungated)
   logic [WSL-1:0] sfsc_ca02h;
@@ -273,7 +275,7 @@ module rau_admit #(
 
   // CTA slots
   localparam logic [1:0] ST_FREE = 2'd0, ST_BUSY = 2'd1, ST_ZERO = 2'd2;
-  logic [1:0]     st_q_ca02h [NS];
+  (* fsm_encoding = "none" *) logic [1:0] st_q_ca02h [NS];
   logic [NS-1:0]  zpd_q_ca02h;                   // zero pending
   logic [WGE-1:0] sg_q_ca02h  [NS];
   logic [WCT-1:0] sct_q_ca02h [NS];
@@ -335,7 +337,11 @@ module rau_admit #(
   end
   logic [NB-1:0] fbo_q_ca02h;                    // the finder's pick (one-hot; 0: none)
   logic [NB-1:0] frm_q_ca02h;                    // its run mask, registered at j = 2
-  always_ff @(posedge rau_core_clk) begin  if (c1_en_ca02h) fbo_q_ca02h <= boh_ca02h; end
+  // C1 (WA re:WI-54): fbo reloads only when a source was written since its
+  // last capture (fbd: bf, the staged run's ibv, frm, the head's shape).
+  logic fbd_q_ca02h;
+  wire fbo_en_ca02h = c1_en_ca02h & fbd_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin  if (fbo_en_ca02h) fbo_q_ca02h <= boh_ca02h; end
   logic [NB-1:0] rmk_ca02h;
   always_comb begin
     rmk_ca02h = '0;
@@ -343,6 +349,8 @@ module rau_admit #(
       for (int k = 0; k < BMAX; k++)
         if (i + k < NB) rmk_ca02h[i + k] |= fbo_q_ca02h[i] & hth_q_ca02h[0][k];
   end
+  logic [NB/8-1:0] frb_ca02h;                    // frm's bytes (bf's gates, the slot's row)
+  always_comb begin  for (int b = 0; b < NB / 8; b++) frb_ca02h[b] = |frm_q_ca02h[b * 8 +: 8]; end
   logic fbv_q_ca02h;                             // the finder found a run
   always_ff @(posedge rau_core_clk) begin
     if (c2_en_ca02h) begin
@@ -429,11 +437,8 @@ module rau_admit #(
   end
   wire cnd_en_ca02h = spv_en_ca02h;
   always_ff @(posedge rau_core_clk) begin
-    if (rst_r02h) cnd_q_ca02h <= '0;
-    else if (cnd_en_ca02h) begin
-      cnd_q_ca02h <= spn_ca02h ? cnn_ca02h : WGR'(0);
-      cne_q_ca02h <= (WGR + 1)'(cnn_ca02h) + (WGR + 1)'(hgr_q_ca02h);
-    end
+    if (rst_r02h)          cnd_q_ca02h <= '0;
+    else if (cnd_en_ca02h) cnd_q_ca02h <= spn_ca02h ? cnn_ca02h : WGR'(0);
   end
   logic fit_ca02h;
   always_comb begin
@@ -448,11 +453,7 @@ module rau_admit #(
   wire fs_en_ca02h = may_ca02h | (act_ca02h & !fsv_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) fsv_q_ca02h <= 1'b0;
-    else if (fs_en_ca02h) begin
-      fsv_q_ca02h <= fit_ca02h & (hgr_q_ca02h != '0);
-      fsb_q_ca02h <= cand_ca02h[WGB-1:0];
-      fsl_q_ca02h <= cend_ca02h[WGR-1:0];
-    end
+    else if (fs_en_ca02h) fsv_q_ca02h <= fit_ca02h & (hgr_q_ca02h != '0);
   end
 
   // ---- j = 9: confirm, abort, admit or fail ------------------------------------
@@ -479,7 +480,7 @@ module rau_admit #(
   wire succ_ca02h   = jl_ca02h & !abort_ca02h & !kabort_ca02h & allok_ca02h & !apend_ca02h;
   wire hold_ca02h   = jl_ca02h & !abort_ca02h & !kabort_ca02h & allok_ca02h & apend_ca02h;
   wire fail_ca02h   = jl_ca02h & !abort_ca02h & !kabort_ca02h & !allok_ca02h;
-  wire exh_now_ca02h = succ_ca02h & (hl_q_ca02h == WCT'(1));
+  wire exh_now_ca02h = succ_ca02h & hl1_q_ca02h;
 
   // The new CTA's slot: the lowest FREE.
   logic [NS-1:0]  sp_ca02h;
@@ -499,6 +500,11 @@ module rau_admit #(
   // In-cycle resource-free events (the model's takes): launch_enable rising,
   // a zero_done, a drain to FREE; the intake push (before the start's post).
   logic drain_free_ca02h;
+  // C2 (WA re:WI-54): a hold repeats j = 9 with the payload's sources
+  // unchanged but the CTA id (stepped at admv) and the lowest FREE slot (a
+  // drain or zero to FREE); hcap says the captured payload is still current.
+  logic hcap_q_ca02h;
+  logic hsrc_ca02h;
   wire  zdone_ca01h = zdc_ca01h & !dead_ca01h;
   wire  ins_ca01h   = aldc_ca01h & acc_v_ca01h & !(kv_ca01h & (kkind_ca01h != 3'b000));
   wire  ins_rf_ca01h = ins_ca01h & acc_nz_ca01h;
@@ -519,12 +525,14 @@ module rau_admit #(
       sc_q_ca02h  <= '0;
       act_q_ca02h <= 1'b0;
       pv_q_ca02h  <= '0;
+      hcap_q_ca02h <= 1'b0;
     end else if (spv_en_ca02h) begin
       sc_q_ca02h  <= sc_d_ca02h;
       // the SPM's view takes no kill and ends at j = 9 (a hold reads no
       // candidate); after a kill it is stale until the next start, which
       // finds it idle (asserted)
       act_q_ca02h <= spn_ca02h;
+      hcap_q_ca02h <= hold_ca02h & !hsrc_ca02h;
       for (int u = 0; u < NS; u++)
         pv_q_ca02h[u] <= start_ca02h ? (u == 0) : (spn_ca02h & ((u > 0) ? pv_q_ca02h[(u + NS - 1) % NS] : 1'b0));
     end
@@ -571,7 +579,7 @@ module rau_admit #(
     if (exh_now_ca02h) hsd_ca02h = (|hn1_ca02h) ? hn1_ca02h : ins1h_ca02h;
     else               hsd_ca02h = (|hb_ca02h)  ? hb_ca02h  : ins1h_ca02h;
   end
-  wire ord_en_ca02h = aldc_ca01h | kpc_q_ca02h | kfc_q_ca02h | jl_ca02h;
+  wire ord_en_ca02h = aldc_ca01h | kpc_q_ca02h | kfc_q_ca02h | (jl_ca02h & hl1_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       in_q_ca02h  <= '0;
@@ -716,12 +724,15 @@ module rau_admit #(
       if (w1_en_ca02h) begin
         hn_q_ca02h <= acc_first_ca01h;
         hl_q_ca02h <= acc_cnt_ca01h;
+        hl1_q_ca02h <= acc_cnt_ca01h == WCT'(1);
       end else if (hchg_q_ca02h) begin
         hn_q_ca02h <= hcf_ca02h;
         hl_q_ca02h <= hcc_ca02h;
+        hl1_q_ca02h <= hcc_ca02h == WCT'(1);
       end else if (admv_q_ca02h) begin
         hn_q_ca02h <= hn_q_ca02h + WCT'(1);
         hl_q_ca02h <= hl_q_ca02h - WCT'(1);
+        hl1_q_ca02h <= hl_q_ca02h == WCT'(2);
       end
     end
   end
@@ -743,9 +754,8 @@ module rau_admit #(
   assign drain_free_ca02h = |(drn_ca02h & ~snz_ca02h);  // straight to FREE
 
   // The zero FIFO (slot + 1; 0 the reset zero), 9 deep.
-  localparam int ZD = NS + 1, WZ = $clog2(ZD + 1), WZI = $clog2(NS + 1);
+  localparam int ZD = NS + 1, WZI = $clog2(NS + 1);
   logic [WZI-1:0] zq_q_ca02h [ZD];
-  logic [WZ-1:0]  zn_q_ca02h;
   // The send: the reset zero first, else the lowest slot pending.
   // dead holds the send through the source's stall, a wire (CG-5, NGD-5)
   wire            zwant_ca02h = rzp_q_ca02h | (|zpd_q_ca02h);
@@ -792,26 +802,29 @@ module rau_admit #(
     .count_q   (),
     .thr_q     ()
   );
-  wire zpop_ca02h = zdc_ca01h & (zn_q_ca02h != '0);
-  wire [WZI-1:0] zhd_ca02h = zq_q_ca02h[0];
+  // A shift register written only at a push (one gate; CG-4), the oldest at
+  // the count's top, the count a thermometer (zt[i]: more than i queued).
+  logic [ZD-1:0] zt_q_ca02h;
+  wire zpop_ca02h = zdc_ca01h & zt_q_ca02h[0];
+  logic [WZI-1:0] zhd_ca02h;
+  always_comb begin
+    zhd_ca02h = '0;
+    for (int i = 0; i < ZD; i++)
+      if (zt_q_ca02h[i] & ((i + 1 < ZD) ? !zt_q_ca02h[(i + 1) % ZD] : 1'b1)) zhd_ca02h |= zq_q_ca02h[i];
+  end
   wire zq_en_ca02h = zgo_ca02h | zdc_ca01h;
   always_ff @(posedge rau_core_clk) begin
-    if (rst_r02h) zn_q_ca02h <= '0;
-    else if (zq_en_ca02h) zn_q_ca02h <= zn_q_ca02h + WZ'(zgo_ca02h) - WZ'(zpop_ca02h);
-  end
-  logic [WZ-1:0]  zat_ca02h;                     // the push's place, after the pop
-  logic [WZI-1:0] zqd_ca02h [ZD];
-  always_comb begin
-    zat_ca02h = zn_q_ca02h - WZ'(zpop_ca02h);
-    for (int i = 0; i < ZD; i++) begin
-      zqd_ca02h[i] = zq_q_ca02h[i];
-      if (zpop_ca02h) zqd_ca02h[i] = (i + 1 < ZD) ? zq_q_ca02h[(i + 1) % ZD] : '0;
-      if (zgo_ca02h && zat_ca02h == WZ'(i)) zqd_ca02h[i] = zpi_ca02h;
+    if (rst_r02h) zt_q_ca02h <= '0;
+    else if (zq_en_ca02h) begin
+      if (zgo_ca02h & !zpop_ca02h)      zt_q_ca02h <= {zt_q_ca02h[ZD-2:0], 1'b1};
+      else if (zpop_ca02h & !zgo_ca02h) zt_q_ca02h <= {1'b0, zt_q_ca02h[ZD-1:1]};
     end
   end
   always_ff @(posedge rau_core_clk) begin
-    if (zq_en_ca02h)
-      for (int i = 0; i < ZD; i++) zq_q_ca02h[i] <= zqd_ca02h[i];
+    if (zgo_ca02h) begin
+      zq_q_ca02h[0] <= zpi_ca02h;
+      for (int i = 1; i < ZD; i++) zq_q_ca02h[i] <= zq_q_ca02h[i - 1];
+    end
   end
   // The reset zero: pending from reset until sent, done at its zero_done.
   always_ff @(posedge rau_core_clk) begin
@@ -857,7 +870,7 @@ module rau_admit #(
   // slot; the grid, SPM and barrier rows a cycle later from the staged
   // admission (R4), bypassed (sbe, sle, sgm) in that cycle.
   for (genvar s = 0; s < NS; s++) begin : g_slf
-    wire sct_en_ca02h = jl_ca02h & allok_ca02h & sp_ca02h[s];   // not at a failed search (own flops)
+    wire sct_en_ca02h = jl_ca02h & allok_ca02h & sp_ca02h[s] & !hcap_q_ca02h;   // not at a failed search (own flops)
     always_ff @(posedge rau_core_clk) begin  if (sct_en_ca02h) sct_q_ca02h[s] <= hn_q_ca02h; end
     wire slr_en_ca02h = admo_ca02h[s];
     always_ff @(posedge rau_core_clk) begin
@@ -867,6 +880,7 @@ module rau_admit #(
         sl_q_ca02h[s]  <= isl_q_ca02h;
         snr_q_ca02h[s] <= isn_q_ca02h;
         srb_q_ca02h[s] <= ibb_q_ca02h;
+        srm_q_ca02h[s] <= frb_ca02h;
         sre_q_ca02h[s] <= ibe_q_ca02h;
       end
     end
@@ -909,10 +923,22 @@ module rau_admit #(
     bfn_ca02h = bf_q_ca02h & ~(ibv_q_ca02h ? frm_q_ca02h : NB'(0));
     bf_ca02h  = bfn_ca02h | (sfvc_ca02h ? brel_ca02h : NB'(0));
   end
-  wire bf_en_ca02h = admv_q_ca02h | sfvc_ca02h;
-  always_ff @(posedge rau_core_clk) begin
-    if (rst_r02h) bf_q_ca02h <= '1;
-    else if (bf_en_ca02h) bf_q_ca02h <= bf_ca02h;
+  // C2 (WA re:WI-54): a gate per 8 barriers, enabled on its overlap with
+  // the staged run (ibv, frm's bytes) or the captured release's slot's run
+  // (its bytes, stored with the row).
+  logic [NB/8-1:0] bfe_ca02h;
+  always_comb begin
+    logic [NB/8-1:0] rlb;
+    rlb = '0;
+    for (int u = 0; u < NS; u++) if (sfsc_ca02h == WSL'(u)) rlb = srm_q_ca02h[u];
+    bfe_ca02h = (ibv_q_ca02h ? frb_ca02h : '0) | (sfvc_ca02h ? rlb : '0);
+  end
+  for (genvar b = 0; b < NB / 8; b++) begin : g_bf
+    wire bf_en_ca02h = bfe_ca02h[b];
+    always_ff @(posedge rau_core_clk) begin
+      if (rst_r02h) bf_q_ca02h[b * 8 +: 8] <= '1;
+      else if (bf_en_ca02h) bf_q_ca02h[b * 8 +: 8] <= bf_ca02h[b * 8 +: 8];
+    end
   end
 
   // ---- Per-entry live CTAs and the levels out ------------------------------------
@@ -922,7 +948,16 @@ module rau_admit #(
       for (int u = 0; u < NS; u++)
         sgm_ca02h[e][u] = abs_q_ca02h[u] ? (isg_q_ca02h == WGE'(e)) : (sg_q_ca02h[u] == WGE'(e));
   end
-  wire el_en_ca02h = aldc_ca01h | jl_ca02h | (|sbusy_ca02h);
+  // exh changes only at an accept or an exhaust (one CTA left at j = 9).
+  // nol (C3, WA re:WI-54): a drain reaches it a cycle late, from the slots'
+  // state after it (dr1), so its gate is of this module's events; its reader
+  // is rau_intake's done and killed decision, a cycle later (WI-48).
+  wire exh_en_ca02h = aldc_ca01h | (jl_ca02h & hl1_q_ca02h);
+  wire nol_en_ca02h = aldc_ca01h | (jl_ca02h & allok_ca02h) | dr1_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) dr1_q_ca02h <= 1'b0;
+    else          dr1_q_ca02h <= |drn_ca02h;
+  end
   logic [NG-1:0] exhd_ca02h, nold_ca02h;
   always_comb begin
     for (int e = 0; e < NG; e++) begin
@@ -930,19 +965,21 @@ module rau_admit #(
       // No live CTA: no slot of the grid stays BUSY and none is admitted (the
       // live count is the grid's BUSY slots; an entry is re-accepted only free).
       nold_ca02h[e] = eacc_ca01h[e] |
-                      (!(succ_ca02h & hs_q_ca02h[e]) & ((sbusy_ca02h & ~drn_ca02h & sgm_ca02h[e]) == '0));
+                      (!(succ_ca02h & hs_q_ca02h[e]) & ((sbusy_ca02h & sgm_ca02h[e]) == '0));
     end
   end
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       exh_q_ca02h  <= '0;
       exho_q_ca02h <= '0;
-      nolo_q_ca02h <= '1;
-    end else if (el_en_ca02h) begin
+    end else if (exh_en_ca02h) begin
       exh_q_ca02h  <= exhd_ca02h;
       exho_q_ca02h <= exhd_ca02h;
-      nolo_q_ca02h <= nold_ca02h;
     end
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h)          nolo_q_ca02h <= '1;
+    else if (nol_en_ca02h) nolo_q_ca02h <= nold_ca02h;
   end
 
   // ---- The admission to rau_ctx -----------------------------------------------------
@@ -967,10 +1004,9 @@ module rau_admit #(
       abs_q_ca02h   <= succ_ca02h ? sp_ca02h : NS'(0);
     end
   end
-  wire admp_en_ca02h = jl_ca02h & allok_ca02h;   // succ is allok less the kills and the hold
+  wire admp_en_ca02h = jl_ca02h & allok_ca02h & !hcap_q_ca02h;   // succ is allok less the kills and the hold
   always_ff @(posedge rau_core_clk) begin
     if (admp_en_ca02h) begin
-      adms_q_ca02h  <= spi_ca02h;
       admso_q_ca02h <= spi_ca02h;
       admm_q_ca02h  <= fct_q_ca02h;
       admmo_q_ca02h <= fct_q_ca02h;
@@ -987,6 +1023,41 @@ module rau_admit #(
       ibb_q_ca02h   <= (hbc_q_ca02h != '0) ? fbb_ca02h : WBB'(0);
       ibe_q_ca02h   <= (hbc_q_ca02h != '0) ? 7'(fbb_ca02h) + 7'(hbc_q_ca02h) : 7'd0;
       isn_q_ca02h   <= hgr_q_ca02h != '0;
+    end
+  end
+
+  // C1's dirty flop for fbo: set by any write of its sources (bf, ibv, frm,
+  // the head's shape), cleared at its capture; set at reset.
+  wire fbs_ca02h   = (|bfe_ca02h) | adm_en_ca02h | c2_en_ca02h | hd_en_ca02h;
+  wire fbd_en_ca02h = fbo_en_ca02h | fbs_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h)          fbd_q_ca02h <= 1'b1;
+    else if (fbd_en_ca02h) fbd_q_ca02h <= fbs_ca02h;
+  end
+  // hcap's sources: the CTA id's step and a slot to FREE.
+  assign hsrc_ca02h = admv_q_ca02h | (|(drn_ca02h & ~snz_ca02h)) | (|zfree_ca02h);
+
+  // C1 (WA re:WI-54): out of a search, the candidate's end and the j = 1
+  // capture (fsb 0, fsl the head's granules) read only the head's granules
+  // and slot 0's limit; they reload only when a search, the head's shape or
+  // an admission wrote those since the last capture (sd).
+  logic sd_q_ca02h;
+  wire sds_ca02h   = act_ca02h | act_q_ca02h | hd_en_ca02h | admv_q_ca02h;
+  wire sdc_ca02h   = may_ca02h & sd_q_ca02h;
+  wire cne_en_ca02h = act_ca02h | sdc_ca02h;
+  wire fsl_en_ca02h = (act_ca02h & !fsv_q_ca02h) | sdc_ca02h;
+  wire sd_en_ca02h  = sdc_ca02h | sds_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h)         sd_q_ca02h <= 1'b1;
+    else if (sd_en_ca02h) sd_q_ca02h <= sds_ca02h;
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (cne_en_ca02h) cne_q_ca02h <= (WGR + 1)'(cnn_ca02h) + (WGR + 1)'(hgr_q_ca02h);
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (fsl_en_ca02h) begin
+      fsb_q_ca02h <= cand_ca02h[WGB-1:0];
+      fsl_q_ca02h <= cend_ca02h[WGR-1:0];
     end
   end
 
@@ -1059,8 +1130,8 @@ module rau_admit #(
   `CCV_ASSERT(admit_ctx_still_free, !(jl_ca02h && fce_q_ca02h && (fct_q_ca02h & ~cf_ca02h) != '0))
   `CCV_ASSERT(admit_ld_before_v, !(acc_v_ca01h && !aldc_ca01h))
   `CCV_ASSERT(admit_spm_idle_at_start, !(start_ca02h && (act_q_ca02h || cnd_q_ca02h != '0)))
-  `CCV_ASSERT(admit_zero_fifo, !(zdc_ca01h && zn_q_ca02h == '0))
-  `CCV_ASSERT(admit_zero_fifo_full, !(zgo_ca02h && zn_q_ca02h == WZ'(ZD) && !zpop_ca02h))
+  `CCV_ASSERT(admit_zero_fifo, !(zdc_ca01h && !zt_q_ca02h[0]))
+  `CCV_ASSERT(admit_zero_fifo_full, !(zgo_ca02h && zt_q_ca02h[ZD-1] && !zpop_ca02h))
 endmodule
 `undef CCV_CLK
 `undef CCV_RST

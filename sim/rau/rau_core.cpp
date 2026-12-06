@@ -1632,6 +1632,18 @@ void Core::takeZeroDone(unsigned base) {
 }
 
 void Core::takeDrain(unsigned level) {
+  // rau_admit's no-live level takes a drain a cycle late (C3, WA re:WI-54):
+  // the grid's live count, and the done or killed it allows, follow then.
+  for (unsigned gi : live_dec_) {
+    Grid &g = grids_[gi];
+    if (g.st == G::Free) continue;
+    if (g.ctas_live) --g.ctas_live;
+    if (g.ctas_live == 0) {
+      if (g.kill_cause_set && !g.in_kill) g.killed_pend = true;
+      else if (g.st == G::Draining && !g.kill_cause_set) g.done_pend = true;
+    }
+  }
+  live_dec_.clear();
   // Ignored until RAU's own reset zero is done (WA-24 (11)); none read under
   // a machine check (dead).
   if (!reset_zero_done_ || dead_) return;
@@ -1654,12 +1666,7 @@ void Core::takeDrain(unsigned level) {
       fail("CTA slot %u waits %llu cycles for its drain bit, over CCV_MIU_KILL_QUIESCE", s,
            (unsigned long long)d);
     if (x.drain_waited) h_.hit("drain_wait");
-    Grid &g = grids_[x.grid];
-    if (g.ctas_live) --g.ctas_live;
-    if (g.ctas_live == 0) {
-      if (g.kill_cause_set && !g.in_kill) g.killed_pend = true;
-      else if (g.st == G::Draining && !g.kill_cause_set) g.done_pend = true;
-    }
+    live_dec_.push_back(x.grid);
     if (x.spm_base != x.spm_limit) {
       x.st = S::Zeroing;
       x.zero_pend = true;
@@ -1959,7 +1966,7 @@ bool Core::busy() const {
   for (const Grid &g : grids_)
     if (g.st != G::Free) return true;
   return staging_ || intake_next_.valid || intake_evt_.valid || killing() || !zero_fifo_.empty() ||
-         reset_zero_pend_ || fet_next_ || dir1_next_ || admit_pend_ >= 0 || rel_pend_ != 0;
+         reset_zero_pend_ || fet_next_ || dir1_next_ || admit_pend_ >= 0 || rel_pend_ != 0 || !live_dec_.empty();
 }
 
 void Core::finish() {

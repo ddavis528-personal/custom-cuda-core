@@ -110,6 +110,7 @@ struct Slot {
 struct Entry {
   uint32_t fc = 0, cc = 0, next = 0, left = 0;
   unsigned w = 0, gr = 0, bc = 0, lv = 0;
+  unsigned dr = 0;   // this cycle's drains, in nol a cycle late (C3, WA re:WI-54)
   bool exh = false;
 };
 
@@ -164,6 +165,7 @@ struct Model {
   };
 
   Step step(const In &in) {
+    for (Entry &x : e) x.dr = 0;
     Step o;
     const bool dead = in.dead;
     const bool killing = in.kv || in.kwait;
@@ -365,7 +367,7 @@ struct Model {
     for (unsigned i = 0; i < kNS; ++i)
       if ((drn >> i) & 1u) {
         Entry &g = e[s[i].grid];
-        if (g.lv) --g.lv;
+        if (g.lv) --g.lv, ++g.dr;
         if (snz(i)) {
           s[i].st = 2;
           s[i].zp = true;
@@ -532,7 +534,7 @@ struct Bench {
     unsigned exh = 0, nol = 0, live = 0;
     for (unsigned g = 0; g < kNG; ++g) {
       exh |= unsigned(M.e[g].exh) << g;
-      nol |= unsigned(M.e[g].lv == 0) << g;
+      nol |= unsigned(M.e[g].lv + M.e[g].dr == 0) << g;
     }
     chk("exhausted", dut->exh_ca02h, exh);
     chk("no live CTA", dut->nol_ca02h, nol);
