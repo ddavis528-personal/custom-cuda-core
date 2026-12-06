@@ -484,9 +484,10 @@ module rau_admit #(
 
   // The new CTA's slot: the lowest FREE.
   logic [NS-1:0]  sp_ca02h;
+  logic [NS-1:0]  spf_q_ca02h;
   logic [WSL-1:0] spi_ca02h;
   always_comb begin
-    sp_ca02h  = sfree_ca02h & ~(sfree_ca02h - NS'(1));
+    sp_ca02h  = spf_q_ca02h;                     // the lowest FREE, registered with the state
     spi_ca02h = '0;
     for (int s = 0; s < NS; s++) if (sp_ca02h[s]) spi_ca02h |= WSL'(s);
   end
@@ -579,7 +580,7 @@ module rau_admit #(
     if (exh_now_ca02h) hsd_ca02h = (|hn1_ca02h) ? hn1_ca02h : ins1h_ca02h;
     else               hsd_ca02h = (|hb_ca02h)  ? hb_ca02h  : ins1h_ca02h;
   end
-  wire ord_en_ca02h = aldc_ca01h | kpc_q_ca02h | kfc_q_ca02h | (jl_ca02h & hl1_q_ca02h);
+  wire ord_en_ca02h = aldc_ca01h | kpc_q_ca02h | kfc_q_ca02h | (jl_ca02h & hl1_q_ca02h & allok_ca02h);
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       in_q_ca02h  <= '0;
@@ -758,10 +759,16 @@ module rau_admit #(
   logic [WZI-1:0] zq_q_ca02h [ZD];
   // The send: the reset zero first, else the lowest slot pending.
   // dead holds the send through the source's stall, a wire (CG-5, NGD-5)
-  wire            zwant_ca02h = rzp_q_ca02h | (|zpd_q_ca02h);
+  // The FIFO takes a send a cycle late (zgq, zpq): its gates are of this
+  // module's flops, not the source's stall (dead; CG-5). The reset zero's
+  // request drops with it.
+  logic           zgq_q_ca02h;
+  logic [WZI-1:0] zpq_q_ca02h;
+  wire            rzw_ca02h   = rzp_q_ca02h & !zgq_q_ca02h;
+  wire            zwant_ca02h = rzw_ca02h | (|zpd_q_ca02h);
   logic           zgo_ca02h;
   logic [NS-1:0]  zpk_ca02h;
-  always_comb begin  zpk_ca02h = rzp_q_ca02h ? NS'(0) : (zpd_q_ca02h & ~(zpd_q_ca02h - NS'(1))); end
+  always_comb begin  zpk_ca02h = rzw_ca02h ? NS'(0) : (zpd_q_ca02h & ~(zpd_q_ca02h - NS'(1))); end
   logic [WZI-1:0] zpi_ca02h;
   logic [WGB-1:0] zb_ca02h;
   logic [WGR-1:0] zl_ca02h;
@@ -812,17 +819,24 @@ module rau_admit #(
     for (int i = 0; i < ZD; i++)
       if (zt_q_ca02h[i] & ((i + 1 < ZD) ? !zt_q_ca02h[(i + 1) % ZD] : 1'b1)) zhd_ca02h |= zq_q_ca02h[i];
   end
-  wire zq_en_ca02h = zgo_ca02h | zdc_ca01h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) zgq_q_ca02h <= 1'b0;
+    else          zgq_q_ca02h <= zgo_ca02h;
+  end
+  always_ff @(posedge rau_core_clk) begin  if (zwant_ca02h) zpq_q_ca02h <= zpi_ca02h; end
+  wire zq_en_ca02h = zgq_q_ca02h | zdc_ca01h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) zt_q_ca02h <= '0;
     else if (zq_en_ca02h) begin
-      if (zgo_ca02h & !zpop_ca02h)      zt_q_ca02h <= {zt_q_ca02h[ZD-2:0], 1'b1};
-      else if (zpop_ca02h & !zgo_ca02h) zt_q_ca02h <= {1'b0, zt_q_ca02h[ZD-1:1]};
+      if (zgq_q_ca02h & !zpop_ca02h)      zt_q_ca02h <= {zt_q_ca02h[ZD-2:0], 1'b1};
+      else if (zpop_ca02h & !zgq_q_ca02h) zt_q_ca02h <= {1'b0, zt_q_ca02h[ZD-1:1]};
     end
   end
   always_ff @(posedge rau_core_clk) begin
-    if (zgo_ca02h) begin
-      zq_q_ca02h[0] <= zpi_ca02h;
+    // reset to 15 (no slot), so the reset zero's 0 is a change
+    if (rst_r02h) for (int i = 0; i < ZD; i++) zq_q_ca02h[i] <= '1;
+    else if (zgq_q_ca02h) begin
+      zq_q_ca02h[0] <= zpq_q_ca02h;
       for (int i = 1; i < ZD; i++) zq_q_ca02h[i] <= zq_q_ca02h[i - 1];
     end
   end
@@ -832,7 +846,7 @@ module rau_admit #(
       rzp_q_ca02h <= 1'b1;
       rzd_q_ca02h <= 1'b0;
     end else if (zq_en_ca02h) begin
-      rzp_q_ca02h <= rzp_q_ca02h & !zgo_ca02h;
+      rzp_q_ca02h <= rzp_q_ca02h & !zgq_q_ca02h;
       rzd_q_ca02h <= rzd_q_ca02h | (zpop_ca02h & !dead_ca01h & (zhd_ca02h == '0));
     end
   end
@@ -851,6 +865,8 @@ module rau_admit #(
       else if (zfree_ca02h[s])        st_d_ca02h[s] = ST_FREE;
     end
   end
+  logic [NS-1:0] sfd_ca02h;
+  always_comb begin  for (int s = 0; s < NS; s++) sfd_ca02h[s] = st_d_ca02h[s] == ST_FREE; end
   // slive's own flops (NGD-7: the state's decode is not an output's flop)
   (* keep *) logic [NS-1:0] slvo_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
@@ -858,7 +874,9 @@ module rau_admit #(
       for (int s = 0; s < NS; s++) st_q_ca02h[s] <= ST_FREE;
       zpd_q_ca02h  <= '0;
       slvo_q_ca02h <= '0;
+      spf_q_ca02h  <= NS'(1);
     end else if (st_en_ca02h) begin
+      spf_q_ca02h <= sfd_ca02h & ~(sfd_ca02h - NS'(1));
       for (int s = 0; s < NS; s++) begin
         st_q_ca02h[s]   <= st_d_ca02h[s];
         slvo_q_ca02h[s] <= st_d_ca02h[s] == ST_BUSY;
@@ -872,7 +890,7 @@ module rau_admit #(
   for (genvar s = 0; s < NS; s++) begin : g_slf
     wire sct_en_ca02h = jl_ca02h & allok_ca02h & sp_ca02h[s] & !hcap_q_ca02h;   // not at a failed search (own flops)
     always_ff @(posedge rau_core_clk) begin  if (sct_en_ca02h) sct_q_ca02h[s] <= hn_q_ca02h; end
-    wire slr_en_ca02h = admo_ca02h[s];
+    wire slr_en_ca02h = admv_q_ca02h & abs_q_ca02h[s];   // not the bypass's select (synthesis would fold the gate)
     always_ff @(posedge rau_core_clk) begin
       if (slr_en_ca02h) begin
         sg_q_ca02h[s]  <= isg_q_ca02h;
@@ -952,8 +970,8 @@ module rau_admit #(
   // nol (C3, WA re:WI-54): a drain reaches it a cycle late, from the slots'
   // state after it (dr1), so its gate is of this module's events; its reader
   // is rau_intake's done and killed decision, a cycle later (WI-48).
-  wire exh_en_ca02h = aldc_ca01h | (jl_ca02h & hl1_q_ca02h);
-  wire nol_en_ca02h = aldc_ca01h | (jl_ca02h & allok_ca02h) | dr1_q_ca02h;
+  wire exh_en_ca02h = (aldc_ca01h & (|exh_q_ca02h)) | (jl_ca02h & hl1_q_ca02h & allok_ca02h);
+  wire nol_en_ca02h = (aldc_ca01h & !(&nolo_q_ca02h)) | (jl_ca02h & allok_ca02h & (|(nolo_q_ca02h & hs_q_ca02h))) | dr1_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) dr1_q_ca02h <= 1'b0;
     else          dr1_q_ca02h <= |drn_ca02h;
@@ -1131,7 +1149,7 @@ module rau_admit #(
   `CCV_ASSERT(admit_ld_before_v, !(acc_v_ca01h && !aldc_ca01h))
   `CCV_ASSERT(admit_spm_idle_at_start, !(start_ca02h && (act_q_ca02h || cnd_q_ca02h != '0)))
   `CCV_ASSERT(admit_zero_fifo, !(zdc_ca01h && !zt_q_ca02h[0]))
-  `CCV_ASSERT(admit_zero_fifo_full, !(zgo_ca02h && zt_q_ca02h[ZD-1] && !zpop_ca02h))
+  `CCV_ASSERT(admit_zero_fifo_full, !(zgq_q_ca02h && zt_q_ca02h[ZD-1] && !zpop_ca02h))
 endmodule
 `undef CCV_CLK
 `undef CCV_RST
