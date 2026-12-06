@@ -20,6 +20,7 @@
 #include <fstream>
 #include <list>
 #include <set>
+#include <sstream>
 #include <tuple>
 #include <unordered_map>
 
@@ -80,10 +81,8 @@ void Kernel::flushHeld() {
     // Likewise for a warp the machine check killed (AR 370): an instruction
     // past what it retired never retires, and its operands (a load's data
     // the kill dropped) are moot.
-    auto f = faults.find(seqWarp(seq));
-    if (killed.count(seqWarp(seq)) && f != faults.end() && f->second.cause == kFaultMachine &&
-        seqIndex(seq) >= nret[seqWarp(seq)])
-      continue;
+    // Likewise a host kill's warp (WI-32), which has no fault record.
+    if (cutShort(seqWarp(seq)) && seqIndex(seq) >= nret[seqWarp(seq)]) continue;
     for (const std::string &m : h.second) fail("%s", m.c_str());
   }
   held.clear();
@@ -7402,7 +7401,7 @@ private:
   }
   /// The full cfg, CRU's CSRs as RAU latches them whole (WA-27 (2)); kill_req
   /// a one-message pulse, kill_grid all ones on the machine check.
-  Bits cfgMsg(bool kill) const {
+  Bits cfgMsg(bool kill, uint64_t grid = ~uint64_t(0)) const {
     const Ch &c = ch();
     Bits r = msgOf(c.cru_rau_cfg);
     const char *fb = std::getenv("CCV_RAU_FALLBACK");
@@ -7413,8 +7412,58 @@ private:
     put(r, c.cru_rau_cfg, "launch_enable", 1);
     put(r, c.cru_rau_cfg, "asid", 0);
     put(r, c.cru_rau_cfg, "kill_req", kill ? 1 : 0);
-    put(r, c.cru_rau_cfg, "kill_grid", kill ? ~uint64_t(0) : 0);
+    put(r, c.cru_rau_cfg, "kill_grid", kill ? grid : 0);
     return r;
+  }
+  /// The host's timed commands, CCV_CRU_SCRIPT (WI-32): lines "<cycle> kill
+  /// <tag>", by newline or ';', in cycle order. At its cycle CRU sends the
+  /// cfg with kill_req and kill_grid = tag, ahead of that cycle's grid beat
+  /// (AR 479 (3)); one naming a tag that holds no entry and is not staged is
+  /// refused, a failure of the run. The launch half (a second grid) waits on
+  /// the multi-grid harness (WI-40).
+  struct Cmd { uint64_t at; unsigned tag; };
+  std::vector<Cmd> script_ = parseScript();
+  size_t sc_ = 0;                     ///< the next command
+  std::set<unsigned> host_killed_;    ///< tags a script kill named
+  std::vector<Cmd> parseScript() const {
+    std::vector<Cmd> r;
+    const char *e = std::getenv("CCV_CRU_SCRIPT");
+    if (!e || !*e) return r;
+    std::string t(e);
+    for (char &ch : t) if (ch == ';') ch = '\n';
+    std::istringstream in(t);
+    std::string line;
+    while (std::getline(in, line)) {
+      std::istringstream ls(line);
+      std::string verb;
+      Cmd c{};
+      if (!(ls >> c.at)) continue;   // a blank line
+      if (!(ls >> verb >> c.tag) || verb != "kill") {
+        k_.fail("cru: CCV_CRU_SCRIPT line '%s' is not '<cycle> kill <tag>'", line.c_str());
+        continue;
+      }
+      if (!r.empty() && c.at < r.back().at)
+        k_.fail("cru: CCV_CRU_SCRIPT line '%s' runs before the line ahead of it", line.c_str());
+      r.push_back(c);
+    }
+    return r;
+  }
+  /// Sends the script's command due this cycle, if the cfg channel takes it;
+  /// true when it went (nothing else goes on the cfg this cycle).
+  bool hostCommand() {
+    const Ch &c = ch();
+    if (sc_ == script_.size() || script_[sc_].at > now_ || !can(c.cru_rau_cfg, 0)) return false;
+    const Cmd cmd = script_[sc_++];
+    if (!live_.count(cmd.tag)) {
+      k_.fail("cru: CCV_CRU_SCRIPT kills host tag %u at cycle %llu, which holds no entry and is "
+              "not staged", cmd.tag, (unsigned long long)cmd.at);
+      return false;
+    }
+    send(c.cru_rau_cfg, 0, cfgMsg(true, cmd.tag), makeUid(IdClass::kNone, 0));
+    host_killed_.insert(cmd.tag);
+    k_.host_kill = true;
+    k_.hit("cru_script_kill");
+    return true;
   }
   bool cfg_sent_ = false;
   /// The grid's nine beats (schema ccv_cru_rau_grid), built once.
@@ -7467,6 +7516,7 @@ private:
       buildGrid();
       return;   // the first beat after the cfg, never before it
     }
+    hostCommand();
     // One descriptor at a time: none while one is staged, none without a
     // free entry (AR 468); all nine beats of one it has started (WA-27 (3)).
     if (beat_ < beats_.size() && (beat_ > 0 || (!staged_ && free_ > 0)) &&
@@ -7503,6 +7553,9 @@ private:
         if (evt == 3 && mce_ && kill_sent_ && cause != 2)
           k_.fail("cru: grid %u killed with cause %u after CRU's machine check, not 2", tag, cause);
         if (evt == 3 && cause == 2) k_.hit("grid_killed_mce");
+        // A host kill's cause is 0 (WI-32): only for a grid the script named.
+        if (evt == 3 && cause == 0 && !host_killed_.count(tag))
+          k_.fail("cru: grid %u killed with cause 0, a host kill, which CRU never sent", tag);
         staged_ = false;
         live_.erase(tag);
         if (++free_ > ccv::prov::kGridEntries)
@@ -7574,7 +7627,9 @@ private:
               (unsigned long long)f.addr, o.cause.c_str(), (unsigned long long)o.pc, o.lanes,
               (unsigned long long)o.addr);
   }
-  bool busy() const override { return !cfg_sent_ || beat_ < beats_.size(); }
+  bool busy() const override {
+    return !cfg_sent_ || beat_ < beats_.size() || sc_ < script_.size();
+  }
 };
 
 // ---- SYU: the barrier table --------------------------------------------------------
@@ -8059,11 +8114,9 @@ KernelReport compareFinal(Kernel &k) {
   // faulted warp is compared as its fault left it.
   // A warp the machine check killed (AR 370), its record F-MACHINE, is cut
   // short too, whatever ccv-sim's run of it went on to do.
-  auto cut = [&](unsigned w) {
-    auto f = k.faults.find(w);
-    return k.killed.count(w) &&
-           (!k.orcs[w].faults || (f != k.faults.end() && f->second.cause == kFaultMachine));
-  };
+  // A warp a host kill took (CCV_CRU_SCRIPT, WI-32) likewise, whatever its
+  // run went on to do, unless it had faulted first.
+  auto cut = [&](unsigned w) { return k.killed.count(w) && (!k.orcs[w].faults || k.cutShort(w)); };
   // The kill (V-24): every owner acked it at its epoch, and every warp that
   // faulted was killed.
   if (k.kill_unacked) {
@@ -8147,8 +8200,38 @@ KernelReport compareFinal(Kernel &k) {
   for (auto &w : k.orcs[0].init_mem) init[w.first] = w.second;
   // A parked warp never ran past its boundary, so its run's final memory is
   // not what the machine holds: it is left out (no parked kernel stores).
+  // A warp a host kill took (WI-32) ran a prefix of its run: its final
+  // memory is left out, and each byte a store of that prefix wrote may hold
+  // the value it began with or any value one of those stores wrote.
+  auto hostCut = [&](unsigned w) { return k.host_kill && cut(w); };
+  std::map<uint64_t, std::set<uint8_t>> prefix;
   for (unsigned ow = 0; ow != k.orcs.size(); ++ow)
-    for (auto &w : isParked(ow) ? std::vector<std::pair<uint64_t, uint32_t>>() : k.orcs[ow].final_mem) {
+    if (hostCut(ow))
+      for (uint32_t i = 0; i != nret[ow] && i < k.orcs[ow].recs.size(); ++i)
+        for (const MemAcc &m : k.orcs[ow].recs[i].mem)
+          if (m.write && !m.shared)
+            for (unsigned b = 0; b != m.bytes && b != 4; ++b)
+              // The control: the prefix's stores accepted as never made.
+              if (k.brk == "host-kill-no-prefix") prefix[m.addr + b];
+              else prefix[m.addr + b].insert(uint8_t(m.val >> 8 * b));
+  auto byteAt = [&](uint64_t a) -> uint8_t {
+    const uint64_t line = a / 128 * 128;
+    auto d = k.dcu_dirty.find(line);
+    auto it = k.mem.find(a);
+    return d != k.dcu_dirty.end() ? d->second[a - line] : it == k.mem.end() ? 0 : it->second;
+  };
+  auto initByte = [&](uint64_t a) -> uint8_t {
+    auto i = init.find(a & ~uint64_t(3));
+    return i == init.end() ? 0 : uint8_t(i->second >> 8 * (a & 3));
+  };
+  // Whether byte a may hold v by a host-killed warp's prefix.
+  auto prefixOk = [&](uint64_t a, uint8_t v) {
+    auto p = prefix.find(a);
+    return p != prefix.end() && (p->second.count(v) || v == initByte(a));
+  };
+  for (unsigned ow = 0; ow != k.orcs.size(); ++ow)
+    for (auto &w : isParked(ow) || hostCut(ow) ? std::vector<std::pair<uint64_t, uint32_t>>()
+                                               : k.orcs[ow].final_mem) {
       auto i = init.find(w.first);
       const bool changed = i == init.end() ? w.second != 0 : i->second != w.second;
       if (!changed && !want.count(w.first)) { want[w.first] = w.second; continue; }
@@ -8163,17 +8246,25 @@ KernelReport compareFinal(Kernel &k) {
     }
   for (auto &w : want) {
     uint32_t v = 0;
+    bool ok = true;
     for (unsigned b = 0; b != 4; ++b) {
       // Through DCU's dirty lines first: write-back keeps them there.
-      const uint64_t a = w.first + b, line = a / 128 * 128;
-      auto d = k.dcu_dirty.find(line);
-      auto it = k.mem.find(a);
-      v |= uint32_t(d != k.dcu_dirty.end() ? d->second[a - line]
-                    : it == k.mem.end() ? 0 : it->second) << (8 * b);
+      const uint8_t mb = byteAt(w.first + b);
+      v |= uint32_t(mb) << (8 * b);
+      if (mb != uint8_t(w.second >> 8 * b) && !prefixOk(w.first + b, mb)) ok = false;
     }
-    if (v != w.second && r.mem_mismatch++ < 4)
+    if (!ok && r.mem_mismatch++ < 4)
       std::fprintf(stderr, "FINAL [%llx]: machine %08x, ccv-sim %08x\n",
                    (unsigned long long)w.first, v, w.second);
+  }
+  // A byte only a host-killed warp's prefix wrote: its start or one of those.
+  for (const auto &p : prefix) {
+    if (want.count(p.first & ~uint64_t(3))) continue;
+    const uint8_t mb = byteAt(p.first);
+    if (!prefixOk(p.first, mb) && r.mem_mismatch++ < 4)
+      std::fprintf(stderr, "FINAL [%llx]: machine byte %02x, which no store of a host-killed "
+                   "warp's retired prefix wrote and it did not begin as\n",
+                   (unsigned long long)p.first, mb);
   }
   }
   // Each warp retires its own instructions in its own order.

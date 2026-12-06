@@ -2946,6 +2946,41 @@ for c in CCV_RAU_BREAK=ignore-drain CCV_MIU_BREAK=drain-level-ones; do
     bad "${c##*=} (spmlast, stores held 30)" "went unnoticed: $(grep '^KERNEL' "$clog")"
   fi
 done
+# WI-32 (TI-738): CCV_CRU_SCRIPT's timed host kill. CRU sends kill_req with
+# kill_grid = the tag ahead of that cycle's beat; the grid ends killed with
+# cause 0, each warp held to its retired prefix and memory to the stores of
+# that prefix. Stream under both models with MLC demotion; rope (global and
+# local stores before the kill) under the stubs. Controls: the prefix's
+# stores taken as never made (host-kill-no-prefix) fail the memory check, and
+# a kill naming a tag that holds no entry is refused.
+for spec in "stream|2930|CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc" \
+            "stream|1940|" "rope|1200|"; do
+  IFS='|' read -r kn at kx <<<"$spec"
+  log="$B/kernel_cru-script_${kn}_$at.log"
+  env $kx CCV_CRU_SCRIPT="$at kill 0" "$SKEL" --kernel "build/oracle/$kn/oracle.jsonl" >"$log" 2>&1
+  w=$(ok "$log"); n=$(cover "$log" cru_script_kill); r=$(cover "$log" fet_kill_reset)
+  if [ -n "$w" ] || [ "${n:-0}" != 1 ] || [ "${r:-0}" = 0 ]; then
+    bad "$kn, host kill at $at${kx:+ ($kx)}" "${w:-cru_script_kill=${n:-0} fet_kill_reset=${r:-0}}"
+  else
+    say "$kn, host kill at $at${kx:+ ($kx)}" "PASS (fet_kill_reset=$r)"
+  fi
+done
+log="$B/kernel_host-kill-no-prefix.log"
+CCV_CRU_SCRIPT="1200 kill 0" "$SKEL" --kernel build/oracle/rope/oracle.jsonl --break host-kill-no-prefix >"$log" 2>&1
+m=$(field "$log" mem_mismatch)
+if [ -n "$(ok "$log")" ] && [ "${m:-0}" != 0 ]; then
+  say "--break host-kill-no-prefix: the prefix's stores caught" "PASS (rope, mem_mismatch=$m)"
+else
+  bad "--break host-kill-no-prefix" "went unnoticed: $(grep '^KERNEL' "$log")"
+fi
+log="$B/kernel_cru-script-stale.log"
+CCV_CRU_SCRIPT="1940 kill 3" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+if grep -q 'CCV_CRU_SCRIPT kills host tag 3 at cycle 1940, which holds no entry' "$log" &&
+   [ -n "$(ok "$log")" ]; then
+  say "CCV_CRU_SCRIPT: a kill naming no live grid is refused" "PASS (stream, tag 3)"
+else
+  bad "CCV_CRU_SCRIPT kill of tag 3" "was not refused: $(grep '^KERNEL' "$log")"
+fi
 log="$B/kernel_mce-no-exempt.log"
 CCV_MIU_IMPL=model CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/predlane/oracle.jsonl --break mce-no-exempt >"$log" 2>&1
 if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
