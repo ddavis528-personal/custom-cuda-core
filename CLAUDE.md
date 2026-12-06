@@ -12,6 +12,8 @@ in both hosts since M0 (RA, 2026-11-04), and `CCV_RCU_IMPL=stub` selects the stu
 **An MIU and DCU architecture session (MA) starts at `docs/miu-arch.md`** (DA
 tab revs 117-118, 2026-11-10; MI and DI implement them); the skeleton's MIU and
 DCU stay the stubs until MA's Phase 1 resource model lands (miu-arch.md section 7).
+**The infrastructure agent (IN) starts at `.claude/handoff/IN.md`** (Daniel,
+2026-12-06).
 **The sweep integrator (SW) starts at `docs/sweep-integrator.md` and
 `.claude/handoff/SW.md`** (Daniel, 2026-12-02).
 **An MIU model session (MI) starts at `docs/miu-impl.md`, a DCU model session
@@ -72,7 +74,12 @@ Under `CCV_HEAVY_SERIAL`, on by default in every gate, local and GitHub's
 (DA, 2026-11-01 and 2026-11-02; `CCV_HEAVY_SERIAL=0` turns it off for a run),
 check-cg and check-ngd measure each unit `tools/heavy-units.json` names
 alone, with nothing else of either beside it, and fail a unit it does not
-name whose one command peaks over its light limit.
+name whose one command peaks over its light limit. The same switch keeps
+the sections that file lists under `sections` (check-cg and check-ngd)
+from ever running side by side, every other section keeping `CCV_JOBS`
+(SW-7; Daniel, for sweeps: serialize the jobs with a history of memory or
+disk trouble); `tools/gate-apart.py` checks the gate's own spans after its
+pool and fails it if two overlapped.
 Both queue their heavy units first, then the rest slowest first by the last
 clean gate's unit times (DA, 2026-11-03), a record in
 `$CCV_LOGDIR/unit-times/` that only a clean gate writes.
@@ -104,8 +111,10 @@ One session sweeps (Daniel, 2026-12-02; `docs/sweep-integrator.md`): the
 integrator, SW, merges every branch with `tools/daily-sweep.sh
 --integrator`, leaving out (never resolving) a branch that conflicts outside
 generated files, takes the full clean gate, releases, and announces SWEEP-n
-in its register tab. No other agent runs a sweep: each merges the source
-commit SWEEP-n names, settles its own dropped branch, and pushes with the
+in its register tab, once a day and without notices (Daniel, SW-8: a notice
+only for a sweep carrying urgent infrastructure). No other agent runs a
+sweep: each, at its own daily register read, merges the source commit the
+newest SWEEP-n names, settles its own dropped branch, and pushes with the
 scoped gate, which `tools/gate-push.sh` refuses unless the branch carries one
 of the last `CCV_RELEASE_LAG` (2) releases' source trees (`release_check`):
 what a scoped gate skips, it pulled from a commit the clean gate passed.
@@ -292,11 +301,30 @@ runs from `/home/user` until the session-home skill installs it there;
 
 ## Sessions working side by side
 
-- The top-level session owns `schema/`, `params/`, `tools/`, `rtl/top/` and
-  the block stubs.
+- The top-level session (TI) owns the interface and its contract (Daniel,
+  2026-12-06): `schema/`, `params/`, `rtl/top/`, `rtl/common`, `rtl/clk`,
+  `rtl/macro`, the block stubs, the generators that turn the sources of
+  truth into code (every `tools/gen-*` but `gen-walkthrough.py`, with
+  `genout.py`, `ccv_schema.py` and `ccv_links.py`), the interface and top
+  checks (`check-if`, `check-top*`, `check-links`, `check-phys`,
+  `check-isa-params.py`), the skeleton and kernel checks (`check-skel`,
+  `check-kernel`, `check-sv-hosted`, and the few more `.claude/handoff/IN.md`
+  names) and the compiler pin.
+- The infrastructure agent (IN) owns the gate and the flow (Daniel,
+  2026-12-06): the rest of `tools/` (`verify.sh` and its sections,
+  `gate-scope.py`, the gate, push, wait, resume, export and cache tools,
+  check-cg, check-ngd and `heavy-units.json`, `lint-rtl.py` and its
+  ratchet baselines, the formal flow, the sweep and release tools, the
+  toolchain), `.github/`, the register's `notice.py`, `.claude/hooks`,
+  `.claude/agents` and the fallback sweep. `.claude/handoff/IN.md` lists
+  the split file by file. A change that needs both (a new channel kind with
+  its gate check) is made by TI, which names IN in its row; a block's new
+  gate section is IN's to add. The coding-style rules the checks enforce
+  stay Daniel's and the architects'.
 - A per-block session owns its own model files.
-- An interface change is a row for the top-level session to apply. It is
-  never a direct schema edit from a per-block session.
+- An interface change is a row for TI to apply, never a direct schema edit
+  from a per-block session; a gate, lint, formal, sweep or CI request is a
+  row for IN.
 
 ## The cross-agent register
 

@@ -2055,6 +2055,39 @@ else
   bad "a CE answered twice, every MIU and DCU" "failed:$why"
 fi
 
+# A CE on a parked line under merges (DI-164/165, TI-763; MA rev 472):
+# coremark128 with every seventh hit a CE on both models, from the bounded
+# run's partial oracle above, capped at 50,000 cycles (the kernel does not
+# end there, so the pass is no CHECK and both bins taken, not finished):
+# dcu_park_ce_merge_reread (a merged reader re-reads the corrected line)
+# and dcu_park_ce_unmerged_drop (an unmerged waiter's answer dropped).
+# Controls, each caught by CHECKs: dcu-park-ce-merge-owed-only re-reads
+# only the owed merges, dcu-park-ce-unmerged-kept keeps the unmerged answer.
+ecco="$B/cm128-bounded/o/coremark128/oracle.jsonl"
+if [ ! -f "$ecco" ]; then
+  bad "coremark128, a CE on a parked line" "no partial oracle ($ecco)"
+else
+  why=""
+  L="$B/kernel_cm128_ecc7.log"
+  CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
+  mr=$(cover "$L" dcu_park_ce_merge_reread); ud=$(cover "$L" dcu_park_ce_unmerged_drop)
+  [ "$(field "$L" check_failures)" = 0 ] || why="$why check_failures=$(field "$L" check_failures)"
+  [ "${mr:-0}" -gt 0 ] || why="$why dcu_park_ce_merge_reread=${mr:-none}"
+  [ "${ud:-0}" -gt 0 ] || why="$why dcu_park_ce_unmerged_drop=${ud:-none}"
+  ctl=""
+  for brk in dcu-park-ce-merge-owed-only dcu-park-ce-unmerged-kept; do
+    C="$B/kernel_cm128_ecc7_$brk.log"
+    CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 --break "$brk" >"$C" 2>"$C.stderr"
+    n=$(field "$C" check_failures)
+    if [ "${n:-0}" -gt 0 ]; then ctl="$ctl $brk=$n"; else why="$why $brk-not-caught(check_failures=${n:-none})"; fi
+  done
+  if [ -z "$why" ]; then
+    say "coremark128, a CE on a parked line" "PASS (50000 cycles clean, merge_reread $mr, unmerged_drop $ud; controls caught:$ctl)"
+  else
+    bad "coremark128, a CE on a parked line" "failed:$why"
+  fi
+fi
+
 # The DCU model keeps the error in its arrays (DI-16): CCV_DCU_ECC_INJECT
 # flips a stored bit and the response carries the line's check bits as
 # written, so MIU's syndrome finds it. Its control, dcu-ecc-recode, sends

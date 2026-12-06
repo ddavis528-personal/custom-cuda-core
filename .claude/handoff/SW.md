@@ -44,10 +44,12 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 3. Green: read `$CCV_LOGDIR/sweep-summary-<stamp>.txt` and write SWEEP-n:
    release commit, source commit (the one agents merge), merged branches
    with counts, dropped branches with owner and files, moved branches.
-   Notice every agent with a session (`.claude/skills/register/notice.py
-   compose --from SW --to <X> --rows SWEEP-n --rev <rev>`, send_message
-   priority "later"); WI and PI are not in the older roster copies, so read
-   the roster at the release's source commit.
+   A regular sweep sends no notices (Daniel, SW-8): agents find SWEEP-n in
+   their daily read. Only a sweep Daniel, TI or IN names as carrying urgent
+   infrastructure (as SWEEP-3, TI-756) gets a notice to every agent with a
+   session (`.claude/skills/register/notice.py compose --from SW --to <X>
+   --rows SWEEP-n --rev <rev>`, send_message priority "later"; read the
+   roster at the release's source commit).
 4. Red: hand the release log to `gate-triage`. It names the branch whose
    change broke the gate: rerun with `--skip=<branch>` (the synthesis cache
    keeps it short), and raise SW-n to that branch's owner with the failing
@@ -66,17 +68,17 @@ everyone to pull. You write no design, RTL, model, schema or params change.
   it, stop and tell Daniel; never push the snapshot another way.
 - One heavy job per container (15 GB): no other gate, check-cg or kernel
   run beside the sweep. If check-cg runs out of memory, `CCV_JOBS=2` and
-  tell TI which unit peaked (TI owns `tools/heavy-units.json`).
+  tell IN which unit peaked (IN owns `tools/heavy-units.json`).
 - Disk: clear only `build/` (the sweep does). Never delete other sessions'
   files under /tmp or the scratchpad; ask Daniel if space runs out.
-- The gate's own tools are TI's. A sweep tool bug: a row to TI, and run the
+- The gate's own tools are IN's (Daniel, 2026-12-06; TI's before). A sweep tool bug: a row to IN, and run the
   sweep by hand meanwhile only if the procedure stays the same.
 - Commits end with the Co-Authored-By and Claude-Session lines of your
   session's attribution reminder. No model ids in commits or rows.
 - No dates on rows or tasks (Daniel, 2026-11-16).
 - After a usage-limit outage, run your next scheduled sweep as normal; do
-  not run extra catch-up sweeps. If TI's tab holds a fallback claim newer
-  than your last SWEEP-n, do not start: wait for TI's result
+  not run extra catch-up sweeps. If IN's tab holds a fallback claim newer
+  than your last SWEEP-n, do not start: wait for IN's result
   (docs/sweep-integrator.md, "Cadence and fallbacks").
 
 ## Sessions (roster.json is the source; this is a convenience copy)
