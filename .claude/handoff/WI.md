@@ -35,6 +35,11 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   CCV_RAU_ADMIT_JOIN; base binary built in worktree $S/x3base; rerun the
   base runs that hit rc 127); X4 stamps vs matrix; X5 ctx table by field
   (928 + rdy 32) and payload flops (boundary flops, no stall).
+  MEASURED, row drafted in $S/wi62.txt (WI-62, fill cm128 then write+notify
+  WA): X2 cfree 11.6->13.1 (+33 flops, $S/x2-ngd.{base,var}.log); X3 S1
+  stub/base/j0/j1/j2 15570/15710/15710/15710/15720, j2 +1/kernel
+  (first_launch only), no bin change; cm128 rerun serially
+  ($S/x3cm128.sh, order j1 j0 base stub).
   Measuring: cg-units.json has rau_ctx (UNCOMMITTED; gate goes red until
   budgets/restructure) -> $S/ctx-ngd.log, $S/ctx-cg.log. Yosys parse
   needs: no return in functions, no int'() casts, no localparam arrays
