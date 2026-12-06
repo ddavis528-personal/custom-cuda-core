@@ -2857,6 +2857,94 @@ elif [ "$n" -gt 0 ]; then
 else
   bad "atom-rec-release-a1 (atomkill, MIU model)" "no A3 refused: $(grep '^KERNEL' "$clog")"
 fi
+# MI-149/150: the MIU model's bounds, each with its control (read from
+# CCV_MIU_BREAK by the model): replay-late holds a discard's replay past
+# CCV_MIU_DISCARD_BOUND (swap); kill-hold-ack holds kill_ack past
+# CCV_MIU_KILL_QUIESCE (rokill); orphan-lost keeps an orphan out past
+# 2 x CCV_P_TIMEOUT_MEM (swap under MLC demotion, which orphans one).
+for spec in "replay-late|swap||past the discard bound|" \
+            "kill-hold-ack|rokill||past CCV_MIU_KILL_QUIESCE|" \
+            "orphan-lost|swap|CCV_RAU_DEMOTE=mlc|is still out at|orphan"; do
+  IFS='|' read -r brk k envs pat bin <<<"$spec"
+  log="$B/kernel_${k}_miu_${brk}_clean.log"; clog="$B/kernel_${k}_miu_${brk}.log"
+  env CCV_MIU_IMPL=model $envs "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$log" 2>&1
+  env CCV_MIU_IMPL=model $envs CCV_MIU_BREAK="$brk" "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$clog" 2>&1
+  w=$(ok "$log")
+  if [ -n "$bin" ]; then c=$(cover "$log" "$bin"); [ "${c:-0}" != 0 ] || w="$w $bin=0"; fi
+  if [ -n "$w" ]; then
+    bad "$k, MIU model${envs:+, $envs}" "$w"
+  elif grep -q "^CHECK miu: .*$pat" "$clog"; then
+    say "$k, MIU model: $brk caught" "PASS ($(grep -c '^CHECK' "$clog") CHECKs)"
+  else
+    bad "$brk ($k, MIU model)" "went unnoticed: $(grep -m1 '^CHECK' "$clog") $(grep '^KERNEL' "$clog")"
+  fi
+done
+# MI-20: an L1 hit with a UE is answered twice (the first answer withheld,
+# COVER's ue_second_answer) under the DCU model, which sends the first, and
+# either MIU; ue-close-first, taking the first as the answer, is caught.
+for k in vadd ldpar hit; do
+  for m in stub model; do
+    log="$B/kernel_${k}_ue2_$m.log"; clog="$B/kernel_${k}_ue2_${m}_c.log"
+    CCV_DCU_IMPL=model CCV_MIU_IMPL=$m CCV_DCU_UE_INJECT=1 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$log" 2>&1
+    CCV_DCU_IMPL=model CCV_MIU_IMPL=$m CCV_DCU_UE_INJECT=1 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break ue-close-first >"$clog" 2>&1
+    w=$(ok "$log"); n=$(cover "$log" ue_second_answer)
+    if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+      bad "$k, a UE answered twice (DCU model, MIU $m)" "${w:-ue_second_answer=0}"
+    elif ! grep -q '^CHECK' "$clog"; then
+      bad "ue-close-first ($k, DCU model, MIU $m)" "went unnoticed: $(grep '^KERNEL' "$clog")"
+    else
+      say "$k, a UE answered twice (MIU $m)" "PASS (ue_second_answer=$n; ue-close-first caught)"
+    fi
+  done
+done
+# DI-98 (MA rev 343): a predicate store hit's merge read takes a UE
+# (CCV_DCU_UE_MERGE_INJECT=1): core-fatal, the store acked and never merged,
+# the machine check and the kill follow. Either MIU stops its data checks
+# from the UE on, and nothing else may fail. The store-merged-anyway
+# control (dcu-ue-merge-write) changes only memory no check reads past a
+# fatal UE: DI's unit test ue-merge-read holds it.
+for m in stub model; do
+  log="$B/kernel_predswap_uemerge_$m.log"
+  CCV_DCU_IMPL=model CCV_MIU_IMPL=$m CCV_DCU_UE_MERGE_INJECT=1 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl >"$log" 2>&1
+  w=$(ok "$log" dcu_ue_merge_read=1 ue_fatal=1 machine_check=1 kill=1)
+  if [ -n "$w" ]; then
+    bad "predswap, a UE in a merge read (MIU $m)" "$w $(grep -m1 '^CHECK' "$log")"
+  else
+    say "predswap, a UE in a merge read (MIU $m)" "PASS (core-fatal, killed)"
+  fi
+done
+# WI-31 (TI-738): spmlast's second CTA waits for SPM (admit_wait_spm) under
+# the RAU model; with MIU's stores held 30 cycles the drain holds the
+# admission (drain_wait), and RAU ignoring the drain (ignore-drain) or MIU
+# reporting it drained early (drain-level-ones) is caught by the data. At a
+# 300-cycle hold PF-58's retire-to-admission bar (64) fails, so 30.
+log="$B/kernel_spmlast_rau.log"
+CCV_RAU_IMPL=model "$SKEL" --kernel build/oracle/spmlast/oracle.jsonl >"$log" 2>&1
+w=$(ok "$log"); n=$(cover "$log" admit_wait_spm)
+if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+  bad "spmlast, RAU model: admission waits on SPM" "${w:-admit_wait_spm=0}"
+else
+  say "spmlast, RAU model: admission waits on SPM" "PASS (admit_wait_spm=$n)"
+fi
+sx="CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_MIU_HOLD_STORE=30"
+log="$B/kernel_spmlast_hold.log"
+env $sx "$SKEL" --kernel build/oracle/spmlast/oracle.jsonl >"$log" 2>&1
+w=$(ok "$log"); n=$(cover "$log" drain_wait)
+if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+  bad "spmlast, stores held 30: admission waits on the drain" "${w:-drain_wait=0}"
+else
+  say "spmlast, stores held 30: admission waits on the drain" "PASS (drain_wait=$n)"
+fi
+for c in CCV_RAU_BREAK=ignore-drain CCV_MIU_BREAK=drain-level-ones; do
+  clog="$B/kernel_spmlast_${c##*=}.log"
+  env $sx "$c" "$SKEL" --kernel build/oracle/spmlast/oracle.jsonl >"$clog" 2>&1
+  g=$(field "$clog" gpr_mismatch)
+  if [ -n "$(ok "$clog")" ] && [ "${g:-0}" != 0 ]; then
+    say "spmlast, stores held 30: ${c##*=} caught" "PASS (gpr_mismatch=$g)"
+  else
+    bad "${c##*=} (spmlast, stores held 30)" "went unnoticed: $(grep '^KERNEL' "$clog")"
+  fi
+done
 log="$B/kernel_mce-no-exempt.log"
 CCV_MIU_IMPL=model CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/predlane/oracle.jsonl --break mce-no-exempt >"$log" 2>&1
 if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
@@ -3052,8 +3140,9 @@ done
 # here (MIU holds a load behind its older store; no probe or UE injection
 # yet), nor does dcu-wb-refetch since the DCU model takes a loser's miss at
 # its D2 (DI-49): DI's unit tests hold them (sim/dcu/dcu_test.cpp;
-# dcu-wb-refetch-control).
-for spec in dcu-fill-early:vadd4:dcu dcu-mshr-nomerge:lnorm1:dcu dcu-miss-reorder:vadd4:models \
+# dcu-wb-refetch-control). dcu-ft-margin (DI-43) answers a lookup from a
+# fold row read in a fill's write margin, which the model's check refuses.
+for spec in dcu-fill-early:vadd4:dcu dcu-ft-margin:vadd6:dcu dcu-mshr-nomerge:lnorm1:dcu dcu-miss-reorder:vadd4:models \
             dcu-wb-early:slotform:dcu dcu-wb-drop:slotform:dcu \
             dcu-st-shared:narrowadd:dcu dcu-st-dirty:rope:dcu; do
   brk=${spec%%:*}; rest=${spec#*:}; k=${rest%%:*}; set=${rest#*:}
