@@ -38,7 +38,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 ## Bookmarks (register revs)
 
 Conventions 24, OA 621, IS 212, CP 167, OI 527, RA 210, RI 129, MA 482,
-DA 141, MI 189, WA 121, DI 214, TI 755, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+DA 141, MI 189, WA 121, DI 214, TI 756, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -227,9 +227,10 @@ this file's git log (the trim commit after 5bcf2f43).
    h = 0 (count at F; lead req_id on mlc_dcu_rsp) would give 68: not
    asked. DCU tab rev 263. DI prices (a) on cm128 e=7.
    TI-764: IN (new agent) owns gate/lint/formal/sweep/CI requests; TI
-   keeps interface changes. Raise the cm128 ECC-inject gate run with IN
-   (find IN's session in the register at the next daily read; not in
-   the roster or Conventions as of 12-06's read).
+   keeps interface changes. The cm128 ECC-inject gate run needs no IN
+   row: check-kernel's "coremark128, a CE on a parked line" (TI-763;
+   e=7, both models, 50k cycles, two controls) is it; TI-766 d3f3a12c6
+   fixed its oracle being removed early.
    TI-765: TI wrote DI-169 params (216/396/404, FILL_HOLD 1). DI-170: RTL
    hold was 3 cycles a fill (unbounded), now 1; MA 477 asked an assert
    'fill holds every go <= CCV_DCU_FILL_HOLD' with a hold-one-more control.
