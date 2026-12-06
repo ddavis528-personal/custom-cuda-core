@@ -614,6 +614,97 @@
         "c": "cta_slot"
       },
       "tolerance": null
+    },
+    {
+      "name": "EV_RAU_CTX",
+      "id": 49,
+      "class": "load_bearing",
+      "provisional": true,
+      "doc": "Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). A warp's RAU context state changes on one of two causes, the only two this event logs: 1 refused ooe_drained (DEMOTING to ACTIVE), 2 exit held while DEMOTING (DEMOTING to DEMOTING_EXITED). a: the warp; b: old<<4|new context state; c: the cause.",
+      "fields": {
+        "a": "warp",
+        "b": "states",
+        "c": "cause"
+      },
+      "tolerance": null
+    },
+    {
+      "name": "EV_RAU_SLOT",
+      "id": 50,
+      "class": "load_bearing",
+      "provisional": true,
+      "doc": "Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). A CTA slot's drain bit latches. a: the CTA slot; b: its new state (1 ZEROING, 0 FREE for an empty region); c: the grid's host tag.",
+      "fields": {
+        "a": "cta_slot",
+        "b": "state",
+        "c": "grid_tag"
+      },
+      "tolerance": null
+    },
+    {
+      "name": "EV_RAU_SEARCH",
+      "id": 51,
+      "class": "load_bearing",
+      "provisional": true,
+      "doc": "Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). An admission search ends without an admission; it started at end - 8 (C8). a: the head grid's host tag; b: 1 failed, 2 aborted (kill or launch_enable falling, C10, C11); c: the short-resource mask (bit 0 contexts, 1 CTA slot, 2 SPM, 3 barrier run, 4 dirty; C9).",
+      "fields": {
+        "a": "grid_tag",
+        "b": "outcome",
+        "c": "short_mask"
+      },
+      "tolerance": null
+    },
+    {
+      "name": "EV_RAU_DECLINE",
+      "id": 52,
+      "class": "arbitration_sensitive",
+      "provisional": true,
+      "doc": "Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). RAU declines a demotion. A declined fallback retries each cycle, so it logs one a cycle. Arbitration-sensitive: which candidate RAU weighs when is its own choice. a: the warp; b: 1 kill, 2 stale, 3 migration cap, 4 place, 5 occmo3, 6 P, 7 command credit; c: the trigger (0 MLC, 1 barrier, 2 fallback).",
+      "fields": {
+        "a": "warp",
+        "b": "reason",
+        "c": "trigger"
+      },
+      "tolerance": null
+    },
+    {
+      "name": "EV_RAU_FALLBACK",
+      "id": 53,
+      "class": "arbitration_sensitive",
+      "provisional": true,
+      "doc": "Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). The fallback's demote is sent. Arbitration-sensitive: the victim is RAU's choice. a: the victim warp; b: the first waiter; c: the reserved tier-1 slot.",
+      "fields": {
+        "a": "victim",
+        "b": "waiter",
+        "c": "slot"
+      },
+      "tolerance": null
+    },
+    {
+      "name": "EV_RAU_READY",
+      "id": 54,
+      "class": "arbitration_sensitive",
+      "provisional": true,
+      "doc": "Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). A ready notice from MIU or SYU is taken. Arbitration-sensitive: the ready order is RAU's. a: the warp; b: 0 MIU, 1 SYU; c: 1 set, 2 set while DEMOTING (ready_on_parking), 3 duplicate, 4 dropped (SYU ready_dropped, MIU ready_stale), 5 joined the ready order (both bits).",
+      "fields": {
+        "a": "warp",
+        "b": "source",
+        "c": "what"
+      },
+      "tolerance": null
+    },
+    {
+      "name": "EV_RAU_KILL",
+      "id": 55,
+      "class": "load_bearing",
+      "provisional": true,
+      "doc": "Provisional (WA rev 65, WI-20 Q2/Q4/Q8; WI-42). Logged in the cycle whose edge writes the change (Q4). A kill's phases in RAU. a: the kind (0 host, 1 fault, 2 machine check); b: its epoch; c: 1 registered, 2 ignored stale (kill_host_stale), 3 acks complete (kill end), 4 watchdog fired, 5 dead.",
+      "fields": {
+        "a": "kind",
+        "b": "epoch",
+        "c": "phase"
+      },
+      "tolerance": null
     }
   ],
   "uid_layout": {

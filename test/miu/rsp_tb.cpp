@@ -78,7 +78,7 @@ uint64_t getI(uint64_t w, unsigned lo, unsigned n) { return w >> lo & ((1ull << 
 struct Row {                    // an MQ entry as R1 reads it
   uint64_t rt = 0, dr = 0, ri = 0, pd = 0, pp = 0, pr = 0;
   uint32_t am = 0;
-  unsigned cw = 0, pipes = 0;
+  unsigned cw = 0, pipes = 0, xz = 0;
   unsigned lm[kNL] = {};
 };
 
@@ -133,6 +133,7 @@ struct Bench {
     setW(dut->hi_cm02h, b + kNL + kPW + kOW + kGW + kIW + kDW, kTW, r.rt);
     setW(dut->a1_cm02h, e * kAW + kMOP - kCW - kNS, kNS, r.pipes);
     setW(dut->a1_cm02h, e * kAW + kMOP - kCW, kCW, r.cw);
+    setW(dut->a1_cm02h, e * kAW, 3, r.xz);
     for (unsigned l = 0; l < kNL; ++l) setW(dut->lm_cm07h, (e * kNL + l) * kLB, kLB, r.lm[l]);
   }
 };
@@ -194,6 +195,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
       r.pp = g.bits(kOW);
       r.pr = g.bits(kPW);
       r.cw = unsigned(g.bits(kCW));
+      r.xz = unsigned(g.bits(3));
       r.pipes = ((1u << f) - 1u) << a;
       // Active lanes: whole, a random mask, or one group emptied.
       r.am = g.below(3) == 0 ? ~0u : uint32_t(g.bits(32));
@@ -262,7 +264,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         used[p.e] = true;
         Row r;
         r.rt = g.bits(kTW), r.dr = g.bits(kDW), r.ri = g.bits(kIW), r.pd = g.bits(kGW);
-        r.pp = g.bits(kOW), r.pr = g.bits(kPW), r.cw = unsigned(g.bits(kCW));
+        r.pp = g.bits(kOW), r.pr = g.bits(kPW), r.cw = unsigned(g.bits(kCW)), r.xz = unsigned(g.bits(3));
         r.pipes = 1u << p.a;
         r.am = uint32_t(g.bits(32)) | 1u;
         for (unsigned l = 0; l < kNL; ++l) r.lm[l] = unsigned(g.bits(kLB));
@@ -356,6 +358,7 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl) {
         const uint32_t am = uint32_t(getW(b.dut->am_cm13h, a * kNL, kNL));
         bool f = am != w.r.am || getI(b.dut->pd_cm13h, a * kGW, kGW) != w.r.pd ||
                  getI(b.dut->pp_cm13h, a * kOW, kOW) != w.r.pp || getI(b.dut->dw_cm13h, a * kCW, kCW) != w.r.cw ||
+                 getI(b.dut->xz_cm13h, a * 3, 3) != w.r.xz ||
                  getI(b.dut->pr_cm13h, a * kPW, kPW) != w.r.pr || getI(b.dut->rt_cm13h, a * kTW, kTW) != w.r.rt ||
                  getI(b.dut->dr_cm13h, a * kDW, kDW) != w.r.dr || getI(b.dut->ri_cm13h, a * kIW, kIW) != w.r.ri ||
                  getI(b.dut->me_cm13h, a * kEW, kEW) != w.e ||
