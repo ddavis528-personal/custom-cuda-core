@@ -347,7 +347,7 @@ int main(int argc, char **argv) {
                       brk == "due-epoch-lost" || brk == "no-straggler-walk" || brk == "straggler-early-credit" ||
                       brk == "mig-before-credits" ||
                       brk == "bank-credit-ignore" || brk == "dcu-extra-credit" || brk == "fet-ignore-held" ||
-                      brk == "dcu-drop-answers" || brk == "park-reread-ce-retires" || brk == "dcu-park-ce-unmerged-kept" || brk == "dcu-park-ce-merge-owed-only" || brk == "dcu-ecc-recode" || brk == "dcu-drop-credit" ||
+                      brk == "dcu-drop-answers" || brk == "park-reread-ce-retires" || brk == "dcu-park-ce-unmerged-kept" || brk == "dcu-park-ce-merge-owed-only" || brk == "dcu-ecc-recode" || brk == "dcu-drop-credit" || brk == "dcu-ft-margin" ||
                       brk == "wp-late-at-due" || brk == "mce-no-exempt" || brk == "miu-keep-credit" ||
                       // the host launch path (task 118): a grid beat RAU takes a
                       // cycle after it lands, SPM's zero dones out of send order

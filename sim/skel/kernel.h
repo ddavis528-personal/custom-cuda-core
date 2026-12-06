@@ -342,6 +342,8 @@ struct Kernel {
       // a merged reader re-reads the corrected line, and an unmerged
       // waiter's answer is dropped.
       "dcu_park_ce_merge_reread", "dcu_park_ce_unmerged_drop",
+      // DI-98 (MA rev 343): a store hit's merge read takes a UE, core-fatal.
+      "dcu_ue_merge_read",
       // A uop DEC held past a demotion's walk (AR 395).
       "dec_hold",
       // A demoted warp's tier-1 slot refilled by a parked warp's restore (the
