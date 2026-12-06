@@ -108,9 +108,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-05): AR 507, TI 743, OA 620, OI 524,
-  IS 212, RA 210, RI 128, CP 167, MA 467, DA 141, Conventions 24, MI 185,
-  DI 199, WA 102, WI 64, PI 19, SW 7 (WA tab node c7e32865-f040, made by AR 11-30)
+- **Bookmarks** (revs read through, 12-06): AR 507, TI 753, OA 620, OI 525,
+  IS 212, RA 210, RI 129, CP 167, MA 474, DA 141, Conventions 24, MI 186,
+  DI 205, WA 121, WI 80, PI 22, SW 17 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
   OI-317 c547843c on gate-scratch/OI-spare is the commit OA prices early
@@ -141,6 +141,10 @@ Credit rules (TI-49):
 - **12-05 register read:** nothing for AR; no SWEEP-2 yet (SW rev 7).
   OI-321 (b) landing: TI-744 hosts' half 848ff856, OI-322 0979d2ed, gating.
   Saturday pong check: Friday's 14/14 already answered ok.
+- **12-06 register read:** nothing for AR; no SWEEP-4. AR 506 landed by OI
+  in 47433bec (OI-325: control inject_held_resume_past, kernel widebar);
+  WA closed WA-35 on AR 507 (WA rev 113). Daniel made a new infrastructure
+  agent, IN (TI-761); not in AR's ping list until it is in the roster.
 - **SWEEP-3 merged (last SWEEP-n merged: 3).** SWEEP-2 (source e3c927a5,
   release e29fd901) fast-forwarded and pushed 12-06 after a RESUMED scoped
   gate: the first run's check-cg was OOM-killed (python3 7.5 GB in 15 GB,
@@ -881,7 +885,7 @@ Credit rules (TI-49):
 - DCU 64 sets now (512 on ti-nohit). CCV_L_PAGE_SHIFT 16.
 
 ## Open work (most urgent first)
-- AR 506 (.823780, rev 506; OI, OA rung) re:OI-321: ruled (b), a held
+- AR 506 (DONE: OI landed 47433bec) (.823780, rev 506; OI, OA rung) re:OI-321: ruled (b), a held
   drain's resume_pc names the held wait; amends AR 406/408 to "resume_pc =
   oldest unretired PC on every drained". OI implements (drain, checkParked
   drops held_wait +1). OA's part closed (OA 619-620: OOE doc rev 414 names
