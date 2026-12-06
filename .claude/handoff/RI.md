@@ -16,6 +16,9 @@ docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch
 - No task carries a date: best effort in priority order; a dependency is met by reordering. Never put a
   due date on a row, handoff item or promise. Dates in older items below are history or priority, not deadlines.
 
+## Who to ask (TI-764, Daniel's IN split)
+- IN owns the gate and the flow (gate, lint, formal, sweep, CI requests; RI-75's waivers are IN's): raise those as rows for IN. Interface changes stay rows for TI.
+
 ## Repos, branches, push
 - Work trees: /home/user/ri-wt2 (ri-asm2, assembly), ri-wt4 (ri-sweep, pushed); compiler repo read only.
 - Push: tools/gate-push.sh with CCV_PUSH_BRANCHES=ccr-888218a3-20cauz. Merge commits only.
