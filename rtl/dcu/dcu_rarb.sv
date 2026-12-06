@@ -532,22 +532,23 @@ module dcu_rarb #(
     fc_cc05h = '0;
     for (int k = 0; k < NBK; k++) fc_cc05h = fc_cc05h | fcnt_cc05h[k*WLC +: WLC];
   end
-  logic          fblk_cc05h;
-  logic [NS-1:0] fgo_cc06h;             // fill answers owed, as the go counts them
-  logic [NS-1:0] fth_cc05h;             // the lead buffer's count (thermometer)
+  logic           fblk_cc05h;
+  logic [NS-1:0]  fgo_cc06h;            // fill answers owed, as the go counts them (ftot's)
+  logic [WLC-1:0] fsh_cc05h;            // and the lead buffer's count on top: lim's shift
   always_comb begin
     fblk_cc05h = fpend_cc05h;
     fgo_cc06h  = ftot_cc06h;
-    fth_cc05h  = '0;
+    fsh_cc05h  = '0;
 `ifndef CCV_CTL_RARB_LEAD_UNCOUNTED
     // At the lead (F+1) the listed buffer's count is fcnt's, not yet in
-    // ftot's flops (MA on DI-169 (a)); the control leaves it out.
-    for (int k = 0; k < NS; k++) fth_cc05h[k] = |bnl_cc05h && 32'(fc_cc05h) > k;
-    fgo_cc06h = thadd(ftot_cc06h, fth_cc05h);
+    // ftot's flops (MA on DI-169 (a)); the control leaves it out. It
+    // enters last, as lim's shift (NGD: fcnt is the latest input here).
+    fsh_cc05h = |bnl_cc05h ? fc_cc05h : '0;
 `endif
 `ifdef CCV_CTL_RARB_REREAD_BEFORE_FILL
     fblk_cc05h = 1'b0;   // the control: a re-read goes as if no fill answer were owed
     fgo_cc06h  = '0;
+    fsh_cc05h  = '0;
 `endif
   end
   logic [NFB-1:0] fold_cc05h;           // owes answers aged PARK_W_FILL or more
@@ -762,16 +763,20 @@ module dcu_rarb #(
     gok_cc06h = gq_q_cc06h && !fblk_cc05h;
 `endif
   end
-  logic [NS-1:0] nfr_cc05h, lim_cc05h;
+  // lim[k]: the free slots outnumber the fill answers owed by more than k.
+  // limb counts ftot's alone; the lead's count c shifts it (lim[k] =
+  // limb[k + c], none past NS), the same as adding c to ftot first.
+  logic [NS-1:0] nfr_cc05h, limb_cc05h, lim_cc05h;
   always_comb begin
     logic [NS-1:0] fo;
     nfr_cc05h = '0;
     for (int s = 0; s < NS; s++) nfr_cc05h = thadd(nfr_cc05h, NS'(!rv_cc05h[s]));
     fo = onehot(fgo_cc06h);
     for (int k = 0; k < NS; k++) begin
-      lim_cc05h[k] = 1'b0;
-      for (int j = 0; j + k < NS; j++) lim_cc05h[k] = lim_cc05h[k] | (fo[j] & nfr_cc05h[j+k]);
+      limb_cc05h[k] = 1'b0;
+      for (int j = 0; j + k < NS; j++) limb_cc05h[k] = limb_cc05h[k] | (fo[j] & nfr_cc05h[j+k]);
     end
+    lim_cc05h = limb_cc05h >> fsh_cc05h;
   end
   always_comb begin
     pp0_nx_cc05h = '0;
