@@ -74,29 +74,38 @@ this is only what is live.
   A conflict SW names in a WA branch is WA's to settle. No release for 36 h: only TI may run the
   integrator sweep, never right after a usage-limit outage; WA never sweeps (TI-715). Process: docs/sweep-integrator.md. Until SWEEP-1, as now.
 
-## Bookmarks (tab revs read, 2026-12-05)
-DA 141, AR 506, OA 620, IS 212, TI 745, OI 524, CP 167, RA 210, RI 128, MA 467, MI 186,
-DI 199, Conventions 24, WA 109, WI 70, PI 19, SW 10 (tab 8e904ad0-1626). RAU tab 163.
+## Bookmarks (tab revs read, 2026-12-06)
+DA 141, AR 507, OA 620, IS 212, TI 745, OI 524, CP 167, RA 210, RI 128, MA 470, MI 186,
+DI 199, Conventions 24, WA 115, WI 74, PI 19, SW 15 (tab 8e904ad0-1626). RAU tab 168.
 Sweep reader lesson: search rows' text for WA too, not only Needs (OI-320 (5) was missed).
 
 ## Open work, most urgent first
 000. RAU Phase 2, WA's top task. Partition is in the RAU tab ('RTL partition
-   (Phase 2)', revs 158-163): rau_intake, rau_admit, rau_ctx, rau_kill.
-   WI builds module by module and asks per module (WI-44 kill, WI-46 intake,
-   WI-47 admit-ctx ports); WA grills, rules in WA's responses table, and writes
-   the tab. Open: G5 (re:WI-46, WA rev 106), the head-shape D's total depth from
-   the exhausting admission's start (counter loads in the fanout); fix if
-   margin < 3 NGD (replicate order[1] select or pre-flop exhaust from left==2).
+   (Phase 2)', revs 158-168): rau_intake, rau_admit, rau_ctx, rau_kill.
+   WI builds module by module and asks per module; WA grills, rules in WA's
+   responses table (revs 103-115), and writes the tab. Ruled: WI-44 (kill),
+   WI-46 (order/head-shape/head-only counters in admit, ports 0/12 x2),
+   WI-47 (adm_v and drain-readable 0/12, reserve at capture), WI-48 (grid_evt
+   +1 cycle, payload 6/1, asid 15, kill_grid/kill_req intake 13), WI-49 (kph
+   clears at free; rau_kill kill_grid 17/kill_req 14), WI-50 option (b) +
+   start-may-come-next 0/12, WI-51 (acc_ld lead 3/1, sole internal lead),
+   WI-52 (no search start the cycle after kill_req). WA-34 (TI-755) and WA-35
+   (AR-507: CRU cfg from staging flops) closed.
+   OPEN with WI, all to come from WI's measured rau_admit unit: G5 (head-shape
+   D total depth, margin >= 3 NGD), Qb1-Qb3 (kill start sources + controls,
+   flop next-value depth, abort cost on S1/cm128/cm32 within M0 allowance,
+   PF-57/58), L1-L3 (acc_ld precedes every acc_v incl. late releases, a lead
+   alone writes nothing, cost), K1 (order removals rau_admit does not
+   originate, cover + controls).
    Still to fold into the RAU/PCA tabs: WI-33 (d), (f) and controls
    fault-id-overwrite, victim-exited; WI-39 admit-per-warp text (round-robin
    per-warp contexts, widebar 3x12); DA's WI-41 ruling (M0 launch allowance
    kernels x 13, WA rev 97); TI-734 kill fixes (3273ca2f); grid_cause note
-   (TI-713, 256c1e16); PCA tab: RA 210 restore-row credit L = 21, citations.
-   WA-34 closed (TI-755, 38a09369). WI-45 rau_rtl gate job waits on WI's
-   test/rau/run-rtl.sh. OI-320 (5) answered WA rev 104 (RAU_P claim moves to
-   MLC triggers when OOE's legacy report goes).
+   (TI-713, 256c1e16); PCA tab: RA 210 restore-row credit L = 21, RA 204
+   citations. WI-45 rau_rtl gate job waits on WI's test/rau/run-rtl.sh.
 00. SWEEP-n: merge the source commit SW names (sweep-merge), gate-push,
-   gate-wait. SWEEP-1 46c5a7bc1; SWEEP-2 source e3c927a5 merged b72166ed6.
+   gate-wait. SWEEP-1 46c5a7bc1; SWEEP-2 source e3c927a5 merged b72166ed6
+   (pushed 95e1e83fd); SWEEP-3 source aee89824 merged ddd269790.
 0. 12-02, all folded. TI-712 confirmed (WA rev 85; kill limit 8,250, quiesce 4,121); grid_cause 2 for every mc kill (WA rev 86, TI asked). RAU tab rev 157, PCA tab rev 90 (RA 202 K form; WA rev 87). Sweep 12-02 pushed be9826a4. PI-2, PI-6, PI-7 (3), PI-9, OI-309/310, WI-26..28, RA 196-200,
    AR 492-494 and OA 605-609 answered (WA tab revs 72-83), and PI-11 at rev 84 (read-ahead 2,
    skid 2 confirmed). The dead-warp direction-1 rule is closed in every block. RAU tab rev 149
