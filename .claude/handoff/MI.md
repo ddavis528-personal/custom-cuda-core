@@ -55,7 +55,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 482, OA 618, AR 505, TI 754, DI 216 (DI tab 1ea5d5b3-6e9c), MI 191, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 483, OA 618, AR 505, TI 754, DI 216 (DI tab 1ea5d5b3-6e9c), MI 191, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
 SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-169. Older detail is in this file's git history.
 
@@ -63,6 +63,7 @@ SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: 
 - MI-166 gate (local e46c246d9, 3e64d1ec4, knob commit): NOT default-on. MI-167/168 (rev 190-191): it costs
   stream at latency 1000 +14% (49,523 vs 43,412, discard-bound CHECK 26>25) by serializing later-pass miss
   launches; gemv-128 gains (pair 23,901 -> 12,163). Control pass-over-pass caught (MIU A1 check + RCU RA-28).
+  MA rev 483 agreed option (1) from MI-167 before MI-168 showed (1) does not fix stream; wait for MA on MI-168.
   Waiting for MA: (a) today's yield, (b) gate + raise discard bound, (c) bounded hold N (MI prices 1,2,4).
   Gate on, MIU model: check-kernel adds gather hit_under_miss 4 (want 3) + occmo3 stream CHECK; pair: no new.
   DI-174: OI-330's remaining 3 FAILs (fet-kill-waits-exited, ce-second-drop, fet-reset-on-kill) are MIU's.
