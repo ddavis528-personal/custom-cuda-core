@@ -204,6 +204,9 @@ control dcu_rarb_rbf rbf
 # a slot the fill's answers need; the gos must differ.
 test/dcu/cg-build.sh dcu_rarb_lu "$B/dcu_rarb_lu" >"$B/dcu_rarb_lu.build.log" 2>&1
 control dcu_rarb_lu leaduncounted
+# MA on DI-170: a fill holds every go at most CCV_DCU_FILL_HOLD cycles; held
+# one more, rarb_fill_hold fails.
+asserts hold_one_more dcu_rarb_h1 rarb_fill_hold --seed 1
 for seed in 1 2 3; do
   bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
 done

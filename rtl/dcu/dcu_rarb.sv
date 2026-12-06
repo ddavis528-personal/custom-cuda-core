@@ -102,6 +102,8 @@
 // were owed (the DCU model's dcu-reread-before-fill); the bench must fail.
 // CCV_CTL_RARB_LEAD_UNCOUNTED, the lead's count left out of the go's fill
 // answers (rarb-lead-uncounted); the bench must fail.
+// CCV_CTL_RARB_HOLD_ONE_MORE, a fill's hold of every go kept through F+1:
+// rarb_fill_hold must fail.
 //
 // Not here: refill notices (CCV_DCU_NOTICE = 0: no promised fill answer),
 // and the select's copies per 137-bit group for dcu_rslot's fanout (with
@@ -543,6 +545,9 @@ module dcu_rarb #(
     for (int k = 0; k < NS; k++) fth_cc05h[k] = |bnl_cc05h && 32'(fc_cc05h) > k;
     fgo_cc06h = thadd(ftot_cc06h, fth_cc05h);
 `endif
+`ifdef CCV_CTL_RARB_HOLD_ONE_MORE
+    fblk_cc05h = fpend_cc05h || fq_q_cc06h;   // the control: a fill holds F+1 as well
+`endif
 `ifdef CCV_CTL_RARB_REREAD_BEFORE_FILL
     fblk_cc05h = 1'b0;   // the control: a re-read goes as if no fill answer were owed
     fgo_cc06h  = '0;
@@ -831,6 +836,20 @@ module dcu_rarb #(
   `CCV_ASSERT(rarb_rsp_credit, !crs_cc06h)
   // A buffer loaded owes nothing; its lead comes with fpend's flop (the
   // fill state's enable); one listing a cycle.
+  // A landed fill holds every go at most CCV_DCU_FILL_HOLD cycles from its
+  // F (MA on DI-169 (a), DI-170): a go possible (some bank wanting and free
+  // last cycle) that the gate refuses is refused only within that many
+  // cycles of a fill's take. Its history is simulation's alone.
+`ifndef SYNTHESIS
+  logic       awf_q_cc06h;              // some bank wanting and free last cycle
+  logic [3:0] asince_q_cc06h;           // cycles since the last F, saturating
+  always_ff @(posedge dcu_core_clk) begin
+    awf_q_cc06h    <= !rst_r01h && |(want_cc05h & free_cc05h);
+    asince_q_cc06h <= rst_r01h ? '1 : fpend_cc05h ? 4'd1 : asince_q_cc06h + 4'(asince_q_cc06h != '1);
+  end
+  `CCV_ASSERT(rarb_fill_hold, !(awf_q_cc06h && !gok_cc06h) ||
+                              (fpend_cc05h ? 0 : 32'(asince_q_cc06h)) < ccv_prov_pkg::CCV_DCU_FILL_HOLD)
+`endif
   `CCV_ASSERT(rarb_fill_fresh, (bnl_cc05h & fow_cc06h) == '0)
   `CCV_ASSERT(rarb_fill_lead, bnl_cc05h == '0 || fq_q_cc06h)
   // Every bank answer had its lead, and every slot's valid its lead
