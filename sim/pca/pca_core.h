@@ -84,7 +84,9 @@ inline unsigned rowIndex(unsigned place, unsigned row) { return place * 16 + pla
 inline unsigned bankOf(unsigned place, unsigned row) { return rowIndex(place, row) & 1u; }
 
 struct Cmd { unsigned warp = 0, dir = 0, place = 0; };
-struct RowMsg { unsigned warp = 0, row = 0; Row data{}; };
+/// ue: on ccv_pca_rcu_mig only, the row went out as read with a ue (F3); no
+/// wire carries it: the block marks Kernel::Parked::ue_rows from it (RI-87).
+struct RowMsg { unsigned warp = 0, row = 0; Row data{}; bool ue = false; };
 struct RowLand { unsigned warp = 0, row = 0; };
 struct DivMsg { unsigned warp = 0; Div bits{}; };
 struct Kill { uint32_t mask = 0; unsigned epoch = 0; };
