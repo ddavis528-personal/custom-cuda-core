@@ -55,18 +55,17 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 484, OA 618, AR 505, TI 754, DI 216 (DI tab 1ea5d5b3-6e9c), MI 191, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 484, OA 618, AR 505, TI 754, DI 216 (DI tab 1ea5d5b3-6e9c), MI 192, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
-SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-169. Older detail is in this file's git history.
+SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-170. Older detail is in this file's git history.
 
 ## Open work, most urgent first
 - MI-166 gate (local e46c246d9, 3e64d1ec4, knob commit): NOT default-on. MI-167/168 (rev 190-191): it costs
   stream at latency 1000 +14% (49,523 vs 43,412, discard-bound CHECK 26>25) by serializing later-pass miss
   launches; gemv-128 gains (pair 23,901 -> 12,163). Control pass-over-pass caught (MIU A1 check + RCU RA-28).
-  MA rev 484 (re:MI-168, MIU tab rev 324): 483 withdrawn, rev 248 stands, (a) stays default, (b) not taken;
-  price (c) hold N=1,2 and (d) gate only re-asked passes. Knobs committed (gate default off: CCV_MIU_A1_FP=1,
-  CCV_MIU_A1_HOLD=n, CCV_MIU_A1_REASK=1). Pricing running (agent; logs build/mi-a1price): gemv-128 MIU/pair,
-  stream lat 20/1000, S1, cm128. Then MI row to MA with the table.
+  MA rev 484: (a) default, (b) not taken, price (c)/(d). MI-169 (rev 192): (c) hold 1/2 worse than a and b;
+  (d) breaks RA-28 progress on cm128. Left (a) or (b) + discard bound. Waiting for MA. Knobs committed, off.
+  Logs build/mi-a1price/ (cm128 oracle there; cm128 doesn't finish in 4M cycles).
   Waiting for MA: (a) today's yield, (b) gate + raise discard bound, (c) bounded hold N (MI prices 1,2,4).
   Gate on, MIU model: check-kernel adds gather hit_under_miss 4 (want 3) + occmo3 stream CHECK; pair: no new.
   DI-174: OI-330's remaining 3 FAILs (fet-kill-waits-exited, ce-second-drop, fet-reset-on-kill) are MIU's.
