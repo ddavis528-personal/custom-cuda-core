@@ -62,7 +62,7 @@ docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch
 - Zero-cycle receiving ends only if IPC justifies; lane_rcu_res stays flopped; RI-16 runs decide (RA 91).
 
 ## Register
-Bookmarks (12-05): Conventions 24, AR 506, OA 620, IS 212, TI 743, OI 524, CP 167, DA 141, RA 210, RI 129, MA 467, MI 186, DI 199, WA 102, WI 64 (a6f35a42-72ad), PI 19 (a7a89d54-1290), SW 7. RA-210 corrected RA 195 L to 21 at K=4 (re:RI-99): done. SWEEP-2 (SW tab rev 10): release e29fd901 from source e3c927a5, merged 12-05 (272 commits; RI.md ours, TI.md theirs); RI no longer sweeps: merge the source SWEEP-n names, push with the scoped gate. Pongs sent: AR 12-04.
+Bookmarks (12-06): Conventions 24, AR 507, OA 620, IS 212, TI 755, OI 525, CP 167, DA 141, RA 210, RI 129, MA 477, MI 186, DI 211, WA 121, WI 80 (a6f35a42-72ad), PI 22 (a7a89d54-1290), SW 17, IN 8 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). RA-210 corrected RA 195 L to 21 at K=4 (re:RI-99): done. SWEEP-3 (SW tab rev 15): release 667b00b8 from source aee89824, merged (84 commits; c00f6001 line); RI no longer sweeps: merge the source SWEEP-n names, push with the scoped gate. Pongs sent: AR 12-04.
 DA 114/115 bar for zero-cycle rx ends (S1 gain): <=0.2% stays flopped; 0.2-0.5% Daniel; >0.5%
 architect may approve only if the end meets module NGD without the flop; can't meet 12 NGD -> Daniel.
 
