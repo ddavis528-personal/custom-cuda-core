@@ -588,6 +588,7 @@ struct World {
   bool killing = false, dead = false, le = true, mc_done = false;
   unsigned lvl = 0xff, load = 50, kills = 3;
   bool idle = false, allow_mc = false;
+  bool cgm = false;       // a clock-gating scenario: steady load (no quiet spells or aimed pushes)
 
   void reset() {
     at.clear();
@@ -685,9 +686,9 @@ struct World {
     // a grid: the lead now, acc_v next cycle
     // (or aimed at the head's last admission, so the push lands in j = 9 or
     // the cycle before and becomes the head: WI-53 M5's two cases)
-    const bool aim_push = !idle && m.ord.size() == 1 && m.e[m.ord[0]].left == 1 &&
+    const bool aim_push = !idle && !cgm && m.ord.size() == 1 && m.e[m.ord[0]].left == 1 &&
                           ((m.sc == kSL - 1 && p(95)) || ((m.sc == kSL || m.sc == kSL - 2) && p(60)));
-    if (!idle && c > quiet_to + 400 && pick(400) == 0) quiet_to = c + 150 + pick(250);
+    if (!idle && !cgm && c > quiet_to + 400 && pick(400) == 0) quiet_to = c + 150 + pick(250);
     if ((!idle && c > quiet_to && p(load / 3 + 1)) || c + 1 == kv_grid || aim_push) {
       int fe = -1;
       for (unsigned e = 0; e < kNG && fe < 0; ++e)
@@ -755,6 +756,7 @@ int run(const std::string &scenario, const char *vcd) {
     w.reset();
     w.load = cg ? (scenario == "idle" ? 0 : scenario == "medium" ? 40 : 90) : 10 + w.pick(90);
     w.idle = cg && scenario == "idle";
+    w.cgm = cg;
     w.kills = cg ? 0 : w.pick(6);
     w.allow_mc = !cg && seg % 5 == 4;
     for (int r = 0; r < 4; ++r) b.cycle(In{}, true);
