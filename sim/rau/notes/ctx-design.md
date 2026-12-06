@@ -22,15 +22,18 @@ ungated, the capture enabling the take's writes:
   A6 reserves a second).
 Siblings (all from their flops):
 - rau_admit: adm_v and slot (0 / 12), the payload (0 / 2: mask, grid,
-  ctaid, SPM base/limit, barrier base/count, warps), syg (the slots' age
-  matrix, for the free-slot order).
+  SPM base/limit, barrier base/count, warps), syg (the slots' age
+  matrix, for the free-slot order), sctaid (0 / 20: each slot's ctaid,
+  for ooe_alloc's payload; Q5).
 - rau_intake: dt, pt, asid (the cfg image), gth (T per entry, for the last
   warp's lanes), fpc/fclo/fchi and the miu_cta fields (6 / 1).
-- rau_kill: kv, kkind, kph, kwait, kend, dead, kpf, kmask_c (0 / 12).
+- rau_kill: kv, kkind, kph, kwait, kend, dead, kpf, kmask_c (0 / 12);
+  bu, CSR 0x24 (demote off, restore off; Q4).
 Out, each a flop of its own:
 - to rau_admit: cfree, sfv/sfs, rf (0 / 15); apend (0 / 14); sret, crd
   (0 / 12).
-- to rau_intake: fsel, the fet_launch grid one-hot (0 / 1); msel, see Q2.
+- to rau_intake: fsel, the fet_launch grid one-hot (0 / 1). msel is
+  rau_admit's (Q2).
 - to rau_kill: clive, cslot, cwic, sgrid, fw (0 / 20); ocnt 0, 7-15
   (0 / 6).
 
@@ -103,6 +106,19 @@ Out, each a flop of its own:
   t + 2, kmask_c. The drops (free, activate, bind, dir0) land at the end
   of t + 2, enabled by the capture of kv.
 - End: see Q3 (b).
+
+## WA's rulings (re:WI-61, WA tab rev 124)
+- Q2: rau_admit drives msel (8 flops, 0 / 12). Q5: ctaid from rau_admit's
+  sctaid by the payload's slot; no per-slot ctaid here.
+- Q3(b): frees at the end of kend's cycle, which counts as a kill for every
+  decision and input here; the model does the same (endKillFree; control
+  kend-unmasked).
+- Q4: knobs as parameters; DEMOTE = at not built (the bench reaches forced
+  demotion through the fallback and MLC); CSR 0x24 ANDed into every
+  demotion and restore start, the fallback's included, in the model too
+  (Knobs::bringup; control ignore-bringup; bench control nobu).
+- Open, with numbers asked (X1-X5): Q1 (adm_ld, or the reservation at
+  t + 2), Q3(a) (Knobs::admit_join measures both), Q6.
 
 ## Questions for WA (WI-61)
 - Q1: the admission's write needs a lead (an own flop to enable at the end

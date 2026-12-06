@@ -379,8 +379,7 @@ module rau_ctx #(
                                   input logic [WSL-1:0] sa, input logic [WSL-1:0] sb,
                                   input logic [4:0] wa, input logic [4:0] wb,
                                   input logic [NS*NS-1:0] syg);
-    if (sa != sb) return syg[sa * NS + sb];
-    return wa < wb;
+    precedes = (sa != sb) ? syg[sa * NS + sb] : (wa < wb);
   endfunction
 
   always_comb begin
@@ -648,7 +647,7 @@ module rau_ctx #(
         s = ccta_n[w];
         any = 1'b0;
         for (int c = 0; c < NW; c++)
-          if (c != int'(w) && cst_n[c] != SF && ccta_n[c] == s) any = 1'b1;
+          if (WW'(c) != w && cst_n[c] != SF && ccta_n[c] == s) any = 1'b1;
         if (!any) begin
           srt_n[s] = 1'b1; ssf_n[s] = 1'b1;
           sag_n[s] = (cxa_q_ca02h[w] == 2'(DRR)) ? 2'(DRR) : cxa_q_ca02h[w] + 2'd1;
@@ -682,7 +681,7 @@ module rau_ctx #(
         fsel_n[sgr_q_ca02h[ccta_q_ca02h[w]]] = 1'b1;
       end
       nr = '0;
-      for (int u = 0; u < NT; u++) nr = nr + (WT1+1)'(t1v_n[u] && t1k_n[u] && u != int'(slot));
+      for (int u = 0; u < NT; u++) nr = nr + (WT1+1)'(t1v_n[u] && t1k_n[u] && WT1'(u) != slot);
       ct1_n[w] = slot; t1v_n[slot] = 1'b1; t1c_n[slot] = w;
       rdy_n[w] = 1'b0; join_n[w] = 1'b0;
       if (to_res) fbr_n = 1'b0;
@@ -1191,14 +1190,15 @@ module rau_ctx #(
   logic [31:0] cnt_q_ca02h [NCN];
   logic [1:0]  cinc_ca02h  [NCN];
   logic [NCN-1:0] cclr_ca02h;
-  localparam int CIDX [NCN] = '{0, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+  // each counter's index in rau_kill's snapshot, 4 bits apiece, the first lowest
+  localparam logic [NCN*4-1:0] CIDX = {4'd15, 4'd14, 4'd13, 4'd12, 4'd11, 4'd10, 4'd9, 4'd8, 4'd7, 4'd0};
   always_comb begin
     cinc_ca02h[0] = {1'b0, evq_q_ca02h[0]};
     cinc_ca02h[1] = {1'b0, evq_q_ca02h[1]};
     for (int i = 0; i < 6; i++) cinc_ca02h[2 + i] = dcq_q_ca02h[i];
     cinc_ca02h[8] = {1'b0, evq_q_ca02h[2]};
     cinc_ca02h[9] = {1'b0, evq_q_ca02h[3]};
-    for (int i = 0; i < NCN; i++) cclr_ca02h[i] = ccc_q_ca02h & (cci_q_ca02h == 4'(CIDX[i]));
+    for (int i = 0; i < NCN; i++) cclr_ca02h[i] = ccc_q_ca02h & (cci_q_ca02h == CIDX[i * 4 +: 4]);
   end
   for (genvar i = 0; i < NCN; i++) begin : g_cnt
     wire [32:0] sum_ca02h = 33'(cnt_q_ca02h[i]) + 33'(cinc_ca02h[i]);

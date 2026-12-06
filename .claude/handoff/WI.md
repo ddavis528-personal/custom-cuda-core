@@ -22,11 +22,23 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## RTL in flight (most urgent)
-- rau_ctx (task #4): design note sim/rau/notes/ctx-design.md; WI-61 (rev 85)
-  asks WA: Q1 adm_ld lead from rau_admit, Q2 msel from rau_admit, Q3 model
-  alignments (admission writes at t+1, kill end at kend's cycle), Q4 knobs
-  as params / CSR 0x24, Q5 ctaid from sctaid, Q6 ~3,600 flops. Build on the
-  proposals; touch nothing outside rau_ctx until ruled.
+- rau_ctx (task #4): design note sim/rau/notes/ctx-design.md. WA ruled
+  re:WI-61 (WA tab c7e32865-f040 rev 124): Q2 msel from rau_admit, Q3(b)
+  frees at kend's end (kend's cycle a kill), Q4 CSR 0x24 into RTL+model,
+  Q5 ctaid from sctaid -- all DONE locally at b81e55c79 (model: ctxKill/
+  endKillFree, kend-unmasked; bringup knob, test, ignore-bringup; bench
+  nobu; conc0 build at PLACES=4 for decline_place). OPEN: Q1 (adm_ld vs
+  reservation at t+2), Q3(a), Q6 -- answer X1-X5 with numbers:
+  X1 ctx-table DCGE with adm_ld (narrow by adm_ld & own cfree per row);
+  X2 depth of rau_admit's second mask term on cfree (C7: in 10 + 11.6 now);
+  X3 S1/cm128/cm32 deltas: $S/x3.sh -> $S/x3 (stub/base/j0/j1/j2 via
+  CCV_RAU_ADMIT_JOIN; base binary built in worktree $S/x3base; rerun the
+  base runs that hit rc 127); X4 stamps vs matrix; X5 ctx table by field
+  (928 + rdy 32) and payload flops (boundary flops, no stall).
+  Measuring: cg-units.json has rau_ctx (UNCOMMITTED; gate goes red until
+  budgets/restructure) -> $S/ctx-ngd.log, $S/ctx-cg.log. Yosys parse
+  needs: no return in functions, no int'() casts, no localparam arrays
+  ($S/yr.sh checks a parse).
 - rau_admit PUSHED at 5b67bfdaf (SCOPED PASS, 2026-12-06): WI-59/60 fixes,
   waivers per re:WI-59 (rev 122) and re:WI-60 (rev 123; nolo high-only 26).
   Local policy check: `python3 $S/cgpol.py [waivers.json]` (PATH with
