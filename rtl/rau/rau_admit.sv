@@ -235,13 +235,12 @@ module rau_admit #(
   // release) until the capture's write lands.
   logic [NB-1:0]  bf_q_ca02h;
   logic [WBB-1:0] srb_q_ca02h [NS];
-  logic [WBC-1:0] src_q_ca02h [NS];
+  logic [6:0]     sre_q_ca02h [NS];              // the run's end, base + count (no adder at the release)
   logic           sfvc_ca02h;                    // the syu free's capture (ungated)
   logic [WSL-1:0] sfsc_ca02h;
   logic [NB-1:0]  brel_ca02h, bf_ca02h;
-  logic [WBB-1:0] rlb_ca02h;                     // the released run's base, count and end
-  logic [WBC-1:0] rlc_ca02h;
-  logic [6:0]     rle_ca02h;
+  // each slot's decoded run
+  logic [NB-1:0]  srd_ca02h [NS];
 
   // CTA slots
   localparam logic [1:0] ST_FREE = 2'd0, ST_BUSY = 2'd1, ST_ZERO = 2'd2;
@@ -788,16 +787,14 @@ module rau_admit #(
   end
   always_ff @(posedge rau_core_clk) begin  sfsc_ca02h <= sfs_ca01h; end   // read only with sfvc
   always_comb begin
-    rlb_ca02h = '0;
-    rlc_ca02h = '0;
-    for (int u = 0; u < NS; u++)
-      if (sfsc_ca02h == WSL'(u)) begin
-        rlb_ca02h = srb_q_ca02h[u];
-        rlc_ca02h = src_q_ca02h[u];
-      end
-    rle_ca02h = 7'(rlb_ca02h) + 7'(rlc_ca02h);
-    for (int i = 0; i < NB; i++)
-      brel_ca02h[i] = (7'(i) >= 7'(rlb_ca02h)) & (7'(i) < rle_ca02h);
+    // each slot's run decoded from its flops, then the captured slot's taken
+    // (the decode stays off the capture's path)
+    for (int u = 0; u < NS; u++) begin
+      for (int i = 0; i < NB; i++)
+        srd_ca02h[u][i] = (7'(i) >= 7'(srb_q_ca02h[u])) & (7'(i) < sre_q_ca02h[u]);
+    end
+    brel_ca02h = '0;
+    for (int u = 0; u < NS; u++) if (sfsc_ca02h == WSL'(u)) brel_ca02h = srd_ca02h[u];
     bf_ca02h = bf_q_ca02h | (sfvc_ca02h ? brel_ca02h : NB'(0));
   end
   wire bf_en_ca02h = jl_ca02h | sfvc_ca02h;
@@ -811,7 +808,7 @@ module rau_admit #(
     always_ff @(posedge rau_core_clk) begin
       if (srm_en_ca02h) begin
         srb_q_ca02h[u] <= fbb_ca02h;
-        src_q_ca02h[u] <= hbc_q_ca02h;
+        sre_q_ca02h[u] <= 7'(fbb_ca02h) + 7'(hbc_q_ca02h);
       end
     end
   end
