@@ -74,7 +74,10 @@ struct Req {
   uint64_t tid = 0;  ///< trace identity, carried to the response
   bool reread = false;   ///< pipe C: the true way's read after a mispredict
   bool ent_gone = false; ///< its entry credit went back already (a re-read, a relook)
+  bool ce_fix = false;   ///< a CE's second answer: the line re-read through bstm's corrector (MA rev 441 (2))
+  int ce_way = -1;       ///< ce_fix: the way its first read hit (MA rev 443 (3b))
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
+  uint64_t seq = 0;      ///< landing order, slot order within a cycle: its age in the same-line order (MA rev 444)
 };
 
 /// A response launched on ccv_dcu_miu_rsp.
@@ -158,7 +161,7 @@ struct Config {
   /// rsFillBound() 19 from launch-ready, CCV_DCU_FILL_ANSWER_BOUND 27 from F;
   /// MA rev 421-423, AR 501, TI-718).
   /// Their CHECKs hold only where MIU yields to the level (slot_guar,
-  /// TI-721/722): rs_check, which the block turns on unless MIU is the model.
+  /// TI-721/722; both MIUs, MI-148): rs_check, which the block turns on.
   bool rs_check = false;
   /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417), a lookup's or store read's D to
   /// its bank read; 0: derived (lqBound()).
@@ -178,8 +181,17 @@ struct Config {
   bool hash = false;             ///< CCV_DCU_BANK_HASH (MA-20), off
   bool no_cycle_conflict = false;///< refuse two lookups due in one bank in one cycle (MIU model: DI-25 (4))
   unsigned ue_every = 0;         ///< CCV_DCU_UE_INJECT: every Nth read hit a UE
+  /// CCV_DCU_UE_LINE=<line>[@<cycle>] (hex line address, as a UE message
+  /// prints it; MI-149): the first read hit on that line at or after the
+  /// cycle is a UE, once, beside or instead of ue_every.
+  bool ue_line_set = false;
+  uint64_t ue_line = 0, ue_line_at = 0;
   unsigned ue_track = ccv::prov::kDcuUeTrack;   ///< CCV_DCU_UE_TRACK
   unsigned ecc_every = 0;        ///< CCV_DCU_ECC_INJECT: a stored bit of every Nth read hit flipped
+  /// CCV_DCU_CE_SECOND (MA rev 441 (2)): every CE answer is followed by a
+  /// second answer on its req_id, the line re-read through bstm's corrector
+  /// (syndrome zero), as a late answer; on since TI-729 (both MIUs take it).
+  bool ce_second = true;
   std::string brk = "none";      ///< the run's negative control (--break)
 };
 
@@ -362,7 +374,18 @@ private:
   /// An older lookup of `line` ahead of position `upto` that this one may
   /// not pass (slice 2, part 3): a store ahead of anything, or anything
   /// ahead of a store (`store`); loads pass loads.
-  bool olderLook(unsigned b, size_t upto, uint64_t line, bool store = true) const;
+  /// An older same-line access holds this one back. With `seq` (the
+  /// requester's landing order, MA rev 444) every entry of the bank older
+  /// by landing counts, wherever it sits, and none younger; without, the
+  /// entries ahead of `upto` (a probe's positional order).
+  bool olderLook(unsigned b, size_t upto, uint64_t line, bool store = true, uint64_t seq = ~0ull) const;
+  /// held(), less the holds of younger store reads still queued: an older
+  /// lookup does not wait for a younger store (MA rev 444).
+  bool heldFor(unsigned b, uint64_t line, uint64_t seq) const;
+  /// An older lookup of the line that has landed and not reached its D (or
+  /// is due now): a store read waits for it (MA rev 444).
+  bool olderPending(uint64_t line, uint64_t seq) const;
+  uint64_t seq_ = 0;
   static bool storeLike(const Acc &x) { return x.k == Acc::StoreR || (x.k == Acc::Look && x.req.op == Op::Store); }
   /// Store hits' writes, booked at their read (part 3): cycle -> the write.
   std::vector<std::multimap<uint64_t, Acc>> book_;
@@ -386,6 +409,11 @@ private:
   /// and a fill's write of it wait for its re-read; a victim pick skips it.
   /// dcu-no-pin, the control, pins nothing.
   bool pinned(uint64_t line) const;
+  bool parkPinned(uint64_t line) const;   ///< pinned() by a parked answer alone
+  /// Lines with a CE's re-read pending (MA rev 443 (3)): a store waits for
+  /// it (same-line order) and the line stays put (pinned()).
+  std::multiset<uint64_t> ce_open_;
+  bool ceOpen(uint64_t line) const { return ce_open_.count(line) != 0; }
   bool parkReread(unsigned b);
   bool parkCapped(unsigned b) const;
   /// A late answer's response stage so far, read to now (MA rev 417).
@@ -510,6 +538,7 @@ private:
 
   // ---- machine errors (AR 370, MA-19) -------------------------------------
   unsigned ue_hits_ = 0;
+  bool ue_line_done_ = false;
   std::vector<uint64_t> ue_loc_;
   /// Recovered UEs' req_ids awaiting their second answer, from a fill
   /// (part 4): (slot, req_id) -> the cycle of the first.

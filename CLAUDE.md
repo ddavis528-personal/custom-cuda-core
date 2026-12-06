@@ -88,6 +88,18 @@ path the map does not name run every section. Its result reads `SCOPED
 PASS`, never `PASS`, and a push still never goes out red. The daily sweep's
 merge and every release take the full clean gate (Daniel, 2026-10-21, kept
 there), which catches a gap in the map or the cache key within a day.
+A scoped gate starts from CI's synthesis cache (DI-152; Daniel,
+2026-12-05): GitHub's CI, after its clean gate on each push to `release`,
+publishes that gate's `build/synth-cache` on the GitHub release
+`synth-cache` (`tools/cache-publish.sh`; a session cannot write releases),
+and `tools/gate-push.sh` merges the newest before a scoped gate
+(`tools/cache-fetch.py`: a commit on `release`, its sha256, every member a
+cache entry, never over a local one; `CCV_CACHE_FETCH=0` skips it). A cache
+key names files relative to the repo root, so an entry made in CI hits in
+any checkout. A unit the change does not touch is then a cache hit.
+The cache only grows, so gate-push also caps it before a scoped gate
+(`tools/cache-fetch.py --prune`: least recently used first, a hit refreshes
+its entry; `CCV_SYNTH_CACHE_MAX_GB`, default 6).
 One session sweeps (Daniel, 2026-12-02; `docs/sweep-integrator.md`): the
 integrator, SW, merges every branch with `tools/daily-sweep.sh
 --integrator`, leaving out (never resolving) a branch that conflicts outside

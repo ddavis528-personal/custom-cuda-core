@@ -10,12 +10,15 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   MA session_01QPk2jyUbWA7fW9YpUwqdxk, TI session_01J4Yp3xeV6DJtgCtcoqVsAq,
   OA session_01TbX2MyX6quhjarDR7J2bMR, DI session_01QPk2jz5TVESyWMKVKjqqEA.
 - session-home installed (Daniel OK'd); --check matches.
-- Daily sweep scheduled task trig_01Szj1auKDJc4j8N6oZMnp69, 02:39 America/Los_Angeles.
+- Daily sweep task trig_01Szj1auKDJc4j8N6oZMnp69 DISABLED (SWEEP-1 landed; SW sweeps). MI merges the
+  source commit each SWEEP-n names and pushes with the scoped gate. A merge past 300 s: tools/sweep-merge.sh.
 - Toolchain: ./tools/setup-toolchain.sh, then ./tools/regen.sh.
 
 ## Branch, push
 - Work tree /home/user/mi-spare, local branch mi-spare, pushed to ccr-58815650-0ch1hh.
   (/home/user/custom-cuda-core is an older checkout of the push branch; don't work there.)
+- Standing leave (user): push unmerged work to gate-scratch/MI-* (tools/gate-scratch.sh send-commit MI,
+  or git push -f origin <sha>:refs/heads/gate-scratch/MI-<topic>) when another agent needs to check it.
 - Push: `CCV_JOBS=3 CCV_PUSH_BRANCHES=ccr-58815650-0ch1hh tools/gate-push.sh` (`--full` for the
   sweep), then `tools/gate-wait.sh <job log>` as a background task (timeout 7200000); exit 3 rerun,
   exit 4 (killed) rerun gate-push with CCV_RESUME=1 (RESUMED PASS counts as full, TI-490).
@@ -45,14 +48,38 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 439, OA 614, AR 505, TI 715, DI 169, MI 172, OI 519, IS 211, RA 205, RI 122, CP 167, DA 141,
-WA 56 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 35 (session_01QPk2jzTVJ6n7VNnoinY5Md).
-Next MI row: MI-150. Older detail is in this file's git history.
+MA 448, OA 617, AR 505, TI 725, DI 177, MI 179, OI 520, IS 212, RA 209, RI 124, CP 167, DA 141,
+WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 40 (session_01QPk2jzTVJ6n7VNnoinY5Md),
+SW 7 (SWEEP-1: source 99914fa7, merged). Next MI row: MI-157. Older detail is in this file's git history.
 
 ## Open work, most urgent first
+- CE_SECOND flip (TI-728/729/730/735; MA revs 441-447): mi-spare merges mi-ceon (12dc67648 knob-on,
+  9606d8b37), TI's cc9d5d86f (gate-scratch/TI-ceon, over SWEEP-1 source) and DI's 9259cbac3 (merge
+  8c3569a0a; sim/dcu taken from DI's tip, the recursive merge hung). Gate it, push, ring TI the hash
+  (and DI, MA). Throwaway test tree /home/user/mi-ce: never commit.
+- miu_out (slice 2c): RTL + bench pass in scratchpad out/ (miu_out.sv, miu_ecc.sv, out_tb.cpp; controls
+  collide, stall, noflag, late fail as required). miu_late dl output (keep copy) drafted in out/miu_late.sv.
+  Next: move into rtl/miu + test/miu, register unit, lint, check-cg/ngd; MI row to MA: cr threshold 3 not 2,
+  miu_late dl lead, port arrivals for miu_out inputs.
+- IN PROGRESS slice 2c RTL. miu_ext committed locally (unpushed): bench ext_tb + controls early/nofill/
+  nomask/line; miu_rsp gains xz_cm13h ({xfer_size, xfer_signed}). NGD to flops: xs 20.2, rd 14.8, dw 13.4,
+  xz 12.5. rd arrival 1 is MA rev 311; MI-152 (rev 175): MA rev 442 granted 2.0 for xs/dw/xz/rv; ngd.json written; pushing:
+  write rtl/miu/miu_ext.ngd.json ("by": "MA"), check-ngd/cg, gate-push.
+  MA rev 441 (re:MI-151): (1) miu_ecc inner of miu_out (miu_ecc.ngd.json inner, timed in miu_out; miu_out rd/cb
+  from miu_rcap arrival 1; by MA citing rev 441, MI commits with RTL); (2) CE leaves MIU: DCU sends the corrected
+  line as a second answer on the same req_id; any slot with nonzero flag withholds the completion, req_id stays live,
+  MIU takes the next answer at R1 as a refill. MI's model correction goes when DI's DCU answers twice; keep
+  withheld==DCU count check and ecc-err-ignored control. (3) miu_out sole cmpl driver, miu_late flops at arrival 1,
+  assert no hit+late on one slot in a cycle + collision control; credit count (MI-82, depth 4) counts both.
+  (4) promise rides fill_ntc; miu_ids notice read port (one per notice slot, feeds miu_late only), after miu_out;
+  routes (b),(c) and CCV_MIU_RSP_R3 go. Order: miu_ext, miu_out (credit count, MA-54 free), notice port.
 - PUSHED c9b50f967 (SCOPED PASS): MIU model yields to slot_guar (can() override on miu_dcu, level
   flopped as lvl_q_ -> sg_held_; bin slot_guar_held; control miu-ignores-level); fence_immediate bin.
   MI-148 (rev 171) to TI, MA, DI answers TI-721, MA-67, DI-131 and acks TI-725 (MI-140, MI-146 closed).
+- PUSHED 4dbb7adc4: model reads CCV_MIU_KILL_QUIESCE (4,121; WA re:MI-149). MI-150 (rev 173) to WA, TI,
+  DI, WI: new kill-hold-ack CHECK text (4122/4121); ue_second_orphan shown with DI's CCV_DCU_UE_LINE
+  (DI-133, 9120b5071, gate-scratch/DI-evr; 45/70 runs); fet/pca kill hangs are TI's stubs (WI rev 39).
+  Fri 12-04 pings from AR, OA, TI answered.
 - PUSHED 6763f318a (SCOPED PASS): MI-100 owed items (WA-24 (16)-(20)): CCV_MIU_ORPHAN_TRACE,
   pastFlight arrival assertion, ready_nondemote, orphan 2xTIMEOUT assertion + control orphan-lost,
   ue_second_orphan (stays 0; DI's (22) kernel), ready_lat/kill_ack/orphan_peak. MI-149 (rev 172) to
@@ -87,11 +114,8 @@ Next MI row: MI-150. Older detail is in this file's git history.
   wiring; patch $S/y413-allslots.patch sent to DI); never commit them.
 - DI-103: MI-131/MI-133 (pair's response_within_n bisects to 565212cd preselection hold); DI traces.
 - MA rev 388 / TI-709 / OI-317: spare bit on the bulk discard once TI's schema field lands.
-- TI-712: re-pin MI's IMPL_PINS rows after TI 432c4f69 (merged).
 - miu_rec at 80 CG OOMs (TI-690 harness); frs tag via OI-65 exemption (ask MA).
 - MI-108: after OI's fix (no A3 after an A1 kill completion): drop a3_void_ wait, assert, control.
-- Owed from MI-100: CCV_MIU_HOLD_STORE knob, orphan trace, masked-warp arrival assertion,
-  ready_nondemote, ue_second_orphan, stats ready_lat/orphan_peak/kill_ack, cold-TLB store kill run.
 - MA-56: ccv_miu_rau_drain per-CTA-slot store counts + CRU TLB invalidate, once TI's schema lands.
 - TI-674: raise CCV_MIU_MEMOPS_INFLIGHT to 80 with miu_rec built for 80.
 - Slice 2 rest: free past A2 in miu_out (MA-54 assertion); MI-82; MI-77; top wiring.
