@@ -690,7 +690,7 @@ struct World {
         if ((m.admm >> w) & 1u) {
           cslot[w] = int(s);
           ++held[s];
-          free_ctx(c + 2 + pick(g_r7n ? 20 : load > 60 && !cgm ? 400 : 120), w);   // a cg scenario keeps lifetimes short: high stays busier than medium
+          free_ctx(c + 2 + pick(g_r7n ? 20 : load > 60 ? (cgm ? 60 : 400) : 120), w);   // a cg scenario keeps lifetimes short: high stays busier than medium
         }
       sret[s] = crd[s] = false;
       apend_to = c + 1 + pick(p(15) ? 24 : 4);   // ctx's write at times outlasts the next search
