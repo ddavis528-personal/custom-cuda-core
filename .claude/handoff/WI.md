@@ -22,13 +22,17 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## RTL in flight (most urgent)
-- rau_admit at e70563c4b (local, 24 unpushed): C1-C3 of WA re:WI-54 built;
-  NGD clean (23.5/13.9), run-rtl PASS, check-kernel PASS; CG: allowance
-  56/58 used by small/ungated, CG-3 remainder asked as waivers in WI-55
-  (WI tab rev 78). On WA's ruling: write cg-waivers.json entries (floor 2
-  under measured, a control each), rerun unitchk, gate-push.
-  M0: S1 +13, cm32 -39, cm128 -1290; holds 0 (one-CTA kernels): R7 needs a
-  multi-CTA kernel.
+- rau_admit at b8908be92 (local, unpushed): WA re:WI-55 done. Drain a
+  cycle late (dr1); a drained-to-FREE slot joins the pick a cycle later
+  (dfq; sim/rau and bench `fresh`); spf as two registered candidates +
+  succ bit (sps). NGD clean (23.5/13.6); worst enable 8.0 (syg, at limit);
+  run-rtl, check-skel, check-kernel PASS; allowance 57/58. Answered as
+  WI-56 (WI tab rev 79, WA notified): R7 dropped (+2 costs 12.6%/2.5%);
+  asks waivers for exh 69/72, nolo 30/30, admo 74 medium, beside the granted
+  cf1/gc 62/39, fbo 24/31, cne 47 med, fsb/fsl 62 med, slot row 0 68/72.
+  Next: on WA's answer write rtl/cg-waivers.json (owner WI, floor 2 under,
+  why citing re:WI-55/56), rerun $S/unitchk.sh, gate-push, gate-wait.
+  admit_tb --r7 N is the R7 bench (model alone for N > 0).
 - Pushed at 8249b797a (SCOPED PASS): rau_kill (WI-49 budgets), rau_intake
   (CG-1 fix, acc_ld lead WI-51, nb_q+ald_q one 9-flop gate on gvc),
   SWEEP-2 and SWEEP-3 (aee89824) merges; cg-waivers.json kept ours (superset).
