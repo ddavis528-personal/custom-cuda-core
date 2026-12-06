@@ -25,18 +25,21 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Pushed at 8249b797a (SCOPED PASS): rau_kill (WI-49 budgets), rau_intake
   (CG-1 fix, acc_ld lead WI-51, nb_q+ald_q one 9-flop gate on gvc),
   SWEEP-2 and SWEEP-3 (aee89824) merges; cg-waivers.json kept ours (superset).
-- rau_admit: local commits 970695f15..3c2c64a0c (NOT pushed: unit checks
-  red and cg-units.json names it). Bench green, 14 controls (cntnow new).
-  WI-53 (rev 75) -> WA held (5), asked M1-M9; answered re:WI-53 (rev 76,
-  notified). Built: M2 (counters/hn-hl/syg own-flop enables), barrier runs
-  as base+end (srb/sre), per-entry C7 thermometer. Unit now: 2,501 flops;
-  flop-flop 29.2 (fsv from sc, SPM; then fbo from sfsc release 28.9 map);
-  in-flop acc_bar/acc_cnt 26, dead 26.4, kv 25.7, ft/kph/ue 25.5;
-  NGD-7 cnt copies; CG-5 only u_zero pay (dead); CG-3 46, CG-4 42, CG-1 20.
-  Waiting on WA: M4 lag bf/slot rows to admv, M5 mutation control, acc_nz,
-  entry copies vs intake port. Next: SPM/fsv path, zero sender's dead,
-  sim/rau alignment (hchg/kpc/counter lag) for Qb2/Qb3 and hchg counts.
-  Official flop-flop tracks the map netlist: use MAPF=map.blif ngdpaths.
+- rau_admit: local commits 970695f15..ca4123d11 (NOT pushed: CG unit
+  check red; cg-units.json names it). WA's R1-R7 (re:WI-53) built except
+  R7 (entry copies to intake, needs R2/R7 measures). Answered as WI-54
+  (rev 77, WA notified). Unit now: 2,831 flops; check-ngd clean
+  (flop-flop 23.6, in-flop 13.7). CG: 31 CG-3 groups (cf1/fbo, exh/nolo,
+  slvo/zpd, bf, fct/frm, hs/in, syg, cne/fsb, sct, adm payload), CG-4 32,
+  CG-1 27, CG-2 syg enable 8.2-8.4. WI-54 (3) asks WA to rule which
+  events may move a cycle / waivers. WI's own: CG scenarios have high
+  input activity < medium (admit_tb cg stimulus; quiet spells and aimed
+  pushes already off under cgm).
+  Release late (R4): the bench model applies the syu release a cycle
+  later (relp); sim/rau must follow.
+  Trace a path: DEFARR=-100 MAPF=map.blif TRACE=<flop q> python3
+  $S/tools/ngdpaths.py rau_admit N (tool reads ~0.9 under check-ngd).
+  Synthesis merges equal registers: (* keep *) on BOTH copies.
 - WA rulings to answer in WI tab (WA notified after): WI-50 (b) Qb1 (kmay,
   abkreq, abft, abue caught), Qb2/Qb3 (measure); WI-51 L1-L3 (asserts
   intake_ld_before_v/admit_ld_before_v, nolead/phantom caught, acc_ld out
