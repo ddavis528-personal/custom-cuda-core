@@ -22,6 +22,11 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## RTL in flight (most urgent)
+- rau_ctx (task #4): design note sim/rau/notes/ctx-design.md; WI-61 (rev 85)
+  asks WA: Q1 adm_ld lead from rau_admit, Q2 msel from rau_admit, Q3 model
+  alignments (admission writes at t+1, kill end at kend's cycle), Q4 knobs
+  as params / CSR 0x24, Q5 ctaid from sctaid, Q6 ~3,600 flops. Build on the
+  proposals; touch nothing outside rau_ctx until ruled.
 - rau_admit PUSHED at 5b67bfdaf (SCOPED PASS, 2026-12-06): WI-59/60 fixes,
   waivers per re:WI-59 (rev 122) and re:WI-60 (rev 123; nolo high-only 26).
   Local policy check: `python3 $S/cgpol.py [waivers.json]` (PATH with
