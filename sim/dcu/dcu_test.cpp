@@ -1777,6 +1777,16 @@ int main(int argc, char **argv) {
         }
         if (!ctl) EXPECT(lone == 0, "period %u: %u CE'd answer(s) without a second", ev, lone);
         lone_all += lone;
+        // DI-164: a request answered again had a CE'd answer before (MIU
+        // completes on a clean one, and a further answer finds no id).
+        unsigned dup = 0;
+        for (size_t i = 0; i != b.rsps.size(); ++i)
+          for (size_t k = i + 1; k != b.rsps.size() && b.rsps[i].t >= T; ++k)
+            if (b.rsps[k].r.req_id == b.rsps[i].r.req_id && b.rsps[i].r.flip < 0) {
+              ++dup;
+              break;
+            }
+        EXPECT(dup == 0, "period %u: %u request(s) answered again after a clean answer", ev, dup);
       }
       EXPECT(rrce >= 1, "a park re-read found a CE: %llu", (unsigned long long)rrce);
       if (ctl) EXPECT(lone_all >= 1, "the control leaves a CE'd answer without its second");

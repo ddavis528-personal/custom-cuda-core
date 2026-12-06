@@ -330,15 +330,29 @@ void Core::parkTick() {
     }
     auto own = late_.end();
     for (auto l = late_.begin(); l != late_.end(); ++l)
-      if (l->parked && l->lst && !l->ce && l->req_id == it->e.req_id && l->pa == it->e.pa && l->tid == it->e.tid)
+      if (l->parked && (l->lst || l->stay || (l->ce && !l->has_cfx)) && l->req_id == it->e.req_id &&
+          l->pa == it->e.pa && l->tid == it->e.tid)
         own = l;
     // Late and CE'd: one entry, merged even while its re-read is in flight
-    // (dcu_park's keep2: lst and ce keep it past the re-read's D7).
-    if (own != late_.end()) {
+    // (dcu_park's keep2: lst and ce keep it past the re-read's D7). DI-164:
+    // also when that re-read found the CE itself (stay, or ce once in flight
+    // past D7): the read owes one corrected second answer, so its CE is
+    // open once (the copy this read's hit opened goes) and the entry holds
+    // the lookup's credit until its re-read. coremark128 at
+    // CCV_DCU_ECC_INJECT=7 found both (a second entry answered twice;
+    // ce_open_ leaked a copy a read).
+    if (own != late_.end() && (own->lst && !own->stay && !own->ce)) {
       own->ce = true;
       own->has_cfx = true;
       own->cfx = it->e.cfx;
       h_.hit("dcu_park_ce_merge");
+    } else if (own != late_.end()) {
+      own->ce = true;
+      own->has_cfx = true;
+      own->cfx = it->e.cfx;
+      auto co = ce_open_.find(own->pa);
+      if (co != ce_open_.end()) ce_open_.erase(co);
+      h_.hit("dcu_park_ce_merge_reread");
     } else {
       late_.push_back(it->e);
       h_.hit("dcu_park_ce_entry");
@@ -497,12 +511,44 @@ bool Core::parkReread(unsigned b) {
       if (best->stay) ce_open_.insert(x.pa);
     }
   }
+  // DI-164: a late answer whose read was CE'd and whose CE entry did not
+  // merge (written while the answer was not yet parked, ceWaits()) re-reads
+  // here; when dcu_fix has rewritten the line since, it reads clean, and
+  // that clean first answer is the read's only one: MIU completes on it.
+  // Its CE entry retires with it, its lookup entry's credit back at this
+  // read (coremark128 at CCV_DCU_ECC_INJECT=7: kept, MIU found a second
+  // answer for a req_id it had completed).
+  const bool ce_drop = !x.ce && x.lst && r.flip < 0;
   h_.hit("dcu_park_reread");
   h_.peak("dcu_park_wait_max", at - x.born);
   rsCheck(at - x.rd, false);
   if (at - x.born >= c_.park_w) h_.hit("dcu_rsp_late_ge_w");
   promised_.emplace(at, r);
   promise_at_.insert({at, unsigned(s)});
+  if (ce_drop) {
+    for (auto l = late_.begin(); l != late_.end();) {
+      if (l->ce && !l->lst && l->has_cfx && !l->fly && l->tid == x.tid && l->req_id == x.req_id && l->pa == x.pa) {
+        h_.hit("dcu_park_ce_unmerged_drop");
+        auto co = ce_open_.find(l->pa);
+        if (co != ce_open_.end()) ce_open_.erase(co);
+        if (!l->cfx.ent_gone) entLeave(unsigned(l->bank), l->cfx, now_ + 1);
+        l = late_.erase(l);
+      } else {
+        ++l;
+      }
+    }
+    for (auto pe = ce_pend_.begin(); pe != ce_pend_.end();) {
+      if (pe->e.tid == x.tid && pe->e.req_id == x.req_id && pe->e.pa == x.pa) {
+        h_.hit("dcu_park_ce_unmerged_drop");
+        auto co = ce_open_.find(pe->e.pa);
+        if (co != ce_open_.end()) ce_open_.erase(co);
+        if (!pe->e.cfx.ent_gone) entLeave(unsigned(pe->e.bank), pe->e.cfx, now_ + 1);
+        pe = ce_pend_.erase(pe);
+      } else {
+        ++pe;
+      }
+    }
+  }
   ++resv_[unsigned(s)];
   return true;
 }
