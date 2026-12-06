@@ -36,17 +36,19 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-0. PUSHED f51b1a8d9 (SCOPED PASS 31/31): MA rev 467 rules in dcu_rarb, bctl hw0
-   + budgets (MA 468), SWEEP-2 source e3c927a55, TI-b4 params (GAP, RSP_STAGE 52,
-   STORE_READ 232, LQ 240) with model terms (rsBound, srBound), rarb stage tags,
-   rarb CG-3 waiver (go group 63% high, floor 61), bctl vs/vs2r waivers removed.
-   DI-163 (.302459, rev 202) to TI/MA/SW, notices sent. DI-162 .299676 (rev 201).
-   Next: watch TI-757 close and MA's reply; cm128 free off vs bound 52 (expect
-   quiet, one skel at a time, never beside a gate); task 29 (ECC pin timing).
+0. PUSHED 8fb947405 (SCOPED PASS 11/31): SWEEP-3 source aee89824 merged
+   (f93f759b5) + DCU park fixes under ECC inject (DI-164): (a) clean re-read
+   retires an unmerged CE entry (ce_drop), (b) CE merges into a stay/in-flight
+   own entry. cm128 e=7 20M cycles: 1,148,844 retired, order ok, 0 mismatch,
+   no MIU CHECK; but 122 rsCheck >52 (53-109) from CE stay entries aged from
+   the original read (RTL dcu_park keeps the age too); asked MA to rule
+   (reset age at stay, or bound term). 3 OOE OI-80 CHECKs reported to OI.
+   DI-164 (.304317, rev 203) to MA/TI/OI/MI/SW, notices sent.
+   Next: MA's ruling on DI-164 (3); TI on a cm128 ECC run in the gate.
+   Earlier: f51b1a8d9 (DI-163 .302459, rev 202) MA closed DI-162.
    No DCU block 2% line exists in check-cg yet (only assembled blocks: rcu).
-   Disk: 18 old clean worktrees removed 12-05 (gate died on ENOSPC); dirty
-   ones kept (base2 headwt kA kB kC m0w ma33 npoff p1b rp rst t628 t628b t637
-   tbw twl), builds cleared. Live worktree: scratchpad/sw2 (di-sw2, merged).
+   Dirty worktrees kept (base2 headwt kA kB kC m0w ma33 npoff p1b rp rst t628
+   t628b t637 tbw twl). Live worktree: scratchpad/sw2 (di-sw2, merged).
 000000000. NOW (DI-158 RTL, worktree scratchpad/rarb, branch di-rarb, tip
    ba79f9934 + uncommitted; backup gate-scratch/DI-uemerge). 445398de5
    (DI-157 model bundle) SCOPED PASS and pushed. rarb's RTL since
@@ -250,6 +252,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 Sweep 12-05: MI 186, MA 467, AR 506, OA 620, TI 743, OI 524, DA 141, RA 210,
 RI 128, WA 102, IS 212, CP 167, WI 64, PI 19, SW 7 (SWEEP-1 src 99914fa7, in branch), Conventions 24.
 MI-163 (answers DI-160: MIU holds as contracted, 2-cycle reaction = 8 lookups) to acknowledge in the next DI row; TI-740 checked: no hard-coded 32/215 in the model.
-DI tab last DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
+DI tab last DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
