@@ -246,7 +246,9 @@ bool Core::rsvDirty(const Way *w) const {
   return it != miss_.end() && it->second.line != w->line;
 }
 
-void Core::arrive(const Req &r, uint64_t t) {
+void Core::arrive(const Req &r0, uint64_t t) {
+  Req r = r0;
+  r.seq = ++seq_;   // landing order (MA rev 444)
   const unsigned b = bankOf(r.pa);
   ++ent_used_[b];
   if (r.op == Op::Store) ++std_used_[b];
@@ -394,10 +396,12 @@ unsigned Core::rsBound() const {
 /// each of 2 x (QDEPTH - 1) (a waiter ahead and its re-read or booked write),
 /// 2 + 1 (MA-60), 2 x MSHR_PER_BANK (held fills and their victims' reads) and
 /// park_bank (the parked answers' re-reads), and one cap stall, ended by a
-/// parked answer's re-read within the response stage's bound.
+/// parked answer's re-read within the response stage's bound. With a CE's
+/// second answer (CCV_DCU_CE_SECOND), each waiter ahead may also take a
+/// CE re-read: thrice, 215 (MA rev 443 (2)).
 unsigned Core::lqBound() const {
   if (c_.lq_bound) return c_.lq_bound;
-  return c_.age + 2 * (2 * (c_.qdepth - 1) + 2 + 1 + 2 * c_.ids + c_.park_bank + c_.park_inflight) + (c_.park_bank ? rsBound() : 0);
+  return c_.age + 2 * ((c_.ce_second ? 3 : 2) * (c_.qdepth - 1) + 2 + 1 + 2 * c_.ids + c_.park_bank + c_.park_inflight) + (c_.park_bank ? rsBound() : 0);
 }
 
 void Core::rsCheck(uint64_t age, bool fill) {
@@ -419,17 +423,53 @@ bool Core::parkCapped(unsigned b) const {
 }
 
 bool Core::pinned(uint64_t line) const {
+  // A CE's re-read pending (MA rev 443 (3b)): its way is not a victim and
+  // no probe of it completes until the re-read; ce-reread-unpinned, the
+  // control, lets them.
+  if (ceOpen(line) && c_.brk != "ce-reread-unpinned") return true;
+  return parkPinned(line);
+}
+
+bool Core::parkPinned(uint64_t line) const {
   if (c_.brk == "dcu-no-pin") return false;
   for (const Rsp &x : late_)
     if (x.parked && x.pa == line) return true;
   return false;
 }
 
-bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store) const {
+bool Core::heldFor(unsigned b, uint64_t line, uint64_t seq) const {
+  auto it = held_.find(line);
+  const unsigned h = it == held_.end() ? 0 : it->second;
+  if (c_.brk == "dcu-order-by-d") return h != 0;
+  unsigned young = 0;
+  for (const Acc &x : bq_[b]) young += x.k == Acc::StoreR && x.line == line && x.req.seq > seq;
+  return h > young;
+}
+
+bool Core::olderPending(uint64_t line, uint64_t seq) const {
+  for (const auto &d : ontime_)
+    for (const Req &q : d.second)
+      if (q.pa == line && q.op != Op::Store && q.seq < seq) return true;
+  for (const Req &q : due_now_)
+    if (q.pa == line && q.op != Op::Store && q.seq < seq) return true;
+  return false;
+}
+
+bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store, uint64_t seq) const {
   if (c_.brk == "dcu-st-noorder") return false;
-  if (store && pinned(line)) return true;   // a parked answer's line: the store waits for its re-read
-  for (size_t j = 0; j != upto && j != bq_[b].size(); ++j) {
+  // MA rev 444: by landing. dcu-order-by-d, the control, keeps the
+  // positional order, where a lookup is placed at its D.
+  const bool landing = seq != ~0ull && c_.brk != "dcu-order-by-d";
+  if (store && parkPinned(line)) return true;   // a parked answer's line: the store waits for its re-read
+  // A CE's re-read counts as its load's read in the same-line order (MA rev
+  // 443 (3a)): a store waits for it; ce-reread-unordered, the control,
+  // lets it pass, and the store CHECK refuses.
+  if (store && ceOpen(line) && c_.brk != "ce-reread-unordered") return true;
+  const size_t end = landing ? bq_[b].size() : std::min(upto, bq_[b].size());
+  for (size_t j = 0; j != end; ++j) {
     const Acc &x = bq_[b][j];
+    if (landing && (j == upto || x.req.seq >= seq)) continue;   // itself, or younger by landing
+    if (store && x.req.ce_fix && c_.brk == "ce-reread-unordered") continue;   // the control: the re-read leaves the order
     if (x.line == line && (x.k == Acc::Look || x.k == Acc::StoreR) && (store || storeLike(x)))
       return true;
     // A store waiting on its line's reserved dirty victim (rsvDirty) is
@@ -466,7 +506,10 @@ bool Core::eligible(unsigned b, size_t i) const {
   case Acc::Look:
   case Acc::StoreR: {
     if (parkCapped(b)) return false;   // MA rev 413: k of its answers parked, the bank issues no read
-    if (olderLook(b, i, a.line, storeLike(a)) || inWb(a.line)) return false;
+    if (olderLook(b, i, a.line, storeLike(a), a.req.seq) || inWb(a.line)) return false;
+    // MA rev 444: a store read waits for an older lookup of its line that
+    // has landed and not reached its D (dcu-order-by-d, the control, lets it go).
+    if (a.k == Acc::StoreR && c_.brk != "dcu-order-by-d" && olderPending(a.line, a.req.seq)) return false;
     if (a.k == Acc::StoreR && !bookable(b)) return false;
     if (c_.brk == "dcu-st-noorder") return true;
     // A store read holds its own line from arrival: only another's write
@@ -552,6 +595,14 @@ void Core::serveLook(const Req &r, uint64_t born) {
   }
   Way *w = stale_way_ ? stale_way_ : find(r.pa);
   stale_way_ = nullptr;
+  if (r.ce_fix) {
+    // CHECK (MA rev 443 (3b)): the re-read reads the tag its first read
+    // hit (ce-reread-unpinned, the control, lets the way go).
+    auto it = ce_open_.find(r.pa);
+    if (it != ce_open_.end()) ce_open_.erase(it);
+    if (!w || int(w - l1_.data()) != r.ce_way)
+      h_.fail(fmt("dcu: a CE's re-read of line %llx did not find the way its first read hit", r.pa));
+  }
   if (r.op == Op::Store && rsvDirty(w)) {   // back in its queue, its credit out
     h_.hit("dcu_store_rsv_wait");
     h_.hit("dcu_miss_wait");
@@ -701,7 +752,10 @@ void Core::serveLook(const Req &r, uint64_t born) {
   // credits and MIU, short of them, sends that bank nothing.
   const bool hold = c_.late_credit && (late || r.reread) && c_.brk != "late-own-slot" && !r.ent_gone &&
                     !(ue == 2 && c_.brk != "ue-answer");
-  if (!hold) entLeave(b, r, hit_ret);
+  // A UE's withheld read leaves now; any other hit leaves once its answer
+  // is known not to be a CE that DCU answers again (below).
+  const bool left_early = !hold && ue == 2;
+  if (left_early) entLeave(b, r, hit_ret);
   if (ue == 2) {
     // Core-fatal (AR 370 (4), AR 389, TI-487 (3)): DCU withholds the read.
     // MIU completes it on the machine-check kill, with no data. ue-answer,
@@ -727,7 +781,15 @@ void Core::serveLook(const Req &r, uint64_t born) {
   Rsp s = rspFor(r);
   s.data = true;
   s.line = w->data;
-  s.flip = eccOnHit(*w, r);
+  // A CE's second answer reads through bstm's corrector: syndrome zero,
+  // whatever the array still holds (MA rev 441 (2)).
+  s.flip = r.ce_fix ? -1 : eccOnHit(*w, r);
+  if (r.ce_fix) h_.hit("dcu_ce_second");
+  // MA rev 441 (2): a CE answered again keeps its lookup entry (MIU's
+  // credit) until its re-read, so MIU's credits pace the re-reads and
+  // the bank's work per entry stays counted (CCV_DCU_LOAD_QUEUE_BOUND).
+  const bool ce_again = c_.ce_second && s.flip >= 0 && !r.ce_fix && c_.brk != "ce-second-drop";
+  if (!hold && !left_early && !ce_again) entLeave(b, r, hit_ret);
   s.hit = true;
   if (noCompare() && wp_miss) {
     s.flip = -1;
@@ -737,11 +799,11 @@ void Core::serveLook(const Req &r, uint64_t born) {
     const Way *p = predictedWay(r.pa);
     if (p) s.line = p->data;
   }
-  if (r.reread) h_.hit("dcu_wp_reread");
+  if (r.reread && !r.ce_fix) h_.hit("dcu_wp_reread");
   if ((late || r.reread) && c_.brk != "late-own-slot") s.bank = int(b);
   s.pa = r.pa;
   s.way = int(w - l1_.data());
-  if (hold) s.ent = int(b);
+  if (hold && !ce_again) s.ent = int(b);   // a CE answered again: its re-read returns the entry
   // The park's per-set reservation (MA rev 408): parked answers plus reads
   // issued and not yet answered in a set stay within ways - 1, so a victim
   // pick always finds an unpinned way. Measured here, at the read's issue:
@@ -758,6 +820,28 @@ void Core::serveLook(const Req &r, uint64_t born) {
   }
   s.born = born + dOff();   // its D: a late answer's age counts from there
   respond(now_ + launchOff(), s);
+  // MA rev 441 (2): a CE answer is no answer to MIU, which withholds the
+  // completion and keeps the req_id; DCU sends the corrected line as a
+  // second answer, a re-read of the line through bstm's corrector, queued
+  // in its bank like a mispredict's re-read, holding the lookup's entry,
+  // and answered as a late answer, its age from the first read's D. Never
+  // dropped: it waits in the bank's queue.
+  // ce-second-drop, the control, drops it, and MIU must find the id
+  // never answered.
+  if (ce_again) {
+    Req x = r;
+    x.reread = true;   // its entry, if still held, leaves at its read (or its launch, under late_credit)
+    x.ce_fix = true;
+    x.ce_way = s.way;
+    ce_open_.insert(r.pa);
+    // The model ranks re-reads first in their bank, so its queue keeps the
+    // order by itself; the controls also hold the re-read back, as an RTL
+    // re-read that lost its bank would be, so the store or probe they let
+    // through lands first.
+    const bool ctl = c_.brk == "ce-reread-unordered" || c_.brk == "ce-reread-unpinned";
+    bq_[b].push_back(Acc{Acc::Look, born, now_ + (ctl ? 12 : 2), r.pa, x, 0, {}});
+    h_.hit("dcu_ce_reread");
+  }
 }
 
 void Core::serve(const Acc &a, uint64_t born) {
@@ -794,9 +878,11 @@ void Core::serve(const Acc &a, uint64_t born) {
       h_.fail(fmt("dcu: a store wrote line %llx, which is not owned", a.line));
       break;
     }
+    // By landing (MA rev 444): a load still before its D counts too.
+    bool older = olderPending(a.line, a.req.seq);
     for (const Acc &x : bq_[b])
-      if (x.k == Acc::Look && x.line == a.line && !storeLike(x) && x.born < a.born)
-        h_.fail(fmt("dcu: a store to line %llx read before an older load of it", a.line));
+      older |= x.k == Acc::Look && x.line == a.line && !storeLike(x) && (x.born < a.born || x.req.seq < a.req.seq);
+    if (older) h_.fail(fmt("dcu: a store to line %llx read before an older load of it", a.line));
     // CHECK (slice 2, part 2): no store writes a reserved victim whose read
     // has gone to the writeback buffer (dcu-wb-store, the control).
     if (w->rsv >= 0 && miss_.count(unsigned(w->rsv)) && miss_.at(unsigned(w->rsv)).vread &&
@@ -996,7 +1082,7 @@ void Core::schedule() {
       bool earlier = false;
       for (size_t j = 0; j != i; ++j) earlier |= in[j].pa == l;
       const bool noord = c_.brk == "dcu-st-noorder";
-      if (!earlier && (noord || !held(l)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store) && !inWb(l))
+      if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq) && !inWb(l))
         win = i;
     }
     if (parkCapped(b) && !in.empty()) {   // MA rev 413: no read while k of its answers are parked
@@ -1129,7 +1215,7 @@ void Core::schedule() {
     for (size_t li = 0; li != in.size(); ++li) {
       const Req &r = in[li];
       const bool wb = inWb(r.pa);
-      const bool ord = held(r.pa) || olderLook(b, bq_[b].size(), r.pa, r.op == Op::Store);
+      const bool ord = heldFor(b, r.pa, r.seq) || olderLook(b, bq_[b].size(), r.pa, r.op == Op::Store, r.seq);
       bool earlier = false;   // an earlier lookup of its line this cycle
       for (size_t j = 0; j != li; ++j) earlier |= in[j].pa == r.pa;
       if (wb) h_.hit("dcu_miss_wait_wb");   // its line's writeback awaits MLC's ack
@@ -1896,7 +1982,14 @@ void Core::fixDone() {
 /// at a recorded row, or a full table is core-fatal (2): ue rises on
 /// ccv_dcu_cru_err. Controls: ue-no-track, ue-dirty-recover.
 int Core::ueOnHit(Way &w) {
-  if (!c_.ue_every || ue_raised_ || ++ue_hits_ % c_.ue_every) return 0;
+  if (ue_raised_) return 0;
+  const bool aimed = c_.ue_line_set && !ue_line_done_ && w.line == c_.ue_line && now_ >= c_.ue_line_at;
+  const bool every = c_.ue_every && !(++ue_hits_ % c_.ue_every);
+  if (!aimed && !every) return 0;
+  if (aimed) {
+    ue_line_done_ = true;
+    h_.hit("ue_line_aimed");
+  }
   const uint64_t loc = uint64_t(&w - l1_.data());
   const bool hard = std::find(ue_loc_.begin(), ue_loc_.end(), loc) != ue_loc_.end();
   const bool full = ue_loc_.size() >= c_.ue_track;

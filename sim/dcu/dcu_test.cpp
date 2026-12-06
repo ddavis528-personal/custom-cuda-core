@@ -570,6 +570,32 @@ int main(int argc, char **argv) {
                b.rspLast(1)->flip2 < 0, "recovered as a miss");
   });
 
+  // CCV_DCU_UE_LINE (MI-149): the UE lands on the named line, once, at or
+  // after its cycle; a hit on another line, or before the cycle, is clean.
+  test("ue-line-aimed", [] {
+    Config c = cfg(9);
+    c.ue_line_set = true;
+    c.ue_line = 0x7000;
+    c.ue_line_at = 1000;   // past both lines' warm-up
+    Bench a(c);
+    warm(a, 0x7000);
+    warm(a, 0x9000);
+    EXPECT(a.t + 40 < c.ue_line_at, "the warm-up ends before the cycle");
+    const uint64_t t0 = a.t;
+    a.reqs[t0] = {rd(0, 1, 0x7000)};       // before the cycle: clean
+    a.reqs[t0 + 1] = {rd(0, 2, 0x9000)};   // another line: clean
+    a.run(t0 + 30);
+    EXPECT(a.h.bins["ue_recover"] == 0, "no UE before the cycle or on another line");
+    const uint64_t t1 = std::max(a.t, c.ue_line_at);
+    a.reqs[t1] = {rd(0, 3, 0x7000)};
+    a.run(t1 + 80);
+    EXPECT(a.h.bins["ue_line_aimed"] == 1 && a.h.bins["ue_recover"] == 1, "the aimed line's read is the UE");
+    EXPECT(a.rsp(3) && a.rsp(3)->ue_first, "its first answer carries the syndrome");
+    a.reqs[a.t] = {rd(0, 4, 0x7000)};
+    a.run(a.t + 80);
+    EXPECT(a.h.bins["ue_line_aimed"] == 1 && a.h.bins["ue_recover"] == 1, "once only");
+  });
+
   // A UE in a dirty line is core-fatal: DCU withholds the read (AR 389,
   // TI-487 (3)) and raises ue; the control ue-answer answers it anyway.
   for (bool ctl : {false, true})
@@ -611,6 +637,39 @@ int main(int argc, char **argv) {
     }
     EXPECT(t2 < t1 + c.gap && r2->flip == r1->flip, "the second read does not wait, and sees the same bit");
   });
+
+  // MA rev 441 (2), CCV_DCU_CE_SECOND: a CE's answer is followed by a second
+  // on the same req_id, the line re-read through bstm's corrector (syndrome
+  // zero), a late answer within the response stage's bound of the first
+  // read. ce-second-drop, the control, sends only the first.
+  for (bool ctl : {false, true})
+    test(ctl ? "ce-second-drop-control" : "ce-second-answer", [&] {
+      Config c = cfg(9);
+      c.ecc_every = 1;
+      c.ce_second = true;
+      c.rs_check = true;
+      if (ctl) c.brk = "ce-second-drop";
+      Bench b(c);
+      warm(b, 0x7000);
+      const uint64_t t0 = b.t;
+      b.reqs[t0] = {rd(0, 1, 0x7000)};
+      b.run(t0 + 80);
+      std::vector<std::pair<uint64_t, const Rsp *>> a;
+      for (const auto &l : b.rsps)
+        if (l.r.req_id == 1) a.push_back({l.t, &l.r});
+      if (ctl) {
+        EXPECT(a.size() == 1 && a[0].second->flip >= 0, "the control sends only the CE answer");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(a.size() == 2, "two answers on req_id 1, got %zu", a.size());
+      if (a.size() != 2) return;
+      EXPECT(a[0].second->flip >= 0 && a[1].second->flip < 0, "the CE answer, then the corrected one");
+      EXPECT(a[0].second->line == a[1].second->line, "the same line, corrected");
+      EXPECT(a[1].first - a[0].first <= b.core.rsBound(), "second %llu cycles after the first",
+             (unsigned long long)(a[1].first - a[0].first));
+      std::printf("  ce-second: %llu cycles after the first answer\n", (unsigned long long)(a[1].first - a[0].first));
+    });
 
   // dcu_fix (slice 1): one rewrite in flight and one pending. Three CEs in
   // one cycle, in three banks: two are rewritten, read then written 5 cycles
@@ -1545,13 +1604,25 @@ int main(int argc, char **argv) {
   // built from its Config, equal the params' derives at the defaults; a bank
   // waiter under an endless stream of on-time hits is served within it.
   // bank-age-ignored, the control, starves it past, and the CHECK refuses.
-  for (bool ignored : {false, true})
-    test(ignored ? "load-queue-bound-control" : "load-queue-bound", [&] {
+  for (int v : {0, 1, 2})
+    test(v == 1 ? "load-queue-bound-control" : v == 2 ? "load-queue-bound-ce" : "load-queue-bound", [&] {
+      const bool ignored = v == 1;
       Config c = cfg(9);
       if (ignored) c.brk = "bank-age-ignored";
+      if (v == 2) c.ecc_every = 1, c.ce_second = true;   // MA rev 441 (2): every read a CE
       Bench b(c);
-      EXPECT(b.core.lqBound() == ccv::prov::kDcuLoadQueueBound, "CCV_DCU_LOAD_QUEUE_BOUND %u, params %u",
-             b.core.lqBound(), ccv::prov::kDcuLoadQueueBound);
+      // MA rev 443 (2): thrice with the CE's second answer, on by default
+      // since TI-729; built here from the params' terms (215 at
+      // READ_TO_SLOT 3, 219 at 5, DI-143).
+      namespace p = ccv::prov;
+      const unsigned thrice = p::kDcuBankAge +
+                              2 * (3 * (p::kDcuBankQdepth - 1) + 2 + 1 + 2 * ccv::kDcuMshrPerBank + p::kDcuParkBank +
+                                   p::kDcuParkInflight) +
+                              p::kDcuRspStageBound;
+      if (v == 2) EXPECT(b.core.lqBound() == thrice, "CCV_DCU_LOAD_QUEUE_BOUND with CE re-reads %u, want %u",
+                         b.core.lqBound(), thrice);
+      else EXPECT(b.core.lqBound() == ccv::prov::kDcuLoadQueueBound, "CCV_DCU_LOAD_QUEUE_BOUND %u, params %u",
+                  b.core.lqBound(), ccv::prov::kDcuLoadQueueBound);
       EXPECT(b.core.rsBound() == ccv::prov::kDcuRspStageBound, "CCV_DCU_RSP_STAGE_BOUND %u, params %u",
              b.core.rsBound(), ccv::prov::kDcuRspStageBound);
       // launch-ready at F + (CCV_LAT_FILL_NOTICE - 1) + (CCV_DCU_FILL_MERGE_MAX + 1)
@@ -1564,14 +1635,22 @@ int main(int argc, char **argv) {
       warm(b, bank0(3), 62);
       const uint64_t P = b.t;
       b.reqs[P] = {rd(0, 2, bank0(2)), rd(1, 1, bank0(1))};
-      for (unsigned k = 1; k != 120; ++k) b.reqs[P + 2 * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
-      b.run(P + 300);
+      // Every read a CE costs its bank a re-read and a rewrite: the -ce
+      // stream comes at half the rate, as MIU's credits would pace it (the
+      // bench does not model request credits).
+      const unsigned gap = v == 2 ? 4 : 2;
+      for (unsigned k = 1; k != 120; ++k) b.reqs[P + gap * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
+      b.run(P + 150 * gap);
       if (ignored) {
         EXPECT(refused(b, "past CCV_DCU_LOAD_QUEUE_BOUND"), "the control is refused");
         return;
       }
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
       EXPECT(b.h.peaks["dcu_wait_max"] <= b.core.lqBound(), "waited %llu", (unsigned long long)b.h.peaks["dcu_wait_max"]);
+      if (v == 2)
+        std::printf("  load-queue-bound-ce: wait max %llu, rsp stage max %llu, ce re-reads %llu\n",
+                    (unsigned long long)b.h.peaks["dcu_wait_max"], (unsigned long long)b.h.peaks["dcu_rsp_stage_max"],
+                    (unsigned long long)b.h.bins["dcu_ce_reread"]);
     });
 
   // The response stage's bound (MA rev 416-417): a late answer parks, then
@@ -1579,11 +1658,17 @@ int main(int argc, char **argv) {
   // stands, so its re-read finds a slot within 28 of its read. dcu-no-yield,
   // the control, never raises the level: the stream keeps the slots, and the
   // CHECK refuses.
-  for (const char *mode : {"bound", "dcu-no-yield"})
+  for (const char *mode : {"bound", "dcu-no-yield", "bound-ce"})
     test(std::string("rsp-stage-").append(mode).c_str(), [&] {
       Config c = cfg(9);
       const bool ctl = std::string(mode) == "dcu-no-yield";
       if (ctl) c.brk = mode;
+      const bool ce = std::string(mode) == "bound-ce";
+      // MA rev 441 (2): every read a CE. The stream is the bound test's, which
+      // the CE re-reads take past the banks' entries (the bench does not
+      // pace requests by MIU's credits), so over-admission is binned here,
+      // not refused: the response stage's bound is what this variant holds.
+      if (ce) c.ecc_every = 1, c.ce_second = true, c.credits_strict = false;
       c.rs_check = true;
       Bench b(c);
       b.yield = true;
@@ -1609,19 +1694,27 @@ int main(int argc, char **argv) {
       EXPECT(b.h.bins["dcu_rsp_parked"] >= 1 && b.h.bins["dcu_slot_guarantee"] >= 1, "parked %llu, level %llu",
              (unsigned long long)b.h.bins["dcu_rsp_parked"], (unsigned long long)b.h.bins["dcu_slot_guarantee"]);
       EXPECT(b.rsp(2) != nullptr, "the parked answer launched");
+      if (ce)
+        std::printf("  rsp-stage-bound-ce: rsp stage max %llu, wait max %llu, ce re-reads %llu, second answers %llu\n",
+                    (unsigned long long)b.h.peaks["dcu_rsp_stage_max"], (unsigned long long)b.h.peaks["dcu_wait_max"],
+                    (unsigned long long)b.h.bins["dcu_ce_reread"], (unsigned long long)b.h.bins["dcu_ce_second"]);
     });
 
-  // MA rev 423: the park holds banks x (k + i) = 32 and is never full. A
+  // MA rev 423: the park holds banks x (k + i) (32; 40 at DI-143) and is never full. A
   // burst of conflict losers on every bank, with no response credit while
   // they drain, parks k per bank plus the reads in flight past the cap
   // (24 here); the control, banks x k = 16 entries, overflows and the
   // CHECK refuses.
-  for (const char *mode : {"bound", "banks-x-k"})
+  for (const char *mode : {"bound", "banks-x-k", "bound-ce"})
     test(std::string("park-full-").append(mode).c_str(), [&] {
       Config c = cfg(9);
       const bool ctl = std::string(mode) == "banks-x-k";
+      const bool ce = std::string(mode) == "bound-ce";
+      if (ce) c.ecc_every = 1, c.ce_second = true;   // MA rev 441 (2): every read a CE
       if (ctl) c.park = c.banks * c.park_bank;
-      EXPECT(c.park == (ctl ? 16u : 32u), "park entries %u", c.park);
+      // banks x (k + i): 32 at READ_TO_SLOT 3, 40 at 5 (DI-143); the control banks x k.
+      const unsigned want = c.banks * (c.park_bank + (ctl ? 0 : ccv::prov::kDcuParkInflight));
+      EXPECT(c.park == want, "park entries %u, want %u", c.park, want);
       Bench b(c);
       std::vector<uint64_t> l;
       for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(9 * k) * kLineBytes);   // banks 0..7, sets apart
@@ -1655,6 +1748,105 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
       EXPECT(b.h.peaks["dcu_park_max"] > c.banks * c.park_bank, "the park passed banks x k: %llu",
              (unsigned long long)b.h.peaks["dcu_park_max"]);
+      if (ce)
+        std::printf("  park-full-bound-ce: park max %llu, rsp stage max %llu, wait max %llu, ce re-reads %llu\n",
+                    (unsigned long long)b.h.peaks["dcu_park_max"], (unsigned long long)b.h.peaks["dcu_rsp_stage_max"],
+                    (unsigned long long)b.h.peaks["dcu_wait_max"], (unsigned long long)b.h.bins["dcu_ce_reread"]);
+    });
+
+  // MA rev 443 (3a): a CE's re-read counts as its load's read in the
+  // same-line order, so a younger store to the line, queued before the CE
+  // was found, waits for it and stays out of the second answer.
+  // ce-reread-unordered, the control, lets the store go first, and the
+  // store CHECK refuses it.
+  for (bool ctl : {false, true})
+    test(ctl ? "ce-reread-unordered-control" : "ce-reread-order", [&] {
+      Config c = cfg(9);
+      c.ecc_every = 1;
+      c.ce_second = true;
+      if (ctl) c.brk = "ce-reread-unordered";
+      Bench b(c);
+      b.reqs[b.t] = {st(0, 1, 0x8000, 0, 0x44)};   // owned and dirty, so the store hits
+      b.run(b.t + 120);
+      const uint64_t T = b.t;
+      b.reqs[T] = {rd(0, 2, 0x8000)};
+      // The store lands after the load's first read (a store 0-1 cycles
+      // behind an older load is applied first today, a separate question:
+      // DI-135) and before its re-read.
+      b.reqs[T + 3] = {st(1, 3, 0x8000, 0, 0xa5)};
+      b.run(T + 80);
+      if (ctl) {
+        EXPECT(refused(b, "read before an older load of it"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      std::vector<const Rsp *> a;
+      for (const auto &l : b.rsps)
+        if (l.r.req_id == 2) a.push_back(&l.r);
+      EXPECT(a.size() == 2 && a[0]->line == a[1]->line && a[1]->line[0] == 0x44,
+             "two answers, the second without the younger store");
+      EXPECT(b.rsp(3) != nullptr, "the store answered");
+    });
+
+  // MA rev 443 (3b): from a CE's first read to its re-read the line stays
+  // put (pinned): an invalidating probe landing between waits, and the
+  // re-read finds the way its first read hit (the CHECK).
+  // ce-reread-unpinned, the control, lets the probe invalidate first.
+  for (bool ctl : {false, true})
+    test(ctl ? "ce-reread-unpinned-control" : "ce-reread-pin", [&] {
+      Config c = cfg(9);
+      c.ecc_every = 1;
+      c.ce_second = true;
+      if (ctl) c.brk = "ce-reread-unpinned";
+      Bench b(c);
+      warm(b, 0x7000);
+      const uint64_t T = b.t;
+      b.reqs[T] = {rd(0, 2, 0x7000)};
+      b.probes[T + 3] = Probe{9, 0x7000, true};
+      b.run(T + 120);
+      if (ctl) {
+        EXPECT(refused(b, "did not find the way its first read hit"), "the control is refused");
+        return;
+      }
+      EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      unsigned n = 0;
+      for (const auto &l : b.rsps) n += l.r.req_id == 2;
+      EXPECT(n == 2 && b.rspLast(2) && b.rspLast(2)->flip < 0, "the corrected second answer");
+    });
+
+  // MA rev 444 (DI-135 (4)): same-line lookups order by landing (slot order
+  // within a cycle), a load from its landing to its D included. A store hit
+  // landing 0-3 cycles after an older load of its line (later slot in the
+  // same cycle) stays out of the load's answer; a store on an earlier slot
+  // of the same cycle is older, and the load sees it. dcu-order-by-d, the
+  // control, places the load at its D: the store landing a cycle behind
+  // reads first, and the store CHECK, by landing, refuses it.
+  for (bool ctl : {false, true})
+    test(ctl ? "order-by-d-control" : "order-by-landing", [&] {
+      for (int off = -1; off != 4; ++off) {
+        if (ctl && off != 1) continue;
+        Config c = cfg(9);
+        if (ctl) c.brk = "dcu-order-by-d";
+        Bench b(c);
+        b.reqs[b.t] = {st(0, 1, 0x8000, 0, 0x44)};   // owned and dirty, so the store hits
+        b.run(b.t + 120);
+        const uint64_t T = b.t;
+        if (off < 0) b.reqs[T] = {st(0, 3, 0x8000, 0, 0xa5), rd(1, 2, 0x8000)};   // the store is older
+        else if (off == 0) b.reqs[T] = {rd(0, 2, 0x8000), st(1, 3, 0x8000, 0, 0xa5)};
+        else {
+          b.reqs[T] = {rd(0, 2, 0x8000)};
+          b.reqs[T + uint64_t(off)] = {st(1, 3, 0x8000, 0, 0xa5)};
+        }
+        b.run(T + 80);
+        if (ctl) {
+          EXPECT(refused(b, "read before an older load of it"), "the control is refused");
+          continue;
+        }
+        EXPECT(b.h.fails.empty(), "off %d: %s", off, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+        EXPECT(b.rsp(2) && b.rsp(3), "off %d: both answered", off);
+        if (b.rsp(2))
+          EXPECT(b.rsp(2)->line[0] == (off < 0 ? 0xa5 : 0x44), "off %d: the load read %02x", off, b.rsp(2)->line[0]);
+      }
     });
 
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);

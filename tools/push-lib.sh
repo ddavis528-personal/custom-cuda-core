@@ -110,8 +110,10 @@ MSG
 # Build products, minus the compiler snapshot and its fetch cache.
 clear_build() {
   # The synthesis cache stays: the next scoped gate reuses it (OI-95). A
-  # full gate clears it itself.
+  # full gate clears it itself. build/.verilator stays with it: without the
+  # record, tools/build-stamp.py clears all build/ but its KEEP, which once
+  # took the cache too (DI-152).
   find build -mindepth 1 -maxdepth 1 ! -name compiler ! -name compiler.git ! -name synth-cache \
-    -exec rm -rf {} + 2>/dev/null
-  say "cleared build/ (kept compiler, compiler.git, synth-cache)"
+    ! -name .verilator -exec rm -rf {} + 2>/dev/null
+  say "cleared build/ (kept compiler, compiler.git, synth-cache, .verilator)"
 }
