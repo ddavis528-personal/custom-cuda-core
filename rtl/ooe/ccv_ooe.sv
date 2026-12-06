@@ -19,7 +19,7 @@ module ccv_ooe (
   input  logic [29:0] tp_decrx_arv_warp_cq01h,
   input  logic [17:0] tp_decrx_arv_ep_cq01h,
   input  logic [0:0] tp_decq_enq_l_cq00h,
-  input  logic [95:0] tp_decq_enq_pay_cq01h,
+  input  logic [1421:0] tp_decq_enq_pay_cq01h,   // {6 x 17 dropped bits, 6 x 220 payloads} (OA 622)
   input  logic [15:0] tp_decq_deq_t_cq01h,
   input  logic [3:0] tp_decq_deq_sel_cq01h,
   input  logic [3:0] tp_decq_flush_cq01h,
@@ -383,8 +383,8 @@ module ccv_ooe (
   logic [3:0] decrx_wo_o_cq02h;
   logic [11:0] decq_cnt_cq02h;
   logic [27:0] decq_head_v_cq02h;
-  logic [255:0] decq_head_pay_cq02h;
-  logic [71:0] decq_head_adm_cq02h;
+  logic [3519:0] decq_head_pay_cq02h;
+  logic [107:0] decq_head_adm_cq02h;
   logic [3:0] decq_used_cq02h;
   logic [11:0] decq_crd_cq02h;
   logic [3:0] decq_arr_cq02h;
@@ -649,13 +649,17 @@ module ccv_ooe (
     .wo_o_cq02h(decrx_wo_o_cq02h)
   );
 
-  ooe_decq #(.S(4), .Q(15), .D(7), .E(6), .R(4), .P(16)) u_decq (
+  // The payload is DEC's record less its leads, pc kept as pc[47:1], with the
+  // 9 admission bits at its low end; the dropped pc bits reach only decq's
+  // entry check (OA 622).
+  ooe_decq #(.S(4), .Q(15), .D(7), .E(6), .R(4), .P(220), .PA(9), .PX(17)) u_decq (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
     .enq_l_cq00h(tp_decq_enq_l_cq00h),
     .enq_v_cq01h(decrx_enq_v_cq02h),
     .enq_slot_cq01h(decrx_enq_slot_cq02h),
-    .enq_pay_cq01h(tp_decq_enq_pay_cq01h),
+    .enq_pay_cq01h(tp_decq_enq_pay_cq01h[1319:0]),
+    .enq_px_cq01h(tp_decq_enq_pay_cq01h[1421:1320]),
     .deq_t_cq01h(tp_decq_deq_t_cq01h),
     .deq_sel_cq01h(tp_decq_deq_sel_cq01h),
     .flush_cq01h(tp_decq_flush_cq01h),

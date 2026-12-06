@@ -90,7 +90,9 @@
         "D": 7,
         "E": 6,
         "R": 4,
-        "P": 16
+        "P": 220,
+        "PA": 9,
+        "PX": 17
       },
       "clock": "ooe_core_clk",
       "reset": "ooe_rst_r00h",

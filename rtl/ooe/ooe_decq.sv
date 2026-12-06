@@ -93,6 +93,9 @@ module ooe_decq #(
   parameter int R = 4,     // uops rename takes a cycle (CCV_ISSUE_WIDTH)
   parameter int P = 16,    // payload bits
   parameter int PA = 6,    // the payload's low bits rename's fits read (its admission bits)
+  parameter int PX = 0,    // bits of DEC's record the payload drops, each zero at entry (OA 622: pc[63:48]
+                           // and pc[0], the pc kept as pc[47:1]); 0 checks none
+  localparam int PXW = PX > 0 ? PX : 1,
   parameter bit FL = 1,    // the credits out count an entry freed at an edge held a cycle more
                            // (the model's decq_free_lag; DA, OA's rev 327)
   localparam int LS = $clog2(S),
@@ -111,6 +114,7 @@ module ooe_decq #(
   input  logic [E-1:0]     enq_v_cq01h,      // port k delivers a uop
   input  logic [E*LS-1:0]  enq_slot_cq01h,   // its slot
   input  logic [E*P-1:0]   enq_pay_cq01h,    // its payload
+  input  logic [E*PXW-1:0] enq_px_cq01h,     // the record's dropped bits, read only by enq_px_zero
   input  logic [S*R-1:0]   deq_t_cq01h,      // uops rename took from each slot, a thermometer (bit r: its r-th)
   input  logic [S-1:0]     deq_sel_cq01h,    // rename may take from slot s (a superset, early: each output group's enable)
   input  logic [S-1:0]     flush_cq01h,      // a squash drops each slot's uops
@@ -442,6 +446,17 @@ module ooe_decq #(
   end
   `CCV_ASSERT(deq_thermometer, deq_th_cq01h)
   `CCV_ASSERT(enq_led, enq_v_cq01h == '0 || enq_en_cq01h)
+  // The bits the payload drops are zero in every arrival (OA 622): the code
+  // pc never leaves 48 bits and ilen counts 2-byte units, so pc[63:48] and
+  // pc[0] carry nothing. A nonzero one would be lost, so it is caught here.
+  logic px_bad_cq01h;
+  always_comb begin
+    px_bad_cq01h = 1'b0;
+    if (PX > 0)
+      for (int k = 0; k < E; k++)
+        if (enq_v_cq01h[k] && enq_px_cq01h[k * PXW +: PXW] != '0) px_bad_cq01h = 1'b1;
+  end
+  `CCV_ASSERT(enq_px_zero, !px_bad_cq01h)
   `CCV_ASSERT(no_deq_while_flushing, (deq_s_cq01h & fl_q_cq02h) == '0)
   // rename's "may take" bits cover its takes (OA's response OI-65: a
   // superset, from rename's flops).
@@ -501,7 +516,7 @@ module ooe_decq #(
       end
   end
   always_comb begin
-    cp_cq02h     = '0;
+    for (int k = 0; k < S * NCAND; k++) cp_cq02h[k * P +: P] = '0;   // per candidate: one fill past Verilator's replication limit at P = 220
     cfound_cq02h = '0;
     for (int s = 0; s < S; s++)
       for (int j = 0; j < NCAND; j++) begin

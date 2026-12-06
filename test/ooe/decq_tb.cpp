@@ -31,7 +31,9 @@
 // no-free-lag (the credits expected as if freed entries returned at once:
 // the RTL's free lag must show) and stale-credit-apart (the stale uops a
 // late flush drops expected back apart from their slot's credits: each
-// must return in its own slot's, with the flush's).
+// must return in its own slot's, with the flush's), and pc-high (an
+// arrival's pc[48] set, a bit the payload drops: the RTL's enq_px_zero must
+// fire; OA 622). The dropped bits ride enq_px as {pc[63:48], pc[0]}.
 //
 // A late flush drops the arrivals staged at its edge (OA 430, re:OI-168
 // (B)): in the stage, uops ooe_decrx kept a cycle earlier under the epoch
@@ -67,7 +69,7 @@ using ccv::ooe::Core;
 
 
 namespace {
-constexpr unsigned S = DQ_S, E = DQ_E, R = DQ_R, P = 16, PA = 6, H = 2 * R - 1;
+constexpr unsigned S = DQ_S, E = DQ_E, R = DQ_R, P = DQ_P, PA = DQ_PA, PX = DQ_PX, H = 2 * R - 1;
 constexpr unsigned bits(unsigned n) { unsigned w = 0; while ((1u << w) < n) ++w; return w; }
 constexpr unsigned LS = bits(S), LC = bits(DQ_D + 1);
 
@@ -111,6 +113,25 @@ template <typename T> unsigned getField(const T &w, unsigned lsb, unsigned n) {
     v |= unsigned(x) << b;
   }
   return v;
+}
+
+// A uop's payload: its id in the low 16 bits (the admission bits are its
+// low PA), the rest a hash of the id, so every payload bit is compared.
+uint32_t payWord(uint64_t id, unsigned w) {
+  uint64_t x = id * 0x9E3779B97F4A7C15ull + (w + 1) * 0xBF58476D1CE4E5B9ull;
+  x ^= x >> 31; x *= 0x94D049BB133111EBull; x ^= x >> 29;
+  return w == 0 ? uint32_t(id & 0xffffu) | uint32_t(x << 16) : uint32_t(x);
+}
+uint32_t lowBits(uint32_t v, unsigned n) { return n >= 32 ? v : v & ((1u << n) - 1); }
+template <typename T> void setPay(T &w, unsigned lsb, uint64_t id) {
+  for (unsigned b = 0; b < P; b += 32) setField(w, lsb + b, std::min(32u, P - b), payWord(id, b / 32));
+}
+template <typename T> bool payMatches(const T &w, unsigned lsb, uint64_t id) {
+  for (unsigned b = 0; b < P; b += 32) {
+    const unsigned n = std::min(32u, P - b);
+    if (getField(w, lsb + b, n) != lowBits(payWord(id, b / 32), n)) return false;
+  }
+  return true;
 }
 
 CgRun cg;   // --cg <scenario> <vcd>: a clock-gating unit's bench (cg_trace.h)
@@ -194,11 +215,14 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
         if (fresh[i].second == fresh[j].second) { std::swap(fresh[i], fresh[j]); i = fresh.size(); break; }
   dut->enq_v_cq01h = 0;
   dut->enq_slot_cq01h = 0;
+  for (unsigned k = 0; k != E; ++k) setField(dut->enq_px_cq01h, k * PX, PX, 0);
   for (unsigned k = 0; k != fresh.size(); ++k) {
     dut->enq_v_cq01h |= 1u << k;
     setField(dut->enq_slot_cq01h, k * LS, LS, fresh[k].second);
-    setField(dut->enq_pay_cq01h, k * P, P, fresh[k].first & 0xffffu);
+    setPay(dut->enq_pay_cq01h, k * P, fresh[k].first);
   }
+  // pc-high: one arrival carries pc[48], a bit the payload drops (OA 622).
+  if (control == "pc-high" && !fresh.empty()) setField(dut->enq_px_cq01h, 1, 1, 1);
   arrivals += fresh.size();
   // The stale arrivals: one per spare port for each slot flushed now (or,
   // under keep-across-flush, for each slot flushed at the last drive),
@@ -218,7 +242,7 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
     while (port != E && used + next_fresh < DQ_Q && held_s + in_slot < DQ_D) {
       dut->enq_v_cq01h |= 1u << port;
       setField(dut->enq_slot_cq01h, port * LS, LS, s);
-      setField(dut->enq_pay_cq01h, port * P, P, 0xdead);
+      setPay(dut->enq_pay_cq01h, port * P, 0xdead);
       ++port;
       ++used;
       ++in_slot;
@@ -248,11 +272,11 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
       if (!v) continue;
       ++heads;
       if (k < R) {
-        const unsigned g = getField(dut->head_pay_cq02h, (s * R + k) * P, P);
-        if (g != (want[k] & 0xffffu)) fail("head payload differs", s, g, unsigned(want[k] & 0xffffu));
+        if (!payMatches(dut->head_pay_cq02h, (s * R + k) * P, want[k]))
+          fail("head payload differs", s, getField(dut->head_pay_cq02h, (s * R + k) * P, 16), unsigned(want[k] & 0xffffu));
       } else {
         const unsigned g = getField(dut->head_adm_cq02h, (s * (H - R) + k - R) * PA, PA);
-        if (g != (want[k] & ((1u << PA) - 1))) fail("head admission bits differ", s, g, unsigned(want[k] & ((1u << PA) - 1)));
+        if (g != lowBits(payWord(want[k], 0), PA)) fail("head admission bits differ", s, g, lowBits(payWord(want[k], 0), PA));
       }
     }
     total += unsigned(e.now[s].size());
