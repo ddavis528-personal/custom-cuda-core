@@ -36,6 +36,18 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+0. IN GATE f45335ab0 (scoped): 7ca85a7c0 dcu_park late age + asserts
+   (its first gate failed CG-4: per-entry 4-flop age gates) + 6d88acc2a
+   (0/1-step counters, one 49-flop gate; cg/ngd unit clean) + 5a3fc1c61
+   model per-slot fill hold (MA on DI-166). cm128 e=7 400k with it: 0 CHECK,
+   rsp-stage max 29 (was breach >52 at 365k). Trace checks for MA: (a) level
+   up on park age 11-14, new lookups only within 5 cycles of its rise (in
+   flight); (b) promisedfill 0 throughout. Debug patch t29/dbg-diff3.patch.
+   Next: DI-167 to MA (not TI first): (a), (b), rerun, R_f = 2 from the
+   fill-buffer turnaround >= 9 (4 bufs x 4 merges / 9), drain term
+   ceil(48/2)=24, bound 64 (beats-only gives R_f=4, fails require < LOOKUPS);
+   RTL dcu_rarb also holds every go on a timed fill: needs a per-slot count.
+   Keep CHECK at 52 until MA's value lands.
 0. PUSHED 8fb947405 (SCOPED PASS 11/31): SWEEP-3 source aee89824 merged
    (f93f759b5) + DCU park fixes under ECC inject (DI-164): (a) clean re-read
    retires an unmerged CE entry (ce_drop), (b) CE merges into a stay/in-flight
@@ -252,6 +264,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 Sweep 12-05: MI 186, MA 467, AR 506, OA 620, TI 743, OI 524, DA 141, RA 210,
 RI 128, WA 102, IS 212, CP 167, WI 64, PI 19, SW 7 (SWEEP-1 src 99914fa7, in branch), Conventions 24.
 MI-163 (answers DI-160: MIU holds as contracted, 2-cycle reaction = 8 lookups) to acknowledge in the next DI row; TI-740 checked: no hard-coded 32/215 in the model.
-DI tab last DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
+DI tab last DI-166 (m8yvbw8rqgz.309728, rev 205); DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
