@@ -454,6 +454,21 @@
    "why": "The exhausted bits and their output copies (exh, exho; 16 flops): aldc & |exh enables on any accept while any exh is set, since the accepted entry is the input acc_e (CG-5); narrowing needs the entry index on acc_ld, widening the one internal lead. Measured 73% (high); medium passes. WA's re:WI-55 (rev 119), re:WI-56 (rev 120), re:WI-57 (rev 121) and re:WI-59 (rev 122, the drain stimulus as MIU sends it) grant it (WI-55, WI-56, WI-57, WI-59). Floors 2 under measured at 961d74fd7, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
    "by": "WI",
    "date": "2026-12-05"
+  },
+  {
+   "module": "rau_admit",
+   "rule": "CG-3",
+   "target": "nolo_q_ca02h",
+   "enable": "nol_en_ca02h",
+   "floor_pct": {
+    "high": 26
+   },
+   "measured_pct": {
+    "high": 28
+   },
+   "why": "No-live-CTA bits (nolo; 8 flops): dr1 enables on any drain, but nol changes only at a grid's last drain, and only the drain says which drain that is; aldc enables while any entry is live. Measured 28% (high); medium is within the module budget. WA's re:WI-56 (rev 120), re:WI-59 (rev 122) and re:WI-60 (rev 123) grant it (WI-56, WI-59, WI-60). Floor 2 under measured at 961d74fd7; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+   "by": "WI",
+   "date": "2026-12-05"
   }
  ]
 }
