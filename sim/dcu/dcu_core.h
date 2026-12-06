@@ -205,10 +205,11 @@ struct Config {
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
-  /// Pricing knob (DI-169): every go is held this many cycles from a fill's
-  /// F, while dcu_rarb has no count for it (fpend: 2 is the RTL's F and
-  /// F+1, 1 is F alone, 0 the count known from F); CCV_DCU_FILL_UNLISTED.
-  unsigned fill_unlisted = 0;
+  /// h, CCV_DCU_FILL_HOLD (MA on DI-169 (a)): every go is held this many
+  /// cycles from a fill's F, while dcu_rarb has no count for it (its F
+  /// alone: the lead at F+1 carries the count). 1 until TI's param lands;
+  /// 2 has no bound, 0 needs the count a cycle ahead of the payload.
+  unsigned fill_hold = 1;
   unsigned park_w_fill = ccv::prov::kDcuParkWFill;   ///< a fill answer's, W_f (CCV_DCU_PARK_W_FILL; MA rev 422, AR 501)
   unsigned lat_guar = ccv::kLatSlotGuar;   ///< CCV_LAT_SLOT_GUAR, lambda: the level's path to MIU (TI-718: 2, no link stage)
   /// max(CCV_MIU_SLOT_HORIZON, CCV_DCU_FILL_SLOT_HORIZON): the slots' horizon
@@ -349,7 +350,7 @@ private:
   Hooks &h_;
   Pipe pipe_ = Pipe::A;
   uint64_t now_ = 0;
-  uint64_t fill_at_ = ~0ull;   ///< the last fill's F (fill_unlisted)
+  uint64_t fill_at_ = ~0ull;   ///< the last fill's F (fill_hold)
   Stats st_;
 
   // ---- the arrays: tags, state, LRU, data -----------------------------------

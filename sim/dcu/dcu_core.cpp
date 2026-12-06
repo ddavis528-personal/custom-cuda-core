@@ -425,7 +425,7 @@ bool Core::parkReread(unsigned b) {
     for (const Rsp &x : late_) nfill += x.fid >= 0 && !x.parked;
     for (auto r = timed_.begin(); r != timed_.end() && r->first <= at; ++r)
       nfill += r->second.fid >= 0;
-    if (fill_at_ != ~0ull && now_ < fill_at_ + c_.fill_unlisted) nfill = kSlots;   // DI-169 pricing
+    if (fill_at_ != ~0ull && now_ < fill_at_ + c_.fill_hold) nfill = kSlots;   // a fill's F holds every go: no count yet (MA on DI-169 (a))
   }
   // The go takes the first free slot whose credits exceed its promises
   // (MA rev 467 (2), DI-159: dcu_rarb's k-th wanting bank to the k-th such
