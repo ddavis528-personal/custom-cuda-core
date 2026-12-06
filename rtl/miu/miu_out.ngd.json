@@ -1,0 +1,161 @@
+{
+  "module": "miu_out",
+  "ports": {
+    "am_cm13h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_rsp's R1 flops (MA rev 459, re:MI-158 (2))"
+    },
+    "cb_cm13h": {
+      "arrival": 0.4,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_rcap's capture flops; the parent's read_data fanout tree puts miu_out's loads (the miu_ecc inputs) on its first level, the 16 miu_ext loads behind them at 1.5 (MA rev 459, re:MI-158 (1); read_data then 25.0 to the valid flop). When the assembled miu's unit exists, its convergence holds the split; fallback (c), the withhold a cycle later, as a row to TI"
+    },
+    "cg_cm14h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "OOE's credit return for ccv_miu_ooe_cmpl, off the end's boundary flop with no logic on the crossing; ccv_common_cr_cnt needs it by 10, 8.8 measured (MA rev 459, re:MI-158 (2))"
+    },
+    "dr_cm13h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_rsp's R1 flops (MA rev 459, re:MI-158 (2))"
+    },
+    "dv_cm13h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_rsp's R1 flops (MA rev 459, re:MI-158 (2))"
+    },
+    "lc_cm14h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_late's flops (MA rev 459, re:MI-158 (2))"
+    },
+    "ld_cm14h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_late's flops (MA rev 459, re:MI-158 (2))"
+    },
+    "li_cm14h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_late's flops (MA rev 459, re:MI-158 (2))"
+    },
+    "ll_cm12h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "a lead from its sender's flop (miu_rcap's rv, miu_late's dl_cm04h (* keep *) copy), flopped here as the valid's enable (CG-5) (MA rev 459, re:MI-158 (2), (3))"
+    },
+    "lm_cm14h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_late's flops (MA rev 459, re:MI-158 (2))"
+    },
+    "lt_cm14h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_late's flops (MA rev 459, re:MI-158 (2))"
+    },
+    "lv_cm13h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_late's flops (MA rev 459, re:MI-158 (2))"
+    },
+    "ps_cm13h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_rsp's R1 flops (MA rev 459, re:MI-158 (2))"
+    },
+    "rd_cm13h": {
+      "arrival": 0.4,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_rcap's capture flops; the parent's read_data fanout tree puts miu_out's loads (the miu_ecc inputs) on its first level, the 16 miu_ext loads behind them at 1.5 (MA rev 459, re:MI-158 (1); read_data then 25.0 to the valid flop). When the assembled miu's unit exists, its convergence holds the split; fallback (c), the withhold a cycle later, as a row to TI"
+    },
+    "ri_cm13h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_rsp's R1 flops (MA rev 459, re:MI-158 (2))"
+    },
+    "rt_cm13h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_rsp's R1 flops (MA rev 459, re:MI-158 (2))"
+    },
+    "rv_cm12h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "a lead from its sender's flop (miu_rcap's rv, miu_late's dl_cm04h (* keep *) copy), flopped here as the valid's enable (CG-5) (MA rev 459, re:MI-158 (2), (3))"
+    },
+    "xs_cm13h": {
+      "arrival": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "from miu_rsp's R1 flops (MA rev 459, re:MI-158 (2))"
+    },
+    "cr_cm14h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "straight from flops (MIU tab Port NGD budgets: MIU module outputs out 0; MA rev 459, re:MI-158 (2))"
+    },
+    "cv_cm14h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "straight from flops (MIU tab Port NGD budgets: MIU module outputs out 0; MA rev 459, re:MI-158 (2))"
+    },
+    "dr_cm15h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "straight from flops (MIU tab Port NGD budgets: MIU module outputs out 0; MA rev 459, re:MI-158 (2))"
+    },
+    "lm_cm15h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "straight from flops (MIU tab Port NGD budgets: MIU module outputs out 0; MA rev 459, re:MI-158 (2))"
+    },
+    "mc_cm15h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "straight from flops (MIU tab Port NGD budgets: MIU module outputs out 0; MA rev 459, re:MI-158 (2))"
+    },
+    "ri_cm15h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "straight from flops (MIU tab Port NGD budgets: MIU module outputs out 0; MA rev 459, re:MI-158 (2))"
+    },
+    "rt_cm15h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "straight from flops (MIU tab Port NGD budgets: MIU module outputs out 0; MA rev 459, re:MI-158 (2))"
+    },
+    "wh_cm14h": {
+      "required": 0.0,
+      "by": "MA",
+      "date": "2026-12-05",
+      "why": "straight from flops (MIU tab Port NGD budgets: MIU module outputs out 0; MA rev 459, re:MI-158 (2))"
+    }
+  }
+}

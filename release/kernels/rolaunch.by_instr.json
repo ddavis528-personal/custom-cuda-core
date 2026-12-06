@@ -1014,28 +1014,12 @@
     "payload_lo": 96,
     "payload_hi": 0
    }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1100,
-   "pid": 1004,
-   "tid": 0,
-   "args": {
-    "instr_uid": 4611686018427387908,
-    "unit": "instr",
-    "channel_id": 9,
-    "payload_lo": 262144,
-    "payload_hi": 7864320
-   }
   }
  ],
  "displayTimeUnit": "ns",
  "ccv": {
   "schema_version": 2,
   "schema_hash": "1706ebfd671be4cc",
-  "events": 96
+  "events": 94
  }
 }

@@ -307,15 +307,6 @@
    }
   },
   {
-   "name": "thread_name",
-   "ph": "M",
-   "pid": 3,
-   "tid": 43,
-   "args": {
-    "name": "ccv_miu_rau_ready"
-   }
-  },
-  {
    "name": "process_name",
    "ph": "M",
    "pid": 1,
@@ -2771,38 +2762,6 @@
    }
   },
   {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1102,
-   "pid": 3,
-   "tid": 9,
-   "args": {
-    "instr_uid": 4611686018427387908,
-    "unit": "ccv_ooe_miu_memop",
-    "channel_id": 9,
-    "payload_lo": 262144,
-    "payload_hi": 7864320
-   }
-  },
-  {
-   "name": "EV_CH_XFER",
-   "cat": "load_bearing",
-   "ph": "i",
-   "s": "t",
-   "ts": 1104,
-   "pid": 3,
-   "tid": 43,
-   "args": {
-    "instr_uid": 0,
-    "unit": "ccv_miu_rau_ready",
-    "channel_id": 43,
-    "payload_lo": 0,
-    "payload_hi": 0
-   }
-  },
-  {
    "name": "EV_RCU_KILL_ACK",
    "cat": "load_bearing",
    "ph": "i",
@@ -2885,6 +2844,6 @@
  "ccv": {
   "schema_version": 2,
   "schema_hash": "1706ebfd671be4cc",
-  "events": 159
+  "events": 157
  }
 }
