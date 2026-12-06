@@ -3262,7 +3262,10 @@ private:
     for (unsigned b = 0; b != 4; ++b) old |= uint32_t(old_line[off + b]) << (8 * b);
     const uint32_t m = k_.brk == "stpred-whole-word" ? ~0u : j.active;
     const uint32_t v = (old & ~m) | (j.pdata & m);
-    if (const MemAcc *o = xferAcc(rec(j.tid, "miu"), j.tid))
+    // From a core-fatal UE on (DI-98, MA rev 343) memory is no longer the
+    // program's: a store acked but never merged is the error itself, so the
+    // data checks against ccv-sim stop. Checks only, never a decision.
+    if (const MemAcc *o = k_.mce_raised ? nullptr : xferAcc(rec(j.tid, "miu"), j.tid))
       if (o->val != v)
         k_.fail("miu: seq %llu P%u merged %08x into %llx, oracle %08x",
                 (unsigned long long)uidSeq(j.tid),
@@ -3303,7 +3306,7 @@ private:
         const Line &ln = job_.got.at(a / kLine * kLine);
         uint32_t v = 0;
         for (unsigned b = 0; b != 4; ++b) v |= uint32_t(ln[a % kLine + b]) << (8 * b);
-        if (const MemAcc *o = xferAcc(r, job_.tid))
+        if (const MemAcc *o = k_.mce_raised ? nullptr : xferAcc(r, job_.tid))   // DI-98
           if (o->val != v)
             k_.fail("miu: seq %llu P%u loaded %08x from %llx, oracle %08x",
                     (unsigned long long)uidSeq(job_.tid), r->xferPred(uidSub(job_.tid)), v,
@@ -3320,7 +3323,7 @@ private:
         uint32_t v = 0;
         for (unsigned b = 0; b != job_.bytes; ++b) v |= uint32_t(ln[off + b]) << (8 * b);
         // What came back from memory, against what ccv-sim loaded.
-        if (r)
+        if (r && !k_.mce_raised)   // DI-98: none past a core-fatal UE
           for (const MemAcc &a : r->mem)
             if (a.lane == l && !a.write && a.val != v)
               k_.fail("miu: seq %llu lane %u loaded %08x, oracle %08x",
