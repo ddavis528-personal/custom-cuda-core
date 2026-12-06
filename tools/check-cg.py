@@ -212,6 +212,13 @@ RPT = "ccv_common_rpt"
 # one not marked to be preserved. Every flow here and in check-ngd reads the
 # RTL this way, so all count the same flops.
 KEEP_FLOPS = ["proc", "setattr -set keep 1 a:keep %ci1 t:$*dff* %i"]
+# Synthesis to generic gates, the measurements' own ABC mapping after it
+# (check-ngd's map to ngd.genlib, check-cg's enable depths). -noabc: from
+# Yosys 0.38 synth ends in a full area-oriented abc where it ran abc -fast,
+# and what that pass restructures (a carry chain rippled: a 9-bit add 14.0
+# NGD where 0.33's flow read 9.82) the delay mapping after it cannot undo;
+# without it 0.71 reads 9.82 again, a 16-bit compare 7.86 (0.33: 8.36).
+SYNTH = "synth -flatten -noabc -top %s"
 RPT_CONTROL = ("valid_q", "wake_q", "credit_q", "stall_q", "rst_n_q")
 RPT_BOUNDARY = ("bnd_lead_q",)
 
@@ -219,6 +226,10 @@ _spec = importlib.util.spec_from_file_location(
     "lint_rtl", os.path.join(ROOT, "tools", "lint-rtl.py"))
 lint = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lint)
+_sspec = importlib.util.spec_from_file_location(
+    "ccv_slang", os.path.join(ROOT, "tools", "ccv_slang.py"))
+slang = importlib.util.module_from_spec(_sspec)
+_sspec.loader.exec_module(slang)
 _lspec = importlib.util.spec_from_file_location(
     "ccv_links", os.path.join(ROOT, "tools", "ccv_links.py"))
 links = importlib.util.module_from_spec(_lspec)
@@ -488,6 +499,13 @@ SYNTH_CACHE = os.path.join(ROOT, "build", "synth-cache")
 _YOSYS_VERSION = []
 
 
+# Each way a Yosys read names an include directory, for the cache key's
+# selftest (20b): read_verilog's, and read_slang's four.
+READ_FORMS = ["read_verilog -sv -Iinc", "read_slang -I inc",
+              "read_slang --include-directory inc", "read_slang --include-directory=inc",
+              "read_slang +incdir+inc"]
+
+
 def synth_key(cmds, root, version, shim=None):
     """The cache key of Yosys `cmds` run in `root`: the script, Yosys's
     version, and every file it reads (named on it, or in an -I directory),
@@ -500,14 +518,35 @@ def synth_key(cmds, root, version, shim=None):
     paths = set()
     if shim:
         paths.add(shim)
+
+    def add_dir(d):
+        d = os.path.join(root, d)
+        if os.path.isdir(d):
+            paths.update(os.path.join(d, f) for f in os.listdir(d)
+                         if os.path.isfile(os.path.join(d, f)))
+
     for c in cmds:
-        for t in c.split():
-            if t.startswith("-I") and os.path.isdir(os.path.join(root, t[2:])):
-                d = os.path.join(root, t[2:])
-                paths |= {os.path.join(d, f) for f in os.listdir(d)
-                          if os.path.isfile(os.path.join(d, f))}
+        ts = c.split()
+        for i, t in enumerate(ts):
+            nxt = ts[i + 1] if i + 1 < len(ts) else ""
+            # An include or library directory, in each spelling read_verilog
+            # (-I<dir>) and read_slang (-I <dir>, --include-directory[=]<dir>,
+            # +incdir+<dir>[+<dir>], -y/--libdir <dir>) take: every file in it.
+            if t.startswith("-I") and len(t) > 2:
+                add_dir(t[2:])
+            elif t in ("-I", "--include-directory", "--isystem", "-y", "--libdir"):
+                add_dir(nxt)
+            elif t.startswith(("--include-directory=", "--isystem=", "--libdir=")):
+                add_dir(t.split("=", 1)[1])
+            elif t.startswith("+incdir+"):
+                for d in t[len("+incdir+"):].split("+"):
+                    if d:
+                        add_dir(d)
             elif os.path.isfile(os.path.join(root, t)):
                 paths.add(os.path.join(root, t))
+            elif t.startswith(("--libfile=", "-v=")) and os.path.isfile(
+                    os.path.join(root, t.split("=", 1)[1])):
+                paths.add(os.path.join(root, t.split("=", 1)[1]))
     for f in sorted(paths):
         r = os.path.relpath(f, root)
         h.update((f if r.startswith("..") else r).encode() + b"\0")
@@ -543,6 +582,42 @@ def yosys_json(cmds, out):
     except OSError:
         pass
     return subprocess.CompletedProcess([], 0, "", "")
+
+
+def unit_read(module, files, blackbox=(), params=None, defines=()):
+    """A unit's read (ccv_slang): its files whole, `blackbox` (files read for
+    their ports, library cells and leaves) as shells, `module` elaborated at
+    `params`, its assertions removed, its (* keep *) flops kept."""
+    files = ["rtl/ccv_assert_pkg.sv"] + list(files)
+    return [slang.read_cmd(files, module, params, defines, slang.shells(files, blackbox)),
+            "hierarchy -top %s" % module, "chformal -remove"] + KEEP_FLOPS
+
+
+def stamp_params(jf, top, files, blackbox=(), params=None, defines=()):
+    """Write into netlist `jf` its top's parameter values, as read_verilog's
+    netlists carried them (parameter_default_values), from a probe
+    (ccv_slang.probe): unit_key and every key here read them there."""
+    pj = jf + ".probe.json"
+    r = yosys_json(slang.probe(top, ["rtl/ccv_assert_pkg.sv"] + list(files), params, defines,
+                               blackbox), pj)
+    if r.returncode:
+        return r
+    pv = slang.probe_params(json.load(open(pj)))
+    os.remove(pj)
+    d = json.load(open(jf))
+    d["modules"][top]["parameter_default_values"] = pv
+    with open(jf + ".tmp", "w") as f:
+        json.dump(d, f)
+    os.replace(jf + ".tmp", jf)
+    return r
+
+
+def unit_json(module, files, blackbox, params, defines, cmds, jf):
+    """unit_read, then `cmds`, as netlist `jf` with its top's parameters."""
+    r = yosys_json(unit_read(module, files, blackbox, params, defines) + list(cmds), jf)
+    if r.returncode:
+        return r
+    return stamp_params(jf, module, files, blackbox, params, defines)
 
 
 def jobs():
@@ -1515,19 +1590,10 @@ class Unit:
     def synth(self):
         os.makedirs(self.dir, exist_ok=True)
         s = self.spec
-        defs = " ".join("-D%s" % d for d in s.get("defines", []))
-        files = ["rtl/ccv_assert_pkg.sv"] + s["files"]
-        cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-                % (defs, " ".join(files))]
-        for bb in sorted(s.get("blackbox", {})):
-            cmds.append("read_verilog -sv -lib -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-                        % s["blackbox"][bb])
-        if s.get("params"):
-            cmds.append("chparam %s %s" % (" ".join(
-                "-set %s %s" % (k, v) for k, v in sorted(s["params"].items())), self.module))
-        cmds += ["hierarchy -top %s" % self.module, "chformal -remove"] + KEEP_FLOPS + [
-                 "synth -flatten -top %s" % self.module]
-        r = yosys_json(cmds, os.path.join(self.dir, "net.json"))
+        bb = [s["blackbox"][b] for b in sorted(s.get("blackbox", {}))]
+        jf = os.path.join(self.dir, "net.json")
+        r = unit_json(self.module, s["files"], bb, s.get("params"), s.get("defines", []),
+                      [SYNTH % self.module], jf)
         if r.returncode:
             raise SystemExit("check-cg: unit %s: yosys failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
@@ -2386,30 +2452,19 @@ def inner_helpers():
 # leaves -lib took 311 s, of which proc about 4%; no synthesis runs.
 
 
-def read_cmds(files, blackbox=(), params=None, top=None, defines=(), lib=(), defer=False):
-    """The read every flow here and in check-ngd shares: the files, those
-    in `lib` read -lib (ports only), the library cells (`blackbox`, -lib
-    too), and `params` set on `top`. `defer` leaves the modules read whole
-    unelaborated until `hierarchy` derives each at its instances'
-    parameters, instead of elaborating each at its defaults first."""
-    ds = " ".join("-D%s" % d for d in defines)
-    full = [f for f in files if f not in lib]
-    if defer:
-        cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports "
-                "rtl/ccv_assert_pkg.sv" % ds]
-        if full:
-            cmds.append("read_verilog -sv -formal -defer %s -Irtl/include -Irtl/generated "
-                        "-Irtl/top/ports %s" % (ds, " ".join(full)))
-    else:
-        cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-                % (ds, " ".join(["rtl/ccv_assert_pkg.sv"] + full))]
-    for f in [f for f in files if f in lib] + list(blackbox):
-        cmds.append("read_verilog -sv -lib %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-                    % (ds, f))
-    if params:
-        cmds.append("chparam %s %s" % (" ".join(
-            "-set %s %s" % (k, v) for k, v in sorted(params.items())), top))
-    return cmds
+def read_cmds(files, blackbox=(), params=None, top=None, defines=(), lib=()):
+    """A read of a hierarchy whole (ccv_slang): the files, those in `lib`
+    and the library cells (`blackbox`) as shells, `params` on `top`. slang
+    flattens what it elaborates; cg.Structure reads a hierarchy level by
+    level instead."""
+    full = ["rtl/ccv_assert_pkg.sv"] + [f for f in files if f not in lib]
+    return [slang.read_cmd(full, top, params, defines,
+                           slang.shells(full, [f for f in files if f in lib] + list(blackbox)))]
+
+
+def slang_modules(files):
+    """Every module the files define."""
+    return sorted({n for f in files for n in slang.modules_of(f)})
 
 
 STRUCT_CMDS = ["proc", "chformal -remove"]
@@ -2473,7 +2528,7 @@ class Structure:
     parameter overrides. `top` is the read's top, as the netlist names it."""
 
     def __init__(self, name, top, files, blackbox=(), params=None, defines=(), keep=(),
-                 build=None):
+                 build=None, extra=()):
         """`build`: the caller's own build directory (check-ngd's, build/ngd),
         so no check writes under another's, which the gate may clear once
         that check is done; check-cg's by default."""
@@ -2496,26 +2551,101 @@ class Structure:
                     and not re.search(r"\b(package|interface)\b", raw)):
                 lib.add(f)
         self.lib_files = lib
+        self.where, self.keep, self.extra = where, set(keep), list(extra)
+        self.bbmods = {}
+        for f in self.blackbox:
+            for n in slang.modules_of(f):
+                self.bbmods.setdefault(n, f)
         work = os.path.join(build or BUILD, "struct_" + name)
         os.makedirs(work, exist_ok=True)
-        jf = os.path.join(work, "struct.json")
-        self.cmds = read_cmds(files, blackbox, params, top, defines, lib, defer=True) + [
-            "hierarchy -top %s" % top] + STRUCT_CMDS
-        t0 = time.time()
-        r = yosys_json(self.cmds, jf)
-        self.seconds = time.time() - t0
-        if r.returncode:
-            raise SystemExit("check-cg: %s: the structural read failed:\n%s"
-                             % (name, (r.stdout + r.stderr)[-2000:]))
-        self.mods = json.load(open(jf))["modules"]
-        # Read: nothing reads the file again (DA, 2026-11-09).
-        clean_unit_build(work)
+        self.work = work
         libmods = {n for n, w in where.items() if w in lib}
-        bb = {m for m, v in self.mods.items() if v.get("attributes", {}).get("blackbox")}
-        # Leaves read -lib, at their own parameters or (dynports) derived.
-        self.leaf = {m for m in bb if src_name(m) in libmods}
-        self.lib = bb - self.leaf
-        self.top = next(m for m, v in self.mods.items() if v.get("attributes", {}).get("top"))
+        t0 = time.time()
+        # Level by level (ccv_slang): each module derived at its instances'
+        # parameters is read alone, every other module a shell, so each
+        # child is a cell carrying its every parameter's value; a child
+        # read whole is then read at those. Named as Yosys's hierarchy named
+        # them, $paramod\<module>\<p>=<v>..., the top by its own name.
+        self.mods, self.leaf, self.lib = {}, set(), set()
+        self.cmds = None
+        self.top = top
+        todo = [(top, None, dict(params or {}))]
+        named = {}
+        while todo:
+            mod, mn, pv = todo.pop()
+            if mn in self.mods:
+                continue
+            kind = "lib" if mod in self.bbmods else ("leaf" if mod in libmods else "full")
+            m = self._level(mod, pv if mn is None else
+                            {k: slang.sv_value(v) for k, v in pv.items()},
+                            shell_self=(kind != "full"))
+            if mn is None:
+                # The top: its values from a probe, as a unit's (stamp_params).
+                mn = top
+                m["parameter_default_values"] = self._probe(top, pv)
+            else:
+                m["parameter_default_values"] = pv
+                m.setdefault("attributes", {}).pop("top", None)
+            if kind != "full":
+                m.setdefault("attributes", {})["blackbox"] = "1"
+                m["cells"] = {}
+                (self.lib if kind == "lib" else self.leaf).add(mn)
+            self.mods[mn] = m
+            for cn, c in m.get("cells", {}).items():
+                t = c["type"].lstrip("\\")
+                if t not in texts and t not in self.bbmods:
+                    continue
+                cp = c.get("parameters", {})
+                key = (t, tuple(sorted(cp.items())))
+                if key not in named:
+                    named[key] = "$paramod\\%s%s" % (t, "".join(
+                        "\\%s=%s" % kv for kv in sorted(cp.items()))) if cp else t
+                c["type"] = named[key]
+                todo.append((t, named[key], cp))
+        self.mods[top].setdefault("attributes", {})["top"] = "1"
+        self.seconds = time.time() - t0
+        # Read: nothing reads the files again (DA, 2026-11-09).
+        clean_unit_build(work)
+
+    def level_files(self, mod, keep=(), shell_self=False):
+        """The read's files for `mod`'s level: every module a shell but `mod`
+        (unless `shell_self`) and `keep` (inner helpers, timed as its logic);
+        library cells too."""
+        whole = set(keep) | (set() if shell_self else {mod})
+        fs = [slang.shell(f, whole) for f in ["rtl/ccv_assert_pkg.sv"] + self.files]
+        return fs + slang.shells(fs, self.blackbox)
+
+    def level_cmds(self, mn, keep=()):
+        """The read of level `mn` (a name in self.mods) alone, its children
+        shells but `keep`, at its parameters: what check-ngd's time_level
+        synthesises."""
+        mod = src_name(mn)
+        pv = self.mods[mn].get("parameter_default_values") or {}
+        pv = dict(self.params or {}) if mn == self.top else \
+            {k: slang.sv_value(v) for k, v in pv.items()}
+        return [slang.read_cmd(self.level_files(mod, keep), mod, pv, self.defines),
+                "hierarchy -top %s" % mod]
+
+    def _level(self, mod, pv, shell_self=False):
+        jf = os.path.join(self.work, "level_%s.json" % hashlib.sha1(
+            repr((mod, sorted(pv.items()), shell_self)).encode()).hexdigest()[:16])
+        cmds = [slang.read_cmd(self.level_files(mod, shell_self=shell_self), mod, pv,
+                               self.defines), "hierarchy -top %s" % mod] + STRUCT_CMDS + \
+            self.extra
+        r = yosys_json(cmds, jf)
+        if r.returncode:
+            raise SystemExit("check-cg: %s: the structural read of %s failed:\n%s"
+                             % (self.name, mod, (r.stdout + r.stderr)[-2000:]))
+        return json.load(open(jf))["modules"][mod]
+
+    def _probe(self, mod, pv):
+        jf = os.path.join(self.work, "probe_%s.json" % mod)
+        r = yosys_json(slang.probe(mod, ["rtl/ccv_assert_pkg.sv"] + self.files, pv,
+                                   self.defines, self.blackbox), jf)
+        if r.returncode:
+            raise SystemExit("check-cg: %s: the parameters of %s failed:\n%s"
+                             % (self.name, mod, (r.stdout + r.stderr)[-2000:]))
+        return slang.probe_params(json.load(open(jf)))
 
     def cells(self, mn):
         """[(instance, module)] for each design child of `mn`, library cells
@@ -4395,12 +4525,16 @@ def selftest():
             open(os.path.join(rt, "inc", "w.svh"), "w").write("localparam int W = %d;\n" % w)
             open(os.path.join(rt, "top.sv"), "w").write('`include "w.svh"\n')
             open(os.path.join(rt, "tools", "shim", "yosys"), "w").write("shim\n")
-            keys.append(synth_key(["read_verilog -sv -Iinc top.sv"], rt, "Yosys 0",
-                                  os.path.join(rt, "tools", "shim", "yosys")))
+            keys.append([synth_key([r + " top.sv"], rt, "Yosys 0",
+                                   os.path.join(rt, "tools", "shim", "yosys"))
+                         for r in READ_FORMS])
     finally:
         shutil.rmtree(t)
-    expect(keys[0] == keys[1], "the synthesis cache keys one tree differently in two checkouts")
-    expect(keys[0] != keys[2], "the synthesis cache key missed a changed -I header")
+    for j, r in enumerate(READ_FORMS):
+        expect(keys[0][j] == keys[1][j], "the synthesis cache keys one tree differently in "
+               "two checkouts (%s)" % r)
+        expect(keys[0][j] != keys[2][j], "the synthesis cache key missed a changed header "
+               "its include directory holds (%s)" % r)
     heavy_selftest(expect)
     charged_budget_selftest(expect)
     macro_selftest(expect)

@@ -894,32 +894,16 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     return t
 
 
-def synth(name, top, files, blackbox=(), params=None, defines=(), flat=True, inner=()):
-    """A module at its parameters, as a Yosys JSON netlist: flattened, or
-    with its hierarchy kept, less the `inner` helpers, which are flattened
-    into their parents (a parameterised copy is $paramod\\<module>\\..., or
-    $paramod$<sha1>\\<module> when its parameter string is long; OI-69)."""
+def synth(name, top, files, blackbox=(), params=None, defines=()):
+    """A module at its parameters, flattened, as a Yosys JSON netlist with
+    its parameter values (cg.unit_json): the same read and script as
+    check-cg's unit, so one netlist serves both."""
     work = os.path.join(BUILD, name)
     os.makedirs(work, exist_ok=True)
     jf = os.path.join(work, "net.json")
-    cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-            % (" ".join("-D%s" % x for x in defines),
-               " ".join(["rtl/ccv_assert_pkg.sv"] + list(files)))]
-    for bb in blackbox:
-        cmds.append("read_verilog -sv -lib -Irtl/include -Irtl/generated -Irtl/top/ports %s" % bb)
-    if params:
-        cmds.append("chparam %s %s" % (" ".join(
-            "-set %s %s" % (k, v) for k, v in sorted(params.items())), top))
     # A register declared (* keep *) keeps its flops (NGD-7's copies), as
-    # in check-cg's flows (cg.KEEP_FLOPS).
-    cmds += ["hierarchy -top %s" % top, "chformal -remove"] + cg.KEEP_FLOPS
-    if not flat and inner:
-        cmds += ["setattr -mod -set keep_hierarchy 1 *",
-                 "setattr -mod -unset keep_hierarchy %s" % " ".join(
-                     "%s $paramod\\%s\\* $paramod$*\\%s" % (m, m, m) for m in sorted(inner))]
-        flat = True
-    cmds += ["synth %s-top %s" % ("-flatten " if flat else "", top)]
-    r = cg.yosys_json(cmds, jf)
+    # in check-cg's flows (cg.KEEP_FLOPS, in cg.unit_read).
+    r = cg.unit_json(top, files, blackbox, params, defines, [cg.SYNTH % top], jf)
     if r.returncode:
         raise SystemExit("check-ngd: %s: yosys failed:\n%s" % (name, (r.stdout + r.stderr)[-2000:]))
     return work, jf
@@ -986,22 +970,12 @@ def cr_go_paths(name, top, files, params=None, defines=()):
     if not any(re.search(r"\bmodule\s+(%s|%s|%s)\b" % (CR_GO, CR_SRC, CR_DST), t)
                for t in texts):
         return {}, set()
-    work = os.path.join(BUILD, "crgo_" + name)
-    os.makedirs(work, exist_ok=True)
-    jf = os.path.join(work, "struct.json")
-    cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-            % (" ".join("-D%s" % x for x in defines),
-               " ".join(["rtl/ccv_assert_pkg.sv"] + list(files)))]
-    if params:
-        cmds.append("chparam %s %s" % (" ".join(
-            "-set %s %s" % (k, v) for k, v in sorted(params.items())), top))
-    cmds += ["hierarchy -top %s" % top, "proc", "chformal -remove", "opt_clean"]
-    r = cg.yosys_json(cmds, jf)
-    if r.returncode:
-        raise SystemExit("check-ngd: %s: the structural read for the credit ends failed:\n%s"
-                         % (name, (r.stdout + r.stderr)[-2000:]))
-    mods = json.load(open(jf))["modules"]
-    cg.clean_unit_build(work)
+    # Structurally, level by level (cg.Structure), every module read whole
+    # (keep: none is a leaf read for its ports), with opt_clean so a port
+    # wired to a pin is the pin's own bits.
+    st = cg.Structure("crgo_" + name, top, files, (), params, defines,
+                      keep=cg.slang_modules(files), build=BUILD, extra=["opt_clean"])
+    mods = st.mods
     memo = {}
 
     def through(mn):
@@ -2314,9 +2288,16 @@ def time_level(tag, st, mn, kids, lib=LIB):
     `blackbox` before synthesis; leaves read -lib are already), its inner
     helpers flattened into it as its own logic. Nothing of a child is
     synthesised (Daniel, 2026-11-06)."""
-    whole = sorted(k for k in kids if k not in st.leaf)
-    cmds = list(st.cmds) + (["blackbox %s" % " ".join(whole)] if whole else []) + \
-        cg.KEEP_FLOPS + ["synth -flatten -top %s" % mn]
+    # Its inner helpers (and theirs) read whole, flattened into it; every
+    # other child a shell (cg.Structure.level_cmds).
+    inner, todo = set(), [t for _, t in st.cells(mn) if t not in kids]
+    while todo:
+        t = todo.pop()
+        if src_name(t) not in inner:
+            inner.add(src_name(t))
+            todo += [u for _, u in st.cells(t)]
+    cmds = st.level_cmds(mn, inner) + ["chformal -remove"] + cg.KEEP_FLOPS + [
+        cg.SYNTH % src_name(mn)]
     sub = os.path.join(BUILD, "h_" + tag, re.sub(r"\W", "_", mn)[:80] + "_" +
                        cg.hashlib.sha1(mn.encode()).hexdigest()[:8])
     os.makedirs(sub, exist_ok=True)
@@ -2325,6 +2306,16 @@ def time_level(tag, st, mn, kids, lib=LIB):
     if r.returncode:
         raise SystemExit("check-ngd: %s, level %s: yosys failed:\n%s"
                          % (tag, src_name(mn), (r.stdout + r.stderr)[-2000:]))
+    # Its children's cells by the structure's names for them ($paramod\...),
+    # as the read named each instance's derived module.
+    d = json.load(open(jf))
+    own = st.mods[mn].get("cells", {})
+    for cn, c in d["modules"][src_name(mn)].get("cells", {}).items():
+        sc = own.get(cn)
+        if sc is not None and src_name(sc["type"]) == c["type"].lstrip("\\"):
+            c["type"] = sc["type"]
+    with open(jf, "w") as f:
+        json.dump(d, f)
     TIMED_ALONE.append(mn)
     t = map_and_time(sub, jf, set(kids) | st.lib, lib, keep=True)
     # Timed: the Timing holds all that is read of it (DA, 2026-11-09).
@@ -3885,19 +3876,22 @@ def selftest():
     #    Per-field lead budgets at a zero-cycle end (DA tab rev 116: "RCU
     #    in-side 13 on the four lead fields; OOE's out-side on them declared
     #    required 0 ... (0 + 13 <= 25)"). ngd_fx_lblk's lead_f takes a 4-bit
-    #    multiply (12.96 NGD): over the port's default 12 with no field
-    #    entry; within the 13 its own arrival 12.0 leaves; over it at 13.6
+    #    multiply ORed with its input shifted (ngd_fx_dsto: 13.0 NGD on Yosys
+    #    0.71, where the multiply alone maps to 12.0): over the port's
+    #    default 12 with no field
+    #    entry; within the 13 its own arrival 12.0 leaves; over it at 13.7
     #    with one INV stage of fanout (F), the failure naming the field. The
     #    port's budget still holds the payload's other bits: a 4-bit
     #    multiply on them (V 4) fails as those bits, not as lead_f.
-    dst4 = funit("fx_dst4", "ngd_fx_dst", {"W": 4})
+    dst4 = funit("fx_dst4", "ngd_fx_dsto", {"W": 4})
+    dst2o = funit("fx_dst2o", "ngd_fx_dsto", {"W": 2})
     lf12 = {("ngd_fx_lblk", "r_payload.lead_f"): dict(why, arrival=12.0)}
     for tag, v, fan, b, want in (("l_port", 2, 0, none, "a zero-cycle end held to its port"),
                                  ("l_ok", 2, 0, Budgets(extra=lf12), None),
                                  ("l_fan", 2, 1, Budgets(extra=lf12), "lead field lead_f"),
                                  ("l_rest", 4, 0, Budgets(extra=lf12), "outside the lead")):
         lay = {"r": {"lead_f": (2 * v, 8)}}
-        _, f = block_check("fx_" + tag, "ngd_fx_lwrp", files, [], b, [dst2, dst4],
+        _, f = block_check("fx_" + tag, "ngd_fx_lwrp", files, [], b, [dst2o, dst4],
                            block="ngd_fx_lblk", params={"W": 4, "V": v, "F": fan}, ends=[],
                            budgeted={"r"}, layout=lay)
         if want is None:
@@ -3906,7 +3900,7 @@ def selftest():
                    "refused, or tests nothing: %s" % (dst4.t.ir["a"], f))
         else:
             expect(len(f) == 1 and "input r_payload" in f[0] and want in f[0]
-                   and (tag != "l_fan" or "13.6 NGD in, over the 13" in f[0]),
+                   and (tag != "l_fan" or "13.7 NGD in, over the 13" in f[0]),
                    "a lead field over its budget, or the payload's other bits over the "
                    "port's (%s), passed, or failed otherwise: %s" % (tag, f))
     #    The keys: a channel-wide entry covers every slot, a slot's own wins;
@@ -3959,14 +3953,15 @@ def selftest():
     #    Wake (AR's rev 336, RI-25 (4) (b)): kill_valid, on the tap list,
     #    goes into the block clock's wake (ngd_fx_wclk standing for
     #    ccv_common_clk) and straight into kv_q. Its tap, and the x_wake
-    #    beside it, are held to 12 into the wake flop: 11.7 passes (N 4, G
-    #    8), where the tap off the list is refused as any input into logic;
-    #    the fixture's first step over 12, 12.9 (N 80, G 5), fails both.
+    #    beside it, are held to 12 into the wake flop: 11.7 passes (N 64, G
+    #    32), where the tap off the list is refused as any input into logic;
+    #    a step over 12, 12.9 (N 32, G 48), fails both (Yosys 0.71's sizes;
+    #    0.33's were N 4, G 8 and N 80, G 5).
     #    The tap excuses only the wake path: glue on kill_valid's data load
     #    (DG) is refused, as is another input, oth, ORed into the wake (OI).
     ktap = {"kill_valid": ("ngd_fx_wclk", "wake")}
-    for tag, n, g, dg, oi in (("kv", 4, 8, 0, 0), ("kv_13", 80, 5, 0, 0),
-                              ("kv_dg", 4, 8, 1, 0), ("kv_oi", 4, 8, 0, 1)):
+    for tag, n, g, dg, oi in (("kv", 64, 32, 0, 0), ("kv_13", 32, 48, 0, 0),
+                              ("kv_dg", 64, 32, 1, 0), ("kv_oi", 64, 32, 0, 1)):
         wu = funit("fx_wclk_%d_%d" % (n, g), "ngd_fx_wclk", {"N": n, "G": g})
         kp = {"N": n, "G": g, "DG": dg, "OI": oi}
         _, f = block_check("fx_" + tag, "ngd_fx_blk_kv", files, [], none, [wu], params=kp,
