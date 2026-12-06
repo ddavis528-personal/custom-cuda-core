@@ -1463,6 +1463,8 @@ else
     bad "coremark128, 45000 cycles: memop watchdog" "$rwn response_within_n, $other CHECK not operand, $asrt assertions not quiesced_at_end, finished=$(field "$cbl" finished), retired=$ret, memop hold ${mh:-none} (want 0, 0, 0, 0, >1000, >4096)"
   fi
 fi
+# The partial oracle stays for the CE-on-a-parked-line line below, which
+# removes it.
 # DCU marks a line owned only on MLC's grant (ccv_mlc_dcu_rsp.ownership):
 # refused it, predswap's first spill (AcquireBlock) and vadd's whole-line
 # store (AcquirePerm) each stop at DCU's check.
@@ -2096,7 +2098,6 @@ else
     bad "coremark128, a CE on a parked line" "failed:$why"
   fi
 fi
-# The bounded partial oracle, kept from the watchdog run for this check.
 rm -rf "$cb/o"
 
 # The DCU model keeps the error in its arrays (DI-16): CCV_DCU_ECC_INJECT
