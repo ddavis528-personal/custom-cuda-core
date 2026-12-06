@@ -65,6 +65,37 @@ release_check() {
   die "$at carries none of the last ${CCV_RELEASE_LAG:-2} releases' source trees ($(echo $srcs | cut -c1-7)...): git merge origin/release's source first (git merge $(echo $srcs | awk '{print $1}'))"
 }
 
+# The release's every-branch check (make-release.sh, step 0): sets
+# RB_UNMERGED to each remote branch with commits HEAD lacks, as "b(n)", but
+# release ($1, the snapshot branch), gate-scratch/* and those in $2 (a comma
+# list, --allow-unmerged). With $3, a file of "<remote ref> <sha>" lines (the
+# tips the integrator's sweep fetched), a branch whose fetched tip HEAD
+# carries, or that was made after the fetch, was pushed during the sweep:
+# it goes to RB_MOVED, left to the next sweep, not RB_UNMERGED (SW-6: OA's
+# push between daily-sweep's moved check and this one stopped SWEEP-2's
+# release).
+release_branches() {
+  local snap=$1 allow=$2 fetched=${3:-} rb b n f
+  RB_UNMERGED="" RB_MOVED=""
+  for rb in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin); do
+    b=${rb#origin/}
+    # gate-scratch/*: unverified commits and exports in transit, which the
+    # sweep never merges (OI-102; DA, 2026-11-01), so they never block one
+    # (OA, 2026-11-03).
+    case "$b" in HEAD|origin|"$snap"|gate-scratch/*) continue ;; esac
+    case ",$allow," in *",$b,"*) continue ;; esac
+    n=$(git rev-list --count "HEAD..$rb")
+    [ "$n" -gt 0 ] || continue
+    if [ -n "$fetched" ]; then
+      f=$(awk -v r="$rb" '$1 == r { print $2 }' "$fetched")
+      if [ -z "$f" ] || git merge-base --is-ancestor "$f" HEAD 2>/dev/null; then
+        RB_MOVED="$RB_MOVED $b"; continue
+      fi
+    fi
+    RB_UNMERGED="$RB_UNMERGED $b($n)"
+  done
+}
+
 # Every push branch must be an ancestor of the commit pushed ($PUSH_SHA, set
 # where the gate ran; HEAD before that): a push never drops work.
 ancestry() {

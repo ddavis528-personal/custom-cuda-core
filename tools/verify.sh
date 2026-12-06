@@ -398,6 +398,14 @@ job_miu_rtl() {
   run "MIU RTL benches" ./test/miu/run-rtl.sh
 }
 
+job_rau_rtl() {
+  section "RAU RTL benches (WI's test/rau/run-rtl.sh; WI-45)"
+  # Each RAU RTL module under Verilator, assertions on, against its value
+  # model at its units' sizes, with each bench's named controls each caught;
+  # until rtl/rau/ holds a module its line says 'no RAU RTL yet'.
+  run "RAU RTL benches" ./tools/check-rau-rtl.sh
+}
+
 job_dcu_rtl() {
   section "DCU RTL benches (DI's test/dcu/run-rtl.sh; DI-24 (4), DI-27)"
   # Each DCU RTL module under Verilator, assertions on, against its value
@@ -530,9 +538,9 @@ JOBS="${CCV_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "verify: CCV_JOBS must be a positive count"; exit 2 ;; esac
 # Print order. Each section's own comment says what it reads from.
 ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit ooe_rtl
-       rcu_rtl miu_rtl dcu_rtl rcu_ls top formal pca_formal phys svh links walkthrough vlint"
+       rcu_rtl miu_rtl dcu_rtl rau_rtl rcu_ls top formal pca_formal phys svh links walkthrough vlint"
 # Start order: the longest chain first, then the longest jobs, then the rest.
-START="skel ngd cg ooe_rtl formal kernel links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl iface xprop s1c s1b
+START="skel ngd cg ooe_rtl formal kernel links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl rau_rtl iface xprop s1c s1b
        s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit pca_formal s1a clockgate walkthrough vlint"
 declare -A after=(
   [kernel]="skel"          # the binary check-skel builds
@@ -556,6 +564,7 @@ declare -A owns=(
   [rcu_rtl]="build/rcu-rtl"
   [miu_rtl]="build/miu-rtl"
   [dcu_rtl]="build/dcu-rtl"
+  [rau_rtl]="build/rau-rtl"
   [rcu_ls]="build/rcu-ls"
   [links]="build/links_split"   # the split tree check-links copies
 )

@@ -96,6 +96,37 @@ listed: ask in the register before taking it.
 - Commits end with the session's attribution lines; no model ids in
   commits or artifacts. Record a DA decision only on Daniel's word.
 
+## State (2026-12-06)
+
+- First session done: roster (390f8e0, c4577d3), session home installed,
+  toolchain, IN tab (node a6dde2ca-33a6, file ddfdb72b-bbc3, IN-1),
+  scheduled task trig_0118ZPLYjWyw29Q8v2WcTGg5 (02:59 Pacific), bookmarks
+  in /home/user/in-register-bookmarks.json. SWEEP-3's source aee89824
+  merged. No row named IN at start; TI wrote no handover row (TI-759 last).
+- CI: e29fd901's release run lost its runner at 3 h 50 min ("lost
+  communication", no log): check-cg and check-ngd side by side, check-cg's
+  Python at 5+ GB (SW-3); the same OOM hit SWEEP-3's local gate. 667b00b8
+  (SWEEP-3) predates SW-7, so its run (47587180100) likely dies the same
+  way. The fix reaches CI only through a release carrying SW-7 and SW-3's
+  fix. Then confirm the publish (synth-cache release is a 404 until then)
+  and a scoped gate's `cache-fetch: merged`.
+- Bundle 1 (one full gate; IN-2 in the tab answers each): SW-3 (check-cg
+  Netlist.compact() after source_findings in the unit's own pool task:
+  rcu_pred 298 MiB -> 1 MiB; compact_selftest, 297 controls), SW-6
+  (make-release --fetched=, push-lib release_branches, check-sweep 1b),
+  WI-45 (rau_rtl section, tools/check-rau-rtl.sh: PASS on WI's tree
+  ccr-5f99894c-6m6fgl, rau_kill and 4 controls), TI-711 (6) (SECDED proof,
+  test/formal/fv_secded.sv, check-formal.sh: K=64 ~1 min, K=128 ~9 min
+  (double is the slow one), 5 mutants + FV_TRIPLE must fail), item 9
+  (gate-scope GEN_READERS/GEN_IMPORTS, selftest scans for readers),
+  sweep-integrator.md typo ("from IN to IN") and the SW-6 line.
+- Still open: item 1 (CI publish, after a release carrying SW-7 + SW-3),
+  RI-75 (check-cg part already in tree: block_charged_waiver; the rest
+  TI's/RI's), DI-86 (waits for DFT pins), item 8 (AR 486 T6/T7 RAU formal:
+  PDR direct, smtbmc only as fallback, bind-style checkers, reduced
+  parameters only if non-degenerate with full-parameter BMC beside).
+- Worktree /home/user/in-wi (WI's branch, rau_rtl try): remove when done.
+
 ## Open work handed over by TI (priority order)
 
 1. CI's release run: the run on e29fd901 lost its runner at 3 h 50 min with

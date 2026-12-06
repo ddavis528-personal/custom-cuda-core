@@ -24,7 +24,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALL = "ALL"
 ALWAYS = ["s1a", "s1d", "iface", "vlint"]
 # Every section that reads RTL, its benches or its synthesis flow.
-RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "miu_rtl", "dcu_rtl", "rcu_ls",
+RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "miu_rtl", "dcu_rtl", "rau_rtl", "rcu_ls",
        "top", "formal", "phys", "svh", "links"]
 # The sections that read RI's RCU RTL and its benches (RI-10; rcu_rtl, RI's
 # re:TI-371: test/rcu/run-rtl.sh), and, since RI's assembled ccv_rcu (RI-33)
@@ -51,6 +51,84 @@ ALWAYS_READERS = {
     "tools/lint-rtl.py": ["s1d"],
     "tools/check-1d.sh": ["s1d"],
 }
+# TI's generators (IN item 9). Each runs in the gate's generator phase,
+# which a scoped gate runs too, with its --check (the staleness check), so a
+# generator change that moves an output fails there unless the output is
+# regenerated and committed, and then the output's own path is in the change
+# and maps itself. What is left to map is what runs or imports a generator
+# outside that phase: GEN_READERS, the sections of each script that names
+# one in code, and GEN_IMPORTS, the generators that import another (whose
+# readers then read it too). The selftest finds every such script and fails
+# on one not listed here.
+GEN_READERS = {
+    "tools/gen-event-schema.py": {"tools/check-1c.sh": ["s1c"]},
+    "tools/gen-interfaces.py": {},
+    "tools/gen-ops.py": {},
+    "tools/gen-params.py": {"tools/check-1d.sh": ["s1d"], "tools/check-links.sh": ["links"]},
+    "tools/gen-payload-spec.py": {},
+    # check-links regenerates a split tree; test/ooe/pl-fields.py lays out
+    # the OOE bench's payload fields from gen-skel (OOE's units in check-cg
+    # and check-ngd build through test/ooe/cg-build.sh, and ooe_rtl).
+    "tools/gen-skel.py": {"tools/check-links.sh": ["links"],
+                          "test/ooe/pl-fields.py": ["ooe_rtl", "cg", "ngd"]},
+    # check-port-dump imports it; check-skel and check-kernel run that.
+    "tools/gen-top.py": {"tools/check-links.sh": ["links"],
+                         "tools/check-port-dump.py": ["skel", "kernel"]},
+    "tools/gen-trust-report.py": {},
+    "tools/gen-walkthrough.py": {},
+}
+GEN_IMPORTS = {   # generator -> the generators that import it
+    "tools/gen-params.py": ["tools/gen-skel.py"],
+    "tools/gen-skel.py": ["tools/gen-top.py"],
+}
+# The generator phase itself, which runs every one in every gate.
+GEN_PHASE = {"tools/verify.sh", "tools/regen.sh"}
+
+
+def gen_scope(gen, seen=()):
+    out = set()
+    for js in GEN_READERS[gen].values():
+        out |= set(js)
+    for imp in GEN_IMPORTS.get(gen, []):
+        if imp not in seen:
+            out |= set(gen_scope(imp, seen + (gen,)))
+    return sorted(out)
+
+
+def gen_readers(root=ROOT):
+    """{generator: set of files that run or import it in code}: a shell line
+    (not a comment) naming tools/gen-X.py, or a Python string literal
+    "gen-X.py" (spec_from_file_location's path). Docstrings and comments
+    that only mention one are not readers."""
+    import glob
+    gens = sorted(os.path.relpath(f, root) for f in glob.glob(os.path.join(root, "tools", "gen-*.py")))
+    out = {g: set() for g in gens}
+    files = set()
+    for pat in ("tools/*", "test/**/*.sh", "test/**/*.py", "sim/**/*.sh", "sim/**/*.py",
+                ".github/workflows/*"):
+        files |= {f for f in glob.glob(os.path.join(root, pat), recursive=True) if os.path.isfile(f)}
+    for f in sorted(files):
+        rel = os.path.relpath(f, root)
+        if rel in GEN_PHASE:
+            continue
+        try:
+            text = open(f, errors="replace").read()
+        except OSError:
+            continue
+        py = rel.endswith(".py")
+        for g in gens:
+            if rel == g:
+                continue
+            name = os.path.basename(g)
+            if py:
+                hit = re.search(r"""["']%s["']""" % re.escape(name), text)
+            else:
+                hit = any(g in l and not l.lstrip().startswith("#") for l in text.splitlines())
+            if hit:
+                out[g].add(rel)
+    return out
+
+
 # First match wins: the more specific prefix comes first.
 MAP = [
     # The sources of truth everything is generated from, and the gate itself.
@@ -76,6 +154,7 @@ MAP = [
     ("tools/check-xprop.sh", ["xprop"]),
     ("tools/check-ctech.sh", ["ctech"]),
     ("tools/check-clockgate.sh", ["clockgate"]),
+    ("tools/check-rau-rtl.sh", ["rau_rtl"]),
     # The RCU block lock-step's corrupt-output control (TI's; the lock-step
     # itself is RI's, test/rcu/, in RCU_RTL).
     ("tools/rcu-ls-corrupt.py", ["rcu_ls"]),
@@ -93,6 +172,7 @@ MAP = [
     ("tools/check-sweep.sh", ["iface"]),
     ("tools/make-release.sh", []),
     ("tools/setup-session-home.py", []),
+] + [(g, gen_scope(g)) for g in sorted(GEN_READERS)] + [
     ("tools/", ALL),
     # The OOE model is the reference the OOE RTL is compared against.
     ("sim/ooe/", ["skel", "kernel", "ooe_unit", "ooe_rtl", "svh"]),
@@ -148,9 +228,9 @@ MAP = [
     # check-ngd measure from the same directories.
     ("test/miu/", ["miu_rtl", "cg", "ngd"]),
     ("test/dcu/", ["dcu_rtl", "cg", "ngd"]),
-    # WI's RAU benches and units, once its RTL comes (WA's Phase 2), and the
-    # model's harness if it keeps fixtures there.
-    ("test/rau/", ["rau_unit", "cg", "ngd"]),
+    # WI's RAU RTL benches (WI-45, rau_rtl) and units, and the model's
+    # harness if it keeps fixtures there.
+    ("test/rau/", ["rau_rtl", "rau_unit", "cg", "ngd"]),
     # PI's PCA proofs and plan, and its units once its RTL comes.
     ("test/pca/", ["pca_unit", "pca_formal", "cg", "ngd"]),
     ("test/cg/", ["cg"]),
@@ -311,7 +391,7 @@ def selftest():
     s, _ = scope(["test/rau/cg-units.json"])
     expect(s != ALL and {"rau_unit", "cg", "ngd"} <= set(s),
            "test/rau/ skips the RAU unit job or check-cg/check-ngd: %s" % s)
-    for blk in ("miu", "dcu"):
+    for blk in ("miu", "dcu", "rau"):
         for p in ("rtl/%s/%s_cap.sv" % (blk, blk), "test/%s/cap_tb.cpp" % blk,
                   "test/%s/cg-units.json" % blk):
             s, _ = scope([p])
@@ -355,6 +435,38 @@ def selftest():
         got = sorted(rcu_rtl_readers(t))
         expect(got == ["rtl/top/top.sv", "tools/check-x.sh"],
                "a reader of rtl/rcu/ outside check-cg and check-ngd went unseen: %s" % got)
+    # Generators: every reader the code holds is listed, nothing stale, and
+    # a generator's scope reaches its importers' readers.
+    found = gen_readers()
+    expect(set(found) == set(GEN_READERS),
+           "generators listed %s, on disk %s" % (sorted(GEN_READERS), sorted(found)))
+    for g, rs in found.items():
+        lst = set(GEN_READERS.get(g, {})) | set(GEN_IMPORTS.get(g, []))
+        for r in sorted(rs - lst):
+            bad.append("%s is run or imported by %s, which GEN_READERS does not map" % (g, r))
+        for r in sorted(lst - rs):
+            bad.append("GEN_READERS/GEN_IMPORTS list %s as reading %s, which does not" % (r, g))
+    s, _ = scope(["tools/gen-payload-spec.py"])
+    expect(s == [j for j in order if j in ALWAYS], "a doc generator ran more than ALWAYS: %s" % s)
+    s, _ = scope(["tools/gen-params.py"])
+    expect(s != ALL and {"links", "skel", "kernel", "ooe_rtl", "cg", "ngd"} <= set(s),
+           "gen-params misses its importers' readers: %s" % s)
+    s, _ = scope(["tools/gen-params.py", "sim/generated/ccv_params.h"])
+    expect(s == ALL, "a generator's moved output lost its own scope: %s" % s)
+    # Its control: a script that runs a generator, and one that imports it,
+    # must be seen; a comment and a docstring must not.
+    import tempfile
+    with tempfile.TemporaryDirectory() as t:
+        for rel, text in (("tools/gen-x.py", "print(1)\n"),
+                          ("tools/check-x.sh", "python3 tools/gen-x.py --check\n"),
+                          ("tools/check-y.sh", "# python3 tools/gen-x.py\n"),
+                          ("test/z/use.py", 'p = os.path.join(R, "tools", "gen-x.py")\n'),
+                          ("tools/doc.py", '"""Laid out as tools/gen-x.py does."""\n')):
+            os.makedirs(os.path.dirname(os.path.join(t, rel)), exist_ok=True)
+            open(os.path.join(t, rel), "w").write(text)
+        got = sorted(gen_readers(t).get("tools/gen-x.py", ()))
+        expect(got == ["test/z/use.py", "tools/check-x.sh"],
+               "a generator's reader went unseen, or a mention counted: %s" % got)
     s, _ = scope(["docs/roadmap.md"])
     expect(s == [j for j in order if j in ALWAYS], "a prose change ran more than ALWAYS: %s" % s)
     s, _ = scope(["docs/roadmap.md", "params/links.json"])
@@ -363,7 +475,8 @@ def selftest():
         sys.stderr.write("gate-scope selftest: %s\n" % x)
     if not bad:
         print("  gate scope: every section named exists; schema, params, the gate, "
-              "unmapped paths run all; RTL and model changes reach their sections")
+              "unmapped paths run all; RTL and model changes reach their sections; "
+              "each generator its readers'")
     return 1 if bad else 0
 
 

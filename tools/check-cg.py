@@ -927,6 +927,7 @@ class Netlist:
         """reset: the unit's reset port as "name" or "!name", or None."""
         d = json.load(open(path))
         m = d["modules"][top]
+        self.compacted = False
         # What unit_key reads of the netlist, kept so its file need not be.
         self.key_info = net_key_info(d["modules"])
         self.ports = m["ports"]
@@ -1231,6 +1232,26 @@ class Netlist:
         for k, nets in logic.items():
             own[k] |= self.sinks(nets)
         return own, kids
+
+    def compact(self):
+        """Drop what only source_findings reads (the cells, the gate
+        drivers, the fan-out index and the reset nets' stages), once it has
+        run, and keep each net's names only for the nets read later: the
+        flops (CG-4's names, the block budget's registers) and a macro's
+        clock (MACRO-4). Every unit is held to the end of a run, so these
+        were check-cg's own process at 5.4 GB on a release gate and near
+        7 GB alone (SW-3, DI-82). The widths best() ranks names by are
+        counted first, from every name. After this, cone_inputs,
+        reset_loads, reset_stages, reset_endpoints and sinks refuse."""
+        if self.compacted:
+            return
+        self.width("")
+        keep = set(self.flops) | {clk for _, _, clk, _ in self.macros}
+        self.alias = collections.defaultdict(
+            list, {n: al for n, al in self.alias.items() if n in keep})
+        for k in ("cells", "driver", "_fanout", "_outbit", "_inbit", "_rst2"):
+            self.__dict__.pop(k, None)
+        self.compacted = True
 
     def reg_of(self, q):
         return re.sub(r"(\[\d+\])+$", "", self.best(q)[0])
@@ -3287,10 +3308,18 @@ def main_check(only=None, verbose=False):
     fratchet = load(RATCHET, "findings")
     waivers = load(WAIVERS, "waivers")
     findings = []
-    for u in measured(units, lambda u: u.measure(), times=last_times("check-cg")):
-        report(u, verbose)
+
+    def measure(u):
+        # In the unit's own task: its source findings as soon as it is
+        # measured, then its netlist compacted, so that units measured
+        # ahead of their turn below wait without their cells (SW-3).
+        u.measure()
         if u.nl is not None:
-            findings += source_findings(u, resets)
+            u.src_findings = source_findings(u, resets)
+            u.nl.compact()
+    for u in measured(units, measure, times=last_times("check-cg")):
+        report(u, verbose)
+        findings += getattr(u, "src_findings", [])
         if u.errors:
             continue
         findings += unit_findings(u) + scenario_findings(u)
@@ -3588,6 +3617,54 @@ def heavy_selftest(expect):
             os.environ.pop("CCV_HEAVY_SERIAL", None)
         else:
             os.environ["CCV_HEAVY_SERIAL"] = saved
+
+
+def late_reads(u, mods):
+    """Everything a run reads of a unit after source_findings, as text: the
+    report, its findings but the source ones, CG-4, the registers the
+    budgets count, its key, its arrays and macros, and each flop's and
+    macro clock's name. Netlist.compact must leave all of it as it was."""
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        report(u, True)
+    nl = u.nl
+    out = [buf.getvalue()]
+    out += sorted(str(f) for f in unit_findings(u) + scenario_findings(u)
+                  + coverage_check(mods, [u]))
+    out += [sorted(unit_regs(u).items()), cg_keyed([u])[0][1],
+            sorted(array_fanout(nl).items()), sorted(macro4_findings(u).items())]
+    out += [(q, nl.best(q), nl.net_name(q, True)) for q in nl.flops]
+    out += [nl.net_name(clk, True) for _, _, clk, _ in nl.macros]
+    return [repr(x) for x in out]
+
+
+def compact_selftest(expect, units, mods):
+    """SW-3: a unit's netlist compacted once source_findings has run reads
+    the same in everything read later, and holds no cells, drivers or other
+    nets' names; source_findings on it refuses (the control: a compact that
+    kept the cells would let it run)."""
+    for u in units:
+        if u.nl is None or u.errors:
+            continue
+        before = late_reads(u, mods)
+        n_alias = len(u.nl.alias)
+        u.nl.compact()
+        after = late_reads(u, mods)
+        diff = [(a, b) for a, b in zip(before, after) if a != b]
+        expect(before == after, "%s reads otherwise after its netlist is compacted: %s"
+               % (u.name, diff[:2] or (len(before), len(after))))
+        keep = set(u.nl.flops) | {clk for _, _, clk, _ in u.nl.macros}
+        expect(not hasattr(u.nl, "cells") and not hasattr(u.nl, "driver")
+               and set(u.nl.alias) <= keep and len(u.nl.alias) <= n_alias,
+               "%s's compacted netlist still holds its cells or other nets' names" % u.name)
+        try:
+            source_findings(u)
+            ran = True
+        except AttributeError:
+            ran = False
+        expect(not ran, "source_findings ran on %s's compacted netlist" % u.name)
 
 
 def selftest():
@@ -4327,6 +4404,8 @@ def selftest():
     heavy_selftest(expect)
     charged_budget_selftest(expect)
     macro_selftest(expect)
+    # 21. Last, as it changes them: every fixture unit compacted (SW-3).
+    compact_selftest(expect, allu, mods)
     for x in bad:
         sys.stderr.write("check-cg selftest: %s\n" % x)
     if not bad:
@@ -4335,7 +4414,8 @@ def selftest():
               "lead and credit waivers outside the module budget, "
               "enable sources and the reset, the reset's balance (RST-2), repeater "
               "instantiations, kept copies, the "
-              "synthesis cache, heavy units one at a time, hard macros (%d controls)" % checks)
+              "synthesis cache, heavy units one at a time, hard macros, compacted "
+              "netlists (%d controls)" % checks)
     return 1 if bad else 0
 
 
@@ -4380,6 +4460,7 @@ def macro_selftest(expect):
     mods = {"sram_fx": (MACRO_FX, lint.strip_comments(open(os.path.join(ROOT, MACRO_FX)).read()),
                         1)}
     own += form_check(mods, [ok]) + coverage_check(mods, [ok])
+    ok_mods = mods
     fails, _ = policy(own, mods, [ok], [], {})
     expect(not fails, "the compliant macro fixture fails: %s" % fails)
     ens = sorted((c, p) for c, p, _ in ok.nl.macro_ens)
@@ -4422,6 +4503,9 @@ def macro_selftest(expect):
     expect(pins == ["pin ce of g_macro.u_sram"], "a reset gating a macro's ce was not seen "
            "at its pin: %s" % pins)
     array_selftest(expect, ok)
+    # Last, as it changes it: the macros' unit reads the same compacted
+    # (SW-3).
+    compact_selftest(expect, [ok], ok_mods)
 
 
 def array_unit(name, bad=False):
@@ -4565,6 +4649,9 @@ def array_selftest(expect, ok):
     expect(any("shadow_q" in x for x in bfails),
            "shadow flops clocked in mission mode passed: %s" % bfails)
     MACRO_NUMBERS["scan_bad"] = [x for x in bfails if "shadow_q" in x][:2]
+    # Last, as it changes them: an array gate's unit reads the same
+    # compacted (SW-3).
+    compact_selftest(expect, [sc_ok], mods)
 
 
 def main():
