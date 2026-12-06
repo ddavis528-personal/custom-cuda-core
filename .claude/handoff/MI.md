@@ -70,7 +70,8 @@ SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: 
   (stream L1000), (b) 26; with CCV_MIU_LATE_CMPL_THR=0 (b) is clean. The bound lacks the hold term.
   (b) also trips OOE's OI-80 share CHECK x2 on cm128 (as c2).
   IN FLIGHT: build/mi-a1price/cmfull.sh (setsid) cm128 --cycles 30M: a,e2,pa on cpu0; b,e1,pb on cpu1;
-  logs cmf_<cfg>.log, done lines in cmf-summary.txt. Then write MI-170 to MA with all of it.
+  logs cmf_<cfg>.log, done lines in cmf-summary.txt. ~2 h each. FINISHED: a 10,637,582 (3 OOE OI-80
+  CHECKs), b 9,558,385 (-10.1%, 9 OI-80 CHECKs); both order ok, no mismatches. Then write MI-170 to MA with all of it.
 - OI-330: MI-170 (rev 193, Needs IN,TI; TI notified): ce-second-drop fixed (c3899b998); pins pkl miu=model
   transp4:5, frk pair rope:4; frk miu-only unreachable (160 tried), proposed drop of that key. TI-767 (rev 757): TI queued the repins for its next push; IN now on roster. Merge TI's
   a5c23d196 (MI-149/150 controls, MI-20 lines) before MI's next push.
