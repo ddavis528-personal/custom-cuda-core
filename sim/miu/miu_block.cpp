@@ -3384,6 +3384,7 @@ private:
     return ((1u << span) - 1u) << j.dst_pos;
   }
   const bool a1_fp_ = !envIs("CCV_MIU_A1_FP", "0");   // model-only: 0 restores the old pricing
+  const bool a1_fp_firsts_ = !envIs("CCV_MIU_A1_FP_FIRSTS", "0");   // model-only (MI-167)
   /// The sections this cycle's miu_rcu writes hold, every slot.
   unsigned rcu_secs_ = 0;
   uint64_t rcu_secs_at_ = ~uint64_t(0);
@@ -3861,8 +3862,11 @@ private:
     // no footprint on its memop's sections, so a pass that hits reaches R2
     // with its data cycle clear by construction.
     unsigned a1_secs = 0;
-    for (auto &[s, jp, idx] : firsts)
-      if (jp && jp->lines[idx].sent) a1_secs |= footSecs(*jp);
+    // MI-167 pricing (model-only): CCV_MIU_A1_FP_FIRSTS=0 gates later passes
+    // only among themselves, a first pass's footprint left to R2's yield.
+    if (a1_fp_firsts_)
+      for (auto &[s, jp, idx] : firsts)
+        if (jp && jp->lines[idx].sent) a1_secs |= footSecs(*jp);
     for (Job &j : jobs_) {
       // MIU tab rev 319 (MA, re:MI-166): candidates oldest first; one that
       // overlaps is skipped, not a stop, so a later disjoint one may go.
