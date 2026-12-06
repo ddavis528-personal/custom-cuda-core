@@ -471,8 +471,8 @@ private:
   bool hchg_ = false;                   ///< the head changed other than by a push into an empty order
   int head_prev_ = -1, pushed_ = -1;    ///< the head at the last cycle's end; this cycle's push
   unsigned kq_hold_ = 0;                ///< cycles a cfg kill_req of a live grid still holds the start
+  bool drain_prev_ = false;             ///< a drain's condition held in the cycle before (C3)
   uint64_t rel_pend_ = 0;               ///< syu frees' runs, in the map a cycle later (release late)
-  std::vector<unsigned> live_dec_;      ///< grids a drain left: their live count drops a cycle later (nol, C3)
   unsigned deal_rr_ = 0;                ///< admit-per-warp: the next CTA slot dealt to
   int admit_pend_ = -1;                 ///< the CTA slot whose miu_cta and syu alloc wait
   // launches and migrations in flight between their halves

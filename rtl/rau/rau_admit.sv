@@ -215,7 +215,7 @@ module rau_admit #(
   logic [WBC-1:0]    ebc_q_ca02h [NG];
   (* keep *) logic [NG-1:0] exh_q_ca02h;
   (* keep *) logic [NG-1:0] exho_q_ca02h, nolo_q_ca02h;   // the outputs' copies
-  logic           dr1_q_ca02h;                   // a drain in the cycle before (nol's gate)
+  logic           dr1_q_ca02h;                   // a drain's condition held in the cycle before
 
   // The head's registers (G4, G5): written at every edge the order may change.
   (* keep *) logic [NG-1:0] hs_q_ca02h;          // the head, one-hot (0: the order is empty)
@@ -749,8 +749,12 @@ module rau_admit #(
   wire [NS-1:0] dlv_ca02h = dlc_ca01h ? dl_ca01h : dlq_q_ca02h;
   // Readable: RETIRING and not drained (BUSY, rau_ctx's level), not the slot
   // admitted in the cycle before (rau_ctx drops the level at its capture).
-  wire [NS-1:0] drn_ca02h = (rzd_q_ca02h & !dead_ca01h) ?
+  // C3 (WA re:WI-55): the drain is applied a cycle after its condition first
+  // holds (dr1), while it still holds: the state's gate is of own flops; the
+  // wait's bound (CCV_MIU_KILL_QUIESCE + 2 hops' read) has ~4,100 of slack.
+  wire [NS-1:0] drc_ca02h = (rzd_q_ca02h & !dead_ca01h) ?
                             (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
+  wire [NS-1:0] drn_ca02h = dr1_q_ca02h ? drc_ca02h : NS'(0);
   wire [NS-1:0] drz_ca02h = drn_ca02h & snz_ca02h;      // to ZEROING
   assign drain_free_ca02h = |(drn_ca02h & ~snz_ca02h);  // straight to FREE
 
@@ -854,7 +858,7 @@ module rau_admit #(
                               (NS'(1) << (zhd_ca02h - WZI'(1))) : NS'(0);
 
   // Slot state: admission, the drain, the zero's send and done.
-  wire st_en_ca02h = jl_ca02h | (|sbusy_ca02h) | (|zpd_q_ca02h) | zdc_ca01h | rzp_q_ca02h;
+  wire st_en_ca02h = (jl_ca02h & allok_ca02h) | dr1_q_ca02h | (|zpd_q_ca02h) | zdc_ca01h | rzp_q_ca02h;
   logic [1:0] st_d_ca02h [NS];
   always_comb begin
     for (int s = 0; s < NS; s++) begin
@@ -911,7 +915,7 @@ module rau_admit #(
     // (a FREE row's enable may fire; its data then holds it)
     // (a row never holds its own bit: the new slot's row is always enabled;
     // a FREE row holds)
-    wire syg_en_ca02h = jl_ca02h & (sp_ca02h[u] | (!sfree_ca02h[u] & ((sp_ca02h & ~syg_q_ca02h[u]) != '0)));
+    wire syg_en_ca02h = jl_ca02h & ((sp_ca02h[u] & (syg_q_ca02h[u] != '0)) | (!sfree_ca02h[u] & ((sp_ca02h & ~syg_q_ca02h[u]) != '0)));
     always_ff @(posedge rau_core_clk) begin
       if (syg_en_ca02h) begin
         syg_q_ca02h[u]  <= sp_ca02h[u] ? NS'(0) : (syg_q_ca02h[u] | (sfree_ca02h[u] ? NS'(0) : sp_ca02h));
@@ -967,14 +971,14 @@ module rau_admit #(
         sgm_ca02h[e][u] = abs_q_ca02h[u] ? (isg_q_ca02h == WGE'(e)) : (sg_q_ca02h[u] == WGE'(e));
   end
   // exh changes only at an accept or an exhaust (one CTA left at j = 9).
-  // nol (C3, WA re:WI-54): a drain reaches it a cycle late, from the slots'
-  // state after it (dr1), so its gate is of this module's events; its reader
-  // is rau_intake's done and killed decision, a cycle later (WI-48).
+  // nol (C3): a drain is applied only at dr1, so its gate is of this
+  // module's events; its reader is rau_intake's done and killed decision,
+  // a cycle later (WI-48).
   wire exh_en_ca02h = (aldc_ca01h & (|exh_q_ca02h)) | (jl_ca02h & hl1_q_ca02h & allok_ca02h);
   wire nol_en_ca02h = (aldc_ca01h & !(&nolo_q_ca02h)) | (jl_ca02h & allok_ca02h & (|(nolo_q_ca02h & hs_q_ca02h))) | dr1_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) dr1_q_ca02h <= 1'b0;
-    else          dr1_q_ca02h <= |drn_ca02h;
+    else          dr1_q_ca02h <= |drc_ca02h;
   end
   logic [NG-1:0] exhd_ca02h, nold_ca02h;
   always_comb begin
@@ -983,7 +987,7 @@ module rau_admit #(
       // No live CTA: no slot of the grid stays BUSY and none is admitted (the
       // live count is the grid's BUSY slots; an entry is re-accepted only free).
       nold_ca02h[e] = eacc_ca01h[e] |
-                      (!(succ_ca02h & hs_q_ca02h[e]) & ((sbusy_ca02h & sgm_ca02h[e]) == '0));
+                      (!(succ_ca02h & hs_q_ca02h[e]) & ((sbusy_ca02h & ~drn_ca02h & sgm_ca02h[e]) == '0));
     end
   end
   always_ff @(posedge rau_core_clk) begin

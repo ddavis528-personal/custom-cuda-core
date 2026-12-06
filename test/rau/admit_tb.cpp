@@ -63,6 +63,11 @@ namespace {
 constexpr unsigned kNG = 8, kNS = 8, kNW = 32, kNB = 64, kSL = 9, kNGR = 1024, kDepth = 4, kNCN = 6;
 std::string g_ctl;
 uint64_t g_seed = 12345;   // --seed n: the random run's world
+// --r7 extra: R7's measure (WA re:WI-55): back-to-back grids of 1 and of 2
+// CTAs, 8 each, with the head's shape window (hchg) longer by `extra` in the
+// value model; at 0 the RTL is checked against it, past 0 the model alone.
+int g_r7 = -1;
+unsigned g_r7n = 0;        // the directed grids' CTAs (0: not directed)
 int g_argc;
 char **g_argv;
 
@@ -110,7 +115,6 @@ struct Slot {
 struct Entry {
   uint32_t fc = 0, cc = 0, next = 0, left = 0;
   unsigned w = 0, gr = 0, bc = 0, lv = 0;
-  unsigned dr = 0;   // this cycle's drains, in nol a cycle late (C3, WA re:WI-54)
   bool exh = false;
 };
 
@@ -119,7 +123,8 @@ struct Model {
   // leads captured (what lands this cycle)
   bool cfgc = false, stc = false, mdc = false, aldc = false, zdc = false, dlc = false;
   bool kqc = false, kfc = false, ccc = false;
-  bool kpc = false, hchg = false;   // WI-53: the kill_req removal's cycle; the head's shape loading
+  bool kpc = false, hchg = false;
+  unsigned hxc = 0;       // --r7: the window's extra cycles left   // WI-53: the kill_req removal's cycle; the head's shape loading
   unsigned kphc = 0;
   std::array<bool, kNCN> incq{};
   int pushe1 = -1;        // the entry pushed in the cycle before (WI-53 M5)
@@ -134,6 +139,7 @@ struct Model {
   bool fce = false;
   int fbar = -1, fspm = -1;
   bool rf = false, sf = false;
+  bool dr1 = false;      // a drain's condition held in the cycle before (C3)
   uint64_t bf = ~0ull;
   uint64_t relp = 0;      // R4: the syu free's release, in the map a cycle later (release late)
   std::array<Slot, kNS> s{};
@@ -165,7 +171,6 @@ struct Model {
   };
 
   Step step(const In &in) {
-    for (Entry &x : e) x.dr = 0;
     Step o;
     const bool dead = in.dead;
     const bool killing = in.kv || in.kwait;
@@ -175,7 +180,7 @@ struct Model {
     const int h = head();
     const Entry hz = h >= 0 ? e[unsigned(h)] : Entry{};
     // ---- the search ----
-    const bool may = sc == 0 && !ord.empty() && le && rzd && (!hchg || g_ctl == "hchgstart");
+    const bool may = sc == 0 && !ord.empty() && le && rzd && (!hchg || g_ctl == "hchgstart") && hxc == 0;
     // WI-52 (K1): no start in a cycle whose end removes grids rau_admit did
     // not originate (control kreqstart drops the cfg kill_req's hold)
     // WI-53: nor while the kill_req's grids leave (kpc, a cycle later), nor
@@ -242,12 +247,16 @@ struct Model {
 
     // ---- the drain, the zero ----
     const unsigned lvl = dlc ? in.dl : dlq;
-    unsigned drn = 0;
+    // C3 (WA re:WI-55): a drain is applied a cycle after its condition first
+    // holds, while it still holds (dr1: some slot's held in the cycle before)
+    unsigned drc = 0;
     if (rzd && !dead)
       for (unsigned i = 0; i < kNS; ++i) {
         const bool stale = admv && adms == i && g_ctl != "rdstale";
-        if (s[i].st == 1 && ((in.crd >> i) & 1u) && !stale && ((lvl >> i) & 1u)) drn |= 1u << i;
+        if (s[i].st == 1 && ((in.crd >> i) & 1u) && !stale && ((lvl >> i) & 1u)) drc |= 1u << i;
       }
+    const unsigned drn = dr1 ? drc : 0;
+    dr1 = drc != 0;
     bool drain_free = false;
     for (unsigned i = 0; i < kNS; ++i)
       if (((drn >> i) & 1u) && !snz(i)) drain_free = true;
@@ -367,7 +376,7 @@ struct Model {
     for (unsigned i = 0; i < kNS; ++i)
       if ((drn >> i) & 1u) {
         Entry &g = e[s[i].grid];
-        if (g.lv) --g.lv, ++g.dr;
+        if (g.lv) --g.lv;
         if (snz(i)) {
           s[i].st = 2;
           s[i].zp = true;
@@ -453,6 +462,7 @@ struct Model {
     // launch_enable, the drain level, the captures
     if (cfgc) le = in.le;
     if (dlc) dlq = in.dl;
+    hxc = hchg ? unsigned(g_r7 > 0 ? g_r7 : 0) : (hxc ? hxc - 1 : 0);
     hchg = hchg_n;
     if (kpc && may && !start) hit("start_held_kpc");
     kpc = kqc;
@@ -479,7 +489,7 @@ struct Bench {
   explicit Bench(const char *vcd_path) {
     ctx = std::make_unique<VerilatedContext>();
     ctx->commandArgs(g_argc, g_argv);
-    ctx->assertOn(g_ctl.empty());
+    ctx->assertOn(g_ctl.empty() && g_r7 <= 0);   // r7 +N: the model alone, the RTL unchecked
     if (vcd_path) ctx->traceEverOn(true);
     dut = std::make_unique<Vrau_admit>(ctx.get());
     if (vcd_path) {
@@ -500,6 +510,7 @@ struct Bench {
   }
   void chk(const char *what, uint64_t got, uint64_t want) {
     ++checked;
+    if (g_r7 > 0) return;   // the RTL has no longer window: the model alone
     if (got != want && ++fails <= 20)
       std::fprintf(stderr, "rau_admit: cycle %llu: %s %llx, want %llx\n", (unsigned long long)cyc, what,
                    (unsigned long long)got, (unsigned long long)want);
@@ -534,7 +545,7 @@ struct Bench {
     unsigned exh = 0, nol = 0, live = 0;
     for (unsigned g = 0; g < kNG; ++g) {
       exh |= unsigned(M.e[g].exh) << g;
-      nol |= unsigned(M.e[g].lv + M.e[g].dr == 0) << g;
+      nol |= unsigned(M.e[g].lv == 0) << g;
     }
     chk("exhausted", dut->exh_ca02h, exh);
     chk("no live CTA", dut->nol_ca02h, nol);
@@ -590,6 +601,8 @@ struct World {
   bool killing = false, dead = false, le = true, mc_done = false;
   unsigned lvl = 0xff, load = 50, kills = 3;
   bool idle = false, allow_mc = false;
+  unsigned r7_left = 0;   // --r7: directed grids still to accept
+  uint64_t r7_next = 0, r7_first = 0;
   bool cgm = false;       // a clock-gating scenario: steady load (no quiet spells or aimed pushes)
 
   void reset() {
@@ -674,7 +687,7 @@ struct World {
         if ((m.admm >> w) & 1u) {
           cslot[w] = int(s);
           ++held[s];
-          free_ctx(c + 2 + pick(load > 60 && !cgm ? 400 : 120), w);   // a cg scenario keeps lifetimes short: high stays busier than medium
+          free_ctx(c + 2 + pick(g_r7n ? 20 : load > 60 && !cgm ? 400 : 120), w);   // a cg scenario keeps lifetimes short: high stays busier than medium
         }
       sret[s] = crd[s] = false;
       apend_to = c + 1 + pick(p(15) ? 24 : 4);   // ctx's write at times outlasts the next search
@@ -688,6 +701,29 @@ struct World {
     // a grid: the lead now, acc_v next cycle
     // (or aimed at the head's last admission, so the push lands in j = 9 or
     // the cycle before and becomes the head: WI-53 M5's two cases)
+    if (g_r7n && r7_left && c >= r7_next) {
+      int fe = -1;
+      for (unsigned e = 0; e < kNG && fe < 0; ++e)
+        if (!elive[e]) fe = int(e);
+      if (fe >= 0) {
+        in.ald = true;
+        In a{};
+        a.av = true;
+        a.ae = unsigned(fe);
+        a.aw = 1;
+        a.agr = 0;
+        a.abc = 0;
+        a.acnt = g_r7n;
+        a.afirst = 0;
+        elive[unsigned(fe)] = true, acc_at[unsigned(fe)] = c + 1;
+        if (!r7_first) r7_first = c + 1;
+        --r7_left;
+        r7_next = c + 2;
+        sched(c + 1, [a](In &i) {
+          i.av = a.av; i.ae = a.ae; i.aw = a.aw; i.agr = a.agr; i.abc = a.abc; i.acnt = a.acnt; i.afirst = a.afirst;
+        });
+      }
+    }
     const bool aim_push = !idle && !cgm && m.ord.size() == 1 && m.e[m.ord[0]].left == 1 &&
                           ((m.sc == kSL - 1 && p(95)) || ((m.sc == kSL || m.sc == kSL - 2) && p(60)));
     if (!idle && !cgm && c > quiet_to + 400 && pick(400) == 0) quiet_to = c + 150 + pick(250);
@@ -808,6 +844,48 @@ int run(const std::string &scenario, const char *vcd) {
 
 }   // namespace
 
+// R7's measure: the cycles from the first grid's accepted to the last
+// admission, 8 grids of g_r7n CTAs each.
+int r7() {
+  Bench b(nullptr);
+  World w(g_seed);
+  unsigned out[2];
+  for (unsigned n = 1; n <= 2; ++n) {
+    g_r7n = n;
+    b.m = Model{};
+    w.reset();
+    w.idle = true; w.cgm = true; w.kills = 0; w.allow_mc = false; w.load = 0;
+    for (int r = 0; r < 4; ++r) b.cycle(In{}, true);
+    for (int r = 0; r < 2; ++r) b.cycle(In{}, true, false);
+    w.reset();
+    const uint64_t c0 = b.cyc;
+    w.sched(c0, [](In &i) { i.cfgv = true; });
+    w.sched(c0 + 1, [](In &i) { i.le = true; });
+    // the grids start once the reset zero is done
+    w.r7_left = 8; w.r7_next = c0 + 1100; w.r7_first = 0;
+    unsigned adm = 0;
+    uint64_t last = 0;
+    for (unsigned k = 0; k < 4000 && adm < 8 * n; ++k) {
+      const uint64_t c = b.cyc;
+      In in = w.make(b.m, c);
+      const bool zgo = b.m.zwant(in) && b.m.cr > 0;
+      b.cycle(in, false);
+      if (b.m.admv) ++adm, last = c;
+      if (zgo) {
+        w.sched(c + 2, [](In &i) { i.zcr = true; });
+        uint64_t d = std::max<uint64_t>(c + 3, w.zdone_last + 1);
+        w.zdone_last = d;
+        w.sched(d, [](In &i) { i.zdv = true; });
+      }
+    }
+    out[n - 1] = adm == 8 * n ? unsigned(last - w.r7_first) : 0;
+    std::printf("rau_admit r7: window +%d, 8 grids of %u CTA(s): %u admissions in %u cycles\n", g_r7, n, adm,
+                out[n - 1]);
+  }
+  std::printf("rau_admit r7: %u checks, %u mismatches%s\n", b.checked, b.fails, g_r7 > 0 ? " (model alone)" : "");
+  return (g_r7 == 0 && b.fails) || !out[0] || !out[1] ? 1 : 0;
+}
+
 int main(int argc, char **argv) {
   g_argc = argc;
   g_argv = argv;
@@ -818,6 +896,8 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--cg")) scen = argv[i + 1], vcd = i + 2 < argc ? argv[i + 2] : nullptr;
     if (!std::strcmp(argv[i], "--vcd")) vcd = argv[i + 1];
     if (!std::strcmp(argv[i], "--seed")) g_seed = std::strtoull(argv[i + 1], nullptr, 0);
+    if (!std::strcmp(argv[i], "--r7")) g_r7 = std::atoi(argv[i + 1]);
   }
+  if (g_r7 >= 0) return r7();
   return run(scen, vcd);
 }
