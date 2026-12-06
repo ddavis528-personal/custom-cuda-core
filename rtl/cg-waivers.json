@@ -300,11 +300,28 @@
    "rule": "CG-3",
    "target": "w_cq02h",
    "enable": "win_en_cq02h",
-   "floor_pct": {"medium": 32, "high": 39},
-   "measured_pct": {"medium": 34, "high": 41},
+   "floor_pct": {
+    "medium": 32,
+    "high": 39
+   },
+   "measured_pct": {
+    "medium": 34,
+    "high": 41
+   },
    "why": "Interim (Daniel, 2026-12-04, on pf55's landing): cleared with the ratchet work once the top is complete. Slot 0's retire window registers and their copies (w, wg, wp, wgf, wpf, wn, their _o copies and wwc_s; 34 flops) change on 34-35% of win_en_cq02h's enabled cycles in medium and 41-43% in high at ROB_DEPTH 36, over the units ooe_rob_w to _2: the enable takes every completion (cm_en), where the window moves only on its head entries. Past the module's 2% (158 of 184 flops already taken). The fix narrows the completion term to the window's entries.",
    "by": "OI",
    "date": "2026-12-04"
+  },
+  {
+   "module": "miu_out",
+   "rule": "CG-4",
+   "target": "cn_cm14h",
+   "max_flops": 12,
+   "measured_flops": 12,
+   "why": "miu_out's four completion-credit counts, one ccv_common_cr_cnt a slot (MI-82, TI-537; DEPTH 4, LATE_COUNT): 3 count flops each, written every cycle, since a credit's return is an input and no enable can come from the module's own flops (CG-5). They are ccv_common_cr_cnt's cr_q, the register its own waiver covers (TI, AR 415 (3), 416, 426), named here by the parent's count_q net, so that waiver does not reach them. Gating them would cost about the clock it saves. The slots' thr_q bits, its reset and e_q/q_q fill the module's allowance (7 of 8.5), so the counts are marked credit and charged to MIU's 2%.",
+   "by": "MI",
+   "date": "2026-12-05",
+   "credit": true
   }
  ]
 }
