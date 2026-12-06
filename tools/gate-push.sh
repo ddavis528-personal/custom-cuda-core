@@ -60,6 +60,12 @@ if [ "$FULLGATE" != 1 ] && [ "$PUSH" = 1 ]; then
   if [ -n "$base" ]; then
     GATE_ARGS=(--changed "$base") SUM_ARGS=(--scoped)
     say "scoped gate: the change since $(git rev-parse --short "$base")"
+    # The scoped gate keeps build/synth-cache; seed it from CI's clean gate
+    # on release, so it synthesises only the units this change touches
+    # (DI-152). Never fails the push: no asset, no network, a bad checksum
+    # each leave the cache as it was.
+    python3 tools/cache-fetch.py
+    python3 tools/cache-fetch.py --prune
   else
     say "no base on the target branches: the full gate"
   fi
