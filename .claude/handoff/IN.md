@@ -1,6 +1,6 @@
 # IN handoff (gate and flow infrastructure)
 
-Session: none yet. Branch: the session's own (put it in this header).
+Session: session_01QPk2jw3NtEVZmPabxMgFrF. Branch: `ccr-3b6f25a5-rzr9cy` (custom-cuda-core and custom-cuda-complier).
 
 Role created by Daniel, 2026-12-06, split from TI so that interface fixes
 are no longer queued behind gate and flow work, and the reverse. Read
