@@ -58,6 +58,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"names_pool_lag", &names_pool_lag},
                                      {"full_rows", &full_rows},
                                      {"inject_partial_taken_ok", &inject_partial_taken_ok}, {"inject_verdict_early", &inject_verdict_early},
+                                     {"inject_keep_no_rel_bypass", &inject_keep_no_rel_bypass},
                                      {"inject_kill_free_kept", &inject_kill_free_kept},
                                      {"inject_kill_discard", &inject_kill_discard},
                                      {"inject_bar_nop_release", &inject_bar_nop_release},
@@ -425,20 +426,33 @@ bool Core::straggler(const Uop &u) {
 void Core::uop(const Uop &u) {
   for (unsigned w : keep_prev_)
     if (w == u.warp % kWarpIds)
-      err("keep_row_settled (OA 513 (3)): warp %u's uop arrived the cycle after its slot was allocated or released",
-          u.warp);
+      err("keep_row_settled (OA 513 (3), OA 623): warp %u's uop arrived the cycle after its slot was allocated%s",
+          u.warp, cfg_.inject_keep_no_rel_bypass ? " or released" : "");
+  // keep_no_stale (OA 623 (1)): an arrival that meets its warp's release
+  // finds no slot (u_keep's bypass) and is never kept; the kill's epoch
+  // bump lands no later than its release, so its epoch is older than the
+  // row's, and a relaunch does not reset the row.
+  // (A release and the same warp's allocation at one decision is the
+  // allocation's case, keep_row_settled's.)
+  const bool met_rel = std::find(rel_prev_.begin(), rel_prev_.end(), u.warp % kWarpIds) != rel_prev_.end() &&
+                       std::find(keep_prev_.begin(), keep_prev_.end(), u.warp % kWarpIds) == keep_prev_.end();
   // A uop fetched before its warp's last epoch change is wrong-path (A-70).
   // A killed warp's uop still on the link from DEC is one (RI-57, rokilllane
   // on test/phys/links_split.json): OOE advanced the epoch at the kill and
   // may have released the slot since, so the epoch is checked first.
   if (u.fetch_epoch != epoch_[u.warp % kWarpIds]) {
-    if (straggler(u)) return;
+    if (straggler(u)) {
+      if (met_rel) err("keep_no_stale (OA 623 (1)): warp %u's straggler was kept as its slot's release landed", u.warp);
+      return;
+    }
     ev("epoch_drop", u.warp, u.fetch_epoch, 0, u.tid);
     rxlog_.arr.push_back({u.warp, u.fetch_epoch, -1, false});
     return;
   }
   const int si = slotOf(u.warp);
   rxlog_.arr.push_back({u.warp, u.fetch_epoch, si, si >= 0});
+  if (si >= 0 && met_rel)
+    err("keep_no_stale (OA 623 (1)): warp %u's uop of epoch %u was kept as its slot's release landed", u.warp, u.fetch_epoch);
   if (si < 0) { err("uop for warp %u, which holds no tier-1 slot", u.warp); return; }
   // V-36, an input assumption: only a fence (mem_op 0xE) carries an
   // ordering; DEC's output refuses any other (TI's a4fa218).
@@ -668,6 +682,8 @@ void Core::cycle(uint64_t now) {
   rxlog_ = RxLog();
   keep_prev_.swap(keep_now_);
   keep_now_.clear();
+  rel_prev_.swap(rel_now_);
+  rel_now_.clear();
   slotlog_ = SlotLog();
   decq_flushed_ = 0;
   decq_freed_prev_ = decq_freed_;
@@ -3092,7 +3108,10 @@ void Core::releaseSlot(unsigned slot) {
       err("RI-12: slot %u released with %u of warp %u's uops queued, its count %u", slot, q, s.warp, s.decq);
   }
   slot_of_[s.warp % kWarpIds] = -1;
-  keep_now_.push_back(s.warp % kWarpIds);
+  // OA 623: u_keep bypasses the release's write, so the release is no
+  // keep_row_settled write (its control puts it back).
+  if (cfg_.inject_keep_no_rel_bypass) keep_now_.push_back(s.warp % kWarpIds);
+  rel_now_.push_back(s.warp % kWarpIds);
   rxlog_.rel |= 1u << slot;
   if (slot < squash_due_.size()) squash_due_[slot].on = false;
   rlog_.release |= 1u << slot;

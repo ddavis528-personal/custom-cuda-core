@@ -10,6 +10,7 @@ module ooe_decrx_tb #(
   parameter int E  = 6,
   parameter int NW = 32,
   parameter int EP = 3,
+  parameter bit RB = 1,
   localparam int LS = $clog2(S),
   localparam int LW = $clog2(NW)
 ) (
@@ -35,7 +36,7 @@ module ooe_decrx_tb #(
   output logic [S-1:0]     wo_cq02h,
   output logic [S*EP-1:0]  wep_cq02h
 );
-  ooe_decrx #(.S(S), .E(E), .NW(NW), .EP(EP)) u_rx (
+  ooe_decrx #(.S(S), .E(E), .NW(NW), .EP(EP), .RB(RB)) u_rx (
     .ooe_core_clk, .ooe_rst_r00h, .ev_l_cq00h, .adv_cq01h, .adn_cq01h, .wo_cq01h, .rel_cq01h,
     .al_v_cq01h, .al_warp_cq01h, .arv_v_cq01h, .arv_warp_cq01h, .arv_ep_cq01h,
     .enq_v_cq02h, .enq_slot_cq02h, .sw_o_cq02h(sw_cq02h), .sn_o_cq02h(sn_cq02h), .wo_o_cq02h(wo_cq02h));

@@ -753,6 +753,10 @@ struct Config {
   /// its map still waits in ooe_ratmap's queue, so RAU may free and reload
   /// the slot before the map's payload is read.
   bool inject_release_early = false;
+  /// OA 623's control: u_keep loses its release bypass, so an arrival that
+  /// meets its warp's release reads the row that release writes; the
+  /// release then counts for keep_row_settled as an allocation does.
+  bool inject_keep_no_rel_bypass = false;
   /// OA 604 (2)'s control kill-map-send: a kill does not drop its slot's
   /// waiting map, which then leaves after the kill.
   bool inject_kill_map_send = false;
@@ -2731,12 +2735,13 @@ public:
   unsigned walkEpoch(unsigned s) const { return s < slot_.size() ? slot_[s].walk_epoch : 0; }
 private:
   RxLog rxlog_;
-  /// keep_row_settled (OA 513 (3); ooe_decrx's assertion of u_keep's
-  /// table): the warps whose slot this cycle's control allocated or
-  /// released, and last cycle's. A uop that arrives the cycle after its
-  /// warp's slot was written would have u_keep read the row that write
-  /// lands in.
-  std::vector<unsigned> keep_now_, keep_prev_;
+  /// keep_row_settled (OA 513 (3), OA 623; ooe_decrx's assertion of
+  /// u_keep's table): the warps whose slot this cycle's control allocated,
+  /// and last cycle's. A uop that arrives the cycle after its warp's slot
+  /// was allocated would have u_keep read the row that write lands in. A
+  /// release u_keep bypasses (OA 623): its warps are rel_now_/rel_prev_,
+  /// and an arrival that meets one finds no slot (keep_no_stale).
+  std::vector<unsigned> keep_now_, keep_prev_, rel_now_, rel_prev_;
   SlotLog slotlog_;
 public:
   /// The first RCU-class entry index past the last; MIU entries follow.

@@ -319,6 +319,21 @@ for a in keep_row_settled keep_ep_settled; do
     say "  control row-early (decrx, $a assertion)" "MISSED"; fail=1
   fi
 done
+# no-rel-bypass (OA 623): u_keep built without its release bypass (RB=0);
+# the bench's arrival meeting a release is kept, and keep_no_stale must
+# name it.
+if verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
+      --trace -GS="$slots" -GE="$uops" -GNW=32 -GEP="$epbits" -GRB=0 --top-module ooe_decrx_tb \
+      --Mdir "$dir-norb" -o decrx_tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
+      -CFLAGS "-std=c++17 -O2 -DRX_S=$slots -DRX_E=$uops -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
+      "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_decrx.sv" "$PWD/rtl/ooe/ooe_decrx_keep.sv" \
+      "$PWD/test/ooe/ooe_decrx_tb.sv" "$PWD/test/ooe/decrx_tb.cpp" \
+      "$PWD/sim/ooe/ooe_core.cpp" "$PWD/sim/ooe/ooe_test.cpp" >"$dir-norb.log" 2>&1 &&
+   grep -q "CCV keep_no_stale failed" <<<"$("$dir-norb/decrx_tb" 3 2>&1)"; then
+  say "  control no-rel-bypass (decrx, keep_no_stale assertion)" "caught"
+else
+  say "  control no-rel-bypass (decrx, keep_no_stale assertion)" "MISSED"; fail=1
+fi
 
 # ooe_slot (OA 435 (1)): the tier-1 slots' residency, demotion and kill,
 # driven from the model's control-step log (Core::slotLog) every cycle. Its

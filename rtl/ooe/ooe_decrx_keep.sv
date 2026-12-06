@@ -10,7 +10,9 @@
 // (2)). A uop of a slot whose straggler walk is open is kept too when its
 // fetch_epoch is the walk's (AR 395): from the walk's flops, unless a
 // kill's notice closes it now, or, in the cycle a demotion's notice opens
-// it, the slot's epoch before that notice. A kept uop
+// it, the slot's epoch before that notice. A slot released in this cycle
+// matches nothing (OA 623: u_keep bypasses the release's write as it does
+// an advance, so an arrival that meets it finds no slot). A kept uop
 // carries its slot. A port may be idle between busy ones once a uop is
 // dropped: ooe_decq ranks its arrivals by port, not by position.
 //
@@ -22,6 +24,7 @@ module ooe_decrx_keep #(
   parameter int E  = 6,                  // arrivals a cycle (ccv_dec_ooe_uop's rate)
   parameter int NW = 32,                 // warp_ids (2 ** CCV_W_WARP_ID)
   parameter int EP = 3,                  // fetch epoch bits (CCV_P_W_FETCH_EPOCH)
+  parameter bit RB = 1,                  // the release bypass (OA 623); 0 only for its control
   localparam int LS = $clog2(S),
   localparam int LW = $clog2(NW)
 ) (
@@ -31,6 +34,7 @@ module ooe_decrx_keep #(
   input  logic [S-1:0]     adv_cq01h,      // slot s advances this cycle: a redirect
   input  logic [S-1:0]     adn_cq01h,      // and again: an epoch notice
   input  logic [S-1:0]     wo_cq01h,       // the notice is a demotion's: the walk opens now
+  input  logic [S-1:0]     rel_cq01h,      // slot s is released this cycle: it holds no warp for the arrivals
   input  logic [S-1:0]     wq_cq02h,       // the slot's straggler walk is open
   input  logic [S*EP-1:0]  wep_cq02h,      // the epoch its stragglers carry
   input  logic [S-1:0]     sv_cq02h,       // ooe_decrx's tables
@@ -46,7 +50,7 @@ module ooe_decrx_keep #(
       logic [S-1:0] hit_cq01h, ok_cq01h;
       logic [LS-1:0] slot;
       for (int s = 0; s < S; s++) begin
-        hit_cq01h[s] = sv_cq02h[s] && arv_warp_cq01h[k * LW +: LW] == sw_cq02h[s * LW +: LW];
+        hit_cq01h[s] = sv_cq02h[s] && !(RB && rel_cq01h[s]) && arv_warp_cq01h[k * LW +: LW] == sw_cq02h[s * LW +: LW];
         ok_cq01h[s] = adv_cq01h[s] && adn_cq01h[s] ? arv_ep_cq01h[k * EP +: EP] == s2_cq02h[s * EP +: EP]
               : adv_cq01h[s] || adn_cq01h[s] ? arv_ep_cq01h[k * EP +: EP] == sn_cq02h[s * EP +: EP]
                                              : arv_ep_cq01h[k * EP +: EP] == se_cq02h[s * EP +: EP];

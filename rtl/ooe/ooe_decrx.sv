@@ -76,6 +76,7 @@ module ooe_decrx #(
   parameter int E  = 6,                  // arrivals a cycle (ccv_dec_ooe_uop's rate)
   parameter int NW = 32,                 // warp_ids (2 ** CCV_W_WARP_ID)
   parameter int EP = 3,                  // fetch epoch bits (CCV_P_W_FETCH_EPOCH)
+  parameter bit RB = 1,                  // u_keep's release bypass (OA 623); 0 only for its control
   localparam int LS = $clog2(S),
   localparam int LW = $clog2(NW)
 ) (
@@ -265,9 +266,9 @@ module ooe_decrx #(
   // beside it. The valids reset; a slot is read only under its valid.
   logic [E-1:0]    kv_cq01h;
   logic [E*LS-1:0] ks_cq01h;
-  ooe_decrx_keep #(.S(S), .E(E), .NW(NW), .EP(EP)) u_keep (
+  ooe_decrx_keep #(.S(S), .E(E), .NW(NW), .EP(EP), .RB(RB)) u_keep (
     .arv_v_cq01h, .arv_warp_cq01h, .arv_ep_cq01h, .adv_cq01h, .adn_cq01h, .wo_cq01h,
-    .wq_cq02h, .wep_cq02h, .sv_cq02h, .sw_cq02h(swi_cq02h), .se_cq02h(sei_cq02h), .sn_cq02h(sni_cq02h), .s2_cq02h(s2i_cq02h),
+    .rel_cq01h, .wq_cq02h, .wep_cq02h, .sv_cq02h, .sw_cq02h(swi_cq02h), .se_cq02h(sei_cq02h), .sn_cq02h(sni_cq02h), .s2_cq02h(s2i_cq02h),
     .enq_v_cq01h(kv_cq01h), .enq_slot_cq01h(ks_cq01h));
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) enq_v_cq02h <= '0;
@@ -312,32 +313,40 @@ module ooe_decrx #(
   `CCV_ASSERT(al_free_slot, al_busy_cq02h == '0)
   `CCV_ASSERT(al_new_warp, al_dup_cq02h == '0 && al_two_cq01h == '0)
   `CCV_ASSERT(al_not_advanced, (al_v_cq01h & (adv_cq01h | adn_cq01h)) == '0)
-  // keep_row_settled (OA 509 (3c), u_keep's table): u_keep reads a slot's
-  // row (sv, sw, se, sn, s2, wq, wep) as the flops hold it, and a release
-  // or an allocation writes the row at this edge, for the next cycle; an
-  // advance it bypasses (adv, adn). So no uop of a warp released or
+  // keep_row_settled (OA 509 (3c), OA 623; u_keep's table): u_keep reads a
+  // slot's row (sv, sw, se, sn, s2, wq, wep) as the flops hold it, and an
+  // allocation writes the row at this edge, for the next cycle; an advance
+  // and a release it bypasses (adv, adn, rel). So no uop of a warp
   // allocated in this cycle arrives in it: the read never meets the write.
+  // A launch's uops come fetch_delay later; a machine-check kill's release
+  // may come before DEC's flight has passed, hence its bypass (OA 623).
   logic [E-1:0] chk_rdwr_cq02h;
   always_comb
     for (int k = 0; k < E; k++) begin
       chk_rdwr_cq02h[k] = 1'b0;
       for (int s = 0; s < S; s++)
-        if (arv_v_cq01h[k] &&
-            ((rel_cq01h[s] && sv_cq02h[s] && arv_warp_cq01h[k * LW +: LW] == swi_cq02h[s * LW +: LW]) ||
-             (al_v_cq01h[s] && arv_warp_cq01h[k * LW +: LW] == al_warp_cq01h[s * LW +: LW])))
+        if (arv_v_cq01h[k] && al_v_cq01h[s] && arv_warp_cq01h[k * LW +: LW] == al_warp_cq01h[s * LW +: LW])
           chk_rdwr_cq02h[k] = 1'b1;
     end
   `CCV_ASSERT(keep_row_settled, chk_rdwr_cq02h == '0)
+  // keep_no_stale (OA 623 (1)): what the release bypass covers. No arrival
+  // of a slot released in this cycle is kept: its warp's epoch bumped at
+  // the kill, no later than the release, so the uop is older than its row.
+  logic [E-1:0] chk_stale_cq02h;
+  always_comb
+    for (int k = 0; k < E; k++)
+      chk_stale_cq02h[k] = kv_cq01h[k] && rel_cq01h[ks_cq01h[k * LS +: LS]];
+  `CCV_ASSERT(keep_no_stale, chk_stale_cq02h == '0)
   // keep_ep_settled (OA 515 (1), u_keep's tables on se, sn, s2, wq and
-  // wep): the same claim for the row's five epoch fields, which a release
-  // or an allocation writes with it. No arrival of the slot's warp meets a
-  // change of any of them at that write (an advance's change u_keep
-  // bypasses, so only the release's and the allocation's count).
+  // wep): the same claim for the row's five epoch fields, which an
+  // allocation writes with it. No arrival of the slot's warp meets a change
+  // of any of them at that write (an advance's change and a release u_keep
+  // bypasses, so only the allocation's counts; OA 623).
   logic [S-1:0] ep_wr_cq02h;
   logic [E-1:0] chk_epwr_cq02h;
   always_comb begin
     for (int s = 0; s < S; s++)
-      ep_wr_cq02h[s] = (rel_cq01h[s] | al_v_cq01h[s]) &&
+      ep_wr_cq02h[s] = al_v_cq01h[s] &&
                        (se_nx_cq01h[s * EP +: EP] != sei_cq02h[s * EP +: EP] ||
                         sn_nx_cq01h[s * EP +: EP] != sni_cq02h[s * EP +: EP] ||
                         s2_nx_cq01h[s * EP +: EP] != s2i_cq02h[s * EP +: EP] ||
@@ -349,9 +358,7 @@ module ooe_decrx #(
     for (int k = 0; k < E; k++) begin
       chk_epwr_cq02h[k] = 1'b0;
       for (int s = 0; s < S; s++)
-        if (arv_v_cq01h[k] && ep_wr_cq02h[s] &&
-            ((sv_cq02h[s] && arv_warp_cq01h[k * LW +: LW] == swi_cq02h[s * LW +: LW]) ||
-             (al_v_cq01h[s] && arv_warp_cq01h[k * LW +: LW] == al_warp_cq01h[s * LW +: LW])))
+        if (arv_v_cq01h[k] && ep_wr_cq02h[s] && arv_warp_cq01h[k * LW +: LW] == al_warp_cq01h[s * LW +: LW])
           chk_epwr_cq02h[k] = 1'b1;
     end
   end
