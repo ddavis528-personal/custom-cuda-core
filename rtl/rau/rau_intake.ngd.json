@@ -31,6 +31,12 @@
       "date": "2026-12-05",
       "why": "accepted to rau_admit from intake's event and stage flops: out 0, in 12 (WI-46; the RAU tab's port budgets)."
     },
+    "acc_nz_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R5)",
+      "date": "2026-12-05",
+      "why": "cta_count != 0 to rau_admit, from the stage flop beside scnt_q: out 0, in 14 (re:WI-53 (2) R5)."
+    },
     "acc_v_ca02h": {
       "required": 0.0,
       "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",

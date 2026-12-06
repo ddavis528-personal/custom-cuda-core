@@ -398,6 +398,7 @@ struct Bench {
       chk("acc granules", dut->acc_gran_ca02h, exp.acc_gran);
       chk("acc barriers", dut->acc_bar_ca02h, exp.acc_bar);
       chk("acc cta_count", dut->acc_cnt_ca02h, exp.acc_cnt);
+      chk("acc cta_count nonzero", dut->acc_nz_ca02h, exp.acc_cnt != 0);
       chk("acc first_ctaid", dut->acc_first_ca02h, exp.acc_first);
     }
     chk("launch_enable", dut->le_ca02h, exp.le);

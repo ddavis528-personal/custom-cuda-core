@@ -1,30 +1,6 @@
 {
   "module": "rau_admit",
   "ports": {
-    "acc_v_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "accepted from rau_intake's stage flops: out 0, in 14 (re:WI-53 (2) R6, from 12)."
-    },
-    "acc_e_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "accepted from rau_intake's stage flops: out 0, in 14 (re:WI-53 (2) R6, from 12)."
-    },
-    "acc_w_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "accepted from rau_intake's stage flops: out 0, in 14 (re:WI-53 (2) R6, from 12)."
-    },
-    "acc_gran_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "accepted from rau_intake's stage flops: out 0, in 14 (re:WI-53 (2) R6, from 12)."
-    },
     "acc_bar_ca01h": {
       "arrival": 11.0,
       "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
@@ -37,7 +13,19 @@
       "date": "2026-12-05",
       "why": "accepted from rau_intake's stage flops: out 0, in 14 (re:WI-53 (2) R6, from 12)."
     },
+    "acc_e_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "accepted from rau_intake's stage flops: out 0, in 14 (re:WI-53 (2) R6, from 12)."
+    },
     "acc_first_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "accepted from rau_intake's stage flops: out 0, in 14 (re:WI-53 (2) R6, from 12)."
+    },
+    "acc_gran_ca01h": {
       "arrival": 11.0,
       "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
       "date": "2026-12-05",
@@ -49,167 +37,23 @@
       "date": "2026-12-05",
       "why": "acc_ld, the accepted's lead, a cycle ahead of acc_v: out 3, in 1 (WI-51)."
     },
-    "kv_ca01h": {
+    "acc_nz_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R5)",
+      "date": "2026-12-05",
+      "why": "cta_count != 0 from rau_intake's stage flop, a plain payload with acc_v: out 0, in 14 (re:WI-53 (2) R5)."
+    },
+    "acc_v_ca01h": {
       "arrival": 11.0,
       "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
       "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
+      "why": "accepted from rau_intake's stage flops: out 0, in 14 (re:WI-53 (2) R6, from 12)."
     },
-    "kwait_ca01h": {
+    "acc_w_ca01h": {
       "arrival": 11.0,
       "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
       "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
-    },
-    "dead_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
-    },
-    "kmay_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
-    },
-    "kph_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
-    },
-    "kkind_ca01h": {
-      "arrival": 13.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 12."
-    },
-    "hk0_ca01h": {
-      "arrival": 13.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 12."
-    },
-    "kend_ca01h": {
-      "arrival": 13.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 12."
-    },
-    "cclr_v_ca01h": {
-      "arrival": 13.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 12."
-    },
-    "cclr_i_ca01h": {
-      "arrival": 13.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "from rau_kill's flops: out 0, in 12."
-    },
-    "le_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "boundary-fed cfg field (launch_enable, kill_req): in 14, arrival 11, under the 16 it has at rau_kill (re:WI-53 (2) R6; le stays on the re-pipeline list)."
-    },
-    "kreq_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "boundary-fed cfg field (launch_enable, kill_req): in 14, arrival 11, under the 16 it has at rau_kill (re:WI-53 (2) R6; le stays on the re-pipeline list)."
-    },
-    "ft_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "boundary-fed status fault_taken: in 14, arrival 11 (re:WI-53 (2) R6)."
-    },
-    "ue_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "boundary-fed mig_done ue: in 14, arrival 11 (re:WI-53 (2) R6)."
-    },
-    "cfree_ca01h": {
-      "arrival": 10.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "from rau_ctx's flops: out 0, in 15 (WI-46)."
-    },
-    "sfv_ca01h": {
-      "arrival": 10.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "from rau_ctx's flops: out 0, in 15 (WI-46)."
-    },
-    "sfs_ca01h": {
-      "arrival": 10.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "from rau_ctx's flops: out 0, in 15 (WI-46)."
-    },
-    "rf_ca01h": {
-      "arrival": 10.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "from rau_ctx's flops: out 0, in 15 (WI-46)."
-    },
-    "apend_ca01h": {
-      "arrival": 11.0,
-      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
-      "date": "2026-12-05",
-      "why": "from rau_ctx's flop: out 0, in 14 (re:WI-53 (2) R6)."
-    },
-    "crd_ca01h": {
-      "arrival": 13.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "the drain level readable, from rau_ctx: out 0, in 12 (WI-46)."
-    },
-    "adm_v_ca02h": {
-      "required": 0.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "the admission to rau_ctx, valid and slot, from kept copies: out 0, in 12 (WI-46)."
-    },
-    "adm_s_ca02h": {
-      "required": 0.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "the admission to rau_ctx, valid and slot, from kept copies: out 0, in 12 (WI-46)."
-    },
-    "adm_m_ca02h": {
-      "required": 0.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
-    },
-    "adm_g_ca02h": {
-      "required": 0.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
-    },
-    "adm_ct_ca02h": {
-      "required": 0.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
-    },
-    "adm_sb_ca02h": {
-      "required": 0.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
-    },
-    "adm_sl_ca02h": {
-      "required": 0.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
-      "date": "2026-12-05",
-      "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
+      "why": "accepted from rau_intake's stage flops: out 0, in 14 (re:WI-53 (2) R6, from 12)."
     },
     "adm_bb_ca02h": {
       "required": 0.0,
@@ -223,11 +67,89 @@
       "date": "2026-12-05",
       "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
     },
+    "adm_ct_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
+    },
+    "adm_g_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
+    },
+    "adm_m_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
+    },
+    "adm_s_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "the admission to rau_ctx, valid and slot, from kept copies: out 0, in 12 (WI-46)."
+    },
+    "adm_sb_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
+    },
+    "adm_sl_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
+    },
+    "adm_v_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "the admission to rau_ctx, valid and slot, from kept copies: out 0, in 12 (WI-46)."
+    },
     "adm_w_ca02h": {
       "required": 0.0,
       "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
       "date": "2026-12-05",
       "why": "the admission's payload to rau_ctx, from flops: out 0, in 2 (WI-46)."
+    },
+    "apend_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "from rau_ctx's flop: out 0, in 14 (re:WI-53 (2) R6)."
+    },
+    "cclr_i_ca01h": {
+      "arrival": 13.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "from rau_kill's flops: out 0, in 12."
+    },
+    "cclr_v_ca01h": {
+      "arrival": 13.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "from rau_kill's flops: out 0, in 12."
+    },
+    "cfree_ca01h": {
+      "arrival": 10.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "from rau_ctx's flops: out 0, in 15 (WI-46)."
+    },
+    "crd_ca01h": {
+      "arrival": 13.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "the drain level readable, from rau_ctx: out 0, in 12 (WI-46)."
+    },
+    "dead_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
     },
     "exh_ca02h": {
       "required": 0.0,
@@ -235,19 +157,103 @@
       "date": "2026-12-05",
       "why": "to rau_intake, from kept copies: out 0, in 12 (WI-46)."
     },
+    "ft_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "boundary-fed status fault_taken: in 14, arrival 11 (re:WI-53 (2) R6)."
+    },
+    "hk0_ca01h": {
+      "arrival": 13.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "from rau_kill's flops: out 0, in 12."
+    },
+    "kend_ca01h": {
+      "arrival": 13.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "from rau_kill's flops: out 0, in 12."
+    },
+    "kkind_ca01h": {
+      "arrival": 13.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "from rau_kill's flops: out 0, in 12."
+    },
+    "kmay_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
+    },
+    "kph_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
+    },
+    "kreq_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "boundary-fed cfg field (launch_enable, kill_req): in 14, arrival 11, under the 16 it has at rau_kill (re:WI-53 (2) R6; le stays on the re-pipeline list)."
+    },
+    "kv_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
+    },
+    "kwait_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "from rau_kill's flops: out 0, in 14 (re:WI-53 (2) R6, from 12; dead stays on the re-pipeline list)."
+    },
+    "le_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
+      "date": "2026-12-05",
+      "why": "boundary-fed cfg field (launch_enable, kill_req): in 14, arrival 11, under the 16 it has at rau_kill (re:WI-53 (2) R6; le stays on the re-pipeline list)."
+    },
     "nol_ca02h": {
       "required": 0.0,
       "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
       "date": "2026-12-05",
       "why": "to rau_intake, from kept copies: out 0, in 12 (WI-46)."
     },
-    "slive_ca02h": {
+    "ocnt_ca02h": {
+      "required": 0.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "the counters to rau_kill's CSR read: out 0, in 6 (WI-46)."
+    },
+    "rf_ca01h": {
+      "arrival": 10.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "from rau_ctx's flops: out 0, in 15 (WI-46)."
+    },
+    "sctaid_ca02h": {
       "required": 0.0,
       "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
       "date": "2026-12-05",
       "why": "to rau_kill, from flops: out 0, in 20 (WI-46)."
     },
-    "sctaid_ca02h": {
+    "sfs_ca01h": {
+      "arrival": 10.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "from rau_ctx's flops: out 0, in 15 (WI-46)."
+    },
+    "sfv_ca01h": {
+      "arrival": 10.0,
+      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+      "date": "2026-12-05",
+      "why": "from rau_ctx's flops: out 0, in 15 (WI-46)."
+    },
+    "slive_ca02h": {
       "required": 0.0,
       "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
       "date": "2026-12-05",
@@ -259,11 +265,11 @@
       "date": "2026-12-05",
       "why": "to rau_kill, from flops: out 0, in 20 (WI-46)."
     },
-    "ocnt_ca02h": {
-      "required": 0.0,
-      "by": "RAU tab rev 162, Port budgets (WA-33; WI-46)",
+    "ue_ca01h": {
+      "arrival": 11.0,
+      "by": "RAU tab rev 169, Port budgets (WA's re:WI-53 (2), R6)",
       "date": "2026-12-05",
-      "why": "the counters to rau_kill's CSR read: out 0, in 6 (WI-46)."
+      "why": "boundary-fed mig_done ue: in 14, arrival 11 (re:WI-53 (2) R6)."
     }
   }
 }

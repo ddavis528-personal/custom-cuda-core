@@ -135,6 +135,7 @@ module rau_intake #(
   output logic [WGR-1:0]       acc_gran_ca02h, // its SPM granules
   output logic [WBC-1:0]       acc_bar_ca02h,  // its barriers
   output logic [WCT-1:0]       acc_cnt_ca02h,  // its cta_count
+  output logic                 acc_nz_ca02h,   // cta_count != 0 (WI-53 R5), a plain payload with acc_v
   output logic [WCT-1:0]       acc_first_ca02h,// its first_ctaid
   // the table's shape, to rau_admit and rau_ctx
   output logic [NG*WTH-1:0]    gth_ca02h,
@@ -472,6 +473,7 @@ module rau_intake #(
   (* keep *) logic [WGR-1:0] sgro_q_ca02h;
   (* keep *) logic [WBC-1:0] sbro_q_ca02h;
   logic [WCT-1:0] scnt_q_ca02h, sfst_q_ca02h;
+  logic           snz_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (stg_en_ca02h) begin
       if (b0w_ca02h) begin
@@ -484,6 +486,7 @@ module rau_intake #(
       end
       if (gvc_ca01h && stg_q_ca02h && nb_q_ca02h[1]) begin
         scnt_q_ca02h <= gdata_ca01h[31:0];
+        snz_q_ca02h  <= gdata_ca01h[31:0] != '0;   // the compare zero_q's write makes
         sfst_q_ca02h <= gdata_ca01h[63:32];
       end
     end
@@ -492,6 +495,7 @@ module rau_intake #(
   assign acc_gran_ca02h  = sgro_q_ca02h;
   assign acc_bar_ca02h   = sbro_q_ca02h;
   assign acc_cnt_ca02h   = scnt_q_ca02h;
+  assign acc_nz_ca02h    = snz_q_ca02h;
   assign acc_first_ca02h = sfst_q_ca02h;
   assign sgv_ca02h   = sgvo_q_ca02h;
   assign sgtag_ca02h = sgto_q_ca02h;

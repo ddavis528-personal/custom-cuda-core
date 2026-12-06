@@ -498,7 +498,7 @@ struct Bench {
     d.cfgv_ca00h = in.cfgv; d.le_ca01h = in.le; d.kreq_ca01h = in.kreq;
     d.stv_ca00h = in.stv; d.ft_ca01h = in.ft; d.mdv_ca00h = in.mdv; d.ue_ca01h = in.ue;
     d.acc_ld_ca00h = in.ald; d.acc_v_ca01h = in.av; d.acc_e_ca01h = in.ae; d.acc_w_ca01h = in.aw;
-    d.acc_gran_ca01h = in.agr; d.acc_bar_ca01h = in.abc; d.acc_cnt_ca01h = in.acnt; d.acc_first_ca01h = in.afirst;
+    d.acc_gran_ca01h = in.agr; d.acc_bar_ca01h = in.abc; d.acc_cnt_ca01h = in.acnt; d.acc_nz_ca01h = in.acnt != 0; d.acc_first_ca01h = in.afirst;
     d.kv_ca01h = in.kv; d.kkind_ca01h = in.kkind; d.hk0_ca01h = in.hk0; d.kph_ca01h = in.kph;
     d.kwait_ca01h = in.kwait; d.kend_ca01h = in.kend; d.dead_ca01h = in.dead; d.kmay_ca01h = in.kmay;
     d.cclr_v_ca01h = in.cclr; d.cclr_i_ca01h = in.cclri;

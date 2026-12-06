@@ -101,6 +101,7 @@ module rau_admit #(
   input  logic [WGR-1:0]       acc_gran_ca01h,
   input  logic [WBC-1:0]       acc_bar_ca01h,
   input  logic [WCT-1:0]       acc_cnt_ca01h,
+  input  logic                 acc_nz_ca01h,   // cta_count != 0, from intake's flop (WI-53 R5)
   input  logic [WCT-1:0]       acc_first_ca01h,
   // rau_kill's flops
   input  logic                 kv_ca01h,
@@ -463,7 +464,7 @@ module rau_admit #(
   logic drain_free_ca02h;
   wire  zdone_ca01h = zdc_ca01h & !dead_ca01h;
   wire  ins_ca01h   = aldc_ca01h & acc_v_ca01h & !(kv_ca01h & (kkind_ca01h != 3'b000));
-  wire  ins_rf_ca01h = ins_ca01h & (acc_cnt_ca01h != '0);
+  wire  ins_rf_ca01h = ins_ca01h & acc_nz_ca01h;
   wire  ev_take_ca02h = le_rise_ca02h | zdone_ca01h | drain_free_ca02h;
   wire  sc_en_ca02h = act_ca02h | may_ca02h;
   always_ff @(posedge rau_core_clk) begin
@@ -500,7 +501,7 @@ module rau_admit #(
     else          kpc_q_ca02h <= kqc_q_ca02h;
   end
   always_ff @(posedge rau_core_clk) begin  if (kphc_en_ca02h) kphc_q_ca02h <= kph_ca01h[NG-1:0]; end
-  wire [NG-1:0] ins1h_ca02h = ins_ca01h & (acc_cnt_ca01h != '0) ? (NG'(1) << acc_e_ca01h) : NG'(0);
+  wire [NG-1:0] ins1h_ca02h = ins_ca01h & acc_nz_ca01h ? (NG'(1) << acc_e_ca01h) : NG'(0);
   wire [NG-1:0] krm_ca02h = (kfc_q_ca02h ? {NG{1'b1}} : NG'(0)) |
                             (kpc_q_ca02h ? kphc_q_ca02h : NG'(0));
   wire [NG-1:0] xrm_ca02h = exh_now_ca02h ? hs_q_ca02h : NG'(0);
