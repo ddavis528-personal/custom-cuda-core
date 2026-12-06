@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 475,
-DA 141, MI 186, WA 102, DI 208, TI 744, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 476,
+DA 141, MI 186, WA 102, DI 210, TI 754, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -204,6 +204,19 @@ this file's git log (the trim commit after 5bcf2f43).
    LOAD_QUEUE 256, probe 379, 2nd answer 326, req_id life 650. TI: R_f
    derived param + divisor (LOOKUPS - R_f). rarb per-slot owed count:
    build. DCU tab rev 257 has the numbers.
+   DI-169 (MA 476): SUPERSEDES 68. RTL rarb already counts per slot (lim);
+   a landed fill holds every go at F (and F+1 today). Ruled (a): count
+   from F+1 via fcnt lead, h = 1; model matches. (b) h=2 unbounded.
+   Drain at worst alignment: ceil((CD*MM + PARK + LOOKUPS*CD*h) * turn /
+   (LOOKUPS*(turn - CD*h) - CD*MM)) = ceil(80*9/4) = 180, turn = 9
+   (LAT_FILL_NOTICE+1+RT_ABUT+CREDIT_TURNAROUND), new param
+   CCV_DCU_FILL_HOLD. Bound 216; SR 396, LQ 404, probe 675, 2nd answer
+   622, req_id life 1242 < 2048. TI told (68 withdrawn, no R_f param).
+   h = 0 (count at F; lead req_id on mlc_dcu_rsp) would give 68: not
+   asked. DCU tab rev 263. DI prices (a) on cm128 e=7.
+   TI-764: IN (new agent) owns gate/lint/formal/sweep/CI requests; TI
+   keeps interface changes. Raise the cm128 ECC-inject gate run with IN
+   (find IN's session in the register at the next daily read).
    Gate note: a scoped gate over a sweep merge took 4 h and check-cg was
    OOM-killed (7.4 GB) under full CCV_JOBS; rerun with CCV_JOBS=2.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
