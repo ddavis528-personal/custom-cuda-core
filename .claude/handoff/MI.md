@@ -14,6 +14,9 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
   source commit each SWEEP-n names and pushes with the scoped gate. A merge past 300 s: tools/sweep-merge.sh.
 - Toolchain: ./tools/setup-toolchain.sh, then ./tools/regen.sh.
 
+- TI-764 (Daniel): IN owns the gate and flow; raise gate, lint, formal, sweep or CI requests as
+  rows for IN. Interface changes stay rows for TI.
+
 ## Branch, push
 - Landed: 2e426c637 on ccr-58815650-0ch1hh (SCOPED PASS 31/31; SWEEP-3 source aee898242 merged via
   sweep-merge). Before it e84046914 (SCOPED PASS 31/31 over fcd438528): miu_out (slice 2c), threshold-3
@@ -52,7 +55,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 467, OA 618, AR 505, TI 744, DI 203 (DI tab 1ea5d5b3-6e9c), MI 186, OI 521, IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 467, OA 618, AR 505, TI 754, DI 203 (DI tab 1ea5d5b3-6e9c), MI 186, OI 521, IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
 SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-164. Older detail is in this file's git history.
 
