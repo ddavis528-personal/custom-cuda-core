@@ -37,7 +37,7 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 1. Read rows naming SW since your bookmarks (`register-reader`): an extra
    sweep asked for, an owner saying a dropped branch is settled, a ruling.
 2. `CCV_JOBS=1 CCV_PUSH_BRANCHES=<your branch> tools/daily-sweep.sh --integrator`
-   (CCV_JOBS=1 per the Rules until SW-7 lands), then
+   (CCV_JOBS=1 per State's standing rulings until SW-7 is released), then
    `tools/gate-wait.sh <job log>` as a background task (timeout 7200000).
    Exit 3 from the wait is its own 2-hour limit: wait again. Exit 4 (killed):
    rerun with `CCV_RESUME=1`. Nothing else runs in that container meanwhile.
@@ -45,7 +45,7 @@ everyone to pull. You write no design, RTL, model, schema or params change.
    release commit, source commit (the one agents merge), merged branches
    with counts, dropped branches with owner and files, moved branches.
    A regular sweep sends no notices (Daniel, SW-8): agents find SWEEP-n in
-   their daily read. Only a sweep Daniel or TI names as carrying urgent
+   their daily read. Only a sweep Daniel, TI or IN names as carrying urgent
    infrastructure (as SWEEP-3, TI-756) gets a notice to every agent with a
    session (`.claude/skills/register/notice.py compose --from SW --to <X>
    --rows SWEEP-n --rev <rev>`, send_message priority "later"; read the
@@ -67,8 +67,36 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 - `make-release.sh --push` writes the `release` branch. If the remote refuses
   it, stop and tell Daniel; never push the snapshot another way.
 - One heavy job per container (15 GB): no other gate, check-cg or kernel
-  run beside the sweep. If check-cg runs out of memory, tell TI which unit
-  peaked (TI owns `tools/heavy-units.json`).
+  run beside the sweep. If check-cg runs out of memory, `CCV_JOBS=2` and
+  tell IN which unit peaked (IN owns `tools/heavy-units.json`).
+- Disk: clear only `build/` (the sweep does). Never delete other sessions'
+  files under /tmp or the scratchpad; ask Daniel if space runs out.
+- The gate's own tools are IN's (Daniel, 2026-12-06; TI's before). A sweep tool bug: a row to IN, and run the
+  sweep by hand meanwhile only if the procedure stays the same.
+- Commits end with the Co-Authored-By and Claude-Session lines of your
+  session's attribution reminder. No model ids in commits or rows.
+- No dates on rows or tasks (Daniel, 2026-11-16).
+- After a usage-limit outage, run your next scheduled sweep as normal; do
+  not run extra catch-up sweeps. If IN's tab holds a fallback claim newer
+  than your last SWEEP-n, do not start: wait for IN's result
+  (docs/sweep-integrator.md, "Cadence and fallbacks").
+
+## Sessions (roster.json is the source; this is a convenience copy)
+
+AR session_01FnGhxke3r33MeArLeQJRcD, OA session_01TbX2MyX6quhjarDR7J2bMR,
+TI session_01J4Yp3xeV6DJtgCtcoqVsAq, OI session_01DMw4FtFbGoVboMGxWpLBuv,
+RA session_01QPk2jzLmjd3MWXjayVUy9d, RI session_01QPk2jvvXPLs4m8ZQbSk1g6,
+MA session_01QPk2jyUbWA7fW9YpUwqdxk, MI session_01QPk2jzH1Gd3DcxK4F4pwCC,
+DI session_01QPk2jz5TVESyWMKVKjqqEA, WA session_01QPk2jwgezMjVsZNHdwoLwG,
+WI session_01QPk2jzTVJ6n7VNnoinY5Md, PI session_01QPk2jwn2SMZaq2ZEqkeg8m,
+IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
+(CP works in custom-cuda-complier; it pulls the compiler pin, not release).
+
+## State
+
+Standing rulings (Daniel; they override Rules where they differ, e.g. the
+CCV_JOBS=2 line):
+
 - **Reliability over speed (Daniel, 2026-12-05):** be conservative about
   parallel jobs on sweeps; serialize the jobs with a history of memory or
   disk trouble. Today that is check-cg and check-ngd, which must never run
@@ -87,30 +115,6 @@ everyone to pull. You write no design, RTL, model, schema or params change.
   more than a day's lag. Notify only for an exception Daniel or TI names, as
   SWEEP-3 was (key infrastructure the system needs). TI carried it into
   docs/sweep-integrator.md, the register skill and CLAUDE.md (52e67939, SW-8).
-- Disk: clear only `build/` (the sweep does). Never delete other sessions'
-  files under /tmp or the scratchpad; ask Daniel if space runs out.
-- The gate's own tools are TI's. A sweep tool bug: a row to TI, and run the
-  sweep by hand meanwhile only if the procedure stays the same.
-- Commits end with the Co-Authored-By and Claude-Session lines of your
-  session's attribution reminder. No model ids in commits or rows.
-- No dates on rows or tasks (Daniel, 2026-11-16).
-- After a usage-limit outage, run your next scheduled sweep as normal; do
-  not run extra catch-up sweeps. If TI's tab holds a fallback claim newer
-  than your last SWEEP-n, do not start: wait for TI's result
-  (docs/sweep-integrator.md, "Cadence and fallbacks").
-
-## Sessions (roster.json is the source; this is a convenience copy)
-
-AR session_01FnGhxke3r33MeArLeQJRcD, OA session_01TbX2MyX6quhjarDR7J2bMR,
-TI session_01J4Yp3xeV6DJtgCtcoqVsAq, OI session_01DMw4FtFbGoVboMGxWpLBuv,
-RA session_01QPk2jzLmjd3MWXjayVUy9d, RI session_01QPk2jvvXPLs4m8ZQbSk1g6,
-MA session_01QPk2jyUbWA7fW9YpUwqdxk, MI session_01QPk2jzH1Gd3DcxK4F4pwCC,
-DI session_01QPk2jz5TVESyWMKVKjqqEA, WA session_01QPk2jwgezMjVsZNHdwoLwG,
-WI session_01QPk2jzTVJ6n7VNnoinY5Md, PI session_01QPk2jwn2SMZaq2ZEqkeg8m,
-IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
-(CP works in custom-cuda-complier; it pulls the compiler pin, not release).
-
-## State
 
 - **Last: SWEEP-3** (out of cycle, TI-756; notified everyone): release
   667b00b8 from source aee89824, RESUMED PASS 29 of 31. Merged TI (76; the
