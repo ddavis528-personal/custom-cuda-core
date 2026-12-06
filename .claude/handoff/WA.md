@@ -76,7 +76,7 @@ this is only what is live.
 
 ## Bookmarks (tab revs read, 2026-12-06)
 DA 141, AR 507, OA 620, IS 212, TI 745, OI 524, CP 167, RA 210, RI 128, MA 470, MI 186,
-DI 199, Conventions 24, WA 115, WI 74, PI 19, SW 15 (tab 8e904ad0-1626). RAU tab 168.
+DI 199, Conventions 24, WA 118, WI 77, PI 19, SW 15 (tab 8e904ad0-1626). RAU tab 170.
 Sweep reader lesson: search rows' text for WA too, not only Needs (OI-320 (5) was missed).
 
 ## Open work, most urgent first
@@ -91,12 +91,17 @@ Sweep reader lesson: search rows' text for WA too, not only Needs (OI-320 (5) wa
    start-may-come-next 0/12, WI-51 (acc_ld lead 3/1, sole internal lead),
    WI-52 (no search start the cycle after kill_req). WA-34 (TI-755) and WA-35
    (AR-507: CRU cfg from staging flops) closed.
-   OPEN with WI, all to come from WI's measured rau_admit unit: G5 (head-shape
-   D total depth, margin >= 3 NGD), Qb1-Qb3 (kill start sources + controls,
-   flop next-value depth, abort cost on S1/cm128/cm32 within M0 allowance,
-   PF-57/58), L1-L3 (acc_ld precedes every acc_v incl. late releases, a lead
-   alone writes nothing, cost), K1 (order removals rau_admit does not
-   originate, cover + controls).
+   WI-53 ruled (WA revs 116-117, RAU tab 169): no commit cycle; counters a
+   cycle late; head shape loads a cycle after a head change (hchg no-start);
+   sctaid/slive stay at jl (test kill-at-admv); CCV_MUT_<name> RTL mutations
+   allowed (listed in docs/rau-impl.md); acc_nz granted; rau_admit inputs
+   from sibling flops and boundary cfg/status/mig fields in-side 14.
+   WI-54 ruled (WA rev 118, RAU tab 170): CG-3 by C1 dirty-flop enables,
+   C2 own one-hot narrower enables, C3 drain levels a cycle late only where
+   the reader is intake's done/killed; rest in 2% or a waiver row.
+   OPEN with WI: hchg/kpc no-start counts and the R7 entry-copy port's cost
+   on S1/cm128/cm32 (<1% to move efc/ecc to intake), CG-3 remeasure after
+   C1-C3, Qb2/Qb3, L1-L3. rau_admit 2,831 flops, flop-flop 23.6.
    Still to fold into the RAU/PCA tabs: WI-33 (d), (f) and controls
    fault-id-overwrite, victim-exited; WI-39 admit-per-warp text (round-robin
    per-warp contexts, widebar 3x12); DA's WI-41 ruling (M0 launch allowance
