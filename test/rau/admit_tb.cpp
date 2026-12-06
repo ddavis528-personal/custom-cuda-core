@@ -120,6 +120,7 @@ struct Model {
   bool kqc = false, kfc = false, ccc = false;
   bool kpc = false, hchg = false;   // WI-53: the kill_req removal's cycle; the head's shape loading
   unsigned kphc = 0;
+  std::array<bool, kNCN> incq{};   // M2: the counters count a cycle after the search's end
   int kins = -1;   // control killins: the entry inserted at a kill's edge
   unsigned cci = 0;
   bool le = false, rzp = true, rzd = false;
@@ -307,9 +308,11 @@ struct Model {
       if (dirty) hit("wait_dirty");
     }
     for (unsigned i = 0; i < kNCN; ++i) {
-      if (ccc && cci == i + 1) cnt[i] = inc[i] ? 1 : 0;
-      else if (inc[i] && cnt[i] != ~0u) ++cnt[i];
+      const bool iq = g_ctl == "cntnow" ? inc[i] : incq[i];
+      if (ccc && cci == i + 1) cnt[i] = iq ? 1 : 0;
+      else if (iq && cnt[i] != ~0u) ++cnt[i];
     }
+    incq = inc;
     if (fail) {
       if (!ctx_ok) hit("wait_ctx");
       if (!slot_ok) hit("wait_cta");

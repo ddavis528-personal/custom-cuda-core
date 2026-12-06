@@ -617,7 +617,9 @@ module rau_admit #(
     end
   end
   // The head's counters: loaded with the shape, stepped at each admission.
-  wire hnl_en_ca02h = hd_en_ca02h | jl_ca02h;
+  // The step lands a cycle after the admission (admv, the success's
+  // capture; M2): hn and hl are read only at j = 9, SL cycles on.
+  wire hnl_en_ca02h = hd_en_ca02h | admv_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (hnl_en_ca02h) begin
       if (w1_en_ca02h) begin
@@ -626,7 +628,7 @@ module rau_admit #(
       end else if (hchg_q_ca02h) begin
         hn_q_ca02h <= hcf_ca02h;
         hl_q_ca02h <= hcc_ca02h;
-      end else if (succ_ca02h) begin
+      end else if (admv_q_ca02h) begin
         hn_q_ca02h <= hn_q_ca02h + WCT'(1);
         hl_q_ca02h <= hl_q_ca02h - WCT'(1);
       end
@@ -763,8 +765,10 @@ module rau_admit #(
           sl_q_ca02h[s]  <= (hgr_q_ca02h != '0) ? fsl_q_ca02h : WGR'(0);
         end
   end
-  wire syg_en_ca02h = succ_ca02h;
   // The age matrix (C15): the new CTA is younger than every slot not FREE.
+  // Written at every j = 9 (M2): a failed or aborted search clears a FREE
+  // slot's row and marks a FREE slot younger, bits no reader takes.
+  wire syg_en_ca02h = jl_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (syg_en_ca02h)
       for (int u = 0; u < NS; u++)
@@ -871,14 +875,22 @@ module rau_admit #(
   always_comb begin
     for (int i = 0; i < NCN; i++) cclr_ca02h[i] = ccc_q_ca02h & (cci_q_ca02h == 4'(i + 1));
   end
+  // M2: the increments are captured at j = 9 and counted a cycle later, so
+  // each counter's enable is of this module's flops.
+  logic [NCN-1:0] cincq_ca02h;
+  wire cincq_en_ca02h = jl_ca02h | (|cincq_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) cincq_ca02h <= '0;
+    else if (cincq_en_ca02h) cincq_ca02h <= cinc_ca02h;
+  end
   for (genvar i = 0; i < NCN; i++) begin : g_cnt
-    wire cnt_en_ca02h = jl_ca02h | ccc_q_ca02h;
+    wire cnt_en_ca02h = cincq_ca02h[i] | cclr_ca02h[i];
     always_ff @(posedge rau_core_clk) begin
       if (o_rst_r02h) cnt_q_ca02h[i] <= '0;
       else if (cnt_en_ca02h)
-        // The increment is the select, last (it reads the search's inputs).
-        cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i])
-                        : (cinc_ca02h[i] & !(&cnt_q_ca02h[i])) ? cnt_q_ca02h[i] + 32'd1 : cnt_q_ca02h[i];
+        // A clear restarts at the captured increment; a held counter saturates.
+        cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cincq_ca02h[i])
+                        : (!(&cnt_q_ca02h[i])) ? cnt_q_ca02h[i] + 32'd1 : cnt_q_ca02h[i];
     end
     assign ocnt_ca02h[i * 32 +: 32] = cnt_q_ca02h[i];
   end

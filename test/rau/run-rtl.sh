@@ -70,5 +70,5 @@ control rau_intake mcwait
 control rau_intake kmask
 control rau_intake nolead
 bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/tb"
-for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart; do control rau_admit $c; done
+for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart cntnow; do control rau_admit $c; done
 exit $fail
