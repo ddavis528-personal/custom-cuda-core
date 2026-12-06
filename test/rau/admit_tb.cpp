@@ -603,6 +603,7 @@ struct World {
   uint64_t quiet_to = 0;   // a spell with no new grids, so the order drains to one
   bool killing = false, dead = false, le = true, mc_done = false;
   unsigned lvl = 0xff, load = 50, kills = 3;
+  unsigned dsent = ~0u;   // the drain level last sent (MIU sends on a change)
   bool idle = false, allow_mc = false;
   unsigned r7_left = 0;   // --r7: directed grids still to accept
   uint64_t r7_next = 0, r7_first = 0;
@@ -620,6 +621,7 @@ struct World {
     killing = dead = mc_done = false;
     le = true;
     lvl = 0xff;
+    dsent = ~0u;
   }
 
   void free_ctx(uint64_t c, unsigned w) {
@@ -677,9 +679,13 @@ struct World {
       in.sret |= unsigned(sret[s]) << s;
       in.crd |= unsigned(crd[s]) << s;
     }
-    in.dlv = p(80);
+    const bool rep = p(80);   // drawn first, so the scenarios' stream is unchanged
     if (p(2)) lvl ^= 1u << pick(kNS);
     if (p(10)) lvl = 0xff;
+    // MIU sends the level when it changes (miu_block); a functional run also
+    // repeats it, which a clock-gating scenario does not
+    in.dlv = lvl != dsent || (!cgm && rep);
+    if (in.dlv) dsent = lvl;
     in.dl = lvl;
     if (p(1)) in.cclr = true, in.cclri = pick(9);
 

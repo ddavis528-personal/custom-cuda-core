@@ -401,7 +401,7 @@ module rau_admit #(
     ps[2] = (WW + 2)'(gc_q_ca02h[0]) + (WW + 2)'(gc_q_ca02h[1]);
     ps[3] = ps[2] + (WW + 2)'(gc_q_ca02h[2]);
     ps[4] = ps[2] + ((WW + 2)'(gc_q_ca02h[2]) + (WW + 2)'(gc_q_ca02h[3]));
-    for (int g = 0; g <= NW / 8; g++) room[g] = $signed((WW + 2)'(hw_q_ca02h)) - $signed(ps[g]);
+    for (int g = 0; g < NW / 8 + 1; g++) room[g] = $signed((WW + 2)'(hw_q_ca02h)) - $signed(ps[g]);
     enough_ca02h = room[NW / 8][WW + 1] | (room[NW / 8] == '0);   // no room left
     for (int c = 0; c < NW; c++) begin
       lr = '0;
@@ -641,9 +641,12 @@ module rau_admit #(
     if (rst_r02h) wsv_ca02h <= 1'b0;
     else          wsv_ca02h <= esv_q_ca02h;
   end
+  wire wsl_en_ca02h = esv_q_ca02h;   // read only with wsv
   always_ff @(posedge rau_core_clk) begin
-    wse_ca02h <= ese_q_ca02h; wsf_ca02h <= esf_q_ca02h; wsc_ca02h <= esc_q_ca02h;
-    wsw_ca02h <= esw_q_ca02h; wsg_ca02h <= esg_q_ca02h; wsb_ca02h <= esb_q_ca02h;
+    if (wsl_en_ca02h) begin
+      wse_ca02h <= ese_q_ca02h; wsf_ca02h <= esf_q_ca02h; wsc_ca02h <= esc_q_ca02h;
+      wsw_ca02h <= esw_q_ca02h; wsg_ca02h <= esg_q_ca02h; wsb_ca02h <= esb_q_ca02h;
+    end
   end
 `else
   always_comb begin
@@ -749,7 +752,8 @@ module rau_admit #(
     if (rst_r02h) dlq_q_ca02h <= '1;
     else if (dlq_en_ca02h) dlq_q_ca02h <= dl_ca01h;
   end
-  wire [NS-1:0] dlv_ca02h = dlc_ca01h ? dl_ca01h : dlq_q_ca02h;
+  // and-or, not the capture's mux: a shared mux would fold dlq's gate (CG-4)
+  wire [NS-1:0] dlv_ca02h = ({NS{dlc_ca01h}} & dl_ca01h) | ({NS{!dlc_ca01h}} & dlq_q_ca02h);
   // Readable: RETIRING and not drained (BUSY, rau_ctx's level), not the slot
   // admitted in the cycle before (rau_ctx drops the level at its capture).
   // C3 (WA re:WI-55): the drain is applied a cycle after its condition first
@@ -833,7 +837,7 @@ module rau_admit #(
     if (rst_r02h) zgq_q_ca02h <= 1'b0;
     else          zgq_q_ca02h <= zgo_ca02h;
   end
-  always_ff @(posedge rau_core_clk) begin  if (zwant_ca02h) zpq_q_ca02h <= zpi_ca02h; end
+  always_ff @(posedge rau_core_clk) begin  if (zpay_en_ca02h) zpq_q_ca02h <= zpi_ca02h; end
   wire zq_en_ca02h = zgq_q_ca02h | zdc_ca01h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) zt_q_ca02h <= '0;
@@ -842,10 +846,11 @@ module rau_admit #(
       else if (zpop_ca02h & !zgq_q_ca02h) zt_q_ca02h <= {1'b0, zt_q_ca02h[ZD-1:1]};
     end
   end
+  wire zqs_en_ca02h = zgq_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     // reset to 15 (no slot), so the reset zero's 0 is a change
     if (rst_r02h) for (int i = 0; i < ZD; i++) zq_q_ca02h[i] <= '1;
-    else if (zgq_q_ca02h) begin
+    else if (zqs_en_ca02h) begin
       zq_q_ca02h[0] <= zpq_q_ca02h;
       for (int i = 1; i < ZD; i++) zq_q_ca02h[i] <= zq_q_ca02h[i - 1];
     end
@@ -1124,14 +1129,24 @@ module rau_admit #(
   // M2: the increments are captured at j = 9 and counted a cycle later, so
   // each counter's enable is of this module's flops.
   logic [NCN-1:0] cincq_ca02h;
-  wire cincq_en_ca02h = jl_ca02h | (|cincq_ca02h);
+  // One gate with the nonzero bits (CG-4: 6 flops alone): a search's end,
+  // the cycle after, or a clear of a nonzero counter; cinc is zero but at j = 9.
+  logic [NCN-1:0] cnz_d_ca02h;
+  wire cz_en_ca02h = jl_ca02h | (|cincq_ca02h) | (|(cclr_ca02h & cnz_q_ca02h));
   always_ff @(posedge rau_core_clk) begin
-    if (o_rst_r02h) cincq_ca02h <= '0;
-    else if (cincq_en_ca02h) cincq_ca02h <= cinc_ca02h;
+    if (o_rst_r02h) begin
+      cincq_ca02h <= '0;
+      cnz_q_ca02h <= '0;
+    end else if (cz_en_ca02h) begin
+      cincq_ca02h <= cinc_ca02h;
+      cnz_q_ca02h <= cnz_d_ca02h;
+    end
   end
   for (genvar i = 0; i < NCN; i++) begin : g_cnt
     // a clear of a zero counter changes nothing (CG-3)
     wire cnt_en_ca02h = cincq_ca02h[i] | (cclr_ca02h[i] & cnz_q_ca02h[i]);
+    // and-or, not a hold mux: a mux would fold to a gate of its own (CG-4)
+    assign cnz_d_ca02h[i] = (cnz_q_ca02h[i] & !cclr_ca02h[i]) | cincq_ca02h[i];
     // A clear restarts at the captured increment; a held counter saturates.
     wire [31:0] cnd_ca02h = cclr_ca02h[i] ? 32'(cincq_ca02h[i])
                           : (!(&cnt_q_ca02h[i])) ? cnt_q_ca02h[i] + 32'd1 : cnt_q_ca02h[i];
@@ -1139,11 +1154,9 @@ module rau_admit #(
       if (o_rst_r02h) begin
         cnt_q_ca02h[i]  <= '0;
         cnto_q_ca02h[i] <= '0;
-        cnz_q_ca02h[i]  <= 1'b0;
       end else if (cnt_en_ca02h) begin
         cnt_q_ca02h[i]  <= cnd_ca02h;
         cnto_q_ca02h[i] <= cnd_ca02h;
-        cnz_q_ca02h[i]  <= !cclr_ca02h[i] | cincq_ca02h[i];
       end
     end
     assign ocnt_ca02h[i * 32 +: 32] = cnto_q_ca02h[i];
