@@ -338,6 +338,10 @@ struct Kernel {
       "tb_overtaken",
       // The DCU model's way mispredicts (MA-26, AR 390; MI-9 (3)).
       "dcu_wp_wrong",
+      // A CE on a parked line under merges (DI-164/165, TI-763; MA rev 472):
+      // a merged reader re-reads the corrected line, and an unmerged
+      // waiter's answer is dropped.
+      "dcu_park_ce_merge_reread", "dcu_park_ce_unmerged_drop",
       // A uop DEC held past a demotion's walk (AR 395).
       "dec_hold",
       // A demoted warp's tier-1 slot refilled by a parked warp's restore (the
