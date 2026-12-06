@@ -103,14 +103,14 @@ listed: ask in the register before taking it.
   scheduled task trig_0118ZPLYjWyw29Q8v2WcTGg5 (02:59 Pacific), bookmarks
   in /home/user/in-register-bookmarks.json. SWEEP-3's source aee89824
   merged. No row named IN at start; TI wrote no handover row (TI-759 last).
-- CI: e29fd901's release run lost its runner at 3 h 50 min ("lost
-  communication", no log): check-cg and check-ngd side by side, check-cg's
-  Python at 5+ GB (SW-3); the same OOM hit SWEEP-3's local gate. 667b00b8
-  (SWEEP-3) predates SW-7, so its run (47587180100) likely dies the same
-  way. The fix reaches CI only through a release carrying SW-7 and SW-3's
-  fix. Then confirm the publish (synth-cache release is a 404 until then)
-  and a scoped gate's `cache-fetch: merged`.
-- Bundle 1 (one full gate; IN-2 in the tab answers each): SW-3 (check-cg
+- CI: e29fd901's release run lost its runner at 3 h 50 min, and
+  667b00b8's (SWEEP-3, run 47587180100) at 3 h 22 min ("shutdown signal",
+  inside the parallel sections, no section log): both predate SW-7 and
+  SW-3's fix. The first release carrying e93106e7 is the test: confirm the
+  publish (synth-cache release is a 404 until then) and a scoped gate's
+  `cache-fetch: merged`. If it dies again, look at memory and disk.
+- Bundle 1, e93106e7, pushed to ccr-3b6f25a5-rzr9cy after its full gate
+  (32 of 32; ngd 11790 s, cg 7663 s); IN-2..IN-9 in the tab say so: SW-3 (check-cg
   Netlist.compact() after source_findings in the unit's own pool task:
   rcu_pred 298 MiB -> 1 MiB; compact_selftest, 297 controls), SW-6
   (make-release --fetched=, push-lib release_branches, check-sweep 1b),
@@ -125,7 +125,8 @@ listed: ask in the register before taking it.
   TI's/RI's), DI-86 (waits for DFT pins), item 8 (AR 486 T6/T7 RAU formal:
   PDR direct, smtbmc only as fallback, bind-style checkers, reduced
   parameters only if non-degenerate with full-parameter BMC beside).
-- Worktree /home/user/in-wi (WI's branch, rau_rtl try): remove when done.
+- Next: wait for the next SWEEP to carry e93106e7 (item 1), and for WI's
+  RAU RTL in a sweep (item 8). Register bookmark IN tab at rev 8.
 
 ## Open work handed over by TI (priority order)
 
