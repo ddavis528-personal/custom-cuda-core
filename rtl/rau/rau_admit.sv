@@ -850,7 +850,7 @@ module rau_admit #(
   // slot; the grid, SPM and barrier rows a cycle later from the staged
   // admission (R4), bypassed (sbe, sle, sgm) in that cycle.
   for (genvar s = 0; s < NS; s++) begin : g_slf
-    wire sct_en_ca02h = jl_ca02h & sp_ca02h[s];
+    wire sct_en_ca02h = jl_ca02h & allok_ca02h & sp_ca02h[s];   // not at a failed search (own flops)
     always_ff @(posedge rau_core_clk) begin  if (sct_en_ca02h) sct_q_ca02h[s] <= hn_q_ca02h; end
     wire slr_en_ca02h = admo_ca02h[s];
     always_ff @(posedge rau_core_clk) begin
@@ -870,8 +870,9 @@ module rau_admit #(
   // Each row's enable is a real change only (R4).
   for (genvar u = 0; u < NS; u++) begin : g_syg
     // (a FREE row's enable may fire; its data then holds it)
-    // (a row never holds its own bit: the new slot's row is always enabled)
-    wire syg_en_ca02h = jl_ca02h & ((sp_ca02h & ~syg_q_ca02h[u]) != '0);
+    // (a row never holds its own bit: the new slot's row is always enabled;
+    // a FREE row holds)
+    wire syg_en_ca02h = jl_ca02h & (sp_ca02h[u] | (!sfree_ca02h[u] & ((sp_ca02h & ~syg_q_ca02h[u]) != '0)));
     always_ff @(posedge rau_core_clk) begin
       if (syg_en_ca02h) begin
         syg_q_ca02h[u]  <= sp_ca02h[u] ? NS'(0) : (syg_q_ca02h[u] | (sfree_ca02h[u] ? NS'(0) : sp_ca02h));
@@ -945,7 +946,7 @@ module rau_admit #(
   (* keep *) logic [WBB-1:0] admbb_q_ca02h;
   (* keep *) logic [WBC-1:0] admbc_q_ca02h;
   (* keep *) logic [WW-1:0]  admw_q_ca02h;
-  wire adm_en_ca02h = jl_ca02h | admv_q_ca02h;
+  wire adm_en_ca02h = (jl_ca02h & allok_ca02h) | admv_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (o_rst_r02h) begin
       admv_q_ca02h  <= 1'b0;
@@ -957,7 +958,7 @@ module rau_admit #(
       abs_q_ca02h   <= succ_ca02h ? sp_ca02h : NS'(0);
     end
   end
-  wire admp_en_ca02h = jl_ca02h;
+  wire admp_en_ca02h = jl_ca02h & allok_ca02h;   // succ is allok less the kills and the hold
   always_ff @(posedge rau_core_clk) begin
     if (admp_en_ca02h) begin
       adms_q_ca02h  <= spi_ca02h;
