@@ -7,11 +7,14 @@
 //   +scenario=medium  a spend about 3 cycles in 10, of 1 .. SMAX
 //   +scenario=high    a spend of 1 .. SMAX every cycle it can
 //   +vcd=<file> +n=<cycles>
+// At LATE_COUNT 1 (REG_LATE) the sender sends on ok_q, and spend_n is its
+// flop of last cycle's sends, as the counter's header says.
 module tb_cg_cr_cnt #(
   parameter int DEPTH   = 16,
   parameter int SPEND_W = 3,
   parameter int NTHR    = 2,
   parameter logic [NTHR*16-1:0] THRESH = 32'h0008_0004,
+  parameter bit LATE_COUNT = 1'b0,
   localparam int CW = $clog2(DEPTH + 1),
   localparam int SMAX = (1 << SPEND_W) - 1 > 4 ? 4 : (1 << SPEND_W) - 1
 );
@@ -22,8 +25,10 @@ module tb_cg_cr_cnt #(
   wire  [NTHR-1:0]    thr_q;
   wire                ok_q;
   int                 owed = 0, d1 = 0, d2 = 0;   // spent, not yet returned
+  int                 late = 0;                   // LATE_COUNT: sent last cycle
 
-  ccv_common_cr_cnt #(.DEPTH(DEPTH), .SPEND_W(SPEND_W), .NTHR(NTHR), .THRESH(THRESH)) dut (
+  ccv_common_cr_cnt #(.DEPTH(DEPTH), .SPEND_W(SPEND_W), .NTHR(NTHR), .THRESH(THRESH),
+                      .LATE_COUNT(LATE_COUNT)) dut (
     .clk(clk), .rst_n(rst_n), .spend_n(spend_n), .credit_in(credit_in), .refund_n(1'b0),
     .count_q(count_q), .thr_q(thr_q), .ok_q(ok_q)
   );
@@ -56,8 +61,15 @@ module tb_cg_cr_cnt #(
         default:  $fatal(1, "unknown scenario %s", scen);
       endcase
       if (k > SMAX) k = SMAX;
-      if (k > int'(count_q)) k = int'(count_q);
-      spend_n = SPEND_W'(k);
+      if (LATE_COUNT) begin
+        k = (k > 0 && ok_q) ? 1 : 0;
+        spend_n = SPEND_W'(late);       // last cycle's send, flopped
+        late = k;
+        k = int'(spend_n);
+      end else begin
+        if (k > int'(count_q)) k = int'(count_q);
+        spend_n = SPEND_W'(k);
+      end
       credit_in = owed > 0;            // one returned a cycle, oldest first
       owed = owed - int'(credit_in) + d2;
       d2 = d1; d1 = k;
