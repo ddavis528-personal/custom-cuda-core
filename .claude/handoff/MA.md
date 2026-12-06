@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 621, IS 214, CP 167, OI 527, RA 210, RI 129, MA 485,
-DA 141, MI 191, WA 121, DI 214, TI 756, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 621, IS 215, CP 167, OI 527, RA 210, RI 129, MA 486,
+DA 141, MI 191, WA 121, DI 217, TI 756, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -81,6 +81,9 @@ this file's git log (the trim commit after 5bcf2f43).
    stands, (a) R2 yield stays default, (b) raise-bound not taken. MI
    prices (c) hold N=1,2 and (d) gate only re-asked passes (known hits);
    MA picks on gemv-128, stream lat 20/1000, S1, cm128. MIU tab rev 324.
+   DI-175 (MA 486): signed fcnt_cc05h arrival 0 on dcu_rarb and dcu_fill
+   (from dcu_mshr's flop); DI writes them. dcu_rarb at 24.9 in-flop after
+   DI's lim = limb >> c restructure: nothing more on the go path w/o MA.
 2. ECC rulings, all written into the MIU and DCU tabs' ECC text:
    DI-134 (MA 443: CE second answer is a corrected re-read through dcu_bstm;
    LOAD_QUEUE_BOUND 215, probe 301, STORE_READ_BOUND 176 if its derive counts
