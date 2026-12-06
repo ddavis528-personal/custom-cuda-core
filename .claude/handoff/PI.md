@@ -42,19 +42,19 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   SWEEP-2. Until then a gate deletes it from the checkout: restore with
   git checkout -- rtl/top/g, never commit either way. Drop this rule after SWEEP-2.
 
-## Register bookmarks (daily sweep 2026-12-04 10:55, Friday)
-Conventions 24, AR 505, OA 617, IS 212, TI 726, OI 520, CP 167, MA 446, MI 178,
-DI 175, DA 141, WA 91, RA 209, RI 124, WI 41, PI 18, SW 7, PCA tab 90.
+## Register bookmarks (daily sweep 2026-12-05 10:55, Saturday)
+Conventions 24, AR 506, OA 620, IS 212, TI 743, OI 524, CP 167, MA 467, MI 186,
+DI 199, DA 141, WA 102, RA 210, RI 128, WI 64, PI 20, SW 7, PCA tab 90.
+No SWEEP-2 yet (SW tab rev 7). Branch tip 2319c899 (scoped PASS, pushed).
 SWEEP-1: release 1a74c7d9, source 99914fa7, merged as 097f2a46 (64107edd
 full PASS pushed before it); its scoped gate passed, 79423339 pushed. PI-14
 closed (rev 18).
-Pushed 1fd9fdcb (scoped PASS): TI's 8945abb4 (PI-13 fix; CCV_RESUME=1 safe
-again) and the K-form check. Sweep 12-04 merged 6 branches clean via
-sweep-merge (126afa13 14, 183cc441 26, 3868632d 17, 564baaef 90, 5e4d6c70 2,
-miu-dcu-microarch-spec 16; the rest already contained, MI's 58815650
-included); tip 30e7bf23, full gate next. Never merge origin/main yourself
-(stray from TI's check-sweep, TI-726; SW sweeps --skip=main); it came in
-through TI's branch. No SWEEP-n yet (SW tab rev 5).
+Never merge origin/main yourself (stray, TI-726; SW sweeps --skip=main).
+FYI 12-05: TI-752 (04f32607) scoped gates seed build/synth-cache from CI's
+release archive (CCV_CACHE_FETCH=0 skips); TI-746: don't delete
+build/.verilator between gates until a53d2d0b lands. OI-323/TI-753: OOE's
+demote fallback now off by default (pca_kill_drop 0 on transp4:2 unless
+demote_fallback=50); TI's stub control, not ours.
 Pings Fri 12-04 to all 15 (AR OA IS TI OI CP RA RI MA RH MI DI WA WI SW):
 every pong checked ok. Next Friday: ping again.
 FYI WI re:MI-149: TI's PCA stub hangs on kill (onKill erases ctx_, late
@@ -148,17 +148,27 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. PI-12 (TI, PI rev 13, notice delivered): makePcaModel, run-tests.sh and
-   run-formal.sh on the branch for task 118 / check-pca-unit /
-   check-pca-formal; lock-step copies dropped (gate-scope's RCU readers);
-   K9 stress line transp4 at:760. Wait for TI's answer; merge TI's branch
-   when makePca lands and run the model in both hosts.
+1. PI-12: TI-749 (TI rev 739) answered: the makePca batch is next in TI's
+   order (behind TI's synth-cache gate), bundled with the cache cap and a
+   check-kernel fix; takes 2319c899; check-pca-unit (37), check-pca-formal,
+   CCV_PCA_EVLOG, the K9 line. TI rings PI when it lands; it reaches PI via
+   a SWEEP-n source. Then run the model in both hosts.
+1a. RI's ue exemption (RI-87 (1), RI-99): PI named the hook (PI rev 20,
+   notices to RI and TI): Kernel::Parked::ue_rows, bit r = mig_row r sent
+   with a ue; cleared at the warp's dir-1 cmd take, set at the ue row's
+   send (out.row needs a ue flag from PipeRow). TI adds the field in the
+   makePca batch; then PI sets it in pca_block.cpp + a unit test, and names
+   the commit for RI. RTL later: from PCA_ECC with ue = 1.
+1b. RA 210: restore credit L after launch = 6+(K-1)+(F-1)K = 21 at K=4
+   (9 R idle). Model assumes no L. RA 196's 'drain one a cycle' was the 28
+   argument's prose; estimate ~21 + hop + ack < 28. Once makePca lands, run
+   a kill mid-restore under R contention (K=4) and check the kill-ack
+   margin; raise to WA/RA only if it nears 28.
 2. Closed PI-2, PI-9, PI-11 (PI rev 14). Open: PI-1, PI-4, PI-5 (TI),
    PI-6..PI-8, PI-10 (answered; close once implemented), PI-12.
    pca-spec.md snapshot is at PCA tab rev 89 (WA refreshed it).
 3. Shared stats script (L7; read WA rev 81's L7 first), random bench (K10)
-   once TI's check-pca-unit exists, pca-interleave control, RI's
-   ue-exemption hook name.
+   once TI's check-pca-unit exists, pca-interleave control.
 4. Phase 2 (WA's partition): rtl/pca, test/pca/pca_env_chk.sv, retarget
    test/pca/lockstep.py, evmon.py (from test/rcu, retargeted: no rtl/rcu), the proofs; report depths early (SECDED row path,
    row address, div RF read).
