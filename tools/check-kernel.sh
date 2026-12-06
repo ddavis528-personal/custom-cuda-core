@@ -2859,10 +2859,11 @@ else
 fi
 # MI-149/150: the MIU model's bounds, each with its control (read from
 # CCV_MIU_BREAK by the model): replay-late holds a discard's replay past
-# CCV_MIU_DISCARD_BOUND (swap); kill-hold-ack holds kill_ack past
+# CCV_MIU_DISCARD_BOUND (swap under MLC demotion, whose discard it
+# replays); kill-hold-ack holds kill_ack past
 # CCV_MIU_KILL_QUIESCE (rokill); orphan-lost keeps an orphan out past
 # 2 x CCV_P_TIMEOUT_MEM (swap under MLC demotion, which orphans one).
-for spec in "replay-late|swap||past the discard bound|" \
+for spec in "replay-late|swap|CCV_RAU_DEMOTE=mlc|past the discard bound|" \
             "kill-hold-ack|rokill||past CCV_MIU_KILL_QUIESCE|" \
             "orphan-lost|swap|CCV_RAU_DEMOTE=mlc|is still out at|orphan"; do
   IFS='|' read -r brk k envs pat bin <<<"$spec"
