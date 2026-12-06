@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 621, IS 215, CP 167, OI 527, RA 210, RI 129, MA 487,
-DA 141, MI 192, WA 121, DI 217, TI 756, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 621, IS 215, CP 167, OI 527, RA 210, RI 129, MA 488,
+DA 141, MI 194, WA 121, DI 218, TI 756, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -86,6 +86,11 @@ this file's git log (the trim commit after 5bcf2f43).
    stream lat1000 +14% + discard CHECK. Asked: cm128 finished a/b, price
    (e) gate only memops whose first pass hit, the 26-cycle path. Then
    rule (e), or take a-vs-b trade to Daniel. (a) default meanwhile.
+   MI-171 (MA 488): kill completions per slot (one a cycle per slot, own
+   slot, ahead of live); KILL_CMPL_BOUND stays 25 (55 not taken); peak 13.
+   Control: stream '1940 kill 0' under a one-across-slots break trips 26.
+   MIU tab rev 325. MI-169's 26 is a separate path (late-cmpl threshold).
+   DI-175 closed (a25668564); DI waived dcu_rarb go group DCGE 44% (floor 42).
    DI-175 (MA 486): signed fcnt_cc05h arrival 0 on dcu_rarb and dcu_fill
    (from dcu_mshr's flop); DI writes them. dcu_rarb at 24.9 in-flop after
    DI's lim = limb >> c restructure: nothing more on the go path w/o MA.
