@@ -222,6 +222,9 @@ module rau_admit #(
   logic [WBC-1:0] hbc_q_ca02h;
   (* keep *) logic [BMAX-1:0] hth_q_ca02h [4];   // C7's thermometer, a copy per 16 window ANDs
   logic [WCT-1:0] hn_q_ca02h, hl_q_ca02h;        // next ctaid, CTAs left
+  logic           hchg_q_ca02h;                  // the head changed: its shape loads now
+  logic           kpc_q_ca02h;                   // kqc a cycle on: the kill_req removal's cycle
+  logic [NG-1:0]  kphc_q_ca02h;                  // its grids, kph captured
 
   // ---- Search state ----------------------------------------------------------
   logic [WSC-1:0] sc_q_ca02h;                    // 0 idle; j while searching (1 is the start)
@@ -262,13 +265,14 @@ module rau_admit #(
   wire sf_eff_ca02h  = sf_q_ca02h & !late_rf_ca01h;
 
   // A start may come (own flops): the gate of j = 1's captures.
-  wire may_ca02h = (sc_q_ca02h == '0) & (|in_q_ca02h) & le_q_ca02h & rzd_q_ca02h;
+  // Not while the head's shape is being loaded (hchg; WI-53 (1)).
+  wire may_ca02h = (sc_q_ca02h == '0) & (|in_q_ca02h) & le_q_ca02h & rzd_q_ca02h & !hchg_q_ca02h;
   // No start in a cycle whose end removes from the order what rau_admit
   // did not originate (WI-52, K1): a cfg kill_req's grids (kqc) and a fault's
   // or machine check's clear (kfc; rau_kill's wait covers it too, but only
   // by its timing).
   wire start_ca02h = may_ca02h & !killing_ca01h & !dead_ca01h & !sf_eff_ca02h & !kqc_q_ca02h &
-                     !kfc_q_ca02h;
+                     !kpc_q_ca02h & !kfc_q_ca02h;
   wire act_ca02h = (sc_q_ca02h != '0);
   wire j2_ca02h  = (sc_q_ca02h == WSC'(2));
   wire c1_en_ca02h = may_ca02h;                  // j = 1's captures
@@ -478,14 +482,24 @@ module rau_admit #(
   end
 
   // ---- The order's next state ------------------------------------------------
+  // A cfg kill_req's grids (rau_kill's kph, seen the cycle after the take)
+  // are captured and leave the order a cycle later (WI-53 (2)); a fault's or
+  // machine check's clear takes all at its capture of kv.
+  wire kphc_en_ca02h = kqc_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) kpc_q_ca02h <= 1'b0;
+    else          kpc_q_ca02h <= kqc_q_ca02h;
+  end
+  always_ff @(posedge rau_core_clk) begin  if (kphc_en_ca02h) kphc_q_ca02h <= kph_ca01h[NG-1:0]; end
   wire [NG-1:0] ins1h_ca02h = ins_ca01h & (acc_cnt_ca01h != '0) ? (NG'(1) << acc_e_ca01h) : NG'(0);
   wire [NG-1:0] krm_ca02h = (kfc_q_ca02h ? {NG{1'b1}} : NG'(0)) |
-                            (kqc_q_ca02h ? kph_ca01h[NG-1:0] : NG'(0));
+                            (kpc_q_ca02h ? kphc_q_ca02h : NG'(0));
   wire [NG-1:0] xrm_ca02h = exh_now_ca02h ? hs_q_ca02h : NG'(0);
   wire [NG-1:0] base_ca02h = in_q_ca02h & ~krm_ca02h;           // the order less the kill's removals
   wire [NG-1:0] ind_ca02h  = (base_ca02h & ~xrm_ca02h) | ins1h_ca02h;
   // The next head: order[1] after an exhaust (the head was the search's
-  // grid), else the head of what stays; the push is the youngest.
+  // grid), else the head of what stays; the push is the youngest. Both
+  // candidates are of this module's flops; the exhaust and the push select.
   logic [NG-1:0] hb_ca02h, hn1_ca02h, hsd_ca02h;
   always_comb begin
     for (int e = 0; e < NG; e++) begin
@@ -495,8 +509,7 @@ module rau_admit #(
     if (exh_now_ca02h) hsd_ca02h = (|hn1_ca02h) ? hn1_ca02h : ins1h_ca02h;
     else               hsd_ca02h = (|hb_ca02h)  ? hb_ca02h  : ins1h_ca02h;
   end
-  wire ord_en_ca02h = aldc_ca01h | kqc_q_ca02h | kfc_q_ca02h | jl_ca02h;
-  wire hchg_ca02h   = hsd_ca02h != hs_q_ca02h;
+  wire ord_en_ca02h = aldc_ca01h | kpc_q_ca02h | kfc_q_ca02h | jl_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       in_q_ca02h <= '0;
@@ -513,56 +526,102 @@ module rau_admit #(
         if (ins1h_ca02h[e]) old_q_ca02h[e] <= base_ca02h & ~xrm_ca02h;
         else                old_q_ca02h[e] <= old_q_ca02h[e] & ~ins1h_ca02h;
   end
-  // The entry's copy (G1), reset at the accepted.
+  // The entry's copy (G1), reset at the accepted: the accepted's fields are
+  // staged at acc_ld's capture and written to the entry a cycle later,
+  // enabled by the stage's own flops (CG-5); a read in that cycle takes the
+  // stage.
   wire [NG-1:0] eacc_ca01h = (aldc_ca01h & acc_v_ca01h) ? (NG'(1) << acc_e_ca01h) : NG'(0);
+  logic           esv_q_ca02h;                   // a staged accepted
+  logic [NG-1:0]  ese_q_ca02h;
+  logic [WCT-1:0] esf_q_ca02h, esc_q_ca02h;
+  logic [WW-1:0]  esw_q_ca02h;
+  logic [WGR-1:0] esg_q_ca02h;
+  logic [WBC-1:0] esb_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
-    if (ent_en_ca02h)
-      for (int e = 0; e < NG; e++)
-        if (acc_e_ca01h == WGE'(e)) begin
-          efc_q_ca02h[e] <= acc_first_ca01h;
-          ecc_q_ca02h[e] <= acc_cnt_ca01h;
-          ew_q_ca02h[e]  <= acc_w_ca01h;
-          egr_q_ca02h[e] <= acc_gran_ca01h;
-          ebc_q_ca02h[e] <= acc_bar_ca01h;
-        end
+    if (rst_r02h) esv_q_ca02h <= 1'b0;
+    else          esv_q_ca02h <= aldc_ca01h & acc_v_ca01h;
   end
-  // The head's shape: the copy of the new head (or the push's own fields).
-  logic [WW-1:0]  hwd_ca02h;
-  logic [WGR-1:0] hgrd_ca02h;
-  logic [WBC-1:0] hbcd_ca02h;
-  logic [WCT-1:0] hfd_ca02h, hcd_ca02h;
-  always_comb begin
-    hwd_ca02h = '0; hgrd_ca02h = '0; hbcd_ca02h = '0; hfd_ca02h = '0; hcd_ca02h = '0;
-    for (int e = 0; e < NG; e++)
-      if (hsd_ca02h[e] & ~ins1h_ca02h[e]) begin
-        hwd_ca02h |= ew_q_ca02h[e];  hgrd_ca02h |= egr_q_ca02h[e]; hbcd_ca02h |= ebc_q_ca02h[e];
-        hfd_ca02h |= efc_q_ca02h[e]; hcd_ca02h  |= ecc_q_ca02h[e];
-      end
-    if (|(hsd_ca02h & ins1h_ca02h)) begin
-      hwd_ca02h = acc_w_ca01h; hgrd_ca02h = acc_gran_ca01h; hbcd_ca02h = acc_bar_ca01h;
-      hfd_ca02h = acc_first_ca01h; hcd_ca02h = acc_cnt_ca01h;
+  always_ff @(posedge rau_core_clk) begin
+    if (ent_en_ca02h) begin
+      ese_q_ca02h <= NG'(1) << acc_e_ca01h;
+      esf_q_ca02h <= acc_first_ca01h;
+      esc_q_ca02h <= acc_cnt_ca01h;
+      esw_q_ca02h <= acc_w_ca01h;
+      esg_q_ca02h <= acc_gran_ca01h;
+      esb_q_ca02h <= acc_bar_ca01h;
     end
   end
-  wire hd_en_ca02h = ord_en_ca02h & hchg_ca02h;
-  wire [BMAX-1:0] thd_ca02h = BMAX'((32'd1 << hbcd_ca02h) - 32'd1);
+  for (genvar e = 0; e < NG; e++) begin : g_ent
+    wire ec_en_ca02h = esv_q_ca02h & ese_q_ca02h[e];
+    always_ff @(posedge rau_core_clk) begin
+      if (ec_en_ca02h) begin
+        efc_q_ca02h[e] <= esf_q_ca02h;
+        ecc_q_ca02h[e] <= esc_q_ca02h;
+        ew_q_ca02h[e]  <= esw_q_ca02h;
+        egr_q_ca02h[e] <= esg_q_ca02h;
+        ebc_q_ca02h[e] <= esb_q_ca02h;
+      end
+    end
+  end
+  // The head's shape (WI-53 (1)). A push into an empty order writes it from
+  // the accepted's fields at its edge (WI-51); any other change of the head
+  // loads it from the new head's copy a cycle later (hchg), and no search
+  // starts in that cycle.
+  wire w1_en_ca02h = aldc_ca01h & (base_ca02h == '0);
+  wire w1_ca02h    = w1_en_ca02h & (|ins1h_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) hchg_q_ca02h <= 1'b0;
+    else          hchg_q_ca02h <= ord_en_ca02h & (hsd_ca02h != hs_q_ca02h) & !w1_ca02h;
+  end
+  logic [WW-1:0]  hcw_ca02h;
+  logic [WGR-1:0] hcg_ca02h;
+  logic [WBC-1:0] hcb_ca02h;
+  logic [WCT-1:0] hcf_ca02h, hcc_ca02h;
+  always_comb begin
+    hcw_ca02h = '0; hcg_ca02h = '0; hcb_ca02h = '0; hcf_ca02h = '0; hcc_ca02h = '0;
+    for (int e = 0; e < NG; e++)
+      if (hs_q_ca02h[e]) begin
+        hcw_ca02h |= ew_q_ca02h[e];  hcg_ca02h |= egr_q_ca02h[e]; hcb_ca02h |= ebc_q_ca02h[e];
+        hcf_ca02h |= efc_q_ca02h[e]; hcc_ca02h |= ecc_q_ca02h[e];
+      end
+    if (esv_q_ca02h && (ese_q_ca02h & hs_q_ca02h) != '0) begin
+      hcw_ca02h = esw_q_ca02h; hcg_ca02h = esg_q_ca02h; hcb_ca02h = esb_q_ca02h;
+      hcf_ca02h = esf_q_ca02h; hcc_ca02h = esc_q_ca02h;
+    end
+  end
+  wire hd_en_ca02h = w1_en_ca02h | hchg_q_ca02h;
+  wire [BMAX-1:0] thw_ca01h = BMAX'((32'd1 << acc_bar_ca01h) - 32'd1);
+  wire [BMAX-1:0] thc_ca02h = BMAX'((32'd1 << hcb_ca02h) - 32'd1);
   always_ff @(posedge rau_core_clk) begin
     if (hd_en_ca02h) begin
-      hw_q_ca02h  <= hwd_ca02h;
-      hgr_q_ca02h <= hgrd_ca02h;
-      hbc_q_ca02h <= hbcd_ca02h;
-      for (int k = 0; k < 4; k++) hth_q_ca02h[k] <= thd_ca02h;
+      if (w1_ca02h) begin
+        hw_q_ca02h  <= acc_w_ca01h;
+        hgr_q_ca02h <= acc_gran_ca01h;
+        hbc_q_ca02h <= acc_bar_ca01h;
+        for (int k = 0; k < 4; k++) hth_q_ca02h[k] <= thw_ca01h;
+      end else if (hchg_q_ca02h) begin
+        hw_q_ca02h  <= hcw_ca02h;
+        hgr_q_ca02h <= hcg_ca02h;
+        hbc_q_ca02h <= hcb_ca02h;
+        for (int k = 0; k < 4; k++) hth_q_ca02h[k] <= thc_ca02h;
+      end
     end
   end
-  // The head's counters: loaded with a new head, stepped at each admission.
+  // The head's counters: loaded with the shape, stepped at each admission.
+  wire hnl_en_ca02h = hd_en_ca02h | jl_ca02h;
   always_ff @(posedge rau_core_clk) begin
-    if (ord_en_ca02h)
-      if (hchg_ca02h) begin
-        hn_q_ca02h <= hfd_ca02h;
-        hl_q_ca02h <= hcd_ca02h;
+    if (hnl_en_ca02h) begin
+      if (w1_ca02h) begin
+        hn_q_ca02h <= acc_first_ca01h;
+        hl_q_ca02h <= acc_cnt_ca01h;
+      end else if (hchg_q_ca02h) begin
+        hn_q_ca02h <= hcf_ca02h;
+        hl_q_ca02h <= hcc_ca02h;
       end else if (succ_ca02h) begin
         hn_q_ca02h <= hn_q_ca02h + WCT'(1);
         hl_q_ca02h <= hl_q_ca02h - WCT'(1);
       end
+    end
   end
 
   // ---- Drain, zero, slots --------------------------------------------------------

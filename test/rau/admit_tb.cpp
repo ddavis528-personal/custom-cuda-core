@@ -118,6 +118,8 @@ struct Model {
   // leads captured (what lands this cycle)
   bool cfgc = false, stc = false, mdc = false, aldc = false, zdc = false, dlc = false;
   bool kqc = false, kfc = false, ccc = false;
+  bool kpc = false, hchg = false;   // WI-53: the kill_req removal's cycle; the head's shape loading
+  unsigned kphc = 0;
   int kins = -1;   // control killins: the entry inserted at a kill's edge
   unsigned cci = 0;
   bool le = false, rzp = true, rzd = false;
@@ -167,14 +169,22 @@ struct Model {
     const int h = head();
     const Entry hz = h >= 0 ? e[unsigned(h)] : Entry{};
     // ---- the search ----
-    const bool may = sc == 0 && !ord.empty() && le && rzd;
+    const bool may = sc == 0 && !ord.empty() && le && rzd && (!hchg || g_ctl == "hchgstart");
     // WI-52 (K1): no start in a cycle whose end removes grids rau_admit did
     // not originate (control kreqstart drops the cfg kill_req's hold)
-    const bool start = may && !killing && !dead && !sfe && (!kqc || g_ctl == "kreqstart") && !kfc;
+    // WI-53: nor while the kill_req's grids leave (kpc, a cycle later), nor
+    // while the head's shape loads after a change other than a push into an
+    // empty order (hchg; controls kpcstart and hchgstart drop each)
+    const bool start = may && !killing && !dead && !sfe && (!kqc || g_ctl == "kreqstart") && !kfc &&
+                       (!kpc || g_ctl == "kpcstart");
     bool succ = false, hold = false, fail = false, exh_now = false;
     unsigned slot = 0;
     const bool kab = kqc && h >= 0 && ((in.kph >> unsigned(h)) & 1u);
     bool ctx_ok = false, bar_ok = false, slot_ok = false, spm_ok = false;
+    // a control may lose the head under a search (kreqstart: the kill_req's
+    // grids leave a cycle after it starts); the model drops the search and
+    // the bench counts the mismatches that follow
+    if (sc != 0 && h < 0 && !g_ctl.empty()) sc = 0;
     if (sc != 0 && h < 0) std::fprintf(stderr, "model: search at j %u with the order empty\n", sc), std::abort();
     if (sc == kSL) {
       // WI-50 (b), Qb1: each source of a kill that may start at t's end
@@ -373,8 +383,8 @@ struct Model {
     // the order: kill removals, exhaust, insert
     std::vector<unsigned> nord;
     for (unsigned x : ord) {
-      bool rm = ((kfc || (kqc && ((in.kph >> x) & 1u))) && int(x) != kept) || (exh_now && int(x) == h);
-      if (kqc && ((in.kph >> x) & 1u)) hit("host_kill_removes");
+      bool rm = ((kfc || (kpc && ((kphc >> x) & 1u))) && int(x) != kept) || (exh_now && int(x) == h);
+      if (kpc && ((kphc >> x) & 1u)) hit("host_kill_removes");
       if (kfc) hit("fault_clears_order");
       if (!rm) nord.push_back(x);
     }
@@ -392,6 +402,17 @@ struct Model {
       if (g_ctl == "noreset") g.lv = old.lv, g.exh = old.exh;
       if (in.acnt == 0) hit("zero_ctas");
     }
+    // WI-53 (1): a change of the head other than a push into an empty order
+    // (the order less the kill's removals) loads its shape a cycle later
+    bool base_empty = true;
+    for (unsigned x : ord)
+      if (!((kfc || (kpc && ((kphc >> x) & 1u))) && int(x) != kept)) base_empty = false;
+    const bool w1 = aldc && base_empty && ins && in.acnt != 0;
+    const bool ord_en = aldc || kpc || kfc || sc == kSL;
+    const int nh = nord.empty() ? -1 : int(nord.front());
+    const bool hchg_n = ord_en && nh != h && !w1;
+    if (hchg_n && nh >= 0) hit("head_shape_load");
+    if (hchg && sc == 0 && !ord.empty() && le && rzd) hit("start_held_head");
     ord = nord;
     // search count
     if (start) sc = 2, sgrid = unsigned(h), hit("start");
@@ -406,6 +427,10 @@ struct Model {
     // launch_enable, the drain level, the captures
     if (cfgc) le = in.le;
     if (dlc) dlq = in.dl;
+    hchg = hchg_n;
+    if (kpc && may && !start) hit("start_held_kpc");
+    kpc = kqc;
+    if (kqc) kphc = in.kph & ((1u << kNG) - 1);
     kqc = cfgc && in.kreq;
     kfc = in.kv && in.kkind != 0;
     ccc = in.cclr && in.cclri >= 1 && in.cclri <= kNCN;
@@ -711,7 +736,8 @@ int run(const std::string &scenario, const char *vcd) {
       const bool zgo = b.m.zwant(in) && b.m.cr > 0;
       b.cycle(in, false);
       if (zgo) {
-        w.sched(c + 1 + w.pick(6), [](In &i) { i.zcr = true; });
+        // a quarter of the credits come back slowly, so the depth runs out
+        w.sched(c + 1 + (w.pick(4) == 0 ? w.pick(60) : w.pick(6)), [](In &i) { i.zcr = true; });
         uint64_t d = std::max<uint64_t>(c + 3 + w.pick(40), w.zdone_last + 1);
         w.zdone_last = d;
         w.sched(d, [](In &i) { i.zdv = true; });
@@ -722,7 +748,8 @@ int run(const std::string &scenario, const char *vcd) {
                         "insert_dropped_by_kill", "host_kill_removes", "fault_clears_order", "start_held_kill_req",
                         "search_killed", "abort", "abort_kmay", "abort_kreq", "abort_ft", "abort_ue", "hold_apend", "wait_ctx", "wait_cta", "wait_spm",
                         "wait_bar", "wait_dirty", "search_failed", "fail_retry", "drain", "drain_free",
-                        "syu_free", "zero_done", "zero_queued_2", "zero_credit_wait"};
+                        "syu_free", "zero_done", "zero_queued_2", "zero_credit_wait",
+                        "head_shape_load", "start_held_head", "start_held_kpc"};
   unsigned miss = 0;
   if (!cg)
     for (const char *k : need)
