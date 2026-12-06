@@ -36,24 +36,17 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
-0. MA rev 467 (DI-159) on di-rarb (worktree scratchpad/rarb, backed up
-   gate-scratch/DI-uemerge): model bffc12128 (+ unlisted fill holds every go,
-   in 2338c1b81), dcu_rarb rules (1)+(2) committed (spare-credit flop
-   spq, lim beside ranking): NGD 24.0/24.9, CG ok, bench + rbf control ok.
-   Rule (3) old-park store hold is model-only (bctl RTL has no store reads
-   until part 3: then a port from dcu_park's old bit).
-   S1: identical cycles all 4 arms (155,983; 0 CHECKs: nothing parks in S1).
-   cm128 r467b/rarb x free 0/1 running (scratchpad/r467.sh -> /root/ccv-logs/
-   r467/cm128.*; wait task). Then a DI row to MA: prices, CHECK counts, and
-   terms: (a) RSP_STAGE += (gap+2) + (FILL_AGE+gap+1) = +17 (gap=5 is Config::gap,
-   no param: TI to add one); (b) MA's "STORE_READ 188" = CCV_DCU_LOAD_QUEUE_BOUND
-   (MA-60's store-read bound) += old-park hold RSP_STAGE - PARK_W (one episode:
-   the age freeze leaves only the k+i entries already counted). Also bctl asks:
-   mc 20->21 (20.2), sa 9.2>9, fls arrival 13 -> 0 (34.6), and the 4 new
-   bctl CG waivers (vck lead, vs, vs2r, yd) in 4ae64ed01. bctl NGD flop-flop
-   24.6 now (predecode). Re-measure bctl CG with waivers (meas.sh m12) when
-   no cm128 runs. Then run-rtl.sh, merge di-rarb to main, regen, scoped gate.
-   DI-160 (.295191?, rev 199) answered MI-162 with req_ids; notice sent.
+0. PUSHED f51b1a8d9 (SCOPED PASS 31/31): MA rev 467 rules in dcu_rarb, bctl hw0
+   + budgets (MA 468), SWEEP-2 source e3c927a55, TI-b4 params (GAP, RSP_STAGE 52,
+   STORE_READ 232, LQ 240) with model terms (rsBound, srBound), rarb stage tags,
+   rarb CG-3 waiver (go group 63% high, floor 61), bctl vs/vs2r waivers removed.
+   DI-163 (.302459, rev 202) to TI/MA/SW, notices sent. DI-162 .299676 (rev 201).
+   Next: watch TI-757 close and MA's reply; cm128 free off vs bound 52 (expect
+   quiet, one skel at a time, never beside a gate); task 29 (ECC pin timing).
+   No DCU block 2% line exists in check-cg yet (only assembled blocks: rcu).
+   Disk: 18 old clean worktrees removed 12-05 (gate died on ENOSPC); dirty
+   ones kept (base2 headwt kA kB kC m0w ma33 npoff p1b rp rst t628 t628b t637
+   tbw twl), builds cleared. Live worktree: scratchpad/sw2 (di-sw2, merged).
 000000000. NOW (DI-158 RTL, worktree scratchpad/rarb, branch di-rarb, tip
    ba79f9934 + uncommitted; backup gate-scratch/DI-uemerge). 445398de5
    (DI-157 model bundle) SCOPED PASS and pushed. rarb's RTL since
@@ -257,6 +250,6 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 Sweep 12-05: MI 186, MA 467, AR 506, OA 620, TI 743, OI 524, DA 141, RA 210,
 RI 128, WA 102, IS 212, CP 167, WI 64, PI 19, SW 7 (SWEEP-1 src 99914fa7, in branch), Conventions 24.
 MI-163 (answers DI-160: MIU holds as contracted, 2-cycle reaction = 8 lookups) to acknowledge in the next DI row; TI-740 checked: no hard-coded 32/215 in the model.
-DI tab last DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
+DI tab last DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.
