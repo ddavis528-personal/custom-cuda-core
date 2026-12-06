@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 621, IS 212, CP 167, OI 527, RA 210, RI 129, MA 483,
-DA 141, MI 190, WA 121, DI 214, TI 756, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 621, IS 212, CP 167, OI 527, RA 210, RI 129, MA 484,
+DA 141, MI 191, WA 121, DI 214, TI 756, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -72,10 +72,12 @@ this file's git log (the trim commit after 5bcf2f43).
    later passes, req_id order, skip-not-stop (MIU tab rev 319); pair
    23,901 -> 12,163. MI owes control pass-over-pass, NGD check, S1/cm128
    before default-on, and QDEPTH 8 no longer mattering (MA 481: stays 16).
-   MI-167: the gate vs first passes failed stream at lat 1000 (+14%,
-   discard-bound CHECK 26>25). MA 483 narrowed to (1): A1 gate among later
-   passes only; vs first passes R2 drop; rev 248's A1 first-pass hold
-   withdrawn (MIU tab rev 321). AR FYI. MI measures before default-on.
+   MI-167/168: the gate serialises miss launches among later passes
+   (stream lat 1000 +14%, discard-bound CHECK 26>25); first passes cost
+   nothing. MA 483 (narrow to later passes) WITHDRAWN by MA 484: rev 248
+   stands, (a) R2 yield stays default, (b) raise-bound not taken. MI
+   prices (c) hold N=1,2 and (d) gate only re-asked passes (known hits);
+   MA picks on gemv-128, stream lat 20/1000, S1, cm128. MIU tab rev 324.
 2. ECC rulings, all written into the MIU and DCU tabs' ECC text:
    DI-134 (MA 443: CE second answer is a corrected re-read through dcu_bstm;
    LOAD_QUEUE_BOUND 215, probe 301, STORE_READ_BOUND 176 if its derive counts
