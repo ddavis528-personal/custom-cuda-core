@@ -55,11 +55,15 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 487, OA 618, AR 505, TI 757, DI 216 (DI tab 1ea5d5b3-6e9c), MI 193, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 487, OA 618, AR 505, TI 758, DI 216 (DI tab 1ea5d5b3-6e9c), MI 194, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
-SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-171 (MA report). Older detail is in this file's git history.
+SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-172 (MA cm128 report). Older detail is in this file's git history.
 
 ## Open work, most urgent first
+- MI-171 (rev 194, to MA+TI, answers TI-768 (6)): host kill '1940 kill 0' on stream (RAU+MIU model, demote mlc)
+  gives 27 kill completions over slots 0-2; MA-62 one-a-cycle-all-slots -> 26 > bound 25 (bound counts one
+  slot's 10 entries). Per-slot variant (CCV_MIU_KILL_PER_SLOT in scratch tree /home/user/mi-k768, = TI
+  2d1072a9c + MI tip, uncommitted trace) peaks 13. Waiting MA: per slot (MI's pick) or bound 55.
 - MA rev 487 (answers MI-169) asks: (1) cm128 FINISHED under (a),(b), MIU model + pair; (2) price (e) = gate
   only passes of a memop whose first pass hit; (3) which path takes the 26 under (b). Then MA rules (e) or Daniel.
   Done (local, unpushed): baadb255c CCV_MIU_A1_E=1 (MA's wording) / =2 (any answer of its lines hit).
