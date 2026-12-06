@@ -366,7 +366,7 @@ tab, not a copy. In outline:
   - RTL mutations (WI-53 R3, WA rev 117; RAU tab, WI-53). A control the
     model and stimulus cannot express is an `ifdef`'d change in the RTL,
     macro `CCV_MUT_<name>`. No cg, ngd or SV-hosted build defines one, and
-    the module's bench (`test/rau/run-rtl.sh`) runs each as a control that
+    the module's RTL bench (WI's run-rtl script, WI-45) runs each as a control that
     must fail. Each is listed here:
     - `CCV_MUT_STAGE_LATE` (rau_admit): the entry copy's staging write is
       delayed a cycle. A head change right after a push must then read a
