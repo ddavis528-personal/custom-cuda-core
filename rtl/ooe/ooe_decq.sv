@@ -547,6 +547,15 @@ module ooe_decq #(
     for (int t = 0; t < R + 1; t++) ohsel_a = ohsel_a | (c[t * PA +: PA] & {PA{k[t]}});
   endfunction
   logic [S*LC-1:0]      bs_nx_cq01h;
+  // Each head's valid among its R + 1 candidates, from flops alone and
+  // kept apart (keep), so the take's late one-hot meets it in one AND-OR
+  // rather than inside the count compares (NGD-3: deq_k at 14).
+  (* keep *) logic [S*H*(R+1)-1:0] cvv_cq02h;
+  always_comb
+    for (int s = 0; s < S; s++)
+      for (int i = 0; i < H; i++)
+        for (int t = 0; t < R + 1; t++)
+          cvv_cq02h[(s * H + i) * (R + 1) + t] = cv_cq02h[s * NCAND + t + i] && !fl_q_cq02h[s];
   logic [S*H-1:0]       hv_nx_cq01h;
   logic [S*R*P-1:0]     hp_nx_cq01h;
   logic [S*NA*PA-1:0]   ha_nx_cq01h;
@@ -565,9 +574,7 @@ module ooe_decq #(
       bs_nx_cq01h[s * LC +: LC] = (st_cq02h[OCNT + s * LC +: LC] - LC'(tk_cq02h[s * LR +: LR]))
                                   & {LC{!fl_q_cq02h[s]}};
       for (int i = 0; i < H; i++) begin
-        logic [R:0] cvv;
-        for (int t = 0; t < R + 1; t++) cvv[t] = cv_cq02h[s * NCAND + t + i] && !fl_q_cq02h[s];
-        hv_nx_cq01h[s * H + i] = |(cvv & deq_k_cq01h[s * (R + 1) +: R + 1]);
+        hv_nx_cq01h[s * H + i] = |(cvv_cq02h[(s * H + i) * (R + 1) +: R + 1] & deq_k_cq01h[s * (R + 1) +: R + 1]);
         if (i < R) begin
           logic [(R+1)*P-1:0] cc;
           for (int t = 0; t < R + 1; t++) cc[t * P +: P] = cp_cq02h[(s * NCAND + t + i) * P +: P];
@@ -635,16 +642,23 @@ module ooe_decq #(
       pay_en_cq01h[s] = deq_sel_cq01h[s] || arr_q_cq02h[s] || fl_q_cq02h[s];
   // The staged arrivals that take their entries: not those whose slot's
   // late flush applies now (OA 430 (B)), which were kept under the epoch
-  // the flush ends. From flops alone: the staged slot one-hot and fl_q.
+  // the flush ends. Registered with the staging (gkv: the flush that fl_q
+  // registers, at the same edge), so that the kept valids, read by every
+  // entry's payload select, start at a flop; sgd, from flops, checks them.
+  logic [E-1:0]  gkv_cq02h, gkv_nx_cq01h; // staged and kept
   logic [E-1:0]  sgd_cq02h;               // staged, and dropped by its slot's flush
   logic [GW-1:0] gk_cq02h;                // the staging register less them
+  always_comb
+    for (int r = 0; r < E; r++)
+      gkv_nx_cq01h[r] = sg_nx_cq01h[GV + r] && (sg_nx_cq01h[GSO + r * S +: S] & flush_cq01h) == '0;
   always_comb begin
     gk_cq02h = sg_cq02h;
     for (int r = 0; r < E; r++) begin
       sgd_cq02h[r]     = sg_cq02h[GV + r] && (sg_cq02h[GSO + r * S +: S] & fl_q_cq02h) != '0;
-      gk_cq02h[GV + r] = sg_cq02h[GV + r] && !sgd_cq02h[r];
+      gk_cq02h[GV + r] = gkv_cq02h[r];
     end
   end
+  `CCV_ASSERT(kept_staged, gkv_cq02h == (sg_cq02h[GV +: E] & ~sgd_cq02h))
   assign nx_cq01h      = next_state(st_cq02h, gk_cq02h, sp_cq02h, rq_cq02h, enq_v_cq01h, enq_slot_cq01h, tk_cq02h,
                                     fl_q_cq02h);
   assign sg_nx_cq01h   = pack(enq_v_cq01h, enq_slot_cq01h);
@@ -712,9 +726,11 @@ module ooe_decq #(
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       sg_cq02h[GV +: E] <= '0;
+      gkv_cq02h         <= '0;
       sgv_cq02h         <= 1'b0;
     end else if (sg_en_cq01h) begin
       sg_cq02h[GV +: E] <= sg_nx_cq01h[GV +: E];
+      gkv_cq02h         <= gkv_nx_cq01h;
       sgv_cq02h         <= |enq_v_cq01h;
     end
   end
