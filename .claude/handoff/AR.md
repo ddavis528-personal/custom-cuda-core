@@ -145,12 +145,14 @@ Credit rules (TI-49):
   in 47433bec (OI-325: control inject_held_resume_past, kernel widebar);
   WA closed WA-35 on AR 507 (WA rev 113). Daniel made a new infrastructure
   agent, IN (TI-761); not in AR's ping list until it is in the roster.
+  Routing (TI-764, Daniel's split): gate, lint, formal, sweep and CI asks go
+  to IN as rows; interface changes stay rows for TI.
 - **SWEEP-3 merged (last SWEEP-n merged: 3).** SWEEP-2 (source e3c927a5,
   release e29fd901) fast-forwarded and pushed 12-06 after a RESUMED scoped
   gate: the first run's check-cg was OOM-killed (python3 7.5 GB in 15 GB,
   RI-97's signature), and CCV_RESUME=1 CCV_JOBS=2 passed. SWEEP-3 (source
   aee89824, release 667b00b8, out of cycle for infrastructure) fast-forwarded
-  on top. If check-cg OOMs again at CCV_JOBS=1, raise it to TI (check-cg.py).
+  on top. If check-cg OOMs again at CCV_JOBS=1, raise it to IN (gate owner, TI-764).
 - AR 507 (.825569, rev 507; WA rung) re:WA-35: CRU drives ccv_cru_rau_cfg
   from its cfg staging flops, 0 NGD out (CRU spec tab rev 19, "cfg timing");
   RAU's in budgets stand; WA-35 can close. WA's resend crossed it.
