@@ -42,6 +42,8 @@ case "$unit" in
   miu_rec|miu_snd)   # one bench: miu_rec and the entries' miu_snd (test/miu/rec_top.sv)
     vl rec_top "--trace-max-width 16384" "" "$PWD/rtl/miu/miu_rec.sv" "$PWD/rtl/miu/miu_snd.sv" \
       "$PWD/test/miu/rec_top.sv" "$PWD/test/miu/rec_tb.cpp" ;;
+  miu_ext)
+    vl miu_ext "--trace-max-width 8192" "" "$PWD/rtl/miu/miu_ext.sv" "$PWD/test/miu/ext_tb.cpp" ;;
   miu_hitq)
     vl miu_hitq "" "" "$PWD/rtl/miu/miu_hitq.sv" "$PWD/test/miu/hitq_tb.cpp" ;;
   miu_rsp)

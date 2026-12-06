@@ -780,6 +780,8 @@ protected:
   /// kills every warp of the context, IS-2), which is the only one yet.
   virtual void onKill(uint32_t /*mask*/, unsigned /*epoch*/) {}
   virtual bool killQuiet(uint32_t /*mask*/) const { return !busy(); }
+  /// A kill has come and this block has not yet acked it.
+  bool killPending() const { return kill_pending_; }
 
   bool can(unsigned chan, unsigned slot, unsigned inst = 0) {
     const int j = outIdx(chan, slot, inst);

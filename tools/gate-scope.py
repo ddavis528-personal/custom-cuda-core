@@ -109,6 +109,8 @@ MAP = [
     ("sim/miu/", ["skel", "kernel", "miu_unit", "svh", "links", "top"]),
     # WI's RAU model (WI-1, task 118), the same way: selected by CCV_RAU_IMPL.
     ("sim/rau/", ["skel", "kernel", "rau_unit", "svh", "links", "top"]),
+    # PI's PCA model (PI-1, TI-749), the same way: selected by CCV_PCA_IMPL.
+    ("sim/pca/", ["skel", "kernel", "pca_unit", "svh", "links", "top"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top"]),
     ("sim/", ALL),
@@ -136,6 +138,8 @@ MAP = [
     # The scan flops every macro wrapper holds (Daniel, 2026-11-28): every
     # RTL section, and check-skel's lockstep of the macros (vl_sram_tb.cpp).
     ("rtl/common/ccv_common_array_scan", RTL + ["skel"]),
+    # PI's PCA RTL (Phase 2): its proofs, with every RTL section.
+    ("rtl/pca/", RTL + ["pca_formal"]),
     ("rtl/", RTL),
     ("test/kernels/", ["kernel", "rcu_ls", "svh"]),
     ("test/ooe/", ["ooe_rtl", "cg", "ngd"]),
@@ -147,6 +151,8 @@ MAP = [
     # WI's RAU benches and units, once its RTL comes (WA's Phase 2), and the
     # model's harness if it keeps fixtures there.
     ("test/rau/", ["rau_unit", "cg", "ngd"]),
+    # PI's PCA proofs and plan, and its units once its RTL comes.
+    ("test/pca/", ["pca_unit", "pca_formal", "cg", "ngd"]),
     ("test/cg/", ["cg"]),
     # The common modules' units and benches (check-cg, check-ngd), and
     # ccv_common_csa's arithmetic bench (test/ooe/run-rtl.sh).
@@ -296,6 +302,12 @@ def selftest():
     expect(s != ALL and "rcu_rtl" in s, "an RCU bench change skips the benches: %s" % s)
     s, _ = scope(["sim/rau/run-tests.sh"])
     expect(s != ALL and "rau_unit" in s, "an RAU model change skips its unit job: %s" % s)
+    s, _ = scope(["sim/pca/pca_core.cpp"])
+    expect(s != ALL and {"pca_unit", "skel", "kernel"} <= set(s), "a PCA model change skips its jobs: %s" % s)
+    s, _ = scope(["test/pca/run-formal.sh"])
+    expect(s != ALL and "pca_formal" in s, "a PCA proof change skips check-pca-formal: %s" % s)
+    s, _ = scope(["rtl/pca/pca_x.sv"])
+    expect(s != ALL and "pca_formal" in s, "PCA RTL skips its proofs: %s" % s)
     s, _ = scope(["test/rau/cg-units.json"])
     expect(s != ALL and {"rau_unit", "cg", "ngd"} <= set(s),
            "test/rau/ skips the RAU unit job or check-cg/check-ngd: %s" % s)
