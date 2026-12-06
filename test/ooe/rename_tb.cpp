@@ -464,7 +464,11 @@ void randomCandidates() {
     setBit(dut->c_br_cq01h, c, rng() & 1);
     setField(dut->c_ckpt_cq01h, c * LC, LC, rng() % C);
     setField(dut->c_x_cq01h, c * XW, XW, rng() & ((1u << XW) - 1));
-    for (unsigned b = 0; b < FW; b += 32) setField(dut->c_f_cq01h, c * FW + b, std::min(32u, FW - b), unsigned(rng()));
+    // The ROB fill fields: random only in the ordinary run. A clock-gating
+    // scenario sets only the taken ones (setPay), so their 117 bits a
+    // candidate don't swamp its input activity (CG-3: idle < medium < high).
+    if (!cg.on())
+      for (unsigned b = 0; b < FW; b += 32) setField(dut->c_f_cq01h, c * FW + b, std::min(32u, FW - b), unsigned(rng()));
   }
 }
 
