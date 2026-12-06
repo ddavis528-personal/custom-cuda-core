@@ -25,18 +25,18 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Pushed at 8249b797a (SCOPED PASS): rau_kill (WI-49 budgets), rau_intake
   (CG-1 fix, acc_ld lead WI-51, nb_q+ald_q one 9-flop gate on gvc),
   SWEEP-2 and SWEEP-3 (aee89824) merges; cg-waivers.json kept ours (superset).
-- rau_admit: local commits 970695f15, c8f01f71c, 428733b77, 9461d9aeb (NOT
-  pushed: check-cg/check-ngd --unit rau_admit fail, and cg-units.json names
-  it, so the gate would be red). Bench green (10 seeds), 13 controls caught
-  (hchgstart, kpcstart new). WI-53 to WA (rev 75, notified): (1) hchg head
-  shape load, (2) kpc kill_req removal, (3) staged entry copies - built;
-  (4) acc_nz port ask; (5) commit an admission a cycle after jl (succ_q).
-  Unit results (scratchpad admit-ngd.log, admit-cg.log): in-flop 26.2,
-  flop-flop 29.5 (map); NGD-7 copies needed (admv/adms/admm, cnt);
-  2,859 flops; CG-5 (hn/hl, syg, cnt), CG-3 (slot rows, order, bf, C7),
-  CG-4 142 flops (sg, st, zq: regroup by entry). Next: on WA's ruling build
-  (5) and model/bench, then NGD-7 copies, rerun units, write ngd.json from
-  WA budgets only, gate-push.
+- rau_admit: local commits 970695f15..3c2c64a0c (NOT pushed: unit checks
+  red and cg-units.json names it). Bench green, 14 controls (cntnow new).
+  WI-53 (rev 75) -> WA held (5), asked M1-M9; answered re:WI-53 (rev 76,
+  notified). Built: M2 (counters/hn-hl/syg own-flop enables), barrier runs
+  as base+end (srb/sre), per-entry C7 thermometer. Unit now: 2,501 flops;
+  flop-flop 29.2 (fsv from sc, SPM; then fbo from sfsc release 28.9 map);
+  in-flop acc_bar/acc_cnt 26, dead 26.4, kv 25.7, ft/kph/ue 25.5;
+  NGD-7 cnt copies; CG-5 only u_zero pay (dead); CG-3 46, CG-4 42, CG-1 20.
+  Waiting on WA: M4 lag bf/slot rows to admv, M5 mutation control, acc_nz,
+  entry copies vs intake port. Next: SPM/fsv path, zero sender's dead,
+  sim/rau alignment (hchg/kpc/counter lag) for Qb2/Qb3 and hchg counts.
+  Official flop-flop tracks the map netlist: use MAPF=map.blif ngdpaths.
 - WA rulings to answer in WI tab (WA notified after): WI-50 (b) Qb1 (kmay,
   abkreq, abft, abue caught), Qb2/Qb3 (measure); WI-51 L1-L3 (asserts
   intake_ld_before_v/admit_ld_before_v, nolead/phantom caught, acc_ld out
