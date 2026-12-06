@@ -41,6 +41,10 @@ case "$unit" in
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_NO_LEAD" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_cc)   # the control build: CE entries left out of the cap (park-cap-ignores-ce)
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_CAP_IGNORES_CE" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_ck)   # the control build: a CE entry kept past its second re-read, its pin leaked (park-ce-keeps)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_CE_KEEPS" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_nm)   # the control build: a read's CE written beside its lost entry (park-no-merge)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_NO_MERGE" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_rc)   # the control build: a re-read's CE ignored, its entry retired (park-reread-ce-retires)
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_REREAD_CE_RETIRES" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_bctl)

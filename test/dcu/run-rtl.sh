@@ -215,4 +215,9 @@ test/dcu/cg-build.sh dcu_park_cc "$B/dcu_park_cc" >"$B/dcu_park_cc.build.log" 2>
 control dcu_park_cc capce
 test/dcu/cg-build.sh dcu_park_rc "$B/dcu_park_rc" >"$B/dcu_park_rc.build.log" 2>&1
 control dcu_park_rc rrce
+# MA on DI-164 (1): one park entry a req_id, and a retiring CE entry drops
+# its pin; each assertion caught by its control (a merge never taken, a CE
+# entry kept past its second re-read).
+asserts park_no_merge dcu_park_nm park_one_entry_per_rid --seed 1
+asserts park_ce_keeps dcu_park_ck park_ce_retire_drops_pin --seed 1
 exit $fail
