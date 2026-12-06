@@ -578,7 +578,7 @@ dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=371
 dcu=model,miu=model lnorm1-straggler demote=373
 dcu=model slotform dcu_evict=51
-dcu=model,miu=model slotform dcu_evict=56 frame_lookups=66
+dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
 miu=model fet-reset-on-kill scen=rope:11
@@ -588,6 +588,8 @@ dcu=model,miu=model fet-reset-on-kill scen=rope:11
 dcu=model,miu=model held-wait demote=890
 dcu=model vadd-cold-ue ue_recover=3
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
+dcu=model,miu=model movi-in-lane total=283
+dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=2
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
   local key=$1 want=$2 impl k w bin out i ok p x hit
