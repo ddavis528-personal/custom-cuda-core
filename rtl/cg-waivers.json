@@ -363,14 +363,14 @@
    "target": "cf1_q_ca02h",
    "enable": "c1_en_ca02h",
    "floor_pct": {
-    "medium": 60,
-    "high": 47
+    "medium": 54,
+    "high": 31
    },
    "measured_pct": {
-    "medium": 62,
-    "high": 49
+    "medium": 56,
+    "high": 33
    },
-   "why": "C1's free-context word and the grid counts (cf1, gc; 48 flops): enabled out of a search on a dirty flop, but the source is rau_ctx's cfree, an input, so no own flop says it moved without moving the start. Measured 62% (medium), 49% (high). WA's re:WI-55 (rev 119), re:WI-56 (rev 120) and re:WI-57 (rev 121) grant it (WI-55, WI-56, WI-57). Floors 2 under measured at c4652071e, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+   "why": "C1's free-context word and the grid counts (cf1, gc; 48 flops): enabled out of a search on a dirty flop, but the source is rau_ctx's cfree, an input, so no own flop says it moved without moving the start. Measured 56% (medium), 33% (high). WA's re:WI-55 (rev 119), re:WI-56 (rev 120), re:WI-57 (rev 121) and re:WI-59 (rev 122, the drain stimulus as MIU sends it) grant it (WI-55, WI-56, WI-57, WI-59). Floors 2 under measured at 961d74fd7, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
    "by": "WI",
    "date": "2026-12-05"
   },
@@ -381,13 +381,13 @@
    "enable": "fbo_en_ca02h",
    "floor_pct": {
     "medium": 22,
-    "high": 45
+    "high": 41
    },
    "measured_pct": {
-    "medium": 24,
-    "high": 47
+    "medium": 28,
+    "high": 43
    },
-   "why": "The first-fit barrier words (fbo; 64 flops): enabled on a dirty flop set by any bf, ibv, frm or shape write; a source write rarely moves the first fit. Measured 24% (medium), 47% (high). WA's re:WI-55 (rev 119), re:WI-56 (rev 120) and re:WI-57 (rev 121) grant it (WI-55, WI-56, WI-57). Floors 2 under measured at c4652071e, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+   "why": "The first-fit barrier words (fbo; 64 flops): enabled on a dirty flop set by any bf, ibv, frm or shape write; a source write rarely moves the first fit. Measured 28% (medium; its floor kept at 22), 43% (high). WA's re:WI-55 (rev 119), re:WI-56 (rev 120), re:WI-57 (rev 121) and re:WI-59 (rev 122, the drain stimulus as MIU sends it) grant it (WI-55, WI-56, WI-57, WI-59). Floors 2 under measured at 961d74fd7, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
    "by": "WI",
    "date": "2026-12-05"
   },
@@ -446,44 +446,12 @@
    "target": "exh_q_ca02h",
    "enable": "exh_en_ca02h",
    "floor_pct": {
-    "medium": 67
+    "high": 71
    },
    "measured_pct": {
-    "medium": 69
+    "high": 73
    },
-   "why": "The exhausted bits and their output copies (exh, exho; 16 flops): aldc & |exh enables on any accept while any exh is set, since the accepted entry is the input acc_e (CG-5); narrowing needs the entry index on acc_ld, widening the one internal lead. Measured 69% (medium); high passes. WA's re:WI-55 (rev 119), re:WI-56 (rev 120) and re:WI-57 (rev 121) grant it (WI-55, WI-56, WI-57). Floors 2 under measured at c4652071e, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
-   "by": "WI",
-   "date": "2026-12-05"
-  },
-  {
-   "module": "rau_admit",
-   "rule": "CG-3",
-   "target": "nolo_q_ca02h",
-   "enable": "nol_en_ca02h",
-   "floor_pct": {
-    "medium": 28,
-    "high": 27
-   },
-   "measured_pct": {
-    "medium": 30,
-    "high": 29
-   },
-   "why": "No-live-CTA bits (nolo; 8 flops): dr1 enables on any drain, but nol changes only at a grid's last drain, and only the drain says which drain that is; aldc enables while any entry is live. Measured 30% (medium), 29% (high). WA's re:WI-55 (rev 119), re:WI-56 (rev 120) and re:WI-57 (rev 121) grant it (WI-55, WI-56, WI-57). Floors 2 under measured at c4652071e, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
-   "by": "WI",
-   "date": "2026-12-05"
-  },
-  {
-   "module": "rau_admit",
-   "rule": "CG-3",
-   "target": "admv_q_ca02h",
-   "enable": "adm_en_ca02h",
-   "floor_pct": {
-    "medium": 72
-   },
-   "measured_pct": {
-    "medium": 74
-   },
-   "why": "The admission's valid and slot (admo, admv, admvo, ibv; 11 flops): a hold enables them without a change, and the hold's cause, apend, is an input; hcap cannot gate them (a succ follows a hold under hcap). Measured 74% (medium); high passes. WA's re:WI-55 (rev 119), re:WI-56 (rev 120) and re:WI-57 (rev 121) grant it (WI-55, WI-56, WI-57). Floors 2 under measured at c4652071e, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
+   "why": "The exhausted bits and their output copies (exh, exho; 16 flops): aldc & |exh enables on any accept while any exh is set, since the accepted entry is the input acc_e (CG-5); narrowing needs the entry index on acc_ld, widening the one internal lead. Measured 73% (high); medium passes. WA's re:WI-55 (rev 119), re:WI-56 (rev 120), re:WI-57 (rev 121) and re:WI-59 (rev 122, the drain stimulus as MIU sends it) grant it (WI-55, WI-56, WI-57, WI-59). Floors 2 under measured at 961d74fd7, in each scenario the gate fails; the floor is the control: check-cg fails the gate below it, and a scenario it does not name fails as before.",
    "by": "WI",
    "date": "2026-12-05"
   }
