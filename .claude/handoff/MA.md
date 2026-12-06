@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 474,
-DA 141, MI 186, WA 102, DI 205, TI 744, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 475,
+DA 141, MI 186, WA 102, DI 208, TI 744, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -197,6 +197,13 @@ this file's git log (the trim commit after 5bcf2f43).
    Rejected: old park ahead of fills (breaks F+27<32); stream term alone.
    DI checks the level/MIU and the tab's no-fill-ahead-of-oldest-parked
    rule on the trace. DCU tab text after the derivation.
+   DI-167 (MA 475): (a)(b) clean, hold-every-go was the whole cause;
+   per-slot rerun 400k: 0 CHECK, max 29. R_f = 2 (credit loop: 16
+   answers / 9-cycle least turnaround). DI wrote 64; CORRECT is 68
+   (PARK 48, FILL_AGE 4: drain ceil(64/2) = 32). STORE_READ 248,
+   LOAD_QUEUE 256, probe 379, 2nd answer 326, req_id life 650. TI: R_f
+   derived param + divisor (LOOKUPS - R_f). rarb per-slot owed count:
+   build. DCU tab rev 257 has the numbers.
    Gate note: a scoped gate over a sweep merge took 4 h and check-cg was
    OOM-killed (7.4 GB) under full CCV_JOBS; rerun with CCV_JOBS=2.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
