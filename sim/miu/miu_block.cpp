@@ -639,10 +639,10 @@ private:
   std::set<unsigned> kill_freed_;       ///< rob tags of stores a kill freed
   /// MA-62: kill completions not yet sent, by trace id, with the cycle
   /// the kill (or the memop, arriving under the mask) landed. Each leaves
-  /// within CCV_MIU_KILL_CMPL_BOUND, one a cycle, ahead of live ones.
+  /// within CCV_MIU_KILL_CMPL_BOUND, one a cycle per slot, ahead of that
+  /// slot's live ones (MA rev 488).
   std::map<uint64_t, uint64_t> kill_cmpl_at_;
   bool kill_late_done_ = false;
-  uint64_t kill_cmpl_sent_ = UINT64_MAX;   ///< the cycle the last one left
   /// CCV_MIU_KILL_CMPL_BOUND (MA-62): 4 + CCV_MEMOP_CREDITS +
   /// CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG, 25 at 8 records. Here
   /// until TI derives it.
@@ -1647,11 +1647,15 @@ private:
       if (!(thr_binned >> slot & 1u)) { thr_binned |= 1ull << slot; pbin("late_cmpl_thr_wait"); }
       return late_cmpl_thr_on_;
     };
+    // Slots holding a kill completion that has not left: no live
+    // completion leaves on them this cycle (MA-62, per slot: MA rev 488).
+    uint64_t kill_hold = 0;
     auto drain = [&](std::deque<Q> &q, unsigned chan) {
       for (auto it = q.begin(); it != q.end();)
         if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid)) &&
             !(chan == c.miu_ooe && replayLate(it->tid)) &&
             !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow())) &&
+            !(chan == c.miu_ooe && (kill_hold >> it->slot & 1u)) &&
             !(chan == c.miu_ooe && thrHeld(it->slot))) {
           if (chan == c.miu_ooe) { sendCmpl(it->slot, it->msg, it->tid); pbin("late_cmpl_sent"); }
           else if (chan == c.miu_rcu) sendRcu(it->slot, it->msg, it->tid);
@@ -1662,20 +1666,30 @@ private:
     };
     drain(to_fet_, c.miu_fet);
     drain(to_rcu_, c.miu_rcu);
-    // MA-62: one kill completion a cycle, ahead of every live completion;
-    // while one waits, no live one leaves. kill-cmpl-late (MA-62's second
-    // control): the first waits to the bound + 1, which the assertion
-    // must catch.
-    bool kill_waits = false;
-    for (auto it = to_ooe_.begin(); it != to_ooe_.end(); ++it) {
+    // MA-62, per slot (MA rev 488, re:MI-171): each slot sends one kill
+    // completion a cycle, on the memop's own slot, ahead of that slot's live
+    // completions; while one waits on a slot, no live one leaves there. A
+    // kill whose memops span slots then completes within the bound, which
+    // counts one slot's queue. kill-cmpl-across-slots (its control): one a
+    // cycle across all slots, every live one held, as before, which a host
+    // kill over several warps' slots must catch (stream, '1940 kill 0').
+    // kill-cmpl-late (MA-62's second control): the first waits to the
+    // bound + 1, which the assertion must catch.
+    const bool across = ctl("kill-cmpl-across-slots");
+    uint64_t kill_sent = 0;
+    for (auto it = to_ooe_.begin(); it != to_ooe_.end();) {
       const auto k = kill_cmpl_at_.find(it->tid);
-      if (k == kill_cmpl_at_.end()) continue;
-      kill_waits = true;
+      if (k == kill_cmpl_at_.end()) { ++it; continue; }
+      const uint64_t bit = 1ull << it->slot;
       const uint64_t d = now_ - k->second;
-      if (kill_cmpl_sent_ == now_ || !free(c.miu_ooe, it->slot) || dataQueued(it->tid) ||
-          replayLate(it->tid))
-        break;
-      if (ctl("kill-cmpl-late") && !kill_late_done_ && d <= kKillCmplBound) break;
+      bool go = !(kill_hold & bit) && !(across && kill_sent) && free(c.miu_ooe, it->slot) &&
+                !dataQueued(it->tid) && !replayLate(it->tid);
+      if (go && ctl("kill-cmpl-late") && !kill_late_done_ && d <= kKillCmplBound) go = false;
+      if (!go) {
+        kill_hold |= across ? ~0ull : bit;
+        ++it;
+        continue;
+      }
       kill_late_done_ = kill_late_done_ || ctl("kill-cmpl-late");
       k_.peak("kill_cmpl_peak", d);
       kc_peak_ = std::max(kc_peak_, d);
@@ -1684,14 +1698,14 @@ private:
                 "CCV_MIU_KILL_CMPL_BOUND %llu (MA-62)",
                 (unsigned long long)d, (unsigned long long)kKillCmplBound);
       sendCmpl(it->slot, it->msg, it->tid);
-      kill_cmpl_sent_ = now_;
+      kill_sent |= bit;
+      kill_hold |= across ? ~0ull : bit;
       kill_cmpl_at_.erase(k);
-      to_ooe_.erase(it);
-      kill_waits = false;
-      for (const Q &q : to_ooe_) kill_waits = kill_waits || kill_cmpl_at_.count(q.tid);
-      break;
+      it = to_ooe_.erase(it);
     }
-    if (!kill_waits) drain(to_ooe_, c.miu_ooe);
+    for (const Q &q : to_ooe_)
+      if (kill_cmpl_at_.count(q.tid)) kill_hold |= across ? ~0ull : 1ull << q.slot;
+    drain(to_ooe_, c.miu_ooe);
     drain(to_dcu_, c.miu_dcu);
     sendReady();
     if (!l0_.empty()) l0Refill();
