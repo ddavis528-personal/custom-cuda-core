@@ -18,6 +18,17 @@
 #     end), kmask (a ready bit decided in a cycle a kill starts or ends) and
 #     nolead (an acc_v with no acc_ld the cycle before; WI-51), each of which
 #     must fail.
+#   rau_admit: test/rau/admit_tb.cpp, the grid order, the search, the slots,
+#     the barrier map, the zero FIFO and the counters against a value model
+#     of the Admit flow in the model's terms; controls noreset (an entry's
+#     levels kept across its accept), killins (an insert at a kill's edge
+#     survives the kill), ctxsend (the context pick not masking the
+#     admission in flight to rau_ctx), rdstale (a drain reading a slot
+#     rau_ctx has not yet seen re-admitted), nolead and phantom (acc_v
+#     without its lead, a lead taken as an entry; WI-51), kreqstart (a
+#     search started as a cfg kill_req's grids leave; WI-52), and kmay, abkreq,
+#     abft and abue (the last search cycle missing one kill-start source;
+#     WI-50 (b), Qb1), each of which must fail.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/rau-rtl; mkdir -p "$B"
@@ -58,4 +69,6 @@ control rau_intake fresh
 control rau_intake mcwait
 control rau_intake kmask
 control rau_intake nolead
+bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/tb"
+for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue; do control rau_admit $c; done
 exit $fail

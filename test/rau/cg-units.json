@@ -1,5 +1,5 @@
 {
-  "_comment": "Clock-gating and logic-depth units for WI's RAU RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'), one per module of the RAU tab's RTL partition. Each bench is the module's value-model bench (test/rau/*_tb.cpp) in its --cg mode, built by test/rau/cg-build.sh at the unit's parameters: idle is reset and then no work, medium requests on about a third of the rate of high, high a kill request, fault or CSR access every few cycles. rau_kill is the kill fabric, the fault identity, RAU's CSRs and the three kill counters, at its one size. rau_intake is the grid intake, the grid table and grid_evt's sending end, at its one size: medium sends grids, cfg writes and kills at about a third of high's rate.",
+  "_comment": "Clock-gating and logic-depth units for WI's RAU RTL (tools/check-cg.py, tools/check-ngd.py; docs/rtl-coding-style.md, 'Local clock gating' and 'Logic depth'), one per module of the RAU tab's RTL partition. Each bench is the module's value-model bench (test/rau/*_tb.cpp) in its --cg mode, built by test/rau/cg-build.sh at the unit's parameters: idle is reset and then no work, medium requests on about a third of the rate of high, high a kill request, fault or CSR access every few cycles. rau_kill is the kill fabric, the fault identity, RAU's CSRs and the three kill counters, at its one size. rau_intake is the grid intake, the grid table and grid_evt's sending end, at its one size: medium sends grids, cfg writes and kills at about a third of high's rate. rau_admit is the grid order, the 9-cycle search, the slots, the barrier map, the zero FIFO and spm_zero's sending end, and the admission counters, at its one size: medium sends grids, contexts' frees and kills at about a third of high's rate.",
   "units": [
     {
       "name": "rau_kill",
@@ -35,6 +35,25 @@
         "build": "test/rau/cg-build.sh rau_intake {dir}",
         "run": "{dir}/tb --cg {scenario} {vcd}",
         "scope": "rau_intake"
+      }
+    },
+    {
+      "name": "rau_admit",
+      "module": "rau_admit",
+      "files": [
+        "rtl/generated/ccv_params_pkg.sv",
+        "rtl/common/ccv_common_cr_nxt.sv",
+        "rtl/common/ccv_common_cr_go.sv",
+        "rtl/common/ccv_common_cr_src.sv",
+        "rtl/rau/rau_admit.sv"
+      ],
+      "params": {},
+      "clock": "rau_core_clk",
+      "reset": "!rst_n",
+      "bench": {
+        "build": "test/rau/cg-build.sh rau_admit {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "rau_admit"
       }
     }
   ]

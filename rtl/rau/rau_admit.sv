@@ -1,0 +1,786 @@
+//===-- rau_admit.sv - RAU admission: grid order, search, CTA slots, zero --===//
+//
+// Spec: docs/design-snapshots/rau-spec.md (live: CCV per-block architecture
+//       specs, RAU tab): RTL partition (Phase 2), rau_admit's row, its
+//       stage-table rows (C7, C13, SPM) and the port budgets (WA-33; WA revs
+//       99-101, 103, 107; RAU tab revs 160-167); Flows, Admission; States,
+//       the CTA slot. WA's rulings on WI-46, WI-47, WI-50 (b), WI-51 (acc_ld);
+//       WI-52 (asked: no search start the cycle after a cfg kill_req).
+// Model: sim/rau/rau_core.cpp, search(), stepSearch(), admit(), decideZero(),
+//       takeZeroDone(), takeDrain(), the order's push in cycle() and its
+//       removals in takeCfg() and startKill(), resourceFree() (C8).
+//
+// What it holds: the grid order (an in-order bit and an age matrix per grid
+// entry), per entry the CTA counters (first ctaid, CTA count, live CTAs,
+// exhausted) and a copy of the shape; the head's shape, its ctaid counter
+// and CTAs left, and the C7 thermometer of its barrier count, all written at
+// the edge the head changes; the search (its cycle count, the finders'
+// registered picks, the SPM candidate's fit); the CTA slots (state, grid,
+// ctaid, SPM interval, barrier run, warps, the age matrix); the barrier
+// map; the zero FIFO and the spm_zero sender; C8's resource-free and
+// search-failed flags; and 6 counters (ocnt 1-6).
+//
+// Timing, in the model's cycles. State flops hold M(t) during t; a cycle's
+// takes and decisions are its next-state logic.
+// - The order. rau_intake's acc_ld leads acc_v by a cycle (WI-51); its
+//   capture enables the entry's write at the end of acc_v's cycle t (the
+//   model's push), acc_v and the same-cycle fault or machine check's drop
+//   as data; a lead with no acc_v writes nothing. A cfg kill_req removes its
+//   entry at the take (takeCfg); rau_admit sees the entry a cycle later in
+//   rau_kill's kph, so it removes it then and no search starts in that cycle
+//   (WI-52). A fault or machine check clears the order at its start; no
+//   search starts while it runs, and the order is cleared from the capture
+//   of kv a cycle later.
+// - The search's first cycle is its start (j = 1, the find cycle): the C7
+//   finder, C13's first stage and SPM's first candidate read the head's flops
+//   and run whenever a start could come, their results captured as the
+//   search's. C13's second stage runs at j = 2, registered by j = 3; the
+//   barrier run mask is registered at j = 2. j = 9 confirms: the picks still
+//   free, a free slot, SPM found; an abort on anything that may kill or stop
+//   launches at t's end (WI-50 (b): rau_admit's own cfg, status and mig_done
+//   captures and rau_kill's kmay flop); an admission whose sends pend
+//   (rau_ctx's level) holds the search at j = 9.
+// - C8. res_free and search_failed are read as their flops OR the releases
+//   that cross from rau_ctx and rau_kill a cycle late (the model's events of
+//   the cycle before). A start clears res_free, and an event of the start's
+//   takes sets it again; the intake's push of the start's cycle does not
+//   (the model's push runs before the start's post).
+//
+// Clock gating (CG-5). Every enable is a decode of this module's flops: the
+// lead captures (acc_ld, cfg, zero_done), the search count, the head's
+// non-empty order and its flags, the slots' states. Inputs are data only.
+//
+// Reset: rst_n flopped twice, the second stage a kept copy per group (RST-2).
+// Not reset: the per-entry and per-slot fields (read only under their
+// state), the age matrices (written at each insert), the search's picks.
+//
+// The reference is sim/rau/rau_core.cpp; test/rau/admit_tb.cpp holds this
+// module to a value model of it.
+//===----------------------------------------------------------------------===//
+`include "ccv_assert.svh"
+`define CCV_CLK rau_core_clk
+`define CCV_RST rst_r02h
+module rau_admit #(
+  parameter int CR_DEPTH = ccv_params_pkg::CCV_CREDIT_DEPTH,       // spm_zero's credits
+  parameter     CR_AVAIL = "REG",
+  localparam int NG  = ccv_prov_pkg::CCV_P_GRID_ENTRIES,           // grid entries, 8
+  localparam int NS  = ccv_prov_pkg::CCV_P_MAX_CTA,                // CTA slots, 8
+  localparam int NW  = ccv_params_pkg::CCV_WARP_CONTEXTS,          // contexts, 32
+  localparam int NB  = ccv_params_pkg::CCV_BARRIER_ENTRIES,        // barriers, 64
+  localparam int SL  = ccv_prov_pkg::CCV_P_RAU_SEARCH_LEN,         // 9
+  localparam int WGE = $clog2(NG),                                 // 3
+  localparam int WSL = $clog2(NS),                                 // 3
+  localparam int WCT = ccv_params_pkg::CCV_W_CTAID,                // 32
+  localparam int WSA = ccv_params_pkg::CCV_W_SPM_ADDR,             // 17
+  localparam int NGR = ccv_params_pkg::CCV_SPM_BYTES / 128,        // granules, 1,024
+  localparam int WGR = $clog2(NGR) + 1,                            // 11: a count or a limit
+  localparam int WGB = $clog2(NGR),                                // 10: a base
+  localparam int WBC = 5,                                          // barriers per CTA
+  localparam int BMAX = 1 << ccv_params_pkg::CCV_W_BAR_ID,         // 16
+  localparam int WBB = $clog2(NB),                                 // 6
+  localparam int WW  = 6,                                          // warps per CTA
+  localparam int WSC = $clog2(SL + 1),                             // 4
+  localparam int NCN = 6                                           // counters, ocnt 1-6
+) (
+  input  logic                 rau_core_clk,
+  input  logic                 rst_n,
+  // ccv_cru_rau_cfg (beside rau_intake and rau_kill)
+  input  logic                 cfgv_ca00h,
+  input  logic                 le_ca01h,       // launch_enable
+  input  logic                 kreq_ca01h,     // kill_req
+  // ccv_ooe_rau_status's fault_taken and ccv_pca_rau_mig_done's ue (WI-50)
+  input  logic                 stv_ca00h,
+  input  logic                 ft_ca01h,
+  input  logic                 mdv_ca00h,
+  input  logic                 ue_ca01h,
+  // rau_intake's accepted port (WI-46, WI-51)
+  input  logic                 acc_ld_ca00h,   // a cycle ahead of acc_v (a superset)
+  input  logic                 acc_v_ca01h,
+  input  logic [WGE-1:0]       acc_e_ca01h,
+  input  logic [WW-1:0]        acc_w_ca01h,
+  input  logic [WGR-1:0]       acc_gran_ca01h,
+  input  logic [WBC-1:0]       acc_bar_ca01h,
+  input  logic [WCT-1:0]       acc_cnt_ca01h,
+  input  logic [WCT-1:0]       acc_first_ca01h,
+  // rau_kill's flops
+  input  logic                 kv_ca01h,
+  input  logic [2:0]           kkind_ca01h,
+  /* verilator lint_off UNUSEDSIGNAL */
+  input  logic                 hk0_ca01h,      // read by none here: a host kill left the order at its take (WI-52)
+  input  logic [NG:0]          kph_ca01h,      // [NG], the staged grid, is rau_intake's
+  /* verilator lint_on UNUSEDSIGNAL */
+  input  logic                 kwait_ca01h,
+  input  logic                 kend_ca01h,     // a kill ended in the cycle before (C8)
+  input  logic                 dead_ca01h,
+  input  logic                 kmay_ca01h,     // a kill may start at this cycle's end (WI-50)
+  input  logic                 cclr_v_ca01h,
+  input  logic [3:0]           cclr_i_ca01h,
+  // rau_ctx's flops (0 / 15, 0 / 12)
+  input  logic [NW-1:0]        cfree_ca01h,    // the context free map
+  input  logic                 sfv_ca01h,      // a CTA's syu_alloc free went out in the cycle before
+  input  logic [WSL-1:0]       sfs_ca01h,      // its slot
+  input  logic                 rf_ca01h,       // another resource-free of the cycle before (a context's free)
+  input  logic                 apend_ca01h,    // an admission's sends pend
+  input  logic [NS-1:0]        sret_ca01h,     // the slot's last warp is gone (retiring)
+  input  logic [NS-1:0]        crd_ca01h,      // the slot's drain bit is readable
+  // ccv_spm_rau_zero_done and ccv_miu_rau_drain
+  input  logic                 zdv_ca00h,
+  input  logic                 dlv_ca00h,
+  input  logic [NS-1:0]        dl_ca01h,       // drained_slots
+  // ccv_rau_spm_zero
+  input  logic                 zcr_ca01h,      // its credit
+  output logic                 zv_ca02h,
+  output logic [2*WSA-1:0]     zp_ca03h,       // {spm_limit, spm_base}, a cycle after valid
+  // to rau_ctx (adm_v and slot 0 / 12; the rest 0 / 2)
+  output logic                 adm_v_ca02h,
+  output logic [WSL-1:0]       adm_s_ca02h,
+  output logic [NW-1:0]        adm_m_ca02h,    // the CTA's contexts
+  output logic [WGE-1:0]       adm_g_ca02h,
+  output logic [WCT-1:0]       adm_ct_ca02h,
+  output logic [WGB-1:0]       adm_sb_ca02h,   // SPM base, granules
+  output logic [WGR-1:0]       adm_sl_ca02h,   // SPM limit, granules
+  output logic [WBB-1:0]       adm_bb_ca02h,
+  output logic [WBC-1:0]       adm_bc_ca02h,
+  output logic [WW-1:0]        adm_w_ca02h,
+  output logic [NS*NS-1:0]     syg_ca02h,      // younger[s][u]: slot u is younger than s
+  // to rau_intake (0 / 12)
+  output logic [NG-1:0]        exh_ca02h,
+  output logic [NG-1:0]        nol_ca02h,
+  // to rau_kill (0 / 20, 0 / 6)
+  output logic [NS-1:0]        slive_ca02h,
+  output logic [NS*WCT-1:0]    sctaid_ca02h,
+  output logic [NCN*32-1:0]    ocnt_ca02h
+);
+
+  // ---- Reset (RST-1, RST-2) ------------------------------------------------
+  logic rst_cr01h_n;
+  (* keep *) logic rsts_cr02h_n;   // order, search, slots, captures
+  (* keep *) logic rsto_cr02h_n;   // outputs, the spm_zero end, counters
+  always_ff @(posedge rau_core_clk) begin
+    rst_cr01h_n  <= rst_n;
+    rsts_cr02h_n <= rst_cr01h_n;
+    rsto_cr02h_n <= rst_cr01h_n;
+  end
+  wire rst_r02h   = !rsts_cr02h_n;
+  wire o_rst_r02h = !rsto_cr02h_n;
+
+  // ---- Lead captures (1 flop each, ungated; WA-33, WI-51) -------------------
+  logic cfgc_ca01h, stc_ca01h, mdc_ca01h, aldc_ca01h, zdc_ca01h, dlc_ca01h;
+  logic kqc_q_ca02h, kfc_q_ca02h, ccc_q_ca02h;
+  logic [3:0] cci_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      cfgc_ca01h  <= 1'b0;
+      stc_ca01h   <= 1'b0;
+      mdc_ca01h   <= 1'b0;
+      aldc_ca01h  <= 1'b0;
+      zdc_ca01h   <= 1'b0;
+      dlc_ca01h   <= 1'b0;
+      kqc_q_ca02h <= 1'b0;
+      kfc_q_ca02h <= 1'b0;
+      ccc_q_ca02h <= 1'b0;
+    end else begin
+      cfgc_ca01h  <= cfgv_ca00h;
+      stc_ca01h   <= stv_ca00h;
+      mdc_ca01h   <= mdv_ca00h;
+      aldc_ca01h  <= acc_ld_ca00h;
+      zdc_ca01h   <= zdv_ca00h;
+      dlc_ca01h   <= dlv_ca00h;
+      // A cfg kill_req was taken (WI-52); a fault or machine check started.
+      kqc_q_ca02h <= cfgc_ca01h & kreq_ca01h;
+      kfc_q_ca02h <= kv_ca01h & (kkind_ca01h != 3'b000);
+      ccc_q_ca02h <= cclr_v_ca01h & (cclr_i_ca01h >= 4'd1) & (cclr_i_ca01h <= 4'(NCN));
+    end
+  end
+  always_ff @(posedge rau_core_clk) begin  cci_q_ca02h <= cclr_i_ca01h; end  // read only with ccc
+
+  // ---- launch_enable and the reset zero ------------------------------------
+  logic le_q_ca02h, rzp_q_ca02h, rzd_q_ca02h;
+  wire  le_rise_ca02h = cfgc_ca01h & le_ca01h & !le_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) le_q_ca02h <= 1'b0;
+    else if (cfgc_ca01h) le_q_ca02h <= le_ca01h;
+  end
+
+  // ---- The grid order and per-entry state ----------------------------------
+  logic [NG-1:0]     in_q_ca02h;                 // in the order
+  logic [NG-1:0]     old_q_ca02h [NG];           // old[e][f]: f is older than e
+  logic [WCT-1:0]    efc_q_ca02h [NG];           // first_ctaid
+  logic [WCT-1:0]    ecc_q_ca02h [NG];           // cta_count
+  logic [WW-1:0]     ew_q_ca02h  [NG];
+  logic [WGR-1:0]    egr_q_ca02h [NG];
+  logic [WBC-1:0]    ebc_q_ca02h [NG];
+  logic [3:0]        elv_q_ca02h [NG];           // live CTAs
+  logic [NG-1:0]     exh_q_ca02h;
+  (* keep *) logic [NG-1:0] exho_q_ca02h, nolo_q_ca02h;   // the outputs' copies
+
+  // The head's registers (G4, G5): written at every edge the order may change.
+  logic [NG-1:0]  hs_q_ca02h;                    // the head, one-hot (0: the order is empty)
+  logic [WW-1:0]  hw_q_ca02h;
+  logic [WGR-1:0] hgr_q_ca02h;
+  logic [WBC-1:0] hbc_q_ca02h;
+  (* keep *) logic [BMAX-1:0] hth_q_ca02h [4];   // C7's thermometer, a copy per 16 window ANDs
+  logic [WCT-1:0] hn_q_ca02h, hl_q_ca02h;        // next ctaid, CTAs left
+
+  // ---- Search state ----------------------------------------------------------
+  logic [WSC-1:0] sc_q_ca02h;                    // 0 idle; j while searching (1 is the start)
+  logic           rf_q_ca02h, sf_q_ca02h;        // C8: res_free, search_failed
+  logic [NB-1:0]  bf_q_ca02h;                    // the barrier map, 1 free
+
+  // CTA slots
+  localparam logic [1:0] ST_FREE = 2'd0, ST_BUSY = 2'd1, ST_ZERO = 2'd2;
+  logic [1:0]     st_q_ca02h [NS];
+  logic [NS-1:0]  zpd_q_ca02h;                   // zero pending
+  logic [WGE-1:0] sg_q_ca02h  [NS];
+  logic [WCT-1:0] sct_q_ca02h [NS];
+  logic [WGB-1:0] sb_q_ca02h  [NS];
+  logic [WGR-1:0] sl_q_ca02h  [NS];
+  logic [NS-1:0]  syg_q_ca02h [NS];
+
+  logic [NS-1:0] sfree_ca02h, sbusy_ca02h, snz_ca02h;
+  always_comb begin
+    for (int s = 0; s < NS; s++) begin
+      sfree_ca02h[s] = st_q_ca02h[s] == ST_FREE;
+      sbusy_ca02h[s] = st_q_ca02h[s] == ST_BUSY;
+      snz_ca02h[s]   = !sfree_ca02h[s] & (11'(sb_q_ca02h[s]) != sl_q_ca02h[s]);
+    end
+  end
+
+  // ---- Kill and enable views -------------------------------------------------
+  wire killing_ca01h = kv_ca01h | kwait_ca01h;
+    // C8's late releases: the model's events of the cycle before.
+  wire late_rf_ca01h = kend_ca01h | sfv_ca01h | rf_ca01h;
+  wire rf_eff_ca02h  = rf_q_ca02h | late_rf_ca01h;
+  wire sf_eff_ca02h  = sf_q_ca02h & !late_rf_ca01h;
+
+  // A start may come (own flops): the gate of j = 1's captures.
+  wire may_ca02h = (sc_q_ca02h == '0) & (|in_q_ca02h) & le_q_ca02h & rzd_q_ca02h;
+  // No start in a cycle whose end removes from the order what rau_admit
+  // did not originate (WI-52, K1): a cfg kill_req's grids (kqc) and a fault's
+  // or machine check's clear (kfc; rau_kill's wait covers it too, but only
+  // by its timing).
+  wire start_ca02h = may_ca02h & !killing_ca01h & !dead_ca01h & !sf_eff_ca02h & !kqc_q_ca02h &
+                     !kfc_q_ca02h;
+  wire act_ca02h = (sc_q_ca02h != '0);
+  wire j2_ca02h  = (sc_q_ca02h == WSC'(2));
+  wire jl_ca02h  = (sc_q_ca02h == WSC'(SL));
+
+  // ---- C7: the barrier run finder (j = 1) ------------------------------------
+  logic [NB-1:0] bok_ca02h;
+  always_comb begin
+    for (int i = 0; i < NB; i++) begin
+      logic [BMAX-1:0] win;
+      for (int k = 0; k < BMAX; k++) win[k] = (i + k < NB) ? bf_q_ca02h[(i + k) % NB] : 1'b0;
+      bok_ca02h[i] = &(win | ~hth_q_ca02h[i / 16]);
+    end
+  end
+  logic [NB-1:0] boh_ca02h;                      // lowest run start, one-hot
+  always_comb begin
+    boh_ca02h = bok_ca02h & ~(bok_ca02h - NB'(1)) ;
+  end
+  logic [NB-1:0] fbo_q_ca02h;                    // the finder's pick (one-hot; 0: none)
+  logic [NB-1:0] frm_q_ca02h;                    // its run mask, registered at j = 2
+  always_ff @(posedge rau_core_clk) begin  if (may_ca02h) fbo_q_ca02h <= boh_ca02h; end
+  logic [NB-1:0] rmk_ca02h;
+  always_comb begin
+    rmk_ca02h = '0;
+    for (int i = 0; i < NB; i++)
+      for (int k = 0; k < BMAX; k++)
+        if (i + k < NB) rmk_ca02h[i + k] |= fbo_q_ca02h[i] & hth_q_ca02h[0][k];
+  end
+  always_ff @(posedge rau_core_clk) begin  if (j2_ca02h) frm_q_ca02h <= rmk_ca02h; end
+  logic [WBB-1:0] fbb_ca02h;
+  always_comb begin
+    fbb_ca02h = '0;
+    for (int i = 0; i < NB; i++) if (fbo_q_ca02h[i]) fbb_ca02h |= WBB'(i);
+  end
+
+  // ---- C13: the context pick (stage 1 at j = 1, stage 2 at j = 2) -------------
+  logic           admv_q_ca02h;                  // an admission went to rau_ctx in the cycle before
+  logic [NW-1:0]  admm_q_ca02h;
+  wire  [NW-1:0]  cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0));
+  logic [NW-1:0]  cf1_q_ca02h;
+  logic [3:0]     gc_q_ca02h [NW / 8];
+  always_ff @(posedge rau_core_clk) begin
+    if (may_ca02h) begin
+      cf1_q_ca02h <= cf_ca02h;
+      for (int g = 0; g < NW / 8; g++) gc_q_ca02h[g] <= 4'($countones(cf_ca02h[g * 8 +: 8]));
+    end
+  end
+  logic [NW-1:0] pick_ca02h;
+  logic          enough_ca02h;
+  always_comb begin
+    logic [WW:0] base, tot;
+    tot = '0;
+    for (int g = 0; g < NW / 8; g++) tot += (WW + 1)'(gc_q_ca02h[g]);
+    enough_ca02h = tot >= (WW + 1)'(hw_q_ca02h);
+    for (int c = 0; c < NW; c++) begin
+      base = '0;
+      for (int g = 0; g < c / 8; g++) base += (WW + 1)'(gc_q_ca02h[g]);
+      for (int k = (c / 8) * 8; k < c; k++) base += (WW + 1)'(cf1_q_ca02h[k]);
+      pick_ca02h[c] = cf1_q_ca02h[c] & (base < (WW + 1)'(hw_q_ca02h));
+    end
+  end
+  logic [NW-1:0] fct_q_ca02h;
+  logic          fce_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (j2_ca02h) begin
+      fct_q_ca02h <= pick_ca02h;
+      fce_q_ca02h <= enough_ca02h;
+    end
+  end
+
+  // ---- SPM: one candidate a cycle (j = 1..9) ----------------------------------
+  logic [WGR-1:0] cand_ca02h;
+  logic           cv_ca02h;
+  always_comb begin
+    cand_ca02h = '0;
+    cv_ca02h   = !act_ca02h;                     // j = 1: 0
+    for (int s = 0; s < NS; s++)
+      if (sc_q_ca02h == WSC'(s + 2)) begin       // j = s + 2: slot s's limit
+        cand_ca02h = sl_q_ca02h[s];
+        cv_ca02h   = snz_ca02h[s];
+      end
+  end
+  wire [WGR:0] cend_ca02h = (WGR + 1)'(cand_ca02h) + (WGR + 1)'(hgr_q_ca02h);
+  logic fit_ca02h;
+  always_comb begin
+    fit_ca02h = cv_ca02h & !(cend_ca02h > (WGR + 1)'(NGR));
+    for (int s = 0; s < NS; s++)
+      if (snz_ca02h[s] && cand_ca02h < sl_q_ca02h[s] && (WGR + 1)'(sb_q_ca02h[s]) < cend_ca02h)
+        fit_ca02h = 1'b0;
+  end
+  logic           fsv_q_ca02h;
+  logic [WGB-1:0] fsb_q_ca02h;
+  wire fs_en_ca02h = may_ca02h | (act_ca02h & !fsv_q_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) fsv_q_ca02h <= 1'b0;
+    else if (fs_en_ca02h) begin
+      fsv_q_ca02h <= fit_ca02h & (hgr_q_ca02h != '0);
+      fsb_q_ca02h <= cand_ca02h[WGB-1:0];
+    end
+  end
+
+  // ---- j = 9: confirm, abort, admit or fail ------------------------------------
+  wire ctx_ok_ca02h = fce_q_ca02h & ((fct_q_ca02h & ~cf_ca02h) == '0);
+  wire bar_ok_ca02h = (hbc_q_ca02h == '0) | ((|fbo_q_ca02h) & ((bf_q_ca02h & frm_q_ca02h) == frm_q_ca02h));
+  wire slot_ok_ca02h = |sfree_ca02h;
+  wire spm_ok_ca02h  = (hgr_q_ca02h == '0) | fsv_q_ca02h;
+  // WI-50 (b): any kill that may start at this cycle's end, or launch_enable
+  // falling with this cycle's cfg.
+  wire abort_ca02h = killing_ca01h | dead_ca01h | kmay_ca01h |
+                     (cfgc_ca01h & (kreq_ca01h | !le_ca01h)) |
+                     (stc_ca01h & ft_ca01h) | (mdc_ca01h & ue_ca01h);
+  // A cfg kill_req taken in the cycle before named the search's grid: the
+  // model aborted it then (takeCfg).
+  wire kabort_ca02h = kqc_q_ca02h & |(kph_ca01h[NG-1:0] & hs_q_ca02h);
+  wire allok_ca02h  = ctx_ok_ca02h & bar_ok_ca02h & slot_ok_ca02h & spm_ok_ca02h;
+  wire apend_ca02h  = apend_ca01h | admv_q_ca02h;
+  wire succ_ca02h   = jl_ca02h & !abort_ca02h & !kabort_ca02h & allok_ca02h & !apend_ca02h;
+  wire hold_ca02h   = jl_ca02h & !abort_ca02h & !kabort_ca02h & allok_ca02h & apend_ca02h;
+  wire fail_ca02h   = jl_ca02h & !abort_ca02h & !kabort_ca02h & !allok_ca02h;
+  wire exh_now_ca02h = succ_ca02h & (hl_q_ca02h == WCT'(1));
+
+  // The new CTA's slot: the lowest FREE.
+  logic [NS-1:0]  sp_ca02h;
+  logic [WSL-1:0] spi_ca02h;
+  always_comb begin
+    sp_ca02h  = sfree_ca02h & ~(sfree_ca02h - NS'(1));
+    spi_ca02h = '0;
+    for (int s = 0; s < NS; s++) if (sp_ca02h[s]) spi_ca02h |= WSL'(s);
+  end
+  logic [WGE-1:0] hsi_ca02h;
+  always_comb begin
+    hsi_ca02h = '0;
+    for (int e = 0; e < NG; e++) if (hs_q_ca02h[e]) hsi_ca02h |= WGE'(e);
+  end
+
+  // ---- Search count, C8 ---------------------------------------------------------
+  // In-cycle resource-free events (the model's takes): launch_enable rising,
+  // a zero_done, a drain to FREE; the intake push (before the start's post).
+  logic drain_free_ca02h;
+  wire  zdone_ca01h = zdc_ca01h & !dead_ca01h;
+  wire  ins_ca01h   = aldc_ca01h & acc_v_ca01h & !(kv_ca01h & (kkind_ca01h != 3'b000));
+  wire  ins_rf_ca01h = ins_ca01h & (acc_cnt_ca01h != '0);
+  wire  ev_take_ca02h = le_rise_ca02h | zdone_ca01h | drain_free_ca02h;
+  wire  sc_en_ca02h = act_ca02h | may_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) sc_q_ca02h <= '0;
+    else if (sc_en_ca02h) begin
+      if (start_ca02h)                                 sc_q_ca02h <= WSC'(2);
+      else if (!act_ca02h)                             sc_q_ca02h <= '0;
+      else if (kabort_ca02h | kv_ca01h)                sc_q_ca02h <= '0;   // a kill aborts (C10)
+      else if (jl_ca02h)                               sc_q_ca02h <= hold_ca02h ? sc_q_ca02h : '0;
+      else                                             sc_q_ca02h <= sc_q_ca02h + WSC'(1);
+    end
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      rf_q_ca02h <= 1'b0;
+      sf_q_ca02h <= 1'b0;
+    end else begin
+      rf_q_ca02h <= start_ca02h ? ev_take_ca02h : (rf_eff_ca02h | ev_take_ca02h | ins_rf_ca01h);
+      sf_q_ca02h <= fail_ca02h ? !(rf_eff_ca02h | ev_take_ca02h | ins_rf_ca01h)
+                               : (sf_eff_ca02h & !(ev_take_ca02h | ins_rf_ca01h));
+    end
+  end
+
+  // ---- The order's next state ------------------------------------------------
+  wire [NG-1:0] ins1h_ca02h = ins_ca01h & (acc_cnt_ca01h != '0) ? (NG'(1) << acc_e_ca01h) : NG'(0);
+  wire [NG-1:0] krm_ca02h = (kfc_q_ca02h ? {NG{1'b1}} : NG'(0)) |
+                            (kqc_q_ca02h ? kph_ca01h[NG-1:0] : NG'(0));
+  wire [NG-1:0] xrm_ca02h = exh_now_ca02h ? hs_q_ca02h : NG'(0);
+  wire [NG-1:0] base_ca02h = in_q_ca02h & ~krm_ca02h;           // the order less the kill's removals
+  wire [NG-1:0] ind_ca02h  = (base_ca02h & ~xrm_ca02h) | ins1h_ca02h;
+  // The next head: order[1] after an exhaust (the head was the search's
+  // grid), else the head of what stays; the push is the youngest.
+  logic [NG-1:0] hb_ca02h, hn1_ca02h, hsd_ca02h;
+  always_comb begin
+    for (int e = 0; e < NG; e++) begin
+      hb_ca02h[e]  = base_ca02h[e] & ~|(old_q_ca02h[e] & base_ca02h);
+      hn1_ca02h[e] = base_ca02h[e] & ~hs_q_ca02h[e] & ~|(old_q_ca02h[e] & base_ca02h & ~hs_q_ca02h);
+    end
+    if (exh_now_ca02h) hsd_ca02h = (|hn1_ca02h) ? hn1_ca02h : ins1h_ca02h;
+    else               hsd_ca02h = (|hb_ca02h)  ? hb_ca02h  : ins1h_ca02h;
+  end
+  wire ord_en_ca02h = aldc_ca01h | kqc_q_ca02h | kfc_q_ca02h | jl_ca02h;
+  wire hchg_ca02h   = hsd_ca02h != hs_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      in_q_ca02h <= '0;
+      hs_q_ca02h <= '0;
+    end else if (ord_en_ca02h) begin
+      in_q_ca02h <= ind_ca02h;
+      hs_q_ca02h <= hsd_ca02h;
+    end
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (aldc_ca01h)
+      for (int e = 0; e < NG; e++)
+        if (ins1h_ca02h[e]) old_q_ca02h[e] <= base_ca02h & ~xrm_ca02h;
+        else                old_q_ca02h[e] <= old_q_ca02h[e] & ~ins1h_ca02h;
+  end
+  // The entry's copy (G1), reset at the accepted.
+  wire [NG-1:0] eacc_ca01h = (aldc_ca01h & acc_v_ca01h) ? (NG'(1) << acc_e_ca01h) : NG'(0);
+  always_ff @(posedge rau_core_clk) begin
+    if (aldc_ca01h)
+      for (int e = 0; e < NG; e++)
+        if (acc_e_ca01h == WGE'(e)) begin
+          efc_q_ca02h[e] <= acc_first_ca01h;
+          ecc_q_ca02h[e] <= acc_cnt_ca01h;
+          ew_q_ca02h[e]  <= acc_w_ca01h;
+          egr_q_ca02h[e] <= acc_gran_ca01h;
+          ebc_q_ca02h[e] <= acc_bar_ca01h;
+        end
+  end
+  // The head's shape: the copy of the new head (or the push's own fields).
+  logic [WW-1:0]  hwd_ca02h;
+  logic [WGR-1:0] hgrd_ca02h;
+  logic [WBC-1:0] hbcd_ca02h;
+  logic [WCT-1:0] hfd_ca02h, hcd_ca02h;
+  always_comb begin
+    hwd_ca02h = '0; hgrd_ca02h = '0; hbcd_ca02h = '0; hfd_ca02h = '0; hcd_ca02h = '0;
+    for (int e = 0; e < NG; e++)
+      if (hsd_ca02h[e] & ~ins1h_ca02h[e]) begin
+        hwd_ca02h |= ew_q_ca02h[e];  hgrd_ca02h |= egr_q_ca02h[e]; hbcd_ca02h |= ebc_q_ca02h[e];
+        hfd_ca02h |= efc_q_ca02h[e]; hcd_ca02h  |= ecc_q_ca02h[e];
+      end
+    if (|(hsd_ca02h & ins1h_ca02h)) begin
+      hwd_ca02h = acc_w_ca01h; hgrd_ca02h = acc_gran_ca01h; hbcd_ca02h = acc_bar_ca01h;
+      hfd_ca02h = acc_first_ca01h; hcd_ca02h = acc_cnt_ca01h;
+    end
+  end
+  wire [BMAX-1:0] thd_ca02h = BMAX'((32'd1 << hbcd_ca02h) - 32'd1);
+  always_ff @(posedge rau_core_clk) begin
+    if (ord_en_ca02h & hchg_ca02h) begin
+      hw_q_ca02h  <= hwd_ca02h;
+      hgr_q_ca02h <= hgrd_ca02h;
+      hbc_q_ca02h <= hbcd_ca02h;
+      for (int k = 0; k < 4; k++) hth_q_ca02h[k] <= thd_ca02h;
+    end
+  end
+  // The head's counters: loaded with a new head, stepped at each admission.
+  always_ff @(posedge rau_core_clk) begin
+    if (ord_en_ca02h)
+      if (hchg_ca02h) begin
+        hn_q_ca02h <= hfd_ca02h;
+        hl_q_ca02h <= hcd_ca02h;
+      end else if (succ_ca02h) begin
+        hn_q_ca02h <= hn_q_ca02h + WCT'(1);
+        hl_q_ca02h <= hl_q_ca02h - WCT'(1);
+      end
+  end
+
+  // ---- Drain, zero, slots --------------------------------------------------------
+  // The drain level: the boundary's payload where it lands, else the last.
+  logic [NS-1:0] dlq_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) dlq_q_ca02h <= '1;
+    else if (dlc_ca01h) dlq_q_ca02h <= dl_ca01h;
+  end
+  wire [NS-1:0] dlv_ca02h = dlc_ca01h ? dl_ca01h : dlq_q_ca02h;
+  // Readable: RETIRING and not drained (BUSY, rau_ctx's level), not the slot
+  // admitted in the cycle before (rau_ctx drops the level at its capture).
+  logic [NS-1:0] admo_ca02h;
+  logic [WSL-1:0] adms_q_ca02h;
+  always_comb begin  for (int s = 0; s < NS; s++) admo_ca02h[s] = admv_q_ca02h & (adms_q_ca02h == WSL'(s)); end
+  wire [NS-1:0] drn_ca02h = (rzd_q_ca02h & !dead_ca01h) ?
+                            (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
+  wire [NS-1:0] drz_ca02h = drn_ca02h & snz_ca02h;      // to ZEROING
+  assign drain_free_ca02h = |(drn_ca02h & ~snz_ca02h);  // straight to FREE
+
+  // The zero FIFO (slot + 1; 0 the reset zero), 9 deep.
+  localparam int ZD = NS + 1, WZ = $clog2(ZD + 1), WZI = $clog2(NS + 1);
+  logic [WZI-1:0] zq_q_ca02h [ZD];
+  logic [WZ-1:0]  zn_q_ca02h;
+  // The send: the reset zero first, else the lowest slot pending.
+  wire            zwant_ca02h = !dead_ca01h & (rzp_q_ca02h | (|zpd_q_ca02h));
+  logic           zgo_ca02h;
+  logic [NS-1:0]  zpk_ca02h;
+  always_comb begin  zpk_ca02h = rzp_q_ca02h ? NS'(0) : (zpd_q_ca02h & ~(zpd_q_ca02h - NS'(1))); end
+  logic [WZI-1:0] zpi_ca02h;
+  logic [WGB-1:0] zb_ca02h;
+  logic [WGR-1:0] zl_ca02h;
+  always_comb begin
+    zpi_ca02h = '0; zb_ca02h = '0; zl_ca02h = WGR'(NGR);
+    for (int s = 0; s < NS; s++)
+      if (zpk_ca02h[s]) begin
+        zpi_ca02h = WZI'(s + 1);
+        zb_ca02h  = sb_q_ca02h[s];
+        zl_ca02h  = sl_q_ca02h[s];
+      end
+  end
+  logic [2*WSA-1:0] zpay_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (zwant_ca02h) zpay_q_ca02h <= {WSA'({zl_ca02h, 7'd0} - 1), WSA'({zb_ca02h, 7'd0})};
+  end
+  ccv_common_cr_src #(
+    .FLOPPED (1'b0),
+    .DEPTH   (CR_DEPTH),
+    .AVAIL   (CR_AVAIL),
+    .PAY_W   (2 * WSA)
+  ) u_zero (
+    .clk       (rau_core_clk),
+    .rst_n     (rsto_cr02h_n),
+    .want      (zwant_ca02h),
+    .stall     (1'b0),
+    .credit_in (zcr_ca01h),
+    .refund_n  (1'b0),
+    .lead_d    (1'b0),
+    .pay_d     (zpay_q_ca02h),
+    .go        (zgo_ca02h),
+    .valid_o   (zv_ca02h),
+    .lead_o    (),
+    .pay_o     (zp_ca03h),
+    .count_q   (),
+    .thr_q     ()
+  );
+  wire zpop_ca02h = zdc_ca01h & (zn_q_ca02h != '0);
+  wire [WZI-1:0] zhd_ca02h = zq_q_ca02h[0];
+  wire zq_en_ca02h = zgo_ca02h | zdc_ca01h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) zn_q_ca02h <= '0;
+    else if (zq_en_ca02h) zn_q_ca02h <= zn_q_ca02h + WZ'(zgo_ca02h) - WZ'(zpop_ca02h);
+  end
+  logic [WZ-1:0]  zat_ca02h;                     // the push's place, after the pop
+  logic [WZI-1:0] zqd_ca02h [ZD];
+  always_comb begin
+    zat_ca02h = zn_q_ca02h - WZ'(zpop_ca02h);
+    for (int i = 0; i < ZD; i++) begin
+      zqd_ca02h[i] = zq_q_ca02h[i];
+      if (zpop_ca02h) zqd_ca02h[i] = (i + 1 < ZD) ? zq_q_ca02h[(i + 1) % ZD] : '0;
+      if (zgo_ca02h && zat_ca02h == WZ'(i)) zqd_ca02h[i] = zpi_ca02h;
+    end
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (zq_en_ca02h)
+      for (int i = 0; i < ZD; i++) zq_q_ca02h[i] <= zqd_ca02h[i];
+  end
+  // The reset zero: pending from reset until sent, done at its zero_done.
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      rzp_q_ca02h <= 1'b1;
+      rzd_q_ca02h <= 1'b0;
+    end else if (zq_en_ca02h) begin
+      rzp_q_ca02h <= rzp_q_ca02h & !zgo_ca02h;
+      rzd_q_ca02h <= rzd_q_ca02h | (zpop_ca02h & !dead_ca01h & (zhd_ca02h == '0));
+    end
+  end
+  wire [NS-1:0] zfree_ca02h = (zpop_ca02h & !dead_ca01h & (zhd_ca02h != '0)) ?
+                              (NS'(1) << (zhd_ca02h - WZI'(1))) : NS'(0);
+
+  // Slot state: admission, the drain, the zero's send and done.
+  wire st_en_ca02h = jl_ca02h | (|sbusy_ca02h) | (|zpd_q_ca02h) | zdc_ca01h | rzp_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      for (int s = 0; s < NS; s++) st_q_ca02h[s] <= ST_FREE;
+      zpd_q_ca02h <= '0;
+    end else if (st_en_ca02h) begin
+      for (int s = 0; s < NS; s++) begin
+        if (succ_ca02h && sp_ca02h[s])  st_q_ca02h[s] <= ST_BUSY;
+        else if (drz_ca02h[s])          st_q_ca02h[s] <= ST_ZERO;
+        else if (drn_ca02h[s])          st_q_ca02h[s] <= ST_FREE;
+        else if (zfree_ca02h[s])        st_q_ca02h[s] <= ST_FREE;
+        zpd_q_ca02h[s] <= (zpd_q_ca02h[s] & !(zgo_ca02h & zpk_ca02h[s])) | drz_ca02h[s];
+      end
+    end
+  end
+  // Slot fields, written at the admission into the lowest FREE slot.
+  always_ff @(posedge rau_core_clk) begin
+    if (jl_ca02h)
+      for (int s = 0; s < NS; s++)
+        if (sp_ca02h[s]) begin
+          sg_q_ca02h[s]  <= hsi_ca02h;
+          sct_q_ca02h[s] <= hn_q_ca02h;
+          sb_q_ca02h[s]  <= (hgr_q_ca02h != '0) ? fsb_q_ca02h : WGB'(0);
+          sl_q_ca02h[s]  <= (hgr_q_ca02h != '0) ? (WGR'(fsb_q_ca02h) + hgr_q_ca02h) : WGR'(0);
+        end
+  end
+  // The age matrix (C15): the new CTA is younger than every slot not FREE.
+  always_ff @(posedge rau_core_clk) begin
+    if (succ_ca02h)
+      for (int u = 0; u < NS; u++)
+        if (sp_ca02h[u]) syg_q_ca02h[u] <= '0;
+        else if (!sfree_ca02h[u]) syg_q_ca02h[u] <= syg_q_ca02h[u] | sp_ca02h;
+  end
+  // The barrier map: the run taken at the admission, freed at the syu free.
+  // TODO(WI): the freed run is the slot's own; keep bar_base and bar_count per slot.
+  logic [WBB-1:0] sbb_q_ca02h [NS];
+  logic [WBC-1:0] sbc_q_ca02h [NS];
+  always_ff @(posedge rau_core_clk) begin
+    if (jl_ca02h)
+      for (int s = 0; s < NS; s++)
+        if (sp_ca02h[s]) begin
+          sbb_q_ca02h[s] <= (hbc_q_ca02h != '0) ? fbb_ca02h : WBB'(0);
+          sbc_q_ca02h[s] <= hbc_q_ca02h;
+        end
+  end
+  logic [NB-1:0] brel_ca02h;
+  always_comb begin
+    brel_ca02h = '0;
+    for (int s = 0; s < NS; s++)
+      if (sfv_ca01h && sfs_ca01h == WSL'(s))
+        for (int k = 0; k < BMAX; k++)
+          if (WBC'(k) < sbc_q_ca02h[s] && 32'(sbb_q_ca02h[s]) + 32'(k) < 32'(NB))
+            brel_ca02h[WBB'(32'(sbb_q_ca02h[s]) + 32'(k))] = 1'b1;
+  end
+  // TODO(WI): sfv is an input; its write needs a capture (CG-5), measured first.
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) bf_q_ca02h <= '1;
+    else if (jl_ca02h | sfv_ca01h)
+      bf_q_ca02h <= (bf_q_ca02h | brel_ca02h) & ~((succ_ca02h && hbc_q_ca02h != '0) ? frm_q_ca02h : NB'(0));
+  end
+
+  // ---- Per-entry live CTAs and the levels out ------------------------------------
+  // Two slots of one grid may drain in one cycle: count them.
+  logic [3:0] edn_ca02h [NG];
+  always_comb begin
+    for (int e = 0; e < NG; e++) begin
+      edn_ca02h[e] = '0;
+      for (int s = 0; s < NS; s++) if (drn_ca02h[s] && sg_q_ca02h[s] == WGE'(e)) edn_ca02h[e] += 4'd1;
+    end
+  end
+  wire el_en_ca02h = aldc_ca01h | jl_ca02h | (|sbusy_ca02h);
+  logic [3:0]    elvd_ca02h [NG];
+  logic [NG-1:0] exhd_ca02h, nold_ca02h;
+  always_comb begin
+    for (int e = 0; e < NG; e++) begin
+      elvd_ca02h[e] = eacc_ca01h[e] ? 4'd0
+                    : elv_q_ca02h[e] - edn_ca02h[e] + 4'(succ_ca02h & hs_q_ca02h[e]);
+      exhd_ca02h[e] = !eacc_ca01h[e] & (exh_q_ca02h[e] | (exh_now_ca02h & hs_q_ca02h[e]));
+      nold_ca02h[e] = elvd_ca02h[e] == '0;
+    end
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      exh_q_ca02h  <= '0;
+      exho_q_ca02h <= '0;
+      nolo_q_ca02h <= '1;
+      for (int e = 0; e < NG; e++) elv_q_ca02h[e] <= '0;
+    end else if (el_en_ca02h) begin
+      for (int e = 0; e < NG; e++) elv_q_ca02h[e] <= elvd_ca02h[e];
+      exh_q_ca02h  <= exhd_ca02h;
+      exho_q_ca02h <= exhd_ca02h;
+      nolo_q_ca02h <= nold_ca02h;
+    end
+  end
+
+  // ---- The admission to rau_ctx -----------------------------------------------------
+  logic [WGE-1:0] admg_q_ca02h;
+  logic [WCT-1:0] admct_q_ca02h;
+  logic [WGB-1:0] admsb_q_ca02h;
+  logic [WGR-1:0] admsl_q_ca02h;
+  logic [WBB-1:0] admbb_q_ca02h;
+  logic [WBC-1:0] admbc_q_ca02h;
+  logic [WW-1:0]  admw_q_ca02h;
+  wire adm_en_ca02h = jl_ca02h | admv_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) admv_q_ca02h <= 1'b0;
+    else if (adm_en_ca02h) admv_q_ca02h <= succ_ca02h;
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (jl_ca02h) begin
+      adms_q_ca02h  <= spi_ca02h;
+      admm_q_ca02h  <= fct_q_ca02h;
+      admg_q_ca02h  <= hsi_ca02h;
+      admct_q_ca02h <= hn_q_ca02h;
+      admsb_q_ca02h <= (hgr_q_ca02h != '0) ? fsb_q_ca02h : WGB'(0);
+      admsl_q_ca02h <= (hgr_q_ca02h != '0) ? (WGR'(fsb_q_ca02h) + hgr_q_ca02h) : WGR'(0);
+      admbb_q_ca02h <= (hbc_q_ca02h != '0) ? fbb_ca02h : WBB'(0);
+      admbc_q_ca02h <= hbc_q_ca02h;
+      admw_q_ca02h  <= hw_q_ca02h;
+    end
+  end
+
+  // ---- Counters (ocnt 1-6): admissions, waits by contexts, CTA slot, SPM,
+  // barriers, dirty. A failed search counts each short resource once (C9).
+  logic [31:0] cnt_q_ca02h [NCN];
+  logic [NCN-1:0] cinc_ca02h, cclr_ca02h;
+  wire dirty_ca02h = |((sbusy_ca02h & sret_ca01h & snz_ca02h) | (~sfree_ca02h & ~sbusy_ca02h & snz_ca02h));
+  assign cinc_ca02h = {fail_ca02h & !spm_ok_ca02h & dirty_ca02h, fail_ca02h & !bar_ok_ca02h,
+                       fail_ca02h & !spm_ok_ca02h, fail_ca02h & !slot_ok_ca02h,
+                       fail_ca02h & !ctx_ok_ca02h, succ_ca02h};
+  always_comb begin
+    for (int i = 0; i < NCN; i++) cclr_ca02h[i] = ccc_q_ca02h & (cci_q_ca02h == 4'(i + 1));
+  end
+  for (genvar i = 0; i < NCN; i++) begin : g_cnt
+    wire cnt_en_ca02h = jl_ca02h | ccc_q_ca02h;
+    always_ff @(posedge rau_core_clk) begin
+      if (o_rst_r02h) cnt_q_ca02h[i] <= '0;
+      else if (cnt_en_ca02h)
+        cnt_q_ca02h[i] <= ({32{cclr_ca02h[i]}} & 32'(cinc_ca02h[i])) |
+                          ({32{!cclr_ca02h[i]}} & ((&cnt_q_ca02h[i]) ? cnt_q_ca02h[i]
+                                                                     : cnt_q_ca02h[i] + 32'(cinc_ca02h[i])));
+    end
+    assign ocnt_ca02h[i * 32 +: 32] = cnt_q_ca02h[i];
+  end
+
+  // ---- Outputs ---------------------------------------------------------------------
+  assign adm_v_ca02h  = admv_q_ca02h;
+  assign adm_s_ca02h  = adms_q_ca02h;
+  assign adm_m_ca02h  = admm_q_ca02h;
+  assign adm_g_ca02h  = admg_q_ca02h;
+  assign adm_ct_ca02h = admct_q_ca02h;
+  assign adm_sb_ca02h = admsb_q_ca02h;
+  assign adm_sl_ca02h = admsl_q_ca02h;
+  assign adm_bb_ca02h = admbb_q_ca02h;
+  assign adm_bc_ca02h = admbc_q_ca02h;
+  assign adm_w_ca02h  = admw_q_ca02h;
+  assign exh_ca02h    = exho_q_ca02h;
+  assign nol_ca02h    = nolo_q_ca02h;
+  always_comb begin
+    for (int s = 0; s < NS; s++) begin
+      syg_ca02h[s * NS +: NS]      = syg_q_ca02h[s];
+      sctaid_ca02h[s * WCT +: WCT] = sct_q_ca02h[s];
+    end
+  end
+  // TODO(WI): slive is BUSY here (LIVE or RETIRING); RETIRING is rau_ctx's (WI-53 to ask).
+  assign slive_ca02h = sbusy_ca02h;
+
+  // ---- Assertions ------------------------------------------------------------------
+  `CCV_ASSERT(admit_ld_before_v, !(acc_v_ca01h && !aldc_ca01h))
+  `CCV_ASSERT(admit_zero_fifo, !(zdc_ca01h && zn_q_ca02h == '0))
+  `CCV_ASSERT(admit_zero_fifo_full, !(zgo_ca02h && zn_q_ca02h == WZ'(ZD) && !zpop_ca02h))
+endmodule
+`undef CCV_CLK
+`undef CCV_RST

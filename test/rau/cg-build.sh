@@ -20,5 +20,8 @@ case "$unit" in
   rau_intake)
     vl rau_intake "" "" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" \
       "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rau/rau_intake.sv" "$PWD/test/rau/intake_tb.cpp" ;;
+  rau_admit)
+    vl rau_admit "" "" "$PWD/rtl/common/ccv_common_cr_nxt.sv" "$PWD/rtl/common/ccv_common_cr_go.sv" \
+      "$PWD/rtl/common/ccv_common_cr_src.sv" "$PWD/rtl/rau/rau_admit.sv" "$PWD/test/rau/admit_tb.cpp" ;;
   *) echo "cg-build: no unit $unit" >&2; exit 2 ;;
 esac

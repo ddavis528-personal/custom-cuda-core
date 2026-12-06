@@ -22,28 +22,27 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## RTL in flight (most urgent)
-- rau_kill pushed at cebbd21cb. Local, NOT pushed: c1f9d3a9f (rau_intake),
-  c90466439 (WA's Q-a of re:WI-48: kph cleared at an entry's free; model
-  test kill-marks-free + control kph-across-free; rau_kill fpv_q in kc's
-  gate + bench control keepph; rau_intake.ngd.json at WA's ruled numbers),
-  69b4c5cc9 (SWEEP-2 merge of e3c927a5; cg-waivers.json union by hand),
-  1776a3d74 (ph waiver text).
-- Push waits on WI-49 (WI rev 72, WA notified): rau_kill kgrid 16.1 / kreq
-  13.1 in (25.1, +0.1 from ABC noise; eight variants tried); asked kgrid in
-  17 (arrival 8), kreq in 14 (arrival 11) in rtl/rau/rau_kill.ngd.json. On
-  the ruling: edit that file, check-ngd --unit rau_kill and rau_intake
-  clean, then CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-5f99894c-6m6fgl
-  tools/gate-push.sh and gate-wait. Benches: run-rtl.sh PASS, 10 controls.
-  rau-test PASS (37 controls). The model's grid_evt shift may move kernel cycles.
-- WI-50 (WA): rau_admit's last-cycle kill abort (C10/C11); WI recommends a
-  conservative abort plus one rau_kill export 'a start may come next'.
-- Measure one unit: tools/bg-run.sh <n> bash -c 'export PATH="$PWD/tools/shim:$PATH"
-  CCV_JOBS=2; python3 tools/check-ngd.py --unit U; python3 tools/check-cg.py --unit U'.
+- Pushed at 8249b797a (SCOPED PASS): rau_kill (WI-49 budgets), rau_intake
+  (CG-1 fix, acc_ld lead WI-51, nb_q+ald_q one 9-flop gate on gvc),
+  SWEEP-2 and SWEEP-3 (aee89824) merges; cg-waivers.json kept ours (superset).
+- rau_admit: copied into the repo from scratchpad ri/ (rtl/rau/rau_admit.sv,
+  test/rau/admit_tb.cpp, cg-units/cg-build/run-rtl additions; 11 controls),
+  NOT committed; measuring check-cg/check-ngd --unit rau_admit (logs
+  scratchpad admit-cg.log, admit-ngd.log). Ports over 12 NGD need WA budgets.
+- WA rulings to answer in WI tab (WA notified after): WI-50 (b) Qb1 (kmay,
+  abkreq, abft, abue caught), Qb2/Qb3 (measure); WI-51 L1-L3 (asserts
+  intake_ld_before_v/admit_ld_before_v, nolead/phantom caught, acc_ld out
+  0.0 from a flop); WI-52 ruled as proposed (RAU rev 168): K1 = removals
+  admit doesn't originate (cfg kill_req: start hold !kqc + kabort, control
+  kreqstart; fault/mc clear: !kfc in start; dead blocks start), with G5.
+- Also answer: SW's SWEEP-3 row (merged aee89824, waivers ours superset);
+  OI-327/325 (merge OI 47433bec, recheck predkill); RI-100 (demote coverage).
+- Model: align sim/rau to WI-50 (b) abort and WI-52 start hold.
+- Then rau_ctx, then parent rau.
+- Measure one unit: export PATH="$PWD/tools/shim:$PATH" CCV_JOBS=2;
+  check-cg.py/check-ngd.py --unit U (module budget line only in the gate).
   A kept copy needs (* keep *) on BOTH registers. Lint misparses 1'b0 in
   concatenations/calls: use '0 or casts.
-- Next: rau_admit (scratchpad ri/admit-spec.md, ri/admit-ports.md;
-  WI-46, WI-47 ruled WA rev 107; controls noreset, killins, ctxsend,
-  rdstale; answer G5), then rau_ctx, then parent rau.
 
 ## Register state
 WI tab a6f35a42-72ad (WA made it; table ids: Opens m8yvbw8rqgz.663, Responses
