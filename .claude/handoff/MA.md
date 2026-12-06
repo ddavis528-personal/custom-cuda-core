@@ -37,7 +37,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 620, IS 212, CP 167, OI 525, RA 210, RI 129, MA 478,
+Conventions 24, OA 621, IS 212, CP 167, OI 527, RA 210, RI 129, MA 479,
 DA 141, MI 186, WA 121, DI 213, TI 755, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
@@ -60,6 +60,13 @@ this file's git log (the trim commit after 5bcf2f43).
    -> PF row to Daniel. Then notify IS: Daniel holds the ISA text (O-95)
    until (3) and (5) close. Control barrier-no-release: transp4 at
    CCV_MIU_HOLD_STORE=300 (off in the gate until then).
+   (5) PRICED (MA 479, at OI 81627f18; worktree /home/user/wt-bar, runner
+   build/barprice/run.sh there): S1 +0.00% (no barriers); barrier kernels
+   stub/model transp4 +1.25/+0.66, lnorm1 +0.98/+1.60, gemv-128 -0.05/+2.15,
+   sgemm-128 +2.13/+2.16, cta-reduce-128 +1.24/+1.12, layernorm-128
+   +2.55/+1.75. Over 0.5%: put to Daniel to accept (keep =1; lever: a
+   cheaper fence, price on request). IS told O-95 waits on Daniel. MI/DI
+   asked: gemv-128 model ~6x stub. OA-621 closed OA 617.
 2. ECC rulings, all written into the MIU and DCU tabs' ECC text:
    DI-134 (MA 443: CE second answer is a corrected re-read through dcu_bstm;
    LOAD_QUEUE_BOUND 215, probe 301, STORE_READ_BOUND 176 if its derive counts
