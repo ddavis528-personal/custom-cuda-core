@@ -55,11 +55,17 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 467, OA 618, AR 505, TI 754, DI 203 (DI tab 1ea5d5b3-6e9c), MI 186, OI 521, IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 467, OA 618, AR 505, TI 754, DI 203 (DI tab 1ea5d5b3-6e9c), MI 186, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
 SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-164. Older detail is in this file's git history.
 
 ## Open work, most urgent first
+- OI-330 (FYI, MI+DI): check-kernel with CCV_MIU_IMPL=model fails pins (gate runs stubs only), at 81627f18:
+  machine-check kill under RAU model (fet-kill-waits-exited, pca-kill-keeps-late); CE answered twice
+  (ce-second-drop /dcu=stub and /dcu=model; may be DI-164's park fix 8fb947405, check after it);
+  control fet-reset-on-kill(rope:11) not caught. both=model: movi-in-lane 283 (want 266), gather
+  hit_under_miss 2 (want 3), vadd6 slot_guar_held=0, slotform frame_lookups 64 (want 66). Triage each:
+  real bug vs stale pin; repin only stale ones, never weaken a control.
 - RSP-stage breach: answered MI-163 (rev 186, to MA and DI). Every contracted answer's lookup precedes MIU's
   hold; 8 lookups at 240,836-837 fall inside the 2-cycle reaction. Wait for MA and DI; nothing owed. mi-di
   is removed. mi-try is clean of debug edits and still merges TI-next. Trace patch: scratchpad midbg.patch.
