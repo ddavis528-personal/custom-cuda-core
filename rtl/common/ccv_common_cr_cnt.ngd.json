@@ -1,6 +1,17 @@
 {
   "module": "ccv_common_cr_cnt",
   "ports": {
-    "credit_in": {"arrival": 10.0, "by": "TI", "date": "2026-11-28", "why": "A credit comes off the end's boundary flop, or at a no_flop end straight off the other block's flop across a crossing that carries no logic, so it arrives at 0 where a block wires it from its port; a parent that sums several returns into a count (CRED_W > 1) is held to 10. The count's adder and thresholds take 12.1 NGD at MIU's widest (QDEPTH 16, 4 a cycle, two thresholds), within 25 from 10."}
+    "credit_in": {
+      "arrival": 10.0,
+      "by": "TI",
+      "date": "2026-11-28",
+      "why": "A credit comes off the end's boundary flop, or at a no_flop end straight off the other block's flop across a crossing that carries no logic, so it arrives at 0 where a block wires it from its port; a parent that sums several returns into a count (CRED_W > 1) is held to 10. The count's adder and thresholds take 12.1 NGD at MIU's widest (QDEPTH 16, 4 a cycle, two thresholds), within 25 from 10."
+    },
+    "thr_q": {
+      "required": 0.0,
+      "by": "TI",
+      "date": "2026-12-05",
+      "why": "MI-159: thr_q[i] is the counter's own flop (cr_q[CW + i]), which nothing inside reads (the thresholds are taken from the next count), so it leaves at 0 and a parent may take it at 0, as miu_out's cr_cm14h takes each slot's thr_q into miu_late. count_q and ok_q keep the default: each also feeds the next count (ok_q at LATE_COUNT 1), so required 0 would need a kept copy of the register (NGD-7)."
+    }
   }
 }
