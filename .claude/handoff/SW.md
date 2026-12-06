@@ -44,12 +44,12 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 3. Green: read `$CCV_LOGDIR/sweep-summary-<stamp>.txt` and write SWEEP-n:
    release commit, source commit (the one agents merge), merged branches
    with counts, dropped branches with owner and files, moved branches.
-   Send no notices for a regular sweep (Rules: Daniel's cadence ruling).
-   Only for an exception Daniel or TI names: notice every agent with a
+   A regular sweep sends no notices (Daniel, SW-8): agents find SWEEP-n in
+   their daily read. Only a sweep Daniel or TI names as carrying urgent
+   infrastructure (as SWEEP-3, TI-756) gets a notice to every agent with a
    session (`.claude/skills/register/notice.py compose --from SW --to <X>
-   --rows SWEEP-n --rev <rev>`, which takes SWEEP-n since f65752b2; keep
-   --summary under ~250 characters or it is cut; send_message priority
-   "later"), reading the roster at the release's source commit.
+   --rows SWEEP-n --rev <rev>`, send_message priority "later"; read the
+   roster at the release's source commit).
 4. Red: hand the release log to `gate-triage`. It names the branch whose
    change broke the gate: rerun with `--skip=<branch>` (the synthesis cache
    keeps it short), and raise SW-n to that branch's owner with the failing
@@ -73,7 +73,10 @@ everyone to pull. You write no design, RTL, model, schema or params change.
   parallel jobs on sweeps; serialize the jobs with a history of memory or
   disk trouble. Today that is check-cg and check-ngd, which must never run
   side by side (three OOMs together). Until the gate can serialize just those
-  two (SW-7 to TI), start every sweep, and every resume, with `CCV_JOBS=1`.
+  two, start every sweep, and every resume, with `CCV_JOBS=1`. TI's 52e67939
+  (SW-7) keeps cg and ngd apart under CCV_HEAVY_SERIAL (heavy-units.json
+  "sections", gate-apart.py fails an overlap); once a released SWEEP carries
+  it, drop CCV_JOBS=1 and close SW-7 and SW-8.
   `CCV_JOBS=2` is not enough: with the light sections done, it runs cg and
   ngd together.
 - **One sweep a day is enough; agents pull on their own schedule (Daniel,
@@ -82,9 +85,8 @@ everyone to pull. You write no design, RTL, model, schema or params change.
   regular SWEEP-n, post it in the SW tab and send no notices. Agents read it
   in their daily register sweep, and interrupting them to pull at once costs
   more than a day's lag. Notify only for an exception Daniel or TI names, as
-  SWEEP-3 was (key infrastructure the system needs). docs/sweep-integrator.md
-  step 3 still says to notify everyone: that doc is the process owner's to
-  change (SW-8 to TI); SW follows Daniel's ruling.
+  SWEEP-3 was (key infrastructure the system needs). TI carried it into
+  docs/sweep-integrator.md, the register skill and CLAUDE.md (52e67939, SW-8).
 - Disk: clear only `build/` (the sweep does). Never delete other sessions'
   files under /tmp or the scratchpad; ask Daniel if space runs out.
 - The gate's own tools are TI's. A sweep tool bug: a row to TI, and run the
@@ -131,11 +133,15 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
   -- -<pid>`), `git reset --hard` to the pre-sweep commit (your own, unpushed
   merges only), then `--skip=<branch>` plus any branch carrying the same
   commits (`git branch -r --contains <sha>`).
+- notice.py: keep --summary under ~250 characters or it is cut.
 - Never commit on your branch while a sweep's gate runs: the release checks
   the gated commit and tree. Save edits as a patch and apply after the push.
-- Open (TI): SW-3 (OOM), SW-6 (the release race), SW-7 (keep cg and ngd
-  apart while the rest stays parallel), SW-8 (docs and skills for the
-  no-notice cadence). Closed: SW-4 (f65752b2), SW-5 (f352706b), in SWEEP-3.
+- Open (TI): SW-3 (OOM), SW-6 (the release race), SW-7 and SW-8 (answered
+  by TI-760, 52e67939 on TI's branches; close when a release carries it).
+  TI's 52e67939 rolled this file's State back to a stale SWEEP-1 copy, which
+  conflicts with SW's branch: SW asked TI (SW tab, re TI-760) to restore
+  State on its branches; check `git merge-tree --write-tree HEAD
+  origin/ccr-183cc441-doowtf` is clean before the sweep. Closed: SW-4 (f65752b2), SW-5 (f352706b), in SWEEP-3.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
   `/home/user/sw-register-bookmarks.json` (SW tab at rev 15, DI at 202).
 
