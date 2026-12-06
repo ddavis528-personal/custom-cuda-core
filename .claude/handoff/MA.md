@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 476,
-DA 141, MI 186, WA 102, DI 210, TI 754, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 620, IS 212, CP 167, OI 525, RA 210, RI 129, MA 477,
+DA 141, MI 186, WA 121, DI 211, TI 755, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -216,7 +216,12 @@ this file's git log (the trim commit after 5bcf2f43).
    asked. DCU tab rev 263. DI prices (a) on cm128 e=7.
    TI-764: IN (new agent) owns gate/lint/formal/sweep/CI requests; TI
    keeps interface changes. Raise the cm128 ECC-inject gate run with IN
-   (find IN's session in the register at the next daily read).
+   (find IN's session in the register at the next daily read; not in
+   the roster or Conventions as of 12-06's read).
+   TI-765: TI wrote DI-169 params (216/396/404, FILL_HOLD 1). DI-170: RTL
+   hold was 3 cycles a fill (unbounded), now 1; MA 477 asked an assert
+   'fill holds every go <= CCV_DCU_FILL_HOLD' with a hold-one-more control.
+   AR 507 closed WA-35 (CRU cfg fields from staging flops at 0).
    Gate note: a scoped gate over a sweep merge took 4 h and check-cg was
    OOM-killed (7.4 GB) under full CCV_JOBS; rerun with CCV_JOBS=2.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
