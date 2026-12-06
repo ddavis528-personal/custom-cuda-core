@@ -22,25 +22,16 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## RTL in flight (most urgent)
-- rau_admit at 961d74fd7 (local, NOT pushed): the gate of dbe0e60cf
-  (waivers f74ccf3ff) failed on rau_admit alone; fixed: lint L04, CG-1
-  names (zpq, zq; mutant copies under esv), cincq+cnz one 12-flop gate
-  (cz_en), cg bench sends the drain level on a change (as miu_block), dlv
-  and-or so dlq keeps its gate. That moved every scenario: asked WA in
-  WI-59 (rev 82, notified) for floors cf1 54/31, fbo high 41, exh high 71
-  (medium dropped), and to remove the nolo and admv waivers (they now excuse
-  nothing; budget 57/58.2). On WA's answer: edit rtl/cg-waivers.json as a
-  text insert, check with `python3 $S/cgpol.py` (rau_admit through the real
-  policy, waivers + budget; PATH with tools/shim), then gate-push, gate-wait.
-- WA granted WI-59 (re:WI-59, WA tab rev 122); floors written at 29263a020.
-  The gate FAILED on nolo high (28%): the nolo removal was wrong, because the
-  first $S/cgpol.py left out reset_tree and coverage_check (now fixed; it
-  reproduces the gate's 52/58.2 in 35 findings, and takes a waivers file as
-  argv[1]). Asked WA in WI-60 (rev 83, notified) for nolo as a high-only
-  waiver, floor 26 / measured 28 ($S/wv-a.json passes). On WA's yes: add it,
-  run cgpol, gate-push, gate-wait.
-- 12-06 sweep bookmarks: Conv 24, AR 507, OA 620, IS 212, TI 755, OI 525,
-  CP 167, RA 210, RI 129, MA 477, MI 186, DI 212, WA 121, DA 141, WA 122, WI 83,
+- rau_admit PUSHED at 5b67bfdaf (SCOPED PASS, 2026-12-06): WI-59/60 fixes,
+  waivers per re:WI-59 (rev 122) and re:WI-60 (rev 123; nolo high-only 26).
+  Local policy check: `python3 $S/cgpol.py [waivers.json]` (PATH with
+  tools/shim) reproduces the gate's rau_admit budget/waivers exactly; keep
+  it counting every finding (WA). If a waived gate moves >5 points with no
+  RTL change, raise a row for IN on cg scenario length/seeds (re:WI-59).
+- re:TI-767 (rev 84): spmlast hold 30 accepted.
+- NEXT: rau_ctx (task #4), then the parent rau (task #5).
+- 12-06 sweep bookmarks: Conv 24, AR 507, OA 620, IS 212, TI 757, OI 525,
+  CP 167, RA 210, RI 129, MA 477, MI 186, DI 212, WA 121, DA 141, WA 123, WI 84,
   PI 22, SW 17, IN 8 (IN tab a6dde2ca-33a6). No new SWEEP past SWEEP-3.
   WI-58/OI-327: rerun predkill (CCV_RAU_MIU_STRAYS=0) and widebar once
   47433bec is in a SWEEP. TI-764: gate/flow requests go to IN.
