@@ -545,9 +545,6 @@ module dcu_rarb #(
     for (int k = 0; k < NS; k++) fth_cc05h[k] = |bnl_cc05h && 32'(fc_cc05h) > k;
     fgo_cc06h = thadd(ftot_cc06h, fth_cc05h);
 `endif
-`ifdef CCV_CTL_RARB_HOLD_ONE_MORE
-    fblk_cc05h = fpend_cc05h || fq_q_cc06h;   // the control: a fill holds F+1 as well
-`endif
 `ifdef CCV_CTL_RARB_REREAD_BEFORE_FILL
     fblk_cc05h = 1'b0;   // the control: a re-read goes as if no fill answer were owed
     fgo_cc06h  = '0;
@@ -757,7 +754,14 @@ module dcu_rarb #(
   // applied after the ranking, off its head. lim[k]: the free slots at L
   // outnumber the fill answers owed by more than k (MA rev 467 (1)), so the
   // k-th go (by its rank, one hot) may go; formed beside the ranking.
-  wire gok_cc06h = gq_q_cc06h && !fblk_cc05h;
+  logic gok_cc06h;
+  always_comb begin
+`ifdef CCV_CTL_RARB_HOLD_ONE_MORE
+    gok_cc06h = gq_q_cc06h && !fblk_cc05h && !fq_q_cc06h;   // the control: a fill holds F+1 as well
+`else
+    gok_cc06h = gq_q_cc06h && !fblk_cc05h;
+`endif
+  end
   logic [NS-1:0] nfr_cc05h, lim_cc05h;
   always_comb begin
     logic [NS-1:0] fo;

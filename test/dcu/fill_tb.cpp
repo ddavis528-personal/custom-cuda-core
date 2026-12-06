@@ -258,7 +258,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     if (m.xv) b.expect(d.xid_cc06h == m.xid, "freed entry " + std::to_string(d.xid_cc06h));
     b.expect(d.bnl_cc06h == m.newq, "listing lead " + std::to_string(d.bnl_cc06h) + " want " +
                                         std::to_string(m.newq));
-    b.expect(bool(d.fpend_cc05h) == m.fv_q, "fill pending (F alone, DI-169 (a))");
+    b.expect(bool(d.fpend_cc04h) == m.fv_q, "fill pending (F alone, DI-169 (a))");
     for (unsigned i = 0; i < kNfb; ++i) {
       const Buf &x = m.b[i];
       b.expect(bool(d.bv_cc05h >> i & 1) == x.lst, "buffer " + std::to_string(i) + " listed");
