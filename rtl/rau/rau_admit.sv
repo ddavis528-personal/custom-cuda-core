@@ -568,10 +568,14 @@ module rau_admit #(
   // loads it from the new head's copy a cycle later (hchg), and no search
   // starts in that cycle.
   wire w1_en_ca02h = aldc_ca01h & (base_ca02h == '0);
-  wire w1_ca02h    = w1_en_ca02h & (|ins1h_ca02h);
+  // Neither the shape's select nor hchg reads the insert itself: an accept
+  // dropped (killed, zero count, none) into an empty order writes a shape no
+  // search reads, as the order stays empty; hchg after an exhaust, or for an
+  // order left empty, loads one the same way unread.
+  wire hbn_ca02h   = (hb_ca02h != '0) & (hb_ca02h != hs_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) hchg_q_ca02h <= 1'b0;
-    else          hchg_q_ca02h <= ord_en_ca02h & (hsd_ca02h != hs_q_ca02h) & !w1_ca02h;
+    else          hchg_q_ca02h <= ord_en_ca02h & (exh_now_ca02h | hbn_ca02h);
   end
   logic [WW-1:0]  hcw_ca02h;
   logic [WGR-1:0] hcg_ca02h;
@@ -594,7 +598,7 @@ module rau_admit #(
   wire [BMAX-1:0] thc_ca02h = BMAX'((32'd1 << hcb_ca02h) - 32'd1);
   always_ff @(posedge rau_core_clk) begin
     if (hd_en_ca02h) begin
-      if (w1_ca02h) begin
+      if (w1_en_ca02h) begin
         hw_q_ca02h  <= acc_w_ca01h;
         hgr_q_ca02h <= acc_gran_ca01h;
         hbc_q_ca02h <= acc_bar_ca01h;
@@ -611,7 +615,7 @@ module rau_admit #(
   wire hnl_en_ca02h = hd_en_ca02h | jl_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (hnl_en_ca02h) begin
-      if (w1_ca02h) begin
+      if (w1_en_ca02h) begin
         hn_q_ca02h <= acc_first_ca01h;
         hl_q_ca02h <= acc_cnt_ca01h;
       end else if (hchg_q_ca02h) begin
