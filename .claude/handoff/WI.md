@@ -22,6 +22,13 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## RTL in flight (most urgent)
+- rau_admit at e70563c4b (local, 24 unpushed): C1-C3 of WA re:WI-54 built;
+  NGD clean (23.5/13.9), run-rtl PASS, check-kernel PASS; CG: allowance
+  56/58 used by small/ungated, CG-3 remainder asked as waivers in WI-55
+  (WI tab rev 78). On WA's ruling: write cg-waivers.json entries (floor 2
+  under measured, a control each), rerun unitchk, gate-push.
+  M0: S1 +13, cm32 -39, cm128 -1290; holds 0 (one-CTA kernels): R7 needs a
+  multi-CTA kernel.
 - Pushed at 8249b797a (SCOPED PASS): rau_kill (WI-49 budgets), rau_intake
   (CG-1 fix, acc_ld lead WI-51, nb_q+ald_q one 9-flop gate on gvc),
   SWEEP-2 and SWEEP-3 (aee89824) merges; cg-waivers.json kept ours (superset).
