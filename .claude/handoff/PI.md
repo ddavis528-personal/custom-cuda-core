@@ -44,13 +44,11 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
 
 ## Register bookmarks (daily sweep 2026-12-05 10:55; TI, SW read since)
 Conventions 24, AR 506, OA 620, IS 212, TI 745, OI 524, CP 167, MA 467, MI 186,
-DI 199, DA 141, WA 102, RA 210, RI 128, WI 64, PI 21, SW 10, PCA tab 90.
-SWEEP-2 (SW rev 10): release e29fd901, source e3c927a5 (the 04:05 sweep; has
-2319c899, not TI's f352706b/38a09369). Merged as fe286e02, full PASS, pushed
-(with 1d4c324a). Branch tip fe286e02. SWEEP-1: source 99914fa7 (097f2a46).
-TI-755 (TI rev 745, Needs WI, FYI to PI): 38a09369 on TI's branches adds
-Kernel::Parked::ue_rows (PI's comment text) and FIND_CYCLE 1..SEARCH_LEN-2;
-answered PI rev 21: PI's rtl/top/g deletion merges cleanly, no wait needed.
+DI 199, DA 141, WA 102, RA 210, RI 128, WI 64, PI 22, SW 15, PCA tab 90.
+SWEEP-3 (SW rev 15): release 667b00b8, source aee89824 (has TI's f352706b
+makePca wiring and 38a09369 ue_rows). Merged as ad9a2ba8; with 7d7086cc,
+full PASS, pushed. Branch tip 7d7086cc. SWEEP-2: source e3c927a5 (fe286e02).
+TI-755 answered PI rev 21: PI's rtl/top/g deletion merges cleanly. Closed.
 Never merge origin/main yourself (stray, TI-726; SW sweeps --skip=main).
 FYI 12-05: TI-752 (04f32607) scoped gates seed build/synth-cache from CI's
 release archive (CCV_CACHE_FETCH=0 skips); TI-746: don't delete
@@ -150,22 +148,18 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. PI-12: TI-749 (TI rev 739) answered: the makePca batch is next in TI's
-   order (behind TI's synth-cache gate), bundled with the cache cap and a
-   check-kernel fix; takes 2319c899; check-pca-unit (37), check-pca-formal,
-   CCV_PCA_EVLOG, the K9 line. LANDED: TI-754, f352706b on TI's branches
-   (SCOPED PASS 31/31; jobs pca_unit, pca_formal; K9 line; stub default;
-   contains 2319c899; no ue_rows yet, EVLOG not mentioned). Reaches PI via a
-   SWEEP-n source (don't merge TI's branch). Then run the model in both hosts.
-1a. RI's ue exemption (RI-87 (1), RI-99): PI named the hook (PI rev 20,
-   notices to RI and TI): Kernel::Parked::ue_rows, bit r = mig_row r sent
-   with a ue; cleared at the warp's dir-1 cmd take, set at the ue row's
-   send (out.row needs a ue flag from PipeRow). TI added the field in
-   38a09369 (TI-755); not in SWEEP-2. Once a SWEEP-n source has it, PI sets it in pca_block.cpp + a unit test, and names
-   the commit for RI. RTL later: from PCA_ECC with ue = 1.
+1. PI-12 LANDED and merged (TI-754 f352706b, via SWEEP-3): CCV_PCA_IMPL=model
+   selects the model (stub default); gate jobs pca_unit, pca_formal; the K9
+   check-kernel line. transp4 at:760 with the model runs clean. Next: run the
+   model in both hosts toward M0 (check-sv-hosted; ask TI what M0 needs).
+1a. ue_rows DONE: 7d7086cc (RowMsg.ue; cleared at dir-1 take if the warp is
+   Parked, bit set at the ue row's send). PI rev 22 + notice to RI names it
+   and the test case (transp4 at:760 + CCV_PCA_ECC_INJECT=0:6:130:131: RCU's
+   round-trip check flags row 6 until RI skips marked rows). Waiting on RI.
+   RTL later: from PCA_ECC with ue = 1.
 1b. RA 210: restore credit L after launch = 6+(K-1)+(F-1)K = 21 at K=4
    (9 R idle). Model assumes no L. RA 196's 'drain one a cycle' was the 28
-   argument's prose; estimate ~21 + hop + ack < 28. Once makePca lands, run
+   argument's prose; estimate ~21 + hop + ack < 28. makePca is in: run
    a kill mid-restore under R contention (K=4) and check the kill-ack
    margin; raise to WA/RA only if it nears 28.
 2. Closed PI-2, PI-9, PI-11 (PI rev 14). Open: PI-1, PI-4, PI-5 (TI),
