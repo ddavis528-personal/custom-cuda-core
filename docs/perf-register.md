@@ -114,6 +114,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-58 | Retire to the next admission, zeroing excluded | RAU, SPM | open: at most 64 cycles; back-to-back 128 KB CTAs logged here (WA-21 (12)); WA-20 (14), AR 479 |
 | PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (MI-118's OOE cancel is fixed; MI-120 and MA rev 387 put the whole cost on OA 528's sparing of safe loads through a demotion's discard, each holding RAU's spill one DRAM latency; AR 495 endorses MA's (P), sparing only loads OOE retired, for OA to design and price); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
+| PF-61 | A cheaper barrier release: only the CTA's own stores, at their bank | MIU, DCU | open, not priced: Daniel accepted the full fence's cost (S1 +0.00%, barrier kernels +0.66% to +2.55%; MA-68 (5), IS re:AR-505) and asked for this entry; MA prices it when asked |
 
 ## Entries
 
@@ -2346,3 +2347,27 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   final design cannot move them.
 - **Recorded, not open:** a later DCU change that moves S1 past 0.2%
   reopens this for Daniel.
+
+### PF-61 A cheaper barrier release: only the CTA's own stores, at their bank
+
+- **Origin.** Every barrier arrive is a CTA-scope release (AR 505, MA-68
+  option A; ISA v1.9 "Barrier memory ordering", compiler 29d1808, IS's
+  O-95). DEC emits it as the arrive's own fence memop (mem_op 0xE, scope 0
+  CTA, release), and OOE retires the arrive on MIU's completion of it.
+  Daniel accepted the cost as built, quoted in IS's row re:AR-505: "Accept,
+  add cheaper fence to the performance register". This is that entry.
+- **The cost accepted (MA-68 (5)):** S1 +0.00%; barrier kernels +0.66% to
+  +2.55%.
+- **The cheaper fence.** A CTA-scope release needs only the stores that
+  the CTA can observe to be visible to the CTA, and a CTA's accesses meet
+  at its own DCU banks and SPM. So the fence could complete once the
+  warp's own earlier stores have reached their bank, rather than at
+  whatever wider point MIU's fence completion waits for today. Ordering
+  wider than the CTA still takes a full fence, which the compiler emits.
+- **Status:** open, not priced. MA prices it when asked: the barrier
+  kernels' gain, S1 (expected 0.00%, since S1 has no barrier-bound
+  phase), the MIU and DCU state it needs, and whether a bank can report
+  "this warp's stores have landed" without a new channel. A schema change
+  goes to TI as a row. The acquire side (bar.wait) costs nothing today:
+  the wait releases at fetch.
+

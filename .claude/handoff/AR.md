@@ -893,6 +893,12 @@ Credit rules (TI-49):
   drops held_wait +1). OA's part closed (OA 619-620: OOE doc rev 414 names
   the held wait; OA 470 carried no held exception). Only OI's landing is
   open. RAU unchanged. Bookmarks for this read: OI 522, OA 620, WA 95, WI 54.
+- AR 505 CLOSED for the cost: Daniel adopted IS's O-95 (release on arrive,
+  acquire on wait; ISA v1.9, compiler 29d1808) and accepted MA-68 (5)'s cost
+  (S1 +0.00%, barrier kernels +0.66% to +2.55%), quoted in IS re:AR-505 (IS
+  rev 213-214). He asked for the cheaper fence in the perf register: AR wrote
+  PF-61 (open, MA prices when asked). Still open: the DEC stub's
+  guarded-arrive refusal against the spec's crack (below).
 - AR 505 (MA-68, barriers order memory): (A) ruled, every arrive is a
   CTA-scope release fence. OA 615-617 (a guarded arrive cracks into fence +
   arrive), RA 207-208, MA (3) closed with DI's CHECKs, TI-719 built behind
