@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 473,
-DA 141, MI 186, WA 102, DI 204, TI 744, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 474,
+DA 141, MI 186, WA 102, DI 205, TI 744, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -189,6 +189,14 @@ this file's git log (the trim commit after 5bcf2f43).
    DI-165 (MA 473): dcu_park gets a second 4-bit late age per entry
    (resets at stay; old bit/level only; 192 flops); pick keeps old age.
    Waiting: DI's 20M inject-7 rerun numbers. DCU tab rev 251.
+   DI-166 (MA 474): 365k-cycle fill burst (46 fills/120 cyc) starved the
+   park, CE entry age 118 vs 52: model held EVERY go while any fill timed.
+   Ruled: per-slot hold (rev 467 (1) as written); drain term becomes
+   ceil((fb x merges + park)/(LOOKUPS - R_f)), R_f < LOOKUPS, DI derives
+   R_f from mlc_dcu_rsp beats/line and FILL_MERGE_MAX -> MA -> TI.
+   Rejected: old park ahead of fills (breaks F+27<32); stream term alone.
+   DI checks the level/MIU and the tab's no-fill-ahead-of-oldest-parked
+   rule on the trace. DCU tab text after the derivation.
    Gate note: a scoped gate over a sweep merge took 4 h and check-cg was
    OOM-killed (7.4 GB) under full CCV_JOBS; rerun with CCV_JOBS=2.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
