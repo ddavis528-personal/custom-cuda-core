@@ -22,6 +22,21 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## RTL in flight (most urgent)
+- rau_admit at 961d74fd7 (local, NOT pushed): the gate of dbe0e60cf
+  (waivers f74ccf3ff) failed on rau_admit alone; fixed: lint L04, CG-1
+  names (zpq, zq; mutant copies under esv), cincq+cnz one 12-flop gate
+  (cz_en), cg bench sends the drain level on a change (as miu_block), dlv
+  and-or so dlq keeps its gate. That moved every scenario: asked WA in
+  WI-59 (rev 82, notified) for floors cf1 54/31, fbo high 41, exh high 71
+  (medium dropped), and to remove the nolo and admv waivers (they now excuse
+  nothing; budget 57/58.2). On WA's answer: edit rtl/cg-waivers.json as a
+  text insert, check with `python3 $S/cgpol.py` (rau_admit through the real
+  policy, waivers + budget; PATH with tools/shim), then gate-push, gate-wait.
+- 12-06 sweep bookmarks: Conv 24, AR 507, OA 620, IS 212, TI 755, OI 525,
+  CP 167, RA 210, RI 129, MA 477, MI 186, DI 212, WA 121, DA 141, WI 82,
+  PI 22, SW 17, IN 8 (IN tab a6dde2ca-33a6). No new SWEEP past SWEEP-3.
+  WI-58/OI-327: rerun predkill (CCV_RAU_MIU_STRAYS=0) and widebar once
+  47433bec is in a SWEEP. TI-764: gate/flow requests go to IN.
 - rau_admit at b8908be92 (local, unpushed): WA re:WI-55 done. Drain a
   cycle late (dr1); a drained-to-FREE slot joins the pick a cycle later
   (dfq; sim/rau and bench `fresh`); spf as two registered candidates +
