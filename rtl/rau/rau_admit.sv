@@ -426,11 +426,11 @@ module rau_admit #(
     cand_ca02h = cnd_q_ca02h;
     cend_ca02h = act_q_ca02h ? cne_q_ca02h : (WGR + 1)'(hgr_q_ca02h);
   end
-  wire cnd_en_ca02h = sc_en_ca02h;
+  wire cnd_en_ca02h = sc_en_ca02h | act_q_ca02h;  // and the cycle after a kill, to idle
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) cnd_q_ca02h <= '0;
     else if (cnd_en_ca02h) begin
-      cnd_q_ca02h <= (sc_d_ca02h != '0) ? cnn_ca02h : WGR'(0);
+      cnd_q_ca02h <= spn_ca02h ? cnn_ca02h : WGR'(0);
       cne_q_ca02h <= (WGR + 1)'(cnn_ca02h) + (WGR + 1)'(hgr_q_ca02h);
     end
   end
@@ -504,6 +504,7 @@ module rau_admit #(
   wire  ev_take_ca02h = le_rise_ca02h | zdone_ca01h | drain_free_ca02h;
   wire  sc_en_ca02h = act_ca02h | may_ca02h;
   logic [WSC-1:0] sc_d_ca02h;
+  wire spn_ca02h = start_ca02h | (act_ca02h & !jl_ca02h);   // the SPM searches next cycle
   always_comb begin
     if (start_ca02h)                                 sc_d_ca02h = WSC'(2);
     else if (!act_ca02h)                             sc_d_ca02h = '0;
@@ -516,10 +517,14 @@ module rau_admit #(
       sc_q_ca02h  <= '0;
       act_q_ca02h <= 1'b0;
       pv_q_ca02h  <= '0;
-    end else if (sc_en_ca02h) begin
+    end else if (sc_en_ca02h | act_q_ca02h) begin
       sc_q_ca02h  <= sc_d_ca02h;
-      act_q_ca02h <= sc_d_ca02h != '0;
-      for (int u = 0; u < NS; u++) pv_q_ca02h[u] <= sc_d_ca02h == WSC'(u + 2);
+      // the SPM's view takes no kill and ends at j = 9 (a hold reads no
+      // candidate); after a kill it is stale until the next start, which
+      // finds it idle (asserted)
+      act_q_ca02h <= spn_ca02h;
+      for (int u = 0; u < NS; u++)
+        pv_q_ca02h[u] <= start_ca02h ? (u == 0) : (spn_ca02h & ((u > 0) ? pv_q_ca02h[(u + NS - 1) % NS] : 1'b0));
     end
   end
   always_ff @(posedge rau_core_clk) begin
@@ -865,7 +870,8 @@ module rau_admit #(
   // Each row's enable is a real change only (R4).
   for (genvar u = 0; u < NS; u++) begin : g_syg
     // (a FREE row's enable may fire; its data then holds it)
-    wire syg_en_ca02h = jl_ca02h & (sp_ca02h[u] ? (syg_q_ca02h[u] != '0) : ((sp_ca02h & ~syg_q_ca02h[u]) != '0));
+    // (a row never holds its own bit: the new slot's row is always enabled)
+    wire syg_en_ca02h = jl_ca02h & ((sp_ca02h & ~syg_q_ca02h[u]) != '0);
     always_ff @(posedge rau_core_clk) begin
       if (syg_en_ca02h) begin
         syg_q_ca02h[u]  <= sp_ca02h[u] ? NS'(0) : (syg_q_ca02h[u] | (sfree_ca02h[u] ? NS'(0) : sp_ca02h));
@@ -1033,6 +1039,7 @@ module rau_admit #(
                                       (bf_ca02h & frm_q_ca02h) != frm_q_ca02h))
   `CCV_ASSERT(admit_ctx_still_free, !(jl_ca02h && fce_q_ca02h && (fct_q_ca02h & ~cf_ca02h) != '0))
   `CCV_ASSERT(admit_ld_before_v, !(acc_v_ca01h && !aldc_ca01h))
+  `CCV_ASSERT(admit_spm_idle_at_start, !(start_ca02h && (act_q_ca02h || cnd_q_ca02h != '0)))
   `CCV_ASSERT(admit_zero_fifo, !(zdc_ca01h && zn_q_ca02h == '0))
   `CCV_ASSERT(admit_zero_fifo_full, !(zgo_ca02h && zn_q_ca02h == WZ'(ZD) && !zpop_ca02h))
 endmodule
