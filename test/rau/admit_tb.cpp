@@ -111,6 +111,7 @@ struct Slot {
   unsigned grid = 0, sb = 0, sl = 0, bb = 0, bc = 0, w = 0;
   uint32_t ctaid = 0;
   unsigned yg = 0;
+  bool fresh = false;   // a drain freed it at the last edge: not picked this cycle (spf)
 };
 struct Entry {
   uint32_t fc = 0, cc = 0, next = 0, left = 0;
@@ -211,7 +212,7 @@ struct Model {
       }
       int sl = -1;
       for (unsigned i = 0; i < kNS && sl < 0; ++i)
-        if (s[i].st == 0) sl = int(i);
+        if (s[i].st == 0 && !s[i].fresh) sl = int(i);
       slot_ok = sl >= 0;
       slot = sl < 0 ? 0 : unsigned(sl);
       spm_ok = hz.gr == 0 || fspm >= 0;
@@ -373,6 +374,7 @@ struct Model {
       hit("syu_free");
     }
     // drains
+    for (Slot &x : s) x.fresh = false;
     for (unsigned i = 0; i < kNS; ++i)
       if ((drn >> i) & 1u) {
         Entry &g = e[s[i].grid];
@@ -382,6 +384,7 @@ struct Model {
           s[i].zp = true;
         } else {
           s[i].st = 0;
+          s[i].fresh = true;
         }
       }
     // zero send and done

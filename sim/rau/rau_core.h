@@ -288,6 +288,7 @@ public:
     unsigned dealt = 0;                      ///< admit-per-warp: contexts dealt so far
     bool zero_pend = false;
     bool drained = false;
+    bool fresh = false;                      ///< a drain freed it this cycle: no search picks it yet (rau_admit's spf)
     uint64_t last_exit = 0;                  ///< drain read from here + kDrainRead
     bool drain_waited = false;
     bool delayed = false;                    ///< syu_alloc_delayed hit once

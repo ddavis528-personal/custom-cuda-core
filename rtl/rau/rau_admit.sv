@@ -215,6 +215,7 @@ module rau_admit #(
   logic [WBC-1:0]    ebc_q_ca02h [NG];
   (* keep *) logic [NG-1:0] exh_q_ca02h;
   (* keep *) logic [NG-1:0] exho_q_ca02h, nolo_q_ca02h;   // the outputs' copies
+  logic           dfq_q_ca02h;                   // a drain freed a slot at the last edge: spf takes it
   logic           dr1_q_ca02h;                   // a drain's condition held in the cycle before
 
   // The head's registers (G4, G5): written at every edge the order may change.
@@ -465,7 +466,10 @@ module rau_admit #(
   // The run is still free at j = 9: barriers are taken only at an admission,
   // and a release only frees (asserted, not re-read).
   wire bar_ok_ca02h = (hbc_q_ca02h == '0) | fbv_q_ca02h;
-  wire slot_ok_ca02h = |sfree_ca02h;
+  logic [NS-1:0]  spf_q_ca02h;                   // the lowest FREE (spf_d), registered with the state
+  logic [NS-1:0]  spx_q_ca02h;                   // the same less the slot admitted at that edge
+  logic           sps_q_ca02h;                   // the edge admitted: spx is the lowest FREE
+  wire slot_ok_ca02h = |(sps_q_ca02h ? spx_q_ca02h : spf_q_ca02h);   // sp: not a slot a drain freed at the last edge
   wire spm_ok_ca02h  = (hgr_q_ca02h == '0) | fsv_q_ca02h;
   // WI-50 (b): any kill that may start at this cycle's end, or launch_enable
   // falling with this cycle's cfg.
@@ -484,10 +488,9 @@ module rau_admit #(
 
   // The new CTA's slot: the lowest FREE.
   logic [NS-1:0]  sp_ca02h;
-  logic [NS-1:0]  spf_q_ca02h;
   logic [WSL-1:0] spi_ca02h;
   always_comb begin
-    sp_ca02h  = spf_q_ca02h;                     // the lowest FREE, registered with the state
+    sp_ca02h  = sps_q_ca02h ? spx_q_ca02h : spf_q_ca02h;   // the lowest FREE, both candidates registered (NGD-3)
     spi_ca02h = '0;
     for (int s = 0; s < NS; s++) if (sp_ca02h[s]) spi_ca02h |= WSL'(s);
   end
@@ -754,7 +757,10 @@ module rau_admit #(
   // wait's bound (CCV_MIU_KILL_QUIESCE + 2 hops' read) has ~4,100 of slack.
   wire [NS-1:0] drc_ca02h = (rzd_q_ca02h & !dead_ca01h) ?
                             (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
-  wire [NS-1:0] drn_ca02h = dr1_q_ca02h ? drc_ca02h : NS'(0);
+  // dr1 joins the flops' side, not the late inputs' (NGD-3: crd)
+  wire          drg_ca02h = rzd_q_ca02h & dr1_q_ca02h;
+  wire [NS-1:0] drn_ca02h = (drg_ca02h & !dead_ca01h) ?
+                            (sbusy_ca02h & crd_ca01h & ~admo_ca02h & dlv_ca02h) : NS'(0);
   wire [NS-1:0] drz_ca02h = drn_ca02h & snz_ca02h;      // to ZEROING
   assign drain_free_ca02h = |(drn_ca02h & ~snz_ca02h);  // straight to FREE
 
@@ -858,7 +864,9 @@ module rau_admit #(
                               (NS'(1) << (zhd_ca02h - WZI'(1))) : NS'(0);
 
   // Slot state: admission, the drain, the zero's send and done.
-  wire st_en_ca02h = (jl_ca02h & allok_ca02h) | dr1_q_ca02h | (|zpd_q_ca02h) | zdc_ca01h | rzp_q_ca02h;
+  // (a slot's zero follows the reset zero's done: zdc before rzd is the reset's,
+  // which changes no slot)
+  wire st_en_ca02h = (jl_ca02h & allok_ca02h) | dr1_q_ca02h | dfq_q_ca02h | (|zpd_q_ca02h) | (zdc_ca01h & rzd_q_ca02h);
   logic [1:0] st_d_ca02h [NS];
   always_comb begin
     for (int s = 0; s < NS; s++) begin
@@ -869,8 +877,21 @@ module rau_admit #(
       else if (zfree_ca02h[s])        st_d_ca02h[s] = ST_FREE;
     end
   end
-  logic [NS-1:0] sfd_ca02h;
-  always_comb begin  for (int s = 0; s < NS; s++) sfd_ca02h[s] = st_d_ca02h[s] == ST_FREE; end
+  // The lowest FREE after the edge, less a slot a drain frees at this edge
+  // (its late bits stay off the priority; NGD-3): that slot joins the pick a
+  // cycle later (dfq refreshes it) and slot_ok is |sp, so no search sees it
+  // FREE before. Both candidates are registered, without the admission (spf;
+  // dead, no zero's done, selects last) and less its slot (spx); the
+  // admission (succ, the latest term) is a bit (sps) that selects after.
+  wire [NS-1:0] zf0_ca02h = (zpop_ca02h & (zhd_ca02h != '0)) ? (NS'(1) << (zhd_ca02h - WZI'(1))) : NS'(0);
+  wire [NS-1:0] sfn_ca02h = sfree_ca02h | zf0_ca02h;
+  wire [NS-1:0] sfs_ca02h = sfn_ca02h & ~sp_ca02h;
+  wire [NS-1:0] spx_d_ca02h = sfs_ca02h & ~(sfs_ca02h - NS'(1));
+  wire [NS-1:0] spf_d_ca02h = dead_ca01h ? (sfree_ca02h & ~(sfree_ca02h - NS'(1))) : (sfn_ca02h & ~(sfn_ca02h - NS'(1)));
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) dfq_q_ca02h <= 1'b0;
+    else          dfq_q_ca02h <= drain_free_ca02h;
+  end
   // slive's own flops (NGD-7: the state's decode is not an output's flop)
   (* keep *) logic [NS-1:0] slvo_q_ca02h;
   always_ff @(posedge rau_core_clk) begin
@@ -879,8 +900,12 @@ module rau_admit #(
       zpd_q_ca02h  <= '0;
       slvo_q_ca02h <= '0;
       spf_q_ca02h  <= NS'(1);
+      spx_q_ca02h  <= NS'(1);
+      sps_q_ca02h  <= 1'b0;
     end else if (st_en_ca02h) begin
-      spf_q_ca02h <= sfd_ca02h & ~(sfd_ca02h - NS'(1));
+      spf_q_ca02h <= spf_d_ca02h;
+      spx_q_ca02h <= spx_d_ca02h;
+      sps_q_ca02h <= succ_ca02h;
       for (int s = 0; s < NS; s++) begin
         st_q_ca02h[s]   <= st_d_ca02h[s];
         slvo_q_ca02h[s] <= st_d_ca02h[s] == ST_BUSY;
@@ -1057,7 +1082,7 @@ module rau_admit #(
     else if (fbd_en_ca02h) fbd_q_ca02h <= fbs_ca02h;
   end
   // hcap's sources: the CTA id's step and a slot to FREE.
-  assign hsrc_ca02h = admv_q_ca02h | (|(drn_ca02h & ~snz_ca02h)) | (|zfree_ca02h);
+  assign hsrc_ca02h = admv_q_ca02h | dfq_q_ca02h | (|zfree_ca02h);   // a drain's slot joins sp at dfq's edge
 
   // C1 (WA re:WI-54): out of a search, the candidate's end and the j = 1
   // capture (fsb 0, fsl the head's granules) read only the head's granules

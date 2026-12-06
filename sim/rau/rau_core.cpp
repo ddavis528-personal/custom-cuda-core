@@ -1156,7 +1156,7 @@ void Core::stepSearch(unsigned j, unsigned gi, Out &o) {
     }
     int slot = -1;
     for (unsigned s = 0; s != kCtas && slot < 0; ++s)
-      if (slots_[s].st == S::Free) slot = int(s);
+      if (slots_[s].st == S::Free && !slots_[s].fresh) slot = int(s);
     const bool spm_ok = gg.granules == 0 || found_spm_ >= 0;
     if (ctx_ok && bar_ok && slot >= 0 && spm_ok) {
       // At most one admission's sends pend: wait here, re-checking (C2).
@@ -1636,6 +1636,9 @@ void Core::takeDrain(unsigned level) {
   // a machine check (dead).
   // rau_admit applies a drain a cycle after its condition first holds, while
   // it still holds (C3, WA re:WI-55: dr1, some slot's held the cycle before).
+  // A slot a drain frees straight to FREE joins the search's pick a cycle
+  // later (fresh; rau_admit keeps its late bits off the lowest-FREE priority).
+  for (Slot &x : slots_) x.fresh = false;
   const bool prev = drain_prev_;
   drain_prev_ = false;
   if (!reset_zero_done_ || dead_) return;
@@ -1677,6 +1680,7 @@ void Core::takeDrain(unsigned level) {
       x.zero_pend = true;
     } else {
       x = Slot{};   // an empty region: straight to FREE (WA-24 (c))
+      x.fresh = true;
       resourceFree();
     }
   }
