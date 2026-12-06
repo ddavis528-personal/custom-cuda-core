@@ -62,7 +62,7 @@ public:
     for (const char *n : {"credit_hold_other_bank", "slot_guar_held", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
-                          "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused", "late_cmpl_sent", "late_cmpl_thr_wait", "rsp_id_at_r2", "rsp_r2_hit",
+                          "pass_rcu_nocredit", "pass_a1_fp_hold", "pass_ecc_retry", "late_promised", "late_promise_refused", "late_cmpl_sent", "late_cmpl_thr_wait", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
@@ -3376,6 +3376,13 @@ private:
     const unsigned span = w == 0 ? 4u : w == 1 ? 2u : 1u;
     return ((1u << span) - 1u) << pos;
   }
+  /// A load's footprint: the GPR sections its data messages write.
+  unsigned footSecs(const Job &j) const {
+    if (j.phys_dst == ccv::prov::kPhysZero) return 0;
+    const unsigned span = j.chw == 0 ? 4u : j.chw == 1 ? 2u : 1u;
+    return ((1u << span) - 1u) << j.dst_pos;
+  }
+  const bool a1_fp_ = !envIs("CCV_MIU_A1_FP", "0");   // model-only: 0 restores the old pricing
   /// The sections this cycle's miu_rcu writes hold, every slot.
   unsigned rcu_secs_ = 0;
   uint64_t rcu_secs_at_ = ~uint64_t(0);
@@ -3848,7 +3855,15 @@ private:
     // as the walk goes, so it blocks only younger ones, never itself.
     std::set<uint64_t> held_lines;
     std::set<unsigned> held_store_banks;
+    // RA-28 (a) at A1 (MA rev 248, AR 433): a load pass takes a slot only in
+    // a cycle whose first passes, and whose passes already given a slot, have
+    // no footprint on its memop's sections, so a pass that hits reaches R2
+    // with its data cycle clear by construction.
+    unsigned a1_secs = 0;
+    for (auto &[s, jp, idx] : firsts)
+      if (jp && jp->lines[idx].sent) a1_secs |= footSecs(*jp);
     for (Job &j : jobs_) {
+      if (a1_fp_ && j.rec && (footSecs(j) & a1_secs)) { pbin("pass_a1_fp_hold"); continue; }
       // No pass leaves before A2's flops (h + 1), where a first pass leaves:
       // a load that lost its contract at A2 (drop_l0, drop_split, ...)
       // sends its lines from the same flops, never a cycle ahead of the
@@ -3898,6 +3913,7 @@ private:
           break;
         }
         request(j, idx, s);
+        if (j.rec) a1_secs |= footSecs(j);
       }
     }
     // Up to one pass per SPM slot per cycle, likewise.
