@@ -39,6 +39,12 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   budgets/restructure) -> $S/ctx-ngd.log, $S/ctx-cg.log. Yosys parse
   needs: no return in functions, no int'() casts, no localparam arrays
   ($S/yr.sh checks a parse).
+  First cut measured (b81e55c79+): 3,436 flops, flop-flop 1,223 NGD (the
+  procedural cycle chained; 1,045 without fanout), widest net 1,382 loads;
+  CG: 1,017 flops in 48 gates, the rest ungated (counters, per-context
+  bits, places). Logs $S/ctx-ngd.first.log, $S/ctx-cg.first.log. The
+  restructure (registered picks, per-row enables, split stages) is the
+  main work after X1-X5.
 - rau_admit PUSHED at 5b67bfdaf (SCOPED PASS, 2026-12-06): WI-59/60 fixes,
   waivers per re:WI-59 (rev 122) and re:WI-60 (rev 123; nolo high-only 26).
   Local policy check: `python3 $S/cgpol.py [waivers.json]` (PATH with
