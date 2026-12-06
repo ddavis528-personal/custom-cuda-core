@@ -20,7 +20,7 @@ module ccv_ooe (
   input  logic [17:0] tp_decrx_arv_ep_cq01h,
   input  logic [0:0] tp_decq_enq_l_cq00h,
   input  logic [1421:0] tp_decq_enq_pay_cq01h,   // {6 x 17 dropped bits, 6 x 220 payloads} (OA 622)
-  input  logic [15:0] tp_decq_deq_t_cq01h,
+  input  logic [19:0] tp_decq_deq_k_cq01h,
   input  logic [3:0] tp_decq_deq_sel_cq01h,
   input  logic [3:0] tp_decq_flush_cq01h,
   input  logic [0:0] tp_slot_ev_l_cq00h,
@@ -560,7 +560,7 @@ module ccv_ooe (
     .enq_slot_cq01h(decrx_enq_slot_cq02h),
     .enq_pay_cq01h(tp_decq_enq_pay_cq01h[1319:0]),
     .enq_px_cq01h(tp_decq_enq_pay_cq01h[1421:1320]),
-    .deq_t_cq01h(tp_decq_deq_t_cq01h),
+    .deq_k_cq01h(tp_decq_deq_k_cq01h),
     .deq_sel_cq01h(tp_decq_deq_sel_cq01h),
     .flush_cq01h(tp_decq_flush_cq01h),
     .cnt_cq02h(decq_cnt_cq02h),

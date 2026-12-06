@@ -33,7 +33,9 @@
 // late flush drops expected back apart from their slot's credits: each
 // must return in its own slot's, with the flush's), and pc-high (an
 // arrival's pc[48] set, a bit the payload drops: the RTL's enq_px_zero must
-// fire; OA 622). The dropped bits ride enq_px as {pc[63:48], pc[0]}.
+// fire; OA 622), and k-skew (a take's one-hot with bit 0 set too:
+// deq_onehot must fire). The dropped bits ride enq_px as
+// {pc[63:48], pc[0]}.
 //
 // A late flush drops the arrivals staged at its edge (OA 430, re:OI-168
 // (B)): in the stage, uops ooe_decrx kept a cycle earlier under the epoch
@@ -91,6 +93,7 @@ unsigned long long cycles = 0, arrivals = 0, taken = 0, flushes = 0, heads = 0, 
                    stale = 0;
 bool led = false;          // the last drive raised the arrival lead
 uint32_t late_fl = 0;      // keep-across-flush: the last drive's flushed slots
+uint32_t deq_t = 0;        // rename's take, per slot a thermometer (to the RTL one-hot: deq_k)
 
 template <typename T> void setField(T &w, unsigned lsb, unsigned n, uint64_t v) {
   for (unsigned b = 0; b != n; ++b) {
@@ -175,7 +178,9 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
   // The edge: dequeues, flushes, arrivals.
   uint64_t last = 0;
   for (const auto &q : e.was) for (uint64_t x : q) last = std::max(last, x + 1);
-  dut->deq_t_cq01h = 0;
+  deq_t = 0;
+  dut->deq_k_cq01h = 0;
+  for (unsigned s = 0; s != S; ++s) setField(dut->deq_k_cq01h, s * (R + 1), R + 1, 1u);
   dut->flush_cq01h = 0;
   unsigned held = 0;   // a flushed slot's entries, held until the flush applies
   unsigned in_transit = 0;   // the take registered at this edge, popped at the next
@@ -197,16 +202,24 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
       }
     } else {
       if (gone > R) fail("rename took more than its width", s, gone, R);
-      setField(dut->deq_t_cq01h, s * R, R, (1u << gone) - 1);   // a thermometer
+      setField(deq_t, s * R, R, (1u << gone) - 1);   // a thermometer
       taken += gone;
       in_transit += gone;
       frees[s] += gone;
     }
   }
+  // The take to the RTL one-hot (deq_k: bit t, t uops); the k-skew control
+  // sets bit 0 beside a take's, which deq_onehot catches.
+  dut->deq_k_cq01h = 0;
+  for (unsigned s = 0; s != S; ++s) {
+    unsigned n = 0;
+    while (n != R && getField(deq_t, s * R + n, 1)) ++n;
+    setField(dut->deq_k_cq01h, s * (R + 1), R + 1, (1u << n) | (control == "k-skew" && n ? 1u : 0u));
+  }
   // rename's "may take" bits: here exactly the slots it took from.
   dut->deq_sel_cq01h = 0;
   for (unsigned s = 0; s != S; ++s)
-    if (getField(dut->deq_t_cq01h, s * R, R) && control != "no-take-enable") dut->deq_sel_cq01h |= 1u << s;
+    if (getField(deq_t, s * R, R) && control != "no-take-enable") dut->deq_sel_cq01h |= 1u << s;
   auto fresh = freshOf(e);
   if (fresh.size() > E) { fail("more arrivals than ports", 0, unsigned(fresh.size()), E); return; }
   if (control == "enq-swap")
@@ -309,7 +322,9 @@ void hook(const Core &c) {
     led = false;
     late_fl = 0;
     dut->enq_v_cq01h = 0;
-    dut->deq_t_cq01h = 0;
+    deq_t = 0;
+    dut->deq_k_cq01h = 0;
+    for (unsigned s = 0; s != S; ++s) setField(dut->deq_k_cq01h, s * (R + 1), R + 1, 1u);
     dut->deq_sel_cq01h = 0;
     dut->flush_cq01h = 0;
     dut->enq_l_cq00h = 0;

@@ -29,9 +29,10 @@
 //
 // Arrivals are staged (OA's response OI-107: the arrival lead spent, so the
 // array loads from flops). At its edge an arrival enters its slot's count
-// and the staging register, packed by rank (the arrivals ahead of its
-// port), with its slot and its slot's arrivals from it on, decoded one-hot
-// at the input. At the next edge it takes the available entry of its rank,
+// and the staging register, by port, with its slot, its slot's arrivals
+// from it on and its rank (the arrivals ahead of its port), decoded one-hot
+// at the input; its payload is flopped as it comes, so no arrival valid
+// steers a payload bit. At the next edge it takes the available entry of its rank,
 // by a rank register computed a cycle earlier on the lead: available is
 // idle and not taken by the arrivals staged then, so an entry freed at an
 // edge is available from the next lead (its credit returns no sooner).
@@ -103,7 +104,6 @@ module ooe_decq #(
   localparam int LC = $clog2(D + 1),
   localparam int LR = $clog2(R + 1),
   localparam int LU = $clog2(Q + 1),
-  localparam int LE = $clog2(E + 1),
   localparam int H  = 2 * R - 1,  // heads shown per slot: rename's fits read up to 2R - 1
   localparam int NA = H - R,      // heads past the payloads: admission bits only
   localparam int NCAND = 3 * R - 1
@@ -115,7 +115,7 @@ module ooe_decq #(
   input  logic [E*LS-1:0]  enq_slot_cq01h,   // its slot
   input  logic [E*P-1:0]   enq_pay_cq01h,    // its payload
   input  logic [E*PXW-1:0] enq_px_cq01h,     // the record's dropped bits, read only by enq_px_zero
-  input  logic [S*R-1:0]   deq_t_cq01h,      // uops rename took from each slot, a thermometer (bit r: its r-th)
+  input  logic [S*(R+1)-1:0] deq_k_cq01h,    // uops rename took from each slot, one-hot (bit t: t uops)
   input  logic [S-1:0]     deq_sel_cq01h,    // rename may take from slot s (a superset, early: each output group's enable)
   input  logic [S-1:0]     flush_cq01h,      // a squash drops each slot's uops
   output logic [S*LC-1:0]  cnt_cq02h,        // uops each slot offers rename, past its latest take
@@ -146,7 +146,7 @@ module ooe_decq #(
   `CCV_ASSERT_KNOWN(enq_v_known, enq_v_cq01h)
   `CCV_ASSERT_KNOWN(enq_l_known, enq_l_cq00h)
   `CCV_ASSERT_KNOWN_IF(enq_slot_known, |enq_v_cq01h, enq_slot_cq01h)
-  `CCV_ASSERT_KNOWN(deq_t_known, deq_t_cq01h)
+  `CCV_ASSERT_KNOWN(deq_k_known, deq_k_cq01h)
   `CCV_ASSERT_KNOWN(deq_sel_known, deq_sel_cq01h)
   `CCV_ASSERT_KNOWN(flush_known, flush_cq01h)
 
@@ -188,44 +188,43 @@ module ooe_decq #(
     tis = (v == 0 ? 1'b1 : t[v - 1]) && !t[v];
   endfunction
 
-  // The arrivals packed by rank, from the inputs alone: rank r is the port
-  // with r arrivals ahead of it, with its slot, payload and the slot's
-  // arrivals from it on (itself and those behind it). One port at most has
-  // each rank: an AND-OR, not a priority chain. Flopped (the staging
-  // register), they take their entries at the next edge, from flops alone
-  // (OA's response OI-107). A staged arrival's position is its slot's count
-  // (which took this edge's arrivals) less its arrivals from it on.
-  // {valid, slot, payload, slot one-hot, from-it-on one-hot (bit b: b + 1)} per rank
-  localparam int GW = E * (1 + LS + P + S + E);
-  localparam int GV = 0, GSL = E, GPY = GSL + E * LS, GSO = GPY + E * P, GBO = GSO + E * S;
-  function automatic logic [GW-1:0] pack(input logic [E-1:0] ev, input logic [E*LS-1:0] es,
-                                         input logic [E*P-1:0] ep);
+  // The arrivals staged by port, from the inputs alone: port k's valid,
+  // slot, slot one-hot, its slot's arrivals from it on (itself and those
+  // behind it) one-hot, and its rank one-hot (rank r: r arrivals ahead of
+  // it). The payloads are flopped by port as they come (sp), so no arrival
+  // valid steers a payload bit (NGD-3: enq_v at 5, OA 622's 220-bit
+  // payload); the staged arrival of rank r takes the entry of rank r (rq)
+  // at the next edge, from flops alone (OA's response OI-107). A staged
+  // arrival's position is its slot's count (which took this edge's
+  // arrivals) less its arrivals from it on.
+  // {valid, slot, slot one-hot, from-it-on one-hot (bit b: b + 1), rank one-hot} per port
+  localparam int GW = E * (1 + LS + S + E + E);
+  localparam int GV = 0, GSL = E, GSO = GSL + E * LS, GBO = GSO + E * S, GRK = GBO + E * E;
+  function automatic logic [GW-1:0] pack(input logic [E-1:0] ev, input logic [E*LS-1:0] es);
     logic [GW-1:0] g;
     logic [LS-1:0] sl;
-    logic [LE-1:0] aq;
+    logic [E-1:0]  aq;
     logic [E-1:0]  bh;
-    logic          hit;
     g  = '0;
-    aq = '0;
+    aq = '0;   // the valid ports ahead, a thermometer
     for (int k = 0; k < E; k++) begin
       sl = es[k * LS +: LS];
       // its slot's arrivals from it on, a thermometer (a sum tree)
       bh = tbit(ev[k]);
       for (int j = k + 1; j < E; j++) bh = tadd(bh, tbit(ev[j] && es[j * LS +: LS] == sl));
-      for (int r = 0; r < E; r++)
-        if (r <= k) begin
-          hit = ev[k] && aq == LE'(r);
-          g[GV + r]             = g[GV + r] | hit;
-          g[GSL + r * LS +: LS] = g[GSL + r * LS +: LS] | (sl & {LS{hit}});
-          g[GPY + r * P +: P]   = g[GPY + r * P +: P] | (ep[k * P +: P] & {P{hit}});
-          for (int q = 0; q < S; q++)
-            g[GSO + r * S + q] = g[GSO + r * S + q] | (hit && 32'(sl) == q);
-          for (int q = 0; q < E; q++)
-            g[GBO + r * E + q] = g[GBO + r * E + q] | (hit && bh[q] && (q == E - 1 || !bh[(q + 1) % E]));
-        end
-      aq = aq + LE'(ev[k]);
+      g[GV + k]             = ev[k];
+      g[GSL + k * LS +: LS] = sl;
+      for (int q = 0; q < S; q++) g[GSO + k * S + q] = ev[k] && 32'(sl) == q;
+      for (int q = 0; q < E; q++) g[GBO + k * E + q] = ev[k] && bh[q] && (q == E - 1 || !bh[(q + 1) % E]);
+      for (int r = 0; r < E; r++) g[GRK + k * E + r] = ev[k] && r <= k && tis(aq, r);
+      aq = tadd(aq, tbit(ev[k]));
     end
     pack = g;
+  endfunction
+  // The staged ranks taken, of the staged ports in kv: rank r is some such port's.
+  function automatic logic [E-1:0] ranks_of(input logic [GW-1:0] g, input logic [E-1:0] kv);
+    ranks_of = '0;
+    for (int k = 0; k < E; k++) ranks_of = ranks_of | (g[GRK + k * E +: E] & {E{kv[k]}});
   endfunction
 
   // Each entry's rank among the entries the staged arrivals may take, one-hot
@@ -260,7 +259,7 @@ module ooe_decq #(
   // dequeues. Each slot's count takes this cycle's arrivals at once (they
   // are staged, and shown, from the edge).
   function automatic logic [SW-1:0] next_state(input logic [SW-1:0] st, input logic [GW-1:0] g,
-                                               input logic [Q*E-1:0] rq,
+                                               input logic [E*P-1:0] sp, input logic [Q*E-1:0] rq,
                                                input logic [E-1:0] ev, input logic [E*LS-1:0] es,
                                                input logic [S*LR-1:0] dn, input logic [S-1:0] fl);
     logic [SW-1:0]   m;
@@ -293,7 +292,8 @@ module ooe_decq #(
     for (int e = 0; e < Q; e++) begin
       ow = st[OOWN + e * LS +: LS];
       ps = st[OPOS + e * LD +: LD];
-      rk = rq[e * E +: E] & g[GV +: E];
+      // rk[k]: the staged port k takes e (its rank is e's)
+      for (int k = 0; k < E; k++) rk[k] = g[GV + k] && |(rq[e * E +: E] & g[GRK + k * E +: E]);
       // A held entry keeps its fields; an idle one's are cleared, being read
       // only through busy. So no field is held through an if, and the
       // update's one enable is its clock gate's (local clock gating). An
@@ -303,7 +303,7 @@ module ooe_decq #(
       m[OOWN + e * LS +: LS] = ow & {LS{st[OBUSY + e]}};
       m[OPOS + e * LD +: LD] = (ps - LD'(dn[32'(ow) * LR +: LR])) & {LD{st[OBUSY + e] && !fr[e]}};
       for (int r = 0; r < E; r++) begin
-        m[OPAY + e * P +: P]   = m[OPAY + e * P +: P] | (g[GPY + r * P +: P] & {P{rk[r]}});
+        m[OPAY + e * P +: P]   = m[OPAY + e * P +: P] | (sp[r * P +: P] & {P{rk[r]}});
         m[OOWN + e * LS +: LS] = m[OOWN + e * LS +: LS] | (g[GSL + r * LS +: LS] & {LS{rk[r]}});
         m[OPOS + e * LD +: LD] = m[OPOS + e * LD +: LD] | (gp[r * LD +: LD] & {LD{rk[r]}});
       end
@@ -358,6 +358,7 @@ module ooe_decq #(
   // same: counted in their slots' counts and the credits, and read by the
   // heads' candidates.
   logic [GW-1:0]   sg_cq02h, sg_nx_cq01h;
+  logic [E*P-1:0]  sp_cq02h;              // the staged payloads, by port (un-reset: read through sg's valids)
   logic [Q*E-1:0]  rq_cq02h, rq_nx_cq01h;  // each entry's rank for the staged arrivals
   (* keep *) logic [S-1:0] fl_q_cq02h;    // a flush registered: applied at the next edge
   (* keep *) logic [S-1:0] fl_o_cq02h;    // and its copy for the outputs' mask (NGD-7)
@@ -423,28 +424,29 @@ module ooe_decq #(
     enq_s_cq01h = '0;
     for (int k = 0; k < E; k++) if (enq_v_cq01h[k]) enq_s_cq01h[enq_slot_cq01h[k * LS +: LS]] = 1'b1;
   end
-  // Rename's take per slot: whether it takes, how many (the thermometer's
-  // length) and that count one-hot (deq_k[s][t]: t uops).
+  // Rename's take per slot, one-hot (deq_k[s][t]: t uops): whether it
+  // takes and how many, by an OR each. The heads' selects read the one-hot
+  // itself (ohsel); a thermometer's select trees read each bit in both
+  // polarities, which put two fanout trees in series at P = 220.
   logic [S-1:0]       deq_s_cq01h;
   logic [S*LR-1:0]    deq_n_cq01h;
-  logic [S*(R+1)-1:0] deq_k_cq01h;
-  logic               deq_th_cq01h;      // each take a thermometer
+  logic               deq_oh_cq01h;      // each take one-hot
   always_comb begin
-    deq_th_cq01h = 1'b1;
+    deq_oh_cq01h = 1'b1;
     for (int s = 0; s < S; s++) begin
-      deq_s_cq01h[s] = deq_t_cq01h[s * R];
+      deq_s_cq01h[s] = !deq_k_cq01h[s * (R + 1)];
       deq_n_cq01h[s * LR +: LR] = '0;
-      for (int t = 0; t < R + 1; t++) begin
-        deq_k_cq01h[s * (R + 1) + t] = 1'b1;
-        // (Indices taken mod R: each is read only where the guard holds.)
-        if (t > 0) deq_k_cq01h[s * (R + 1) + t] = deq_k_cq01h[s * (R + 1) + t] & deq_t_cq01h[s * R + (t + R - 1) % R];
-        if (t < R) deq_k_cq01h[s * (R + 1) + t] = deq_k_cq01h[s * (R + 1) + t] & ~deq_t_cq01h[s * R + t % R];
-        if (t > 0 && deq_t_cq01h[s * R + (t + R - 1) % R]) deq_n_cq01h[s * LR +: LR] = LR'(t);
-        if (t > 0 && t < R && deq_t_cq01h[s * R + t % R] && !deq_t_cq01h[s * R + (t + R - 1) % R]) deq_th_cq01h = 1'b0;
+      for (int t = 1; t < R + 1; t++)
+        deq_n_cq01h[s * LR +: LR] = deq_n_cq01h[s * LR +: LR] | (LR'(t) & {LR{deq_k_cq01h[s * (R + 1) + t]}});
+      begin
+        int ones;
+        ones = 0;
+        for (int t = 0; t < R + 1; t++) ones = ones + (deq_k_cq01h[s * (R + 1) + t] ? 1 : 0);
+        if (ones != 1) deq_oh_cq01h = 1'b0;
       end
     end
   end
-  `CCV_ASSERT(deq_thermometer, deq_th_cq01h)
+  `CCV_ASSERT(deq_onehot, deq_oh_cq01h)
   `CCV_ASSERT(enq_led, enq_v_cq01h == '0 || enq_en_cq01h)
   // The bits the payload drops are zero in every arrival (OA 622): the code
   // pc never leaves 48 bits and ilen counts 2-byte units, so pc[63:48] and
@@ -510,7 +512,7 @@ module ooe_decq #(
           for (int b = 0; b < E; b++)
             m = m | (sg_cq02h[GBO + r * E + b] && cnt_of(st_cq02h, s) == q + b + 1);
           m = m && sg_cq02h[GV + r] && sg_cq02h[GSO + r * S + s];
-          ap_cq02h[(s * D + q) * P +: P] = ap_cq02h[(s * D + q) * P +: P] | (sg_cq02h[GPY + r * P +: P] & {P{m}});
+          ap_cq02h[(s * D + q) * P +: P] = ap_cq02h[(s * D + q) * P +: P] | (sp_cq02h[r * P +: P] & {P{m}});
           af_cq02h[s * D + q]            = af_cq02h[s * D + q] | m;
         end
       end
@@ -531,38 +533,18 @@ module ooe_decq #(
           end
       end
   end
-  function automatic logic [1-1:0] thsel_v(input logic [(R+1)*1-1:0] c, input logic [R-1:0] th);
-    if (R == 4) begin
-      thsel_v = th[1 % R] ? (th[3 % R] ? c[(4 % (R + 1)) * 1 +: 1]
-                                       : th[2 % R] ? c[(3 % (R + 1)) * 1 +: 1] : c[(2 % (R + 1)) * 1 +: 1])
-                          : (th[0] ? c[(1 % (R + 1)) * 1 +: 1] : c[0 +: 1]);
-    end else begin
-      thsel_v = '0;
-      for (int t = 0; t < R + 1; t++)
-        if ((t == 0 || th[(t + R - 1) % R]) && (t == R || !th[t % R])) thsel_v = thsel_v | c[t * 1 +: 1];
-    end
+  // The heads' selects: an AND-OR on the take one-hot (deq_k). On the
+  // thermometer, a select tree reads each bit in both polarities, and the
+  // synthesis puts the bit's tree and its inverse's in series over every
+  // payload bit (NGD-3: the thermometer, deq_t, at 14 reached the flops 12.3 later at
+  // P = 220, the one-hot 5.7 in the probe).
+  function automatic logic [P-1:0] ohsel_p(input logic [(R+1)*P-1:0] c, input logic [R:0] k);
+    ohsel_p = '0;
+    for (int t = 0; t < R + 1; t++) ohsel_p = ohsel_p | (c[t * P +: P] & {P{k[t]}});
   endfunction
-  function automatic logic [P-1:0] thsel_p(input logic [(R+1)*P-1:0] c, input logic [R-1:0] th);
-    if (R == 4) begin
-      thsel_p = th[1 % R] ? (th[3 % R] ? c[(4 % (R + 1)) * P +: P]
-                                       : th[2 % R] ? c[(3 % (R + 1)) * P +: P] : c[(2 % (R + 1)) * P +: P])
-                          : (th[0] ? c[(1 % (R + 1)) * P +: P] : c[0 +: P]);
-    end else begin
-      thsel_p = '0;
-      for (int t = 0; t < R + 1; t++)
-        if ((t == 0 || th[(t + R - 1) % R]) && (t == R || !th[t % R])) thsel_p = thsel_p | c[t * P +: P];
-    end
-  endfunction
-  function automatic logic [PA-1:0] thsel_a(input logic [(R+1)*PA-1:0] c, input logic [R-1:0] th);
-    if (R == 4) begin
-      thsel_a = th[1 % R] ? (th[3 % R] ? c[(4 % (R + 1)) * PA +: PA]
-                                       : th[2 % R] ? c[(3 % (R + 1)) * PA +: PA] : c[(2 % (R + 1)) * PA +: PA])
-                          : (th[0] ? c[(1 % (R + 1)) * PA +: PA] : c[0 +: PA]);
-    end else begin
-      thsel_a = '0;
-      for (int t = 0; t < R + 1; t++)
-        if ((t == 0 || th[(t + R - 1) % R]) && (t == R || !th[t % R])) thsel_a = thsel_a | c[t * PA +: PA];
-    end
+  function automatic logic [PA-1:0] ohsel_a(input logic [(R+1)*PA-1:0] c, input logic [R:0] k);
+    ohsel_a = '0;
+    for (int t = 0; t < R + 1; t++) ohsel_a = ohsel_a | (c[t * PA +: PA] & {PA{k[t]}});
   endfunction
   logic [S*LC-1:0]      bs_nx_cq01h;
   logic [S*H-1:0]       hv_nx_cq01h;
@@ -575,26 +557,25 @@ module ooe_decq #(
     for (int s = 0; s < S; s++) begin
       // The count less the take in transit, registered; the take arriving
       // now is subtracted after the edge, from its registered one-hot
-      // (cnt_cq02h below), so deq_t's late arrival reaches no count
-      // (NGD-3: deq_t at 14). A flushed slot shows nothing (its mask on
+      // (cnt_cq02h below), so the take's late arrival reaches no count
+      // (NGD-3: deq_k at 14). A flushed slot shows nothing (its mask on
       // the early side); the payloads are read only through their valids,
-      // so unmasked. The take (a thermometer) picks the heads' values
-      // among R + 1 each: a balanced tree of 2:1 selects on its bits
-      // (thsel), no decode ahead of it.
+      // so unmasked. The take (one-hot) picks the heads' values
+      // among R + 1 each: an AND-OR on its one-hot (ohsel).
       bs_nx_cq01h[s * LC +: LC] = (st_cq02h[OCNT + s * LC +: LC] - LC'(tk_cq02h[s * LR +: LR]))
                                   & {LC{!fl_q_cq02h[s]}};
       for (int i = 0; i < H; i++) begin
         logic [R:0] cvv;
         for (int t = 0; t < R + 1; t++) cvv[t] = cv_cq02h[s * NCAND + t + i] && !fl_q_cq02h[s];
-        hv_nx_cq01h[s * H + i] = thsel_v(cvv, deq_t_cq01h[s * R +: R]);
+        hv_nx_cq01h[s * H + i] = |(cvv & deq_k_cq01h[s * (R + 1) +: R + 1]);
         if (i < R) begin
           logic [(R+1)*P-1:0] cc;
           for (int t = 0; t < R + 1; t++) cc[t * P +: P] = cp_cq02h[(s * NCAND + t + i) * P +: P];
-          hp_nx_cq01h[(s * R + i) * P +: P] = thsel_p(cc, deq_t_cq01h[s * R +: R]);
+          hp_nx_cq01h[(s * R + i) * P +: P] = ohsel_p(cc, deq_k_cq01h[s * (R + 1) +: R + 1]);
         end else begin
           logic [(R+1)*PA-1:0] cc;
           for (int t = 0; t < R + 1; t++) cc[t * PA +: PA] = cp_cq02h[(s * NCAND + t + i) * P +: PA];
-          ha_nx_cq01h[(s * NA + i - R) * PA +: PA] = thsel_a(cc, deq_t_cq01h[s * R +: R]);
+          ha_nx_cq01h[(s * NA + i - R) * PA +: PA] = ohsel_a(cc, deq_k_cq01h[s * (R + 1) +: R + 1]);
         end
       end
     end
@@ -664,10 +645,10 @@ module ooe_decq #(
       gk_cq02h[GV + r] = sg_cq02h[GV + r] && !sgd_cq02h[r];
     end
   end
-  assign nx_cq01h      = next_state(st_cq02h, gk_cq02h, rq_cq02h, enq_v_cq01h, enq_slot_cq01h, tk_cq02h,
+  assign nx_cq01h      = next_state(st_cq02h, gk_cq02h, sp_cq02h, rq_cq02h, enq_v_cq01h, enq_slot_cq01h, tk_cq02h,
                                     fl_q_cq02h);
-  assign sg_nx_cq01h   = pack(enq_v_cq01h, enq_slot_cq01h, enq_pay_cq01h);
-  assign rq_nx_cq01h   = rank_next(st_cq02h, gk_cq02h[GV +: E], rq_cq02h);
+  assign sg_nx_cq01h   = pack(enq_v_cq01h, enq_slot_cq01h);
+  assign rq_nx_cq01h   = rank_next(st_cq02h, ranks_of(gk_cq02h, gk_cq02h[GV +: E]), rq_cq02h);
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       fl_q_cq02h   <= '0;
@@ -740,6 +721,7 @@ module ooe_decq #(
   always_ff @(posedge ooe_core_clk)
     if (sg_en_cq01h) begin
       sg_cq02h[GW-1:GSL] <= sg_nx_cq01h[GW-1:GSL];
+      sp_cq02h           <= enq_pay_cq01h;
       rq_cq02h           <= rq_nx_cq01h;
     end
   // Every staged arrival finds its entry (DEC's credits cover it).
@@ -748,7 +730,7 @@ module ooe_decq #(
     rq_any_cq02h = '0;
     for (int e = 0; e < Q; e++) rq_any_cq02h = rq_any_cq02h | rq_cq02h[e * E +: E];
   end
-  `CCV_ASSERT(staged_finds_entry, (sg_cq02h[GV +: E] & ~rq_any_cq02h) == '0)
+  `CCV_ASSERT(staged_finds_entry, (ranks_of(sg_cq02h, sg_cq02h[GV +: E]) & ~rq_any_cq02h) == '0)
   // The reset state: busy bits and counts cleared, and the positions with
   // them (one gate); the payloads and owners are payload, guarded by busy.
   always_ff @(posedge ooe_core_clk)

@@ -31,11 +31,11 @@
    "date": "2026-10-21",
    "why": "OA's response OI-65 (OA tab, 2026-10-21, rev 156): rename's per-warp take-enable, from its flops, as wake's grant copy"
   },
-  "deq_t_cq01h": {
+  "deq_k_cq01h": {
    "arrival": 14.0,
-   "by": "OA",
-   "date": "2026-10-21",
-   "why": "OA's response OI-65 (OA tab, 2026-10-21, rev 155): rename's take counts at the go's 14; a per-slot thermometer since OI's restructure of the go (OA's rev 171 (c)), deq_t"
+   "by": "OI",
+   "date": "2026-12-06",
+   "why": "OA's response OI-65 (rev 155): rename's take at the go's 14; one-hot since OI-335 (was deq_t, a thermometer, whose select trees put two fanout trees in series at P = 220, OA 622), for OA to sign"
   }
  }
 }

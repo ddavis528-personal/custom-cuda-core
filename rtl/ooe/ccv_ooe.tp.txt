@@ -9,7 +9,7 @@ tp_decrx_arv_warp_cq01h
 tp_decrx_arv_ep_cq01h
 tp_decq_enq_l_cq00h
 tp_decq_enq_pay_cq01h
-tp_decq_deq_t_cq01h
+tp_decq_deq_k_cq01h
 tp_decq_deq_sel_cq01h
 tp_decq_flush_cq01h
 tp_slot_ev_l_cq00h

@@ -110,9 +110,11 @@ module ooe_ren2 #(
     if (rst_r01h) sl_q_cq01h <= '0;
     else          sl_q_cq01h <= sl_l_cq00h;
   end
-  // The valid bits, twice (* keep *): v1 for stage 2, vo1 for the leads out.
-  (* keep *) logic [R-1:0] v1_cq02h, vo1_cq02h;
-  (* keep *) logic [R-1:0] bro1_cq02h;          // the branch bits, for the branch lead
+  // The valid bits for stage 2, and their ORs registered apart (* keep *)
+  // for the leads out.
+  (* keep *) logic [R-1:0] v1_cq02h;
+  (* keep *) logic         lo1_cq02h;            // some lane valid, for the fill lead (NGD-2: from a flop)
+  (* keep *) logic         bro1_cq02h;           // some lane a branch, for the branch lead
   logic [R*LS-1:0]   slot1_cq02h;
   logic [R*4-1:0]    dst1_cq02h;
   logic [R-1:0]      gwe1_cq02h, pwe1_cq02h, br1_cq02h;
@@ -127,12 +129,12 @@ module ooe_ren2 #(
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       v1_cq02h   <= '0;
-      vo1_cq02h  <= '0;
-      bro1_cq02h <= '0;
+      lo1_cq02h  <= 1'b0;
+      bro1_cq02h <= 1'b0;
     end else if (v1_en_cq01h) begin
       v1_cq02h   <= v_cq01h;
-      vo1_cq02h  <= v_cq01h;
-      bro1_cq02h <= v_cq01h & br_cq01h;
+      lo1_cq02h  <= v_cq01h != '0;
+      bro1_cq02h <= (v_cq01h & br_cq01h) != '0;
     end
   end
   always_ff @(posedge ooe_core_clk)
@@ -150,8 +152,8 @@ module ooe_ren2 #(
     end
 
   // The leads: some fill next cycle, a branch among them.
-  assign fl_l_cq02h   = vo1_cq02h != '0;
-  assign fl_brl_cq02h = bro1_cq02h != '0;
+  assign fl_l_cq02h   = lo1_cq02h;
+  assign fl_brl_cq02h = bro1_cq02h;
 
   // -- Stage 2: the fill register ---------------------------------------------
   // A name's sections (the model's sectionsOf): none for the zero register
@@ -163,7 +165,7 @@ module ooe_ren2 #(
     else if (NS == 0 || w == 2'd0) m = '1;
     else if (w == 2'd1) m = NSB'(2'b11) << (n[1:0] & 2'b10);
     else m = NSB'(1) << n[1:0];
-    return m;
+    secs = m;
   endfunction
 
   logic [R*NSB-1:0] gsec_cq02h, gnsec_cq02h;
