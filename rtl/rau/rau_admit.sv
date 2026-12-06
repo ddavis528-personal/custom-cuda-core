@@ -137,6 +137,7 @@ module rau_admit #(
   output logic [WSL-1:0]       adm_s_ca02h,
   output logic [NW-1:0]        adm_m_ca02h,    // the CTA's contexts
   output logic [WGE-1:0]       adm_g_ca02h,
+  output logic [NG-1:0]        msel_ca02h,     // the admitted grid, one-hot, for miu_cta (0 / 12; WA re:WI-61 Q2)
   output logic [WCT-1:0]       adm_ct_ca02h,
   output logic [WGB-1:0]       adm_sb_ca02h,   // SPM base, granules
   output logic [WGR-1:0]       adm_sl_ca02h,   // SPM limit, granules
@@ -1036,6 +1037,7 @@ module rau_admit #(
 
   // ---- The admission to rau_ctx -----------------------------------------------------
   (* keep *) logic [WGE-1:0] admg_q_ca02h;
+  (* keep *) logic [NG-1:0]  msel_q_ca02h;
   (* keep *) logic [WCT-1:0] admct_q_ca02h;
   (* keep *) logic [WGB-1:0] admsb_q_ca02h;
   (* keep *) logic [WGR-1:0] admsl_q_ca02h;
@@ -1063,6 +1065,7 @@ module rau_admit #(
       admm_q_ca02h  <= fct_q_ca02h;
       admmo_q_ca02h <= fct_q_ca02h;
       admg_q_ca02h  <= hsi_ca02h;
+      msel_q_ca02h  <= hs_q_ca02h;
       admct_q_ca02h <= hn_q_ca02h;
       admsb_q_ca02h <= (hgr_q_ca02h != '0) ? fsb_q_ca02h : WGB'(0);
       admsl_q_ca02h <= (hgr_q_ca02h != '0) ? fsl_q_ca02h : WGR'(0);
@@ -1167,6 +1170,7 @@ module rau_admit #(
   assign adm_s_ca02h  = admso_q_ca02h;
   assign adm_m_ca02h  = admmo_q_ca02h;
   assign adm_g_ca02h  = admg_q_ca02h;
+  assign msel_ca02h   = msel_q_ca02h;
   assign adm_ct_ca02h = admct_q_ca02h;
   assign adm_sb_ca02h = admsb_q_ca02h;
   assign adm_sl_ca02h = admsl_q_ca02h;

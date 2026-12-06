@@ -35,6 +35,7 @@
 //   norank    a tier-1 release leaves the ranks above it
 //   fbkill    the fallback count runs during a kill
 //   ageorder  the free-slot pick takes the lowest context, not the oldest CTA
+//   nobu      CSR 0x24 (demote off, restore off) not read (WA re:WI-61 Q4)
 // Exit 0 only with no mismatch and every coverage point hit (outside --cg).
 //===----------------------------------------------------------------------===//
 #include "Vrau_ctx.h"
@@ -63,12 +64,16 @@ constexpr unsigned kMigMax = 4, kMoThresh = 3;
 constexpr unsigned kCidx[kNCN] = {0, 7, 8, 9, 10, 11, 12, 13, 14, 15};
 // the RTL unit's knobs (cg-units.json; the defaults)
 constexpr unsigned kDemote = 0;
-// CTX_CONC: run-rtl.sh's second build, CONC = 0 (the cap at one migration)
+// CTX_CONC, CTX_PLACES: run-rtl.sh's second build, CONC = 0 (the cap at one
+// migration) and PLACES = 4 (the places run short: decline_place)
 #ifndef CTX_CONC
 #define CTX_CONC 1
 #endif
 constexpr bool kEvict = false, kSwap = false, kRestore = true, kProv = false, kConc = CTX_CONC, kFallback = true;
-constexpr unsigned kSlotOrd = 0, kPlaces = 31;
+#ifndef CTX_PLACES
+#define CTX_PLACES 31
+#endif
+constexpr unsigned kSlotOrd = 0, kPlaces = CTX_PLACES;
 
 std::string g_ctl;
 uint64_t g_seed = 12345;
@@ -117,10 +122,12 @@ struct In {
   unsigned as = 0, ag = 0, asb = 0, asl = 0, abb = 0, abc = 0, aw = 0;
   uint32_t am = 0, act = 0;
   uint64_t syg = 0;
+  std::array<uint32_t, kNS> sct{};   // rau_admit's sctaid, each slot's, written at its admission (Q5)
   // rau_intake
   unsigned dt = 0, pt = 0, asid = 0;
   // rau_kill
   bool kv = false, kwait = false, kend = false, dead = false, kpf = false, cclr = false;
+  unsigned bu = 0;   // rau_kill's CSR 0x24: bit 0 demote off, bit 1 restore off
   unsigned kkind = 0, kph = 0, krk = 0, cclri = 0;
   uint32_t kmask = 0;
 };
@@ -217,9 +224,9 @@ struct Model {
     if (sa != sb) return (syg >> (sa * kNS + sb)) & 1u;
     return c[a].wic < c[b].wic;
   }
-  int firstWaiter() const {
+  int firstWaiter(unsigned bu) const {
     for (unsigned w : ord)
-      if (c[w].st == Q || kRestore) return int(w);
+      if (c[w].st == Q || (kRestore && !(bu & 2u))) return int(w);
     return -1;
   }
 
@@ -227,6 +234,7 @@ struct Model {
   Sends step(const In &in) {
     Sends o;
     const bool killing = in.kv || in.kwait || in.kend, dead = in.dead;
+    const unsigned bu = g_ctl == "nobu" ? 0u : in.bu;
     uint32_t kin = 0;
     for (unsigned w = 0; w < kNW; ++w) {
       const bool k = in.kv ? g_ctl != "kvopen" && live(w) && (in.kkind != 0 || ((in.kph >> s[c[w].cta].gr) & 1u))
@@ -292,14 +300,15 @@ struct Model {
       if (!creds5()) { ++dc[2]; hit("decline_credit"); return false; }
       return true;
     };
-    if (tgv && kDemote != 2) {
+    if (tgv && (bu & 1u)) hit("bu_demote_off");
+    if (tgv && kDemote != 2 && !(bu & 1u)) {
       const unsigned w = tgw;
       if (killing || dead) { ++dc[5]; hit("decline_kill"); }
       else if (c[w].st == A) {
         if (tryDemote(w, tgl || kDemote == 1 ? 0 : 1, true)) { dmd = true; v = w; hit("demote_trigger"); }
       } else hit("trigger_stale");
     }
-    if (!dmd && kFallback && kDemote != 2 && in.dt != 0 && fbw >= 0 && !fbf && fbc >= in.dt && !killing && !dead) {
+    if (!dmd && kFallback && kDemote != 2 && !(bu & 1u) && in.dt != 0 && fbw >= 0 && !fbf && fbc >= in.dt && !killing && !dead) {
       int vic = -1, best = 1 << 30;
       for (unsigned t = 0; t < kNT; ++t) {
         if (!t1v[t]) continue;
@@ -373,7 +382,7 @@ struct Model {
       bool dir0 = false;
       for (unsigned w = 0; w < kNW; ++w) dir0 = dir0 || ((c[w].d0 || c[w].bp) && !inkill(w));
       const unsigned infl = mig + (dmd ? 1 : 0);
-      const bool rok = kRestore && !dir0 && !cap(infl) &&
+      const bool rok = kRestore && !(bu & 2u) && !dir0 && !cap(infl) &&
                        (d1v ? cr2(kCrRm) && cr2(kCrFm) && cr2(kCrPm) : cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm));
       const bool lcr = fnv ? cr2(kCrFl) : cr1(kCrFl);
       auto eq = [&](unsigned w) { return c[w].st == Q && s[c[w].cta].cs && lcr; };
@@ -381,6 +390,9 @@ struct Model {
       auto eo = [&](unsigned w) { return c[w].st == PD && !(c[w].rm && c[w].rs) && c[w].rs && !c[w].ow && rok; };
       bool anyq = false;
       for (unsigned w = 0; w < kNW; ++w) anyq = anyq || c[w].st == Q;
+      if (bu & 2u)
+        for (unsigned w = 0; w < kNW; ++w)
+          if (c[w].st == PD && c[w].rm && c[w].rs) { hit("bu_restore_off"); break; }
       if (fbr && !t1v[fbrt] && (eq(fbrw) || ep(fbrw))) {
         pick = int(fbrw); slot = fbrt; to_res = true;
         hit("fb_reservation_taken");
@@ -400,7 +412,7 @@ struct Model {
           else if (kSlotOrd == 2) pick = bq >= 0 && bp >= 0 ? (precedes(unsigned(bp), unsigned(bq), in.syg) ? bp : bq)
                                                            : bq >= 0 ? bq : bp;
           else pick = bq >= 0 ? bq : bp;
-          if (pick < 0 && kProv && kRestore && bo >= 0 && !anyq) pick = bo, prov = true;
+          if (pick < 0 && kProv && kRestore && !(bu & 2u) && bo >= 0 && !anyq) pick = bo, prov = true;
           if (bq >= 0 && bp >= 0) hit("pick_both_classes");
         } else if (fbr) hit("fb_slot_reserved");
       }
@@ -637,7 +649,7 @@ struct Model {
       if (!inord(w)) ord.push_back(w);
 
     // ---- fallbackCount, on the cycle's start's kill
-    const int fw1 = firstWaiter();
+    const int fw1 = firstWaiter(bu);
     if (fw1 != fbw) {
       fbw = fw1; fbc = 0; fbf = false; fbr = false;
     } else if (fw1 >= 0 && (g_ctl == "fbkill" || !killing) && !dead) {
@@ -733,10 +745,12 @@ struct Bench {
     d.mccr_ca01h = in.cr[kCrMc]; d.flcr_ca01h = in.cr[kCrFl]; d.rmcr_ca01h = in.cr[kCrRm];
     d.fmcr_ca01h = in.cr[kCrFm]; d.pmcr_ca01h = in.cr[kCrPm];
     d.adm_ld_ca00h = in.ald; d.adm_v_ca01h = in.av; d.adm_s_ca01h = in.as; d.adm_m_ca01h = in.am;
-    d.adm_g_ca01h = in.ag; d.adm_ct_ca01h = in.act; d.adm_sb_ca01h = in.asb; d.adm_sl_ca01h = in.asl;
+    d.adm_g_ca01h = in.ag; d.adm_sb_ca01h = in.asb; d.adm_sl_ca01h = in.asl;
     d.adm_bb_ca01h = in.abb; d.adm_bc_ca01h = in.abc; d.adm_w_ca01h = in.aw; d.syg_ca01h = in.syg;
     d.dt_ca01h = in.dt; d.pt_ca01h = in.pt; d.asid_ca01h = in.asid;
     for (unsigned g = 0; g < kNG; ++g) put(d.gth_ca01h, 11 * g, 11, grids[g].T);
+    for (unsigned i = 0; i < kNS; ++i) put(d.sct_ca01h, 32 * i, 32, in.sct[i]);
+    d.bu_ca01h = in.bu;
     // rau_intake: its AND-OR from its capture of fsel; miu_cta's by the admission's grid
     uint64_t pc = 0, clo = 0, chi = 0;
     for (unsigned g = 0; g < kNG; ++g)
@@ -895,6 +909,7 @@ struct World {
   unsigned load = 50, kills = 3;
   uint32_t kmask = 0;
   bool slow = false;     // OOE drains slowly: the migrations reach their cap
+  bool bu_seg = false;   // CSR 0x24 moves now and then (WA re:WI-61 Q4)
   uint32_t exited = 0;   // OOE sends nothing more for a warp after its exit
 
   void reset(std::array<Grid, kNG> &grids, bool cg) {
@@ -903,6 +918,7 @@ struct World {
     for (auto &b : crbusy) b.clear();
     for (auto &x : q) x.clear();
     hold = In{};
+    hold.bu = 0;
     age.fill(0);
     agen = last_av = kill_from = kill_to = quiet_to = 0;
     killing = dead = mc_done = false;
@@ -1010,6 +1026,9 @@ struct World {
     in.dead = dead && c > kill_to;
     takes(m, c, in);
     if (p(1)) in.cclr = true, in.cclri = pick(16);
+    // CSR 0x24: restore off for long stretches (the parked pile up and the
+    // places run short), then any value now and then
+    if (bu_seg && pick(400) == 0) hold.bu = in.bu = p(50) ? 2u : pick(4);
     if (dead) return in;
 
     // OOE's status, for c + 1
@@ -1081,9 +1100,9 @@ struct World {
             if (a != b && age[b] > age[a]) syg |= 1ull << (a * kNS + b);
         sched(c + 1, [this, s, g, mask, nw, sb, sl, bb, bc, ct, syg](In &i) {
           hold.as = s; hold.ag = g; hold.am = mask; hold.aw = nw; hold.asb = sb; hold.asl = sl;
-          hold.abb = bb; hold.abc = bc; hold.act = ct; hold.syg = syg;
+          hold.abb = bb; hold.abc = bc; hold.act = ct; hold.syg = syg; hold.sct[s] = ct;
           i.as = s; i.ag = g; i.am = mask; i.aw = nw; i.asb = sb; i.asl = sl; i.abb = bb; i.abc = bc;
-          i.act = ct; i.syg = syg;
+          i.act = ct; i.syg = syg; i.sct[s] = ct;
           i.av = true;
         });
         if (!cgm && p(10)) quiet_to = c + 50 + pick(300);
@@ -1113,6 +1132,7 @@ int run(const std::string &scenario, const char *vcd) {
     w.kills = cg ? 0 : w.pick(6);
     w.allow_mc = !cg && seg % 5 == 4;
     w.slow = !cg && seg % 3 == 1;
+    w.bu_seg = !cg && seg % 8 == 5;
     for (int r = 0; r < 4; ++r) b.cycle(w.hold, true);
     for (int r = 0; r < 2; ++r) b.cycle(w.hold, true, false);   // rst_n's stages (RST-1)
     const unsigned len = cg ? 4000 : 2500 + w.pick(2500);
@@ -1125,15 +1145,16 @@ int run(const std::string &scenario, const char *vcd) {
   }
   for (auto &kv : b.m.hits) hits_all[kv.first] += kv.second;
   const char *need[] = {"launch", "demote_trigger", "demote_fallback", "trigger_stale", "decline_occmo3",
-                        "decline_P", "decline_credit", "decline_kill", "decline_place", "occmo3_occ",
+                        "decline_P", "decline_credit", "decline_kill", "occmo3_occ",
                         "occmo3_count", "barrier_exempt_P", "restore_alloc", "activate", "free_pk",
                         "free_exit", "slot_retire", "syu_free", "adm_send_now", "adm_deferred",
                         "adm_send_deferred", "bind", "dir0_send", "dir0_retry", "drained", "drained_refused",
                         "dx_refused", "exit_demoting", "ready_stale", "kill_host", "kill_fault", "kill_mc",
                         "kill_end_D", "kill_end_PK", "kill_end_PD", "kill_end_R", "kill_retire",
-                        "fb_reservation_taken", "pick_both_classes", "lead_without_valid"};
+                        "fb_reservation_taken", "pick_both_classes", "lead_without_valid", "bu_demote_off",
+                        "bu_restore_off"};
   // the CONC = 0 build holds the cap and the core flow; the rest is the default's
-  const char *need0[] = {"decline_cap", "launch", "demote_trigger", "demote_fallback", "restore_alloc",
+  const char *need0[] = {"decline_cap", "decline_place", "launch", "demote_trigger", "demote_fallback", "restore_alloc",
                          "activate", "free_pk", "free_exit", "kill_host", "kill_fault"};
   std::vector<const char *> needs(std::begin(need), std::end(need));
   if (!kConc) needs.assign(std::begin(need0), std::end(need0));

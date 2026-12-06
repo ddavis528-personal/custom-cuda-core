@@ -202,6 +202,15 @@ struct Knobs {
   unsigned kill_limit = ccv::prov::kRauKillLimit;               ///< CCV_RAU_KILL_LIMIT_OVR
   unsigned demotion_threshold = ccv::prov::kDemotionThreshold;  ///< CCV_RAU_DEMOTION_THRESHOLD
   bool fallback = true;            ///< CCV_RAU_FALLBACK
+  /// CSR 0x24, bring-up (WA-20 (12), AR 479; rau_kill's register, reset 0):
+  /// bit 0 demote off, bit 1 restore off. rau_ctx ANDs it into every
+  /// demotion and restore start, the fallback's included (WA, re:WI-61 Q4).
+  unsigned bringup = 0;            ///< CCV_RAU_BRINGUP
+  /// WI-61 Q3(a), open (X3): the cycles from an admission's success to its
+  /// contexts' join, unexited count and launch candidacy. 0: at the success
+  /// (as ruled before); 1: at rau_ctx's capture (adm_ld, Q1); 2: the
+  /// reservation at t + 2 (X2). The free map takes them at the success.
+  unsigned admit_join = 0;         ///< CCV_RAU_ADMIT_JOIN
   bool self_zero = false;          ///< CCV_RAU_SELF_ZERO: answer its own zeros
   unsigned self_zero_row = 128;    ///< bytes a row, at a row a cycle (J5)
   std::string brk;                 ///< CCV_BREAK, the negative controls
@@ -274,6 +283,7 @@ public:
     bool activate_pend = false;        ///< restore-activate + syu_alloc restore
     bool bind_pend = false;            ///< a normal drained: bind the place next cycle
     bool dir0_pend = false;            ///< the direction-0 trio waits
+    bool adm_pend = false;             ///< admitted, not yet joined (Knobs::admit_join)
     uint64_t exit_at = 0;              ///< the exit's registration (H2)
     uint64_t demote_at = 0;            ///< the demote send (F7's proxy)
   };
@@ -350,6 +360,16 @@ private:
   void fail(const char *fmt, ...);
   bool killing() const { return kill_st_ != KillSt::None; }
   bool inKill(unsigned w) const { return killing() && ((kill_mask_ >> w) & 1u); }
+  /// rau_ctx's view: kend's cycle, the one after the last ack's latch, still
+  /// counts as a kill for every rau_ctx decision and input (WA, re:WI-61
+  /// Q3(b)); its frees land at that cycle's end. kend-unmasked: not.
+  /// CSR 0x24 (Knobs::bringup); ignore-bringup: not read.
+  bool demoteOn() const { return !(k_.bringup & 1u) || k_.brk == "ignore-bringup"; }
+  bool restoreOn() const { return k_.restore && (!(k_.bringup & 2u) || k_.brk == "ignore-bringup"); }
+  bool ctxKill() const { return killing() || (kend_now_ && k_.brk != "kend-unmasked"); }
+  bool ctxInKill(unsigned w) const {
+    return inKill(w) || (kend_now_ && k_.brk != "kend-unmasked" && ((kend_mask_ >> w) & 1u));
+  }
   bool occupied(unsigned t) const { return t1_valid_ & (1u << t); }
   unsigned rank(unsigned w) const;
   bool olderSlot(unsigned a, unsigned b) const { return (slots_[a].younger >> b) & 1u; }
@@ -367,6 +387,7 @@ private:
   void releaseTier1(unsigned w);
   void startKill(unsigned kind, uint32_t mask, uint32_t host_grids);
   void endKill();
+  void endKillFree();
   /// A resource-free event (C8): sets the flag, and releases a failed search.
   void resourceFree() {
     res_free_ = true;
@@ -445,6 +466,8 @@ private:
   uint64_t bar_free_ = ~0ull;
   // counts
   unsigned migs_ = 0, unexited_ = 0;
+  struct AdmJoin { uint32_t mask; uint64_t due; };
+  std::vector<AdmJoin> adm_joins_;   ///< Knobs::admit_join's pending joins
   // the last status, registered; a trigger valid for the cycle after (E8)
   std::optional<Status> trig_;
   // cfg's latched image
@@ -485,6 +508,10 @@ private:
   bool reset_zero_pend_ = true, reset_zero_done_ = false;
   // the kill
   enum class KillSt : uint8_t { None, Valid, Wait } kill_st_ = KillSt::None;
+  /// The kill's end as rau_ctx sees it (kend): pending from endKill, kend_now_
+  /// in the cycle after, whose end frees kend_mask_'s contexts.
+  bool kend_pend_ = false, kend_now_ = false, kend_mc_ = false;
+  uint32_t kend_mask_ = 0;
   unsigned kill_kind_ = 0;              ///< kCauseHost, kCauseFault, kCauseMachine
   uint32_t kill_mask_ = 0, kill_grids_ = 0;
   unsigned kill_epoch_ = 0;

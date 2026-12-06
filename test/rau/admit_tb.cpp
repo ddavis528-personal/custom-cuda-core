@@ -538,6 +538,7 @@ struct Bench {
       chk("adm slot", dut->adm_s_ca02h, M.adms);
       chk("adm mask", dut->adm_m_ca02h, M.admm);
       chk("adm grid", dut->adm_g_ca02h, M.admg);
+      chk("adm msel", dut->msel_ca02h, 1u << M.admg);
       chk("adm ctaid", dut->adm_ct_ca02h, M.admct);
       chk("adm spm base", dut->adm_sb_ca02h, M.admsb);
       chk("adm spm limit", dut->adm_sl_ca02h, M.admsl);

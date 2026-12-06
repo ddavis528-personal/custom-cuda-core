@@ -117,6 +117,8 @@ private:
     n.kill_limit = envu("CCV_RAU_KILL_LIMIT_OVR", n.kill_limit);
     n.demotion_threshold = envu("CCV_RAU_DEMOTION_THRESHOLD", n.demotion_threshold);
     n.fallback = envs("CCV_RAU_FALLBACK", "on") != "off";
+    n.bringup = envu("CCV_RAU_BRINGUP", n.bringup);
+    n.admit_join = envu("CCV_RAU_ADMIT_JOIN", n.admit_join);
     n.self_zero = envs("CCV_RAU_SELF_ZERO", "0") != "0";
     // MI-95's stopgap: an unowed MIU ready is dropped into its bin while on;
     // off once MI counts demotions only (MI-115), and then it fails.

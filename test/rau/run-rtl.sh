@@ -39,9 +39,10 @@
 #     value model of the model's context flow (with WI-61's alignments);
 #     controls kendlate (the kill's end a cycle late), kvopen (kv's cycle
 #     unmasked), norank (a release leaves the ranks), fbkill (the fallback
-#     counting through a kill) and ageorder (the pick by context, not CTA
-#     age), each of which must fail; and a second build at CONC = 0, which
-#     holds the migration cap's decline.
+#     counting through a kill), ageorder (the pick by context, not CTA
+#     age) and nobu (CSR 0x24 not read), each of which must fail; and a
+#     second build at CONC = 0 and PLACES = 4, which holds the migration
+#     cap's decline and the place decline.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/rau-rtl; mkdir -p "$B"
@@ -97,6 +98,6 @@ bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/t
 for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart cntnow; do control rau_admit $c; done
 mutant rau_admit CCV_MUT_STAGE_LATE
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
-for c in kendlate kvopen norank fbkill ageorder; do control rau_ctx $c; done
+for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
 bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
 exit $fail

@@ -594,6 +594,73 @@ void testFallback() {
   for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
 }
 
+/// CSR 0x24, bring-up (WA, re:WI-61 Q4): bit 0 holds every demotion start,
+/// the trigger's and the fallback's; bit 1 every restore. ignore-bringup
+/// must demote or restore here.
+void testBringup() {
+  {   // bit 0: an MLC trigger is not taken
+    Knobs k;
+    k.evict_rule = true;
+    k.bringup = 1;
+    Tb tb(k);
+    boot(tb);
+    GridDesc g;
+    sendGrid(tb, g);
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    Status s;
+    s.warp = 0;
+    s.stalled = true;
+    s.mlc_miss_seen = true;
+    tb.next.status = s;
+    CHECK(tb.until([](const Out &o) { return o.demote.has_value(); }, 20) == ~0ull);
+    CHECK(tb.stat("demotions") == 0 && tb.fails.empty());
+  }
+  {   // bit 0: nor does the fallback fire
+    Knobs k;
+    k.bringup = 1;
+    Tb tb(k);
+    tb.next.cfg = liveCfg(10);
+    tb.step();
+    tb.next.zero_done = 0u;
+    tb.step();
+    GridDesc g;
+    g.T = 5 * 32;
+    sendGrid(tb, g);
+    tb.until([](const Out &o) { return o.fet_launch && o.fet_launch->warp == 3; });
+    CHECK(tb.until([](const Out &o) { return o.demote.has_value(); }, 60) == ~0ull);
+    CHECK(!tb.hit("fallback_fire") && tb.fails.empty());
+  }
+  {   // bit 1: a parked warp with both readies is not restored
+    Knobs k;
+    k.evict_rule = true;
+    k.bringup = 2;
+    Tb tb(k);
+    boot(tb);
+    GridDesc g;
+    sendGrid(tb, g);
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    Status s;
+    s.warp = 0;
+    s.stalled = true;
+    s.mlc_miss_seen = true;
+    tb.next.status = s;
+    CHECK(tb.until([](const Out &o) { return o.demote.has_value(); }, 10) != ~0ull);
+    tb.step();
+    Drained d;
+    d.warp = 0;
+    d.arch_state_ready = true;
+    tb.next.drained = d;
+    CHECK(tb.until([](const Out &o) { return o.mig.has_value(); }, 10) != ~0ull);
+    tb.step();
+    tb.next.mig_done = MigDone{0, 0, false};
+    CHECK(tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpFree; }, 10) != ~0ull);
+    tb.next.miu_ready = 0u;
+    tb.next.syu_ready = 0u;
+    CHECK(tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpRestoreAlloc; }, 30) == ~0ull);
+    CHECK(tb.stat("demotions") == 1 && tb.stat("restores") == 0 && tb.fails.empty());
+  }
+}
+
 /// A soak: a responder that exits each warp `life` cycles after its
 /// fet_launch, answers every spm_zero a few cycles later, and runs until the
 /// grids are done. Returns the done events' count.
@@ -2018,6 +2085,7 @@ int main(int argc, char **argv) {
                      {"grid-lifecycle", testGridLifecycle},
                      {"intake-errors", testIntakeErrors},
                      {"demote-restore", testDemoteRestore},
+                     {"bringup", testBringup},
                      {"fault-kill", testFaultKill},
                      {"host-kill", testHostKill},
                      {"machine-check", testMachineCheck},
@@ -2059,7 +2127,7 @@ int main(int argc, char **argv) {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
                                 "cta-shared", "decline-same-cycle", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kill-mask-early", "kph-across-free",
+                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};

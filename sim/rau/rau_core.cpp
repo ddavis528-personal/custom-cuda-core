@@ -169,6 +169,7 @@ void Core::freeContext(unsigned w) {
   Slot &s = slots_[c.cta];
   releaseTier1(w);
   readyLeave(w);
+  if (c.adm_pend) fail("warp %u frees before its admission's join", w);
   if (unexited_ == 0) fail("the unexited count underflows at warp %u", w);
   else --unexited_;
   s.mask &= ~(1u << w);
@@ -219,6 +220,8 @@ Out Core::cycle(const In &in) {
   if (pf58_at_ != ~0ull && !zero_fifo_.empty() && k_.brk != "pf58-count-zero") ++pf58_excl_;
   demoted_now_ = -1;
   ended_now_ = false;
+  kend_now_ = kend_pend_;   // kend: the cycle after the kill closed
+  kend_pend_ = false;
   kedge_prev_ = kedge_now_;   // a kill started or ended at the cycle before's end
   kedge_now_ = false;
   // unlisted-bin: a bin kBins does not name, which rau-test's bin check
@@ -226,6 +229,18 @@ Out Core::cycle(const In &in) {
   if (k_.brk == "unlisted-bin") h_.hit("unlisted_probe");
   decide(in, o);
   checkPcaGuarantees(o);
+  // kend's cycle counts as a kill for rau_ctx (WA, re:WI-61 Q3(b)): no send
+  // names a context its frees take at this cycle's end. kend-unmasked must
+  // trip it, or double-count.
+  if (kend_now_) {
+    auto named = [&](unsigned w, const char *what) {
+      if ((kend_mask_ >> w) & 1u) fail("%s for warp %u in kend's cycle, freed at its end (re:WI-61 Q3(b))", what, w);
+    };
+    if (o.alloc && o.alloc->op != kOpFree) named(o.alloc->warp, "ooe_alloc");
+    if (o.demote) named(*o.demote, "ooe_demote");
+    if (o.fet_launch) named(o.fet_launch->warp, "fet_launch");
+    if (o.mig) named(o.mig->warp, "a migration command");
+  }
   // An accepted grid's entry is written in the cycle its event is decided
   // (B2), before the sends' effects mark it sent.
   if (intake_write_) {
@@ -272,6 +287,7 @@ Out Core::cycle(const In &in) {
   selfZero();
   takeDrain(in.drain_level);
   takeAcks(in);
+  if (kend_now_) endKillFree();
   if (fault_now_ >= 0) {
     if (!pend_mc_) {
       latchFault(unsigned(fault_now_));
@@ -290,6 +306,17 @@ Out Core::cycle(const In &in) {
   // or launch_enable falling in this same cycle aborts (WA's C10, C11, I2).
   for (auto &f : late_) f(o);
   if (k_.brk == "admit-per-warp") dealWarp(o);
+  // Q3(a): admitted contexts join among this cycle's joins, lowest first.
+  for (auto it = adm_joins_.begin(); it != adm_joins_.end();) {
+    if (it->due != now_) { ++it; continue; }
+    for (unsigned w = 0; w != kCtx; ++w)
+      if ((it->mask >> w) & 1u && ctx_[w].adm_pend) {
+        ctx_[w].adm_pend = false;
+        ++unexited_;
+        readyJoin(w);
+      }
+    it = adm_joins_.erase(it);
+  }
   flushJoins();
   fallbackCount();
   if (!order_.empty() && grids_[order_.front()].st == G::Accepted) grids_[order_.front()].st = G::Launching;
@@ -375,7 +402,7 @@ void Core::checkPcaGuarantees(const Out &o) {
     // The one command for a warp in the kill's mask is the forced direction-1
     // half of a pair begun before the kill, sent with kill_valid, so before
     // any block's ack (RA 200, AR 493, PI's ruling on PI-7 (3)).
-    if (inKill(w) && !(m.direction == 1 && o.kill.valid))
+    if (ctxInKill(w) && !(m.direction == 1 && o.kill.valid))
       fail("a direction-%u migration command for warp %u in the open kill's mask, %s (PI-7 (3), RA 200)", m.direction,
            w, o.kill.valid ? "beside kill_valid" : "after kill_valid");
     mig_open_ |= 1u << w;
@@ -421,7 +448,7 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
   // checked ACTIVE). A fault or machine check registered in the cycle a kill
   // ended starts a cycle later (I6); no demote goes out meanwhile, so OOE never
   // sees a demote after its fault_taken (OA 603 (e)).
-  if (killing() || dead_ || pend_fault_ || pend_mc_) return decline("decline_kill", "decline_kill");
+  if (ctxKill() || dead_ || pend_fault_ || pend_mc_) return decline("decline_kill", "decline_kill");
   // 2. Migrations in flight < CCV_RAU_MIG_MAX, counted from the demote send.
   const bool cap = k_.concurrent ? migs_ >= k_.mig_max : migs_ > 0;
   if (cap && k_.brk != "rau-mig-over-cap") {
@@ -506,11 +533,11 @@ bool Core::tryDemote(unsigned w, unsigned kind, const Status *s, const In &in, O
 bool Core::decideDemote(const In &in, Out &o) {
   if (!trig_) return false;
   const Status s = *trig_;
-  if (k_.demote == "off" || k_.demote.compare(0, 3, "at:") == 0) return false;
+  if (k_.demote == "off" || k_.demote.compare(0, 3, "at:") == 0 || !demoteOn()) return false;
   const unsigned w = s.warp;
   // A trigger while any kill runs is declined by condition 1, in its own
   // bin (WA's E7); one for a warp that is not ACTIVE is stale (WA-22 (d)).
-  if (killing() || dead_) {
+  if (ctxKill() || dead_) {
     h_.hit("decline_kill");
     countDecline("decline_kill");
     return false;
@@ -527,7 +554,7 @@ bool Core::decideDemote(const In &in, Out &o) {
 /// cycle, every warp ACTIVE then is demoted, one a cycle (ooe_demote is
 /// rate 1), under conditions 1-3 and 6 only.
 bool Core::decideAt(const In &in, Out &o) {
-  if (k_.demote.compare(0, 3, "at:") != 0) return false;
+  if (k_.demote.compare(0, 3, "at:") != 0 || !demoteOn()) return false;
   const uint64_t at = std::strtoull(k_.demote.c_str() + 3, nullptr, 0);
   if (now_ == at)
     for (unsigned w = 0; w != kCtx; ++w)
@@ -551,7 +578,7 @@ bool Core::decideAt(const In &in, Out &o) {
 /// under CCV_RAU_RESTORE=0, which can never take a slot (WA's G7).
 int Core::firstWaiter() const {
   for (unsigned w : ready_)
-    if (ctx_[w].st == W::Queued || k_.restore) return int(w);
+    if (ctx_[w].st == W::Queued || restoreOn()) return int(w);
   return -1;
 }
 
@@ -559,8 +586,8 @@ int Core::firstWaiter() const {
 /// demotion_threshold cycles of waiting while every tier-1 slot is held, the
 /// ACTIVE warp with the oldest rank, with no P and no occmo3 (WA-22 (a)).
 void Core::decideFallback(const In &in, Out &o) {
-  if (!k_.fallback || k_.demote == "off" || demotion_threshold_ == 0) return;
-  if (fb_waiter_ < 0 || fb_fired_ || fb_count_ < demotion_threshold_ || killing() || dead_) return;
+  if (!k_.fallback || k_.demote == "off" || !demoteOn() || demotion_threshold_ == 0) return;
+  if (fb_waiter_ < 0 || fb_fired_ || fb_count_ < demotion_threshold_ || ctxKill() || dead_) return;
   int victim = -1;
   unsigned best = ~0u;
   for (unsigned t = 0; t != kTier1; ++t) {
@@ -599,7 +626,7 @@ void Core::fallbackCount() {
     fb_resv_ = false;
     return;
   }
-  if (w < 0 || killing() || dead_) return;
+  if (w < 0 || ctxKill() || dead_) return;
   if (t1_valid_ == (1u << kTier1) - 1u && fb_count_ < ~0u) ++fb_count_;
 }
 
@@ -757,14 +784,14 @@ void Core::sendAdmission(unsigned s, Out &o) {
 /// D5): the fallback's waiter first, into its reserved slot; then, by the
 /// knob's class priority, the oldest by (CTA admission age, warp_in_cta).
 void Core::decideSlot(const In &in, Out &o) {
-  if (killing() || dead_) return;
+  if (ctxKill() || dead_) return;
   // dir-0 pending in registered state blocks every restore-allocate (F1).
   bool dir0 = false;
   for (const Context &c : ctx_) dir0 = dir0 || c.dir0_pend || c.bind_pend;
   const unsigned mig_used = o.mig ? 1u : 0u;   // the forced direction-1 send
   const bool demoted = o.demote.has_value();
   auto restoreOk = [&](unsigned w) {
-    if (!k_.restore || dir0) return false;
+    if (!restoreOn() || dir0) return false;
     const unsigned in_flight = migs_ + (demoted ? 1u : 0u);   // a demotion goes first (A5)
     if ((k_.concurrent ? in_flight >= k_.mig_max : in_flight > 0) && k_.brk != "rau-mig-over-cap") return false;
     // A restore-allocate reserves all three channels' credits for t + 1 (A6).
@@ -778,7 +805,7 @@ void Core::decideSlot(const In &in, Out &o) {
   auto launchOk = [&](unsigned w) {
     // A launch reserves fet_launch's credit for t + 1 (A6), and its CTA's
     // miu_cta and syu_alloc alloc have left (WA-21 (b); D2).
-    if (!slots_[ctx_[w].cta].cfg_sent) return false;
+    if (!slots_[ctx_[w].cta].cfg_sent || ctx_[w].adm_pend) return false;
     if (in.credits[kChFetLaunch] >= 1 + fet_used) return true;
     h_.hit("launch_credit_wait");
     return false;
@@ -825,7 +852,7 @@ void Core::decideSlot(const In &in, Out &o) {
     // into a slot no QUEUED or ready PARKED warp would take. Only MIU's ready
     // may be missing: syu_alloc restore (op 3) needs its demotion's SYU ready
     // latched (AR 488), and a warp at an open barrier must not run.
-    if (pick < 0 && k_.provisional && k_.restore) {
+    if (pick < 0 && k_.provisional && restoreOn()) {
       int bo = -1;
       for (unsigned w = 0; w != kCtx; ++w)
         if (ctx_[w].st == W::Parked && !isReady(w) && ctx_[w].ready_syu && ready_owed_[w] == 0 && restoreOk(w) &&
@@ -913,7 +940,7 @@ void Core::decideMig(const In &in, Out &o) {
   // A normal drained registered at t binds the lowest free place at t + 1,
   // whether or not its commands go then (WA's F2; M2).
   for (unsigned w = 0; w != kCtx; ++w) {
-    if (!ctx_[w].bind_pend || inKill(w)) continue;
+    if (!ctx_[w].bind_pend || ctxInKill(w)) continue;
     if (!place_free_) {
       fail("warp %u drained, and PCA has no free place", w);
       post_.push_back([this, w] { ctx_[w].bind_pend = false; });
@@ -1242,11 +1269,13 @@ void Core::admit(unsigned s, unsigned gi, uint32_t m, Out &o) {
     y.st = W::Queued;
     y.cta = s;
     y.wic = wic++;
-    readyJoin(c);   // a QUEUED warp is ready (the ready order; WA-21 (26))
+    if (k_.admit_join) y.adm_pend = true;   // joins at its capture (Q3(a))
+    else readyJoin(c);   // a QUEUED warp is ready (the ready order; WA-21 (26))
     o.admits.push_back({g.tag, x.ctaid, y.wic, c, s});
     if (h_.note) h_.note("admit", c);
   }
-  unexited_ += x.warps;
+  if (k_.admit_join) adm_joins_.push_back({m, now_ + k_.admit_join});
+  else unexited_ += x.warps;
   ++g.ctas_live;
   if (m) admit_pend_ = int(s);
   if (x.warps > kTier1) h_.hit("cta_wider_than_tier1");
@@ -1450,7 +1479,7 @@ void Core::takeBeat(const Beat &b) {
 
 void Core::takeDrained(const Drained &d) {
   const unsigned w = d.warp;
-  if (dead_ || inKill(w)) return;   // an input about a killed context
+  if (dead_ || ctxInKill(w)) return;   // an input about a killed context
   Context &c = ctx_[w];
   if (c.st != W::Demoting && c.st != W::DemotingExited) {
     fail("warp %u drained, but RAU never demoted it (%s)", w, name(c.st));
@@ -1483,7 +1512,7 @@ void Core::takeDrained(const Drained &d) {
 void Core::takeStatus(const Status &s) {
   const unsigned w = s.warp;
   if (dead_) return;
-  if (inKill(w)) return;   // an input about a killed context
+  if (ctxInKill(w)) return;   // an input about a killed context
   Context &c = ctx_[w];
   if (s.fault_taken) {
     // A fault, and nothing else (WA-22 (6); E2).
@@ -1530,14 +1559,14 @@ void Core::takeMigDone(const MigDone &m) {
   }
   // PCA sends no done for a killed lifetime (PI's ruling on PI-7 (3) (f)): one
   // that lands in a kill is one PCA sent before the mask reached it.
-  if (!dead_ && inKill(w)) {
+  if (!dead_ && ctxInKill(w)) {
     if (now_ > kill_start_at_ + kKillRaceWindow)
       fail("PCA's direction-%u done for warp %u lands %llu cycles into its kill (PI-7 (3) (f))", m.direction, w,
            (unsigned long long)(now_ - kill_start_at_));
     else
       h_.hit("pca_done_in_kill_race");
   }
-  if (dead_ || inKill(w)) return;
+  if (dead_ || ctxInKill(w)) return;
   Context &c = ctx_[w];
   if (m.direction == 0) {
     if (c.st != W::Parking || c.bind_pend || c.dir0_pend) {
@@ -1563,14 +1592,21 @@ void Core::takeReady(unsigned w, bool syu) {
   // The ready of a demotion whose warp was restored provisionally: dropped,
   // whatever the context holds now (MA's answer to WI-24 U3). latch-stale-ready
   // keeps it for an ACTIVE warp.
-  if (!syu && !inKill(w) && ready_owed_[w]) {
+  // kend's cycle: the context is still masked, its frees land at the cycle's
+  // end, and MIU's ack is in, so a ready now is one after the ack (MA 374).
+  if (!syu && kend_now_ && !inKill(w) && ctxInKill(w)) {
+    if (!k_.miu_strays) fail("MIU sends warp %u a ready after its kill ack (kend's cycle)", w);
+    h_.hit("ready_after_kill_ack");
+    return;
+  }
+  if (!syu && !ctxInKill(w) && ready_owed_[w]) {
     if (--ready_owed_[w] == 0) c.provisional = false;
     if (k_.brk == "latch-stale-ready" && c.st == W::Active) latched_stale_ |= 1u << w;
     h_.hit(drop);
     return;
   }
   const bool ok = c.st == W::Demoting || c.st == W::DemotingExited || c.st == W::Parking || c.st == W::Parked;
-  if (int(w) == demoted_now_ || inKill(w) || !ok) {
+  if (int(w) == demoted_now_ || ctxInKill(w) || !ok) {
     // latch-stale-ready: a stale MIU ready for an ACTIVE warp is kept and
     // survives the warp's next demote.
     // MIU's contract: one ready per demotion, none after a kill's landing
@@ -1580,7 +1616,7 @@ void Core::takeReady(unsigned w, bool syu) {
     // killed context in the crossing's window after the kill ends breaks
     // MIU's ack gap (MA 374); RAU drops it as defence and its bin must read 0
     // (WA, re WI rev 22).
-    if (!syu && !inKill(w) && !ok && int(w) != demoted_now_) {
+    if (!syu && !ctxInKill(w) && !ok && int(w) != demoted_now_) {
       const bool race = now_ <= killed_until_[w];
       if (!k_.miu_strays)
         fail(race ? "MIU sends warp %u a ready after its kill ack (%s)" : "MIU sends a ready for warp %u in %s, none owed",
@@ -1864,13 +1900,46 @@ void Core::takeAcks(const In &in) {
   }
 }
 
-/// The last ack is in (Kill step 4): each killed context goes FREE, with its
-/// tier-1 slot and its place, and no ooe_alloc free; each CTA it emptied
-/// retires, counting its drain read from now (H2).
+/// The last ack is in (Kill step 4): the kill closes. rau_kill's kend is high
+/// in the cycle after, and rau_ctx frees the killed contexts at that cycle's
+/// end, which counts as a kill for its decisions and inputs (WA, re:WI-61
+/// Q3(b)): endKillFree. What is rau_kill's, rau_admit's and rau_intake's
+/// stays here.
 void Core::endKill() {
   const bool mc = kill_kind_ == kCauseMachine;
+  kend_pend_ = true;
+  kend_mask_ = kill_mask_;
+  kend_mc_ = mc;
+  kill_st_ = KillSt::None;
+  ended_now_ = true;
+  kedge_now_ = true;
+  resourceFree();   // a kill ending (C8)
+  if (mc) {
+    for (unsigned e = 0; e != kGrids; ++e) {
+      Grid &g = grids_[e];
+      if (g.st == G::Free) continue;
+      g.kill_cause_set = true;
+      g.kill_cause = kCauseMachine;
+      g.in_kill = false;
+      g.done_pend = false;
+      // No drain bit waited on (MA 344); drain-waits-in-mc waits as a fault
+      // kill does, and the dead core never reads the level again.
+      g.killed_pend = g.ctas_live == 0 || k_.brk != "drain-waits-in-mc";
+      if (g.ctas_live) h_.hit("mc_skips_drain");
+    }
+    if (intake_wait_mc_.valid) mc_rel_ = 1;
+    for (Slot &x : slots_) x.zero_pend = false;
+    dead_ = true;
+  }
+}
+
+/// kend's cycle's end: each killed context goes FREE, with its tier-1 slot
+/// and its place, and no ooe_alloc free; each CTA it emptied retires,
+/// counting its drain read from now (H2); then each grid the kill held ends.
+void Core::endKillFree() {
+  const bool mc = kend_mc_;
   for (unsigned w = 0; w != kCtx; ++w) {
-    if (!((kill_mask_ >> w) & 1u)) continue;
+    if (!((kend_mask_ >> w) & 1u)) continue;
     Context &c = ctx_[w];
     if (c.st == W::Free) continue;
     switch (c.st) {
@@ -1897,7 +1966,7 @@ void Core::endKill() {
     mig_open_ &= ~(1u << w);   // PCA drops a killed warp's command at its ack
     c.exit_at = now_;
     ready_owed_[w] = 0;   // MIU clears a killed warp's pending ready
-    killed_until_[w] = now_ + kKillRaceWindow;
+    killed_until_[w] = now_ - 1 + kKillRaceWindow;   // from the kill's close, a cycle before
     if (h_.note) h_.note("killed", w);
     if (mc) {
       // Dead: nothing retires, nothing is zeroed (Kill, machine check).
@@ -1909,28 +1978,7 @@ void Core::endKill() {
     }
     freeContext(w);
   }
-  kill_st_ = KillSt::None;
-  ended_now_ = true;
-  kedge_now_ = true;
-  resourceFree();   // a kill ending (C8)
-  if (mc) {
-    for (unsigned e = 0; e != kGrids; ++e) {
-      Grid &g = grids_[e];
-      if (g.st == G::Free) continue;
-      g.kill_cause_set = true;
-      g.kill_cause = kCauseMachine;
-      g.in_kill = false;
-      g.done_pend = false;
-      // No drain bit waited on (MA 344); drain-waits-in-mc waits as a fault
-      // kill does, and the dead core never reads the level again.
-      g.killed_pend = g.ctas_live == 0 || k_.brk != "drain-waits-in-mc";
-      if (g.ctas_live) h_.hit("mc_skips_drain");
-    }
-    if (intake_wait_mc_.valid) mc_rel_ = 1;
-    for (Slot &x : slots_) x.zero_pend = false;
-    dead_ = true;
-    return;
-  }
+  if (mc) return;
   for (unsigned e = 0; e != kGrids; ++e)
     if (grids_[e].st != G::Free && grids_[e].in_kill) endGridKill(e);
 }
@@ -1946,7 +1994,7 @@ void Core::checkInvariants(const In &in) {
     if (c.st == W::Demoting || c.st == W::DemotingExited || c.st == W::Parking || c.st == W::Restoring) ++m;
     if (c.st == W::Demoting || c.st == W::DemotingExited || (c.st == W::Parking && c.bind_pend)) ++reserved;
     if ((c.st == W::Parking && !c.bind_pend) || c.st == W::Parked || c.st == W::Restoring) ++bound;
-    if (c.st != W::Free) ++held;
+    if (c.st != W::Free && !c.adm_pend) ++held;
   }
   if (m != migs_) fail("migration count %u, but %u contexts migrate", migs_, m);
   if (migs_ > (k_.concurrent ? k_.mig_max : 1u))

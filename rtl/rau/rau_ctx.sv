@@ -110,13 +110,13 @@ module rau_ctx #(
   input  logic [WSL-1:0]       adm_s_ca01h,
   input  logic [NW-1:0]        adm_m_ca01h,
   input  logic [WGE-1:0]       adm_g_ca01h,
-  input  logic [WCT-1:0]       adm_ct_ca01h,
   input  logic [WGB-1:0]       adm_sb_ca01h,
   input  logic [WGR-1:0]       adm_sl_ca01h,
   input  logic [WBB-1:0]       adm_bb_ca01h,
   input  logic [WBC-1:0]       adm_bc_ca01h,
   input  logic [WWP-1:0]       adm_w_ca01h,
   input  logic [NS*NS-1:0]     syg_ca01h,      // younger[s][u]: slot u is younger than s
+  input  logic [NS*WCT-1:0]    sct_ca01h,      // each slot's ctaid (0 / 20; WA re:WI-61 Q5)
   // rau_intake
   input  logic [WDT-1:0]       dt_ca01h,       // demotion_threshold
   input  logic [WRC-1:0]       pt_ca01h,       // progress_threshold (P)
@@ -139,6 +139,7 @@ module rau_ctx #(
   input  logic                 dead_ca01h,
   input  logic                 kpf_ca01h,
   input  logic [NW-1:0]        kmask_c_ca01h,
+  input  logic [1:0]           bu_ca01h,       // CSR 0x24: demote off, restore off (WA re:WI-61 Q4)
   input  logic                 cclr_v_ca01h,
   input  logic [3:0]           cclr_i_ca01h,
   // ccv_rau_ooe_alloc
@@ -273,7 +274,6 @@ module rau_ctx #(
   logic [WT1-1:0]  t1r_q_ca02h  [NT];
   // CTA slots
   logic [WGE-1:0]  sgr_q_ca02h  [NS];
-  logic [WCT-1:0]  sct_q_ca02h  [NS];
   logic [WBB-1:0]  sbb_q_ca02h  [NS];
   logic [WBC-1:0]  sbc_q_ca02h  [NS];
   logic [1:0]      sag_q_ca02h  [NS];      // the last exit's age
@@ -316,7 +316,6 @@ module rau_ctx #(
   logic [WW-1:0]   t1c_n  [NT];
   logic [WT1-1:0]  t1r_n  [NT];
   logic [WGE-1:0]  sgr_n  [NS];
-  logic [WCT-1:0]  sct_n  [NS];
   logic [WBB-1:0]  sbb_n  [NS];
   logic [WBC-1:0]  sbc_n  [NS];
   logic [1:0]      sag_n  [NS];
@@ -398,7 +397,7 @@ module rau_ctx #(
     t1v_n = t1v_q_ca02h; t1k_n = t1k_q_ca02h;
     for (int t = 0; t < NT; t++) begin t1c_n[t] = t1c_q_ca02h[t]; t1r_n[t] = t1r_q_ca02h[t]; end
     for (int i = 0; i < NS; i++) begin
-      sgr_n[i] = sgr_q_ca02h[i]; sct_n[i] = sct_q_ca02h[i]; sbb_n[i] = sbb_q_ca02h[i];
+      sgr_n[i] = sgr_q_ca02h[i]; sbb_n[i] = sbb_q_ca02h[i];
       sbc_n[i] = sbc_q_ca02h[i];
       sag_n[i] = (sag_q_ca02h[i] == 2'(DRR)) ? sag_q_ca02h[i] : sag_q_ca02h[i] + 2'd1;
     end
@@ -435,7 +434,7 @@ module rau_ctx #(
 
     // ---- 2. demotion (decideDemote, decideFallback; tryDemote) --------
     wanted = |rdy_q_ca02h;
-    if (tgv_q_ca02h && DEMOTE != 2) begin
+    if (tgv_q_ca02h && DEMOTE != 2 && !bu_ca01h[0]) begin
       w = tgw_q_ca02h;
       if (killing || dead) dc_n[5] = dc_n[5] + 2'd1;
       else if (cst_q_ca02h[w] == SA) begin
@@ -460,7 +459,7 @@ module rau_ctx #(
         end
       end
     end
-    if (!dmd && FALLBACK && DEMOTE != 2 && dt_ca01h != '0 && fbwv_q_ca02h && !fbf_q_ca02h &&
+    if (!dmd && FALLBACK && DEMOTE != 2 && !bu_ca01h[0] && dt_ca01h != '0 && fbwv_q_ca02h && !fbf_q_ca02h &&
         fbc_q_ca02h >= dt_ca01h && !killing && !dead) begin
       // the victim: the oldest rank among ACTIVE tier-1 warps with no free pending
       found = 1'b0; best = '1;
@@ -530,7 +529,7 @@ module rau_ctx #(
     if (!alloc_taken && aocr_q[0] && !killing && !dead) begin
       dir0 = |((cd0_q_ca02h | cbp_q_ca02h) & ~kin);
       inflight = mig_q_ca02h + 3'(dmd);
-      restore_ok = RESTORE && !dir0 &&
+      restore_ok = RESTORE && !bu_ca01h[1] && !dir0 &&
                    !(CONC ? (inflight >= 3'(MIG_MAX)) : (inflight != 3'd0)) &&
                    (d1v_q_ca02h ? (rmcr_q[1] && fmcr_q[1] && pmcr_q[1])
                                 : (rmcr_q[0] && fmcr_q[0] && pmcr_q[0]));
@@ -581,7 +580,7 @@ module rau_ctx #(
             if (hq) begin hpick = 1'b1; pick = bq; end
             else if (hp) begin hpick = 1'b1; pick = bp; end
           end
-          if (!hpick && PROV && RESTORE && ho && !any) begin
+          if (!hpick && PROV && RESTORE && !bu_ca01h[1] && ho && !any) begin
             hpick = 1'b1; pick = bo; prov = 1'b1;
           end
         end
@@ -733,7 +732,6 @@ module rau_ctx #(
   logic [NS-1:0]   srt_f, ssf_f, scp_f, scs_f;
   logic [1:0]      sag_f  [NS];
   logic [WGE-1:0]  sgr_f  [NS];
-  logic [WCT-1:0]  sct_f  [NS];
   logic [WBB-1:0]  sbb_f  [NS];
   logic [WBC-1:0]  sbc_f  [NS];
   logic [NP-1:0]   pf_f;
@@ -763,7 +761,7 @@ module rau_ctx #(
     for (int t = 0; t < NT; t++) t1r_f[t] = t1r_n[t];
     srt_f = srt_n; ssf_f = ssf_n; scp_f = scp_n; scs_f = scs_n;
     for (int i = 0; i < NS; i++) begin
-      sag_f[i] = sag_n[i]; sgr_f[i] = sgr_n[i]; sct_f[i] = sct_n[i]; sbb_f[i] = sbb_n[i];
+      sag_f[i] = sag_n[i]; sgr_f[i] = sgr_n[i]; sbb_f[i] = sbb_n[i];
       sbc_f[i] = sbc_n[i];
     end
     pf_f = pf_n; pfc_f = pfc_n; prs_f = prs_n; mig_f = mig_n; unx_f = unx_n; apq_f = apq_n;
@@ -902,7 +900,7 @@ module rau_ctx #(
           jn[c] = 1'b1;
         end
       unx_f = unx_f + (WW+1)'(adm_w_ca01h);
-      sgr_f[adm_s_ca01h] = adm_g_ca01h; sct_f[adm_s_ca01h] = adm_ct_ca01h;
+      sgr_f[adm_s_ca01h] = adm_g_ca01h;
       sbb_f[adm_s_ca01h] = adm_bb_ca01h; sbc_f[adm_s_ca01h] = adm_bc_ca01h;
       srt_f[adm_s_ca01h] = 1'b0; ssf_f[adm_s_ca01h] = 1'b0;
       if (!mc_w) begin apq_f = 1'b1; scp_f[adm_s_ca01h] = 1'b1; scs_f[adm_s_ca01h] = 1'b0; end
@@ -921,7 +919,7 @@ module rau_ctx #(
     // ---- fallbackCount (the cycle's start's kill state; WI-61) ------------
     fq = 1'b0;
     for (int c = 0; c < NW; c++) begin
-      ord[c] = rdy_f[c] && (RESTORE || cst_f[c] == SQ);
+      ord[c] = rdy_f[c] && ((RESTORE && !bu_ca01h[1]) || cst_f[c] == SQ);
     end
     for (int c = 0; c < NW; c++)
       if (ord[c] && !(|(old_f[c] & ord))) begin fq = 1'b1; fwn = WW'(c); end
@@ -955,7 +953,7 @@ module rau_ctx #(
       t1v_q_ca02h <= '0; t1k_q_ca02h <= '0;
       for (int t = 0; t < NT; t++) begin t1c_q_ca02h[t] <= '0; t1r_q_ca02h[t] <= '0; end
       for (int i = 0; i < NS; i++) begin
-        sgr_q_ca02h[i] <= '0; sct_q_ca02h[i] <= '0; sbb_q_ca02h[i] <= '0; sbc_q_ca02h[i] <= '0;
+        sgr_q_ca02h[i] <= '0; sbb_q_ca02h[i] <= '0; sbc_q_ca02h[i] <= '0;
         sag_q_ca02h[i] <= '0;
       end
       {scp_q_ca02h, scs_q_ca02h, ssf_q_ca02h, srt_q_ca02h} <= '0;
@@ -980,7 +978,7 @@ module rau_ctx #(
       t1v_q_ca02h <= t1v_f; t1k_q_ca02h <= t1k_f;
       for (int t = 0; t < NT; t++) begin t1c_q_ca02h[t] <= t1c_n[t]; t1r_q_ca02h[t] <= t1r_f[t]; end
       for (int i = 0; i < NS; i++) begin
-        sgr_q_ca02h[i] <= sgr_f[i]; sct_q_ca02h[i] <= sct_f[i]; sbb_q_ca02h[i] <= sbb_f[i];
+        sgr_q_ca02h[i] <= sgr_f[i]; sbb_q_ca02h[i] <= sbb_f[i];
         sbc_q_ca02h[i] <= sbc_f[i]; sag_q_ca02h[i] <= sag_f[i];
       end
       scp_q_ca02h <= scp_f; scs_q_ca02h <= scs_f; ssf_q_ca02h <= ssf_f; srt_q_ca02h <= srt_f;
@@ -1044,7 +1042,7 @@ module rau_ctx #(
     ps_ca02h   = ccta_q_ca02h[aow_q_ca02h];
     ao_pay_op  = aop_q_ca02h;
     if (aop_q_ca02h == 2'd1 || aop_q_ca02h == 2'd2) begin
-      ao_pay_ct  = sct_q_ca02h[ps_ca02h];
+      ao_pay_ct  = sct_ca01h[ps_ca02h * WCT +: WCT];   // rau_admit's, stable from jl to the retire
       ao_pay_wic = cwic_q_ca02h[aow_q_ca02h];
       ao_pay_bc  = sbc_q_ca02h[ps_ca02h];
       ao_pay_s   = ps_ca02h;
