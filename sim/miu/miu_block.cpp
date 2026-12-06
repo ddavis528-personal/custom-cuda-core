@@ -142,6 +142,7 @@ private:
     /// owed a new request (the forward-progress check, kYieldRepickMax).
     bool yielded = false;
     uint64_t yield_at = 0;
+    uint64_t a1_hold_from = 0;       ///< MI-168 pricing: first cycle the A1 gate held it
     /// MI-85: dropped after DCU answered (a yield or no miu_rcu credit) and
     /// not yet asked again: what a re-ask queue by req_id would hold.
     bool reask = false;
@@ -3383,8 +3384,18 @@ private:
     const unsigned span = j.chw == 0 ? 4u : j.chw == 1 ? 2u : 1u;
     return ((1u << span) - 1u) << j.dst_pos;
   }
-  const bool a1_fp_ = !envIs("CCV_MIU_A1_FP", "0");   // model-only: 0 restores the old pricing
-  const bool a1_fp_firsts_ = !envIs("CCV_MIU_A1_FP_FIRSTS", "0");   // model-only (MI-167)
+  /// MI-166..168 pricing (model-only; MA rev 484 keeps R2's yield the
+  /// default): CCV_MIU_A1_FP=1 gates later passes at A1 by footprint;
+  /// CCV_MIU_A1_FP_FIRSTS=0 leaves first passes out of it; CCV_MIU_A1_HOLD=n
+  /// holds an overlapping pass at most n cycles, then sends it (option c);
+  /// CCV_MIU_A1_REASK=1 gates only re-asked passes, the known hits (option d).
+  const bool a1_fp_ = envIs("CCV_MIU_A1_FP", "1");
+  const bool a1_fp_firsts_ = !envIs("CCV_MIU_A1_FP_FIRSTS", "0");
+  const uint64_t a1_hold_ = [] {
+    const char *v = std::getenv("CCV_MIU_A1_HOLD");
+    return v && *v ? uint64_t(std::strtoull(v, nullptr, 10)) : uint64_t(0);
+  }();
+  const bool a1_reask_ = envIs("CCV_MIU_A1_REASK", "1");
   /// The sections this cycle's miu_rcu writes hold, every slot.
   unsigned rcu_secs_ = 0;
   uint64_t rcu_secs_at_ = ~uint64_t(0);
@@ -3868,14 +3879,6 @@ private:
       for (auto &[s, jp, idx] : firsts)
         if (jp && jp->lines[idx].sent) a1_secs |= footSecs(*jp);
     for (Job &j : jobs_) {
-      // MIU tab rev 319 (MA, re:MI-166): candidates oldest first; one that
-      // overlaps is skipped, not a stop, so a later disjoint one may go.
-      // Control pass-over-pass: the gate is skipped, so two slotted passes
-      // share a section; MIU's check below and RCU's RA-28 check catch it.
-      if (a1_fp_ && j.rec && (footSecs(j) & a1_secs) && !ctl("pass-over-pass")) {
-        pbin("pass_a1_fp_hold");
-        continue;
-      }
       // No pass leaves before A2's flops (h + 1), where a first pass leaves:
       // a load that lost its contract at A2 (drop_l0, drop_split, ...)
       // sends its lines from the same flops, never a cycle ahead of the
@@ -3924,10 +3927,27 @@ private:
           if (open != rate) idStall(open);
           break;
         }
-        if (a1_fp_ && j.rec && (footSecs(j) & a1_secs))
+        // With CCV_MIU_A1_FP=1 (MI-166..168 pricing): a pass that overlaps is
+        // skipped, not a stop, so a later disjoint one may go. Control
+        // pass-over-pass skips the gate, so two slotted passes share a
+        // section; MIU's check below and RCU's RA-28 check catch it.
+        if (a1_fp_ && j.rec && (footSecs(j) & a1_secs) && !ctl("pass-over-pass")) {
+          LineReq &lq = j.lines[idx];
+          bool gate = !a1_reask_ || lq.yielded;
+          if (gate && a1_hold_) {
+            if (!lq.a1_hold_from) lq.a1_hold_from = now_;
+            if (now_ - lq.a1_hold_from >= a1_hold_) gate = false;
+          }
+          if (gate) {
+            pbin("pass_a1_fp_hold");
+            continue;
+          }
+        }
+        if (a1_fp_ && j.rec && !a1_hold_ && !a1_reask_ && (footSecs(j) & a1_secs))
           k_.fail("miu: cycle %llu: a pass slotted at A1 shares GPR sections %x with a first pass or a pass "
                   "slotted before it (MIU tab rev 319, MI-166)",
                   (unsigned long long)now_, footSecs(j) & a1_secs);
+        j.lines[idx].a1_hold_from = 0;
         request(j, idx, s);
         if (j.rec) a1_secs |= footSecs(j);
       }
