@@ -28,8 +28,13 @@ and every other agent pulls its result.
    never holds the day's release for everyone else.
 3. The go-ahead: one row in the SW tab, **SWEEP-n**, quoting the summary:
    the release commit, its source commit, merged, dropped (owner and files)
-   and moved. One notice to every agent with a session (the register skill,
-   section 2), priority "later". That row is the signal: nothing else is.
+   and moved. That row is the signal: nothing else is. **A regular sweep
+   sends no notices** (Daniel, SW-8): every agent finds the row in its own
+   daily register read and merges it on its own schedule, so taking the
+   previous day's sweep is normal, and no agent is interrupted to pull.
+   The exception is a sweep carrying infrastructure the system needs at
+   once (SWEEP-3, TI-756): when Daniel, TI or IN names one, SW notifies every
+   agent with a session (the register skill, section 2), priority "later".
 4. SW's handoff (`.claude/handoff/SW.md`) and register bookmarks, then idle
    until tomorrow.
 
@@ -40,8 +45,9 @@ commits are merge commits, regen's commit and the release.
 ## What every other agent does instead
 
 - **No daily sweep of its own.** Its daily task keeps the register half and
-  drops the repository half. Instead, after SW's SWEEP-n notice (or at its
-  daily task, whichever comes first):
+  drops the repository half. Instead, at its daily task, its register read
+  looks at the SW tab's Sweeps table for the newest SWEEP-n, and if its
+  branch lacks that source (or on an exception sweep's notice, at once):
 
   ```
   git fetch origin release
@@ -82,27 +88,29 @@ is the default.
 
 ## Cadence and fallbacks
 
-- Daily, at SW's scheduled task. An urgent cross-agent change (an interface
+- Daily, at SW's scheduled task (Daniel, SW-8): one sweep a day, pushed
+  within 24 hours of the last, reliability before speed (it may run its
+  heavy sections serially, SW-7). Agents take it at their next daily read. An urgent cross-agent change (an interface
   change several blocks wait on) may ask SW for an extra sweep by a row with
   SW in Needs.
-- **The fallback is one agent, TI, never everyone** (Daniel, 2026-12-02). A
+- **The fallback is one agent, IN, never everyone** (Daniel, 2026-12-02; moved from IN to IN, the infrastructure agent, by Daniel, 2026-12-06). A
   release can stop because SW stalled, or because every session hit its usage
   limit at once; after a shared outage, a dozen agents starting full sweeps
   the moment usage resets is exactly the cost this process removes. So:
-  - Only TI may run the integrator sweep in SW's place. No other agent ever
+  - Only IN may run the integrator sweep in SW's place. No other agent ever
     does, however long the gap.
-  - TI does so only when SW has missed two of its own scheduled sweeps while
-    TI itself was active in between (TI turns ran, so the gap was not a shared
-    outage). If TI was out too, it waits: SW's next scheduled sweep after the
-    reset comes first, and TI checks again after that.
-  - Before it starts, TI writes a row in its tab claiming the sweep (no other
+  - IN does so only when SW has missed two of its own scheduled sweeps while
+    IN itself was active in between (IN turns ran, so the gap was not a shared
+    outage). If IN was out too, it waits: SW's next scheduled sweep after the
+    reset comes first, and IN checks again after that.
+  - Before it starts, IN writes a row in its tab claiming the sweep (no other
     sweep may be running: no SWEEP-n row newer than the claim, no SW row
     saying one is in flight), and notifies SW. SW, seeing a claim, does not
-    start its own until TI's SWEEP result lands.
+    start its own until IN's SWEEP result lands.
   - Meanwhile nobody is blocked: a usage outage cuts no new release, so the
     last two release sources stay the same and `release_check` keeps passing
     every agent's push. `CCV_RELEASE_LAG=3` is for a push that needs it
-    while TI's fallback sweep runs.
+    while IN's fallback sweep runs.
 - `release_check` passes when `origin/release` has no snapshot yet, and
   `CCV_RELEASE_CHECK=0` turns it off for a run (SW's own sweep does not call
   it; it makes the release).

@@ -1876,10 +1876,10 @@ int main(int argc, char **argv) {
       // lookup as the bound counts them, as MIU's credits would pace it
       // (the bench does not model request credits).
       const unsigned gap = v == 2 ? 6 : 2;
-      // The stream outlasts the bound (240 at MA rev 469, DI-162), so the
-      // control's starved waiter crosses it.
-      for (unsigned k = 1; k != 180; ++k) b.reqs[P + gap * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
-      b.run(P + 210 * gap);
+      // The stream outlasts the bound (404 at MA rev 476, DI-169; 240 at MA
+      // rev 469), so the control's starved waiter crosses it.
+      for (unsigned k = 1; k != 320; ++k) b.reqs[P + gap * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
+      b.run(P + 360 * gap);
       if (ignored) {
         EXPECT(refused(b, "past CCV_DCU_LOAD_QUEUE_BOUND"), "the control is refused");
         return;
@@ -1921,10 +1921,12 @@ int main(int argc, char **argv) {
       b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, pl)};
       unsigned id = 10;
       // Banks 1-4 on even cycles, 5-7 and 0 on odd ones: each bank at its rate.
-      for (uint64_t d = 2; d != 100; ++d)
+      // The stream outlasts the bound (216 at MA rev 476, DI-169), so the
+      // control's parked answer crosses it.
+      for (uint64_t d = 2; d != 300; ++d)
         for (unsigned s = 0; s != kSlots; ++s, ++id)
           b.reqs[T + d].push_back(rd(s, id, d % 2 ? (s == 3 ? o0 : l[5 + s]) : l[1 + s]));
-      b.run(T + 260);
+      b.run(T + 460);
       if (ctl) {
         EXPECT(refused(b, "past the response stage's bound"), "the control is refused");
         return;

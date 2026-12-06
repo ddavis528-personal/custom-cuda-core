@@ -36,7 +36,8 @@
 #            own-slot answers, then aged late answers, fill answers oldest
 #            buffer first, the other late answers; a slot's credit checked
 #            after the choice; the go's slot and its promise), and its
-#            control rbf (CCV_CTL_RARB_REREAD_BEFORE_FILL), which must fail
+#            controls rbf (CCV_CTL_RARB_REREAD_BEFORE_FILL) and leaduncounted
+#            (CCV_CTL_RARB_LEAD_UNCOUNTED, DI-169 (a)), which must fail
 #   dcu_park: test/dcu/park_tb.cpp, one bank's parked answers (DCU tab rev
 #            219, "Where the park, pin and level sit"; DI-153's write stages:
 #            the entries, the merge, the re-read request and its go, the cap,
@@ -199,6 +200,13 @@ done
 # (the DCU model's dcu-reread-before-fill); the gos must differ.
 test/dcu/cg-build.sh dcu_rarb_rbf "$B/dcu_rarb_rbf" >"$B/dcu_rarb_rbf.build.log" 2>&1
 control dcu_rarb_rbf rbf
+# A fill's lead counted from fcnt (MA on DI-169 (a)): left out, a go takes
+# a slot the fill's answers need; the gos must differ.
+test/dcu/cg-build.sh dcu_rarb_lu "$B/dcu_rarb_lu" >"$B/dcu_rarb_lu.build.log" 2>&1
+control dcu_rarb_lu leaduncounted
+# MA on DI-170: a fill holds every go at most CCV_DCU_FILL_HOLD cycles; held
+# one more, rarb_fill_hold fails.
+asserts hold_one_more dcu_rarb_h1 rarb_fill_hold --seed 1
 for seed in 1 2 3; do
   bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
 done
