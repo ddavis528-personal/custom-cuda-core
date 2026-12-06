@@ -913,7 +913,7 @@ void Core::decideMig(const In &in, Out &o) {
   // A normal drained registered at t binds the lowest free place at t + 1,
   // whether or not its commands go then (WA's F2; M2).
   for (unsigned w = 0; w != kCtx; ++w) {
-    if (!ctx_[w].bind_pend) continue;
+    if (!ctx_[w].bind_pend || inKill(w)) continue;
     if (!place_free_) {
       fail("warp %u drained, and PCA has no free place", w);
       post_.push_back([this, w] { ctx_[w].bind_pend = false; });
@@ -1760,7 +1760,11 @@ void Core::startKill(unsigned kind, uint32_t mask, uint32_t host_grids) {
     if (k_.brk != "kill-free") c.free_pend = false;
     c.activate_pend = false;
     c.dir0_pend = false;
-    c.bind_pend = false;
+    if (k_.brk == "kill-drops-bind") c.bind_pend = false;
+    // bind_pend stays: no bind goes for a killed context (decideMig), and
+    // endKill releases its reservation by it. Dropping it here left a
+    // PARKING context looking bound, so endKill freed a stale place and
+    // leaked the reservation (WI, the rau_ctx bench).
   }
   // Which grids end killed by it, and with what cause.
   auto mark = [&](unsigned e, unsigned cause) {

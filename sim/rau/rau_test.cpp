@@ -1105,6 +1105,47 @@ void testKillDropsFree() {
   REPORT_FAILS();
 }
 
+/// A kill that starts in the cycle a normal drained registers, before the
+/// bind: the reservation stays until the kill's end releases it, and no
+/// place is bound (kill-drops-bind: the bind dropped at the start, so the
+/// end frees a stale place and the reservation leaks; the invariants fail).
+void testKillKeepsBind() {
+  Knobs k;
+  k.evict_rule = true;
+  k.fallback = false;
+  Tb tb(k);
+  boot(tb);
+  GridDesc g;
+  g.T = 64;
+  sendGrid(tb, g);
+  tb.until([](const Out &o) { return o.fet_launch && o.fet_launch->warp == 1; });
+  Status s;
+  s.warp = 0;
+  s.stalled = true;
+  s.mlc_miss_seen = true;
+  s.retired = 100;
+  tb.next.status = s;
+  tb.step();
+  CHECK(tb.step().demote.has_value());
+  tb.step();
+  Drained d;
+  d.warp = 0;
+  d.arch_state_ready = true;
+  tb.next.drained = d;
+  Status f;
+  f.warp = 1;
+  f.fault_taken = true;
+  tb.next.status = f;   // the fault kill starts at this cycle's end
+  tb.step();
+  CHECK(!tb.step().mig);   // no bind, no direction 0, for a killed warp
+  for (int i = 0; i != 20; ++i) {
+    acks(tb, 1);
+    tb.step();
+  }
+  CHECK(tb.fails.empty());
+  REPORT_FAILS();
+}
+
 /// Parks warp 0 of a one-warp grid: trigger, demote, drained, direction 0,
 /// PCA's done, the free. With `restore`, both readies then the restore.
 void park(Tb &tb, bool miu, bool syu) {
@@ -2009,7 +2050,8 @@ int main(int argc, char **argv) {
                      {"wide-ctas", testWideCtas},
                      {"join-order", testJoinOrder},
                      {"decline-late", testDeclineLate},
-                     {"kill-marks-free", testKillMarksFree}};
+                     {"kill-marks-free", testKillMarksFree},
+                     {"kill-keeps-bind", testKillKeepsBind}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.
@@ -2017,7 +2059,7 @@ int main(int argc, char **argv) {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
                                 "cta-shared", "decline-same-cycle", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early", "kph-across-free",
+                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};

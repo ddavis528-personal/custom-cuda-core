@@ -33,6 +33,15 @@
 #     cntnow (the counters counting at j = 9, not a cycle later; WI-53 M2),
 #     each of which must fail; and the mutant CCV_MUT_STAGE_LATE (the entry
 #     copies written a cycle late; WI-53 R3), which must fail too.
+#   rau_ctx: test/rau/ctx_tb.cpp, the contexts, tier 1 and its ranks, the
+#     ready order, demotion and the fallback, migration and the places, the
+#     admission's sends, the slots' retire state and the counters against a
+#     value model of the model's context flow (with WI-61's alignments);
+#     controls kendlate (the kill's end a cycle late), kvopen (kv's cycle
+#     unmasked), norank (a release leaves the ranks), fbkill (the fallback
+#     counting through a kill) and ageorder (the pick by context, not CTA
+#     age), each of which must fail; and a second build at CONC = 0, which
+#     holds the migration cap's decline.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/rau-rtl; mkdir -p "$B"
@@ -87,4 +96,7 @@ control rau_intake nolead
 bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/tb"
 for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart cntnow; do control rau_admit $c; done
 mutant rau_admit CCV_MUT_STAGE_LATE
+bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
+for c in kendlate kvopen norank fbkill ageorder; do control rau_ctx $c; done
+bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
 exit $fail
