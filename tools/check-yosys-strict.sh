@@ -109,7 +109,7 @@ for fx in test/yosys/ys_*.sv; do
     bad "$m: read_slang" "no \"// Slang:\" line names its error"
     continue
   fi
-  if yosys -q -p "$(python3 tools/ccv_slang.py "$m" "$fx"); synth -top $m" \
+  if yosys -q -p "$(python3 tools/ccv_slang.py --synth --top "$m" "$fx"); synth -top $m" \
       >"$B/$m.slang.log" 2>&1; then
     bad "$m: read_slang and the shim refuse it" "it passed"
   elif grep -q "ERROR: .*$w" "$B/$m.slang.log"; then
@@ -118,7 +118,7 @@ for fx in test/yosys/ys_*.sv; do
     bad "$m: read_slang and the shim refuse it" "failed otherwise: $(grep -m1 ERROR "$B/$m.slang.log")"
   fi
 done
-if yosys -q -p "$(python3 tools/ccv_slang.py ys_clean test/yosys/ys_clean.sv); synth -top ys_clean" \
+if yosys -q -p "$(python3 tools/ccv_slang.py --synth --top ys_clean test/yosys/ys_clean.sv); synth -top ys_clean" \
     >"$B/ys_clean.slang.log" 2>&1; then
   say "ys_clean: read_slang and the shim pass clean RTL" "PASS"
 else

@@ -500,8 +500,10 @@ fi
 # gets measured on every run. If a Yosys upgrade widens what it accepts, the
 # rule is merely conservative; if one narrows it, this fails.
 if command -v yosys >/dev/null 2>&1; then
-  if yosys -q -p "read_verilog -sv -formal rtl/lint/reference_common_yosys.sv; \
-                  prep -top reference_common_yosys" >"$TMP/l26.log" 2>&1; then
+  # Through the read every flow makes (tools/ccv_slang.py, read_slang).
+  if yosys -q -p "$(python3 tools/ccv_slang.py --top reference_common_yosys \
+                    rtl/lint/reference_common_yosys.sv); prep -top reference_common_yosys" \
+       >"$TMP/l26.log" 2>&1; then
     say "yosys reads every form CCV-L26 permits" "PASS"
   else
     bad "yosys reads every form CCV-L26 permits" \

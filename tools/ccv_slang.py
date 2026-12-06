@@ -32,10 +32,15 @@ COMPAT = ["--allow-use-before-declare"]
 # made a 1-bit wire) is an error. A variable used and never assigned is
 # driven by its default, 'x, through a $buf, where read_verilog left it
 # undriven and warned: GUARD fails the read on any such buffer, on a copy of
-# the design (slang's own 'x, in a mux's untouched bits, is in no $buf).
+# the design (slang's own 'x, in a mux's untouched bits, is in no $buf;
+# a formal harness's own (* anyseq *) inputs were there before and are not
+# counted). As read_verilog's "is used but has no driver", only a used one:
+# opt_clean drops first a buffer that nothing reads (a variable declared for
+# an `ifdef that is off) with the $anyseq setundef gave it.
 STRICT = ["-Werror=implicit-net"]
-GUARD = ["design -save ccv_read", "setundef -anyseq t:$buf",
-         "select -set ccv_used_but_never_assigned t:$anyseq",
+GUARD = ["design -save ccv_read", "select -set ccv_anyseq_read t:$anyseq",
+         "setundef -anyseq t:$buf", "opt_clean",
+         "select -set ccv_used_but_never_assigned t:$anyseq @ccv_anyseq_read %d",
          "select -assert-none @ccv_used_but_never_assigned", "design -load ccv_read"]
 # One compilation unit, as Verilator and read_verilog read a file list: a
 # macro (an include guard) defined in one file holds in the next.
@@ -151,24 +156,47 @@ def probe_params(netlist):
 def read_cmd(files, top, params=None, defines=(), shells=(), formal=True, extra=()):
     """read_slang of `files`, with `shells` (already shell paths) as black
     boxes, `top` elaborated at `params`. FORMAL is defined as read_verilog
-    -formal's flows had it; SYNTHESIS is slang's default, as read_verilog's."""
+    -formal's flows had it, SYNTHESIS undefined as there; a synthesis read
+    (formal=False) keeps SYNTHESIS, slang's default as read_verilog's."""
     args = ["read_slang", "--unroll-limit=%d" % UNROLL] + UNIT + COMPAT + STRICT + list(extra)
     if formal:
-        args += ["-D", "FORMAL"]
+        # As read_verilog -formal: FORMAL in place of SYNTHESIS (the sim view
+        # of the ICG, a latch, is what a formal harness reads).
+        args += ["-D", "FORMAL", "-U", "SYNTHESIS"]
     for d in defines:
         args += ["-D", d]
     for i in INCLUDES:
         args += ["-I", i]
-    if top:
-        args += ["--top", top]
+    for t in ([top] if isinstance(top, str) else list(top or ())):
+        args += ["--top", t]
     for k, v in sorted((params or {}).items()):
         args += ["-G", "%s=%s" % (k, v)]
     return "; ".join([" ".join(args + list(shells) + list(files))] + GUARD)
 
 
+def main(argv):
+    """The one read, for the shell flows (check-yosys-strict, check-formal,
+    check-pca-formal, check-clockgate, check-1d): prints the Yosys command."""
+    import argparse
+    ap = argparse.ArgumentParser(prog="ccv_slang.py")
+    ap.add_argument("--top", action="append", required=True,
+                    help="repeat for several (a library cell read beside the design)")
+    ap.add_argument("--synth", action="store_true", help="no FORMAL define")
+    ap.add_argument("-D", dest="defines", action="append", default=[])
+    ap.add_argument("-I", dest="includes", action="append", default=[])
+    ap.add_argument("-G", dest="params", action="append", default=[])
+    ap.add_argument("--blackbox", action="append", default=[],
+                    help="a file read as empty (* blackbox *) shells")
+    ap.add_argument("files", nargs="+")
+    a = ap.parse_args(argv)
+    params = dict(kv.split("=", 1) for kv in a.params)
+    extra = []
+    for i in a.includes:
+        extra += ["-I", i]
+    return read_cmd(a.files, a.top, params, a.defines, shells(a.files, a.blackbox) if a.blackbox else (),
+                    formal=not a.synth, extra=extra)
+
+
 if __name__ == "__main__":
-    # tools/check-yosys-strict.sh: the read every flow makes, of one file.
     import sys
-    if len(sys.argv) != 3:
-        sys.exit("usage: ccv_slang.py <top> <file>")
-    print(read_cmd([sys.argv[2]], sys.argv[1], formal=False))
+    print(main(sys.argv[1:]))

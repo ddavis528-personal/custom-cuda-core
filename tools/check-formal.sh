@@ -81,26 +81,21 @@ prove_now() {
     -*)  # -A,-B,...: every assertion but those ending in A or B or ...
          local sel="" p
          for p in ${target//,/ }; do sel="$sel c:*${p#-}${sel:+ %u}"; done
-         keep="chformal -assert -remove t:\$assert$sel %i" ;;
-    *)   keep="chformal -assert -remove t:\$assert c:*$target %d" ;;
+         keep="chformal -assert -remove t:\$assert t:\$check %u$sel %i" ;;
+    *)   keep="chformal -assert -remove t:\$assert t:\$check %u c:*$target %d" ;;
   esac
-  local dflags=""
-  for x in $defs; do dflags="$dflags -D$x"; done
+  local sdefs=""
+  for x in $defs; do sdefs="$sdefs -D $x"; done
   cat >"$d/m.ys" <<YS
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/ccv_assert_pkg.sv
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/if/ccv_common_chk_credit.sv
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $rpt
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $nxt
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/common/ccv_common_cr_cnt.sv
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $go
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/common/ccv_common_cr_src.sv
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $dst
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/test/formal/fv_link.sv
-chparam -set N $n -set DEPTH $depth fv_link
+$(python3 $R/tools/ccv_slang.py --top fv_link $sdefs -G N=$n -G DEPTH=$depth \
+    $R/rtl/ccv_assert_pkg.sv $R/rtl/if/ccv_common_chk_credit.sv $rpt $nxt \
+    $R/rtl/common/ccv_common_cr_cnt.sv $go $R/rtl/common/ccv_common_cr_src.sv $dst \
+    $R/test/formal/fv_link.sv)
 prep -top fv_link
 hierarchy -smtcheck
 flatten
 $keep
+select -assert-min 1 t:\$assert t:\$check r:FLAVOR=assert %i %u
 chformal -cover -remove
 async2sync
 formalff -assume
@@ -143,22 +138,20 @@ prove_cg_now() {  # NAME "DEFINES" TARGET HQ HS HOLD [GATE_FILE] [ICG_FILE]
   local keep=""
   case "$target" in
     all) ;;
-    -*)  keep="chformal -assert -remove t:\$assert c:*${target#-} %i" ;;
-    *)   keep="chformal -assert -remove t:\$assert c:*$target %d" ;;
+    -*)  keep="chformal -assert -remove t:\$assert t:\$check %u c:*${target#-} %i" ;;
+    *)   keep="chformal -assert -remove t:\$assert t:\$check %u c:*$target %d" ;;
   esac
-  local dflags=""
-  for x in $defs; do dflags="$dflags -D$x"; done
-  local rv="read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated"
+  local sdefs=""
+  for x in $defs; do sdefs="$sdefs -D $x"; done
   cat >"$d/m.ys" <<YS
-$rv $R/rtl/ccv_assert_pkg.sv
-$rv $R/rtl/if/ccv_common_chk_wake.sv
-$rv $icg
-$rv $gate
-$rv $R/test/formal/fv_clk_gate.sv
-chparam -set HQ $hq -set HS $hs -set HOLD $hold fv_clk_gate
+read_verilog -formal $R/test/formal/fv_gclk.v
+$(python3 $R/tools/ccv_slang.py --top fv_clk_gate $sdefs -G HQ=$hq -G HS=$hs -G HOLD=$hold \
+    $R/rtl/ccv_assert_pkg.sv $R/rtl/if/ccv_common_chk_wake.sv $icg $gate \
+    $R/test/formal/fv_clk_gate.sv)
 prep -top fv_clk_gate
 flatten
 $keep
+select -assert-min 1 t:\$assert t:\$check r:FLAVOR=assert %i %u
 chformal -cover -remove
 clk2fflogic
 setundef -undriven -anyseq
@@ -194,19 +187,16 @@ prove_secded_now() {  # NAME K "DEFINES" TARGET [ENC] [SYN] [FIX] [INC]
   local d="$B/$name"
   mkdir -p "$d"
   local keep=""
-  [ "$target" = all ] || keep="chformal -assert -remove t:\$assert c:*$target %d"
-  local dflags=""
-  for x in $defs; do dflags="$dflags -D$x"; done
-  local rv="read_verilog -sv -formal $dflags -I$inc -I$R/rtl/include -I$R/rtl/generated"
+  [ "$target" = all ] || keep="chformal -assert -remove t:\$assert t:\$check %u c:*$target %d"
+  local sdefs=""
+  for x in $defs; do sdefs="$sdefs -D $x"; done
   cat >"$d/m.ys" <<YS
-$rv $enc
-$rv $syn
-$rv $fix
-$rv $R/test/formal/fv_secded.sv
-chparam -set K $k fv_secded
+$(python3 $R/tools/ccv_slang.py --top fv_secded $sdefs -I $inc -G K=$k \
+    $enc $syn $fix $R/test/formal/fv_secded.sv)
 prep -top fv_secded
 flatten
 $keep
+select -assert-min 1 t:\$assert t:\$check r:FLAVOR=assert %i %u
 chformal -cover -remove
 setundef -undriven -anyseq
 setattr -unset keep
@@ -280,6 +270,14 @@ for n in 0 1 2; do
       bad "bounded response, N=$n" "$r ($B/response_n$n/abc.log)"
   fi
 done
+
+# -- a target that names no assertion is an error, never a proof ---------------
+# Each proof keeps the assertions its target names and asserts one is left
+# (Yosys 0.39+ makes them $check cells, which a selection of t:$assert alone
+# misses: every target then named nothing, or everything).
+r=$(prove "no_target" 0 $LOOP "" no_such_assertion)
+[ "$r" = error ] && say "a proof whose target names no assertion" "refused (error)" ||
+  bad "a proof whose target names no assertion" "$r: an error, not a verdict, is due"
 
 # -- full bandwidth at the credit-loop depth, and not one short -----------------
 for n in 0 1 2; do
