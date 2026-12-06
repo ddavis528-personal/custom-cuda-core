@@ -590,21 +590,26 @@ module rau_admit #(
   logic [WGR-1:0] hcg_ca02h;
   logic [WBC-1:0] hcb_ca02h;
   logic [WCT-1:0] hcf_ca02h, hcc_ca02h;
+  // C7's thermometer: each entry's decoded from its own copy, then the head's
+  // taken, so the decode stays off the head select's path
+  logic [BMAX-1:0] hct_ca02h;
   always_comb begin
     hcw_ca02h = '0; hcg_ca02h = '0; hcb_ca02h = '0; hcf_ca02h = '0; hcc_ca02h = '0;
+    hct_ca02h = '0;
     for (int e = 0; e < NG; e++)
       if (hs_q_ca02h[e]) begin
         hcw_ca02h |= ew_q_ca02h[e];  hcg_ca02h |= egr_q_ca02h[e]; hcb_ca02h |= ebc_q_ca02h[e];
         hcf_ca02h |= efc_q_ca02h[e]; hcc_ca02h |= ecc_q_ca02h[e];
+        hct_ca02h |= BMAX'((32'd1 << ebc_q_ca02h[e]) - 32'd1);
       end
     if (esv_q_ca02h && (ese_q_ca02h & hs_q_ca02h) != '0) begin
       hcw_ca02h = esw_q_ca02h; hcg_ca02h = esg_q_ca02h; hcb_ca02h = esb_q_ca02h;
       hcf_ca02h = esf_q_ca02h; hcc_ca02h = esc_q_ca02h;
+      hct_ca02h = BMAX'((32'd1 << esb_q_ca02h) - 32'd1);
     end
   end
   wire hd_en_ca02h = w1_en_ca02h | hchg_q_ca02h;
   wire [BMAX-1:0] thw_ca01h = BMAX'((32'd1 << acc_bar_ca01h) - 32'd1);
-  wire [BMAX-1:0] thc_ca02h = BMAX'((32'd1 << hcb_ca02h) - 32'd1);
   always_ff @(posedge rau_core_clk) begin
     if (hd_en_ca02h) begin
       if (w1_en_ca02h) begin
@@ -616,7 +621,7 @@ module rau_admit #(
         hw_q_ca02h  <= hcw_ca02h;
         hgr_q_ca02h <= hcg_ca02h;
         hbc_q_ca02h <= hcb_ca02h;
-        for (int k = 0; k < 4; k++) hth_q_ca02h[k] <= thc_ca02h;
+        for (int k = 0; k < 4; k++) hth_q_ca02h[k] <= hct_ca02h;
       end
     end
   end
