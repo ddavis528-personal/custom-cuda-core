@@ -12,6 +12,8 @@ in both hosts since M0 (RA, 2026-11-04), and `CCV_RCU_IMPL=stub` selects the stu
 **An MIU and DCU architecture session (MA) starts at `docs/miu-arch.md`** (DA
 tab revs 117-118, 2026-11-10; MI and DI implement them); the skeleton's MIU and
 DCU stay the stubs until MA's Phase 1 resource model lands (miu-arch.md section 7).
+**The infrastructure agent (IN) starts at `.claude/handoff/IN.md`** (Daniel,
+2026-12-06).
 **The sweep integrator (SW) starts at `docs/sweep-integrator.md` and
 `.claude/handoff/SW.md`** (Daniel, 2026-12-02).
 **An MIU model session (MI) starts at `docs/miu-impl.md`, a DCU model session
@@ -299,11 +301,30 @@ runs from `/home/user` until the session-home skill installs it there;
 
 ## Sessions working side by side
 
-- The top-level session owns `schema/`, `params/`, `tools/`, `rtl/top/` and
-  the block stubs.
+- The top-level session (TI) owns the interface and its contract (Daniel,
+  2026-12-06): `schema/`, `params/`, `rtl/top/`, `rtl/common`, `rtl/clk`,
+  `rtl/macro`, the block stubs, the generators that turn the sources of
+  truth into code (every `tools/gen-*` but `gen-walkthrough.py`, with
+  `genout.py`, `ccv_schema.py` and `ccv_links.py`), the interface and top
+  checks (`check-if`, `check-top*`, `check-links`, `check-phys`,
+  `check-isa-params.py`), the skeleton and kernel checks (`check-skel`,
+  `check-kernel`, `check-sv-hosted`, and the few more `.claude/handoff/IN.md`
+  names) and the compiler pin.
+- The infrastructure agent (IN) owns the gate and the flow (Daniel,
+  2026-12-06): the rest of `tools/` (`verify.sh` and its sections,
+  `gate-scope.py`, the gate, push, wait, resume, export and cache tools,
+  check-cg, check-ngd and `heavy-units.json`, `lint-rtl.py` and its
+  ratchet baselines, the formal flow, the sweep and release tools, the
+  toolchain), `.github/`, the register's `notice.py`, `.claude/hooks`,
+  `.claude/agents` and the fallback sweep. `.claude/handoff/IN.md` lists
+  the split file by file. A change that needs both (a new channel kind with
+  its gate check) is made by TI, which names IN in its row; a block's new
+  gate section is IN's to add. The coding-style rules the checks enforce
+  stay Daniel's and the architects'.
 - A per-block session owns its own model files.
-- An interface change is a row for the top-level session to apply. It is
-  never a direct schema edit from a per-block session.
+- An interface change is a row for TI to apply, never a direct schema edit
+  from a per-block session; a gate, lint, formal, sweep or CI request is a
+  row for IN.
 
 ## The cross-agent register
 
