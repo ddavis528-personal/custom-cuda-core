@@ -152,6 +152,9 @@ unsigned long long fills = 0, brfills = 0;   // fills checked, branches among th
 // nop lane's too) and whether they are checked (a stop drops them).
 struct FillDue { std::vector<Core::RobLog::Alloc> a; std::vector<bool> real; };
 std::vector<FillDue> fdue;
+// decq's fill read (OA 624-626): each candidate's fill payload as the take's
+// cycle sets it, driven on c_fl a cycle later.
+std::vector<uint8_t> cfl_cur, cfl_prev;
 std::vector<std::vector<uint64_t>> late_f;   // late-fill: the last step's payloads, by candidate   // the code table the RTL was built with (default settings)
 
 template <typename T> void setBit(T &w, unsigned i, bool v) {
@@ -468,12 +471,12 @@ void randomCandidates() {
     // scenario sets only the taken ones (setPay), so their 117 bits a
     // candidate don't swamp its input activity (CG-3: idle < medium < high).
     if (!cg.on())
-      for (unsigned b = 0; b < FW; b += 32) setField(dut->c_f_cq01h, c * FW + b, std::min(32u, FW - b), unsigned(rng()));
+      for (unsigned b = 0; b != FW; ++b) cfl_cur[c * FW + b] = rng() & 1u;
   }
 }
 
-// A head's fill payload (ooe_ren2's, lsb first): pc[47:1], the group mask,
-// imm, ilen, pred_taken, ret, mem_kind. A branch's ilen and imm from its
+// A head's fill payload (ooe_ren2's, lsb first): pc[47:32], pc[31:1], the
+// group mask, imm, ilen, pred_taken, ret, mem_kind. A branch's ilen and imm from its
 // fall-through and target; a store's mem_kind 1, another memop's not.
 std::vector<uint64_t> fillPay(const Core::RobLog::Alloc &a) {
   const uint64_t pc = (uint64_t(a.epchi) << 32) | (uint64_t(a.pclo) << 1);
@@ -486,13 +489,14 @@ std::vector<uint64_t> fillPay(const Core::RobLog::Alloc &a) {
   unsigned mk = rng() & 3;
   if (a.store) mk = 1;
   else if (a.mem && mk == 1) mk = 2;
-  // {mk2, ret, ptaken, ilen2, imm32, gmask32, pc47} as two 64-bit words.
+  // {mk2, ret, ptaken, ilen2, imm32, gmask32, pc31:1, pc47:32} as two 64-bit words.
   std::vector<uint64_t> f(2, 0);
   auto put = [&](unsigned lsb, unsigned n, uint64_t v) {
     for (unsigned b = 0; b != n; ++b)
       if ((v >> b) & 1u) f[(lsb + b) / 64] |= uint64_t(1) << ((lsb + b) % 64);
   };
-  put(0, 47, pc >> 1);
+  put(0, 16, pc >> 32);
+  put(16, 31, pc >> 1);
   put(47, 32, a.br ? a.gmask : a.egmask);
   put(79, 32, imm);
   put(111, 2, ilen);
@@ -502,7 +506,7 @@ std::vector<uint64_t> fillPay(const Core::RobLog::Alloc &a) {
   return f;
 }
 void setPay(unsigned c, const std::vector<uint64_t> &f) {
-  for (unsigned b = 0; b != FW; ++b) setBit(dut->c_f_cq01h, c * FW + b, (f[b / 64] >> (b % 64)) & 1u);
+  for (unsigned b = 0; b != FW; ++b) cfl_cur[c * FW + b] = (f[b / 64] >> (b % 64)) & 1u;
 }
 
 // A renamed head's Rename 2 attributes (ooe_rename's c_x).
@@ -594,10 +598,21 @@ void checkFills(const FillDue &d) {
       eq("fill prediction", getBit(dut->fl_ptaken_cq04h, k), a.ptaken);
       eq("fill ret", getBit(dut->fl_ret_cq04h, k), a.ret);
       eq("fill group mask", getField(dut->fl_gmask_cq04h, k * 32, 32), a.gmask);
-      eq("fill fall-through", getField64(dut->fl_pcn_cq04h, k * 48, 48), a.pcn & PCM);
-      eq("fill target", getField64(dut->fl_tgt_cq04h, k * 48, 48), a.tgt & PCM);
       eq("fill pc[47:32]", getField(dut->fl_pchi_cq04h, k * 16, 16), a.pchi);
     }
+  }
+}
+
+// The late fields (OA 626): a branch's fall-through and taken target, a
+// cycle after its other fill fields.
+void checkLate(const FillDue &d) {
+  for (unsigned k = 0; k != R && k != d.a.size(); ++k) {
+    if (!d.real[k] || !d.a[k].br) continue;
+    const auto &a = d.a[k];
+    if (getField64(dut->fl_pcn_cq05h, k * 48, 48) != (a.pcn & PCM))
+      fail("fill fall-through", k, 0, unsigned(getField64(dut->fl_pcn_cq05h, k * 48, 48)), unsigned(a.pcn));
+    if (getField64(dut->fl_tgt_cq05h, k * 48, 48) != (a.tgt & PCM))
+      fail("fill target", k, 0, unsigned(getField64(dut->fl_tgt_cq05h, k * 48, 48)), unsigned(a.tgt));
   }
 }
 
@@ -670,6 +685,10 @@ void step(const Cycle &P, const Cycle &N) {
   dut->flr_cq01h = P.ev.rs_late_prev[0];
   dut->flm_cq01h = P.ev.rs_late_prev[1];
   dut->rsf_l_cq00h = N.ev.rs_prompt[0] || N.ev.rs_prompt[1] || N.ev.rs_late_prev[0] || N.ev.rs_late_prev[1];
+  // Last cycle's take's fill read, then this cycle's candidates.
+  cfl_cur.assign(NC * FW, 0);
+  if (cfl_prev.size() == NC * FW)
+    for (unsigned b = 0; b != NC * FW; ++b) setBit(dut->c_fl_cq03h, b, cfl_prev[b] != 0);
   randomCandidates();
   // The lanes' allocations, one a lane in lane order (a nop lane's too).
   const bool have_a = P.a.size() == g.lanes.size();
@@ -798,12 +817,15 @@ void step(const Cycle &P, const Cycle &N) {
   // The fills of the take two edges back.
   // (The take's edge, then this one: the step before's fills.)
   if (!fdue.empty()) checkFills(fdue.back());
+  if (fdue.size() >= 2) checkLate(fdue[fdue.size() - 2]);
   {
     FillDue d;
     d.a = P.a;
     for (unsigned k = 0; k != g.lanes.size(); ++k) d.real.push_back(lane[k] != nullptr);
-    fdue.assign(1, d);
+    fdue.push_back(d);
+    if (fdue.size() > 2) fdue.erase(fdue.begin());
   }
+  cfl_prev = cfl_cur;
 
   // ooe_rendep's stage register: the group a step back, its group ahead two.
   if (!past.empty()) compareRows(past.back(), past.size() >= 2 ? &past[past.size() - 2] : nullptr);
@@ -895,6 +917,8 @@ void newCore(const Core &c) {
   prev_ret.clear();
   past.clear();
   fdue.clear();
+  cfl_cur.clear();
+  cfl_prev.clear();
   late_f.clear();
   core_steps = 0;
   // The flopped reset (RST-1), as go_tb's: its last edge is the model's

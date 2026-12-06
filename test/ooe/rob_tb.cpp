@@ -38,6 +38,13 @@
 // and drop-killed-fill (the fill of an entry squashed before it landed
 // never comes: its names are never freed), run mispredicting.
 //
+// The fill read (OA 625, OA 626): pc[31:1] and the group mask come a cycle
+// after the take (decq's fill read), the fall-through and taken targets at
+// the take + 3, a cycle after the other fill fields. Controls: al-take (pc
+// and mask in the take's cycle) and al-late (two cycles after it), which
+// the fault record's pc and mask catch, and pcn-late (the targets at the
+// take + 4, run mispredicting), which the redirect's target catches.
+//
 // Slice 3 (OI rev 304, OA rev 362): ccv_ooe_miu_retire's port WID is the
 // slot's own (commit_per_slot 1), so the window takes one store a cycle and
 // the commit leaves from the retire-stage register: last cycle's commits
@@ -209,6 +216,12 @@ struct Cyc {
 // The allocations of the last cycles, newest last: Rename 2 fills each two
 // cycles on (fill-late: three).
 std::deque<std::vector<Core::RobLog::Alloc>> hist;
+// The fills as driven, lane by lane, newest last: the late fields (OA 626)
+// are the previous cycle's lanes'.
+std::deque<std::vector<Core::RobLog::Alloc>> fl_hist;
+// The allocations as driven, newest last: pc[31:1] and the group mask come
+// from decq's fill read a cycle after the take (OA 625).
+std::deque<std::vector<Core::RobLog::Alloc>> al_hist;
 size_t fillLag() { return 2; }
 
 // The bench's per-entry tables are indexed by rob_tag (slot in the high
@@ -388,6 +401,8 @@ void resetRtl() {
   redirReset();
   dut->lead_off = control == "rd-unled" ? 1 : control == "ckf-unled" ? 2 : 0;
   hist.clear();
+  fl_hist.clear();
+  al_hist.clear();
   br_of.assign(NT, Core::RobLog::Alloc());
   alloc_cyc.assign(NT, 0);
   killed.assign(NT, 0);
@@ -459,11 +474,43 @@ void driveFills(const std::vector<Core::RobLog::Alloc> &alloc) {
       setBit(dut->fl_ptaken_cq02h, l, a.ptaken);
       setBit(dut->fl_ret_cq02h, l, a.ret);
       setField64(dut->fl_gmask_cq02h, l * 32, 32, a.gmask);
-      setField64(dut->fl_pcn_cq02h, l * PCW, PCW, a.pcn & PCM);
-      setField64(dut->fl_tgt_cq02h, l * PCW, PCW, a.tgt & PCM);
       setField(dut->fl_pchi_cq02h, l * 16, 16, a.pchi);
       ++l;
     }
+    fl_hist.push_back(fl);
+  } else {
+    fl_hist.push_back({});
+  }
+  if (fl_hist.size() > 3) fl_hist.pop_front();
+  // The late fields (OA 626): the fall-through and taken targets a cycle
+  // after the other fields, at the take + 3; pcn-late: at the take + 4.
+  const size_t back = control == "pcn-late" ? 3 : 2;
+  if (fl_hist.size() >= back) {
+    unsigned l = 0;
+    for (const auto &a : fl_hist[fl_hist.size() - back]) {
+      if (l == A) break;
+      setField64(dut->fl_pcn_cq02h, l * PCW, PCW, a.pcn & PCM);
+      setField64(dut->fl_tgt_cq02h, l * PCW, PCW, a.tgt & PCM);
+      ++l;
+    }
+  }
+}
+
+// pc[31:1] and the group mask (OA 625): the allocations a cycle before,
+// lane j its slot's j-th; al-take drives them in the take's cycle, al-late
+// two cycles after it (both must fail).
+void driveAlLate(const std::vector<Core::RobLog::Alloc> &alloc) {
+  al_hist.push_back(alloc);
+  if (al_hist.size() > 3) al_hist.pop_front();
+  const size_t back = control == "al-take" ? 1 : control == "al-late" ? 3 : 2;
+  if (al_hist.size() < back) return;
+  std::vector<unsigned> n(S, 0);
+  for (const auto &a : al_hist[al_hist.size() - back]) {
+    if (a.slot >= S || n[a.slot] == A) continue;
+    const unsigned al = a.slot * A + n[a.slot];
+    setField(dut->al_pc_cq02h, al * 31, 31, a.pclo);
+    setField(dut->al_gm_cq02h, al * 32, 32, a.egmask);
+    ++n[a.slot];
   }
 }
 
@@ -500,9 +547,7 @@ void drive(const Cyc &c, const Cyc &nx) {
     const unsigned al = a.slot * A + n[a.slot];
     setBit(dut->al_flt_cq02h, al, a.fault && control != "no-fault");
     setField(dut->al_cause_cq02h, al * CW, CW, a.cause ^ (control == "fault-cause" ? 1u : 0u));
-    setField(dut->al_pc_cq02h, al * 31, 31, a.pclo);
     setField(dut->al_pchi_cq02h, al * 16, 16, a.epchi);
-    setField(dut->al_gm_cq02h, al * 32, 32, a.egmask);
     br_of[tagOf(a.slot, a.idx)] = a;
     alloc_cyc[tagOf(a.slot, a.idx)] = c.n;
     ++n[a.slot];
@@ -510,6 +555,7 @@ void drive(const Cyc &c, const Cyc &nx) {
     nops += a.nop;
   }
   for (unsigned s = 0; s != S; ++s) setField(dut->al_n_cq02h, s * LA, LA, n[s]);
+  driveAlLate(r.alloc);
   driveFills(r.alloc);
   // The RS's events, per entry.
   unsigned s, i;
@@ -897,11 +943,13 @@ void hook(const Core &c) {
       // registered from the last compared cycle (a squash's redirect lead,
       // the squash itself slice 2's next part) and its payload.
       clearInputs();
+      driveAlLate({});
       driveFills({});
       dut->eval();
       checkRes(have_prev ? &prev : nullptr, have_prev2 ? &prev2 : nullptr);
       tick();
       clearInputs();
+      driveAlLate({});
       driveFills({});
       dut->eval();
       checkRes(nullptr, have_prev ? &prev : nullptr);
@@ -966,7 +1014,8 @@ int main(int argc, char **argv) {
   // drawn (right-always needs mispredicts to miss).
   // The squash's controls need squashes.
   const bool sq_control = control == "no-miu" || control == "no-store" || control == "drop-killed-fill" ||
-                          control.rfind("redir-", 0) == 0 || control == "rd-unled";   // ooe_redir's need redirects
+                          control.rfind("redir-", 0) == 0 || control == "rd-unled" ||   // ooe_redir's need redirects
+                          control == "pcn-late";                                         // and the late targets'
   ooeTestPredictAll(std::getenv("ROB_MISPREDICT") == nullptr && control != "right-always" && !sq_control);
   const int model_fails = (cg.on() ? 0 : ooeTestDirectedHookedWith(hook, robConfig)) +
                           cg.run(seeds, nullptr, hook, robConfig);

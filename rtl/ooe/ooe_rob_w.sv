@@ -119,6 +119,9 @@ module ooe_rob_w #(
   // Slice 4 (faults, OI-125): what the allocation writes of each entry for
   // the fault record, lane j into entry tail + j: a rename-time fault (no
   // no-op: al_nop clear, it never completes) and its cause, pc[31:1], pc[47:32] and the group mask.
+  // pc[31:1] and the group mask come a cycle later (OA 625, re:OI-336):
+  // decq's fill read, the cycle after the take, lane j its slot's j-th
+  // taken entry, written straight into the entries (no staging register).
   input  logic [S*A-1:0]      al_flt_cq02h,
   input  logic [S*A*CW-1:0]   al_cause_cq02h,
   input  logic [S*A*31-1:0]   al_pc_cq02h,
@@ -147,7 +150,9 @@ module ooe_rob_w #(
   input  logic [A-1:0]        fl_pfree_cq02h,  // the old predicate name is freed (not the zero one)
   // A branch's fill (slice 2): its checkpoint and the record its resolution
   // reads: the prediction, its group's lanes, the fall-through and taken
-  // targets, a ret's pc[47:32].
+  // targets, a ret's pc[47:32]. The fall-through and taken targets come a
+  // cycle after the other fields (OA 626, re:OI-337: Rename 2 adds them a
+  // cycle on), the cycle the record is written from the fill register.
   input  logic [A-1:0]        fl_br_cq02h,
   input  logic [A*LK-1:0]     fl_ckpt_cq02h,
   input  logic [A-1:0]        fl_ptaken_cq02h,
@@ -1477,12 +1482,12 @@ module ooe_rob_w #(
   // cycle the fields are in flight, the head's fault check reads the
   // staged bit (fle); its record is read a cycle after the take, by when
   // the entry holds them.
+  // pc[31:1] and the group mask need no staging (OA 625): they arrive the
+  // cycle the staged lanes are written, from decq's fill read.
   logic [S*D-1:0]    ae_en_cq02h;
   logic [S*D-1:0]    ast_cq02h;                 // the tail the staged lanes start at
   logic [S*A-1:0]    asf_cq02h;
   logic [S*A*CW-1:0] asc_cq02h;
-  logic [S*A*31-1:0] asp_cq02h;
-  logic [S*A*32-1:0] asg_cq02h;
   logic [S-1:0]      asl_en_cq02h;
   logic [S*D-1:0]    af_d_cq02h, fle_cq02h;  // fle: each entry's fault, the staged one while in flight
   logic [S*D*CW-1:0] ac_d_cq02h;
@@ -1498,8 +1503,8 @@ module ooe_rob_w #(
         for (int i = 0; i < D; i++) begin
           af_d_cq02h[s * D + i]               = af_d_cq02h[s * D + i] | (aw_cq02h[i] & asf_cq02h[s * A + j]);
           ac_d_cq02h[(s * D + i) * CW +: CW]  = ac_d_cq02h[(s * D + i) * CW +: CW] | ({CW{aw_cq02h[i]}} & asc_cq02h[(s * A + j) * CW +: CW]);
-          ap_d_cq02h[(s * D + i) * 31 +: 31]  = ap_d_cq02h[(s * D + i) * 31 +: 31] | ({31{aw_cq02h[i]}} & asp_cq02h[(s * A + j) * 31 +: 31]);
-          ag_d_cq02h[(s * D + i) * 32 +: 32]  = ag_d_cq02h[(s * D + i) * 32 +: 32] | ({32{aw_cq02h[i]}} & asg_cq02h[(s * A + j) * 32 +: 32]);
+          ap_d_cq02h[(s * D + i) * 31 +: 31]  = ap_d_cq02h[(s * D + i) * 31 +: 31] | ({31{aw_cq02h[i]}} & al_pc_cq02h[(s * A + j) * 31 +: 31]);
+          ag_d_cq02h[(s * D + i) * 32 +: 32]  = ag_d_cq02h[(s * D + i) * 32 +: 32] | ({32{aw_cq02h[i]}} & al_gm_cq02h[(s * A + j) * 32 +: 32]);
         end
       end
     end
@@ -1512,8 +1517,6 @@ module ooe_rob_w #(
         ast_cq02h[gs * D +: D]                <= toh_eff_cq02h[gs * D +: D];
         asf_cq02h[gs * A +: A]                <= al_flt_cq02h[gs * A +: A];
         asc_cq02h[gs * A * CW +: A * CW]      <= al_cause_cq02h[gs * A * CW +: A * CW];
-        asp_cq02h[gs * A * 31 +: A * 31]      <= al_pc_cq02h[gs * A * 31 +: A * 31];
-        asg_cq02h[gs * A * 32 +: A * 32]      <= al_gm_cq02h[gs * A * 32 +: A * 32];
       end
     end
   end
@@ -1923,10 +1926,11 @@ module ooe_rob_w #(
   // fill's branch fields, so its enable is from this module's flops (CG-5);
   // a done reads it no earlier than two cycles after the fill (asserted).
   localparam int RW = 1 + 1 + 32 + PCW + PCW + 16;   // ptaken, ret, gmask, pcn, tgt, pchi
+  localparam int FPW = RW - 2 * PCW;                 // what the fill register holds of it: pcn and tgt come at the write
   logic [A-1:0]      fp_v_cq02h;                    // the fill register: this slot's branch lane
   logic [A-1:0]      fp_k_cq02h;                    //   and its fill was killed (applied a cycle later, off fl_m's path)
   logic [A*LK-1:0]   fp_ck_cq02h;
-  logic [A*RW-1:0]   fp_rec_cq02h;
+  logic [A*FPW-1:0]  fp_rec_cq02h;                  // ptaken, ret, gmask, pchi
   logic              fp_q_cq02h;                    // the register holds a branch
   // Clocked on the branch-fill lead (a fill without a branch leaves it).
   logic              fbr_en_cq02h;
@@ -1944,9 +1948,8 @@ module ooe_rob_w #(
       fp_k_cq02h    <= fk_cq02h;
       fp_ck_cq02h   <= fl_ckpt_cq02h;
       for (int l = 0; l < A; l++)
-        fp_rec_cq02h[l * RW +: RW] <= {fl_ptaken_cq02h[l], fl_ret_cq02h[l], fl_gmask_cq02h[l * 32 +: 32],
-                                       fl_pcn_cq02h[l * PCW +: PCW], fl_tgt_cq02h[l * PCW +: PCW],
-                                       fl_pchi_cq02h[l * 16 +: 16]};
+        fp_rec_cq02h[l * FPW +: FPW] <= {fl_ptaken_cq02h[l], fl_ret_cq02h[l], fl_gmask_cq02h[l * 32 +: 32],
+                                         fl_pchi_cq02h[l * 16 +: 16]};
     end
   end
   logic [S*NK-1:0]    rw_en_cq02h;                  // record (s, c) written at this edge
@@ -1958,7 +1961,11 @@ module ooe_rob_w #(
       for (int l = 0; l < A; l++)
         if (fp_v_cq02h[l] && !fp_k_cq02h[l] && fp_ck_cq02h[l * LK +: LK] == LK'(r % NK)) begin   // S is 1: every record this slot's
           rw_en_cq02h[r] = fp_q_cq02h;
-          rw_nx_cq02h[r * RW +: RW] = rw_nx_cq02h[r * RW +: RW] | fp_rec_cq02h[l * RW +: RW];
+          // The late fields straight from Rename 2's register at the held
+          // lane (OA 626): this cycle's fl_pcn/fl_tgt are fp's lanes'.
+          rw_nx_cq02h[r * RW +: RW] = rw_nx_cq02h[r * RW +: RW] |
+            {fp_rec_cq02h[l * FPW + 16 +: FPW - 16], fl_pcn_cq02h[l * PCW +: PCW], fl_tgt_cq02h[l * PCW +: PCW],
+             fp_rec_cq02h[l * FPW +: 16]};
         end
   end
   for (genvar gr = 0; gr < S * NK; gr++) begin : g_rec
@@ -2473,6 +2480,24 @@ module ooe_rob_w #(
   // A fill with a branch had its lead (the records are clocked on it).
   `CCV_ASSERT(branch_fill_lead, !(fl_q_cq02h && |(fl_v_cq02h & fl_br_cq02h & ~fl_nop_cq02h)) || fb_q_cq02h)
   `CCV_ASSERT(branch_record_written, !bo_early_cq02h)
+  // The late fields (OA 626, re:OI-337): the redirect reads a record's pcn
+  // and tgt only once their write has landed: never while its branch's
+  // fill is in Rename 2's register or its record is written at this edge.
+  // (Retirement, kill and drain resume and the walk read no record: pc is
+  // the entry's pcl, written from the fill read.)
+  logic [S*NK-1:0] rpend_cq02h;
+  logic            rp_early_cq03h;
+  always_comb begin
+    rpend_cq02h = rw_en_cq02h;
+    for (int l = 0; l < A; l++)
+      if (fl_q_cq02h && fl_m_cq02h[l] && fl_br_cq02h[l] && !fl_nop_cq02h[l])
+        rpend_cq02h[fl_ckpt_cq02h[l * LK +: LK]] = 1'b1;   // S is 1
+    rp_early_cq03h = 1'b0;
+    for (int s = 0; s < S; s++)
+      for (int c = 0; c < NK; c++)
+        if (rd_q_cq03h[s] && rd_ckpt_nx_cq03h[s * LK +: LK] == LK'(c) && rpend_cq02h[s * NK + c]) rp_early_cq03h = 1'b1;
+  end
+  `CCV_ASSERT(late_record_landed, !rp_early_cq03h)
   // The go's no-op bits are zero past its count (the window reads them
   // without it), and at most two cycles' allocations wait for their fill.
   logic [S-1:0] nop_past_cq02h, uf_over_cq02h;
