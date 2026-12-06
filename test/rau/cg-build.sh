@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Builds a RAU RTL unit's bench (test/rau/cg-units.json) under Verilator,
 # assertions on, at the unit's parameters.
-# Usage: test/rau/cg-build.sh <unit> <dir>   (the bench is <dir>/tb)
+# Usage: test/rau/cg-build.sh <unit> <dir> [CCV_MUT_<name>]   (the bench is <dir>/tb)
+# A CCV_MUT_ mutation (WI-53 R3) is built only by run-rtl.sh's mutant
+# controls, never by check-cg, check-ngd or the SV-hosted build.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-unit=$1 dir=$2
+unit=$1 dir=$2 mut=${3:-}
+case "$mut" in ""|CCV_MUT_*) ;; *) echo "cg-build: $mut is not a CCV_MUT_ mutation" >&2; exit 2 ;; esac
 mkdir -p "$dir"
 vl() {   # top, -G params, -CFLAGS extras, RTL files..., bench
   local top=$1 g=$2 d=$3; shift 3
-  verilator --cc --exe --build --trace -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style $g \
+  verilator --cc --exe --build --trace -j 0 -O2 --assert -Wno-fatal -Wno-lint -Wno-style $g ${mut:+-D$mut} \
     --top-module "$top" --Mdir "$dir" -o tb -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
     -CFLAGS "-std=c++17 -O2 -I$PWD/sim/generated $d" \
     "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ccv_assert_pkg.sv" "$@"

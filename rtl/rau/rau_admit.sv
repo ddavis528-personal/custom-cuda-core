@@ -560,15 +560,39 @@ module rau_admit #(
       esb_q_ca02h <= acc_bar_ca01h;
     end
   end
+  // The copies' write source: the staging register, or under the mutation
+  // control CCV_MUT_STAGE_LATE (WI-53 R3; never defined by a unit, an ngd
+  // run or the SV-hosted build) a second stage, a cycle later.
+  logic           wsv_ca02h;
+  logic [NG-1:0]  wse_ca02h;
+  logic [WCT-1:0] wsf_ca02h, wsc_ca02h;
+  logic [WW-1:0]  wsw_ca02h;
+  logic [WGR-1:0] wsg_ca02h;
+  logic [WBC-1:0] wsb_ca02h;
+`ifdef CCV_MUT_STAGE_LATE
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) wsv_ca02h <= 1'b0;
+    else          wsv_ca02h <= esv_q_ca02h;
+  end
+  always_ff @(posedge rau_core_clk) begin
+    wse_ca02h <= ese_q_ca02h; wsf_ca02h <= esf_q_ca02h; wsc_ca02h <= esc_q_ca02h;
+    wsw_ca02h <= esw_q_ca02h; wsg_ca02h <= esg_q_ca02h; wsb_ca02h <= esb_q_ca02h;
+  end
+`else
+  always_comb begin
+    wsv_ca02h = esv_q_ca02h; wse_ca02h = ese_q_ca02h; wsf_ca02h = esf_q_ca02h; wsc_ca02h = esc_q_ca02h;
+    wsw_ca02h = esw_q_ca02h; wsg_ca02h = esg_q_ca02h; wsb_ca02h = esb_q_ca02h;
+  end
+`endif
   for (genvar e = 0; e < NG; e++) begin : g_ent
-    wire ec_en_ca02h = esv_q_ca02h & ese_q_ca02h[e];
+    wire ec_en_ca02h = wsv_ca02h & wse_ca02h[e];
     always_ff @(posedge rau_core_clk) begin
       if (ec_en_ca02h) begin
-        efc_q_ca02h[e] <= esf_q_ca02h;
-        ecc_q_ca02h[e] <= esc_q_ca02h;
-        ew_q_ca02h[e]  <= esw_q_ca02h;
-        egr_q_ca02h[e] <= esg_q_ca02h;
-        ebc_q_ca02h[e] <= esb_q_ca02h;
+        efc_q_ca02h[e] <= wsf_ca02h;
+        ecc_q_ca02h[e] <= wsc_ca02h;
+        ew_q_ca02h[e]  <= wsw_ca02h;
+        egr_q_ca02h[e] <= wsg_ca02h;
+        ebc_q_ca02h[e] <= wsb_ca02h;
       end
     end
   end

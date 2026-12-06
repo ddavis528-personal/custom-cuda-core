@@ -120,7 +120,9 @@ struct Model {
   bool kqc = false, kfc = false, ccc = false;
   bool kpc = false, hchg = false;   // WI-53: the kill_req removal's cycle; the head's shape loading
   unsigned kphc = 0;
-  std::array<bool, kNCN> incq{};   // M2: the counters count a cycle after the search's end
+  std::array<bool, kNCN> incq{};
+  int pushe1 = -1;        // the entry pushed in the cycle before (WI-53 M5)
+  bool succ1 = false;     // an admission in the cycle before (kill_at_admv)   // M2: the counters count a cycle after the search's end
   int kins = -1;   // control killins: the entry inserted at a kill's edge
   unsigned cci = 0;
   bool le = false, rzp = true, rzd = false;
@@ -415,6 +417,16 @@ struct Model {
     const int nh = nord.empty() ? -1 : int(nord.front());
     const bool hchg_n = ord_en && nh != h && !w1;
     if (hchg_n && nh >= 0) hit("head_shape_load");
+    // M5: the new head pushed in this cycle (its shape from the staging
+    // register) or in the one before (from the copy just written)
+    const int pushe = (ins && in.acnt != 0) ? int(in.ae) : -1;
+    if (hchg_n && nh >= 0 && nh == pushe) hit("head_from_staging");
+    if (hchg_n && nh >= 0 && nh == pushe1 && nh != pushe) hit("head_from_fresh_copy");
+    pushe1 = pushe;
+    // R4: a kill in the cycle the admission's messages leave sees the new
+    // CTA (slive and sctaid are checked every cycle)
+    if (succ1 && in.kmay) hit("kill_at_admv");
+    succ1 = succ;
     if (hchg && sc == 0 && !ord.empty() && le && rzd) hit("start_held_head");
     ord = nord;
     // search count
@@ -563,6 +575,7 @@ struct World {
   std::array<uint64_t, kNG> acc_at{};
   std::array<bool, kNG> elive{};
   uint64_t apend_to = 0, kill_to = 0, zdone_last = 0, kv_grid = 0;
+  uint64_t quiet_to = 0;   // a spell with no new grids, so the order drains to one
   bool killing = false, dead = false, le = true, mc_done = false;
   unsigned lvl = 0xff, load = 50, kills = 3;
   bool idle = false, allow_mc = false;
@@ -575,7 +588,7 @@ struct World {
     crd.fill(false);
     acc_at.fill(0);
     elive.fill(false);
-    apend_to = kill_to = zdone_last = kv_grid = 0;
+    apend_to = kill_to = zdone_last = kv_grid = quiet_to = 0;
     killing = dead = mc_done = false;
     le = true;
     lvl = 0xff;
@@ -661,7 +674,12 @@ struct World {
           std::find(m.ord.begin(), m.ord.end(), e) == m.ord.end() && p(20))
         elive[e] = false;
     // a grid: the lead now, acc_v next cycle
-    if ((!idle && p(load / 3 + 1)) || c + 1 == kv_grid) {
+    // (or aimed at the head's last admission, so the push lands in j = 9 or
+    // the cycle before and becomes the head: WI-53 M5's two cases)
+    const bool aim_push = !idle && m.ord.size() == 1 && m.e[m.ord[0]].left == 1 &&
+                          ((m.sc == kSL - 1 && p(95)) || ((m.sc == kSL || m.sc == kSL - 2) && p(60)));
+    if (!idle && c > quiet_to + 400 && pick(400) == 0) quiet_to = c + 150 + pick(250);
+    if ((!idle && c > quiet_to && p(load / 3 + 1)) || c + 1 == kv_grid || aim_push) {
       int fe = -1;
       for (unsigned e = 0; e < kNG && fe < 0; ++e)
         if (!elive[(e + pick(kNG)) % kNG]) fe = int((e + pick(kNG)) % kNG);
@@ -705,6 +723,12 @@ struct World {
       --kills;
       const bool mc = allow_mc && kills == 0;
       kill(c + 2, mc ? 4 : 1, pick(3), 0);   // src 1, 2: the lead at c + 1
+    }
+    // R4 (kill_at_admv): rau_kill decides a kill in the cycle the admission's
+    // messages leave (kmay at j = 9 + 1), its mask built from slive/sctaid then
+    if (!killing && c > kill_to + 2 && kills && m.sc == kSL - 1 && p(6)) {
+      --kills;
+      kill(c + 2, 1, 0, 0);
     }
     return in;
   }
@@ -752,7 +776,8 @@ int run(const std::string &scenario, const char *vcd) {
                         "search_killed", "abort", "abort_kmay", "abort_kreq", "abort_ft", "abort_ue", "hold_apend", "wait_ctx", "wait_cta", "wait_spm",
                         "wait_bar", "wait_dirty", "search_failed", "fail_retry", "drain", "drain_free",
                         "syu_free", "zero_done", "zero_queued_2", "zero_credit_wait",
-                        "head_shape_load", "start_held_head", "start_held_kpc"};
+                        "head_shape_load", "start_held_head", "start_held_kpc", "head_from_staging",
+                        "head_from_fresh_copy", "kill_at_admv"};
   unsigned miss = 0;
   if (!cg)
     for (const char *k : need)

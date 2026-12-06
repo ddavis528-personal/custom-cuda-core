@@ -28,7 +28,11 @@
 #     without its lead, a lead taken as an entry; WI-51), kreqstart (a
 #     search started as a cfg kill_req's grids leave; WI-52), and kmay, abkreq,
 #     abft and abue (the last search cycle missing one kill-start source;
-#     WI-50 (b), Qb1), each of which must fail.
+#     WI-50 (b), Qb1), hchgstart and kpcstart (a search started while the
+#     head's shape loads, or while a kill_req's grids leave; WI-53), and
+#     cntnow (the counters counting at j = 9, not a cycle later; WI-53 M2),
+#     each of which must fail; and the mutant CCV_MUT_STAGE_LATE (the entry
+#     copies written a cycle late; WI-53 R3), which must fail too.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/rau-rtl; mkdir -p "$B"
@@ -56,6 +60,17 @@ control() {   # unit, control: the bench must fail with mismatches
     say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
   fi
 }
+mutant() {   # unit, CCV_MUT_ name: the bench built with the mutation must fail,
+             # by mismatches or by one of the RTL's own assertions
+  local u=$1 m=$2
+  if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
+     ! "$B/$u.$m/tb" >"$B/$u.$m.log" 2>&1 &&
+     grep -qE ": .* [1-9][0-9]* mismatches, .*: FAIL$|Assertion failed" "$B/$u.$m.log"; then
+    say "$u mutant $m" "caught"
+  else
+    say "$u mutant $m" "NOT CAUGHT ($B/$u.$m.log)"; fail=1
+  fi
+}
 bench rau_kill test/rau/cg-build.sh rau_kill "$B/rau_kill" -- "$B/rau_kill/tb"
 control rau_kill epoch
 control rau_kill watchdog
@@ -71,4 +86,5 @@ control rau_intake kmask
 control rau_intake nolead
 bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/tb"
 for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart cntnow; do control rau_admit $c; done
+mutant rau_admit CCV_MUT_STAGE_LATE
 exit $fail
