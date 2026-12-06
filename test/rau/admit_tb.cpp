@@ -426,6 +426,11 @@ struct Model {
     // R4: a kill in the cycle the admission's messages leave sees the new
     // CTA (slive and sctaid are checked every cycle)
     if (succ1 && in.kmay) hit("kill_at_admv");
+    // R4: a start in the cycle after an admission reads the staged rows
+    // through the bypasses (its run off the map, its SPM range and grid)
+    if (start && succ1) hit("start_at_admv");
+    if (start && succ1 && admbc && h >= 0 && e[unsigned(h)].bc) hit("start_at_admv_bar");
+    if (start && succ1 && admsl != admsb && h >= 0 && e[unsigned(h)].gr) hit("start_at_admv_spm");
     succ1 = succ;
     if (hchg && sc == 0 && !ord.empty() && le && rzd) hit("start_held_head");
     ord = nord;
@@ -777,7 +782,8 @@ int run(const std::string &scenario, const char *vcd) {
                         "wait_bar", "wait_dirty", "search_failed", "fail_retry", "drain", "drain_free",
                         "syu_free", "zero_done", "zero_queued_2", "zero_credit_wait",
                         "head_shape_load", "start_held_head", "start_held_kpc", "head_from_staging",
-                        "head_from_fresh_copy", "kill_at_admv"};
+                        "head_from_fresh_copy", "kill_at_admv", "start_at_admv",
+                        "start_at_admv_bar", "start_at_admv_spm"};
   unsigned miss = 0;
   if (!cg)
     for (const char *k : need)
