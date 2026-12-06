@@ -37,7 +37,7 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 621, IS 212, CP 167, OI 527, RA 210, RI 129, MA 484,
+Conventions 24, OA 621, IS 214, CP 167, OI 527, RA 210, RI 129, MA 485,
 DA 141, MI 191, WA 121, DI 214, TI 756, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
@@ -49,7 +49,10 @@ this file's git log (the trim commit after 5bcf2f43).
 
 ## Open work, most urgent first
 
-1. MA-68 (barrier release, high). AR 505 ruled (A): every arrive form also
+1. MA-68 CLOSED (MA 485): Daniel accepted the cost and adopted release +
+   acquire (O-95, ISA v1.9, compiler 29d1808; IS rev 213). Cheaper fence is
+   PF-61 (IS to land in perf-register.md), MA prices only when asked.
+   History: MA-68 (barrier release). AR 505 ruled (A): every arrive form also
    carries a CTA-scope release fence (mem_op 0xE) beside serialising=barrier.
    OOE reports the arrive to SYU only on MIU's fence completion (OA 615). A
    guarded arrive is cracked by DEC into a fence and then the arrive (OA 617).
