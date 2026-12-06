@@ -249,8 +249,9 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Sweep 12-05: MI 186, MA 467, AR 506, OA 620, TI 743, OI 524, DA 141, RA 210,
-RI 128, WA 102, IS 212, CP 167, WI 64, PI 19, SW 7 (SWEEP-1 src 99914fa7, in branch), Conventions 24.
+Sweep 12-06: MI 186, MA 477, AR 507, OA 620, TI 755, OI 525, DA 141, RA 210,
+RI 129, WA 121, IS 212, CP 167, WI 80, PI 22, SW 17 (SWEEP-3 src aee89824, in branch), Conventions 24,
+DI 212. IN tab (gate/flow owner since TI-764) not yet in the roster: find its node next sweep.
 MI-163 (answers DI-160: MIU holds as contracted, 2-cycle reaction = 8 lookups) to acknowledge in the next DI row; TI-740 checked: no hard-coded 32/215 in the model.
 DI tab last DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
