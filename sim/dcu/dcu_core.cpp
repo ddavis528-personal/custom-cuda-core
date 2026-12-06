@@ -425,6 +425,7 @@ bool Core::parkReread(unsigned b) {
     for (const Rsp &x : late_) nfill += x.fid >= 0 && !x.parked;
     for (auto r = timed_.begin(); r != timed_.end() && r->first <= at; ++r)
       nfill += r->second.fid >= 0;
+    if (fill_at_ != ~0ull && now_ < fill_at_ + c_.fill_unlisted) nfill = kSlots;   // DI-169 pricing
   }
   // The go takes the first free slot whose credits exceed its promises
   // (MA rev 467 (2), DI-159: dcu_rarb's k-th wanting bank to the k-th such
@@ -2668,7 +2669,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     wbAcked(wb_ack_due_.begin()->second);
     wb_ack_due_.erase(wb_ack_due_.begin());
   }
-  if (fill) onFill(*fill);
+  if (fill) { fill_at_ = now_; onFill(*fill); }
   // Probes (part 4): a landed one takes its buffer; those waiting on a
   // fill's write look again once it is done.
   if (prb) {
