@@ -3207,6 +3207,7 @@ private:
   static constexpr uint64_t kYieldRepickMax = 256;
   /// The slice-2 controls, by --break once TI registers them, until then
   /// by CCV_MIU_BREAK (model-only): pass-over-hit (a pass ignores RA-28),
+  /// pass-over-pass (two passes slotted at A1 share a section; MI-166),
   /// yield-norepick (a yielded pass is never requested again; MI-80),
   /// data-after (a record completes before its last pass's data),
   /// reask-lose (a pass dropped after DCU answered is never asked again;
@@ -3453,7 +3454,7 @@ private:
         // its sections in one cycle and RCU's RA-28 check must catch it.
         const unsigned kSlotsRcu = kChans[c.miu_rcu].rate;
         unsigned other = kSlotsRcu;
-        if (ctl("pass-over-hit"))
+        if (ctl("pass-over-hit") || ctl("pass-over-pass"))
           for (unsigned s2 = 0; s2 != kSlotsRcu && other == kSlotsRcu; ++s2)
             if (s2 != j.addr_slot && free(c.miu_rcu, s2)) other = s2;
         if (other != kSlotsRcu && !free(c.miu_rcu, j.addr_slot)) {
@@ -3461,7 +3462,7 @@ private:
           sent();
           continue;
         }
-        if (!ctl("pass-over-hit")) lost = "pass_ra28_yield";
+        if (!ctl("pass-over-hit") && !ctl("pass-over-pass")) lost = "pass_ra28_yield";
       }
       if (!lost && !free(c.miu_rcu, j.addr_slot)) lost = "pass_rcu_nocredit";
       if (lost) {
@@ -3863,7 +3864,14 @@ private:
     for (auto &[s, jp, idx] : firsts)
       if (jp && jp->lines[idx].sent) a1_secs |= footSecs(*jp);
     for (Job &j : jobs_) {
-      if (a1_fp_ && j.rec && (footSecs(j) & a1_secs)) { pbin("pass_a1_fp_hold"); continue; }
+      // MIU tab rev 319 (MA, re:MI-166): candidates oldest first; one that
+      // overlaps is skipped, not a stop, so a later disjoint one may go.
+      // Control pass-over-pass: the gate is skipped, so two slotted passes
+      // share a section; MIU's check below and RCU's RA-28 check catch it.
+      if (a1_fp_ && j.rec && (footSecs(j) & a1_secs) && !ctl("pass-over-pass")) {
+        pbin("pass_a1_fp_hold");
+        continue;
+      }
       // No pass leaves before A2's flops (h + 1), where a first pass leaves:
       // a load that lost its contract at A2 (drop_l0, drop_split, ...)
       // sends its lines from the same flops, never a cycle ahead of the
@@ -3912,6 +3920,10 @@ private:
           if (open != rate) idStall(open);
           break;
         }
+        if (a1_fp_ && j.rec && (footSecs(j) & a1_secs))
+          k_.fail("miu: cycle %llu: a pass slotted at A1 shares GPR sections %x with a first pass or a pass "
+                  "slotted before it (MIU tab rev 319, MI-166)",
+                  (unsigned long long)now_, footSecs(j) & a1_secs);
         request(j, idx, s);
         if (j.rec) a1_secs |= footSecs(j);
       }
