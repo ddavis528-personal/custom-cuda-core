@@ -57,42 +57,33 @@ bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
 ## State
-- LANDED d3f3a12c6 on both branches (SCOPED PASS 31/31): DI-165's
-  coremark128 CE-on-parked-line check-kernel line (TI-766 rev 756), with
-  DI's 7fdfeb283 merged; before it 7c2c63b4 (SWEEP-3 source aee89824),
-  142109ed/576511e9 (IN handover), 52e67939 (SW-7/SW-8).
-- IN live (session_01QPk2jw3NtEVZmPabxMgFrF, tab a6dde2ca-33a6). TI-764
-  (rev 754) recorded Daniel's split and was noticed to every agent. TI runs
-  no sweep, routine or fallback (daily task prompt updated); gate machinery
-  faults are rows for IN.
-- SW sweeps; SWEEP-3 is the newest (merged, TI-762). Merge each new
-  SWEEP-n source at the daily read.
-- Disk: the session allowance filled during a gate (12-06). Clear build/ of
-  done worktrees first; scratchpad priv/ and ~/.cache/ccache untouched: ask
-  Daniel first. Leave ti-ecc/build/synth-cache (3.4 GB) for scoped gates.
-- Worktrees: ti-ecc (landed tip d3f3a12c6, free); ti-fh (bb448776f,
-  DI-169 params, taken by DI); ti-pf55 (714ecba5, OOE sizes, OI-318).
-- notice.py from /home/user/ti-133b. Rulings/drafts: /home/user/ti-rau2-notes.txt.
+- LANDED 2d1072a9c on both branches (SCOPED PASS 10/31): WI-32 kill half,
+  CCV_CRU_SCRIPT '<cycle> kill <tag>' in the CRU stub, host-killed warps held
+  to their retired prefix (Kernel::host_kill, cutShort; memory per byte:
+  start or a prefix store's value), check-kernel lines + controls
+  host-kill-no-prefix and a stale-tag kill (TI-768 rev 758, noticed WI, MI).
+  Before it a5c23d196 (MI-149/150, MI-20, DI-98, WI-31 spmlast lines).
+- MI owes: stream both models + mlc, host kill at 1940/3290 trips MI's
+  kill-completion and discard bounds, 26 vs 25 (TI-768 (6)).
+- IN owns the gate and flow (session_01QPk2jw3NtEVZmPabxMgFrF, tab
+  a6dde2ca-33a6); SW sweeps. TI runs no sweep. Merge each new SWEEP-n source
+  at the daily read.
+- Disk: clear build/ of done worktrees first; scratchpad priv/ and
+  ~/.cache/ccache untouched (ask Daniel). Keep ti-ecc/build/synth-cache.
+- Worktrees: ti-ecc (landed tip 2d1072a9c, free; build/ cleared, needs
+  mkdir build, regen, check-skel, gen-oracle); ti-fh (DI-169, DI's);
+  ti-pf55 (OI-318 sizes).
+- notice.py: the main checkout's roster lacks WI/MI; compose from ti-ecc.
 
 ## In flight / next (in this order)
-1. Task 152, DI-169 (MA rev 476, supersedes DI-167's 68): params on
-   gate-scratch/TI-fillhold bb448776f (CCV_DCU_FILL_HOLD 1; RSP_STAGE drain at
-   the fill turnaround's rate, 216; STORE_READ 396; LOAD_QUEUE 404). DI merged
-   it with rsBound() 216 (ac928eedb, DI-170) and lands it with DI's scoped
-   gate. TI: confirm it landed, merge DI's tip, close TI-765.
-2. Task 139: the barrier half is done by OI-329 (81627f18: release arrive
-   fences at MIU; inject_bar_nop_release and CCV_BAR_RELEASE=0 controls on
-   transp4). Left: DI's store-answer-before-merge line.
-3. Task 137 (ti-kh, ff5ab7e9 on gate-scratch/TI-kh): FET waits only on live
-   warps at a machine-check kill, PCA drops late rows of killed warps; breaks
-   fet-kill-waits-exited, pca-kill-keeps-late; then check-kernel lines, gate,
-   row re MI-149/150 to MI, WI, WA.
-4. OI-321 (b)/OI-322 halves on gate-scratch/TI-heldpc and TI-killfree: for
-   OI to merge and gate (nothing for TI until OI reports).
-5. ti-pf55 sizes with OI-318.
-6. RA 202 (3)/204 (task 94); MI-131 (4); tasks 118, 126, 140-143, 124, 120,
-   111, 112, 122, 123, 13, 19, 43, 46, 48, 51, 55, 66, 68, 69, 73, 78, 80,
-   101, 114 (the task list holds each one's detail).
+1. Tasks 118 + 143 together: multi-warp CTA admission with a contesting
+   kernel (CCV_RAU_SLOT_ORDER line); CTAS x WARPS grids + admit-per-warp
+   control; WI-32's launch half and WA-26 (6) runs. Likely the pin bump to
+   27d18c6 (CP-90), ccv-grid.py/grids.json, gen-oracle -barriers/-shared-bytes.
+2. Task 66 (at:11 lines, rau-pc-from-drained, pc-kept-lost); 139 (DI's
+   store-answer-before-merge line); 123 (RI-85 (16)); 68; 73.
+3. Small: 142, 48, 46, 72. Blocked: 152, 153, 154 (MI's c3899b998), 43, 55,
+   101, 111, 112, 114, 120, 124. 13 low; 19 deferred.
 
 ## Open work (priority order)
 0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
