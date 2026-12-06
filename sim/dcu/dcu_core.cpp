@@ -333,6 +333,10 @@ void Core::parkTick() {
       if (l->parked && (l->lst || l->stay || (l->ce && !l->has_cfx)) && l->req_id == it->e.req_id &&
           l->pa == it->e.pa && l->tid == it->e.tid)
         own = l;
+    // dcu-park-ce-merge-owed-only, DI-164 (1)(b)'s control (TI-763): a CE
+    // entry merges only into a late answer still owed, as before the fix.
+    if (own != late_.end() && c_.brk == "dcu-park-ce-merge-owed-only" && !(own->lst && !own->stay && !own->ce))
+      own = late_.end();
     // Late and CE'd: one entry, merged even while its re-read is in flight
     // (dcu_park's keep2: lst and ce keep it past the re-read's D7). DI-164:
     // also when that re-read found the CE itself (stay, or ce once in flight
@@ -365,6 +369,10 @@ void Core::parkTick() {
       continue;
     }
     if (it->stay || (it->ce && it->lst)) {   // keeps the ce bit, owes the corrected second answer
+      // MA's ruling on DI-164 (3): an entry that stays is a new late answer
+      // from this cycle (its re-read's D7). Its age and old bit restart
+      // here, as dcu_park's do, and RSP_STAGE_BOUND holds it unchanged.
+      it->rd = now_;
       it->fly = 0;
       it->stay = false;
       it->lst = false;
@@ -518,7 +526,9 @@ bool Core::parkReread(unsigned b) {
   // Its CE entry retires with it, its lookup entry's credit back at this
   // read (coremark128 at CCV_DCU_ECC_INJECT=7: kept, MIU found a second
   // answer for a req_id it had completed).
-  const bool ce_drop = !x.ce && x.lst && r.flip < 0;
+  // dcu-park-ce-unmerged-kept, DI-164 (1)(a)'s control (TI-763): the CE
+  // entry stays and sends its second answer after the clean one.
+  const bool ce_drop = !x.ce && x.lst && r.flip < 0 && c_.brk != "dcu-park-ce-unmerged-kept";
   h_.hit("dcu_park_reread");
   h_.peak("dcu_park_wait_max", at - x.born);
   rsCheck(at - x.rd, false);
