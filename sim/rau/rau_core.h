@@ -210,7 +210,7 @@ struct Knobs {
 /// Every coverage bin the core can hit, in name order: rau-test fails a hit
 /// of a name not here, and names each one no unit test reaches (WI-19).
 inline constexpr const char *kBins[] = {
-    "admit_abort_enable", "admit_abort_kill", "admit_wait_bar", "admit_wait_bar_frag",
+    "admit_abort_enable", "admit_abort_kill", "admit_hold_head", "admit_hold_kill_req", "admit_wait_bar", "admit_wait_bar_frag",
     "admit_wait_cta", "admit_wait_ctx", "admit_wait_dirty", "admit_wait_spm", "admit_wait_spm_frag",
     "barrier_exempt_P", "cta_wider_than_tier1", "decline_P", "decline_cmd_credit", "decline_kill",
     "decline_occmo3", "demote", "demote_no_place", "demote_spare", "dir0_slip", "drain_wait",
@@ -467,6 +467,11 @@ private:
   unsigned search_grid_ = 0;
   uint32_t found_ctx_ = 0;
   int found_bar_ = -1, found_spm_ = -1;
+  // The RTL's start holds and release timing (WI-52 K1, WI-53 (1), WA's R4):
+  bool hchg_ = false;                   ///< the head changed other than by a push into an empty order
+  int head_prev_ = -1, pushed_ = -1;    ///< the head at the last cycle's end; this cycle's push
+  unsigned kq_hold_ = 0;                ///< cycles a cfg kill_req of a live grid still holds the start
+  uint64_t rel_pend_ = 0;               ///< syu frees' runs, in the map a cycle later (release late)
   unsigned deal_rr_ = 0;                ///< admit-per-warp: the next CTA slot dealt to
   int admit_pend_ = -1;                 ///< the CTA slot whose miu_cta and syu alloc wait
   // launches and migrations in flight between their halves

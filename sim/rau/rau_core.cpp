@@ -242,11 +242,15 @@ Out Core::cycle(const In &in) {
     } else {
       g.st = G::Accepted;
       order_.push_back(intake_evt_.entry);
+      pushed_ = int(intake_evt_.entry);
       resourceFree();
     }
   }
   for (unsigned i = 0; i != kGrids; ++i)
     seen_[i] = {grids_[i].st != G::Free, grids_[i].kill_cause_set, grids_[i].tag};
+  // R4 (release late): the runs freed in the cycle before reach the map now.
+  bar_free_ |= rel_pend_;
+  rel_pend_ = 0;
   for (auto &f : post_) f();
   // Register: the inputs, in the fixed order (WA's A4).
   trig_.reset();
@@ -303,6 +307,15 @@ Out Core::cycle(const In &in) {
     intake_evt_ = intake_next_;
     intake_write_ = intake_next_.e.evt == kEvtAccepted;
     intake_next_ = IntakeEvt{};
+  }
+  // WI-53 (1): a change of the head other than a push into an empty order
+  // (the order less this cycle's removals) loads its shape next cycle, and
+  // no search starts then.
+  {
+    const int head = order_.empty() ? -1 : int(order_.front());
+    hchg_ = head != head_prev_ && !(pushed_ >= 0 && order_.size() == 1 && head == pushed_);
+    head_prev_ = head;
+    pushed_ = -1;
   }
   checkInvariants(in);
   ++now_;
@@ -625,7 +638,7 @@ void Core::decideAlloc(const In &in, Out &o) {
         Slot &z = slots_[s];
         z.syu_free_pend = false;
         // The run returns at the free's send (WA's H4).
-        if (z.bar_count) bar_free_ |= (z.bar_count == 64 ? ~0ull : ((1ull << z.bar_count) - 1)) << z.bar_base;
+        if (z.bar_count) rel_pend_ |= (z.bar_count == 64 ? ~0ull : ((1ull << z.bar_count) - 1)) << z.bar_base;
         resourceFree();
       });
       break;
@@ -1056,9 +1069,23 @@ void Core::selfZero() {
 // ---- admission (Flows, Admission; WA-2, WA-4) ----------------------------------
 
 void Core::search(Out &o) {
+  const bool kq_hold = kq_hold_ != 0;
+  if (kq_hold_) --kq_hold_;
   if (search_ == 0) {
     if (killing() || dead_ || !cfg_.launch_enable || !reset_zero_done_ || order_.empty() || search_failed_)
       return;
+    // The RTL's holds (WI-52 K1: a cfg kill_req's grids leave the order a
+    // cycle after it is taken; WI-53 (1): the head's shape loads).
+    if (kq_hold) {
+      h_.hit("admit_hold_kill_req");
+      ++stat_["admit_hold_kill_req"];
+      return;
+    }
+    if (hchg_) {
+      h_.hit("admit_hold_head");
+      ++stat_["admit_hold_head"];
+      return;
+    }
     // A start clears the resource-free flag; any event of this cycle sets it
     // again, since this runs first (C8).
     const unsigned g = order_.front();
@@ -1297,6 +1324,7 @@ void Core::takeCfg(const Cfg &c) {
   if (dead_) return;
   if (staged) pend_host_stage_ = true;
   if (e >= 0) {
+    kq_hold_ = 2;   // the RTL holds the start the next two cycles (kqc, kpc; WI-52 K1)
     pend_host_ |= 1u << unsigned(e);
     // It leaves the grid order now, a pending one included (M1, I3).
     order_.erase(std::remove(order_.begin(), order_.end(), unsigned(e)), order_.end());
@@ -1931,7 +1959,7 @@ bool Core::busy() const {
   for (const Grid &g : grids_)
     if (g.st != G::Free) return true;
   return staging_ || intake_next_.valid || intake_evt_.valid || killing() || !zero_fifo_.empty() ||
-         reset_zero_pend_ || fet_next_ || dir1_next_ || admit_pend_ >= 0;
+         reset_zero_pend_ || fet_next_ || dir1_next_ || admit_pend_ >= 0 || rel_pend_ != 0;
 }
 
 void Core::finish() {
@@ -1942,7 +1970,7 @@ void Core::finish() {
     if (grids_[e].st != G::Free) fail("at the run's end grid entry %u (tag %u) is not done", e, grids_[e].tag);
   const unsigned places = std::min(k_.places, kPlaces);
   if (freePlaces() != places && k_.brk != "pca-place") fail("at the run's end %u of %u places are free", freePlaces(), places);
-  if (bar_free_ != ~0ull) fail("at the run's end barrier entries %#llx are not returned", (unsigned long long)~bar_free_);
+  if ((bar_free_ | rel_pend_) != ~0ull) fail("at the run's end barrier entries %#llx are not returned", (unsigned long long)~bar_free_);
 }
 
 std::map<std::string, uint64_t> Core::stats() const {
