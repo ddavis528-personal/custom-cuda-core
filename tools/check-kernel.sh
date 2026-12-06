@@ -2981,6 +2981,37 @@ if grep -q 'CCV_CRU_SCRIPT kills host tag 3 at cycle 1940, which holds no entry'
 else
   bad "CCV_CRU_SCRIPT kill of tag 3" "was not refused: $(grep '^KERNEL' "$log")"
 fi
+# WI-40 (WA-2, WI-39 (b)): a grid of several multi-warp CTAs, widebar3's 3
+# CTAs of 12 warps (gen-oracle's CTAS x WARPS form). RAU deals contexts by
+# whole CTA: two CTAs take 24 of the 32, the third waits (admit_wait_ctx)
+# and takes contexts the first two free, bound by (ctaid, warp_in_cta). It
+# runs only under the RAU model with demotion on (the stub RAU admits no CTA wider than its
+# contexts), so its records come from test/kernels-rau/, never build/oracle.
+# Control: --break admit-per-warp deals contexts a warp at a time across the
+# CTAs (11, 11, 10) and no CTA ever launches, in either migration rule.
+wo="$B/oracle-rau"
+if ! CCV_ORACLE_DIR="$wo" tools/gen-oracle.sh test/kernels-rau/widebar3 >"$B/oracle-rau.log" 2>&1; then
+  bad "widebar3's records (CTAS x WARPS)" "$(tail -1 "$B/oracle-rau.log")"
+else
+  log="$B/kernel_widebar3.log"
+  CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --cycles 80000 --kernel "$wo/widebar3/oracle.jsonl" >"$log" 2>&1
+  w=$(ok "$log"); n=$(cover "$log" admit_wait_ctx)
+  if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+    bad "widebar3, 3 CTAs of 12 warps (RAU model)" "${w:-admit_wait_ctx=0}"
+  else
+    say "widebar3, 3 CTAs of 12 warps (RAU model)" "PASS (admit_wait_ctx=$n, $(field "$log" cycles) cycles)"
+  fi
+  for rule in evict swap; do
+    clog="$B/kernel_admit-per-warp_$rule.log"
+    CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_RAU_RULE=$rule "$SKEL" --cycles 80000 \
+      --kernel "$wo/widebar3/oracle.jsonl" --break admit-per-warp >"$clog" 2>&1
+    if grep -q 'stopped at the cycle cap before it finished' "$clog" && [ "$(field "$clog" finished)" = 0 ]; then
+      say "--break admit-per-warp ($rule): no CTA launches" "PASS (widebar3 hits the cycle cap)"
+    else
+      bad "--break admit-per-warp ($rule)" "did not hang: $(grep '^KERNEL' "$clog")"
+    fi
+  done
+fi
 log="$B/kernel_mce-no-exempt.log"
 CCV_MIU_IMPL=model CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/predlane/oracle.jsonl --break mce-no-exempt >"$log" 2>&1
 if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
