@@ -811,7 +811,10 @@ module dcu_rarb #(
       for (int k = 1; k < NP; k++) pp_q_cc06h[k] <= {NS{!rst_r01h}} & pp_q_cc06h[k-1];
     end
   end
-  wire sp_en_cc06h = rst_r01h || cr_en_cc06h || g_en_cc06h || pp_en_cc06h;
+  // spn reads the credit count (moved only under cr_en) and pp[0..2]; a
+  // change in pp[0..2] leaves some pp nonzero the cycle after (pp_en), so
+  // the go's enable adds nothing here.
+  wire sp_en_cc06h = rst_r01h || cr_en_cc06h || pp_en_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     if (sp_en_cc06h)
       for (int j = 0; j < 3; j++) spq_q_cc06h[j] <= rst_r01h ? {NS{j < NCR}} : spn_cc06h[j];
