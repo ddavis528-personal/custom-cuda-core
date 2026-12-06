@@ -33,6 +33,8 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   Next: on WA's answer write rtl/cg-waivers.json (owner WI, floor 2 under,
   why citing re:WI-55/56), rerun $S/unitchk.sh, gate-push, gate-wait.
   admit_tb --r7 N is the R7 bench (model alone for N > 0).
+  WI-57 (rev 80): high cg scenario lifetimes 60 (activity order); high now
+  cf1/gc 49, fbo 47, cne 70, fsb/fsl 71, nolo 29 (c4652071e).
 - Pushed at 8249b797a (SCOPED PASS): rau_kill (WI-49 budgets), rau_intake
   (CG-1 fix, acc_ld lead WI-51, nb_q+ald_q one 9-flop gate on gvc),
   SWEEP-2 and SWEEP-3 (aee89824) merges; cg-waivers.json kept ours (superset).
