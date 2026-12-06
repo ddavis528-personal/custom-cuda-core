@@ -231,12 +231,17 @@ module rau_admit #(
   logic           rf_q_ca02h, sf_q_ca02h;        // C8: res_free, search_failed
   // The barrier map, 1 free. The syu free's release is read from its
   // capture (release late): the map is its flops OR the captured slot's run
-  // mask (written with the slot's fields) until the capture's write lands.
+  // (its base and count, written with the slot's fields, decoded at the
+  // release) until the capture's write lands.
   logic [NB-1:0]  bf_q_ca02h;
-  logic [NB-1:0]  srm_q_ca02h [NS];
+  logic [WBB-1:0] srb_q_ca02h [NS];
+  logic [WBC-1:0] src_q_ca02h [NS];
   logic           sfvc_ca02h;                    // the syu free's capture (ungated)
   logic [WSL-1:0] sfsc_ca02h;
   logic [NB-1:0]  brel_ca02h, bf_ca02h;
+  logic [WBB-1:0] rlb_ca02h;                     // the released run's base, count and end
+  logic [WBC-1:0] rlc_ca02h;
+  logic [6:0]     rle_ca02h;
 
   // CTA slots
   localparam logic [1:0] ST_FREE = 2'd0, ST_BUSY = 2'd1, ST_ZERO = 2'd2;
@@ -783,8 +788,16 @@ module rau_admit #(
   end
   always_ff @(posedge rau_core_clk) begin  sfsc_ca02h <= sfs_ca01h; end   // read only with sfvc
   always_comb begin
-    brel_ca02h = '0;
-    for (int u = 0; u < NS; u++) if (sfsc_ca02h == WSL'(u)) brel_ca02h = srm_q_ca02h[u];
+    rlb_ca02h = '0;
+    rlc_ca02h = '0;
+    for (int u = 0; u < NS; u++)
+      if (sfsc_ca02h == WSL'(u)) begin
+        rlb_ca02h = srb_q_ca02h[u];
+        rlc_ca02h = src_q_ca02h[u];
+      end
+    rle_ca02h = 7'(rlb_ca02h) + 7'(rlc_ca02h);
+    for (int i = 0; i < NB; i++)
+      brel_ca02h[i] = (7'(i) >= 7'(rlb_ca02h)) & (7'(i) < rle_ca02h);
     bf_ca02h = bf_q_ca02h | (sfvc_ca02h ? brel_ca02h : NB'(0));
   end
   wire bf_en_ca02h = jl_ca02h | sfvc_ca02h;
@@ -796,7 +809,10 @@ module rau_admit #(
   for (genvar u = 0; u < NS; u++) begin : g_srm
     wire srm_en_ca02h = jl_ca02h & sp_ca02h[u];
     always_ff @(posedge rau_core_clk) begin
-      if (srm_en_ca02h) srm_q_ca02h[u] <= (hbc_q_ca02h != '0) ? frm_q_ca02h : NB'(0);
+      if (srm_en_ca02h) begin
+        srb_q_ca02h[u] <= fbb_ca02h;
+        src_q_ca02h[u] <= hbc_q_ca02h;
+      end
     end
   end
 
