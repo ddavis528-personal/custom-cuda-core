@@ -88,6 +88,9 @@ module ooe_rename #(
   localparam int LX = $clog2(XM + 1),
   localparam int XW = 21,                // a head's Rename 2 attributes (c_x)
   localparam int XL = XW + 3,            // a lane's: and its class bits (RS, MIU, copy)
+  localparam int FW = 117,               // a head's fill payload (ooe_ren2's)
+  localparam int XF = XL + 10 + FW,      // what ooe_ren1 carries a lane: the attributes, widths and fill payload
+  localparam int LA = $clog2(R + 1),     // an allocation count
   localparam int P  = 2 * R,             // RS allocation ports: R RCU, then R MIU
   localparam int LP = $clog2(P),
   localparam int W  = $clog2(N),
@@ -133,6 +136,9 @@ module ooe_rename #(
   // it sets (AR-24 (d), TI's rev 185), from decq's payload.
   input  logic [NC-1:0]     c_wset_cq01h,
   input  logic [NC*2-1:0]   c_wnew_cq01h,
+  // Each head's fill payload, for its ROB entry (ooe_ren2's, OA 622):
+  // pc[47:1], the group mask, imm, ilen, pred_taken, ret, mem_kind.
+  input  logic [NC*FW-1:0]  c_f_cq01h,
   // Each slot's committed width table (OI-57, AR-24 (d)): its next value,
   // a cycle after its lead (a chwidth's or sibling's retire, a launch or a
   // restore-allocate; the ROB's, until it is built).
@@ -179,6 +185,8 @@ module ooe_rename #(
   input  logic [FS*NP-1:0]  pfree_cq01h,
   // The take, to decq (deq_t, deq_sel) and ooe_rat (tk).
   output logic [S*R-1:0]    take_cq02h,
+  // Each slot's ROB allocation: how many entries the take allocates.
+  output logic [S*LA-1:0]   al_n_cq02h,
   output logic [S-1:0]      sel_cq02h,
   // ooe_rs's registered grant: the entries the group in Rename 3 took at
   // the last edge, by port.
@@ -198,6 +206,35 @@ module ooe_rename #(
   // Each lane's width codes (AR-24 (d)): src0..2's and the destination's,
   // 2 bits each, from the committed table at rename.
   output logic [R*8-1:0]    q_w_cq03h,
+  // Rename 2's fills to the ROBs (ooe_ren2: the lanes two cycles after the
+  // take, ooe_rob_w's fl_*), and their leads.
+  output logic              fl_l_cq03h,
+  output logic              fl_brl_cq03h,
+  output logic [R-1:0]      fl_v_cq04h,
+  output logic [S*R-1:0]    fl_m_cq04h,
+  output logic [R-1:0]      fl_mem_cq04h,
+  output logic [R*2-1:0]    fl_rs_cq04h,
+  output logic [R-1:0]      fl_gwe_cq04h,
+  output logic [R*4-1:0]    fl_dst_cq04h,
+  output logic [R*GW-1:0]   fl_gname_cq04h,
+  output logic [R*GW-1:0]   fl_gold_cq04h,
+  output logic [R*NSB-1:0]  fl_gsec_cq04h,
+  output logic [R-1:0]      fl_pwe_cq04h,
+  output logic [R*2-1:0]    fl_pdst_cq04h,
+  output logic [R*PW-1:0]   fl_pname_cq04h,
+  output logic [R*PW-1:0]   fl_pold_cq04h,
+  output logic [R-1:0]      fl_pfree_cq04h,
+  output logic [R-1:0]      fl_br_cq04h,
+  output logic [R*LC-1:0]   fl_ckpt_cq04h,
+  output logic [R-1:0]      fl_ptaken_cq04h,
+  output logic [R-1:0]      fl_ret_cq04h,
+  output logic [R*32-1:0]   fl_gmask_cq04h,
+  output logic [R*48-1:0]   fl_pcn_cq04h,
+  output logic [R*48-1:0]   fl_tgt_cq04h,
+  output logic [R*16-1:0]   fl_pchi_cq04h,
+  output logic [R*NSB-1:0]  fl_gnsec_cq04h,
+  output logic [R-1:0]      fl_palloc_cq04h,
+  output logic [R-1:0]      fl_store_cq04h,
   // Rename 3, to ooe_rs: the allocation request by port (its lead, the
   // request's D) and the rows (ooe_rendep's stage register).
   output logic [P-1:0]      req_l_cq03h,
@@ -264,6 +301,13 @@ module ooe_rename #(
     .room_p_cq01h(room_p_cq04h), .run_cq01h,
     .reach_cq01h, .ret_cq01h, .hold_l_cq00h, .rbusy_l_cq00h, .sq_l_cq00h, .dq_ev_cq01h, .rob_en_cq01h,
     .pool_en_cq01h(pool_en_cq04h), .take_cq02h, .sel_cq02h, .lane_v_cq02h, .lane_c_cq02h, .wb_cq02h, .wt_cq02h);
+  // Each slot's allocation count: its take, a thermometer, counted.
+  always_comb
+    for (int s = 0; s < S; s++) begin
+      al_n_cq02h[s * LA +: LA] = '0;
+      for (int r = 0; r < R; r++)
+        if (take_cq02h[s * R + r]) al_n_cq02h[s * LA +: LA] = LA'(r + 1);
+    end
 
   // -- The free lists ---------------------------------------------------------
   logic [R-1:0]    galv_cq02h, palv_cq02h;
@@ -364,9 +408,9 @@ module ooe_rename #(
       assign c_w_cq02h[(h * S + s) * 10 + 8 +: 2] = cwt_cq02h[s * 32 + 2 * c_dst_cq01h[(h * S + s) * 4 +: 4] +: 2];
     end
   end
-  logic [NC*(XL+10)-1:0] c_xw_cq02h;
+  logic [NC*XF-1:0] c_xw_cq02h;
   for (genvar c = 0; c < NC; c++) begin : g_cxw
-    assign c_xw_cq02h[c * (XL + 10) +: XL + 10] = {c_w_cq02h[c * 10 +: 10], c_xl_cq01h[c * XL +: XL]};
+    assign c_xw_cq02h[c * XF +: XF] = {c_f_cq01h[c * FW +: FW], c_w_cq02h[c * 10 +: 10], c_xl_cq01h[c * XL +: XL]};
   end
 
   // The Rename 1 register's copy the heads' reads see as the pending group
@@ -432,11 +476,13 @@ module ooe_rename #(
   end
   logic [R-1:0]      l_v_cq02h, l_gwe_cq02h, l_pwe_cq02h, l_br_cq02h;
   logic [R*XL-1:0]   l_x_cq02h;
-  logic [R*(XL+10)-1:0] l_xw_cq02h;
+  logic [R*XF-1:0]      l_xw_cq02h;
+  logic [R*FW-1:0]      l_f_cq02h;
   logic [R*10-1:0]      l_w_cq02h;
   for (genvar l = 0; l < R; l++) begin : g_lxw
-    assign l_x_cq02h[l * XL +: XL] = l_xw_cq02h[l * (XL + 10) +: XL];
-    assign l_w_cq02h[l * 10 +: 10] = l_xw_cq02h[l * (XL + 10) + XL +: 10];
+    assign l_x_cq02h[l * XL +: XL] = l_xw_cq02h[l * XF +: XL];
+    assign l_w_cq02h[l * 10 +: 10] = l_xw_cq02h[l * XF + XL +: 10];
+    assign l_f_cq02h[l * FW +: FW] = l_xw_cq02h[l * XF + XL + 10 +: FW];
   end
   logic [R*LS-1:0]   l_slot_cq02h;
   logic [R*4-1:0]    l_dst_cq02h;
@@ -450,7 +496,7 @@ module ooe_rename #(
   logic [R*4-1:0]    l_gs_cq02h;
   logic [S*16*R-1:0] l_gkm_cq02h;
   logic [S*4*R-1:0]  l_pkm_cq02h;
-  ooe_ren1 #(.S(S), .R(R), .GW(GW), .GR(GR), .PW(PW), .LC(LC), .XW(XL + 10)) u_ren1 (
+  ooe_ren1 #(.S(S), .R(R), .GW(GW), .GR(GR), .PW(PW), .LC(LC), .XW(XF)) u_ren1 (
     .c_dst_cq01h, .c_gwe_cq01h, .c_pdst_cq01h, .c_pwe_cq01h, .c_br_cq01h, .c_ckpt_cq01h, .c_x_cq01h(c_xw_cq02h),
     .c_gv_cq01h(c_gv_cq02h), .c_gk_cq01h(c_gk_cq03h), .c_gw_cq01h, .c_pv_cq01h(c_pv_cq02h), .c_pk_cq01h(c_pk_cq03h),
     .c_pw_cq01h, .lane_v_cq02h, .lane_c_cq02h,
@@ -682,6 +728,40 @@ module ooe_rename #(
   assign q_g_cq03h = r_g_cq03h;
   assign q_p_cq03h = r_p_cq03h;
 `endif
+
+  // -- Rename 2's fills (ooe_ren2; OA 622) -------------------------------------
+  // The lanes in the take's cycle, led by each slot's first head (the go's
+  // sel's D), and a cycle later the names bound from the Rename 1 register:
+  // each lane's new names and its old destinations' (u_ren1nr's reads 3
+  // and 1).
+  logic [S-1:0]    f_sl_cq01h;
+  logic [R*4-1:0]  f_x_cq02h, f_w_cq02h;
+  logic [R*GW-1:0] f_gold_cq03h;
+  logic [R*PW-1:0] f_pold_cq03h;
+  for (genvar s = 0; s < S; s++) begin : g_fsl
+    assign f_sl_cq01h[s] = hv_cq01h[s * H];
+  end
+  for (genvar l = 0; l < R; l++) begin : g_fl
+    assign f_x_cq02h[l * 4 +: 4]     = l_x_cq02h[l * XL +: 4];
+    assign f_w_cq02h[l * 4 +: 4]     = l_w_cq02h[l * 10 + 6 +: 4];
+    assign f_gold_cq03h[l * GW +: GW] = r_g_cq03h[(l * 4 + 3) * GW +: GW];
+    assign f_pold_cq03h[l * PW +: PW] = r_p_cq03h[(l * 4 + 1) * PW +: PW];
+  end
+  ooe_ren2 #(.S(S), .R(R), .GW(GW), .GR(GR), .PW(PW), .LC(LC), .NS(NS), .FR(FR)) u_ren2 (
+    .ooe_core_clk, .ooe_rst_r00h, .sl_l_cq00h(f_sl_cq01h),
+    .v_cq01h(l_v_cq02h), .slot_cq01h(l_slot_cq02h), .dst_cq01h(l_dst_cq02h), .gwe_cq01h(l_gwe_cq02h),
+    .pdst_cq01h(l_pdst_cq02h), .pwe_cq01h(l_pwe_cq02h), .br_cq01h(l_br_cq02h), .ckpt_cq01h(l_ckpt_cq02h),
+    .x_cq01h(f_x_cq02h), .w_cq01h(f_w_cq02h), .f_cq01h(l_f_cq02h),
+    .gname_cq02h(r_gname_cq03h), .gold_cq02h(f_gold_cq03h), .pname_cq02h(r_pname_cq03h), .pold_cq02h(f_pold_cq03h),
+    .fl_l_cq02h(fl_l_cq03h), .fl_brl_cq02h(fl_brl_cq03h), .fl_v_cq03h(fl_v_cq04h), .fl_m_cq03h(fl_m_cq04h),
+    .fl_mem_cq03h(fl_mem_cq04h), .fl_rs_cq03h(fl_rs_cq04h), .fl_gwe_cq03h(fl_gwe_cq04h), .fl_dst_cq03h(fl_dst_cq04h),
+    .fl_gname_cq03h(fl_gname_cq04h), .fl_gold_cq03h(fl_gold_cq04h), .fl_gsec_cq03h(fl_gsec_cq04h),
+    .fl_pwe_cq03h(fl_pwe_cq04h), .fl_pdst_cq03h(fl_pdst_cq04h), .fl_pname_cq03h(fl_pname_cq04h),
+    .fl_pold_cq03h(fl_pold_cq04h), .fl_pfree_cq03h(fl_pfree_cq04h), .fl_br_cq03h(fl_br_cq04h),
+    .fl_ckpt_cq03h(fl_ckpt_cq04h), .fl_ptaken_cq03h(fl_ptaken_cq04h), .fl_ret_cq03h(fl_ret_cq04h),
+    .fl_gmask_cq03h(fl_gmask_cq04h), .fl_pcn_cq03h(fl_pcn_cq04h), .fl_tgt_cq03h(fl_tgt_cq04h),
+    .fl_pchi_cq03h(fl_pchi_cq04h), .fl_gnsec_cq03h(fl_gnsec_cq04h), .fl_palloc_cq03h(fl_palloc_cq04h),
+    .fl_store_cq03h(fl_store_cq04h));
   // -- Rename's counters (slice 7b; OI-73, OI-74, OI-75; OA's revs 207, 208, 213-216)
   // The takes reach the counters a cycle late, from the Rename 1 register:
   // each class's take and each slot's names, one-hot. Each counter is

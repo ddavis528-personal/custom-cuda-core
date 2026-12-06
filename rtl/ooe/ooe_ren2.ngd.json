@@ -1,0 +1,167 @@
+{
+  "module": "ooe_ren2",
+  "ports": {
+    "fl_l_cq02h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_brl_cq02h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_v_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_m_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_mem_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_rs_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_gwe_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_dst_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_gname_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_gold_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_gsec_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_pwe_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_pdst_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_pname_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_pold_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_pfree_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_br_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_ckpt_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_ptaken_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_ret_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_gmask_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_pcn_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_tgt_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_pchi_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_gnsec_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_palloc_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    },
+    "fl_store_cq03h": {
+      "required": 2.0,
+      "by": "OI",
+      "date": "2026-12-06",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): ooe_rob_w's fl_* arrival, 2 (OA 622, top piece (d)): from the fill register's flops, the leads an OR of the keep copies"
+    }
+  }
+}

@@ -50,6 +50,12 @@
 // (the pending group's valid dropped from the head reads; pw_seen, OA
 // 509's control for u_ren1's pending-writer loop, in place of its pw-late),
 // pn-late (Rename 2's register skips every other group; pn_bound, OA 514).
+// Rename 2's fills (ooe_ren2, OA 622): each lane's ROB fill two edges after
+// its take, held to the model's allocation (RobLog::Alloc, as rob_tb drives
+// ooe_rob_w), and each slot's allocation count to its took; fill-order
+// (the taken heads' fill payloads reversed across the group's lanes),
+// late-fill (each head's payload a cycle late) and drop-tgt-add (no
+// immediate in the taken target) must be caught.
 // no-take-q to pool-en-short need names that bind: run-rtl.sh's scarce build (RENAME_SCARCE), 144 rows and a
 // GPR ceiling of 24, the model's set alike.
 // The sectioned build (RENAME_SECTIONS) adds no-merge (no head's attributes
@@ -121,7 +127,8 @@ constexpr unsigned S = RENAME_S, R = RENAME_R, RP = RENAME_RP, C = RENAME_C, GW 
                    NG = RENAME_NG, NP = RENAME_NP;
 constexpr unsigned N = RENAME_N, NR = RENAME_NR, FLG = RENAME_FLG, CLG = RENAME_CLG, FLP = RENAME_FLP, CLP = RENAME_CLP;
 constexpr unsigned NC = S * R, PA = 9, LU = 5, LB = 6, LT = 3, H = 2 * R - 1, XM = 6 * R + 2, FB = 8, FK = 4, XW = 21,
-                   P = 2 * R;
+                   P = 2 * R, FW = 117, LA = R < 4 ? 2 : 3, NSB = RENAME_NS ? RENAME_NS : 1;
+constexpr uint64_t PCM = (uint64_t(1) << 48) - 1;
 constexpr unsigned bits(unsigned n) { unsigned w = 0; while ((1u << w) < n) ++w; return w ? w : 1; }
 constexpr unsigned LS = bits(S), LC = bits(C), LX = bits(XM + 1), W = bits(N);
 
@@ -139,7 +146,13 @@ unsigned long long cycles = 0, cores = 0, skipped = 0, stops = 0, takes = 0, lan
                    frees = 0, counted = 0, rows = 0, cells = 0, grp_cells = 0, prv_cells = 0, extra = 0, mismatches = 0,
                    wlanes = 0;   // lanes with a narrow width code (AR-24 (d))
 std::vector<uint8_t> ct_rtl;
-unsigned long long core_steps = 0;   // the code table the RTL was built with (default settings)
+unsigned long long core_steps = 0;
+unsigned long long fills = 0, brfills = 0;   // fills checked, branches among them
+// A step's fills, due two edges after its take: the lanes' allocations (a
+// nop lane's too) and whether they are checked (a stop drops them).
+struct FillDue { std::vector<Core::RobLog::Alloc> a; std::vector<bool> real; };
+std::vector<FillDue> fdue;
+std::vector<std::vector<uint64_t>> late_f;   // late-fill: the last step's payloads, by candidate   // the code table the RTL was built with (default settings)
 
 template <typename T> void setBit(T &w, unsigned i, bool v) {
   if constexpr (sizeof(T) <= 8) {
@@ -161,6 +174,14 @@ template <typename T> unsigned getField(const T &w, unsigned lsb, unsigned n) {
   return v;
 }
 template <typename T> void clearAll(T &w, unsigned n) { for (unsigned i = 0; i != n; ++i) setBit(w, i, false); }
+template <typename T> void setField64(T &w, unsigned lsb, unsigned n, uint64_t v) {
+  for (unsigned b = 0; b != n; ++b) setBit(w, lsb + b, (v >> b) & 1u);
+}
+template <typename T> uint64_t getField64(const T &w, unsigned lsb, unsigned n) {
+  uint64_t v = 0;
+  for (unsigned b = 0; b != n; ++b) v |= uint64_t(getBit(w, lsb + b)) << b;
+  return v;
+}
 unsigned sat(unsigned v, unsigned w) { return std::min(v, (1u << w) - 1); }
 // A model name as the RTL's: a whole row at position 0, or with sections the
 // model's own (row * 4 + position).
@@ -204,6 +225,7 @@ struct Cycle {
   Grp y;
   std::vector<unsigned> gal, gfr, pal, pfr;
   std::vector<Core::SecEvent> gsf;   // RENAME_NS: the GPR section frees
+  std::vector<Core::RobLog::Alloc> a;   // the ROB allocations, lane order (ooe_ren2's fills)
   std::string stalls;                // RENAME_DEBUG: the model's stall counters that moved
 };
 std::vector<Grp> past;    // the groups stepped, oldest first: the last three
@@ -442,7 +464,41 @@ void randomCandidates() {
     setBit(dut->c_br_cq01h, c, rng() & 1);
     setField(dut->c_ckpt_cq01h, c * LC, LC, rng() % C);
     setField(dut->c_x_cq01h, c * XW, XW, rng() & ((1u << XW) - 1));
+    for (unsigned b = 0; b < FW; b += 32) setField(dut->c_f_cq01h, c * FW + b, std::min(32u, FW - b), unsigned(rng()));
   }
+}
+
+// A head's fill payload (ooe_ren2's, lsb first): pc[47:1], the group mask,
+// imm, ilen, pred_taken, ret, mem_kind. A branch's ilen and imm from its
+// fall-through and target; a store's mem_kind 1, another memop's not.
+std::vector<uint64_t> fillPay(const Core::RobLog::Alloc &a) {
+  const uint64_t pc = (uint64_t(a.epchi) << 32) | (uint64_t(a.pclo) << 1);
+  unsigned ilen = rng() & 3, imm = unsigned(rng());
+  if (a.br) {
+    ilen = unsigned(((a.pcn - pc) & PCM) >> 1) - 1;
+    imm = unsigned(int64_t(a.tgt - a.pcn) / 2);
+    if (control == "drop-tgt-add") imm = 0;
+  }
+  unsigned mk = rng() & 3;
+  if (a.store) mk = 1;
+  else if (a.mem && mk == 1) mk = 2;
+  // {mk2, ret, ptaken, ilen2, imm32, gmask32, pc47} as two 64-bit words.
+  std::vector<uint64_t> f(2, 0);
+  auto put = [&](unsigned lsb, unsigned n, uint64_t v) {
+    for (unsigned b = 0; b != n; ++b)
+      if ((v >> b) & 1u) f[(lsb + b) / 64] |= uint64_t(1) << ((lsb + b) % 64);
+  };
+  put(0, 47, pc >> 1);
+  put(47, 32, a.br ? a.gmask : a.egmask);
+  put(79, 32, imm);
+  put(111, 2, ilen);
+  put(113, 1, a.br ? a.ptaken : rng() & 1);
+  put(114, 1, a.br ? a.ret : rng() & 1);
+  put(115, 2, mk);
+  return f;
+}
+void setPay(unsigned c, const std::vector<uint64_t> &f) {
+  for (unsigned b = 0; b != FW; ++b) setBit(dut->c_f_cq01h, c * FW + b, (f[b / 64] >> (b % 64)) & 1u);
 }
 
 // A renamed head's Rename 2 attributes (ooe_rename's c_x).
@@ -491,6 +547,54 @@ void stop(Why w) {
   stopped = true;
   ++stops;
   ++why[w];
+}
+
+// Rename 2's fill register against a step's allocations (rob_tb's
+// driveFills): lane by lane, a nop lane its valid and slot alone; the names
+// where written, a branch's record where a branch.
+void checkFills(const FillDue &d) {
+  for (unsigned k = 0; k != R; ++k) {
+    const bool v = getBit(dut->fl_v_cq04h, k), want = k < d.a.size();
+    if (v != want) { fail("fill valid differs", k, 0, v, want); continue; }
+    for (unsigned s = 0; s != S; ++s)
+      if (getBit(dut->fl_m_cq04h, s * R + k) != (want && d.a[k].slot == s)) fail("fill slot differs", k, s, !want, want);
+    if (!v || !d.real[k]) continue;
+    const auto &a = d.a[k];
+    ++fills;
+    auto eq = [&](const char *what, uint64_t got, uint64_t want) {
+      if (got != want) fail(what, k, 0, unsigned(got), unsigned(want));
+    };
+    eq("fill mem", getBit(dut->fl_mem_cq04h, k), a.mem);
+    eq("fill RS entries", getField(dut->fl_rs_cq04h, k * 2, 2), a.rs);
+    eq("fill store", getBit(dut->fl_store_cq04h, k), a.store);
+    eq("fill GPR write", getBit(dut->fl_gwe_cq04h, k), a.gwe);
+    if (a.gwe) {
+      eq("fill destination", getField(dut->fl_dst_cq04h, k * 4, 4), a.dst);
+      eq("fill GPR name", getField(dut->fl_gname_cq04h, k * GW, GW), gname(a.gname));
+      eq("fill old GPR name", getField(dut->fl_gold_cq04h, k * GW, GW), gname(a.gold));
+      eq("fill old sections", getField(dut->fl_gsec_cq04h, k * NSB, NSB), RENAME_NS ? a.gsec : (a.gsec ? 1u : 0u));
+      eq("fill new sections", getField(dut->fl_gnsec_cq04h, k * NSB, NSB), RENAME_NS ? a.gnsec : (a.gnsec ? 1u : 0u));
+    }
+    eq("fill predicate write", getBit(dut->fl_pwe_cq04h, k), a.pwe);
+    eq("fill predicate allocation", getBit(dut->fl_palloc_cq04h, k), a.pwe);
+    if (a.pwe) {
+      eq("fill predicate destination", getField(dut->fl_pdst_cq04h, k * 2, 2), a.pdst);
+      eq("fill predicate name", getField(dut->fl_pname_cq04h, k * PW, PW), a.pname);
+      eq("fill old predicate name", getField(dut->fl_pold_cq04h, k * PW, PW), a.pold);
+      eq("fill predicate free", getBit(dut->fl_pfree_cq04h, k), a.pfree);
+    }
+    eq("fill branch", getBit(dut->fl_br_cq04h, k), a.br);
+    if (a.br) {
+      ++brfills;
+      eq("fill checkpoint", getField(dut->fl_ckpt_cq04h, k * LC, LC), a.ckpt);
+      eq("fill prediction", getBit(dut->fl_ptaken_cq04h, k), a.ptaken);
+      eq("fill ret", getBit(dut->fl_ret_cq04h, k), a.ret);
+      eq("fill group mask", getField(dut->fl_gmask_cq04h, k * 32, 32), a.gmask);
+      eq("fill fall-through", getField64(dut->fl_pcn_cq04h, k * 48, 48), a.pcn & PCM);
+      eq("fill target", getField64(dut->fl_tgt_cq04h, k * 48, 48), a.tgt & PCM);
+      eq("fill pc[47:32]", getField(dut->fl_pchi_cq04h, k * 16, 16), a.pchi);
+    }
+  }
 }
 
 // Cycle P, driven with the leads of N, then compared.
@@ -563,6 +667,24 @@ void step(const Cycle &P, const Cycle &N) {
   dut->flm_cq01h = P.ev.rs_late_prev[1];
   dut->rsf_l_cq00h = N.ev.rs_prompt[0] || N.ev.rs_prompt[1] || N.ev.rs_late_prev[0] || N.ev.rs_late_prev[1];
   randomCandidates();
+  // The lanes' allocations, one a lane in lane order (a nop lane's too).
+  const bool have_a = P.a.size() == g.lanes.size();
+  if (have_a)
+    for (unsigned k = 0; k != g.lanes.size(); ++k)
+      if (P.a[k].slot != g.lanes[k].first) { stop(kAlloc); return; }
+  if (!have_a) { stop(kAlloc); return; }
+  {
+    std::vector<std::vector<uint64_t>> pays(g.lanes.size());
+    for (unsigned k = 0; k != g.lanes.size(); ++k) pays[k] = fillPay(P.a[k]);
+    std::vector<std::vector<uint64_t>> drv = pays;
+    if (control == "fill-order") std::reverse(drv.begin(), drv.end());
+    if (control == "late-fill") {
+      std::vector<std::vector<uint64_t>> was = late_f;
+      late_f = pays;
+      for (unsigned k = 0; k != drv.size(); ++k) if (k < was.size()) drv[k] = was[k];
+    }
+    for (unsigned k = 0; k != g.lanes.size(); ++k) setPay(g.lanes[k].second * S + g.lanes[k].first, drv[k]);
+  }
   for (unsigned k = 0; k != g.lanes.size(); ++k) {
     const unsigned x = g.lanes[k].second * S + g.lanes[k].first;
     // A nop lane's fields are random but its branch bit: it makes no
@@ -631,6 +753,7 @@ void step(const Cycle &P, const Cycle &N) {
     for (unsigned r = 0; r != R; ++r)
       if (getBit(dut->take_cq02h, s * R + r) != (r < t)) fail("take is no thermometer", s, r, t, 0);
     if (t != g.took[s]) fail("take differs", s, 0, t, g.took[s]);
+    if (getField(dut->al_n_cq02h, s * LA, LA) != t) fail("allocation count differs", s, 0, getField(dut->al_n_cq02h, s * LA, LA), t);
     takes += t;
   }
   // Rename's counters as the go reads them: each credit on time (the
@@ -661,6 +784,22 @@ void step(const Cycle &P, const Cycle &N) {
   ++counted;
   tick();
   prev_ret = w.ret;
+  // Rename 2's fill leads, a cycle after the take: some lane, a branch.
+  {
+    bool l = false, bl = false;
+    for (unsigned k = 0; k != g.lanes.size(); ++k) { l = true; bl |= lane[k] && lane[k]->br; }
+    if (dut->fl_l_cq03h != l) fail("fill lead differs", 0, 0, dut->fl_l_cq03h, l);
+    if (dut->fl_brl_cq03h != bl) fail("fill branch lead differs", 0, 0, dut->fl_brl_cq03h, bl);
+  }
+  // The fills of the take two edges back.
+  // (The take's edge, then this one: the step before's fills.)
+  if (!fdue.empty()) checkFills(fdue.back());
+  {
+    FillDue d;
+    d.a = P.a;
+    for (unsigned k = 0; k != g.lanes.size(); ++k) d.real.push_back(lane[k] != nullptr);
+    fdue.assign(1, d);
+  }
 
   // ooe_rendep's stage register: the group a step back, its group ahead two.
   if (!past.empty()) compareRows(past.back(), past.size() >= 2 ? &past[past.size() - 2] : nullptr);
@@ -751,6 +890,8 @@ void newCore(const Core &c) {
   tick();
   prev_ret.clear();
   past.clear();
+  fdue.clear();
+  late_f.clear();
   core_steps = 0;
   // The flopped reset (RST-1), as go_tb's: its last edge is the model's
   // first clock, so the rotation starts where the model's does. The free
@@ -796,6 +937,7 @@ void post(const Core &c) {
   cur.w = c.ratLog();
   cur.y = snapGroup(c);
   cur.ev = c.renEvents();
+  cur.a = c.robLog().alloc;
   have_cur = true;
 }
 } // namespace
@@ -831,14 +973,14 @@ int main(int argc, char **argv) {
   dut->final();
   std::printf("rename_tb control=%s seeds=%u cores=%llu cycles=%llu skipped=%llu stopped=%llu takes=%llu "
               "lanes=%llu nops=%llu gpr-names=%llu pred-names=%llu frees=%llu rows=%llu cells=%llu grp=%llu prv=%llu "
-              "masked=%llu narrow-lanes=%llu mismatches=%llu model_failures=%d\n",
+              "masked=%llu narrow-lanes=%llu fills=%llu branch-fills=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, skipped, stops, takes, lanes, nops, names,
-              pnames, frees, rows, cells, grp_cells, prv_cells, extra, wlanes, mismatches, model_fails);
+              pnames, frees, rows, cells, grp_cells, prv_cells, extra, wlanes, fills, brfills, mismatches, model_fails);
   std::printf("rename_tb stops:");
   for (unsigned k = 0; k != kWhys; ++k) std::printf(" %s=%llu", kWhyName[k], why[k]);
   std::printf("\n");
   // idle has no lanes; a run with no narrow width shows the widths nothing
-  const int rc = mismatches || model_fails || (!cg.on() && (!lanes || !rows || (seeds && !wlanes))) ? 1 : 0;
+  const int rc = mismatches || model_fails || (!cg.on() && (!lanes || !rows || !fills || (seeds && (!wlanes || !brfills)))) ? 1 : 0;
   dut.reset();
   ctx.reset();
   return rc;

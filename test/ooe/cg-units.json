@@ -419,7 +419,8 @@
         "ooe_go": "rtl/ooe/ooe_go.sv",
         "ooe_freelist": "rtl/ooe/ooe_freelist.sv",
         "ooe_rendep": "rtl/ooe/ooe_rendep.sv",
-        "ooe_prodmap": "rtl/ooe/ooe_prodmap.sv"
+        "ooe_prodmap": "rtl/ooe/ooe_prodmap.sv",
+        "ooe_ren2": "rtl/ooe/ooe_ren2.sv"
       },
       "clock": "ooe_core_clk",
       "reset": "ooe_rst_r00h",
@@ -427,6 +428,30 @@
         "build": "test/ooe/cg-build.sh ooe_rename {dir}",
         "run": "{dir}/tb --cg {scenario} {vcd}",
         "scope": "u_rename"
+      }
+    },
+    {
+      "name": "ooe_ren2",
+      "module": "ooe_ren2",
+      "files": [
+        "rtl/ooe/ooe_ren2.sv"
+      ],
+      "params": {
+        "S": 4,
+        "R": 4,
+        "GW": 10,
+        "GR": 8,
+        "PW": 6,
+        "LC": 2,
+        "NS": 4,
+        "FR": 0
+      },
+      "clock": "ooe_core_clk",
+      "reset": "ooe_rst_r00h",
+      "bench": {
+        "build": "test/ooe/cg-build.sh ooe_rename {dir}",
+        "run": "{dir}/tb --cg {scenario} {vcd}",
+        "scope": "u_rename.u_ren2"
       }
     },
     {
