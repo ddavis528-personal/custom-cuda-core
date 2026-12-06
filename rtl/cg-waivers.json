@@ -278,6 +278,121 @@
    "credit": true
   },
   {
+   "module": "dcu_rarb",
+   "rule": "CG-1",
+   "target": "crf_q_cc06h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "credit": true,
+   "by": "DI (the DCU tab's dcu_rarb row, rev 216, MA-67; Daniel's ruling on RI-14, RA rev 88, DA rev 110)",
+   "date": "2026-12-04",
+   "why": "ccv_dcu_miu_rsp's credit returns, one flop a slot (4), each the channel's pulse captured as it arrives: rarb counts each slot's credits in use (up a launch, down a credit back) to give a late or fill answer, or a go, a slot only with a credit beyond the promises not yet launched. The only enable that names a return is the return itself, an input (CG-5), so the capture is written every cycle; the count it feeds is gated on it. rst_cr01h_n and the leads' and level's flops (fq_q, gq_q, lvl_q) sit within the module's own allowance (4 of 7; 344 flops); dcu_rslot's lead sl_q is waived below. Credit-return pulse flops are charged to the receiving block's per-instance 2%, marked credit (Daniel's ruling on RI-14)."
+  },
+  {
+   "module": "dcu_rarb",
+   "rule": "CG-1",
+   "target": "sl_q_cc06h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "by": "DI (DI-149, MA rev 457: dcu_rslot's lead; Daniel's ruling on RI-15, RA rev 87, DA rev 109)",
+   "date": "2026-12-04",
+   "why": "dcu_rslot's lead, one flop a slot (4): per slot, it may carry an answer next cycle, a superset of the slot's valid (asserted), which each dcu_rslot captures in its own flop to gate its 1,105 payload flops (CG-5: dcu_rarb's valid is an input there). It is set from the inputs of the cycle before (dcu_bctl's answer leads and own slots, dcu_fill's fpend and listing lead) and this module's owed counts and promises, so no flop of this module names it earlier and it is written every cycle; it also replaces the answer lead al_q as the D3 gate's enable. With rst_cr01h_n, fq_q, gq_q and lvl_q it would be 8 flops against the module's 7. Interface lead flops, charged to the DCU block's per-instance 2% (Daniel's ruling on RI-15)."
+  },
+  {
+   "module": "dcu_rarb",
+   "rule": "CG-3",
+   "target": "go_q_cc06h",
+   "floor_pct": {"high": 61},
+   "measured_pct": {"high": 63},
+   "why": "The go's flops (go, goo, gsl and pp[0], 36 flops) under g_en_cc06h = gq_q || |go_q, the go possible a cycle ahead or a go to clear. MA rev 467 (1) lets the k-th go take a free slot only while the free slots at L outnumber the fill answers owed; the free slots come from rv_cc05h, this cycle's input, which CG-5 keeps out of the enable, so in the high scenario a go possible ends in no go on some enabled cycles: 63% of 2304 enabled cycles change (gate on a6ee9e1db), medium and idle at 75% or over. Floor 2 under.",
+   "by": "DI (MA rev 467 (1)-(2), DI-159/161; dcu_rarb's allowance, 7 flops, holds 4 auto-waived)",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "dcu_park",
+   "rule": "CG-1",
+   "target": "avq_cc06h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "lead": true,
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit; Daniel's ruling on RI-15, RA rev 87)",
+   "date": "2026-12-05",
+   "why": "dcu_bctl's av lead (a bank read that may park, at D3), flopped every cycle beside nothing earlier that names the read, so its only enable would be the lead on the wire, an input (CG-5); it is the enable of the descriptor stage s1 (s1_en). check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. A lead: true waiver against the DCU block's per-instance 2% (Daniel's ruling on RI-15, as dcu_cap's lsi_q_cc02h)."
+  },
+  {
+   "module": "dcu_park",
+   "rule": "CG-1",
+   "target": "s1v_cc07h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "lead": true,
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit; Daniel's ruling on RI-15, RA rev 87)",
+   "date": "2026-12-05",
+   "why": "The av lead a cycle on (avq_cc06h's copy at D5), the enable of the descriptor stage s2 (s2_en), flopped every cycle: gating it on avq_cc06h || s1v_cc07h would save nothing at one flop. check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. A lead: true waiver against the DCU block's per-instance 2% (Daniel's ruling on RI-15)."
+  },
+  {
+   "module": "dcu_park",
+   "rule": "CG-1",
+   "target": "vpin_q_cc09h",
+   "max_flops": 8,
+   "measured_flops": 8,
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit)",
+   "date": "2026-12-05",
+   "why": "The victim-check pin answer, one bit a way (8): every cycle dcu_bctl asks whether a parked or staging entry pins each way of the set it checks (vck_set_cc08h, an input), and the answer must be a flop (outputs from flops) that follows the question each cycle, so its only enable would be the input (CG-5). check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. MA rev 460 puts pin answers in the module allowance first and a waiver only where they don't fit; these 9 (this and wpin_q_cc09h) don't. Its flops count against the DCU block's per-instance 2%."
+  },
+  {
+   "module": "dcu_park",
+   "rule": "CG-1",
+   "target": "wpin_q_cc09h",
+   "max_flops": 1,
+   "measured_flops": 1,
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_park's row; DI-153 and MA rev 460: pin answers in the module allowance first, a waiver only if they don't fit)",
+   "date": "2026-12-05",
+   "why": "The write-check pin answer (1): every cycle dcu_bctl asks whether a parked or staging entry pins the set and way a write would take (wck_set_cc08h, wck_way_cc08h, inputs), and the answer must be a flop that follows the question each cycle, so its only enable would be an input (CG-5). check-cg measures it at 0% idle activity. The module's allowance (7 of 222 flops at K+i = 6) holds rst_cr01h_n, s2v_cc08h, lsq_cc07h, ceq_cc09h, gq_q_cc09h, want_q_cc09h and wo_q_cc09h (its port copy, NGD-7), so this waiver and its siblings (avq_cc06h, s1v_cc07h, vpin_q_cc09h, wpin_q_cc09h) name the 11 left over. MA rev 460 puts pin answers in the module allowance first and a waiver only where they don't fit; these 9 (this and vpin_q_cc09h) don't. Its flop counts against the DCU block's per-instance 2%."
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-1",
+   "target": "vck_q_cc04h",
+   "max_flops": 6,
+   "measured_flops": 6,
+   "lead": true,
+   "why": "The victim check's set, vck_q_cc04h (WR = 6 flops), dcu_park's pin-check lead (DI-157 (b), MA rev 464): the set dcu_bctl will check next cycle, formed from the candidate fill slot's set (a lead's fs_cc03h or the slot's sse) and flopped every cycle so dcu_park answers vpin from its own flops a cycle on. A lead field: its only enable would be the candidate's own change, past CG-2's 8 NGD. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87).",
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-4",
+   "target": "yd_q_cc04h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "The no-park window's yielded flags, one a fill slot (NFW = 4 flops; DI-158, MA rev 465 (b)): set when a held fill yields the fold table's port, cleared by the slot's next fill. Its own gate (yd_en: a held fill at the bank or a fill's lead) is 4 flops, under CG-4's 8; joined with pnv's gate it changed on 0% of 729 medium and 1734 high enabled cycles (CG-3) and its enable took inputs (CG-5), so it stays alone. dcu_bctl's module allowance is full.",
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-4",
+   "target": "hw0_q_cc04h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "Each fill slot's no-way-owed bit (NFW = 4 flops), ~fpw & ~sn formed a cycle ahead (DI-161, MA rev 468 (c)): it takes nsl, fl2 and fpw out of the head's write check, which put dcu_bctl at 25.3 NGD flop to flop and mc_cc04h's registers over its 20 (NGD-1, NGD-7), now 24.6 with none. Its gate opens on a fill landing (fl_q) or a victim found (vt && hv), the only cycles it changes; no 8-flop group shares that enable, and joined with pnv's (vt or fl2) it would be enabled on cycles neither changes (CG-3). dcu_bctl's module allowance is full.",
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
+   "date": "2026-12-05"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-4",
+   "target": "pnv_q_cc04h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "why": "Each fill slot's pinned-out mark (NFW = 4 flops; MA rev 408, DI-157): set by a snapshot that found every way of its set reserved or pinned, cleared by its victim or its slot's next payload. Its gate (vt_q or fl2_q, from flops) is 4 flops, under CG-4's 8; joined with yd's it changed on 0% of 729 medium and 1734 high enabled cycles (CG-3, m11) and took inputs into the enable (CG-5), and with hw0's it would be enabled on fill cycles neither changes. dcu_bctl's module allowance is full.",
+   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
+   "date": "2026-12-05"
+  },
+  {
    "module": "ooe_rob_w",
    "rule": "CG-2",
    "target": "cmp_q_cq02h",
