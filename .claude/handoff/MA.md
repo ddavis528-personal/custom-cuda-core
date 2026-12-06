@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 469,
-DA 141, MI 186, WA 102, DI 201, TI 744, AR 506, SW 10 (SWEEP-2, e3c927a5 merged). Pings 2026-12-04: all
+Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 471,
+DA 141, MI 186, WA 102, DI 202, TI 744, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -176,4 +176,10 @@ this file's git log (the trim commit after 5bcf2f43).
    LOAD_QUEUE 240, probe 347, 2nd answer 294, req_id life 586. bctl fixed
    by hw0_q (25.3 -> 24.6, no NGD finding); six waivers, 26 flops. Close
    DI-162 once DI posts the block 2% line. DCU tab rev 249 has it all.
+   DI-163 (MA 471): TI-757 applied in DI's f51b1a8d (52/232/240). No dcu
+   block CG line until dcu assembles; module lines 257 of ~354 for one
+   instance each; park's 7-flop floor first suspect if short. rarb go
+   CG-3 waiver agreed. DI-162 closed.
+   Gate note: a scoped gate over a sweep merge took 4 h and check-cg was
+   OOM-killed (7.4 GB) under full CCV_JOBS; rerun with CCV_JOBS=2.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
