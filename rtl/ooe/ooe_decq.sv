@@ -6,8 +6,8 @@
 //       cycle's arrivals (DA's response OI-39); decision 6 for the reset line.
 //
 // The uops wait here between DEC (ccv_dec_ooe_uop, up to E a cycle) and
-// rename, which takes each warp's oldest in order, up to R a cycle from one
-// warp. Q entries are shared by every warp. Each holds a payload, a busy
+// rename, which takes each warp's oldest in order, up to R a cycle (from
+// one warp or several). Q entries are shared by every warp. Each holds a payload, a busy
 // bit, its owner (a tier-1 slot) and its position in the owner's FIFO, 0
 // the oldest. A slot's FIFO is its entries in position order, up to D of
 // them, so one warp may hold the whole pool, as in the model.
@@ -97,6 +97,9 @@ module ooe_decq #(
   parameter int PX = 0,    // bits of DEC's record the payload drops, each zero at entry (OA 622: pc[63:48]
                            // and pc[0], the pc kept as pc[47:1]); 0 checks none
   localparam int PXW = PX > 0 ? PX : 1,
+  parameter int PF = 0,    // the payload's top PF bits: the fill's (ooe_ren2's), read once, from the
+                           // store, the cycle after the take (OA-624); 0 none
+  parameter int PK = 0,    // of those, the low PK the heads carry too (the rest leave the head mux)
   parameter bit FL = 1,    // the credits out count an entry freed at an edge held a cycle more
                            // (the model's decq_free_lag; DA, OA's rev 327)
   localparam int LS = $clog2(S),
@@ -106,7 +109,9 @@ module ooe_decq #(
   localparam int LU = $clog2(Q + 1),
   localparam int H  = 2 * R - 1,  // heads shown per slot: rename's fits read up to 2R - 1
   localparam int NA = H - R,      // heads past the payloads: admission bits only
-  localparam int NCAND = 3 * R - 1
+  localparam int NCAND = 3 * R - 1,
+  localparam int PH = P - PF + PK, // the heads' payload bits: the payload's low PH
+  localparam int PFW = PF > 0 ? PF : 1
 ) (
   input  logic             ooe_core_clk,
   input  logic             ooe_rst_r00h,
@@ -120,13 +125,15 @@ module ooe_decq #(
   input  logic [S-1:0]     flush_cq01h,      // a squash drops each slot's uops
   output logic [S*LC-1:0]  cnt_cq02h,        // uops each slot offers rename, past its latest take
   output logic [S*H-1:0]   head_v_cq02h,     // slot s's k-th offered uop is there (k < 2R - 1)
-  output logic [S*R*P-1:0] head_pay_cq02h,   // the first R's payloads
+  output logic [S*R*PH-1:0] head_pay_cq02h,  // the first R's payloads, their low PH bits
   output logic [S*NA*PA-1:0] head_adm_cq02h, // the rest's admission bits
   output logic [LU-1:0]    used_cq02h,       // entries held: the credits out
   output logic [S*LC-1:0]  crd_cq02h,        // entries each slot freed at the last edge: its credits
                                              // back to FET (ccv_ooe_fet_credit's credit_count, TI-46)
-  output logic [S-1:0]     arr_cq02h         // a slot took arrivals at the last edge: its heads re-form
+  output logic [S-1:0]     arr_cq02h,        // a slot took arrivals at the last edge: its heads re-form
                                              // at the next (rename's change lead, OA's rev 174)
+  output logic [S*R*PFW-1:0] fill_cq02h      // the take registered at the last edge: each slot's taken
+                                             // uops' fill bits (the payload's top PF), oldest first (OA-624)
 );
 
   // The state's fields.
@@ -485,14 +492,14 @@ module ooe_decq #(
   // the fits' offsets. Uops arriving at this edge show from the next (the
   // model's take_young 0); a slot whose flush applies now shows none.
   logic [S*NCAND-1:0]   cv_cq02h;         // candidate j is there
-  logic [S*NCAND*P-1:0] cp_cq02h;         // and its payload
+  logic [S*NCAND*PH-1:0] cp_cq02h;         // and its payload
   logic [S*NCAND-1:0]   cfound_cq02h;
   `CCV_ASSERT_READ_VALID(cand_reads_busy, |cv_cq02h, cv_cq02h == cfound_cq02h)
   // First each slot's uop at each position p < D, the entries' and the
   // staged arrivals' (one at most matches: an AND-OR), with no take on
   // their path; then candidate j is the one at tk + j, by the take in
   // transit registered one-hot (tko).
-  logic [S*D*P-1:0] ap_cq02h;
+  logic [S*D*PH-1:0] ap_cq02h;
   logic [S*D-1:0]   af_cq02h;
   always_comb begin
     ap_cq02h = '0;
@@ -502,7 +509,7 @@ module ooe_decq #(
         for (int e = 0; e < Q; e++) begin
           logic m;
           m = st_cq02h[OBUSY + e] && own_of(st_cq02h, e) == s && pos_of(st_cq02h, e) == q;
-          ap_cq02h[(s * D + q) * P +: P] = ap_cq02h[(s * D + q) * P +: P] | (st_cq02h[OPAY + e * P +: P] & {P{m}});
+          ap_cq02h[(s * D + q) * PH +: PH] = ap_cq02h[(s * D + q) * PH +: PH] | (st_cq02h[OPAY + e * P +: PH] & {PH{m}});
           af_cq02h[s * D + q]            = af_cq02h[s * D + q] | m;
         end
         for (int r = 0; r < E; r++) begin
@@ -512,23 +519,23 @@ module ooe_decq #(
           for (int b = 0; b < E; b++)
             m = m | (sg_cq02h[GBO + r * E + b] && cnt_of(st_cq02h, s) == q + b + 1);
           m = m && sg_cq02h[GV + r] && sg_cq02h[GSO + r * S + s];
-          ap_cq02h[(s * D + q) * P +: P] = ap_cq02h[(s * D + q) * P +: P] | (sp_cq02h[r * P +: P] & {P{m}});
+          ap_cq02h[(s * D + q) * PH +: PH] = ap_cq02h[(s * D + q) * PH +: PH] | (sp_cq02h[r * P +: PH] & {PH{m}});
           af_cq02h[s * D + q]            = af_cq02h[s * D + q] | m;
         end
       end
   end
   always_comb begin
-    for (int k = 0; k < S * NCAND; k++) cp_cq02h[k * P +: P] = '0;   // per candidate: one fill past Verilator's replication limit at P = 220
+    for (int k = 0; k < S * NCAND; k++) cp_cq02h[k * PH +: PH] = '0;   // per candidate: one fill past Verilator's replication limit at P = 220
     cfound_cq02h = '0;
     for (int s = 0; s < S; s++)
       for (int j = 0; j < NCAND; j++) begin
         cv_cq02h[s * NCAND + j] = j + 32'(tk_cq02h[s * LR +: LR]) < cnt_of(st_cq02h, s);
         for (int t = 0; t < R + 1; t++)
           if (j + t < D) begin
-            if (j < 2 * R) cp_cq02h[(s * NCAND + j) * P +: P] = cp_cq02h[(s * NCAND + j) * P +: P] |
-                                                                 (ap_cq02h[(s * D + j + t) * P +: P] & {P{tko_cq02h[s * (R + 1) + t]}});
-            else           cp_cq02h[(s * NCAND + j) * P +: PA] = cp_cq02h[(s * NCAND + j) * P +: PA] |
-                                                                  (ap_cq02h[(s * D + j + t) * P +: PA] & {PA{tko_cq02h[s * (R + 1) + t]}});
+            if (j < 2 * R) cp_cq02h[(s * NCAND + j) * PH +: PH] = cp_cq02h[(s * NCAND + j) * PH +: PH] |
+                                                                   (ap_cq02h[(s * D + j + t) * PH +: PH] & {PH{tko_cq02h[s * (R + 1) + t]}});
+            else           cp_cq02h[(s * NCAND + j) * PH +: PA] = cp_cq02h[(s * NCAND + j) * PH +: PA] |
+                                                                   (ap_cq02h[(s * D + j + t) * PH +: PA] & {PA{tko_cq02h[s * (R + 1) + t]}});
             cfound_cq02h[s * NCAND + j] = cfound_cq02h[s * NCAND + j] | (af_cq02h[s * D + j + t] & tko_cq02h[s * (R + 1) + t]);
           end
       end
@@ -538,9 +545,12 @@ module ooe_decq #(
   // synthesis puts the bit's tree and its inverse's in series over every
   // payload bit (NGD-3: the thermometer, deq_t, at 14 reached the flops 12.3 later at
   // P = 220, the one-hot 5.7 in the probe).
-  function automatic logic [P-1:0] ohsel_p(input logic [(R+1)*P-1:0] c, input logic [R:0] k);
+  function automatic logic [PH-1:0] ohsel_p(input logic [(R+1)*PH-1:0] c, input logic [R:0] k);
     ohsel_p = '0;
-    for (int t = 0; t < R + 1; t++) ohsel_p = ohsel_p | (c[t * P +: P] & {P{k[t]}});
+    for (int t = 0; t < R + 1; t++) ohsel_p = ohsel_p | (c[t * PH +: PH] & {PH{k[t]}});
+  endfunction
+  function automatic logic [S*R-1:0] fill_found_cq02h(input logic [S*R*Q-1:0] fm);
+    for (int k = 0; k < S * R; k++) fill_found_cq02h[k] = |fm[k * Q +: Q];
   endfunction
   function automatic logic [PA-1:0] ohsel_a(input logic [(R+1)*PA-1:0] c, input logic [R:0] k);
     ohsel_a = '0;
@@ -557,7 +567,7 @@ module ooe_decq #(
         for (int t = 0; t < R + 1; t++)
           cvv_cq02h[(s * H + i) * (R + 1) + t] = cv_cq02h[s * NCAND + t + i] && !fl_q_cq02h[s];
   logic [S*H-1:0]       hv_nx_cq01h;
-  logic [S*R*P-1:0]     hp_nx_cq01h;
+  logic [S*R*PH-1:0]    hp_nx_cq01h;
   logic [S*NA*PA-1:0]   ha_nx_cq01h;
   always_comb begin
     hp_nx_cq01h = '0;
@@ -576,12 +586,12 @@ module ooe_decq #(
       for (int i = 0; i < H; i++) begin
         hv_nx_cq01h[s * H + i] = |(cvv_cq02h[(s * H + i) * (R + 1) +: R + 1] & deq_k_cq01h[s * (R + 1) +: R + 1]);
         if (i < R) begin
-          logic [(R+1)*P-1:0] cc;
-          for (int t = 0; t < R + 1; t++) cc[t * P +: P] = cp_cq02h[(s * NCAND + t + i) * P +: P];
-          hp_nx_cq01h[(s * R + i) * P +: P] = ohsel_p(cc, deq_k_cq01h[s * (R + 1) +: R + 1]);
+          logic [(R+1)*PH-1:0] cc;
+          for (int t = 0; t < R + 1; t++) cc[t * PH +: PH] = cp_cq02h[(s * NCAND + t + i) * PH +: PH];
+          hp_nx_cq01h[(s * R + i) * PH +: PH] = ohsel_p(cc, deq_k_cq01h[s * (R + 1) +: R + 1]);
         end else begin
           logic [(R+1)*PA-1:0] cc;
-          for (int t = 0; t < R + 1; t++) cc[t * PA +: PA] = cp_cq02h[(s * NCAND + t + i) * P +: PA];
+          for (int t = 0; t < R + 1; t++) cc[t * PA +: PA] = cp_cq02h[(s * NCAND + t + i) * PH +: PA];
           ha_nx_cq01h[(s * NA + i - R) * PA +: PA] = ohsel_a(cc, deq_k_cq01h[s * (R + 1) +: R + 1]);
         end
       end
@@ -589,7 +599,7 @@ module ooe_decq #(
   end
   logic [S*LC-1:0]       bs_o_cq02h;
   logic [S*H-1:0]        hv_o_cq02h;
-  logic [S*R*P-1:0]      hp_o_cq02h;
+  logic [S*R*PH-1:0]     hp_o_cq02h;
   logic [S*NA*PA-1:0]    ha_o_cq02h;
   // A slot whose flush is registered shows nothing: its uops go at the next
   // edge, and rename (ooe_go) need not block it a second cycle.
@@ -602,6 +612,33 @@ module ooe_decq #(
     end
   assign head_pay_cq02h = hp_o_cq02h;
   assign head_adm_cq02h = ha_o_cq02h;
+
+  // The fill (OA-624, option A): the fill bits, the payload's top PF, leave
+  // the head mux and are read once, from the one store, in the cycle after
+  // the take. The take is registered (tk) and popped at the next edge, the
+  // last take having popped at this one, so its uops are its slot's
+  // positions 0 to n - 1, all in the store (a staged arrival it took was
+  // placed at the same edge, OA-624 (c)), and still busy: an entry frees
+  // at the pop and takes an arrival an edge later still. Rename takes
+  // from several slots a cycle, so lane (s, l) is the entry slot s holds
+  // at position l: a Q:1 AND-OR, from flops; rename's lane picks choose
+  // among them, and each slot's ROB reads its own.
+  logic [S*R*Q-1:0] fm_cq02h;              // lane (s, l) reads entry e
+  always_comb
+    for (int s = 0; s < S; s++)
+      for (int l = 0; l < R; l++)
+        for (int e = 0; e < Q; e++)
+          fm_cq02h[(s * R + l) * Q + e] = st_cq02h[OBUSY + e] && own_of(st_cq02h, e) == s && pos_of(st_cq02h, e) == l;
+  if (PF > 0) begin : g_fill
+    always_comb begin
+      fill_cq02h = '0;
+      for (int k = 0; k < S * R; k++)
+        for (int e = 0; e < Q; e++)
+          fill_cq02h[k * PF +: PF] = fill_cq02h[k * PF +: PF] | (st_cq02h[OPAY + e * P + P - PF +: PF] & {PF{fm_cq02h[k * Q + e]}});
+    end
+  end else begin : g_nofill
+    assign fill_cq02h = '0;
+  end
   assign used_cq02h     = used_o_cq02h;
   assign crd_cq02h      = crd_q_cq02h;
   assign arr_cq02h      = arr_q_cq02h;
@@ -698,7 +735,7 @@ module ooe_decq #(
     // The payloads: read only through their valids, so un-reset.
     always_ff @(posedge ooe_core_clk)
       if (pay_en_cq01h[s]) begin
-        hp_o_cq02h[s * R * P +: R * P]                <= hp_nx_cq01h[s * R * P +: R * P];
+        hp_o_cq02h[s * R * PH +: R * PH]              <= hp_nx_cq01h[s * R * PH +: R * PH];
         ha_o_cq02h[s * NA * PA +: NA * PA] <= ha_nx_cq01h[s * NA * PA +: NA * PA];
       end
   end
@@ -771,6 +808,22 @@ module ooe_decq #(
     end
   end
 
+
+  // Each lane the take covers finds its entry, and that entry keeps its
+  // payload through the next edge: nothing writes it before it is read
+  // (OA-624 (b); the bench's fill-late control reads it an edge late).
+  logic [S*R-1:0] fl_lane_cq02h, fl_bad_cq02h;
+  always_comb
+    for (int s = 0; s < S; s++)
+      for (int l = 0; l < R; l++) begin
+        fl_lane_cq02h[s * R + l] = tkv_cq02h[s] && LR'(l) < tk_cq02h[s * LR +: LR];
+        fl_bad_cq02h[s * R + l]  = 1'b0;
+        for (int e = 0; e < Q; e++)
+          if (fm_cq02h[(s * R + l) * Q + e] && pl_en_cq01h && nx_cq01h[OPAY + e * P +: P] != st_cq02h[OPAY + e * P +: P])
+            fl_bad_cq02h[s * R + l] = 1'b1;
+      end
+  `CCV_ASSERT(fill_found, (fl_lane_cq02h & ~fill_found_cq02h(fm_cq02h)) == '0)
+  `CCV_ASSERT(fill_entry_kept, (fl_lane_cq02h & fl_bad_cq02h) == '0)
 endmodule
 `undef CCV_CLK
 `undef CCV_RST
