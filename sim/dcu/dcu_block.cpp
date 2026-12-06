@@ -89,6 +89,15 @@ private:
     c.wb_ack_delay = envU("CCV_DCU_WB_ACK_DELAY", 8);
     c.victim_at = envU("CCV_DCU_VICTIM_AT", c.victim_at);
     c.qdepth = envU("CCV_DCU_BANK_QDEPTH", c.qdepth);
+    if (const char *v = std::getenv("CCV_DCU_FORCE_SLOT_GUAR"); v && *v && std::string(v) != "0") {
+      char *e = nullptr;
+      c.sg_force_p = std::string(v) == "1" ? 32 : unsigned(std::strtoul(v, &e, 10));
+      c.sg_force_h = std::string(v) == "1" ? 8 : (e && *e == ':') ? unsigned(std::strtoul(e + 1, nullptr, 10)) : 0;
+      if (!c.sg_force_p || !c.sg_force_h || c.sg_force_h >= c.sg_force_p) {
+        std::fprintf(stderr, "CCV_DCU_FORCE_SLOT_GUAR=%s: want P:H with 0 < H < P, or 1\n", v);
+        std::exit(2);
+      }
+    }
     c.stdata = envU("CCV_DCU_BANK_STDATA", c.stdata);
     c.wp_bits = envU("CCV_DCU_WAYPRED_BITS", c.wp_bits);
     if (const char *v = std::getenv("CCV_DCU_WAYPRED_SEL")) {
@@ -155,6 +164,11 @@ private:
   void clean(uint64_t line) override { k_.dcu_dirty.erase(line); }
   void fatal() override { k_.mce_raised = true; }
   void withheld(unsigned id) override { k_.ue_withheld.insert(id); }
+  bool mergeRead(uint64_t tid) override {   // control ue-answer-merge only, as the stub's
+    if (uidClass(tid) == IdClass::kNone) return false;
+    const Record *r = k_.bySeq(uidSeq(tid));
+    return r && (r->op == "ST_PRED_G" || r->op == "ST_PRED_LOCAL");
+  }
 
   /// AR 362: the lead's set index is a copy of the lookup's phys_addr bits,
   /// and DCU refuses one that differs, by name (--break dcu-set-lead).

@@ -1043,7 +1043,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
   // (Config::late_credit), so the answers a bank owes stay within its
   // credits and MIU, short of them, sends that bank nothing.
   const bool hold = c_.late_credit && (late || r.reread) && c_.brk != "late-own-slot" && !r.ent_gone &&
-                    !(ue == 2 && c_.brk != "ue-answer");
+                    !(ue == 2 && !answerUe(r));
   // A UE's withheld read leaves now; any other hit leaves once its answer
   // is known not to be a CE that DCU answers again (below).
   const bool left_early = !hold && ue == 2;
@@ -1051,9 +1051,10 @@ void Core::serveLook(const Req &r, uint64_t born) {
   if (ue == 2) {
     // Core-fatal (AR 370 (4), AR 389, TI-487 (3)): DCU withholds the read.
     // MIU completes it on the machine-check kill, with no data. ue-answer,
-    // the control, answers it anyway, and MIU must refuse the answer.
+    // the control, answers it anyway, ue-answer-merge only a predicate
+    // store's merge read, and MIU must refuse the answer.
     h_.withheld(r.req_id);
-    if (c_.brk != "ue-answer") return;
+    if (!answerUe(r)) return;
   }
   // Read before touch(): once touched, the line asked for is the set's most
   // recent, and a recent-way predictor would always name it (TI, MI-9 (3):
@@ -2962,6 +2963,10 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     // A fill answer raises the level at W_f, a parked or bank one at W.
     const bool lvl = oldest_fill >= c_.park_w_fill || oldest_other >= c_.park_w;
     o.slot_guarantee = lvl && c_.brk != "dcu-no-yield";
+    if (c_.sg_force_p) {
+      o.slot_guarantee = o.slot_guarantee || sg_force_n_ < c_.sg_force_h;
+      sg_force_n_ = (sg_force_n_ + 1) % c_.sg_force_p;
+    }
     if (lvl) h_.hit("dcu_rsp_wait_ge_w");
     if (o.slot_guarantee) h_.hit("dcu_slot_guarantee");
   }

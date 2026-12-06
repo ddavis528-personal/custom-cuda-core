@@ -210,6 +210,10 @@ struct Config {
   /// alone: the lead at F+1 carries the count). 1 until TI's param lands;
   /// 2 has no bound, 0 needs the count a cycle ahead of the payload.
   unsigned fill_hold = ccv::prov::kDcuFillHold;
+  // CCV_DCU_FORCE_SLOT_GUAR, as the stub reads it (TI-718): the level also
+  // stands sg_force_h cycles of every sg_force_p (0: never), to exercise
+  // MIU's hold under the model too (OI-330). It only adds holds.
+  unsigned sg_force_p = 0, sg_force_h = 0;
   unsigned park_w_fill = ccv::prov::kDcuParkWFill;   ///< a fill answer's, W_f (CCV_DCU_PARK_W_FILL; MA rev 422, AR 501)
   unsigned lat_guar = ccv::kLatSlotGuar;   ///< CCV_LAT_SLOT_GUAR, lambda: the level's path to MIU (TI-718: 2, no link stage)
   /// max(CCV_MIU_SLOT_HORIZON, CCV_DCU_FILL_SLOT_HORIZON): the slots' horizon
@@ -302,6 +306,10 @@ struct Hooks {
   virtual void fatal() {}   ///< a core-fatal machine error (AR 370)
   /// A read DCU withholds because a core-fatal UE hit it (AR 389, TI-487 (3)).
   virtual void withheld(unsigned req_id) { (void)req_id; }
+  /// Control ue-answer-merge only: is this trace identity a predicate
+  /// store's merge read? The harness answers from its records, as the stub
+  /// does; nothing but that control asks.
+  virtual bool mergeRead(uint64_t tid) { (void)tid; return false; }
 };
 
 class Core {
@@ -350,7 +358,8 @@ private:
   Hooks &h_;
   Pipe pipe_ = Pipe::A;
   uint64_t now_ = 0;
-  uint64_t fill_at_ = ~0ull;   ///< the last fill's F (fill_hold)
+  uint64_t fill_at_ = ~0ull;
+  unsigned sg_force_n_ = 0;   ///< the last fill's F (fill_hold)
   Stats st_;
 
   // ---- the arrays: tags, state, LRU, data -----------------------------------
@@ -398,6 +407,8 @@ private:
   bool noCompare() const { return c_.brk == "wp-late-at-due" || c_.brk == "dcu-wp-nocompare"; }
   /// Pipe C: the predicted way of pa's set is its own (true) or another.
   bool predicted(uint64_t pa);
+  /// A core-fatal UE's read answered anyway: controls ue-answer and ue-answer-merge.
+  bool answerUe(const Req &r) { return c_.brk == "ue-answer" || (c_.brk == "ue-answer-merge" && h_.mergeRead(r.tid)); }
   /// Whether any valid way of pa's set has pa's fold (slice 1: no match is
   /// a miss with no data read).
   bool foldMatch(uint64_t pa);

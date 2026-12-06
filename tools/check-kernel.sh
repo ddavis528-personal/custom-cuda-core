@@ -577,7 +577,7 @@ dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=371
 dcu=model,miu=model lnorm1-straggler demote=373
-dcu=model slotform dcu_evict=50
+dcu=model slotform dcu_evict=51
 dcu=model,miu=model slotform dcu_evict=56 frame_lookups=66
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
@@ -586,6 +586,8 @@ miu=model held-wait demote=875
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:11
 dcu=model,miu=model held-wait demote=890
+dcu=model vadd-cold-ue ue_recover=3
+dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
   local key=$1 want=$2 impl k w bin out i ok p x hit
@@ -1876,12 +1878,20 @@ else
   L="$B/kernel_mcekill_brk_fet.log"
   CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
   grep -q '^CHECK rau: the kill never completed: no ack at its epoch from fet' "$L" || why="$why fet-kill-waits-exited"
+  # PCA's late rows at the kill: a moment each implementation set reaches
+  # at its own UE (IMPL_PINS keys it, OI-330): its clean run counts in the
+  # bins, and the control hangs it.
+  pce=$(impl_pins pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2); pce=${pce#env=}
+  L="$B/kernel_mcekill_pca.log"
+  env "$pce" CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
+  [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why transp4/$pce"
+  fx=$((fx + $(cover "$L" fet_kill_exited))); fd=$((fd + $(cover "$L" fet_kill_demoted))); pd=$((pd + $(cover "$L" pca_kill_drop)))
   L="$B/kernel_mcekill_brk_pca.log"
-  CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-kill-keeps-late >"$L" 2>&1
-  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from pca' "$L" || why="$why pca-kill-keeps-late"
+  env "$pce" CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-kill-keeps-late >"$L" 2>&1
+  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from pca' "$L" || why="$why pca-kill-keeps-late($pce)"
   [ "$fx" -gt 0 ] && [ "$fd" -gt 0 ] && [ "$pd" -gt 0 ] || why="$why bins(exited=$fx demoted=$fd pca_drop=$pd)"
   if [ -z "$why" ]; then
-    say "a machine check's kill completes under the RAU model" "PASS (8 runs; fet_kill_exited=$fx fet_kill_demoted=$fd pca_kill_drop=$pd; 2 controls hang)"
+    say "a machine check's kill completes under the RAU model" "PASS (9 runs; fet_kill_exited=$fx fet_kill_demoted=$fd pca_kill_drop=$pd; 2 controls hang)"
   else
     bad "a machine check's kill completes under the RAU model" "failed:$why"
   fi
@@ -2911,7 +2921,7 @@ else
   bad "--break itlb-no-walk" "itlb_walk=$(cover "$log" itlb_walk)"
 fi
 log="$B/kernel_vadd_cold_ue.log"; CCV_DCU_UE_INJECT=5 cold "$SKEL" --kernel build/oracle/vadd/oracle.jsonl >"$log" 2>&1
-mi7 "vadd, cold TLB, UE on a walk line: recovered" "$log" ue_recover=2 ue_fatal=0
+mi7 "vadd, cold TLB, UE on a walk line: recovered" "$log" $(impl_pins vadd-cold-ue "ue_recover=2 ue_fatal=0")
 log="$B/kernel_walk-no-dcu_ue.log"; CCV_DCU_UE_INJECT=5 cold "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break walk-no-dcu >"$log" 2>&1
 if [ "$(cover "$log" ue_recover)" = 0 ]; then
   say "--break walk-no-dcu, UE 5: no walk line to recover" "PASS (vadd; ue_recover 0)"
