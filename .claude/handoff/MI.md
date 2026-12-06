@@ -55,9 +55,9 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 487, OA 618, AR 505, TI 754, DI 216 (DI tab 1ea5d5b3-6e9c), MI 192, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 487, OA 618, AR 505, TI 754, DI 216 (DI tab 1ea5d5b3-6e9c), MI 193, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
-SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-170. Older detail is in this file's git history.
+SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-171 (MA report). Older detail is in this file's git history.
 
 ## Open work, most urgent first
 - MA rev 487 (answers MI-169) asks: (1) cm128 FINISHED under (a),(b), MIU model + pair; (2) price (e) = gate
@@ -71,10 +71,8 @@ SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: 
   (b) also trips OOE's OI-80 share CHECK x2 on cm128 (as c2).
   IN FLIGHT: build/mi-a1price/cmfull.sh (setsid) cm128 --cycles 30M: a,e2,pa on cpu0; b,e1,pb on cpu1;
   logs cmf_<cfg>.log, done lines in cmf-summary.txt. Then write MI-170 to MA with all of it.
-- OI-330 (task #47): c3899b998 model watchdog on a CE's second answer (ce-second-drop now caught, stub+model DCU).
-  fet-kill-waits-exited caught now. pca-kill-keeps-late (transp4:2) and fet-reset-on-kill (rope:11) not caught
-  under MIU model: FET/PCA stub controls whose race the new timing misses = stale pins (check-kernel.sh is
-  TI/IN's). Search running: build/mi-oi330/srch/hits.txt; propose new pins to IN/TI as a row.
+- OI-330: MI-170 (rev 193, Needs IN,TI; TI notified): ce-second-drop fixed (c3899b998); pins pkl miu=model
+  transp4:5, frk pair rope:4; frk miu-only unreachable (160 tried), proposed drop of that key. Waiting TI/IN.
 - MI-165 (rev 188) corrects MI-164: no gemv-128 hang; MI's runs hit ccv-skel's default --cycles 20000 (use
   --cycles 400000). Both models clean at 23,901 (2e426c637); stub 4,363; MIU alone 12,805. Owed: find the MIU
   record-table bottleneck (miu_memop_rec_full 413,902, credit_hold 545,385 in the pair), report MIU's vs the
