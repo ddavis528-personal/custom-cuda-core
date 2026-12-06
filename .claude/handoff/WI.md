@@ -32,8 +32,15 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   nothing; budget 57/58.2). On WA's answer: edit rtl/cg-waivers.json as a
   text insert, check with `python3 $S/cgpol.py` (rau_admit through the real
   policy, waivers + budget; PATH with tools/shim), then gate-push, gate-wait.
+- WA granted WI-59 (re:WI-59, WA tab rev 122); floors written at 29263a020.
+  The gate FAILED on nolo high (28%): the nolo removal was wrong, because the
+  first $S/cgpol.py left out reset_tree and coverage_check (now fixed; it
+  reproduces the gate's 52/58.2 in 35 findings, and takes a waivers file as
+  argv[1]). Asked WA in WI-60 (rev 83, notified) for nolo as a high-only
+  waiver, floor 26 / measured 28 ($S/wv-a.json passes). On WA's yes: add it,
+  run cgpol, gate-push, gate-wait.
 - 12-06 sweep bookmarks: Conv 24, AR 507, OA 620, IS 212, TI 755, OI 525,
-  CP 167, RA 210, RI 129, MA 477, MI 186, DI 212, WA 121, DA 141, WI 82,
+  CP 167, RA 210, RI 129, MA 477, MI 186, DI 212, WA 121, DA 141, WA 122, WI 83,
   PI 22, SW 17, IN 8 (IN tab a6dde2ca-33a6). No new SWEEP past SWEEP-3.
   WI-58/OI-327: rerun predkill (CCV_RAU_MIU_STRAYS=0) and widebar once
   47433bec is in a SWEEP. TI-764: gate/flow requests go to IN.
