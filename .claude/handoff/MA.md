@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 621, IS 212, CP 167, OI 527, RA 210, RI 129, MA 479,
-DA 141, MI 186, WA 121, DI 213, TI 755, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 621, IS 212, CP 167, OI 527, RA 210, RI 129, MA 482,
+DA 141, MI 189, WA 121, DI 214, TI 755, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -67,6 +67,11 @@ this file's git log (the trim commit after 5bcf2f43).
    +2.55/+1.75. Over 0.5%: put to Daniel to accept (keep =1; lever: a
    cheaper fence, price on request). IS told O-95 waits on Daniel. MI/DI
    asked: gemv-128 model ~6x stub. OA-621 closed OA 617.
+   gemv-128 6x: MI-166 found RA-28 (a) yields among later passes (0xf
+   footprints, 3 of 4 lost at R2). MA 482 ruled: A1 footprint rule among
+   later passes, req_id order, skip-not-stop (MIU tab rev 319); pair
+   23,901 -> 12,163. MI owes control pass-over-pass, NGD check, S1/cm128
+   before default-on, and QDEPTH 8 no longer mattering (MA 481: stays 16).
 2. ECC rulings, all written into the MIU and DCU tabs' ECC text:
    DI-134 (MA 443: CE second answer is a corrected re-read through dcu_bstm;
    LOAD_QUEUE_BOUND 215, probe 301, STORE_READ_BOUND 176 if its derive counts
