@@ -350,22 +350,25 @@ module dcu_park #(
   // and the eligibility read age; the old bit reads the late age, which
   // restarts when an entry stays for a CE's second answer: a new late
   // answer from its re-read's D7 (MA on DI-164 (3) and DI-165 (3)).
+  // Age and late age count by a step of 0 or 1, never a hold mux, so
+  // synthesis keeps both under the ages' one gate and makes no 4-flop
+  // gate an entry (CG-4).
   logic [WAG-1:0] age_nx_cc09h [NE];
   logic [WAG-1:0] lag_q_cc09h [NE], lag_nx_cc09h [NE];
+  logic [NE-1:0]  run_cc09h;
   logic           age_run_cc09h;
   always_comb begin
     age_run_cc09h = 1'b0;
     for (int e = 0; e < NE; e++) begin
-      age_run_cc09h = age_run_cc09h || (v_q_cc09h[e] && (age_q_cc09h[e] != '1 || lag_q_cc09h[e] != '1));
+      run_cc09h[e] = v_q_cc09h[e] && (age_q_cc09h[e] != '1 || lag_q_cc09h[e] != '1);
+      age_run_cc09h = age_run_cc09h || run_cc09h[e];
       lag_nx_cc09h[e] = wl_cc09h[e] ? WAG'(AGL)
                       : wc_cc09h[e] ? WAG'(AGC)
                       : sty_cc09h[e] ? WAG'(1)
-                      : (v_q_cc09h[e] && lag_q_cc09h[e] != '1) ? lag_q_cc09h[e] + 1'b1
-                      : lag_q_cc09h[e];
+                      : lag_q_cc09h[e] + WAG'(run_cc09h[e] && lag_q_cc09h[e] != '1);
       age_nx_cc09h[e] = wl_cc09h[e] ? WAG'(AGL)
                       : wc_cc09h[e] ? WAG'(AGC)
-                      : (v_q_cc09h[e] && age_q_cc09h[e] != '1) ? age_q_cc09h[e] + 1'b1
-                      : age_q_cc09h[e];
+                      : age_q_cc09h[e] + WAG'((run_cc09h[e] || sty_cc09h[e]) && age_q_cc09h[e] != '1);
     end
   end
   // The old bit changes only with an age or a free, so it shares the ages'
