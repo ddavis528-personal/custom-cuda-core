@@ -700,7 +700,9 @@ private:
   std::set<unsigned> ue_first_;
   /// Of those, the ones whose first answer was a CE (CCV_DCU_CE_SECOND,
   /// DI-134): their second is DCU's corrected re-read, clean, hit or not.
-  std::set<unsigned> ce_first_;
+  /// With its first answer's cycle: the second is owed within
+  /// CCV_P_TIMEOUT_MEM (MA rev 443), as the stub's (OI-330).
+  std::map<unsigned, uint64_t> ce_first_;
   /// Always on since the flip (TI-728/729, MA rev 445 (2)): the MIU keeps
   /// only the flag (MI-151 (2)), so a CE's line is never corrected here.
   static constexpr bool ce_second_ = true;
@@ -1381,7 +1383,7 @@ private:
           continue;
         } else if (ce && !ctl("ce-close-first")) {
           ue_first_.insert(id);   // live, and the early take (rspR3) waits on it
-          ce_first_.insert(id);
+          ce_first_.emplace(id, now_);
           continue;
         }
         auto fl = fills_.find(id);
@@ -1619,6 +1621,16 @@ private:
       for (const Q &q : to_rcu_) if (q.tid == tid) return true;
       return false;
     };
+    // A CE's second answer is owed within CCV_P_TIMEOUT_MEM of its first
+    // (MA rev 443), as the stub's: ce-second-drop, DCU's control, never
+    // sends it, and the model must say so, not wait (OI-330).
+    for (auto it = ce_first_.begin(); it != ce_first_.end();)
+      if (now_ - it->second > ccv::prov::kTimeoutMem) {
+        k_.fail("miu: req_id %u's second answer after a CE never came (%u cycles)", it->first,
+                unsigned(ccv::prov::kTimeoutMem));
+        it = ce_first_.erase(it);
+      } else
+        ++it;
     // MA rev 459 (re:MI-158 (3)): the RTL's miu_late picks a late
     // completion from miu_out's credit count two cycles before it launches,
     // at a threshold of CCV_MIU_LATE_CMPL_THR (3). A cycle a late one could
