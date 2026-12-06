@@ -43,9 +43,10 @@
 // is decided at L-5 = G. A slot is free at L when no ccv_miu_dcu_req valid
 // is on it at G (the wire: a lookup there answers at G+5, dropped or not).
 // Fill answers rank ahead (MA rev 421 (a), narrowed by MA rev 467 (1)): no
-// go while a landed fill is not yet listed (its count unknown), and the
-// k-th go only while the free slots at L outnumber the fill answers owed by
-// k (lim, formed beside the ranking). A bank may have a go when its dcu_park wants,
+// go on a fill's take cycle F (fpend: its count unknown), and the k-th go
+// only while the free slots at L outnumber the fill answers owed by k (lim,
+// formed beside the ranking), at the lead (F+1) its count from fcnt (MA on
+// DI-169 (a): one held cycle a fill, CCV_DCU_FILL_HOLD). A bank may have a go when its dcu_park wants,
 // its dcu_bctl free bit is set, and it had no go last cycle (DI-146:
 // dcu_park's want is a cycle behind the go). Old parks first (dcu_park's old
 // bit), then the lowest bank; the k-th such bank takes the k-th free slot
@@ -85,7 +86,8 @@
 // landed and not yet listed: on at the listing lead, which the assertion
 // holds) and any buffer owing; the credits as above; the go, its slot and
 // the newest promise behind a go possible last cycle (some bank wanting and
-// free, no fill owed) or a go set, so a go waits a cycle after its first
+// free; not the fill hold, which would hold F+1 as well: MA on DI-169 (a))
+// or a go set, so a go waits a cycle after its first
 // chance, which the bench's model holds; the older promises behind any set.
 // The leads' and the level's flops and the flopped reset are ungated,
 // within the allowance.
@@ -98,6 +100,8 @@
 //
 // Control (build): CCV_CTL_RARB_REREAD_BEFORE_FILL, a go as if no fill answer
 // were owed (the DCU model's dcu-reread-before-fill); the bench must fail.
+// CCV_CTL_RARB_LEAD_UNCOUNTED, the lead's count left out of the go's fill
+// answers (rarb-lead-uncounted); the bench must fail.
 //
 // Not here: refill notices (CCV_DCU_NOTICE = 0: no promised fill answer),
 // and the select's copies per 137-bit group for dcu_rslot's fanout (with
@@ -520,11 +524,25 @@ module dcu_rarb #(
   // ---- Ungated flops ---------------------------------------------------------
   // A go possible: some bank wanting and free, and no landed fill unlisted.
   // The fill answers owed (ftot) count against the free slots (lim, below).
+  // The lead buffer's count, from the banks' read (only its bank's is not zero).
+  logic [WLC-1:0] fc_cc05h;
+  always_comb begin
+    fc_cc05h = '0;
+    for (int k = 0; k < NBK; k++) fc_cc05h = fc_cc05h | fcnt_cc05h[k*WLC +: WLC];
+  end
   logic          fblk_cc05h;
   logic [NS-1:0] fgo_cc06h;             // fill answers owed, as the go counts them
+  logic [NS-1:0] fth_cc05h;             // the lead buffer's count (thermometer)
   always_comb begin
     fblk_cc05h = fpend_cc05h;
     fgo_cc06h  = ftot_cc06h;
+    fth_cc05h  = '0;
+`ifndef CCV_CTL_RARB_LEAD_UNCOUNTED
+    // At the lead (F+1) the listed buffer's count is fcnt's, not yet in
+    // ftot's flops (MA on DI-169 (a)); the control leaves it out.
+    for (int k = 0; k < NS; k++) fth_cc05h[k] = |bnl_cc05h && 32'(fc_cc05h) > k;
+    fgo_cc06h = thadd(ftot_cc06h, fth_cc05h);
+`endif
 `ifdef CCV_CTL_RARB_REREAD_BEFORE_FILL
     fblk_cc05h = 1'b0;   // the control: a re-read goes as if no fill answer were owed
     fgo_cc06h  = '0;
@@ -567,7 +585,7 @@ module dcu_rarb #(
     end else begin
       sl_q_cc06h  <= sl_nx_cc05h;
       fq_q_cc06h  <= fpend_cc05h;
-      gq_q_cc06h  <= |(want_cc05h & free_cc05h) && !fblk_cc05h;
+      gq_q_cc06h  <= |(want_cc05h & free_cc05h);   // not fblk: a fill's F holds only its own cycle's go (DI-169 (a))
       lvl_q_cc06h <= |old_cc05h || |fold_cc05h;
       crf_q_cc06h <= crt_cc05h;
     end
@@ -630,11 +648,6 @@ module dcu_rarb #(
   // A buffer is loaded at its lead (its count from the banks' read, its
   // index and age zero, the youngest: its column takes those owing, its row
   // clears); else its count falls by the answers taken now.
-  logic [WLC-1:0] fc_cc05h;
-  always_comb begin
-    fc_cc05h = '0;
-    for (int k = 0; k < NBK; k++) fc_cc05h = fc_cc05h | fcnt_cc05h[k*WLC +: WLC];
-  end
   logic [LD-1:0]  ot_nx_cc05h [NFB];
   logic [NFB-1:0] older_nx_cc05h [NFB];
   always_comb begin

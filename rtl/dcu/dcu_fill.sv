@@ -266,13 +266,14 @@ module dcu_fill #(
   always_ff @(posedge dcu_core_clk) begin
     new_q_cc05h  <= rst_r01h ? '0 : take_cc05h;
   end
-  // dcu_rarb's copies (NGD-7): the lead, and a fill landed not yet listed
-  // (the flopped valid's cycle, the take, and the lead's).
+  // dcu_rarb's copies (NGD-7): the lead, and a fill landed with no count
+  // yet (its take's cycle, F, alone: at the lead, F+1, dcu_rarb counts it
+  // from fcnt; MA on DI-169 (a)).
   (* keep *) logic [NFB-1:0] bnl_q_cc06h;
   (* keep *) logic           fpend_q_cc05h;
   always_ff @(posedge dcu_core_clk) begin
     bnl_q_cc06h   <= rst_r01h ? '0 : take_cc05h;
-    fpend_q_cc05h <= !rst_r01h && (fv_cc03h || fv_q_cc04h);
+    fpend_q_cc05h <= !rst_r01h && fv_cc03h;
   end
   assign bnl_cc06h   = bnl_q_cc06h;
   assign fpend_cc05h = fpend_q_cc05h;
