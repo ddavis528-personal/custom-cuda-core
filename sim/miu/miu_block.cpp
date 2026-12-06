@@ -169,6 +169,8 @@ private:
     std::map<uint64_t, Line> got;
     bool global = false;             ///< .global: the L1 contract applies
     bool hit = true;                 ///< every line hit in DCU
+    int first_hit = -1;              ///< MI-170 pricing: its first pass's answers hit (1), one missed (0), none yet (-1)
+    bool any_hit = false;            ///< MI-170 pricing: some answer of its lines hit
     bool mlc_miss = false;           ///< some line's fill missed MLC
     uint64_t due = 0;                ///< a global load's L1-contract cycle
     uint64_t serial = 0;             ///< names it to the DCU responses
@@ -1432,6 +1434,7 @@ private:
         }
         const auto [serial, line] = o->second;
         outstanding_.erase(o);
+        const bool was_first = first_ids_.count(id) != 0;
         first_ids_.erase(id);
         ids_.release(id);
         for (Job &j : jobs_)
@@ -1440,6 +1443,11 @@ private:
             // (a CE's re-read, a UE's fill).
             j.got[line] = getLine(m.payload, field(c.dcu_miu, "read_data").lsb);
             if (!get(m.payload, c.dcu_miu, "hit")) j.hit = false;
+            {
+              const bool h = get(m.payload, c.dcu_miu, "hit") != 0;
+              if (h) j.any_hit = true;
+              if (was_first) j.first_hit = !h ? 0 : (j.first_hit == 0 ? 0 : 1);
+            }
             if (get(m.payload, c.dcu_miu, "mlc_miss")) {
               // name_kept_partial (OA 550, model-only): at a load's first
               // MLC-miss line, some line already answered, so under mode 2
@@ -3396,6 +3404,12 @@ private:
     return v && *v ? uint64_t(std::strtoull(v, nullptr, 10)) : uint64_t(0);
   }();
   const bool a1_reask_ = envIs("CCV_MIU_A1_REASK", "1");
+  /// CCV_MIU_A1_E=1: the gate only for a memop whose first pass hit (MA
+  /// rev 487 (e)); =2: once any answer of its lines hit (MI-170).
+  const unsigned a1_e_ = [] {
+    const char *v = std::getenv("CCV_MIU_A1_E");
+    return v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : 0u;
+  }();
   /// The sections this cycle's miu_rcu writes hold, every slot.
   unsigned rcu_secs_ = 0;
   uint64_t rcu_secs_at_ = ~uint64_t(0);
@@ -3934,6 +3948,8 @@ private:
         if (a1_fp_ && j.rec && (footSecs(j) & a1_secs) && !ctl("pass-over-pass")) {
           LineReq &lq = j.lines[idx];
           bool gate = !a1_reask_ || lq.yielded;
+          if (a1_e_ == 1 && j.first_hit != 1) gate = false;
+          if (a1_e_ == 2 && !j.any_hit) gate = false;
           if (gate && a1_hold_) {
             if (!lq.a1_hold_from) lq.a1_hold_from = now_;
             if (now_ - lq.a1_hold_from >= a1_hold_) gate = false;
@@ -3943,7 +3959,7 @@ private:
             continue;
           }
         }
-        if (a1_fp_ && j.rec && !a1_hold_ && !a1_reask_ && (footSecs(j) & a1_secs))
+        if (a1_fp_ && j.rec && !a1_hold_ && !a1_reask_ && !a1_e_ && (footSecs(j) & a1_secs))
           k_.fail("miu: cycle %llu: a pass slotted at A1 shares GPR sections %x with a first pass or a pass "
                   "slotted before it (MIU tab rev 319, MI-166)",
                   (unsigned long long)now_, footSecs(j) & a1_secs);
