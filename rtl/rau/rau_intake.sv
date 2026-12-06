@@ -404,35 +404,48 @@ module rau_intake #(
   logic [NB-1:0] nb_d_ca02h;
   always_comb begin
     stg_d_ca02h = stg_q_ca02h;
-    nb_d_ca02h  = nb_q_ca02h;
+    // nb_d is read only under gvc (its gate): a beat shifts the beat's
+    // one-hot select, 1 outside a stage, so beat 0 loads 2; the last beat
+    // shifts it out (nothing reads nb once the stage closes). One enable
+    // gates the whole count (check-cg groups it as one).
+    nb_d_ca02h  = bsel_ca02h << 1;
     if (b0w_ca02h) begin
       stg_d_ca02h = !dead_ca01h;
-      nb_d_ca02h  = NB'(2);
     end else if (bl_ca02h) begin
       stg_d_ca02h = 1'b0;
-    end else if (gvc_ca01h) begin
-      nb_d_ca02h  = nb_q_ca02h << 1;
     end
   end
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h) begin
       stg_q_ca02h  <= 1'b0;
       sgvo_q_ca02h <= 1'b0;
-      ald_q_ca03h  <= 1'b0;
     end else if (stg_en_ca02h) begin
       stg_q_ca02h  <= stg_d_ca02h;
       sgvo_q_ca02h <= stg_d_ca02h;
-      ald_q_ca03h  <= stg_d_ca02h & nb_d_ca02h[NB-1];
+    end
+  end
+  // The beat counter and acc_ld move only at a beat (gvc): without one,
+  // nb_d is nb_q and stg_d is stg_q, so ald_q (= stg_q & nb_q[NB-1]) holds.
+  wire nbg_en_ca02h = gvc_ca01h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      ald_q_ca03h <= 1'b0;
+    end else if (nbg_en_ca02h) begin
+      ald_q_ca03h <= stg_d_ca02h & nb_d_ca02h[NB-1];
+    end
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (nbg_en_ca02h) begin
+      nb_q_ca02h <= nb_d_ca02h;
     end
   end
   // acc_ld (WI-51): the next beat may be the last, so acc_v may come the
   // cycle after it; acc_v's only cause is the last beat (acco_q below; the
   // machine-check wait and the credit delay grid_evt, never acc_v). Held
-  // at 0 while stg_en is low (stg is 0 then, so its last D was 0).
+  // by its beat gate (above).
   assign acc_ld_ca03h = ald_q_ca03h;
   always_ff @(posedge rau_core_clk) begin
     if (stg_en_ca02h) begin
-      nb_q_ca02h <= nb_d_ca02h;
       if (b0w_ca02h) begin
         se_q_ca02h    <= pick_ca02h;
         skill_q_ca02h <= kgnh_ca02h;
