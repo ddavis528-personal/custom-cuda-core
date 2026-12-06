@@ -588,9 +588,21 @@ unsigned Core::rsFillBound() const {
 /// answers owed, and (FILL_AGE + gap + 1), one held fill's answer ahead of
 /// it: 35 + 17 = 52. MIU's 2-cycle reaction to the level (MI-163) is
 /// lat_guar, already a term.
+/// MA rev 476 (DI-169 (a) with (c)) prices the drain at a fill buffer's
+/// least turnaround, turn = CCV_LAT_FILL_NOTICE + 1 + CCV_RT_ABUT +
+/// CCV_CREDIT_TURNAROUND = 9, at the worst alignment: per turnaround the
+/// park gets at least LOOKUPS x (turn - CD x h) - CD x MM slots, so the
+/// drain is ceil((CD x MM + PARK + LOOKUPS x CD x h) x turn / that), h the
+/// cycles a fill holds every go (fill_hold, CCV_DCU_FILL_HOLD): 180, and
+/// 8 + 2 + 8 + 1 + 180 + 7 + 10 = 216. The rate must be positive (h = 2 is not).
 unsigned Core::rsBound() const {
-  return c_.park_w + c_.lat_guar + c_.slot_horizon + 1 + ceilDiv(c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight), kSlots) +
-         (c_.gap + 2) + unsigned(kFillHold + c_.gap + 1);
+  const unsigned turn = c_.lat_notice + 1 + ccv::kRtAbut + ccv::kCreditTurnaround;
+  const unsigned held = c_.fills * c_.fill_hold;
+  const unsigned rate = kSlots * (turn > held ? turn - held : 0);
+  const unsigned rate_net = rate > c_.fills * c_.merge ? rate - c_.fills * c_.merge : 0;
+  if (!rate_net) return ~0u >> 1;   // no bound (h too large): the CHECK can never pass as a bound
+  const unsigned drain = ceilDiv((c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight) + kSlots * held) * turn, rate_net);
+  return c_.park_w + c_.lat_guar + c_.slot_horizon + 1 + drain + (c_.gap + 2) + unsigned(kFillHold + c_.gap + 1);
 }
 /// CCV_DCU_STORE_READ_BOUND (MA-60, MA rev 454, 468 (b)): a store's read
 /// waits as a load's does (lqBound's terms without its capped episode), plus

@@ -209,7 +209,7 @@ struct Config {
   /// cycles from a fill's F, while dcu_rarb has no count for it (its F
   /// alone: the lead at F+1 carries the count). 1 until TI's param lands;
   /// 2 has no bound, 0 needs the count a cycle ahead of the payload.
-  unsigned fill_hold = 1;
+  unsigned fill_hold = ccv::prov::kDcuFillHold;
   unsigned park_w_fill = ccv::prov::kDcuParkWFill;   ///< a fill answer's, W_f (CCV_DCU_PARK_W_FILL; MA rev 422, AR 501)
   unsigned lat_guar = ccv::kLatSlotGuar;   ///< CCV_LAT_SLOT_GUAR, lambda: the level's path to MIU (TI-718: 2, no link stage)
   /// max(CCV_MIU_SLOT_HORIZON, CCV_DCU_FILL_SLOT_HORIZON): the slots' horizon
