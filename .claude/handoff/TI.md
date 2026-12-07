@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-06. Keep this current at every task's end; it is what
+Updated 2026-12-07. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -57,28 +57,30 @@ bg-run dies with its 30-min wrapper; a measurement runs `setsid nohup` with a
 background `while pgrep` wait.
 
 ## State
-- LANDED 2d1072a9c on both branches (SCOPED PASS 10/31): WI-32 kill half,
-  CCV_CRU_SCRIPT '<cycle> kill <tag>' in the CRU stub, host-killed warps held
-  to their retired prefix (Kernel::host_kill, cutShort; memory per byte:
-  start or a prefix store's value), check-kernel lines + controls
-  host-kill-no-prefix and a stale-tag kill (TI-768 rev 758, noticed WI, MI).
-  Before it a5c23d196 (MI-149/150, MI-20, DI-98, WI-31 spmlast lines).
-- MI owes: stream both models + mlc, host kill at 1940/3290 trips MI's
-  kill-completion and discard bounds, 26 vs 25 (TI-768 (6)).
+- LANDED d2c45fa65 on both branches (SCOPED PASS 31/31; TI-769 rev 759,
+  noticed WI, OI, IN, MI): WI-40 part: gen-oracle CTAS x WARPS (context
+  c*WARPS+k), test/kernels-rau/widebar3 (RAU model only; demotion must be on),
+  --break admit-per-warp controls (evict, swap). Before it 2d1072a9c (WI-32
+  kill half, TI-768).
+- Waiting: MI's de7bef3c9 (per-slot kill completions, MA rev 488) on
+  ccr-58815650-0ch1hh -> task 155: stream '1940 kill 0' both models clean
+  line + CCV_MIU_BREAK=kill-cmpl-across-slots and kill-cmpl-late controls.
+  IN asked to map test/kernels-rau/ in gate-scope. OI told of V-64 6>5 on
+  widebar3 under concurrent migration.
 - IN owns the gate and flow (session_01QPk2jw3NtEVZmPabxMgFrF, tab
   a6dde2ca-33a6); SW sweeps. TI runs no sweep. Merge each new SWEEP-n source
   at the daily read.
 - Disk: clear build/ of done worktrees first; scratchpad priv/ and
   ~/.cache/ccache untouched (ask Daniel). Keep ti-ecc/build/synth-cache.
-- Worktrees: ti-ecc (landed tip 2d1072a9c, free; build/ cleared, needs
+- Worktrees: ti-ecc (landed tip d2c45fa65, free; build/ cleared, needs
   mkdir build, regen, check-skel, gen-oracle); ti-fh (DI-169, DI's);
   ti-pf55 (OI-318 sizes).
 - notice.py: the main checkout's roster lacks WI/MI; compose from ti-ecc.
 
 ## In flight / next (in this order)
-1. Tasks 118 + 143 together: multi-warp CTA admission with a contesting
-   kernel (CCV_RAU_SLOT_ORDER line); CTAS x WARPS grids + admit-per-warp
-   control; WI-32's launch half and WA-26 (6) runs. Likely the pin bump to
+1. Task 155 when MI pushes. Task 118: stub RAU multi-warp CTA admission
+   (WA-2) with a contesting kernel (CCV_RAU_SLOT_ORDER line); WA-26 (4)
+   multi-CTA check keys; WI-32's launch half and WA-26 (6) runs. Likely the pin bump to
    27d18c6 (CP-90), ccv-grid.py/grids.json, gen-oracle -barriers/-shared-bytes.
 2. Task 66 (at:11 lines, rau-pc-from-drained, pc-kept-lost); 139 (DI's
    store-answer-before-merge line); 123 (RI-85 (16)); 68; 73.
