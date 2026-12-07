@@ -1879,10 +1879,29 @@ private:
   // TI-710 moves the parameter to the records form for every run; the
   // model keeps the switch, so it takes either form and derives its own.
   static constexpr unsigned kDiscardBase = 4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag;
+  // MA re:MI-174 (TI-772): miu_out's late-completion threshold (MA rev 459)
+  // sends a slot's replays CCV_CREDIT_DEPTH on, then idles a credit round
+  // trip, so the bound adds RT x floor((N - 1) / D), N its replays (the
+  // terms less the 4). RT is the param's, read back from its value; the
+  // model's own hold is 4 on, 4 off (MI-174), and the assert holds the two
+  // equal. Either form stands until TI's change lands.
+  static constexpr unsigned kHoldSteps =
+      (ccv::prov::kMemopCredits + ccv::kMiuMemopsInflight + ccv::prov::kLatMiuPairLag - 1) / ccv::kCreditDepth;
+  static constexpr unsigned kHoldRt =
+      ccv::prov::kMiuDiscardBound > kDiscardBase + ccv::kMiuMemopsInflight && kHoldSteps
+          ? (ccv::prov::kMiuDiscardBound - kDiscardBase - ccv::kMiuMemopsInflight) / kHoldSteps
+          : 0u;
   static_assert(ccv::prov::kMiuDiscardBound == kDiscardBase ||
-                    ccv::prov::kMiuDiscardBound == kDiscardBase + ccv::kMiuMemopsInflight,
-                "CCV_MIU_DISCARD_BOUND's derivation (MA rev 336, TI-710)");
-  unsigned discardBound() const { return kDiscardBase + (credit_at_rec_ ? recs_ : 0u); }
+                    ccv::prov::kMiuDiscardBound == kDiscardBase + ccv::kMiuMemopsInflight ||
+                    (kHoldRt == 4 && ccv::prov::kMiuDiscardBound ==
+                                         kDiscardBase + ccv::kMiuMemopsInflight + kHoldRt * kHoldSteps),
+                "CCV_MIU_DISCARD_BOUND's derivation (MA rev 336, TI-710, TI-772)");
+  unsigned discardBound() const {
+    const unsigned recs = credit_at_rec_ ? recs_ : 0u;
+    const unsigned n = ccv::prov::kMemopCredits + recs + ccv::prov::kLatMiuPairLag;
+    const unsigned hold = late_cmpl_thr_on_ ? kHoldRt * ((n - 1) / ccv::kCreditDepth) : 0u;
+    return kDiscardBase + recs + hold;
+  }
   // replay-late: holds the first discard's replay one cycle past the bound.
   bool replayLate(uint64_t tid) {
     if (replay_late_done_ || !ctl("replay-late")) return false;
