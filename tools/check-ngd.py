@@ -2192,13 +2192,25 @@ def load(path, key, default):
 OOE_RISE_CAP = 30.0
 
 
+# The Yosys 0.71 / read_slang switch (Daniel, 2026-12-07, in session: the
+# caps and budgets re-baselined to the new flow, a one-time exception to
+# "only falls"): its mapping put paths that met the stage, or their caps,
+# under Yosys 0.33's read_verilog over them by up to about one NGD. Each
+# stands here, keyed as its finding is and capped at its 0.71 depth (the
+# depth printed plus 0.05, its rounding); rtl/ngd-ratchet.json's "flow"
+# holds the caps, which may only fall, and an entry that meets the rule must
+# go. One takes precedence over an interim or a fanout cap on the same key,
+# which the switch removed from those lists. Never add to this without a DA
+# ruling.
+FLOW_BASELINE = {}
+
 def ooe_module(mod):
     return mod.startswith("ooe_") or mod == "ccv_ooe"
 
 
 def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None,
            fan_base=None, may_rise=ooe_module, macro=None, macro_base=None,
-           interim=None, interim_base=None):
+           interim=None, interim_base=None, flow=None, flow_base=None):
     """Findings excused by the ratchet; a ratchet entry that is no longer a
     finding, or was never in the baseline, refused; a design module no unit
     measures, refused. `fan` ({module: {key: cap}}, the ratchet's "fanout")
@@ -2211,6 +2223,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
     interim = interim or {}
     interim_base = INTERIM_BASELINE if interim_base is None else interim_base
     interim_val = {}
+    flow = flow or {}
+    flow_base = FLOW_BASELINE if flow_base is None else flow_base
+    flow_val = {}
     fails = list(budgets.check(units, modules))
     found = collections.defaultdict(set)
     parents = parented(units, modules)
@@ -2219,6 +2234,12 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
             found[u.module].add(key)
             if key in ratchet.get(u.module, []):
                 continue
+            if key in flow.get(u.module, {}):
+                # The worst over the module's units, as an interim cap's.
+                v = finding_value(u, budgets, key)
+                w = flow_val.get((u.module, key), 0.0)
+                flow_val[(u.module, key)] = None if v is None or w is None else max(v, w)
+                continue      # held to its cap by capped_ratchet below
             if key in interim.get(u.module, {}):
                 # The worst over the module's units (ooe_rob_w has four).
                 v = finding_value(u, budgets, key)
@@ -2256,6 +2277,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
                             os.path.relpath(RATCHET, ROOT))
     measured = {m: found.get(m, set()) for m in interim if any(u.module == m for u in units)}
     fails += capped_ratchet("interim", interim, interim_base, measured, interim_val,
+                            os.path.relpath(RATCHET, ROOT))
+    measured = {m: found.get(m, set()) for m in flow if any(u.module == m for u in units)}
+    fails += capped_ratchet("flow", flow, flow_base, measured, flow_val,
                             os.path.relpath(RATCHET, ROOT))
     for mod, keys in sorted(ratchet.items()):
         for k in keys:
@@ -3041,7 +3065,8 @@ def main_check(only=None, seed=False):
     fails = policy(units, budgets, ratchet, modules, fan=fan,
                    fan_base=load(FANOUT_BASELINE, "modules", {}),
                    macro=load(RATCHET, "macro", {}),
-                   interim=load(RATCHET, "interim", {}))
+                   interim=load(RATCHET, "interim", {}),
+                   flow=load(RATCHET, "flow", {}))
     # The macros' own contract (Daniel, 2026-11-17): every pin timed, and
     # byte enables on the _be register file alone.
     fails += ["NGD-8 macro contract: " + x for x in macro_contract()]
@@ -3555,6 +3580,36 @@ def selftest():
                    interim_base=dict(ib, ngd_fx_ok={"NGD-2 y": y}))
     expect(any("interim ratchet" in x and "ngd_fx_ok" in x and "now meets the rule" in x
                for x in fails), "interim control: a met entry stayed on the list")
+    # 6d. The flow caps (Yosys 0.71 / read_slang, Daniel 2026-12-07): as the
+    #     interim's, and over an interim cap on the same key too.
+    fails = policy(us, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y}},
+                   flow_base=ib)
+    expect(not fails, "a finding at its flow cap was not excused: %s" % fails)
+    fails = policy(us, none, {}, mods, base, interim={"ngd_fx_out": {"NGD-2 y": y - 0.5}},
+                   interim_base=ib, flow={"ngd_fx_out": {"NGD-2 y": y}}, flow_base=ib)
+    expect(not any("over its cap" in x for x in fails),
+           "a flow cap did not take precedence over an interim cap: %s" % fails)
+    fails = policy(pair + rest, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y + 1}},
+                   flow_base=ib)
+    expect(any("flow ratchet" in x and "over its cap" in x for x in fails),
+           "flow control: the deeper of two units was not held to its cap")
+    fails = policy(us, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y - 0.5}},
+                   flow_base=ib)
+    expect(any("flow ratchet" in x and "over its cap" in x for x in fails),
+           "flow control: a finding over its cap was excused")
+    fails = policy(us, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y + 4}},
+                   flow_base=ib)
+    expect(any("flow ratchet" in x and "above its baseline" in x for x in fails),
+           "flow control: a cap rose past its baseline")
+    fails = policy(us, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y}},
+                   flow_base={})
+    expect(any("flow ratchet" in x and "not in its baseline" in x for x in fails),
+           "flow control: a cap outside its baseline")
+    fails = policy(us, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y},
+                                                   "ngd_fx_ok": {"NGD-2 y": y}},
+                   flow_base=dict(ib, ngd_fx_ok={"NGD-2 y": y}))
+    expect(any("flow ratchet" in x and "ngd_fx_ok" in x and "now meets the rule" in x
+               for x in fails), "flow control: a met entry stayed on the list")
     # 7. The assembled block from its budget files, level by level: a
     #    driver required at 14 straight into a receiver arriving at 15
     #    converges; with the driver's budget moved to 16 it does not. Logic
