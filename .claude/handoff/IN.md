@@ -155,8 +155,14 @@ listed: ask in the register before taking it.
   limitations lifted (01, 06, 11, 23, 24, 31 bind), no regressions, Icarus
   still binds every Stage 1 decision (not yet --accept'ed). check-cg's
   wall time is mostly Verilator replay builds, not synthesis (sampled).
-  In flight: full check-cg + check-ngd on in-slang, job log
-  ~/ccv-logs/slang-meas.log (tools/gate-wait.sh it); compare with
+  First measurement (in-slang, killed mid check-ngd): check-cg 7938 s vs
+  7663 s (no speedup: Verilator replay builds dominate), 12 units moved.
+  Cause: read_slang's implicit memories fold a sync reset into a memory
+  write enable (flop EN=rst|en); fixed with --no-implicit-memories
+  (in-formal 4ac3cbf6, held by check-yosys-strict's rd_unpacked_rst with
+  a control). In flight: the 12 units old vs new, ~/ccv-logs/u12.log,
+  outputs in scratchpad u12/. Then rerun the full measurement on in-formal
+  (scratchpad meas.sh, cd changed) and compare with
   verify-e93106e7-20261206-0233.log (cg 7663 s, ngd 11790 s). Then: full
   check-formal on in-formal; matrix --accept with a findings note; ruling
   package for Daniel (synth -noabc, fixture retunes, ratchet/fanout
