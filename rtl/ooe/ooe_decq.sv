@@ -624,17 +624,27 @@ module ooe_decq #(
   // at position l: a Q:1 AND-OR, from flops; rename's lane picks choose
   // among them, and each slot's ROB reads its own.
   logic [S*R*Q-1:0] fm_cq02h;              // lane (s, l) reads entry e
-  always_comb
-    for (int s = 0; s < S; s++)
-      for (int l = 0; l < R; l++)
-        for (int e = 0; e < Q; e++)
-          fm_cq02h[(s * R + l) * Q + e] = st_cq02h[OBUSY + e] && own_of(st_cq02h, e) == s && pos_of(st_cq02h, e) == l;
+  // One generate block a lane, each entry's owner and position sliced
+  // once, an accumulator a lane: a single always_comb rewriting the whole
+  // vector per (lane, entry) stalled Yosys's synth at P = 220.
+  for (genvar ge = 0; ge < Q; ge++) begin : g_fm
+    logic [LS-1:0] own_cq02h;
+    logic [LD-1:0] pos_cq02h;
+    assign own_cq02h = st_cq02h[OOWN + ge * LS +: LS];
+    assign pos_cq02h = st_cq02h[OPOS + ge * LD +: LD];
+    for (genvar gk = 0; gk < S * R; gk++) begin : g_k
+      assign fm_cq02h[gk * Q + ge] = st_cq02h[OBUSY + ge] && 32'(own_cq02h) == gk / R && 32'(pos_cq02h) == gk % R;
+    end
+  end
   if (PF > 0) begin : g_fill
-    always_comb begin
-      fill_cq02h = '0;
-      for (int k = 0; k < S * R; k++)
+    for (genvar gk = 0; gk < S * R; gk++) begin : g_k
+      logic [PF-1:0] fa_cq02h;
+      always_comb begin
+        fa_cq02h = '0;
         for (int e = 0; e < Q; e++)
-          fill_cq02h[k * PF +: PF] = fill_cq02h[k * PF +: PF] | (st_cq02h[OPAY + e * P + P - PF +: PF] & {PF{fm_cq02h[k * Q + e]}});
+          fa_cq02h = fa_cq02h | (st_cq02h[OPAY + e * P + P - PF +: PF] & {PF{fm_cq02h[gk * Q + e]}});
+      end
+      assign fill_cq02h[gk * PF +: PF] = fa_cq02h;
     end
   end else begin : g_nofill
     assign fill_cq02h = '0;
