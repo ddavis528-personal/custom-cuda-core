@@ -213,7 +213,13 @@ RPT = "ccv_common_rpt"
 # NGD-7) is merged back into its original otherwise, as a real flow merges
 # one not marked to be preserved. Every flow here and in check-ngd reads the
 # RTL this way, so all count the same flops.
-KEEP_FLOPS = ["proc", "setattr -set keep 1 a:keep %ci1 t:$*dff* %i"]
+# read_slang reads a register array that is reset and then enabled as a
+# memory, and memory_map's flops carry none of its attributes: a (* keep *)
+# array (dcu_rarb's atk_q_cc06h, its copy atkk_q_cc06h) is mapped to flops
+# here, before anything can merge them, and its flops kept.
+KEEP_FLOPS = ["proc", "memory_collect a:keep", "select -set ccv_ff t:$*dff*",
+              "memory_map t:$mem_v2 a:keep %i", "setattr -set keep 1 t:$*dff* @ccv_ff %d",
+              "setattr -set keep 1 a:keep %ci1 t:$*dff* %i"]
 # Synthesis to generic gates, the measurements' own ABC mapping after it
 # (check-ngd's map to ngd.genlib, check-cg's enable depths). -noabc: from
 # Yosys 0.38 synth ends in a full area-oriented abc where it ran abc -fast,
@@ -4800,6 +4806,15 @@ def selftest():
     expect(not ru.errors and len(ru.nl.flops) == 151,
            "a memory's read port took a register the RTL never had: %s flops, want 151 %s"
            % (len(ru.nl.flops) if ru.nl else "no", ru.errors))
+    # 19d. A (* keep *) register array, which read_slang reads as a memory,
+    #      keeps its flops: two arrays of 2 x 4 bits written alike, and the
+    #      6 flops before them, 22 (11 when the copies were merged).
+    kf2 = ["test/cg/fixtures/cg_fx_keeparr.sv"]
+    ku = Unit({"name": "fx_keeparr", "module": "cg_fx_keeparr", "files": kf2}, "selftest")
+    ku.synth()
+    expect(not ku.errors and len(ku.nl.flops) == 22,
+           "a (* keep *) register array's copies were merged: %s flops, want 22 %s"
+           % (len(ku.nl.flops) if ku.nl else "no", ku.errors))
     # 20. The synthesis cache: a header the script reads only through -I
     # changes, and the cache must miss, not hand back the old netlist.
     inc = os.path.join(BUILD, "fixture", "cache_inc")
