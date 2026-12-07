@@ -420,7 +420,7 @@ UNGATE = [(re.compile(r"^\$_DFFE_([NP])[NP]_$"), r"$_DFF_\1_"),
 
 
 # A gate's output as a function of its inputs, for the reset's cofactor
-# under its flop's enable (reset_under_enable).
+# under its flop's enable (under_enable).
 GATE_FN = {
     "$_BUF_": lambda a: a, "$_NOT_": lambda a: 1 - a,
     "$_AND_": lambda a, b: a & b, "$_OR_": lambda a, b: a | b,
@@ -432,16 +432,19 @@ GATE_PINS = {"$_BUF_": "A", "$_NOT_": "A"}
 COFACTOR_DEPTH = 8
 
 
-def reset_under_enable(m, drv, cell, fresh):
-    """A reset-only-when-enabled flop ($_SDFFCE_): its reset as the flop sees
-    it while enabled, the only time it acts. Yosys 0.71 maps a reset, then
-    enabled, register array (read_slang reads it as a memory, Daniel
-    2026-12-07) to one whose R repeats the enable's own terms, R = X & rst_q
-    with E = X & (...); once the enable is dropped for its clock gate, those
-    terms would be timed into the flop's D as if they were data. So R's cone,
-    to COFACTOR_DEPTH, takes the value of every literal E implies, constants
-    folded and a gate rebuilt only where an input changed (`fresh` gives new
-    bit numbers). Returns R's new bit, or a constant "0"/"1"."""
+def under_enable(m, drv, cell, fresh, pin, cache):
+    """An enabled flop's `pin` as the flop sees it while enabled, the only
+    time it takes D (and, in a $_SDFFCE_, the only time its reset acts).
+    Yosys 0.71 maps a reset, then enabled, register array (read_slang reads
+    it as a memory, Daniel 2026-12-07) to flops whose R, or whose D (a
+    (* keep *) array, its reset and data write ports mapped apart), repeats
+    the enable's own terms: R = X & rst_q, or D = X & !rst_q & d, with E = X
+    & (...). Once the enable is dropped for its clock gate, those terms
+    would be timed into the flop's D as if they were data. So the pin's
+    cone, to COFACTOR_DEPTH, takes the value of every literal E implies,
+    constants folded and a gate rebuilt only where an input changed
+    (`fresh` gives new bit numbers; `cache` holds each enable's work, shared
+    by its flops). Returns the pin's new bit, or a constant "0"/"1"."""
     def gate(b):
         c = drv.get(b)
         if c is None or c["type"] not in GATE_FN:
@@ -484,15 +487,17 @@ def reset_under_enable(m, drv, cell, fresh):
 
     e = cell["connections"]["E"][0]
     epol = 1 if cell["type"][-2] == "P" else 0
-    known = implied(e, epol, COFACTOR_DEPTH, {})
+    if (e, epol) not in cache:
+        cache[(e, epol)] = (implied(e, epol, COFACTOR_DEPTH, {}), {})
+    known, memo = cache[(e, epol)]
 
     def simp(b, depth, memo):
         if isinstance(b, str):
             return b
         if b in known:
             return str(known[b])
-        if b in memo:
-            return memo[b]
+        if (b, depth) in memo:
+            return memo[(b, depth)]
         g = gate(b) if depth else None
         if not g:
             return b
@@ -532,10 +537,10 @@ def reset_under_enable(m, drv, cell, fresh):
                      "connections": dict({q: [x] for q, x in zip(pins, new)}, Y=[r])}
                 m["cells"]["$ngd_cof_%d" % r] = c
                 drv[r] = c
-        memo[b] = r
+        memo[(b, depth)] = r
         return r
 
-    return simp(cell["connections"]["R"][0], COFACTOR_DEPTH, {})
+    return simp(cell["connections"][pin][0], COFACTOR_DEPTH, memo)
 
 
 def ungate(d, blackbox):
@@ -564,11 +569,17 @@ def ungate(d, blackbox):
         def fresh():
             top[0] += 1
             return top[0]
+        cof = {}
         for cn, c in list(m.get("cells", {}).items()):
             t = c["type"]
+            if re.match(r"^\$_(DFFE_[NP][NP]|SDFFC?E_[NP][NP][01][NP])_$", t):
+                # D is taken only while enabled: time it as it is taken.
+                dn = under_enable(m, drv, c, fresh, "D", cof)
+                if dn != c["connections"]["D"][0]:
+                    c["connections"]["D"] = [dn]
             if re.match(r"^\$_SDFFCE_[NP][NP][01][NP]_$", t):
                 # The reset acts only while enabled: time it as it acts.
-                r = reset_under_enable(m, drv, c, fresh)
+                r = under_enable(m, drv, c, fresh, "R", cof)
                 inactive = "1" if t[-4] == "N" else "0"
                 if r == inactive:
                     c["type"] = "$_DFFE_%s%s_" % (t[-5], t[-2])
@@ -3359,6 +3370,19 @@ def selftest():
     ff = d["modules"]["t"]["cells"]["ff"]
     expect(ff["type"] == "$_DFF_P_",
            "a reset forced inactive by the enable (X | rq with X) was kept: %s" % ff["type"])
+    # D, too, is taken only while enabled: a (* keep *) array's flop, its
+    # reset and data ports mapped apart, has D = X & d under E = X (D is d,
+    # the enable's terms out of its cone); the control, D = z & d, stays.
+    for dg, want in ((g("$_AND_", 10, 3, 11), 3), (g("$_AND_", 8, 3, 11), 11)):
+        d, _ = cof_net(0, 10, {"gd": dg})
+        ff = d["modules"]["t"]["cells"]["ff"]
+        ff["type"], ff["connections"]["D"] = "$_DFFE_PP_", [11]
+        for k in ("connections", "port_directions"):
+            ff[k].pop("R")
+        ungate(d, set())
+        expect(ff["type"] == "$_DFF_P_" and ff["connections"]["D"] == [want],
+               "D under its enable: %s, want D %s (%s)"
+               % (ff["connections"]["D"], want, "control" if want == 11 else "X & d is d"))
     # OI-248: ABC's no-path sentinel reads as 0; another negative or none fails.
     expect(abc_delay_text("i/o = 3/2 lat = 0 and = 0 delay =-1000000000.00") == 0.0, "abc_delay: no-path sentinel")
     expect(abc_delay_text("delay = 12.40") == 12.4, "abc_delay: plain")
