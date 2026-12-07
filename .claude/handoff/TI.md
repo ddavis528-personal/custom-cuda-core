@@ -62,23 +62,23 @@ background `while pgrep` wait.
   c*WARPS+k), test/kernels-rau/widebar3 (RAU model only; demotion must be on),
   --break admit-per-warp controls (evict, swap). Before it 2d1072a9c (WI-32
   kill half, TI-768).
-- Waiting: MI's de7bef3c9 (per-slot kill completions, MA rev 488) on
-  ccr-58815650-0ch1hh -> task 155: stream '1940 kill 0' both models clean
-  line + CCV_MIU_BREAK=kill-cmpl-across-slots and kill-cmpl-late controls.
-  IN asked to map test/kernels-rau/ in gate-scope. OI told of V-64 6>5 on
-  widebar3 under concurrent migration.
+- LANDED 05d623ec3 (SCOPED PASS; TI-770 rev 760, noticed MI, MA): MI's
+  80b8cae15 merged; stream '1940 kill 0' both models clean line +
+  CCV_MIU_BREAK=kill-cmpl-across-slots / kill-cmpl-late controls. Closes
+  TI-768 (6). IN asked (TI-769) to map test/kernels-rau/ in gate-scope; OI
+  told of V-64 6>5 on widebar3 under concurrent migration.
 - IN owns the gate and flow (session_01QPk2jw3NtEVZmPabxMgFrF, tab
   a6dde2ca-33a6); SW sweeps. TI runs no sweep. Merge each new SWEEP-n source
   at the daily read.
 - Disk: clear build/ of done worktrees first; scratchpad priv/ and
   ~/.cache/ccache untouched (ask Daniel). Keep ti-ecc/build/synth-cache.
-- Worktrees: ti-ecc (landed tip d2c45fa65, free; build/ cleared, needs
+- Worktrees: ti-ecc (landed tip 05d623ec3, free; build/ cleared, needs
   mkdir build, regen, check-skel, gen-oracle); ti-fh (DI-169, DI's);
   ti-pf55 (OI-318 sizes).
 - notice.py: the main checkout's roster lacks WI/MI; compose from ti-ecc.
 
 ## In flight / next (in this order)
-1. Task 155 when MI pushes. Task 118: stub RAU multi-warp CTA admission
+1. Task 118: stub RAU multi-warp CTA admission
    (WA-2) with a contesting kernel (CCV_RAU_SLOT_ORDER line); WA-26 (4)
    multi-CTA check keys; WI-32's launch half and WA-26 (6) runs. Likely the pin bump to
    27d18c6 (CP-90), ccv-grid.py/grids.json, gen-oracle -barriers/-shared-bytes.
