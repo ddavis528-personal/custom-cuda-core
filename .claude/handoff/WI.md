@@ -21,6 +21,19 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Read register rows via `register-reader`; red gates via `gate-triage`.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
+## Next, in order (WA rulings since WI-62; WI tab rev 86)
+- rau_ctx.sv lives in sim/rau/rtl-wip/ until it meets lint/CG/NGD (the gate's
+  rtl/ walks failed on it at 397d1f5e1); moves back to rtl/rau/ with its
+  cg-units.json entry ($S/cg-units.with-ctx.json).
+- WA ruled re:WI-62 (WA rev 125, RAU tab 174): X2 (reserve at end of t+2 from rau_ctx's adm_v capture, no adm_ld);
+    rau_admit mask copy t+1,t+2 (+33 flops, cfree 13.1); per-row enable = own adm_v capture & own cfree[c];
+    test kill-in-reserve + control dropping the copy's second cycle; CCV_RAU_ADMIT_JOIN default 1 (model and RTL);
+    keep matrix; cwic at payload time (popcount path in rau_ctx check-ngd); RAU ~10,590 flops.
+    ASK: name the 14th S1 cycle per kernel at the next WI row (first_launch still 1038 = 1027+11, so the extra cycle is past the launch: completion/exit side).
+- restore $S/cg-units.with-ctx.json only with the restructure.
+- TI-769 (TI rev 759): WI-40 landed d2c45fa65 (not yet in a SWEEP for us): CTAS x WARPS oracles, test/kernels-rau/widebar3 (model+mlc clean 53,795 cyc; demote off deadlocks), --break admit-per-warp. Open for WI: stub RAU multi-warp admission + WA-26 (4) multi-CTA keys (WI-40/118). Concurrent migration trips OOE V-64 (OI's). Acknowledge in next WI row; move widebar into test/kernels once stub admits.
+- re:TI-771 (WA rev 126, PF-56): model default CCV_RAU_SLOT_ORDER=age (stub unchanged); report S1 cycles under age and launch in the landing row (expected no move; if moved, DA decides vs 0.2%). contend: age 36,862 vs launch 42,151.
+
 ## RTL in flight (most urgent)
 - rau_ctx (task #4): design note sim/rau/notes/ctx-design.md. WA ruled
   re:WI-61 (WA tab c7e32865-f040 rev 124): Q2 msel from rau_admit, Q3(b)
