@@ -82,6 +82,11 @@ background `while pgrep` wait.
 - notice.py: the main checkout's roster lacks WI/MI; compose from ti-ecc.
 
 ## In flight / next (in this order)
+0. MA re:MI-174 (1) discard-bound hold term: a973e1552 on gate-scratch/TI-hold
+   (worktree ti-ecc, branch ti-hold). Parked: MI's miu_block.cpp:1880 static_assert
+   rejects 45 (TI-772, rev 762). When MI rings with the widened assert, merge it,
+   regen, check-skel, check-kernel (replay-late), gate-push, landing row to MI/MA/OI.
+   Asked MA whether 80-record figure is 189 (formula) or 133.
 1. Task 118 rest (rau-impl.md:491 order): barrier aliasing (barrier_base =
    slot*16 % 64 aliases past slot 3) -> first-fit run from a 64-bit map;
    kinfo counts with gen-oracle -barriers (pin bump 27d18c6, CP-90); stub
