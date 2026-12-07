@@ -3036,12 +3036,15 @@ fi
 # to choose from. Each order must finish clean and hit its own bin; launch
 # and restore must part. age takes the same restores as restore here: warps
 # launch in key order, so every parked warp is older than every waiting one,
-# and age parts from restore only when a queued warp is skipped.
+# and age parts from restore only when a queued warp is skipped. These
+# runs set the stub's demotion defaults (occmo3, concurrent), which
+# check-kernel turns off.
 declare -A so_cyc
 for so in launch restore age; do
   case $so in launch) bin=slot_launch_first;; restore) bin=slot_restore_first;; age) bin=slot_age_restore;; esac
   log="$B/kernel_slot-order_$so.log"
-  CCV_TB_LATENCY=1000 CCV_RAU_SLOT_ORDER=$so "$SKEL" --cycles 100000 --kernel build/oracle/contend/oracle.jsonl >"$log" 2>&1
+  CCV_RAU_DEMOTE=occmo3 CCV_RAU_RULE=occmo3 CCV_RAU_CONCURRENT=1 CCV_RAU_MIG_MAX=0 \
+    CCV_TB_LATENCY=1000 CCV_RAU_SLOT_ORDER=$so "$SKEL" --cycles 100000 --kernel build/oracle/contend/oracle.jsonl >"$log" 2>&1
   w=$(ok "$log"); n=$(cover "$log" "$bin"); so_cyc[$so]=$(field "$log" cycles)
   if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
     bad "contend, CCV_RAU_SLOT_ORDER=$so" "${w:-$bin=${n:-0}}"
