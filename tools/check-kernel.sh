@@ -3030,6 +3030,30 @@ else
     fi
   done
 fi
+# Task 118 (WA-3, WA-5 (b), PF-56): CCV_RAU_SLOT_ORDER on a grid of real
+# CTAs. contend is 2 CTAs of 8 warps at CCV_TB_LATENCY=1000: MLC demotion
+# parks CTA 0's warps while CTA 1's wait to launch, so a free slot has both
+# to choose from. Each order must finish clean and hit its own bin; launch
+# and restore must part. age takes the same restores as restore here: warps
+# launch in key order, so every parked warp is older than every waiting one,
+# and age parts from restore only when a queued warp is skipped.
+declare -A so_cyc
+for so in launch restore age; do
+  case $so in launch) bin=slot_launch_first;; restore) bin=slot_restore_first;; age) bin=slot_age_restore;; esac
+  log="$B/kernel_slot-order_$so.log"
+  CCV_TB_LATENCY=1000 CCV_RAU_SLOT_ORDER=$so "$SKEL" --cycles 100000 --kernel build/oracle/contend/oracle.jsonl >"$log" 2>&1
+  w=$(ok "$log"); n=$(cover "$log" "$bin"); so_cyc[$so]=$(field "$log" cycles)
+  if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+    bad "contend, CCV_RAU_SLOT_ORDER=$so" "${w:-$bin=${n:-0}}"
+  else
+    say "contend, CCV_RAU_SLOT_ORDER=$so" "PASS ($bin=$n, ${so_cyc[$so]} cycles)"
+  fi
+done
+if [ -n "${so_cyc[launch]}" ] && [ "${so_cyc[launch]}" != "${so_cyc[restore]}" ]; then
+  say "contend: launch and restore orders part" "PASS (${so_cyc[launch]} vs ${so_cyc[restore]} cycles)"
+else
+  bad "contend: launch and restore orders" "took the same cycles (${so_cyc[launch]:-none}): the contest never happened"
+fi
 log="$B/kernel_mce-no-exempt.log"
 CCV_MIU_IMPL=model CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/predlane/oracle.jsonl --break mce-no-exempt >"$log" 2>&1
 if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
