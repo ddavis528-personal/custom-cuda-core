@@ -9,12 +9,32 @@
   {
    "path": "rtl/dcu/dcu_bctl.sv",
    "module": "dcu_bctl",
+   "name": "aoslot_q_cc04h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
+   "name": "arow_q_cc06h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
    "name": "chg_cc04h"
   },
   {
    "path": "rtl/dcu/dcu_bctl.sv",
    "module": "dcu_bctl",
    "name": "epa_q_cc04h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
+   "name": "exc_cc04h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
+   "name": "exn_cc04h"
   },
   {
    "path": "rtl/dcu/dcu_bctl.sv",
@@ -79,6 +99,26 @@
   {
    "path": "rtl/dcu/dcu_bctl.sv",
    "module": "dcu_bctl",
+   "name": "nm_cc04h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
+   "name": "npl_cc04h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
+   "name": "npq_q_cc04h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
+   "name": "pa_cc04h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
    "name": "pix_cc04h"
   },
   {
@@ -90,6 +130,21 @@
    "path": "rtl/dcu/dcu_bctl.sv",
    "module": "dcu_bctl",
    "name": "push_m_cc04h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
+   "name": "svn_cc04h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
+   "name": "tk_cc04h"
+  },
+  {
+   "path": "rtl/dcu/dcu_bctl.sv",
+   "module": "dcu_bctl",
+   "name": "vs2_q_cc04h"
   },
   {
    "path": "rtl/dcu/dcu_bctl.sv",
@@ -115,6 +170,16 @@
    "path": "rtl/dcu/dcu_btag.sv",
    "module": "dcu_btag",
    "name": "rd_cc03h"
+  },
+  {
+   "path": "rtl/dcu/dcu_rarb.sv",
+   "module": "dcu_rarb",
+   "name": "crdn_cc06h"
+  },
+  {
+   "path": "rtl/dcu/dcu_rarb.sv",
+   "module": "dcu_rarb",
+   "name": "crup_cc06h"
   },
   {
    "path": "rtl/miu/miu_ids.sv",
