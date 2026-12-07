@@ -1119,7 +1119,10 @@ class Netlist:
             # Only an enable no name of the RTL carries (the read's own OR):
             # a named enable that ORs the reset in is the author's gate,
             # timed and waived as written (ooe_freelist's cand_en_cq01h).
-            if k == "E" and not self.alias.get(e):
+            # Yosys 0.71's read may also give a reset enable flop whose
+            # enable pin already ORs in its own reset ($_SDFFE_, R rst,
+            # E rst | en): the same gate, the reset counted once.
+            if k in ("E", "ER") and not self.alias.get(e):
                 lits = self.or_literals(e, ep)
                 # Only a captured reset (RST-1): the reset port itself in an
                 # enable stays in the enable's cone, for CG-5 to name.
@@ -1129,7 +1132,7 @@ class Netlist:
                     (a, ap), (b, bp) = lits
                     if captured(b, bp):
                         (a, ap), (b, bp) = (b, bp), (a, ap)
-                    if captured(a, ap):
+                    if captured(a, ap) and (k == "E" or (r, rp) == (a, ap)):
                         k, e, ep, r, rp = "ER", b, bp, a, ap
             # A unit reset (its port, or a flop that captures it) acts only
             # in reset cycles, which are never counted: outside them the
@@ -3614,9 +3617,10 @@ MEASURED_FIXTURES = ("cg_fx_good", "cg_fx_form", "cg_fx_deep", "cg_fx_dcge", "cg
 def reset_or_selftest(expect):
     """A clock gate's enable carries the reset that wins over it (Daniel,
     2026-12-07), whichever way the read gives the flops: eight reset enable
-    flops ($_SDFFE_, read_verilog's and a packed vector's) and eight enable
-    flops on an OR of the reset and the enable (read_slang's register
-    arrays) are each one gate of eight, the same group, timed through the
+    flops ($_SDFFE_, read_verilog's), eight enable flops on an OR of the
+    reset and the enable (read_slang's register arrays), and eight reset
+    enable flops whose enable pin ORs that reset in too (Yosys 0.71's
+    packed vectors) are each one gate of eight, the same group, timed through the
     OR. The control: the enable alone is a flop, depth 0, so a gate timed
     without its reset would read 0. A named enable with the reset in it
     stays the author's gate, under its name."""
@@ -3627,10 +3631,13 @@ def reset_or_selftest(expect):
         # bits: 2 clk, 3 rst, 4 rst_q, 5 en_q, 6 the OR, 10.. d, 20.. q
         cells = {"rq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [3], "Q": [4]}},
                  "eq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [9], "Q": [5]}}}
-        if form in ("or", "named"):
+        if form in ("or", "named", "both"):
             cells["or"] = {"type": "$_OR_", "connections": {"A": [4], "B": [5], "Y": [6]}}
         for i in range(8):
-            if form in ("or", "named"):
+            if form == "both":
+                cells["f%d" % i] = {"type": "$_SDFFE_PP0P_", "connections": {
+                    "C": [2], "R": [4], "E": [6], "D": [10 + i], "Q": [20 + i]}}
+            elif form in ("or", "named"):
                 cells["f%d" % i] = {"type": "$_DFFE_PP_", "connections": {
                     "C": [2], "E": [6], "D": [10 + i], "Q": [20 + i]}}
             else:
@@ -3652,7 +3659,7 @@ def reset_or_selftest(expect):
         return Netlist(path, "rx", "rst")
 
     got = {}
-    for form in ("sdffe", "or"):
+    for form in ("sdffe", "or", "both"):
         nl = netlist(form)
         gs = [g for g in nl.groups.values() if g.kind != "ungated"]
         expect(len(gs) == 1 and len(gs[0].q) == 8 and gs[0].gated,
@@ -3667,8 +3674,8 @@ def reset_or_selftest(expect):
         got[form] = (g.key, d[nl.enable_net(g)])
         expect(got[form][1] > 0.0, "reset OR (%s): the gate's enable was timed without "
                "its reset (depth 0)" % form)
-    if len(got) == 2:
-        expect(got["sdffe"] == got["or"], "reset OR: the two reads differ: %s" % got)
+    if len(got) == 3:
+        expect(got["sdffe"] == got["or"] == got["both"], "reset OR: the reads differ: %s" % got)
     # A named enable that ORs the reset in is the author's: kept whole, as
     # its waivers name it (ooe_freelist's cand_en_cq01h).
     nl = netlist("named")
