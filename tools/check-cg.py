@@ -1133,6 +1133,7 @@ class Netlist:
                     if captured(b, bp):
                         (a, ap), (b, bp) = (b, bp), (a, ap)
                     if captured(a, ap) and (k == "E" or (r, rp) == (a, ap)):
+                        b, bp = self.without((b, bp), (a, ap))
                         k, e, ep, r, rp = "ER", b, bp, a, ap
             # A unit reset (its port, or a flop that captures it) acts only
             # in reset cycles, which are never counted: outside them the
@@ -1171,16 +1172,48 @@ class Netlist:
                 "$_NAND_": ((0, 0), None), "$_NOR_": (None, (1, 1)),
                 "$_AND_": (None, (0, 0)), "$_ANDNOT_": (None, (0, 1))}
 
-    def or_literals(self, net, pol):
-        """[(net, pol), (net, pol)] when `net` at `pol` is the OR of two
-        literals by its driver, else None."""
+    # And the AND of two literals, the same way.
+    AND_FORMS = {"$_AND_": ((1, 1), None), "$_ANDNOT_": ((1, 0), None),
+                 "$_NOR_": ((0, 0), None), "$_NAND_": (None, (1, 1)),
+                 "$_OR_": (None, (0, 0)), "$_ORNOT_": (None, (0, 1))}
+
+    def literal(self, net, pol):
+        """(net, pol) through any inverters and buffers that drive it."""
+        seen = set()
+        while net not in seen:
+            seen.add(net)
+            d = self.driver.get(net)
+            if not d or d[0] not in ("$_NOT_", "$_BUF_"):
+                break
+            net, pol = d[1][0], pol if d[0] == "$_BUF_" else not pol
+        return net, pol
+
+    def two_literals(self, forms, net, pol):
         d = self.driver.get(net)
-        if not d or d[0] not in self.OR_FORMS:
+        if not d or d[0] not in forms:
             return None
-        form = self.OR_FORMS[d[0]][0 if pol else 1]
+        form = forms[d[0]][0 if pol else 1]
         if form is None:
             return None
-        return [(d[1][0], bool(form[0])), (d[1][1], bool(form[1]))]
+        return [self.literal(d[1][0], bool(form[0])), self.literal(d[1][1], bool(form[1]))]
+
+    def or_literals(self, net, pol):
+        """[(net, pol), (net, pol)] when `net` at `pol` is the OR of two
+        literals by its driver, inverters looked through, else None."""
+        return self.two_literals(self.OR_FORMS, *self.literal(net, pol))
+
+    def without(self, lit, rst):
+        """`lit` with the reset literal `rst` taken out where the OR with it
+        makes it redundant: rst | (!rst & x) is rst | x (an elaboration's
+        own mux of the reset, Yosys 0.71's register arrays)."""
+        parts = self.two_literals(self.AND_FORMS, *lit)
+        if parts:
+            neg = (rst[0], not rst[1])
+            if parts[0] == neg:
+                return parts[1]
+            if parts[1] == neg:
+                return parts[0]
+        return lit
 
     def enable_net(self, g):
         """The net a clock gate's enable is, at polarity 1: the enable, or
@@ -3620,7 +3653,8 @@ def reset_or_selftest(expect):
     flops ($_SDFFE_, read_verilog's), eight enable flops on an OR of the
     reset and the enable (read_slang's register arrays), and eight reset
     enable flops whose enable pin ORs that reset in too (Yosys 0.71's
-    packed vectors) are each one gate of eight, the same group, timed through the
+    packed vectors), or on rst | (!rst & en), either reset polarity, are
+    each one gate of eight, the same group, timed through the
     OR. The control: the enable alone is a flop, depth 0, so a gate timed
     without its reset would read 0. A named enable with the reset in it
     stays the author's gate, under its name."""
@@ -3633,11 +3667,20 @@ def reset_or_selftest(expect):
                  "eq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [9], "Q": [5]}}}
         if form in ("or", "named", "both"):
             cells["or"] = {"type": "$_OR_", "connections": {"A": [4], "B": [5], "Y": [6]}}
+        if form in ("mux", "nmux"):
+            # rst | (!rst & en), an active-low reset (nmux) through inverters
+            # the other way: Yosys 0.71's form for miu_pair's arrays.
+            lo = form == "nmux"
+            cells["n"] = {"type": "$_NOT_", "connections": {"A": [4], "Y": [7]}}
+            cells["a"] = {"type": "$_AND_", "connections": {"A": [4] if lo else [7], "B": [5],
+                                                           "Y": [8]}}
+            cells["or"] = {"type": "$_OR_", "connections": {"A": [7] if lo else [4], "B": [8],
+                                                           "Y": [6]}}
         for i in range(8):
             if form == "both":
                 cells["f%d" % i] = {"type": "$_SDFFE_PP0P_", "connections": {
                     "C": [2], "R": [4], "E": [6], "D": [10 + i], "Q": [20 + i]}}
-            elif form in ("or", "named"):
+            elif form in ("or", "named", "mux", "nmux"):
                 cells["f%d" % i] = {"type": "$_DFFE_PP_", "connections": {
                     "C": [2], "E": [6], "D": [10 + i], "Q": [20 + i]}}
             else:
@@ -3656,10 +3699,10 @@ def reset_or_selftest(expect):
             d["modules"]["rx"]["netnames"]["x_en"] = {"hide_name": 0, "bits": [6]}
         path = os.path.join(work, form + ".json")
         json.dump(d, open(path, "w"))
-        return Netlist(path, "rx", "rst")
+        return Netlist(path, "rx", "!rst" if form == "nmux" else "rst")
 
     got = {}
-    for form in ("sdffe", "or", "both"):
+    for form in ("sdffe", "or", "both", "mux", "nmux"):
         nl = netlist(form)
         gs = [g for g in nl.groups.values() if g.kind != "ungated"]
         expect(len(gs) == 1 and len(gs[0].q) == 8 and gs[0].gated,
@@ -3674,8 +3717,8 @@ def reset_or_selftest(expect):
         got[form] = (g.key, d[nl.enable_net(g)])
         expect(got[form][1] > 0.0, "reset OR (%s): the gate's enable was timed without "
                "its reset (depth 0)" % form)
-    if len(got) == 3:
-        expect(got["sdffe"] == got["or"] == got["both"], "reset OR: the reads differ: %s" % got)
+    if len(got) == 5:
+        expect(len(set(got.values())) == 1, "reset OR: the reads differ: %s" % got)
     # A named enable that ORs the reset in is the author's: kept whole, as
     # its waivers name it (ooe_freelist's cand_en_cq01h).
     nl = netlist("named")
