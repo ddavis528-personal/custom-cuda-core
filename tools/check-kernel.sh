@@ -2953,7 +2953,10 @@ done
 # local stores before the kill) under the stubs. Controls: the prefix's
 # stores taken as never made (host-kill-no-prefix) fail the memory check, and
 # a kill naming a tag that holds no entry is refused.
+# At 1940 under both models the kill takes 27 memops over three slots (MI-171):
+# MIU sends kill completions one a cycle per slot (MA rev 488), within 25.
 for spec in "stream|2930|CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc" \
+            "stream|1940|CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc" \
             "stream|1940|" "rope|1200|"; do
   IFS='|' read -r kn at kx <<<"$spec"
   log="$B/kernel_cru-script_${kn}_$at.log"
@@ -2963,6 +2966,21 @@ for spec in "stream|2930|CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=ml
     bad "$kn, host kill at $at${kx:+ ($kx)}" "${w:-cru_script_kill=${n:-0} fet_kill_reset=${r:-0}}"
   else
     say "$kn, host kill at $at${kx:+ ($kx)}" "PASS (fet_kill_reset=$r)"
+  fi
+done
+# MA-62's two controls in the MIU model (CCV_MIU_BREAK, MI-172), on the
+# 1940 kill above: kill-cmpl-across-slots sends kill completions one a cycle
+# across all slots, as before MA rev 488, so the 27th leaves at 26;
+# kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
+for brk in kill-cmpl-across-slots kill-cmpl-late; do
+  log="$B/kernel_cru-script_$brk.log"
+  CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="1940 kill 0" \
+    "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+  if grep -q 'cycles after the kill landed, past CCV_MIU_KILL_CMPL_BOUND 25 (MA-62)' "$log" &&
+     [ -n "$(ok "$log")" ]; then
+    say "CCV_MIU_BREAK=$brk: the kill bound caught" "PASS (stream, host kill at 1940)"
+  else
+    bad "CCV_MIU_BREAK=$brk" "went unnoticed: $(grep '^KERNEL' "$log")"
   fi
 done
 log="$B/kernel_host-kill-no-prefix.log"
