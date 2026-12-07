@@ -157,12 +157,15 @@ listed: ask in the register before taking it.
   wall time is mostly Verilator replay builds, not synthesis (sampled).
   First measurement (in-slang, killed mid check-ngd): check-cg 7938 s vs
   7663 s (no speedup: Verilator replay builds dominate), 12 units moved.
-  Cause: read_slang's implicit memories fold a sync reset into a memory
-  write enable (flop EN=rst|en); fixed with --no-implicit-memories
-  (in-formal 4ac3cbf6, held by check-yosys-strict's rd_unpacked_rst with
-  a control). In flight: the 12 units old vs new, ~/ccv-logs/u12.log,
-  outputs in scratchpad u12/. Then rerun the full measurement on in-formal
-  (scratchpad meas.sh, cd changed) and compare with
+  Cause: read_slang reads a reset-then-enabled register array as a memory,
+  enable rst|en. **Daniel (2026-12-07): that is correct, keep slang's
+  default; the reset must be in the gate's enable, and the NGD failures it
+  adds are real, from a bug in our handling.** check-cg now times every
+  gate's enable with its overriding reset OR'd in (+1.68 NGD on an OR) and
+  reads both flop forms as one gate (in-formal 42579155, reset_or_selftest
+  with a control). In flight: full selftest + check-cg + check-ngd on
+  in-formal, ~/ccv-logs/slang-meas2.log; then list the new CG-2 failures
+  for their owners, and compare with
   verify-e93106e7-20261206-0233.log (cg 7663 s, ngd 11790 s). Then: full
   check-formal on in-formal; matrix --accept with a findings note; ruling
   package for Daniel (synth -noabc, fixture retunes, ratchet/fanout
