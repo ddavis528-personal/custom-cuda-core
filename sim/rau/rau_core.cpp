@@ -132,6 +132,17 @@ uint32_t Core::liveMask() const {
   return m;
 }
 
+/// re:WI-62: a kill's mask names the contexts admitted in its two cycles
+/// before (rau_admit's mask copy through t + 2, held until rau_ctx's table
+/// has them). reserve-short: the copy's second cycle dropped.
+uint32_t Core::reserveCut() const {
+  if (k_.brk != "reserve-short") return 0;
+  uint32_t m = 0;
+  for (unsigned c = 0; c != kCtx; ++c)
+    if (ctx_[c].adm_pend && now_ > ctx_[c].adm_at) m |= 1u << c;
+  return m;
+}
+
 uint32_t Core::gridMask(unsigned g) const {
   uint32_t m = 0;
   for (unsigned c = 0; c != kCtx; ++c)
@@ -1269,6 +1280,7 @@ void Core::admit(unsigned s, unsigned gi, uint32_t m, Out &o) {
     y.st = W::Queued;
     y.cta = s;
     y.wic = wic++;
+    y.adm_at = now_;
     if (k_.admit_join) y.adm_pend = true;   // joins at its capture (Q3(a))
     else readyJoin(c);   // a QUEUED warp is ready (the ready order; WA-21 (26))
     o.admits.push_back({g.tag, x.ctaid, y.wic, c, s});
@@ -1762,7 +1774,7 @@ void Core::startPending() {
     pend_fault_ = false;
     // they clear into the fault's mask (I7); host-after-fault: a second kill
     if (k_.brk != "host-after-fault") pend_host_ = 0;
-    startKill(kCauseFault, liveMask(), 0);
+    startKill(kCauseFault, liveMask() & ~reserveCut(), 0);
     return;
   }
   // A host kill of the staged grid alone broadcasts nothing: the grid has no
@@ -1774,7 +1786,7 @@ void Core::startPending() {
     const uint32_t grids = pend_host_;
     pend_host_ = 0;
     // The staged grid keeps its bit to its last beat (pend_host_stage_).
-    startKill(kCauseHost, m, grids);
+    startKill(kCauseHost, m & ~reserveCut(), grids);
   }
 }
 

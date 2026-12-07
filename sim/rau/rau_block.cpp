@@ -112,7 +112,7 @@ private:
     n.P = envu("CCV_RAU_P", n.P);
     n.mig_max = envu("CCV_RAU_MIG_MAX", 0) ? envu("CCV_RAU_MIG_MAX", 0) : n.mig_max;
     n.concurrent = envs("CCV_RAU_CONCURRENT", "1") != "0";
-    n.slot_order = envs("CCV_RAU_SLOT_ORDER", "launch");
+    n.slot_order = envs("CCV_RAU_SLOT_ORDER", n.slot_order.c_str());
     n.places = envu("CCV_RAU_PLACES", n.places);
     n.kill_limit = envu("CCV_RAU_KILL_LIMIT_OVR", n.kill_limit);
     n.demotion_threshold = envu("CCV_RAU_DEMOTION_THRESHOLD", n.demotion_threshold);

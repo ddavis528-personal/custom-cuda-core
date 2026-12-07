@@ -197,7 +197,7 @@ struct Knobs {
   unsigned P = ccv::prov::kProgressThreshold;   ///< CCV_RAU_P: progress_threshold's reset
   unsigned mig_max = kTier1;       ///< CCV_RAU_MIG_MAX
   bool concurrent = true;          ///< CCV_RAU_CONCURRENT
-  std::string slot_order = "launch";   ///< CCV_RAU_SLOT_ORDER: launch, restore, age
+  std::string slot_order = "age";      ///< CCV_RAU_SLOT_ORDER: age (the RTL's, WA-3; default re:TI-771), launch, restore
   unsigned places = kPlaces;       ///< CCV_RAU_PLACES
   unsigned kill_limit = ccv::prov::kRauKillLimit;               ///< CCV_RAU_KILL_LIMIT_OVR
   unsigned demotion_threshold = ccv::prov::kDemotionThreshold;  ///< CCV_RAU_DEMOTION_THRESHOLD
@@ -210,7 +210,7 @@ struct Knobs {
   /// contexts' join, unexited count and launch candidacy. 0: at the success
   /// (as ruled before); 1: at rau_ctx's capture (adm_ld, Q1); 2: the
   /// reservation at t + 2 (X2). The free map takes them at the success.
-  unsigned admit_join = 0;         ///< CCV_RAU_ADMIT_JOIN
+  unsigned admit_join = 1;         ///< CCV_RAU_ADMIT_JOIN: a join's extra cycles (1: rau_admit's mask copy through t+2, re:WI-62)
   bool self_zero = false;          ///< CCV_RAU_SELF_ZERO: answer its own zeros
   unsigned self_zero_row = 128;    ///< bytes a row, at a row a cycle (J5)
   std::string brk;                 ///< CCV_BREAK, the negative controls
@@ -284,6 +284,7 @@ public:
     bool bind_pend = false;            ///< a normal drained: bind the place next cycle
     bool dir0_pend = false;            ///< the direction-0 trio waits
     bool adm_pend = false;             ///< admitted, not yet joined (Knobs::admit_join)
+    uint64_t adm_at = 0;               ///< its admission's cycle
     uint64_t exit_at = 0;              ///< the exit's registration (H2)
     uint64_t demote_at = 0;            ///< the demote send (F7's proxy)
   };
@@ -394,6 +395,7 @@ private:
     search_failed_ = false;
   }
   uint32_t liveMask() const;
+  uint32_t reserveCut() const;
   uint32_t gridMask(unsigned g) const;
   void checkInvariants(const In &in);
   void checkPcaGuarantees(const Out &o);   ///< PI-7 (3): what PCA's formal assumes of RAU

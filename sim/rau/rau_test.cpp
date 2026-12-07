@@ -2018,6 +2018,38 @@ void testDeclineLate() {
   REPORT_FAILS();
 }
 
+/// re:WI-62: a kill registered in the cycles just after an admission names
+/// the admitted contexts (rau_admit's mask copy through t + 2 until rau_ctx's
+/// table holds them), at each offset (a fault needs a launched warp's status,
+/// so a host kill); control reserve-short drops the copy's second cycle.
+void testKillInReserve() {
+  for (unsigned off = 0; off != 4; ++off) {
+      Tb tb;
+      boot(tb);
+      GridDesc a;
+      a.T = 128;
+      sendGrid(tb, a);
+      uint32_t am = 0;
+      for (int i = 0; i != 200 && !am; ++i)
+        for (const auto &x : tb.step().admits) am |= 1u << x.ctx;
+      CHECK(am != 0);
+      for (unsigned i = 0; i != off; ++i) tb.step();
+      Cfg k = liveCfg();
+      k.kill_req = true;
+      k.kill_grid = 1;
+      tb.next.cfg = k;
+      uint32_t km = 0;
+      for (int i = 0; i != 8; ++i) km |= tb.step().kill.mask;
+      if ((km & am) != am) {
+        std::fprintf(stderr, "  FAIL kill-in-reserve: a host kill %u after the admission: mask %08x misses %08x\n",
+                     off, km, am & ~km);
+        ++g_fail;
+      }
+      CHECK(tb.fails.empty());
+      REPORT_FAILS();
+    }
+}
+
 /// A done that frees an entry mid-kill drops the entry's kill marks, a host
 /// kill still pending for it included: a fault kill runs (SYU's ack held), a
 /// 0-CTA grid is accepted, a host kill names it and waits behind the fault's,
@@ -2119,6 +2151,7 @@ int main(int argc, char **argv) {
                      {"join-order", testJoinOrder},
                      {"decline-late", testDeclineLate},
                      {"kill-marks-free", testKillMarksFree},
+                     {"kill-in-reserve", testKillInReserve},
                      {"kill-keeps-bind", testKillKeepsBind}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
@@ -2129,7 +2162,7 @@ int main(int argc, char **argv) {
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
                                 "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
-                                "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap",
+                                "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap", "reserve-short",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
     std::FILE *null = std::fopen("/dev/null", "w");
     unsigned missed = 0, n = 0;
