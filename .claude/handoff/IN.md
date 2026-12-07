@@ -196,6 +196,31 @@ listed: ask in the register before taking it.
   and OI (test/ooe/depth.sh, probes) to move their reads to ccv_slang.
   Run 0.71 here with PATH=$PWD/tools/shim:/opt/sby-0.71/bin:/opt/yosys-0.71/bin:$PATH
   (/usr/bin/yosys is 0.33 until setup-toolchain links 0.71).
+- **Slang, 2026-12-07 later.** in-formal merged SWEEP source cb08321
+  (f07ba5b64, regen 5726efca0; CCV-L30 list rebuilt, 65 entries, 90508838f);
+  check-ngd "flow" capped ratchet (FLOW_BASELINE, rtl/ngd-ratchet.json
+  "flow", selftest 6d) and F-22 in stage1a-findings (555f37301). slang-meas4
+  on the merged tree (cg 4093 s, ngd 1569 s) found four flow bugs, all
+  fixed in one commit after: (1) check-ngd timed a $_SDFFCE_'s reset R =
+  X & rst as data where E = X: R cofactored under the literals E implies
+  (reset_under_enable, $ngd_cof cells; dcu_rarb NGD-7 gone); (2) check-cg
+  CG-4 waivers match any alias of the flops (Finding.also; read_slang keeps
+  an unpacked net array whole: miu_out's cn_cm14h), counted by its own name
+  only (a bus alias double-counted cg_fx_gen); (3) SYNTH is synth's script
+  with memory -nomap -nordff: memory_dff merged dcu_bctl's qh_q_cc04h into
+  qa_q_cc04h's read port and memory_map made an ungated 4-flop copy
+  ($rdreg), overflowing dcu_bctl's CG-1 allowance (fixture cg_fx_rdreg,
+  151 flops, 155 under plain synth); (4) check-cg reads (x & a) | (x & !a)
+  as x (common_factor; memory_share's merged reset+enable write ports put
+  dcu_rarb's arrays on a gate apart from d3_en_cc06h, 74% CG-3). Still to
+  do: dcu_bctl into heavy-units.json (3014 MiB in meas4: find which
+  command), merge DI's ccr-5e4d6c70-n6402z (40d885b44 cleans rtl/dcu of
+  CCV-L30: drop those entries), re-measure, fill FLOW_BASELINE from it
+  (depth + 0.05) and drop the fanout/interim entries it supersedes plus the
+  two now met (fanout rob_w dn_tag_cq02h, interim sched busy_cq03h); rcu_mig
+  block budgets (r2row_cr02h 13.6 vs 11, rwrow 11.1, u_dm_src.want 7.5 vs
+  7: architect's, raise to RI/RA); check-matrix-drift --accept; check-formal
+  full; the gated switch.
 - Next: wait for the next SWEEP to carry e93106e7 (item 1), and for WI's
   RAU RTL in a sweep (item 8). Register: IN-11 (CCV-L30 to DI, MI, OI, RI) and IN-12 (OI waivers: decq tk 4.5 now; who removes rob_w sp_s in the switch) at IN rev 10, notices sent.
 

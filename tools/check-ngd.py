@@ -419,6 +419,125 @@ UNGATE = [(re.compile(r"^\$_DFFE_([NP])[NP]_$"), r"$_DFF_\1_"),
           (re.compile(r"^\$_(S?DFF)_([NP]|[NP][NP][01])_$"), None)]
 
 
+# A gate's output as a function of its inputs, for the reset's cofactor
+# under its flop's enable (reset_under_enable).
+GATE_FN = {
+    "$_BUF_": lambda a: a, "$_NOT_": lambda a: 1 - a,
+    "$_AND_": lambda a, b: a & b, "$_OR_": lambda a, b: a | b,
+    "$_NAND_": lambda a, b: 1 - (a & b), "$_NOR_": lambda a, b: 1 - (a | b),
+    "$_XOR_": lambda a, b: a ^ b, "$_XNOR_": lambda a, b: 1 - (a ^ b),
+    "$_ANDNOT_": lambda a, b: a & (1 - b), "$_ORNOT_": lambda a, b: a | (1 - b),
+}
+GATE_PINS = {"$_BUF_": "A", "$_NOT_": "A"}
+COFACTOR_DEPTH = 8
+
+
+def reset_under_enable(m, drv, cell, fresh):
+    """A reset-only-when-enabled flop ($_SDFFCE_): its reset as the flop sees
+    it while enabled, the only time it acts. Yosys 0.71 maps a reset, then
+    enabled, register array (read_slang reads it as a memory, Daniel
+    2026-12-07) to one whose R repeats the enable's own terms, R = X & rst_q
+    with E = X & (...); once the enable is dropped for its clock gate, those
+    terms would be timed into the flop's D as if they were data. So R's cone,
+    to COFACTOR_DEPTH, takes the value of every literal E implies, constants
+    folded and a gate rebuilt only where an input changed (`fresh` gives new
+    bit numbers). Returns R's new bit, or a constant "0"/"1"."""
+    def gate(b):
+        c = drv.get(b)
+        if c is None or c["type"] not in GATE_FN:
+            return None
+        pins = ["A"] if c["type"] in GATE_PINS else ["A", "B"]
+        return c["type"], [c["connections"][q][0] for q in pins]
+
+    def implied(b, v, depth, memo):
+        """{bit: value} that bit b holding v implies, to `depth` gates."""
+        key = (b, v)
+        if key in memo:
+            return memo[key]
+        out = {b: v}
+        g = gate(b) if depth and not isinstance(b, str) else None
+        if g:
+            t, ins = g
+            fn = GATE_FN[t]
+            if len(ins) == 1:
+                out.update(implied(ins[0], fn(v) if t == "$_BUF_" else 1 - v, depth - 1, memo))
+            else:
+                # The input values that give v: forced ones are common to all.
+                opts = [(x, y) for x in (0, 1) for y in (0, 1) if fn(x, y) == v]
+                per = []
+                for x, y in opts:
+                    a = dict(implied(ins[0], x, depth - 1, memo))
+                    for k, w in implied(ins[1], y, depth - 1, memo).items():
+                        if a.get(k, w) != w:
+                            a = None
+                            break
+                        a[k] = w
+                    if a is not None:
+                        per.append(a)
+                if per:
+                    common = dict(per[0])
+                    for a in per[1:]:
+                        common = {k: w for k, w in common.items() if a.get(k) == w}
+                    out.update(common)
+        memo[key] = out
+        return out
+
+    e = cell["connections"]["E"][0]
+    epol = 1 if cell["type"][-2] == "P" else 0
+    known = implied(e, epol, COFACTOR_DEPTH, {})
+
+    def simp(b, depth, memo):
+        if isinstance(b, str):
+            return b
+        if b in known:
+            return str(known[b])
+        if b in memo:
+            return memo[b]
+        g = gate(b) if depth else None
+        if not g:
+            return b
+        t, ins = g
+        new = [simp(x, depth - 1, memo) for x in ins]
+        if new == ins:
+            r = b
+        elif all(isinstance(x, str) for x in new):
+            r = str(GATE_FN[t](*[int(x) for x in new]))
+        else:
+            r = None
+            if len(ins) == 2:
+                for i in (0, 1):
+                    if isinstance(new[i], str):
+                        o = new[1 - i]
+                        f = [GATE_FN[t](*((int(new[i]), x) if i == 0 else (x, int(new[i]))))
+                             for x in (0, 1)]
+                        if f == [0, 0] or f == [1, 1]:
+                            r = str(f[0])
+                        elif f == [0, 1]:
+                            r = o
+                        elif not isinstance(o, str):
+                            r = fresh()
+                            m["cells"]["$ngd_cof_%d" % r] = {
+                                "type": "$_NOT_", "parameters": {}, "attributes": {},
+                                "port_directions": {"A": "input", "Y": "output"},
+                                "connections": {"A": [o], "Y": [r]}}
+                            drv[r] = m["cells"]["$ngd_cof_%d" % r]
+                        else:
+                            r = str(1 - int(o))
+                        break
+            if r is None:
+                r = fresh()
+                pins = ["A"] if len(ins) == 1 else ["A", "B"]
+                c = {"type": t, "parameters": {}, "attributes": {},
+                     "port_directions": dict({q: "input" for q in pins}, Y="output"),
+                     "connections": dict({q: [x] for q, x in zip(pins, new)}, Y=[r])}
+                m["cells"]["$ngd_cof_%d" % r] = c
+                drv[r] = c
+        memo[b] = r
+        return r
+
+    return simp(cell["connections"]["R"][0], COFACTOR_DEPTH, {})
+
+
 def ungate(d, blackbox):
     """A Yosys JSON netlist, in place: enables dropped; a cell of a type in
     `blackbox` (the ICG, or a child module timed by its budgets) cut out, its
@@ -428,8 +547,36 @@ def ungate(d, blackbox):
     for m in d["modules"].values():
         ports = m["ports"]
         drop = []
-        for cn, c in m.get("cells", {}).items():
+        drv, top = {}, [1]
+        for c in m.get("cells", {}).values():
+            for pin, bits in c["connections"].items():
+                if c["port_directions"].get(pin) == "output":
+                    for b in bits:
+                        drv[b] = c
+                for b in bits:
+                    if not isinstance(b, str):
+                        top[0] = max(top[0], b)
+        for w in m.get("netnames", {}).values():
+            top[0] = max([top[0]] + [b for b in w["bits"] if not isinstance(b, str)])
+        for p in ports.values():
+            top[0] = max([top[0]] + [b for b in p["bits"] if not isinstance(b, str)])
+
+        def fresh():
+            top[0] += 1
+            return top[0]
+        for cn, c in list(m.get("cells", {}).items()):
             t = c["type"]
+            if re.match(r"^\$_SDFFCE_[NP][NP][01][NP]_$", t):
+                # The reset acts only while enabled: time it as it acts.
+                r = reset_under_enable(m, drv, c, fresh)
+                inactive = "1" if t[-4] == "N" else "0"
+                if r == inactive:
+                    c["type"] = "$_DFFE_%s%s_" % (t[-5], t[-2])
+                    c["connections"].pop("R")
+                    c["port_directions"].pop("R")
+                    t = c["type"]
+                elif not isinstance(r, str):
+                    c["connections"]["R"] = [r]
             if t in blackbox:
                 for pin, bits in c["connections"].items():
                     nm = "bb_%s_%s" % (re.sub(r"\W", "_", cn), pin)
@@ -3167,6 +3314,51 @@ def selftest():
         if not cond:
             bad.append(what)
 
+    # The reset of a reset-only-when-enabled flop, timed as it acts (Yosys
+    # 0.71's register arrays): R = X & rq under E = X & y is rq; R = X under
+    # E = X is no reset at all (the flop becomes a plain gated one); R = z & rq
+    # under an E that implies nothing of z keeps its gate. The enable term
+    # stays out of D either way (the control: without the cofactor it is in).
+    def cof_net(r_of, e_of, extra):
+        gate = lambda t, a, b, y: {"type": t, "parameters": {}, "attributes": {},
+                                   "port_directions": {"A": "input", "B": "input",
+                                                       "Y": "output"},
+                                   "connections": {"A": [a], "B": [b], "Y": [y]}}
+        cells = dict(extra)
+        cells["ff"] = {"type": "$_SDFFCE_PN0P_", "parameters": {}, "attributes": {},
+                       "port_directions": {"C": "input", "D": "input", "E": "input",
+                                           "R": "input", "Q": "output"},
+                       "connections": {"C": [2], "D": [3], "E": [e_of], "R": [r_of],
+                                       "Q": [9]}}
+        cells["gx"] = gate("$_AND_", 4, 5, 10)        # X = a & b
+        return {"modules": {"t": {"ports": {n: {"direction": "input", "bits": [b]}
+                                            for n, b in (("c", 2), ("d", 3), ("a", 4),
+                                                         ("b", 5), ("y", 6), ("rq", 7),
+                                                         ("z", 8))},
+                                  "cells": cells, "netnames": {}}}}, gate
+    _, g = cof_net(0, 0, {})
+    d, _ = cof_net(11, 12, {"gr": g("$_AND_", 10, 7, 11), "ge": g("$_AND_", 10, 6, 12)})
+    ungate(d, set())
+    ff = d["modules"]["t"]["cells"]["ff"]
+    expect(ff["type"] == "$_SDFF_PN0_" and ff["connections"]["R"] == [7],
+           "a reset only while enabled kept its enable's terms: %s %s"
+           % (ff["type"], ff["connections"].get("R")))
+    d, _ = cof_net(10, 10, {})
+    ungate(d, set())
+    ff = d["modules"]["t"]["cells"]["ff"]
+    expect(ff["type"] == "$_DFF_P_" and "R" not in ff["connections"],
+           "a reset the enable rules out was kept: %s" % ff["type"])
+    d, _ = cof_net(11, 10, {"gr": g("$_AND_", 8, 7, 11)})
+    ungate(d, set())
+    ff = d["modules"]["t"]["cells"]["ff"]
+    expect(ff["type"] == "$_SDFF_PN0_" and ff["connections"]["R"] == [11],
+           "cofactor control: a reset the enable implies nothing of was changed: %s"
+           % ff["connections"].get("R"))
+    d, _ = cof_net(11, 12, {"gr": g("$_OR_", 10, 7, 11), "ge": g("$_AND_", 10, 6, 12)})
+    ungate(d, set())
+    ff = d["modules"]["t"]["cells"]["ff"]
+    expect(ff["type"] == "$_DFF_P_",
+           "a reset forced inactive by the enable (X | rq with X) was kept: %s" % ff["type"])
     # OI-248: ABC's no-path sentinel reads as 0; another negative or none fails.
     expect(abc_delay_text("i/o = 3/2 lat = 0 and = 0 delay =-1000000000.00") == 0.0, "abc_delay: no-path sentinel")
     expect(abc_delay_text("delay = 12.40") == 12.4, "abc_delay: plain")

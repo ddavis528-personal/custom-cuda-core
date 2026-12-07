@@ -220,7 +220,20 @@ KEEP_FLOPS = ["proc", "setattr -set keep 1 a:keep %ci1 t:$*dff* %i"]
 # and what that pass restructures (a carry chain rippled: a 9-bit add 14.0
 # NGD where 0.33's flow read 9.82) the delay mapping after it cannot undo;
 # without it 0.71 reads 9.82 again, a 16-bit compare 7.86 (0.33: 8.36).
-SYNTH = "synth -flatten -noabc -top %s"
+# synth's own script, in three parts, for one change in its coarse part:
+# memory -nordff. memory_dff merges a register into a memory's read port
+# (an address flop, or the flop a read lands in), and memory_map then
+# builds a new one with the enable folded into its D as a mux whose hold
+# leg reads the original flop: an ungated copy of a gated register, which
+# the RTL never had (dcu_bctl's qa_q_cc04h read at qh_q_cc04h, read_slang
+# reading the reset-then-enabled array as a memory). Without it the read
+# stays combinational and every flop is the RTL's.
+SYNTH = "; ".join([
+    "synth -flatten -noabc -top %s -run :coarse",
+    "proc", "check", "flatten", "opt_expr", "check", "opt_clean",
+    "opt -nodffe -nosdff", "fsm", "opt", "wreduce", "peepopt", "opt_clean",
+    "alumacc", "share", "opt", "memory -nomap -nordff", "opt_clean",
+    "synth -noabc -run fine:"])
 RPT_CONTROL = ("valid_q", "wake_q", "credit_q", "stall_q", "rst_n_q")
 RPT_BOUNDARY = ("bnd_lead_q",)
 
@@ -1122,6 +1135,12 @@ class Netlist:
             # Yosys 0.71's read may also give a reset enable flop whose
             # enable pin already ORs in its own reset ($_SDFFE_, R rst,
             # E rst | en): the same gate, the reset counted once.
+            # An enable that is (x & a) | (x & !a) is x: Yosys 0.71's
+            # memory_share merges a register array's reset write and its
+            # enabled write into one port on that OR (dcu_rarb's arrays
+            # under d3_en_cc06h), the same gate as x's other flops.
+            if k in ("E", "ER") and not self.alias.get(e):
+                e, ep = self.common_factor(e, ep) or (e, ep)
             if k in ("E", "ER") and not self.alias.get(e):
                 lits = self.or_literals(e, ep)
                 # Only a captured reset (RST-1): the reset port itself in an
@@ -1201,6 +1220,22 @@ class Netlist:
         """[(net, pol), (net, pol)] when `net` at `pol` is the OR of two
         literals by its driver, inverters looked through, else None."""
         return self.two_literals(self.OR_FORMS, *self.literal(net, pol))
+
+    def common_factor(self, net, pol):
+        """x, when `net` at `pol` is (x & a) | (x & !a) by its drivers,
+        inverters looked through; else None."""
+        parts = self.or_literals(net, pol)
+        if not parts:
+            return None
+        ands = [self.two_literals(self.AND_FORMS, *p) for p in parts]
+        if not all(ands):
+            return None
+        for i in (0, 1):
+            for j in (0, 1):
+                x, ra, rb = ands[0][i], ands[0][1 - i], ands[1][1 - j]
+                if x == ands[1][j] and ra[0] == rb[0] and ra[1] != rb[1]:
+                    return x
+        return None
 
     def without(self, lit, rst):
         """`lit` with the reset literal `rst` taken out where the OR with it
@@ -2070,8 +2105,12 @@ class Finding:
     written every cycle, CG-2, CG-3 on a gate, CG-4), which a budget may
     take. A form or name finding, or one about the scenarios, never is."""
 
-    def __init__(self, rule, module, regs, msg, unit=None, flops=0, budgetable=False):
+    def __init__(self, rule, module, regs, msg, unit=None, flops=0, budgetable=False,
+                 also=()):
         self.rule, self.module, self.regs, self.msg, self.unit = rule, module, set(regs), msg, unit
+        # Other names of the same flops, for a waiver's target only: never
+        # counted (a bus alias may span flops the finding does not hold).
+        self.also = set(also) - self.regs
         self.flops, self.budgetable = flops, budgetable
         self.waiver = None
         self.status = "open"
@@ -2523,11 +2562,18 @@ def coverage_check(modules, units):
                 if rate < DCGE_MIN and (worst is None or rate < worst[1]):
                     worst = (sc, rate)
             if worst:
+                # A waiver may name it by any alias of its flops:
+                # read_slang keeps an unpacked array of nets whole
+                # (cn_cm14h, 12 bits) where read_verilog split it by
+                # element, so the name printed may be a child's register
+                # while a waiver names the parent's array. Counted by its
+                # own name alone (a bus alias may span other flops).
+                names = {a[0] for q in qs for a in u.nl.alias.get(q, [])}
                 out.append(Finding("CG-4", u.module, {reg},
                                    "%s: %d flop(s) in no clock gate of %d or more, changing "
                                    "on %.0f%% of %s cycles" % (reg, len(qs), MIN_FLOPS,
                                                                worst[1], worst[0]),
-                                   u.name, len(qs), True))
+                                   u.name, len(qs), True, also=names))
     return out
 
 
@@ -3241,7 +3287,7 @@ def waiver_for(f, waivers):
     for w in waivers:
         if w.get("module") != f.module or w.get("rule") != f.rule:
             continue
-        if not any(reg_is(r, w.get("target", "")) for r in f.regs):
+        if not any(reg_is(r, w.get("target", "")) for r in f.regs | f.also):
             continue
         # A CG-3 waiver may name one gate of its register by its enable
         # (OA's response OI-66): one register gated per slot, each slot's
@@ -3645,6 +3691,54 @@ def fixture_unit(name, module, scope=None):
 
 MEASURED_FIXTURES = ("cg_fx_good", "cg_fx_form", "cg_fx_deep", "cg_fx_dcge", "cg_fx_small",
                      "cg_fx_wide", "cg_fx_big", "cg_fx_name", "cg_fx_gen")
+
+
+def common_factor_selftest(expect):
+    """An enable that is (x & a) | (x & !a) is x (Yosys 0.71's memory_share,
+    dcu_rarb's arrays): eight flops on it and eight on x are one gate of
+    sixteen, on x. The control: (x & a) | (x & !b), b another flop, is not
+    x, and stays its own gate."""
+    work = os.path.join(BUILD, "fixture", "common_factor")
+    os.makedirs(work, exist_ok=True)
+
+    def netlist(form):
+        # bits: 2 clk, 3 rst, 4 rst_q, 5 en_q, 12 b_q, 6 the OR, 10.. d, 20.. q
+        cells = {"rq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [3], "Q": [4]}},
+                 "eq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [9], "Q": [5]}},
+                 "bq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [9], "Q": [12]}},
+                 "n": {"type": "$_NOT_", "connections": {
+                     "A": [12] if form == "other" else [4], "Y": [7]}},
+                 "a0": {"type": "$_AND_", "connections": {"A": [5], "B": [7], "Y": [8]}},
+                 "a1": {"type": "$_AND_", "connections": {"A": [4], "B": [5], "Y": [11]}},
+                 "or": {"type": "$_OR_", "connections": {"A": [8], "B": [11], "Y": [6]}}}
+        for i in range(8):
+            cells["f%d" % i] = {"type": "$_SDFFCE_PN0P_", "connections": {
+                "C": [2], "R": [4], "E": [6], "D": [10 + i], "Q": [20 + i]}}
+            cells["g%d" % i] = {"type": "$_DFFE_PP_", "connections": {
+                "C": [2], "E": [5], "D": [10 + i], "Q": [30 + i]}}
+        d = {"modules": {"cf": {"attributes": {"top": "1"}, "ports": {
+            "clk": {"direction": "input", "bits": [2]},
+            "rst": {"direction": "input", "bits": [3]},
+            "e": {"direction": "input", "bits": [9]},
+            "d": {"direction": "input", "bits": list(range(10, 18))}},
+            "cells": cells, "netnames": {
+                "rst_q": {"hide_name": 0, "bits": [4]},
+                "en_q": {"hide_name": 0, "bits": [5]},
+                "b_q": {"hide_name": 0, "bits": [12]},
+                "m_q": {"hide_name": 0, "bits": list(range(20, 28))},
+                "v_q": {"hide_name": 0, "bits": list(range(30, 38))}}}}}
+        path = os.path.join(work, form + ".json")
+        json.dump(d, open(path, "w"))
+        return Netlist(path, "cf", "rst")
+
+    gs = [g for g in netlist("same").groups.values() if g.kind != "ungated"]
+    expect(len(gs) == 1 and len(gs[0].q) == 16 and gs[0].e == 5 and gs[0].epol,
+           "(x & a) | (x & !a) was not read as x: %s"
+           % [(g.kind, g.e, len(g.q)) for g in gs])
+    gs = [g for g in netlist("other").groups.values() if g.kind != "ungated"]
+    expect(len(gs) == 2 and sorted(len(g.q) for g in gs) == [8, 8],
+           "control: (x & a) | (x & !b) was read as x: %s"
+           % [(g.kind, g.e, len(g.q)) for g in gs])
 
 
 def reset_or_selftest(expect):
@@ -4119,6 +4213,15 @@ def selftest():
            % MIN_FLOPS)
     expect(not has("CG-3", "cg_fx_small", None) and not has("CG-2", "cg_fx_small", None),
            "a group under %d was judged as a clock gate" % MIN_FLOPS)
+    #    A waiver may name it by any alias of its flops (read_slang keeps an
+    #    unpacked array whole): c_q is out_d, and a waiver of out_d takes it;
+    #    one of in_d does not (the control). Its count stays c_q's.
+    c4 = [f for f in has("CG-4", "cg_fx_small", None) if "c_q" in f.regs]
+    wv = lambda t: [{"module": "cg_fx_small", "rule": "CG-4", "target": t}]
+    expect(len(c4) == 1 and waiver_for(c4[0], wv("out_d")) and not waiver_for(c4[0], wv("in_d"))
+           and c4[0].regs == {"c_q"},
+           "a CG-4 finding's waiver does not match every alias of its flops, or the alias "
+           "was counted: %s" % [(sorted(f.regs), sorted(f.also)) for f in c4])
     # 8. The replay: a trace from another module is refused.
     u = fixture_unit("fx_swap", "cg_fx_good", scope="tb_cg_fixture.u_dcge")
     u.measure(vcds=vcds)
@@ -4687,6 +4790,16 @@ def selftest():
     expect(len(iu.nl.flops) == 3 and total == 3 and not cover,
            "an inner helper's constant bit: %d flops in its parent's unit, %d in the block "
            "(want 3, 3): %s" % (len(iu.nl.flops), total, cover))
+    # 19c. A memory read at a gated address flop keeps the RTL's flops:
+    #      synth's memory_dff would merge h_q into the read port and
+    #      memory_map build an ungated copy of it ($rdreg, 4 flops more:
+    #      155 under plain synth).
+    rf = ["test/cg/fixtures/cg_fx_rdreg.sv"]
+    ru = Unit({"name": "fx_rdreg", "module": "cg_fx_rdreg", "files": rf}, "selftest")
+    ru.synth()
+    expect(not ru.errors and len(ru.nl.flops) == 151,
+           "a memory's read port took a register the RTL never had: %s flops, want 151 %s"
+           % (len(ru.nl.flops) if ru.nl else "no", ru.errors))
     # 20. The synthesis cache: a header the script reads only through -I
     # changes, and the cache must miss, not hand back the old netlist.
     inc = os.path.join(BUILD, "fixture", "cache_inc")
@@ -4734,6 +4847,7 @@ def selftest():
     heavy_selftest(expect)
     charged_budget_selftest(expect)
     reset_or_selftest(expect)
+    common_factor_selftest(expect)
     macro_selftest(expect)
     # 21. Last, as it changes them: every fixture unit compacted (SW-3).
     compact_selftest(expect, allu, mods)
