@@ -67,20 +67,26 @@ background `while pgrep` wait.
   CCV_MIU_BREAK=kill-cmpl-across-slots / kill-cmpl-late controls. Closes
   TI-768 (6). IN asked (TI-769) to map test/kernels-rau/ in gate-scope; OI
   told of V-64 6>5 on widebar3 under concurrent migration.
+- LANDED 9f2ddac3a (SCOPED PASS; TI-771 rev 761, noticed WA, OI): task 118
+  part 1, test/kernels/contend (2 CTAs x 8 warps) + CCV_RAU_SLOT_ORDER lines
+  (latency 1000, occmo3 concurrent pinned: check-kernel exports DEMOTE=off).
+  age == restore by construction (in-order launch).
 - IN owns the gate and flow (session_01QPk2jw3NtEVZmPabxMgFrF, tab
   a6dde2ca-33a6); SW sweeps. TI runs no sweep. Merge each new SWEEP-n source
   at the daily read.
 - Disk: clear build/ of done worktrees first; scratchpad priv/ and
   ~/.cache/ccache untouched (ask Daniel). Keep ti-ecc/build/synth-cache.
-- Worktrees: ti-ecc (landed tip 05d623ec3, free; build/ cleared, needs
+- Worktrees: ti-ecc (landed tip 9f2ddac3a, free; build/ cleared, needs
   mkdir build, regen, check-skel, gen-oracle); ti-fh (DI-169, DI's);
   ti-pf55 (OI-318 sizes).
 - notice.py: the main checkout's roster lacks WI/MI; compose from ti-ecc.
 
 ## In flight / next (in this order)
-1. Task 118: stub RAU multi-warp CTA admission
-   (WA-2) with a contesting kernel (CCV_RAU_SLOT_ORDER line); WA-26 (4)
-   multi-CTA check keys; WI-32's launch half and WA-26 (6) runs. Likely the pin bump to
+1. Task 118 rest (rau-impl.md:491 order): barrier aliasing (barrier_base =
+   slot*16 % 64 aliases past slot 3) -> first-fit run from a 64-bit map;
+   kinfo counts with gen-oracle -barriers (pin bump 27d18c6, CP-90); stub
+   whole-CTA admission; WA-26 (4) cap lift (context != oracle index:
+   big, every harness check keys by warp); WI-32's launch half and WA-26 (6) runs. Likely the pin bump to
    27d18c6 (CP-90), ccv-grid.py/grids.json, gen-oracle -barriers/-shared-bytes.
 2. Task 66 (at:11 lines, rau-pc-from-drained, pc-kept-lost); 139 (DI's
    store-answer-before-merge line); 123 (RI-85 (16)); 68; 73.
