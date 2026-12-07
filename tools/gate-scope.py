@@ -222,6 +222,9 @@ MAP = [
     ("rtl/pca/", RTL + ["pca_formal"]),
     ("rtl/", RTL),
     ("test/kernels/", ["kernel", "rcu_ls", "svh"]),
+    # Kernels only the RAU model admits (TI-769): check-kernel alone reads
+    # them, through gen-oracle.sh.
+    ("test/kernels-rau/", ["kernel"]),
     ("test/ooe/", ["ooe_rtl", "cg", "ngd"]),
     ("test/rcu/", RCU_RTL),
     # MI's and DI's RTL benches (MI-16; DI-24 (4)) and the units check-cg and
@@ -361,6 +364,9 @@ def selftest():
     s, _ = scope(["sim/ooe/ooe_core.cpp"])
     expect(s != ALL and {"kernel", "ooe_unit", "ooe_rtl", "skel", "svh"} <= set(s),
            "an OOE model change skips a section that reads it: %s" % s)
+    s, _ = scope(["test/kernels-rau/widebar3/kernel.cfg"])
+    expect(s != ALL and "kernel" in s,
+           "a test/kernels-rau change skips check-kernel, or runs every section: %s" % s)
     s, _ = scope(["sim/rcu/rcu_core.cpp"])
     expect(s != ALL and {"kernel", "rcu_unit", "rcu_ls", "skel", "svh"} <= set(s),
            "an RCU model change skips a section that reads it: %s" % s)
