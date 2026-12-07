@@ -55,7 +55,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 488, OA 618, AR 505, TI 758, DI 216 (DI tab 1ea5d5b3-6e9c), MI 195, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 488, OA 618, AR 505, TI 759, DI 216 (DI tab 1ea5d5b3-6e9c), MI 195, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
 SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-173 (MA cm128 report). Older detail is in this file's git history.
 
@@ -63,8 +63,12 @@ SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: 
 - MI-171 -> MA rev 488 ruled per slot; done de7bef3c9 (control CCV_MIU_BREAK=kill-cmpl-across-slots), MI-172
   (rev 195) asks TI for check-kernel lines (host kill 1940 clean + control; kill-cmpl-late has none either).
   Scratch tree /home/user/mi-k768 (TI 2d1072a9c + MI) has CRU_SCRIPT; remove it once TI's commit is in a sweep.
-- cm128 e1 OOM-killed (3 x 7 GB > 16 GB): rerun queued after pa/pb (watcher pid waits on 22564/22592).
-  Run at most 2 cm128 at once. Then MI-173 to MA, then push mi-spare (not while cm runs: gate memory).
+- PUSHED 80b8cae15 (SCOPED PASS 11/31) incl. de7bef3c9; TI told (TI-769 adds the check-kernel lines).
+- gate-push CLEARS build/: keep pricing in /home/user/mi-price (skel, cm128 oracle, logs, cm128-results.txt).
+  cm128 so far (MIU model): a 10,637,582; b 9,558,385; e2 9,707,961. Pair: pb 10,630,931 (+1 DCU late-answer
+  CHECK). pa (default a, pair) HUNG ~cycle 7.87M: ooe_miu_memop s0 credit never returned (response_within_n)
+  after 58 'dcu: a late answer ... past bound 35' (36..91). Reruns in flight: /home/user/mi-price/run2.sh
+  (e1, pa; logs capped 50 MB; summary.txt). Then MI-173 to MA (+ DI for the pa hang / late answers).
 - MA rev 487 (answers MI-169) asks: (1) cm128 FINISHED under (a),(b), MIU model + pair; (2) price (e) = gate
   only passes of a memop whose first pass hit; (3) which path takes the 26 under (b). Then MA rules (e) or Daniel.
   Done (local, unpushed): baadb255c CCV_MIU_A1_E=1 (MA's wording) / =2 (any answer of its lines hit).
