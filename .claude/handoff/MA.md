@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 621, IS 215, CP 167, OI 527, RA 210, RI 129, MA 490,
-DA 141, MI 197, WA 121, DI 218, TI 760, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 621, IS 215, CP 167, OI 527, RA 210, RI 129, MA 491,
+DA 141, MI 197, WA 121, DI 218, TI 762, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -96,7 +96,7 @@ this file's git log (the trim commit after 5bcf2f43).
    DI tracing; check the RSP CHECK uses 216 not 35.
    MI-174 (MA 490): late-cmpl hold (2-cycle-old count >= 3) runs a slot's
    late completions 4 on/4 off. TI asked: DISCARD_BOUND += RT*floor((N-1)/D)
-   (45 at 8 records, 133 at 80); OOE drain follows. MI prices the exact
+   (45 at 8 records, 189 at 80; MA 491, TI-772 a973e1552); OOE drain follows. MI prices the exact
    count (2 flops/slot, 4 on/2 off, +10) on S1/cm128 + miu_out depth; MA
    rules it in if it fits, else budget a stage. Kill completions never held
    by the threshold (RTL too); KILL_CMPL_BOUND no hold term.
