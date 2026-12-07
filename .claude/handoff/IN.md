@@ -197,7 +197,7 @@ listed: ask in the register before taking it.
   Run 0.71 here with PATH=$PWD/tools/shim:/opt/sby-0.71/bin:/opt/yosys-0.71/bin:$PATH
   (/usr/bin/yosys is 0.33 until setup-toolchain links 0.71).
 - Next: wait for the next SWEEP to carry e93106e7 (item 1), and for WI's
-  RAU RTL in a sweep (item 8). Register bookmark IN tab at rev 8.
+  RAU RTL in a sweep (item 8). Register: IN-11 (CCV-L30 to DI, MI, OI, RI) and IN-12 (OI waivers: decq tk 4.5 now; who removes rob_w sp_s in the switch) at IN rev 10, notices sent.
 
 ## Open work handed over by TI (priority order)
 
