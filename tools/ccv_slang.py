@@ -45,14 +45,11 @@ GUARD = ["design -save ccv_read", "select -set ccv_anyseq_read t:$anyseq",
 # One compilation unit, as Verilator and read_verilog read a file list: a
 # macro (an include guard) defined in one file holds in the next.
 UNIT = ["--single-unit"]
-# A variable with an unpacked dimension is a register array, as read_verilog
-# read it, never a memory: read_slang's default makes it one, and a memory
-# write port merges an element's reset into its enable (`if (rst) ... else
-# if (en)` became a flop enabled on rst|en, where read_verilog gave a
-# synchronous-reset enable flop), which check-cg reads as an enable cone
-# over its limit and a gate that is not the RTL's. check-yosys-strict's
-# ys_unpacked_rst fixture holds it.
-NOMEM = ["--no-implicit-memories"]
+# read_slang's default reads a register array whose elements are reset and
+# then enabled as a memory: each element's write port is enabled on
+# rst | en, the reset in the clock gate's enable, as a gated flop needs it
+# (Daniel, 2026-12-07: do not turn this off with --no-implicit-memories).
+# check-cg times every gate's enable with its reset either way.
 
 
 # Shells and probes are written once per content, shared by check-cg and
@@ -166,7 +163,7 @@ def read_cmd(files, top, params=None, defines=(), shells=(), formal=True, extra=
     boxes, `top` elaborated at `params`. FORMAL is defined as read_verilog
     -formal's flows had it, SYNTHESIS undefined as there; a synthesis read
     (formal=False) keeps SYNTHESIS, slang's default as read_verilog's."""
-    args = (["read_slang", "--unroll-limit=%d" % UNROLL] + UNIT + NOMEM + COMPAT + STRICT
+    args = (["read_slang", "--unroll-limit=%d" % UNROLL] + UNIT + COMPAT + STRICT
             + list(extra))
     if formal:
         # As read_verilog -formal: FORMAL in place of SYNTHESIS (the sim view

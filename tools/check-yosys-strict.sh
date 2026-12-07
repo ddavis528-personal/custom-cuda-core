@@ -125,27 +125,6 @@ else
   bad "ys_clean: read_slang and the shim pass clean RTL" "$(grep -m1 ERROR "$B/ys_clean.slang.log")"
 fi
 
-# -- a register array stays registers ------------------------------------------
-# Four elements of an unpacked array, each reset then enabled: four reset
-# enable flops ($_SDFFE_*) through the gate's read. The control reads it
-# without --no-implicit-memories, and must count fewer.
-sdffe() {  # sdffe <read command> -> the count of $_SDFFE_ cells
-  yosys -p "$1; synth -noabc -top rd_unpacked_rst; select -count t:\$_SDFFE_*" 2>&1 |
-    sed -n 's/^\([0-9][0-9]*\) objects\.$/\1/p' | tail -1
-}
-rd=$(python3 tools/ccv_slang.py --synth --top rd_unpacked_rst test/yosys/rd_unpacked_rst.sv)
-n=$(sdffe "$rd")
-c=$(sdffe "${rd/--no-implicit-memories /}")
-if [ "$rd" = "${rd/--no-implicit-memories /}" ]; then
-  bad "rd_unpacked_rst: control" "the read has no --no-implicit-memories to remove"
-elif [ "${n:-0}" != 4 ]; then
-  bad "rd_unpacked_rst: 4 reset enable flops" "got ${n:-none}"
-elif [ "${c:-0}" -ge 4 ]; then
-  bad "rd_unpacked_rst: control, implicit memories" "still ${c:-none}: the fixture no longer tells"
-else
-  say "rd_unpacked_rst: array elements stay reset enable flops" "PASS (4; $c without the flag)"
-fi
-
 # -- clean RTL passes ---------------------------------------------------------
 if synth yosys test/yosys/ys_clean.sv strict; then
   say "ys_clean: the shim passes clean RTL" "PASS"

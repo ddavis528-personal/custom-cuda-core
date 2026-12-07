@@ -13,7 +13,9 @@ The rules are docs/rtl-coding-style.md, "Local clock gating":
         clocked every cycle, it changes in at least CCV_DCGE_MIN_PCT of
         non-reset cycles in every scenario: a gate would save it little.
   CG-2  enable depth: every clock gate's enable cone is at most
-        CCV_NGD_CG_EN NGD, and so is every explicit ICG's.
+        CCV_NGD_CG_EN NGD, and so is every explicit ICG's. A synchronous
+        reset that overrides the enable is part of it, OR'd in, since a
+        gated flop sees its reset only through its gate (Daniel, 2026-12-07).
   CG-3  DCGE: every clock gate changes value in at least CCV_DCGE_MIN_PCT
         of the cycles its clock is enabled, in each of the idle, medium and
         high scenarios. A scenario that never enables the gate passes.
@@ -995,6 +997,8 @@ class Group:
         self.name = ""
         self.regs = set()    # full register names with bits in the group
         self.en_name = ""
+        self.unit_reset = None   # (net, pol): the unit reset its gate also carries
+        self.gate_en = None      # Netlist.enable_net's, once made
 
 
 class Netlist:
@@ -1045,6 +1049,7 @@ class Netlist:
                     self.alias[b].append((name, i))
         self.driver = {}
         self.flops, self.icgs, self.groups = [], [], {}
+        pending = []
         # A hard macro's enables (AR's register rev 344): (cell, pin, net)
         # for each pin lint.MACROS lists. Its storage is no flop here: the
         # cell is read -lib, so nothing of it is counted.
@@ -1099,13 +1104,34 @@ class Netlist:
                     r, rp = None, None
             q = con["Q"][0]
             self.flops.append(q)
-            # A synchronous reset that is the unit's reset (its port, or a
-            # flop that captures it) acts only in reset cycles, which are
-            # never counted: outside them the clock runs on the enable alone,
-            # so it does not split a group, and a register with that reset
-            # shares a gate with one without.
+            pending.append((q, k, e, ep, r, rp))
+        # Grouped once every gate's driver is known (a flop's enable may be
+        # driven by a cell listed after it).
+        self.virtual = 0
+        for q, k, e, ep, r, rp in pending:
+            # A synchronous reset that wins over the enable must be in the
+            # clock gate's enable, or a gated flop never sees its reset
+            # (Daniel, 2026-12-07): the gate's enable is en | rst. A read
+            # may give that flop as a reset enable flop ($_SDFFE_, the OR
+            # left to the gate) or as an enable flop whose enable is the OR
+            # itself (read_slang's register arrays): both are the same gate,
+            # ER here, and CG-2 times the OR either way (measure_depth).
+            if k == "E":
+                lits = self.or_literals(e, ep)
+                if lits:
+                    (a, ap), (b, bp) = lits
+                    if b in self.reset_nets and bp == rhigh:
+                        (a, ap), (b, bp) = (b, bp), (a, ap)
+                    if a in self.reset_nets and ap == rhigh:
+                        k, e, ep, r, rp = "ER", b, bp, a, ap
+            # A unit reset (its port, or a flop that captures it) acts only
+            # in reset cycles, which are never counted: outside them the
+            # clock runs on the enable alone, so it does not split a group,
+            # and a register with that reset shares a gate with one without;
+            # the gate's enable still carries it (g.unit_reset).
+            unit_reset = None
             if k == "ER" and r in self.reset_nets and rp == rhigh:
-                k, r, rp = "E", None, None
+                k, unit_reset, r, rp = "E", (r, rp), None, None
             if k == "ungated":
                 key = ("ungated", self.best(q)[0])
             else:
@@ -1114,6 +1140,8 @@ class Netlist:
             if g is None:
                 g = self.groups[key] = Group(key, k, e, ep, r, rp)
             g.q.append(q)
+            if unit_reset and not g.unit_reset:
+                g.unit_reset = unit_reset
         for g in self.groups.values():
             byreg = collections.defaultdict(list)
             for q in g.q:
@@ -1126,6 +1154,50 @@ class Netlist:
                 g.en_name = self.net_name(g.e, g.epol)
                 if g.kind == "ER":
                     g.en_name += " | " + self.net_name(g.r, g.rpol)
+
+    # A 2-input gate whose output, at polarity pol, is the OR of two
+    # literals: {gate: [(input A's literal polarity, B's)] at pol 1, at 0}.
+    OR_FORMS = {"$_OR_": ((1, 1), None), "$_ORNOT_": ((1, 0), None),
+                "$_NAND_": ((0, 0), None), "$_NOR_": (None, (1, 1)),
+                "$_AND_": (None, (0, 0)), "$_ANDNOT_": (None, (0, 1))}
+
+    def or_literals(self, net, pol):
+        """[(net, pol), (net, pol)] when `net` at `pol` is the OR of two
+        literals by its driver, else None."""
+        d = self.driver.get(net)
+        if not d or d[0] not in self.OR_FORMS:
+            return None
+        form = self.OR_FORMS[d[0]][0 if pol else 1]
+        if form is None:
+            return None
+        return [(d[1][0], bool(form[0])), (d[1][1], bool(form[1]))]
+
+    def enable_net(self, g):
+        """The net a clock gate's enable is, at polarity 1: the enable, or
+        the enable OR'd with the reset that wins over it (a gate added here,
+        on a net no cell drives, when the netlist has none)."""
+        if g.gate_en is not None:
+            return g.gate_en
+        g.gate_en = self._enable_net(g)
+        return g.gate_en
+
+    def _enable_net(self, g):
+        lits = [(g.e, g.epol)]
+        if g.kind == "ER":
+            lits.append((g.r, g.rpol))
+        elif g.unit_reset:
+            lits.append(g.unit_reset)
+        if len(lits) == 1 and lits[0][1]:
+            return lits[0][0]
+        top = max([n for n in self.driver] + [x for c in self.cells.values()
+                   for b in c["connections"].values() for x in b if isinstance(x, int)])
+        def fresh(t, ins):
+            self.virtual += 1
+            n = top + self.virtual
+            self.driver[n] = (t, ins)
+            return n
+        ins = [n if p else fresh("$_NOT_", [n]) for n, p in lits]
+        return ins[0] if len(ins) == 1 else fresh("$_OR_", ins)
 
     def best(self, net):
         al = self.alias.get(net)
@@ -1601,17 +1673,18 @@ class Unit:
 
     # -- CG-2 -----------------------------------------------------------------
     def measure_depth(self):
-        nets = []
+        nets, gate_en = [], {}
         for g in self.nl.groups.values():
             if g.kind != "ungated":
-                nets.append(g.e)
-                if g.kind == "ER":
-                    nets.append(g.r)
+                # The gate's whole enable: with the reset that wins over the
+                # enable OR'd in, as the gate must have it (Daniel, 2026-12-07).
+                gate_en[g.key] = self.nl.enable_net(g)
+                nets.append(gate_en[g.key])
         nets += [en for _, en in self.nl.icgs]
         d = depths(self.nl, nets, self.dir)
         for g in self.nl.groups.values():
             if g.kind != "ungated":
-                g.depth = max(d[g.e], d[g.r] if g.kind == "ER" else 0.0)
+                g.depth = d[gate_en[g.key]]
         self.icg_depth = {c: d[en] for c, en in self.nl.icgs}
 
     # -- CG-3 -----------------------------------------------------------------
@@ -3531,6 +3604,63 @@ MEASURED_FIXTURES = ("cg_fx_good", "cg_fx_form", "cg_fx_deep", "cg_fx_dcge", "cg
                      "cg_fx_wide", "cg_fx_big", "cg_fx_name", "cg_fx_gen")
 
 
+def reset_or_selftest(expect):
+    """A clock gate's enable carries the reset that wins over it (Daniel,
+    2026-12-07), whichever way the read gives the flops: eight reset enable
+    flops ($_SDFFE_, read_verilog's and a packed vector's) and eight enable
+    flops on an OR of the reset and the enable (read_slang's register
+    arrays) are each one gate of eight, the same group, timed through the
+    OR. The control: the enable alone is a flop, depth 0, so a gate timed
+    without its reset would read 0."""
+    work = os.path.join(BUILD, "fixture", "reset_or")
+    os.makedirs(work, exist_ok=True)
+
+    def netlist(form):
+        # bits: 2 clk, 3 rst, 4 rst_q, 5 en_q, 6 the OR, 10.. d, 20.. q
+        cells = {"rq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [3], "Q": [4]}},
+                 "eq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [9], "Q": [5]}}}
+        if form == "or":
+            cells["or"] = {"type": "$_OR_", "connections": {"A": [4], "B": [5], "Y": [6]}}
+        for i in range(8):
+            if form == "or":
+                cells["f%d" % i] = {"type": "$_DFFE_PP_", "connections": {
+                    "C": [2], "E": [6], "D": [10 + i], "Q": [20 + i]}}
+            else:
+                cells["f%d" % i] = {"type": "$_SDFFE_PP0P_", "connections": {
+                    "C": [2], "R": [4], "E": [5], "D": [10 + i], "Q": [20 + i]}}
+        d = {"modules": {"rx": {"attributes": {"top": "1"}, "ports": {
+            "clk": {"direction": "input", "bits": [2]},
+            "rst": {"direction": "input", "bits": [3]},
+            "e": {"direction": "input", "bits": [9]},
+            "d": {"direction": "input", "bits": list(range(10, 18))}},
+            "cells": cells, "netnames": {
+                "rst_q": {"hide_name": 0, "bits": [4]},
+                "en_q": {"hide_name": 0, "bits": [5]},
+                "v_q": {"hide_name": 0, "bits": list(range(20, 28))}}}}}
+        path = os.path.join(work, form + ".json")
+        json.dump(d, open(path, "w"))
+        return Netlist(path, "rx", "rst")
+
+    got = {}
+    for form in ("sdffe", "or"):
+        nl = netlist(form)
+        gs = [g for g in nl.groups.values() if g.kind != "ungated"]
+        expect(len(gs) == 1 and len(gs[0].q) == 8 and gs[0].gated,
+               "reset OR (%s): want one gate of 8 flops, got %s"
+               % (form, [(g.kind, len(g.q)) for g in gs]))
+        if len(gs) != 1:
+            continue
+        g = gs[0]
+        d = depths(nl, [g.e, nl.enable_net(g)], work)
+        expect(d[g.e] == 0.0, "reset OR (%s): control: the enable alone is a flop, "
+               "depth %s" % (form, d[g.e]))
+        got[form] = (g.key, d[nl.enable_net(g)])
+        expect(got[form][1] > 0.0, "reset OR (%s): the gate's enable was timed without "
+               "its reset (depth 0)" % form)
+    if len(got) == 2:
+        expect(got["sdffe"] == got["or"], "reset OR: the two reads differ: %s" % got)
+
+
 def charged_budget_selftest(expect):
     """A finding a lead- or credit-marked waiver takes spends no module
     allowance (RI-75, RA-167), each a control, in pure Python (stand-in
@@ -4537,6 +4667,7 @@ def selftest():
                "its include directory holds (%s)" % r)
     heavy_selftest(expect)
     charged_budget_selftest(expect)
+    reset_or_selftest(expect)
     macro_selftest(expect)
     # 21. Last, as it changes them: every fixture unit compacted (SW-3).
     compact_selftest(expect, allu, mods)
