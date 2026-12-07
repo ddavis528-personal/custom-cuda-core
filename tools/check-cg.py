@@ -1116,13 +1116,20 @@ class Netlist:
             # left to the gate) or as an enable flop whose enable is the OR
             # itself (read_slang's register arrays): both are the same gate,
             # ER here, and CG-2 times the OR either way (measure_depth).
-            if k == "E":
+            # Only an enable no name of the RTL carries (the read's own OR):
+            # a named enable that ORs the reset in is the author's gate,
+            # timed and waived as written (ooe_freelist's cand_en_cq01h).
+            if k == "E" and not self.alias.get(e):
                 lits = self.or_literals(e, ep)
+                # Only a captured reset (RST-1): the reset port itself in an
+                # enable stays in the enable's cone, for CG-5 to name.
+                def captured(n, p):
+                    return self.reset_nets.get(n, 0) >= 1 and p == rhigh
                 if lits:
                     (a, ap), (b, bp) = lits
-                    if b in self.reset_nets and bp == rhigh:
+                    if captured(b, bp):
                         (a, ap), (b, bp) = (b, bp), (a, ap)
-                    if a in self.reset_nets and ap == rhigh:
+                    if captured(a, ap):
                         k, e, ep, r, rp = "ER", b, bp, a, ap
             # A unit reset (its port, or a flop that captures it) acts only
             # in reset cycles, which are never counted: outside them the
@@ -3611,7 +3618,8 @@ def reset_or_selftest(expect):
     flops on an OR of the reset and the enable (read_slang's register
     arrays) are each one gate of eight, the same group, timed through the
     OR. The control: the enable alone is a flop, depth 0, so a gate timed
-    without its reset would read 0."""
+    without its reset would read 0. A named enable with the reset in it
+    stays the author's gate, under its name."""
     work = os.path.join(BUILD, "fixture", "reset_or")
     os.makedirs(work, exist_ok=True)
 
@@ -3619,10 +3627,10 @@ def reset_or_selftest(expect):
         # bits: 2 clk, 3 rst, 4 rst_q, 5 en_q, 6 the OR, 10.. d, 20.. q
         cells = {"rq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [3], "Q": [4]}},
                  "eq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [9], "Q": [5]}}}
-        if form == "or":
+        if form in ("or", "named"):
             cells["or"] = {"type": "$_OR_", "connections": {"A": [4], "B": [5], "Y": [6]}}
         for i in range(8):
-            if form == "or":
+            if form in ("or", "named"):
                 cells["f%d" % i] = {"type": "$_DFFE_PP_", "connections": {
                     "C": [2], "E": [6], "D": [10 + i], "Q": [20 + i]}}
             else:
@@ -3637,6 +3645,8 @@ def reset_or_selftest(expect):
                 "rst_q": {"hide_name": 0, "bits": [4]},
                 "en_q": {"hide_name": 0, "bits": [5]},
                 "v_q": {"hide_name": 0, "bits": list(range(20, 28))}}}}}
+        if form == "named":
+            d["modules"]["rx"]["netnames"]["x_en"] = {"hide_name": 0, "bits": [6]}
         path = os.path.join(work, form + ".json")
         json.dump(d, open(path, "w"))
         return Netlist(path, "rx", "rst")
@@ -3659,6 +3669,12 @@ def reset_or_selftest(expect):
                "its reset (depth 0)" % form)
     if len(got) == 2:
         expect(got["sdffe"] == got["or"], "reset OR: the two reads differ: %s" % got)
+    # A named enable that ORs the reset in is the author's: kept whole, as
+    # its waivers name it (ooe_freelist's cand_en_cq01h).
+    nl = netlist("named")
+    gs = [g for g in nl.groups.values() if g.kind != "ungated"]
+    expect(len(gs) == 1 and gs[0].en_name == "x_en",
+           "reset OR (named): want the gate on x_en, got %s" % [g.en_name for g in gs])
 
 
 def charged_budget_selftest(expect):
