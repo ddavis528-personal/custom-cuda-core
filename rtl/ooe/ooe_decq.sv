@@ -508,7 +508,7 @@ module ooe_decq #(
       for (int q = 0; q < D; q++) begin
         for (int e = 0; e < Q; e++) begin
           logic m;
-          m = st_cq02h[OBUSY + e] && own_of(st_cq02h, e) == s && pos_of(st_cq02h, e) == q;
+          m = st_cq02h[OBUSY + e] && 32'(st_cq02h[OOWN + e * LS +: LS]) == s && 32'(st_cq02h[OPOS + e * LD +: LD]) == q;
           ap_cq02h[(s * D + q) * PH +: PH] = ap_cq02h[(s * D + q) * PH +: PH] | (st_cq02h[OPAY + e * P +: PH] & {PH{m}});
           af_cq02h[s * D + q]            = af_cq02h[s * D + q] | m;
         end
@@ -517,7 +517,7 @@ module ooe_decq #(
           // at q: its slot's count is q plus its arrivals from it on
           m = 1'b0;
           for (int b = 0; b < E; b++)
-            m = m | (sg_cq02h[GBO + r * E + b] && cnt_of(st_cq02h, s) == q + b + 1);
+            m = m | (sg_cq02h[GBO + r * E + b] && 32'(st_cq02h[OCNT + s * LC +: LC]) == q + b + 1);
           m = m && sg_cq02h[GV + r] && sg_cq02h[GSO + r * S + s];
           ap_cq02h[(s * D + q) * PH +: PH] = ap_cq02h[(s * D + q) * PH +: PH] | (sp_cq02h[r * P +: PH] & {PH{m}});
           af_cq02h[s * D + q]            = af_cq02h[s * D + q] | m;
@@ -529,7 +529,7 @@ module ooe_decq #(
     cfound_cq02h = '0;
     for (int s = 0; s < S; s++)
       for (int j = 0; j < NCAND; j++) begin
-        cv_cq02h[s * NCAND + j] = j + 32'(tk_cq02h[s * LR +: LR]) < cnt_of(st_cq02h, s);
+        cv_cq02h[s * NCAND + j] = j + 32'(tk_cq02h[s * LR +: LR]) < 32'(st_cq02h[OCNT + s * LC +: LC]);
         for (int t = 0; t < R + 1; t++)
           if (j + t < D) begin
             if (j < 2 * R) cp_cq02h[(s * NCAND + j) * PH +: PH] = cp_cq02h[(s * NCAND + j) * PH +: PH] |
