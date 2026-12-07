@@ -55,7 +55,7 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 488, OA 618, AR 505, TI 759, DI 216 (DI tab 1ea5d5b3-6e9c), MI 195, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
+MA 488, OA 618, AR 505, TI 760, DI 216 (DI tab 1ea5d5b3-6e9c), MI 195, OI 526 (OI tab 384bc26c-cef6), IS 212, RA 209, RI 124, CP 167, DA 141,
 WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
 SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: MI-173 (MA cm128 report). Older detail is in this file's git history.
 
@@ -63,7 +63,7 @@ SW 15 (SWEEP-3: source aee898242, merged and pushed in 2e426c637). Next MI row: 
 - MI-171 -> MA rev 488 ruled per slot; done de7bef3c9 (control CCV_MIU_BREAK=kill-cmpl-across-slots), MI-172
   (rev 195) asks TI for check-kernel lines (host kill 1940 clean + control; kill-cmpl-late has none either).
   Scratch tree /home/user/mi-k768 (TI 2d1072a9c + MI) has CRU_SCRIPT; remove it once TI's commit is in a sweep.
-- PUSHED 80b8cae15 (SCOPED PASS 11/31) incl. de7bef3c9; TI told (TI-769 adds the check-kernel lines).
+- PUSHED 80b8cae15 (SCOPED PASS 11/31) incl. de7bef3c9; TI-770: TI landed the lines in 05d623ec3 (merge it with the next sweep).
 - gate-push CLEARS build/: keep pricing in /home/user/mi-price (skel, cm128 oracle, logs, cm128-results.txt).
   cm128 so far (MIU model): a 10,637,582; b 9,558,385; e2 9,707,961. Pair: pb 10,630,931 (+1 DCU late-answer
   CHECK). pa (default a, pair) HUNG ~cycle 7.87M: ooe_miu_memop s0 credit never returned (response_within_n)
