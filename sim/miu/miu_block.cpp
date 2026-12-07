@@ -755,6 +755,11 @@ private:
   /// sends past it, binning the cycles it would hold.
   static constexpr unsigned kLateCmplThr = 3;
   std::array<std::array<unsigned, 3>, ccv::kMiuPipes> cr_hist_{};
+  /// A hit's on-time completion (past its ECC stages) never meets the
+  /// threshold: miu_out spends for hits unchecked (MI-82), as the RTL does.
+  /// CCV_MIU_THR_HITS=1 holds them as the model did before (pricing only).
+  const bool thr_hits_ = envIs("CCV_MIU_THR_HITS", "1");
+  std::set<uint64_t> ontime_cmpl_;   ///< on-time hit completions in to_ooe_, by identity
   const bool late_cmpl_thr_on_ = [] { const char *v = std::getenv("CCV_MIU_LATE_CMPL_THR"); return !v || !*v || *v != '0'; }();
   const uint64_t hold_store_ = [] { const char *v = std::getenv("CCV_MIU_HOLD_STORE"); return v ? std::strtoull(v, nullptr, 0) : 0ull; }();
   std::unordered_map<uint64_t, uint64_t> commit_at_;   ///< a held store's commit cycle, by identity
@@ -1532,7 +1537,10 @@ private:
       if (t.at == now_ && free(c.miu_rcu, t.data.slot) &&
           (kEcc != 0 || free(c.miu_ooe, t.cmpl.slot))) {
         if (kEcc == 0) sendCmpl(t.cmpl.slot, t.cmpl.msg, t.cmpl.tid);
-        else late_faults_.push_back({now_ + kEcc, t.cmpl});
+        else {
+          late_faults_.push_back({now_ + kEcc, t.cmpl});
+          if (!thr_hits_) ontime_cmpl_.insert(t.cmpl.tid);
+        }
         if (k_.brk == "late-hit-data")
           // The data a cycle behind its contract: dependants woken by the
           // contract read the register before the load lands.
@@ -1656,8 +1664,12 @@ private:
             !(chan == c.miu_ooe && replayLate(it->tid)) &&
             !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow())) &&
             !(chan == c.miu_ooe && (kill_hold >> it->slot & 1u)) &&
-            !(chan == c.miu_ooe && thrHeld(it->slot))) {
-          if (chan == c.miu_ooe) { sendCmpl(it->slot, it->msg, it->tid); pbin("late_cmpl_sent"); }
+            !(chan == c.miu_ooe && !ontime_cmpl_.count(it->tid) && thrHeld(it->slot))) {
+          if (chan == c.miu_ooe) {
+            const bool ontime = ontime_cmpl_.erase(it->tid) != 0;
+            sendCmpl(it->slot, it->msg, it->tid);
+            if (!ontime) pbin("late_cmpl_sent");
+          }
           else if (chan == c.miu_rcu) sendRcu(it->slot, it->msg, it->tid);
           else send(chan, it->slot, it->msg, it->tid);
           it = q.erase(it);
