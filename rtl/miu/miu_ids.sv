@@ -182,6 +182,7 @@ module miu_ids #(
   logic          rd_q_cm06h;
   logic          ch_q_cm06h;           // a release or a drop freed an id last cycle
   logic [NS-1:0] tl_q_cm06h;           // slot k took an id last cycle (its drop gives it back)
+  logic [NS-1:0] dqv_q_cm06h;          // a drop held a cycle (below)
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       lv_q_cm06h <= '0;
@@ -225,7 +226,6 @@ module miu_ids #(
   // A drop, held a cycle with the id it gives back (each slot's valid and
   // id), so the free vector opens only when an id is freed: the gate opens
   // after a take, when a drop may arrive, or while one is held.
-  logic [NS-1:0]    dqv_q_cm06h;
   logic [NS*QW-1:0] dqi_q_cm06h;
   wire dq_en_cm06h = (|tl_q_cm06h) || (|dqv_q_cm06h) || rst_r01h;
   always_ff @(posedge miu_core_clk) begin
