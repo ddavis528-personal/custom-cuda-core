@@ -15,6 +15,9 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 - Toolchain: ./tools/setup-toolchain.sh, then ./tools/regen.sh.
 
 ## Branch, push
+- Landed: e84046914 on ccr-58815650-0ch1hh (SCOPED PASS 31/31 over fcd438528): miu_out (slice 2c), threshold-3
+  default, out_tb widths from params (pf55), miu_out credit waiver (cn_cm14h, 12 flops, MIU's 2%), miu_ecc ngd
+  unit, TI's f352706b, and SWEEP-2's source e3c927a5 (via mi-try a54e35434).
 - Work tree /home/user/mi-spare, local branch mi-spare, pushed to ccr-58815650-0ch1hh.
   (/home/user/custom-cuda-core is an older checkout of the push branch; don't work there.)
 - Standing leave (user): push unmerged work to gate-scratch/MI-* (tools/gate-scratch.sh send-commit MI,
@@ -48,19 +51,28 @@ wins (spec content nodes: MIU aa7a288a-dae2, Common 55ddf104-fe08, DCU c18a112b-
 
 
 ## Register bookmarks
-MA 448, OA 617, AR 505, TI 725, DI 177, MI 179, OI 520, IS 212, RA 209, RI 124, CP 167, DA 141,
-WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 40 (session_01QPk2jzTVJ6n7VNnoinY5Md),
-SW 7 (SWEEP-1: source 99914fa7, merged). Next MI row: MI-157. Older detail is in this file's git history.
+MA 467, OA 618, AR 505, TI 744, DI 199 (DI tab 1ea5d5b3-6e9c), MI 186, OI 521, IS 212, RA 209, RI 124, CP 167, DA 141,
+WA 91 (WA tab c7e32865-f040, session_01QPk2jwgezMjVsZNHdwoLwG), WI 47 (session_01QPk2jzTVJ6n7VNnoinY5Md),
+SW 10 (SWEEP-2: source e3c927a5, merged and pushed). Next MI row: MI-164. Older detail is in this file's git history.
 
 ## Open work, most urgent first
-- CE_SECOND flip (TI-728/729/730/735; MA revs 441-447): mi-spare merges mi-ceon (12dc67648 knob-on,
-  9606d8b37), TI's cc9d5d86f (gate-scratch/TI-ceon, over SWEEP-1 source) and DI's 9259cbac3 (merge
-  8c3569a0a; sim/dcu taken from DI's tip, the recursive merge hung). Gate it, push, ring TI the hash
-  (and DI, MA). Throwaway test tree /home/user/mi-ce: never commit.
-- miu_out (slice 2c): RTL + bench pass in scratchpad out/ (miu_out.sv, miu_ecc.sv, out_tb.cpp; controls
-  collide, stall, noflag, late fail as required). miu_late dl output (keep copy) drafted in out/miu_late.sv.
-  Next: move into rtl/miu + test/miu, register unit, lint, check-cg/ngd; MI row to MA: cr threshold 3 not 2,
-  miu_late dl lead, port arrivals for miu_out inputs.
+- RSP-stage breach: answered MI-163 (rev 186, to MA and DI). Every contracted answer's lookup precedes MIU's
+  hold; 8 lookups at 240,836-837 fall inside the 2-cycle reaction. Wait for MA and DI; nothing owed. mi-di
+  is removed. mi-try is clean of debug edits and still merges TI-next. Trace patch: scratchpad midbg.patch.
+- Threshold 3 default in model: 939507ebc (pushed in e84046914). coremark128 (S1 is 0.038%, cm128 +0.27%) runs
+  ~1.5 h: launch detached (setsid nohup), never as a 2 h background task.
+- miu_out: TI-747 (cr_cnt_miu_out unit, 3863c11d) and TI-748 (thr_q required 0, ed583bea) are on
+  gate-scratch/TI-next only; with them in mi-try check-cg and check-ngd pass for miu_out (24.6 in, 12.4 ff).
+  When TI's gated push (or SW's sweep) carries them: merge, run test/miu/run-rtl.sh, gate-push from mi-spare.
+  TI-747: 5 flops a counter, 20 credit flops for miu_out's 4 (MI-160 confirmed).
+- After OI lands OA-618 (a) (a kill sends no discard; MI-157, WI-34): add CHECK discard_free_warp and
+  control kill-sends-discard to the MIU model; rerun predkill with CCV_RAU_MIU_STRAYS=0.
+- miu_out (slice 2c): in rtl/miu + test/miu on mi-spare (a5f2486da..da500b0d2, pushed in e84046914): bench,
+  controls collide/stall/noflag/late, unit registered, lint clean. miu_ecc gives a flag per code word.
+  Waits on MI-158 (rev 181): MA picks the read_data depth fix (24.6 from 0, 25.6 at arrival 1; MI prefers
+  arrival <= 0.4), sets miu_out's port budgets (then write rtl/miu/miu_out.ngd.json "by": "MA"), rules
+  cr threshold 3 and miu_late's dl; TI adds a cr_cnt unit at miu_out's params (its 16 ungated flops).
+  Then check-ngd/cg, gate-push. Next after: MA-54's free generator.
 - IN PROGRESS slice 2c RTL. miu_ext committed locally (unpushed): bench ext_tb + controls early/nofill/
   nomask/line; miu_rsp gains xz_cm13h ({xfer_size, xfer_signed}). NGD to flops: xs 20.2, rd 14.8, dw 13.4,
   xz 12.5. rd arrival 1 is MA rev 311; MI-152 (rev 175): MA rev 442 granted 2.0 for xs/dw/xz/rv; ngd.json written; pushing:
