@@ -162,10 +162,16 @@ listed: ask in the register before taking it.
   default; the reset must be in the gate's enable, and the NGD failures it
   adds are real, from a bug in our handling.** check-cg now times every
   gate's enable with its overriding reset OR'd in (+1.68 NGD on an OR) and
-  reads both flop forms as one gate (in-formal 42579155, reset_or_selftest
-  with a control). In flight: full selftest + check-cg + check-ngd on
-  in-formal, ~/ccv-logs/slang-meas2.log; then list the new CG-2 failures
-  for their owners, and compare with
+  reads every form Yosys 0.71 gives as one gate (in-formal 42579155,
+  4db10926, 5edb43f0, 550a3187: plain flops on rst|en, $_SDFFE_ with E
+  rst|en, !rst_n|(rst_n&en); named enables and the raw reset port kept;
+  reset_or_selftest with mutants). Measured on 0.71 (slang-meas2/3 logs):
+  check-cg 3808 s, check-ngd 3703 s (3.2x). Left red: check-cg ooe_decq
+  CG-5 waiver enable_ngd 4.2 < 4.5 (reset OR, real; OI), ooe_rob_w CG-2
+  sp_s waiver stale (8.0 now; OI), 1 miu_pair cv flop Yosys leaves ungated
+  (in allowance); check-ngd 48 findings, 0.0-0.8 NGD over on near-limit
+  paths (structure, not the reset): Daniel's re-baseline ruling. Compare
+  with
   verify-e93106e7-20261206-0233.log (cg 7663 s, ngd 11790 s). Then: full
   check-formal on in-formal; matrix --accept with a findings note; ruling
   package for Daniel (synth -noabc, fixture retunes, ratchet/fanout
