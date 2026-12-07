@@ -367,7 +367,23 @@ module rau_admit #(
   end
 
   // ---- C13: the context pick (stage 1 at j = 1, stage 2 at j = 2) -------------
+  // The admitted contexts are masked two cycles (WA re:WI-62, X2): rau_ctx
+  // captures adm_v, writes its table at the edge after, so cfree shows them
+  // from t + 3. admm2 is the mask's second cycle, cleared when no admission
+  // was sent (its own flops' OR enables it: 32 flops, one gate).
+  (* keep *) logic [NW-1:0] admm2_q_ca02h;
+  wire am2_en_ca02h = admv_q_ca02h | (|admm2_q_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (o_rst_r02h) admm2_q_ca02h <= '0;
+    else if (am2_en_ca02h) admm2_q_ca02h <= admv_q_ca02h ? admm_q_ca02h : NW'(0);
+  end
+  // Mutation control CCV_MUT_COPY1 (never defined by a unit, an ngd run or
+  // the SV-hosted build): the copy's second cycle dropped.
+`ifdef CCV_MUT_COPY1
   wire  [NW-1:0]  cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0));
+`else
+  wire  [NW-1:0]  cf_ca02h = cfree_ca01h & ~(admv_q_ca02h ? admm_q_ca02h : NW'(0)) & ~admm2_q_ca02h;
+`endif
   logic [NW-1:0]  cf1_q_ca02h;
   // A population count of 8 as a tree (a loop of adds is a chain).
   function automatic logic [3:0] pc8(input logic [7:0] v);

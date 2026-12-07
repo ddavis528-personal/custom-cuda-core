@@ -149,6 +149,7 @@ struct Model {
   bool admv = false;
   unsigned adms = 0, admg = 0, admsb = 0, admsl = 0, admbb = 0, admbc = 0, admw = 0;
   uint32_t admm = 0, admct = 0;
+  uint32_t admm2 = 0;   // the mask's second cycle (WA re:WI-62, X2)
   std::array<uint32_t, kNCN> cnt{};
   unsigned dlq = 0xff;
   std::map<std::string, unsigned> hits;
@@ -175,7 +176,8 @@ struct Model {
     Step o;
     const bool dead = in.dead;
     const bool killing = in.kv || in.kwait;
-    const uint32_t cf = in.cfree & ~(admv && g_ctl != "ctxsend" ? admm : 0u);
+    const uint32_t cf = in.cfree & ~(admv && g_ctl != "ctxsend" ? admm : 0u) & ~admm2;
+    const uint32_t admm_was = admv ? admm : 0u;
     const bool late = in.kend || in.sfv || in.rf;
     const bool rfe = rf || late, sfe = sf && !late;
     const int h = head();
@@ -363,6 +365,7 @@ struct Model {
     if (hold || (sc == kSL && !succ && !hold) || succ) {
       // the slot fields the RTL writes at j = 9 regardless (FREE slot: unread)
     }
+    admm2 = admm_was;
     admv = admv_n;
     // the syu free's barrier release (rau_ctx, a cycle late), seen by C7 a
     // cycle after that (R4: the map's flops take it, the finder reads them)
@@ -596,6 +599,7 @@ struct World {
   void sched(uint64_t c, std::function<void(In &)> f) { at[c].push_back(std::move(f)); }
 
   std::array<int, kNW> cslot{};     // -1 free
+  uint32_t rsv = 0;                 // admitted last cycle: rau_ctx's table writes them a cycle after its adm_v capture (X2)
   std::array<unsigned, kNS> held{}; // contexts held per slot
   std::array<bool, kNS> sret{}, crd{};
   std::array<uint64_t, kNG> acc_at{};
@@ -674,7 +678,8 @@ struct World {
     uint32_t free = 0;
     for (unsigned w = 0; w < kNW; ++w)
       if (cslot[w] < 0) free |= 1u << w;
-    in.cfree = free;
+    in.cfree = free | rsv;
+    rsv = m.admv ? m.admm : 0u;
     in.apend = c < apend_to;
     for (unsigned s = 0; s < kNS; ++s) {
       in.sret |= unsigned(sret[s]) << s;
