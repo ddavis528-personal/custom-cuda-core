@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 621, IS 215, CP 167, OI 527, RA 210, RI 129, MA 488,
-DA 141, MI 194, WA 121, DI 218, TI 756, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 621, IS 215, CP 167, OI 527, RA 210, RI 129, MA 489,
+DA 141, MI 196, WA 121, DI 218, TI 760, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -86,6 +86,14 @@ this file's git log (the trim commit after 5bcf2f43).
    stream lat1000 +14% + discard CHECK. Asked: cm128 finished a/b, price
    (e) gate only memops whose first pass hit, the 26-cycle path. Then
    rule (e), or take a-vs-b trade to Daniel. (a) default meanwhile.
+   MI-173 (MA 489): cm128 finished, MIU model: (a) 10.64M, (b) 9.56M
+   -10.1%, e2 (gate once any answer of its lines hit) 9.71M -8.7%; e1 no-op.
+   Stream lat1000 (b) +14.1%, e2 +9.4%; S1 0.00%. GATE TO DANIEL, MA
+   recommends (b); (a) default until he rules. Discard bound lacks
+   miu_out's late-credit hold term: MI gives worst cycles, then MA's TI row
+   (DISCARD_BOUND, maybe KILL_CMPL_BOUND; OOE drain follows). Pair (a)
+   hangs on cm128 ~7.87M (DCU late answers then lost memop credit): MI and
+   DI tracing; check the RSP CHECK uses 216 not 35.
    MI-171 (MA 488): kill completions per slot (one a cycle per slot, own
    slot, ahead of live); KILL_CMPL_BOUND stays 25 (55 not taken); peak 13.
    Control: stream '1940 kill 0' under a one-across-slots break trips 26.
