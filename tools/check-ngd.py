@@ -153,6 +153,7 @@ import collections
 import copy
 import glob
 import importlib.util
+import itertools
 import json
 import math
 import os
@@ -427,8 +428,11 @@ GATE_FN = {
     "$_NAND_": lambda a, b: 1 - (a & b), "$_NOR_": lambda a, b: 1 - (a | b),
     "$_XOR_": lambda a, b: a ^ b, "$_XNOR_": lambda a, b: 1 - (a ^ b),
     "$_ANDNOT_": lambda a, b: a & (1 - b), "$_ORNOT_": lambda a, b: a | (1 - b),
+    "$_MUX_": lambda a, b, s: b if s else a,
 }
-GATE_PINS = {"$_BUF_": "A", "$_NOT_": "A"}
+# Each gate's input pins in GATE_FN's argument order (two, A and B, if not
+# named): memory_map's write muxes are $_MUX_s on an enable's terms.
+GATE_PINS = {"$_BUF_": ["A"], "$_NOT_": ["A"], "$_MUX_": ["A", "B", "S"]}
 COFACTOR_DEPTH = 8
 
 
@@ -449,8 +453,7 @@ def under_enable(m, drv, cell, fresh, pin, cache):
         c = drv.get(b)
         if c is None or c["type"] not in GATE_FN:
             return None
-        pins = ["A"] if c["type"] in GATE_PINS else ["A", "B"]
-        return c["type"], [c["connections"][q][0] for q in pins]
+        return c["type"], [c["connections"][q][0] for q in GATE_PINS.get(c["type"], ["A", "B"])]
 
     def implied(b, v, depth, memo):
         """{bit: value} that bit b holding v implies, to `depth` gates."""
@@ -461,27 +464,27 @@ def under_enable(m, drv, cell, fresh, pin, cache):
         g = gate(b) if depth and not isinstance(b, str) else None
         if g:
             t, ins = g
-            fn = GATE_FN[t]
-            if len(ins) == 1:
-                out.update(implied(ins[0], fn(v) if t == "$_BUF_" else 1 - v, depth - 1, memo))
-            else:
-                # The input values that give v: forced ones are common to all.
-                opts = [(x, y) for x in (0, 1) for y in (0, 1) if fn(x, y) == v]
-                per = []
-                for x, y in opts:
-                    a = dict(implied(ins[0], x, depth - 1, memo))
-                    for k, w in implied(ins[1], y, depth - 1, memo).items():
+            # The input values that give v: forced ones are common to all.
+            per = []
+            for xs in itertools.product((0, 1), repeat=len(ins)):
+                if GATE_FN[t](*xs) != v:
+                    continue
+                a = {}
+                for x, w0 in zip(ins, xs):
+                    for k, w in implied(x, w0, depth - 1, memo).items():
                         if a.get(k, w) != w:
                             a = None
                             break
                         a[k] = w
-                    if a is not None:
-                        per.append(a)
-                if per:
-                    common = dict(per[0])
-                    for a in per[1:]:
-                        common = {k: w for k, w in common.items() if a.get(k) == w}
-                    out.update(common)
+                    if a is None:
+                        break
+                if a is not None:
+                    per.append(a)
+            if per:
+                common = dict(per[0])
+                for a in per[1:]:
+                    common = {k: w for k, w in common.items() if a.get(k) == w}
+                out.update(common)
         memo[key] = out
         return out
 
@@ -491,7 +494,17 @@ def under_enable(m, drv, cell, fresh, pin, cache):
         cache[(e, epol)] = (implied(e, epol, COFACTOR_DEPTH, {}), {})
     known, memo = cache[(e, epol)]
 
-    def simp(b, depth, memo):
+    def add(t, ins):
+        r = fresh()
+        pins = GATE_PINS.get(t, ["A", "B"])
+        c = {"type": t, "parameters": {}, "attributes": {},
+             "port_directions": dict({q: "input" for q in pins}, Y="output"),
+             "connections": dict({q: [x] for q, x in zip(pins, ins)}, Y=[r])}
+        m["cells"]["$ngd_cof_%d" % r] = c
+        drv[r] = c
+        return r
+
+    def simp(b, depth):
         if isinstance(b, str):
             return b
         if b in known:
@@ -502,45 +515,30 @@ def under_enable(m, drv, cell, fresh, pin, cache):
         if not g:
             return b
         t, ins = g
-        new = [simp(x, depth - 1, memo) for x in ins]
+        new = [simp(x, depth - 1) for x in ins]
         if new == ins:
             r = b
-        elif all(isinstance(x, str) for x in new):
-            r = str(GATE_FN[t](*[int(x) for x in new]))
         else:
-            r = None
-            if len(ins) == 2:
-                for i in (0, 1):
-                    if isinstance(new[i], str):
-                        o = new[1 - i]
-                        f = [GATE_FN[t](*((int(new[i]), x) if i == 0 else (x, int(new[i]))))
-                             for x in (0, 1)]
-                        if f == [0, 0] or f == [1, 1]:
-                            r = str(f[0])
-                        elif f == [0, 1]:
-                            r = o
-                        elif not isinstance(o, str):
-                            r = fresh()
-                            m["cells"]["$ngd_cof_%d" % r] = {
-                                "type": "$_NOT_", "parameters": {}, "attributes": {},
-                                "port_directions": {"A": "input", "Y": "output"},
-                                "connections": {"A": [o], "Y": [r]}}
-                            drv[r] = m["cells"]["$ngd_cof_%d" % r]
-                        else:
-                            r = str(1 - int(o))
-                        break
-            if r is None:
-                r = fresh()
-                pins = ["A"] if len(ins) == 1 else ["A", "B"]
-                c = {"type": t, "parameters": {}, "attributes": {},
-                     "port_directions": dict({q: "input" for q in pins}, Y="output"),
-                     "connections": dict({q: [x] for q, x in zip(pins, new)}, Y=[r])}
-                m["cells"]["$ngd_cof_%d" % r] = c
-                drv[r] = c
+            # The gate's function of its inputs still unknown: a constant,
+            # one of them or its inverse, or the gate rebuilt on them.
+            free = [i for i, x in enumerate(new) if not isinstance(x, str)]
+            def f(vals):
+                xs = list(new)
+                for i, v in zip(free, vals):
+                    xs[i] = v
+                return GATE_FN[t](*[int(x) for x in xs])
+            tab = [f(vals) for vals in itertools.product((0, 1), repeat=len(free))]
+            if len(set(tab)) == 1:
+                r = str(tab[0])
+            elif len(free) == 1:
+                o = new[free[0]]
+                r = o if tab == [0, 1] else add("$_NOT_", [o])
+            else:
+                r = add(t, new)
         memo[(b, depth)] = r
         return r
 
-    return simp(cell["connections"][pin][0], COFACTOR_DEPTH, memo)
+    return simp(cell["connections"][pin][0], COFACTOR_DEPTH)
 
 
 def ungate(d, blackbox):
@@ -3383,6 +3381,26 @@ def selftest():
         expect(ff["type"] == "$_DFF_P_" and ff["connections"]["D"] == [want],
                "D under its enable: %s, want D %s (%s)"
                % (ff["connections"]["D"], want, "control" if want == 11 else "X & d is d"))
+    # And through memory_map's write mux: D = (X & rq) ? z : d, under E = X,
+    # is rq ? z : d, a mux on rq (the enable's X out of its cone); the
+    # control, a select of y & rq, keeps its mux.
+    for sel_a, cof in ((10, True), (6, False)):
+        mux = {"type": "$_MUX_", "parameters": {}, "attributes": {},
+               "port_directions": {"A": "input", "B": "input", "S": "input", "Y": "output"},
+               "connections": {"A": [3], "B": [8], "S": [12], "Y": [11]}}
+        d, _ = cof_net(0, 10, {"gs": g("$_AND_", sel_a, 7, 12), "gm": mux})
+        ff = d["modules"]["t"]["cells"]["ff"]
+        ff["type"], ff["connections"]["D"] = "$_DFFE_PP_", [11]
+        for k in ("connections", "port_directions"):
+            ff[k].pop("R")
+        ungate(d, set())
+        dc = d["modules"]["t"]["cells"]
+        dd = [c for c in dc.values() if c["connections"].get("Y") == ff["connections"]["D"]]
+        got = (dd[0]["type"], dd[0]["connections"]["S"]) if dd else None
+        expect(got == ("$_MUX_", [7]) if cof else ff["connections"]["D"] == [11],
+               "D under its enable through a mux: %s %s (%s)"
+               % (ff["connections"]["D"], got, "X & rq ? z : d is rq ? z : d" if cof
+                  else "control: y & rq is kept"))
     # OI-248: ABC's no-path sentinel reads as 0; another negative or none fails.
     expect(abc_delay_text("i/o = 3/2 lat = 0 and = 0 delay =-1000000000.00") == 0.0, "abc_delay: no-path sentinel")
     expect(abc_delay_text("delay = 12.40") == 12.4, "abc_delay: plain")
