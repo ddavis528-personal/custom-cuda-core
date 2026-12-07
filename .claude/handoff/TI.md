@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-05. Keep this current at every task's end; it is what
+Updated 2026-12-06. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -35,12 +35,12 @@ merge the source commit it names into the working worktree, settle a TI
 branch SWEEP-n dropped, and push with gate-push (its release_check refuses
 a push without one of the last two release sources). Until SW's roster
 entry has a session, TI still runs `tools/daily-sweep.sh` as before.
-TI is the ONLY fallback sweeper (Daniel, 2026-12-02): only when SW missed
-two of its scheduled sweeps while TI itself was active between them (not a
-shared usage outage), and only after a claim row in the TI tab with a notice
-to SW. After an outage, wait for SW's next scheduled sweep first. TI
-owns the sweep tools (daily-sweep.sh --integrator, push-lib release_check,
-check-sweep.sh); SW reports their bugs as rows.
+The gate, lint, formal, sweep and CI tooling and the fallback sweep moved to
+IN (Daniel, 2026-12-06; CLAUDE.md "Sessions working side by side",
+.claude/handoff/IN.md for the file list). TI keeps the interface: schema,
+params, rtl/top|common|clk|macro, stubs, generators, interface/top/skel/kernel
+checks. A change TI needs in IN's files rides with TI's change, naming IN in
+the row; anything else is a row to IN.
 
 ## Register bookmarks
 /home/user/ti-register-bookmarks.json (outside the repo). See the file (nested "bookmarks" object; keep updates there).  Row insert payload: ops insert, target {"kind":"blocks",

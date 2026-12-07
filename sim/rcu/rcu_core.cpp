@@ -379,6 +379,15 @@ void Core::checkIssues(const In &in, std::array<int, kRes> &owner) {
 void Core::cycle(uint64_t t, const In &in, Out &out) {
   now_ = t;
   const std::string &brk = cfg_.brk;
+  // A demotion's busy clears at the edge where row 16's valid goes out
+  // (Migration tab, End): decided in A, valid in A+1, idle from A+2. The
+  // next launch therefore waits for A+2 (WI-36: a queued demotion launched
+  // in A, two cycles ahead of rcu_mig, and its launch credits with it).
+  if (dm_busy_ && dm_row_ > kArchGprs && t >= dm_free_) dm_busy_ = false;
+  // A kill's engine stop from the end of K+1 (kill()).
+  for (auto it = eng_stop_.begin(); it != eng_stop_.end();)
+    if (--it->n == 0) { stopEngines(it->mask); it = eng_stop_.erase(it); }
+    else ++it;
   std::vector<GWrite> gw;
   std::vector<PWrite> pw;
   gatherWrites(t, in, gw, pw);
@@ -929,6 +938,13 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // CCV_WAKE_LAT. Read in A+1, sent valid A+1, payload A+2.
   if (dm_busy_ && dm_wcnt_ == 0 && dm_row_ <= kArchGprs) {
     const bool prow = dm_row_ == kArchGprs;
+    // q53_dmgap's model half (RA 194, RI-88): R holds R2 at most K - 1
+    // decisions running, or OOE broke its idle-R rule (OA 590).
+    dm_r2run_ = !prow && r2_busy ? dm_r2run_ + 1 : 0;
+    st_.max_mig_r_run = std::max<uint64_t>(st_.max_mig_r_run, dm_r2run_);
+    if (cfg_.idle_r_k && dm_r2run_ == cfg_.idle_r_k)
+      fail("q53_dmgap: R held R2 %u decisions running in warp %u's demotion at row %u (OOE's idle-R rule, K = %u)",
+           dm_r2run_, dm_.warp, dm_row_, cfg_.idle_r_k);
     if (!prow && r2_busy) {
       ++st_.mig_r_waits;
       ev(Ev::MigWaitR, dm_.warp, dm_row_);
@@ -952,12 +968,13 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
       ++st_.demote_rows;
       ev(Ev::MigRowOut, r.warp, r.row);
       if (prow) {
-        dm_busy_ = false;
+        dm_free_ = cfg_.brk == "dm-end-early" ? t : t + 2;
         st_.max_demote_cycles = std::max<uint64_t>(st_.max_demote_cycles, t - dm_start_);
       }
       ++dm_row_;
     }
   }
+  else dm_r2run_ = 0;   // no decision: a run counts decisions back to back
   // The launch (below, at the end of c0) loads CCV_WAKE_LAT - 1; c1's edge
   // is the first to count, so the first decision is c4 (Migration tab, wake
   // lead).
@@ -965,6 +982,7 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
 
   // Restore: decide the next FIFO row of the warp in A, write it in A+2 on
   // RW when R writes no GPR (PG0-PG3 for the predicate row).
+  const unsigned rs_run0 = rs_rwrun_;
   if (rs_busy_ && !rs_last_ && fifo_.size() > rs_inflight_) {
     const FifoEnt &e = fifo_[rs_inflight_];
     if (!e.dead) {
@@ -976,6 +994,12 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
         if (e.r.row != rs_next_)
           fail("restore of warp %u: row %u where row %u is next (RA-28 (b))", rs_.warp, e.r.row, rs_next_);
         const bool prow = e.r.row == kArchGprs;
+        // The same for a restore's GPR row and RW (q53_rcr's L, RA 195).
+        rs_rwrun_ = !prow && rw_busy ? rs_rwrun_ + 1 : 0;
+        st_.max_mig_r_run = std::max<uint64_t>(st_.max_mig_r_run, rs_rwrun_);
+        if (cfg_.idle_r_k && rs_rwrun_ == cfg_.idle_r_k)
+          fail("q53_rcr: R held RW %u decisions running in warp %u's restore at row %u (OOE's idle-R rule, K = %u)",
+               rs_rwrun_, rs_.warp, e.r.row, cfg_.idle_r_k);
         if (!prow && rw_busy) {
           ++st_.mig_r_waits;
           ev(Ev::MigWaitR, rs_.warp, e.r.row);
@@ -994,6 +1018,7 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
       }
     }
   }
+  if (rs_rwrun_ == rs_run0) rs_rwrun_ = 0;   // no decision (or a run broken): count back to back only
 
   // Launch, at the edge that ends a cycle in which the flopped pick holds
   // (Migration tab, Launch): this cycle is c0, so the engine is busy from
@@ -1032,9 +1057,13 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // (RA 185 (3)): a launch would spend them and starve the kill's ack.
   if (dmk_ && in.pca_home) dmk_ = false;
   if (dpick_.v && !dm_busy_ && !dmk_) launch(dpick_, 0);
-  // The head: the FIFO's, or with it empty, the row in the capture flops
-  // (rcu_mig's head-now term).
-  const FifoEnt *hd = !fifo_.empty() ? &fifo_.front() : fifo_in_ ? &*fifo_in_ : nullptr;
+  // The head: the FIFO's own. rcu_mig's head-now term (hn_pw, a row in the
+  // capture flops landing into the empty FIFO) only lets its pick form a
+  // cycle ahead; the launch itself waits for the row in the FIFO (hd_v), a
+  // cycle after the capture flops (WI-36: a restore paired before its first
+  // row launched a cycle ahead of rcu_mig, its credits with it).
+  const FifoEnt *hd = !fifo_.empty() ? &fifo_.front() :
+                      fifo_in_ && cfg_.brk == "rs-head-now" ? &*fifo_in_ : nullptr;
   if (rpick_.v && !rs_busy_ && hd && !hd->dead && hd->r.warp == rpick_.warp)
     launch(rpick_, 1);
   else if (!rs_busy_ && hd && !hd->dead) {
@@ -1089,7 +1118,7 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // A PCA row lands in its payload cycle into capture flops beside the
   // flopped valid and enters the FIFO a cycle on (rcu_mig; RA's ruling on
   // RI-22 (7), option A), so the restore decides it from the cycle after
-  // that. The launch reads it at the head meanwhile (above).
+  // that, and the launch from then too (above).
   if (fifo_in_) {
     if (fifo_.size() >= kFifoDepth) fail("restore FIFO overrun");
     fifo_.push_back(*fifo_in_);
@@ -1147,6 +1176,18 @@ void Core::kill(uint32_t mask, unsigned epoch) {
     else ++it;
   if (dpick_.v && killed(dpick_.warp)) dpick_.v = false;
   if (rpick_.v && killed(rpick_.warp)) rpick_.v = false;
+  // The engines stop at K+1's edge (Migration tab, Kill: rcu_mig's dm_busy
+  // and rs_busy clear there, and the FIFO's rows go dead), so a row decided
+  // in K or K+1 still writes, or sends. onKill runs in K, before its work:
+  // the stop waits for the end of K+1 (stopEngines, from cycle()).
+  // kill-k-stop: stop them in K, as the model did (lockstep's control).
+  if (cfg_.brk == "kill-k-stop") stopEngines(mask);
+  else eng_stop_.push_back({mask, 3});   // tops of K, K+1, then K+2: stopped before its work
+}
+
+// A kill's stop of the migration engines, at the end of K+1.
+void Core::stopEngines(uint32_t mask) {
+  auto killed = [&](unsigned w) { return ((mask >> w) & 1u) != 0; };
   // A demotion stops at a row boundary.
   if (dm_busy_ && killed(dm_.warp)) {
     dm_busy_ = false;
@@ -1170,7 +1211,7 @@ void Core::kill(uint32_t mask, unsigned epoch) {
 }
 
 bool Core::killQuiet() const {
-  if (drain_ != 0) return false;
+  if (drain_ != 0 || !eng_stop_.empty()) return false;
   // No pairing credit still owed (RA 183 (10)): the ack never precedes one.
   if (map_drops_ || cmd_drops_ || late_maps_ || late_cmds_) return false;
   // A demotion this kill stopped: every credit home first (RA 185 (3)).
