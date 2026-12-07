@@ -190,6 +190,9 @@ module ooe_ren1_tb #(
       q_palloc <= palloc_cq02h;
     end
   // Rename 2's first gates: the names bound.
+  logic [R-1:0]    n_sa_v, n_rt_v;
+  logic [R*GR-1:0] n_sa_row, n_rt_row;
+  logic [R-1:0]    n_sa_sec;
   ooe_ren1n #(.R(R), .GW(GW), .GR(GR), .PW(PW)) ooe_ren1n (
     .q_idx_cq01h(q_idx), .q_galloc_cq01h(q_galloc), .q_palloc_cq01h(q_palloc), .q_g_cq01h(q_gv),
     .q_gl_cq01h(q_gl), .q_p_cq01h(q_pv), .q_pl_cq01h(q_pl), .q_gk_cq01h(q_gk), .q_pk_cq01h(q_pk),
@@ -200,7 +203,4 @@ module ooe_ren1_tb #(
     .cand_row_cq01h('0), .cand_same_cq01h('0),
     .n_gname(q_gname), .n_pname(q_pname), .n_g(q_g), .n_p(q_p),
     .n_sa_v(n_sa_v), .n_sa_row(n_sa_row), .n_sa_sec(n_sa_sec), .n_rt_v(n_rt_v), .n_rt_row(n_rt_row));
-  logic [R-1:0]    n_sa_v, n_rt_v;
-  logic [R*GR-1:0] n_sa_row, n_rt_row;
-  logic [R-1:0]    n_sa_sec;
 endmodule

@@ -126,6 +126,9 @@ module ooe_trio #(
   logic [3*N-1:0]    cls_w;
   // ooe_wake takes the completion's payload a cycle after ooe_rs's stage
   // name for it; both are the channel's payload at the same edge.
+  logic [N*K-1:0]  rs_hq;
+  logic [N*LW-1:0] rs_lq;
+  logic [N*PW-1:0] rs_pq;
   ooe_rs #(.N(N), .NR(NR), .A(A), .NC(NC), .PW(PW), .LW(LW), .K(K)) u_rs (
     .ooe_core_clk(ooe_core_clk), .ooe_rst_r00h(ooe_rst_r00h),
     .req_l_cq00h(req_l_cq00h), .req_cq01h(req_cq01h), .row_prod_cq01h(row_prod_cq01h),
@@ -145,9 +148,6 @@ module ooe_trio #(
   // ooe_mempl's since OA 435 (2)(3) (pl_tb checks those): the bench keeps
   // them here, the read through ooe_rsread and the registers clocked as
   // they were, so the issue check stands as it was.
-  logic [N*K-1:0]  rs_hq;
-  logic [N*LW-1:0] rs_lq;
-  logic [N*PW-1:0] rs_pq;
   logic [N-1:0]    rs_gd;
   logic [K-1:0]    rs_lv, rs_pv;
   logic [K*LW-1:0] rs_le;

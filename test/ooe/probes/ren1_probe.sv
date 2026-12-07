@@ -55,6 +55,7 @@ module ren1_probe #(
     .unmet_g_cq01h, .unmet_p_cq01h, .run_cq01h, .reach_cq01h, .ret_cq01h, .hold_l_cq00h, .rbusy_l_cq00h,
     .sq_l_cq00h, .dq_ev_cq01h, .rob_en_cq01h, .pool_en_cq01h, .take_cq02h, .sel_cq02h(sel), .lane_v_cq02h(lane_v),
     .lane_c_cq02h(lane_c), .wb_cq02h(wb), .wt_cq02h);
+  logic [S*16*R-1:0] l_gkm, q_gkm; logic [S*4*R-1:0] l_pkm, q_pkm;
   logic [S*R*4*GW-1:0] c_gv;
   logic [S*R*4*R-1:0]  c_gw, c_pw, c_gk, c_pk;
   logic [S*R*4*PW-1:0] c_pv;
@@ -81,7 +82,6 @@ module ren1_probe #(
   logic [R-1:0] l_v, l_gwe, l_pwe, l_br, l_x;
   logic [R*LS-1:0] l_slot; logic [R*4-1:0] l_dst; logic [R*2-1:0] l_pdst; logic [R*2*R-1:0] l_idx;
   logic [R*LC-1:0] l_ckpt; logic [R*4*GW-1:0] l_g; logic [R*4*R-1:0] l_gl, l_pl; logic [R*4*PW-1:0] l_p;
-  logic [S*16*R-1:0] l_gkm, q_gkm; logic [S*4*R-1:0] l_pkm, q_pkm;
   ooe_ren1 #(.S(S), .R(R), .GW(GW), .PW(PW), .LC(LC), .XW(1)) r1 (.c_dst_cq01h, .c_gwe_cq01h, .c_pdst_cq01h,
     .c_pwe_cq01h, .c_br_cq01h, .c_ckpt_cq01h, .c_x_cq01h('0), .c_gv_cq01h(c_gv), .c_gk_cq01h(c_gk),
     .c_gw_cq01h(c_gw), .c_pv_cq01h(c_pv), .c_pk_cq01h(c_pk), .c_pw_cq01h(c_pw),

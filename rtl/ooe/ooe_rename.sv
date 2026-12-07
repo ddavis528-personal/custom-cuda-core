@@ -337,6 +337,13 @@ module ooe_rename #(
     assign ncr_cq02h = '0;
   end
   logic [S*PR-1:0]            pcr_cq02h;
+  logic [R-1:0]      l_v_cq02h, l_gwe_cq02h, l_pwe_cq02h, l_br_cq02h;
+  logic [R*XL-1:0]   l_x_cq02h;
+  logic [R*XF-1:0]      l_xw_cq02h;
+  logic [R*10-1:0]      l_w_cq02h;
+  logic [R-1:0]    sa_v_cq03h, rt_v_cq03h;
+  logic [R*GR-1:0] sa_row_cq03h, rt_row_cq03h;
+  logic [R*NSB-1:0] sa_sec_cq03h;
   // Each lane's leads to the free list: it writes a GPR (its sections next
   // cycle), and it is narrow (it may return its row next cycle).
   logic [R-1:0] sal_cq02h, rtl_cq02h;
@@ -476,10 +483,6 @@ module ooe_rename #(
       .h_pv_cq01h(c_pv_cq02h[s * R * 4 * PW +: R * 4 * PW]), .h_pk_cq01h(c_pk_cq03h[s * R * 4 * R +: R * 4 * R]),
       .h_pw_cq01h(c_pw_cq01h[s * R * 4 * R +: R * 4 * R]));
   end
-  logic [R-1:0]      l_v_cq02h, l_gwe_cq02h, l_pwe_cq02h, l_br_cq02h;
-  logic [R*XL-1:0]   l_x_cq02h;
-  logic [R*XF-1:0]      l_xw_cq02h;
-  logic [R*10-1:0]      l_w_cq02h;
   for (genvar l = 0; l < R; l++) begin : g_lxw
     assign l_x_cq02h[l * XL +: XL] = l_xw_cq02h[l * XF +: XL];
     assign l_w_cq02h[l * 10 +: 10] = l_xw_cq02h[l * XF + XL +: 10];
@@ -676,9 +679,6 @@ module ooe_rename #(
     assign na_cq03h[l * 5 +: 5] = {x_x_cq03h[l * XL + 3 + 7], x_x_cq03h[l * XL + 3 + 4 +: 3], x_x_cq03h[l * XL + 3]};
   end
   // Rename 2's sections and returns, to the GPR free list (NS > 0).
-  logic [R-1:0]    sa_v_cq03h, rt_v_cq03h;
-  logic [R*GR-1:0] sa_row_cq03h, rt_row_cq03h;
-  logic [R*NSB-1:0] sa_sec_cq03h;
   // The other copies' sections and returns: unread (the q_ copy's go out).
   logic [R-1:0]    r_sav_cq03h, r_rtv_cq03h;
   logic [R*GR-1:0] r_sar_cq03h, r_rtr_cq03h;

@@ -234,6 +234,18 @@
       "by": "OI",
       "date": "2026-11-29",
       "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): reach leaves its register (measured 0.0); ccv_ooe wires it to ooe_rename's reach and on to ooe_go's"
+    },
+    "al_pc_cq02h": {
+      "arrival": 16.0,
+      "by": "OI",
+      "date": "2026-12-07",
+      "why": "OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 12.1 NGD after its flops and the store's other paths 15.6, so the fill is required at 16 and each reader takes it at 16 (P = 220)"
+    },
+    "al_gm_cq02h": {
+      "arrival": 16.0,
+      "by": "OI",
+      "date": "2026-12-07",
+      "why": "OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 12.1 NGD after its flops and the store's other paths 15.6, so the fill is required at 16 and each reader takes it at 16 (P = 220)"
     }
   }
 }

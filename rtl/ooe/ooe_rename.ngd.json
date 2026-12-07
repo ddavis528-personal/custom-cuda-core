@@ -462,6 +462,12 @@
    "by": "OI",
    "date": "2026-12-06",
    "why": "OI, the owner, where ccv_ooe's convergence times the connection: ooe_rob_w's al_n arrival, 14 (OA rev 279 (b); OA 622): the count of the go's take, a per-slot prefix, at the take's 14"
+  },
+  "c_fl_cq03h": {
+   "arrival": 16.0,
+   "by": "OI",
+   "date": "2026-12-07",
+   "why": "OA 625 (ii) (OA tab): decq's fill, read from the store in the cycle after the take, its budgets OI's to set; decq measures the fill 12.1 NGD after its flops and the store's other paths 15.6, so the fill is required at 16 and each reader takes it at 16 (P = 220)"
   }
  }
 }

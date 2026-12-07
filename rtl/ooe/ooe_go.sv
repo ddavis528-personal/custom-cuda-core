@@ -834,6 +834,8 @@ module ooe_go #(
   // the split has a remainder the first warp takes.
   logic [S-1:0] hd_ev_cq02h;
   logic         he_chg_cq02h, rem_cq02h, any_ev_cq02h;
+  logic [S-1:0] fits_en_cq02h;
+  logic         he_en_cq02h, tko_en_cq02h, prio_en_cq01h;
   always_comb begin
     for (int s = 0; s < S; s++)
       hd_ev_cq02h[s] = dq_ev_cq01h[s] | tk_xw_cq02h[s] | ~tko_cq02h[s * (R + 1)] | sq_l_cq00h[s] | sq_cq01h[s];
@@ -975,8 +977,6 @@ module ooe_go #(
   // slot's fits and take-enable on its change bit; the allowances held on
   // any slot's; the take register while some warp takes or took; the
   // rotation unless a restore owns the ports.
-  logic [S-1:0] fits_en_cq02h;
-  logic         he_en_cq02h, tko_en_cq02h, prio_en_cq01h;
   // The allowances' shut gate (hsat) misses no change the slots' gate would
   // take.
   assign hsat_cq02h = hsa_cq02h | hsb_cq02h;

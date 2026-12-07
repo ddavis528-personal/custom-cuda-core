@@ -624,18 +624,18 @@ module ooe_decq #(
   // at position l: a Q:1 AND-OR, from flops; rename's lane picks choose
   // among them, and each slot's ROB reads its own.
   logic [S*R*Q-1:0] fm_cq02h;              // lane (s, l) reads entry e
-  (* keep *) logic [Q*LS-1:0]    fown_cq02h;      // the fill's copies of the owners,
-  (* keep *) logic [Q*LD+Q-1:0]  fpb_cq02h;       // positions and busy bits
+  (* keep *) logic [Q*LS-1:0]    fown_n_cq02h;    // the fill's copies of the owners,
+  (* keep *) logic [Q*LD+Q-1:0]  fpb_n_cq02h;     // positions and busy bits, inverted
   // One generate block a lane, each entry's owner and position sliced
   // once, an accumulator a lane: a single always_comb rewriting the whole
   // vector per (lane, entry) stalled Yosys's synth at P = 220.
   for (genvar ge = 0; ge < Q; ge++) begin : g_fm
     logic [LS-1:0] own_cq02h;
     logic [LD-1:0] pos_cq02h;
-    assign own_cq02h = fown_cq02h[ge * LS +: LS];
-    assign pos_cq02h = fpb_cq02h[ge * LD +: LD];
+    assign own_cq02h = ~fown_n_cq02h[ge * LS +: LS];
+    assign pos_cq02h = ~fpb_n_cq02h[ge * LD +: LD];
     for (genvar gk = 0; gk < S * R; gk++) begin : g_k
-      assign fm_cq02h[gk * Q + ge] = fpb_cq02h[Q * LD + ge] && 32'(own_cq02h) == gk / R && 32'(pos_cq02h) == gk % R;
+      assign fm_cq02h[gk * Q + ge] = !fpb_n_cq02h[Q * LD + ge] && 32'(own_cq02h) == gk / R && 32'(pos_cq02h) == gk % R;
     end
   end
   if (PF > 0) begin : g_fill
@@ -763,6 +763,7 @@ module ooe_decq #(
   // counts on a placement, an arrival, a take in transit (its frees, and
   // the survivors move down) or a flush.
   logic pl_en_cq01h, pb_en_cq01h;
+  logic sgv_cq02h, sg_en_cq01h;
   assign pl_en_cq01h = sgv_cq02h;
   assign pb_en_cq01h = sgv_cq02h || enq_en_cq01h || |tkv_cq02h || |fl_q_cq02h;
   assign uo_en_cq01h = enq_en_cq01h || |tkv_cq02h || |fl_q_cq02h || fr_q_cq02h;
@@ -770,7 +771,6 @@ module ooe_decq #(
   // the staged arrivals (sgv: some arrival staged). The ranks are read only
   // when arrivals are staged, the edge after one on the lead; the staged
   // fields only through their valids.
-  logic sgv_cq02h, sg_en_cq01h;
   assign sg_en_cq01h = enq_en_cq01h || sgv_cq02h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
@@ -804,14 +804,16 @@ module ooe_decq #(
     if (rst_r01h) st_cq02h[SW-1:OPOS] <= '0;
     else if (pb_en_cq01h) st_cq02h[SW-1:OPOS] <= nx_cq01h[SW-1:OPOS];
   end
-  // The fill's own copy of the owners, positions and busy bits (kept): its
-  // decode shares no node with the head mux's, which ABC otherwise merged
-  // (the same select), deepening the heads' path past the stage.
+  // The fill's own copy of the owners, positions and busy bits, held
+  // inverted: its decode shares no node with the head mux's, which ABC
+  // otherwise merged (the same select), deepening the heads' path past
+  // the stage. A plain kept copy was merged back (the same D and reset),
+  // so the copy is not the same register (D and reset complemented).
   always_ff @(posedge ooe_core_clk)
-    if (pl_en_cq01h) fown_cq02h <= nx_cq01h[OOWN +: Q * LS];
+    if (pl_en_cq01h) fown_n_cq02h <= ~nx_cq01h[OOWN +: Q * LS];
   always_ff @(posedge ooe_core_clk) begin
-    if (rst_r01h) fpb_cq02h <= '0;
-    else if (pb_en_cq01h) fpb_cq02h <= nx_cq01h[OPOS +: Q * LD + Q];
+    if (rst_r01h) fpb_n_cq02h <= '1;
+    else if (pb_en_cq01h) fpb_n_cq02h <= ~nx_cq01h[OPOS +: Q * LD + Q];
   end
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
