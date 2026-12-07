@@ -170,14 +170,32 @@ listed: ask in the register before taking it.
   CG-5 waiver enable_ngd 4.2 < 4.5 (reset OR, real; OI), ooe_rob_w CG-2
   sp_s waiver stale (8.0 now; OI), 1 miu_pair cv flop Yosys leaves ungated
   (in allowance); check-ngd 48 findings, 0.0-0.8 NGD over on near-limit
-  paths (structure, not the reset): Daniel's re-baseline ruling. Compare
-  with
-  verify-e93106e7-20261206-0233.log (cg 7663 s, ngd 11790 s). Then: full
-  check-formal on in-formal; matrix --accept with a findings note; ruling
-  package for Daniel (synth -noabc, fixture retunes, ratchet/fanout
-  re-baseline, --allow-use-before-declare); one full gated switch; rows to
-  TI (check-if, check-top*, check-top-pure $paramod, check-skel,
-  check-ctech) and OI (test/ooe/depth.sh, probes) to move their reads.
+  paths (structure, not the reset). Compare with
+  verify-e93106e7-20261206-0233.log (cg 7663 s, ngd 11790 s).
+  **Daniel approved (2026-12-07, in session): re-baseline check-ngd's caps,
+  fanout and budgets to 0.71 in the switch commit (a one-time exception to
+  "only falls"), synth -noabc, the NGD fixture retunes, the spike matrix
+  accept, the one ungated miu_pair cv flop, OI fixing its two waivers. Not
+  --allow-use-before-declare as is: "a lint-level issue that we should
+  clean up... implement a ratchet with lint and remove the flag when the
+  lint is clean".** Done: CCV-L30 (lint-rtl.py, declare before use),
+  rtl/declare-ratchet.json (52 entries: dcu_bctl 22 incl. one under
+  `ifdef CCV_CTL_BCTL_REL_AT_GRANT`, ooe_rename 9, ooe_go 3, ooe_decq 1,
+  test/ooe ren1_tb 5, trio 3, ren1_probe 2, ccv_rcu 3, miu_rec 2, miu_ids
+  1, dcu_btag 1), frozen tools/declare-ratchet-baseline.json, fixture
+  rtl/lint/bad_declare*.{sv,json,txt}, check-1d control, mutants; empty
+  list -> lint asks for the flag to go from ccv_slang.py. It found every
+  name slang refuses plus 11 slang never elaborated. Then: rows to DI, MI,
+  OI, RI to clear their entries; the switch commit (re-baseline
+  rtl/ngd-ratchet.json caps/fanout + budgets, drop the 2 entries that now
+  meet the rule, check-matrix-drift --accept with a note in
+  docs/stage1a-findings.md); rows to OI for ooe_decq CG-5 enable_ngd 4.5
+  and the ooe_rob_w sp_s waiver; full check-formal on in-formal; the one
+  full gated switch (also carries 31fc85ed, TI-769); rows to TI (check-if,
+  check-top*, check-top-pure $paramod, check-skel, check-ctech, check-phys)
+  and OI (test/ooe/depth.sh, probes) to move their reads to ccv_slang.
+  Run 0.71 here with PATH=$PWD/tools/shim:/opt/sby-0.71/bin:/opt/yosys-0.71/bin:$PATH
+  (/usr/bin/yosys is 0.33 until setup-toolchain links 0.71).
 - Next: wait for the next SWEEP to carry e93106e7 (item 1), and for WI's
   RAU RTL in a sweep (item 8). Register bookmark IN tab at rev 8.
 

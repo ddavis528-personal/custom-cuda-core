@@ -1,0 +1,3 @@
+# check-1d's fixture for CCV-L30: a read that still passes the flag while the
+# fixture ratchet (bad_declare_empty.json) is empty. Never imported.
+COMPAT = ["--allow-use-before-declare"]

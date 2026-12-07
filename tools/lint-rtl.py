@@ -56,7 +56,7 @@ SCOPE_TB = ("spike/", "test/")
 
 # Rules that apply in each scope. `design` gets everything not listed here.
 PROBE_RULES = {"CCV-L10"}
-TB_RULES = {"CCV-L02", "CCV-L04", "CCV-L07", "CCV-L10"}
+TB_RULES = {"CCV-L02", "CCV-L04", "CCV-L07", "CCV-L10", "CCV-L30"}
 
 EXEMPT_RE = re.compile(r"//\s*ccv-lint:\s*exempt\s+([\w\-,\s]+?)\s*--\s*(\S.*)")
 
@@ -255,6 +255,97 @@ def stage_ratchet():
         _stage_ratchet["mods"] = (json.load(open(p)).get("modules", {})
                                   if os.path.exists(p) else {})
     return _stage_ratchet["mods"]
+
+
+# CCV-L30, declare before use (Daniel, 2026-12-07): a name is declared
+# before any use of it, as IEEE 1800 requires. Verilator and read_verilog
+# accept a later declaration; read_slang refuses it, and the gate's reads
+# pass --allow-use-before-declare (tools/ccv_slang.py) only until the uses
+# that stood when the rule was made (rtl/declare-ratchet.json, shrink-only
+# against tools/declare-ratchet-baseline.json) are fixed. Once the list is
+# empty the flag goes, and this check says so while it is still there.
+DECLARE_RATCHET = os.path.join(ROOT, "rtl", "declare-ratchet.json")
+DECLARE_BASELINE = os.path.join(ROOT, "tools", "declare-ratchet-baseline.json")
+SLANG_READ = os.path.join(ROOT, "tools", "ccv_slang.py")
+_declare = {"path": DECLARE_RATCHET, "baseline": DECLARE_BASELINE, "entries": None,
+            "found": set(), "seen": set(), "slang": SLANG_READ}
+DECL_KEYWORDS = r"(?:int|integer|logic|bit|reg|byte|shortint|longint|wire|genvar|" \
+                r"input|output|inout|ref|automatic|var|[a-z]\w*_t)"
+
+
+def declare_ratchet():
+    if _declare["entries"] is None:
+        p = _declare["path"]
+        _declare["entries"] = {(e["path"], e["module"], e["name"]) for e in
+                               (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])}
+    return _declare["entries"]
+
+
+def _flat_names(decl):
+    """The names a declaration's tail declares: initialisers, dimensions
+    and anything in parentheses or braces dropped (a wire's initialiser
+    may call a function with several arguments)."""
+    out, depth, i, cur = [], 0, 0, []
+    for ch in decl:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif depth == 0:
+            cur.append(ch)
+    flat = "".join(cur)
+    for part in flat.split(","):
+        part = part.split("=")[0]
+        names = re.findall(r"\b([A-Za-z_]\w*)\b", part)
+        names = [n for n in names if n not in ("signed", "unsigned", "logic", "wire", "reg")]
+        if names:
+            out.append(names[-1])
+    return out
+
+
+def late_uses(body, start):
+    """(pos, name, decl pos) for each use of a module-level or generate-level
+    net or localparam before its declaration in a module body (from
+    `start`, after the header). A field (`.x`), a macro, a system name, or a
+    name a function or task declares itself is no such use."""
+    decls = {}
+    seen_at = {}
+    for pos, n in module_nets(body, start):
+        seen_at.setdefault(pos, set()).add(n)
+    for pos, ns in seen_at.items():
+        semi = body.find(";", pos)
+        m = NET_DECL.match(body, pos)
+        tail = m.group(1) if m else body[pos:semi]
+        for n in _flat_names(tail):
+            if n in ns:
+                decls.setdefault(n, pos)
+    for m in re.finditer(r"\blocalparam\b([^;]*);", body[start:]):
+        for n in _flat_names(m.group(1)):
+            decls.setdefault(n, start + m.start())
+    # The spans of functions and tasks, with the names each declares.
+    local = []
+    for m in re.finditer(r"\b(function|task)\b(.*?)\bend(?:function|task)\b", body[start:], re.S):
+        a, b = start + m.start(), start + m.end()
+        names = set()
+        hdr = re.match(r"[^;(]*\(([^;]*)\)\s*;", m.group(2), re.S)
+        if hdr:
+            names |= set(re.findall(r"\b([A-Za-z_]\w*)\s*(?:\[[^\]]*\]\s*)*(?=,|$)",
+                                    hdr.group(1).strip()))
+        for d in re.finditer(r"\b%s\b([^;]*);" % DECL_KEYWORDS, m.group(2)):
+            names |= set(_flat_names(d.group(1)))
+        local.append((a, b, names))
+    for m in re.finditer(r"\bfor\s*\(\s*(?:int|integer|genvar)\s+([A-Za-z_]\w*)", body):
+        local.append((m.start(), len(body), {m.group(1)}))
+    out = []
+    for m in re.finditer(r"(?<![\w.$'`])([A-Za-z_]\w*)\b", body[start:]):
+        n, p = m.group(1), start + m.start()
+        d = decls.get(n)
+        if d is None or p >= d:
+            continue
+        if any(a <= p < b and n in ns for a, b, ns in local):
+            continue
+        out.append((p, n, d))
+    return out
 
 
 # CCV-L23's declared feedback (OA's ruling on TI-38, 2026-10-23): a read
@@ -2167,6 +2258,31 @@ def check_file(path, rel):
                     "flip or the wrong suffix -- use `_n` for a signal that "
                     "is simply defined active-low" % sib)
 
+    # -- CCV-L30: declare before use (Daniel, 2026-12-07) -------------------
+    if not is_header:
+        for s0, e0, n, _ in spans:
+            body = src[s0:e0]
+            hm = re.search(r"\bmodule\s+\w+", body)
+            j = hm.end() if hm else 0
+            k = re.match(r"(?:\s*import\b[^;]*;)*\s*", body[j:])
+            j += k.end()
+            if body.startswith("#", j):
+                _, j = balanced(body, body.index("(", j))
+            pm = re.match(r"\s*\(", body[j:])
+            if pm:
+                _, j = balanced(body, j + pm.end() - 1)
+            if allow is None or "CCV-L30" in allow:
+                _declare["seen"].add((rel, n))
+            for pos, name, dpos in late_uses(body, j):
+                key = (rel, n, name)
+                if key in declare_ratchet():
+                    _declare["found"].add(key)
+                    continue
+                add("CCV-L30", line_of(src, s0 + pos),
+                    "module %s: %s is used before its declaration (line %d); declare it "
+                    "first (IEEE 1800; read_slang refuses it)"
+                    % (n, name, line_of(src, s0 + dpos)))
+
     # -- CCV-L23 across a connection (OA 481-483) --------------------------
     if scope == "design" and not rel.startswith(("rtl/top/", "rtl/generated/")):
         check_connections(src, rel, add, feedback_signers(os.path.dirname(path)),
@@ -3465,6 +3581,31 @@ def check_stage_ratchet():
     return F
 
 
+def check_declare_ratchet():
+    """CCV-L30's ratchet only shrinks: an entry not in the baseline is
+    refused, and so is one this run no longer finds in a module it read.
+    Empty, it asks for --allow-use-before-declare to go from the read."""
+    F = []
+    rel = os.path.relpath(_declare["path"], ROOT)
+    p = _declare["baseline"]
+    base = {(e["path"], e["module"], e["name"]) for e in
+            (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])}
+    for k in sorted(declare_ratchet()):
+        if k not in base:
+            F.append(Finding("CCV-L30", rel, 1, "%s %s %s was not on the list when the rule "
+                             "was made; the list only shrinks" % k))
+        elif (k[0], k[1]) in _declare["seen"] and k not in _declare["found"]:
+            F.append(Finding("CCV-L30", rel, 1, "%s %s %s is now declared before use, or is "
+                             "gone: remove it from %s" % (k + (rel,))))
+    sl = _declare["slang"]
+    if not declare_ratchet() and os.path.exists(sl) and \
+            "--allow-use-before-declare" in open(sl).read():
+        F.append(Finding("CCV-L30", os.path.relpath(sl, ROOT), 1,
+                         "%s is empty: remove --allow-use-before-declare from the read "
+                         "(Daniel, 2026-12-07)" % rel))
+    return F
+
+
 def check_module_names(roots=("rtl/top", "rtl/generated")):
     """CCV-L28 over the generated design, which the per-file walk skips: the
     top, its wrappers, stubs and shims, and the checker bank are modules in
@@ -3578,6 +3719,14 @@ def main():
             _conn["baseline"] = os.path.join(ROOT, a.split("=", 1)[1])
         if a.startswith("--stage-baseline="):
             _stage_ratchet["baseline"] = os.path.join(ROOT, a.split("=", 1)[1])
+        # CCV-L30's ratchet, baseline and read, pointed at fixtures by check-1d.
+        if a.startswith("--declare-ratchet="):
+            _declare["path"] = os.path.join(ROOT, a.split("=", 1)[1])
+            ratchet_given = True
+        if a.startswith("--declare-baseline="):
+            _declare["baseline"] = os.path.join(ROOT, a.split("=", 1)[1])
+        if a.startswith("--declare-read="):
+            _declare["slang"] = os.path.join(ROOT, a.split("=", 1)[1])
     targets = args or ["rtl", "test", "spike"]
     findings = []
     n = 0
@@ -3595,6 +3744,7 @@ def main():
     if not args or ratchet_given:
         findings.extend(check_stage_ratchet())
         findings.extend(check_conn_ratchet())
+        findings.extend(check_declare_ratchet())
     if not args:
         findings.extend(check_orphan_feedback())
     for a in sys.argv[1:]:

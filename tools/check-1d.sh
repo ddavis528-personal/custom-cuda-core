@@ -52,6 +52,7 @@ python3 tools/lint-rtl.py rtl/lint/bad_tport3.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn9.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn10.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport4.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_declare.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_module_names.sv >"$TMP/names.log" 2>&1
 python3 tools/lint-rtl.py --blocks=rtl/lint/bad_blocks.json \
   rtl/lint/ccv_reference.sv >>"$TMP/names.log" 2>&1
@@ -403,6 +404,29 @@ if ! grep -q "reference_utop's u_rd (reference_urd)" "$TMP/cratchet.log" &&
   say "CCV-L23's connection ratchet excuses, and only shrinks" "PASS (listed excused; stale and unlisted refused)"
 else
   bad "CCV-L23's connection ratchet" "$(grep 'CCV-L23' "$TMP/cratchet.log" | head -3)"
+fi
+
+# CCV-L30, declare before use (Daniel, 2026-12-07): a late declaration is
+# refused and an early one is silent; the fixture ratchet excuses its listed
+# use and refuses a stale entry and one not in its baseline; and an empty
+# ratchet refuses a read that still passes --allow-use-before-declare, while
+# a read without it is silent.
+python3 tools/lint-rtl.py --declare-ratchet=rtl/lint/bad_declare_ratchet.json \
+  --declare-baseline=rtl/lint/bad_declare_baseline.json rtl/lint/bad_declare.sv >"$TMP/dratchet.log" 2>&1
+python3 tools/lint-rtl.py --declare-ratchet=rtl/lint/bad_declare_empty.json \
+  --declare-read=rtl/lint/bad_declare_read.txt rtl/lint/ccv_reference.sv >"$TMP/dflag.log" 2>&1
+python3 tools/lint-rtl.py --declare-ratchet=rtl/lint/bad_declare_empty.json \
+  --declare-read=rtl/lint/bad_declare_empty.json rtl/lint/ccv_reference.sv >"$TMP/dnoflag.log" 2>&1
+if grep -q "CCV-L30: module reference_late: late_cy01h is used before its declaration" "$TMP/bad.log" &&
+   ! grep -q "CCV-L30: module reference_early" "$TMP/bad.log" &&
+   ! grep -q "CCV-L30: module reference_late" "$TMP/dratchet.log" &&
+   grep -q "reference_early early_cy01h is now declared before use, or is gone" "$TMP/dratchet.log" &&
+   grep -q "reference_early ghost_cy01h was not on the list" "$TMP/dratchet.log" &&
+   grep -q "bad_declare_empty.json is empty: remove --allow-use-before-declare" "$TMP/dflag.log" &&
+   ! grep -q "CCV-L30" "$TMP/dnoflag.log"; then
+  say "CCV-L30: declare before use, its ratchet only shrinks, the flag goes when empty" "PASS"
+else
+  bad "CCV-L30: declare before use and its ratchet" "$(grep -h 'CCV-L30' "$TMP/bad.log" "$TMP/dratchet.log" "$TMP/dflag.log" "$TMP/dnoflag.log" | head -4)"
 fi
 
 # An orphan declaration (MI-44): a <module>.feedback.json beside no .sv
