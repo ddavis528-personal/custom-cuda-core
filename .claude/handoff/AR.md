@@ -108,7 +108,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-05): AR 506, TI 743, OA 620, OI 524,
+- **Bookmarks** (revs read through, 12-05): AR 507, TI 743, OA 620, OI 524,
   IS 212, RA 210, RI 128, CP 167, MA 467, DA 141, Conventions 24, MI 185,
   DI 199, WA 102, WI 64, PI 19, SW 7 (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
@@ -141,7 +141,16 @@ Credit rules (TI-49):
 - **12-05 register read:** nothing for AR; no SWEEP-2 yet (SW rev 7).
   OI-321 (b) landing: TI-744 hosts' half 848ff856, OI-322 0979d2ed, gating.
   Saturday pong check: Friday's 14/14 already answered ok.
-- **SWEEP-1 merged (last SWEEP-n merged: 1).** SW's SWEEP-1 (SW rev 7):
+- **SWEEP-3 merged (last SWEEP-n merged: 3).** SWEEP-2 (source e3c927a5,
+  release e29fd901) fast-forwarded and pushed 12-06 after a RESUMED scoped
+  gate: the first run's check-cg was OOM-killed (python3 7.5 GB in 15 GB,
+  RI-97's signature), and CCV_RESUME=1 CCV_JOBS=2 passed. SWEEP-3 (source
+  aee89824, release 667b00b8, out of cycle for infrastructure) fast-forwarded
+  on top. If check-cg OOMs again at CCV_JOBS=1, raise it to TI (check-cg.py).
+- AR 507 (.825569, rev 507; WA rung) re:WA-35: CRU drives ccv_cru_rau_cfg
+  from its cfg staging flops, 0 NGD out (CRU spec tab rev 19, "cfg timing");
+  RAU's in budgets stand; WA-35 can close. WA's resend crossed it.
+- **SWEEP-1 merged.** SW's SWEEP-1 (SW rev 7):
   release 1a74c7d9 from source 99914fa7; merged the source (git's merge ran
   past 300 s, so tools/sweep-merge.sh: 4347733dd), scoped gate PASS, pushed.
   Per TI-714 AR no longer sweeps the repo: the trigger now reads the register
