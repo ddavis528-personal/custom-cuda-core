@@ -36,8 +36,8 @@ everyone to pull. You write no design, RTL, model, schema or params change.
    `./tools/setup-toolchain.sh` (about 20 min) before anything else.
 1. Read rows naming SW since your bookmarks (`register-reader`): an extra
    sweep asked for, an owner saying a dropped branch is settled, a ruling.
-2. `CCV_PUSH_BRANCHES=<your branch> tools/daily-sweep.sh --integrator`
-   (plus `--skip=main` while State says so), then
+2. `CCV_JOBS=1 CCV_PUSH_BRANCHES=<your branch> tools/daily-sweep.sh --integrator`
+   (CCV_JOBS=1 per State's standing rulings until SW-7 is released), then
    `tools/gate-wait.sh <job log>` as a background task (timeout 7200000).
    Exit 3 from the wait is its own 2-hour limit: wait again. Exit 4 (killed):
    rerun with `CCV_RESUME=1`. Nothing else runs in that container meanwhile.
@@ -94,35 +94,60 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
 
 ## State
 
-- **Last: SWEEP-2** (12-05): release e29fd901 from source e3c927a5. 10
-  branches merged. Left out: RI (conflict in its RI.md); MI and DI (conflicts
-  in check-kernel.sh, plus cg-waivers.json and verify.sh for DI, and they carry
-  TI's kill loop); TI's two branches (SW-5: kill loop vs OI pf55's demote
-  fallback off; TI landed the fix f352706b, TI-754). SWEEP-3 should take TI's
-  branches again: check that c013a8d3 is in, and drop the skip.
-- Three attempts: a release race (SW-6), a red check-kernel (SW-5, the day's
-  one design red), then a check-cg OOM resumed with CCV_JOBS=2.
-- **check-cg OOMs on every full gate** (SW-3: SWEEP-1 7.25 GB, SWEEP-2 6.0 GB,
-  RI-97 7 GB). Until TI fixes it: when only cg failed and cg.log ends in
-  'Killed', let ngd finish, then `CCV_RESUME=1 CCV_JOBS=2` with the same
-  --skip list. Not a design red. Consider starting with CCV_JOBS=2 if TI agrees.
+Standing rulings (Daniel; they override Rules where they differ, e.g. the
+CCV_JOBS=2 line):
+
+- **Reliability over speed (Daniel, 2026-12-05):** be conservative about
+  parallel jobs on sweeps; serialize the jobs with a history of memory or
+  disk trouble. Today that is check-cg and check-ngd, which must never run
+  side by side (three OOMs together). Until the gate can serialize just those
+  two, start every sweep, and every resume, with `CCV_JOBS=1`. TI's 52e67939
+  (SW-7) keeps cg and ngd apart under CCV_HEAVY_SERIAL (heavy-units.json
+  "sections", gate-apart.py fails an overlap); once a released SWEEP carries
+  it, drop CCV_JOBS=1 and close SW-7 and SW-8.
+  `CCV_JOBS=2` is not enough: with the light sections done, it runs cg and
+  ngd together.
+- **One sweep a day is enough; agents pull on their own schedule (Daniel,
+  2026-12-05).** A sweep need only push within 24 hours: agents take it at
+  their next scheduled pull. That is why sweeps can run serially. After a
+  regular SWEEP-n, post it in the SW tab and send no notices. Agents read it
+  in their daily register sweep, and interrupting them to pull at once costs
+  more than a day's lag. Notify only for an exception Daniel or TI names, as
+  SWEEP-3 was (key infrastructure the system needs). TI carried it into
+  docs/sweep-integrator.md, the register skill and CLAUDE.md (52e67939, SW-8).
+
+- **Last: SWEEP-3** (out of cycle, TI-756; notified everyone): release
+  667b00b8 from source aee89824, RESUMED PASS 29 of 31. Merged TI (76; the
+  infra default is the same tip), PI (1), MA (2). In it: 2a3a2069, c013a8d3,
+  f352706b, f65752b2. Left out (conflicts against TI's 76): WI
+  (rtl/cg-waivers.json), RI (.claude/handoff/RI.md), DI (rtl/cg-waivers.json;
+  its f51b1a8d9, DI-163, came after the fetch). Pushed after the 18:57Z
+  fetch, so in the next sweep: OI (11), MI (17), WA (2), OA (2), PI (3), DI.
+- SWEEP-3's first gate lost cg and ngd to one OOM; the CCV_JOBS=1 resume ran
+  ngd (~50 min) then cg (~70 min) alone and passed: serial cost little, since
+  the synthesis cache held most units. A full serial gate from a cold cache
+  is not yet measured; expect it near the old 6-9 h.
+- **check-cg and check-ngd OOM together on every parallel full gate** (SW-3:
+  SWEEP-1 7.25 GB, SWEEP-2 6.0 GB, SWEEP-3 cg 5.4 GB + ngd's yosys on
+  u_ooe_wake, killed at the same instant; RI-97 7 GB; check-cg alone peaks
+  near 7 GB). A section red with 'Killed' in its log, or an empty "yosys
+  failed:", plus a memcg OOM in dmesg, is not a design red: let the other
+  section finish, then `CCV_RESUME=1 CCV_JOBS=1` with the same --skip list.
 - To redo a sweep after a design red: kill the job's session (`kill -TERM
   -- -<pid>`), `git reset --hard` to the pre-sweep commit (your own, unpushed
   merges only), then `--skip=<branch>` plus any branch carrying the same
   commits (`git branch -r --contains <sha>`).
-- Open (TI): SW-3 (OOM), SW-4 (notice.py's ID pattern; fix f65752b2 not yet in
-  a release, so notices are still hand-written: compose with `--rows SW-1` and
-  sed `rows=`), SW-5 (fixed by f352706b; close once SWEEP-3 is green with it),
-  SW-6 (the race).
-- **Pending: out-of-cycle SWEEP-3 (TI-756, agreed in SW's re:TI-756).** Start
-  the full integrator sweep (no TI skip) when TI's notice names the landed
-  tip (ti-b5 = e3c927a5 merged, on both TI branches). Before posting, check
-  2a3a2069 (cache-fetch/publish) and c013a8d3 are in the source. If it is
-  still running at 01:13, the scheduled firing starts nothing.
+- notice.py: keep --summary under ~250 characters or it is cut.
+- Never commit on your branch while a sweep's gate runs: the release checks
+  the gated commit and tree. Save edits as a patch and apply after the push.
+- Open (TI): SW-3 (OOM), SW-6 (the release race), SW-7 and SW-8 (answered
+  by TI-760, 52e67939 on TI's branches; close when a release carries it).
+  TI's 52e67939 rolled this file's State back to a stale SWEEP-1 copy, which
+  conflicts with SW's branch: SW asked TI (SW tab, re TI-760) to restore
+  State on its branches; check `git merge-tree --write-tree HEAD
+  origin/ccr-183cc441-doowtf` is clean before the sweep. Closed: SW-4 (f65752b2), SW-5 (f352706b), in SWEEP-3.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json` (SW tab at rev 11).
-- Sweeps take about 6-9 h (merges with the one-base fallback, about 1 h;
-  ngd about 3 h; cg about 2.5 h before the OOM).
+  `/home/user/sw-register-bookmarks.json` (SW tab at rev 15, DI at 202).
 
 ## Branch owners (from commits' Claude-Session trailers, 12-03)
 

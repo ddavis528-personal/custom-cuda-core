@@ -28,7 +28,10 @@
 // (Migration tab, Launch: c0 the launch edge; RA rev 138, rev 140 (2)). c1
 // is read from the launch's own credit: launch sets the map and command
 // credit-return flops, so their credit is on the wire in c1; a demotion's
-// wake is high from c1 too (Wake lead), which the measure checks.
+// wake is high from c1 too (Wake lead), which the measure checks. The same
+// restores give RA 195's credit bound: a row's valid to its credit, PCA
+// keeping the FIFO full, at most 6 + (K - 1) + (F - 1)K (21 at K = 4, 9
+// with R idle; q53_rcr holds the block to it).
 //
 // Runs: M5, then random traffic with kills (--seed n picks another run). --cg <idle|medium|high> <vcd>
 // runs one clock-gating scenario (tools/check-cg.py). Negative controls,
@@ -182,6 +185,8 @@ struct Bench {
   std::deque<uint64_t> ocr_due, pcr_due;   // pcr_due: PCA's credits seen, spendable from
   uint64_t t_pv0 = 0, t_pcr = 0;           // --e2e: the first PCA valid, the last PCA credit
   std::vector<uint64_t> t_pv;              // --e2e: every PCA valid
+  size_t pcr_k = 0;                        // credits seen: the k-th is row k's (landing order, RA 193)
+  uint64_t rs_lat = 0;                     // the most cycles from a row's valid to its credit
   std::vector<uint64_t> t_gvs, t_rwvs;     // --e2e: the PG and RW leads (decisions)
   int cur_dm = -1;
   uint64_t ov_last = 0, dm_gap = 0;   // full rate: the largest gap between one demotion's rows
@@ -706,6 +711,8 @@ struct Bench {
       if (pout <= 0) err("PCA credit with none owed");
       --pout;
       t_pcr = t;
+      if (pcr_k < t_pv.size()) rs_lat = std::max(rs_lat, t - t_pv[pcr_k]);
+      ++pcr_k;
       if (cfg.pca_lag) pcr_due.push_back(t + 1 + cfg.pca_lag);
       else ++pcred;
     }
@@ -865,6 +872,7 @@ struct Bench {
 // M5: one migration at a time, the R slot at OOE's idle-R worst case.
 struct M5 {
   uint64_t dm = 0, rs = 0, dm0 = 0, rs0 = 0;
+  uint64_t lat = 0, lat0 = 0;   // a restore row's valid to its credit: idle-R worst, R idle
   unsigned fails = 0;
   uint64_t checked = 0;
 };
@@ -899,6 +907,10 @@ M5 measure(Ctl ctl) {
       if (w == ~0ull) {
         std::fprintf(stderr, "mig M5: %s phase %d did not finish\n", dir ? "restore" : "demotion", ph);
         ++r.fails;
+      }
+      if (dir) {
+        uint64_t &l = ph < 0 ? r.lat0 : r.lat;
+        l = std::max(l, b.rs_lat);
       }
       uint64_t &slot = ph < 0 ? (dir ? r.rs0 : r.dm0) : (dir ? r.rs : r.dm);
       if (w != ~0ull && w > slot) slot = w;
@@ -1040,7 +1052,17 @@ int run(const std::string &scenario, const char *vcd, Ctl ctl, const char *cname
                   (unsigned long long)r.rs0, (unsigned long long)bound, ok ? "met" : "MISSED");
     m5 = buf;
     std::printf("mig %s\n", buf);
-    fails += r.fails + !ok;
+    // RA 195's restore credit bound (q53_rcr asserts it at the block): a
+    // launched restore's row, valid to credit, PCA keeping the FIFO full.
+    // 6 at best, K - 1 of RW held, and K for each of the F - 1 rows ahead
+    // (one free RW cycle each, at most K apart): 6 + (K - 1) + (F - 1)K,
+    // at OOE's idle-R worst (K = 4) and with R idle (K = 1).
+    auto lb = [](unsigned k) { return uint64_t(6 + (k - 1) + (ccv::kCreditDepth - 1) * k); };
+    const bool lok = r.lat <= lb(4) && r.lat0 <= lb(1);
+    std::printf("mig restore credit (RA 195): at most %llu cycles from the valid, bound %llu at K = 4 "
+                "(R idle %llu, bound %llu): %s\n", (unsigned long long)r.lat, (unsigned long long)lb(4),
+                (unsigned long long)r.lat0, (unsigned long long)lb(1), lok ? "met" : "MISSED");
+    fails += r.fails + !ok + !lok;
     checked += r.checked;
     // Full rate (RA-160): at CCV_CREDIT_DEPTH, with the receiver crediting
     // as channel.h's default does (valid at t, payload at t+1, credit at

@@ -35,6 +35,30 @@
 //                A-35's general form, every newly allocated row written before
 //                any read, needs OOE's allocation, which only the SV top shows
 //                (RI-42); this is the half RCU itself sees.
+//
+//   q53_dm       the demotion rows at rcu_pca_mig (Migration tab, Pace; RA
+//                193): one engine sends rows 0..16 in order, every row of a
+//                demotion its row 0's warp; a kill of the warp ends it
+//                between rows (Kill), its next row then a new row 0.
+//   q53_dmgap    the pace's K form (RA 194, RA 202 (2)): while a demotion has
+//                rows to send, a credit (held or arriving: COMB) and no
+//                stall, no more than K - 1 = 3 cycles pass without a row.
+//                A longer wait is OOE breaking its idle-R rule (OA 590), or
+//                RCU's engine slow: either is named. Held only for a run
+//                whose OOE held the rule (+q53_idle_r=K); without it the
+//                largest gap is printed ("RCU-Q53 dmgap max").
+//   q53_rcr      the restore credits at pca_rcu_mig (Credits; RA 193, RA
+//                195): one per landed row, in landing order; a live row's
+//                credit is the cycle after its write (TI-13) and, under OOE's
+//                idle-R rule (+q53_idle_r=K), within L = 6 + (K - 1) + (F - 1)K
+//                of its valid once its restore has launched, or of the launch
+//                less 3 for a row that landed before it (the valid that row
+//                would have had to launch at that edge; RA 195, whose L = 9 is
+//                the R-idle bound). The largest latency seen is printed at the
+//                end ("RCU-Q53 rcr max").
+//   q53_dead     a credit after no write is a dead row's: its warp killed
+//                since its last map landed, and no write in its pop's A+1 or
+//                A+2 (RI-6 (c)): a dead pop is never beside a write's.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `define CCV_CLK core_clk
@@ -55,7 +79,9 @@ module rcu_q53_chk #(
   localparam int PROWS = ccv_prov_pkg::CCV_P_PRED_REGS,
   localparam int LAT = ccv_prov_pkg::CCV_LAT_LANE,        // derived from the links
   localparam int LSF = ccv_prov_pkg::CCV_LAT_SFU,
-  localparam int H = LSF                                  // A-1 .. A-LSF kept
+  localparam int H = LSF,                                 // A-1 .. A-LSF kept
+  localparam int MR = ccv_params_pkg::CCV_W_MIG_ROW,
+  localparam int CD = ccv_params_pkg::CCV_CREDIT_DEPTH
 ) (
   input logic              core_clk,
   input logic              rst_n,
@@ -87,7 +113,16 @@ module rcu_q53_chk #(
   input logic              dl,          // rcu_mig: a demotion launches at this edge
   input logic [WW-1:0]     dl_w,
   input logic              rl,          // rcu_mig: a restore launches at this edge
-  input logic [WW-1:0]     rl_w
+  input logic [WW-1:0]     rl_w,
+  input logic              ov,          // rcu_pca_mig valid (D+1)
+  input logic [WW-1:0]     ow,          // its payload (D+2)
+  input logic [MR-1:0]     orow,
+  input logic              ost,         // rcu_pca_mig_stall
+  input logic              ocr,         // rcu_pca_mig_credit
+  input logic              pv,          // pca_rcu_mig valid (T-1)
+  input logic [WW-1:0]     pwid,        // its payload (T)
+  input logic [MR-1:0]     prow,
+  input logic              pcr          // pca_rcu_mig_credit
 );
   wire rst = !rst_n;
   function automatic int lat(int k);
@@ -230,6 +265,151 @@ module rcu_q53_chk #(
   always_ff @(posedge core_clk) begin
     ug <= rst ? '0 : ug_n;
     up <= rst ? '0 : up_n;
+  end
+
+  // ---- q53_dm, q53_dmgap ---------------------------------------------------
+  // OOE's idle-R rule, K (OA 590): +q53_idle_r=K for a run whose OOE held
+  // it; 0 (none given) measures q53_dmgap's gap and q53_rcr's latency only,
+  // since the skeleton's OOE runs no idle-R (OOE's idle_r_k, 0 by default).
+  int KR = 0;
+  initial if (!$value$plusargs("q53_idle_r=%d", KR)) KR = 0;
+  localparam logic [MR-1:0] R16 = MR'(16);   // the predicate row, the last
+  logic          ovq, ostq, ostqq, davq;
+  logic [NWP-1:0] kml;                       // last cycle's kill mask (K), or none
+  int            dcr;                        // dm_cred before this cycle's go: CD less valids, plus credits, before now
+  logic [MR-1:0] dexp;                       // the row the next payload carries (0: a new demotion)
+  logic [WW-1:0] dw;                         // the demotion's warp
+  logic          dk;                         // a kill named it
+  int            dgap;                       // cycles a row could have gone and did not
+  int            dgmax;
+  wire [NWP-1:0] kmn = kvq ? kill_warp_mask[NWP-1:0] : '0;   // the kill's mask, in K
+  // A payload now, its valid a cycle ago.
+  wire d0 = ovq && orow == '0;
+  wire dord = !ovq || (orow == dexp && (dexp == '0 || ow == dw)) || (dk && orow == '0);
+  wire [WW-1:0] dwn = d0 ? ow : dw;
+  logic [MR-1:0] dexpn;
+  logic          dkn, davl, ddue;
+  int            dgapn;
+  always_comb begin
+    dexpn = dexp;
+    if (ovq) dexpn = orow == R16 ? '0 : orow + 1'b1;
+    dkn = d0 ? ((kml[ow] || kmn[ow]) && dexpn != '0) : dk;
+    if (kmn[dwn] && dexpn != '0) dkn = 1'b1;
+    // A credit for this cycle's decision: held after the last go, or arriving.
+    davl = dcr - int'(ov) + int'(ocr) > 0;
+    // Last cycle's decision was owed a row: one sent, not the last, no kill,
+    // a credit, and no stall on the wire then or the cycle before.
+    ddue = dexpn != '0 && !dkn && davq && !ostq && !ostqq;
+    dgapn = ov ? 0 : ddue ? dgap + 1 : 0;
+  end
+  `CCV_ASSERT_AT(core_clk, rst, q53_dm, dord)
+  `CCV_ASSERT_AT(core_clk, rst, q53_dmgap, KR == 0 || dgapn < KR)
+  always_ff @(posedge core_clk) begin
+    ovq   <= rst ? 1'b0 : ov;
+    ostq  <= rst ? 1'b0 : ost;
+    ostqq <= rst ? 1'b0 : ostq;
+    davq  <= rst ? 1'b0 : davl;
+    kml   <= rst ? '0 : kmn;
+    dcr   <= rst ? CD : dcr + int'(ocr) - int'(ov);
+    dexp  <= rst ? '0 : dexpn;
+    dw    <= dwn;
+    dk    <= rst ? 1'b0 : dkn;
+    dgap  <= rst ? 0 : dgapn;
+    dgmax <= rst ? 0 : dgapn > dgmax ? dgapn : dgmax;
+  end
+
+  // ---- q53_rcr, q53_dead ---------------------------------------------------
+  // Landed rows in landing order, each with its valid's cycle and its
+  // reference (the valid, or the launch less 3 for a row before it; -1 until
+  // its restore launches). The k-th credit is the k-th row's (RA 193).
+  // The bound, valid to credit: 6 at best (Credits: decided at T+2, credit
+  // at D+3), plus K - 1 cycles of RW held before the row's own free cycle,
+  // plus K for each of the F - 1 rows the FIFO may hold ahead of it, each
+  // needing one of RW's free cycles, at most K apart under the idle-R rule:
+  // 6 + (K - 1) + (F - 1)K, 21 at K = 4 (mig_tb measures 19 at M5's worst
+  // phase), 9 with R idle (K = 1). RA 195's 9 leaves out the rows ahead.
+  int L;
+  always_comb L = 6 + (KR - 1) + (CD - 1) * KR;
+  localparam int QD = 2 * CD;
+  logic          pvq, wrq;
+  longint        cyc;
+  logic [WW-1:0] rq_w [QD];
+  longint        rq_v [QD];
+  longint        rq_r [QD];
+  int            rq_h, rq_n;
+  logic [NWP-1:0] ropen;                      // the warp's restore launched, its row 16 not landed
+  logic [NWP-1:0] kdw;                        // the warp killed since its last map landed
+  longint        rmax;
+  int            rrows, drows;
+  wire wr = (|gw) || (|pw);                   // a restore write now (RW's row, or PG)
+  logic [WW-1:0] rq_wn [QD];
+  longint        rq_vn [QD];
+  longint        rq_rn [QD];
+  int            rq_hn, rq_nn;
+  logic [NWP-1:0] ropenn, kdwn;
+  logic          cbad, dbad2;
+  longint        rmaxn;
+  always_comb begin
+    rq_wn = rq_w; rq_vn = rq_v; rq_rn = rq_r; rq_hn = rq_h; rq_nn = rq_n;
+    ropenn = ropen; kdwn = kdw | kmn; rmaxn = rmax;
+    cbad = 1'b0; dbad2 = 1'b0;
+    if (mapq) kdwn[map_w] = 1'b0;
+    // A row lands (its payload now).
+    if (pvq) begin
+      automatic int i = (rq_h + rq_n) % QD;
+      cbad |= rq_n == QD;
+      rq_wn[i] = pwid; rq_vn[i] = cyc - 1; rq_rn[i] = ropen[pwid] ? cyc - 1 : -1;
+      if (prow == R16) ropenn[pwid] = 1'b0;
+      rq_nn = rq_n + 1;
+    end
+    // Its restore launches: rows of the warp waiting take the launch less 3.
+    if (rl) begin
+      for (int j = 0; j < QD; j++) begin
+        automatic int i = (rq_h + j) % QD;
+        if (j < rq_nn && rq_wn[i] == rl_w && rq_rn[i] < 0) rq_rn[i] = rq_vn[i] > cyc - 3 ? rq_vn[i] : cyc - 3;
+      end
+      ropenn[rl_w] = 1'b1;
+    end
+    // A write's credit comes the cycle after it (TI-13).
+    cbad |= wrq && !pcr;
+    if (pcr) begin
+      if (rq_nn == 0) cbad = 1'b1;
+      else begin
+        if (wrq) begin
+          // Live: written, after its launch, within L.
+          cbad |= rq_rn[rq_h] < 0 || (KR != 0 && !kdw[rq_wn[rq_h]] && cyc - rq_rn[rq_h] > L);
+          if (rq_rn[rq_h] >= 0 && cyc - rq_rn[rq_h] > rmaxn) rmaxn = cyc - rq_rn[rq_h];
+        end else
+          // Dead: a killed warp's, popped with no write in its A+1 or A+2.
+          dbad2 = !kdw[rq_wn[rq_h]] || wr;
+        rq_hn = (rq_h + 1) % QD;
+        rq_nn = rq_nn - 1;
+      end
+    end
+  end
+  `CCV_ASSERT_AT(core_clk, rst, q53_rcr, !cbad)
+  `CCV_ASSERT_AT(core_clk, rst, q53_dead, !dbad2)
+  always_ff @(posedge core_clk) begin
+    pvq   <= rst ? 1'b0 : pv;
+    wrq   <= rst ? 1'b0 : wr;
+    cyc   <= rst ? 0 : cyc + 1;
+    rq_w  <= rq_wn;
+    rq_v  <= rq_vn;
+    rq_r  <= rq_rn;
+    rq_h  <= rst ? 0 : rq_hn;
+    rq_n  <= rst ? 0 : rq_nn;
+    ropen <= rst ? '0 : ropenn;
+    kdw   <= rst ? '0 : kdwn;
+    rmax  <= rst ? 0 : rmaxn;
+    rrows <= rst ? 0 : rrows + int'(pcr && wrq);
+    drows <= rst ? 0 : drows + int'(pcr && !wrq);
+  end
+  int dmrows;
+  always_ff @(posedge core_clk) dmrows <= rst ? 0 : dmrows + int'(ov);
+  final begin
+    if (dmrows > 0) $display("RCU-Q53 dmgap max %0d over %0d rows (K %0d)", dgmax, dmrows, KR);
+    if (rrows + drows > 0)
+      $display("RCU-Q53 rcr max %0d over %0d live rows, %0d dead (L %0d)", rmax, rrows, drows, KR ? L : 0);
   end
 endmodule
 `undef CCV_CLK
