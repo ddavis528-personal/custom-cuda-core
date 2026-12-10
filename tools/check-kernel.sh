@@ -581,12 +581,13 @@ dcu=model slotform dcu_evict=51
 dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
-miu=model fet-reset-on-kill scen=rope:11
+miu=model fet-reset-on-kill scen=none
 miu=model held-wait demote=875
 dcu=model held-wait demote=890
-dcu=model,miu=model fet-reset-on-kill scen=rope:11
+dcu=model,miu=model fet-reset-on-kill scen=rope:4
 dcu=model,miu=model held-wait demote=890
 dcu=model vadd-cold-ue ue_recover=3
+miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=5
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=2
@@ -2208,8 +2209,11 @@ CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break 
 # fet-reset-on-kill needs a machine check with a checkpoint free in flight,
 # a moment each implementation set reaches at its own kernel and UE
 # (MI-4 (A3), MI rev 20): IMPL_PINS keys the scenario, kernel:inject.
+# Under the MIU model with the DCU stub no scenario reaches that race (MI-170:
+# 160 tried, 101 reaching the machine check): scen=none runs it under the
+# stubs and the pair only, never a weaker check.
 frk=$(impl_pins fet-reset-on-kill scen=ropediv:3); frk=${frk#scen=}
-CCV_DCU_UE_INJECT=${frk#*:} "$SKEL" --kernel "build/oracle/${frk%%:*}/oracle.jsonl" --break fet-reset-on-kill >"$(uelog "${frk%%:*}" fet-reset-on-kill)" 2>&1
+[ "$frk" = none ] || CCV_DCU_UE_INJECT=${frk#*:} "$SKEL" --kernel "build/oracle/${frk%%:*}/oracle.jsonl" --break fet-reset-on-kill >"$(uelog "${frk%%:*}" fet-reset-on-kill)" 2>&1
 why=""
 [ "$(cover "$(uelog hit ue-no-track)" machine_check)" = 0 ] && [ "$(cover "$(uelog hit ue-no-track)" ue_recover)" -gt 1 ] || why="$why ue-no-track"
 [ "$(field "$(uelog predswap ue-dirty-recover)" check_failures)" -gt 0 ] || why="$why ue-dirty-recover"
@@ -2218,11 +2222,11 @@ grep -q '^CHECK cru: warp 0 ended in the machine check with no record (F-MACHINE
 grep -q '^CHECK rau: warp 0 faulted and was never killed' "$(uelog predswap mce-no-kill)" || why="$why mce-no-kill"
 grep -q '^CHECK cru: grid [0-9]* killed with cause 0 after CRU.s machine check, not 2' "$(uelog predswap mce-cause-0)" || why="$why mce-cause-0"
 grep -q "^CHECK miu: rob tag [0-9]*'s atomic write has no read before it" "$(uelog atom kill-drop-atomic)" || why="$why kill-drop-atomic"
-grep -q '^CHECK fet: a free for tier-1 slot [0-9]* checkpoint [0-9]*, which is not live' "$(uelog "${frk%%:*}" fet-reset-on-kill)" || why="$why fet-reset-on-kill(${frk})"
+[ "$frk" = none ] || grep -q '^CHECK fet: a free for tier-1 slot [0-9]* checkpoint [0-9]*, which is not live' "$(uelog "${frk%%:*}" fet-reset-on-kill)" || why="$why fet-reset-on-kill(${frk})"
 grep -q '^CHECK miu: DCU answered req_id [0-9]*, a read a core-fatal UE withheld' "$(uelog predswap ue-answer)" || why="$why ue-answer"
 grep -q '^CHECK miu: DCU answered req_id [0-9]*, a read a core-fatal UE withheld' "$(uelog predlane ue-answer-merge)" || why="$why ue-answer-merge"
 if [ -z "$why" ]; then
-  say "--break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic, ue-answer(-merge): the machine check" "PASS (10 controls caught)"
+  say "--break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic, ue-answer(-merge): the machine check" "PASS ($([ "$frk" = none ] && echo "9 controls caught; fet-reset-on-kill unreached under this set, MI-170" || echo "10 controls caught"))"
 else
   bad "machine-check controls" "not caught:$why"
 fi
