@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-07. Keep this current at every task's end; it is what
+Updated 2026-12-10. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -72,10 +72,18 @@ background `while pgrep` wait.
   at the daily read.
 - Disk: clear build/ of done worktrees first; scratchpad priv/ and
   ~/.cache/ccache untouched (ask Daniel). Keep ti-ecc/build/synth-cache.
-- Worktrees: ti-ecc (landed tip 05d623ec3, free; build/ cleared, needs
-  mkdir build, regen, check-skel, gen-oracle); ti-fh (DI-169, DI's);
-  ti-pf55 (OI-318 sizes).
-- notice.py: the main checkout's roster lacks WI/MI; compose from ti-ecc.
+- 2026-12-10: new container; old worktrees (ti-ecc, ti-rau1, ti-fh,
+  ti-pf55), ~/ccv-logs and the bookmarks file were lost; bookmarks rebuilt
+  from a full register read. Work now in the main checkout
+  /home/user/custom-cuda-core, branch ti-sw4: SWEEP-4 (cb08321a) merged
+  (conflicts in main.cpp --break list and check-kernel appended blocks: both
+  kept), DI's ccr-5e4d6c70-n6402z (DI-174 keys) merged, MI-170 pins on DI's
+  keys (278195b3). To gate-push once the toolchain is built.
+- Parked: TI-772 discard-bound hold term, a973e1552 on gate-scratch/TI-hold
+  (CCV_MIU_DISCARD_BOUND 45 at 8 records, 189 at 80; MA confirmed 189,
+  rev 491). Waits on MI widening miu_block.cpp:1880's static_assert; then
+  merge it, regen, check-kernel (replay-late), gate-push, landing row to
+  MI, MA, OI.
 
 ## In flight / next (in this order)
 1. Task 118: stub RAU multi-warp CTA admission
@@ -84,7 +92,9 @@ background `while pgrep` wait.
    27d18c6 (CP-90), ccv-grid.py/grids.json, gen-oracle -barriers/-shared-bytes.
 2. Task 66 (at:11 lines, rau-pc-from-drained, pc-kept-lost); 139 (DI's
    store-answer-before-merge line); 123 (RI-85 (16)); 68; 73.
-3. Small: 142, 48, 46, 72. Blocked: 152, 153, 154 (MI's c3899b998), 43, 55,
+   CP-90 (pin 27d18c6) and CP-91 (grid tag, 125a7d5; CP-92 a12cf22 has
+   O-95) ask TI for the pin bump: do it with task 118's barrier counts.
+3. Small: 142, 48, 46, 72. Blocked: 152, 153, 43, 55,
    101, 111, 112, 114, 120, 124. 13 low; 19 deferred.
 
 ## Open work (priority order)
