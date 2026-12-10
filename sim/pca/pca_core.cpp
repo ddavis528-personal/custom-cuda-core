@@ -319,7 +319,7 @@ void Core::sendRow(uint64_t t, const PipeRow &r, unsigned &avail, Out &out) {
   // reach (RA 196; WA rev 78).
   if (out_.size() >= kDepth)
     fail(t, "a restore row sent while the row " + std::to_string(kDepth) + " sends before it still holds its credit");
-  out.row = RowMsg{r.warp, r.row, r.data};
+  out.row = RowMsg{r.warp, r.row, r.data, r.ue};
   out_.push_back(Sent{++seq_, r.warp});
   --avail;
   ++st_.rows_sent;

@@ -25,6 +25,9 @@ so this is a build artifact rather than something to remember.
 | `rtl/dcu/dcu_cap.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_fill.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_CORE_ID`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_DCU_MLC`, `CCV_P_W_REQ_MIU_DCU` |
 | `rtl/dcu/dcu_mshr.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_DCU_MLC`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_park.sv` | — | `CCV_DCU_PARK_BANK`, `CCV_DCU_PARK_INFLIGHT`, `CCV_DCU_PARK_W`, `CCV_DCU_WAYS`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_rarb.sv` | — | `CCV_DCACHE_LOOKUPS`, `CCV_DCU_PARK_W_FILL`, `CCV_P_W_REQ_MIU_DCU` |
+| `rtl/dcu/dcu_rslot.sv` | — | `CCV_P_LINE_BYTES`, `CCV_P_W_REQ_MIU_DCU` |
 | `rtl/if/ccv_common_chk_credit.sv` | — | `CCV_P_TIMEOUT_N` |
 | `rtl/include/ooe_pl.svh` | `CCV_L_W_MEM_OP`, `CCV_L_W_OPCODE`, `CCV_P_W_BYP_GROUP` | `CCV_P_W_CTA_SLOT`, `CCV_P_W_IMM`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_IDX`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
 | `rtl/miu/miu_a2.sv` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS`, `CCV_MEMOP_CREDITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_PA_FOLD` |
@@ -36,6 +39,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/miu/miu_late.sv` | — | `CCV_MEMOP_CREDITS`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
 | `rtl/miu/miu_lead.sv` | — | `CCV_MEMOP_CREDITS`, `CCV_PRIV_WINDOWS`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_PA_FOLD` |
 | `rtl/miu/miu_mq.sv` | `CCV_L_W_MEM_OP` | `CCV_MEMOP_CREDITS`, `CCV_P_W_CTA_SLOT`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
+| `rtl/miu/miu_out.sv` | — | `CCV_MEMOP_CREDITS`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
 | `rtl/miu/miu_pair.sv` | `CCV_L_W_MEM_OP` | `CCV_LAT_MIU_PAIR_LAG`, `CCV_MEMOP_CREDITS`, `CCV_P_W_CTA_SLOT` |
 | `rtl/miu/miu_pass.sv` | — | `CCV_DCU_SETS`, `CCV_MEMOP_CREDITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_PA_FOLD` |
 | `rtl/miu/miu_rcap.sv` | — | `CCV_P_W_REQ_MIU_DCU` |
@@ -94,7 +98,7 @@ so this is a build artifact rather than something to remember.
 | `sim/dcu/dcu_core.cpp` | — | `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_WAYPRED_BITS`, `CCV_LAT_L1_HIT` |
 | `sim/dcu/dcu_core.h` | — | — |
 | `sim/dcu/dcu_p1.cpp` | — | `CCV_DCU_BANK_AGE`, `CCV_DCU_SETS`, `CCV_DCU_WAYS` |
-| `sim/dcu/dcu_test.cpp` | — | `CCV_DCU_FILL_ANSWER_BOUND`, `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_RSP_STAGE_BOUND` |
+| `sim/dcu/dcu_test.cpp` | — | `CCV_DCU_FILL_ANSWER_BOUND`, `CCV_DCU_LOAD_QUEUE_BOUND`, `CCV_DCU_RSP_STAGE_BOUND`, `CCV_DCU_STORE_READ_BOUND` |
 | `sim/miu/miu_block.cpp` | — | `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_BANK_STDATA`, `CCV_MIU_DISCARD_BOUND`, `CCV_MIU_KILL_CMPL_BOUND`, `CCV_MIU_KILL_QUIESCE`, `CCV_P_TIMEOUT_MEM` |
 | `sim/ooe/ooe_block.cpp` | — | `CCV_DONE_SLOT_RCU`, `CCV_LAT_L1_MISS_WAKE` |
 | `sim/ooe/ooe_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_P_BR_CKPTS`, `CCV_P_W_FETCH_EPOCH` |
@@ -120,12 +124,15 @@ so this is a build artifact rather than something to remember.
 | `test/dcu/fill_tb.cpp` | — | — |
 | `test/dcu/mpick_tb.cpp` | — | — |
 | `test/dcu/mshr_tb.cpp` | — | — |
+| `test/dcu/park_tb.cpp` | — | — |
+| `test/dcu/rarb_tb.cpp` | — | — |
 | `test/formal/fv_clk_gate.sv` | — | `CCV_CG_HYST_W` |
 | `test/formal/fv_link.sv` | — | `CCV_P_TIMEOUT_N` |
 | `test/miu/a2_tb.cpp` | — | — |
 | `test/miu/ids_tb.cpp` | — | — |
 | `test/miu/late_tb.cpp` | — | — |
 | `test/miu/mq_tb.cpp` | — | — |
+| `test/miu/out_tb.cpp` | — | — |
 | `test/miu/pass_tb.cpp` | — | — |
 | `test/miu/rec_top.sv` | — | `CCV_MEMOP_CREDITS` |
 | `test/miu/rsp_tb.cpp` | — | — |

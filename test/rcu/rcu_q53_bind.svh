@@ -33,5 +33,14 @@ bind ccv_rcu rcu_q53_chk u_q53 (
   .dl            (u_mig.dl_cr02h),
   .dl_w          (u_mig.dk_w_cr02h),
   .rl            (u_mig.rl_cr02h),
-  .rl_w          (u_mig.hd_w_cr02h)
+  .rl_w          (u_mig.hd_w_cr02h),
+  .ov            (rcu_pca_mig_valid),
+  .ow            (rcu_pca_mig_payload.warp_id),
+  .orow          (rcu_pca_mig_payload.mig_row),
+  .ost           (rcu_pca_mig_stall),
+  .ocr           (rcu_pca_mig_credit),
+  .pv            (pca_rcu_mig_valid),
+  .pwid          (pca_rcu_mig_payload.warp_id),
+  .prow          (pca_rcu_mig_payload.mig_row),
+  .pcr           (pca_rcu_mig_credit)
 );

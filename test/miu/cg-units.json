@@ -165,6 +165,26 @@
    }
   },
   {
+   "name": "miu_out",
+   "module": "miu_out",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/common/ccv_common_secded_syn.sv",
+    "rtl/common/ccv_common_cr_nxt.sv",
+    "rtl/common/ccv_common_cr_cnt.sv",
+    "rtl/miu/miu_ecc.sv",
+    "rtl/miu/miu_out.sv"
+   ],
+   "params": {},
+   "clock": "miu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/miu/cg-build.sh miu_out {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "miu_out"
+   }
+  },
+  {
    "name": "miu_hitq",
    "module": "miu_hitq",
    "files": [
