@@ -262,21 +262,6 @@
    "name": "sa_v_cq03h"
   },
   {
-   "path": "rtl/rcu/ccv_rcu.sv",
-   "module": "ccv_rcu",
-   "name": "kill_detect_km_cr02h"
-  },
-  {
-   "path": "rtl/rcu/ccv_rcu.sv",
-   "module": "ccv_rcu",
-   "name": "kill_detect_v_cr01h"
-  },
-  {
-   "path": "rtl/rcu/ccv_rcu.sv",
-   "module": "ccv_rcu",
-   "name": "wake_detect_iw_cr01h"
-  },
-  {
    "path": "test/ooe/ooe_ren1_tb.sv",
    "module": "ooe_ren1_tb",
    "name": "n_rt_row"
