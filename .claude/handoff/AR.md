@@ -108,9 +108,10 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-06): AR 507, TI 753, OA 620, OI 525,
-  IS 212, RA 210, RI 129, CP 167, MA 474, DA 141, Conventions 24, MI 186,
-  DI 205, WA 121, WI 80, PI 22, SW 17 (WA tab node c7e32865-f040, made by AR 11-30)
+- **Bookmarks** (revs read through, 12-10): AR 507, TI 762, OA 627, OI 536,
+  IS 215, RA 210, RI 130, CP 168, MA 491, DA 141, Conventions 24, MI 197,
+  DI 219, WA 128, WI 88, PI 22, SW 18, IN 11 (IN tab node a6dde2ca-33a6;
+  IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
   OI-317 c547843c on gate-scratch/OI-spare is the commit OA prices early
@@ -147,7 +148,24 @@ Credit rules (TI-49):
   agent, IN (TI-761); not in AR's ping list until it is in the roster.
   Routing (TI-764, Daniel's split): gate, lint, formal, sweep and CI asks go
   to IN as rows; interface changes stay rows for TI.
-- **SWEEP-3 merged (last SWEEP-n merged: 3).** SWEEP-2 (source e3c927a5,
+- **SWEEP-4 merged (last SWEEP-n merged: 4).** Source cb08321a (release
+  10645daf), merged 12-10 as ff4e642d2 (one base, no conflict); session home
+  matches. The 12-07..12-10 triggers queued while the session was idle and
+  ran as one read on 12-10: nothing for AR.
+- **Watch, 12-10 read:**
+  - IS also wrote a PF-61 into docs/perf-register.md (55df51f08 on
+    ccr-3868632d, not in SWEEP-4). The file is AR's: when a SWEEP brings it,
+    settle the clash to ONE PF-61 (AR's eada030ef text, adding anything IS
+    has that mine lacks).
+  - MI-167/168 A1 gate goes to Daniel (MI-173, MA rev 489; MA recommends
+    (b)): cm128 (a) 10,637,582 vs (b) 9,558,385 (-10.1%), gemv-128 pair
+    23,901 vs 12,163, stream at latency 1000 +14.1% under (b), S1 0.00%.
+    It drops rev 248's hold that AR 433 agreed; owner MA, decision Daniel's.
+  - MA-68 closed (MA rev 485); OA 621 asks MA to price S1 vs
+    CCV_BAR_RELEASE=0 (transp4 +1.25% stubs, OI-331).
+  - PF-56 closed by WI (RAU default age, S1 15,710 either way); PF-58's bar
+    fails at hold 300 (TI-767), check-kernel holds 30.
+- **SWEEP-3 merged.** SWEEP-2 (source e3c927a5,
   release e29fd901) fast-forwarded and pushed 12-06 after a RESUMED scoped
   gate: the first run's check-cg was OOM-killed (python3 7.5 GB in 15 GB,
   RI-97's signature), and CCV_RESUME=1 CCV_JOBS=2 passed. SWEEP-3 (source
