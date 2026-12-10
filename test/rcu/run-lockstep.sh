@@ -27,7 +27,9 @@
 #         write
 # Migration: stall, vadd4, swap and provswap again under CCV_RAU_DEMOTE=mlc
 # (<k>_demote), as tools/check-sv-hosted.sh runs them, so demotion, restore
-# and the A-45 pairing checker see real traffic.
+# and the A-45 pairing checker see real traffic, with OOE's idle-R rule on
+# (CCV_OOE_CONFIG=idle_r_k=4, OI-328), so the K form and L are asserted
+# there (+q53_idle_r=4 beside each dump; CCV_RCU_IDLE_R_K=4 in the model).
 # Overlapping migrations (WI-36), under RAU's model (CCV_RAU_IMPL=model):
 # stall_raum and stream_raum, the runs WI-36 found the model's two faults on.
 # Since RAU's model took no victim with its exit's free pending (SWEEP-2),
@@ -77,9 +79,10 @@ mig=()
 if [ $# -eq 0 ]; then
   for k in stall vadd4 swap provswap; do
     [ -f "build/oracle/$k/oracle.jsonl" ] || continue
-    cfg=""; rdy=1
-    [ "$k" = provswap ] && cfg=demote_mlc_miss=150,demote_fallback=150 rdy=0
-    if env -u CCV_RCU_IMPL CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RAU_DEMOTE=mlc CCV_RCU_EVLOG="$D/${k}_demote.ev" \
+    cfg=idle_r_k=4; rdy=1
+    [ "$k" = provswap ] && cfg=$cfg,demote_mlc_miss=150,demote_fallback=150 rdy=0
+    echo "+q53_idle_r=4" >"$D/${k}_demote.plus"
+    if env -u CCV_RCU_IMPL CCV_RAU_READY=$rdy CCV_OOE_CONFIG=$cfg CCV_RCU_IDLE_R_K=4 CCV_RAU_DEMOTE=mlc CCV_RCU_EVLOG="$D/${k}_demote.ev" \
          "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --port-dump "rcu=$D/${k}_demote.vcd" >"$D/${k}_demote.skel.log" 2>&1; then
       mig+=("${k}_demote")
     else
@@ -165,6 +168,38 @@ if [ $# -eq 0 ]; then
     say "model idle-R check at K = 4, swap demoted at 200" "caught"
   else
     say "model idle-R check at K = 4, swap demoted at 200" "NOT CAUGHT ($D/swap_idler.skel.log)"; fail=1
+  fi
+fi
+# OOE's idle-R rule on (OI-328, idle_r_k=4) in the migration runs: the model
+# must never see R held K decisions running there (its q53_dmgap and q53_rcr
+# half; the RTL's half asserts under each dump's +q53_idle_r=4).
+for k in stall vadd4 swap provswap; do
+  [ $# -eq 0 ] && [ -f "$D/${k}_demote.skel.log" ] || continue
+  if grep -qE "q53_(dmgap|rcr): R held" "$D/${k}_demote.skel.log"; then
+    say "model idle-R check at K = 4, ${k}_demote" "FAIL ($D/${k}_demote.skel.log)"; fail=1
+  fi
+done
+# A restore row PCA sent with an uncorrectable error (RI-87): PCA's model
+# marks it (Kernel::Parked::ue_rows, PI's 7d7086cc), and the model's round
+# trip skips it. stream under RAU's and PCA's models, one ue injected in the
+# first park's row 6: the round trip holds every other row and none fails;
+# control ue-noskip (the row held anyway) must fail it.
+if [ $# -eq 0 ]; then
+  for b in "" ue-noskip; do
+    rm -f "$D/ue$b.json"
+    env -u CCV_RCU_IMPL CCV_RAU_IMPL=model CCV_PCA_IMPL=model CCV_PCA_ECC_INJECT=0:6:130:131 CCV_RCU_BREAK=$b \
+      CCV_RCU_STATS="$D/ue$b.json" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$D/ue$b.skel.log" 2>&1
+  done
+  n=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["counters"]["rt_ue_rows"])' "$D/ue.json" 2>/dev/null)
+  if [ "${n:-0}" -ge 1 ] && ! grep -q "(round trip)" "$D/ue.skel.log"; then
+    say "round trip skips a ue row (RI-87), stream" "PASS ($n ue row)"
+  else
+    say "round trip skips a ue row (RI-87), stream" "FAIL (ue rows ${n:-none}; $D/ue.skel.log)"; fail=1
+  fi
+  if grep -q "(round trip)" "$D/ueue-noskip.skel.log"; then
+    say "lockstep control ue-noskip" "caught"
+  else
+    say "lockstep control ue-noskip" "NOT CAUGHT ($D/ueue-noskip.skel.log)"; fail=1
   fi
 fi
 exit $fail
