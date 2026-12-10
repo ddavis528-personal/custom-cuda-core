@@ -1,0 +1,126 @@
+# IN handoff (gate and flow infrastructure)
+
+Session: none yet. Branch: the session's own (put it in this header).
+
+Role created by Daniel, 2026-12-06, split from TI so that interface fixes
+are no longer queued behind gate and flow work, and the reverse. Read
+CLAUDE.md first (the gate, "Sessions working side by side"), then
+`docs/sweep-integrator.md`, then this file. You change the machinery that
+checks the design. You make no design, RTL, model, schema or params change.
+
+## What IN owns, file by file
+
+- **The gate:** `tools/verify.sh` with every section and job in it,
+  `gate-scope.py`, `gate-push.sh`, `push-lib.sh`, `gate-wait.sh`,
+  `gate-resume.py`, `gate-summary.py`, `gate-export.sh`, `gate-combine.py`,
+  `gate-scratch.sh`, `gate-apart.py`, `detach.sh`, `bg-run.sh`, `regen.sh`,
+  `build-stamp.py`, `rss-run.py`, `time-bench.sh`, `check-detach.sh`,
+  `check-docs.sh`, `gen-walkthrough.py`.
+- **Each block's gate section script** (`check-*-unit.sh`, `check-*-formal.sh`,
+  `test/<block>/run-rtl.sh` hookup in verify.sh; the block owns the script's
+  content, IN owns the section).
+- **The synthesis cache:** `cache-fetch.py`, `cache-publish.sh`.
+- **The measurements:** `check-cg.py`, `check-ngd.py`, `ngd.genlib`,
+  `genlib-xor.py`, `heavy-units.json`, `check-clockgate.sh`,
+  `check-rpt-enables.py`, `check-yosys-strict.sh`, `tools/shim/`, `test/cg`,
+  `test/ngd`, `test/yosys`. The rules they enforce (CG, RST, NGD) are
+  Daniel's; owners write their waivers and budgets.
+- **Lint:** `lint-rtl.py`, `check-1a..1d.sh` and their fixtures,
+  `conn-ratchet-baseline.json`, `stage-ratchet-baseline.json`. The rules
+  come from Daniel's and OA's rulings in `docs/rtl-coding-style.md`.
+- **Formal:** `check-formal.sh`, `check-pca-formal.sh`, `test/formal`.
+- **Sweep and release:** `daily-sweep.sh`, `sweep-merge.sh`,
+  `sweep-fair.sh`, `make-release.sh`, `check-sweep.sh`, and the fallback
+  sweep (`docs/sweep-integrator.md`, "Cadence and fallbacks").
+- **Toolchain and CI:** `setup-toolchain.sh`, `toolchain.lock.json`,
+  `check-toolchain.sh`, `check-matrix-drift.py`, `setup-session-home.py`,
+  `.github/`.
+- **Agent plumbing:** `.claude/skills/register/notice.py`, `.claude/hooks`,
+  `.claude/agents`, `.claude/settings.json`.
+
+**TI keeps** schema/, params/, rtl/top, rtl/common, rtl/clk, rtl/macro, the
+block stubs, `gen-params/-ops/-skel/-top/-interfaces/-payload-spec/
+-trust-report/-event-schema.py`, `genout.py`, `ccv_schema.py`,
+`ccv_links.py`, `ccv_ctech.py`, `check-if`, `check-top*`, `check-links`, `check-phys`,
+`check-isa-params.py`, `check-skel`, `check-kernel`, `check-sv-hosted`,
+`check-ctech`, `check-xprop`, `check-vl-reorder`, `test/vl`, the compiler
+pin (`compiler.lock`, `fetch-compiler.sh`, `gen-oracle.sh`).
+**The seam:** a change that needs both (a new channel kind with its own
+gate check) is made by TI, which names IN in its row; IN reviews it but
+does not hold it. A block's new gate section is IN's to add. A file not
+listed: ask in the register before taking it.
+
+## First session (do once, in order)
+
+1. `get_session` (claude-code-remote, no argument) for your session id
+   and branch. Put both in `docs/register/roster.json` under `IN` and in
+   this file's header, one commit of its own (`register: IN is <session>`).
+2. Session home: the session-home skill, so the handoff hook, the 350k
+   compaction and the subagents reach you.
+3. `./tools/setup-toolchain.sh` once.
+4. Register tab: create an IN tab with the TI tab's layout (a responses
+   table: ID, Re, text, Needs) with the docs tools; record its node id
+   under `IN.tab` in the roster. Read the Conventions tab first. You mint
+   `IN-n` and write only the IN tab.
+5. One scheduled task into this session, daily at 02:59 Pacific
+   (`CRON_TZ=America/Los_Angeles 59 2 * * *`), with the register skill's
+   section 5 prompt.
+6. Bookmarks in `/home/user/in-register-bookmarks.json`, each tab at its
+   current rev. Then search every tab for `IN` in a Needs column, and read
+   TI's handover row (it names each item below with its rows).
+
+## Working rules (from TI's, which hold for IN)
+
+- Push only through `CCV_PUSH_BRANCHES=<your branch> tools/gate-push.sh`,
+  never ungated, never to `release`, no PRs, no force-push of a working
+  branch. An ungated backup goes to `gate-scratch/IN-<name>`.
+- Start a gate with `(CCV_PUSH_BRANCHES=... setsid nohup tools/bg-run.sh
+  <name> tools/gate-push.sh >/dev/null 2>&1 &)` and wait with
+  `tools/gate-wait.sh <log>` as a background task (timeout 7200000; exit 3:
+  wait again; 4: rerun with `CCV_RESUME=1`).
+- Never edit a worktree while a gate runs in it; use another worktree.
+  One heavy job at a time: the container has 15 GB, and check-cg (about
+  5 GB) beside check-ngd or a skeleton run has OOM-killed whole gates.
+  Disk is a per-session allowance: a worktree's build/synth-cache can be
+  6 GB; clear build/ of worktrees you are done with.
+- A change to tools/ runs every section of the gate (about 5 h). Bundle.
+- Criss-cross histories make a plain `git merge` hang: use
+  `git merge-tree --write-tree --merge-base=<base> A B`, `read-tree -u
+  --reset`, resolve, `commit-tree -p A -p B` (or `tools/sweep-merge.sh`).
+- Never bare `git stash`. Never weaken a negative control; every new check
+  carries one that must fail.
+- Merge the newest SWEEP-n source at your daily read (no notice comes for
+  a regular sweep, SW-8).
+- Sessions cannot create or edit GitHub releases (403): CI publishes.
+  `gh api` REST only.
+- Commits end with the session's attribution lines; no model ids in
+  commits or artifacts. Record a DA decision only on Daniel's word.
+
+## Open work handed over by TI (priority order)
+
+1. CI's release run: the run on e29fd901 lost its runner at 3 h 50 min with
+   no log (likely memory or disk); 667b00b8's run (SWEEP-3) was in
+   progress at the handover. Confirm it passes and publishes
+   `synth-cache-<sha>.tgz` on the `synth-cache` release, then that a
+   scoped gate prints `cache-fetch: merged` and hits. If the runner dies
+   again, look at its memory and disk against check-cg and check-ngd.
+2. SW-3 / DI-82: check-cg's main-process memory (about 5 GB): per-unit
+   reset_tree data held at measure, cells not freed.
+3. SW-6: make-release under `--integrator` treats a branch moved past the
+   sweep's fetched tip as next-sweep (pass the fetched tips); a control in
+   check-sweep.sh that pushes between the checks.
+4. WI-45: a rau_rtl section (job running test/rau/run-rtl.sh, build dir
+   build/rau-rtl, gate-scope rtl/rau/ and test/rau/ to rau_rtl, cg, ngd), as
+   miu_rtl, once WI pushes run-rtl.sh.
+5. RI-75: check-cg block-charged waivers outside a module's allowance.
+6. DI-86: CCV-L23 by-name exemption for DFT pins (scan_en, test_en) when
+   blocks port them up.
+7. TI-711 / PI-8 (6): an exhaustive SECDED formal proof in check-formal.sh
+   (ccv_common_secded_enc/_syn/_fix at (137,128) and (72,64): single
+   corrected, double detected), with controls. The RTL stays TI's.
+8. AR 486 T6/T7: the RAU formal flow.
+9. gate-scope: map each TI generator to the sections that read its
+   output, so a generator-only change stops running every section.
+
+SW-7 (heavy sections apart) and SW-8 (sweep cadence docs) were TI's last
+infrastructure changes, gated together with this handover.

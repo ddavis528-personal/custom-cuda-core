@@ -76,6 +76,10 @@ struct Req {
   bool ent_gone = false; ///< its entry credit went back already (a re-read, a relook)
   bool ce_fix = false;   ///< a CE's second answer: the line re-read through bstm's corrector (MA rev 441 (2))
   int ce_way = -1;       ///< ce_fix: the way its first read hit (MA rev 443 (3b))
+  /// DI-158, MA rev 465 (b): a relook of a read whose answer hit a fill's
+  /// victim (reserved, or its line already written) and could not park:
+  /// it looks its line up again, a miss once the fill has written.
+  bool np_relook = false;
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
   uint64_t seq = 0;      ///< landing order, slot order within a cycle: its age in the same-line order (MA rev 444)
 };
@@ -86,6 +90,10 @@ struct Rsp {
   bool data = false;   ///< read_data carries a line
   Line line{};
   bool hit = false, mlc_miss = false;
+  /// ownership_granted (MA rev 458): an exclusive request (an AtomRead)
+  /// answered on a line DCU holds exclusive (owned) once its read is done,
+  /// a hit's or the fill's that granted it.
+  bool own = false;
   /// The stored bit in error under `line` (MA-28 (c), AR 401), or -1: the
   /// block sends the check bits of `line` as written and this bit flipped.
   int flip = -1;
@@ -112,6 +120,21 @@ struct Rsp {
   /// (MA-68, AR 505: a store is answered once its bytes are in the line, and
   /// every answer from that fill reads the merged line).
   uint64_t merged = 0;
+  /// The park's entry state (DI-153, MA rev 460-461), on a parked answer:
+  /// lst, a late answer's entry whose first answer is still owed; ce, the
+  /// entry owes the CE's corrected second answer; fly, its re-read is in
+  /// flight until this cycle (the re-read's D7, then retired or kept);
+  /// stay, it is kept then (late and CE'd, or its re-read CE'd).
+  bool lst = false, ce = false, stay = false;
+  uint64_t fly = 0;
+  /// A CE entry's lookup, whose entry credit it holds until its re-read
+  /// reads (DCU tab, "Where the park, pin and level sit" (1)).
+  bool has_cfx = false;
+  Req cfx;
+  /// A bank hit's own lookup, for a relook (DI-158, MA rev 465 (b)): an
+  /// answer on a fill's victim never parks; lost, it looks up again.
+  bool has_rq = false;
+  Req rq;
 };
 
 /// A request launched on ccv_dcu_mlc_req.
@@ -142,7 +165,7 @@ struct Config {
   unsigned wp_bits = ccv::prov::kDcuWaypredBits;     ///< CCV_DCU_WAYPRED_BITS (MA-26)
   bool wp_recent = ccv::prov::kDcuWaypredSel == 1;   ///< CCV_DCU_WAYPRED_SEL: 1 recent, 0 index
   bool wp_mru = false;   ///< CCV_DCU_WAYPRED_SEL=mru: the set's MRU way, no tag fold (MA-29, pricing)
-  unsigned gap = 5;              ///< a store hit's read to its write (MA-17, TI-483)
+  unsigned gap = ccv::prov::kDcuGap;   ///< CCV_DCU_GAP: a store hit's read to its write (MA-17, TI-483)
   /// Test knob (DI-38, TI-530): MLC's writeback acknowledgement takes
   /// effect this many cycles after it lands, so its line stays in the
   /// writeback buffer longer and a refetch meets it (CCV_DCU_WB_ACK_DELAY).
@@ -163,10 +186,22 @@ struct Config {
   /// Their CHECKs hold only where MIU yields to the level (slot_guar,
   /// TI-721/722; both MIUs, MI-148): rs_check, which the block turns on.
   bool rs_check = false;
+  /// DI-158's pricing: a read whose hit way is a fill's reserved victim
+  /// never answers from that read, lost or not; it relooks (the RTL's
+  /// tag-stale form of MA rev 465 (b)). Off: only a lost answer relooks.
+  bool np_stale = false;
   /// CCV_DCU_LOAD_QUEUE_BOUND (MA rev 417), a lookup's or store read's D to
   /// its bank read; 0: derived (lqBound()).
   unsigned lq_bound = 0;
   bool late_credit = false;      ///< MA rev 411 (a): a late answer holds its entry credit until it launches
+  /// MA rev 462 (4): a park re-read goes only on a bank dcu_bctl frees for
+  /// it three cycles ahead (the free bit at L-6): the bank's access two
+  /// cycles before, or a hold of the cycle between when nothing else
+  /// queues; never on a booked write nor where a fill may turn held. Off:
+  /// the old opportunistic re-read. Off by default until MA rules on its
+  /// cost (DI-156: coremark128 past the response stage's bound, retired
+  /// -4.3%); CCV_DCU_PARK_FREE=1 on.
+  bool park_free = false;
   bool park_age = false;         ///< MA rev 416: banks' re-reads in the age order of their oldest parked answers, not bank order (measured)
   unsigned park_w = ccv::prov::kDcuParkW;   ///< CCV_DCU_PARK_W, the slot-guarantee level's wait (MA rev 410: 8, final)
   bool park_resv = false;        ///< the cap counts a bank's reads in flight as well as its parked answers (a park entry reserved at read issue)
@@ -186,12 +221,26 @@ struct Config {
   /// cycle is a UE, once, beside or instead of ue_every.
   bool ue_line_set = false;
   uint64_t ue_line = 0, ue_line_at = 0;
+  /// CCV_DCU_UE_MERGE_INJECT: every Nth store hit's merge read a UE, core-fatal
+  /// (dcu-spec slice 2; WA-24 (23), DI-95)
+  unsigned ue_merge_every = 0;
+  /// CCV_DCU_UE_FATAL_AT: the first read hit at or after this cycle is a
+  /// core-fatal UE, withheld (MI-100: a read withheld after a kill began;
+  /// DCU sees no kill, so the run picks a cycle past it). 0 is off.
+  uint64_t ue_fatal_at = 0;
+  /// CCV_DCU_ST_CONFLICT: cycles every store hit waits in its bank queue, as
+  /// if it lost the bank (AR 484 (4), the CCV_CRU_DONE_HOLD control). 0 is off.
+  unsigned st_conflict = 0;
   unsigned ue_track = ccv::prov::kDcuUeTrack;   ///< CCV_DCU_UE_TRACK
   unsigned ecc_every = 0;        ///< CCV_DCU_ECC_INJECT: a stored bit of every Nth read hit flipped
   /// CCV_DCU_CE_SECOND (MA rev 441 (2)): every CE answer is followed by a
   /// second answer on its req_id, the line re-read through bstm's corrector
   /// (syndrome zero), as a late answer; on since TI-729 (both MIUs take it).
   bool ce_second = true;
+  /// CCV_DCU_ORDER_SET (MA rev 446, DI-136): the RTL's same-line order
+  /// compares a lead's set, not its line; on, the model blocks as the RTL
+  /// would (a same-set lead of another line waits too), to price it.
+  bool order_set = false;
   std::string brk = "none";      ///< the run's negative control (--break)
 };
 
@@ -254,6 +303,7 @@ class Core {
 public:
   Core(const Config &c, Hooks &h);
   unsigned rsBound() const;       ///< a parked or bank answer's response-stage bound (Config::rs_check)
+  unsigned srBound() const;       ///< CCV_DCU_STORE_READ_BOUND: a store's read, the old-park hold included (MA rev 468 (b))
   unsigned rsFillBound() const;   ///< a fill answer's, from launch-ready
   unsigned lqBound() const;   ///< CCV_DCU_LOAD_QUEUE_BOUND
   const Config &config() const { return c_; }
@@ -284,7 +334,7 @@ public:
 
   struct Stats {
     uint64_t lookups = 0, hits = 0, misses = 0, merged = 0, losers = 0, waited = 0,
-             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, rd_wr_cycles = 0,
+             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, rd_wr_cycles = 0, store_rd_wait_max = 0,
              fill_wait = 0, fills = 0, evicts = 0, notices = 0, held_cycles = 0,
              rsp_credit_wait = 0, at_qdepth = 0, at_stdata = 0, idle = 0, ce = 0, ce_full = 0;
   };
@@ -306,6 +356,7 @@ private:
     Line data{};
     int rsv = -1;   ///< the fill entry that chose it as victim, until its write (W)
     bool fvalid = false;   ///< dcu_bctl's fold valid bit (tracks valid; part 4's CHECK)
+    uint64_t fill_t = 0;   ///< the cycle a fill (or an install) last wrote it (MA rev 447)
   };
   std::vector<Way> l1_;
   uint64_t tick_ = 0;
@@ -362,6 +413,17 @@ private:
     bool late = false;    ///< FillW: a late answer held its bank while it waited (no DCU-local bound; MA rev 403)
   };
   std::vector<uint64_t> bfree_;            ///< the first cycle each bank is free
+  /// MA rev 462-463: the cycles a bank's park re-read may go (its free bit
+  /// was set two cycles before), and the cycles its arbitration is held idle
+  /// for one. A free bit is decided every cycle, pending gos or not, as
+  /// dcu_rarb takes it every cycle; the go a bank was given last (gave_)
+  /// bars one the next cycle (DI-146).
+  std::vector<std::set<uint64_t>> go_, hold_;
+  std::vector<uint64_t> gave_;
+  void parkFree(unsigned b, bool claimed);
+  bool capRead(const Acc &a) const;
+  bool parkOld(unsigned b) const;   ///< the bank's park holds an old entry (MA rev 467 (3))
+  bool ceWaits(const Rsp &x) const;   ///< a CE entry behind its load's first answer   ///< MA rev 461 (2): a waiter the park cap stops   ///< the free bit, decided after the bank's arbitration
   std::vector<std::deque<Acc>> bq_;        ///< deferred work, oldest first
   std::map<uint64_t, std::vector<Req>> ontime_;   ///< D -> lookups due then
   std::map<uint64_t, unsigned> held_;      ///< line -> its writes not yet done
@@ -385,6 +447,11 @@ private:
   /// An older lookup of the line that has landed and not reached its D (or
   /// is due now): a store read waits for it (MA rev 444).
   bool olderPending(uint64_t line, uint64_t seq) const;
+  /// MA rev 446 (2): an older lookup by landing, queued or pending, of the
+  /// lead's set but another line, store-involved: a block the RTL's set
+  /// compare makes and a full-line compare would not.
+  bool setFalse(unsigned b, uint64_t line, bool store, uint64_t seq) const;
+  uint64_t setIdx(uint64_t pa) const { return (pa / kLineBytes) % c_.sets; }
   uint64_t seq_ = 0;
   static bool storeLike(const Acc &x) { return x.k == Acc::StoreR || (x.k == Acc::Look && x.req.op == Op::Store); }
   /// Store hits' writes, booked at their read (part 3): cycle -> the write.
@@ -414,7 +481,30 @@ private:
   /// it (same-line order) and the line stays put (pinned()).
   std::multiset<uint64_t> ce_open_;
   bool ceOpen(uint64_t line) const { return ce_open_.count(line) != 0; }
+  /// MA rev 447 (DI-139): a recovered UE's load counts as unread in its
+  /// line's order from its landing until its second answer: line -> the
+  /// load's landing seq, per open UE.
+  std::multimap<uint64_t, uint64_t> ue_lopen_;
+  /// An open UE'd load of `line` landed before `seq` (a younger store waits).
+  bool ueOlder(uint64_t line, uint64_t seq) const {
+    auto r = ue_lopen_.equal_range(line);
+    for (auto it = r.first; it != r.second; ++it)
+      if (it->second < seq) return true;
+    return false;
+  }
   bool parkReread(unsigned b);
+  void parkTick();
+  /// DI-158, MA rev 465 (b): an answer whose way a fill holds (reserved
+  /// from its victim pick to its write, or written since) never parks.
+  bool victimHit(const Rsp &x) const;
+  void npRelook(const Rsp &x, bool holds);
+  /// A CE's entry, written at the read's D7 (seen from D8): merged into the
+  /// read's own lost entry if it parked, else a new entry (DI-153).
+  struct CePend {
+    uint64_t due;
+    Rsp e;
+  };
+  std::vector<CePend> ce_pend_;
   bool parkCapped(unsigned b) const;
   /// A late answer's response stage so far, read to now (MA rev 417).
   void rsCheck(uint64_t age, bool fill);
@@ -445,6 +535,7 @@ private:
     unsigned kst = 0;        ///< stores merged into the fill buffer (part 3)
     bool pcancel = false;    ///< a probe took its unlaunched writeback (part 4, AR-409)
     bool vnofree = false;    ///< its pick found no free way once (DI-43's bound then is not its)
+    uint64_t vno_at = 0;     ///< the cycle its pick first found no free way (DI-158: the pin-out wait)
   };
   static Miss newMiss(MK k, uint64_t line, std::vector<Req> reqs, const Line &wb) {
     Miss m;
@@ -514,6 +605,7 @@ private:
   }
   void mlcReq(MlcOp op, uint64_t pa, const Line *d, unsigned id, uint64_t tid, uint64_t d2);
   void onFill(const Fill &f);
+  void exclAnswer(const Req &r, const Way &w, Rsp &s);
   Way *install(uint64_t pa, const Line &l, bool owned, bool dirty);
   static bool fullLine(const Req &r, const std::string &brk);
   void merge(Line &l, const Req &r) const;
@@ -543,6 +635,7 @@ private:
   /// Recovered UEs' req_ids awaiting their second answer, from a fill
   /// (part 4): (slot, req_id) -> the cycle of the first.
   std::map<std::pair<unsigned, unsigned>, uint64_t> ue_open_;
+  std::map<std::pair<unsigned, unsigned>, std::pair<uint64_t, uint64_t>> ue_lkey_;   ///< its line and seq (ue_lopen_)
   static constexpr uint64_t kUeAnswerBound = 2000;
   // ---- probes (slice 2, part 4) ----
   static constexpr unsigned kPrbBufs = 4;   ///< ccv_mlc_dcu_probe's credits
@@ -561,6 +654,9 @@ private:
   void probeServe(unsigned id);
   void probeDone(unsigned id, const char *bin);
   bool ue_raised_ = false, ue_sent_ = false;
+  bool ue_at_fired_ = false;   ///< CCV_DCU_UE_FATAL_AT has fired
+  uint64_t ue_merge_n_ = 0;   ///< store merge reads counted for ue_merge_every
+  int64_t ue_merge_ack_ = -1; ///< the fatal merge read's store ack launch, or -1
   unsigned ecc_hits_ = 0;
   /// dcu_fix (slice 1, DI-18): one rewrite in flight (its read, then its
   /// write 5 cycles on) and one pending, block-wide; the front is in flight.
@@ -573,6 +669,7 @@ private:
   /// non-zero syndrome the correction's rewrite, queued like an RMW's write.
   int eccOnHit(Way &w, const Req &r);
   int ueOnHit(Way &w);
+  bool fatalAt(uint64_t line, const char *where);
 };
 
 } // namespace dcu
