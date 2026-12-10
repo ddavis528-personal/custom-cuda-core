@@ -165,10 +165,12 @@ void Kernel::checkParked(unsigned w) {
       if (d.pred) pwant[d.idx & 3] = d.p;
       else if (d.idx < kArchGprs) want[d.idx] = d.v;
     }
-  // A held warp's lanes step back to its retired wait, run again; OOE's
-  // resume_pc is still the one past it (TI-40, AR's rev 164).
-  const uint32_t rn = pk.held_wait ? n + 1 : n;
-  const uint64_t pc = rn < o.recs.size() ? o.recs[rn].pc : 0;
+  // A held warp's lanes step back to its retired wait, which is un-retired
+  // and runs again; a held drain's resume_pc names that wait, the arch PC
+  // after the step-back (OA rev 619, OI-321 (b); before it, TI-40's +1 for a
+  // resume_pc past the wait). So it is ccv-sim's next after the n retired,
+  // held or not, and the old past-the-wait PC fails here.
+  const uint64_t pc = n < o.recs.size() ? o.recs[n].pc : 0;
   if (pk.resume_pc != pc)
     fail("parked warp %u resumes at %llx; ccv-sim's next after %u retired is %llx", w,
          (unsigned long long)pk.resume_pc, n, (unsigned long long)pc);
@@ -1535,7 +1537,46 @@ private:
           ++o;
         }
     }
+    // OA-618 (OI-322): OOE sends no discard for a kill, so the kill itself
+    // ends the killed warps' memops, as the MIU model's kill_free_* paths do.
+    // Control kill-keeps-memops: the kill ends none of them, as when the
+    // discard did, and the kill never completes.
+    if (k_.brk != "kill-keeps-memops") killFree(mask);
   }
+  /// A kill's end of its warps' memops (OA-618, OI-322): their stores
+  /// waiting on retirement are dropped (no retire comes, and the write
+  /// never goes), and every memop not yet started, its address come or not,
+  /// completes now with status replay. An address that still lands for one
+  /// is dropped (kill_noaddr_), as is a retire for a dropped store
+  /// (kill_store_). An atomic's step keeps its pass (OA 436); a job in
+  /// flight ends on its own path, its owed reads taken as answered above.
+  void killFree(uint32_t mask) {
+    const Ch &c = ch();
+    auto in = [&](unsigned w) { return (mask >> (w & 31) & 1u) != 0; };
+    for (auto it = stores_.begin(); it != stores_.end();)
+      if (in(it->second.warp)) {
+        kill_store_.insert(robOf(it->first));
+        k_.hit("kill_free_store");
+        it = stores_.erase(it);
+      } else {
+        ++it;
+      }
+    std::vector<unsigned> now;
+    for (unsigned tag : order_) {
+      const Memop &mo = memop_[tag];
+      if (!in(unsigned(get(mo.msg, c.ooe_miu, "warp_id")))) continue;
+      const unsigned amop = unsigned(get(mo.msg, c.ooe_miu, "mem_op"));
+      if (amop == kMemAtomicRead || amop == kMemAtomicWrite || atom_.count(robOf(tag))) continue;
+      if (!addr_.erase(tag)) kill_noaddr_.insert(robOf(tag));
+      now.push_back(tag);
+    }
+    for (unsigned tag : now) {
+      replay(tag, memop_[tag]);
+      k_.hit("kill_free_unstarted");
+    }
+  }
+  std::set<unsigned> kill_noaddr_;      ///< rob tags a kill ended before their address came
+  std::set<unsigned> kill_store_;       ///< rob tags of stores a kill dropped
   uint32_t killed_ = 0;                 ///< warps a kill has ended
   std::set<unsigned> kill_drop_;        ///< req_ids whose answer a kill made moot
   /// An atomic in passes (AR-21, V-72), by rob tag: its lanes' addresses
@@ -1862,6 +1903,7 @@ private:
         memop_[key] = {s, m.payload, now_, m.tid};
         cmpl_row_[key] = unsigned(get(m.payload, c.ooe_miu, "done_row"));   // OI-85
         order_.push_back(key);
+        kill_noaddr_.erase(tag);   // the tag is live again
         auto aw = addr_wait_.find(tag);
         if (aw != addr_wait_.end()) {
           addr_[key] = aw->second;
@@ -1883,6 +1925,10 @@ private:
                       rtag, tag >> 16, t >> 16);
             tag = t;
           }
+        if (tag == ~0u && kill_noaddr_.erase(rtag)) {   // its memop a kill ended (OI-322)
+          k_.hit("kill_addr_late");
+          continue;
+        }
         if (tag == ~0u) {   // ahead of its memop: it pairs when the memop comes
           if (!addr_wait_.emplace(rtag, Addr{s, m.payload, m.tid}).second)
             k_.fail("miu: two addresses for rob tag %u wait for a memop", rtag);
@@ -1903,6 +1949,7 @@ private:
         // rob_tag names one store.
         auto it = stores_.begin();
         while (it != stores_.end() && robOf(it->first) != tag) ++it;
+        if (it == stores_.end() && kill_store_.erase(tag)) continue;   // a store a kill dropped (OI-322)
         if (it == stores_.end()) {
           k_.fail("miu: retire for rob tag %u, which holds no store", tag);
           continue;
