@@ -3263,16 +3263,20 @@ void testA3CreditFree() {
   EXPECT(!done, "an A3 that waits for a credit behind its own A1's held entry should hang");
 }
 
-/// OA 588 (re:MI-95 (A)): a demotion's and a kill's bulk discard name the
-/// youngest entry as the branch, so rob_tag's index == disp (branch == tail,
-/// the whole ROB); a mispredict's never does. Stores sit at MIU uncommitted
+/// OA 588 (re:MI-95 (A)): a demotion's bulk discard names the youngest
+/// entry as the branch, so rob_tag's index == disp (branch == tail, the
+/// whole ROB); a mispredict's never does. Stores sit at MIU uncommitted
 /// behind a missing load when the warp is demoted (warp 0) or killed
-/// (warp 1). The control names head - 1. Returns whether the checks held.
-bool discardTail(bool control) {
+/// (warp 1). A kill sends no discard at all since OA-618 (MIU's kill frees
+/// the warp's memops), so the kill's run checks that none goes out. The
+/// control names head - 1. Returns whether the checks held.
+// control: kill-discard (inject_kill_discard), whose kill sends its discard.
+bool discardTail(bool control, bool kill_discard = false) {
   Config c = baseConfig();
   c.l1_spec = false;
   c.inject_discard_head = control;
-  unsigned seen = 0, bad = 0;
+  c.inject_kill_discard = kill_discard;
+  unsigned seen = 0, bad = 0, killed = 0;
   for (unsigned kill = 0; kill != 2; ++kill) {
     Env e(c, 11 + kill);
     e.keep_log = true;
@@ -3290,24 +3294,32 @@ bool discardTail(bool control) {
     for (unsigned k = 0; k != 200; ++k) e.step();
     for (size_t i = from; i != e.log.size(); ++i)
       for (const Memop &m : e.log[i].memops)
-        if (m.mem_op == 0xF) {
+        if (m.mem_op == 0xF && kill) {
+          ++killed;
+        } else if (m.mem_op == 0xF) {
           ++seen;
           bad += (m.rob_tag & ((1u << ccv::prov::kWRobIdx) - 1)) != m.disp;
         }
-    if (!control) for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
+    if (!control && !kill_discard) for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
   }
+  if (kill_discard) return !killed;
   if (!control) {
     g_test = "discard tail (OA 588)";
-    EXPECT(seen >= 2, "%u to-retirement discards, want one per demote and kill", seen);
+    EXPECT(seen >= 1, "%u to-retirement discards, want one for the demotion", seen);
+    EXPECT(!killed, "%u discards after the kill, want none (OA-618)", killed);
     EXPECT(!bad, "%u of %u to-retirement discards name a branch other than the youngest", bad, seen);
   }
-  return seen >= 2 && !bad;
+  return seen >= 1 && !bad;
 }
 
 void testDiscardTail() {
   discardTail(false);
   const bool held = discardTail(true);
   std::printf("  %-24s %s\n", "control discard-head", held ? "MISSED" : "caught");
+  const bool none = discardTail(false, true);
+  std::printf("  %-24s %s\n", "control kill-discard", none ? "MISSED" : "caught");
+  g_test = "discard tail (control: kill-discard)";
+  EXPECT(!none, "a kill that sends its discard should break the OA-618 check");
 }
 
 void testCtaSlot() {

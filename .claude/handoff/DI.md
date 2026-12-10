@@ -36,6 +36,98 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+0. PUSHED 8fb947405 (SCOPED PASS 11/31): SWEEP-3 source aee89824 merged
+   (f93f759b5) + DCU park fixes under ECC inject (DI-164): (a) clean re-read
+   retires an unmerged CE entry (ce_drop), (b) CE merges into a stay/in-flight
+   own entry. cm128 e=7 20M cycles: 1,148,844 retired, order ok, 0 mismatch,
+   no MIU CHECK; but 122 rsCheck >52 (53-109) from CE stay entries aged from
+   the original read (RTL dcu_park keeps the age too); asked MA to rule
+   (reset age at stay, or bound term). 3 OOE OI-80 CHECKs reported to OI.
+   DI-164 (.304317, rev 203) to MA/TI/OI/MI/SW, notices sent.
+   Next: MA's ruling on DI-164 (3); TI on a cm128 ECC run in the gate.
+   Earlier: f51b1a8d9 (DI-163 .302459, rev 202) MA closed DI-162.
+   No DCU block 2% line exists in check-cg yet (only assembled blocks: rcu).
+   Dirty worktrees kept (base2 headwt kA kB kC m0w ma33 npoff p1b rp rst t628
+   t628b t637 tbw twl). Live worktree: scratchpad/sw2 (di-sw2, merged).
+000000000. NOW (DI-158 RTL, worktree scratchpad/rarb, branch di-rarb, tip
+   ba79f9934 + uncommitted; backup gate-scratch/DI-uemerge). 445398de5
+   (DI-157 model bundle) SCOPED PASS and pushed. rarb's RTL since
+   37faae7ae (DI-155/157/158) is UNGATED and must pass check-ngd and the
+   CG budget for dcu_bctl before one bundled scoped gate:
+   - NGD: flop-flop was 24.7 (fanout) before the ck1/vckw removal; the
+     window's check key is now split (npk[0] slot's sp_q, npk[3] fsp_q,
+     sn in the valids). Measure: scratchpad/meas.sh <tag> (bench seeds
+     1-3 + flood, check-ngd --unit, cgbudget2). ABC times the unit to its
+     no-fanout max (main 19.3, DI-157 20.2): above ~20, NGD-7 on mc
+     (budget 20) and NGD-2 on ce (4) and sa (9) appear by relaxation.
+   - NGD-3 fls_cc03h (arrival 13, the window's lead term): ask MA for an
+     arrival-0 budget in the DI-159 row, or take the lead term out.
+   - CG (allowance 100 of ~5014 flops, 98 auto-waived): open vs/vs2 (8,
+     CG-3 1%: vs_en too wide), vck_q (6, CG-1, the lead slice: lead
+     waiver?), yd_q (4, CG-4), qag (16, one gate now, DCGE 57-59%: the
+     write term now only when the entry's flag is set; remeasure).
+   - Then run-rtl.sh, commit, merge di-rarb into main, regen, gate-push
+     (scoped), then DI-159 row to MA (RTL form, D1 shift + exm argument,
+     sticky aged on a tick, pin-wait vs FILL_MERGE_MAX, fls budget,
+     upgrade hold kept) and notify MA; run scratchpad/np-s1.sh (model S1
+     price for DI-158) with no gate running.
+00000000. DI-152 (rev 189, TI notified): scoped gates never hit build/synth-cache
+   (gate-push clear_build drops build/.verilator; build-stamp.py then wipes
+   build/ but compiler, compiler.git, oracle). Asked TI for the KEEP fix and
+   release-cache inheritance (Daniel's intent). Once in: time a DCU-only
+   scoped gate's cg/ngd warm and report it in DI-152.
+00000000. NEXT BUNDLE ready (worktree 5334384c7, gate-scratch/DI-uemerge):
+   dcu_park RTL + bench + waivers (DI-153: MA rev 460 ruled R=7, i=4;
+   TI-750 applied READ_TO_SLOT 7 as 964ce518, NOT yet merged here: merge
+   it, then the default park build is NE=6; recheck run-rtl's park lines),
+   dcu_bdat ce2_cc09h (CE second answer, control ce2any). DI-154 (rev 192,
+   MA notified): OR flop <= 18.2 NGD. DI-155 RULED (MA rev 461-462):
+   (1) set on mshr's F+1 lead: fpa_cc05h already is (no mshr change);
+   bctl presents vck_set as a flop at F+2, vpin at F+3 masks the pick.
+   (2) cap stops tn, ta, tw (stopped lead = loser); not tr/tx/park.
+   (3) no av on park re-read; entry in flight to D7, re-read CE on a
+   non-ce entry -> ce, stays: DONE in dcu_park 03f59f379 (control rrce).
+   MODEL OWES: CE second answer via park CE entries (not bq_ ce_fix),
+   parkReread matching (3), control park-reread-ce-retires.
+   (4) free = (L-6 grants for L-5) or (want AND queue (waiters, aged
+   head) empty at L-6, then hold L-5's arbitration); no fill turning held
+   by L-3. Mispredict at L-4 waits as a loser behind the go. Bins: holds,
+   holds w/o go, delayed mispredicts; control park-hold-busy (model and
+   RTL). Back to MA if S1 moves > 0.2%. Was: bctl hookup on DI-155
+   (rev 193-194, MA notified): (1) victim pin cycle (propose set on
+   mshr's F+1 lead), (2) which reads cap stops, (3) no av on park re-read,
+   (4) bctl's free bit vs half-rate bank (L-4 must be idle; mispredict
+   at L-4 waits as loser). Stores/probes (wpin users) not in bctl yet.
+   Then wire dcu_park into dcu_bctl
+   (requester, cap, pins, av lead fanout, a re-read's own read excluded
+   from av/CE) and the model's CE entry at D7 + cap timing (DI-153 next).
+0000000. GATING 86ae04c2f (main checkout): the bctl bundle + NGD-7 fix
+   f69c05e7a (wn_q kept apart from aown_q) + the model's ownership_granted
+   4b6a45604. Job log ~/ccv-logs/job-gate-push-20261205-015710-17531.log;
+   cold cache (DI-152), ~4 h; rerun gate-wait on exit 3. c65cc5911 FAILED
+   NGD-7 only. NEXT BUNDLE: worktree de155ffba (gate-scratch/DI-uemerge),
+   MI's CE_SECOND flip fcd438528 + TI's READ_TO_SLOT 5, merged by hand
+   (sim/dcu/dcu_block.cpp, dcu_core.h ce_second on; dcu_test.cpp ours);
+   dcu-test passes. Merge it into main once 86ae04c2f pushes. dcu_park RTL
+   is unblocked: live DCU tab's park rows being read (snapshot has none).
+000000. (older) GATING the bctl bundle: main checkout c65cc5911 (merge of di-rarb
+   a4cd77ead: dcu_bctl avl/aown/aoslot/aage leads for rarb (DI-149, MA rev
+   457), dcu_test bounds from params (DI-143)). Job log
+   ~/ccv-logs/job-gate-push-20261204-232412-11441.log (background gate-wait).
+   The rarb bundle PASSED and is pushed (7722c9b6e). DI-150 written (rev
+   187, row .270587) and MA notified: it asks MA where rev 457's "no
+   exclusive request is answered" assertion belongs (fires as written).
+   ALWAYS run whole-tree `tools/lint-rtl.py -q` before gating new RTL.
+   On pass: price dcu_rsp_credit_short on S1 + coremark128 (never beside a
+   gate; DI-148), then dcu_park once TI's READ_TO_SLOT 5 (e3ad85a30) lands.
+   NEXT BUNDLE (worktree di-rarb, committed): 4b6a45604, the model's
+   ownership_granted on an AtomRead answered owned + CHECK and control
+   excl-answer-shared (MA rev 458; DI-151, rev 188, MA notified). RTL owes
+   it when dcu_bctl takes btag's line state (owned-only AtomRead hit):
+   the bit and the assertion go in bctl's carry to dcu_rslot.
+   MI's CE_SECOND flip (mi-spare) merged DI's test fix df7641064
+   (gate-scratch/DI-r2s5, on 9259cbac3) as fcd438528 and is regating;
+   MI rings the pushed hash. Merge it at once when it lands.
 0000000. TI-714 (DA decision): one sweep integrator, SW. From SW's first
    SWEEP-n row: DI runs no repo sweep of its own (disable the daily sweep
    task trig_012HeCB5PRdC5uQzvjzTtU7g then, keep the register read), merges
@@ -43,21 +135,30 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
    the last 2 release sources. Nothing changes until SWEEP-1. TI-715 (DA):
    only TI may ever run the integrator sweep in SW's place; DI never does,
    however long the gap (after an outage, wait for SW's next sweep).
-00000. MA-66 park, PUSHED 2e247456a (then TI a63a7b4e merged, fe5330675;
-   TI b67fecc1, DI-109 break names, merged e92ff0644; the model reads
-   CCV_DCU_FILL_MERGE_MAX and CCV_CREDIT_DEPTH): fill answers rank ahead of parked re-reads (MA rev 421 (a));
-   CCV_DCU_PARK_W_FILL 4 (a fill answer raises the level at W_f; cm128
-   16565 vs 16481 at W 8, +0.51%); park 32 = banks x (k + CCV_DCU_PARK_INFLIGHT
-   2) (MA rev 423, ACCEPTED MA rev 424; coremark peaks k+1 a bank, 18), park-full-bound test and its
-   control at 16; bounds from terms: fill 4+3+8+1+4 = 20, parked
-   8+3+8+1+12 = 32, CCV_DCU_LOAD_QUEUE_BOUND 186 (CHECK; Req::qd from a
-   relook), probe 273 binned. CCV_DCU_PARK_RESV (reserve at read issue, off,
-   -0.86%) stays as a measured option. Pin compare at 32: 13.8 NGD (DI-126).
-   rs_check (CCV_DCU_RS_CHECK) stays off in the hosts until TI lands DI-113
-   (level channel, params: LOAD_QUEUE_BOUND, PARK_INFLIGHT, W_f) and MI the
-   yield; then turn it on. base2 is a throwaway (MIU yield hack, XWAIT/XQUEUE/
-   XOVER instrumentation): never push it. Waiting on TI: DI-113, DI-108,
-   DI-103, DI-98 (DI-108, DI-109 landed: TI-716, TI-717).
+00000. PUSHED 04475c237 (SCOPED PASS 29/29): MA-66 park, TI-718 params,
+   slot_guar fabric, rs_check. PUSHED 504219380 (SCOPED PASS 29/29, regen of
+   bd2ea6bc2); SWEEP-1 source 99914fa7 merged (f346008f8, SCOPED PASS 23/29,
+   pushed). Sweeps are SW's now: merge each SWEEP-n source; daily task rewritten so.
+   TI-735: TI checked its CE half with 9259cbac3; MI gates the three = the evr
+   bundle + 12-04 sweep merge (11 branches, sweep-merge.sh; origin/main left
+   out, TI's stray, TI-725). DI-138 closed (DI-141: cm128 16,128 vs 16,023). MI-156: MIU CHECK
+   widened (f9b02cd3c, in MI's gate), clean with 9d55b61a6; merge on MI's hash.
+   The bundle:
+   rs_check on with either MIU (DI-132); CCV_DCU_UE_LINE (DI-133); CE second
+   answer, knob CCV_DCU_CE_SECOND default OFF (2cbac2446, fb30e080f: order,
+   pin, lqBound thrice = 215 under it); landing order b73d08f87 (MA rev 444,
+   control dcu-order-by-d); set-compare pricing 08c3cab3b (MA 446: bin
+   dcu_order_set_false, knob CCV_DCU_ORDER_SET; S1 53 blocks, -0.0013%;
+   cm128 done, DI-138 closed); 9d55b61a6 (MA 447:
+   a recovered UE's 2nd answer may be a refilled hit; UE'd load holds its
+   line's order; control ue-refetch-unordered; CHECK keyed by req_id).
+   CE_SECOND flip: DI's knob-on commit 9259cbac3 on gate-scratch/DI-ce-on
+   (never overwrite it): TI merges it over gate-scratch/TI-ceon, MI merges
+   both under 12dc67648, gates, pushes, rings the final hash (TI-730/731);
+   DI then merges that. RTL landing-order: set compare + op bit, ~16 flops,
+   +~7 NGD on D0 (MA 446 accepted), lands with bctl's stores (slice 2 part 3).
+   TI-719 (ti-bar): merge when it lands. Waiting on TI: DI-103, DI-98.
+   CCV_DCU_PARK_RESV stays a measured option. base2 is a throwaway: never push.
 0000. PUSHED 6e02945e (SCOPED PASS 24/28): the 12-01 sweep, 7 branches
    (RA 126afa13, 564baaef, MI 58815650, AR 80102643, OA 9eb50716, RH
    c22116ce, MA spec). sweep-merge left 2 unsettled; settled by hand on its
@@ -148,6 +249,9 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Sweep 12-03: MI 161, MA 424, AR 502, OA 614, TI 708, OI 519, DA 141, RA 205,
-RI 122, WA 87 (tab c7e32865-f040), IS 211; SW no tab yet (no SWEEP-1). DI tab last DI-126 (.228578, rev 164); MA rev 423; AR 501.
+Sweep 12-05: MI 186, MA 467, AR 506, OA 620, TI 743, OI 524, DA 141, RA 210,
+RI 128, WA 102, IS 212, CP 167, WI 64, PI 19, SW 7 (SWEEP-1 src 99914fa7, in branch), Conventions 24.
+MI-163 (answers DI-160: MIU holds as contracted, 2-cycle reaction = 8 lookups) to acknowledge in the next DI row; TI-740 checked: no hard-coded 32/215 in the model.
+DI tab last DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
+(roster sessions); check pongs next sweep.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.

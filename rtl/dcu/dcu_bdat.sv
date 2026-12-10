@@ -34,7 +34,9 @@
 //        is flopped a cycle on (D7). The fix's classification and a pick
 //        behind it do not fit one stage, so the event takes D6 for the pick,
 //        a cycle on the error path, which is off every timed one (MA rev
-//        302, TI-655).
+//        302, TI-655). Beside the lead, ce2: the read had an error and no
+//        UE, so it needs a CE's second answer, dcu_park's CE entry (DI-153,
+//        MA rev 460), flopped at D5's end from the same classification.
 //
 // The reference is the DCU model's response check bits and its error
 // classification (sim/dcu/dcu_core.cpp; sim/skel/secded.h, the code bit for
@@ -75,6 +77,9 @@ module dcu_bdat #(
   output logic [NI*CW-1:0]       dq_cc07h,
   // D6: the event's lead (a read at D5 found an error).
   output logic                   evl_cc09h,
+  // D6: the read needs a CE's second answer (a correctable error and no UE
+  // in the read; DI-153, MA rev 460): dcu_park's CE entry.
+  output logic                   ce2_cc09h,
   // D7: its payload.
   output logic                   ev_v_cc10h,     // an error: CE or UE
   output logic                   ev_ue_cc10h,
@@ -204,6 +209,18 @@ module dcu_bdat #(
     end
   end
   assign evl_cc09h = evl_q_cc09h;
+  // The CE's second answer (DI-153, MA rev 460): an error in the read and no
+  // word of it UE. A port-only flop, beside the event's lead.
+`ifdef CCV_CTL_BDAT_CE2_ANY
+  wire ce2_cc08h = rv_q_cc08h && |nz_cc08h;
+`else
+  wire ce2_cc08h = rv_q_cc08h && |nz_cc08h && !(|(ded_cc08h & nz_cc08h));
+`endif
+  logic ce2_q_cc09h;
+  always_ff @(posedge dcu_core_clk) begin
+    ce2_q_cc09h <= !rst_r01h && ce2_cc08h;
+  end
+  assign ce2_cc09h = ce2_q_cc09h;
 
   // ---- D6: the code word named, the lowest UE, else the lowest nonzero -------
   // (DI-85 (c)), and the event's payload, flopped.

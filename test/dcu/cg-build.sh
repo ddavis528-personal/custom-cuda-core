@@ -23,8 +23,31 @@ case "$unit" in
       "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" \
       "$PWD/rtl/dcu/dcu_btag.sv" \
       "$PWD/test/dcu/btag_tb.cpp" ;;
+  dcu_rslot)
+    vl dcu_rslot "--trace-max-width 16384" "" "$PWD/rtl/dcu/dcu_rslot.sv" "$PWD/test/dcu/rslot_tb.cpp" ;;
+  dcu_rslot_nl)   # the control build: the payload gated on last cycle's valid (no lead)
+    vl dcu_rslot "--trace-max-width 16384 +define+CCV_CTL_RSLOT_NO_LEAD" "" "$PWD/rtl/dcu/dcu_rslot.sv" "$PWD/test/dcu/rslot_tb.cpp" ;;
+  dcu_rarb)
+    vl dcu_rarb "" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_rbf)   # the control build: a re-read's go while a fill answer is owed
+    vl dcu_rarb "+define+CCV_CTL_RARB_REREAD_BEFORE_FILL" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_park)
+    vl dcu_park "${PARK_G:-}" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_pb)   # the control build: the write-in rows not compared (park-pin-bypass)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_PIN_BYPASS" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_nc)   # the control build: the answers at D3 and D4 not compared (park-pin-no-carry)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_NO_CARRY" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_nl)   # the control build: a fill lead's cycle checked against vck (park-pin-no-lead)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_NO_LEAD" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_cc)   # the control build: CE entries left out of the cap (park-cap-ignores-ce)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_CAP_IGNORES_CE" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_rc)   # the control build: a re-read's CE ignored, its entry retired (park-reread-ce-retires)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_REREAD_CE_RETIRES" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_bctl)
     vl dcu_bctl "" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_vhp)   # the control build: a read on a fill's victim answers in the no-park window (victim-hit-parks)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_VICTIM_HIT_PARKS" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
+      "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_rel)   # the control build: a write's reservation released at its grant
     vl dcu_bctl "+define+CCV_CTL_BCTL_REL_AT_GRANT" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
@@ -51,6 +74,9 @@ case "$unit" in
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
   dcu_bdat_cf)   # the control build: the lowest nonzero code word named over a UE
     vl dcu_bdat "+define+CCV_CTL_BDAT_CE_FIRST" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
+  dcu_bdat_c2)   # the control build: the second-answer flop set on any nonzero code word, UE too
+    vl dcu_bdat "+define+CCV_CTL_BDAT_CE2_ANY" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
   dcu_bctl_wds)   # the control build: a fill's write takes the next buffer's line (DI-88)
     vl dcu_bctl "+define+CCV_CTL_BCTL_WDSEL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
