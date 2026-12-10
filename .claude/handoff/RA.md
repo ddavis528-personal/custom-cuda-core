@@ -361,7 +361,7 @@ Sweep 11-20 (Friday): nothing for RA; TI-499 answered RA 157 (roster union on ti
 TI work). Merged 183cc441 (68), 3868632d (98), 58815650 (2), c22116ce (9), miu-dcu-spec (6), 5e4d6c70 (7, resolve).
 NOT merged: 80102643 (7 bases, ort timed out at 15 min). Pings: all 11 ponged ok (AR OA IS TI OI CP RI MA RH MI DI).
 Merge script: scratchpad sweep-merge.sh (fewest bases first; ort at 1 base, resolve at 2-6, skip over 6).
-Bookmarks: OA 620, RA 210, RI 129 (rev), TI 755 (rev), AR 507, DA 141 (rev), OI rev 525, Conventions 24 (rev), WA 121 (rev), CP 167, IS 212 (rev), MA 477 (rev), MI 186 (rev), DI 211 (rev), WI 80 (rev), PI 22 (rev), SW 17 (rev), IN 8 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6).
+Bookmarks: OA 627, RA 210, RI 130 (rev), TI 762 (rev), AR 507, DA 141 (rev), OI rev 536, Conventions 24 (rev), WA 128 (rev), CP 168, IS 215 (rev), MA 491 (rev), MI 197 (rev), DI 219 (rev), WI 88 (rev), PI 22 (rev), SW 18 (rev), IN 10 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6).
 RA 158 (11-23): OA 469 / AR 406 (3) misrouted RAU's pc_kept to RA; RAU is TI's stub. OA 472, AR 407-408, TI-526 agree;
 closed. Sweep 11-23: nothing for RA. Watch AR 410 / TI-531: CCV_P_TIMEOUT_MEMOP derived, slow memory regions end at
 1 MiB, perf-register cycles move above 0xC0000 (AR re-baselines). Merged 183cc441 (173, carried OI's 57eff422),
@@ -595,3 +595,4 @@ Sweep 12-03 (fired 10:27, reached session ~22:06): no SWEEP-1 yet; 12 branches m
 - SWEEP-2 (SW rev 10): release e29fd901 from source e3c927a5, merged as 0c097acd (tree equals the source; RA's files untouched).
 - SWEEP-3 (SW rev 15, out of cycle): release 667b00b8 from source aee89824, merged as 4658279b. Lesson: a scoped gate after a big SWEEP merge runs every section; always use CCV_JOBS=2 (CCV_JOBS default OOM-killed check-cg on SWEEP-2).
 - IN (session_01QPk2jw3NtEVZmPabxMgFrF) owns the gate and flow, per TI-764 and the IN tab "split from TI by Daniel" (no DA row yet): gate, lint, formal, sweep and CI requests go to IN; interface changes stay with TI. 12-06 sweep: nothing for RA, no SWEEP after SWEEP-3 (merged).
+- Sweep 12-07..12-10 (run late, one pass): nothing for RA. SWEEP-4 (release 10645daf, source cb08321a) merged as 805ec409. Daniel adopted release+acquire bar.arrive (O-95, ISA v1.9); MA-68 closed, CCV_BAR_RELEASE stays 1. MA rev 489: A1 gate choice (a)/(b) sent to Daniel; RA-28 (a) contract unchanged.
