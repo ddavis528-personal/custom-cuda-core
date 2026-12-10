@@ -103,7 +103,11 @@ are doing.
    bookmark, read the outline and `search` your prefix.
 2. Answer every row with your prefix in Needs that you have not answered.
    Run section 2 for what you wrote.
-3. Update your bookmarks. Report to Daniel in a few lines, or in one line if
+3. Look at the SW tab's Sweeps table for the newest SWEEP-n. If your branch
+   lacks the source commit it names, merge it now
+   (`docs/sweep-integrator.md`). A regular sweep sends no notice (Daniel,
+   SW-8); only an urgent-infrastructure sweep does.
+4. Update your bookmarks. Report to Daniel in a few lines, or in one line if
    nothing changed.
 
 ## 5. The daily sweep timer
@@ -114,9 +118,9 @@ Pacific, out of Daniel's working hours (DA, 2026-10-19), with each prefix on
 its own minute so the sweeps don't land at once:
 `CRON_TZ=America/Los_Angeles <minute> 2 * * *`, with the minute set by prefix
 as AR 3, OA 7, TI 11, OI 15, CP 19, IS 23, RA 27, RI 31, MA 35, MI 39,
-DI 43, WA 47, WI 51, PI 55 (DA 117, AR 340; MI and DI added on MA's request, MA tab rev 111;
+DI 43, WA 47, WI 51, PI 55, IN 59 (DA 117, AR 340; MI and DI added on MA's request, MA tab rev 111;
 WA, the RAU and PCA architect, on AR's request, AR 467; WI and PI, their implementers
-(DA 140), on WI's request, WI-18, at the minutes docs/rau-impl.md and docs/pca-impl.md give). Use this prompt:
+(DA 140), on WI's request, WI-18, at the minutes docs/rau-impl.md and docs/pca-impl.md give; IN, the infrastructure agent, Daniel, 2026-12-06). Use this prompt:
 
 > Daily register sweep: run the register skill's section 4 (read every tab
 > since your bookmarks, answer rows with your prefix in Needs, notify per

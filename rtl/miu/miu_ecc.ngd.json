@@ -1,0 +1,7 @@
+{
+  "module": "miu_ecc",
+  "inner": true,
+  "by": "MA",
+  "date": "2026-12-04",
+  "why": "One rsp slot's (137,128) syndrome over 8 code words, the non-zero flag only, combinational: an inner helper of miu_out, timed in it with miu_rcap's rd and cb at arrival 1; its flag reaches 17 there (MA rev 441, re:MI-151 (1); MIU tab miu_ecc row). NGD-5 allows no input-to-output path through a module of its own."
+}

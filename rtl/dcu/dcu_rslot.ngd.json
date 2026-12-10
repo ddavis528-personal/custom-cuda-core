@@ -1,0 +1,83 @@
+{
+  "module": "dcu_rslot",
+  "ports": {
+    "sl_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rslot inputs from dcu_bdat and dcu_rarb)",
+      "date": "2026-12-04",
+      "why": "Flops on the other side: dcu_rarb's slot flops and its lead, dcu_bdat's flop behind the macro, dcu_fill's buffers; the select's fanout over the 1,105 routed bits and the 12:1 AND-OR inside (the tab's row: arrival 0)."
+    },
+    "sv_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rslot inputs from dcu_bdat and dcu_rarb)",
+      "date": "2026-12-04",
+      "why": "Flops on the other side: dcu_rarb's slot flops and its lead, dcu_bdat's flop behind the macro, dcu_fill's buffers; the select's fanout over the 1,105 routed bits and the 12:1 AND-OR inside (the tab's row: arrival 0)."
+    },
+    "ssel_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rslot inputs from dcu_bdat and dcu_rarb)",
+      "date": "2026-12-04",
+      "why": "Flops on the other side: dcu_rarb's slot flops and its lead, dcu_bdat's flop behind the macro, dcu_fill's buffers; the select's fanout over the 1,105 routed bits and the 12:1 AND-OR inside (the tab's row: arrival 0)."
+    },
+    "srid_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rslot inputs from dcu_bdat and dcu_rarb)",
+      "date": "2026-12-04",
+      "why": "Flops on the other side: dcu_rarb's slot flops and its lead, dcu_bdat's flop behind the macro, dcu_fill's buffers; the select's fanout over the 1,105 routed bits and the 12:1 AND-OR inside (the tab's row: arrival 0)."
+    },
+    "bq_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rslot inputs from dcu_bdat and dcu_rarb)",
+      "date": "2026-12-04",
+      "why": "Flops on the other side: dcu_rarb's slot flops and its lead, dcu_bdat's flop behind the macro, dcu_fill's buffers; the select's fanout over the 1,105 routed bits and the 12:1 AND-OR inside (the tab's row: arrival 0)."
+    },
+    "fdata_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rslot inputs from dcu_bdat and dcu_rarb)",
+      "date": "2026-12-04",
+      "why": "Flops on the other side: dcu_rarb's slot flops and its lead, dcu_bdat's flop behind the macro, dcu_fill's buffers; the select's fanout over the 1,105 routed bits and the 12:1 AND-OR inside (the tab's row: arrival 0)."
+    },
+    "fchk_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rslot inputs from dcu_bdat and dcu_rarb)",
+      "date": "2026-12-04",
+      "why": "Flops on the other side: dcu_rarb's slot flops and its lead, dcu_bdat's flop behind the macro, dcu_fill's buffers; the select's fanout over the 1,105 routed bits and the 12:1 AND-OR inside (the tab's row: arrival 0)."
+    },
+    "fmiss_cc06h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_rslot inputs from dcu_bdat and dcu_rarb)",
+      "date": "2026-12-04",
+      "why": "Flops on the other side: dcu_rarb's slot flops and its lead, dcu_bdat's flop behind the macro, dcu_fill's buffers; the select's fanout over the 1,105 routed bits and the 12:1 AND-OR inside (the tab's row: arrival 0)."
+    },
+    "req_id_cc07h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "read_data_cc07h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "hit_cc07h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "mlc_miss_cc07h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    },
+    "check_bits_cc07h": {
+      "required": 0.0,
+      "by": "MA (DCU tab rev 212, port NGD budget rows: dcu_cap, dcu_btag, dcu_bdat, dcu_rarb, dcu_rslot, dcu_fix, dcu_err outputs; dcu_rarb slot-guarantee level to ccv_dcu_miu)",
+      "date": "2026-12-04",
+      "why": "Straight from flops; a flop that also feeds logic inside has a (* keep *) copy for the port (the tab's rows, budget 0)."
+    }
+  }
+}
