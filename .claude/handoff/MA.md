@@ -37,8 +37,10 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 621, IS 215, CP 167, OI 527, RA 210, RI 129, MA 491,
-DA 141, MI 197, WA 121, DI 218, TI 762, AR 507, SW 17 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 491,
+DA 141, MI 197, WA 128, DI 219, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
+DI-176: cm128 (a) both models on a25668564 finished 13,012,784, no CHECK; DI
+asks MI to rerun the 7.87M hang on a DCU at/past a25668564 (nothing for MA). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
