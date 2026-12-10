@@ -44,6 +44,9 @@ case "$unit" in
       "$PWD/test/miu/rec_top.sv" "$PWD/test/miu/rec_tb.cpp" ;;
   miu_ext)
     vl miu_ext "--trace-max-width 8192" "" "$PWD/rtl/miu/miu_ext.sv" "$PWD/test/miu/ext_tb.cpp" ;;
+  miu_out)   # with its inner helper miu_ecc (MA rev 441 (1))
+    vl miu_out "--trace-max-width 16384" "" "$PWD/rtl/common/ccv_common_secded_syn.sv" "$PWD/rtl/common/ccv_common_cr_nxt.sv" \
+      "$PWD/rtl/common/ccv_common_cr_cnt.sv" "$PWD/rtl/miu/miu_ecc.sv" "$PWD/rtl/miu/miu_out.sv" "$PWD/test/miu/out_tb.cpp" ;;
   miu_hitq)
     vl miu_hitq "" "" "$PWD/rtl/miu/miu_hitq.sv" "$PWD/test/miu/hitq_tb.cpp" ;;
   miu_rsp)

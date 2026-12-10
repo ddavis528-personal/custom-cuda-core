@@ -62,7 +62,7 @@ public:
     for (const char *n : {"credit_hold_other_bank", "slot_guar_held", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
-                          "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused", "rsp_id_at_r2", "rsp_r2_hit",
+                          "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused", "late_cmpl_sent", "late_cmpl_thr_wait", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
@@ -743,6 +743,14 @@ private:
   std::set<unsigned> fence_waited_;   ///< fences that waited on an unwritten store (AR-505)
   /// CCV_MIU_HOLD_STORE=n (model-only, default 0, off): each committed
   /// store's drain waits n cycles from its commit (MI-100 (14)).
+  /// The RTL's late-completion credit threshold (MA rev 459, re:MI-158 (3))
+  /// and its lagged count per completion slot, now and one and two cycles
+  /// back. A late completion is held on it by default (MA rev 466, on
+  /// MI-161's price: S1 +0.038%, coremark128 +0.27%); CCV_MIU_LATE_CMPL_THR=0
+  /// sends past it, binning the cycles it would hold.
+  static constexpr unsigned kLateCmplThr = 3;
+  std::array<std::array<unsigned, 3>, ccv::kMiuPipes> cr_hist_{};
+  const bool late_cmpl_thr_on_ = [] { const char *v = std::getenv("CCV_MIU_LATE_CMPL_THR"); return !v || !*v || *v != '0'; }();
   const uint64_t hold_store_ = [] { const char *v = std::getenv("CCV_MIU_HOLD_STORE"); return v ? std::strtoull(v, nullptr, 0) : 0ull; }();
   std::unordered_map<uint64_t, uint64_t> commit_at_;   ///< a held store's commit cycle, by identity
   /// A load's fault, held to its L1 contract cycle (V-44).
@@ -1602,12 +1610,29 @@ private:
       for (const Q &q : to_rcu_) if (q.tid == tid) return true;
       return false;
     };
+    // MA rev 459 (re:MI-158 (3)): the RTL's miu_late picks a late
+    // completion from miu_out's credit count two cycles before it launches,
+    // at a threshold of CCV_MIU_LATE_CMPL_THR (3). A cycle a late one could
+    // leave here but that lagged count is under 3 is binned
+    // (late_cmpl_thr_wait); with the knob set, it waits, to price the hold.
+    for (unsigned s = 0; s < ccv::kMiuPipes; ++s) {
+      cr_hist_[s][2] = cr_hist_[s][1];
+      cr_hist_[s][1] = cr_hist_[s][0];
+      cr_hist_[s][0] = credits(c.miu_ooe, s);
+    }
+    uint64_t thr_binned = 0;   // slots binned this cycle
+    auto thrHeld = [&](unsigned slot) {
+      if (cr_hist_[slot][2] >= kLateCmplThr) return false;
+      if (!(thr_binned >> slot & 1u)) { thr_binned |= 1ull << slot; pbin("late_cmpl_thr_wait"); }
+      return late_cmpl_thr_on_;
+    };
     auto drain = [&](std::deque<Q> &q, unsigned chan) {
       for (auto it = q.begin(); it != q.end();)
         if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid)) &&
             !(chan == c.miu_ooe && replayLate(it->tid)) &&
-            !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow()))) {
-          if (chan == c.miu_ooe) sendCmpl(it->slot, it->msg, it->tid);
+            !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow())) &&
+            !(chan == c.miu_ooe && thrHeld(it->slot))) {
+          if (chan == c.miu_ooe) { sendCmpl(it->slot, it->msg, it->tid); pbin("late_cmpl_sent"); }
           else if (chan == c.miu_rcu) sendRcu(it->slot, it->msg, it->tid);
           else send(chan, it->slot, it->msg, it->tid);
           it = q.erase(it);

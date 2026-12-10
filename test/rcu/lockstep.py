@@ -56,7 +56,7 @@ NSLOTS = len(set(re.findall(r"\booe_rcu_issue_s(\d+)_valid\b", open(PORTS).read(
 CLOCK = "core_clk"
 # RCU's Q-53 checkers, bound into ccv_rcu in every replay: the module, then its bind.
 Q53 = ("test/rcu/rcu_q53_chk.sv", "test/rcu/rcu_q53_bind.svh")
-Q53C = ("arrival", "pair", "rzero", "pzero", "rdup", "iso")
+Q53C = ("arrival", "pair", "rzero", "pzero", "rdup", "iso", "dm", "dmgap", "rcr", "dead")
 
 
 def port_dirs():
@@ -379,10 +379,13 @@ module rcu_ls_tb;
   // demotion launch with nothing paired; rzero, pzero and rdup force a
   // restore map onto the block's ports naming the zero GPR row, the zero
   // predicate (RA rev 140 (7)), or one row twice; iso
-  // forces one naming rows 0-15, which the kernel then reads unrestored.
+  // forces one naming rows 0-15, which the kernel then reads unrestored;
+  // dm, dmgap, rcr and dead, on a migration's dump, as each says below.
   string q53c = "";
   logic  q53p = 1'b0;
   int    q53t = -1;
+  int    q53n = 0;
+  logic [4:0] q53r;
   task automatic rcu_q53_ctl(input int t);
     if (q53c == "arrival") begin
       if (q53t < 0 && q53p && !dut.rcu_ooe_done_s5_valid) begin
@@ -390,6 +393,39 @@ module rcu_ls_tb;
         force dut.rcu_ooe_done_s5_valid = 1'b1;
       end else if (q53t >= 0 && t == q53t + 1) release dut.rcu_ooe_done_s5_valid;
       q53p = dut.rcu_ooe_done_s5_valid;
+    end
+    // dm: the second demotion row's payload names the next row instead.
+    if (q53c == "dm") begin
+      if (q53t < 0 && q53p && ++q53n == 2) begin
+        q53t = t;
+        q53r = dut.g_orow_cr04h + 5'd1;
+        force dut.g_orow_cr04h = q53r;
+      end else if (q53t >= 0 && t == q53t + 1) release dut.g_orow_cr04h;
+      q53p = dut.rcu_pca_mig_valid;
+    end
+    // dmgap: after a demotion's third row the engine wants nothing for five
+    // cycles (its wake-count-zero flop held low), with +q53_idle_r=4.
+    if (q53c == "dmgap") begin
+      if (q53t < 0 && dut.rcu_pca_mig_valid && ++q53n == 3) begin
+        q53t = t;
+        force dut.u_mig.dm_wz_cr02h = 1'b0;
+      end else if (q53t >= 0 && t == q53t + 5) release dut.u_mig.dm_wz_cr02h;
+    end
+    // rcr: the first restore credit withheld, so a write goes uncredited.
+    if (q53c == "rcr") begin
+      if (q53t < 0 && dut.pca_rcu_mig_credit) begin
+        q53t = t;
+        force dut.g_pcr_cr04h = 1'b0;
+      end else if (q53t >= 0 && t == q53t + 1) release dut.g_pcr_cr04h;
+    end
+    // dead: a credit two cycles after the first restore row's valid, before
+    // any write: a live row's credit with no write, popped as if dead.
+    if (q53c == "dead") begin
+      if (q53t < 0 && q53p) begin
+        q53t = t + 1;
+      end else if (q53t >= 0 && t == q53t) force dut.g_pcr_cr04h = 1'b1;
+      else if (q53t >= 0 && t == q53t + 1) release dut.g_pcr_cr04h;
+      q53p = dut.pca_rcu_mig_valid;
     end
     if (q53c == "pair") begin
       if (t == 40) force dut.u_mig.dl_cr02h = 1'b1;
@@ -511,7 +547,7 @@ def main():
                          "gate's first sleep finds the model busy; row flips a bit of the first "
                          "written row's value; lead holds the RTL's credits a cycle ahead of the "
                          "model's (--credit-lead 1), so the strict credit compare must fail; "
-                         "arrival, pair, rzero, pzero, rdup and iso force a fault the Q-53 checker of that "
+                         "arrival, pair, rzero, pzero, rdup, iso, dm, dmgap, rcr and dead force a fault the Q-53 checker of that "
                          "name must report (rcu_q53_ctl in the testbench)")
     ap.add_argument("--watch", action="append", default=[], metavar="PATH",
                     help="print a signal under ccv_rcu (e.g. u_pred.g_row[6].pq_cr02h) at each change, "
@@ -560,9 +596,15 @@ def main():
                     f.write("%0*x\n" % ((iw + 3) // 4, pack(s, ins, widths)))
             # Assertions report and the replay runs on, so the outputs are
             # compared to the end; each failing assertion is named once.
+            # A dump's own plusargs, beside it (<dump>.plus): +q53_idle_r=K
+            # for a run whose OOE held its idle-R rule (rcu_q53_chk).
+            plus = os.path.splitext(d)[0] + ".plus"
+            plus = open(plus).read().split() if os.path.exists(plus) else []
             r = subprocess.run([exe, "+n=%d" % len(snaps), "+base=" + base, "+verilator+error+limit+1000000"]
+                               + plus
                                + (["+vcd"] if a.vcd else []) + (["+noinit"] if a.control == "init" else [])
-                               + (["+q53ctl=" + a.control] if a.control in Q53C else []),
+                               + (["+q53ctl=" + a.control] if a.control in Q53C else [])
+                               + (["+q53_idle_r=4"] if a.control == "dmgap" else []),
                                capture_output=True, text=True)
         asserts = {}
         for m in re.finditer(r"\[(\d+)\] %Error: (\S+): Assertion failed in (\S+)", r.stdout + r.stderr):
@@ -577,6 +619,8 @@ def main():
         for line in r.stdout.splitlines():
             if line.startswith("WATCH "):
                 print("%s: %s" % (d, line))
+            if line.startswith("RCU-Q53 "):   # the checker's measures, not a result line
+                print("%s (q53): %s" % (d, line[8:]))
         if "RCU-LS done" not in r.stdout:
             print("%s: replay stopped:\n%s" % (d, (r.stdout + r.stderr)[-1500:]))
             fail = 1

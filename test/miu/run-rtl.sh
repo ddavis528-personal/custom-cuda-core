@@ -21,6 +21,11 @@
 #     (word select, byte align, O-80's sized fill, chwidth's mask: the model's
 #     dataMsg lane rule); controls early (taken with the lead), nofill,
 #     nomask and line (every lane's line from rsp slot 0),
+#   miu_out: test/miu/out_tb.cpp, R2 and ccv_miu_ooe_cmpl's one driver (a
+#     first pass's hit or a record's late completion per slot, the syndrome's
+#     withhold through miu_ecc, the per-slot credit count and cr); controls
+#     collide (a late one on a hit's slot), stall (a valid at count 0),
+#     noflag (the syndrome ignored) and late (miu_late's payload a cycle late),
 #   miu_rsp: test/miu/rsp_tb.cpp, R1 of a first pass's hit (data valid when
 #     every active group hit, the echo and lane-map reads, line selects),
 #     and a hitting pass's data on its memop's slot (merged per memop, the
@@ -187,6 +192,11 @@ control miu_late nobusy
 control miu_late nomlc
 control miu_late nocredit
 control miu_late early
+bench miu_out test/miu/cg-build.sh miu_out "$B/miu_out" -- "$B/miu_out/tb"
+control miu_out collide
+control miu_out stall
+control miu_out noflag
+control miu_out late
 bench miu_pass test/miu/cg-build.sh miu_pass "$B/miu_pass" -- "$B/miu_pass/tb"
 control miu_pass young
 control miu_pass order
