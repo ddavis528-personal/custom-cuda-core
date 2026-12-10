@@ -245,6 +245,7 @@ job_iface() {
   run "sweep merge fixture fails closed" sh -c 'h=$(git status --porcelain); ! TMPDIR=/nonexistent/ccv tools/sweep-merge.sh --selftest >/dev/null 2>&1 && [ "$(git status --porcelain)" = "$h" ]'
   run "sweep integrator drops a conflict; pushes carry a release" ./tools/check-sweep.sh
   run "resumed gate carries only what passed on this tree" python3 tools/gate-resume.py --selftest
+  run "heavy sections never side by side; overlap caught" python3 tools/gate-apart.py --selftest
   run "register notices carry SWEEP-n and SW-n" python3 .claude/skills/register/notice.py selftest
 }
 
@@ -626,7 +627,18 @@ for j in $ORDER; do
   declare -F "job_$j" >/dev/null || { echo "verify: no job_$j"; exit 2; }
 done
 [ "$(echo $ORDER | wc -w)" = "$(echo $START | wc -w)" ] || { echo "verify: ORDER and START differ"; exit 2; }
-declare -A state=() t0=() job=()
+declare -A state=() t0=() job=() ts0=()
+# Sections never side by side (SW-7): tools/heavy-units.json's "sections",
+# under CCV_HEAVY_SERIAL (on by default); each other section keeps CCV_JOBS.
+APART=$(python3 tools/gate-apart.py sections) || { echo "verify: no heavy sections list"; exit 2; }
+apart_busy() {
+  local p
+  case " $APART " in *" $1 "*) ;; *) return 1 ;; esac
+  for p in "${!job[@]}"; do
+    [ "${job[$p]}" != "$1" ] && case " $APART " in *" ${job[$p]} "*) return 0 ;; esac
+  done
+  return 1
+}
 # On an interrupt, every job and what it started.
 killtree() { local c; for c in $(pgrep -P "$1"); do killtree "$c"; done; kill "$1" 2>/dev/null; }
 trap 'for p in "${!job[@]}"; do killtree "$p"; done' EXIT
@@ -634,7 +646,7 @@ trap 'exit 130' INT TERM
 
 start_job() {
   local j=$1
-  state[$j]=run; t0[$j]=$SECONDS
+  state[$j]=run; t0[$j]=$SECONDS; ts0[$j]=$EPOCHREALTIME
   ( fail=0; "job_$j"; exit $fail ) >"$LOGS/$j.log" 2>&1 </dev/null &
   job[$!]=$j
 }
@@ -718,7 +730,7 @@ flush
 while :; do
   for j in $START; do
     [ "${#job[@]}" -lt "$JOBS" ] || break
-    if [ "${state[$j]}" = wait ] && ready "$j"; then start_job "$j"; fi
+    if [ "${state[$j]}" = wait ] && ready "$j" && ! apart_busy "$j"; then start_job "$j"; fi
   done
   [ "${#job[@]}" = 0 ] && break
   pid=""; wait -n -p pid "${!job[@]}"; rc=$?
@@ -726,11 +738,17 @@ while :; do
   j=${job[$pid]}; unset "job[$pid]"
   state[$j]=done
   printf '  [%s: %ds]\n' "$j" $((SECONDS - ${t0[$j]})) >>"$LOGS/$j.log"
+  echo "$j ${ts0[$j]} $EPOCHREALTIME" >>"$LOGS/spans"
   [ "$rc" = 0 ] && outcome[$j]=pass || { outcome[$j]=fail; fail=1; }
   echo "$j ${outcome[$j]} $(sha256sum "$LOGS/$j.log" | cut -c1-64)" >>"$LOGS/progress"
   clean_done
   flush
 done
+# What ran, not the scheduler's word: two listed sections' spans never meet.
+if [ -n "$APART" ]; then
+  section "heavy sections apart (SW-7)"
+  run "heavy sections apart" python3 tools/gate-apart.py check "$LOGS/spans"
+fi
 for j in $ORDER; do
   [ "${state[$j]}" = done ] || { printf '\n== %s ==\n  -> never ran: waits on %s\n' "$j" "${after[$j]:-}"; fail=1; }
 done
