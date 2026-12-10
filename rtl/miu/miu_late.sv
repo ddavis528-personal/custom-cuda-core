@@ -105,7 +105,8 @@ module miu_late #(
   output logic [NS*TW-1:0]   rt_cm05h,      // rob_tag
   output logic [NS*DW-1:0]   dr_cm05h,      // done_row
   output logic [NS*IW-1:0]   ri_cm05h,      // rs_idx
-  output logic [NS*NL-1:0]   lm_cm05h       // lane_mask (the issue mask)
+  output logic [NS*NL-1:0]   lm_cm05h,      // lane_mask (the issue mask)
+  output logic               dl_cm04h       // the pick's lead: miu_out's valid enable (CG-5)
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -164,11 +165,20 @@ module miu_late #(
   // A done record not freed last cycle: it stands from the cycle after dn
   // rises until the cycle after the free, so the pick's flops open exactly
   // on the pick, the cycle after (its valid clears) and while one waits.
+  // Its (* keep *) copy leaves for miu_out, whose valid flops open on it a
+  // cycle later (when cv may stand), so the port's flop starts no path in.
   logic dl_q_cm04h;
+  (* keep *) logic dlo_q_cm04h;
   always_ff @(posedge miu_core_clk) begin
-    if (rst_r01h) dl_q_cm04h <= 1'b0;
-    else dl_q_cm04h <= |(dn_cm04h & ~fx_q_cm04h);
+    if (rst_r01h) begin
+      dl_q_cm04h  <= 1'b0;
+      dlo_q_cm04h <= 1'b0;
+    end else begin
+      dl_q_cm04h  <= |(dn_cm04h & ~fx_q_cm04h);
+      dlo_q_cm04h <= |(dn_cm04h & ~fx_q_cm04h);
+    end
   end
+  assign dl_cm04h = dlo_q_cm04h;
 
   // ---- 04: the pick, per slot ----------------------------------------------
   logic [NS-1:0] cv_q_cm04h;

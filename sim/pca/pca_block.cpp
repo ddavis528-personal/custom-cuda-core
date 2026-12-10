@@ -24,8 +24,8 @@
 // block runs the core at the 9-cycle loop (Config::comb false) until TI's
 // sender mode lands (PI-5 (1)); CCV_PCA_STATS names the mode.
 //
-// Not wired yet: makePca under CCV_PCA_IMPL and this file in blocks.list are
-// TI's task 118 (PI-1); until then the model runs in its unit tests only.
+// Wired by TI (PI-1, TI-754): CCV_PCA_IMPL=model selects this model through
+// makePca; the stub stays the default until the model passes M0.
 //===----------------------------------------------------------------------===//
 #include "stub.h"
 #include "pca_core.h"
@@ -186,7 +186,15 @@ private:
     P::Out out;
     core_.cycle(now_, in, out);
 
-    if (out.take_cmd) take(c.rau_pca_mig, 0);
+    if (out.take_cmd) {
+      // A restore starts a fresh ue record (RI-87; kernel.h's ue_rows): a
+      // testbench record no block reads. A dead warp's command has none.
+      if (in.cmd && in.cmd->dir == 1) {
+        auto it = k_.parked.find(in.cmd->warp);
+        if (it != k_.parked.end()) it->second.ue_rows = 0;
+      }
+      take(c.rau_pca_mig, 0);
+    }
     if (out.take_row) {
       const Receiver::Msg m = take(c.rcu_pca, 0);
       const unsigned w = unsigned(get(m.payload, c.rcu_pca, "warp_id"));
@@ -215,6 +223,8 @@ private:
       put(m, c.pca_rcu, "mig_row", out.row->row);
       for (unsigned l = 0; l != P::kLanes; ++l) m.set(dl + 32 * l, 32, out.row->data[l]);
       send(c.pca_rcu, 0, m, makeUid(IdClass::kNone, 0));
+      // Sent as read with a ue (F3): RCU's restore check skips this row (RI-87).
+      if (out.row->ue) k_.parked[out.row->warp].ue_rows |= 1u << out.row->row;
     }
     if (out.div) {
       Bits m = msgOf(c.pca_fet);

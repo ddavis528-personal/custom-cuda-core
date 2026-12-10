@@ -681,6 +681,7 @@ TEST(ecc_two_slices_two_ce) {
   Bench b = demoteRestore(c, 4, 8, 40);
   if (!b.clean()) return firstFail(b);
   EXPECT(b.core.stats().ce == 2, "two corrected slices, two ce");
+  for (auto &x : b.rows_out) EXPECT(!x.r.ue, "a corrected row marked ue");
   return "";
 }
 
@@ -699,6 +700,13 @@ TEST(ecc_ue_stops_restore) {
   const auto s = b.sendTimes(4);
   EXPECT(s.size() <= 7, "rows after the bad one");
   for (auto &x : b.rows_out) EXPECT(x.r.row <= 6, "a row past the bad row");
+  // The ue row, and only it, goes out marked (Kernel::Parked::ue_rows; RI-87).
+  unsigned marked = 0;
+  for (auto &x : b.rows_out) {
+    EXPECT(x.r.ue == (x.r.warp == 4 && x.r.row == 6), "a row's ue mark");
+    marked += x.r.ue;
+  }
+  EXPECT(marked == 1, "the ue row went out unmarked");
   const long d = b.doneAt(4, 1);
   EXPECT(d > 0, "no ue done");
   bool ue_done = false;

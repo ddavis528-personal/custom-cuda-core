@@ -18,7 +18,8 @@
 #   dcu_bdat: test/dcu/bdat_tb.cpp, one bank's read side (the flop behind the
 #            macro, the recomputed check bits, the CE/UE event; DI-85, DI-87),
 #            and its controls noxor (the stored check bits left out of the
-#            syndrome) and cefirst (a CE named over a UE), which must fail
+#            syndrome), cefirst (a CE named over a UE) and ce2any (a UE asking
+#            for a CE's second answer), which must fail
 #   dcu_mshr: test/dcu/mshr_tb.cpp, one bank's miss buffers (merge, allocate,
 #            wait, bank order, the MLC offers and their payload, a fill's
 #            entry read, other banks' fills and frees), built at banks 0 and
@@ -26,6 +27,23 @@
 #            (dcu-miss-reorder) and early (a miss offered at its own D2, not
 #            a cycle on: DI-66), which must fail, and twolook (two live lookups to
 #            the bank, MIU's pass-wins-bank), which must fail mshr_one_lookup
+#   dcu_rslot: test/dcu/rslot_tb.cpp, one rsp slot's 12:1 route (DCU tab
+#            rev 216: the banks' flops behind the macro and the fill
+#            buffers into the payload, behind dcu_rarb's lead), and its
+#            control nolead (CCV_CTL_RSLOT_NO_LEAD), which must fail
+#   dcu_rarb: test/dcu/rarb_tb.cpp, the response slots at D3 and the
+#            re-read's go at L-5 (DCU tab rev 216, MA-67; DI-142 to DI-148:
+#            own-slot answers, then aged late answers, fill answers oldest
+#            buffer first, the other late answers; a slot's credit checked
+#            after the choice; the go's slot and its promise), and its
+#            control rbf (CCV_CTL_RARB_REREAD_BEFORE_FILL), which must fail
+#   dcu_park: test/dcu/park_tb.cpp, one bank's parked answers (DCU tab rev
+#            219, "Where the park, pin and level sit"; DI-153's write stages:
+#            the entries, the merge, the re-read request and its go, the cap,
+#            the old bit, the pins with their write-in rows), at the params'
+#            k + i, and at k + i = 6 with the cap seen a cycle late (R = 7,
+#            DI-153 (5)); its controls pinbypass (park-pin-bypass) and capce
+#            (park-cap-ignores-ce), which must fail
 #   dcu_fill_mpick: test/dcu/mpick_tb.cpp, dcu_fill's cross-bank picks
 #            (g_mpick, folded in from dcu_mpick: DI-67) (the retry grant
 #            and its D2 port, the MLC send, its credits and payload), and its
@@ -86,8 +104,11 @@ control dcu_bctl unheld
 control dcu_bctl nomargin
 # Tag-stale marking off in the RTL and the model (DI-70): a lookup reads a
 # way its line has left, which the bench's access check must catch.
+# (The assertions off: once the bench has diverged, the outcomes it drives
+# no longer fit the RTL, and bctl_outcome_d3 would stop the run before its
+# count; the access check is the first mismatch either way.)
 test/dcu/cg-build.sh dcu_bctl_nst "$B/dcu_bctl_nst" >"$B/dcu_bctl_nst.build.log" 2>&1
-control dcu_bctl_nst nostale
+control dcu_bctl_nst nostale +ccv_assert_off=1
 # The stale window W alone in the RTL and the model, where dcu_btag writes
 # the tag at W+1 (DI-72): a lookup reads its old tag at W+1, and the access
 # check must catch it.
@@ -99,6 +120,12 @@ control dcu_bctl_nrw narrow
 # bctl_outcome_d3 names it first).
 test/dcu/cg-build.sh dcu_bctl_mcm "$B/dcu_bctl_mcm" >"$B/dcu_bctl_mcm.build.log" 2>&1
 control dcu_bctl_mcm mc_mark --seed 1 --flood +ccv_assert_off=1
+# Reads on a fill's victim answer in the no-park window (DI-158, MA rev 465
+# (b)): the RTL's window off and the model's too, so that only the bench's
+# window check (no answer from a victim from its check to its write) must
+# catch it.
+test/dcu/cg-build.sh dcu_bctl_vhp "$B/dcu_bctl_vhp" >"$B/dcu_bctl_vhp.build.log" 2>&1
+control dcu_bctl_vhp victim_hit_parks
 # A control build or option the bench must fail with an assertion's name.
 asserts() {   # name, unit, assertion, bench options...
   local n=$1 u=$2 a=$3; shift 3
@@ -117,7 +144,9 @@ asserts rel_at_grant dcu_bctl_rel bctl_one_fill_per_way --seed 1
 # fill that yields every time (starved under a flood of port writes); a
 # credit the queue has no entry for.
 asserts port_nowait dcu_bctl_pnw bctl_ft_one_writer --seed 1
-asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 1 --flood
+# (seed 3: under seed 1 the bench's model, which never yields twice, hands
+# a slot back before the held bound, and bctl_fill_slot fires first)
+asserts always_yield dcu_bctl_ayl bctl_fill_held_wait --seed 3 --flood
 asserts credit_plus dcu_bctl bctl_port_overflow --seed 1 --flood --control credit_plus
 asserts rmw_rbw dcu_btag btag_rmw_rbw --control rmwrbw
 # A fill's write takes the next buffer's line (DI-88): the arrays' model
@@ -131,6 +160,8 @@ test/dcu/cg-build.sh dcu_bdat_nx "$B/dcu_bdat_nx" >"$B/dcu_bdat_nx.build.log" 2>
 control dcu_bdat_nx noxor
 test/dcu/cg-build.sh dcu_bdat_cf "$B/dcu_bdat_cf" >"$B/dcu_bdat_cf.build.log" 2>&1
 control dcu_bdat_cf cefirst
+test/dcu/cg-build.sh dcu_bdat_c2 "$B/dcu_bdat_c2" >"$B/dcu_bdat_c2.build.log" 2>&1
+control dcu_bdat_c2 ce2any
 for seed in 1 2 3; do
   bench "dcu_mshr seed $seed" test/dcu/cg-build.sh dcu_mshr "$B/dcu_mshr" -- "$B/dcu_mshr/tb" --seed $seed
 done
@@ -154,4 +185,34 @@ for seed in 1 2 3; do
 done
 control dcu_fill nowait
 control dcu_fill highest
+for seed in 1 2 3; do
+  bench "dcu_rslot seed $seed" test/dcu/cg-build.sh dcu_rslot "$B/dcu_rslot" -- "$B/dcu_rslot/tb" --seed $seed
+done
+# The slot's control build: its payload gated on last cycle's valid, not
+# dcu_rarb's lead; the payload must differ.
+test/dcu/cg-build.sh dcu_rslot_nl "$B/dcu_rslot_nl" >"$B/dcu_rslot_nl.build.log" 2>&1
+control dcu_rslot_nl nolead
+for seed in 1 2 3; do
+  bench "dcu_rarb seed $seed" test/dcu/cg-build.sh dcu_rarb "$B/dcu_rarb" -- "$B/dcu_rarb/tb" --seed $seed
+done
+# The arbiter's control build: a re-read's go while a fill answer is owed
+# (the DCU model's dcu-reread-before-fill); the gos must differ.
+test/dcu/cg-build.sh dcu_rarb_rbf "$B/dcu_rarb_rbf" >"$B/dcu_rarb_rbf.build.log" 2>&1
+control dcu_rarb_rbf rbf
+for seed in 1 2 3; do
+  bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
+done
+# k + i = 6 (R = 7, DI-153), the cap a cycle late as dcu_bctl takes it.
+PARK_G=-GNI=4 PARK_D=-DPARK_NE=6 \
+  bench "dcu_park k+i 6 cap lag" test/dcu/cg-build.sh dcu_park "$B/dcu_park6" -- "$B/dcu_park6/tb" --cap-lag 1
+test/dcu/cg-build.sh dcu_park_pb "$B/dcu_park_pb" >"$B/dcu_park_pb.build.log" 2>&1
+control dcu_park_pb pinbypass
+test/dcu/cg-build.sh dcu_park_nc "$B/dcu_park_nc" >"$B/dcu_park_nc.build.log" 2>&1
+control dcu_park_nc nocarry
+test/dcu/cg-build.sh dcu_park_nl "$B/dcu_park_nl" >"$B/dcu_park_nl.build.log" 2>&1
+control dcu_park_nl nolead
+test/dcu/cg-build.sh dcu_park_cc "$B/dcu_park_cc" >"$B/dcu_park_cc.build.log" 2>&1
+control dcu_park_cc capce
+test/dcu/cg-build.sh dcu_park_rc "$B/dcu_park_rc" >"$B/dcu_park_rc.build.log" 2>&1
+control dcu_park_rc rrce
 exit $fail
