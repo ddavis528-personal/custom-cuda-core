@@ -186,23 +186,17 @@ private:
     P::Out out;
     core_.cycle(now_, in, out);
 
-    if (out.take_cmd) {
-      // A restore starts a fresh ue record (RI-87; kernel.h's ue_rows): a
-      // testbench record no block reads. A dead warp's command has none.
-      if (in.cmd && in.cmd->dir == 1) {
-        auto it = k_.parked.find(in.cmd->warp);
-        if (it != k_.parked.end()) it->second.ue_rows = 0;
-      }
-      take(c.rau_pca_mig, 0);
-    }
+    if (out.take_cmd) take(c.rau_pca_mig, 0);
     if (out.take_row) {
       const Receiver::Msg m = take(c.rcu_pca, 0);
       const unsigned w = unsigned(get(m.payload, c.rcu_pca, "warp_id"));
-      // The record of what PCA holds, for the end-of-run check (not read by a block).
+      // The record of what PCA holds, for the end-of-run check (not read by a
+      // block), keyed by the warp's oracle, as every lifetime record is
+      // (WI-26 (1), TI-713): a reused context runs another warp.
       if (!out.drop_row) {
         std::array<uint32_t, kLanes> row{};
         for (unsigned l = 0; l != kLanes; ++l) row[l] = uint32_t(m.payload.get(dl + 32 * l, 32));
-        k_.parked[w].rows[unsigned(get(m.payload, c.rcu_pca, "mig_row"))] = row;
+        k_.parked[k_.orcIdx(w)].rows[unsigned(get(m.payload, c.rcu_pca, "mig_row"))] = row;
       }
     }
     if (out.take_div) {
@@ -214,7 +208,7 @@ private:
       const uint64_t up = get(m, c.fet_pca, "pc_upper");
       const unsigned lw = lp.width / kLanes;
       for (unsigned l = 0; l != kLanes; ++l)
-        k_.parked[w].lane_pc[l] = up << ccv::kWPcWindow | m.get(lp.lsb + l * lw, lw) << 1;
+        k_.parked[k_.orcIdx(w)].lane_pc[l] = up << ccv::kWPcWindow | m.get(lp.lsb + l * lw, lw) << 1;
     }
     if (out.row) {
       if (!can(c.pca_rcu, 0)) k_.fail("pca: the model sent a row with no credit on ccv_pca_rcu_mig");
@@ -223,8 +217,14 @@ private:
       put(m, c.pca_rcu, "mig_row", out.row->row);
       for (unsigned l = 0; l != P::kLanes; ++l) m.set(dl + 32 * l, 32, out.row->data[l]);
       send(c.pca_rcu, 0, m, makeUid(IdClass::kNone, 0));
-      // Sent as read with a ue (F3): RCU's restore check skips this row (RI-87).
-      if (out.row->ue) k_.parked[out.row->warp].ue_rows |= 1u << out.row->row;
+      // The restore's ue record (RI-87; kernel.h's ue_rows), by oracle: fresh
+      // at its row 0, which comes first (a restore's rows go in order) and
+      // after its direction-1 command, so no row of it is marked before; a
+      // row sent as read with a ue (F3) sets its bit, and RCU's restore
+      // check skips it.
+      Kernel::Parked &pk = k_.parked[k_.orcIdx(out.row->warp)];
+      if (out.row->row == 0) pk.ue_rows = 0;
+      if (out.row->ue) pk.ue_rows |= 1u << out.row->row;
     }
     if (out.div) {
       Bits m = msgOf(c.pca_fet);
