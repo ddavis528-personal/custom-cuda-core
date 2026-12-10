@@ -36,6 +36,35 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
 ## Open work, most urgent first
+0. IN GATE (scoped) 46c6cdf93 = 3d7f4a600 (red: ngd rarb av/fcnt, cg rarb
+   go/spq) + a37476a9f (lim = limb >> c, av 24.9) + 4afca44e1 (fcnt arrival 0,
+   MA rev 486 on DI-175) + 46c6cdf93 (spq enable without g_en; go waiver
+   floor 42, fill's F per DI-169 (a)). On green: close DI-175 in the DI tab,
+   and close/answer DI-174 items as they land. DI-174 (.322709, rev 215),
+   DI-175 (.324798, rev 217). fx = main after the ff.
+0. NOW: bundle on 003e6a5f5 = 621aa0e96 (DI-169/172 h=1 fill hold, model +
+   RTL; its gate stopped red: kernel = my TI-763 check read cm128-bounded/o
+   after line 1464 removed it; s1d = CCV-L23 on dcu_fill fpend (now cc04h)
+   and rarb HOLD_ONE_MORE (moved to gok)) + those fixes. Next: check-kernel
+   under dcu=model and the pair (job ckm, outs t29/ck-dcu.out, ck-pair.out)
+   for OI-330: repin DI's IMPL_PINS rows, look at uncaught DCU-model
+   controls (ue-answer-merge, miu-ignores-level, machine-check vadd6,
+   ue_recover); then one scoped gate; answer OI-330 in the DI tab.
+   DI-173 (.320994, rev 214): gemv-128 pair clean 26805 on DI trees (MI-164
+   hang not reproduced; recipe: CTA 0 cfg from the pinned launch.txt);
+   wait for MI's setup comparison.
+0. IN GATE f45335ab0 (scoped): 7ca85a7c0 dcu_park late age + asserts
+   (its first gate failed CG-4: per-entry 4-flop age gates) + 6d88acc2a
+   (0/1-step counters, one 49-flop gate; cg/ngd unit clean) + 5a3fc1c61
+   model per-slot fill hold (MA on DI-166). cm128 e=7 400k with it: 0 CHECK,
+   rsp-stage max 29 (was breach >52 at 365k). Trace checks for MA: (a) level
+   up on park age 11-14, new lookups only within 5 cycles of its rise (in
+   flight); (b) promisedfill 0 throughout. Debug patch t29/dbg-diff3.patch.
+   Next: DI-167 to MA (not TI first): (a), (b), rerun, R_f = 2 from the
+   fill-buffer turnaround >= 9 (4 bufs x 4 merges / 9), drain term
+   ceil(48/2)=24, bound 64 (beats-only gives R_f=4, fails require < LOOKUPS);
+   RTL dcu_rarb also holds every go on a timed fill: needs a per-slot count.
+   Keep CHECK at 52 until MA's value lands.
 0. PUSHED 8fb947405 (SCOPED PASS 11/31): SWEEP-3 source aee89824 merged
    (f93f759b5) + DCU park fixes under ECC inject (DI-164): (a) clean re-read
    retires an unmerged CE entry (ce_drop), (b) CE merges into a stay/in-flight
@@ -249,9 +278,10 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Pongs 11-27: OI and RH sender=stale; tell Daniel if still stale next Friday.
 
 ## Register bookmarks
-Sweep 12-05: MI 186, MA 467, AR 506, OA 620, TI 743, OI 524, DA 141, RA 210,
-RI 128, WA 102, IS 212, CP 167, WI 64, PI 19, SW 7 (SWEEP-1 src 99914fa7, in branch), Conventions 24.
+Sweep 12-06: MI 187, MA 479, AR 507, OA 620, TI 755, OI 525, DA 141, RA 210,
+RI 129, WA 121, IS 212, CP 167, WI 80, PI 22, SW 17 (SWEEP-3 src aee89824, in branch), Conventions 24,
+DI 212. IN tab (gate/flow owner since TI-764) not yet in the roster: find its node next sweep.
 MI-163 (answers DI-160: MIU holds as contracted, 2-cycle reaction = 8 lookups) to acknowledge in the next DI row; TI-740 checked: no hard-coded 32/215 in the model.
-DI tab last DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
+DI tab last DI-175 (m8yvbw8rqgz.324798, rev 217); DI-174 (.322709, rev 215); DI-173 (m8yvbw8rqgz.320994, rev 214); DI-172 (.320143, rev 213); DI-166 (.309728, rev 205); DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
 Sweep task trig_012HeCB5PRdC5uQzvjzTtU7g, 02:43 Pacific.

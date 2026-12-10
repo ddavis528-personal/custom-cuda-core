@@ -31,6 +31,10 @@ case "$unit" in
     vl dcu_rarb "" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_rbf)   # the control build: a re-read's go while a fill answer is owed
     vl dcu_rarb "+define+CCV_CTL_RARB_REREAD_BEFORE_FILL" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_h1)   # the control build: a fill holds every go one cycle past CCV_DCU_FILL_HOLD (DI-170)
+    vl dcu_rarb "+define+CCV_CTL_RARB_HOLD_ONE_MORE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_lu)   # the control build: the lead's fill answers left out of the go's count (DI-169 (a))
+    vl dcu_rarb "+define+CCV_CTL_RARB_LEAD_UNCOUNTED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_park)
     vl dcu_park "${PARK_G:-}" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_pb)   # the control build: the write-in rows not compared (park-pin-bypass)
@@ -41,6 +45,10 @@ case "$unit" in
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_NO_LEAD" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_cc)   # the control build: CE entries left out of the cap (park-cap-ignores-ce)
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_CAP_IGNORES_CE" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_ck)   # the control build: a CE entry kept past its second re-read, its pin leaked (park-ce-keeps)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_CE_KEEPS" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_nm)   # the control build: a read's CE written beside its lost entry (park-no-merge)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_NO_MERGE" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_rc)   # the control build: a re-read's CE ignored, its entry retired (park-reread-ce-retires)
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_REREAD_CE_RETIRES" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_bctl)
