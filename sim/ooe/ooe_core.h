@@ -2668,6 +2668,7 @@ public:
   const FreeVec &predFree() const { return pfree_; }
   unsigned rsEntries() const { return n_; }
   bool rsValid(unsigned e) const { return rs_[e].valid; }
+  bool rsSqPend(unsigned e) const { return rs_[e].sq_pend; }   ///< waiting on its branch squash's free (OA 633 (A))
   bool rsIssued(unsigned e) const { return rs_[e].valid && rs_[e].issued; }
   /// ooe_wake's age saturation (its AW of 5): a replay must come before it.
   static constexpr unsigned kWakeAgeMax = 31;

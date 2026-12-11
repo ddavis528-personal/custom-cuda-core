@@ -116,6 +116,7 @@ uint64_t current = 0;
 std::vector<uint8_t> hcol;        // the column flags' reference
 std::vector<uint8_t> kref;        // each entry's kind and class as allocated: the reference
 std::vector<int> etag;            // each entry's ROB entry as allocated, slot * D + index (-1: none)
+std::vector<uint8_t> sqd_last;    // the entries the decode found last cycle: ooe_rs frees them now
 unsigned long long tagged = 0, decoded = 0, sqf_os = 0, tag_cores = 0;
 // RS_NODEC=1: no squash decode (no mask, no lead), every squash free on
 // sqf_cq01h, the path the top keeps for the others' frees; the controls
@@ -134,7 +135,7 @@ uint16_t homeSlot(unsigned res) {
 
 struct Snap {
   std::vector<unsigned> ralloc, cidx;   // allocations in order; the entries completing
-  std::vector<uint8_t> rfree, hfree, grant, valid, dep, code, prod, fin, iss, wtl3, msd, cfin, sqf;
+  std::vector<uint8_t> rfree, hfree, grant, valid, dep, code, prod, fin, iss, wtl3, msd, cfin, sqf, pend;
   std::vector<uint8_t> kc;              // each entry's {class, kind} as ooe_wake's timers take it
   std::vector<uint16_t> home;           // and its issue slot, one-hot (RA-39 (c); trio_tb checks the payload)
   bool sq = false, cmpl = false, codes = false;
@@ -151,7 +152,7 @@ struct Snap {
 };
 Snap empty() {
   Snap y;
-  y.rfree.assign(N, 0); y.hfree.assign(N, 0); y.grant.assign(N, 0); y.valid.assign(N, 0); y.dep.assign(N * N, 0);
+  y.rfree.assign(N, 0); y.pend.assign(N, 0); y.hfree.assign(N, 0); y.grant.assign(N, 0); y.valid.assign(N, 0); y.dep.assign(N * N, 0);
   y.code.assign(N * N, 0); y.prod.assign(N, 0); y.fin.assign(N, 0); y.iss.assign(N, 0); y.wtl3.assign(N, 0);
   y.msd.assign(N, 0); y.cfin.assign(N, 0); y.sqf.assign(N, 0); y.kc.assign(N, 0); y.home.assign(N, 0);
   y.alb.assign(SA, 0); y.sqm.assign(SA * D, 0);
@@ -190,6 +191,7 @@ Snap snapCycle(const Core &c) {
     y.hfree[i] = i < w.hfree.size() && w.hfree[i];
     y.grant[i] = i < w.grant.size() && w.grant[i];
     y.valid[i] = c.rsValid(i);
+    y.pend[i] = c.rsSqPend(i);
     y.prod[i] = c.rsProduces(i);
     if (c.rsValid(i)) {
       const auto k = c.wakeKindClass(i);
@@ -311,6 +313,7 @@ void hook(const Core &c) {
     hcol.assign(N, 0);
     kref.assign(N, 0);
     etag.assign(N, -1);
+    sqd_last.assign(N, 0);
     clearAll(dut->req_cq01h, P);
     clearAll(dut->sq_e_cq00h, SA);
     clearAll(dut->sqm_cq01h, SA * D);
@@ -354,13 +357,16 @@ void hook(const Core &c) {
   // The squash's decode: the entries valid now (a - 1's) whose ROB entry
   // a's squash takes. ooe_rs frees them itself; sqf drives the rest of
   // the squash's frees (the model's others: an atomic's, optb's).
+  // The decode is registered (OA 633 (A)): what it finds now frees at
+  // the next edge, a + 1's frees in the model; sqf leaves out the entries
+  // it found last cycle, which ooe_rs frees now.
   std::vector<uint8_t> sqd(N, 0);
   if (y.tags && !nodec) {
     for (unsigned j = 0; j != N; ++j)
       if (pm.valid[j] && etag[j] >= 0 && y.sqm[unsigned(etag[j])]) {
         sqd[j] = 1;
         ++decoded;
-        if (!y.rfree[j] || (j < y.sqf.size() && !y.sqf[j])) fail("the squash takes an entry the model keeps", j, 0, 1, 0);
+        if (!n1.rfree[j] || (j < n1.sqf.size() && !n1.sqf[j])) fail("the squash takes an entry the model keeps", j, 0, 1, 0);
       }
     for (unsigned s2 = 0; s2 != SA; ++s2)
       for (unsigned b = 0; b != LD; ++b) setBit(dut->alb_cq01h, s2 * LD + b, (y.alb[s2] >> b) & 1u);
@@ -435,7 +441,7 @@ void hook(const Core &c) {
       }
   }
   for (unsigned j = 0; j != N; ++j) {
-    setBit(dut->sqf_cq01h, j, y.sqf[j] && !sqd[j] && control != "drop-squash-free");
+    setBit(dut->sqf_cq01h, j, y.sqf[j] && !sqd_last[j] && control != "drop-squash-free");
     setBit(dut->msd_cq01h, j, y.msd[j] && control != "no-msd");
     setBit(dut->cfin_cq01h, j, y.cfin[j]);
     frees += y.rfree[j];
@@ -502,12 +508,13 @@ void hook(const Core &c) {
       const bool d = getBit(dut->dep_cq02h, i * N + j);
       if (y.hfree[j] && port_of[i] >= 0) continue;   // C9h: cleared at the next edge, compared there
       if (d != bool(y.dep[i * N + j])) { fail("dependency bit differs", i, j, d, y.dep[i * N + j]); continue; }
-      if (!d || !y.codes) continue;
+      if (!d || !y.codes || y.pend[i]) continue;   // a squashed row, dead until its free
       ++cells;
       const unsigned code = getField(dut->code_cq02h, (i * N + j) * 2, 2);
       if (code != y.code[i * N + j]) fail("line select differs", i, j, code, y.code[i * N + j]);
     }
   }
+  sqd_last = sqd;
   hist.erase(hist.begin());
 }
 } // namespace
