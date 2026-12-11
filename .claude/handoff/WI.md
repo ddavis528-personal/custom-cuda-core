@@ -23,15 +23,14 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 
 ## Next, in order (WI tab rev 89)
 - WAITING on WA for WI-65 (rev 89, notice delivered): rau_ctx v2 is committed
-  LOCALLY at 880252f19 (rtl/rau/rau_ctx.sv + cg-units entry; rtl-wip removed)
-  and is NOT pushable: check-ngd flop-flop 79.5 NGD (apply view 23-30 + decisions
+  at 880252f19, then parked back in sim/rau/rtl-wip (no cg-units entry) to push;
+  restore rtl/rau + $S/cg-units.with-ctx.json once it passes. check-ngd flop-flop 79.5 NGD (apply view 23-30 + decisions
   ~50), check-cg 3,767 flops / 138 gates, worst enable 31.7, row groups 68-69%
   DCGE, CG-5 from synthesis folding AND-OR selects into enables. Logs
   ~/ccv-logs/ngd-ctx.log, cg-ctx.log. Asked A/B/C (lean B: 3-stage decisions,
   model reads state 2 cycles old, measure cost in sim/rau first). Default: WI
   measures B in sim/rau. Bench green: 0 mismatches, 6 controls + mutant caught,
-  conc0 passes, lint 0. Do NOT push 880252f19 until the unit passes (or move it
-  back to rtl-wip and drop the cg-units entry on a separate commit to push).
+  conc0 passes, lint 0.
 - SWEEP-4 merged and pushed (21660dd37, RESUMED SCOPED PASS). Weekly pings from
   IS and DI answered (2026-12-11).
 - Next row (WI-66): fallbackCount from the start-of-cycle order (model

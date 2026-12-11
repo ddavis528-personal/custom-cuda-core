@@ -55,25 +55,6 @@
         "run": "{dir}/tb --cg {scenario} {vcd}",
         "scope": "rau_admit"
       }
-    },
-    {
-      "name": "rau_ctx",
-      "module": "rau_ctx",
-      "files": [
-        "rtl/generated/ccv_params_pkg.sv",
-        "rtl/common/ccv_common_cr_nxt.sv",
-        "rtl/common/ccv_common_cr_go.sv",
-        "rtl/common/ccv_common_cr_src.sv",
-        "rtl/rau/rau_ctx.sv"
-      ],
-      "params": {},
-      "clock": "rau_core_clk",
-      "reset": "!rst_n",
-      "bench": {
-        "build": "test/rau/cg-build.sh rau_ctx {dir}",
-        "run": "{dir}/tb --cg {scenario} {vcd}",
-        "scope": "rau_ctx"
-      }
     }
   ]
 }
