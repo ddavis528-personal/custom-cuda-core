@@ -35,6 +35,10 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Scratch worktrees (never push from them): scratchpad/m0w (old port work),
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
+- cgbudget.py does NOT run check-cg's form rules (if/else enables, unnamed
+  enables): also run tools/check-cg.py's form_findings on changed RTL
+  (import the module; anything but 'written every cycle, under no enable'
+  fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
 Plan (docs/dcu-impl.md section 5): the modules MA has specified, in order.
 Blocked: dcu_err (DI-75: ccv_common_err N=64 waits on MA/AR and TI) and the
@@ -62,7 +66,18 @@ ccv_dcu assembly (2d).
    sweep merge was needed; merge 13c2c8b74 + TI-779 when it lands).
    DI-186 (.349641, rev 230) to MA: bctl store path does not fit (CG 101/101.4,
    24.6 NGD); proposed sibling dcu_bord with a cycle-old eligible mask.
-   Next while waiting: dcu_prb (3d).
+   MA rev 510 ruled DI-186: dcu_bord a bank; cycle-old mask only
+   over-blocks (block last cycle's entries by default), assert order,
+   control bord-stale-underblock (in dcu_bord's bench: the model cannot
+   under-block, it queues a store 2+ cycles before a younger decision),
+   price before the bound row; upgrade stays in bctl, no waivers. Model knob
+   CCV_DCU_ORDER_STALE (09a09c796): S1 +0.0025% total, worst rope +0.19%,
+   no CHECKs; coremark128 still to price (not beside a gate), then answer MA.
+   IN-26: 0.71/read_slang switch on IN's ccr-3b6f25a5-rzr9cy (0157adbd1);
+   DCU NGD flow caps; dcu_rarb CCV-L30 fixed (96d70f211); remove the dcu_*
+   entries of tools/declare-ratchet-baseline.json once that branch is
+   merged (bctl/btag entries already stale vs our files), then answer IN-26.
+   Next: dcu_bord design, dcu_prb (3d).
 1b. dcu_wb COMMITTED fa084fb5d (unit clean: 23.4 NGD, cg in allowance,
    controls caught), ungated: bundle into the next scoped gate with the
    TI-779 + sweep merge. DI-185 (.346764, rev 229) to MA (full at G+6, UE
