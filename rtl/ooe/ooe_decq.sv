@@ -836,13 +836,19 @@ module ooe_decq #(
   // payload through the next edge: nothing writes it before it is read
   // (OA-624 (b); the bench's fill-late control reads it an edge late).
   logic [S*R-1:0] fl_lane_cq02h, fl_bad_cq02h;
+  // The next state again, for this check alone: nx is the state register's
+  // D side, read nowhere else (CCV-L23), and the payloads are written on
+  // pl_en, which is sgv.
+  logic [SW-1:0]  chk_nx_cq02h;
+  assign chk_nx_cq02h = next_state(st_cq02h, gk_cq02h, sp_cq02h, rq_cq02h, enq_v_cq01h, enq_slot_cq01h, tk_cq02h,
+                                   fl_q_cq02h);
   always_comb
     for (int s = 0; s < S; s++)
       for (int l = 0; l < R; l++) begin
         fl_lane_cq02h[s * R + l] = tkv_cq02h[s] && LR'(l) < tk_cq02h[s * LR +: LR];
         fl_bad_cq02h[s * R + l]  = 1'b0;
         for (int e = 0; e < Q; e++)
-          if (fm_cq02h[(s * R + l) * Q + e] && pl_en_cq01h && nx_cq01h[OPAY + e * P +: P] != st_cq02h[OPAY + e * P +: P])
+          if (fm_cq02h[(s * R + l) * Q + e] && sgv_cq02h && chk_nx_cq02h[OPAY + e * P +: P] != st_cq02h[OPAY + e * P +: P])
             fl_bad_cq02h[s * R + l] = 1'b1;
       end
   `CCV_ASSERT(fill_found, (fl_lane_cq02h & ~fill_found_cq02h(fm_cq02h)) == '0)

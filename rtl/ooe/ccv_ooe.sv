@@ -382,153 +382,153 @@ module ccv_ooe (
   logic [111:0] cmcap_pay_cq02h;
   logic [3:0] cmcap_fv_cq01h;
   logic [399:0] cmcap_f_cq02h;
-  logic [1:0] rob0_rgl_cq02h;
-  logic [1:0] rob0_rpl_cq02h;
-  logic [0:0] rob0_gfree_l_cq02h;
-  logic [0:0] rob0_pfree_l_cq02h;
-  logic [1:0] rob0_ret_gwe_cq03h;
-  logic [7:0] rob0_ret_dst_cq03h;
-  logic [19:0] rob0_ret_gname_cq03h;
-  logic [1:0] rob0_ret_pwe_cq03h;
-  logic [3:0] rob0_ret_pdst_cq03h;
-  logic [11:0] rob0_ret_pname_cq03h;
-  logic [767:0] rob0_gfree_cq03h;
-  logic [47:0] rob0_pfree_cq03h;
-  logic [5:0] rob0_run_cq02h;
-  logic [0:0] rob0_reach_cq02h;
-  logic [2:0] rob0_ret_cq02h;
-  logic [0:0] rob0_rd_l_cq03h;
-  logic [3:0] rob0_ckf_cq03h;
-  logic [0:0] rob0_rd_e_cq02h;
-  logic [0:0] rob0_ckf_l_cq02h;
-  logic [1:0] rob0_rd_ckpt_cq04h;
-  logic [31:0] rob0_rd_tmask_cq04h;
-  logic [47:0] rob0_rd_tgt_cq04h;
-  logic [0:0] rob0_rd_stay_cq04h;
-  logic [0:0] rob0_dc_v_cq03h;
-  logic [5:0] rob0_dc_br_cq03h;
-  logic [5:0] rob0_dc_disp_cq03h;
-  logic [0:0] rob0_cmt_v_cq03h;
-  logic [7:0] rob0_cmt_tag_cq03h;
-  logic [0:0] rob0_ft_v_cq03h;
-  logic [3:0] rob0_ft_cause_cq03h;
-  logic [47:0] rob0_ft_pc_cq03h;
-  logic [31:0] rob0_ft_lanes_cq03h;
-  logic [63:0] rob0_ft_addr_cq03h;
-  logic [1:0] rob1_rgl_cq02h;
-  logic [1:0] rob1_rpl_cq02h;
-  logic [0:0] rob1_gfree_l_cq02h;
-  logic [0:0] rob1_pfree_l_cq02h;
-  logic [1:0] rob1_ret_gwe_cq03h;
-  logic [7:0] rob1_ret_dst_cq03h;
-  logic [19:0] rob1_ret_gname_cq03h;
-  logic [1:0] rob1_ret_pwe_cq03h;
-  logic [3:0] rob1_ret_pdst_cq03h;
-  logic [11:0] rob1_ret_pname_cq03h;
-  logic [767:0] rob1_gfree_cq03h;
-  logic [47:0] rob1_pfree_cq03h;
-  logic [5:0] rob1_run_cq02h;
-  logic [0:0] rob1_reach_cq02h;
-  logic [2:0] rob1_ret_cq02h;
-  logic [0:0] rob1_rd_l_cq03h;
-  logic [3:0] rob1_ckf_cq03h;
-  logic [0:0] rob1_rd_e_cq02h;
-  logic [0:0] rob1_ckf_l_cq02h;
-  logic [1:0] rob1_rd_ckpt_cq04h;
-  logic [31:0] rob1_rd_tmask_cq04h;
-  logic [47:0] rob1_rd_tgt_cq04h;
-  logic [0:0] rob1_rd_stay_cq04h;
-  logic [0:0] rob1_dc_v_cq03h;
-  logic [5:0] rob1_dc_br_cq03h;
-  logic [5:0] rob1_dc_disp_cq03h;
-  logic [0:0] rob1_cmt_v_cq03h;
-  logic [7:0] rob1_cmt_tag_cq03h;
-  logic [0:0] rob1_ft_v_cq03h;
-  logic [3:0] rob1_ft_cause_cq03h;
-  logic [47:0] rob1_ft_pc_cq03h;
-  logic [31:0] rob1_ft_lanes_cq03h;
-  logic [63:0] rob1_ft_addr_cq03h;
-  logic [1:0] rob2_rgl_cq02h;
-  logic [1:0] rob2_rpl_cq02h;
-  logic [0:0] rob2_gfree_l_cq02h;
-  logic [0:0] rob2_pfree_l_cq02h;
-  logic [1:0] rob2_ret_gwe_cq03h;
-  logic [7:0] rob2_ret_dst_cq03h;
-  logic [19:0] rob2_ret_gname_cq03h;
-  logic [1:0] rob2_ret_pwe_cq03h;
-  logic [3:0] rob2_ret_pdst_cq03h;
-  logic [11:0] rob2_ret_pname_cq03h;
-  logic [767:0] rob2_gfree_cq03h;
-  logic [47:0] rob2_pfree_cq03h;
-  logic [5:0] rob2_run_cq02h;
-  logic [0:0] rob2_reach_cq02h;
-  logic [2:0] rob2_ret_cq02h;
-  logic [0:0] rob2_rd_l_cq03h;
-  logic [3:0] rob2_ckf_cq03h;
-  logic [0:0] rob2_rd_e_cq02h;
-  logic [0:0] rob2_ckf_l_cq02h;
-  logic [1:0] rob2_rd_ckpt_cq04h;
-  logic [31:0] rob2_rd_tmask_cq04h;
-  logic [47:0] rob2_rd_tgt_cq04h;
-  logic [0:0] rob2_rd_stay_cq04h;
-  logic [0:0] rob2_dc_v_cq03h;
-  logic [5:0] rob2_dc_br_cq03h;
-  logic [5:0] rob2_dc_disp_cq03h;
-  logic [0:0] rob2_cmt_v_cq03h;
-  logic [7:0] rob2_cmt_tag_cq03h;
-  logic [0:0] rob2_ft_v_cq03h;
-  logic [3:0] rob2_ft_cause_cq03h;
-  logic [47:0] rob2_ft_pc_cq03h;
-  logic [31:0] rob2_ft_lanes_cq03h;
-  logic [63:0] rob2_ft_addr_cq03h;
-  logic [1:0] rob3_rgl_cq02h;
-  logic [1:0] rob3_rpl_cq02h;
-  logic [0:0] rob3_gfree_l_cq02h;
-  logic [0:0] rob3_pfree_l_cq02h;
-  logic [1:0] rob3_ret_gwe_cq03h;
-  logic [7:0] rob3_ret_dst_cq03h;
-  logic [19:0] rob3_ret_gname_cq03h;
-  logic [1:0] rob3_ret_pwe_cq03h;
-  logic [3:0] rob3_ret_pdst_cq03h;
-  logic [11:0] rob3_ret_pname_cq03h;
-  logic [767:0] rob3_gfree_cq03h;
-  logic [47:0] rob3_pfree_cq03h;
-  logic [5:0] rob3_run_cq02h;
-  logic [0:0] rob3_reach_cq02h;
-  logic [2:0] rob3_ret_cq02h;
-  logic [0:0] rob3_rd_l_cq03h;
-  logic [3:0] rob3_ckf_cq03h;
-  logic [0:0] rob3_rd_e_cq02h;
-  logic [0:0] rob3_ckf_l_cq02h;
-  logic [1:0] rob3_rd_ckpt_cq04h;
-  logic [31:0] rob3_rd_tmask_cq04h;
-  logic [47:0] rob3_rd_tgt_cq04h;
-  logic [0:0] rob3_rd_stay_cq04h;
-  logic [0:0] rob3_dc_v_cq03h;
-  logic [5:0] rob3_dc_br_cq03h;
-  logic [5:0] rob3_dc_disp_cq03h;
-  logic [0:0] rob3_cmt_v_cq03h;
-  logic [7:0] rob3_cmt_tag_cq03h;
-  logic [0:0] rob3_ft_v_cq03h;
-  logic [3:0] rob3_ft_cause_cq03h;
-  logic [47:0] rob3_ft_pc_cq03h;
-  logic [31:0] rob3_ft_lanes_cq03h;
-  logic [63:0] rob3_ft_addr_cq03h;
-  logic [0:0] redir_rdr_v_cq04h;
-  logic [4:0] redir_rdr_warp_cq05h;
-  logic [1:0] redir_rdr_t1_cq05h;
-  logic [1:0] redir_rdr_ckpt_cq05h;
-  logic [31:0] redir_rdr_tmask_cq05h;
-  logic [63:0] redir_rdr_tgt_cq05h;
-  logic [2:0] redir_rdr_ep_cq05h;
-  logic [0:0] redir_rdr_eo_cq05h;
-  logic [0:0] redir_rdr_rw_cq05h;
-  logic [0:0] redir_rdr_rh_cq05h;
-  logic [0:0] redir_rdr_hl_cq05h;
-  logic [0:0] redir_rdr_own_cq05h;
-  logic [0:0] redir_rdr_stay_cq05h;
-  logic [0:0] redir_ckf_v_cq04h;
-  logic [15:0] redir_ckf_m_cq05h;
+  logic [1:0] rob0_rgl_cq06h;
+  logic [1:0] rob0_rpl_cq06h;
+  logic [0:0] rob0_gfree_l_cq06h;
+  logic [0:0] rob0_pfree_l_cq06h;
+  logic [1:0] rob0_ret_gwe_cq07h;
+  logic [7:0] rob0_ret_dst_cq07h;
+  logic [19:0] rob0_ret_gname_cq07h;
+  logic [1:0] rob0_ret_pwe_cq07h;
+  logic [3:0] rob0_ret_pdst_cq07h;
+  logic [11:0] rob0_ret_pname_cq07h;
+  logic [767:0] rob0_gfree_cq07h;
+  logic [47:0] rob0_pfree_cq07h;
+  logic [5:0] rob0_run_cq06h;
+  logic [0:0] rob0_reach_cq06h;
+  logic [2:0] rob0_ret_cq06h;
+  logic [0:0] rob0_rd_l_cq07h;
+  logic [3:0] rob0_ckf_cq07h;
+  logic [0:0] rob0_rd_e_cq06h;
+  logic [0:0] rob0_ckf_l_cq06h;
+  logic [1:0] rob0_rd_ckpt_cq08h;
+  logic [31:0] rob0_rd_tmask_cq08h;
+  logic [47:0] rob0_rd_tgt_cq08h;
+  logic [0:0] rob0_rd_stay_cq08h;
+  logic [0:0] rob0_dc_v_cq07h;
+  logic [5:0] rob0_dc_br_cq07h;
+  logic [5:0] rob0_dc_disp_cq07h;
+  logic [0:0] rob0_cmt_v_cq07h;
+  logic [7:0] rob0_cmt_tag_cq07h;
+  logic [0:0] rob0_ft_v_cq07h;
+  logic [3:0] rob0_ft_cause_cq07h;
+  logic [47:0] rob0_ft_pc_cq07h;
+  logic [31:0] rob0_ft_lanes_cq07h;
+  logic [63:0] rob0_ft_addr_cq07h;
+  logic [1:0] rob1_rgl_cq06h;
+  logic [1:0] rob1_rpl_cq06h;
+  logic [0:0] rob1_gfree_l_cq06h;
+  logic [0:0] rob1_pfree_l_cq06h;
+  logic [1:0] rob1_ret_gwe_cq07h;
+  logic [7:0] rob1_ret_dst_cq07h;
+  logic [19:0] rob1_ret_gname_cq07h;
+  logic [1:0] rob1_ret_pwe_cq07h;
+  logic [3:0] rob1_ret_pdst_cq07h;
+  logic [11:0] rob1_ret_pname_cq07h;
+  logic [767:0] rob1_gfree_cq07h;
+  logic [47:0] rob1_pfree_cq07h;
+  logic [5:0] rob1_run_cq06h;
+  logic [0:0] rob1_reach_cq06h;
+  logic [2:0] rob1_ret_cq06h;
+  logic [0:0] rob1_rd_l_cq07h;
+  logic [3:0] rob1_ckf_cq07h;
+  logic [0:0] rob1_rd_e_cq06h;
+  logic [0:0] rob1_ckf_l_cq06h;
+  logic [1:0] rob1_rd_ckpt_cq08h;
+  logic [31:0] rob1_rd_tmask_cq08h;
+  logic [47:0] rob1_rd_tgt_cq08h;
+  logic [0:0] rob1_rd_stay_cq08h;
+  logic [0:0] rob1_dc_v_cq07h;
+  logic [5:0] rob1_dc_br_cq07h;
+  logic [5:0] rob1_dc_disp_cq07h;
+  logic [0:0] rob1_cmt_v_cq07h;
+  logic [7:0] rob1_cmt_tag_cq07h;
+  logic [0:0] rob1_ft_v_cq07h;
+  logic [3:0] rob1_ft_cause_cq07h;
+  logic [47:0] rob1_ft_pc_cq07h;
+  logic [31:0] rob1_ft_lanes_cq07h;
+  logic [63:0] rob1_ft_addr_cq07h;
+  logic [1:0] rob2_rgl_cq06h;
+  logic [1:0] rob2_rpl_cq06h;
+  logic [0:0] rob2_gfree_l_cq06h;
+  logic [0:0] rob2_pfree_l_cq06h;
+  logic [1:0] rob2_ret_gwe_cq07h;
+  logic [7:0] rob2_ret_dst_cq07h;
+  logic [19:0] rob2_ret_gname_cq07h;
+  logic [1:0] rob2_ret_pwe_cq07h;
+  logic [3:0] rob2_ret_pdst_cq07h;
+  logic [11:0] rob2_ret_pname_cq07h;
+  logic [767:0] rob2_gfree_cq07h;
+  logic [47:0] rob2_pfree_cq07h;
+  logic [5:0] rob2_run_cq06h;
+  logic [0:0] rob2_reach_cq06h;
+  logic [2:0] rob2_ret_cq06h;
+  logic [0:0] rob2_rd_l_cq07h;
+  logic [3:0] rob2_ckf_cq07h;
+  logic [0:0] rob2_rd_e_cq06h;
+  logic [0:0] rob2_ckf_l_cq06h;
+  logic [1:0] rob2_rd_ckpt_cq08h;
+  logic [31:0] rob2_rd_tmask_cq08h;
+  logic [47:0] rob2_rd_tgt_cq08h;
+  logic [0:0] rob2_rd_stay_cq08h;
+  logic [0:0] rob2_dc_v_cq07h;
+  logic [5:0] rob2_dc_br_cq07h;
+  logic [5:0] rob2_dc_disp_cq07h;
+  logic [0:0] rob2_cmt_v_cq07h;
+  logic [7:0] rob2_cmt_tag_cq07h;
+  logic [0:0] rob2_ft_v_cq07h;
+  logic [3:0] rob2_ft_cause_cq07h;
+  logic [47:0] rob2_ft_pc_cq07h;
+  logic [31:0] rob2_ft_lanes_cq07h;
+  logic [63:0] rob2_ft_addr_cq07h;
+  logic [1:0] rob3_rgl_cq06h;
+  logic [1:0] rob3_rpl_cq06h;
+  logic [0:0] rob3_gfree_l_cq06h;
+  logic [0:0] rob3_pfree_l_cq06h;
+  logic [1:0] rob3_ret_gwe_cq07h;
+  logic [7:0] rob3_ret_dst_cq07h;
+  logic [19:0] rob3_ret_gname_cq07h;
+  logic [1:0] rob3_ret_pwe_cq07h;
+  logic [3:0] rob3_ret_pdst_cq07h;
+  logic [11:0] rob3_ret_pname_cq07h;
+  logic [767:0] rob3_gfree_cq07h;
+  logic [47:0] rob3_pfree_cq07h;
+  logic [5:0] rob3_run_cq06h;
+  logic [0:0] rob3_reach_cq06h;
+  logic [2:0] rob3_ret_cq06h;
+  logic [0:0] rob3_rd_l_cq07h;
+  logic [3:0] rob3_ckf_cq07h;
+  logic [0:0] rob3_rd_e_cq06h;
+  logic [0:0] rob3_ckf_l_cq06h;
+  logic [1:0] rob3_rd_ckpt_cq08h;
+  logic [31:0] rob3_rd_tmask_cq08h;
+  logic [47:0] rob3_rd_tgt_cq08h;
+  logic [0:0] rob3_rd_stay_cq08h;
+  logic [0:0] rob3_dc_v_cq07h;
+  logic [5:0] rob3_dc_br_cq07h;
+  logic [5:0] rob3_dc_disp_cq07h;
+  logic [0:0] rob3_cmt_v_cq07h;
+  logic [7:0] rob3_cmt_tag_cq07h;
+  logic [0:0] rob3_ft_v_cq07h;
+  logic [3:0] rob3_ft_cause_cq07h;
+  logic [47:0] rob3_ft_pc_cq07h;
+  logic [31:0] rob3_ft_lanes_cq07h;
+  logic [63:0] rob3_ft_addr_cq07h;
+  logic [0:0] redir_rdr_v_cq08h;
+  logic [4:0] redir_rdr_warp_cq09h;
+  logic [1:0] redir_rdr_t1_cq09h;
+  logic [1:0] redir_rdr_ckpt_cq09h;
+  logic [31:0] redir_rdr_tmask_cq09h;
+  logic [63:0] redir_rdr_tgt_cq09h;
+  logic [2:0] redir_rdr_ep_cq09h;
+  logic [0:0] redir_rdr_eo_cq09h;
+  logic [0:0] redir_rdr_rw_cq09h;
+  logic [0:0] redir_rdr_rh_cq09h;
+  logic [0:0] redir_rdr_hl_cq09h;
+  logic [0:0] redir_rdr_own_cq09h;
+  logic [0:0] redir_rdr_stay_cq09h;
+  logic [0:0] redir_ckf_v_cq08h;
+  logic [15:0] redir_ckf_m_cq09h;
 
   ooe_decrx #(.S(4), .E(6), .NW(32), .EP(3)) u_decrx (
     .ooe_core_clk(ooe_core_clk),
@@ -656,9 +656,9 @@ module ccv_ooe (
       decq_fill_cq02h[1520:1404], decq_fill_cq02h[1052:936], decq_fill_cq02h[584:468], decq_fill_cq02h[116:0]}),
     .cwl_cq00h(tp_rename_cwl_cq00h),
     .cwd_cq01h(tp_rename_cwd_cq01h),
-    .run_cq01h({rob3_run_cq02h, rob2_run_cq02h, rob1_run_cq02h, rob0_run_cq02h}),
-    .reach_cq01h({rob3_reach_cq02h, rob2_reach_cq02h, rob1_reach_cq02h, rob0_reach_cq02h}),
-    .ret_cq01h({rob3_ret_cq02h, rob2_ret_cq02h, rob1_ret_cq02h, rob0_ret_cq02h}),
+    .run_cq01h({rob3_run_cq06h, rob2_run_cq06h, rob1_run_cq06h, rob0_run_cq06h}),
+    .reach_cq01h({rob3_reach_cq06h, rob2_reach_cq06h, rob1_reach_cq06h, rob0_reach_cq06h}),
+    .ret_cq01h({rob3_ret_cq06h, rob2_ret_cq06h, rob1_ret_cq06h, rob0_ret_cq06h}),
     .hold_l_cq00h(tp_rename_hold_l_cq00h),
     .rbusy_l_cq00h(tp_rename_rbusy_l_cq00h),
     .sq_l_cq00h(tp_rename_sq_l_cq00h),
@@ -759,14 +759,14 @@ module ccv_ooe (
     .pw_pname_cq01h(rename_q_pname_cq05h),
     .pw_br_cq01h(rename_q_br_cq05h),
     .pw_ckpt_cq01h(rename_q_ckpt_cq05h),
-    .rgl_cq00h({rob3_rgl_cq02h, rob2_rgl_cq02h, rob1_rgl_cq02h, rob0_rgl_cq02h}),
-    .rpl_cq00h({rob3_rpl_cq02h, rob2_rpl_cq02h, rob1_rpl_cq02h, rob0_rpl_cq02h}),
-    .ret_gwe_cq01h({rob3_ret_gwe_cq03h, rob2_ret_gwe_cq03h, rob1_ret_gwe_cq03h, rob0_ret_gwe_cq03h}),
-    .ret_dst_cq01h({rob3_ret_dst_cq03h, rob2_ret_dst_cq03h, rob1_ret_dst_cq03h, rob0_ret_dst_cq03h}),
-    .ret_gname_cq01h({rob3_ret_gname_cq03h, rob2_ret_gname_cq03h, rob1_ret_gname_cq03h, rob0_ret_gname_cq03h}),
-    .ret_pwe_cq01h({rob3_ret_pwe_cq03h, rob2_ret_pwe_cq03h, rob1_ret_pwe_cq03h, rob0_ret_pwe_cq03h}),
-    .ret_pdst_cq01h({rob3_ret_pdst_cq03h, rob2_ret_pdst_cq03h, rob1_ret_pdst_cq03h, rob0_ret_pdst_cq03h}),
-    .ret_pname_cq01h({rob3_ret_pname_cq03h, rob2_ret_pname_cq03h, rob1_ret_pname_cq03h, rob0_ret_pname_cq03h}),
+    .rgl_cq00h({rob3_rgl_cq06h, rob2_rgl_cq06h, rob1_rgl_cq06h, rob0_rgl_cq06h}),
+    .rpl_cq00h({rob3_rpl_cq06h, rob2_rpl_cq06h, rob1_rpl_cq06h, rob0_rpl_cq06h}),
+    .ret_gwe_cq01h({rob3_ret_gwe_cq07h, rob2_ret_gwe_cq07h, rob1_ret_gwe_cq07h, rob0_ret_gwe_cq07h}),
+    .ret_dst_cq01h({rob3_ret_dst_cq07h, rob2_ret_dst_cq07h, rob1_ret_dst_cq07h, rob0_ret_dst_cq07h}),
+    .ret_gname_cq01h({rob3_ret_gname_cq07h, rob2_ret_gname_cq07h, rob1_ret_gname_cq07h, rob0_ret_gname_cq07h}),
+    .ret_pwe_cq01h({rob3_ret_pwe_cq07h, rob2_ret_pwe_cq07h, rob1_ret_pwe_cq07h, rob0_ret_pwe_cq07h}),
+    .ret_pdst_cq01h({rob3_ret_pdst_cq07h, rob2_ret_pdst_cq07h, rob1_ret_pdst_cq07h, rob0_ret_pdst_cq07h}),
+    .ret_pname_cq01h({rob3_ret_pname_cq07h, rob2_ret_pname_cq07h, rob1_ret_pname_cq07h, rob0_ret_pname_cq07h}),
     .restore_cq00h(tp_rat_restore_cq00h),
     .restore_ckpt_cq00h(tp_rat_restore_ckpt_cq00h),
     .squash_cq00h(tp_rat_squash_cq00h),
@@ -1032,39 +1032,39 @@ module ccv_ooe (
     .cf_lanes_cq02h(tp_rob0_cf_lanes_cq02h),
     .cf_addr_cq02h(tp_rob0_cf_addr_cq02h),
     .rel_l_cq01h(tp_rob0_rel_l_cq01h),
-    .rgl_cq02h(rob0_rgl_cq02h),
-    .rpl_cq02h(rob0_rpl_cq02h),
-    .gfree_l_cq02h(rob0_gfree_l_cq02h),
-    .pfree_l_cq02h(rob0_pfree_l_cq02h),
-    .ret_gwe_cq03h(rob0_ret_gwe_cq03h),
-    .ret_dst_cq03h(rob0_ret_dst_cq03h),
-    .ret_gname_cq03h(rob0_ret_gname_cq03h),
-    .ret_pwe_cq03h(rob0_ret_pwe_cq03h),
-    .ret_pdst_cq03h(rob0_ret_pdst_cq03h),
-    .ret_pname_cq03h(rob0_ret_pname_cq03h),
-    .gfree_cq03h(rob0_gfree_cq03h),
-    .pfree_cq03h(rob0_pfree_cq03h),
-    .run_cq02h(rob0_run_cq02h),
-    .reach_cq02h(rob0_reach_cq02h),
-    .ret_cq02h(rob0_ret_cq02h),
-    .rd_l_cq03h(rob0_rd_l_cq03h),
-    .ckf_cq03h(rob0_ckf_cq03h),
-    .rd_e_cq02h(rob0_rd_e_cq02h),
-    .ckf_l_cq02h(rob0_ckf_l_cq02h),
-    .rd_ckpt_cq04h(rob0_rd_ckpt_cq04h),
-    .rd_tmask_cq04h(rob0_rd_tmask_cq04h),
-    .rd_tgt_cq04h(rob0_rd_tgt_cq04h),
-    .rd_stay_cq04h(rob0_rd_stay_cq04h),
-    .dc_v_cq03h(rob0_dc_v_cq03h),
-    .dc_br_cq03h(rob0_dc_br_cq03h),
-    .dc_disp_cq03h(rob0_dc_disp_cq03h),
-    .cmt_v_cq03h(rob0_cmt_v_cq03h),
-    .cmt_tag_cq03h(rob0_cmt_tag_cq03h),
-    .ft_v_cq03h(rob0_ft_v_cq03h),
-    .ft_cause_cq03h(rob0_ft_cause_cq03h),
-    .ft_pc_cq03h(rob0_ft_pc_cq03h),
-    .ft_lanes_cq03h(rob0_ft_lanes_cq03h),
-    .ft_addr_cq03h(rob0_ft_addr_cq03h)
+    .rgl_cq02h(rob0_rgl_cq06h),
+    .rpl_cq02h(rob0_rpl_cq06h),
+    .gfree_l_cq02h(rob0_gfree_l_cq06h),
+    .pfree_l_cq02h(rob0_pfree_l_cq06h),
+    .ret_gwe_cq03h(rob0_ret_gwe_cq07h),
+    .ret_dst_cq03h(rob0_ret_dst_cq07h),
+    .ret_gname_cq03h(rob0_ret_gname_cq07h),
+    .ret_pwe_cq03h(rob0_ret_pwe_cq07h),
+    .ret_pdst_cq03h(rob0_ret_pdst_cq07h),
+    .ret_pname_cq03h(rob0_ret_pname_cq07h),
+    .gfree_cq03h(rob0_gfree_cq07h),
+    .pfree_cq03h(rob0_pfree_cq07h),
+    .run_cq02h(rob0_run_cq06h),
+    .reach_cq02h(rob0_reach_cq06h),
+    .ret_cq02h(rob0_ret_cq06h),
+    .rd_l_cq03h(rob0_rd_l_cq07h),
+    .ckf_cq03h(rob0_ckf_cq07h),
+    .rd_e_cq02h(rob0_rd_e_cq06h),
+    .ckf_l_cq02h(rob0_ckf_l_cq06h),
+    .rd_ckpt_cq04h(rob0_rd_ckpt_cq08h),
+    .rd_tmask_cq04h(rob0_rd_tmask_cq08h),
+    .rd_tgt_cq04h(rob0_rd_tgt_cq08h),
+    .rd_stay_cq04h(rob0_rd_stay_cq08h),
+    .dc_v_cq03h(rob0_dc_v_cq07h),
+    .dc_br_cq03h(rob0_dc_br_cq07h),
+    .dc_disp_cq03h(rob0_dc_disp_cq07h),
+    .cmt_v_cq03h(rob0_cmt_v_cq07h),
+    .cmt_tag_cq03h(rob0_cmt_tag_cq07h),
+    .ft_v_cq03h(rob0_ft_v_cq07h),
+    .ft_cause_cq03h(rob0_ft_cause_cq07h),
+    .ft_pc_cq03h(rob0_ft_pc_cq07h),
+    .ft_lanes_cq03h(rob0_ft_lanes_cq07h),
+    .ft_addr_cq03h(rob0_ft_addr_cq07h)
   );
 
   ooe_rob_w #(.SA(4), .WID(1), .D(36), .RP(2), .A(4), .ND(7), .NM(4), .GW(10), .GR(8), .NG(192), .NS(4), .PW(6), .NP(48)) u_rob1 (
@@ -1125,39 +1125,39 @@ module ccv_ooe (
     .cf_lanes_cq02h(tp_rob1_cf_lanes_cq02h),
     .cf_addr_cq02h(tp_rob1_cf_addr_cq02h),
     .rel_l_cq01h(tp_rob1_rel_l_cq01h),
-    .rgl_cq02h(rob1_rgl_cq02h),
-    .rpl_cq02h(rob1_rpl_cq02h),
-    .gfree_l_cq02h(rob1_gfree_l_cq02h),
-    .pfree_l_cq02h(rob1_pfree_l_cq02h),
-    .ret_gwe_cq03h(rob1_ret_gwe_cq03h),
-    .ret_dst_cq03h(rob1_ret_dst_cq03h),
-    .ret_gname_cq03h(rob1_ret_gname_cq03h),
-    .ret_pwe_cq03h(rob1_ret_pwe_cq03h),
-    .ret_pdst_cq03h(rob1_ret_pdst_cq03h),
-    .ret_pname_cq03h(rob1_ret_pname_cq03h),
-    .gfree_cq03h(rob1_gfree_cq03h),
-    .pfree_cq03h(rob1_pfree_cq03h),
-    .run_cq02h(rob1_run_cq02h),
-    .reach_cq02h(rob1_reach_cq02h),
-    .ret_cq02h(rob1_ret_cq02h),
-    .rd_l_cq03h(rob1_rd_l_cq03h),
-    .ckf_cq03h(rob1_ckf_cq03h),
-    .rd_e_cq02h(rob1_rd_e_cq02h),
-    .ckf_l_cq02h(rob1_ckf_l_cq02h),
-    .rd_ckpt_cq04h(rob1_rd_ckpt_cq04h),
-    .rd_tmask_cq04h(rob1_rd_tmask_cq04h),
-    .rd_tgt_cq04h(rob1_rd_tgt_cq04h),
-    .rd_stay_cq04h(rob1_rd_stay_cq04h),
-    .dc_v_cq03h(rob1_dc_v_cq03h),
-    .dc_br_cq03h(rob1_dc_br_cq03h),
-    .dc_disp_cq03h(rob1_dc_disp_cq03h),
-    .cmt_v_cq03h(rob1_cmt_v_cq03h),
-    .cmt_tag_cq03h(rob1_cmt_tag_cq03h),
-    .ft_v_cq03h(rob1_ft_v_cq03h),
-    .ft_cause_cq03h(rob1_ft_cause_cq03h),
-    .ft_pc_cq03h(rob1_ft_pc_cq03h),
-    .ft_lanes_cq03h(rob1_ft_lanes_cq03h),
-    .ft_addr_cq03h(rob1_ft_addr_cq03h)
+    .rgl_cq02h(rob1_rgl_cq06h),
+    .rpl_cq02h(rob1_rpl_cq06h),
+    .gfree_l_cq02h(rob1_gfree_l_cq06h),
+    .pfree_l_cq02h(rob1_pfree_l_cq06h),
+    .ret_gwe_cq03h(rob1_ret_gwe_cq07h),
+    .ret_dst_cq03h(rob1_ret_dst_cq07h),
+    .ret_gname_cq03h(rob1_ret_gname_cq07h),
+    .ret_pwe_cq03h(rob1_ret_pwe_cq07h),
+    .ret_pdst_cq03h(rob1_ret_pdst_cq07h),
+    .ret_pname_cq03h(rob1_ret_pname_cq07h),
+    .gfree_cq03h(rob1_gfree_cq07h),
+    .pfree_cq03h(rob1_pfree_cq07h),
+    .run_cq02h(rob1_run_cq06h),
+    .reach_cq02h(rob1_reach_cq06h),
+    .ret_cq02h(rob1_ret_cq06h),
+    .rd_l_cq03h(rob1_rd_l_cq07h),
+    .ckf_cq03h(rob1_ckf_cq07h),
+    .rd_e_cq02h(rob1_rd_e_cq06h),
+    .ckf_l_cq02h(rob1_ckf_l_cq06h),
+    .rd_ckpt_cq04h(rob1_rd_ckpt_cq08h),
+    .rd_tmask_cq04h(rob1_rd_tmask_cq08h),
+    .rd_tgt_cq04h(rob1_rd_tgt_cq08h),
+    .rd_stay_cq04h(rob1_rd_stay_cq08h),
+    .dc_v_cq03h(rob1_dc_v_cq07h),
+    .dc_br_cq03h(rob1_dc_br_cq07h),
+    .dc_disp_cq03h(rob1_dc_disp_cq07h),
+    .cmt_v_cq03h(rob1_cmt_v_cq07h),
+    .cmt_tag_cq03h(rob1_cmt_tag_cq07h),
+    .ft_v_cq03h(rob1_ft_v_cq07h),
+    .ft_cause_cq03h(rob1_ft_cause_cq07h),
+    .ft_pc_cq03h(rob1_ft_pc_cq07h),
+    .ft_lanes_cq03h(rob1_ft_lanes_cq07h),
+    .ft_addr_cq03h(rob1_ft_addr_cq07h)
   );
 
   ooe_rob_w #(.SA(4), .WID(2), .D(36), .RP(2), .A(4), .ND(7), .NM(4), .GW(10), .GR(8), .NG(192), .NS(4), .PW(6), .NP(48)) u_rob2 (
@@ -1218,39 +1218,39 @@ module ccv_ooe (
     .cf_lanes_cq02h(tp_rob2_cf_lanes_cq02h),
     .cf_addr_cq02h(tp_rob2_cf_addr_cq02h),
     .rel_l_cq01h(tp_rob2_rel_l_cq01h),
-    .rgl_cq02h(rob2_rgl_cq02h),
-    .rpl_cq02h(rob2_rpl_cq02h),
-    .gfree_l_cq02h(rob2_gfree_l_cq02h),
-    .pfree_l_cq02h(rob2_pfree_l_cq02h),
-    .ret_gwe_cq03h(rob2_ret_gwe_cq03h),
-    .ret_dst_cq03h(rob2_ret_dst_cq03h),
-    .ret_gname_cq03h(rob2_ret_gname_cq03h),
-    .ret_pwe_cq03h(rob2_ret_pwe_cq03h),
-    .ret_pdst_cq03h(rob2_ret_pdst_cq03h),
-    .ret_pname_cq03h(rob2_ret_pname_cq03h),
-    .gfree_cq03h(rob2_gfree_cq03h),
-    .pfree_cq03h(rob2_pfree_cq03h),
-    .run_cq02h(rob2_run_cq02h),
-    .reach_cq02h(rob2_reach_cq02h),
-    .ret_cq02h(rob2_ret_cq02h),
-    .rd_l_cq03h(rob2_rd_l_cq03h),
-    .ckf_cq03h(rob2_ckf_cq03h),
-    .rd_e_cq02h(rob2_rd_e_cq02h),
-    .ckf_l_cq02h(rob2_ckf_l_cq02h),
-    .rd_ckpt_cq04h(rob2_rd_ckpt_cq04h),
-    .rd_tmask_cq04h(rob2_rd_tmask_cq04h),
-    .rd_tgt_cq04h(rob2_rd_tgt_cq04h),
-    .rd_stay_cq04h(rob2_rd_stay_cq04h),
-    .dc_v_cq03h(rob2_dc_v_cq03h),
-    .dc_br_cq03h(rob2_dc_br_cq03h),
-    .dc_disp_cq03h(rob2_dc_disp_cq03h),
-    .cmt_v_cq03h(rob2_cmt_v_cq03h),
-    .cmt_tag_cq03h(rob2_cmt_tag_cq03h),
-    .ft_v_cq03h(rob2_ft_v_cq03h),
-    .ft_cause_cq03h(rob2_ft_cause_cq03h),
-    .ft_pc_cq03h(rob2_ft_pc_cq03h),
-    .ft_lanes_cq03h(rob2_ft_lanes_cq03h),
-    .ft_addr_cq03h(rob2_ft_addr_cq03h)
+    .rgl_cq02h(rob2_rgl_cq06h),
+    .rpl_cq02h(rob2_rpl_cq06h),
+    .gfree_l_cq02h(rob2_gfree_l_cq06h),
+    .pfree_l_cq02h(rob2_pfree_l_cq06h),
+    .ret_gwe_cq03h(rob2_ret_gwe_cq07h),
+    .ret_dst_cq03h(rob2_ret_dst_cq07h),
+    .ret_gname_cq03h(rob2_ret_gname_cq07h),
+    .ret_pwe_cq03h(rob2_ret_pwe_cq07h),
+    .ret_pdst_cq03h(rob2_ret_pdst_cq07h),
+    .ret_pname_cq03h(rob2_ret_pname_cq07h),
+    .gfree_cq03h(rob2_gfree_cq07h),
+    .pfree_cq03h(rob2_pfree_cq07h),
+    .run_cq02h(rob2_run_cq06h),
+    .reach_cq02h(rob2_reach_cq06h),
+    .ret_cq02h(rob2_ret_cq06h),
+    .rd_l_cq03h(rob2_rd_l_cq07h),
+    .ckf_cq03h(rob2_ckf_cq07h),
+    .rd_e_cq02h(rob2_rd_e_cq06h),
+    .ckf_l_cq02h(rob2_ckf_l_cq06h),
+    .rd_ckpt_cq04h(rob2_rd_ckpt_cq08h),
+    .rd_tmask_cq04h(rob2_rd_tmask_cq08h),
+    .rd_tgt_cq04h(rob2_rd_tgt_cq08h),
+    .rd_stay_cq04h(rob2_rd_stay_cq08h),
+    .dc_v_cq03h(rob2_dc_v_cq07h),
+    .dc_br_cq03h(rob2_dc_br_cq07h),
+    .dc_disp_cq03h(rob2_dc_disp_cq07h),
+    .cmt_v_cq03h(rob2_cmt_v_cq07h),
+    .cmt_tag_cq03h(rob2_cmt_tag_cq07h),
+    .ft_v_cq03h(rob2_ft_v_cq07h),
+    .ft_cause_cq03h(rob2_ft_cause_cq07h),
+    .ft_pc_cq03h(rob2_ft_pc_cq07h),
+    .ft_lanes_cq03h(rob2_ft_lanes_cq07h),
+    .ft_addr_cq03h(rob2_ft_addr_cq07h)
   );
 
   ooe_rob_w #(.SA(4), .WID(3), .D(36), .RP(2), .A(4), .ND(7), .NM(4), .GW(10), .GR(8), .NG(192), .NS(4), .PW(6), .NP(48)) u_rob3 (
@@ -1311,70 +1311,70 @@ module ccv_ooe (
     .cf_lanes_cq02h(tp_rob3_cf_lanes_cq02h),
     .cf_addr_cq02h(tp_rob3_cf_addr_cq02h),
     .rel_l_cq01h(tp_rob3_rel_l_cq01h),
-    .rgl_cq02h(rob3_rgl_cq02h),
-    .rpl_cq02h(rob3_rpl_cq02h),
-    .gfree_l_cq02h(rob3_gfree_l_cq02h),
-    .pfree_l_cq02h(rob3_pfree_l_cq02h),
-    .ret_gwe_cq03h(rob3_ret_gwe_cq03h),
-    .ret_dst_cq03h(rob3_ret_dst_cq03h),
-    .ret_gname_cq03h(rob3_ret_gname_cq03h),
-    .ret_pwe_cq03h(rob3_ret_pwe_cq03h),
-    .ret_pdst_cq03h(rob3_ret_pdst_cq03h),
-    .ret_pname_cq03h(rob3_ret_pname_cq03h),
-    .gfree_cq03h(rob3_gfree_cq03h),
-    .pfree_cq03h(rob3_pfree_cq03h),
-    .run_cq02h(rob3_run_cq02h),
-    .reach_cq02h(rob3_reach_cq02h),
-    .ret_cq02h(rob3_ret_cq02h),
-    .rd_l_cq03h(rob3_rd_l_cq03h),
-    .ckf_cq03h(rob3_ckf_cq03h),
-    .rd_e_cq02h(rob3_rd_e_cq02h),
-    .ckf_l_cq02h(rob3_ckf_l_cq02h),
-    .rd_ckpt_cq04h(rob3_rd_ckpt_cq04h),
-    .rd_tmask_cq04h(rob3_rd_tmask_cq04h),
-    .rd_tgt_cq04h(rob3_rd_tgt_cq04h),
-    .rd_stay_cq04h(rob3_rd_stay_cq04h),
-    .dc_v_cq03h(rob3_dc_v_cq03h),
-    .dc_br_cq03h(rob3_dc_br_cq03h),
-    .dc_disp_cq03h(rob3_dc_disp_cq03h),
-    .cmt_v_cq03h(rob3_cmt_v_cq03h),
-    .cmt_tag_cq03h(rob3_cmt_tag_cq03h),
-    .ft_v_cq03h(rob3_ft_v_cq03h),
-    .ft_cause_cq03h(rob3_ft_cause_cq03h),
-    .ft_pc_cq03h(rob3_ft_pc_cq03h),
-    .ft_lanes_cq03h(rob3_ft_lanes_cq03h),
-    .ft_addr_cq03h(rob3_ft_addr_cq03h)
+    .rgl_cq02h(rob3_rgl_cq06h),
+    .rpl_cq02h(rob3_rpl_cq06h),
+    .gfree_l_cq02h(rob3_gfree_l_cq06h),
+    .pfree_l_cq02h(rob3_pfree_l_cq06h),
+    .ret_gwe_cq03h(rob3_ret_gwe_cq07h),
+    .ret_dst_cq03h(rob3_ret_dst_cq07h),
+    .ret_gname_cq03h(rob3_ret_gname_cq07h),
+    .ret_pwe_cq03h(rob3_ret_pwe_cq07h),
+    .ret_pdst_cq03h(rob3_ret_pdst_cq07h),
+    .ret_pname_cq03h(rob3_ret_pname_cq07h),
+    .gfree_cq03h(rob3_gfree_cq07h),
+    .pfree_cq03h(rob3_pfree_cq07h),
+    .run_cq02h(rob3_run_cq06h),
+    .reach_cq02h(rob3_reach_cq06h),
+    .ret_cq02h(rob3_ret_cq06h),
+    .rd_l_cq03h(rob3_rd_l_cq07h),
+    .ckf_cq03h(rob3_ckf_cq07h),
+    .rd_e_cq02h(rob3_rd_e_cq06h),
+    .ckf_l_cq02h(rob3_ckf_l_cq06h),
+    .rd_ckpt_cq04h(rob3_rd_ckpt_cq08h),
+    .rd_tmask_cq04h(rob3_rd_tmask_cq08h),
+    .rd_tgt_cq04h(rob3_rd_tgt_cq08h),
+    .rd_stay_cq04h(rob3_rd_stay_cq08h),
+    .dc_v_cq03h(rob3_dc_v_cq07h),
+    .dc_br_cq03h(rob3_dc_br_cq07h),
+    .dc_disp_cq03h(rob3_dc_disp_cq07h),
+    .cmt_v_cq03h(rob3_cmt_v_cq07h),
+    .cmt_tag_cq03h(rob3_cmt_tag_cq07h),
+    .ft_v_cq03h(rob3_ft_v_cq07h),
+    .ft_cause_cq03h(rob3_ft_cause_cq07h),
+    .ft_pc_cq03h(rob3_ft_pc_cq07h),
+    .ft_lanes_cq03h(rob3_ft_lanes_cq07h),
+    .ft_addr_cq03h(rob3_ft_addr_cq07h)
   );
 
   ooe_redir #(.S(4), .NK(4), .PCW(48), .VA(64), .WW(5), .EP(3)) u_redir (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
-    .rd_e_cq02h({rob3_rd_e_cq02h, rob2_rd_e_cq02h, rob1_rd_e_cq02h, rob0_rd_e_cq02h}),
-    .rd_l_cq03h({rob3_rd_l_cq03h, rob2_rd_l_cq03h, rob1_rd_l_cq03h, rob0_rd_l_cq03h}),
-    .rd_ckpt_cq04h({rob3_rd_ckpt_cq04h, rob2_rd_ckpt_cq04h, rob1_rd_ckpt_cq04h, rob0_rd_ckpt_cq04h}),
-    .rd_tmask_cq04h({rob3_rd_tmask_cq04h, rob2_rd_tmask_cq04h, rob1_rd_tmask_cq04h, rob0_rd_tmask_cq04h}),
-    .rd_tgt_cq04h({rob3_rd_tgt_cq04h, rob2_rd_tgt_cq04h, rob1_rd_tgt_cq04h, rob0_rd_tgt_cq04h}),
-    .rd_stay_cq04h({rob3_rd_stay_cq04h, rob2_rd_stay_cq04h, rob1_rd_stay_cq04h, rob0_rd_stay_cq04h}),
-    .ckf_l_cq02h({rob3_ckf_l_cq02h, rob2_ckf_l_cq02h, rob1_ckf_l_cq02h, rob0_ckf_l_cq02h}),
-    .ckf_cq03h({rob3_ckf_cq03h, rob2_ckf_cq03h, rob1_ckf_cq03h, rob0_ckf_cq03h}),
+    .rd_e_cq02h({rob3_rd_e_cq06h, rob2_rd_e_cq06h, rob1_rd_e_cq06h, rob0_rd_e_cq06h}),
+    .rd_l_cq03h({rob3_rd_l_cq07h, rob2_rd_l_cq07h, rob1_rd_l_cq07h, rob0_rd_l_cq07h}),
+    .rd_ckpt_cq04h({rob3_rd_ckpt_cq08h, rob2_rd_ckpt_cq08h, rob1_rd_ckpt_cq08h, rob0_rd_ckpt_cq08h}),
+    .rd_tmask_cq04h({rob3_rd_tmask_cq08h, rob2_rd_tmask_cq08h, rob1_rd_tmask_cq08h, rob0_rd_tmask_cq08h}),
+    .rd_tgt_cq04h({rob3_rd_tgt_cq08h, rob2_rd_tgt_cq08h, rob1_rd_tgt_cq08h, rob0_rd_tgt_cq08h}),
+    .rd_stay_cq04h({rob3_rd_stay_cq08h, rob2_rd_stay_cq08h, rob1_rd_stay_cq08h, rob0_rd_stay_cq08h}),
+    .ckf_l_cq02h({rob3_ckf_l_cq06h, rob2_ckf_l_cq06h, rob1_ckf_l_cq06h, rob0_ckf_l_cq06h}),
+    .ckf_cq03h({rob3_ckf_cq07h, rob2_ckf_cq07h, rob1_ckf_cq07h, rob0_ckf_cq07h}),
     .wid_cq03h(tp_redir_wid_cq03h),
     .ep1_cq03h(tp_redir_ep1_cq03h),
     .ntm_cq03h(tp_redir_ntm_cq03h),
-    .rdr_v_cq04h(redir_rdr_v_cq04h),
-    .rdr_warp_cq05h(redir_rdr_warp_cq05h),
-    .rdr_t1_cq05h(redir_rdr_t1_cq05h),
-    .rdr_ckpt_cq05h(redir_rdr_ckpt_cq05h),
-    .rdr_tmask_cq05h(redir_rdr_tmask_cq05h),
-    .rdr_tgt_cq05h(redir_rdr_tgt_cq05h),
-    .rdr_ep_cq05h(redir_rdr_ep_cq05h),
-    .rdr_eo_cq05h(redir_rdr_eo_cq05h),
-    .rdr_rw_cq05h(redir_rdr_rw_cq05h),
-    .rdr_rh_cq05h(redir_rdr_rh_cq05h),
-    .rdr_hl_cq05h(redir_rdr_hl_cq05h),
-    .rdr_own_cq05h(redir_rdr_own_cq05h),
-    .rdr_stay_cq05h(redir_rdr_stay_cq05h),
-    .ckf_v_cq04h(redir_ckf_v_cq04h),
-    .ckf_m_cq05h(redir_ckf_m_cq05h)
+    .rdr_v_cq04h(redir_rdr_v_cq08h),
+    .rdr_warp_cq05h(redir_rdr_warp_cq09h),
+    .rdr_t1_cq05h(redir_rdr_t1_cq09h),
+    .rdr_ckpt_cq05h(redir_rdr_ckpt_cq09h),
+    .rdr_tmask_cq05h(redir_rdr_tmask_cq09h),
+    .rdr_tgt_cq05h(redir_rdr_tgt_cq09h),
+    .rdr_ep_cq05h(redir_rdr_ep_cq09h),
+    .rdr_eo_cq05h(redir_rdr_eo_cq09h),
+    .rdr_rw_cq05h(redir_rdr_rw_cq09h),
+    .rdr_rh_cq05h(redir_rdr_rh_cq09h),
+    .rdr_hl_cq05h(redir_rdr_hl_cq09h),
+    .rdr_own_cq05h(redir_rdr_own_cq09h),
+    .rdr_stay_cq05h(redir_rdr_stay_cq09h),
+    .ckf_v_cq04h(redir_ckf_v_cq08h),
+    .ckf_m_cq05h(redir_ckf_m_cq09h)
   );
 
   // Boundary outputs: tied off until their formatters land (TI-537 cr_src).

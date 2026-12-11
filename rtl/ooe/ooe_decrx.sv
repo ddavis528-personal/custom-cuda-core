@@ -325,18 +325,19 @@ module ooe_decrx #(
     for (int k = 0; k < E; k++) begin
       chk_rdwr_cq02h[k] = 1'b0;
       for (int s = 0; s < S; s++)
-        if (arv_v_cq01h[k] && al_v_cq01h[s] && arv_warp_cq01h[k * LW +: LW] == al_warp_cq01h[s * LW +: LW])
-          chk_rdwr_cq02h[k] = 1'b1;
+        if (arv_v_cq01h[k] && al_v_cq01h[s] && arv_warp_cq01h[k * LW +: LW] == al_warp_cq01h[s * LW +: LW] &&
+            !(sv_cq02h[s] && !rel_cq01h[s] && swi_cq02h[s * LW +: LW] == al_warp_cq01h[s * LW +: LW]))
+          chk_rdwr_cq02h[k] = 1'b1;   // the row u_keep reads (sv, sw) is not the one written
     end
   `CCV_ASSERT(keep_row_settled, chk_rdwr_cq02h == '0)
   // keep_no_stale (OA 623 (1)): what the release bypass covers. No arrival
   // of a slot released in this cycle is kept: its warp's epoch bumped at
   // the kill, no later than the release, so the uop is older than its row.
-  logic [E-1:0] chk_stale_cq02h;
+  logic [E-1:0] chk_stale_cq01h;
   always_comb
     for (int k = 0; k < E; k++)
-      chk_stale_cq02h[k] = kv_cq01h[k] && rel_cq01h[ks_cq01h[k * LS +: LS]];
-  `CCV_ASSERT(keep_no_stale, chk_stale_cq02h == '0)
+      chk_stale_cq01h[k] = kv_cq01h[k] && rel_cq01h[ks_cq01h[k * LS +: LS]];
+  `CCV_ASSERT(keep_no_stale, chk_stale_cq01h == '0)
   // keep_ep_settled (OA 515 (1), u_keep's tables on se, sn, s2, wq and
   // wep): the same claim for the row's five epoch fields, which an
   // allocation writes with it. No arrival of the slot's warp meets a change

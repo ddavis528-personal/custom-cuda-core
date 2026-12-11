@@ -294,11 +294,11 @@ module ooe_ren2 #(
     end
 
   // A lane valid only behind its slot's lead: the take is within the go's sel.
-  logic [R-1:0] chk_lead_cq02h;
+  logic [R-1:0] chk_lead_cq01h;
   always_comb
     for (int l = 0; l < R; l++)
-      chk_lead_cq02h[l] = v_cq01h[l] && !sl_q_cq01h[slot_cq01h[l * LS +: LS]];
-  `CCV_ASSERT(lane_led, chk_lead_cq02h == '0)
+      chk_lead_cq01h[l] = v_cq01h[l] && !sl_q_cq01h[slot_cq01h[l * LS +: LS]];
+  `CCV_ASSERT(lane_led, chk_lead_cq01h == '0)
 endmodule
 `undef CCV_CLK
 `undef CCV_RST
