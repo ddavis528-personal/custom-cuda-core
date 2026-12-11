@@ -2825,6 +2825,7 @@ void Core::resolveBranch(unsigned slot, unsigned idx) {
     branch_squash_ = true;
     squashAfter(slot, int(idx), false);
     branch_squash_ = false;
+    sqActNote(slot);
     // Restore OOE's RAT in the same cycle FET restores its groups (Q8).
     s.rat = cp.gpr;
     s.prat = cp.pred;
@@ -3073,6 +3074,22 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
     else ++it;
 }
 
+/// OA 635 (1): the gap in cycles from a branch squash's act (the RAT's
+/// restore, here in the same cycle) to its slot's first rename take after
+/// it, a correct-path uop (the squash dropped the slot's decode queue and
+/// moved its epoch). ooe_rob_w restores the RAT a cycle after its squash
+/// (OA 633 (B)), so a gap under 2 would read a map the RTL has not yet
+/// restored. Histogram squash.rename_gap (CCV_OOE_STATS).
+void Core::sqActNote(unsigned si) {
+  if (sq_act_at_.size() != slot_.size()) sq_act_at_.assign(slot_.size(), -1);
+  sq_act_at_[si] = int64_t(now_);
+}
+void Core::sqTakeNote(unsigned si) {
+  if (si >= sq_act_at_.size() || sq_act_at_[si] < 0) return;
+  ++histograms["squash.rename_gap"][uint64_t(int64_t(now_) - sq_act_at_[si])];
+  sq_act_at_[si] = -1;
+}
+
 /// squash_act_lag: each slot's due squash takes every entry younger than
 /// its branch (all of them once the branch has retired), their
 /// checkpoints, the decode queue's uops; the RAT restores and the epoch
@@ -3103,6 +3120,7 @@ void Core::squashDue() {
     branch_squash_ = true;
     squashAfter(si, keep, keep < 0);
     branch_squash_ = false;
+    sqActNote(si);
     s.rat = q.cp.gpr;
     s.prat = q.cp.pred;
     rlog_.restore.push_back({si, q.ckpt});
@@ -6148,6 +6166,7 @@ void Core::rename() {
       golog_.lanes.push_back({si, took_[si]});
       ++took_[si];
       ++took2_[si];
+      sqTakeNote(si);
       pend2[si] = 0;
       count("rename.cas_pair");
       return 1;
@@ -6251,6 +6270,7 @@ void Core::rename() {
     --budget;
     golog_.lanes.push_back({si, took_[si]});
     ++took_[si];
+    sqTakeNote(si);
     return 1;
   };
   auto takeAll = [&]() {

@@ -1969,6 +1969,9 @@ private:
   /// The ROB entry an RS entry belongs to: lra_rob_'s copy once its load
   /// retired at acceptance (OA 527).
   std::vector<unsigned> sq_free_due_;   ///< sq_free_late: entries a branch squash frees next cycle
+  std::vector<int64_t> sq_act_at_;       ///< OA 635 (1): each slot's last branch squash act, until its next rename take (-1: none)
+  void sqActNote(unsigned si);
+  void sqTakeNote(unsigned si);
   RobEntry &robOf(const RsEntry &x) { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
   const RobEntry &robOf(const RsEntry &x) const { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
   /// A completion's ROB entry: a retired-at-acceptance load's by its RS entry.
