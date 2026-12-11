@@ -31,6 +31,10 @@ case "$unit" in
     vl dcu_rarb "" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_rbf)   # the control build: a re-read's go while a fill answer is owed
     vl dcu_rarb "+define+CCV_CTL_RARB_REREAD_BEFORE_FILL" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_h1)   # the control build: a fill holds every go one cycle past CCV_DCU_FILL_HOLD (DI-170)
+    vl dcu_rarb "+define+CCV_CTL_RARB_HOLD_ONE_MORE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_lu)   # the control build: the lead's fill answers left out of the go's count (DI-169 (a))
+    vl dcu_rarb "+define+CCV_CTL_RARB_LEAD_UNCOUNTED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_park)
     vl dcu_park "${PARK_G:-}" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_pb)   # the control build: the write-in rows not compared (park-pin-bypass)
@@ -41,6 +45,10 @@ case "$unit" in
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_NO_LEAD" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_cc)   # the control build: CE entries left out of the cap (park-cap-ignores-ce)
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_CAP_IGNORES_CE" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_ck)   # the control build: a CE entry kept past its second re-read, its pin leaked (park-ce-keeps)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_CE_KEEPS" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
+  dcu_park_nm)   # the control build: a read's CE written beside its lost entry (park-no-merge)
+    vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_NO_MERGE" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_rc)   # the control build: a re-read's CE ignored, its entry retired (park-reread-ce-retires)
     vl dcu_park "${PARK_G:-} +define+CCV_CTL_PARK_REREAD_CE_RETIRES" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_bctl)
@@ -66,6 +74,26 @@ case "$unit" in
   dcu_bctl_mcm)   # the control build: stale marks on every take of the offer (DI-73)
     vl dcu_bctl "+define+CCV_CTL_BCTL_MC_MARK" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_fnk)   # the control build: the rewrite's cancel ignored (a replaced line's old data written)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_FIX_NOKILL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bstd|dcu_bstd_hi|dcu_bstd_dw)   # the store data; its controls: the highest free entry, a dropped store's entry
+    case "$unit" in dcu_bstd_hi) d="+define+CCV_CTL_BSTD_HIGHEST" ;; dcu_bstd_dw) d="+define+CCV_CTL_BSTD_DROPWRITE" ;; *) d="" ;; esac
+    vl dcu_bstd "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" \
+      "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" \
+      "$PWD/rtl/dcu/dcu_bstd.sv" "$PWD/test/dcu/bstd_tb.cpp" ;;
+  dcu_bstm|dcu_bstm_nf|dcu_bstm_wh)   # the store merge; its controls: no correction, the mask ignored
+    case "$unit" in dcu_bstm_nf) d="+define+CCV_CTL_BSTM_NOFIX" ;; dcu_bstm_wh) d="+define+CCV_CTL_BSTM_WHOLE" ;; *) d="" ;; esac
+    vl dcu_bstm "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bstm.sv" "$PWD/test/dcu/bstm_tb.cpp" ;;
+  dcu_fix)
+    vl dcu_fix "--trace-max-width 16384" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_fix.sv" "$PWD/test/dcu/fix_tb.cpp" ;;
+  dcu_fix_nc)   # the control build: an entry's cancel ignored
+    vl dcu_fix "--trace-max-width 16384 +define+CCV_CTL_FIX_NOCANCEL" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_fix.sv" "$PWD/test/dcu/fix_tb.cpp" ;;
+  dcu_fix_3)   # the control build: a third rewrite taken over a held pair (ce-rewrite-unbounded)
+    vl dcu_fix "--trace-max-width 16384 +define+CCV_CTL_FIX_THREE" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_fix.sv" "$PWD/test/dcu/fix_tb.cpp" ;;
   dcu_bdat)
     vl dcu_bdat "" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" "$PWD/rtl/common/ccv_common_secded_fix.sv" \
       "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;

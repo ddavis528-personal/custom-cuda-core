@@ -1,35 +1,23 @@
 {
-  "_comment": "Findings of tools/check-ngd.py that stood when the logic depth rules were made (Daniel, 2026-10-17 and 2026-10-18; docs/rtl-coding-style.md, 'Logic depth'): a port over the default CCV_NGD_PORT (NGD-2, NGD-3), awaiting the architect's budgets (the module's <module>.ngd.json beside its RTL) or a redesign; or logic on a path straight through a module, or between a module's children touching none of its flops (NGD-5, keyed from>to), awaiting a redesign that groups it with one sequential side, or the module's declaration as an inner helper. Or an inner helper that no module instantiates yet, a path input to output over CCV_NGD_INNER (NGD-6, 2026-10-19, keyed from>to), awaiting its parent. Or a register that drives an output and reaches a flop or another output past that output's required time (NGD-7, 2026-10-19, keyed by register), awaiting a copy for the output and one for the rest. The list only shrinks: check-ngd refuses an entry that now meets the rule, and one that was not here when its rule was made. \"macro\" (DA 2026-11-29, TI-628): macro read paths the scan wrappers' rdata mux (TI-614) put over the stage, capped at their depth, the caps only falling and an entry that meets the rule removed; dcu_btag's two tag-RF rdata paths at 26.4, DI to retime. \"interim\" (DA, 2026-12-02, OI-318): OOE paths the pf55 resize (ROB 36, RS/sched 62 rows, 32 memops; DA rev 139) put over the stage, capped at their pf55 depth until the ratchet work after the ccv_ooe top brings them to 25, the caps only falling and an entry that meets the rule removed (INTERIM_BASELINE in tools/check-ngd.py).",
+  "_comment": "Findings of tools/check-ngd.py that stood when the logic depth rules were made (Daniel, 2026-10-17 and 2026-10-18; docs/rtl-coding-style.md, 'Logic depth'): a port over the default CCV_NGD_PORT (NGD-2, NGD-3), awaiting the architect's budgets (the module's <module>.ngd.json beside its RTL) or a redesign; or logic on a path straight through a module, or between a module's children touching none of its flops (NGD-5, keyed from>to), awaiting a redesign that groups it with one sequential side, or the module's declaration as an inner helper. Or an inner helper that no module instantiates yet, a path input to output over CCV_NGD_INNER (NGD-6, 2026-10-19, keyed from>to), awaiting its parent. Or a register that drives an output and reaches a flop or another output past that output's required time (NGD-7, 2026-10-19, keyed by register), awaiting a copy for the output and one for the rest. The list only shrinks: check-ngd refuses an entry that now meets the rule, and one that was not here when its rule was made. \"macro\" (DA 2026-11-29, TI-628): macro read paths the scan wrappers' rdata mux (TI-614) put over the stage, capped at their depth, the caps only falling and an entry that meets the rule removed; dcu_btag's two tag-RF rdata paths at 26.4, DI to retime. \"interim\" (DA, 2026-12-02, OI-318): OOE paths the pf55 resize (ROB 36, RS/sched 62 rows, 32 memops; DA rev 139) put over the stage, capped at their pf55 depth until the ratchet work after the ccv_ooe top brings them to 25, the caps only falling and an entry that meets the rule removed (INTERIM_BASELINE in tools/check-ngd.py). \"flow\" (Daniel, 2026-12-07): paths the switch to Yosys 0.71 and read_slang put over the stage or over their fanout or interim caps, the mapping differing by up to about one NGD from Yosys 0.33's, capped at their 0.71 depth, the caps only falling and an entry that meets the rule removed (FLOW_BASELINE in tools/check-ngd.py); a key here leaves the other lists.",
   "modules": {},
   "fanout": {
     "ooe_go": {
       "NGD-1": 26.1,
       "NGD-2 lane_c_cq02h": 22.4,
       "NGD-2 lane_v_cq02h": 24.5,
-      "NGD-2 take_cq02h": 19.3,
-      "NGD-2 wb_cq02h": 24.5,
       "NGD-2 wt_cq02h": 25.0,
       "NGD-3 ha_cq01h": 28.1,
       "NGD-3 hv_cq01h": 28.9,
-      "NGD-3 pl_cq02h": 27.3,
       "NGD-3 px_cq01h": 28.0,
       "NGD-7 utw_cq02h": 17.0
     },
     "ooe_rendep": {
-      "NGD-3 gsn_cq01h": 28.5,
-      "NGD-3 psn_cq01h": 28.8
+      "NGD-3 gsn_cq01h": 28.5
     },
     "ooe_rob_w": {
       "NGD-1": 28.5,
-      "NGD-3 al_n_cq02h": 26.5,
-      "NGD-3 dn_tag_cq02h": 25.1,
       "NGD-3 fl_m_cq02h": 28.8
-    },
-    "ooe_sched": {
-      "NGD-1": 26.7,
-      "NGD-3 cidx_cq03h": 25.6,
-      "NGD-3 res_cq03h": 29.0,
-      "NGD-3 vel_cq03h": 28.2
     }
   },
   "macro": {},
@@ -47,19 +35,92 @@
       "NGD-3 fl_m_cq02h": 29.35
     },
     "ooe_rs": {
-      "NGD-1": 27.05,
-      "NGD-3 grp_dep_cq01h": 25.55,
-      "NGD-7 dep2_cq02h": 13.15
+      "NGD-1": 27.05
     },
     "ooe_sched": {
       "NGD-3 block_cq03h": 27.05,
-      "NGD-3 busy_cq03h": 25.75,
-      "NGD-3 cidx_cq03h": 26.75,
       "NGD-3 older_m_cq03h": 25.45,
       "NGD-3 sdep_cq03h": 25.85,
-      "NGD-3 siss_cq03h": 27.05,
       "NGD-3 sslot_cq03h": 28.25,
       "NGD-3 wake_cq02h": 25.15
+    }
+  },
+  "flow": {
+    "ccv_common_cr_dst": {
+      "NGD-3 rel_n": 25.15
+    },
+    "ccv_common_err": {
+      "NGD-1": 25.75
+    },
+    "dcu_bctl": {
+      "NGD-1": 26.81,
+      "NGD-7 sv_q_cc04h": 20.15
+    },
+    "dcu_bstd": {
+      "NGD-3 fi_cc04h": 25.95
+    },
+    "dcu_fix": {
+      "NGD-3 fxg_cc04h": 25.25,
+      "NGD-3 sa_cc04h": 25.45
+    },
+    "dcu_rarb": {
+      "NGD-3 aage_cc05h": 25.35,
+      "NGD-3 alate_cc05h": 25.65,
+      "NGD-3 aslot_cc05h": 25.65,
+      "NGD-3 av_cc05h": 25.95
+    },
+    "miu_a2": {
+      "NGD-3 fmb_cm06h": 25.05,
+      "NGD-3 l6_cm06h": 25.55,
+      "NGD-3 ppa_cm06h": 25.35
+    },
+    "miu_agu8": {
+      "NGD-3 sh1_cm05h": 25.15,
+      "NGD-3 sh2_cm05h": 25.15
+    },
+    "miu_out": {
+      "NGD-3 rd_cm13h": 25.95
+    },
+    "miu_pair": {
+      "NGD-3 mqa_cm02h": 25.75
+    },
+    "ooe_decq": {
+      "NGD-3 deq_t_cq01h": 25.65
+    },
+    "ooe_freelist": {
+      "NGD-1": 25.35,
+      "NGD-3 free_sec_cq01h": 25.85
+    },
+    "ooe_go": {
+      "NGD-2 take_cq02h": 20.35,
+      "NGD-2 wb_cq02h": 25.65,
+      "NGD-3 pl_cq02h": 27.75,
+      "NGD-3 ret_cq01h": 25.25,
+      "NGD-3 run_cq01h": 25.25,
+      "NGD-3 unmet_g_cq01h": 25.15
+    },
+    "ooe_rendep": {
+      "NGD-3 psn_cq01h": 29.15
+    },
+    "ooe_rob_w": {
+      "NGD-3 al_n_cq02h": 26.65,
+      "NGD-7 br_cq02h": 22.15,
+      "NGD-7 cmp_q_cq02h": 22.15,
+      "NGD-7 rsv_cq02h": 22.85
+    },
+    "ooe_rs": {
+      "NGD-3 grp_dep_cq01h": 25.85,
+      "NGD-7 dep2_cq02h": 13.55
+    },
+    "ooe_sched": {
+      "NGD-1": 27.15,
+      "NGD-3 cidx_cq03h": 27.75,
+      "NGD-3 res_cq03h": 30.65,
+      "NGD-3 siss_cq03h": 27.85,
+      "NGD-3 vel_cq03h": 28.75
+    },
+    "rcu_r": {
+      "NGD-1": 25.45
     }
   }
 }

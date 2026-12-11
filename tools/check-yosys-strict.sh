@@ -94,6 +94,37 @@ for fx in test/yosys/ys_*.sv; do
     bad "$(basename "$fx")" "provokes '$p', which the shim does not list"
 done
 
+# -- every flow's read: read_slang (tools/ccv_slang.py) --------------------------
+# The gate reads RTL with slang, not read_verilog (Daniel, 2026-12-06), so
+# each fixture must also be refused through that read and the shim: by the
+# shim's pattern where synthesis still warns it, by slang (an out-of-bounds
+# select, an implicit net), or by ccv_slang's guard (a variable never
+# assigned, which slang drives 'x). The fixture's "Slang:" line names the
+# error it must fail with.
+for fx in test/yosys/ys_*.sv; do
+  m=$(basename "$fx" .sv)
+  [ "$m" = ys_clean ] && continue
+  w=$(sed -n 's|^// Slang: \([^(]*[^ (]\).*|\1|p' "$fx")
+  if [ -z "$w" ]; then
+    bad "$m: read_slang" "no \"// Slang:\" line names its error"
+    continue
+  fi
+  if yosys -q -p "$(python3 tools/ccv_slang.py --synth --top "$m" "$fx"); synth -top $m" \
+      >"$B/$m.slang.log" 2>&1; then
+    bad "$m: read_slang and the shim refuse it" "it passed"
+  elif grep -q "ERROR: .*$w" "$B/$m.slang.log"; then
+    say "$m: read_slang '$w'" "refused"
+  else
+    bad "$m: read_slang and the shim refuse it" "failed otherwise: $(grep -m1 ERROR "$B/$m.slang.log")"
+  fi
+done
+if yosys -q -p "$(python3 tools/ccv_slang.py --synth --top ys_clean test/yosys/ys_clean.sv); synth -top ys_clean" \
+    >"$B/ys_clean.slang.log" 2>&1; then
+  say "ys_clean: read_slang and the shim pass clean RTL" "PASS"
+else
+  bad "ys_clean: read_slang and the shim pass clean RTL" "$(grep -m1 ERROR "$B/ys_clean.slang.log")"
+fi
+
 # -- clean RTL passes ---------------------------------------------------------
 if synth yosys test/yosys/ys_clean.sv strict; then
   say "ys_clean: the shim passes clean RTL" "PASS"

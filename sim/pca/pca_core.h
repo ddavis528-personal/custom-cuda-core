@@ -275,6 +275,11 @@ private:
   /// Control early-restore-done (the stub's, kept for the model): the restore's
   /// PCs and done first, its rows from this cycle on.
   uint64_t early_hold_ = 0;
+  /// Control pca-interleave (WA's, test-plan A2): a restore's row 16 held
+  /// back until the next restore's row 0 has gone, so two restores' rows
+  /// interleave on ccv_pca_rcu_mig.
+  std::optional<PipeRow> held_last_;
+  bool held_go_ = false;
   std::array<int64_t, 2> busy_{{-2, -2}};   ///< the cycle each bank was last accessed
   int sending_warp_ = -1;           ///< the restore whose rows are on the wire (contract 5)
   unsigned sending_row_ = 0;

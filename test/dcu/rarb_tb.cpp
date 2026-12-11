@@ -21,7 +21,9 @@
 // --seed n picks the stimulus. --cg <idle|medium|high> <vcd> runs one
 // clock-gating scenario (tools/check-cg.py). --control rbf runs the
 // CCV_CTL_RARB_REREAD_BEFORE_FILL build (a go while a fill answer is owed)
-// against the normal model; it must fail with mismatches.
+// against the normal model; it must fail with mismatches. --control
+// leaduncounted runs CCV_CTL_RARB_LEAD_UNCOUNTED (a fill's lead count left
+// out of the go's; DI-169 (a)) the same way.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_rarb.h"
 #include "verilated.h"
@@ -196,12 +198,12 @@ struct Model {
       crg[s] = cr[s] > unsigned(pp[0][s] + pp[1][s] + pp[2][s] + pp[3][s]);
       gf[s] = !in.rv[s] && crg[s];   // MA rev 467 (2): a credited free slot
     }
-    // MA rev 467 (1): a landed fill unlisted holds every go; the k-th go
+    // MA rev 467 (1), DI-169 (a): a fill's F holds every go; the k-th go
     // goes only while the free slots at L outnumber the fill answers owed
     // by more than k.
     bool fblk = in.fpend;
     unsigned nfill = 0, nfree = 0, rank = 0;
-    for (unsigned b = 0; b != NFB; ++b) nfill += fown[b];
+    for (unsigned b = 0; b != NFB; ++b) nfill += in.bnl[b] ? in.fcnt[b] : fown[b];   // the lead's from fcnt (DI-169 (a))
     for (unsigned s = 0; s != NS; ++s) nfree += !in.rv[s];
     std::array<bool, NBK> gon{};
     std::array<unsigned, NBK> gsln{};
@@ -281,7 +283,7 @@ struct Model {
     fq = in.fpend;
     {
     }
-    gq = wf && !fblk;
+    gq = wf;   // the fill hold is its own cycle's alone (DI-169 (a))
     lvl = anyold || anyfold;
   }
 };
@@ -545,7 +547,7 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
         landed = true;
       }
       if (x.st == 1) {
-        in.fpend = in.fpend || now < x.at + 2;
+        in.fpend = in.fpend || now == x.at;   // F alone (MA on DI-169 (a))
         in.bnl[k] = now == x.at + 1;
         if (now == x.at + 2) x.st = 2;
       }

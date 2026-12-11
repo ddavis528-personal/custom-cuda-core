@@ -1,0 +1,145 @@
+{
+ "_comment": "CCV-L30, declare before use (Daniel, 2026-12-07; tools/lint-rtl.py): the names used before their declaration when the rule was made, one per (file, module, name). The gate's read keeps --allow-use-before-declare (tools/ccv_slang.py) until this list is empty. It only shrinks: each module's owner moves the declaration up and removes its entries; lint refuses an entry that no longer stands, and one that was not here at the start (tools/declare-ratchet-baseline.json). Once it is empty, lint asks for the flag to go.",
+ "entries": [
+  {
+   "path": "rtl/dcu/dcu_rarb.sv",
+   "module": "dcu_rarb",
+   "name": "crdn_cc06h"
+  },
+  {
+   "path": "rtl/dcu/dcu_rarb.sv",
+   "module": "dcu_rarb",
+   "name": "crup_cc06h"
+  },
+  {
+   "path": "rtl/miu/miu_ids.sv",
+   "module": "miu_ids",
+   "name": "dqv_q_cm06h"
+  },
+  {
+   "path": "rtl/miu/miu_rec.sv",
+   "module": "miu_rec",
+   "name": "am_nz_cm01h"
+  },
+  {
+   "path": "rtl/miu/miu_rec.sv",
+   "module": "miu_rec",
+   "name": "ar_tgv_cm01h"
+  },
+  {
+   "path": "rtl/ooe/ooe_decq.sv",
+   "module": "ooe_decq",
+   "name": "sgv_cq02h"
+  },
+  {
+   "path": "rtl/ooe/ooe_go.sv",
+   "module": "ooe_go",
+   "name": "fits_en_cq02h"
+  },
+  {
+   "path": "rtl/ooe/ooe_go.sv",
+   "module": "ooe_go",
+   "name": "he_en_cq02h"
+  },
+  {
+   "path": "rtl/ooe/ooe_go.sv",
+   "module": "ooe_go",
+   "name": "prio_en_cq01h"
+  },
+  {
+   "path": "rtl/ooe/ooe_rename.sv",
+   "module": "ooe_rename",
+   "name": "l_gwe_cq02h"
+  },
+  {
+   "path": "rtl/ooe/ooe_rename.sv",
+   "module": "ooe_rename",
+   "name": "l_v_cq02h"
+  },
+  {
+   "path": "rtl/ooe/ooe_rename.sv",
+   "module": "ooe_rename",
+   "name": "l_w_cq02h"
+  },
+  {
+   "path": "rtl/ooe/ooe_rename.sv",
+   "module": "ooe_rename",
+   "name": "l_x_cq02h"
+  },
+  {
+   "path": "rtl/ooe/ooe_rename.sv",
+   "module": "ooe_rename",
+   "name": "rt_row_cq03h"
+  },
+  {
+   "path": "rtl/ooe/ooe_rename.sv",
+   "module": "ooe_rename",
+   "name": "rt_v_cq03h"
+  },
+  {
+   "path": "rtl/ooe/ooe_rename.sv",
+   "module": "ooe_rename",
+   "name": "sa_row_cq03h"
+  },
+  {
+   "path": "rtl/ooe/ooe_rename.sv",
+   "module": "ooe_rename",
+   "name": "sa_sec_cq03h"
+  },
+  {
+   "path": "rtl/ooe/ooe_rename.sv",
+   "module": "ooe_rename",
+   "name": "sa_v_cq03h"
+  },
+  {
+   "path": "test/ooe/ooe_ren1_tb.sv",
+   "module": "ooe_ren1_tb",
+   "name": "n_rt_row"
+  },
+  {
+   "path": "test/ooe/ooe_ren1_tb.sv",
+   "module": "ooe_ren1_tb",
+   "name": "n_rt_v"
+  },
+  {
+   "path": "test/ooe/ooe_ren1_tb.sv",
+   "module": "ooe_ren1_tb",
+   "name": "n_sa_row"
+  },
+  {
+   "path": "test/ooe/ooe_ren1_tb.sv",
+   "module": "ooe_ren1_tb",
+   "name": "n_sa_sec"
+  },
+  {
+   "path": "test/ooe/ooe_ren1_tb.sv",
+   "module": "ooe_ren1_tb",
+   "name": "n_sa_v"
+  },
+  {
+   "path": "test/ooe/ooe_trio.sv",
+   "module": "ooe_trio",
+   "name": "rs_hq"
+  },
+  {
+   "path": "test/ooe/ooe_trio.sv",
+   "module": "ooe_trio",
+   "name": "rs_lq"
+  },
+  {
+   "path": "test/ooe/ooe_trio.sv",
+   "module": "ooe_trio",
+   "name": "rs_pq"
+  },
+  {
+   "path": "test/ooe/probes/ren1_probe.sv",
+   "module": "ren1_probe",
+   "name": "q_gkm"
+  },
+  {
+   "path": "test/ooe/probes/ren1_probe.sv",
+   "module": "ren1_probe",
+   "name": "q_pkm"
+  }
+ ]
+}

@@ -303,11 +303,11 @@
    "module": "dcu_rarb",
    "rule": "CG-3",
    "target": "go_q_cc06h",
-   "floor_pct": {"high": 61},
-   "measured_pct": {"high": 63},
-   "why": "The go's flops (go, goo, gsl and pp[0], 36 flops) under g_en_cc06h = gq_q || |go_q, the go possible a cycle ahead or a go to clear. MA rev 467 (1) lets the k-th go take a free slot only while the free slots at L outnumber the fill answers owed; the free slots come from rv_cc05h, this cycle's input, which CG-5 keeps out of the enable, so in the high scenario a go possible ends in no go on some enabled cycles: 63% of 2304 enabled cycles change (gate on a6ee9e1db), medium and idle at 75% or over. Floor 2 under.",
-   "by": "DI (MA rev 467 (1)-(2), DI-159/161; dcu_rarb's allowance, 7 flops, holds 4 auto-waived)",
-   "date": "2026-12-05"
+   "floor_pct": {"high": 42},
+   "measured_pct": {"high": 44},
+   "why": "The go's flops (go, goo, gsl and pp[0], 36 flops) under g_en_cc06h = gq_q || |go_q, the go possible a cycle ahead or a go to clear. Two inputs of this cycle refuse a go possible, and CG-5 keeps both out of the enable: MA rev 467 (1) lets the k-th go take a free slot only while the free slots at L (from rv_cc05h) outnumber the fill answers owed, and a fill's F holds its own cycle's go (MA on DI-169 (a), fpend_cc05h, dcu_fill's flop), so gq_q is no longer cleared a cycle ahead by the fill. In the high scenario 44% of 3721 enabled cycles change (DI-175's tree), medium and idle at 75% or over. A gate ahead of the fill needs F a cycle earlier from dcu_fill, its pick moved a stage. Floor 2 under.",
+   "by": "DI (MA rev 467 (1)-(2), DI-159/161; MA on DI-169 (a); dcu_rarb's allowance, 7 flops, holds 4 auto-waived)",
+   "date": "2026-12-06"
   },
   {
    "module": "dcu_park",
@@ -398,15 +398,6 @@
    "target": "cmp_q_cq02h",
    "enable_ngd": 8.3,
    "why": "Interim (Daniel, 2026-12-04, on pf55's landing): cleared with the ratchet work once the top is complete. At ROB_DEPTH 36 (pf55) the completion registers' enable, cm_en_cq02h (am, cmp_q, cp, dn, md, oc, rc; 540 flops a slot), maps 8.3 NGD deep, over CG-2's 8: its 36-wide waiting and held terms. A gate per half slot meets the depth but its DCGE falls to 45-51% in medium (the shared terms clock both halves); the fix registers the 36-wide ORs a cycle ahead.",
-   "by": "OI",
-   "date": "2026-12-04"
-  },
-  {
-   "module": "ooe_rob_w",
-   "rule": "CG-2",
-   "target": "sp_s_cq02h",
-   "enable_ngd": 8.5,
-   "why": "Interim (Daniel, 2026-12-04, on pf55's landing): cleared with the ratchet work once the top is complete. At ROB_DEPTH 36 (pf55) the resolve pick's enable, rs_en_cq02h (rd_o, rd_q, sp_s, sq_rt, sqa; 75 flops a slot), maps 8.5 NGD deep, over CG-2's 8: the 36-wide candidates' AND-OR. The fix registers that OR a cycle ahead.",
    "by": "OI",
    "date": "2026-12-04"
   },

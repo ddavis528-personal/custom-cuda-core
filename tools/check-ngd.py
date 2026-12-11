@@ -153,6 +153,7 @@ import collections
 import copy
 import glob
 import importlib.util
+import itertools
 import json
 import math
 import os
@@ -419,6 +420,127 @@ UNGATE = [(re.compile(r"^\$_DFFE_([NP])[NP]_$"), r"$_DFF_\1_"),
           (re.compile(r"^\$_(S?DFF)_([NP]|[NP][NP][01])_$"), None)]
 
 
+# A gate's output as a function of its inputs, for the reset's cofactor
+# under its flop's enable (under_enable).
+GATE_FN = {
+    "$_BUF_": lambda a: a, "$_NOT_": lambda a: 1 - a,
+    "$_AND_": lambda a, b: a & b, "$_OR_": lambda a, b: a | b,
+    "$_NAND_": lambda a, b: 1 - (a & b), "$_NOR_": lambda a, b: 1 - (a | b),
+    "$_XOR_": lambda a, b: a ^ b, "$_XNOR_": lambda a, b: 1 - (a ^ b),
+    "$_ANDNOT_": lambda a, b: a & (1 - b), "$_ORNOT_": lambda a, b: a | (1 - b),
+    "$_MUX_": lambda a, b, s: b if s else a,
+}
+# Each gate's input pins in GATE_FN's argument order (two, A and B, if not
+# named): memory_map's write muxes are $_MUX_s on an enable's terms.
+GATE_PINS = {"$_BUF_": ["A"], "$_NOT_": ["A"], "$_MUX_": ["A", "B", "S"]}
+COFACTOR_DEPTH = 8
+
+
+def under_enable(m, drv, cell, fresh, pin, cache):
+    """An enabled flop's `pin` as the flop sees it while enabled, the only
+    time it takes D (and, in a $_SDFFCE_, the only time its reset acts).
+    Yosys 0.71 maps a reset, then enabled, register array (read_slang reads
+    it as a memory, Daniel 2026-12-07) to flops whose R, or whose D (a
+    (* keep *) array, its reset and data write ports mapped apart), repeats
+    the enable's own terms: R = X & rst_q, or D = X & !rst_q & d, with E = X
+    & (...). Once the enable is dropped for its clock gate, those terms
+    would be timed into the flop's D as if they were data. So the pin's
+    cone, to COFACTOR_DEPTH, takes the value of every literal E implies,
+    constants folded and a gate rebuilt only where an input changed
+    (`fresh` gives new bit numbers; `cache` holds each enable's work, shared
+    by its flops). Returns the pin's new bit, or a constant "0"/"1"."""
+    def gate(b):
+        c = drv.get(b)
+        if c is None or c["type"] not in GATE_FN:
+            return None
+        return c["type"], [c["connections"][q][0] for q in GATE_PINS.get(c["type"], ["A", "B"])]
+
+    def implied(b, v, depth, memo):
+        """{bit: value} that bit b holding v implies, to `depth` gates."""
+        key = (b, v)
+        if key in memo:
+            return memo[key]
+        out = {b: v}
+        g = gate(b) if depth and not isinstance(b, str) else None
+        if g:
+            t, ins = g
+            # The input values that give v: forced ones are common to all.
+            per = []
+            for xs in itertools.product((0, 1), repeat=len(ins)):
+                if GATE_FN[t](*xs) != v:
+                    continue
+                a = {}
+                for x, w0 in zip(ins, xs):
+                    for k, w in implied(x, w0, depth - 1, memo).items():
+                        if a.get(k, w) != w:
+                            a = None
+                            break
+                        a[k] = w
+                    if a is None:
+                        break
+                if a is not None:
+                    per.append(a)
+            if per:
+                common = dict(per[0])
+                for a in per[1:]:
+                    common = {k: w for k, w in common.items() if a.get(k) == w}
+                out.update(common)
+        memo[key] = out
+        return out
+
+    e = cell["connections"]["E"][0]
+    epol = 1 if cell["type"][-2] == "P" else 0
+    if (e, epol) not in cache:
+        cache[(e, epol)] = (implied(e, epol, COFACTOR_DEPTH, {}), {})
+    known, memo = cache[(e, epol)]
+
+    def add(t, ins):
+        r = fresh()
+        pins = GATE_PINS.get(t, ["A", "B"])
+        c = {"type": t, "parameters": {}, "attributes": {},
+             "port_directions": dict({q: "input" for q in pins}, Y="output"),
+             "connections": dict({q: [x] for q, x in zip(pins, ins)}, Y=[r])}
+        m["cells"]["$ngd_cof_%d" % r] = c
+        drv[r] = c
+        return r
+
+    def simp(b, depth):
+        if isinstance(b, str):
+            return b
+        if b in known:
+            return str(known[b])
+        if (b, depth) in memo:
+            return memo[(b, depth)]
+        g = gate(b) if depth else None
+        if not g:
+            return b
+        t, ins = g
+        new = [simp(x, depth - 1) for x in ins]
+        if new == ins:
+            r = b
+        else:
+            # The gate's function of its inputs still unknown: a constant,
+            # one of them or its inverse, or the gate rebuilt on them.
+            free = [i for i, x in enumerate(new) if not isinstance(x, str)]
+            def f(vals):
+                xs = list(new)
+                for i, v in zip(free, vals):
+                    xs[i] = v
+                return GATE_FN[t](*[int(x) for x in xs])
+            tab = [f(vals) for vals in itertools.product((0, 1), repeat=len(free))]
+            if len(set(tab)) == 1:
+                r = str(tab[0])
+            elif len(free) == 1:
+                o = new[free[0]]
+                r = o if tab == [0, 1] else add("$_NOT_", [o])
+            else:
+                r = add(t, new)
+        memo[(b, depth)] = r
+        return r
+
+    return simp(cell["connections"][pin][0], COFACTOR_DEPTH)
+
+
 def ungate(d, blackbox):
     """A Yosys JSON netlist, in place: enables dropped; a cell of a type in
     `blackbox` (the ICG, or a child module timed by its budgets) cut out, its
@@ -428,8 +550,42 @@ def ungate(d, blackbox):
     for m in d["modules"].values():
         ports = m["ports"]
         drop = []
-        for cn, c in m.get("cells", {}).items():
+        drv, top = {}, [1]
+        for c in m.get("cells", {}).values():
+            for pin, bits in c["connections"].items():
+                if c["port_directions"].get(pin) == "output":
+                    for b in bits:
+                        drv[b] = c
+                for b in bits:
+                    if not isinstance(b, str):
+                        top[0] = max(top[0], b)
+        for w in m.get("netnames", {}).values():
+            top[0] = max([top[0]] + [b for b in w["bits"] if not isinstance(b, str)])
+        for p in ports.values():
+            top[0] = max([top[0]] + [b for b in p["bits"] if not isinstance(b, str)])
+
+        def fresh():
+            top[0] += 1
+            return top[0]
+        cof = {}
+        for cn, c in list(m.get("cells", {}).items()):
             t = c["type"]
+            if re.match(r"^\$_(DFFE_[NP][NP]|SDFFC?E_[NP][NP][01][NP])_$", t):
+                # D is taken only while enabled: time it as it is taken.
+                dn = under_enable(m, drv, c, fresh, "D", cof)
+                if dn != c["connections"]["D"][0]:
+                    c["connections"]["D"] = [dn]
+            if re.match(r"^\$_SDFFCE_[NP][NP][01][NP]_$", t):
+                # The reset acts only while enabled: time it as it acts.
+                r = under_enable(m, drv, c, fresh, "R", cof)
+                inactive = "1" if t[-4] == "N" else "0"
+                if r == inactive:
+                    c["type"] = "$_DFFE_%s%s_" % (t[-5], t[-2])
+                    c["connections"].pop("R")
+                    c["port_directions"].pop("R")
+                    t = c["type"]
+                elif not isinstance(r, str):
+                    c["connections"]["R"] = [r]
             if t in blackbox:
                 for pin, bits in c["connections"].items():
                     nm = "bb_%s_%s" % (re.sub(r"\W", "_", cn), pin)
@@ -810,6 +966,17 @@ def captures(d, blackbox=(), reset=None):
     return out
 
 
+def take_map_r(rr_map, rr_r):
+    """Whether map -r's output and register times stand for the unit's
+    (OI-45, OI-68): its netlist must meet the flop-to-flop rule as well as
+    map's does, so that one netlist meets NGD-1, NGD-2 and NGD-7 together:
+    no worse than map's flop to flop, or within the stage itself. The second
+    arm is Yosys 0.71's (2026-12-11): there rcu_mig's map -r reads 21.9 flop
+    to flop against map's 21.3, both within 25, and map's area recovery
+    stretches r2row_cr02h to 13.6 NGD against map -r's 10.8."""
+    return rr_r <= max(rr_map, STAGE) + EPS
+
+
 def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, widen=None):
     """Ungate a Yosys JSON netlist, map it with ABC and time it; `keep`, a
     block's level, keeps the netlist for Timing.slice_in()."""
@@ -866,16 +1033,17 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     t.ir = {p: min(v, tr.ir.get(p, v)) for p, v in t.ir.items()}
     # NGD-7's paths from each register, to the flops and to each output,
     # likewise from the better of the two maps (OI-45: ooe_rs's dep reads
-    # 14.96 on map, 11.74 on map -r), but only where map -r's netlist is no
-    # worse flop to flop: then one netlist meets NGD-1 and NGD-7 together,
-    # and only area recovery stretched the register's off-critical paths.
+    # 14.96 on map, 11.74 on map -r), but only where map -r's netlist itself
+    # meets NGD-1 as well as map's does, or within the stage (take_map_r):
+    # then one netlist meets NGD-1 and NGD-7 together, and only area
+    # recovery stretched the register's off-critical paths.
     t.q_flop_area, t.q_out_area, t.rr_r = t.q_flop, t.q_out, tr.rr
     t.q_flop_r, t.q_out_r = tr.q_flop, tr.q_out
     # NGD-2's output ready times the same, on the same condition (OI-68:
     # ooe_go's wb reads 18.7 on map, 11.2 on map -r, flop to flop 21.6
     # against 21.1).
     t.ro_area, t.ro_r = t.ro, tr.ro
-    if tr.rr <= t.rr + EPS:
+    if take_map_r(t.rr, tr.rr):
         t.ro = {p: min(v, tr.ro.get(p, v)) for p, v in t.ro.items()}
         t.p_ro = {p: min(v, tr.p_ro.get(p, v)) for p, v in t.p_ro.items()}
         t.q_flop = {q: min(v, tr.q_flop.get(q, v)) for q, v in t.q_flop.items()}
@@ -894,32 +1062,16 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     return t
 
 
-def synth(name, top, files, blackbox=(), params=None, defines=(), flat=True, inner=()):
-    """A module at its parameters, as a Yosys JSON netlist: flattened, or
-    with its hierarchy kept, less the `inner` helpers, which are flattened
-    into their parents (a parameterised copy is $paramod\\<module>\\..., or
-    $paramod$<sha1>\\<module> when its parameter string is long; OI-69)."""
+def synth(name, top, files, blackbox=(), params=None, defines=()):
+    """A module at its parameters, flattened, as a Yosys JSON netlist with
+    its parameter values (cg.unit_json): the same read and script as
+    check-cg's unit, so one netlist serves both."""
     work = os.path.join(BUILD, name)
     os.makedirs(work, exist_ok=True)
     jf = os.path.join(work, "net.json")
-    cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-            % (" ".join("-D%s" % x for x in defines),
-               " ".join(["rtl/ccv_assert_pkg.sv"] + list(files)))]
-    for bb in blackbox:
-        cmds.append("read_verilog -sv -lib -Irtl/include -Irtl/generated -Irtl/top/ports %s" % bb)
-    if params:
-        cmds.append("chparam %s %s" % (" ".join(
-            "-set %s %s" % (k, v) for k, v in sorted(params.items())), top))
     # A register declared (* keep *) keeps its flops (NGD-7's copies), as
-    # in check-cg's flows (cg.KEEP_FLOPS).
-    cmds += ["hierarchy -top %s" % top, "chformal -remove"] + cg.KEEP_FLOPS
-    if not flat and inner:
-        cmds += ["setattr -mod -set keep_hierarchy 1 *",
-                 "setattr -mod -unset keep_hierarchy %s" % " ".join(
-                     "%s $paramod\\%s\\* $paramod$*\\%s" % (m, m, m) for m in sorted(inner))]
-        flat = True
-    cmds += ["synth %s-top %s" % ("-flatten " if flat else "", top)]
-    r = cg.yosys_json(cmds, jf)
+    # in check-cg's flows (cg.KEEP_FLOPS, in cg.unit_read).
+    r = cg.unit_json(top, files, blackbox, params, defines, [cg.SYNTH % top], jf)
     if r.returncode:
         raise SystemExit("check-ngd: %s: yosys failed:\n%s" % (name, (r.stdout + r.stderr)[-2000:]))
     return work, jf
@@ -986,22 +1138,12 @@ def cr_go_paths(name, top, files, params=None, defines=()):
     if not any(re.search(r"\bmodule\s+(%s|%s|%s)\b" % (CR_GO, CR_SRC, CR_DST), t)
                for t in texts):
         return {}, set()
-    work = os.path.join(BUILD, "crgo_" + name)
-    os.makedirs(work, exist_ok=True)
-    jf = os.path.join(work, "struct.json")
-    cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-            % (" ".join("-D%s" % x for x in defines),
-               " ".join(["rtl/ccv_assert_pkg.sv"] + list(files)))]
-    if params:
-        cmds.append("chparam %s %s" % (" ".join(
-            "-set %s %s" % (k, v) for k, v in sorted(params.items())), top))
-    cmds += ["hierarchy -top %s" % top, "proc", "chformal -remove", "opt_clean"]
-    r = cg.yosys_json(cmds, jf)
-    if r.returncode:
-        raise SystemExit("check-ngd: %s: the structural read for the credit ends failed:\n%s"
-                         % (name, (r.stdout + r.stderr)[-2000:]))
-    mods = json.load(open(jf))["modules"]
-    cg.clean_unit_build(work)
+    # Structurally, level by level (cg.Structure), every module read whole
+    # (keep: none is a leaf read for its ports), with opt_clean so a port
+    # wired to a pin is the pin's own bits.
+    st = cg.Structure("crgo_" + name, top, files, (), params, defines,
+                      keep=cg.slang_modules(files), build=BUILD, extra=["opt_clean"])
+    mods = st.mods
     memo = {}
 
     def through(mn):
@@ -2218,13 +2360,44 @@ def load(path, key, default):
 OOE_RISE_CAP = 30.0
 
 
+# The Yosys 0.71 / read_slang switch (Daniel, 2026-12-07, in session: the
+# caps and budgets re-baselined to the new flow, a one-time exception to
+# "only falls"): its mapping put paths that met the stage, or their caps,
+# under Yosys 0.33's read_verilog over them by up to about one NGD. Each
+# stands here, keyed as its finding is and capped at its 0.71 depth (the
+# depth printed plus 0.05, its rounding); rtl/ngd-ratchet.json's "flow"
+# holds the caps, which may only fall, and an entry that meets the rule must
+# go. One takes precedence over an interim or a fanout cap on the same key,
+# which the switch removed from those lists. Never add to this without a DA
+# ruling.
+FLOW_BASELINE = {
+    "ccv_common_cr_dst": {"NGD-3 rel_n": 25.15},
+    "ccv_common_err": {"NGD-1": 25.75},
+    "dcu_bctl": {"NGD-1": 26.81, "NGD-7 sv_q_cc04h": 20.15},
+    "dcu_bstd": {"NGD-3 fi_cc04h": 25.95},
+    "dcu_fix": {"NGD-3 fxg_cc04h": 25.25, "NGD-3 sa_cc04h": 25.45},
+    "dcu_rarb": {"NGD-3 aage_cc05h": 25.35, "NGD-3 alate_cc05h": 25.65, "NGD-3 aslot_cc05h": 25.65, "NGD-3 av_cc05h": 25.95},
+    "miu_a2": {"NGD-3 fmb_cm06h": 25.05, "NGD-3 l6_cm06h": 25.55, "NGD-3 ppa_cm06h": 25.35},
+    "miu_agu8": {"NGD-3 sh1_cm05h": 25.15, "NGD-3 sh2_cm05h": 25.15},
+    "miu_out": {"NGD-3 rd_cm13h": 25.95},
+    "miu_pair": {"NGD-3 mqa_cm02h": 25.75},
+    "ooe_decq": {"NGD-3 deq_t_cq01h": 25.65},
+    "ooe_freelist": {"NGD-1": 25.35, "NGD-3 free_sec_cq01h": 25.85},
+    "ooe_go": {"NGD-2 take_cq02h": 20.35, "NGD-2 wb_cq02h": 25.65, "NGD-3 pl_cq02h": 27.75, "NGD-3 ret_cq01h": 25.25, "NGD-3 run_cq01h": 25.25, "NGD-3 unmet_g_cq01h": 25.15},
+    "ooe_rendep": {"NGD-3 psn_cq01h": 29.15},
+    "ooe_rob_w": {"NGD-3 al_n_cq02h": 26.65, "NGD-7 br_cq02h": 22.15, "NGD-7 cmp_q_cq02h": 22.15, "NGD-7 rsv_cq02h": 22.85},
+    "ooe_rs": {"NGD-3 grp_dep_cq01h": 25.85, "NGD-7 dep2_cq02h": 13.55},
+    "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 27.75, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 27.85, "NGD-3 vel_cq03h": 28.75},
+    "rcu_r": {"NGD-1": 25.45},
+}
+
 def ooe_module(mod):
     return mod.startswith("ooe_") or mod == "ccv_ooe"
 
 
 def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None,
            fan_base=None, may_rise=ooe_module, macro=None, macro_base=None,
-           interim=None, interim_base=None):
+           interim=None, interim_base=None, flow=None, flow_base=None):
     """Findings excused by the ratchet; a ratchet entry that is no longer a
     finding, or was never in the baseline, refused; a design module no unit
     measures, refused. `fan` ({module: {key: cap}}, the ratchet's "fanout")
@@ -2237,6 +2410,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
     interim = interim or {}
     interim_base = INTERIM_BASELINE if interim_base is None else interim_base
     interim_val = {}
+    flow = flow or {}
+    flow_base = FLOW_BASELINE if flow_base is None else flow_base
+    flow_val = {}
     fails = list(budgets.check(units, modules))
     found = collections.defaultdict(set)
     parents = parented(units, modules)
@@ -2245,6 +2421,12 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
             found[u.module].add(key)
             if key in ratchet.get(u.module, []):
                 continue
+            if key in flow.get(u.module, {}):
+                # The worst over the module's units, as an interim cap's.
+                v = finding_value(u, budgets, key)
+                w = flow_val.get((u.module, key), 0.0)
+                flow_val[(u.module, key)] = None if v is None or w is None else max(v, w)
+                continue      # held to its cap by capped_ratchet below
             if key in interim.get(u.module, {}):
                 # The worst over the module's units (ooe_rob_w has four).
                 v = finding_value(u, budgets, key)
@@ -2283,6 +2465,9 @@ def policy(units, budgets, ratchet, modules, baseline=RATCHET_BASELINE, fan=None
     measured = {m: found.get(m, set()) for m in interim if any(u.module == m for u in units)}
     fails += capped_ratchet("interim", interim, interim_base, measured, interim_val,
                             os.path.relpath(RATCHET, ROOT))
+    measured = {m: found.get(m, set()) for m in flow if any(u.module == m for u in units)}
+    fails += capped_ratchet("flow", flow, flow_base, measured, flow_val,
+                            os.path.relpath(RATCHET, ROOT))
     for mod, keys in sorted(ratchet.items()):
         for k in keys:
             if (mod, k) not in baseline:
@@ -2314,9 +2499,16 @@ def time_level(tag, st, mn, kids, lib=LIB):
     `blackbox` before synthesis; leaves read -lib are already), its inner
     helpers flattened into it as its own logic. Nothing of a child is
     synthesised (Daniel, 2026-11-06)."""
-    whole = sorted(k for k in kids if k not in st.leaf)
-    cmds = list(st.cmds) + (["blackbox %s" % " ".join(whole)] if whole else []) + \
-        cg.KEEP_FLOPS + ["synth -flatten -top %s" % mn]
+    # Its inner helpers (and theirs) read whole, flattened into it; every
+    # other child a shell (cg.Structure.level_cmds).
+    inner, todo = set(), [t for _, t in st.cells(mn) if t not in kids]
+    while todo:
+        t = todo.pop()
+        if src_name(t) not in inner:
+            inner.add(src_name(t))
+            todo += [u for _, u in st.cells(t)]
+    cmds = st.level_cmds(mn, inner) + ["chformal -remove"] + cg.KEEP_FLOPS + [
+        cg.SYNTH % src_name(mn)]
     sub = os.path.join(BUILD, "h_" + tag, re.sub(r"\W", "_", mn)[:80] + "_" +
                        cg.hashlib.sha1(mn.encode()).hexdigest()[:8])
     os.makedirs(sub, exist_ok=True)
@@ -2325,6 +2517,16 @@ def time_level(tag, st, mn, kids, lib=LIB):
     if r.returncode:
         raise SystemExit("check-ngd: %s, level %s: yosys failed:\n%s"
                          % (tag, src_name(mn), (r.stdout + r.stderr)[-2000:]))
+    # Its children's cells by the structure's names for them ($paramod\...),
+    # as the read named each instance's derived module.
+    d = json.load(open(jf))
+    own = st.mods[mn].get("cells", {})
+    for cn, c in d["modules"][src_name(mn)].get("cells", {}).items():
+        sc = own.get(cn)
+        if sc is not None and src_name(sc["type"]) == c["type"].lstrip("\\"):
+            c["type"] = sc["type"]
+    with open(jf, "w") as f:
+        json.dump(d, f)
     TIMED_ALONE.append(mn)
     t = map_and_time(sub, jf, set(kids) | st.lib, lib, keep=True)
     # Timed: the Timing holds all that is read of it (DA, 2026-11-09).
@@ -3050,7 +3252,8 @@ def main_check(only=None, seed=False):
     fails = policy(units, budgets, ratchet, modules, fan=fan,
                    fan_base=load(FANOUT_BASELINE, "modules", {}),
                    macro=load(RATCHET, "macro", {}),
-                   interim=load(RATCHET, "interim", {}))
+                   interim=load(RATCHET, "interim", {}),
+                   flow=load(RATCHET, "flow", {}))
     # The macros' own contract (Daniel, 2026-11-17): every pin timed, and
     # byte enables on the _be register file alone.
     fails += ["NGD-8 macro contract: " + x for x in macro_contract()]
@@ -3151,6 +3354,93 @@ def selftest():
         if not cond:
             bad.append(what)
 
+    # Which map's output times stand (take_map_r): map -r's when it is no
+    # worse flop to flop, or within the stage; never when it is over both.
+    # Controls: over the stage and over map's; and over map's while map is
+    # itself over the stage.
+    expect(take_map_r(21.3, 21.9), "take_map_r: map -r within the stage, a little over map's")
+    expect(take_map_r(26.0, 25.9), "take_map_r: map -r over the stage but under map's")
+    expect(not take_map_r(21.3, STAGE + 0.5), "take_map_r control: map -r over the stage taken")
+    expect(not take_map_r(26.0, 26.5), "take_map_r control: map -r over map's, both over the stage, taken")
+
+    # The reset of a reset-only-when-enabled flop, timed as it acts (Yosys
+    # 0.71's register arrays): R = X & rq under E = X & y is rq; R = X under
+    # E = X is no reset at all (the flop becomes a plain gated one); R = z & rq
+    # under an E that implies nothing of z keeps its gate. The enable term
+    # stays out of D either way (the control: without the cofactor it is in).
+    def cof_net(r_of, e_of, extra):
+        gate = lambda t, a, b, y: {"type": t, "parameters": {}, "attributes": {},
+                                   "port_directions": {"A": "input", "B": "input",
+                                                       "Y": "output"},
+                                   "connections": {"A": [a], "B": [b], "Y": [y]}}
+        cells = dict(extra)
+        cells["ff"] = {"type": "$_SDFFCE_PN0P_", "parameters": {}, "attributes": {},
+                       "port_directions": {"C": "input", "D": "input", "E": "input",
+                                           "R": "input", "Q": "output"},
+                       "connections": {"C": [2], "D": [3], "E": [e_of], "R": [r_of],
+                                       "Q": [9]}}
+        cells["gx"] = gate("$_AND_", 4, 5, 10)        # X = a & b
+        return {"modules": {"t": {"ports": {n: {"direction": "input", "bits": [b]}
+                                            for n, b in (("c", 2), ("d", 3), ("a", 4),
+                                                         ("b", 5), ("y", 6), ("rq", 7),
+                                                         ("z", 8))},
+                                  "cells": cells, "netnames": {}}}}, gate
+    _, g = cof_net(0, 0, {})
+    d, _ = cof_net(11, 12, {"gr": g("$_AND_", 10, 7, 11), "ge": g("$_AND_", 10, 6, 12)})
+    ungate(d, set())
+    ff = d["modules"]["t"]["cells"]["ff"]
+    expect(ff["type"] == "$_SDFF_PN0_" and ff["connections"]["R"] == [7],
+           "a reset only while enabled kept its enable's terms: %s %s"
+           % (ff["type"], ff["connections"].get("R")))
+    d, _ = cof_net(10, 10, {})
+    ungate(d, set())
+    ff = d["modules"]["t"]["cells"]["ff"]
+    expect(ff["type"] == "$_DFF_P_" and "R" not in ff["connections"],
+           "a reset the enable rules out was kept: %s" % ff["type"])
+    d, _ = cof_net(11, 10, {"gr": g("$_AND_", 8, 7, 11)})
+    ungate(d, set())
+    ff = d["modules"]["t"]["cells"]["ff"]
+    expect(ff["type"] == "$_SDFF_PN0_" and ff["connections"]["R"] == [11],
+           "cofactor control: a reset the enable implies nothing of was changed: %s"
+           % ff["connections"].get("R"))
+    d, _ = cof_net(11, 12, {"gr": g("$_OR_", 10, 7, 11), "ge": g("$_AND_", 10, 6, 12)})
+    ungate(d, set())
+    ff = d["modules"]["t"]["cells"]["ff"]
+    expect(ff["type"] == "$_DFF_P_",
+           "a reset forced inactive by the enable (X | rq with X) was kept: %s" % ff["type"])
+    # D, too, is taken only while enabled: a (* keep *) array's flop, its
+    # reset and data ports mapped apart, has D = X & d under E = X (D is d,
+    # the enable's terms out of its cone); the control, D = z & d, stays.
+    for dg, want in ((g("$_AND_", 10, 3, 11), 3), (g("$_AND_", 8, 3, 11), 11)):
+        d, _ = cof_net(0, 10, {"gd": dg})
+        ff = d["modules"]["t"]["cells"]["ff"]
+        ff["type"], ff["connections"]["D"] = "$_DFFE_PP_", [11]
+        for k in ("connections", "port_directions"):
+            ff[k].pop("R")
+        ungate(d, set())
+        expect(ff["type"] == "$_DFF_P_" and ff["connections"]["D"] == [want],
+               "D under its enable: %s, want D %s (%s)"
+               % (ff["connections"]["D"], want, "control" if want == 11 else "X & d is d"))
+    # And through memory_map's write mux: D = (X & rq) ? z : d, under E = X,
+    # is rq ? z : d, a mux on rq (the enable's X out of its cone); the
+    # control, a select of y & rq, keeps its mux.
+    for sel_a, cof in ((10, True), (6, False)):
+        mux = {"type": "$_MUX_", "parameters": {}, "attributes": {},
+               "port_directions": {"A": "input", "B": "input", "S": "input", "Y": "output"},
+               "connections": {"A": [3], "B": [8], "S": [12], "Y": [11]}}
+        d, _ = cof_net(0, 10, {"gs": g("$_AND_", sel_a, 7, 12), "gm": mux})
+        ff = d["modules"]["t"]["cells"]["ff"]
+        ff["type"], ff["connections"]["D"] = "$_DFFE_PP_", [11]
+        for k in ("connections", "port_directions"):
+            ff[k].pop("R")
+        ungate(d, set())
+        dc = d["modules"]["t"]["cells"]
+        dd = [c for c in dc.values() if c["connections"].get("Y") == ff["connections"]["D"]]
+        got = (dd[0]["type"], dd[0]["connections"]["S"]) if dd else None
+        expect(got == ("$_MUX_", [7]) if cof else ff["connections"]["D"] == [11],
+               "D under its enable through a mux: %s %s (%s)"
+               % (ff["connections"]["D"], got, "X & rq ? z : d is rq ? z : d" if cof
+                  else "control: y & rq is kept"))
     # OI-248: ABC's no-path sentinel reads as 0; another negative or none fails.
     expect(abc_delay_text("i/o = 3/2 lat = 0 and = 0 delay =-1000000000.00") == 0.0, "abc_delay: no-path sentinel")
     expect(abc_delay_text("delay = 12.40") == 12.4, "abc_delay: plain")
@@ -3232,28 +3522,28 @@ def selftest():
     expect(all(u.t.ir[p] == min(u.t.ir_area[p], u.t.ir_r.get(p, u.t.ir_area[p]))
                for u in fx.values() for p in u.t.ir),
            "an input's NGD-3 depth is not the shorter of its two maps")
-    #     NGD-7 the same, per register, wherever map -r is no worse flop to
-    #     flop; and the area map's alone wherever it is worse.
+    #     NGD-7 the same, per register, wherever take_map_r takes map -r; and
+    #     the area map's alone wherever it does not.
     wrong = []
     for u in fx.values():
         t = u.t
-        rbetter = t.rr_r <= t.rr + EPS
+        rbetter = take_map_r(t.rr, t.rr_r)
         for q, v in t.q_flop.items():
             a, r = t.q_flop_area[q], t.q_flop_r.get(q, t.q_flop_area[q])
             if v != (min(a, r) if rbetter else a):
                 wrong.append("%s %s: %.2f (area %.2f, -r %.2f%s)" % (
-                    u.name, q, v, a, r, "" if rbetter else ", -r worse flop to flop"))
+                    u.name, q, v, a, r, "" if rbetter else ", -r over both map's flop to flop and the stage"))
     expect(not wrong, "a register's NGD-7 depth is not the rule's: %s" % "; ".join(wrong[:3]))
     #     NGD-2 the same, per output (OI-68).
     wrong = []
     for u in fx.values():
         t = u.t
-        rbetter = t.rr_r <= t.rr + EPS
+        rbetter = take_map_r(t.rr, t.rr_r)
         for o, v in t.ro.items():
             a, r = t.ro_area[o], t.ro_r.get(o, t.ro_area[o])
             if v != (min(a, r) if rbetter else a):
                 wrong.append("%s %s: %.2f (area %.2f, -r %.2f%s)" % (
-                    u.name, o, v, a, r, "" if rbetter else ", -r worse flop to flop"))
+                    u.name, o, v, a, r, "" if rbetter else ", -r over both map's flop to flop and the stage"))
     expect(not wrong, "an output's NGD-2 ready time is not the rule's: %s" % "; ".join(wrong[:3]))
     # 2. Within every default: nothing. An input wired straight to an
     #    output, timed as a wire, is still NGD-5 (Daniel, 2026-10-18).
@@ -3564,6 +3854,36 @@ def selftest():
                    interim_base=dict(ib, ngd_fx_ok={"NGD-2 y": y}))
     expect(any("interim ratchet" in x and "ngd_fx_ok" in x and "now meets the rule" in x
                for x in fails), "interim control: a met entry stayed on the list")
+    # 6d. The flow caps (Yosys 0.71 / read_slang, Daniel 2026-12-07): as the
+    #     interim's, and over an interim cap on the same key too.
+    fails = policy(us, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y}},
+                   flow_base=ib)
+    expect(not fails, "a finding at its flow cap was not excused: %s" % fails)
+    fails = policy(us, none, {}, mods, base, interim={"ngd_fx_out": {"NGD-2 y": y - 0.5}},
+                   interim_base=ib, flow={"ngd_fx_out": {"NGD-2 y": y}}, flow_base=ib)
+    expect(not any("over its cap" in x for x in fails),
+           "a flow cap did not take precedence over an interim cap: %s" % fails)
+    fails = policy(pair + rest, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y + 1}},
+                   flow_base=ib)
+    expect(any("flow ratchet" in x and "over its cap" in x for x in fails),
+           "flow control: the deeper of two units was not held to its cap")
+    fails = policy(us, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y - 0.5}},
+                   flow_base=ib)
+    expect(any("flow ratchet" in x and "over its cap" in x for x in fails),
+           "flow control: a finding over its cap was excused")
+    fails = policy(us, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y + 4}},
+                   flow_base=ib)
+    expect(any("flow ratchet" in x and "above its baseline" in x for x in fails),
+           "flow control: a cap rose past its baseline")
+    fails = policy(us, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y}},
+                   flow_base={})
+    expect(any("flow ratchet" in x and "not in its baseline" in x for x in fails),
+           "flow control: a cap outside its baseline")
+    fails = policy(us, none, {}, mods, base, flow={"ngd_fx_out": {"NGD-2 y": y},
+                                                   "ngd_fx_ok": {"NGD-2 y": y}},
+                   flow_base=dict(ib, ngd_fx_ok={"NGD-2 y": y}))
+    expect(any("flow ratchet" in x and "ngd_fx_ok" in x and "now meets the rule" in x
+               for x in fails), "flow control: a met entry stayed on the list")
     # 7. The assembled block from its budget files, level by level: a
     #    driver required at 14 straight into a receiver arriving at 15
     #    converges; with the driver's budget moved to 16 it does not. Logic
@@ -3885,19 +4205,22 @@ def selftest():
     #    Per-field lead budgets at a zero-cycle end (DA tab rev 116: "RCU
     #    in-side 13 on the four lead fields; OOE's out-side on them declared
     #    required 0 ... (0 + 13 <= 25)"). ngd_fx_lblk's lead_f takes a 4-bit
-    #    multiply (12.96 NGD): over the port's default 12 with no field
-    #    entry; within the 13 its own arrival 12.0 leaves; over it at 13.6
+    #    multiply ORed with its input shifted (ngd_fx_dsto: 13.0 NGD on Yosys
+    #    0.71, where the multiply alone maps to 12.0): over the port's
+    #    default 12 with no field
+    #    entry; within the 13 its own arrival 12.0 leaves; over it at 13.7
     #    with one INV stage of fanout (F), the failure naming the field. The
     #    port's budget still holds the payload's other bits: a 4-bit
     #    multiply on them (V 4) fails as those bits, not as lead_f.
-    dst4 = funit("fx_dst4", "ngd_fx_dst", {"W": 4})
+    dst4 = funit("fx_dst4", "ngd_fx_dsto", {"W": 4})
+    dst2o = funit("fx_dst2o", "ngd_fx_dsto", {"W": 2})
     lf12 = {("ngd_fx_lblk", "r_payload.lead_f"): dict(why, arrival=12.0)}
     for tag, v, fan, b, want in (("l_port", 2, 0, none, "a zero-cycle end held to its port"),
                                  ("l_ok", 2, 0, Budgets(extra=lf12), None),
                                  ("l_fan", 2, 1, Budgets(extra=lf12), "lead field lead_f"),
                                  ("l_rest", 4, 0, Budgets(extra=lf12), "outside the lead")):
         lay = {"r": {"lead_f": (2 * v, 8)}}
-        _, f = block_check("fx_" + tag, "ngd_fx_lwrp", files, [], b, [dst2, dst4],
+        _, f = block_check("fx_" + tag, "ngd_fx_lwrp", files, [], b, [dst2o, dst4],
                            block="ngd_fx_lblk", params={"W": 4, "V": v, "F": fan}, ends=[],
                            budgeted={"r"}, layout=lay)
         if want is None:
@@ -3906,7 +4229,7 @@ def selftest():
                    "refused, or tests nothing: %s" % (dst4.t.ir["a"], f))
         else:
             expect(len(f) == 1 and "input r_payload" in f[0] and want in f[0]
-                   and (tag != "l_fan" or "13.6 NGD in, over the 13" in f[0]),
+                   and (tag != "l_fan" or "13.7 NGD in, over the 13" in f[0]),
                    "a lead field over its budget, or the payload's other bits over the "
                    "port's (%s), passed, or failed otherwise: %s" % (tag, f))
     #    The keys: a channel-wide entry covers every slot, a slot's own wins;
@@ -3959,14 +4282,15 @@ def selftest():
     #    Wake (AR's rev 336, RI-25 (4) (b)): kill_valid, on the tap list,
     #    goes into the block clock's wake (ngd_fx_wclk standing for
     #    ccv_common_clk) and straight into kv_q. Its tap, and the x_wake
-    #    beside it, are held to 12 into the wake flop: 11.7 passes (N 4, G
-    #    8), where the tap off the list is refused as any input into logic;
-    #    the fixture's first step over 12, 12.9 (N 80, G 5), fails both.
+    #    beside it, are held to 12 into the wake flop: 11.7 passes (N 64, G
+    #    32), where the tap off the list is refused as any input into logic;
+    #    a step over 12, 12.9 (N 32, G 48), fails both (Yosys 0.71's sizes;
+    #    0.33's were N 4, G 8 and N 80, G 5).
     #    The tap excuses only the wake path: glue on kill_valid's data load
     #    (DG) is refused, as is another input, oth, ORed into the wake (OI).
     ktap = {"kill_valid": ("ngd_fx_wclk", "wake")}
-    for tag, n, g, dg, oi in (("kv", 4, 8, 0, 0), ("kv_13", 80, 5, 0, 0),
-                              ("kv_dg", 4, 8, 1, 0), ("kv_oi", 4, 8, 0, 1)):
+    for tag, n, g, dg, oi in (("kv", 64, 32, 0, 0), ("kv_13", 32, 48, 0, 0),
+                              ("kv_dg", 64, 32, 1, 0), ("kv_oi", 64, 32, 0, 1)):
         wu = funit("fx_wclk_%d_%d" % (n, g), "ngd_fx_wclk", {"N": n, "G": g})
         kp = {"N": n, "G": g, "DG": dg, "OI": oi}
         _, f = block_check("fx_" + tag, "ngd_fx_blk_kv", files, [], none, [wu], params=kp,

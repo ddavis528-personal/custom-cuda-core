@@ -180,6 +180,12 @@
       "by": "MA (MA rev 227, DI-66; moved to dcu_fill's inputs by MA rev 229, DI-67)",
       "date": "2026-11-27",
       "why": "Straight from a flop (the DCU tab's rev 104 rule: every output launches from a flop, budget 0)."
+    },
+    "fcnt_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 486, DI-175)",
+      "date": "2026-12-06",
+      "why": "dcu_mshr's fcnt_q_cc05h, straight from its flop (dcu_mshr.ngd.json: required 0), ORed across the banks here: a flop-to-flop port, arrival 0 (the DCU tab's rev 104 rule)."
     }
   }
 }
