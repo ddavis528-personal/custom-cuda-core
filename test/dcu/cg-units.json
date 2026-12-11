@@ -243,6 +243,22 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_wake"
    }
+  },
+  {
+   "name": "dcu_wb",
+   "module": "dcu_wb",
+   "files": [
+    "rtl/common/ccv_common_secded_fix.sv",
+    "rtl/dcu/dcu_wb.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_wb {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_wb"
+   }
   }
  ]
 }

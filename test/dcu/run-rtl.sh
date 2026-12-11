@@ -77,6 +77,12 @@
 #            and its controls nofix (CCV_CTL_BSTM_NOFIX) and whole
 #            (CCV_CTL_BSTM_WHOLE), which must fail, and close (two merge
 #            reads a cycle apart), caught by bstm_gap
+#   dcu_wb: test/dcu/wb_tb.cpp, the writeback buffers (offers round robin
+#            over the banks with a victim, the read, each word corrected,
+#            the UE's free, sends and the wait bound), and its controls
+#            nofix (CCV_CTL_WB_NOFIX) and fixed (CCV_CTL_WB_FIXED), which
+#            must fail, and unoffered (a bank reads unoffered), caught by
+#            wb_read_offered
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dcu-rtl; mkdir -p "$B"
@@ -295,4 +301,14 @@ control dcu_bstm_wh whole
 # Two merge reads a cycle apart (the bench's bctl breaks the cadence): the
 # assertion catches it.
 asserts close dcu_bstm bstm_gap --control close --seed 1
+for seed in 1 2 3; do
+  bench "dcu_wb seed $seed" test/dcu/cg-build.sh dcu_wb "$B/dcu_wb" -- "$B/dcu_wb/tb" --seed $seed
+done
+test/dcu/cg-build.sh dcu_wb_nf "$B/dcu_wb_nf" >"$B/dcu_wb_nf.build.log" 2>&1
+control dcu_wb_nf nofix
+test/dcu/cg-build.sh dcu_wb_fx "$B/dcu_wb_fx" >"$B/dcu_wb_fx.build.log" 2>&1
+control dcu_wb_fx fixed
+# A bank reads a victim with no offer (the bench's bank breaks the
+# contract): the assertion catches it.
+asserts unoffered dcu_wb wb_read_offered --control unoffered --seed 1
 exit $fail

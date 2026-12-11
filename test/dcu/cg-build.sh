@@ -89,6 +89,10 @@ case "$unit" in
     case "$unit" in dcu_bstm_nf) d="+define+CCV_CTL_BSTM_NOFIX" ;; dcu_bstm_wh) d="+define+CCV_CTL_BSTM_WHOLE" ;; *) d="" ;; esac
     vl dcu_bstm "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bstm.sv" "$PWD/test/dcu/bstm_tb.cpp" ;;
+  dcu_wb|dcu_wb_nf|dcu_wb_fx)   # the writeback buffers; its controls: no correction, fixed-priority offers
+    case "$unit" in dcu_wb_nf) d="+define+CCV_CTL_WB_NOFIX" ;; dcu_wb_fx) d="+define+CCV_CTL_WB_FIXED" ;; *) d="" ;; esac
+    vl dcu_wb "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_secded_fix.sv" \
+      "$PWD/rtl/dcu/dcu_wb.sv" "$PWD/test/dcu/wb_tb.cpp" ;;
   dcu_fix)
     vl dcu_fix "--trace-max-width 16384" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_fix.sv" "$PWD/test/dcu/fix_tb.cpp" ;;
