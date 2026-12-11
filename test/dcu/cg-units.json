@@ -190,6 +190,26 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_fix"
    }
+  },
+  {
+   "name": "dcu_bstd",
+   "module": "dcu_bstd",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_bstd.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_bstd {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_bstd"
+   },
+   "blackbox": {
+    "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv",
+    "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv"
+   }
   }
  ]
 }
