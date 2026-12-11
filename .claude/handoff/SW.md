@@ -36,8 +36,9 @@ everyone to pull. You write no design, RTL, model, schema or params change.
    `./tools/setup-toolchain.sh` (about 20 min) before anything else.
 1. Read rows naming SW since your bookmarks (`register-reader`): an extra
    sweep asked for, an owner saying a dropped branch is settled, a ruling.
-2. `CCV_JOBS=1 CCV_PUSH_BRANCHES=<your branch> tools/daily-sweep.sh --integrator`
-   (CCV_JOBS=1 per State's standing rulings until SW-7 is released), then
+2. `CCV_PUSH_BRANCHES=<your branch> tools/daily-sweep.sh --integrator`
+   (CCV_HEAVY_SERIAL, on by default, keeps check-cg and check-ngd apart:
+   SW-7, released in SWEEP-4; no CCV_JOBS=1 any more), then
    `tools/gate-wait.sh <job log>` as a background task (timeout 7200000).
    Exit 3 from the wait is its own 2-hour limit: wait again. Exit 4 (killed):
    rerun with `CCV_RESUME=1`. Nothing else runs in that container meanwhile.
@@ -67,8 +68,9 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 - `make-release.sh --push` writes the `release` branch. If the remote refuses
   it, stop and tell Daniel; never push the snapshot another way.
 - One heavy job per container (15 GB): no other gate, check-cg or kernel
-  run beside the sweep. If check-cg runs out of memory, `CCV_JOBS=2` and
-  tell IN which unit peaked (IN owns `tools/heavy-units.json`).
+  run beside the sweep. If a heavy section still runs out of memory, resume
+  with `CCV_RESUME=1 CCV_JOBS=1` and tell IN which unit peaked (SW-3; IN
+  owns `tools/heavy-units.json`).
 - Disk: clear only `build/` (the sweep does). Never delete other sessions'
   files under /tmp or the scratchpad; ask Daniel if space runs out.
 - The gate's own tools are IN's (Daniel, 2026-12-06; TI's before). A sweep tool bug: a row to IN, and run the
@@ -94,39 +96,36 @@ IS session_01989HiTNh4Gx7XMSsdvdE7Z, CP session_019cSebQ45AT3pSnPU71torg
 
 ## State
 
-Standing rulings (Daniel; they override Rules where they differ, e.g. the
-CCV_JOBS=2 line):
+Standing rulings (Daniel):
 
 - **Reliability over speed (Daniel, 2026-12-05):** be conservative about
   parallel jobs on sweeps; serialize the jobs with a history of memory or
-  disk trouble. Today that is check-cg and check-ngd, which must never run
-  side by side (three OOMs together). Until the gate can serialize just those
-  two, start every sweep, and every resume, with `CCV_JOBS=1`. TI's 52e67939
-  (SW-7) keeps cg and ngd apart under CCV_HEAVY_SERIAL (heavy-units.json
-  "sections", gate-apart.py fails an overlap); once a released SWEEP carries
-  it, drop CCV_JOBS=1 and close SW-7 and SW-8.
-  `CCV_JOBS=2` is not enough: with the light sections done, it runs cg and
-  ngd together.
+  disk trouble (check-cg and check-ngd: three OOMs together). Since SWEEP-4
+  the gate does that itself: TI's d35d3e51 (SW-7) lists them in
+  heavy-units.json "sections", CCV_HEAVY_SERIAL keeps them apart, and
+  gate-apart.py fails an overlap; every other section keeps CCV_JOBS. So a
+  sweep no longer sets CCV_JOBS=1. If either still OOMs, resume serially and
+  raise it on SW-3.
 - **One sweep a day is enough; agents pull on their own schedule (Daniel,
   2026-12-05).** A sweep need only push within 24 hours: agents take it at
   their next scheduled pull. That is why sweeps can run serially. After a
   regular SWEEP-n, post it in the SW tab and send no notices. Agents read it
   in their daily register sweep, and interrupting them to pull at once costs
   more than a day's lag. Notify only for an exception Daniel or TI names, as
-  SWEEP-3 was (key infrastructure the system needs). TI carried it into
-  docs/sweep-integrator.md, the register skill and CLAUDE.md (52e67939, SW-8).
+  SWEEP-3 was (key infrastructure the system needs). In
+  docs/sweep-integrator.md since SWEEP-4 (SW-8, closed); TI-764 adds IN to
+  who may name an exception.
 
-- **Last: SWEEP-3** (out of cycle, TI-756; notified everyone): release
-  667b00b8 from source aee89824, RESUMED PASS 29 of 31. Merged TI (76; the
-  infra default is the same tip), PI (1), MA (2). In it: 2a3a2069, c013a8d3,
-  f352706b, f65752b2. Left out (conflicts against TI's 76): WI
-  (rtl/cg-waivers.json), RI (.claude/handoff/RI.md), DI (rtl/cg-waivers.json;
-  its f51b1a8d9, DI-163, came after the fetch). Pushed after the 18:57Z
-  fetch, so in the next sweep: OI (11), MI (17), WA (2), OA (2), PI (3), DI.
-- SWEEP-3's first gate lost cg and ngd to one OOM; the CCV_JOBS=1 resume ran
-  ngd (~50 min) then cg (~70 min) alone and passed: serial cost little, since
-  the synthesis cache held most units. A full serial gate from a cold cache
-  is not yet measured; expect it near the old 6-9 h.
+- **Last: SWEEP-4** (regular; no notices): release 10645daf from source
+  cb08321a, a clean PASS on the first try, fully serial (CCV_JOBS=1), about
+  9 h from a cold cache: check-ngd 5.2 h (18692 s, 115 units), check-cg 1.6 h,
+  no OOM. Merged RA 4, TI 6, IS 1, WA 6, OI 11 (47433bec, which WI-58
+  waits on), MI 20, DI 103, AR 1, RI 26, OA 4, PI 6, MA 7. Left out: IN
+  ccr-3b6f25a5-rzr9cy (IN.md, roster.json, sweep-integrator.md) and WI
+  (rtl/cg-waivers.json, against DI's and MI's waivers). Moved: none.
+  Carries d35d3e51 (SW-7), so SWEEP-5 is the first sweep with the
+  heavy-serial split and parallel light sections: note its time.
+- SWEEP-3: release 667b00b8 from aee89824 (out of cycle, TI-756).
 - **check-cg and check-ngd OOM together on every parallel full gate** (SW-3:
   SWEEP-1 7.25 GB, SWEEP-2 6.0 GB, SWEEP-3 cg 5.4 GB + ngd's yosys on
   u_ooe_wake, killed at the same instant; RI-97 7 GB; check-cg alone peaks
@@ -140,14 +139,14 @@ CCV_JOBS=2 line):
 - notice.py: keep --summary under ~250 characters or it is cut.
 - Never commit on your branch while a sweep's gate runs: the release checks
   the gated commit and tree. Save edits as a patch and apply after the push.
-- Open (TI): SW-3 (OOM), SW-6 (the release race), SW-7 and SW-8 (answered
-  by TI-760, 52e67939 on TI's branches; close when a release carries it).
-  TI's 52e67939 rolled this file's State back to a stale SWEEP-1 copy, which
-  conflicts with SW's branch: SW asked TI (SW tab, re TI-760) to restore
-  State on its branches; check `git merge-tree --write-tree HEAD
-  origin/ccr-183cc441-doowtf` is clean before the sweep. Closed: SW-4 (f65752b2), SW-5 (f352706b), in SWEEP-3.
+- Open (IN since TI-764: IN owns the gate and the flow, and runs the
+  fallback sweep in SW's place): SW-3 (OOM growth and the serial cost; SWEEP-4
+  times added), SW-6 (the release race; IN's first bundle). IN's session is
+  session_01QPk2jw3NtEVZmPabxMgFrF on ccr-3b6f25a5-rzr9cy, not yet in the
+  roster or with a tab; send it IN-bound notices once its roster entry lands.
+  Closed: SW-4, SW-5 (SWEEP-3); SW-7, SW-8 (SWEEP-4).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json` (SW tab at rev 15, DI at 202).
+  `/home/user/sw-register-bookmarks.json` (SW tab at rev 18, TI 754, WI 81).
 
 ## Branch owners (from commits' Claude-Session trailers, 12-03)
 
@@ -155,7 +154,8 @@ RA ccr-126afa13-clcw9s, TI ccr-183cc441-doowtf, IS ccr-3868632d-p8esoz,
 WA ccr-564baaef-1wyjsz, OI ccr-57eff422-5tdecg, MI ccr-58815650-0ch1hh,
 DI ccr-5e4d6c70-n6402z, WI ccr-5f99894c-6m6fgl, AR ccr-80102643-4n8bv4,
 RI ccr-888218a3-20cauz, OA ccr-9eb50716-lecnjf, RH ccr-c22116ce-1vzyjg,
-PI ccr-d7928e6a-vw8cq0, MA claude/miu-dcu-microarch-spec-664pgr; the
+PI ccr-d7928e6a-vw8cq0, MA claude/miu-dcu-microarch-spec-664pgr, IN
+ccr-3b6f25a5-rzr9cy; the
 default branch claude/custom-cuda-core-infra-6msg93 carries TI's commits.
 Re-derive for a new branch: `git log --first-parent -15
 --format='%(trailers:key=Claude-Session,valueonly)' <branch>` against the roster.
