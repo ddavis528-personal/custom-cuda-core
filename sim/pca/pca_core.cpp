@@ -109,7 +109,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     // A row, state or command taken this cycle has its credit return sent:
     // it no longer holds the ack (E5). A command held in the receive slot
     // counts against quiet until it is dropped (WA rev 80 (3)).
-    uint32_t held = in.row_warps | in.div_warps | in.cmd_warps | (staged_ ? 1u << staged_->warp : 0u);
+    uint32_t held = in.row_warps | in.div_warps | in.cmd_warps | (staged_ ? 1u << staged_->warp : 0u) | kept_late_;
     if (in.row && !out.take_row) held |= 1u << (in.row->warp & 31);
     if (in.div && !out.take_div) held |= 1u << (in.div->warp & 31);
     if (in.cmd && !out.take_cmd) held |= 1u << (in.cmd->warp & 31);
@@ -513,9 +513,15 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   // The dead mask is checked first: a killed warp's late row is dropped,
   // its credit returned (Kill; C4).
   // Control pca-kill-keeps-late (the stub's, kept for the model): the late
-  // row is not dropped, so it waits for a command that never comes, holding
-  // its credit, and the kill is never acked.
-  if (bit(dead_, w) && !brk("pca-kill-keeps-late")) {
+  // row is taken, its credit returned, and kept as the stub files it, so the
+  // kill is never acked.
+  if (bit(dead_, w) && brk("pca-kill-keeps-late")) {
+    out.take_row = true;
+    head_waiting_ = false;
+    kept_late_ |= 1u << w;
+    return;
+  }
+  if (bit(dead_, w)) {
     out.take_row = true;
     out.drop_row = true;
     head_waiting_ = false;

@@ -251,6 +251,9 @@ private:
   std::array<Place, kPlaces> places_{};
   std::array<Ctx, kWarps> map_{};
   uint32_t dead_ = 0;               ///< the dead mask (Kill)
+  /// Control pca-kill-keeps-late: killed warps whose late row was kept, which
+  /// holds the kill's ack back as a filed context would.
+  uint32_t kept_late_ = 0;
   long parks_ = 0;                  ///< demotion commands taken, for the inject
 
   // Demotion.
