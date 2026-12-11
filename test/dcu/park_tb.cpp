@@ -17,7 +17,8 @@
 // with a read or a re-read.
 // --control pinbypass builds on CCV_CTL_PARK_PIN_BYPASS (the write-in rows
 // not compared), capce on CCV_CTL_PARK_CAP_IGNORES_CE (CE entries left out
-// of the cap), rrce on CCV_CTL_PARK_REREAD_CE_RETIRES (a re-read's CE
+// of the cap), cekeeps on CCV_CTL_PARK_CE_KEEPS (a CE entry kept past its
+// second re-read, its pin leaked), rrce on CCV_CTL_PARK_REREAD_CE_RETIRES (a re-read's CE
 // ignored, its entry retired at D7; MA rev 461), nocarry on
 // CCV_CTL_PARK_NO_CARRY (the answers at D3 and D4 not compared) and nolead on
 // CCV_CTL_PARK_NO_LEAD (a fill lead's cycle checked against vck; MA rev
@@ -67,6 +68,7 @@ struct Model {
   Desc s1, s2;
   std::array<bool, kNe> v{}, lst{}, ce{};
   std::array<unsigned, kNe> age{};
+  std::array<unsigned, kNe> lag{};   // the late age, the old bit's: restarts at a stay (MA, DI-165 (3))
   std::array<Desc, kNe> d{};
   int p = -1;
   bool gq = false, want = false;
@@ -96,7 +98,8 @@ struct In {
 // Coverage of the model's own events.
 struct Cov {
   unsigned merge = 0, second = 0, cap = 0, old = 0, go = 0, w1 = 0, w2 = 0, wc = 0, room = 0, noans = 0, rce = 0;
-  unsigned d34 = 0, lead = 0;   // a pin from the D3/D4 carry; a lead's check pinned
+  unsigned d34 = 0, lead = 0;
+  unsigned stay = 0;            // an entry staying, its late age restarted   // a pin from the D3/D4 carry; a lead's check pinned
 };
 
 // The reference: no control changes it (the RTL's control builds must diverge).
@@ -148,6 +151,9 @@ Model step(const Model &m, const In &in, Cov &cov, bool &overflow) {
     if (wl[e]) n.d[e] = m.s1;
     else if (wc[e]) n.d[e] = m.s2;
     n.age[e] = wl[e] ? kAgl : wc[e] ? kAgc : (m.v[e] && m.age[e] != 15) ? m.age[e] + 1 : m.age[e];
+    const bool sty = fd[e] && (keep2 || cv);
+    if (sty) ++cov.stay;
+    n.lag[e] = wl[e] ? kAgl : wc[e] ? kAgc : sty ? 1 : (m.v[e] && m.lag[e] != 15) ? m.lag[e] + 1 : m.lag[e];
   }
   // The request.
   std::array<bool, kNe> el{};
@@ -174,7 +180,7 @@ Model step(const Model &m, const In &in, Cov &cov, bool &overflow) {
   bool old = false;
   for (unsigned e = 0; e < kNe; ++e) {
     cnt += n.v[e];
-    old |= n.v[e] && n.age[e] >= kW;
+    old |= n.v[e] && n.lag[e] >= kW;
   }
   n.cap = cnt >= kK;
   n.old = old;
@@ -422,9 +428,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     b.edge();
   }
   if (rnd && ctl.empty() &&
-      (!cov.merge || !cov.second || !cov.cap || !cov.old || !cov.go || !cov.w1 || !cov.w2 || !cov.wc || !cov.noans || !cov.rce || !cov.d34 || !cov.lead)) {
-    std::fprintf(stderr, "park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u, D3/D4 pin %u, lead pin %u\n",
-                 cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce, cov.d34, cov.lead);
+      (!cov.merge || !cov.second || !cov.cap || !cov.old || !cov.go || !cov.w1 || !cov.w2 || !cov.wc || !cov.noans || !cov.rce || !cov.d34 || !cov.lead || !cov.stay)) {
+    std::fprintf(stderr, "park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u, D3/D4 pin %u, lead pin %u, stay %u\n",
+                 cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce, cov.d34, cov.lead, cov.stay);
     ++b.fails;
   }
   std::printf("park%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -432,8 +438,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");
   if (rnd && ctl.empty())
-    std::printf("park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u, D3/D4 pin %u, lead pin %u\n",
-                cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce, cov.d34, cov.lead);
+    std::printf("park: coverage: merge %u, second %u, cap %u, old %u, go %u, write-in s1 %u, s2 %u, ce entry %u, CE with no answer %u, re-read CE %u, D3/D4 pin %u, lead pin %u, stay %u\n",
+                cov.merge, cov.second, cov.cap, cov.old, cov.go, cov.w1, cov.w2, cov.wc, cov.noans, cov.rce, cov.d34, cov.lead, cov.stay);
   return b.fails ? 1 : 0;
 }
 
@@ -451,7 +457,7 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) ctl = argv[i + 1];
     if (!std::strcmp(argv[i], "--seed")) seed = std::strtoull(argv[i + 1], nullptr, 0);
   }
-  if (!ctl.empty() && ctl != "pinbypass" && ctl != "capce" && ctl != "rrce" &&
+  if (!ctl.empty() && ctl != "pinbypass" && ctl != "capce" && ctl != "rrce" && ctl != "cekeeps" &&
       ctl != "nocarry" && ctl != "nolead") {
     std::fprintf(stderr, "park: unknown control %s\n", ctl.c_str());
     return 2;

@@ -577,8 +577,8 @@ dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=371
 dcu=model,miu=model lnorm1-straggler demote=373
-dcu=model slotform dcu_evict=50
-dcu=model,miu=model slotform dcu_evict=56 frame_lookups=66
+dcu=model slotform dcu_evict=51
+dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
 miu=model fet-reset-on-kill scen=rope:11
@@ -586,6 +586,10 @@ miu=model held-wait demote=875
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:11
 dcu=model,miu=model held-wait demote=890
+dcu=model vadd-cold-ue ue_recover=3
+dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
+dcu=model,miu=model movi-in-lane total=283
+dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=2
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
   local key=$1 want=$2 impl k w bin out i ok p x hit
@@ -1461,7 +1465,8 @@ else
     bad "coremark128, 45000 cycles: memop watchdog" "$rwn response_within_n, $other CHECK not operand, $asrt assertions not quiesced_at_end, finished=$(field "$cbl" finished), retired=$ret, memop hold ${mh:-none} (want 0, 0, 0, 0, >1000, >4096)"
   fi
 fi
-rm -rf "$cb/o"
+# The partial oracle stays for the CE-on-a-parked-line line below, which
+# removes it.
 # DCU marks a line owned only on MLC's grant (ccv_mlc_dcu_rsp.ownership):
 # refused it, predswap's first spill (AcquireBlock) and vadd's whole-line
 # store (AcquirePerm) each stop at DCU's check.
@@ -1877,12 +1882,20 @@ else
   L="$B/kernel_mcekill_brk_fet.log"
   CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
   grep -q '^CHECK rau: the kill never completed: no ack at its epoch from fet' "$L" || why="$why fet-kill-waits-exited"
+  # PCA's late rows at the kill: a moment each implementation set reaches
+  # at its own UE (IMPL_PINS keys it, OI-330): its clean run counts in the
+  # bins, and the control hangs it.
+  pce=$(impl_pins pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2); pce=${pce#env=}
+  L="$B/kernel_mcekill_pca.log"
+  env "$pce" CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
+  [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why transp4/$pce"
+  fx=$((fx + $(cover "$L" fet_kill_exited))); fd=$((fd + $(cover "$L" fet_kill_demoted))); pd=$((pd + $(cover "$L" pca_kill_drop)))
   L="$B/kernel_mcekill_brk_pca.log"
-  CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-kill-keeps-late >"$L" 2>&1
-  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from pca' "$L" || why="$why pca-kill-keeps-late"
+  env "$pce" CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-kill-keeps-late >"$L" 2>&1
+  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from pca' "$L" || why="$why pca-kill-keeps-late($pce)"
   [ "$fx" -gt 0 ] && [ "$fd" -gt 0 ] && [ "$pd" -gt 0 ] || why="$why bins(exited=$fx demoted=$fd pca_drop=$pd)"
   if [ -z "$why" ]; then
-    say "a machine check's kill completes under the RAU model" "PASS (8 runs; fet_kill_exited=$fx fet_kill_demoted=$fd pca_kill_drop=$pd; 2 controls hang)"
+    say "a machine check's kill completes under the RAU model" "PASS (9 runs; fet_kill_exited=$fx fet_kill_demoted=$fd pca_kill_drop=$pd; 2 controls hang)"
   else
     bad "a machine check's kill completes under the RAU model" "failed:$why"
   fi
@@ -2054,6 +2067,40 @@ if [ -z "$why" ]; then
 else
   bad "a CE answered twice, every MIU and DCU" "failed:$why"
 fi
+
+# A CE on a parked line under merges (DI-164/165, TI-763; MA rev 472):
+# coremark128 with every seventh hit a CE on both models, from the bounded
+# run's partial oracle above, capped at 50,000 cycles (the kernel does not
+# end there, so the pass is no CHECK and both bins taken, not finished):
+# dcu_park_ce_merge_reread (a merged reader re-reads the corrected line)
+# and dcu_park_ce_unmerged_drop (an unmerged waiter's answer dropped).
+# Controls, each caught by CHECKs: dcu-park-ce-merge-owed-only re-reads
+# only the owed merges, dcu-park-ce-unmerged-kept keeps the unmerged answer.
+ecco="$B/cm128-bounded/o/coremark128/oracle.jsonl"
+if [ ! -f "$ecco" ]; then
+  bad "coremark128, a CE on a parked line" "no partial oracle ($ecco)"
+else
+  why=""
+  L="$B/kernel_cm128_ecc7.log"
+  CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
+  mr=$(cover "$L" dcu_park_ce_merge_reread); ud=$(cover "$L" dcu_park_ce_unmerged_drop)
+  [ "$(field "$L" check_failures)" = 0 ] || why="$why check_failures=$(field "$L" check_failures)"
+  [ "${mr:-0}" -gt 0 ] || why="$why dcu_park_ce_merge_reread=${mr:-none}"
+  [ "${ud:-0}" -gt 0 ] || why="$why dcu_park_ce_unmerged_drop=${ud:-none}"
+  ctl=""
+  for brk in dcu-park-ce-merge-owed-only dcu-park-ce-unmerged-kept; do
+    C="$B/kernel_cm128_ecc7_$brk.log"
+    CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 --break "$brk" >"$C" 2>"$C.stderr"
+    n=$(field "$C" check_failures)
+    if [ "${n:-0}" -gt 0 ]; then ctl="$ctl $brk=$n"; else why="$why $brk-not-caught(check_failures=${n:-none})"; fi
+  done
+  if [ -z "$why" ]; then
+    say "coremark128, a CE on a parked line" "PASS (50000 cycles clean, merge_reread $mr, unmerged_drop $ud; controls caught:$ctl)"
+  else
+    bad "coremark128, a CE on a parked line" "failed:$why"
+  fi
+fi
+rm -rf "$cb/o"
 
 # The DCU model keeps the error in its arrays (DI-16): CCV_DCU_ECC_INJECT
 # flips a stored bit and the response carries the line's check bits as
@@ -2923,7 +2970,7 @@ else
   bad "--break itlb-no-walk" "itlb_walk=$(cover "$log" itlb_walk)"
 fi
 log="$B/kernel_vadd_cold_ue.log"; CCV_DCU_UE_INJECT=5 cold "$SKEL" --kernel build/oracle/vadd/oracle.jsonl >"$log" 2>&1
-mi7 "vadd, cold TLB, UE on a walk line: recovered" "$log" ue_recover=2 ue_fatal=0
+mi7 "vadd, cold TLB, UE on a walk line: recovered" "$log" $(impl_pins vadd-cold-ue "ue_recover=2 ue_fatal=0")
 log="$B/kernel_walk-no-dcu_ue.log"; CCV_DCU_UE_INJECT=5 cold "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break walk-no-dcu >"$log" 2>&1
 if [ "$(cover "$log" ue_recover)" = 0 ]; then
   say "--break walk-no-dcu, UE 5: no walk line to recover" "PASS (vadd; ue_recover 0)"
