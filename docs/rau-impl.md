@@ -384,6 +384,12 @@ tab, not a copy. In outline:
       one past the 2-cycle order PI-14 set (R as an order, WA revs 133-134,
       RAU tab 180); the RTL assertion `pca_mig_order` catches it (b5a971992).
       The model's knob `CCV_RAU_PCA_LAG` is clean at 2 and caught at 3.
+    - `CCV_MUT_CAP_NO_DEMOTE` (rau_ctx): PK's restore check rok ignores
+      this cycle's demotion, so a demotion and a restore-allocate can both
+      take the last migration-cap unit; assertion `mig_cap` catches it on the
+      CONC = 0 bench (re:WI-65 (4)-(5), WA rev 139; 587c32a1e).
+    - `CCV_MUT_NO_RESERVE` (rau_ctx): a demotion reserves no PCA place;
+      assertion `rsv_rows` catches it (same rows).
 
   Never weaken a control to get green. A control that stops failing is a
   finding, and gets a row.
