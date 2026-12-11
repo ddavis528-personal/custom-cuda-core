@@ -29,6 +29,16 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## Next, in order (WI tab rev 89)
+- WI-65 part 1 posted (WI tab rev 92, re:WI-65 G2 G4 G6, WA notified). NEXT: part 2
+  = G1 (recurrences with spec citations), G3 (cost D vs B; age pick from flops;
+  why C's veto was ~40), G5 (each output under each option: source flop or copy,
+  reader, credit-want deps), G6 rest (the 417 over 3,350; what A/D remove).
+  Data: $S/g2/result.txt (probe ready times, flop-flop 81.4); G4 runs in
+  $S/g4out (cm128) and $S/g4bout (small set with lat bins), tabulate with
+  `python3 $S/g4tab.py <dir>`. Worktree $S/dl (uncommitted: DECISION_LAT knob in
+  sim/rau, contend kernel.cfg, TI's d2c45fa65 gen-oracle, lat bins in RAUSTATS;
+  generated files made there by the gen-*.py steps). Branch pushed at 7ee24a402
+  (SCOPED PASS, 2026-12-11).
 - WAITING on WA for WI-65 (rev 89, notice delivered): rau_ctx v2 is committed
   at 880252f19, then parked back in sim/rau/rtl-wip (no cg-units entry) to push;
   restore rtl/rau + $S/cg-units.with-ctx.json once it passes. check-ngd flop-flop 79.5 NGD (apply view 23-30 + decisions
