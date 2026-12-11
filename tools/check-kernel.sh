@@ -3757,14 +3757,15 @@ else
   bad "PCA model: transp4 at:760 stalls a bank (K9)" "bank_stall=${bs:-none} max_write_wait=${ww:-none} stub_stats=$([ -e "$J.stub" ] && echo yes || echo no): $(grep '^KERNEL' "$L")"
 fi
 
-# PCA model's ECC in a kernel (PI-13; pca-impl.md section 5): transp4 at:760
+# PCA model's ECC in a kernel (PI-13; pca-impl.md section 5), the model named
+# while the stub is the default: transp4 at:760
 # with one flipped bit (CCV_PCA_ECC_INJECT=0:6:130) is corrected (ce=1) and
 # runs clean. Control pca-ecc-off: the model sends the row uncorrected, and
 # the bad register value surfaces as lane and MIU check failures.
 L="$B/kernel_pca_ecc.log"; Lb="$B/kernel_pca_ecc_off.log"; J="$B/kernel_pca_ecc.json"; rm -f "$J"
-CCV_PCA_STATS="$J" CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 CCV_PCA_ECC_INJECT=0:6:130 \
+CCV_PCA_IMPL=model CCV_PCA_STATS="$J" CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 CCV_PCA_ECC_INJECT=0:6:130 \
   "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
-CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 CCV_PCA_ECC_INJECT=0:6:130 \
+CCV_PCA_IMPL=model CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 CCV_PCA_ECC_INJECT=0:6:130 \
   "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-ecc-off >"$Lb" 2>&1
 ce=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["counters"]["ce"])' "$J" 2>/dev/null)
 nb=$(field "$Lb" check_failures)

@@ -86,13 +86,16 @@ background `while pgrep` wait.
   DI, IN): SWEEP-4, MI-170 pins, TI-772 DISCARD_BOUND 45 + MI's e7819884f,
   DI-174 keys, stub MIU rope host-kill fix (kill_free_store_late,
   miu-killed-load held check).
-- Gating (ti-sw4): PI-13 batch per TI-774: PI's ccr-d7928e6a-vw8cq0 merged,
-  makePca default = model (CCV_PCA_IMPL=stub keeps the stub), 4 --break
-  names, pca-place grep prefix, stream occmo3 pinned stub, transp4 ECC check
-  + pca-ecc-off; MI-182 pin (miu=model pca-kill-keeps-late UE_INJECT=12).
-  check-kernel 478 PASS, check-sv-hosted 91 PASS. On land: landing row to PI,
-  MI (re:MI-182); tell IN verify.sh job_pca_unit's comment says "stub the
-  default" (IN's file).
+- Gating (ti-sw4): PI-13 batch per TI-774 minus the flip: PI's
+  ccr-d7928e6a-vw8cq0 merged, 4 --break names, pca-place grep prefix, stream
+  occmo3 pinned stub, transp4 ECC check + pca-ecc-off (CCV_PCA_IMPL=model
+  named); MI-182 pin; WA's re:TI-703 params CCV_OOE_IDLE_R_K 4 (OA's) and
+  CCV_PCA_RESTORE_BOUND 80. The makePca flip failed rcu_ls (ff1983c6):
+  stream_at300 / provswap_at1000 lockstep diverge under the PCA model's rows
+  (rcu_pca_mig_valid rtl 1 vs model 0; mig_row rtl 8 vs 7), identical under
+  the stub; test/rcu/run-lockstep.sh never pins the PCA. Stub stays default;
+  row TI-776 to RI (which side is wrong; a PCA-model lockstep variant), FYI
+  PI, IN. Flip after RI's fix. On land: rows to PI, MI, WA, OA.
 - Next, after it: pca-interleave kernel control once PI's next push carries
   it (stream TB_LATENCY=1000 RAU model, lower --cycles, grep 'CHECK rcu:
   restore of warp .*before its predicate row'); WI's re:PI-14 (2) control

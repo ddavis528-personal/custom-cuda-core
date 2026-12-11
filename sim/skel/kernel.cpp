@@ -8127,19 +8127,21 @@ static std::unique_ptr<Block> makeRau(int inst, Kernel &k) {
   return std::make_unique<Rau>(inst, k);
 }
 
-/// PI's PCA model (sim/pca/; PI-1, TI-749) is the default since it passed M0
-/// (PI-13, TI-774); CCV_PCA_IMPL=stub selects the stub.
+/// PI's PCA model (sim/pca/; PI-1, TI-749): CCV_PCA_IMPL=model selects it,
+/// CCV_PCA_IMPL=stub (the default) the stub. It passed M0 (PI-13), but the
+/// flip waits on RCU's lockstep: under the model's row cadence RCU's RTL and
+/// model diverge (stream_at300, provswap_at1000; TI-776).
 std::unique_ptr<Block> makePcaModel(int inst, Kernel &k);
 
 static std::unique_ptr<Block> makePca(int inst, Kernel &k) {
   const char *impl = std::getenv("CCV_PCA_IMPL");
   const std::string v = impl ? impl : "";
-  if (v == "stub") return std::make_unique<Pca>(inst, k);
-  if (!v.empty() && v != "model") {
+  if (v == "model") return makePcaModel(inst, k);
+  if (!v.empty() && v != "stub") {
     std::fprintf(stderr, "CCV_PCA_IMPL=%s: not stub or model\n", v.c_str());
     std::abort();
   }
-  return makePcaModel(inst, k);
+  return std::make_unique<Pca>(inst, k);
 }
 
 std::unique_ptr<Block> makeKernelBlock(int inst, Kernel &k) {

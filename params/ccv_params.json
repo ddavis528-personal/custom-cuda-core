@@ -1848,6 +1848,23 @@
       "doc": "The most cycles from kill_valid landing at PCA to PCA's kill_ack (WA-27 (6)): one credit loop on its row channels (4 x CCV_CREDIT_DEPTH + 8, RI-85's 8-cycle restore loop under COMB) plus 4. PCA's term in CCV_RAU_KILL_LIMIT."
     },
     {
+      "name": "CCV_OOE_IDLE_R_K",
+      "value": 4,
+      "status": "provisional",
+      "source": "OA 590; WA re:TI-703 (WA rev 136)",
+      "decided_at": "OOE architect (OA's contract value)",
+      "doc": "OA's: the largest K at which OOE's idle-R leaves RCU's write port free, one cycle in K (OA 590). A contract value OA moves; CCV_PCA_RESTORE_BOUND is derived from it (RA-213: S = 1, so the effective K is K)."
+    },
+    {
+      "name": "CCV_PCA_RESTORE_BOUND",
+      "value": 80,
+      "status": "provisional",
+      "source": "WA re:TI-703 (WA rev 136), re:PI-13 (3), RA-213, RI-85, RA 187; PI 774980f5",
+      "decided_at": "RAU architect (PCA's restore)",
+      "derive": "(CCV_MIGRATION_CYCLES - 1) * max(CCV_OOE_IDLE_R_K, cdiv(8, CCV_CREDIT_DEPTH)) + max(8, CCV_CREDIT_DEPTH * CCV_OOE_IDLE_R_K)",
+      "doc": "The most cycles of one restore, from its first valid on ccv_pca_rcu_mig to its last credit back, a restore queued behind another and a demotion beside it included (RA-213); PCA's model and RTL assert it (PI). Not counted from PCA's command, which includes RCU's pairing wait. The 8 is the restore credit loop under COMB (RI-85, RA 187). PI measured 80 worst at K = 4, 40 with R idle (774980f5); the derivation is in the PCA tab (rev 93)."
+    },
+    {
       "name": "CCV_DEC_KILL_ACK_BOUND",
       "value": 8,
       "status": "provisional",
