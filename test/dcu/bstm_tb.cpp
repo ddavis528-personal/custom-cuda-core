@@ -209,7 +209,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     while (!live.empty() && c >= live.front().g + 6) live.pop_front();
 
     // ---- Inputs: noise, then the merges' data -----------------------------------
-    const bool noise = scenario != "idle";
+    // (medium refreshes the noise on about 1 cycle in 4, so its activity
+    // sits between idle's and high's)
+    const bool noise = scenario == "medium" ? below(4) == 0 : scenario != "idle";
     if (noise) {
       for (unsigned w = 0; w < (kNI * kCW + 31) / 32; ++w) d.dq_cc07h[w] = uint32_t(r());
       for (unsigned w = 0; w < (kNI * kR + 31) / 32; ++w) d.rc_cc08h[w] = uint32_t(r());

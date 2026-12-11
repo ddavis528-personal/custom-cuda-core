@@ -289,10 +289,14 @@ module dcu_bstd #(
       rx_q_cc05h <= ra_q_cc05h;
     end
   end
+  // rh changes only on a read, at reset, or while set (a write to the
+  // held entry clears it), so that is its enable.
+  wire rh_en_cc05h;
+  assign rh_en_cc05h = rst_r01h || rm_en_cc05h || rh_q_cc05h;
   always_ff @(posedge dcu_core_clk) begin
-    if (rst_r01h)         rh_q_cc05h <= 1'b0;
-    else if (rm_en_cc05h) rh_q_cc05h <= !(st_q_cc04h && nw_q_cc04h == ra_q_cc05h);
-    else                  rh_q_cc05h <= rh_q_cc05h && !(st_q_cc04h && nw_q_cc04h == rx_q_cc05h);
+    if (rh_en_cc05h)
+      rh_q_cc05h <= !rst_r01h && (rm_en_cc05h ? !(st_q_cc04h && nw_q_cc04h == ra_q_cc05h)
+                                              : !(st_q_cc04h && nw_q_cc04h == rx_q_cc05h));
   end
   assign rm_cc06h = rm_q_cc06h;
 
