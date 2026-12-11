@@ -29,6 +29,14 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## Next, in order (WI tab rev 96, 2026-12-11)
+- D TIMING PROTOTYPE (task 16): tools and log in sim/rau/rtl-wip/dproto
+  (mkp.py steps 1-12, README). Flop-flop 78.5 (today's rau_ctx) -> 35.7; wants 0;
+  inputs <= 33.5; flops 3841 (+991). Posted b2 (WI rev 98) and b3 (rev 99,
+  asks WA: (1) continue D to its ~28-30 floor vs fallback (i) a cycle between
+  the apply and the decisions or a split decision, vs (ii) per-channel credits
+  independent; (2) kill inputs: budgets or a flopped per-context mask). WAITING
+  on WA. Tasks 17 (D functional model) and 18 (TB-latency runs) are held for (1).
+  Meanwhile: the re:WI-62 items, then WI-66.
 - WA rev 137 ruled D PROVISIONAL (rows written through; eligibility/candidates
   as flops; each kind reads flops + other kinds' in-flight masks; arbiters same
   cycle; every send from its event reg a cycle after its decision, credit at
