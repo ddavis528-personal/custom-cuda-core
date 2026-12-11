@@ -547,7 +547,10 @@ def synth_key(cmds, root, version, shim=None):
                          if os.path.isfile(os.path.join(d, f)))
 
     for c in cmds:
-        ts = c.split()
+        # A command string may hold several Yosys commands: ccv_slang's read
+        # ends its file list at "; " before its guard, so a file token ends
+        # at a semicolon too (else the read's last file was left out).
+        ts = [t for t in re.split(r"[\s;]+", c) if t]
         for i, t in enumerate(ts):
             nxt = ts[i + 1] if i + 1 < len(ts) else ""
             # An include or library directory, in each spelling read_verilog
@@ -4859,6 +4862,22 @@ def selftest():
                "two checkouts (%s)" % r)
         expect(keys[0][j] != keys[2][j], "the synthesis cache key missed a changed header "
                "its include directory holds (%s)" % r)
+    # 20c. The read as the flows write it, ccv_slang's, its guard after the
+    # file list in the same string: a changed last file misses.
+    t = tempfile.mkdtemp()
+    lk = []
+    try:
+        for w in (3, 4):
+            rt = os.path.join(t, "w%d" % w)
+            os.makedirs(rt)
+            open(os.path.join(rt, "a.sv"), "w").write("module a; endmodule\n")
+            open(os.path.join(rt, "top.sv"), "w").write(
+                "module top; localparam int W = %d; endmodule\n" % w)
+            lk.append(synth_key(read_cmds(["a.sv", "top.sv"], top="top"), rt, "Yosys 0"))
+    finally:
+        shutil.rmtree(t)
+    expect(lk[0] != lk[1], "the synthesis cache key missed a change to the last file of "
+           "a ccv_slang read (its guard follows the file list)")
     heavy_selftest(expect)
     charged_budget_selftest(expect)
     reset_or_selftest(expect)
