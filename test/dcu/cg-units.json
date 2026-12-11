@@ -210,6 +210,23 @@
     "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv",
     "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv"
    }
+  },
+  {
+   "name": "dcu_bstm",
+   "module": "dcu_bstm",
+   "files": [
+    "rtl/common/ccv_common_secded_enc.sv",
+    "rtl/common/ccv_common_secded_fix.sv",
+    "rtl/dcu/dcu_bstm.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_bstm {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_bstm"
+   }
   }
  ]
 }

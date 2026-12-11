@@ -67,6 +67,11 @@
 #            (CCV_CTL_BSTD_HIGHEST) and dropwrite (CCV_CTL_BSTD_DROPWRITE),
 #            which must fail, and freeread (the bench frees an entry in its
 #            read's grant cycle), caught by bstd_free_read
+#   dcu_bstm: test/dcu/bstm_tb.cpp, one bank's store merge (each word
+#            corrected, the store's bytes over it, encoded; the UE and CE),
+#            and its controls nofix (CCV_CTL_BSTM_NOFIX) and whole
+#            (CCV_CTL_BSTM_WHOLE), which must fail, and close (two merge
+#            reads a cycle apart), caught by bstm_gap
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dcu-rtl; mkdir -p "$B"
@@ -268,4 +273,14 @@ control dcu_bstd_dw dropwrite +ccv_assert_off=1
 # A free in its read's grant cycle (the bench's bctl breaks the rule): the
 # assertion catches it.
 asserts freeread dcu_bstd bstd_free_read --control freeread --seed 1
+for seed in 1 2 3; do
+  bench "dcu_bstm seed $seed" test/dcu/cg-build.sh dcu_bstm "$B/dcu_bstm" -- "$B/dcu_bstm/tb" --seed $seed
+done
+test/dcu/cg-build.sh dcu_bstm_nf "$B/dcu_bstm_nf" >"$B/dcu_bstm_nf.build.log" 2>&1
+control dcu_bstm_nf nofix
+test/dcu/cg-build.sh dcu_bstm_wh "$B/dcu_bstm_wh" >"$B/dcu_bstm_wh.build.log" 2>&1
+control dcu_bstm_wh whole
+# Two merge reads a cycle apart (the bench's bctl breaks the cadence): the
+# assertion catches it.
+asserts close dcu_bstm bstm_gap --control close --seed 1
 exit $fail
