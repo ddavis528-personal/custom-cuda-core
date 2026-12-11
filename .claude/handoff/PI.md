@@ -168,24 +168,12 @@ s+3, and the event list is round 2's.
    main.cpp's --break whitelist (pca-early-done, pca-ecc-off,
    pca-kill-early-ack, pca-interleave; pca-try's main.cpp has the trial
    edit, never copy it); then makePca's default flips to the model.
-2. Next commit (from pca-try, now in main): pca-interleave control,
-   random bench K10 (200 seeds x 3000 cycles, nine bins, RAU's order for
-   every demotion per WA rev 133), relaunch_at_ack +
-   control_relaunch_rows_early (PI-14, E14 in test-plan.md), pca-test
-   --rows / --seed, L7 stats (test/pca/pca_stats.py, run-stats.sh: 48
-   runs match at STEP 7, 3 controls caught), MIN 43. 43 tests.
-3. Register rows after that push (PI tab responses): re:PI-13 (WA rev 133)
-   (2) per-row cycles + formulas + OOE's K=4 (OA 590), Needs WA;
-   re:PI-14 (2) test/control/E14 FYI; IN: run-stats.sh into the gate
-   (after skel+kernel, ~1 min); TI FYI: SV host writes no CCV_PCA_STATS
-   (dpi_host leaks Host; stats in the block destructor).
-   Per-row (pca-test --rows), valid->credit: K=4 COMB back-to-back 72/72/80
-   (restore 3's row 0 waits behind the previous 4 rows), R idle 40;
-   REG_LATE K=4 73/73/80, R idle 45. Lone: 16*max(K,loop/F)+loop; queued:
-   16*max(K,loop/F)+max(loop,F*K); F=4, loop 8 COMB/9 REG_LATE. A demotion
-   beside leaves the restore unchanged in PCA's bench (done +67 K=4,
-   +36/+34 R idle; bank_stall 5/17/15); whether RCU shares R2-free cycles
-   between restore writes and demotion reads is RA/RI's.
+2. 774980f5 pushed (SCOPED PASS 31/31): random bench, relaunch test +
+   control (E14), pca-interleave control, --rows/--seed, L7 stats script,
+   MIN 43. pca-try and main now match but for main.cpp's trial whitelist.
+3. PI rev 28 written: re:PI-13 (2) and re:PI-14 (2) to WA (notice sent),
+   re:IN-21 asks IN to add run-stats.sh to the gate (notice sent),
+   re:TI-774 (2) FYI (SV host writes no CCV_PCA_STATS). Await answers.
 4. Watch: WA deriving CCV_PCA_RESTORE_BOUND (80 per restore, TI-703); WI
    asserting RAU's order (rcu t, fet t+1, pca t+2; R hold 0).
 5. PI-8 (6) closes when IN's SECDED proof (e93106e7) arrives via a SWEEP.
@@ -202,7 +190,7 @@ s+3, and the event list is round 2's.
 - WA rev 133: re:PI-14 (2) rules R as an order (RAU sends PCA's command
   within 2 of RCU's/FET's), PI to add the directed relaunch test + control
   and keep the bench in order; re:PI-13 (2) asks per-row cycles, a
-  demotion beside, and OOE's largest K. Both done in item 2/3, unanswered.
+  demotion beside, and OOE's largest K. Answered PI rev 28.
 - IN-21: MIN is PI's line in tools/check-pca-unit.sh.
 - RI-103: RCU's last killed row decided K+1, valid K+2.
-- Bookmarks: WA 133, TI 764, IN 17, RI 136, PI 27.
+- Bookmarks: WA 133, TI 764, IN 17, RI 136, PI 28.
