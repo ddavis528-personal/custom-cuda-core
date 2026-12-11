@@ -176,17 +176,12 @@ module dcu_wb #(
   logic           g_q_cc05h, g_q_cc06h, g_q_cc07h, g_q_cc08h;
   logic [WNW-1:0] b_q_cc05h, b_q_cc06h, b_q_cc07h, b_q_cc08h;
   always_ff @(posedge dcu_core_clk) begin
-    if (rst_r01h) begin
-      g_q_cc05h <= 1'b0;
-      g_q_cc06h <= 1'b0;
-      g_q_cc07h <= 1'b0;
-      g_q_cc08h <= 1'b0;
-    end else begin
-      g_q_cc05h <= rg_cc04h;
-      g_q_cc06h <= g_q_cc05h;
-      g_q_cc07h <= g_q_cc06h;
-      g_q_cc08h <= g_q_cc07h;
-    end
+    g_q_cc05h <= !rst_r01h && rg_cc04h;
+    g_q_cc06h <= !rst_r01h && g_q_cc05h;
+    g_q_cc07h <= !rst_r01h && g_q_cc06h;
+    g_q_cc08h <= !rst_r01h && g_q_cc07h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
     b_q_cc05h <= rb_cc04h;
     b_q_cc06h <= b_q_cc05h;
     b_q_cc07h <= b_q_cc06h;
@@ -317,37 +312,63 @@ module dcu_wb #(
   end
 
   // The buffers' state: reserved at the offer, full at G + 6 (its phase
-  // counts the read's cycles), free at the send.
+  // counts the read's cycles), free at the send. Each register sits behind
+  // a named enable from this module's own flops (CG-1, CG-5): a buffer's
+  // phase runs while it is reserved or counting (the read, from the input
+  // vr, is data), and its full bit while it is full or completing (the
+  // send, from the input snt, is data).
+  // (Each enable reads the state itself, phase 5 included, at the state's
+  // own stage, 05: CCV-L23. A reservation's enable is a superset, any bank
+  // waiting, the offer's own condition.)
+  for (genvar k = 0; k < NWB; k++) begin : g_st
+    wire rs_en_cc05h = rst_r01h || |ewt_q_cc04h || ph_q_cc05h[k] == 3'd5;
+    wire ph_en_cc05h = rst_r01h || rs_q_cc05h[k] || ph_q_cc05h[k] != 3'd0;
+    wire fl_en_cc05h = rst_r01h || ph_q_cc05h[k] == 3'd5 || fl_q_cc05h[k];
+    always_ff @(posedge dcu_core_clk) begin
+      if (rs_en_cc05h)
+        rs_q_cc05h[k] <= !rst_r01h && ((go_cc04h && fb_cc04h == WNW'(k)) ||
+                                       (rs_q_cc05h[k] && ph_q_cc05h[k] != 3'd5));
+    end
+    always_ff @(posedge dcu_core_clk) begin
+      if (ph_en_cc05h)
+        ph_q_cc05h[k] <= rst_r01h                                ? 3'd0 :
+                         (rg_cc04h && rb_cc04h == WNW'(k))       ? 3'd1 :   // its read (G)
+                         ph_q_cc05h[k] == 3'd5                   ? 3'd0 :
+                         ph_q_cc05h[k] != 3'd0 ? ph_q_cc05h[k] + 3'd1 : 3'd0;
+    end
+    always_ff @(posedge dcu_core_clk) begin
+      if (fl_en_cc05h)
+        fl_q_cc05h[k] <= !rst_r01h && (ph_q_cc05h[k] == 3'd5 || (fl_q_cc05h[k] && !snt_cc04h[k]));
+    end
+  end
+  // The older full buffer, for the send's order: at a buffer's fill, the
+  // other, if full and staying, else this one.
+  logic [WNW-1:0] oldn_cc04h;
+  always_comb begin
+    oldn_cc04h = old_q_cc05h;
+    for (int k = 0; k < NWB; k++)
+      if (ph_q_cc05h[k] == 3'd5)
+        oldn_cc04h = (fl_q_cc05h[(k + 1) % NWB] && !snt_cc04h[(k + 1) % NWB]) ? WNW'((k + 1) % NWB) : WNW'(k);
+  end
+  logic old_en_cc05h;
+  always_comb begin
+    old_en_cc05h = rst_r01h;
+    for (int k = 0; k < NWB; k++) old_en_cc05h = old_en_cc05h || ph_q_cc05h[k] == 3'd5;
+  end
   always_ff @(posedge dcu_core_clk) begin
-    if (rst_r01h) begin
-      rs_q_cc05h  <= '0;
-      fl_q_cc05h  <= '0;
-      of_q_cc05h  <= '0;
-      ob_q_cc05h  <= '0;
-      hi_q_cc05h  <= {{(NBK-1){1'b1}}, 1'b0};   // as if bank 0 was last offered
-      old_q_cc05h <= '0;
-      for (int k = 0; k < NWB; k++) ph_q_cc05h[k] <= '0;
-    end else begin
-      for (int k = 0; k < NWB; k++) begin
-        if (go_cc04h && fb_cc04h == WNW'(k)) rs_q_cc05h[k] <= 1'b1;
-        if (rg_cc04h && rb_cc04h == WNW'(k)) ph_q_cc05h[k] <= 3'd1;
-        else if (ph_q_cc05h[k] == 3'd5) ph_q_cc05h[k] <= 3'd0;
-        else if (ph_q_cc05h[k] != 3'd0) ph_q_cc05h[k] <= ph_q_cc05h[k] + 3'd1;
-        if (ph_q_cc05h[k] == 3'd5) begin
-          rs_q_cc05h[k] <= 1'b0;
-          fl_q_cc05h[k] <= 1'b1;
-          // the other buffer, if full and staying, is the older
-          if (fl_q_cc05h[(k + 1) % NWB] && !snt_cc04h[(k + 1) % NWB]) old_q_cc05h <= WNW'((k + 1) % NWB);
-          else old_q_cc05h <= WNW'(k);
-        end
-        if (snt_cc04h[k]) fl_q_cc05h[k] <= 1'b0;
-      end
-      // the offer clears at its read: data, not a hold (no enable from vr, CG-5)
-      of_q_cc05h <= go_cc04h ? pk_cc04h : of_q_cc05h & ~{NBK{rg_cc04h}};
-      if (go_cc04h) begin
-        ob_q_cc05h <= fb_cc04h;
-        for (int j = 0; j < NBK; j++) hi_q_cc05h[j] <= |(pk_cc04h & ((NBK'(1) << j) - NBK'(1)));
-      end
+    if (old_en_cc05h) old_q_cc05h <= rst_r01h ? '0 : oldn_cc04h;
+  end
+  // The offer clears at its read: data, not a hold (no enable from vr, CG-5).
+  always_ff @(posedge dcu_core_clk) begin
+    of_q_cc05h <= {NBK{!rst_r01h}} & (go_cc04h ? pk_cc04h : of_q_cc05h & ~{NBK{rg_cc04h}});
+  end
+  // The offered buffer and the round robin's mask, at the offer.
+  wire ofr_en_cc04h = rst_r01h || go_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (ofr_en_cc04h) begin
+      ob_q_cc05h <= rst_r01h ? '0 : fb_cc04h;
+      for (int j = 0; j < NBK; j++)   // reset: as if bank 0 was last offered
+        hi_q_cc05h[j] <= rst_r01h ? (j != 0) : |(pk_cc04h & ((NBK'(1) << j) - NBK'(1)));
     end
   end
   // The buffer's bank, kept from its offer until it frees.
