@@ -969,6 +969,14 @@ module ccv_rcu (
     .dn_aux_cr04h (r_dnaux_cr04h)
   );
 
+  // The kill and wake capture flops, declared ahead of their first use in
+  // the children's ports (CCV-L30, IN-11); written below, at "Kill, a cycle
+  // on" and "The issue wake, a cycle on".
+  logic        kill_detect_v_cr01h;
+  logic [1:0]  kill_detect_ep_cr02h;    // kill_epoch's width (Icarus sizes $bits of a port as 0 here)
+  logic [31:0] kill_detect_km_cr02h;    // kill_warp_mask's
+  logic wake_detect_iw_cr01h;
+
   // ---- rcu_lanes: S slots to the lanes, their write-back and done -------------
   rcu_lanes #(.COPIES(N)) u_lanes (
     .rcu_core_clk(rcu_core_clk),
@@ -1137,9 +1145,6 @@ module ccv_rcu (
   // written every cycle, in the module's allowance (RA rev 127, RA rev 130).
   // The unit ccv_rcu (test/rcu/cg-units.json) measures these flops, the
   // block's children black boxes.
-  logic        kill_detect_v_cr01h;
-  logic [1:0]  kill_detect_ep_cr02h;    // kill_epoch's width (Icarus sizes $bits of a port as 0 here)
-  logic [31:0] kill_detect_km_cr02h;    // kill_warp_mask's
   wire kd_en_cr01h = kill_detect_v_cr01h;   // the epoch and the mask of K
   always_ff @(posedge core_clk) begin
     kill_detect_v_cr01h <= kill_valid;
@@ -1164,7 +1169,6 @@ module ccv_rcu (
   // the edge after the wake, which these flops' gated captures need it
   // held for (the block lock-step on vadd: one flop of the wake on the
   // gated clock came a cycle early, or not at all).
-  logic wake_detect_iw_cr01h;
   always_ff @(posedge core_clk) begin
     wake_detect_iw_cr01h <= ooe_rcu_issue_wake;
   end
