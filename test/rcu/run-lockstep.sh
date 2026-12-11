@@ -52,9 +52,9 @@
 # K+1's edge) must diverge.
 # (CCV_RCU_BREAK: a break of the RCU model alone.)
 # The model's idle-R check (CCV_RCU_IDLE_R_K, q53_dmgap and q53_rcr's model
-# half): swap with every warp demoted at cycle 200 (CCV_RAU_DEMOTE=at:200),
-# whose OOE runs no idle-R rule, has R hold RW 4 decisions running, so the
-# check at K = 4 must fail there.
+# half): swap with every warp demoted at cycle 100 (CCV_RAU_DEMOTE=at:100),
+# whose OOE runs no idle-R rule, has R hold RW 4 decisions running under
+# either PCA, so the check at K = 4 must fail there, run under both.
 # Needs build/skel/ccv-skel (tools/check-skel.sh) and build/oracle/
 # (tools/check-kernel.sh).
 # Usage: test/rcu/run-lockstep.sh [KERNEL...]   (default: every oracle)
@@ -159,16 +159,19 @@ for c in init opnd ev gate row lead arrival pair rzero pzero rdup iso dm dmgap r
     say "lockstep control $c" "NOT CAUGHT ($B/control.$c.log)"; fail=1
   fi
 done
-# The model's idle-R check at K = 4 on swap, every warp demoted at cycle 200
-# (R holds RW 4 running there): the run must fail, naming it.
+# The model's idle-R check at K = 4 on swap, every warp demoted at cycle 100
+# (R holds RW 4 running there under either PCA, stub or model; TI-776): the
+# run must fail, naming it, under both.
 if [ $# -eq 0 ]; then
-  env -u CCV_RCU_IMPL CCV_RAU_DEMOTE=at:200 CCV_RCU_IDLE_R_K=4 "$SKEL" --kernel build/oracle/swap/oracle.jsonl \
-    >"$D/swap_idler.skel.log" 2>&1
-  if grep -qE "q53_(dmgap|rcr): R held" "$D/swap_idler.skel.log"; then
-    say "model idle-R check at K = 4, swap demoted at 200" "caught"
-  else
-    say "model idle-R check at K = 4, swap demoted at 200" "NOT CAUGHT ($D/swap_idler.skel.log)"; fail=1
-  fi
+  for pi in stub model; do
+    env -u CCV_RCU_IMPL CCV_PCA_IMPL=$pi CCV_RAU_DEMOTE=at:100 CCV_RCU_IDLE_R_K=4 "$SKEL" \
+      --kernel build/oracle/swap/oracle.jsonl >"$D/swap_idler_$pi.skel.log" 2>&1
+    if grep -qE "q53_(dmgap|rcr): R held" "$D/swap_idler_$pi.skel.log"; then
+      say "model idle-R check at K = 4, swap demoted at 100, PCA $pi" "caught"
+    else
+      say "model idle-R check at K = 4, swap demoted at 100, PCA $pi" "NOT CAUGHT ($D/swap_idler_$pi.skel.log)"; fail=1
+    fi
+  done
 fi
 # OOE's idle-R rule on (OI-328, idle_r_k=4) in the migration runs: the model
 # must never see R held K decisions running there (its q53_dmgap and q53_rcr
