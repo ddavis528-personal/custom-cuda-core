@@ -39,15 +39,14 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 Plan (docs/dcu-impl.md section 5): the modules MA has specified, in order.
 Blocked: dcu_err (DI-75: ccv_common_err N=64 waits on MA/AR and TI) and the
 ccv_dcu assembly (2d).
-0. PUSH IN FLIGHT: gate on e56c19277 ((1)(e) fix entry leaves a cycle
-   after its grant; (1)(f) bdat masks the fix read's CE, control fixce),
-   job log ~/ccv-logs/job-gate-push-20261211-134041-6329.log. Next bundle
-   waits in scratchpad/sw5 (backed up to gate-scratch/DI-main): 2958130df
-   dcu_wake (+bench, control nowb), 57485e40d unit test
-   park-ce-unmerged-drop (+control, MI-185 (5)), 446d26148 merge of sweep
-   source 13c2c8b74 (TI-772). After the gate pushes: fast-forward main to
-   sw5's tip, run check-kernel under DCU+MIU models (occmo3 stream repro,
-   MI-184), then gate-push.
+0. PUSH IN FLIGHT: scoped gate on the bundle over e56c19277 (pushed):
+   dcu_wake (+bench, control nowb), unit test park-ce-unmerged-drop with
+   its pin checks and controls dcu-park-ce-unmerged-kept and
+   ce-drop-keeps-pin (MI-185 (5), MA rev 504/506). The sweep source
+   13c2c8b74 is NOT merged: its MIU A1 default (986672bb7) fails TI's
+   check-kernel row "coremark128, a CE on a parked line" (drop 0; with
+   CCV_MIU_A1_FP=0, 9). DI-184 asks TI to pin or retire it; merge after.
+   Repro: scratchpad/cm7.sh (bg-run). Merged copy: gate-scratch/DI-main.
 1. DONE except the RTL items below: MA rev 498 (on DI-178), in order: (1)(b) price CCV_DCU_GAP=6 in
    the model (S1, cm128, store-heaviest kernel), recompute RSP_STAGE_BOUND
    (gap+2, FILL_AGE+gap+1) and STORE_READ_BOUND; if within 0.2% S1/0.5%
