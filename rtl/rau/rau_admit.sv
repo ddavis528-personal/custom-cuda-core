@@ -453,6 +453,9 @@ module rau_admit #(
     cand_ca02h = cnd_q_ca02h;
     cend_ca02h = act_q_ca02h ? cne_q_ca02h : (WGR + 1)'(hgr_q_ca02h);
   end
+  wire sc_en_ca02h = act_ca02h | may_ca02h;
+  wire spn_ca02h = start_ca02h | (act_ca02h & !jl_ca02h);   // the SPM searches next cycle
+  wire spv_en_ca02h = sc_en_ca02h | act_q_ca02h;           // and the cycle after a kill, to idle
   wire cnd_en_ca02h = spv_en_ca02h;
   always_ff @(posedge rau_core_clk) begin
     if (rst_r02h)          cnd_q_ca02h <= '0;
@@ -530,10 +533,7 @@ module rau_admit #(
   wire  ins_ca01h   = aldc_ca01h & acc_v_ca01h & !(kv_ca01h & (kkind_ca01h != 3'b000));
   wire  ins_rf_ca01h = ins_ca01h & acc_nz_ca01h;
   wire  ev_take_ca02h = le_rise_ca02h | zdone_ca01h | drain_free_ca02h;
-  wire  sc_en_ca02h = act_ca02h | may_ca02h;
   logic [WSC-1:0] sc_d_ca02h;
-  wire spn_ca02h = start_ca02h | (act_ca02h & !jl_ca02h);   // the SPM searches next cycle
-  wire spv_en_ca02h = sc_en_ca02h | act_q_ca02h;           // and the cycle after a kill, to idle
   always_comb begin
     if (start_ca02h)                                 sc_d_ca02h = WSC'(2);
     else if (!act_ca02h)                             sc_d_ca02h = '0;
