@@ -296,7 +296,10 @@ void Core::arrive(const Req &r0, uint64_t t) {
     return;
   }
   if (r.op == Op::Store && !needsMlc(r) && !wb_lines_.count(r.pa)) {
-    Acc a{Acc::StoreR, t, t, r.pa, r, 0, {}};
+    // DI-189 (5): the RTL learns a lead's kind at D1, so a store lead never
+    // keeps its own access; it waits as a loser, its read from its D2 hit's
+    // arbitration on (CCV_DCU_ST_READY = 2).
+    Acc a{Acc::StoreR, t, t + c_.st_ready, r.pa, r, 0, {}};
     a.req.born_p = t;
     bq_[b].push_back(a);
     stp_.emplace(r.pa, t);
