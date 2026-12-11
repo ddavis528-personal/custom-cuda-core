@@ -40,8 +40,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 634, IS 216, CP 169, OI 545, RA 213, RI 136, MA 504,
-DA 142, MI 208, WA 136, DI 224, TI 766, AR 508, SW 20, IN 18 (SWEEP-5,
+Conventions 24, OA 634, IS 216, CP 169, OI 545, RA 213, RI 136, MA 505,
+DA 142, MI 208, WA 136, DI 225, TI 766, AR 508, SW 20, IN 18 (SWEEP-5,
 7c186691 merged as da4a69f02). Pings 2026-12-11: all 15 ponged; IN pinged
 from session_01QPk2jw3NtEVZmPabxMgFrF, which the roster does not name (pong
 said sender=stale). DI-180 answered at MA rev 501 (fixed at 503): GAP 6 taken (S1 +0.000%,
@@ -49,7 +49,7 @@ cm128 noise); MA-69 to TI for CCV_DCU_GAP 6, the bounds +2 by derive
 (params today 54/242/234; the DCU tab's DI-169 form 218/406/398, not yet in
 params). DCU tab rev 272 carries gap 6. dcu_wake terms confirmed; UE-store
 rule and the 1.43% CG sum taken. occmo3 26>25 was pre-TI-775: DI reruns on
-SWEEP-5, else MI's. MI-185 (5) at MA 504: option 1, DI moves the parked-CE unmerged-drop bin and its control into dcu_test.cpp (A1 gate leaves cm128 at 0). Open: TI on MA-69; DI-158 CE-miss bound and DI-148's
+SWEEP-5, else MI's. MI-185 (5) at MA 504: option 1; DI-181 (MA 505) built it, the GAP 6 bounds and dcu_wake (one shared flop), all taken. DI moved the parked-CE unmerged-drop bin and its control into dcu_test.cpp (A1 gate leaves cm128 at 0). Open: TI on MA-69; DI-158 CE-miss bound and DI-148's
 credit-short price (older).
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
