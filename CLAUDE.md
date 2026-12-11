@@ -46,12 +46,18 @@ default in both hosts until each model passes M0.
 
 ```
 ./tools/setup-toolchain.sh   # a fresh container needs this once
-./tools/regen.sh             # every generated file, walkthrough included (~2 min)
-./tools/verify.sh            # must be green before a push
+CCV_PUSH_BRANCHES=<branch> tools/gate-push.sh   # regen, CI's cache, scoped gate, push
+tools/gate-wait.sh           # as a background task: the result
 ```
 
+**Every agent pushes with `tools/gate-push.sh`, never `tools/regen.sh` and
+a bare `tools/verify.sh` (Daniel, 2026-12-11).** A bare verify.sh is the
+full clean gate, every netlist from nothing: it is SW's sweep's, a
+release's and CI's, not a push's. The recipe is the gate skill,
+`.claude/skills/gate/SKILL.md`; the reasons follow here.
+
 Run `tools/regen.sh` and commit what it changes before every gate (DA,
-2026-10-23). `docs/walkthrough.md` is built from the gate's own runs, so the
+2026-10-23); `tools/gate-push.sh` does it for you. `docs/walkthrough.md` is built from the gate's own runs, so the
 gate can compare it whole only at its end; a stale one used to cost a whole
 gate. Its inputs that move it most (the compiler pin, schema, params, the lint
 rule count, the gate's sections) are fingerprinted into its last line, and the
