@@ -6073,6 +6073,11 @@ void testLateNames() {
       c.ren_ceil = 12;
       c.demote_mlc_miss = 15;
       c.late_watchdog = 20000;
+      // The squash's prompt RS free these were tuned under. OA 633 (A)'s
+      // free a cycle later only moves the schedule, but onto fits_stale 6
+      // dips N-b has without it (40 seeds at the prompt free show them;
+      // raised to OA in OI-350): kept off until N-b is settled.
+      c.sq_free_late = false;
       c.inject_late_reserve_seen = ctl == 1;
       c.inject_late_room_no_floor = ctl == 2;
       c.inject_late_unfilled_now = ctl == 3;
@@ -6668,6 +6673,9 @@ void testCogrant() {
     c.rs_rcu = 30;
     c.rs_miu = 15;
     c.rob_depth = 32;
+    // And the squash's prompt RS free they were found under (OA 633 (A)'s
+    // free a cycle later moves both off the edge, as the geometry did).
+    c.sq_free_late = false;
     c.inject_no_cogrant = no_cogrant;
   };
   for (const bool control : {false, true}) {

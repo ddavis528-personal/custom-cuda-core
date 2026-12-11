@@ -324,7 +324,7 @@ void hook(const Core &c) {
     clearAll(dut->sq_e_cq00h, SA);
     clearAll(dut->sqm_cq01h, SA * D);
     clearAll(dut->tg_cq01h, P * (LSA + LR));
-    clearAll(dut->alb_cq01h, SA * LD);
+    clearAll(dut->alo_cq01h, SA * D);
     clearAll(dut->sqf_cq01h, N);
     clearAll(dut->msd_cq01h, N);
     clearAll(dut->cfin_cq01h, N);
@@ -359,7 +359,7 @@ void hook(const Core &c) {
   clearAll(dut->home_cq01h, P * 9);
   clearAll(dut->pay_cq01h, P * PW);
   clearAll(dut->tg_cq01h, P * (LSA + LR));
-  clearAll(dut->alb_cq01h, SA * LD);
+  clearAll(dut->alo_cq01h, SA * D);
   // The squash's decode: the entries valid now (a - 1's) whose ROB entry
   // a's squash takes. ooe_rs frees them itself; sqf drives the rest of
   // the squash's frees (the model's others: an atomic's, optb's).
@@ -375,7 +375,7 @@ void hook(const Core &c) {
         if (!n1.rfree[j] || (j < n1.sqf.size() && !n1.sqf[j])) fail("the squash takes an entry the model keeps", j, 0, 1, 0);
       }
     for (unsigned s2 = 0; s2 != SA; ++s2)
-      for (unsigned b = 0; b != LD; ++b) setBit(dut->alb_cq01h, s2 * LD + b, (y.alb[s2] >> b) & 1u);
+      setBit(dut->alo_cq01h, s2 * D + y.alb[s2] % D, true);   // ooe_rob_w's alo, one-hot
   }
   for (unsigned k = 0; k != y.ralloc.size(); ++k) {
     const unsigned e = y.ralloc[k];

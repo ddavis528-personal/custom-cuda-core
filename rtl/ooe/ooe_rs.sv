@@ -63,8 +63,9 @@
 //
 // The squash's decode (top piece (g); OA 631, OA 632): each entry keeps its
 // ROB entry, {slot, index}, from rename's per-port tag ({slot, rank among
-// the slot's lanes this group}) plus the slot's allocation base from its
-// ooe_rob_w (alb), written with its row. A mispredict's squash arrives as
+// the slot's lanes this group}) and the slot's allocation base, one-hot,
+// from its ooe_rob_w (alo; OA 633 (A): no adder on either side of the
+// port's flop), written with its row. A mispredict's squash arrives as
 // each slot's mask of squashed ROB indices (sqm, ooe_rob_w's sqmo),
 // captured on that slot's squash register enable (sq_e, a cycle ahead) into
 // sqmr; the next cycle every valid entry whose ROB index the mask takes is
@@ -99,7 +100,7 @@ module ooe_rs #(
   localparam int LR = (A > 1) ? $clog2(A) : 1,   // a port's rank among its slot's allocations
   localparam int TW = LSA + LR,          // a port's tag from rename: {slot, rank}
   localparam int TG = LSA + LD,          // a ROB entry: {slot, index}
-  localparam int TS = LSA + LD + LR      // a port's staged tag: {slot, base, rank}
+  localparam int TS = LSA + D            // a port's staged tag: {slot, entry one-hot}
 ) (
   input  logic             ooe_core_clk,
   input  logic             ooe_rst_r00h,
@@ -126,14 +127,14 @@ module ooe_rs #(
   input  logic             sq_l_cq00h,   // the registered squash frees next cycle
   // The squash's decode (piece (g), OA 631/632). Each port's ROB entry,
   // {slot, rank among the slot's allocations}, rename's with its request,
-  // and each slot's allocation base, ooe_rob_w's (alb): the entry is the
-  // base plus the rank, mod D, kept per entry. Each slot's squash, every
+  // and each slot's allocation base, one-hot, ooe_rob_w's (alo): the entry
+  // is the base rotated by the rank, mod D, kept per entry in binary. Each slot's squash, every
   // ROB entry it takes (ooe_rob_w's sqm_o), and its register's lead
   // (ooe_rob_w's rd_e, a superset of its changes, the squash's and its
   // clearing's): a valid entry whose ROB entry the squash takes is freed,
   // as sqf's are (the registered squash's other frees).
   input  logic [P*TW-1:0] tg_cq01h,
-  input  logic [SA*LD-1:0] alb_cq01h,
+  input  logic [SA*D-1:0]  alo_cq01h,
   input  logic [SA-1:0]    sq_e_cq00h,
   input  logic [SA*D-1:0]  sqm_cq01h,
   // The payload (RA-39 (c)): each port's, with its request, and its issue
@@ -648,21 +649,39 @@ module ooe_rs #(
   // only selected here, so the inputs' path stays a 4:1 mux (NGD-3).
   logic [P*TS-1:0] tst_cq02h;
   logic [P*TS-1:0] tgi_cq01h;
+  // Each port's ROB entry, one-hot: its slot's base rotated by its rank (a
+  // mux of A rotations, wiring each), so no adder before the flop.
   always_comb
     for (int p = 0; p < P; p++) begin
       logic [LSA-1:0] sl;
+      logic [D-1:0]   b, e;
       sl = tg_cq01h[p * TW + LR +: LSA];
-      tgi_cq01h[p * TS +: TS] = {sl, alb_cq01h[sl * LD +: LD], tg_cq01h[p * TW +: LR]};
+      b  = alo_cq01h[sl * D +: D];
+      e  = b;
+      for (int k = 1; k < A; k++)
+        if (tg_cq01h[p * TW +: LR] == LR'(k))
+          for (int j = 0; j < D; j++) e[j] = b[(j - k + D) % D];
+      tgi_cq01h[p * TS +: TS] = {sl, e};
     end
-  // Each port's ROB entry, formed after the flop: its slot's base plus its
-  // rank, mod D.
+  // After the flop: the binary entry the store keeps (its write alone),
+  // and the port's decode, the one-hot against its slot's mask row.
+  function automatic logic [LD-1:0] enc(input logic [D-1:0] oh);
+    enc = '0;
+    for (int j = 0; j < D; j++) enc = enc | (oh[j] ? LD'(j) : '0);
+  endfunction
+  logic [SA*D-1:0] sqmr_cq02h;   // the squash's mask register (below)
   logic [P*TG-1:0] tgx_cq02h;
+  logic [P-1:0]    tk_cq02h;
   always_comb
     for (int p = 0; p < P; p++) begin
-      logic [LD:0] ix;
-      ix = {1'b0, tst_cq02h[p * TS + LR +: LD]} + (LD + 1)'(tst_cq02h[p * TS +: LR]);
-      if (ix >= (LD + 1)'(D)) ix = ix - (LD + 1)'(D);
-      tgx_cq02h[p * TG +: TG] = {tst_cq02h[p * TS + LR + LD +: LSA], ix[LD-1:0]};
+      logic [LSA-1:0] sl;
+      logic [D-1:0]   row;
+      sl = tst_cq02h[p * TS + D +: LSA];
+      tgx_cq02h[p * TG +: TG] = {sl, enc(tst_cq02h[p * TS +: D])};
+      row = '0;
+      for (int q = 0; q < SA; q++)
+        if (sl == LSA'(q)) row = sqmr_cq02h[q * D +: D];
+      tk_cq02h[p] = |(row & tst_cq02h[p * TS +: D]);
     end
   always_ff @(posedge ooe_core_clk)
     for (int p = 0; p < P; p++)
@@ -725,7 +744,6 @@ module ooe_rs #(
   // entry whose ROB entry it holds is freed: its tag from its store, or,
   // allocated at the last edge, from its port's stage (the store's write,
   // td, at this edge), as the payload's.
-  logic [SA*D-1:0] sqmr_cq02h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       sqe_en_cq01h  <= 1'b0;
@@ -748,9 +766,16 @@ module ooe_rs #(
       if (t[LD +: LSA] == LSA'(s)) row[D-1:0] = m[s * D +: D];
     taken = row[t[LD-1:0]];
   endfunction
+  // An entry written at the last edge takes its port's decode (tk).
+  logic [N-1:0] tkd_cq02h;
+  always_comb
+    for (int i = 0; i < N; i++) begin
+      tkd_cq02h[i] = 1'b0;
+      for (int p = 0; p < P; p++) tkd_cq02h[i] = tkd_cq02h[i] | (lgp_cq02h[p * N + i] & tk_cq02h[p]);
+    end
   always_comb
     for (int i = 0; i < N; i++)
-      sqdn_cq02h[i] = valid_cq02h[i] && taken(sqmr_cq02h, pw_en_cq02h[i] ? td_cq02h[i * TG +: TG] : tq_cq02h[i * TG +: TG]);
+      sqdn_cq02h[i] = valid_cq02h[i] && (pw_en_cq02h[i] ? tkd_cq02h[i] : taken(sqmr_cq02h, tq_cq02h[i * TG +: TG]));
   // The decode, registered (OA 633 (A)): its free is the next cycle's, so
   // the decode's depth never meets the free path's. An entry another free
   // takes in the decode's cycle is left out, since it may be allocated
