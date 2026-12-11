@@ -64,6 +64,12 @@
 // decode, every squash free on sqf_cq01h; drop-squash-free and no-sq-lead
 // run so.
 //
+// The decode is registered (OA 633 (A)): the squash frees its entries a
+// cycle after the mask, the model's sq_pend for that cycle, and the
+// valid compare reads valid & ~pend. Control sq-grant lets the model's
+// select grant a pending entry; ooe_rs's squash_no_grant assertion must
+// fail by name.
+//
 // With --cg <scenario> <vcd> it runs that scenario (test/ooe/cg_trace.h)
 // and dumps the VCD its clock-gating unit measures, checking as ever.
 // Usage: rs_tb [seeds] | rs_tb --cg <scenario> <vcd>

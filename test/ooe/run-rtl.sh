@@ -721,6 +721,15 @@ for c in no-msd drop-squash-free drop-group drop-prv stale-live stale-hcol no-re
     say "  control $c (rs)" "caught"
   fi
 done
+# sq-grant (OA 633 (A)): the model lets select grant an entry the
+# registered squash decode frees a cycle later; the RTL's own
+# squash_no_grant assertion must name it, not only the comparison.
+sg_out=$(RS_CONTROL=sq-grant "$dir/rs_tb" 6 2>&1)
+if grep -q 'CCV squash_no_grant failed' <<<"$sg_out"; then
+  say "  control sq-grant (rs, squash_no_grant assertion)" "caught"
+else
+  say "  control sq-grant (rs, squash_no_grant assertion)" "MISSED"; fail=1
+fi
 
 # ooe_rat, driven from the model's RAT log after every cycle, through the
 # directed tests (demotion, kill, restore-allocate) and the random ones. A
