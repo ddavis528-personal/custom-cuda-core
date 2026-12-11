@@ -966,6 +966,17 @@ def captures(d, blackbox=(), reset=None):
     return out
 
 
+def take_map_r(rr_map, rr_r):
+    """Whether map -r's output and register times stand for the unit's
+    (OI-45, OI-68): its netlist must meet the flop-to-flop rule as well as
+    map's does, so that one netlist meets NGD-1, NGD-2 and NGD-7 together:
+    no worse than map's flop to flop, or within the stage itself. The second
+    arm is Yosys 0.71's (2026-12-11): there rcu_mig's map -r reads 21.9 flop
+    to flop against map's 21.3, both within 25, and map's area recovery
+    stretches r2row_cr02h to 13.6 NGD against map -r's 10.8."""
+    return rr_r <= max(rr_map, STAGE) + EPS
+
+
 def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, widen=None):
     """Ungate a Yosys JSON netlist, map it with ABC and time it; `keep`, a
     block's level, keeps the netlist for Timing.slice_in()."""
@@ -1022,16 +1033,17 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     t.ir = {p: min(v, tr.ir.get(p, v)) for p, v in t.ir.items()}
     # NGD-7's paths from each register, to the flops and to each output,
     # likewise from the better of the two maps (OI-45: ooe_rs's dep reads
-    # 14.96 on map, 11.74 on map -r), but only where map -r's netlist is no
-    # worse flop to flop: then one netlist meets NGD-1 and NGD-7 together,
-    # and only area recovery stretched the register's off-critical paths.
+    # 14.96 on map, 11.74 on map -r), but only where map -r's netlist itself
+    # meets NGD-1 as well as map's does (take_map_r): then one netlist meets
+    # NGD-1 and NGD-7 together, and only area recovery stretched the
+    # register's off-critical paths.
     t.q_flop_area, t.q_out_area, t.rr_r = t.q_flop, t.q_out, tr.rr
     t.q_flop_r, t.q_out_r = tr.q_flop, tr.q_out
     # NGD-2's output ready times the same, on the same condition (OI-68:
     # ooe_go's wb reads 18.7 on map, 11.2 on map -r, flop to flop 21.6
     # against 21.1).
     t.ro_area, t.ro_r = t.ro, tr.ro
-    if tr.rr <= max(t.rr, STAGE) + EPS:
+    if take_map_r(t.rr, tr.rr):
         t.ro = {p: min(v, tr.ro.get(p, v)) for p, v in t.ro.items()}
         t.p_ro = {p: min(v, tr.p_ro.get(p, v)) for p, v in t.p_ro.items()}
         t.q_flop = {q: min(v, tr.q_flop.get(q, v)) for q, v in t.q_flop.items()}
@@ -3322,6 +3334,15 @@ def selftest():
         checks += 1
         if not cond:
             bad.append(what)
+
+    # Which map's output times stand (take_map_r): map -r's when it is no
+    # worse flop to flop, or within the stage; never when it is over both.
+    # Controls: over the stage and over map's; and over map's while map is
+    # itself over the stage.
+    expect(take_map_r(21.3, 21.9), "take_map_r: map -r within the stage, a little over map's")
+    expect(take_map_r(26.0, 25.9), "take_map_r: map -r over the stage but under map's")
+    expect(not take_map_r(21.3, STAGE + 0.5), "take_map_r control: map -r over the stage taken")
+    expect(not take_map_r(26.0, 26.5), "take_map_r control: map -r over map's, both over the stage, taken")
 
     # The reset of a reset-only-when-enabled flop, timed as it acts (Yosys
     # 0.71's register arrays): R = X & rq under E = X & y is rq; R = X under
