@@ -143,6 +143,11 @@ struct Config {
   /// N = 0); the skeleton's is its REG_LATE loop, 9. A larger value only
   /// loosens the check.
   unsigned row_loop = 4;
+  /// CCV_PCA_RESTORE_BOUND (WA re:TI-703, PCA tab rev 93): a restore's first
+  /// valid on ccv_pca_rcu_mig to its last credit in PCA's count, in cycles;
+  /// 0 off. 16 x max(K, loop/F) + max(loop, F x K) at K = 4 (OA 590), F = 4:
+  /// 80 at both loops (8 COMB, 9 REG_LATE).
+  unsigned restore_bound = 0;
 };
 
 /// The lock-step events (WA rev 81, re PI-6 L2, L4; TI writes them into

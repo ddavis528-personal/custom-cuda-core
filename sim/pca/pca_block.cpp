@@ -18,7 +18,9 @@
 //     coverage bins, check failures;
 //   - CCV_PCA_ECC_INJECT, CCV_PCA_CE_THRESHOLD, CCV_PCA_EVLOG (the core's
 //     events, one a line) and CCV_PCA_STATS (its counters and the restore
-//     times, as JSON).
+//     times, as JSON);
+//   - CCV_PCA_RESTORE_BOUND: each restore's first valid to last credit,
+//     checked (default 80, WA re:TI-703; 0 off).
 //
 // The skeleton's Sender cannot spend a credit in the cycle it lands, so the
 // block runs the core at the 9-cycle loop (Config::comb false) until TI's
@@ -104,6 +106,10 @@ private:
       c.inject_two = got == 4;
     }
     if (const char *s = std::getenv("CCV_PCA_CE_THRESHOLD")) c.ce_threshold = unsigned(std::atoi(s));
+    // CCV_PCA_RESTORE_BOUND (WA re:TI-703): 80 until TI adds the param; the
+    // environment overrides it (0 off).
+    c.restore_bound = 80;
+    if (const char *s = std::getenv("CCV_PCA_RESTORE_BOUND")) c.restore_bound = unsigned(std::atoi(s));
     // The row stream's check counts RCU's credits on the skeleton's loop.
     c.row_loop = 9;
     cfg_ = c;

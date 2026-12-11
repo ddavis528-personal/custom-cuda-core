@@ -185,12 +185,24 @@ s+3, and the event list is round 2's.
    l7/, p14/. RA 210 kill ack done (271 kill-mid-restore runs clean, ack
    6-7; unit worst 14 at K=4 vs 28).
 
-## Register state (12-11)
-- PI rev 27: re:PI-13, re:PI-14 P1-P4, re:TI-774/IN-21; notices delivered.
-- WA rev 133: re:PI-14 (2) rules R as an order (RAU sends PCA's command
-  within 2 of RCU's/FET's), PI to add the directed relaunch test + control
-  and keep the bench in order; re:PI-13 (2) asks per-row cycles, a
-  demotion beside, and OOE's largest K. Answered PI rev 28.
-- IN-21: MIN is PI's line in tools/check-pca-unit.sh.
-- RI-103: RCU's last killed row decided K+1, valid K+2.
-- Bookmarks: WA 133, TI 764, IN 17, RI 136, PI 28.
+## Register state (12-11, after the daily sweep)
+- SWEEP-5 (SW rev 20): release f3e630e4, source 7c186691; merged as
+  83609a42 (SCOPED PASS 17/31, pushed). IN's branch was left out, so
+  e93106e7 (PI-8 (6)) and IN's roster line are still missing; the roster
+  names no IN session (IN is session_01QPk2jw3NtEVZmPabxMgFrF).
+- WA rev 135-136: re:PI-13 (3) closes PI-13 and PI-14 for PI ("nothing
+  more is asked"). re:TI-703 asks TI for CCV_OOE_IDLE_R_K = 4 and
+  CCV_PCA_RESTORE_BOUND = 80 (derived); PCA's model and RTL assert it:
+  Config::restore_bound, 80 in the block until the param lands (then use
+  it), test restore_bound_k4 + control_restore_bound, A15. RA 213: S = 1,
+  demotion and restore on separate RCU ports.
+- RI-104 (TI-776): RCU's RTL is right; the skeleton's Sender is REG where
+  links.json says COMB; rcu_ls pins the PCA stub (5bd82b16), so TI can flip
+  makePca. TI asked for the COMB Sender (same as PI-5 (1)).
+- PI rev 28: re:PI-13 (2), re:PI-14 (2), re:IN-21 (run-stats.sh to the
+  gate, IN), re:TI-774 (2).
+- Pings Fri 12-11: all 16 (AR OA IS TI OI CP RA RI MA RH MI DI WA WI SW IN)
+  ponged ok. Answered pings from all of them. Next Friday: ping again.
+- Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 766, OI 545, CP 169,
+  MA 500, MI 206, DI 223, DA 142, WA 136, RA 213, RI 137, WI 93, PI 28,
+  SW 20, IN 17.

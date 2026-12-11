@@ -237,6 +237,10 @@ void Core::credits(uint64_t t, const In &in) {
     if (r.credited || home_ < r.last_seq || (r.sent != kRows && !r.ue)) continue;
     r.credited = true;
     if (r.sent) st_.valid_to_credit.push_back(unsigned(t - r.t_first));
+    if (r.sent && cfg_.restore_bound && t - r.t_first > cfg_.restore_bound)
+      fail(t, "restore of warp " + std::to_string(r.warp) + " took " + std::to_string(t - r.t_first) +
+                  " cycles, first valid to last credit, over CCV_PCA_RESTORE_BOUND " +
+                  std::to_string(cfg_.restore_bound));
     if (!brk("pca-early-done") && !brk("early-restore-done")) pend_[r.warp] = Pend{true, 1, r.ue, t};
   }
   // Under early-restore-done the done went first, so nothing clears the tail.
