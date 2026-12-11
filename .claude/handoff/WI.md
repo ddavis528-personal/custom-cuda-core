@@ -6,11 +6,18 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 
 ## Working rules beyond CLAUDE.md
 - Base is ce6eb9b3 (ti-rau1, TI-697), fast-forwarded to WA's bf85ebcb
-  (handoff docs). Merge others with `tools/sweep-merge.sh`, never plain
-  `git merge` (a fast-forward is fine).
-- Push only via `CCV_PUSH_BRANCHES=ccr-5f99894c-6m6fgl tools/gate-push.sh`,
-  then `tools/gate-wait.sh` as a background task. Never ungated; the Stop
-  hook's "unpushed commits" nag is not a reason to bypass the gate.
+  (handoff docs). IN-18 (Daniel, 2026-12-11): at the daily read, if the
+  branch lacks the source commit the newest SWEEP-n (SW tab) names, git
+  fetch origin release (or the source's branch) and merge THAT COMMIT with a
+  merge commit, never rebase/force-push; never sweep every branch. Settle a
+  conflict in WI's own files; another agent's file is theirs: abort, raise a
+  row naming them. Merge a peer's branch only when its pushed work bears on WI's.
+- Push only via `CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-5f99894c-6m6fgl tools/gate-push.sh`,
+  then `tools/gate-wait.sh` as a background task (timeout 7200000; exit 3 rerun,
+  4 rerun the push with CCV_RESUME=1, 1 gate-triage). Never `tools/regen.sh` +
+  `tools/verify.sh` by hand, never `verify.sh --changed` by hand, never
+  `--full` for an ordinary push. Never ungated; the Stop hook's "unpushed
+  commits" nag is not a reason to bypass the gate.
 - 4 cores / 15 GB: gate with `CCV_JOBS=2` (WA: 4 jobs OOMed check-cg).
   Nothing heavy beside a gate. Toolchain not yet installed in this container.
 - Own only sim/rau/, test/rau/, rtl/rau/, WI tab. Schema/params/tools/stubs/
@@ -20,6 +27,130 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   checks only (the stub reads k_.orcs for identity -- the model must not).
 - Read register rows via `register-reader`; red gates via `gate-triage`.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
+
+## Next, in order (WI tab rev 89)
+- WI-65 part 1 posted (WI tab rev 92, re:WI-65 G2 G4 G6, WA notified). NEXT: part 2
+  = G1 (recurrences with spec citations), G3 (cost D vs B; age pick from flops;
+  why C's veto was ~40), G5 (each output under each option: source flop or copy,
+  reader, credit-want deps), G6 rest (the 417 over 3,350; what A/D remove).
+  Data: $S/g2/result.txt (probe ready times, flop-flop 81.4); G4 runs in
+  $S/g4out (cm128) and $S/g4bout (small set with lat bins), tabulate with
+  `python3 $S/g4tab.py <dir>`. Worktree $S/dl (uncommitted: DECISION_LAT knob in
+  sim/rau, contend kernel.cfg, TI's d2c45fa65 gen-oracle, lat bins in RAUSTATS;
+  generated files made there by the gen-*.py steps). Branch pushed at 7ee24a402
+  (SCOPED PASS, 2026-12-11).
+- WAITING on WA for WI-65 (rev 89, notice delivered): rau_ctx v2 is committed
+  at 880252f19, then parked back in sim/rau/rtl-wip (no cg-units entry) to push;
+  restore rtl/rau + $S/cg-units.with-ctx.json once it passes. check-ngd flop-flop 79.5 NGD (apply view 23-30 + decisions
+  ~50), check-cg 3,767 flops / 138 gates, worst enable 31.7, row groups 68-69%
+  DCGE, CG-5 from synthesis folding AND-OR selects into enables. Logs
+  ~/ccv-logs/ngd-ctx.log, cg-ctx.log. Asked A/B/C (lean B: 3-stage decisions,
+  model reads state 2 cycles old, measure cost in sim/rau first). Default: WI
+  measures B in sim/rau. Bench green: 0 mismatches, 6 controls + mutant caught,
+  conc0 passes, lint 0.
+- SWEEP-4 merged and pushed (21660dd37, RESUMED SCOPED PASS). SWEEP-5 (SW rev 20,
+  release f3e630e4, source 7c186691; WI left out on rtl/cg-waivers.json) merged
+  clean on 2026-12-11. Weekly pings from IS and DI answered (2026-12-11).
+- IN-18 done: daily task prompt replaced (trig_01XsWJno7bTUzH42yUUW3P2x, Daniel
+  approved), handoff fixed; WI tab re:IN-18 rev 90 (+ follow-up row).
+- Next row (WI-66): fallbackCount from the start-of-cycle order (model
+  alignment), measured S1/cm32/cm128.
+- WA ruled re:WI-62 (WA rev 125, RAU tab 174): X2 (reserve at end of t+2 from rau_ctx's adm_v capture, no adm_ld);
+    rau_admit mask copy t+1,t+2 (+33 flops, cfree 13.1); per-row enable = own adm_v capture & own cfree[c];
+    test kill-in-reserve + control dropping the copy's second cycle; CCV_RAU_ADMIT_JOIN default 1 (model and RTL);
+    keep matrix; cwic at payload time (popcount path in rau_ctx check-ngd); RAU ~10,590 flops.
+    ASK: name the 14th S1 cycle per kernel at the next WI row (first_launch still 1038 = 1027+11, so the extra cycle is past the launch: completion/exit side).
+- restore $S/cg-units.with-ctx.json only with the restructure.
+- TI-769 (TI rev 759): WI-40 landed d2c45fa65 (not yet in a SWEEP for us): CTAS x WARPS oracles, test/kernels-rau/widebar3 (model+mlc clean 53,795 cyc; demote off deadlocks), --break admit-per-warp. Open for WI: stub RAU multi-warp admission + WA-26 (4) multi-CTA keys (WI-40/118). Concurrent migration trips OOE V-64 (OI's). Acknowledge in next WI row; move widebar into test/kernels once stub admits.
+- re:TI-771 (WA rev 126, PF-56): model default CCV_RAU_SLOT_ORDER=age (stub unchanged); report S1 cycles under age and launch in the landing row (expected no move; if moved, DA decides vs 0.2%). contend: age 36,862 vs launch 42,151.
+
+## RTL in flight (most urgent)
+- rau_ctx (task #4): design note sim/rau/notes/ctx-design.md. WA ruled
+  re:WI-61 (WA tab c7e32865-f040 rev 124): Q2 msel from rau_admit, Q3(b)
+  frees at kend's end (kend's cycle a kill), Q4 CSR 0x24 into RTL+model,
+  Q5 ctaid from sctaid -- all DONE locally at b81e55c79 (model: ctxKill/
+  endKillFree, kend-unmasked; bringup knob, test, ignore-bringup; bench
+  nobu; conc0 build at PLACES=4 for decline_place). OPEN: Q1 (adm_ld vs
+  reservation at t+2), Q3(a), Q6 -- answer X1-X5 with numbers:
+  X1 ctx-table DCGE with adm_ld (narrow by adm_ld & own cfree per row);
+  X2 depth of rau_admit's second mask term on cfree (C7: in 10 + 11.6 now);
+  X3 S1/cm128/cm32 deltas: $S/x3.sh -> $S/x3 (stub/base/j0/j1/j2 via
+  CCV_RAU_ADMIT_JOIN; base binary built in worktree $S/x3base; rerun the
+  base runs that hit rc 127); X4 stamps vs matrix; X5 ctx table by field
+  (928 + rdy 32) and payload flops (boundary flops, no stall).
+  MEASURED, row drafted in $S/wi62.txt (WI-62, fill cm128 then write+notify
+  WA): X2 cfree 11.6->13.1 (+33 flops, $S/x2-ngd.{base,var}.log); X3 S1
+  stub/base/j0/j1/j2 15570/15710/15710/15710/15720, j2 +1/kernel
+  (first_launch only), no bin change; cm128 rerun serially
+  ($S/x3cm128.sh, order j1 j0 base stub).
+  Measuring: cg-units.json has rau_ctx (UNCOMMITTED; gate goes red until
+  budgets/restructure) -> $S/ctx-ngd.log, $S/ctx-cg.log. Yosys parse
+  needs: no return in functions, no int'() casts, no localparam arrays
+  ($S/yr.sh checks a parse).
+  First cut measured (b81e55c79+): 3,436 flops, flop-flop 1,223 NGD (the
+  procedural cycle chained; 1,045 without fanout), widest net 1,382 loads;
+  CG: 1,017 flops in 48 gates, the rest ungated (counters, per-context
+  bits, places). Logs $S/ctx-ngd.first.log, $S/ctx-cg.first.log. The
+  restructure (registered picks, per-row enables, split stages) is the
+  main work after X1-X5.
+- rau_admit PUSHED at 5b67bfdaf (SCOPED PASS, 2026-12-06): WI-59/60 fixes,
+  waivers per re:WI-59 (rev 122) and re:WI-60 (rev 123; nolo high-only 26).
+  Local policy check: `python3 $S/cgpol.py [waivers.json]` (PATH with
+  tools/shim) reproduces the gate's rau_admit budget/waivers exactly; keep
+  it counting every finding (WA). If a waived gate moves >5 points with no
+  RTL change, raise a row for IN on cg scenario length/seeds (re:WI-59).
+- re:TI-767 (rev 84): spmlast hold 30 accepted.
+- NEXT: rau_ctx (task #4), then the parent rau (task #5).
+- 12-06 sweep bookmarks: Conv 24, AR 507, OA 620, IS 212, TI 757, OI 525,
+  CP 167, RA 210, RI 129, MA 477, MI 186, DI 212, WA 121, DA 141, WA 123, WI 84,
+  PI 22, SW 17, IN 8 (IN tab a6dde2ca-33a6). No new SWEEP past SWEEP-3.
+  WI-58/OI-327: rerun predkill (CCV_RAU_MIU_STRAYS=0) and widebar once
+  47433bec is in a SWEEP. TI-764: gate/flow requests go to IN.
+- rau_admit at b8908be92 (local, unpushed): WA re:WI-55 done. Drain a
+  cycle late (dr1); a drained-to-FREE slot joins the pick a cycle later
+  (dfq; sim/rau and bench `fresh`); spf as two registered candidates +
+  succ bit (sps). NGD clean (23.5/13.6); worst enable 8.0 (syg, at limit);
+  run-rtl, check-skel, check-kernel PASS; allowance 57/58. Answered as
+  WI-56 (WI tab rev 79, WA notified): R7 dropped (+2 costs 12.6%/2.5%);
+  asks waivers for exh 69/72, nolo 30/30, admo 74 medium, beside the granted
+  cf1/gc 62/39, fbo 24/31, cne 47 med, fsb/fsl 62 med, slot row 0 68/72.
+  Next: on WA's answer write rtl/cg-waivers.json (owner WI, floor 2 under,
+  why citing re:WI-55/56), rerun $S/unitchk.sh, gate-push, gate-wait.
+  admit_tb --r7 N is the R7 bench (model alone for N > 0).
+  WI-57 (rev 80): high cg scenario lifetimes 60 (activity order); high now
+  cf1/gc 49, fbo 47, cne 70, fsb/fsl 71, nolo 29 (c4652071e).
+- Pushed at 8249b797a (SCOPED PASS): rau_kill (WI-49 budgets), rau_intake
+  (CG-1 fix, acc_ld lead WI-51, nb_q+ald_q one 9-flop gate on gvc),
+  SWEEP-2 and SWEEP-3 (aee89824) merges; cg-waivers.json kept ours (superset).
+- rau_admit: local commits 970695f15..ca4123d11 (NOT pushed: CG unit
+  check red; cg-units.json names it). WA's R1-R7 (re:WI-53) built except
+  R7 (entry copies to intake, needs R2/R7 measures). Answered as WI-54
+  (rev 77, WA notified). Unit now: 2,831 flops; check-ngd clean
+  (flop-flop 23.6, in-flop 13.7). CG: 31 CG-3 groups (cf1/fbo, exh/nolo,
+  slvo/zpd, bf, fct/frm, hs/in, syg, cne/fsb, sct, adm payload), CG-4 32,
+  CG-1 27, CG-2 syg enable 8.2-8.4. WI-54 (3) asks WA to rule which
+  events may move a cycle / waivers. WI's own: CG scenarios have high
+  input activity < medium (admit_tb cg stimulus; quiet spells and aimed
+  pushes already off under cgm).
+  Release late (R4): the bench model applies the syu release a cycle
+  later (relp); sim/rau must follow.
+  Trace a path: DEFARR=-100 MAPF=map.blif TRACE=<flop q> python3
+  $S/tools/ngdpaths.py rau_admit N (tool reads ~0.9 under check-ngd).
+  Synthesis merges equal registers: (* keep *) on BOTH copies.
+- WA rulings to answer in WI tab (WA notified after): WI-50 (b) Qb1 (kmay,
+  abkreq, abft, abue caught), Qb2/Qb3 (measure); WI-51 L1-L3 (asserts
+  intake_ld_before_v/admit_ld_before_v, nolead/phantom caught, acc_ld out
+  0.0 from a flop); WI-52 ruled as proposed (RAU rev 168): K1 = removals
+  admit doesn't originate (cfg kill_req: start hold !kqc + kabort, control
+  kreqstart; fault/mc clear: !kfc in start; dead blocks start), with G5.
+- Also answer: SW's SWEEP-3 row (merged aee89824, waivers ours superset);
+  OI-327/325 (merge OI 47433bec, recheck predkill); RI-100 (demote coverage).
+- Model: align sim/rau to WI-50 (b) abort and WI-52 start hold.
+- Then rau_ctx, then parent rau.
+- Measure one unit: export PATH="$PWD/tools/shim:$PATH" CCV_JOBS=2;
+  check-cg.py/check-ngd.py --unit U (module budget line only in the gate).
+  A kept copy needs (* keep *) on BOTH registers. Lint misparses 1'b0 in
+  concatenations/calls: use '0 or casts.
 
 ## Register state
 WI tab a6f35a42-72ad (WA made it; table ids: Opens m8yvbw8rqgz.663, Responses
@@ -148,7 +279,7 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    SWEEP-1 (SW tab 8e904ad0-1626 rev 7, session_01QPk2jvf6wULgurojSgKGjW):
    release 1a74c7d9, source 99914fa7; WI merged it (c36a21d0). FROM NOW ON:
    no repo sweep of WI's own; each daily run merges the newest SWEEP-n
-   source (tools/sweep-merge.sh), settles WI's dropped branch if any, and
+   source commit (IN-18: plain merge commit), settles WI's dropped branch if any, and
    pushes with the scoped gate. notice.py cannot parse SWEEP-n (SW-4).
    MI-149/150 kill hangs: TI's 3273ca2f fixed both stubs; all 14 reruns
    (model+stub) clean, WI rev 42 re:TI-734. Closed for WI.
@@ -233,7 +364,7 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    grid_tag in grid.json from compiler 125a7d5, comes with TI's pin bump,
    then close WI-24 U6.
    Bookmarks: Conv 24, AR 505, OA 617, IS 212, TI 720, OI 520, CP 167,
-   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619, WA 102, TI 742, WI 63. 12-05 sweep: AR 506, OA 620, TI 743, OI 524, RA 210, RI 128, MA 467, MI 186, DI 199, WI 64, PI 19, SW 7 (no SWEEP-2 yet). OI-321 (b) is OI's 0979d2ed (AR 506: no RAU change); rerun widebar swap and close WI-38 once it reaches a SWEEP. OI-323: OI's a7004f28 turns demote_fallback off by default.
+   RA 209, RI 124, MA 446, MI 177, DI 175, WA 91, DA 141, WI 53, PI 16, SW 7, MI 180, WA 92, TI 728, MA 449, OA 618, RI 125, WA 95, TI 732, WI 57, OI 522, RI 127, OA 619, WA 102, TI 742, WI 65 (WI-44/45 written). 12-05 sweep: AR 506, OA 620, TI 743, OI 524, RA 210, RI 128, MA 467, MI 186, DI 199, WI 64, PI 19, SW 7 (no SWEEP-2 yet). OI-321 (b) is OI's 0979d2ed (AR 506: no RAU change); rerun widebar swap and close WI-38 once it reaches a SWEEP. OI-323: OI's a7004f28 turns demote_fallback off by default.
 1. Phase 1 core: in sim/rau/ (28 tests now; list below is the first 23): rau_core.h/.cpp (skeleton-free, the two-half cycle: decide from
    registered state with send effects deferred to post_, then the inputs
    in A4's order; kills requested in a cycle start at its end, I7),

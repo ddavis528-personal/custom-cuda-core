@@ -531,7 +531,13 @@ them, and TI's schema (4c3bb98) carries them:
   the done's `branch_mask` (issue mask AND guard), and wait.phase's expected
   phases on its `aux` (OA's rev 226; the 32-bit field AR-24 (b) adds, read
   by the adapter once the schema has it). An unguarded uop's guard_mask is
-  all ones.
+  all ones. An arrive that carries its release fence (`rs_miu`, mem_kind
+  fence; DEC sets it under `CCV_BAR_RELEASE=1`, the default) is not such a
+  no-op (AR 505 (A), OA 617, TI-719): it takes an RS_MIU entry, issues as a
+  fence memop and retires on MIU's completion, reported to SYU at retire as
+  any arrive. A faulted one (`bar_fault`) sends no memop, and DEC refuses a
+  guarded arrive under release. The model asserts that no release arrive
+  completes without its fence (`inject_bar_nop_release` breaks it).
 - *The hold.* A wait FET marks `all_waiting` (converged) holds rename behind
   it as it renames; it retires, reported `held`, and the hold lasts until
   SYU's `ccv_syu_ooe_rel` names the warp (`bar.release`). A release with no

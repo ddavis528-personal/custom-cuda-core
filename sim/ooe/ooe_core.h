@@ -652,6 +652,7 @@ struct Config {
   /// has cleared (predkill's RAU check, ready for a FREE warp); the OOE
   /// assertion is skipped so the RAU check is what catches it.
   bool inject_kill_discard = false;
+  bool inject_bar_nop_release = false;  ///< barNop ignores rs_miu: a release arrive completes at allocation, sending no fence (OA 617)
   /// OI-321's control (AR-506): a held drain's resume_pc is the PC past
   /// the wait (the old encoding), so a pc_kept drain after the held restore
   /// resumes the warp past its barrier (widebar's parked check, swap mode).
@@ -1069,9 +1070,13 @@ struct Uop {
 };
 /// A barrier OOE completes without issue, as exit (TI-40, TI's rev 176):
 /// one with no predicate read. A guarded arrive or wait, and wait.phase,
-/// issue to RCU, whose done brings their lanes.
-inline bool barNop(const Uop &u) {
-  return isBarrierSer(u.attr.serial) && !u.shape.guard && !u.shape.pdata;
+/// issue to RCU, whose done brings their lanes. An arrive that carries its
+/// release fence (rs_miu; AR 505 (A), OA 617, TI-719) is no no-op: it takes
+/// an RS_MIU entry, issues as a fence memop and retires on MIU's
+/// completion, reporting the arrive to SYU at retire. `ignore_miu` is the
+/// bar-nop-release control (inject_bar_nop_release).
+inline bool barNop(const Uop &u, bool ignore_miu = false) {
+  return isBarrierSer(u.attr.serial) && !u.shape.guard && !u.shape.pdata && (ignore_miu || !u.attr.rs_miu);
 }
 /// serial 5 (RA-16 (f), OA's rev 393): C_RECONV, which DEC sends with
 /// every other attribute bit 0. Allocated with its pc and group mask,
