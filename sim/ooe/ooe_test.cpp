@@ -2023,7 +2023,7 @@ void testSqRenameGap() {
     g_quiet = quiet;
     if (control) {
       g_fail = saved;
-      std::printf("  %-24s %s (%u named, min gap %u)\n", "control sq-gap-1", named ? "caught" : "MISSED", named, lo);
+      std::printf("  %-24s %s (%u named, min gap %u)\n", "control sq-gap-1 (inject_sq_keep_decq, go_static=0)", named ? "caught" : "MISSED", named, lo);
       EXPECT(named > 0, "a rename under 2 cycles after its squash, unnamed");
       continue;
     }
