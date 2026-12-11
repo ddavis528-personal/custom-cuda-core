@@ -98,22 +98,19 @@ listed: ask in the register before taking it.
 
 ## State (2026-12-06)
 
-- **Now (2026-12-11), most urgent.** The 0.71 switch is in in-formal at
-  df3fe3d53 (on gate-scratch/IN-slang); 31fc85ede, 8e3582ab7, 9f108aaaa
-  on ccr-3b6f25a5-rzr9cy are unpushed by design (gate-scratch/IN-scope)
-  and go out with it. meas12 (ngd+cg on in-formal) passed after
-  df3fe3d53 capped dcu_rarb's flow deltas on DI's newer RTL (aage 25.35,
-  av 25.95, fcnt dropped; all < 25 under 0.33). SWEEP-5's source
-  7c186691 conflicts with DI's merged branch in tools/check-kernel.sh
-  pins (TI's file): DI settled it on its branch (DI-179, e5497ef32) and
-  pushes after its gate (IN-20 asked it to put that first). A trial merge
-  of 7c186691 onto df3fe3d53 (worktree /home/user/in-dilegacy, b70e8580e,
-  never pushed) passed ngd, cg and lint under 0.71. Next: when DI's
-  branch carries 7c186691, merge it into in-formal, measure dcu_bstd and
-  dcu_bstm (new in DI-179) under 0.71, regen, then
-  `CCV_PUSH_BRANCHES=ccr-3b6f25a5-rzr9cy tools/gate-push.sh --full`.
-  After: tell OI (IN-19) that the multi-writer xloop form is on the
-  branch; rows to TI/OI for their reads to ccv_slang; IN-15 gate times.
+- **Now (2026-12-11), most urgent.** The full gated switch to Yosys 0.71
+  is running from in-formal: `CCV_PUSH_BRANCHES=ccr-3b6f25a5-rzr9cy
+  tools/gate-push.sh --full` (job log in ~/ccv-logs, job-gate-push-*;
+  wait with tools/gate-wait.sh; exit 4 means rerun with CCV_RESUME=1).
+  in-formal carries DI's ae127c916 (SWEEP-5 source 7c186691) and IN's
+  pushed f7e1e1e41 (SCOPED PASS; 31fc85ede, 8e3582ab7, 9f108aaaa are out).
+  Flow caps under the 2026-12-07 ruling: dcu_rarb (df3fe3d53), dcu_fix
+  fxg 25.25/sa 25.45, dcu_bstd fi 25.95, dcu_bctl NGD-1 26.81
+  (03390870c); each under 25 at 0.33. meas13 (regen, lint, ngd, cg)
+  otherwise passed. pca_stats section added (IN-22, 85fbaf8ae).
+  After it pushes: tell OI (IN-19) the multi-writer xloop form is on the
+  branch; rows to TI/OI for their reads to ccv_slang; IN-15 gate times;
+  tell DI of dcu_rarb's 2 CCV-L30 entries and its new flow caps.
 - **Lessons, 2026-12-11.** check-cg's synth_key dropped the last file of
   every ccv_slang read (its "; " guard), so a stale netlist hit the cache
   (f08778dd3, selftest 20c). After merging a params change, regen before
