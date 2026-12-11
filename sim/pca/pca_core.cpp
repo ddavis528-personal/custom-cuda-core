@@ -109,7 +109,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     // A row, state or command taken this cycle has its credit return sent:
     // it no longer holds the ack (E5). A command held in the receive slot
     // counts against quiet until it is dropped (WA rev 80 (3)).
-    uint32_t held = in.row_warps | in.div_warps | in.cmd_warps | (staged_ ? 1u << staged_->warp : 0u);
+    uint32_t held = in.row_warps | in.div_warps | in.cmd_warps | (staged_ ? 1u << staged_->warp : 0u) | kept_late_;
     if (in.row && !out.take_row) held |= 1u << (in.row->warp & 31);
     if (in.div && !out.take_div) held |= 1u << (in.div->warp & 31);
     if (in.cmd && !out.take_cmd) held |= 1u << (in.cmd->warp & 31);
@@ -237,8 +237,11 @@ void Core::credits(uint64_t t, const In &in) {
     if (r.credited || home_ < r.last_seq || (r.sent != kRows && !r.ue)) continue;
     r.credited = true;
     if (r.sent) st_.valid_to_credit.push_back(unsigned(t - r.t_first));
-    if (!brk("pca-early-done")) pend_[r.warp] = Pend{true, 1, r.ue, t};
+    if (!brk("pca-early-done") && !brk("early-restore-done")) pend_[r.warp] = Pend{true, 1, r.ue, t};
   }
+  // Under early-restore-done the done went first, so nothing clears the tail.
+  if (brk("early-restore-done"))
+    for (auto it = after_.begin(); it != after_.end();) it = it->credited ? after_.erase(it) : std::next(it);
 }
 
 // ---- the command --------------------------------------------------------------------
@@ -261,6 +264,7 @@ void Core::takeCmd(uint64_t t, const In &in, Out &out) {
   if (bit(dead_, w) && c.dir == 1) {
     out.take_cmd = true;
     h_.hit("dead_cmd");
+    h_.hit("pca_kill_drop");
     ev(t, Ev::KillDrop, w, kDropRow, c.place);
     return;
   }
@@ -277,8 +281,9 @@ void Core::takeCmd(uint64_t t, const In &in, Out &out) {
   Place &p = places_[c.place];
   if (c.dir == 0) {
     if (p.owner >= 0 && p.owner != int(w))
-      fail(t, "a demotion of warp " + std::to_string(w) + " to place " + std::to_string(c.place) +
-                  ", which warp " + std::to_string(p.owner) + " holds");
+      // The stub's words, which check-kernel's pca-place control reads.
+      fail(t, "place " + std::to_string(c.place) + " is already held, by warp " + std::to_string(p.owner) +
+                  ": a demotion of warp " + std::to_string(w));
     p.owner = int(w);
     p.complete = false;
     x = Ctx{true, 0, c.place, 0, false, t, parks_ == cfg_.inject_park};
@@ -301,10 +306,20 @@ void Core::takeCmd(uint64_t t, const In &in, Out &out) {
 // ---- the restore: send, then read ------------------------------------------------------
 
 void Core::sendRow(uint64_t t, const PipeRow &r, unsigned &avail, Out &out) {
+  // Control pca-interleave: a row 16 with another restore behind it waits
+  // for that restore's row 0 (sendRows sends it the cycle after).
+  const bool ilv = brk("pca-interleave");
+  if (ilv && r.row == kLastRow && !held_last_ && (!queue_.empty() || (reader_ && reader_->warp != r.warp))) {
+    held_last_ = r;
+    return;
+  }
+  if (ilv && held_last_ && r.row == 0 && r.warp != held_last_->warp) held_go_ = true;
   // A row goes out only in order, one restore's 17 before the next's
   // (contract 5); a row after a known ue is refused (SECDED).
   if (ue_stop_ && t > ue_known_) fail(t, "a row sent after its restore's double-bit error was known");
-  if (sending_warp_ == int(r.warp) && sending_open_) {
+  if (ilv) {
+    // the model's own order check is off: RCU must catch the interleave
+  } else if (sending_warp_ == int(r.warp) && sending_open_) {
     if (r.row != sending_row_ + 1) fail(t, "restore row " + std::to_string(r.row) + " of warp " +
                                                std::to_string(r.warp) + " out of order");
   } else if (r.row != 0 || sending_open_) {
@@ -347,6 +362,13 @@ void Core::sendRow(uint64_t t, const PipeRow &r, unsigned &avail, Out &out) {
 
 void Core::sendRows(uint64_t t, unsigned &avail, Out &out) {
   if (ue_stop_ && t > ue_known_) return;
+  if (held_go_ && held_last_ && avail) {   // control pca-interleave
+    const PipeRow r = *held_last_;
+    held_last_.reset();
+    held_go_ = false;
+    sendRow(t, r, avail, out);
+    return;
+  }
   // Credits go to rows oldest first (WA re PI-2 B2): the skid's head, then a
   // row at its s+3 (WA rev 81, L2). One row a cycle on the channel.
   if (!skid_.empty() && avail) {
@@ -423,12 +445,22 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
     const unsigned w = queue_.front();
     queue_.pop_front();
     reader_ = Restore{w, map_[w].place, 0, 0, 0, map_[w].t_cmd, 0, false, false};
+    // Control early-restore-done (the stub's, kept for the model): the PCs
+    // and the done first, the rows 40 cycles later, so the restored warp
+    // reads registers RCU has not written, and RCU must refuse the read.
+    if (brk("early-restore-done")) {
+      fet_out_ = DivMsg{w, places_[map_[w].place].div};
+      fet_due_ = t + 1;
+      pend_[w] = Pend{true, 1, false, t};
+      early_hold_ = t + 40;
+    }
   }
+  if (t < early_hold_) return;
   Restore &r = *reader_;
   const unsigned k = r.next, bank = bankOf(r.place, k);
   // Row 0 and the divergence RF read only with a ccv_pca_fet_mig credit in
   // hand, so the state's valid is at s+1 (B3).
-  if (k == 0 && (!in.fet_can || fet_out_)) return;
+  if (k == 0 && !brk("early-restore-done") && (!in.fet_can || fet_out_)) return;
   // Read row k when c + 2 > p + q (B1; Config::read_ahead): c the credits not yet spent, p the
   // rows in the read pipe (its three stages, s to s+2), q those in the skid.
   if (!(avail + cfg_.read_ahead > pipe_.size() + skid_.size())) return;
@@ -440,7 +472,7 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
   busy_[bank] = int64_t(t);
   pipe_.push_back(PipeRow{r.warp, k, r.place, t, {}, false});
   ev(t, Ev::Read, r.warp, k, r.place);
-  if (k == 0) {
+  if (k == 0 && !brk("early-restore-done")) {
     fet_out_ = DivMsg{r.warp, places_[r.place].div};
     fet_due_ = t + 1;
   }
@@ -497,12 +529,22 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   seen_row_ |= 1u << w;
   // The dead mask is checked first: a killed warp's late row is dropped,
   // its credit returned (Kill; C4).
+  // Control pca-kill-keeps-late (the stub's, kept for the model): the late
+  // row is taken, its credit returned, and kept as the stub files it, so the
+  // kill is never acked.
+  if (bit(dead_, w) && brk("pca-kill-keeps-late")) {
+    out.take_row = true;
+    head_waiting_ = false;
+    kept_late_ |= 1u << w;
+    return;
+  }
   if (bit(dead_, w)) {
     out.take_row = true;
     out.drop_row = true;
     head_waiting_ = false;
     ++st_.dead_rows;
     h_.hit("dead_row");
+    h_.hit("pca_kill_drop");   // the stub's name for a killed warp's late arrival dropped
     ev(t, Ev::KillDrop, w, kDropRow, m.row);
     return;
   }
