@@ -36,7 +36,7 @@ std::string Config::apply(const std::string &spec) {
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
       {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
-      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"late_pass_rule", &late_pass_rule}, {"late_pass_named", &late_pass_named}, {"late_pass_name", &late_pass_name}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"xr_obs_lag", &xr_obs_lag}, {"ath_obs_lag", &ath_obs_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
+      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"late_pass_rule", &late_pass_rule}, {"late_pass_named", &late_pass_named}, {"late_pass_name", &late_pass_name}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"xr_obs_lag", &xr_obs_lag}, {"ath_obs_lag", &ath_obs_lag}, {"demote_hold_lag", &demote_hold_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
@@ -2636,8 +2636,10 @@ bool Core::atomIssueOk(unsigned e) const {
   // memop, is never replayed to catch a lane op granted on the old bit.
   if (x.atom != 1)
     return r.atom_pass && r.rs_main != kNoEntry && rs_[r.rs_main].issued && rs_[r.rs_main].issue_at < now_;
+  // OA 640: no atomic starts while a demote is past the slot (dp); one
+  // already started runs its passes, which the squash waits for.
   return !r.squashed && !r.atom_pass && !r.atom_final && s.count && s.st == WarpState::kActive &&
-         (s.head == x.rob || cfg_.inject_atom_off_head);
+         (s.head == x.rob || cfg_.inject_atom_off_head) && !(s.dp && !r.atom_started);
 }
 
 bool Core::atomFinishing(const RsEntry &x) const {
@@ -3437,7 +3439,18 @@ void Core::control() {
       count("demote.refused");
       continue;
     }
-    if (atomAtHead(unsigned(si)) && !cfg_.inject_atom_demote_mid) {
+    if (cfg_.demote_hold_lag) {
+      // OA 640: past the slot, dp gates new atomics; rob_w squashes on its
+      // own frame, holding while the head's atomic runs to its last pass.
+      if (!s.dp) { s.dp = true; s.dp_due = now_ + cfg_.demote_hold_lag; count("demote.dp"); }
+      if (now_ < s.dp_due) { demotes_held_.push_back(w); continue; }
+      if (atomAtHead(unsigned(si)) && !cfg_.inject_atom_demote_mid) {
+        demotes_held_.push_back(w);
+        count("demote.held_atomic");
+        continue;
+      }
+      s.dp = false;
+    } else if (atomAtHead(unsigned(si)) && !cfg_.inject_atom_demote_mid) {
       demotes_held_.push_back(w);
       count("demote.held_atomic");
       continue;
@@ -3667,6 +3680,11 @@ void Core::control() {
     Slot &s = slot_[si];
     bool held = false;
     if (s.bar_pv) held = true;   // bar_pend: a report not yet sent
+    for (const RobEntry &r : s.rob)
+      if (r.valid) {
+        sl.hrob |= 1u << si;
+        if (si < 8) ++sl.nrob[si];
+      }
     for (const RobEntry &r : s.rob)
       held = held || (r.valid && !(cfg_.inject_drain_early && s.st == WarpState::kDemoting && r.squashed &&
                                    r.is_load && r.at_miu && !r.miu_done));
@@ -5518,6 +5536,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
       for (unsigned i = 0; i != 3; ++i) w.wsrc[i] = r.wsrc[i];
       w.wdst = r.wdst;
       w.wset = a.serial == kSerChwidth || a.commit_width;
+      w.fx = u.shape.final_exit;
       rlog_.ren.push_back(w);
     }
     if (a.serial == kSerChwidth) { s.chwidth_hold = true; s.chwidth_rob = idx; }
@@ -5645,6 +5664,7 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     q.rs = (r.rs_main != kNoEntry) + (r.rs_copy != kNoEntry) + (r.rs_a2 != kNoEntry) + (r.rs_a3 != kNoEntry);
     q.gnsec = r.alloc_gpr ? sectionsOf(r.pnew) : 0;
     q.store = r.is_store;
+    q.fx = u.shape.final_exit;
     q.br = !nop && u.attr.branch;
     if (q.br) {
       q.ptaken = u.pred_taken;

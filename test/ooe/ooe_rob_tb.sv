@@ -65,6 +65,7 @@ module ooe_rob_tb #(
   input  logic [S*A*31-1:0]       al_pc_cq02h,
   input  logic [S*A*16-1:0]       al_pchi_cq02h,
   input  logic [S*A*32-1:0]       al_gm_cq02h,
+  input  logic [S*A-1:0]          al_fx_cq02h,
   input  logic                    fl_l_cq01h,
   input  logic                    fl_brl_cq01h,
   input  logic [A-1:0]            fl_v_cq02h,
@@ -147,7 +148,11 @@ module ooe_rob_tb #(
   output logic [S*CW-1:0]         ft_cause_cq03h,
   output logic [S*PCW-1:0]        ft_pc_cq03h,
   output logic [S*32-1:0]         ft_lanes_cq03h,
-  output logic [S*VA-1:0]         ft_addr_cq03h
+  output logic [S*VA-1:0]         ft_addr_cq03h,
+  output logic [S-1:0]            rt_cq03h,
+  output logic [S-1:0]            hr_cq03h,
+  output logic [S-1:0]            xr_cq03h,
+  output logic [S-1:0]            rob_en_cq02h
 );
   // Per instance, its frees and their leads, ORed below.
   logic [S-1:0]        gfl_w, pfl_w;
@@ -169,6 +174,7 @@ module ooe_rob_tb #(
       .al_pc_cq02h(al_pc_cq02h[w * ($bits(al_pc_cq02h) / S) +: $bits(al_pc_cq02h) / S]),
       .al_pchi_cq02h(al_pchi_cq02h[w * ($bits(al_pchi_cq02h) / S) +: $bits(al_pchi_cq02h) / S]),
       .al_gm_cq02h(al_gm_cq02h[w * ($bits(al_gm_cq02h) / S) +: $bits(al_gm_cq02h) / S]),
+      .al_fx_cq02h(al_fx_cq02h[w * ($bits(al_fx_cq02h) / S) +: $bits(al_fx_cq02h) / S]),
       .fl_l_cq01h,
       .fl_brl_cq01h,
       .fl_v_cq02h,
@@ -253,7 +259,11 @@ module ooe_rob_tb #(
       .ft_cause_cq03h(ft_cause_cq03h[w * ($bits(ft_cause_cq03h) / S) +: $bits(ft_cause_cq03h) / S]),
       .ft_pc_cq03h(ft_pc_cq03h[w * ($bits(ft_pc_cq03h) / S) +: $bits(ft_pc_cq03h) / S]),
       .ft_lanes_cq03h(ft_lanes_cq03h[w * ($bits(ft_lanes_cq03h) / S) +: $bits(ft_lanes_cq03h) / S]),
-      .ft_addr_cq03h(ft_addr_cq03h[w * ($bits(ft_addr_cq03h) / S) +: $bits(ft_addr_cq03h) / S])
+      .ft_addr_cq03h(ft_addr_cq03h[w * ($bits(ft_addr_cq03h) / S) +: $bits(ft_addr_cq03h) / S]),
+      .rt_cq03h(rt_cq03h[w]),
+      .hr_cq03h(hr_cq03h[w]),
+      .xr_cq03h(xr_cq03h[w]),
+      .rob_en_cq02h(rob_en_cq02h[w])
     );
   end
   ooe_redir #(.S(S), .NK(NK), .PCW(PCW), .VA(VA), .WW(5), .EP(3)) u_redir (

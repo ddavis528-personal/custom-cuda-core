@@ -127,6 +127,7 @@ module ooe_rob_w #(
   input  logic [S*A*31-1:0]   al_pc_cq02h,
   input  logic [S*A*16-1:0]   al_pchi_cq02h,
   input  logic [S*A*32-1:0]   al_gm_cq02h,
+  input  logic [S*A-1:0]      al_fx_cq02h,      // final_exit, from decq's fill read with al_pc (OI-354 (2))
   // Rename 2's fills, per lane, in program order within each slot; the lead:
   // some fill next cycle.
   input  logic                fl_l_cq01h,
@@ -166,6 +167,8 @@ module ooe_rob_w #(
   input  logic [A*NSB-1:0]    fl_gnsec_cq02h,
   input  logic [A-1:0]        fl_palloc_cq02h,
   input  logic [A-1:0]        fl_store_cq02h,
+  // The fill's final_exit (ccv_dec_ooe_uop, TI-27): the exit that ends the
+  // warp, from Rename 2's fill read (OI-354 (2)).
   // The RS's events, decoded per entry (bit s * D + i): an issue owing RCU a
   // done (per row, bit (s * D + i) * NR + r), a copy issued, a copy landed,
   // and how many of its RS entries freed. Each slot's lead: some event next
@@ -263,7 +266,16 @@ module ooe_rob_w #(
   output logic [S*CW-1:0]     ft_cause_cq03h,
   output logic [S*PCW-1:0]    ft_pc_cq03h,
   output logic [S*32-1:0]     ft_lanes_cq03h,
-  output logic [S*VA-1:0]     ft_addr_cq03h
+  output logic [S*VA-1:0]     ft_addr_cq03h,
+  // ooe_slot's view of the ROB (OI-354, lags signed by OA 639), each its own
+  // register: per slot, an entry retired at the last edge (rt), an entry held
+  // past it (hr), and the final exit retired since the slot's release (xr).
+  output logic [S-1:0]        rt_cq03h,
+  output logic [S-1:0]        hr_cq03h,
+  output logic [S-1:0]        xr_cq03h,
+  // Rename's go register enable (OI-354 (5)): run, reach or the retire
+  // count may have changed at the last edge (win_en, which writes them).
+  output logic [S-1:0]        rob_en_cq02h
 );
   logic rst_r01h;
   always_ff @(posedge ooe_core_clk) begin
@@ -316,6 +328,7 @@ module ooe_rob_w #(
   // store (fields); at MIU, and held (a squashed entry with an op in flight).
   logic [S*D*NSB-1:0]  gns_cq02h;
   logic [S*D-1:0]      pal_cq02h, st_cq02h, am_cq02h, hd_cq02h;
+  logic [S*D-1:0]      fx_cq02h;               // the entry holds the final exit (OI-354 (2))
   // The head window: per slot and port, it retires this cycle, and what
   // the leads read of it.
   logic [S*RP-1:0]     w_cq02h, wg_cq02h, wp_cq02h, wgf_cq02h, wpf_cq02h;
@@ -1286,6 +1299,34 @@ module ooe_rob_w #(
                         rd_s_cq02h[s] | (|hd_cq02h[s * D +: D]);
       win_en_cq02h[s] = ptr_en_cq02h[s] | fp_en_cq02h[s] | cm_en_cq02h[s] | ft_q_cq02h[s];
     end
+  // ooe_slot's view (OI-354): written with the pointers (ptr_en takes every
+  // retirement, allocation's arrival and release), rt also in the cycle
+  // after it was set, to clear. Each drives its output alone (NGD-7).
+  logic [S-1:0] hr_nx_cq02h, xr_nx_cq02h, rt_nx_cq02h, sv_en_cq02h;
+  always_comb
+    for (int s = 0; s < S; s++) begin
+      rt_nx_cq02h[s] = |w_cq02h[s * RP +: RP];
+      hr_nx_cq02h[s] = |v_nx_cq02h[s * D +: D];
+      xr_nx_cq02h[s] = ~rel_q_cq02h[s] & (xr_cq03h[s] | (|(rt_e_cq02h[s * D +: D] & fx_cq02h[s * D +: D])));
+      sv_en_cq02h[s] = ptr_en_cq02h[s] | rt_cq03h[s];
+    end
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      rt_cq03h <= '0;
+      hr_cq03h <= '0;
+      xr_cq03h <= '0;
+    end else
+      for (int s = 0; s < S; s++)
+        if (sv_en_cq02h[s]) begin
+          rt_cq03h[s] <= rt_nx_cq02h[s];
+          hr_cq03h[s] <= hr_nx_cq02h[s];
+          xr_cq03h[s] <= xr_nx_cq02h[s];
+        end
+  end
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) rob_en_cq02h <= '1;
+    else          rob_en_cq02h <= win_en_cq02h;
+  end
   // te_q: the tail one-hot past the registered allocation (toh rotated by al_r), its
   // own flop so the squash read starts there (OA 431, re:OI-167). It moves only on an
   // arrival (al_q), a release or a squash: in the cycle after an arrival alone (ar_q)
@@ -1495,20 +1536,20 @@ module ooe_rob_w #(
   // cycle the fields are in flight, the head's fault check reads the
   // staged bit (fle); its record is read a cycle after the take, by when
   // the entry holds them.
-  // pc[31:1] and the group mask need no staging (OA 625): they arrive the
+  // pc[31:1], the group mask and the final exit (OI-354 (2)) need no staging (OA 625): they arrive the
   // cycle the staged lanes are written, from decq's fill read.
   logic [S*D-1:0]    ae_en_cq02h;
   logic [S*D-1:0]    ast_cq02h;                 // the tail the staged lanes start at
   logic [S*A-1:0]    asf_cq02h;
   logic [S*A*CW-1:0] asc_cq02h;
   logic [S-1:0]      asl_en_cq02h;
-  logic [S*D-1:0]    af_d_cq02h, fle_cq02h;  // fle: each entry's fault, the staged one while in flight
+  logic [S*D-1:0]    af_d_cq02h, ax_d_cq02h, fle_cq02h;  // fle: each entry's fault, the staged one while in flight
   logic [S*D*CW-1:0] ac_d_cq02h;
   logic [S*D*31-1:0] ap_d_cq02h;
   logic [S*D*32-1:0] ag_d_cq02h;
   logic [D-1:0]      aw_cq02h;
   always_comb begin
-    {af_d_cq02h, ac_d_cq02h, ap_d_cq02h, ag_d_cq02h, aw_cq02h} = '0;
+    {af_d_cq02h, ax_d_cq02h, ac_d_cq02h, ap_d_cq02h, ag_d_cq02h, aw_cq02h} = '0;
     for (int s = 0; s < S; s++) begin
       asl_en_cq02h[s] = al_q_cq02h[s];
       for (int j = 0; j < A; j++) begin
@@ -1518,6 +1559,7 @@ module ooe_rob_w #(
           ac_d_cq02h[(s * D + i) * CW +: CW]  = ac_d_cq02h[(s * D + i) * CW +: CW] | ({CW{aw_cq02h[i]}} & asc_cq02h[(s * A + j) * CW +: CW]);
           ap_d_cq02h[(s * D + i) * 31 +: 31]  = ap_d_cq02h[(s * D + i) * 31 +: 31] | ({31{aw_cq02h[i]}} & al_pc_cq02h[(s * A + j) * 31 +: 31]);
           ag_d_cq02h[(s * D + i) * 32 +: 32]  = ag_d_cq02h[(s * D + i) * 32 +: 32] | ({32{aw_cq02h[i]}} & al_gm_cq02h[(s * A + j) * 32 +: 32]);
+          ax_d_cq02h[s * D + i]               = ax_d_cq02h[s * D + i] | (aw_cq02h[i] & al_fx_cq02h[s * A + j]);
         end
       end
     end
@@ -1540,6 +1582,7 @@ module ooe_rob_w #(
         fc_cq02h[ge * CW +: CW]     <= ac_d_cq02h[ge * CW +: CW];
         pcl_cq02h[ge * 31 +: 31]    <= ap_d_cq02h[ge * 31 +: 31];
         gm_cq02h[ge * 32 +: 32]     <= ag_d_cq02h[ge * 32 +: 32];
+        fx_cq02h[ge]                <= ax_d_cq02h[ge];
       end
     end
   end

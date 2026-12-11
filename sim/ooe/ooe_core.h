@@ -846,6 +846,11 @@ struct Config {
   /// demote decided on a stale view is an error (demote_xr_race,
   /// demote_atomic_race); the model still acts on the true state. 0: now.
   unsigned xr_obs_lag = 0, ath_obs_lag = 0;
+  /// OA 640 (re:OI-355): the demote's squash in rob_w's frame. The slot's
+  /// decision sets dp; the squash leaves rob_w demote_hold_lag cycles on, held
+  /// while the head's atomic runs, and no atomic starts (A1) while dp is set.
+  /// 0: the slot holds on the exact state (the reference).
+  unsigned demote_hold_lag = 0;
   /// TI-39's controls: A1 takes rbase alone, not rindex (O-72's base+index);
   /// rename takes a CAS's first slot without its second (the pair is one
   /// admission unit, OA's rev 189).
@@ -1954,6 +1959,7 @@ private:
     uint32_t walk_covered = 0;                ///< lanes the walk's beats name
     std::map<uint64_t, uint64_t> walk_sent;   ///< beat id -> the cycle it leaves OOE
     bool exit_retired = false, exited_sent = false;   ///< OA's rev 149
+    bool dp = false; uint64_t dp_due = 0;  ///< OA 640: a demote past the slot, its squash not left rob_w
     uint64_t xr_hist = 0, ath_hist = 0;   ///< OI-354: bit k, the state k cycles ago
     unsigned kill_epoch = 0;
     uint64_t resume_pc = 0;
@@ -2189,6 +2195,7 @@ public:
       /// Its main entry's wake is speculative: an L1-contracted global load
       /// under l1_spec (wakeKindClass's kWakeSpec), for the RS row's kind.
       bool spec = false;
+      bool fx = false;     ///< the uop's final_exit (OI-354 (2)): Rename 2's c_x bit 21
       /// Width codes at rename (AR-24 (d)): src0..2's and the destination's.
       uint8_t wsrc[3] = {}, wdst = 0;
       bool wset = false;   ///< a chwidth or sibling: wdst is the width it sets
@@ -2229,6 +2236,7 @@ public:
       // prediction, its group's lanes, the fall-through and taken targets.
       unsigned gnsec = 0;         ///< the sections gname holds (sectionsOf)
       bool store = false, br = false, ptaken = false, ret = false;
+      bool fx = false;            ///< final_exit (OI-354 (2)): rob_w's xr sets when it retires
       unsigned ckpt = 0;
       uint32_t gmask = 0;
       uint64_t pcn = 0, tgt = 0;
@@ -2738,6 +2746,8 @@ public:
     std::vector<unsigned> demote;          ///< new demotes, in order (held ones retry from the slot)
     bool kill = false; uint32_t kill_mask = 0; unsigned kill_epoch = 0;
     uint32_t held = 0, landed = 0, ath = 0, xr = 0;
+    uint32_t hrob = 0;                     ///< OI-354: slots with a valid ROB entry (held's ROB part)
+    uint8_t nrob[8] = {};                  ///< and how many, this cycle's allocations included
     uint32_t ret = 0;                      ///< slots that retired this cycle (after control: ooe_slot's ret)
     uint32_t ntc = 0, map = 0, release = 0;
     std::vector<SlotDrained> drained;

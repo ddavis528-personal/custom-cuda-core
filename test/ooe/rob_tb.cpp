@@ -212,6 +212,8 @@ struct Cyc {
   unsigned long long n = 0;                    // the bench's cycle index
   std::vector<unsigned> run, ret;
   std::vector<uint8_t> reach;
+  uint32_t hrob = 0, xr = 0;                   // OI-354: the model's slot view at control (SlotLog)
+  std::vector<unsigned> nrob;                  // its valid entries, this cycle's allocations included
 };
 // The allocations of the last cycles, newest last: Rename 2 fills each two
 // cycles on (fill-late: three).
@@ -353,6 +355,7 @@ void clearInputs() {
   clearAll(dut->al_pc_cq02h, S * A * 31);
   clearAll(dut->al_pchi_cq02h, S * A * 16);
   clearAll(dut->al_gm_cq02h, S * A * 32);
+  clearAll(dut->al_fx_cq02h, S * A);
   dut->fl_l_cq01h = 0;
   dut->fl_brl_cq01h = 0;
   for (auto *p : {&dut->fl_v_cq02h, &dut->fl_nop_cq02h, &dut->fl_mem_cq02h, &dut->fl_gwe_cq02h, &dut->fl_pwe_cq02h,
@@ -499,7 +502,7 @@ void driveFills(const std::vector<Core::RobLog::Alloc> &alloc) {
   }
 }
 
-// pc[31:1] and the group mask (OA 625): the allocations a cycle before,
+// pc[31:1], the group mask (OA 625) and the final exit (OI-354 (2)): the allocations a cycle before,
 // lane j its slot's j-th; al-take drives them in the take's cycle, al-late
 // two cycles after it (both must fail).
 void driveAlLate(const std::vector<Core::RobLog::Alloc> &alloc) {
@@ -513,6 +516,7 @@ void driveAlLate(const std::vector<Core::RobLog::Alloc> &alloc) {
     const unsigned al = a.slot * A + n[a.slot];
     setField(dut->al_pc_cq02h, al * 31, 31, a.pclo);
     setField(dut->al_gm_cq02h, al * 32, 32, a.egmask);
+    setBit(dut->al_fx_cq02h, al, a.fx && control != "no-fx");
     ++n[a.slot];
   }
 }
@@ -760,6 +764,58 @@ void liveAfter(const Cyc &c) {
 
 // This cycle's retirements, from the decision; last cycle's, from the
 // retire-stage register.
+// OI-354: ooe_slot's view of the ROB, registered: rt (a retirement last
+// cycle), hr (a valid entry past last cycle) and xr (the final exit retired,
+// till the release), each against the model's slot log; rob_en (the go's
+// run, reach and retirements may move this cycle) a superset of their moves.
+// The -late controls (and hr-early) compare a cycle off and must be caught.
+unsigned rob_en_prev = 0;
+void checkSlotView(const Cyc &c, const Cyc *prev) {
+  const Cyc *rt_c = control == "rt-late" ? nullptr : prev;
+  std::vector<unsigned> pr(S, 0);
+  if (rt_c) for (const auto &q : rt_c->r.ret) if (q.slot < S) ++pr[q.slot];
+  // hr: a valid entry past last cycle. The model's count at control takes
+  // last cycle's allocations, which rob_w writes a cycle on (its al_q):
+  // those come off. hr-early keeps them (caught).
+  std::vector<unsigned> nal(S, 0);
+  if (prev) for (const auto &a : prev->r.alloc) if (a.slot < S) ++nal[a.slot];
+  // And the entries it drops this cycle before control, a squash's (not
+  // held) and a held entry's release, rob_w drops a cycle on: they go back.
+  std::vector<unsigned> ndr(S, 0);
+  for (const auto &e : c.r.sq_ent) if (!e.second && (e.first >> LD) < S) ++ndr[e.first >> LD];
+  for (unsigned x : c.r.hrel) if ((x >> LD) < S) ++ndr[x >> LD];
+  uint32_t hrob = 0;
+  for (unsigned s = 0; s != S && s < c.nrob.size(); ++s)
+    if (c.nrob[s] + ndr[s] > (control == "hr-early" ? 0u : nal[s])) hrob |= 1u << s;
+  const uint32_t xr = control == "xr-late" && prev ? prev->xr : c.xr;
+  if (std::getenv("ROB_SVDBG") && cycles < 400)
+    std::fprintf(stderr, "SV %llu hr %u%u%u%u m %x p %x | xr %u m %x p %x | rt %u\n", cycles, getBit(dut->hr_cq03h, 0), getBit(dut->hr_cq03h, 1),
+                 getBit(dut->hr_cq03h, 2), getBit(dut->hr_cq03h, 3), c.hrob, prev ? prev->hrob : 0, getBit(dut->xr_cq03h, 0), c.xr,
+                 prev ? prev->xr : 0, getBit(dut->rt_cq03h, 0));
+  for (unsigned s = 0; s != S; ++s) {
+    if (prev && getBit(dut->rt_cq03h, s) != (pr[s] != 0)) fail("slot view: retired differs", s, getBit(dut->rt_cq03h, s), pr[s]);
+    if (getBit(dut->hr_cq03h, s) != bool(hrob >> s & 1)) {
+      if (std::getenv("ROB_SVDBG") && mismatches < 40) {
+        unsigned rc = 0, rp = 0;
+        for (const auto &q : c.r.ret) rc += q.slot == s;
+        if (prev) for (const auto &q : prev->r.ret) rp += q.slot == s;
+        std::fprintf(stderr, "SVX %llu s%u nrob %u nal %u ret %u prev nrob %u ret %u squash %zu/%zu hrel %zu/%zu kill %zu\n", cycles, s,
+                     s < c.nrob.size() ? c.nrob[s] : 99, nal[s], rc, prev && s < prev->nrob.size() ? prev->nrob[s] : 99, rp,
+                     c.r.squash.size(), prev ? prev->r.squash.size() : 0, c.r.hrel.size(), prev ? prev->r.hrel.size() : 0, c.r.sq_ent.size());
+      }
+      fail("slot view: ROB held differs", s, getBit(dut->hr_cq03h, s), hrob >> s & 1);
+    }
+    if (getBit(dut->xr_cq03h, s) != bool(xr >> s & 1)) fail("slot view: exit retired differs", s, getBit(dut->xr_cq03h, s), xr >> s & 1);
+    if (prev && s < c.run.size() && s < prev->run.size()) {
+      const bool moved = c.run[s] != prev->run[s] || c.reach[s] != prev->reach[s] || c.ret[s] != prev->ret[s];
+      const bool en = control == "rob-en-late" ? (rob_en_prev >> s & 1) : getBit(dut->rob_en_cq02h, s);
+      if (moved && !en) fail("rob_en missed a move of the go's view", s, 0, 1);
+    }
+  }
+  rob_en_prev = 0;
+  for (unsigned s = 0; s != S; ++s) rob_en_prev |= unsigned(getBit(dut->rob_en_cq02h, s)) << s;
+}
+
 void check(const Cyc &c, const Cyc *prev) {
   const Core::RobLog &r = c.r;
   std::vector<unsigned> port(S, 0);
@@ -788,6 +844,7 @@ void check(const Cyc &c, const Cyc *prev) {
       if (n != c.ret[s]) fail("the go's retirements differ", s, n, c.ret[s]);
     }
   }
+  checkSlotView(c, prev);
   // A squash's frees keyed by this cycle need the lead too; a squash
   // acting, or an entry held now or last cycle, may raise it with none (the
   // RTL's squash and held leads are supersets, OI-94).
@@ -999,6 +1056,9 @@ void hook(const Core &c) {
   now.r = c.robLog();
   now.sends = c.out.redirects;
   now.fmask = c.out.free_mask;
+  now.hrob = c.slotLog().hrob;
+  for (unsigned s = 0; s != S && s != 8; ++s) now.nrob.push_back(c.slotLog().nrob[s]);
+  now.xr = c.slotLog().xr;
   if (g.valid && g.run.size() == S) {
     now.run = g.run;
     now.ret = g.ret;
@@ -1037,7 +1097,8 @@ void hook(const Core &c) {
       const unsigned long long lo = std::strtoull(w, nullptr, 10);
       if (cycles + 12 >= lo && cycles <= lo + 4) {
         std::string t = "TRACE " + std::to_string(cycles) + " t" + std::to_string(cg.t) + ":";
-        for (const auto &a : pend.r.alloc) t += " A" + std::to_string(tagOf(a.slot, a.idx));
+        for (const auto &a : pend.r.alloc) t += " A" + std::to_string(tagOf(a.slot, a.idx)) + (a.fx ? "x" : "");
+        t += " xr " + std::to_string(pend.xr) + "/" + std::to_string(getField(dut->xr_cq03h, 0, S));
         for (const auto &q : pend.r.squash) t += " SQ" + std::to_string(q.slot) + "/" + std::to_string(q.keep);
         for (const auto &e : pend.r.sq_ent) t += std::string(e.second ? " h" : " s") + std::to_string(e.first);
         for (unsigned x : pend.r.hrel) t += " R" + std::to_string(x);
