@@ -203,14 +203,30 @@ s+3, and the event list is round 2's.
   gate, IN), re:TI-774 (2).
 - Restore-bound check pushed: 03273794 (SCOPED PASS 31/31). PI rev 29:
   re:TI-703 FYI to WA (asserted, A15, skeleton worst 42), no notice.
-- TI-777 (TI 767, 7e7f3da5 on TI's branch): --break takes pca-early-done,
+- TI-777 (TI 770, 7e7f3da5 on TI's branch): --break takes pca-early-done,
   pca-ecc-off, pca-kill-early-ack, pca-interleave; new transp4 model ECC
   check; params CCV_OOE_IDLE_R_K = 4, CCV_PCA_RESTORE_BOUND = 80. When a
   SWEEP carries it: merge, point pca_block.cpp's `c.restore_bound = 80` at
   the generated constant (name in sim/generated/ccv_params.h). PCA stub
   stays default until TI's COMB Sender lands.
+- TI-780 (TI 770): PCA's model is the default in both hosts (M0), on TI's
+  5ade4d82, not yet in a SWEEP; nothing asked of PI. M0 rerun locally on
+  5ade4d82 + 03273794 (scratch worktree /home/user/pca-m0, never pushed):
+  check-kernel, check-sv-hosted, run-stats all pass; 231 restores at
+  REG_LATE, v2c median 41 worst 42, cmd_to_done median 45 worst 132.
+- PI-15 (PI rev 30, Needs WA, TI; notices sent): pca_rcu_mig@pca has no
+  COMB credit_form entry, so PCA still runs REG_LATE in the skeleton. Asks
+  WA to declare it now (spec says with the RTL top) and TI for a Sender
+  getter of the landing credit (channel.h); then PI sets Config::comb and
+  row_loop from rcu_tx_->comb().
+- Patch ready for when a SWEEP carries 7e7f3da5: the scratchpad's
+  restore-bound-param.patch, also /home/user/pca-try/restore-bound-param.patch.keep
+  (kRestoreBound = ccv::prov::kPcaRestoreBound in pca_core.h; block and
+  tests use it; 45 tests pass, skeleton builds on 5ade4d82).
+- Never TaskStop a bg-run.sh task: it kills the detached job too. Run
+  bg-run as a background task with timeout 7200000.
 - Pings Fri 12-11: all 16 (AR OA IS TI OI CP RA RI MA RH MI DI WA WI SW IN)
   ponged ok. Answered pings from all of them. Next Friday: ping again.
-- Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 767, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 136, RA 213, RI 137, WI 93, PI 29,
+- Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 770, OI 545, CP 169,
+  MA 500, MI 206, DI 223, DA 142, WA 136, RA 213, RI 137, WI 93, PI 30,
   SW 20, IN 17.
