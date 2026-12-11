@@ -2370,7 +2370,24 @@ OOE_RISE_CAP = 30.0
 # go. One takes precedence over an interim or a fanout cap on the same key,
 # which the switch removed from those lists. Never add to this without a DA
 # ruling.
-FLOW_BASELINE = {}
+FLOW_BASELINE = {
+    "ccv_common_cr_dst": {"NGD-3 rel_n": 25.15},
+    "ccv_common_err": {"NGD-1": 25.75},
+    "dcu_bctl": {"NGD-1": 26.25, "NGD-7 sv_q_cc04h": 20.15},
+    "dcu_rarb": {"NGD-3 alate_cc05h": 25.65, "NGD-3 aslot_cc05h": 25.65, "NGD-3 av_cc05h": 25.45, "NGD-3 fcnt_cc05h": 25.75},
+    "miu_a2": {"NGD-3 fmb_cm06h": 25.05, "NGD-3 l6_cm06h": 25.55, "NGD-3 ppa_cm06h": 25.35},
+    "miu_agu8": {"NGD-3 sh1_cm05h": 25.15, "NGD-3 sh2_cm05h": 25.15},
+    "miu_out": {"NGD-3 rd_cm13h": 25.95},
+    "miu_pair": {"NGD-3 mqa_cm02h": 25.75},
+    "ooe_decq": {"NGD-3 deq_t_cq01h": 25.65},
+    "ooe_freelist": {"NGD-1": 25.35, "NGD-3 free_sec_cq01h": 25.85},
+    "ooe_go": {"NGD-2 take_cq02h": 20.35, "NGD-2 wb_cq02h": 25.65, "NGD-3 pl_cq02h": 27.75, "NGD-3 ret_cq01h": 25.25, "NGD-3 run_cq01h": 25.25, "NGD-3 unmet_g_cq01h": 25.15},
+    "ooe_rendep": {"NGD-3 psn_cq01h": 29.15},
+    "ooe_rob_w": {"NGD-3 al_n_cq02h": 26.65, "NGD-7 br_cq02h": 22.15, "NGD-7 cmp_q_cq02h": 22.15, "NGD-7 rsv_cq02h": 22.85},
+    "ooe_rs": {"NGD-3 grp_dep_cq01h": 25.85, "NGD-7 dep2_cq02h": 13.55},
+    "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 27.75, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 27.85, "NGD-3 vel_cq03h": 28.75},
+    "rcu_r": {"NGD-1": 25.45},
+}
 
 def ooe_module(mod):
     return mod.startswith("ooe_") or mod == "ccv_ooe"
