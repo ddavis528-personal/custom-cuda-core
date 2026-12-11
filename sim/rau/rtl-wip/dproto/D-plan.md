@@ -83,3 +83,8 @@ fbge one cycle stale when dt changes.
   n=2 on v18: 35.5 (ABC +-1), the top now sfs from the sy credit threshold
   through the grant into the slot payload mux; d1v 32.2, counts 31, unx 31.
   Next: per-kind payloads in the event registers, mux at the send.
+- v19 (the sy payload select at the send: per-kind slot/warp event registers and
+  the grant one-hots, an AND-OR at the send): n=2 32.2; kill inputs <= 20.2.
+- v20 (the pick's launch/restore flags beside the pick): n=2 31.5. Top: kill-end
+  popcounts 31.5, hd0 31.3, fbc 30.7, mig 30.4, sy want 30.2, fsel/hfr 29.8, ocnt 29.3.
+  Outputs: fl pay_d 37.3, fsel 29.3, ao pay_d 25.8, sy pay_d 21.4; input bu 23.9.

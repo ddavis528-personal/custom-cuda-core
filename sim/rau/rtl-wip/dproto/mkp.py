@@ -472,4 +472,59 @@ rep("""  wire [NW-1:0]  bk_ca02h   = cbp_v_ca02h & ~kin_ca02h;
 rep("""  wire          act_ca02h  = wac_ca02h & !afr_ca02h & !dmd_ca02h & !wsf_ca02h;""",
 """  wire          wfr0_ca02h = aocr_q_ca02h[0] & (|cfp_v_ca02h);   // FR's want, kin-free
   wire          act_ca02h  = wac_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;""")
+
+# ---- step 19: the sy payload select moves to the send. The event registers
+# hold each kind's slot and warp (loaded with its candidate) and the grants as
+# one-hots; the send's slot and warp are an AND-OR of them (exclusive grants)
+rep("""  always_ff @(posedge rau_core_clk) begin
+    if (sy_en_ca02h) begin
+      esyw_q_ca02h <= ({$bits(esyw_q_ca02h){sy_w_ca02h}} & $bits(esyw_q_ca02h)'(sy_wp_ca02h)) | ({$bits(esyw_q_ca02h){!sy_w_ca02h}} & esyw_q_ca02h);
+      esys_q_ca02h <= ({$bits(esys_q_ca02h){sy_w_ca02h}} & $bits(esys_q_ca02h)'(sy_s_ca02h)) | ({$bits(esys_q_ca02h){!sy_w_ca02h}} & esys_q_ca02h);
+    end
+  end""",
+"""  logic [WSL-1:0] sdm_ca02h, sac_ca02h;
+  always_comb begin
+    sdm_ca02h = '0;
+    sac_ca02h = '0;
+    for (int c = 0; c < NW; c++) begin
+      if (dmx_ca02h[c]) sdm_ca02h = sdm_ca02h | ccta_q_ca02h[c];
+      if (apk1_ca02h[c]) sac_ca02h = sac_ca02h | ccta_q_ca02h[c];
+    end
+  end
+  logic [WSL-1:0] esdm_q_ca02h, esac_q_ca02h, essf_q_ca02h, esad_q_ca02h;
+  logic [WW-1:0]  ewdm_q_ca02h, ewac_q_ca02h;
+  logic [3:0]     esk_q_ca02h;   // the sy grant: demote, free, activate, admission
+  always_ff @(posedge rau_core_clk) begin
+    if (sy_en_ca02h) begin
+      esdm_q_ca02h <= sdm_ca02h;
+      esac_q_ca02h <= sac_ca02h;
+      essf_q_ca02h <= WSL'(enc32(32'(sfs1_ca02h)));
+      esad_q_ca02h <= adm_s_ca01h;
+      ewdm_q_ca02h <= dm_wp_ca02h;
+      ewac_q_ca02h <= enc32(apk1_ca02h);
+      esk_q_ca02h  <= {dmd_ca02h, syfr_ca02h, act_ca02h, mcw_ca02h};
+    end
+  end
+  assign esys_q_ca02h = ({WSL{esk_q_ca02h[3]}} & esdm_q_ca02h) | ({WSL{esk_q_ca02h[2]}} & essf_q_ca02h) |
+                        ({WSL{esk_q_ca02h[1]}} & esac_q_ca02h) | ({WSL{esk_q_ca02h[0]}} & esad_q_ca02h);
+  assign esyw_q_ca02h = ({WW{esk_q_ca02h[3]}} & ewdm_q_ca02h) | ({WW{esk_q_ca02h[1]}} & ewac_q_ca02h);""")
+
+# ---- step 20: the pick's launch/restore flags beside the pick, not an OR of
+# it: mq and the launch half of mu are launch candidates, mp, mo and the rest
+# restores (xq is within isq, xp and eob within ispd)
+rep("""  wire           launch_ca02h = |(pick_ca02h & isq_ca02h);""",
+"""  wire           lxu_ca02h = |(mu_ca02h & xq_ca02h), rxu_ca02h = |(mu_ca02h & xp_ca02h);
+  wire           anq_ca02h = |xq_ca02h, anp_ca02h = |xp_ca02h;
+  wire           lx_ca02h  = (SLOT_ORD == 2) ? ((lcr_ca02h & rok_ca02h) ? lxu_ca02h : lcr_ca02h & anq_ca02h)
+                           : (SLOT_ORD == 1) ? (!(rok_ca02h & anp_ca02h) & lcr_ca02h & anq_ca02h)
+                           :                   (lcr_ca02h & anq_ca02h);
+  wire           rx_ca02h  = (SLOT_ORD == 2) ? ((lcr_ca02h & rok_ca02h) ? rxu_ca02h : !lcr_ca02h & rok_ca02h & anp_ca02h)
+                           : (SLOT_ORD == 1) ? (rok_ca02h & anp_ca02h)
+                           :                   (!(lcr_ca02h & anq_ca02h) & rok_ca02h & anp_ca02h);
+  wire           fbq_ca02h = |(fbrs_ca02h & isq_ca02h);
+  wire           pkl_ca02h = pkon_ca02h & (res_ca02h ? fbq_ca02h : tfnd_ca02h & hx_ca02h & lx_ca02h);
+  wire           pkr_ca02h = pkon_ca02h & (res_ca02h ? !fbq_ca02h : tfnd_ca02h & (hx_ca02h ? rx_ca02h : ho_ca02h));
+  wire           launch_ca02h = pkl_ca02h;""")
+rep("""  always_ff @(posedge rau_core_clk) begin fnv_q_ca02h <= |(pick_ca02h & isq_ca02h); d1v_q_ca02h <= |(pick_ca02h & ~isq_ca02h); end""",
+"""  always_ff @(posedge rau_core_clk) begin fnv_q_ca02h <= pkl_ca02h; d1v_q_ca02h <= pkr_ca02h; end""")
 open(out, "w").write(s)
