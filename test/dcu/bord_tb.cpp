@@ -24,6 +24,7 @@
 #include "verilated.h"
 #include "verilated_vcd_c.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <cstdio>
@@ -141,7 +142,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   unsigned pSa = 0, pSi = 0, pFa = 0, pRs = 0;
   bool pFd = false;
   unsigned stores = 0, fills = 0, writes = 0, rowsRead = 0, twoLive = 0, refused = 0, dirtyHit = 0;
-  unsigned nextEntry = 0;
+  unsigned nextEntry = 0, bookedLive = 0;
 
   b.reset();
   const uint64_t base = b.cyc;
@@ -231,6 +232,18 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
       rows.pop_front();
       ++rowsRead;
     }
+    // The bookings' sets: live from G + 2 through W (unordered).
+    {
+      std::vector<unsigned> want, got;
+      for (const Book &x : book)
+        if (x.w - kGap + 2 <= now) want.push_back(x.sa >> 3);
+      for (unsigned e = 0; e < 2; ++e)
+        if ((d.bkl_cc06h >> e) & 1) got.push_back((d.bks_cc06h >> (6 * e)) & 63);
+      std::sort(want.begin(), want.end());
+      std::sort(got.begin(), got.end());
+      b.expect(want == got, "booked sets: " + std::to_string(got.size()) + " live, want " + std::to_string(want.size()));
+      bookedLive += !want.empty();
+    }
     if (wNow) {
       ++writes;
       upd.push_back({now + 1, wNow->sa >> 3, wNow->sa & 7, true});
@@ -265,7 +278,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   (void)base;
   // At a gap of 5 the bank's cadence alone keeps a third booking out (its
   // writes' busy cycles leave no access between), so bk never refuses.
-  if (rnd && ctl.empty() && (!stores || !fills || !writes || !rowsRead || !twoLive || (kGap >= 6 && !refused) || !dirtyHit)) {
+  if (rnd && ctl.empty() && (!stores || !fills || !writes || !rowsRead || !twoLive || (kGap >= 6 && !refused) || !dirtyHit || !bookedLive)) {
     std::fprintf(stderr, "bord: coverage: stores %u fills %u writes %u rows %u two_live %u refused %u dirty_rows %u\n",
                  stores, fills, writes, rowsRead, twoLive, refused, dirtyHit);
     ++b.fails;

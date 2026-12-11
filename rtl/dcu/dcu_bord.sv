@@ -9,11 +9,13 @@
 //       one a bank), which takes part 3's growth out of dcu_bctl's full
 //       clock-gating budget and its 24.6 NGD pick.
 //
-// One instance a bank. This first part holds what every form of the
-// bank's store queue needs (DI-188 asks MA which form): the bookings, the
-// store-data read, the entry's free and the dirty bits. The same-line order
-// terms (the new lead's compare, the head's store terms) come with MA's
-// answer.
+// One instance a bank: the bookings, the store-data read, the entry's free
+// and the dirty bits. The store queue is dcu_bctl's in-order hit FIFO
+// (DI-188, MA rev 513): a store read is an entry there, so the FIFO keeps
+// same-line order among queued entries. The new lead's compare is
+// dcu_bctl's (the lead's set lands at D0, and nothing may pass straight
+// through this module): it reads the bookings' sets from here (bkl, bks),
+// live from G + 2 through W.
 //
 // Stage tags count a store read's access (dcu_bctl's grant flop, G) as 04,
 // and the bank's own state (the bookings, the dirty bits) is 04 as well:
@@ -101,8 +103,13 @@ module dcu_bord #(
   output logic [WST-1:0]         ra_cc06h,
   output logic                   fe_cc06h,
   output logic [WST-1:0]         fi_cc06h,
-  // The dirty row read: the set's 8 bits, two cycles after the lead.
-  output logic [WAYS-1:0]        dr_cc06h
+  // The dirty row read: the set's 8 bits, three cycles after the lead.
+  output logic [WAYS-1:0]        dr_cc06h,
+  // The bookings' sets, each live from its capture (G + 2) through its
+  // write's cycle (W): dcu_bctl's lead compare (DI-188, MA rev 513 (iii))
+  // reads them beside its own grant's (G) and the cycle after (G + 1).
+  output logic [1:0]             bkl_cc06h,
+  output logic [2*WR-1:0]        bks_cc06h
 );
 
   if (GAP < 5) begin : g_gap_err
@@ -183,6 +190,18 @@ module dcu_bord #(
   end
 
   assign ra_cc06h = ei_q_cc06h[!tp_q_cc06h];
+
+  // Each entry live from its booking's capture (G + 2) through its write's
+  // cycle (W), under wt's gate (sg_q and wt[0] are in wt_en).
+  logic [1:0] ev_q_cc06h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (wt_en_cc06h)
+      for (int e = 0; e < 2; e++)
+        ev_q_cc06h[e] <= !rst_r01h && ((sg_q_cc05h && tp_q_cc06h == 1'(e)) ||
+                                       (ev_q_cc06h[e] && !(wt_q_cc06h[0] && hp_q_cc06h == 1'(e))));
+  end
+  assign bkl_cc06h = ev_q_cc06h;
+  assign bks_cc06h = {ea_q_cc06h[1][WA-1 -: WR], ea_q_cc06h[0][WA-1 -: WR]};
 
   // ---- The write: bw, bwa a cycle ahead; fe, fi in its cycle ----------------
   // Loaded two cycles ahead of the write (wt[2]) from the booking that
