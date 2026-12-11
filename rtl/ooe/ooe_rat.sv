@@ -531,6 +531,19 @@ module ooe_rat #(
   `CCV_ASSERT(restore_alloc_led, rst_sl_cq02h == rw_cq02h)
   `CCV_ASSERT(ckpt_led, ckpt_wr_cq02h == ck_cq02h)
   `CCV_ASSERT(retire_led, ret_gwe_cq01h == rg_cq01h && ret_pwe_cq01h == rp_cq01h)
+  // rat_restore_after_retire (OA 629, re:OI-343): a squash to retirement
+  // loads the speculative maps from the committed ones at the edge it is
+  // applied, so no retirement of its slot may still be in flight then:
+  // neither the retire-stage write landing at that edge (ret_gwe/ret_pwe)
+  // nor a lead for the next (rgl/rpl), either of which the committed maps
+  // would take after the speculative ones had copied them.
+  logic [S-1:0] chk_rar_cq01h;
+  always_comb
+    for (int t = 0; t < S; t++)
+      chk_rar_cq01h[t] = sq_cq01h[t] &&
+                         (ret_gwe_cq01h[t * R +: R] != '0 || ret_pwe_cq01h[t * R +: R] != '0 ||
+                          rgl_cq00h[t * R +: R] != '0 || rpl_cq00h[t * R +: R] != '0);
+  `CCV_ASSERT(rat_restore_after_retire, chk_rar_cq01h == '0)
   // The group names no slot a registered whole-map event names (see above).
   logic [S-1:0] renamed_cq01h;
   always_comb begin
