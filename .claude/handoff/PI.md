@@ -12,8 +12,13 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   56253097 (PI tab, roster line, pca-impl.md at tab rev 83). Merge others
   with `tools/sweep-merge.sh`; on "unsettled", a hand merge of only the
   named files, with git merge --no-commit under a timeout.
-- Push only via `CCV_PUSH_BRANCHES=ccr-d7928e6a-vw8cq0 tools/gate-push.sh`,
-  then `tools/gate-wait.sh` as a background task. Never ungated.
+- Push only via `CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-d7928e6a-vw8cq0
+  tools/gate-push.sh` (SCOPED: it fetches CI's synth-cache, so cg/ngd
+  resynthesise only touched units), then `tools/gate-wait.sh` as a
+  background task. Never ungated, never regen + bare verify.sh, and NEVER
+  --full, after a SWEEP-n merge too (IN-18, Daniel 12-11): --full clears
+  the cache, ~6.5 h (cg and ngd now run apart) vs ~2 h scoped. Only SW's
+  sweep and releases take the full gate. The daily task's prompt says so.
 - 4 cores / 15 GB: gate with `CCV_JOBS=2` (4 jobs OOMed check-cg for WA).
   Toolchain installed in this container (Verilator 5.052, 2026-12-02).
 - Own only sim/pca/, test/pca/, rtl/pca/ (once WA's Phase 2 lands), the PI
@@ -46,17 +51,15 @@ Daily sweep task trig_01MmZit7vdodk53aSzPFTW9G, 02:55 PT.
   (PI rev 21, notice to TI). If a generated file vanishes after a gate, commit
   the deletion; it is genout's, not a fault.
 
-## Register bookmarks (daily sweep 2026-12-06 10:55, Sunday)
-Conventions 24, AR 507, OA 620, IS 212, TI 755, OI 525, CP 167, MA 477, MI 186,
-DI 212, DA 141, WA 121, RA 210, RI 129, WI 81, PI 22, SW 17, IN 8, PCA tab 90.
-No SWEEP-4 yet. SW sends no notice for a regular sweep (Daniel): find the
-newest SWEEP-n in the SW tab's Sweeps table in the daily read.
-Coming with the next SWEEP: OI-328 idle_r_k knob (CCV_OOE_CONFIG=idle_r_k=K,
-47433bec; unblocks item 1b) and IN-6 SECDED proof (e93106e7; PI-8 (6) done,
-close it once in). RI-100: RI takes up the ue_rows skip next.
-SWEEP-3 (SW rev 15): release 667b00b8, source aee89824 (has TI's f352706b
-makePca wiring and 38a09369 ue_rows). Merged as ad9a2ba8; with 7d7086cc,
-full PASS, pushed. Branch tip 7d7086cc. SWEEP-2: source e3c927a5 (fe286e02).
+## Register bookmarks (sweep 2026-12-10, covering 12-07..12-10)
+Conventions 24, AR 507, OA 627, IS 215, TI 762, OI 536, CP 168, MA 491, MI 197,
+DI 219, DA 141, WA 128, RA 210, RI 131, WI 88, PI 23, SW 18, IN 14, PCA tab 90.
+SWEEP-4 (SW rev 18): release 10645daf, source cb08321a (has OI 47433bec
+idle_r_k; NOT IN's e93106e7 SECDED proof, IN's branch was dropped: PI-8 (6)
+stays open until it lands). Merged as d4a1c28d; with 2af8c904, SCOPED PASS
+31/31, pushed. Branch tip 2af8c904. SW sends no notice for a regular sweep
+(SW-8): find the newest SWEEP-n in the SW tab's Sweeps table daily.
+Pings 12-11 (Fri): IS and DI pinged PI; pongs sent, both ok.
 TI-755 answered PI rev 21: PI's rtl/top/g deletion merges cleanly. Closed.
 Never merge origin/main yourself (stray, TI-726; SW sweeps --skip=main).
 FYI 12-05: TI-752 (04f32607) scoped gates seed build/synth-cache from CI's
@@ -161,16 +164,18 @@ s+3, and the event list is round 2's.
    selects the model (stub default); gate jobs pca_unit, pca_formal; the K9
    check-kernel line. transp4 at:760 with the model runs clean. Next: run the
    model in both hosts toward M0 (check-sv-hosted; ask TI what M0 needs).
-1a. ue_rows DONE: 7d7086cc (RowMsg.ue; cleared at dir-1 take if the warp is
-   Parked, bit set at the ue row's send). PI rev 22 + notice to RI names it
-   and the test case (transp4 at:760 + CCV_PCA_ECC_INJECT=0:6:130:131: RCU's
-   round-trip check flags row 6 until RI skips marked rows). Waiting on RI.
-   RTL later: from PCA_ECC with ue = 1.
-1b. RA 210: restore credit L after launch = 6+(K-1)+(F-1)K = 21 at K=4
-   (9 R idle). Model assumes no L. RA 196's 'drain one a cycle' was the 28
-   argument's prose; estimate ~21 + hop + ack < 28. makePca is in: run
-   a kill mid-restore under R contention (K=4) and check the kill-ack
-   margin; raise to WA/RA only if it nears 28.
+1a. ue_rows DONE (7d7086cc), and since 2af8c904 the block keys every
+   Kernel::Parked record (rows, lane_pc, ue_rows) by k_.orcIdx(w), as the
+   stub does (WI-26 (1)); ue_rows made fresh at the restore's row-0 send.
+   RI-101: RI's skip is in (9b3de7d9, Hooks::ueRow) but looks up by hw id;
+   PI rev 23 + notice asks RI to use k_.orcIdx(w). Watch for RI's answer.
+1b. RA 210 kill-ack margin, first pass DONE (12-10, pca-try, logs in the
+   scratchpad's k1b): the 6 machine-check-kill cases + transp4 at:760, at
+   idle_r_k 0/2/4, all clean after 2af8c904; max_kill_ack 2 (K0, K4), 7
+   (swap K2) vs 28. These kills mostly miss a restore in flight, so RA 210's
+   worst (kill mid-restore under R contention, K=4, est. ~21+hop+ack) is not
+   provoked yet: needs a kill timed into a restore (a CRU script kill or
+   CCV_DCU_UE_FATAL_AT at a restore's cycle). Raise to WA/RA only if near 28.
 2. Closed PI-2, PI-9, PI-11 (PI rev 14). Open: PI-1, PI-4, PI-5 (TI),
    PI-6..PI-8, PI-10 (answered; close once implemented), PI-12.
    pca-spec.md snapshot is at PCA tab rev 89 (WA refreshed it).
