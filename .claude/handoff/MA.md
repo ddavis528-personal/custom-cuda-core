@@ -40,8 +40,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 497,
-DA 142, MI 203, WA 128, DI 219, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
+Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 498,
+DA 142, MI 203, WA 128, DI 222, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
 DI-176: cm128 (a) both models on a25668564 finished 13,012,784, no CHECK; DI
 asks MI to rerun the 7.87M hang on a DCU at/past a25668564 (nothing for MA). Pings 2026-12-04: all
 15 ponged.
@@ -117,6 +117,11 @@ this file's git log (the trim commit after 5bcf2f43).
    late cmpl on its slot waits on the same lagged count; control
    hit-takes-late-turn). Peak discard 26 > param 25 until TI-772 lands (TI
    told). MI-177: cm128 pair hang CLOSED (13,055,791, no late DCU answer).
+   DI-178 (MA 498): dcu_fix rulings. (1)(b) GAP 5->6 vs syndrome at D3:
+   DI prices GAP=6 (S1, cm128, store kernel; RSP 216->218) -> MA takes 6
+   + TI params row if within bar, else D3. dcu_fix CG 30/47 must refactor.
+   (3)(i) wb buffers round robin; (v) CE 2nd answer via dcu_bstm corrector,
+   new dcu_rslot source. DCU tab update after (1)(b).
    MI-179 (MA 496): cm128 thr3 as built 10,613,681 (-0.22% on (a)); hold
    pricing CLOSED. MIU tab rev 326 records the hold and the 45/189 term.
    MI-171 (MA 488): kill completions per slot (one a cycle per slot, own
