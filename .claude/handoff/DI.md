@@ -55,14 +55,12 @@ ccv_dcu assembly (2d).
    offers free buffers round robin over banks with an EvictR waiter (state
    the wait bound); (3)(v) dcu_rslot gains a dcu_bstm source (CE re-read
    passes bstm's correct stage, no merge/write).
-1b. dcu_wb BUILT (uncommitted until its unit checks pass; then commit, a DI
-   row to MA and the next scoped gate): state one stage (05) with a read
-   phase counter (lint L23 allows only one-cycle state loops); a victim UE
-   holds its buffer unsent until reset (spec: not sent, MACHINE_CHECK ends
-   it), so wv = full & ~ue. Ports in the module's own frame (ewt 03, wof 05,
-   vr 04, snt 04, wpa/went 06, wv/wd 09). dcu_wb.ngd.json: dq/rc arrival 0
-   (MA's part-2 table). Open for MA: the 2:1 data select's home (mpick, not
-   mshr), victim pick F+2 vs F+3, the fill's write after a victim UE.
+1b. dcu_wb COMMITTED fa084fb5d (unit clean: 23.4 NGD, cg in allowance,
+   controls caught), ungated: bundle into the next scoped gate with the
+   TI-779 + sweep merge. DI-185 (.346764, rev 229) to MA (full at G+6, UE
+   holds the buffer, one offer outstanding; open: 2:1 select's home, F+2 vs
+   F+3 pick, fill W after a victim UE) and IN (Yosys reads ~NBK'(1) unlike
+   Verilator: write {{(N-1){1'b1}},1'b0}).
 2. Phase 3c BUILT: dcu_bstd (spare row 12 when full, read flopped: rdata
    grant+2, bstd_free_read), dcu_bstm (dcu_fix's stages, gap 6, mue/mce
    pulses at G+5, bstm_gap). DI-179 asks MA to confirm (coh/drop arrival 0).
