@@ -100,10 +100,11 @@ listed: ask in the register before taking it.
 
 - **Now (2026-12-11), most urgent.** The Yosys 0.71 / read_slang switch
   is on ccr-3b6f25a5-rzr9cy at 0157adbd1 (full clean gate PASS, pushed
-  2026-12-11 ~21:00 UTC); the next SWEEP carries it to release. in-formal
+  2026-12-11 ~19:30 UTC); the next SWEEP carries it to release. in-formal
   is the working tree. Flow caps under the 2026-12-07 ruling: dcu_rarb,
   dcu_fix, dcu_bstd, dcu_bctl NGD-1 26.81 (each under 25 at 0.33).
-  744454604 fixes job_pca_unit's comment (TI-780), gated with gate-push.
+  744454604 fixes job_pca_unit's comment (TI-780; pushed, SCOPED PASS).
+  bg-run double-forks its job (WI-67), with a check-detach claim.
   TI's 5ade4d82 and DI's ae127c916 conflict in check-kernel.sh pins
   (TI's file): told TI (IN-24), not merged here.
   Follow-ups: IN-24 rows to OI (IN-19: multi-writer xloop is on the
