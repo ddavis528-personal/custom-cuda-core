@@ -40,8 +40,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 496,
-DA 141, MI 202, WA 128, DI 219, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
+Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 497,
+DA 142, MI 203, WA 128, DI 219, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
 DI-176: cm128 (a) both models on a25668564 finished 13,012,784, no CHECK; DI
 asks MI to rerun the 7.87M hang on a DCU at/past a25668564 (nothing for MA). Pings 2026-12-04: all
 15 ponged.
@@ -93,8 +93,12 @@ this file's git log (the trim commit after 5bcf2f43).
    rule (e), or take a-vs-b trade to Daniel. (a) default meanwhile.
    MI-173 (MA 489): cm128 finished, MIU model: (a) 10.64M, (b) 9.56M
    -10.1%, e2 (gate once any answer of its lines hit) 9.71M -8.7%; e1 no-op.
-   Stream lat1000 (b) +14.1%, e2 +9.4%; S1 0.00%. GATE TO DANIEL, MA
-   recommends (b); (a) default until he rules. Discard bound lacks
+   Stream lat1000 (b) +14.1%, e2 +9.4%; S1 0.00%. DANIEL RULED (b)
+   (DA tab rev 142, 2026-12-11, asked in MA's session; MA 497; MIU tab 327):
+   A1_FP=1 default, R2 yield a parameter. MI-180: gemv pair 23,897 ->
+   11,917. MI owes the flip (model+RTL) and stream peak discard vs 45 under
+   it (over -> row to TI). Lane-merge into fewer RCU writes is AR/RA's, not
+   raised yet. Discard bound lacks
    miu_out's late-credit hold term: MI gives worst cycles, then MA's TI row
    (DISCARD_BOUND, maybe KILL_CMPL_BOUND; OOE drain follows). Pair (a)
    hangs on cm128 ~7.87M (DCU late answers then lost memop credit): MI and
