@@ -8,7 +8,7 @@
 // code bit for bit); random mode flips bits in some of them: one data bit,
 // one stored check bit (MA's DI-87 (2) control: still a CE through the
 // XOR), two bits, or three. Checks, every cycle: the flop behind the macro
-// (dq) from D4; the event's lead at D6, only for a read with an error; and
+// (dq) from D4; its recomputed check bits (rc, dcu_fix's) at D5; the event's lead at D6, only for a read with an error; and
 // at D7 its valid and, with an error, UE, the code word named (the lowest UE, else the lowest CE), its
 // syndrome and the row (DI-85 (b), (c)), against a value model of the
 // DCU's classification.
@@ -165,6 +165,19 @@ struct Bench {
       if (r.c + 3 == cyc) {
         dq_want = r.w;
         dq_known = true;
+      }
+      if (r.c + 4 == cyc) {   // rc: each code word's check bits recomputed (dcu_fix's)
+        for (unsigned i = 0; i < kNI; ++i) {
+          ccv::skel::Bits d(kK);
+          for (unsigned b = 0; b < kK; ++b) d.setBit(b, r.w[i * kCW + b]);
+          uint32_t got = 0;
+          for (unsigned b = 0; b < kR; ++b) {
+            const unsigned x = i * kR + b;
+            got |= uint32_t((dut->rc_cc08h[x / 32] >> (x % 32)) & 1) << b;
+          }
+          ++checked;
+          if (got != code.encode(d)) fail("rc_cc08h differs");
+        }
       }
       if (r.c + 5 == cyc) {
         const Ev e = classify(r.w, r.row, false);

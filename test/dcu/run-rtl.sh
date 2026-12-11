@@ -55,6 +55,12 @@
 #            write request, answers owed, the free's credit and entry), and its
 #            controls nowait (freed with answers owed) and highest (the
 #            highest free buffer taken), which must fail
+#   dcu_fix: test/dcu/fix_tb.cpp, the CE rewrite (the CE's intake, one
+#            rewrite held and one pending, the read and write requests, the
+#            line corrected and re-encoded, the cancels), and its controls
+#            nocancel (CCV_CTL_FIX_NOCANCEL) and three (CCV_CTL_FIX_THREE,
+#            caught by fix_two), which must fail; dcu_bctl's control
+#            fixnokill (CCV_CTL_BCTL_FIX_NOKILL) must fail too
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dcu-rtl; mkdir -p "$B"
@@ -127,6 +133,11 @@ control dcu_bctl_mcm mc_mark --seed 1 --flood +ccv_assert_off=1
 # catch it.
 test/dcu/cg-build.sh dcu_bctl_vhp "$B/dcu_bctl_vhp" >"$B/dcu_bctl_vhp.build.log" 2>&1
 control dcu_bctl_vhp victim_hit_parks
+# The rewrite's cancel (DCU tab, slice 2 part 3): a write landing on the
+# fix's row after its read makes its granted write a read; ignored, the
+# bench's model of dcu_bctl's fix payload must catch it.
+test/dcu/cg-build.sh dcu_bctl_fnk "$B/dcu_bctl_fnk" >"$B/dcu_bctl_fnk.build.log" 2>&1
+control dcu_bctl_fnk fixnokill
 # A control build or option the bench must fail with an assertion's name.
 asserts() {   # name, unit, assertion, bench options...
   local n=$1 u=$2 a=$3; shift 3
@@ -228,4 +239,14 @@ control dcu_park_rc rrce
 # entry kept past its second re-read).
 asserts park_no_merge dcu_park_nm park_one_entry_per_rid --seed 1
 asserts park_ce_keeps dcu_park_ck park_ce_retire_drops_pin --seed 1
+for seed in 1 2 3; do
+  bench "dcu_fix seed $seed" test/dcu/cg-build.sh dcu_fix "$B/dcu_fix" -- "$B/dcu_fix/tb" --seed $seed
+done
+# The rewrite's cancel off (a write to its row before its read, or before
+# its write is asked): the requests must differ.
+test/dcu/cg-build.sh dcu_fix_nc "$B/dcu_fix_nc" >"$B/dcu_fix_nc.build.log" 2>&1
+control dcu_fix_nc nocancel
+# A third rewrite taken over a held pair (the model's ce-rewrite-unbounded
+# CHECK): fix_two must name it.
+asserts three dcu_fix_3 fix_two --seed 1
 exit $fail

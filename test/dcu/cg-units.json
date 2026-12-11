@@ -172,6 +172,24 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_park"
    }
+  },
+  {
+   "name": "dcu_fix",
+   "module": "dcu_fix",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/common/ccv_common_secded_enc.sv",
+    "rtl/common/ccv_common_secded_fix.sv",
+    "rtl/dcu/dcu_fix.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_fix {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_fix"
+   }
   }
  ]
 }

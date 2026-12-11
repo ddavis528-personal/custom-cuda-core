@@ -75,6 +75,9 @@ module dcu_bdat #(
   input  logic [NI*CW-1:0]       rdata_cc06h,
   // D4: the flop behind the macro, for dcu_rslot's route.
   output logic [NI*CW-1:0]       dq_cc07h,
+  // D5: the check bits recomputed from it (code word i at [i*R +: R]), for
+  // dcu_fix's syndrome of its rewrite's read (dq still holds through D5).
+  output logic [NI*R-1:0]        rc_cc08h,
   // D6: the event's lead (a read at D5 found an error).
   output logic                   evl_cc09h,
   // D6: the read needs a CE's second answer (a correctable error and no UE
@@ -145,10 +148,15 @@ module dcu_bdat #(
       .chk  (rc_cc07h[i*R +: R]));
   end
   wire rc_en_cc07h = rv_q_cc07h;
-  logic [NI*R-1:0] rc_q_cc08h;
+  // Two copies (NGD-7): rco for dcu_fix's port, rc for the check here.
+  (* keep *) logic [NI*R-1:0] rc_q_cc08h, rco_q_cc08h;
   always_ff @(posedge dcu_core_clk) begin
-    if (rc_en_cc07h) rc_q_cc08h <= rc_cc07h;
+    if (rc_en_cc07h) begin
+      rc_q_cc08h  <= rc_cc07h;
+      rco_q_cc08h <= rc_cc07h;
+    end
   end
+  assign rc_cc08h = rco_q_cc08h;
 
   // ---- D5: the syndromes and their class, flopped on an error ---------------
   // Each syndrome is the recomputed bits XOR the stored ones, which dqi

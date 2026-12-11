@@ -74,6 +74,17 @@ case "$unit" in
   dcu_bctl_mcm)   # the control build: stale marks on every take of the offer (DI-73)
     vl dcu_bctl "+define+CCV_CTL_BCTL_MC_MARK" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_fnk)   # the control build: the rewrite's cancel ignored (a replaced line's old data written)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_FIX_NOKILL" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_fix)
+    vl dcu_fix "--trace-max-width 16384" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_fix.sv" "$PWD/test/dcu/fix_tb.cpp" ;;
+  dcu_fix_nc)   # the control build: an entry's cancel ignored
+    vl dcu_fix "--trace-max-width 16384 +define+CCV_CTL_FIX_NOCANCEL" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_fix.sv" "$PWD/test/dcu/fix_tb.cpp" ;;
+  dcu_fix_3)   # the control build: a third rewrite taken over a held pair (ce-rewrite-unbounded)
+    vl dcu_fix "--trace-max-width 16384 +define+CCV_CTL_FIX_THREE" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_fix.sv" "$PWD/test/dcu/fix_tb.cpp" ;;
   dcu_bdat)
     vl dcu_bdat "" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" "$PWD/rtl/common/ccv_common_secded_fix.sv" \
       "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;

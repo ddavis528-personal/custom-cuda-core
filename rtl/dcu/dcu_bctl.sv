@@ -1122,15 +1122,6 @@ module dcu_bctl #(
     end
   end
 
-  // dcu_fix's payload, a cycle after its lead (CG-5).
-  logic f_en_cc04h;
-  assign f_en_cc04h = fxv_q_cc04h;
-  always_ff @(posedge dcu_core_clk) begin
-    if (f_en_cc04h) begin
-      fw_q_cc04h <= fxw_cc04h;
-      fa_q_cc04h <= fxa_cc04h;
-    end
-  end
 
   // The answer's fields a cycle after a waiter's or re-read's access.
   logic [WTS-1:0] oag_cc04h;           // now less the waiter's deadline, plus one
@@ -2428,6 +2419,37 @@ module dcu_bctl #(
     end
   end
   always_ff @(posedge dcu_core_clk) if (wf_en_cc04h) wfc_q_cc04h <= chg_cc04h;
+
+  // dcu_fix's payload, a cycle after its lead (CG-5).
+  // The rewrite's cancel (DCU tab, slice 2 part 3, "The CE rewrite's
+  // cancel"): a fill's write to the rewrite's {set, way} once its read is
+  // granted (fk, until the next read's grant) or while its write waits
+  // (fkn) makes the write a read, so a replaced line is never written over
+  // with the old one; dcu_fix drops a rewrite cancelled before its read.
+  // fa holds the read's {set, way} from its payload through the write's.
+  logic fk_q_cc04h;
+  logic fkn_cc04h;
+  assign fkn_cc04h = gfa_q_cc04h && wfa_q_cc04h == fa_q_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h)                   fk_q_cc04h <= 1'b0;
+    else if (gxg_q_cc04h && !fw_q_cc04h) fk_q_cc04h <= 1'b0;
+    else if (fkn_cc04h)             fk_q_cc04h <= 1'b1;
+  end
+  logic f_en_cc04h, fw_en_cc04h, fkk_cc04h;
+  assign f_en_cc04h = fxv_q_cc04h;
+`ifdef CCV_CTL_BCTL_FIX_NOKILL
+  // The control: the cancel ignored, a replaced line's old data written.
+  assign fkk_cc04h = 1'b0;
+`else
+  assign fkk_cc04h = fk_q_cc04h || fkn_cc04h;
+`endif
+  assign fw_en_cc04h = fxv_q_cc04h || fkk_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (fw_en_cc04h) fw_q_cc04h <= fxv_q_cc04h && fxw_cc04h && !fkk_cc04h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (f_en_cc04h) fa_q_cc04h <= fxa_cc04h;
+  end
   `CCV_ASSERT(bctl_wf_held, !(wf_en_cc04h && !wfg_en_cc04h) ||
               {wfa_q_cc04h, wsp_q_cc04h, wff_q_cc04h, wfb_q_cc04h} == {hse_cc04h, hwe_cc04h, hpe_cc04h, hfe_cc04h, hbe_cc04h})
   `CCV_ASSERT(bctl_hp_onehot, $onehot(hp_q_cc04h))
