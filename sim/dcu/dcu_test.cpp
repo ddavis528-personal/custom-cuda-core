@@ -1039,13 +1039,14 @@ int main(int argc, char **argv) {
     Config c;
     Bench b;
     uint64_t F = 0;
-    static Config conf(const char *brk) {
+    static Config conf(const char *brk, unsigned ue_evict) {
       Config c = cfg(9);
       c.ways = 1;
+      c.ue_evict_every = ue_evict;
       if (brk) c.brk = brk;
       return c;
     }
-    explicit Evict(const char *brk) : c(conf(brk)), b(c) {
+    explicit Evict(const char *brk, unsigned ue_evict = 0) : c(conf(brk, ue_evict)), b(c) {
       b.reqs[0] = {st(0, 1, 0x6000, 0, 0x11)};
       b.run(60);
       b.reqs[60] = {rd(0, 2, 0x6000 + uint64_t(c.sets) * kLineBytes)};
@@ -1087,6 +1088,30 @@ int main(int argc, char **argv) {
       e.b.run(200);
       EXPECT(e.wroteBack() != ctl, ctl ? "the control drops the line" : "the line written back");
       if (!ctl) EXPECT(e.b.h.fails.empty(), "%s", e.b.h.fails.empty() ? "" : e.b.h.fails[0].c_str());
+    });
+  // A UE in the dirty victim's read (DI-185, MA rev 509; AR 370): core-fatal,
+  // its writeback never sent and its fill's write withheld, so the way keeps
+  // the victim: a later load of it hits with its data. The fill's own load
+  // is still answered from its buffer. wb-ue-writes-fill, the control,
+  // writes the fill, and the later load misses.
+  for (bool ctl : {false, true})
+    test(ctl ? "wb-ue-writes-fill-control" : "ue-evict-read", [&] {
+      Evict e(ctl ? "wb-ue-writes-fill" : nullptr, 1);
+      e.b.run(200);
+      EXPECT(e.b.h.bins["dcu_ue_evict_read"] == 1 && e.b.h.bins["ue_fatal"] == 1, "core-fatal in the victim's read");
+      EXPECT(!e.wroteBack(), "the writeback is never sent");
+      EXPECT(e.b.rsp(2) && e.b.rsp(2)->data, "the fill's load is answered from its buffer");
+      e.b.reqs[e.b.t] = {rd(0, 3, 0x6000)};
+      e.b.run(e.b.t + 40);
+      if (ctl) {
+        EXPECT(e.b.h.bins["dcu_fill_write_withheld"] == 0, "the control wrote the fill");
+        EXPECT(e.b.rsp(3) && !e.b.rsp(3)->hit, "the control replaced the victim: its later load misses");
+      } else {
+        EXPECT(e.b.h.bins["dcu_fill_write_withheld"] == 1, "the fill's write withheld");
+        EXPECT(e.b.rsp(3) && e.b.rsp(3)->hit && e.b.rsp(3)->data && e.b.rsp(3)->line[0] == 0x11,
+               "the way kept the victim: its later load hits with its data");
+        EXPECT(e.b.h.fails.empty(), "%s", e.b.h.fails.empty() ? "" : e.b.h.fails[0].c_str());
+      }
     });
   for (bool ctl : {false, true})
     test(ctl ? "dcu-wb-early-control" : "wb-read-first", [&] {

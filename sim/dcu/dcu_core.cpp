@@ -1374,6 +1374,18 @@ void Core::serve(const Acc &a, uint64_t born) {
     Miss &m = miss_.at(a.fb);
     m.wb = l1_[size_t(m.way)].data;
     if (l1_[size_t(m.way)].flip >= 0) h_.hit("dcu_evict_read_ce");
+    // A UE in the victim's read (DI-185, MA rev 509; AR 370): core-fatal.
+    // dcu_wb holds its buffer unsent until the kill's reset, and the fill's
+    // write is withheld too, so the lost line is never overwritten.
+    if (c_.ue_evict_every && !ue_raised_ && ++ue_evict_n_ % c_.ue_evict_every == 0) {
+      ue_raised_ = true;
+      m.vue = true;
+      h_.hit("dcu_ue_evict_read");
+      h_.hit("ue_fatal");
+      h_.fatal();
+      std::fprintf(stderr, "UE dcu: core-fatal in a dirty victim's read, line %llx\n",
+                   (unsigned long long)m.vline);
+    }
     m.vread = true;
     ++wb_used_;
     h_.peak("dcu_wb_max", wb_used_);
@@ -2339,6 +2351,29 @@ void Core::pickVictims() {
 void Core::fillWrite(unsigned id) {
   Miss &m = miss_.at(id);
   Way &w = l1_[size_t(m.way)];
+  // DI-185: a fill whose dirty victim's read was a UE never writes;
+  // wb-ue-writes-fill, the control, writes it anyway (the unit test
+  // ue-evict-read sees the victim's line replaced). Its writeback stays
+  // unsent either way: dcu_wb holds the buffer.
+  if (m.vue) m.vdirty = false;
+  if (m.vue && c_.brk != "wb-ue-writes-fill") {
+    // Withheld: the way keeps the victim, its reservation and the fill's
+    // hold go, the writeback is never sent (its buffer stays held), and the
+    // fill's answers still leave from its buffer; its merged requests look
+    // up again, as after any fill.
+    w.rsv = -1;
+    unhold(m.line);
+    m.written = true;
+    m.vdirty = false;
+    for (Req r : m.relook) {
+      r.ent_gone = true;
+      bq_[bankOf(m.line)].push_back(Acc{Acc::Look, now_, now_, m.line, r, 0, {}});
+    }
+    m.relook.clear();
+    h_.hit("dcu_fill_write_withheld");
+    maybeFree(id);
+    return;
+  }
   if (m.vdirty && !m.vread)
     h_.fail(fmt("dcu: the fill of line %llx wrote over dirty victim %llx before its read", m.line, m.vline));
   // CHECK (DI-158, MA rev 465 (b)): no pin names the line the fill writes

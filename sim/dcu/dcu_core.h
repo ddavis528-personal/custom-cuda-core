@@ -233,6 +233,9 @@ struct Config {
   /// CCV_DCU_UE_MERGE_INJECT: every Nth store hit's merge read a UE, core-fatal
   /// (dcu-spec slice 2; WA-24 (23), DI-95)
   unsigned ue_merge_every = 0;
+  /// CCV_DCU_UE_EVICT_INJECT: every Nth dirty victim's read a UE, core-fatal:
+  /// its writeback and its fill's write are both withheld (DI-185, MA rev 509)
+  unsigned ue_evict_every = 0;
   /// CCV_DCU_UE_FATAL_AT: the first read hit at or after this cycle is a
   /// core-fatal UE, withheld (MI-100: a read withheld after a kill began;
   /// DCU sees no kill, so the run picks a cycle past it). 0 is off.
@@ -556,6 +559,7 @@ private:
     bool fown = false, fdirty = false;
     uint64_t vline = 0;      ///< the dirty victim's line, written back at W
     bool vdirty = false, vread = false, acked = false;
+    bool vue = false;   ///< its dirty victim's read was a UE (DI-185): nothing written, nothing sent
     std::vector<Req> relook; ///< merged requests that look up again after W
     unsigned kst = 0;        ///< stores merged into the fill buffer (part 3)
     bool pcancel = false;    ///< a probe took its unlaunched writeback (part 4, AR-409)
@@ -681,6 +685,7 @@ private:
   bool ue_raised_ = false, ue_sent_ = false;
   bool ue_at_fired_ = false;   ///< CCV_DCU_UE_FATAL_AT has fired
   uint64_t ue_merge_n_ = 0;   ///< store merge reads counted for ue_merge_every
+  uint64_t ue_evict_n_ = 0;   ///< victim reads counted for ue_evict_every
   int64_t ue_merge_ack_ = -1; ///< the fatal merge read's store ack launch, or -1
   unsigned ecc_hits_ = 0;
   /// dcu_fix (slice 1, DI-18): one rewrite in flight (its read, then its

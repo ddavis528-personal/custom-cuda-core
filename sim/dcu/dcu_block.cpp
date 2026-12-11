@@ -130,6 +130,7 @@ private:
       c.ue_line_set = true;
     }
     c.ue_merge_every = envU("CCV_DCU_UE_MERGE_INJECT", 0);   // WA-24 (23), DI-95
+    c.ue_evict_every = envU("CCV_DCU_UE_EVICT_INJECT", 0);   // DI-185
     c.ue_fatal_at = envU("CCV_DCU_UE_FATAL_AT", 0);   // MI-100
     c.st_conflict = envU("CCV_DCU_ST_CONFLICT", 0);   // AR 484 (4)
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
