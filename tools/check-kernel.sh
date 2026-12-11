@@ -567,7 +567,7 @@ dcu=model no-resource-cap v60=16
 dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
-miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=4
 miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
@@ -581,7 +581,7 @@ dcu=model slotform dcu_evict=50
 dcu=model,miu=model slotform dcu_evict=56 frame_lookups=66
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
-miu=model fet-reset-on-kill scen=rope:11
+miu=model fet-reset-on-kill scen=rope:9
 miu=model held-wait demote=890
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:11
@@ -591,6 +591,9 @@ dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=12
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=2
+miu=model fet-kill-waits-exited env=CCV_DCU_UE_INJECT=2
+miu=model lnorm1-straggler demote=373
+miu=model dcu-ft-margin kernel=lnorm1
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
   local key=$1 want=$2 impl k w bin out i ok p x hit
@@ -1880,9 +1883,12 @@ else
     CCV_RAU_IMPL=$r CCV_MIU_IMPL=model CCV_MIU_TLB=cold CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 60000 >"$L" 2>&1
     [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why vadd6/rau=$r"
   done
+  # FET's exited-warp ack at the kill: provswap's UE where each
+  # implementation set reaches it (IMPL_PINS keys it, MI-185 (2)).
+  fke=$(impl_pins fet-kill-waits-exited env=CCV_DCU_UE_INJECT=1); fke=${fke#env=}
   L="$B/kernel_mcekill_brk_fet.log"
-  CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
-  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from fet' "$L" || why="$why fet-kill-waits-exited"
+  env "$fke" CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
+  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from fet' "$L" || why="$why fet-kill-waits-exited($fke)"
   # PCA's late rows at the kill: a moment each implementation set reaches
   # at its own UE (IMPL_PINS keys it, OI-330): its clean run counts in the
   # bins, and the control hangs it.
@@ -3348,6 +3354,9 @@ for spec in dcu-fill-early:vadd4:dcu dcu-ft-margin:vadd6:dcu dcu-mshr-nomerge:ln
             dcu-wb-early:slotform:dcu dcu-wb-drop:slotform:dcu \
             dcu-st-shared:narrowadd:dcu dcu-st-dirty:rope:dcu; do
   brk=${spec%%:*}; rest=${spec#*:}; k=${rest%%:*}; set=${rest#*:}
+  # dcu-ft-margin's kernel per implementation set (IMPL_PINS, MI-185 (4)):
+  # under the MIU model vadd6 never reads a fold row in a fill's margin.
+  if [ "$brk" = dcu-ft-margin ]; then k=$(impl_pins dcu-ft-margin kernel=$k); k=${k#kernel=}; fi
   envs="CCV_DCU_IMPL=model"; [ "$set" = models ] && envs=$MODELS
   log="$B/kernel_${brk}_dcu.log"
   env $envs "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break "$brk" >"$log" 2>&1
