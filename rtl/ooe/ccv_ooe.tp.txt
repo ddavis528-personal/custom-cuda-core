@@ -25,11 +25,8 @@ tp_slot_dm_v_cq01h
 tp_slot_dm_warp_cq01h
 tp_slot_kill_mask_cq01h
 tp_slot_kill_ep_cq01h
-tp_slot_held_cq01h
 tp_slot_lnd_cq01h
 tp_slot_ath_cq01h
-tp_slot_xr_cq01h
-tp_slot_ret_cq01h
 tp_rename_hv_cq01h
 tp_rename_ha_cq01h
 tp_rename_c_src_cq01h
@@ -47,7 +44,6 @@ tp_rename_cwd_cq01h
 tp_rename_hold_l_cq00h
 tp_rename_rbusy_l_cq00h
 tp_rename_dq_ev_cq01h
-tp_rename_rob_en_cq01h
 tp_rename_occ_cq01h
 tp_rename_occ_l_cq00h
 tp_rename_rsf_l_cq00h

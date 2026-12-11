@@ -352,6 +352,14 @@ module ooe_slot #(
   `CCV_ASSERT(no_hit_at_alloc, new_hit_cq01h == '0)
   // A slot's notice has not landed in the cycle it is sent.
   `CCV_ASSERT(lnd_after_ntc, (lnd_cq01h & ntc_cq02h) == '0)
+  // OA 639 (re OI-354): ooe_rob_w writes ret, held_rob and xr at one edge
+  // (lag 6 in ccv_ooe.feedback.json), so held never clears before ret: a
+  // retirement shows only on a slot held now or a cycle before, and the
+  // exit's retirement (xr's rise) comes with its ret or a cycle after it
+  // (the model's control step reads xr a cycle after its retire stage
+  // logs the ret, so both frames hold it; slot_tb runs the model's).
+  `CCV_ASSERT_T(ret_held_one_edge, (ret_cq01h & ~held_rob_cq01h & ~`CCV_PAST(held_rob_cq01h)) == '0)
+  `CCV_ASSERT_T(xr_rises_with_ret, (xr_cq01h & ~`CCV_PAST(xr_cq01h) & ~ret_cq01h & ~`CCV_PAST(ret_cq01h)) == '0)
 endmodule
 `undef CCV_CLK
 `undef CCV_RST

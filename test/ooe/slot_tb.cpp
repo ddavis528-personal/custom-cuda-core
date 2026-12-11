@@ -21,8 +21,11 @@
 // decode queue's walk never holds the slot, OI-354 (4)), lnd-early (the notice
 // always reads landed), no-kill-lead (the kill's lead never reaches it),
 // no-ev-lead (the event lead never reaches it), no-free (a free never
-// reaches it) and rsa-no-clear-restore (a restore-allocate never clears
-// the slot's retired-since-allocation flop, so its pc_kept is lost). OA
+// reaches it), rsa-no-clear-restore (a restore-allocate never clears
+// the slot's retired-since-allocation flop, so its pc_kept is lost), and
+// ret-late (two cycles behind) and xr-late (one; the model's xr is already
+// a cycle behind its ret) past ooe_rob_w's one edge, OA 639: ooe_slot's
+// ret_held_one_edge and xr_rises_with_ret refuse them. OA
 // 604's hold (mpw, mpa) has no control here: no test reaches it (a drained
 // never goes in its own map's cycle, and a map waiting past the pick at the
 // next needs three maps in two cycles), so its assertion free_map_wait and
@@ -163,14 +166,22 @@ void drive(const Core::SlotLog &e, const Core::SlotLog *nx) {
   dut->held_walk_cq01h = control == "no-held" || control == "held-walk-drop" ? 0 : e.hwalk;
   dut->lnd_cq01h = control == "lnd-early" ? (1u << S) - 1 : e.landed;
   dut->ath_cq01h = control == "no-ath" ? 0 : e.ath;
-  dut->xr_cq01h = control == "no-xr" ? 0 : e.xr;
+  // ret-late and xr-late (OA 639): past the edge ooe_rob_w writes them on
+  // (ret two cycles, xr one: the model's xr is a cycle behind its ret),
+  // which ooe_slot's ret_held_one_edge and xr_rises_with_ret must refuse.
+  static uint32_t xr_last = 0, ret_last = 0;
+  dut->xr_cq01h = control == "no-xr" ? 0 : control == "xr-late" ? xr_last : e.xr;
+  xr_last = e.xr;
   // pc_kept (OA 470): the retirements, and the control rsa-no-clear-restore,
   // a retirement on every restore-allocate's own cycle, so rsa survives it.
   uint32_t ret = e.ret;
   if (control == "rsa-no-clear-restore")
     for (const auto &a : e.alloc)
       if (a.op == 2) ret |= 1u << a.slot;
-  dut->ret_cq01h = ret;
+  static uint32_t ret_last2 = 0;
+  dut->ret_cq01h = control == "ret-late" ? ret_last2 : ret;
+  ret_last2 = ret_last;
+  ret_last = ret;
   // OA 604: ooe_ratmap's queue as the model's mirror of it stands.
   dut->mpw_cq01h = e.mpw;
   dut->mpa_cq01h = e.mpa;

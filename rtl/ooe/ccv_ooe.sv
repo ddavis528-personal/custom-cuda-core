@@ -36,11 +36,8 @@ module ccv_ooe (
   input  logic [4:0] tp_slot_dm_warp_cq01h,
   input  logic [31:0] tp_slot_kill_mask_cq01h,
   input  logic [1:0] tp_slot_kill_ep_cq01h,
-  input  logic [3:0] tp_slot_held_cq01h,
   input  logic [3:0] tp_slot_lnd_cq01h,
   input  logic [3:0] tp_slot_ath_cq01h,
-  input  logic [3:0] tp_slot_xr_cq01h,
-  input  logic [3:0] tp_slot_ret_cq01h,
   input  logic [27:0] tp_rename_hv_cq01h,
   input  logic [251:0] tp_rename_ha_cq01h,
   input  logic [191:0] tp_rename_c_src_cq01h,
@@ -58,7 +55,6 @@ module ccv_ooe (
   input  logic [3:0] tp_rename_hold_l_cq00h,
   input  logic [0:0] tp_rename_rbusy_l_cq00h,
   input  logic [3:0] tp_rename_dq_ev_cq01h,
-  input  logic [3:0] tp_rename_rob_en_cq01h,
   input  logic [3:0] tp_rename_occ_cq01h,
   input  logic [3:0] tp_rename_occ_l_cq00h,
   input  logic [0:0] tp_rename_rsf_l_cq00h,
@@ -417,6 +413,10 @@ module ccv_ooe (
   logic [35:0] rob0_sqm_o_cq06h;
   logic [0:0] rob0_sqr_o_cq07h;
   logic [1:0] rob0_sqk_o_cq07h;
+  logic rob0_rt_cq07h, rob0_hr_cq07h, rob0_xr_cq07h, rob0_en_cq06h;
+  logic rob1_rt_cq07h, rob1_hr_cq07h, rob1_xr_cq07h, rob1_en_cq06h;
+  logic rob2_rt_cq07h, rob2_hr_cq07h, rob2_xr_cq07h, rob2_en_cq06h;
+  logic rob3_rt_cq07h, rob3_hr_cq07h, rob3_xr_cq07h, rob3_en_cq06h;
   logic [35:0] rob0_alo_cq06h;
   logic [1:0] rob1_rgl_cq06h;
   logic [1:0] rob1_rpl_cq06h;
@@ -637,12 +637,12 @@ module ccv_ooe (
     .dm_warp_cq01h(tp_slot_dm_warp_cq01h),
     .kill_mask_cq01h(tp_slot_kill_mask_cq01h),
     .kill_ep_cq01h(tp_slot_kill_ep_cq01h),
-    .held_rob_cq01h(tp_slot_held_cq01h),
+    .held_rob_cq01h({rob3_hr_cq07h, rob2_hr_cq07h, rob1_hr_cq07h, rob0_hr_cq07h}),
     .held_walk_cq01h(decq_hw_cq02h),
     .lnd_cq01h(tp_slot_lnd_cq01h),
     .ath_cq01h(tp_slot_ath_cq01h),
-    .xr_cq01h(tp_slot_xr_cq01h),
-    .ret_cq01h(tp_slot_ret_cq01h),
+    .xr_cq01h({rob3_xr_cq07h, rob2_xr_cq07h, rob1_xr_cq07h, rob0_xr_cq07h}),
+    .ret_cq01h({rob3_rt_cq07h, rob2_rt_cq07h, rob1_rt_cq07h, rob0_rt_cq07h}),
     .mpw_cq01h(ratmap_mpw_cq02h),
     .mpa_cq01h(ratmap_mpa_cq02h),
     .st_cq02h(slot_st_cq02h),
@@ -691,7 +691,7 @@ module ccv_ooe (
     .rbusy_l_cq00h(tp_rename_rbusy_l_cq00h),
     .sq_l_cq00h({rob3_sq_o_cq06h, rob2_sq_o_cq06h, rob1_sq_o_cq06h, rob0_sq_o_cq06h}),
     .dq_ev_cq01h(tp_rename_dq_ev_cq01h),
-    .rob_en_cq01h(tp_rename_rob_en_cq01h),
+    .rob_en_cq01h({rob3_en_cq06h, rob2_en_cq06h, rob1_en_cq06h, rob0_en_cq06h}),
     .occ_cq01h(tp_rename_occ_cq01h),
     .occ_l_cq00h(tp_rename_occ_l_cq00h),
     .rsf_l_cq00h(tp_rename_rsf_l_cq00h),
@@ -1108,7 +1108,11 @@ module ccv_ooe (
     .sqm_o_cq02h(rob0_sqm_o_cq06h),
     .sqr_o_cq03h(rob0_sqr_o_cq07h),
     .sqk_o_cq03h(rob0_sqk_o_cq07h),
-    .alo_cq02h(rob0_alo_cq06h)
+    .alo_cq02h(rob0_alo_cq06h),
+    .rt_cq03h(rob0_rt_cq07h),
+    .hr_cq03h(rob0_hr_cq07h),
+    .xr_cq03h(rob0_xr_cq07h),
+    .rob_en_cq02h(rob0_en_cq06h)
   );
 
   ooe_rob_w #(.SA(4), .WID(1), .D(36), .RP(2), .A(4), .ND(7), .NM(4), .GW(10), .GR(8), .NG(192), .NS(4), .PW(6), .NP(48)) u_rob1 (
@@ -1207,7 +1211,11 @@ module ccv_ooe (
     .sqm_o_cq02h(rob1_sqm_o_cq06h),
     .sqr_o_cq03h(rob1_sqr_o_cq07h),
     .sqk_o_cq03h(rob1_sqk_o_cq07h),
-    .alo_cq02h(rob1_alo_cq06h)
+    .alo_cq02h(rob1_alo_cq06h),
+    .rt_cq03h(rob1_rt_cq07h),
+    .hr_cq03h(rob1_hr_cq07h),
+    .xr_cq03h(rob1_xr_cq07h),
+    .rob_en_cq02h(rob1_en_cq06h)
   );
 
   ooe_rob_w #(.SA(4), .WID(2), .D(36), .RP(2), .A(4), .ND(7), .NM(4), .GW(10), .GR(8), .NG(192), .NS(4), .PW(6), .NP(48)) u_rob2 (
@@ -1306,7 +1314,11 @@ module ccv_ooe (
     .sqm_o_cq02h(rob2_sqm_o_cq06h),
     .sqr_o_cq03h(rob2_sqr_o_cq07h),
     .sqk_o_cq03h(rob2_sqk_o_cq07h),
-    .alo_cq02h(rob2_alo_cq06h)
+    .alo_cq02h(rob2_alo_cq06h),
+    .rt_cq03h(rob2_rt_cq07h),
+    .hr_cq03h(rob2_hr_cq07h),
+    .xr_cq03h(rob2_xr_cq07h),
+    .rob_en_cq02h(rob2_en_cq06h)
   );
 
   ooe_rob_w #(.SA(4), .WID(3), .D(36), .RP(2), .A(4), .ND(7), .NM(4), .GW(10), .GR(8), .NG(192), .NS(4), .PW(6), .NP(48)) u_rob3 (
@@ -1405,7 +1417,11 @@ module ccv_ooe (
     .sqm_o_cq02h(rob3_sqm_o_cq06h),
     .sqr_o_cq03h(rob3_sqr_o_cq07h),
     .sqk_o_cq03h(rob3_sqk_o_cq07h),
-    .alo_cq02h(rob3_alo_cq06h)
+    .alo_cq02h(rob3_alo_cq06h),
+    .rt_cq03h(rob3_rt_cq07h),
+    .hr_cq03h(rob3_hr_cq07h),
+    .xr_cq03h(rob3_xr_cq07h),
+    .rob_en_cq02h(rob3_en_cq06h)
   );
 
   ooe_redir #(.S(4), .NK(4), .PCW(48), .VA(64), .WW(5), .EP(3)) u_redir (

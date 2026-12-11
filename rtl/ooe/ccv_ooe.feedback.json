@@ -597,6 +597,81 @@
    "why": "a mispredict's checkpoint restore, from the four ROBs, writers most significant first (top piece (g); OA 632; lag 5 by OA 633 (B)): rename_tb's drop-restore is its control",
    "offset": 2,
    "lag": 5
+  },
+  "u_slot.held_rob_cq01h": {
+   "from": [
+    "u_rob3.hr_cq03h",
+    "u_rob2.hr_cq03h",
+    "u_rob1.hr_cq03h",
+    "u_rob0.hr_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_slot",
+    "u_decrx",
+    "u_decq",
+    "u_rob0"
+   ],
+   "assert": [
+    "ret_held_one_edge"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "slot s holds a valid ROB entry (OI-354 (2)), from the four ROBs, writers most significant first; ret, held_rob and xr at lag 6, one edge, so held never clears before ret (OA 639, re OI-354): slot_tb's ret-late is its control",
+   "offset": 0,
+   "lag": 6
+  },
+  "u_slot.ret_cq01h": {
+   "from": [
+    "u_rob3.rt_cq03h",
+    "u_rob2.rt_cq03h",
+    "u_rob1.rt_cq03h",
+    "u_rob0.rt_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_slot",
+    "u_decrx",
+    "u_decq",
+    "u_rob0"
+   ],
+   "assert": [
+    "ret_held_one_edge"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "slot s retired an instruction (pc_kept, OA 470), from the four ROBs, writers most significant first; ret, held_rob and xr at lag 6, one edge, so held never clears before ret (OA 639, re OI-354): slot_tb's ret-late is its control",
+   "offset": 0,
+   "lag": 6
+  },
+  "u_slot.xr_cq01h": {
+   "from": [
+    "u_rob3.xr_cq03h",
+    "u_rob2.xr_cq03h",
+    "u_rob1.xr_cq03h",
+    "u_rob0.xr_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_slot",
+    "u_decrx",
+    "u_decq",
+    "u_rob0"
+   ],
+   "assert": [
+    "xr_rises_with_ret"
+   ],
+   "control": [
+    "xr-late"
+   ],
+   "by": "OA",
+   "why": "slot s's exit has retired: a demote is refused (demote_xr_race at lag 6), from the four ROBs, writers most significant first; ret, held_rob and xr at lag 6, one edge, so held never clears before ret (OA 639, re OI-354): slot_tb's xr-late is its control",
+   "offset": 0,
+   "lag": 6
   }
  }
 }
