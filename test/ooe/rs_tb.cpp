@@ -363,7 +363,7 @@ void hook(const Core &c) {
   std::vector<uint8_t> sqd(N, 0);
   if (y.tags && !nodec) {
     for (unsigned j = 0; j != N; ++j)
-      if (pm.valid[j] && etag[j] >= 0 && y.sqm[unsigned(etag[j])]) {
+      if (pm.valid[j] && etag[j] >= 0 && y.sqm[unsigned(etag[j])] && !y.rfree[j]) {   // another free now: the register leaves it out
         sqd[j] = 1;
         ++decoded;
         if (!n1.rfree[j] || (j < n1.sqf.size() && !n1.sqf[j])) fail("the squash takes an entry the model keeps", j, 0, 1, 0);
@@ -500,7 +500,7 @@ void hook(const Core &c) {
     // valid_out is the scheduler's: an entry waiting on its squash's free
     // is masked (OA 633 (A)), as the model's select skips it.
     const bool v = getBit(dut->valid_out_cq02h, i);
-    const bool mv = y.valid[i] && !y.pend[i];
+    const bool mv = y.valid[i] && !(y.pend[i] && !nodec);   // no decode, no mask
     if (v != mv) { fail("valid differs", i, 0, v, mv); continue; }
     if (!v) continue;
     ++rows;
