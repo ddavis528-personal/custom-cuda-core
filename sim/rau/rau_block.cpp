@@ -26,6 +26,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
 #include <map>
 #include <memory>
 #include <set>
@@ -101,6 +102,24 @@ private:
   std::set<std::pair<unsigned, unsigned>> admitted_;   ///< (tag, ctaid) emitted
   std::set<unsigned> admitted_orcs_;         ///< oracle indices admitted
   bool dead_marked_ = false;
+  // re:PI-14 (2) (WA rev 133): each demotion's pca_mig goes out no later than 2
+  // cycles after its rcu_mig and fet_mig. mig_sent_ holds the cycle of each
+  // rcu_mig/fet_mig pair not yet answered by a pca_mig (each channel in order);
+  // CCV_RAU_PCA_LAG (a control's knob, default 0) holds pca_mig back n cycles.
+  unsigned pca_lag_ = envu("CCV_RAU_PCA_LAG", 0);
+  std::deque<uint64_t> mig_sent_;
+  std::deque<std::pair<uint64_t, Bits>> pca_held_;
+  void sendPca(const Bits &q) {
+    if (mig_sent_.empty()) {
+      k_.fail("rau: pca_mig with no rcu_mig and fet_mig before it (re:PI-14 (2))");
+    } else {
+      if (now_ - mig_sent_.front() > 2)
+        k_.fail("rau: pca_mig %llu cycles after its rcu_mig and fet_mig; the bound is 2 (re:PI-14 (2))",
+                (unsigned long long)(now_ - mig_sent_.front()));
+      mig_sent_.pop_front();
+    }
+    send(ch().rau_pca_mig, 0, q, makeUid(IdClass::kNone, 0));
+  }
 
   R::Knobs knobs(Kernel &k) {
     R::Knobs n;
@@ -363,7 +382,13 @@ private:
       put(q, c.rau_pca_mig, "warp_id", g.warp);
       put(q, c.rau_pca_mig, "direction", g.direction);
       put(q, c.rau_pca_mig, "pca_place", g.place);
-      send(c.rau_pca_mig, 0, q, none);
+      mig_sent_.push_back(now_);
+      if (pca_lag_ == 0) sendPca(q);
+      else pca_held_.emplace_back(now_ + pca_lag_, q);
+    }
+    while (!pca_held_.empty() && pca_held_.front().first <= now_) {
+      sendPca(pca_held_.front().second);
+      pca_held_.pop_front();
     }
     if (o.grid_evt) {
       Bits m = msgOf(c.rau_cru_evt);

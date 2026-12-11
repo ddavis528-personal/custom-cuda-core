@@ -29,6 +29,11 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## Next, in order (WI tab rev 89)
+- re:PI-14 (2) (WA rev 133) done: pca_mig <= 2 cycles after rcu_mig/fet_mig,
+  asserted in sim/rau/rau_block.cpp (knob CCV_RAU_PCA_LAG; atomkill mlc TB1000:
+  lag 2 clean, lag 3 caught) and rau_ctx rtl-wip (pca_mig_order; mutant
+  CCV_MUT_PCA_LATE caught by it in run-rtl.sh). Model control's check-kernel
+  line asked of TI. WI-65's restructure must keep this order.
 - WI-65 part 1 posted (WI tab rev 92, re:WI-65 G2 G4 G6, WA notified). NEXT: part 2
   = G1 (recurrences with spec citations), G3 (cost D vs B; age pick from flops;
   why C's veto was ~40), G5 (each output under each option: source flop or copy,

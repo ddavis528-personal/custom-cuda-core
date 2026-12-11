@@ -1320,12 +1320,22 @@ module rau_ctx #(
     .refund_n(1'b0), .lead_d(1'b0), .pay_d({emgd_q_ca02h, emgt_q_ca02h, emgw_q_ca02h}),
     .go(), .valid_o(fmv_ca02h), .lead_o(), .pay_o({fmd_ca03h, fmt_ca03h, fmw_ca03h}),
     .count_q(), .thr_q(fmthr_ca02h));
+  logic pmvi_ca02h;
   ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL), .PAY_W(WW + 1 + WPL),
     .NTHR(2), .THRESH(TH21)) u_pm (
     .clk(rau_core_clk), .rst_n(rsto_cr02h_n), .want(mg_w_ca02h), .stall(1'b0), .credit_in(pmcr_ca01h),
     .refund_n(1'b0), .lead_d(1'b0), .pay_d({emgp_q_ca02h, emgd_q_ca02h, emgw_q_ca02h}),
-    .go(), .valid_o(pmv_ca02h), .lead_o(), .pay_o({pmp_ca03h, pmd_ca03h, pmw_ca03h}),
+    .go(), .valid_o(pmvi_ca02h), .lead_o(), .pay_o({pmp_ca03h, pmd_ca03h, pmw_ca03h}),
     .count_q(), .thr_q(pmthr_ca02h));
+`ifdef CCV_MUT_PCA_LATE   // run-rtl.sh's mutant (re:PI-14 (2)): pca_mig leaves 3 cycles after rcu_mig and fet_mig
+  logic [2:0] pmlv_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    pmlv_ca02h <= {pmlv_ca02h[1:0], pmvi_ca02h};
+  end
+  assign pmv_ca02h = pmlv_ca02h[2];
+`else
+  assign pmv_ca02h = pmvi_ca02h;
+`endif
 
 
   // ---- Outputs to the siblings: V, the events and the tables -----------------
@@ -1388,6 +1398,30 @@ module rau_ctx #(
   `CCV_ASSERT(adm_held, !adm_v_ca01h || !(admc_q_ca02h || aev_q_ca02h))   // X2: the payload holds
   `CCV_ASSERT(one_effect, $countones(dmx_ca02h & (fr1_ca02h | act1_ca02h | pick_ca02h)) == 0)
 
+
+`ifndef SYNTHESIS
+  // re:PI-14 (2) (WA rev 133): each demotion sends its pca_mig no later than 2
+  // cycles after its rcu_mig and its fet_mig, so RCU's first row and FET's state
+  // reach PCA no earlier than its command. Not on the formal list. Each channel
+  // sends in order, so the n-th pca_mig answers the n-th rcu_mig and fet_mig.
+  // The answered sends are the oldest, so after each cycle the unanswered ones
+  // must all be from that cycle or the one before.
+  logic [7:0] pmo_rn_ca02h, pmo_fn_ca02h;   // rcu_mig, fet_mig sends not yet answered
+  logic [1:0] pmo_rh_ca02h, pmo_fh_ca02h;   // their sends, this cycle and the last
+  always_ff @(posedge rau_core_clk) begin
+    if (!rsto_cr02h_n) begin
+      pmo_rn_ca02h <= '0; pmo_fn_ca02h <= '0; pmo_rh_ca02h <= '0; pmo_fh_ca02h <= '0;
+    end else begin
+      pmo_rn_ca02h <= pmo_rn_ca02h + 8'(rmv_ca02h) - 8'(pmv_ca02h);
+      pmo_fn_ca02h <= pmo_fn_ca02h + 8'(fmv_ca02h) - 8'(pmv_ca02h);
+      pmo_rh_ca02h <= {pmo_rh_ca02h[0], rmv_ca02h};
+      pmo_fh_ca02h <= {pmo_fh_ca02h[0], fmv_ca02h};
+    end
+  end
+  wire pmo_late_ca02h = (pmo_rn_ca02h > 8'($countones(pmo_rh_ca02h))) ||
+                        (pmo_fn_ca02h > 8'($countones(pmo_fh_ca02h)));
+  `CCV_ASSERT(pca_mig_order, !pmo_late_ca02h)
+`endif
 endmodule
 
 `undef CCV_CLK
