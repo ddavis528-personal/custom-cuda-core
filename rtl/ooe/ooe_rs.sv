@@ -766,14 +766,9 @@ module ooe_rs #(
       sqdo_cq02h <= sqdn_cq02h & ~(conf_cq02h | sqf_cq01h) & {N{sqd_en_cq02h}};
     end
   end
-  // The scheduler's grant, decided on the masked valid bits of the free's
-  // cycle, arrives at the next edge: none may name an entry the squash
-  // freed (OA 633 (A)). The history is the check's alone, outside synthesis.
-`ifdef VERILATOR
-  logic [N-1:0] sqg_cq02h;
-  always_ff @(posedge ooe_core_clk) sqg_cq02h <= rst_r01h ? '0 : sqd_cq02h;
-  `CCV_ASSERT(squash_no_grant, (gnt_cq01h & sqg_cq02h) == '0)
-`endif
+  // No grant lands on an entry the decode finds (OA 633 (A)): select skips
+  // an entry its squash takes, so the issue register never names one.
+  `CCV_ASSERT(squash_no_grant, !sqd_en_cq02h || (gnt_cq01h & sqdn_cq02h) == '0)
   // ooe_wake's: every entry a squash freed, registered on the frees' leads
   // (sq_en's and the decode's, the cycle before, as one flop, sqfl) and
   // cleared at the edge after (sqfc).

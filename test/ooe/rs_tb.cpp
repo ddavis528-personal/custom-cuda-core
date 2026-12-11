@@ -497,8 +497,11 @@ void hook(const Core &c) {
   }
   // After it: the valid bits and every valid row.
   for (unsigned i = 0; i != N; ++i) {
+    // valid_out is the scheduler's: an entry waiting on its squash's free
+    // is masked (OA 633 (A)), as the model's select skips it.
     const bool v = getBit(dut->valid_out_cq02h, i);
-    if (v != bool(y.valid[i])) { fail("valid differs", i, 0, v, y.valid[i]); continue; }
+    const bool mv = y.valid[i] && !y.pend[i];
+    if (v != mv) { fail("valid differs", i, 0, v, mv); continue; }
     if (!v) continue;
     ++rows;
     ++kinds;
