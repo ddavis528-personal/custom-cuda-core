@@ -755,6 +755,11 @@ private:
   /// sends past it, binning the cycles it would hold.
   static constexpr unsigned kLateCmplThr = 3;
   std::array<std::array<unsigned, 3>, ccv::kMiuPipes> cr_hist_{};
+  /// A hit's on-time completion (past its ECC stages) never meets the
+  /// threshold: miu_out spends for hits unchecked (MI-82), as the RTL does.
+  /// CCV_MIU_THR_HITS=1 holds them as the model did before (pricing only).
+  const bool thr_hits_ = envIs("CCV_MIU_THR_HITS", "1");
+  std::set<uint64_t> ontime_cmpl_;   ///< on-time hit completions in to_ooe_, by identity
   const bool late_cmpl_thr_on_ = [] { const char *v = std::getenv("CCV_MIU_LATE_CMPL_THR"); return !v || !*v || *v != '0'; }();
   const uint64_t hold_store_ = [] { const char *v = std::getenv("CCV_MIU_HOLD_STORE"); return v ? std::strtoull(v, nullptr, 0) : 0ull; }();
   std::unordered_map<uint64_t, uint64_t> commit_at_;   ///< a held store's commit cycle, by identity
@@ -1532,7 +1537,10 @@ private:
       if (t.at == now_ && free(c.miu_rcu, t.data.slot) &&
           (kEcc != 0 || free(c.miu_ooe, t.cmpl.slot))) {
         if (kEcc == 0) sendCmpl(t.cmpl.slot, t.cmpl.msg, t.cmpl.tid);
-        else late_faults_.push_back({now_ + kEcc, t.cmpl});
+        else {
+          late_faults_.push_back({now_ + kEcc, t.cmpl});
+          if (!thr_hits_) ontime_cmpl_.insert(t.cmpl.tid);
+        }
         if (k_.brk == "late-hit-data")
           // The data a cycle behind its contract: dependants woken by the
           // contract read the register before the load lands.
@@ -1656,8 +1664,12 @@ private:
             !(chan == c.miu_ooe && replayLate(it->tid)) &&
             !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow())) &&
             !(chan == c.miu_ooe && (kill_hold >> it->slot & 1u)) &&
-            !(chan == c.miu_ooe && thrHeld(it->slot))) {
-          if (chan == c.miu_ooe) { sendCmpl(it->slot, it->msg, it->tid); pbin("late_cmpl_sent"); }
+            !(chan == c.miu_ooe && !ontime_cmpl_.count(it->tid) && thrHeld(it->slot))) {
+          if (chan == c.miu_ooe) {
+            const bool ontime = ontime_cmpl_.erase(it->tid) != 0;
+            sendCmpl(it->slot, it->msg, it->tid);
+            if (!ontime) pbin("late_cmpl_sent");
+          }
           else if (chan == c.miu_rcu) sendRcu(it->slot, it->msg, it->tid);
           else send(chan, it->slot, it->msg, it->tid);
           it = q.erase(it);
@@ -1879,10 +1891,29 @@ private:
   // TI-710 moves the parameter to the records form for every run; the
   // model keeps the switch, so it takes either form and derives its own.
   static constexpr unsigned kDiscardBase = 4 + ccv::prov::kMemopCredits + ccv::prov::kLatMiuPairLag;
+  // MA re:MI-174 (TI-772): miu_out's late-completion threshold (MA rev 459)
+  // sends a slot's replays CCV_CREDIT_DEPTH on, then idles a credit round
+  // trip, so the bound adds RT x floor((N - 1) / D), N its replays (the
+  // terms less the 4). RT is the param's, read back from its value; the
+  // model's own hold is 4 on, 4 off (MI-174), and the assert holds the two
+  // equal. Either form stands until TI's change lands.
+  static constexpr unsigned kHoldSteps =
+      (ccv::prov::kMemopCredits + ccv::kMiuMemopsInflight + ccv::prov::kLatMiuPairLag - 1) / ccv::kCreditDepth;
+  static constexpr unsigned kHoldRt =
+      ccv::prov::kMiuDiscardBound > kDiscardBase + ccv::kMiuMemopsInflight && kHoldSteps
+          ? (ccv::prov::kMiuDiscardBound - kDiscardBase - ccv::kMiuMemopsInflight) / kHoldSteps
+          : 0u;
   static_assert(ccv::prov::kMiuDiscardBound == kDiscardBase ||
-                    ccv::prov::kMiuDiscardBound == kDiscardBase + ccv::kMiuMemopsInflight,
-                "CCV_MIU_DISCARD_BOUND's derivation (MA rev 336, TI-710)");
-  unsigned discardBound() const { return kDiscardBase + (credit_at_rec_ ? recs_ : 0u); }
+                    ccv::prov::kMiuDiscardBound == kDiscardBase + ccv::kMiuMemopsInflight ||
+                    (kHoldRt == 4 && ccv::prov::kMiuDiscardBound ==
+                                         kDiscardBase + ccv::kMiuMemopsInflight + kHoldRt * kHoldSteps),
+                "CCV_MIU_DISCARD_BOUND's derivation (MA rev 336, TI-710, TI-772)");
+  unsigned discardBound() const {
+    const unsigned recs = credit_at_rec_ ? recs_ : 0u;
+    const unsigned n = ccv::prov::kMemopCredits + recs + ccv::prov::kLatMiuPairLag;
+    const unsigned hold = late_cmpl_thr_on_ ? kHoldRt * ((n - 1) / ccv::kCreditDepth) : 0u;
+    return kDiscardBase + recs + hold;
+  }
   // replay-late: holds the first discard's replay one cycle past the bound.
   bool replayLate(uint64_t tid) {
     if (replay_late_done_ || !ctl("replay-late")) return false;

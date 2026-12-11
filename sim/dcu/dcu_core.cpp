@@ -416,14 +416,16 @@ bool Core::parkReread(unsigned b) {
   // ahead of the parked answers' re-reads, so a fill answer waits at most
   // rsFillBound() (its fill buffer's credit, DI-123): a re-read takes a
   // free slot at `at` only while the free slots there outnumber the fill
-  // answers waiting. A fill answer still timed by then is a landed fill
-  // not yet listed, its count unknown to dcu_rarb at G: it holds every go.
+  // answers owed there, those waiting and those timed by then; each holds
+  // only its own slot (MA on DI-166: holding every go while any fill is
+  // timed starved the park through coremark128's fill bursts).
   // dcu-reread-before-fill, the control, keeps no order.
   unsigned nfill = 0;
   if (c_.brk != "dcu-reread-before-fill") {
     for (const Rsp &x : late_) nfill += x.fid >= 0 && !x.parked;
     for (auto r = timed_.begin(); r != timed_.end() && r->first <= at; ++r)
-      if (r->second.fid >= 0) nfill = kSlots;
+      nfill += r->second.fid >= 0;
+    if (fill_at_ != ~0ull && now_ < fill_at_ + c_.fill_hold) nfill = kSlots;   // a fill's F holds every go: no count yet (MA on DI-169 (a))
   }
   // The go takes the first free slot whose credits exceed its promises
   // (MA rev 467 (2), DI-159: dcu_rarb's k-th wanting bank to the k-th such
@@ -586,9 +588,21 @@ unsigned Core::rsFillBound() const {
 /// answers owed, and (FILL_AGE + gap + 1), one held fill's answer ahead of
 /// it: 35 + 17 = 52. MIU's 2-cycle reaction to the level (MI-163) is
 /// lat_guar, already a term.
+/// MA rev 476 (DI-169 (a) with (c)) prices the drain at a fill buffer's
+/// least turnaround, turn = CCV_LAT_FILL_NOTICE + 1 + CCV_RT_ABUT +
+/// CCV_CREDIT_TURNAROUND = 9, at the worst alignment: per turnaround the
+/// park gets at least LOOKUPS x (turn - CD x h) - CD x MM slots, so the
+/// drain is ceil((CD x MM + PARK + LOOKUPS x CD x h) x turn / that), h the
+/// cycles a fill holds every go (fill_hold, CCV_DCU_FILL_HOLD): 180, and
+/// 8 + 2 + 8 + 1 + 180 + 7 + 10 = 216. The rate must be positive (h = 2 is not).
 unsigned Core::rsBound() const {
-  return c_.park_w + c_.lat_guar + c_.slot_horizon + 1 + ceilDiv(c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight), kSlots) +
-         (c_.gap + 2) + unsigned(kFillHold + c_.gap + 1);
+  const unsigned turn = c_.lat_notice + 1 + ccv::kRtAbut + ccv::kCreditTurnaround;
+  const unsigned held = c_.fills * c_.fill_hold;
+  const unsigned rate = kSlots * (turn > held ? turn - held : 0);
+  const unsigned rate_net = rate > c_.fills * c_.merge ? rate - c_.fills * c_.merge : 0;
+  if (!rate_net) return ~0u >> 1;   // no bound (h too large): the CHECK can never pass as a bound
+  const unsigned drain = ceilDiv((c_.fills * c_.merge + c_.banks * (c_.park_bank + c_.park_inflight) + kSlots * held) * turn, rate_net);
+  return c_.park_w + c_.lat_guar + c_.slot_horizon + 1 + drain + (c_.gap + 2) + unsigned(kFillHold + c_.gap + 1);
 }
 /// CCV_DCU_STORE_READ_BOUND (MA-60, MA rev 454, 468 (b)): a store's read
 /// waits as a load's does (lqBound's terms without its capped episode), plus
@@ -1029,7 +1043,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
   // (Config::late_credit), so the answers a bank owes stay within its
   // credits and MIU, short of them, sends that bank nothing.
   const bool hold = c_.late_credit && (late || r.reread) && c_.brk != "late-own-slot" && !r.ent_gone &&
-                    !(ue == 2 && c_.brk != "ue-answer");
+                    !(ue == 2 && !answerUe(r));
   // A UE's withheld read leaves now; any other hit leaves once its answer
   // is known not to be a CE that DCU answers again (below).
   const bool left_early = !hold && ue == 2;
@@ -1037,9 +1051,10 @@ void Core::serveLook(const Req &r, uint64_t born) {
   if (ue == 2) {
     // Core-fatal (AR 370 (4), AR 389, TI-487 (3)): DCU withholds the read.
     // MIU completes it on the machine-check kill, with no data. ue-answer,
-    // the control, answers it anyway, and MIU must refuse the answer.
+    // the control, answers it anyway, ue-answer-merge only a predicate
+    // store's merge read, and MIU must refuse the answer.
     h_.withheld(r.req_id);
-    if (c_.brk != "ue-answer") return;
+    if (!answerUe(r)) return;
   }
   // Read before touch(): once touched, the line asked for is the set's most
   // recent, and a recent-way predictor would always name it (TI, MI-9 (3):
@@ -2667,7 +2682,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     wbAcked(wb_ack_due_.begin()->second);
     wb_ack_due_.erase(wb_ack_due_.begin());
   }
-  if (fill) onFill(*fill);
+  if (fill) { fill_at_ = now_; onFill(*fill); }
   // Probes (part 4): a landed one takes its buffer; those waiting on a
   // fill's write look again once it is done.
   if (prb) {
@@ -2948,6 +2963,10 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     // A fill answer raises the level at W_f, a parked or bank one at W.
     const bool lvl = oldest_fill >= c_.park_w_fill || oldest_other >= c_.park_w;
     o.slot_guarantee = lvl && c_.brk != "dcu-no-yield";
+    if (c_.sg_force_p) {
+      o.slot_guarantee = o.slot_guarantee || sg_force_n_ < c_.sg_force_h;
+      sg_force_n_ = (sg_force_n_ + 1) % c_.sg_force_p;
+    }
     if (lvl) h_.hit("dcu_rsp_wait_ge_w");
     if (o.slot_guarantee) h_.hit("dcu_slot_guarantee");
   }

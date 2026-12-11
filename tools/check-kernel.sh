@@ -586,6 +586,11 @@ miu=model held-wait demote=890
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:11
 dcu=model,miu=model held-wait demote=905
+dcu=model vadd-cold-ue ue_recover=3
+dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
+miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=12
+dcu=model,miu=model movi-in-lane total=283
+dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=2
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
   local key=$1 want=$2 impl k w bin out i ok p x hit
@@ -1461,7 +1466,8 @@ else
     bad "coremark128, 45000 cycles: memop watchdog" "$rwn response_within_n, $other CHECK not operand, $asrt assertions not quiesced_at_end, finished=$(field "$cbl" finished), retired=$ret, memop hold ${mh:-none} (want 0, 0, 0, 0, >1000, >4096)"
   fi
 fi
-rm -rf "$cb/o"
+# The partial oracle stays for the CE-on-a-parked-line line below, which
+# removes it.
 # DCU marks a line owned only on MLC's grant (ccv_mlc_dcu_rsp.ownership):
 # refused it, predswap's first spill (AcquireBlock) and vadd's whole-line
 # store (AcquirePerm) each stop at DCU's check.
@@ -1877,12 +1883,20 @@ else
   L="$B/kernel_mcekill_brk_fet.log"
   CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
   grep -q '^CHECK rau: the kill never completed: no ack at its epoch from fet' "$L" || why="$why fet-kill-waits-exited"
+  # PCA's late rows at the kill: a moment each implementation set reaches
+  # at its own UE (IMPL_PINS keys it, OI-330): its clean run counts in the
+  # bins, and the control hangs it.
+  pce=$(impl_pins pca-kill-keeps-late env=CCV_DCU_UE_INJECT=2); pce=${pce#env=}
+  L="$B/kernel_mcekill_pca.log"
+  env "$pce" CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
+  [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why transp4/$pce"
+  fx=$((fx + $(cover "$L" fet_kill_exited))); fd=$((fd + $(cover "$L" fet_kill_demoted))); pd=$((pd + $(cover "$L" pca_kill_drop)))
   L="$B/kernel_mcekill_brk_pca.log"
-  CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-kill-keeps-late >"$L" 2>&1
-  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from pca' "$L" || why="$why pca-kill-keeps-late"
+  env "$pce" CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-kill-keeps-late >"$L" 2>&1
+  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from pca' "$L" || why="$why pca-kill-keeps-late($pce)"
   [ "$fx" -gt 0 ] && [ "$fd" -gt 0 ] && [ "$pd" -gt 0 ] || why="$why bins(exited=$fx demoted=$fd pca_drop=$pd)"
   if [ -z "$why" ]; then
-    say "a machine check's kill completes under the RAU model" "PASS (8 runs; fet_kill_exited=$fx fet_kill_demoted=$fd pca_kill_drop=$pd; 2 controls hang)"
+    say "a machine check's kill completes under the RAU model" "PASS (9 runs; fet_kill_exited=$fx fet_kill_demoted=$fd pca_kill_drop=$pd; 2 controls hang)"
   else
     bad "a machine check's kill completes under the RAU model" "failed:$why"
   fi
@@ -2055,6 +2069,40 @@ else
   bad "a CE answered twice, every MIU and DCU" "failed:$why"
 fi
 
+# A CE on a parked line under merges (DI-164/165, TI-763; MA rev 472):
+# coremark128 with every seventh hit a CE on both models, from the bounded
+# run's partial oracle above, capped at 50,000 cycles (the kernel does not
+# end there, so the pass is no CHECK and both bins taken, not finished):
+# dcu_park_ce_merge_reread (a merged reader re-reads the corrected line)
+# and dcu_park_ce_unmerged_drop (an unmerged waiter's answer dropped).
+# Controls, each caught by CHECKs: dcu-park-ce-merge-owed-only re-reads
+# only the owed merges, dcu-park-ce-unmerged-kept keeps the unmerged answer.
+ecco="$B/cm128-bounded/o/coremark128/oracle.jsonl"
+if [ ! -f "$ecco" ]; then
+  bad "coremark128, a CE on a parked line" "no partial oracle ($ecco)"
+else
+  why=""
+  L="$B/kernel_cm128_ecc7.log"
+  CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
+  mr=$(cover "$L" dcu_park_ce_merge_reread); ud=$(cover "$L" dcu_park_ce_unmerged_drop)
+  [ "$(field "$L" check_failures)" = 0 ] || why="$why check_failures=$(field "$L" check_failures)"
+  [ "${mr:-0}" -gt 0 ] || why="$why dcu_park_ce_merge_reread=${mr:-none}"
+  [ "${ud:-0}" -gt 0 ] || why="$why dcu_park_ce_unmerged_drop=${ud:-none}"
+  ctl=""
+  for brk in dcu-park-ce-merge-owed-only dcu-park-ce-unmerged-kept; do
+    C="$B/kernel_cm128_ecc7_$brk.log"
+    CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 --break "$brk" >"$C" 2>"$C.stderr"
+    n=$(field "$C" check_failures)
+    if [ "${n:-0}" -gt 0 ]; then ctl="$ctl $brk=$n"; else why="$why $brk-not-caught(check_failures=${n:-none})"; fi
+  done
+  if [ -z "$why" ]; then
+    say "coremark128, a CE on a parked line" "PASS (50000 cycles clean, merge_reread $mr, unmerged_drop $ud; controls caught:$ctl)"
+  else
+    bad "coremark128, a CE on a parked line" "failed:$why"
+  fi
+fi
+rm -rf "$cb/o"
+
 # The DCU model keeps the error in its arrays (DI-16): CCV_DCU_ECC_INJECT
 # flips a stored bit and the response carries the line's check bits as
 # written, so MIU's syndrome finds it. Its control, dcu-ecc-recode, sends
@@ -2161,8 +2209,11 @@ CCV_DCU_UE_INJECT=2 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl --break 
 # fet-reset-on-kill needs a machine check with a checkpoint free in flight,
 # a moment each implementation set reaches at its own kernel and UE
 # (MI-4 (A3), MI rev 20): IMPL_PINS keys the scenario, kernel:inject.
+# Under the MIU model with the DCU stub no scenario reaches that race (MI-170:
+# 160 tried, 101 reaching the machine check): scen=none runs it under the
+# stubs and the pair only, never a weaker check.
 frk=$(impl_pins fet-reset-on-kill scen=ropediv:3); frk=${frk#scen=}
-CCV_DCU_UE_INJECT=${frk#*:} "$SKEL" --kernel "build/oracle/${frk%%:*}/oracle.jsonl" --break fet-reset-on-kill >"$(uelog "${frk%%:*}" fet-reset-on-kill)" 2>&1
+[ "$frk" = none ] || CCV_DCU_UE_INJECT=${frk#*:} "$SKEL" --kernel "build/oracle/${frk%%:*}/oracle.jsonl" --break fet-reset-on-kill >"$(uelog "${frk%%:*}" fet-reset-on-kill)" 2>&1
 why=""
 [ "$(cover "$(uelog hit ue-no-track)" machine_check)" = 0 ] && [ "$(cover "$(uelog hit ue-no-track)" ue_recover)" -gt 1 ] || why="$why ue-no-track"
 [ "$(field "$(uelog predswap ue-dirty-recover)" check_failures)" -gt 0 ] || why="$why ue-dirty-recover"
@@ -2171,11 +2222,11 @@ grep -q '^CHECK cru: warp 0 ended in the machine check with no record (F-MACHINE
 grep -q '^CHECK rau: warp 0 faulted and was never killed' "$(uelog predswap mce-no-kill)" || why="$why mce-no-kill"
 grep -q '^CHECK cru: grid [0-9]* killed with cause 0 after CRU.s machine check, not 2' "$(uelog predswap mce-cause-0)" || why="$why mce-cause-0"
 grep -q "^CHECK miu: rob tag [0-9]*'s atomic write has no read before it" "$(uelog atom kill-drop-atomic)" || why="$why kill-drop-atomic"
-grep -q '^CHECK fet: a free for tier-1 slot [0-9]* checkpoint [0-9]*, which is not live' "$(uelog "${frk%%:*}" fet-reset-on-kill)" || why="$why fet-reset-on-kill(${frk})"
+[ "$frk" = none ] || grep -q '^CHECK fet: a free for tier-1 slot [0-9]* checkpoint [0-9]*, which is not live' "$(uelog "${frk%%:*}" fet-reset-on-kill)" || why="$why fet-reset-on-kill(${frk})"
 grep -q '^CHECK miu: DCU answered req_id [0-9]*, a read a core-fatal UE withheld' "$(uelog predswap ue-answer)" || why="$why ue-answer"
 grep -q '^CHECK miu: DCU answered req_id [0-9]*, a read a core-fatal UE withheld' "$(uelog predlane ue-answer-merge)" || why="$why ue-answer-merge"
 if [ -z "$why" ]; then
-  say "--break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic, ue-answer(-merge): the machine check" "PASS (10 controls caught)"
+  say "--break ue-no-track, ue-dirty-recover, mce-*, kill-drop-atomic, ue-answer(-merge): the machine check" "PASS ($([ "$frk" = none ] && echo "9 controls caught; fet-reset-on-kill unreached under this set, MI-170" || echo "10 controls caught"))"
 else
   bad "machine-check controls" "not caught:$why"
 fi
@@ -2714,7 +2765,10 @@ ocm="$B/kernel_vadd6_occmo3.log"; ocm1="$B/kernel_vadd6_migmax1.log"; ocmc="$B/k
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm" 2>&1
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm1" 2>&1
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 --break rau-mig-over-cap >"$ocmc" 2>&1
-env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ocs" 2>&1
+# stream's occmo3_declined is reached under the PCA stub's restore timing: the
+# model restores sooner and no CCV_TB_LATENCY reaches it (PI-13, TI-774), and
+# the bin is RAU's, so this one run pins the stub.
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_PCA_IMPL=stub CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ocs" 2>&1
 w=$(ok "$ocm" occmo3_by_occupancy="$(cover "$ocm" occmo3_by_occupancy)" rau_mig_overlap="$(cover "$ocm" rau_mig_overlap)")
 w1=$(ok "$ocm1" rau_mig_cap="$(cover "$ocm1" rau_mig_cap)"); [ -n "$w1" ] && w="$w migmax1:$w1"
 ws=$(ok "$ocs" occmo3_declined="$(cover "$ocs" occmo3_declined)"); [ -n "$ws" ] && w="$w stream:$ws"
@@ -2836,6 +2890,206 @@ elif [ "$n" -gt 0 ]; then
 else
   bad "atom-rec-release-a1 (atomkill, MIU model)" "no A3 refused: $(grep '^KERNEL' "$clog")"
 fi
+# MI-149/150: the MIU model's bounds, each with its control (read from
+# CCV_MIU_BREAK by the model): replay-late holds a discard's replay past
+# CCV_MIU_DISCARD_BOUND (swap under MLC demotion, whose discard it
+# replays); kill-hold-ack holds kill_ack past
+# CCV_MIU_KILL_QUIESCE (rokill); orphan-lost keeps an orphan out past
+# 2 x CCV_P_TIMEOUT_MEM (swap under MLC demotion, which orphans one).
+for spec in "replay-late|swap|CCV_RAU_DEMOTE=mlc|past the discard bound|" \
+            "kill-hold-ack|rokill||past CCV_MIU_KILL_QUIESCE|" \
+            "orphan-lost|swap|CCV_RAU_DEMOTE=mlc|is still out at|orphan"; do
+  IFS='|' read -r brk k envs pat bin <<<"$spec"
+  log="$B/kernel_${k}_miu_${brk}_clean.log"; clog="$B/kernel_${k}_miu_${brk}.log"
+  env CCV_MIU_IMPL=model $envs "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$log" 2>&1
+  env CCV_MIU_IMPL=model $envs CCV_MIU_BREAK="$brk" "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$clog" 2>&1
+  w=$(ok "$log")
+  if [ -n "$bin" ]; then c=$(cover "$log" "$bin"); [ "${c:-0}" != 0 ] || w="$w $bin=0"; fi
+  if [ -n "$w" ]; then
+    bad "$k, MIU model${envs:+, $envs}" "$w"
+  elif grep -q "^CHECK miu: .*$pat" "$clog"; then
+    say "$k, MIU model: $brk caught" "PASS ($(grep -c '^CHECK' "$clog") CHECKs)"
+  else
+    bad "$brk ($k, MIU model)" "went unnoticed: $(grep -m1 '^CHECK' "$clog") $(grep '^KERNEL' "$clog")"
+  fi
+done
+# MI-20: an L1 hit with a UE is answered twice (the first answer withheld,
+# COVER's ue_second_answer) under the DCU model, which sends the first, and
+# either MIU; ue-close-first, taking the first as the answer, is caught.
+for k in vadd ldpar hit; do
+  for m in stub model; do
+    log="$B/kernel_${k}_ue2_$m.log"; clog="$B/kernel_${k}_ue2_${m}_c.log"
+    CCV_DCU_IMPL=model CCV_MIU_IMPL=$m CCV_DCU_UE_INJECT=1 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" >"$log" 2>&1
+    CCV_DCU_IMPL=model CCV_MIU_IMPL=$m CCV_DCU_UE_INJECT=1 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break ue-close-first >"$clog" 2>&1
+    w=$(ok "$log"); n=$(cover "$log" ue_second_answer)
+    if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+      bad "$k, a UE answered twice (DCU model, MIU $m)" "${w:-ue_second_answer=0}"
+    elif ! grep -q '^CHECK' "$clog"; then
+      bad "ue-close-first ($k, DCU model, MIU $m)" "went unnoticed: $(grep '^KERNEL' "$clog")"
+    else
+      say "$k, a UE answered twice (MIU $m)" "PASS (ue_second_answer=$n; ue-close-first caught)"
+    fi
+  done
+done
+# DI-98 (MA rev 343): a predicate store hit's merge read takes a UE
+# (CCV_DCU_UE_MERGE_INJECT=1): core-fatal, the store acked and never merged,
+# the machine check and the kill follow. Either MIU stops its data checks
+# from the UE on, and nothing else may fail. The store-merged-anyway
+# control (dcu-ue-merge-write) changes only memory no check reads past a
+# fatal UE: DI's unit test ue-merge-read holds it.
+for m in stub model; do
+  log="$B/kernel_predswap_uemerge_$m.log"
+  CCV_DCU_IMPL=model CCV_MIU_IMPL=$m CCV_DCU_UE_MERGE_INJECT=1 "$SKEL" --kernel build/oracle/predswap/oracle.jsonl >"$log" 2>&1
+  w=$(ok "$log" dcu_ue_merge_read=1 ue_fatal=1 machine_check=1 kill=1)
+  if [ -n "$w" ]; then
+    bad "predswap, a UE in a merge read (MIU $m)" "$w $(grep -m1 '^CHECK' "$log")"
+  else
+    say "predswap, a UE in a merge read (MIU $m)" "PASS (core-fatal, killed)"
+  fi
+done
+# WI-31 (TI-738): spmlast's second CTA waits for SPM (admit_wait_spm) under
+# the RAU model; with MIU's stores held 30 cycles the drain holds the
+# admission (drain_wait), and RAU ignoring the drain (ignore-drain) or MIU
+# reporting it drained early (drain-level-ones) is caught by the data. At a
+# 300-cycle hold PF-58's retire-to-admission bar (64) fails, so 30.
+log="$B/kernel_spmlast_rau.log"
+CCV_RAU_IMPL=model "$SKEL" --kernel build/oracle/spmlast/oracle.jsonl >"$log" 2>&1
+w=$(ok "$log"); n=$(cover "$log" admit_wait_spm)
+if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+  bad "spmlast, RAU model: admission waits on SPM" "${w:-admit_wait_spm=0}"
+else
+  say "spmlast, RAU model: admission waits on SPM" "PASS (admit_wait_spm=$n)"
+fi
+sx="CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_MIU_HOLD_STORE=30"
+log="$B/kernel_spmlast_hold.log"
+env $sx "$SKEL" --kernel build/oracle/spmlast/oracle.jsonl >"$log" 2>&1
+w=$(ok "$log"); n=$(cover "$log" drain_wait)
+if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+  bad "spmlast, stores held 30: admission waits on the drain" "${w:-drain_wait=0}"
+else
+  say "spmlast, stores held 30: admission waits on the drain" "PASS (drain_wait=$n)"
+fi
+for c in CCV_RAU_BREAK=ignore-drain CCV_MIU_BREAK=drain-level-ones; do
+  clog="$B/kernel_spmlast_${c##*=}.log"
+  env $sx "$c" "$SKEL" --kernel build/oracle/spmlast/oracle.jsonl >"$clog" 2>&1
+  g=$(field "$clog" gpr_mismatch)
+  if [ -n "$(ok "$clog")" ] && [ "${g:-0}" != 0 ]; then
+    say "spmlast, stores held 30: ${c##*=} caught" "PASS (gpr_mismatch=$g)"
+  else
+    bad "${c##*=} (spmlast, stores held 30)" "went unnoticed: $(grep '^KERNEL' "$clog")"
+  fi
+done
+# WI-32 (TI-738): CCV_CRU_SCRIPT's timed host kill. CRU sends kill_req with
+# kill_grid = the tag ahead of that cycle's beat; the grid ends killed with
+# cause 0, each warp held to its retired prefix and memory to the stores of
+# that prefix. Stream under both models with MLC demotion; rope (global and
+# local stores before the kill) under the stubs. Controls: the prefix's
+# stores taken as never made (host-kill-no-prefix) fail the memory check, and
+# a kill naming a tag that holds no entry is refused.
+# At 1940 under both models the kill takes 27 memops over three slots (MI-171):
+# MIU sends kill completions one a cycle per slot (MA rev 488), within 25.
+for spec in "stream|2930|CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc" \
+            "stream|1940|CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc" \
+            "stream|1940|" "rope|1200|"; do
+  IFS='|' read -r kn at kx <<<"$spec"
+  log="$B/kernel_cru-script_${kn}_$at.log"
+  env $kx CCV_CRU_SCRIPT="$at kill 0" "$SKEL" --kernel "build/oracle/$kn/oracle.jsonl" >"$log" 2>&1
+  w=$(ok "$log"); n=$(cover "$log" cru_script_kill); r=$(cover "$log" fet_kill_reset)
+  if [ -n "$w" ] || [ "${n:-0}" != 1 ] || [ "${r:-0}" = 0 ]; then
+    bad "$kn, host kill at $at${kx:+ ($kx)}" "${w:-cru_script_kill=${n:-0} fet_kill_reset=${r:-0}}"
+  else
+    say "$kn, host kill at $at${kx:+ ($kx)}" "PASS (fet_kill_reset=$r)"
+  fi
+done
+# MA-62's two controls in the MIU model (CCV_MIU_BREAK, MI-172), on the
+# 1940 kill above: kill-cmpl-across-slots sends kill completions one a cycle
+# across all slots, as before MA rev 488, so the 27th leaves at 26;
+# kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
+for brk in kill-cmpl-across-slots kill-cmpl-late; do
+  log="$B/kernel_cru-script_$brk.log"
+  CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="1940 kill 0" \
+    "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+  if grep -q 'cycles after the kill landed, past CCV_MIU_KILL_CMPL_BOUND 25 (MA-62)' "$log" &&
+     [ -n "$(ok "$log")" ]; then
+    say "CCV_MIU_BREAK=$brk: the kill bound caught" "PASS (stream, host kill at 1940)"
+  else
+    bad "CCV_MIU_BREAK=$brk" "went unnoticed: $(grep '^KERNEL' "$log")"
+  fi
+done
+log="$B/kernel_host-kill-no-prefix.log"
+CCV_CRU_SCRIPT="1200 kill 0" "$SKEL" --kernel build/oracle/rope/oracle.jsonl --break host-kill-no-prefix >"$log" 2>&1
+m=$(field "$log" mem_mismatch)
+if [ -n "$(ok "$log")" ] && [ "${m:-0}" != 0 ]; then
+  say "--break host-kill-no-prefix: the prefix's stores caught" "PASS (rope, mem_mismatch=$m)"
+else
+  bad "--break host-kill-no-prefix" "went unnoticed: $(grep '^KERNEL' "$log")"
+fi
+log="$B/kernel_cru-script-stale.log"
+CCV_CRU_SCRIPT="1940 kill 3" "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
+if grep -q 'CCV_CRU_SCRIPT kills host tag 3 at cycle 1940, which holds no entry' "$log" &&
+   [ -n "$(ok "$log")" ]; then
+  say "CCV_CRU_SCRIPT: a kill naming no live grid is refused" "PASS (stream, tag 3)"
+else
+  bad "CCV_CRU_SCRIPT kill of tag 3" "was not refused: $(grep '^KERNEL' "$log")"
+fi
+# WI-40 (WA-2, WI-39 (b)): a grid of several multi-warp CTAs, widebar3's 3
+# CTAs of 12 warps (gen-oracle's CTAS x WARPS form). RAU deals contexts by
+# whole CTA: two CTAs take 24 of the 32, the third waits (admit_wait_ctx)
+# and takes contexts the first two free, bound by (ctaid, warp_in_cta). It
+# runs only under the RAU model with demotion on (the stub RAU admits no CTA wider than its
+# contexts), so its records come from test/kernels-rau/, never build/oracle.
+# Control: --break admit-per-warp deals contexts a warp at a time across the
+# CTAs (11, 11, 10) and no CTA ever launches, in either migration rule.
+wo="$B/oracle-rau"
+if ! CCV_ORACLE_DIR="$wo" tools/gen-oracle.sh test/kernels-rau/widebar3 >"$B/oracle-rau.log" 2>&1; then
+  bad "widebar3's records (CTAS x WARPS)" "$(tail -1 "$B/oracle-rau.log")"
+else
+  log="$B/kernel_widebar3.log"
+  CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --cycles 80000 --kernel "$wo/widebar3/oracle.jsonl" >"$log" 2>&1
+  w=$(ok "$log"); n=$(cover "$log" admit_wait_ctx)
+  if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+    bad "widebar3, 3 CTAs of 12 warps (RAU model)" "${w:-admit_wait_ctx=0}"
+  else
+    say "widebar3, 3 CTAs of 12 warps (RAU model)" "PASS (admit_wait_ctx=$n, $(field "$log" cycles) cycles)"
+  fi
+  for rule in evict swap; do
+    clog="$B/kernel_admit-per-warp_$rule.log"
+    CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_RAU_RULE=$rule "$SKEL" --cycles 80000 \
+      --kernel "$wo/widebar3/oracle.jsonl" --break admit-per-warp >"$clog" 2>&1
+    if grep -q 'stopped at the cycle cap before it finished' "$clog" && [ "$(field "$clog" finished)" = 0 ]; then
+      say "--break admit-per-warp ($rule): no CTA launches" "PASS (widebar3 hits the cycle cap)"
+    else
+      bad "--break admit-per-warp ($rule)" "did not hang: $(grep '^KERNEL' "$clog")"
+    fi
+  done
+fi
+# Task 118 (WA-3, WA-5 (b), PF-56): CCV_RAU_SLOT_ORDER on a grid of real
+# CTAs. contend is 2 CTAs of 8 warps at CCV_TB_LATENCY=1000: MLC demotion
+# parks CTA 0's warps while CTA 1's wait to launch, so a free slot has both
+# to choose from. Each order must finish clean and hit its own bin; launch
+# and restore must part. age takes the same restores as restore here: warps
+# launch in key order, so every parked warp is older than every waiting one,
+# and age parts from restore only when a queued warp is skipped. These
+# runs set the stub's demotion defaults (occmo3, concurrent), which
+# check-kernel turns off.
+declare -A so_cyc
+for so in launch restore age; do
+  case $so in launch) bin=slot_launch_first;; restore) bin=slot_restore_first;; age) bin=slot_age_restore;; esac
+  log="$B/kernel_slot-order_$so.log"
+  CCV_RAU_DEMOTE=occmo3 CCV_RAU_RULE=occmo3 CCV_RAU_CONCURRENT=1 CCV_RAU_MIG_MAX=0 \
+    CCV_TB_LATENCY=1000 CCV_RAU_SLOT_ORDER=$so "$SKEL" --cycles 100000 --kernel build/oracle/contend/oracle.jsonl >"$log" 2>&1
+  w=$(ok "$log"); n=$(cover "$log" "$bin"); so_cyc[$so]=$(field "$log" cycles)
+  if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+    bad "contend, CCV_RAU_SLOT_ORDER=$so" "${w:-$bin=${n:-0}}"
+  else
+    say "contend, CCV_RAU_SLOT_ORDER=$so" "PASS ($bin=$n, ${so_cyc[$so]} cycles)"
+  fi
+done
+if [ -n "${so_cyc[launch]}" ] && [ "${so_cyc[launch]}" != "${so_cyc[restore]}" ]; then
+  say "contend: launch and restore orders part" "PASS (${so_cyc[launch]} vs ${so_cyc[restore]} cycles)"
+else
+  bad "contend: launch and restore orders" "took the same cycles (${so_cyc[launch]:-none}): the contest never happened"
+fi
 # OA-618 (re MI-157, WI-34): a kill sends no bulk discard and drops its
 # warp's queued ones, so with MIU's strays off (CCV_RAU_MIU_STRAYS=0) RAU
 # never sees a ready for a FREE warp. The control keeps the kill's discard.
@@ -2945,7 +3199,7 @@ else
   bad "--break itlb-no-walk" "itlb_walk=$(cover "$log" itlb_walk)"
 fi
 log="$B/kernel_vadd_cold_ue.log"; CCV_DCU_UE_INJECT=5 cold "$SKEL" --kernel build/oracle/vadd/oracle.jsonl >"$log" 2>&1
-mi7 "vadd, cold TLB, UE on a walk line: recovered" "$log" ue_recover=2 ue_fatal=0
+mi7 "vadd, cold TLB, UE on a walk line: recovered" "$log" $(impl_pins vadd-cold-ue "ue_recover=2 ue_fatal=0")
 log="$B/kernel_walk-no-dcu_ue.log"; CCV_DCU_UE_INJECT=5 cold "$SKEL" --kernel build/oracle/vadd/oracle.jsonl --break walk-no-dcu >"$log" 2>&1
 if [ "$(cover "$log" ue_recover)" = 0 ]; then
   say "--break walk-no-dcu, UE 5: no walk line to recover" "PASS (vadd; ue_recover 0)"
@@ -3087,8 +3341,9 @@ done
 # here (MIU holds a load behind its older store; no probe or UE injection
 # yet), nor does dcu-wb-refetch since the DCU model takes a loser's miss at
 # its D2 (DI-49): DI's unit tests hold them (sim/dcu/dcu_test.cpp;
-# dcu-wb-refetch-control).
-for spec in dcu-fill-early:vadd4:dcu dcu-mshr-nomerge:lnorm1:dcu dcu-miss-reorder:vadd4:models \
+# dcu-wb-refetch-control). dcu-ft-margin (DI-43) answers a lookup from a
+# fold row read in a fill's write margin, which the model's check refuses.
+for spec in dcu-fill-early:vadd4:dcu dcu-ft-margin:vadd6:dcu dcu-mshr-nomerge:lnorm1:dcu dcu-miss-reorder:vadd4:models \
             dcu-wb-early:slotform:dcu dcu-wb-drop:slotform:dcu \
             dcu-st-shared:narrowadd:dcu dcu-st-dirty:rope:dcu; do
   brk=${spec%%:*}; rest=${spec#*:}; k=${rest%%:*}; set=${rest#*:}
@@ -3304,7 +3559,7 @@ dem() { CCV_RAU_RESTORE=0 CCV_RAU_DEMOTE=fallback "$SKEL" --kernel build/oracle/
 CCV_RAU_RESTORE=0 CCV_RAU_CONCURRENT=1 CCV_OOE_CONFIG=demote_fallback=20 CCV_RAU_DEMOTE=fallback "$SKEL" \
   --kernel build/oracle/mwmiss/oracle.jsonl --break pca-place \
   >"$B/kernel_demote_pca-place.log" 2>&1
-if grep -q "^CHECK pca: place 0 is already held, by warp" "$B/kernel_demote_pca-place.log"; then
+if grep -Eq "^CHECK pca: (cycle [0-9]+: )?place 0 is already held, by warp" "$B/kernel_demote_pca-place.log"; then
   say "--break pca-place: PCA refuses a held place" "PASS"
 else
   bad "--break pca-place" "a place named twice was filed: $(grep '^KERNEL' "$B/kernel_demote_pca-place.log")"
@@ -3524,6 +3779,25 @@ if [ "$(field "$L" finished)" = 1 ] && [ "$(field "$L" check_failures)" = 0 ] &&
   say "PCA model: transp4 at:760 stalls a bank (K9)" "PASS (bank_stall=$bs max_write_wait=$ww; the stub writes no stats)"
 else
   bad "PCA model: transp4 at:760 stalls a bank (K9)" "bank_stall=${bs:-none} max_write_wait=${ww:-none} stub_stats=$([ -e "$J.stub" ] && echo yes || echo no): $(grep '^KERNEL' "$L")"
+fi
+
+# PCA model's ECC in a kernel (PI-13; pca-impl.md section 5), the model named
+# so the check holds whichever PCA is the default: transp4 at:760
+# with one flipped bit (CCV_PCA_ECC_INJECT=0:6:130) is corrected (ce=1) and
+# runs clean. Control pca-ecc-off: the model sends the row uncorrected, and
+# the bad register value surfaces as lane and MIU check failures.
+L="$B/kernel_pca_ecc.log"; Lb="$B/kernel_pca_ecc_off.log"; J="$B/kernel_pca_ecc.json"; rm -f "$J"
+CCV_PCA_IMPL=model CCV_PCA_STATS="$J" CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 CCV_PCA_ECC_INJECT=0:6:130 \
+  "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
+CCV_PCA_IMPL=model CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 CCV_PCA_ECC_INJECT=0:6:130 \
+  "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-ecc-off >"$Lb" 2>&1
+ce=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["counters"]["ce"])' "$J" 2>/dev/null)
+nb=$(field "$Lb" check_failures)
+if [ "$(field "$L" finished)" = 1 ] && [ "$(field "$L" check_failures)" = 0 ] && [ "$(field "$L" gpr_mismatch)" = 0 ] &&
+   [ "$(field "$L" mem_mismatch)" = 0 ] && [ "${ce:-0}" -ge 1 ] && [ "${nb:-0}" -gt 0 ]; then
+  say "PCA model: transp4 ECC flip corrected; pca-ecc-off caught" "PASS (ce=$ce; control: $nb check failures)"
+else
+  bad "PCA model: transp4 ECC flip corrected; pca-ecc-off caught" "ce=${ce:-none} control=${nb:-none}: $(grep '^KERNEL' "$L")"
 fi
 
 "$SKEL" --kernel "$K" --break memop-ordering >"$B/kernel_memop-ordering.log" 2>&1

@@ -237,6 +237,17 @@ struct Kernel {
   /// to kill every grid, wrote F-MACHINE into every live record).
   bool mce_raised = false, mce_taken = false;
   bool mce_done = false;                 ///< RAU's machine-check kill has its acks
+  /// CRU sent a host kill from CCV_CRU_SCRIPT (WI-32): a warp it took ends
+  /// mid-run, held to its retired prefix, its memory to that prefix's stores.
+  bool host_kill = false;
+  /// Whether warp w ended cut short: killed by the machine check or by a host
+  /// kill (no fault record of its own), so it has no final state to compare.
+  bool cutShort(unsigned w) const {
+    auto f = faults.find(w);
+    if (!killed.count(w)) return false;
+    if (f != faults.end()) return f->second.cause == 10u;   // F-MACHINE (stub.h kFaultMachine)
+    return host_kill;
+  }
   std::set<unsigned> ue_withheld;        ///< req_ids DCU withheld for a core-fatal UE
   /// A kill RAU has broadcast and not seen through: the owners whose ack at
   /// its epoch has not come (kFabs kill_ack order), else 0.
@@ -338,6 +349,12 @@ struct Kernel {
       "tb_overtaken",
       // The DCU model's way mispredicts (MA-26, AR 390; MI-9 (3)).
       "dcu_wp_wrong",
+      // A CE on a parked line under merges (DI-164/165, TI-763; MA rev 472):
+      // a merged reader re-reads the corrected line, and an unmerged
+      // waiter's answer is dropped.
+      "dcu_park_ce_merge_reread", "dcu_park_ce_unmerged_drop",
+      // DI-98 (MA rev 343): a store hit's merge read takes a UE, core-fatal.
+      "dcu_ue_merge_read",
       // A uop DEC held past a demotion's walk (AR 395).
       "dec_hold",
       // A demoted warp's tier-1 slot refilled by a parked warp's restore (the
@@ -428,7 +445,7 @@ struct Kernel {
       "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_kill", "trigger_stale",
       "barrier_exempt_P", "fallback_fire", "fallback_waiter_slot", "fet_mig_wait_64",
       "ready_dropped", "ready_stale", "ready_on_parking",
-      "kill_host_partial", "kill_host_stale", "kill_mid_migration", "kill_machine_check",
+      "kill_host_partial", "kill_host_stale", "cru_script_kill", "kill_mid_migration", "kill_machine_check",
       "kill_watchdog", "kill_stale_ack", "kill_pca_ue", "mc_skips_drain", "mc_after_drain",
       "cta_wider_than_tier1"};
   std::map<std::string, uint64_t> cover;
