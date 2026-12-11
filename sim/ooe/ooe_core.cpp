@@ -735,6 +735,22 @@ void Core::cycle(uint64_t now) {
   wlog_.hop_live = false;
   wlog_.hop_dep.clear();
   wlog_.cf_dep.clear();
+  // OA 629 (rat_restore_after_retire): ooe_rat applies a squash an edge
+  // after its cycle, so a retirement of its slot in that cycle or the next
+  // would still be in flight. Counted, not acted on (the model applies both
+  // at once); CCV_OOE_RAR=1 prints each meeting.
+  {
+    unsigned retm = 0;
+    for (const auto &r : rlog_.ret) retm |= 1u << r.slot;
+    const unsigned meet = (rlog_.squash | rar_sq_) & retm;
+    if (meet) {
+      ++rar_meets_;
+      static const bool rar_print = std::getenv("CCV_OOE_RAR") != nullptr;
+      if (rar_print) std::fprintf(stderr, "ooe rat_restore_after_retire: cycle %llu slots 0x%x\n",
+                                  (unsigned long long)now_, meet);
+    }
+    rar_sq_ = rlog_.squash;
+  }
   rlog_ = RatLog();
   roblog_ = RobLog();
   golog_ = GoLog();

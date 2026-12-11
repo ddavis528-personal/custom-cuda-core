@@ -2402,6 +2402,10 @@ public:
 private:
   WakeLog wlog_;
   RatLog rlog_;
+  /// OA 629: the last cycle's squash mask, and the squashes that met a
+  /// retirement of their slot in its cycle or the next (CCV_OOE_RAR=1 prints each).
+  unsigned rar_sq_ = 0;
+  uint64_t rar_meets_ = 0;
   RobLog roblog_;
   void robStop(const char *why) { if (!roblog_.stop) roblog_.stop = why; }
   bool demote_squash_ = false;              ///< squashAfter from a demotion (OA 610: its discard may spare)
