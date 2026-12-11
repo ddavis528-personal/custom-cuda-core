@@ -588,6 +588,7 @@ dcu=model,miu=model fet-reset-on-kill scen=rope:4
 dcu=model,miu=model held-wait demote=890
 dcu=model vadd-cold-ue ue_recover=3
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
+miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=12
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=2
 "
