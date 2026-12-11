@@ -2254,7 +2254,7 @@ module ooe_rob_w #(
     for (int s = 0; s < S; s++) begin
       sqk_nx_cq02h[s * LK +: LK] = '0;
       for (int i = 0; i < D; i++)
-        sqk_nx_cq02h[s * LK +: LK] = sqk_nx_cq02h[s * LK +: LK] | ({LK{pick_cq02h[s * D + i]}} & ck_cq02h[(s * D + i) * LK +: LK]);
+        sqk_nx_cq02h[s * LK +: LK] = sqk_nx_cq02h[s * LK +: LK] | ({LK{sp_s_cq02h[s * D + i]}} & ck_cq02h[(s * D + i) * LK +: LK]);
     end
   for (genvar gs = 0; gs < S; gs++) begin : g_res
     always_ff @(posedge ooe_core_clk) begin
@@ -2281,9 +2281,15 @@ module ooe_rob_w #(
         sp_s_cq02h[gs * D +: D] <= pick_cq02h[gs * D +: D];
         sq_p_cq03h[gs * D +: D] <= pick_cq02h[gs * D +: D];
         sq_rt_cq02h[gs]         <= sq_rt_nx_cq02h[gs];
-        sqk_o_cq02h[gs * LK +: LK] <= sqk_nx_cq02h[gs * LK +: LK];
       end
     end
+  end
+  // EXPERIMENT: sqk_o a cycle after the pick, from sp_s.
+  logic [S-1:0] sk_en_cq03h;
+  always_ff @(posedge ooe_core_clk) sk_en_cq03h <= rs_en_cq02h;
+  for (genvar gk = 0; gk < S; gk++) begin : g_sk
+    always_ff @(posedge ooe_core_clk)
+      if (sk_en_cq03h[gk]) sqk_o_cq02h[gk * LK +: LK] <= sqk_nx_cq02h[gk * LK +: LK];
   end
   assign rd_l_cq03h = rd_o_cq03h;
   assign rd_e_cq02h = rs_en_cq02h;
