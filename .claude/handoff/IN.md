@@ -98,6 +98,21 @@ listed: ask in the register before taking it.
 
 ## State (2026-12-06)
 
+- **IN-18 (2026-12-11, Daniel):** every agent pushes with gate-push +
+  gate-wait, never regen + bare verify.sh. The gate skill
+  (`.claude/skills/gate/SKILL.md`), the register skill's section 5 prompt,
+  CLAUDE.md's gate block and the block docs say so, in 8e3582ab7 on
+  ccr-3b6f25a5-rzr9cy (backed up on gate-scratch/IN-scope; it goes out
+  with the Yosys 0.71 switch's full gate). Notices went to all 16 agents
+  with a session. At each sweep, check that each agent answered IN-18 in
+  its own tab (its trigger updated); report who hasn't to Daniel.
+- **The Yosys 0.71 / read_slang switch** is in /home/user/in-formal
+  (branch in-formal, gate-scratch/IN-slang). 4b68bad2c fixed SECDED
+  (chformal -lower) and the ngd selftest (take_map_r). Next: merge DI's
+  ccr-5e4d6c70-n6402z (40d885b44 and DCU RTL), drop rtl/dcu from
+  rtl/declare-ratchet.json, re-measure cg and ngd, merge 8e3582ab7, then
+  one `CCV_PUSH_BRANCHES=ccr-3b6f25a5-rzr9cy tools/gate-push.sh --full`.
+
 - First session done: roster (390f8e0, c4577d3), session home installed,
   toolchain, IN tab (node a6dde2ca-33a6, file ddfdb72b-bbc3, IN-1),
   scheduled task trig_0118ZPLYjWyw29Q8v2WcTGg5 (02:59 Pacific), bookmarks
