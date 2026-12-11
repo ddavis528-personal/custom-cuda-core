@@ -98,19 +98,20 @@ listed: ask in the register before taking it.
 
 ## State (2026-12-06)
 
-- **Now (2026-12-11), most urgent.** The full gated switch to Yosys 0.71
-  is running from in-formal: `CCV_PUSH_BRANCHES=ccr-3b6f25a5-rzr9cy
-  tools/gate-push.sh --full` (job log in ~/ccv-logs, job-gate-push-*;
-  wait with tools/gate-wait.sh; exit 4 means rerun with CCV_RESUME=1).
-  in-formal carries DI's ae127c916 (SWEEP-5 source 7c186691) and IN's
-  pushed f7e1e1e41 (SCOPED PASS; 31fc85ede, 8e3582ab7, 9f108aaaa are out).
-  Flow caps under the 2026-12-07 ruling: dcu_rarb (df3fe3d53), dcu_fix
-  fxg 25.25/sa 25.45, dcu_bstd fi 25.95, dcu_bctl NGD-1 26.81
-  (03390870c); each under 25 at 0.33. meas13 (regen, lint, ngd, cg)
-  otherwise passed. pca_stats section added (IN-22, 85fbaf8ae).
-  After it pushes: tell OI (IN-19) the multi-writer xloop form is on the
-  branch; rows to TI/OI for their reads to ccv_slang; IN-15 gate times;
-  tell DI of dcu_rarb's 2 CCV-L30 entries and its new flow caps.
+- **Now (2026-12-11), most urgent.** The Yosys 0.71 / read_slang switch
+  is on ccr-3b6f25a5-rzr9cy at 0157adbd1 (full clean gate PASS, pushed
+  2026-12-11 ~21:00 UTC); the next SWEEP carries it to release. in-formal
+  is the working tree. Flow caps under the 2026-12-07 ruling: dcu_rarb,
+  dcu_fix, dcu_bstd, dcu_bctl NGD-1 26.81 (each under 25 at 0.33).
+  744454604 fixes job_pca_unit's comment (TI-780), gated with gate-push.
+  TI's 5ade4d82 and DI's ae127c916 conflict in check-kernel.sh pins
+  (TI's file): told TI (IN-24), not merged here.
+  Follow-ups: IN-24 rows to OI (IN-19: multi-writer xloop is on the
+  branch; test/ooe/depth.sh and probes/run.sh still read_verilog) and TI
+  (check-top.sh, check-top-wiring.py, check-top-pure.py, check-if.sh,
+  check-skel.sh still read_verilog); tell DI of dcu_rarb's CCV-L30
+  entries and the flow caps; IN-15 gate times (full gate: ngd 5132 s,
+  ooe_rtl 4469 s, cg 3231 s).
 - **Lessons, 2026-12-11.** check-cg's synth_key dropped the last file of
   every ccv_slang read (its "; " guard), so a stale netlist hit the cache
   (f08778dd3, selftest 20c). After merging a params change, regen before
