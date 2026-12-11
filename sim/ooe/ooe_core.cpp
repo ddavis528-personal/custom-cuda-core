@@ -6459,7 +6459,7 @@ void Core::checkInvariants() {
   // own state (test/ooe/ready_tb.cpp).
   if (pens_fit_)
     for (unsigned i = 0; i != n_; ++i) {
-      if (!rs_[i].valid) continue;
+      if (!rs_[i].valid || rs_[i].sq_pend) continue;   // a squashed entry waiting on its free (OA 633 (A))
       bool st = true;
       for (unsigned j = 0; j != n_ && st; ++j)
         if (depBit(i, j)) {
