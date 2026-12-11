@@ -100,7 +100,7 @@ module ooe_rs #(
   localparam int LR = (A > 1) ? $clog2(A) : 1,   // a port's rank among its slot's allocations
   localparam int TW = LSA + LR,          // a port's tag from rename: {slot, rank}
   localparam int TG = LSA + LD,          // a ROB entry: {slot, index}
-  localparam int TS = LSA + LR + SA * A + D   // a port's staged tag: {slot, rank, {slot, rank} one-hot, its slot's base one-hot}
+  localparam int TS = LSA + D            // a port's staged tag: {slot, entry one-hot}
 ) (
   input  logic             ooe_core_clk,
   input  logic             ooe_rst_r00h,
@@ -646,27 +646,25 @@ module ooe_rs #(
   logic [P*PW-1:0] pst_cq02h;
   logic [P*LW-1:0] lst_cq02h;
   logic [P*K-1:0]  hst_cq02h;
-  // Each port's tag staged raw, {slot, rank, the slot's base one-hot}: the
-  // base is only selected here, so the inputs' path stays a 4:1 mux (NGD-3;
-  // the rank's rotation, here, put tg at 28.0).
+  // Each port's ROB entry, one-hot: its slot's base rotated by its rank (a
+  // mux of A rotations, wiring each), so no adder before the flop. tg
+  // leaves rename's stage register (arrival 0.0, its required).
   logic [P*TS-1:0] tst_cq02h;
   logic [P*TS-1:0] tgi_cq01h;
   always_comb
     for (int p = 0; p < P; p++) begin
       logic [LSA-1:0] sl;
-      logic [SA*A-1:0] oh;
+      logic [D-1:0]   b, e;
       sl = tg_cq01h[p * TW + LR +: LSA];
-      for (int q = 0; q < SA; q++)
-        for (int k = 0; k < A; k++)
-          oh[q * A + k] = sl == LSA'(q) && tg_cq01h[p * TW +: LR] == LR'(k);
-      tgi_cq01h[p * TS +: TS] = {sl, tg_cq01h[p * TW +: LR], oh, alo_cq01h[sl * D +: D]};
+      b  = alo_cq01h[sl * D +: D];
+      e  = b;
+      for (int k = 1; k < A; k++)
+        if (tg_cq01h[p * TW +: LR] == LR'(k))
+          for (int j = 0; j < D; j++) e[j] = b[(j - k + D) % D];
+      tgi_cq01h[p * TS +: TS] = {sl, e};
     end
-  // After the flop: the binary entry the store keeps (base + rank, mod D:
-  // the store's write alone), and the port's decode. The entry is the base
-  // rotated by the rank, so the decode rotates the slot's mask row back
-  // instead and meets the base: no adder on the decode. The slot and the
-  // rotation are one AND-OR over the SA x A rotations of the mask rows
-  // (wiring each), on the {slot, rank} one-hot decoded before the flop.
+  // After the flop: the binary entry the store keeps (its write alone),
+  // and the port's decode, the one-hot against its slot's mask row.
   function automatic logic [LD-1:0] enc(input logic [D-1:0] oh);
     enc = '0;
     for (int j = 0; j < D; j++) enc = enc | (oh[j] ? LD'(j) : '0);
@@ -677,22 +675,13 @@ module ooe_rs #(
   always_comb
     for (int p = 0; p < P; p++) begin
       logic [LSA-1:0] sl;
-      logic [LR-1:0]  rk;
-      logic [LD:0]    ix;
-      logic [D-1:0]   rr;
-      logic [SA*A-1:0] oh;
-      sl = tst_cq02h[p * TS + LR + SA * A + D +: LSA];
-      rk = tst_cq02h[p * TS + SA * A + D +: LR];
-      oh = tst_cq02h[p * TS + D +: SA * A];
-      ix = {1'b0, enc(tst_cq02h[p * TS +: D])} + (LD + 1)'(rk);
-      if (ix >= (LD + 1)'(D)) ix = ix - (LD + 1)'(D);
-      tgx_cq02h[p * TG +: TG] = {sl, ix[LD-1:0]};
-      rr = '0;
+      logic [D-1:0]   row;
+      sl = tst_cq02h[p * TS + D +: LSA];
+      tgx_cq02h[p * TG +: TG] = {sl, enc(tst_cq02h[p * TS +: D])};
+      row = '0;
       for (int q = 0; q < SA; q++)
-        for (int k = 0; k < A; k++)
-          for (int j = 0; j < D; j++)
-            rr[j] = rr[j] | (oh[q * A + k] & sqmr_cq02h[q * D + (j + k) % D]);
-      tk_cq02h[p] = |(rr & tst_cq02h[p * TS +: D]);
+        if (sl == LSA'(q)) row = sqmr_cq02h[q * D +: D];
+      tk_cq02h[p] = |(row & tst_cq02h[p * TS +: D]);
     end
   always_ff @(posedge ooe_core_clk)
     for (int p = 0; p < P; p++)

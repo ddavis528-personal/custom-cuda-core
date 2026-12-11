@@ -108,6 +108,12 @@
       "by": "OA",
       "date": "2026-11-07",
       "why": "OA's response re:OI-120 (OA tab rev 373): the raw completion payload lands as cmpl_l does, from the link's last flop through OOE's 0-NGD boundary, so it takes cmpl_l's arrival 2 (OA OI-58, V-75)"
+    },
+    "tg_cq01h": {
+      "arrival": 0.0,
+      "by": "OI",
+      "date": "2026-12-11",
+      "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): from ooe_rename's stage register (0.0, its required); the rank's rotation of the slot's base follows it (top piece (g), OA 633 (A))"
     }
   }
 }
