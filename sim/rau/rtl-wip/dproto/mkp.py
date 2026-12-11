@@ -431,4 +431,45 @@ rep("""  always_ff @(posedge rau_core_clk) begin
 rep("""    nkpl  = nkpl_q_ca02h; nkprs = nkprs_q_ca02h; nkmg = nkmg_q_ca02h; nend = nend_q_ca02h;""",
 """    nkpl  = ekev_q_ca02h ? nkpl_q_ca02h : '0;  nkprs = ekev_q_ca02h ? nkprs_q_ca02h : '0;
     nkmg  = ekev_q_ca02h ? nkmg_q_ca02h : '0;  nend  = ekev_q_ca02h ? nend_q_ca02h : '0;""")
+
+# ---- step 17: kin is the last AND (WA rev 143): each priority find runs over
+# the kin-free candidates; a kind whose lowest candidate is in the kill loses
+# the cycle (latency only, during a host kill; listed in (e))
+rep("""  wire [NW-1:0] fpk_ca02h  = cfp_v_ca02h & ~kin_ca02h;
+  wire          afr_ca02h  = aocr_q_ca02h[0] & (|fpk_ca02h);
+  wire [NW-1:0] fr1_ca02h  = {NW{afr_ca02h}} & low32(fpk_ca02h);""",
+"""  wire [NW-1:0] fpk1_ca02h = low32(cfp_v_ca02h);
+  wire          afr_ca02h  = aocr_q_ca02h[0] & (|(fpk1_ca02h & ~kin_ca02h));
+  wire [NW-1:0] fr1_ca02h  = {NW{afr_ca02h}} & fpk1_ca02h;""")
+rep("""  wire [NW-1:0] apk_ca02h  = cap_v_ca02h & ~kin_ca02h;
+  wire          wac_ca02h  = aocr_q_ca02h[0] & syl_ca02h & (|apk_ca02h);""",
+"""  wire [NW-1:0] apk_ca02h  = cap_v_ca02h;
+  wire          wac_ca02h  = aocr_q_ca02h[0] & syl_ca02h & (|(apk1_ca02h & ~kin_ca02h));""")
+# apk1 must be declared before wac now
+rep("""  wire [NW-1:0] apk1_ca02h = low32(apk_ca02h);            // AC's candidate, before its grant
+""", "")
+rep("""  wire [NW-1:0] apk_ca02h  = cap_v_ca02h;
+""", """  wire [NW-1:0] apk_ca02h  = cap_v_ca02h;
+  wire [NW-1:0] apk1_ca02h = low32(apk_ca02h);            // AC's candidate, before its grant
+""")
+rep("""  wire [NW-1:0]  bk_ca02h   = cbp_v_ca02h & ~kin_ca02h;
+  wire           bfnd_ca02h = |bk_ca02h;
+  wire [NW-1:0]  bw1_ca02h  = low32(bk_ca02h);
+  wire [NW-1:0]  d0k_ca02h  = cd0_v_ca02h & ~kin_ca02h;
+  wire           mgb_ca02h  = bfnd_ca02h & !d1v_ca02h & mig3_ca02h;                  // the bind's dir-0 trio
+  wire           mgr_ca02h  = !bfnd_ca02h & !d1v_ca02h & mig3_ca02h & (|d0k_ca02h);  // a dir-0 retry
+  wire [NW-1:0]  d0s_ca02h  = {NW{mgr_ca02h}} & low32(d0k_ca02h);""",
+"""  wire           bfnd_ca02h = |cbp_v_ca02h;
+  wire [NW-1:0]  bw1_ca02h  = low32(cbp_v_ca02h);
+  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h);
+  wire           mgb_ca02h  = bfnd_ca02h & !d1v_ca02h & mig3_ca02h & !(|(bw1_ca02h & kin_ca02h));    // the bind's dir-0 trio
+  wire           mgr_ca02h  = !bfnd_ca02h & !d1v_ca02h & mig3_ca02h & (|(d0w1_ca02h & ~kin_ca02h)); // a dir-0 retry
+  wire [NW-1:0]  d0s_ca02h  = {NW{mgr_ca02h}} & d0w1_ca02h;""")
+
+# ---- step 18: a lower kind's NOT terms read the higher kind's kin-free want
+# (the model's w_fr reads free_pend alone: a kill drops the masked contexts'
+# pending free at its start); during a kill's first cycle AC may lose a cycle
+rep("""  wire          act_ca02h  = wac_ca02h & !afr_ca02h & !dmd_ca02h & !wsf_ca02h;""",
+"""  wire          wfr0_ca02h = aocr_q_ca02h[0] & (|cfp_v_ca02h);   // FR's want, kin-free
+  wire          act_ca02h  = wac_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;""")
 open(out, "w").write(s)

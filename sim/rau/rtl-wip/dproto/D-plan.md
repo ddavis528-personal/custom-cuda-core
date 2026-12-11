@@ -77,3 +77,9 @@ fbge one cycle stale when dt changes.
   Top at v16: hd0 34.3 (kin before low32 of bind/dir-0), fbvc 34.2 (eligibility,
   n=2's), sfs 32.5 (kin -> act), counts 31, unx 31, fsel/d1v 30.5, ocnt 29.3.
   Inputs: kph 27.9, kwait/kend 24.9, kv 24.5 (budget 22).
+- v17 (kin as the last AND after each priority find; a killed lowest candidate
+  loses its kind the cycle) + v18 (AC's NOT reads FR's kin-free want, as the
+  model's w_fr): 34.5, held by fbvc (eligibility). hd0 31.3, kph 23.2.
+  n=2 on v18: 35.5 (ABC +-1), the top now sfs from the sy credit threshold
+  through the grant into the slot payload mux; d1v 32.2, counts 31, unx 31.
+  Next: per-kind payloads in the event registers, mux at the send.
