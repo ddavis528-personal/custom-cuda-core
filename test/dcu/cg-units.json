@@ -212,6 +212,22 @@
    }
   },
   {
+   "name": "dcu_bord",
+   "module": "dcu_bord",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_bord.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_bord {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_bord"
+   }
+  },
+  {
    "name": "dcu_bstm",
    "module": "dcu_bstm",
    "files": [

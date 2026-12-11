@@ -74,6 +74,12 @@
 #            (CCV_CTL_BSTD_HIGHEST) and dropwrite (CCV_CTL_BSTD_DROPWRITE),
 #            which must fail, and freeread (the bench frees an entry in its
 #            read's grant cycle), caught by bstd_free_read
+#   dcu_bord: test/dcu/bord_tb.cpp, one bank's store bookings (bk, bh, bw,
+#            the write's {set, way}, the store-data read at G + 2 and the
+#            free at the write) and dirty bits, at the gap and at 6, and its
+#            controls nodirty (CCV_CTL_BORD_NODIRTY) and three
+#            (CCV_CTL_BORD_THREE), which must fail, and busy (an access
+#            before a booked write), caught by bord_write_busy
 #   dcu_bstm: test/dcu/bstm_tb.cpp, one bank's store merge (each word
 #            corrected, the store's bytes over it, encoded; the UE and CE),
 #            and a CE re-read through it unmerged (MA rev 498 (3)(v)),
@@ -310,6 +316,20 @@ control dcu_bstm_cm crmerge
 # Two merge reads a cycle apart (the bench's bctl breaks the cadence): the
 # assertion catches it.
 asserts close dcu_bstm bstm_gap --control close --seed 1
+for seed in 1 2 3; do
+  bench "dcu_bord seed $seed" test/dcu/cg-build.sh dcu_bord "$B/dcu_bord" -- "$B/dcu_bord/tb" --seed $seed
+  bench "dcu_bord gap 6 seed $seed" test/dcu/cg-build.sh dcu_bord_g6 "$B/dcu_bord_g6" -- "$B/dcu_bord_g6/tb" --seed $seed
+done
+# The bookings' controls: a store's write leaving its dirty bit clear, and
+# bk ignoring the bookings live (at a gap of 6, where the cadence lets a
+# third in; the assertions off, bord_book would stop it first).
+test/dcu/cg-build.sh dcu_bord_nd "$B/dcu_bord_nd" >"$B/dcu_bord_nd.build.log" 2>&1
+control dcu_bord_nd nodirty
+test/dcu/cg-build.sh dcu_bord_3 "$B/dcu_bord_3" >"$B/dcu_bord_3.build.log" 2>&1
+control dcu_bord_3 three +ccv_assert_off=1
+# An access in the cycle before a booked write (the bench's bctl ignores
+# bh): the assertion catches it.
+asserts busy dcu_bord bord_write_busy --control busy --seed 1
 for seed in 1 2 3; do
   bench "dcu_wb seed $seed" test/dcu/cg-build.sh dcu_wb "$B/dcu_wb" -- "$B/dcu_wb/tb" --seed $seed
 done
