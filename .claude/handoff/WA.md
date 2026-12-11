@@ -74,9 +74,10 @@ this is only what is live.
   A conflict SW names in a WA branch is WA's to settle. No release for 36 h: only TI may run the
   integrator sweep, never right after a usage-limit outage; WA never sweeps (TI-715). Process: docs/sweep-integrator.md. Until SWEEP-1, as now.
 
-## Bookmarks (tab revs read, 2026-12-06)
-DA 141, AR 507, OA 620, IS 212, TI 745, OI 524, CP 167, RA 210, RI 128, MA 470, MI 186,
-DI 199, Conventions 24, WA 118, WI 77, PI 19, SW 15 (tab 8e904ad0-1626). RAU tab 170.
+## Bookmarks (tab revs read, 2026-12-10)
+DA 141, AR 507, OA 627, IS 215, TI 762, OI 536, CP 168, RA 210, RI 130, MA 491, MI 197,
+DI 219, Conventions 24, WA 128, WI 88, PI 22, SW 18 (tab 8e904ad0-1626). RAU tab 178.
+IN has a tab but no roster entry yet: find its node from the outline at the next sweep.
 Sweep reader lesson: search rows' text for WA too, not only Needs (OI-320 (5) was missed).
 
 ## Open work, most urgent first
@@ -181,3 +182,13 @@ Sweep reader lesson: search rows' text for WA too, not only Needs (OI-320 (5) wa
    terms, WA-31 on task 118. WI and PI can start now on ce6eb9b3; WA then
    adds their tabs and roster entries when Daniel starts them.
 6. PF-56 sweep for the free-slot order default (CCV_RAU_SLOT_ORDER).
+   Since WI-55 (WA revs 119-128, RAU tab 171-178): WI-55/56 waivers and st
+   via dr1; R7 dropped; WI-59/60 cg stimulus mirrors the real sender, re-floors,
+   nolo high-only floor 26 (watch: a waived gate moving >5 pts with no RTL
+   change is a row to IN); RI-100 coverage via CCV_RAU_DEMOTE. WI-61/62:
+   rau_ctx rulings (msel 0/12, free at kend counts as kill, CSR 0x24, ctaid
+   0/20 assert; reserve t+2 with no adm_ld, kill-in-reserve, ADMIT_JOIN 1,
+   992-flop matrix). WI-64: cwic held (X5 withdrawn), rau_ctx ~3,350, RAU
+   ~10,750; asked test cwic-after-exit + CCV_MUT_CWIC_POPCNT. PF-56 closed
+   (TI-771, WI-63): age default, S1 15,710 either way; 14th S1 cycle is dr1.
+   Waiting on WI: rau_ctx build, cwic test, Qb2/Qb3, hchg/kpc counts, L1-L3.

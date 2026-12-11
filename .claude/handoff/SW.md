@@ -65,6 +65,10 @@ everyone to pull. You write no design, RTL, model, schema or params change.
 
 - Push only through `tools/daily-sweep.sh` (it gates first). Never push
   ungated, never force-push, never open a PR, never delete a branch.
+- Any other push (only when Daniel asks for one) is
+  `CCV_PUSH_BRANCHES=<branch> tools/gate-push.sh`, then `tools/gate-wait.sh`
+  as a background task; never `tools/regen.sh` plus a bare `tools/verify.sh`
+  (Daniel, 2026-12-11; IN-18). The sweep keeps `daily-sweep.sh` and its full gate.
 - `make-release.sh --push` writes the `release` branch. If the remote refuses
   it, stop and tell Daniel; never push the snapshot another way.
 - One heavy job per container (15 GB): no other gate, check-cg or kernel
@@ -116,15 +120,17 @@ Standing rulings (Daniel):
   docs/sweep-integrator.md since SWEEP-4 (SW-8, closed); TI-764 adds IN to
   who may name an exception.
 
-- **Last: SWEEP-4** (regular; no notices): release 10645daf from source
-  cb08321a, a clean PASS on the first try, fully serial (CCV_JOBS=1), about
-  9 h from a cold cache: check-ngd 5.2 h (18692 s, 115 units), check-cg 1.6 h,
-  no OOM. Merged RA 4, TI 6, IS 1, WA 6, OI 11 (47433bec, which WI-58
-  waits on), MI 20, DI 103, AR 1, RI 26, OA 4, PI 6, MA 7. Left out: IN
-  ccr-3b6f25a5-rzr9cy (IN.md, roster.json, sweep-integrator.md) and WI
-  (rtl/cg-waivers.json, against DI's and MI's waivers). Moved: none.
-  Carries d35d3e51 (SW-7), so SWEEP-5 is the first sweep with the
-  heavy-serial split and parallel light sections: note its time.
+- **Last: SWEEP-5** (regular; no notices; stood for 12-07 to 12-10, the
+  session idle meanwhile): release f3e630e4 from source 7c186691, RESUMED
+  PASS 29 of 31 (a container restart killed the first run after the light
+  sections). With the heavy-serial split and default CCV_JOBS: check-ngd
+  1.9 h, check-cg 1.0 h, about 3 h for the resume, no OOM. Merged RA 1,
+  IS 3, MI 28, RI 3, OA 13, RH 1, PI 2, MA 16, OI 6. Left out: TI (both
+  branches; sim/skel/main.cpp, tools/check-kernel.sh, no SWEEP-4 merge),
+  DI (tools/check-kernel.sh), IN (IN.md, SW.md, roster.json,
+  sweep-integrator.md), WI (rtl/cg-waivers.json), AR (docs/perf-register.md).
+- SWEEP-4: release 10645daf from cb08321a; fully serial, about 9 h
+  (ngd 5.2 h, cg 1.6 h).
 - SWEEP-3: release 667b00b8 from aee89824 (out of cycle, TI-756).
 - **check-cg and check-ngd OOM together on every parallel full gate** (SW-3:
   SWEEP-1 7.25 GB, SWEEP-2 6.0 GB, SWEEP-3 cg 5.4 GB + ngd's yosys on
@@ -145,8 +151,12 @@ Standing rulings (Daniel):
   session_01QPk2jw3NtEVZmPabxMgFrF on ccr-3b6f25a5-rzr9cy, not yet in the
   roster or with a tab; send it IN-bound notices once its roster entry lands.
   Closed: SW-4, SW-5 (SWEEP-3); SW-7, SW-8 (SWEEP-4).
+  IN answered SW-3 (IN-2, check-cg memory compaction) and SW-6 (IN-3,
+  make-release --fetched) in e93106e7 on IN's ccr-3b6f25a5-rzr9cy; close
+  both once a released SWEEP carries it (IN's branch was left out of
+  SWEEP-5 on conflicts). IN's tab is a6dde2ca-33a6.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json` (SW tab at rev 18, TI 754, WI 81).
+  `/home/user/sw-register-bookmarks.json` (SW tab at rev 20, IN 14).
 
 ## Branch owners (from commits' Claude-Session trailers, 12-03)
 
