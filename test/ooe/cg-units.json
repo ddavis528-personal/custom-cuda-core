@@ -68,7 +68,7 @@
         "N": 62,
         "NR": 30,
         "A": 4,
-        "PW": 176
+        "PW": 182
       },
       "clock": "ooe_core_clk",
       "reset": "ooe_rst_r00h",

@@ -82,7 +82,7 @@ module ccv_ooe (
   input  logic [3:0] tp_rs_cmpl_l_cq00h,
   input  logic [23:0] tp_rs_cmpl_idx_cq00h,
   input  logic [0:0] tp_rs_sq_l_cq00h,
-  input  logic [1407:0] tp_rs_pay_cq01h,
+  input  logic [1455:0] tp_rs_pay_cq01h,
   input  logic [7:0] tp_rs_lead_cq01h,
   input  logic [71:0] tp_rs_home_cq01h,
   input  logic [0:0] tp_age_rcu_alloc_l_cq01h,
@@ -341,7 +341,7 @@ module ccv_ooe (
   logic [31:0] ratmap_pk_w_cq04h;
   logic [557:0] rs_hq_cq07h;
   logic [61:0] rs_lq_cq07h;
-  logic [10911:0] rs_pq_cq07h;
+  logic [11283:0] rs_pq_cq07h;
   logic [7:0] rs_gnt_v_cq08h;
   logic [47:0] rs_gnt_idx_cq08h;
   logic [61:0] rs_valid_out_cq07h;
@@ -835,7 +835,7 @@ module ccv_ooe (
     .pk_w_cq02h(ratmap_pk_w_cq04h)
   );
 
-  ooe_rs #(.N(62), .NR(30), .A(4), .PW(176)) u_rs (
+  ooe_rs #(.N(62), .NR(30), .A(4), .PW(182)) u_rs (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
     .req_l_cq00h(rename_req_l_cq05h),

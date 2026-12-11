@@ -102,7 +102,7 @@ void rsConfig(Config &c) {
 
 namespace {
 #ifndef RS_PW
-#define RS_PW 1   // ooe_rs's PW as built (cg-build.sh builds the unit's 176)
+#define RS_PW 1   // ooe_rs's PW as built (cg-build.sh builds the unit's 182, ooe_pl.svh's OOE_PL_EW)
 #endif
 #ifndef RS_SA
 #define RS_SA 4    // ooe_rs's SA and D as built (the defaults)
