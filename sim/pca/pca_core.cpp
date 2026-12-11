@@ -237,8 +237,11 @@ void Core::credits(uint64_t t, const In &in) {
     if (r.credited || home_ < r.last_seq || (r.sent != kRows && !r.ue)) continue;
     r.credited = true;
     if (r.sent) st_.valid_to_credit.push_back(unsigned(t - r.t_first));
-    if (!brk("pca-early-done")) pend_[r.warp] = Pend{true, 1, r.ue, t};
+    if (!brk("pca-early-done") && !brk("early-restore-done")) pend_[r.warp] = Pend{true, 1, r.ue, t};
   }
+  // Under early-restore-done the done went first, so nothing clears the tail.
+  if (brk("early-restore-done"))
+    for (auto it = after_.begin(); it != after_.end();) it = it->credited ? after_.erase(it) : std::next(it);
 }
 
 // ---- the command --------------------------------------------------------------------
@@ -425,12 +428,22 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
     const unsigned w = queue_.front();
     queue_.pop_front();
     reader_ = Restore{w, map_[w].place, 0, 0, 0, map_[w].t_cmd, 0, false, false};
+    // Control early-restore-done (the stub's, kept for the model): the PCs
+    // and the done first, the rows 40 cycles later, so the restored warp
+    // reads registers RCU has not written, and RCU must refuse the read.
+    if (brk("early-restore-done")) {
+      fet_out_ = DivMsg{w, places_[map_[w].place].div};
+      fet_due_ = t + 1;
+      pend_[w] = Pend{true, 1, false, t};
+      early_hold_ = t + 40;
+    }
   }
+  if (t < early_hold_) return;
   Restore &r = *reader_;
   const unsigned k = r.next, bank = bankOf(r.place, k);
   // Row 0 and the divergence RF read only with a ccv_pca_fet_mig credit in
   // hand, so the state's valid is at s+1 (B3).
-  if (k == 0 && (!in.fet_can || fet_out_)) return;
+  if (k == 0 && !brk("early-restore-done") && (!in.fet_can || fet_out_)) return;
   // Read row k when c + 2 > p + q (B1; Config::read_ahead): c the credits not yet spent, p the
   // rows in the read pipe (its three stages, s to s+2), q those in the skid.
   if (!(avail + cfg_.read_ahead > pipe_.size() + skid_.size())) return;
@@ -442,7 +455,7 @@ void Core::readRow(uint64_t t, const In &in, unsigned avail, bool used[2]) {
   busy_[bank] = int64_t(t);
   pipe_.push_back(PipeRow{r.warp, k, r.place, t, {}, false});
   ev(t, Ev::Read, r.warp, k, r.place);
-  if (k == 0) {
+  if (k == 0 && !brk("early-restore-done")) {
     fet_out_ = DivMsg{r.warp, places_[r.place].div};
     fet_due_ = t + 1;
   }

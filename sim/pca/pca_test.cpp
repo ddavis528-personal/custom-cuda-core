@@ -821,6 +821,23 @@ TEST(control_pca_kill_early_ack) {
   return "";
 }
 
+TEST(control_early_restore_done) {
+  // The stub's control, kept for the model: the restore's done and PCs
+  // before its first row, the rows 40 cycles on (check-kernel's swap run:
+  // RCU refuses the restored warp's read).
+  Config c;
+  c.brk = "early-restore-done";
+  Bench b = demoteRestore(c, 4, 8, 40);
+  int64_t done = -1, div = -1, row0 = -1;
+  for (const auto &[t, d] : b.dones_out) if (d.warp == 4 && d.dir == 1 && done < 0) done = int64_t(t);
+  for (const auto &[t, d] : b.divs_out) if (d.warp == 4 && div < 0) div = int64_t(t);
+  for (const auto &s : b.rows_out) if (s.r.warp == 4 && row0 < 0) row0 = int64_t(s.t);
+  EXPECT(done >= 0 && div >= 0 && row0 >= 0, "early-restore-done: a done, the PCs and the rows");
+  EXPECT(done + 30 < row0 && div + 30 < row0, "early-restore-done: the rows did not trail the done and PCs");
+  EXPECT(b.rows_out.size() == kRows, "early-restore-done: the restore's rows still go");
+  return "";
+}
+
 TEST(control_pca_kill_keeps_late) {
   // kill_mid_demote with the late rows kept: they wait for a command that
   // never comes, holding the kill's warp, so the kill is never acked.
