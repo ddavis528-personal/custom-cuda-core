@@ -259,6 +259,7 @@ struct Config {
   /// blocked by default, and a new lookup compares with last cycle's queue
   /// and what entered it since. On, the model blocks so, to price it.
   bool order_stale = false;
+  bool order_fifo = false;   ///< the RTL hit FIFO's form: only the oldest lookup or store read may go (pricing)
   std::string brk = "none";      ///< the run's negative control (--break)
 };
 

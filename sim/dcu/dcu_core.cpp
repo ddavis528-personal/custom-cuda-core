@@ -804,6 +804,17 @@ bool Core::eligible(unsigned b, size_t i) const {
     if (parkCapped(b)) return false;   // MA rev 413: k of its answers parked, the bank issues no read
     // CCV_DCU_ORDER_STALE: an entry queued since the previous cycle began is
     // not in dcu_bord's mask yet: blocked by default.
+    // CCV_DCU_ORDER_FIFO (pricing): dcu_bctl's hit FIFO goes from its head
+    // only, so an older lookup or store read of any line, not yet gone,
+    // holds this one (re-reads and CE re-reads take their own paths).
+    if (c_.order_fifo && !a.req.reread && !a.req.ce_fix)
+      for (size_t j = 0; j != i; ++j) {
+        const Acc &x = bq_[b][j];
+        if ((x.k == Acc::Look || x.k == Acc::StoreR) && !x.req.reread && !x.req.ce_fix) {
+          h_.hit(x.k == Acc::StoreR ? "dcu_fifo_hol_store" : "dcu_fifo_hol_look");
+          return false;
+        }
+      }
     if (c_.order_stale && !inPrev(b, a)) {
       h_.hit("dcu_order_stale_new");
       return false;

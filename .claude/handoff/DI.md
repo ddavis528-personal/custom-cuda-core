@@ -72,7 +72,9 @@ ccv_dcu assembly (2d).
    under-block, it queues a store 2+ cycles before a younger decision),
    price before the bound row; upgrade stays in bctl, no waivers. Model knob
    CCV_DCU_ORDER_STALE (09a09c796): S1 +0.0025% total, worst rope +0.19%,
-   no CHECKs; coremark128 still to price (not beside a gate), then answer MA.
+   no CHECKs; coremark128 45k: retired 15607 off / 15712 on (noise), no
+   CHECKs. Answered in DI-187 (.351549, rev 231) to MA, with DI-185 (c) and
+   rslot/bstm status. Pushed f8b64aec4 (scoped pass).
    IN-26: 0.71/read_slang switch on IN's ccr-3b6f25a5-rzr9cy (0157adbd1);
    DCU NGD flow caps; dcu_rarb CCV-L30 fixed (96d70f211); remove the dcu_*
    entries of tools/declare-ratchet-baseline.json once that branch is
