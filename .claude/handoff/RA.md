@@ -475,6 +475,7 @@ Kill: KILL_DRAIN = 2 + link(issue) + LAT_SFU + 1 + link(done) = 15; ack level + 
 Round 3 rows RA-18..RA-27 (rev 41) and RA-28 (AR), RA-29 (AR, TI, OA) at rev 42; notices sent.
 
 ## Open work, most urgent first
+- Refresh all ten docs/design-snapshots/rcu-arch-*.md at the next sweep: Migration is at rev 27 (RA 213, S = 1: RW-free wording in the Restore credit bound).
 - NO DATES (Daniel to RA 2026-11-17, TI 461, RA rev 155): no task, row or promise carries a due date;
   work in priority order; meet a dependency by reordering. Dates below are history, not deadlines.
 - GATES: 518cb3c3 is merged (2026-11-15): launch gate-push, then tools/gate-wait.sh <job log> (exit 3 = rerun, 4 = killed).
