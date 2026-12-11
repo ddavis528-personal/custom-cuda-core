@@ -343,6 +343,10 @@ public:
   /// pa's set's PLRU victim way (tests).
   unsigned victimWay(uint64_t pa) const { return plruVictim(size_t((pa / kLineBytes) % c_.sets)); }
   bool dirtyLine(uint64_t pa) const;
+  /// For the unit tests: the line is pinned (pinned()), and the CE re-reads
+  /// still open (ce_open_), MI-185 (5).
+  bool linePinned(uint64_t pa) const { return pinned(pa); }
+  size_t ceOpenCount() const { return ce_open_.size(); }
   bool ownedLine(uint64_t pa) const;
 
   struct Stats {
