@@ -46,6 +46,19 @@
 // the id's quarter (not tx), and its candidate carries cr and the id.
 // Controls: xorder (rf before ri) and xmask (last cycle's quarter not
 // masked).
+//
+// The full A1 gate (MIU tab rev 327; MA rev 497): each allocation carries
+// its memop's footprint (mp), kept per entry; a later pass (kind 0, and
+// every re-ask, by the entry miu_ids offers, xe) carries it to its
+// candidate; the model takes candidates oldest loaded first, skipping one
+// whose footprint meets a first pass's (own) or an older one taken this
+// cycle. The bench must see a candidate held by a first pass's footprint,
+// one held by an older candidate's, and a younger disjoint one taken past
+// it. own is played as A1 co-issues first passes: the OR of one or two
+// disjoint footprints a cycle. Controls: overpass (MIU's pass-over-pass: the gate among candidates
+// off) and overfirst (the gate against first passes' footprints off).
+// The RTL built with CCV_CTL_PASS_OVER_PASS (unit miu_pass_pop), the bench
+// modelling the same, must trip the module's a1_fp assertion.
 //===----------------------------------------------------------------------===//
 #include "Vmiu_pass.h"
 #include "verilated.h"
@@ -53,6 +66,7 @@
 #include "wayfold.h"
 #include "../../sim/generated/ccv_params.h"   // CCV_W_PA_FOLD, the fold width
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -65,6 +79,11 @@
 namespace {
 
 constexpr unsigned kNS = 4, kNE = 40, kNB = 8, kFW = ccv::prov::kWPaFold, kOW = 9, kKW = 3, kWalk = 7, kTW = 8;
+#ifdef CCV_PASS_POP
+constexpr bool kPopBuild = true;    // the RTL built with pass-over-pass (CCV_CTL_PASS_OVER_PASS)
+#else
+constexpr bool kPopBuild = false;
+#endif
 constexpr unsigned kVW = 32, kAW = kVW + kOW, kLW = 32 + kOW, kEW = 6;
 
 int g_argc;
@@ -86,6 +105,7 @@ template <typename W> void setb(W &w, unsigned lsb, unsigned n, uint64_t v) {
 struct In {
   unsigned mv = 0;               // per arrival slot
   unsigned me[kNS] = {};
+  unsigned mp[kNS] = {};         // its footprint (pipes)
   uint64_t rg = 0, rf = 0, rd = 0;
   uint64_t va[kNE] = {};
   unsigned kd[kNE] = {};
@@ -103,9 +123,10 @@ struct In {
   unsigned xv = 0;               // re-asks: quarter k offers
   unsigned xi[kNS] = {}, xt[kNS] = {};
   uint64_t xl[kNS] = {};
+  unsigned xe[kNS] = {};         // the offer's MQ entry
 };
 
-struct Q { unsigned e = 0, k = 0, off = 0, t = 0; bool x = false; unsigned id = 0; };
+struct Q { unsigned e = 0, k = 0, off = 0, t = 0; bool x = false; unsigned id = 0; unsigned fp = 0; };
 
 struct Model {
   unsigned mvq = 0;
@@ -132,6 +153,9 @@ struct Model {
   unsigned cf[kNS] = {}, ck[kNS] = {}, ce[kNS] = {}, ct[kNS] = {};
   bool cr[kNS] = {};
   unsigned ci[kNS] = {};
+  unsigned cp[kNS] = {};          // a later pass's footprint
+  uint64_t cs[kNS] = {};          // load order: lower is older
+  uint64_t ncs = 0;
 };
 
 unsigned lofold(unsigned off) {   // PA[15:TL] at 512 sets: TL = 16, none
@@ -148,10 +172,11 @@ struct Bench {
   std::string ctl;
   Model m;
   uint64_t seq[kNE] = {}, nseq = 0;   // the age order: allocation sequence numbers
+  unsigned fpe[kNE] = {};             // each entry's footprint
   // Coverage.
   unsigned cov_g = 0, cov_f = 0, cov_d = 0, cov_full = 0, cov_wwait = 0, cov_own = 0, cov_gate = 0,
            cov_two = 0, cov_q = 0, cov_tx = 0, cov_take = 0, cov_walk = 0, cov_race = 0, cov_bb = 0, cov_rmlow = 0,
-           cov_x = 0, cov_xm = 0, cov_xtake = 0, cov_xoverf = 0;
+           cov_x = 0, cov_xm = 0, cov_xtake = 0, cov_xoverf = 0, cov_fpo = 0, cov_fpc = 0, cov_skip = 0;
   unsigned cov_occ[kNS + 1] = {};
 
   Bench(const char *vcd_path, std::string c) : ctl(std::move(c)) {
@@ -183,9 +208,10 @@ struct Bench {
   }
   void drive(const In &in) {
     dut->mv_cm00h = in.mv;
-    unsigned me = 0;
-    for (unsigned s = 0; s < kNS; ++s) me |= in.me[s] << (s * kEW);
+    unsigned me = 0, mp = 0;
+    for (unsigned s = 0; s < kNS; ++s) { me |= in.me[s] << (s * kEW); mp |= in.mp[s] << (s * kNS); }
     dut->me_cm01h = me;
+    dut->mp_cm01h = mp;
     dut->rg_cm01h = in.rg;
     dut->rf_cm01h = in.rf;
     dut->rd_cm01h = in.rd;
@@ -209,14 +235,16 @@ struct Bench {
     dut->ge2_cm01h = in.ge2;
     dut->used_cm01h = in.used;
     dut->xv_cm01h = in.xv;
-    unsigned xi = 0, xt = 0;
+    unsigned xi = 0, xt = 0, xe = 0;
     for (unsigned k = 0; k < kNS; ++k) {
       xi |= in.xi[k] << (k * 8);
       xt |= in.xt[k] << (k * kTW);
+      xe |= in.xe[k] << (k * kEW);
       setb(dut->xl_cm01h, k * kAW, kAW, in.xl[k]);
     }
     dut->xi_cm01h = xi;
     dut->xt_cm01h = xt;
+    dut->xe_cm01h = xe;
   }
   void reset() {
     dut->rst_n = 0;
@@ -291,19 +319,24 @@ struct Bench {
       cov_f += !(g >> pk & 1) && (f >> pk & 1);
       cov_d += !(g >> pk & 1) && !(f >> pk & 1);
     }
-    // The ages written at this edge (after this cycle's pick reads them).
+    // The pick's footprint, read a cycle on with its line (before this
+    // edge's allocations write the table).
+    unsigned pfp = 0;
+    if (o.pv && o.px >= 0) pfp = fpe[in.xe[o.px]];
+    else if (o.pv && in.kd[o.pk] == 0) pfp = fpe[o.pk];
+    // The ages and footprints written at this edge (after this cycle's pick reads them).
     for (unsigned s = 0; s < kNS; ++s)
-      if (o.mvq >> s & 1) seq[in.me[s]] = ++nseq;
+      if (o.mvq >> s & 1) { seq[in.me[s]] = ++nseq; fpe[in.me[s]] = in.mp[s]; }
     // A cycle after the pick: its VPN, and its place in the queue at the TLB.
     if (o.pv && o.px >= 0) {
       const uint64_t a = in.xl[o.px];
       n.vq = uint32_t(a >> kOW);
-      n.q.push_back({o.pe, 0, unsigned(a & ((1u << kOW) - 1)), in.xt[o.px], true, in.xi[o.px]});
+      n.q.push_back({o.pe, 0, unsigned(a & ((1u << kOW) - 1)), in.xt[o.px], true, in.xi[o.px], pfp});
     } else if (o.pv) {
       const bool bb = o.bb && ctl != "bbva";
       const uint64_t a = bb ? in.vn[o.pk] : in.va[o.pk];
       n.vq = uint32_t(a >> kOW);
-      n.q.push_back({o.pe, in.kd[o.pk], unsigned(a & ((1u << kOW) - 1)), bb ? in.tn[o.pk] : in.tg[o.pk]});
+      n.q.push_back({o.pe, in.kd[o.pk], unsigned(a & ((1u << kOW) - 1)), bb ? in.tn[o.pk] : in.tg[o.pk], false, 0, pfp});
       cov_bb += o.bb;
     }
     if (o.ni || o.pgq) n.pgq = in.pg;
@@ -333,10 +366,32 @@ struct Bench {
     const int lw = wl ? f0 : -1;
     const int lr = !rl ? -1 : wl ? f1 : f0;
     cov_two += lw >= 0 && lr >= 0;
+    // The take: eligible ones, oldest loaded first, each skipped if its
+    // footprint meets a first pass's or an older one taken this cycle.
+    bool el[kNS] = {}, tkn[kNS] = {};
+    unsigned ord[kNS];
     for (unsigned k = 0; k < kNS; ++k) {
+      ord[k] = k;
       const unsigned b = unsigned(o.ca[k] & (kNB - 1));
       const bool own = (in.own >> k & 1) && ctl != "owned";
-      const bool tk = o.cv[k] && !own && gate(in, b);
+      const bool fo = (o.cp[k] & in.own) && ctl != "overfirst";
+      el[k] = o.cv[k] && !own && !fo && gate(in, b);
+      cov_fpo += o.cv[k] && !(in.own >> k & 1) && (o.cp[k] & in.own) && gate(in, b);
+    }
+    std::sort(ord, ord + kNS, [&](unsigned a, unsigned c) { return o.cs[a] < o.cs[c]; });
+    unsigned acc = 0;
+    bool held_fp = false;
+    for (unsigned i = 0; i < kNS; ++i) {
+      const unsigned k = ord[i];
+      if (!el[k]) continue;
+      if ((o.cp[k] & acc) && ctl != "overpass" && !kPopBuild) { ++cov_fpc; held_fp = true; continue; }
+      tkn[k] = true;
+      acc |= o.cp[k];
+      cov_skip += held_fp;
+    }
+    for (unsigned k = 0; k < kNS; ++k) {
+      const unsigned b = unsigned(o.ca[k] & (kNB - 1));
+      const bool tk = tkn[k];
       cov_own += o.cv[k] && (in.own >> k & 1);
       cov_gate += o.cv[k] && !(in.own >> k & 1) && !gate(in, b);
       cov_race += o.cv[k] && tk && (int(k) == lw || int(k) == lr);
@@ -346,6 +401,7 @@ struct Bench {
       n.cv[k] = int(k) == lw || int(k) == lr || (o.cv[k] && !tk);
       if (int(k) == lw) {
         n.ca[k] = o.wa; n.cf[k] = o.wf; n.ck[k] = kWalk; n.ce[k] = 0; n.ct[k] = 0; n.cr[k] = false;
+        n.cp[k] = 0; n.cs[k] = ++n.ncs;
         ++cov_walk;
       } else if (int(k) == lr) {
         n.ca[k] = (uint64_t(in.pp) << kOW) | head.off;
@@ -355,9 +411,11 @@ struct Bench {
         n.ct[k] = head.t;
         n.cr[k] = head.x;
         n.ci[k] = head.id;
+        n.cp[k] = head.fp;
       }
       cov_xtake += tk && o.cr[k];
     }
+    if (lr >= 0) n.cs[lr] = ++n.ncs;   // after the walker's, loaded beside it
     return n;
   }
   void check() {
@@ -431,10 +489,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   uint64_t picks = 0, ends = 0;
   // miu_ids' offers: per quarter, offered (xv), in flight (picked: xv held
   // a cycle more, then low), or idle; a miss offers again a cycle on.
-  struct Xq { int st = 0; unsigned id = 0, t = 0; uint64_t l = 0; unsigned hold = 0; };
+  struct Xq { int st = 0; unsigned id = 0, t = 0; uint64_t l = 0; unsigned hold = 0; unsigned e = 0; };
   Xq xq[kNS];
   unsigned pxr = 8;
   Gen gx(0x5e1);   // the offers' own stream, so the other inputs' stay as they were
+  Gen gf(0xf00);   // the footprints' own stream
+  Gen go(0x0a1);   // A1's first passes, own's stream
+  bool alloc_ever[kNE] = {};
   // used: last cycle's launches per bank, as miu_lead flops them. A first
   // pass launches the cycle after A1 owns its slot, on a bank of its own
   // (its own stream); a pass two cycles after its take (H-1 to H+1). lu is
@@ -452,6 +513,11 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     In in{};
     // miu_mq: entries a cycle after their lead (chosen with it, in nme).
     for (unsigned s = 0; s < kNS; ++s) in.me[s] = (prev.mv >> s & 1) ? nme[s] : 0;
+    // Its footprint: 4, 2 or 1 sections (32, 16, 8-bit), at random.
+    for (unsigned s = 0; s < kNS; ++s) {
+      const unsigned w = gf.below(3);
+      in.mp[s] = w == 0 ? 0xfu : w == 1 ? 0x3u << (2 * gf.below(2)) : 1u << gf.below(kNS);
+    }
     unsigned cme[kNS] = {};
     for (unsigned s = 0; s < kNS; ++s)
       if (g.pct(pa)) {
@@ -469,7 +535,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       }
     // Entries whose age was written last cycle are live from now.
     for (unsigned s = 0; s < kNS; ++s)
-      if (pmv >> s & 1) { ent[pme[s]] = Ent{}; ent[pme[s]].live = true; }
+      if (pmv >> s & 1) { ent[pme[s]] = Ent{}; ent[pme[s]].live = true; alloc_ever[pme[s]] = true; }
     // The requester: asks, and frees what is idle.
     for (unsigned e = 0; e < kNE; ++e) {
       Ent &x = ent[e];
@@ -516,6 +582,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       if (x.st == 0 && gx.pct(pxr)) {
         x.st = 1;
         x.id = gx.below(40) * kNS + k;
+        // Its entry: one allocated before (its footprint known).
+        x.e = gx.below(kNE);
+        for (unsigned t = 0; t < kNE && !alloc_ever[x.e]; ++t) x.e = (x.e + 1) % kNE;
         const Req r = rndReq(gx.r);
         x.l = r.va;
         x.t = r.tg;
@@ -528,9 +597,22 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       in.xi[k] = up || x.st == 2 ? x.id : gx.below(256);
       in.xl[k] = up || x.st == 2 ? x.l : rndReq(gx.r).va;
       in.xt[k] = up || x.st == 2 ? x.t : gx.below(256);
+      in.xe[k] = up || x.st == 2 ? x.e : gx.below(kNE);
     }
     // A1.
-    for (unsigned k = 0; k < kNS; ++k) in.own |= unsigned(g.pct(pown)) << k;
+    // own: the OR of this cycle's first passes' footprints (MA rev 497), as
+    // A1 co-issues them, disjoint: a memop at pown percent, 32-bit (all
+    // four sections) half the time, else 16 or 8-bit, and a second beside a
+    // narrow one at pown percent. Its own stream, so the others' stay.
+    if (go.pct(pown)) {
+      const unsigned w = go.below(10);
+      unsigned f = w < 5 ? 0xfu : w < 8 ? 0x3u << (2 * go.below(2)) : 1u << go.below(kNS);
+      if (f != 0xfu && go.pct(pown)) {
+        const unsigned h = go.pct(50) ? (~f & 0xfu) : (1u << go.below(kNS)) & ~f;
+        f |= h;
+      }
+      in.own = f;
+    }
     for (unsigned bk = 0; bk < kNB; ++bk) {
       in.ge1 |= unsigned(g.pct(pgate)) << bk;
       in.ge2 |= unsigned(g.pct(pgate - 10)) << bk;
@@ -612,7 +694,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   }
   if (rnd && (!b.cov_g || !b.cov_f || !b.cov_d || !b.cov_full || !b.cov_wwait || !b.cov_own || !b.cov_gate ||
               !b.cov_two || !b.cov_q || !b.cov_occ[0] || !b.cov_occ[kNS] || !b.cov_tx || !b.cov_take || !b.cov_walk || !b.cov_bb || !b.cov_rmlow || ends + kNS * 2 < picks ||
-              !b.cov_x || !b.cov_xm || !b.cov_xtake || !b.cov_xoverf)) {
+              !b.cov_x || !b.cov_xm || !b.cov_xtake || !b.cov_xoverf || !b.cov_fpo || !b.cov_fpc || !b.cov_skip)) {
+    std::fprintf(stderr, "pass: coverage: A1 gate: held by a first pass %u, by an older candidate %u, a younger taken past %u\n",
+                 b.cov_fpo, b.cov_fpc, b.cov_skip);
     std::fprintf(stderr, "pass: coverage: re-asks picked %u, missed %u, taken %u, over a fill %u\n", b.cov_x, b.cov_xm,
                  b.cov_xtake, b.cov_xoverf);
     std::fprintf(stderr, "pass: coverage: fired %u fill %u drain %u full %u walker waits %u owned %u gated %u "
@@ -633,6 +717,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
                 b.cov_g, b.cov_f, b.cov_d, b.cov_full, b.cov_wwait, b.cov_own, b.cov_gate, b.cov_two, b.cov_q,
                 b.cov_tx, b.cov_take, b.cov_walk, b.cov_bb, b.cov_rmlow, (unsigned long long)picks,
                 (unsigned long long)ends);
+  if (rnd && ctl.empty())
+    std::printf("pass: coverage: A1 gate: held by a first pass %u, by an older candidate %u, a younger taken past %u\n",
+                b.cov_fpo, b.cov_fpc, b.cov_skip);
   if (rnd && ctl.empty()) {
     std::printf("pass: pick queue occupancy (cycles at 0..%u):", kNS);
     for (unsigned i = 0; i <= kNS; ++i) std::printf(" %u", b.cov_occ[i]);
@@ -652,7 +739,8 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
       if (ctl != "young" && ctl != "order" && ctl != "owned" && ctl != "nogate" && ctl != "noroom" &&
-          ctl != "norm" && ctl != "bbva" && ctl != "xorder" && ctl != "xmask") {
+          ctl != "norm" && ctl != "bbva" && ctl != "xorder" && ctl != "xmask" && ctl != "overpass" &&
+          ctl != "overfirst") {
         std::fprintf(stderr, "pass: unknown control %s\n", ctl.c_str());
         return 2;
       }

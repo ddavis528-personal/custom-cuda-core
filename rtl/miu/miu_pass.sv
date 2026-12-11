@@ -61,7 +61,9 @@
 //
 // A candidate on register k is offered to lookup slot k at H-1, and it is
 // taken when no memop in A1 owns k next cycle by footprint (own, miu_pair's
-// H-1 flop) and the candidate's bank has no launch this cycle (used[b]) and
+// H-1 flop), its own footprint meets none of A1's first passes' (own) nor
+// any older candidate's taken this cycle (the full A1 gate, below), and the
+// candidate's bank has no launch this cycle (used[b]) and
 // two cycles' credit (ge2[b]); the pass spends its bank's entry credit
 // through miu_cred. A pass launches at H+1, a cycle after the first passes
 // A1 admits beside this take, which this gate cannot see: ge2 covers those
@@ -75,6 +77,21 @@
 // 362, AR 364), sent as such, with no flops of their own. pa_fold is the
 // TLB entry's fold of the PPN with the page offset's tag bits PA[15:TL]
 // folded in (MA-35, as miu_a2's lofold), the walker's from the walker.
+//
+// The full A1 gate (RA-28 (a); MIU tab rev 327; Daniel's ruling (b), MA rev
+// 497): a later pass (kind K_LATER, a re-ask among them) carries its memop's
+// footprint, the pipes miu_mq's allocation names (mp, kept per MQ entry:
+// NE x NS flops, written beside the age order); a re-ask finds it by the
+// entry miu_ids offers with it (xe). Every other kind carries none. Among
+// the candidates, oldest loaded first, one is taken only when its footprint
+// meets no older one taken this cycle: an overlapping candidate is skipped,
+// not a stop, so a younger disjoint one may go, and the oldest eligible is
+// always taken. So two passes slotted in a cycle never share a GPR section,
+// nor a pass a first pass's, and a pass that hits reaches R2 with its data
+// cycle clear by construction. The candidates' age is a bit a pair (6 at
+// NS 4), a loaded register the youngest (the walker's, loaded beside a hit,
+// the older: it has no footprint). The take is NS-1 rounds of the rule, each
+// fixing one more by age, so it needs no loop.
 //
 // Stages (tags _cmNNh), this module's own count: the inputs at 01, every
 // register of the state (the age order, the pick, the credits, the queue
@@ -123,6 +140,7 @@ module miu_pass #(
   // ---- miu_mq's allocations: the age order -------------------------------
   input  logic [NS-1:0]      mv_cm00h,      // a memop on arrival slot j (the lead)
   input  logic [NS*EW-1:0]   me_cm01h,      // its entry, slot j's at [j*EW +: EW]
+  input  logic [NS*NS-1:0]   mp_cm01h,      // its pipes, the footprint (slot j's at [j*NS +: NS]; MA rev 497)
   // ---- the requests, by MQ entry (the requester's flops) -----------------
   input  logic [NE-1:0]      rg_cm01h,      // a drain whose N_drain guard fired
   input  logic [NE-1:0]      rf_cm01h,      // a window fill or a later pass
@@ -138,6 +156,7 @@ module miu_pass #(
   input  logic [NS*IW-1:0]   xi_cm01h,      //   the id (held: A2 takes none)
   input  logic [NS*AW-1:0]   xl_cm01h,      //   its line, VA[47:7]
   input  logic [NS*TW-1:0]   xt_cm01h,      //   and tag
+  input  logic [NS*EW-1:0]   xe_cm01h,      //   and its MQ entry, for its footprint (MA rev 497)
   // ---- the walker's read: no TLB -----------------------------------------
   input  logic               wv_cm00h,      // the lead
   input  logic [LW-1:0]      wpa_cm01h,     // its PA line
@@ -252,6 +271,22 @@ module miu_pass #(
     end
   end
 
+  // ---- the footprints, by MQ entry (state, 02; MA rev 497) ------------------
+  // Written with the age order, from the same allocation decode, under its
+  // gate, AND/OR on D as the order's (one gate, not one an entry).
+  logic [NE*NS-1:0] fp_q_cm02h;
+  logic [NE*NS-1:0] fp_d_cm01h;
+  always_comb
+    for (int e = 0; e < NE; e++) begin
+      logic [NS-1:0] w;
+      w = '0;
+      for (int s = 0; s < NS; s++) w |= {NS{ao_cm01h[s*NE + e]}} & mp_cm01h[s*NS +: NS];
+      fp_d_cm01h[e*NS +: NS] = w | ({NS{!al_cm01h[e]}} & fp_q_cm02h[e*NS +: NS]);
+    end
+  always_ff @(posedge miu_core_clk) begin
+    if (ag_en_cm01h) fp_q_cm02h <= fp_d_cm01h;
+  end
+
   // ---- the state's registers (02) ------------------------------------------
   logic [NE-1:0]  pk_q_cm02h;                // last cycle's pick, one-hot
   logic           bb_q_cm02h;                // and the entry's pick the cycle before too
@@ -266,6 +301,7 @@ module miu_pass #(
   logic [NS*OW-1:0] qo_q_cm02h;
   logic [NS-1:0]    qx_q_cm02h;              // a re-ask, its id
   logic [NS*IW-1:0] qi_q_cm02h;
+  logic [NS*NS-1:0] qp_q_cm02h;              // a later pass's footprint
   logic           ws_q_cm02h;                // the walker's read, staged
   logic [LW-1:0]  wa_q_cm02h;
   logic [FW-1:0]  wf_q_cm02h;
@@ -279,6 +315,8 @@ module miu_pass #(
   logic [NS*EW-1:0] ce_q_cm02h;
   logic [NS-1:0]    cr_q_cm02h;
   logic [NS*IW-1:0] ci_q_cm02h;
+  logic [NS*NS-1:0] cp_q_cm02h;              // a later pass's footprint (MA rev 497)
+  logic [NS*(NS-1)/2-1:0] co_q_cm02h;        // (j, k), j < k: j loaded first
 
   // Room: the held candidates, the picks at the TLB and last cycle's pick
   // leave a register free.
@@ -398,6 +436,18 @@ module miu_pass #(
     pid_cm02h = '0;
     for (int k = 0; k < NS; k++) pid_cm02h |= {IW{px_q_cm02h[k]}} & xi_cm01h[k*IW +: IW];
   end
+  // The pick's footprint: the entry's, a re-ask's by its offered entry; a
+  // later pass's only (a re-ask's kind reads K_LATER).
+  logic [NS-1:0] pfp_cm02h;
+  always_comb begin
+    logic [NS-1:0] f;
+    f = '0;
+    for (int e = 0; e < NE; e++) f |= {NS{pk_q_cm02h[e]}} & fp_q_cm02h[e*NS +: NS];
+    for (int k = 0; k < NS; k++)
+      for (int e = 0; e < NE; e++)
+        f |= {NS{px_q_cm02h[k] && xe_cm01h[k*EW +: EW] == EW'(e)}} & fp_q_cm02h[e*NS +: NS];
+    pfp_cm02h = (pkd_cm02h == miu_kind_pkg::K_LATER) ? f : '0;
+  end
   logic [VW-1:0] vq_q_cm03h;
   logic vq_en_cm02h;
   assign vq_en_cm02h = pv_q_cm02h;
@@ -418,6 +468,7 @@ module miu_pass #(
         qo_q_cm02h[q*OW +: OW] <= pa_cm02h[OW-1:0];
         qx_q_cm02h[q]          <= |px_q_cm02h;
         qi_q_cm02h[q*IW +: IW] <= pid_cm02h;
+        qp_q_cm02h[q*NS +: NS] <= pfp_cm02h;
       end
     end
   end
@@ -427,12 +478,15 @@ module miu_pass #(
   logic [OW-1:0] ho_cm02h;
   logic          hx_cm02h;
   logic [IW-1:0] hi_cm02h;
+  logic [NS-1:0] hp_cm02h;
   always_comb begin
     hx_cm02h = '0;
     hi_cm02h = '0;
+    hp_cm02h = '0;
     for (int q = 0; q < NS; q++) begin
       hx_cm02h |= (qr_q_cm02h == SB'(q)) && qx_q_cm02h[q];
       hi_cm02h |= {IW{qr_q_cm02h == SB'(q)}} & qi_q_cm02h[q*IW +: IW];
+      hp_cm02h |= {NS{qr_q_cm02h == SB'(q)}} & qp_q_cm02h[q*NS +: NS];
     end
   end
   always_comb begin
@@ -530,14 +584,45 @@ module miu_pass #(
   logic [NS-1:0] lg_cm02h;                   // the register a grant's result loads
   assign lg_cm02h = !pg_q_cm02h ? '0 : wl_cm02h ? f1_cm02h : f0_cm02h;
   assign lr_cm02h = rl_cm02h ? lg_cm02h : '0;
-  // Taken: slot k free of a first pass, and its bank's credit gate passes.
-  logic [NS-1:0] tk_cm02h;
+  // Eligible: slot k free of a first pass, its footprint clear of every
+  // first pass's, and its bank's credit gate passes.
+  logic [NS-1:0] el_cm02h;
   always_comb begin
     for (int k = 0; k < NS; k++) begin
       logic [BW-1:0] b;
       b = cb_q_cm02h[k*BW +: BW];
-      tk_cm02h[k] = cv_q_cm02h[k] && !own_cm01h[k] && !used_cm01h[b] && ge2_cm01h[b];
+      el_cm02h[k] = cv_q_cm02h[k] && !own_cm01h[k] && !(|(cp_q_cm02h[k*NS +: NS] & own_cm01h)) &&
+                    !used_cm01h[b] && ge2_cm01h[b];
     end
+  end
+  // The full A1 gate among the candidates: cx[j][k], j older than k and
+  // their footprints meeting (flops alone); then NS-1 rounds, each fixing
+  // the next oldest.
+  logic [NS*NS-1:0] cx_cm02h;                // [k*NS + j]: j older, overlapping
+  always_comb begin
+    cx_cm02h = '0;
+    for (int k = 0; k < NS; k++)
+      for (int j = 0; j < NS; j++) begin
+        logic older;
+        if (j < k)      older = co_q_cm02h[j*NS - j*(j+1)/2 + (k-j-1)];
+        else if (j > k) older = !co_q_cm02h[k*NS - k*(k+1)/2 + (j-k-1)];
+        else            older = 1'b0;
+`ifdef CCV_CTL_PASS_OVER_PASS
+        older = 1'b0;   // control (test/miu/run-rtl.sh): no gate among the passes
+`endif
+        cx_cm02h[k*NS + j] = older && (|(cp_q_cm02h[j*NS +: NS] & cp_q_cm02h[k*NS +: NS]));
+      end
+  end
+  logic [NS-1:0] tk_cm02h;
+  always_comb begin
+    logic [NS-1:0] t;
+    t = el_cm02h;
+    for (int r = 1; r < NS; r++) begin
+      logic [NS-1:0] u;
+      for (int k = 0; k < NS; k++) u[k] = el_cm02h[k] && !(|(cx_cm02h[k*NS +: NS] & t));
+      t = u;
+    end
+    tk_cm02h = t;
   end
   logic [LW-1:0] hpa_cm02h;                   // the hit's PA line and fold
   logic [FW-1:0] hpf_cm02h;
@@ -558,6 +643,19 @@ module miu_pass #(
       tq_q_cm03h <= rst_r01h ? '0 : tk_cm02h;
     end
   end
+  // The candidates' age: a loaded register is the youngest; of two loaded
+  // together (the walker's and a hit's), the lower. It changes only on a
+  // load, so its gate is a load's (6 flops, under 8: the module's 2%).
+  logic co_en_cm02h;
+  assign co_en_cm02h = pg_q_cm02h || ws_q_cm02h;
+  logic [NS-1:0] ld_cm02h;                   // register k loads
+  assign ld_cm02h = lw_cm02h | lr_cm02h;
+  always_ff @(posedge miu_core_clk) begin
+    if (co_en_cm02h)
+      for (int j = 0; j < NS; j++)
+        for (int k = j + 1; k < NS; k++)
+          co_q_cm02h[j*NS - j*(j+1)/2 + (k-j-1)] <= ld_cm02h[k] || (co_q_cm02h[j*NS - j*(j+1)/2 + (k-j-1)] && !ld_cm02h[j]);
+  end
   for (genvar k = 0; k < NS; k++) begin : g_c
     logic c_en_cm02h;
     // A free register loads whenever a result or the walker may land (CG-5:
@@ -574,6 +672,7 @@ module miu_pass #(
         ce_q_cm02h[k*EW +: EW] <= lw_cm02h[k] ? '0 : he_cm02h;
         cr_q_cm02h[k]          <= !lw_cm02h[k] && hx_cm02h;
         ci_q_cm02h[k*IW +: IW] <= hi_cm02h;
+        cp_q_cm02h[k*NS +: NS] <= lw_cm02h[k] ? '0 : hp_cm02h;
       end
     end
   end
@@ -596,6 +695,19 @@ module miu_pass #(
   `CCV_ASSERT(pg_owed, !(pg_q_cm02h && ni_q_cm02h == '0))
   // The walker sends no read while one is staged.
   `CCV_ASSERT(walk_one, !(wl_q_cm01h && ws_q_cm02h))
+  // The full A1 gate: no two taken share a section, nor one a first pass's.
+  function automatic logic fp_clash(input logic [NS-1:0] t, input logic [NS*NS-1:0] cp, input logic [NS-1:0] own);
+    logic [NS-1:0] acc;
+    acc = own;
+    fp_clash = 1'b0;
+    for (int k = 0; k < NS; k++)
+      if (t[k]) begin
+        fp_clash = fp_clash || (|(cp[k*NS +: NS] & acc));
+        acc |= cp[k*NS +: NS];
+      end
+  endfunction
+  // (Control pass-over-pass, CCV_CTL_PASS_OVER_PASS, must trip it.)
+  `CCV_ASSERT(a1_fp, !fp_clash(tk_cm02h, cp_q_cm02h, own_cm01h))
   // A pick is one entry, and one that asked.
   `CCV_ASSERT(pick_one, $onehot0(pn_cm02h) && ((pn_cm02h & ~(rg_cm01h | rf_cm01h | rd_cm01h)) == '0))
   // A re-ask pick is one quarter, offering, and never with an entry's.
