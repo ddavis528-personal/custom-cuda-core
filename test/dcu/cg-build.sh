@@ -87,8 +87,9 @@ case "$unit" in
     vl dcu_bstd "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" \
       "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" \
       "$PWD/rtl/dcu/dcu_bstd.sv" "$PWD/test/dcu/bstd_tb.cpp" ;;
-  dcu_bstm|dcu_bstm_nf|dcu_bstm_wh)   # the store merge; its controls: no correction, the mask ignored
-    case "$unit" in dcu_bstm_nf) d="+define+CCV_CTL_BSTM_NOFIX" ;; dcu_bstm_wh) d="+define+CCV_CTL_BSTM_WHOLE" ;; *) d="" ;; esac
+  dcu_bstm|dcu_bstm_nf|dcu_bstm_wh|dcu_bstm_cm)   # the store merge; its controls: no correction, the mask ignored, a re-read merged
+    case "$unit" in dcu_bstm_nf) d="+define+CCV_CTL_BSTM_NOFIX" ;; dcu_bstm_wh) d="+define+CCV_CTL_BSTM_WHOLE" ;;
+      dcu_bstm_cm) d="+define+CCV_CTL_BSTM_CR_MERGE" ;; *) d="" ;; esac
     vl dcu_bstm "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bstm.sv" "$PWD/test/dcu/bstm_tb.cpp" ;;
   dcu_wb|dcu_wb_nf|dcu_wb_fx)   # the writeback buffers; its controls: no correction, fixed-priority offers

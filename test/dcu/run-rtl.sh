@@ -76,9 +76,11 @@
 #            read's grant cycle), caught by bstd_free_read
 #   dcu_bstm: test/dcu/bstm_tb.cpp, one bank's store merge (each word
 #            corrected, the store's bytes over it, encoded; the UE and CE),
-#            and its controls nofix (CCV_CTL_BSTM_NOFIX) and whole
-#            (CCV_CTL_BSTM_WHOLE), which must fail, and close (two merge
-#            reads a cycle apart), caught by bstm_gap
+#            and a CE re-read through it unmerged (MA rev 498 (3)(v)),
+#            and its controls nofix (CCV_CTL_BSTM_NOFIX), whole
+#            (CCV_CTL_BSTM_WHOLE) and crmerge (CCV_CTL_BSTM_CR_MERGE), which
+#            must fail, and close (two reads a cycle apart), caught by
+#            bstm_gap
 #   dcu_wb: test/dcu/wb_tb.cpp, the writeback buffers (offers round robin
 #            over the banks with a victim, the read, each word corrected,
 #            the UE's free, sends and the wait bound), and its controls
@@ -303,6 +305,8 @@ test/dcu/cg-build.sh dcu_bstm_nf "$B/dcu_bstm_nf" >"$B/dcu_bstm_nf.build.log" 2>
 control dcu_bstm_nf nofix
 test/dcu/cg-build.sh dcu_bstm_wh "$B/dcu_bstm_wh" >"$B/dcu_bstm_wh.build.log" 2>&1
 control dcu_bstm_wh whole
+test/dcu/cg-build.sh dcu_bstm_cm "$B/dcu_bstm_cm" >"$B/dcu_bstm_cm.build.log" 2>&1
+control dcu_bstm_cm crmerge
 # Two merge reads a cycle apart (the bench's bctl breaks the cadence): the
 # assertion catches it.
 asserts close dcu_bstm bstm_gap --control close --seed 1
