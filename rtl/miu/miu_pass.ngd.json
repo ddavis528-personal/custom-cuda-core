@@ -42,6 +42,24 @@
       "by": "MA",
       "date": "2026-11-30",
       "why": "miu_ids' re-ask offer valid, straight from its (* keep *) xvo_q flop; arrival 2.0, as every other flop-driven input MA has set (revs 309, 316): 17.7 to flops, 19.7 with it (MA tab rev 317, re:MI-87 (a))"
+    },
+    "own_cm01h": {
+      "arrival": 2.0,
+      "by": "MA (MA rev 499, MI-181)",
+      "date": "2026-12-11",
+      "why": "Straight from a flop, miu_pair's own_q_cm04h; arrival 2.0, as every other flop-driven input MA has set. The full A1 gate (MA rev 497, MIU tab rev 328) reads it 15.1 later, 17.1 in all (MI-181)."
+    },
+    "ge2_cm01h": {
+      "arrival": 2.0,
+      "by": "MA (MA rev 499, MI-181)",
+      "date": "2026-12-11",
+      "why": "Straight from a flop, miu_cred's ge2_q_cm07h; arrival 2.0, as every other flop-driven input MA has set. The full A1 gate (MA rev 497, MIU tab rev 328) reads it 16.7 later, 18.7 in all (MI-181)."
+    },
+    "xe_cm01h": {
+      "arrival": 2.0,
+      "by": "MA (MA rev 499, MI-181)",
+      "date": "2026-12-11",
+      "why": "Straight from a flop, miu_ids' offer flop xr_q_cm06h; arrival 2.0, as every other flop-driven input MA has set. The full A1 gate (MA rev 497, MIU tab rev 328) reads it 14.3 later, 16.3 in all (MI-181)."
     }
   }
 }
