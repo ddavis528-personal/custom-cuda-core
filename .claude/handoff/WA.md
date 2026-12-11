@@ -74,13 +74,33 @@ this is only what is live.
   A conflict SW names in a WA branch is WA's to settle. No release for 36 h: only TI may run the
   integrator sweep, never right after a usage-limit outage; WA never sweeps (TI-715). Process: docs/sweep-integrator.md. Until SWEEP-1, as now.
 
-## Bookmarks (tab revs read, 2026-12-10)
-DA 141, AR 507, OA 627, IS 215, TI 762, OI 536, CP 168, RA 210, RI 130, MA 491, MI 197,
-DI 219, Conventions 24, WA 128, WI 88, PI 22, SW 18 (tab 8e904ad0-1626). RAU tab 178.
-IN has a tab but no roster entry yet: find its node from the outline at the next sweep.
+## Bookmarks (tab revs read, 2026-12-11)
+DA 142, AR 508, OA 634, IS 216, TI 766, OI 545, CP 169, RA 213, RI 136, MA 500, MI 206,
+DI 223, Conventions 24, WA 136, WI 93, PI 28, SW 20 (tab 8e904ad0-1626), IN 18 (tab node
+a6dde2ca-33a6, no roster entry). RAU tab 180, PCA tab 94. SWEEP-5 (7c186691) merged 12-11.
+Friday pings 12-11: pongs sent to IS, DI, AR, OA, TI, OI, CP, RA, RI, MA (DI pinged twice,
+answered once). WA's own pings sent 12-11 (see the sweep's report).
 Sweep reader lesson: search rows' text for WA too, not only Needs (OI-320 (5) was missed).
 
 ## Open work, most urgent first
+0000. Rulings this period (folded from the scratchpad, 12-11):
+   - WI-65 (WA rev 129): rau_ctx v2 (880252f19, WI-local) fails depth: 79.5 NGD f2f,
+     outputs 23-30 vs 12, credits 50-75 vs 7; 3,767 flops. WA grilled G1-G6 (option D =
+     write-through + eligibility flops + in-flight mask). Part 1 (WI rev 92): chain serial
+     in decide() order (V 25, age 13, demote 15, alloc/sync/mig 12-17, pick 10 = 81);
+     DECISION_LAT 1/2 costs <=0.8% (stream/contend gain). V-64 (restore-allocate > 5 cyc)
+     fails on stream and contend even at n=0: ask WI whether raised. Part 2 (G1, G3, G5)
+     pending; then rule D vs B vs split (state + decision modules), write the RAU tab.
+   - PI-14 closed: R as an order (WA revs 133-134; PCA tab 92; RAU tab 179-180): every
+     migration's rau_pca_mig <= 2 cycles after rcu/fet mig. WI b5a971992, PI 774980f5.
+     TI asked for the check-kernel control of CCV_MUT_PCA_LATE.
+   - PI-13 (WA revs 131-136; PCA tab 91-94): restore bound 16*max(K,8/F)+max(8,F*K),
+     K = OOE idle-R <= 4 (OA 590), S = 1 (RA-213) -> 80. TI-703 asked for
+     CCV_OOE_IDLE_R_K = 4 and CCV_PCA_RESTORE_BOUND = 80 (derive): waiting on TI.
+   - RI-102 (fyi): PCA credit waits add <= 13 cyc to a demotion, 3 to a restore: check
+     against the demotion-done bound at the PCA tab fold. RI-103: RCU kill-row timing.
+   - TI-776 (fyi): with the PCA model default, RCU lockstep diverges on the stub RAU's
+     at:N runs (all warps demoted at once); TI keeps the stub until RI answers. Watch it.
 000. RAU Phase 2, WA's top task. Partition is in the RAU tab ('RTL partition
    (Phase 2)', revs 158-168): rau_intake, rau_admit, rau_ctx, rau_kill.
    WI builds module by module and asks per module; WA grills, rules in WA's

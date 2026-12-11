@@ -379,6 +379,11 @@ tab, not a copy. In outline:
       held cwic. A warp launched or restored after a lower sibling exited
       must then carry a wrong `warp_in_cta`, which the test
       cwic-after-exit catches (re:WI-64, WA rev 128).
+    - `CCV_MUT_PCA_LATE` (rau_ctx): `ccv_rau_pca_mig` valid is held 3
+      cycles past the RCU and FET migration commands of the same migration,
+      one past the 2-cycle order PI-14 set (R as an order, WA revs 133-134,
+      RAU tab 180); the RTL assertion `pca_mig_order` catches it (b5a971992).
+      The model's knob `CCV_RAU_PCA_LAG` is clean at 2 and caught at 3.
 
   Never weaken a control to get green. A control that stops failing is a
   finding, and gets a row.
