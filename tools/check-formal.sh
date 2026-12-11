@@ -198,6 +198,9 @@ flatten
 $keep
 select -assert-min 1 t:\$assert t:\$check r:FLAVOR=assert %i %u
 chformal -cover -remove
+# No clock to lower its immediate asserts (async2sync and clk2fflogic do
+# in the other flows), so lower them here: write_aiger takes no \$check.
+chformal -lower
 setundef -undriven -anyseq
 setattr -unset keep
 opt -full

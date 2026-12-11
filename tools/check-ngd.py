@@ -1034,9 +1034,9 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     # NGD-7's paths from each register, to the flops and to each output,
     # likewise from the better of the two maps (OI-45: ooe_rs's dep reads
     # 14.96 on map, 11.74 on map -r), but only where map -r's netlist itself
-    # meets NGD-1 as well as map's does (take_map_r): then one netlist meets
-    # NGD-1 and NGD-7 together, and only area recovery stretched the
-    # register's off-critical paths.
+    # meets NGD-1 as well as map's does, or within the stage (take_map_r):
+    # then one netlist meets NGD-1 and NGD-7 together, and only area
+    # recovery stretched the register's off-critical paths.
     t.q_flop_area, t.q_out_area, t.rr_r = t.q_flop, t.q_out, tr.rr
     t.q_flop_r, t.q_out_r = tr.q_flop, tr.q_out
     # NGD-2's output ready times the same, on the same condition (OI-68:
@@ -3520,28 +3520,28 @@ def selftest():
     expect(all(u.t.ir[p] == min(u.t.ir_area[p], u.t.ir_r.get(p, u.t.ir_area[p]))
                for u in fx.values() for p in u.t.ir),
            "an input's NGD-3 depth is not the shorter of its two maps")
-    #     NGD-7 the same, per register, wherever map -r is no worse flop to
-    #     flop; and the area map's alone wherever it is worse.
+    #     NGD-7 the same, per register, wherever take_map_r takes map -r; and
+    #     the area map's alone wherever it does not.
     wrong = []
     for u in fx.values():
         t = u.t
-        rbetter = t.rr_r <= t.rr + EPS
+        rbetter = take_map_r(t.rr, t.rr_r)
         for q, v in t.q_flop.items():
             a, r = t.q_flop_area[q], t.q_flop_r.get(q, t.q_flop_area[q])
             if v != (min(a, r) if rbetter else a):
                 wrong.append("%s %s: %.2f (area %.2f, -r %.2f%s)" % (
-                    u.name, q, v, a, r, "" if rbetter else ", -r worse flop to flop"))
+                    u.name, q, v, a, r, "" if rbetter else ", -r over both map's flop to flop and the stage"))
     expect(not wrong, "a register's NGD-7 depth is not the rule's: %s" % "; ".join(wrong[:3]))
     #     NGD-2 the same, per output (OI-68).
     wrong = []
     for u in fx.values():
         t = u.t
-        rbetter = t.rr_r <= t.rr + EPS
+        rbetter = take_map_r(t.rr, t.rr_r)
         for o, v in t.ro.items():
             a, r = t.ro_area[o], t.ro_r.get(o, t.ro_area[o])
             if v != (min(a, r) if rbetter else a):
                 wrong.append("%s %s: %.2f (area %.2f, -r %.2f%s)" % (
-                    u.name, o, v, a, r, "" if rbetter else ", -r worse flop to flop"))
+                    u.name, o, v, a, r, "" if rbetter else ", -r over both map's flop to flop and the stage"))
     expect(not wrong, "an output's NGD-2 ready time is not the rule's: %s" % "; ".join(wrong[:3]))
     # 2. Within every default: nothing. An input wired straight to an
     #    output, timed as a wire, is still NGD-5 (Daniel, 2026-10-18).
