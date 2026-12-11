@@ -6,11 +6,18 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 
 ## Working rules beyond CLAUDE.md
 - Base is ce6eb9b3 (ti-rau1, TI-697), fast-forwarded to WA's bf85ebcb
-  (handoff docs). Merge others with `tools/sweep-merge.sh`, never plain
-  `git merge` (a fast-forward is fine).
-- Push only via `CCV_PUSH_BRANCHES=ccr-5f99894c-6m6fgl tools/gate-push.sh`,
-  then `tools/gate-wait.sh` as a background task. Never ungated; the Stop
-  hook's "unpushed commits" nag is not a reason to bypass the gate.
+  (handoff docs). IN-18 (Daniel, 2026-12-11): at the daily read, if the
+  branch lacks the source commit the newest SWEEP-n (SW tab) names, git
+  fetch origin release (or the source's branch) and merge THAT COMMIT with a
+  merge commit, never rebase/force-push; never sweep every branch. Settle a
+  conflict in WI's own files; another agent's file is theirs: abort, raise a
+  row naming them. Merge a peer's branch only when its pushed work bears on WI's.
+- Push only via `CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-5f99894c-6m6fgl tools/gate-push.sh`,
+  then `tools/gate-wait.sh` as a background task (timeout 7200000; exit 3 rerun,
+  4 rerun the push with CCV_RESUME=1, 1 gate-triage). Never `tools/regen.sh` +
+  `tools/verify.sh` by hand, never `verify.sh --changed` by hand, never
+  `--full` for an ordinary push. Never ungated; the Stop hook's "unpushed
+  commits" nag is not a reason to bypass the gate.
 - 4 cores / 15 GB: gate with `CCV_JOBS=2` (WA: 4 jobs OOMed check-cg).
   Nothing heavy beside a gate. Toolchain not yet installed in this container.
 - Own only sim/rau/, test/rau/, rtl/rau/, WI tab. Schema/params/tools/stubs/
@@ -31,8 +38,11 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   model reads state 2 cycles old, measure cost in sim/rau first). Default: WI
   measures B in sim/rau. Bench green: 0 mismatches, 6 controls + mutant caught,
   conc0 passes, lint 0.
-- SWEEP-4 merged and pushed (21660dd37, RESUMED SCOPED PASS). Weekly pings from
-  IS and DI answered (2026-12-11).
+- SWEEP-4 merged and pushed (21660dd37, RESUMED SCOPED PASS). SWEEP-5 (SW rev 20,
+  release f3e630e4, source 7c186691; WI left out on rtl/cg-waivers.json) merged
+  clean on 2026-12-11. Weekly pings from IS and DI answered (2026-12-11).
+- IN-18 done: daily task prompt replaced (trig_01XsWJno7bTUzH42yUUW3P2x, Daniel
+  approved), handoff fixed; WI tab re:IN-18 rev 90 (+ follow-up row).
 - Next row (WI-66): fallbackCount from the start-of-cycle order (model
   alignment), measured S1/cm32/cm128.
 - WA ruled re:WI-62 (WA rev 125, RAU tab 174): X2 (reserve at end of t+2 from rau_ctx's adm_v capture, no adm_ld);
@@ -259,7 +269,7 @@ WI tab a6f35a42-72ad (WA made it); roster WI line on WA's branch.
    SWEEP-1 (SW tab 8e904ad0-1626 rev 7, session_01QPk2jvf6wULgurojSgKGjW):
    release 1a74c7d9, source 99914fa7; WI merged it (c36a21d0). FROM NOW ON:
    no repo sweep of WI's own; each daily run merges the newest SWEEP-n
-   source (tools/sweep-merge.sh), settles WI's dropped branch if any, and
+   source commit (IN-18: plain merge commit), settles WI's dropped branch if any, and
    pushes with the scoped gate. notice.py cannot parse SWEEP-n (SW-4).
    MI-149/150 kill hangs: TI's 3273ca2f fixed both stubs; all 14 reruns
    (model+stub) clean, WI rev 42 re:TI-734. Closed for WI.
