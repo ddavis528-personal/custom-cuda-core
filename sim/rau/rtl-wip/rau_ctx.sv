@@ -330,7 +330,7 @@ module rau_ctx #(
   end
 
   // ---- State: the rows (each holds V of the cycle before) --------------------
-  logic [2:0]      cst_q_ca02h  [NW];
+  (* fsm_encoding = "none" *) logic [2:0] cst_q_ca02h [NW];   // 3 bits a row: no FSM recode (re:WI-65 G6)
   logic [WT1-1:0]  ct1_q_ca02h  [NW];
   logic [WPL-1:0]  cpl_q_ca02h  [NW];
   logic [WSL-1:0]  ccta_q_ca02h [NW];      // written at admc (X2)
