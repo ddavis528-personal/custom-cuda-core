@@ -39,14 +39,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 Plan (docs/dcu-impl.md section 5): the modules MA has specified, in order.
 Blocked: dcu_err (DI-75: ccv_common_err N=64 waits on MA/AR and TI) and the
 ccv_dcu assembly (2d).
-0. PUSH IN FLIGHT: scoped gate on the bundle over e56c19277 (pushed):
-   dcu_wake (+bench, control nowb), unit test park-ce-unmerged-drop with
-   its pin checks and controls dcu-park-ce-unmerged-kept and
-   ce-drop-keeps-pin (MI-185 (5), MA rev 504/506). The sweep source
-   13c2c8b74 is NOT merged: its MIU A1 default (986672bb7) fails TI's
-   check-kernel row "coremark128, a CE on a parked line" (drop 0; with
-   CCV_MIU_A1_FP=0, 9). DI-184 asks TI to pin or retire it; merge after.
-   Repro: scratchpad/cm7.sh (bg-run). Merged copy: gate-scratch/DI-main.
+0. Pushed 977829bd0 (dcu_wake; unit test park-ce-unmerged-drop with
+   controls dcu-park-ce-unmerged-kept and ce-drop-keeps-pin). NEXT: merge
+   sweep source 13c2c8b74 (merged copy: gate-scratch/DI-merged) once TI-779
+   lands (cm128 CE kernel row drops the unmerged bin, cites dcu_test.cpp;
+   the A1 default 986672bb7 makes the row fail without it). An hourly
+   send_later check watches for it. Repro: scratchpad/cm7.sh (bg-run).
 1. DONE except the RTL items below: MA rev 498 (on DI-178), in order: (1)(b) price CCV_DCU_GAP=6 in
    the model (S1, cm128, store-heaviest kernel), recompute RSP_STAGE_BOUND
    (gap+2, FILL_AGE+gap+1) and STORE_READ_BOUND; if within 0.2% S1/0.5%
