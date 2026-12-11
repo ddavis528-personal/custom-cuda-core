@@ -13,6 +13,9 @@ cd "$(dirname "$0")/../.."
 # Yosys through TI's shim: a warning that means the netlist is not the RTL
 # fails the run (tools/check-yosys-strict.sh, OI-44).
 export PATH="$PWD/tools/shim:$PATH"
+# Every read is the gate's own read_slang (tools/ccv_slang.py, IN-25):
+# --synth for a synthesis read, else FORMAL defined as the -formal reads had it.
+rd() { python3 tools/ccv_slang.py "$@"; }
 pkg=rtl/generated/ccv_params_pkg.sv
 val() { sed -n "s/.*localparam int $1 = \([0-9]*\);.*/\1/p" "$pkg"; }
 n_rcu=$(val CCV_P_RS_RCU) n_miu=$(val CCV_P_RS_MIU) secs=$(val CCV_SECTIONS) pipes=$(val CCV_MIU_PIPES)
@@ -28,7 +31,7 @@ ungate() {
 # footprint AND; the issued mask is the caller's)
 for cfg in "pick_rcu $n_rcu $((secs + 1)) 9.1" "pick_miu $n_miu $pipes 7.7"; do
   set -- $cfg
-  yosys -q -p "read_verilog -sv rtl/ooe/ooe_pick.sv; chparam -set N $2 -set R $3 ooe_pick;
+  yosys -q -p "$(rd --synth --top ooe_pick -G N=$2 -G R=$3 rtl/ooe/ooe_pick.sv);
                synth -flatten -top ooe_pick; write_blif $out/$1.blif"
   line=$(yosys-abc -c "read_blif $out/$1.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
   d=$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')
@@ -38,7 +41,7 @@ done
 # ooe_ready over both classes: the estimate's logic terms are the cell
 # select and dependency gate (3.5) and the row-wide AND (5.6).
 n=$((n_rcu + n_miu))
-yosys -q -p "read_verilog -sv rtl/ooe/ooe_ready.sv; chparam -set N $n ooe_ready;
+yosys -q -p "$(rd --synth --top ooe_ready -G N=$n rtl/ooe/ooe_ready.sv);
              synth -flatten -top ooe_ready; write_blif $out/ready.blif"
 line=$(yosys-abc -c "read_blif $out/ready.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
 d=$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')
@@ -46,8 +49,8 @@ l=$(echo "$line" | sed -n 's/.*lev = *\([0-9]*\).*/\1/p')
 printf '  %-10s %3s entries, 4 wake lines: %5s NGD in %s levels (estimate 9.1)\n' ready "$n" "$d" "$l"
 # ooe_age at the larger class, with its allocation ports: no estimate in
 # OA-1 (the update is off select's loop); it must fit a stage.
-yosys -q -p "read_verilog -sv -formal -Irtl/include -Irtl/generated rtl/ccv_assert_pkg.sv rtl/ooe/ooe_age.sv;
-             chparam -set N $n_rcu ooe_age; chformal -remove; synth -flatten -top ooe_age;
+yosys -q -p "$(rd --top ooe_age -G N=$n_rcu rtl/ccv_assert_pkg.sv rtl/ooe/ooe_age.sv);
+             chformal -remove; synth -flatten -top ooe_age;
              write_json $out/age.json"; ungate $out/age
 line=$(yosys-abc -c "read_blif $out/age.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
 d=$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')
@@ -59,8 +62,7 @@ printf '  %-10s %3s entries, 4 ports:     %5s NGD in %s levels (no estimate; one
 # (DA's response OI-39).
 slots=$(val CCV_TIER1_WARPS) decq=$(val CCV_P_DECQ) decq_warp=$(val CCV_P_DECQ_WARP_MAX) width=$(val CCV_ISSUE_WIDTH)
 uops=$(python3 -c "import json; print(next(c['rate'] for c in json.load(open('schema/interfaces.json'))['channels'] if c['name'] == 'ccv_dec_ooe_uop'))")
-yosys -q -p "read_verilog -sv -formal -Irtl/include -Irtl/generated rtl/ccv_assert_pkg.sv rtl/ooe/ooe_decq.sv;
-             chparam -set S $slots -set Q $decq -set D $decq_warp -set E $uops -set R $width -set P 16 ooe_decq;
+yosys -q -p "$(rd --top ooe_decq -G S=$slots -G Q=$decq -G D=$decq_warp -G E=$uops -G R=$width -G P=16 rtl/ccv_assert_pkg.sv rtl/ooe/ooe_decq.sv);
              chformal -remove; synth -flatten -top ooe_decq; write_json $out/decq.json"; ungate $out/decq
 line=$(yosys-abc -c "read_blif $out/decq.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
 d=$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')
@@ -73,8 +75,7 @@ fl_buf=$(sed -n 's/.*unsigned fl_buf = \([0-9]*\);.*/\1/p' sim/ooe/ooe_core.h)
 fl_banks=$(sed -n 's/.*unsigned fl_banks = \([0-9]*\);.*/\1/p' sim/ooe/ooe_core.h)
 for cfg in "freelist_g $phys" "freelist_p $preds"; do
   set -- $cfg
-  yosys -q -p "read_verilog -sv -formal -Irtl/include -Irtl/generated rtl/ccv_assert_pkg.sv rtl/common/ccv_common_csa.sv rtl/ooe/ooe_freelist.sv;
-               chparam -set N $2 -set A $width -set B $fl_buf -set K $fl_banks ooe_freelist;
+  yosys -q -p "$(rd --top ooe_freelist -G N=$2 -G A=$width -G B=$fl_buf -G K=$fl_banks rtl/ccv_assert_pkg.sv rtl/common/ccv_common_csa.sv rtl/ooe/ooe_freelist.sv);
                chformal -remove; synth -flatten -top ooe_freelist; write_json $out/$1.json"; ungate $out/$1
   line=$(yosys-abc -c "read_blif $out/$1.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
   d=$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')
@@ -85,8 +86,7 @@ done
 # values; run-rtl.sh passes the same): no estimate in OA-1, whose ready
 # stage takes the lines from flops ("wake generation is registered timers,
 # off this path"); the timers' own update must fit a stage.
-yosys -q -p "read_verilog -sv -formal -Irtl/include -Irtl/generated rtl/ccv_assert_pkg.sv rtl/generated/ccv_params_pkg.sv rtl/ooe/ooe_confirm.sv rtl/ooe/ooe_wake.sv;
-             chparam -set N $n ooe_wake;
+yosys -q -p "$(rd --top ooe_wake -G N=$n rtl/ccv_assert_pkg.sv rtl/generated/ccv_params_pkg.sv rtl/ooe/ooe_confirm.sv rtl/ooe/ooe_wake.sv);
              chformal -remove; synth -flatten -top ooe_wake; write_json $out/wake.json"; ungate $out/wake
 line=$(yosys-abc -c "read_blif $out/wake.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
 d=$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')
@@ -95,8 +95,7 @@ printf '  %-10s %3s timers, 4 lines:     %5s NGD in %s levels (budget 25)\n' wak
 # ooe_confirm over both classes: one cancel hop and one level of
 # confirmation a cycle, each a row-wide OR over the dependency matrix. No
 # estimate in OA-1; it must fit a stage.
-yosys -q -p "read_verilog -sv -formal -Irtl/include -Irtl/generated rtl/ccv_assert_pkg.sv rtl/ooe/ooe_confirm.sv;
-             chparam -set N $n ooe_confirm;
+yosys -q -p "$(rd --top ooe_confirm -G N=$n rtl/ccv_assert_pkg.sv rtl/ooe/ooe_confirm.sv);
              chformal -remove; synth -flatten -top ooe_confirm; write_json $out/confirm.json"; ungate $out/confirm
 line=$(yosys-abc -c "read_blif $out/confirm.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
 d=$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')
@@ -112,8 +111,8 @@ for cfg in "rs rtl/ooe/ooe_rs.sv ooe_rs" "rs_confirm rtl/ooe/ooe_confirm.sv rtl/
   name=$1; shift
   top=${!#}
   files=${*%$top}
-  yosys -q -p "read_verilog -sv -formal -Irtl/include -Irtl/generated rtl/ccv_assert_pkg.sv $files;
-               chparam -set N $n -set NR $n_rcu -set A $width $top; hierarchy -top $top; flatten; chformal -remove;
+  yosys -q -p "$(rd --top $top -G N=$n -G NR=$n_rcu -G A=$width rtl/ccv_assert_pkg.sv $files);
+               hierarchy -top $top; flatten; chformal -remove;
                synth -flatten -top $top; attrmap -remove init; write_json $out/$name.json"; ungate $out/$name
   line=$(yosys-abc -c "read_blif $out/$name.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
   d=$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')
@@ -126,10 +125,10 @@ done
 # first stage (the design doc's Scheduler timing estimate) is this and the
 # free-list grant, read from the candidate buffer's head.
 read -r rat_g _ < <(python3 test/ooe/rat-params.py)
-rat_set=$(echo "$rat_g" | tr ',' '\n' | sed -n 's/^-G\([A-Z]*\)=\(.*\)$/-set \1 \2/p' | tr '\n' ' ')
+rat_set=$(echo "$rat_g" | tr ',' '\n' | sed -n 's/^-G\([A-Z]*\)=\(.*\)$/-G \1=\2/p' | tr '\n' ' ')
 rat_src="rtl/ccv_assert_pkg.sv rtl/ooe/ooe_rat.sv test/ooe/ooe_ratread.sv test/ooe/ooe_rat_read.sv"
-yosys -q -p "read_verilog -sv -formal -Irtl/include -Irtl/generated $rat_src;
-             chparam $rat_set ooe_rat_read; hierarchy -top ooe_rat_read;
+yosys -q -p "$(rd --top ooe_rat_read $rat_set $rat_src);
+             hierarchy -top ooe_rat_read;
              chformal -remove; synth -flatten -top ooe_rat_read; write_json $out/rat.json"; ungate $out/rat
 line=$(yosys-abc -c "read_blif $out/rat.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
 d=$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')
@@ -139,8 +138,7 @@ printf '  %-10s %3s slots, %s ports:       %5s NGD in %s levels (budget 25)\n' r
 # the memop order check as a row-wide OR over the age matrix, the copy)
 # and the two picks. OA-1's select stage is 17.6 NGD with a 3.0 flop, so
 # 14.6 of logic, with ready taken from a flop.
-yosys -q -p "read_verilog -sv rtl/ooe/ooe_pick.sv rtl/ooe/ooe_select.sv;
-             chparam -set N $n -set NR $n_rcu -set S $slots ooe_select; synth -flatten -top ooe_select;
+yosys -q -p "$(rd --synth --top ooe_select -G N=$n -G NR=$n_rcu -G S=$slots rtl/ooe/ooe_pick.sv rtl/ooe/ooe_select.sv); synth -flatten -top ooe_select;
              write_blif $out/select.blif"
 line=$(yosys-abc -c "read_blif $out/select.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
 d=$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')

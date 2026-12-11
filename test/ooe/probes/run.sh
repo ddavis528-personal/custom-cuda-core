@@ -48,33 +48,35 @@ cd "$(dirname "$0")/../../.."
 export PATH="$PWD/tools/shim:$PATH"
 out=build/ooe-rtl/probes
 mkdir -p "$out"
-# file, module, chparam arguments, label
+# file, module, top parameters (K=V, comma-separated), label. The read is
+# the gate's own read_slang (tools/ccv_slang.py, IN-25), a synthesis read.
 while read -r f m p label; do
   [ -n "$f" ] || continue
   [ "$p" = "-" ] && p=""
   # A probe built on il_probe (ilfin, ilsr, fitsgo) reads it too.
   extra=""; grep -q "il_probe #" "test/ooe/probes/$f" && extra="test/ooe/probes/il_probe.sv"
-  yosys -q -p "read_verilog -sv $extra test/ooe/probes/$f; ${p:+chparam ${p//,/ } $m;} synth -flatten -top $m;
+  g=""; for kv in ${p//,/ }; do g+=" -G $kv"; done
+  yosys -q -p "$(python3 tools/ccv_slang.py --synth --top $m $g $extra test/ooe/probes/$f); synth -flatten -top $m;
                abc -g AND,NAND,OR,NOR,XOR,XNOR,MUX; opt_clean; write_blif $out/$label.blif" 2>&1 |
     grep -v "Replacing memory" || true
   line=$(yosys-abc -c "read_blif $out/$label.blif; read_library tools/ngd.genlib; strash; dch; map; print_stats" 2>&1 | tail -1)
   printf '  %-24s %5s NGD\n' "$label" "$(echo "$line" | sed -n 's/.*delay = *\([0-9.]*\).*/\1/p')"
 done <<'T'
-go_probe.sv    go_probe    -set,TWO,0   go-one-warp
-go_probe.sv    go_probe    -set,TWO,1   go-two-warps
-steer_probe.sv steer_probe -set,TWO,0   steer-one-warp
-steer_probe.sv steer_probe -set,TWO,1   steer-two-warps
-il_probe.sv    il_probe    -set,OUT,0   interleave-take
-il_probe.sv    il_probe    -set,OUT,1   interleave-steer
-ovr_probe.sv   ovr_probe   -set,WARP,0  override
-ovr_probe.sv   ovr_probe   -set,WARP,1  override-warp
+go_probe.sv    go_probe    TWO=0   go-one-warp
+go_probe.sv    go_probe    TWO=1   go-two-warps
+steer_probe.sv steer_probe TWO=0   steer-one-warp
+steer_probe.sv steer_probe TWO=1   steer-two-warps
+il_probe.sv    il_probe    OUT=0   interleave-take
+il_probe.sv    il_probe    OUT=1   interleave-steer
+ovr_probe.sv   ovr_probe   WARP=0  override
+ovr_probe.sv   ovr_probe   WARP=1  override-warp
 ex2_probe.sv   ex2_probe   -            exact-two-warps-take
 exi_probe.sv   exi_probe   -            exact-interleave-take
-ild_probe.sv   ild_probe   -set,OUT,0   deficit-front-take
-ild_probe.sv   ild_probe   -set,OUT,1   deficit-front-lanes
-ilfin_probe.sv ilfin_probe -set,OUT,0   registered-go-take
-ilfin_probe.sv ilfin_probe -set,OUT,1   registered-go-lanes
-fitsgo_probe.sv fitsgo_probe -set,OUT,0 fits-in-cycle-take
-fitsgo_probe.sv fitsgo_probe -set,OUT,1 fits-in-cycle-lanes
+ild_probe.sv   ild_probe   OUT=0   deficit-front-take
+ild_probe.sv   ild_probe   OUT=1   deficit-front-lanes
+ilfin_probe.sv ilfin_probe OUT=0   registered-go-take
+ilfin_probe.sv ilfin_probe OUT=1   registered-go-lanes
+fitsgo_probe.sv fitsgo_probe OUT=0 fits-in-cycle-take
+fitsgo_probe.sv fitsgo_probe OUT=1 fits-in-cycle-lanes
 rowbyp_probe.sv rowbyp_probe -           row-bypass-ready
 T
