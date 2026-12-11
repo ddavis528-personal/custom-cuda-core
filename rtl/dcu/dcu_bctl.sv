@@ -688,7 +688,8 @@ module dcu_bctl #(
   // dcu_fix's request: its lead flopped, then its payload captured and held
   // pending until granted.
   logic            fxv_q_cc04h, fp_q_cc04h, fw_q_cc04h;
-  logic [WR+WWY-1:0] fa_q_cc04h;
+  (* keep *) logic [WR+WWY-1:0] fa_q_cc04h;   // (the cancel's compare)
+  (* keep *) logic [WR+WWY-1:0] fao_q_cc04h;  // fa's copy for sa (NGD-7)
   // ga, ra and gq's copies for the pick's exclusion (exm; NGD-7: sa, mc)
   (* keep *) logic gqx_q_cc04h;
   // (the exclusion's copies of ga/ra, predecoded: set and way one-hot; NGD)
@@ -1122,15 +1123,6 @@ module dcu_bctl #(
     end
   end
 
-  // dcu_fix's payload, a cycle after its lead (CG-5).
-  logic f_en_cc04h;
-  assign f_en_cc04h = fxv_q_cc04h;
-  always_ff @(posedge dcu_core_clk) begin
-    if (f_en_cc04h) begin
-      fw_q_cc04h <= fxw_cc04h;
-      fa_q_cc04h <= fxa_cc04h;
-    end
-  end
 
   // The answer's fields a cycle after a waiter's or re-read's access.
   logic [WTS-1:0] oag_cc04h;           // now less the waiter's deadline, plus one
@@ -2428,6 +2420,40 @@ module dcu_bctl #(
     end
   end
   always_ff @(posedge dcu_core_clk) if (wf_en_cc04h) wfc_q_cc04h <= chg_cc04h;
+
+  // dcu_fix's payload, a cycle after its lead (CG-5).
+  // The rewrite's cancel (DCU tab, slice 2 part 3, "The CE rewrite's
+  // cancel"): a fill's write to the rewrite's {set, way} once its read is
+  // granted (fk, until the next read's grant) or while its write waits
+  // (fkn) makes the write a read, so a replaced line is never written over
+  // with the old one; dcu_fix drops a rewrite cancelled before its read.
+  // fa holds the read's {set, way} from its payload through the write's.
+  logic fk_q_cc04h;
+  logic fkn_cc04h, fkc_cc04h, fk_en_cc04h;
+  assign fkn_cc04h = gfa_q_cc04h && wfa_q_cc04h == fa_q_cc04h;
+  assign fkc_cc04h = gx_q_cc04h && !fw_q_cc04h;   // the next read's grant clears it
+  assign fk_en_cc04h = rst_r01h || fkc_cc04h || fkn_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (fk_en_cc04h) fk_q_cc04h <= !rst_r01h && !fkc_cc04h;
+  end
+  logic f_en_cc04h, fw_en_cc04h, fkk_cc04h;
+  assign f_en_cc04h = fxv_q_cc04h;
+`ifdef CCV_CTL_BCTL_FIX_NOKILL
+  // The control: the cancel ignored, a replaced line's old data written.
+  assign fkk_cc04h = 1'b0;
+`else
+  assign fkk_cc04h = fk_q_cc04h || fkn_cc04h;
+`endif
+  assign fw_en_cc04h = fxv_q_cc04h || fkk_cc04h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (fw_en_cc04h) fw_q_cc04h <= fxv_q_cc04h && fxw_cc04h && !fkk_cc04h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (f_en_cc04h) fa_q_cc04h <= fxa_cc04h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (f_en_cc04h) fao_q_cc04h <= fxa_cc04h;
+  end
   `CCV_ASSERT(bctl_wf_held, !(wf_en_cc04h && !wfg_en_cc04h) ||
               {wfa_q_cc04h, wsp_q_cc04h, wff_q_cc04h, wfb_q_cc04h} == {hse_cc04h, hwe_cc04h, hpe_cc04h, hfe_cc04h, hbe_cc04h})
   `CCV_ASSERT(bctl_hp_onehot, $onehot(hp_q_cc04h))
@@ -2461,7 +2487,7 @@ module dcu_bctl #(
   // The grants are one-hot (at most one of new, fix, re-read, waiter), so the
   // select is an AND-OR; with none, ce is low and sa is unread.
   assign sa_cc04h      = ({set_q_cc03h, pw_cc04h} & {(WR+WWY){gno_q_cc04h}}) |
-                         (fa_q_cc04h & {(WR+WWY){gxo_q_cc04h}}) |
+                         (fao_q_cc04h & {(WR+WWY){gxo_q_cc04h}}) |
                          (ra_q_cc04h & {(WR+WWY){gro_q_cc04h}}) |
                          (ga_q_cc04h & {(WR+WWY){gqo_q_cc04h}}) |
                          (wfa_q_cc04h & {(WR+WWY){gfo_q_cc04h}});
