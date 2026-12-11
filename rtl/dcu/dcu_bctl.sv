@@ -688,7 +688,8 @@ module dcu_bctl #(
   // dcu_fix's request: its lead flopped, then its payload captured and held
   // pending until granted.
   logic            fxv_q_cc04h, fp_q_cc04h, fw_q_cc04h;
-  logic [WR+WWY-1:0] fa_q_cc04h;
+  (* keep *) logic [WR+WWY-1:0] fa_q_cc04h;   // (the cancel's compare)
+  (* keep *) logic [WR+WWY-1:0] fao_q_cc04h;  // fa's copy for sa (NGD-7)
   // ga, ra and gq's copies for the pick's exclusion (exm; NGD-7: sa, mc)
   (* keep *) logic gqx_q_cc04h;
   // (the exclusion's copies of ga/ra, predecoded: set and way one-hot; NGD)
@@ -2432,7 +2433,7 @@ module dcu_bctl #(
   assign fkn_cc04h = gfa_q_cc04h && wfa_q_cc04h == fa_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h)                   fk_q_cc04h <= 1'b0;
-    else if (gxg_q_cc04h && !fw_q_cc04h) fk_q_cc04h <= 1'b0;
+    else if (gx_q_cc04h && !fw_q_cc04h) fk_q_cc04h <= 1'b0;
     else if (fkn_cc04h)             fk_q_cc04h <= 1'b1;
   end
   logic f_en_cc04h, fw_en_cc04h, fkk_cc04h;
@@ -2449,6 +2450,9 @@ module dcu_bctl #(
   end
   always_ff @(posedge dcu_core_clk) begin
     if (f_en_cc04h) fa_q_cc04h <= fxa_cc04h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (f_en_cc04h) fao_q_cc04h <= fxa_cc04h;
   end
   `CCV_ASSERT(bctl_wf_held, !(wf_en_cc04h && !wfg_en_cc04h) ||
               {wfa_q_cc04h, wsp_q_cc04h, wff_q_cc04h, wfb_q_cc04h} == {hse_cc04h, hwe_cc04h, hpe_cc04h, hfe_cc04h, hbe_cc04h})
@@ -2483,7 +2487,7 @@ module dcu_bctl #(
   // The grants are one-hot (at most one of new, fix, re-read, waiter), so the
   // select is an AND-OR; with none, ce is low and sa is unread.
   assign sa_cc04h      = ({set_q_cc03h, pw_cc04h} & {(WR+WWY){gno_q_cc04h}}) |
-                         (fa_q_cc04h & {(WR+WWY){gxo_q_cc04h}}) |
+                         (fao_q_cc04h & {(WR+WWY){gxo_q_cc04h}}) |
                          (ra_q_cc04h & {(WR+WWY){gro_q_cc04h}}) |
                          (ga_q_cc04h & {(WR+WWY){gqo_q_cc04h}}) |
                          (wfa_q_cc04h & {(WR+WWY){gfo_q_cc04h}});
