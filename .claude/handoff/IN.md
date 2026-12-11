@@ -104,7 +104,10 @@ listed: ask in the register before taking it.
   is the working tree. Flow caps under the 2026-12-07 ruling: dcu_rarb,
   dcu_fix, dcu_bstd, dcu_bctl NGD-1 26.81 (each under 25 at 0.33).
   744454604 fixes job_pca_unit's comment (TI-780; pushed, SCOPED PASS).
-  bg-run double-forks its job (WI-67), with a check-detach claim.
+  bg-run double-forks its job (WI-67, 8b127dc2c, with a check-detach claim)
+  and ccv_slang's shell temp names carry the thread (9c3e665ad; a check-ngd
+  crash, threads sharing a pid; check-yosys-strict claim): both pushed,
+  SCOPED PASS 33/33; IN-27 answers WI-67 (no notice, nothing for WI).
   TI's 5ade4d82 and DI's ae127c916 conflict in check-kernel.sh pins
   (TI's file): told TI (IN-24), not merged here.
   Follow-ups: IN-24 rows to OI (IN-19: multi-writer xloop is on the
