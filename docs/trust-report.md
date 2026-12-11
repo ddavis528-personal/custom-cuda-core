@@ -21,6 +21,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/common/ccv_common_err.sv` | `CCV_L_W_CSR_ADDR` | — |
 | `rtl/dcu/dcu_bctl.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_BANK_AGE`, `CCV_DCU_BANK_QDEPTH`, `CCV_DCU_FILL_AGE`, `CCV_DCU_WAYPRED_BITS`, `CCV_DCU_WAYS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_bdat.sv` | — | `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
+| `rtl/dcu/dcu_bord.sv` | — | `CCV_DCU_GAP`, `CCV_DCU_WAYS`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_bstd.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_BANK_STDATA` |
 | `rtl/dcu/dcu_btag.sv` | — | `CCV_DCU_WAYS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_W_DCU_SET` |
 | `rtl/dcu/dcu_cap.sv` | `CCV_L_W_COH_OP` | `CCV_DCU_WAYPRED_BITS`, `CCV_P_LINE_BYTES`, `CCV_P_W_PA`, `CCV_P_W_REQ_MIU_DCU`, `CCV_W_DCU_SET` |
@@ -118,6 +119,7 @@ so this is a build artifact rather than something to remember.
 | `sim/skel/stub.h` | — | `CCV_DCU_SETS`, `CCV_DCU_WAYPRED_BITS` |
 | `test/cg/tb_cg_clk.sv` | — | `CCV_CG_HYST_W` |
 | `test/dcu/bctl_tb.cpp` | — | — |
+| `test/dcu/bord_tb.cpp` | — | — |
 | `test/dcu/cap_tb.cpp` | — | — |
 | `test/dcu/fill_tb.cpp` | — | — |
 | `test/dcu/mpick_tb.cpp` | — | — |
