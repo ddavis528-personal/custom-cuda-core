@@ -306,8 +306,10 @@ module ooe_rs #(
   logic             cvb_cq02h;            // a payload arrived at the last edge
   logic             sq_en_cq01h;          // the registered squash's lead's flop
   logic             sqe_en_cq01h;         // the squash register's lead's flop: sqm arrives now
-  logic             sqd_en_cq02h;         // and the next: the decode frees now
-  logic [N-1:0]     sqd_cq02h;            // the entries the squash's decode frees
+  logic             sqd_en_cq02h;         // and the next: the decode reads the mask
+  logic             sqdr_en_cq02h;        // and the next: its register frees (OA 633 (A))
+  logic [N-1:0]     sqdn_cq02h;           // the entries the squash's decode finds
+  logic [N-1:0]     sqd_cq02h;            // the same, registered: the entries the squash frees
   logic [N-1:0]     hr_cq02h, hm_cq02h;   // the column flags, from RCU rows and MIU rows
   logic [P*N-1:0]   g_cq02h;
   logic [P*N-1:0]   gs_cq02h;   // each port's slot: the entry it takes if it asks (g, less the request)
@@ -439,7 +441,7 @@ module ooe_rs #(
       lga_cq02h <= ga_cq02h;
     end
   end
-  assign valid_out_cq02h = valid_o_cq02h;
+  assign valid_out_cq02h = valid_o_cq02h & ~sqdo_cq02h;
   // lgv is gnt_v's copy: lg's enable reads it in gnt_v's place.
   `CCV_ASSERT(lgv_copy, lgv_cq02h == gnt_v_cq03h)
 
@@ -472,9 +474,9 @@ module ooe_rs #(
   always_comb
     for (int p = 0; p < P; p++) gnr_bad_cq01h[p] = req_cq01h[p] && (grp_dep_cq01h[p * P +: P] & ~req_cq01h) != '0;
   `CCV_ASSERT(grp_named_req, gnr_bad_cq01h == '0)
-  `CCV_ASSERT(free_led, sq_en_cq01h || sqd_en_cq02h || (free_cq02h & ~cf_en_cq03h) == '0)
+  `CCV_ASSERT(free_led, sq_en_cq01h || sqdr_en_cq02h || (free_cq02h & ~cf_en_cq03h) == '0)
   // The decode frees only in the cycle its lead clocks.
-  `CCV_ASSERT(squash_decode_led, sqd_en_cq02h || sqd_cq02h == '0)
+  `CCV_ASSERT(squash_decode_led, sqdr_en_cq02h || sqd_cq02h == '0)
 
   // The next state. An entry a port takes gets the port's row; every other
   // row keeps its bits, less the columns freed this cycle, and its line
@@ -726,11 +728,13 @@ module ooe_rs #(
   logic [SA*D-1:0] sqmr_cq02h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
-      sqe_en_cq01h <= 1'b0;
-      sqd_en_cq02h <= 1'b0;
+      sqe_en_cq01h  <= 1'b0;
+      sqd_en_cq02h  <= 1'b0;
+      sqdr_en_cq02h <= 1'b0;
     end else begin
-      sqe_en_cq01h <= sq_e_cq00h != '0;
-      sqd_en_cq02h <= sqe_en_cq01h;
+      sqe_en_cq01h  <= sq_e_cq00h != '0;
+      sqd_en_cq02h  <= sqe_en_cq01h;
+      sqdr_en_cq02h <= sqd_en_cq02h;
     end
   end
   always_ff @(posedge ooe_core_clk) begin
@@ -746,11 +750,46 @@ module ooe_rs #(
   endfunction
   always_comb
     for (int i = 0; i < N; i++)
-      sqd_cq02h[i] = valid_cq02h[i] && taken(sqmr_cq02h, pw_en_cq02h[i] ? td_cq02h[i * TG +: TG] : tq_cq02h[i * TG +: TG]);
+      sqdn_cq02h[i] = valid_cq02h[i] && taken(sqmr_cq02h, pw_en_cq02h[i] ? td_cq02h[i * TG +: TG] : tq_cq02h[i * TG +: TG]);
+  // The decode, registered (OA 633 (A)): its free is the next cycle's, so
+  // the decode's depth never meets the free path's. An entry another free
+  // takes in the decode's cycle is left out, since it may be allocated
+  // again at the next. sqdo is the outputs' copy: in the free's cycle the
+  // scheduler must not see the entry valid (squash_no_grant below).
+  (* keep *) logic [N-1:0] sqdo_cq02h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      sqd_cq02h  <= '0;
+      sqdo_cq02h <= '0;
+    end else if (sqd_en_cq02h | sqdr_en_cq02h) begin
+      sqd_cq02h  <= sqdn_cq02h & ~(conf_cq02h | sqf_cq01h) & {N{sqd_en_cq02h}};
+      sqdo_cq02h <= sqdn_cq02h & ~(conf_cq02h | sqf_cq01h) & {N{sqd_en_cq02h}};
+    end
+  end
+  // The scheduler's grant, decided on the masked valid bits of the free's
+  // cycle, arrives at the next edge: none may name an entry the squash
+  // freed (OA 633 (A)). The history is the check's alone, outside synthesis.
+`ifdef VERILATOR
+  logic [N-1:0] sqg_cq02h;
+  always_ff @(posedge ooe_core_clk) sqg_cq02h <= rst_r01h ? '0 : sqd_cq02h;
+  `CCV_ASSERT(squash_no_grant, (gnt_cq01h & sqg_cq02h) == '0)
+`endif
   // ooe_wake's: every entry a squash freed, registered on the frees' leads
   // (sq_en's and the decode's, the cycle before, as one flop, sqfl) and
   // cleared at the edge after (sqfc).
   (* keep *) logic sqfl_cq01h;
+  // sq_e two edges on, for sqfl: the decode's free is its register's, a
+  // cycle after sqd_en.
+  logic sqea_cq00h, sqeb_cq00h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      sqea_cq00h <= 1'b0;
+      sqeb_cq00h <= 1'b0;
+    end else begin
+      sqea_cq00h <= sq_e_cq00h != '0;
+      sqeb_cq00h <= sqea_cq00h;
+    end
+  end
   logic            sqfc_cq02h;
   (* keep *) logic [N-1:0] sqfo_cq02h;
   always_ff @(posedge ooe_core_clk) begin
@@ -758,7 +797,7 @@ module ooe_rs #(
       sqfl_cq01h <= 1'b0;
       sqfc_cq02h <= 1'b0;
     end else begin
-      sqfl_cq01h <= sq_l_cq00h | sqe_en_cq01h;
+      sqfl_cq01h <= sq_l_cq00h | sqeb_cq00h;
       sqfc_cq02h <= sqfl_cq01h;
     end
   end
@@ -806,8 +845,8 @@ module ooe_rs #(
   assign fl_cq01h = cf_en_cq03h | {N{sq_en_cq01h}};
   // The squash's decode frees in sqd_en's own cycle, both classes, and
   // any column a row names.
-  assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h || sqd_en_cq02h;
-  assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h || sqd_en_cq02h;
+  assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h || sqdr_en_cq02h;
+  assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h || sqdr_en_cq02h;
 
   always_ff @(posedge ooe_core_clk) begin
     // The reset state: every entry free, no column with a dependant. The

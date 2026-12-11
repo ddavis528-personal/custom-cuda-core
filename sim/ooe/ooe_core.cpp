@@ -763,6 +763,17 @@ void Core::cycle(uint64_t now) {
     ret_defer_.clear();
     for (const auto &f : due) f();
   }
+  // sq_free_late (OA 633 (A)): last cycle's branch squash frees its RS
+  // entries now, at the squash's own point, before this cycle's select.
+  if (!sq_free_due_.empty()) {
+    const auto due = std::move(sq_free_due_);
+    sq_free_due_.clear();
+    for (unsigned e : due) {
+      rs_[e].sq_pend = false;
+      rsFree(e);
+    }
+    count("squash.rs_free_late", due.size());
+  }
   squashDue();
   // resolve_lag: branches whose resolution is due, oldest first per slot,
   // in the phase a same-cycle resolution has.
@@ -2943,8 +2954,18 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
       count("atomic.kill_in_flight");
       if (kill_squash_) killed_atoms_[s.warp % kWarpIds].push_back(tagOf(slot, idx));
     } else {
-      if (r.rs_main != kNoEntry) rsFree(r.rs_main);
-      if (r.rs_copy != kNoEntry) rsFree(r.rs_copy);
+      if (branch_squash_ && cfg_.sq_free_late) {
+        for (unsigned e : {r.rs_main, r.rs_copy, r.rs_a2, r.rs_a3})
+          if (e != kNoEntry && rs_[e].valid && !rs_[e].sq_pend &&
+              (e == r.rs_main || e == r.rs_copy || rs_[e].atom)) {
+            rs_[e].sq_pend = true;
+            sq_free_due_.push_back(e);
+          }
+        r.rs_main = r.rs_copy = r.rs_a2 = r.rs_a3 = kNoEntry;   // the entry is released below
+      } else {
+        if (r.rs_main != kNoEntry) rsFree(r.rs_main);
+        if (r.rs_copy != kNoEntry) rsFree(r.rs_copy);
+      }
       atomFree(r);
       r.rs_main = r.rs_copy = kNoEntry;
     }
@@ -2979,7 +3000,8 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
   if (branch_squash_) {
     static const bool sqc_print = std::getenv("CCV_OOE_SQC") != nullptr;
     for (unsigned e = 0; e != n_; ++e) {
-      const bool got = e < wlog_.rfree.size() && wlog_.rfree[e] && !sqc_pre[e];
+      const bool got = cfg_.sq_free_late ? rs_[e].sq_pend
+                                         : e < wlog_.rfree.size() && wlog_.rfree[e] && !sqc_pre[e];
       if (got != bool(sqc_exp[e])) {
         count("squash.sqc_mismatch");
         if (sqc_print)
@@ -4303,6 +4325,7 @@ void Core::selectSectioned() {
   auto ready = [&](unsigned e, bool order = true) -> bool {
     const RsEntry &x = rs_[e];
     if (!x.valid || x.eligible_at > now_ || (x.res & busy)) return false;
+    if (x.sq_pend && !cfg_.inject_sq_grant) return false;   // OA 633 (A)
     if (rowHeld(e)) { count("issue.row_hold"); return false; }   // OI-90
     // ret_hold 2 (OA's rev 319, sched (b)): the held branch still requests;
     // a win is cancelled after the pick and its resource loses the slot.
@@ -4563,6 +4586,7 @@ void Core::select() {
   auto ready = [&](unsigned e, bool miu) -> bool {
     const RsEntry &x = rs_[e];
     if (!x.valid || x.issued || x.copy || x.eligible_at > now_) return false;
+    if (x.sq_pend && !cfg_.inject_sq_grant) return false;   // OA 633 (A)
     if (rowHeld(e)) { count("issue.row_hold"); return false; }   // OI-90
     if (retHeld() && !x.copy && cfg_.ret_hold != 2) {   // OA's rev 293
       const RobEntry &rb = robOf(x);

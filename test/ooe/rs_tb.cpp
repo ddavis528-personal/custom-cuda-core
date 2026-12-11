@@ -89,6 +89,9 @@ int ooeTestDirectedHookedWith(void (*hook)(const Core &), void (*cfg)(Config &))
 void rsConfig(Config &c) {
   c.fits_stale = 6;
   c.rs_same_edge = false;
+  // sq-grant (OA 633 (A)): select may take an entry its branch squash frees
+  // next cycle; ooe_rs's squash_no_grant must name the grant.
+  if (const char *k = std::getenv("RS_CONTROL")) c.inject_sq_grant = std::string(k) == "sq-grant";
 }
 
 namespace {

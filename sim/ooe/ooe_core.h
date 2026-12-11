@@ -652,6 +652,13 @@ struct Config {
   /// has cleared (predkill's RAU check, ready for a FREE warp); the OOE
   /// assertion is skipped so the RAU check is what catches it.
   bool inject_kill_discard = false;
+  /// OA 633 (A): ooe_rs's squash decode is registered, so a branch
+  /// squash's RS entries free a cycle later; until then select skips them
+  /// (ooe_rs masks their valid bits to ooe_sched with the decode's register).
+  bool sq_free_late = true;
+  /// Its control: select may take an entry waiting on that free, whose
+  /// grant ooe_rs's squash_no_grant assertion must name.
+  bool inject_sq_grant = false;
   bool inject_bar_nop_release = false;  ///< barNop ignores rs_miu: a release arrive completes at allocation, sending no fence (OA 617)
   /// OI-321's control (AR-506): a held drain's resume_pc is the PC past
   /// the wait (the old encoding), so a pc_kept drain after the held restore
@@ -1858,6 +1865,7 @@ private:
     uint64_t eligible_at = 0;      ///< first cycle select may take it (rename's stages)
     unsigned res = 0;              ///< sectioned: the resources it needs (resOf)
     uint8_t atom = 0;              ///< an atomic's step: 1 A1, 2 A2, 3 A3 (AR-21); 0 none
+    bool sq_pend = false;          ///< sq_free_late: a branch squash frees it next cycle; select skips it
   };
 
   struct Ckpt {
@@ -1960,6 +1968,7 @@ private:
   RobEntry *byTag(unsigned tag, unsigned *slot = nullptr);
   /// The ROB entry an RS entry belongs to: lra_rob_'s copy once its load
   /// retired at acceptance (OA 527).
+  std::vector<unsigned> sq_free_due_;   ///< sq_free_late: entries a branch squash frees next cycle
   RobEntry &robOf(const RsEntry &x) { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
   const RobEntry &robOf(const RsEntry &x) const { return x.lra ? lra_rob_[size_t(&x - rs_.data())] : slot_[x.slot].rob[x.rob]; }
   /// A completion's ROB entry: a retired-at-acceptance load's by its RS entry.
