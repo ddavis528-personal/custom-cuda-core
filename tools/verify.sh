@@ -355,8 +355,8 @@ job_dcu_unit() {
 job_pca_unit() {
   section "PCA model unit tests (sim/pca/; PI-1)"
   # PI's own harness, its PASS line and test count held (TI-749);
-  # CCV_PCA_IMPL=model selects the model in both hosts, the stub staying
-  # the kernels' default until PI's M0.
+  # PCA's model is the kernels' default in both hosts since TI's 5ade4d82
+  # (TI-780); CCV_PCA_IMPL=stub selects the stub.
   run "PCA unit tests" ./tools/check-pca-unit.sh
 }
 
