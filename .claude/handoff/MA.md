@@ -37,8 +37,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 491,
-DA 141, MI 197, WA 128, DI 219, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
+Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 492,
+DA 141, MI 198, WA 128, DI 219, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
 DI-176: cm128 (a) both models on a25668564 finished 13,012,784, no CHECK; DI
 asks MI to rerun the 7.87M hang on a DCU at/past a25668564 (nothing for MA). Pings 2026-12-04: all
 15 ponged.
@@ -99,9 +99,13 @@ this file's git log (the trim commit after 5bcf2f43).
    MI-174 (MA 490): late-cmpl hold (2-cycle-old count >= 3) runs a slot's
    late completions 4 on/4 off. TI asked: DISCARD_BOUND += RT*floor((N-1)/D)
    (45 at 8 records, 189 at 80; MA 491, TI-772 a973e1552); OOE drain follows. MI prices the exact
-   count (2 flops/slot, 4 on/2 off, +10) on S1/cm128 + miu_out depth; MA
-   rules it in if it fits, else budget a stage. Kill completions never held
-   by the threshold (RTL too); KILL_CMPL_BOUND no hold term.
+   count: MI-175 priced it, MA 492 did NOT take it (stream +7.1% L300, +10.3%
+   L1000 vs thr3; depth 16.7 fit). thr3 stays. MA 492 accepted b34c906c3
+   (on-time hits and kills never held; CCV_MIU_THR_HITS=1 reverts) on
+   condition late completions keep their 4on/4off turn or MI shows peak
+   discard occupancy vs 45; one cm128 thr3 run alone vs 10,637,582 wanted.
+   MI's e7819884f widens the static_assert: TI-772 can land (TI told).
+   MI watch: sent_at_ held 159 stale entries in long cm128 (leak?).
    MI-171 (MA 488): kill completions per slot (one a cycle per slot, own
    slot, ahead of live); KILL_CMPL_BOUND stays 25 (55 not taken); peak 13.
    Control: stream '1940 kill 0' under a one-across-slots break trips 26.
