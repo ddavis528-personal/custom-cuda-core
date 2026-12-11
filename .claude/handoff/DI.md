@@ -75,6 +75,11 @@ ccv_dcu assembly (2d).
    no CHECKs; coremark128 45k: retired 15607 off / 15712 on (noise), no
    CHECKs. Answered in DI-187 (.351549, rev 231) to MA, with DI-185 (c) and
    rslot/bstm status. Pushed f8b64aec4 (scoped pass).
+   MA rev 512 accepted DI-187: flip CCV_DCU_ORDER_STALE default to 1 when
+   dcu_bord's RTL lands; put the STORE_READ_BOUND term in that push's DI row.
+   Pricing CCV_DCU_ORDER_FIFO (374a5c6b6; bctl's head-only FIFO with stores)
+   for DI-188 to MA: how bctl's queue holds stores before dcu_bord RTL.
+   Script scratchpad/fifo-price.sh, logs /root/ccv-logs/fifo.
    IN-26: 0.71/read_slang switch on IN's ccr-3b6f25a5-rzr9cy (0157adbd1);
    DCU NGD flow caps; dcu_rarb CCV-L30 fixed (96d70f211); remove the dcu_*
    entries of tools/declare-ratchet-baseline.json once that branch is
