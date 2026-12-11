@@ -55,6 +55,14 @@ ccv_dcu assembly (2d).
    offers free buffers round robin over banks with an EvictR waiter (state
    the wait bound); (3)(v) dcu_rslot gains a dcu_bstm source (CE re-read
    passes bstm's correct stage, no merge/write).
+1a. MA rev 498 (3)(v) BUILT: dcu_rslot 20:1 with a dcu_bstm source a bank
+   (970f98b12, control bstmraw) and dcu_bstm's cr re-read (7ec8e734a, rue/rce,
+   control crmerge); hookup in bctl/rarb/assembly later. Gated with dcu_wb
+   and the model UE change in one scoped gate (HEAD carries 7c186691, so no
+   sweep merge was needed; merge 13c2c8b74 + TI-779 when it lands).
+   DI-186 (.349641, rev 230) to MA: bctl store path does not fit (CG 101/101.4,
+   24.6 NGD); proposed sibling dcu_bord with a cycle-old eligible mask.
+   Next while waiting: dcu_prb (3d).
 1b. dcu_wb COMMITTED fa084fb5d (unit clean: 23.4 NGD, cg in allowance,
    controls caught), ungated: bundle into the next scoped gate with the
    TI-779 + sweep merge. DI-185 (.346764, rev 229) to MA (full at G+6, UE
