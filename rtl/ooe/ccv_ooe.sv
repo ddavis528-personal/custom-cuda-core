@@ -82,9 +82,7 @@ module ccv_ooe (
   input  logic [3:0] tp_rs_cmpl_l_cq00h,
   input  logic [23:0] tp_rs_cmpl_idx_cq00h,
   input  logic [0:0] tp_rs_sq_l_cq00h,
-  input  logic [1455:0] tp_rs_pay_cq01h,
   input  logic [7:0] tp_rs_lead_cq01h,
-  input  logic [71:0] tp_rs_home_cq01h,
   input  logic [0:0] tp_age_rcu_alloc_l_cq01h,
   input  logic [29:0] tp_age_rcu_valid_cq02h,
   input  logic [3:0] tp_age_rcu_gnt_v_cq02h,
@@ -319,6 +317,8 @@ module ccv_ooe (
   logic [63:0] rename_prv_dep_cq06h;
   logic [127:0] rename_prv_code_cq06h;
   logic [31:0] rename_tg_cq06h;
+  logic [1455:0] rename_pay_cq06h;
+  logic [71:0] rename_home_cq06h;
   logic [3:0] rat_po_v_cq04h;
   logic [7:0] rat_po_slot_cq04h;
   logic [15:0] rat_po_dst_cq04h;
@@ -777,7 +777,15 @@ module ccv_ooe (
     .grp_code_cq04h(rename_grp_code_cq06h),
     .prv_dep_cq04h(rename_prv_dep_cq06h),
     .prv_code_cq04h(rename_prv_code_cq06h),
-    .tg_cq04h(rename_tg_cq06h)
+    .tg_cq04h(rename_tg_cq06h),
+    // Each slot's warp, ctaid and warp_in_cta: ooe_slot's levels, set at
+    // the slot's allocation and held while it holds the warp, so constant
+    // across any lane of its warp that renames (piece (a)).
+    .swarp_cq03h(slot_warp_cq02h),
+    .sctaid_cq03h(slot_ctaid_cq02h),
+    .swic_cq03h(slot_wic_cq02h),
+    .pay_cq04h(rename_pay_cq06h),
+    .home_cq04h(rename_home_cq06h)
   );
 
   ooe_rat #(.S(4), .A(4), .R(2), .C(4), .GW(10), .PW(6), .GZERO(10'd1020), .PZERO(6'd63)) u_rat (
@@ -847,7 +855,7 @@ module ccv_ooe (
     .pk_w_cq02h(ratmap_pk_w_cq04h)
   );
 
-  ooe_rs #(.N(62), .NR(30), .A(4), .PW(182)) u_rs (
+  ooe_rs #(.N(62), .NR(30), .A(4), .PW(182), .PT(1)) u_rs (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
     .req_l_cq00h(rename_req_l_cq05h),
@@ -870,9 +878,9 @@ module ccv_ooe (
     .cmpl_l_cq00h(tp_rs_cmpl_l_cq00h),
     .cmpl_idx_cq00h(tp_rs_cmpl_idx_cq00h),
     .sq_l_cq00h(tp_rs_sq_l_cq00h),
-    .pay_cq01h(tp_rs_pay_cq01h),
+    .pay_cq01h(rename_pay_cq06h),
     .lead_cq01h(tp_rs_lead_cq01h),
-    .home_cq01h(tp_rs_home_cq01h),
+    .home_cq01h(rename_home_cq06h),
     .gnt_l_cq01h(sched_gnt_l_cq09h),
     .hq_cq02h(rs_hq_cq07h),
     .lq_cq02h(rs_lq_cq07h),

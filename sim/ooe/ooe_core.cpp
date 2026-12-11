@@ -4870,6 +4870,30 @@ Issue Core::makeIssue(unsigned slot, unsigned idx, unsigned port, unsigned step)
   return is;
 }
 
+/// The copy-only op's issue from its load's (issueCopy's form).
+Issue Core::copyIssue(const RobEntry &r, const Issue &is, unsigned copy_port) const {
+  Issue cp = is;
+  cp.port = copy_port;
+  cp.copy = true;
+  cp.row = 1;                    // the copy's row (OI-85)
+  cp.res = Issue::kLaneOp;       // the copy runs through a lane
+  cp.footprint = uint8_t(cfg_.sectioned ? resOf(r, true) & 0xFu : 0xFu);
+  cp.send_imm = true;
+  cp.imm = 0;
+  if (!r.u.shape.guard) {
+    cp.ppguard = cfg_.pred_zero;
+    cp.pred_neg = true;
+  }
+  return cp;
+}
+
+Issue Core::allocIssue(unsigned e, unsigned port) const {
+  const RsEntry &x = rs_[e];
+  const RobEntry &r = slot_[x.slot].rob[x.rob];
+  const Issue is = makeIssue(x.slot, x.rob, port);
+  return e == r.rs_copy ? copyIssue(r, is, port) : is;
+}
+
 /// The masked load's copy-only op (A-33, A-38): the load's issue under
 /// CCV_OP_PRF_COPY. An unguarded load masked only by its issue mask names
 /// the zero predicate negated: all ones.
@@ -4883,19 +4907,7 @@ void Core::issueCopy(unsigned slot, unsigned idx, unsigned copy_port) {
   c.issue_at = now_;
   c.ever_issued = true;
   setWakes(r.rs_copy);
-  Issue cp = is;
-  cp.port = copy_port;
-  cp.copy = true;
-  cp.row = 1;                    // the copy's row (OI-85)
-  cp.res = Issue::kLaneOp;       // the copy runs through a lane
-  cp.footprint = uint8_t(cfg_.sectioned ? resOf(r, true) & 0xFu : 0xFu);
-  cp.send_imm = true;
-  cp.imm = 0;
-  if (!u.shape.guard) {
-    cp.ppguard = cfg_.pred_zero;
-    cp.pred_neg = true;
-  }
-  out.issues.push_back(cp);
+  out.issues.push_back(copyIssue(r, is, copy_port));
   r.copy_pending = true;
   r.copy_land = now_ + cfg_.payload_stages + cfg_.lat_lane;
   roblog_.cpi.push_back(tagOf(slot, idx));
@@ -5686,6 +5698,8 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     q.epchi = unsigned((u.pc >> 32) & 0xffffu);
     q.egmask = u.group_mask;
     q.opcode = u.opcode;
+    q.imm = u.imm;
+    q.ilen = u.ilen;
     // imm_kind's code (stub.h: 1 pred srcs, 2-5 srd 0-3, 6 call link, 0
     // literal), from the shape DEC's code was decoded into.
     q.imm_kind = u.shape.pred_logic ? 1u : u.shape.srd >= 0 ? 2u + unsigned(u.shape.srd)

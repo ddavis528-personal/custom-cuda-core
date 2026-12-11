@@ -41,6 +41,7 @@
 // the Rename 1 and 2 registers' valid bits clear.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
+`include "ooe_pl.svh"
 `define CCV_CLK ooe_core_clk
 `define CCV_RST rst_r01h
 
@@ -255,7 +256,15 @@ module ooe_rename #(
   // Each port's ROB entry (piece (g), OA 631): its slot, and its lane's
   // rank among the group's lanes of that slot, as ooe_rob_w's fills land;
   // ooe_rs adds the ROB's allocation base. Payload, read with the request.
-  output logic [P*TW-1:0] tg_cq04h
+  output logic [P*TW-1:0] tg_cq04h,
+  // Each port's RS entry (ooe_ent_t) and home issue slot, ooe_ren2's
+  // (piece (a), OA 642), with the request; from each slot's warp, ctaid
+  // and warp_in_cta, ooe_slot's levels while the slot holds its warp.
+  input  logic [S*5-1:0]    swarp_cq03h,
+  input  logic [S*32-1:0]   sctaid_cq03h,
+  input  logic [S*5-1:0]    swic_cq03h,
+  output logic [P*OOE_PL_EW-1:0] pay_cq04h,
+  output logic [P*9-1:0]    home_cq04h
 `ifdef CCV_CHECK_RENAME
   // Read only by test/ooe/rename_tb.cpp (CCV_CHECK_RENAME, its own, as the
   // free lists keep CCV_CHECK for theirs): Rename 1's reads, which only
@@ -283,7 +292,8 @@ module ooe_rename #(
   input  logic              ctl_noprv,      // ooe_rendep's G-1 hits dropped from prv_dep (OA-496)
   input  logic              ctl_pwd,        // the pending group's valid dropped from the reads (pw-drop, OA 509)
   input  logic              ctl_pnl,        // Rename 2's register skips every other group (pn-late, pn_bound)
-  input  logic              ctl_posk        // the reads ignore the captured group every other cycle (po-skip, po_seen, OA 523)
+  input  logic              ctl_posk,       // the reads ignore the captured group every other cycle (po-skip, po_seen, OA 523)
+  input  logic              ctl_pst         // Rename 2's MIU ports 0 and 1 swap payloads (port-steer, piece (a))
 `endif
 );
 
@@ -741,25 +751,29 @@ module ooe_rename #(
   // each lane's new names and its old destinations' (u_ren1nr's reads 3
   // and 1).
   logic [S-1:0]    f_sl_cq01h;
-  logic [R*4-1:0]  f_x_cq02h, f_w_cq02h;
   logic [R*GW-1:0] f_gold_cq03h;
   logic [R*PW-1:0] f_pold_cq03h;
+  logic [R*3*GW-1:0] f_src_cq03h;
+  logic [R*3*PW-1:0] f_prd_cq03h;
   for (genvar s = 0; s < S; s++) begin : g_fsl
     assign f_sl_cq01h[s] = hv_cq01h[s * H];
   end
   for (genvar l = 0; l < R; l++) begin : g_fl
-    assign f_x_cq02h[l * 4 +: 4]     = l_x_cq02h[l * XL +: 4];
-    assign f_w_cq02h[l * 4 +: 4]     = l_w_cq02h[l * 10 + 6 +: 4];
+    assign f_src_cq03h[l * 3 * GW +: 3 * GW] = r_g_cq03h[l * 4 * GW +: 3 * GW];
+    assign f_prd_cq03h[l * 3 * PW +: PW]       = r_p_cq03h[(l * 4 + 0) * PW +: PW];
+    assign f_prd_cq03h[(l * 3 + 1) * PW +: 2 * PW] = r_p_cq03h[(l * 4 + 2) * PW +: 2 * PW];
     assign f_gold_cq03h[l * GW +: GW] = r_g_cq03h[(l * 4 + 3) * GW +: GW];
     assign f_pold_cq03h[l * PW +: PW] = r_p_cq03h[(l * 4 + 1) * PW +: PW];
   end
-  ooe_ren2 #(.S(S), .R(R), .GW(GW), .GR(GR), .PW(PW), .LC(LC), .NS(NS), .FR(FR)) u_ren2 (
+  ooe_ren2 #(.S(S), .R(R), .GW(GW), .GR(GR), .PW(PW), .LC(LC), .NS(NS), .FR(FR), .XL(XL)) u_ren2 (
     .ooe_core_clk, .ooe_rst_r00h, .sl_l_cq00h(f_sl_cq01h),
     .v_cq01h(l_v_cq02h), .slot_cq01h(l_slot_cq02h), .dst_cq01h(l_dst_cq02h), .gwe_cq01h(l_gwe_cq02h),
     .pdst_cq01h(l_pdst_cq02h), .pwe_cq01h(l_pwe_cq02h), .br_cq01h(l_br_cq02h), .ckpt_cq01h(l_ckpt_cq02h),
-    .x_cq01h(f_x_cq02h), .w_cq01h(f_w_cq02h), .lc_cq01h(lane_c_cq02h),
+    .x_cq01h(l_x_cq02h), .w_cq01h(l_w_cq02h), .lc_cq01h(lane_c_cq02h),
     .gname_cq02h(r_gname_cq03h), .gold_cq02h(f_gold_cq03h), .pname_cq02h(r_pname_cq03h), .pold_cq02h(f_pold_cq03h),
     .fill_cq02h(c_fl_cq03h),
+    .src_cq02h(f_src_cq03h), .prd_cq02h(f_prd_cq03h), .swarp_cq02h(swarp_cq03h), .sctaid_cq02h(sctaid_cq03h),
+    .swic_cq02h(swic_cq03h), .pay_cq03h(pay_cq04h), .home_cq03h(home_cq04h),
     .fl_l_cq02h(fl_l_cq03h), .fl_brl_cq02h(fl_brl_cq03h), .fl_v_cq03h(fl_v_cq04h), .fl_m_cq03h(fl_m_cq04h),
     .fl_mem_cq03h(fl_mem_cq04h), .fl_rs_cq03h(fl_rs_cq04h), .fl_gwe_cq03h(fl_gwe_cq04h), .fl_dst_cq03h(fl_dst_cq04h),
     .fl_gname_cq03h(fl_gname_cq04h), .fl_gold_cq03h(fl_gold_cq04h), .fl_gsec_cq03h(fl_gsec_cq04h),
@@ -768,7 +782,11 @@ module ooe_rename #(
     .fl_ckpt_cq03h(fl_ckpt_cq04h), .fl_ptaken_cq03h(fl_ptaken_cq04h), .fl_ret_cq03h(fl_ret_cq04h),
     .fl_gmask_cq03h(fl_gmask_cq04h), .fl_pcn_cq04h(fl_pcn_cq05h), .fl_tgt_cq04h(fl_tgt_cq05h),
     .fl_pchi_cq03h(fl_pchi_cq04h), .fl_gnsec_cq03h(fl_gnsec_cq04h), .fl_palloc_cq03h(fl_palloc_cq04h),
-    .fl_store_cq03h(fl_store_cq04h));
+    .fl_store_cq03h(fl_store_cq04h)
+`ifdef CCV_CHECK_RENAME
+    , .ctl_pst
+`endif
+    );
   // -- Rename's counters (slice 7b; OI-73, OI-74, OI-75; OA's revs 207, 208, 213-216)
   // The takes reach the counters a cycle late, from the Rename 1 register:
   // each class's take and each slot's names, one-hot. Each counter is

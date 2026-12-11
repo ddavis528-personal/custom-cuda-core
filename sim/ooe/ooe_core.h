@@ -2071,6 +2071,7 @@ private:
   void selectSectioned();
   /// step: an atomic's (RsEntry::atom), 0 for any other entry.
   Issue makeIssue(unsigned slot, unsigned idx, unsigned port, unsigned step = 0) const;
+  Issue copyIssue(const RobEntry &r, const Issue &is, unsigned copy_port) const;
   // -- atomics (AR-21) -----------------------------------------------------------------
   /// May entry e issue as an atomic's step? A1 only at its warp's head (V-69).
   bool atomIssueOk(unsigned e) const;
@@ -2253,6 +2254,8 @@ public:
       unsigned epchi = 0;
       // Piece (a) (OA 642): the fill bits ren2 forms the RS payload from.
       unsigned opcode = 0, imm_kind = 0;
+      uint32_t imm = 0;           ///< DEC's imm and ilen (ooe_ren2's fill read: imm_kind 0, a call's link)
+      unsigned ilen = 0;
       bool pred_neg = false;
     };
     struct Ret {
@@ -2802,6 +2805,14 @@ public:
   bool wakeLineChanges(unsigned j, unsigned k) const { return lineAt(j, k, now_ + 2) != lineAt(j, k, now_ + 1); }
   unsigned rsSlot(unsigned e) const { return rs_[e].slot; }
   unsigned rsRob(unsigned e) const { return rs_[e].rob; }
+  /// Slot s's warp, ctaid and warp_in_cta (ooe_slot's levels).
+  unsigned slotWarp(unsigned s) const { return slot_[s].warp; }
+  uint32_t slotCtaid(unsigned s) const { return slot_[s].ctaid; }
+  uint32_t slotWic(unsigned s) const { return slot_[s].warp_in_cta; }
+  /// The issue RS entry e makes, as rename writes its payload (piece (a),
+  /// OA 642): makeIssue for its main entry, issueCopy's form for a masked
+  /// load's copy. For test/ooe/rename_tb.cpp's payload check.
+  Issue allocIssue(unsigned e, unsigned port) const;
   unsigned rsRes(unsigned e) const { return rs_[e].res; }   ///< the entry's footprint (S0-S3, R, P0-P3; ooe_select's res)
   bool rsCopy(unsigned e) const { return rs_[e].copy; }
   bool rsEligibleNext(unsigned e) const { return rs_[e].eligible_at <= now_ + 1; }

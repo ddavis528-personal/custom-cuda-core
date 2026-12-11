@@ -60,6 +60,14 @@
 // late-fill (each head's payload a cycle late), drop-tgt-add (no
 // immediate in the taken target) and tg-rank (each RS port's ROB entry
 // expected a rank later, piece (g)) must be caught.
+// Rename 2's RS payload and home slot per port (piece (a), OA 642): each
+// entry the model allocates, as Core::allocIssue forms it, field by field
+// in ooe_ent_t's order at the request's edge; the rob tag zero (ooe_rs's),
+// chwidth not held (TODO (h)), imm only where the op sends one, and fp and
+// home only where the core's footprint minimums are CCV_FOOT_MIN. Controls
+// port-steer (the MIU class's first two ports swap payloads, a check-build
+// input) and slot-rot (each slot's warp, ctaid and warp_in_cta levels are
+// the next slot's).
 // no-take-q to pool-en-short need names that bind: run-rtl.sh's scarce build (RENAME_SCARCE), 144 rows and a
 // GPR ceiling of 24, the model's set alike.
 // The sectioned build (RENAME_SECTIONS) adds no-merge (no head's attributes
@@ -72,10 +80,13 @@
 #include "verilated.h"
 #include "cg_trace.h"
 #include "ooe_core.h"
+#include "ccv_params.h"
+#include "pl_fields.h"
 
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <random>
 #include <map>
@@ -145,6 +156,8 @@ const bool g_debug = std::getenv("RENAME_DEBUG") != nullptr;
 std::mt19937 rng(11);
 uint64_t current = 0;
 bool skip = false;      // a core this RTL is not built for
+bool fp_held = true;    // its footprint minimums are the RTL's (CCV_FOOT_MIN): the payload's fp is compared
+bool imm_held = true;   // its core index is the RTL's (CCV_P_CORE_ID) and its call links real: imm is
 bool stopped = false;   // a core past a cycle this slice does not cover: no longer driven
 unsigned long long cycles = 0, cores = 0, skipped = 0, stops = 0, takes = 0, lanes = 0, nops = 0, names = 0, pnames = 0,
                    frees = 0, counted = 0, rows = 0, tags = 0, cells = 0, grp_cells = 0, prv_cells = 0, extra = 0, mismatches = 0,
@@ -162,6 +175,8 @@ std::vector<long long> sq_from, sq_vis;   // per slot: window start, the step it
 unsigned long long sq_windows = 0, sq_closed = 0;
 long long sq_lo = -1;   // the least take step past its restore's drive
 unsigned long long fills = 0, brfills = 0;   // fills checked, branches among them
+unsigned long long pay_fields = 0;   // RS payload fields compared (piece (a))
+constexpr unsigned kEW = 182;        // OOE_PL_EW: an RS entry, ooe_ent_t (the packing is held to it)
 // A step's fills, due two edges after its take: the lanes' allocations (a
 // nop lane's too) and whether they are checked (a stop drops them).
 struct FillDue { std::vector<Core::RobLog::Alloc> a; std::vector<bool> real; };
@@ -223,8 +238,13 @@ void fail(const char *what, unsigned a, unsigned b, unsigned rtl, unsigned model
 // interval (the next pre-cycle hook).
 // Its group as Rename 2 and 3 see it (rendep_tb's Cyc): each renamed uop
 // with its ports, and the model's rows for the group's entries.
+/// One field of an RS entry: its name, width and the model's value; a
+/// field the bench does not hold (care false) is not compared.
+struct PayF { const char *n; unsigned w; uint64_t v; bool care; };
 struct Uop {
   Core::RatLog::Ren r;
+  std::vector<PayF> pay[2];  // its entries' RS payloads (ooe_ren2, piece (a)), ooe_ent_t's order
+  unsigned home[2] = {};     // and their home slots, one-hot
   unsigned pm = 0, pc = 0;   // its main entry's port, its copy's
   uint8_t kc[2] = {};        // its entries' {class, kind}, the model's wakeKindClass (OA, re:OI-104)
   unsigned tg = 0;           // its ROB entry by {slot, rank among the slot's allocations this cycle} (piece (g))
@@ -244,6 +264,7 @@ struct Cycle {
   std::vector<unsigned> gal, gfr, pal, pfr;
   std::vector<Core::SecEvent> gsf;   // RENAME_NS: the GPR section frees
   std::vector<Core::RobLog::Alloc> a;   // the ROB allocations, lane order (ooe_ren2's fills)
+  std::vector<uint32_t> swarp, sctaid, swic;   // each slot's warp, ctaid and warp_in_cta after the cycle
   std::string stalls;                // RENAME_DEBUG: the model's stall counters that moved
 };
 std::vector<Grp> past;    // the groups stepped, oldest first: the last three
@@ -268,6 +289,61 @@ std::vector<uint8_t> ctOf(const Core &c) {
   return t;
 }
 
+// An RS entry's payload as ooe_ren2 forms it (ooe_ent_t, rtl/include/
+// ooe_pl.svh; pl_tb's entryOf, field by field): the model's issue of the
+// entry as allocated (Core::allocIssue), its names resolved. The rob tag
+// is ooe_rs's (zero here), chwidth is not yet rename's (TODO (h)), and the
+// imm of an op that sends none is not held.
+unsigned plw(const char *n) {
+  for (const auto &f : kIssFields)
+    if (!std::strcmp(f.name, n)) return f.width;
+  std::fprintf(stderr, "rename_tb: no field %s\n", n);
+  std::exit(2);
+}
+std::vector<PayF> payOf(const Core &c, const ccv::ooe::Issue &x) {
+  using ccv::ooe::Issue;
+  const auto row = [&c](unsigned n) { return uint64_t(c.nameRow(n)); };
+  const auto pos = [&c](unsigned n) { return uint64_t(c.namePos(n)); };
+  const unsigned fp = x.res == Issue::kRcuOp ? 0u : x.footprint;
+  const unsigned R8 = ccv::prov::kWPhysReg, P2 = ccv::kWPhysPos, C2 = ccv::kWChwidth;
+  return {
+      {"rob_tag", plw("rob_tag"), 0, true},
+      {"row", 2, x.row, true},
+      {"warp_id", plw("warp_id"), x.warp, true},
+      {"issue_mask", plw("issue_mask"), x.issue_mask, true},
+      {"fp", ccv::kSections, fp, fp_held},
+      {"gpr_reads", 3, x.gpr_reads & 7u, true},
+      {"send_imm", 1, x.send_imm, true},
+      {"merge", 1, x.merge, true},
+      {"pread", 1, x.pread, true},
+      {"guard_pred", plw("lead_guard_pred"), x.ppguard, true},
+      {"opcode", plw("opcode"), x.copy ? ccv::prelim::kOpPrfCopy : x.opcode, true},
+      {"phys_dst", plw("phys_dst"), row(x.pdst), true},
+      {"dst_pos", plw("dst_pos"), pos(x.pdst), true},
+      {"dst_width", plw("dst_width"), x.dst_w, true},
+      {"pred_we", 1, x.pred_we, true},
+      {"phys_pred_dst", plw("phys_pred_dst"), x.ppdst, true},
+      {"pred_neg", 1, x.pred_neg, true},
+      {"phys_src", plw("phys_src"), row(x.psrc[0]) << R8 | row(x.psrc[1]), true},
+      {"phys_src2", plw("phys_src2"), row(x.psrc[2]), true},
+      {"phys_old_dst", plw("phys_old_dst"), row(x.pold), true},
+      {"old_dst_pos", plw("old_dst_pos"), pos(x.pold), true},
+      {"src_pos", plw("src_pos"), pos(x.psrc[0]) | pos(x.psrc[1]) << P2 | pos(x.psrc[2]) << (2 * P2), true},
+      {"phys_pred_old_dst", plw("phys_pred_old_dst"), x.ppold, true},
+      {"merge2", 1, x.merge, true},
+      {"bypass_group", plw("bypass_group"), x.byp_group, true},
+      {"src_width", plw("src_width"), uint64_t(x.src_w[0] | x.src_w[1] << C2 | x.src_w[2] << (2 * C2)), true},
+      {"chwidth", plw("chwidth"), x.chwidth, false},
+      {"imm", plw("imm"), x.send_imm ? x.imm : 0u, x.send_imm && imm_held},
+  };
+}
+unsigned homeOf(const ccv::ooe::Issue &x) {
+  using ccv::ooe::Issue;
+  const unsigned NS = ccv::kSections;
+  if (x.res == Issue::kRcuOp) return 1u << (2 * NS);
+  return 1u << ((x.res == Issue::kMemop ? NS : 0u) + unsigned(__builtin_ctz(x.footprint)));
+}
+
 // A cycle's group and the model's rows for it, after the cycle.
 Grp snapGroup(const Core &c) {
   Grp y;
@@ -284,6 +360,9 @@ Grp snapGroup(const Core &c) {
       if (e == kNoEntry) continue;
       const auto kc = c.wakeKindClass(e);
       x.kc[k] = uint8_t((kc.second << 2) | kc.first);
+      const auto is = c.allocIssue(e, k == 0 ? x.pm : x.pc);
+      x.pay[k] = payOf(c, is);
+      x.home[k] = homeOf(is);
     }
     {
       // Its ROB entry: the model's RS owner, ranked among the slot's
@@ -360,6 +439,22 @@ void compareRows(const Grp &y, const Grp *a) {
       ++tags;
       const unsigned tg = getField(dut->tg_cq04h, p * (LS + LR), LS + LR);
       if (tg != x.tg) fail("ROB entry {slot, rank}", p, 0, tg, x.tg);
+      // Its RS payload, MSB first from the port's top, and home slot.
+      {
+        unsigned lsb = (p + 1) * kEW;
+        for (const PayF &f : x.pay[k]) {
+          lsb -= f.w;
+          const uint64_t got = getField(dut->pay_cq04h, lsb, f.w);
+          ++pay_fields;
+          if (f.care && got != f.v) {
+            fail("RS payload", p, k, unsigned(got), unsigned(f.v));
+            if (g_debug) std::fprintf(stderr, "  field %s: rtl %llx model %llx\n", f.n, (unsigned long long)got, (unsigned long long)f.v);
+          }
+        }
+        if (lsb != p * kEW) { std::fprintf(stderr, "rename_tb: payload width %u, not %u\n", (p + 1) * kEW - lsb, kEW); std::exit(2); }
+        const unsigned h = getField(dut->home_cq04h, p * 9, 9);
+        if (fp_held && h != x.home[k]) fail("RS home slot", p, k, h, x.home[k]);
+      }
       std::vector<uint8_t> want_row(N, 0), want_grp(P, 0), want_prv(P, 0);
       std::vector<uint8_t> code_row(N, 0), code_grp(P, 0), code_prv(P, 0);
       for (unsigned j = 0; j != N; ++j) {
@@ -433,6 +528,7 @@ void clearInputs() {
   dut->ctl_pwd = control == "pw-drop";
   dut->ctl_pnl = control == "pn-late";
   dut->ctl_posk = control == "po-skip";
+  dut->ctl_pst = control == "port-steer";
   dut->ctl_pwl = control == "pw-lost";
   clearAll(dut->run_cq01h, S * LB);
   clearAll(dut->ret_cq01h, S * LT);
@@ -516,7 +612,9 @@ void randomCandidates() {
 // fall-through and target; a store's mem_kind 1, another memop's not.
 std::vector<uint64_t> fillPay(const Core::RobLog::Alloc &a) {
   const uint64_t pc = (uint64_t(a.epchi) << 32) | (uint64_t(a.pclo) << 1);
-  unsigned ilen = rng() & 3, imm = unsigned(rng());
+  // DEC's imm and ilen (ooe_ren2's RS imm reads them: a literal, a
+  // call's link); a branch's as its target gives them.
+  unsigned ilen = a.ilen & 3, imm = a.imm;
   if (a.br) {
     ilen = unsigned(((a.pcn - pc) & PCM) >> 1) - 1;
     imm = unsigned(int64_t(a.tgt - a.pcn) / 2);
@@ -771,6 +869,14 @@ void step(const Cycle &P, const Cycle &N) {
     setBit(dut->cwl_cq00h, s, ((N.w.cw_changed >> s) & 1u) && control != "no-cw-write");
     for (unsigned a = 0; a != 16 && s < P.w.cw.size(); ++a) setField(dut->cwd_cq01h, s * 32 + a * 2, 2, P.w.cw[s][a]);
   }
+  // Each slot's warp, ctaid and warp_in_cta: levels, the cycle's.
+  for (unsigned s = 0; s != S && s < P.swarp.size(); ++s) {
+    // slot-rot: each slot shows the next one's.
+    const unsigned q = control == "slot-rot" ? (s + 1) % S : s;
+    setField(dut->swarp_cq03h, s * 5, 5, P.swarp[q]);
+    setField(dut->sctaid_cq03h, s * 32, 32, P.sctaid[q]);
+    setField(dut->swic_cq03h, s * 5, 5, P.swic[q]);
+  }
   // ooe_rs's grant, for the group three steps back.
   driveGrant(past.size() >= 3 ? &past[past.size() - 3] : nullptr);
   // ooe_rat's events, as rat_tb drives them.
@@ -959,6 +1065,8 @@ void newCore(const Core &c) {
   // comes: the reset is raised first (its retirements unneeded).
   const bool was_stopped = stopped;
   skipped += skip;
+  fp_held = cfg.foot_min == Config().foot_min;
+  imm_held = cfg.core_id == ccv::prov::kCoreId && !cfg.inject_no_call_link;
   if (g_debug && !skip)
     std::fprintf(stderr, "core %llu benched: slots %u sectioned %d place %u\n", cores, c.slots(), cfg.sectioned, cfg.place);
   stopped = false;
@@ -1032,6 +1140,14 @@ void post(const Core &c) {
   cur.y = snapGroup(c);
   cur.ev = c.renEvents();
   cur.a = c.robLog().alloc;
+  cur.swarp.assign(S, 0);
+  cur.sctaid.assign(S, 0);
+  cur.swic.assign(S, 0);
+  for (unsigned s = 0; s != S; ++s) {
+    cur.swarp[s] = c.slotWarp(s);
+    cur.sctaid[s] = c.slotCtaid(s);
+    cur.swic[s] = c.slotWic(s);
+  }
   have_cur = true;
 }
 } // namespace
@@ -1067,10 +1183,10 @@ int main(int argc, char **argv) {
   dut->final();
   std::printf("rename_after_restore: windows=%llu closed=%llu least-take-past-maps=%lld\n", sq_windows, sq_closed, sq_lo);
   std::printf("rename_tb control=%s seeds=%u cores=%llu cycles=%llu skipped=%llu stopped=%llu takes=%llu "
-              "lanes=%llu nops=%llu gpr-names=%llu pred-names=%llu frees=%llu rows=%llu rob-tags=%llu cells=%llu grp=%llu prv=%llu "
+              "lanes=%llu nops=%llu gpr-names=%llu pred-names=%llu frees=%llu rows=%llu rob-tags=%llu pay-fields=%llu cells=%llu grp=%llu prv=%llu "
               "masked=%llu narrow-lanes=%llu fills=%llu branch-fills=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, skipped, stops, takes, lanes, nops, names,
-              pnames, frees, rows, tags, cells, grp_cells, prv_cells, extra, wlanes, fills, brfills, mismatches, model_fails);
+              pnames, frees, rows, tags, pay_fields, cells, grp_cells, prv_cells, extra, wlanes, fills, brfills, mismatches, model_fails);
   std::printf("rename_tb stops:");
   for (unsigned k = 0; k != kWhys; ++k) std::printf(" %s=%llu", kWhyName[k], why[k]);
   std::printf("\n");

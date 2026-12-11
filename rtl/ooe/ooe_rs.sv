@@ -88,6 +88,7 @@ module ooe_rs #(
   parameter int A  = 4,                  // allocation ports per class (CCV_ISSUE_WIDTH)
   parameter int NC = 4,                  // completions a cycle (ccv_miu_ooe_cmpl's rate)
   parameter int PW = 1,                  // payload bits an entry holds for its issue (RA-39 (c))
+  parameter int PT = 0,                  // 1: the payload's top bits are its ROB tag (ooe_ent_t's), this module's to write
   parameter int LW = 1,                  // its lead slice's bits (RA-31; OA's rev 343, (A))
   parameter int K  = 9,                  // issue slots (CCV_ISSUE_RESOURCES: S0-S3, P0-P3, R)
   parameter int SA = 4,                  // ROB slots (CCV_TIER1_WARPS), one ooe_rob_w each
@@ -724,6 +725,10 @@ module ooe_rs #(
           hd_cq02h[i * K +: K]   = hd_cq02h[i * K +: K] | hst_cq02h[p * K +: K];
           td_cq02h[i * TG +: TG] = td_cq02h[i * TG +: TG] | tgx_cq02h[p * TG +: TG];
         end
+      // ooe_ent_t's rob tag is the entry's ROB entry, {slot, index}, which
+      // rename does not know (it names the slot and rank, tg): written
+      // here from the store's own (piece (a), OA 642).
+      if (PT != 0) pd_cq02h[i * PW + PW - TG +: TG] = td_cq02h[i * TG +: TG];
     end
   // Each entry's ROB entry, written with its payload; payload, read only
   // while the entry is valid.

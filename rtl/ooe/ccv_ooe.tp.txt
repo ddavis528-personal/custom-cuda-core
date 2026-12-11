@@ -71,9 +71,7 @@ tp_rs_sqf_cq01h
 tp_rs_cmpl_l_cq00h
 tp_rs_cmpl_idx_cq00h
 tp_rs_sq_l_cq00h
-tp_rs_pay_cq01h
 tp_rs_lead_cq01h
-tp_rs_home_cq01h
 tp_age_rcu_alloc_l_cq01h
 tp_age_rcu_valid_cq02h
 tp_age_rcu_gnt_v_cq02h
