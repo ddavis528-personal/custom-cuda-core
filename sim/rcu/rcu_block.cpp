@@ -161,7 +161,9 @@ private:
   }
   void hit(const char *bin) override { k_.hit(bin); }
   bool ueRow(unsigned w, unsigned r) override {
-    const auto it = k_.parked.find(w);
+    // Parked records are keyed by the warp's oracle (PI 2af8c904, WI-26 (1)):
+    // a context a later CTA reuses must not read its predecessor's rows.
+    const auto it = k_.parked.find(k_.orcIdx(w));
     return it != k_.parked.end() && ((it->second.ue_rows >> r) & 1u);
   }
   void restored(const R::MapMsg &m) override {
