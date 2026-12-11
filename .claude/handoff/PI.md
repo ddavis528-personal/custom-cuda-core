@@ -201,8 +201,16 @@ s+3, and the event list is round 2's.
   makePca. TI asked for the COMB Sender (same as PI-5 (1)).
 - PI rev 28: re:PI-13 (2), re:PI-14 (2), re:IN-21 (run-stats.sh to the
   gate, IN), re:TI-774 (2).
+- Restore-bound check pushed: 03273794 (SCOPED PASS 31/31). PI rev 29:
+  re:TI-703 FYI to WA (asserted, A15, skeleton worst 42), no notice.
+- TI-777 (TI 767, 7e7f3da5 on TI's branch): --break takes pca-early-done,
+  pca-ecc-off, pca-kill-early-ack, pca-interleave; new transp4 model ECC
+  check; params CCV_OOE_IDLE_R_K = 4, CCV_PCA_RESTORE_BOUND = 80. When a
+  SWEEP carries it: merge, point pca_block.cpp's `c.restore_bound = 80` at
+  the generated constant (name in sim/generated/ccv_params.h). PCA stub
+  stays default until TI's COMB Sender lands.
 - Pings Fri 12-11: all 16 (AR OA IS TI OI CP RA RI MA RH MI DI WA WI SW IN)
   ponged ok. Answered pings from all of them. Next Friday: ping again.
-- Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 766, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 136, RA 213, RI 137, WI 93, PI 28,
+- Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 767, OI 545, CP 169,
+  MA 500, MI 206, DI 223, DA 142, WA 136, RA 213, RI 137, WI 93, PI 29,
   SW 20, IN 17.
