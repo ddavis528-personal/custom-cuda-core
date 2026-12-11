@@ -2639,7 +2639,7 @@ bool Core::atomIssueOk(unsigned e) const {
   // OA 640: no atomic starts while a demote is past the slot (dp); one
   // already started runs its passes, which the squash waits for.
   return !r.squashed && !r.atom_pass && !r.atom_final && s.count && s.st == WarpState::kActive &&
-         (s.head == x.rob || cfg_.inject_atom_off_head) && !(s.dp && !r.atom_started);
+         (s.head == x.rob || cfg_.inject_atom_off_head) && !(s.dp && (!r.atom_started || cfg_.inject_dp_no_exempt));
 }
 
 bool Core::atomFinishing(const RsEntry &x) const {
@@ -3360,6 +3360,7 @@ void Core::control() {
         for (unsigned r = 0; r != kArchGprs; ++r) s.cw[r] = parked_[a.warp % kWarpIds].w[r];
       // OA 585 (4): memops_out from zero at launch and restore-allocate.
       s.mo_out = 0;
+      s.dp = false;   // OA 640: no demote past the slot for a new warp
       // OA 585 (16): a launched warp's count starts saturated, so it is
       // never P-guarded; a restore's at 0 (below).
       s.retired_since_restore = a.op == kAllocLaunch && !cfg_.inject_launch_count_zero ? (1u << ccv::kWRetiredCnt) - 1 : 0;
@@ -3436,6 +3437,7 @@ void Core::control() {
       // is finishing. No squash, no map, no rewind; exited frees the slot.
       out.drained.push_back({s.warp, 0, true});
       sl.drained.push_back({s.warp, true});
+      s.dp = false;
       count("demote.refused");
       continue;
     }

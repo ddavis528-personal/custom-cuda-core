@@ -5441,6 +5441,65 @@ void testAtomicDemote() {
   }
 }
 
+/// OA 640: the demote held in rob_w's frame (demote_hold_lag 4: dp set at
+/// the slot, the squash 4 cycles on, then held while the head's atomic runs
+/// to its last pass; dp gates any atomic not yet started). A demote at every
+/// cycle across the atomic's life: the warp drains, every pass applied once,
+/// no error. Control dp-no-exempt (dp gates a started atomic's next pass
+/// too): the hold never ends, the warp never drains.
+void testDemoteHold() {
+  auto run = [](unsigned when, bool control, unsigned &held, unsigned &gated) {
+    Config c = baseConfig();
+    c.demote_hold_lag = 4;
+    c.inject_dp_no_exempt = control;
+    c.demote_mlc_miss = 5;
+    c.demote_fallback = 30;
+    Env e(c);
+    e.keep_log = true;
+    e.miss_extra = 40;
+    e.atom_mlc_pct = 100;
+    std::vector<Op> p;
+    for (unsigned i = 0; i != 3; ++i) { Op o; o.k = kRcuOp; o.dst = i; p.push_back(o); }
+    Op at; at.k = kAtomic; at.dst = 3; at.src[0] = 1; at.src[1] = 2; at.src[2] = 0; at.nsrc = 3; at.passes = 5;
+    p.push_back(at);
+    for (unsigned i = 0; i != 4; ++i) { Op o; o.k = kLane; o.dst = 4; o.src[0] = 3; o.nsrc = 1; p.push_back(o); }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(0, 0, p);
+    bool drained = false;
+    for (unsigned k = 0; k != 3000 && !drained; ++k) {
+      if (k == when) e.core.demote(0);
+      e.step();
+      drained = drained || !e.log.back().drained.empty();
+    }
+    uint64_t tid = 0;
+    for (const auto &kv : e.idx_of) if (kv.second == 3) tid = kv.first;
+    const Env::Atom &a = e.atom[tid];
+    held += e.core.counters["demote.held_atomic"] > 0;
+    gated += e.core.counters["demote.dp"] > 0;
+    std::string why;
+    if (!drained) why = "the warp never drained";
+    else if (a.passes && !(a.final && a.passes == 5 && !a.hold)) why = "the atomic left partly applied";
+    else if (!e.errors.empty()) why = e.errors.front();
+    return why;
+  };
+  g_test = "demote hold (OA 640)";
+  unsigned held = 0, gated = 0, n = 0;
+  for (unsigned at = 0; at != 160; ++at, ++n) {
+    const std::string why = run(at, false, held, gated);
+    EXPECT(why.empty(), "demote at cycle %u: %s", at, why.c_str());
+  }
+  std::printf("  demote hold: %u demote points, %u past the slot, %u held on a started atomic\n", n, gated, held);
+  EXPECT(held > 0, "no demote met a started atomic");
+  unsigned cheld = 0, cgated = 0, caught = 0;
+  const int before = g_fail;
+  g_quiet = true;
+  for (unsigned at = 0; at != 160; ++at) caught += !run(at, true, cheld, cgated).empty();
+  g_quiet = false;
+  g_fail = before;
+  std::printf("  %-24s %s (%u of 160)\n", "control dp-no-exempt", caught ? "caught" : "MISSED", caught);
+  EXPECT(caught > 0, "gating a started atomic's next pass on dp should deadlock the demote's hold");
+}
+
 /// Random programs with atomics, several warps, every select form: the
 /// environment's dataflow, retirement, hold and head checks on every run.
 /// Not in the benches' random set: no OOE RTL re-issues on more yet.
@@ -8002,6 +8061,11 @@ int main(int argc, char **argv) {
     std::printf("ooe-test --obs-lag: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[1]) == "--demote-hold") {   // OA 640's hold alone
+    testDemoteHold();
+    std::printf("ooe-test --demote-hold: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[1]) == "--sq-gap") {   // OA 636's assertion alone
     testSqRenameGap();
     std::printf("ooe-test --sq-gap: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
@@ -8126,6 +8190,8 @@ int main(int argc, char **argv) {
   testFloorCeiling();
   testResolveLagRetire();
   testSqRenameGap();
+  testObsLag();
+  testDemoteHold();
   testRobAllocLag();
   testLoadRetireAtAccept();
   testLraConsumerTrigger();

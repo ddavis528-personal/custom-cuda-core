@@ -841,6 +841,9 @@ struct Config {
   unsigned rs_warp_cap_rcu = 0, rs_warp_cap_miu = 0;
   bool inject_atom_early_wake = false;
   bool inject_atom_demote_mid = false;
+  /// OA 640 control: dp gates every A1, a started atomic's next pass too, so
+  /// the demote's hold on it never ends (the warp never drains).
+  bool inject_dp_no_exempt = false;
   /// OI-354: the cycles late ooe_slot sees rob_w's exit-retired (xr) and
   /// atomic-at-head (ath) state, from flops past it in ccv_ooe's frame. A
   /// demote decided on a stale view is an error (demote_xr_race,
