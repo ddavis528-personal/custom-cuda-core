@@ -5082,7 +5082,8 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
 /// OA 604 (A): the slot random seeds that reach what the few seeds a control
 /// runs do not: a demoting slot's drained held while its map arrives in
 /// ooe_ratmap's queue behind a lower slot's (drained.map_wait, seed 26), and a kill dropping a
-/// waiting map (map.kill_dropped_waiting, sectioned seed 395; arriving maps
+/// waiting map (map.kill_dropped_waiting, seed 91 since OA 633 (A)'s late
+/// squash free moved it off sectioned seed 395; arriving maps
 /// a kill drops never reach a bench). So ooe_ratmap's release-early and
 /// kill-map-send controls are caught at a control's few seeds. A model
 /// change that moves them off these seeds fails here: rescan with
@@ -5090,10 +5091,10 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
 [[maybe_unused]] void testMapWait() {
   const uint64_t w0 = g_map_waits, k0 = g_map_kill_waiting;
   testSlotRandom(1, false, 26);
-  testSlotRandom(1, true, 395);
+  testSlotRandom(1, false, 91);
   g_test = "map wait";
   EXPECT(g_map_waits > w0, "slot random seed 26 no longer holds a drained behind its map");
-  EXPECT(g_map_kill_waiting > k0, "sectioned slot random seed 395 no longer drops a waiting map at a kill");
+  EXPECT(g_map_kill_waiting > k0, "slot random seed 91 no longer drops a waiting map at a kill");
 }
 
 void testFixedWindowPreds() {
