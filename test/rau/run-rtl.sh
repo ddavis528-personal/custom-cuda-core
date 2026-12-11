@@ -8,7 +8,9 @@
 #     fires), fidover (the fault identity latched at every fault), merge
 #     (a fault kill leaves the pending host kills) and keepph (a pending host
 #     kill kept across its entry's free; WA, Q-a of re:WI-48), each of which
-#     must fail.
+#     must fail; and a mutant CCV_MUT_KEND_EARLY (the kill ending on the
+#     unlatched ack, kend at kv + 2), which assertion kend_min_gap must catch
+#     (WA rev 144, re:WI-65 (9)).
 #   rau_intake: test/rau/intake_tb.cpp, the grid intake, grid table and
 #     grid_evt against a value model of the Intake flow and the grid entry's
 #     states in the model's terms; controls prio (intake's event before an
@@ -104,6 +106,7 @@ control rau_kill watchdog
 control rau_kill fidover
 control rau_kill merge
 control rau_kill keepph
+mutant_assert rau_kill CCV_MUT_KEND_EARLY kend_min_gap
 bench rau_intake test/rau/cg-build.sh rau_intake "$B/rau_intake" -- "$B/rau_intake/tb"
 control rau_intake prio
 control rau_intake conv

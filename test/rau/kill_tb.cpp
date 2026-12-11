@@ -370,6 +370,7 @@ struct Bench {
   std::array<bool, kNK> ack{};
   std::array<unsigned, kNK> aep{};
   std::array<int64_t, kNK> ack_at{}, drop_at{};
+  int64_t kv_at = -100;   // the last kill_valid's cycle
   std::array<uint32_t, kNOC> ocnt{};
   std::array<bool, kNG> taken{};    // rau_intake's: a kill took the entry
   unsigned rr = 0;                  // rst_n's two stages: bit 0 the first, bit 1 the second (1: in reset)
@@ -534,11 +535,20 @@ struct Bench {
   // The eight receivers: an ack level with the epoch it saw. At kill_valid
   // each drops its level, some a few cycles late (the old epoch, stale), and
   // raises it a random time on with the new epoch; a few never.
+  // One kill in eight is fast: every receiver drops its level at once and
+  // acks in the next cycle, the earliest the RTL can take, so the kill ends
+  // at kv + 3, the least WA's kend_min_gap allows (rev 144, re:WI-65 (9)).
   void receivers() {
     const int64_t now = int64_t(cyc);
     const bool kv = dut->kv_ca02h;
+    const bool fast = kv && live && rng() % 8 == 0;
+    if (kv && live) kv_at = now;
+    if (live && dut->kend_ca02h && now - kv_at == 3) ++m.cov["kend_kv3"];
     for (unsigned i = 0; i < kNK; ++i) {
-      if (kv && live) {
+      if (kv && live && fast) {
+        drop_at[i] = now;
+        ack_at[i] = now + 1;
+      } else if (kv && live) {
         const unsigned r = rng() % 100;
         drop_at[i] = (rng() % 100) < stale_pct ? now + 1 + rng() % 5 : now;
         ack_at[i] = r < never_pct ? -1 : now + 2 + rng() % (r < 15 ? 120 : 24);
@@ -690,7 +700,7 @@ int run(const std::string &scenario, const char *vcd) {
       "host_multi_grid", "host_staged", "host_stale", "host_in_kill", "host_pending_freed", "fault_queued", "fault_in_mask",
       "fault_dead", "fault_takes_host", "ack_stale", "watchdog", "watchdog_at_kv", "mc_preempt",
       "kill_end", "kill_end_mc", "fid_latch", "fid_kept", "fid_clear", "fid_read", "sticky_clear",
-      "count_clear", "outside_clear", "csr_read", "csr_write"};
+      "count_clear", "outside_clear", "csr_read", "csr_write", "kend_kv3"};
   unsigned miss = 0;
   if (!cg)
     for (const char *k : need)
