@@ -1850,9 +1850,9 @@
     {
       "name": "CCV_OOE_IDLE_R_K",
       "value": 4,
-      "status": "provisional",
-      "source": "OA 590; WA re:TI-703 (WA rev 136)",
-      "decided_at": "OOE architect (OA's contract value)",
+      "status": "arch",
+      "source": "OA 590 (OA-634); WA re:TI-703 (WA rev 136)",
+      "decided_at": "OOE architect: OA's contract K (OA 590, OA-634)",
       "doc": "OA's: the largest K at which OOE's idle-R leaves RCU's write port free, one cycle in K (OA 590). A contract value OA moves; CCV_PCA_RESTORE_BOUND is derived from it (RA-213: S = 1, so the effective K is K)."
     },
     {

@@ -3782,7 +3782,7 @@ else
 fi
 
 # PCA model's ECC in a kernel (PI-13; pca-impl.md section 5), the model named
-# while the stub is the default: transp4 at:760
+# so the check holds whichever PCA is the default: transp4 at:760
 # with one flipped bit (CCV_PCA_ECC_INJECT=0:6:130) is corrected (ce=1) and
 # runs clean. Control pca-ecc-off: the model sends the row uncorrected, and
 # the bad register value surfaces as lane and MIU check failures.
