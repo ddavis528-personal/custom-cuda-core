@@ -106,7 +106,14 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   RTL change, raise a row for IN on cg scenario length/seeds (re:WI-59).
 - re:TI-767 (rev 84): spmlast hold 30 accepted.
 - NEXT: rau_ctx (task #4), then the parent rau (task #5).
-- 12-06 sweep bookmarks: Conv 24, AR 507, OA 620, IS 212, TI 757, OI 525,
+- 12-11 sweep bookmarks: Conv 24, AR 508, OA 634, IS 216, TI 766, OI 545,
+  CP 169, RA 213, RI 136, MA 500, MI 206, DI 223, WA 136, DA 142, WI 93,
+  PI 28, SW 20, IN 18. Newest SWEEP-5 (source 7c186691, in branch).
+  Friday pings sent 12-11 to AR OA IS TI OI CP RA RI MA RH MI DI WA PI SW;
+  check their pongs at the next sweep. Answered pongs to AR OA TI OI CP RA
+  RI MA DI (and IS, DI earlier). WA rev 134: restores stay under the
+  pca_mig check ("every migration"); no TI reply yet on the check-kernel line.
+- (old) 12-06 sweep bookmarks: Conv 24, AR 507, OA 620, IS 212, TI 757, OI 525,
   CP 167, RA 210, RI 129, MA 477, MI 186, DI 212, WA 121, DA 141, WA 123, WI 84,
   PI 22, SW 17, IN 8 (IN tab a6dde2ca-33a6). No new SWEEP past SWEEP-3.
   WI-58/OI-327: rerun predkill (CCV_RAU_MIU_STRAYS=0) and widebar once
