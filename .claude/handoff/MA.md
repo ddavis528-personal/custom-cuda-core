@@ -40,8 +40,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 494,
-DA 141, MI 198, WA 128, DI 219, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
+Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 495,
+DA 141, MI 201, WA 128, DI 219, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
 DI-176: cm128 (a) both models on a25668564 finished 13,012,784, no CHECK; DI
 asks MI to rerun the 7.87M hang on a DCU at/past a25668564 (nothing for MA). Pings 2026-12-04: all
 15 ponged.
@@ -109,6 +109,10 @@ this file's git log (the trim commit after 5bcf2f43).
    discard occupancy vs 45; one cm128 thr3 run alone vs 10,637,582 wanted.
    MI's e7819884f widens the static_assert: TI-772 can land (TI told).
    MI watch: sent_at_ held 159 stale entries in long cm128 (leak?).
+   MI-178 (MA 495): condition met, 2bb0fb7e9 accepted (hit behind a waiting
+   late cmpl on its slot waits on the same lagged count; control
+   hit-takes-late-turn). Peak discard 26 > param 25 until TI-772 lands (TI
+   told). MI-177: cm128 pair hang CLOSED (13,055,791, no late DCU answer).
    MI-171 (MA 488): kill completions per slot (one a cycle per slot, own
    slot, ahead of live); KILL_CMPL_BOUND stays 25 (55 not taken); peak 13.
    Control: stream '1940 kill 0' under a one-across-slots break trips 26.
