@@ -124,6 +124,7 @@ module ooe_decq #(
   input  logic [S-1:0]     deq_sel_cq01h,    // rename may take from slot s (a superset, early: each output group's enable)
   input  logic [S-1:0]     flush_cq01h,      // a squash drops each slot's uops
   output logic [S*LC-1:0]  cnt_cq02h,        // uops each slot offers rename, past its latest take
+  output logic [S-1:0]     hw_cq02h,         // slot s holds uops here, a take in transit counted (OI-354 (4): the slot's held_walk)
   output logic [S*H-1:0]   head_v_cq02h,     // slot s's k-th offered uop is there (k < 2R - 1)
   output logic [S*R*PH-1:0] head_pay_cq02h,  // the first R's payloads, their low PH bits
   output logic [S*NA*PA-1:0] head_adm_cq02h, // the rest's admission bits
@@ -735,12 +736,14 @@ module ooe_decq #(
         tko_cq02h[s * (R + 1) +: R + 1] <= (R + 1)'(1);
         tkc_cq02h[s * LR +: LR]   <= '0;
         bs_o_cq02h[s * LC +: LC]  <= '0;
+        hw_cq02h[s]               <= 1'b0;
         hv_o_cq02h[s * H +: H]    <= '0;
       end else if (out_en_cq01h[s]) begin
         tk_cq02h[s * LR +: LR]    <= deq_n_cq01h[s * LR +: LR];
         tko_cq02h[s * (R + 1) +: R + 1] <= deq_k_cq01h[s * (R + 1) +: R + 1];
         tkc_cq02h[s * LR +: LR]   <= deq_n_cq01h[s * LR +: LR];
         bs_o_cq02h[s * LC +: LC]  <= bs_nx_cq01h[s * LC +: LC];
+        hw_cq02h[s]               <= |bs_nx_cq01h[s * LC +: LC];
         hv_o_cq02h[s * H +: H]    <= hv_nx_cq01h[s * H +: H];
       end
     end

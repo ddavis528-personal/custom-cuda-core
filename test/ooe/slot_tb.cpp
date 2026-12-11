@@ -17,7 +17,8 @@
 //
 // Negative controls (SLOT_CONTROL=<name>) must be caught: no-ath (an
 // atomic at the head never holds a demote), no-xr (a demote is never
-// refused), no-held (the ROB always reads empty), lnd-early (the notice
+// refused), no-held (the ROB always reads empty), held-walk-drop (the
+// decode queue's walk never holds the slot, OI-354 (4)), lnd-early (the notice
 // always reads landed), no-kill-lead (the kill's lead never reaches it),
 // no-ev-lead (the event lead never reaches it), no-free (a free never
 // reaches it) and rsa-no-clear-restore (a restore-allocate never clears
@@ -155,7 +156,11 @@ void drive(const Core::SlotLog &e, const Core::SlotLog *nx) {
   demotes += e.demote.size();
   dut->kill_mask_cq01h = e.kill ? e.kill_mask : 0;
   dut->kill_ep_cq01h = e.kill ? e.kill_epoch : 0;
-  dut->held_cq01h = control == "no-held" ? 0 : e.held;
+  // OI-354 (2), (4): the ROB's part (with lra_out) and the walk's, which
+  // the slot ORs; their OR is the model's held.
+  if ((e.hnw | e.hwalk) != e.held) fail("model held is not its parts' OR", 0, e.hnw | e.hwalk, e.held);
+  dut->held_rob_cq01h = control == "no-held" ? 0 : e.hnw;
+  dut->held_walk_cq01h = control == "no-held" || control == "held-walk-drop" ? 0 : e.hwalk;
   dut->lnd_cq01h = control == "lnd-early" ? (1u << S) - 1 : e.landed;
   dut->ath_cq01h = control == "no-ath" ? 0 : e.ath;
   dut->xr_cq01h = control == "no-xr" ? 0 : e.xr;
@@ -227,7 +232,8 @@ void resetDut() {
   dut->kill_l_cq00h = 0;
   dut->al_v_cq01h = 0;
   dut->dm_v_cq01h = 0;
-  dut->held_cq01h = 0;
+  dut->held_rob_cq01h = 0;
+  dut->held_walk_cq01h = 0;
   dut->lnd_cq01h = 0;
   dut->ath_cq01h = 0;
   dut->xr_cq01h = 0;

@@ -2750,6 +2750,8 @@ public:
     bool kill = false; uint32_t kill_mask = 0; unsigned kill_epoch = 0;
     uint32_t held = 0, landed = 0, ath = 0, xr = 0;
     uint32_t hrob = 0;                     ///< OI-354: slots with a valid ROB entry (held's ROB part)
+    uint32_t hwalk = 0;                    ///< OI-354 (4): slots whose decode-queue walk holds uops (held's walk part)
+    uint32_t hnw = 0;                      ///< held but for the walk (ooe_slot's held_rob input)
     uint8_t nrob[8] = {};                  ///< and how many, this cycle's allocations included
     uint32_t ret = 0;                      ///< slots that retired this cycle (after control: ooe_slot's ret)
     uint32_t ntc = 0, map = 0, release = 0;

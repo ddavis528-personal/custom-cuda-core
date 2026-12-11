@@ -75,7 +75,8 @@ module ooe_slot #(
   input  logic [D*LW-1:0]  dm_warp_cq01h,
   input  logic [NW-1:0]    kill_mask_cq01h,
   input  logic [KE-1:0]    kill_ep_cq01h,
-  input  logic [S-1:0]     held_cq01h,     // slot s holds a valid ROB entry (ooe_rob_w)
+  input  logic [S-1:0]     held_rob_cq01h, // slot s holds a valid ROB entry (ooe_rob_w's hr, OI-354 (2))
+  input  logic [S-1:0]     held_walk_cq01h, // slot s holds uops in the decode queue (ooe_decq's hw, OI-354 (4))
   input  logic [S-1:0]     lnd_cq01h,      // slot s's epoch notice and beats have landed (ooe_redir)
   input  logic [S-1:0]     ath_cq01h,      // an atomic in progress at slot s's head (ooe_rob_w)
   input  logic [S-1:0]     xr_cq01h,       // slot s's exit has retired (ooe_rob_w)
@@ -218,7 +219,7 @@ module ooe_slot #(
       ntc_nx_cq01h[s] = hitk || dmo;
       // Progress, once the ROB is empty and the notice has landed (never in
       // the notice's own cycle).
-      prog = !held_cq01h[s] && lnd_cq01h[s] && !ntc_nx_cq01h[s];
+      prog = !held_rob_cq01h[s] && !held_walk_cq01h[s] && lnd_cq01h[s] && !ntc_nx_cq01h[s];
       map_nx_cq01h[s] = prog && is_dm;
       // OA 604: the drained goes in the cycle ooe_ratmap picks the slot's
       // map or later, so RAU never frees and reloads the slot before the
@@ -323,7 +324,7 @@ module ooe_slot #(
   `CCV_ASSERT_KNOWN_IF(dm_known, dm_v_cq01h != '0, dm_warp_cq01h)
   `CCV_ASSERT_KNOWN_IF(kill_known, kl_q_cq01h, {kill_mask_cq01h, kill_ep_cq01h})
   `CCV_ASSERT_KNOWN_IF(lvl_known, busy_cq02h != '0 || ev_q_cq01h || kl_q_cq01h,
-                       {held_cq01h, lnd_cq01h, ath_cq01h, xr_cq01h})
+                       {held_rob_cq01h, held_walk_cq01h, lnd_cq01h, ath_cq01h, xr_cq01h})
   // Every allocation and demote comes under its lead.
   `CCV_ASSERT(ev_led, (al_v_cq01h == '0 && dm_v_cq01h == '0) || ev_q_cq01h)
   // At most one free and one other allocation a slot a cycle.

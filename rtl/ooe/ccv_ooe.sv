@@ -248,6 +248,7 @@ module ccv_ooe (
   logic [11:0] decrx_sn_o_cq02h;
   logic [3:0] decrx_wo_o_cq02h;
   logic [11:0] decq_cnt_cq02h;
+  logic [3:0] decq_hw_cq02h;
   logic [27:0] decq_head_v_cq02h;
   logic [1887:0] decq_head_pay_cq02h;
   logic [1887:0] decq_fill_cq02h;
@@ -609,6 +610,7 @@ module ccv_ooe (
     .deq_sel_cq01h(tp_decq_deq_sel_cq01h),
     .flush_cq01h({rob3_sq_o_cq06h, rob2_sq_o_cq06h, rob1_sq_o_cq06h, rob0_sq_o_cq06h}),   // a mispredict's squash, per slot (top piece (g))
     .cnt_cq02h(decq_cnt_cq02h),
+    .hw_cq02h(decq_hw_cq02h),
     .head_v_cq02h(decq_head_v_cq02h),
     .head_pay_cq02h(decq_head_pay_cq02h),
     .fill_cq02h(decq_fill_cq02h),
@@ -635,7 +637,8 @@ module ccv_ooe (
     .dm_warp_cq01h(tp_slot_dm_warp_cq01h),
     .kill_mask_cq01h(tp_slot_kill_mask_cq01h),
     .kill_ep_cq01h(tp_slot_kill_ep_cq01h),
-    .held_cq01h(tp_slot_held_cq01h),
+    .held_rob_cq01h(tp_slot_held_cq01h),
+    .held_walk_cq01h(decq_hw_cq02h),
     .lnd_cq01h(tp_slot_lnd_cq01h),
     .ath_cq01h(tp_slot_ath_cq01h),
     .xr_cq01h(tp_slot_xr_cq01h),

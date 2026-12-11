@@ -3690,8 +3690,11 @@ void Core::control() {
     for (const RobEntry &r : s.rob)
       held = held || (r.valid && !(cfg_.inject_drain_early && s.st == WarpState::kDemoting && r.squashed &&
                                    r.is_load && r.at_miu && !r.miu_done));
+    const bool hnw = held || s.lra_out;
     held = held || s.walk_held;
     held = held || s.lra_out;   // OA 527: a retired load's data not in yet
+    if (hnw) sl.hnw |= 1u << si;
+    if (s.walk_held) sl.hwalk |= 1u << si;
     // The notice and every rewind beat have landed in FET (TI-24 (3)).
     const bool landed = s.notice_sent && !s.rewind_pending && now_ >= s.notice_lands;
     if (held) sl.held |= 1u << si;

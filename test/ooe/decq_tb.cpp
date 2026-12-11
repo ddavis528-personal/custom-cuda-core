@@ -35,7 +35,8 @@
 // arrival's pc[48] set, a bit the payload drops: the RTL's enq_px_zero must
 // fire; OA 622), and k-skew (a take's one-hot with bit 0 set too:
 // deq_onehot must fire), and fill-late (the fill read an edge after the
-// take's, OA-624 (b): by then the take popped). The dropped bits ride
+// take's, OA-624 (b): by then the take popped), and hw-late (held_walk read an
+// edge late, OI-354 (4): a slot's first uops show with it clear). The dropped bits ride
 // enq_px as {pc[63:48], pc[0]}.
 //
 // The fill (OA-624, DQ_PF > 0): the payload's top PF bits leave the heads
@@ -106,6 +107,7 @@ bool have_pend = false;
 unsigned long long cycles = 0, arrivals = 0, taken = 0, flushes = 0, heads = 0, full = 0, cores = 0, mismatches = 0,
                    stale = 0;
 bool led = false;          // the last drive raised the arrival lead
+uint32_t hw_last = 0;      // hw-late: the last edge's held_walk
 uint32_t late_fl = 0;      // keep-across-flush: the last drive's flushed slots
 uint32_t deq_t = 0;        // rename's take, per slot a thermometer (to the RTL one-hot: deq_k)
 unsigned long long fills = 0, bypass_fills = 0;
@@ -315,6 +317,12 @@ void drive(const Edge &e, bool lead, unsigned next_fresh) {
     for (uint64_t x : e.now[s]) if (x < last) want.push_back(x);
     const unsigned got = getField(dut->cnt_cq02h, s * LC, LC);
     if (got != want.size()) fail("count differs", s, got, unsigned(want.size()));
+    // held_walk (OI-354 (4)): set while the slot offers rename a uop (a
+    // superset: a take in transit and a registered flush keep it).
+    const uint32_t hw_now = getField(dut->hw_cq02h, 0, S);
+    const bool hw = ((control == "hw-late" ? hw_last : hw_now) >> s) & 1u;
+    if (!want.empty() && !hw) fail("held_walk clear with uops held", s, hw, 1);
+    if (s == S - 1) hw_last = hw_now;
     for (unsigned k = 0; k != H; ++k) {
       const bool v = getField(dut->head_v_cq02h, s * H + k, 1);
       if (v != (k < want.size())) { fail("head valid differs", s, v, k < want.size()); continue; }
