@@ -40,8 +40,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 499,
-DA 142, MI 204, WA 128, DI 222, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
+Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 500,
+DA 142, MI 204, WA 128, DI 223, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
 DI-176: cm128 (a) both models on a25668564 finished 13,012,784, no CHECK; DI
 asks MI to rerun the 7.87M hang on a DCU at/past a25668564 (nothing for MA). Pings 2026-12-04: all
 15 ponged.
@@ -117,6 +117,10 @@ this file's git log (the trim commit after 5bcf2f43).
    late cmpl on its slot waits on the same lagged count; control
    hit-takes-late-turn). Peak discard 26 > param 25 until TI-772 lands (TI
    told). MI-177: cm128 pair hang CLOSED (13,055,791, no late DCU answer).
+   DI-179 (MA 500): dcu_bstd/bstm built to GAP 6, confirmed; open: tab rule
+   for a store over a UE word (mue withholds the write), DCU block CG sum
+   (dcu_fix's 30 lone flops of block 47.1), GAP=6 price. SWEEP-5 source
+   7c186691 exists: merge at the next daily read.
    MI-181 (MA 499): A1 gate built (model 986672bb7, RTL e430edc61). MA
    set miu_pass budgets own/ge2/xe_cm01h arrival 2.0 (17.1/18.7/16.3);
    accepted oldest-loaded order and pipes footprint (MIU tab 328). Stream
