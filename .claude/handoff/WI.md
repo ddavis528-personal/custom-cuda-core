@@ -29,6 +29,26 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## Next, in order (WI tab rev 96, 2026-12-11)
+- WA rev 142/143 (re:WI-65 (7),(8); verbatim $S/wa142-143.txt; bookmark WA 143):
+  TAKE (ii): one-level static-priority grants over wants (FR>AC>PK on ooe_alloc;
+  DT/FB>SF>AC>AD on syu_alloc; FN dir-1 > MG). Conditions: (a) model same in
+  both hosts, bench 0 mismatches, list in (e); (b) assertion no two grants share
+  a channel/exceed a count + mutant dropping one NOT; (c) lost-cycle bin
+  (grant_lost), rerun (c)'s non-V-64 kernels + rev 140 spread with (ii), n=1,
+  send+1; >1% on any kernel: report first; (d) still >25: the pre-approved
+  apply->eligibility cycle (rev 142 (1): rerun at n=2, assert in-flight mask not
+  cleared a cycle early), then 2-stage decision split, then module split.
+  Kill inputs: budgets rau_kill out 3 + rau_ctx in 22 (WI writes both files;
+  kin as the last AND of each want). adm_m: WI picks -> cwic computed in
+  rau_admit as a field (rev 142 (2)); give a budget pair. Rev 142 (3): event reg
+  doubles as in-flight mask; keep only read eligibility; clive/cfree not twice.
+  Rev 142 (4): pick ~21 before sy slot, kill-end counts from km_q ahead, ocnt
+  registered increment; each moved cycle listed in (e) for the model.
+  DONE: model knob CCV_RAU_GRANT_STATIC + bin grant_lost in worktree $S/dd
+  (uncommitted, with the DECISION_LAT/SEND_LAT knobs from $S/dl); runs $S/g13.sh
+  -> $S/g13 (bg-run g13). Prototype mkp.py steps 13 (ii) + 14 (wk field, ifm
+  from events): 35.3 flop-flop, 3829 flops. NEXT: answer WA with (c) numbers;
+  rewrite rau_ctx RTL under (ii) for real (task 4), bench model (task 17).
 - D TIMING PROTOTYPE (task 16): tools and log in sim/rau/rtl-wip/dproto
   (mkp.py steps 1-12, README). Flop-flop 78.5 (today's rau_ctx) -> 35.7; wants 0;
   inputs <= 33.5; flops 3841 (+991). Posted b2 (WI rev 98) and b3 (rev 99,

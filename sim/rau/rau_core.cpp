@@ -106,6 +106,7 @@ bool Core::before(unsigned a, unsigned b) const {
 /// the fallback count reads the order. join-by-source: append at once.
 void Core::readyJoin(unsigned w) {
   if (std::find(ready_.begin(), ready_.end(), w) != ready_.end()) return;
+  vis_[w] = lat();
   if (k_.brk == "join-by-source") {
     if (!((join_now_ >> w) & 1u)) ready_.push_back(w);
     join_now_ |= 1u << w;
@@ -158,6 +159,7 @@ void Core::releaseTier1(unsigned w) {
   if (!occupied(t) || t1_ctx_[t] != w) return;
   const int r = t1_rank_[t];
   t1_valid_ &= ~(1u << t);
+  t1vis_[t] = lat();
   t1_rank_[t] = -1;
   if (r >= 0)
     for (unsigned u = 0; u != kTier1; ++u)
@@ -238,6 +240,11 @@ Out Core::cycle(const In &in) {
   // unlisted-bin: a bin kBins does not name, which rau-test's bin check
   // must catch (WI-19).
   if (k_.brk == "unlisted-bin") h_.hit("unlisted_probe");
+  if (!trigq_.empty() && seen(trigq_.front().first)) {
+    trig_ = trigq_.front().second;
+    trigq_.pop_front();
+    ++stat_["lat_trig_delayed"];
+  }
   decide(in, o);
   checkPcaGuarantees(o);
   // kend's cycle counts as a kill for rau_ctx (WA, re:WI-61 Q3(b)): no send
@@ -553,7 +560,9 @@ bool Core::decideDemote(const In &in, Out &o) {
     countDecline("decline_kill");
     return false;
   }
-  if (ctx_[w].st != W::Active) {
+  // A trigger read a cycle late (D, n >= 1) can find its warp exited, its
+  // free pending: stale too, as the fallback's victim rule (OA 603 (b)).
+  if (ctx_[w].st != W::Active || ctx_[w].free_pend) {
     h_.hit("trigger_stale");
     return false;
   }
@@ -606,7 +615,7 @@ void Core::decideFallback(const In &in, Out &o) {
     const unsigned w = t1_ctx_[t];
     // An exited warp whose free is pending is not a victim: its slot frees
     // anyway, and OOE would refuse the demote (OA 603 (b)).
-    if (ctx_[w].st == W::Active && (!ctx_[w].free_pend || k_.brk == "victim-exited") && t1_rank_[t] >= 0 && unsigned(t1_rank_[t]) < best) {
+    if (ctx_[w].st == W::Active && seen(vis_[w]) && (!ctx_[w].free_pend || k_.brk == "victim-exited") && t1_rank_[t] >= 0 && unsigned(t1_rank_[t]) < best) {
       best = unsigned(t1_rank_[t]);
       victim = int(w);
     }
@@ -617,6 +626,7 @@ void Core::decideFallback(const In &in, Out &o) {
   post_.push_back([this, t1, waiter] {
     fb_fired_ = true;
     fb_resv_ = true;
+    fbvis_ = lat();
     fb_resv_t1_ = t1;
     fb_resv_waiter_ = waiter;
     ++stat_["fallbacks"];
@@ -646,10 +656,29 @@ void Core::fallbackCount() {
 void Core::decideAlloc(const In &in, Out &o) {
   bool alloc_taken = false, syu_taken = o.syu.has_value();
   unsigned alloc_left = in.credits[kChOoeAlloc], syu_left = in.credits[kChSyuAlloc] - (syu_taken ? 1 : 0);
+  // WA rev 143, WI-65 (8) (ii): one-level static-priority grants over wants.
+  // A kind's want reads only its own candidates and credits; its grant is
+  // its want and no higher kind's want on a shared channel (ooe_alloc
+  // FR > AC > PK; syu_alloc DT/FB > SF > AC > AD). A higher kind that wants
+  // but is not granted still blocks (the loser retries: latency only).
+  const bool gs = k_.grant_static;
+  const bool w_dt = syu_taken;
+  bool w_fr = false, w_sf = false, w_ac = false;
+  if (gs) {
+    const bool ao = in.credits[kChOoeAlloc] != 0, sy = in.credits[kChSyuAlloc] != 0;
+    for (unsigned w = 0; w != kCtx; ++w) {
+      w_fr = w_fr || (ao && ctx_[w].free_pend && seen(vis_[w]));
+      w_ac = w_ac || (ao && sy && ctx_[w].activate_pend && seen(vis_[w]));
+    }
+    for (unsigned s = 0; s != kCtas; ++s) w_sf = w_sf || (sy && slots_[s].syu_free_pend && !slots_[s].cfg_pend);
+  }
+  const bool w_ad = admit_pend_ >= 0 && in.credits[kChSyuAlloc] && in.credits[kChMiuCta];
   // free > restore-activate > restore-allocate > launch; lowest context first.
   if (alloc_left) {
     for (unsigned w = 0; w != kCtx && !alloc_taken; ++w) {
       if (!ctx_[w].free_pend) continue;
+      if (!seen(vis_[w])) { ++stat_["lat_wait_free"]; continue; }
+      if (gs) grantCheck(o, true, false, in, "free");
       Alloc a;
       a.op = kOpFree;
       a.warp = w;
@@ -661,10 +690,11 @@ void Core::decideAlloc(const In &in, Out &o) {
   }
   // syu_alloc: demote > free > restore > alloc. A retire's free waits for
   // its own alloc, which a kill may have left pending (WA's I2).
-  if (!syu_taken && syu_left) {
+  if (gs ? (w_sf && !w_dt) : (!syu_taken && syu_left)) {
     for (unsigned s = 0; s != kCtas; ++s) {
       Slot &x = slots_[s];
       if (!x.syu_free_pend || x.cfg_pend) continue;
+      if (gs) grantCheck(o, false, true, in, "syu free");
       SyuAlloc y;
       y.op = kSyuFree;
       y.cta_slot = k_.brk == "cta-shared" ? 0 : s;
@@ -683,9 +713,11 @@ void Core::decideAlloc(const In &in, Out &o) {
     }
   }
   // restore-activate with its syu_alloc restore: they slip together (E6, G5).
-  if (!alloc_taken && alloc_left && !syu_taken && syu_left) {
+  if (gs ? (w_ac && !w_fr && !w_dt && !w_sf) : (!alloc_taken && alloc_left && !syu_taken && syu_left)) {
     for (unsigned w = 0; w != kCtx; ++w) {
       if (!ctx_[w].activate_pend) continue;
+      if (!seen(vis_[w])) { ++stat_["lat_wait_activate"]; continue; }
+      if (gs) grantCheck(o, true, true, in, "restore-activate");
       Alloc a;
       a.op = kOpRestoreActivate;
       a.warp = w;
@@ -704,7 +736,11 @@ void Core::decideAlloc(const In &in, Out &o) {
   // An admission's miu_cta and syu_alloc alloc, together (WA-21 (b)).
   if (admit_pend_ >= 0) {
     const unsigned s = unsigned(admit_pend_);
-    if (!syu_taken && syu_left && in.credits[kChMiuCta]) {
+    if (gs && w_ad && w_ac && !w_dt && !w_sf && w_fr) ++stat_["grant_lost"];   // AC wanted, not granted
+    // grant-drop-not: AD's grant loses its NOT of AC's want (WA rev 143 (b)).
+    const bool ad_no_ac = k_.brk == "grant-drop-not" || !w_ac;
+    if (gs ? (w_ad && !w_dt && !w_sf && ad_no_ac) : (!syu_taken && syu_left && in.credits[kChMiuCta])) {
+      if (gs) grantCheck(o, false, true, in, "admission");
       sendAdmission(s, o);
       syu_taken = true;
     } else if (!slots_[s].delayed) {
@@ -714,7 +750,19 @@ void Core::decideAlloc(const In &in, Out &o) {
       });
     }
   }
-  if (!alloc_taken && alloc_left) decideSlot(in, o);
+  if (gs) {
+    if (alloc_left && !w_fr && w_ac && (w_dt || w_sf)) ++stat_["grant_lost"];   // AC wanted, not granted: PK waits
+    if (alloc_left && !w_fr && !w_ac) decideSlot(in, o);
+  } else if (!alloc_taken && alloc_left) {
+    decideSlot(in, o);
+  }
+}
+
+// WA rev 143 (b): under the static grant no two grants share a channel and
+// none passes its credit; a grant that finds its channel taken is the fault.
+void Core::grantCheck(const Out &o, bool ao, bool sy, const In &in, const char *what) {
+  if (ao && (o.alloc || !in.credits[kChOoeAlloc])) fail("%s granted on ooe_alloc beside another grant or past its credit", what);
+  if (sy && (o.syu || !in.credits[kChSyuAlloc])) fail("%s granted on syu_alloc beside another grant or past its credit", what);
 }
 
 void Core::sendFree(unsigned w) {
@@ -823,8 +871,13 @@ void Core::decideSlot(const In &in, Out &o) {
     h_.hit("launch_credit_wait");
     return false;
   };
+  bool lat_blocked = false;
   auto eligible = [&](unsigned w) {
     const Context &c = ctx_[w];
+    if (!seen(vis_[w]) && (c.st == W::Queued || (c.st == W::Parked && isReady(w)))) {
+      lat_blocked = true;
+      return false;
+    }
     if (c.st == W::Queued) return launchOk(w);
     if (c.st == W::Parked && isReady(w)) return restoreOk(w);
     return false;
@@ -833,7 +886,7 @@ void Core::decideSlot(const In &in, Out &o) {
   unsigned slot = ~0u;
   bool to_reserved = false;
   // The fallback's reserved slot goes to its waiter first, under every order.
-  if (fb_resv_ && !occupied(fb_resv_t1_) && eligible(fb_resv_waiter_) &&
+  if (fb_resv_ && seen(fbvis_) && !occupied(fb_resv_t1_) && seen(t1vis_[fb_resv_t1_]) && eligible(fb_resv_waiter_) &&
       k_.brk != "fallback-to-order") {
     pick = int(fb_resv_waiter_);
     slot = fb_resv_t1_;
@@ -841,8 +894,14 @@ void Core::decideSlot(const In &in, Out &o) {
   }
   if (pick < 0) {
     for (unsigned t = 0; t != kTier1 && slot == ~0u; ++t)
-      if (!occupied(t) && !(fb_resv_ && t == fb_resv_t1_ && k_.brk != "fallback-to-order")) slot = t;
-    if (slot == ~0u) return;
+      if (!occupied(t) && !(fb_resv_ && t == fb_resv_t1_ && k_.brk != "fallback-to-order")) {
+        if (seen(t1vis_[t])) slot = t;
+        else lat_blocked = true;
+      }
+    if (slot == ~0u) {
+      if (lat_blocked) ++stat_["lat_wait_slot"];
+      return;
+    }
     int bq = -1, bp = -1;
     for (unsigned w : ready_) {
       if (!eligible(w)) continue;
@@ -876,7 +935,10 @@ void Core::decideSlot(const In &in, Out &o) {
       if (bo >= 0 && !any_queued) pick = bo;
     }
   }
-  if (pick < 0) return;
+  if (pick < 0) {
+    if (lat_blocked) ++stat_["lat_wait_pick"];
+    return;
+  }
   const unsigned w = unsigned(pick);
   const Context &c = ctx_[w];
   const Slot &x = slots_[c.cta];
@@ -890,6 +952,7 @@ void Core::decideSlot(const In &in, Out &o) {
   a.cta_slot = k_.brk == "cta-shared" ? 0 : k_.brk == "cta-per-warp" ? w % kCtas : c.cta;
   const bool launch = c.st == W::Queued;
   a.op = launch ? kOpLaunch : kOpRestoreAlloc;
+  if (k_.grant_static) grantCheck(o, true, false, in, launch ? "launch" : "restore-allocate");
   o.alloc = a;
   if (launch) {
     FetLaunch f;
@@ -918,6 +981,7 @@ void Core::decideSlot(const In &in, Out &o) {
     }
     if (launch) {
       y.st = W::Active;
+      vis_[w] = lat();
       t1_rank_[slot] = nextRank(t1_valid_ & ~(1u << slot), t1_rank_);
       t1_demoted_ &= ~(1u << slot);
       ++stat_["launches"];
@@ -954,6 +1018,7 @@ void Core::decideMig(const In &in, Out &o) {
   // whether or not its commands go then (WA's F2; M2).
   for (unsigned w = 0; w != kCtx; ++w) {
     if (!ctx_[w].bind_pend || ctxInKill(w)) continue;
+    if (!seen(vis_[w])) { ++stat_["lat_wait_bind"]; continue; }
     if (!place_free_) {
       fail("warp %u drained, and PCA has no free place", w);
       post_.push_back([this, w] { ctx_[w].bind_pend = false; });
@@ -1509,7 +1574,10 @@ void Core::takeDrained(const Drained &d) {
     c.st = W::Active;
     if (k_.brk != "place-at-drained" && place_reserved_) --place_reserved_;
     if (migs_) --migs_;
-    if (exited) c.free_pend = true;
+    if (exited) {
+      c.free_pend = true;
+      vis_[w] = lat();
+    }
     h_.hit("refused");
     if (h_.note) h_.note("refused", w);
     return;
@@ -1521,6 +1589,7 @@ void Core::takeDrained(const Drained &d) {
   if (d.pc_kept) h_.hit(c.restored ? "pc_kept_restore" : "pc_kept_launch");
   c.st = W::Parking;
   c.bind_pend = true;
+  vis_[w] = lat();
 }
 
 void Core::takeStatus(const Status &s) {
@@ -1543,6 +1612,7 @@ void Core::takeStatus(const Status &s) {
   if (s.exited) {
     if (c.st == W::Active && !c.free_pend) {
       c.free_pend = true;
+      vis_[w] = lat();
       c.exit_at = now_;
       if (h_.note) h_.note("exit", w);
     } else if (c.st == W::Demoting) {
@@ -1554,7 +1624,10 @@ void Core::takeStatus(const Status &s) {
     }
     return;
   }
-  if (s.stalled) trig_ = s;   // decided at t + 1 (A1)
+  if (s.stalled) {   // decided at t + 1 (A1)
+    if (k_.decision_lat) trigq_.push_back({lat(), s});
+    else trig_ = s;
+  }
 }
 
 void Core::takeMigDone(const MigDone &m) {
@@ -1588,6 +1661,7 @@ void Core::takeMigDone(const MigDone &m) {
       return;
     }
     c.free_pend = true;   // ooe_alloc free, then PARKED (F6)
+    vis_[w] = lat();
     const uint64_t d = now_ - c.demote_at;
     mig_done_max_ = std::max(mig_done_max_, d);
     return;
@@ -1597,6 +1671,7 @@ void Core::takeMigDone(const MigDone &m) {
     return;
   }
   c.activate_pend = true;
+  vis_[w] = lat();
 }
 
 void Core::takeReady(unsigned w, bool syu) {

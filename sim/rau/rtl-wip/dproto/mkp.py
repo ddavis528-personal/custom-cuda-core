@@ -357,4 +357,78 @@ rep("""      logic signed [7:0] ma, md, mb;
       md = $signed(6'(edmv_q_ca02h)) + $signed(6'(d1v_q_ca02h)) - $signed(6'((|hfrk_ca02h) | (|hac_q_ca02h))) - $signed(6'(drf_ca02h));
       mb = ma + md;
       mig_v_ca02h = mb[5] ? '0 : 3'(mb);""")
+
+# ---- step 13: WA rev 143 (ii): one-level static-priority grants over wants
+# (rank K, FN, DT, FB; ooe_alloc FR > AC > PK; syu_alloc DT/FB > SF > AC > AD)
+rep("""  wire          syl_ca02h  = dmd_ca02h ? sycr_q_ca02h[1] : sycr_q_ca02h[0];   // a syu_alloc credit left
+  wire          syfr_ca02h = !dmd_ca02h & syl_ca02h & (|sfc_ca02h);""",
+"""  wire          syl_ca02h  = sycr_q_ca02h[0];                     // (ii): a want reads its own credits
+  wire          wsf_ca02h  = syl_ca02h & (|sfc_ca02h);
+  wire          syfr_ca02h = wsf_ca02h & !dmd_ca02h;""")
+rep("""  wire          act_ca02h  = !afr_ca02h & aocr_q_ca02h[0] & !dmd_ca02h & !syfr_ca02h & syl_ca02h & (|apk_ca02h);""",
+"""  wire          wac_ca02h  = aocr_q_ca02h[0] & syl_ca02h & (|apk_ca02h);
+  wire          act_ca02h  = wac_ca02h & !afr_ca02h & !dmd_ca02h & !wsf_ca02h;""")
+rep("""  wire          mcw_ca02h  = (adm_v_ca01h | apq_q_ca02h) & !dmd_ca02h & !syfr_ca02h & !act_ca02h &
+                             syl_ca02h & mccr_q_ca02h[0];""",
+"""  wire          mcw_ca02h  = (adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] &
+                             !dmd_ca02h & !wsf_ca02h & !wac_ca02h;""")
+rep("""  wire          act0_ca02h = !afr0_ca02h & aocr_q_ca02h[0] & !dmd_ca02h & !syfr_ca02h & syl_ca02h & (|cap_v_ca02h);""",
+"""  wire          act0_ca02h = aocr_q_ca02h[0] & syl_ca02h & (|cap_v_ca02h);   // AC's want (kin-free: pkon is off while killing)""")
+
+# ---- step 14: WA rev 142 (2): warp_in_cta from rau_admit as a field (no
+# prefix popcount at rau_ctx's input); rev 142 (3): the in-flight mask is the
+# event one-hots (no second register)
+rep("  input  logic [NW-1:0]        adm_m_ca01h,\n", "  input  logic [NW-1:0]        adm_m_ca01h,\n  input  logic [NW*5-1:0]      adm_wk_ca01h,   // rau_admit: each admitted context's warp_in_cta\n")
+a0 = s.index("  always_comb\n`ifdef CCV_MUT_CWIC_POPCNT")
+a1 = s.index("`endif\n", a0) + len("`endif\n")
+s = s[:a0] + "  always_comb for (int c = 0; c < NW; c++) wk_ca01h[c] = adm_wk_ca01h[c*5 +: 5];\n" + s[a1:]
+rep("  logic [NW-1:0]   ifm_q_ca02h;           // option D: last cycle's one-hot decisions\n",
+    "")
+i = s.index("  logic [NW-1:0] hdm_q_ca02h, hfr_q_ca02h,")
+i = s.index("\n", i) + 1
+s = s[:i] + "  wire  [NW-1:0] ifm_q_ca02h = hdm_q_ca02h | hfr_q_ca02h | hac_q_ca02h | hpk_q_ca02h | hbd_q_ca02h | hd0_q_ca02h;   // in flight: the events\n" + s[i:]
+s = re.sub(r"\n *always_ff @\(posedge rau_core_clk\)\n *ifm_q_ca02h <= [^\n]*\n", "\n", s)
+
+# ---- step 15: (ii) makes the grants exclusive, so each kind's slot and warp
+# are formed from its own candidates, and the grants pick them with an AND-OR
+rep("""    sy_wp_ca02h = dmd_ca02h ? dm_wp_ca02h : act_ca02h ? enc32(act1_ca02h) : '0;
+    sy_s_ca02h  = '0;
+    if (dmd_ca02h | act_ca02h) begin
+      for (int c = 0; c < NW; c++)
+        if ((dmd_ca02h ? dmx_ca02h[c] : act1_ca02h[c])) sy_s_ca02h = sy_s_ca02h | ccta_q_ca02h[c];
+    end else if (syfr_ca02h) sy_s_ca02h = WSL'(enc32(32'(sfs1_ca02h)));
+    else sy_s_ca02h = adm_s_ca01h;""",
+"""    logic [WSL-1:0] s_dm, s_ac;
+    s_dm = '0;
+    s_ac = '0;
+    for (int c = 0; c < NW; c++) begin
+      if (dmx_ca02h[c]) s_dm = s_dm | ccta_q_ca02h[c];
+      if (apk1_ca02h[c]) s_ac = s_ac | ccta_q_ca02h[c];
+    end
+    sy_wp_ca02h = ({WW{dmd_ca02h}} & dm_wp_ca02h) | ({WW{act_ca02h}} & enc32(apk1_ca02h));
+    sy_s_ca02h  = ({WSL{dmd_ca02h}} & s_dm) | ({WSL{act_ca02h}} & s_ac) |
+                  ({WSL{syfr_ca02h}} & WSL'(enc32(32'(sfs1_ca02h)))) |
+                  ({WSL{!(dmd_ca02h | syfr_ca02h | act_ca02h)}} & adm_s_ca01h);""")
+rep("""  wire [NW-1:0] act1_ca02h = {NW{act_ca02h}} & low32(apk_ca02h);""",
+"""  wire [NW-1:0] apk1_ca02h = low32(apk_ca02h);            // AC's candidate, before its grant
+  wire [NW-1:0] act1_ca02h = {NW{act_ca02h}} & apk1_ca02h;""")
+
+# ---- step 16: rev 142 (4): the kill-end counts from km_q a cycle ahead. The
+# killed contexts' rows hold from the cycle after kv (every take is gated by
+# kin), so the counts over km_q and the rows at kend's cycle are those at
+# ekev's; they apply in ekev's cycle (the model's), not a cycle late.
+rep("""  always_ff @(posedge rau_core_clk) begin
+    nkpl_q_ca02h <= pc32(kpl_ca02h); nkprs_q_ca02h <= pc32(kprs_ca02h);
+    nkmg_q_ca02h <= pc32(kmg_ca02h); nend_q_ca02h <= pc32(hke_ca02h);
+  end""",
+"""  wire [NW-1:0] kmq_ca02h  = km_q_ca02h & ~qsf_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    nkpl_q_ca02h  <= pc32(kmq_ca02h & ((qspk_ca02h & ~cbp_q_ca02h) | qspd_ca02h | qsr_ca02h));
+    nkprs_q_ca02h <= pc32(kmq_ca02h & (qsd_ca02h | qsdx_ca02h | (qspk_ca02h & cbp_q_ca02h)));
+    nkmg_q_ca02h  <= pc32(kmq_ca02h & (qsd_ca02h | qsdx_ca02h | qspk_ca02h | qsr_ca02h));
+    nend_q_ca02h  <= pc32(kmq_ca02h);
+  end""")
+rep("""    nkpl  = nkpl_q_ca02h; nkprs = nkprs_q_ca02h; nkmg = nkmg_q_ca02h; nend = nend_q_ca02h;""",
+"""    nkpl  = ekev_q_ca02h ? nkpl_q_ca02h : '0;  nkprs = ekev_q_ca02h ? nkprs_q_ca02h : '0;
+    nkmg  = ekev_q_ca02h ? nkmg_q_ca02h : '0;  nend  = ekev_q_ca02h ? nend_q_ca02h : '0;""")
 open(out, "w").write(s)

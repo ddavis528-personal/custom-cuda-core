@@ -80,7 +80,7 @@ public:
         "admit_wait_dirty", "admit_hold_head", "admit_hold_kill_req", "demotions", "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_place",
         "decline_mig_cap", "decline_kill", "restores", "fallbacks", "kills_host", "kills_fault", "kills_machine",
         "drain_wait", "mig_done_max", "pf57_max", "pf58_max", "first_beat", "reset_zero_done", "first_launch", "sticky_out", "sticky_origin", "fault_valid", "fault_tag", "fault_ctaid",
-        "fault_warp_in_cta", "fault_warp_id", "fault_writes"};
+        "fault_warp_in_cta", "fault_warp_id", "fault_writes", "lat_wait_slot", "lat_wait_pick", "lat_wait_free", "lat_wait_activate", "lat_wait_bind", "lat_trig_delayed", "grant_lost"};
     const auto st = core_.stats();
     std::fprintf(stderr, "RAUSTATS");
     for (const char *n : kJ4) {
@@ -109,6 +109,16 @@ private:
   unsigned pca_lag_ = envu("CCV_RAU_PCA_LAG", 0);
   std::deque<uint64_t> mig_sent_;
   std::deque<std::pair<uint64_t, Bits>> pca_held_;
+  // re:WI-65 (3) (c): every send leaves a cycle after its decision, the
+  // credit counted at the decision (WI's scratch measurement knob).
+  unsigned send_lat_ = envu("CCV_RAU_SEND_LAT", 0);
+  struct Held { uint64_t due; unsigned chan; Bits m; };
+  std::deque<Held> sheld_;
+  unsigned held(unsigned chan) const {
+    unsigned n = 0;
+    for (const Held &h : sheld_) n += h.chan == chan;
+    return n;
+  }
   void sendPca(const Bits &q) {
     if (mig_sent_.empty()) {
       k_.fail("rau: pca_mig with no rcu_mig and fet_mig before it (re:PI-14 (2))");
@@ -139,6 +149,8 @@ private:
     n.bringup = envu("CCV_RAU_BRINGUP", n.bringup);
     n.admit_join = envu("CCV_RAU_ADMIT_JOIN", n.admit_join);
     n.self_zero = envs("CCV_RAU_SELF_ZERO", "0") != "0";
+    n.decision_lat = envu("CCV_RAU_DECISION_LAT", n.decision_lat);
+    n.grant_static = envs("CCV_RAU_GRANT_STATIC", "0") != "0";
     // MI-95's stopgap: an unowed MIU ready is dropped into its bin while on;
     // off once MI counts demotions only (MI-115), and then it fails.
     n.miu_strays = envs("CCV_RAU_MIU_STRAYS", "1") != "0";
@@ -302,11 +314,25 @@ private:
     const unsigned outs[R::kNumChans] = {c.rau_ooe, c.rau_demote, c.rau_fet, c.rau_miu, c.rau_syu,
                                          c.rau_rcu_mig, c.rau_fet_mig, c.rau_pca_mig, c.rau_cru_evt,
                                          c.rau_spm_zero};
-    for (unsigned j = 0; j != R::kNumChans; ++j) in.credits[j] = can(outs[j], 0) ? 1 : 0;
+    for (unsigned j = 0; j != R::kNumChans; ++j)
+      in.credits[j] = send_lat_ ? (credits(outs[j], 0) > held(outs[j]) ? 1 : 0) : (can(outs[j], 0) ? 1 : 0);
 
     const R::Out o = core_.cycle(in);
 
     // ---- the sends ----
+    auto dispatch = [&](unsigned ch_, const Bits &m) {
+      if (ch_ == c.rau_pca_mig) { sendPca(m); return; }
+      if (ch_ == c.rau_rcu_mig) mig_sent_.push_back(now_);
+      send(ch_, 0, m, none);
+    };
+    while (!sheld_.empty() && sheld_.front().due <= now_) {
+      dispatch(sheld_.front().chan, sheld_.front().m);
+      sheld_.pop_front();
+    }
+    auto snd = [&](unsigned ch_, const Bits &m) {
+      if (send_lat_) sheld_.push_back({now_ + send_lat_, ch_, m});
+      else dispatch(ch_, m);
+    };
     if (o.alloc) {
       Bits m = msgOf(c.rau_ooe);
       put(m, c.rau_ooe, "warp_id", o.alloc->warp);
@@ -316,7 +342,7 @@ private:
       put(m, c.rau_ooe, "warp_in_cta", o.alloc->warp_in_cta);
       put(m, c.rau_ooe, "barrier_count", o.alloc->barrier_count);
       put(m, c.rau_ooe, "cta_slot", o.alloc->cta_slot);
-      send(c.rau_ooe, 0, m, none);
+      snd(c.rau_ooe, m);
       if (notes_)
         std::fprintf(stderr, "RAU %llu alloc op %u warp %u tier1 %u\n", (unsigned long long)now_, o.alloc->op,
                      o.alloc->warp, o.alloc->tier1);
@@ -325,7 +351,7 @@ private:
       Bits m = msgOf(c.rau_demote);
       put(m, c.rau_demote, "warp_id", *o.demote);
       put(m, c.rau_demote, "squash_to_retirement", 1);
-      send(c.rau_demote, 0, m, none);
+      snd(c.rau_demote, m);
     }
     if (o.fet_launch) {
       const R::FetLaunch &f = *o.fet_launch;
@@ -340,7 +366,7 @@ private:
       const FieldDesc &cb = field(c.rau_fet, "code_bounds");
       m.set(cb.lsb, 48, f.code_lo);
       m.set(cb.lsb + 48, cb.width - 48, f.code_hi);
-      send(c.rau_fet, 0, m, none);
+      snd(c.rau_fet, m);
       launch_pc_[f.warp] = f.start_pc;
     }
     if (o.miu_cta) {
@@ -353,7 +379,7 @@ private:
       put(m, c.rau_miu, "const_base", a.const_base);
       put(m, c.rau_miu, "const_limit", a.const_limit);
       put(m, c.rau_miu, "local_base", a.local_base);
-      send(c.rau_miu, 0, m, none);
+      snd(c.rau_miu, m);
     }
     if (o.syu) {
       const R::SyuAlloc &s = *o.syu;
@@ -365,26 +391,28 @@ private:
       put(m, c.rau_syu, "warp_mask", s.warp_mask);
       put(m, c.rau_syu, "warp_id", s.warp);
       put(m, c.rau_syu, "last_lanes", s.last_lanes);
-      send(c.rau_syu, 0, m, none);
+      snd(c.rau_syu, m);
     }
     if (o.mig) {
       const R::Mig &g = *o.mig;
       Bits r = msgOf(c.rau_rcu_mig);
       put(r, c.rau_rcu_mig, "warp_id", g.warp);
       put(r, c.rau_rcu_mig, "direction", g.direction);
-      send(c.rau_rcu_mig, 0, r, none);
+      snd(c.rau_rcu_mig, r);
       Bits f = msgOf(c.rau_fet_mig);
       put(f, c.rau_fet_mig, "warp_id", g.warp);
       put(f, c.rau_fet_mig, "tier1_id", g.tier1);
       put(f, c.rau_fet_mig, "direction", g.direction);
-      send(c.rau_fet_mig, 0, f, none);
+      snd(c.rau_fet_mig, f);
       Bits q = msgOf(c.rau_pca_mig);
       put(q, c.rau_pca_mig, "warp_id", g.warp);
       put(q, c.rau_pca_mig, "direction", g.direction);
       put(q, c.rau_pca_mig, "pca_place", g.place);
-      mig_sent_.push_back(now_);
-      if (pca_lag_ == 0) sendPca(q);
-      else pca_held_.emplace_back(now_ + pca_lag_, q);
+      if (send_lat_) sheld_.push_back({now_ + send_lat_ + pca_lag_, c.rau_pca_mig, q});
+      else {
+        if (pca_lag_ == 0) sendPca(q);
+        else pca_held_.emplace_back(now_ + pca_lag_, q);
+      }
     }
     while (!pca_held_.empty() && pca_held_.front().first <= now_) {
       sendPca(pca_held_.front().second);

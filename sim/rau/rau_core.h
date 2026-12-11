@@ -212,6 +212,17 @@ struct Knobs {
   /// reservation at t + 2 (X2). The free map takes them at the success.
   unsigned admit_join = 1;         ///< CCV_RAU_ADMIT_JOIN: a join's extra cycles (1: rau_admit's mask copy through t+2, re:WI-62)
   bool self_zero = false;          ///< CCV_RAU_SELF_ZERO: answer its own zeros
+  /// WI-65 G4 (a measurement, not a policy): the cycles a decision's view
+  /// lags its registered state. A change that enables a decision (a ready
+  /// join, a pending free, activate or bind, a tier-1 slot's release, the
+  /// fallback's reservation, a trigger) is seen this many cycles late; one
+  /// that disables it (a slot taken, a context picked, a kill) at once, as
+  /// the RTL's in-flight masks would. 0 is the model as ruled.
+  unsigned decision_lat = 0;       ///< CCV_RAU_DECISION_LAT
+  /// WA rev 143 (WI-65 (8) (ii)): each alloc kind's grant is its want and
+  /// no higher kind's want on a shared channel, one level (not the chain of
+  /// taken flags with a second credit). Off: the model as ruled before D.
+  bool grant_static = false;       ///< CCV_RAU_GRANT_STATIC
   unsigned self_zero_row = 128;    ///< bytes a row, at a row a cycle (J5)
   std::string brk;                 ///< CCV_BREAK, the negative controls
 };
@@ -335,6 +346,7 @@ private:
   void decideFallback(const In &in, Out &o);
   int firstWaiter() const;
   void fallbackCount();
+  void grantCheck(const Out &o, bool ao, bool sy, const In &in, const char *what);
   void sendFree(unsigned w);
   void sendActivate(unsigned w);
   void sendAdmission(unsigned s, Out &o);
@@ -472,6 +484,13 @@ private:
   std::vector<AdmJoin> adm_joins_;   ///< Knobs::admit_join's pending joins
   // the last status, registered; a trigger valid for the cycle after (E8)
   std::optional<Status> trig_;
+  // CCV_RAU_DECISION_LAT: when each enabling change is seen (WI-65 G4)
+  std::array<uint64_t, kCtx> vis_{};
+  std::array<uint64_t, kTier1> t1vis_{};
+  uint64_t fbvis_ = 0;
+  std::deque<std::pair<uint64_t, Status>> trigq_;
+  uint64_t lat() const { return now_ + 1 + k_.decision_lat; }
+  bool seen(uint64_t at) const { return now_ >= at; }
   // cfg's latched image
   Cfg cfg_{};
   bool cfg_seen_ = false;

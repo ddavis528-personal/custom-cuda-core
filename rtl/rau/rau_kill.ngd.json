@@ -20,10 +20,10 @@
       "why": "The fault identity's fields from rau_ctx's and rau_admit's flops, under the 0/20 row."
     },
     "dead_ca02h": {
-      "required": 0.0,
-      "by": "WA revs 99-101 (WA-33)",
-      "date": "2026-12-05",
-      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+      "required": 3.0,
+      "by": "WA rev 143 (re:WI-65 (8))",
+      "date": "2026-12-11",
+      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 22 (rau_ctx.ngd.json), kin as the last AND of each want."
     },
     "fw_ca01h": {
       "arrival": 5.0,
@@ -56,10 +56,10 @@
       "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
     },
     "kend_ca02h": {
-      "required": 0.0,
-      "by": "WA revs 99-101 (WA-33)",
-      "date": "2026-12-05",
-      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+      "required": 3.0,
+      "by": "WA rev 143 (re:WI-65 (8))",
+      "date": "2026-12-11",
+      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 22 (rau_ctx.ngd.json), kin as the last AND of each want."
     },
     "kep_ca02h": {
       "required": 0.0,
@@ -104,10 +104,10 @@
       "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
     },
     "kph_ca02h": {
-      "required": 0.0,
-      "by": "WA revs 99-101 (WA-33)",
-      "date": "2026-12-05",
-      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+      "required": 3.0,
+      "by": "WA rev 143 (re:WI-65 (8))",
+      "date": "2026-12-11",
+      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 22 (rau_ctx.ngd.json), kin as the last AND of each want."
     },
     "kreq_ca01h": {
       "arrival": 11.0,
@@ -122,16 +122,16 @@
       "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
     },
     "kv_ca02h": {
-      "required": 0.0,
-      "by": "WA revs 99-101 (WA-33)",
-      "date": "2026-12-05",
-      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+      "required": 3.0,
+      "by": "WA rev 143 (re:WI-65 (8))",
+      "date": "2026-12-11",
+      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 22 (rau_ctx.ngd.json), kin as the last AND of each want."
     },
     "kwait_ca02h": {
-      "required": 0.0,
-      "by": "WA revs 99-101 (WA-33)",
-      "date": "2026-12-05",
-      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+      "required": 3.0,
+      "by": "WA rev 143 (re:WI-65 (8))",
+      "date": "2026-12-11",
+      "why": "Kill state straight from rau_kill's flops, out 3; rau_ctx takes it with an in-side budget of 22 (rau_ctx.ngd.json), kin as the last AND of each want."
     },
     "ocnt_ca01h": {
       "arrival": 19.0,

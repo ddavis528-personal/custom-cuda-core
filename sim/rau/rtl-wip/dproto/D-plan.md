@@ -61,3 +61,19 @@ fbge one cycle stale when dt changes.
 - v12 (bpl/plok/tc0 from rows; mig narrow, d1v_q): 35.7. Flops 3841 (+991). mkp-v12.py saved.
   Plateau: 28-36 over ~10 classes; decision priority chain dm->sy->act/fr->pick->mg is serial.
   Posted b3 to WA asking: continue D (Shannon-expand the priority chain, est. 28-30) vs fallback step 2.
+- WA revs 142/143: take (ii), one-level static-priority grants over wants; kill
+  inputs by budgets (rau_kill out 3, rau_ctx in 22); adm_m as a field from rau_admit.
+- v13+14 ((ii) grants; adm_wk field from rau_admit, no prefix count at the input;
+  ifm from the event one-hots, no second register): 35.3, 3829 flops. adm_m gone.
+- v15 (the grants are exclusive: each kind's sy slot/warp formed from its own
+  candidates, picked by an AND-OR of the grants): 33.7.
+- n=2 probe (mkp2.py: the eligibility from the rows, V(t-1), then registered):
+  33.6. The apply leaves the eligibility path (fbvc, sfs1 off the top), but the
+  decision chain (kin -> bind/dir-0 priority -> hd0), the kill-end popcounts and
+  the counters hold it: the stacked cycle alone buys ~0.
+- v16 (kill-end counts from km_q a cycle ahead: the killed rows hold from kv+1,
+  so this is exact and applies in ekev's own cycle, the model's): 34.3 (ABC
+  noise ~0.5); counts 30.6-31.5, now pc32 plus the state decode.
+  Top at v16: hd0 34.3 (kin before low32 of bind/dir-0), fbvc 34.2 (eligibility,
+  n=2's), sfs 32.5 (kin -> act), counts 31, unx 31, fsel/d1v 30.5, ocnt 29.3.
+  Inputs: kph 27.9, kwait/kend 24.9, kv 24.5 (budget 22).

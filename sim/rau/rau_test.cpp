@@ -936,9 +936,13 @@ struct MigSoak {
   }
 };
 
-void testSoakMigrations() {
+void soakMigrations(bool grant) {
   for (uint64_t seed = 1; seed != 17; ++seed) {
     Knobs k;
+    // WA rev 143 (ii): the static grant, its decision a cycle after the
+    // change it reads (D, n = 1); grant-drop-not is its control.
+    k.grant_static = grant;
+    k.decision_lat = grant ? 1 : 0;
     k.demote = seed % 2 ? "occmo3" : "mlc";
     k.evict_rule = seed % 3 == 0;
     k.slot_order = seed % 4 == 0 ? "restore" : seed % 4 == 1 ? "age" : "launch";
@@ -980,6 +984,9 @@ void testSoakMigrations() {
                    sk.refusals, sk.restores, sk.killed);
   }
 }
+
+void testSoakMigrations() { soakMigrations(false); }
+void testSoakGrant() { soakMigrations(true); }
 
 /// Two kills back to back: the second's acks must carry its own epoch.
 /// Receivers hold the first kill's acks (epoch 1) high; the second kill
@@ -2152,14 +2159,15 @@ int main(int argc, char **argv) {
                      {"decline-late", testDeclineLate},
                      {"kill-marks-free", testKillMarksFree},
                      {"kill-in-reserve", testKillInReserve},
-                     {"kill-keeps-bind", testKillKeepsBind}};
+                     {"kill-keeps-bind", testKillKeepsBind},
+                     {"soak-grant", testSoakGrant}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.
   if (argc > 1 && std::string(argv[1]) == "--controls") {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
                                 "cta-shared", "decline-same-cycle", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
-                                "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
+                                "fallback-to-order", "fault-id-overwrite", "grant-drop-not", "guard-at-restore",
                                 "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
                                 "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-cap-no-demote", "rau-mig-over-cap", "reserve-short",
