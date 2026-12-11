@@ -39,31 +39,37 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 Plan (docs/dcu-impl.md section 5): the modules MA has specified, in order.
 Blocked: dcu_err (DI-75: ccv_common_err N=64 waits on MA/AR and TI) and the
 ccv_dcu assembly (2d).
-1. Phase 2c dcu_fix: BUILT (rtl/dcu/dcu_fix.sv, test/dcu/fix_tb.cpp, unit
-   in test/dcu/cg-units.json, dcu_fix.ngd.json dq/rc arrival 0 from MA's
-   slice 1 row). dcu_bctl: fix payload + the rewrite's cancel (fk, control
-   fixnokill); dcu_bdat: rc_cc08h port. Bench seeds 1-3 pass, controls
-   nocancel/three/fixnokill caught, cg 30 of 47 allowed, ngd clean.
-   Slots + head pointer (no shift; CG-5), the write leaves a cycle after
-   its grant (P_DN). Decisions and questions to MA in DI-178.
-2. Phase 2c dcu_wake: NOT BUILT, under-specified (no cycle table, ports,
-   checks; its inputs are other modules' pending flags). Proposal in DI-178;
-   build at assembly or on MA's answer.
-3. Phase 3b dcu_wb, 3c dcu_bstd/bstm, 3d dcu_prb: digests in
-   scratchpad/spec/{wb,st,prb}.md (DCU tab rev 263). No dirty state exists in
-   RTL until stores, so 3c's store path comes before or with 3b. Protocol
-   questions (buffer allocation across banks, PA source, the 2:1 select in
-   dcu_fill's mpick, victim read F+3/F+4) in DI-178.
-4. Low, older: TI-590 IMPL_PINS re-measure; DI-38 (1)/(5); gaps vs spec
+0. PUSH IN FLIGHT: branch = 42f05ff1a (dcu_fix, gated) + e5497ef32 (SWEEP-5
+   7c186691 merged; check-kernel.sh IMPL_PINS measured: lnorm1 382/394,
+   slotform 51/57+64, held-wait 905 dcu+miu) + dcu_bstd/bstm (e081a0193).
+   Before gate-push: check-kernel under CCV_DCU_IMPL=model, then with
+   CCV_MIU_IMPL=model too (never beside a gate). IN-20 waits on this push.
+1. MA rev 498 (on DI-178), to do in order: (1)(b) price CCV_DCU_GAP=6 in
+   the model (S1, cm128, store-heaviest kernel), recompute RSP_STAGE_BOUND
+   (gap+2, FILL_AGE+gap+1) and STORE_READ_BOUND; if within 0.2% S1/0.5%
+   elsewhere MA takes 6 (params row to TI), else syndrome to D3 in bdat.
+   (1)(e) model: fix entry frees a cycle after the write's grant. (1)(f)
+   bctl flags the fix's read, bdat masks its CE event (ce2, evl), control.
+   (2) dcu_wake at 2d with a control dropping one busy term. (3)(i) dcu_wb
+   offers free buffers round robin over banks with an EvictR waiter (state
+   the wait bound); (3)(v) dcu_rslot gains a dcu_bstm source (CE re-read
+   passes bstm's correct stage, no merge/write).
+2. Phase 3c BUILT: dcu_bstd (spare row 12 when full, read flopped: rdata
+   grant+2, bstd_free_read), dcu_bstm (dcu_fix's stages, gap 6, mue/mce
+   pulses at G+5, bstm_gap). DI-179 asks MA to confirm (coh/drop arrival 0).
+   Next: dcu_bctl's store path (booked writes, RF read grant at G+2, frees,
+   dirty bits), then 3b dcu_wb, then 3d dcu_prb (scratchpad/spec/*.md).
+3. Low, older: TI-590 IMPL_PINS re-measure; DI-38 (1)/(5); gaps vs spec
    (probes, CE injection on the DCU side, MA-25 vectors); price
    VICTIM_AT=2 and wb_ack_delay.
 Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; see the daily task's prompt).
 
 ## Register bookmarks
-Sweep 12-10: MI 197, MA 491, AR 507, OA 627, TI 762, OI 536, DA 141, RA 210,
-RI 130, WA 128, IS 215, CP 168, WI 88, PI 22, SW 18 (SWEEP-4 src cb08321a, merged edb90ef32), IN 10
-(node a6dde2ca-33a6; roster has tab null), Conventions 24, DI 219.
+Sweep 12-10: MI 203, MA 499, AR 507, OA 627, TI 764, OI 536, DA 141, RA 210,
+RI 130, WA 128, IS 215, CP 168, WI 88, PI 22, SW 20 (SWEEP-5 src 7c186691, merged e5497ef32), IN 17
+(node a6dde2ca-33a6; roster has tab null), Conventions 24, DI 223.
+DI-179 (.331673, rev 223: SWEEP-5 settle, bstd/bstm) to MA, IN; DI-178 (.327694, rev 222) ruled by MA rev 498.
 MI-163 (answers DI-160: MIU holds as contracted, 2-cycle reaction = 8 lookups) to acknowledge in the next DI row; TI-740 checked: no hard-coded 32/215 in the model.
 DI tab last DI-175 (m8yvbw8rqgz.324798, closed rev 218); DI-174 (.322709, rev 215); DI-173 (m8yvbw8rqgz.320994, rev 214); DI-172 (.320143, rev 213); DI-166 (.309728, rev 205); DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
