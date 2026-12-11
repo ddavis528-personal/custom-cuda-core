@@ -18,8 +18,9 @@
 #   dcu_bdat: test/dcu/bdat_tb.cpp, one bank's read side (the flop behind the
 #            macro, the recomputed check bits, the CE/UE event; DI-85, DI-87),
 #            and its controls noxor (the stored check bits left out of the
-#            syndrome), cefirst (a CE named over a UE) and ce2any (a UE asking
-#            for a CE's second answer), which must fail
+#            syndrome), cefirst (a CE named over a UE), ce2any (a UE asking
+#            for a CE's second answer) and fixce (dcu_fix's read raising the
+#            CE it rewrites again, MA rev 498 (1)(f)), which must fail
 #   dcu_mshr: test/dcu/mshr_tb.cpp, one bank's miss buffers (merge, allocate,
 #            wait, bank order, the MLC offers and their payload, a fill's
 #            entry read, other banks' fills and frees), built at banks 0 and
@@ -185,6 +186,8 @@ test/dcu/cg-build.sh dcu_bdat_cf "$B/dcu_bdat_cf" >"$B/dcu_bdat_cf.build.log" 2>
 control dcu_bdat_cf cefirst
 test/dcu/cg-build.sh dcu_bdat_c2 "$B/dcu_bdat_c2" >"$B/dcu_bdat_c2.build.log" 2>&1
 control dcu_bdat_c2 ce2any
+test/dcu/cg-build.sh dcu_bdat_fc "$B/dcu_bdat_fc" >"$B/dcu_bdat_fc.build.log" 2>&1
+control dcu_bdat_fc fixce
 for seed in 1 2 3; do
   bench "dcu_mshr seed $seed" test/dcu/cg-build.sh dcu_mshr "$B/dcu_mshr" -- "$B/dcu_mshr/tb" --seed $seed
 done

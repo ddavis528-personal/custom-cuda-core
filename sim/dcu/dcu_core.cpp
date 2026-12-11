@@ -1351,7 +1351,10 @@ void Core::serve(const Acc &a, uint64_t born) {
       w->ecc_wr = false;
       h_.hit("dcu_ecc_write");
     }
-    fixDone();
+    // dcu_fix's entry leaves a cycle after its write's grant, from a flop
+    // (its P_DN phase; MA rev 498 (1)(e)): it holds its place, and a CE
+    // found now still sees it, until then.
+    fix_leave_ = now_ + 1;
     break;
   }
   case Acc::MissW:
@@ -2669,6 +2672,12 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   // Merged stores' store-data entries free at their merge (part 3).
   for (auto it = std_at_.begin(); it != std_at_.end() && it->first <= now_; it = std_at_.erase(it))
     stdLeave(it->second);
+  // dcu_fix's front rewrite leaves (MA rev 498 (1)(e)), before this
+  // cycle's reads find a CE: a CE found in the leave cycle takes its room.
+  if (fix_leave_ && fix_leave_ <= now_) {
+    fix_leave_ = 0;
+    fixDone();
+  }
   fill_release_ = 0;
   // Victims for the fills that landed before now (F+1), oldest first; a
   // fill whose set has no free way waits in its buffer (its credit held).

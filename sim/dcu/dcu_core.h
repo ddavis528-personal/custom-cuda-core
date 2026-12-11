@@ -678,6 +678,7 @@ private:
   /// dcu_fix (slice 1, DI-18): one rewrite in flight (its read, then its
   /// write 5 cycles on) and one pending, block-wide; the front is in flight.
   std::deque<uint64_t> fix_;
+  uint64_t fix_leave_ = 0;   ///< the front rewrite leaves this cycle: a cycle after its write's grant, as dcu_fix (MA rev 498 (1)(e))
   static constexpr uint64_t kFixRdWr = 5;   ///< read to write (fix, flop, encode, flop)
   static constexpr uint64_t kFixStart = 5;  ///< the CE's read access to its rewrite's read request (D1 to past D5)
   void fixStart(uint64_t ready);
