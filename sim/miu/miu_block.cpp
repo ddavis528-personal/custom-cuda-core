@@ -3467,12 +3467,14 @@ private:
     const unsigned span = j.chw == 0 ? 4u : j.chw == 1 ? 2u : 1u;
     return ((1u << span) - 1u) << j.dst_pos;
   }
-  /// MI-166..168 pricing (model-only; MA rev 484 keeps R2's yield the
-  /// default): CCV_MIU_A1_FP=1 gates later passes at A1 by footprint;
+  /// The full A1 gate is the default (Daniel's ruling (b), DA tab rev 142;
+  /// MIU tab rev 327; MA re:MI-180): later passes are gated at A1 by
+  /// footprint. CCV_MIU_A1_FP=0 is R2's yield among later passes, kept as a
+  /// parameter with its controls. MI-166..168 pricing knobs (model-only):
   /// CCV_MIU_A1_FP_FIRSTS=0 leaves first passes out of it; CCV_MIU_A1_HOLD=n
   /// holds an overlapping pass at most n cycles, then sends it (option c);
   /// CCV_MIU_A1_REASK=1 gates only re-asked passes, the known hits (option d).
-  const bool a1_fp_ = envIs("CCV_MIU_A1_FP", "1");
+  const bool a1_fp_ = !envIs("CCV_MIU_A1_FP", "0");
   const bool a1_fp_firsts_ = !envIs("CCV_MIU_A1_FP_FIRSTS", "0");
   const uint64_t a1_hold_ = [] {
     const char *v = std::getenv("CCV_MIU_A1_HOLD");
@@ -4016,7 +4018,7 @@ private:
           if (open != rate) idStall(open);
           break;
         }
-        // With CCV_MIU_A1_FP=1 (MI-166..168 pricing): a pass that overlaps is
+        // The A1 gate (default; CCV_MIU_A1_FP=0 turns it off): a pass that overlaps is
         // skipped, not a stop, so a later disjoint one may go. Control
         // pass-over-pass skips the gate, so two slotted passes share a
         // section; MIU's check below and RCU's RA-28 check catch it.
