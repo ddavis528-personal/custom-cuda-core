@@ -1,14 +1,17 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-10. Keep this current at every task's end; it is what
+Updated 2026-12-11. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
 - Push only to `ccr-183cc441-doowtf` and
   `claude/custom-cuda-core-infra-6msg93`, only through
   `CCV_PUSH_BRANCHES=ccr-183cc441-doowtf,claude/custom-cuda-core-infra-6msg93
-  tools/gate-push.sh` or `tools/daily-sweep.sh` with the same env (ALWAYS set
-  it for the sweep). No PRs, no force-push of a working branch, never ungated.
+  tools/gate-push.sh`, then `tools/gate-wait.sh <job log>` as a background
+  task (timeout 7200000; exit 3 wait again, 4 rerun with CCV_RESUME=1). Never
+  tools/regen.sh and a bare tools/verify.sh to push, nor `--changed` or
+  `--full` by hand (IN-18; Daniel, 2026-12-11). TI runs no sweep. No PRs, no
+  force-push of a working branch, never ungated.
   Ungated backup: `git push -qf origin HEAD:refs/heads/gate-scratch/TI`.
 - Never bare `git stash`. Never edit a worktree while a gate, check or sweep
   runs in it (`ps aux | grep -E 'check-|gate-|verify|daily'`). One heavy job
