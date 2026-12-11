@@ -904,8 +904,13 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
       // The round trip (WA-23 (15)): a restored row is what the warp's last
       // demotion sent for it, GPR rows whole, row 16's [127:0] (P0-P3). It
       // catches a row PCA corrupts or files under the wrong place or bank
-      // without waiting for a kernel to read the register.
-      if (auto v = sent_v_.find(r.warp); v != sent_v_.end() && ((v->second >> r.row) & 1u)) {
+      // without waiting for a kernel to read the register. A row PCA sent
+      // with an uncorrectable error (its ue record, RI-87) is not held to it:
+      // its value is lost by design, and the machine check kills the warp.
+      // CCV_RCU_BREAK=ue-noskip holds it anyway (the skip's control).
+      const bool ue = h_.ueRow(r.warp, r.row) && cfg_.brk != "ue-noskip";
+      if (ue) ++st_.rt_ue_rows;
+      if (auto v = sent_v_.find(r.warp); !ue && v != sent_v_.end() && ((v->second >> r.row) & 1u)) {
         const Word &w = sent_[r.warp][r.row];
         const unsigned n = r.row == kArchGprs ? kArchPreds : kLanes;
         for (unsigned l = 0; l != n; ++l)
