@@ -1435,6 +1435,36 @@ int main(int argc, char **argv) {
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
 
+  // CCV_DCU_ORDER_STALE (MA rev 510, DI-186): dcu_bord's order mask is a
+  // cycle old and only over-blocks. A load landing 0 to 3 cycles behind a
+  // store hit to its line still waits for the store's write and sees it,
+  // the whole order held (no CHECK), and the stale mask blocks something
+  // (bins). The model queues a store at its landing, two cycles and more
+  // before a younger lookup's decision, so a mask that under-blocked would
+  // pass here: its control, bord-stale-underblock, is dcu_bord's bench's,
+  // where an entry is queued at D1.
+  test("order-stale-overblocks", [&] {
+    uint64_t stale = 0;
+    for (unsigned off = 0; off != 4; ++off) {
+      Config c = cfg(9);
+      c.order_stale = true;
+      Bench b(c);
+      own(b, 0x2000, 60);
+      const uint64_t P = b.t;
+      if (off) {
+        b.reqs[P] = {st(0, 1, 0x2000, 0, 0x11)};
+        b.reqs[P + off] = {rd(1, 2, 0x2000)};
+      } else {
+        b.reqs[P] = {st(0, 1, 0x2000, 0, 0x11), rd(1, 2, 0x2000)};
+      }
+      b.run(P + 40);
+      stale += b.h.bins["dcu_order_stale_new"] + b.h.bins["dcu_order_stale_block"] + b.h.bins["dcu_order_stale_lead"];
+      EXPECT(b.h.fails.empty(), "off %u: %s", off, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.rsp(2) && b.rsp(2)->line[0] == 0x11, "off %u: the load sees the store", off);
+    }
+    EXPECT(stale > 0, "the stale mask blocked something");
+  });
+
   // ---- Slice 2, part 4 -----------------------------------------------------
 
   // A probe's outcomes (part 4's table): an ack carries data iff the line

@@ -253,6 +253,12 @@ struct Config {
   /// compares a lead's set, not its line; on, the model blocks as the RTL
   /// would (a same-set lead of another line waits too), to price it.
   bool order_set = false;
+  /// CCV_DCU_ORDER_STALE (MA, DI-186, rev 510): dcu_bord gives dcu_bctl's pick
+  /// a same-line order mask from flops, a cycle old. It only over-blocks: an
+  /// entry that left last cycle still blocks, an entry queued last cycle is
+  /// blocked by default, and a new lookup compares with last cycle's queue
+  /// and what entered it since. On, the model blocks so, to price it.
+  bool order_stale = false;
   std::string brk = "none";      ///< the run's negative control (--break)
 };
 
@@ -468,6 +474,12 @@ private:
   /// requester's landing order, MA rev 444) every entry of the bank older
   /// by landing counts, wherever it sits, and none younger; without, the
   /// entries ahead of `upto` (a probe's positional order).
+  /// The bank queue as the previous cycle began (dcu_bord's flops a cycle
+  /// later: CCV_DCU_ORDER_STALE), and as this one began.
+  std::vector<std::deque<Acc>> oprev_, osnap_;
+  mutable bool stale_hit_ = false;   ///< the last olderLook() blocked by the stale mask alone
+  bool inPrev(unsigned b, const Acc &a) const;
+  bool staleLook(unsigned b, uint64_t line, bool store, uint64_t seq) const;
   bool olderLook(unsigned b, size_t upto, uint64_t line, bool store = true, uint64_t seq = ~0ull) const;
   /// held(), less the holds of younger store reads still queued: an older
   /// lookup does not wait for a younger store (MA rev 444).

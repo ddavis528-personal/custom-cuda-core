@@ -48,6 +48,8 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
   hold_.assign(c_.banks, {});
   gave_.assign(c_.banks, 0);
   bq_.resize(c_.banks);
+  oprev_.resize(c_.banks);
+  osnap_.resize(c_.banks);
   book_.resize(c_.banks);
   ent_owed_.assign(c_.banks, 0);
   std_owed_.assign(c_.banks, 0);
@@ -722,8 +724,28 @@ bool Core::setFalse(unsigned b, uint64_t line, bool store, uint64_t seq) const {
   return false;
 }
 
+/// dcu_bord's mask a cycle old (CCV_DCU_ORDER_STALE): an older lookup or
+/// store read of the line in the queue as the previous cycle began.
+bool Core::staleLook(unsigned b, uint64_t line, bool store, uint64_t seq) const {
+  for (const Acc &x : oprev_[b])
+    if (x.line == line && (x.k == Acc::Look || x.k == Acc::StoreR) && (store || storeLike(x)) &&
+        (seq == ~0ull || x.req.seq < seq))
+      return true;
+  return false;
+}
+
+/// The entry was in the queue as the previous cycle began (dcu_bord's mask
+/// covers it).
+bool Core::inPrev(unsigned b, const Acc &a) const {
+  for (const Acc &x : oprev_[b])
+    if (x.k == a.k && x.req.seq == a.req.seq && x.line == a.line) return true;
+  return false;
+}
+
 bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store, uint64_t seq) const {
+  stale_hit_ = false;
   if (c_.brk == "dcu-st-noorder") return false;
+
   // MA rev 444: by landing. dcu-order-by-d, the control, keeps the
   // positional order, where a lookup is placed at its D.
   const bool landing = seq != ~0ull && c_.brk != "dcu-order-by-d";
@@ -749,6 +771,10 @@ bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store, uint64_
     if (x.line == line && x.k == Acc::MissW && x.req.op == Op::Store && c_.brk != "dcu-st-rsv-noorder" &&
         rsvDirty(find(line)))
       return true;
+  }
+  if (c_.order_stale && staleLook(b, line, store, landing ? seq : ~0ull)) {
+    stale_hit_ = true;
+    return true;
   }
   return false;
 }
@@ -776,7 +802,17 @@ bool Core::eligible(unsigned b, size_t i) const {
   case Acc::Look:
   case Acc::StoreR: {
     if (parkCapped(b)) return false;   // MA rev 413: k of its answers parked, the bank issues no read
-    if (olderLook(b, i, a.line, storeLike(a), a.req.seq) || inWb(a.line)) return false;
+    // CCV_DCU_ORDER_STALE: an entry queued since the previous cycle began is
+    // not in dcu_bord's mask yet: blocked by default.
+    if (c_.order_stale && !inPrev(b, a)) {
+      h_.hit("dcu_order_stale_new");
+      return false;
+    }
+    if (olderLook(b, i, a.line, storeLike(a), a.req.seq)) {
+      if (stale_hit_) h_.hit("dcu_order_stale_block");
+      return false;
+    }
+    if (inWb(a.line)) return false;
     // MA rev 444: a store read waits for an older lookup of its line that
     // has landed and not reached its D (dcu-order-by-d, the control, lets it go).
     if (a.k == Acc::StoreR && c_.brk != "dcu-order-by-d" && olderPending(a.line, a.req.seq)) return false;
@@ -1427,6 +1463,10 @@ void Core::schedule() {
     std::stable_sort(order.begin(), order.end(), [&](unsigned x, unsigned y) { return key[x] < key[y]; });
   }
   for (const unsigned b : order) {
+    if (c_.order_stale) {   // dcu_bord's flops: the queue as the previous cycle began
+      oprev_[b] = std::move(osnap_[b]);
+      osnap_[b] = bq_[b];
+    }
     std::vector<Req> in;
     for (const Req &r : due)
       if (bankOf(r.pa) == b) in.push_back(r);
@@ -1478,7 +1518,9 @@ void Core::schedule() {
       bool earlier = false;
       for (size_t j = 0; j != i; ++j) earlier |= in[j].pa == l;
       const bool noord = c_.brk == "dcu-st-noorder";
-      if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq) && !inWb(l)) {
+      const bool ol = olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq);
+      if (ol && stale_hit_ && !earlier && (noord || !heldFor(b, l, in[i].seq))) h_.hit("dcu_order_stale_lead");
+      if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !ol && !inWb(l)) {
         // MA rev 446 (2): the RTL's set compare would hold it here too.
         bool sf = setFalse(b, l, in[i].op == Op::Store, in[i].seq);
         for (size_t j = 0; j != i; ++j)   // an older lead this cycle
