@@ -214,7 +214,5 @@ tp_rob3_cf_cause_cq02h
 tp_rob3_cf_lanes_cq02h
 tp_rob3_cf_addr_cq02h
 tp_rob3_rel_l_cq01h
-tp_redir_wid_cq03h
-tp_redir_ep1_cq03h
 tp_redir_ntm_cq03h
 tp_ooe_rst_r00h

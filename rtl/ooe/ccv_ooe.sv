@@ -225,8 +225,6 @@ module ccv_ooe (
   input  logic [127:0] tp_rob3_cf_lanes_cq02h,
   input  logic [255:0] tp_rob3_cf_addr_cq02h,
   input  logic [0:0] tp_rob3_rel_l_cq01h,
-  input  logic [19:0] tp_redir_wid_cq03h,
-  input  logic [11:0] tp_redir_ep1_cq03h,
   input  logic [3:0] tp_redir_ntm_cq03h,
   input  logic [0:0] tp_ooe_rst_r00h
 );
@@ -1435,8 +1433,8 @@ module ccv_ooe (
     .rd_stay_cq04h({rob3_rd_stay_cq08h, rob2_rd_stay_cq08h, rob1_rd_stay_cq08h, rob0_rd_stay_cq08h}),
     .ckf_l_cq02h({rob3_ckf_l_cq06h, rob2_ckf_l_cq06h, rob1_ckf_l_cq06h, rob0_ckf_l_cq06h}),
     .ckf_cq03h({rob3_ckf_cq07h, rob2_ckf_cq07h, rob1_ckf_cq07h, rob0_ckf_cq07h}),
-    .wid_cq03h(tp_redir_wid_cq03h),
-    .ep1_cq03h(tp_redir_ep1_cq03h),
+    .wid_cq03h(decrx_sw_o_cq02h),
+    .ep1_cq03h(decrx_sn_o_cq02h),
     .ntm_cq03h(tp_redir_ntm_cq03h),
     .rdr_v_cq04h(redir_rdr_v_cq08h),
     .rdr_warp_cq05h(redir_rdr_warp_cq09h),
