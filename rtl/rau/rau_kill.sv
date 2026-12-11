@@ -1,0 +1,683 @@
+//===-- rau_kill.sv - RAU kill fabric, fault identity, CSRs, snapshot ------===//
+//
+// Spec: docs/design-snapshots/rau-spec.md (live: CCV per-block architecture
+//       specs, RAU tab): RTL partition (Phase 2), rau_kill's row and the
+//       rules between the modules (WA-33; WA revs 99-101); Flows, Kill;
+//       Structures, Kill state and Fault identity; CSR map.
+// Model: sim/rau/rau_core.cpp, decideKill(), takeCfg()'s kill request,
+//       takeStatus()'s fault, takeMigDone()'s ue, takeAcks(), requestMc(),
+//       startPending(), startKill(), endKill(), latchFault().
+//
+// What it holds: the kill state (the running kill's kind, epoch, the ack
+// latch, the watchdog, dead), the pending host kills (a bit per grid entry
+// and one for the staged grid) and the pending fault, the kill mask and its
+// copies, the fault identity, RAU's CSRs (kill_limit, the sticky kill
+// status, the debug index, bring-up, the clock gate's fields), the three
+// kill counters, and the CSR responder whose read path takes the other 16
+// counters as data. It drives the kill broadcast and nothing else on a
+// channel.
+//
+// Timing, in the model's cycles. A request is registered in t, the cycle
+// its payload is held (the lead valid's capture flop is high in t): a host
+// kill (cfg kill_req with a grid's tag), a fault (status fault_taken), a
+// machine check (cfg kill_req with the all-ones tag, a PCA restore done
+// with ue, or the watchdog). Requests of one cycle start together at its
+// edge (the model's I7): kill_valid is high in t + 1 (kv), the mask and
+// the epoch from t + 2, held until the next kill's kill_valid. Every write
+// that edge makes is enabled by this module's own flops: the lead valid
+// captures and the kill state; kill_req, kill_grid, fault_taken, ue and
+// the acks steer only D (CG-5; WA-33). The kill's kind and its host grids
+// are written at t + 1, enabled by kv, from kind_q (the kind decided in t)
+// and the pending host-kill bits, which hold the grids decided in t until
+// kv takes them.
+//
+// The host mask takes two cycles (WI-10 (3)): in t, the grid set (the tag
+// match ORed with the pending bits) selects each CTA slot's bit into the
+// 8-bit slot mask's flops, and a set with no LIVE slot (each entry's
+// LIVE-slot bit, beside the set) is a kill with no broadcast (hk0: no
+// kill_valid, no epoch, no watchdog; the grids end killed when their slots
+// drain, which the grid table does from hk0); in t + 1 each context takes
+// its slot's bit, qualified by not FREE, into the mask flops. A fault
+// kill's mask is every context not FREE, a machine check's all ones.
+//
+// Acks are levels with their epoch; an ack counts only with the current
+// epoch, latched in ack until the next kill. The kill ends on the latch:
+// in the cycle after the last ack it waits for is read (all eight, a
+// machine check all but MIU's), so the end and the watchdog both read
+// registered state (WI-22 (11)), and kend is high the cycle after. A
+// pending kill registers in the cycle after kend's (WI-10 (6)). The
+// watchdog counts from kill_valid's cycle, 0 there, and fires when the
+// count reaches kill_limit with a latched ack still out, a fault or host
+// kill only: it writes the sticky status and starts a machine check in
+// that cycle. kill_limit = 0 fires in kill_valid's cycle (WI-10 (10)).
+//
+// Fault identity: latched in two stages from a cycle after the fault
+// registers (fl), only while valid is 0 (ISA §12.6; DA 141): at fl, the
+// warp, its warp_in_cta and its CTA slot, by rau_ctx's registered status
+// warp; a cycle on, the slot's ctaid and its grid's tag. The tables do not
+// change for a live context, so the values are the model's; the CSR shows
+// them from t + 3 (the RAU tab says t + 2; WI tab).
+//
+// CSRs (provisional map; Q-59 has no fabric yet, so ccv_rau ties the
+// request valid low, as ccv_rcu does). csr_req is {address, write data,
+// write enable}, MSB first; RAU decodes the window offset, address [7:0].
+// csrv is the request's lead valid, a cycle ahead of csr_req; the credit
+// returns the cycle the request lands, and the response, {read data,
+// done}, goes two cycles after: the request is flopped first, so every CSR
+// write is enabled by this module's flops (CG-5). An outside counter is
+// read where the request lands, its offset decoded from the payload. A counter clear lands at
+// that edge, and an event in the same cycle counts after it. The other 16
+// counters' clears leave as cclr_v and cclr_i (offset 0x40 + 4 x cclr_i),
+// a cycle after; each owner clears at its capture of them. The debug data
+// words (0x14-0x20) read 0 until the snapshot's table read is built.
+//
+// Counter offsets: the order of the CSR map's list, 0x40 launches,
+// admissions, admission waits by contexts, CTA slot, SPM, barriers, dirty,
+// demotions, declines by occmo3, P, command credit, place, migration cap,
+// kill, restores, fallbacks (ocnt 0 to 15), then this module's kills by
+// host 0x80, fault 0x84 and machine check 0x88.
+//
+// Reset: rst_n is flopped twice (RST-1), the second stage as one kept copy
+// per flop group, so every endpoint takes it at stage 2 (WA-33). Not reset:
+// the request flops, the slot mask (read only at a host kill's kv), the
+// fault identity's fields (read only under valid).
+//
+// Every output is a flop of its own: a register the decisions read has a
+// kept copy for its output (NGD-7).
+//
+// The reference is sim/rau/rau_core.cpp; test/rau/kill_tb.cpp holds this
+// module to a value model of it.
+//===----------------------------------------------------------------------===//
+`include "ccv_assert.svh"
+`define CCV_CLK rau_core_clk
+`define CCV_RST rst_r02h
+module rau_kill #(
+  parameter int KILL_LIMIT = ccv_prov_pkg::CCV_RAU_KILL_LIMIT,   // kill_limit's reset
+  parameter int NMC = 3,              // mask copies: kill_warp_mask, rau_admit's, rau_ctx's
+  localparam int NW = ccv_params_pkg::CCV_WARP_CONTEXTS,          // contexts, 32
+  localparam int NS = ccv_prov_pkg::CCV_P_MAX_CTA,                // CTA slots, 8
+  localparam int NG = ccv_prov_pkg::CCV_P_GRID_ENTRIES,           // grid entries, 8
+  localparam int WE = ccv_prov_pkg::CCV_P_W_KILL_EPOCH,           // 2
+  localparam int WT = ccv_prelim_pkg::CCV_L_W_GRID_SEL,           // grid tag, 8
+  localparam int WCA = ccv_prelim_pkg::CCV_L_W_CSR_ADDR,          // 16
+  localparam int WCD = ccv_params_pkg::CCV_W_CSR,                 // 32
+  localparam int WCT = ccv_params_pkg::CCV_W_CTAID,               // 32
+  localparam int NK = 8,              // killers: FET DEC OOE RCU MIU SPM SYU PCA
+  localparam int KMIU = 4,            // MIU's ack, which a machine check does not wait for
+  localparam int NOC = 16,            // the other modules' counters
+  localparam int WW = $clog2(NW),     // 5
+  localparam int WSL = $clog2(NS),    // 3
+  localparam int WGE = $clog2(NG),    // 3
+  localparam int HW = ccv_prov_pkg::CCV_CG_HYST_W
+) (
+  input  logic                 rau_core_clk,
+  input  logic                 rst_n,
+  // Lead valids on the wire, each a cycle ahead of its payload.
+  input  logic                 cfgv_ca00h,     // ccv_cru_rau_cfg valid
+  input  logic                 stv_ca00h,      // ccv_ooe_rau_status valid
+  input  logic                 mdv_ca00h,      // ccv_pca_rau_mig_done valid
+  input  logic                 csrv_ca00h,     // a CSR request's lead (Q-59: tied low in ccv_rau)
+  // Payload fields, in the cycle after their valid.
+  input  logic                 kreq_ca01h,     // cfg kill_req
+  input  logic [WT-1:0]        kgrid_ca01h,    // cfg kill_grid
+  input  logic                 ft_ca01h,       // status fault_taken
+  input  logic [WW-1:0]        stw_ca01h,      // status warp
+  input  logic                 ue_ca01h,       // mig_done ue
+  input  logic [WCA+WCD:0]     csrq_ca01h,     // csr_req: {address, data, write enable}
+  // The kill acks: levels, each with the epoch it answers (from the eight blocks' flops).
+  input  logic [NK-1:0]        kack_ca01h,
+  input  logic [NK*WE-1:0]     kaep_ca01h,
+  // Tables, from the other modules' flops (the host-kill mask, the fault identity).
+  input  logic [NW-1:0]        clive_ca01h,    // rau_ctx: context not FREE
+  input  logic [NW*WSL-1:0]    cslot_ca01h,    // rau_ctx: each context's cta_slot
+  input  logic [NW*5-1:0]      cwic_ca01h,     // rau_ctx: each context's warp_in_cta
+  input  logic [WW-1:0]        fw_ca01h,       // rau_ctx: the registered status warp (the faulting warp at fl)
+  input  logic [NS-1:0]        slive_ca01h,    // rau_admit: CTA slot LIVE
+  input  logic [NS*WGE-1:0]    sgrid_ca01h,    // rau_ctx: each slot's grid entry
+  input  logic [NS*WCT-1:0]    sctaid_ca01h,   // rau_admit: each slot's ctaid
+  input  logic [NG-1:0]        glive_ca01h,    // rau_intake: grid entry not FREE
+  input  logic [NG-1:0]        gkset_ca01h,    // rau_intake: a kill already took the entry
+  input  logic [NG*WT-1:0]     gtag_ca01h,     // rau_intake: each entry's tag
+  input  logic                 sgv_ca01h,      // rau_intake: a grid is staging
+  input  logic [WT-1:0]        sgtag_ca01h,    // rau_intake: the staging grid's tag
+  input  logic                 stend_ca00h,    // rau_intake: the staged grid's last beat (internal port, pulse)
+  input  logic [NOC*32-1:0]    ocnt_ca01h,     // the other 16 counters, for the snapshot
+  // The kill broadcast.
+  output logic                 kv_ca02h,       // kill_valid
+  output logic [NW-1:0]        kmask_ca02h,    // kill_warp_mask
+  output logic [WE-1:0]        kep_ca02h,      // kill_epoch
+  output logic [NW-1:0]        kmask_a_ca02h,  // the mask, rau_admit's copy
+  output logic [NW-1:0]        kmask_c_ca02h,  // the mask, rau_ctx's copy
+  // Kill state, for the other modules' decisions.
+  output logic [2:0]           kkind_ca02h,    // with kv or hk0: 0 host, 1 fault, 4-7 machine check (origin in [1:0])
+  output logic                 hk0_ca02h,      // a host kill with no broadcast registered in the cycle before
+  output logic [NG:0]          kph_ca02h,      // pending host kills ([NG] the staged grid); with kv or hk0, the kill's grids
+  output logic                 kwait_ca02h,    // a kill waits for its acks
+  output logic [1:0]           krk_ca02h,      // the waiting kill's kind: 0 host, 1 fault, 2 machine check
+  output logic                 kend_ca02h,     // the last ack was read in the cycle before
+  output logic                 dead_ca02h,     // after a machine check's acks, until rst_n
+  output logic                 kpf_ca02h,      // a fault kill pends
+  // CSRs out.
+  output logic [1:0]           bu_ca02h,       // 0x24: demote off, restore off
+  output logic                 cgo_ca02h,      // 0x28: cg_override
+  output logic [HW-1:0]        cghq_ca02h,     // 0x28: hyst_quiesce
+  output logic [HW-1:0]        cghs_ca02h,     // 0x28: hyst_stall
+  output logic                 cclr_v_ca02h,   // a counter at 0x40-0x7C cleared
+  output logic [3:0]           cclr_i_ca02h,   // which: (offset - 0x40) / 4
+  output logic [WCD:0]         csr_rsp_ca02h,  // {read data, done}
+  output logic                 csr_cr_ca01h    // csr_credit
+);
+
+  localparam logic [NK-1:0] NEED_ALL = {NK{1'b1}};
+  localparam logic [NK-1:0] NEED_MC  = ~(NK'(1) << KMIU);
+
+  // ---- Reset (RST-1, WA-33: two stages, the second a kept copy per group)
+  logic rst_cr01h_n;
+  (* keep *) logic rstk_cr02h_n;   // kill state, captures, pending
+  (* keep *) logic rstm_cr02h_n;   // mask and its copies
+  (* keep *) logic rstc_cr02h_n;   // CSRs, counters, responder, fault identity
+  always_ff @(posedge rau_core_clk) begin
+    rst_cr01h_n  <= rst_n;
+    rstk_cr02h_n <= rst_cr01h_n;
+    rstm_cr02h_n <= rst_cr01h_n;
+    rstc_cr02h_n <= rst_cr01h_n;
+  end
+  wire rst_r02h  = !rstk_cr02h_n;
+  wire m_rst_r02h = !rstm_cr02h_n;
+  wire c_rst_r02h = !rstc_cr02h_n;
+
+  // ---- Lead captures (1 flop each, ungated, D from the input; WA-33) ----
+  logic cfgc_ca01h, stc_ca01h, mdc_ca01h, sendc_ca01h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      cfgc_ca01h  <= 1'b0;
+      stc_ca01h   <= 1'b0;
+      mdc_ca01h   <= 1'b0;
+      sendc_ca01h <= 1'b0;
+    end else begin
+      cfgc_ca01h  <= cfgv_ca00h;
+      stc_ca01h   <= stv_ca00h;
+      mdc_ca01h   <= mdv_ca00h;
+      sendc_ca01h <= stend_ca00h;
+    end
+  end
+  // The CSR request's credit end (TI-537): no flop of its own past the
+  // capture, which is also the request's lead capture.
+  logic csrc_ca01h;
+  ccv_common_cr_dst #(
+    .FLOPPED (0),
+    .DEPTH   (ccv_params_pkg::CCV_CREDIT_DEPTH),
+    .WIDTH   (1),
+    .PULSE   (1)
+  ) u_csr_cr (
+    .clk       (rau_core_clk),
+    .rst_n     (rstc_cr02h_n),
+    .valid_in  (csrv_ca00h),
+    .land_rel  (1'b0),
+    .land_hold (1'b0),
+    .rel_n     ('0),
+    .credit_o  (csrc_ca01h),
+    .credit_n  ()
+  );
+  assign csr_cr_ca01h = csrc_ca01h;
+
+  // ---- State declarations -----------------------------------------------
+  // The start's flops. Kept: each has a kept copy for its output (NGD-7).
+  (* keep *) logic          kv_q_ca02h, hk0_q_ca02h;
+  (* keep *) logic [2:0]    kind_q_ca02h;
+  (* keep *) logic          pf_q_ca02h;
+  logic          fl_q_ca02h;
+  // The waiting kill (enabled by kv, the wait, and kend's fall).
+  (* keep *) logic          wt_q_ca02h, dead_q_ca02h;
+  (* keep *) logic [1:0]    rk_q_ca02h;
+  (* keep *) logic [WE-1:0] ep_q_ca02h;
+  logic          kend_q_ca02h, wdge_q_ca02h;
+  logic [NG-1:0] fpv_q_ca02h;  // pending host kills whose entries went free (kc's group)
+  logic [NK-1:0] ack_q_ca02h;
+  logic [15:0]   wd_q_ca02h;
+  // Pending host kills.
+  (* keep *) logic [NG:0]   ph_q_ca02h;
+  wire           phg_ca02h = |ph_q_ca02h[NG-1:0];
+  // The mask, this module's copy.
+  logic [NW-1:0] mski_q_ca02h;
+  // CSRs.
+  logic [15:0]   lim_q_ca02h;
+  logic          lim0_q_ca02h, lim1_q_ca02h;   // kill_limit == 0, kill_limit <= 1
+  logic [15:0]   lm1_q_ca02h;                  // kill_limit - 1
+  logic [6:0]    dbg_q_ca02h;
+  logic [1:0]    bu_q_ca02h;
+  logic          cgo_q_ca02h;
+  logic [HW-1:0] cghq_q_ca02h, cghs_q_ca02h;
+  logic [NK+1:0] stk_q_ca02h;                  // sticky: [7:0] acks out, [9:8] origin
+  // The request, flopped.
+  logic [WCA+WCD:0] rq_q_ca02h;
+  logic          rq2_q_ca02h;
+
+  // ---- The request's fields (stage 02: the flopped request) --------------
+  wire [7:0]     roff_ca02h = rq_q_ca02h[WCD + 1 +: 8];
+  wire [WCD-1:0] rdat_ca02h = rq_q_ca02h[1 +: WCD];
+  wire           rwe_ca02h  = rq_q_ca02h[0];
+  wire           wr_ca02h   = rq2_q_ca02h & rwe_ca02h;
+  wire w00_ca02h = wr_ca02h & (roff_ca02h == 8'h00);
+  wire w04_ca02h = wr_ca02h & (roff_ca02h == 8'h04);
+  wire w08_ca02h = wr_ca02h & (roff_ca02h == 8'h08);
+  wire w10_ca02h = wr_ca02h & (roff_ca02h == 8'h10);
+  wire w24_ca02h = wr_ca02h & (roff_ca02h == 8'h24);
+  wire w28_ca02h = wr_ca02h & (roff_ca02h == 8'h28);
+  wire w80_ca02h = wr_ca02h & (roff_ca02h == 8'h80);
+  wire w84_ca02h = wr_ca02h & (roff_ca02h == 8'h84);
+  wire w88_ca02h = wr_ca02h & (roff_ca02h == 8'h88);
+  wire wcnt_ca02h = wr_ca02h & (roff_ca02h[7:6] == 2'b01) & (roff_ca02h[1:0] == 2'b00);   // 0x40-0x7C
+
+  // ---- The kill decision, every cycle ------------------------------------
+  wire kmc_q_ca02h  = kind_q_ca02h[2];
+  wire rkmc_ca02h   = rk_q_ca02h[1];
+  wire kill_ca02h   = kv_q_ca02h | wt_q_ca02h;   // the model's killing()
+  wire [NK-1:0] need_ca02h = rkmc_ca02h ? NEED_MC : NEED_ALL;
+
+  // The acks: a level counts only with the current epoch, and only while
+  // the kill waits (in kv's cycle the epoch is about to move, and no ack of
+  // the new one can exist). Each is latched first; the kill ends on the
+  // latch, so the end and the watchdog both read registered state (WI-22
+  // (11)), a cycle after the ack's own.
+  logic [NK-1:0] cur_ca02h;
+  always_comb
+    for (int i = 0; i < NK; i++)
+      cur_ca02h[i] = kack_ca01h[i] & (kaep_ca01h[i * WE +: WE] == ep_q_ca02h);
+  wire allin_ca02h = wt_q_ca02h & !kv_q_ca02h & ((ack_q_ca02h & need_ca02h) == need_ca02h);
+
+  // The watchdog fires at kill_valid's cycle with kill_limit 0, or once the
+  // count reaches kill_limit, an ack still out; never for a machine check.
+  wire fire_en_ca02h = (kv_q_ca02h & lim0_q_ca02h & !kmc_q_ca02h) |
+                       (wt_q_ca02h & !kv_q_ca02h & !rkmc_ca02h & wdge_q_ca02h);
+  wire fire_ca02h    = fire_en_ca02h & !allin_ca02h;
+
+  // Machine-check requests, by origin: CRU's all-ones kill (1), the
+  // watchdog (2), PCA's ue (3); the first in the model's order wins, and one
+  // while dead, or while a machine check runs, is ignored.
+  wire mcc_ca01h = cfgc_ca01h & kreq_ca01h & (kgrid_ca01h == {WT{1'b1}});
+  wire mcu_ca01h = mdc_ca01h & ue_ca01h;
+  wire mcrun_ca02h = (kv_q_ca02h & kmc_q_ca02h) | (wt_q_ca02h & rkmc_ca02h);
+  wire mcr_ca02h = (mcc_ca01h | mcu_ca01h | fire_ca02h) & !dead_q_ca02h & !mcrun_ca02h;
+  wire [1:0] mco_ca01h = mcc_ca01h ? 2'b01 : mcu_ca01h ? 2'b11 : 2'b10;
+
+  // Host kills: the grid entries a request names now (live, not yet taken
+  // by a kill, and not among the grids a kill takes this cycle), and the
+  // staged grid.
+  wire hreq_ca02h = cfgc_ca01h & kreq_ca01h & (kgrid_ca01h != {WT{1'b1}}) & !dead_q_ca02h;
+  wire taken_all_ca02h = kv_q_ca02h & (kind_q_ca02h != 3'b000);   // a fault or machine check took every grid
+  logic [NG-1:0] hm_ca02h;
+  always_comb
+    for (int e = 0; e < NG; e++)
+      hm_ca02h[e] = hreq_ca02h & glive_ca01h[e] & !gkset_ca01h[e] & !taken_all_ca02h &
+                    !((kv_q_ca02h | hk0_q_ca02h) & ph_q_ca02h[e]) &
+                    (gtag_ca01h[e * WT +: WT] == kgrid_ca01h);
+  wire hs_ca02h = hreq_ca02h & sgv_ca01h & (sgtag_ca01h == kgrid_ca01h);
+  // The grid set a host kill starting now takes: the pending bits not taken
+  // by the kill of the cycle before, and the match.
+  wire cons_ca02h = kv_q_ca02h | hk0_q_ca02h;
+  // A pending bit counts only while its entry is live: a done or killed that
+  // frees the entry drops it (WA, Q-a of re:WI-48). Here at once; in the
+  // register a cycle after kc's group captures the free (fpv_q), well before
+  // the entry's next grid's last beat makes it live again (9 beats on). A
+  // bit pending past a kill's end is live there (the start in that cycle
+  // takes every bit) or already captured, since kc's group runs to kend.
+  wire [NG-1:0] pkm_ca02h = glive_ca01h & {NG{!cons_ca02h}};
+  wire [NG-1:0] phe_ca02h = (ph_q_ca02h[NG-1:0] & pkm_ca02h) | hm_ca02h;
+  // Its first cycle (t to t + 1): the 8-bit slot mask, each LIVE slot's
+  // bit, registered; no LIVE slot, no broadcast. The broadcast's test reads
+  // each entry's LIVE-slot bit, off the grid set's path.
+  logic [NS-1:0] hsl_ca02h;
+  logic [NG-1:0] egl_ca01h;
+  always_comb begin
+    for (int s = 0; s < NS; s++)
+      hsl_ca02h[s] = slive_ca01h[s] & phe_ca02h[sgrid_ca01h[s * WGE +: WGE]];
+    for (int e = 0; e < NG; e++) begin
+      egl_ca01h[e] = 1'b0;
+      for (int s = 0; s < NS; s++)
+        egl_ca01h[e] |= slive_ca01h[s] & (sgrid_ca01h[s * WGE +: WGE] == WGE'(e));
+    end
+  end
+  wire bc_ca02h = |(phe_ca02h & egl_ca01h);
+  logic [NS-1:0] slm_q_ca02h;
+  wire slm_en_ca02h = cfgc_ca01h | phg_ca02h;   // a host kill can start only then
+  always_ff @(posedge rau_core_clk) begin
+    if (slm_en_ca02h) slm_q_ca02h <= hsl_ca02h;
+  end
+
+  // The mask kv's edge writes (t + 1 to t + 2), from kind_q and the slot
+  // mask: each context takes its slot's bit by an 8:1 select on cta_slot.
+  logic [NW-1:0] mskd_ca02h;
+  always_comb
+    for (int w = 0; w < NW; w++)
+      mskd_ca02h[w] = kmc_q_ca02h | (clive_ca01h[w] &
+                      ((kind_q_ca02h == 3'b001) | slm_q_ca02h[cslot_ca01h[w * WSL +: WSL]]));
+  // In a kill's mask this cycle: kv's cycle reads the mask being formed,
+  // the wait the internal mask copy (indexed first, so no mux shares D).
+  wire inm_ca02h = (kv_q_ca02h & mskd_ca02h[stw_ca01h]) |
+                   (!kv_q_ca02h & wt_q_ca02h & mski_q_ca02h[stw_ca01h]);
+
+  // A fault: dropped while dead, for a context in the running kill's mask,
+  // or beside a machine check registered in the same cycle (WA, V4).
+  // The mask test only decides whether the fault is kept: a fault starts
+  // only with no kill running, when no context is in a mask, so the start
+  // reads the fault without it.
+  wire fb_ca02h    = stc_ca01h & ft_ca01h & !dead_q_ca02h & !mcr_ca02h;
+  wire fault_ca02h = fb_ca02h & !inm_ca02h;
+
+  // Start: a machine check preempts; anything else waits for no kill.
+  wire can_ca02h   = !dead_q_ca02h & !kill_ca02h;
+  wire fst_ca02h   = !mcr_ca02h & can_ca02h & (pf_q_ca02h | fb_ca02h);
+  wire hst_ca02h   = !mcr_ca02h & can_ca02h & !(pf_q_ca02h | fb_ca02h) & (|phe_ca02h);
+  wire kvd_ca02h   = mcr_ca02h | fst_ca02h | (hst_ca02h & bc_ca02h);
+  wire hk0d_ca02h  = hst_ca02h & !bc_ca02h;
+  wire [2:0] kndd_ca02h = mcr_ca02h ? {1'b1, mco_ca01h} : 3'(fst_ca02h);
+
+  // The start's flops change only when a start is possible (a request's
+  // capture, a pending kill or fault, a running kill's watchdog) or to fall
+  // back; each output's flop is a kept copy of the one the decisions read
+  // (NGD-7).
+  wire st_en_ca02h = cfgc_ca01h | stc_ca01h | mdc_ca01h | pf_q_ca02h | phg_ca02h |
+                     kv_q_ca02h | hk0_q_ca02h | wt_q_ca02h | fl_q_ca02h;
+  (* keep *) logic       kvo_q_ca02h, hk0o_q_ca02h, pfo_q_ca02h;
+  wire pfd_ca02h = (pf_q_ca02h | fault_ca02h) & !fst_ca02h & !mcr_ca02h;
+  (* keep *) logic [2:0] kindo_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      kv_q_ca02h    <= 1'b0;
+      kvo_q_ca02h   <= 1'b0;
+      hk0_q_ca02h   <= 1'b0;
+      hk0o_q_ca02h  <= 1'b0;
+      fl_q_ca02h    <= 1'b0;
+      pf_q_ca02h    <= 1'b0;
+      pfo_q_ca02h   <= 1'b0;
+      kind_q_ca02h  <= '0;
+      kindo_q_ca02h <= '0;
+    end else if (st_en_ca02h) begin
+      kv_q_ca02h    <= kvd_ca02h;
+      kvo_q_ca02h   <= kvd_ca02h;
+      hk0_q_ca02h   <= hk0d_ca02h;
+      hk0o_q_ca02h  <= hk0d_ca02h;
+      fl_q_ca02h    <= fault_ca02h;
+      pf_q_ca02h    <= pfd_ca02h;
+      pfo_q_ca02h   <= pfd_ca02h;
+      kind_q_ca02h  <= kndd_ca02h;
+      kindo_q_ca02h <= kndd_ca02h;
+    end
+  end
+
+  // ---- Pending host kills ------------------------------------------------
+  // Set by a request, taken by the next kill (every start takes the grid
+  // bits; a machine check the staged one too), and the staged grid's bit
+  // cleared at its last beat.
+  // fpv_q (a free captured while a kill runs) also enables it.
+  wire ph_en_ca02h = cfgc_ca01h | (cons_ca02h & phg_ca02h) | (|fpv_q_ca02h) |
+                     (ph_q_ca02h[NG] & (sendc_ca01h | (kv_q_ca02h & kmc_q_ca02h)));
+  wire stclr_ca02h = sendc_ca01h | (kv_q_ca02h & kmc_q_ca02h);
+  wire [NG:0] phd_ca02h = {(ph_q_ca02h[NG] & !stclr_ca02h) | hs_ca02h,
+                           (ph_q_ca02h[NG-1:0] & ~fpv_q_ca02h & {NG{!cons_ca02h}}) | hm_ca02h};
+  (* keep *) logic [NG:0] pho_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      ph_q_ca02h  <= '0;
+      pho_q_ca02h <= '0;
+    end else if (ph_en_ca02h) begin
+      ph_q_ca02h  <= phd_ca02h;
+      pho_q_ca02h <= phd_ca02h;
+    end
+  end
+
+  // ---- The waiting kill --------------------------------------------------
+  // The watchdog's compare reads kill_limit - 1, kept beside kill_limit, so
+  // the next count's compare is the present count's: count + 1 >= limit.
+  wire kc_en_ca02h = kv_q_ca02h | wt_q_ca02h | kend_q_ca02h;
+  wire [15:0] wdn_ca02h = kv_q_ca02h ? 16'h0001 : wd_q_ca02h + 16'(wd_q_ca02h != 16'hFFFF);
+  wire wdged_ca02h = (kv_q_ca02h & lim1_q_ca02h) |
+                     (!kv_q_ca02h & (lim0_q_ca02h | (wd_q_ca02h >= lm1_q_ca02h)));
+  wire wtd_ca02h   = kv_q_ca02h | (wt_q_ca02h & !allin_ca02h);
+  wire deadd_ca02h = dead_q_ca02h | (allin_ca02h & rkmc_ca02h);
+  wire [1:0] rkd_ca02h = ({2{kv_q_ca02h}} & {kmc_q_ca02h, !kmc_q_ca02h & kind_q_ca02h[0]}) |
+                         ({2{!kv_q_ca02h}} & rk_q_ca02h);
+  wire [WE-1:0] epd_ca02h = ep_q_ca02h + WE'(kv_q_ca02h);
+  (* keep *) logic          wto_q_ca02h, deado_q_ca02h;
+  (* keep *) logic [1:0]    rko_q_ca02h;
+  (* keep *) logic [WE-1:0] epo_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin
+      wt_q_ca02h    <= 1'b0;
+      wto_q_ca02h   <= 1'b0;
+      kend_q_ca02h  <= 1'b0;
+      dead_q_ca02h  <= 1'b0;
+      deado_q_ca02h <= 1'b0;
+      rk_q_ca02h    <= '0;
+      rko_q_ca02h   <= '0;
+      ep_q_ca02h    <= '0;
+      epo_q_ca02h   <= '0;
+      ack_q_ca02h   <= '0;
+      wd_q_ca02h    <= '0;
+      fpv_q_ca02h   <= '0;
+      wdge_q_ca02h  <= 1'b0;
+    end else if (kc_en_ca02h) begin
+      wd_q_ca02h    <= wdn_ca02h;
+      wdge_q_ca02h  <= wdged_ca02h;
+      fpv_q_ca02h   <= ph_q_ca02h[NG-1:0] & ~glive_ca01h;
+      wt_q_ca02h    <= wtd_ca02h;
+      wto_q_ca02h   <= wtd_ca02h;
+      kend_q_ca02h  <= allin_ca02h;
+      dead_q_ca02h  <= deadd_ca02h;
+      deado_q_ca02h <= deadd_ca02h;
+      rk_q_ca02h    <= rkd_ca02h;
+      rko_q_ca02h   <= rkd_ca02h;
+      ep_q_ca02h    <= epd_ca02h;
+      epo_q_ca02h   <= epd_ca02h;
+      ack_q_ca02h   <= {NK{!kv_q_ca02h}} & (ack_q_ca02h | ({NK{wt_q_ca02h}} & cur_ca02h));
+    end
+  end
+
+  // ---- The mask and its copies (from t + 2, held to the next kill) -------
+  // NMC copies for the outputs and one, the last, for this module's own test.
+  (* keep *) logic [NW-1:0] msk_q_ca02h [NMC + 1];
+  wire msk_en_ca02h = kv_q_ca02h;
+  assign mski_q_ca02h = msk_q_ca02h[NMC];
+  for (genvar c = 0; c <= NMC; c++) begin : g_msk
+    always_ff @(posedge rau_core_clk) begin
+      if (m_rst_r02h) msk_q_ca02h[c] <= '0;
+      else if (msk_en_ca02h) msk_q_ca02h[c] <= mskd_ca02h;
+    end
+  end
+  assign kmask_ca02h   = msk_q_ca02h[0];
+  assign kmask_a_ca02h = msk_q_ca02h[NMC > 1 ? 1 : 0];
+  assign kmask_c_ca02h = msk_q_ca02h[NMC > 2 ? 2 : 0];
+
+  // ---- Sticky kill status (0x04) -----------------------------------------
+  // The watchdog writes the acks still out and its origin; a machine check
+  // from CRU or PCA writes its origin and clears the acks (it names none);
+  // a write of ones clears.
+  wire mco_kv_ca02h = kv_q_ca02h & kmc_q_ca02h & (kind_q_ca02h[1:0] != 2'b10);
+  wire stk_en_ca02h = fire_en_ca02h | mco_kv_ca02h | (w04_ca02h & (|stk_q_ca02h));
+  wire [NK-1:0] out_ca02h = kv_q_ca02h ? NEED_ALL : (need_ca02h & ~ack_q_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (c_rst_r02h) stk_q_ca02h <= '0;
+    else if (stk_en_ca02h)
+      stk_q_ca02h <= ({(NK+2){fire_ca02h}} & {2'b10, out_ca02h}) |
+                     ({(NK+2){!fire_ca02h & mco_kv_ca02h}} & {kind_q_ca02h[1:0], NK'(0)}) |
+                     ({(NK+2){!fire_ca02h & !mco_kv_ca02h}} & stk_q_ca02h &
+                      ~({(NK+2){w04_ca02h}} & rdat_ca02h[NK+1:0]));
+  end
+
+  // ---- The request, flopped; RW CSRs -------------------------------------
+  wire rq_en_ca01h = csrc_ca01h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rq_en_ca01h) rq_q_ca02h <= csrq_ca01h;
+  end
+  always_ff @(posedge rau_core_clk) begin
+    if (c_rst_r02h) rq2_q_ca02h <= 1'b0;
+    else rq2_q_ca02h <= csrc_ca01h;
+  end
+  wire rw_en_ca02h = w00_ca02h | w10_ca02h | w24_ca02h | w28_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (c_rst_r02h) begin
+      lim_q_ca02h  <= 16'(KILL_LIMIT);
+      lim0_q_ca02h <= KILL_LIMIT == 0;
+      lim1_q_ca02h <= KILL_LIMIT <= 1;
+      lm1_q_ca02h  <= 16'(KILL_LIMIT - 1);
+      dbg_q_ca02h  <= '0;
+      bu_q_ca02h   <= '0;
+      cgo_q_ca02h  <= 1'b1;
+      cghq_q_ca02h <= HW'(ccv_prov_pkg::CCV_CG_HYST_QUIESCE);
+      cghs_q_ca02h <= HW'(ccv_prov_pkg::CCV_CG_HYST_STALL);
+    end else if (rw_en_ca02h) begin
+      lim_q_ca02h  <= ({16{w00_ca02h}} & rdat_ca02h[15:0]) | ({16{!w00_ca02h}} & lim_q_ca02h);
+      lim0_q_ca02h <= (w00_ca02h & (rdat_ca02h[15:0] == '0)) | (!w00_ca02h & lim0_q_ca02h);
+      lim1_q_ca02h <= (w00_ca02h & (rdat_ca02h[15:1] == '0)) | (!w00_ca02h & lim1_q_ca02h);
+      lm1_q_ca02h  <= ({16{w00_ca02h}} & (rdat_ca02h[15:0] - 16'd1)) | ({16{!w00_ca02h}} & lm1_q_ca02h);
+      dbg_q_ca02h  <= ({7{w10_ca02h}} & rdat_ca02h[6:0]) | ({7{!w10_ca02h}} & dbg_q_ca02h);
+      bu_q_ca02h   <= ({2{w24_ca02h}} & rdat_ca02h[1:0]) | ({2{!w24_ca02h}} & bu_q_ca02h);
+      cgo_q_ca02h  <= (w28_ca02h & rdat_ca02h[0]) | (!w28_ca02h & cgo_q_ca02h);
+      cghq_q_ca02h <= ({HW{w28_ca02h}} & rdat_ca02h[1 +: HW]) | ({HW{!w28_ca02h}} & cghq_q_ca02h);
+      cghs_q_ca02h <= ({HW{w28_ca02h}} & rdat_ca02h[1 + HW +: HW]) | ({HW{!w28_ca02h}} & cghs_q_ca02h);
+    end
+  end
+  assign bu_ca02h   = bu_q_ca02h;
+  assign cgo_ca02h  = cgo_q_ca02h;
+  assign cghq_ca02h = cghq_q_ca02h;
+  assign cghs_ca02h = cghs_q_ca02h;
+
+  // ---- Fault identity (0x08, 0x0C) ---------------------------------------
+  // Two stages. At fl (the fault registered the cycle before), while valid
+  // is 0: valid, the warp, its warp_in_cta and its CTA slot, by the
+  // registered status warp. A cycle on (f2): the slot's ctaid and its
+  // grid's tag. The CSR shows valid once both are in (fvis), from t + 3.
+  // Any write to 0x08 clears valid, and a latch in the same cycle wins.
+  logic            fv_q_ca02h, f2_q_ca02h;
+  logic [WT-1:0]   ftag_q_ca02h;
+  logic [WCT-1:0]  fcta_q_ca02h;
+  logic [4:0]      fwic_q_ca02h;
+  logic [WW-1:0]   fwp_q_ca02h;
+  logic [WSL-1:0]  fsl_q_ca02h;
+  wire flat_ca02h = fl_q_ca02h & !fv_q_ca02h;
+  wire fid_en_ca02h = flat_ca02h | (w08_ca02h & fv_q_ca02h) | f2_q_ca02h;
+  wire fvis_ca02h = fv_q_ca02h & !f2_q_ca02h;
+  // Indexed selects (a balanced mux, not a priority chain).
+  wire [WSL-1:0] fsl_ca01h = cslot_ca01h[fw_ca01h * WSL +: WSL];
+  wire [4:0]     fwc_ca01h = cwic_ca01h[fw_ca01h * 5 +: 5];
+  wire [WGE-1:0] fge_ca02h = sgrid_ca01h[fsl_q_ca02h * WGE +: WGE];
+  wire [WCT-1:0] fct_ca02h = sctaid_ca01h[fsl_q_ca02h * WCT +: WCT];
+  wire [WT-1:0]  ftg_ca02h = gtag_ca01h[fge_ca02h * WT +: WT];
+  always_ff @(posedge rau_core_clk) begin
+    if (c_rst_r02h) begin
+      fv_q_ca02h <= 1'b0;
+      f2_q_ca02h <= 1'b0;
+    end else if (fid_en_ca02h) begin
+      fv_q_ca02h <= flat_ca02h | (fv_q_ca02h & !w08_ca02h);
+      f2_q_ca02h <= flat_ca02h;
+    end
+  end
+  // The fields share valid's gate (not reset: read only under valid).
+  always_ff @(posedge rau_core_clk) begin
+    if (fid_en_ca02h) begin
+      fwic_q_ca02h <= ({5{flat_ca02h}} & fwc_ca01h) | ({5{!flat_ca02h}} & fwic_q_ca02h);
+      fwp_q_ca02h  <= ({WW{flat_ca02h}} & fw_ca01h) | ({WW{!flat_ca02h}} & fwp_q_ca02h);
+      fsl_q_ca02h  <= ({WSL{flat_ca02h}} & fsl_ca01h) | ({WSL{!flat_ca02h}} & fsl_q_ca02h);
+      ftag_q_ca02h <= ({WT{f2_q_ca02h}} & ftg_ca02h) | ({WT{!f2_q_ca02h}} & ftag_q_ca02h);
+      fcta_q_ca02h <= ({WCT{f2_q_ca02h}} & fct_ca02h) | ({WCT{!f2_q_ca02h}} & fcta_q_ca02h);
+    end
+  end
+
+  // ---- Kill counters (0x80 host, 0x84 fault, 0x88 machine check) ---------
+  // 32-bit, saturating; a clear and an event in one cycle leave 1.
+  logic [31:0] cnt_q_ca02h [3];
+  logic [2:0]  cinc_ca02h, cclr_ca02h;
+  assign cinc_ca02h = {kv_q_ca02h & kmc_q_ca02h,
+                       kv_q_ca02h & (kind_q_ca02h == 3'b001),
+                       (kv_q_ca02h | hk0_q_ca02h) & (kind_q_ca02h == 3'b000)};
+  assign cclr_ca02h = {w88_ca02h, w84_ca02h, w80_ca02h};
+  for (genvar i = 0; i < 3; i++) begin : g_cnt
+    wire cnt_en_ca02h = cinc_ca02h[i] | (cclr_ca02h[i] & (|cnt_q_ca02h[i]));
+    always_ff @(posedge rau_core_clk) begin
+      if (c_rst_r02h) cnt_q_ca02h[i] <= '0;
+      else if (cnt_en_ca02h)
+        cnt_q_ca02h[i] <= ({32{cclr_ca02h[i]}} & 32'(cinc_ca02h[i])) |
+                          ({32{!cclr_ca02h[i]}} & ((&cnt_q_ca02h[i]) ? cnt_q_ca02h[i] : cnt_q_ca02h[i] + 32'd1));
+    end
+  end
+
+  // ---- The responder: read data, done, and the outside counters' clears --
+  // An outside counter is read where the request lands, by its offset
+  // decoded from the payload (an AND-OR, so the counters go almost straight
+  // into a flop), and answered with the rest a cycle later.
+  wire [7:0] qoff_ca01h = csrq_ca01h[WCD + 1 +: 8];
+  logic [31:0] ocs_ca01h;
+  always_comb begin
+    ocs_ca01h = '0;
+    for (int i = 0; i < NOC; i++)
+      ocs_ca01h |= {32{qoff_ca01h == 8'(8'h40 + 4 * i)}} & ocnt_ca01h[i * 32 +: 32];
+  end
+  logic [31:0] oc_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rq_en_ca01h) oc_q_ca02h <= ocs_ca01h;
+  end
+  logic [WCD-1:0] rd_ca02h;
+  always_comb begin
+    rd_ca02h = '0;
+    unique case (roff_ca02h)
+      8'h00: rd_ca02h = WCD'(lim_q_ca02h);
+      8'h04: rd_ca02h = WCD'(stk_q_ca02h);
+      8'h08: rd_ca02h = fvis_ca02h ? WCD'({1'b1, fwp_q_ca02h, fwic_q_ca02h, ftag_q_ca02h}) : '0;
+      8'h0C: rd_ca02h = fvis_ca02h ? WCD'(fcta_q_ca02h) : '0;
+      8'h10: rd_ca02h = WCD'(dbg_q_ca02h);
+      8'h24: rd_ca02h = WCD'(bu_q_ca02h);
+      8'h28: rd_ca02h = WCD'({cghs_q_ca02h, cghq_q_ca02h, cgo_q_ca02h});
+      8'h80: rd_ca02h = cnt_q_ca02h[0];
+      8'h84: rd_ca02h = cnt_q_ca02h[1];
+      8'h88: rd_ca02h = cnt_q_ca02h[2];
+      default: rd_ca02h = oc_q_ca02h;   // 0 unless an outside counter's offset
+    endcase
+  end
+  logic [WCD:0] rsp_q_ca02h;
+  logic         ccv_q_ca02h;
+  logic [3:0]   cci_q_ca02h;
+  wire rsp_en_ca02h = rq2_q_ca02h | rsp_q_ca02h[0];
+  always_ff @(posedge rau_core_clk) begin
+    if (c_rst_r02h) begin
+      rsp_q_ca02h <= '0;
+      ccv_q_ca02h <= 1'b0;
+      cci_q_ca02h <= '0;
+    end else if (rsp_en_ca02h) begin
+      rsp_q_ca02h <= {({WCD{rq2_q_ca02h}} & rd_ca02h) | ({WCD{!rq2_q_ca02h}} & rsp_q_ca02h[WCD:1]), rq2_q_ca02h};
+      ccv_q_ca02h <= rq2_q_ca02h & wcnt_ca02h;
+      cci_q_ca02h <= ({4{rq2_q_ca02h}} & roff_ca02h[5:2]) | ({4{!rq2_q_ca02h}} & cci_q_ca02h);
+    end
+  end
+  assign csr_rsp_ca02h = rsp_q_ca02h;
+  assign cclr_v_ca02h  = ccv_q_ca02h;
+  assign cclr_i_ca02h  = cci_q_ca02h;
+
+  // ---- Outputs -----------------------------------------------------------
+  assign kv_ca02h    = kvo_q_ca02h;
+  assign kep_ca02h   = epo_q_ca02h;
+  assign kkind_ca02h = kindo_q_ca02h;
+  assign hk0_ca02h   = hk0o_q_ca02h;
+  assign kph_ca02h   = pho_q_ca02h;
+  assign kwait_ca02h = wto_q_ca02h;
+  assign krk_ca02h   = rko_q_ca02h;
+  assign kend_ca02h  = kend_q_ca02h;
+  assign dead_ca02h  = deado_q_ca02h;
+  assign kpf_ca02h   = pfo_q_ca02h;
+
+  // ---- Contracts ---------------------------------------------------------
+  // A kill other than a machine check starts only with no kill running
+  // (bounds b and c: kill_valid twice running only for a machine check).
+  `CCV_ASSERT(kill_start_idle, !(kvd_ca02h && !mcr_ca02h && kill_ca02h))
+  // A current-epoch ack never falls before its kill ends (WI-10 (9)).
+  `CCV_ASSERT(kill_ack_held, !(wt_q_ca02h && !kv_q_ca02h && !allin_ca02h && |(ack_q_ca02h & ~cur_ca02h)))
+  // Nothing starts once dead (bound m).
+  `CCV_ASSERT(kill_dead_quiet, !(dead_q_ca02h && (kvd_ca02h || hk0d_ca02h)))
+  // The fault identity is written at most once while valid (bound l).
+  `CCV_ASSERT(fault_id_sticky, !(flat_ca02h && fv_q_ca02h))
+  // A machine check latches no fault identity.
+  `CCV_ASSERT(fault_not_beside_mc, !(fault_ca02h && mcr_ca02h))
+
+endmodule
+`undef CCV_CLK
+`undef CCV_RST

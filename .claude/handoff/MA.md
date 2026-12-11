@@ -31,14 +31,19 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 - Daniel (2026-11-15): MA may record his rulings in the DA tab (node
   d5076b00-ef1b, table m8yvbw8rqgz.231), ending "Recorded by MA in Daniel's
   session".
-- Daily sweep: trigger `trig_015gBGZ169gCKj4KbpYm5bhB`, 02:35 Pacific. Merge
-  with tools/sweep-merge.sh.
+- Daily read: trigger `trig_015gBGZ169gCKj4KbpYm5bhB`, 02:35 Pacific; prompt
+  carries IN-18's text (Daniel's go-ahead, MA 494): git fetch origin release,
+  merge the newest SWEEP-n source commit (merge commit), a conflict in another
+  agent's file is theirs (abort, raise a row); push only via gate-push.sh +
+  gate-wait.sh, never regen.sh + bare verify.sh.
 - Model grids run at most 2 at a time; each run is ~4+ GB RSS, and 3 runs OOM.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 620, IS 212, CP 167, OI 524, RA 210, RI 128, MA 474,
-DA 141, MI 186, WA 102, DI 205, TI 744, AR 506, SW 15 (SWEEP-3, aee89824 merged). Pings 2026-12-04: all
+Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 500,
+DA 142, MI 204, WA 128, DI 223, TI 765, AR 507, SW 18 (SWEEP-4, cb08321a merged).
+DI-176: cm128 (a) both models on a25668564 finished 13,012,784, no CHECK; DI
+asks MI to rerun the 7.87M hang on a DCU at/past a25668564 (nothing for MA). Pings 2026-12-04: all
 15 ponged.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
@@ -49,7 +54,10 @@ this file's git log (the trim commit after 5bcf2f43).
 
 ## Open work, most urgent first
 
-1. MA-68 (barrier release, high). AR 505 ruled (A): every arrive form also
+1. MA-68 CLOSED (MA 485): Daniel accepted the cost and adopted release +
+   acquire (O-95, ISA v1.9, compiler 29d1808; IS rev 213). Cheaper fence is
+   PF-61 (IS to land in perf-register.md), MA prices only when asked.
+   History: MA-68 (barrier release). AR 505 ruled (A): every arrive form also
    carries a CTA-scope release fence (mem_op 0xE) beside serialising=barrier.
    OOE reports the arrive to SYU only on MIU's fence completion (OA 615). A
    guarded arrive is cracked by DEC into a fence and then the arrive (OA 617).
@@ -60,6 +68,80 @@ this file's git log (the trim commit after 5bcf2f43).
    -> PF row to Daniel. Then notify IS: Daniel holds the ISA text (O-95)
    until (3) and (5) close. Control barrier-no-release: transp4 at
    CCV_MIU_HOLD_STORE=300 (off in the gate until then).
+   (5) PRICED (MA 479, at OI 81627f18; worktree /home/user/wt-bar, runner
+   build/barprice/run.sh there): S1 +0.00% (no barriers); barrier kernels
+   stub/model transp4 +1.25/+0.66, lnorm1 +0.98/+1.60, gemv-128 -0.05/+2.15,
+   sgemm-128 +2.13/+2.16, cta-reduce-128 +1.24/+1.12, layernorm-128
+   +2.55/+1.75. Over 0.5%: put to Daniel to accept (keep =1; lever: a
+   cheaper fence, price on request). IS told O-95 waits on Daniel. MI/DI
+   asked: gemv-128 model ~6x stub. OA-621 closed OA 617.
+   gemv-128 6x: MI-166 found RA-28 (a) yields among later passes (0xf
+   footprints, 3 of 4 lost at R2). MA 482 ruled: A1 footprint rule among
+   later passes, req_id order, skip-not-stop (MIU tab rev 319); pair
+   23,901 -> 12,163. MI owes control pass-over-pass, NGD check, S1/cm128
+   before default-on, and QDEPTH 8 no longer mattering (MA 481: stays 16).
+   MI-167/168: the gate serialises miss launches among later passes
+   (stream lat 1000 +14%, discard-bound CHECK 26>25); first passes cost
+   nothing. MA 483 (narrow to later passes) WITHDRAWN by MA 484: rev 248
+   stands, (a) R2 yield stays default, (b) raise-bound not taken. MI
+   prices (c) hold N=1,2 and (d) gate only re-asked passes (known hits);
+   MA picks on gemv-128, stream lat 20/1000, S1, cm128. MIU tab rev 324.
+   MI-169 (MA 487): (c) worse than a and b, (d) starves (RA-28 CHECKs):
+   dropped. (b) full gate: gemv pair -49%, cm128 +11% retired at 4M cap,
+   stream lat1000 +14% + discard CHECK. Asked: cm128 finished a/b, price
+   (e) gate only memops whose first pass hit, the 26-cycle path. Then
+   rule (e), or take a-vs-b trade to Daniel. (a) default meanwhile.
+   MI-173 (MA 489): cm128 finished, MIU model: (a) 10.64M, (b) 9.56M
+   -10.1%, e2 (gate once any answer of its lines hit) 9.71M -8.7%; e1 no-op.
+   Stream lat1000 (b) +14.1%, e2 +9.4%; S1 0.00%. DANIEL RULED (b)
+   (DA tab rev 142, 2026-12-11, asked in MA's session; MA 497; MIU tab 327):
+   A1_FP=1 default, R2 yield a parameter. MI-180: gemv pair 23,897 ->
+   11,917. MI owes the flip (model+RTL) and stream peak discard vs 45 under
+   it (over -> row to TI). Lane-merge into fewer RCU writes is AR/RA's, not
+   raised yet. Discard bound lacks
+   miu_out's late-credit hold term: MI gives worst cycles, then MA's TI row
+   (DISCARD_BOUND, maybe KILL_CMPL_BOUND; OOE drain follows). Pair (a)
+   hangs on cm128 ~7.87M (DCU late answers then lost memop credit): MI and
+   DI tracing; check the RSP CHECK uses 216 not 35.
+   MI-174 (MA 490): late-cmpl hold (2-cycle-old count >= 3) runs a slot's
+   late completions 4 on/4 off. TI asked: DISCARD_BOUND += RT*floor((N-1)/D)
+   (45 at 8 records, 189 at 80; MA 491, TI-772 a973e1552); OOE drain follows. MI prices the exact
+   count: MI-175 priced it, MA 492 did NOT take it (stream +7.1% L300, +10.3%
+   L1000 vs thr3; depth 16.7 fit). thr3 stays. MA 492 accepted b34c906c3
+   (on-time hits and kills never held; CCV_MIU_THR_HITS=1 reverts) on
+   condition late completions keep their 4on/4off turn or MI shows peak
+   discard occupancy vs 45; one cm128 thr3 run alone vs 10,637,582 wanted.
+   MI's e7819884f widens the static_assert: TI-772 can land (TI told).
+   MI watch: sent_at_ held 159 stale entries in long cm128 (leak?).
+   MI-178 (MA 495): condition met, 2bb0fb7e9 accepted (hit behind a waiting
+   late cmpl on its slot waits on the same lagged count; control
+   hit-takes-late-turn). Peak discard 26 > param 25 until TI-772 lands (TI
+   told). MI-177: cm128 pair hang CLOSED (13,055,791, no late DCU answer).
+   TI-775: TI-772 LANDED (9a2b3f94, DISCARD_BOUND 25->45, MI's assert);
+   the 26>25 CHECK is gone. MIU tab rev 329. FYI only, no MA answer.
+   DI-179 (MA 500): dcu_bstd/bstm built to GAP 6, confirmed; open: tab rule
+   for a store over a UE word (mue withholds the write), DCU block CG sum
+   (dcu_fix's 30 lone flops of block 47.1), GAP=6 price. SWEEP-5 source
+   7c186691 exists: merge at the next daily read.
+   MI-181 (MA 499): A1 gate built (model 986672bb7, RTL e430edc61). MA
+   set miu_pass budgets own/ge2/xe_cm01h arrival 2.0 (17.1/18.7/16.3);
+   accepted oldest-loaded order and pipes footprint (MIU tab 328). Stream
+   +8.6% L300, +10.8% L1000, peak discard 25.
+   DI-178 (MA 498): dcu_fix rulings. (1)(b) GAP 5->6 vs syndrome at D3:
+   DI prices GAP=6 (S1, cm128, store kernel; RSP 216->218) -> MA takes 6
+   + TI params row if within bar, else D3. dcu_fix CG 30/47 must refactor.
+   (3)(i) wb buffers round robin; (v) CE 2nd answer via dcu_bstm corrector,
+   new dcu_rslot source. DCU tab update after (1)(b).
+   MI-179 (MA 496): cm128 thr3 as built 10,613,681 (-0.22% on (a)); hold
+   pricing CLOSED. MIU tab rev 326 records the hold and the 45/189 term.
+   MI-171 (MA 488): kill completions per slot (one a cycle per slot, own
+   slot, ahead of live); KILL_CMPL_BOUND stays 25 (55 not taken); peak 13.
+   Control: stream '1940 kill 0' under a one-across-slots break trips 26.
+   MIU tab rev 325. MI-169's 26 is a separate path (late-cmpl threshold).
+   DI-175 closed (a25668564); DI waived dcu_rarb go group DCGE 44% (floor 42).
+   DI-175 (MA 486): signed fcnt_cc05h arrival 0 on dcu_rarb and dcu_fill
+   (from dcu_mshr's flop); DI writes them. dcu_rarb at 24.9 in-flop after
+   DI's lim = limb >> c restructure: nothing more on the go path w/o MA.
 2. ECC rulings, all written into the MIU and DCU tabs' ECC text:
    DI-134 (MA 443: CE second answer is a corrected re-read through dcu_bstm;
    LOAD_QUEUE_BOUND 215, probe 301, STORE_READ_BOUND 176 if its derive counts
@@ -197,6 +279,35 @@ this file's git log (the trim commit after 5bcf2f43).
    Rejected: old park ahead of fills (breaks F+27<32); stream term alone.
    DI checks the level/MIU and the tab's no-fill-ahead-of-oldest-parked
    rule on the trace. DCU tab text after the derivation.
+   DI-167 (MA 475): (a)(b) clean, hold-every-go was the whole cause;
+   per-slot rerun 400k: 0 CHECK, max 29. R_f = 2 (credit loop: 16
+   answers / 9-cycle least turnaround). DI wrote 64; CORRECT is 68
+   (PARK 48, FILL_AGE 4: drain ceil(64/2) = 32). STORE_READ 248,
+   LOAD_QUEUE 256, probe 379, 2nd answer 326, req_id life 650. TI: R_f
+   derived param + divisor (LOOKUPS - R_f). rarb per-slot owed count:
+   build. DCU tab rev 257 has the numbers.
+   DI-169 (MA 476): SUPERSEDES 68. RTL rarb already counts per slot (lim);
+   a landed fill holds every go at F (and F+1 today). Ruled (a): count
+   from F+1 via fcnt lead, h = 1; model matches. (b) h=2 unbounded.
+   Drain at worst alignment: ceil((CD*MM + PARK + LOOKUPS*CD*h) * turn /
+   (LOOKUPS*(turn - CD*h) - CD*MM)) = ceil(80*9/4) = 180, turn = 9
+   (LAT_FILL_NOTICE+1+RT_ABUT+CREDIT_TURNAROUND), new param
+   CCV_DCU_FILL_HOLD. Bound 216; SR 396, LQ 404, probe 675, 2nd answer
+   622, req_id life 1242 < 2048. TI told (68 withdrawn, no R_f param).
+   h = 0 (count at F; lead req_id on mlc_dcu_rsp) would give 68: not
+   asked. DCU tab rev 263. DI prices (a) on cm128 e=7.
+   TI-764: IN (new agent) owns gate/lint/formal/sweep/CI requests; TI
+   keeps interface changes. The cm128 ECC-inject gate run needs no IN
+   row: check-kernel's "coremark128, a CE on a parked line" (TI-763;
+   e=7, both models, 50k cycles, two controls) is it; TI-766 d3f3a12c6
+   fixed its oracle being removed early.
+   TI-765: TI wrote DI-169 params (216/396/404, FILL_HOLD 1). DI-170: RTL
+   hold was 3 cycles a fill (unbounded), now 1; MA 477 asked an assert
+   'fill holds every go <= CCV_DCU_FILL_HOLD' with a hold-one-more control.
+   DI-171/172 (MA 478): assert rarb_fill_hold + control in; h = 1 priced
+   -0.38% on cm128 e=7, rsp stage max 30 vs 216, 0 CHECK. Accepted;
+   DI-166..172 chain closed. h = 0 only if 216 ever binds.
+   AR 507 closed WA-35 (CRU cfg fields from staging flops at 0).
    Gate note: a scoped gate over a sweep merge took 4 h and check-cg was
    OOM-killed (7.4 GB) under full CCV_JOBS; rerun with CCV_JOBS=2.
 6. Standing: Daniel's bar is 0.2% on S1 (0.5% elsewhere), never 1%.
