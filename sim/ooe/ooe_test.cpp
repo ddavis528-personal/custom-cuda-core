@@ -5333,6 +5333,53 @@ void testAtomicKill() {
   for (const std::string &x : e.errors) EXPECT(false, "%s", x.c_str());
 }
 
+/// OI-354: ooe_slot sees rob_w's atomic-at-head ath_obs_lag cycles late.
+/// A demote arriving d cycles after the atomic's first A1 leaves is decided
+/// on that stale view; the model names it (demote_atomic_race) and still
+/// holds the demote. Sweeps d over 0..11: at lag 0 no race is named, at
+/// lag 8 each d < 8 is. Returns the races named per d as a bit mask.
+static uint32_t obsLagSweep(unsigned lag) {
+  uint32_t mask = 0;
+  for (unsigned d = 0; d != 12; ++d) {
+    Config c = baseConfig();
+    c.ath_obs_lag = lag;
+    c.demote_mlc_miss = 0;
+    Env e(c);
+    e.keep_log = true;
+    e.miss_extra = 40;
+    std::vector<Op> p;
+    for (unsigned i = 0; i != 3; ++i) { Op o; o.k = kRcuOp; o.dst = i; p.push_back(o); }
+    Op at; at.k = kAtomic; at.dst = 3; at.src[0] = 1; at.src[1] = 2; at.src[2] = 0; at.nsrc = 3; at.passes = 3;
+    p.push_back(at);
+    Op ex; ex.k = kExit; p.push_back(ex);
+    unsigned races = 0;
+    e.core.on_error = [&](const std::string &x) { races += x.find("demote_atomic_race") != std::string::npos; };
+    e.launch(0, 0, p);
+    int sent_at = -1;
+    bool drained = false;
+    for (unsigned k = 0; k != 1500 && !drained; ++k) {
+      e.step();
+      const Outputs &o = e.log.back();
+      for (const Memop &m : o.memops)
+        if (m.mem_op == kMemOpAtomicRead && sent_at < 0) sent_at = int(k);
+      if (sent_at >= 0 && int(k) == sent_at + int(d)) e.core.demote(0);
+      drained = drained || !o.drained.empty();
+    }
+    if (races) mask |= 1u << d;
+  }
+  return mask;
+}
+
+void testObsLag() {
+  g_test = "obs lag (OI-354)";
+  const uint32_t none = obsLagSweep(0), late = obsLagSweep(8);
+  std::printf("  obs lag: races named per demote offset, lag 0 0x%03x, lag 8 0x%03x\n", none, late);
+  EXPECT(none == 0, "lag 0 named a race (0x%x)", none);
+  std::printf("  %-24s %s\n", "control ath-late (lag 8)", late ? "caught" : "MISSED");
+  EXPECT(late != 0, "a demote at the A1's send with lag 8 should name demote_atomic_race");
+  EXPECT((late & ~0xffu) == 0, "a race named at an offset of 8 or more (0x%x)", late);
+}
+
 /// No demotion mid-atomic (V-70): no trigger while it is at the head in
 /// progress, and a demote that arrives then waits for its last pass, so
 /// none of its passes is applied twice when the warp resumes. With the
@@ -7948,6 +7995,11 @@ int main(int argc, char **argv) {
     if (std::string(argv[i]) == "--seeds" && i + 1 < argc) seeds = unsigned(std::atoi(argv[++i]));
   if (argc > 1 && std::string(argv[1]) == "--sweep-sections") {
     sweepSections();
+    return g_fail ? 1 : 0;
+  }
+  if (argc > 1 && std::string(argv[1]) == "--obs-lag") {   // OI-354's knob alone
+    testObsLag();
+    std::printf("ooe-test --obs-lag: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
   }
   if (argc > 1 && std::string(argv[1]) == "--sq-gap") {   // OA 636's assertion alone

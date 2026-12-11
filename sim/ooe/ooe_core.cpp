@@ -36,7 +36,7 @@ std::string Config::apply(const std::string &spec) {
       {"demote_mlc_miss", &demote_mlc_miss}, {"demote_barrier", &demote_barrier}, {"place", &place}, {"cand", &cand}, {"cand_lag", &cand_lag},
       {"ren_credit", &ren_credit}, {"ren_free_cap", &ren_free_cap},
       {"fits_conservative", &fits_conservative}, {"fits_stale", &fits_stale}, {"unmet_reg", &unmet_reg}, {"floor_take_lag", &floor_take_lag}, {"floor_held_gate", &floor_held_gate}, {"fault_head_only", &fault_head_only}, {"fault_one_reg", &fault_one_reg}, {"share_return", &share_return},
-      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"late_pass_rule", &late_pass_rule}, {"late_pass_named", &late_pass_named}, {"late_pass_name", &late_pass_name}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
+      {"held_late", &held_late}, {"retire_lag", &retire_lag}, {"rob_retire_lag", &rob_retire_lag}, {"load_retire_at_accept", &load_retire_at_accept}, {"lra_accept_lag", &lra_accept_lag}, {"late_names", &late_names}, {"name_budget", &name_budget}, {"late_reserve", &late_reserve}, {"late_watchdog", &late_watchdog}, {"late_fill_cap", &late_fill_cap}, {"late_ret_cap", &late_ret_cap}, {"late_pass_lat", &late_pass_lat}, {"late_pass_rule", &late_pass_rule}, {"late_pass_named", &late_pass_named}, {"late_pass_name", &late_pass_name}, {"opt_b", &opt_b}, {"rob_alloc_lag", &rob_alloc_lag}, {"xr_obs_lag", &xr_obs_lag}, {"ath_obs_lag", &ath_obs_lag}, {"ckpt_free_lag", &ckpt_free_lag}, {"redirect_send_lag", &redirect_send_lag}, {"bar_buf_depth", &bar_buf_depth}, {"bar_pend", &bar_pend}, {"resolve_lag", &resolve_lag},
       {"defer_release_lag", &defer_release_lag}, {"squash_room_lag", &squash_room_lag},
       {"resolve_lag_wrong_only", &resolve_lag_wrong_only}, {"resolve_lag_ret_only", &resolve_lag_ret_only}, {"ret_hold", &ret_hold}, {"branch_ends_window", &branch_ends_window},
       {"release_names_lag", &release_names_lag}, {"squash_act_lag", &squash_act_lag},
@@ -3302,6 +3302,11 @@ void Core::control() {
     map_wait = map_pend & ~(front < 0 ? 0u : 1u << front);
     if (map_read_ >= 0) map_pend |= 1u << map_read_;
   }
+  for (unsigned si = 0; si != slot_.size(); ++si) {
+    Slot &q = slot_[si];
+    q.ath_hist = (q.ath_hist << 1) | uint64_t(atomAtHead(si));
+    q.xr_hist = (q.xr_hist << 1) | uint64_t(q.exit_retired);
+  }
   for (unsigned si = 0; si != slot_.size() && si != 8; ++si) {
     if (atomAtHead(si)) sl.ath |= 1u << si;
     if (slot_[si].exit_retired) sl.xr |= 1u << si;
@@ -3416,6 +3421,14 @@ void Core::control() {
     if (si < 0) { err("demote of warp %u, which is not resident", w); continue; }
     Slot &s = slot_[si];
     if (s.st != WarpState::kActive) { err("demote of warp %u in state %d", w, int(s.st)); continue; }
+    // OI-354: ooe_slot decides on rob_w's state as it was xr_obs_lag and
+    // ath_obs_lag cycles ago; a stale view that would act otherwise is an error.
+    if (cfg_.xr_obs_lag && s.exit_retired && !((s.xr_hist >> std::min(cfg_.xr_obs_lag, 63u)) & 1u))
+      err("OI-354: demote of warp %u passes the slot %u cycle(s) after its exit retired (demote_xr_race)", w,
+          cfg_.xr_obs_lag);
+    if (cfg_.ath_obs_lag && atomAtHead(unsigned(si)) && !((s.ath_hist >> std::min(cfg_.ath_obs_lag, 63u)) & 1u))
+      err("OI-354: demote of warp %u passes the slot with its atomic started under %u cycle(s) ago (demote_atomic_race)",
+          w, cfg_.ath_obs_lag);
     if (s.exit_retired && !cfg_.inject_no_refuse) {
       // Refused (OA's response TI-25 (2)): the exit has retired, so the warp
       // is finishing. No squash, no map, no rewind; exited frees the slot.

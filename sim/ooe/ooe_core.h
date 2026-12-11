@@ -841,6 +841,11 @@ struct Config {
   unsigned rs_warp_cap_rcu = 0, rs_warp_cap_miu = 0;
   bool inject_atom_early_wake = false;
   bool inject_atom_demote_mid = false;
+  /// OI-354: the cycles late ooe_slot sees rob_w's exit-retired (xr) and
+  /// atomic-at-head (ath) state, from flops past it in ccv_ooe's frame. A
+  /// demote decided on a stale view is an error (demote_xr_race,
+  /// demote_atomic_race); the model still acts on the true state. 0: now.
+  unsigned xr_obs_lag = 0, ath_obs_lag = 0;
   /// TI-39's controls: A1 takes rbase alone, not rindex (O-72's base+index);
   /// rename takes a CAS's first slot without its second (the pair is one
   /// admission unit, OA's rev 189).
@@ -1949,6 +1954,7 @@ private:
     uint32_t walk_covered = 0;                ///< lanes the walk's beats name
     std::map<uint64_t, uint64_t> walk_sent;   ///< beat id -> the cycle it leaves OOE
     bool exit_retired = false, exited_sent = false;   ///< OA's rev 149
+    uint64_t xr_hist = 0, ath_hist = 0;   ///< OI-354: bit k, the state k cycles ago
     unsigned kill_epoch = 0;
     uint64_t resume_pc = 0;
     /// Restore-allocate in progress (OI-41): registers still to take, and
