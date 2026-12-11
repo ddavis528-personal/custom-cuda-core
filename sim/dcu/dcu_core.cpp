@@ -541,8 +541,11 @@ bool Core::parkReread(unsigned b) {
     for (auto l = late_.begin(); l != late_.end();) {
       if (l->ce && !l->lst && l->has_cfx && !l->fly && l->tid == x.tid && l->req_id == x.req_id && l->pa == x.pa) {
         h_.hit("dcu_park_ce_unmerged_drop");
+        ce_drop_pa_ = l->pa;
+        // ce-drop-keeps-pin, the control (MA on DI-182): the dropped
+        // entry's open copy stays, its line pinned past its retire.
         auto co = ce_open_.find(l->pa);
-        if (co != ce_open_.end()) ce_open_.erase(co);
+        if (co != ce_open_.end() && c_.brk != "ce-drop-keeps-pin") ce_open_.erase(co);
         if (!l->cfx.ent_gone) entLeave(unsigned(l->bank), l->cfx, now_ + 1);
         l = late_.erase(l);
       } else {
@@ -552,8 +555,9 @@ bool Core::parkReread(unsigned b) {
     for (auto pe = ce_pend_.begin(); pe != ce_pend_.end();) {
       if (pe->e.tid == x.tid && pe->e.req_id == x.req_id && pe->e.pa == x.pa) {
         h_.hit("dcu_park_ce_unmerged_drop");
+        ce_drop_pa_ = pe->e.pa;
         auto co = ce_open_.find(pe->e.pa);
-        if (co != ce_open_.end()) ce_open_.erase(co);
+        if (co != ce_open_.end() && c_.brk != "ce-drop-keeps-pin") ce_open_.erase(co);
         if (!pe->e.cfx.ent_gone) entLeave(unsigned(pe->e.bank), pe->e.cfx, now_ + 1);
         pe = ce_pend_.erase(pe);
       } else {

@@ -347,6 +347,10 @@ public:
   /// still open (ce_open_), MI-185 (5).
   bool linePinned(uint64_t pa) const { return pinned(pa); }
   size_t ceOpenCount() const { return ce_open_.size(); }
+  size_t ceOpenOf(uint64_t pa) const { return ce_open_.count(pa); }
+  /// The line of the last dcu_park_ce_unmerged_drop (MA on DI-182).
+  uint64_t lastCeDropLine() const { return ce_drop_pa_; }
+  uint64_t ce_drop_pa_ = 0;
   bool ownedLine(uint64_t pa) const;
 
   struct Stats {
