@@ -2764,7 +2764,10 @@ ocm="$B/kernel_vadd6_occmo3.log"; ocm1="$B/kernel_vadd6_migmax1.log"; ocmc="$B/k
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm" 2>&1
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 >"$ocm1" 2>&1
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 --break rau-mig-over-cap >"$ocmc" 2>&1
-env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ocs" 2>&1
+# stream's occmo3_declined is reached under the PCA stub's restore timing: the
+# model restores sooner and no CCV_TB_LATENCY reaches it (PI-13, TI-774), and
+# the bin is RAU's, so this one run pins the stub.
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_PCA_IMPL=stub CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ocs" 2>&1
 w=$(ok "$ocm" occmo3_by_occupancy="$(cover "$ocm" occmo3_by_occupancy)" rau_mig_overlap="$(cover "$ocm" rau_mig_overlap)")
 w1=$(ok "$ocm1" rau_mig_cap="$(cover "$ocm1" rau_mig_cap)"); [ -n "$w1" ] && w="$w migmax1:$w1"
 ws=$(ok "$ocs" occmo3_declined="$(cover "$ocs" occmo3_declined)"); [ -n "$ws" ] && w="$w stream:$ws"
@@ -3531,7 +3534,7 @@ dem() { CCV_RAU_RESTORE=0 CCV_RAU_DEMOTE=fallback "$SKEL" --kernel build/oracle/
 CCV_RAU_RESTORE=0 CCV_RAU_CONCURRENT=1 CCV_OOE_CONFIG=demote_fallback=20 CCV_RAU_DEMOTE=fallback "$SKEL" \
   --kernel build/oracle/mwmiss/oracle.jsonl --break pca-place \
   >"$B/kernel_demote_pca-place.log" 2>&1
-if grep -q "^CHECK pca: place 0 is already held, by warp" "$B/kernel_demote_pca-place.log"; then
+if grep -Eq "^CHECK pca: (cycle [0-9]+: )?place 0 is already held, by warp" "$B/kernel_demote_pca-place.log"; then
   say "--break pca-place: PCA refuses a held place" "PASS"
 else
   bad "--break pca-place" "a place named twice was filed: $(grep '^KERNEL' "$B/kernel_demote_pca-place.log")"
@@ -3751,6 +3754,24 @@ if [ "$(field "$L" finished)" = 1 ] && [ "$(field "$L" check_failures)" = 0 ] &&
   say "PCA model: transp4 at:760 stalls a bank (K9)" "PASS (bank_stall=$bs max_write_wait=$ww; the stub writes no stats)"
 else
   bad "PCA model: transp4 at:760 stalls a bank (K9)" "bank_stall=${bs:-none} max_write_wait=${ww:-none} stub_stats=$([ -e "$J.stub" ] && echo yes || echo no): $(grep '^KERNEL' "$L")"
+fi
+
+# PCA model's ECC in a kernel (PI-13; pca-impl.md section 5): transp4 at:760
+# with one flipped bit (CCV_PCA_ECC_INJECT=0:6:130) is corrected (ce=1) and
+# runs clean. Control pca-ecc-off: the model sends the row uncorrected, and
+# the bad register value surfaces as lane and MIU check failures.
+L="$B/kernel_pca_ecc.log"; Lb="$B/kernel_pca_ecc_off.log"; J="$B/kernel_pca_ecc.json"; rm -f "$J"
+CCV_PCA_STATS="$J" CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 CCV_PCA_ECC_INJECT=0:6:130 \
+  "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$L" 2>&1
+CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:760 CCV_PCA_ECC_INJECT=0:6:130 \
+  "$SKEL" --kernel build/oracle/transp4/oracle.jsonl --break pca-ecc-off >"$Lb" 2>&1
+ce=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["counters"]["ce"])' "$J" 2>/dev/null)
+nb=$(field "$Lb" check_failures)
+if [ "$(field "$L" finished)" = 1 ] && [ "$(field "$L" check_failures)" = 0 ] && [ "$(field "$L" gpr_mismatch)" = 0 ] &&
+   [ "$(field "$L" mem_mismatch)" = 0 ] && [ "${ce:-0}" -ge 1 ] && [ "${nb:-0}" -gt 0 ]; then
+  say "PCA model: transp4 ECC flip corrected; pca-ecc-off caught" "PASS (ce=$ce; control: $nb check failures)"
+else
+  bad "PCA model: transp4 ECC flip corrected; pca-ecc-off caught" "ce=${ce:-none} control=${nb:-none}: $(grep '^KERNEL' "$L")"
 fi
 
 "$SKEL" --kernel "$K" --break memop-ordering >"$B/kernel_memop-ordering.log" 2>&1
