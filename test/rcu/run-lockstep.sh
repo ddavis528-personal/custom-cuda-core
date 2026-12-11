@@ -62,6 +62,14 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/rcu-ls; D=$B/k; mkdir -p "$D"
 SKEL=build/skel/ccv-skel
+# PCA pinned to the stub (TI-776, RI-104): the RTL's demotion sender is COMB
+# (params/links.json), spending a credit the cycle it returns, while the RCU
+# model sends through the skeleton's Sender, which spends only counted ones.
+# They part only when RCU runs out of credits, which the stub PCA never lets
+# happen and PCA's model does. Runs that name their PCA (the ue run, the
+# idle-R control) keep it. Drop the pin once the skeleton's sender honours
+# a COMB end.
+export CCV_PCA_IMPL=stub
 fail=0
 say() { printf '  %-52s %s\n' "$1" "$2"; }
 if [ ! -x "$SKEL" ] || [ ! -d build/oracle ]; then
