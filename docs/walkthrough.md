@@ -505,6 +505,7 @@ a script is one. Its sections:
 - MIU model unit tests (sim/miu/; MI-1)
 - DCU model unit tests (sim/dcu/; DI-1)
 - PCA model unit tests (sim/pca/; PI-1)
+- PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22)
 - PCA formal (test/pca/run-formal.sh; TI-711 (4))
 - RAU model unit tests (sim/rau/; WI-1)
 - Stage 4c -- OOE RTL (rtl/ooe/)
@@ -538,4 +539,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: 999d6153121a11ea (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: aa0a111aa58f3f89 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
