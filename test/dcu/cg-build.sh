@@ -31,6 +31,8 @@ case "$unit" in
     vl dcu_rslot "--trace-max-width 16384" "" "$PWD/rtl/dcu/dcu_rslot.sv" "$PWD/test/dcu/rslot_tb.cpp" ;;
   dcu_rslot_nl)   # the control build: the payload gated on last cycle's valid (no lead)
     vl dcu_rslot "--trace-max-width 16384 +define+CCV_CTL_RSLOT_NO_LEAD" "" "$PWD/rtl/dcu/dcu_rslot.sv" "$PWD/test/dcu/rslot_tb.cpp" ;;
+  dcu_rslot_bm)   # the control build: a dcu_bstm source routed from its bank's raw read
+    vl dcu_rslot "--trace-max-width 16384 +define+CCV_CTL_RSLOT_BSTM_RAW" "" "$PWD/rtl/dcu/dcu_rslot.sv" "$PWD/test/dcu/rslot_tb.cpp" ;;
   dcu_rarb)
     vl dcu_rarb "" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_rbf)   # the control build: a re-read's go while a fill answer is owed
