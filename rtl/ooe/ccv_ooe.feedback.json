@@ -552,12 +552,12 @@
   },
   "u_rat.restore_cq00h": {
    "from": [
-    "u_rob3.sq_o_cq02h",
-    "u_rob2.sq_o_cq02h",
-    "u_rob1.sq_o_cq02h",
-    "u_rob0.sq_o_cq02h"
+    "u_rob3.sqr_o_cq03h",
+    "u_rob2.sqr_o_cq03h",
+    "u_rob1.sqr_o_cq03h",
+    "u_rob0.sqr_o_cq03h"
    ],
-   "ahead": 6,
+   "ahead": 7,
    "loop": [
     "u_rat",
     "u_rename",
@@ -570,18 +570,18 @@
     "drop-restore"
    ],
    "by": "OA",
-   "why": "a mispredict's checkpoint restore, from the four ROBs, writers most significant first (top piece (g); OA 632): rename_tb's drop-restore is its control",
+   "why": "a mispredict's checkpoint restore, from the four ROBs, writers most significant first (top piece (g); OA 632; lag 5 by OA 633 (B)): rename_tb's drop-restore is its control",
    "offset": 2,
-   "lag": 4
+   "lag": 5
   },
   "u_rat.restore_ckpt_cq00h": {
    "from": [
-    "u_rob3.sqk_o_cq02h",
-    "u_rob2.sqk_o_cq02h",
-    "u_rob1.sqk_o_cq02h",
-    "u_rob0.sqk_o_cq02h"
+    "u_rob3.sqk_o_cq03h",
+    "u_rob2.sqk_o_cq03h",
+    "u_rob1.sqk_o_cq03h",
+    "u_rob0.sqk_o_cq03h"
    ],
-   "ahead": 6,
+   "ahead": 7,
    "loop": [
     "u_rat",
     "u_rename",
@@ -594,9 +594,9 @@
     "drop-restore"
    ],
    "by": "OA",
-   "why": "a mispredict's checkpoint restore, from the four ROBs, writers most significant first (top piece (g); OA 632): rename_tb's drop-restore is its control",
+   "why": "a mispredict's checkpoint restore, from the four ROBs, writers most significant first (top piece (g); OA 632; lag 5 by OA 633 (B)): rename_tb's drop-restore is its control",
    "offset": 2,
-   "lag": 4
+   "lag": 5
   }
  }
 }
