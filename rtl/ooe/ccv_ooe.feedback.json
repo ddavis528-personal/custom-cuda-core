@@ -334,6 +334,198 @@
    "offset": 6,
    "lag": 2,
    "date": "2026-11-28"
+  },
+  "u_rat.rgl_cq00h": {
+   "from": [
+    "u_rob3.rgl_cq02h",
+    "u_rob2.rgl_cq02h",
+    "u_rob1.rgl_cq02h",
+    "u_rob0.rgl_cq02h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.rpl_cq00h": {
+   "from": [
+    "u_rob3.rpl_cq02h",
+    "u_rob2.rpl_cq02h",
+    "u_rob1.rpl_cq02h",
+    "u_rob0.rpl_cq02h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_gwe_cq01h": {
+   "from": [
+    "u_rob3.ret_gwe_cq03h",
+    "u_rob2.ret_gwe_cq03h",
+    "u_rob1.ret_gwe_cq03h",
+    "u_rob0.ret_gwe_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_dst_cq01h": {
+   "from": [
+    "u_rob3.ret_dst_cq03h",
+    "u_rob2.ret_dst_cq03h",
+    "u_rob1.ret_dst_cq03h",
+    "u_rob0.ret_dst_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_gname_cq01h": {
+   "from": [
+    "u_rob3.ret_gname_cq03h",
+    "u_rob2.ret_gname_cq03h",
+    "u_rob1.ret_gname_cq03h",
+    "u_rob0.ret_gname_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_pwe_cq01h": {
+   "from": [
+    "u_rob3.ret_pwe_cq03h",
+    "u_rob2.ret_pwe_cq03h",
+    "u_rob1.ret_pwe_cq03h",
+    "u_rob0.ret_pwe_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_pdst_cq01h": {
+   "from": [
+    "u_rob3.ret_pdst_cq03h",
+    "u_rob2.ret_pdst_cq03h",
+    "u_rob1.ret_pdst_cq03h",
+    "u_rob0.ret_pdst_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.ret_pname_cq01h": {
+   "from": [
+    "u_rob3.ret_pname_cq03h",
+    "u_rob2.ret_pname_cq03h",
+    "u_rob1.ret_pname_cq03h",
+    "u_rob0.ret_pname_cq03h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "rat_restore_after_retire"
+   ],
+   "control": [
+    "ret-late"
+   ],
+   "by": "OA",
+   "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
+   "offset": 2,
+   "lag": 4
   }
  }
 }
