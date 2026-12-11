@@ -360,6 +360,16 @@ job_pca_unit() {
   run "PCA unit tests" ./tools/check-pca-unit.sh
 }
 
+job_pca_stats() {
+  section "PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22)"
+  # PI's L7 check: the model's counters against its ports and events on the
+  # M0 runs, a kill sweep and three controls, its line held (MIN_RUNS,
+  # CONTROLS); the wrapper's own selftest first. Reads skel's binary and
+  # kernel's oracles.
+  run "PCA stats selftest" ./tools/check-pca-stats.sh --selftest
+  run "PCA stats" ./tools/check-pca-stats.sh
+}
+
 job_pca_formal() {
   section "PCA formal (test/pca/run-formal.sh; TI-711 (4))"
   # PI's proofs and mutants; until rtl/pca/ holds the block it proves
@@ -537,16 +547,17 @@ job_vlint() {
 JOBS="${CCV_JOBS:-$(nproc 2>/dev/null || echo 1)}"
 case "$JOBS" in ''|*[!0-9]*|0) echo "verify: CCV_JOBS must be a positive count"; exit 2 ;; esac
 # Print order. Each section's own comment says what it reads from.
-ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit ooe_rtl
+ORDER="s1a s1b s1c s1d iface xprop ctech cg ngd clockgate skel kernel ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit pca_stats ooe_rtl
        rcu_rtl miu_rtl dcu_rtl rau_rtl rcu_ls top formal pca_formal phys svh links walkthrough vlint"
 # Start order: the longest chain first, then the longest jobs, then the rest.
-START="skel ngd cg ooe_rtl formal kernel links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl rau_rtl iface xprop s1c s1b
+START="skel ngd cg ooe_rtl formal kernel pca_stats links svh top ctech phys rcu_rtl rcu_ls dcu_rtl miu_rtl rau_rtl iface xprop s1c s1b
        s1d ooe_unit rcu_unit miu_unit dcu_unit rau_unit pca_unit pca_formal s1a clockgate walkthrough vlint"
 declare -A after=(
   [kernel]="skel"          # the binary check-skel builds
   [top]="skel"             # its wiring dump
   [svh]="skel kernel"      # both, and the oracles check-kernel makes
   [links]="kernel"         # the oracles, copied into its split tree
+  [pca_stats]="skel kernel" # the binary and the oracles its runs read
   [rcu_ls]="skel kernel"   # the binary that writes the port dumps, the oracles it runs
   [walkthrough]="skel kernel svh"
 )

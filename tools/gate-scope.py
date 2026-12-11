@@ -50,6 +50,9 @@ RCU_READERS = {
 ALWAYS_READERS = {
     "tools/lint-rtl.py": ["s1d"],
     "tools/check-1d.sh": ["s1d"],
+    # The CCV-L30 ratchet's frozen list (declare-before-use, the 0.71 switch),
+    # which lint-rtl.py alone reads.
+    "tools/declare-ratchet-baseline.json": ["s1d"],
 }
 # TI's generators (IN item 9). Each runs in the gate's generator phase,
 # which a scoped gate runs too, with its --check (the staleness check), so a
@@ -141,13 +144,14 @@ MAP = [
     ("tools/check-ngd.py", ["ngd"]),
     ("tools/check-cg.py", ["cg", "ngd"]),   # check-ngd imports it
     ("tools/heavy-units.json", ["cg", "ngd"]),     # both read it, through check-cg
-    ("tools/check-kernel.sh", ["kernel", "svh"]),
+    ("tools/check-kernel.sh", ["kernel", "svh", "pca_stats"]),
     ("tools/check-sv-hosted.sh", ["svh"]),
-    ("tools/check-skel.sh", ["skel", "kernel", "svh", "top"]),
-    ("tools/build-skel.sh", ["skel", "kernel", "svh", "top"]),   # check-skel's build, check-kernel's control
+    ("tools/check-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),
+    ("tools/build-skel.sh", ["skel", "kernel", "svh", "top", "pca_stats"]),   # check-skel's build, check-kernel's control
     ("tools/check-if.sh", ["iface"]),
     ("tools/check-ooe-unit.sh", ["ooe_unit"]),
     ("tools/check-formal.sh", ["formal"]),
+    ("tools/check-pca-stats.sh", ["pca_stats"]),
     ("tools/check-phys.sh", ["phys"]),
     ("tools/check-links.sh", ["links"]),
     ("tools/check-top.sh", ["top"]),
@@ -175,24 +179,26 @@ MAP = [
 ] + [(g, gen_scope(g)) for g in sorted(GEN_READERS)] + [
     ("tools/", ALL),
     # The OOE model is the reference the OOE RTL is compared against.
-    ("sim/ooe/", ["skel", "kernel", "ooe_unit", "ooe_rtl", "svh"]),
+    ("sim/ooe/", ["skel", "kernel", "ooe_unit", "ooe_rtl", "svh", "pca_stats"]),
     # The RCU model (RI-2): built into both hosts (blocks.list), so the
     # kernels and the SV top read it, and its own harness.
     # And the block's lock-step job, which replays the model's port dump
     # into the RTL (rcu_ls).
-    ("sim/rcu/", ["skel", "kernel", "rcu_unit", "rcu_ls", "svh"]),
+    ("sim/rcu/", ["skel", "kernel", "rcu_unit", "rcu_ls", "svh", "pca_stats"]),
     # The MIU and DCU models (MA-21, MA-22): built into every skeleton and the
     # SV top from blocks.list, selected by CCV_DCU_IMPL / CCV_MIU_IMPL, so the
     # kernels, the SV top, check-links' split tree and check-top's wiring
     # dump build them.
-    ("sim/dcu/", ["skel", "kernel", "dcu_unit", "svh", "links", "top"]),
-    ("sim/miu/", ["skel", "kernel", "miu_unit", "svh", "links", "top"]),
+    ("sim/dcu/", ["skel", "kernel", "dcu_unit", "svh", "links", "top", "pca_stats"]),
+    ("sim/miu/", ["skel", "kernel", "miu_unit", "svh", "links", "top", "pca_stats"]),
     # WI's RAU model (WI-1, task 118), the same way: selected by CCV_RAU_IMPL.
-    ("sim/rau/", ["skel", "kernel", "rau_unit", "svh", "links", "top"]),
+    ("sim/rau/", ["skel", "kernel", "rau_unit", "svh", "links", "top", "pca_stats"]),
     # PI's PCA model (PI-1, TI-749), the same way: selected by CCV_PCA_IMPL.
-    ("sim/pca/", ["skel", "kernel", "pca_unit", "svh", "links", "top"]),
+    ("sim/pca/", ["skel", "kernel", "pca_unit", "svh", "links", "top", "pca_stats"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
-    ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top"]),
+    # The skeleton and every model run PCA's L7 statistics runs (pca_stats,
+    # PI re:IN-21): the kernels, the RAU, DCU and MIU models, a kill sweep.
+    ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top", "pca_stats"]),
     ("sim/", ALL),
     ("rtl/lint/", ["s1d"] + RTL),
     # RI's RCU RTL (RI-10, RA-37): check-cg and check-ngd (their rtl/**
@@ -221,7 +227,7 @@ MAP = [
     # PI's PCA RTL (Phase 2): its proofs, with every RTL section.
     ("rtl/pca/", RTL + ["pca_formal"]),
     ("rtl/", RTL),
-    ("test/kernels/", ["kernel", "rcu_ls", "svh"]),
+    ("test/kernels/", ["kernel", "rcu_ls", "svh", "pca_stats"]),
     # Kernels only the RAU model admits (TI-769): check-kernel alone reads
     # them, through gen-oracle.sh.
     ("test/kernels-rau/", ["kernel"]),
@@ -235,7 +241,7 @@ MAP = [
     # harness if it keeps fixtures there.
     ("test/rau/", ["rau_rtl", "rau_unit", "cg", "ngd"]),
     # PI's PCA proofs and plan, and its units once its RTL comes.
-    ("test/pca/", ["pca_unit", "pca_formal", "cg", "ngd"]),
+    ("test/pca/", ["pca_unit", "pca_formal", "pca_stats", "cg", "ngd"]),
     ("test/cg/", ["cg"]),
     # The common modules' units and benches (check-cg, check-ngd), and
     # ccv_common_csa's arithmetic bench (test/ooe/run-rtl.sh).
@@ -390,6 +396,10 @@ def selftest():
     expect(s != ALL and "rau_unit" in s, "an RAU model change skips its unit job: %s" % s)
     s, _ = scope(["sim/pca/pca_core.cpp"])
     expect(s != ALL and {"pca_unit", "skel", "kernel"} <= set(s), "a PCA model change skips its jobs: %s" % s)
+    s, _ = scope(["test/pca/run-stats.sh"])
+    expect(s != ALL and "pca_stats" in s, "a PCA stats change skips its section: %s" % s)
+    s, _ = scope(["sim/dcu/dcu_model.cpp"])
+    expect(s != ALL and "pca_stats" in s, "a DCU model change skips PCA's stats runs: %s" % s)
     s, _ = scope(["test/pca/run-formal.sh"])
     expect(s != ALL and "pca_formal" in s, "a PCA proof change skips check-pca-formal: %s" % s)
     s, _ = scope(["rtl/pca/pca_x.sv"])
