@@ -576,9 +576,9 @@ dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=382
-dcu=model,miu=model lnorm1-straggler demote=384
-dcu=model slotform dcu_evict=50
-dcu=model,miu=model slotform dcu_evict=56 frame_lookups=66
+dcu=model,miu=model lnorm1-straggler demote=394
+dcu=model slotform dcu_evict=51
+dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
 miu=model fet-reset-on-kill scen=rope:9

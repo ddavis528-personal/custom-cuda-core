@@ -541,8 +541,11 @@ bool Core::parkReread(unsigned b) {
     for (auto l = late_.begin(); l != late_.end();) {
       if (l->ce && !l->lst && l->has_cfx && !l->fly && l->tid == x.tid && l->req_id == x.req_id && l->pa == x.pa) {
         h_.hit("dcu_park_ce_unmerged_drop");
+        ce_drop_pa_ = l->pa;
+        // ce-drop-keeps-pin, the control (MA on DI-182): the dropped
+        // entry's open copy stays, its line pinned past its retire.
         auto co = ce_open_.find(l->pa);
-        if (co != ce_open_.end()) ce_open_.erase(co);
+        if (co != ce_open_.end() && c_.brk != "ce-drop-keeps-pin") ce_open_.erase(co);
         if (!l->cfx.ent_gone) entLeave(unsigned(l->bank), l->cfx, now_ + 1);
         l = late_.erase(l);
       } else {
@@ -552,8 +555,9 @@ bool Core::parkReread(unsigned b) {
     for (auto pe = ce_pend_.begin(); pe != ce_pend_.end();) {
       if (pe->e.tid == x.tid && pe->e.req_id == x.req_id && pe->e.pa == x.pa) {
         h_.hit("dcu_park_ce_unmerged_drop");
+        ce_drop_pa_ = pe->e.pa;
         auto co = ce_open_.find(pe->e.pa);
-        if (co != ce_open_.end()) ce_open_.erase(co);
+        if (co != ce_open_.end() && c_.brk != "ce-drop-keeps-pin") ce_open_.erase(co);
         if (!pe->e.cfx.ent_gone) entLeave(unsigned(pe->e.bank), pe->e.cfx, now_ + 1);
         pe = ce_pend_.erase(pe);
       } else {
@@ -1351,7 +1355,10 @@ void Core::serve(const Acc &a, uint64_t born) {
       w->ecc_wr = false;
       h_.hit("dcu_ecc_write");
     }
-    fixDone();
+    // dcu_fix's entry leaves a cycle after its write's grant, from a flop
+    // (its P_DN phase; MA rev 498 (1)(e)): it holds its place, and a CE
+    // found now still sees it, until then.
+    fix_leave_ = now_ + 1;
     break;
   }
   case Acc::MissW:
@@ -2669,6 +2676,12 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   // Merged stores' store-data entries free at their merge (part 3).
   for (auto it = std_at_.begin(); it != std_at_.end() && it->first <= now_; it = std_at_.erase(it))
     stdLeave(it->second);
+  // dcu_fix's front rewrite leaves (MA rev 498 (1)(e)), before this
+  // cycle's reads find a CE: a CE found in the leave cycle takes its room.
+  if (fix_leave_ && fix_leave_ <= now_) {
+    fix_leave_ = 0;
+    fixDone();
+  }
   fill_release_ = 0;
   // Victims for the fills that landed before now (F+1), oldest first; a
   // fill whose set has no free way waits in its buffer (its credit held).

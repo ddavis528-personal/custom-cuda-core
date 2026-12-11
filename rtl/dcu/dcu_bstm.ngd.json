@@ -1,0 +1,29 @@
+{
+  "module": "dcu_bstm",
+  "ports": {
+    "dq_cc07h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-11",
+      "why": "dcu_bdat's flop behind the macro, straight to its port; here the syndrome, the fix (ccv_common_secded_fix, 10.7) and the merge select to the merged word's flop."
+    },
+    "rc_cc08h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-11",
+      "why": "dcu_bdat's recomputed check bits, a kept flop of their own, straight to its port; here the syndrome, the fix and the merge select."
+    },
+    "rm_cc08h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: 'every input arrives at 0, unless listed here'; live rev 263)",
+      "date": "2026-12-11",
+      "why": "dcu_bstd's mask, from its flops (its rdata row: 'the mask leaves from flops, at 0'); here the merge select."
+    },
+    "rd_cc08h": {
+      "arrival": 15.7,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstm rdata in, arrival the RF's launch; live rev 263)",
+      "date": "2026-12-11",
+      "why": "dcu_bstd's RF rdata, check-ngd's macro launch at 16 x 256 (15.7), no logic after it there; here the merge select (2) and the merged word's flop."
+    }
+  }
+}
