@@ -2429,12 +2429,12 @@ module dcu_bctl #(
   // with the old one; dcu_fix drops a rewrite cancelled before its read.
   // fa holds the read's {set, way} from its payload through the write's.
   logic fk_q_cc04h;
-  logic fkn_cc04h;
+  logic fkn_cc04h, fkc_cc04h, fk_en_cc04h;
   assign fkn_cc04h = gfa_q_cc04h && wfa_q_cc04h == fa_q_cc04h;
+  assign fkc_cc04h = gx_q_cc04h && !fw_q_cc04h;   // the next read's grant clears it
+  assign fk_en_cc04h = rst_r01h || fkc_cc04h || fkn_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    if (rst_r01h)                   fk_q_cc04h <= 1'b0;
-    else if (gx_q_cc04h && !fw_q_cc04h) fk_q_cc04h <= 1'b0;
-    else if (fkn_cc04h)             fk_q_cc04h <= 1'b1;
+    if (fk_en_cc04h) fk_q_cc04h <= !rst_r01h && !fkc_cc04h;
   end
   logic f_en_cc04h, fw_en_cc04h, fkk_cc04h;
   assign f_en_cc04h = fxv_q_cc04h;
