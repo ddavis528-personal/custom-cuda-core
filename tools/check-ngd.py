@@ -1031,7 +1031,7 @@ def map_and_time(work, jsonfile, blackbox=(), lib=LIB, reset=None, keep=False, w
     # ooe_go's wb reads 18.7 on map, 11.2 on map -r, flop to flop 21.6
     # against 21.1).
     t.ro_area, t.ro_r = t.ro, tr.ro
-    if tr.rr <= t.rr + EPS:
+    if tr.rr <= max(t.rr, STAGE) + EPS:
         t.ro = {p: min(v, tr.ro.get(p, v)) for p, v in t.ro.items()}
         t.p_ro = {p: min(v, tr.p_ro.get(p, v)) for p, v in t.p_ro.items()}
         t.q_flop = {q: min(v, tr.q_flop.get(q, v)) for q, v in t.q_flop.items()}
