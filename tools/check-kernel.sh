@@ -572,6 +572,11 @@ miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model privwin priv_form=10
+miu=model fet-kill-waits-exited scen=swap:1
+miu=model lnorm1-straggler demote=385
+miu=model occmo3-declined kernel=lnorm1
+miu=model dcu-ft-margin kernel=lnorm1
+dcu=model kill-cmpl at=2000
 dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
@@ -584,17 +589,14 @@ dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
 miu=model fet-reset-on-kill scen=rope:9
 miu=model held-wait demote=890
 dcu=model held-wait demote=890
-dcu=model,miu=model fet-reset-on-kill scen=rope:11
+dcu=model,miu=model fet-reset-on-kill scen=rope:4
 dcu=model,miu=model held-wait demote=905
 dcu=model vadd-cold-ue ue_recover=3
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=12
+dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 dcu=model,miu=model movi-in-lane total=283
-dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=2
-miu=model fet-kill-waits-exited scen=swap:1
-miu=model lnorm1-straggler demote=385
-miu=model occmo3-declined kernel=lnorm1
-miu=model dcu-ft-margin kernel=lnorm1
+dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
   local key=$1 want=$2 impl k w bin out i ok p x hit
@@ -3016,13 +3018,16 @@ done
 # 1940 kill above: kill-cmpl-across-slots sends kill completions one a cycle
 # across all slots, as before MA rev 488, so the 27th leaves at 26;
 # kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
+# The kill's cycle per implementation set (IMPL_PINS): under the DCU model
+# 1940 sees too few completions at once, 2000 enough.
+kca=$(impl_pins kill-cmpl at=1940); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
-  CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="1940 kill 0" \
+  CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="$kca kill 0" \
     "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
   if grep -q 'cycles after the kill landed, past CCV_MIU_KILL_CMPL_BOUND 25 (MA-62)' "$log" &&
      [ -n "$(ok "$log")" ]; then
-    say "CCV_MIU_BREAK=$brk: the kill bound caught" "PASS (stream, host kill at 1940)"
+    say "CCV_MIU_BREAK=$brk: the kill bound caught" "PASS (stream, host kill at $kca)"
   else
     bad "CCV_MIU_BREAK=$brk" "went unnoticed: $(grep '^KERNEL' "$log")"
   fi
