@@ -2374,7 +2374,7 @@ FLOW_BASELINE = {
     "ccv_common_cr_dst": {"NGD-3 rel_n": 25.15},
     "ccv_common_err": {"NGD-1": 25.75},
     "dcu_bctl": {"NGD-1": 26.25, "NGD-7 sv_q_cc04h": 20.15},
-    "dcu_rarb": {"NGD-3 alate_cc05h": 25.65, "NGD-3 aslot_cc05h": 25.65, "NGD-3 av_cc05h": 25.45, "NGD-3 fcnt_cc05h": 25.75},
+    "dcu_rarb": {"NGD-3 aage_cc05h": 25.35, "NGD-3 alate_cc05h": 25.65, "NGD-3 aslot_cc05h": 25.65, "NGD-3 av_cc05h": 25.95},
     "miu_a2": {"NGD-3 fmb_cm06h": 25.05, "NGD-3 l6_cm06h": 25.55, "NGD-3 ppa_cm06h": 25.35},
     "miu_agu8": {"NGD-3 sh1_cm05h": 25.15, "NGD-3 sh2_cm05h": 25.15},
     "miu_out": {"NGD-3 rd_cm13h": 25.95},

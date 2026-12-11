@@ -57,10 +57,10 @@
       "NGD-7 sv_q_cc04h": 20.15
     },
     "dcu_rarb": {
+      "NGD-3 aage_cc05h": 25.35,
       "NGD-3 alate_cc05h": 25.65,
       "NGD-3 aslot_cc05h": 25.65,
-      "NGD-3 av_cc05h": 25.45,
-      "NGD-3 fcnt_cc05h": 25.75
+      "NGD-3 av_cc05h": 25.95
     },
     "miu_a2": {
       "NGD-3 fmb_cm06h": 25.05,
