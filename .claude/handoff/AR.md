@@ -35,22 +35,28 @@ file holds AR's.
   The compiler checkout is /home/user/custom-cuda-complier (read only).
 - No PRs. No model ids in commits or artifacts. Commits end with the
   Co-Authored-By and Claude-Session lines.
-- Code merges:
-  - run tools/regen.sh, then tools/verify.sh;
-  - push only on PASS;
+- Push only with the gate skill (IN-18, Daniel 2026-12-11), never
+  tools/regen.sh and a bare tools/verify.sh (that is the full clean gate:
+  hours, no CI cache, no release check):
+  - bring the branch current first: if it lacks the newest SWEEP-n's source
+    commit, `git fetch origin release` and merge that commit;
+  - `CCV_JOBS=2 CCV_PUSH_BRANCHES=ccr-80102643-4n8bv4 tools/gate-push.sh`
+    (regen and commit, CI cache fetch and prune, scoped gate, ancestry and
+    release checks, push); it detaches, exit 5;
   - merge commits only: never rebase or force-push;
   - don't commit while a gate runs.
 - Doc-only commits: run ./tools/check-docs.sh and check rc 0.
-- Never use tools/daily-sweep.sh or make-release.sh --push.
-- verify.sh detaches and exits 5. Wait with `tools/gate-wait.sh <log>` as a
-  background task, timeout 7200000.
+- Never use tools/daily-sweep.sh or make-release.sh --push, never
+  verify.sh --changed by hand, never --full for an ordinary push.
+- Wait with `tools/gate-wait.sh <job log>` as a background task, timeout
+  7200000.
+  - exit 0: pushed; exit 1: red, gate-triage;
   - exit 3: still running, run gate-wait again at once;
-  - exit 4 (killed) or a container restart: `CCV_RESUME=1 ./tools/verify.sh`
-    (IS-27); it carries over the sections passed on the same commit and tree.
-    RESUMED PASS counts as the full clean gate (DA via TI-490).
-- A full gate takes about 4 h (ngd and cg about 3.7 h each in parallel).
-  If one dies, split it: `verify.sh --only cg`, then `gate-export.sh`, then
-  `gate-push.sh --full --branches=<ours> --import=<tgz>`.
+  - exit 4 (killed) or a container restart: rerun the push with
+    CCV_RESUME=1 (IS-27); it carries over the sections passed on the same
+    commit and tree.
+  - check-cg OOM (RI-97): CCV_RESUME=1 with CCV_JOBS=1; raise a row to IN
+    if it recurs.
 - Never work around a permission refusal, the rm safety check included:
   use literal paths or `"${S:?}"`.
 - A stop hook about unpushed commits gets a short answer: holding until the
@@ -108,9 +114,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-10): AR 507, TI 762, OA 627, OI 536,
+- **Bookmarks** (revs read through, 12-10): AR 508, TI 762, OA 627, OI 536,
   IS 215, RA 210, RI 130, CP 168, MA 491, DA 141, Conventions 24, MI 197,
-  DI 219, WA 128, WI 88, PI 22, SW 18, IN 11 (IN tab node a6dde2ca-33a6;
+  DI 219, WA 128, WI 88, PI 22, SW 18, IN 14 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -818,7 +824,7 @@ Credit rules (TI-49):
   check exit 1 (settings.json keys autoCompactWindow/env/hooks differ, agents
   not linked): asked Daniel to approve a reinstall.
 - **Never run a cm128-class sim beside a gate** (15 GB container): pause
-  /home/user/ar-work lanes before verify.sh.
+  /home/user/ar-work lanes before a gate.
 - **Insert a row:** update with ref {"object":"node","id":"bc521c46-9710"},
   engine "prose", container {"kind":"project","id":"JApHYjaUESeq8tsGMGXMU5"}.
   The payload is
