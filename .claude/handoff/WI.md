@@ -44,19 +44,29 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   doubles as in-flight mask; keep only read eligibility; clive/cfree not twice.
   Rev 142 (4): pick ~21 before sy slot, kill-end counts from km_q ahead, ocnt
   registered increment; each moved cycle listed in (e) for the model.
-  DONE: model knob CCV_RAU_GRANT_STATIC + bin grant_lost in worktree $S/dd
-  (uncommitted, with the DECISION_LAT/SEND_LAT knobs from $S/dl); runs $S/g13.sh
-  -> $S/g13 (bg-run g13). Prototype mkp.py steps 13 (ii) + 14 (wk field, ifm
-  from events): 35.3 flop-flop, 3829 flops. NEXT: answer WA with (c) numbers;
-  rewrite rau_ctx RTL under (ii) for real (task 4), bench model (task 17).
-- D TIMING PROTOTYPE (task 16): tools and log in sim/rau/rtl-wip/dproto
-  (mkp.py steps 1-12, README). Flop-flop 78.5 (today's rau_ctx) -> 35.7; wants 0;
-  inputs <= 33.5; flops 3841 (+991). Posted b2 (WI rev 98) and b3 (rev 99,
-  asks WA: (1) continue D to its ~28-30 floor vs fallback (i) a cycle between
-  the apply and the decisions or a split decision, vs (ii) per-channel credits
-  independent; (2) kill inputs: budgets or a flopped per-context mask). WAITING
-  on WA. Tasks 17 (D functional model) and 18 (TB-latency runs) are held for (1).
-  Meanwhile: the re:WI-62 items, then WI-66.
+  DONE (local commits 65ba77da4, 9021460b8, 3379ef8fc on the branch, NOT
+  PUSHED yet: push after cm128 ends, never beside it): model knobs
+  GRANT_STATIC/DECISION_LAT/SEND_LAT, grantCheck assertion, control
+  grant-drop-not caught by soak-grant; stale trigger on a pending free (model
+  bug at n=1); rau_kill.ngd.json out 3. g13 (c) results: G1S1 == D1S1 on every
+  kernel; grant_lost 0 except contend 50/47/47 (0 cycles); contend vs n=0 +6.2/
+  +4.6/+2.1% (n=1 latency), stream -12%. cm128 G1S1 rerunning (setsid from a
+  shell that exits; $S/g13b.sh; waiter task waits on the rc file).
+  Prototype mkp.py steps 15-20 + mkp2.py (n=2): 31.5 at n=2 (from 35.3);
+  kill inputs <= 20.2. Draft answer row $S/b4.txt (fill CM128 figures; post
+  as "re:WI-65 (8)" to WA). Also raise a row to IN: bg-run.sh's job dies with
+  its waiting task (TaskStop / 30-min/2-h limit kill the tree: the job is
+  bg-run's child despite setsid; fix: double-fork). Cost two cm128 runs.
+  NEXT after posting: remaining classes (kill-end popcount 2-stage if WA
+  confirms kend >= kv+3; hd0; fbc; mig/unx; ocnt), then the D RTL for real
+  (task 4) and the bench (task 17), incl. rev 142 (1)'s n=2 conditions
+  (rerun at n=2; early-clear mutant) and the (e) list: kin as last AND (a
+  killed lowest candidate loses its kind the cycle), AC's NOT on FR's kin-free
+  want, kill-end counts now exact (removed from (e)).
+- D TIMING PROTOTYPE (task 16): tools and log in sim/rau/rtl-wip/dproto (D-plan.md).
+- LESSON: never stop (TaskStop) or let time out a task whose tree holds a
+  long job; launch long jobs with `setsid nohup cmd & disown` from a
+  foreground call, then wait on a file in a separate background task.
 - WA rev 137 ruled D PROVISIONAL (rows written through; eligibility/candidates
   as flops; each kind reads flops + other kinds' in-flight masks; arbiters same
   cycle; every send from its event reg a cycle after its decision, credit at
