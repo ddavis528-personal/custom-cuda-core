@@ -14,6 +14,10 @@ module rec_top #(
   parameter  int NB = ccv_params_pkg::CCV_MIU_PIPES,
   parameter  int NQ = ccv_params_pkg::CCV_MIU_PIPES,
   parameter  int AW = 41,
+  parameter  int HW = 63,
+  parameter  int XA = ccv_params_pkg::CCV_W_CHWIDTH + NS + 3,
+  localparam int LB = 7,
+  localparam int CP = HW + XA + NL*LB,
   localparam int LW = $clog2(NL),
   localparam int RW = $clog2(NR),
   localparam int TW = RW + LW,
@@ -30,6 +34,10 @@ module rec_top #(
   input  logic [NS*NL-1:0]   am_cm01h,
   input  logic [NS*NL*AW-1:0] vl_cm01h,
   output logic [NS*RW-1:0]   ar_cm01h,
+  input  logic [NE*HW-1:0]   hi_cm01h,
+  input  logic [NE*XA-1:0]   xa_cm01h,
+  input  logic [NS*NL*LB-1:0] lo_cm01h,
+  output logic [NR*CP-1:0]   cp_cm02h,
   output logic [NE-1:0]      rf_cm02h,
   output logic [NE*AW-1:0]   va_cm02h,
   output logic [NE*TW-1:0]   rt_cm02h,
@@ -60,14 +68,14 @@ module rec_top #(
   logic [NE-1:0]    fe;
   logic [NE*NL-1:0] fl;
 
-  miu_rec #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NF(NF), .NB(NB), .NQ(NQ)) u_rec (
+  miu_rec #(.NS(NS), .NR(NR), .NL(NL), .NE(NE), .NF(NF), .NB(NB), .NQ(NQ), .HW(HW), .XA(XA)) u_rec (
     .miu_core_clk, .rst_n,
     .rq_cm00h, .rr_cm01h, .rge_cm02h,
-    .av_cm01h, .ae_cm01h, .am_cm01h, .ar_cm01h,
+    .av_cm01h, .ae_cm01h, .am_cm01h, .ar_cm01h, .hi_cm01h, .xa_cm01h, .lo_cm01h,
     .mv_cm01h(mv), .mt_cm02h(mt), .ml_cm02h(ml),
     .fv_cm00h, .ft_cm01h, .bv_cm00h, .bt_cm01h, .qv_cm00h, .qt_cm01h, .qm_cm03h,
     .fe_cm02h(fe), .fl_cm03h(fl),
-    .dn_cm02h, .re_cm02h, .fr_cm01h
+    .dn_cm02h, .re_cm02h, .fr_cm01h, .cp_cm02h
   );
 
   for (genvar e = 0; e < NE; e++) begin : g_snd

@@ -43,6 +43,13 @@
 // miu_rec clears sent on its lanes so it is requested again (bin
 // pass_ra28_yield). Responses that read their id (refills, re-reads, UE
 // second answers; MI-76 (b)/(c), MI-77) are not here yet.
+// MI-187 (MA rev 508, (a)): a pass reads its memop's echo, A1 bits and
+// lane map from its record's copy (miu_rec's cp, written at A2; miu_hitq's
+// hr, the tag's record one-hot), never from the MQ entry, which MA-54 frees
+// at the last pass's launch + 2 and may give a new memop while the
+// record's passes still run. miu_hitq's entry select (hd) names no entry
+// for a pass (assertion mq_pass_no_entry), and a memop's passes merge by
+// record, not entry.
 //
 // That a response at R1 on a first pass's slot is that pass's hit assumes
 // DCU sends no other response on that slot in that cycle: a missed first
@@ -57,7 +64,8 @@
 // views are flops (miu_mq's, tags 02 and 07), held for the memop's life.
 //
 // Depth: each lookup slot reads its own entry, a 40:1 AND-OR on
-// miu_hitq's one-hot entry flops (hd), and address slot a ORs the reads
+// miu_hitq's one-hot entry flops (hd), ORed with its record's copy, an
+// NR:1 AND-OR on the one-hot record flops (hr), and address slot a ORs the reads
 // of its lookups (first passes m, or the winning pass's f), so the m/f
 // logic meets only a 4:1 AND-OR, never the entry decode's 299-load fanout;
 // the data valid then takes the footprint and each group's activity from
@@ -97,7 +105,12 @@ module miu_rsp #(
   localparam int AW = MOP + ccv_prelim_pkg::CCV_L_W_MEM_OP + ccv_prov_pkg::CCV_P_W_CTA_SLOT +
                       ccv_params_pkg::CCV_W_WARP_ID,                                   // 63
   localparam int NC = NE / NS,                                 // a slot's MQ entries
-  parameter  int RTW = 8                                       // a pass's tag {record, L}
+  parameter  int NR = ccv_params_pkg::CCV_MIU_MEMOPS_INFLIGHT, // records
+  parameter  int RTW = $clog2(NR) + 5,                         // a pass's tag {record, L}
+  // A record's copy (miu_rec, MI-187): {echo, A1 bits, lane map}, the A1
+  // bits {chwidth, pipes, xfer_size, xfer_signed}.
+  localparam int XA = CW + NS + 3,
+  localparam int CP = HW + XA + NL*LB                                                  // 296
 ) (
   input  logic               miu_core_clk,
   input  logic               rst_n,
@@ -107,7 +120,8 @@ module miu_rsp #(
   // (a first pass's), its pass bit and tag (a pass's).
   input  logic [NS-1:0]      hv_cm12h,
   input  logic [NS*EW-1:0]   he_cm12h,
-  input  logic [NS*NE-1:0]   hd_cm12h,      // ...and one-hot, the read's select
+  input  logic [NS*NE-1:0]   hd_cm12h,      // ...and one-hot, the entry read's select (first passes only)
+  input  logic [NS*NR-1:0]   hr_cm12h,      // a pass's record, one-hot, its copy's read select
   input  logic [NS*SB-1:0]   hs_cm12h,
   input  logic [NS-1:0]      hp_cm12h,
   input  logic [NS*RTW-1:0]  ht_cm12h,
@@ -117,6 +131,11 @@ module miu_rsp #(
   input  logic [NE*HW-1:0]   hi_cm02h,
   input  logic [NE*AW-1:0]   a1_cm02h,
   input  logic [NE*NL*LB-1:0] lm_cm07h,
+  // miu_rec's flops: each record's copy, written at A2 (MI-187). A pass
+  // reads its memop's echo, A1 bits and lane map here, never from the MQ
+  // entry, which may be freed and reused while the record's passes run
+  // (MA-54).
+  input  logic [NR*CP-1:0]   cp_cm02h,
   // R1's flops, per address (data) slot a.
   output logic [NS-1:0]      dv_cm13h,      // data and completion valid
   output logic [NS*NL-1:0]   am_cm13h,      // active_mask (and the completion's lane_mask)
@@ -183,8 +202,10 @@ module miu_rsp #(
   // c[a][k]: lookup slot k holds a pass whose entry is slot a's (from
   // miu_hitq's flops alone); q adds that its response landed. f[a]: the
   // lowest such k, whose memop wins slot a; w[a][k]: passes of that memop,
-  // which go together (their entries equal f's: eq, pairwise from the
-  // flops, so no select of f's entry precedes the compare); the rest yield.
+  // which go together (their records equal f's: eq, pairwise from the
+  // tags' record fields, so no select of f's precedes the compare; not the
+  // entries, which a freed entry's next memop may share, MI-187); the rest
+  // yield.
   function automatic logic [NS-1:0] first(input logic [NS-1:0] v);
     first = v & ~(v << 1) & ~(v << 2) & ~(v << 3);
   endfunction
@@ -197,7 +218,7 @@ module miu_rsp #(
                         he_cm12h[k*EW +: EW] >= EW'(a * NC) && he_cm12h[k*EW +: EW] < EW'((a + 1) * NC);
     for (int k = 0; k < NS; k++)
       for (int j = 0; j < NS; j++)
-        eq_cm12h[k*NS + j] = he_cm12h[k*EW +: EW] == he_cm12h[j*EW +: EW];
+        eq_cm12h[k*NS + j] = ht_cm12h[k*RTW + 5 +: RTW - 5] == ht_cm12h[j*RTW + 5 +: RTW - 5];
   end
   logic [NS-1:0] q_cm12h [NS];
   logic [NS-1:0] f_cm12h [NS];
@@ -258,6 +279,15 @@ module miu_rsp #(
         zk_cm12h[k] = zk_cm12h[k] | ({3{dk_cm12h[k][e]}} & a1_cm02h[e*AW +: 3]);
         lk_cm12h[k] = lk_cm12h[k] | ({(NL*LB){dk_cm12h[k][e]}} & lm_cm07h[e*NL*LB +: NL*LB]);
       end
+      // A pass's: its record's copy (hd is 0 for it, hr 0 for a first pass).
+      for (int r = 0; r < NR; r++) begin
+        logic [CP-1:0] c;
+        c = {CP{hr_cm12h[k*NR + r]}} & cp_cm02h[r*CP +: CP];
+        hk_cm12h[k] = hk_cm12h[k] | c[CP-1 -: HW];
+        fk_cm12h[k] = fk_cm12h[k] | c[NL*LB + 3 +: CW + NS];
+        zk_cm12h[k] = zk_cm12h[k] | c[NL*LB +: 3];
+        lk_cm12h[k] = lk_cm12h[k] | c[NL*LB-1:0];
+      end
       // Footprint F from pipes (1, 2 or 4 bits set); group g of 32/F lanes
       // on slot a + g. A group with an active lane needs its lookup and a
       // response.
@@ -279,7 +309,7 @@ module miu_rsp #(
         ndk_cm12h[k*NS + a] = need;
       end
     end
-  logic [HW-1:0]    hr_cm12h [NS];
+  logic [HW-1:0]    ha_cm12h [NS];
   logic [CW+NS-1:0] fr_cm12h [NS];
   logic [2:0]       zr_cm12h [NS];
   logic [NL*LB-1:0] lr_cm12h [NS];
@@ -288,7 +318,7 @@ module miu_rsp #(
   logic [NS-1:0]    nd_cm12h [NS];
   always_comb
     for (int a = 0; a < NS; a++) begin
-      hr_cm12h[a] = '0;
+      ha_cm12h[a] = '0;
       fr_cm12h[a] = '0;
       zr_cm12h[a] = '0;
       lr_cm12h[a] = '0;
@@ -300,7 +330,7 @@ module miu_rsp #(
         logic s, sl;
         s  = m_cm12h[a][k] || f_cm12h[a][k];
         sl = m_cm12h[a][k] || fl_cm12h[a][k];
-        hr_cm12h[a] = hr_cm12h[a] | ({HW{s}} & hk_cm12h[k]);
+        ha_cm12h[a] = ha_cm12h[a] | ({HW{s}} & hk_cm12h[k]);
         fr_cm12h[a] = fr_cm12h[a] | ({(CW+NS){s}} & fk_cm12h[k]);
         zr_cm12h[a] = zr_cm12h[a] | ({3{s}} & zk_cm12h[k]);
         lr_cm12h[a] = lr_cm12h[a] | ({(NL*LB){sl}} & lk_cm12h[k]);
@@ -322,7 +352,7 @@ module miu_rsp #(
       dv_d_cm12h[a] = ((|m_cm12h[a]) && ((nd_cm12h[a] & ~(m_cm12h[a] & rq_q_cm12h)) == '0)) || ps_d_cm12h[a];
       // A pass's lanes: the masks of its memop's passes, each lane on the
       // lookup slot whose pass holds it.
-      am_d_cm12h[a] = hr_cm12h[a][NL-1:0];
+      am_d_cm12h[a] = ha_cm12h[a][NL-1:0];
       if (ps_d_cm12h[a]) begin
         am_d_cm12h[a] = '0;
         for (int k = 0; k < NS; k++)
@@ -370,7 +400,7 @@ module miu_rsp #(
     logic [RTW-1:0]   pt_q_cm13h;
     always_ff @(posedge miu_core_clk) begin
       if (py_en_cm12h) begin
-        {rt_q_cm13h, dr_q_cm13h, ri_q_cm13h, pd_q_cm13h, pp_q_cm13h, pr_q_cm13h} <= hr_cm12h[a][HW-1:NL];
+        {rt_q_cm13h, dr_q_cm13h, ri_q_cm13h, pd_q_cm13h, pp_q_cm13h, pr_q_cm13h} <= ha_cm12h[a][HW-1:NL];
         am_q_cm13h <= am_d_cm12h[a];
         ps_q_cm13h <= ps_d_cm12h[a];
         pt_q_cm13h <= ft_cm12h[a];
@@ -436,6 +466,17 @@ module miu_rsp #(
   always_comb
     for (int a = 0; a < NS; a++) both_cm12h[a] = (|m_cm12h[a]) && (|q_cm12h[a]);
   `CCV_ASSERT(pass_beside_hit, both_cm12h == '0)
+  // MI-187: no pass reads an MQ entry (its entry may be freed and reused
+  // under it, MA-54); it reads only its record's copy. hd names no entry for
+  // a pass, and hr names one record, and only for a pass.
+  logic [NS-1:0] pass_ent_cm12h, rec_sel_cm12h;
+  always_comb
+    for (int k = 0; k < NS; k++) begin
+      pass_ent_cm12h[k] = hv_cm12h[k] && hp_cm12h[k] && (|hd_cm12h[k*NE +: NE]);
+      rec_sel_cm12h[k]  = hv_cm12h[k] && (hp_cm12h[k] ? !$onehot(hr_cm12h[k*NR +: NR]) : |hr_cm12h[k*NR +: NR]);
+    end
+  `CCV_ASSERT(mq_pass_no_entry, pass_ent_cm12h == '0)
+  `CCV_ASSERT(pass_one_record, rec_sel_cm12h == '0)
 
 endmodule
 `undef CCV_CLK

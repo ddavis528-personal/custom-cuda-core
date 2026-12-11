@@ -80,6 +80,10 @@ constexpr unsigned kNS = 4, kNR = REC_NR, kNL = 32, kNE = 40, kAW = 41, kNF = 8,
 constexpr unsigned kLW = 5, kRW = clog2(kNR), kTW = kRW + kLW, kEW = 6;
 using Recs = std::bitset<kNR>;   // a bit a record
 constexpr uint64_t kAM = (uint64_t(1) << kAW) - 1;
+// The copy (MI-187): the echo, the A1 bits and the lane map, first most
+// significant (miu_rec's cp).
+constexpr unsigned kHW = 63, kXA = ccv::kWChwidth + kNS + 3, kLB = 7, kCP = kHW + kXA + kNL * kLB;
+static_assert(kHW <= 64, "the echo in one word");
 
 int g_argc;
 char **g_argv;
@@ -119,6 +123,9 @@ struct In {
   unsigned ae[kNS] = {};          // A2: the same, a cycle on
   uint32_t am[kNS] = {};
   uint64_t vl[kNS][kNL] = {};
+  uint64_t hi[kNE] = {};           // miu_mq's echo by entry (held, changed as entries are retaken)
+  unsigned xa[kNE] = {};           // its A1 bits
+  unsigned lo[kNS][kNL] = {};      // slot k's lanes' address [6:0]
   bool pk = false;
   unsigned pe = 0;
   unsigned fv = 0, bv = 0, qv = 0;   // leads
@@ -159,6 +166,9 @@ struct Model {
   // The records (miu_rec).
   bool al[kNR] = {}, frq[kNR] = {}, mq[kNR] = {};
   unsigned ent[kNR] = {};
+  uint64_t cph[kNR] = {};          // the copy: the echo
+  unsigned cpx[kNR] = {};          //   the A1 bits
+  unsigned cpl[kNR][kNL] = {};     //   the lane map
   uint32_t act[kNR] = {}, bk[kNR] = {};
   unsigned ld[kNR][kNL] = {};
   uint64_t fe = 0;                // the failed lanes out, by entry: a cycle ahead
@@ -223,6 +233,11 @@ struct Bench {
       wr(dut->re_cm00h, k * kEW, kEW, in.re[k]);
       setb(dut->am_cm01h, k * kNL, kNL, in.am[k]);
       for (unsigned l = 0; l < kNL; ++l) setb(dut->vl_cm01h, (k * kNL + l) * kAW, kAW, in.vl[k][l]);
+      for (unsigned l = 0; l < kNL; ++l) setb(dut->lo_cm01h, (k * kNL + l) * kLB, kLB, in.lo[k][l]);
+    }
+    for (unsigned e = 0; e < kNE; ++e) {
+      setb(dut->hi_cm01h, e * kHW, kHW, in.hi[e]);
+      setb(dut->xa_cm01h, e * kXA, kXA, in.xa[e]);
     }
     dut->pk_cm01h = in.pk;
     dut->pe_cm01h = in.pe;
@@ -414,6 +429,9 @@ struct Bench {
           wr = true;
           n.act[r] = in.am[k];
           n.ent[r] = in.ae[k];
+          n.cph[r] = in.hi[in.ae[k]];
+          n.cpx[r] = in.xa[in.ae[k]];
+          for (unsigned l = 0; l < kNL; ++l) n.cpl[r][l] = in.lo[k][l];
         }
       if (o.frq[r] && ctl != "ldkeep")
         for (unsigned l = 0; l < kNL; ++l) n.ld[r][l] = l;
@@ -496,6 +514,15 @@ struct Bench {
     for (unsigned r = 0; r < kNR; ++r) cmp("dn", r, rd(dut->dn_cm02h, r, 1), m.dn[r]);
     for (unsigned r = 0; r < kNR; ++r)
       if (m.al[r]) cmp("re", r, rd(dut->re_cm02h, r * kEW, kEW), m.ent[r]);
+    // The copy (MI-187): an allocated record's, as written at A2, whatever
+    // its entry holds since.
+    for (unsigned r = 0; r < kNR; ++r) {
+      if (!m.al[r]) continue;
+      const unsigned b = r * kCP;
+      cmp("cp_hi", r, getb(dut->cp_cm02h, b + kNL * kLB + kXA, kHW), m.cph[r]);
+      cmp("cp_xa", r, getb(dut->cp_cm02h, b + kNL * kLB, kXA), m.cpx[r]);
+      for (unsigned l = 0; l < kNL; ++l) cmp("cp_lm", r * kNL + l, getb(dut->cp_cm02h, b + l * kLB, kLB), m.cpl[r][l]);
+    }
   }
 };
 
@@ -526,6 +553,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   const unsigned n = rnd ? 60000 : scenario == "idle" ? 3000 : 4000;
   unsigned pload = 0, pleave = 0, ppick = 0, pfail = 10, pstep = 0;
   In prev{};
+  // miu_mq's echo and A1 bits by entry: held, and some entries' changed each
+  // cycle (a new memop there), so a copy is a snapshot of A2's values.
+  uint64_t hi_cur[kNE], xa_cur[kNE];
+  for (unsigned e = 0; e < kNE; ++e) { hi_cur[e] = g.r() >> 1; xa_cur[e] = g.below(1u << kXA); }
   unsigned pend_rr = 0;                         // hits whose reservation is due back
   std::deque<std::pair<uint64_t, unsigned>> hits;   // (cycle due, count)
   std::vector<Pass> passes;
@@ -554,6 +585,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       pload = busy ? 70 : 15; pleave = busy ? 60 : 30; ppick = busy ? 70 : 90; pstep = busy ? 40 : 70;
     }
     In in{};
+    for (unsigned i = 0; i < 3; ++i) {
+      const unsigned e = g.below(kNE);
+      hi_cur[e] = g.r() >> 1;
+      xa_cur[e] = g.below(1u << kXA);
+    }
+    for (unsigned e = 0; e < kNE; ++e) { in.hi[e] = hi_cur[e]; in.xa[e] = unsigned(xa_cur[e]); }
     const Model &o = b.m;
     // A1: spend under rge, each spend with an MQ entry no load holds.
     unsigned spent = 0;
@@ -585,6 +622,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
       uint64_t pool[kNL];
       for (unsigned j = 0; j < nlines; ++j) pool[j] = g.r() & kAM;
       for (unsigned l = 0; l < kNL; ++l) in.vl[k][l] = pool[g.below(nlines)];
+      for (unsigned l = 0; l < kNL; ++l) in.lo[k][l] = g.below(1u << kLB);
       in.ae[k] = prev.re[k];
       if (!g.pct(pleave)) {
         hits.push_back({b.cyc + g.below(6), 1});

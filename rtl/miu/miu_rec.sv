@@ -41,9 +41,17 @@
 // {record, L} into qm a cycle on, for steering at R1 (miu_hitq). A record is
 // complete (dn) when back equals its active mask; miu_late frees it (fr).
 //
+// The copy (MI-187, MA rev 508): what a response or completion reads once
+// the entry may be gone, written with the record at A2 and read by record
+// (cp): the entry's echo (miu_mq's HI view, 63 bits), its A1 view's
+// chwidth, pipes, xfer_size and xfer_signed (xa), and each lane's address
+// [6:0], the lane map (miu_agu8's A2 flops, as the entry's lines are). Each
+// slot reads its entry's echo and A1 bits from miu_mq's flops by its A2
+// entry (ae, a 40:1 AND-OR), so nothing a response reads comes from the
+// entry after its free (MA-54).
+//
 // Not here yet: the window-fill hook, and the due stamp, inelig and promise,
-// which miu_late keeps by record; MA-51's payload copy (the record count's
-// question, MI-51).
+// which miu_late keeps by record.
 //
 // Stages (tags _cmNNh, this module's own count): the A1 spend at 00, the A2
 // flops and every other input at 01, the state (records, reservations, the
@@ -72,7 +80,17 @@ module miu_rec #(
   localparam int RW = $clog2(NR),
   localparam int TW = RW + LW,                                                         // a tag {record, L}
   localparam int EW = $clog2(NE),
-  localparam int CW = $clog2(NR + 1)
+  localparam int CW = $clog2(NR + 1),
+  // The copy (MI-187): the echo (miu_mq's HI view: rob_tag, done_row,
+  // rs_idx, phys_dst, dst_pos, phys_pred, issue_mask), the A1 bits
+  // ({chwidth, pipes, xfer_size, xfer_signed}) and the lane map, first most
+  // significant.
+  parameter  int HW = ccv_prov_pkg::CCV_P_W_ROB_TAG + 2 + ccv_prov_pkg::CCV_P_W_RS_IDX +
+                      ccv_prov_pkg::CCV_P_W_PHYS_REG + ccv_params_pkg::CCV_W_PHYS_POS +
+                      ccv_prov_pkg::CCV_P_W_PHYS_PRED + NL,                              // 63
+  parameter  int XA = ccv_params_pkg::CCV_W_CHWIDTH + ccv_params_pkg::CCV_MIU_PIPES + 3,   // 9
+  localparam int LB = 7,                                                               // a lane's address [6:0]
+  localparam int CP = HW + XA + NL*LB                                                  // 296
 ) (
   input  logic               miu_core_clk,
   input  logic               rst_n,
@@ -85,6 +103,10 @@ module miu_rec #(
   input  logic [NS*EW-1:0]   ae_cm01h,      // its MQ entry
   input  logic [NS*NL-1:0]   am_cm01h,      // its active lanes
   output logic [NS*RW-1:0]   ar_cm01h,      // slot k's target record (valid with the spend's flop, a cycle on)
+  // ---- A2: the copy's sources (MI-187) -------------------------------------
+  input  logic [NE*HW-1:0]   hi_cm01h,      // miu_mq's echo, by entry (its flops)
+  input  logic [NE*XA-1:0]   xa_cm01h,      // miu_mq's A1 bits, by entry (its flops)
+  input  logic [NS*NL*LB-1:0] lo_cm01h,     // slot k's lanes' address [6:0] (miu_agu8's A2 flops)
   // ---- the entries' marks (miu_snd's): a cycle ahead, then tag and lanes ---
   input  logic [NE-1:0]      mv_cm01h,
   input  logic [NE*TW-1:0]   mt_cm02h,      // {record, L}, zero where no mark stands
@@ -105,7 +127,9 @@ module miu_rec #(
   // ---- the records, to miu_late --------------------------------------------
   output logic [NR-1:0]      dn_cm02h,      // complete: every active lane back
   output logic [NR*EW-1:0]   re_cm02h,      // its MQ entry
-  input  logic [NR-1:0]      fr_cm01h       // freed (its completion)
+  input  logic [NR-1:0]      fr_cm01h,      // freed (its completion)
+  // ---- the copy, to miu_rsp and miu_late (MI-187) ----------------------------
+  output logic [NR*CP-1:0]   cp_cm02h
 );
 
   if (NR < NS || NR % NS != 0 || NR % 4 != 0 || (1 << LW) != NL || NR > (1 << RW)) begin : g_chk
@@ -500,6 +524,22 @@ module miu_rec #(
       end
     end
 
+  // The copy each slot writes (MI-187): its A2 entry's echo and A1 bits, a
+  // 40:1 AND-OR on miu_mq's flops, and its lanes' address [6:0].
+  logic [NS*CP-1:0] sc_cm01h;
+  always_comb
+    for (int k = 0; k < NS; k++) begin
+      logic [HW-1:0] h;
+      logic [XA-1:0] x;
+      h = '0; x = '0;
+      for (int e = 0; e < NE; e++) begin
+        h |= {HW{ae_cm01h[k*EW +: EW] == EW'(e)}} & hi_cm01h[e*HW +: HW];
+        x |= {XA{ae_cm01h[k*EW +: EW] == EW'(e)}} & xa_cm01h[e*XA +: XA];
+      end
+      sc_cm01h[k*CP +: CP] = {h, x, lo_cm01h[k*NL*LB +: NL*LB]};
+    end
+  logic [NR*CP-1:0] cp_q_cm02h;
+
   // The storage a load writes in A2: its target's, from its slot's flops.
   for (genvar r = 0; r < NR; r++) begin : g_rec
     // Written when a slot targets it (the load may or may not leave).
@@ -530,6 +570,15 @@ module miu_rec #(
         for (int e = 0; e < NE; e++) eh_q_cm02h[r*NE + e] <= wr_en_cm01h && ed_cm01h == EW'(e);
         al_q_cm02h[r] <= !rst_r01h && al_d_cm01h[r];
       end
+    end
+    // The copy: written with the target (read only while allocated).
+    logic [CP-1:0] cd_cm01h;
+    always_comb begin
+      cd_cm01h = '0;
+      for (int k = 0; k < NS; k++) cd_cm01h |= {CP{tg_cm01h[k*NR + r]}} & sc_cm01h[k*CP +: CP];
+    end
+    always_ff @(posedge miu_core_clk) begin
+      if (wr_en_cm01h) cp_q_cm02h[r*CP +: CP] <= cd_cm01h;
     end
 
     // The leaders: each lane its own from the free (and the reset), so a
@@ -638,6 +687,7 @@ module miu_rec #(
   // ---- Completion out (the records' dn, above) ----------------------------------
   assign dn_cm02h = dn_q_cm02h;
   assign re_cm02h = eno_q_cm02h;
+  assign cp_cm02h = cp_q_cm02h;
 
   // ---- Checks --------------------------------------------------------------------
   logic [NS-1:0] ar_tgv_cm01h;
