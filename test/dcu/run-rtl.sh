@@ -61,6 +61,17 @@
 #            nocancel (CCV_CTL_FIX_NOCANCEL) and three (CCV_CTL_FIX_THREE,
 #            caught by fix_two), which must fail; dcu_bctl's control
 #            fixnokill (CCV_CTL_BCTL_FIX_NOKILL) must fail too
+#   dcu_bstd: test/dcu/bstd_tb.cpp, one bank's store-data entries (the
+#            lead's pick, the RFs' write, the masks, the free list, reads,
+#            frees and std_ret), and its controls highest
+#            (CCV_CTL_BSTD_HIGHEST) and dropwrite (CCV_CTL_BSTD_DROPWRITE),
+#            which must fail, and freeread (the bench frees an entry in its
+#            read's grant cycle), caught by bstd_free_read
+#   dcu_bstm: test/dcu/bstm_tb.cpp, one bank's store merge (each word
+#            corrected, the store's bytes over it, encoded; the UE and CE),
+#            and its controls nofix (CCV_CTL_BSTM_NOFIX) and whole
+#            (CCV_CTL_BSTM_WHOLE), which must fail, and close (two merge
+#            reads a cycle apart), caught by bstm_gap
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dcu-rtl; mkdir -p "$B"
@@ -249,4 +260,27 @@ control dcu_fix_nc nocancel
 # A third rewrite taken over a held pair (the model's ce-rewrite-unbounded
 # CHECK): fix_two must name it.
 asserts three dcu_fix_3 fix_two --seed 1
+for seed in 1 2 3; do
+  bench "dcu_bstd seed $seed" test/dcu/cg-build.sh dcu_bstd "$B/dcu_bstd" -- "$B/dcu_bstd/tb" --seed $seed
+done
+# The store data's controls (the assertions off: bstd_credit or
+# bstd_read_used would stop the run before its count): the highest free
+# entry taken, and a dropped store taking an entry; the indexes must differ.
+test/dcu/cg-build.sh dcu_bstd_hi "$B/dcu_bstd_hi" >"$B/dcu_bstd_hi.build.log" 2>&1
+control dcu_bstd_hi highest +ccv_assert_off=1
+test/dcu/cg-build.sh dcu_bstd_dw "$B/dcu_bstd_dw" >"$B/dcu_bstd_dw.build.log" 2>&1
+control dcu_bstd_dw dropwrite +ccv_assert_off=1
+# A free in its read's grant cycle (the bench's bctl breaks the rule): the
+# assertion catches it.
+asserts freeread dcu_bstd bstd_free_read --control freeread --seed 1
+for seed in 1 2 3; do
+  bench "dcu_bstm seed $seed" test/dcu/cg-build.sh dcu_bstm "$B/dcu_bstm" -- "$B/dcu_bstm/tb" --seed $seed
+done
+test/dcu/cg-build.sh dcu_bstm_nf "$B/dcu_bstm_nf" >"$B/dcu_bstm_nf.build.log" 2>&1
+control dcu_bstm_nf nofix
+test/dcu/cg-build.sh dcu_bstm_wh "$B/dcu_bstm_wh" >"$B/dcu_bstm_wh.build.log" 2>&1
+control dcu_bstm_wh whole
+# Two merge reads a cycle apart (the bench's bctl breaks the cadence): the
+# assertion catches it.
+asserts close dcu_bstm bstm_gap --control close --seed 1
 exit $fail

@@ -1,0 +1,35 @@
+{
+  "module": "dcu_bstd",
+  "ports": {
+    "wd_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd write data, mask and index from ccv_miu_dcu_req, arrival 0; live rev 263)",
+      "date": "2026-12-11",
+      "why": "ccv_miu_dcu_req's write_data, the channel's wires; here the 4:1 slot select (from the pick's flop) and fanout to the RFs' wdata."
+    },
+    "bm_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd write data, mask and index from ccv_miu_dcu_req, arrival 0; live rev 263)",
+      "date": "2026-12-11",
+      "why": "ccv_miu_dcu_req's byte_mask, the channel's wires; here the 4:1 slot select to the staged mask's flops."
+    },
+    "coh_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd write data, mask and index from ccv_miu_dcu_req, arrival 0; live rev 263)",
+      "date": "2026-12-11",
+      "why": "ccv_miu_dcu_req's coh_op, the channel's wires (the payload's store kind, as its data and mask); here the 4:1 slot select, the store decode and the free list's next entry."
+    },
+    "drop_cc03h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd write data, mask and index from ccv_miu_dcu_req, arrival 0; live rev 263)",
+      "date": "2026-12-11",
+      "why": "ccv_miu_dcu_req's drop, the channel's wires (as its data and mask); here the 4:1 slot select, the store bit and the free list's next entry."
+    },
+    "rd_cc06h": {
+      "required": 15.7,
+      "by": "MA (DCU tab, port NGD budgets, slice 2 part 3: dcu_bstd rdata out to dcu_bstm and dcu_fill, the RF's launch; live rev 263)",
+      "date": "2026-12-11",
+      "why": "The RFs' rdata straight to the port, no logic after it: check-ngd's macro launch at 16 x 256, 15.7. dcu_bstm and dcu_fill take it at that arrival (their rows: the merge select and its flop, the 8:1 route and fanout)."
+    }
+  }
+}
