@@ -478,6 +478,7 @@ TEST(kill_mid_demote) {
   if (!b.clean()) return firstFail(b);
   EXPECT(b.bins.count("kill_mid_demote"), "bin kill_mid_demote");
   EXPECT(b.bins.count("dead_row"), "bin dead_row");
+  EXPECT(b.bins.count("pca_kill_drop"), "bin pca_kill_drop (the stub's name, check-kernel's mcekill)");
   EXPECT(b.doneAt(9, 0) < 0, "a killed demotion sent its done");
   EXPECT(b.ack, "no ack");
   EXPECT(b.core.placeOwner(6) == -1, "the shadow kept a killed warp's place");
@@ -736,7 +737,7 @@ TEST(refuse_place_held) {
   b.demote(3, 5, 0, 0, 3);
   b.demote(4, 5, 30, 30, 31);
   b.run(80);
-  EXPECT(b.failed("which warp 3 holds"), "a second warp took a held place");
+  EXPECT(b.failed("place 5 is already held, by warp 3"), "a second warp took a held place");
   return "";
 }
 
@@ -817,6 +818,37 @@ TEST(control_pca_kill_early_ack) {
   b.kill(46, 1u << 3, 1);
   b.run(150);
   EXPECT(!b.bench_fails.empty(), "pca-kill-early-ack: the ack waited for credits");
+  return "";
+}
+
+TEST(control_early_restore_done) {
+  // The stub's control, kept for the model: the restore's done and PCs
+  // before its first row, the rows 40 cycles on (check-kernel's swap run:
+  // RCU refuses the restored warp's read).
+  Config c;
+  c.brk = "early-restore-done";
+  Bench b = demoteRestore(c, 4, 8, 40);
+  int64_t done = -1, div = -1, row0 = -1;
+  for (const auto &[t, d] : b.dones_out) if (d.warp == 4 && d.dir == 1 && done < 0) done = int64_t(t);
+  for (const auto &[t, d] : b.divs_out) if (d.warp == 4 && div < 0) div = int64_t(t);
+  for (const auto &s : b.rows_out) if (s.r.warp == 4 && row0 < 0) row0 = int64_t(s.t);
+  EXPECT(done >= 0 && div >= 0 && row0 >= 0, "early-restore-done: a done, the PCs and the rows");
+  EXPECT(done + 30 < row0 && div + 30 < row0, "early-restore-done: the rows did not trail the done and PCs");
+  EXPECT(b.rows_out.size() == kRows, "early-restore-done: the restore's rows still go");
+  return "";
+}
+
+TEST(control_pca_kill_keeps_late) {
+  // kill_mid_demote with the late rows kept: they wait for a command that
+  // never comes, holding the kill's warp, so the kill is never acked.
+  Config c;
+  c.brk = "pca-kill-keeps-late";
+  Bench b(c);
+  b.demote(9, 6, 0, 0, 3);
+  b.kill(6, 1u << 9, 1);
+  b.run(60);
+  EXPECT(!b.ack, "pca-kill-keeps-late: the kill was acked with late rows kept");
+  EXPECT(!b.bins.count("dead_row"), "pca-kill-keeps-late: a late row was dropped");
   return "";
 }
 
