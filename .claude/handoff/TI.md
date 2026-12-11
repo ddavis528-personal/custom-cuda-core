@@ -82,11 +82,23 @@ background `while pgrep` wait.
   (conflicts in main.cpp --break list and check-kernel appended blocks: both
   kept), DI's ccr-5e4d6c70-n6402z (DI-174 keys) merged, MI-170 pins on DI's
   keys (278195b3). To gate-push once the toolchain is built.
-- Parked: TI-772 discard-bound hold term, a973e1552 on gate-scratch/TI-hold
-  (CCV_MIU_DISCARD_BOUND 45 at 8 records, 189 at 80; MA confirmed 189,
-  rev 491). Waits on MI widening miu_block.cpp:1880's static_assert; then
-  merge it, regen, check-kernel (replay-late), gate-push, landing row to
-  MI, MA, OI.
+- LANDED 9a2b3f94 (SCOPED PASS 31/31; TI-775 rev 765, noticed MI, MA, OI,
+  DI, IN): SWEEP-4, MI-170 pins, TI-772 DISCARD_BOUND 45 + MI's e7819884f,
+  DI-174 keys, stub MIU rope host-kill fix (kill_free_store_late,
+  miu-killed-load held check).
+- Gating (ti-sw4): PI-13 batch per TI-774: PI's ccr-d7928e6a-vw8cq0 merged,
+  makePca default = model (CCV_PCA_IMPL=stub keeps the stub), 4 --break
+  names, pca-place grep prefix, stream occmo3 pinned stub, transp4 ECC check
+  + pca-ecc-off; MI-182 pin (miu=model pca-kill-keeps-late UE_INJECT=12).
+  check-kernel 478 PASS, check-sv-hosted 91 PASS. On land: landing row to PI,
+  MI (re:MI-182); tell IN verify.sh job_pca_unit's comment says "stub the
+  default" (IN's file).
+- Next, after it: pca-interleave kernel control once PI's next push carries
+  it (stream TB_LATENCY=1000 RAU model, lower --cycles, grep 'CHECK rcu:
+  restore of warp .*before its predicate row'); WI's re:PI-14 (2) control
+  once b5a971992 lands (atomkill RAU model TB_LATENCY=1000 DEMOTE=mlc:
+  CCV_RAU_PCA_LAG=3 fails 'the bound is 2', LAG=2 clean); then answer PI-1,
+  4, 5, 8, 10, 12.
 
 ## In flight / next (in this order)
 1. Task 118: stub RAU multi-warp CTA admission
