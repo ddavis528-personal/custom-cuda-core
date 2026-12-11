@@ -55,6 +55,9 @@ int ooeTestDirectedHookedWith(void (*hook)(const Core &), void (*cfg)(Config &))
 void rsConfig(Config &c) {
   c.fits_stale = 6;
   c.rs_same_edge = false;
+  // ooe_rs here takes every squash on sqf, its decode tied off (alo 0):
+  // the squash's prompt free, not OA 633 (A)'s a cycle later.
+  c.sq_free_late = false;
 }
 
 namespace {

@@ -4371,8 +4371,10 @@ void Core::selectSectioned() {
   for (unsigned si = 0; si != slot_.size(); ++si) wlog_.sel_block |= unsigned(memop_block[si]) << si;
   for (unsigned e = 0; e != n_ && e < wlog_.sel_valid.size(); ++e) {
     const RsEntry &x = rs_[e];
-    wlog_.sel_valid[e] = x.valid;
-    if (!x.valid) continue;
+    // ooe_rs's valid_out: an entry waiting on its branch squash's free is
+    // not valid to select (sqdo, OA 633 (A)).
+    wlog_.sel_valid[e] = x.valid && !x.sq_pend;
+    if (!wlog_.sel_valid[e]) continue;
     const Slot &s = slot_[x.slot];
     const RobEntry &r = robOf(x);
     // What select used: the request term (the request register under

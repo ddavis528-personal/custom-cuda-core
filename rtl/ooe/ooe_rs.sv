@@ -100,7 +100,7 @@ module ooe_rs #(
   localparam int LR = (A > 1) ? $clog2(A) : 1,   // a port's rank among its slot's allocations
   localparam int TW = LSA + LR,          // a port's tag from rename: {slot, rank}
   localparam int TG = LSA + LD,          // a ROB entry: {slot, index}
-  localparam int TS = LSA + D            // a port's staged tag: {slot, entry one-hot}
+  localparam int TS = LSA + LR + D       // a port's staged tag: {slot, rank, its slot's base one-hot}
 ) (
   input  logic             ooe_core_clk,
   input  logic             ooe_rst_r00h,
@@ -310,7 +310,8 @@ module ooe_rs #(
   logic             sqd_en_cq02h;         // and the next: the decode reads the mask
   logic             sqdr_en_cq02h;        // and the next: its register frees (OA 633 (A))
   logic [N-1:0]     sqdn_cq02h;           // the entries the squash's decode finds
-  logic [N-1:0]     sqd_cq02h;            // the same, registered: the entries the squash frees
+  (* keep *) logic [N-1:0] sqd_cq02h;     // the same, registered: the entries the squash frees
+  (* keep *) logic [N-1:0] sqdo_cq02h;    // its twin for valid_out (NGD-7), each (* keep *)
   logic [N-1:0]     hr_cq02h, hm_cq02h;   // the column flags, from RCU rows and MIU rows
   logic [P*N-1:0]   g_cq02h;
   logic [P*N-1:0]   gs_cq02h;   // each port's slot: the entry it takes if it asks (g, less the request)
@@ -645,26 +646,22 @@ module ooe_rs #(
   logic [P*PW-1:0] pst_cq02h;
   logic [P*LW-1:0] lst_cq02h;
   logic [P*K-1:0]  hst_cq02h;
-  // Each port's tag staged raw, {slot, the slot's base, rank}: the base is
-  // only selected here, so the inputs' path stays a 4:1 mux (NGD-3).
+  // Each port's tag staged raw, {slot, rank, the slot's base one-hot}: the
+  // base is only selected here, so the inputs' path stays a 4:1 mux (NGD-3;
+  // the rank's rotation, here, put tg at 28.0).
   logic [P*TS-1:0] tst_cq02h;
   logic [P*TS-1:0] tgi_cq01h;
-  // Each port's ROB entry, one-hot: its slot's base rotated by its rank (a
-  // mux of A rotations, wiring each), so no adder before the flop.
   always_comb
     for (int p = 0; p < P; p++) begin
       logic [LSA-1:0] sl;
-      logic [D-1:0]   b, e;
       sl = tg_cq01h[p * TW + LR +: LSA];
-      b  = alo_cq01h[sl * D +: D];
-      e  = b;
-      for (int k = 1; k < A; k++)
-        if (tg_cq01h[p * TW +: LR] == LR'(k))
-          for (int j = 0; j < D; j++) e[j] = b[(j - k + D) % D];
-      tgi_cq01h[p * TS +: TS] = {sl, e};
+      tgi_cq01h[p * TS +: TS] = {sl, tg_cq01h[p * TW +: LR], alo_cq01h[sl * D +: D]};
     end
-  // After the flop: the binary entry the store keeps (its write alone),
-  // and the port's decode, the one-hot against its slot's mask row.
+  // After the flop: the binary entry the store keeps (base + rank, mod D:
+  // the store's write alone), and the port's decode. The entry is the base
+  // rotated by the rank, so the decode rotates the slot's mask row back
+  // instead (a mux of A rotations of a register, wiring each) and meets
+  // the base: no adder on the decode.
   function automatic logic [LD-1:0] enc(input logic [D-1:0] oh);
     enc = '0;
     for (int j = 0; j < D; j++) enc = enc | (oh[j] ? LD'(j) : '0);
@@ -675,13 +672,22 @@ module ooe_rs #(
   always_comb
     for (int p = 0; p < P; p++) begin
       logic [LSA-1:0] sl;
-      logic [D-1:0]   row;
-      sl = tst_cq02h[p * TS + D +: LSA];
-      tgx_cq02h[p * TG +: TG] = {sl, enc(tst_cq02h[p * TS +: D])};
+      logic [LR-1:0]  rk;
+      logic [LD:0]    ix;
+      logic [D-1:0]   row, rr;
+      sl = tst_cq02h[p * TS + LR + D +: LSA];
+      rk = tst_cq02h[p * TS + D +: LR];
+      ix = {1'b0, enc(tst_cq02h[p * TS +: D])} + (LD + 1)'(rk);
+      if (ix >= (LD + 1)'(D)) ix = ix - (LD + 1)'(D);
+      tgx_cq02h[p * TG +: TG] = {sl, ix[LD-1:0]};
       row = '0;
       for (int q = 0; q < SA; q++)
         if (sl == LSA'(q)) row = sqmr_cq02h[q * D +: D];
-      tk_cq02h[p] = |(row & tst_cq02h[p * TS +: D]);
+      rr = row;
+      for (int k = 1; k < A; k++)
+        if (rk == LR'(k))
+          for (int j = 0; j < D; j++) rr[j] = row[(j + k) % D];
+      tk_cq02h[p] = |(rr & tst_cq02h[p * TS +: D]);
     end
   always_ff @(posedge ooe_core_clk)
     for (int p = 0; p < P; p++)
@@ -781,7 +787,6 @@ module ooe_rs #(
   // takes in the decode's cycle is left out, since it may be allocated
   // again at the next. sqdo is the outputs' copy: in the free's cycle the
   // scheduler must not see the entry valid (squash_no_grant below).
-  (* keep *) logic [N-1:0] sqdo_cq02h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       sqd_cq02h  <= '0;
