@@ -31,13 +31,16 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 - Daniel (2026-11-15): MA may record his rulings in the DA tab (node
   d5076b00-ef1b, table m8yvbw8rqgz.231), ending "Recorded by MA in Daniel's
   session".
-- Daily sweep: trigger `trig_015gBGZ169gCKj4KbpYm5bhB`, 02:35 Pacific. Merge
-  with tools/sweep-merge.sh.
+- Daily read: trigger `trig_015gBGZ169gCKj4KbpYm5bhB`, 02:35 Pacific; prompt
+  carries IN-18's text (Daniel's go-ahead, MA 494): git fetch origin release,
+  merge the newest SWEEP-n source commit (merge commit), a conflict in another
+  agent's file is theirs (abort, raise a row); push only via gate-push.sh +
+  gate-wait.sh, never regen.sh + bare verify.sh.
 - Model grids run at most 2 at a time; each run is ~4+ GB RSS, and 3 runs OOM.
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 492,
+Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 494,
 DA 141, MI 198, WA 128, DI 219, TI 762, AR 507, SW 18 (SWEEP-4, cb08321a merged).
 DI-176: cm128 (a) both models on a25668564 finished 13,012,784, no CHECK; DI
 asks MI to rerun the 7.87M hang on a DCU at/past a25668564 (nothing for MA). Pings 2026-12-04: all
