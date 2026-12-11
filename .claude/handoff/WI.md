@@ -52,6 +52,7 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   flops, no extra cycle. (c)+(d) POSTED rev 97 (re:WI-65 (3) b; tabulate
   `python3 $S/g4ctab.py $S/g4c`; PF-57 22/PF-58 12 at decision +1 from unit
   tests in $S/pfx). NEXT: RTL D in $S/dd + model D timing, then (b), (e), fsel.
+- WA rev 140 (re:WI-65 (6)): (c),(d) accepted. For 2b, not blocking: stream+contend at TB 800/1000/1200 (or 3 seeds), n=0 vs D (with model D timing), mean and spread of delta; noise if mean within spread and 2%, else migrations/kernel and cycles/migration. Verbatim $S/wa140.txt. Bookmark WA 140.
 - re:PI-14 (2) (WA rev 133) done: pca_mig <= 2 cycles after rcu_mig/fet_mig,
   asserted in sim/rau/rau_block.cpp (knob CCV_RAU_PCA_LAG; atomkill mlc TB1000:
   lag 2 clean, lag 3 caught) and rau_ctx rtl-wip (pca_mig_order; mutant
