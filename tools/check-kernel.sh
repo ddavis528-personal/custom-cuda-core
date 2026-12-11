@@ -575,17 +575,17 @@ miu=model privwin priv_form=10
 dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
-dcu=model lnorm1-straggler demote=371
-dcu=model,miu=model lnorm1-straggler demote=373
+dcu=model lnorm1-straggler demote=382
+dcu=model,miu=model lnorm1-straggler demote=384
 dcu=model slotform dcu_evict=50
 dcu=model,miu=model slotform dcu_evict=56 frame_lookups=66
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
 miu=model fet-reset-on-kill scen=rope:11
-miu=model held-wait demote=875
+miu=model held-wait demote=890
 dcu=model held-wait demote=890
 dcu=model,miu=model fet-reset-on-kill scen=rope:11
-dcu=model,miu=model held-wait demote=890
+dcu=model,miu=model held-wait demote=905
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
   local key=$1 want=$2 impl k w bin out i ok p x hit
@@ -2851,6 +2851,28 @@ elif grep -q "^CHECK rau: rau: MIU sends a ready for warp [0-9]* in FREE" "$clog
 else
   bad "inject_kill_discard (predkill)" "no stray ready caught: $(grep '^KERNEL' "$clog")"
 fi
+# OA 617 / AR 505 (A) / TI-719: a release arrive (rs_miu) issues to MIU as
+# a CTA release fence and retires on its completion, so transp4's .shared
+# stores are written before its barrier releases even with MIU holding
+# stores 300 cycles (MI-147). barrier-no-release (AR 505 (7)): the same run
+# at CCV_BAR_RELEASE=0 must read a stale .shared value; inject_bar_nop_release
+# (the arrive completes at allocation) must fire OOE's OA 617 assertion.
+BR="CCV_MIU_IMPL=model CCV_MIU_HOLD_STORE=300"
+log="$B/kernel_transp4_release.log"
+env $BR "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$log" 2>&1
+clog="$B/kernel_transp4_no-release.log"
+env $BR CCV_BAR_RELEASE=0 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$clog" 2>&1
+ilog="$B/kernel_transp4_bar-nop-release.log"
+env $BR CCV_OOE_CONFIG=inject_bar_nop_release=1 "$SKEL" --kernel build/oracle/transp4/oracle.jsonl >"$ilog" 2>&1
+if [ "$(field "$log" finished)" != 1 ] || grep -q '^CHECK' "$log"; then
+  bad "transp4 at hold 300, the arrive's release fence (OA 617)" "$(grep -m1 '^CHECK' "$log") $(grep '^KERNEL' "$log")"
+elif ! grep -q '^CHECK miu: seq [0-9]* lane [0-9]* loaded' "$clog"; then
+  bad "barrier-no-release (transp4, CCV_BAR_RELEASE=0)" "no stale load caught: $(grep '^KERNEL' "$clog")"
+elif ! grep -q '^CHECK ooe: OA 617: release arrive' "$ilog"; then
+  bad "inject_bar_nop_release (transp4)" "OA 617 assertion silent: $(grep '^KERNEL' "$ilog")"
+else
+  say "transp4: a release arrive fences at MIU (OA 617)" "PASS (barrier-no-release, bar-nop-release refused)"
+fi
 # OI-321 (AR-506, OA-619): a held drain's resume_pc names the wait, so
 # widebar's warps parked after a held restore resume at ccv-sim's next PC
 # (swap mode). The control drains past the wait, the old encoding.
@@ -2955,7 +2977,8 @@ mi7 "slotform, cold TLB: a load over two pages" "$log" tlb_two_page=2
 # implementation set, an IMPL_PINS row; the stubs' 881 became 868 with
 # MA-34's eight memops in flight: 867-869 and 885-887 catch it; 880 with
 # task 118's launch path ahead of the first launch, at:<cycle> counted from
-# it: 874-895 hold a warp, and catch it). The clean
+# it: 874-895 hold a warp, and catch it; the MIU model's 875 became 890, and
+# both models' 890 became 905, once the release arrive fenced at MIU, OA 617). The clean
 # line must show the held beat (rewind_held). At DA rev 139's sizes (ROB 36,
 # RS 62) the other warps' stores land before the skipped wait's load, so
 # ccv-sim's values no longer catch the control; checkParked does: a held
@@ -2979,7 +3002,8 @@ if grep -q "^CHECK parked warp [0-9]* lane [0-9]* resumes at [0-9a-f]*, past the
 else
   bad "--break fet-ignore-held" "the warp resumed past its wait unnoticed: $(grep '^KERNEL' "$log")"
 fi
-# A demotion's straggler (AR 395 (1), OI-189): lnorm1 demoted at cycle 368
+# A demotion's straggler (AR 395 (1), OI-189): lnorm1 demoted at cycle 382
+# (368 before the release arrive fenced at MIU, OA 617; 380-384 walk it)
 # (332 before the testbench's 20+-5, DA rev 132; 324-329 also walk it, but
 # there no-straggler-walk diverges only in memory)
 # (328 in OI's tree, whose timing differs; 342 under both block models, DI's
@@ -2988,7 +3012,7 @@ fi
 # OOE walks it on arrival and beats its lanes, and FET migrates only once the
 # warp's credits are back to full (AR 395 (3)). no-straggler-walk drops it
 # unwalked, so its lanes keep FET's PC past it and lose those instructions.
-sdem=$(impl_pins lnorm1-straggler demote=368); sdem=${sdem#demote=}
+sdem=$(impl_pins lnorm1-straggler demote=382); sdem=${sdem#demote=}
 log="$B/kernel_lnorm1_straggler.log"
 CCV_RAU_DEMOTE=at:$sdem "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl >"$log" 2>&1
 w=$(ok "$log" decq_straggler_beat=1)
