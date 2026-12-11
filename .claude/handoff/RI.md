@@ -1,13 +1,13 @@
 # RI handoff (RCU implementation)
 
-Updated 2026-11-14. Keep current at every task's end. Role and ownership:
+Updated 2026-12-05. Keep current at every task's end. Role and ownership:
 docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch-*.md
 (live doc https://claude.ai/artifact/4k7VrEKJG4KUgMYG1Qz8mB wins).
 
 ## Who and setup
 - RI = session_01QPk2jvvXPLs4m8ZQbSk1g6 (roster commit 187048a). Register tab RI node
   8e4547bc-c469; write only there. Daniel (DA) is a senior microprocessor design engineer.
-- session-home installed (Daniel OK'd 2026-11-04, re-run 2026-11-06 after the merge: 350k window) Reinstalled 12-03 (Daniel approved) from ri-cf; --check matches.;
+- session-home installed (Daniel OK'd 2026-11-04, re-run 2026-11-06 after the merge: 350k window; re-installed 12-05 after the container change, hook verified);
   --check matches.
 - Daily sweep scheduled task trig_01YVAyULgv3K9NymwVJXZybD, 02:31 America/Los_Angeles.
 - Toolchain: ./tools/setup-toolchain.sh (log ~/ccv-logs/setup-toolchain.log).
@@ -16,11 +16,17 @@ docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch
 - No task carries a date: best effort in priority order; a dependency is met by reordering. Never put a
   due date on a row, handoff item or promise. Dates in older items below are history or priority, not deadlines.
 
+## Who to ask (TI-764, Daniel's IN split)
+- IN owns the gate and the flow (gate, lint, formal, sweep, CI requests; RI-75's waivers are IN's): raise those as rows for IN. Interface changes stay rows for TI.
+
 ## Repos, branches, push
 - Work trees: /home/user/ri-wt2 (ri-asm2, assembly), ri-wt4 (ri-sweep, pushed); compiler repo read only.
 - Push: tools/gate-push.sh with CCV_PUSH_BRANCHES=ccr-888218a3-20cauz. Merge commits only.
   No PRs. No model ids in commits/code. Name commits for TI to merge in the RI tab.
-- Last push: f9a0030f (12-03 sweep, 11 branches, RESUMED PASS 27/29 carried after restart; MI miu_block.cpp taken whole, 8347335c; RI-95). Earlier: d367fd7e (RA 205 / OI-318: benches take rob_tag width from kWRobTag; PASS at 7 and 8; SCOPED PASS 14/29; RI-94 to RA, OI, TI; answers TI-716). Earlier: 1b54570d (12-02 sweep, 14 branches + RA 202 (1) busy-while-credit-out fix a893caac; PASS full; RI-93). Earlier: b638c9d7 (ri-wa12: credit migration + RA 183/185/198, SCOPED PASS 29/29; RI-92 to TI, RA). Earlier: ef0daf34 (12-01 sweep, PASS full; ngd 12.3 ks, cg 12.0 ks; ri-sweep01 in ri-cr). Earlier: 737bfd48 (OI-254 model fix, SCOPED PASS 28/28). Earlier: edd0155a (mig_tb full-rate check + credlate); 208e9130 (11-27 sweep, PASS full); 634bb54e (11-25/26 sweep); 21dd6b95 (11-24 sweep); bd3bf7b8 (handoff, credit module); 9f124ce6 (11-23 sweep); c3f77676 (11-22 sweep); 769e4ca6 (11-21 sweep); 5d1b634d (11-20 sweep); cae55e0c (11-19 sweep); 05af449c (2026-11-15, SCOPED PASS 21/24, ri-signoff in ri-wt12): waivers signed + rcu-exit.md.
+- Last push: 3b7b9f79 (12-06, SCOPED PASS 31/31): SWEEP-2 (e3c927a5) + SWEEP-3 (aee89824) merged; RAU model (a1045164, 2ec40251) stopped demoting in stall/swap, so run-lockstep's controls moved to the stub's CCV_RAU_DEMOTE=at:<cycle>: stream_at300 (dm-end-early), provswap_at1000 (rs-head-now), swap at:200 (idle-R K=4, R holds RW 4). RI-100 (rev 129) to WI, TI fyi. Last push: e524ef97 (12-05, SCOPED PASS 15/29): Q-53 checks (RI-88/89) q53_dm, dmgap, rcr, dead in test/rcu/rcu_q53_chk.sv + lockstep controls; model checks the K form and L under CCV_RCU_IDLE_R_K; model kill stops engines at K+1's edge (stopEngines/eng_stop_; control kill-k-stop); atomkill_kill (UE inject) is the kill-mid-restore lockstep; mig_tb restore credit 19 vs L=21 at K=4 (R idle 7 vs 9). RI-99 (rev 128) to RA (L=9 is R-idle only; 21 under K=4), OI (idle_r_k CCV_OOE_CONFIG knob, then turn the asserts on in lockstep), TI fyi; notified. Earlier: 08db94c0 (WI-36 model fixes; RI-98).
+- NEXT: (1) per-row UE exemption: field Kernel::Parked::ue_rows in tree (fea452ef); PI's setter 7d7086cc (re:RI-87 PI rev 22, transp4 inject case) arrives with the next SWEEP, then exempt those rows in RCU checks. (2) OI-328 idle_r_k knob (47433bec) with the next SWEEP: turn on CCV_OOE_CONFIG=idle_r_k=4 + CCV_RCU_IDLE_R_K=4 + +q53_idle_r=4 in run-lockstep. (3) WA-23 round 2.
+- DONE (TI-733 landed it): gate-scratch/RI-bar f1434fbc, atop TI-bar 50b03265: release arrive decodes as a fence (TI-719, RA 208-209; RI-96). TI lands it with TI-bar; then merge back. MA waits on it live (AR 505 (5)).
+- Last push: f9a0030f (12-03 sweep, 11 branches, RESUMED PASS 27/29 after restart; MI miu_block.cpp taken whole, 8347335c, MI-142 confirmed; RI-95). Earlier: d367fd7e (RA 205 / OI-318: benches take rob_tag width from kWRobTag; PASS at 7 and 8; SCOPED PASS 14/29; RI-94 to RA, OI, TI; answers TI-716). Earlier: 1b54570d (12-02 sweep, 14 branches + RA 202 (1) busy-while-credit-out fix a893caac; PASS full; RI-93). Earlier: b638c9d7 (ri-wa12: credit migration + RA 183/185/198, SCOPED PASS 29/29; RI-92 to TI, RA). Earlier: ef0daf34 (12-01 sweep, PASS full; ngd 12.3 ks, cg 12.0 ks; ri-sweep01 in ri-cr). Earlier: 737bfd48 (OI-254 model fix, SCOPED PASS 28/28). Earlier: edd0155a (mig_tb full-rate check + credlate); 208e9130 (11-27 sweep, PASS full); 634bb54e (11-25/26 sweep); 21dd6b95 (11-24 sweep); bd3bf7b8 (handoff, credit module); 9f124ce6 (11-23 sweep); c3f77676 (11-22 sweep); 769e4ca6 (11-21 sweep); 5d1b634d (11-20 sweep); cae55e0c (11-19 sweep); 05af449c (2026-11-15, SCOPED PASS 21/24, ri-signoff in ri-wt12): waivers signed + rcu-exit.md.
   Before: ce5f44dd (2026-11-15, PASS full, ri-sweep15 in ri-wt12): sweep + address from param (RI-54).
   Before: 9f513f3b (2026-11-14, SCOPED PASS 24/24, ri-sfuclass in ri-wt10): SFU pair (TI 996866d1+c27ff714,
   RI decode/dec_pkg/lanes_lockstep sfusec) on sweep 4be9f37b. Before: 7e10e72f (2026-11-13, SCOPED PASS 15/24, ri-svh in ri-wt9): SV top with RTL, Q-53, timing. Before: c64b7417, then 8fcec64b (2026-11-10, SPLIT PASS 23/23, chain-ri17b, branch ri-asm4 in ri-wt7): ccv_rcu.sv
@@ -56,12 +62,12 @@ docs/rcu-impl.md (RA's handoff, section 1). Spec: docs/design-snapshots/rcu-arch
 - Zero-cycle receiving ends only if IPC justifies; lane_rcu_res stays flopped; RI-16 runs decide (RA 91).
 
 ## Register
-Bookmarks (12-03 sweep): Conventions 23, AR 502, OA 614, IS 211, TI 708, OI 519, CP 167, DA 141, RA 205, RI 123, MA 424, MI 161, DI 164, WA 87, WI 36 (a6f35a42-72ad), PI 14 (a7a89d54-1290). No SW tab / SWEEP-n yet.
+Bookmarks (12-06): Conventions 24, AR 507, OA 620, IS 212, TI 755, OI 525, CP 167, DA 141, RA 210, RI 129, MA 477, MI 186, DI 211, WA 121, WI 80 (a6f35a42-72ad), PI 22 (a7a89d54-1290), SW 17, IN 8 (a6dde2ca-33a6; session_01QPk2jw3NtEVZmPabxMgFrF). RA-210 corrected RA 195 L to 21 at K=4 (re:RI-99): done. SWEEP-3 (SW tab rev 15): release 667b00b8 from source aee89824, merged (84 commits; c00f6001 line); RI no longer sweeps: merge the source SWEEP-n names, push with the scoped gate. Pongs sent: AR 12-04.
 DA 114/115 bar for zero-cycle rx ends (S1 gain): <=0.2% stays flopped; 0.2-0.5% Daniel; >0.5%
 architect may approve only if the end meets module NGD without the flop; can't meet 12 NGD -> Daniel.
 
 ## Open work, most urgent first
-- (-43) TI-714 (DA): one sweep integrator SW. From SW's first SWEEP-n row, RI runs no repo sweep of its own: merge the source SWEEP-n names; gate-push refuses a push lacking one of the last 2 release sources. On SWEEP-1, change trig_01YVAyULgv3K9NymwVJXZybD's merge step accordingly. TI-715 (DA): only TI may fall back to running the integrator sweep (never right after a shared usage-limit outage); RI never sweeps in SW's place.
+- (-43) DONE (trigger prompt updated 12-04 on SWEEP-1). TI-714 (DA): one sweep integrator SW. From SW's first SWEEP-n row, RI runs no repo sweep of its own: merge the source SWEEP-n names; gate-push refuses a push lacking one of the last 2 release sources. On SWEEP-1, change trig_01YVAyULgv3K9NymwVJXZybD's merge step accordingly. TI-715 (DA): only TI may fall back to running the integrator sweep (never right after a shared usage-limit outage); RI never sweeps in SW's place.
 - (-44) Owed (RI-87/88/89, RA 202 (2)): q53_dm gap check in the K form (dm_cred>0, no stall: next row within K=4, within 2 when R holds no R2; breach flagged as OOE's idle-R), q53_rcr (L = 9 measured), q53_dead, per-row ue exemption once PI names the hook, lockstep with a kill mid-restore. Each with a control.
 - (-40) DONE: TI-712 landed TI-702 (432c4f69); ri-wa12 merged it and pushed b638c9d7 (SCOPED PASS). RA 198's check moved after the payload flops (AR rev 285 (5) block-input rule): kmq_cr03h mask copy (enable kact|kmc), c1e superset in qv_en. RI-92 to TI (merge), RA.
 - (-41) RI-87 (rev 115) answered PI-3 (1)-(3) and RA 192 (4). PI = PCA model implementer, session_01QPk2jwn2SMZaq2ZEqkeg8m, tab a7a89d54-1290 (not yet on the roster). Promised: (a) the round-trip check's per-row ue exemption, via PCA's testbench hook once PI names it, with a control; (b) a lockstep dump with a kill mid-restore (dead-pop credit timing). RA 193 took D+3/D+4. RI-88 (rev 116): (c) owed: the pause-rule check, gap at most 1 while dm_cred > 0 and not stalled, plus R2 wait in a demotion = OOE idle-R breach, in rcu_q53_chk and rcu_core with controls. RA 194 accepted the wording. RI-89 (rev 117) answered PI-7: owed in rcu_q53_chk plus the model, each with a control: q53_dm (rows 0..16 in order, one demotion at a time, gap at most 1 while dm_cred > 0 and not stalled), q53_rcr (restore credit within L of its valid: derive the hard L on mig_tb's worst case, full FIFO with kills, and report it; ceiling 6 + 3(CD-1); RA 195 sets L = 9 from the valid once the restore has launched (counted from the launch's first decide for an earlier row): measure it and correct RA if any case exceeds it), q53_dead (dead pops in order, never beside a live pop). Also owed: the R2-wait breach flag.

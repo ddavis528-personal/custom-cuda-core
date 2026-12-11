@@ -62,7 +62,7 @@ public:
     for (const char *n : {"credit_hold_other_bank", "slot_guar_held", "dcu_id_quarter_empty", "dcu_id_drop_held",
                           "l0_lookup", "l0_miss", "l0_refill_wait", "shared_neg_fault",
                           "miu_memop_rec_full", "pass_first_dropped", "pass_ra28_yield",
-                          "pass_rcu_nocredit", "pass_ecc_retry", "late_promised", "late_promise_refused", "rsp_id_at_r2", "rsp_r2_hit",
+                          "pass_rcu_nocredit", "pass_a1_fp_hold", "pass_ecc_retry", "late_promised", "late_promise_refused", "late_cmpl_sent", "late_cmpl_thr_wait", "rsp_id_at_r2", "rsp_r2_hit",
                           "rec_passes_1", "rec_passes_2", "rec_passes_3_4", "rec_passes_5_8",
                           "rec_passes_9_up", "rec_b2b_pick", "rec_hash_defer", "safe_sent", "safe_yield", "discard_spares_safe", "ready_held_spared", "spared_per_discard_peak", "ready_spared_wait_peak", "replay_peak",
                           "mlc_miss_loads", "mlc_miss_multiline", "name_kept_partial",
@@ -142,6 +142,7 @@ private:
     /// owed a new request (the forward-progress check, kYieldRepickMax).
     bool yielded = false;
     uint64_t yield_at = 0;
+    uint64_t a1_hold_from = 0;       ///< MI-168 pricing: first cycle the A1 gate held it
     /// MI-85: dropped after DCU answered (a yield or no miu_rcu credit) and
     /// not yet asked again: what a re-ask queue by req_id would hold.
     bool reask = false;
@@ -168,6 +169,8 @@ private:
     std::map<uint64_t, Line> got;
     bool global = false;             ///< .global: the L1 contract applies
     bool hit = true;                 ///< every line hit in DCU
+    int first_hit = -1;              ///< MI-170 pricing: its first pass's answers hit (1), one missed (0), none yet (-1)
+    bool any_hit = false;            ///< MI-170 pricing: some answer of its lines hit
     bool mlc_miss = false;           ///< some line's fill missed MLC
     uint64_t due = 0;                ///< a global load's L1-contract cycle
     uint64_t serial = 0;             ///< names it to the DCU responses
@@ -636,10 +639,10 @@ private:
   std::set<unsigned> kill_freed_;       ///< rob tags of stores a kill freed
   /// MA-62: kill completions not yet sent, by trace id, with the cycle
   /// the kill (or the memop, arriving under the mask) landed. Each leaves
-  /// within CCV_MIU_KILL_CMPL_BOUND, one a cycle, ahead of live ones.
+  /// within CCV_MIU_KILL_CMPL_BOUND, one a cycle per slot, ahead of that
+  /// slot's live ones (MA rev 488).
   std::map<uint64_t, uint64_t> kill_cmpl_at_;
   bool kill_late_done_ = false;
-  uint64_t kill_cmpl_sent_ = UINT64_MAX;   ///< the cycle the last one left
   /// CCV_MIU_KILL_CMPL_BOUND (MA-62): 4 + CCV_MEMOP_CREDITS +
   /// CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG, 25 at 8 records. Here
   /// until TI derives it.
@@ -697,7 +700,9 @@ private:
   std::set<unsigned> ue_first_;
   /// Of those, the ones whose first answer was a CE (CCV_DCU_CE_SECOND,
   /// DI-134): their second is DCU's corrected re-read, clean, hit or not.
-  std::set<unsigned> ce_first_;
+  /// With its first answer's cycle: the second is owed within
+  /// CCV_P_TIMEOUT_MEM (MA rev 443), as the stub's (OI-330).
+  std::map<unsigned, uint64_t> ce_first_;
   /// Always on since the flip (TI-728/729, MA rev 445 (2)): the MIU keeps
   /// only the flag (MI-151 (2)), so a CE's line is never corrected here.
   static constexpr bool ce_second_ = true;
@@ -743,6 +748,14 @@ private:
   std::set<unsigned> fence_waited_;   ///< fences that waited on an unwritten store (AR-505)
   /// CCV_MIU_HOLD_STORE=n (model-only, default 0, off): each committed
   /// store's drain waits n cycles from its commit (MI-100 (14)).
+  /// The RTL's late-completion credit threshold (MA rev 459, re:MI-158 (3))
+  /// and its lagged count per completion slot, now and one and two cycles
+  /// back. A late completion is held on it by default (MA rev 466, on
+  /// MI-161's price: S1 +0.038%, coremark128 +0.27%); CCV_MIU_LATE_CMPL_THR=0
+  /// sends past it, binning the cycles it would hold.
+  static constexpr unsigned kLateCmplThr = 3;
+  std::array<std::array<unsigned, 3>, ccv::kMiuPipes> cr_hist_{};
+  const bool late_cmpl_thr_on_ = [] { const char *v = std::getenv("CCV_MIU_LATE_CMPL_THR"); return !v || !*v || *v != '0'; }();
   const uint64_t hold_store_ = [] { const char *v = std::getenv("CCV_MIU_HOLD_STORE"); return v ? std::strtoull(v, nullptr, 0) : 0ull; }();
   std::unordered_map<uint64_t, uint64_t> commit_at_;   ///< a held store's commit cycle, by identity
   /// A load's fault, held to its L1 contract cycle (V-44).
@@ -1370,7 +1383,7 @@ private:
           continue;
         } else if (ce && !ctl("ce-close-first")) {
           ue_first_.insert(id);   // live, and the early take (rspR3) waits on it
-          ce_first_.insert(id);
+          ce_first_.emplace(id, now_);
           continue;
         }
         auto fl = fills_.find(id);
@@ -1423,6 +1436,7 @@ private:
         }
         const auto [serial, line] = o->second;
         outstanding_.erase(o);
+        const bool was_first = first_ids_.count(id) != 0;
         first_ids_.erase(id);
         ids_.release(id);
         for (Job &j : jobs_)
@@ -1431,6 +1445,11 @@ private:
             // (a CE's re-read, a UE's fill).
             j.got[line] = getLine(m.payload, field(c.dcu_miu, "read_data").lsb);
             if (!get(m.payload, c.dcu_miu, "hit")) j.hit = false;
+            {
+              const bool h = get(m.payload, c.dcu_miu, "hit") != 0;
+              if (h) j.any_hit = true;
+              if (was_first) j.first_hit = !h ? 0 : (j.first_hit == 0 ? 0 : 1);
+            }
             if (get(m.payload, c.dcu_miu, "mlc_miss")) {
               // name_kept_partial (OA 550, model-only): at a load's first
               // MLC-miss line, some line already answered, so under mode 2
@@ -1602,12 +1621,43 @@ private:
       for (const Q &q : to_rcu_) if (q.tid == tid) return true;
       return false;
     };
+    // A CE's second answer is owed within CCV_P_TIMEOUT_MEM of its first
+    // (MA rev 443), as the stub's: ce-second-drop, DCU's control, never
+    // sends it, and the model must say so, not wait (OI-330).
+    for (auto it = ce_first_.begin(); it != ce_first_.end();)
+      if (now_ - it->second > ccv::prov::kTimeoutMem) {
+        k_.fail("miu: req_id %u's second answer after a CE never came (%u cycles)", it->first,
+                unsigned(ccv::prov::kTimeoutMem));
+        it = ce_first_.erase(it);
+      } else
+        ++it;
+    // MA rev 459 (re:MI-158 (3)): the RTL's miu_late picks a late
+    // completion from miu_out's credit count two cycles before it launches,
+    // at a threshold of CCV_MIU_LATE_CMPL_THR (3). A cycle a late one could
+    // leave here but that lagged count is under 3 is binned
+    // (late_cmpl_thr_wait); with the knob set, it waits, to price the hold.
+    for (unsigned s = 0; s < ccv::kMiuPipes; ++s) {
+      cr_hist_[s][2] = cr_hist_[s][1];
+      cr_hist_[s][1] = cr_hist_[s][0];
+      cr_hist_[s][0] = credits(c.miu_ooe, s);
+    }
+    uint64_t thr_binned = 0;   // slots binned this cycle
+    auto thrHeld = [&](unsigned slot) {
+      if (cr_hist_[slot][2] >= kLateCmplThr) return false;
+      if (!(thr_binned >> slot & 1u)) { thr_binned |= 1ull << slot; pbin("late_cmpl_thr_wait"); }
+      return late_cmpl_thr_on_;
+    };
+    // Slots holding a kill completion that has not left: no live
+    // completion leaves on them this cycle (MA-62, per slot: MA rev 488).
+    uint64_t kill_hold = 0;
     auto drain = [&](std::deque<Q> &q, unsigned chan) {
       for (auto it = q.begin(); it != q.end();)
         if (free(chan, it->slot) && !(chan == c.miu_ooe && dataQueued(it->tid)) &&
             !(chan == c.miu_ooe && replayLate(it->tid)) &&
-            !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow()))) {
-          if (chan == c.miu_ooe) sendCmpl(it->slot, it->msg, it->tid);
+            !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow())) &&
+            !(chan == c.miu_ooe && (kill_hold >> it->slot & 1u)) &&
+            !(chan == c.miu_ooe && thrHeld(it->slot))) {
+          if (chan == c.miu_ooe) { sendCmpl(it->slot, it->msg, it->tid); pbin("late_cmpl_sent"); }
           else if (chan == c.miu_rcu) sendRcu(it->slot, it->msg, it->tid);
           else send(chan, it->slot, it->msg, it->tid);
           it = q.erase(it);
@@ -1616,20 +1666,30 @@ private:
     };
     drain(to_fet_, c.miu_fet);
     drain(to_rcu_, c.miu_rcu);
-    // MA-62: one kill completion a cycle, ahead of every live completion;
-    // while one waits, no live one leaves. kill-cmpl-late (MA-62's second
-    // control): the first waits to the bound + 1, which the assertion
-    // must catch.
-    bool kill_waits = false;
-    for (auto it = to_ooe_.begin(); it != to_ooe_.end(); ++it) {
+    // MA-62, per slot (MA rev 488, re:MI-171): each slot sends one kill
+    // completion a cycle, on the memop's own slot, ahead of that slot's live
+    // completions; while one waits on a slot, no live one leaves there. A
+    // kill whose memops span slots then completes within the bound, which
+    // counts one slot's queue. kill-cmpl-across-slots (its control): one a
+    // cycle across all slots, every live one held, as before, which a host
+    // kill over several warps' slots must catch (stream, '1940 kill 0').
+    // kill-cmpl-late (MA-62's second control): the first waits to the
+    // bound + 1, which the assertion must catch.
+    const bool across = ctl("kill-cmpl-across-slots");
+    uint64_t kill_sent = 0;
+    for (auto it = to_ooe_.begin(); it != to_ooe_.end();) {
       const auto k = kill_cmpl_at_.find(it->tid);
-      if (k == kill_cmpl_at_.end()) continue;
-      kill_waits = true;
+      if (k == kill_cmpl_at_.end()) { ++it; continue; }
+      const uint64_t bit = 1ull << it->slot;
       const uint64_t d = now_ - k->second;
-      if (kill_cmpl_sent_ == now_ || !free(c.miu_ooe, it->slot) || dataQueued(it->tid) ||
-          replayLate(it->tid))
-        break;
-      if (ctl("kill-cmpl-late") && !kill_late_done_ && d <= kKillCmplBound) break;
+      bool go = !(kill_hold & bit) && !(across && kill_sent) && free(c.miu_ooe, it->slot) &&
+                !dataQueued(it->tid) && !replayLate(it->tid);
+      if (go && ctl("kill-cmpl-late") && !kill_late_done_ && d <= kKillCmplBound) go = false;
+      if (!go) {
+        kill_hold |= across ? ~0ull : bit;
+        ++it;
+        continue;
+      }
       kill_late_done_ = kill_late_done_ || ctl("kill-cmpl-late");
       k_.peak("kill_cmpl_peak", d);
       kc_peak_ = std::max(kc_peak_, d);
@@ -1638,14 +1698,14 @@ private:
                 "CCV_MIU_KILL_CMPL_BOUND %llu (MA-62)",
                 (unsigned long long)d, (unsigned long long)kKillCmplBound);
       sendCmpl(it->slot, it->msg, it->tid);
-      kill_cmpl_sent_ = now_;
+      kill_sent |= bit;
+      kill_hold |= across ? ~0ull : bit;
       kill_cmpl_at_.erase(k);
-      to_ooe_.erase(it);
-      kill_waits = false;
-      for (const Q &q : to_ooe_) kill_waits = kill_waits || kill_cmpl_at_.count(q.tid);
-      break;
+      it = to_ooe_.erase(it);
     }
-    if (!kill_waits) drain(to_ooe_, c.miu_ooe);
+    for (const Q &q : to_ooe_)
+      if (kill_cmpl_at_.count(q.tid)) kill_hold |= across ? ~0ull : 1ull << q.slot;
+    drain(to_ooe_, c.miu_ooe);
     drain(to_dcu_, c.miu_dcu);
     sendReady();
     if (!l0_.empty()) l0Refill();
@@ -3182,6 +3242,7 @@ private:
   static constexpr uint64_t kYieldRepickMax = 256;
   /// The slice-2 controls, by --break once TI registers them, until then
   /// by CCV_MIU_BREAK (model-only): pass-over-hit (a pass ignores RA-28),
+  /// pass-over-pass (two passes slotted at A1 share a section; MI-166),
   /// yield-norepick (a yielded pass is never requested again; MI-80),
   /// data-after (a record completes before its last pass's data),
   /// reask-lose (a pass dropped after DCU answered is never asked again;
@@ -3351,6 +3412,30 @@ private:
     const unsigned span = w == 0 ? 4u : w == 1 ? 2u : 1u;
     return ((1u << span) - 1u) << pos;
   }
+  /// A load's footprint: the GPR sections its data messages write.
+  unsigned footSecs(const Job &j) const {
+    if (j.phys_dst == ccv::prov::kPhysZero) return 0;
+    const unsigned span = j.chw == 0 ? 4u : j.chw == 1 ? 2u : 1u;
+    return ((1u << span) - 1u) << j.dst_pos;
+  }
+  /// MI-166..168 pricing (model-only; MA rev 484 keeps R2's yield the
+  /// default): CCV_MIU_A1_FP=1 gates later passes at A1 by footprint;
+  /// CCV_MIU_A1_FP_FIRSTS=0 leaves first passes out of it; CCV_MIU_A1_HOLD=n
+  /// holds an overlapping pass at most n cycles, then sends it (option c);
+  /// CCV_MIU_A1_REASK=1 gates only re-asked passes, the known hits (option d).
+  const bool a1_fp_ = envIs("CCV_MIU_A1_FP", "1");
+  const bool a1_fp_firsts_ = !envIs("CCV_MIU_A1_FP_FIRSTS", "0");
+  const uint64_t a1_hold_ = [] {
+    const char *v = std::getenv("CCV_MIU_A1_HOLD");
+    return v && *v ? uint64_t(std::strtoull(v, nullptr, 10)) : uint64_t(0);
+  }();
+  const bool a1_reask_ = envIs("CCV_MIU_A1_REASK", "1");
+  /// CCV_MIU_A1_E=1: the gate only for a memop whose first pass hit (MA
+  /// rev 487 (e)); =2: once any answer of its lines hit (MI-170).
+  const unsigned a1_e_ = [] {
+    const char *v = std::getenv("CCV_MIU_A1_E");
+    return v && *v ? unsigned(std::strtoul(v, nullptr, 10)) : 0u;
+  }();
   /// The sections this cycle's miu_rcu writes hold, every slot.
   unsigned rcu_secs_ = 0;
   uint64_t rcu_secs_at_ = ~uint64_t(0);
@@ -3421,7 +3506,7 @@ private:
         // its sections in one cycle and RCU's RA-28 check must catch it.
         const unsigned kSlotsRcu = kChans[c.miu_rcu].rate;
         unsigned other = kSlotsRcu;
-        if (ctl("pass-over-hit"))
+        if (ctl("pass-over-hit") || ctl("pass-over-pass"))
           for (unsigned s2 = 0; s2 != kSlotsRcu && other == kSlotsRcu; ++s2)
             if (s2 != j.addr_slot && free(c.miu_rcu, s2)) other = s2;
         if (other != kSlotsRcu && !free(c.miu_rcu, j.addr_slot)) {
@@ -3429,7 +3514,7 @@ private:
           sent();
           continue;
         }
-        if (!ctl("pass-over-hit")) lost = "pass_ra28_yield";
+        if (!ctl("pass-over-hit") && !ctl("pass-over-pass")) lost = "pass_ra28_yield";
       }
       if (!lost && !free(c.miu_rcu, j.addr_slot)) lost = "pass_rcu_nocredit";
       if (lost) {
@@ -3823,6 +3908,16 @@ private:
     // as the walk goes, so it blocks only younger ones, never itself.
     std::set<uint64_t> held_lines;
     std::set<unsigned> held_store_banks;
+    // RA-28 (a) at A1 (MA rev 248, AR 433): a load pass takes a slot only in
+    // a cycle whose first passes, and whose passes already given a slot, have
+    // no footprint on its memop's sections, so a pass that hits reaches R2
+    // with its data cycle clear by construction.
+    unsigned a1_secs = 0;
+    // MI-167 pricing (model-only): CCV_MIU_A1_FP_FIRSTS=0 gates later passes
+    // only among themselves, a first pass's footprint left to R2's yield.
+    if (a1_fp_firsts_)
+      for (auto &[s, jp, idx] : firsts)
+        if (jp && jp->lines[idx].sent) a1_secs |= footSecs(*jp);
     for (Job &j : jobs_) {
       // No pass leaves before A2's flops (h + 1), where a first pass leaves:
       // a load that lost its contract at A2 (drop_l0, drop_split, ...)
@@ -3872,7 +3967,31 @@ private:
           if (open != rate) idStall(open);
           break;
         }
+        // With CCV_MIU_A1_FP=1 (MI-166..168 pricing): a pass that overlaps is
+        // skipped, not a stop, so a later disjoint one may go. Control
+        // pass-over-pass skips the gate, so two slotted passes share a
+        // section; MIU's check below and RCU's RA-28 check catch it.
+        if (a1_fp_ && j.rec && (footSecs(j) & a1_secs) && !ctl("pass-over-pass")) {
+          LineReq &lq = j.lines[idx];
+          bool gate = !a1_reask_ || lq.yielded;
+          if (a1_e_ == 1 && j.first_hit != 1) gate = false;
+          if (a1_e_ == 2 && !j.any_hit) gate = false;
+          if (gate && a1_hold_) {
+            if (!lq.a1_hold_from) lq.a1_hold_from = now_;
+            if (now_ - lq.a1_hold_from >= a1_hold_) gate = false;
+          }
+          if (gate) {
+            pbin("pass_a1_fp_hold");
+            continue;
+          }
+        }
+        if (a1_fp_ && j.rec && !a1_hold_ && !a1_reask_ && !a1_e_ && (footSecs(j) & a1_secs))
+          k_.fail("miu: cycle %llu: a pass slotted at A1 shares GPR sections %x with a first pass or a pass "
+                  "slotted before it (MIU tab rev 319, MI-166)",
+                  (unsigned long long)now_, footSecs(j) & a1_secs);
+        j.lines[idx].a1_hold_from = 0;
         request(j, idx, s);
+        if (j.rec) a1_secs |= footSecs(j);
       }
     }
     // Up to one pass per SPM slot per cycle, likewise.

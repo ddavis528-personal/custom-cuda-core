@@ -16,8 +16,8 @@
 // (tools/check-cg.py): idle is reset and no read; medium a read on about a
 // third of the cycles; high one every other cycle; no errors in any (an
 // error is rare in real traffic, so the event's gate stays closed).
-// --control noxor|cefirst labels a control build (CCV_CTL_BDAT_NOXOR,
-// CCV_CTL_BDAT_CE_FIRST), which must fail.
+// --control noxor|cefirst|ce2any labels a control build (CCV_CTL_BDAT_NOXOR,
+// CCV_CTL_BDAT_CE_FIRST, CCV_CTL_BDAT_CE2_ANY), which must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_bdat.h"
 #include "verilated.h"
@@ -159,14 +159,18 @@ struct Bench {
     edge();
     // cyc is now the cycle whose flop values the outputs show.
     // dq: the word of the read whose D3 was cyc - 1.
-    bool lead = false;
+    bool lead = false, ce2 = false;
     const Read *done = nullptr;
     for (const Read &r : live) {
       if (r.c + 3 == cyc) {
         dq_want = r.w;
         dq_known = true;
       }
-      if (r.c + 5 == cyc) lead = classify(r.w, r.row, false).v;
+      if (r.c + 5 == cyc) {
+        const Ev e = classify(r.w, r.row, false);
+        lead = e.v;
+        ce2 = e.v && !e.ue;   // MA rev 460: a CE (no UE) needs its second answer
+      }
       if (r.c + 6 == cyc) done = &r;
     }
     if (dq_known) {
@@ -175,6 +179,8 @@ struct Bench {
     }
     ++checked;
     if (bool(dut->evl_cc09h) != lead) fail("evl_cc09h differs");
+    ++checked;
+    if (bool(dut->ce2_cc09h) != ce2) fail("ce2_cc09h differs");
     Ev want;
     if (done) want = classify(done->w, done->row, true);
     ++checked;
@@ -316,7 +322,7 @@ int main(int argc, char **argv) {
   for (int i = 1; i + 1 < argc; ++i) {
     if (!std::strcmp(argv[i], "--control")) {
       ctl = argv[i + 1];
-      if (ctl != "noxor" && ctl != "cefirst") {
+      if (ctl != "noxor" && ctl != "cefirst" && ctl != "ce2any") {
         std::fprintf(stderr, "bdat: unknown control %s\n", ctl.c_str());
         return 2;
       }

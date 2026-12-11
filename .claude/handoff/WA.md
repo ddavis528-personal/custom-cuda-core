@@ -74,28 +74,43 @@ this is only what is live.
   A conflict SW names in a WA branch is WA's to settle. No release for 36 h: only TI may run the
   integrator sweep, never right after a usage-limit outage; WA never sweeps (TI-715). Process: docs/sweep-integrator.md. Until SWEEP-1, as now.
 
-## Bookmarks (tab revs read, sweep of 2026-12-04)
-DA 141, AR 505, OA 617, IS 212, TI 719, OI 520, CP 167, RA 209, RI 124, MA 446, MI 176,
-DI 174, Conventions 24, WA 91, WI 40, PI 16, SW 5 (tab 8e904ad0-1626; Sweeps table empty).
-Sweep 12-01: TI-688 pin 6536de5 and TI-689 (MA-58/AR-478 doc, SPM stub RMW
-a cycle later) on gate-scratch/TI-pf55, in the DA rev 139 gate, not on
-main. OA 588: a demotion's rob_tag = the youngest entry (branch == tail).
-MI-96: CCV_MIU_DISCARD_BOUND 17. Nothing asked of WA.
+## Bookmarks (tab revs read, 2026-12-06)
+DA 141, AR 507, OA 620, IS 212, TI 745, OI 524, CP 167, RA 210, RI 128, MA 470, MI 186,
+DI 199, Conventions 24, WA 118, WI 77, PI 19, SW 15 (tab 8e904ad0-1626). RAU tab 170.
+Sweep reader lesson: search rows' text for WA too, not only Needs (OI-320 (5) was missed).
 
 ## Open work, most urgent first
-000. RAU Phase 2 is WA's top task (re:WI-43, WA rev 98). Wait for WI's
-   draft split, grill WI on it (rule above), then write the partition,
-   per-module stage tables and port budgets into the RAU tab. Fold with it:
-   WI-33 (d), (f) and controls fault-id-overwrite, victim-exited; WI-37's
-   structures (C7 finder + flopped n-thermometer, C13 over k, k+1 with
-   k + 2 <= SEARCH_LEN require for TI, grid one-hot flopped at pick, barrier
-   confirm reuses run mask); WI-39 admit-per-warp text (round-robin per-warp
-   contexts, widebar 3x12); DA's ruling on WI-41 (M0 launch allowance
-   kernels x 13, WA rev 97); TI-734 kill fixes (3273ca2f). SWEEP-1 merged and
-   pushed 46c5a7bc1; daily trigger now register-read + SWEEP-n merges only.
-00c. Sweep 12-04 (Fri): merged 12 branches clean, incl. MI's ccr-58815650 (46). 12-03 sweep pushed 2ed222c5d after the resumed gate went red on WA-32 (CCV_RESUME leaked into check-sweep; TI-722 fixed, 8945abb4; WA-32 closed). re:MI-149 (WA rev 91): MIU model now reads CCV_MIU_KILL_QUIESCE 4,121 (MI-150). Kill hangs under CCV_RAU_DEMOTE=mlc are TI's FET/PCA stubs (WI re:MI-149: FET clears tier1 at free, PCA stub drops a killed warp's rows). Friday pongs sent to AR, OA, TI, OI, CP, IS, RA, RI, MA, MI. No SWEEP-1 yet (SW tab rev 5).
-00b. Sweep 12-03: merged 11 branches; left out MI's ccr-58815650 (sim/miu/miu_block.cpp, MI vs TI's c9786387), row 'Sweep 12-03' WA rev 88, MI rung. No SWEEP-1 yet (SW in roster, session null; TI-716 (g) a63a7b4e). AR 502: pca_rcu_mig backpressured class, CCV_P_TIMEOUT_BP 8,192 is a watchdog; the pre-launch wait is OA's and WA's to compose (open); PCA_KILL_ACK_BOUND 28 rests on RA 196. TI-717 schema text: a live row waits for its restore's launch, a dead row returns its credit at pop + 1. PI-12 asks TI for blocks.list/formal job. WI: 65/69 clean.
-00a. Sweep 12-02: merged 14 branches (roster conflict settled as ours+WI/PI, helper scratchpad/roster-merge.sh), gate-push running. Nothing asked of WA. Watch: DI-102 puts DCU's ack-to-ue at 143 (ST_WAIT_MAX 146) unless MA tightens the bank order; CCV_CRU_DONE_HOLD is MA's (MA-60), RAU waits on nothing new. OA 614/MA-64: DISCARD_BOUND 25. AR 496: PCA's rcu_pca_mig credit leaves a flop; logic after it comes back to WA. RI-88/89: restore row credit bound L = 6 + 3 x (CREDIT_DEPTH - 1), PCA formal may assume. WI: 64/69 clean under the model. RAU tab Kill line: grid_cause stub/schema landed at 256c1e16 (TI-713), say so at next fold.
+000. RAU Phase 2, WA's top task. Partition is in the RAU tab ('RTL partition
+   (Phase 2)', revs 158-168): rau_intake, rau_admit, rau_ctx, rau_kill.
+   WI builds module by module and asks per module; WA grills, rules in WA's
+   responses table (revs 103-115), and writes the tab. Ruled: WI-44 (kill),
+   WI-46 (order/head-shape/head-only counters in admit, ports 0/12 x2),
+   WI-47 (adm_v and drain-readable 0/12, reserve at capture), WI-48 (grid_evt
+   +1 cycle, payload 6/1, asid 15, kill_grid/kill_req intake 13), WI-49 (kph
+   clears at free; rau_kill kill_grid 17/kill_req 14), WI-50 option (b) +
+   start-may-come-next 0/12, WI-51 (acc_ld lead 3/1, sole internal lead),
+   WI-52 (no search start the cycle after kill_req). WA-34 (TI-755) and WA-35
+   (AR-507: CRU cfg from staging flops) closed.
+   WI-53 ruled (WA revs 116-117, RAU tab 169): no commit cycle; counters a
+   cycle late; head shape loads a cycle after a head change (hchg no-start);
+   sctaid/slive stay at jl (test kill-at-admv); CCV_MUT_<name> RTL mutations
+   allowed (listed in docs/rau-impl.md); acc_nz granted; rau_admit inputs
+   from sibling flops and boundary cfg/status/mig fields in-side 14.
+   WI-54 ruled (WA rev 118, RAU tab 170): CG-3 by C1 dirty-flop enables,
+   C2 own one-hot narrower enables, C3 drain levels a cycle late only where
+   the reader is intake's done/killed; rest in 2% or a waiver row.
+   OPEN with WI: hchg/kpc no-start counts and the R7 entry-copy port's cost
+   on S1/cm128/cm32 (<1% to move efc/ecc to intake), CG-3 remeasure after
+   C1-C3, Qb2/Qb3, L1-L3. rau_admit 2,831 flops, flop-flop 23.6.
+   Still to fold into the RAU/PCA tabs: WI-33 (d), (f) and controls
+   fault-id-overwrite, victim-exited; WI-39 admit-per-warp text (round-robin
+   per-warp contexts, widebar 3x12); DA's WI-41 ruling (M0 launch allowance
+   kernels x 13, WA rev 97); TI-734 kill fixes (3273ca2f); grid_cause note
+   (TI-713, 256c1e16); PCA tab: RA 210 restore-row credit L = 21, RA 204
+   citations. WI-45 rau_rtl gate job waits on WI's test/rau/run-rtl.sh.
+00. SWEEP-n: merge the source commit SW names (sweep-merge), gate-push,
+   gate-wait. SWEEP-1 46c5a7bc1; SWEEP-2 source e3c927a5 merged b72166ed6
+   (pushed 95e1e83fd); SWEEP-3 source aee89824 merged ddd269790.
 0. 12-02, all folded. TI-712 confirmed (WA rev 85; kill limit 8,250, quiesce 4,121); grid_cause 2 for every mc kill (WA rev 86, TI asked). RAU tab rev 157, PCA tab rev 90 (RA 202 K form; WA rev 87). Sweep 12-02 pushed be9826a4. PI-2, PI-6, PI-7 (3), PI-9, OI-309/310, WI-26..28, RA 196-200,
    AR 492-494 and OA 605-609 answered (WA tab revs 72-83), and PI-11 at rev 84 (read-ahead 2,
    skid 2 confirmed). The dead-warp direction-1 rule is closed in every block. RAU tab rev 149
