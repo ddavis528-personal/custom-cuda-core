@@ -214,7 +214,12 @@ private:
       if (!can(c.pca_rcu, 0)) k_.fail("pca: the model sent a row with no credit on ccv_pca_rcu_mig");
       Bits m = msgOf(c.pca_rcu);
       put(m, c.pca_rcu, "warp_id", out.row->warp);
-      put(m, c.pca_rcu, "mig_row", out.row->row);
+      // Control pca-row-order (the stub's, kept for the model): the GPR rows
+      // renumbered last to first, so RCU writes each into another register's
+      // row; the predicate row keeps its number.
+      const unsigned gprs = P::kLastRow;
+      const bool flip = k_.brk == "pca-row-order" && out.row->row < gprs;
+      put(m, c.pca_rcu, "mig_row", flip ? gprs - 1 - out.row->row : out.row->row);
       for (unsigned l = 0; l != P::kLanes; ++l) m.set(dl + 32 * l, 32, out.row->data[l]);
       send(c.pca_rcu, 0, m, makeUid(IdClass::kNone, 0));
       // The restore's ue record (RI-87; kernel.h's ue_rows), by oracle: fresh

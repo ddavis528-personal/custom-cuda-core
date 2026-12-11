@@ -261,6 +261,7 @@ void Core::takeCmd(uint64_t t, const In &in, Out &out) {
   if (bit(dead_, w) && c.dir == 1) {
     out.take_cmd = true;
     h_.hit("dead_cmd");
+    h_.hit("pca_kill_drop");
     ev(t, Ev::KillDrop, w, kDropRow, c.place);
     return;
   }
@@ -277,8 +278,9 @@ void Core::takeCmd(uint64_t t, const In &in, Out &out) {
   Place &p = places_[c.place];
   if (c.dir == 0) {
     if (p.owner >= 0 && p.owner != int(w))
-      fail(t, "a demotion of warp " + std::to_string(w) + " to place " + std::to_string(c.place) +
-                  ", which warp " + std::to_string(p.owner) + " holds");
+      // The stub's words, which check-kernel's pca-place control reads.
+      fail(t, "place " + std::to_string(c.place) + " is already held, by warp " + std::to_string(p.owner) +
+                  ": a demotion of warp " + std::to_string(w));
     p.owner = int(w);
     p.complete = false;
     x = Ctx{true, 0, c.place, 0, false, t, parks_ == cfg_.inject_park};
@@ -497,12 +499,16 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   seen_row_ |= 1u << w;
   // The dead mask is checked first: a killed warp's late row is dropped,
   // its credit returned (Kill; C4).
-  if (bit(dead_, w)) {
+  // Control pca-kill-keeps-late (the stub's, kept for the model): the late
+  // row is not dropped, so it waits for a command that never comes, holding
+  // its credit, and the kill is never acked.
+  if (bit(dead_, w) && !brk("pca-kill-keeps-late")) {
     out.take_row = true;
     out.drop_row = true;
     head_waiting_ = false;
     ++st_.dead_rows;
     h_.hit("dead_row");
+    h_.hit("pca_kill_drop");   // the stub's name for a killed warp's late arrival dropped
     ev(t, Ev::KillDrop, w, kDropRow, m.row);
     return;
   }
