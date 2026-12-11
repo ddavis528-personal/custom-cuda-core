@@ -591,8 +591,9 @@ dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=12
 dcu=model,miu=model movi-in-lane total=283
 dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=2
-miu=model fet-kill-waits-exited env=CCV_DCU_UE_INJECT=2
-miu=model lnorm1-straggler demote=373
+miu=model fet-kill-waits-exited scen=swap:1
+miu=model lnorm1-straggler demote=385
+miu=model occmo3-declined kernel=lnorm1
 miu=model dcu-ft-margin kernel=lnorm1
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
@@ -1883,11 +1884,12 @@ else
     CCV_RAU_IMPL=$r CCV_MIU_IMPL=model CCV_MIU_TLB=cold CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 60000 >"$L" 2>&1
     [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why vadd6/rau=$r"
   done
-  # FET's exited-warp ack at the kill: provswap's UE where each
-  # implementation set reaches it (IMPL_PINS keys it, MI-185 (2)).
-  fke=$(impl_pins fet-kill-waits-exited env=CCV_DCU_UE_INJECT=1); fke=${fke#env=}
+  # FET's exited-warp ack at the kill: a UE where each implementation set
+  # reaches it, kernel:inject (IMPL_PINS keys it, MI-185 (2); under the MIU
+  # model no provswap UE 1-16 does, swap's first does).
+  fke=$(impl_pins fet-kill-waits-exited scen=provswap:1); fke=${fke#scen=}
   L="$B/kernel_mcekill_brk_fet.log"
-  env "$fke" CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
+  CCV_DCU_UE_INJECT=${fke#*:} CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel "build/oracle/${fke%%:*}/oracle.jsonl" --break fet-kill-waits-exited >"$L" 2>&1
   grep -q '^CHECK rau: the kill never completed: no ack at its epoch from fet' "$L" || why="$why fet-kill-waits-exited($fke)"
   # PCA's late rows at the kill: a moment each implementation set reaches
   # at its own UE (IMPL_PINS keys it, OI-330): its clean run counts in the
@@ -2774,11 +2776,13 @@ env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE C
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 --break rau-mig-over-cap >"$ocmc" 2>&1
 # stream's occmo3_declined is reached under the PCA stub's restore timing: the
 # model restores sooner and no CCV_TB_LATENCY reaches it (PI-13, TI-774), and
-# the bin is RAU's, so this one run pins the stub.
-env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_PCA_IMPL=stub CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ocs" 2>&1
+# the bin is RAU's, so this one run pins the stub. Under the MIU model stream
+# never declines; lnorm1 does (IMPL_PINS, MI-186).
+ock=$(impl_pins occmo3-declined kernel=stream); ock=${ock#kernel=}
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_PCA_IMPL=stub CCV_TB_LATENCY=1000 "$SKEL" --kernel "build/oracle/$ock/oracle.jsonl" --cycles 400000 >"$ocs" 2>&1
 w=$(ok "$ocm" occmo3_by_occupancy="$(cover "$ocm" occmo3_by_occupancy)" rau_mig_overlap="$(cover "$ocm" rau_mig_overlap)")
 w1=$(ok "$ocm1" rau_mig_cap="$(cover "$ocm1" rau_mig_cap)"); [ -n "$w1" ] && w="$w migmax1:$w1"
-ws=$(ok "$ocs" occmo3_declined="$(cover "$ocs" occmo3_declined)"); [ -n "$ws" ] && w="$w stream:$ws"
+ws=$(ok "$ocs" occmo3_declined="$(cover "$ocs" occmo3_declined)"); [ -n "$ws" ] && w="$w $ock:$ws"
 for b in occmo3_by_occupancy:$ocm rau_mig_overlap:$ocm rau_mig_cap:$ocm1 occmo3_declined:$ocs; do
   [ "$(cover "${b#*:}" "${b%%:*}")" -gt 0 ] 2>/dev/null || w="$w ${b%%:*}=$(cover "${b#*:}" "${b%%:*}")"
 done
@@ -2787,7 +2791,7 @@ if [ -n "${w# }" ]; then
 elif ! grep -q "^CHECK rau: [0-9]* migrations in flight, past CCV_RAU_MIG_MAX" "$ocmc"; then
   bad "--break rau-mig-over-cap" "migrations past the cap were not caught: $(grep '^KERNEL' "$ocmc")"
 else
-  say "AR 457/DA rev 139: concurrent RAU, occmo3" "PASS (vadd6: by_occupancy=$(cover "$ocm" occmo3_by_occupancy) overlap=$(cover "$ocm" rau_mig_overlap); MIG_MAX=1: cap=$(cover "$ocm1" rau_mig_cap); stream: declined=$(cover "$ocs" occmo3_declined); rau-mig-over-cap caught)"
+  say "AR 457/DA rev 139: concurrent RAU, occmo3" "PASS (vadd6: by_occupancy=$(cover "$ocm" occmo3_by_occupancy) overlap=$(cover "$ocm" rau_mig_overlap); MIG_MAX=1: cap=$(cover "$ocm1" rau_mig_cap); $ock: declined=$(cover "$ocs" occmo3_declined); rau-mig-over-cap caught)"
 fi
 # MA-25: DCU's per-bank credits. MIU holds CCV_DCU_BANK_QDEPTH entry credits
 # and CCV_DCU_BANK_STDATA store-data credits a bank, sends a lookup only with
