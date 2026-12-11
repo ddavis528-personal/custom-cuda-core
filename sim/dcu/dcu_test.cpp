@@ -1798,7 +1798,7 @@ int main(int argc, char **argv) {
   // not merge) and the answer re-reads after dcu_fix rewrote the line: that
   // clean answer is the read's only one, the unmerged CE entry dropped
   // (dcu_park_ce_unmerged_drop). No request is answered again after a
-  // clean answer. dcu-park-ce-unmerged-kept, the control, keeps the entry
+  // clean answer, and no pin outlives the stream (MA on MI-185 (5)). dcu-park-ce-unmerged-kept, the control, keeps the entry
   // and answers again (the kernel line's control too, cm128 ECC 7).
   for (bool ctl : {false, true})
     test(ctl ? "park-ce-unmerged-kept-control" : "park-ce-unmerged-drop", [&] {
@@ -1839,6 +1839,12 @@ int main(int argc, char **argv) {
                 break;
               }
           if (!ctl) EXPECT(b.h.fails.empty(), "period %u seed %u: %s", ev_, sd, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+          // Every pin released once the stream drains: the dropped entry's
+          // ce_open_ copy goes with it, so no line stays pinned.
+          bool held = b.core.ceOpenCount() != 0;
+          for (uint64_t pa : l) held |= b.core.linePinned(pa);
+          held |= b.core.linePinned(pl);
+          if (!ctl) EXPECT(!held, "period %u seed %u: a pin outlives the stream", ev_, sd);
           if (!ctl) EXPECT(dup == 0, "period %u seed %u: %u request(s) answered again after a clean answer", ev_, sd, dup);
           dup_all += dup;
         }
