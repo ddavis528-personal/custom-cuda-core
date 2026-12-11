@@ -5685,6 +5685,12 @@ bool Core::tryRename(unsigned si, const Uop &u) {
     q.pclo = uint32_t((u.pc >> 1) & 0x7fffffffu);
     q.epchi = unsigned((u.pc >> 32) & 0xffffu);
     q.egmask = u.group_mask;
+    q.opcode = u.opcode;
+    // imm_kind's code (stub.h: 1 pred srcs, 2-5 srd 0-3, 6 call link, 0
+    // literal), from the shape DEC's code was decoded into.
+    q.imm_kind = u.shape.pred_logic ? 1u : u.shape.srd >= 0 ? 2u + unsigned(u.shape.srd)
+               : u.shape.call_link ? 6u : 0u;
+    q.pred_neg = u.pred_neg;
     roblog_.alloc.push_back(q);
     if (r.atomic) robStop("atomic");
   }

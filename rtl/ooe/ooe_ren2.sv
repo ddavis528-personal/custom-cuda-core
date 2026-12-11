@@ -34,9 +34,10 @@
 // (a superset of the take: the go's sel), flopped here; then stage 1's
 // valid bits, this module's own flops.
 //
-// The fill payload, per lane, lsb first (FW = 117): pc[47:32] (decq's
+// The fill payload, per lane, lsb first (FW = 130): pc[47:32] (decq's
 // heads keep these 16 too, its PK), pc[31:1], the group mask, imm, ilen,
-// pred_taken, ret (sched_attr bit 19), mem_kind (sched_attr [8:7]).
+// pred_taken, ret (sched_attr bit 19), mem_kind (sched_attr [8:7]), and for
+// the RS payload (piece (a), OA 642) opcode, pred_neg and imm_kind.
 //
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
@@ -54,7 +55,7 @@ module ooe_ren2 #(
   localparam int LS  = (S > 1) ? $clog2(S) : 1,
   localparam int NC  = S * R,            // decq's heads, the go's candidates
   localparam int NSB = (NS > 0) ? NS : 1,
-  localparam int FW  = 117,              // the fill payload a lane (above)
+  localparam int FW  = 130,              // the fill payload a lane (above)
   localparam int PCW = 48
 ) (
   input  logic              ooe_core_clk,

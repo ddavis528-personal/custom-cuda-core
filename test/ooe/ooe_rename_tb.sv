@@ -38,7 +38,7 @@ module ooe_rename_tb #(
   localparam int LS = (S > 1) ? $clog2(S) : 1,
   localparam int LC = (C > 1) ? $clog2(C) : 1,
   localparam int MW = 16 * GW + 4 * PW,
-  localparam int FW = 117,
+  localparam int FW = 130,
   localparam int LA = $clog2(R + 1),
   localparam int LR = (R > 1) ? $clog2(R) : 1,
   localparam int XW = 21,

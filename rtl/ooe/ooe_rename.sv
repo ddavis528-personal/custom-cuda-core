@@ -88,7 +88,7 @@ module ooe_rename #(
   localparam int LX = $clog2(XM + 1),
   localparam int XW = 21,                // a head's Rename 2 attributes (c_x)
   localparam int XL = XW + 3,            // a lane's: and its class bits (RS, MIU, copy)
-  localparam int FW = 117,               // a head's fill payload (ooe_ren2's)
+  localparam int FW = 130,               // a head's fill payload (ooe_ren2's)
   localparam int XF = XL + 10,           // what ooe_ren1 carries a lane: the attributes and widths
   localparam int LA = $clog2(R + 1),     // an allocation count
   localparam int LR = (R > 1) ? $clog2(R) : 1,   // a lane's rank among its slot's lanes

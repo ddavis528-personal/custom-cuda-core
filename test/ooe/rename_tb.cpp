@@ -131,7 +131,7 @@ constexpr unsigned S = RENAME_S, R = RENAME_R, RP = RENAME_RP, C = RENAME_C, GW 
                    NG = RENAME_NG, NP = RENAME_NP;
 constexpr unsigned N = RENAME_N, NR = RENAME_NR, FLG = RENAME_FLG, CLG = RENAME_CLG, FLP = RENAME_FLP, CLP = RENAME_CLP;
 constexpr unsigned NC = S * R, PA = 9, LU = 5, LB = 6, LT = 3, H = 2 * R - 1, XM = 6 * R + 2, FB = 8, FK = 4, XW = 21,
-                   P = 2 * R, FW = 117, LA = R < 4 ? 2 : 3, NSB = RENAME_NS ? RENAME_NS : 1;
+                   P = 2 * R, FW = 130, LA = R < 4 ? 2 : 3, NSB = RENAME_NS ? RENAME_NS : 1;
 constexpr uint64_t PCM = (uint64_t(1) << 48) - 1;
 constexpr unsigned bits(unsigned n) { unsigned w = 0; while ((1u << w) < n) ++w; return w ? w : 1; }
 constexpr unsigned LS = bits(S), LC = bits(C), LX = bits(XM + 1), W = bits(N), LR = bits(R);
@@ -503,7 +503,7 @@ void randomCandidates() {
     setField(dut->c_ckpt_cq01h, c * LC, LC, rng() % C);
     setField(dut->c_x_cq01h, c * XW, XW, rng() & ((1u << XW) - 1));
     // The ROB fill fields: random only in the ordinary run. A clock-gating
-    // scenario sets only the taken ones (setPay), so their 117 bits a
+    // scenario sets only the taken ones (setPay), so their FW bits a
     // candidate don't swamp its input activity (CG-3: idle < medium < high).
     if (!cg.on())
       for (unsigned b = 0; b != FW; ++b) cfl_cur[c * FW + b] = rng() & 1u;
@@ -511,7 +511,8 @@ void randomCandidates() {
 }
 
 // A head's fill payload (ooe_ren2's, lsb first): pc[47:32], pc[31:1], the
-// group mask, imm, ilen, pred_taken, ret, mem_kind. A branch's ilen and imm from its
+// group mask, imm, ilen, pred_taken, ret, mem_kind, opcode, pred_neg,
+// imm_kind (piece (a)). A branch's ilen and imm from its
 // fall-through and target; a store's mem_kind 1, another memop's not.
 std::vector<uint64_t> fillPay(const Core::RobLog::Alloc &a) {
   const uint64_t pc = (uint64_t(a.epchi) << 32) | (uint64_t(a.pclo) << 1);
@@ -524,8 +525,8 @@ std::vector<uint64_t> fillPay(const Core::RobLog::Alloc &a) {
   unsigned mk = rng() & 3;
   if (a.store) mk = 1;
   else if (a.mem && mk == 1) mk = 2;
-  // {mk2, ret, ptaken, ilen2, imm32, gmask32, pc31:1, pc47:32} as two 64-bit words.
-  std::vector<uint64_t> f(2, 0);
+  // {ik3, pneg, op9, mk2, ret, ptaken, ilen2, imm32, gmask32, pc31:1, pc47:32} as three 64-bit words.
+  std::vector<uint64_t> f(3, 0);
   auto put = [&](unsigned lsb, unsigned n, uint64_t v) {
     for (unsigned b = 0; b != n; ++b)
       if ((v >> b) & 1u) f[(lsb + b) / 64] |= uint64_t(1) << ((lsb + b) % 64);
@@ -538,6 +539,9 @@ std::vector<uint64_t> fillPay(const Core::RobLog::Alloc &a) {
   put(113, 1, a.br ? a.ptaken : rng() & 1);
   put(114, 1, a.br ? a.ret : rng() & 1);
   put(115, 2, mk);
+  put(117, 9, a.opcode);
+  put(126, 1, a.pred_neg);
+  put(127, 3, a.imm_kind);
   return f;
 }
 void setPay(unsigned c, const std::vector<uint64_t> &f) {

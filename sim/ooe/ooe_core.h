@@ -2251,6 +2251,9 @@ public:
       unsigned cause = 0;
       uint32_t pclo = 0, egmask = 0;
       unsigned epchi = 0;
+      // Piece (a) (OA 642): the fill bits ren2 forms the RS payload from.
+      unsigned opcode = 0, imm_kind = 0;
+      bool pred_neg = false;
     };
     struct Ret {
       unsigned slot = 0, idx = 0, dst = 0, gname = 0, gold = 0, gsec = 0, pdst = 0, pname = 0, pold = 0;
