@@ -1576,6 +1576,14 @@ private:
     }
   }
   std::set<unsigned> kill_noaddr_;      ///< rob tags a kill ended before their address came
+  /// A load's value check. A killed warp's load that ran after the kill
+  /// (its memop sent before OOE took the kill) may read past a store the
+  /// kill dropped: the check is held (failHeld), and flushHeld drops it
+  /// only for a load past what its warp retired, where the value is moot.
+  template <class... A> void loadFail(const Job &j, const char *fmt, A... a) {
+    if (killed_ >> (j.warp & 31) & 1u) k_.failHeld("miu-killed-load", j.tid, fmt, a...);
+    else k_.fail(fmt, a...);
+  }
   std::set<unsigned> kill_store_;       ///< rob tags of stores a kill dropped
   uint32_t killed_ = 0;                 ///< warps a kill has ended
   std::set<unsigned> kill_drop_;        ///< req_ids whose answer a kill made moot
@@ -2821,8 +2829,17 @@ private:
     }
     if (j.atom) { atomRead(j, am); return; }
     if (j.store) {
-      // Translated and checked; the write waits for retirement.
-      stores_[tag] = j;
+      // Translated and checked; the write waits for retirement. A killed
+      // warp's store that was already past killFree when the kill came (its
+      // job in flight) ends here instead, as killFree's do: no retire comes
+      // for it, and one that did is dropped (kill_store_). Control
+      // kill-keeps-memops keeps it, as before.
+      if ((killed_ >> (j.warp & 31) & 1u) && k_.brk != "kill-keeps-memops") {
+        kill_store_.insert(robOf(tag));
+        k_.hit("kill_free_store_late");
+      } else {
+        stores_[tag] = j;
+      }
       to_ooe_.push_back({j.memop_slot, cmpl(j), j.tid});
       return;
     }
@@ -3354,9 +3371,9 @@ private:
         for (unsigned b = 0; b != 4; ++b) v |= uint32_t(ln[a % kLine + b]) << (8 * b);
         if (const MemAcc *o = k_.mce_raised ? nullptr : xferAcc(r, job_.tid))   // DI-98
           if (o->val != v)
-            k_.fail("miu: seq %llu P%u loaded %08x from %llx, oracle %08x",
-                    (unsigned long long)uidSeq(job_.tid), r->xferPred(uidSub(job_.tid)), v,
-                    (unsigned long long)a, o->val);
+            loadFail(job_, "miu: seq %llu P%u loaded %08x from %llx, oracle %08x",
+                     (unsigned long long)uidSeq(job_.tid), r->xferPred(uidSub(job_.tid)), v,
+                     (unsigned long long)a, o->val);
         put(d, c.miu_rcu, "pred_we", 1);
         put(d, c.miu_rcu, "pred_result", v);
         put(d, c.miu_rcu, "phys_dst", ccv::prov::kPhysZero);   // no GPR: RCU writes none
@@ -3372,8 +3389,8 @@ private:
         if (r && !k_.mce_raised)   // DI-98: none past a core-fatal UE
           for (const MemAcc &a : r->mem)
             if (a.lane == l && !a.write && a.val != v)
-              k_.fail("miu: seq %llu lane %u loaded %08x, oracle %08x",
-                      (unsigned long long)r->seq, l, v, a.val);
+              loadFail(job_, "miu: seq %llu lane %u loaded %08x, oracle %08x",
+                       (unsigned long long)r->seq, l, v, a.val);
         // A sized load is zero- or sign-filled to rdata's width (O-80; MIU
         // spec rev 38), which RCU writes at dst_width as ever.
         if (job_.bytes != 4 && job_.xsigned && (v >> (8 * job_.bytes - 1) & 1u))
