@@ -7,15 +7,16 @@
 // takeDrained(), takeStatus(), takeMigDone(), takeReady(), the kill's start
 // and end, flushJoins(), fallbackCount()), at the RTL's documented timing
 // (sim/rau/rtl-wip/rau_ctx.sv (rtl/rau/ once it meets the gate)'s header; sim/rau/notes/ctx-design.md) and the model
-// alignments WI-61 proposes: the admission's contexts written at the end of
-// adm_v's cycle; the kill's end applied at the end of kend's cycle, which
-// counts as a kill; the fallback count holding on the cycle's start's kill.
+// alignments WA ruled: the admission's contexts, its slot's row and
+// unexited written at the end of the cycle after adm_v (X2, re:WI-62); the
+// kill's end applied at the end of kend's cycle, which counts as a kill
+// (re:WI-61 Q3 (b)); the fallback count read from the cycle's start: its
+// order, tier 1 and kill (WI-65).
 // The ready order is a list here, as in the model, not the RTL's matrix.
 //
 // The bench plays the rest of RAU and its neighbours:
 // - rau_admit: admissions into free contexts and drain-readable slots
-//   (adm_ld a cycle ahead of adm_v), its payload held to the next, the
-//   slots' age matrix; leads with no adm_v.
+//   (adm_v, no lead), its payload held to the next, the slots' age matrix.
 // - rau_intake: the cfg image, T per grid entry, and the fet_launch fields a
 //   cycle after rau_ctx's fsel (its own flop); miu_cta's fields by the
 //   admission's grid.
@@ -73,7 +74,7 @@ constexpr bool kEvict = false, kSwap = false, kRestore = true, kProv = false, kC
 #ifndef CTX_PLACES
 #define CTX_PLACES 31
 #endif
-constexpr unsigned kSlotOrd = 0, kPlaces = CTX_PLACES;
+constexpr unsigned kSlotOrd = 2, kPlaces = CTX_PLACES;
 
 std::string g_ctl;
 uint64_t g_seed = 12345;
@@ -107,7 +108,7 @@ struct Grid {   // rau_intake's per-entry fields
 // What the bench drives in a cycle. A take's payload is in the cycle its
 // lead's capture lands; the lead (stv, ...) is the cycle before.
 struct In {
-  bool stv = false, drv = false, mdv = false, syv = false, mrv = false, ald = false;
+  bool stv = false, drv = false, mdv = false, syv = false, mrv = false;
   bool st = false, ft = false, stl = false, mlc = false, ex = false;
   unsigned stw = 0, ret = 0, mo = 0;
   bool dr = false, dref = false;
@@ -178,6 +179,7 @@ struct Model {
   int fbw = -1;
   unsigned fbrw = 0, fbrt = 0;
   bool fnv = false, d1v = false, apq = false;
+  bool admc = false, mcq = false;   // X2: adm_v captured; miu_cta went with it
   unsigned fnw = 0, fnt = 0, d1w = 0, d1t = 0, d1p = 0;
   std::array<unsigned, 6> dcq{};
   std::array<bool, 4> evq{};
@@ -242,6 +244,9 @@ struct Model {
       kin |= uint32_t(k) << w;
     }
     auto inkill = [&](unsigned w) { return (kin >> w) & 1u; };
+    const int fw0 = firstWaiter(bu);
+    bool all0 = true;
+    for (unsigned t = 0; t < kNT; ++t) all0 = all0 && t1v[t];
     // the counters: last cycle's registered events, and a clear captured then
     {
       const unsigned inc[kNCN] = {evq[0], evq[1], dcq[0], dcq[1], dcq[2], dcq[3], dcq[4], dcq[5], evq[2], evq[3]};
@@ -422,6 +427,14 @@ struct Model {
         o.ao = true; o.ao_op = launch ? 1 : 2; o.ao_w = w; o.ao_t = slot;
         const Slot &x = s[c[w].cta];
         o.ao_ct = x.ct; o.ao_wic = c[w].wic; o.ao_bc = x.bc; o.ao_s = c[w].cta;
+        {
+          // WI-64: a lower sibling has exited and freed, so a count of the
+          // CTA's held contexts below w would come out low (control
+          // CCV_MUT_CWIC_POPCNT)
+          unsigned held = 0;
+          for (unsigned j = 0; j < w; ++j) held += live(j) && c[j].cta == c[w].cta;
+          if (held < c[w].wic) hit("cwic_after_exit");
+        }
         alloc_taken = true;
         hit(launch ? "launch" : "restore_alloc");
       }
@@ -500,7 +513,8 @@ struct Model {
       ev[2] = true;
       hit("activate");
     }
-    if (mcnow) { s[in.as].cp = false; s[in.as].cs = true; apq = false; }
+    if (mcnow && !in.av && !admc) { s[in.as].cp = false; s[in.as].cs = true; }
+    if (mcnow) apq = false;
     unsigned fsel_n = fsel;
     bool fnv_n = false, d1v_n = false;
     if (pick >= 0) {
@@ -627,7 +641,8 @@ struct Model {
     } else if (in.kend && !dead) kill_end(in.krk, in.kmask);
 
     // ---- the admission's capture
-    if (in.av) {
+    if (in.av && !mcnow) apq = true;
+    if (admc) {
       unsigned k = 0;
       for (unsigned w = 0; w < kNW; ++w) {
         if (!((in.am >> w) & 1u)) continue;
@@ -640,22 +655,24 @@ struct Model {
       unx += in.aw;
       Slot &y = s[in.as];
       y.gr = in.ag; y.ct = in.act; y.bb = in.abb; y.bc = in.abc; y.rt = false; y.sf = false; y.used = true;
-      if (!mcnow) { apq = true; y.cp = true; y.cs = false; hit("adm_deferred"); }
+      const bool sent = mcq || mcnow;
+      y.cp = !sent; y.cs = sent;
+      if (!sent) hit("adm_deferred");
     }
+    mcq = in.av && mcnow;
+    admc = in.av;
 
     // ---- flushJoins: lowest context first
     std::sort(joins.begin(), joins.end());
     for (unsigned w : joins)
       if (!inord(w)) ord.push_back(w);
 
-    // ---- fallbackCount, on the cycle's start's kill
-    const int fw1 = firstWaiter(bu);
-    if (fw1 != fbw) {
-      fbw = fw1; fbc = 0; fbf = false; fbr = false;
-    } else if (fw1 >= 0 && (g_ctl == "fbkill" || !killing) && !dead) {
-      bool all = true;
-      for (unsigned t = 0; t < kNT; ++t) all = all && t1v[t];
-      if (all && fbc < 0xffff) ++fbc;
+    // ---- fallbackCount, on the cycle's start: its order, tier 1 and kill
+    // (WI-65: the RTL reads the order from its flops)
+    if (fw0 != fbw) {
+      fbw = fw0; fbc = 0; fbf = false; fbr = false;
+    } else if (fw0 >= 0 && (g_ctl == "fbkill" || !killing) && !dead) {
+      if (all0 && fbc < 0xffff) ++fbc;
     }
 
     // ---- registers
@@ -744,7 +761,7 @@ struct Bench {
     d.aocr_ca01h = in.cr[kCrAo]; d.dmcr_ca01h = in.cr[kCrDm]; d.sycr_ca01h = in.cr[kCrSy];
     d.mccr_ca01h = in.cr[kCrMc]; d.flcr_ca01h = in.cr[kCrFl]; d.rmcr_ca01h = in.cr[kCrRm];
     d.fmcr_ca01h = in.cr[kCrFm]; d.pmcr_ca01h = in.cr[kCrPm];
-    d.adm_ld_ca00h = in.ald; d.adm_v_ca01h = in.av; d.adm_s_ca01h = in.as; d.adm_m_ca01h = in.am;
+    d.adm_v_ca01h = in.av; d.adm_s_ca01h = in.as; d.adm_m_ca01h = in.am;
     d.adm_g_ca01h = in.ag; d.adm_sb_ca01h = in.asb; d.adm_sl_ca01h = in.asl;
     d.adm_bb_ca01h = in.abb; d.adm_bc_ca01h = in.abc; d.adm_w_ca01h = in.aw; d.syg_ca01h = in.syg;
     d.dt_ca01h = in.dt; d.pt_ca01h = in.pt; d.asid_ca01h = in.asid;
@@ -1067,7 +1084,7 @@ struct World {
       --kills;
       kill(c + 2, mc ? 4 + pick(4) : 0, kph);
     }
-    // rau_admit: an admission, adm_ld at c and adm_v at c + 1
+    // rau_admit: an admission, adm_v at c + 1 (X2: no adm_ld)
     const bool kill_soon = killing || (kill_from > c && kill_from <= c + 4);
     if (!kill_soon && !dead && c >= last_av + 10 && !m.apq && c >= quiet_to && p(load)) {
       std::vector<unsigned> slots;
@@ -1089,7 +1106,6 @@ struct World {
         for (unsigned k = 0; k < nw; ++k) mask |= 1u << f[k];
         exited &= ~mask;
         last_av = c + 1;
-        in.ald = true;
         const unsigned sb = pick(1024), sl = p(15) ? sb : sb + 1 + pick(1024 - sb);
         const unsigned bc = p(30) ? 0 : 1 + pick(16), bb = pick(64 - bc + 1) & 63;
         const uint32_t ct = uint32_t(rng());
@@ -1106,9 +1122,6 @@ struct World {
           i.av = true;
         });
         if (!cgm && p(10)) quiet_to = c + 50 + pick(300);
-      } else if (p(3)) {
-        in.ald = true;   // a lead with no admission
-        m.hit("lead_without_valid");
       }
     }
     return in;
@@ -1151,8 +1164,8 @@ int run(const std::string &scenario, const char *vcd) {
                         "adm_send_deferred", "bind", "dir0_send", "dir0_retry", "drained", "drained_refused",
                         "dx_refused", "exit_demoting", "ready_stale", "kill_host", "kill_fault", "kill_mc",
                         "kill_end_D", "kill_end_PK", "kill_end_PD", "kill_end_R", "kill_retire",
-                        "fb_reservation_taken", "pick_both_classes", "lead_without_valid", "bu_demote_off",
-                        "bu_restore_off"};
+                        "fb_reservation_taken", "pick_both_classes", "bu_demote_off",
+                        "bu_restore_off", "cwic_after_exit"};
   // the CONC = 0 build holds the cap and the core flow; the rest is the default's
   const char *need0[] = {"decline_cap", "decline_place", "launch", "demote_trigger", "demote_fallback", "restore_alloc",
                          "activate", "free_pk", "free_exit", "kill_host", "kill_fault"};

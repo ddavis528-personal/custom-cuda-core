@@ -41,6 +41,8 @@
 #     unmasked), norank (a release leaves the ranks), fbkill (the fallback
 #     counting through a kill), ageorder (the pick by context, not CTA
 #     age) and nobu (CSR 0x24 not read), each of which must fail; and a
+#     mutant CCV_MUT_CWIC_POPCNT (cwic counting every live same-CTA
+#     context, exited ones too), which must fail; and a
 #     second build at CONC = 0 and PLACES = 4, which holds the migration
 #     cap's decline and the place decline.
 set -uo pipefail
@@ -100,5 +102,6 @@ mutant rau_admit CCV_MUT_STAGE_LATE
 mutant rau_admit CCV_MUT_COPY1
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
 for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
+mutant rau_ctx CCV_MUT_CWIC_POPCNT
 bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
 exit $fail
