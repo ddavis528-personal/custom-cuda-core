@@ -24,9 +24,13 @@
 #include <memory>
 #include <string>
 
+using ccv::ooe::Config;
 using ccv::ooe::Core;
 
-int ooeTestRandomHooked(unsigned seeds, void (*hook)(const Core &));
+int ooeTestRandomHookedWith(unsigned seeds, void (*hook)(const Core &), void (*cfg)(Config &));
+// The bench's checks sit on the squash's prompt RS free (OA 633 (A)'s free
+// a cycle later is ooe_rs's, checked in rs_tb).
+void promptFree(Config &c) { c.sq_free_late = false; }
 
 namespace {
 std::unique_ptr<VerilatedContext> ctx;
@@ -88,7 +92,7 @@ int main(int argc, char **argv) {
   if (const char *c = std::getenv("READY_CONTROL")) control = c;
   ctx = std::make_unique<VerilatedContext>();
   dut = std::make_unique<Vooe_ready>(ctx.get());
-  const int model_fails = ooeTestRandomHooked(seeds, hook);
+  const int model_fails = ooeTestRandomHookedWith(seeds, hook, promptFree);
   dut->final();
   std::printf("ready_tb control=%s seeds=%u cycles=%llu skipped=%llu compared=%llu ready=%llu "
               "mismatches=%llu model_failures=%d\n",
