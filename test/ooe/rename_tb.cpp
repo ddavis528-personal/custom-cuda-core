@@ -37,7 +37,9 @@
 // caught: drop-free (frees never reach the free lists), no-lead (nor their
 // leads), no-write-bits (no head's admission bits say it writes, so the go
 // asks for no names), no-hold (the go's hold lead never reaches it),
-// drop-restore (no checkpoint restore reaches ooe_rat), no-sq-l (no
+// restore-late (each restore 7 steps later: rename_after_restore must
+// name it, OA 636), drop-restore (no checkpoint restore reaches ooe_rat),
+// no-sq-l (no
 // squash's lead reaches rename: top piece (g)'s control), no-reads (no head's
 // attributes say it reads a source), no-grant (ooe_rs's grant never
 // reaches rename), no-take-q (the go's pool correction drops the lagged
