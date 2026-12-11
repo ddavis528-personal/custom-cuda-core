@@ -28,14 +28,35 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Read register rows via `register-reader`; red gates via `gate-triage`.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
-## Next, in order (WI tab rev 89)
+## Next, in order (WI tab rev 96, 2026-12-11)
+- WA rev 137 ruled D PROVISIONAL (rows written through; eligibility/candidates
+  as flops; each kind reads flops + other kinds' in-flight masks; arbiters same
+  cycle; every send from its event reg a cycle after its decision, credit at
+  the decision; keep old_q matrix in SLOT_ORD age, drop the ready order; FSM
+  recode off approved). Conditions: (a) cross-kind list -- posted rev 95,
+  accepted (WA rev 138) but DT/FB vs MG/FN on capx/plok -> answered rev 96
+  (re:WI-65 (4): option (2) both counts; PK's rok already ANDs the demote;
+  assertions mig_rows/mig_cap/rsv_rows/place_sum/bind_has_place, mutants
+  CCV_MUT_CAP_NO_DEMOTE (conc0, mig_cap) and CCV_MUT_NO_RESERVE (rsv_rows),
+  model control rau-cap-no-demote; pushed 587c32a1e SCOPED PASS; WA notified).
+  (b) measured check-ngd of rau_ctx under D (<=25, outputs from flops, credit
+  wants within cr_src's 7), flop total itemized; fallback order: dmx/bfnd/bw1
+  candidates as flops, then a cycle between demotion and pick, then split.
+  Plan $S/D-plan.md (steps 1-8); worktree $S/dd (detached 966e57979 + the
+  cap patch, now in main). (c) run decision +1 and send +1 (S1, cm32, cm128,
+  atomkill, stream, contend): $S/g4c.sh -> $S/g4c (running 12-11; logs
+  <k>-<cfg>.log, cfgs D1S1, S1, D1S1P2; baselines n=0 in $S/g4bout, $S/g4out;
+  $S/g4tab.py needs a variant for these names). Worktree $S/dl holds the
+  uncommitted DECISION_LAT and SEND_LAT knobs. (d) paired sends kept, PCA_LAG 2
+  clean, PF-57/58 re-measured, fsel from the launch event reg. (e) clive from
+  flops, no extra cycle. Then post re:WI-65 (3) part 2.
 - re:PI-14 (2) (WA rev 133) done: pca_mig <= 2 cycles after rcu_mig/fet_mig,
   asserted in sim/rau/rau_block.cpp (knob CCV_RAU_PCA_LAG; atomkill mlc TB1000:
   lag 2 clean, lag 3 caught) and rau_ctx rtl-wip (pca_mig_order; mutant
   CCV_MUT_PCA_LATE caught by it in run-rtl.sh). Model control's check-kernel
   line asked of TI. WI-65's restructure must keep this order.
-- WI-65 part 2 posted (WI tab rev 94, re:WI-65 G1 G3 G5 G6, WA notified 12-11).
-  WAITING on WA's Q1 ruling. WI proposed D with 1 cycle between decision kinds
+- (done) WI-65 part 2 posted (WI tab rev 94, re:WI-65 G1 G3 G5 G6, WA notified 12-11).
+  FSM fix pushed 966e57979 (cst_q 96 flops, total 3,511, flop-flop 79.2). WI proposed D with 1 cycle between decision kinds
   (sends from event regs). Probes: $S/g3/pd.sv (pick from flops: WA form 9.4,
   minord 16.2, full 17-24), $S/g3/mkd.py -> d.sv (V+elig registered: flop-flop
   56.1, ready times $S/g3/d.txt). G6: old_q 1024 vs tab's 166 ranked list;
