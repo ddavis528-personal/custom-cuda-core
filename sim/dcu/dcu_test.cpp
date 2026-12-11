@@ -1798,12 +1798,17 @@ int main(int argc, char **argv) {
   // not merge) and the answer re-reads after dcu_fix rewrote the line: that
   // clean answer is the read's only one, the unmerged CE entry dropped
   // (dcu_park_ce_unmerged_drop). No request is answered again after a
-  // clean answer, and no pin outlives the stream (MA on MI-185 (5)). dcu-park-ce-unmerged-kept, the control, keeps the entry
-  // and answers again (the kernel line's control too, cm128 ECC 7).
-  for (bool ctl : {false, true})
-    test(ctl ? "park-ce-unmerged-kept-control" : "park-ce-unmerged-drop", [&] {
+  // clean answer. The dropped entry's pin is released in its retire cycle
+  // (its line's open CE copies fall by the drops then), and no pin
+  // outlives the stream (MA on MI-185 (5), DI-182). Two controls, each
+  // must fail: dcu-park-ce-unmerged-kept keeps the entry and answers
+  // again (the kernel line's control too, cm128 ECC 7); ce-drop-keeps-pin
+  // drops the entry but keeps its line pinned.
+  for (unsigned mode : {0u, 1u, 2u})
+    test(mode == 1 ? "park-ce-unmerged-kept-control" : mode == 2 ? "ce-drop-keeps-pin-control" : "park-ce-unmerged-drop", [&] {
+      const bool ctl = mode != 0;
       uint64_t drop = 0;
-      unsigned dup_all = 0;
+      unsigned dup_all = 0, kept_pin = 0;
       // Seeded streams: two lines of bank 0 read often (bank conflicts, so
       // late answers), the rest spread; some period and seed put a CE on a
       // late answer's first read and dcu_fix's rewrite before its re-read.
@@ -1812,7 +1817,8 @@ int main(int argc, char **argv) {
           Config c = cfg(9);
           c.ecc_every = ev;
           c.ce_second = true;
-          if (ctl) c.brk = "dcu-park-ce-unmerged-kept";
+          if (mode == 1) c.brk = "dcu-park-ce-unmerged-kept";
+          if (mode == 2) c.brk = "ce-drop-keeps-pin";
           Bench b(c);
           std::vector<uint64_t> l;
           for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
@@ -1828,7 +1834,21 @@ int main(int argc, char **argv) {
               const unsigned r = unsigned(x >> 59);   // 0..31
               b.reqs[T + d].push_back(rd(s, id, r < 3 ? pl : r < 6 ? l[0] : l[1 + (r % 7)]));
             }
-          b.run(T + 260);
+          // Cycle by cycle: at a drop's retire cycle, its line's open CE
+          // copies fall by the drops (its pin released then, not at the
+          // drain); ce-drop-keeps-pin, that control, keeps the copy.
+          std::vector<uint64_t> all = l;
+          all.push_back(pl);
+          while (b.t < T + 260) {
+            std::vector<size_t> pre;
+            for (uint64_t pa : all) pre.push_back(b.core.ceOpenOf(pa));
+            const uint64_t d0 = b.h.bins["dcu_park_ce_unmerged_drop"];
+            b.run(b.t + 1);
+            const uint64_t dd = b.h.bins["dcu_park_ce_unmerged_drop"] - d0;
+            if (!dd) continue;
+            for (size_t k = 0; k != all.size(); ++k)
+              if (all[k] == b.core.lastCeDropLine() && b.core.ceOpenOf(all[k]) + dd > pre[k]) ++kept_pin;
+          }
           const unsigned ev_ = ev, sd = seed;
           drop += b.h.bins["dcu_park_ce_unmerged_drop"];
           unsigned dup = 0;
@@ -1848,10 +1868,15 @@ int main(int argc, char **argv) {
           if (!ctl) EXPECT(dup == 0, "period %u seed %u: %u request(s) answered again after a clean answer", ev_, sd, dup);
           dup_all += dup;
         }
-      std::printf("  park-ce-unmerged%s: drops %llu, answered again %u\n", ctl ? " (control)" : "",
-                  (unsigned long long)drop, dup_all);
-      if (!ctl) EXPECT(drop >= 1, "an unmerged CE entry dropped: %llu", (unsigned long long)drop);
-      else EXPECT(dup_all >= 1, "the control answers a request again after its clean answer");
+      std::printf("  park-ce-unmerged%s: drops %llu, answered again %u, pin kept past its drop %u\n",
+                  mode == 1 ? " (control: entry kept)" : mode == 2 ? " (control: pin kept)" : "",
+                  (unsigned long long)drop, dup_all, kept_pin);
+      if (mode == 0) {
+        EXPECT(drop >= 1, "an unmerged CE entry dropped: %llu", (unsigned long long)drop);
+        EXPECT(kept_pin == 0, "%u dropped entries kept their pin past their retire cycle", kept_pin);
+      }
+      if (mode == 1) EXPECT(dup_all >= 1, "the control answers a request again after its clean answer");
+      if (mode == 2) EXPECT(kept_pin >= 1, "the control keeps a dropped entry's pin");
     });
 
   // MA rev 462 (4): a park re-read goes on a bank freed for it at L-6: the
