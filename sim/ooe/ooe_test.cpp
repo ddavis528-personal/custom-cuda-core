@@ -1992,6 +1992,46 @@ void testSquash() {
   EXPECT(e.core.freeGprs() + e.core.heldGprs(0) == c.phys_regs, "register leak");
 }
 
+/// sq_rename_gap (OA 636, re:OI-351): a slot renames no sooner than 2
+/// cycles after its squash acts, since ooe_rob_w restores the RAT a cycle
+/// after the squash (OA 633 (B)). Random mispredicting programs on four
+/// warps hold it; the control (sq-gap-1) loses the squash's flush (its
+/// queued uops stay and pass rename's epoch check) under the unregistered
+/// go, so rename takes one a cycle after the act; the assertion must name it.
+void testSqRenameGap() {
+  for (const bool control : {false, true}) {
+    g_test = control ? "squash-rename gap (control)" : "squash-rename gap";
+    unsigned named = 0, other = 0, squashes = 0, lo = ~0u;
+    const int saved = g_fail;
+    const bool quiet = g_quiet;
+    g_quiet = control;   // the lost flush breaks the run in other ways too
+    for (unsigned seed = 1; seed != 4; ++seed) {
+      Config c = baseConfig();
+      c.inject_sq_keep_decq = control;
+      // The registered go (go_static) holds a squashed slot two cycles on
+      // its ROB room, which alone floors the gap at 3; the control turns it
+      // off so the lost flush reaches rename at gap 1.
+      if (control) c.go_static = false;
+      std::mt19937 rng(seed);
+      Env e(c, seed);
+      e.core.on_error = [&](const std::string &m) { (m.find("sq_rename_gap") != std::string::npos ? named : other)++; };
+      for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+      e.finish(20000);
+      for (const auto &[g, n] : e.core.histograms["squash.rename_gap"]) { squashes += unsigned(n); lo = std::min(lo, unsigned(g)); }
+      if (!control) EXPECT(e.core.counters["errors"] == 0, "errors");
+    }
+    g_quiet = quiet;
+    if (control) {
+      g_fail = saved;
+      std::printf("  %-24s %s (%u named, min gap %u)\n", "control sq-gap-1", named ? "caught" : "MISSED", named, lo);
+      EXPECT(named > 0, "a rename under 2 cycles after its squash, unnamed");
+      continue;
+    }
+    std::printf("  squash-rename gap: %u squashes, min gap %u\n", squashes, lo);
+    EXPECT(squashes > 0 && lo >= 2, "%u squashes, min gap %u", squashes, lo);
+  }
+}
+
 /// resolve_lag 1 under retire_lag 0 (OI-87): a branch completes and could
 /// retire in that cycle, before its resolution acts a cycle later; its
 /// squash would be lost and the wrong path retire. The branch waits at the
@@ -7910,6 +7950,11 @@ int main(int argc, char **argv) {
     sweepSections();
     return g_fail ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[1]) == "--sq-gap") {   // OA 636's assertion alone
+    testSqRenameGap();
+    std::printf("ooe-test --sq-gap: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[1]) == "--cogrant") {   // OI-133's test alone
     testCogrant();
     std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
@@ -8028,6 +8073,7 @@ int main(int argc, char **argv) {
   testFinalBeforeProducer();
   testFloorCeiling();
   testResolveLagRetire();
+  testSqRenameGap();
   testRobAllocLag();
   testLoadRetireAtAccept();
   testLraConsumerTrigger();

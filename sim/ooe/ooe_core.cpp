@@ -67,7 +67,8 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
                                      {"inject_safe_cancels", &inject_safe_cancels},
                                      {"inject_discard_spare_off", &inject_discard_spare_off},
-                                     {"inject_lra_rs_take", &inject_lra_rs_take}};
+                                     {"inject_lra_rs_take", &inject_lra_rs_take},
+                                     {"inject_sq_keep_decq", &inject_sq_keep_decq}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
   // table by group, the units' fastest points and the latencies 4-7.
@@ -3063,7 +3064,7 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
   // caller advances it, so drop them now and free the space.
   decq_flushed_ |= 1u << slot;
   for (auto it = decq_.begin(); it != decq_.end();)
-    if (it->warp == s.warp && !it->walk_pass) {
+    if (it->warp == s.warp && !it->walk_pass && !cfg_.inject_sq_keep_decq) {
       decq_seq_.erase(decq_seq_.begin() + (it - decq_.begin()));
       ++decq_freed_;
       ++decq_flush_now_;
@@ -3086,7 +3087,12 @@ void Core::sqActNote(unsigned si) {
 }
 void Core::sqTakeNote(unsigned si) {
   if (si >= sq_act_at_.size() || sq_act_at_[si] < 0) return;
-  ++histograms["squash.rename_gap"][uint64_t(int64_t(now_) - sq_act_at_[si])];
+  const int64_t gap = int64_t(now_) - sq_act_at_[si];
+  ++histograms["squash.rename_gap"][uint64_t(gap)];
+  // sq_rename_gap (OA 636, re:OI-351): ooe_rob_w restores the RAT a cycle
+  // after its squash (OA 633 (B)), so a rename of the slot under 2 cycles
+  // after the act reads a map the RTL has not restored.
+  if (gap < 2) err("OA 636: slot %u renamed %lld cycle(s) after its squash acted (sq_rename_gap: at least 2)", si, (long long)gap);
   sq_act_at_[si] = -1;
 }
 
@@ -6187,7 +6193,7 @@ void Core::rename() {
       return 0;
     }
     // V-53: no stale-epoch uop is renamed.
-    if (it->fetch_epoch != epoch_[w]) {
+    if (it->fetch_epoch != epoch_[w] && !cfg_.inject_sq_keep_decq) {
       ev("epoch_drop", w, it->fetch_epoch, 0, it->tid);
       decq_seq_.erase(decq_seq_.begin() + (it - decq_.begin()));
       ++decq_freed_;

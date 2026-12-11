@@ -149,6 +149,16 @@ unsigned long long cycles = 0, cores = 0, skipped = 0, stops = 0, takes = 0, lan
                    wlanes = 0;   // lanes with a narrow width code (AR-24 (d))
 std::vector<uint8_t> ct_rtl;
 unsigned long long core_steps = 0;
+// rename_after_restore (OA 636, re:OI-351): ooe_rob_w restores the RAT a
+// cycle after its squash (OA 633 (B)), so the bench drives each restore a
+// step after the model's (restore-late: 7 more, past the model's minimum
+// act-to-rename gap). Per slot, a window opens the step after the squash's
+// lead (sq_l) and closes when ooe_rat's maps hold the restore, two edges
+// after its drive; a take of the slot inside it reads a map not restored.
+std::vector<std::vector<std::pair<unsigned, unsigned>>> rs_line;   // restores in flight to the drive
+std::vector<long long> sq_from, sq_vis;   // per slot: window start, the step its maps hold the restore (-1: none)
+unsigned long long sq_windows = 0, sq_closed = 0;
+long long sq_lo = -1;   // the least take step past its restore's drive
 unsigned long long fills = 0, brfills = 0;   // fills checked, branches among them
 // A step's fills, due two edges after its take: the lanes' allocations (a
 // nop lane's too) and whether they are checked (a stop drops them).
@@ -457,6 +467,8 @@ void driveGo(const Core::GoLog &g, const Core::GoLog &nx) {
   for (unsigned s = 0; s != S; ++s) setBit(dut->hold_l_cq00h, s, nx.hold[s] && control != "no-hold");
   dut->rbusy_l_cq00h = nx.restore;
   dut->sq_l_cq00h = control == "no-sq-l" ? 0u : nx.flush & ((1u << S) - 1);
+  for (unsigned s = 0; s != S; ++s)
+    if ((nx.flush >> s) & 1u) { sq_from[s] = (long long)core_steps + 1; sq_vis[s] = -1; ++sq_windows; }
   for (unsigned s = 0; s != S; ++s) {
     setBit(dut->dq_ev_cq01h, s, g.adm[s] != nx.adm[s]);
     setBit(dut->rob_en_cq01h, s, g.run[s] != nx.run[s] || g.reach[s] != nx.reach[s] || g.ret[s] != nx.ret[s]);
@@ -756,14 +768,22 @@ void step(const Cycle &P, const Cycle &N) {
   // ooe_rs's grant, for the group three steps back.
   driveGrant(past.size() >= 3 ? &past[past.size() - 3] : nullptr);
   // ooe_rat's events, as rat_tb drives them.
-  for (const auto &r : w.restore) {
+  rs_line.push_back(w.restore);
+  const size_t lag = control == "restore-late" ? 8 : 1;
+  std::vector<std::pair<unsigned, unsigned>> due;
+  if (rs_line.size() > lag) { due = rs_line.front(); rs_line.erase(rs_line.begin()); }
+  for (const auto &r : due) {
     if (control == "drop-restore") continue;
     setBit(dut->restore_cq00h, r.first, true);
     setField(dut->restore_ckpt_cq00h, r.first * LC, LC, r.second);
+    if (sq_from[r.first] >= 0 && sq_vis[r.first] < 0) sq_vis[r.first] = (long long)core_steps + 2;
   }
   for (unsigned s = 0; s != S; ++s) {
     setBit(dut->squash_cq00h, s, (w.squash >> s) & 1u);
     setBit(dut->release_cq00h, s, (w.release >> s) & 1u);
+    // A squash to retirement or a release rewrites the maps on the same
+    // path (ooe_rat's whole-map write), and closes the window as a restore.
+    if ((((w.squash | w.release) >> s) & 1u) && sq_from[s] >= 0 && sq_vis[s] < 0) sq_vis[s] = (long long)core_steps + 2;
   }
   std::vector<unsigned> rport(S, 0);
   for (const auto &r : w.ret) {
@@ -797,6 +817,22 @@ void step(const Cycle &P, const Cycle &N) {
     for (unsigned r = 0; r != R; ++r)
       if (getBit(dut->take_cq02h, s * R + r) != (r < t)) fail("take is no thermometer", s, r, t, 0);
     if (t != g.took[s]) fail("take differs", s, 0, t, g.took[s]);
+    if (sq_from[s] >= 0 && (long long)core_steps >= sq_from[s]) {
+      const long long now = (long long)core_steps;
+      if (sq_vis[s] >= 0 && now >= sq_vis[s]) {
+        // The maps hold the restore: the window closes at the slot's next take.
+        if (t) {
+          sq_lo = sq_lo < 0 ? now - sq_vis[s] : std::min(sq_lo, now - sq_vis[s]);
+          ++sq_closed;
+          sq_from[s] = -1;
+        }
+      } else if (t) {
+        if (++mismatches <= 8)
+          std::fprintf(stderr, "cycle %llu: CCV rename_after_restore failed: slot %u takes %u before its restore reaches ooe_rat (step %lld, maps at %lld)\n",
+                       cycles, s, t, now, sq_vis[s]);
+        sq_from[s] = -1;
+      }
+    }
     if (getField(dut->al_n_cq02h, s * LA, LA) != t) fail("allocation count differs", s, 0, getField(dut->al_n_cq02h, s * LA, LA), t);
     takes += t;
   }
@@ -942,6 +978,9 @@ void newCore(const Core &c) {
   cfl_prev.clear();
   late_f.clear();
   core_steps = 0;
+  rs_line.clear();
+  sq_from.assign(S, -1);
+  sq_vis.assign(S, -1);
   // The flopped reset (RST-1), as go_tb's: its last edge is the model's
   // first clock, so the rotation starts where the model's does. The free
   // lists refill an edge later than the model's, at the end of the first
@@ -1020,6 +1059,7 @@ int main(int argc, char **argv) {
       (cg.on() || std::getenv("RENAME_NO_DIRECTED") ? 0 : ooeTestDirectedPrePostWith(pre, post, renameConfig)) + cg.run(seeds, pre, post, renameConfig);
   cg.close();
   dut->final();
+  std::printf("rename_after_restore: windows=%llu closed=%llu least-take-past-maps=%lld\n", sq_windows, sq_closed, sq_lo);
   std::printf("rename_tb control=%s seeds=%u cores=%llu cycles=%llu skipped=%llu stopped=%llu takes=%llu "
               "lanes=%llu nops=%llu gpr-names=%llu pred-names=%llu frees=%llu rows=%llu rob-tags=%llu cells=%llu grp=%llu prv=%llu "
               "masked=%llu narrow-lanes=%llu fills=%llu branch-fills=%llu mismatches=%llu model_failures=%d\n",

@@ -955,6 +955,10 @@ struct Config {
   /// RI-12's control: a released slot keeps its warp's queued uops, which
   /// the warp's next slot then takes against a count that never held them.
   bool inject_keep_released_uops = false;
+  /// OA 636's control sq-gap-1: the squash's flush is lost (its slot's
+  /// queued uops stay and pass rename's epoch check), so rename takes one a
+  /// cycle after the act; sq_rename_gap must name it.
+  bool inject_sq_keep_decq = false;
   /// TI-36 (b)'s control: a predicate-only masked load (ld.pred) makes no
   /// copy, so its inactive lanes' bits are lost.
   bool inject_pred_copy_lost = false;
