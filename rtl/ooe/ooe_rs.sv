@@ -98,7 +98,8 @@ module ooe_rs #(
   localparam int DP = 1 << LD,           // a slot's mask row, padded to a power of two
   localparam int LR = (A > 1) ? $clog2(A) : 1,   // a port's rank among its slot's allocations
   localparam int TW = LSA + LR,          // a port's tag from rename: {slot, rank}
-  localparam int TG = LSA + LD           // a ROB entry: {slot, index}
+  localparam int TG = LSA + LD,          // a ROB entry: {slot, index}
+  localparam int TS = LSA + LD + LR      // a port's staged tag: {slot, base, rank}
 ) (
   input  logic             ooe_core_clk,
   input  logic             ooe_rst_r00h,
@@ -641,17 +642,25 @@ module ooe_rs #(
   logic [P*PW-1:0] pst_cq02h;
   logic [P*LW-1:0] lst_cq02h;
   logic [P*K-1:0]  hst_cq02h;
-  logic [P*TG-1:0] tst_cq02h;
-  // Each port's ROB entry: its slot's base plus its rank, mod D.
-  logic [P*TG-1:0] tgi_cq01h;
+  // Each port's tag staged raw, {slot, the slot's base, rank}: the base is
+  // only selected here, so the inputs' path stays a 4:1 mux (NGD-3).
+  logic [P*TS-1:0] tst_cq02h;
+  logic [P*TS-1:0] tgi_cq01h;
   always_comb
     for (int p = 0; p < P; p++) begin
       logic [LSA-1:0] sl;
-      logic [LD:0]    ix;
       sl = tg_cq01h[p * TW + LR +: LSA];
-      ix = {1'b0, alb_cq01h[sl * LD +: LD]} + (LD + 1)'(tg_cq01h[p * TW +: LR]);
+      tgi_cq01h[p * TS +: TS] = {sl, alb_cq01h[sl * LD +: LD], tg_cq01h[p * TW +: LR]};
+    end
+  // Each port's ROB entry, formed after the flop: its slot's base plus its
+  // rank, mod D.
+  logic [P*TG-1:0] tgx_cq02h;
+  always_comb
+    for (int p = 0; p < P; p++) begin
+      logic [LD:0] ix;
+      ix = {1'b0, tst_cq02h[p * TS + LR +: LD]} + (LD + 1)'(tst_cq02h[p * TS +: LR]);
       if (ix >= (LD + 1)'(D)) ix = ix - (LD + 1)'(D);
-      tgi_cq01h[p * TG +: TG] = {sl, ix[LD-1:0]};
+      tgx_cq02h[p * TG +: TG] = {tst_cq02h[p * TS + LR + LD +: LSA], ix[LD-1:0]};
     end
   always_ff @(posedge ooe_core_clk)
     for (int p = 0; p < P; p++)
@@ -659,7 +668,7 @@ module ooe_rs #(
         pst_cq02h[p * PW +: PW] <= pay_cq01h[p * PW +: PW];
         lst_cq02h[p * LW +: LW] <= lead_cq01h[p * LW +: LW];
         hst_cq02h[p * K +: K]   <= home_cq01h[p * K +: K];
-        tst_cq02h[p * TG +: TG] <= tgi_cq01h[p * TG +: TG];
+        tst_cq02h[p * TS +: TS] <= tgi_cq01h[p * TS +: TS];
       end
   // The payload's own flopped reset (RST-1): rst_r01h's loads are the
   // module's widest net, on its worst path.
@@ -692,7 +701,7 @@ module ooe_rs #(
           pd_cq02h[i * PW +: PW] = pd_cq02h[i * PW +: PW] | pst_cq02h[p * PW +: PW];
           ld_cq02h[i * LW +: LW] = ld_cq02h[i * LW +: LW] | lst_cq02h[p * LW +: LW];
           hd_cq02h[i * K +: K]   = hd_cq02h[i * K +: K] | hst_cq02h[p * K +: K];
-          td_cq02h[i * TG +: TG] = td_cq02h[i * TG +: TG] | tst_cq02h[p * TG +: TG];
+          td_cq02h[i * TG +: TG] = td_cq02h[i * TG +: TG] | tgx_cq02h[p * TG +: TG];
         end
     end
   // Each entry's ROB entry, written with its payload; payload, read only
