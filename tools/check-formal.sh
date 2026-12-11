@@ -177,7 +177,7 @@ YS
 
 prove_secded_now() {  # NAME K "DEFINES" TARGET [ENC] [SYN] [FIX] [INC]
   # The SECDED code (test/formal/fv_secded.sv): combinational, no state, so
-  # PDR's answer is one SAT query's. ENC/SYN/FIX replace a helper's file and
+  # the proof is one SAT query (iprove, below). ENC/SYN/FIX replace a helper's file and
   # INC the directory ccv_secded.svh is read from (a control's mutant).
   local name=$1 k=$2 defs=$3 target=$4
   local enc=${5:-$R/rtl/common/ccv_common_secded_enc.sv}
@@ -214,9 +214,14 @@ select -assert-min 1 t:\$_AND_ t:\$_NOT_
 write_aiger -I -B -zinit -no-startoffset $d/m.aig
 YS
   if ! yosys -q "$d/m.ys" >"$d/yosys.log" 2>&1; then echo error; return; fi
-  timeout 1500 yosys-abc -c "read_aiger $d/m.aig; fold; strash; pdr" >"$d/abc.log" 2>&1
-  if grep -q "Property proved" "$d/abc.log"; then echo proved
-  elif f=$(grep -oE "asserted in frame [0-9]+" "$d/abc.log"); then echo "cex ${f##* }"
+  # One combinational query, so a SAT engine, not PDR: on read_slang's
+  # netlist PDR ran out its 1500 s at K = 128 (either ABC), where iprove
+  # (fraiging, then SAT) proves it in about 6 min and K = 64 in 7 s. The
+  # proof's own directory is its working one: iprove may leave a miter file.
+  (cd "$d" && timeout 1500 yosys-abc -c "read_aiger m.aig; fold; strash; orpos; iprove") \
+    >"$d/abc.log" 2>&1
+  if grep -q "^UNSATISFIABLE" "$d/abc.log"; then echo proved
+  elif grep -q "^SATISFIABLE" "$d/abc.log"; then echo "cex 0"
   else echo error; fi
 }
 
