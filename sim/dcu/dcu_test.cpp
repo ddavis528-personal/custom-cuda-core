@@ -1792,6 +1792,62 @@ int main(int argc, char **argv) {
       if (ctl) EXPECT(lone_all >= 1, "the control leaves a CE'd answer without its second");
     });
 
+  // DI-164 (1)(a), MI-185 (5): late answers whose reads were CE'd, bank 0
+  // contended (seeded streams, MIU's side driven here, no A1 gate). Some
+  // CE entry is written before its read's late answer parks (so it does
+  // not merge) and the answer re-reads after dcu_fix rewrote the line: that
+  // clean answer is the read's only one, the unmerged CE entry dropped
+  // (dcu_park_ce_unmerged_drop). No request is answered again after a
+  // clean answer. dcu-park-ce-unmerged-kept, the control, keeps the entry
+  // and answers again (the kernel line's control too, cm128 ECC 7).
+  for (bool ctl : {false, true})
+    test(ctl ? "park-ce-unmerged-kept-control" : "park-ce-unmerged-drop", [&] {
+      uint64_t drop = 0;
+      unsigned dup_all = 0;
+      // Seeded streams: two lines of bank 0 read often (bank conflicts, so
+      // late answers), the rest spread; some period and seed put a CE on a
+      // late answer's first read and dcu_fix's rewrite before its re-read.
+      for (unsigned ev = 2; ev != 8; ++ev)
+        for (unsigned seed = 1; seed != 9; ++seed) {
+          Config c = cfg(9);
+          c.ecc_every = ev;
+          c.ce_second = true;
+          if (ctl) c.brk = "dcu-park-ce-unmerged-kept";
+          Bench b(c);
+          std::vector<uint64_t> l;
+          for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+          const uint64_t pl = l[0] + 8 * kLineBytes;   // bank 0
+          for (uint64_t pa : l) warm(b, pa);
+          warm(b, pl);
+          const uint64_t T = b.t;
+          unsigned id = 10;
+          uint64_t x = seed * 0x9e3779b97f4a7c15ull;
+          for (uint64_t d = 0; d != 30; d += 2)
+            for (unsigned s = 0; s != kSlots; ++s, ++id) {
+              x = x * 6364136223846793005ull + 1442695040888963407ull;
+              const unsigned r = unsigned(x >> 59);   // 0..31
+              b.reqs[T + d].push_back(rd(s, id, r < 3 ? pl : r < 6 ? l[0] : l[1 + (r % 7)]));
+            }
+          b.run(T + 260);
+          const unsigned ev_ = ev, sd = seed;
+          drop += b.h.bins["dcu_park_ce_unmerged_drop"];
+          unsigned dup = 0;
+          for (size_t i = 0; i != b.rsps.size(); ++i)
+            for (size_t k = i + 1; k != b.rsps.size() && b.rsps[i].t >= T; ++k)
+              if (b.rsps[k].r.req_id == b.rsps[i].r.req_id && b.rsps[i].r.flip < 0) {
+                ++dup;
+                break;
+              }
+          if (!ctl) EXPECT(b.h.fails.empty(), "period %u seed %u: %s", ev_, sd, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+          if (!ctl) EXPECT(dup == 0, "period %u seed %u: %u request(s) answered again after a clean answer", ev_, sd, dup);
+          dup_all += dup;
+        }
+      std::printf("  park-ce-unmerged%s: drops %llu, answered again %u\n", ctl ? " (control)" : "",
+                  (unsigned long long)drop, dup_all);
+      if (!ctl) EXPECT(drop >= 1, "an unmerged CE entry dropped: %llu", (unsigned long long)drop);
+      else EXPECT(dup_all >= 1, "the control answers a request again after its clean answer");
+    });
+
   // MA rev 462 (4): a park re-read goes on a bank freed for it at L-6: the
   // bank's access two cycles before, or a hold of the cycle between when
   // nothing else queues (its waiters held back by order or a pin ask for
