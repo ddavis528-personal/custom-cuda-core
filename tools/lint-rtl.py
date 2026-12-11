@@ -2979,7 +2979,8 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
     # instance the declaration names adds its own block's owner.
     named = {key.split(".", 1)[0]}
     fr0 = d.get("from")
-    srcs = (fr0.get("cone") or []) if isinstance(fr0, dict) else [fr0]
+    srcs = ((fr0.get("cone") or []) if isinstance(fr0, dict)
+            else list(fr0) if isinstance(fr0, list) else [fr0])
     for x in list(d.get("loop") or []) + list(d.get("via") or []) + [str(g) for g in srcs if g]:
         if "." in str(x):
             named.add(str(x).split(".", 1)[0])
@@ -3005,30 +3006,38 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
         if why:
             return why
         return verify_stale(d, pbody, insts, ri, fbdir)
-    if isinstance(fr, dict) or "." not in str(fr):
+    if isinstance(fr, list):
+        why = verify_writers(ri, rp, fr, d, pbody, insts)
+        if why:
+            return why
+        writers = [str(w).split(".", 1)[0] for w in fr]
+    elif isinstance(fr, dict) or "." not in str(fr):
         why = verify_regloop(ri, rp, fr, d, pbody, insts)
         if why:
             return why
         return verify_stale(d, pbody, insts, ri, fbdir)
-    fr = str(fr)
-    wi, wp = fr.split(".", 1)
-    if ri not in insts or wi not in insts:
-        return "%s or %s is no instance of this module" % (ri, wi)
-    if rp not in insts[ri][1] or insts[ri][1][rp] != "input":
-        return "%s is no input of %s" % (rp, ri)
-    if wp not in insts[wi][1] or insts[wi][1][wp] != "output":
-        return "%s is no output of %s" % (wp, wi)
-    rnet = conn_ids(insts[ri][3].get(rp, ""))
-    wnet = conn_ids(insts[wi][3].get(wp, ""))
-    if not rnet or not wnet or set(rnet) != set(wnet):
-        return "%s.%s is not fed by %s.%s's net" % (ri, rp, wi, wp)
-    sn, sp = stage_of(rnet[0]), stage_of(rp)
-    if not sn or not sp or d.get("ahead") != sn[2] - sp[2]:
-        return "ahead is %r, but the net lies %s stage(s) past the input's tag" % (
-            d.get("ahead"), (sn[2] - sp[2]) if sn and sp else "?")
+    else:
+        fr = str(fr)
+        wi, wp = fr.split(".", 1)
+        if ri not in insts or wi not in insts:
+            return "%s or %s is no instance of this module" % (ri, wi)
+        if rp not in insts[ri][1] or insts[ri][1][rp] != "input":
+            return "%s is no input of %s" % (rp, ri)
+        if wp not in insts[wi][1] or insts[wi][1][wp] != "output":
+            return "%s is no output of %s" % (wp, wi)
+        rnet = conn_ids(insts[ri][3].get(rp, ""))
+        wnet = conn_ids(insts[wi][3].get(wp, ""))
+        if not rnet or not wnet or set(rnet) != set(wnet):
+            return "%s.%s is not fed by %s.%s's net" % (ri, rp, wi, wp)
+        sn, sp = stage_of(rnet[0]), stage_of(rp)
+        if not sn or not sp or d.get("ahead") != sn[2] - sp[2]:
+            return "ahead is %r, but the net lies %s stage(s) past the input's tag" % (
+                d.get("ahead"), (sn[2] - sp[2]) if sn and sp else "?")
+        writers = [wi]
     loop = d.get("loop") or []
-    if not loop or loop[0] != ri or loop[-1] != wi:
-        return "\"loop\" must list its instances from the reader (%s) to the writer (%s)" % (ri, wi)
+    if not loop or loop[0] != ri or loop[-1] not in writers:
+        return "\"loop\" must list its instances from the reader (%s) to the writer (%s)" % (
+            ri, " or ".join(writers))
     deps, _ = dep_graph(pbody)
     def feeds(a, b):
         # Some output of instance a reaches some input of instance b, through
@@ -3050,13 +3059,77 @@ def verify_xloop(key, d, pbody, local, idx, signers, src, fbdir=None):
                 seen.add(n)
                 todo.extend(deps.get(n, ()))
         return False
-    for a, b in zip(loop, loop[1:]):
-        if a not in insts or b not in insts or not feeds(a, b):
-            return "the loop does not close: no output of %s reaches an input of %s" % (a, b)
+    # With several writers (OA-630), the loop closes through each: its last
+    # hop reaches every writer, not only the one it names.
+    for w in writers:
+        lw = loop[:-1] + [w]
+        for a, b in zip(lw, lw[1:]):
+            if a not in insts or b not in insts or not feeds(a, b):
+                return "the loop does not close: no output of %s reaches an input of %s" % (a, b)
     if not port_paths(insts[ri][2], insts[ri][1]) or \
             not any(rp in r for r in port_paths(insts[ri][2], insts[ri][1]).values()):
         return "%s's input %s reaches none of its outputs" % (ri, rp)
     return verify_stale(d, pbody, insts, ri, fbdir)
+
+
+def verify_writers(ri, rp, fr, d, pbody, insts):
+    """Several writers of one input (OA-630, OI-344): "from" lists
+    "<inst>.<output>" writers, most significant first, whose nets
+    concatenate to the input. The input's connection is a concatenation of
+    whole nets; each writer's output is connected to one whole net, driven
+    by nothing else in the parent; the writers' nets, in the order listed,
+    are the concatenation's, bit for bit, none left out, none added; and
+    each lies "ahead" stages past the input's tag, every writer at the same
+    lag."""
+    if ri not in insts:
+        return "%s is no instance of this module" % ri
+    if insts[ri][1].get(rp) != "input":
+        return "%s is no input of %s" % (rp, ri)
+    fr = [str(w) for w in fr]
+    if len(fr) < 2 or len(set(fr)) != len(fr):
+        return ("a list \"from\" names two or more writers, each once (OA-630); one writer "
+                "is \"<inst>.<output>\"")
+    m = re.fullmatch(r"\{(.*)\}", insts[ri][3].get(rp, "").strip(), re.S)
+    parts = [x.strip() for x in m.group(1).split(",")] if m else []
+    if not parts or not all(re.fullmatch(r"[a-z]\w*", x) for x in parts):
+        return ("%s.%s is not connected to a concatenation of whole nets: {%s}"
+                % (ri, rp, ", ".join(parts)) if parts else
+                "%s.%s is not connected to a concatenation (several writers' nets)" % (ri, rp))
+    deps, flops = dep_graph(pbody)
+    wnets = []
+    for w in fr:
+        if "." not in w:
+            return "writer %r is no <instance>.<output>" % w
+        wi, wp = w.split(".", 1)
+        if wi not in insts:
+            return "writer %s: %s is no instance of this module" % (w, wi)
+        if insts[wi][1].get(wp) != "output":
+            return "writer %s: %s is no output of %s" % (w, wp, wi)
+        n = insts[wi][3].get(wp, "").strip()
+        if not re.fullmatch(r"[a-z]\w*", n):
+            return "writer %s is not connected to one whole net (%r)" % (w, n)
+        if n in deps or n in flops:
+            return "writer %s's net %s is driven in the parent too" % (w, n)
+        for oi, (_, oports, _, oconns) in insts.items():
+            for op, dr in oports.items():
+                if dr == "output" and (oi, op) != (wi, wp) and \
+                        oconns.get(op, "").strip() == n:
+                    return "writer %s's net %s is driven by %s.%s too" % (w, n, oi, op)
+        wnets.append(n)
+    if wnets != parts:
+        if sorted(wnets) == sorted(parts):
+            return ("the writers are listed out of order: %s.%s concatenates {%s}, most "
+                    "significant first, and the writers' nets are {%s}"
+                    % (ri, rp, ", ".join(parts), ", ".join(wnets)))
+        return ("the writers' nets are not %s.%s's concatenation bit for bit: it is {%s}, "
+                "the writers' {%s}" % (ri, rp, ", ".join(parts), ", ".join(wnets)))
+    sp = stage_of(rp)
+    for w, n in zip(fr, wnets):
+        sn = stage_of(n)
+        if not sn or not sp or d.get("ahead") != sn[2] - sp[2]:
+            return "ahead is %r, but writer %s's net %s lies %s stage(s) past the input's tag" % (
+                d.get("ahead"), w, n, (sn[2] - sp[2]) if sn and sp else "?")
+    return None
 
 
 def parent_graph(pbody, insts, crossings=(), all_comb=False):

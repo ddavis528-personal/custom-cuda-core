@@ -968,4 +968,12 @@ if python3 test/ooe/check-xloop-lag.py rtl/ooe/ccv_ooe.sv rtl/ooe/ccv_ooe.feedba
 else
   say "  control offset-edit (ccv_ooe loops)" "caught"
 fi
+# Several writers of one input (OA-630): the check's own fixture passes and
+# its three controls (a writer dropped, two swapped, one a stage off) fail.
+if python3 test/ooe/check-xloop-lag.py --selftest >/dev/null; then
+  say "  controls writer-drop, writer-swap, writer-lag (several-writer loops)" "caught"
+else
+  say "  controls writer-drop, writer-swap, writer-lag (several-writer loops)" "MISSED"
+  python3 test/ooe/check-xloop-lag.py --selftest | tail -4; fail=1
+fi
 exit $fail
