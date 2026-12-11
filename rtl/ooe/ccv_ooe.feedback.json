@@ -526,6 +526,77 @@
    "why": "retirement into the RAT from the four ROBs, writers most significant first (OA 629, OA 630): a squash's restore landing on an in-flight retirement fails rat_restore_after_retire (ooe_rat), ret-late its control; the model never meets it (OI-344)",
    "offset": 2,
    "lag": 4
+  },
+  "u_decq.flush_cq01h": {
+   "from": [
+    "u_rob3.sq_o_cq02h",
+    "u_rob2.sq_o_cq02h",
+    "u_rob1.sq_o_cq02h",
+    "u_rob0.sq_o_cq02h"
+   ],
+   "ahead": 5,
+   "loop": [
+    "u_decq",
+    "u_rob0"
+   ],
+   "assert": [
+    "no_deq_while_flushing"
+   ],
+   "control": [
+    "drop-flush"
+   ],
+   "by": "OA",
+   "why": "a mispredict's squash flushes its slot's decode queue, from the four ROBs, writers most significant first (top piece (g); OA 632): decq_tb's drop-flush is its control",
+   "offset": 0,
+   "lag": 5
+  },
+  "u_rat.restore_cq00h": {
+   "from": [
+    "u_rob3.sq_o_cq02h",
+    "u_rob2.sq_o_cq02h",
+    "u_rob1.sq_o_cq02h",
+    "u_rob0.sq_o_cq02h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "restore_alloc_led"
+   ],
+   "control": [
+    "drop-restore"
+   ],
+   "by": "OA",
+   "why": "a mispredict's checkpoint restore, from the four ROBs, writers most significant first (top piece (g); OA 632): rename_tb's drop-restore is its control",
+   "offset": 2,
+   "lag": 4
+  },
+  "u_rat.restore_ckpt_cq00h": {
+   "from": [
+    "u_rob3.sqk_o_cq02h",
+    "u_rob2.sqk_o_cq02h",
+    "u_rob1.sqk_o_cq02h",
+    "u_rob0.sqk_o_cq02h"
+   ],
+   "ahead": 6,
+   "loop": [
+    "u_rat",
+    "u_rename",
+    "u_rob0"
+   ],
+   "assert": [
+    "restore_alloc_led"
+   ],
+   "control": [
+    "drop-restore"
+   ],
+   "by": "OA",
+   "why": "a mispredict's checkpoint restore, from the four ROBs, writers most significant first (top piece (g); OA 632): rename_tb's drop-restore is its control",
+   "offset": 2,
+   "lag": 4
   }
  }
 }

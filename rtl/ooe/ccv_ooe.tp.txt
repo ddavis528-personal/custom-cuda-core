@@ -11,7 +11,6 @@ tp_decq_enq_l_cq00h
 tp_decq_enq_pay_cq01h
 tp_decq_deq_k_cq01h
 tp_decq_deq_sel_cq01h
-tp_decq_flush_cq01h
 tp_slot_ev_l_cq00h
 tp_slot_kill_l_cq00h
 tp_slot_al_v_cq01h
@@ -47,7 +46,6 @@ tp_rename_cwl_cq00h
 tp_rename_cwd_cq01h
 tp_rename_hold_l_cq00h
 tp_rename_rbusy_l_cq00h
-tp_rename_sq_l_cq00h
 tp_rename_dq_ev_cq01h
 tp_rename_rob_en_cq01h
 tp_rename_occ_cq01h
@@ -66,8 +64,6 @@ tp_rat_hbr_cq00h
 tp_rat_hck_cq00h
 tp_rat_rstl_cq00h
 tp_rat_pw_rst_cq01h
-tp_rat_restore_cq00h
-tp_rat_restore_ckpt_cq00h
 tp_rat_squash_cq00h
 tp_rat_release_cq00h
 tp_ratmap_mq_cq02h
@@ -94,8 +90,6 @@ tp_wake_cmpl_l_cq00h
 tp_wake_cmpl_idx_cq01h
 tp_wake_hint_l_cq00h
 tp_wake_hint_idx_cq01h
-tp_wake_sqf_cq01h
-tp_wake_sq_l_cq00h
 tp_sched_slot_cq02h
 tp_sched_active_cq02h
 tp_sched_copy_cq02h

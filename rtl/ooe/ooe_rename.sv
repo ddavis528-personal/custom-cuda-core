@@ -91,6 +91,8 @@ module ooe_rename #(
   localparam int FW = 117,               // a head's fill payload (ooe_ren2's)
   localparam int XF = XL + 10,           // what ooe_ren1 carries a lane: the attributes and widths
   localparam int LA = $clog2(R + 1),     // an allocation count
+  localparam int LR = (R > 1) ? $clog2(R) : 1,   // a lane's rank among its slot's lanes
+  localparam int TW = LS + LR,           // a port's ROB tag: {slot, rank}
   localparam int P  = 2 * R,             // RS allocation ports: R RCU, then R MIU
   localparam int LP = $clog2(P),
   localparam int W  = $clog2(N),
@@ -249,7 +251,11 @@ module ooe_rename #(
   output logic [P*P-1:0]    grp_dep_cq04h,
   output logic [2*P*P-1:0]  grp_code_cq04h,
   output logic [P*P-1:0]    prv_dep_cq04h,
-  output logic [2*P*P-1:0]  prv_code_cq04h
+  output logic [2*P*P-1:0]  prv_code_cq04h,
+  // Each port's ROB entry (piece (g), OA 631): its slot, and its lane's
+  // rank among the group's lanes of that slot, as ooe_rob_w's fills land;
+  // ooe_rs adds the ROB's allocation base. Payload, read with the request.
+  output logic [P*TW-1:0] tg_cq04h
 `ifdef CCV_CHECK_RENAME
   // Read only by test/ooe/rename_tb.cpp (CCV_CHECK_RENAME, its own, as the
   // free lists keep CCV_CHECK for theirs): Rename 1's reads, which only
@@ -1368,6 +1374,32 @@ module ooe_rename #(
     end
   end
 
+  // Each port's {slot, rank}: the lane on it (a main on its class's port, a
+  // copy on the RCU port after its main, as ports_tk), its slot, and the
+  // lanes of that slot before it, every valid lane counted, as ooe_ren2's
+  // fill mask (fl_m) counts them and ooe_rob_w places its fills.
+  function automatic logic [P*TW-1:0] tags_of(input logic [R-1:0] v, input logic [R-1:0] tr,
+                                                   input logic [R-1:0] tm, input logic [R*LS-1:0] sl);
+    logic [P*TW-1:0] t;
+    logic [LP-1:0]        ri, mi;
+    logic [LR-1:0]        rk;
+    t  = '0;
+    ri = '0;
+    mi = '0;
+    for (int l = 0; l < R; l++) begin
+      rk = '0;
+      for (int j = 0; j < l; j++)
+        if (v[j] && sl[j * LS +: LS] == sl[l * LS +: LS]) rk = rk + 1'b1;
+      for (int p = 0; p < R; p++) begin
+        if (tr[l] && ri == LP'(p)) t[p * TW +: TW]       = {sl[l * LS +: LS], rk};
+        if (tm[l] && mi == LP'(p)) t[(R + p) * TW +: TW] = {sl[l * LS +: LS], rk};
+      end
+      if (tm[l]) mi = mi + 1'b1;
+      if (tr[l]) ri = ri + 1'b1;
+    end
+    tags_of = t;
+  endfunction
+
   // -- The Rename 2 register: the group in Rename 3 -----------------------------
   // ooe_prodmap's record of it (its payload while Rename 1 holds a lane) and
   // ooe_rs's request (its lead's twin, from Rename 2's copies: while Rename 1
@@ -1433,6 +1465,7 @@ module ooe_rename #(
       m_gname_cq04h <= r_gname_cq03h;
       m_pname_cq04h <= r_pname_cq03h;
       m_pp_cq04h    <= ports_tk(d_v_cq03h & (~d_mem_cq03h | d_cp_cq03h), d_v_cq03h & d_mem_cq03h, d_mem_cq03h);
+      tg_cq04h      <= tags_of(p_v_cq03h, d_v_cq03h & (~d_mem_cq03h | d_cp_cq03h), d_v_cq03h & d_mem_cq03h, p_slot_cq03h);
       for (int l = 0; l < R; l++)
         m_cvc_cq04h[l * CW +: CW] <= codes_of(d_unit_cq03h[l * 3 +: 3], d_pg_cq03h[l * 3 +: 3], d_nob_cq03h[l]);
     end

@@ -53,6 +53,17 @@
 // Control drop-prv loses the group ahead's producers (prv_dep), and
 // stale-live names entries ooe_rs keeps as if stale (below).
 //
+// The squash's decode (top piece (g); OA 631, OA 632): each allocation
+// drives its port's ROB tag ({slot, rank}) and each slot's allocation
+// base, from the model's ROB log; a squash drives each slot's mask and its
+// lead a cycle ahead, and the entries the mask takes must be what the model
+// frees (ooe_rs frees them itself; sqf_cq01h drives the rest). After each
+// edge ooe_wake's squash frees (sqf_o_cq02h) are compared with the model's.
+// Controls sqm-off (each mask a ROB entry off), no-sqe-lead (no mask lead)
+// and tg-off (each rank one off) must be caught. RS_NODEC=1 drives no
+// decode, every squash free on sqf_cq01h; drop-squash-free and no-sq-lead
+// run so.
+//
 // With --cg <scenario> <vcd> it runs that scenario (test/ooe/cg_trace.h)
 // and dumps the VCD its clock-gating unit measures, checking as ever.
 // Usage: rs_tb [seeds] | rs_tb --cg <scenario> <vcd>
@@ -84,9 +95,16 @@ namespace {
 #ifndef RS_PW
 #define RS_PW 1   // ooe_rs's PW as built (cg-build.sh builds the unit's 176)
 #endif
-constexpr unsigned N = RS_N, NR = RS_NR, A = RS_A, P = 2 * A, PW = RS_PW;
+#ifndef RS_SA
+#define RS_SA 4    // ooe_rs's SA and D as built (the defaults)
+#endif
+#ifndef RS_D
+#define RS_D 36
+#endif
+constexpr unsigned N = RS_N, NR = RS_NR, A = RS_A, P = 2 * A, PW = RS_PW, SA = RS_SA, D = RS_D;
 constexpr unsigned bits(unsigned n) { unsigned w = 0; while ((1u << w) < n) ++w; return w; }
-constexpr unsigned W = bits(N);
+constexpr unsigned W = bits(N), LSA = SA > 1 ? bits(SA) : 1, LD = bits(D), LR = A > 1 ? bits(A) : 1;
+constexpr unsigned MT = 6;   // the model's rob_tag index bits (ccv::prov::kWRobIdx)
 
 std::unique_ptr<VerilatedContext> ctx;
 std::unique_ptr<Vooe_rs> dut;
@@ -94,6 +112,12 @@ std::string control;
 uint64_t current = 0;
 std::vector<uint8_t> hcol;        // the column flags' reference
 std::vector<uint8_t> kref;        // each entry's kind and class as allocated: the reference
+std::vector<int> etag;            // each entry's ROB entry as allocated, slot * D + index (-1: none)
+unsigned long long tagged = 0, decoded = 0, sqf_os = 0, tag_cores = 0;
+// RS_NODEC=1: no squash decode (no mask, no lead), every squash free on
+// sqf_cq01h, the path the top keeps for the others' frees; the controls
+// drop-squash-free and no-sq-lead run so (the decode leaves sqf empty here).
+bool nodec = false;
 unsigned long long kinds = 0;     // valid entries whose kind and class were compared
 constexpr unsigned NCL = RS_NC;
 
@@ -111,12 +135,23 @@ struct Snap {
   std::vector<uint8_t> kc;              // each entry's {class, kind} as ooe_wake's timers take it
   std::vector<uint16_t> home;           // and its issue slot, one-hot (RA-39 (c); trio_tb checks the payload)
   bool sq = false, cmpl = false, codes = false;
+  // The squash's decode (piece (g)): each allocation's ROB entry, {slot,
+  // rank among the slot's allocations, index}; each slot's allocation base
+  // (its first allocation's index); the slots squashing and every ROB
+  // entry they take, slot-major as ooe_rob_w's sqm_o.
+  struct Tag { unsigned slot = 0, rank = 0, idx = 0; };
+  std::vector<Tag> atag;
+  std::vector<unsigned> alb;
+  std::vector<uint8_t> sqm;
+  unsigned sqs = 0;
+  bool tags = false;   // the core's ROBs are the RTL's: SA slots at most, D entries
 };
 Snap empty() {
   Snap y;
   y.rfree.assign(N, 0); y.hfree.assign(N, 0); y.grant.assign(N, 0); y.valid.assign(N, 0); y.dep.assign(N * N, 0);
   y.code.assign(N * N, 0); y.prod.assign(N, 0); y.fin.assign(N, 0); y.iss.assign(N, 0); y.wtl3.assign(N, 0);
   y.msd.assign(N, 0); y.cfin.assign(N, 0); y.sqf.assign(N, 0); y.kc.assign(N, 0); y.home.assign(N, 0);
+  y.alb.assign(SA, 0); y.sqm.assign(SA * D, 0);
   return y;
 }
 Snap snapCycle(const Core &c) {
@@ -124,6 +159,29 @@ Snap snapCycle(const Core &c) {
   Snap y = empty();
   y.ralloc = w.ralloc;
   y.codes = c.wakeLinesFit();
+  {
+    const auto &rl = c.robLog();
+    y.tags = c.config().rob_depth == D && c.slots() <= SA;
+    std::vector<uint8_t> has(SA, 0);
+    for (const auto &al : rl.alloc)
+      if (al.slot < SA && !has[al.slot]) { has[al.slot] = 1; y.alb[al.slot] = al.idx; }
+    for (unsigned e : w.ralloc) {
+      Snap::Tag t;
+      t.slot = c.rsSlot(e);
+      t.idx = c.rsRob(e);
+      for (const auto &al : rl.alloc) {
+        if (al.slot != t.slot) continue;
+        if (al.idx == t.idx) break;
+        ++t.rank;
+      }
+      y.atag.push_back(t);
+    }
+    for (const auto &q : rl.squash) if (q.slot < SA) y.sqs |= 1u << q.slot;
+    for (const auto &q : rl.sq_ent) {
+      const unsigned sl = q.first >> MT, ix = q.first & ((1u << MT) - 1);
+      if (sl < SA && ix < D) y.sqm[sl * D + ix] = 1;
+    }
+  }
   for (unsigned i = 0; i != N; ++i) {
     y.rfree[i] = w.rfree[i];
     y.hfree[i] = i < w.hfree.size() && w.hfree[i];
@@ -246,9 +304,15 @@ void hook(const Core &c) {
   if (c.serial() != current) {
     current = c.serial();
     ++cores;
+    tag_cores += c.config().rob_depth == D && c.slots() <= SA;
     hcol.assign(N, 0);
     kref.assign(N, 0);
+    etag.assign(N, -1);
     clearAll(dut->req_cq01h, P);
+    clearAll(dut->sq_e_cq00h, SA);
+    clearAll(dut->sqm_cq01h, SA * D);
+    clearAll(dut->tg_cq01h, P * (LSA + LR));
+    clearAll(dut->alb_cq01h, SA * LD);
     clearAll(dut->sqf_cq01h, N);
     clearAll(dut->msd_cq01h, N);
     clearAll(dut->cfin_cq01h, N);
@@ -282,6 +346,33 @@ void hook(const Core &c) {
   clearAll(dut->acls_cq01h, 3 * P);
   clearAll(dut->home_cq01h, P * 9);
   clearAll(dut->pay_cq01h, P * PW);
+  clearAll(dut->tg_cq01h, P * (LSA + LR));
+  clearAll(dut->alb_cq01h, SA * LD);
+  // The squash's decode: the entries valid now (a - 1's) whose ROB entry
+  // a's squash takes. ooe_rs frees them itself; sqf drives the rest of
+  // the squash's frees (the model's others: an atomic's, optb's).
+  std::vector<uint8_t> sqd(N, 0);
+  if (y.tags && !nodec) {
+    for (unsigned j = 0; j != N; ++j)
+      if (pm.valid[j] && etag[j] >= 0 && y.sqm[unsigned(etag[j])]) {
+        sqd[j] = 1;
+        ++decoded;
+        if (!y.rfree[j] || (j < y.sqf.size() && !y.sqf[j])) fail("the squash takes an entry the model keeps", j, 0, 1, 0);
+      }
+    for (unsigned s2 = 0; s2 != SA; ++s2)
+      for (unsigned b = 0; b != LD; ++b) setBit(dut->alb_cq01h, s2 * LD + b, (y.alb[s2] >> b) & 1u);
+  }
+  for (unsigned k = 0; k != y.ralloc.size(); ++k) {
+    const unsigned e = y.ralloc[k];
+    if (!y.tags || port_of[e] < 0) { etag[e] = -1; continue; }
+    const Snap::Tag &t = y.atag[k];
+    const unsigned p = unsigned(port_of[e]);
+    const unsigned rk = t.rank + (control == "tg-off" ? 1u : 0u);
+    for (unsigned b = 0; b != LR; ++b) setBit(dut->tg_cq01h, p * (LSA + LR) + b, (rk >> b) & 1u);
+    for (unsigned b = 0; b != LSA; ++b) setBit(dut->tg_cq01h, p * (LSA + LR) + LR + b, (t.slot >> b) & 1u);
+    etag[e] = int(t.slot * D + t.idx);
+    ++tagged;
+  }
   for (unsigned p = 0; p != P; ++p) {
     const unsigned e = entry_of[p];
     if (e == N) continue;
@@ -341,7 +432,7 @@ void hook(const Core &c) {
       }
   }
   for (unsigned j = 0; j != N; ++j) {
-    setBit(dut->sqf_cq01h, j, y.sqf[j] && control != "drop-squash-free");
+    setBit(dut->sqf_cq01h, j, y.sqf[j] && !sqd[j] && control != "drop-squash-free");
     setBit(dut->msd_cq01h, j, y.msd[j] && control != "no-msd");
     setBit(dut->cfin_cq01h, j, y.cfin[j]);
     frees += y.rfree[j];
@@ -354,7 +445,24 @@ void hook(const Core &c) {
   // The completions arriving with this edge's valid flop: a + 1's.
   drivePayload(n1);
   driveLeads(&n1, &n2);
+  // The squash register's input, a + 1's mask, and its lead, a superset of
+  // its changes: a + 2's squash, or a + 1's (cleared at the edge after).
+  // Control sqm-off shifts each mask a ROB entry; no-sqe-lead drops the
+  // lead.
+  clearAll(dut->sqm_cq01h, SA * D);
+  clearAll(dut->sq_e_cq00h, SA);
+  if (n1.tags && !nodec)
+    for (unsigned b = 0; b != SA * D; ++b)
+      if (n1.sqm[b]) setBit(dut->sqm_cq01h, control == "sqm-off" ? (b / D) * D + (b % D + 1) % D : b, true);
+  if (control != "no-sqe-lead" && !nodec)
+    for (unsigned s2 = 0; s2 != SA; ++s2) setBit(dut->sq_e_cq00h, s2, ((n1.sqs | n2.sqs) >> s2) & 1u);
   tick();
+  // After it: every entry the squash freed now, for ooe_wake.
+  for (unsigned j = 0; j != N; ++j) {
+    const bool f = getBit(dut->sqf_o_cq02h, j);
+    if (f != bool(y.sqf[j])) fail("ooe_wake's squash free differs", j, 0, f, y.sqf[j]);
+    sqf_os += f;
+  }
   // After the edge: the grants, registered, every port's.
   for (unsigned p = 0; p != P; ++p) {
     const unsigned e = entry_of[p];
@@ -404,6 +512,7 @@ void hook(const Core &c) {
 int main(int argc, char **argv) {
   const unsigned seeds = argc > 1 && argv[1][0] != '-' ? unsigned(std::atoi(argv[1])) : 25;
   if (const char *c = std::getenv("RS_CONTROL")) control = c;
+  if (const char *c = std::getenv("RS_NODEC")) nodec = std::string(c) == "1";
   ctx = std::make_unique<VerilatedContext>();
   ctx->commandArgs(argc, argv);
   std::string vcd;
@@ -415,9 +524,10 @@ int main(int argc, char **argv) {
   cg.close();
   dut->final();
   std::printf("rs_tb control=%s seeds=%u cores=%llu cycles=%llu allocs=%llu in-group=%llu frees=%llu "
-              "same-edge=%llu rows=%llu cells=%llu stale=%llu kinds=%llu held-cols=%llu mismatches=%llu model_failures=%d\n",
+              "same-edge=%llu rows=%llu cells=%llu stale=%llu kinds=%llu held-cols=%llu tag-cores=%llu tagged=%llu decoded=%llu "
+              "wake-frees=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, allocs, group, frees, reuse,
-              rows, cells, stale, kinds, held_cols, mismatches, model_fails);
+              rows, cells, stale, kinds, held_cols, tag_cores, tagged, decoded, sqf_os, mismatches, model_fails);
   const int rc = mismatches || model_fails ? 1 : 0;
   dut.reset();
   ctx.reset();

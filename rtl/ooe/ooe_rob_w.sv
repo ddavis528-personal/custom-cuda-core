@@ -234,6 +234,15 @@ module ooe_rob_w #(
   output logic [S*32-1:0]     rd_tmask_cq04h,
   output logic [S*PCW-1:0]    rd_tgt_cq04h,
   output logic [S-1:0]        rd_stay_cq04h,
+  // The squash for its readers (piece (g), OA 631/632), each its own
+  // register: per slot, the squash acting (R + 1), every entry it takes
+  // (younger than the branch), and the checkpoint the RAT restores.
+  output logic [S-1:0]        sq_o_cq02h,
+  output logic [S*D-1:0]      sqm_o_cq02h,
+  output logic [S*LK-1:0]     sqk_o_cq02h,
+  // The first entry of the allocation whose fills arrive this cycle, its
+  // own register: ooe_rs tags each entry it allocates from it (piece (g)).
+  output logic [S*LD-1:0]     alb_cq02h,
   // A squash's bulk discard (A-41, A-53), when it takes a store at MIU:
   // per slot, the branch's index and the youngest allocated entry's.
   output logic [S-1:0]        dc_v_cq03h,
@@ -2233,6 +2242,20 @@ module ooe_rob_w #(
     if (rst_r01h) rs_w_cq02h <= '0;
     else          rs_w_cq02h <= rs_w_nx_cq02h;
   end
+  // The outputs' copies (NGD-7): sq_o of rd_s, sqm_o of sqm, each (* keep *)
+  // so synthesis does not merge an output's register with the window's;
+  // sqk_o, the pick's checkpoint, an OR over the pick as rd_s's own.
+  (* keep *) logic [S-1:0]   sqo_cq02h;
+  (* keep *) logic [S*D-1:0] sqmo_cq02h;
+  logic [S*LK-1:0] sqk_nx_cq02h;
+  assign sq_o_cq02h  = sqo_cq02h;
+  assign sqm_o_cq02h = sqmo_cq02h;
+  always_comb
+    for (int s = 0; s < S; s++) begin
+      sqk_nx_cq02h[s * LK +: LK] = '0;
+      for (int i = 0; i < D; i++)
+        sqk_nx_cq02h[s * LK +: LK] = sqk_nx_cq02h[s * LK +: LK] | ({LK{pick_cq02h[s * D + i]}} & ck_cq02h[(s * D + i) * LK +: LK]);
+    end
   for (genvar gs = 0; gs < S; gs++) begin : g_res
     always_ff @(posedge ooe_core_clk) begin
       if (rst_r01h) begin
@@ -2241,12 +2264,16 @@ module ooe_rob_w #(
         rd_q_cq03h[gs]                <= 1'b0;
         rd_o_cq03h[gs]                <= 1'b0;
         sqm_cq02h[gs * D +: D]        <= '0;
+        sqo_cq02h[gs]                 <= 1'b0;
+        sqmo_cq02h[gs * D +: D]       <= '0;
       end else if (rs_en_cq02h[gs]) begin
         rd_s_cq02h[gs]                <= |pick_cq02h[gs * D +: D];
         rd_t_cq02h[gs]                <= |pick_cq02h[gs * D +: D];
         rd_q_cq03h[gs]                <= |pick_cq02h[gs * D +: D];
         rd_o_cq03h[gs]                <= |pick_cq02h[gs * D +: D];
         sqm_cq02h[gs * D +: D]        <= sqm_nx_cq02h[gs * D +: D];
+        sqo_cq02h[gs]                 <= |pick_cq02h[gs * D +: D];
+        sqmo_cq02h[gs * D +: D]       <= sqm_nx_cq02h[gs * D +: D];
       end
     end
     always_ff @(posedge ooe_core_clk) begin
@@ -2254,6 +2281,7 @@ module ooe_rob_w #(
         sp_s_cq02h[gs * D +: D] <= pick_cq02h[gs * D +: D];
         sq_p_cq03h[gs * D +: D] <= pick_cq02h[gs * D +: D];
         sq_rt_cq02h[gs]         <= sq_rt_nx_cq02h[gs];
+        sqk_o_cq02h[gs * LK +: LK] <= sqk_nx_cq02h[gs * LK +: LK];
       end
     end
   end
@@ -2294,6 +2322,19 @@ module ooe_rob_w #(
         dc_br_cq03h[gs * LD +: LD]   <= dcb_nx_cq02h[gs * LD +: LD];
         dc_disp_cq03h[gs * LD +: LD] <= dcd_nx_cq02h[gs * LD +: LD];
       end
+    end
+  end
+  // The allocation base for ooe_rs's tags (piece (g)): the tail before the
+  // registered allocation, encoded, registered on its lead (ar_q): the
+  // first entry of the allocation whose fills (and RS rows) arrive next
+  // cycle. Its own register, from the tail's flops (NGD-7).
+  logic [S*LD-1:0] alb_nx_cq02h;
+  always_comb
+    for (int s = 0; s < S; s++) alb_nx_cq02h[s * LD +: LD] = enc(toh_cq02h[s * D +: D]);
+  for (genvar gs = 0; gs < S; gs++) begin : g_alb
+    always_ff @(posedge ooe_core_clk) begin
+      if (rst_r01h)            alb_cq02h[gs * LD +: LD] <= '0;
+      else if (ar_q_cq02h[gs]) alb_cq02h[gs * LD +: LD] <= alb_nx_cq02h[gs * LD +: LD];
     end
   end
   // The redirect's payload, a cycle after its lead, from the mispredict's

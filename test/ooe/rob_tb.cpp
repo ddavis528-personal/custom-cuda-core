@@ -284,6 +284,8 @@ struct Frees { std::vector<uint8_t> g, p; };
 std::map<unsigned long long, Frees> sq_frees;
 std::vector<unsigned long long> alloc_cyc(NT, 0);
 std::map<unsigned, Core::RobLog::Alloc> held;   // squashed, held for an op in flight
+std::vector<uint8_t> live_t(NT, 0);              // allocated, not yet freed (checkSq)
+unsigned long long sq_masks = 0, alb_checks = 0;
 std::vector<uint8_t> killed(NT, 0);           // squashed before its fill landed
 bool kill_dropped = false;
 std::vector<Core::RobLog::Alloc> late_fl;   // late-fill: the cycle's fills it holds back
@@ -408,6 +410,7 @@ void resetRtl() {
   killed.assign(NT, 0);
   sq_frees.clear();
   held.clear();
+  live_t.assign(NT, 0);
   act1 = act2 = false;
   tl_dbg.assign(S, 0);
   owed_dbg.assign(NT, 0);
@@ -686,6 +689,61 @@ void checkRes(const Cyc *p1, const Cyc *p2) {
         fail("redirect target differs", s, unsigned(getField64(dut->rd_tgt_cq04h, s * PCW, PCW)), unsigned(q.target));
       if (getBit(dut->rd_stay_cq04h, s) != q.stay) fail("redirect stay differs", s, getBit(dut->rd_stay_cq04h, s), q.stay);
     }
+}
+
+// The squash for its readers (piece (g), OA 631/632): per slot, the squash
+// acting this cycle (the model's due squash, a cycle after its redirect),
+// every entry it takes, and the checkpoint the RAT restores (the
+// redirect's). The mask is compared on every live entry the squash does
+// not take, held ones aside (an earlier squash's, released this cycle
+// too; their RS entries are gone): a position no entry holds names no RS
+// entry. sqm-off and sqk-off
+// compare against a wrong expectation, so the checks must catch them.
+void checkSq(const Cyc &c, const Cyc *p1, const Cyc *p2) {
+  // The allocation base: the first entry of each slot's allocation whose
+  // fills arrive now (two cycles on); alb-off expects the next entry.
+  if (p2) {
+    std::vector<int> first(S, -1);
+    for (const auto &a : p2->r.alloc) if (a.slot < S && first[a.slot] < 0) first[a.slot] = int(a.idx);
+    for (unsigned s = 0; s != S; ++s)
+      if (first[s] >= 0) {
+        ++alb_checks;
+        const unsigned want = (unsigned(first[s]) + (control == "alb-off" ? 1 : 0)) % D;
+        if (getField(dut->alb_cq02h, s * LD, LD) != want) fail("allocation base differs", s, getField(dut->alb_cq02h, s * LD, LD), want);
+      }
+  }
+  std::vector<uint8_t> sq(S, 0), in(NT, 0);
+  std::vector<unsigned> ck(S, 0);
+  for (const auto &q : c.r.squash) if (q.slot < S) sq[q.slot] = 1;
+  for (const auto &e : c.r.sq_ent) if (e.first < NT) in[e.first] = 1;
+  std::vector<uint8_t> hr(NT, 0);   // held until this cycle's release (account() has dropped them)
+  for (unsigned t : c.r.hrel) if (t < NT) hr[t] = 1;
+  if (p1) for (const auto &q : p1->r.redirect) if (q.slot < S) ck[q.slot] = q.ckpt;
+  for (unsigned s = 0; s != S; ++s) {
+    if (getBit(dut->sq_o_cq02h, s) != bool(sq[s])) fail("squash act differs", s, getBit(dut->sq_o_cq02h, s), sq[s]);
+    if (!sq[s]) {
+      for (unsigned i = 0; i != D; ++i)
+        if (getBit(dut->sqm_o_cq02h, s * D + i)) { fail("squash mask without a squash", tagOf(s, i), 1, 0); break; }
+      continue;
+    }
+    ++sq_masks;
+    const unsigned k = (ck[s] + (control == "sqk-off" ? 1 : 0)) % NK;
+    if (getField(dut->sqk_o_cq02h, s * LK, LK) != k) fail("squash checkpoint differs", s, getField(dut->sqk_o_cq02h, s * LK, LK), k);
+    for (unsigned i = 0; i != D; ++i) {
+      const unsigned t = tagOf(s, i), j = control == "sqm-off" ? tagOf(s, (i + 1) % D) : t;
+      const bool got = getBit(dut->sqm_o_cq02h, s * D + i);
+      if (in[j]) { if (!got) fail("squash mask misses an entry", t, 0, 1); }
+      else if (live_t[j] && !held.count(j) && !hr[j] && got) fail("squash mask takes a live entry", t, 1, 0);
+    }
+  }
+}
+// The entries live after the cycle: allocated, less those retired, freed by
+// a squash, or released held.
+void liveAfter(const Cyc &c) {
+  for (const auto &a : c.r.alloc) if (a.slot < S) live_t[tagOf(a.slot, a.idx)] = 1;
+  for (const auto &q : c.r.ret) if (q.slot < S) live_t[tagOf(q.slot, q.idx)] = 0;
+  for (const auto &e : c.r.sq_ent) if (e.first < NT && !e.second) live_t[e.first] = 0;
+  for (unsigned t : c.r.hrel) if (t < NT) live_t[t] = 0;
 }
 
 // This cycle's retirements, from the decision; last cycle's, from the
@@ -984,6 +1042,8 @@ void hook(const Core &c) {
     }
     check(pend, have_prev ? &prev : nullptr);
     checkRes(have_prev ? &prev : nullptr, have_prev2 ? &prev2 : nullptr);
+    checkSq(pend, have_prev ? &prev : nullptr, have_prev2 ? &prev2 : nullptr);
+    liveAfter(pend);
     checkRedir(pend.n);
     tick();
     act2 = act1;
@@ -1015,7 +1075,8 @@ int main(int argc, char **argv) {
   // The squash's controls need squashes.
   const bool sq_control = control == "no-miu" || control == "no-store" || control == "drop-killed-fill" ||
                           control.rfind("redir-", 0) == 0 || control == "rd-unled" ||   // ooe_redir's need redirects
-                          control == "pcn-late";                                         // and the late targets'
+                          control == "pcn-late" ||                                       // and the late targets'
+                          control == "sqm-off" || control == "sqk-off" || control == "alb-off";                  // and the squash outputs'
   ooeTestPredictAll(std::getenv("ROB_MISPREDICT") == nullptr && control != "right-always" && !sq_control);
   const int model_fails = (cg.on() ? 0 : ooeTestDirectedHookedWith(hook, robConfig)) +
                           cg.run(seeds, nullptr, hook, robConfig);
@@ -1027,6 +1088,7 @@ int main(int argc, char **argv) {
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, allocs, nops, events, retires, gfrees,
               pfrees, resolves, redirects, ckfrees, stops, skipped, squashes, sq_ents, sq_held, sq_kills, hrels, discards,
               commits, faults, mismatches, model_fails);
+  std::printf("  squash outputs: masks compared=%llu allocation bases=%llu\n", sq_masks, alb_checks);
   std::printf("  ooe_redir: redirects=%llu (early behind a notice=%llu) ckpt-frees=%llu notice-drops=%llu\n", rdr_sent, rdr_early, ckf_sent, ntm_drops);
   if (br_two) std::printf("  cycles with two branch dones (RCU's one a cycle): %llu\n", br_two);
   for (const auto &kv : stop_why) std::printf("  stopped at %s: %llu\n", kv.first.c_str(), kv.second);

@@ -473,7 +473,7 @@ fi
 # traces move (no-copy, at CCV_P_DECQ 15: first caught at seed 6).
 for c in drop-free no-copy no-lead fill-order nop-real two-in-a-cycle wrong-row flip-taken right-always branch-off-slot \
          no-branch-lead no-miu no-store drop-killed-fill late-fill shared-ports store-shift no-fault fault-cause fault-any-port fault-port0 no-fault-lead fault-addr no-alloc-lag no-free-lag \
-         redir-warp redir-epoch redir-ntm rd-unled ckf-unled al-take al-late pcn-late; do
+         redir-warp redir-epoch redir-ntm rd-unled ckf-unled al-take al-late pcn-late sqm-off sqk-off alb-off; do
   if ROB_CONTROL=$c "$dir/rob_tb" "$seeds" >/dev/null 2>&1; then
     say "  control $c (rob)" "MISSED"; fail=1
   else
@@ -697,6 +697,13 @@ if out=$("$dir/rs_tb" "$seeds" 2>&1); then
 else
   say "rs == model, live" "FAIL"; echo "$out" | tail -8; fail=1
 fi
+# The same with no squash decode: every squash free on sqf_cq01h, the
+# path the top keeps for the others' frees (RS_NODEC; its two controls).
+if out=$(RS_NODEC=1 "$dir/rs_tb" "$seeds" 2>&1); then
+  say "rs == model, live, no decode" "PASS ($(echo "$out" | tail -1 | sed 's/.*decoded=/decoded=/'))"
+else
+  say "rs == model, live, no decode" "FAIL"; echo "$out" | tail -8; fail=1
+fi
 # no-msd runs at least 200 seeds: a replay in ooe_rs only clears its
 # issued bit, and a replayed producer is not final until it reissues, so a
 # lost miss shows only where a non-producer would confirm early (3 seeds
@@ -705,9 +712,10 @@ fi
 # (OA 372), 105 seeds miss it and the free_led assertion catches it near
 # the 114th, cycle 380,760, OI-122; a caught control stops at its first
 # difference).
-for c in no-msd drop-squash-free drop-group drop-prv stale-live stale-hcol no-req-lead no-sq-lead no-cmpl-lead no-fin no-kind; do
+for c in no-msd drop-squash-free drop-group drop-prv stale-live stale-hcol no-req-lead no-sq-lead no-cmpl-lead no-fin no-kind sqm-off no-sqe-lead tg-off; do
   cs=3; [ "$c" = no-msd ] && cs=$(( seeds > 200 ? seeds : 200 ))
-  if RS_CONTROL=$c "$dir/rs_tb" $cs >/dev/null 2>&1; then
+  nd=0; case $c in drop-squash-free|no-sq-lead) nd=1 ;; esac
+  if RS_NODEC=$nd RS_CONTROL=$c "$dir/rs_tb" $cs >/dev/null 2>&1; then
     say "  control $c (rs)" "MISSED"; fail=1
   else
     say "  control $c (rs)" "caught"
@@ -810,7 +818,7 @@ done
 # sectioned rows (NS 4, slice 6: the narrow allocator), its random cores
 # held to the decided form (its directed cores, timed for whole rows, are
 # the first build's).
-for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add" \
+for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l" \
            "rename_ceil RENAME_FLOORS=4,8 0 -" \
            "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take,no-room-take,pool-en-short:8" \
            "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order"; do

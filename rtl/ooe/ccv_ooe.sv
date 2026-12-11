@@ -22,7 +22,6 @@ module ccv_ooe (
   input  logic [1421:0] tp_decq_enq_pay_cq01h,   // {6 x 17 dropped bits, 6 x 220 payloads} (OA 622)
   input  logic [19:0] tp_decq_deq_k_cq01h,
   input  logic [3:0] tp_decq_deq_sel_cq01h,
-  input  logic [3:0] tp_decq_flush_cq01h,
   input  logic [0:0] tp_slot_ev_l_cq00h,
   input  logic [0:0] tp_slot_kill_l_cq00h,
   input  logic [3:0] tp_slot_al_v_cq01h,
@@ -58,7 +57,6 @@ module ccv_ooe (
   input  logic [127:0] tp_rename_cwd_cq01h,
   input  logic [3:0] tp_rename_hold_l_cq00h,
   input  logic [0:0] tp_rename_rbusy_l_cq00h,
-  input  logic [3:0] tp_rename_sq_l_cq00h,
   input  logic [3:0] tp_rename_dq_ev_cq01h,
   input  logic [3:0] tp_rename_rob_en_cq01h,
   input  logic [3:0] tp_rename_occ_cq01h,
@@ -77,8 +75,6 @@ module ccv_ooe (
   input  logic [31:0] tp_rat_hck_cq00h,
   input  logic [3:0] tp_rat_rstl_cq00h,
   input  logic [3:0] tp_rat_pw_rst_cq01h,
-  input  logic [3:0] tp_rat_restore_cq00h,
-  input  logic [7:0] tp_rat_restore_ckpt_cq00h,
   input  logic [3:0] tp_rat_squash_cq00h,
   input  logic [3:0] tp_rat_release_cq00h,
   input  logic [3:0] tp_ratmap_mq_cq02h,
@@ -105,8 +101,6 @@ module ccv_ooe (
   input  logic [23:0] tp_wake_cmpl_idx_cq01h,
   input  logic [3:0] tp_wake_hint_l_cq00h,
   input  logic [23:0] tp_wake_hint_idx_cq01h,
-  input  logic [61:0] tp_wake_sqf_cq01h,
-  input  logic [0:0] tp_wake_sq_l_cq00h,
   input  logic [123:0] tp_sched_slot_cq02h,
   input  logic [3:0] tp_sched_active_cq02h,
   input  logic [61:0] tp_sched_copy_cq02h,
@@ -329,6 +323,7 @@ module ccv_ooe (
   logic [127:0] rename_grp_code_cq06h;
   logic [63:0] rename_prv_dep_cq06h;
   logic [127:0] rename_prv_code_cq06h;
+  logic [31:0] rename_tg_cq06h;
   logic [3:0] rat_po_v_cq04h;
   logic [7:0] rat_po_slot_cq04h;
   logic [15:0] rat_po_dst_cq04h;
@@ -361,6 +356,8 @@ module ccv_ooe (
   logic [61:0] rs_hcol_cq07h;
   logic [123:0] rs_kind_o_cq07h;
   logic [185:0] rs_cls_o_cq07h;
+  logic [61:0] rs_sqf_o_cq07h;
+  logic [0:0] rs_sqf_l_cq06h;
   logic [899:0] age_rcu_older_cq03h;
   logic [1023:0] age_miu_older_cq03h;
   logic [247:0] wake_wake_cq08h;
@@ -415,6 +412,10 @@ module ccv_ooe (
   logic [47:0] rob0_ft_pc_cq07h;
   logic [31:0] rob0_ft_lanes_cq07h;
   logic [63:0] rob0_ft_addr_cq07h;
+  logic [0:0] rob0_sq_o_cq06h;
+  logic [35:0] rob0_sqm_o_cq06h;
+  logic [1:0] rob0_sqk_o_cq06h;
+  logic [5:0] rob0_alb_cq06h;
   logic [1:0] rob1_rgl_cq06h;
   logic [1:0] rob1_rpl_cq06h;
   logic [0:0] rob1_gfree_l_cq06h;
@@ -448,6 +449,10 @@ module ccv_ooe (
   logic [47:0] rob1_ft_pc_cq07h;
   logic [31:0] rob1_ft_lanes_cq07h;
   logic [63:0] rob1_ft_addr_cq07h;
+  logic [0:0] rob1_sq_o_cq06h;
+  logic [35:0] rob1_sqm_o_cq06h;
+  logic [1:0] rob1_sqk_o_cq06h;
+  logic [5:0] rob1_alb_cq06h;
   logic [1:0] rob2_rgl_cq06h;
   logic [1:0] rob2_rpl_cq06h;
   logic [0:0] rob2_gfree_l_cq06h;
@@ -481,6 +486,10 @@ module ccv_ooe (
   logic [47:0] rob2_ft_pc_cq07h;
   logic [31:0] rob2_ft_lanes_cq07h;
   logic [63:0] rob2_ft_addr_cq07h;
+  logic [0:0] rob2_sq_o_cq06h;
+  logic [35:0] rob2_sqm_o_cq06h;
+  logic [1:0] rob2_sqk_o_cq06h;
+  logic [5:0] rob2_alb_cq06h;
   logic [1:0] rob3_rgl_cq06h;
   logic [1:0] rob3_rpl_cq06h;
   logic [0:0] rob3_gfree_l_cq06h;
@@ -514,6 +523,10 @@ module ccv_ooe (
   logic [47:0] rob3_ft_pc_cq07h;
   logic [31:0] rob3_ft_lanes_cq07h;
   logic [63:0] rob3_ft_addr_cq07h;
+  logic [0:0] rob3_sq_o_cq06h;
+  logic [35:0] rob3_sqm_o_cq06h;
+  logic [1:0] rob3_sqk_o_cq06h;
+  logic [5:0] rob3_alb_cq06h;
   logic [0:0] redir_rdr_v_cq08h;
   logic [4:0] redir_rdr_warp_cq09h;
   logic [1:0] redir_rdr_t1_cq09h;
@@ -583,7 +596,7 @@ module ccv_ooe (
     .enq_px_cq01h(tp_decq_enq_pay_cq01h[1421:1320]),
     .deq_k_cq01h(tp_decq_deq_k_cq01h),
     .deq_sel_cq01h(tp_decq_deq_sel_cq01h),
-    .flush_cq01h(tp_decq_flush_cq01h),
+    .flush_cq01h({rob3_sq_o_cq06h, rob2_sq_o_cq06h, rob1_sq_o_cq06h, rob0_sq_o_cq06h}),   // a mispredict's squash, per slot (top piece (g))
     .cnt_cq02h(decq_cnt_cq02h),
     .head_v_cq02h(decq_head_v_cq02h),
     .head_pay_cq02h(decq_head_pay_cq02h),
@@ -661,7 +674,7 @@ module ccv_ooe (
     .ret_cq01h({rob3_ret_cq06h, rob2_ret_cq06h, rob1_ret_cq06h, rob0_ret_cq06h}),
     .hold_l_cq00h(tp_rename_hold_l_cq00h),
     .rbusy_l_cq00h(tp_rename_rbusy_l_cq00h),
-    .sq_l_cq00h(tp_rename_sq_l_cq00h),
+    .sq_l_cq00h({rob3_sq_o_cq06h, rob2_sq_o_cq06h, rob1_sq_o_cq06h, rob0_sq_o_cq06h}),
     .dq_ev_cq01h(tp_rename_dq_ev_cq01h),
     .rob_en_cq01h(tp_rename_rob_en_cq01h),
     .occ_cq01h(tp_rename_occ_cq01h),
@@ -738,7 +751,8 @@ module ccv_ooe (
     .grp_dep_cq04h(rename_grp_dep_cq06h),
     .grp_code_cq04h(rename_grp_code_cq06h),
     .prv_dep_cq04h(rename_prv_dep_cq06h),
-    .prv_code_cq04h(rename_prv_code_cq06h)
+    .prv_code_cq04h(rename_prv_code_cq06h),
+    .tg_cq04h(rename_tg_cq06h)
   );
 
   ooe_rat #(.S(4), .A(4), .R(2), .C(4), .GW(10), .PW(6), .GZERO(10'd1020), .PZERO(6'd63)) u_rat (
@@ -767,8 +781,8 @@ module ccv_ooe (
     .ret_pwe_cq01h({rob3_ret_pwe_cq07h, rob2_ret_pwe_cq07h, rob1_ret_pwe_cq07h, rob0_ret_pwe_cq07h}),
     .ret_pdst_cq01h({rob3_ret_pdst_cq07h, rob2_ret_pdst_cq07h, rob1_ret_pdst_cq07h, rob0_ret_pdst_cq07h}),
     .ret_pname_cq01h({rob3_ret_pname_cq07h, rob2_ret_pname_cq07h, rob1_ret_pname_cq07h, rob0_ret_pname_cq07h}),
-    .restore_cq00h(tp_rat_restore_cq00h),
-    .restore_ckpt_cq00h(tp_rat_restore_ckpt_cq00h),
+    .restore_cq00h({rob3_sq_o_cq06h, rob2_sq_o_cq06h, rob1_sq_o_cq06h, rob0_sq_o_cq06h}),
+    .restore_ckpt_cq00h({rob3_sqk_o_cq06h, rob2_sqk_o_cq06h, rob1_sqk_o_cq06h, rob0_sqk_o_cq06h}),
     .squash_cq00h(tp_rat_squash_cq00h),
     .release_cq00h(tp_rat_release_cq00h),
     .po_v_cq02h(rat_po_v_cq04h),
@@ -846,7 +860,16 @@ module ccv_ooe (
     .prod_o_cq02h(rs_prod_o_cq07h),
     .hcol_cq02h(rs_hcol_cq07h),
     .kind_o_cq02h(rs_kind_o_cq07h),
-    .cls_o_cq02h(rs_cls_o_cq07h)
+    .cls_o_cq02h(rs_cls_o_cq07h),
+    // The squash's decode (top piece (g); OA 631, OA 632): each entry's ROB
+    // entry from rename's tag and its slot's allocation base, and each
+    // slot's squash mask with its register's enable a cycle ahead.
+    .tg_cq01h(rename_tg_cq06h),
+    .alb_cq01h({rob3_alb_cq06h, rob2_alb_cq06h, rob1_alb_cq06h, rob0_alb_cq06h}),
+    .sq_e_cq00h({rob3_rd_e_cq06h, rob2_rd_e_cq06h, rob1_rd_e_cq06h, rob0_rd_e_cq06h}),
+    .sqm_cq01h({rob3_sqm_o_cq06h, rob2_sqm_o_cq06h, rob1_sqm_o_cq06h, rob0_sqm_o_cq06h}),
+    .sqf_o_cq02h(rs_sqf_o_cq07h),
+    .sqf_l_cq01h(rs_sqf_l_cq06h)
   );
 
   ooe_age #(.N(30), .A(4)) u_age_rcu (
@@ -881,8 +904,8 @@ module ccv_ooe (
     .hint_l_cq00h(tp_wake_hint_l_cq00h),
     .hint_idx_cq01h(tp_wake_hint_idx_cq01h),
     .dep_cq01h(rs_dep_cq07h),
-    .sqf_cq01h(tp_wake_sqf_cq01h),
-    .sq_l_cq00h(tp_wake_sq_l_cq00h),
+    .sqf_cq01h(rs_sqf_o_cq07h),     // the squash's frees, ooe_rs's (top piece (g))
+    .sq_l_cq00h(rs_sqf_l_cq06h),
     .wake_cq02h(wake_wake_cq08h),
     .miss_cq02h(wake_miss_cq08h),
     .fin_cq02h(wake_fin_cq08h),
@@ -1064,7 +1087,11 @@ module ccv_ooe (
     .ft_cause_cq03h(rob0_ft_cause_cq07h),
     .ft_pc_cq03h(rob0_ft_pc_cq07h),
     .ft_lanes_cq03h(rob0_ft_lanes_cq07h),
-    .ft_addr_cq03h(rob0_ft_addr_cq07h)
+    .ft_addr_cq03h(rob0_ft_addr_cq07h),
+    .sq_o_cq02h(rob0_sq_o_cq06h),
+    .sqm_o_cq02h(rob0_sqm_o_cq06h),
+    .sqk_o_cq02h(rob0_sqk_o_cq06h),
+    .alb_cq02h(rob0_alb_cq06h)
   );
 
   ooe_rob_w #(.SA(4), .WID(1), .D(36), .RP(2), .A(4), .ND(7), .NM(4), .GW(10), .GR(8), .NG(192), .NS(4), .PW(6), .NP(48)) u_rob1 (
@@ -1157,7 +1184,11 @@ module ccv_ooe (
     .ft_cause_cq03h(rob1_ft_cause_cq07h),
     .ft_pc_cq03h(rob1_ft_pc_cq07h),
     .ft_lanes_cq03h(rob1_ft_lanes_cq07h),
-    .ft_addr_cq03h(rob1_ft_addr_cq07h)
+    .ft_addr_cq03h(rob1_ft_addr_cq07h),
+    .sq_o_cq02h(rob1_sq_o_cq06h),
+    .sqm_o_cq02h(rob1_sqm_o_cq06h),
+    .sqk_o_cq02h(rob1_sqk_o_cq06h),
+    .alb_cq02h(rob1_alb_cq06h)
   );
 
   ooe_rob_w #(.SA(4), .WID(2), .D(36), .RP(2), .A(4), .ND(7), .NM(4), .GW(10), .GR(8), .NG(192), .NS(4), .PW(6), .NP(48)) u_rob2 (
@@ -1250,7 +1281,11 @@ module ccv_ooe (
     .ft_cause_cq03h(rob2_ft_cause_cq07h),
     .ft_pc_cq03h(rob2_ft_pc_cq07h),
     .ft_lanes_cq03h(rob2_ft_lanes_cq07h),
-    .ft_addr_cq03h(rob2_ft_addr_cq07h)
+    .ft_addr_cq03h(rob2_ft_addr_cq07h),
+    .sq_o_cq02h(rob2_sq_o_cq06h),
+    .sqm_o_cq02h(rob2_sqm_o_cq06h),
+    .sqk_o_cq02h(rob2_sqk_o_cq06h),
+    .alb_cq02h(rob2_alb_cq06h)
   );
 
   ooe_rob_w #(.SA(4), .WID(3), .D(36), .RP(2), .A(4), .ND(7), .NM(4), .GW(10), .GR(8), .NG(192), .NS(4), .PW(6), .NP(48)) u_rob3 (
@@ -1343,7 +1378,11 @@ module ccv_ooe (
     .ft_cause_cq03h(rob3_ft_cause_cq07h),
     .ft_pc_cq03h(rob3_ft_pc_cq07h),
     .ft_lanes_cq03h(rob3_ft_lanes_cq07h),
-    .ft_addr_cq03h(rob3_ft_addr_cq07h)
+    .ft_addr_cq03h(rob3_ft_addr_cq07h),
+    .sq_o_cq02h(rob3_sq_o_cq06h),
+    .sqm_o_cq02h(rob3_sqm_o_cq06h),
+    .sqk_o_cq02h(rob3_sqk_o_cq06h),
+    .alb_cq02h(rob3_alb_cq06h)
   );
 
   ooe_redir #(.S(4), .NK(4), .PCW(48), .VA(64), .WW(5), .EP(3)) u_redir (

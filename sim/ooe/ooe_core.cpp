@@ -2908,6 +2908,28 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
   // V-74: a squash takes the fault-address register with its entry.
   if (s.fa_valid && robAge(s, s.fa_idx) >= first) s.fa_valid = false;
   roblog_.squash.push_back({slot, to_retirement ? -1 : keep_idx});
+  // OI piece (g): ooe_sqc frees each valid RS entry whose rob tag lies in
+  // the squash's range. Checked against the entries this squash frees.
+  std::vector<uint8_t> sqc_exp, sqc_pre;
+  if (branch_squash_) {
+    sqc_exp.assign(n_, 0);
+    sqc_pre.assign(n_, 0);
+    std::vector<uint8_t> in(cfg_.rob_depth, 0), live(cfg_.rob_depth, 0);
+    for (unsigned k = first; k < s.count; ++k) in[(s.head + k) % cfg_.rob_depth] = 1;
+    for (unsigned k = 0; k < s.count; ++k) live[(s.head + k) % cfg_.rob_depth] = 1;
+    static const bool sqc_print0 = std::getenv("CCV_OOE_SQC") != nullptr;
+    for (unsigned e = 0; e != n_; ++e)
+      if (rs_[e].valid && rs_[e].slot == slot && !live[rs_[e].rob]) {
+        count("squash.sqc_stale");
+        if (sqc_print0)
+          std::fprintf(stderr, "ooe sqc stale: cycle %llu slot %u rs %u rob %u lra %d\n",
+                       (unsigned long long)now_, slot, e, rs_[e].rob, int(rs_[e].lra));
+      }
+    for (unsigned e = 0; e != n_; ++e) {
+      sqc_pre[e] = e < wlog_.rfree.size() && wlog_.rfree[e];
+      sqc_exp[e] = rs_[e].valid && rs_[e].slot == slot && in[rs_[e].rob];
+    }
+  }
   for (unsigned k = first; k < s.count; ++k) {
     const unsigned idx = (s.head + k) % cfg_.rob_depth;
     RobEntry &r = s.rob[idx];
@@ -2954,6 +2976,18 @@ void Core::squashAfter(unsigned slot, int keep_idx, bool to_retirement, bool dis
         s.rob[unsigned(keep_idx)].u.tid);
   count("squash.entries", n);
   count("squash.deferred", deferred);
+  if (branch_squash_) {
+    static const bool sqc_print = std::getenv("CCV_OOE_SQC") != nullptr;
+    for (unsigned e = 0; e != n_; ++e) {
+      const bool got = e < wlog_.rfree.size() && wlog_.rfree[e] && !sqc_pre[e];
+      if (got != bool(sqc_exp[e])) {
+        count("squash.sqc_mismatch");
+        if (sqc_print)
+          std::fprintf(stderr, "ooe sqc mismatch: cycle %llu slot %u rs %u freed %d expected %d lra %d rob %u\n",
+                       (unsigned long long)now_, slot, e, got, int(sqc_exp[e]), int(rs_[e].lra), rs_[e].rob);
+      }
+    }
+  }
   if (squash_held_.size() != slot_.size()) squash_held_.assign(slot_.size(), 0);
   squash_held_[slot] = 0;
   for (const RobEntry &e : s.rob)

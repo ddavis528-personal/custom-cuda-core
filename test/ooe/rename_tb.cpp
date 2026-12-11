@@ -37,7 +37,8 @@
 // caught: drop-free (frees never reach the free lists), no-lead (nor their
 // leads), no-write-bits (no head's admission bits say it writes, so the go
 // asks for no names), no-hold (the go's hold lead never reaches it),
-// drop-restore (no checkpoint restore reaches ooe_rat), no-reads (no head's
+// drop-restore (no checkpoint restore reaches ooe_rat), no-sq-l (no
+// squash's lead reaches rename: top piece (g)'s control), no-reads (no head's
 // attributes say it reads a source), no-grant (ooe_rs's grant never
 // reaches rename), no-take-q (the go's pool correction drops the lagged
 // take, a check-build input: OA's rev 208) and no-take-q2 (the names' pool
@@ -54,8 +55,9 @@
 // its take, held to the model's allocation (RobLog::Alloc, as rob_tb drives
 // ooe_rob_w), and each slot's allocation count to its took; fill-order
 // (the taken heads' fill payloads reversed across the group's lanes),
-// late-fill (each head's payload a cycle late) and drop-tgt-add (no
-// immediate in the taken target) must be caught.
+// late-fill (each head's payload a cycle late), drop-tgt-add (no
+// immediate in the taken target) and tg-rank (each RS port's ROB entry
+// expected a rank later, piece (g)) must be caught.
 // no-take-q to pool-en-short need names that bind: run-rtl.sh's scarce build (RENAME_SCARCE), 144 rows and a
 // GPR ceiling of 24, the model's set alike.
 // The sectioned build (RENAME_SECTIONS) adds no-merge (no head's attributes
@@ -130,7 +132,7 @@ constexpr unsigned NC = S * R, PA = 9, LU = 5, LB = 6, LT = 3, H = 2 * R - 1, XM
                    P = 2 * R, FW = 117, LA = R < 4 ? 2 : 3, NSB = RENAME_NS ? RENAME_NS : 1;
 constexpr uint64_t PCM = (uint64_t(1) << 48) - 1;
 constexpr unsigned bits(unsigned n) { unsigned w = 0; while ((1u << w) < n) ++w; return w ? w : 1; }
-constexpr unsigned LS = bits(S), LC = bits(C), LX = bits(XM + 1), W = bits(N);
+constexpr unsigned LS = bits(S), LC = bits(C), LX = bits(XM + 1), W = bits(N), LR = bits(R);
 
 std::unique_ptr<VerilatedContext> ctx;
 std::unique_ptr<Vooe_rename_tb> dut;
@@ -143,7 +145,7 @@ uint64_t current = 0;
 bool skip = false;      // a core this RTL is not built for
 bool stopped = false;   // a core past a cycle this slice does not cover: no longer driven
 unsigned long long cycles = 0, cores = 0, skipped = 0, stops = 0, takes = 0, lanes = 0, nops = 0, names = 0, pnames = 0,
-                   frees = 0, counted = 0, rows = 0, cells = 0, grp_cells = 0, prv_cells = 0, extra = 0, mismatches = 0,
+                   frees = 0, counted = 0, rows = 0, tags = 0, cells = 0, grp_cells = 0, prv_cells = 0, extra = 0, mismatches = 0,
                    wlanes = 0;   // lanes with a narrow width code (AR-24 (d))
 std::vector<uint8_t> ct_rtl;
 unsigned long long core_steps = 0;
@@ -213,6 +215,7 @@ struct Uop {
   Core::RatLog::Ren r;
   unsigned pm = 0, pc = 0;   // its main entry's port, its copy's
   uint8_t kc[2] = {};        // its entries' {class, kind}, the model's wakeKindClass (OA, re:OI-104)
+  unsigned tg = 0;           // its ROB entry by {slot, rank among the slot's allocations this cycle} (piece (g))
 };
 struct Grp {
   std::vector<Uop> grp;
@@ -269,6 +272,21 @@ Grp snapGroup(const Core &c) {
       if (e == kNoEntry) continue;
       const auto kc = c.wakeKindClass(e);
       x.kc[k] = uint8_t((kc.second << 2) | kc.first);
+    }
+    {
+      // Its ROB entry: the model's RS owner, ranked among the slot's
+      // allocations this cycle as ooe_rob_w places its fills.
+      const unsigned sl = c.rsSlot(r.main), rob = c.rsRob(r.main);
+      unsigned rk = 0;
+      bool seen = false;
+      for (const auto &al : c.robLog().alloc) {
+        if (al.slot != sl) continue;
+        if (al.idx == rob) { seen = true; break; }
+        ++rk;
+      }
+      if (!seen) fail("RS entry's ROB entry not allocated this cycle", r.main, 0, rob, sl);
+      if (control == "tg-rank") ++rk;
+      x.tg = sl << LR | rk;
     }
     if (x.pm < P) y.port_of[r.main] = x.pm;
     if (r.copy != kNoEntry && x.pc < P) y.port_of[r.copy] = x.pc;
@@ -327,6 +345,9 @@ void compareRows(const Grp &y, const Grp *a) {
       if (getBit(dut->row_prod_cq04h, p) != prod) fail("row_prod", p, 0, getBit(dut->row_prod_cq04h, p), prod);
       const unsigned kc = getField(dut->akind_cq04h, p * 2, 2) | getField(dut->acls_cq04h, p * 3, 3) << 2;
       if (kc != x.kc[k]) fail("kind and class", p, 0, kc, x.kc[k]);
+      ++tags;
+      const unsigned tg = getField(dut->tg_cq04h, p * (LS + LR), LS + LR);
+      if (tg != x.tg) fail("ROB entry {slot, rank}", p, 0, tg, x.tg);
       std::vector<uint8_t> want_row(N, 0), want_grp(P, 0), want_prv(P, 0);
       std::vector<uint8_t> code_row(N, 0), code_grp(P, 0), code_prv(P, 0);
       for (unsigned j = 0; j != N; ++j) {
@@ -435,7 +456,7 @@ void clearInputs() {
 void driveGo(const Core::GoLog &g, const Core::GoLog &nx) {
   for (unsigned s = 0; s != S; ++s) setBit(dut->hold_l_cq00h, s, nx.hold[s] && control != "no-hold");
   dut->rbusy_l_cq00h = nx.restore;
-  dut->sq_l_cq00h = nx.flush & ((1u << S) - 1);
+  dut->sq_l_cq00h = control == "no-sq-l" ? 0u : nx.flush & ((1u << S) - 1);
   for (unsigned s = 0; s != S; ++s) {
     setBit(dut->dq_ev_cq01h, s, g.adm[s] != nx.adm[s]);
     setBit(dut->rob_en_cq01h, s, g.run[s] != nx.run[s] || g.reach[s] != nx.reach[s] || g.ret[s] != nx.ret[s]);
@@ -1000,10 +1021,10 @@ int main(int argc, char **argv) {
   cg.close();
   dut->final();
   std::printf("rename_tb control=%s seeds=%u cores=%llu cycles=%llu skipped=%llu stopped=%llu takes=%llu "
-              "lanes=%llu nops=%llu gpr-names=%llu pred-names=%llu frees=%llu rows=%llu cells=%llu grp=%llu prv=%llu "
+              "lanes=%llu nops=%llu gpr-names=%llu pred-names=%llu frees=%llu rows=%llu rob-tags=%llu cells=%llu grp=%llu prv=%llu "
               "masked=%llu narrow-lanes=%llu fills=%llu branch-fills=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, skipped, stops, takes, lanes, nops, names,
-              pnames, frees, rows, cells, grp_cells, prv_cells, extra, wlanes, fills, brfills, mismatches, model_fails);
+              pnames, frees, rows, tags, cells, grp_cells, prv_cells, extra, wlanes, fills, brfills, mismatches, model_fails);
   std::printf("rename_tb stops:");
   for (unsigned k = 0; k != kWhys; ++k) std::printf(" %s=%llu", kWhyName[k], why[k]);
   std::printf("\n");
