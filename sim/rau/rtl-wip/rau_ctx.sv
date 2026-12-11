@@ -619,7 +619,11 @@ module rau_ctx #(
     if (ebdv_q_ca02h) pf_v_ca02h = pf_v_ca02h & ~(NP'(1) << ebdp_q_ca02h);
     pfc_v_ca02h = pfc_q_ca02h + WPL'(eac_ca02h) - WPL'(ebdv_q_ca02h) + WPL'(nkpl);
     // reserved: + demote, - bind, - drained refused, - the kill's (each to 0)
+`ifdef CCV_MUT_NO_RESERVE   // run-rtl.sh's mutant (re:WI-65 (4)): a demotion reserves no place
+    p1 = (WPL+1)'(prs_q_ca02h);
+`else
     p1 = (WPL+1)'(prs_q_ca02h) + (WPL+1)'(edmv_q_ca02h);
+`endif
     p2 = (ebdv_q_ca02h && p1 != '0) ? p1 - (WPL+1)'(1) : p1;
     p3 = (drf_ca02h && p2 != '0) ? p2 - (WPL+1)'(1) : p2;
     prs_v_ca02h = (p3 > (WPL+1)'(nkprs)) ? WPL'(p3 - (WPL+1)'(nkprs)) : '0;
@@ -771,7 +775,13 @@ module rau_ctx #(
   // ---- 4. the free-slot pick (decideSlot)
   wire          pkon_ca02h = !afr_ca02h & !act_ca02h & aocr_q_ca02h[0] & !killing_ca01h & !dead_ca01h;
   wire          dir0_ca02h = |(cd0_v_ca02h | cbp_v_ca02h);   // the pick runs only outside a kill: kin is 0
+  // A demotion goes first (A5): this cycle's demote counts against the cap
+  // (re:WI-65 (4): a want-level AND; the mutant drops it).
+`ifdef CCV_MUT_CAP_NO_DEMOTE   // run-rtl.sh's mutant: a restore ignores this cycle's demote
+  wire [2:0]    infl_ca02h = mig_v_ca02h;
+`else
   wire [2:0]    infl_ca02h = mig_v_ca02h + 3'(dmd_ca02h);
+`endif
   wire          rcr_ca02h  = d1v_ca02h ? (rmcr_q_ca02h[1] & fmcr_q_ca02h[1] & pmcr_q_ca02h[1]) : (rmcr_q_ca02h[0] & fmcr_q_ca02h[0] & pmcr_q_ca02h[0]);
   wire          rok_ca02h  = RESTORE & !bu_ca01h[1] & !dir0_ca02h & rcr_ca02h &
                              !(CONC ? (infl_ca02h >= 3'(MIG_MAX)) : (infl_ca02h != 3'd0));
@@ -1394,6 +1404,19 @@ module rau_ctx #(
   // ---- Assertions ------------------------------------------------------------
   `CCV_ASSERT(pfc_kept, pfc_q_ca02h == WPL'($countones(pf_q_ca02h)))
   `CCV_ASSERT(prs_le_pfc, prs_q_ca02h <= pfc_q_ca02h)
+  // re:WI-65 (4) (WA rev 138), from the rows, as the model's checkInvariants:
+  // the migrations in flight are the demoting, parking and restoring rows,
+  // never past the cap; the reserved places are the demoting rows and the
+  // parking ones still to bind, the bound ones the rest that hold a place,
+  // and free + bound = PLACES; a bind always finds its place free.
+  wire [5:0] nmig_rows_ca02h = 6'(pc32(qsd_ca02h | qsdx_ca02h | qspk_ca02h | qsr_ca02h));
+  wire [5:0] nrsv_rows_ca02h = 6'(pc32(qsd_ca02h | qsdx_ca02h | (qspk_ca02h & cbp_q_ca02h)));
+  wire [5:0] nbnd_rows_ca02h = 6'(pc32((qspk_ca02h & ~cbp_q_ca02h) | qspd_ca02h | qsr_ca02h));
+  `CCV_ASSERT(mig_rows, 6'(mig_q_ca02h) == nmig_rows_ca02h)
+  `CCV_ASSERT(mig_cap, nmig_rows_ca02h <= (CONC ? 6'(MIG_MAX) : 6'd1))
+  `CCV_ASSERT(rsv_rows, 6'(prs_q_ca02h) == nrsv_rows_ca02h)
+  `CCV_ASSERT(place_sum, 6'(pfc_q_ca02h) + nbnd_rows_ca02h == 6'(PLACES))
+  `CCV_ASSERT(bind_has_place, !ebdv_q_ca02h || pf_q_ca02h[ebdp_q_ca02h])
   `CCV_ASSERT(kend_after_kill, !kend_ca01h || kq_q_ca02h)
   `CCV_ASSERT(adm_held, !adm_v_ca01h || !(admc_q_ca02h || aev_q_ca02h))   // X2: the payload holds
   `CCV_ASSERT(one_effect, $countones(dmx_ca02h & (fr1_ca02h | act1_ca02h | pick_ca02h)) == 0)

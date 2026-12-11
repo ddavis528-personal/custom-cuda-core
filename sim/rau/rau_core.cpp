@@ -803,7 +803,9 @@ void Core::decideSlot(const In &in, Out &o) {
   const bool demoted = o.demote.has_value();
   auto restoreOk = [&](unsigned w) {
     if (!restoreOn() || dir0) return false;
-    const unsigned in_flight = migs_ + (demoted ? 1u : 0u);   // a demotion goes first (A5)
+    // A demotion goes first (A5): this cycle's demote counts against the cap
+    // (re:WI-65 (4): a want-level AND; rau-cap-no-demote drops it).
+    const unsigned in_flight = migs_ + (demoted && k_.brk != "rau-cap-no-demote" ? 1u : 0u);
     if ((k_.concurrent ? in_flight >= k_.mig_max : in_flight > 0) && k_.brk != "rau-mig-over-cap") return false;
     // A restore-allocate reserves all three channels' credits for t + 1 (A6).
     if (in.credits[kChRcuMig] < 1 + mig_used || in.credits[kChFetMig] < 1 + mig_used ||
