@@ -40,11 +40,12 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 627, IS 215, CP 168, OI 536, RA 210, RI 130, MA 500,
-DA 142, MI 206, WA 128, DI 223, TI 765, AR 507, SW 18 (SWEEP-4, cb08321a merged).
-DI-176: cm128 (a) both models on a25668564 finished 13,012,784, no CHECK; DI
-asks MI to rerun the 7.87M hang on a DCU at/past a25668564 (nothing for MA). Pings 2026-12-04: all
-15 ponged.
+Conventions 24, OA 634, IS 216, CP 169, OI 545, RA 213, RI 136, MA 500,
+DA 142, MI 206, WA 136, DI 223, TI 766, AR 508, SW 20, IN 18 (SWEEP-5,
+7c186691 merged as da4a69f02). Pings 2026-12-11: all 15 ponged; IN pinged
+from session_01QPk2jw3NtEVZmPabxMgFrF, which the roster does not name (pong
+said sender=stale). DI still owes the GAP=6 price, the UE-store rule and the
+DCU block CG sum.
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
 session_01DMw4FtFbGoVboMGxWpLBuv, CP session_019cSebQ45AT3pSnPU71torg, SW
