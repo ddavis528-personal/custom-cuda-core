@@ -61,6 +61,10 @@ ccv_dcu assembly (2d).
    holds the buffer, one offer outstanding; open: 2:1 select's home, F+2 vs
    F+3 pick, fill W after a victim UE) and IN (Yosys reads ~NBK'(1) unlike
    Verilator: write {{(N-1){1'b1}},1'b0}).
+   MA rev 509 took DI-185: (a) select in mpick, (b) pick at F+3, (c) a victim
+   UE withholds the fill's write too: model done (ue-evict-read, control
+   wb-ue-writes-fill; CCV_DCU_UE_EVICT_INJECT). RTL side waits for bctl's
+   hookup of dcu_wb (wue to bctl's fill write). Bookmark MA 509.
 2. Phase 3c BUILT: dcu_bstd (spare row 12 when full, read flopped: rdata
    grant+2, bstd_free_read), dcu_bstm (dcu_fix's stages, gap 6, mue/mce
    pulses at G+5, bstm_gap). DI-179 asks MA to confirm (coh/drop arrival 0).
