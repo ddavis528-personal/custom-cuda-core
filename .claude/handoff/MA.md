@@ -40,8 +40,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 634, IS 216, CP 169, OI 545, RA 213, RI 136, MA 510,
-DA 142, MI 211, WA 136, DI 230, TI 766, AR 508, SW 20, IN 18 (SWEEP-5,
+Conventions 24, OA 634, IS 216, CP 169, OI 545, RA 213, RI 136, MA 511,
+DA 142, MI 212, WA 136, DI 230, TI 766, AR 508, SW 20, IN 18 (SWEEP-5,
 7c186691 merged as da4a69f02). Pings 2026-12-11: all 15 ponged; IN pinged
 from session_01QPk2jw3NtEVZmPabxMgFrF, which the roster does not name (pong
 said sender=stale). DI-180 answered at MA rev 501 (fixed at 503): GAP 6 taken (S1 +0.000%,
@@ -49,7 +49,7 @@ cm128 noise); MA-69 to TI for CCV_DCU_GAP 6, the bounds +2 by derive
 (params today 54/242/234; the DCU tab's DI-169 form 218/406/398, not yet in
 params). DCU tab rev 272 carries gap 6. dcu_wake terms confirmed; UE-store
 rule and the 1.43% CG sum taken. occmo3 26>25 was pre-TI-775: DI reruns on
-SWEEP-5, else MI's. MI-185 (5) at MA 504: option 1; DI-181 (MA 505) built it, the GAP 6 bounds and dcu_wake (one shared flop), all taken; DI-182/183 (MA 506): pin asserted at the drop's retire cycle, control ce-drop-keeps-pin, done. DI moved the parked-CE unmerged-drop bin and its control into dcu_test.cpp (A1 gate leaves cm128 at 0). DI-184 (MA 507): told TI (b) for the cm128 parked-CE row (drop the unmerged bin, cite dcu_test.cpp); DI's sweep merge waits on TI. MI-187 (MA 508): ruled (a), the record copies the echo, A1 bits and lane map (VA[47:0]) at A2, 296 bits a record, with the mq-read-after-free control; MIU tab rev 331. DI-185 (MA 509): dcu_wb taken; select in dcu_fill mpick, victim pick F+3, victim UE withholds the fill write too (control wb-ue-writes-fill); DCU tab rev 276. DI-186 (MA 510): dcu_bord per bank; the cycle-old order mask is taken if it only over-blocks (control bord-stale-underblock), priced before a bound row; the upgrade stays in dcu_bctl. Open: TI on MA-69 and DI-184; DI's bord price; DI-158 CE-miss bound and DI-148's
+SWEEP-5, else MI's. MI-185 (5) at MA 504: option 1; DI-181 (MA 505) built it, the GAP 6 bounds and dcu_wake (one shared flop), all taken; DI-182/183 (MA 506): pin asserted at the drop's retire cycle, control ce-drop-keeps-pin, done. DI moved the parked-CE unmerged-drop bin and its control into dcu_test.cpp (A1 gate leaves cm128 at 0). DI-184 (MA 507): told TI (b) for the cm128 parked-CE row (drop the unmerged bin, cite dcu_test.cpp); DI's sweep merge waits on TI. MI-187 (MA 508): ruled (a), the record copies the echo, A1 bits and lane map (VA[47:0]) at A2, 296 bits a record, with the mq-read-after-free control; MIU tab rev 331. DI-185 (MA 509): dcu_wb taken; select in dcu_fill mpick, victim pick F+3, victim UE withholds the fill write too (control wb-ue-writes-fill); DCU tab rev 276. DI-186 (MA 510): dcu_bord per bank; the cycle-old order mask is taken if it only over-blocks (control bord-stale-underblock), priced before a bound row; the upgrade stays in dcu_bctl. MI-188 (MA 511): MI-187 built; budgets at arrival 2.0 for miu_rsp hr/cp/ht and miu_rec ae signed (ae at 80 owed). Open: TI on MA-69 and DI-184; DI's bord price; DI-158 CE-miss bound and DI-148's
 credit-short price (older).
 More sessions: WA session_01QPk2jwgezMjVsZNHdwoLwG (tab c7e32865-f040), RA
 session_01QPk2jzLmjd3MWXjayVUy9d, IS session_01989HiTNh4Gx7XMSsdvdE7Z, OI
