@@ -34,7 +34,14 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   lag 2 clean, lag 3 caught) and rau_ctx rtl-wip (pca_mig_order; mutant
   CCV_MUT_PCA_LATE caught by it in run-rtl.sh). Model control's check-kernel
   line asked of TI. WI-65's restructure must keep this order.
-- WI-65 part 1 posted (WI tab rev 92, re:WI-65 G2 G4 G6, WA notified). NEXT: part 2
+- WI-65 part 2 posted (WI tab rev 94, re:WI-65 G1 G3 G5 G6, WA notified 12-11).
+  WAITING on WA's Q1 ruling. WI proposed D with 1 cycle between decision kinds
+  (sends from event regs). Probes: $S/g3/pd.sv (pick from flops: WA form 9.4,
+  minord 16.2, full 17-24), $S/g3/mkd.py -> d.sv (V+elig registered: flop-flop
+  56.1, ready times $S/g3/d.txt). G6: old_q 1024 vs tab's 166 ranked list;
+  cst FSM recode +240 ($abc fsm oldstate) -> fsm_encoding none (Q2, verify in
+  check-cg). Next under Q2: WI-66 fallbackCount, the FSM fix, CG fixes.
+- (done) WI-65 part 1 posted (WI tab rev 92, re:WI-65 G2 G4 G6, WA notified). Was: part 2
   = G1 (recurrences with spec citations), G3 (cost D vs B; age pick from flops;
   why C's veto was ~40), G5 (each output under each option: source flop or copy,
   reader, credit-want deps), G6 rest (the 417 over 3,350; what A/D remove).
