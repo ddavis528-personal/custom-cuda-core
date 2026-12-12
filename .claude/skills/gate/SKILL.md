@@ -7,7 +7,8 @@ description: How a CCV agent gates and pushes its working branch - tools/gate-pu
 
 One command pushes: `tools/gate-push.sh`. A bare `tools/verify.sh` is not the
 way to push (Daniel, 2026-12-11; CLAUDE.md, The gate). This page is the
-recipe; CLAUDE.md and `docs/sweep-integrator.md` hold the reasons.
+recipe; `ref/mechanics.md` beside it and `docs/sweep-integrator.md` hold the
+reasons.
 
 ## 1. Before the gate: stand on a recent release
 
