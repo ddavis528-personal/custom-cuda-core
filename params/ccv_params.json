@@ -1813,12 +1813,12 @@
     },
     {
       "name": "CCV_MIU_DISCARD_BOUND",
-      "value": 25,
+      "value": 45,
       "status": "provisional",
-      "source": "MI-96, OA 587, MA rev 330, MA re MI-96; MA-64 (MA rev 391), OA 614",
+      "source": "MI-96, OA 587, MA rev 330, MA re MI-96; MA-64 (MA rev 391), OA 614; MA re MI-174",
       "decided_at": "MIU model session, until miu_out's RTL confirms it (arch then, once CCV_MEMOP_CREDITS is)",
-      "derive": "4 + CCV_MEMOP_CREDITS + CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG",
-      "doc": "The most cycles from a bulk discard landing at MIU to the payload of the last replay completion it causes (MI-96), in the form of CCV_MIU_KILL_CMPL_BOUND since the memop credit frees at the return record (PF-55 option B; MA-64, OA 614): the discard flopped and its first completion formed (4); every memop-queue entry of the slot (CCV_MEMOP_CREDITS); every memop in flight with a record (CCV_MIU_MEMOPS_INFLIGHT), which the record-freed credit lets outnumber the queue; and a memop whose address is still on its way from RCU at the discard, which replays when it lands, MIU's term by MA's ruling (CCV_LAT_MIU_PAIR_LAG; MA re MI-96). 25 at 8 records, 97 at 80; 17 before credit-at-record. MI's model asserts each replay within it, with the control replay-late. A term of OOE's CCV_OOE_KILL_ACK_BOUND and CCV_OOE_DRAIN_BOUND (OA 587), which follow it with no other edit (OA 614)."
+      "derive": "4 + CCV_MEMOP_CREDITS + CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG + (CCV_RT_ABUT + CCV_CREDIT_TURNAROUND + 2 * link_n('miu_ooe_cmpl') + bnd_rx('miu_ooe_cmpl')) * (((CCV_MEMOP_CREDITS + CCV_MIU_MEMOPS_INFLIGHT + CCV_LAT_MIU_PAIR_LAG) - 1) // CCV_CREDIT_DEPTH)",
+      "doc": "The most cycles from a bulk discard landing at MIU to the payload of the last replay completion it causes (MI-96), in the form of CCV_MIU_KILL_CMPL_BOUND since the memop credit frees at the return record (PF-55 option B; MA-64, OA 614): the discard flopped and its first completion formed (4); every memop-queue entry of the slot (CCV_MEMOP_CREDITS); every memop in flight with a record (CCV_MIU_MEMOPS_INFLIGHT), which the record-freed credit lets outnumber the queue; and a memop whose address is still on its way from RCU at the discard, which replays when it lands, MIU's term by MA's ruling (CCV_LAT_MIU_PAIR_LAG; MA re MI-96). Late completions also wait on ccv_miu_ooe_cmpl's credits, which miu_late counts two cycles old, so a slot sends CCV_CREDIT_DEPTH (its credits on that channel) and then waits out the credit round trip, the credit loop plus the channel's link stages both ways and its receiving boundary flop (4 with none): the hold term is that round trip for every full group of credits after the first of N, the four terms above less the first (MA re:MI-174). 45 at 8 records, 189 at 80; 25 and 97 before the hold term, 17 before credit-at-record. MI's model asserts each replay within it, with the control replay-late. A term of OOE's CCV_OOE_KILL_ACK_BOUND and CCV_OOE_DRAIN_BOUND (OA 587), which follow it with no other edit (OA 614)."
     },
     {
       "name": "CCV_MIU_KILL_CMPL_BOUND",
@@ -1846,6 +1846,23 @@
       "decided_at": "RAU per-block session (PCA's model)",
       "derive": "4 * CCV_CREDIT_DEPTH + 12",
       "doc": "The most cycles from kill_valid landing at PCA to PCA's kill_ack (WA-27 (6)): one credit loop on its row channels (4 x CCV_CREDIT_DEPTH + 8, RI-85's 8-cycle restore loop under COMB) plus 4. PCA's term in CCV_RAU_KILL_LIMIT."
+    },
+    {
+      "name": "CCV_OOE_IDLE_R_K",
+      "value": 4,
+      "status": "arch",
+      "source": "OA 590 (OA-634); WA re:TI-703 (WA rev 136)",
+      "decided_at": "OOE architect: OA's contract K (OA 590, OA-634)",
+      "doc": "OA's: the largest K at which OOE's idle-R leaves RCU's write port free, one cycle in K (OA 590). A contract value OA moves; CCV_PCA_RESTORE_BOUND is derived from it (RA-213: S = 1, so the effective K is K)."
+    },
+    {
+      "name": "CCV_PCA_RESTORE_BOUND",
+      "value": 80,
+      "status": "provisional",
+      "source": "WA re:TI-703 (WA rev 136), re:PI-13 (3), RA-213, RI-85, RA 187; PI 774980f5",
+      "decided_at": "RAU architect (PCA's restore)",
+      "derive": "(CCV_MIGRATION_CYCLES - 1) * max(CCV_OOE_IDLE_R_K, cdiv(8, CCV_CREDIT_DEPTH)) + max(8, CCV_CREDIT_DEPTH * CCV_OOE_IDLE_R_K)",
+      "doc": "The most cycles of one restore, from its first valid on ccv_pca_rcu_mig to its last credit back, a restore queued behind another and a demotion beside it included (RA-213); PCA's model and RTL assert it (PI). Not counted from PCA's command, which includes RCU's pairing wait. The 8 is the restore credit loop under COMB (RI-85, RA 187). PI measured 80 worst at K = 4, 40 with R idle (774980f5); the derivation is in the PCA tab (rev 93)."
     },
     {
       "name": "CCV_DEC_KILL_ACK_BOUND",

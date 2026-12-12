@@ -28,7 +28,10 @@
 # line. A kernel of several CTAS is CTAS CTAs of one warp, CTAID upward, each
 # its own run: oracle.jsonl for the first, oracle.<w>.jsonl for run w. The
 # skeleton launches them side by side, a CTA slot per ctaid
-# (Kernel::loadOracles).
+# (Kernel::loadOracles). CTAS with WARPS is CTAS CTAs of WARPS warps (WI-40):
+# a -cta run per CTA, its warp v written as oracle.<c * WARPS + v>.jsonl and
+# run as context c * WARPS + v; past CCV_P_MAX_WARPS the hardware reuses
+# contexts, and the skeleton binds each by (ctaid, warp_in_cta) (WI-26 (1)).
 set -uo pipefail
 cd "$(dirname "$0")/.."
 C=$(tools/fetch-compiler.sh) || exit 1
@@ -119,12 +122,18 @@ for k in "${kdirs[@]}"; do
   # WARPS: one run of the whole CTA; CTAS: a run per CTA.
   for ((w = 0; ok && w < ${ctas:-1}; ++w)); do
     o="$out/oracle.jsonl"; [ $w = 0 ] || o="$out/oracle.$w.jsonl"
+    # CTAS x WARPS: CTA w's run writes its WARPS files in a directory of its
+    # own, renumbered below.
+    base=0
+    if [ -n "$ctas" ] && [ -n "$warps" ]; then
+      base=$((w * warps)); rm -rf "$out/cta$w"; mkdir -p "$out/cta$w"; o="$out/cta$w/oracle.jsonl"
+    fi
     cta=()
     [ -n "$ctaid$ctas" ] && cta=(-ctaid $(( ${ctaid:-0} + w )))
     # The hardware warp context srd #2 names (O-64): RAU gives run w's warp
     # warp_id w, so ccv-sim's %lanectx must name w too (ccv-sim -context,
     # TI-35). A -cta run's warp v is context -context + v.
-    cta+=(-context "$w")
+    if [ -n "$ctas" ] && [ -n "$warps" ]; then cta+=(-context "$base"); else cta+=(-context "$w"); fi
     [ -n "$warps" ] && cta+=(-cta)
     # O-69's spill space starts past the device's lane contexts, not one
     # core's (ccv-sim's default): CCV_LANE_CONTEXTS, as MIU forms it (IS-19).
@@ -139,13 +148,22 @@ for k in "${kdirs[@]}"; do
     st=$?
     if [ "$partial" = 1 ]; then
       [ $st = 1 ] && [ -n "$maxsteps" ] || ok=0
-      fs=("$o"); [ -n "$warps" ] && fs=("$out"/oracle*.jsonl)   # a -cta run writes every warp's
+      fs=("$o"); [ -n "$warps" ] && fs=("$(dirname "$o")"/oracle*.jsonl)   # a -cta run writes every warp's
       for f in "${fs[@]}"; do
         grep -q '^{"final"' "$f" && { ok=0; continue; }
         n=$(grep -vc '^{"init"' "$f")
         python3 -c 'import json,sys; print(json.dumps({"final": {"gpr": [[0]*32]*16, "pred": [0]*4, "mem": [], "issue_groups": int(sys.argv[1]), "partial": 1}}, separators=(",", ":")))' "$n" >>"$f"
       done
       st=0
+    fi
+    if [ -n "$ctas" ] && [ -n "$warps" ]; then
+      for v in $(seq 0 $((warps - 1))); do
+        f="$out/cta$w/oracle.jsonl"; [ $v = 0 ] || f="$out/cta$w/oracle.$v.jsonl"
+        n=$((base + v)); t="$out/oracle.jsonl"; [ $n = 0 ] || t="$out/oracle.$n.jsonl"
+        [ -f "$f" ] && mv "$f" "$t" || ok=0
+      done
+      rmdir "$out/cta$w" 2>/dev/null || ok=0
+      o="$out/oracle.jsonl"; [ $base = 0 ] || o="$out/oracle.$base.jsonl"
     fi
     # A clean run exits 0, a fault 3: either must be the one kernel.cfg names.
     # A kernel of several warps faults in its first; the rest run clean, as
@@ -156,13 +174,15 @@ for k in "${kdirs[@]}"; do
       [ $st = 0 ] || ok=0
     fi
   done
-  # A -cta run writes a file per warp of the CTA: WARPS of them.
+  # A -cta run writes a file per warp of the CTA: WARPS of them, a CTA.
   if [ $ok = 1 ] && [ -n "$warps" ]; then
-    [ "$(ls "$out"/oracle*.jsonl | wc -l)" = "$warps" ] || ok=0
+    [ "$(ls "$out"/oracle*.jsonl | wc -l)" = "$(( warps * ${ctas:-1} ))" ] || ok=0
   fi
   if [ $ok = 1 ]; then
     printf '  %-46s %s\n' "oracle $name from the pinned ccv-sim" \
-      "PASS ($(cat "$out"/oracle*.jsonl | wc -l) records${ctas:+, $ctas warps}${warps:+, one CTA of $warps warps})"
+      "PASS ($(cat "$out"/oracle*.jsonl | wc -l) records$(
+        if [ -n "$ctas" ] && [ -n "$warps" ]; then echo ", $ctas CTAs of $warps warps"
+        else echo "${ctas:+, $ctas warps}${warps:+, one CTA of $warps warps}"; fi))"
   else
     printf '  %-46s %s\n' "oracle $name from the pinned ccv-sim" "FAIL"
     rc=1

@@ -49,6 +49,9 @@ Machine::Machine(unsigned depth, const Factory &make) {
     // sends them so is the run's (Kernel::credit_exempt).
     if (const ChanDesc &cd = kChans[owner_[k]->chan]; cd.has_exempt)
       tx_.back()->exemptWhen(cd.exempt_lsb, cd.exempt_width, cd.exempt_value);
+    // The COMB sending form (params/links.json credit_form; RI-104).
+    if (kChanCombSend[owner_[k]->chan])
+      tx_.back()->combSend();
     rx_.push_back(std::make_unique<Receiver>(slots_[k], d));
   }
 

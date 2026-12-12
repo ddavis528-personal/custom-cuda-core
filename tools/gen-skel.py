@@ -413,6 +413,13 @@ def gen_h(binst, chans, cinst, nslots, pbits, blocks, fabs=([], 0), H=()):
                     "true" if c["held"] else "false", c["credits"], c["watchdog"], exs))
     L.append("};")
     L.append("constexpr unsigned kNumChans = %d;" % len(chans))
+    # The COMB sending form (params/links.json credit_form; RI-104): the
+    # skeleton's Sender spends a credit the cycle it arrives, as the RTL's
+    # ccv_common_cr_src does in that form. Every other end is REG there.
+    L.append("/// Per channel: its sending end is the COMB form (params/links.json")
+    L.append("/// credit_form; RI-104), a credit spendable the cycle it arrives.")
+    L.append("inline constexpr bool kChanCombSend[] = {%s};"
+             % ", ".join("true" if c["form"] == "COMB" else "false" for c in chans))
     L.append("")
     L.append("/// Block INSTANCES: 45 of them. A multi-instance type's copies")
     L.append("/// are contiguous.")
