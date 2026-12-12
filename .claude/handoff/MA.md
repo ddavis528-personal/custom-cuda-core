@@ -40,8 +40,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 648, IS 217, CP 169, OI 559, RA 213, RI 138, MA 529,
-DA 144, MI 215, WA 161, DI 244, TI 782, AR 513, SW 25, IN 25 (SWEEP-7,
+Conventions 24, OA 648, IS 217, CP 169, OI 559, RA 213, RI 138, MA 539,
+DA 144, MI 215, WA 161, DI 254, TI 782, AR 513, SW 25, IN 25 (SWEEP-7,
 4d27eadc merged as 1668c154d; Yosys 0.71, setup-toolchain run). MA 528:
 DI-196 clamp/reset confirmed. MA 529: MI-190 credit-blind-count = old
 bound; leaders' CG-3 waiver accepted; miu_rec 26.4 NGD at 80 records to
@@ -77,6 +77,16 @@ this file's git log (the trim commit after 5bcf2f43).
    params, and sim/dcu/dcu_p1.cpp gets a ccv_cru_dcu_cfg receiver answering
    ccv_dcu_cru_cfg_rsp from a held register array before CRU sends.
    MI-190 (MA 529): miu_rec 26.4 NGD at 80 records owed by MI.
+   MA 535 MI-193 unit tests; 536 DI-201 kres; 537 OI-370 streamw32 source
+   (a3ba21a92 gate-scratch/RH-exp); 538 TI-788 mapped PF fields from CRU only.
+   MA 539 (DI-204/205/206): expand 1 a cycle (PfConfig::expand at 6cc30ebfb,
+   DI adds env line); offer at G, bctl excludes MissW banks at grant;
+   accuracy (useful incl late)/issued; several streams a page (page1 priced
+   +110-190% streamw16/32); tolerance S1 0.2, cm128 0.5, EN0 exact, + stream
+   lat 300 0.5; slot intake adopted, latency-set cost recorded (+4.7%@300,
+   stream +19%); DI follow-up: drop counter, 2-deep slot, useful at use time.
+   dcu_p1 stays env, cfg receiver later. Pricing data: scratchpad ry/,
+   worktree /home/user/wt-px (scratch, page1 knob, never pushed).
 1. MA-68 CLOSED (MA 485): Daniel accepted the cost and adopted release +
    acquire (O-95, ISA v1.9, compiler 29d1808; IS rev 213). Cheaper fence is
    PF-61 (IS to land in perf-register.md), MA prices only when asked.
