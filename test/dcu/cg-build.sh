@@ -18,6 +18,8 @@ DAT="$PWD/rtl/common/ccv_common_array_scan.sv $PWD/rtl/macro/ccv_common_sram_1rw
 case "$unit" in
   dcu_pfcfg)
     vl dcu_pfcfg "" "" "$PWD/rtl/dcu/dcu_pfcfg.sv" "$PWD/test/dcu/pfcfg_tb.cpp" ;;
+  dcu_pf_bq)
+    vl dcu_pf_bq "" "" "$PWD/rtl/dcu/dcu_pf_bq.sv" "$PWD/test/dcu/pf_bq_tb.cpp" ;;
   dcu_pf_tin)
     vl dcu_pf_tin "" "" "$PWD/rtl/dcu/dcu_pf_tin.sv" "$PWD/test/dcu/pf_tin_tb.cpp" ;;
   dcu_wake)

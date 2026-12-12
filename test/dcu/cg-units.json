@@ -309,6 +309,22 @@
    }
   },
   {
+   "name": "dcu_pf_bq",
+   "module": "dcu_pf_bq",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_pf_bq.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_pf_bq {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_pf_bq"
+   }
+  },
+  {
    "name": "dcu_pfcfg",
    "module": "dcu_pfcfg",
    "files": [
