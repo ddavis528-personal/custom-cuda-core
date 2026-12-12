@@ -425,6 +425,7 @@ module dcu_bctl #(
   logic [WWY-1:0]  pey_q_cc02h [PD];
   logic [WF-1:0]   pef_q_cc02h [PD];
   (* keep *) logic gfa_q_cc04h;      // the fill's write (W), below
+  (* keep *) logic gfam_q_cc04h;     // its copy for mc's cone (NGD-7)
   (* keep *) logic gfs_q_cc04h;      // the same, for tag-stale marking (DI-70)
   (* keep *) logic [WQ-1:0] qhs_q_cc04h;   // the queue's head, the same, for its stale flag
   logic            pw_cc02h;         // the head writes now
@@ -1955,7 +1956,8 @@ module dcu_bctl #(
   logic [NSP-1:0]  sp_q_cc04h [NFW];   // the set, predecoded
   // F+2's payload, flopped; at F+3 the slot takes it (set, fold, buffer,
   // stamp), and its way when its snapshot was taken at F+2.
-  logic            fl2_q_cc04h;
+  (* keep *) logic fl2_q_cc04h;
+  (* keep *) logic fl2p_q_cc04h;      // fl2 again, for the reservations' set compares (NGD-1)
   logic [NFW-1:0]  nsl_q_cc04h;        // the slot F+2 took
   logic [WR-1:0]   fsn_q_cc04h;        // its set
   logic [WF-1:0]   ffd_q_cc04h;        // its fold
@@ -1970,6 +1972,8 @@ module dcu_bctl #(
   (* keep *) logic vt_q_cc04h;         // a snapshot taken last cycle
   (* keep *) logic vtm_q_cc04h;        // vt and hv again, for mc's own cone (NGD-7)
   (* keep *) logic hvm_q_cc04h;
+  (* keep *) logic vtd_q_cc04h;        // and again for the grant's cone (ch, NGD-1)
+  (* keep *) logic hvd_q_cc04h;
   (* keep *) logic vtc_q_cc04h;        // its copy for the no-park window's compares (fanout)
   logic [NFW-1:0]  snt_q_cc04h;        // the slot F+2 took, its payload without one
   logic [NFW-1:0]  tsl_q_cc04h;        // for this slot
@@ -2309,6 +2313,8 @@ module dcu_bctl #(
   logic [NFW-1:0]  pfs_cc04h;
   logic            pff_cc04h, pwf_cc04h;
   logic [NFW-1:0]  pws_cc04h;
+  logic [NFW-1:0]  snp_cc04h;          // sn from fl2's copy
+  assign snp_cc04h = nsl_q_cc04h & {NFW{fl2p_q_cc04h}};
   always_comb begin
     pff_cc04h = psame(fsp_q_cc04h, fsp_q_cc04h);
     pwf_cc04h = psame(wsp_q_cc04h, fsp_q_cc04h);
@@ -2318,8 +2324,8 @@ module dcu_bctl #(
     end
     for (int f = 0; f < NFW; f++)
       for (int g = 0; g < NFW; g++)
-        pss_cc04h[f][g] = sn_cc04h[f] ? (sn_cc04h[g] ? pff_cc04h : pfs_cc04h[g]) :
-                          sn_cc04h[g] ? pfs_cc04h[f] : psame(sp_q_cc04h[f], sp_q_cc04h[g]);
+        pss_cc04h[f][g] = snp_cc04h[f] ? (snp_cc04h[g] ? pff_cc04h : pfs_cc04h[g]) :
+                          snp_cc04h[g] ? pfs_cc04h[f] : psame(sp_q_cc04h[f], sp_q_cc04h[g]);
   end
   always_comb begin
     wwo_cc04h = wfo_q_cc04h;
@@ -2332,7 +2338,7 @@ module dcu_bctl #(
       vsn_cc04h = vsn_cc04h || (rk_cc04h[f] && vn_cc04h[f] && psame(spe_cc04h[f], fsd_cc03h));
     end
     for (int g = 0; g < NFW; g++) begin
-      rsc_cc04h[g] = wwo_cc04h & {WAYS{rhv_cc04h && (sn_cc04h[g] ? pwf_cc04h : pws_cc04h[g])}};
+      rsc_cc04h[g] = wwo_cc04h & {WAYS{rhv_cc04h && (snp_cc04h[g] ? pwf_cc04h : pws_cc04h[g])}};
       vsc_cc04h[g] = 1'b0;
       for (int f = 0; f < NFW; f++) begin
         if (rk_cc04h[f] && !vn_cc04h[f] && pss_cc04h[f][g])
@@ -2415,6 +2421,7 @@ module dcu_bctl #(
       rsv_q_cc04h <= rsv_cc04h | vpin_cc04h;
       hv_q_cc04h  <= !(&(rsv_cc04h | vpin_cc04h));
       hvm_q_cc04h <= !(&(rsv_cc04h | vpin_cc04h));
+      hvd_q_cc04h <= !(&(rsv_cc04h | vpin_cc04h));
     end
   end
   // The slot's fields, one gate a slot: at F+3 the payload's (its stamp
@@ -2440,7 +2447,9 @@ module dcu_bctl #(
   // bank and no relook asks, the take dcu_btag makes of the grant.
   logic tpf_cc04h;
   assign tpf_cc04h = !xv_q_cc04h && !(|nm_cc01h);
-  assign ch_cc04h = hp_q_cc04h & sv_q_cc04h & fhw_cc04h & {NFW{tpf_cc04h}};
+  logic [NFW-1:0] fhwd_cc04h;          // fhw from vt's and hv's grant copies
+  assign fhwd_cc04h = (tsl_q_cc04h & {NFW{vtd_q_cc04h && hvd_q_cc04h}}) | hw0_q_cc04h;
+  assign ch_cc04h = hp_q_cc04h & sv_q_cc04h & fhwd_cc04h & {NFW{tpf_cc04h}};
   assign af0_cc04h = |(hp_q_cc04h & sv_q_cc04h & fhw_cc04h);
   assign hf0_cc04h = |(sv_q_cc04h & hd_q_cc04h) && af0_cc04h;
   assign af_cc04h = |ch_cc04h;
@@ -2476,11 +2485,14 @@ module dcu_bctl #(
       hd_q_cc04h   <= '0;
       fpw_q_cc04h   <= '0;
       fl2_q_cc04h  <= 1'b0;
+      fl2p_q_cc04h <= 1'b0;
       vt_q_cc04h   <= 1'b0;
       vtm_q_cc04h  <= 1'b0;
+      vtd_q_cc04h  <= 1'b0;
       vtc_q_cc04h  <= 1'b0;
       fu_q_cc04h   <= 1'b0;
       gfa_q_cc04h  <= 1'b0;
+      gfam_q_cc04h <= 1'b0;
       gfs_q_cc04h  <= 1'b0;
       ftfe_q_cc04h <= 1'b0;
     end else begin
@@ -2491,11 +2503,14 @@ module dcu_bctl #(
                          (hd_q_cc04h[f] || sdt_cc04h[f] >= WTS'(KH));
       fpw_q_cc04h   <= (fpw_q_cc04h | sn_cc04h) & ~vn_cc04h;
       fl2_q_cc04h  <= fl_q_cc04h;
+      fl2p_q_cc04h <= fl_q_cc04h;
       vt_q_cc04h   <= tk_cc04h;
       vtm_q_cc04h  <= tk_cc04h;
+      vtd_q_cc04h  <= tk_cc04h;
       vtc_q_cc04h  <= tk_cc04h;
       fu_q_cc04h   <= vt_q_cc04h && hv_cc04h;
       gfa_q_cc04h  <= tf_cc04h;
+      gfam_q_cc04h <= tf_cc04h;
       // (stale marks on the confirmed grant alone, never the offer: a spare
       // read marks nothing; DI-73, MA rev 240)
       gfs_q_cc04h  <= MCMARK ? wf_en_cc04h && tpf_cc04h : tf_cc04h;
@@ -2702,7 +2717,8 @@ module dcu_bctl #(
   logic af0m_cc04h;
   assign af0m_cc04h = |(hp_q_cc04h & sv_q_cc04h &
                         ((tsl_q_cc04h & {NFW{vtm_q_cc04h && hvm_q_cc04h}}) | hw0_q_cc04h));
-  assign mc_cc04h  = bf_cc04h && af0m_cc04h && (|(sv_q_cc04h & hd_q_cc04h) || !fp_q_cc04h);
+  assign mc_cc04h  = !((gn_q_cc04h && !drop_q_cc03h && am_q_cc04h) || gq_q_cc04h ||
+                       gr_q_cc04h || gx_q_cc04h || gfam_q_cc04h) && af0m_cc04h && (|(sv_q_cc04h & hd_q_cc04h) || !fp_q_cc04h);
   assign mw_cc04h  = gfd_q_cc04h;
   assign ms_cc04h  = wms_q_cc04h;
   assign mwy_cc04h = wmw_q_cc04h;
