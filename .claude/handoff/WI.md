@@ -28,7 +28,21 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Read register rows via `register-reader`; red gates via `gate-triage`.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
-## Next, in order (WI tab rev 96, 2026-12-11)
+## Next, in order (newest first; WI tab rev 109, WA rev 160)
+- GATE: bce8ceee5's gate went red ONLY on rau_admit NGD-1 26.1 (hth_q <- in_q;
+  the IN-29 wire reorder moved ABC). Fixed b405264b8 (a select per hth copy,
+  22.8; kph/kv caps dropped from rtl/ngd-ratchet.json, as the check demands).
+  Stacked on it: steps 71-74, batch join (WA re:WI-65 (16)), step 78. Push
+  that stack via gate-push; tell IN in the WI tab that kph/kv caps left the
+  ratchet (FLOW_BASELINE in check-ngd.py may keep them; a cap below base is ok).
+- Local branch wi-step77 (in $S/de): step 77 (ord on the registered rdy/isq)
+  is a PROPOSAL in re:WI-65 (18); never push it before WA rules.
+  Timing at 77+78: 33.3 flop-flop; worst ifmc_q <- cst_q (the ifmn OR of all
+  decisions, dmd -> act chain), c1pbq 29.1, wanted_D 28.1. No ngd.json until 25.
+  Probe tool $S/g5/dbg.py: kendl is not a net (time33 failed on it).
+- re:WI-65 (17) posted (batch join done, contend 30010/32429/40086 = old).
+
+## Older (WI tab rev 96)
 - WA re:WI-65 (14) rev 159 (task 17 accepted functionally). TO DO, in order:
   (a) ifm_q: one registered vector, next = OR of each in-flight flop's next,
   (* keep *) copies per picker group; pkon off ifm. (b) freshness per
