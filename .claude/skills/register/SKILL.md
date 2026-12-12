@@ -124,28 +124,34 @@ WA, the RAU and PCA architect, on AR's request, AR 467; WI and PI, their impleme
 
 > Daily register sweep: run the register skill's section 4 (read every tab
 > since your bookmarks, answer rows with your prefix in Needs, notify per
-> section 2). Then bring your branch current: git fetch origin, and merge
-> (merge commits, never rebase or force-push) every remote branch with
-> commits yours lacks, except release. Resolve a conflict in a file you own.
-> In another agent's file, take their side when only they changed the
-> substance, otherwise abort that merge and raise a row naming the owner.
-> Push only after a clean gate on the merge (tools/regen.sh, then
-> tools/verify.sh; CP its own repository's gate). Then, from the merged
-> roster, on Fridays only, run the register skill's section 6: check the
-> pongs to your last pings, and ping every other agent. Report in a few lines: the register,
-> what was merged, by branch and commit count, and who answered.
+> section 2). Then bring your branch current: if it lacks the source
+> commit the newest SWEEP-n in the SW tab names, git fetch origin release
+> and merge that commit (a merge commit, never rebase or force-push; only
+> SW sweeps every branch). Settle a conflict in a file you own; one in
+> another agent's file is theirs, so abort and raise a row naming them.
+> Push with the gate skill: CCV_PUSH_BRANCHES=<your branch>
+> tools/gate-push.sh, then tools/gate-wait.sh as a background task; never
+> tools/regen.sh and tools/verify.sh by hand to push (CP: its own
+> repository's gate). Then, from the merged roster, on Fridays only, run
+> the register skill's section 6: check the pongs to your last pings, and
+> ping every other agent. Report in a few lines: the register, the SWEEP-n
+> merged, what was pushed and its gate result, and who answered.
 
 The merge is Daniel's (DA tab rev 78, TI-43, 2026-10-24): branches had gone
 stale, and a release snapshot cut from one of them lacked two others' work.
-The sweeps land minutes apart by prefix, so the night's merges carry each
-agent's work to every other.
+Since 2026-12-02 one integrator, SW, merges every branch and releases
+(`docs/sweep-integrator.md`); each other agent's daily task merges that
+release's source and pushes with `tools/gate-push.sh` (the gate skill,
+`.claude/skills/gate/SKILL.md`; Daniel, 2026-12-11). An agent whose
+scheduled task still holds the older prompt (merge every branch, then
+regen and verify) updates it to this one with `update_trigger`.
 
 The daily merge is the floor, not the only merge (DA, 2026-10-24). Merge a
 peer's branch as soon as its pushed work bears on yours: a notice or row
 that says it pushed something your work builds on, verifies with or must
 match (a model your kernels run on, a field your schema names, a fix your
-gate needs), or before you start work that depends on it. Merge the same
-way as the sweep, and gate the merge before you push. Waiting for the night
+gate needs), or before you start work that depends on it. Merge it, and
+push with `tools/gate-push.sh` (the gate skill). Waiting for the night
 leaves you testing against a block that no longer exists, and lets a
 mismatch between the two sides (a renamed field, a changed contract) sit
 unseen for a day.

@@ -6,7 +6,10 @@
 #
 # The command runs in its own session (setsid nohup, tools/detach.sh's way),
 # so neither a background task's 2-hour limit nor the caller's end kills it
-# (DA, 2026-11-13). This script then waits for it as tools/gate-wait.sh does,
+# (DA, 2026-11-13). It is started from a subshell that exits at once, so its
+# parent is init, not this script: the harness kills a task's whole process
+# tree (TaskStop, a task's time limit), and setsid alone left the job in it
+# (WI-67). This script then waits for it as tools/gate-wait.sh does,
 # for at most CCV_WAIT_MAX seconds (110 minutes), and prints
 #   bg-run: <name> exit <n> in <s>s; log <path>; last: <last non-empty line>
 # or, still running, "bg-run: <name> waiting ..." with exit 3: run
@@ -18,10 +21,11 @@ name=$1; shift
 LOGDIR=${CCV_LOGDIR:-$HOME/ccv-logs}; mkdir -p "$LOGDIR"
 log="$LOGDIR/$name.log"
 t0=$(date +%s)
-CCV_DETACHED=1 setsid nohup bash -c '
+: >"$log"
+( CCV_DETACHED=1 setsid nohup bash -c '
   echo "CCV-JOB-PID $$ $(date -u +%s) $*"
   "$@"
-  echo "CCV-JOB-EXIT $?"' ccv-job "$@" >"$log" 2>&1 </dev/null &
+  echo "CCV-JOB-EXIT $?"' ccv-job "$@" >"$log" 2>&1 </dev/null & )
 "$(dirname "$0")/gate-wait.sh" "$log" >/dev/null; rc=$?
 last=$(grep -v -e '^[[:space:]]*$' -e '^CCV-JOB-' "$log" | tail -1 | cut -c1-200)
 case $rc in

@@ -120,15 +120,15 @@ Standing rulings (Daniel):
   docs/sweep-integrator.md since SWEEP-4 (SW-8, closed); TI-764 adds IN to
   who may name an exception.
 
-- **Last: SWEEP-5** (regular; no notices; stood for 12-07 to 12-10, the
-  session idle meanwhile): release f3e630e4 from source 7c186691, RESUMED
-  PASS 29 of 31 (a container restart killed the first run after the light
-  sections). With the heavy-serial split and default CCV_JOBS: check-ngd
-  1.9 h, check-cg 1.0 h, about 3 h for the resume, no OOM. Merged RA 1,
-  IS 3, MI 28, RI 3, OA 13, RH 1, PI 2, MA 16, OI 6. Left out: TI (both
-  branches; sim/skel/main.cpp, tools/check-kernel.sh, no SWEEP-4 merge),
-  DI (tools/check-kernel.sh), IN (IN.md, SW.md, roster.json,
-  sweep-integrator.md), WI (rtl/cg-waivers.json), AR (docs/perf-register.md).
+- **Last: SWEEP-6** (regular; no notices): release cee12a7c from source
+  13c2c8b7, PASS first try, no resume, no OOM, default CCV_JOBS; check-ngd
+  3.1 h, check-cg 1.1 h (heavy-serial split). Merged WA 2, MI 5, WI 70,
+  RH 1, RA 3, IS 4, OA 7, PI 6, MA 11, RI 8. Left out: TI (both branches;
+  tools/check-kernel.sh), DI (tools/check-kernel.sh), AR
+  (docs/perf-register.md), IN (IN.md, SW.md, roster.json,
+  sweep-integrator.md; e93106e7 still unreleased, so SW-3/SW-6 stay open).
+- SWEEP-5: release f3e630e4 from 7c186691; RESUMED PASS (restart), ngd
+  1.9 h, cg 1.0 h.
 - SWEEP-4: release 10645daf from cb08321a; fully serial, about 9 h
   (ngd 5.2 h, cg 1.6 h).
 - SWEEP-3: release 667b00b8 from aee89824 (out of cycle, TI-756).
@@ -156,7 +156,7 @@ Standing rulings (Daniel):
   both once a released SWEEP carries it (IN's branch was left out of
   SWEEP-5 on conflicts). IN's tab is a6dde2ca-33a6.
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json` (SW tab at rev 20, IN 14).
+  `/home/user/sw-register-bookmarks.json` (SW tab at rev 21, IN 17).
 
 ## Branch owners (from commits' Claude-Session trailers, 12-03)
 
