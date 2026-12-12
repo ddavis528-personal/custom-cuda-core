@@ -42,19 +42,17 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 ## Open work, most urgent first
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
    several streams a page (MRU near-match), tolerance S1 0.2% cm128 0.5% EN0 exact + stream@300 0.5%.
-   DI-207 (.388261, rev 255) answered. nx (ungated, scratch DI-main): 0c498d2b8 PF_ENV default 0
-   (S1 identical), ff0e32874 CCV_DCU_PF_TRAIN_SLOTS. WAIT: MA's 6cc30ebfb (PfConfig::expand) not on
-   any branch yet -> merge, add CCV_DCU_PF_EXPAND env line, set model defaults to RTL form
-   (RATE1 FIFO0 LAT1 EXPAND1, slots per MA's stream@300 run). Asked MA to split Pf::onUse (count vs train).
-   dcu_pf_st PLAN (stream table, 32 entries: v, page 32b, last 9b, next 9b, stride 4b s, conf 2b;
-   age matrix for MRU/LRU). tin must also give a lead (pv_cc06h, from its flops) so st captures
-   the 07 payload under its own flop (CG-5). Stage A (08): page match pm[i], d[i]=li-last[i] (10b),
-   flopped; forward: same page as the event now in B -> the entry B writes (wsel) is the match,
-   d against B's li. Stage B (09): near from d and the CURRENT stride (miss: d!=0,|d|<=smax; use:
-   stride!=0, same sign or d==0), hit=pm&near, MRU pick via age matrix, else victim (first invalid
-   below STREAMS_USED, else LRU) on a miss; per-entry update in parallel (only sel global); trigger
-   to the sequencer flopped at C (10): entry, page, from, next, stride. Sequencer owns next and
-   writes it back (shape depends on MA's PfConfig::expand at 6cc30ebfb).
+   nx (ungated, scratch DI-main): PF_ENV default 0, CCV_DCU_PF_TRAIN_SLOTS, merge of MA 6bbb1b86d +
+   CCV_DCU_PF_EXPAND env line (4bea3e016; skel + dcu tests pass). S1: EXPAND=1 +0.023%, RTL form
+   (RATE1 FIFO0 LAT1 EXPAND1) +0.037%, worst transp4 +2.31% (/root/ccv-logs/pfexp, scratchpad/pfexp.sh).
+   Model defaults -> RTL form once MA runs stream@300 (asked in DI-208).
+   dcu_pf_st BUILT on branch gate-scratch/DI-pfst (bb8c7ad69, local branch di-pfst in nx): A/B/C
+   pipeline, C per-entry update (AND-OR holds, one gate group per entry), trigger at cc11
+   (tv/trep/te/tpg/tfrom/tnext/tst), 24.1 NGD, cg 8 single flops in allowance, bench pf_st_tb
+   (seeds 1-2, control nofwd), run-rtl entries. BLOCKED for the gate: CCV-L23 draft
+   rtl/dcu/dcu_pf_st.feedback.json needs MA's signature, and pm<-pg_q / ds<-last_q bypasses need
+   IN's form (DI-208, rev 256). NEXT: dcu_pf_tin lead output (el = pv, its flops) for st's
+   el_cc06h; the sequencer (owns next; table's tnext seeds it), bank queues, bctl offer at G.
 A0. Prefetcher RTL (PF-62). No cycle-level spec: DI-204 (rev 252) proposes the form to MA
    (dcu_pf + dcu_pfcfg; pf bits in btag/mshr; train 1/cycle a cycle+ late; 2-stage table;
    sequencer 1 candidate/cycle; head offered to bctl at G) and asks (3) expansion pricing
@@ -149,7 +147,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-207 (.388261, rev 255, to MA). MA 539. DI-204 .383455 (rev 252). DI 253.
+DI tab last row DI-208 (.390049, rev 256, to MA, IN). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
