@@ -32,12 +32,11 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    NEXT after the gate: measure rename NGD (carry-select) and ce_oc; if rename <=25 write OI row to OA
    (carry-select instead of P1, ren2, Rename 1 flops); build L1 RTL (RS late vector registered,
    two-stage count) once RH prices; then merge oa640 into pf55 and re-measure RS 27.2.
-4. Piece (b) IN PROGRESS in wt-oa640, uncommitted until benches pass (bg-run runrtl-b = full
-   test/ooe/run-rtl.sh): RS outputs vel_o (valid & el, two edges after the payload write),
+4. Piece (b) BUILT in wt-oa640 (ede668f2d, 2bef3ad19); full run-rtl.sh PASS (runrtl-b4): RS outputs vel_o (valid & el, two edges after the payload write),
    emp_o (MIU emp copy emx, ~emx; RCU ones), slot_o (payload tag LSA), alloc_o (|req_en); select
    takes emp_cq03h [N] instead of N*N dep (sched semp_cq03h, budget key renamed); age OFF/WI
    params, alloc_l per port (rename req), gnt_idx WI wide; ccv_ooe wires them all, 16 tp ports
-   removed (tp.txt 211->195); run-rtl/cg-build pass OFF/WI. Then commit, check-cg el DCGE,
+   removed (tp.txt 211->195); run-rtl/cg-build pass OFF/WI. NEXT (after the gate): check-cg el DCGE, NGD rs/sched/age,
    row to OA for (b). Maybe trio driven by RS vel/semp/slot with an early-el control.
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
