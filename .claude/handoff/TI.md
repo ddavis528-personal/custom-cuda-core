@@ -103,32 +103,25 @@ background `while pgrep` wait.
 - IMPL_PINS: later lines win, so miu=model lines go before the
   dcu=model,miu=model pair lines. Scans need check-kernel's RAU exports
   (CCV_RAU_DEMOTE=off RULE=evict CONCURRENT=0 MIG_MAX=64).
+- LANDED 76bf7689/20782582 (TI-786: OA 463 credit wait, MI-11, pc_kept launch
+  lines), b3bf478f (TI-787: compiler pin release 5979d07, gen-oracle
+  -barriers; oracles unchanged), d7ad4d91 (TI-788: DI's 47dcc519c merged,
+  DI-195 dcu-pf-late-keeps-count on gather, CRU writes DCU PF settings +
+  CCV_CRU_CFG_PROBE / cru-cfg-no-write).
 - Pending, in order:
-  1. DI-195: once DI's 4d6254188 (MA-70 hook) is on ccr-5e4d6c70-n6402z,
-     merge; --break dcu-pf-late-keeps-count in sim/skel/main.cpp; control
-     gather CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1, caught on
-     '^CHECK dcu: bank [0-9]* counts [0-9]* prefetches in flight, [0-9]*
-     live \(MA-70\)' (DI: gather 3096; clean prints none).
-  1b. AR-512 / TI-783: once DI's DcuModel and dcu_p1 take
-     ccv_cru_dcu_cfg, the CRU stub writes the CCV_DCU_PF_* env settings
-     (PF_CTRL, SHAPE, LIMITS, THROTTLE; MA's map in the DCU tab) one at a
-     time after reset, nothing when none set; add a write-then-read control.
-     DI-196: DI's e82e04d9e (with 4d6254188, next DI gate) takes it in
-     DcuModel: 0x00 PF_CTRL, 0x01 PF_SHAPE, 0x02 PF_LIMITS, 0x03 PF_THROTTLE
-     (read back as held), 0x10-0x15 counters; dcu_p1 is MA's and must also
-     take it before CRU sends.
-  3. WI's PCA_LAG control once b5a971992 lands (atomkill
-     RAU model TB_LATENCY=1000 DEMOTE=mlc: LAG=3 fails 'the bound is 2',
-     LAG=2 clean); AR 513 heads-up: PI's fet_pca_mig 1-credit schema row
-     (with IN) not yet written; answer PI-1, 4, 8, 10, 12 (PI-5 done).
+  1. DI e70523520 (DI-203): CCV_DCU_PF default on. When it reaches TI
+     (sweep), rerun check-kernel; dcu=model IMPL_PINS may move. Asked DI/MA
+     (TI-788) whether DCU stops reading CCV_DCU_PF* now CRU writes them.
+  2. WI's PCA_LAG control once b5a971992 lands (atomkill RAU model
+     TB_LATENCY=1000 DEMOTE=mlc: LAG=3 fails 'the bound is 2', LAG=2 clean).
+  3. AR 513 heads-up: PI's fet_pca_mig 1-credit schema row (with IN).
+  4. TI-786 (1),(2) to OI: due-epoch-lost, pc_kept_restore recipes.
+  5. Answer PI-1, 4, 8, 10, 12.
 
 ## In flight / next (in this order)  (pruned 2026-12-12 against the code)
 1. Task 118, two gated pushes (brief: scratchpad task118-brief.md, or
    re-run an Explore over sim/skel/kernel.cpp class Rau and sim/rau):
-   a. Compiler pin bump to the newest of CP-90 27d18c6 / CP-91 125a7d5 /
-      CP-92 a12cf22 (tools/fetch-compiler.sh --bump; none in
-      build/compiler.git yet); gen-oracle.sh passes -barriers and
-      -shared-bytes from launch.txt (TI-691 (9)); stub kBarriers from it.
+   a. DONE b3bf478f (pin 5979d07). Left: stub kBarriers from out/barriers.
    b. Stub RAU whole-CTA in-order admission (WA-2; rau-spec.md 167-176,
       model rau_core.cpp 1107-1230): contexts counted (32), CTA slots (8),
       age (CTA, warp_in_cta) for CCV_RAU_SLOT_ORDER, barrier-wait report
@@ -142,9 +135,7 @@ background `while pgrep` wait.
      demotion; OI's recipe needed, or it stays in OOE's unit bench.
    - pc_kept_restore (OA 469): no kernel reaches it; pc-kept-lost is
      unit-bench only (ooe_test.cpp:2775).
-   - store-answer-before-merge (task 139, DI): no kernel merges a store
-     into a fill (dcu_merged 0 on all 73); DI's dcu_test covers it, or DI
-     names a kernel/knob; then add it to main.cpp's --break list.
+   - store-answer-before-merge: closed, dcu_test is its home (DI-202).
 4. RTL, verify before starting: AR 371 SPM banks; AR 392 PT base CSR
    (Q-50); AR 393; OI-187. Low: RA re:RI-46 (3) SFU kill variant; RA 148.
 Dropped as done: task 55 (76bf7689), task 66 launch half (76bf7689),
