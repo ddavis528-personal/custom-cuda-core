@@ -120,6 +120,14 @@ Standing rulings (Daniel):
   docs/sweep-integrator.md since SWEEP-4 (SW-8, closed); TI-764 adds IN to
   who may name an exception.
 
+- **Pending on release (IN-37, IN-35; Daniel 2026-12-12):** once a released
+  SWEEP carries 74d1b2335 (IN's branch; expected in SWEEP-8): after every
+  sweep gate, released or not, run the register route as the last step
+  (docs/sweep-integrator.md step 4, register skill ref/route.md:
+  register-reader route read, `notice.py route`, send what it prints, then
+  `--write`); fold the step into this file and say "the route runs" in that
+  SWEEP-n row (IN-38's agents wait for it). Same sweep: tier this handoff
+  per .claude/handoff/README.md (f60e924bb). SW has no Friday pings to drop.
 - **Last: SWEEP-7** (exception, IN-28; notices sent to all 16): IN's
   branch alone (d86b1142, Yosys 0.71 / read_slang, with TI's 0691569a5 and
   IN's e93106e7), every other branch in --skip. Release d9f2993b from
@@ -154,7 +162,7 @@ Standing rulings (Daniel):
   IN is session_01QPk2jw3NtEVZmPabxMgFrF on ccr-3b6f25a5-rzr9cy, tab
   a6dde2ca-33a6; it owns the gate, the flow and the fallback sweep (TI-764).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json` (SW tab at rev 25, IN 23).
+  `/home/user/sw-register-bookmarks.json` (SW tab at rev 26, IN 31).
 
 ## Branch owners (from commits' Claude-Session trailers, 12-03)
 
