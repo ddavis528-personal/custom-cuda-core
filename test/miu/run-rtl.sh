@@ -87,7 +87,7 @@
 #   miu_ids: test/miu/ids_tb.cpp, the DCU req_ids: quarter picks, releases
 #     and the id-to-entry table with its slice-2 pass bit and tag, control
 #     notag (an id keeps its previous pass bit, tag and lanes), nomask (its
-#     lanes alone), noline (its line alone; MA rev 312), and the
+#     lanes alone), noline (its line alone; MA rev 312), noent (an offer's entry; MA rev 497), and the
 #     re-asks (MI-85, MA rev 314): lose (a pending id read and released;
 #     rl_pend), starve (quarter 0's offer never picked; x_prog) and norr
 #     (the pick modelled as the lowest pending id, not round robin); and
@@ -160,6 +160,7 @@ control miu_ids nodrop
 control miu_ids notag
 control miu_ids nomask
 control miu_ids noline
+control miu_ids noent
 control miu_ids lose
 control miu_ids starve
 control miu_ids norr
@@ -207,6 +208,17 @@ control miu_pass norm
 control miu_pass bbva
 control miu_pass xorder
 control miu_pass xmask
+control miu_pass overpass
+control miu_pass overfirst
+# pass-over-pass (MA rev 497): the RTL built with the A1 gate among the
+# candidates off (CCV_CTL_PASS_OVER_PASS), the bench modelling the same; the
+# module's a1_fp assertion must fire.
+if test/miu/cg-build.sh miu_pass_pop "$B/miu_pass_pop" >"$B/miu_pass_pop.build.log" 2>&1 &&
+   ! "$B/miu_pass_pop/tb" >"$B/miu_pass_pop.log" 2>&1 && grep -q "TOP.miu_pass.a1_fp" "$B/miu_pass_pop.log"; then
+  say "miu_pass_pop control pass-over-pass" "caught"
+else
+  say "miu_pass_pop control pass-over-pass" "NOT CAUGHT ($B/miu_pass_pop.log)"; fail=1
+fi
 bench miu_lead test/miu/cg-build.sh miu_lead "$B/miu_lead" -- "$B/miu_lead/tb"
 control miu_lead used
 control miu_lead scale
