@@ -1653,15 +1653,21 @@ module dcu_bctl #(
     end
   end
   // dcu_bord's live bookings, flopped (DI-190 (C), MA rev 516): every
-  // booking is seen first by the G + 2 term (sg2v), so this group's enable
-  // is this module's own flops.
-  logic bk_en_cc04h;
-  assign bk_en_cc04h = rst_r01h || sg2v_q_cc04h || |bklq_q_cc04h;
+  // booking is seen first by the G + 2 term (sg2v), so these enables are
+  // this module's own flops. A booking's set changes only when it is made,
+  // in sg2v's cycle, so the sets load then alone (bks_en; the live bits'
+  // gate, open while any is live, changed on 42% of its cycles with the sets
+  // in it, CG-3); the live bits, 2 flops, follow every cycle one is live.
+  logic bk_en_cc04h, bks_en_cc04h;
+  assign bk_en_cc04h  = rst_r01h || sg2v_q_cc04h || |bklq_q_cc04h;
+  assign bks_en_cc04h = rst_r01h || sg2v_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
-    if (bk_en_cc04h) begin
+    if (bk_en_cc04h)
       bklq_q_cc04h <= rst_r01h ? 2'b00 : bkl_cc04h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (bks_en_cc04h)
       bksq_q_cc04h <= bks_cc04h;
-    end
   end
   // The flopped view never under-blocks: each booking dcu_bord holds live
   // now is in the G + 2 term or the flopped bookings.
@@ -1972,9 +1978,8 @@ module dcu_bctl #(
   (* keep *) logic vt_q_cc04h;         // a snapshot taken last cycle
   (* keep *) logic vtm_q_cc04h;        // vt and hv again, for mc's own cone (NGD-7)
   (* keep *) logic hvm_q_cc04h;
-  (* keep *) logic vtd_q_cc04h;        // and again for the grant's cone (ch, NGD-1)
+  (* keep *) logic vtd_q_cc04h;        // and again for the grant's cone (ch, NGD-1) and the no-park window's compares
   (* keep *) logic hvd_q_cc04h;
-  (* keep *) logic vtc_q_cc04h;        // its copy for the no-park window's compares (fanout)
   logic [NFW-1:0]  snt_q_cc04h;        // the slot F+2 took, its payload without one
   logic [NFW-1:0]  tsl_q_cc04h;        // for this slot
   logic [WR-1:0]   sns_q_cc04h;        // of this set
@@ -2178,7 +2183,7 @@ module dcu_bctl #(
     npv_cc04h[0] = |(vs_q_cc04h & ~sn_cc04h);
     npv_cc04h[3] = |(vs_q_cc04h & sn_cc04h);
     npv_cc04h[1] = |vs2_q_cc04h;
-    npk_cc04h[2] = pdec(sns_q_cc04h); npv_cc04h[2] = vtc_q_cc04h;
+    npk_cc04h[2] = pdec(sns_q_cc04h); npv_cc04h[2] = vtd_q_cc04h;
   end
   // np: an address {set, way} in the window. Every queue entry's and the
   // pending push's are compared in parallel, then the head candidates'
@@ -2489,7 +2494,6 @@ module dcu_bctl #(
       vt_q_cc04h   <= 1'b0;
       vtm_q_cc04h  <= 1'b0;
       vtd_q_cc04h  <= 1'b0;
-      vtc_q_cc04h  <= 1'b0;
       fu_q_cc04h   <= 1'b0;
       gfa_q_cc04h  <= 1'b0;
       gfam_q_cc04h <= 1'b0;
@@ -2507,7 +2511,6 @@ module dcu_bctl #(
       vt_q_cc04h   <= tk_cc04h;
       vtm_q_cc04h  <= tk_cc04h;
       vtd_q_cc04h  <= tk_cc04h;
-      vtc_q_cc04h  <= tk_cc04h;
       fu_q_cc04h   <= vt_q_cc04h && hv_cc04h;
       gfa_q_cc04h  <= tf_cc04h;
       gfam_q_cc04h <= tf_cc04h;
