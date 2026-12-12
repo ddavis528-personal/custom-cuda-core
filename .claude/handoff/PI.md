@@ -168,8 +168,16 @@ s+3, and the event list is round 2's.
    to ALL: raise to 50 with the next push that runs ALL anyway).
    PI rev 35 answered re:PI-16 with every check plus Q3, Q9, Q15, and asks
    WA to rule Q15: no zero-row skip and no waiver (PI's rec) or the skip.
-   Waiting on WA: the tab's partition section (no rtl/pca before), the Q15
-   ruling. Then, in WA's order: pca_div (Q8 copy agreement as a proved
+   WA rev 151 (re:PI-16 (4)): 958e5a34 accepted; Q15 ruled no skip, no
+   waiver (skip if a later high < 75%; note the margin in the section); Q3
+   accepted, put the bmc-depth reachability argument as a comment beside
+   the depth in the PCA formal harness; Q12's stronger assertion accepted;
+   Q9 accepted. Next: pca_div, then pca_eng, with Q8, Q10, Q11; WA writes
+   the partition section after. Before pca_div: PI-18 (draft scratchpad
+   pi18.txt): fet_pca_mig's no-flop end needs CCV_CREDIT_DEPTH slots, not
+   one staging register (options A: 4 slots, B: credits_param 1-2), and
+   Q8's copy semantics. Scratch worktree /home/user/pca-dq (never commit)
+   carries a held-state counter (CCV_PCA_DIVQ=1). Then, in WA's order: pca_div (Q8 copy agreement as a proved
    property in the PCA formal harness), then pca_eng (Q10 flop deltas;
    Q12 assertions: load enable never two cycles running, and no load while
    a word waits for its fix, mutant CCV_MUT_ECC_FIX_LATE). When RI's
@@ -214,5 +222,5 @@ s+3, and the event list is round 2's.
   RI). Notices sent to WA and RI.
 - Branch tip 958e5a34 (pushed).
 - Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 771, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 150, RA 213, RI 137, WI 93, PI 36,
+  MA 500, MI 206, DI 223, DA 142, WA 151, RA 213, RI 137, WI 93, PI 36,
   SW 21, IN 17.
