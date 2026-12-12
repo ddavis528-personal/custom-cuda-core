@@ -93,14 +93,26 @@ fi
 
 # -- Yosys: the synthesis view has every block and no checker ---------------
 if command -v yosys >/dev/null 2>&1; then
-  view() {   # $1 = defines, $2 = extra files; prints "<blocks> <checkers>"
-    yosys -p "read_verilog -sv -formal $1 $INC $PKG $2 $TOP; \
-              hierarchy -check -top ccv_top; select -list t:ccv_*" \
+  # read_slang (tools/ccv_slang.py, IN-24 (3)): the top read whole, every
+  # block, wrapper, checker and clock cell as a shell (an empty black box with
+  # its ports), so the top's own instances are what is counted. read_slang
+  # flattens what it elaborates; Verilator and Icarus above elaborate every
+  # body.
+  view() {   # $1 = defines (CCV_CHECK or none), $2 = extra files; prints "<blocks> <checkers>"
+    yosys -p "$(python3 - "$1" "$2 ${TOP% rtl/top/ccv_top.sv}" <<'PY'
+import sys
+sys.path.insert(0, "tools")
+import ccv_slang as c
+files = ["rtl/ccv_assert_pkg.sv", "rtl/top/ccv_top.sv"]
+print(c.read_cmd(files, "ccv_top", defines=sys.argv[1].split(),
+                 shells=c.shells(files, sys.argv[2].split())))
+PY
+); hierarchy -check -top ccv_top; select -list t:ccv_*" \
       2>&1 | awk '/^ccv_top\/u_/ {n++} /^ccv_top\/u_checkers$/ {c++}
                   END {print n+0, c+0}'
   }
   read -r nb nc <<<"$(view "" "")"
-  read -r nb2 nc2 <<<"$(view "-DCCV_CHECK" "$CHK")"
+  read -r nb2 nc2 <<<"$(view "CCV_CHECK" "$CHK")"
   if [ "$nb" = "45" ] && [ "$nc" = "0" ] && [ "$nc2" = "1" ]; then
     say "yosys: 45 blocks; checkers only under CCV_CHECK" "PASS"
   else
