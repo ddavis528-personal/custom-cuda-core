@@ -109,5 +109,14 @@ fbge one cycle stale when dt changes.
 - v37 (the pick's vector selects without hx: an order select's min is empty
   when its set is; exact): 29.4. The path: ifm (fanout, ~11) -> xq -> mins and
   |xq -> the selects -> a 32-way broadcast -> pick. trace2.py shows side inputs.
+- v38-42 (eaov from its own flop; rsq/rsp index the reserved warp's bit in
+  each event flop; the union min from the per-kind row terms aq/ap; pkon's
+  |cfp and |cap registered with the rows): 28.7-29.1, the pick 24.9.
+- v43 (the launch flag from the pick register: fnv = |(hpk_q & xqk_q), xqk_q
+  the queue set registered with the pick; exact): 27.3. Top: d1v_q from hpk_q
+  27.3 (pkr), hac from cap_v 27.3 (act), the pick from fbrw 26.8, fbc 25.7.
+- v44 (d1v the same way, |(hpk_q & ~xqk_q)): 28.0, the pick 28.7 through rcr;
+  dropped.
+- v45 (low32 of cfp_v and cap_v registered with the rows): act/hac off the list.
 Semantic changes since v20, for the model: fet_launch one cycle later (WA rev
 144, accepted); bu a cycle late (re:WI-65 (9)). Every other step is exact.

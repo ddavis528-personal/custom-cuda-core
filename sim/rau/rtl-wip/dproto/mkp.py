@@ -833,4 +833,79 @@ rep("""  wire [NW-1:0]  pick_ca02h = ({NW{sr_ca02h}} & fbrs_ca02h) | ({NW{su_ca0
 """  wire           vu_ca02h  = sb_ca02h & sxu_ca02h, vq_ca02h = sb_ca02h & sxq_ca02h, vp_ca02h = sb_ca02h & sxp_ca02h;
   wire [NW-1:0]  pick_ca02h = ({NW{sr_ca02h}} & fbrs_ca02h) | ({NW{vu_ca02h}} & mu_ca02h) | ({NW{vq_ca02h}} & mq_ca02h) |
                               ({NW{vp_ca02h}} & mp_ca02h) | ({NW{so_ca02h}} & mo_ca02h);   // one AND-OR; hx only for so (exact)""")
+
+# ---- step 38: ooe_alloc's valid as a scalar flop. Each event one-hot is
+# nonempty exactly when its decision's scalar is set (|fr1 = afr, |act1 = act,
+# |pick = hpkd), so eaov_q <= afr | act | hpkd equals |(hfr | hac | hpk) (exact),
+# and the credit select (aocr) leaves the 96-bit OR.
+rep("""    hpk_q_ca02h <= pick_ca02h;""", """    hpk_q_ca02h <= pick_ca02h;
+    eaov_q_ca02h <= afr_ca02h | act_ca02h | hpkd_ca02h;   // == |(fr1 | act1 | pick)""")
+rep("""  logic            eaov_s_ca02h, eapv_s_ca02h;""", """  logic            eaov_s_ca02h, eapv_s_ca02h, eaov_q_ca02h;""")
+rep("""    eaov_s_ca02h = |ao1h_ca02h;""", """    eaov_s_ca02h = eaov_q_ca02h;""")
+
+# ---- step 39: the scalar reductions off the mins' xq/xp nets. rsq/rsp index
+# the reserved warp's bit in each event flop (a mux per flop vector, not through
+# ifm); |xq and |xp read (* keep *) copies, so the mins' 32-way fanout of xq
+# is not on them (exact).
+rep("""  wire           rsq_ca02h  = |(fbrs_ca02h & xq_ca02h), rsp_ca02h = |(fbrs_ca02h & xp_ca02h);""",
+"""  wire           rfin_ca02h = hdm_q_ca02h[fbrw_q_ca02h] | hfr_q_ca02h[fbrw_q_ca02h] | hac_q_ca02h[fbrw_q_ca02h] |
+                              hpk_q_ca02h[fbrw_q_ca02h] | hbd_q_ca02h[fbrw_q_ca02h] | hd0_q_ca02h[fbrw_q_ca02h];
+  wire           rsq_ca02h  = eqb_ca02h[fbrw_q_ca02h] & !rfin_ca02h, rsp_ca02h = epb_ca02h[fbrw_q_ca02h] & !rfin_ca02h;
+  (* keep *) wire [NW-1:0] xqr_ca02h = eqb_ca02h & ~ifm_q_ca02h;
+  (* keep *) wire [NW-1:0] xpr_ca02h = epb_ca02h & ~ifm_q_ca02h;""")
+rep("""  wire           hx_ca02h   = (lcr_ca02h & (|xq_ca02h)) | (rok_ca02h & (|xp_ca02h));""",
+"""  wire           hx_ca02h   = (lcr_ca02h & (|xqr_ca02h)) | (rok_ca02h & (|xpr_ca02h));""")
+rep("""  wire           anq_ca02h = |xq_ca02h, anp_ca02h = |xp_ca02h;""",
+"""  wire           anq_ca02h = |xqr_ca02h, anp_ca02h = |xpr_ca02h;""")
+
+# ---- step 40: the union min from the per-kind row terms. aq[c] = |(xq & m[c])
+# and ap[c] = |(xp & m[c]) are the queue and park mins' own terms; mu =
+# (xq | xp) & ~(aq | ap); lxu = |(xq & ~aq & ~ap), rxu = |(xp & ~aq & ~ap)
+# (exact; no xu net).
+rep("""  wire [NW-1:0] mq_ca02h = mmin(xq_ca02h, ordf_ca02h);
+  wire [NW-1:0] mp_ca02h = mmin(xp_ca02h, ordf_ca02h);
+  wire [NW-1:0] mu_ca02h = mmin(xq_ca02h | xp_ca02h, ordf_ca02h);""",
+"""  logic [NW-1:0] aq_ca02h, ap_ca02h;
+  always_comb for (int c = 0; c < NW; c++) begin
+    aq_ca02h[c] = |(xq_ca02h & ordf_ca02h[c*NW +: NW]);
+    ap_ca02h[c] = |(xp_ca02h & ordf_ca02h[c*NW +: NW]);
+  end
+  wire [NW-1:0] mq_ca02h = xq_ca02h & ~aq_ca02h;
+  wire [NW-1:0] mp_ca02h = xp_ca02h & ~ap_ca02h;
+  wire [NW-1:0] mu_ca02h = (xq_ca02h & ~aq_ca02h & ~ap_ca02h) | (xp_ca02h & ~aq_ca02h & ~ap_ca02h);""")
+rep("""  wire           lxu_ca02h = |(mu_ca02h & xq_ca02h), rxu_ca02h = |(mu_ca02h & xp_ca02h);""",
+"""  wire           lxu_ca02h = |(mq_ca02h & ~ap_ca02h), rxu_ca02h = |(mp_ca02h & ~aq_ca02h);   // xq, xp disjoint""")
+
+# ---- step 41: pkon's ORs as named nets (step 42 registers them; keep alone did
+# not stop ABC building |cfp from low32's prefix chain) (exact).
+rep("""  wire          afr0_ca02h = aocr_q_ca02h[0] & (|cfp_v_ca02h);""",
+"""  wire          afr0_ca02h = aocr_q_ca02h[0] & cfpa_ca02h;""")
+rep("""  wire          act0_ca02h = aocr_q_ca02h[0] & syl_ca02h & (|cap_v_ca02h);""",
+"""  wire          act0_ca02h = aocr_q_ca02h[0] & syl_ca02h & capa_ca02h;""")
+rep("""  wire          wfr0_ca02h = aocr_q_ca02h[0] & (|cfp_v_ca02h);""",
+"""  wire          wfr0_ca02h = aocr_q_ca02h[0] & cfpa_ca02h;""")
+
+# ---- step 42: pkon's ORs registered with the rows (mkd.py registers the
+# apply's nets): cfpa_D = |cfp_v_D, capa_D = |cap_v_D (exact).
+rep("""  // ======== the cycle's decisions, on V""", """  wire cfpa_ca02h = |cfp_v_ca02h;   // registered by mkd.py: |cfp_v_D
+  wire capa_ca02h = |cap_v_ca02h;
+  // ======== the cycle's decisions, on V""")
+
+# ---- step 43: the launch flag from the pick register. The pick is one-hot
+# and the queue set is disjoint from the park and provisional sets (and a
+# reserved pick is a launch exactly when it is queued), so pkl == |(pick & xq):
+# fnv = |(hpk_q & xqk_q), xqk_q the queue set registered with the pick (exact).
+rep("""  wire fnv_ca02h = fnv_q_ca02h;""", """  logic [NW-1:0] xqk_q_ca02h;
+  wire fnv_ca02h = |(hpk_q_ca02h & xqk_q_ca02h);   // == the last cycle's pkl""")
+rep("""  always_ff @(posedge rau_core_clk) fnv2_q_ca02h <= fnv_q_ca02h;""", """  always_ff @(posedge rau_core_clk) fnv2_q_ca02h <= fnv_ca02h;""")
+rep("""  always_ff @(posedge rau_core_clk) begin fnv_q_ca02h <= pkl_ca02h; d1v_q_ca02h <= pkr_ca02h; end""",
+"""  always_ff @(posedge rau_core_clk) begin xqk_q_ca02h <= xq_ca02h; d1v_q_ca02h <= pkr_ca02h; end""")
+# ---- step 45: the lowest free and alloc candidates registered with the rows
+# (mkd.py registers the apply's nets): fpk1_D = low32(cfp_v_D), apk1_D =
+# low32(cap_v_D), so afr, wac and act start from a flop, not the prefix (exact).
+rep("""  wire [NW-1:0] fpk1_ca02h = low32(cfp_v_ca02h);\n""", "")
+rep("""  wire [NW-1:0] apk1_ca02h = low32(apk_ca02h);            // AC's candidate, before its grant\n""", "")
+rep("""  wire capa_ca02h = |cap_v_ca02h;\n""", """  wire capa_ca02h = |cap_v_ca02h;
+  wire [NW-1:0] fpk1_ca02h = low32(cfp_v_ca02h);   // registered by mkd.py: low32(cfp_v_D)
+  wire [NW-1:0] apk1_ca02h = low32(cap_v_ca02h);   // AC's candidate, before its grant\n""")
 open(out, "w").write(s)
