@@ -36,6 +36,7 @@
 #define CCV_DCU_CORE_H
 
 #include "ccv_params.h"
+#include "dcu_pf.h"
 
 #include <algorithm>
 #include <array>
@@ -43,6 +44,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -253,6 +255,9 @@ struct Config {
   /// CCV_DCU_ORDER_SET (MA rev 446, DI-136): the RTL's same-line order
   /// compares a lead's set, not its line; on, the model blocks as the RTL
   /// would (a same-set lead of another line waits too), to price it.
+  /// MA's prefetcher (PF-62, MA-70; sim/dcu/dcu_pf.h): off, the core holds
+  /// none and calls none (DI-191: bit-exact).
+  PfConfig pf;
   bool order_set = false;
   /// CCV_DCU_ORDER_STALE (MA, DI-186, rev 510): dcu_bord gives dcu_bctl's pick
   /// a same-line order mask from flops, a cycle old. It only over-blocks: an
@@ -393,6 +398,7 @@ private:
     int rsv = -1;   ///< the fill entry that chose it as victim, until its write (W)
     bool fvalid = false;   ///< dcu_bctl's fold valid bit (tracks valid; part 4's CHECK)
     uint64_t fill_t = 0;   ///< the cycle a fill (or an install) last wrote it (MA rev 447)
+    bool pf = false;       ///< a prefetch filled it, no demand used it yet (MA-70)
   };
   std::vector<Way> l1_;
   uint64_t tick_ = 0;
@@ -581,6 +587,7 @@ private:
     bool pcancel = false;    ///< a probe took its unlaunched writeback (part 4, AR-409)
     bool vnofree = false;    ///< its pick found no free way once (DI-43's bound then is not its)
     uint64_t vno_at = 0;     ///< the cycle its pick first found no free way (DI-158: the pin-out wait)
+    bool pf = false;         ///< a prefetch's, no demand merged yet (MA-70)
   };
   static Miss newMiss(MK k, uint64_t line, std::vector<Req> reqs, const Line &wb) {
     Miss m;
@@ -591,6 +598,12 @@ private:
     return m;
   }
   std::map<unsigned, Miss> miss_;
+  // ---- MA's prefetcher (MA-70): held only when Config::pf.en ------------
+  std::unique_ptr<Pf> pf_;
+  std::deque<std::pair<uint64_t, MlcReq>> pf_mlc_;   ///< prefetches' requests, last in the pick
+  std::vector<unsigned> pf_out_;                     ///< a bank's prefetches in flight
+  void pfTick();   ///< idle bank cycles: tag checks and miss buffers
+  template <class F> void pfCall(F f) { if (pf_) f(*pf_); }
   std::set<unsigned> free_ids_;
   /// Miss buffer ids are offered a cycle ahead (spec DCU tab rev 110; MA-34,
   /// DCU tab rev 147: one dcu_mshr a bank, 16 entries, req_id {bank, entry}).

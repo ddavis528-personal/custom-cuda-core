@@ -139,6 +139,24 @@ private:
     // The RTL's forms, the defaults since MA rev 516 (DI-190 (iv)); each 0
     // form stays a comparison knob.
     c.order_set = envU("CCV_DCU_ORDER_SET", 1) != 0;   // MA rev 446 (2): the RTL's set compare
+    // MA's prefetcher (PF-62, MA-70; sim/dcu/dcu_pf.h), off by default.
+    c.pf.en = envU("CCV_DCU_PF", 0) != 0;
+    if (const char *v = std::getenv("CCV_DCU_PF_MODE")) c.pf.next_line = std::string(v) == "nl";
+    c.pf.streams = envU("CCV_DCU_PF_STREAMS", c.pf.streams);
+    c.pf.degree = envU("CCV_DCU_PF_DEGREE", c.pf.degree);
+    c.pf.distance = envU("CCV_DCU_PF_DISTANCE", c.pf.distance);
+    c.pf.train = envU("CCV_DCU_PF_TRAIN", c.pf.train);
+    c.pf.stride_max = envU("CCV_DCU_PF_STRIDE_MAX", c.pf.stride_max);
+    c.pf.reserve = envU("CCV_DCU_PF_RESERVE", c.pf.reserve);
+    c.pf.inflight = envU("CCV_DCU_PF_INFLIGHT", c.pf.inflight);
+    c.pf.queue = envU("CCV_DCU_PF_QUEUE", c.pf.queue);
+    if (const char *v = std::getenv("CCV_DCU_PF_PROMOTE")) c.pf.promote = std::string(v) != "0";
+    if (const char *v = std::getenv("CCV_DCU_PF_TRAIN_ST")) c.pf.train_st = std::string(v) != "0";
+    if (const char *v = std::getenv("CCV_DCU_PF_INSERT")) c.pf.insert_lru = std::string(v) != "mru";
+    c.pf.throttle = envU("CCV_DCU_PF_THROTTLE", c.pf.throttle) != 0;
+    c.pf.epoch = envU("CCV_DCU_PF_EPOCH", c.pf.epoch);
+    c.pf.acc_lo = envU("CCV_DCU_PF_ACC_LO", c.pf.acc_lo);
+    c.pf.acc_hi = envU("CCV_DCU_PF_ACC_HI", c.pf.acc_hi);
     c.order_stale = envU("CCV_DCU_ORDER_STALE", 0) != 0;
     c.order_late = envU("CCV_DCU_ORDER_LATE", 1) != 0;   // DI-190 (A): the order compare flopped, the held lead's cycle wasted
     c.order_fifo = envU("CCV_DCU_ORDER_FIFO", 1) != 0;   // dcu_bctl's in-order hit FIFO with stores in it
