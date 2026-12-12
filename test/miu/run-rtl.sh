@@ -30,8 +30,10 @@
 #     every active group hit, the echo and lane-map reads, line selects),
 #     and a hitting pass's data on its memop's slot (merged per memop, the
 #     other memop yielding); controls partial (valid on any hit), nogroup
-#     (every lane on the lead slot), nomerge (a memop's second pass yields)
-#     and passslot (a pass's data on its lookup slot),
+#     (every lane on the lead slot), nomerge (a memop's second pass yields),
+#     passslot (a pass's data on its lookup slot) and mq-read-after-free (a
+#     pass's echo, A1 bits and lane map from its MQ entry, reused under it,
+#     not its record's copy; MI-187),
 #   miu_late: test/miu/late_tb.cpp, a record's completion (per slot the
 #     lowest done record, after a first pass's completion and with 2
 #     credits; mlc_miss over its passes, the echo by entry); controls
@@ -188,6 +190,7 @@ control miu_rsp partial
 control miu_rsp nogroup
 control miu_rsp nomerge
 control miu_rsp passslot
+control miu_rsp mq-read-after-free
 bench miu_late test/miu/cg-build.sh miu_late "$B/miu_late" -- "$B/miu_late/tb"
 control miu_late nobusy
 control miu_late nomlc

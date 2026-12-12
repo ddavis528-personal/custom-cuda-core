@@ -289,6 +289,10 @@ module miu_pass #(
 
   // ---- the state's registers (02) ------------------------------------------
   logic [NE-1:0]  pk_q_cm02h;                // last cycle's pick, one-hot
+  // Its copy for the reads of the picked entry (line, tag, kind,
+  // footprint): those are most of its loads, and kept apart they leave the
+  // pick's own masks and bb a short net (OI-362).
+  (* keep *) logic [NE-1:0] pkr_q_cm02h;
   logic           bb_q_cm02h;                // and the entry's pick the cycle before too
   (* keep *) logic pv_q_cm02h;               // and its valid
   logic [EW-1:0]  pe_q_cm02h;                // its entry
@@ -391,6 +395,7 @@ module miu_pass #(
   always_ff @(posedge miu_core_clk) begin
     if (pk_en_cm02h) begin
       pk_q_cm02h  <= rst_r01h ? '0 : pn_cm02h;
+      pkr_q_cm02h <= rst_r01h ? '0 : pn_cm02h;
       px_q_cm02h  <= rst_r01h ? '0 : xn_cm02h;
       xgo_q_cm02h <= rst_r01h ? '0 : xn_cm02h;
       bb_q_cm02h  <= !rst_r01h && (|(pn_cm02h & pk_q_cm02h));
@@ -417,11 +422,11 @@ module miu_pass #(
     a = '0; n = '0; g = '0; m = '0;
     pkd_cm02h = '0;
     for (int e = 0; e < NE; e++) begin
-      a |= {AW{pk_q_cm02h[e]}} & va_cm01h[e*AW +: AW];
-      n |= {AW{pk_q_cm02h[e]}} & vn_cm01h[e*AW +: AW];
-      g |= {TW{pk_q_cm02h[e]}} & tg_cm01h[e*TW +: TW];
-      m |= {TW{pk_q_cm02h[e]}} & tn_cm01h[e*TW +: TW];
-      pkd_cm02h |= {KW{pk_q_cm02h[e]}} & kd_cm01h[e*KW +: KW];
+      a |= {AW{pkr_q_cm02h[e]}} & va_cm01h[e*AW +: AW];
+      n |= {AW{pkr_q_cm02h[e]}} & vn_cm01h[e*AW +: AW];
+      g |= {TW{pkr_q_cm02h[e]}} & tg_cm01h[e*TW +: TW];
+      m |= {TW{pkr_q_cm02h[e]}} & tn_cm01h[e*TW +: TW];
+      pkd_cm02h |= {KW{pkr_q_cm02h[e]}} & kd_cm01h[e*KW +: KW];
     end
     // A re-ask's, from its quarter's offer (miu_ids holds it while picked).
     for (int k = 0; k < NS; k++) begin
@@ -442,7 +447,7 @@ module miu_pass #(
   always_comb begin
     logic [NS-1:0] f;
     f = '0;
-    for (int e = 0; e < NE; e++) f |= {NS{pk_q_cm02h[e]}} & fp_q_cm02h[e*NS +: NS];
+    for (int e = 0; e < NE; e++) f |= {NS{pkr_q_cm02h[e]}} & fp_q_cm02h[e*NS +: NS];
     for (int k = 0; k < NS; k++)
       for (int e = 0; e < NE; e++)
         f |= {NS{px_q_cm02h[k] && xe_cm01h[k*EW +: EW] == EW'(e)}} & fp_q_cm02h[e*NS +: NS];
