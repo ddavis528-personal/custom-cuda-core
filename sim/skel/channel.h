@@ -220,7 +220,20 @@ public:
       : s_(s), depth_(depth), credits_(depth),
         promised_(s.src().cur.payload.size()) {}
 
-  bool canSend() const { return credits_ != 0 && !s_.src().cur.stall; }
+  /// A launch needs a credit and no stall. In the COMB form a credit
+  /// arriving this cycle counts (RI-104): the RTL's COMB sender spends it
+  /// the cycle it returns. The REG form, every other end's, waits a cycle.
+  bool canSend() const {
+    return (credits_ != 0 || (comb_ && s_.src().cur.credit)) && !s_.src().cur.stall;
+  }
+
+  /// The channel's sending end is the COMB form (params/links.json
+  /// credit_form; RI-104). Set once, when the slot is built.
+  void combSend() { comb_ = true; }
+  bool comb() const { return comb_; }
+  /// A credit lands this cycle (PI-15): a COMB sender's core counts the
+  /// credits it holds plus this one, which canSend() cannot give it.
+  bool creditLanding() const { return s_.src().cur.credit; }
 
   /// The channel's declared credit exemption (schema credit_exempt; AR 436,
   /// TI-619): payload bits [lsb +: width] equal to `value`. Set once, when
@@ -272,8 +285,9 @@ public:
       if (s_.has_lead && !s_.late_lead)
         s_.src().nxt.payload.mergeFrom(msg, s_.lead_mask);
     }
-    // Same accounting as the RTL reference: a credit arriving this cycle is
-    // not usable for a launch decided this cycle.
+    // Same accounting as the RTL reference. In the REG form a credit
+    // arriving this cycle is not usable for a launch decided this cycle; in
+    // the COMB form it is, and a spend nets against it the same way.
     if (spend && !s_.src().cur.credit)
       --credits_;
     else if (!spend && s_.src().cur.credit && ++credits_ > depth_)
@@ -310,6 +324,7 @@ private:
   uint64_t promised_tid_ = 0;
   uint64_t sent_ = 0, landed_ = 0;
   bool has_exempt_ = false;
+  bool comb_ = false;
   uint32_t ex_lsb_ = 0, ex_width_ = 0;
   uint64_t ex_value_ = 0;
   uint64_t exempt_sent_ = 0, bad_exempt_ = 0, over_credit_ = 0;

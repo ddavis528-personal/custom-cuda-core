@@ -2,10 +2,10 @@
   "module": "ccv_common_cr_src",
   "ports": {
     "want": {
-      "arrival": 7.0,
-      "by": "TI",
-      "date": "2026-11-28",
-      "why": "The named exception (Daniel, AR 415 (5) option A): at a flopped sending end want reaches the channel's valid, and at either end go, through ccv_common_cr_go, timed as the pair of port budgets: want at 7, go, valid_o and lead_o required at 12: the AND with avail and !stall is 2.2 NGD to valid_o, and 4.7 to an 8-bit lead_o (go's fanout to the lead's ANDs; AR 434 (2), unit cr_src_lead). The block's want logic from its own flops is held to 9 by the convergence of the level that instantiates it."
+      "arrival": 7.25,
+      "by": "IN",
+      "date": "2026-12-11",
+      "why": "Re-based to the Yosys 0.71 / read_slang flow (Daniel, 2026-12-07: the caps and budgets re-baselined to the new flow, once): rcu_mig's u_dm_src.want reads 7.2 there, 7.0 under Yosys 0.33, the RTL unchanged. Was 7.0 (TI, 2026-11-28): The named exception (Daniel, AR 415 (5) option A): at a flopped sending end want reaches the channel's valid, and at either end go, through ccv_common_cr_go, timed as the pair of port budgets: want at 7, go, valid_o and lead_o required at 12: the AND with avail and !stall is 2.2 NGD to valid_o, and 4.7 to an 8-bit lead_o (go's fanout to the lead's ANDs; AR 434 (2), unit cr_src_lead). The block's want logic from its own flops is held to 9 by the convergence of the level that instantiates it. At 7.25 the pair still fits: 7.25 + 4.7 to lead_o is 11.95, within its 12."
     },
     "lead_d": {
       "arrival": 10.0,

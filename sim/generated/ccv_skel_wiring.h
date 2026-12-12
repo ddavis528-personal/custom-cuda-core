@@ -675,6 +675,9 @@ inline constexpr ChanDesc kChans[] = {
   {66, "ccv_miu_ooe_cmpl_hint", Blk::MIU, Blk::OOE, 4, 16, 4, kF_ccv_miu_ooe_cmpl_hint, 1, false, 0, Order::kNone, -1, false, 2, -1, true, false, 4, 8192, false, 0, 0, 0u, 1, {0, 0, 0, 0}, {1, 0, 0, 0}},
 };
 constexpr unsigned kNumChans = 67;
+/// Per channel: its sending end is the COMB form (params/links.json
+/// credit_form; RI-104), a credit spendable the cycle it arrives.
+inline constexpr bool kChanCombSend[] = {false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false};
 
 /// Block INSTANCES: 45 of them. A multi-instance type's copies
 /// are contiguous.

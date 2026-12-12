@@ -156,6 +156,12 @@
       "by": "MA (MA rev 457, DI-149: dcu_rslot's lead sl and dcu_bctl's own-slot lead)",
       "date": "2026-12-04",
       "why": "Straight from its flop, which dcu_rslot captures in its own (CG-5)."
+    },
+    "fcnt_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 486, DI-175)",
+      "date": "2026-12-06",
+      "why": "dcu_mshr's fcnt_q_cc05h, straight from its flop (dcu_mshr.ngd.json: required 0), ORed across the banks here: a flop-to-flop port, arrival 0 (the DCU tab's rev 104 rule)."
     }
   }
 }

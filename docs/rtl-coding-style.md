@@ -21,7 +21,7 @@ Four layers, deliberately not one:
 
 | Layer | Covers | Why not the others |
 |---|---|---|
-| `tools/lint-rtl.py` | CCV-L01 … CCV-L29 below | Project rules. The central one (CCV-L08) is a *relationship* between a case selector and an assertion elsewhere in the file, which no stock rule set expresses. |
+| `tools/lint-rtl.py` | CCV-L01 … CCV-L30 below | Project rules. The central one (CCV-L08) is a *relationship* between a case selector and an assertion elsewhere in the file, which no stock rule set expresses. |
 | `verilator --lint-only` | width mismatches, inferred latches, unused and undriven signals, unsupported constructs | Already excellent at these. Reimplementing them would be strictly worse. |
 | The three tools themselves | anything that fails to parse | The tool-support intersection is narrow (Stage 1a), so "it compiles everywhere" is a real check, not a formality. |
 | `tools/check-cg.py` | CG-1 … CG-3, local clock gating (below), and MACRO-4, the array clock gates | Two of the three are measurements, not syntax: an enable's depth in a synthesised netlist and its efficiency in simulation. Lint sees neither. |
@@ -460,6 +460,28 @@ rule to its fixtures: two untagged nets refused, one at module level and
 one in a generate block; `ccv_reference.sv`'s field and locals silent; and
 the ratchet excusing a listed net, and refusing an entry that now meets the
 rule and one never in the baseline.
+
+### CCV-L30 — a name is declared before any use of it
+
+Daniel, 2026-12-07. A net, variable or localparam declared in a module is
+declared above its first use, as IEEE 1800 requires. Verilator and Yosys's
+`read_verilog` accept a later declaration; `read_slang`, the gate's
+front end since Yosys 0.71, refuses it, and the gate's reads pass
+`--allow-use-before-declare` (`tools/ccv_slang.py`) only until the uses
+that stood when the rule was made are fixed. The fix is to move the
+declaration up. A function's or task's local and a loop variable are
+scoped where they are declared, and are not held to it.
+
+**The ratchet.** Those uses are listed in `rtl/declare-ratchet.json`, one
+entry per file, module and name. Each module's owner moves the declaration
+up and takes its entries off the list. The list only shrinks: lint refuses
+an entry that is now declared first or gone, and an entry not in
+`tools/declare-ratchet-baseline.json`, the list as made. Once the list is
+empty, lint refuses the flag in the read until it is removed.
+`tools/check-1d.sh` holds the rule to `rtl/lint/bad_declare.sv`: a late
+declaration refused, an early one silent, and the ratchet excusing a listed
+use, refusing a stale entry and one never in the baseline, and refusing the
+flag once the list is empty.
 
 ### CCV-L23's declared feedback — the back edge of a register loop
 
