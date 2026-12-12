@@ -44,7 +44,15 @@ sections `tools/gate-scope.py` maps the change to, with those they wait on;
 the generators, the staleness check, the toolchain, lint and the interface
 checks run every time, and schema/, params/, the gate's own tools and any
 path the map does not name run every section. Its result reads `SCOPED
-PASS`, never `PASS`, and a push still never goes out red. The daily sweep's
+PASS`, never `PASS`, and a push still never goes out red.
+Its base is two (Daniel, 2026-12-12): the newest commit the target branches
+hold and the newest release source the push carries (`release_source` in
+`tools/push-lib.sh`), `--changed <tip>,<source>`. `tools/gate-scope.py`
+runs a section only if both changes reach it (`meet`): one whose inputs
+match either base's passed that base's gate, the push's own scoped gate or
+the integrator's full clean one. So merging a SWEEP source is not gated
+again. The meet is of sections, never of paths: a section reading one path
+changed since each base sees a combination neither gate ran. The daily sweep's
 merge and every release take the full clean gate (Daniel, 2026-10-21, kept
 there), which catches a gap in the map or the cache key within a day.
 A scoped gate starts from CI's synthesis cache (DI-152; Daniel,

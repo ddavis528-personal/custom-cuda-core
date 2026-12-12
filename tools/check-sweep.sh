@@ -10,7 +10,9 @@
 #      them the same push refuses the release (the control; SW-6).
 #   2. tools/gate-push.sh's release_check passes a commit that carries one of
 #      the last CCV_RELEASE_LAG releases' source trees, and refuses one that
-#      carries none (the control).
+#      carries none (the control). release_source, the scoped gate's second
+#      base (Daniel, 2026-12-12), names that source for the first and
+#      nothing for the second (the control).
 # Prints one PASS or FAIL line per claim; exit 1 on any FAIL.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -129,5 +131,18 @@ if rc "$lone"; then
   bad "control: release_check refuses one that carries none" "passed"
 else
   ok "control: release_check refuses one that carries none" "refused"
+fi
+rs() { ( ME=check-sweep; . tools/push-lib.sh; PUSH_SHA=$1 release_source ) 2>/dev/null; }
+got=$(rs "$(git rev-parse origin/good)")
+if [ "$got" = "$base" ]; then
+  ok "release_source names the release source a commit carries" "${base:0:7}"
+else
+  bad "release_source names the release source a commit carries" "got '${got:0:7}'"
+fi
+got=$(rs "$lone")
+if [ -z "$got" ]; then
+  ok "control: release_source names none for one that carries none" "none"
+else
+  bad "control: release_source names none for one that carries none" "got ${got:0:7}"
 fi
 exit $fail

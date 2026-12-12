@@ -64,7 +64,10 @@ commits are merge commits, regen's commit and the release.
   push that carries none of the last `CCV_RELEASE_LAG` releases' source
   trees (default 2; `release_check` in `tools/push-lib.sh`). That is what
   makes the scoped gate sound: what it does not run, it pulled from a commit
-  the integrator's full clean gate passed.
+  the integrator's full clean gate passed. And it scopes the gate against
+  that release source as well as the branch's last push (Daniel,
+  2026-12-12): a section runs only if both changes reach it, so the merge
+  of a SWEEP source is not gated again.
 - **A branch SWEEP-n dropped:** its owner merges the release's source into
   the branch, settles the conflict there (the owner knows the code), gates
   and pushes; the next sweep merges it cleanly. A conflict in another

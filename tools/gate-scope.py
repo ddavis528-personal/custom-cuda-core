@@ -2,6 +2,8 @@
 """Which of the gate's sections a change needs (OI-95; DA, 2026-10-31).
 
     tools/gate-scope.py <base>       the sections for HEAD and the tree since <base>
+    tools/gate-scope.py <b1>,<b2>..  the sections every base's change needs:
+                                     their meet (below)
     tools/gate-scope.py --paths p..  the sections for these paths
     tools/gate-scope.py --selftest   the map's negative controls
 
@@ -300,6 +302,27 @@ def scope(paths):
     return [j for j in order if j in out], detail
 
 
+def meet(scopes):
+    """The sections each of several bases' scopes needs (Daniel, 2026-12-12).
+
+    A push is gated against its own last push and against the newest release
+    source it carries: both passed a gate, its scoped one and the
+    integrator's full clean one. A section whose inputs, by the map, match
+    either base's is proven by that base's gate; it runs only if every
+    base's change reaches it. So the meet is the intersection of the
+    sections, ALL acting as the whole set; never of the paths, since a
+    section that reads one path changed since the first base and another
+    changed since the second sees a combination neither gate ran."""
+    sets = [s for s in scopes if s != ALL]
+    if not sets:
+        return ALL
+    out = set(sets[0])
+    for s in sets[1:]:
+        out &= set(s)
+    out |= set(ALWAYS)
+    return [j for j in jobs() if j in out]
+
+
 def changed(base):
     git = ["git", "-C", ROOT]
     r = subprocess.run(git + ["diff", "--name-only", "--no-renames", base + "...HEAD"],
@@ -487,12 +510,42 @@ def selftest():
     expect(s == [j for j in order if j in ALWAYS], "a prose change ran more than ALWAYS: %s" % s)
     s, _ = scope(["docs/roadmap.md", "params/links.json"])
     expect(s == ALL, "ALL lost to a scoped path beside it")
+    # The meet of two bases (Daniel, 2026-12-12): the own last push and the
+    # release source. Each a control.
+    own_tip = scope(["rtl/ooe/ooe_rob_w.sv", "sim/pca/pca_core.cpp"])[0]  # own + merged
+    rel_src = scope(["rtl/ooe/ooe_rob_w.sv"])[0]                         # own only
+    s = meet([own_tip, rel_src])
+    expect(s != ALL and "ooe_rtl" in s and "cg" in s,
+           "the meet dropped a section the agent's own change needs: %s" % s)
+    expect(s != ALL and "pca_unit" not in s,
+           "the meet kept a section only the merged release's change reaches: %s" % s)
+    # The other way round: the agent's own last push changed the PCA model,
+    # gated then, and the release source it merged lacks it; that merge
+    # brought an OOE RTL change the release gated. Neither base alone.
+    s = meet([scope(["rtl/ooe/ooe_rob_w.sv"])[0], scope(["sim/pca/pca_core.cpp"])[0]])
+    expect(s != ALL and "pca_unit" not in s and "cg" not in s,
+           "the meet kept a section only one base's change reaches: %s" % s)
+    s = meet([scope(["tools/verify.sh", "rtl/ooe/ooe_rob_w.sv"])[0], rel_src])
+    expect(s != ALL and "ooe_rtl" in s,
+           "a gate change the release carried still ran every section: %s" % s)
+    s = meet([scope(["sim/ooe/ooe_core.cpp"])[0], scope([])[0]])
+    expect(s == [j for j in order if j in ALWAYS],
+           "a branch at the release source ran more than ALWAYS: %s" % s)
+    s = meet([ALL, scope(["schema/interfaces.json"])[0]])
+    expect(s == ALL, "an own schema change lost ALL in the meet: %s" % s)
+    # Mixed: a section reading a path changed since one base and another
+    # changed since the other sees a combination neither gate ran. A meet of
+    # paths, not sections, would drop it.
+    s = meet([scope(["rtl/ooe/ooe_rob_w.sv"])[0], scope(["sim/ooe/ooe_core.cpp"])[0]])
+    expect(s != ALL and "ooe_rtl" in s,
+           "a section reading paths changed since different bases was dropped: %s" % s)
     for x in bad:
         sys.stderr.write("gate-scope selftest: %s\n" % x)
     if not bad:
         print("  gate scope: every section named exists; schema, params, the gate, "
               "unmapped paths run all; RTL and model changes reach their sections; "
-              "each generator its readers'")
+              "each generator its readers'; the meet of two bases keeps a section "
+              "either base's change alone needs, and drops one only the other's reaches")
     return 1 if bad else 0
 
 
@@ -503,7 +556,17 @@ def main():
     if a[:1] == ["--paths"]:
         paths = a[1:]
     elif len(a) == 1:
-        paths = changed(a[0])
+        bases = [b for b in a[0].split(",") if b]
+        if len(bases) > 1:
+            each = [(b,) + scope(changed(b)) for b in bases]
+            s = meet([x[1] for x in each])
+            print(ALL if s == ALL else " ".join(s))
+            for b, sb, detail in each:
+                print("# since %s: %s" % (b, sb if sb == ALL else " ".join(sb)))
+                for p, js in detail:
+                    print("#   %s: %s" % (p, js if js == ALL else " ".join(js) or "(none)"))
+            return 0
+        paths = changed(bases[0])
     else:
         sys.exit(__doc__)
     s, detail = scope(paths)

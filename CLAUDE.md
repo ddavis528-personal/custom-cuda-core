@@ -64,7 +64,9 @@ gate, split a gate, or debug the gate itself. In short:
   CI's newest synthesis cache and caps it, runs the scoped gate (`SCOPED
   PASS`: only the sections `tools/gate-scope.py` maps the change to, with
   the generators, staleness, toolchain, lint and interface checks every
-  time), checks ancestry and the release, and pushes. `--full` runs the
+  time; the change since both the branch's last push and the newest
+  release source it carries, so a merged SWEEP is not gated again; Daniel,
+  2026-12-12), checks ancestry and the release, and pushes. `--full` runs the
   clean gate. It refuses a branch that carries none of the last two
   releases' source trees (`release_check`).
 - The gate, gate-push, the sweep, make-release and `bg-run.sh` detach
