@@ -19,9 +19,18 @@
 // the tab's "valid goes on" cycle (Stub::send): valid on the wire in t+1,
 // the payload in t+2. A restore read is decided in s, the SRAM's ce in s:
 // the macro puts the word on rdata at s+2 (ccv_common_sram_1rw, two cycles
-// on), SECDED runs across s+2 (syndrome, flopped) and s+3 (fix), and row k
-// goes out at s+3 if a credit is free for it. The divergence state, from the
-// RF, goes out at s+1 (WA rev 81, re PI-6 L2).
+// on), straight into a flop per instance (rdata launches at 23.7 NGD), the
+// syndrome runs at s+3 (flopped) and the fix at s+4, and row k goes out at
+// s+4 if a credit is free for it (option A, s+4 with skid 2: WA re:PI-16,
+// revs 149-150). The divergence state goes out at s+2: the RF is read at
+// s+1, its read enable a flop of the row-0 read, and the send decided there
+// sees kill_valid (FET (a), WA re:PI-16 (3)).
+//
+// The read decision reads only flops (R3, R4b; WA re:PI-16): the credits
+// held at the cycle's start, and kill_valid a cycle late, so a read may go
+// in kill_valid's own cycle (the mask drops it the next) and none goes in
+// the cycle after. A demotion row that has waited kWriteGuard cycles makes a
+// read of its bank yield (R9).
 //
 // THE CREDIT LOOP on ccv_pca_rcu_mig. The tab's loop is 8 cycles, a skid row
 // spending a credit in the cycle it lands (COMB; WA re PI-2 A1). The
@@ -40,6 +49,7 @@
 #include <deque>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace ccv {
@@ -53,16 +63,23 @@ constexpr unsigned kPlaces = ccv::kPcaPlaces;
 constexpr unsigned kDepth = ccv::kCreditDepth;       ///< credit depth of every PCA channel
 constexpr unsigned kQueue = 3;                       ///< restore queue (Structures)
 constexpr unsigned kSkid = 2;                        ///< restore skid (Structures)
-/// From a row's read (ce) to its valid: rdata at s+2, the fix at s+3 (WA rev 81, L2).
-constexpr unsigned kRowLat = 3;
+/// From a row's read (ce) to its valid: rdata at s+2 into its flop, the
+/// syndrome at s+3, the fix at s+4 (option A; WA re:PI-16, revs 149-150).
+constexpr unsigned kRowLat = 4;
+/// From a restore's row-0 read to its divergence state's send (FET (a)).
+constexpr unsigned kFetLat = 2;
 constexpr unsigned kSlices = 8;                      ///< SECDED slices a row, 128 data bits each
 constexpr unsigned kSliceBits = kLanes * 32 / kSlices;
 /// CCV_RAU_MIG_MAX (RA-28): not a parameter yet; the bound RAU keeps, which
 /// PCA refuses past, counted from a command's landing to its done's send
 /// (WA re PI-2 B7).
 constexpr unsigned kMigMax = 4;
-/// The most cycles a writable demotion row waits for a bank (WA re PI-2 D2).
+/// The most cycles a writable demotion row waits for a bank (WA re PI-2 D2):
+/// written by its writable cycle + 6.
 constexpr unsigned kWriteWaitMax = 6;
+/// R9 (WA re:PI-16 (3)): once the receive buffer's head has waited this many
+/// cycles, a read of its bank yields, which holds the wait to kWriteWaitMax.
+constexpr unsigned kWriteGuard = 5;
 /// The demotion row stream's contract (PCA tab rev 90, RA 202 (2)): with a
 /// credit in hand, RCU sends a demotion's next row within K cycles of the last.
 constexpr unsigned kRowGapK = 4;
@@ -123,6 +140,10 @@ struct Out {
 struct Config {
   bool comb = false;                ///< a landing credit is spendable in its cycle (COMB)
   std::string brk;                  ///< CCV_BREAK: pca-early-done, pca-ecc-off, pca-kill-early-ack
+  /// R5 (WA re:PI-16 (3)): a restore's row 0 is not read in its command's
+  /// landing cycle. Off until RI's idle-R control finds a hold of 4 with it
+  /// (CCV_PCA_R5=1); then on, and this switch goes.
+  bool r5 = false;
   /// CCV_PCA_ECC_INJECT=<nth park>:<row>:<bit>[:<bit2>] (pca-impl.md; TI-704):
   /// park counts the demotion commands PCA takes, from 0; the flips land in
   /// the stored row at its write.
@@ -132,9 +153,10 @@ struct Config {
   unsigned ce_threshold = 0;        ///< CCV_PCA_CE_THRESHOLD, 0 off (ERR_CTRL's reset)
   unsigned ack_lat = 1;             ///< cycles from quiet to kill_ack high on the wire
   /// The read-ahead: read row k when c + read_ahead > p + q, with a skid of
-  /// read_ahead rows. WA rev 81 (L2) keeps 2 with the row at s+3: the first
-  /// burst's rows 6 and 7 then go a cycle late (loop 9 at COMB for k = 2, 3),
-  /// and the done is no later than at 3, the row's read-to-valid.
+  /// read_ahead rows. WA keeps 2 with the row at s+4 (option A; re:PI-16
+  /// (3), Q13): the first burst's rows 6 and 7 then go two cycles late (loop
+  /// 10 at COMB for k = 2, 3, a one-time fill), and the done is no later than
+  /// at 4, the row's read-to-valid.
   unsigned read_ahead = kSkid;
   /// ccv_rcu_pca_mig's credit loop: from a row's send to its credit's reuse
   /// at RCU when PCA takes the row as it lands. It sets when RCU holds a
@@ -154,8 +176,8 @@ struct Config {
 /// schema/events.json). Each is stamped in the cycle whose edge writes the
 /// change. Fields (a, b, c):
 ///   READ (warp, row, place) at the read's ce; WRITE (warp, row, place) at the
-///   write's ce; SKID (warp, row, 0 push at s+3 / 1 pop at its send);
-///   ECC (warp, row, slice << 1 | ue) at s+3; IDLE (1 idle / 0 awake) at the
+///   write's ce; SKID (warp, row, 0 push at s+4 / 1 pop at its send);
+///   ECC (warp, row, slice << 1 | ue) at s+4; IDLE (1 idle / 0 awake) at the
 ///   cycle that changes the enable, compared one-sided; KILL_DROP (warp,
 ///   code, row or place); DIV (warp, 1 staged / 0 direct) at the RF write.
 enum class Ev : uint8_t { Read, Write, Skid, KillDrop, Ecc, Idle, Div };
@@ -265,6 +287,11 @@ private:
   std::optional<DivMsg> staged_;    ///< the divergence staging register
   uint64_t head_writable_since_ = 0;
   bool head_waiting_ = false;
+  unsigned head_bank_ = 0;          ///< the waiting head's bank (R9's own flops)
+  /// R7 (WA re:PI-16 (3)): a divergence state written to the RF reaches
+  /// pca_eng's div_in flop two cycles later; the demotion closes on it.
+  uint32_t div_in_ = 0;
+  std::deque<std::pair<unsigned, uint64_t>> div_late_;
   uint32_t seen_row_ = 0;           ///< a row of the warp's migration has landed
   /// The per-warp pending done (Output arbitration): decided in t, sent from t+1.
   struct Pend { bool v = false; unsigned dir = 0; bool ue = false; uint64_t t = 0; };
@@ -289,7 +316,7 @@ private:
   int sending_warp_ = -1;           ///< the restore whose rows are on the wire (contract 5)
   unsigned sending_row_ = 0;
   bool sending_open_ = false;       ///< it has rows still to send
-  bool ue_stop_ = false;            ///< after a ue's s+3, until the next kill_valid
+  bool ue_stop_ = false;            ///< after a ue's s+4, until the next kill_valid
   uint64_t ue_known_ = 0;
 
   // Credits on ccv_pca_rcu_mig: sends not yet home, oldest first.
@@ -304,6 +331,8 @@ private:
   unsigned acked_epoch_ = 0;        ///< the last epoch acked (0 at reset)
   uint64_t kill_target_ = 0, kill_valid_t_ = 0;
   bool kv_prev_ = false;
+  bool kv_q_ = false;               ///< kill_valid last cycle: the read decision's own flop (R4b)
+  std::optional<Restore> kv_late_;  ///< control pca-read-after-kv's late read
 
   // The row stream's check (RA 202 (2)): what PCA saw land and took, from
   // which it counts RCU's credits; not design state.

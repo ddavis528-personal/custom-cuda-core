@@ -160,42 +160,28 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. PI-16 (PI rev 32): the partition proposal, docs/pca-rtl-partition.md
-   (pca_eng ~9.6k flops, pca_div ~1.35k, TI's ccv_common_err; R1-R8).
-   WA rev 148 accepted the shape and R1-R8 provisionally, and asked
-   Q1-Q11. PI rev 33 answered Q1 and Q2, and corrected R2. The macro's
-   rdata launches at 23.7 NGD (check-ngd), not 16.3, so rdata goes
-   straight into a flop and the split syndrome fails. A row's valid moves
-   to s+4: option A (skid 2: 232 restores, v2c 39/39, c2d 44/126, write
-   wait 6) or B (skid 3: c2d 41/116, bench write wait 7). PI recommends A.
-   WA has not ruled yet. The ngd units are the scratch
-   rtl/pca/pca_ecc_try*.sv in pca-m0: try2 passes at 20.7.
-   WA rev 149 ruled option A (s+4, skid 2), provisional on Q12 and Q13,
-   and asked Q14 and Q15. PI rev 34 (re:PI-16, notice sent) answers
-   Q4-Q7 and Q12-Q15:
-   - The write-wait assertion was off by one (it admits 7), and every form
-     reaches 7; under A, 8. R9, a write guard (reads of the head's bank
-     yield once the head has waited 5), gives 6 everywhere.
-   - R4b with R9 is proposed for R4.
-   - FET message in kv's cycle: WA to rule (a) RF read at s+1, about 2
-     flops, or (b) FET drops it.
-   - R5 makes RI's idle-R control (swap demoted at 100, K=4) miss: the max
-     R run is 3 for demote cycles 80-200. Raise it with RI when R5 lands.
-   - Q12 is safe by bank busy, with an assertion and CCV_MUT_ECC_FIX_LATE.
-   - Q13: the steady loop is 8; the 10 is a fill.
-   - Q14: the 126 is b2b's 4th queued restore.
-   - Q15: rdata DCGE is about 75-80% from kernel data, b2b 74.8%. The
-     check-cg bench comes with the unit. The syndrome flops go in the 2%.
-   - Bench bug fixed in pca-m0 (a send in kv's cycle was checked before
-     the kill).
-   Draft and payloads are in the scratchpad: pi16-q4-7.txt, mkrow.py,
-   dcge_est.py. The s+4 copy is /home/user/pca-a4 (scratch, never
-   commit).
-   Scratch switches in pca-m0: CCV_PCA_TRY (r4, r4b, r5, r7),
-   CCV_PCA_WG (R9), CCV_PCA_WW, CCV_PCA_EVTRACE, and the demote_close
-   stat. Next, once WA rules: R4b, R5, R7 and R9 into the model with
-   tests and controls; then the SECDED unit (Q3), pca_div, then pca_eng.
-   No rtl/pca until WA writes the tab's partition section.
+1. PI-16, the partition (docs/pca-rtl-partition.md). WA rev 150 ruled:
+   option A final (row valid at s+4, skid 2); R3, R4b, R7 and R9 accepted;
+   FET (a) (state at s+2); R5 accepted but waits on RI's idle-R control
+   (PI-17, Needs RI). All of it is in the model (sim/pca), 50 unit tests
+   (check-pca-unit's MIN still 45: tools/check-pca-unit.sh scopes the gate
+   to ALL, so raise it to 50 with the next push that runs ALL anyway), controls pca-read-after-kv, pca-kill-pipe-sends,
+   pca-write-guard-7 and pca-fet-early; R5 is behind CCV_PCA_R5=1 /
+   Config::r5, default off. pca_stats.py recounts R3, R4b and R5 (--r5,
+   default from CCV_PCA_R5). WA's checks (1000 seeds): v2c worst 80 (the
+   bound), write wait 6, kill ack 12 (14 with R5), R9 yields never two
+   running, FET s+2 moves 0 dones. Draft response: scratchpad re16-4.txt
+   (COMMIT and GATE placeholders), PI-17 draft pi17.txt, builder
+   mkrow2.py (resp|open). Post both after the gate passes; notices to
+   WA (re:PI-16) and RI (PI-17).
+   Next, in WA's order: the SECDED unit (Q3; Q15's check-cg bench with
+   kernel traffic idle/medium/high plus random data; if high < 75%, a
+   zero-word skip first, then a waiver with WA's endorsement), then
+   pca_div, then pca_eng. WA writes the tab's partition section once Q3
+   and Q8-Q11 are in; no rtl/pca before. RTL later: an assertion that an
+   instance's rdata-flop load enable is never high two cycles running,
+   mutation CCV_MUT_ECC_FIX_LATE (Q12). When RI's control lands, turn R5
+   on by default.
 2. COMB + restore-bound patch (scratchpad pca-comb-and-bound.patch; also
    /home/user/pca-try/pca-comb-and-bound.patch.keep). It needs a SWEEP
    carrying TI's 0691569a (COMB credit_form, creditLanding, kChanCombSend;

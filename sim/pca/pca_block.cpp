@@ -106,6 +106,8 @@ private:
       c.inject_two = got == 4;
     }
     if (const char *s = std::getenv("CCV_PCA_CE_THRESHOLD")) c.ce_threshold = unsigned(std::atoi(s));
+    // R5 (WA re:PI-16 (3)), off until RI's idle-R control is retuned for it.
+    if (const char *s = std::getenv("CCV_PCA_R5")) c.r5 = std::atoi(s) != 0;
     // CCV_PCA_RESTORE_BOUND (WA re:TI-703): 80 until TI adds the param; the
     // environment overrides it (0 off).
     c.restore_bound = 80;

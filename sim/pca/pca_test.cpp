@@ -67,6 +67,7 @@ struct Bench : Hooks {
   unsigned pca_cred = kDepth;
   struct Fly { uint64_t t; unsigned w; size_t idx; };
   std::deque<Fly> pca_fly;          // PCA's rows not yet credited back, oldest first
+  uint32_t masked = 0;              // killed warps, from the mask to their next command
   uint32_t rcu_dead = 0;            // RCU pops a killed warp's rows dead, one a cycle (RA 185 (8))
   unsigned loop_d = 8;     ///< send to credit landing: COMB's loop is this, REG_LATE's one more
   unsigned spacing = 1;    ///< RCU writes at most one row in this many cycles (idle-R worst: 4)
@@ -166,6 +167,17 @@ struct Bench : Hooks {
       dm_cred_back.push_back(t + 2);   // credit on the wire at t+1, RCU spends it from t+2
     }
     if (out.take_div) rx_div.pop_front();
+    // A kill's mask ends a killed restore's stream before this cycle's send
+    // is checked: the model drops the killed rows in the mask's cycle, so a
+    // row sent then is another restore's. From the mask on, no row of a
+    // killed warp goes until a command for it is taken (R4b).
+    if (in.kill) {
+      if (in.kill->mask >> rx_warp_ & 1u) rx_next_ = 0;
+      masked |= in.kill->mask;
+    }
+    if (out.take_cmd) masked &= ~(1u << in.cmd->warp);
+    if (out.row && (masked >> out.row->warp & 1u))
+      benchFail("a row of warp " + std::to_string(out.row->warp) + " sent after its kill's mask");
     // PCA's credit count, as channel.h's Sender keeps it.
     if (out.row) {
       if (!pca_cred && !(cfg.comb && landing)) benchFail("a row sent with no credit");
@@ -189,6 +201,9 @@ struct Bench : Hooks {
     }
     if (out.div) {
       divs_out.push_back({t, *out.div});
+      // FET's rule (WA re PI-2 E1; FET (a)): nothing goes to FET in
+      // kill_valid's cycle, so nothing for a warp after its kill_valid.
+      if (in.kill_valid) benchFail("divergence state sent in kill_valid's cycle");
       if (out.div->bits != divPattern(out.div->warp)) benchFail("divergence state differs");
     }
     if (out.done) {
@@ -203,7 +218,6 @@ struct Bench : Hooks {
     // The ack, as the stub raises it: quiet after work(), high on the wire a cycle later.
     if (in.kill) {
       rcu_dead |= in.kill->mask;
-      if (in.kill->mask >> rx_warp_ & 1u) rx_next_ = 0;   // a killed restore's stream ends
       ack = false;
       killed |= in.kill->mask;
     }
@@ -377,19 +391,20 @@ TEST(restore_timing_reg_late) {
   const auto s = b.sendTimes(7);
   EXPECT(s.size() == kRows, "17 rows sent");
   const auto rd = b.evTimes(Ev::Read, 7);
-  // Command at 40: row 0 read at 40, the state out at 41, row 0 out at 43
-  // (the SRAM's word at s + 2, SECDED's fix at s + 3; WA rev 81, L2).
+  // Command at 40: row 0 read at 40, the state out at 42, row 0 out at 44
+  // (the SRAM's word at s + 2 into its flop, the syndrome at s + 3, the fix
+  // at s + 4: option A; the state from the RF read at s + 1: FET (a)).
   EXPECT(rd.front() == 40, "row 0 read the cycle the command lands");
-  EXPECT(b.divs_out.size() == 1 && b.divs_out[0].first == 41, "divergence state at s + 1");
-  EXPECT(s[0] == 43, "row 0 at s + 3");
+  EXPECT(b.divs_out.size() == 1 && b.divs_out[0].first == 40 + kFetLat, "divergence state at s + 2");
+  EXPECT(s[0] == 40 + kRowLat, "row 0 at s + 4");
   // Six reads back to back (B1): rows 0-3 on credits, 4 and 5 into the skid.
   for (unsigned i = 1; i != 6; ++i) EXPECT(rd[i] == rd[0] + i, "the first six reads back to back");
   EXPECT(rd[6] > rd[5] + 1, "a seventh read waits");
   // The skeleton's loop (REG_LATE): row k + 4 nine cycles after row k, but
-  // the first burst's rows 6 and 7 a cycle later: the read-ahead of 2 with
-  // the row at s + 3 (WA rev 81, L2; read-ahead 3 gives 9 throughout).
+  // the first burst's rows 6 and 7 two cycles later: the read-ahead of 2
+  // with the row at s + 4 fills once (WA re:PI-16 (3), Q13).
   for (unsigned k = 0; k + 4 < kRows; ++k)
-    if (s[k + 4] - s[k] != (k == 2 || k == 3 ? 10u : 9u))
+    if (s[k + 4] - s[k] != (k == 2 || k == 3 ? 11u : 9u))
       return "loop " + std::to_string(s[k + 4] - s[k]) + " at row " + std::to_string(k);
   const long d = b.doneAt(7, 1);
   EXPECT(d > 0, "no restore done");
@@ -400,7 +415,7 @@ TEST(restore_timing_reg_late) {
 }
 
 TEST(restore_timing_comb) {
-  // The tab's 8-cycle loop needs a read-ahead of the row's read-to-valid, 3.
+  // The tab's 8-cycle loop needs a read-ahead of the row's read-to-valid, 4.
   Config c;
   c.comb = true;
   c.read_ahead = kRowLat;
@@ -416,8 +431,10 @@ TEST(restore_timing_comb) {
 }
 
 TEST(restore_timing_comb_read_ahead_2) {
-  // WA rev 81's read-ahead of 2 with the row at s + 3: the first burst's
-  // rows 6 and 7 a cycle late, 8 from there on, the done no later than at 3.
+  // The read-ahead of 2 with the row at s + 4 (option A): the first burst's
+  // rows 6 and 7 two cycles late, a one-time fill, then the steady loop of 8
+  // that CCV_PCA_RESTORE_BOUND and the kill-ack bound build on (WA re:PI-16
+  // (3), Q13). The done is no later than at a read-ahead of 4.
   Config c;
   c.comb = true;
   Bench b = demoteRestore(c, 7, 9, 40);
@@ -425,7 +442,7 @@ TEST(restore_timing_comb_read_ahead_2) {
   const auto s = b.sendTimes(7);
   EXPECT(s.size() == kRows, "17 rows sent");
   for (unsigned k = 0; k + 4 < kRows; ++k)
-    if (s[k + 4] - s[k] != (k == 2 || k == 3 ? 9u : 8u))
+    if (s[k + 4] - s[k] != (k == 2 || k == 3 ? 10u : 8u))
       return "COMB loop " + std::to_string(s[k + 4] - s[k]) + " at row " + std::to_string(k) + " at read-ahead 2";
   c.read_ahead = kRowLat;
   Bench b3 = demoteRestore(c, 7, 9, 40);
@@ -544,16 +561,60 @@ TEST(kill_queued_restore) {
   return "";
 }
 
-TEST(kill_valid_cycle_starts_nothing) {
-  // A restore command landing in kill_valid's cycle reads nothing then (E1).
+TEST(kill_valid_next_cycle_starts_nothing) {
+  // R4b (WA re:PI-16 (3)): a read in kill_valid's own cycle goes, from the
+  // pre-mask flops; the cycle after reads nothing, since the read decision
+  // sees kill_valid only through its own flop and the mask lands then.
+  for (uint64_t kv : {40ull, 42ull}) {
+    Bench b;
+    b.demote(1, 3, 0, 0, 3);
+    b.restore(1, 3, 40);
+    b.kill(kv, 1u << 20, 1);   // another warp's kill
+    b.run(150);
+    if (!b.clean()) return firstFail(b);
+    const std::vector<uint64_t> rd = b.evTimes(Ev::Read, 1);
+    EXPECT(rd.front() == 40, "no read in kill_valid's cycle");
+    EXPECT(std::find(rd.begin(), rd.end(), kv) != rd.end(), "no read in kill_valid's cycle");
+    EXPECT(std::find(rd.begin(), rd.end(), kv + 1) == rd.end(), "a read in the cycle after kill_valid");
+    EXPECT(b.doneAt(1, 1) > 0, "the surviving restore finishes");
+  }
+  return "";
+}
+
+TEST(r5_no_read_in_landing_cycle) {
+  // R5 (Config::r5, CCV_PCA_R5; WA re:PI-16 (3), behind its switch until
+  // RI's idle-R control is retuned): row 0 is not read in its command's
+  // landing cycle, so every row and the done move a cycle later.
+  long done[2] = {-1, -1};
+  for (bool r5 : {false, true}) {
+    Config c;
+    c.r5 = r5;
+    Bench b(c);
+    b.demote(1, 3, 0, 0, 3);
+    b.restore(1, 3, 40);
+    b.run(150);
+    if (!b.clean()) return firstFail(b);
+    EXPECT(b.evTimes(Ev::Read, 1).front() == (r5 ? 41u : 40u), "R5: row 0's read cycle");
+    done[r5] = b.doneAt(1, 1);
+  }
+  EXPECT(done[0] > 0 && done[1] == done[0] + 1, "R5: the done not a cycle later");
+  return "";
+}
+
+TEST(kill_mid_restore_pipe_dropped) {
+  // The killed restore's rows read before the mask, its kill_valid's cycle's
+  // read among them, are dropped from the pipe; none is sent after the mask.
   Bench b;
-  b.demote(1, 3, 0, 0, 3);
-  b.restore(1, 3, 40);
-  b.kill(40, 1u << 20, 1);   // another warp's kill
+  b.demote(3, 2, 0, 0, 3);
+  b.restore(3, 2, 40);
+  b.kill(43, 1u << 3, 1);
   b.run(150);
   if (!b.clean()) return firstFail(b);
-  EXPECT(b.evTimes(Ev::Read, 1).front() == 41, "read in kill_valid's cycle");
-  EXPECT(b.doneAt(1, 1) > 0, "the surviving restore finishes");
+  const std::vector<uint64_t> rd = b.evTimes(Ev::Read, 3);
+  EXPECT(std::find(rd.begin(), rd.end(), 43ull) != rd.end(), "no read in kill_valid's cycle");
+  EXPECT(rd.back() == 43, "a killed restore read after its kill_valid");
+  for (const auto &s : b.rows_out) EXPECT(s.t <= 44, "a killed restore's row sent after its mask");
+  EXPECT(b.ack, "the kill was not acked");
   return "";
 }
 
@@ -696,7 +757,7 @@ TEST(refuse_demotion_before_ack) {
 }
 
 TEST(event_fields) {
-  // READ and WRITE carry the place (WA rev 81, L4); SKID pushes (0) at s + 3
+  // READ and WRITE carry the place (WA rev 81, L4); SKID pushes (0) at s + 4
   // and pops (1) at its send; no PCA_DONE.
   Bench b = demoteRestore({}, 7, 9, 40);
   if (!b.clean()) return firstFail(b);
@@ -715,7 +776,7 @@ TEST(event_fields) {
   EXPECT(read && write && pops == push.size() && pops > 0, "the skid's pushes and pops");
   const auto rd = b.evTimes(Ev::Read, 7);
   for (const Event &e : b.evs)
-    if (e.ev == Ev::Skid && e.c == 0) EXPECT(e.t == rd[e.b] + kRowLat, "a skid push not at s + 3");
+    if (e.ev == Ev::Skid && e.c == 0) EXPECT(e.t == rd[e.b] + kRowLat, "a skid push not at s + 4");
   return "";
 }
 
@@ -732,7 +793,7 @@ TEST(ecc_one_bit_corrected) {
   EXPECT(b.bins.count("ecc_corrected"), "bin ecc_corrected");
   EXPECT(b.core.stats().ce == 1 && b.core.stats().ue == 0, "one ce");
   // The knob at 1: a ccv_pca_cru_err send, ue 0 and warp 0, ce_alert up,
-  // kCeCountLag + kAlertLag after the check at row 5's s + 3 (F5; WA rev 81, L2).
+  // kCeCountLag + kAlertLag after the check at row 5's s + 4 (F5; option A).
   EXPECT(b.errs_out.size() == 1, "one cru_err message");
   const auto &[et, e] = b.errs_out[0];
   EXPECT(!e.ue && e.ce_alert && e.warp == 0, "cru_err fields");
@@ -922,6 +983,60 @@ TEST(control_early_restore_done) {
   EXPECT(done >= 0 && div >= 0 && row0 >= 0, "early-restore-done: a done, the PCs and the rows");
   EXPECT(done + 30 < row0 && div + 30 < row0, "early-restore-done: the rows did not trail the done and PCs");
   EXPECT(b.rows_out.size() == kRows, "early-restore-done: the restore's rows still go");
+  return "";
+}
+
+TEST(control_pca_read_after_kv) {
+  // kill_mid_restore_pipe_dropped with a read in the mask's cycle: the row
+  // escapes the mask's drop and is sent after it.
+  Config c;
+  c.brk = "pca-read-after-kv";
+  Bench b(c);
+  b.demote(3, 2, 0, 0, 3);
+  b.restore(3, 2, 40);
+  b.kill(43, 1u << 3, 1);
+  b.run(150);
+  bool seen = false;
+  for (const std::string &f : b.bench_fails) seen = seen || f.find("after its kill's mask") != std::string::npos;
+  EXPECT(seen, "pca-read-after-kv: the killed restore's late row went unnoticed");
+  return "";
+}
+
+TEST(control_pca_kill_pipe_sends) {
+  // The same with the mask dropping nothing read ahead.
+  Config c;
+  c.brk = "pca-kill-pipe-sends";
+  Bench b(c);
+  b.demote(3, 2, 0, 0, 3);
+  b.restore(3, 2, 40);
+  b.kill(43, 1u << 3, 1);
+  b.run(150);
+  bool seen = false;
+  for (const std::string &f : b.bench_fails) seen = seen || f.find("after its kill's mask") != std::string::npos;
+  EXPECT(seen, "pca-kill-pipe-sends: a killed pipe row went unnoticed");
+  return "";
+}
+
+TEST(control_pca_fet_early) {
+  // FET (a)'s mutant (WA re:PI-16 (3)): the divergence state sent from the
+  // row-0 read's decision, at s + 1, blind to a kill_valid there.
+  for (const char *brk : {"", "pca-fet-early"}) {
+    Config c;
+    c.brk = brk;
+    Bench b(c);
+    b.demote(1, 3, 0, 0, 3);
+    b.restore(1, 3, 40);
+    b.kill(41, 1u << 20, 1);   // another warp's kill at s + 1
+    b.run(150);
+    if (!*brk) {
+      if (!b.clean()) return firstFail(b);
+      EXPECT(b.divs_out.size() == 1 && b.divs_out[0].first == 42, "the state not at s + 2 past a kill_valid at s + 1");
+    } else {
+      bool seen = false;
+      for (const std::string &f : b.bench_fails) seen = seen || f.find("kill_valid's cycle") != std::string::npos;
+      EXPECT(seen, "pca-fet-early: the state sent in kill_valid's cycle went unnoticed");
+    }
+  }
   return "";
 }
 
@@ -1208,7 +1323,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "") {
           // FET's state land no earlier than the command's cycle. A relaunched
           // warp's dead bit, which only its command clears, then never drops
           // them. row_before_cmd stays a directed test's bin.
-          const uint64_t rows_at = at - 2 + pick(16);   // row 0 lands at rows_at + 2
+          const uint64_t rows_at = std::max<uint64_t>(at + pick(16), 2) - 2;   // row 0 lands at rows_at + 2
           const uint64_t div_at = std::max(last_div + 1, at + pick(40));
           last_div = div_at;
           b.demote(w, p, at, rows_at, div_at, ++salt[w]);
@@ -1243,16 +1358,18 @@ TEST(random_bench) {
     max_ack = std::max(max_ack, r.max_ack);
   }
   if (verbose) std::printf("    random bench: 200 seeds, %u migrations, kill ack worst %u\n", migrations, max_ack);
-  // Nine: row_before_cmd is outside RAU's order (WA re:PI-14 (2)), a
+  // Ten: row_before_cmd is outside RAU's order (WA re:PI-14 (2)), a
   // directed test's bin only.
   for (const char *bin : {"restore_queue_2", "restore_back_to_back", "kill_mid_demote", "kill_mid_restore",
                           "kill_queued_restore", "demote_restore_overlap", "div_before_rows",
-                          "bank_stall", "dead_row"})
+                          "bank_stall", "dead_row", "write_guard"})
     EXPECT(bins.count(bin), std::string("random bench: bin ") + bin + " never reached");
   EXPECT(max_ack <= kKillAckBound, "random bench: a kill ack past the bound");
-  // Its controls: the same seeds catch a done before its credits and an ack
-  // before the killed warps' credits.
-  for (const char *brk : {"pca-early-done", "pca-kill-early-ack"}) {
+  // Its controls: the same seeds catch a done before its credits, an ack
+  // before the killed warps' credits, R9's guard two cycles late (the write
+  // wait's assertion at 6, WA re:PI-16 (3)) and FET's state sent blind to
+  // kill_valid.
+  for (const char *brk : {"pca-early-done", "pca-kill-early-ack", "pca-write-guard-7", "pca-fet-early"}) {
     bool caught = false;
     for (uint32_t seed = 1; seed <= 200 && !caught; ++seed) caught = !randomRun(seed, 3000, brk).fail.empty();
     EXPECT(caught, std::string("random bench: ") + brk + " went unnoticed");
