@@ -356,7 +356,7 @@ struct Model {
       for (unsigned t = 0; t < kNT; ++t) {
         if (!V.t1v[t]) continue;
         const unsigned w = V.t1c[t];
-        if (V.c[w].st == A && !V.c[w].fp && V.t1r[t] >= 0 && V.t1r[t] < best) best = V.t1r[t], vic = int(w);
+        if (V.c[w].st == A && V.t1r[t] >= 0 && V.t1r[t] < best) best = V.t1r[t], vic = int(w);   // an exiting one too: it waits
       }
       if (vic >= 0 && (ifl(unsigned(vic)) || c[unsigned(vic)].fp)) hit("fallback_inflight");   // waits for the view
       else if (vic >= 0 && tryDemote(unsigned(vic), 2, false)) {
@@ -773,7 +773,8 @@ struct Model {
       fbw = fw0; fbc = 0; fbf = false; fbr = false;
     } else if (fw0 >= 0 && (g_ctl == "fbkill" || !killing) && !dead) {
       if (all0 && fbc < 0xffff) ++fbc;
-    }
+    } else if (fw0 >= 0 && killing && !dead && all0 && in.dt != 0 && fbc + 1 == in.dt && !fbf)
+      hit("fb_count_held_kill");   // the count a kill holds at the threshold (control fbkill)
 
     // ---- registers
     tgv = tgv_n;
@@ -1193,7 +1194,7 @@ struct World {
     if (p(1)) in.cclr = true, in.cclri = pick(16);
     // CSR 0x24: restore off for long stretches (the parked pile up and the
     // places run short), then any value now and then
-    if (bu_seg && pick(400) == 0) hold.bu = in.bu = p(50) ? 2u : pick(4);
+    if (bu_seg && pick(200) == 0) hold.bu = in.bu = p(50) ? 2u : pick(4);
     if (dead) return in;
 
     // OOE's status, for c + 1
@@ -1224,7 +1225,9 @@ struct World {
       q[2][c + 2] = {pick(kNW), false};
     }
     // rau_kill: a host kill or a machine check, starting at c + 2
-    if (!killing && c > kill_to + 3 && kills && c >= last_av + 2 && !at.count(c + 1) && p(cgm ? 0 : 1)) {
+    // a kill aimed to hold the fallback's count just short of its threshold (control fbkill)
+    const bool fb_aim = !cgm && m.fbw >= 0 && !m.fbf && hold.dt != 0 && m.fbc + 3 == hold.dt;
+    if (!killing && c > kill_to + 3 && kills && c >= last_av + 2 && !at.count(c + 1) && p(cgm ? 0 : fb_aim ? 40 : 1)) {
       unsigned kph = 0;
       for (unsigned i = 0; i < kNS; ++i)
         if (m.s[i].used && p(50)) kph |= 1u << m.s[i].gr;
@@ -1305,7 +1308,7 @@ int run(const std::string &scenario, const char *vcd) {
     }
   }
   for (auto &kv : b.m.hits) hits_all[kv.first] += kv.second;
-  const char *need[] = {"launch", "demote_trigger", "demote_fallback", "trigger_stale", "decline_occmo3",
+  const char *need[] = {"launch", "demote_trigger", "demote_fallback", "trigger_stale", "decline_occmo3", "fb_count_held_kill",
                         "decline_P", "decline_credit", "decline_kill", "occmo3_occ",
                         "occmo3_count", "barrier_exempt_P", "restore_alloc", "activate", "free_pk",
                         "free_exit", "slot_retire", "syu_free", "adm_send_now", "adm_deferred",

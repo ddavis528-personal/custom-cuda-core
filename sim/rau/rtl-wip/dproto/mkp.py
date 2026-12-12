@@ -1239,4 +1239,10 @@ _o = """  wire          capx0_ca02h = CONC ? (mgc0_ca02h >= 3'(MIG_MAX)) : (mgc0
 """
 assert s.count(_o) == 1
 s = s.replace(_o, "")
+# ---- step 70: the fallback's victim is the oldest ACTIVE rank whatever its
+# exit; an exiting one makes the fallback wait (step 65's fpn), as the model
+# at pick_stages >= 2: fbe leaves cfp_v's cone
+_o = "      fbe_ca02h[u] = t1v_v_ca02h[u] & t1k_v_ca02h[u] & (|(t1oh_ca02h[u] & isa_ca02h & ~cfp_v_ca02h));\n"
+assert s.count(_o) == 1
+s = s.replace(_o, "      fbe_ca02h[u] = t1v_v_ca02h[u] & t1k_v_ca02h[u] & (|(t1oh_ca02h[u] & isa_ca02h));\n")
 open(out, "w").write(s)

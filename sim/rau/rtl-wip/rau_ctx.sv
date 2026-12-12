@@ -807,7 +807,7 @@ module rau_ctx #(
   logic [NT-1:0] fbe_ca02h, fbv1_ca02h;
   always_comb begin
     for (int u = 0; u < NT; u++)
-      fbe_ca02h[u] = t1v_v_ca02h[u] & t1k_v_ca02h[u] & (|(t1oh_ca02h[u] & isa_ca02h & ~cfp_v_ca02h));
+      fbe_ca02h[u] = t1v_v_ca02h[u] & t1k_v_ca02h[u] & (|(t1oh_ca02h[u] & isa_ca02h));
     for (int u = 0; u < NT; u++) begin
       fbv1_ca02h[u] = fbe_ca02h[u];
       for (int v = 0; v < NT; v++)
