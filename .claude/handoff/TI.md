@@ -102,6 +102,10 @@ background `while pgrep` wait.
      gather CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1, caught on
      '^CHECK dcu: bank [0-9]* counts [0-9]* prefetches in flight, [0-9]*
      live \(MA-70\)' (DI: gather 3096; clean prints none).
+  1b. AR-512 / TI-783: once DI's DcuModel and dcu_p1 take
+     ccv_cru_dcu_cfg, the CRU stub writes the CCV_DCU_PF_* env settings
+     (PF_CTRL, SHAPE, LIMITS, THROTTLE; MA's map in the DCU tab) one at a
+     time after reset, nothing when none set; add a write-then-read control.
   2. IN-24 (3): check-top/-wiring/-pure, check-if, check-skel read RTL via
      ccv_slang once IN's read_slang switch (ccr-3b6f25a5 0157adbd1) sweeps.
   3. pca-interleave control (stream TB_LATENCY=1000 RAU model, grep
