@@ -76,9 +76,10 @@ module dcu_pf_st #(
   input  logic [5:0]           dist_cc08h,      // DISTANCE, 1-63
   // The running degree (the throttle's), 0-7, taken with each event in C.
   input  logic [2:0]           deg_cc10h,
-  // dcu_pf_seq full (MA rev 544): a trigger in 12 is refused, and its
+  // dcu_pf_seq full (MA rev 544; its sfull_cc16h, in this module's frame
+  // 12): a trigger in 12 is refused, and its
   // entry's next is not moved (the stream's next trigger asks again).
-  input  logic                 sfull_cc16h,
+  input  logic                 sfull_cc12h,
   // The trigger's lead (an event in 12, which may trigger), a cycle ahead.
   output logic                 tl_cc12h,
   // The trigger, to the sequencer: its lines run from n0 by the stride
@@ -659,7 +660,7 @@ module dcu_pf_st #(
   assign end_cc12h = ax_cc12h ? (alim_cc12h ? x_cc12h : (abd_cc12h ? b12_q_cc12h : xd_cc12h))
                                       : (dd12_q_cc12h ? b12_q_cc12h : fd1_12_q_cc12h);
   logic trig_cc12h;
-  assign trig_cc12h = tg12_q_cc12h && !dz12_q_cc12h && !(ax_cc12h && alim_cc12h) && !sfull_cc16h;
+  assign trig_cc12h = tg12_q_cc12h && !dz12_q_cc12h && !(ax_cc12h && alim_cc12h) && !sfull_cc12h;
   logic [WNX-1:0] nxp_cc12h;
   // A refused trigger (MA rev 544) keeps x, the next the table holds, so
   // only a next the table took is ever forwarded (MA rev 545).

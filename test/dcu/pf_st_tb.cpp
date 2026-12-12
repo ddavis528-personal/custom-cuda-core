@@ -401,7 +401,7 @@ struct Bench {
   }
   void step(bool el, bool ev, bool use, uint64_t la, bool clr, const Cfg &c, unsigned deg, bool sfull) {
     dut->deg_cc10h = deg;
-    dut->sfull_cc16h = sfull;
+    dut->sfull_cc12h = sfull;
     dut->el_cc06h = el;
     dut->ev_cc07h = ev;
     dut->euse_cc07h = use;
