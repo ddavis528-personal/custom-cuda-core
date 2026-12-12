@@ -950,8 +950,13 @@ module rau_ctx #(
   logic [NP-1:0] lpl_q_ca02h;
   wire [NW-1:0] cfpx_ca02h = cfp_v_D_ca02h & ~imfr_ca02h;
   `CCV_ASSERT(ifp_cfp, (cfp_v_D_ca02h & imfr_ca02h) == (cfp_v_D_ca02h & ifm_q_ca02h))
-  wire [NW-1:0] capx2_ca02h = cap_v_D_ca02h & ~imac_ca02h;
-  `CCV_ASSERT(ifp_cap, (cap_v_D_ca02h & imac_ca02h) == (cap_v_D_ca02h & ifm_q_ca02h))
+`ifdef CCV_MUT_AC_ON_FREE   // run-rtl.sh's mutant (re:WI-67 (2)): the activate set takes the free-pending too
+  wire [NW-1:0] acs_ca02h = cap_v_D_ca02h | cfp_v_D_ca02h;
+`else
+  wire [NW-1:0] acs_ca02h = cap_v_D_ca02h;
+`endif
+  wire [NW-1:0] capx2_ca02h = acs_ca02h & ~imac_ca02h;
+  `CCV_ASSERT(ifp_cap, (acs_ca02h & imac_ca02h) == (acs_ca02h & ifm_q_ca02h))
   wire          cfpa_ca02h = |cfpx_ca02h;
   wire          capa_ca02h = |capx2_ca02h;
   wire [NW-1:0] fpk1_ca02h = low32(cfpx_ca02h);

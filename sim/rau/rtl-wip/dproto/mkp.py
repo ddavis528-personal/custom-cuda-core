@@ -1718,4 +1718,17 @@ s = s.replace(_o, '      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h
 _o = '  `CCV_ASSERT(ifm_same, ifm_q_ca02h == ifmo_q_ca02h)'
 assert s.count(_o) == 1
 s = s.replace(_o, '  `CCV_ASSERT(ifm_same, ifm_q_ca02h == ifmo_q_ca02h)\n  `CCV_ASSERT(ifp_rdy, (rdy_v_ca02h & impk_ca02h) == (rdy_v_ca02h & ifm_q_ca02h))')
+# ---- step 86 (WA re:WI-67 (2)): the pruning's control. Under
+# CCV_MUT_AC_ON_FREE the activate reader's set also holds the free-pending
+# contexts, so it meets a free in flight; ifp_cap must catch it.
+_o = """  wire [NW-1:0] capx2_ca02h = cap_v_ca02h & ~imac_ca02h;
+  `CCV_ASSERT(ifp_cap, (cap_v_ca02h & imac_ca02h) == (cap_v_ca02h & ifm_q_ca02h))"""
+assert s.count(_o) == 1
+s = s.replace(_o, """`ifdef CCV_MUT_AC_ON_FREE   // run-rtl.sh's mutant (re:WI-67 (2)): the activate set takes the free-pending too
+  wire [NW-1:0] acs_ca02h = cap_v_ca02h | cfp_v_ca02h;
+`else
+  wire [NW-1:0] acs_ca02h = cap_v_ca02h;
+`endif
+  wire [NW-1:0] capx2_ca02h = acs_ca02h & ~imac_ca02h;
+  `CCV_ASSERT(ifp_cap, (acs_ca02h & imac_ca02h) == (acs_ca02h & ifm_q_ca02h))""")
 open(out, "w").write(s)
