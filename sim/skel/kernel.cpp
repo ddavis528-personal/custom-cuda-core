@@ -7571,6 +7571,9 @@ private:
   /// control, since DCU's model reads the same settings at its reset, so a
   /// read-back of them alone proves no write landed. --break cru-cfg-no-write
   /// sends no write, and the probe's read-back refuses it.
+  /// CCV_DCU_PF_STREAMS is the table's size, DCU's own setting, not
+  /// PF_SHAPE's STREAMS_USED (MA's re:TI-788, DI-206): CRU writes no field
+  /// for it.
   struct CfgField { const char *env; unsigned reg, lo, bits; };
   static constexpr CfgField kCfgFields[] = {
       {"CCV_DCU_PF", 0, 0, 1},          {"CCV_DCU_PF_MODE", 0, 1, 1},
@@ -7578,7 +7581,7 @@ private:
       {"CCV_DCU_PF_PROMOTE", 0, 4, 1},  {"CCV_DCU_PF_TRAIN_ST", 0, 5, 1},
       {"CCV_DCU_PF_DEGREE", 1, 0, 3},   {"CCV_DCU_PF_DISTANCE", 1, 8, 6},
       {"CCV_DCU_PF_STRIDE_MAX", 1, 16, 3}, {"CCV_DCU_PF_TRAIN", 1, 20, 2},
-      {"CCV_DCU_PF_STREAMS", 1, 24, 6}, {"CCV_DCU_PF_INFLIGHT", 2, 0, 5},
+      {"CCV_DCU_PF_INFLIGHT", 2, 0, 5},
       {"CCV_DCU_PF_RESERVE", 2, 8, 5},  {"CCV_DCU_PF_QUEUE", 2, 16, 3},
       {"CCV_DCU_PF_EPOCH", 3, 0, 4},    {"CCV_DCU_PF_ACC_LO", 3, 8, 7},
       {"CCV_DCU_PF_ACC_HI", 3, 16, 7}};

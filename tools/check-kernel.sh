@@ -3260,6 +3260,24 @@ elif [ "$n" -gt 0 ]; then
 else
   bad "inject_held_resume_past (widebar)" "no parked check failed: $(grep '^KERNEL' "$clog")"
 fi
+# Task 118 (WA-22, TI-40): the stub RAU demotes on OOE's barrier trigger (a
+# stalled report with no MLC miss), exempt from occmo3 and P, as RAU's
+# model's kind 1. widebar's one CTA of 8 warps, wider than the 4 tier-1
+# slots, then runs on the stub: its waiting warps park, the rest launch and
+# arrive. barrier-no-demote keeps the old rule, and the warps at the
+# barrier hold every slot until the cycle cap.
+log="$B/kernel_widebar_stub.log"; clog="$B/kernel_widebar_barrier-no-demote.log"
+CCV_RAU_DEMOTE=mlc CCV_RAU_CONCURRENT=1 "$SKEL" --kernel "$B/rau-kernels/widebar/oracle.jsonl" --cycles 60000 >"$log" 2>&1
+CCV_RAU_DEMOTE=mlc CCV_RAU_CONCURRENT=1 "$SKEL" --kernel "$B/rau-kernels/widebar/oracle.jsonl" --cycles 60000 --break barrier-no-demote >"$clog" 2>&1
+w=$(ok "$log")
+for b in barrier_trigger parked; do [ "$(cover "$log" $b)" -gt 0 ] 2>/dev/null || w="$w $b=$(cover "$log" $b)"; done
+if [ -n "$w" ]; then
+  bad "widebar on the stub RAU: barrier demotion" "${w# }"
+elif [ "$(field "$clog" finished)" != 0 ]; then
+  bad "--break barrier-no-demote (widebar)" "finished without barrier demotion: $(grep '^KERNEL' "$clog")"
+else
+  say "widebar on the stub RAU: barrier demotion" "PASS (barrier_trigger=$(cover "$log" barrier_trigger) parked=$(cover "$log" parked), $(field "$log" cycles) cycles; barrier-no-demote hits the cap)"
+fi
 log="$B/kernel_mce-no-exempt.log"
 CCV_MIU_IMPL=model CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/predlane/oracle.jsonl --break mce-no-exempt >"$log" 2>&1
 if grep -q 'CCV quiesced_at_end failed' "$log" && [ "$(field "$log" violations)" = 1 ]; then
