@@ -108,6 +108,12 @@ listed: ask in the register before taking it.
   and ccv_slang's shell temp names carry the thread (9c3e665ad; a check-ngd
   crash, threads sharing a pid; check-yosys-strict claim): both pushed,
   SCOPED PASS 33/33; IN-27 answers WI-67 (no notice, nothing for WI).
+- Special sweep (Daniel, 2026-12-12): d86b11426 pushed (SWEEP-6 source
+  13c2c8b74 + TI's 0691569a5 merged; rau_admit flow caps, CCV-L30 list
+  updated in 031919b76; SCOPED PASS 33/33). IN-28 asks SW to merge only
+  this branch, full gate, release, notice all; IN-29 tells WI (rau_admit
+  dead_ca01h 27.6 vs 23.9 at 0.33, 2 CCV-L30 entries). Both notified.
+  Watch SW's tab for the SWEEP-n; then merge it.
   TI's 5ade4d82 and DI's ae127c916 conflict in check-kernel.sh pins
   (TI's file): told TI (IN-24), not merged here.
   Follow-ups: IN-24 rows to OI (IN-19: multi-writer xloop is on the
