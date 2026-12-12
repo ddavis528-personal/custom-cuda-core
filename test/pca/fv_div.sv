@@ -50,7 +50,9 @@ module fv_div #(
   // ---- Reset: rst_n high from the start; pca_div's two stages hold it in
   // reset for cycles 0 and 1, so no lead before cycle 2 ---------------------
   logic [1:0] boot = '0;
-  always_ff @(posedge clk) if (boot != 2'd3) boot <= boot + 2'd1;
+  always_ff @(posedge clk) begin
+    if (boot != 2'd3) boot <= boot + 2'd1;
+  end
   wire up = boot == 2'd3;       // every shadow flop has seen a clean cycle
   always @(posedge clk) if (boot < 2'd2) assume (!fv && !cv && !kv);
 
@@ -159,3 +161,6 @@ module fv_div #(
   `CCV_ASSERT(reach_dead_reopened, !(|(dead & cbit) && kmask == '0))
 `endif
 endmodule
+
+`undef CCV_CLK
+`undef CCV_RST

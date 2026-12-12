@@ -200,9 +200,17 @@ s+3, and the event list is round 2's.
    between two reads (the next row's waits up to the ue being known; the
    model counted it, the script saw only reads). check-pca-stats PASS
    (48 runs, 3 controls). pca-comb is scratch; remove when convenient.
-3. Watch IN: run-stats.sh in the gate (re:IN-21), and the SECDED proof
+3. TI-784 (TI rev 774): PI-19's params landed on TI's 00efec2a (not yet in
+   a SWEEP): ccv::kRauMigMax (CCV_RAU_MIG_MAX, derives CCV_TIER1_WARPS = 4),
+   ccv::kPcaRestoreQueue (3, require QUEUE + 1 >= MIG_MAX), the two
+   ORDER_SLACKs (0, require >= 0), CCV_RAU_MIG_SKEW 2. Once a SWEEP carries
+   it: pca_core.h's kMigMax/kQueue -> the generated names, static_assert >=,
+   the E14 check in the model. TI-785 (rev 775): pca-interleave kernel
+   control landed (98709252, check-kernel.sh; stream, RAU model, latency
+   1000; --break prints RA-28 (b)'s CHECK). Answers PI-13; asks nothing.
+4. Watch IN: run-stats.sh in the gate (re:IN-21), and the SECDED proof
    e93106e7 via a SWEEP (PI-8 (6)).
-4. pca-try is never committed from. Kill ack worst 7 in stats, 14 in the
+5. pca-try is never committed from. Kill ack worst 7 in stats, 14 in the
    unit tests at K=4, against 28.
 
 ## Register state (12-12)
