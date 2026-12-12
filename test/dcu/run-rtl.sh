@@ -13,7 +13,8 @@
 #            match, B's pick, C's update, with the forwards from B and C;
 #            DI-204 (2), MA rev 539; next' and the trigger, MA rev 543 (A)),
 #            and its controls nofwd (the pick without the forwards) and
-#            nolfwd (next' without its forwards), which must fail
+#            nolfwd (next' without its forwards), and its control build rfwd
+#            (a refused trigger's end forwarded, MA rev 545), which must fail
 #   dcu_pf_seq: test/dcu/pf_seq_tb.cpp, the prefetcher's sequencer (one
 #            trigger expanding, one waiting, sfull refusing a trigger in
 #            dcu_pf_st; the page bound; MA revs 543, 544), and its control
@@ -168,6 +169,8 @@ for seed in 1 2; do
 done
 control dcu_pf_st nofwd
 control dcu_pf_st nolfwd
+test/dcu/cg-build.sh dcu_pf_st_rfwd "$B/dcu_pf_st_rfwd" >"$B/dcu_pf_st_rfwd.build.log" 2>&1
+control dcu_pf_st_rfwd rfwd --seed 1
 for seed in 1 2; do
   bench "dcu_pf_seq seed $seed" test/dcu/cg-build.sh dcu_pf_seq "$B/dcu_pf_seq" -- "$B/dcu_pf_seq/tb" --seed $seed
 done

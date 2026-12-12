@@ -44,6 +44,7 @@ constexpr unsigned kNst = 32, kWla = 41, kLpg = 9, kWnx = kLpg + 2;
 constexpr uint64_t kLaMask = (uint64_t(1) << kWla) - 1;
 constexpr unsigned kLoMask = (1u << kLpg) - 1, kNxMask = (1u << kWnx) - 1;
 
+bool g_rfwd = false;   // --control rfwd: the label of the control build dcu_pf_st_rfwd
 int g_argc;
 char **g_argv;
 
@@ -554,7 +555,7 @@ int run(const std::string &scenario, const char *vcd, bool nofwd, bool nolfwd, u
     std::printf("pf_st: stream property checked %u times\n", b.cov_seq);
   }
   std::printf("pf_st%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
-              nofwd ? " control nofwd:" : nolfwd ? " control nolfwd:" : ":",
+              nofwd ? " control nofwd:" : nolfwd ? " control nolfwd:" : g_rfwd ? " control rfwd:" : ":",
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");
   return b.fails ? 1 : 0;
@@ -573,6 +574,7 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) {
       if (!std::strcmp(argv[i + 1], "nofwd")) nofwd = true;
       else if (!std::strcmp(argv[i + 1], "nolfwd")) nolfwd = true;
+      else if (!std::strcmp(argv[i + 1], "rfwd")) g_rfwd = true;   // names the control build dcu_pf_st_rfwd
       else {
         std::fprintf(stderr, "pf_st: unknown control %s\n", argv[i + 1]);
         return 2;

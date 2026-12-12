@@ -126,6 +126,43 @@
       "by": "MA",
       "date": "2026-12-12",
       "why": "an entry's last line, written in C from C's own copy of the line A holds now"
+    },
+    "h13_cc11h": {
+      "from": {
+        "v12_q_cc12h": 1,
+        "te12_q_cc12h": 1
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "the forward of an entry's next', computed in 12 and written back in 13, taken over the table's copy while it is still in that pipeline (rev 543 (A)); signed in MA's row answering DI-214 (rev 545)"
+    },
+    "h14_cc11h": {
+      "from": {
+        "v13_q_cc13h": 2,
+        "te13_q_cc13h": 2
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "the forward of an entry's next', computed in 12 and written back in 13, taken over the table's copy while it is still in that pipeline (rev 543 (A)); signed in MA's row answering DI-214 (rev 545)"
+    },
+    "h15_cc11h": {
+      "from": {
+        "v14_q_cc14h": 3,
+        "te14_q_cc14h": 3
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "the forward of an entry's next', computed in 12 and written back in 13, taken over the table's copy while it is still in that pipeline (rev 543 (A)); signed in MA's row answering DI-214 (rev 545)"
+    },
+    "x_cc12h": {
+      "from": {
+        "n13_q_cc13h": 1,
+        "n14_q_cc14h": 2,
+        "n15_q_cc15h": 3
+      },
+      "by": "MA",
+      "date": "2026-12-12",
+      "why": "the forward of an entry's next', computed in 12 and written back in 13, taken over the table's copy while it is still in that pipeline (rev 543 (A)); signed in MA's row answering DI-214 (rev 545)"
     }
   }
 }

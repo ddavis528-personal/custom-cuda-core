@@ -661,7 +661,13 @@ module dcu_pf_st #(
   logic trig_cc12h;
   assign trig_cc12h = tg12_q_cc12h && !dz12_q_cc12h && !(ax_cc12h && alim_cc12h) && !sfull_cc16h;
   logic [WNX-1:0] nxp_cc12h;
+  // A refused trigger (MA rev 544) keeps x, the next the table holds, so
+  // only a next the table took is ever forwarded (MA rev 545).
+`ifdef CCV_CTL_ST_REFUSED_FWD   // the control: a refused trigger's end forwarded
+  assign nxp_cc12h = (trig_cc12h || (tg12_q_cc12h && !dz12_q_cc12h && !(ax_cc12h && alim_cc12h))) ? end_cc12h : x_cc12h;
+`else
   assign nxp_cc12h = trig_cc12h ? end_cc12h : x_cc12h;
+`endif
   // The write-back's one-hot: when next moves (C set it, a trigger moved
   // it, or it came from an event ahead whose own write was cancelled);
   // none when a later event of the entry is in 11 or C (it is then in 12
