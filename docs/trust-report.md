@@ -134,7 +134,8 @@ so this is a build artifact rather than something to remember.
 | `test/miu/mq_tb.cpp` | — | — |
 | `test/miu/out_tb.cpp` | — | — |
 | `test/miu/pass_tb.cpp` | — | — |
-| `test/miu/rec_top.sv` | — | `CCV_MEMOP_CREDITS` |
+| `test/miu/rec_tb.cpp` | — | — |
+| `test/miu/rec_top.sv` | — | `CCV_MEMOP_CREDITS`, `CCV_P_W_PHYS_PRED`, `CCV_P_W_PHYS_REG`, `CCV_P_W_ROB_TAG`, `CCV_P_W_RS_IDX` |
 | `test/miu/rsp_tb.cpp` | — | — |
 | `test/miu/tlb_tb.cpp` | — | — |
 | `test/neg/tb_credit_neg.sv` | — | `CCV_P_TIMEOUT_N` |
