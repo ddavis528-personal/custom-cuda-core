@@ -114,9 +114,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-12): AR 512, TI 772, OA 634, OI 545,
+- **Bookmarks** (revs read through, 12-12): AR 513, TI 772, OA 634, OI 545,
   IS 217, RA 213, RI 136, CP 169, MA 524, DA 144, Conventions 24, MI 206,
-  DI 223, WA 136, WI 93, PI 28, SW 20, IN 18 (IN tab node a6dde2ca-33a6;
+  DI 223, WA 153, WI 93, PI 28, SW 20, IN 18 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -154,6 +154,14 @@ Credit rules (TI-49):
   agent, IN (TI-761); not in AR's ping list until it is in the roster.
   Routing (TI-764, Daniel's split): gate, lint, formal, sweep and CI asks go
   to IN as rows; interface changes stay rows for TI.
+- **AR 513 (.834223; WA rung) re:WA-36:** fet_pca_mig may take 1 credit
+  (below CCV_CREDIT_DEPTH 4; 3,168 flops saved) as a named exception: the
+  schema marks it "rate":"command" and gen-interfaces allows a sub-loop
+  credits_param only there. AR, as FET's spec owner, accepts the sender's
+  wait (held in its sender register, no new flops, stalls only the next
+  send), with an acyclicity clause added to (b)'s progress proof.
+  check-formal needs a safety-and-progress form for such channels (IN's);
+  PI's row to TI names IN. The yes holds once (a) shows no done moving.
 - **PF-62 decided (DA rev 144): adopted, enabled at reset.** MA-70's DCU
   stream prefetcher: S1 -1.38%, stream -36/-61/-57% at latency 20/300/1000.
   AR 511 asks MA to raise the TI row (CCV_DCU_PF_STREAMS 32,
