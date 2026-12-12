@@ -29,6 +29,23 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## Next, in order (WI tab rev 96, 2026-12-11)
+- WA re:WI-65 (14) rev 159 (task 17 accepted functionally). TO DO, in order:
+  (a) ifm_q: one registered vector, next = OR of each in-flight flop's next,
+  (* keep *) copies per picker group; pkon off ifm. (b) freshness per
+  candidate apart from pkon. (c) fbvc from a per-slot ACTIVE flop. Then
+  re-time. adm_m 26.7 and kv 22.5 must come down IN rau_ctx (flop where the
+  decision allows a cycle, or move logic sender side); target <=22 on every
+  input from rau_kill/rau_admit; no budget file until 25 flop-flop.
+  (2) fallback liveness assertion: pending fallback fires within a bound
+  (cycles, derived from free + migration lengths) + mutant re-picking an
+  exiting victim forever, caught. (3) OVERRULED: fallback first waiter =
+  oldest ready waiter in JOIN order (when it began waiting), reservation
+  follows head only when served/stops waiting; SLOT_ORDER still picks w/o a
+  reservation. BEFORE landing, report to WA: storage (age vector or FIFO,
+  flops+depth, tens of flops), starvation argument, pick_fresh excuse
+  (stale only if head served/stopped waiting); control = mutant serving the
+  youngest waiter, fails a bench join-order check. Model: CCV_RAU_TMP_JOIN
+  variant gave 28063/33625/39165 (reverted; redo properly).
 - WAITS ON TI (WA re:PI-19 rev 158, no answer asked): once TI lands
   CCV_RAU_MIG_MAX (arch, derive CCV_TIER1_WARPS; 1 at CONC=0), the model's
   mig_max (rau_core.cpp step 2) takes it instead of kTier1; the env knob
