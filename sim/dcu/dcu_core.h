@@ -80,6 +80,7 @@ struct Req {
   /// victim (reserved, or its line already written) and could not park:
   /// it looks its line up again, a miss once the fill has written.
   bool np_relook = false;
+  bool st_lead = false;  ///< a store hit's D0 lead under CCV_DCU_ST_READY: takes the bank, answers nothing (MA rev 515 (ii))
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
   uint64_t seq = 0;      ///< landing order, slot order within a cycle: its age in the same-line order (MA rev 444)
 };
@@ -366,7 +367,7 @@ public:
 
   struct Stats {
     uint64_t lookups = 0, hits = 0, misses = 0, merged = 0, losers = 0, waited = 0,
-             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, rd_wr_cycles = 0, store_rd_wait_max = 0,
+             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, store_lead_access = 0, rd_wr_cycles = 0, store_rd_wait_max = 0,
              fill_wait = 0, fills = 0, evicts = 0, notices = 0, held_cycles = 0,
              rsp_credit_wait = 0, at_qdepth = 0, at_stdata = 0, idle = 0, ce = 0, ce_full = 0;
   };

@@ -1301,9 +1301,11 @@ int main(int argc, char **argv) {
   // the head waiting on dcu_bord's two bookings. Every store reads within
   // CCV_DCU_STORE_READ_BOUND, every load behind it is answered after it, and
   // the bound's CHECK stays live.
-  test("st-three-fifo-bound", [&] {
+  for (unsigned k : {0u, 2u})
+  test(k ? "st-three-fifo-bound-ready2" : "st-three-fifo-bound", [&] {
     Config c = cfg(9);
     c.order_fifo = 1;
+    c.st_ready = k;   // MA rev 515 (ii): the store leads' kept accesses too
     Bench b(c);
     for (unsigned i = 1; i <= 3; ++i) own(b, bank0(i), 60 + i);
     const uint64_t P = b.t;
@@ -1316,6 +1318,10 @@ int main(int argc, char **argv) {
              "load %u behind its store sees it", i);
     }
     EXPECT(b.h.bins["dcu_store_write"] == 3, "three writes (%llu)", (unsigned long long)b.h.bins["dcu_store_write"]);
+    if (k) EXPECT(b.h.bins["dcu_store_lead_access"] + b.h.bins["dcu_store_lead_lost"] == 3,
+                  "each store lead took its access or lost (%llu, %llu)",
+                  (unsigned long long)b.h.bins["dcu_store_lead_access"], (unsigned long long)b.h.bins["dcu_store_lead_lost"]);
+    else EXPECT(!b.h.bins.count("dcu_store_lead_access"), "no store lead access at k 0");
     EXPECT(b.h.peaks["dcu_store_read_wait_max"] <= b.core.srBound(), "within the bound (%llu of %u)",
            (unsigned long long)b.h.peaks["dcu_store_read_wait_max"], b.core.srBound());
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());

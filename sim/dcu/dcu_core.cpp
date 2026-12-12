@@ -310,6 +310,14 @@ void Core::arrive(const Req &r0, uint64_t t) {
     h_.hit("store_hit");
     h_.hit("dcu_store_deferred");
     ++st_.store_def;
+    // MA rev 515 (ii): with the RTL's form (st_ready > 0) the store's lead
+    // still competes at D0 as any lead does and, granted, keeps its access:
+    // a bank cycle nobody uses. It answers nothing and never queues.
+    if (c_.st_ready) {
+      Req l = r;
+      l.st_lead = true;
+      ontime_[t + dOff()].push_back(l);
+    }
     return;
   }
   // A store or atomic that needs MLC is known a miss from the tags (D2).
@@ -1692,7 +1700,11 @@ void Core::schedule() {
           ++st_.fill_wait;
           h_.hit("dcu_fill_wait");
         }
-        serveLook(r, now_ - dOff());
+        if (r.st_lead) {   // the store lead's kept access: read, unused
+          h_.hit("dcu_store_lead_access");
+          ++st_.store_lead_access;
+        } else
+          serveLook(r, now_ - dOff());
         // bank-both-granted: the control grants every lookup due now.
         while (both && !in.empty()) {
           const Req x = in.front();
@@ -1713,6 +1725,10 @@ void Core::schedule() {
     }
     for (size_t li = 0; li != in.size(); ++li) {
       const Req &r = in[li];
+      if (r.st_lead) {   // a store lead that lost: its StoreR already waits
+        h_.hit("dcu_store_lead_lost");
+        continue;
+      }
       const bool wb = inWb(r.pa);
       const bool ord = heldFor(b, r.pa, r.seq) || olderLook(b, bq_[b].size(), r.pa, r.op == Op::Store, r.seq);
       bool earlier = false;   // an earlier lookup of its line this cycle
