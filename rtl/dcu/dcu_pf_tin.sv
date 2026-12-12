@@ -41,7 +41,9 @@ module dcu_pf_tin #(
   input  logic [NBK-1:0]       tlate_cc06h,    // a use's merge into a prefetch's buffer
   input  logic [NBK*WLA-1:0]   tla_cc06h,      // the line's address, PA[47:7]
   input  logic                 clr_cc06h,      // dcu_pfcfg: empty the slots
-  // The event picked, to the stream table.
+  // The event picked, to the stream table: its lead in 06 (a slot is held;
+  // a clr may still cancel it), the rest in 07.
+  output logic                 ol_cc06h,
   output logic                 ov_cc07h,
   output logic                 ouse_cc07h,
   output logic                 olate_cc07h,
@@ -81,9 +83,17 @@ module dcu_pf_tin #(
   end
   // The slots' valids change only with an event or a held slot.
   wire sv_en_cc06h = (|tv_q_cc06h) || (|sv_q_cc06h);
+  // ol_q is |sv_q, its own flop for the lead output (a register driving an
+  // output drives nothing else, NGD-7).
+  logic ol_q_cc06h;
   always_ff @(posedge dcu_core_clk) begin
-    if (rst_r01h) sv_q_cc06h <= '0;
-    else if (sv_en_cc06h) sv_q_cc06h <= clr_cc06h ? '0 : ((sv_q_cc06h & ~pick_cc06h) | cap_cc06h);
+    if (rst_r01h) begin
+      sv_q_cc06h <= '0;
+      ol_q_cc06h <= 1'b0;
+    end else if (sv_en_cc06h) begin
+      sv_q_cc06h <= clr_cc06h ? '0 : ((sv_q_cc06h & ~pick_cc06h) | cap_cc06h);
+      ol_q_cc06h <= !clr_cc06h && (|((sv_q_cc06h & ~pick_cc06h) | cap_cc06h));
+    end
   end
 
   // ---- The pick: round robin from the bank after the last one picked -----
@@ -137,6 +147,7 @@ module dcu_pf_tin #(
       ola_q_cc07h   <= sla_pk_cc06h;
     end
   end
+  assign ol_cc06h    = ol_q_cc06h;
   assign ov_cc07h    = ov_q_cc07h;
   assign ouse_cc07h  = ouse_q_cc07h;
   assign olate_cc07h = olate_q_cc07h;

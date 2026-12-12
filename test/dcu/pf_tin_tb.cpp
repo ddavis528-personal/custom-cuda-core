@@ -4,8 +4,8 @@
 // 05, its kind (use, late) and line in 06, with noise on the payload wires
 // in every cycle that carries none (random mode), which the module must
 // not keep; and clr (a configuration write) now and then. Checks, every
-// cycle, the event picked into the stream table (ov, and beside it ouse,
-// olate, ola) against a value model of the intake: one slot a bank, an
+// cycle, the lead ol (a slot held) and the event picked into the stream
+// table (ov, and beside it ouse, olate, ola) against a value model of the intake: one slot a bank, an
 // event dropped while its bank's slot is held, a round-robin pick of one
 // a cycle from the bank after the last one picked (the DCU model's
 // CCV_DCU_PF_TRAIN_FIFO=0 form, DI-205).
@@ -147,7 +147,10 @@ struct Bench {
     }
     ov = nov;
     out = nout;
+    bool anyh = false;
+    for (unsigned k = 0; k < kBanks; ++k) anyh |= sv[k];
     ++checked;
+    if (bool(dut->ol_cc06h) != anyh) fail("ol_cc06h differs");
     if (bool(dut->ov_cc07h) != ov) fail("ov_cc07h differs");
     if (ov) {
       checked += 3;
