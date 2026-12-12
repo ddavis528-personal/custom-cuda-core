@@ -35,24 +35,29 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   (0 stale asserted; ad0619d26); occmo3_declined still reached on lnorm1 (75)
   under P2, stream 0 -> raise TI row to move check-kernel's stream occmo3 check
   to lnorm1 when defaults move. Answered re:WI-65 (12).
-  TASK 17 FUNCTIONAL DONE (5f1040f07): rau_ctx.sv generated from
-  dproto/base.sv by mkp.py steps 1-69 + mkd.py (D:now lines; README).
-  Random + conc0 0 mismatches; 6 controls, CWIC_INDEX, PCA_LATE, NO_RESERVE,
-  PICK_NO_HOLD (pick_fresh), CAP_NO_DEMOTE all caught; decline_occmo3 bin hit.
-  P2 vs P3 (g15) byte-identical -> model's single-stage reserved pick only at
-  pick_stages<2. Semantics list for the model mirror and WA's report:
-  scratchpad g5/notes-d-func.md ("Steps 53-69"). Build locally with
-  test/rau/cg-build-j1.sh (untracked, -j 1 copy of cg-build.sh).
-  NEXT: (1) mirror the semantics into rau_core (in-flight masks on all
-  pickers incl. kill end, exits block demotes, fallback waiter by free-slot
-  order, caps mgn = V.mig + last demote + last restore, bu registered,
-  TH321 credits) and re-measure; (2) time d69 with check-ngd (<=25; fpn/cfp_v,
-  ifm|hke, fgc/fgi flags, mgn caps), list input budget pairs > 12 with senders
-  for WA, never pick a budget; (3) post to WA: the semantic rulings (kend >=
-  kv+3 relied on; pick_fresh excuses a withdrawn reservation; exits block
-  demotes; fallback waits on an in-flight/exiting victim; rm/fm/pm TH321;
-  caps count last cycle's restore) + TI row (check-kernel occmo3 -> lnorm1);
-  (4) PF-57/58 re-measure; then WI-66, CG fixes, WI-40, parent rau, PCA_LAG.
+  TASK 17 FUNCTIONAL DONE (5f1040f07, pushed 58b999753; step 70 3d2d9cc60):
+  rau_ctx.sv generated from dproto/base.sv by mkp.py steps 1-70 + mkd.py
+  (D:now lines; README). Random + conc0 0 mismatches; 6 controls (fbkill now
+  aimed: kills timed at the fallback threshold, bin fb_count_held_kill),
+  CWIC_INDEX, PCA_LATE, NO_RESERVE, PICK_NO_HOLD, CAP_NO_DEMOTE all caught.
+  Model (cea72770a): pick_stages>=2 -> fallback waiter oldest in free-slot
+  order, exiting victim waits; single-stage reserved pick only at <2.
+  FINDINGS FOR WA (not yet posted, row draft re:WI-65 (13)):
+  (a) TIMING d69: flop-flop 30.9 (fbvc_D from cst_q 30.9; hpk_q->ifm->
+  pkon->pick/stale/wants ~30.5; c1pbq 29.5); probes (dd69) put pick 30.7,
+  stale 31.8, fbvc 33.0, fbe 24.0, pkon 18.8, ifm 12.9, act0/afr0 15.1. rf_ca02h
+  out 13.2. Inputs > 12: adm_m 26.7, pt 23.7, kwait/kend 23.0, kv 22.5, the
+  rm/pm/fm thr 22.0, dead 21.1, kph 21.0, dt 20.5 ... (scratchpad t69.out).
+  (b) COST: free-slot waiter order (rev 137) costs contend under P2 +17.5/
+  +28.3/+22.1% at TB 1000/1200/800 (g16 vs g15); join order restores g15
+  (g17); keeping the count across a head change is worse (g18: 69 fallbacks,
+  35750/43152/50752). Others unchanged. WA's call; RTL is free-slot today.
+  NEXT: post (a)+(b)+semantic rulings to WA (+TI row occmo3->lnorm1); then
+  timing work (precompute per-candidate freshness, decouple pkon from ifm,
+  fbvc from a per-slot ACTIVE flop) -- only after WA answers on the order.
+  IN-29: rau_admit declarations moved + its ratchet entries removed (744ffe897
+  after merging SWEEP-7 4d27eadc); dead_ca01h re-pipeline (0.71: 27.6) open.
+  Toolchain 0.71 built by tools/setup-toolchain.sh (log ~/ccv-logs/toolchain-071.log).
   Bookmarks: WA 147, WI 105.
 - WA rev 142/143 (re:WI-65 (7),(8); verbatim $S/wa142-143.txt; bookmark WA 143):
   TAKE (ii): one-level static-priority grants over wants (FR>AC>PK on ooe_alloc;
