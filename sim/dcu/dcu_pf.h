@@ -71,12 +71,21 @@ public:
   template <class BankOf> void onMiss(uint64_t now, uint64_t pa, BankOf bank_of) { train(now, pa, bank_of, false); }
   /// A demand used a prefetched line: a hit on its pf bit, or (late) a
   /// merge into its miss buffer. The stream runs on from it.
+  /// Both halves at once: the model's original form (DI-207 (d)).
   template <class BankOf> void onUse(uint64_t now, uint64_t pa, bool late, BankOf bank_of) {
+    onUseCount(late);
+    onUseTrain(now, pa, bank_of);
+  }
+  /// The count half, called when the use happens: USEFUL (late included),
+  /// LATE, and the throttle epoch's useful count. A train intake that drops
+  /// the use event still counts it (MA rev 539 (5)).
+  void onUseCount(bool late) {
     ++n_.useful;
     ++ep_useful_;
     if (late) ++n_.late;
-    train(now, pa, bank_of, true);
   }
+  /// The train half, called through the train intake.
+  template <class BankOf> void onUseTrain(uint64_t now, uint64_t pa, BankOf bank_of) { train(now, pa, bank_of, true); }
   void onEvictUnused() { ++n_.evicted_unused; }
   void onIssue() {
     ++n_.issued;
