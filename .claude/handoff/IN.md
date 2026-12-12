@@ -49,7 +49,7 @@ state and TI's handover list: search it, don't read it whole).
    style guide. Before pushing: the per-module equivalence check of the
    rewrite (scratchpad eqm.py, old tree vs scratchpad/conv, 61 modules;
    dcu_bstm passed) and a mutant control for it. Then gate-push (lint
-   changed: the full gate), then IN-40: each owner (WI 250, RI 186, MI 98,
+   changed: the full gate), then a row (IN-41): each owner (WI 250, RI 186, MI 98,
    DI 70, TI 103 + the three macro-body wires in rtl/include/ccv_assert.svh,
    PI 31) runs the rewrite and retags what CCV-L23 then flags: 10 in
    rau_admit/rau_intake (WI), w_cc08h in dcu_bstm (DI). The held lint fix
