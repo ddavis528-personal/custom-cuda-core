@@ -466,6 +466,15 @@ model, where the clock is an input and the ICG's latch switches as it does:
 - **Both halves of the wake contract,** with `ccv_common_chk_wake`:
   `wake_keeps_rx` and `q33_valid_meets_clock`.
 
+**The SECDED code** (`test/formal/fv_secded.sv`): the encoder, a stored
+word taking up to two flips at free positions, the syndrome and the fix, at
+(72,64) and (137,128). The model has no state, so each proof is exhaustive
+over every data word and every flip of weight 0, 1 and 2:
+`clean` (no false alarm), `single` (every single flip
+corrected) and `double` (every double flagged). Mutants of each
+helper must be refuted, and three flips, past the code's guarantee, must
+find a word the code does not flag.
+
 The gate itself is the ctech ICG `ccv_common_ctech_icg`, one module with a view per
 use. The views are `asap7`, `sim`, `sky130_fd_sc_hd`: behavioural for
 simulation and formal, and one per process library, each nothing but that
@@ -496,11 +505,13 @@ a script is one. Its sections:
 - MIU model unit tests (sim/miu/; MI-1)
 - DCU model unit tests (sim/dcu/; DI-1)
 - PCA model unit tests (sim/pca/; PI-1)
+- PCA statistics (test/pca/run-stats.sh; WA rev 81 L7, IN-22)
 - PCA formal (test/pca/run-formal.sh; TI-711 (4))
 - RAU model unit tests (sim/rau/; WI-1)
 - Stage 4c -- OOE RTL (rtl/ooe/)
 - RCU RTL benches (RI's test/rcu/run-rtl.sh)
 - MIU RTL benches (MI's test/miu/run-rtl.sh; MI-16)
+- RAU RTL benches (WI's test/rau/run-rtl.sh; WI-45)
 - DCU RTL benches (DI's test/dcu/run-rtl.sh; DI-24 (4), DI-27)
 - RCU block -- ccv_rcu in lock-step with the model (RI's test/rcu/run-lockstep.sh)
 - SV top -- rtl/top/ (generated, tracked)
@@ -513,7 +524,7 @@ a script is one. Its sections:
 - scope -- the sections the change since $BASE needs
 - heavy sections apart (SW-7)
 
-It includes 29 lint rules (`tools/lint-rtl.py`). Each has a
+It includes 30 lint rules (`tools/lint-rtl.py`). Each has a
 counter-example that must fire, and a paragraph in
 `docs/rtl-coding-style.md`.
 
@@ -528,4 +539,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: 524ed62880ba86f1 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: ab8a011ce0b33133 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->

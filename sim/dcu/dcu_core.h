@@ -350,6 +350,17 @@ public:
   Out cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill> &fill,
             const Ports &p, const std::optional<Probe> &prb = std::nullopt);
   bool busy() const;
+  /// CRU's config access (ccv_cru_dcu_cfg; MA-72, PF-62's register map in
+  /// MA's tab, AR 510): returns cfg_rdata (0 for a write). 0x00-0x03 are the
+  /// prefetcher's PF_CTRL, PF_SHAPE, PF_LIMITS and PF_THROTTLE, read back as
+  /// held; a write to them also clears the table and its queues (prefetches
+  /// already given a miss buffer stay in flight); 0x10-0x15 the counters
+  /// ISSUED, USEFUL, LATE, DROPPED, EVICTED_UNUSED, REPLACED, saturating at 32
+  /// bits; any other address reads 0 and ignores writes. A field written out
+  /// of its range is clamped into it. The registers' reset values are this
+  /// model's configuration (Config::pf, from CCV_DCU_PF*), so with no access
+  /// the model runs as before.
+  uint32_t cfgAccess(bool write, unsigned addr, uint32_t wdata);
 
   enum class Pipe { A, B, C };
   Pipe pipe() const { return pipe_; }
@@ -604,6 +615,11 @@ private:
   std::vector<unsigned> pf_out_;                     ///< a bank's prefetches in flight
   void pfTick();   ///< idle bank cycles: tag checks and miss buffers
   template <class F> void pfCall(F f) { if (pf_) f(*pf_); }
+  Pf::Counters pf_base_{};   ///< counts of the prefetchers a config write replaced
+  Pf::Counters pf_frz_{};    ///< the counts FREEZE holds
+  bool pf_freeze_ = false;   ///< PF_CTRL[9]
+  Pf::Counters pfCounts() const;
+  void pfRestart();          ///< a config write: a new table and queues, counts kept
   std::set<unsigned> free_ids_;
   /// Miss buffer ids are offered a cycle ahead (spec DCU tab rev 110; MA-34,
   /// DCU tab rev 147: one dcu_mshr a bank, 16 entries, req_id {bank, entry}).

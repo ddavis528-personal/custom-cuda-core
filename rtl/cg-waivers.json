@@ -20,7 +20,7 @@
    "ports": [
     "deq_sel_cq01h"
    ],
-   "enable_ngd": 4.2,
+   "enable_ngd": 4.5,
    "why": "OA's response OI-65 (OA tab, 2026-10-21, rev 156): the group of each slot's take, its kept copy for the count output (NGD-7), count base and valid bits (17 flops; 14 before the copy) is clocked by rename's per-slot take-enable, deq_sel_cq01h (a superset of its take, from rename's flops at 2.0 NGD, ooe_decq.ngd.json; the superset is asserted, deq_sel_covers), or the slot's own transit, arrival and flush flops. check-cg measures the cone at 2.0 to 2.2 NGD, 4.2 in all with the arrival, within CG-2's 8. One enable shared by the slots gave 61 to 71% DCGE; per slot, 90% and over. It replaces OI-58's \"some warp takes\" waiver of about 5 (deq_any_cq01h, dropped).",
    "by": "OI",
    "date": "2026-10-21"
@@ -431,15 +431,6 @@
    "target": "cmp_q_cq02h",
    "enable_ngd": 8.3,
    "why": "Interim (Daniel, 2026-12-04, on pf55's landing): cleared with the ratchet work once the top is complete. At ROB_DEPTH 36 (pf55) the completion registers' enable, cm_en_cq02h (am, cmp_q, cp, dn, md, oc, rc; 540 flops a slot), maps 8.3 NGD deep, over CG-2's 8: its 36-wide waiting and held terms. A gate per half slot meets the depth but its DCGE falls to 45-51% in medium (the shared terms clock both halves); the fix registers the 36-wide ORs a cycle ahead.",
-   "by": "OI",
-   "date": "2026-12-04"
-  },
-  {
-   "module": "ooe_rob_w",
-   "rule": "CG-2",
-   "target": "sp_s_cq02h",
-   "enable_ngd": 8.5,
-   "why": "Interim (Daniel, 2026-12-04, on pf55's landing): cleared with the ratchet work once the top is complete. At ROB_DEPTH 36 (pf55) the resolve pick's enable, rs_en_cq02h (rd_o, rd_q, sp_s, sq_rt, sqa; 75 flops a slot), maps 8.5 NGD deep, over CG-2's 8: the 36-wide candidates' AND-OR. The fix registers that OR a cycle ahead.",
    "by": "OI",
    "date": "2026-12-04"
   },

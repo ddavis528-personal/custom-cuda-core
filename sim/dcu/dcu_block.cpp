@@ -376,6 +376,18 @@ private:
         if (extra) extra_sent_ = true;
       }
     }
+    // CRU's config access (ccv_cru_dcu_cfg; MA-72, PF-62): one outstanding,
+    // answered in order on ccv_dcu_cru_cfg_rsp from the prefetcher's
+    // registers (Core::cfgAccess; cfg_rdata 0 for a write).
+    if (has(c.cru_dcu_cfg, 0) && can(c.dcu_cru_cfg_rsp, 0)) {
+      const Bits m = take(c.cru_dcu_cfg, 0).payload;
+      const bool wr = get(m, c.cru_dcu_cfg, "cfg_op") != 0;
+      const uint32_t d = core_.cfgAccess(wr, unsigned(get(m, c.cru_dcu_cfg, "cfg_addr")),
+                                         uint32_t(get(m, c.cru_dcu_cfg, "cfg_wdata")));
+      Bits r = msgOf(c.dcu_cru_cfg_rsp);
+      put(r, c.dcu_cru_cfg_rsp, "cfg_rdata", d);
+      send(c.dcu_cru_cfg_rsp, 0, r, makeUid(IdClass::kNone, 0));
+    }
     if (o.ue_raise || ue_owed_) {
       ue_owed_ = true;
       if (can(c.dcu_cru_err, 0)) {

@@ -2429,6 +2429,34 @@ int main(int argc, char **argv) {
                   (unsigned long long)b.h.bins["dcu_st_merge_behind"]);
     });
 
+  // CRU's config access (MA-72, PF-62): the registers read back as the
+  // model's configuration, writes clamp into range and replace the
+  // prefetcher, the counters are read-only, other addresses read 0.
+  test("cfg-access", [&] {
+    Bench b(cfg(7));
+    EXPECT(b.core.cfgAccess(false, 0x00, 0) == 0x1c, "PF_CTRL at reset, prefetcher off: %x", b.core.cfgAccess(false, 0x00, 0));
+    EXPECT(b.core.cfgAccess(false, 0x01, 0) == (4u | 16u << 8 | 4u << 16 | 2u << 20 | 32u << 24), "PF_SHAPE's defaults");
+    EXPECT(b.core.cfgAccess(false, 0x02, 0) == (16u | 4u << 8 | 4u << 16), "PF_LIMITS' defaults");
+    EXPECT(b.core.cfgAccess(false, 0x03, 0) == (12u | 25u << 8 | 75u << 16), "PF_THROTTLE's defaults");
+    EXPECT(b.core.cfgAccess(true, 0x00, 0x1d) == 0, "a write answers 0");
+    EXPECT(b.core.config().pf.en, "EN written on");
+    EXPECT(b.core.cfgAccess(true, 0x01, 0u | 0u << 8 | 0u << 16 | 0u << 20 | 63u << 24) == 0, "a write answers 0");
+    EXPECT(b.core.cfgAccess(false, 0x01, 0) == (0u | 1u << 8 | 1u << 16 | 1u << 20 | 32u << 24), "out of range clamped: %x", b.core.cfgAccess(false, 0x01, 0));
+    b.core.cfgAccess(true, 0x02, 31u | 31u << 8 | 7u << 16);
+    EXPECT(b.core.cfgAccess(false, 0x02, 0) == (16u | 16u << 8 | 4u << 16), "limits clamped: %x", b.core.cfgAccess(false, 0x02, 0));
+    b.core.cfgAccess(true, 0x03, 10u | 120u << 8 | 50u << 16);
+    EXPECT(b.core.cfgAccess(false, 0x03, 0) == (10u | 100u << 8 | 50u << 16), "throttle: %x", b.core.cfgAccess(false, 0x03, 0));
+    EXPECT(b.core.config().pf.epoch == 1024, "EPOCH is log2 cycles");
+    b.core.cfgAccess(true, 0x10, 77);
+    for (unsigned a = 0x10; a <= 0x15; ++a) EXPECT(b.core.cfgAccess(false, a, 0) == 0, "counter %x reads 0, read-only", a);
+    b.core.cfgAccess(true, 0x3f, 5);
+    EXPECT(b.core.cfgAccess(false, 0x3f, 0) == 0 && b.core.cfgAccess(false, 0x04, 0) == 0, "unmapped reads 0");
+    b.core.cfgAccess(true, 0x00, 0x1d | 1u << 8);
+    EXPECT(b.core.cfgAccess(false, 0x00, 0) == 0x1d, "CLEAR clears itself: %x", b.core.cfgAccess(false, 0x00, 0));
+    warm(b, 0x1000);
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
   if (g_fail) std::fprintf(stderr, "dcu-test: %d failure(s)\n", g_fail);
   else std::printf("dcu-test: all passed\n");
   return g_fail ? 1 : 0;

@@ -15,14 +15,14 @@ echo "== apt packages =="
 $SUDO apt-get update -qq
 $SUDO apt-get install -y --no-install-recommends \
   iverilog \
-  yosys \
   cvc5 \
   build-essential \
   clang \
   cmake \
   ninja-build \
   python3 \
-  git autoconf flex bison libfl2 libfl-dev zlib1g-dev help2man perl ccache
+  git autoconf flex bison libfl2 libfl-dev zlib1g-dev help2man perl ccache \
+  pkg-config libffi-dev libreadline-dev
 
 # Verilator is built from a release tag, not taken from apt: Debian's 5.020
 # dates from January 2024, and a newer release is a decision (DA's response
@@ -53,13 +53,43 @@ if dpkg -s verilator >/dev/null 2>&1; then
   $SUDO apt-get remove -y verilator
 fi
 
+# Yosys is built from a release tag too (Daniel, 2026-12-06): every flow
+# reads SystemVerilog with its slang front end, read_slang (tools/ccv_slang.py),
+# which elaborates once where read_verilog and chparam elaborated twice, and
+# which no Debian or Ubuntu package carries (24.04's Yosys is 0.33, from
+# 2023). The release builds with its submodules (slang, ABC) and installs
+# yosys, yosys-abc, yosys-smtbmc and yosys-witness under its own prefix,
+# linked into /usr/local/bin; Debian's package is removed so one Yosys is on
+# the machine, SymbiYosys's included.
+YOSYS_TAG=v0.71
+# CI points the prefix at a directory its cache can restore (ci.yml).
+YOSYS_PREFIX=${YOSYS_PREFIX:-/opt/yosys-${YOSYS_TAG#v}}
+echo "== Yosys $YOSYS_TAG =="
+if ! "$YOSYS_PREFIX/bin/yosys" -V 2>/dev/null | grep -q "^Yosys ${YOSYS_TAG#v} " ||
+   ! "$YOSYS_PREFIX/bin/yosys" -p "help read_slang" >/dev/null 2>&1; then
+  tmp=$(mktemp -d)
+  git clone --depth 1 --branch "$YOSYS_TAG" --recurse-submodules --shallow-submodules \
+    https://github.com/YosysHQ/yosys "$tmp/yosys"
+  cmake -S "$tmp/yosys" -B "$tmp/build" -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX="$YOSYS_PREFIX"
+  cmake --build "$tmp/build" -j"$(nproc)"
+  $SUDO cmake --install "$tmp/build"
+  rm -rf "$tmp"
+fi
+for b in "$YOSYS_PREFIX"/bin/*; do
+  $SUDO ln -sf "$b" /usr/local/bin/
+done
+if dpkg -s yosys >/dev/null 2>&1; then
+  $SUDO apt-get remove -y yosys
+fi
+
 # SymbiYosys is not packaged. It is the driver for §7's formal work; Yosys
 # alone is the engine underneath it. Pinned to a tag, and the version is
 # stamped rather than left to `git describe`: SBY tags one commit as v0.68,
 # v0.69 and v0.70, so describe names whichever tag is newest, and a clone of
 # its main branch, untagged since 2026-10-15, names none. Either way the
 # string drifted from tools/toolchain.lock.json with no change in the code.
-SBY_TAG=v0.69
+SBY_TAG=v0.71
 echo "== SymbiYosys $SBY_TAG =="
 if [ "$(sby --version 2>/dev/null | head -1)" != "SBY $SBY_TAG" ]; then
   tmp=$(mktemp -d)

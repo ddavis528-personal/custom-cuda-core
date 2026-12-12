@@ -2882,7 +2882,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   for (const Req &r : in) arrive(r, t);
   schedule();
   if (c_.victim_at >= 2) pickVictims();
-  if (pf_) pfTick();   // MA-70
+  if (pf_ && c_.pf.en) pfTick();   // MA-70 (EN, PF_CTRL[0], may clear while pf_ is held)
   // ccv_dcu_mlc_req, one a cycle (slice 2, part 2): writebacks first,
   // oldest first, each on its fill's entry (it frees a writeback buffer, so
   // lets a fill write); then misses. drop-writeback (dcu-wb-drop), the
@@ -3244,6 +3244,87 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   o.fill_release = fill_release_;
   nfNext();
   return o;
+}
+
+Pf::Counters Core::pfCounts() const {
+  Pf::Counters n = pf_base_;
+  if (pf_) {
+    const Pf::Counters &p = pf_->counters();
+    n.issued += p.issued; n.useful += p.useful; n.late += p.late;
+    n.dropped += p.dropped; n.evicted_unused += p.evicted_unused; n.replaced += p.replaced;
+  }
+  return n;
+}
+
+void Core::pfRestart() {
+  pf_base_ = pfCounts();
+  if (!c_.pf.en && !pf_) return;   // never on: nothing held
+  pf_ = std::make_unique<Pf>(c_.pf, c_.banks, unsigned(kLineBytes), unsigned(ccv::kLPageShift));
+  if (pf_out_.empty()) pf_out_.assign(c_.banks, 0);
+}
+
+uint32_t Core::cfgAccess(bool write, unsigned addr, uint32_t w) {
+  auto fld = [](uint32_t v, unsigned lo, unsigned bits) { return (v >> lo) & ((1u << bits) - 1); };
+  auto clamp = [](uint32_t v, uint32_t lo, uint32_t hi) { return std::min(std::max(v, lo), hi); };
+  PfConfig &p = c_.pf;
+  if (write) {
+    switch (addr) {
+    case 0x00:
+      p.en = fld(w, 0, 1); p.next_line = fld(w, 1, 1); p.insert_lru = fld(w, 2, 1);
+      p.throttle = fld(w, 3, 1); p.promote = fld(w, 4, 1); p.train_st = fld(w, 5, 1);
+      if (fld(w, 9, 1) && !pf_freeze_) pf_frz_ = pfCounts();
+      pf_freeze_ = fld(w, 9, 1);
+      if (fld(w, 8, 1)) {   // CLEAR: the table, the queues and the counters
+        pfRestart();   // a held prefetcher stays held: prefetches in flight still reach it
+        pf_base_ = {};
+        pf_frz_ = {};
+        return 0;
+      }
+      break;
+    case 0x01:
+      p.degree = fld(w, 0, 3);
+      p.distance = clamp(fld(w, 8, 6), 1, 63);
+      p.stride_max = clamp(fld(w, 16, 3), 1, 7);
+      p.train = clamp(fld(w, 20, 2), 1, 3);
+      p.streams = clamp(fld(w, 24, 6), 1, ccv::kDcuPfStreams);
+      break;
+    case 0x02:
+      p.inflight = clamp(fld(w, 0, 5), 0, ccv::kDcuMshrPerBank);
+      p.reserve = clamp(fld(w, 8, 5), 0, ccv::kDcuMshrPerBank);
+      p.queue = clamp(fld(w, 16, 3), 1, ccv::kDcuPfQueue);
+      break;
+    case 0x03:
+      p.epoch = 1u << fld(w, 0, 4);
+      p.acc_lo = clamp(fld(w, 8, 7), 0, 100);
+      p.acc_hi = clamp(fld(w, 16, 7), 0, 100);
+      break;
+    default:
+      return 0;   // the counters are read-only; other addresses ignore writes
+    }
+    pfRestart();
+    return 0;
+  }
+  const Pf::Counters n = pf_freeze_ ? pf_frz_ : pfCounts();
+  auto sat = [](uint64_t v) { return uint32_t(std::min<uint64_t>(v, 0xffffffffu)); };
+  unsigned lg = 0;
+  while (lg < 15 && (2u << lg) <= p.epoch) ++lg;
+  switch (addr) {
+  case 0x00:
+    return uint32_t(p.en) | uint32_t(p.next_line) << 1 | uint32_t(p.insert_lru) << 2 |
+           uint32_t(p.throttle) << 3 | uint32_t(p.promote) << 4 | uint32_t(p.train_st) << 5 |
+           uint32_t(pf_freeze_) << 9;
+  case 0x01:
+    return p.degree | p.distance << 8 | p.stride_max << 16 | p.train << 20 | p.streams << 24;
+  case 0x02: return p.inflight | p.reserve << 8 | p.queue << 16;
+  case 0x03: return lg | p.acc_lo << 8 | p.acc_hi << 16;
+  case 0x10: return sat(n.issued);
+  case 0x11: return sat(n.useful);
+  case 0x12: return sat(n.late);
+  case 0x13: return sat(n.dropped);
+  case 0x14: return sat(n.evicted_unused);
+  case 0x15: return sat(n.replaced);
+  default: return 0;
+  }
 }
 
 bool Core::busy() const {
