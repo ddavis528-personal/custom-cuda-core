@@ -170,18 +170,27 @@ s+3, and the event list is round 2's.
    wait 6) or B (skid 3: c2d 41/116, bench write wait 7). PI recommends A.
    WA has not ruled yet. The ngd units are the scratch
    rtl/pca/pca_ecc_try*.sv in pca-m0: try2 passes at 20.7.
-   Q4-Q7 are measured; the answer draft is in the scratchpad,
-   pi16-q4-7.txt, still to write as a response row with a notice to WA.
-   - The model's write-wait assertion is off by one: it admits 7, and
-     every form reaches 7. R9, the proposed write guard (a read of the
-     head's bank yields once the head has waited 5), gives 6 everywhere.
-   - R4b (no read in kv+1, no ghost) plus R9 is proposed for R4.
-   - FET finding: a row-0 read at kv-1 puts the FET state on the wire in
-     kv's cycle. Fix (a) reads the RF at s+1, for about 2 flops.
-   - R5 costs c2d 115 to 116; R7 is +2 and adds 0 measured.
-   - A bench bug: a send in kv's cycle was checked before the kill's end
-     of stream. Fixed in pca-m0.
-   - Q6's lockstep under R5 runs in pca-m0, in /root/ccv-logs.
+   WA rev 149 ruled option A (s+4, skid 2), provisional on Q12 and Q13,
+   and asked Q14 and Q15. PI rev 34 (re:PI-16, notice sent) answers
+   Q4-Q7 and Q12-Q15:
+   - The write-wait assertion was off by one (it admits 7), and every form
+     reaches 7; under A, 8. R9, a write guard (reads of the head's bank
+     yield once the head has waited 5), gives 6 everywhere.
+   - R4b with R9 is proposed for R4.
+   - FET message in kv's cycle: WA to rule (a) RF read at s+1, about 2
+     flops, or (b) FET drops it.
+   - R5 makes RI's idle-R control (swap demoted at 100, K=4) miss: the max
+     R run is 3 for demote cycles 80-200. Raise it with RI when R5 lands.
+   - Q12 is safe by bank busy, with an assertion and CCV_MUT_ECC_FIX_LATE.
+   - Q13: the steady loop is 8; the 10 is a fill.
+   - Q14: the 126 is b2b's 4th queued restore.
+   - Q15: rdata DCGE is about 75-80% from kernel data, b2b 74.8%. The
+     check-cg bench comes with the unit. The syndrome flops go in the 2%.
+   - Bench bug fixed in pca-m0 (a send in kv's cycle was checked before
+     the kill).
+   Draft and payloads are in the scratchpad: pi16-q4-7.txt, mkrow.py,
+   dcge_est.py. The s+4 copy is /home/user/pca-a4 (scratch, never
+   commit).
    Scratch switches in pca-m0: CCV_PCA_TRY (r4, r4b, r5, r7),
    CCV_PCA_WG (R9), CCV_PCA_WW, CCV_PCA_EVTRACE, and the demote_close
    stat. Next, once WA rules: R4b, R5, R7 and R9 into the model with
@@ -206,9 +215,10 @@ s+3, and the event list is round 2's.
 - PI rev 31: the PI-15 response (M0 at COMB). WA rev 146 closed PI-15:
   "Phase 2: go", with the partition and its 7 items per module (see 1).
 - PI rev 32: PI-16 (partition). WA rev 148 re:PI-16 (row .402600 in the
-  WA tab, c7e32865-f040): Q1-Q11. PI rev 33: the R2 correction, Q1, Q2.
+  WA tab, c7e32865-f040): Q1-Q11. PI rev 33: the R2 correction, Q1, Q2. WA rev 149: option A
+  (provisional), Q12-Q15. PI rev 34: Q4-Q7 and Q12-Q15.
 - Never TaskStop a bg-run.sh task: it kills the detached job too.
 - Pings Fri 12-11: all 16 ponged ok. Next Friday: ping again.
 - Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 771, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 148, RA 213, RI 137, WI 93, PI 33,
+  MA 500, MI 206, DI 223, DA 142, WA 149, RA 213, RI 137, WI 93, PI 34,
   SW 21, IN 17.
