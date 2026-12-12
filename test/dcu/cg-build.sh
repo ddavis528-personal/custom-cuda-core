@@ -24,6 +24,8 @@ case "$unit" in
     vl dcu_pf_st "+define+CCV_CTL_ST_REFUSED_FWD" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
   dcu_pf_seq)
     vl dcu_pf_seq "" "" "$PWD/rtl/dcu/dcu_pf_seq.sv" "$PWD/test/dcu/pf_seq_tb.cpp" ;;
+  dcu_pf_seq8)   # the backlog at 8 (MA rev 547: 4 or 8 follows MA's grid)
+    vl dcu_pf_seq "-GSEQ_TRIGS=8" "-DPF_SEQ_TRIGS=8" "$PWD/rtl/dcu/dcu_pf_seq.sv" "$PWD/test/dcu/pf_seq_tb.cpp" ;;
   dcu_pf_seq_noif)   # the control build: sfull without the triggers on their way (MA rev 544)
     vl dcu_pf_seq "+define+CCV_CTL_SEQ_NO_INFLIGHT" "" "$PWD/rtl/dcu/dcu_pf_seq.sv" "$PWD/test/dcu/pf_seq_tb.cpp" ;;
   dcu_pf_tin)
