@@ -257,12 +257,15 @@ module dcu_prb #(
   // start in the cycle the last one's answer lands).
   logic [NP-1:0] lp_cc05h;
   assign lp_cc05h = lvi_q_cc05h ? '0 : rr(lk_cc05h, lpt_cc05h);
-  wire lpk_cc05h = |lp_cc05h;
+  // Whether it picks, from the states alone: the round robin picks one
+  // whenever any is LOOK, so the pick's rotation stays off the enables
+  // (CG-2's 8 NGD: st_en's and lpa_en's cones).
+  wire lpk_cc05h = !lvi_q_cc05h && |lk_cc05h;
 
   // The offer's pick, while no offer is out.
   logic [NP-1:0] qp_cc05h;
   assign qp_cc05h = |qoi_q_cc05h ? '0 : rr(qu_cc05h, qpt_cc05h);
-  wire qpk_cc05h = |qp_cc05h;
+  wire qpk_cc05h = !(|qoi_q_cc05h) && |qu_cc05h;   // (as lpk: any QUE picks one)
   // The offer's bank: PA[9:7] of the picked buffer's line.
   logic [WNB-1:0] qbk_cc05h;
   always_comb begin
@@ -286,6 +289,10 @@ module dcu_prb #(
     ap_cc05h = cr_q_cc05h != '0 ? ap_cc05h : '0;
   end
   wire apk_cc05h = |ap_cc05h;
+  // For the enable alone, a superset of apk off the age matrix's compare:
+  // a DONE not finishing now while a credit is left (the oldest such is
+  // picked, but under CCV_CTL_PRB_FIXED a lower finishing one may block it).
+  wire ape_cc05h = cr_q_cc05h != '0 && |(dn_cc05h & ~jf_q_cc05h);
 
   // The look's answer, at L + 1: the banks' answers ORed (only the line's
   // bank's is not zero).
@@ -328,7 +335,7 @@ module dcu_prb #(
   logic st_en_cc05h;
   assign st_en_cc05h = rst_r01h || pv_q_cc04h || lpk_cc05h || lvi_q_cc05h || lr_q_cc05h ||
                        qpk_cc05h || tk_q_cc05h || dl_q_cc05h || (fw_q_cc05h && |wt_cc05h) ||
-                       apk_cc05h || av_q_cc05h || acq_q_cc05h || |jf_q_cc05h;
+                       ape_cc05h || av_q_cc05h || acq_q_cc05h || |jf_q_cc05h;
   // The age matrix's next value, holds as AND and OR terms: a row is
   // written the cycle after its buffer finished (older: the DONE ones that
   // finished before, and those that finished with it from a lower buffer),
@@ -486,6 +493,9 @@ module dcu_prb #(
   `CCV_ASSERT(prb_rid_unique, !pv_q_cc04h || !rid_dup_cc05h)
   // One look at a time; an answer only to a look.
   `CCV_ASSERT(prb_one_look, $countones(kg_cc05h) <= 1)
+  `CCV_ASSERT(prb_lpk_pick, lpk_cc05h == |lp_cc05h)
+  `CCV_ASSERT(prb_qpk_pick, qpk_cc05h == |qp_cc05h)
+  `CCV_ASSERT(prb_ape_cover, !apk_cc05h || ape_cc05h)
   `CCV_ASSERT(prb_answer_looked, lr_q_cc05h || !(|mm_cc04h || |mev_cc04h || |mwt_cc04h))
   // A bank takes only the offer, and names only a probe in a bank.
   `CCV_ASSERT(prb_take_offered, (qtk_cc04h & ~qoi_q_cc05h) == '0)
