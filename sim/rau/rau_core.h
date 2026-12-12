@@ -195,7 +195,7 @@ struct Knobs {
   /// until MI counts demotions only (WA, re WI rev 19; MA 380).
   bool miu_strays = true;
   unsigned P = ccv::prov::kProgressThreshold;   ///< CCV_RAU_P: progress_threshold's reset
-  unsigned mig_max = kTier1;       ///< CCV_RAU_MIG_MAX
+  unsigned mig_max = ccv::kRauMigMax;   ///< CCV_RAU_MIG_MAX (params, TI-784; = CCV_TIER1_WARPS); the env knob may only lower it
   bool concurrent = true;          ///< CCV_RAU_CONCURRENT
   std::string slot_order = "age";      ///< CCV_RAU_SLOT_ORDER: age (the RTL's, WA-3; default re:TI-771), launch, restore
   unsigned places = kPlaces;       ///< CCV_RAU_PLACES

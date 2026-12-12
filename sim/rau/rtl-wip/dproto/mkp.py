@@ -1526,4 +1526,9 @@ s = s.replace(_o, """`ifdef CCV_MUT_FB_VIEW77
 `else
       ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]) & !ifm_q_ca02h[c];
 `endif""")
+# ---- step 79 (TI-784; WA re:PI-19): the cap is CCV_RAU_MIG_MAX, its own
+# param (derived = CCV_TIER1_WARPS), not the tier-1 size
+_o = "  parameter int MIG_MAX  = ccv_params_pkg::CCV_TIER1_WARPS,"
+assert s.count(_o) == 1
+s = s.replace(_o, "  parameter int MIG_MAX  = ccv_params_pkg::CCV_RAU_MIG_MAX,")
 open(out, "w").write(s)

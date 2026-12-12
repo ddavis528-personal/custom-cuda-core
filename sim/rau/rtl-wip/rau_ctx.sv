@@ -65,7 +65,7 @@ module rau_ctx #(
   parameter bit SWAP     = 1'b0,       // CCV_RAU_MODE=swap
   parameter bit RESTORE  = 1'b1,
   parameter bit PROV     = 1'b0,       // CCV_RAU_READY=0
-  parameter int MIG_MAX  = ccv_params_pkg::CCV_TIER1_WARPS,
+  parameter int MIG_MAX  = ccv_params_pkg::CCV_RAU_MIG_MAX,
   parameter bit CONC     = 1'b1,
   parameter int SLOT_ORD = 2,          // 0 launch, 1 restore, 2 age (the model's default)
   parameter int PLACES   = ccv_params_pkg::CCV_PCA_PLACES,

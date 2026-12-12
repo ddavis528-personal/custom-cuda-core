@@ -139,8 +139,17 @@ private:
     n.restore = envs("CCV_RAU_RESTORE", "1") != "0";
     n.provisional = envs("CCV_RAU_READY", "1") == "0";
     n.P = envu("CCV_RAU_P", n.P);
-    n.mig_max = envu("CCV_RAU_MIG_MAX", 0) ? envu("CCV_RAU_MIG_MAX", 0) : n.mig_max;
     n.concurrent = envs("CCV_RAU_CONCURRENT", "1") != "0";
+    // CCV_RAU_MIG_MAX may lower the cap for a run, never raise it (WA re:PI-19):
+    // the PCA's restore queue and the RTL's counters are sized for the param.
+    // Not concurrent, the cap is one migration whatever it says (the checks'
+    // CCV_RAU_CONCURRENT=0 CCV_RAU_MIG_MAX=64 runs), so only then is it free.
+    if (const unsigned m = envu("CCV_RAU_MIG_MAX", 0)) {
+      if (n.concurrent && m > n.mig_max)
+        k.fail("rau: CCV_RAU_MIG_MAX=%u is over the param's %u; it may only lower the cap", m, n.mig_max);
+      else if (m <= n.mig_max)
+        n.mig_max = m;
+    }
     n.slot_order = envs("CCV_RAU_SLOT_ORDER", n.slot_order.c_str());
     n.places = envu("CCV_RAU_PLACES", n.places);
     n.kill_limit = envu("CCV_RAU_KILL_LIMIT_OVR", n.kill_limit);
