@@ -963,16 +963,26 @@ module ooe_rs #(
   // and the row is eligible two edges after that: from the third cycle
   // after its allocation's, the model's eligible_at (rename's stages, 3).
   // An entry's el clears the edge after it leaves, before its next valid.
+  // wr2 and el under enables of their own (CG-2): wr2v is |wr2, a flop, so
+  // neither enable reduces two N-wide vectors in series.
   logic [N-1:0] wr2_cq02h, el_cq02h;
-  logic         el_en_cq02h;
-  assign el_en_cq02h = (|pw_en_cq02h) | (|wr2_cq02h) | (|(el_cq02h & ~valid_o_cq02h));
+  logic         wr2v_cq02h, wr2_en_cq02h, el_en_cq02h;
+  assign wr2_en_cq02h = (|pw_en_cq02h) | wr2v_cq02h;
+  assign el_en_cq02h  = wr2v_cq02h | (|(el_cq02h & ~valid_o_cq02h));
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
-      wr2_cq02h <= '0;
-      el_cq02h  <= '0;
+      wr2_cq02h  <= '0;
+      wr2v_cq02h <= 1'b0;
+    end else if (wr2_en_cq02h) begin
+      wr2_cq02h  <= pw_en_cq02h;
+      wr2v_cq02h <= |pw_en_cq02h;
+    end
+  end
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      el_cq02h <= '0;
     end else if (el_en_cq02h) begin
-      wr2_cq02h <= pw_en_cq02h;
-      el_cq02h  <= (el_cq02h | wr2_cq02h) & valid_o_cq02h;
+      el_cq02h <= (el_cq02h | wr2_cq02h) & valid_o_cq02h;
     end
   end
   assign vel_o_cq02h = valid_out_cq02h & el_cq02h;
