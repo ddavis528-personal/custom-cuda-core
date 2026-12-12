@@ -100,6 +100,9 @@ for k in "${kdirs[@]}"; do
   # region for the CTA ends (WA-15 (4)). A kernel with no launch.txt keeps
   # ccv-sim's unbounded .shared.
   lshared=$(sed -n 's/^shared //p' "$(dirname "$srcpath")/launch.txt" 2>/dev/null)
+  # Its barriers likewise (WA-25 (8), TI-691 (9)): ccv-sim -barriers bounds
+  # the CTA's barrier ids to them, as RAU's run of barriers does.
+  lbar=$(sed -n 's/^barriers //p' "$(dirname "$srcpath")/launch.txt" 2>/dev/null)
   maxsteps=$(sed -n 's/^MAXSTEPS=//p' "$k/kernel.cfg")
   # PARTIAL=1: ccv-sim stops at MAXSTEPS with lanes still active (exit 1),
   # and each run gets a placeholder final record marked "partial", for a
@@ -115,6 +118,7 @@ for k in "${kdirs[@]}"; do
   # The CTA's .shared bytes, launch.txt's, for CRU's grid descriptor
   # (Kernel::loadOracles; task 118, WA-26 (1)).
   [ -n "$lshared" ] && echo "$lshared" > "$out/shared"
+  [ -n "$lbar" ] && echo "$lbar" > "$out/barriers"
   [ -n "$ooecfg" ] && echo "$ooecfg" > "$out/ooe_config"
   ok=1
   python3 "$C/tools/ccv-as.py" "$C/build/generated/CCV.json" "$srcpath" \
@@ -144,6 +148,7 @@ for k in "${kdirs[@]}"; do
       ${threads:+-threads "$threads"} ${crange:+-const-range "$crange"} \
       ${entry:+-entry "$entry"} ${maxsteps:+-max-steps "$maxsteps"} \
       ${lshared:+-shared-bytes "$lshared"} \
+      ${lbar:+-barriers "$lbar"} \
       -fairness="$fair" -oracle "$o" >/dev/null
     st=$?
     if [ "$partial" = 1 ]; then
