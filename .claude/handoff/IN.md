@@ -56,7 +56,8 @@ state and TI's handover list: search it, don't read it whole).
    sweeps.
 2. Sweep efficiency (Daniel, 2026-12-12): the two-base scope (2a8a9a712,
    gate-push vs own tip and newest release source; gate-scope meet) in its
-   gate; then push 69e51eedd (toolchain check before regen), run
+   gate; then push bb0409f9e (69e51eedd toolchain check before regen;
+   PI-20's pca_rtl section and rtl/pca/ scope, IN-36 answered), run
    ./tools/setup-toolchain.sh here (this container still has Debian's
    Yosys 0.33 first on PATH), fast-forward /home/user/custom-cuda-core.
    Next on Daniel's yes: (3) one reachability check for the weekly ping;
