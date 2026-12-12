@@ -2839,6 +2839,43 @@ elif [ "$n" -eq 0 ]; then
 else
   say "OA 463: a migration waits on its credits" "PASS (lnorm1 parked=$(cover "$mi11" parked); lag 512 waits=$(cover "$mcl" mig_credit_wait); mig-before-credits: $n CHECKs)"
 fi
+# DCU's prefetcher's count of prefetches in flight (MA-70, DI-192 (d),
+# DI-195): gather under both models with the prefetcher on ends clean, and
+# DCU holds each bank's count to the prefetches it has live. The control
+# dcu-pf-late-keeps-count keeps a late prefetch counted, and DCU's own
+# check refuses the count (clean prints none).
+pfl="$B/kernel_gather_pf.log"; pflb="$B/kernel_gather_dcu-pf-late-keeps-count.log"
+CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl >"$pfl" 2>&1
+CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl --break dcu-pf-late-keeps-count >"$pflb" 2>&1
+pfre='^CHECK dcu: bank [0-9]* counts [0-9]* prefetches in flight, [0-9]* live (MA-70)'
+w=$(ok "$pfl"); n0=$(grep -c "$pfre" "$pfl"); n=$(grep -c "$pfre" "$pflb")
+if [ -n "$w" ] || [ "$n0" != 0 ]; then
+  bad "gather, prefetcher on (MA-70)" "${w# }; $n0 count CHECKs"
+elif [ "$n" -eq 0 ]; then
+  bad "--break dcu-pf-late-keeps-count" "a late prefetch kept counted went unnoticed: $(grep '^KERNEL' "$pflb")"
+else
+  say "gather, prefetcher on: its in-flight count" "PASS (dcu-pf-late-keeps-count: $n CHECKs)"
+fi
+# CRU writes DCU's prefetcher settings as the host would (AR 512, TI-783):
+# each register a CCV_DCU_PF* setting names is read, its fields set,
+# written and read back on ccv_cru_dcu_cfg. gather under both models with
+# settings in PF_CTRL, PF_SHAPE and PF_THROTTLE: three writes, three
+# read-backs, clean. DCU's model reads the same settings at its reset, so
+# the probe (CCV_CRU_CFG_PROBE=1) moves PF_SHAPE's distance and back; under
+# --break cru-cfg-no-write no write goes, and the read-back refuses it.
+cfl="$B/kernel_gather_cru_cfg.log"; cfp="$B/kernel_vadd_cru_cfg_probe.log"; cfb="$B/kernel_vadd_cru-cfg-no-write.log"
+CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 CCV_DCU_PF_DISTANCE=8 CCV_DCU_PF_EPOCH=2048 "$SKEL" --kernel build/oracle/gather/oracle.jsonl >"$cfl" 2>&1
+CCV_DCU_IMPL=model CCV_CRU_CFG_PROBE=1 "$SKEL" --kernel "$K" >"$cfp" 2>&1
+CCV_DCU_IMPL=model CCV_CRU_CFG_PROBE=1 "$SKEL" --kernel "$K" --break cru-cfg-no-write >"$cfb" 2>&1
+w=$(ok "$cfl" cru_cfg_write=3 cru_cfg_readback=3); wp=$(ok "$cfp" cru_cfg_write=2 cru_cfg_readback=2)
+n=$(grep -c "^CHECK cru: DCU config register 0x01 reads [0-9a-f]* after CRU wrote" "$cfb")
+if [ -n "$w$wp" ]; then
+  bad "CRU writes DCU's prefetcher settings" "gather:${w:- ok}; probe:${wp:- ok}"
+elif [ "$n" -eq 0 ]; then
+  bad "--break cru-cfg-no-write" "a write that never went read back as written: $(grep '^KERNEL' "$cfb")"
+else
+  say "CRU writes DCU's prefetcher settings" "PASS (3 written and read back; probe 2; cru-cfg-no-write: $n CHECK)"
+fi
 # A warp drained before it retired anything keeps its launch PC (OA 469,
 # pc_kept): RAU restores it at the PC it launched with, not the drained
 # report's. Demoted at cycle 11, transp4 and narrowadd keep it

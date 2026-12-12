@@ -445,7 +445,7 @@ struct Kernel {
       "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_kill", "trigger_stale",
       "barrier_exempt_P", "fallback_fire", "fallback_waiter_slot", "fet_mig_wait_64",
       "ready_dropped", "ready_stale", "ready_on_parking",
-      "kill_host_partial", "kill_host_stale", "cru_script_kill", "kill_mid_migration", "kill_machine_check",
+      "kill_host_partial", "kill_host_stale", "cru_script_kill", "cru_cfg_write", "cru_cfg_readback", "kill_mid_migration", "kill_machine_check",
       "kill_watchdog", "kill_stale_ack", "kill_pca_ue", "mc_skips_drain", "mc_after_drain",
       "cta_wider_than_tier1"};
   std::map<std::string, uint64_t> cover;

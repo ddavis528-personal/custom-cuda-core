@@ -7546,6 +7546,119 @@ private:
     k_.hit("cru_script_kill");
     return true;
   }
+  /// DCU's prefetcher settings, written as the host would (AR 512, TI-783;
+  /// MA's map, DI-196): after reset, for each register a CCV_DCU_PF* setting
+  /// names, read it, set those fields, write it and read it back, one access
+  /// outstanding on ccv_cru_dcu_cfg. Nothing goes when no setting is given
+  /// (MA's dcu_p1 has no config port). CCV_CRU_CFG_PROBE=1 also moves
+  /// PF_SHAPE's distance and back, each read back: the write-then-read
+  /// control, since DCU's model reads the same settings at its reset, so a
+  /// read-back of them alone proves no write landed. --break cru-cfg-no-write
+  /// sends no write, and the probe's read-back refuses it.
+  struct CfgField { const char *env; unsigned reg, lo, bits; };
+  static constexpr CfgField kCfgFields[] = {
+      {"CCV_DCU_PF", 0, 0, 1},          {"CCV_DCU_PF_MODE", 0, 1, 1},
+      {"CCV_DCU_PF_INSERT", 0, 2, 1},   {"CCV_DCU_PF_THROTTLE", 0, 3, 1},
+      {"CCV_DCU_PF_PROMOTE", 0, 4, 1},  {"CCV_DCU_PF_TRAIN_ST", 0, 5, 1},
+      {"CCV_DCU_PF_DEGREE", 1, 0, 3},   {"CCV_DCU_PF_DISTANCE", 1, 8, 6},
+      {"CCV_DCU_PF_STRIDE_MAX", 1, 16, 3}, {"CCV_DCU_PF_TRAIN", 1, 20, 2},
+      {"CCV_DCU_PF_STREAMS", 1, 24, 6}, {"CCV_DCU_PF_INFLIGHT", 2, 0, 5},
+      {"CCV_DCU_PF_RESERVE", 2, 8, 5},  {"CCV_DCU_PF_QUEUE", 2, 16, 3},
+      {"CCV_DCU_PF_EPOCH", 3, 0, 4},    {"CCV_DCU_PF_ACC_LO", 3, 8, 7},
+      {"CCV_DCU_PF_ACC_HI", 3, 16, 7}};
+  /// A field's register value from its setting: MODE nl and INSERT lru are
+  /// 1, EPOCH is held as its log2.
+  static uint32_t cfgValue(const CfgField &f, const char *v) {
+    const std::string s(v);
+    if (std::string(f.env) == "CCV_DCU_PF_MODE") return s == "nl";
+    if (std::string(f.env) == "CCV_DCU_PF_INSERT") return s != "mru";
+    uint64_t n = std::strtoull(v, nullptr, 0);
+    if (std::string(f.env) == "CCV_DCU_PF_EPOCH") {
+      unsigned lg = 0;
+      while (lg < 15 && (2ull << lg) <= n) ++lg;
+      return lg;
+    }
+    return uint32_t(n);
+  }
+  /// One step of the sequence: a read (into got_, checked against want when
+  /// check), or a write of the register's last read value with set's fields.
+  struct CfgStep { bool wr; unsigned reg; uint32_t mask, set; bool check; };
+  std::deque<CfgStep> cfg_q_ = cfgPlan();
+  bool cfg_wait_ = false;
+  CfgStep cfg_cur_{};
+  uint32_t cfg_got_[4] = {}, cfg_want_[4] = {};
+  std::deque<CfgStep> cfgPlan() const {
+    std::deque<CfgStep> q;
+    uint32_t mask[4] = {}, set[4] = {};
+    for (const CfgField &f : kCfgFields)
+      if (const char *v = std::getenv(f.env); v && *v) {
+        const uint32_t m = ((1u << f.bits) - 1) << f.lo;
+        mask[f.reg] |= m;
+        set[f.reg] = (set[f.reg] & ~m) | (cfgValue(f, v) << f.lo & m);
+      }
+    for (unsigned r = 0; r != 4; ++r)
+      if (mask[r]) {
+        q.push_back({false, r, 0, 0, false});
+        q.push_back({true, r, mask[r], set[r], false});
+        q.push_back({false, r, mask[r], 0, true});
+      }
+    const char *p = std::getenv("CCV_CRU_CFG_PROBE");
+    if (p && std::string(p) == "1") {
+      // PF_SHAPE's distance (bits 13:8, 1 to 63) moved by one, then back.
+      q.push_back({false, 1, 0, 0, false});
+      q.push_back({true, 1, 0x3f00, ~0u, false});   // set ~0: the probe's value
+      q.push_back({false, 1, 0x3f00, 0, true});
+      q.push_back({true, 1, 0x3f00, ~1u, false});   // set ~1: the value first read
+      q.push_back({false, 1, 0x3f00, 0, true});
+    }
+    return q;
+  }
+  void dcuCfg() {
+    const Ch &c = ch();
+    if (cfg_wait_) {
+      if (!has(c.dcu_cru_cfg_rsp, 0)) return;
+      const uint32_t d = uint32_t(get(take(c.dcu_cru_cfg_rsp, 0).payload, c.dcu_cru_cfg_rsp, "cfg_rdata"));
+      cfg_wait_ = false;
+      if (cfg_cur_.wr) return;
+      const unsigned r = cfg_cur_.reg;
+      if (cfg_cur_.check && (d & cfg_cur_.mask) != (cfg_want_[r] & cfg_cur_.mask))
+        k_.fail("cru: DCU config register 0x%02x reads %08x after CRU wrote %08x (mask %08x)", r,
+                d, cfg_want_[r], cfg_cur_.mask);
+      else if (cfg_cur_.check)
+        k_.hit("cru_cfg_readback");
+      if (!cfg_cur_.check) cfg_got_[r] = d;
+      return;
+    }
+    while (!cfg_q_.empty() && can(c.cru_dcu_cfg, 0)) {
+      CfgStep s = cfg_q_.front();
+      cfg_q_.pop_front();
+      uint32_t w = 0;
+      if (s.wr) {
+        const uint32_t first = cfg_got_[s.reg];
+        uint32_t val = s.set;
+        if (s.set == ~0u) {   // the probe: distance + 1, kept within 1 to 63
+          const uint32_t d = (first >> 8 & 0x3f) % 63 + 1;
+          val = d << 8;
+          cfg_probe_orig_ = first;   // the value the second write restores
+        } else if (s.set == ~1u) {
+          val = cfg_probe_orig_;
+        }
+        w = (first & ~s.mask) | (val & s.mask);
+        cfg_want_[s.reg] = w;
+        k_.hit("cru_cfg_write");
+        if (k_.brk == "cru-cfg-no-write") continue;   // the control: no write goes
+      }
+      Bits m = msgOf(c.cru_dcu_cfg);
+      put(m, c.cru_dcu_cfg, "cfg_op", s.wr ? 1 : 0);
+      put(m, c.cru_dcu_cfg, "cfg_addr", s.reg);
+      put(m, c.cru_dcu_cfg, "cfg_wdata", w);
+      send(c.cru_dcu_cfg, 0, m, makeUid(IdClass::kNone, 0));
+      cfg_cur_ = s;
+      cfg_wait_ = true;
+      return;
+    }
+  }
+  uint32_t cfg_probe_orig_ = 0;
   bool cfg_sent_ = false;
   /// The grid's nine beats (schema ccv_cru_rau_grid), built once.
   std::vector<uint64_t> beats_;
@@ -7676,6 +7789,7 @@ private:
   void work() override {
     launch();
     machineCheck();
+    dcuCfg();
     if (!has(chan_, 0)) return;
     const Bits m = take(chan_, 0).payload;
     Kernel::FaultSeen f;
@@ -7709,7 +7823,7 @@ private:
               (unsigned long long)o.addr);
   }
   bool busy() const override {
-    return !cfg_sent_ || beat_ < beats_.size() || sc_ < script_.size();
+    return !cfg_sent_ || beat_ < beats_.size() || sc_ < script_.size() || cfg_wait_ || !cfg_q_.empty();
   }
 };
 
