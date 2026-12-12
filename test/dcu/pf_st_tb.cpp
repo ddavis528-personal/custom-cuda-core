@@ -108,6 +108,7 @@ struct Model {
   uint32_t tpg = 0;
   bool nofwd = false, nolfwd = false;
   // Bins.
+  unsigned cov_refuse = 0;
   unsigned cov_fwc = 0, cov_fww = 0, cov_rep = 0, cov_multi = 0, cov_drop1 = 0, cov_trig = 0;
   unsigned cov_l13 = 0, cov_l14 = 0, cov_l15 = 0, cov_lwx = 0, cov_from = 0, cov_far = 0, cov_b = 0, cov_d = 0;
 
@@ -129,7 +130,7 @@ struct Model {
 
   // One clock edge with inputs el (06), ev/use/la (07), clr (07) and the
   // configuration on the cc08 inputs.
-  void step(bool el, bool ev, bool use, uint64_t la, bool clr, const Cfg &c, unsigned deg) {
+  void step(bool el, bool ev, bool use, uint64_t la, bool clr, const Cfg &c, unsigned deg, bool sfull) {
     const uint32_t w1o = w1;
     const bool evco = evc;
     // ---- A (08)
@@ -233,7 +234,9 @@ struct Model {
     const bool ax = ahd(x, f), alim = ahd(x, lim), abd = ahd(x, bd);
     const int n0 = ax ? x : f1;
     const int nend = ax ? (alim ? x : (abd ? bb : xd)) : (dd12 ? bb : fd1);
-    const bool trig = tg12 && !dz12 && !(ax && alim);
+    const bool trig0 = tg12 && !dz12 && !(ax && alim);
+    const bool trig = trig0 && !sfull;   // refused (MA rev 544): next not moved
+    cov_refuse += v12 && trig0 && sfull;
     const int nxp = trig ? nend : x;
     uint32_t lwn = 0;
     const bool fwd = !setc12 && (h13 || h14 || h15);
@@ -395,8 +398,9 @@ struct Bench {
   void fail(const char *what) {
     if (++fails <= 20) std::fprintf(stderr, "pf_st: cycle %llu: %s\n", (unsigned long long)cyc, what);
   }
-  void step(bool el, bool ev, bool use, uint64_t la, bool clr, const Cfg &c, unsigned deg) {
+  void step(bool el, bool ev, bool use, uint64_t la, bool clr, const Cfg &c, unsigned deg, bool sfull) {
     dut->deg_cc10h = deg;
+    dut->sfull_cc16h = sfull;
     dut->el_cc06h = el;
     dut->ev_cc07h = ev;
     dut->euse_cc07h = use;
@@ -404,7 +408,7 @@ struct Bench {
     dut->clr_cc07h = clr;
     drive(c);
     edge();
-    m.step(el, ev, use, la, clr, c, deg);
+    m.step(el, ev, use, la, clr, c, deg, sfull);
     ++checked;
     if (bool(dut->tv_cc13h) != m.tv) fail("tv_cc13h differs");
     if (m.tv && !tlp) fail("tv_cc13h without its lead");
@@ -497,6 +501,7 @@ int run(const std::string &scenario, const char *vcd, bool nofwd, bool nolfwd, u
   const bool rnd = scenario.empty();
   const unsigned n = rnd ? 80000 : scenario == "idle" ? 3000 : 4000;
   bool pend = false;   // last cycle's lead: its event goes on the wire now
+  bool sfon = false;   // dcu_pf_seq full, in bursts
   unsigned deg = 4;    // the running degree: the throttle moves it now and then
   unsigned cfgwait = 0;
   unsigned cov_clr = 0, cov_nl = 0, cov_nst1 = 0;
@@ -523,11 +528,14 @@ int run(const std::string &scenario, const char *vcd, bool nofwd, bool nolfwd, u
     }
     cov_clr += clr;
     if (rnd && g.below(300) == 0) deg = g.below(8);
-    b.step(lead, pend, use, la, clr, c, deg);
+    // dcu_pf_seq's full flag, in bursts (MA rev 544).
+    if (rnd && g.below(40) == 0) sfon = !sfon;
+    const bool sfull = sfon && g.below(4) != 0;
+    b.step(lead, pend, use, la, clr, c, deg, sfull);
     pend = lead;
   }
   const Model &m = b.m;
-  const bool lbins = b.cov_seq && m.cov_l13 && m.cov_l14 && m.cov_l15 && m.cov_lwx && m.cov_from && m.cov_far && m.cov_b && m.cov_d;
+  const bool lbins = (!rnd || m.cov_refuse) && b.cov_seq && m.cov_l13 && m.cov_l14 && m.cov_l15 && m.cov_lwx && m.cov_from && m.cov_far && m.cov_b && m.cov_d;
   if (rnd && (!m.cov_fwc || !m.cov_fww || !m.cov_rep || !m.cov_multi || !m.cov_trig || !cov_clr || !cov_nl ||
               !cov_nst1 || !lbins)) {
     std::fprintf(stderr,

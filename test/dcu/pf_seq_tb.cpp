@@ -1,20 +1,20 @@
 //===-- pf_seq_tb.cpp - dcu_pf_seq bench: the prefetcher's sequencer -----===//
 //
 // Drives dcu_pf_st's trigger as it arrives (its lead tl in 12, which may
-// come without a trigger, the trigger in 13), in bursts that fill the
-// waiting slot and replace it, with first lines on and past both page
-// edges and strides of 1 to 7 either way, with noise on the payload in
-// every cycle that carries none, and clr now and then. Checks every cycle
-// the line's lead cl and the drop's lead dl, and under them a cycle later
-// the line, its bank and the amount dropped, against a value model of the
-// module's pipeline. And a property of the whole: over a run with no clr,
-// every trigger's lines inside its page (n0, n0+st, ... while behind end)
-// are either moved, in order, or counted dropped.
+// come without a trigger, the trigger in 13), refused as dcu_pf_st does
+// when sfull was set in the lead's cycle (MA rev 544), in bursts that fill
+// E and W, with first lines on and past both page edges and strides of 1
+// to 7 either way, with noise on the payload in every cycle that carries
+// none, and clr now and then. Checks every cycle sfull and the line's lead
+// cl, and under cl a cycle later the line and its bank, against a value
+// model of the module's pipeline. And a property of the whole: over a run
+// with no clr, every taken trigger's lines inside its page (n0, n0+st, ...
+// while behind end) are moved, all of them, in order.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
 // (tools/check-cg.py): idle is reset and no trigger; medium a trigger
 // lead in about a fifth of the cycles; high one every cycle.
-// --control keepw models a full sequencer keeping its waiting trigger
-// (dropping the new one) instead of replacing it; it must fail.
+// The control build (CCV_CTL_SEQ_NO_INFLIGHT, unit dcu_pf_seq_noif) counts
+// only E and W in sfull, not the triggers on their way; it must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_pf_seq.h"
 #include "verilated.h"
@@ -59,7 +59,6 @@ std::vector<int> linesOf(const Trig &t) {
 
 // The module, as the RTL holds it.
 struct Model {
-  bool keepw = false;
   bool tlq = false, clrq = false;
   bool iv = false;
   Trig i;
@@ -68,32 +67,22 @@ struct Model {
   int ecur = 0, enxt = 0, eend = 0, est = 1;
   bool wv = false;
   Trig w;
-  unsigned wsp = 0;
-  bool cl = false, dl = false;
+  bool cl = false, sfull = false;
   uint64_t ca = 0;
-  unsigned dc = 0, dn = 0, cbk = 0;
+  unsigned cbk = 0;
   uint64_t cla = 0;
-  unsigned cov_rep = 0, cov_wte = 0, cov_edge = 0, cov_lines = 0, cov_emptyedge = 0;
+  unsigned cov_full = 0, cov_wte = 0, cov_edge = 0, cov_lines = 0;
 
   void step(bool tl, bool tv, const Trig &t, bool clr) {
-    // ---- 14: I's span and next line.
+    // ---- 14: I's next line.
     const bool isg = i.st < 0;
-    const int ispn = isg ? i.n0 - i.end : i.end - i.n0;
-    const int iedg = isg ? i.n0 + 1 : int(1u << kLpg) - i.n0;
-    const int imin = ispn < iedg ? ispn : iedg;
-    const unsigned isp = !inpg(i.n0) ? 0 : imin > 63 ? 63 : unsigned(imin);
     const int inx = sxn(wrap(i.n0 + i.st));
     // ---- 15.
     const bool emit = ev && eok;
     const bool efree = !ev || !eok || elast;
     const bool etw = efree && wv;
     const bool eti = efree && !wv && iv;
-    bool wti = iv && !eti;
-    bool drop = wti && wv && !etw && !clrq;
-    if (keepw && drop) {
-      wti = false;
-      drop = false;
-    }
+    const bool wti = iv && !eti;
     const int wnx = sxn(wrap(w.n0 + w.st));
     const int enn = sxn(wrap(enxt + est));
     int ncur, nnxt;
@@ -105,23 +94,16 @@ struct Model {
     } else {
       ncur = enxt; nnxt = enn; nok = !elast; nlast = !okl(enn, eend, est < 0);
     }
-    const unsigned wsm = unsigned(w.st < 0 ? -w.st : w.st);
-    unsigned wcnt = 0;
-    for (unsigned j = 0; j < 7; ++j) wcnt += ((j * wsm) & 63) < wsp;
     if (emit) ++cov_lines;
-    cov_rep += drop;
+    cov_full += sfull;
     cov_wte += etw && ev;
     cov_edge += ev && !inpg(ecur);
     // ---- 17 (from 16's flops).
     if (cl) { cla = ca; cbk = unsigned(ca & 7); }
-    if (dl) dn = dc;
     // ---- 16.
     const bool cl_n = emit && !clrq;
-    const bool dl_n = drop;
     if (ev) ca = (uint64_t(epg) << kLpg) | (unsigned(ecur) & ((1u << kLpg) - 1));
-    if (wv) dc = wcnt & 7;
     cl = cl_n;
-    dl = dl_n;
     // ---- 15 state.
     const bool ev_n = !clrq && (efree ? (wv || iv) : true);
     const bool ec_en = ev || wv || iv;
@@ -134,10 +116,13 @@ struct Model {
     }
     if (ec_en) { ecur = ncur; enxt = nnxt; eok = nok; elast = nlast; }
     if (ev || wv || iv || clrq) ev = ev_n;
-    if (iv) { w = i; wsp = isp; }
+    if (iv) w = i;
     if (wv || iv || clrq) wv = wv_n;
+    // sfull: next cycle's E, W, I and lead in 13, two or more.
+    const bool iv_n = tlq && tv && !clr;
+    sfull = int(ev_n) + int(wv_n) + int(iv_n) + int(tl) >= 2;
     // ---- 14.
-    if (tlq || iv) iv = tlq && tv && !clr;
+    if (tlq || iv) iv = iv_n;
     if (tlq) i = t;
     clrq = clr;
     tlq = tl;
@@ -151,13 +136,13 @@ struct Bench {
   uint64_t t = 0, cyc = 0;
   unsigned fails = 0, checked = 0;
   Model m;
-  bool clp = false, dlp = false;
-  // The whole-run property: lines expected, moved, dropped.
+  bool clp = false;
+  // The whole-run property: lines asked and moved.
   std::deque<int> want;   // every accepted trigger's lines, in arrival order
-  uint64_t n_want = 0, n_moved = 0, n_dropped = 0, n_order = 0;
+  uint64_t n_want = 0, n_moved = 0, n_refused = 0;
+  bool prop = false;   // the property holds only over a run with no clr
 
-  Bench(const char *vcd_path, bool keepw) {
-    m.keepw = keepw;
+  explicit Bench(const char *vcd_path) {
     ctx = std::make_unique<VerilatedContext>();
     ctx->commandArgs(g_argc, g_argv);
     if (vcd_path) ctx->traceEverOn(true);
@@ -196,7 +181,6 @@ struct Bench {
     dut->rst_n = 1;
     edge();
     m = Model{};
-    m.keepw = false;
   }
   void step(bool tl, bool tv, const Trig &tr, bool clr) {
     dut->tl_cc12h = tl;
@@ -210,7 +194,7 @@ struct Bench {
     m.step(tl, tv, tr, clr);
     ++checked;
     if (bool(dut->cl_cc16h) != m.cl) fail("cl_cc16h differs");
-    if (bool(dut->dl_cc16h) != m.dl) fail("dl_cc16h differs");
+    if (bool(dut->sfull_cc16h) != m.sfull) fail("sfull_cc16h differs");
     if (clp) {
       checked += 2;
       if (dut->cla_cc17h != m.cla) fail("cla_cc17h differs");
@@ -218,20 +202,12 @@ struct Bench {
       // The property, on the DUT's own lines.
       ++n_moved;
       const int off = int(dut->cla_cc17h & ((1u << kLpg) - 1));
-      while (!want.empty() && want.front() != off) {
-        want.pop_front();   // a dropped trigger's lines, ahead of this one's
-        ++n_order;
-      }
-      if (want.empty()) fail("a line moved that no trigger asked for");
-      else want.pop_front();
-    }
-    if (dlp) {
-      ++checked;
-      if (dut->dn_cc17h != m.dn) fail("dn_cc17h differs");
-      n_dropped += dut->dn_cc17h;
+      if (!prop) {
+      } else if (want.empty()) fail("a line moved that no trigger asked for");
+      else if (want.front() != off) fail("a line moved out of order, or one asked for lost");
+      if (prop && !want.empty()) want.pop_front();
     }
     clp = dut->cl_cc16h;
-    dlp = dut->dl_cc16h;
   }
 };
 
@@ -252,15 +228,15 @@ struct Gen {
   }
 };
 
-int run(const std::string &scenario, const char *vcd, bool keepw, uint64_t seed) {
-  Bench b(vcd, keepw);
+int run(const std::string &scenario, const char *vcd, uint64_t seed) {
+  Bench b(vcd);
   Gen g(0x5e9 + seed);
   b.reset();
-  b.m.keepw = keepw;
   const bool rnd = scenario.empty();
   const bool noclr = rnd && (seed & 1);
+  b.prop = noclr;
   const unsigned n = rnd ? 60000 : scenario == "idle" ? 3000 : 4000;
-  bool pend = false, sawclr = false;
+  bool pend = false, pfull = false, sawclr = false;
   for (unsigned c = 0; c < n; ++c) {
     const bool tail = rnd && c + 64 >= n;   // drain at the end
     const bool lead = tail ? false
@@ -273,6 +249,10 @@ int run(const std::string &scenario, const char *vcd, bool keepw, uint64_t seed)
     if (pend) {
       tr = g.trig();
       tv = g.below(4) != 0;
+      if (tv && pfull) {   // dcu_pf_st refused it in 12
+        tv = false;
+        ++b.n_refused;
+      }
     } else if (rnd && g.below(2)) {
       tr = g.trig();
       tv = g.below(2);
@@ -285,29 +265,29 @@ int run(const std::string &scenario, const char *vcd, bool keepw, uint64_t seed)
       for (int x : linesOf(tr)) b.want.push_back(x);
       b.n_want += linesOf(tr).size();
     }
+    pfull = b.dut->sfull_cc16h;   // what dcu_pf_st reads with this lead in 12
     b.step(lead, tv, tr, clr);
     pend = lead;
   }
   const Model &m = b.m;
   if (rnd && !sawclr) {
-    if (b.n_moved + b.n_dropped != b.n_want) {
-      std::fprintf(stderr, "pf_seq: lines: %llu asked, %llu moved, %llu dropped\n",
-                   (unsigned long long)b.n_want, (unsigned long long)b.n_moved, (unsigned long long)b.n_dropped);
+    if (b.n_moved != b.n_want) {
+      std::fprintf(stderr, "pf_seq: lines: %llu asked, %llu moved\n", (unsigned long long)b.n_want,
+                   (unsigned long long)b.n_moved);
       ++b.fails;
     }
-    std::printf("pf_seq: lines: %llu asked, %llu moved, %llu dropped (%llu skipped as dropped)\n",
-                (unsigned long long)b.n_want, (unsigned long long)b.n_moved, (unsigned long long)b.n_dropped,
-                (unsigned long long)b.n_order);
+    std::printf("pf_seq: lines: %llu asked, %llu moved; %llu triggers refused\n", (unsigned long long)b.n_want,
+                (unsigned long long)b.n_moved, (unsigned long long)b.n_refused);
   }
-  if (rnd && (!m.cov_rep || !m.cov_wte || !m.cov_edge || !m.cov_lines)) {
-    std::fprintf(stderr, "pf_seq: coverage: replacements %u, W into E %u, page edge %u, lines %u\n", m.cov_rep,
+  if (rnd && (!m.cov_full || !b.n_refused || !m.cov_wte || !m.cov_edge || !m.cov_lines)) {
+    std::fprintf(stderr, "pf_seq: coverage: full %u, W into E %u, page edge %u, lines %u\n", m.cov_full,
                  m.cov_wte, m.cov_edge, m.cov_lines);
     ++b.fails;
   }
   if (rnd)
-    std::printf("pf_seq: bins: replacements %u, W into E %u, page edge %u, lines %u\n", m.cov_rep, m.cov_wte,
+    std::printf("pf_seq: bins: full %u, W into E %u, page edge %u, lines %u\n", m.cov_full, m.cov_wte,
                 m.cov_edge, m.cov_lines);
-  std::printf("pf_seq%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", keepw ? " control keepw:" : ":",
+  std::printf("pf_seq: %s: %llu cycles, %u values checked, %u mismatches: %s\n",
               rnd ? (noclr ? "random, no clr" : "random") : scenario.c_str(), (unsigned long long)b.cyc, b.checked,
               b.fails, b.fails ? "FAIL" : "PASS");
   return b.fails ? 1 : 0;
@@ -320,16 +300,8 @@ int main(int argc, char **argv) {
   g_argv = argv;
   std::string scenario;
   const char *vcd = nullptr;
-  bool keepw = false;
   uint64_t seed = 1;
   for (int i = 1; i + 1 < argc; ++i) {
-    if (!std::strcmp(argv[i], "--control")) {
-      if (!std::strcmp(argv[i + 1], "keepw")) keepw = true;
-      else {
-        std::fprintf(stderr, "pf_seq: unknown control %s\n", argv[i + 1]);
-        return 2;
-      }
-    }
     if (!std::strcmp(argv[i], "--seed")) seed = std::strtoull(argv[i + 1], nullptr, 0);
   }
   for (int i = 1; i + 2 < argc; ++i)
@@ -341,5 +313,5 @@ int main(int argc, char **argv) {
         return 2;
       }
     }
-  return run(scenario, vcd, keepw, seed);
+  return run(scenario, vcd, seed);
 }

@@ -15,9 +15,10 @@
 #            and its controls nofwd (the pick without the forwards) and
 #            nolfwd (next' without its forwards), which must fail
 #   dcu_pf_seq: test/dcu/pf_seq_tb.cpp, the prefetcher's sequencer (one
-#            trigger expanding, one waiting, a new one replacing it and its
-#            lines counted dropped; the page bound; MA rev 543), and its
-#            control keepw (the waiting trigger kept), which must fail
+#            trigger expanding, one waiting, sfull refusing a trigger in
+#            dcu_pf_st; the page bound; MA revs 543, 544), and its control
+#            build noif (sfull without the triggers on their way), which must
+#            trip pf_seq_no_overrun
 #   dcu_pfcfg: test/dcu/pfcfg_tb.cpp, the prefetcher's registers on
 #            ccv_cru_dcu_cfg (MA rev 520, 528; MA-72 (3)) against a model of
 #            the DCU model's cfgAccess, and its control noclamp (the fields
@@ -170,7 +171,7 @@ control dcu_pf_st nolfwd
 for seed in 1 2; do
   bench "dcu_pf_seq seed $seed" test/dcu/cg-build.sh dcu_pf_seq "$B/dcu_pf_seq" -- "$B/dcu_pf_seq/tb" --seed $seed
 done
-control dcu_pf_seq keepw
+asserts noif dcu_pf_seq_noif pf_seq_no_overrun --seed 1
 for seed in 1 2; do
   bench "dcu_pfcfg seed $seed" test/dcu/cg-build.sh dcu_pfcfg "$B/dcu_pfcfg" -- "$B/dcu_pfcfg/tb" --seed $seed
 done

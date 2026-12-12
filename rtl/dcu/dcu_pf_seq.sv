@@ -6,22 +6,25 @@
 // into dcu_pf_bq (its lead cl, then the line and its bank). The model is
 // Pf::issue's loop with expand 1 (sim/dcu/dcu_pf.h); its sequencer queue
 // is unbounded, this one holds two triggers: one expanding (E) and one
-// waiting (W). A trigger that finds both taken replaces the waiting one,
-// whose lines (those inside the page) count as DROPPED (PF_DROPPED; the
-// counters' event form: a lead dl, the amount dn a cycle later).
+// waiting (W). MA rev 544: a trigger is never dropped here; dcu_pf_st
+// refuses one while sfull is set (and then does not write its entry's next
+// back, so the stream's next trigger asks for the same lines), nothing
+// counted. sfull counts every trigger that may be on its way: E, W, I and
+// the lead in 13 (the lead of a trigger dcu_pf_st may have taken in 12),
+// two or more of them; so a trigger dcu_pf_st takes always finds E or W
+// free when it arrives in 15. sfull leaves on a flop, formed from the
+// state's next values and the lead coming in.
 //
 // Stages (offsets in the page are WNX-bit signed, as dcu_pf_st's):
 //   13  the trigger, its lead tl in 12 (an event that may trigger).
-//   14  I: the trigger under its lead's flop; W's span (the lines inside
-//       the page from n0 to end, in strides' worth of offset) formed here.
+//   14  I: the trigger under its lead's flop.
 //   15  E and W, state: E moves a line a cycle (cur, and nxt = cur + st
 //       kept beside it so that whether the next line is the last is read
 //       from flops); E frees when its line is the last, or none is left,
 //       and takes W, else I; W takes I when E does not.
-//   16  the line's lead cl; the drop's lead dl.
+//   16  the line's lead cl.
 //   17  the line (page, offset) and its bank (the line's low bits, the bank
-//       hash off: CCV_DCU_BANK_HASH's within-page XOR is a later change);
-//       the drop's amount dn.
+//       hash off: CCV_DCU_BANK_HASH's within-page XOR is a later change).
 // clr (dcu_pfcfg's, any configuration write) empties I, E and W, nothing
 // counted.
 //
@@ -55,9 +58,8 @@ module dcu_pf_seq #(
   output logic                 cl_cc16h,
   output logic [WLA-1:0]       cla_cc17h,
   output logic [WBK-1:0]       cbk_cc17h,
-  // PF_DROPPED: the lead in 16, the lines dropped (1-7) in 17.
-  output logic                 dl_cc16h,
-  output logic [2:0]           dn_cc17h
+  // To dcu_pf_st: refuse the trigger in its 12 (MA rev 544; feedback).
+  output logic                 sfull_cc16h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -96,17 +98,15 @@ module dcu_pf_seq #(
   logic if_en_cc13h;
   assign if_en_cc13h = tl_q_cc13h;
   // The sequencer's control and E's line (E's and W's valids, E's line, its
-  // next, eok and elast, the leads in 16 and the drop count): one gate, on
-  // while anything is in flight. E's line and flags are read only while E
-  // is valid, and dc only under dl, so loading them on the gate's other
-  // cycles is harmless.
-  logic           ev_q_cc15h, wv_q_cc15h, eok_q_cc15h, elast_q_cc15h, cl_q_cc16h, dl_q_cc16h;
-  logic [2:0]     dc_q_cc16h;
+  // next, eok and elast, the lead in 16): one gate, on while anything is in
+  // flight. E's line and flags are read only while E is valid, so loading
+  // them on the gate's other cycles is harmless.
+  logic           ev_q_cc15h, wv_q_cc15h, eok_q_cc15h, elast_q_cc15h, cl_q_cc16h;
   logic iv_en_cc13h;
   assign iv_en_cc13h = tl_q_cc13h || iv_q_cc14h;
   logic sv_en_cc15h;
   assign sv_en_cc15h = clr_q_cc14h || iv_q_cc14h || ev_q_cc15h || wv_q_cc15h
-                    || cl_q_cc16h || dl_q_cc16h;
+                    || cl_q_cc16h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       iv_q_cc14h <= 1'b0;
@@ -122,22 +122,6 @@ module dcu_pf_seq #(
       ist_q_cc14h  <= tst_cc13h;
     end
   end
-  // The span W keeps for a drop's count: from n0 to the nearer of end and
-  // the page's edge, in offsets along the stride (0 when n0 is outside).
-  // end is at most degree strides past n0 (dcu_pf_st), so 6 bits hold it.
-  logic isg_cc14h;
-  assign isg_cc14h = ist_q_cc14h[3];
-  logic [WNX-1:0] ispn_cc14h;
-  assign ispn_cc14h = isg_cc14h ? (in0_q_cc14h - iend_q_cc14h) : (iend_q_cc14h - in0_q_cc14h);
-  logic [WNX-1:0] iedg_cc14h;
-  assign iedg_cc14h = isg_cc14h ? (in0_q_cc14h + WNX'(1))
-                                        : (WNX'(1 << LPG) - in0_q_cc14h);
-  logic iin_cc14h;
-  assign iin_cc14h = inpg(in0_q_cc14h);
-  logic [WNX-1:0] imin_cc14h;
-  assign imin_cc14h = ($signed(ispn_cc14h) < $signed(iedg_cc14h)) ? ispn_cc14h : iedg_cc14h;
-  logic [5:0] isp_cc14h;
-  assign isp_cc14h = !iin_cc14h ? 6'd0 : (|imin_cc14h[WNX-1:6]) ? 6'd63 : imin_cc14h[5:0];
   logic [WNX-1:0] inx_cc14h;
   assign inx_cc14h = in0_q_cc14h + WNX'($signed(ist_q_cc14h));
 
@@ -149,7 +133,6 @@ module dcu_pf_seq #(
   logic [WNX-1:0] ecur_q_cc15h, enxt_q_cc15h, eend_q_cc15h;
   logic [WNX-1:0] wn0_q_cc15h, wend_q_cc15h;
   logic [3:0]     est_q_cc15h, wst_q_cc15h;
-  logic [5:0]     wsp_q_cc15h;
   function automatic logic okl(input logic [WNX-1:0] c, input logic [WNX-1:0] e, input logic sg);
     return inpg(c) && ahd(e, c, sg);
   endfunction
@@ -164,8 +147,6 @@ module dcu_pf_seq #(
   assign eti_cc15h = efree_cc15h && !wv_q_cc15h && iv_q_cc14h;        // E takes I
   logic wti_cc15h;
   assign wti_cc15h = iv_q_cc14h && !eti_cc15h;                        // W takes I
-  logic drop_cc15h;
-  assign drop_cc15h = wti_cc15h && wv_q_cc15h && !etw_cc15h && !clr_q_cc14h;
   logic [WNX-1:0] wnx_cc15h;
   assign wnx_cc15h = wn0_q_cc15h + WNX'($signed(wst_q_cc15h));
   logic [WNX-1:0] enn_cc15h;
@@ -232,35 +213,35 @@ module dcu_pf_seq #(
       wn0_q_cc15h  <= in0_q_cc14h;
       wend_q_cc15h <= iend_q_cc14h;
       wst_q_cc15h  <= ist_q_cc14h;
-      wsp_q_cc15h  <= isp_cc14h;
     end
   end
-  // W's lines, for a drop: how many j in 0..6 have j*|st| below its span.
-  logic [2:0] wsm_cc15h;
-  assign wsm_cc15h = wst_q_cc15h[3] ? 3'(-wst_q_cc15h) : wst_q_cc15h[2:0];
-  logic [2:0] wcnt_cc15h;
-  always_comb begin
-    wcnt_cc15h = '0;
-    for (int j = 0; j < 7; j++)
-      wcnt_cc15h += 3'(6'(j * wsm_cc15h) < wsp_q_cc15h);
-  end
 
-  // ---- 16: the leads -------------------------------------------------------
+  // ---- sfull: E, W, I and the lead in 13, next cycle's, two or more ------
+  logic ev_n_cc15h, wv_n_cc15h, iv_n_cc13h;
+  assign ev_n_cc15h = !clr_q_cc14h && (efree_cc15h ? (wv_q_cc15h || iv_q_cc14h) : 1'b1);
+  assign wv_n_cc15h = !clr_q_cc14h && (wti_cc15h || (wv_q_cc15h && !etw_cc15h));
+  assign iv_n_cc13h = tl_q_cc13h && tv_cc13h && !clr_cc13h;
+  logic sfn_cc15h;
+`ifdef CCV_CTL_SEQ_NO_INFLIGHT   // the control: E and W alone, the triggers on their way not counted
+  assign sfn_cc15h = ev_n_cc15h && wv_n_cc15h;
+`else
+  assign sfn_cc15h = (ev_n_cc15h && wv_n_cc15h) || ((ev_n_cc15h || wv_n_cc15h) && (iv_n_cc13h || tl_cc12h))
+                  || (iv_n_cc13h && tl_cc12h);
+`endif
+  logic sfull_q_cc16h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) sfull_q_cc16h <= 1'b0;
+    else          sfull_q_cc16h <= sfn_cc15h;
+  end
+  assign sfull_cc16h = sfull_q_cc16h;
+
+  // ---- 16: the lead --------------------------------------------------------
   (* keep *) logic [WLA-1:0] ca_q_cc16h;
-  // dc follows W's count whenever the control runs; it is read only under
-  // dl, which W's being valid a cycle earlier implies.
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       cl_q_cc16h <= 1'b0;
-      dl_q_cc16h <= 1'b0;
     end else if (sv_en_cc15h) begin
       cl_q_cc16h <= emit_cc15h && !clr_q_cc14h;
-      dl_q_cc16h <= drop_cc15h;
-    end
-  end
-  always_ff @(posedge dcu_core_clk) begin
-    if (sv_en_cc15h) begin
-      dc_q_cc16h <= wcnt_cc15h;
     end
   end
   logic ca_en_cc15h;
@@ -274,25 +255,23 @@ module dcu_pf_seq #(
   // ---- 17: the payloads ----------------------------------------------------
   logic [WLA-1:0] cla_q_cc17h;
   logic [WBK-1:0] cbk_q_cc17h;
-  logic [2:0]     dn_q_cc17h;
   logic c_en_cc16h;
-  assign c_en_cc16h = cl_q_cc16h || dl_q_cc16h;   // dn shares the line's gate
+  assign c_en_cc16h = cl_q_cc16h;
   always_ff @(posedge dcu_core_clk) begin
     if (c_en_cc16h) begin
       cla_q_cc17h <= ca_q_cc16h;
       cbk_q_cc17h <= ca_q_cc16h[WBK-1:0];
-      dn_q_cc17h  <= dc_q_cc16h;
     end
   end
   assign cl_cc16h  = cl_q_cc16h;
-  assign dl_cc16h  = dl_q_cc16h;
   assign cla_cc17h = cla_q_cc17h;
   assign cbk_cc17h = cbk_q_cc17h;
-  assign dn_cc17h  = dn_q_cc17h;
 
 `ifndef SYNTHESIS
   `CCV_ASSERT(pf_seq_w_needs_e, !wv_q_cc15h || ev_q_cc15h)
-  `CCV_COVER(pf_seq_replace, drop_cc15h)
+  // A trigger dcu_pf_st took always finds E or W free (MA rev 544).
+  `CCV_ASSERT(pf_seq_no_overrun, !(iv_q_cc14h && wv_q_cc15h && !etw_cc15h && !clr_q_cc14h))
+  `CCV_COVER(pf_seq_full, sfull_q_cc16h)
   `CCV_COVER(pf_seq_w_to_e, etw_cc15h && wv_q_cc15h && ev_q_cc15h)
   `CCV_COVER(pf_seq_page_edge, ev_q_cc15h && !inpg(ecur_q_cc15h))
 `endif
