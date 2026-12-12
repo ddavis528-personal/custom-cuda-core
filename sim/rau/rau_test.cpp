@@ -936,9 +936,15 @@ struct MigSoak {
   }
 };
 
-void testSoakMigrations() {
+void soakMigrations(bool grant, unsigned pick_stages = 1) {
   for (uint64_t seed = 1; seed != 17; ++seed) {
     Knobs k;
+    // WA rev 143 (ii): the static grant, its decision a cycle after the
+    // change it reads (D, n = 1); grant-drop-not is its control.
+    k.grant_static = grant;
+    k.decision_lat = grant ? 1 : 0;
+    // WA rev 145: the two-cycle pick; pick-no-stale is its control.
+    k.pick_stages = pick_stages;
     k.demote = seed % 2 ? "occmo3" : "mlc";
     k.evict_rule = seed % 3 == 0;
     k.slot_order = seed % 4 == 0 ? "restore" : seed % 4 == 1 ? "age" : "launch";
@@ -968,6 +974,10 @@ void testSoakMigrations() {
     CHECK(sk.done + sk.killed == 4 && (sk.killed ? sk.launches <= want : sk.launches == want));
     CHECK(sk.demotes > 0 && (sk.killed || sk.restores + sk.refusals == sk.demotes));
     CHECK(!tb.core.busy());
+    // WA rev 147: with stage 1's hold nothing makes stage 2's winner stale;
+    // pick-no-hold shows as stale picks (the AND loses them), not as sends.
+    const auto st = tb.core.stats();
+    CHECK(pick_stages < 2 || !st.count("pick_stale") || st.at("pick_stale") == 0);
     tb.core.finish();
     CHECK(tb.fails.empty());
     for (auto &m : tb.fails) std::fprintf(stderr, "    seed %llu: %s\n", (unsigned long long)seed, m.c_str());
@@ -975,11 +985,15 @@ void testSoakMigrations() {
       for (const std::string &b : std::set<std::string>(tb.bins.begin(), tb.bins.end()))
         std::printf("bin %s\n", b.c_str());
     if (std::getenv("RAU_TEST_V"))
-      std::fprintf(stderr, "    seed %llu: %llu cycles, %u launches, %u demotes, %u refused, %u restores, %u killed\n",
+      std::fprintf(stderr, "    seed %llu: %llu cycles, %u launches, %u demotes, %u refused, %u restores, %u killed, %llu stale\n",
                    (unsigned long long)seed, (unsigned long long)tb.core.now(), sk.launches, sk.demotes,
-                   sk.refusals, sk.restores, sk.killed);
+                   sk.refusals, sk.restores, sk.killed, (unsigned long long)(tb.core.stats().count("pick_stale") ? tb.core.stats().at("pick_stale") : 0));
   }
 }
+
+void testSoakMigrations() { soakMigrations(false); }
+void testSoakGrant() { soakMigrations(true); }
+void testSoakPick() { soakMigrations(true, 2); }
 
 /// Two kills back to back: the second's acks must carry its own epoch.
 /// Receivers hold the first kill's acks (epoch 1) high; the second kill
@@ -2152,17 +2166,19 @@ int main(int argc, char **argv) {
                      {"decline-late", testDeclineLate},
                      {"kill-marks-free", testKillMarksFree},
                      {"kill-in-reserve", testKillInReserve},
-                     {"kill-keeps-bind", testKillKeepsBind}};
+                     {"kill-keeps-bind", testKillKeepsBind},
+                     {"soak-grant", testSoakGrant},
+                     {"soak-pick", testSoakPick}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.
   if (argc > 1 && std::string(argv[1]) == "--controls") {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
                                 "cta-shared", "decline-same-cycle", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
-                                "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
+                                "fallback-to-order", "fault-id-overwrite", "grant-drop-not", "guard-at-restore",
                                 "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
-                                "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap", "reserve-short",
+                                "pca-place", "pf57-zero", "pick-no-hold", "pf58-count-zero", "place-at-drained", "rau-cap-no-demote", "rau-mig-over-cap", "reserve-short",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
     std::FILE *null = std::fopen("/dev/null", "w");
     unsigned missed = 0, n = 0;

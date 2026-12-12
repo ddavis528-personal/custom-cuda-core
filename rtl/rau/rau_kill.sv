@@ -284,7 +284,19 @@ module rau_kill #(
   always_comb
     for (int i = 0; i < NK; i++)
       cur_ca02h[i] = kack_ca01h[i] & (kaep_ca01h[i * WE +: WE] == ep_q_ca02h);
-  wire allin_ca02h = wt_q_ca02h & !kv_q_ca02h & ((ack_q_ca02h & need_ca02h) == need_ca02h);
+  // So kend is never earlier than kv + 3 (WA rev 144, re:WI-65 (9)): kv
+  // clears the latch, the wait takes its first acks at kv + 1, the latch
+  // shows them at kv + 2 and kend is flopped at kv + 3, a host kill with
+  // nothing in flight too, since need is never empty. rau_ctx's two-stage
+  // kill-end count relies on it; kend_min_gap holds it. The mutation control
+  // CCV_MUT_KEND_EARLY (never defined by a unit, an ngd run or the SV-hosted
+  // build) ends on the unlatched ack, which lets kend go at kv + 2.
+`ifdef CCV_MUT_KEND_EARLY
+  wire [NK-1:0] acks_ca02h = ack_q_ca02h | ({NK{wt_q_ca02h}} & cur_ca02h);
+`else
+  wire [NK-1:0] acks_ca02h = ack_q_ca02h;
+`endif
+  wire allin_ca02h = wt_q_ca02h & !kv_q_ca02h & ((acks_ca02h & need_ca02h) == need_ca02h);
 
   // The watchdog fires at kill_valid's cycle with kill_limit 0, or once the
   // count reaches kill_limit, an ack still out; never for a machine check.
@@ -671,6 +683,9 @@ module rau_kill #(
   `CCV_ASSERT(kill_start_idle, !(kvd_ca02h && !mcr_ca02h && kill_ca02h))
   // A current-epoch ack never falls before its kill ends (WI-10 (9)).
   `CCV_ASSERT(kill_ack_held, !(wt_q_ca02h && !kv_q_ca02h && !allin_ca02h && |(ack_q_ca02h & ~cur_ca02h)))
+  // kend no earlier than kv + 3 (WA rev 144, re:WI-65 (9)): no kv in either
+  // of the two cycles before kend's.
+  `CCV_ASSERT_T(kend_min_gap, !(kend_q_ca02h && (`CCV_PAST(kv_q_ca02h) || `CCV_PAST(`CCV_PAST(kv_q_ca02h)))))
   // Nothing starts once dead (bound m).
   `CCV_ASSERT(kill_dead_quiet, !(dead_q_ca02h && (kvd_ca02h || hk0d_ca02h)))
   // The fault identity is written at most once while valid (bound l).

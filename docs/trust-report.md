@@ -111,6 +111,7 @@ so this is a build artifact rather than something to remember.
 | `sim/rau/rau_core.cpp` | — | `CCV_MIU_KILL_QUIESCE` |
 | `sim/rau/rau_core.h` | — | — |
 | `sim/rau/rau_test.cpp` | — | — |
+| `sim/rau/rtl-wip/dproto/base.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_MO_THRESH`, `CCV_P_W_RAU_MO`, `CCV_W_DEMOTION_THRESHOLD` |
 | `sim/rau/rtl-wip/rau_ctx.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_MO_THRESH`, `CCV_P_W_RAU_MO`, `CCV_W_DEMOTION_THRESHOLD` |
 | `sim/rcu/rcu_block.cpp` | — | — |
 | `sim/rcu/rcu_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP` |
@@ -159,7 +160,7 @@ so this is a build artifact rather than something to remember.
 
 A module that carries one of these payload structs depends on a
 preliminary width without naming the package, so it does not
-appear above. **14 of 67 channels** carry at least one
+appear above. **14 of 69 channels** carry at least one
 preliminary field:
 
 | Channel | Preliminary fields |

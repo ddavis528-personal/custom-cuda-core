@@ -77,16 +77,6 @@
    "name": "sa_v_cq03h"
   },
   {
-   "path": "rtl/rau/rau_admit.sv",
-   "module": "rau_admit",
-   "name": "spn_ca02h"
-  },
-  {
-   "path": "rtl/rau/rau_admit.sv",
-   "module": "rau_admit",
-   "name": "spv_en_ca02h"
-  },
-  {
    "path": "test/ooe/ooe_ren1_tb.sv",
    "module": "ooe_ren1_tb",
    "name": "n_rt_row"
