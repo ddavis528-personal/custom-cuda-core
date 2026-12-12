@@ -2431,6 +2431,9 @@ public:
         v.rs_conf[k] = rs_pcnt_prev_[k];
         v.rs_late[k] = rs_free_prev_[k] - rs_pcnt_prev_[k];
         v.rs_late_prev[k] = rs_late_prev2_[k];
+        // rs_late is already last cycle's late frees, the only ones unseen
+        // besides this cycle's: none is held a further edge.
+        v.rs_late_mid[k] = 0;
       }
     const FreeVec *fl[2] = {&gfree_, &pfree_};
     for (unsigned k = 0; k != 2; ++k) {
