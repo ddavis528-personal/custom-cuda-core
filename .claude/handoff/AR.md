@@ -157,7 +157,9 @@ Credit rules (TI-49):
 - **MA-71 closed (MA rev 534; bookmark MA 534):** PF-62 signed off on the
   model, S1 -2.18%, gemv-128 +1.4% at 1000 (late prefetches, no mitigation
   taken). DI flips the model default; RTL is DI's next. PF-62 goes to
-  adopted with that RTL commit. No AR row (close-out).
+  adopted with that RTL commit. No AR row (close-out). TI-788 (TI rev 778):
+  AR 512 done, the CRU stub writes the PF settings after reset, reads them
+  back, with a probe control (d7ad4d91). Closed; no row.
 - **12-12 sweep: nothing for AR.** WA-36 withdrawn (WA rev 155-157): option
   (C), fet_pca_mig stays at CCV_CREDIT_DEPTH with a 1,056-flop landing
   capture, so AR 513's yes is unused (no schema/formal/FET change); PI's (a)

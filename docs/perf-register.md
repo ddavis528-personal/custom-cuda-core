@@ -2554,6 +2554,6 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   throttle does not trip. No mitigation is taken; a lateness term in the
   throttle (the late counter, 0x12) is the knob-level option if it matters
   post-silicon. DI flips the model default to on, matching PF_CTRL.EN 1 at
-  reset; TI follows with the CRU stub's knob writes (TI-783). MA-74 (OI's)
+  reset; the CRU stub's knob writes landed (TI-788, d7ad4d91: written after reset, read back, with a probe control). MA-74 (OI's)
   is one OI-80 CHECK on streamw32 at latency 20 with the prefetcher on.
   PF-62 moves to adopted with the RTL commit that builds it (DI's next).
