@@ -974,6 +974,10 @@ void soakMigrations(bool grant, unsigned pick_stages = 1) {
     CHECK(sk.done + sk.killed == 4 && (sk.killed ? sk.launches <= want : sk.launches == want));
     CHECK(sk.demotes > 0 && (sk.killed || sk.restores + sk.refusals == sk.demotes));
     CHECK(!tb.core.busy());
+    // WA rev 147: with stage 1's hold nothing makes stage 2's winner stale;
+    // pick-no-hold shows as stale picks (the AND loses them), not as sends.
+    const auto st = tb.core.stats();
+    CHECK(pick_stages < 2 || !st.count("pick_stale") || st.at("pick_stale") == 0);
     tb.core.finish();
     CHECK(tb.fails.empty());
     for (auto &m : tb.fails) std::fprintf(stderr, "    seed %llu: %s\n", (unsigned long long)seed, m.c_str());
@@ -2174,7 +2178,7 @@ int main(int argc, char **argv) {
                                 "fallback-to-order", "fault-id-overwrite", "grant-drop-not", "guard-at-restore",
                                 "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
-                                "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-cap-no-demote", "rau-mig-over-cap", "reserve-short",
+                                "pca-place", "pf57-zero", "pick-no-hold", "pf58-count-zero", "place-at-drained", "rau-cap-no-demote", "rau-mig-over-cap", "reserve-short",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
     std::FILE *null = std::fopen("/dev/null", "w");
     unsigned missed = 0, n = 0;

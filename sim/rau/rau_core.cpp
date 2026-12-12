@@ -776,11 +776,14 @@ void Core::pickStage1() {
   const PickCand last = cand_;
   PickCand n;
   if (!ctxKill() && !dead_) {
+    // pick-no-hold (WA rev 147): stage 1 forgets last cycle's candidates, so it
+    // re-picks a winner stage 2 sends this cycle; stage 2 finds it stale.
+    const bool hold = k_.brk != "pick-no-hold";
     auto held = [&](unsigned w) {
       const int i = int(w);
-      return i == last.q || i == last.p || i == last.o || i == last.r;
+      return hold && (i == last.q || i == last.p || i == last.o || i == last.r);
     };
-    auto t1held = [&](unsigned t) { return int(t) == last.slot || int(t) == last.rslot; };
+    auto t1held = [&](unsigned t) { return hold && (int(t) == last.slot || int(t) == last.rslot); };
     if (fb_resv_ && seen(fbvis_) && !occupied(fb_resv_t1_) && seen(t1vis_[fb_resv_t1_]) && !t1held(fb_resv_t1_) &&
         !held(fb_resv_waiter_) && (pickStateOk(fb_resv_waiter_, 0) || pickStateOk(fb_resv_waiter_, 1)) &&
         k_.brk != "fallback-to-order") {
