@@ -2023,7 +2023,8 @@ void testSqRenameGap() {
     g_quiet = quiet;
     if (control) {
       g_fail = saved;
-      std::printf("  %-24s %s (%u named, min gap %u)\n", "control sq-gap-1 (inject_sq_keep_decq, go_static=0)", named ? "caught" : "MISSED", named, lo);
+      std::printf("  %-24s %s\n", "control sq-gap-1", named ? "caught" : "MISSED");
+      std::printf("    (inject_sq_keep_decq, go_static=0: %u named, min gap %u)\n", named, lo);
       EXPECT(named > 0, "a rename under 2 cycles after its squash, unnamed");
       continue;
     }
@@ -5375,7 +5376,8 @@ void testObsLag() {
   const uint32_t none = obsLagSweep(0), late = obsLagSweep(8);
   std::printf("  obs lag: races named per demote offset, lag 0 0x%03x, lag 8 0x%03x\n", none, late);
   EXPECT(none == 0, "lag 0 named a race (0x%x)", none);
-  std::printf("  %-24s %s\n", "control ath-late (lag 8)", late ? "caught" : "MISSED");
+  std::printf("  %-24s %s\n", "control ath-late", late ? "caught" : "MISSED");
+  std::printf("    (lag 8)\n");
   EXPECT(late != 0, "a demote at the A1's send with lag 8 should name demote_atomic_race");
   EXPECT((late & ~0xffu) == 0, "a race named at an offset of 8 or more (0x%x)", late);
 }
@@ -5496,7 +5498,8 @@ void testDemoteHold() {
   for (unsigned at = 0; at != 160; ++at) caught += !run(at, true, cheld, cgated).empty();
   g_quiet = false;
   g_fail = before;
-  std::printf("  %-24s %s (%u of 160)\n", "control dp-no-exempt", caught ? "caught" : "MISSED", caught);
+  std::printf("  %-24s %s\n", "control dp-no-exempt", caught ? "caught" : "MISSED");
+  std::printf("    (%u of 160)\n", caught);
   EXPECT(caught > 0, "gating a started atomic's next pass on dp should deadlock the demote's hold");
 }
 

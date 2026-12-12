@@ -1308,9 +1308,10 @@ module ooe_rob_w #(
   logic [S-1:0] xr_nx_cq02h, rt_nx_cq02h, sv_en_cq02h;
   (* keep *) logic [S*D-1:0] vhn_cq03h;
   always_ff @(posedge ooe_core_clk)
-    for (int s = 0; s < S; s++)
-      if (rst_r01h)             vhn_cq03h[s * D +: D] <= '1;
-      else if (ptr_en_cq02h[s]) vhn_cq03h[s * D +: D] <= ~v_nx_cq02h[s * D +: D];
+    if (rst_r01h) vhn_cq03h <= '1;
+    else
+      for (int s = 0; s < S; s++)
+        if (ptr_en_cq02h[s]) vhn_cq03h[s * D +: D] <= ~v_nx_cq02h[s * D +: D];
   always_comb
     for (int s = 0; s < S; s++) hr_cq03h[s] = ~&vhn_cq03h[s * D +: D];
   `CCV_ASSERT(hr_copy, vhn_cq03h == ~v_cq02h)

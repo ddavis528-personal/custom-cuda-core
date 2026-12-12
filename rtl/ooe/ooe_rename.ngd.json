@@ -164,10 +164,10 @@
    "why": "OA's response OI-83 (OA tab rev 273): ooe_rat's capture of rename's group (OI-83 (b)), straight from its flops, as pw_* into ooe_rat"
   },
   "po_dst_cq02h": {
-   "arrival": 2.0,
-   "by": "OA",
-   "date": "2026-10-26",
-   "why": "OA's response OI-83 (OA tab rev 273): ooe_rat's capture of rename's group (OI-83 (b)), straight from its flops, as pw_* into ooe_rat"
+   "arrival": 1.5,
+   "by": "OI",
+   "date": "2026-12-12",
+   "why": "OI, owner (Who may move a budget): ooe_rat drives po_dst_cq02h straight from its capture flops; 1.5 to match ooe_rat's required (was OA's 2, OI-83)"
   },
   "po_gwe_cq02h": {
    "arrival": 2.0,

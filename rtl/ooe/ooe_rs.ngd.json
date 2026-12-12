@@ -20,10 +20,10 @@
       "why": "OA's port budgets, OOE microarchitecture doc rev 197, 'Stage boundaries and module ports' (OA tab, response to TI-16/TI-17), in NGD from the launching flop"
     },
     "grp_code_cq01h": {
-      "arrival": 10.0,
-      "by": "OA",
-      "date": "2026-10-18",
-      "why": "OA's port budgets, OOE microarchitecture doc rev 197, 'Stage boundaries and module ports' (OA tab, response to TI-16/TI-17), in NGD from the launching flop"
+      "arrival": 9.0,
+      "by": "OI",
+      "date": "2026-12-12",
+      "why": "OI, owner (rtl-coding-style, Who may move a budget): ooe_rename drives grp_code_cq04h from flops (0.0); 9 leaves ooe_rs's capture 16 (was OA's 10, OOE doc rev 197)"
     },
     "prv_dep_cq01h": {
       "arrival": 0.0,
