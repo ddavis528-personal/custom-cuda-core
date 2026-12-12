@@ -55,6 +55,9 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    replaces W (dl_cc16h, dn_cc17h = W's in-page lines), page bound, cl_cc16h/cla+cbk_cc17h;
    pf_st gains tl_cc12h (trigger lead). Bench pf_seq_tb (value model + lines conserved:
    moved + dropped = asked), control keepw. NGD 24.9, cg ok (4/7 waived). Units/run-rtl hooked.
+   DI-208 settled by IN-39 (lint fix 7beb248fb, IN's branch, not yet on release; logic+assign is
+   CCV-L31). di-pfst 36d93223a: pf_st all logic+assign; pm/ds bypasses hold; 4 forwards (h13/14/15,
+   x) need MA-signed bypass decls (DI-214; never write "by":"MA" myself). Then pf_st joins a gate.
    pf_seq ALSO in the nx bundle (pf_st can't be: its 4 lint findings fail the gate until DI-208).
    TRIG_DELAY measured = 11 (model's train = intake pick cc06h; first line into bq cla_cc17h);
    S1 +0.017% (worst transp4 +0.49%; /root/ccv-logs/s1td); default 11 in dcu_block.cpp (nx).
@@ -167,7 +170,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-213 (.404701, rev 261, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
+DI tab last row DI-214 (.406290, rev 262, pf_st bypass decls for MA; IN tab rev 32 read, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
