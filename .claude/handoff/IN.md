@@ -60,6 +60,11 @@ state and TI's handover list: search it, don't read it whole).
    PI-20's pca_rtl section and rtl/pca/ scope, IN-36 answered), run
    ./tools/setup-toolchain.sh here (this container still has Debian's
    Yosys 0.33 first on PATH), fast-forward /home/user/custom-cuda-core.
+   Daily: .claude/hooks/scope-report.py (old vs new scope per moved
+   branch, map gaps, stale/no release; state /home/user/in-scope-report.json).
+   Map gaps it found 2026-12-12, IN's to map in gate-scope.py:
+   tools/check-top-wiring.py (TI's), tools/check-pca-unit.sh,
+   tools/compiler.lock, tools/gen-oracle.sh, tools/cache-fetch.py.
    Next on Daniel's yes: (3) one reachability check for the weekly ping;
    then rows for (2) no daily merge without work to push, and (4) the sweep
    as a CI job (needs his ruling; 6 h job limit: split cg/ngd).
