@@ -193,12 +193,17 @@ void testGridLifecycle() {
   CHECK(fr1.alloc && fr1.alloc->op == kOpFree && fr1.alloc->warp == 1);
   const Out &sf = tb.step();
   CHECK(sf.syu && sf.syu->op == kSyuFree && sf.syu->barrier_count == 2);
-  // The drain bit: done goes at once, never waiting for zero_done (WA-20 (a)),
-  // and the zero goes the cycle after the drain bit's.
-  const uint64_t d = tb.until([](const Out &o) { return o.grid_evt.has_value(); }, 20);
+  // The drain bit: done goes without waiting for zero_done (WA-20 (a)), its
+  // ready decided a cycle ahead (WI-48), and the zero goes the cycle after
+  // the drain bit's, so first.
+  std::optional<SpmZero> z;
+  const uint64_t d = tb.until([&z](const Out &o) {
+    if (o.spm_zero) z = o.spm_zero;
+    return o.grid_evt.has_value();
+  }, 20);
   CHECK(d != ~0ull && tb.out.grid_evt->evt == kEvtDone && tb.out.grid_evt->tag == 1);
-  const Out &zo = tb.out.spm_zero ? tb.out : tb.step();
-  CHECK(zo.spm_zero && zo.spm_zero->base == 0 && zo.spm_zero->limit == 3 * kGranule - 1);
+  if (!z) z = tb.step().spm_zero;
+  CHECK(z && z->base == 0 && z->limit == 3 * kGranule - 1);
   tb.next.zero_done = 0u;
   for (int i = 0; i != 4; ++i) tb.step();
   CHECK(!tb.core.busy());
@@ -587,6 +592,73 @@ void testFallback() {
   CHECK(tb.hit("fallback_waiter_slot"));
   CHECK(tb.fails.empty());
   for (auto &m : tb.fails) std::fprintf(stderr, "    %s\n", m.c_str());
+}
+
+/// CSR 0x24, bring-up (WA, re:WI-61 Q4): bit 0 holds every demotion start,
+/// the trigger's and the fallback's; bit 1 every restore. ignore-bringup
+/// must demote or restore here.
+void testBringup() {
+  {   // bit 0: an MLC trigger is not taken
+    Knobs k;
+    k.evict_rule = true;
+    k.bringup = 1;
+    Tb tb(k);
+    boot(tb);
+    GridDesc g;
+    sendGrid(tb, g);
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    Status s;
+    s.warp = 0;
+    s.stalled = true;
+    s.mlc_miss_seen = true;
+    tb.next.status = s;
+    CHECK(tb.until([](const Out &o) { return o.demote.has_value(); }, 20) == ~0ull);
+    CHECK(tb.stat("demotions") == 0 && tb.fails.empty());
+  }
+  {   // bit 0: nor does the fallback fire
+    Knobs k;
+    k.bringup = 1;
+    Tb tb(k);
+    tb.next.cfg = liveCfg(10);
+    tb.step();
+    tb.next.zero_done = 0u;
+    tb.step();
+    GridDesc g;
+    g.T = 5 * 32;
+    sendGrid(tb, g);
+    tb.until([](const Out &o) { return o.fet_launch && o.fet_launch->warp == 3; });
+    CHECK(tb.until([](const Out &o) { return o.demote.has_value(); }, 60) == ~0ull);
+    CHECK(!tb.hit("fallback_fire") && tb.fails.empty());
+  }
+  {   // bit 1: a parked warp with both readies is not restored
+    Knobs k;
+    k.evict_rule = true;
+    k.bringup = 2;
+    Tb tb(k);
+    boot(tb);
+    GridDesc g;
+    sendGrid(tb, g);
+    tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+    Status s;
+    s.warp = 0;
+    s.stalled = true;
+    s.mlc_miss_seen = true;
+    tb.next.status = s;
+    CHECK(tb.until([](const Out &o) { return o.demote.has_value(); }, 10) != ~0ull);
+    tb.step();
+    Drained d;
+    d.warp = 0;
+    d.arch_state_ready = true;
+    tb.next.drained = d;
+    CHECK(tb.until([](const Out &o) { return o.mig.has_value(); }, 10) != ~0ull);
+    tb.step();
+    tb.next.mig_done = MigDone{0, 0, false};
+    CHECK(tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpFree; }, 10) != ~0ull);
+    tb.next.miu_ready = 0u;
+    tb.next.syu_ready = 0u;
+    CHECK(tb.until([](const Out &o) { return o.alloc && o.alloc->op == kOpRestoreAlloc; }, 30) == ~0ull);
+    CHECK(tb.stat("demotions") == 1 && tb.stat("restores") == 0 && tb.fails.empty());
+  }
 }
 
 /// A soak: a responder that exits each warp `life` cycles after its
@@ -1100,6 +1172,47 @@ void testKillDropsFree() {
   REPORT_FAILS();
 }
 
+/// A kill that starts in the cycle a normal drained registers, before the
+/// bind: the reservation stays until the kill's end releases it, and no
+/// place is bound (kill-drops-bind: the bind dropped at the start, so the
+/// end frees a stale place and the reservation leaks; the invariants fail).
+void testKillKeepsBind() {
+  Knobs k;
+  k.evict_rule = true;
+  k.fallback = false;
+  Tb tb(k);
+  boot(tb);
+  GridDesc g;
+  g.T = 64;
+  sendGrid(tb, g);
+  tb.until([](const Out &o) { return o.fet_launch && o.fet_launch->warp == 1; });
+  Status s;
+  s.warp = 0;
+  s.stalled = true;
+  s.mlc_miss_seen = true;
+  s.retired = 100;
+  tb.next.status = s;
+  tb.step();
+  CHECK(tb.step().demote.has_value());
+  tb.step();
+  Drained d;
+  d.warp = 0;
+  d.arch_state_ready = true;
+  tb.next.drained = d;
+  Status f;
+  f.warp = 1;
+  f.fault_taken = true;
+  tb.next.status = f;   // the fault kill starts at this cycle's end
+  tb.step();
+  CHECK(!tb.step().mig);   // no bind, no direction 0, for a killed warp
+  for (int i = 0; i != 20; ++i) {
+    acks(tb, 1);
+    tb.step();
+  }
+  CHECK(tb.fails.empty());
+  REPORT_FAILS();
+}
+
 /// Parks warp 0 of a one-warp grid: trigger, demote, drained, direction 0,
 /// PCA's done, the free. With `restore`, both readies then the restore.
 void park(Tb &tb, bool miu, bool syu) {
@@ -1344,7 +1457,9 @@ void testKillRace() {
     CHECK(tb.step().kill.valid);
     tb.step();
     acks(tb, 1);
-    tb.step();   // the last ack: the kill ends here (E)
+    tb.step();   // the last ack, latched
+    acks(tb, 1);
+    tb.step();   // the kill ends on the latch, a cycle on (E; WI-44 (2)(a); end-on-ack)
     for (unsigned i = 1; i != late; ++i) {
       acks(tb, 1);
       tb.step();
@@ -1405,7 +1520,9 @@ void testKillEdges() {
   }
 }
 
-/// A grid of 0 CTAs: accepted, then done the cycle after, and nothing else.
+/// A grid of 0 CTAs: accepted, then done two cycles after (its entry's write
+/// in the accepted's cycle, its ready decided the next; WI-48), and nothing
+/// else.
 void testZeroCtaGrid() {
   Tb tb;
   boot(tb);
@@ -1414,6 +1531,7 @@ void testZeroCtaGrid() {
   sendGrid(tb, g);
   const Out &a = tb.step();
   CHECK(a.grid_evt && a.grid_evt->evt == kEvtAccepted);
+  CHECK(!tb.step().grid_evt);
   const Out &d = tb.step();
   CHECK(d.grid_evt && d.grid_evt->evt == kEvtDone && d.grid_evt->tag == 1);
   for (int i = 0; i != 20; ++i) CHECK(!tb.step().miu_cta);
@@ -1900,12 +2018,106 @@ void testDeclineLate() {
   REPORT_FAILS();
 }
 
+/// re:WI-62: a kill registered in the cycles just after an admission names
+/// the admitted contexts (rau_admit's mask copy through t + 2 until rau_ctx's
+/// table holds them), at each offset (a fault needs a launched warp's status,
+/// so a host kill); control reserve-short drops the copy's second cycle.
+void testKillInReserve() {
+  for (unsigned off = 0; off != 4; ++off) {
+      Tb tb;
+      boot(tb);
+      GridDesc a;
+      a.T = 128;
+      sendGrid(tb, a);
+      uint32_t am = 0;
+      for (int i = 0; i != 200 && !am; ++i)
+        for (const auto &x : tb.step().admits) am |= 1u << x.ctx;
+      CHECK(am != 0);
+      for (unsigned i = 0; i != off; ++i) tb.step();
+      Cfg k = liveCfg();
+      k.kill_req = true;
+      k.kill_grid = 1;
+      tb.next.cfg = k;
+      uint32_t km = 0;
+      for (int i = 0; i != 8; ++i) km |= tb.step().kill.mask;
+      if ((km & am) != am) {
+        std::fprintf(stderr, "  FAIL kill-in-reserve: a host kill %u after the admission: mask %08x misses %08x\n",
+                     off, km, am & ~km);
+        ++g_fail;
+      }
+      CHECK(tb.fails.empty());
+      REPORT_FAILS();
+    }
+}
+
+/// A done that frees an entry mid-kill drops the entry's kill marks, a host
+/// kill still pending for it included: a fault kill runs (SYU's ack held), a
+/// 0-CTA grid is accepted, a host kill names it and waits behind the fault's,
+/// its done frees the entry, a grid accepted into the entry runs to done
+/// once the fault's kill ends, never killed (WA, Q-a of re:WI-48).
+void testKillMarksFree() {
+  Tb tb;
+  boot(tb);
+  GridDesc a;
+  a.T = 64;
+  sendGrid(tb, a);
+  tb.until([](const Out &o) { return o.fet_launch.has_value(); });
+  Cfg ka = liveCfg();
+  ka.kill_req = true;
+  ka.kill_grid = 1;
+  tb.next.cfg = ka;
+  tb.until([](const Out &o) { return o.kill.valid; });
+  const unsigned ep = 1;   // the first kill's epoch (on the mask's cycle)
+  const uint8_t no_syu = uint8_t(0xff & ~(1u << 6));
+  GridDesc c;
+  c.tag = 2;
+  c.ctas = 0;
+  for (const Beat &b : gridBeats(c)) {
+    acks(tb, ep, no_syu);
+    tb.next.beat = b;
+    tb.step();
+  }
+  acks(tb, ep, no_syu);
+  const Out &ca = tb.step();
+  CHECK(ca.grid_evt && ca.grid_evt->evt == kEvtAccepted && ca.grid_evt->tag == 2);
+  Cfg k = liveCfg();
+  k.kill_req = true;
+  k.kill_grid = 2;
+  tb.next.cfg = k;
+  acks(tb, ep, no_syu);
+  tb.step();
+  acks(tb, ep, no_syu);
+  const Out &cd = tb.step();
+  CHECK(cd.grid_evt && cd.grid_evt->evt == kEvtDone && cd.grid_evt->tag == 2);
+  GridDesc d;
+  d.tag = 3;
+  for (const Beat &b : gridBeats(d)) {
+    acks(tb, ep, no_syu);
+    tb.next.beat = b;
+    tb.step();
+  }
+  bool d_acc = false, d_launch = false, d_killed = false;
+  for (int i = 0; i != 300; ++i) {
+    acks(tb, ep, i < 4 ? no_syu : 0xff);
+    const Out &o = tb.step();
+    if (o.grid_evt && o.grid_evt->tag == 3) {
+      d_acc = d_acc || o.grid_evt->evt == kEvtAccepted;
+      d_killed = d_killed || o.grid_evt->evt == kEvtKilled;
+    }
+    d_launch = d_launch || (d_acc && o.fet_launch.has_value());
+  }
+  CHECK(d_acc && d_launch && !d_killed);
+  CHECK(tb.fails.empty());
+  REPORT_FAILS();
+}
+
 int main(int argc, char **argv) {
   struct T { const char *name; void (*fn)(); };
   const T tests[] = {{"admission-timing", testAdmissionTiming},
                      {"grid-lifecycle", testGridLifecycle},
                      {"intake-errors", testIntakeErrors},
                      {"demote-restore", testDemoteRestore},
+                     {"bringup", testBringup},
                      {"fault-kill", testFaultKill},
                      {"host-kill", testHostKill},
                      {"machine-check", testMachineCheck},
@@ -1937,7 +2149,10 @@ int main(int argc, char **argv) {
                      {"retire-admit", testRetireAdmit},
                      {"wide-ctas", testWideCtas},
                      {"join-order", testJoinOrder},
-                     {"decline-late", testDeclineLate}};
+                     {"decline-late", testDeclineLate},
+                     {"kill-marks-free", testKillMarksFree},
+                     {"kill-in-reserve", testKillInReserve},
+                     {"kill-keeps-bind", testKillKeepsBind}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.
@@ -1945,9 +2160,9 @@ int main(int argc, char **argv) {
     const char *const brks[] = {"admit-into-dirty", "bar-count-low", "corrupt-ctaid", "cta-per-warp", "admit-per-warp",
                                 "cta-shared", "decline-same-cycle", "demote-no-place", "demote-unwanted", "drain-waits-in-mc",
                                 "fallback-to-order", "fault-id-overwrite", "guard-at-restore",
-                                "ignore-drain", "ignore-epoch", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-mask-early",
+                                "ignore-drain", "ignore-epoch", "end-on-ack", "join-by-source", "victim-exited", "host-after-fault", "ignore-refused", "kill-free", "kill-drops-bind", "kend-unmasked", "ignore-bringup", "kill-mask-early", "kph-across-free",
                                 "latch-stale-ready", "mig-resend", "no-kill", "no-P", "no-watchdog", "P-on-barrier",
-                                "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap",
+                                "pca-place", "pf57-zero", "pf58-count-zero", "place-at-drained", "rau-mig-over-cap", "reserve-short",
                                 "spm-shared-region", "unlisted-bin", "whole-cta-mask"};
     std::FILE *null = std::fopen("/dev/null", "w");
     unsigned missed = 0, n = 0;

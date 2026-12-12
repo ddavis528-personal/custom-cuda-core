@@ -1,0 +1,1206 @@
+//===-- ctx_tb.cpp - rau_ctx against a value model --------------------------===//
+//
+// Drives sim/rau/rtl-wip/rau_ctx.sv (rtl/rau/ once it meets the gate) and holds its outputs, every cycle, to a value
+// model of the RAU tab's contexts in the model's terms (sim/rau/rau_core.cpp:
+// decideDemote(), tryDemote(), decideFallback(), decideAlloc(), decideSlot(),
+// decideMig(), sendFree(), freeContext(), sendActivate(), sendAdmission(),
+// takeDrained(), takeStatus(), takeMigDone(), takeReady(), the kill's start
+// and end, flushJoins(), fallbackCount()), at the RTL's documented timing
+// (sim/rau/rtl-wip/rau_ctx.sv (rtl/rau/ once it meets the gate)'s header; sim/rau/notes/ctx-design.md) and the model
+// alignments WA ruled: the admission's contexts, its slot's row and
+// unexited written at the end of the cycle after adm_v (X2, re:WI-62); the
+// kill's end applied at the end of kend's cycle, which counts as a kill
+// (re:WI-61 Q3 (b)); the fallback count read from the cycle's start: its
+// order, tier 1 and kill (WI-65).
+// The ready order is a list here, as in the model, not the RTL's matrix.
+//
+// The bench plays the rest of RAU and its neighbours:
+// - rau_admit: admissions into free contexts and drain-readable slots
+//   (adm_v, no lead), its payload held to the next, the slots' age matrix.
+// - rau_intake: the cfg image, T per grid entry, and the fet_launch fields a
+//   cycle after rau_ctx's fsel (its own flop); miu_cta's fields by the
+//   admission's grid.
+// - rau_kill: host, fault and machine-check kills (kv, the wait, kend, the
+//   mask from the cycle after kv), a pending fault (kpf), dead after a
+//   machine check, counter clears.
+// - OOE: status (stalls with and without an MLC miss, exits, fault_taken),
+//   drained after a demote (refused at times, always after an exit);
+//   SYU's and MIU's ready after a demote, a stale one at times; PCA's
+//   mig_done after each trio; every channel's credits, at times slowly.
+//
+// Runs: random segments. --cg <idle|medium|high> <vcd> runs one clock-gating
+// scenario (tools/check-cg.py). --control <c> breaks one rule in the model,
+// and the run must fail (test/rau/run-rtl.sh):
+//   kendlate  the kill's end applied a cycle after kend's
+//   kvopen    kv's cycle not masked by rau_ctx's own copy of the kill's mask
+//   norank    a tier-1 release leaves the ranks above it
+//   fbkill    the fallback count runs during a kill
+//   ageorder  the free-slot pick takes the lowest context, not the oldest CTA
+//   nobu      CSR 0x24 (demote off, restore off) not read (WA re:WI-61 Q4)
+// Exit 0 only with no mismatch and every coverage point hit (outside --cg).
+//===----------------------------------------------------------------------===//
+#include "Vrau_ctx.h"
+#include "Vrau_ctx___024root.h"
+#include "verilated.h"
+#include "verilated_vcd_c.h"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <deque>
+#include <functional>
+#include <map>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace {
+
+constexpr unsigned kNW = 32, kNT = 4, kNS = 8, kNG = 8, kNP = 31, kDepth = 4, kNCN = 10, kDrr = 3;
+constexpr unsigned kMigMax = 4, kMoThresh = 3;
+constexpr unsigned kCidx[kNCN] = {0, 7, 8, 9, 10, 11, 12, 13, 14, 15};
+// the RTL unit's knobs (cg-units.json; the defaults)
+constexpr unsigned kDemote = 0;
+// CTX_CONC, CTX_PLACES: run-rtl.sh's second build, CONC = 0 (the cap at one
+// migration) and PLACES = 4 (the places run short: decline_place)
+#ifndef CTX_CONC
+#define CTX_CONC 1
+#endif
+constexpr bool kEvict = false, kSwap = false, kRestore = true, kProv = false, kConc = CTX_CONC, kFallback = true;
+#ifndef CTX_PLACES
+#define CTX_PLACES 31
+#endif
+constexpr unsigned kSlotOrd = 2, kPlaces = CTX_PLACES;
+
+std::string g_ctl;
+uint64_t g_seed = 12345;
+int g_argc;
+char **g_argv;
+
+template <typename T> void put(T &s, unsigned lsb, unsigned w, uint64_t v) {
+  for (unsigned i = 0; i < w; ++i) {
+    const unsigned b = lsb + i;
+    s[b / 32] = (s[b / 32] & ~(1u << (b % 32))) | (uint32_t((v >> i) & 1u) << (b % 32));
+  }
+}
+template <typename T> uint64_t get(const T &s, unsigned lsb, unsigned w) {
+  uint64_t v = 0;
+  for (unsigned i = 0; i < w; ++i) {
+    const unsigned b = lsb + i;
+    v |= uint64_t((s[b / 32] >> (b % 32)) & 1u) << i;
+  }
+  return v;
+}
+unsigned pop(uint64_t v) { return unsigned(__builtin_popcountll(v)); }
+
+enum : unsigned { kCrAo, kCrDm, kCrSy, kCrMc, kCrFl, kCrRm, kCrFm, kCrPm, kNCr };
+enum St : unsigned { F = 0, Q = 1, A = 2, D = 3, DX = 4, PK = 5, PD = 6, R = 7 };
+
+struct Grid {   // rau_intake's per-entry fields
+  unsigned T = 1;
+  uint64_t pc = 0, clo = 0, chi = 0, lb = 0, cb = 0, cl = 0, lo = 0;
+};
+
+// What the bench drives in a cycle. A take's payload is in the cycle its
+// lead's capture lands; the lead (stv, ...) is the cycle before.
+struct In {
+  bool stv = false, drv = false, mdv = false, syv = false, mrv = false;
+  bool st = false, ft = false, stl = false, mlc = false, ex = false;
+  unsigned stw = 0, ret = 0, mo = 0;
+  bool dr = false, dref = false;
+  unsigned drw = 0;
+  bool md = false, mdd = false, ue = false;
+  unsigned mdw = 0;
+  bool sy = false, mr = false;
+  unsigned syw = 0, mrw = 0;
+  std::array<bool, kNCr> cr{};
+  // rau_admit (the payload held from one adm_v to the next)
+  bool av = false;
+  unsigned as = 0, ag = 0, asb = 0, asl = 0, abb = 0, abc = 0, aw = 0;
+  uint32_t am = 0, act = 0;
+  uint64_t syg = 0;
+  std::array<uint32_t, kNS> sct{};   // rau_admit's sctaid, each slot's, written at its admission (Q5)
+  // rau_intake
+  unsigned dt = 0, pt = 0, asid = 0;
+  // rau_kill
+  bool kv = false, kwait = false, kend = false, dead = false, kpf = false, cclr = false;
+  unsigned bu = 0;   // rau_kill's CSR 0x24: bit 0 demote off, bit 1 restore off
+  unsigned kkind = 0, kph = 0, krk = 0, cclri = 0;
+  uint32_t kmask = 0;
+};
+
+struct Sends {
+  bool ao = false, dm = false, sy = false, mc = false, fl = false, mg = false;
+  unsigned ao_op = 0, ao_w = 0, ao_t = 0, ao_wic = 0, ao_bc = 0, ao_s = 0;
+  uint32_t ao_ct = 0;
+  unsigned dm_w = 0;
+  unsigned sy_op = 0, sy_s = 0, sy_bb = 0, sy_bc = 0, sy_w = 0, sy_ll = 0;
+  uint32_t sy_m = 0;
+  unsigned mc_s = 0, mc_sb = 0, mc_sl = 0;
+  uint64_t mc_lb = 0, mc_cb = 0, mc_cl = 0, mc_lo = 0;
+  unsigned fl_w = 0, fl_t = 0, fl_as = 0, fl_s = 0;
+  uint64_t fl_pc = 0, fl_clo = 0, fl_chi = 0;
+  uint32_t fl_m = 0;
+  unsigned mg_w = 0, mg_t = 0, mg_p = 0;
+  bool mg_d = false;
+};
+
+struct Ctx {
+  St st = F;
+  unsigned t1 = 0, cta = 0, wic = 0, pl = 0, xa = 0;
+  bool rm = false, rs = false, rst = false, prv = false, ow = false;
+  bool fp = false, ap = false, bp = false, d0 = false;
+};
+struct Slot {
+  unsigned gr = 0, bb = 0, bc = 0, ag = 0;
+  uint32_t ct = 0;
+  bool cp = false, cs = false, sf = false, rt = false;
+  bool used = false;   // the bench's: admitted at least once (its fields are defined)
+};
+
+// The value model: M(t) and the cycle's step.
+struct Model {
+  std::array<Ctx, kNW> c{};
+  std::vector<unsigned> ord;   // the ready order, oldest first
+  std::array<bool, kNT> t1v{};
+  std::array<unsigned, kNT> t1c{};
+  std::array<int, kNT> t1r{};
+  std::array<Slot, kNS> s{};
+  uint32_t pf = (kPlaces >= 32 ? ~0u : ((1u << kPlaces) - 1));
+  unsigned prs = 0, mig = 0, unx = 0;
+  bool tgv = false, tgl = false;
+  unsigned tgw = 0, tgr = 0, tgm = 0;
+  unsigned fbc = 0;
+  bool fbf = false, fbr = false;
+  int fbw = -1;
+  unsigned fbrw = 0, fbrt = 0;
+  bool fnv = false, d1v = false, apq = false;
+  bool admc = false, mcq = false;   // X2: adm_v captured; miu_cta went with it
+  unsigned fnw = 0, fnt = 0, d1w = 0, d1t = 0, d1p = 0;
+  std::array<unsigned, 6> dcq{};
+  std::array<bool, 4> evq{};
+  std::array<uint32_t, kNCN> cnt{};
+  bool ccc = false, kvq = false;
+  unsigned cci = 0;
+  std::array<unsigned, kNCr> cr{};
+  // outputs held in flops
+  bool sfv = false, rf = false;
+  unsigned sfs = 0, fsel = 0, fw = 0;
+  bool fwv = false;
+  // control kendlate: the end held a cycle
+  bool kend_late = false;
+  unsigned krk_late = 0;
+  uint32_t kmask_late = 0;
+  std::array<Grid, kNG> *grids = nullptr;
+  std::map<std::string, unsigned> hits;
+  void hit(const char *k) { ++hits[k]; }
+
+  Model() { cr.fill(kDepth); t1r.fill(-1); }
+  unsigned pfc() const { return pop(pf); }
+  bool inord(unsigned w) const { return std::find(ord.begin(), ord.end(), w) != ord.end(); }
+  void leave(unsigned w) { ord.erase(std::remove(ord.begin(), ord.end(), w), ord.end()); }
+  unsigned ranked() const {
+    unsigned n = 0;
+    for (unsigned t = 0; t < kNT; ++t) n += t1v[t] && t1r[t] >= 0;
+    return n;
+  }
+  void release(unsigned w) {
+    const unsigned t = c[w].t1;
+    if (!t1v[t] || t1c[t] != w) return;
+    const int r = t1r[t];
+    t1v[t] = false;
+    t1r[t] = -1;
+    if (r >= 0 && g_ctl != "norank")
+      for (unsigned u = 0; u < kNT; ++u)
+        if (t1v[u] && t1r[u] > r) --t1r[u];
+  }
+  bool live(unsigned w) const { return c[w].st != F; }
+  // The free-slot order (D5): a before b when its CTA is older, else its wic.
+  bool precedes(unsigned a, unsigned b, uint64_t syg) const {
+    if (g_ctl == "ageorder") return a < b;
+    const unsigned sa = c[a].cta, sb = c[b].cta;
+    if (sa != sb) return (syg >> (sa * kNS + sb)) & 1u;
+    return c[a].wic < c[b].wic;
+  }
+  int firstWaiter(unsigned bu) const {
+    for (unsigned w : ord)
+      if (c[w].st == Q || (kRestore && !(bu & 2u))) return int(w);
+    return -1;
+  }
+
+  // One cycle: the decisions on M(t) and the inputs, then the next state.
+  Sends step(const In &in) {
+    Sends o;
+    const bool killing = in.kv || in.kwait || in.kend, dead = in.dead;
+    const unsigned bu = g_ctl == "nobu" ? 0u : in.bu;
+    uint32_t kin = 0;
+    for (unsigned w = 0; w < kNW; ++w) {
+      const bool k = in.kv ? g_ctl != "kvopen" && live(w) && (in.kkind != 0 || ((in.kph >> s[c[w].cta].gr) & 1u))
+                           : (in.kwait || in.kend) && ((in.kmask >> w) & 1u);
+      kin |= uint32_t(k) << w;
+    }
+    auto inkill = [&](unsigned w) { return (kin >> w) & 1u; };
+    const int fw0 = firstWaiter(bu);
+    bool all0 = true;
+    for (unsigned t = 0; t < kNT; ++t) all0 = all0 && t1v[t];
+    // the counters: last cycle's registered events, and a clear captured then
+    {
+      const unsigned inc[kNCN] = {evq[0], evq[1], dcq[0], dcq[1], dcq[2], dcq[3], dcq[4], dcq[5], evq[2], evq[3]};
+      for (unsigned i = 0; i < kNCN; ++i) {
+        if (ccc && cci == kCidx[i]) cnt[i] = inc[i];
+        else cnt[i] = uint64_t(cnt[i]) + inc[i] > 0xffffffffull ? 0xffffffffu : cnt[i] + inc[i];
+      }
+    }
+    std::array<unsigned, 6> dc{};
+    std::array<bool, 4> ev{};
+    auto cr1 = [&](unsigned ch) { return cr[ch] >= 1; };
+    auto cr2 = [&](unsigned ch) { return cr[ch] >= 2; };
+    const std::array<unsigned, kNS> ag0 = [&] {
+      std::array<unsigned, kNS> a{};
+      for (unsigned i = 0; i < kNS; ++i) a[i] = s[i].ag;
+      return a;
+    }();
+    std::array<unsigned, kNW> xa0{};
+    for (unsigned w = 0; w < kNW; ++w) xa0[w] = c[w].xa;
+    // ages advance; an event below overrides
+    for (auto &x : s) x.ag = std::min(x.ag + 1, kDrr);
+    for (auto &x : c) x.xa = std::min(x.xa + 1, kDrr);
+
+    // ---- 1. the pairs already started
+    if (fnv) {
+      o.fl = true;
+      o.fl_w = fnw; o.fl_t = fnt;
+      const Ctx &x = c[fnw];
+      const Grid &g = (*grids)[s[x.cta].gr];
+      o.fl_pc = g.pc; o.fl_clo = g.clo; o.fl_chi = g.chi; o.fl_as = in.asid; o.fl_s = x.cta;
+      const int nl = int(g.T) - int(32 * x.wic);
+      o.fl_m = nl >= 32 ? ~0u : nl <= 0 ? 0u : ((1u << nl) - 1);
+    }
+    if (d1v) { o.mg = true; o.mg_w = d1w; o.mg_t = d1t; o.mg_d = true; o.mg_p = d1p; }
+
+    // ---- 2. demotion
+    bool dmd = false;
+    unsigned v = 0;
+    const bool wanted = !ord.empty();
+    auto cap = [&](unsigned m) { return kConc ? m >= kMigMax : m > 0; };
+    auto creds5 = [&] { return cr1(kCrDm) && cr1(kCrSy) && cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm); };
+    auto tryDemote = [&](unsigned w, unsigned kind, bool st) -> bool {
+      if (in.kpf) { ++dc[5]; hit("decline_kill"); return false; }
+      if (cap(mig)) { ++dc[4]; hit("decline_cap"); return false; }
+      if (!(pfc() > prs)) { ++dc[3]; hit("decline_place"); return false; }
+      if (kind == 0 && st && !kEvict && kDemote != 1) {
+        const bool occ = unx > kNT, mo = tgm >= kMoThresh;
+        if (!occ && !mo) { ++dc[0]; hit("decline_occmo3"); return false; }
+        hit(occ ? "occmo3_occ" : "occmo3_count");
+      }
+      if (st && c[w].rst && !c[w].prv && in.pt > 0 && tgr < in.pt) {
+        if (kind == 0) { ++dc[1]; hit("decline_P"); return false; }
+        hit("barrier_exempt_P");
+      }
+      if ((kSwap || c[w].prv) && !wanted && kind != 2) return false;
+      if (!creds5()) { ++dc[2]; hit("decline_credit"); return false; }
+      return true;
+    };
+    if (tgv && (bu & 1u)) hit("bu_demote_off");
+    if (tgv && kDemote != 2 && !(bu & 1u)) {
+      const unsigned w = tgw;
+      if (killing || dead) { ++dc[5]; hit("decline_kill"); }
+      else if (c[w].st == A) {
+        if (tryDemote(w, tgl || kDemote == 1 ? 0 : 1, true)) { dmd = true; v = w; hit("demote_trigger"); }
+      } else hit("trigger_stale");
+    }
+    if (!dmd && kFallback && kDemote != 2 && !(bu & 1u) && in.dt != 0 && fbw >= 0 && !fbf && fbc >= in.dt && !killing && !dead) {
+      int vic = -1, best = 1 << 30;
+      for (unsigned t = 0; t < kNT; ++t) {
+        if (!t1v[t]) continue;
+        const unsigned w = t1c[t];
+        if (c[w].st == A && !c[w].fp && t1r[t] >= 0 && t1r[t] < best) best = t1r[t], vic = int(w);
+      }
+      if (vic >= 0 && tryDemote(unsigned(vic), 2, false)) {
+        dmd = true; v = unsigned(vic);
+        fbf = true; fbr = true; fbrt = c[v].t1; fbrw = unsigned(fbw);
+        ev[3] = true;
+        hit("demote_fallback");
+      }
+    }
+    bool syu_taken = false, alloc_taken = false;
+    if (dmd) {
+      o.dm = true; o.dm_w = v;
+      o.sy = true; o.sy_op = 2; o.sy_w = v; o.sy_s = c[v].cta;
+      syu_taken = true;
+    }
+
+    // ---- 3. ooe_alloc and syu_alloc
+    const bool syu_left = dmd ? cr2(kCrSy) : cr1(kCrSy);
+    int freew = -1, sfree = -1, actw = -1;
+    if (cr1(kCrAo))
+      for (unsigned w = 0; w < kNW && freew < 0; ++w)
+        if (c[w].fp && !inkill(w)) freew = int(w);
+    if (freew >= 0) {
+      o.ao = true; o.ao_op = 0; o.ao_w = unsigned(freew); o.ao_t = c[unsigned(freew)].t1;
+      alloc_taken = true;
+    }
+    if (!syu_taken && syu_left)
+      for (unsigned i = 0; i < kNS && sfree < 0; ++i)
+        if (s[i].sf && !s[i].cp) sfree = int(i);
+    if (sfree >= 0) {
+      const Slot &x = s[unsigned(sfree)];
+      o.sy = true; o.sy_op = 0; o.sy_s = unsigned(sfree); o.sy_bc = x.bc; o.sy_bb = x.bc ? x.bb : 0;
+      syu_taken = true;
+      hit("syu_free");
+    }
+    if (!alloc_taken && cr1(kCrAo) && !syu_taken && syu_left)
+      for (unsigned w = 0; w < kNW && actw < 0; ++w)
+        if (c[w].ap && !inkill(w)) actw = int(w);
+    if (actw >= 0) {
+      const unsigned w = unsigned(actw);
+      o.ao = true; o.ao_op = 3; o.ao_w = w; o.ao_t = c[w].t1;
+      o.sy = true; o.sy_op = 3; o.sy_w = w; o.sy_s = c[w].cta;
+      alloc_taken = syu_taken = true;
+    }
+    bool mcnow = false;
+    if ((in.av || apq) && !syu_taken && syu_left && cr1(kCrMc)) {
+      mcnow = true;
+      const Grid &g = (*grids)[in.ag];
+      o.mc = true; o.mc_s = in.as;
+      if (in.asb == in.asl) o.mc_sb = 128, o.mc_sl = 0;
+      else o.mc_sb = (in.asb * 128) & 0x1ffff, o.mc_sl = (in.asl * 128 - 1) & 0x1ffff;
+      o.mc_lb = g.lb; o.mc_cb = g.cb; o.mc_cl = g.cl; o.mc_lo = g.lo;
+      o.sy = true; o.sy_op = 1; o.sy_s = in.as; o.sy_bc = in.abc; o.sy_bb = in.abc ? in.abb : 0;
+      o.sy_m = in.am;
+      unsigned last = 0;
+      for (unsigned w = 0; w < kNW; ++w) if ((in.am >> w) & 1u) last = w;
+      o.sy_w = last; o.sy_ll = (g.T - 1) & 31;
+      syu_taken = true;
+      hit(in.av ? "adm_send_now" : "adm_send_deferred");
+    } else if (in.av || apq) hit("adm_wait");
+
+    // ---- 4. the free-slot pick
+    int pick = -1;
+    unsigned slot = 0;
+    bool to_res = false, prov = false;
+    if (!alloc_taken && cr1(kCrAo) && !killing && !dead) {
+      bool dir0 = false;
+      for (unsigned w = 0; w < kNW; ++w) dir0 = dir0 || ((c[w].d0 || c[w].bp) && !inkill(w));
+      const unsigned infl = mig + (dmd ? 1 : 0);
+      const bool rok = kRestore && !(bu & 2u) && !dir0 && !cap(infl) &&
+                       (d1v ? cr2(kCrRm) && cr2(kCrFm) && cr2(kCrPm) : cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm));
+      const bool lcr = fnv ? cr2(kCrFl) : cr1(kCrFl);
+      auto eq = [&](unsigned w) { return c[w].st == Q && s[c[w].cta].cs && lcr; };
+      auto ep = [&](unsigned w) { return c[w].st == PD && c[w].rm && c[w].rs && rok; };
+      auto eo = [&](unsigned w) { return c[w].st == PD && !(c[w].rm && c[w].rs) && c[w].rs && !c[w].ow && rok; };
+      bool anyq = false;
+      for (unsigned w = 0; w < kNW; ++w) anyq = anyq || c[w].st == Q;
+      if (bu & 2u)
+        for (unsigned w = 0; w < kNW; ++w)
+          if (c[w].st == PD && c[w].rm && c[w].rs) { hit("bu_restore_off"); break; }
+      if (fbr && !t1v[fbrt] && (eq(fbrw) || ep(fbrw))) {
+        pick = int(fbrw); slot = fbrt; to_res = true;
+        hit("fb_reservation_taken");
+      } else {
+        int fs = -1;
+        for (unsigned t = 0; t < kNT && fs < 0; ++t)
+          if (!t1v[t] && !(fbr && t == fbrt)) fs = int(t);
+        if (fs >= 0) {
+          slot = unsigned(fs);
+          int bq = -1, bp = -1, bo = -1;
+          for (unsigned w = 0; w < kNW; ++w) {
+            if (eq(w) && (bq < 0 || precedes(w, unsigned(bq), in.syg))) bq = int(w);
+            if (ep(w) && (bp < 0 || precedes(w, unsigned(bp), in.syg))) bp = int(w);
+            if (eo(w) && (bo < 0 || precedes(w, unsigned(bo), in.syg))) bo = int(w);
+          }
+          if (kSlotOrd == 1) pick = bp >= 0 ? bp : bq;
+          else if (kSlotOrd == 2) pick = bq >= 0 && bp >= 0 ? (precedes(unsigned(bp), unsigned(bq), in.syg) ? bp : bq)
+                                                           : bq >= 0 ? bq : bp;
+          else pick = bq >= 0 ? bq : bp;
+          if (pick < 0 && kProv && kRestore && !(bu & 2u) && bo >= 0 && !anyq) pick = bo, prov = true;
+          if (bq >= 0 && bp >= 0) hit("pick_both_classes");
+        } else if (fbr) hit("fb_slot_reserved");
+      }
+      if (pick >= 0) {
+        const unsigned w = unsigned(pick);
+        const bool launch = c[w].st == Q;
+        o.ao = true; o.ao_op = launch ? 1 : 2; o.ao_w = w; o.ao_t = slot;
+        const Slot &x = s[c[w].cta];
+        o.ao_ct = x.ct; o.ao_wic = c[w].wic; o.ao_bc = x.bc; o.ao_s = c[w].cta;
+        {
+          // WI-64: a lower sibling has exited and freed, so a count of the
+          // CTA's held contexts below w would come out low (control
+          // CCV_MUT_CWIC_POPCNT)
+          unsigned held = 0;
+          for (unsigned j = 0; j < w; ++j) held += live(j) && c[j].cta == c[w].cta;
+          if (held < c[w].wic) hit("cwic_after_exit");
+        }
+        alloc_taken = true;
+        hit(launch ? "launch" : "restore_alloc");
+      }
+    }
+
+    // ---- 5. the migration commands
+    const bool mig3 = cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm);
+    int bw = -1, d0w = -1;
+    unsigned bpl = 0;
+    for (unsigned w = 0; w < kNW && bw < 0; ++w)
+      if (c[w].bp && !inkill(w)) bw = int(w);
+    if (bw >= 0) {
+      if (!pf) std::fprintf(stderr, "ctx_tb model: a bind with no free place\n");
+      bpl = unsigned(__builtin_ctz(pf | (1u << 31)));
+      hit("bind");
+      if (!o.mg && mig3) {
+        o.mg = true; o.mg_w = unsigned(bw); o.mg_t = c[unsigned(bw)].t1; o.mg_d = false; o.mg_p = bpl;
+        hit("dir0_send");
+      }
+    } else if (!o.mg && mig3) {
+      for (unsigned w = 0; w < kNW && d0w < 0; ++w)
+        if (c[w].d0 && !inkill(w)) d0w = int(w);
+      if (d0w >= 0) {
+        const unsigned w = unsigned(d0w);
+        o.mg = true; o.mg_w = w; o.mg_t = c[w].t1; o.mg_d = false; o.mg_p = c[w].pl;
+        hit("dir0_retry");
+      }
+    }
+
+    // ======== the sends' effects
+    std::vector<unsigned> joins;
+    auto join = [&](unsigned w) { joins.push_back(w); };
+    auto unjoin = [&](unsigned w) { joins.erase(std::remove(joins.begin(), joins.end(), w), joins.end()); };
+    bool rf_n = false;
+    if (dmd) {
+      Ctx &x = c[v];
+      x.st = D; x.rm = x.rs = false; x.prv = false;
+      ++prs; ++mig;
+      ev[1] = true;
+    }
+    if (freew >= 0) {
+      const unsigned w = unsigned(freew);
+      Ctx &x = c[w];
+      x.fp = false;
+      rf_n = true;
+      if (x.st == PK) {
+        release(w);
+        x.st = PD;
+        if (mig) --mig;
+        if (x.rm && x.rs) join(w);
+        hit("free_pk");
+      } else {
+        release(w);
+        leave(w); unjoin(w);
+        --unx;
+        bool other = false;
+        for (unsigned u = 0; u < kNW; ++u) other = other || (u != w && c[u].st != F && c[u].cta == x.cta);
+        if (!other) {
+          Slot &y = s[x.cta];
+          y.rt = true; y.sf = true; y.ag = std::min(xa0[w] + 1, kDrr);
+          hit("slot_retire");
+        }
+        const unsigned cta = x.cta, wic = x.wic;
+        x = Ctx{};
+        x.cta = cta; x.wic = wic;   // the RTL keeps them (unchecked while free)
+        hit("free_exit");
+      }
+    }
+    if (sfree >= 0) s[unsigned(sfree)].sf = false;
+    if (actw >= 0) {
+      Ctx &x = c[unsigned(actw)];
+      x.ap = false; x.st = A; x.rst = true;
+      t1r[x.t1] = int(ranked());
+      pf |= 1u << x.pl;
+      if (mig) --mig;
+      ev[2] = true;
+      hit("activate");
+    }
+    if (mcnow && !in.av && !admc) { s[in.as].cp = false; s[in.as].cs = true; }
+    if (mcnow) apq = false;
+    unsigned fsel_n = fsel;
+    bool fnv_n = false, d1v_n = false;
+    if (pick >= 0) {
+      const unsigned w = unsigned(pick);
+      Ctx &x = c[w];
+      const bool launch = x.st == Q;
+      if (launch) {
+        fnv_n = true; fnw = w; fnt = slot;
+        fsel_n = 1u << s[x.cta].gr;
+      }
+      const unsigned nr = [&] {
+        unsigned n = 0;
+        for (unsigned u = 0; u < kNT; ++u) n += t1v[u] && t1r[u] >= 0 && u != slot;
+        return n;
+      }();
+      x.t1 = slot; t1v[slot] = true; t1c[slot] = w;
+      leave(w); unjoin(w);
+      if (to_res) fbr = false;
+      if (launch) {
+        x.st = A; t1r[slot] = int(nr);
+        ev[0] = true;
+      } else {
+        x.st = R; t1r[slot] = -1; ++mig;
+        if (prov) x.prv = x.ow = true;
+        d1v_n = true; d1w = w; d1t = slot; d1p = x.pl;
+      }
+    }
+    if (bw >= 0) {
+      Ctx &x = c[unsigned(bw)];
+      x.bp = false; x.d0 = true; x.pl = bpl;
+      pf &= ~(1u << bpl);
+      if (prs) --prs;
+      if (o.mg && !o.mg_d && o.mg_w == unsigned(bw)) x.d0 = false;
+    } else if (o.mg && !o.mg_d) c[o.mg_w].d0 = false;
+
+    // ======== the takes
+    bool tgv_n = false;
+    const bool dropd = in.st && in.ft && in.stw == in.drw;
+    if (in.dr && !dropd && !dead && !inkill(in.drw)) {
+      Ctx &x = c[in.drw];
+      if (in.dref) {
+        const bool xk = x.st == DX;
+        x.st = A;
+        if (prs) --prs;
+        if (mig) --mig;
+        if (xk) x.fp = true;
+        hit(xk ? "dx_refused" : "drained_refused");
+      } else {
+        x.st = PK; x.bp = true;
+        hit("drained");
+      }
+    }
+    if (in.st && !dead && !inkill(in.stw) && !in.ft) {
+      Ctx &x = c[in.stw];
+      if (in.ex) {
+        if (x.st == A && !x.fp) x.fp = true, x.xa = 1;
+        else if (x.st == D) x.st = DX, x.xa = 1, hit("exit_demoting");
+      } else if (in.stl) {
+        tgv_n = true;
+      }
+    }
+    if (in.md && !in.ue && !dead && !inkill(in.mdw)) {
+      if (!in.mdd) c[in.mdw].fp = true;
+      else c[in.mdw].ap = true;
+    }
+    for (unsigned r = 0; r < 2; ++r) {
+      if (!(r == 0 ? in.sy : in.mr) || dead) continue;
+      const unsigned w = r == 0 ? in.syw : in.mrw;
+      Ctx &x = c[w];
+      if (r == 1 && !inkill(w) && x.ow) { x.ow = false; x.prv = false; continue; }
+      const bool ok = x.st == D || x.st == DX || x.st == PK || x.st == PD;
+      if ((dmd && v == w) || inkill(w) || !ok) { hit("ready_stale"); continue; }
+      bool &bit = r == 0 ? x.rs : x.rm;
+      if (bit) continue;
+      bit = true;
+      if (r == 1) x.prv = false;
+      if (x.st == PD && x.rs && x.rm) join(w);
+    }
+
+    // ---- the kill's start: the pends drop (a cycle after kv)
+    if (kvq)
+      for (unsigned w = 0; w < kNW; ++w)
+        if ((in.kmask >> w) & 1u) c[w].fp = c[w].ap = c[w].d0 = false;   // bp stays (WI)
+
+    // ---- the kill's end
+    auto kill_end = [&](unsigned krk, uint32_t kmask) {
+      const bool mce = krk == 2;
+      std::array<bool, kNS> had{};
+      for (unsigned w = 0; w < kNW; ++w) if (c[w].st != F) had[c[w].cta] = true;
+      for (unsigned w = 0; w < kNW; ++w) {
+        Ctx &x = c[w];
+        if (!((kmask >> w) & 1u) || x.st == F) continue;
+        switch (x.st) {
+          case D: case DX: if (prs) --prs; if (mig) --mig; hit("kill_end_D"); break;
+          case PK:
+            if (x.bp) { if (prs) --prs; } else pf |= 1u << x.pl;
+            if (mig) --mig;
+            hit("kill_end_PK");
+            break;
+          case PD: pf |= 1u << x.pl; hit("kill_end_PD"); break;
+          case R: pf |= 1u << x.pl; if (mig) --mig; hit("kill_end_R"); break;
+          default: break;
+        }
+        x.ow = false;
+        release(w);
+        leave(w); unjoin(w);
+        --unx;
+        const unsigned cta = x.cta, wic = x.wic;
+        x = Ctx{};
+        x.cta = cta; x.wic = wic;
+        x.xa = c[w].xa;
+        rf_n = true;
+      }
+      if (!mce)
+        for (unsigned i = 0; i < kNS; ++i) {
+          bool any = false;
+          for (unsigned w = 0; w < kNW; ++w) any = any || (c[w].st != F && c[w].cta == i);
+          if (had[i] && !any) { s[i].rt = true; s[i].sf = true; s[i].ag = 1; hit("kill_retire"); }
+        }
+    };
+    if (g_ctl == "kendlate") {
+      if (kend_late && !dead) kill_end(krk_late, kmask_late);
+      kend_late = in.kend; krk_late = in.krk; kmask_late = in.kmask;
+    } else if (in.kend && !dead) kill_end(in.krk, in.kmask);
+
+    // ---- the admission's capture
+    if (in.av && !mcnow) apq = true;
+    if (admc) {
+      unsigned k = 0;
+      for (unsigned w = 0; w < kNW; ++w) {
+        if (!((in.am >> w) & 1u)) continue;
+        Ctx &x = c[w];
+        const unsigned xa = x.xa;
+        x = Ctx{};
+        x.st = Q; x.cta = in.as; x.wic = k++; x.xa = xa;
+        join(w);
+      }
+      unx += in.aw;
+      Slot &y = s[in.as];
+      y.gr = in.ag; y.ct = in.act; y.bb = in.abb; y.bc = in.abc; y.rt = false; y.sf = false; y.used = true;
+      const bool sent = mcq || mcnow;
+      y.cp = !sent; y.cs = sent;
+      if (!sent) hit("adm_deferred");
+    }
+    mcq = in.av && mcnow;
+    admc = in.av;
+
+    // ---- flushJoins: lowest context first
+    std::sort(joins.begin(), joins.end());
+    for (unsigned w : joins)
+      if (!inord(w)) ord.push_back(w);
+
+    // ---- fallbackCount, on the cycle's start: its order, tier 1 and kill
+    // (WI-65: the RTL reads the order from its flops)
+    if (fw0 != fbw) {
+      fbw = fw0; fbc = 0; fbf = false; fbr = false;
+    } else if (fw0 >= 0 && (g_ctl == "fbkill" || !killing) && !dead) {
+      if (all0 && fbc < 0xffff) ++fbc;
+    }
+
+    // ---- registers
+    tgv = tgv_n;
+    if (tgv_n) tgw = in.stw, tgl = in.mlc, tgr = in.ret, tgm = in.mo;
+    fnv = fnv_n; d1v = d1v_n;
+    dcq = dc; evq = ev;
+    ccc = in.cclr; cci = in.cclri; kvq = in.kv;
+    sfv = sfree >= 0; if (sfv) sfs = unsigned(sfree);
+    rf = rf_n;
+    fsel = fsel_n;
+    if (in.st) fw = in.stw, fwv = true;
+    // credits: a send spends now; a credit returned now counts next cycle
+    const bool sent[kNCr] = {o.ao, o.dm, o.sy, o.mc, o.fl, o.mg, o.mg, o.mg};
+    for (unsigned ch = 0; ch < kNCr; ++ch) {
+      if (sent[ch] && cr[ch] == 0) std::fprintf(stderr, "ctx_tb model: channel %u sends with no credit\n", ch);
+      cr[ch] = cr[ch] - sent[ch] + in.cr[ch];
+    }
+    (void)ag0;
+    if (prs > pfc()) std::fprintf(stderr, "ctx_tb model: reserved %u > free %u\n", prs, pfc());
+    {   // the reservation and the migrations, recounted (the model's own check)
+      unsigned rs = 0, mg = 0, bound = 0;
+      for (const Ctx &x : c) {
+        rs += x.st == D || x.st == DX || (x.st == PK && x.bp);
+        mg += x.st == D || x.st == DX || (x.st == PK) || x.st == R || (x.st == A && false);
+        if ((x.st == PK && !x.bp) || x.st == PD || x.st == R) {
+          if (bound >> x.pl & 1u) std::fprintf(stderr, "ctx_tb model: place %u bound twice\n", x.pl);
+          if (pf >> x.pl & 1u) std::fprintf(stderr, "ctx_tb model: bound place %u free\n", x.pl);
+          bound |= 1u << x.pl;
+        }
+      }
+      if (rs != prs) std::fprintf(stderr, "ctx_tb model: reserved %u, recounted %u\n", prs, rs);
+      (void)mg;
+    }
+    return o;
+  }
+};
+
+struct Bench {
+  std::unique_ptr<VerilatedContext> ctx;
+  std::unique_ptr<Vrau_ctx> dut;
+  std::unique_ptr<VerilatedVcdC> vcd;
+  uint64_t t = 0, cyc = 0;
+  unsigned fails = 0, checked = 0;
+  Model m;
+  std::array<Grid, kNG> grids{};
+  Sends v1{}, p2{};   // the sends whose valid is due now, and whose payload is
+  unsigned fsel_q = 0;   // rau_intake's capture of fsel
+
+  explicit Bench(const char *vcd_path) {
+    ctx = std::make_unique<VerilatedContext>();
+    ctx->commandArgs(g_argc, g_argv);
+    ctx->assertOn(g_ctl.empty());
+    if (vcd_path) ctx->traceEverOn(true);
+    dut = std::make_unique<Vrau_ctx>(ctx.get());
+    if (vcd_path) {
+      vcd = std::make_unique<VerilatedVcdC>();
+      dut->trace(vcd.get(), 99);
+      vcd->open(vcd_path);
+    }
+    m.grids = &grids;
+  }
+  ~Bench() {
+    if (vcd) vcd->close();
+    dut->final();
+  }
+  void eval() {
+    dut->eval();
+    if (vcd) vcd->dump(t);
+    t += 5;
+    ctx->timeInc(5);
+  }
+  void chk(const char *what, uint64_t got, uint64_t want) {
+    ++checked;
+    if (got != want && ++fails <= 20)
+      std::fprintf(stderr, "rau_ctx: cycle %llu: %s %llx, want %llx\n", (unsigned long long)cyc, what,
+                   (unsigned long long)got, (unsigned long long)want);
+  }
+  void drive(const In &in) {
+    auto &d = *dut;
+    d.stv_ca00h = in.stv; d.stw_ca01h = in.stw; d.ft_ca01h = in.ft; d.stl_ca01h = in.stl; d.mlc_ca01h = in.mlc;
+    d.ret_ca01h = in.ret; d.ex_ca01h = in.ex; d.mo_ca01h = in.mo;
+    d.drv_ca00h = in.drv; d.drw_ca01h = in.drw; d.dref_ca01h = in.dref;
+    d.mdv_ca00h = in.mdv; d.mdw_ca01h = in.mdw; d.mdd_ca01h = in.mdd; d.ue_ca01h = in.ue;
+    d.syv_ca00h = in.syv; d.syw_ca01h = in.syw; d.mrv_ca00h = in.mrv; d.mrw_ca01h = in.mrw;
+    d.aocr_ca01h = in.cr[kCrAo]; d.dmcr_ca01h = in.cr[kCrDm]; d.sycr_ca01h = in.cr[kCrSy];
+    d.mccr_ca01h = in.cr[kCrMc]; d.flcr_ca01h = in.cr[kCrFl]; d.rmcr_ca01h = in.cr[kCrRm];
+    d.fmcr_ca01h = in.cr[kCrFm]; d.pmcr_ca01h = in.cr[kCrPm];
+    d.adm_v_ca01h = in.av; d.adm_s_ca01h = in.as; d.adm_m_ca01h = in.am;
+    d.adm_g_ca01h = in.ag; d.adm_sb_ca01h = in.asb; d.adm_sl_ca01h = in.asl;
+    d.adm_bb_ca01h = in.abb; d.adm_bc_ca01h = in.abc; d.adm_w_ca01h = in.aw; d.syg_ca01h = in.syg;
+    d.dt_ca01h = in.dt; d.pt_ca01h = in.pt; d.asid_ca01h = in.asid;
+    for (unsigned g = 0; g < kNG; ++g) put(d.gth_ca01h, 11 * g, 11, grids[g].T);
+    for (unsigned i = 0; i < kNS; ++i) put(d.sct_ca01h, 32 * i, 32, in.sct[i]);
+    d.bu_ca01h = in.bu;
+    // rau_intake: its AND-OR from its capture of fsel; miu_cta's by the admission's grid
+    uint64_t pc = 0, clo = 0, chi = 0;
+    for (unsigned g = 0; g < kNG; ++g)
+      if ((fsel_q >> g) & 1u) pc |= grids[g].pc, clo |= grids[g].clo, chi |= grids[g].chi;
+    d.fpc_ca01h = pc; d.fclo_ca01h = clo; d.fchi_ca01h = chi;
+    const Grid &ga = grids[in.ag];
+    d.mlb_ca01h = ga.lb; d.mcb_ca01h = ga.cb; d.mcl_ca01h = ga.cl; d.mlo_ca01h = ga.lo;
+    d.kv_ca01h = in.kv; d.kkind_ca01h = in.kkind; d.kph_ca01h = in.kph; d.kwait_ca01h = in.kwait;
+    d.krk_ca01h = in.krk; d.kend_ca01h = in.kend; d.dead_ca01h = in.dead; d.kpf_ca01h = in.kpf;
+    d.kmask_c_ca01h = in.kmask; d.cclr_v_ca01h = in.cclr; d.cclr_i_ca01h = in.cclri;
+  }
+  void check() {
+    const Model &M = m;
+    auto &d = *dut;
+    // the channels: valid in t + 1, payload in t + 2
+    chk("ooe_alloc valid", d.aov_ca02h, v1.ao);
+    chk("ooe_demote valid", d.dmv_ca02h, v1.dm);
+    chk("syu_alloc valid", d.syav_ca02h, v1.sy);
+    chk("miu_cta valid", d.mcv_ca02h, v1.mc);
+    chk("fet_launch valid", d.flv_ca02h, v1.fl);
+    chk("rcu_mig valid", d.rmv_ca02h, v1.mg);
+    chk("fet_mig valid", d.fmv_ca02h, v1.mg);
+    chk("pca_mig valid", d.pmv_ca02h, v1.mg);
+    const Sends &p = p2;
+    if (p.ao) {
+      chk("ooe_alloc op", d.aop_ca03h, p.ao_op);
+      chk("ooe_alloc warp", d.aow_ca03h, p.ao_w);
+      chk("ooe_alloc tier1", d.aot_ca03h, p.ao_t);
+      const bool cta = p.ao_op == 1 || p.ao_op == 2;
+      chk("ooe_alloc ctaid", d.aoct_ca03h, cta ? p.ao_ct : 0);
+      chk("ooe_alloc wic", d.aowic_ca03h, cta ? p.ao_wic : 0);
+      chk("ooe_alloc barrier_count", d.aobc_ca03h, cta ? p.ao_bc : 0);
+      chk("ooe_alloc slot", d.aos_ca03h, cta ? p.ao_s : 0);
+    }
+    if (p.dm) chk("ooe_demote warp", d.dmw_ca03h, p.dm_w);
+    if (p.sy) {
+      chk("syu_alloc op", d.syop_ca03h, p.sy_op);
+      chk("syu_alloc slot", d.sys_ca03h, p.sy_s);
+      chk("syu_alloc barrier_base", d.sybb_ca03h, p.sy_bb);
+      chk("syu_alloc barrier_count", d.sybc_ca03h, p.sy_bc);
+      chk("syu_alloc mask", d.sym_ca03h, p.sy_m);
+      chk("syu_alloc warp", d.syw_ca03h, p.sy_w);
+      chk("syu_alloc last_lanes", d.syll_ca03h, p.sy_ll);
+    }
+    if (p.mc) {
+      chk("miu_cta slot", d.mcs_ca03h, p.mc_s);
+      chk("miu_cta spm_base", d.mcsb_ca03h, p.mc_sb);
+      chk("miu_cta spm_limit", d.mcsl_ca03h, p.mc_sl);
+      chk("miu_cta launch_block", d.mclb_ca03h, p.mc_lb);
+      chk("miu_cta const_base", d.mccb_ca03h, p.mc_cb);
+      chk("miu_cta const_limit", d.mccl_ca03h, p.mc_cl);
+      chk("miu_cta local_base", d.mclo_ca03h, p.mc_lo);
+    }
+    if (p.fl) {
+      chk("fet_launch warp", d.flw_ca03h, p.fl_w);
+      chk("fet_launch tier1", d.flt_ca03h, p.fl_t);
+      chk("fet_launch pc", d.flpc_ca03h, p.fl_pc);
+      chk("fet_launch code_lo", get(d.flcb_ca03h, 0, 48), p.fl_clo);
+      chk("fet_launch code_hi", get(d.flcb_ca03h, 48, 48), p.fl_chi);
+      chk("fet_launch asid", d.flas_ca03h, p.fl_as);
+      chk("fet_launch slot", d.fls_ca03h, p.fl_s);
+      chk("fet_launch live_mask", d.flm_ca03h, p.fl_m);
+    }
+    if (p.mg) {
+      chk("rcu_mig warp", d.rmw_ca03h, p.mg_w);
+      chk("rcu_mig dir", d.rmd_ca03h, p.mg_d);
+      chk("fet_mig warp", d.fmw_ca03h, p.mg_w);
+      chk("fet_mig tier1", d.fmt_ca03h, p.mg_t);
+      chk("fet_mig dir", d.fmd_ca03h, p.mg_d);
+      chk("pca_mig warp", d.pmw_ca03h, p.mg_w);
+      chk("pca_mig dir", d.pmd_ca03h, p.mg_d);
+      chk("pca_mig place", d.pmp_ca03h, p.mg_p);
+    }
+    // the siblings' views
+    uint32_t fr = 0;
+    unsigned sret = 0, crd = 0;
+    for (unsigned w = 0; w < kNW; ++w) fr |= uint32_t(M.c[w].st == F) << w;
+    chk("cfree", d.cfree_ca02h, fr);
+    chk("clive", d.clive_ca02h, ~fr);
+    chk("sfv", d.sfv_ca02h, M.sfv);
+    if (M.sfv) chk("sfs", d.sfs_ca02h, M.sfs);
+    chk("rf", d.rf_ca02h, M.rf);
+    chk("apend", d.apend_ca02h, M.apq);
+    for (unsigned i = 0; i < kNS; ++i) {
+      sret |= unsigned(M.s[i].rt) << i;
+      crd |= unsigned(M.s[i].rt && !M.s[i].sf && M.s[i].ag >= kDrr) << i;
+      if (M.s[i].used) chk("sgrid", get(&d.sgrid_ca02h, 3 * i, 3), M.s[i].gr);
+    }
+    chk("sret", d.sret_ca02h, sret);
+    chk("crd", d.crd_ca02h, crd);
+    chk("fsel", d.fsel_ca02h, M.fsel);
+    if (M.fwv) chk("fw", d.fw_ca02h, M.fw);
+    for (unsigned w = 0; w < kNW; ++w) {
+      if (M.c[w].st == F) continue;
+      chk("cslot", get(d.cslot_ca02h, 3 * w, 3), M.c[w].cta);
+      chk("cwic", get(d.cwic_ca02h, 5 * w, 5), M.c[w].wic);
+    }
+    for (unsigned i = 0; i < kNCN; ++i) chk(("counter " + std::to_string(kCidx[i])).c_str(), get(d.ocnt_ca02h, 32 * i, 32), M.cnt[i]);
+  }
+  void cycle(const In &in, bool rst, bool rst_pin = true) {
+    dut->rau_core_clk = 0;
+    dut->rst_n = !(rst && rst_pin);
+    drive(in);
+    eval();
+    if (!rst) check();
+    Sends st{};
+    if (!rst) st = m.step(in);
+    static const char *tr = std::getenv("CTX_TB_TRACE");
+    static const unsigned trn = std::getenv("CTX_TB_TRACE_N") ? unsigned(std::atoi(std::getenv("CTX_TB_TRACE_N"))) : 40;
+    if (tr && !rst && cyc >= uint64_t(std::atoll(tr)) && cyc < uint64_t(std::atoll(tr)) + trn) {
+      std::fprintf(stderr, "c%llu in:%s%s%s%s%s%s%s%s%s k%d%d%d m%x | out:%s%s%s%s%s%s fp=%x | pf=%x prs=%u mig=%u | rtl pf=%x pfc=%u prs=%u mig=%u\n", (unsigned long long)cyc,
+                   in.st ? (" st" + std::to_string(in.stw) + (in.ex ? "x" : "") + (in.ft ? "f" : "")).c_str() : "",
+                   in.dr ? (" dr" + std::to_string(in.drw) + (in.dref ? "r" : "")).c_str() : "",
+                   in.md ? (" md" + std::to_string(in.mdw) + "/" + std::to_string(in.mdd)).c_str() : "",
+                   in.sy ? (" sy" + std::to_string(in.syw)).c_str() : "", in.mr ? (" mr" + std::to_string(in.mrw)).c_str() : "",
+                   in.av ? (" av" + std::to_string(in.as)).c_str() : "", in.stv ? " stv" : "", in.drv ? " drv" : "",
+                   in.mdv ? " mdv" : "", in.kv, in.kwait, in.kend, in.kmask,
+                   st.ao ? (" ao" + std::to_string(st.ao_op) + ":" + std::to_string(st.ao_w)).c_str() : "",
+                   st.dm ? (" dm" + std::to_string(st.dm_w)).c_str() : "", st.sy ? (" sy" + std::to_string(st.sy_op)).c_str() : "",
+                   st.mc ? " mc" : "", st.fl ? " fl" : "", st.mg ? (" mg" + std::to_string(st.mg_w)).c_str() : "",
+                   [&] { unsigned f = 0; for (unsigned w = 0; w < kNW; ++w) f |= unsigned(m.c[w].fp) << w; return f; }(),
+                   m.pf, m.prs, m.mig, unsigned(dut->rootp->rau_ctx__DOT__pfc_q_ca02h));
+    }
+    const unsigned fsel_now = dut->fsel_ca02h;
+    dut->rau_core_clk = 1;
+    eval();
+    fsel_q = rst ? 0 : fsel_now;
+    p2 = v1;
+    v1 = st;
+    ++cyc;
+  }
+};
+
+// The world: the bench's neighbours, scheduled at absolute cycles.
+struct World {
+  std::mt19937_64 rng;
+  explicit World(uint64_t seed) : rng(seed) {}
+  unsigned pick(unsigned n) { return n ? unsigned(rng() % n) : 0; }
+  bool p(unsigned pct) { return pick(100) < pct; }
+  std::map<uint64_t, std::vector<std::function<void(In &)>>> at;
+  void sched(uint64_t c, std::function<void(In &)> f) { at[c].push_back(std::move(f)); }
+  // one take per channel a cycle: the next free cycle at or after c
+  std::map<uint64_t, bool> busy[6];   // status, drained, mig_done, syu, miu, credit is per channel below
+  std::array<std::map<uint64_t, bool>, kNCr> crbusy;
+  uint64_t slot_at(std::map<uint64_t, bool> &b, uint64_t c) {
+    while (b.count(c)) ++c;
+    b[c] = true;
+    return c;
+  }
+
+  // the held rau_admit payload, rau_intake's image, rau_kill's levels
+  In hold;
+  std::array<uint64_t, kNS> age{};   // admission order per slot (larger: younger)
+  uint64_t agen = 0, last_av = 0, kill_from = 0, kill_to = 0, quiet_to = 0;
+  bool killing = false, dead = false, mc_done = false, allow_mc = false, cgm = false;
+  unsigned load = 50, kills = 3;
+  uint32_t kmask = 0;
+  bool slow = false;     // OOE drains slowly: the migrations reach their cap
+  bool bu_seg = false;   // CSR 0x24 moves now and then (WA re:WI-61 Q4)
+  uint32_t exited = 0;   // OOE sends nothing more for a warp after its exit
+
+  void reset(std::array<Grid, kNG> &grids, bool cg) {
+    at.clear();
+    for (auto &b : busy) b.clear();
+    for (auto &b : crbusy) b.clear();
+    for (auto &x : q) x.clear();
+    hold = In{};
+    hold.bu = 0;
+    age.fill(0);
+    agen = last_av = kill_from = kill_to = quiet_to = 0;
+    killing = dead = mc_done = false;
+    kmask = 0;
+    exited = 0;
+    for (auto &g : grids) {
+      g.T = 1 + pick(256);
+      if (p(20)) g.T = 32 * (1 + pick(8));
+      g.pc = rng(); g.clo = rng() & 0xffffffffffffull; g.chi = rng() & 0xffffffffffffull;
+      g.lb = rng(); g.cb = rng(); g.cl = rng(); g.lo = rng() & 0xffffffffffffull;
+    }
+    static const unsigned dts[] = {0, 6, 20, 60};
+    static const unsigned pts[] = {0, 3, 12};
+    hold.dt = cg ? 20 : dts[pick(4)];
+    hold.pt = cg ? 3 : pts[pick(3)];
+    hold.asid = pick(256);
+  }
+
+  void credit(uint64_t c, unsigned ch) {
+    const uint64_t d = slot_at(crbusy[ch], c + 1 + (p(10) ? pick(40) : pick(5)));
+    sched(d, [ch](In &i) { i.cr[ch] = true; });
+  }
+  // the responses to the model's sends at c
+  void respond(const Model &m, const Sends &o, uint64_t c) {
+    const bool sent[kNCr] = {o.ao, o.dm, o.sy, o.mc, o.fl, o.mg, o.mg, o.mg};
+    for (unsigned ch = 0; ch < kNCr; ++ch) if (sent[ch]) credit(c, ch);
+    (void)m;
+    if (o.dm) {
+      const unsigned w = o.dm_w;
+      q[0][slot_at(busy[1], c + 4 + (slow ? 30 + pick(60) : pick(12)))] = {w, p(12)};
+      q[2][slot_at(busy[3], c + 2 + pick(14))] = {w, false};
+      q[3][slot_at(busy[4], c + 2 + pick(24))] = {w, false};
+    }
+    if (o.mg) q[1][slot_at(busy[2], c + 4 + pick(12))] = {o.mg_w, o.mg_d};
+  }
+  // the takes OOE, PCA, SYU and MIU send: decided at the lead, from M(lead)
+  struct Tk { unsigned w; bool b; };
+  std::array<std::map<uint64_t, Tk>, 4> q;   // drained, mig_done, syu ready, miu ready
+  void takes(Model &m, uint64_t c, In &in) {
+    auto gone = [&](unsigned w) { return killing && ((kmask >> w) & 1u); };
+    // payloads at c (their leads went out at c - 1)
+    for (unsigned k = 0; k < 4; ++k) {
+      auto it = q[k].find(c);
+      if (it == q[k].end()) continue;
+      const Tk t = it->second;
+      q[k].erase(it);
+      if (k == 0) in.dr = true, in.drw = t.w, in.dref = t.b;
+      if (k == 1) in.md = true, in.mdw = t.w, in.mdd = t.b;
+      if (k == 2) in.sy = true, in.syw = t.w;
+      if (k == 3) in.mr = true, in.mrw = t.w;
+    }
+    // leads for c + 1: a neighbour does not send for a killed or changed context
+    for (unsigned k = 0; k < 4; ++k) {
+      auto it = q[k].find(c + 1);
+      if (it == q[k].end()) continue;
+      Tk &t = it->second;
+      const Ctx &x = m.c[t.w];
+      bool ok = !gone(t.w);
+      if (k == 0) {
+        ok = ok && (x.st == D || x.st == DX);
+        if (x.st == DX || (in.st && in.ex && in.stw == t.w)) t.b = true;   // OOE refuses after an exit
+      }
+      if (k == 1) ok = ok && (t.b ? x.st == R && !x.ap : x.st == PK && !x.bp && !x.d0);
+      if (!ok) { q[k].erase(it); continue; }
+      if (k == 0) in.drv = true;
+      if (k == 1) in.mdv = true;
+      if (k == 2) in.syv = true;
+      if (k == 3) in.mrv = true;
+    }
+  }
+
+  // A kill starting (kv) at k, kind 0 host, 1 fault, 4 machine check.
+  void kill(uint64_t k, unsigned kind, unsigned kph) {
+    killing = true;
+    kill_from = k;
+    if (kind == 1) { sched(k - 2, [](In &i) { i.kpf = true; }); sched(k - 1, [](In &i) { i.kpf = true; }); }
+    sched(k, [kind, kph](In &i) { i.kv = true; i.kkind = kind; i.kph = kph; });
+    const uint64_t n = 2 + pick(20);
+    const unsigned rk = kind == 0 ? 0 : kind == 1 ? 1 : 2;
+    for (uint64_t j = 1; j < n; ++j) sched(k + j, [rk](In &i) { i.kwait = true; i.krk = rk; });
+    sched(k + n, [this, kind, rk](In &i) {
+      i.kend = true; i.krk = rk;
+      if (kind >= 4) dead = true, mc_done = true;
+    });
+    kill_to = k + n;
+  }
+
+  In make(Model &m, uint64_t c) {
+    In in = hold;
+    in.av = false;
+    auto it = at.find(c);
+    if (it != at.end()) {
+      for (auto &f : it->second) f(in);
+      at.erase(it);
+    }
+    // a kill's mask: the model's view at kv; held through kend
+    if (in.kv) {
+      kmask = 0;
+      for (unsigned w = 0; w < kNW; ++w)
+        if (m.c[w].st != F && (in.kkind != 0 || ((in.kph >> m.s[m.c[w].cta].gr) & 1u))) kmask |= 1u << w;
+      m.hit(in.kkind == 0 ? "kill_host" : in.kkind == 1 ? "kill_fault" : "kill_mc");
+    }
+    if (in.kwait || in.kend) in.kmask = kmask;
+    if (c > kill_to && killing) killing = false;
+    in.dead = dead && c > kill_to;
+    takes(m, c, in);
+    if (p(1)) in.cclr = true, in.cclri = pick(16);
+    // CSR 0x24: restore off for long stretches (the parked pile up and the
+    // places run short), then any value now and then
+    if (bu_seg && pick(400) == 0) hold.bu = in.bu = p(50) ? 2u : pick(4);
+    if (dead) return in;
+
+    // OOE's status, for c + 1
+    if (!busy[0].count(c + 1) && p(cgm ? load / 3 : 25)) {
+      std::vector<unsigned> cand;
+      for (unsigned w = 0; w < kNW; ++w)
+        if (((m.c[w].st == A && !m.c[w].fp) || m.c[w].st == D) && !((exited >> w) & 1u) &&
+            !(q[0].count(c + 1) && q[0][c + 1].w == w))
+          cand.push_back(w);
+      if (!cand.empty()) {
+        const unsigned w = cand[pick(unsigned(cand.size()))];
+        busy[0][c + 1] = true;
+        const bool ex = p(m.c[w].st == D ? 30 : 12);
+        if (ex) exited |= 1u << w;
+        const bool ft = !ex && !killing && !allow_mc && kills && c > kill_to + 4 && p(3);
+        const bool mlc = p(50), stl = !ex;
+        const unsigned ret = pick(20), mo = pick(4);
+        in.stv = true;
+        sched(c + 1, [w, ex, ft, mlc, stl, ret, mo](In &i) {
+          i.st = true; i.stw = w; i.ex = ex; i.ft = ft; i.mlc = mlc; i.stl = stl; i.ret = ret; i.mo = mo;
+        });
+        if (ft) { --kills; kill(c + 4, 1, 0); }
+      }
+    }
+    // a stale ready now and then
+    if (p(2) && !busy[3].count(c + 2)) {
+      busy[3][c + 2] = true;
+      q[2][c + 2] = {pick(kNW), false};
+    }
+    // rau_kill: a host kill or a machine check, starting at c + 2
+    if (!killing && c > kill_to + 3 && kills && c >= last_av + 2 && !at.count(c + 1) && p(cgm ? 0 : 1)) {
+      unsigned kph = 0;
+      for (unsigned i = 0; i < kNS; ++i)
+        if (m.s[i].used && p(50)) kph |= 1u << m.s[i].gr;
+      const bool mc = allow_mc && kills == 1;
+      --kills;
+      kill(c + 2, mc ? 4 + pick(4) : 0, kph);
+    }
+    // rau_admit: an admission, adm_v at c + 1 (X2: no adm_ld)
+    const bool kill_soon = killing || (kill_from > c && kill_from <= c + 4);
+    if (!kill_soon && !dead && c >= last_av + 10 && !m.apq && c >= quiet_to && p(load)) {
+      std::vector<unsigned> slots;
+      for (unsigned i = 0; i < kNS; ++i) {
+        bool occ = false;
+        for (unsigned w = 0; w < kNW; ++w) occ = occ || (m.c[w].st != F && m.c[w].cta == i);
+        const Slot &x = m.s[i];
+        if (!occ && !x.cp && (!x.used || (x.rt && !x.sf && x.ag >= kDrr))) slots.push_back(i);
+      }
+      uint32_t fr = 0;
+      for (unsigned w = 0; w < kNW; ++w) if (m.c[w].st == F) fr |= 1u << w;
+      const unsigned g = pick(kNG), nw = (m.grids->at(g).T + 31) / 32;
+      if (!slots.empty() && pop(fr) >= nw) {
+        const unsigned s = slots[pick(unsigned(slots.size()))];
+        uint32_t mask = 0;
+        std::vector<unsigned> f;
+        for (unsigned w = 0; w < kNW; ++w) if ((fr >> w) & 1u) f.push_back(w);
+        std::shuffle(f.begin(), f.end(), rng);
+        for (unsigned k = 0; k < nw; ++k) mask |= 1u << f[k];
+        exited &= ~mask;
+        last_av = c + 1;
+        const unsigned sb = pick(1024), sl = p(15) ? sb : sb + 1 + pick(1024 - sb);
+        const unsigned bc = p(30) ? 0 : 1 + pick(16), bb = pick(64 - bc + 1) & 63;
+        const uint32_t ct = uint32_t(rng());
+        age[s] = ++agen;
+        uint64_t syg = 0;
+        for (unsigned a = 0; a < kNS; ++a)
+          for (unsigned b = 0; b < kNS; ++b)
+            if (a != b && age[b] > age[a]) syg |= 1ull << (a * kNS + b);
+        sched(c + 1, [this, s, g, mask, nw, sb, sl, bb, bc, ct, syg](In &i) {
+          hold.as = s; hold.ag = g; hold.am = mask; hold.aw = nw; hold.asb = sb; hold.asl = sl;
+          hold.abb = bb; hold.abc = bc; hold.act = ct; hold.syg = syg; hold.sct[s] = ct;
+          i.as = s; i.ag = g; i.am = mask; i.aw = nw; i.asb = sb; i.asl = sl; i.abb = bb; i.abc = bc;
+          i.act = ct; i.syg = syg; i.sct[s] = ct;
+          i.av = true;
+        });
+        if (!cgm && p(10)) quiet_to = c + 50 + pick(300);
+      }
+    }
+    return in;
+  }
+};
+
+int run(const std::string &scenario, const char *vcd) {
+  Bench b(vcd);
+  const bool cg = !scenario.empty();
+  World w(cg ? 7 : g_seed);
+  const unsigned nseg = cg ? 1 : 30;
+  std::map<std::string, unsigned> hits_all;
+  for (unsigned seg = 0; seg < nseg; ++seg) {
+    for (auto &kv : b.m.hits) hits_all[kv.first] += kv.second;
+    b.m = Model{};
+    b.m.grids = &b.grids;
+    b.v1 = b.p2 = Sends{};
+    w.reset(b.grids, cg);
+    w.load = cg ? (scenario == "idle" ? 0 : scenario == "medium" ? 20 : 60) : 5 + w.pick(60);
+    w.cgm = cg;
+    w.kills = cg ? 0 : w.pick(6);
+    w.allow_mc = !cg && seg % 5 == 4;
+    w.slow = !cg && seg % 3 == 1;
+    w.bu_seg = !cg && seg % 8 == 5;
+    for (int r = 0; r < 4; ++r) b.cycle(w.hold, true);
+    for (int r = 0; r < 2; ++r) b.cycle(w.hold, true, false);   // rst_n's stages (RST-1)
+    const unsigned len = cg ? 4000 : 2500 + w.pick(2500);
+    for (unsigned k = 0; k < len; ++k) {
+      const uint64_t c = b.cyc;
+      In in = w.make(b.m, c);
+      b.cycle(in, false);
+      w.respond(b.m, b.v1, c);
+    }
+  }
+  for (auto &kv : b.m.hits) hits_all[kv.first] += kv.second;
+  const char *need[] = {"launch", "demote_trigger", "demote_fallback", "trigger_stale", "decline_occmo3",
+                        "decline_P", "decline_credit", "decline_kill", "occmo3_occ",
+                        "occmo3_count", "barrier_exempt_P", "restore_alloc", "activate", "free_pk",
+                        "free_exit", "slot_retire", "syu_free", "adm_send_now", "adm_deferred",
+                        "adm_send_deferred", "bind", "dir0_send", "dir0_retry", "drained", "drained_refused",
+                        "dx_refused", "exit_demoting", "ready_stale", "kill_host", "kill_fault", "kill_mc",
+                        "kill_end_D", "kill_end_PK", "kill_end_PD", "kill_end_R", "kill_retire",
+                        "fb_reservation_taken", "pick_both_classes", "bu_demote_off",
+                        "bu_restore_off", "cwic_after_exit"};
+  // the CONC = 0 build holds the cap and the core flow; the rest is the default's
+  const char *need0[] = {"decline_cap", "decline_place", "launch", "demote_trigger", "demote_fallback", "restore_alloc",
+                         "activate", "free_pk", "free_exit", "kill_host", "kill_fault"};
+  std::vector<const char *> needs(std::begin(need), std::end(need));
+  if (!kConc) needs.assign(std::begin(need0), std::end(need0));
+  unsigned miss = 0;
+  if (!cg)
+    for (const char *k : needs)
+      if (!hits_all.count(k)) {
+        std::fprintf(stderr, "rau_ctx: coverage %s not hit\n", k);
+        ++miss;
+      }
+  if (std::getenv("CTX_TB_HITS"))
+    for (auto &kv : hits_all) std::fprintf(stderr, "  %-24s %u\n", kv.first.c_str(), kv.second);
+  const bool ok = b.fails == 0 && miss == 0;
+  // decline_cap needs CONC = 0: at MIG_MAX = 4 the migrations hold every
+  // tier-1 slot, so no ACTIVE warp is left to trigger
+  std::printf("rau_ctx%s%s%s: %s, %llu cycles, %u checks, %u mismatches, %u coverage points missed: %s\n",
+              kConc ? "" : " conc0", g_ctl.empty() ? "" : " control ", g_ctl.c_str(), cg ? scenario.c_str() : "random",
+              (unsigned long long)b.cyc, b.checked, b.fails, miss, ok ? "PASS" : "FAIL");
+  return ok ? 0 : 1;
+}
+
+}   // namespace
+
+int main(int argc, char **argv) {
+  g_argc = argc;
+  g_argv = argv;
+  std::string scen;
+  const char *vcd = nullptr;
+  for (int i = 1; i + 1 < argc; ++i) {
+    if (!std::strcmp(argv[i], "--control")) g_ctl = argv[i + 1];
+    if (!std::strcmp(argv[i], "--cg")) scen = argv[i + 1], vcd = i + 2 < argc ? argv[i + 2] : nullptr;
+    if (!std::strcmp(argv[i], "--vcd")) vcd = argv[i + 1];
+    if (!std::strcmp(argv[i], "--seed")) g_seed = std::strtoull(argv[i + 1], nullptr, 0);
+  }
+  return run(scen, vcd);
+}

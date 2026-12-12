@@ -1,0 +1,15 @@
+{
+ "_comment": "check-1d's fixture baseline for CCV-L30 (bad_declare_ratchet.json's, without its unlisted entry).",
+ "entries": [
+  {
+   "path": "rtl/lint/bad_declare.sv",
+   "module": "reference_late",
+   "name": "late_cy01h"
+  },
+  {
+   "path": "rtl/lint/bad_declare.sv",
+   "module": "reference_early",
+   "name": "early_cy01h"
+  }
+ ]
+}
