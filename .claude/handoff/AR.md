@@ -114,8 +114,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-11): AR 509, TI 766, OA 634, OI 545,
-  IS 216, RA 213, RI 136, CP 169, MA 500, DA 143, Conventions 24, MI 206,
+- **Bookmarks** (revs read through, 12-11): AR 510, TI 766, OA 634, OI 545,
+  IS 216, RA 213, RI 136, CP 169, MA 518, DA 143, Conventions 24, MI 206,
   DI 223, WA 136, WI 93, PI 28, SW 20, IN 18 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
@@ -158,8 +158,12 @@ Credit rules (TI-49):
   prefetcher entry with software-configurable knobs for post-si tuning (DA
   rev 143 quotes him). MA prices it: design point, knobs and resets, reach
   (a CRU config channel to MIU/DCU is a TI row; CSRs IS's), price on
-  stream/streamw16/w32 at latency 20/300/1000, gemv-128, cm128, S1. AR
-  writes the CRU spec side once MA picks.
+  stream/streamw16/w32 at latency 20/300/1000, gemv-128, cm128, S1.
+  MA-70 proposed a DCU miss-side stream engine; AR 510 agreed it with five
+  conditions and set the channel (indexed: ccv_cru_dcu_cfg op/addr6/wdata32,
+  ccv_dcu_cru_cfg_rsp rdata32; IS gets an indirect CSR pair). The TI and IS
+  rows wait for Daniel's adoption on the price; then AR writes the CRU spec
+  side.
 - **SWEEP-5 merged (last SWEEP-n merged: 5).** Source 7c186691 (release
   f3e630e4), merged 12-11 as 47efc2582; the one conflict was PF-61 in
   docs/perf-register.md, settled to ONE entry (IS's cost data, AR's acquire
