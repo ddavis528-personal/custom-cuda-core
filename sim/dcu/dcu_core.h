@@ -487,7 +487,7 @@ private:
   bool olderLook(unsigned b, size_t upto, uint64_t line, bool store = true, uint64_t seq = ~0ull) const;
   /// held(), less the holds of younger store reads still queued: an older
   /// lookup does not wait for a younger store (MA rev 444).
-  bool heldFor(unsigned b, uint64_t line, uint64_t seq) const;
+  bool heldFor(unsigned b, uint64_t line, uint64_t seq, bool self = false) const;
   /// An older lookup of the line that has landed and not reached its D (or
   /// is due now): a store read waits for it (MA rev 444).
   bool olderPending(uint64_t line, uint64_t seq) const;

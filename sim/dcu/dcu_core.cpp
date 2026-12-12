@@ -701,9 +701,11 @@ bool Core::parkPinned(uint64_t line) const {
   return false;
 }
 
-bool Core::heldFor(unsigned b, uint64_t line, uint64_t seq) const {
+/// self: a store hit's own lead (st_lead), whose own hold is not ahead of it.
+bool Core::heldFor(unsigned b, uint64_t line, uint64_t seq, bool self) const {
   auto it = held_.find(line);
-  const unsigned h = it == held_.end() ? 0 : it->second;
+  unsigned h = it == held_.end() ? 0 : it->second;
+  if (self && h) --h;
   if (c_.brk == "dcu-order-by-d") return h != 0;
   unsigned young = 0;
   for (const Acc &x : bq_[b]) young += x.k == Acc::StoreR && x.line == line && x.req.seq > seq;
@@ -1541,9 +1543,9 @@ void Core::schedule() {
       for (size_t j = 0; j != i; ++j) earlier |= in[j].pa == l;
       const bool noord = c_.brk == "dcu-st-noorder";
       const bool ol = olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq);
-      if (ol && stale_hit_ && !earlier && (noord || !heldFor(b, l, in[i].seq))) h_.hit("dcu_order_stale_lead");
-      if (oblk == in.size() && !earlier && !inWb(l) && (ol || (!noord && heldFor(b, l, in[i].seq)))) oblk = i;
-      if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !ol && !inWb(l)) {
+      if (ol && stale_hit_ && !earlier && (noord || !heldFor(b, l, in[i].seq, in[i].st_lead))) h_.hit("dcu_order_stale_lead");
+      if (oblk == in.size() && !earlier && !inWb(l) && (ol || (!noord && heldFor(b, l, in[i].seq, in[i].st_lead)))) oblk = i;
+      if (!earlier && (noord || !heldFor(b, l, in[i].seq, in[i].st_lead)) && !ol && !inWb(l)) {
         // MA rev 446 (2): the RTL's set compare would hold it here too.
         bool sf = setFalse(b, l, in[i].op == Op::Store, in[i].seq);
         for (size_t j = 0; j != i; ++j)   // an older lead this cycle

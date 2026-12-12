@@ -1318,6 +1318,7 @@ int main(int argc, char **argv) {
              "load %u behind its store sees it", i);
     }
     EXPECT(b.h.bins["dcu_store_write"] == 3, "three writes (%llu)", (unsigned long long)b.h.bins["dcu_store_write"]);
+    if (k) EXPECT(b.h.bins["dcu_store_lead_access"] >= 1, "a store lead took its own access (none held it)");
     if (k) EXPECT(b.h.bins["dcu_store_lead_access"] + b.h.bins["dcu_store_lead_lost"] == 3,
                   "each store lead took its access or lost (%llu, %llu)",
                   (unsigned long long)b.h.bins["dcu_store_lead_access"], (unsigned long long)b.h.bins["dcu_store_lead_lost"]);
