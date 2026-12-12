@@ -51,7 +51,9 @@ python3 tools/lint-rtl.py rtl/lint/bad_conn8.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport3.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn9.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn10.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_conn11.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport4.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_declare.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_module_names.sv >"$TMP/names.log" 2>&1
 python3 tools/lint-rtl.py --blocks=rtl/lint/bad_blocks.json \
   rtl/lint/ccv_reference.sv >>"$TMP/names.log" 2>&1
@@ -179,7 +181,8 @@ for g in rtl/lint/reference_common_xprop.sv rtl/lint/ccv_reference.sv \
          rtl/lint/reference_gp.sv rtl/lint/reference_gc.sv rtl/lint/reference_gg.sv \
          rtl/lint/reference_bkp.sv rtl/lint/reference_bkh.sv rtl/lint/reference_bkr.sv \
          rtl/lint/reference_bnp.sv rtl/lint/reference_bnr.sv \
-         rtl/lint/reference_gtp.sv rtl/lint/reference_gtr.sv; do
+         rtl/lint/reference_gtp.sv rtl/lint/reference_gtr.sv \
+         rtl/lint/reference_mtop.sv rtl/lint/reference_mrd.sv; do
   if ! python3 tools/lint-rtl.py "$g" >"$TMP/good.log" 2>&1; then
     bad "compliant code is silent ($g)" "$(grep -m1 'CCV-L' "$TMP/good.log")"
     gfail=1
@@ -193,7 +196,7 @@ for g in rtl/lint/reference_lkp.sv rtl/lint/reference_lh.sv; do
     gfail=1
   fi
 done
-[ "$gfail" = "0" ] && say "compliant code is silent (53 fixtures)" "PASS"
+[ "$gfail" = "0" ] && say "compliant code is silent (55 fixtures)" "PASS"
 
 # CCV-L23's feedback (OI-65): a register reading state of its own stage, and
 # a D-side net reading the state it feeds, pass (reference_feedback.sv, above);
@@ -355,6 +358,10 @@ WANT
 # port, a wrong "ahead", a loop that does not close, and a declaration with
 # no assertion; and the ratchet excuses a listed back edge, refuses a stale
 # entry, and refuses one not in its baseline.
+# reference_mtop.sv: one input concatenating three writers' nets, its
+# "from" listing them most significant first (OA-630, OI-344), passes;
+# bad_conn11.sv's declarations dropping a writer, swapping two, and with one
+# writer a stage off the entry's lag are refused.
 while IFS='|' read -r what want; do
   if grep -qF "$want" "$TMP/bad.log"; then
     say "CCV-L23 connection refused: $what" "PASS"
@@ -394,6 +401,9 @@ a register-free reader's label in neither|table rd_cy04h (an input port) is refu
 a registered reader's label only in its parent|reference_rqr.feedback.json: table rd_cy04h (an input port) is refused: no assertion 'hd_read_not_written' in reference_rqr
 a parent assertion naming no table net|reference_xqr.feedback.json: table rd_cy04h (an input port) is refused: assertion 'hd_read_not_written' in reference_xqp does not name the table
 ...and its connection's back edge kept|reference_xqp's u_r (reference_xqr): output o_cy03h (its stage none, the parent's 03) depends on input rd_cy04h (its stage none, fed at 04) combinationally
+several writers, one dropped|reference_mdtop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: the writers' nets are not u_rd.l0_cy02h's concatenation bit for bit
+several writers, two swapped|reference_mstop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: the writers are listed out of order
+several writers, one a stage off the lag|reference_mltop.feedback.json: cross-module loop u_rd.l0_cy02h is refused: ahead is 4, but writer u_w0.l0_cy05h's net w0_l0_cy05h lies 3 stage(s) past the input's tag
 WANT
 python3 tools/lint-rtl.py --conn-ratchet=rtl/lint/bad_conn_ratchet.json \
   --conn-baseline=rtl/lint/bad_conn_baseline.json rtl/lint/bad_conn.sv >"$TMP/cratchet.log" 2>&1
@@ -403,6 +413,29 @@ if ! grep -q "reference_utop's u_rd (reference_urd)" "$TMP/cratchet.log" &&
   say "CCV-L23's connection ratchet excuses, and only shrinks" "PASS (listed excused; stale and unlisted refused)"
 else
   bad "CCV-L23's connection ratchet" "$(grep 'CCV-L23' "$TMP/cratchet.log" | head -3)"
+fi
+
+# CCV-L30, declare before use (Daniel, 2026-12-07): a late declaration is
+# refused and an early one is silent; the fixture ratchet excuses its listed
+# use and refuses a stale entry and one not in its baseline; and an empty
+# ratchet refuses a read that still passes --allow-use-before-declare, while
+# a read without it is silent.
+python3 tools/lint-rtl.py --declare-ratchet=rtl/lint/bad_declare_ratchet.json \
+  --declare-baseline=rtl/lint/bad_declare_baseline.json rtl/lint/bad_declare.sv >"$TMP/dratchet.log" 2>&1
+python3 tools/lint-rtl.py --declare-ratchet=rtl/lint/bad_declare_empty.json \
+  --declare-read=rtl/lint/bad_declare_read.txt rtl/lint/ccv_reference.sv >"$TMP/dflag.log" 2>&1
+python3 tools/lint-rtl.py --declare-ratchet=rtl/lint/bad_declare_empty.json \
+  --declare-read=rtl/lint/bad_declare_empty.json rtl/lint/ccv_reference.sv >"$TMP/dnoflag.log" 2>&1
+if grep -q "CCV-L30: module reference_late: late_cy01h is used before its declaration" "$TMP/bad.log" &&
+   ! grep -q "CCV-L30: module reference_early" "$TMP/bad.log" &&
+   ! grep -q "CCV-L30: module reference_late" "$TMP/dratchet.log" &&
+   grep -q "reference_early early_cy01h is now declared before use, or is gone" "$TMP/dratchet.log" &&
+   grep -q "reference_early ghost_cy01h was not on the list" "$TMP/dratchet.log" &&
+   grep -q "bad_declare_empty.json is empty: remove --allow-use-before-declare" "$TMP/dflag.log" &&
+   ! grep -q "CCV-L30" "$TMP/dnoflag.log"; then
+  say "CCV-L30: declare before use, its ratchet only shrinks, the flag goes when empty" "PASS"
+else
+  bad "CCV-L30: declare before use and its ratchet" "$(grep -h 'CCV-L30' "$TMP/bad.log" "$TMP/dratchet.log" "$TMP/dflag.log" "$TMP/dnoflag.log" | head -4)"
 fi
 
 # An orphan declaration (MI-44): a <module>.feedback.json beside no .sv
@@ -500,8 +533,10 @@ fi
 # gets measured on every run. If a Yosys upgrade widens what it accepts, the
 # rule is merely conservative; if one narrows it, this fails.
 if command -v yosys >/dev/null 2>&1; then
-  if yosys -q -p "read_verilog -sv -formal rtl/lint/reference_common_yosys.sv; \
-                  prep -top reference_common_yosys" >"$TMP/l26.log" 2>&1; then
+  # Through the read every flow makes (tools/ccv_slang.py, read_slang).
+  if yosys -q -p "$(python3 tools/ccv_slang.py --top reference_common_yosys \
+                    rtl/lint/reference_common_yosys.sv); prep -top reference_common_yosys" \
+       >"$TMP/l26.log" 2>&1; then
     say "yosys reads every form CCV-L26 permits" "PASS"
   else
     bad "yosys reads every form CCV-L26 permits" \

@@ -27,10 +27,11 @@ on:
 
 jobs:
   gate:
-    # Pinned: setup-toolchain.sh takes Yosys, cvc5 and clang from apt, so the
-    # image IS their version. ubuntu-latest moved to 26.04 on 2026-11-05 and
-    # brought Yosys 0.52, cvc5 1.3.2 and clang 21 against pins 0.33, 1.1.2 and
-    # 18; six sections failed on every push. Move it with the pins, together.
+    # Pinned: setup-toolchain.sh takes cvc5 and clang from apt, so the image
+    # IS their version. ubuntu-latest moved to 26.04 on 2026-11-05 and brought
+    # cvc5 1.3.2 and clang 21 against pins 1.1.2 and 18; six sections failed
+    # on every push. Move it with the pins, together. Yosys is built from its
+    # release tag, as Verilator is (2026-12-06).
     runs-on: ubuntu-24.04
     # contents: write only for the synthesis cache's release asset (below).
     permissions:
@@ -53,8 +54,22 @@ jobs:
           path: ~/verilator-${{ steps.vl.outputs.tag }}
           key: verilator-${{ steps.vl.outputs.tag }}-${{ runner.os }}
 
+      # Yosys's build (slang and ABC with it) is cached by its tag the same way.
+      - name: Yosys tag
+        id: ys
+        run: echo "tag=$(sed -n 's/^YOSYS_TAG=//p' tools/setup-toolchain.sh)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Yosys
+        uses: actions/cache@v4
+        with:
+          path: ~/yosys-${{ steps.ys.outputs.tag }}
+          key: yosys-${{ steps.ys.outputs.tag }}-${{ runner.os }}
+
       - name: Install toolchain
-        run: VERILATOR_PREFIX="$HOME/verilator-${{ steps.vl.outputs.tag }}" ./tools/setup-toolchain.sh
+        run: >-
+          VERILATOR_PREFIX="$HOME/verilator-${{ steps.vl.outputs.tag }}"
+          YOSYS_PREFIX="$HOME/yosys-${{ steps.ys.outputs.tag }}"
+          ./tools/setup-toolchain.sh
 
       # A runner has 4 cores and 16 GB; full-size ooe_rob's Yosys and ABC
       # took about 6 GB each (before the ROB split, OA-24), and check-cg's and check-ngd's ran side by side

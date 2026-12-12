@@ -474,7 +474,8 @@ def credit_form(block_types, ends, links_path=None, root=ROOT):
     adds its credit to the channel's depth: REG_LATE at the sending end of a
     credited channel (not fixed_latency) whose block's top is RTL. A DPI
     block's sending end is the skeleton's Sender (sim/skel/channel.h), the
-    REG form at its own register, so its depth stays 4 + 2(N + bnd_rx)
+    COMB form where declared (RI-104), else REG, at its own register, so
+    its depth stays 4 + 2(N + bnd_rx)
     until its RTL top replaces it; a fixed-latency channel's sender never
     waits on a credit. The generator, the checkers' DEPTH and the
     skeleton's depth all read this one entry.

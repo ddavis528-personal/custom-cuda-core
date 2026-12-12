@@ -16,7 +16,10 @@ and every other agent pulls its result.
    - A conflict in generated files only is taken ours and regenerated.
    - **Any other conflict is not resolved by SW.** The merge is undone, the
      branch left out, and the summary names it with its files.
-   - A branch pushed after the sweep's fetch is left to the next sweep.
+   - A branch pushed after the sweep's fetch is left to the next sweep:
+     make-release's own check of unmerged branches reads the tips the sweep
+     fetched (`--fetched=`, SW-6), so a push during the gate no longer stops
+     the release.
    - Then regen, `tools/make-release.sh --push` (the full clean gate on
      exactly the merged commit), push SW's branch, clear build.
    - It writes `$CCV_LOGDIR/sweep-summary-<stamp>.txt`: merged branches and
@@ -93,7 +96,7 @@ is the default.
   heavy sections serially, SW-7). Agents take it at their next daily read. An urgent cross-agent change (an interface
   change several blocks wait on) may ask SW for an extra sweep by a row with
   SW in Needs.
-- **The fallback is one agent, IN, never everyone** (Daniel, 2026-12-02; moved from IN to IN, the infrastructure agent, by Daniel, 2026-12-06). A
+- **The fallback is one agent, IN, never everyone** (Daniel, 2026-12-02; moved from TI to IN, the infrastructure agent, by Daniel, 2026-12-06). A
   release can stop because SW stalled, or because every session hit its usage
   limit at once; after a shared outage, a dozen agents starting full sweeps
   the moment usage resets is exactly the cost this process removes. So:
