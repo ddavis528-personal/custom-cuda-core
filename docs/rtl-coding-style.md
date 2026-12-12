@@ -21,7 +21,7 @@ Four layers, deliberately not one:
 
 | Layer | Covers | Why not the others |
 |---|---|---|
-| `tools/lint-rtl.py` | CCV-L01 … CCV-L30 below | Project rules. The central one (CCV-L08) is a *relationship* between a case selector and an assertion elsewhere in the file, which no stock rule set expresses. |
+| `tools/lint-rtl.py` | CCV-L01 … CCV-L31 below | Project rules. The central one (CCV-L08) is a *relationship* between a case selector and an assertion elsewhere in the file, which no stock rule set expresses. |
 | `verilator --lint-only` | width mismatches, inferred latches, unused and undriven signals, unsupported constructs | Already excellent at these. Reimplementing them would be strictly worse. |
 | The three tools themselves | anything that fails to parse | The tool-support intersection is narrow (Stage 1a), so "it compiles everywhere" is a real check, not a formality. |
 | `tools/check-cg.py` | CG-1 … CG-3, local clock gating (below), and MACRO-4, the array clock gates | Two of the three are measurements, not syntax: an enable's depth in a synthesised netlist and its efficiency in simulation. Lint sees neither. |
@@ -482,6 +482,54 @@ empty, lint refuses the flag in the read until it is removed.
 declaration refused, an early one silent, and the ratchet excusing a listed
 use, refusing a stale entry and one never in the baseline, and refusing the
 flag once the list is empty.
+
+### CCV-L31 — no Verilog-95 type, and a declaration carries no value
+
+Daniel, 2026-12-12: "no wire type and declaration and assignment are
+separate", and "we should also avoid reg type. The reg and wire types are
+archaic v95 forms." Every net and variable is `logic` (or `bit`, an
+integer type, or a typedef); `wire`, `reg` and the other Verilog-95 net
+types (`tri`, `wand`, `wor`, `supply0`, …) are refused, in ports as in
+declarations, in design RTL and testbenches alike. In design RTL a
+declaration carries no value: it is declared, then driven by `assign` or a
+procedural block.
+
+```systemverilog
+logic [S-1:0] pay_en;               // not: wire [S-1:0] pay_en = valid_q;
+assign pay_en = valid_q;
+```
+
+Why the value goes. `wire x = e;` is a continuous assignment the lint's own
+reading did not see (CCV-L23 read only `assign` and always blocks), so the
+stage tags of 737 such nets went unchecked, and eleven were a stage off.
+And `logic x = e;`, the form a keyword swap leaves, is only an initial
+value: simulation starts there and synthesis drops it, so the net is
+silently undriven. A testbench may still give a variable its starting
+value (a formal harness's `boot = '0`), and so may a package; a parameter,
+a localparam and a loop variable are not declarations in this sense. Two
+`test/yosys/` fixtures keep a `wire` (the fault they provoke is two
+drivers on one net) and `test/formal/fv_gclk.v` keeps its `reg` (it is
+read as Verilog-2005), each by a CCV-L31 exemption; a library's own cells
+(`test/ctech/vendor/`) are kept verbatim.
+
+**The rewrite.** `tools/split-decl-init.py FILE...` rewrites a file into
+this form and leaves alone, with a note, a declaration in a macro body. A
+`reg` with a value keeps it as `logic x = v;`, since on a variable it is an
+initial value either way. The netlist does not change. A net the lint can
+now read may show a stage tag that was wrong all along; retag it in the
+same change.
+
+**The ratchet.** The declarations that stood when the rule was made are
+listed in `rtl/v95-ratchet.json`, one entry per file, module and name. Each
+file's owner rewrites it and takes its entries off. The list only shrinks:
+lint refuses an entry that is now a plain declaration or gone, and one not
+in `tools/v95-ratchet-baseline.json`. The generated trees (`rtl/top`,
+`rtl/generated`, `test/top`) hold none, and lint reads them too.
+`tools/check-1d.sh` holds the rule to `rtl/lint/bad_v95.sv`: each refused
+form refused, the plain forms silent, the ratchet excusing a listed one and
+refusing a stale entry and one never in the baseline, a testbench's initial
+value silent, a `wire` in a generated copy refused, and the rewrite's
+output passing.
 
 ### CCV-L23's declared feedback — the back edge of a register loop
 
@@ -1007,7 +1055,8 @@ end
   `if` each. What fails: a register written with no enable, an enable `if`
   with an `else` (the register is written on both paths, so nothing holds),
   an enable that is an expression, and one not named `_en`. A valid that is
-  also an enable gets an `_en` alias (`wire [S-1:0] pay_en = valid_q;`), so
+  also an enable gets an `_en` alias (`logic [S-1:0] pay_en;` and
+  `assign pay_en = valid_q;`, CCV-L31), so
   every clock enable is one name a reader, a timing report, a power report
   and a waiver can find.
 - **A clock gate is at least `CCV_CG_MIN_FLOPS` = 8 flops** behind one

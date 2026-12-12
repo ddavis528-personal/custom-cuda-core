@@ -54,6 +54,7 @@ python3 tools/lint-rtl.py rtl/lint/bad_conn10.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_conn11.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_tport4.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_declare.sv >>"$TMP/bad.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/bad_v95.sv >>"$TMP/bad.log" 2>&1
 python3 tools/lint-rtl.py rtl/lint/bad_module_names.sv >"$TMP/names.log" 2>&1
 python3 tools/lint-rtl.py --blocks=rtl/lint/bad_blocks.json \
   rtl/lint/ccv_reference.sv >>"$TMP/names.log" 2>&1
@@ -437,6 +438,47 @@ if grep -q "CCV-L30: module reference_late: late_cy01h is used before its declar
   say "CCV-L30: declare before use, its ratchet only shrinks, the flag goes when empty" "PASS"
 else
   bad "CCV-L30: declare before use and its ratchet" "$(grep -h 'CCV-L30' "$TMP/bad.log" "$TMP/dratchet.log" "$TMP/dflag.log" "$TMP/dnoflag.log" | head -4)"
+fi
+
+# CCV-L31, no Verilog-95 type and no declaration value (Daniel, 2026-12-12):
+# each refused form in bad_v95.sv is refused and reference_plain is silent;
+# the fixture ratchet excuses its listed one and refuses a stale entry and one
+# not in its baseline; a testbench keeps a variable's initial value (fv_div's
+# boot); the generated trees are read too (a `wire` written into a copy of
+# the top); and tools/split-decl-init.py, its selftest passing, rewrites the
+# fixture into a form the rule passes.
+python3 tools/lint-rtl.py --v95-ratchet=rtl/lint/bad_v95_ratchet.json \
+  --v95-baseline=rtl/lint/bad_v95_baseline.json rtl/lint/bad_v95.sv >"$TMP/vratchet.log" 2>&1
+python3 tools/lint-rtl.py --v95-ratchet=rtl/lint/bad_v95_baseline.json \
+  --v95-baseline=rtl/lint/bad_v95_baseline.json test/pca/fv_div.sv >"$TMP/vtb.log" 2>&1
+mkdir -p "$TMP/v95gen" "$TMP/v95fix/rtl/lint"
+sed 's/^\(\s*\)logic /\1wire /' rtl/top/ccv_top.sv >"$TMP/v95gen/ccv_top.sv"
+python3 tools/lint-rtl.py --v95-gen="$TMP/v95gen" rtl/lint/ccv_reference.sv >"$TMP/vgen.log" 2>&1
+cp rtl/lint/bad_v95.sv rtl/lint/split_v95.sv
+python3 tools/split-decl-init.py --selftest >"$TMP/vsplit.log" 2>&1; vself=$?
+python3 tools/split-decl-init.py rtl/lint/split_v95.sv >>"$TMP/vsplit.log" 2>&1
+python3 tools/lint-rtl.py rtl/lint/split_v95.sv >"$TMP/vsplitlint.log" 2>&1
+rm -f rtl/lint/split_v95.sv
+v95_ok=1
+for want in "y_cy01h is declared \`wire\`, a Verilog-95 type" \
+            "w_cy00h is declared \`wire\` with a value" \
+            "p_cy00h is declared \`wire\`, a Verilog-95 type" \
+            "r_cy01h is declared \`reg\`, a Verilog-95 type" \
+            "i_cy00h is declared with a value" \
+            "old_cy01h is declared \`wire\` with a value"; do
+  grep -q "CCV-L31: module reference_v95: $want" "$TMP/bad.log" || { v95_ok=0; echo "missing: $want"; }
+done >"$TMP/vmiss.log"
+if [ "$v95_ok" = 1 ] &&
+   ! grep -q "CCV-L31: module reference_plain" "$TMP/bad.log" &&
+   ! grep -q "CCV-L31: module reference_v95: old_cy01h" "$TMP/vratchet.log" &&
+   grep -q "reference_plain gone_cy00h is now a plain declaration, or is gone" "$TMP/vratchet.log" &&
+   grep -q "reference_plain ghost_cy00h was not on the list" "$TMP/vratchet.log" &&
+   ! grep -q "CCV-L31.*boot" "$TMP/vtb.log" &&
+   grep -q "ccv_top.sv:[0-9]*: CCV-L31: \`wire\` is a Verilog-95 type" "$TMP/vgen.log" &&
+   [ "$vself" = 0 ] && ! grep -q "CCV-L31" "$TMP/vsplitlint.log"; then
+  say "CCV-L31: no Verilog-95 type, no declaration value; its ratchet only shrinks; the rewrite passes it" "PASS"
+else
+  bad "CCV-L31: no Verilog-95 type, no declaration value" "$(cat "$TMP/vmiss.log"; grep -h 'CCV-L31\|FAIL' "$TMP/vratchet.log" "$TMP/vtb.log" "$TMP/vgen.log" "$TMP/vsplit.log" "$TMP/vsplitlint.log" | head -4)"
 fi
 
 # An orphan declaration (MI-44): a <module>.feedback.json beside no .sv

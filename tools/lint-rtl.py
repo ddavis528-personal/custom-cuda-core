@@ -56,7 +56,7 @@ SCOPE_TB = ("spike/", "test/")
 
 # Rules that apply in each scope. `design` gets everything not listed here.
 PROBE_RULES = {"CCV-L10"}
-TB_RULES = {"CCV-L02", "CCV-L04", "CCV-L07", "CCV-L10", "CCV-L30"}
+TB_RULES = {"CCV-L02", "CCV-L04", "CCV-L07", "CCV-L10", "CCV-L30", "CCV-L31"}
 
 EXEMPT_RE = re.compile(r"//\s*ccv-lint:\s*exempt\s+([\w\-,\s]+?)\s*--\s*(\S.*)")
 
@@ -2310,6 +2310,29 @@ def check_file(path, rel):
                     "first (IEEE 1800; read_slang refuses it)"
                     % (n, name, line_of(src, s0 + dpos)))
 
+    # -- CCV-L31: no Verilog-95 type, no declaration initialiser (Daniel,
+    # 2026-12-12) ---------------------------------------------------------
+    if (allow is None or "CCV-L31" in allow) and not rel.startswith(V95_EXEMPT):
+        bsrc = blank_strings(src)
+        for s0, e0, n, _ in (spans or [(0, len(src), "-", None)]):
+            _v95["seen"].add((rel, n))
+            for pos, name, what in v95_decls(bsrc[s0:e0], scope == "design" and n != "-"):
+                if (rel, n, name) in v95_ratchet():
+                    _v95["found"].add((rel, n, name))
+                    continue
+                if what == "=":
+                    msg = ("%s is declared with a value: declare it (`logic %s;`), then drive "
+                           "it (`assign %s = ...;`); `logic x = e;` is only an initial value"
+                           % (name, name, name))
+                elif what.endswith("="):
+                    msg = ("%s is declared `%s` with a value, a Verilog-95 net: declare it "
+                           "`logic %s;` and drive it `assign %s = ...;` apart "
+                           "(tools/split-decl-init.py)" % (name, what[:-1], name, name))
+                else:
+                    msg = ("%s is declared `%s`, a Verilog-95 type: declare it `logic`"
+                           % (name, what))
+                add("CCV-L31", line_of(src, s0 + pos), "module %s: %s (Daniel, 2026-12-12)" % (n, msg))
+
     # -- CCV-L23 across a connection (OA 481-483) --------------------------
     if scope == "design" and not rel.startswith(("rtl/top/", "rtl/generated/")):
         check_connections(src, rel, add, feedback_signers(os.path.dirname(path)),
@@ -3706,6 +3729,145 @@ def check_declare_ratchet():
     return F
 
 
+
+# CCV-L31, no Verilog-95 type and no declaration initialiser (Daniel,
+# 2026-12-12): `wire` and `reg` (and the other net types) are Verilog-95
+# forms; every net and variable is `logic`, `bit`, an integer type or a
+# typedef. In design RTL a declaration carries no value: it is declared,
+# then driven by `assign` or a procedural block. `wire x = e;` hid its
+# driver from the lint's own reading (CCV-L23's stage walk read only
+# `assign` and always blocks), and `logic x = e;`, the form a keyword swap
+# would leave, is only an initial value, which synthesis drops. A
+# testbench may still give a variable its starting value (a formal
+# harness's `boot = '0`), and so may a package (a Verilator-only cached
+# knob in ccv_assert_pkg). The declarations that stood when the rule was
+# made (rtl/v95-ratchet.json, shrink-only against
+# tools/v95-ratchet-baseline.json) are fixed by their owners, with
+# tools/split-decl-init.py.
+V95_TYPES = ("wire", "reg", "tri", "tri0", "tri1", "triand", "trior", "trireg",
+             "wand", "wor", "uwire", "supply0", "supply1")
+V95_RE = re.compile(r"(?<![\w.$`'])(%s)\b(?!\s*')" % "|".join(V95_TYPES))
+INIT_DECL = re.compile(r"(?m)^[ \t]*(?:(?:const|var|static|automatic)\s+)*"
+                       r"(?:logic|bit|byte|shortint|int|longint|integer|[a-z]\w*_t)\b"
+                       r"(?!\s*')([^;]*);")
+V95_EXEMPT = ("test/ctech/vendor/",)   # a library's own cells, kept verbatim
+V95_RATCHET = os.path.join(ROOT, "rtl", "v95-ratchet.json")
+V95_BASELINE = os.path.join(ROOT, "tools", "v95-ratchet-baseline.json")
+_v95 = {"path": V95_RATCHET, "baseline": V95_BASELINE, "entries": None,
+        "found": set(), "seen": set()}
+
+
+def v95_ratchet():
+    if _v95["entries"] is None:
+        p = _v95["path"]
+        _v95["entries"] = {(e["path"], e["module"], e["name"]) for e in
+                           (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])}
+    return _v95["entries"]
+
+
+def blank_strings(text):
+    """Text with each string literal's contents blanked, so a word in a
+    message is not read as code; positions are kept."""
+    return re.sub(r'"(?:\\.|[^"\\\n])*"', lambda m: '"' + " " * (len(m.group(0)) - 2) + '"', text)
+
+
+def _decl_tail(body, p):
+    """The declaration a type keyword at p begins: to its `;`, or, in a port
+    list, to the `,` before the next direction or to the list's `)`."""
+    depth, i = 0, p
+    while i < len(body):
+        ch = body[i]
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            if depth == 0:
+                break
+            depth -= 1
+        elif depth == 0 and ch == ";":
+            break
+        elif depth == 0 and ch == "," and \
+                re.match(r"\s*(?:input|output|inout|ref)\b", body[i + 1:]):
+            break
+        i += 1
+    return body[p:i]
+
+
+def _init_names(tail):
+    """The names a declaration's tail gives a value (`x = e`), at depth 0."""
+    out, depth, cur = [], 0, []
+    for ch in tail:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif depth == 0:
+            cur.append(ch)
+    for part in "".join(cur).split(","):
+        m = re.search(r"(?<![=<>!])=(?!=)", part)
+        if m:
+            names = [n for n in re.findall(r"\b([A-Za-z_]\w*)\b", part[:m.start()])
+                     if n not in ("signed", "unsigned")]
+            if names:
+                out.append(names[-1])
+    return out
+
+
+def v95_decls(body, design):
+    """(pos, name, what) for each CCV-L31 declaration in a module body:
+    what is the Verilog-95 type, or "=" for a design declaration that
+    carries a value. One per name."""
+    out, seen = [], set()
+    for m in V95_RE.finditer(body):
+        tail = _decl_tail(body, m.end())
+        names = _flat_names(tail) or ["%s@%d" % (m.group(1), body.count("\n", 0, m.start()) + 1)]
+        for n in names:
+            if n not in seen:
+                seen.add(n)
+                out.append((m.start(), n, m.group(1) + ("=" if n in _init_names(tail) else "")))
+    if design:
+        for m in INIT_DECL.finditer(body):
+            for n in _init_names(m.group(1)):
+                if n not in seen:
+                    seen.add(n)
+                    out.append((m.start(), n, "="))
+    return out
+
+
+def check_v95_ratchet():
+    """CCV-L31's ratchet only shrinks: an entry not in the baseline is
+    refused, and so is one this run no longer finds in a module it read."""
+    F = []
+    rel = os.path.relpath(_v95["path"], ROOT)
+    p = _v95["baseline"]
+    base = {(e["path"], e["module"], e["name"]) for e in
+            (json.load(open(p)).get("entries", []) if os.path.exists(p) else [])}
+    for k in sorted(v95_ratchet()):
+        if k not in base:
+            F.append(Finding("CCV-L31", rel, 1, "%s %s %s was not on the list when the rule "
+                             "was made; the list only shrinks" % k))
+        elif (k[0], k[1]) in _v95["seen"] and k not in _v95["found"]:
+            F.append(Finding("CCV-L31", rel, 1, "%s %s %s is now a plain declaration, or is "
+                             "gone: remove it from %s" % (k + (rel,))))
+    return F
+
+
+def check_generated_v95(roots=("rtl/top", "rtl/generated", "test/top")):
+    """CCV-L31 over the generated trees, which the per-file walk skips:
+    their generators write no Verilog-95 type either."""
+    F = []
+    for r in roots:
+        for dirpath, _, filenames in os.walk(os.path.join(ROOT, r)):
+            for fn in sorted(filenames):
+                if not fn.endswith((".sv", ".svh", ".v", ".vh")):
+                    continue
+                full = os.path.join(dirpath, fn)
+                src = blank_strings(strip_comments(open(full).read()))
+                for m in V95_RE.finditer(src):
+                    F.append(Finding("CCV-L31", os.path.relpath(full, ROOT), line_of(src, m.start()),
+                                     "`%s` is a Verilog-95 type: its generator writes `logic`"
+                                     % m.group(1)))
+    return F
+
 def check_module_names(roots=("rtl/top", "rtl/generated")):
     """CCV-L28 over the generated design, which the per-file walk skips: the
     top, its wrappers, stubs and shims, and the checker bank are modules in
@@ -3797,7 +3959,7 @@ def main():
     # block-list half at a fixture list, and its generated-tree half at a
     # fixture directory, since a cross-file rule cannot be counter-exampled
     # by a .sv file alone.
-    schema = blocks = names = None
+    schema = blocks = names = v95_gen = None
     ratchet_given = False
     for a in sys.argv[1:]:
         if a.startswith("--names="):
@@ -3827,6 +3989,14 @@ def main():
             _declare["baseline"] = os.path.join(ROOT, a.split("=", 1)[1])
         if a.startswith("--declare-read="):
             _declare["slang"] = os.path.join(ROOT, a.split("=", 1)[1])
+        # CCV-L31's ratchet and baseline, pointed at fixtures by check-1d.
+        if a.startswith("--v95-ratchet="):
+            _v95["path"] = os.path.join(ROOT, a.split("=", 1)[1])
+            ratchet_given = True
+        if a.startswith("--v95-baseline="):
+            _v95["baseline"] = os.path.join(ROOT, a.split("=", 1)[1])
+        if a.startswith("--v95-gen="):
+            v95_gen = a.split("=", 1)[1]
     targets = args or ["rtl", "test", "spike"]
     findings = []
     n = 0
@@ -3841,10 +4011,12 @@ def main():
         findings.extend(check_blocks(blocks))
     if not args:
         findings.extend(check_module_names())
+        findings.extend(check_generated_v95())
     if not args or ratchet_given:
         findings.extend(check_stage_ratchet())
         findings.extend(check_conn_ratchet())
         findings.extend(check_declare_ratchet())
+        findings.extend(check_v95_ratchet())
     if not args:
         findings.extend(check_orphan_feedback())
     for a in sys.argv[1:]:
@@ -3852,6 +4024,8 @@ def main():
             findings.extend(check_orphan_feedback((a.split("=", 1)[1],)))
     if names:
         findings.extend(check_module_names((names,)))
+    if v95_gen:
+        findings.extend(check_generated_v95((v95_gen,)))
     for f in sorted(findings, key=lambda f: (f.path, f.line)):
         print(f)
     if not quiet:

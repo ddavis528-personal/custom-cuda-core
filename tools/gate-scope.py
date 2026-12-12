@@ -66,6 +66,8 @@ ALWAYS_READERS = {
     # The CCV-L30 ratchet's frozen list (declare-before-use, the 0.71 switch),
     # which lint-rtl.py alone reads.
     "tools/declare-ratchet-baseline.json": ["s1d"],
+    # CCV-L31's frozen list (Daniel, 2026-12-12), which lint-rtl.py alone reads.
+    "tools/v95-ratchet-baseline.json": ["s1d"],
 }
 # TI's generators (IN item 9). Each runs in the gate's generator phase,
 # which a scoped gate runs too, with its --check (the staleness check), so a
@@ -228,6 +230,9 @@ MAP = [
     # PI re:IN-21): the kernels, the RAU, DCU and MIU models, a kill sweep.
     ("sim/skel/", ["skel", "kernel", "rcu_ls", "svh", "top", "pca_stats"]),
     ("sim/", ALL),
+    # The lint's own ratchets (CCV-L30, CCV-L31), read by lint-rtl.py alone.
+    ("rtl/declare-ratchet.json", ["s1d"]),
+    ("rtl/v95-ratchet.json", ["s1d"]),
     ("rtl/lint/", ["s1d"] + RTL),
     # RI's RCU RTL (RI-10, RA-37): check-cg and check-ngd (their rtl/**
     # globs and test/rcu/cg-units.json), RI's benches, and the sections that
