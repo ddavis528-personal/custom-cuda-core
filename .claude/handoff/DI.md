@@ -44,7 +44,7 @@ A0000. nx (ungated, scratch DI-main): 30803329f dcu_pf_bq BUILT (bank queues: 4/
    drop, head in own flops hd_q (NGD-7), pop from bctl's flops a cycle after shown, head hidden
    while pop/clr applied -> offer every 3rd cycle/bank; NGD 21.3, cg 1769 flops ok, bench seeds
    1-2 + control nodup). Model defaults flipped to RTL form (EXPAND 1, RATE 1, FIFO 0, LAT 0; MA
-   rev 540) in dcu_block, uncommitted until S1 check (scratchpad/s1def.sh, /root/ccv-logs/s1def).
+   rev 540) in dcu_block, committed (S1 +0.023%, transp4 +2.0%, clean; /root/ccv-logs/s1def).
    DI-210 (.396655, rev 258, to MA): td6/td8/deg7 prices; asks td6/td8 on S1 and the RTL's cycle
    budget. Gate on 66f3b3500 (job-gate-push-20261212-204543) running; next gate: bq + defaults.
    NEXT RTL: sequencer, blocked on design: pf_st says the sequencer owns `next`; model sets
