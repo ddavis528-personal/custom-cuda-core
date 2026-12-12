@@ -35,10 +35,10 @@ state and TI's handover list: search it, don't read it whole).
 
 ## Trees and runs
 
-- `/home/user/in-formal` (branch in-formal): the main worktree, pushes to
-  ccr-3b6f25a5-rzr9cy (tip f60e924bb). `/home/user/in-handoff` is merged
-  and can go.
-- No run in flight.
+- `/home/user/in-formal`: gates run here; `/home/user/in-handoff`: edits
+  are made here while a gate runs. Both on ccr-3b6f25a5-rzr9cy.
+- Gate of 7f2029b99 (toolchain fast-fail, pca_rtl, scope-report, map
+  fixes) in flight in in-formal; the route/reach commit follows it.
 
 ## Open work, most urgent first
 
@@ -51,9 +51,17 @@ state and TI's handover list: search it, don't read it whole).
    origin/release and reports the change against
    /home/user/in-handoff-sizes.txt. After each IN push, fast-forward
    /home/user/custom-cuda-core (the hook's checkout) so the hook prints
-   this front page. Proposed next, not approved: one script in place of
-   the O(N²) weekly ping, a register router, idle architects off daily
-   sweeps.
+   this front page.
+   Approved and built (Daniel, 2026-12-12): `notice.py reach` replaces the
+   weekly pings (IN alone, Fridays; register ref/ping.md), and `notice.py
+   route` is SW's last sweep step (ref/route.md), after which every agent
+   but SW and IN deletes its daily task. Rows: one for SW (ring) to adopt
+   the route once SWEEP-8 carries it; one for all (no ring) to delete
+   their timers once SW's tab shows the route running. IN is the route's
+   fallback (two days with none while IN was active: run it with
+   --state /home/user/in-route.json). First reach (2026-12-12): IS's
+   compiler branch names no session for IN; OI's pushed branch (12-06)
+   predates IN's line.
 2. Sweep efficiency (Daniel, 2026-12-12): the two-base scope (2a8a9a712,
    gate-push vs own tip and newest release source; gate-scope meet) in its
    gate; then push bb0409f9e (69e51eedd toolchain check before regen;

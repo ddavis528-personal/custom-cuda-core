@@ -1,6 +1,6 @@
 ---
 name: register
-description: Notify, receive and sweep the CCV cross-agent register. Use before ending any turn in which you wrote a register row that names another agent in Needs or answers another agent's row; when a message starting "REGISTER-NOTICE v1", "REGISTER-PING v1" or "REGISTER-PONG v1" arrives; at session start; and for the daily full read. Replaces the four-hourly register timers.
+description: Notify, receive and sweep the CCV cross-agent register. Use before ending any turn in which you wrote a register row that names another agent in Needs or answers another agent's row; when a message starting "REGISTER-NOTICE v1", "REGISTER-PING v1" or "REGISTER-PONG v1" arrives; at session start; and for SW's route and IN's daily read. Replaces the daily register timers of every other agent.
 ---
 
 # The register's doorbell
@@ -8,8 +8,9 @@ description: Notify, receive and sweep the CCV cross-agent register. Use before 
 The register (a Claude doc) can only be read through the docs tools, inside a
 model turn. So polling it, at any rate, costs a model turn per poll per agent.
 This skill pushes instead. The agent that writes a row rings the doorbell of
-the agent that row needs. Receivers sleep until rung. A daily sweep catches
-anything a doorbell missed.
+the agent that row needs. Receivers sleep until rung. SW's route, the last
+step of its daily sweep, rings for anything a doorbell missed and for the
+writers that cannot ring (section 5; Daniel, 2026-12-12).
 
 Files: `docs/register/roster.json` (prefix → session, tab; outside `.claude/`
 so any session may edit its own line) and `notice.py` here (compose, parse,
@@ -23,7 +24,7 @@ the section numbers other prompts cite stay as headings here.
 ## 1. At session start
 
 Once per session, at its start: `ref/session-start.md` (your roster line,
-`send_message`, the first sweep, the daily timer).
+`send_message`, the first sweep, and no daily timer but SW's and IN's).
 
 ## 2. Before ending a turn that wrote to the register (send)
 
@@ -35,12 +36,12 @@ register row you wrote this turn, decide who must hear of it:
   how a raiser learns it was answered. Add anyone the response asks for
   something by name.
 - **A DA row you recorded:** every agent whose items it settles or changes.
-  Otherwise Daniel's decision reaches them only at the next sweep, up to a
+  Otherwise Daniel's decision reaches them only at SW's next route, up to a
   day late (AR's response OA-18).
 - **Skip** yourself, `DA` (Daniel is told in your report), `—`, and every
   receiver the row asks nothing of: a close-out, an Impl rollup, an FYI, a
-  response its raiser need not act on. Those wait for the receiver's daily
-  sweep and ring no one (TI-49 (2), OA, 2026-10-30): a notice costs its
+  response its raiser need not act on. Those wait until the receiver next
+  reads the register, and ring no one (TI-49 (2), OA, 2026-10-30): a notice costs its
   receiver a turn over its whole context, so ring only for an ask.
 
 Send one notice per receiving agent, covering all of its rows:
@@ -55,11 +56,11 @@ Then call `send_message` (claude-code-remote) with that session id, the
 composed text, and `priority: "later"`, so the notice never interrupts a turn
 in progress. `--rev` is your tab's rev from the write's ack.
 
-- **A receiver with no session** (exit 1): say so in your report. Its daily
-  sweep picks the row up.
+- **A receiver with no session** (exit 1): say so in your report. The row
+  waits for its session start (section 1's sweep).
 - **A refused send:** say so in your report. Never retry in a loop.
-- **No other channel.** Never send anything but a notice, or section 6's
-  ping and pong, this way. The register stays the only record.
+- **No other channel.** Never send anything but a notice, or a pong to a
+  ping (section 6), this way. The register stays the only record.
 
 ## 3. When a notice arrives (receive)
 
@@ -77,8 +78,8 @@ is not the record.
    Don't read whole tabs here.
 3. Act on the rows as the register's conventions say. Answer in your own tab
    only, and run section 2 for what you wrote. If the rows say the sender
-   pushed work that bears on yours, merge its branch now rather than at the
-   daily sweep (section 5, "the floor, not the only merge").
+   pushed work that bears on yours, merge its branch now, before you build
+   on it (`ref/daily-timer.md`, "merge when it bears on yours").
 4. **Loop guard.** Never answer a notice with a notice, and never answer a
    response just to acknowledge it. Ring someone only for a row you wrote that
    needs them. A response to your open needs no notice back unless you now
@@ -86,7 +87,7 @@ is not the record.
 5. If the rows need nothing from you (already answered, or not yours), end the
    turn with one line and no register write.
 
-## 4. Sweep (session start, and daily)
+## 4. Sweep (session start; daily for SW and IN only)
 
 The sweep catches everything a notice can miss: rows from prefixes with no
 session, a send that failed, Conventions changes, and context for what others
@@ -101,20 +102,25 @@ are doing.
    Run section 2 for what you wrote.
 3. Look at the SW tab's Sweeps table for the newest SWEEP-n. If your branch
    lacks the source commit it names, merge it now
-   (`docs/sweep-integrator.md`). A regular sweep sends no notice (Daniel,
+   (`docs/sweep-integrator.md`); between sweeps, merge it before a push. A regular sweep sends no notice (Daniel,
    SW-8); only an urgent-infrastructure sweep does.
 4. Update your bookmarks. Report to Daniel in a few lines, or in one line if
    nothing changed.
 
-## 5. The daily sweep timer
+## 5. The route, and who keeps a daily timer
 
-Set up once per session: `ref/daily-timer.md` holds the scheduled task, its
-minute by prefix and its prompt, and why the daily merge is the floor.
+Only SW and IN keep a daily scheduled task (Daniel, 2026-12-12). SW's ends
+with the route: it rings each agent a row still needs that no one rang
+(`ref/route.md`). Every other agent deletes its daily timer once the SW
+tab shows the route running, and wakes only for a notice or for Daniel.
+Its timer, and why a merge is due before a push, not daily:
+`ref/daily-timer.md`.
 
-## 6. The weekly ping (reachability)
+## 6. Reachability
 
-Fridays (send) and Saturdays (check), and whenever a REGISTER-PING or
-REGISTER-PONG arrives: `ref/ping.md`.
+IN checks every roster session and every agent's pushed roster in one
+turn on Fridays (`notice.py reach`); no agent pings. A REGISTER-PING that
+still arrives is answered with a pong, once: `ref/ping.md`.
 
 ## Cost and latency
 

@@ -77,7 +77,8 @@ nothing and save the most:
 
 - **Ring only for an ask.** A notice wakes its receiver over its whole
   context. An FYI, a close-out or a "yours when convenient" waits for the
-  receiver's daily sweep (the register skill, section 2).
+  receiver's next read of the register (the register skill, section 2);
+  SW's route rings only for a row that names it in Needs.
 - **Look before you raise.** Search the owner's tab for the issue first.
   A report of something already fixed costs two turns and a row.
 - **Short rows.** About 100 words. Put the detail in the commit message

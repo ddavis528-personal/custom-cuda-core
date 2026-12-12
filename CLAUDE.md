@@ -77,7 +77,10 @@ gate, split a gate, or debug the gate itself. In short:
 - Read a result with `tools/gate-summary.py <log>`, never the log.
 - Only SW sweeps (Daniel, 2026-12-02): it merges every branch, takes the
   full clean gate, releases and announces SWEEP-n in its tab. Every other
-  agent merges the newest SWEEP-n source at its daily read.
+  agent merges the newest SWEEP-n source before it pushes, and keeps no
+  daily task: SW's route, after its sweep gate, rings each agent for the
+  register rows that still need it (Daniel, 2026-12-12; the register
+  skill, section 5).
 - CI runs the full gate only on `release`, weekly and on dispatch (DA,
   2026-11-05), and publishes its synthesis cache for the scoped gates.
 - Heavy units and the heavy sections run alone (`CCV_HEAVY_SERIAL`, on by

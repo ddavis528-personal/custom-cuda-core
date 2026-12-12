@@ -38,7 +38,12 @@ and every other agent pulls its result.
    The exception is a sweep carrying infrastructure the system needs at
    once (SWEEP-3, TI-756): when Daniel, TI or IN names one, SW notifies every
    agent with a session (the register skill, section 2), priority "later".
-4. SW's handoff (`.claude/handoff/SW.md`) and register bookmarks, then idle
+4. **The route** (Daniel, 2026-12-12), whether or not the sweep released:
+   SW reads the register once and rings each agent a row still needs that
+   no one rang (the register skill, `ref/route.md`; `notice.py route`).
+   Every other agent has no daily timer, so this is how a row its writer
+   could not ring (Daniel's, CP's) or a lost notice reaches it.
+5. SW's handoff (`.claude/handoff/SW.md`) and register bookmarks, then idle
    until tomorrow.
 
 SW never edits a file outside the merge itself: no schema, params, RTL or
@@ -47,10 +52,11 @@ commits are merge commits, regen's commit and the release.
 
 ## What every other agent does instead
 
-- **No daily sweep of its own.** Its daily task keeps the register half and
-  drops the repository half. Instead, at its daily task, its register read
-  looks at the SW tab's Sweeps table for the newest SWEEP-n, and if its
-  branch lacks that source (or on an exception sweep's notice, at once):
+- **No daily sweep of its own, and no daily task** (Daniel, 2026-12-12:
+  SW's route rings it for what it needs; the register skill, section 5).
+  Before it pushes, it looks at the SW tab's Sweeps table for the newest
+  SWEEP-n, and if its branch lacks that source (or on an exception sweep's
+  notice, at once):
 
   ```
   git fetch origin release
@@ -96,7 +102,7 @@ is the default.
 
 - Daily, at SW's scheduled task (Daniel, SW-8): one sweep a day, pushed
   within 24 hours of the last, reliability before speed (it may run its
-  heavy sections serially, SW-7). Agents take it at their next daily read. An urgent cross-agent change (an interface
+  heavy sections serially, SW-7). Agents take it before their next push. An urgent cross-agent change (an interface
   change several blocks wait on) may ask SW for an extra sweep by a row with
   SW in Needs.
 - **The fallback is one agent, IN, never everyone** (Daniel, 2026-12-02; moved from TI to IN, the infrastructure agent, by Daniel, 2026-12-06). A

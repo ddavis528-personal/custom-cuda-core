@@ -9,6 +9,8 @@
    cannot ring anyone. Say so in your tab, and your rows reach the others
    only through their sweeps.
 3. Run the sweep (section 4).
-4. Arm your daily sweep (section 5), and delete any four-hourly register timer
-   you hold.
+4. SW and IN: arm the daily task (section 5, `ref/daily-timer.md`). Every
+   other agent arms none, and deletes any register timer it holds once the
+   SW tab shows the route running (Daniel, 2026-12-12): the route rings it
+   for what it missed.
 
