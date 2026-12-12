@@ -97,7 +97,9 @@ background `while pgrep` wait.
   WA re:PI-19 (MIG_MAX derive TIER1_WARPS, RESTORE_QUEUE+1 >= MIG_MAX; stub
   RAU defaults to kRauMigMax), IN-24 (3) read_slang in check-top view,
   check-top-wiring, check-skel ports, check-if smokes; check-top-pure stays
-  read_verilog pending IN's answer in TI-784). Yosys 0.71 now.
+  read_verilog: IN-32 agreed, closed). Yosys 0.71 now.
+- LANDED 98709252 (TI-785, rev 775): pca-interleave kernel control (stream,
+  RAU model defaults, TB_LATENCY=1000; clean run's V-64 is OI's).
 - IMPL_PINS: later lines win, so miu=model lines go before the
   dcu=model,miu=model pair lines. Scans need check-kernel's RAU exports
   (CCV_RAU_DEMOTE=off RULE=evict CONCURRENT=0 MIG_MAX=64).
@@ -115,12 +117,10 @@ background `while pgrep` wait.
      DcuModel: 0x00 PF_CTRL, 0x01 PF_SHAPE, 0x02 PF_LIMITS, 0x03 PF_THROTTLE
      (read back as held), 0x10-0x15 counters; dcu_p1 is MA's and must also
      take it before CRU sends.
-  2. IN-24 (3): only check-top-pure left; await IN's answer to TI-784.
-  3. pca-interleave control (stream TB_LATENCY=1000 RAU model, grep
-     'CHECK rcu: restore of warp .*before its predicate row') once PI's
-     push carries it; WI's PCA_LAG control once b5a971992 lands (atomkill
+  3. WI's PCA_LAG control once b5a971992 lands (atomkill
      RAU model TB_LATENCY=1000 DEMOTE=mlc: LAG=3 fails 'the bound is 2',
-     LAG=2 clean); answer PI-1, 4, 8, 10, 12 (PI-5 done).
+     LAG=2 clean); AR 513 heads-up: PI's fet_pca_mig 1-credit schema row
+     (with IN) not yet written; answer PI-1, 4, 8, 10, 12 (PI-5 done).
 
 ## In flight / next (in this order)
 1. Task 118: stub RAU multi-warp CTA admission
