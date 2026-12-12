@@ -306,10 +306,20 @@ void Core::takeCmd(uint64_t t, const In &in, Out &out) {
 // ---- the restore: send, then read ------------------------------------------------------
 
 void Core::sendRow(uint64_t t, const PipeRow &r, unsigned &avail, Out &out) {
+  // Control pca-interleave: a row 16 with another restore behind it waits
+  // for that restore's row 0 (sendRows sends it the cycle after).
+  const bool ilv = brk("pca-interleave");
+  if (ilv && r.row == kLastRow && !held_last_ && (!queue_.empty() || (reader_ && reader_->warp != r.warp))) {
+    held_last_ = r;
+    return;
+  }
+  if (ilv && held_last_ && r.row == 0 && r.warp != held_last_->warp) held_go_ = true;
   // A row goes out only in order, one restore's 17 before the next's
   // (contract 5); a row after a known ue is refused (SECDED).
   if (ue_stop_ && t > ue_known_) fail(t, "a row sent after its restore's double-bit error was known");
-  if (sending_warp_ == int(r.warp) && sending_open_) {
+  if (ilv) {
+    // the model's own order check is off: RCU must catch the interleave
+  } else if (sending_warp_ == int(r.warp) && sending_open_) {
     if (r.row != sending_row_ + 1) fail(t, "restore row " + std::to_string(r.row) + " of warp " +
                                                std::to_string(r.warp) + " out of order");
   } else if (r.row != 0 || sending_open_) {
@@ -352,6 +362,13 @@ void Core::sendRow(uint64_t t, const PipeRow &r, unsigned &avail, Out &out) {
 
 void Core::sendRows(uint64_t t, unsigned &avail, Out &out) {
   if (ue_stop_ && t > ue_known_) return;
+  if (held_go_ && held_last_ && avail) {   // control pca-interleave
+    const PipeRow r = *held_last_;
+    held_last_.reset();
+    held_go_ = false;
+    sendRow(t, r, avail, out);
+    return;
+  }
   // Credits go to rows oldest first (WA re PI-2 B2): the skid's head, then a
   // row at its s+3 (WA rev 81, L2). One row a cycle on the channel.
   if (!skid_.empty() && avail) {

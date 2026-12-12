@@ -1,0 +1,22 @@
+{
+  "_comment": "CCV-L23's cross-module loop of several writers (OA-630) for reference_mtop.sv.",
+  "reads": {
+    "u_rd.l0_cy02h": {
+      "from": [
+        "u_w2.l0_cy06h",
+        "u_w1.l0_cy06h",
+        "u_w0.l0_cy06h"
+      ],
+      "ahead": 4,
+      "loop": [
+        "u_rd",
+        "u_w0"
+      ],
+      "assert": "conn_l0m_fresh",
+      "control": "conn-l0m-dup",
+      "by": "OA",
+      "date": "2026-12-11",
+      "why": "u_rat's retirement inputs' shape (OI-344): three writers' nets concatenate to one input, each 4 stages on"
+    }
+  }
+}

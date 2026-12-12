@@ -1,0 +1,20 @@
+{
+ "_comment": "check-1d's fixture ratchet for CCV-L30: excuses reference_late's late use, lists one in reference_early that is declared first (stale) and one not in the baseline.",
+ "entries": [
+  {
+   "path": "rtl/lint/bad_declare.sv",
+   "module": "reference_late",
+   "name": "late_cy01h"
+  },
+  {
+   "path": "rtl/lint/bad_declare.sv",
+   "module": "reference_early",
+   "name": "early_cy01h"
+  },
+  {
+   "path": "rtl/lint/bad_declare.sv",
+   "module": "reference_early",
+   "name": "ghost_cy01h"
+  }
+ ]
+}

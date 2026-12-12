@@ -15,9 +15,11 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <map>
+#include <random>
 #include <set>
 #include <string>
 #include <vector>
@@ -47,6 +49,7 @@ struct Bench : Hooks {
   uint64_t t = 0;
   std::vector<std::string> fails, bench_fails;
   std::set<std::string> bins;
+  unsigned rx_warp_ = 0, rx_next_ = 0;   ///< RCU's restore order check
   std::vector<Event> evs;
 
   // RAU's commands: (landing cycle, command), in order.
@@ -167,6 +170,13 @@ struct Bench : Hooks {
     if (out.row) {
       if (!pca_cred && !(cfg.comb && landing)) benchFail("a row sent with no credit");
       if (!landing) --pca_cred;
+      // RCU takes a restore's rows in order, one restore's 17 before the next's
+      // (contract 5; RA-28 (b)): the next row is row_next_ of rx_warp_.
+      if (out.row->row != rx_next_ || (rx_next_ && out.row->warp != rx_warp_))
+        benchFail("restore row " + std::to_string(out.row->row) + " of warp " + std::to_string(out.row->warp) +
+                  " where row " + std::to_string(rx_next_) + " is next");
+      rx_warp_ = out.row->warp;
+      rx_next_ = out.row->row == kLastRow ? 0 : out.row->row + 1;
       rows_out.push_back({t, *out.row});
       pca_fly.push_back({t, out.row->warp, lands.size()});
       lands.push_back({~0ull, out.row->warp});
@@ -182,6 +192,7 @@ struct Bench : Hooks {
       if (out.div->bits != divPattern(out.div->warp)) benchFail("divergence state differs");
     }
     if (out.done) {
+      if (out.done->dir == 1 && out.done->warp == rx_warp_) rx_next_ = 0;   // a ue restore stops short
       dones_out.push_back({t, *out.done});
       // RAU's view: a restore's done means every row is written.
       if (out.done->dir == 1 && !homeFor(1u << out.done->warp, t - 1))
@@ -192,6 +203,7 @@ struct Bench : Hooks {
     // The ack, as the stub raises it: quiet after work(), high on the wire a cycle later.
     if (in.kill) {
       rcu_dead |= in.kill->mask;
+      if (in.kill->mask >> rx_warp_ & 1u) rx_next_ = 0;   // a killed restore's stream ends
       ack = false;
       killed |= in.kill->mask;
     }
@@ -614,6 +626,63 @@ TEST(dead_cleared_by_demotion) {
   return "";
 }
 
+// RAU's order after a kill (WA re:PI-14 (2); PI-14 P3, P4): warp 3 killed
+// mid-demotion, its next demotion's command landing `after` cycles after the
+// ack is high, row 0 and the divergence state landing `lead` cycles before
+// the command (0: in its cycle, the earliest RAU's order allows), then a
+// restore of the new lifetime. The ack's cycle comes from a first pass, so
+// RCU's row 0 can be on the wire before PCA's ack is seen.
+struct Relaunch { Bench b; uint64_t c = 0, ack0 = 0; };
+Relaunch relaunchAfterKill(unsigned after, unsigned lead) {
+  auto start = [](Bench &b) {
+    b.demote(3, 5, 10, 10, 13);
+    b.kill(16, 1u << 3, 1);
+    b.run(17);
+    b.dms.clear();   // RCU stops the killed demotion; rows on the wire still land
+  };
+  Bench first;
+  start(first);
+  first.run(100);
+  Relaunch r;
+  r.ack0 = first.ack_t;
+  r.c = first.ack_t + after;
+  Bench &b = r.b;
+  start(b);
+  b.demote(3, 6, r.c, r.c - 2 - lead, r.c - lead, 1);
+  b.restore(3, 6, r.c + 80);
+  b.run(250);
+  return r;
+}
+
+TEST(relaunch_at_ack) {
+  Relaunch r = relaunchAfterKill(1, 0);
+  Bench &b = r.b;
+  if (!b.clean()) return firstFail(b);
+  EXPECT(b.ack && b.ack_t == r.ack0, "the relaunch moved the ack");
+  EXPECT(b.bins.count("kill_mid_demote") && b.bins.count("dead_row"), "the kill missed the demotion's rows");
+  bool row0 = false;
+  for (const Event &e : b.evs) row0 = row0 || (e.ev == Ev::Write && e.a == 3 && e.b == 0 && e.c == 6 && e.t == r.c);
+  EXPECT(row0, "row 0 not written in its command's cycle");
+  EXPECT(b.doneAt(3, 0) > long(r.c) && b.doneAt(3, 1) > long(r.c), "the new lifetime's migrations");
+  EXPECT(b.sendTimes(3).size() == kRows, "its restore's rows");   // each checked against the new rows
+  return "";
+}
+
+TEST(control_relaunch_rows_early) {
+  // The order broken (R's control): row 0 a cycle before its command, after
+  // PCA's ack, is the killed lifetime's to the dead bit: dropped, and the
+  // demotion never ends.
+  Relaunch r = relaunchAfterKill(2, 1);
+  Bench &b = r.b;
+  bool dropped = false;
+  for (const Event &e : b.evs)
+    dropped = dropped || (e.ev == Ev::KillDrop && e.a == 3 && e.b == kDropRow && e.c == 0 && e.t + 1 == r.c);
+  EXPECT(b.ack && b.ack_t < r.c - 1, "row 0 landed before the ack");
+  EXPECT(dropped, "row 0 a cycle early was not dropped");
+  EXPECT(!b.clean() || b.doneAt(3, 0) <= long(r.c), "the demotion finished without its row 0");
+  return "";
+}
+
 TEST(refuse_demotion_before_ack) {
   // RAU sends no direction-0 command for a warp of a kill PCA has not acked
   // (WI rev 30 (e)).
@@ -821,6 +890,24 @@ TEST(control_pca_kill_early_ack) {
   return "";
 }
 
+TEST(control_pca_interleave) {
+  // restore_queue_back_to_back with the control (WA's, test-plan A2): a
+  // restore's row 16 goes after the next restore's row 0, and RCU's order
+  // check fails it.
+  Config c;
+  c.brk = "pca-interleave";
+  Bench b(c);
+  b.demote(1, 3, 0, 0, 3);
+  b.demote(2, 4, 0, 30, 3);
+  b.restore(1, 3, 120);
+  b.restore(2, 4, 121);
+  b.run(400);
+  bool seen = false;
+  for (const std::string &f : b.bench_fails) seen = seen || f.find("is next") != std::string::npos;
+  EXPECT(seen, "pca-interleave: the interleaved rows went unnoticed");
+  return "";
+}
+
 TEST(control_early_restore_done) {
   // The stub's control, kept for the model: the restore's done and PCs
   // before its first row, the rows 40 cycles on (check-kernel's swap run:
@@ -960,11 +1047,250 @@ void table() {
 
 } // namespace
 
+// ---- the random bench (PCA tab, "Random bench"; re:PI-6 (K10)) -----------------------------
+//
+// RAU, RCU and FET as a random, in-contract environment: demotions to free
+// places, restores of parked warps, at most CCV_RAU_MIG_MAX migrations
+// outstanding, rows before or after their command, the divergence state
+// early or late, RCU's write spacing 1 to 4, its demotion stream's gap 1 to
+// K, both credit loops, and at most one kill a run, landing on any mix of
+// moving and parked warps; a killed warp is demoted afresh after the ack.
+// The bench's own checks (credits, restored data, divergence state, done
+// after every credit, RCU's restore order, the ack's credits) and the
+// model's refusals hold every run; every migration that was not killed
+// finishes. A fixed seed set, so a failure names its seed.
+
+bool trace_rand = false;   ///< --seed: the random bench's commands, dones and kill
+
+struct RandResult { std::string fail; std::set<std::string> bins; unsigned migrations = 0; unsigned max_ack = 0; };
+
+RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "") {
+  std::mt19937 rng(seed);
+  auto pick = [&](unsigned n) { return unsigned(rng() % n); };
+  Config c;
+  c.comb = pick(2);
+  c.brk = brk;
+  Bench b(c);
+  b.loop_d = c.comb ? 8 : 9;
+  b.spacing = 1 + pick(4);
+  b.dm_gap = 1 + pick(kRowGapK);
+  enum St { Free, Demoting, Parked, Restoring, Dead };
+  std::vector<St> st(kWarps, Free);
+  std::vector<unsigned> place(kWarps, 0), salt(kWarps, 0);
+  std::vector<bool> place_free(kPlaces, true);
+  unsigned outstanding = 0;
+  size_t dones_seen = 0;
+  uint64_t last_cmd = 0, last_div = 0;
+  const bool with_kill = pick(3) != 0;
+  const uint64_t kill_at = 150 + pick(unsigned(cycles / 2));
+  bool killed = false, acked = false;
+  uint32_t kill_mask = 0;
+  RandResult res;
+  const uint64_t stim_end = cycles - 400;   // then drain
+  for (uint64_t i = 0; i != cycles; ++i) {
+    const uint64_t t = b.t;
+    // Dones in: a demotion's parks its warp, a restore's frees its place.
+    for (; dones_seen != b.dones_out.size(); ++dones_seen) {
+      const Done &d = b.dones_out[dones_seen].second;
+      if (trace_rand) std::printf("    t=%llu done warp %u dir %u\n", (unsigned long long)b.dones_out[dones_seen].first, d.warp, d.dir);
+      if (st[d.warp] == Dead) continue;
+      if (d.dir == 0 && st[d.warp] == Demoting) {
+        st[d.warp] = Parked;
+      } else if (d.dir == 1 && st[d.warp] == Restoring) {
+        st[d.warp] = Free;
+        place_free[place[d.warp]] = true;
+      } else {
+        res.fail = "a done for warp " + std::to_string(d.warp) + " in no migration of that direction";
+        return res;
+      }
+      --outstanding;
+    }
+    // The ack: the killed warps' places are free again (RAU frees them, E2),
+    // and the warps may be demoted afresh.
+    if (killed && !acked && b.ack) {
+      acked = true;
+      res.max_ack = unsigned(b.ack_t - kill_at);
+      for (unsigned w = 0; w != kWarps; ++w)
+        if (st[w] == Dead) {
+          st[w] = Free;
+          if (place[w] < kPlaces) place_free[place[w]] = true;
+        }
+    }
+    // The kill: only with no command in flight, so none lands after it.
+    if (with_kill && !killed && t >= kill_at && b.cmds.empty()) {
+      for (unsigned w = 0; w != kWarps; ++w)
+        if (st[w] != Free && pick(2)) kill_mask |= 1u << w;
+      if (!kill_mask) kill_mask = 1u << pick(kWarps);
+      b.kill(t, kill_mask, 1);
+      // RCU stops a killed warp's demotion at a row boundary and FET sends no
+      // more of its state; what is already on the wire still lands (Kill).
+      // The driver queues nothing ahead, so all of it is the killed lifetime's.
+      b.dms.erase(std::remove_if(b.dms.begin(), b.dms.end(), [&](const Bench::Dm &d) { return kill_mask >> d.w & 1u; }),
+                  b.dms.end());
+      b.rx_div.erase(std::remove_if(b.rx_div.begin(), b.rx_div.end(),
+                                    [&](const std::pair<uint64_t, DivMsg> &d) {
+                                      return (kill_mask >> d.second.warp & 1u) && d.first > t + 1;
+                                    }),
+                     b.rx_div.end());
+      if (trace_rand) std::printf("    t=%llu kill mask %08x\n", (unsigned long long)t, kill_mask);
+      killed = true;
+      for (unsigned w = 0; w != kWarps; ++w) {
+        if (!(kill_mask >> w & 1u)) continue;
+        if (st[w] == Demoting || st[w] == Restoring) --outstanding;
+        if (st[w] == Free) { st[w] = Dead; place[w] = kPlaces; continue; }
+        st[w] = Dead;   // its place stays held until the ack
+      }
+    }
+    if (t < stim_end && pick(4) == 0 && outstanding < kMigMax && (!killed || acked || t > kill_at + 2)) {
+      const uint64_t at = std::max(last_cmd, t + 1);
+      std::vector<unsigned> cand;
+      const bool restore = pick(2);
+      for (unsigned w = 0; w != kWarps; ++w)
+        if (st[w] == (restore ? Parked : Free)) cand.push_back(w);
+      std::vector<unsigned> places;
+      for (unsigned p = 0; p != kPlaces; ++p)
+        if (place_free[p]) places.push_back(p);
+      if (!cand.empty() && (restore || !places.empty())) {
+        const unsigned w = cand[pick(unsigned(cand.size()))];
+        if (trace_rand) std::printf("    t=%llu %s warp %u place %u at %llu\n", (unsigned long long)t, restore ? "restore" : "demote", w, restore ? place[w] : 99u, (unsigned long long)at);
+        if (restore) {
+          b.restore(w, place[w], at);
+          st[w] = Restoring;
+        } else {
+          const unsigned p = places[pick(unsigned(places.size()))];
+          place_free[p] = false;
+          place[w] = p;
+          // RAU's order (WA re:PI-14 (2), every demotion): PCA's command no
+          // later than 2 cycles after RCU's and FET's, so RCU's first row and
+          // FET's state land no earlier than the command's cycle. A relaunched
+          // warp's dead bit, which only its command clears, then never drops
+          // them. row_before_cmd stays a directed test's bin.
+          const uint64_t rows_at = at - 2 + pick(16);   // row 0 lands at rows_at + 2
+          const uint64_t div_at = std::max(last_div + 1, at + pick(40));
+          last_div = div_at;
+          b.demote(w, p, at, rows_at, div_at, ++salt[w]);
+          st[w] = Demoting;
+        }
+        last_cmd = at;
+        ++outstanding;
+        ++res.migrations;
+      }
+    }
+    b.step();
+  }
+  res.bins = b.bins;
+  if (!b.clean()) { res.fail = firstFail(b); return res; }
+  for (unsigned w = 0; w != kWarps; ++w)
+    if (st[w] == Demoting || st[w] == Restoring) {
+      res.fail = "warp " + std::to_string(w) + "'s migration never finished";
+      return res;
+    }
+  if (killed && !acked) res.fail = "the kill was never acked";
+  return res;
+}
+
+TEST(random_bench) {
+  std::set<std::string> bins;
+  unsigned migrations = 0, max_ack = 0;
+  for (uint32_t seed = 1; seed <= 200; ++seed) {
+    const RandResult r = randomRun(seed, 3000);
+    if (!r.fail.empty()) return "seed " + std::to_string(seed) + ": " + r.fail;
+    bins.insert(r.bins.begin(), r.bins.end());
+    migrations += r.migrations;
+    max_ack = std::max(max_ack, r.max_ack);
+  }
+  if (verbose) std::printf("    random bench: 200 seeds, %u migrations, kill ack worst %u\n", migrations, max_ack);
+  // Nine: row_before_cmd is outside RAU's order (WA re:PI-14 (2)), a
+  // directed test's bin only.
+  for (const char *bin : {"restore_queue_2", "restore_back_to_back", "kill_mid_demote", "kill_mid_restore",
+                          "kill_queued_restore", "demote_restore_overlap", "div_before_rows",
+                          "bank_stall", "dead_row"})
+    EXPECT(bins.count(bin), std::string("random bench: bin ") + bin + " never reached");
+  EXPECT(max_ack <= kKillAckBound, "random bench: a kill ack past the bound");
+  // Its controls: the same seeds catch a done before its credits and an ack
+  // before the killed warps' credits.
+  for (const char *brk : {"pca-early-done", "pca-kill-early-ack"}) {
+    bool caught = false;
+    for (uint32_t seed = 1; seed <= 200 && !caught; ++seed) caught = !randomRun(seed, 3000, brk).fail.empty();
+    EXPECT(caught, std::string("random bench: ") + brk + " went unnoticed");
+  }
+  return "";
+}
+
+// WA re:PI-13 (2) (i), (ii): each restore's 17 rows, send and credit landing
+// cycles from its row 0's send, at idle-R K = 4 and R idle, under both
+// loops: three back-to-back restores (the table's), and one restore with a
+// demotion beside it (RCU runs one of each at a time, WA-12 (2)), the
+// demotion's rows at the K form's gap (RA 202 (2)).
+void rowsReport() {
+  auto dump = [](const Bench &b, const char *what) {
+    std::map<unsigned, std::vector<std::pair<uint64_t, uint64_t>>> per;   // warp -> (send, land)
+    std::vector<unsigned> order;
+    for (size_t i = 0; i != b.rows_out.size(); ++i) {
+      const unsigned w = b.rows_out[i].r.warp;
+      if (!per.count(w)) order.push_back(w);
+      per[w].push_back({b.rows_out[i].t, b.lands[i].first});
+    }
+    const auto v2c = b.core.stats().valid_to_credit;
+    for (size_t k = 0; k != order.size(); ++k) {
+      const auto &rs = per[order[k]];
+      const uint64_t t0 = rs.front().first;
+      std::printf("  %s, restore %zu (warp %u)%s: valid->credit %s\n    send:", what, k + 1, order[k],
+                  b.clean() ? "" : " (run failed)", k < v2c.size() ? std::to_string(v2c[k]).c_str() : "-");
+      for (auto &[st, ld] : rs) std::printf(" %3llu", (unsigned long long)(st - t0));
+      std::printf("\n    land:");
+      for (auto &[st, ld] : rs) std::printf(" %3llu", (unsigned long long)(ld - t0));
+      std::printf("\n");
+    }
+  };
+  for (bool comb : {true, false})
+    for (unsigned sp : {4u, 1u}) {
+      char what[96];
+      Config c;
+      c.comb = comb;
+      {
+        Bench b(c);
+        b.spacing = sp;
+        b.demote(1, 3, 0, 0, 3);
+        b.demote(2, 4, 0, 30, 3);
+        b.demote(5, 7, 0, 60, 3);
+        b.restore(1, 3, 120);
+        b.run(200);
+        b.restore(2, 4, 320);
+        b.restore(5, 7, 320 + 1);
+        b.run(400);
+        std::snprintf(what, sizeof what, "%s %s, back to back", comb ? "COMB" : "REG_LATE", sp == 4 ? "K=4" : "R idle");
+        dump(b, what);
+      }
+      {
+        Bench b(c);
+        b.spacing = sp;
+        b.dm_gap = sp;
+        b.demote(1, 3, 0, 0, 3);
+        b.restore(1, 3, 120);
+        b.demote(6, 8, 120, 120, 123);   // place 8: the other parity from 3, so banks meet
+        b.run(300);
+        std::snprintf(what, sizeof what, "%s %s, demotion beside", comb ? "COMB" : "REG_LATE", sp == 4 ? "K=4" : "R idle");
+        dump(b, what);
+        std::printf("    demotion: done at %+ld from the restore's command, bank_stall %u, max_write_wait %u\n",
+                    b.doneAt(6, 0) - 120, unsigned(b.core.stats().bank_stall), unsigned(b.core.stats().max_write_wait));
+      }
+    }
+}
+
 int main(int argc, char **argv) {
   for (int i = 1; i != argc; ++i)
     if (!std::strcmp(argv[i], "-v")) verbose = true;
     else if (!std::strcmp(argv[i], "--table")) { table(); return 0; }
+    else if (!std::strcmp(argv[i], "--rows")) { rowsReport(); return 0; }
     else if (!std::strcmp(argv[i], "--loops")) { loops(); return 0; }
+    else if (!std::strcmp(argv[i], "--seed") && i + 1 < argc) {
+      // One random-bench seed, traced, with the model's and bench's failures shown.
+      verbose = trace_rand = true;
+      const RandResult r = randomRun(uint32_t(std::atoi(argv[++i])), 3000);
+      std::printf("seed %s: %s (%u migrations)\n", argv[i], r.fail.empty() ? "clean" : r.fail.c_str(), r.migrations);
+      return r.fail.empty() ? 0 : 1;
+    }
   for (const Test &t : tests()) {
     if (verbose) std::printf("  %s\n", t.name);
     const std::string r = t.fn();
