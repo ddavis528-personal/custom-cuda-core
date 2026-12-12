@@ -52,9 +52,10 @@
 # K+1's edge) must diverge.
 # (CCV_RCU_BREAK: a break of the RCU model alone.)
 # The model's idle-R check (CCV_RCU_IDLE_R_K, q53_dmgap and q53_rcr's model
-# half): swap with every warp demoted at cycle 100 (CCV_RAU_DEMOTE=at:100),
-# whose OOE runs no idle-R rule, has R hold RW 4 decisions running under
-# either PCA, so the check at K = 4 must fail there, run under both.
+# half): swap with every warp demoted at cycle 40 (CCV_RAU_DEMOTE=at:40),
+# whose OOE runs no idle-R rule, has R hold R2 or RW 3 decisions running
+# under PCA's stub, its model and its model with R5 (CCV_PCA_R5=1), so the
+# check at K = 3 must fail there, run under all three (PI-17).
 # Needs build/skel/ccv-skel (tools/check-skel.sh) and build/oracle/
 # (tools/check-kernel.sh).
 # Usage: test/rcu/run-lockstep.sh [KERNEL...]   (default: every oracle)
@@ -159,17 +160,21 @@ for c in init opnd ev gate row lead arrival pair rzero pzero rdup iso dm dmgap r
     say "lockstep control $c" "NOT CAUGHT ($B/control.$c.log)"; fail=1
   fi
 done
-# The model's idle-R check at K = 4 on swap, every warp demoted at cycle 100
-# (R holds RW 4 running there under either PCA, stub or model; TI-776): the
-# run must fail, naming it, under both.
+# The model's idle-R check on swap, every warp demoted at cycle 40, at K = 3
+# (PI-17): R holds R2 or RW 3 decisions running there under PCA's stub, its
+# model and its model with R5 (CCV_PCA_R5=1, no row-0 read in a restore's
+# landing cycle). R5 leaves no run of 4 on any kernel at any one demotion
+# cycle (20 to 600), so K = 4 cannot bite under it; the check is the same at
+# any K. The run must fail, naming it, under all three.
 if [ $# -eq 0 ]; then
-  for pi in stub model; do
-    env -u CCV_RCU_IMPL CCV_PCA_IMPL=$pi CCV_RAU_DEMOTE=at:100 CCV_RCU_IDLE_R_K=4 "$SKEL" \
-      --kernel build/oracle/swap/oracle.jsonl >"$D/swap_idler_$pi.skel.log" 2>&1
-    if grep -qE "q53_(dmgap|rcr): R held" "$D/swap_idler_$pi.skel.log"; then
-      say "model idle-R check at K = 4, swap demoted at 100, PCA $pi" "caught"
+  for pc in stub model model_r5; do
+    pi=${pc%_r5}; r5=0; [ "$pc" = model_r5 ] && r5=1
+    env -u CCV_RCU_IMPL CCV_PCA_IMPL=$pi CCV_PCA_R5=$r5 CCV_RAU_DEMOTE=at:40 CCV_RCU_IDLE_R_K=3 "$SKEL" \
+      --kernel build/oracle/swap/oracle.jsonl >"$D/swap_idler_$pc.skel.log" 2>&1
+    if grep -qE "q53_(dmgap|rcr): R held" "$D/swap_idler_$pc.skel.log"; then
+      say "model idle-R check at K = 3, swap demoted at 40, PCA $pc" "caught"
     else
-      say "model idle-R check at K = 4, swap demoted at 100, PCA $pi" "NOT CAUGHT ($D/swap_idler_$pi.skel.log)"; fail=1
+      say "model idle-R check at K = 3, swap demoted at 40, PCA $pc" "NOT CAUGHT ($D/swap_idler_$pc.skel.log)"; fail=1
     fi
   done
 fi
