@@ -55,6 +55,14 @@ A0. All on main (backup gate-scratch/DI-main), UNGATED, 10+ commits since
    ORDER_FIFO 1, ORDER_LATE 1), full run-rtl.sh, one scoped gate.
    Owed: ack-lane-collide control with rarb's side; DI-189 (7) wording fix.
    Per-slot compare tried (31.3, worse): $S/perslot.patch.
+A0b. dcu_prb (3d) COMMITTED d8fe87570 (in the same ungated bundle): bench
+   (seeds), controls nodirty/fixed/nofw fail, untaken caught by
+   prb_done_in_bank; cg 17/27.2 F taken, ngd 20.2/10.8 clean, lint clean.
+   Assumed contracts, not yet built on the other sides: mshr's look answer
+   (mm/mev/mwt a cycle after lv), the fill write fwd, bctl's take/done lead
+   (dl at X, qdv/qdid at X+1), dcu_wb's wpo/wpi/wd at the ack. run-rtl.sh's
+   fixnokill control now runs +ccv_assert_off=1 (bctl_outcome_d3 stops it
+   first since the store increment) plus an asserts entry for that catch.
 A. dcu_bord common part COMMITTED 48f43ffda (bookings, RF read, frees, dirty
    bits; dr at lead+3, set flopped one-hot to keep rs within 12 NGD; cg 7/7
    taken, ngd clean, controls nodirty/three/busy). DI-188 (.353463, rev 232)
@@ -113,7 +121,7 @@ ccv_dcu assembly (2d).
    DCU NGD flow caps; dcu_rarb CCV-L30 fixed (96d70f211); remove the dcu_*
    entries of tools/declare-ratchet-baseline.json once that branch is
    merged (bctl/btag entries already stale vs our files), then answer IN-26.
-   Next: dcu_bord design, dcu_prb (3d).
+   Next: dcu_bord design; dcu_prb (3d) built (A0b).
 1b. dcu_wb COMMITTED fa084fb5d (unit clean: 23.4 NGD, cg in allowance,
    controls caught), ungated: bundle into the next scoped gate with the
    TI-779 + sweep merge. DI-185 (.346764, rev 229) to MA (full at G+6, UE
