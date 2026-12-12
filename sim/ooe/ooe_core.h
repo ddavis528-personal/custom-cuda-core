@@ -99,7 +99,7 @@ struct Config {
   /// registered stages (8-entry partial sums, then their sum), so rename's
   /// counters take a late free two edges after it, not one; the entry is
   /// held through the cycle between.
-  unsigned rs_late_lag = 0;
+  unsigned rs_late_lag = 1;   // OA-645 L1, priced 0.000% (RH)
   unsigned decq_free_lag = 1;   // DA, OA rev 327: ooe_decq builds it
   unsigned ren_floor = ccv::prov::kRenFloor;
   unsigned ren_ceil = ccv::prov::kRenCeil;
@@ -2402,6 +2402,7 @@ public:
   /// the next edge.
   struct RenEvents {
     unsigned rs_take[2] = {}, rs_prompt[2] = {}, rs_late[2] = {}, rs_late_prev[2] = {};
+    unsigned rs_late_mid[2] = {};   ///< rs_late_lag: last cycle's late frees, not yet in rename's counters
     unsigned rs_conf[2] = {};     ///< confirmation frees, uncapped: rename's count of ooe_rs's cn, cy and fin (OA-644 (A))
     unsigned rs_free[2] = {};     ///< RS entries not valid now
     unsigned name_take[2] = {}, name_alloc[2] = {}, name_free[2] = {}, names[2] = {};
@@ -2415,7 +2416,9 @@ public:
       v.rs_prompt[k] = std::min(rs_free_now_[k], std::min(rs_prompt_[k], cfg_.ren_free_cap));
       v.rs_conf[k] = std::min(rs_free_now_[k], rs_prompt_[k]);
       v.rs_late[k] = rs_free_now_[k] - v.rs_prompt[k];
-      v.rs_late_prev[k] = rs_late_prev_[k];
+      // rs_late_lag: rename's counters take the late count an edge later.
+      v.rs_late_prev[k] = cfg_.rs_late_lag ? rs_late_prev2_[k] : rs_late_prev_[k];
+      v.rs_late_mid[k] = cfg_.rs_late_lag ? rs_late_prev_[k] : 0;
     }
     // rs_free_lag: the frees rename's counters take an edge later, so the
     // stream they see is last cycle's, and this cycle's frees are all unseen.
@@ -2565,7 +2568,8 @@ private:
   /// names the slot was charged last cycle. A take is admitted while the
   /// names charged last cycle and this one stay within that room.
   std::vector<std::array<unsigned, 2>> ceil_room_reg_, ceil_room_use_, ceil_names_prev_;
-  std::vector<uint8_t> rs_prev_late_;       ///< last cycle's rs_late_ (rs_late_lag)
+  std::vector<uint8_t> rs_prev_late_;       ///< last cycle's rs_lhold_ (rs_late_lag)
+  std::vector<uint8_t> rs_lhold_;           ///< this cycle's non-prompt frees (rs_late_lag holds them a cycle)
   std::vector<uint8_t> rs_late_;            ///< RS entries freed this cycle that rename sees late (ren_credit)
   std::vector<uint8_t> rs_prev_free_;       ///< RS entries freed last cycle (rs_free_lag)
   std::vector<uint8_t> rs_srcok_;            ///< each RS entry's sources all confirmed at the cycle's start (a squash free's prompt test)

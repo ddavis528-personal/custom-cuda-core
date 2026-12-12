@@ -695,7 +695,9 @@ struct Env {
       if (!cfg.sectioned && names.size() != core.heldGprs(slot))
         errors.push_back("TI-21: warp " + std::to_string(d.warp) + " drained holding " +
                          std::to_string(core.heldGprs(slot)) + " registers, its map " + std::to_string(names.size()));
-      if (x->rewind_seen && d.resume_pc != x->rewind_pc)
+      // A pc_kept drain's PC is RAU's own (AR 408); the field is not read,
+      // and the core's OA 470 check holds it where it is set.
+      if (x->rewind_seen && !d.pc_kept && d.resume_pc != x->rewind_pc)
         errors.push_back("TI-24: drained's resume PC is not the oldest beat's");
     }
     const uint64_t migrate = t + hop + 1;            // drained to RAU, its decision
@@ -5065,6 +5067,14 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
         it = it->second.warp == wp ? e.fetched.erase(it) : std::next(it);
     };
     auto launch = [&](unsigned s) {
+      // Never a warp_id another slot still holds (parked or killing): RAU
+      // reuses an id only once it is free (seed 173 launched a held one).
+      for (bool held = true; held;) {
+        held = false;
+        for (unsigned t = 0; t != 4; ++t)
+          if (t != s && st[t] && warp[t] == next_warp) held = true;
+        if (held) next_warp = (next_warp + 1) % 24;
+      }
       // A warp_id comes round again: FET forgets its last run.
       e.w.erase(std::remove_if(e.w.begin(), e.w.end(), [&](const Env::Warp &x) { return x.id == next_warp; }),
                 e.w.end());
@@ -5125,13 +5135,24 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
 /// waiting map (map.kill_dropped_waiting, seed 91 since OA 633 (A)'s late
 /// squash free moved it off sectioned seed 395; arriving maps
 /// a kill drops never reach a bench). So ooe_ratmap's release-early and
-/// kill-map-send controls are caught at a control's few seeds. A model
+/// kill-map-send controls are caught at a control's few seeds (seed 91 at
+/// rs_late_lag 0, below). A model
 /// change that moves them off these seeds fails here: rescan with
 /// OOE_MAP_SCAN=1 ooe-test --map-scan and pick new ones.
 [[maybe_unused]] void testMapWait() {
   const uint64_t w0 = g_map_waits, k0 = g_map_kill_waiting;
   testSlotRandom(1, false, 26);
+  // Seed 91 at OA-645 L1's late count an edge sooner: the hold moves every
+  // scanned seed off a kill dropping a waiting map (none in 800 at
+  // rs_late_lag 1), and ooe_ratmap's kill-map-send is caught at it anyway.
+  static void (*hook)(Config &) = nullptr;
+  hook = g_config_hook;
+  g_config_hook = [](Config &c) {
+    if (hook) hook(c);
+    c.rs_late_lag = 0;
+  };
   testSlotRandom(1, false, 91);
+  g_config_hook = hook;
   g_test = "map wait";
   EXPECT(g_map_waits > w0, "slot random seed 26 no longer holds a drained behind its map");
   EXPECT(g_map_kill_waiting > k0, "slot random seed 91 no longer drops a waiting map at a kill");
@@ -6271,6 +6292,9 @@ void testLateNames() {
       // dips N-b has without it (40 seeds at the prompt free show them;
       // raised to OA in OI-350): kept off until N-b is settled.
       c.sq_free_late = false;
+      // The same for OA-645 L1's late RS count (rs_late_lag 1 moves the
+      // schedule onto another of those dips, and off late-unfilled-now's).
+      c.rs_late_lag = 0;
       c.inject_late_reserve_seen = ctl == 1;
       c.inject_late_room_no_floor = ctl == 2;
       c.inject_late_unfilled_now = ctl == 3;
@@ -6869,6 +6893,8 @@ void testCogrant() {
     // And the squash's prompt RS free they were found under (OA 633 (A)'s
     // free a cycle later moves both off the edge, as the geometry did).
     c.sq_free_late = false;
+    // And the RS's late count an edge sooner (OA-645 L1 moves both off it too).
+    c.rs_late_lag = 0;
     c.inject_no_cogrant = no_cogrant;
   };
   for (const bool control : {false, true}) {
@@ -8109,7 +8135,6 @@ int main(int argc, char **argv) {
   }
   if (argc > 1 && std::string(argv[1]) == "--obs-lag") {   // OI-354's knob alone
     testObsLag();
-  testRsLateLag();
     std::printf("ooe-test --obs-lag: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
   }

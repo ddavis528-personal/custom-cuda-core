@@ -537,8 +537,11 @@ void hook(const Core &c) {
   // cap; control late-cap takes 3).
   {
     const unsigned cap = control == "late-cap" ? 3u : 4u;
+    // rs_late_lag (OA-645 L1): two registered stages, so the count at this
+    // edge is the last cycle's frees.
+    const Snap &ly = c.config().rs_late_lag ? pm : y;
     unsigned fr[2] = {}, cf[2] = {};
-    for (unsigned i = 0; i != N; ++i) { fr[i >= NR] += y.rfree[i]; cf[i >= NR] += y.pcf[i]; }
+    for (unsigned i = 0; i != N; ++i) { fr[i >= NR] += ly.rfree[i]; cf[i >= NR] += ly.pcf[i]; }
     const unsigned want[2] = {fr[0] - std::min(cf[0], cap), fr[1] - std::min(cf[1], cap)};
     const unsigned got[2] = {unsigned(dut->flr_o_cq02h), unsigned(dut->flm_o_cq02h)};
     for (unsigned k = 0; k != 2; ++k) {

@@ -694,9 +694,10 @@ void Core::cycle(uint64_t now) {
   decq_take_prev_ = decq_take_now_;
   decq_take_now_ = 0;
   decq_slot_take_.assign(slot_.size(), 0);
-  rs_prev_late_ = rs_late_;
+  rs_prev_late_ = rs_lhold_;
   if (rs_prev_late_.size() != n_) rs_prev_late_.assign(n_, 0);
   rs_late_.assign(n_, 0);
+  rs_lhold_.assign(n_, 0);
   // rs_free_lag: last cycle's frees (wlog_ is cleared below).
   rs_prev_free_.assign(n_, 0);
   for (unsigned e = 0; e != n_ && e < wlog_.rfree.size(); ++e) rs_prev_free_[e] = wlog_.rfree[e];
@@ -1692,6 +1693,7 @@ unsigned Core::rsAlloc(RsCls c, unsigned slot, unsigned rob, bool copy) {
   // held, and it has already checked there is room without them.
   for (unsigned e = lo; e != hi; ++e)
     if ((!rs_[e].valid || (cfg_.inject_lra_rs_take && rs_[e].lra)) && (cfg_.rs_same_edge || !wlog_.rfree[e]) && !(cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) &&
+        !(cfg_.rs_late_lag && e < rs_prev_late_.size() && rs_prev_late_[e]) &&   // L1's late hold (ooe_rs tk_nx)
         !((cfg_.cmpl_split & 8) && e < rs_prev_hfree_.size() && rs_prev_hfree_[e])) {
       // OA 613: a load retired at acceptance keeps its RS entry (and its rob
       // tag there) until its data lands; no allocation may take it.
@@ -1740,12 +1742,22 @@ void Core::rsFree(unsigned e) {
   ++rs_free_now_[c];
   // A squash's free of an entry ooe_rs confirms in this cycle (iss, its
   // sources confirmed, final or producing nothing) is that confirmation's.
-  const bool cfnow = !free_prompt_ && x.issued && !x.confirmed && !x.stale && (!x.produces || (x.late && !x.spec)) &&
+  // A timed wake due this cycle is already final there: the model raises it
+  // in advanceWakes, after the squash, where ooe_wake's final bit stands.
+  const bool fin = x.late || (!x.on_completion && now_ + skew_ >= x.late_at);
+  const bool cfnow = !free_prompt_ && x.issued && !x.confirmed && !x.stale && (!x.produces || (fin && !x.spec)) &&
                      e < rs_srcok_.size() && rs_srcok_[e];
   if (cfnow && e < wlog_.sqcf.size()) wlog_.sqcf[e] = 1;
-  if (cfg_.ren_credit == 1 ||
-      (cfg_.ren_credit == 2 && (!(free_prompt_ || cfnow) || rs_prompt_[c]++ >= cfg_.ren_free_cap)))
+  // ooe_wake's final bit as ooe_rs reads it this cycle (cf_fin is logged at
+  // confirmPass, after this free has cleared the entry).
+  if (!free_prompt_ && fin && !x.spec && e < wlog_.cf_fin.size()) wlog_.cf_fin[e] = 1;
+  const bool nonprompt = cfg_.ren_credit == 1 || (cfg_.ren_credit == 2 && !(free_prompt_ || cfnow));
+  if (nonprompt || (cfg_.ren_credit == 2 && rs_prompt_[c]++ >= cfg_.ren_free_cap))
     rs_late_[e] = 1;
+  // rs_late_lag: ooe_rs holds only its non-prompt frees (free & ~conf) the
+  // extra cycle; a prompt free over the cap is counted late but released
+  // on time, which only under-counts rename's room.
+  if (nonprompt) rs_lhold_[e] = 1;
   if (e < wlog_.stop.size()) wlog_.stop[e] = 1;
   if (e < wlog_.rfree.size()) wlog_.rfree[e] = 1;
 }
@@ -2256,7 +2268,7 @@ void Core::confirmPass() {
   for (unsigned e = 0; e != n_ && e < wlog_.cf_iss.size(); ++e) {
     const RsEntry &x = rs_[e];
     wlog_.cf_iss[e] = x.valid && x.issued && !x.confirmed;
-    wlog_.cf_fin[e] = x.late && !x.spec;
+    wlog_.cf_fin[e] = wlog_.cf_fin[e] || (x.late && !x.spec);
     wlog_.cf_prod[e] = x.produces;
   }
   for (unsigned e : order) {

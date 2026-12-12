@@ -406,6 +406,8 @@ module ooe_rs #(
   logic [N-1:0] hcq_cq02h, hc_cq02h, hh_cq02h;   // C9's hit-confirm hold (below)
   logic [N-1:0] clr_cq02h;                       // the columns cleared at this edge: the frees and the held
   logic         hhv_cq02h;                       // some entry held (hh): the class enables' term, one flop
+  logic         lhv_cq02h;                       // some entry late-held (L1, lf): the same, one flop
+  logic [N-1:0] lf_cq02h;                        // this cycle's frees that are not confirmations (L1)
   assign rmask_cq02h = valid_cq02h & ~(conf_cq02h & ~hc_cq02h | sqf_cq01h | sqd_cq02h) & ~lga_cq02h;
   always_comb begin
     // A row names a port of its group only when that port asks
@@ -650,7 +652,7 @@ module ooe_rs #(
   // term, as hh & hr would put the enable over CG-2's 8).
   assign hc_cq02h = cmn_cq01h | hcq_cq02h;
   assign clr_cq02h = free_cq02h | hh_cq02h;
-  assign tk_nx_cq02h = valid_nx_cq02h | (conf_cq02h & hc_cq02h);
+  assign tk_nx_cq02h = valid_nx_cq02h | (conf_cq02h & hc_cq02h) | lf_cq02h;   // and L1's late hold
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       hcq_cq02h <= '0;
@@ -903,8 +905,8 @@ module ooe_rs #(
   assign fl_cq01h = cf_en_cq03h | {N{sq_en_cq01h}};
   // The squash's decode frees in sqd_en's own cycle, both classes, and
   // any column a row names.
-  assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h || sqdr_en_cq02h;
-  assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h || sqdr_en_cq02h;
+  assign rcu_en_cq01h = |req_en_cq01h[A-1:0] || |fl_cq01h[NR-1:0] || |(fl_cq01h & hr_cq02h) || hhv_cq02h || lhv_cq02h || sqdr_en_cq02h;
+  assign miu_en_cq01h = |req_en_cq01h[P-1:A] || |fl_cq01h[N-1:NR] || |(fl_cq01h & hm_cq02h) || hhv_cq02h || lhv_cq02h || sqdr_en_cq02h;
 
   always_ff @(posedge ooe_core_clk) begin
     // The reset state: every entry free, no column with a dependant. The
@@ -1017,9 +1019,15 @@ module ooe_rs #(
     for (int i = 0; i < N; i++)
       cnf_chk_cq02h[i] = ooe_conf(cn_o_cq02h[i] | cy_o_cq02h[i], 1'b1, cfin_cq01h[i], cy_o_cq02h[i]);
   `CCV_ASSERT(prompt_is_conf, cnf_chk_cq02h == conf_cq02h)
-  // Each class's frees past the prompt count, registered: the frees less
-  // the confirmations, at most F of them, which rename counted. Clocked on
-  // a confirmation's or a squash's lead, and an edge after to clear.
+  // Each class's frees past the prompt count (OA-645 L1): the frees that
+  // are not confirmations (lf), and the confirmations past F, which rename
+  // did not count, as pcnt(free) - min(pcnt(conf), F) is. Counted in two
+  // registered stages, each group of 8 entries' two counts, then their
+  // sum, so rename takes a late free two edges after it. An lf entry is
+  // held from allocation through the cycle between (tk_nx, lhv); a
+  // confirmation past F is released on time, which only under-counts
+  // rename's room. Stage 1 is clocked on a confirmation's or a squash's
+  // lead and an edge after to clear, stage 2 on stage 1's nonzero.
   function automatic int unsigned pcnt(input logic [N-1:0] v, input int lo, input int hi);
     int unsigned n;
     n = 0;
@@ -1027,15 +1035,54 @@ module ooe_rs #(
     pcnt = n;
   endfunction
   localparam int unsigned F = 4;          // TI-19's cap (rename's F)
+  localparam int GR = (NR + 7) / 8;       // RCU groups of 8, [0, NR)
+  localparam int GM = (N - NR + 7) / 8;   // MIU groups of 8, [NR, N)
+  logic [GR*4-1:0] plr_nx_cq02h, pcr_nx_cq02h, plr_cq02h, pcr_cq02h;
+  logic [GM*4-1:0] plm_nx_cq02h, pcm_nx_cq02h, plm_cq02h, pcm_cq02h;
+  logic            psv_cq02h, ps_en_cq02h, lt_en_cq02h;
+  assign lf_cq02h = free_cq02h & ~conf_cq02h;
+  always_comb begin
+    for (int g = 0; g < GR; g++) begin
+      plr_nx_cq02h[g * 4 +: 4] = 4'(pcnt(lf_cq02h, g * 8, (g * 8 + 8 < NR) ? g * 8 + 8 : NR));
+      pcr_nx_cq02h[g * 4 +: 4] = 4'(pcnt(conf_cq02h, g * 8, (g * 8 + 8 < NR) ? g * 8 + 8 : NR));
+    end
+    for (int g = 0; g < GM; g++) begin
+      plm_nx_cq02h[g * 4 +: 4] = 4'(pcnt(lf_cq02h, NR + g * 8, (NR + g * 8 + 8 < N) ? NR + g * 8 + 8 : N));
+      pcm_nx_cq02h[g * 4 +: 4] = 4'(pcnt(conf_cq02h, NR + g * 8, (NR + g * 8 + 8 < N) ? NR + g * 8 + 8 : N));
+    end
+  end
+  assign ps_en_cq02h = (|ce_oc_cq02h) | sq_en_cq01h | sqdr_en_cq02h | psv_cq02h;
+  `CCV_ASSERT(late_led, ps_en_cq02h || (lf_cq02h == '0 && conf_cq02h == '0))
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      plr_cq02h <= '0; pcr_cq02h <= '0; plm_cq02h <= '0; pcm_cq02h <= '0;
+      psv_cq02h <= 1'b0;
+      lhv_cq02h <= 1'b0;
+    end else if (ps_en_cq02h) begin
+      plr_cq02h <= plr_nx_cq02h; pcr_cq02h <= pcr_nx_cq02h;
+      plm_cq02h <= plm_nx_cq02h; pcm_cq02h <= pcm_nx_cq02h;
+      psv_cq02h <= (lf_cq02h | conf_cq02h) != '0;
+      lhv_cq02h <= lf_cq02h != '0;
+    end
+  end
   logic [LRF-1:0] flr_nx_cq02h;
   logic [LMF-1:0] flm_nx_cq02h;
-  logic           lt_en_cq02h;
   always_comb begin
-    flr_nx_cq02h = LRF'(pcnt(free_cq02h, 0, NR) - ((pcnt(conf_cq02h, 0, NR) < F) ? pcnt(conf_cq02h, 0, NR) : F));
-    flm_nx_cq02h = LMF'(pcnt(free_cq02h, NR, N) - ((pcnt(conf_cq02h, NR, N) < F) ? pcnt(conf_cq02h, NR, N) : F));
+    int unsigned ar, cr, am, cm;
+    ar = 0; cr = 0; am = 0; cm = 0;
+    for (int g = 0; g < GR; g++) begin
+      ar = ar + 32'(plr_cq02h[g * 4 +: 4]);
+      cr = cr + 32'(pcr_cq02h[g * 4 +: 4]);
+    end
+    for (int g = 0; g < GM; g++) begin
+      am = am + 32'(plm_cq02h[g * 4 +: 4]);
+      cm = cm + 32'(pcm_cq02h[g * 4 +: 4]);
+    end
+    flr_nx_cq02h = LRF'(ar + ((cr > F) ? cr - F : 0));
+    flm_nx_cq02h = LMF'(am + ((cm > F) ? cm - F : 0));
   end
-  assign lt_en_cq02h = (|ce_oc_cq02h) | sq_en_cq01h | sqdr_en_cq02h | (|flr_o_cq02h) | (|flm_o_cq02h);
-  `CCV_ASSERT(late_led, lt_en_cq02h || (flr_nx_cq02h == '0 && flm_nx_cq02h == '0))
+  assign lt_en_cq02h = psv_cq02h | (|flr_o_cq02h) | (|flm_o_cq02h);
+  `CCV_ASSERT(late_sum_led, lt_en_cq02h || (flr_nx_cq02h == '0 && flm_nx_cq02h == '0))
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       flr_o_cq02h <= '0;
@@ -1047,8 +1094,9 @@ module ooe_rs #(
   end
   // The counters' lead: an entry freed in the next cycle is valid now or
   // allocated by this cycle's request; one freed late in the next was
-  // freed now, so is valid now.
-  assign rsf_l_cq02h = (|valid_o_cq02h) | (|req_en_cq01h);
+  // freed now, so is valid now; one counted two edges on (L1) was freed
+  // in the last cycle (lhv), and a confirmation past F with it (psv).
+  assign rsf_l_cq02h = (|valid_o_cq02h) | (|req_en_cq01h) | psv_cq02h;
   // Checked against the true need an edge on (OA-644 (4)): a free, or a
   // late count, where the lead was low.
   `CCV_ASSERT_T(rsf_lead, `CCV_PAST(rsf_l_cq02h) || (free_cq02h == '0 && flr_o_cq02h == '0 && flm_o_cq02h == '0))
