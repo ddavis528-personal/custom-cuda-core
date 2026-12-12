@@ -180,7 +180,10 @@ live doc wins; refresh a copy, never edit it (`docs/design-snapshots/README.md`)
 
 Every agent keeps `.claude/handoff/<PREFIX>.md` current: its working rules
 beyond this file, branch tips, runs in flight, register bookmarks and open
-work, most urgent first, in a few kB. Update it when a task ends, not only
+work, most urgent first, in a few kB, with detail in files under
+`.claude/handoff/<PREFIX>/` that it points to (`.claude/handoff/README.md`:
+a front page, detail and history, nothing capped or deleted; Daniel,
+2026-12-12). Update it when a task ends, not only
 before a compaction: nothing writes it for you. After every compaction the
 SessionStart hook in `.claude/settings.json` (`.claude/hooks/handoff.sh`)
 prints it, once the session-home skill (`.claude/skills/session-home/`) has
@@ -210,9 +213,12 @@ directory: one started earlier, or elsewhere, gets "agent type not found".
 Then spawn a general-purpose agent with the file's `model` and its body as
 the prompt, followed by the task; it works the same.
 
-The session compacts at 350k tokens (`autoCompactWindow` in
+The session compacts at its own agent's window, from
+`.claude/compact-windows.json` (Daniel, 2026-12-12: a window per agent),
+else that file's default, 350k (`autoCompactWindow` in
 `.claude/settings.json`; DA, 2026-10-30, set at 400k once every agent had a
-handoff; 350k since 2026-11-06, to keep the week's usage within its limit).
+handoff; 350k since 2026-11-06, to keep the week's usage within its limit);
+`tools/setup-session-home.py` installs it.
 None of `.claude/settings.json` or `.claude/agents/` reaches a session that
 runs from `/home/user` until the session-home skill installs it there;
 `tools/setup-session-home.py --check` says whether it has.

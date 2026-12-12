@@ -12,7 +12,10 @@ directory's .claude/ (--target, default $CLAUDE_PROJECT_DIR or /home/user):
   settings.json   the repo's settings, with each hook command that names
                   "$CLAUDE_PROJECT_DIR"/.claude/... pointed at --repo instead,
                   and env CLAUDE_CODE_AUTO_COMPACT_WINDOW set from the repo's
-                  autoCompactWindow. Keys the repo does not set are kept.
+                  autoCompactWindow: this agent's own, from
+                  .claude/compact-windows.json (its prefix found by the
+                  session id in the register roster), else that file's
+                  default. Keys the repo does not set are kept.
   agents          a link to <repo>/.claude/agents.
   ccv-setup.json  what was installed, from where, so --check can compare.
 
@@ -35,6 +38,8 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent))
 ap.add_argument("--target", default=os.environ.get("CLAUDE_PROJECT_DIR") or "/home/user")
 ap.add_argument("--check", action="store_true")
+ap.add_argument("--prefix", help="the agent whose window to install (default: this session's, from the roster)")
+ap.add_argument("--session", help="the session id to find in the roster (default: this session's)")
 a = ap.parse_args()
 
 repo = Path(a.repo).resolve()
@@ -59,6 +64,31 @@ for groups in want.get("hooks", {}).values():
         for h in g.get("hooks", []):
             if "command" in h:
                 h["command"] = repoint(h["command"])
+
+
+def session_prefix():
+    """This session's prefix: its id (--session, else the environment's) in
+    the register roster, found as .claude/hooks/handoff.sh finds it."""
+    sid = a.session or os.environ.get("CLAUDE_CODE_REMOTE_SESSION_ID", "")
+    sid = "session_" + sid.split("_", 1)[1] if "_" in sid else sid
+    for p in (os.environ.get("CCV_ROSTER", ""), repo / "docs/register/roster.json",
+              repo.parent / "custom-cuda-core/docs/register/roster.json"):
+        if p and Path(p).is_file():
+            try:
+                agents = json.loads(Path(p).read_text())["agents"]
+            except (OSError, ValueError, KeyError):
+                return None
+            return next((k for k, v in agents.items() if sid and v.get("session") == sid), None)
+    return None
+
+
+# Each agent's own window (.claude/compact-windows.json, Daniel 2026-12-12):
+# its prefix's value, else the file's default, else settings.json's.
+windows = repo / ".claude/compact-windows.json"
+prefix = a.prefix or session_prefix()
+if windows.is_file():
+    w = json.loads(windows.read_text())
+    want["autoCompactWindow"] = int(w.get("agents", {}).get(prefix, w["default"]))
 if "autoCompactWindow" in want:
     want.setdefault("env", {})["CLAUDE_CODE_AUTO_COMPACT_WINDOW"] = str(want["autoCompactWindow"])
 
@@ -95,6 +125,7 @@ if record["agents"]:
     agents.symlink_to(agents_src)
 (dot / "ccv-setup.json").write_text(json.dumps(record, indent=2) + "\n")
 print(f"setup-session-home: {dest} from {src}"
+      + (f", window {want['autoCompactWindow']} ({prefix or 'default'})" if "autoCompactWindow" in want else "")
       + (f"; {agents} -> {agents_src}" if record["agents"] else "")
       + ". The window and hooks apply from the next session start or compaction"
         " this version of Claude Code reloads at; the agents from the next start.")

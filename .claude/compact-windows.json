@@ -1,0 +1,5 @@
+{
+  "_doc": "Each agent's compaction window, in tokens (Daniel, 2026-12-12). tools/setup-session-home.py installs the agent's own value, found by its session id in docs/register/roster.json; an agent not listed takes default. Daniel sets the values. A change reaches a session when it reruns setup-session-home (the session-home skill).",
+  "default": 350000,
+  "agents": {}
+}
