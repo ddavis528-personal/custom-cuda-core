@@ -238,6 +238,7 @@ an alignment the tags do not give|m1_cy02h (stage 02) reads m2_cy03h (stage 03),
 no alignment declared|n1_cy02h's declared feedback reads give no alignment
 a bypass whose source is off the reader's path|offp_cy02h's declared bypass of o2_cy03h does not hold: o2_cy03h is not loaded, 1 register(s) back, from a register at offp_cy02h's stage 02 in its pipeline
 ...and its stage skip reported|offp_cy02h is at stage 02 but combinational logic over stage(s) 02,03
+a table bypass whose same-stage source is another pipeline's|offt_cy02h's declared bypass of otab_cy04h does not hold: otab_cy04h is not loaded, 2 register(s) back
 a bypass at an offset the tags do not give|wofs_cy02h (stage 02) reads w2_cy03h (stage 03), 1 stage(s) ahead, but its bypass is declared 2 ahead
 a stage-03 read in an if's condition|cnd_cy02h is at stage 02 but combinational logic over stage(s) 02,03
 WANT

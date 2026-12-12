@@ -681,10 +681,36 @@ def bypass_path(ddeps, flops, reader, read, ahead):
             nxt |= cone(ddeps, flops, ddeps.get(f, ()))[1]
         frontier = nxt
     on = [r for r in frontier if stage_of(r) and stage_of(r)[1] == sr[1] and stage_of(r)[2] == sr[2]]
-    if not on:
+    if not on and not stage_walk(ddeps, flops, read, sr, ahead):
         return ("%s is not loaded, %d register(s) back, from a register at %s's stage %02d "
                 "in its pipeline: the source is off the reader's path" % (read, ahead, reader, sr[2]))
     return None
+
+
+def stage_walk(ddeps, flops, read, sr, ahead):
+    """The same claim counted in stages, not registers (DI-208, IN
+    2026-12-12): a table is tagged with its writer's stage, so a table
+    written at stage N from stage N's own line register is still stage N's
+    copy. Walk back through the registers each is loaded from, in the
+    reader's pipeline only, each hop advancing no stage or exactly one, and
+    `ahead` advances in all: True when the walk reaches a register at the
+    reader's stage."""
+    sx = stage_of(read)
+    if not sx or sx[1] != sr[1]:
+        return False
+    seen, todo = {read}, [read]
+    while todo:
+        f = todo.pop()
+        sf = stage_of(f)[2]
+        if sf == sr[2]:
+            return True
+        for g in cone(ddeps, flops, ddeps.get(f, ()))[1]:
+            sg = stage_of(g)
+            if (g not in seen and sg and sg[1] == sr[1] and sr[2] <= sg[2]
+                    and sf - sg[2] in (0, 1)):
+                seen.add(g)
+                todo.append(g)
+    return False
 
 
 def dep_graph(src):
@@ -797,6 +823,7 @@ def always_blocks(src):
         body = rest[:nxt.start()] if nxt else rest
         out.append((kind, clk, body, line_of(src, m.start()), m.start()))
     return out
+
 
 
 def _stmt_end(t, i):
