@@ -37,12 +37,24 @@ state and TI's handover list: search it, don't read it whole).
 
 - `/home/user/in-formal`: gates run here; `/home/user/in-handoff`: edits
   are made here while a gate runs. Both on ccr-3b6f25a5-rzr9cy.
-- Pushed: 7f2029b99 (toolchain fast-fail, pca_rtl, scope-report, map
-  fixes), 74d1b2335 (route, reach). 4cebc89ee (gate-summary reads a job
-  log) gating in in-formal.
+- Pushed: 74d1b2335 (route, reach), 4cebc89ee (gate-summary reads a job
+  log), 7beb248fb (DI-208: a declared bypass counts stages). Committed,
+  not yet gated: 2e7bb0618 (CCV-L31), backed up on gate-scratch/IN-v95.
 
 ## Open work, most urgent first
 
+0. CCV-L31 (Daniel, 2026-12-12: no wire or reg; declaration and
+   assignment separate). 2e7bb0618: the rule, rtl/v95-ratchet.json (924
+   entries, shrink-only), tools/split-decl-init.py, check-1d controls,
+   style guide. Before pushing: the per-module equivalence check of the
+   rewrite (scratchpad eqm.py, old tree vs scratchpad/conv, 61 modules;
+   dcu_bstm passed) and a mutant control for it. Then gate-push (lint
+   changed: the full gate), then IN-40: each owner (WI 250, RI 186, MI 98,
+   DI 70, TI 103 + the three macro-body wires in rtl/include/ccv_assert.svh,
+   PI 31) runs the rewrite and retags what CCV-L23 then flags: 10 in
+   rau_admit/rau_intake (WI), w_cc08h in dcu_bstm (DI). The held lint fix
+   (an always body swallowing later declarations) lands as files convert;
+   its initialiser-reading half is dropped (scratchpad lint-rtl-full.py).
 1. Token use (Daniel, 2026-12-12): tiers, register ref/, CLAUDE.md gate
    and rules moves, per-agent windows (.claude/compact-windows.json) and
    the README's "Working efficiently" habits are pushed (f60e924bb,
@@ -101,4 +113,4 @@ state and TI's handover list: search it, don't read it whole).
   48943929079, Verify 2 h 52 min) and published synth-cache-d9f2993be.
 - check-detach's bg-run claim fixes (aec209c90, bf12ca8c2) are pushed
   (888a1f8ed) and reach release at the next sweep.
-- IN tab: IN-38 is the newest row (rev 31).
+- IN tab: IN-39 (Re DI-208, DI rung) is the newest row (rev 32).
