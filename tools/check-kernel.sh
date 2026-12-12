@@ -2795,6 +2795,27 @@ elif ! grep -q "^CHECK rau: [0-9]* migrations in flight, past CCV_RAU_MIG_MAX" "
 else
   say "AR 457/DA rev 139: concurrent RAU, occmo3" "PASS (vadd6: by_occupancy=$(cover "$ocm" occmo3_by_occupancy) overlap=$(cover "$ocm" rau_mig_overlap); MIG_MAX=1: cap=$(cover "$ocm1" rau_mig_cap); $ock: declined=$(cover "$ocs" occmo3_declined); rau-mig-over-cap caught)"
 fi
+# PCA's control pca-interleave (WA's test plan A2; PI 774980f5): a restore's
+# row 16 is held while the next restore's rows go out, so two restores'
+# rows interleave on ccv_pca_rcu_mig. RCU refuses a row of another warp
+# before the restoring warp's predicate row (RA-28 (b)); which message
+# catches it is TI's (RI-85 (16)). It needs restores queued behind each
+# other: stream at latency 1000 under WI's RAU model at the defaults (the
+# stub declines stream's triggers). The clean run's claim is no interleave
+# and no GPR mismatch; its OOE V-64 reports under concurrent migration are
+# OI's (OA 605 (4)), not this control's.
+ilv="$B/kernel_stream_rau-model.log"; ilvb="$B/kernel_stream_pca-interleave.log"
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_IMPL=model CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ilv" 2>&1
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_IMPL=model CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 --break pca-interleave >"$ilvb" 2>&1
+ilvre='^CHECK rcu: restore of warp [0-9]*: a row of warp [0-9]* before its predicate row'
+n0=$(grep -c "$ilvre" "$ilv"); n=$(grep -c "$ilvre" "$ilvb")
+if [ "$(field "$ilv" finished)" != 1 ] || [ "$(field "$ilv" gpr_mismatch)" != 0 ] || [ "$n0" != 0 ]; then
+  bad "stream, RAU model, latency 1000: no interleave" "$(grep '^KERNEL' "$ilv"); $n0 interleaved rows"
+elif [ "$n" -gt 0 ]; then
+  say "--break pca-interleave: RCU refuses the row" "PASS ($n rows; clean run none)"
+else
+  bad "--break pca-interleave" "interleaved restore rows went unnoticed: $(grep '^KERNEL' "$ilvb")"
+fi
 # MA-25: DCU's per-bank credits. MIU holds CCV_DCU_BANK_QDEPTH entry credits
 # and CCV_DCU_BANK_STDATA store-data credits a bank, sends a lookup only with
 # its entry credit and a store only with both, and DCU returns them on
