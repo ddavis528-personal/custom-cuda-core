@@ -601,6 +601,24 @@
    "by": "MI",
    "date": "2026-12-05",
    "credit": true
+  },
+  {
+   "module": "miu_rec",
+   "rule": "CG-3",
+   "target": "ld_q_cm02h",
+   "floor_pct": {
+    "idle": 72,
+    "medium": 80,
+    "high": 78
+   },
+   "measured_pct": {
+    "idle": 74,
+    "medium": 82,
+    "high": 80
+   },
+   "why": "Each record's leaders (160 flops a record, LW x NL), under the record's one enable: its free, a mark that names it, or the reset. A mark that names the same {record, L} again, a re-ask's pick of L's lanes after a failure at A1 or A2, rewrites leaders that already hold L, so it is an enabled cycle that changes nothing: record 5 changes on 17 of 23 enabled cycles in idle (74%; six repeat marks), 82% and 80% at worst in medium and high, every other record 80% or more. Since rec_tb's echo took the generated rob_tag's 64 bits (ebc0d7c95) the stimulus moved record 5 from 75% to 74%. Skipping a repeat needs the mark's lanes held to the last mark's (32 bits a record, and its compare puts the enable cone past 8 NGD), and a per-record marked-since-free bit was tried and saved no cycle (no free of an unmarked record enables in the bench). Floors 2 under the lowest slice in each scenario.",
+   "by": "MI",
+   "date": "2026-12-12"
   }
  ]
 }
