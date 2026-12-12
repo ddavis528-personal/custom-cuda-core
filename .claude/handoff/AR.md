@@ -115,7 +115,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through, 12-12): AR 511, TI 766, OA 634, OI 545,
-  IS 216, RA 213, RI 136, CP 169, MA 523, DA 144, Conventions 24, MI 206,
+  IS 217, RA 213, RI 136, CP 169, MA 523, DA 144, Conventions 24, MI 206,
   DI 223, WA 136, WI 93, PI 28, SW 20, IN 18 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
@@ -162,6 +162,8 @@ Credit rules (TI-49):
   INFLIGHT/RESERVE cap (not blocking). The CRU tab has "DCU config access".
   MA raised MA-72 (TI) and MA-73 (IS); re-priced after a model leak fix
   (stream -36/-65/-69%; S1 fills from MLC +24%, accuracy 72%).
+  IS O-96 (Daniel, IS's session): knob reach is host-only, dcu_pf_sel and
+  dcu_pf_data on CRU's host side of the CSR fabric; CRU tab and PF-62 say so.
   Watch MA-71 (gemv-128 MIU forward-progress CHECKs at latency 1000 with the
   prefetcher on): it gates the RTL default and sign-off. Move PF-62 to
   adopted with the commit that builds it.

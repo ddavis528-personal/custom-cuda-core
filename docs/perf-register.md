@@ -2438,7 +2438,13 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   `ccv_cru_dcu_cfg` (op, addr 6, wdata 32) and `ccv_dcu_cru_cfg_rsp`
   (rdata 32). One access is outstanding at a time, so no credits; both
   payloads come from flops. Software reaches it through an indirect pair of
-  privileged CSRs (select, data), proposed for IS.
+  privileged CSRs (select, data), proposed for IS. **Superseded by ISA
+  O-96** (compiler 7d1ca9e, ISA §5.11; Daniel in IS's session: "Host-only
+  (Recommended)"): software reach is host-only. The pair is `dcu_pf_sel`
+  and `dcu_pf_data`, two CRU registers on the core's configuration fabric
+  (addresses in Q-59's register map, not the ISA). No instruction reaches
+  them, since the counters count across contexts. A setting changes timing
+  only, never a result.
 - **Priced (MA's response to AR 509-510; model sim/dcu/dcu_pf.h, MA's
   dc591a4f8, hooked into DI's dcu_core by docs/ma-70/dcu-pf-hook.patch):**
   - Off matches the unmodified build exactly, in cycles and checks, at every
@@ -2507,8 +2513,8 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   - A write to 0x00-0x03 clears the table and the queues.
 - **Decided (DA rev 144):** Daniel adopted it ("Adopt, MA-71 must close"),
   enabled at reset ("Enabled at reset"). MA raises the TI row (the
-  parameters and the two cfg channels) and the IS row (the indirect CSR
-  pair). AR wrote the CRU side (CRU tab, "DCU config access"). The RTL
+  parameters and the two cfg channels, MA-72) and the IS row (MA-73, now
+  O-96: host-only). AR wrote the CRU side (CRU tab, "DCU config access"). The RTL
   default and sign-off wait on MA-71: if it is a latent MIU re-ask
   starvation, MIU is fixed; if the prefetcher causes it, dcu_pf changes and
   the defaults are re-priced. It moves to adopted with the commit that
