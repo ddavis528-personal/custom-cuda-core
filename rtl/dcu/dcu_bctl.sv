@@ -2333,9 +2333,9 @@ module dcu_bctl #(
     rsn_cc04h = wwo_cc04h & {WAYS{rhv_cc04h && psame(wsp_q_cc04h, fsd_cc03h)}};
     vsn_cc04h = 1'b0;
     for (int f = 0; f < NFW; f++) begin
-      if (rk_cc04h[f] && !vn_cc04h[f] && psame(spe_cc04h[f], fsd_cc03h))
+      if (rk_cc04h[f] && !vn_cc04h[f] && (snp_cc04h[f] ? psame(fsp_q_cc04h, fsd_cc03h) : psame(sp_q_cc04h[f], fsd_cc03h)))
         rsn_cc04h = rsn_cc04h | rwo_cc04h[f];
-      vsn_cc04h = vsn_cc04h || (rk_cc04h[f] && vn_cc04h[f] && psame(spe_cc04h[f], fsd_cc03h));
+      vsn_cc04h = vsn_cc04h || (rk_cc04h[f] && vn_cc04h[f] && (snp_cc04h[f] ? psame(fsp_q_cc04h, fsd_cc03h) : psame(sp_q_cc04h[f], fsd_cc03h)));
     end
     for (int g = 0; g < NFW; g++) begin
       rsc_cc04h[g] = wwo_cc04h & {WAYS{rhv_cc04h && (snp_cc04h[g] ? pwf_cc04h : pws_cc04h[g])}};
