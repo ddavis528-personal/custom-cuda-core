@@ -29,16 +29,18 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## Next, in order (WI tab rev 96, 2026-12-11)
-- NOW (WI tab rev 104): WA rev 145 ruled no ratchet; two-cycle pick (2) is
-  the direction, model cost first. Model knob CCV_RAU_PICK_STAGES=2 (1c800e015,
-  soak-pick). Posted re:WI-65 (11) (WA notified): S1/cm32/cm128/atomkill/
-  contend pass; stream +12.4% fails the rule = loss of D's occmo3 alignment
-  (DECISION_LAT=2 alone +15%; P2 below n=0). Stale unreachable in the model
-  (0 stale, 16 seeds): pick-no-stale not a control yet; asked WA. WAIT for
-  ruling, then task 17 (D RTL with two-cycle pick + bench). Runs: $S/g14
-  (g14.sh, g14tab.py). D proto: $S/g5 (mkp.py = v45); repo dproto/D-plan.md.
-  Inputs over 12 need budget pairs with senders, listed when files are written.
-  Bookmarks: WA 145, WI 104. While waiting: WI-66 fallbackCount, CG fixes.
+- NOW (WI tab rev 105): WA rev 147 ACCEPTED the two-cycle pick; stream's
+  +12.4% vs D withdrawn as D's alignment (RAU tab prices vs n=0). Done: model
+  CCV_RAU_PICK_STAGES=2 (1c800e015), control pick-no-hold caught by soak-pick
+  (0 stale asserted; ad0619d26); occmo3_declined still reached on lnorm1 (75)
+  under P2, stream 0 -> raise TI row to move check-kernel's stream occmo3 check
+  to lnorm1 when defaults move. Answered re:WI-65 (12). NEXT = task 17: D RTL
+  of rau_ctx with the two-cycle pick (stage 1 registers per-kind mins + free
+  slot + held-out last candidates; stage 2 credits/selects AND current
+  eligibility), CCV_MUT_PICK_NO_HOLD, bench 0 mismatches + stale 0, then
+  check-ngd <= 25 (outputs/inputs within budgets; inputs over 12 need budget
+  pairs listed with senders). WA writes the RAU tab after. Cost runs $S/g14.
+  D proto $S/g5 (mkp.py v45). Bookmarks: WA 147, WI 105.
 - WA rev 142/143 (re:WI-65 (7),(8); verbatim $S/wa142-143.txt; bookmark WA 143):
   TAKE (ii): one-level static-priority grants over wants (FR>AC>PK on ooe_alloc;
   DT/FB>SF>AC>AD on syu_alloc; FN dir-1 > MG). Conditions: (a) model same in
