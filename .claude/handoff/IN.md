@@ -43,13 +43,17 @@ state and TI's handover list: search it, don't read it whole).
 ## Open work, most urgent first
 
 1. Token use (Daniel, 2026-12-12): tiers, register ref/, CLAUDE.md gate
-   move and per-agent windows pushed (f60e924bb). IN-35 asks every agent
-   to tier its own handoff at its sweep after the next SWEEP (no notice).
-   Waiting on Daniel: window values (proposed SW 120k; AR OA MA WA RA IS
-   RH 150k; implementers, CP, IN 200k, each once its handoff is tiered)
-   and moving CLAUDE.md's design-rule paragraphs to a pointer. Proposed
-   next: one script in place of the O(N²) weekly ping, a register router,
-   idle architects off daily sweeps.
+   and rules moves, per-agent windows (.claude/compact-windows.json) and
+   the README's "Working efficiently" habits are pushed (f60e924bb,
+   dd096be57, f96ad2c24). IN-35 asks every agent to tier its own handoff
+   at its sweep after the next SWEEP (no notice). Track it daily (Daniel):
+   the daily task's step 5 runs .claude/hooks/handoff-sizes.py on
+   origin/release and reports the change against
+   /home/user/in-handoff-sizes.txt. After each IN push, fast-forward
+   /home/user/custom-cuda-core (the hook's checkout) so the hook prints
+   this front page. Proposed next, not approved: one script in place of
+   the O(N²) weekly ping, a register router, idle architects off daily
+   sweeps.
 2. MI-192 and DI-197 answered (IN-34). When MI's 80-record miu_rec unit
    lands: heavy-units listing and a lower-memory write_blif route.
 3. CCV-L30: 25 entries left (23 OI ooe, 2 DI dcu_rarb, DI's ab1df9c41 not
