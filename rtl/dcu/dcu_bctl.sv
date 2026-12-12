@@ -93,8 +93,11 @@
 // its own lane at D2 (sal, the lead; sav, srid, sslot), for dcu_rarb.
 // The lead compare (lblk) holds a lead behind any older same-set store:
 // one queued (any entry), parked (pq), at D1 or D2, at its read's G or G+1,
-// or booked in bord (bkl, bks); bctl_lead_order asserts it, and the
-// CCV_CTL_BCTL_LEAD_BYPASS control (lead_bypass) drops the queue's term.
+// or booked in bord (bkl, bks); bctl_lead_order asserts it on what
+// answers, and the CCV_CTL_BCTL_LEAD_BYPASS control (lead_bypass) drops the
+// queue's term. The compare is flopped (lbk; DI-190 (A), MA rev 516): a
+// held lead takes its D0 access and is cancelled at D1, answering nothing
+// (bctl_store_no_answer's hl term) and waiting as a loser with no store bit.
 // The G+1 terms (sgv, sga) are the bank's own-stage state, as the queue is.
 // The head's store terms and the booked write's grant are the next
 // increments.
@@ -752,6 +755,8 @@ module dcu_bctl #(
   // This cycle's access: whose it is (one-hot, or none) and, for all but a
   // new lookup's, its {set, way}; its answer's req_id and slot.
   (* keep *) logic gn_q_cc04h;     // the new lookup (D1 this cycle)
+  logic lbk_q_cc04h;               // its order compare, flopped (DI-190 (A)): held, it answers nothing
+  logic hl_q_cc04h;                // a held lead at D2 (bctl_store_no_answer's twin term)
   // The grants' copies for the SRAM's address and ce (keep; NGD-7).
   (* keep *) logic gno_q_cc04h, gqo_q_cc04h, gro_q_cc04h, gxo_q_cc04h;
   // dcu_fix's request: its lead flopped, then its payload captured and held
@@ -993,7 +998,9 @@ module dcu_bctl #(
                       (sgv_q_cc04h && sga_q_cc04h[WWY +: WR] == set_cc02h) ||
                       (bkl_cc04h[0] && bks_cc04h[0 +: WR] == set_cc02h) ||
                       (bkl_cc04h[1] && bks_cc04h[WR +: WR] == set_cc02h);
-  assign lvc_cc04h = lv_cc02h && !pcap_cc04h && !lblk_cc04h;
+  // DI-190 (A), MA rev 516: the compare is flopped (lbk), never in this
+  // cycle's decision; a held lead takes its access and is cancelled at D1.
+  assign lvc_cc04h = lv_cc02h && !pcap_cc04h;
   assign wvc_cc04h = wv_cc04h && !pcap_cc04h;
   // The arbitration: the next cycle's access, if this one's is not real.
   logic bf_cc04h;
@@ -1106,9 +1113,11 @@ module dcu_bctl #(
       lko_cc04h[e] = qin_cc04h[e] && kq_q_cc04h[e] && qa_q_cc04h[e][WWY +: WR] == set_q_cc03h;
   end
   // A store lead's kept access answers nothing: at D2, sal (its kind) and
-  // the lead's answer never meet (MA rev 515 (i)).
-  `CCV_ASSERT(bctl_store_no_answer, !(sal_q_cc04h && (wn_q_cc04h || aown_q_cc04h)))
-  `CCV_ASSERT(bctl_lead_order, !(gn_q_cc04h && !drop_q_cc03h &&
+  // the lead's answer never meet (MA rev 515 (i)); nor does a lead the order
+  // compare held (hl, DI-190 (A)).
+  `CCV_ASSERT(bctl_store_no_answer, !((sal_q_cc04h || hl_q_cc04h) && (wn_q_cc04h || aown_q_cc04h)))
+  // The order on what answers (MA rev 516 (i)): a held lead keeps its access.
+  `CCV_ASSERT(bctl_lead_order, !(gn_q_cc04h && !lbk_q_cc04h && !drop_q_cc03h &&
               (|lko_cc04h || (pq_q_cc04h && kp_q_cc04h && pa_q_cc04h[WWY +: WR] == set_q_cc03h))))
   `CCV_ASSERT(bctl_qp_gated, qp_en_cc04h || (qh_nx_cc04h == qh_q_cc04h && qhs_nx_cc04h == qhs_q_cc04h &&
               qha_nx_cc04h == qha_q_cc04h && qt_nx_cc04h == qt_q_cc04h && qn_nx_cc04h == qn_q_cc04h))
@@ -1116,6 +1125,7 @@ module dcu_bctl #(
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       gn_q_cc04h <= 1'b0;
+      lbk_q_cc04h <= 1'b0;
       gno_q_cc04h <= 1'b0;
       gqo_q_cc04h <= 1'b0;
       gro_q_cc04h <= 1'b0;
@@ -1153,6 +1163,7 @@ module dcu_bctl #(
       hn_q_cc04h <= 1'b0;
     end else begin
       gn_q_cc04h <= tn_cc04h;
+      lbk_q_cc04h <= lblk_cc04h;
       gno_q_cc04h <= tn_cc04h;
       gqo_q_cc04h <= tq_cc04h;
       gro_q_cc04h <= tr_cc04h;
@@ -1179,16 +1190,17 @@ module dcu_bctl #(
       gx_q_cc04h <= tx_cc04h;
       // A store lead keeps its access but answers nothing (DI-189 (5), MA rev
       // 515): its D3 data is dropped by its kind, and only its ack leaves, on
-      // the ack lane (sal, sav).
-      wn_q_cc04h <= gn_q_cc04h && !drop_q_cc03h && (SANS || !st_cc03h);
-      lq_q_cc04h <= v_cc03h && (!gn_q_cc04h || st_cc03h) && !drop_q_cc03h;
+      // the ack lane (sal, sav). A lead the order compare held (lbk) is
+      // cancelled the same way, a loser with no store bit (DI-190 (A)).
+      wn_q_cc04h <= gn_q_cc04h && !drop_q_cc03h && (SANS || !st_cc03h) && !lbk_q_cc04h;
+      lq_q_cc04h <= v_cc03h && (!gn_q_cc04h || st_cc03h || lbk_q_cc04h) && !drop_q_cc03h;
       pq_q_cc04h <= (lh_cc04h && !popl_cc04h) || lhs_cc04h;
       ts_q_cc04h <= ts_q_cc04h + 1'b1;
       tsa_q_cc04h <= tsa_q_cc04h + 1'b1;
       tsb_q_cc04h <= tsb_q_cc04h + 1'b1;
       oq_q_cc04h <= (gq_q_cc04h && !gwk_q_cc04h) || gr_q_cc04h;   // a store read answers nothing
-      avl_q_cc04h <= (gq_q_cc04h && !gwk_q_cc04h) || gr_q_cc04h || (gn_q_cc04h && !drop_q_cc03h && (SANS || !st_cc03h));
-      aown_q_cc04h <= gn_q_cc04h && !drop_q_cc03h && (SANS || !st_cc03h);
+      avl_q_cc04h <= (gq_q_cc04h && !gwk_q_cc04h) || gr_q_cc04h || (gn_q_cc04h && !drop_q_cc03h && (SANS || !st_cc03h) && !lbk_q_cc04h);
+      aown_q_cc04h <= gn_q_cc04h && !drop_q_cc03h && (SANS || !st_cc03h) && !lbk_q_cc04h;
       pu_q_cc04h <= (wn_q_cc04h || lq_q_cc04h) && hit_cc04h;
       hn_q_cc04h <= popq_cc04h || popp_cc04h || x4_q_cc04h || (wnd_cc04h && !ga_en_cc04h);
     end
@@ -1587,7 +1599,7 @@ module dcu_bctl #(
   assign av_nx_cc04h = oq_q_cc04h || (wn_q_cc04h && hit_cc04h && !mpr_cc04h && !dst_cc04h);
   wire ow_en_cc04h = rst_r01h || |ow_q_cc04h || er_q_cc04h || gq_q_cc04h ||
                      wn_q_cc04h || d3p_q_cc04h || rg2_q_cc04h ||
-                     oq_q_cc04h || av_q_cc04h || v_cc03h || sal_q_cc04h || sav_q_cc04h;
+                     oq_q_cc04h || av_q_cc04h || v_cc03h || sal_q_cc04h || sav_q_cc04h || hl_q_cc04h;
   always_ff @(posedge dcu_core_clk) begin
     if (ow_en_cc04h) begin
       if (rst_r01h) begin
@@ -1596,8 +1608,10 @@ module dcu_bctl #(
         av_q_cc04h <= 1'b0;
         sal_q_cc04h <= 1'b0;
         sav_q_cc04h <= 1'b0;
+        hl_q_cc04h <= 1'b0;
       end else begin
         sal_q_cc04h <= st_cc03h;
+        hl_q_cc04h <= gn_q_cc04h && lbk_q_cc04h && v_cc03h && !drop_q_cc03h && !st_cc03h;
         sav_q_cc04h <= lq_q_cc04h && kd2_q_cc04h && hit_cc04h;
         ow_q_cc04h <= ow_nx_cc04h;
         er_q_cc04h <= er_nx_cc04h;

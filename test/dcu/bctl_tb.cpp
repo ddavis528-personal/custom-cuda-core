@@ -115,6 +115,7 @@ struct Look {
   bool valid = false;
   unsigned slot = 0, set = 0, rid = 0, line = 0, fold = 0;
   bool drop = false, hit = false, won = false, anym = false;
+  bool held = false;            // DI-190 (A): granted, but the order compare held it (cancelled at D1)
   unsigned way = 0, pway = 0;   // indices (pway valid when anym)
   uint64_t pa = 0;              // the line, PA[47:7]
   unsigned coh = 0, op = 0;
@@ -760,7 +761,7 @@ struct Bench {
     // dcu_bord: its bookings live from G + 2 to W = G + 5; bk when fewer
     // than two writes would be live from the next cycle's G + 2 (now and
     // then not, as its other terms would hold it).
-    while (!books.empty() && books.front().first + 5 < c) books.pop_front();
+    while (!books.empty() && books.front().first + 6 < c) books.pop_front();
     {
       unsigned live = 0, kl = 0, ks = 0, ahead = 0;
       for (const auto &b : books) {
@@ -910,9 +911,11 @@ struct Bench {
     }
 
     // A store keeps a granted lead's access, a read nobody uses, and waits
-    // as a loser (DI-189 (5)).
+    // as a loser (DI-189 (5)); so does a lead the order compare held, a
+    // loser with no store bit (DI-190 (A)).
     const bool st2 = l2v && l2.op == 2;
-    const bool wn2 = l2v && l2.won && !l2.drop && !st2, lq2 = l2v && (!l2.won || st2) && !l2.drop;
+    const bool kp2 = st2 || (l2v && l2.held);
+    const bool wn2 = l2v && l2.won && !l2.drop && !kp2, lq2 = l2v && (!l2.won || kp2) && !l2.drop;
     // DI-42: its D0 (c - 2) in the margin of a fill's fold write to its set.
     bool mg2 = false;
     if (l2v && !nomargin) {
@@ -966,7 +969,9 @@ struct Bench {
       blk = blk || (c >= 1 && l1.valid && !l1.drop && l1.op == 2 && l1.set == s0);
       blk = blk || (G.k == GK::Wait && G.st && G.addr >> kWWY == s0);
       blk = blk || (prevSt && prevSga >> kWWY == s0);
-      for (const auto &b : books) blk = blk || (b.first + 2 <= c && c <= b.first + 5 && b.second == s0);
+      // bkl and bks flopped in dcu_bctl (DI-190 (C)): a booking is seen
+      // from G + 3 to W + 1 there, and from G + 2 by bctl's own G + 2 term.
+      for (const auto &b : books) blk = blk || (b.first + 2 <= c && c <= b.first + 6 && b.second == s0);
     }
     Grant n;
     bool popped = false;
@@ -980,8 +985,7 @@ struct Bench {
     // The park's cap stops the reads that could park: the aged head, the
     // new lookup (a loser then) and the waiter; the re-read, dcu_fix and
     // the fills go regardless (MA rev 461 (2)).
-    const bool agedC = aged && !capNow, l0vC = l0v && !capNow && !blk, candC = candOk && !capNow;
-    if (l0v && !capNow && blk) ++cov["lead_order_block"];
+    const bool agedC = aged && !capNow, l0vC = l0v && !capNow, candC = candOk && !capNow;
     if (!busy && capNow) ++cov[aged ? "cap_stop_aged" : l0v ? "cap_stop_new" : candOk ? "cap_stop_wait" : "cap_idle"];
     if (!busy) {
       // The fills' writes waiting now: the oldest held, else the oldest.
@@ -1057,7 +1061,8 @@ struct Bench {
       } else if (l0vC) {
         n = Grant{GK::New, 0, 0, 0, false};
         L[c].won = true;
-        ++cov["new"];
+        L[c].held = blk;
+        ++cov[blk ? "lead_order_block" : "new"];
       } else if (mp && flat) {
         n = Grant{GK::RR, l2.set << kWWY | l2.way, l2.rid, l2.slot, false};
         n.ln = int(l2.line);

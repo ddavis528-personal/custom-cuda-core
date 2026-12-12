@@ -55,6 +55,20 @@ A0. All on main (backup gate-scratch/DI-main), UNGATED, 10+ commits since
    ORDER_FIFO 1, ORDER_LATE 1), full run-rtl.sh, one scoped gate.
    Owed: ack-lane-collide control with rarb's side; DI-189 (7) wording fix.
    Per-slot compare tried (31.3, worse): $S/perslot.patch.
+   MA RULED DI-190 (rev 516): A+C, B not needed. (i) a held lead cancelled
+   at D1 answers nothing (like a store lead's kept access), goes to the FIFO
+   as loser; cancel/pointers/fill yield from bctl's own flops (CG-5);
+   bctl_store_no_answer covers both (or a twin); bctl_lead_order on what
+   answers; lead_bypass must still fail. (ii) bkl/bks flopped in bctl, bord
+   terms widened G+2, bk a cycle ahead in bord from bord's flops; assertion
+   flopped view never under-blocks (granted store write inside the widened
+   window) + control dropping G+2 must fail. (iii) check-ngd <=25 fanout
+   counted for bctl AND bord incl. the 24 groups over (qha, qt, qn, aged,
+   hnw, PLRU, victim) before building on it; else back to MA. (iv) model
+   defaults ORDER_FIFO 1, ORDER_SET 1, ORDER_LATE 1, ORDER_STALE 0,
+   ST_READY 2 (0 forms stay knobs). (v) DI-189 (7) 'cancel'->'kept access'.
+   Push row names the worst S1 kernel (+0.35%). DI-191 (rev 236, .364719)
+   answered MA-70: MA hosts dcu_pf.cpp, DI reviews the hook.
 A0b. dcu_prb (3d) COMMITTED d8fe87570 (in the same ungated bundle): bench
    (seeds), controls nodirty/fixed/nofw fail, untaken caught by
    prb_done_in_bank; cg 17/27.2 F taken, ngd 20.2/10.8 clean, lint clean.

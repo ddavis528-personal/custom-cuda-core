@@ -127,6 +127,17 @@ control() {   # unit, control, bench options...: the bench must fail with mismat
     say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
   fi
 }
+# A control build or option the bench must fail with an assertion's name.
+asserts() {   # name, unit, assertion, bench options...
+  local n=$1 u=$2 a=$3; shift 3
+  if test/dcu/cg-build.sh "$u" "$B/$u" >"$B/$u.build.log" 2>&1 &&
+     ! "$B/$u/tb" "$@" >"$B/$u.$n.log" 2>&1 &&
+     grep -q "$a failed" "$B/$u.$n.log"; then
+    say "$u control $n" "caught"
+  else
+    say "$u control $n" "NOT CAUGHT ($B/$u.$n.log)"; fail=1
+  fi
+}
 bench dcu_cap test/dcu/cg-build.sh dcu_cap "$B/dcu_cap" -- "$B/dcu_cap/tb"
 for seed in 1 2; do
   bench "dcu_wake seed $seed" test/dcu/cg-build.sh dcu_wake "$B/dcu_wake" -- "$B/dcu_wake/tb" --seed $seed
@@ -162,9 +173,11 @@ test/dcu/cg-build.sh dcu_bctl_nst "$B/dcu_bctl_nst" >"$B/dcu_bctl_nst.build.log"
 control dcu_bctl_nst nostale +ccv_assert_off=1
 # The stale window W alone in the RTL and the model, where dcu_btag writes
 # the tag at W+1 (DI-72): a lookup reads its old tag at W+1, and the access
-# check must catch it.
+# check must catch it (the assertions off: since a held lead keeps its
+# access, DI-190 (A), bctl_snap_wait names it first, its own control below).
 test/dcu/cg-build.sh dcu_bctl_nrw "$B/dcu_bctl_nrw" >"$B/dcu_bctl_nrw.build.log" 2>&1
-control dcu_bctl_nrw narrow
+control dcu_bctl_nrw narrow +ccv_assert_off=1
+asserts narrow dcu_bctl_nrw bctl_snap_wait --control narrow
 # Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
 # spare read marks its set, and the extra relooks must show against the model
 # (under flood, where spare reads are many; the assertions off, as
@@ -181,22 +194,7 @@ control dcu_bctl_vhp victim_hit_parks
 # fix's row after its read makes its granted write a read; ignored, the
 # bench's model of dcu_bctl's fix payload must catch it.
 test/dcu/cg-build.sh dcu_bctl_fnk "$B/dcu_bctl_fnk" >"$B/dcu_bctl_fnk.build.log" 2>&1
-# Since the store path's kept access, bctl_outcome_d3 stops the run before
-# its mismatches are counted: the bench's check runs with the assertions
-# off, and the assertion's own catch is a control beside it.
-control dcu_bctl_fnk fixnokill +ccv_assert_off=1
-asserts fixnokill dcu_bctl_fnk bctl_outcome_d3 --control fixnokill
-# A control build or option the bench must fail with an assertion's name.
-asserts() {   # name, unit, assertion, bench options...
-  local n=$1 u=$2 a=$3; shift 3
-  if test/dcu/cg-build.sh "$u" "$B/$u" >"$B/$u.build.log" 2>&1 &&
-     ! "$B/$u/tb" "$@" >"$B/$u.$n.log" 2>&1 &&
-     grep -q "$a failed" "$B/$u.$n.log"; then
-    say "$u control $n" "caught"
-  else
-    say "$u control $n" "NOT CAUGHT ($B/$u.$n.log)"; fail=1
-  fi
-}
+control dcu_bctl_fnk fixnokill
 # The lead's same-set order (DI-189 (1), MA rev 513 (iii)): the compare
 # skips the hit FIFO (bord-lead-bypass), so a lead takes the bank past an
 # older store of its set: the bench's model (the assertions off) and
