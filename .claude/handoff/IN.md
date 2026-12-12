@@ -37,8 +37,9 @@ state and TI's handover list: search it, don't read it whole).
 
 - `/home/user/in-formal`: gates run here; `/home/user/in-handoff`: edits
   are made here while a gate runs. Both on ccr-3b6f25a5-rzr9cy.
-- Gate of 7f2029b99 (toolchain fast-fail, pca_rtl, scope-report, map
-  fixes) in flight in in-formal; the route/reach commit follows it.
+- Pushed: 7f2029b99 (toolchain fast-fail, pca_rtl, scope-report, map
+  fixes), 74d1b2335 (route, reach). 4cebc89ee (gate-summary reads a job
+  log) gating in in-formal.
 
 ## Open work, most urgent first
 
@@ -56,8 +57,9 @@ state and TI's handover list: search it, don't read it whole).
    weekly pings (IN alone, Fridays; register ref/ping.md), and `notice.py
    route` is SW's last sweep step (ref/route.md), after which every agent
    but SW and IN deletes its daily task. Rows: one for SW (ring) to adopt
-   the route once SWEEP-8 carries it; one for all (no ring) to delete
-   their timers once SW's tab shows the route running. IN is the route's
+   the route once SWEEP-8 carries it (IN-37, SW rung); one for all (IN-38,
+   no ring) to delete their timers once SW's tab shows the route running.
+   Track IN-38's answers at the daily read. IN is the route's
    fallback (two days with none while IN was active: run it with
    --state /home/user/in-route.json). First reach (2026-12-12): IS's
    compiler branch names no session for IN; OI's pushed branch (12-06)
@@ -99,4 +101,4 @@ state and TI's handover list: search it, don't read it whole).
   48943929079, Verify 2 h 52 min) and published synth-cache-d9f2993be.
 - check-detach's bg-run claim fixes (aec209c90, bf12ca8c2) are pushed
   (888a1f8ed) and reach release at the next sweep.
-- IN tab: IN-33 is the newest row (rev 26).
+- IN tab: IN-38 is the newest row (rev 31).
