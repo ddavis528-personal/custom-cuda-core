@@ -390,6 +390,12 @@ tab, not a copy. In outline:
       CONC = 0 bench (re:WI-65 (4)-(5), WA rev 139; 587c32a1e).
     - `CCV_MUT_NO_RESERVE` (rau_ctx): a demotion reserves no PCA place;
       assertion `rsv_rows` catches it (same rows).
+    - `CCV_MUT_PICK_NO_HOLD` (rau_ctx, with the two-cycle pick,
+      `CCV_RAU_PICK_STAGES` = 2): the pick's second stage does not hold
+      its first stage's choice against an eligibility change between the
+      two, so a stale pick sends. The stale-pick assertion catches it; the
+      model's control pick-no-hold (WI, ad0619d26) is its model twin
+      (re:WI-65 (12), WA rev 147). It lands with the option D RTL.
 
   Never weaken a control to get green. A control that stops failing is a
   finding, and gets a row.
