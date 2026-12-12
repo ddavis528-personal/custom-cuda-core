@@ -40,6 +40,12 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
+   several streams a page (MRU near-match), tolerance S1 0.2% cm128 0.5% EN0 exact + stream@300 0.5%.
+   DI-207 (.388261, rev 255) answered. nx (ungated, scratch DI-main): 0c498d2b8 PF_ENV default 0
+   (S1 identical), ff0e32874 CCV_DCU_PF_TRAIN_SLOTS. WAIT: MA's 6cc30ebfb (PfConfig::expand) not on
+   any branch yet -> merge, add CCV_DCU_PF_EXPAND env line, set model defaults to RTL form
+   (RATE1 FIFO0 LAT1 EXPAND1, slots per MA's stream@300 run). Asked MA to split Pf::onUse (count vs train).
 A0. Prefetcher RTL (PF-62). No cycle-level spec: DI-204 (rev 252) proposes the form to MA
    (dcu_pf + dcu_pfcfg; pf bits in btag/mshr; train 1/cycle a cycle+ late; 2-stage table;
    sequencer 1 candidate/cycle; head offered to bctl at G) and asks (3) expansion pricing
@@ -134,7 +140,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-205 (.386226, rev 253, to MA). DI-204 .383455 (rev 252). DI 253.
+DI tab last row DI-207 (.388261, rev 255, to MA). MA 539. DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
