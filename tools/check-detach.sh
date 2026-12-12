@@ -110,10 +110,18 @@ fi
 # (SIGKILL, as the harness does); the job must still end with its own status.
 tree() { local c; for c in $(ps -o pid= --ppid "$1" 2>/dev/null); do tree "$c"; done; echo "$1"; }
 bgrun() { # $1 a bg-run script, $2 the job's name: gate-wait's exit on its log
-  "$1" "$2" bash -c 'sleep 3; exit 7' >/dev/null 2>&1 & local w=$!
-  for _ in $(seq 20); do grep -q '^CCV-JOB-PID' "$CCV_LOGDIR/$2.log" 2>/dev/null && break; sleep 0.25; done
+  # The job waits for a go file made only after the kill, so whether it was
+  # killed never depends on load (SW-9: a 3 s job finished before the kill
+  # under check-cg's load, and the control read 7). It gives up after 120 s.
+  local go="$T/$2.go"
+  "$1" "$2" bash -c 'for _ in $(seq 1200); do [ -e "$0" ] && exit 7; sleep 0.1; done; exit 9' "$go" \
+    >/dev/null 2>&1 & local w=$!
+  local up=0
+  for _ in $(seq 600); do grep -q '^CCV-JOB-PID' "$CCV_LOGDIR/$2.log" 2>/dev/null && { up=1; break; }; sleep 0.1; done
   kill -9 $(tree "$w") 2>/dev/null; wait "$w" 2>/dev/null
-  CCV_WAIT_MAX=20 "$R/tools/gate-wait.sh" "$CCV_LOGDIR/$2.log" >"$T/$2.wait" 2>&1; echo $?
+  touch "$go"
+  [ "$up" = 1 ] || { echo "no-start"; return; }
+  CCV_WAIT_MAX=150 "$R/tools/gate-wait.sh" "$CCV_LOGDIR/$2.log" >"$T/$2.wait" 2>&1; echo $?
 }
 mkdir -p "$T/old"; cp "$R/tools/gate-wait.sh" "$T/old/"
 sed -e 's/^( CCV_DETACHED=1 setsid/CCV_DETACHED=1 setsid/' -e 's|</dev/null & )$|</dev/null \&|' \
