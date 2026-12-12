@@ -6276,9 +6276,12 @@ private:
 
 // ---- RAU: launches the kernel's warps, and swaps them ------------------------------
 
-/// One warp a CTA (ccv-sim's model). RAU holds CCV_TIER1_WARPS slots and
-/// gives a free one to the oldest ready warp: one waiting to launch, ready
-/// from the start, before one parked in PCA. A launch is the warp's
+/// RAU admits the grid's CTAs in order, each whole (WA-26 (4)): every warp
+/// a free warp context and the CTA a free CTA slot, both reused as CTAs
+/// exit, so a grid may hold more warps than contexts. It holds
+/// CCV_TIER1_WARPS slots and gives a free one to the oldest ready warp: an
+/// admitted one waiting to launch, ready from the start, before one parked
+/// in PCA. A launch is the warp's
 /// allocation, its CTA configured, then FET's launch, each a message a
 /// channel a cycle; an exit frees its slot (ccv_ooe_rau_status exited,
 /// TI-24 (2)).
@@ -6359,7 +6362,9 @@ private:
   /// and only an explicit CCV_RAU_DEMOTE=occmo3 still asks for the rule.
   const bool occmo3_ = (getenv("CCV_RAU_DEMOTE") && std::string(getenv("CCV_RAU_DEMOTE")) == "occmo3") ||
                       std::string(env("CCV_RAU_RULE", "occmo3")) != "evict";
-  unsigned unexited() const { return unsigned(waiting_.size() + slot_of_.size() + parked_.size()); }
+  unsigned unexited() const {
+    return unsigned(waiting_.size() + queued_.size() + slot_of_.size() + parked_.size());
+  }
   /// RAU restores only warps MIU has reported ready (RAU spec rev 25).
   /// CCV_RAU_READY=0 also restores one that is not into a slot that would
   /// otherwise idle, provisionally (AR's rev 115; about 1% lost on OI's
@@ -6373,7 +6378,30 @@ private:
   std::set<unsigned> free_;                  ///< tier-1 slots
   std::set<unsigned> demoted_slot_;          ///< freed by a demotion, not yet refilled
   std::map<unsigned, unsigned> slot_of_;     ///< resident or moving warp -> its slot
-  std::deque<unsigned> waiting_;             ///< warps not yet launched, in order
+  std::deque<unsigned> waiting_;             ///< oracles not yet admitted, in order
+  // Whole-CTA admission (WA-2; RAU spec, Admission; task 118): a CTA is
+  // admitted in order, once every one of its warps has a free warp context
+  // and the CTA a free CTA slot whose region is clean; its warps then queue
+  // for tier-1 slots. A context is the warp id on every channel; orc_of_
+  // names the oracle (ccv-sim's run) it holds, as the host's bindCtx does.
+  std::set<unsigned> free_ctx_ = [] {
+    std::set<unsigned> s;
+    for (unsigned i = 0; i != ccv::kWarpContexts; ++i) s.insert(i);
+    return s;
+  }();
+  std::set<unsigned> free_cta_ = [] {
+    std::set<unsigned> s;
+    for (unsigned i = 0; i != ccv::prov::kMaxCta; ++i) s.insert(i);
+    return s;
+  }();
+  std::map<unsigned, unsigned> orc_of_;      ///< context -> its oracle
+  std::map<unsigned, unsigned> cta_slot_of_; ///< context -> its CTA slot
+  std::map<uint32_t, unsigned> cta_live_;    ///< admitted ctaid -> its CTA slot (admit-per-warp)
+  std::deque<unsigned> queued_;              ///< admitted contexts not yet launched, in order
+  unsigned orc(unsigned w) const {
+    auto i = orc_of_.find(w);
+    return i == orc_of_.end() ? w : i->second;
+  }
   std::deque<unsigned> parked_;              ///< in PCA, oldest first
   std::set<unsigned> restored_;              ///< restored at least once
   std::map<unsigned, unsigned> retired_;     ///< last retired_since_restore reported
@@ -6536,6 +6564,10 @@ private:
         const Region r = regionOf(it->first);
         if (r.limit < ccv::kSpmBytes) zq_.push_back(r);
         cta_freed_.insert(it->first);
+        // The slot is the next CTA's (WA-26 (4)): admit() takes it once its
+        // region's zero is done.
+        for (auto l = cta_live_.begin(); l != cta_live_.end(); ++l)
+          if (l->second == it->first) { free_cta_.insert(l->second); cta_live_.erase(l); break; }
         it = drain_wait_.erase(it);
       } else {
         if (it->second <= now_) k_.hit("drain_wait");
@@ -6552,7 +6584,7 @@ private:
       if (dirty_.size() >= 2) k_.hit("zero_queued_2");
     }
     // The grid's end: nothing of it left, and every slot it held drained.
-    if (grid_live_ && kill_ == Kill::kNone && waiting_.empty() && slot_of_.empty() && parked_.empty() &&
+    if (grid_live_ && kill_ == Kill::kNone && waiting_.empty() && queued_.empty() && slot_of_.empty() && parked_.empty() &&
         demoting_.empty() && launch_q_.empty() && drain_wait_.empty()) {
       if (grid_kill_cause_ >= 0) {
         gridEvt(3, grid_tag_, unsigned(grid_kill_cause_));
@@ -6604,7 +6636,10 @@ private:
   /// (CP-30). cta-per-warp gives each warp its own; cta-shared gives every
   /// warp slot 0.
   unsigned ctaSlot(unsigned w) const {
-    return k_.brk == "cta-per-warp" ? w : k_.brk == "cta-shared" ? 0 : k_.cta_of[w];
+    if (k_.brk == "cta-per-warp") return w;
+    if (k_.brk == "cta-shared") return 0;
+    auto i = cta_slot_of_.find(w);
+    return i != cta_slot_of_.end() ? i->second : k_.cta_of[orc(w)];
   }
   std::set<unsigned> cta_sent_;              ///< CTA slots whose rau_miu_cta is out
   static constexpr unsigned kBarriers = 1u << ccv::kWBarId;
@@ -6612,6 +6647,7 @@ private:
   std::deque<Bits> syu_q_;
   std::set<unsigned> syu_ready_;             ///< SYU's answer since the last demote (TI-40)
   std::map<unsigned, unsigned> cta_left_;    ///< warps of each CTA slot not yet exited
+  std::map<unsigned, std::pair<uint32_t, unsigned>> cta_ctx_;   ///< a CTA slot's warp mask and last warp, from its allocate
   void syuOp(unsigned op, unsigned w) {
     const Ch &c = ch();
     Bits m = msgOf(c.rau_syu);
@@ -6621,14 +6657,27 @@ private:
     if (op == kSyuAlloc || op == kSyuFree) {
       // The CTA whole (AR's rev 161): its warp contexts, its entries, and
       // its last warp's live lanes less one; every other warp has 32.
+      // A context reused (WA-26 (4)) names its CTA slot afresh, so the
+      // CTA's contexts are the admitted ones that name it now, kept from its
+      // allocate for its free: by then an exited warp's context may be
+      // another CTA's.
       uint32_t mask = 0;
       unsigned last = w;
-      for (unsigned v = 0; v != k_.orcs.size(); ++v)
-        if (ctaSlot(v) == ctaSlot(w)) {
+      auto kept = cta_ctx_.find(ctaSlot(w));
+      if (op == kSyuFree && kept != cta_ctx_.end()) {
+        mask = kept->second.first;
+        last = kept->second.second;
+        cta_ctx_.erase(kept);
+      } else {
+        for (const auto &b : orc_of_) {
+          const unsigned v = b.first;
+          if (k_.brk == "cta-per-warp" ? v != w : ctaSlot(v) != ctaSlot(w) || free_ctx_.count(v)) continue;
           mask |= 1u << (v & 31);
-          if (k_.orcs[v].warp_in_cta >= k_.orcs[last].warp_in_cta) last = v;
+          if (k_.orcs[orc(v)].warp_in_cta >= k_.orcs[orc(last)].warp_in_cta) last = v;
         }
-      const Oracle &o = k_.orcs[last];
+        if (op == kSyuAlloc) cta_ctx_[ctaSlot(w)] = {mask, last};
+      }
+      const Oracle &o = k_.orcs[orc(last)];
       const unsigned first = 32 * o.warp_in_cta;
       const unsigned n = !o.threads ? kLanes : o.threads <= first ? 1 : std::min(o.threads - first, kLanes);
       put(m, c.rau_syu, "warp_id", last);
@@ -6651,8 +6700,8 @@ private:
     put(a, c.rau_ooe, "tier1_id", slot);
     if (op == kAllocLaunch || op == 2) {
       // Identity from RAU's warp-to-CTA table: each warp warp 0 of its CTA.
-      put(a, c.rau_ooe, "ctaid", k_.orcs[w].ctaid + (k_.brk == "corrupt-ctaid" ? 1u : 0u));
-      put(a, c.rau_ooe, "warp_in_cta", k_.orcs[w].warp_in_cta);
+      put(a, c.rau_ooe, "ctaid", k_.orcs[orc(w)].ctaid + (k_.brk == "corrupt-ctaid" ? 1u : 0u));
+      put(a, c.rau_ooe, "warp_in_cta", k_.orcs[orc(w)].warp_in_cta);
       // The CTA's barriers, the launch's (AR's rev 159 (3)): ccv-sim runs with
       // -barriers, 16 by default, until Q-50's descriptor carries them.
       put(a, c.rau_ooe, "barrier_count", kBarriers);
@@ -6668,18 +6717,52 @@ private:
   /// (the default, which PF-55's figures were measured with) gives it to a
   /// waiting launch before a ready parked warp; =restore to the parked warp
   /// first; =age to whichever is older by admission sequence, which a parked
-  /// warp keeps (one warp a CTA here, so the warp id in launch order).
+  /// warp keeps (its oracle index: the grid's order).
   /// Bins slot_launch_first, slot_restore_first, slot_age_restore.
   const std::string slot_order_ = env("CCV_RAU_SLOT_ORDER", "launch");
+  /// The head CTA's admission: every warp a free context, a free CTA slot,
+  /// its region clean of every dirty one (WA-8: at first, the reset zero of
+  /// the whole SPM). Bins admit_wait_ctx, admit_wait_cta, admit_wait_dirty.
+  /// admit-per-warp, the control: one warp at a time, whatever its CTA still
+  /// needs, so a CTA wider than the contexts left holds them all at its
+  /// barrier.
+  void admit() {
+    if (waiting_.empty() || !launch_enable_ || kill_ != Kill::kNone) return;
+    const uint32_t ctaid = k_.orcs[waiting_.front()].ctaid;
+    const bool per_warp = k_.brk == "admit-per-warp";
+    size_t n = 0;
+    while (n != waiting_.size() && k_.orcs[waiting_[n]].ctaid == ctaid) ++n;
+    if (per_warp) n = 1;
+    if (free_ctx_.size() < n) { k_.hit("admit_wait_ctx"); return; }
+    auto live = cta_live_.find(ctaid);
+    unsigned cs;
+    if (per_warp && live != cta_live_.end()) {
+      cs = live->second;
+    } else {
+      if (free_cta_.empty()) { k_.hit("admit_wait_cta"); return; }
+      cs = *free_cta_.begin();
+      if (dirty(regionOf(cs))) { k_.hit("admit_wait_dirty"); return; }
+      free_cta_.erase(free_cta_.begin());
+      cta_freed_.erase(cs);
+      cta_sent_.erase(cs);
+      cta_left_.erase(cs);
+      cta_live_[ctaid] = cs;
+    }
+    for (size_t i = 0; i != n; ++i) {
+      const unsigned ctx = *free_ctx_.begin();
+      free_ctx_.erase(free_ctx_.begin());
+      orc_of_[ctx] = waiting_.front();
+      cta_slot_of_[ctx] = cs;
+      waiting_.pop_front();
+      queued_.push_back(ctx);
+    }
+  }
   bool launchOne() {
-    if (free_.empty() || waiting_.empty() || !launch_enable_) return false;
-    const unsigned slot = *free_.begin(), w = waiting_.front();
-    // A CTA admits only clear of every dirty region (WA-8): at first, the
-    // reset zero of the whole SPM.
-    if (!cta_sent_.count(ctaSlot(w)) && dirty(regionOf(ctaSlot(w)))) return false;
+    if (free_.empty() || queued_.empty() || !launch_enable_) return false;
+    const unsigned slot = *free_.begin(), w = queued_.front();
     if (t_open_ == ~uint64_t(0)) t_open_ = now_;
     free_.erase(free_.begin());
-    waiting_.pop_front();
+    queued_.pop_front();
     slot_of_[w] = slot;
     demoted_slot_.erase(slot);
     alloc_q_.push_back({allocMsg(w, slot, kAllocLaunch), int(w)});
@@ -6698,7 +6781,7 @@ private:
       return parked_.end();
     auto p = parked_.begin();
     while (p != parked_.end() && !isReady(*p)) ++p;
-    if (p == parked_.end() && provisional_on_ && waiting_.empty() && !parked_.empty()) {
+    if (p == parked_.end() && provisional_on_ && waiting_.empty() && queued_.empty() && !parked_.empty()) {
       p = parked_.begin();
       prov = true;
     }
@@ -6727,15 +6810,16 @@ private:
   void place() {
     // Both a launch and a restore want a slot: the order decides.
     bool prov;
-    const bool contest = !waiting_.empty() && restoreCandidate(prov) != parked_.end();
+    admit();
+    const bool contest = !queued_.empty() && restoreCandidate(prov) != parked_.end();
     if (slot_order_ == "restore") {
       if (restoreOne() && contest) k_.hit("slot_restore_first");
       while (launchOne()) {}
     } else if (slot_order_ == "age") {
       for (;;) {
         auto p = restoreCandidate(prov);
-        if (p != parked_.end() && (waiting_.empty() || *p < waiting_.front())) {
-          if (!waiting_.empty()) k_.hit("slot_age_restore");
+        if (p != parked_.end() && (queued_.empty() || orc(*p) < orc(queued_.front()))) {
+          if (!queued_.empty()) k_.hit("slot_age_restore");
           restoreOne();
         } else if (!launchOne()) {
           break;
@@ -6811,7 +6895,15 @@ private:
       syuOp(kSyuFree, w);
       ctaFree(ctaSlot(w), false);
     }
-    k_.hit("slot_reuse", waiting_.empty() && parked_.empty() ? 0 : 1);
+    k_.hit("slot_reuse", waiting_.empty() && queued_.empty() && parked_.empty() ? 0 : 1);
+    // The context is free for the next CTA's warps (WA-26 (4)), its state
+    // with it; the host's binding goes with the free above.
+    restored_.erase(w);
+    retired_.erase(w);
+    p_base_.erase(w);
+    ready_.erase(w);
+    syu_ready_.erase(w);
+    free_ctx_.insert(w);
   }
 
   /// The kill (V-24; RAU spec, Kill): the mask of every valid warp context,
@@ -6883,6 +6975,16 @@ private:
     // Nothing more launches for the context: a warp still waiting is gone.
     for (unsigned w : waiting_) k_.killed.insert(w);
     waiting_.clear();
+    // Admitted, never launched: the oracle is killed, the context free, and
+    // a CTA slot none of whose warps went out is the next grid's at once.
+    for (unsigned w : queued_) {
+      k_.killed.insert(orc(w));
+      free_ctx_.insert(w);
+    }
+    queued_.clear();
+    for (auto l = cta_live_.begin(); l != cta_live_.end();)
+      if (!cta_sent_.count(l->second)) { free_cta_.insert(l->second); l = cta_live_.erase(l); }
+      else ++l;
     k_.hit("kill");
   }
   uint64_t kill_lane_at_ = ~uint64_t(0);   ///< the cycle kill_valid lands
@@ -6930,7 +7032,11 @@ private:
     // Every owner has quiesced: the killed warps hold nothing anywhere.
     for (unsigned w = 0; w != 32; ++w) {
       if (!(kill_mask_ >> w & 1u)) continue;
-      k_.killed.insert(w);
+      k_.killed.insert(orc(w));
+      free_ctx_.insert(w);
+      restored_.erase(w);
+      retired_.erase(w);
+      p_base_.erase(w);
       auto s = slot_of_.find(w);
       if (s != slot_of_.end()) { free_.insert(s->second); slot_of_.erase(s); }
       auto p = place_of_.find(w);
@@ -6958,7 +7064,7 @@ private:
   /// A ready parked warp or a launch waits for a slot: what lets a
   /// provisional warp demote, and any warp under swap.
   bool wanted() const {
-    if (!waiting_.empty()) return true;
+    if (!waiting_.empty() || !queued_.empty()) return true;
     for (unsigned w : parked_)
       if (isReady(w)) return true;
     return false;
@@ -6979,8 +7085,8 @@ private:
     if (p_want && barrier && slot_of_.count(w) && !demoting_.count(w)) k_.hit("barrier_exempt_P");
     const bool p_guard = p_want && !barrier;
     if (p_guard && slot_of_.count(w) && !demoting_.count(w)) k_.hit("decline_P");
-    if ((!concurrent_ && !demoting_.empty()) || demoting_.count(w) || !slot_of_.count(w) || k_.parkedNow(w) ||
-        (k_.parked.count(w) && !k_.parked[w].restored) || p_guard ||
+    if ((!concurrent_ && !demoting_.empty()) || demoting_.count(w) || !slot_of_.count(w) || k_.parkedNow(orc(w)) ||
+        (k_.parked.count(orc(w)) && !k_.parked[orc(w)].restored) || p_guard ||
         (provisional_.count(w) && !wanted() && k_.brk != "demote-unwanted") ||
         (swap_ && !wanted()))
       return;
@@ -7003,9 +7109,9 @@ private:
     // The parked record starts afresh, but keeps its PC: a restored warp's
     // resume_pc stays valid to its next drained, which may say pc_kept
     // (AR 407 (3)).
-    const uint64_t kept_pc = k_.parked.count(w) ? k_.parked[w].resume_pc : 0;
-    k_.parked[w] = Kernel::Parked();
-    k_.parked[w].resume_pc = kept_pc;
+    const uint64_t kept_pc = k_.parked.count(orc(w)) ? k_.parked[orc(w)].resume_pc : 0;
+    k_.parked[orc(w)] = Kernel::Parked();
+    k_.parked[orc(w)].resume_pc = kept_pc;
     Bits d = msgOf(c.rau_demote);
     put(d, c.rau_demote, "warp_id", w);
     put(d, c.rau_demote, "squash_to_retirement", 1);
@@ -7022,7 +7128,7 @@ private:
       // Refused (TI-25): the exit retired first. No migration; the exit
       // frees the slot, now if its report is in, else when it comes.
       demoting_.erase(w);
-      k_.parked.erase(w);
+      k_.parked.erase(orc(w));
       syuOp(kSyuRestore, w);   // resident after all
       k_.hit("refused");
       if (exited_.erase(w)) exit(w);
@@ -7040,11 +7146,11 @@ private:
       if (restored_.count(w)) {
         k_.hit("pc_kept_restore");   // the record's PC, left as it was
       } else {
-        k_.parked[w].resume_pc = k_.orcs[w].code_base + k_.orcs[0].entry;
+        k_.parked[orc(w)].resume_pc = k_.orcs[orc(w)].code_base + k_.orcs[0].entry;
         k_.hit("pc_kept_launch");
       }
     } else {
-      k_.parked[w].resume_pc = get(m, c.ooe_drained, "resume_pc");
+      k_.parked[orc(w)].resume_pc = get(m, c.ooe_drained, "resume_pc");
     }
     if (places_.empty()) {
       k_.fail("rau: warp %u drained, and PCA has no free place", w);
@@ -7125,8 +7231,8 @@ private:
         slot_of_.erase(w);
         parked_.push_back(w);
         demoting_.erase(w);
-        k_.parked[w].done = true;
-        k_.checkParked(w);
+        k_.parked[orc(w)].done = true;
+        k_.checkParked(orc(w));
         k_.hit("parked");
       } else if (dir == 1 && restore_busy_ && slot_of_.count(w)) {
         // Every row written: the warp may issue (A-64).
@@ -7136,7 +7242,7 @@ private:
         place_of_.erase(w);
         restore_busy_ = false;
         restored_.insert(w);
-        k_.parked[w].restored = true;
+        k_.parked[orc(w)].restored = true;
         k_.hit("restored");
       } else {
         k_.fail("rau: PCA acks a migration of warp %u (direction %u) that RAU did not start", w, dir);
@@ -7216,11 +7322,11 @@ private:
           send(c.rau_miu, 0, a, none);
           // The admission (EV_RAU_ADMIT; WA rev 62, N2): grid tag, ctaid,
           // CTA slot.
-          emit(now_, 0, EV_RAU_ADMIT, UNIT_RAU, grid_tag_, k_.orcs[l.w].ctaid, cs);
+          emit(now_, 0, EV_RAU_ADMIT, UNIT_RAU, grid_tag_, k_.orcs[orc(l.w)].ctaid, cs);
           cta_sent_.insert(cs);
           syuOp(kSyuAlloc, l.w);   // the CTA's barriers, before any warp of it runs
         }
-        const Oracle &o = k_.orcs[l.w];
+        const Oracle &o = k_.orcs[orc(l.w)];
         Bits f = msgOf(c.rau_fet);
         put(f, c.rau_fet, "warp_id", l.w);
         put(f, c.rau_fet, "tier1_id", l.slot);
@@ -7244,7 +7350,7 @@ private:
     }
   }
   bool busy() const override {
-    return !waiting_.empty() || !launch_q_.empty() || !alloc_q_.empty() || !mig_q_.empty() ||
+    return !waiting_.empty() || !queued_.empty() || !launch_q_.empty() || !alloc_q_.empty() || !mig_q_.empty() ||
            !demote_q_.empty() || !demoting_.empty() || restore_busy_ || (restore_ && !parked_.empty()) ||
            !exited_.empty() || kill_ != Kill::kNone || !syu_q_.empty() ||
            // the launch path (task 118)
@@ -8585,14 +8691,18 @@ std::string Kernel::loadOracles(const std::string &path) {
     orcs.push_back(std::move(o));
   }
   // The runs' CTAs: the warps of one ccv-sim -cta run share its ctaid and
-  // are one CTA (CP-30); each CTAS run is a CTA of its own. RAU gives each
-  // CTA one CTA slot, so there may be no more than CCV_P_MAX_CTA of them.
-  std::map<unsigned, unsigned> slot;
+  // are one CTA (CP-30); each CTAS run is a CTA of its own. RAU admits a
+  // CTA whole, a CTA slot and a context a warp, and reuses both as CTAs
+  // finish (WA-26 (4)), so a grid may hold any number of CTAs, but no CTA
+  // more warps than there are contexts.
+  std::map<unsigned, unsigned> slot, warps;
   cta_of.clear();
-  for (const Oracle &o : orcs) cta_of.push_back(slot.emplace(o.ctaid, unsigned(slot.size())).first->second);
+  for (const Oracle &o : orcs) {
+    cta_of.push_back(slot.emplace(o.ctaid, unsigned(slot.size())).first->second);
+    if (++warps[o.ctaid] > ccv::kWarpContexts)
+      return path + ": a CTA of more warps than CCV_WARP_CONTEXTS, which RAU can never admit";
+  }
   ctas = unsigned(slot.size());
-  if (ctas > ccv::prov::kMaxCta)
-    return path + ": more CTAs than CCV_P_MAX_CTA, and RAU gives each a CTA slot";
   return "";
 }
 

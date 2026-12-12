@@ -3152,10 +3152,14 @@ fi
 # CTAs of 12 warps (gen-oracle's CTAS x WARPS form). RAU deals contexts by
 # whole CTA: two CTAs take 24 of the 32, the third waits (admit_wait_ctx)
 # and takes contexts the first two free, bound by (ctaid, warp_in_cta). It
-# runs only under the RAU model with demotion on (the stub RAU admits no CTA wider than its
-# contexts), so its records come from test/kernels-rau/, never build/oracle.
+# runs only with demotion on (12 warps at a barrier over 4 slots), so its
+# records come from test/kernels-rau/, never build/oracle.
 # Control: --break admit-per-warp deals contexts a warp at a time across the
 # CTAs (11, 11, 10) and no CTA ever launches, in either migration rule.
+# The stub RAU admits the same way (task 118, WA-26 (4)): a CTA whole, its
+# CTA slot and contexts reused as CTAs exit. Its control, admit-per-warp,
+# launches a CTA's first warp before the rest are admitted, so SYU's
+# allocation names part of the CTA and its barrier never fills.
 wo="$B/oracle-rau"
 if ! CCV_ORACLE_DIR="$wo" tools/gen-oracle.sh test/kernels-rau/widebar3 >"$B/oracle-rau.log" 2>&1; then
   bad "widebar3's records (CTAS x WARPS)" "$(tail -1 "$B/oracle-rau.log")"
@@ -3178,6 +3182,23 @@ else
       bad "--break admit-per-warp ($rule)" "did not hang: $(grep '^KERNEL' "$clog")"
     fi
   done
+  log="$B/kernel_widebar3_stub.log"
+  CCV_RAU_DEMOTE=mlc CCV_RAU_CONCURRENT=1 "$SKEL" --cycles 80000 --kernel "$wo/widebar3/oracle.jsonl" >"$log" 2>&1
+  w=$(ok "$log" grid_done=1); n=$(cover "$log" admit_wait_ctx)
+  if [ -n "$w" ] || [ "${n:-0}" = 0 ]; then
+    bad "widebar3, 3 CTAs of 12 warps (stub RAU)" "${w:-admit_wait_ctx=0}"
+  else
+    say "widebar3, 3 CTAs of 12 warps (stub RAU)" "PASS (admit_wait_ctx=$n, $(field "$log" cycles) cycles)"
+  fi
+  clog="$B/kernel_admit-per-warp_stub.log"
+  CCV_RAU_DEMOTE=mlc CCV_RAU_CONCURRENT=1 "$SKEL" --cycles 80000 --kernel "$wo/widebar3/oracle.jsonl" \
+    --break admit-per-warp >"$clog" 2>&1
+  if grep -q '^CHECK syu: warp [0-9]* reports a barrier, and RAU allocated it no CTA' "$clog" &&
+     [ "$(field "$clog" finished)" = 0 ]; then
+    say "--break admit-per-warp (stub RAU): the CTA's barrier never fills" "PASS (caught $(grep -c '^CHECK syu' "$clog")x)"
+  else
+    bad "--break admit-per-warp (stub RAU)" "not caught: $(grep '^KERNEL' "$clog")"
+  fi
 fi
 # Task 118 (WA-3, WA-5 (b), PF-56): CCV_RAU_SLOT_ORDER on a grid of real
 # CTAs. contend is 2 CTAs of 8 warps at CCV_TB_LATENCY=1000: MLC demotion
