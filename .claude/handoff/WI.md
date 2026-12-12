@@ -29,6 +29,11 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## Next, in order (WI tab rev 96, 2026-12-11)
+- WAITS ON TI (WA re:PI-19 rev 158, no answer asked): once TI lands
+  CCV_RAU_MIG_MAX (arch, derive CCV_TIER1_WARPS; 1 at CONC=0), the model's
+  mig_max (rau_core.cpp step 2) takes it instead of kTier1; the env knob
+  CCV_RAU_MIG_MAX may only lower it (refuse a raise at start); rau_ctx's
+  cap takes the same param; keep control rau-mig-over-cap as it is.
 - NOW (WI tab rev 105): WA rev 147 ACCEPTED the two-cycle pick; stream's
   +12.4% vs D withdrawn as D's alignment (RAU tab prices vs n=0). Done: model
   CCV_RAU_PICK_STAGES=2 (1c800e015), control pick-no-hold caught by soak-pick
