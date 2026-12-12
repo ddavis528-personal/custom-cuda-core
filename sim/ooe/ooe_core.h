@@ -2406,6 +2406,7 @@ public:
     unsigned rs_take[2] = {}, rs_prompt[2] = {}, rs_late[2] = {}, rs_late_prev[2] = {};
     unsigned rs_late_mid[2] = {};   ///< rs_late_lag: last cycle's late frees, not yet in rename's counters
     unsigned rs_conf[2] = {};     ///< confirmation frees, uncapped: rename's count of ooe_rs's cn, cy and fin (OA-644 (A))
+    unsigned rs_conf_live[2] = {};   ///< this cycle's confirmation frees whatever rs_free_lag: what ooe_rs drives (ooe_rename registers them, OA 650)
     unsigned rs_free[2] = {};     ///< RS entries not valid now
     unsigned name_take[2] = {}, name_alloc[2] = {}, name_free[2] = {}, names[2] = {};
     std::vector<unsigned> uops, rob_freed, rob_room;   ///< per slot
@@ -2417,6 +2418,7 @@ public:
     for (unsigned k = 0; k != 2; ++k) {
       v.rs_prompt[k] = std::min(rs_free_now_[k], std::min(rs_prompt_[k], cfg_.ren_free_cap));
       v.rs_conf[k] = std::min(rs_free_now_[k], rs_prompt_[k]);
+      v.rs_conf_live[k] = v.rs_conf[k];
       v.rs_late[k] = rs_free_now_[k] - v.rs_prompt[k];
       // rs_late_lag: rename's counters take the late count an edge later.
       v.rs_late_prev[k] = cfg_.rs_late_lag ? rs_late_prev2_[k] : rs_late_prev_[k];

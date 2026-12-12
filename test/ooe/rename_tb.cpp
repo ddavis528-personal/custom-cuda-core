@@ -839,7 +839,7 @@ void step(const Cycle &P, const Cycle &N) {
       for (unsigned e = lo; e != hi; ++e) es.push_back(e);
       std::shuffle(es.begin(), es.end(), rng);
       unsigned i = 0;
-      for (; i != std::min<unsigned>(P.ev.rs_conf[k], unsigned(es.size())); ++i) {
+      for (; i != std::min<unsigned>(P.ev.rs_conf_live[k], unsigned(es.size())); ++i) {
         if (rng() & 1) cn |= 1ull << es[i];
         else { cy |= 1ull << es[i]; fin |= 1ull << es[i]; }
       }
@@ -861,7 +861,9 @@ void step(const Cycle &P, const Cycle &N) {
   }
   dut->flr_cq01h = P.ev.rs_late_prev[0];
   dut->flm_cq01h = P.ev.rs_late_prev[1];
-  dut->rsf_l_cq00h = N.ev.rs_prompt[0] || N.ev.rs_prompt[1] || N.ev.rs_late_prev[0] || N.ev.rs_late_prev[1];
+  // The live confirmations (OA 650: ooe_rename registers them itself, so
+  // the model's lagged count would lag them twice).
+  dut->rsf_l_cq00h = N.ev.rs_conf_live[0] || N.ev.rs_conf_live[1] || N.ev.rs_late_prev[0] || N.ev.rs_late_prev[1];
   // Last cycle's take's fill read, then this cycle's candidates.
   cfl_cur.assign(NC * FW, 0);
   if (cfl_prev.size() == NC * FW)
