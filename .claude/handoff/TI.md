@@ -1,6 +1,6 @@
 # TI handoff (top-level implementation)
 
-Updated 2026-12-11. Keep this current at every task's end; it is what
+Updated 2026-12-12. Keep this current at every task's end; it is what
 survives a compaction. CLAUDE.md holds the repo's rules; this holds TI's.
 
 ## Working rules
@@ -122,13 +122,14 @@ background `while pgrep` wait.
 1. Task 118, two gated pushes (brief: scratchpad task118-brief.md, or
    re-run an Explore over sim/skel/kernel.cpp class Rau and sim/rau):
    a. DONE b3bf478f (pin 5979d07). Left: stub kBarriers from out/barriers.
-   b. Stub RAU whole-CTA in-order admission (WA-2; rau-spec.md 167-176,
-      model rau_core.cpp 1107-1230): contexts counted (32), CTA slots (8),
-      age (CTA, warp_in_cta) for CCV_RAU_SLOT_ORDER, barrier-wait report
-      demotes (widebar3 then runs on the stub: move it to test/kernels).
-      Then WA-26 (4) keys (grid tag, ctaid, wic; lift kMaxCta) and WA-26
-      (6) CCV_CRU_SCRIPT runs. Lines that move: slot order (contend),
-      widebar3, cta-per-warp/cta-shared, spmlast.
+   b. DONE 13a6c0a0 (TI-790, to WA/WI): stub whole-CTA admission, context
+      and CTA-slot reuse, loader cap is now per-CTA warps; widebar3 stub line
+      + admit-per-warp stub control in check-kernel. Left: move widebar3 to
+      test/kernels (WI asked); WA-26 (4) keys (grid tag, ctaid, wic) and
+      EV_RAU_ADMIT on the trace; WA-26 (6) CCV_CRU_SCRIPT runs (host kill,
+      stale asid, live tag, never-fit causes, zero-CTA grid, two grids,
+      launch_enable drop; knobs KILL_LIMIT_OVR, DEMOTION_THRESHOLD,
+      FALLBACK); spinwarp DEMOTE=off hits the cap.
 2. Tasks 68, 73, 123 (RI-85 (16)): re-check against the models first.
 3. Owed to owners (no kernel reaches them; ask, don't build):
    - due-epoch-lost (OA 460): caught on none of 73 kernels under MLC
