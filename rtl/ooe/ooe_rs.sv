@@ -977,7 +977,7 @@ module ooe_rs #(
   // The MIU rows' emptiness, a copy for the output (inverted, so synthesis
   // keeps it apart from emp, whose paths are the confirmation's).
   assign emp_o_cq02h = {~emx_cq02h, {NR{1'b1}}};
-  `CCV_ASSERT(emp_copy, ~emx_cq02h == emp_cq02h[N-1:NR])
+  `CCV_ASSERT(emp_copy, ((~emx_cq02h ^ emp_cq02h[N-1:NR]) & valid_cq02h[N-1:NR]) == '0)   // on valid rows: neither has a reset
   // Each entry's ROB slot: the payload's tag where it carries one (PT),
   // else the squash's store.
   for (genvar i = 0; i < N; i++) begin : g_slot
