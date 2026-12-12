@@ -32,14 +32,15 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - GATE: bce8ceee5's gate went red ONLY on rau_admit NGD-1 26.1 (hth_q <- in_q;
   the IN-29 wire reorder moved ABC). Fixed b405264b8 (a select per hth copy,
   22.8; kph/kv caps dropped from rtl/ngd-ratchet.json, as the check demands).
-  Stacked on it: steps 71-74, batch join (WA re:WI-65 (16)), step 78. Push
+  Stacked on it: steps 71-74, batch join (WA re:WI-65 (16)), step 78, 77, 77b. Push
   that stack via gate-push; tell IN in the WI tab that kph/kv caps left the
   ratchet (FLOW_BASELINE in check-ngd.py may keep them; a cap below base is ok).
-- Local branch wi-step77 (in $S/de): step 77 (ord on the registered rdy/isq)
-  is a PROPOSAL in re:WI-65 (18); never push it before WA rules.
-  Timing at 77+78: 33.3 flop-flop; worst ifmc_q <- cst_q (the ifmn OR of all
-  decisions, dmd -> act chain), c1pbq 29.1, wanted_D 28.1. No ngd.json until 25.
-  Probe tool $S/g5/dbg.py: kendl is not a net (time33 failed on it).
+- 77b LANDED (WA re:WI-65 (19) rev 161; WI row re:WI-65 (20), WI rev 110):
+  ord = view & ~ifm_q; model CCV_RAU_FB_VIEW=2 = step 77 (pricing only).
+  77b+78 32.4 flop-flop (Yosys 0.71 only from now). contend 30030/32374/39310.
+  Bins fb_head_stale (0) and bind_low_in_kill (required); controls
+  CCV_MUT_FB_VIEW77, CCV_MUT_BIND_IN_KILL. Worst paths: ifmc_q <- cst_q (ifmn
+  OR of all decisions, dmd -> act), c1pbq, wanted_D. No ngd.json until 25.
 - re:WI-65 (17) posted (batch join done, contend 30010/32429/40086 = old).
 
 ## Older (WI tab rev 96)
