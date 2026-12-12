@@ -5,38 +5,48 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
-1. PUSH pf55 (branch oi-pf55 in /home/user/wt-pf55 -> ccr-57eff422-5tdecg). Contents past
-   8af7c868a: 9ed01af96 check-ooe-unit controls 98->101 (ath-late dp-no-exempt sq-gap-1; file is
-   probably IN's: tell IN); 11 peer merges + TI ccr-183cc441-doowtf (check-kernel IMPL_PINS conflict
-   took OURS: dcu=model,miu=model lnorm1 demote=394; slotform dcu_evict=51; slotform dcu_evict=57
-   frame_lookups=64; TI had 384/50/56/66; NOT re-measured) + ccr-888218a3; 7ba79cd89 (ooe_rs named
-   enables, sqd CG-3; rob_w alo_en); NGD commit (ren2 tgt carry-save; decq rk_cq02h staged ranks,
-   coh_cq02h one-hot counts, hpb_cq02h head copy of pos/busy (busy inverted, else merged);
-   rob_w hr = ~&vhn_cq03h copy of v; ren1n q_nk_cq01h width decode from rename flops nq_k/nr_k;
-   decq cg-build PF 118; declare-ratchet emptied (DI's dcu_rarb fix) and tools/ccv_slang.py
-   COMPAT = [] as lint demands: IN's file, tell IN); merges of 5f99894c, 80102643, miu-dcu spec.
-   Measured: ren2 22.7, rename 24.7, decq 24.5 (then dropped tkon: it loaded deq_k -> NGD-3 25.4;
-   ngdt re-measure), rob_w 31.6 f2f / al_n 26.6 / cm_tag 26.4 / fl_m 25.8 (all within ratchet caps;
-   dn_tag, dn_row, ev_miu gone). TODO before push: remove ngd-ratchet entries the gate says now
-   meet (decq NGD-3 deq_t_cq01h; rob_w NGD-7 br, cmp_q, rsv); check-cg decq/rob_w/rename (new
-   flops); rerun test/ooe/run-rtl.sh (rtlb ran while I edited decq: rerun); lint; gate-push.
-   Expected red outside OOE: rau_admit NGD-1 26.1 / NGD-3 dead,kph (RAU's); kernel coremark128 CE
-   parked line (DI); occmo3 (AR 457 concurrent RAU) and pca-place --break: TI's branch alone passes
-   check-kernel (kti), merged tree re-run is kmg ($S/wt-ti at 182442c8e, /root/ccv-logs/kmg*.log):
-   attribute to the merged branch's owner if it fails there.
-2. Register rows to write after the push result: IN (check-ooe-unit list; ccv_slang COMPAT;
-   OI-359 = IN-25 answer once depth.sh runs in wt-oa640); OA (piece (a) frame: ren2 stage-2
-   payload cannot close at cq03h: fill mux lc1 fo130 + 16-way AND-OR 13.3 plus imm-kind decode,
-   select, port steer ~13 = 28.8; ask payload a cycle later (ren2 regs cq04h -> RS pay_cq02h) or
-   another frame). Next OI id OI-359. OI tab rev 554.
-3. wt-oa640 ($S/wt-oa640, branch oi-oa640-wip): 9a5e41315 IN-25 depth.sh (not run: heavy),
-   60bef045e redir wid/ep1, 91cf6904d RS PW 182, 95ad2b14e/16ec0ae92 piece (a) steps 1-2
-   (excluded from pf55 until OA answers the frame), b173ab69b (cherry-picked to pf55).
-   After the push: run depth.sh there, merge all but piece (a) into pf55, answer IN-25.
-4. Then: piece (c) design question to OA; then pieces (b), (f), (i), (h), (j), (l), (m), (k), (e);
-   then the ratchet (DA: finish the top, then clear the ratchet, then the rest).
-5. OI-354 remaining; OA 640/641 (demote hold dp + A1 gate, V-70 bench assertions and controls
-   gate-all/gate-none) BLOCKED on atomics in OOE RTL as a whole.
+1. GATING pf55: job-gate-push-20261212-053350-13479 (tip 69d63e39e in /home/user/wt-pf55, branch
+   oi-pf55 -> ccr-57eff422-5tdecg). Adds on 97aa01b3a: 020c532db (rob_w vhn CG-1 reset outermost;
+   ooe_test control lines exact for sq-gap-1/ath-late/dp-no-exempt; budgets as owner: ooe_rs
+   grp_code arrival 10->9, rename/rat po_dst 2->1.5, both were 25.0x NGD-3), merge TI
+   ccr-183cc441 (DI pins; walkthrough ours), merge ccr-3b6f25a5 (special sweep for Yosys 0.71:
+   rau_admit caps, TI-781 parked-line CE; declare-ratchet kept OURS = empty, lint clean).
+   Previous gate's other reds: miu_pass NGD 25.1 (MI; not capped in ratchet: may still be red),
+   rau_admit (should be capped now), coremark128 CE (TI-781 should settle). If red outside OOE:
+   attribute (MI for miu_pass) and raise a row; gate-wait with tail -6 in background.
+1a. pf55 gate cb6080bd0 RED (logic depth only): miu_pass 25.1 -> MI FIXED in 86a66d777 (24.7; MI-191, gating on ccr-58815650, merge when pushed); was e430edc61 (on
+   origin/ccr-58815650-0ch1hh) -> row to MI; rau_admit NGD-1 26.1 = probably MY cd35ede5c decl
+   reorder (CCV-L30) -> test: revert the reorder + restore spn/spv_en declare-ratchet entries,
+   check-ngd --unit rau_admit in wt-pf55. Then gate-push again (after SWEEP-7 merge).
+   Measured in wt-oa640: ooe_rename (carry-select) flop-flop 25.3 (no cap) -> still >25: back to OA
+   per OA-645 (c). ngdb2 (rs sched select age ren2) running.
+1b. SWEEP-7 (SW rev 25, IN-28, Yosys 0.71/read_slang): merge 4d27eadc2 (not in pf55 yet) and run
+   tools/setup-toolchain.sh BEFORE the next gate; never while a gate runs. SW bookmark 25.
+2. After the push: register rows to IN (check-ooe-unit list 98->101; ccv_slang COMPAT = [];
+   IN-25 answer after depth.sh in wt-oa640).
+3. Piece (a)+(c) in $S/wt-oa640 (branch oi-oa640-wip): 7bde5426d (a) step 3; 21fe981b1 (c) WIP;
+   ca9c91f41 model knob rs_late_lag (OA-645 L1) + ce_oc off the alloc mux (emo_nx; ce_alloc_apart);
+   5a1ea27d2 rename carry-select: RS counter + pool reg formed per prompt count 0..F, thermometer
+   selects (my alternative to OA's P1, no RS interface change). Benches rs/rename PASS, ooe-test PASS.
+   OA-645 (rev 646) rulings: (a) accepted but RS 27.2 > cap 27.05 -> bring under or DA; report ren2
+   NGD + Rename 1 flops. (c) late L1 priced default + half RS (<=0.2% OA signs); prompt P1 (RS counts
+   cn from next-state, rename counter carry-save), not P2/P3; still >25 -> back to OA first.
+   RH PRICED L1: +0.000% geomean, 0/72 kernels changed, default and half RS (288 runs clean;
+   logs RH ~/ccv-logs/oi-lag/table.txt). Within OA's 0.2%: put in the OA row with ren2 NGD.
+   L1 SENT TO RH (gate-scratch/OI = ca9c91f41, CCV_OOE_CONFIG=rs_late_lag=1, default + half RS);
+   model random programs give -1.3%/-1.2% (faster: rename throttling; hold alone 0, counter alone all).
+   NEXT after the gate: measure rename NGD (carry-select) and ce_oc; if rename <=25 write OI row to OA
+   (carry-select instead of P1, ren2, Rename 1 flops); build L1 RTL (RS late vector registered,
+   two-stage count) once RH prices; then merge oa640 into pf55 and re-measure RS 27.2.
+4. Piece (b) BUILT in wt-oa640 (ede668f2d, 2bef3ad19); full run-rtl.sh PASS (runrtl-b4): RS outputs vel_o (valid & el, two edges after the payload write),
+   emp_o (MIU emp copy emx, ~emx; RCU ones), slot_o (payload tag LSA), alloc_o (|req_en); select
+   takes emp_cq03h [N] instead of N*N dep (sched semp_cq03h, budget key renamed); age OFF/WI
+   params, alloc_l per port (rename req), gnt_idx WI wide; ccv_ooe wires them all, 16 tp ports
+   removed (tp.txt 211->195); run-rtl/cg-build pass OFF/WI. NEXT (after the gate): check-cg el DCGE, NGD rs/sched/age,
+   row to OA for (b). Maybe trio driven by RS vel/semp/slot with an early-el control.
+5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
+6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
+   Next OI id OI-363. OI tab rev 558 (OI-362 to MI: miu_pass 25.1, notified).
 
 ## Working rules
 - User is DA (Daniel). Continue OOE RTL until blocked; ask only at key decisions. Long perf runs
@@ -77,5 +87,5 @@ gate-push + gate-wait; `python3 tools/setup-session-home.py --check`; pings Frid
 Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok.
 
 ## Register bookmarks
-OA 643, TI 766, AR 508, MA 500, DA 142, RA 213, MI 206, DI 223, WA 136, OI 554, WI 93, RI 136,
-SW 20, IN 20, PI 28 (IN tab a6dde2ca-33a6).
+OA 646, TI 766, AR 508, MA 500, DA 142, RA 213, MI 215, DI 223, WA 136, OI 558, WI 93, RI 136,
+SW 25, IN 20, PI 28 (IN tab a6dde2ca-33a6).
