@@ -171,13 +171,17 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 ## Register bookmarks
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
-(node a6dde2ca-33a6), Conventions 24, DI 245.
-DI tab last row DI-197 (.376079, rev 245: IN-26, TI-783, MI-190). DI-196 .374387 (rev 244, cfg map,
+(node a6dde2ca-33a6), Conventions 24, DI 247.
+DI tab last row DI-199 (.378338, rev 247); DI-198 .377334 (rev 246, to MA); DI-197 (.376079, rev 245: IN-26, TI-783, MI-190). DI-196 .374387 (rev 244, cfg map,
 MA 528 confirmed), DI-195 .373392 (hook landed, control to TI: TI-782), DI-194 .372466 (MA-70 price).
 In flight: bundle (DI-190 commits, bctl cg fix 3cdb2ec46 + pk/pks/pkt lead waivers, MA hook 9422ce66e,
-cfg receiver e82e04d9e, SWEEP-7) gating as fda015636; it fails lint on the declare ratchet, fixed by
-ab1df9c41 (worktree $S/nx, gate-scratch/DI-pf). Next gate: main + ab1df9c41. On push: name the tip to
-MI/TI/MA, close DI-195/196/197, DI-190 completion row to MA, gemv-128 lat 1000 pf on/off.
+cfg receiver e82e04d9e, SWEEP-7, Yosys 0.71) gated as fda015636: FAIL on lint (fixed ab1df9c41),
+dcu_prb CG-2 + stale waivers + met ratchet (fixed c519487ca, local cg/ngd/rtl clean), and NGD-7
+dcu_bctl tsl_q->mc_cc04h 20.2 vs 20 (bg-run check-detach flake is IN's, IN-30/31). Copies don't
+converge under 0.71 (patch $S/bctl-ngd7-attempt.patch); DI-198 asks MA for mc 20 -> 20.5. BLOCKED on
+MA. On MA's budget: merge nx (gate-scratch/DI-pf, c519487ca) into main, gate-push. On push: name the
+tip to MI/TI/MA, close DI-195/196/197/198, DI-190 completion row to MA. DI-199 answered RI (cm128
+control left check-kernel at TI-779). gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
 (writes clear table not counters; sixth counter = stream-table replacements); IS 217 O-96.
 Pings 12-04 sent; next ping round on a Friday.
