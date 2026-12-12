@@ -1383,9 +1383,9 @@ _o = "  `CCV_ASSERT(one_effect,"
 assert s.count(_o) == 1
 s = s.replace(_o, """`ifndef SYNTHESIS
   // the fallback's liveness (WA re:WI-65 (14) (2)): cycles a wanted fallback has
-  // waited on its victim
+  // waited on its victim (one exists: an ACTIVE tier-1 rank exiting or in flight)
   wire fbwt_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) & fbge_q_ca02h &
-                    !killing_ca01h & !dead_ca01h & !dmdt_ca02h & !fbvok_ca02h;
+                    !killing_ca01h & !dead_ca01h & !dmdt_ca02h & (|fbe_ca02h) & !fbvok_ca02h;
   logic [15:0] fbl_q_ca02h;
   always_ff @(posedge rau_core_clk)
     if (rst_r02h | !fbwt_ca02h) fbl_q_ca02h <= '0;
@@ -1393,4 +1393,68 @@ s = s.replace(_o, """`ifndef SYNTHESIS
 `endif
   `CCV_ASSERT(fb_live, FB_LIVE == 0 || fbl_q_ca02h <= 16'(FB_LIVE))
 """ + _o)
+# ---- step 75 (WA re:WI-65 (16)): batch join order. The seniors are the
+# waiters that stood when the batch began; the head is the oldest senior on the
+# slot order, so it changes only when served or no longer waiting.
+_o = """      hdo_ca02h[c] = ord_ca02h[c] & !(|(ordm_q_ca02h[c] & ord_ca02h));
+    end
+"""
+assert s.count(_o) == 1
+s = s.replace(_o, """    end
+  // the batch: senior flops (32), the next batch only when no senior is left
+  logic [NW-1:0] sen_q_ca02h, sen_v_ca02h;
+`ifdef CCV_MUT_BATCH_REBUILD   // run-rtl.sh's mutant: every cycle a new batch (head_stable)
+  assign sen_v_ca02h = ord_ca02h;
+`else
+  assign sen_v_ca02h = (|(sen_q_ca02h & ord_ca02h)) ? sen_q_ca02h & ord_ca02h : ord_ca02h;
+`endif
+  wire sen_en_ca02h = fb_en_ca02h | (|sen_q_ca02h);
+  always_ff @(posedge rau_core_clk)
+    if (rst_r02h) sen_q_ca02h <= '0;
+    else if (sen_en_ca02h) sen_q_ca02h <= sen_v_ca02h;
+  always_comb
+    for (int c = 0; c < NW; c++) begin
+`ifdef CCV_MUT_JOIN_YOUNGEST   // run-rtl.sh's mutant: the newest senior (the bench's join order)
+      hdo_ca02h[c] = 1'b0;
+      for (int d = 0; d < NW; d++) if (d != c) hdo_ca02h[c] = hdo_ca02h[c] | (ordm_q_ca02h[d][c] & sen_v_ca02h[d]);
+      hdo_ca02h[c] = sen_v_ca02h[c] & !hdo_ca02h[c];
+`else
+      hdo_ca02h[c] = sen_v_ca02h[c] & !(|(ordm_q_ca02h[c] & sen_v_ca02h));
+`endif
+    end
+""")
+_o = "  wire          fsame_ca02h = (|(fbwoh_ca02h & ord_ca02h)) & !(|(fbwm_ca02h & ord_ca02h));"
+assert s.count(_o) == 1
+s = s.replace(_o, """`ifdef CCV_MUT_JOIN_YOUNGEST
+  logic [NW-1:0] fbwy_ca02h;   // the waiter's column of ordm: those younger
+  always_comb for (int d = 0; d < NW; d++) fbwy_ca02h[d] = |(fbwoh_ca02h & ordm_q_ca02h[d]);
+  wire          fsame_ca02h = (|(fbwoh_ca02h & sen_v_ca02h)) & !(|(fbwy_ca02h & sen_v_ca02h));
+`else
+  wire          fsame_ca02h = (|(fbwoh_ca02h & sen_v_ca02h)) & !(|(fbwm_ca02h & sen_v_ca02h));
+`endif""")
+_o = "  `CCV_ASSERT(pick_fresh, !stale_ca02h || (wr_ca02h && !frs_ca02h))"
+assert s.count(_o) == 1
+_e = s.index("\n", s.index(_o))
+s = s[:s.index(_o)] + """`ifndef SYNTHESIS
+  logic srv_q_ca02h;   // the reserved waiter took its slot last cycle
+  always_ff @(posedge rau_core_clk) srv_q_ca02h <= !rst_r02h & res_ca02h & hpkd_ca02h;
+`endif
+  // re:WI-65 (16): a stale reserved pick only when its head was served or left the order
+  `CCV_ASSERT(pick_fresh, !stale_ca02h || (wr_ca02h && !frs_ca02h && (srv_q_ca02h || !ord_ca02h[c1rw_q_ca02h])))
+  // the head changes only when served, no longer waiting, or a kill ended its wait
+  `CCV_ASSERT(head_stable, !(fb_en_ca02h && fbwv_q_ca02h && fchg_ca02h && (|(fbwoh_ca02h & ord_ca02h))) ||
+                           killing_ca01h || dead_ca01h)""" + s[_e:]
+# ---- step 76: no bind for a context in the kill (rau_core decideMig; the
+# bench's bind). The lowest drained binder in the kill takes no place and no
+# send this cycle; seed 5 under batch order met it on a kv cycle.
+_o = """  wire           bfnd_ca02h = |cbpx_ca02h;
+  wire [NW-1:0]  bw1_ca02h  = low32(cbpx_ca02h);
+"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  wire [NW-1:0]  bw1_ca02h  = low32(cbpx_ca02h);
+  wire           bfnd_ca02h = (|cbpx_ca02h) & !(|(bw1_ca02h & kin_ca02h));   // none in the kill
+""")
+_o = "  wire           mgb_ca02h  = bfnd_ca02h & !d1v_ca02h & mig3_ca02h & !(|(bw1_ca02h & kin_ca02h));"
+assert s.count(_o) == 1
+s = s.replace(_o, "  wire           mgb_ca02h  = bfnd_ca02h & !d1v_ca02h & mig3_ca02h;")
 open(out, "w").write(s)

@@ -598,13 +598,14 @@ bool Core::decideAt(const In &in, Out &o) {
 /// The first waiter: the head of the ready order, skipping PARKED warps
 /// under CCV_RAU_RESTORE=0, which can never take a slot (WA's G7).
 int Core::firstWaiter() const {
-  // Under the two-cycle pick, as the RTL (WA rev 137 dropped the ready
-  // order): the oldest such waiter on the free-slot order, so the head moves
-  // when an older warp becomes ready, which withdraws the reservation.
+  // Under the two-cycle pick, as the RTL: batch join order (WA re:WI-65
+  // (16)). The head is the oldest of the batch on the free-slot order;
+  // fallbackCount() keeps the batch, so the head moves only when it is
+  // served or stops waiting, never when an older warp becomes ready.
   if (k_.pick_stages >= 2) {
     int h = -1;
-    for (unsigned w : ready_)
-      if ((ctx_[w].st == W::Queued || restoreOn()) && (h < 0 || before(w, unsigned(h)))) h = int(w);
+    for (unsigned w = 0; w < kCtx; ++w)
+      if (((fb_batch_ >> w) & 1u) && (h < 0 || before(w, unsigned(h)))) h = int(w);
     return h;
   }
   for (unsigned w : ready_)
@@ -656,6 +657,13 @@ void Core::decideFallback(const In &in, Out &o) {
 /// kill, and restarts when the waiter changes (it took a slot, or was
 /// killed), which also drops the reservation unless the waiter took it (K4).
 void Core::fallbackCount() {
+  if (k_.pick_stages >= 2) {
+    // the batch: its waiters still waiting; once none is, every waiter now
+    uint32_t q = 0;
+    for (unsigned x : ready_) if (ctx_[x].st == W::Queued || restoreOn()) q |= 1u << x;
+    fb_batch_ &= q;
+    if (!fb_batch_) fb_batch_ = q;
+  }
   const int w = firstWaiter();
   if (w != fb_waiter_) {
     fb_waiter_ = w;
@@ -1130,8 +1138,11 @@ void Core::decideSlot(const In &in, Out &o) {
 void Core::decideMig(const In &in, Out &o) {
   // A normal drained registered at t binds the lowest free place at t + 1,
   // whether or not its commands go then (WA's F2; M2).
+  // The lowest binder only: one in the kill takes no bind this cycle, and none
+  // other goes in its place (rau_ctx binds the lowest, gated by the kill).
   for (unsigned w = 0; w != kCtx; ++w) {
-    if (!ctx_[w].bind_pend || ctxInKill(w)) continue;
+    if (!ctx_[w].bind_pend) continue;
+    if (ctxInKill(w)) break;
     if (!seen(vis_[w])) { ++stat_["lat_wait_bind"]; continue; }
     if (!place_free_) {
       fail("warp %u drained, and PCA has no free place", w);

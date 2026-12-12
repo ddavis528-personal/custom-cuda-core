@@ -100,6 +100,16 @@ mutant_assert() {   # unit, CCV_MUT_ name, assertion: the mutated bench must fai
     say "$u mutant $m" "NOT CAUGHT by $n ($B/$u.$m.log)"; fail=1
   fi
 }
+mutant_first() {   # unit, CCV_MUT_ name, bench check: the mutated bench's first failure is that check's mismatch
+  local u=$1 m=$2 n=$3
+  if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
+     ! "$B/$u.$m/tb" >"$B/$u.$m.log" 2>&1 &&
+     grep -m1 -E "^$u: cycle [0-9]+: |Assertion failed" "$B/$u.$m.log" | grep -q "^$u: cycle [0-9]*: $n "; then
+    say "$u mutant $m" "caught by $n"
+  else
+    say "$u mutant $m" "NOT CAUGHT by $n ($B/$u.$m.log)"; fail=1
+  fi
+}
 bench rau_kill test/rau/cg-build.sh rau_kill "$B/rau_kill" -- "$B/rau_kill/tb"
 control rau_kill epoch
 control rau_kill watchdog
@@ -124,6 +134,8 @@ mutant rau_ctx CCV_MUT_CWIC_INDEX
 mutant_assert rau_ctx CCV_MUT_PCA_LATE pca_mig_order   # re:PI-14 (2): pca_mig 3 cycles after rcu_mig
 mutant_assert rau_ctx CCV_MUT_NO_RESERVE rsv_rows      # re:WI-65 (4): a demotion reserves its place
 mutant_assert rau_ctx CCV_MUT_FB_EXIT_FOREVER fb_live   # re:WI-65 (14) (2): a fallback never waits on its victim for good
+mutant_assert rau_ctx CCV_MUT_BATCH_REBUILD head_stable   # re:WI-65 (16): a new batch every cycle moves a waiting head
+mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): the newest senior heads; the bench's join order fails it
 bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
 mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap   # re:WI-65 (4): the demote counts first
 exit $fail

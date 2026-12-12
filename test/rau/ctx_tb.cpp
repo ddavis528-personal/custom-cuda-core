@@ -255,10 +255,19 @@ struct Model {
   }
   // option D (WA rev 137): the ready order is dropped; the fallback's waiter
   // is the first ready waiter in the free-slot order
-  int firstWaiter(unsigned bu, uint64_t syg) const {
+  // batch join order (WA re:WI-65 (16)): the head is the oldest senior on the
+  // slot order; the seniors are the waiters that stood when their batch began,
+  // less those served or no longer waiting; a new batch begins when none is left
+  uint32_t sen = 0;
+  int firstWaiter(unsigned bu, uint64_t syg) {
+    uint32_t q = 0;
+    for (unsigned w : ord)
+      if (c[w].st == Q || (kRestore && !(bu & 2u))) q |= 1u << w;
+    sen &= q;
+    if (!sen) sen = q;
     int h = -1;
     for (unsigned w : ord)
-      if ((c[w].st == Q || (kRestore && !(bu & 2u))) && (h < 0 || precedes(w, unsigned(h), syg))) h = int(w);
+      if (((sen >> w) & 1u) && (h < 0 || precedes(w, unsigned(h), syg))) h = int(w);
     return h;
   }
 
@@ -916,6 +925,10 @@ struct Bench {
   void check() {
     const Model &M = m;
     auto &d = *dut;
+    // the fallback's head (re:WI-65 (16)): the RTL's against the join order
+    if (kFallback && kDemote != 2)
+      chk("fallback head", d.rootp->rau_ctx__DOT__fbwv_q_ca02h ? uint64_t(d.rootp->rau_ctx__DOT__fbw_q_ca02h) : ~uint64_t(0),
+          M.fbw >= 0 ? uint64_t(M.fbw) : ~uint64_t(0));
     // the channels: valid in t + 1, payload in t + 2
     chk("ooe_alloc valid", d.aov_ca02h, v1.ao);
     chk("ooe_demote valid", d.dmv_ca02h, v1.dm);
@@ -1032,6 +1045,10 @@ struct Bench {
         unsigned(r->rau_ctx__DOT__hac_q_ca02h), unsigned(r->rau_ctx__DOT__fbf_q_ca02h), unsigned(r->rau_ctx__DOT__fbwv_q_ca02h), unsigned(r->rau_ctx__DOT__fg0_q_ca02h)); std::fprintf(stderr, "c%llu dm4: fbc_q=%u fbw_q=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbc_q_ca02h), unsigned(r->rau_ctx__DOT__fbw_q_ca02h)); { std::string os; for (unsigned w : m.ord) os += std::to_string(w) + "/" + std::to_string(int(m.c[w].st)) + " ";
       std::fprintf(stderr, "c%llu dm5: ord=%s | rtl rdy=%x\n", (unsigned long long)cyc, os.c_str(), unsigned(r->rau_ctx__DOT__rdy_q_ca02h)); }
     }
+    if (std::getenv("CTX_TB_FBL") && !rst && dut->rootp->rau_ctx__DOT__fbl_q_ca02h > unsigned(std::atoi(std::getenv("CTX_TB_FBL")))) { auto *r = dut->rootp;
+      std::fprintf(stderr, "c%llu fbl=%u fbw=%u fbvc=%x t1k=%x ifm=%x fbf=%u mfbw=%d mfbc=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbl_q_ca02h),
+        unsigned(r->rau_ctx__DOT__fbw_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), unsigned(r->rau_ctx__DOT__ifm_q_ca02h),
+        unsigned(r->rau_ctx__DOT__fbf_q_ca02h), m.fbw, m.fbc); }
     if (!rst) st = m.step(in);
     static const char *tr = std::getenv("CTX_TB_TRACE");
     static const unsigned trn = std::getenv("CTX_TB_TRACE_N") ? unsigned(std::atoi(std::getenv("CTX_TB_TRACE_N"))) : 40;

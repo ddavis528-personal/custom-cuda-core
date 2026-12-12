@@ -1163,14 +1163,14 @@ module rau_ctx #(
   // ---- 5. the migration commands (decideMig)
   wire           mig3_ca02h = rmcr_q_ca02h[0] & fmcr_q_ca02h[0] & pmcr_q_ca02h[0];
   wire [NW-1:0]  cbpx_ca02h = cbp_v_D_ca02h & ~ifmc_q_ca02h;
-  wire           bfnd_ca02h = |cbpx_ca02h;
   wire [NW-1:0]  bw1_ca02h  = low32(cbpx_ca02h);
+  wire           bfnd_ca02h = (|cbpx_ca02h) & !(|(bw1_ca02h & kin_ca02h));   // none in the kill
   wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_D_ca02h & ~ifmc_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
     sfq_q_ca02h <= {NS{syfr_ca02h}} & sfs1x_ca02h;
     lpl_q_ca02h <= {NP{bfnd_ca02h}} & bplr1_ca02h;
   end
-  wire           mgb_ca02h  = bfnd_ca02h & !d1v_ca02h & mig3_ca02h & !(|(bw1_ca02h & kin_ca02h));    // the bind's dir-0 trio
+  wire           mgb_ca02h  = bfnd_ca02h & !d1v_ca02h & mig3_ca02h;    // the bind's dir-0 trio
   wire           mgr_ca02h  = !bfnd_ca02h & !d1v_ca02h & mig3_ca02h & (|(d0w1_ca02h & ~kin_ca02h)); // a dir-0 retry
   wire [NW-1:0]  d0s_ca02h  = {NW{mgr_ca02h}} & d0w1_ca02h;
   wire           mg_w_ca02h = d1v_ca02h | mgb_ca02h | mgr_ca02h;
@@ -1487,7 +1487,27 @@ module rau_ctx #(
   always_comb
     for (int c = 0; c < NW; c++) begin
       ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]);   // D:now
-      hdo_ca02h[c] = ord_ca02h[c] & !(|(ordm_q_ca02h[c] & ord_ca02h));
+    end
+  // the batch: senior flops (32), the next batch only when no senior is left
+  logic [NW-1:0] sen_q_ca02h, sen_v_ca02h;
+`ifdef CCV_MUT_BATCH_REBUILD   // run-rtl.sh's mutant: every cycle a new batch (head_stable)
+  assign sen_v_ca02h = ord_ca02h;
+`else
+  assign sen_v_ca02h = (|(sen_q_ca02h & ord_ca02h)) ? sen_q_ca02h & ord_ca02h : ord_ca02h;
+`endif
+  wire sen_en_ca02h = fb_en_ca02h | (|sen_q_ca02h);
+  always_ff @(posedge rau_core_clk)
+    if (rst_r02h) sen_q_ca02h <= '0;
+    else if (sen_en_ca02h) sen_q_ca02h <= sen_v_ca02h;
+  always_comb
+    for (int c = 0; c < NW; c++) begin
+`ifdef CCV_MUT_JOIN_YOUNGEST   // run-rtl.sh's mutant: the newest senior (the bench's join order)
+      hdo_ca02h[c] = 1'b0;
+      for (int d = 0; d < NW; d++) if (d != c) hdo_ca02h[c] = hdo_ca02h[c] | (ordm_q_ca02h[d][c] & sen_v_ca02h[d]);
+      hdo_ca02h[c] = sen_v_ca02h[c] & !hdo_ca02h[c];
+`else
+      hdo_ca02h[c] = sen_v_ca02h[c] & !(|(ordm_q_ca02h[c] & sen_v_ca02h));
+`endif
     end
   logic [NW-1:0] fbwoh_ca02h, fbwm_ca02h;   // the waiter, decoded; its row of ordm (flops only)
   always_comb begin
@@ -1499,7 +1519,13 @@ module rau_ctx #(
   end
   wire          fq_ca02h   = |ord_ca02h;
   wire [WW-1:0] fwn_ca02h  = enc32(hdo_ca02h);
-  wire          fsame_ca02h = (|(fbwoh_ca02h & ord_ca02h)) & !(|(fbwm_ca02h & ord_ca02h));
+`ifdef CCV_MUT_JOIN_YOUNGEST
+  logic [NW-1:0] fbwy_ca02h;   // the waiter's column of ordm: those younger
+  always_comb for (int d = 0; d < NW; d++) fbwy_ca02h[d] = |(fbwoh_ca02h & ordm_q_ca02h[d]);
+  wire          fsame_ca02h = (|(fbwoh_ca02h & sen_v_ca02h)) & !(|(fbwy_ca02h & sen_v_ca02h));
+`else
+  wire          fsame_ca02h = (|(fbwoh_ca02h & sen_v_ca02h)) & !(|(fbwm_ca02h & sen_v_ca02h));
+`endif
   wire          fchg_ca02h = (fq_ca02h != fbwv_q_ca02h) | (fq_ca02h & !fsame_ca02h);
   wire          fcnt_ca02h = fq_ca02h & !killing_ca01h & !dead_ca01h & (&t1v_v_ca02h) & !(&fbc_q_ca02h);   // D:now
   wire          fb_en_ca02h = (|rdy_q_ca02h) | aev_q_ca02h | etyv_q_ca02h | etrv_q_ca02h | eaov_s_ca02h |
@@ -1831,12 +1857,20 @@ module rau_ctx #(
   `CCV_ASSERT(bind_has_place, !ebdv_q_ca02h || pf_q_ca02h[ebdp_q_ca02h])
   `CCV_ASSERT(kend_after_kill, !kend_ca01h || kq_q_ca02h)
   `CCV_ASSERT(adm_held, !adm_v_ca01h || !(admc_q_ca02h || aev_q_ca02h))   // X2: the payload holds
-  `CCV_ASSERT(pick_fresh, !stale_ca02h || (wr_ca02h && !frs_ca02h))   // WA rev 147: the hold keeps stage 2's winner fresh
+`ifndef SYNTHESIS
+  logic srv_q_ca02h;   // the reserved waiter took its slot last cycle
+  always_ff @(posedge rau_core_clk) srv_q_ca02h <= !rst_r02h & res_ca02h & hpkd_ca02h;
+`endif
+  // re:WI-65 (16): a stale reserved pick only when its head was served or left the order
+  `CCV_ASSERT(pick_fresh, !stale_ca02h || (wr_ca02h && !frs_ca02h && (srv_q_ca02h || !ord_ca02h[c1rw_q_ca02h])))
+  // the head changes only when served, no longer waiting, or a kill ended its wait
+  `CCV_ASSERT(head_stable, !(fb_en_ca02h && fbwv_q_ca02h && fchg_ca02h && (|(fbwoh_ca02h & ord_ca02h))) ||
+                           killing_ca01h || dead_ca01h)
 `ifndef SYNTHESIS
   // the fallback's liveness (WA re:WI-65 (14) (2)): cycles a wanted fallback has
-  // waited on its victim
+  // waited on its victim (one exists: an ACTIVE tier-1 rank exiting or in flight)
   wire fbwt_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) & fbge_q_ca02h &
-                    !killing_ca01h & !dead_ca01h & !dmdt_ca02h & !fbvok_ca02h;
+                    !killing_ca01h & !dead_ca01h & !dmdt_ca02h & (|fbe_ca02h) & !fbvok_ca02h;
   logic [15:0] fbl_q_ca02h;
   always_ff @(posedge rau_core_clk)
     if (rst_r02h | !fbwt_ca02h) fbl_q_ca02h <= '0;
