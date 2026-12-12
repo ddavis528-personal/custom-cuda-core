@@ -113,4 +113,4 @@ state and TI's handover list: search it, don't read it whole).
   48943929079, Verify 2 h 52 min) and published synth-cache-d9f2993be.
 - check-detach's bg-run claim fixes (aec209c90, bf12ca8c2) are pushed
   (888a1f8ed) and reach release at the next sweep.
-- IN tab: IN-39 (Re DI-208, DI rung) is the newest row (rev 32).
+- IN tab: IN-40 (Re MI-194: miu_rec_80 heavy, MI and MA rung) is the newest row (rev 33). Read miu_rec_80's peak at its first gate (lower-memory netlist route if near 8 GB).
