@@ -1452,7 +1452,11 @@ _o = """  wire           bfnd_ca02h = |cbpx_ca02h;
 """
 assert s.count(_o) == 1
 s = s.replace(_o, """  wire [NW-1:0]  bw1_ca02h  = low32(cbpx_ca02h);
+`ifdef CCV_MUT_BIND_IN_KILL
+  wire           bfnd_ca02h = |cbpx_ca02h;   // a control: the bind takes its place though the binder is in the kill
+`else
   wire           bfnd_ca02h = (|cbpx_ca02h) & !(|(bw1_ca02h & kin_ca02h));   // none in the kill
+`endif
 """)
 _o = "  wire           mgb_ca02h  = bfnd_ca02h & !d1v_ca02h & mig3_ca02h & !(|(bw1_ca02h & kin_ca02h));"
 assert s.count(_o) == 1
@@ -1512,4 +1516,14 @@ s = s.replace(_o, """  // the head is a senior, the batch's oldest (what the sam
 _o = "      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]);   // D:now"
 assert s.count(_o) == 1
 s = s.replace(_o, "      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]);")
+# ---- step 77b (WA re:WI-65 (19)): the view's order less those in flight
+# (ifm_q: a head served last cycle, or a kill's end), flops 0 deep at the
+# picker, so a served head leaves the order with the served cycle's count.
+_o = "      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]);"
+assert s.count(_o) == 1
+s = s.replace(_o, """`ifdef CCV_MUT_FB_VIEW77
+      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]);
+`else
+      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]) & !ifm_q_ca02h[c];
+`endif""")
 open(out, "w").write(s)

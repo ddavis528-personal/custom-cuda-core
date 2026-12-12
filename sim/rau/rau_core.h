@@ -230,6 +230,7 @@ struct Knobs {
   /// cycle, applies the credits, caps and order to them, and loses the cycle
   /// when its winner went stale. 1 is the pick in one cycle.
   unsigned pick_stages = 1;        ///< CCV_RAU_PICK_STAGES
+  unsigned fb_view = 1;            ///< CCV_RAU_FB_VIEW: the fallback's order, 1 = 77b (the view less those in flight), 2 = step 77 (the view alone; a pricing comparison)
   unsigned self_zero_row = 128;    ///< bytes a row, at a row a cycle (J5)
   std::string brk;                 ///< CCV_BREAK, the negative controls
 };

@@ -262,7 +262,12 @@ struct Model {
   // last cycle's count; the restore switch is the cycle's own (bu_q).
   uint32_t sen = 0, rdyv = 0, isqv = 0;
   int firstWaiter(unsigned bu, uint64_t syg) {
-    const uint32_t q = rdyv & ((kRestore && !(bu & 2u)) ? ~0u : isqv);
+    // 77b (WA re:WI-65 (19)): less those in flight (ifm_q: served or killed
+    // last cycle), flops at the picker
+    // CTX_TB_VIEW77 measures step 77 (no mask) against CCV_MUT_FB_VIEW77's
+    // build, for the stale-head bin; never a pass/fail run
+    static const bool v77 = std::getenv("CTX_TB_VIEW77") != nullptr;
+    const uint32_t q = rdyv & ((kRestore && !(bu & 2u)) ? ~0u : isqv) & (v77 ? ~0u : ~lifm);
     rdyv = 0; isqv = 0;
     for (unsigned w : ord) {
       rdyv |= 1u << w;
@@ -296,6 +301,14 @@ struct Model {
     auto ifl = [&](unsigned w) { return (lifm >> w) & 1u; };
     uint32_t ifm_n = 0;
     const int fw0 = firstWaiter(bu, in.syg);
+    // the lag WA asked stated (re:WI-65 (19)): cycles the head holds the
+    // fallback while it no longer waits in the order as it stands now
+    if (fw0 >= 0) {
+      bool now = false;
+      for (unsigned w : ord) now = now || (w == unsigned(fw0) && (c[w].st == Q || (kRestore && !(bu & 2u))));
+      if (!now) hit("fb_head_stale");
+      hit("fb_head_cycles");
+    }
     bool all0 = true;
     for (unsigned t = 0; t < kNT; ++t) all0 = all0 && t1v[t];
     // the counters: last cycle's registered events, and a clear captured then
@@ -571,6 +584,9 @@ struct Model {
     {
       const int b = lowest([&](unsigned w) { return V.c[w].bp && !ifl(w); }, lb);
       if (b >= 0 && !inkill(unsigned(b))) bw = b;
+      // the bind-under-kill rule (step 76; WA re:WI-65 (19) asks it directed):
+      // the lowest binder is in the kill, so nothing binds this cycle
+      if (b >= 0 && inkill(unsigned(b))) hit("bind_low_in_kill");
     }
     if (bw >= 0) {
       const uint32_t pfv = V.pf & ~(lp >= 0 ? 1u << lp : 0u);
@@ -1051,8 +1067,8 @@ struct Bench {
       std::fprintf(stderr, "c%llu dm5: ord=%s | rtl rdy=%x\n", (unsigned long long)cyc, os.c_str(), unsigned(r->rau_ctx__DOT__rdy_q_ca02h)); }
     }
     if (std::getenv("CTX_TB_FBL") && !rst && dut->rootp->rau_ctx__DOT__fbl_q_ca02h > unsigned(std::atoi(std::getenv("CTX_TB_FBL")))) { auto *r = dut->rootp;
-      std::fprintf(stderr, "c%llu fbl=%u fbw=%u fbvc=%x t1k=%x ifm=%x fbf=%u mfbw=%d mfbc=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbl_q_ca02h),
-        unsigned(r->rau_ctx__DOT__fbw_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), unsigned(r->rau_ctx__DOT__ifm_q_ca02h),
+      std::fprintf(stderr, "c%llu fbl=%u fbw=%u fbvc=%x t1k=%x lifm=%x fbf=%u mfbw=%d mfbc=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbl_q_ca02h),
+        unsigned(r->rau_ctx__DOT__fbw_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
         unsigned(r->rau_ctx__DOT__fbf_q_ca02h), m.fbw, m.fbc); }
     if (!rst) st = m.step(in);
     static const char *tr = std::getenv("CTX_TB_TRACE");
@@ -1354,7 +1370,7 @@ int run(const std::string &scenario, const char *vcd) {
                         "adm_send_deferred", "bind", "dir0_send", "dir0_retry", "drained", "drained_refused",
                         "dx_refused", "exit_demoting", "ready_stale", "kill_host", "kill_fault", "kill_mc",
                         "kill_end_D", "kill_end_PK", "kill_end_PD", "kill_end_R", "kill_retire",
-                        "fb_reservation_taken", "pick_both_classes", "bu_demote_off",
+                        "fb_reservation_taken", "bind_low_in_kill", "pick_both_classes", "bu_demote_off",
                         "bu_restore_off", "cwic_after_exit"};
   // the CONC = 0 build holds the cap and the core flow; the rest is the default's
   const char *need0[] = {"decline_cap", "decline_place", "launch", "demote_trigger", "demote_fallback", "restore_alloc",

@@ -1164,7 +1164,11 @@ module rau_ctx #(
   wire           mig3_ca02h = rmcr_q_ca02h[0] & fmcr_q_ca02h[0] & pmcr_q_ca02h[0];
   wire [NW-1:0]  cbpx_ca02h = cbp_v_D_ca02h & ~ifmc_q_ca02h;
   wire [NW-1:0]  bw1_ca02h  = low32(cbpx_ca02h);
+`ifdef CCV_MUT_BIND_IN_KILL
+  wire           bfnd_ca02h = |cbpx_ca02h;   // a control: the bind takes its place though the binder is in the kill
+`else
   wire           bfnd_ca02h = (|cbpx_ca02h) & !(|(bw1_ca02h & kin_ca02h));   // none in the kill
+`endif
   wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_D_ca02h & ~ifmc_q_ca02h);
   always_ff @(posedge rau_core_clk) begin
     sfq_q_ca02h <= {NS{syfr_ca02h}} & sfs1x_ca02h;
@@ -1486,7 +1490,11 @@ module rau_ctx #(
   logic [NW-1:0] ord_ca02h, hdo_ca02h;
   always_comb
     for (int c = 0; c < NW; c++) begin
+`ifdef CCV_MUT_FB_VIEW77
       ord_ca02h[c] = rdy_v_D_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_D_ca02h[c]);
+`else
+      ord_ca02h[c] = rdy_v_D_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_D_ca02h[c]) & !ifm_q_ca02h[c];
+`endif
     end
   // the batch: senior flops (32), the next batch only when no senior is left
   logic [NW-1:0] sen_q_ca02h, sen_v_ca02h;

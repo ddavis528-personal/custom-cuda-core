@@ -152,6 +152,7 @@ private:
     n.decision_lat = envu("CCV_RAU_DECISION_LAT", n.decision_lat);
     n.grant_static = envs("CCV_RAU_GRANT_STATIC", "0") != "0";
     n.pick_stages = envu("CCV_RAU_PICK_STAGES", n.pick_stages);
+  n.fb_view = envu("CCV_RAU_FB_VIEW", n.fb_view);
     // MI-95's stopgap: an unowed MIU ready is dropped into its bin while on;
     // off once MI counts demotions only (MI-115), and then it fails.
     n.miu_strays = envs("CCV_RAU_MIU_STRAYS", "1") != "0";

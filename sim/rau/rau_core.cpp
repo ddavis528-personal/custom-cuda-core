@@ -662,11 +662,15 @@ void Core::fallbackCount() {
     // the order as the view V shows it (option D): the ready and queued
     // masks of the last cycle's count; restoreOn() is the cycle's own (bu_q)
     uint32_t q = fb_rdy_v_ & (restoreOn() ? ~0u : fb_isq_v_);
-    fb_rdy_v_ = 0; fb_isq_v_ = 0;
+    uint32_t rdy_now = 0, isq_now = 0;
     for (unsigned x : ready_) {
-      fb_rdy_v_ |= 1u << x;
-      if (ctx_[x].st == W::Queued) fb_isq_v_ |= 1u << x;
+      rdy_now |= 1u << x;
+      if (ctx_[x].st == W::Queued) isq_now |= 1u << x;
     }
+    // 77b (WA re:WI-65 (19)): less the view's members in flight, those served
+    // or killed since it was taken, which have left the order by now
+    if (k_.fb_view != 2) q &= rdy_now & (restoreOn() ? ~0u : isq_now);
+    fb_rdy_v_ = rdy_now; fb_isq_v_ = isq_now;
     fb_batch_ &= q;
     if (!fb_batch_) fb_batch_ = q;
   }
