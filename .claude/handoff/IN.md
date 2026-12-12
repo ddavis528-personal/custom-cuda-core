@@ -114,9 +114,13 @@ listed: ask in the register before taking it.
   this branch, full gate, release, notice all; IN-29 tells WI (rau_admit
   dead_ca01h 27.6 vs 23.9 at 0.33, 2 CCV-L30 entries). Both notified.
   SW released it as SWEEP-7 (d9f2993be from 4d27eadc, RESUMED PASS
-  32/33). CI run 48943929079 on release d9f2993be is the first CI full
-  gate under 0.71: check it passed and published the synth-cache asset;
-  tell Daniel (scheduled check trig_01GufBdzMoXZb8myyTxDQAjn).
+  32/33). CI run 48943929079 on release d9f2993be, the first CI full
+  gate under 0.71, passed (Verify 2 h 52 min) and published
+  synth-cache-d9f2993be (192 MB). Told Daniel.
+  DI-197: DI's ab1df9c41 (not yet pushed at 10:47Z, on
+  ccr-5e4d6c70-n6402z) drops dcu_rarb's two CCV-L30 entries. Once it is
+  pushed, merge it and trim tools/declare-ratchet-baseline.json to match
+  in the same gate-push (trimming first would fail s1d).
   check-detach's bg-run claim was flaky in SW's gate (SW-9): aec209c90
   (go file, not time) and bf12ca8c2 (SIGSTOP the tree before SIGKILL);
   pushed with the SWEEP-7 merge 888a1f8ed, SCOPED PASS 33/33. IN-30 told
