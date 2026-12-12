@@ -28,7 +28,7 @@ index bbb0d5d1f..2347f5e3f 100644
      c.order_late = envU("CCV_DCU_ORDER_LATE", 0) != 0;   // DI-190 (A): the order compare a cycle late, the held lead's cycle wasted   // MA rev 510 (DI-186): dcu_bord's cycle-old mask
      c.order_fifo = envU("CCV_DCU_ORDER_FIFO", 0) != 0;     // pricing: dcu_bctl's in-order hit FIFO with stores in it
 diff --git a/sim/dcu/dcu_core.cpp b/sim/dcu/dcu_core.cpp
-index 1bfea3dbd..ee00e49ea 100644
+index 1bfea3dbd..09a6cee7b 100644
 --- a/sim/dcu/dcu_core.cpp
 +++ b/sim/dcu/dcu_core.cpp
 @@ -48,6 +48,10 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
@@ -54,13 +54,14 @@ index 1bfea3dbd..ee00e49ea 100644
    if (!miss_.empty()) h_.hit("hit_under_miss");
    Rsp s = rspFor(r);
    s.data = true;
-@@ -2061,6 +2070,20 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {
+@@ -2061,6 +2070,21 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {
        m.second.reqs.push_back(r);
        ++st_.merged;
        h_.hit("dcu_merged");
 +      if (m.second.pf) {   // MA-70: a demand reached a prefetch in flight (late)
 +        m.second.pf = false;
-+        --pf_out_[bankOf(r.pa)];   // a demand miss now: no longer the bank's prefetch
++        if (c_.brk != "dcu-pf-late-keeps-count")   // the control (DI-192 (d))
++          --pf_out_[bankOf(r.pa)];   // a demand miss now: no longer the bank's prefetch
 +        h_.hit("dcu_pf_late");
 +        pf_->onUse(now_, r.pa, true, [this](uint64_t a) { return bankOf(a); });
 +        if (c_.pf.promote)   // MA-70: a demand's merge lifts a queued prefetch to the miss queue
@@ -75,7 +76,7 @@ index 1bfea3dbd..ee00e49ea 100644
        return true;
      }
    // Its writeback first (part 2): the line comes back after MLC's ack.
-@@ -2101,6 +2124,8 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {
+@@ -2101,6 +2125,8 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {
    if (idBank(id) != bk) h_.fail(fmt("dcu: miss buffer id %u for line %llx of bank %u", id, r.pa, bk));
    ++st_.misses;
    h_.peak("dcu_mshr_max", miss_.size() + 1);
@@ -84,7 +85,7 @@ index 1bfea3dbd..ee00e49ea 100644
    if (r.op == Op::Read) {
      miss_[id] = newMiss(MK::Fill, r.pa, {r}, {});
      mlcReq(MlcOp::Read, r.pa, nullptr, id, r.tid, d2);
-@@ -2362,8 +2387,16 @@ bool Core::pickVictim(unsigned id) {
+@@ -2362,8 +2388,16 @@ bool Core::pickVictim(unsigned id) {
    if (m.vnofree) h_.peak("dcu_fill_pinout_wait_max", now_ - m.vno_at);
    if (!w->valid) h_.hit("dcu_victim_invalid");
    else if (plru) h_.hit("dcu_victim_plru");
@@ -101,7 +102,7 @@ index 1bfea3dbd..ee00e49ea 100644
    // Made most recently used: at once, or, in the RTL's form, from dcu_bctl's
    // flops a cycle on (seen two cycles after the pick).
    if (c_.victim_at >= 2) {
-@@ -2484,6 +2517,8 @@ void Core::fillWrite(unsigned id) {
+@@ -2484,6 +2518,8 @@ void Core::fillWrite(unsigned id) {
    w.owned = m.fown;
    w.dirty = m.fdirty;
    w.rsv = -1;
@@ -110,7 +111,7 @@ index 1bfea3dbd..ee00e49ea 100644
    // Tag-stale marking (slice 2, part 1): a queued lookup whose tag result
    // named this way would read the fill's line under its old tag.
    for (Acc &x : bq_[bankOf(m.line)])
-@@ -2846,6 +2881,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
+@@ -2846,6 +2882,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
    for (const Req &r : in) arrive(r, t);
    schedule();
    if (c_.victim_at >= 2) pickVictims();
@@ -118,7 +119,7 @@ index 1bfea3dbd..ee00e49ea 100644
    // ccv_dcu_mlc_req, one a cycle (slice 2, part 2): writebacks first,
    // oldest first, each on its fill's entry (it frees a writeback buffer, so
    // lets a fill write); then misses. drop-writeback (dcu-wb-drop), the
-@@ -2909,6 +2945,14 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
+@@ -2909,6 +2946,14 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
      } else if (!to_mlc_.empty() && to_mlc_.front().first + 1 < t) {
        h_.hit("dcu_mpick_pass");
      }
@@ -133,7 +134,7 @@ index 1bfea3dbd..ee00e49ea 100644
    }
    // Probe acks, one a cycle, in the order their probes finished; the
    // payload's launch frees the buffer, its credit and a writeback buffer.
-@@ -3204,7 +3248,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
+@@ -3204,7 +3249,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
  bool Core::busy() const {
    if (!vpend_.empty() || !wbsend_.empty() || !ontime_.empty() || !miss_.empty() || !to_mlc_.empty() ||
        !timed_.empty() || !late_.empty() || !promised_.empty() ||
@@ -142,7 +143,7 @@ index 1bfea3dbd..ee00e49ea 100644
      return true;
    for (const auto &q : bq_)
      if (!q.empty()) return true;
-@@ -3214,5 +3258,62 @@ bool Core::busy() const {
+@@ -3214,5 +3259,80 @@ bool Core::busy() const {
    return false;
  }
  
@@ -155,6 +156,15 @@ index 1bfea3dbd..ee00e49ea 100644
 +void Core::pfTick() {
 +  Pf &p = *pf_;
 +  p.tick(now_);
++  // CHECK (DI-192 (d)): a bank's prefetch count is its live prefetch entries.
++  {
++    std::vector<unsigned> live(c_.banks, 0);
++    for (const auto &m : miss_)
++      if (m.second.pf) ++live[bankOf(m.second.line)];
++    for (unsigned b = 0; b != c_.banks; ++b)
++      if (live[b] != pf_out_[b])
++        h_.fail(fmt("dcu: bank %u counts %u prefetches in flight, %u live (MA-70)", b, pf_out_[b], live[b]));
++  }
 +  const auto due = ontime_.find(now_ + 1);
 +  for (unsigned b = 0; b != c_.banks; ++b) {
 +    uint64_t pa;
@@ -162,6 +172,9 @@ index 1bfea3dbd..ee00e49ea 100644
 +    if (bfree_[b] > now_ || go_[b].count(now_ + 1) || hold_[b].count(now_) || hold_[b].count(now_ + 1) ||
 +        book_[b].count(now_) || book_[b].count(now_ + 1) || nm_.count({b, now_}))
 +      continue;
++    // A demand miss waiting in the bank's queue (MissW) gets a free id
++    // before any prefetch does (DI-193 (3)): the bank issues none meanwhile.
++    if (std::any_of(bq_[b].begin(), bq_[b].end(), [](const Acc &x) { return x.k == Acc::MissW; })) continue;
 +    bool next = false;
 +    if (due != ontime_.end())
 +      for (const Req &r : due->second) next |= bankOf(r.pa) == b;
@@ -183,8 +196,14 @@ index 1bfea3dbd..ee00e49ea 100644
 +      p.onDrop();
 +      continue;
 +    }
++    // nm_ is keyed (bank, D2); a prefetch's D2 is its check cycle, now_,
++    // and schedule() has already run this cycle, so no demand miss of the
++    // bank takes this cycle's key after it (DI-192 (f)).
 +    nm_.insert({b, now_});
 +    nf_pq_ |= 1u << b;
++    // It takes the bank's offer, as startMiss does: pk_[b] never holds
++    // that id, since nfNext picks pk_ with the offer counted as in use
++    // (DI-192 (c)); nfNext moves pk_ to the offer next cycle.
 +    const unsigned id = *nf_[b];
 +    if (!free_ids_.erase(id)) h_.fail(fmt("dcu: miss buffer id %u offered while in use", id));
 +    nf_[b].reset();
