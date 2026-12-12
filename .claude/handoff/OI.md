@@ -8,6 +8,11 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 1. pf55 (/home/user/wt-pf55, branch oi-pf55): MI's 86a66d777 merged (579b6ffd4) on 03f633e08.
    Gate-push per IN-18 in flight (see ~/ccv-logs newest job-gate-push). Then IN rows: check-ooe-unit
    list 98->101; IN-25 after depth.sh.
+2a. OA 650 RTL benches all PASS at fb848f59f (rencred events fix 76f01c413, map seeds ce71ea69d,
+   rename_tb live conf). OA 651 built cff58b68f (wt-oa640), run-rtl PASS; OA 650 built f20c519f9 ($S/wt-oa650, oi-oa650-wip):
+   model PASS (free1 caught; cogrant/N-b controls pin rs_free_lag 0); run-rtl in flight (oa650rtl). Then
+   measure both after the pf55 gate ($S/rqg2-meas.sh), report to OA (feedback edits: sched gmask loop,
+   rename pool_en cone fqv).
 2. oa640 ($S/wt-oa640, oi-oa640-wip): L1 done (9ea60ed10, a182b22d2). OA 646 (b): 7349580b5 (rs below()
    Kogge-Stone; sched g_fcp: fcpk_cq04h one reg per 8 RCU entries, feedback.json + trio no-force updated),
    f431fd326 (rs row clears via slots()), 3bae81c85 (rs slot_o inverted copy tso_n, NGD-7 tq gone).
@@ -28,7 +33,16 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Merged-tree numbers came from $S/wt-mb (oi-merged-b = pf55 + SWEEP-7 + oa640 + rau fix).
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Next OI id OI-369. OI tab rev 564.
+   Next OI id OI-371. OI tab rev 566.
+8. OI-370 (rev 566, MA-74): OI-80 CHECK trips once on MA's streamw32 at latency 20, DCU PF on;
+   MA (rev 537): streamw32 source at a3ba21a92 (origin/gate-scratch/RH-exp, test/kernels/streamw32),
+   gen-oracle.sh; run: CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_TB_LATENCY=20 CCV_DCU_PF=1 --cycles 4000000
+   on MI 86a66d777 + DI 47dcc519c. Then trace the share wait (head change vs rotation skip). Low priority.
+7. OI-369 (rev 565, answers TI-786): DONE locally e9457018d ($S/wt-ti786, oi-ti786 off 73244d3fc;
+   model PASS, both controls caught; the due-epoch control is caught by the case's epoch compare,
+   not a model check: say so when it is pushed). Was: add ooe_test directed cases (a) due-epoch-lost home (mispredict
+   due + demote before branch retires; squash.due_epoch_taken; control caught), (b) pcKept restore side
+   (drained.pc_kept_restore, pc-kept-lost on it). Model-only; ride the next push.
 
 ## Working rules
 - User is DA (Daniel). Continue OOE RTL until blocked; ask only at key decisions. Long perf runs
@@ -70,5 +84,5 @@ Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok. Sweep 12-12 done: no SW
 TI-785 notes OOE V-64 restore-allocate 6-8 > 5 under CCV_RAU_CONCURRENT (OA 605 (4)), not gated: later.
 
 ## Register bookmarks
-OA 650, TI 775, AR 513, MA 529, DA 144, RA 213, MI 215, DI 245, WA 161, OI 564, WI 112, RI 138,
+OA 652, TI 776, AR 513, MA 537, DA 144, RA 213, MI 216, DI 245, WA 161, OI 566, WI 112, RI 138,
 SW 25, IN 26, PI 41 (IN tab a6dde2ca-33a6).
