@@ -567,6 +567,15 @@ module ooe_rename #(
   (* keep *) logic [R*2-1:0]  nq_al_cq03h, nq_hm_cq03h;
   (* keep *) logic [R*2-1:0]  nr_al_cq03h, nr_hm_cq03h;
   logic [R*2-1:0]             l_nal_cq02h, l_nhm_cq02h;
+  // And the width decoded (bit 0 width 0, bit 1 width 1), each copy's
+  // own: ooe_ren1n's placement compares read flops (NGD-1, 25.7).
+  (* keep *) logic [R*2-1:0]  nq_k_cq03h, nr_k_cq03h;
+  logic [R*2-1:0]             l_nk_cq02h;
+  always_comb
+    for (int l = 0; l < R; l++) begin
+      l_nk_cq02h[l * 2]     = l_nal_cq02h[l * 2 +: 2] == 2'd0;
+      l_nk_cq02h[l * 2 + 1] = l_nal_cq02h[l * 2 +: 2] == 2'd1;
+    end
   always_comb
     for (int l = 0; l < R; l++) begin
       logic [1:0]    w;
@@ -658,6 +667,8 @@ module ooe_rename #(
       nq_hm_cq03h    <= l_nhm_cq02h;
       nr_al_cq03h    <= l_nal_cq02h;
       nr_hm_cq03h    <= l_nhm_cq02h;
+      nq_k_cq03h     <= l_nk_cq02h;
+      nr_k_cq03h     <= l_nk_cq02h;
       n_gwe_cq03h    <= l_gwe_cq02h;
       for (int l = 0; l < R; l++) wo_cq03h[l * 8 +: 8] <= l_w_cq02h[l * 10 +: 8];
       for (int l = 0; l < R; l++)
@@ -713,7 +724,7 @@ module ooe_rename #(
     .q_gk_cq01h(qo_gk_cq03h), .q_pk_cq01h('0), .pn_gname_cq01h(pq_gname_cq04h), .pn_pname_cq01h('0),
     .q_gs_cq01h(qo_gs_cq03h),
     .q_slot_cq01h(n_slot_cq03h), .q_gwe_cq01h(n_gwe_cq03h), .q_na_cq01h(no_na_cq03h), .q_nw_cq01h(wq_cq03h),
-    .q_nal_cq01h(nq_al_cq03h), .q_nhm_cq01h(nq_hm_cq03h),
+    .q_nal_cq01h(nq_al_cq03h), .q_nhm_cq01h(nq_hm_cq03h), .q_nk_cq01h(nq_k_cq03h),
     .cand_v_cq01h(ncv_cq02h), .cand_row_cq01h(ncr_cq02h), .cand_same_cq01h(gcs_cq02h),
     .n_gname(q_gname_cq03h), .n_pname(q_pname_cq03h), .n_g(q_gx_cq03h), .n_p(q_px_cq03h),
     .n_sa_v(sa_v_cq03h), .n_sa_row(sa_row_cq03h), .n_sa_sec(sa_sec_cq03h), .n_rt_v(rt_v_cq03h), .n_rt_row(rt_row_cq03h));
@@ -726,7 +737,7 @@ module ooe_rename #(
     .q_gk_cq01h(q_gk_cq03h), .q_pk_cq01h(q_pk_cq03h), .pn_gname_cq01h(m_gname_cq04h), .pn_pname_cq01h(m_pname_cq04h),
     .q_gs_cq01h(q_gs_cq03h),
     .q_slot_cq01h(n_slot_cq03h), .q_gwe_cq01h(n_gwe_cq03h), .q_na_cq01h(na_cq03h), .q_nw_cq01h(w_cq03h),
-    .q_nal_cq01h(nr_al_cq03h), .q_nhm_cq01h(nr_hm_cq03h),
+    .q_nal_cq01h(nr_al_cq03h), .q_nhm_cq01h(nr_hm_cq03h), .q_nk_cq01h(nr_k_cq03h),
     .cand_v_cq01h(ncv_cq02h), .cand_row_cq01h(ncr_cq02h), .cand_same_cq01h(gcs_cq02h),
     .n_gname(r_gname_cq03h), .n_pname(r_pname_cq03h), .n_g(r_g_cq03h), .n_p(r_p_cq03h),
     .n_sa_v(r_sav_cq03h), .n_sa_row(r_sar_cq03h), .n_sa_sec(r_sas_cq03h), .n_rt_v(r_rtv_cq03h), .n_rt_row(r_rtr_cq03h));

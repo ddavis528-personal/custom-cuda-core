@@ -1302,24 +1302,32 @@ module ooe_rob_w #(
   // ooe_slot's view (OI-354): written with the pointers (ptr_en takes every
   // retirement, allocation's arrival and release), rt also in the cycle
   // after it was set, to clear. Each drives its output alone (NGD-7).
-  logic [S-1:0] hr_nx_cq02h, xr_nx_cq02h, rt_nx_cq02h, sv_en_cq02h;
+  // hr is the OR of the valids' own copy (v's next, inverted so synthesis
+  // keeps it apart, under v's enable): from flops, not past v's next
+  // (NGD-3: hr 27.1 from dn_tag through v_nx).
+  logic [S-1:0] xr_nx_cq02h, rt_nx_cq02h, sv_en_cq02h;
+  (* keep *) logic [S*D-1:0] vhn_cq03h;
+  always_ff @(posedge ooe_core_clk)
+    for (int s = 0; s < S; s++)
+      if (rst_r01h)             vhn_cq03h[s * D +: D] <= '1;
+      else if (ptr_en_cq02h[s]) vhn_cq03h[s * D +: D] <= ~v_nx_cq02h[s * D +: D];
+  always_comb
+    for (int s = 0; s < S; s++) hr_cq03h[s] = ~&vhn_cq03h[s * D +: D];
+  `CCV_ASSERT(hr_copy, vhn_cq03h == ~v_cq02h)
   always_comb
     for (int s = 0; s < S; s++) begin
       rt_nx_cq02h[s] = |w_cq02h[s * RP +: RP];
-      hr_nx_cq02h[s] = |v_nx_cq02h[s * D +: D];
       xr_nx_cq02h[s] = ~rel_q_cq02h[s] & (xr_cq03h[s] | (|(rt_e_cq02h[s * D +: D] & fx_cq02h[s * D +: D])));
       sv_en_cq02h[s] = ptr_en_cq02h[s] | rt_cq03h[s];
     end
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       rt_cq03h <= '0;
-      hr_cq03h <= '0;
       xr_cq03h <= '0;
     end else
       for (int s = 0; s < S; s++)
         if (sv_en_cq02h[s]) begin
           rt_cq03h[s] <= rt_nx_cq02h[s];
-          hr_cq03h[s] <= hr_nx_cq02h[s];
           xr_cq03h[s] <= xr_nx_cq02h[s];
         end
   end

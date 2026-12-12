@@ -199,7 +199,7 @@ module ooe_ren1_tb #(
     .pn_gname_cq01h(pn_gname), .pn_pname_cq01h(pn_pname), .q_gs_cq01h(q_gs),
     // Whole rows here (NS 0): rename_tb's sectioned build holds the narrow names.
     .q_slot_cq01h('0), .q_gwe_cq01h('0), .q_na_cq01h('0), .q_nw_cq01h('0), .q_nal_cq01h('0),
-    .q_nhm_cq01h('0), .cand_v_cq01h('0),
+    .q_nhm_cq01h('0), .q_nk_cq01h({R{2'b01}}), .cand_v_cq01h('0),
     .cand_row_cq01h('0), .cand_same_cq01h('0),
     .n_gname(q_gname), .n_pname(q_pname), .n_g(q_g), .n_p(q_p),
     .n_sa_v(n_sa_v), .n_sa_row(n_sa_row), .n_sa_sec(n_sa_sec), .n_rt_v(n_rt_v), .n_rt_row(n_rt_row));

@@ -276,14 +276,18 @@ module ooe_ren2 #(
   logic [R*PCW-1:0] pcn_cq03h, tgt_cq03h;
   always_comb
     for (int l = 0; l < R; l++) begin
-      logic [PCW-1:0] pc, sm, off;
+      logic [PCW-1:0] pc, sm, x, cs_s, cs_c;
       logic [31:0]    imm;
       pc   = {t_pc_cq03h[l * 47 +: 47], 1'b0};
       imm  = t_imm_cq03h[l * 32 +: 32];
       sm   = PCW'({1'b0, t_ilen_cq03h[l * 2 +: 2]} + 3'd1) << 1;
-      off  = sm + {{(PCW - 33){imm[31]}}, imm, 1'b0};
+      x    = {{(PCW - 33){imm[31]}}, imm, 1'b0};
+      // The three terms in one carry-save level, then one add (NGD-1: the
+      // small sum's add and the target's in series were 28.8 with fanout).
+      cs_s = pc ^ x ^ sm;
+      cs_c = ((pc & x) | (pc & sm) | (x & sm)) << 1;
       pcn_cq03h[l * PCW +: PCW] = pc + sm;
-      tgt_cq03h[l * PCW +: PCW] = pc + off;
+      tgt_cq03h[l * PCW +: PCW] = cs_s + cs_c;
     end
   logic tp_en_cq03h;
   assign tp_en_cq03h = bra2_cq03h;
