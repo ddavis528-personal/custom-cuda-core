@@ -1124,12 +1124,22 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // flopped valid and enters the FIFO a cycle on (rcu_mig; RA's ruling on
   // RI-22 (7), option A), so the restore decides it from the cycle after
   // that, and the launch from then too (above).
+  // rcu_mig's kd: a FIFO row not being written whose warp is killed goes
+  // dead at this cycle's end, its pop the cycle after. The mask holds from
+  // K+1 (kact's kill mask there, kmask from K+2), never in K itself.
+  const uint32_t kd = kmask_ & ~kfresh_;
+  for (size_t i = rs_inflight_; i < fifo_.size(); ++i)
+    if (!fifo_[i].dead && ((kd >> fifo_[i].r.warp) & 1u)) fifo_[i].dead = true;
+  kfresh_ = 0;
   if (fifo_in_) {
     if (fifo_.size() >= kFifoDepth) fail("restore FIFO overrun");
     fifo_.push_back(*fifo_in_);
     fifo_in_.reset();
   }
-  if (in.pca) fifo_in_ = FifoEnt{*in.pca, ((kmask_ >> in.pca->warp) & 1u) != 0};
+  // A row lands live, whatever its warp: rcu_mig marks a FIFO row dead only
+  // from the cycle after it entered (kd: f_v & ~dead & inmask), never in its
+  // landing (fdn's ~land).
+  if (in.pca) fifo_in_ = FifoEnt{*in.pca, false};
   if (fifo_.size() >= kFifoDepth) ++st_.fifo_full;
 
   // The picks for the next cycle: the lowest (oldest) map entry with a
@@ -1164,6 +1174,7 @@ void Core::kill(uint32_t mask, unsigned epoch) {
   kill_pend_ = true;
   kill_epoch_ = epoch;
   kmask_ |= mask;
+  kfresh_ |= mask;
   auto killed = [&](unsigned w) { return ((mask >> w) & 1u) != 0; };
   // Unpaired entries of killed warps are dropped, their credits returned.
   for (auto it = mq_.begin(); it != mq_.end();)
@@ -1210,9 +1221,7 @@ void Core::stopEngines(uint32_t mask) {
   // A killed warp's record goes: no restore follows a demotion it stopped.
   for (auto &v : sent_v_)
     if (killed(v.first)) v.second = 0;
-  for (size_t i = rs_inflight_; i < fifo_.size(); ++i)
-    if (killed(fifo_[i].r.warp)) fifo_[i].dead = true;
-  if (fifo_in_ && killed(fifo_in_->r.warp)) fifo_in_->dead = true;
+  // The FIFO's rows of a killed warp go dead by kd (cycle()), as rcu_mig's.
 }
 
 bool Core::killQuiet() const {
@@ -1226,9 +1235,10 @@ bool Core::killQuiet() const {
   // such a warp never stays queued, so this binds only under dir1-keep.
   for (const CmdEnt &c : cq_)
     if (c.c.dir == 1 && ((kmask_ >> c.c.warp) & 1u)) return false;
+  // rcu_mig's hold_k: a FIFO row dead, or of a killed warp, holds the ack.
   for (const FifoEnt &e : fifo_)
-    if (e.dead) return false;
-  return !(fifo_in_ && fifo_in_->dead);
+    if (e.dead || ((kmask_ >> e.r.warp) & 1u)) return false;
+  return true;
 }
 
 } // namespace rcu

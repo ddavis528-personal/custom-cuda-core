@@ -444,6 +444,7 @@ private:
   unsigned map_drops_ = 0, cmd_drops_ = 0;   ///< kill-dropped entries' credits owed
   bool pca_pop_ = false;        ///< a PCA credit is owed (a dead row popped)
   uint32_t kmask_ = 0;          ///< warps killed since their last map (mig_kmask)
+  uint32_t kfresh_ = 0;         ///< warps a kill this cycle (K) adds: not yet in kd's mask
   /// RA 185 (2): the pending kill's warps (rcu_mig's kcur), and the late
   /// maps and commands of theirs that landed last cycle, dropped this one.
   uint32_t kcur_ = 0;
