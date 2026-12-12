@@ -1937,14 +1937,14 @@
       "name": "CCV_RAU_MIG_SKEW",
       "value": 2,
       "status": "arch",
-      "source": "WA re:PI-14 (2) / E14; PI-19 (PCA rev 40)",
+      "source": "WA re:PI-14 (2) / E14; PI-19 (PCA rev 40), WA re:PI-19 (WA rev 158)",
       "doc": "The most cycles RAU sends ccv_rau_pca_mig after ccv_rau_fet_mig and ccv_rau_rcu_mig for the same migration (E14)."
     },
     {
       "name": "CCV_LAT_PCA_DIV_ORDER_SLACK",
       "value": 0,
       "status": "arch",
-      "source": "PI-19 (PCA rev 40); WA re:PI-18 rev 157 (i), WA revs 153 and 157",
+      "source": "PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158)",
       "derive": "2 * CCV_LAT_HOP + link_n('rau_fet_mig') + bnd_rx('rau_fet_mig') + link_n('fet_pca_mig') + bnd_rx('fet_pca_mig') - CCV_LAT_HOP - link_n('rau_pca_mig') - bnd_rx('rau_pca_mig') - CCV_RAU_MIG_SKEW",
       "require": "CCV_LAT_PCA_DIV_ORDER_SLACK >= 0",
       "doc": "E14 on FET's path: ccv_rau_fet_mig's and ccv_fet_pca_mig's crossings, less ccv_rau_pca_mig's and CCV_RAU_MIG_SKEW, required non-negative. FET's turnaround is taken as 0, since it only adds. A demotion's state then lands at PCA no earlier than PCA takes the command, which pca_div's one landing register needs. A separate param from the RCU path's, since gen-params has max() but no min()."
@@ -1953,7 +1953,7 @@
       "name": "CCV_LAT_PCA_ROW_ORDER_SLACK",
       "value": 0,
       "status": "arch",
-      "source": "PI-19 (PCA rev 40); WA re:PI-18 rev 157 (i), WA revs 153 and 157",
+      "source": "PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158)",
       "derive": "2 * CCV_LAT_HOP + link_n('rau_rcu_mig') + bnd_rx('rau_rcu_mig') + link_n('rcu_pca_mig') + bnd_rx('rcu_pca_mig') - CCV_LAT_HOP - link_n('rau_pca_mig') - bnd_rx('rau_pca_mig') - CCV_RAU_MIG_SKEW",
       "require": "CCV_LAT_PCA_ROW_ORDER_SLACK >= 0",
       "doc": "E14 on RCU's path: ccv_rau_rcu_mig's and ccv_rcu_pca_mig's crossings, less ccv_rau_pca_mig's and CCV_RAU_MIG_SKEW, required non-negative. RCU's turnaround is taken as 0, since it only adds. A demotion's first row then lands at PCA no earlier than PCA takes the command, which pca_div's one landing register needs."
@@ -1962,16 +1962,17 @@
       "name": "CCV_RAU_MIG_MAX",
       "value": 4,
       "status": "arch",
-      "source": "PI-19 (PCA rev 40); WA re:PI-18 rev 157 (i), WA revs 153 and 157",
+      "source": "PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158)",
+      "derive": "CCV_TIER1_WARPS",
       "doc": "RAU's outstanding migrations, demotions and the restore counted alike. The stub RAU's limit; its CCV_RAU_MIG_MAX environment variable overrides it for a run."
     },
     {
       "name": "CCV_PCA_RESTORE_QUEUE",
       "value": 3,
       "status": "arch",
-      "source": "PI-19 (PCA rev 40); WA re:PI-18 rev 157 (i), WA revs 153 and 157",
-      "require": "CCV_PCA_RESTORE_QUEUE + 1 == CCV_RAU_MIG_MAX",
-      "doc": "PCA's queued commands (pca_eng's structures). Tied to CCV_RAU_MIG_MAX, one fewer, so pca_eng takes every command in its landing cycle under RAU's bound."
+      "source": "PI-19 (PCA rev 40); WA re:PI-19 (WA rev 158)",
+      "require": "CCV_PCA_RESTORE_QUEUE + 1 >= CCV_RAU_MIG_MAX",
+      "doc": "PCA's queued commands (pca_eng's structures). With the command in its landing register, at least CCV_RAU_MIG_MAX, so pca_eng takes every command in its landing cycle under RAU's bound (WA re:PI-19, WA rev 158)."
     },
     {
       "name": "CCV_LAT_PCA_ROW_STAGES",
