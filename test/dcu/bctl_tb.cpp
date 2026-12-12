@@ -88,6 +88,7 @@ uint64_t g_seed = 0x5eed;
 bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
 bool g_wdsel = false;    // --control wdsel (a label, against dcu_bctl_wds: the model unchanged)
 bool g_vhp = false;      // --control victim_hit_parks (against dcu_bctl_vhp: the model's window off too)
+bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite's cancel ignored)
 constexpr unsigned kWl = 41;
 
 template <typename W> void setBits(W &w, unsigned lsb, unsigned width, uint64_t v) {
@@ -319,6 +320,11 @@ struct Bench {
   unsigned fxs = 0;
   bool fxw = false;
   unsigned fxa = 0, fxGap = 0;
+  // dcu_bctl's view of it: fw and fa (the payload's flops) and the cancel
+  // fk (DCU tab slice 2 part 3; a fill's write to fa's {set, way} after the
+  // read's grant, or while the write waits, makes the write a read).
+  bool fwM = false, fkM = false;
+  unsigned faM = 0;
 
   Bench(const char *vcd_path) {
     ctx = std::make_unique<VerilatedContext>();
@@ -586,6 +592,15 @@ struct Bench {
       fxs = 1;
       fxw = g.below(2);
       fxa = g.below(512);
+      // Now and then a held fill's {set, way}, so that its write may cancel
+      // the rewrite (fk; DCU tab slice 2 part 3). By the cycle's parity, not
+      // a draw, so the rest of the run's stream is as it was.
+      if (c & 1)
+        for (const FSlot &f : FS)
+          if (f.wayAt <= c) {
+            fxa = f.set << kWWY | f.way;
+            break;
+          }
     }
     dut->fxv_cc03h = fxs == 1;
     // dcu_park's cap (MA rev 461 (2)), a flop there: up in bursts.
@@ -981,7 +996,8 @@ struct Bench {
           ++cov["aged"];
         }
       } else if (fxs == 3) {
-        n = Grant{GK::Fix, 0, 0, 0, fxw};
+        n = Grant{GK::Fix, 0, 0, 0, fwM};
+        if (fxw && !fwM) ++cov["fix_write_cancelled"];
         ++cov["fix"];
       } else if (l0vC) {
         n = Grant{GK::New, 0, 0, 0, false};
@@ -1275,6 +1291,16 @@ struct Bench {
     chk("mw", dut->mw_cc04h, G.k == GK::Fill);
     if (dut->mc_cc04h && pfree && n.k != GK::Fill) ++cov["dcu_tag_rmw_spare"];
     if (n.k == GK::Wait) qwMax = std::max(qwMax, unsigned(c - n.d2q));
+    // The rewrite's cancel, as dcu_bctl's flops take it this cycle.
+    {
+      const bool fkn = G.k == GK::Fill && G.addr == faM;
+      const bool fkk = (fkM || fkn);
+      const bool fkC = G.k == GK::Fix && !G.w;
+      if (fxs == 2) fwM = fxw && !fkk, faM = fxa;
+      else if (fkk) fwM = false;
+      if (fkC) fkM = false;
+      else if (fkn) fkM = true;
+    }
     G = n;
     edge();
   }
@@ -1375,6 +1401,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_mcmark ? " control mc_mark:"
                     : g_wdsel ? " control wdsel:"
                     : g_vhp ? " control victim_hit_parks:"
+                    : g_fnk ? " control fixnokill:"
                              : ":";
   std::printf("bctl%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", ctl,
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
@@ -1405,6 +1432,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "narrow")) narrow = true;
       else if (!std::strcmp(argv[i + 1], "mc_mark")) g_mcmark = true;   // (against dcu_bctl_mcm: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wdsel")) g_wdsel = true;
+      else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
       else {
         std::fprintf(stderr, "bctl: unknown control %s\n", argv[i + 1]);

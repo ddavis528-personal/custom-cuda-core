@@ -371,6 +371,14 @@ tab, not a copy. In outline:
     - `CCV_MUT_STAGE_LATE` (rau_admit): the entry copy's staging write is
       delayed a cycle. A head change right after a push must then read a
       stale shape and fail the bench (WI-53 (1), (3); M5).
+    - `CCV_MUT_COPY1` (rau_admit): the admission mask copy covers t + 1
+      only, so a context admitted at t still reads free at t + 2. Test
+      admit_ctx_still_free catches it (re:WI-62, WI-64).
+    - `CCV_MUT_CWIC_POPCNT` (rau_ctx): `warp_in_cta` is counted at payload
+      time from the CTA's live contexts below the warp, not read from the
+      held cwic. A warp launched or restored after a lower sibling exited
+      must then carry a wrong `warp_in_cta`, which the test
+      cwic-after-exit catches (re:WI-64, WA rev 128).
 
   Never weaken a control to get green. A control that stops failing is a
   finding, and gets a row.

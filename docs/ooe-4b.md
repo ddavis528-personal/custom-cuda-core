@@ -176,13 +176,13 @@ to the top-level session, in this order:
 ./tools/check-kernel.sh             # every kernel, its bins and its controls
 ./tools/check-ooe-unit.sh           # the OOE model's unit tests and their controls
 ./tools/check-sv-hosted.sh          # the same blocks inside the SV top
-./tools/verify.sh                   # the whole gate (~25 min); must be green to push
+CCV_PUSH_BRANCHES=<branch> tools/gate-push.sh   # the push: scoped gate (the gate skill)
 build/skel/ccv-skel --kernel build/oracle/loop/oracle.jsonl [--break MODE] [--trace t.ccvtrace]
 python3 tools/trace2perfetto.py t.ccvtrace -o t.json   # open in ui.perfetto.dev
 ```
 
-`tools/verify.sh` also fails when `docs/walkthrough.md` is stale after a
-change. Regenerate it with `python3 tools/gen-walkthrough.py` and commit it.
+The gate also fails when `docs/walkthrough.md` is stale after a change;
+`tools/gate-push.sh` regenerates and commits it before it gates.
 
 ## Working beside the top-level session
 
