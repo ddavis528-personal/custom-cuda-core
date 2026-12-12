@@ -181,7 +181,15 @@ module ooe_rs #(
   output logic [N-1:0]     cy_o_cq02h,
   output logic [LRF-1:0]   flr_o_cq02h,
   output logic [LMF-1:0]   flm_o_cq02h,
-  output logic             rsf_l_cq02h
+  output logic             rsf_l_cq02h,
+  // ooe_sched's select terms and its lead (piece (b)): valid and past
+  // rename's stages, the MIU rows' emptiness (select reads no RCU row's:
+  // those read as empty), each entry's ROB slot, and a row written at
+  // this edge (the request leads' flops).
+  output logic [N-1:0]     vel_o_cq02h,
+  output logic [N-1:0]     emp_o_cq02h,
+  output logic [N*LSA-1:0] slot_o_cq02h,
+  output logic             alloc_o_cq01h
 );
 
   // The reset, flopped before any use (RST-1).
@@ -354,6 +362,7 @@ module ooe_rs #(
   // producer was cancelled and granted again as the entry was granted on
   // the ready bit its first issue woke; the entry returns.
   logic [N-1:0] iss_cq02h, ng_cq02h, emp_cq02h, gone_cq02h, rep_cq02h, conf_cq02h, free_cq02h;
+  (* keep *) logic [N-NR-1:0] emx_cq02h;   // the MIU rows' emptiness, inverted: emp_o's copy
   always_comb begin
     gone_cq02h = ~iss_cq02h | msd_cq01h;
     for (int i = 0; i < N; i++) begin
@@ -942,9 +951,43 @@ module ooe_rs #(
       prod_cq02h[N-1:NR]     <= prod_nx_cq01h[N-1:NR];
       prod_oc_cq02h[N-1:NR]  <= prod_nx_cq01h[N-1:NR];
       emp_cq02h[N-1:NR]      <= emp_nx_cq02h[N-1:NR];
+      emx_cq02h              <= ~emp_nx_cq02h[N-1:NR];
       kc_cq02h[5*N-1:5*NR]   <= kc_nx_cq01h[5*N-1:5*NR];
     end
   end
+
+  // -- ooe_sched's select terms (piece (b)) -------------------------------
+  // A row's payload is written at the edge after its valid rises (pw_en),
+  // and the row is eligible two edges after that: from the third cycle
+  // after its allocation's, the model's eligible_at (rename's stages, 3).
+  // An entry's el clears the edge after it leaves, before its next valid.
+  logic [N-1:0] wr2_cq02h, el_cq02h;
+  logic         el_en_cq02h;
+  assign el_en_cq02h = (|pw_en_cq02h) | (|wr2_cq02h) | (|(el_cq02h & ~valid_o_cq02h));
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      wr2_cq02h <= '0;
+      el_cq02h  <= '0;
+    end else if (el_en_cq02h) begin
+      wr2_cq02h <= pw_en_cq02h;
+      el_cq02h  <= (el_cq02h | wr2_cq02h) & valid_o_cq02h;
+    end
+  end
+  assign vel_o_cq02h = valid_out_cq02h & el_cq02h;
+  // The MIU rows' emptiness, a copy for the output (inverted, so synthesis
+  // keeps it apart from emp, whose paths are the confirmation's).
+  assign emp_o_cq02h = {~emx_cq02h, {NR{1'b1}}};
+  `CCV_ASSERT(emp_copy, ~emx_cq02h == emp_cq02h[N-1:NR])
+  // Each entry's ROB slot: the payload's tag where it carries one (PT),
+  // else the squash's store.
+  for (genvar i = 0; i < N; i++) begin : g_slot
+    if (PT != 0) begin : g_pt
+      assign slot_o_cq02h[i * LSA +: LSA] = pq_cq02h[i * PW + PW - TG + LD +: LSA];
+    end else begin : g_tq
+      assign slot_o_cq02h[i * LSA +: LSA] = tq_cq02h[i * TG + LD +: LSA];
+    end
+  end
+  assign alloc_o_cq01h = |req_en_cq01h;
 
   // -- Rename's RS credits (TI-19; OA-644 (A)) ---------------------------
   // ce_oc is issued & empty, a register of its own (the issued and empty

@@ -194,16 +194,17 @@ else
 fi
 
 # ooe_age, driven from the model's RS allocations before every cycle: each
-# RS class.
-for cfg in "rcu 0 $n_rcu" "miu 1 $n_miu"; do
+# RS class, at the RS index of its first entry (OFF) as ccv_ooe places it.
+for cfg in "rcu 0 $n_rcu 0" "miu 1 $n_miu $n_rcu"; do
   set -- $cfg
-  name=$1 cls=$2 n=$3
+  name=$1 cls=$2 n=$3 off=$4
+  wi=$(python3 -c "import math; print(math.ceil(math.log2($n_rcu + $n_miu)))")   # ooe_rs's entry index
   dir=build/ooe-rtl/age_$name
   mkdir -p "$dir"
   if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
-        --trace -GN="$n" -GA="$width" --top-module ooe_age --Mdir "$dir" -o age_tb \
+        --trace -GN="$n" -GA="$width" -GOFF="$off" -GWI="$wi" --top-module ooe_age --Mdir "$dir" -o age_tb \
         -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
-        -CFLAGS "-std=c++17 -O2 -DAGE_N=$n -DAGE_A=$width -DAGE_CLS=$cls -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
+        -CFLAGS "-std=c++17 -O2 -DAGE_N=$n -DAGE_A=$width -DAGE_CLS=$cls -DAGE_OFF=$off -DAGE_WI=$wi -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
         "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_age.sv" "$PWD/test/ooe/age_tb.cpp" \
         "$PWD/sim/ooe/ooe_core.cpp" "$PWD/sim/ooe/ooe_test.cpp" >"$dir/build.log" 2>&1; then
     say "age $name: builds" "FAIL (see $dir/build.log)"; tail -5 "$dir/build.log"; fail=1; continue

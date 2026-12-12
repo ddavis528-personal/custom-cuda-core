@@ -30,7 +30,9 @@
       ],
       "params": {
         "N": 30,
-        "A": 4
+        "A": 4,
+        "OFF": 0,
+        "WI": 6
       },
       "clock": "ooe_core_clk",
       "reset": "ooe_rst_r00h",
@@ -48,7 +50,9 @@
       ],
       "params": {
         "N": 32,
-        "A": 4
+        "A": 4,
+        "OFF": 30,
+        "WI": 6
       },
       "clock": "ooe_core_clk",
       "reset": "ooe_rst_r00h",

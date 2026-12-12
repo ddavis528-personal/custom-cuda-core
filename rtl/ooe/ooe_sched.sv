@@ -118,7 +118,7 @@ module ooe_sched #(
   // Select's live terms.
   input  logic [N-1:0]      vel_cq03h,     // valid and past rename's stages (ooe_rs)
   input  logic [N-1:0]      siss_cq03h,
-  input  logic [N*N-1:0]    sdep_cq03h,
+  input  logic [N-1:0]      semp_cq03h,    // ooe_rs: the row is empty (its emptiness register)
   input  logic [N*LS-1:0]   sslot_cq03h,
   input  logic [N*9-1:0]    res_cq03h,
   input  logic [N-1:0]      chas_cq03h,
@@ -340,7 +340,7 @@ module ooe_sched #(
   ooe_select #(.N(N), .NR(NR), .S(S), .FB(FB)) u_select (
     .rq_cq03h(rq_cq03h), .ready_cq03h(ready_cq03h), .gnt_cq03h(gmask_cq04h), .hold_cq03h(hmask_cq04h), .rhold_cq03h(fcp_cq04h),
     .vel_cq03h(vel_cq03h),
-    .iss_cq03h(siss_cq03h), .dep_cq03h(sdep_cq03h), .slot_cq03h(sslot_cq03h), .res_cq03h(res_cq03h),
+    .iss_cq03h(siss_cq03h), .emp_cq03h(semp_cq03h), .slot_cq03h(sslot_cq03h), .res_cq03h(res_cq03h),
     .chas_cq03h(chas_cq03h), .cidx_cq03h(cidx_cq03h), .older_r_cq03h(older_r_cq03h),
     .older_m_cq03h(older_m_cq03h), .busy_cq03h(busy_cq03h), .block_cq03h(block_cq03h), .cok_cq03h(cok_cq03h),
     .cand_cq03h(cand_cq03h), .grant_cq03h(grant_cq03h), .lost_cq03h(lost_cq03h));

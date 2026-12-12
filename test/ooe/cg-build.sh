@@ -24,8 +24,9 @@ case "$unit" in
     vl ooe_wake "${g//,/ }" "${d//,/ }" "$PWD/rtl/generated/ccv_params_pkg.sv" "$PWD/rtl/ooe/ooe_wake.sv" "$PWD/rtl/ooe/ooe_confirm.sv" \
       "$PWD/test/ooe/wake_tb.cpp" ;;
   ooe_age_rcu|ooe_age_miu)
-    if [ "$unit" = ooe_age_rcu ]; then cls=0 na=$n_rcu; else cls=1 na=$n_miu; fi
-    vl ooe_age "-GN=$na -GA=$width" "-DAGE_N=$na -DAGE_A=$width -DAGE_CLS=$cls" \
+    if [ "$unit" = ooe_age_rcu ]; then cls=0 na=$n_rcu off=0; else cls=1 na=$n_miu off=$n_rcu; fi
+    wi=$(python3 -c "import math; print(math.ceil(math.log2($n)))")   # ooe_rs's entry index
+    vl ooe_age "-GN=$na -GA=$width -GOFF=$off -GWI=$wi" "-DAGE_N=$na -DAGE_A=$width -DAGE_CLS=$cls -DAGE_OFF=$off -DAGE_WI=$wi" \
       "$PWD/rtl/ooe/ooe_age.sv" "$PWD/test/ooe/age_tb.cpp" ;;
   ooe_rs)
     nc=$(python3 -c "import json; print(next(c['rate'] for c in json.load(open('schema/interfaces.json'))['channels'] if c['name'] == 'ccv_miu_ooe_cmpl'))")

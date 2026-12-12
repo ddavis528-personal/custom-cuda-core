@@ -58,7 +58,7 @@ module ooe_select #(
   input  logic [NR-1:0]      rhold_cq03h,   // RA-17's force: RCU entries whose footprint has R held (a copy per entry: fanout)
   input  logic [N-1:0]       vel_cq03h,     // valid and past rename's stages (ooe_rs)
   input  logic [N-1:0]       iss_cq03h,     // issued (ooe_wake)
-  input  logic [N*N-1:0]     dep_cq03h,     // row i, column j: i waits on j
+  input  logic [N-1:0]       emp_cq03h,     // the row is empty, its sources confirmed (ooe_rs)
   input  logic [N*LS-1:0]    slot_cq03h,    // each entry's warp slot
   input  logic [N*9-1:0]     res_cq03h,     // each entry's footprint
   input  logic [N-1:0]       chas_cq03h,    // a memop whose copy is in the RS
@@ -86,7 +86,7 @@ module ooe_select #(
   always_comb begin
     for (int e = 0; e < N; e++) begin
       sl          = slot_cq03h[e * LS +: LS];
-      conf[e]     = dep_cq03h[e * N +: N] == '0;
+      conf[e]     = emp_cq03h[e];
       copy_ok[e]  = !chas_cq03h[e] || iss_rc[cidx_cq03h[e * W +: CW]];
       order_ok[e] = 1'b1;
       if (e >= NR)

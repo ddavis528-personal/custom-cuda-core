@@ -78,31 +78,15 @@ module ccv_ooe (
   input  logic [23:0] tp_rs_cmpl_idx_cq00h,
   input  logic [0:0] tp_rs_sq_l_cq00h,
   input  logic [7:0] tp_rs_lead_cq01h,
-  input  logic [0:0] tp_age_rcu_alloc_l_cq01h,
-  input  logic [29:0] tp_age_rcu_valid_cq02h,
-  input  logic [3:0] tp_age_rcu_gnt_v_cq02h,
-  input  logic [19:0] tp_age_rcu_gnt_idx_cq02h,
-  input  logic [0:0] tp_age_miu_alloc_l_cq01h,
-  input  logic [31:0] tp_age_miu_valid_cq02h,
-  input  logic [3:0] tp_age_miu_gnt_v_cq02h,
-  input  logic [19:0] tp_age_miu_gnt_idx_cq02h,
   input  logic [3:0] tp_wake_cmpl_l_cq00h,
   input  logic [23:0] tp_wake_cmpl_idx_cq01h,
   input  logic [3:0] tp_wake_hint_l_cq00h,
   input  logic [23:0] tp_wake_hint_idx_cq01h,
-  input  logic [123:0] tp_sched_slot_cq02h,
   input  logic [3:0] tp_sched_active_cq02h,
   input  logic [61:0] tp_sched_copy_cq02h,
-  input  logic [0:0] tp_sched_alloc_cq02h,
-  input  logic [61:0] tp_sched_vel_cq03h,
-  input  logic [61:0] tp_sched_siss_cq03h,
-  input  logic [3843:0] tp_sched_sdep_cq03h,
-  input  logic [123:0] tp_sched_sslot_cq03h,
   input  logic [557:0] tp_sched_res_cq03h,
   input  logic [61:0] tp_sched_chas_cq03h,
   input  logic [371:0] tp_sched_cidx_cq03h,
-  input  logic [899:0] tp_sched_older_r_cq03h,
-  input  logic [1023:0] tp_sched_older_m_cq03h,
   input  logic [3:0] tp_sched_busy_cq03h,
   input  logic [3:0] tp_sched_block_cq03h,
   input  logic [3:0] tp_sched_cret_cq02h,
@@ -340,6 +324,10 @@ module ccv_ooe (
   logic [7:0] rs_gnt_v_cq08h;
   logic [47:0] rs_gnt_idx_cq08h;
   logic [61:0] rs_valid_out_cq07h;
+  logic [61:0] rs_vel_cq07h;
+  logic [61:0] rs_emp_cq07h;
+  logic [123:0] rs_slot_cq07h;
+  logic rs_alloc_cq06h;
   logic [3843:0] rs_dep_cq07h;
   logic [7687:0] rs_code_cq07h;
   logic [61:0] rs_prod_o_cq07h;
@@ -353,8 +341,8 @@ module ccv_ooe (
   logic [4:0] rs_flr_cq07h;
   logic [5:0] rs_flm_cq07h;
   logic [0:0] rs_rsf_l_cq07h;
-  logic [899:0] age_rcu_older_cq03h;
-  logic [1023:0] age_miu_older_cq03h;
+  logic [899:0] age_rcu_older_cq09h;
+  logic [1023:0] age_miu_older_cq09h;
   logic [247:0] wake_wake_cq08h;
   logic [61:0] wake_miss_cq08h;
   logic [61:0] wake_fin_cq08h;
@@ -908,27 +896,31 @@ module ccv_ooe (
     .cy_o_cq02h(rs_cy_cq07h),
     .flr_o_cq02h(rs_flr_cq07h),
     .flm_o_cq02h(rs_flm_cq07h),
-    .rsf_l_cq02h(rs_rsf_l_cq07h)
+    .rsf_l_cq02h(rs_rsf_l_cq07h),
+    .vel_o_cq02h(rs_vel_cq07h),
+    .emp_o_cq02h(rs_emp_cq07h),
+    .slot_o_cq02h(rs_slot_cq07h),
+    .alloc_o_cq01h(rs_alloc_cq06h)
   );
 
-  ooe_age #(.N(30), .A(4)) u_age_rcu (
+  ooe_age #(.N(30), .A(4), .OFF(0), .WI(6)) u_age_rcu (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
-    .alloc_l_cq01h(tp_age_rcu_alloc_l_cq01h),
-    .valid_cq02h(tp_age_rcu_valid_cq02h),
-    .gnt_v_cq02h(tp_age_rcu_gnt_v_cq02h),
-    .gnt_idx_cq02h(tp_age_rcu_gnt_idx_cq02h),
-    .older_cq03h(age_rcu_older_cq03h)
+    .alloc_l_cq01h(rename_req_cq06h[3:0]),
+    .valid_cq02h(rs_valid_out_cq07h[29:0]),
+    .gnt_v_cq02h(rs_gnt_v_cq08h[3:0]),
+    .gnt_idx_cq02h(rs_gnt_idx_cq08h[23:0]),
+    .older_cq03h(age_rcu_older_cq09h)
   );
 
-  ooe_age #(.N(32), .A(4)) u_age_miu (
+  ooe_age #(.N(32), .A(4), .OFF(30), .WI(6)) u_age_miu (
     .ooe_core_clk(ooe_core_clk),
     .ooe_rst_r00h(tp_ooe_rst_r00h),
-    .alloc_l_cq01h(tp_age_miu_alloc_l_cq01h),
-    .valid_cq02h(tp_age_miu_valid_cq02h),
-    .gnt_v_cq02h(tp_age_miu_gnt_v_cq02h),
-    .gnt_idx_cq02h(tp_age_miu_gnt_idx_cq02h),
-    .older_cq03h(age_miu_older_cq03h)
+    .alloc_l_cq01h(rename_req_cq06h[7:4]),
+    .valid_cq02h(rs_valid_out_cq07h[61:30]),
+    .gnt_v_cq02h(rs_gnt_v_cq08h[7:4]),
+    .gnt_idx_cq02h(rs_gnt_idx_cq08h[47:24]),
+    .older_cq03h(age_miu_older_cq09h)
   );
 
   ooe_wake #(.N(62), .LAT_SPEC(14), .LAT_MISS(17)) u_wake (
@@ -963,7 +955,7 @@ module ccv_ooe (
     .wake_cq02h(wake_wake_cq08h),
     .valid_cq02h(rs_valid_out_cq07h),
     .iss_cq02h(wake_iss_cq08h),
-    .slot_cq02h(tp_sched_slot_cq02h),
+    .slot_cq02h(rs_slot_cq07h),
     .active_cq02h(tp_sched_active_cq02h),
     .copy_cq02h(tp_sched_copy_cq02h),
     .msd_cq02h(wake_msd_cq08h),
@@ -972,16 +964,16 @@ module ccv_ooe (
     .prod_cq02h(rs_prod_o_cq07h),
     .wtl_cq02h(wake_wtl_cq08h),
     .wml_cq02h(wake_wml_cq08h),
-    .alloc_cq02h(tp_sched_alloc_cq02h),
-    .vel_cq03h(tp_sched_vel_cq03h),
-    .siss_cq03h(tp_sched_siss_cq03h),
-    .sdep_cq03h(tp_sched_sdep_cq03h),
-    .sslot_cq03h(tp_sched_sslot_cq03h),
+    .alloc_cq02h(rs_alloc_cq06h),
+    .vel_cq03h(rs_vel_cq07h),
+    .siss_cq03h(wake_iss_cq08h),
+    .semp_cq03h(rs_emp_cq07h),
+    .sslot_cq03h(rs_slot_cq07h),
     .res_cq03h(tp_sched_res_cq03h),
     .chas_cq03h(tp_sched_chas_cq03h),
     .cidx_cq03h(tp_sched_cidx_cq03h),
-    .older_r_cq03h(tp_sched_older_r_cq03h),
-    .older_m_cq03h(tp_sched_older_m_cq03h),
+    .older_r_cq03h(age_rcu_older_cq09h),
+    .older_m_cq03h(age_miu_older_cq09h),
     .busy_cq03h(tp_sched_busy_cq03h),
     .block_cq03h(tp_sched_block_cq03h),
     .cret_cq02h(tp_sched_cret_cq02h),

@@ -47,14 +47,15 @@
 module ooe_age #(
   parameter int N = 30,    // entries in this class (CCV_P_RS_RCU or CCV_P_RS_MIU)
   parameter int A = 4,     // allocation ports (CCV_ISSUE_WIDTH)
-  localparam int W = $clog2(N)
+  parameter int OFF = 0,   // the class's first entry in ooe_rs (its grant index is the RS's)
+  parameter int WI = $clog2(N + OFF)   // ooe_rs's entry index
 ) (
   input  logic           ooe_core_clk,
   input  logic           ooe_rst_r00h,
-  input  logic           alloc_l_cq01h,     // the class allocates at this edge (rename's Rename 3 valid)
+  input  logic [A-1:0]   alloc_l_cq01h,     // port k allocates at this edge (rename's Rename 3 valid)
   input  logic [N-1:0]   valid_cq02h,       // the RS's valid bits, this group's included
   input  logic [A-1:0]   gnt_v_cq02h,       // port k allocated at the last edge (ooe_rs's grant register)
-  input  logic [A*W-1:0] gnt_idx_cq02h,     // port k's entry
+  input  logic [A*WI-1:0] gnt_idx_cq02h,    // port k's entry, ooe_rs's index (OFF up)
   output logic [N*N-1:0] older_cq03h        // row e: the entries older than e
 );
 
@@ -69,12 +70,12 @@ module ooe_age #(
   `CCV_ASSERT_KNOWN_IF(gnt_idx_known, |gnt_v_cq02h, gnt_idx_cq02h)
 
   // One-hot of each port's entry, zero when the port is idle.
-  function automatic logic [A*N-1:0] decode(input logic [A-1:0] v, input logic [A*W-1:0] idx);
+  function automatic logic [A*N-1:0] decode(input logic [A-1:0] v, input logic [A*WI-1:0] idx);
     logic [A*N-1:0] oh;
     oh = '0;
     for (int k = 0; k < A; k++)
       for (int e = 0; e < N; e++)
-        if (v[k] && idx[k*W +: W] == W'(e)) oh[k*N + e] = 1'b1;
+        if (v[k] && idx[k*WI +: WI] == WI'(e + OFF)) oh[k*N + e] = 1'b1;
     decode = oh;
   endfunction
 
@@ -136,7 +137,7 @@ module ooe_age #(
 
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) older_en_cq02h <= 1'b0;
-    else          older_en_cq02h <= alloc_l_cq01h;
+    else          older_en_cq02h <= |alloc_l_cq01h;
   end
   always_ff @(posedge ooe_core_clk) begin
     if (older_en_cq02h) older_cq03h <= next_state(older_cq03h, valid_cq02h, oh_cq02h);

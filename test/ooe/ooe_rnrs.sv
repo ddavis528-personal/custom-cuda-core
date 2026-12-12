@@ -138,6 +138,9 @@ module ooe_rnrs #(
   logic [$clog2(NR+1)-1:0]   rs_flr_nc;
   logic [$clog2(N-NR+1)-1:0] rs_flm_nc;
   logic           rs_rsfl_nc;
+  logic [N-1:0]   rs_vel_nc, rs_emp_nc;   // piece (b): the top's sched inputs (ccv_ooe)
+  logic [N*2-1:0] rs_slot_nc;
+  logic           rs_alloc_nc;
   /* verilator lint_on UNUSEDSIGNAL */
   ooe_rs #(.N(N), .NR(NR), .A(A), .NC(NC)) u_rs (
     .ooe_core_clk, .ooe_rst_r00h, .req_l_cq00h, .req_cq01h, .row_prod_cq01h(row_prod), .row_dep_cq01h(row_dep | ctl_row_cq01h),
@@ -151,7 +154,8 @@ module ooe_rnrs #(
     .tg_cq01h('0), .alo_cq01h('0), .sq_e_cq00h('0), .sqm_cq01h('0),   // no squash decode here
     .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc),   // the payload: trio_tb's
     .cn_o_cq02h(rs_cn_nc), .cy_o_cq02h(rs_cy_nc), .flr_o_cq02h(rs_flr_nc), .flm_o_cq02h(rs_flm_nc),
-    .rsf_l_cq02h(rs_rsfl_nc));
+    .rsf_l_cq02h(rs_rsfl_nc),
+    .vel_o_cq02h(rs_vel_nc), .emp_o_cq02h(rs_emp_nc), .slot_o_cq02h(rs_slot_nc), .alloc_o_cq01h(rs_alloc_nc));
   assign rd_row_dep = row_dep;
   assign dbg_eg = eg;
   assign dbg_ep = ep;

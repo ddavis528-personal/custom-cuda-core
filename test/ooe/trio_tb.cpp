@@ -458,7 +458,7 @@ void hook(const Core &c) {
     const bool v = e < sw.sel_valid.size() && sw.sel_valid[e];
     setBit(dut->vel_cq03h, e, v && sw.sel_elig[e]);
     setBit(dut->siss_cq03h, e, v && sw.sel_iss[e]);
-    for (unsigned j = 0; j != N; ++j) setBit(dut->sdep_cq03h, e * N + j, v && !sw.sel_conf[e] && j == e);
+    setBit(dut->semp_cq03h, e, !v || sw.sel_conf[e]);
     setField(dut->sslot_cq03h, e * LS, LS, v ? sw.sel_slot[e] : 0);
     // An MIU-class row keeps its footprint until rewritten (ooe_rs frees a
     // row a cycle after its grant; RS free lag 1): ooe_sched reads a
