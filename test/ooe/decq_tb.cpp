@@ -389,9 +389,14 @@ void hook(const Core &c) {
     dut->deq_sel_cq01h = 0;
     dut->flush_cq01h = 0;
     dut->enq_l_cq00h = 0;
+    // The first reset edge, before the flopped reset rises, sees the
+    // power-on state (the count one-hot all clear): no assertion looks
+    // across the reset (as rob_tb).
+    ctx->assertOn(false);
     dut->ooe_rst_r00h = 1;
     tick();
     dut->ooe_rst_r00h = 0;
+    ctx->assertOn(true);
     tick();
   }
   Edge e;
