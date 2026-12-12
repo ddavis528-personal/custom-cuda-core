@@ -1296,6 +1296,31 @@ int main(int argc, char **argv) {
     EXPECT(refused(b, "past the bound"), "the control is refused");
   });
 
+  // Three back-to-back same-bank store hits with loads behind them, under
+  // CCV_DCU_ORDER_FIFO 1 (DI-189 (4), MA rev 514): the bk-starved idle case,
+  // the head waiting on dcu_bord's two bookings. Every store reads within
+  // CCV_DCU_STORE_READ_BOUND, every load behind it is answered after it, and
+  // the bound's CHECK stays live.
+  test("st-three-fifo-bound", [&] {
+    Config c = cfg(9);
+    c.order_fifo = 1;
+    Bench b(c);
+    for (unsigned i = 1; i <= 3; ++i) own(b, bank0(i), 60 + i);
+    const uint64_t P = b.t;
+    for (unsigned i = 1; i <= 3; ++i) b.reqs[P + i - 1] = {st(0, i, bank0(i), 0, uint8_t(0x50 + i))};
+    for (unsigned i = 1; i <= 3; ++i) b.reqs[P + 2 + i] = {rd(0, 10 + i, bank0(i))};
+    b.run(P + 120);
+    for (unsigned i = 1; i <= 3; ++i) {
+      EXPECT(b.rsp(i) && b.rsp(i)->hit && !b.rsp(i)->data, "store %u acked", i);
+      EXPECT(b.rsp(10 + i) && b.rsp(10 + i)->data && b.rsp(10 + i)->line[0] == 0x50 + i,
+             "load %u behind its store sees it", i);
+    }
+    EXPECT(b.h.bins["dcu_store_write"] == 3, "three writes (%llu)", (unsigned long long)b.h.bins["dcu_store_write"]);
+    EXPECT(b.h.peaks["dcu_store_read_wait_max"] <= b.core.srBound(), "within the bound (%llu of %u)",
+           (unsigned long long)b.h.peaks["dcu_store_read_wait_max"], b.core.srBound());
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
   // A store miss with a load and a store merged behind it (part 3): the
   // fill takes the leading store only, so the load sees it and not the
   // younger store, which looks up again after W. Answers at F+k+4 (k = 1).

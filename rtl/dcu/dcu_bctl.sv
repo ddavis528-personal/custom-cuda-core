@@ -258,8 +258,13 @@ module dcu_bctl #(
   output logic                   sg_cc04h,
   output logic [WR+WWY-1:0]      sga_cc04h,
   output logic [WST-1:0]         sgi_cc04h,
-  // The store ack's lane (DI-189 (6)): a store at D2 (the lead, a superset
-  // of the ack a cycle on); D3's ack, hit 1 and no data, on its own slot.
+  // The store ack's lane (DI-189 (6), MA rev 514 (6)): a store at D2 (the
+  // lead, a superset of the ack a cycle on); D3's ack, hit 1 and no data, on
+  // its own slot. An ack carries no data (MIU's contract for a store hit's
+  // answer on ccv_dcu_miu_rsp: hit, req_id, slot; read_data and its check,
+  // CE and UE bits unused), so everything MIU reads of an ack comes from
+  // this lane's own flops (sav, srid, sslot), never the bank's shared
+  // answer payload; the store read's own CE and UE are dcu_bstm's.
   output logic                   sal_cc04h,
   output logic                   sav_cc04h,
   output logic [WI-1:0]          srid_cc04h,

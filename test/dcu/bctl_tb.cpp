@@ -1202,6 +1202,9 @@ struct Bench {
     // those a lookup's, on its own slot.
     chk("avl", dut->avl_cc04h, prevWR || wn2);
     chk("aown", dut->aown_cc04h, wn2);
+    // MA rev 514 (6): a store lead that lost to a waiter's access or a
+    // re-read acks at D3 beside that access's answer, each on its own lane.
+    if (lq2 && st2 && l2.hit && (prevWR || wn2)) ++cov["store_ack_beside_answer"];
     if (wn2) chk("aoslot", dut->aoslot_cc04h, l2.slot);
     prevWR = gWR;
     // The store's ack lane (DI-189 (6)): a store at D2, its ack at D3 on its
@@ -1463,7 +1466,9 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                           "stale_queue", "stale_d2_loser", "relook", "relook_held",
                           "relook_hit", "relook_miss", "dcu_tag_rmw_wait", "dcu_tag_rmw_spare",
                           "dat_read", "dat_write_fill", "cap_stop_aged", "cap_stop_new", "cap_stop_wait",
-                          "victim_pinned", "victim_pin_wait", "snap_cand_margin"})
+                          "victim_pinned", "victim_pin_wait", "snap_cand_margin",
+                          "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
+                          "lead_order_block"})
       if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
         std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
         ++b.fails;
