@@ -925,12 +925,6 @@ module ooe_rename #(
     fpm_cq01h = sat_th(cf_cq01h, NR, N);
   end
   `CCV_ASSERT(cn_cy_apart, (cn_cq01h & cy_cq01h) == '0)
-  function automatic logic [$clog2(F+1)-1:0] th_count(input logic [F-1:0] t);
-    logic [$clog2(F+1)-1:0] n;
-    n = '0;
-    for (int i = 0; i < F; i++) n = n + $clog2(F+1)'(t[i]);
-    th_count = n;
-  endfunction
   // Saturated at XM for a pool register.
   function automatic logic [LX-1:0] sat_x(input logic [CG:0] v);
     sat_x = $signed(v) < 0 ? '0 : (v > (CG+1)'(XM) ? LX'(XM) : LX'(v));
@@ -947,17 +941,6 @@ module ooe_rename #(
   logic [S*HW-1:0] ufg_cq04h, ucg_cq04h, ufp_cq04h, ucp_cq04h;            // floor and ceiling remainders, GPR and predicate
   logic [S*HW-1:0] ufg_nx_cq03h, ucg_nx_cq03h, ufp_nx_cq03h, ucp_nx_cq03h;
   logic [4*LX-1:0] bx_nx_cq03h;
-  // Each slot's remainders at the next edge: down by its lagged names, up
-  // by its frees.
-  // Each counter's next value.
-  function automatic logic [CR-1:0] rc_nx(input logic [CR-1:0] c, input logic [F-1:0] fp, input logic [LRF-1:0] fl,
-                                          input logic [R:0] tq);
-    rc_nx = c + CR'(th_count(fp)) + CR'(fl) - CR'(oh_val(tq));
-  endfunction
-  function automatic logic [CM-1:0] mc_nx(input logic [CM-1:0] c, input logic [F-1:0] fp, input logic [LMF-1:0] fl,
-                                          input logic [R:0] tq);
-    mc_nx = c + CM'(th_count(fp)) + CM'(fl) - CM'(oh_val(tq));
-  endfunction
   // The names above every floor: the names no slot holds less its floor
   // still unspent. Every allocated name is a slot's, so the free names,
   // lagged, are the pool less every slot's lagged held, and the two terms
@@ -999,15 +982,40 @@ module ooe_rename #(
                              : pool_ops(ufp_cq04h, k_less(tqo_p_cq03h, NP - S * (AP + FLP)));
     ccv_common_csa #(.N(S + 1), .W(CG + 1)) u_pool (.op(op_cq04h), .sum(sum_cq04h), .pair(pr_cq04h));
   end
+  // The RS counters' prompt count arrives last (ooe_wake's fin through the
+  // thermometer), so each counter's next value, and its pool register's, is
+  // formed for every count 0..F from the rest, and the thermometer selects
+  // one (a carry-select on the count; OA-645 (c)).
+  function automatic logic [F:0] th_oh(input logic [F-1:0] t);
+    logic [F:0] o;
+    o[0] = !t[0];
+    for (int k = 1; k < F; k++) o[k] = t[k - 1] & !t[k];
+    o[F] = t[F - 1];
+    th_oh = o;
+  endfunction
+  logic [F:0] fsr_cq01h, fsm_cq01h;       // the counts, one-hot
+  assign fsr_cq01h = th_oh(fpr_cq01h);
+  assign fsm_cq01h = th_oh(fpm_cq01h);
+  // A counter's next value, or its pool register's (px), at the count fs
+  // selects.
+  function automatic logic [CG:0] rs_sel(input logic [CG:0] c, input logic [CG:0] fl, input logic [R:0] tq,
+                                         input logic [F:0] fs, input logic px);
+    logic [CG:0] x, v;
+    x = '0;
+    for (int k = 0; k < F + 1; k++) begin
+      v = c + fl - (CG+1)'(oh_val(tq)) + (CG+1)'(k);
+      x = x | ({(CG + 1){fs[k]}} & (px ? (CG+1)'(sat_x(v)) : v));
+    end
+    rs_sel = x;
+  endfunction
   always_comb begin
-    rcl_nx_cq03h = rc_nx(rcl_cq04h, fpr_cq01h, flr_cq01h, tq_r_cq03h);
-    mcl_nx_cq03h = mc_nx(mcl_cq04h, fpm_cq01h, flm_cq01h, tq_m_cq03h);
+    rcl_nx_cq03h = CR'(rs_sel((CG+1)'(rcl_cq04h), (CG+1)'(flr_cq01h), tq_r_cq03h, fsr_cq01h, 1'b0));
+    mcl_nx_cq03h = CM'(rs_sel((CG+1)'(mcl_cq04h), (CG+1)'(flm_cq01h), tq_m_cq03h, fsm_cq01h, 1'b0));
     // The pool registers: RS room; names less every slot's floor owed,
-    // from held before last cycle's takes (OI-74 (iii)), and less the older
-    // take (OI-76). Each from the
-    // counters' next values, formed again here (synthesis shares them).
-    bx_nx_cq03h[0 * LX +: LX] = sat_x((CG+1)'(rc_nx(rcl_cq04h, fpr_cq01h, flr_cq01h, tq_r_cq03h)));
-    bx_nx_cq03h[1 * LX +: LX] = sat_x((CG+1)'(mc_nx(mcl_cq04h, fpm_cq01h, flm_cq01h, tq_m_cq03h)));
+    // from held before last cycle's takes (OI-74 (iii)), and less the
+    // older take (OI-76).
+    bx_nx_cq03h[0 * LX +: LX] = LX'(rs_sel((CG+1)'(rcl_cq04h), (CG+1)'(flr_cq01h), tq_r_cq03h, fsr_cq01h, 1'b1));
+    bx_nx_cq03h[1 * LX +: LX] = LX'(rs_sel((CG+1)'(mcl_cq04h), (CG+1)'(flm_cq01h), tq_m_cq03h, fsm_cq01h, 1'b1));
     bx_nx_cq03h[2 * LX +: LX] = sat_x(g_pool[0].sum_cq04h);
     bx_nx_cq03h[3 * LX +: LX] = sat_x(g_pool[1].sum_cq04h);
   end
