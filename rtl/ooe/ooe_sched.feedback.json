@@ -47,15 +47,18 @@
     "u_select.gnt_cq03h": {
       "from": {
         "cone": [
-          "gnt_cq04h"
+          "gnt_cq04h",
+          "gnk_cq04h"
         ],
         "ahead": {
-          "gnt_cq04h": 1
+          "gnt_cq04h": 1,
+          "gnk_cq04h": 1
         }
       },
       "loop": [
         "u_select.grant_cq03h",
-        "gnt_cq04h"
+        "gnt_cq04h",
+        "gnk_cq04h"
       ],
       "assert": [
         "no_regrant"

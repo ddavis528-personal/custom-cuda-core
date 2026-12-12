@@ -1010,6 +1010,14 @@ if grep -q 'CCV ret_holds failed' <<<"$nh_out"; then
 else
   say "  control no-hold (trio, ret_holds assertion)" "MISSED"; fail=1
 fi
+# copy-drift: select's request copy 1 cleared after every edge (OA-655's
+# section copies); ooe_sched's select_copies assertion must fire, by name.
+cd_out=$(TRIO_CONTROL=copy-drift "$dir/trio_tb" 3 2>&1)
+if grep -q 'CCV select_copies failed' <<<"$cd_out"; then
+  say "  control copy-drift (trio, select_copies assertion)" "caught"
+else
+  say "  control copy-drift (trio, select_copies assertion)" "MISSED"; fail=1
+fi
 # ccv_ooe's cross-module loops (OA 524): each declaration's ahead is its
 # signed lag plus the reader's offset in ccv_ooe, read from ccv_ooe.sv. The
 # control edits an offset, which must fail.

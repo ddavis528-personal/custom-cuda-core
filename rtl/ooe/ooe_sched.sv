@@ -91,7 +91,8 @@ module ooe_sched #(
   localparam int LS = $clog2(S),
   localparam int W  = $clog2(N),
   localparam int WL = 4,     // wake lines per producer
-  localparam int CW = 2      // a cell's line select
+  localparam int CW = 2,     // a cell's line select
+  localparam int SC = 2      // select's request copies (OA-655, OI-368 (1)): ooe_pick's sections
 ) (
   input  logic              ooe_core_clk,
   input  logic              ooe_rst_r00h,
@@ -339,8 +340,16 @@ module ooe_sched #(
   assign gmask_cq04h = gnt_cq04h;
   assign hmask_cq04h = hold_cq04h;
 `endif
-  ooe_select #(.N(N), .NR(NR), .S(S), .FB(FB)) u_select (
-    .rq_cq03h(rq_cq03h), .ready_cq03h(ready_cq03h), .gnt_cq03h(gmask_cq04h), .hold_cq03h(hmask_cq04h), .rhold_cq03h(fcp_cq04h),
+  // Select's copies (OA-655): copy 0 is the request, ready and grant
+  // registers themselves; copies 1 to SC-1 are registers of their own, each
+  // (* keep *) in a block of its own (g_rqc, below), which nothing but
+  // select reads, so each request net loads one section of the picks.
+  logic [SC*N-1:0] rqc_cq03h, rdc_cq03h, gmc_cq04h;
+  assign rqc_cq03h[N-1:0] = rq_cq03h;
+  assign rdc_cq03h[N-1:0] = ready_cq03h;
+  assign gmc_cq04h[N-1:0] = gmask_cq04h;
+  ooe_select #(.N(N), .NR(NR), .S(S), .FB(FB), .SC(SC)) u_select (
+    .rq_cq03h(rqc_cq03h), .ready_cq03h(rdc_cq03h), .gnt_cq03h(gmc_cq04h), .hold_cq03h(hmask_cq04h), .rhold_cq03h(fcp_cq04h),
     .vel_cq03h(vel_cq03h),
     .iss_cq03h(siss_cq03h), .emp_cq03h(semp_cq03h), .slot_cq03h(sslot_cq03h), .res_cq03h(res_cq03h),
     .chas_cq03h(chas_cq03h), .cidx_cq03h(cidx_cq03h), .older_r_cq03h(older_r_cq03h),
@@ -423,6 +432,37 @@ module ooe_sched #(
       rtq_cq04h     <= ret_cq03h;
     end
   end
+  // Select's register copies 1 to SC-1: each the same D, enable and reset as
+  // its original.
+  for (genvar c = 1; c < SC; c++) begin : g_rqc
+    (* keep *) logic [N-1:0] rqk_cq03h;
+    (* keep *) logic [N-1:0] rdk_cq03h;
+    (* keep *) logic [N-1:0] gnk_cq04h;
+    always_ff @(posedge ooe_core_clk) begin
+      if (rst_r01h) begin
+        rqk_cq03h <= '0;
+        rdk_cq03h <= '0;
+      end else begin
+        if (ready_en_cq02h) rdk_cq03h <= ready_cq02h & valid_cq02h;
+        if (rq_en_cq02h)    rqk_cq03h <= rq_cq02h;
+      end
+    end
+    always_ff @(posedge ooe_core_clk) begin
+      if (rst_r01h)          gnk_cq04h <= '0;
+      else if (gnt_en_cq03h) gnk_cq04h <= grant_cq03h;
+    end
+    assign rqc_cq03h[c * N +: N] = rqk_cq03h;
+    assign rdc_cq03h[c * N +: N] = rdk_cq03h;
+`ifdef CCV_CHECK_SCHED
+    assign gmc_cq04h[c * N +: N] = ctl_regrant ? '0 : gnk_cq04h;
+`else
+    assign gmc_cq04h[c * N +: N] = gnk_cq04h;
+`endif
+  end
+  // Every copy holds its original (OA-655): equal by construction, checked.
+  `CCV_ASSERT(select_copies, rqc_cq03h == {SC{rq_cq03h}} && rdc_cq03h == {SC{ready_cq03h}} &&
+                             gmc_cq04h == {SC{gmask_cq04h}})
+
   // The idle-R registers (RA-17), on the grant register's enable: the R
   // bits beside it (rg reads them only with it), the run as of the cycle
   // before last, saturating at IRK - 1, and the force. With nothing to
