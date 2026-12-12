@@ -43,7 +43,7 @@
 //
 // The copy (MI-187, MA rev 508): what a response or completion reads once
 // the entry may be gone, written with the record at A2 and read by record
-// (cp): the entry's echo (miu_mq's HI view, 63 bits), its A1 view's
+// (cp): the entry's echo (miu_mq's HI view, 64 bits), its A1 view's
 // chwidth, pipes, xfer_size and xfer_signed (xa), and each lane's address
 // [6:0], the lane map (miu_agu8's A2 flops, as the entry's lines are). Each
 // slot reads its entry's echo and A1 bits from miu_mq's flops by its A2
@@ -87,10 +87,10 @@ module miu_rec #(
   // significant.
   parameter  int HW = ccv_prov_pkg::CCV_P_W_ROB_TAG + 2 + ccv_prov_pkg::CCV_P_W_RS_IDX +
                       ccv_prov_pkg::CCV_P_W_PHYS_REG + ccv_params_pkg::CCV_W_PHYS_POS +
-                      ccv_prov_pkg::CCV_P_W_PHYS_PRED + NL,                              // 63
+                      ccv_prov_pkg::CCV_P_W_PHYS_PRED + NL,                              // 64
   parameter  int XA = ccv_params_pkg::CCV_W_CHWIDTH + ccv_params_pkg::CCV_MIU_PIPES + 3,   // 9
   localparam int LB = 7,                                                               // a lane's address [6:0]
-  localparam int CP = HW + XA + NL*LB                                                  // 296
+  localparam int CP = HW + XA + NL*LB                                                  // 297
 ) (
   input  logic               miu_core_clk,
   input  logic               rst_n,

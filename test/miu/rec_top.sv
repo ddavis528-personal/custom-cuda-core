@@ -14,7 +14,9 @@ module rec_top #(
   parameter  int NB = ccv_params_pkg::CCV_MIU_PIPES,
   parameter  int NQ = ccv_params_pkg::CCV_MIU_PIPES,
   parameter  int AW = 41,
-  parameter  int HW = 63,
+  parameter  int HW = ccv_prov_pkg::CCV_P_W_ROB_TAG + 2 + ccv_prov_pkg::CCV_P_W_RS_IDX +
+                      ccv_prov_pkg::CCV_P_W_PHYS_REG + ccv_params_pkg::CCV_W_PHYS_POS +
+                      ccv_prov_pkg::CCV_P_W_PHYS_PRED + NL,   // miu_rec's default, 64
   parameter  int XA = ccv_params_pkg::CCV_W_CHWIDTH + NS + 3,
   localparam int LB = 7,
   localparam int CP = HW + XA + NL*LB,

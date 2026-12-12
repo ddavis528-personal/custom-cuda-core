@@ -82,8 +82,11 @@ using Recs = std::bitset<kNR>;   // a bit a record
 constexpr uint64_t kAM = (uint64_t(1) << kAW) - 1;
 // The copy (MI-187): the echo, the A1 bits and the lane map, first most
 // significant (miu_rec's cp).
-constexpr unsigned kHW = 63, kXA = ccv::kWChwidth + kNS + 3, kLB = 7, kCP = kHW + kXA + kNL * kLB;
+constexpr unsigned kHW = ccv::prov::kWRobTag + 2 + ccv::prov::kWRsIdx + ccv::prov::kWPhysReg +
+                         ccv::kWPhysPos + ccv::prov::kWPhysPred + kNL,   // miu_mq's HI, 64
+                   kXA = ccv::kWChwidth + kNS + 3, kLB = 7, kCP = kHW + kXA + kNL * kLB;
 static_assert(kHW <= 64, "the echo in one word");
+constexpr uint64_t kHM = kHW == 64 ? ~0ull : (1ull << kHW) - 1;
 
 int g_argc;
 char **g_argv;
@@ -556,7 +559,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
   // miu_mq's echo and A1 bits by entry: held, and some entries' changed each
   // cycle (a new memop there), so a copy is a snapshot of A2's values.
   uint64_t hi_cur[kNE], xa_cur[kNE];
-  for (unsigned e = 0; e < kNE; ++e) { hi_cur[e] = g.r() >> 1; xa_cur[e] = g.below(1u << kXA); }
+  for (unsigned e = 0; e < kNE; ++e) { hi_cur[e] = g.r() & kHM; xa_cur[e] = g.below(1u << kXA); }
   unsigned pend_rr = 0;                         // hits whose reservation is due back
   std::deque<std::pair<uint64_t, unsigned>> hits;   // (cycle due, count)
   std::vector<Pass> passes;
@@ -587,7 +590,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl) {
     In in{};
     for (unsigned i = 0; i < 3; ++i) {
       const unsigned e = g.below(kNE);
-      hi_cur[e] = g.r() >> 1;
+      hi_cur[e] = g.r() & kHM;
       xa_cur[e] = g.below(1u << kXA);
     }
     for (unsigned e = 0; e < kNE; ++e) { in.hi[e] = hi_cur[e]; in.xa[e] = unsigned(xa_cur[e]); }
