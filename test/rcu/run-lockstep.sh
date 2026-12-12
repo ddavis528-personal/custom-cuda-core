@@ -48,11 +48,12 @@
 # injected error (CCV_DCU_UE_INJECT=1), whose machine check kills a warp
 # while its restore runs, so rows decided in K and K+1 still write and the
 # rest go dead and pop without a write (atomkill_kill; its dump must hold a
-# dead row). Under PCA's model (option A) the kill lands after the
-# restore's rows are written, one row landing after it, so its twin under
-# PCA's stub (atomkill_kill_ps), whose kill finds rows decided in K and K+1,
-# carries control kill-k-stop (the model stops its engines in K, not at
-# K+1's edge), which must diverge (PI-17).
+# dead row), and its twin under PCA's stub (atomkill_kill_ps). Both carry
+# control kill-k-stop (the model stops its engines in K, not at K+1's
+# edge), which must diverge in at least one: whichever PCA's kill finds
+# rows decided in K and K+1 depends on PCA's restore timing (under PI's
+# option A the model's finds none, the stub's does; before it, the
+# reverse), so the pair keeps the control live across that change (PI-17).
 # (CCV_RCU_BREAK: a break of the RCU model alone.)
 # The model's idle-R check (CCV_RCU_IDLE_R_K, q53_dmgap and q53_rcr's model
 # half): swap with every warp demoted at cycle 40 (CCV_RAU_DEMOTE=at:40),
@@ -99,7 +100,7 @@ fi
 # environment, comma-separated.
 raum_ctl=(stall_raum:stall::CCV_RAU_IMPL=model stream_raum:stream::CCV_RAU_IMPL=model
   stream_at300:stream:dm-end-early:CCV_RAU_DEMOTE=at:300 provswap_at1000:provswap:rs-head-now:CCV_RAU_DEMOTE=at:1000
-  atomkill_kill:atomkill::CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1
+  atomkill_kill:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1
   atomkill_kill_ps:atomkill:kill-k-stop:CCV_RAU_IMPL=model,CCV_DCU_UE_INJECT=1,CCV_PCA_IMPL=stub)
 if [ $# -eq 0 ]; then
   for nc in "${raum_ctl[@]}"; do
@@ -142,18 +143,25 @@ done
 if [ $# -eq 0 ] && ! grep -qE "^$D/atomkill_kill.vcd \(q53\): rcr .* [1-9][0-9]* dead" "$B/lockstep.log"; then
   say "lockstep atomkill_kill: a dead row popped" "FAIL (none; $B/lockstep.log)"; fail=1
 fi
+# A control carried by several runs is caught if any of them diverges.
+declare -A cgot=() cwhy=()
 for nc in "${raum_ctl[@]}"; do
   [ $# -eq 0 ] || break
   n=${nc%%:*}; r=${nc#*:}; r=${r#*:}; c=${r%%:*}; [ -n "$c" ] || continue; d="$D/${n}_ctl.vcd"
+  : "${cgot[$c]:=0}"
   if [ ! -s "$d" ]; then
-    say "lockstep control $c" "NOT CAUGHT (no dump $d)"; fail=1
-  elif python3 test/rcu/lockstep.py --build "$B" "$d" >"$B/control.$c.log" 2>&1; then
-    say "lockstep control $c" "NOT CAUGHT ($B/control.$c.log)"; fail=1
-  elif grep -q "DIVERGES" "$B/control.$c.log"; then
-    say "lockstep control $c" "caught"
+    cwhy[$c]+=" no dump $d;"
+  elif python3 test/rcu/lockstep.py --build "$B" "$d" >"$B/control.$c.$n.log" 2>&1; then
+    cwhy[$c]+=" $B/control.$c.$n.log;"
+  elif grep -q "DIVERGES" "$B/control.$c.$n.log"; then
+    cgot[$c]=1
   else
-    say "lockstep control $c" "NOT CAUGHT, no divergence ($B/control.$c.log)"; fail=1
+    cwhy[$c]+=" no divergence $B/control.$c.$n.log;"
   fi
+done
+for c in "${!cgot[@]}"; do
+  if [ "${cgot[$c]}" = 1 ]; then say "lockstep control $c" "caught"
+  else say "lockstep control $c" "NOT CAUGHT (${cwhy[$c]% ;})"; fail=1; fi
 done
 for c in init opnd ev gate row lead arrival pair rzero pzero rdup iso dm dmgap rcr dead; do
   d="$D/vadd.vcd"
