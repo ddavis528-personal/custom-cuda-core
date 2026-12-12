@@ -25,6 +25,16 @@ module ngd_fx_dst #(parameter int W = 2) (
 );
   always_ff @(posedge clk) q <= a[W-1:0] * a[2*W-1:W];
 endmodule
+// ngd_fx_dst's multiply ORed with its input shifted: a 4-bit multiply alone
+// maps to 12.0 NGD on Yosys 0.71 (12.96 on 0.33), within the default port
+// budget; this to 13.0, the lead-field controls' "over 12, within 13".
+module ngd_fx_dsto #(parameter int W = 2) (
+  input  logic           clk,
+  input  logic [2*W-1:0] a,
+  output logic [2*W-1:0] q
+);
+  always_ff @(posedge clk) q <= (a[W-1:0] * a[2*W-1:W]) | (a >> 1);
+endmodule
 
 module ngd_fx_blk_ok (
   input  logic       clk,
@@ -462,8 +472,8 @@ module ngd_fx_lblk #(parameter int W = 4, parameter int V = 2, parameter int F =
   output logic [2*V-1:0]     p,
   output logic [8*W-1:0]     fq
 );
-  ngd_fx_dst #(.W(W)) u_ld (.clk(clk), .a(r_payload[2*W+2*V-1:2*V]), .q(q));
-  ngd_fx_dst #(.W(V)) u_rs (.clk(clk), .a(r_payload[2*V-1:0]), .q(p));
+  ngd_fx_dsto #(.W(W)) u_ld (.clk(clk), .a(r_payload[2*W+2*V-1:2*V]), .q(q));
+  ngd_fx_dsto #(.W(V)) u_rs (.clk(clk), .a(r_payload[2*V-1:0]), .q(p));
   if (F) begin : g_fan
     // Four copies, each (* keep *), or synthesis merges them into one.
     (* keep *) logic [2*W-1:0] f0_q, f1_q, f2_q, f3_q;

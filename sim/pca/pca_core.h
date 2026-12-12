@@ -251,6 +251,9 @@ private:
   std::array<Place, kPlaces> places_{};
   std::array<Ctx, kWarps> map_{};
   uint32_t dead_ = 0;               ///< the dead mask (Kill)
+  /// Control pca-kill-keeps-late: killed warps whose late row was kept, which
+  /// holds the kill's ack back as a filed context would.
+  uint32_t kept_late_ = 0;
   long parks_ = 0;                  ///< demotion commands taken, for the inject
 
   // Demotion.
@@ -269,6 +272,14 @@ private:
   std::deque<PipeRow> pipe_, skid_;
   std::optional<DivMsg> fet_out_;   ///< the divergence payload flop
   uint64_t fet_due_ = 0;
+  /// Control early-restore-done (the stub's, kept for the model): the restore's
+  /// PCs and done first, its rows from this cycle on.
+  uint64_t early_hold_ = 0;
+  /// Control pca-interleave (WA's, test-plan A2): a restore's row 16 held
+  /// back until the next restore's row 0 has gone, so two restores' rows
+  /// interleave on ccv_pca_rcu_mig.
+  std::optional<PipeRow> held_last_;
+  bool held_go_ = false;
   std::array<int64_t, 2> busy_{{-2, -2}};   ///< the cycle each bank was last accessed
   int sending_warp_ = -1;           ///< the restore whose rows are on the wire (contract 5)
   unsigned sending_row_ = 0;

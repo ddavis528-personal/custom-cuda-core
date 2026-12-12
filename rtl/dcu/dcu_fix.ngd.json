@@ -1,0 +1,17 @@
+{
+  "module": "dcu_fix",
+  "ports": {
+    "dq_cc07h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 1: dcu_fix inputs from dcu_bdat, arrival 0; live rev 263)",
+      "date": "2026-12-11",
+      "why": "dcu_bdat's flop behind the macro, straight to its port; here the route (8:1 with its select copies) and the fix (ccv_common_secded_fix) to the corrected word's flop."
+    },
+    "rc_cc08h": {
+      "arrival": 0.0,
+      "by": "MA (DCU tab, port NGD budgets, slice 1: dcu_fix inputs from dcu_bdat, arrival 0; live rev 263)",
+      "date": "2026-12-11",
+      "why": "dcu_bdat's recomputed check bits, a kept flop of their own (rco_q_cc08h), straight to its port; here the route, the syndrome and the fix to the corrected word's flop."
+    }
+  }
+}

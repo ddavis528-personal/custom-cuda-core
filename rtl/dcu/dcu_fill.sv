@@ -155,7 +155,7 @@ module dcu_fill #(
   output logic [NFB*CW-1:0]      bchk_cc05h,
   // dcu_rarb: the listing lead (F+1, one hot) and fpend (F and F+1).
   output logic [NFB-1:0]         bnl_cc06h,
-  output logic                   fpend_cc05h,
+  output logic                   fpend_cc04h,
   // dcu_rarb: the answers it took from each buffer last cycle (its flop).
   input  logic [NFB*WLC-1:0]     atk_cc05h,
   // The free: ccv_mlc_dcu_rsp's credit back, and dcu_mshr's entry.
@@ -266,16 +266,17 @@ module dcu_fill #(
   always_ff @(posedge dcu_core_clk) begin
     new_q_cc05h  <= rst_r01h ? '0 : take_cc05h;
   end
-  // dcu_rarb's copies (NGD-7): the lead, and a fill landed not yet listed
-  // (the flopped valid's cycle, the take, and the lead's).
+  // dcu_rarb's copies (NGD-7): the lead, and a fill landed with no count
+  // yet (its take's cycle, F, alone: at the lead, F+1, dcu_rarb counts it
+  // from fcnt; MA on DI-169 (a)).
   (* keep *) logic [NFB-1:0] bnl_q_cc06h;
-  (* keep *) logic           fpend_q_cc05h;
+  (* keep *) logic           fpend_q_cc04h;   // fv_q_cc04h's copy: high on F
   always_ff @(posedge dcu_core_clk) begin
     bnl_q_cc06h   <= rst_r01h ? '0 : take_cc05h;
-    fpend_q_cc05h <= !rst_r01h && (fv_cc03h || fv_q_cc04h);
+    fpend_q_cc04h <= !rst_r01h && fv_cc03h;
   end
   assign bnl_cc06h   = bnl_q_cc06h;
-  assign fpend_cc05h = fpend_q_cc05h;
+  assign fpend_cc04h = fpend_q_cc04h;
 
   // ---- F+2: the write request's payload (DI-39) -----------------------------
   logic [WFB-1:0] nidx_cc05h;

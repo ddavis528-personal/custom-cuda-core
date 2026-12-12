@@ -139,8 +139,7 @@ expect fail
 smtbmc cvc5
 
 [script]
-read_verilog -sv -formal ccv_assert_pkg.sv
-read_verilog -sv -formal ccv_assert_smoke.sv
+$(python3 tools/ccv_slang.py --top dut ccv_assert_pkg.sv ccv_assert_smoke.sv)
 prep -top dut
 
 [files]
