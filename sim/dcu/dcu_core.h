@@ -268,6 +268,10 @@ struct Config {
   unsigned pf_train_lat = 1;
   unsigned pf_train_fifo = 8;
   unsigned pf_train_slots = 1;
+  /// CCV_DCU_PF_OFFER_GAP (MA rev 543 on DI-211 (2c)): a bank checks a
+  /// prefetch candidate at most once in this many cycles (dcu_pf_bq's head
+  /// hidden while its pop is applied: 3); 1 is every idle cycle.
+  unsigned pf_offer_gap = 1;
   bool order_set = false;
   /// CCV_DCU_ORDER_STALE (MA, DI-186, rev 510): dcu_bord gives dcu_bctl's pick
   /// a same-line order mask from flops, a cycle old. It only over-blocks: an
@@ -624,6 +628,7 @@ private:
   std::unique_ptr<Pf> pf_;
   std::deque<std::pair<uint64_t, MlcReq>> pf_mlc_;   ///< prefetches' requests, last in the pick
   std::vector<unsigned> pf_out_;                     ///< a bank's prefetches in flight
+  std::vector<uint64_t> pf_chk_;                     ///< pf_offer_gap: a bank's last candidate check, plus 1
   void pfTick();   ///< idle bank cycles: tag checks and miss buffers
   template <class F> void pfCall(F f) { if (pf_) f(*pf_); }
   Pf::Counters pf_base_{};   ///< counts of the prefetchers a config write replaced

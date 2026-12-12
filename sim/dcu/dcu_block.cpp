@@ -176,6 +176,11 @@ private:
     // and one train a cycle through a slot a bank, the state trained at once
     // (dcu_pf_st's forwards); 0 / 0 / 8 / 1 is MA's original model.
     c.pf.expand = envU("CCV_DCU_PF_EXPAND", 1);
+    // MA rev 543 (DI-209/210): the trigger's candidates held this many
+    // cycles (the RTL's table and sequencer stages); the default becomes
+    // the RTL's measured count once the sequencer is built.
+    c.pf.trig_delay = envU("CCV_DCU_PF_TRIG_DELAY", c.pf.trig_delay);
+    c.pf_offer_gap = std::max(1u, envU("CCV_DCU_PF_OFFER_GAP", 1));
     c.pf_train_rate = envU("CCV_DCU_PF_TRAIN_RATE", 1);
     c.pf_train_fifo = envU("CCV_DCU_PF_TRAIN_FIFO", 0);
     c.pf_train_lat = envU("CCV_DCU_PF_TRAIN_LAT", 0);

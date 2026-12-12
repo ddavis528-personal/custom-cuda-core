@@ -3282,6 +3282,9 @@ void Core::pfTrain(uint64_t pa, bool use, bool late) {
     else pf_->onMiss(now_, pa, bk);
     return;
   }
+  // A use counts toward the accuracy when it happens, dropped or not; only
+  // its train goes through the intake (MA 7ab4de587, DI-207 (d)).
+  if (use) pf_->onUseCount(late);
   // FIFO 0: the RTL's intake, pf_train_slots slots per bank, a new event
   // dropped while its bank's slots are all held; the drain picks round
   // robin from the bank after the last one trained, a bank's oldest first.
@@ -3319,7 +3322,7 @@ void Core::pfTrainDrain() {
     pf_tq_.erase(it);
     static const bool tr = getenv("CCV_DCU_PF_TRACE") != nullptr;
     if (tr) fprintf(stderr, "PFT %llu tr %llx %s\n", (unsigned long long)now_, (unsigned long long)x.pa, x.use ? "use" : "miss");
-    if (x.use) pf_->onUse(now_, x.pa, x.late, bk);
+    if (x.use) pf_->onUseTrain(now_, x.pa, bk);
     else pf_->onMiss(now_, x.pa, bk);
   }
 }
@@ -3444,6 +3447,8 @@ void Core::pfTick() {
   for (unsigned b = 0; b != c_.banks; ++b) {
     uint64_t pa;
     if (!p.head(b, pa)) continue;
+    if (c_.pf_offer_gap > 1 && pf_chk_.size() == c_.banks && pf_chk_[b] && now_ + 1 < pf_chk_[b] + c_.pf_offer_gap)
+      continue;
     if (bfree_[b] > now_ || go_[b].count(now_ + 1) || hold_[b].count(now_) || hold_[b].count(now_ + 1) ||
         book_[b].count(now_) || book_[b].count(now_ + 1) || nm_.count({b, now_}))
       continue;
@@ -3456,6 +3461,8 @@ void Core::pfTick() {
     if (next) continue;
     p.pop(b);
     claim(b);
+    if (pf_chk_.size() != c_.banks) pf_chk_.assign(c_.banks, 0);
+    pf_chk_[b] = now_ + 1;
     h_.hit("dcu_pf_check");
     bool inflight = wb_lines_.count(pa) != 0 || held(pa);
     for (const auto &m : miss_) inflight |= m.second.line == pa;
