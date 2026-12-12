@@ -107,8 +107,10 @@ so this is a build artifact rather than something to remember.
 | `sim/ooe/ooe_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_P_BR_CKPTS`, `CCV_P_W_FETCH_EPOCH` |
 | `sim/ooe/ooe_core.h` | — | — |
 | `sim/ooe/ooe_test.cpp` | — | `CCV_P_FOOT_MIN_FP` |
-| `sim/pca/pca_core.cpp` | — | `CCV_PCA_KILL_ACK_BOUND` |
+| `sim/pca/pca_block.cpp` | — | `CCV_PCA_RESTORE_BOUND` |
+| `sim/pca/pca_core.cpp` | — | `CCV_PCA_KILL_ACK_BOUND`, `CCV_PCA_RESTORE_BOUND` |
 | `sim/pca/pca_core.h` | — | — |
+| `sim/pca/pca_test.cpp` | — | `CCV_PCA_RESTORE_BOUND` |
 | `sim/rau/rau_core.cpp` | — | `CCV_MIU_KILL_QUIESCE` |
 | `sim/rau/rau_core.h` | — | — |
 | `sim/rau/rau_test.cpp` | — | — |
