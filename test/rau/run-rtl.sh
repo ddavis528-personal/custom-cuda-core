@@ -42,9 +42,15 @@
 #     counting through a kill), ageorder (the pick by context, not CTA
 #     age) and nobu (CSR 0x24 not read), each of which must fail; and a
 #     mutant CCV_MUT_CWIC_POPCNT (cwic counting every live same-CTA
-#     context, exited ones too), which must fail; and a
-#     second build at CONC = 0 and PLACES = 4, which holds the migration
-#     cap's decline and the place decline.
+#     context, exited ones too), which must fail; a mutant CCV_MUT_PCA_LATE
+#     (pca_mig 3 cycles after rcu_mig and fet_mig), which assertion
+#     pca_mig_order must catch (re:PI-14 (2)); a mutant CCV_MUT_NO_RESERVE
+#     (a demotion reserves no place), which assertion rsv_rows must catch;
+#     and a second build at CONC = 0 and PLACES = 4, which holds the
+#     migration cap's decline and the place decline, with a mutant
+#     CCV_MUT_CAP_NO_DEMOTE (a restore not counting the same cycle's
+#     demote against the cap) that assertion mig_cap must catch
+#     (re:WI-65 (4)).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/rau-rtl; mkdir -p "$B"
@@ -83,6 +89,15 @@ mutant() {   # unit, CCV_MUT_ name: the bench built with the mutation must fail,
     say "$u mutant $m" "NOT CAUGHT ($B/$u.$m.log)"; fail=1
   fi
 }
+mutant_assert() {   # unit, CCV_MUT_ name, assertion: the mutated bench must fail by that assertion
+  local u=$1 m=$2 n=$3
+  if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
+     ! "$B/$u.$m/tb" >"$B/$u.$m.log" 2>&1 && grep -q "CCV $n failed" "$B/$u.$m.log"; then
+    say "$u mutant $m" "caught by $n"
+  else
+    say "$u mutant $m" "NOT CAUGHT by $n ($B/$u.$m.log)"; fail=1
+  fi
+}
 bench rau_kill test/rau/cg-build.sh rau_kill "$B/rau_kill" -- "$B/rau_kill/tb"
 control rau_kill epoch
 control rau_kill watchdog
@@ -103,5 +118,8 @@ mutant rau_admit CCV_MUT_COPY1
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
 for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
 mutant rau_ctx CCV_MUT_CWIC_POPCNT
+mutant_assert rau_ctx CCV_MUT_PCA_LATE pca_mig_order   # re:PI-14 (2): pca_mig 3 cycles after rcu_mig
+mutant_assert rau_ctx CCV_MUT_NO_RESERVE rsv_rows      # re:WI-65 (4): a demotion reserves its place
 bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
+mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap   # re:WI-65 (4): the demote counts first
 exit $fail
