@@ -115,7 +115,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (MI-118's OOE cancel is fixed; MI-120 and MA rev 387 put the whole cost on OA 528's sparing of safe loads through a demotion's discard, each holding RAU's spill one DRAM latency; AR 495 endorses MA's (P), sparing only loads OOE retired, for OA to design and price); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
 | PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank | MIU, DCU, OOE | open, not priced: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 +0.00% (MA-68 (5)); Daniel accepted it and asked for this entry (IS re:AR-505, O-95); MA prices the cheaper fence when asked |
-| PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | decided (DA rev 144): adopted, enabled at reset; S1 -1.38%, stream -36/-61/-57% at latency 20/300/1000; the RTL default waits on MA-71 |
+| PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | decided (DA rev 144): adopted, enabled at reset; S1 -1.38%, stream -36/-65/-69% at latency 20/300/1000 (MA rev 523); the RTL default waits on MA-71 |
 
 ## Entries
 
@@ -2464,6 +2464,35 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   - Two rules the price found: only load misses train (store training cost
     cta-reduce-128 +15% through ownership round trips), and a demand that
     merges into a queued prefetch promotes it to a miss.
+- **Re-priced (MA rev 523, AR 511 (3)-(4)):**
+  - A model leak is fixed: a prefetch a demand merged into never returned
+    its bank's in-flight count, so rev 520's high-latency stream numbers
+    were too low. Off is still bit-exact.
+  - Stream family at latency 20 / 300 / 1000: stream -36 / -65 / -69%,
+    streamw16 -34 / -59 / -57%, streamw32 -26 / -58 / -62%. S1 and the
+    128-thread kernels are unchanged, gemv-128's +4.3% at latency 1000
+    included.
+  - RESERVE is the limit: the effective cap is min(INFLIGHT,
+    16 - RESERVE - the bank's demand misses), which is 12 at the defaults.
+    INFLIGHT 16 and 12 give the same cycles.
+  - Counters at the defaults, with accuracy (useful + late) / issued and
+    fills as the lines from MLC against off:
+
+    | Kernel | Accuracy | Fills from MLC |
+    |---|---|---|
+    | stream | 89% | +12.5% |
+    | sgemm-128 | 56-61% | +10% to +15% |
+    | gemv-128 | 88-90% (every use late) | +1.5% to +1.9% |
+    | S1 | 72% (814 issued) | +24% |
+
+    Evicted-unused is 0 everywhere.
+  - The extra lines are each stream's overshoot past the end of its array:
+    up to DISTANCE lines, never past the page. On S1's short kernels that
+    overshoot is large against the data touched: bandwidth and power on
+    silicon, not cycles. DISTANCE and DEGREE trade it off, and the accuracy
+    throttle catches a long useless stream but not a short tail. A lower
+    reset DISTANCE is the lever if power turns out to matter more than the
+    stream gains.
 - **Defaults:**
   - Hardware: 32 streams, a queue of 4 per bank.
   - Knobs: DEGREE 4, DISTANCE 16, TRAIN 2, STRIDE_MAX 4, RESERVE 4,
