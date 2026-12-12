@@ -76,7 +76,7 @@ public:
     if (envs("CCV_RAU_STATS", "0") == "0") return;
     static const char *const kJ4[] = {
         "launches", "admissions", "admit_wait_ctx", "admit_wait_cta", "admit_wait_spm", "admit_wait_bar",
-        "admit_wait_dirty", "demotions", "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_place",
+        "admit_wait_dirty", "admit_hold_head", "admit_hold_kill_req", "demotions", "decline_occmo3", "decline_P", "decline_cmd_credit", "decline_place",
         "decline_mig_cap", "decline_kill", "restores", "fallbacks", "kills_host", "kills_fault", "kills_machine",
         "drain_wait", "mig_done_max", "pf57_max", "pf58_max", "first_beat", "reset_zero_done", "first_launch", "sticky_out", "sticky_origin", "fault_valid", "fault_tag", "fault_ctaid",
         "fault_warp_in_cta", "fault_warp_id", "fault_writes"};
@@ -112,11 +112,13 @@ private:
     n.P = envu("CCV_RAU_P", n.P);
     n.mig_max = envu("CCV_RAU_MIG_MAX", 0) ? envu("CCV_RAU_MIG_MAX", 0) : n.mig_max;
     n.concurrent = envs("CCV_RAU_CONCURRENT", "1") != "0";
-    n.slot_order = envs("CCV_RAU_SLOT_ORDER", "launch");
+    n.slot_order = envs("CCV_RAU_SLOT_ORDER", n.slot_order.c_str());
     n.places = envu("CCV_RAU_PLACES", n.places);
     n.kill_limit = envu("CCV_RAU_KILL_LIMIT_OVR", n.kill_limit);
     n.demotion_threshold = envu("CCV_RAU_DEMOTION_THRESHOLD", n.demotion_threshold);
     n.fallback = envs("CCV_RAU_FALLBACK", "on") != "off";
+    n.bringup = envu("CCV_RAU_BRINGUP", n.bringup);
+    n.admit_join = envu("CCV_RAU_ADMIT_JOIN", n.admit_join);
     n.self_zero = envs("CCV_RAU_SELF_ZERO", "0") != "0";
     // MI-95's stopgap: an unowed MIU ready is dropped into its bin while on;
     // off once MI counts demotions only (MI-115), and then it fails.

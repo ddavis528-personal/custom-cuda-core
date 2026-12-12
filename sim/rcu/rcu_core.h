@@ -302,6 +302,10 @@ struct Hooks {
   virtual void restored(const MapMsg &) {}
   /// A coverage bin (Kernel::hit): lane_byp, pred_copy.
   virtual void hit(const char *) {}
+  /// Whether PCA sent this restore row with an uncorrectable error
+  /// (Kernel::Parked::ue_rows, PI re:RI-87): a check reads it, never a
+  /// decision; the round trip skips such a row.
+  virtual bool ueRow(unsigned /*warp*/, unsigned /*row*/) { return false; }
 };
 
 /// The register files RCU holds: the block points them at the testbench's
@@ -335,6 +339,7 @@ public:
              mig_credit_waits = 0, restore_holds = 0, max_demote_cycles = 0, max_restore_cycles = 0;
     uint64_t rsrc_fwd = 0;                      ///< operand reads forwarded from MW in A
     uint64_t rt_rows = 0;                       ///< restored rows held to their demotion's (WA-23 (15))
+    uint64_t rt_ue_rows = 0;                    ///< restored rows PCA sent with a ue: not held (RI-87)
     uint64_t fifo_full = 0;                     ///< cycles the restore FIFO is full (WA-23 (18))
     uint64_t late_drops = 0;                    ///< a pending kill's late maps and commands dropped (RA 185 (2))
     uint64_t max_mig_r_run = 0;                 ///< most migration decisions running that R held R2 or RW

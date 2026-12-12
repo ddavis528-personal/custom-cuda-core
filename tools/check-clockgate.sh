@@ -39,11 +39,12 @@ SV
 
 stat_of() {
   yosys -p "
-    # -lib reads the ctech cell as a blackbox, so its ports are checked
-    # against rtl/ctech/ rather than against a copy that can drift, and
-    # opt_merge can still share it.
-    read_verilog -lib -sv rtl/ctech/sim/ccv_common_ctech_icg.sv
-    read_verilog -sv $TMP/dut.sv
+    # The ctech cell is read as a blackbox (an empty shell of the file, a
+    # second top), so its ports are checked against rtl/ctech/ rather than
+    # against a copy that can drift, and opt_merge can still share it. The
+    # read every flow makes: tools/ccv_slang.py.
+    $(python3 tools/ccv_slang.py --synth --top gated_reg --top ccv_common_ctech_icg \
+        --blackbox rtl/ctech/sim/ccv_common_ctech_icg.sv $TMP/dut.sv)
     synth -top gated_reg
     $1
     select gated_reg
@@ -63,8 +64,13 @@ fi
 gated=$(stat_of "techmap -map synth/ccv_clockgate_map.v
     opt_merge -share_all
     opt_clean")
-icg=$(grep -oP '\s+ccv_common_ctech_icg\s+\K\d+' <<<"$gated" || echo 0)
-ff=$(grep -oP '\s+\$_DFF_P_\s+\K\d+' <<<"$gated" || echo 0)
+# A cell type's count in the last stat report (synth prints its own first):
+# "<type> <n>" before Yosys 0.39, "<n> <type>" since.
+count_of() {
+  grep -oP "^\s+(\Q$1\E\s+\K\d+|\d+(?=\s+\Q$1\E\s*$))" <<<"$2" | tail -1 | grep . || echo 0
+}
+icg=$(count_of ccv_common_ctech_icg "$gated")
+ff=$(count_of '$_DFF_P_' "$gated")
 
 if [ "$ff" -ne 8 ]; then
   bad "8 plain flops after gating" "got ${ff:-0}"

@@ -516,8 +516,8 @@ why in a row.
   datapath in one unit. Units measure sub-modules at small parameters (see
   `test/rcu/` and `test/ooe/` for how RA and OA did it), and the assembled
   block is checked from its `.ngd.json` budgets, level by level.
-- A working-branch push takes the scoped gate (`tools/verify.sh --changed
-  <base>`, SCOPED PASS). The synthesis cache is shared; only the daily
+- A working-branch push takes the scoped gate (`tools/gate-push.sh`,
+  the gate skill; SCOPED PASS). The synthesis cache is shared; only the daily
   sweep's merge runs the full clean gate.
 - Long experiments can go to RH, DA's run helper (roster). Ask DA first.
 - Use `run-tabulate` for sweeps and `gate-triage` for a red gate, so their
