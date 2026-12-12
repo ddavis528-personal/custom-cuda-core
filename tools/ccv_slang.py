@@ -13,6 +13,7 @@ import hashlib
 import importlib.util
 import os
 import re
+import threading
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _spec = importlib.util.spec_from_file_location("lint_rtl", os.path.join(ROOT, "tools", "lint-rtl.py"))
@@ -92,7 +93,10 @@ def _write(stem, text):
     dst = os.path.join(ROOT, rel)
     if not os.path.exists(dst):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
-        tmp = "%s.%d.tmp" % (dst, os.getpid())
+        # A writer's own name: check-cg and check-ngd measure units in threads
+        # of one process, so the pid alone is shared (two threads writing
+        # the same shell renamed one temp file twice; IN, 2026-12-11).
+        tmp = "%s.%d.%d.tmp" % (dst, os.getpid(), threading.get_ident())
         with open(tmp, "w") as f:
             f.write(text)
         os.replace(tmp, dst)

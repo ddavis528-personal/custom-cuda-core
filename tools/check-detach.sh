@@ -12,6 +12,10 @@
 #   fail-closed  detaching returns 5, so a caller that reads the status as
 #                the gate's stops (OA-414); control: a detach that returns 0
 #                lets that caller push
+#   bg-run       tools/bg-run.sh's job outlives its waiting bg-run killed
+#                with its whole process tree, as TaskStop and a background
+#                task's time limit kill it (WI-67); control: the job started
+#                without the subshell, as before WI-67, dies with the tree
 # Prints one line per claim; exits 0 when every claim and control holds.
 set -uo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd)
@@ -100,5 +104,24 @@ if [ "$rc" = 4 ] && grep -q '^gate-wait: killed' "$T/wait"; then
   say "killed: no exit status, exit 4" "PASS"
 else
   fail "killed" "exit $rc: $(tail -1 "$T/wait")"
+fi
+
+# bg-run: the waiting bg-run and every process under it killed at once
+# (SIGKILL, as the harness does); the job must still end with its own status.
+tree() { local c; for c in $(ps -o pid= --ppid "$1" 2>/dev/null); do tree "$c"; done; echo "$1"; }
+bgrun() { # $1 a bg-run script, $2 the job's name: gate-wait's exit on its log
+  "$1" "$2" bash -c 'sleep 3; exit 7' >/dev/null 2>&1 & local w=$!
+  for _ in $(seq 20); do grep -q '^CCV-JOB-PID' "$CCV_LOGDIR/$2.log" 2>/dev/null && break; sleep 0.25; done
+  kill -9 $(tree "$w") 2>/dev/null; wait "$w" 2>/dev/null
+  CCV_WAIT_MAX=20 "$R/tools/gate-wait.sh" "$CCV_LOGDIR/$2.log" >"$T/$2.wait" 2>&1; echo $?
+}
+mkdir -p "$T/old"; cp "$R/tools/gate-wait.sh" "$T/old/"
+sed -e 's/^( CCV_DETACHED=1 setsid/CCV_DETACHED=1 setsid/' -e 's|</dev/null & )$|</dev/null \&|' \
+  "$R/tools/bg-run.sh" >"$T/old/bg-run.sh"; chmod +x "$T/old/bg-run.sh"
+rc=$(bgrun "$R/tools/bg-run.sh" bgnew); rc0=$(bgrun "$T/old/bg-run.sh" bgold)
+if [ "$rc" = 7 ] && [ "$rc0" = 4 ] && ! cmp -s "$R/tools/bg-run.sh" "$T/old/bg-run.sh"; then
+  say "bg-run: job outlives its killed tree" "PASS"
+else
+  fail "bg-run" "job exit $rc ($(tail -1 "$T/bgnew.wait")); control exit $rc0, want 4"
 fi
 exit $bad

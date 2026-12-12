@@ -10,6 +10,8 @@
 #                      "Provokes:" line; plain Yosys synthesises the fixture
 #                      with that warning and exit 0, the shim refuses it
 #   clean RTL          test/yosys/ys_clean.sv passes the shim
+#   slang shells       threads of one process write one shell at once
+#                      (test/yosys/slang_write_race.py), with its control
 #
 #   tools/check-yosys-strict.sh          standalone: puts the shim on PATH itself
 #   tools/check-yosys-strict.sh --gate   from tools/verify.sh, whose PATH must
@@ -123,6 +125,28 @@ if yosys -q -p "$(python3 tools/ccv_slang.py --synth --top ys_clean test/yosys/y
   say "ys_clean: read_slang and the shim pass clean RTL" "PASS"
 else
   bad "ys_clean: read_slang and the shim pass clean RTL" "$(grep -m1 ERROR "$B/ys_clean.slang.log")"
+fi
+
+# -- ccv_slang's shells, written from threads ---------------------------------
+# check-cg and check-ngd measure units in threads of one process: writers of
+# one shell must not share a temp file (a pid-only name crashed check-ngd,
+# IN, 2026-12-11). The control: the same writer with the pid-only name fails.
+race=test/yosys/slang_write_race.py
+if out=$(python3 "$race" tools/ccv_slang.py "$B/race" 2>&1); then
+  say "ccv_slang: threads writing one shell" "PASS"
+else
+  bad "ccv_slang: threads writing one shell" "$out"
+fi
+mkdir -p "$B/race-old/tools"
+ln -sf "$R/tools/lint-rtl.py" "$B/race-old/tools/lint-rtl.py"
+sed 's|"%s\.%d\.%d\.tmp" % (dst, os\.getpid(), threading\.get_ident())|"%s.%d.tmp" % (dst, os.getpid())|' \
+  tools/ccv_slang.py >"$B/race-old/tools/ccv_slang.py"
+if cmp -s tools/ccv_slang.py "$B/race-old/tools/ccv_slang.py"; then
+  bad "ccv_slang: control, a pid-only temp name" "the control's edit did not apply"
+elif python3 "$race" "$B/race-old/tools/ccv_slang.py" "$B/race-old/s" >/dev/null 2>&1; then
+  bad "ccv_slang: control, a pid-only temp name" "it passed"
+else
+  say "ccv_slang: control, a pid-only temp name" "fails, as it must"
 fi
 
 # -- clean RTL passes ---------------------------------------------------------
