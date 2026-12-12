@@ -173,6 +173,19 @@ MAP = [
     ("tools/check-clockgate.sh", ["clockgate"]),
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
     ("tools/check-pca-rtl.sh", ["pca_rtl"]),
+    # Map gaps the scope report found (2026-12-12), each on the catch-all:
+    ("tools/check-pca-unit.sh", ["pca_unit"]),
+    # TI's top wiring check: check-top.sh runs it, and check-links runs
+    # check-top on its split tree. gen-top.py only names it in a comment.
+    ("tools/check-top-wiring.py", ["top", "links"]),
+    # Run where every gate runs them: cache-fetch's selftest in the toolchain
+    # prelude, check-detach in s1a (ALWAYS).
+    ("tools/cache-fetch.py", []),
+    ("tools/check-detach.sh", []),
+    # The compiler pin and its oracle runner: every kernel's oracle, the ISA
+    # parameters and the walkthrough's fingerprint. Everything, by name.
+    ("tools/compiler.lock", ALL),
+    ("tools/gen-oracle.sh", ALL),
     # The RCU block lock-step's corrupt-output control (TI's; the lock-step
     # itself is RI's, test/rcu/, in RCU_RTL).
     ("tools/rcu-ls-corrupt.py", ["rcu_ls"]),
@@ -474,6 +487,14 @@ def selftest():
     for x in rcu_rtl_readers():
         if x not in RCU_READERS and x not in ALWAYS_READERS:
             bad.append("rtl/rcu/ is read by %s, outside RCU_RTL's sections: map it there" % x)
+    # The map gaps the scope report found (2026-12-12): each reaches its
+    # section, and the compiler pin stays everything.
+    s, _ = scope(["tools/check-pca-unit.sh"])
+    expect(s != ALL and "pca_unit" in s, "check-pca-unit.sh skips pca_unit: %s" % s)
+    s, _ = scope(["tools/check-top-wiring.py"])
+    expect(s != ALL and {"top", "links"} <= set(s), "check-top-wiring.py skips top or links: %s" % s)
+    for p in ("tools/compiler.lock", "tools/gen-oracle.sh"):
+        expect(scope([p])[0] == ALL, "the compiler pin was scoped: %s" % p)
     # The same for rtl/pca/ (PI-20): PCA_RTL holds while nothing else reads it.
     for x, js in PCA_READERS.items():
         expect(set(js) <= set(PCA_RTL),
