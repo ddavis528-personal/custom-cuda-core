@@ -173,11 +173,9 @@ test/dcu/cg-build.sh dcu_bctl_nst "$B/dcu_bctl_nst" >"$B/dcu_bctl_nst.build.log"
 control dcu_bctl_nst nostale +ccv_assert_off=1
 # The stale window W alone in the RTL and the model, where dcu_btag writes
 # the tag at W+1 (DI-72): a lookup reads its old tag at W+1, and the access
-# check must catch it (the assertions off: since a held lead keeps its
-# access, DI-190 (A), bctl_snap_wait names it first, its own control below).
+# check must catch it (assertions on: no assertion stops the run first).
 test/dcu/cg-build.sh dcu_bctl_nrw "$B/dcu_bctl_nrw" >"$B/dcu_bctl_nrw.build.log" 2>&1
-control dcu_bctl_nrw narrow +ccv_assert_off=1
-asserts narrow dcu_bctl_nrw bctl_snap_wait --control narrow
+control dcu_bctl_nrw narrow
 # Stale marks on the offer, not the confirmed grant (DI-73, MA rev 240): a
 # spare read marks its set, and the extra relooks must show against the model
 # (under flood, where spare reads are many; the assertions off, as
