@@ -469,6 +469,18 @@ module rau_ctx #(
   endfunction
   wire [NW-1:0] ifm_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);   // the full mask, for the checks
   // a reader's mask: the kill's end, and the one kind its set can meet
+  // (WA re:WI-67 (2)). Why each set meets only its kind: a decision at t reads
+  // V of t-1 and this cycle's 'now' terms; the mask at t+1 holds it; a reader
+  // at t+1 reads V of t. A context decided at t by kind j sat in j's source set
+  // at t-1 and had no event of its own at t, so only a take, a kill or an
+  // admission at t can move it, and only under these input contracts:
+  //   C1 a drained only for a context with its demote sent, once (RCU, RI)
+  //   C2 an exit only for a live context, once (RCU, RI)
+  //   C3 one migration done per command, of its direction (the migration path, PI)
+  //   C4 an admission only into a free context (rau_admit, WI)
+  // Flag states (the model's): free-pending in ACTIVE or PARKING (never with
+  // activate-, bind- or dir-0-pending), activate-pending in RESTORING only,
+  // bind- and dir-0-pending in PARKING only.
   wire [NW-1:0] imfr_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[1]}} & (NW'(1) << ifi_q_ca02h[1]));
   wire [NW-1:0] imac_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[2]}} & (NW'(1) << ifi_q_ca02h[2]));
   wire [NW-1:0] impk_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[3]}} & (NW'(1) << ifi_q_ca02h[3]));
@@ -936,6 +948,10 @@ module rau_ctx #(
 
   wire [NW-1:0] tgsd_ca02h   = NW'(1) << tgw_q_ca02h;
   wire [NW-1:0] fpn_ca02h    = cfp_v_ca02h;   // D:now
+  // the trigger's ACTIVE warp meets a demote or a free only: ACTIVE is entered
+  // by an activate or a pick (their own events, a cycle later) or a refused
+  // drained from DEMOTING (C1); no activate, pick, bind or dir-0 source is
+  // ACTIVE or DEMOTING
   wire          tgif_ca02h   = ifk_q_ca02h[tgw_q_ca02h] | (ifv_q_ca02h[0] & (ifi_q_ca02h[0] == tgw_q_ca02h)) |
                              (ifv_q_ca02h[1] & (ifi_q_ca02h[1] == tgw_q_ca02h));
   `CCV_ASSERT(ifp_isa, !isa_D_ca02h[tgw_q_ca02h] || tgif_ca02h == ifm_q_ca02h[tgw_q_ca02h])
@@ -948,8 +964,15 @@ module rau_ctx #(
   // which V(t-1) still holds (its event flop)
   logic [NS-1:0] sfq_q_ca02h;
   logic [NP-1:0] lpl_q_ca02h;
+  // free-pending meets a free only: the demote checks fpn now (tad, fbbad);
+  // free-pending is set by an exit in ACTIVE, a refused drained in DEMOTED-
+  // EXITED, a dir-0 done in PARKING with no bind- or dir-0-pending (C1-C3),
+  // none of which an activate (RESTORING), pick (QUEUED, PARKED), bind or dir-0
+  // source (PARKING with bind- or dir-0-pending) can take
   wire [NW-1:0] cfpx_ca02h = cfp_v_D_ca02h & ~imfr_ca02h;
   `CCV_ASSERT(ifp_cfp, (cfp_v_D_ca02h & imfr_ca02h) == (cfp_v_D_ca02h & ifm_q_ca02h))
+  // activate-pending meets an activate only: set only by a dir-1 done in
+  // RESTORING (C3), and no other kind's source is RESTORING
 `ifdef CCV_MUT_AC_ON_FREE   // run-rtl.sh's mutant (re:WI-67 (2)): the activate set takes the free-pending too
   wire [NW-1:0] acs_ca02h = cap_v_D_ca02h | cfp_v_D_ca02h;
 `else
@@ -1133,6 +1156,10 @@ module rau_ctx #(
   wire [NW-1:0]  c1h_ca02h  = c1q_q_ca02h | c1p_q_ca02h | c1o_q_ca02h | ({NW{c1r_q_ca02h}} & rws_ca02h);
   wire [NT-1:0]  c1hs_ca02h = c1s_q_ca02h | ({NT{c1r_q_ca02h}} & rts_ca02h);
 `endif
+  // the pick sets (QUEUED, PARKED, ready) meet a pick only: QUEUED is entered
+  // only by an admission into a free context (C4), PARKED only by the free of a
+  // parked context (its own event), a join only from those; no other kind's
+  // source is QUEUED or PARKED
   wire [NW-1:0]  sq_ca02h = eqb_D_ca02h & ~impk_ca02h;   // each kind's state now
   wire [NW-1:0]  sp_ca02h = epb_D_ca02h & ~impk_ca02h;
   wire [NW-1:0]  so_ca02h = eob_D_ca02h & ~impk_ca02h;
@@ -1216,6 +1243,9 @@ module rau_ctx #(
 
   // ---- 5. the migration commands (decideMig)
   wire           mig3_ca02h = rmcr_q_ca02h[0] & fmcr_q_ca02h[0] & pmcr_q_ca02h[0];
+  // bind-pending meets a bind only: set only by a drained in DEMOTING (C1);
+  // a demote's context is ACTIVE until its own event, and no other source is
+  // DEMOTING
   wire [NW-1:0]  cbpx_ca02h = cbp_v_D_ca02h & ~imbd_ca02h;
   `CCV_ASSERT(ifp_cbp, (cbp_v_D_ca02h & imbd_ca02h) == (cbp_v_D_ca02h & ifm_q_ca02h))
   wire [NW-1:0]  bw1_ca02h  = low32(cbpx_ca02h);
@@ -1224,6 +1254,9 @@ module rau_ctx #(
 `else
   wire           bfnd_ca02h = (|cbpx_ca02h) & !(|(bw1_ca02h & kin_ca02h));   // none in the kill
 `endif
+  // dir-0-pending meets a dir-0 retry only: set only by the bind's own event,
+  // from bind-pending, which no free (free-pending excludes it), activate, pick
+  // or demote source holds
   wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_D_ca02h & ~imd0_ca02h);
   `CCV_ASSERT(ifp_cd0, (cd0_v_D_ca02h & imd0_ca02h) == (cd0_v_D_ca02h & ifm_q_ca02h))
   always_ff @(posedge rau_core_clk) begin

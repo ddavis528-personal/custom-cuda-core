@@ -1731,4 +1731,26 @@ s = s.replace(_o, """`ifdef CCV_MUT_AC_ON_FREE   // run-rtl.sh's mutant (re:WI-6
 `endif
   wire [NW-1:0] capx2_ca02h = acs_ca02h & ~imac_ca02h;
   `CCV_ASSERT(ifp_cap, (acs_ca02h & imac_ca02h) == (acs_ca02h & ifm_q_ca02h))""")
+# ---- step 87 (WA re:WI-67 (2)): each pruned reader's exclusivity argued beside it.
+_o = "  // a reader's mask: the kill's end, and the one kind its set can meet\n"
+assert s.count(_o) == 1
+s = s.replace(_o, "  // a reader's mask: the kill's end, and the one kind its set can meet\n  // (WA re:WI-67 (2)). Why each set meets only its kind: a decision at t reads\n  // V of t-1 and this cycle's 'now' terms; the mask at t+1 holds it; a reader\n  // at t+1 reads V of t. A context decided at t by kind j sat in j's source set\n  // at t-1 and had no event of its own at t, so only a take, a kill or an\n  // admission at t can move it, and only under these input contracts:\n  //   C1 a drained only for a context with its demote sent, once (RCU, RI)\n  //   C2 an exit only for a live context, once (RCU, RI)\n  //   C3 one migration done per command, of its direction (the migration path, PI)\n  //   C4 an admission only into a free context (rau_admit, WI)\n  // Flag states (the model's): free-pending in ACTIVE or PARKING (never with\n  // activate-, bind- or dir-0-pending), activate-pending in RESTORING only,\n  // bind- and dir-0-pending in PARKING only.\n")
+_o = '  wire          tgif_ca02h   ='
+assert s.count(_o) == 1
+s = s.replace(_o, "  // the trigger's ACTIVE warp meets a demote or a free only: ACTIVE is entered\n  // by an activate or a pick (their own events, a cycle later) or a refused\n  // drained from DEMOTING (C1); no activate, pick, bind or dir-0 source is\n  // ACTIVE or DEMOTING\n  wire          tgif_ca02h   =")
+_o = '  wire [NW-1:0] cfpx_ca02h ='
+assert s.count(_o) == 1
+s = s.replace(_o, '  // free-pending meets a free only: the demote checks fpn now (tad, fbbad);\n  // free-pending is set by an exit in ACTIVE, a refused drained in DEMOTED-\n  // EXITED, a dir-0 done in PARKING with no bind- or dir-0-pending (C1-C3),\n  // none of which an activate (RESTORING), pick (QUEUED, PARKED), bind or dir-0\n  // source (PARKING with bind- or dir-0-pending) can take\n  wire [NW-1:0] cfpx_ca02h =')
+_o = '`ifdef CCV_MUT_AC_ON_FREE'
+assert s.count(_o) == 1
+s = s.replace(_o, "  // activate-pending meets an activate only: set only by a dir-1 done in\n  // RESTORING (C3), and no other kind's source is RESTORING\n`ifdef CCV_MUT_AC_ON_FREE")
+_o = '  wire [NW-1:0]  sq_ca02h = eqb_ca02h'
+assert s.count(_o) == 1
+s = s.replace(_o, "  // the pick sets (QUEUED, PARKED, ready) meet a pick only: QUEUED is entered\n  // only by an admission into a free context (C4), PARKED only by the free of a\n  // parked context (its own event), a join only from those; no other kind's\n  // source is QUEUED or PARKED\n  wire [NW-1:0]  sq_ca02h = eqb_ca02h")
+_o = '  wire [NW-1:0]  cbpx_ca02h ='
+assert s.count(_o) == 1
+s = s.replace(_o, "  // bind-pending meets a bind only: set only by a drained in DEMOTING (C1);\n  // a demote's context is ACTIVE until its own event, and no other source is\n  // DEMOTING\n  wire [NW-1:0]  cbpx_ca02h =")
+_o = '  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h & ~imd0_ca02h);'
+assert s.count(_o) == 1
+s = s.replace(_o, "  // dir-0-pending meets a dir-0 retry only: set only by the bind's own event,\n  // from bind-pending, which no free (free-pending excludes it), activate, pick\n  // or demote source holds\n  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h & ~imd0_ca02h);")
 open(out, "w").write(s)
