@@ -71,6 +71,9 @@ case "$unit" in
   dcu_bctl_pnw)   # the control build: the port's head writes over the fill's
     vl dcu_bctl "+define+CCV_CTL_BCTL_PORT_NOWAIT" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_lb)   # the control build: the lead's order compare skips the hit FIFO (bord-lead-bypass, DI-189)
+    vl dcu_bctl "+define+CCV_CTL_BCTL_LEAD_BYPASS" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
+      "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_nst)   # the control build: no tag-stale marking (DI-70)
     vl dcu_bctl "+define+CCV_CTL_BCTL_NOSTALE" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;

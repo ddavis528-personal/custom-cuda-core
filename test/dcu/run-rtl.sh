@@ -186,6 +186,13 @@ asserts() {   # name, unit, assertion, bench options...
     say "$u control $n" "NOT CAUGHT ($B/$u.$n.log)"; fail=1
   fi
 }
+# The lead's same-set order (DI-189 (1), MA rev 513 (iii)): the compare
+# skips the hit FIFO (bord-lead-bypass), so a lead takes the bank past an
+# older store of its set: the bench's model (the assertions off) and
+# bctl_lead_order must each catch it.
+test/dcu/cg-build.sh dcu_bctl_lb "$B/dcu_bctl_lb" >"$B/dcu_bctl_lb.build.log" 2>&1
+control dcu_bctl_lb lead_bypass +ccv_assert_off=1
+asserts lead_bypass dcu_bctl_lb bctl_lead_order --seed 1
 # The reservation held through W (DI-43): released at the grant instead, two
 # fills take one way.
 asserts rel_at_grant dcu_bctl_rel bctl_one_fill_per_way --seed 1
