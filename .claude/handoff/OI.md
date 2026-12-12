@@ -39,7 +39,8 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
    RTL ooe_go: rbusy_cq02h flop, sb_cq02h = first restore cycle & he nonzero -> prio* rotate back, dr held.
    go_tb 400 seeds PASS (stepbacks 4, 0 mismatches); no-stepback control 167 mismatches, all controls caught.
-   Model suite PASS. RH asked to price on gate-scratch/OI-652 b24b4c9b9 (def+half). TODO after the pf55
+   Model suite PASS. RH PRICED (b24b4c9b9, 73 kernels): +0.000% def and half, 0 changed, 0 violations
+   (restores on 4 kernels def / 3 half; skel doesn't print the step-back counter). TODO after the pf55
    gate: check-ngd + check-cg --unit ooe_go (caps pl 27.3, ha 28.1); then OI-372 to OA with price + NGD/CG.
    streamw32 CHECK stays known-open until it lands.
 7. OI-369 (rev 565, answers TI-786): DONE locally e9457018d ($S/wt-ti786, oi-ti786 off 73244d3fc;
