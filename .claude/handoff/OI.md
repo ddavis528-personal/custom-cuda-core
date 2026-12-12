@@ -14,6 +14,12 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Previous gate's other reds: miu_pass NGD 25.1 (MI; not capped in ratchet: may still be red),
    rau_admit (should be capped now), coremark128 CE (TI-781 should settle). If red outside OOE:
    attribute (MI for miu_pass) and raise a row; gate-wait with tail -6 in background.
+1a. pf55 gate cb6080bd0 RED (logic depth only): miu_pass NGD-1 25.1 = MI's e430edc61 (A1 gate; on
+   origin/ccr-58815650-0ch1hh) -> row to MI; rau_admit NGD-1 26.1 = probably MY cd35ede5c decl
+   reorder (CCV-L30) -> test: revert the reorder + restore spn/spv_en declare-ratchet entries,
+   check-ngd --unit rau_admit in wt-pf55. Then gate-push again (after SWEEP-7 merge).
+   Measured in wt-oa640: ooe_rename (carry-select) flop-flop 25.3 (no cap) -> still >25: back to OA
+   per OA-645 (c). ngdb2 (rs sched select age ren2) running.
 1b. SWEEP-7 (SW rev 25, IN-28, Yosys 0.71/read_slang): merge 4d27eadc2 (not in pf55 yet) and run
    tools/setup-toolchain.sh BEFORE the next gate; never while a gate runs. SW bookmark 25.
 2. After the push: register rows to IN (check-ooe-unit list 98->101; ccv_slang COMPAT = [];
@@ -40,7 +46,7 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    row to OA for (b). Maybe trio driven by RS vel/semp/slot with an early-el control.
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Next OI id OI-362. OI tab rev 557.
+   Next OI id OI-363. OI tab rev 558 (OI-362 to MI: miu_pass 25.1, notified).
 
 ## Working rules
 - User is DA (Daniel). Continue OOE RTL until blocked; ask only at key decisions. Long perf runs
@@ -81,5 +87,5 @@ gate-push + gate-wait; `python3 tools/setup-session-home.py --check`; pings Frid
 Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok.
 
 ## Register bookmarks
-OA 646, TI 766, AR 508, MA 500, DA 142, RA 213, MI 206, DI 223, WA 136, OI 557, WI 93, RI 136,
+OA 646, TI 766, AR 508, MA 500, DA 142, RA 213, MI 206, DI 223, WA 136, OI 558, WI 93, RI 136,
 SW 25, IN 20, PI 28 (IN tab a6dde2ca-33a6).
