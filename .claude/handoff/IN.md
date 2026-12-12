@@ -121,6 +121,11 @@ listed: ask in the register before taking it.
   (go file, not time) and bf12ca8c2 (SIGSTOP the tree before SIGKILL);
   pushed with the SWEEP-7 merge 888a1f8ed, SCOPED PASS 33/33. IN-30 told
   SW; the next sweep carries both.
+  IN-24 (3) landed in TI's 00efec2a (4 of TI's 5 tools on read_slang).
+  check-top-pure stays on read_verilog, the one exception (IN-32):
+  read_slang keeps no per-instance parameters, which R6 and
+  CREDIT_ON_RECEIPT need. Port only via pyslang, if Daniel wants none left.
+  OA 647 (the same s1a flake) answered as IN-31, no notice.
   TI's 5ade4d82 and DI's ae127c916 conflict in check-kernel.sh pins
   (TI's file): told TI (IN-24), not merged here.
   Follow-ups: IN-24 rows to OI (IN-19: multi-writer xloop is on the
