@@ -1010,7 +1010,13 @@ module ooe_rs #(
     if (PT != 0) begin : g_pt
       assign slot_o_cq02h[i * LSA +: LSA] = pq_cq02h[i * PW + PW - TG + LD +: LSA];
     end else begin : g_tq
-      assign slot_o_cq02h[i * LSA +: LSA] = tq_cq02h[i * TG + LD +: LSA];
+      // The output's own copy of the store's slot (NGD-7: tq_cq02h also
+      // starts the squash decode, 14.4 NGD past the output's 12), held
+      // inverted so synthesis keeps it apart from tq_cq02h.
+      (* keep *) logic [LSA-1:0] tso_n_cq02h;
+      always_ff @(posedge ooe_core_clk)
+        if (pw_en_cq02h[i]) tso_n_cq02h <= ~td_cq02h[i * TG + LD +: LSA];
+      assign slot_o_cq02h[i * LSA +: LSA] = ~tso_n_cq02h;
     end
   end
   assign alloc_o_cq01h = |req_en_cq01h;
