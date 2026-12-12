@@ -40,9 +40,13 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 634, IS 216, CP 169, OI 545, RA 213, RI 136, MA 525,
-DA 144, MI 213, WA 136, DI 240, TI 771, AR 511, SW 20, IN 18 (SWEEP-5,
-7c186691 merged as da4a69f02). Pings 2026-12-11: all 15 ponged; IN pinged
+Conventions 24, OA 648, IS 217, CP 169, OI 559, RA 213, RI 138, MA 529,
+DA 144, MI 215, WA 161, DI 244, TI 782, AR 513, SW 25, IN 25 (SWEEP-7,
+4d27eadc merged as 1668c154d; Yosys 0.71, setup-toolchain run). MA 528:
+DI-196 clamp/reset confirmed. MA 529: MI-190 credit-blind-count = old
+bound; leaders' CG-3 waiver accepted; miu_rec 26.4 NGD at 80 records to
+trace (replicate the 2560-load flop). Disk: gate needs ~15 GB free; prune
+synth-cache (CCV_SYNTH_CACHE_MAX_GB=4 tools/cache-fetch.py --prune). Pings 2026-12-11: all 15 ponged; IN pinged
 from session_01QPk2jw3NtEVZmPabxMgFrF, which the roster does not name (pong
 said sender=stale). DI-180 answered at MA rev 501 (fixed at 503): GAP 6 taken (S1 +0.000%,
 cm128 noise); MA-69 to TI for CCV_DCU_GAP 6, the bounds +2 by derive
