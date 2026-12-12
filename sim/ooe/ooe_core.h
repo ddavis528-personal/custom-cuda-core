@@ -95,6 +95,11 @@ struct Config {
   /// next. decq_free_lag 1: ooe_decq's likewise, a slot freed in a cycle
   /// counted held through the next as well.
   unsigned rs_free_lag = 0;
+  /// rs_late_lag 1 (OA-645, L1): ooe_rs counts its late frees in two
+  /// registered stages (8-entry partial sums, then their sum), so rename's
+  /// counters take a late free two edges after it, not one; the entry is
+  /// held through the cycle between.
+  unsigned rs_late_lag = 0;
   unsigned decq_free_lag = 1;   // DA, OA rev 327: ooe_decq builds it
   unsigned ren_floor = ccv::prov::kRenFloor;
   unsigned ren_ceil = ccv::prov::kRenCeil;
@@ -2378,7 +2383,7 @@ public:
       // candidates do: last cycle's prompt ones are unseen too, and the
       // late ones from the cycle before.
       r.c[k] -= cfg_.rs_free_lag ? rs_free_now_[k] + rs_free_prev_[k] + rs_late_prev2_[k]
-                                 : rs_free_now_[k] + rs_late_prev_[k];
+                                 : rs_free_now_[k] + rs_late_prev_[k] + (cfg_.rs_late_lag ? rs_late_prev2_[k] : 0);
       r.prompt[k] = std::min(rs_free_now_[k], std::min(rs_prompt_[k], cfg_.ren_free_cap));
       r.late[k] = rs_free_now_[k] - r.prompt[k];
     }
@@ -2560,6 +2565,7 @@ private:
   /// names the slot was charged last cycle. A take is admitted while the
   /// names charged last cycle and this one stay within that room.
   std::vector<std::array<unsigned, 2>> ceil_room_reg_, ceil_room_use_, ceil_names_prev_;
+  std::vector<uint8_t> rs_prev_late_;       ///< last cycle's rs_late_ (rs_late_lag)
   std::vector<uint8_t> rs_late_;            ///< RS entries freed this cycle that rename sees late (ren_credit)
   std::vector<uint8_t> rs_prev_free_;       ///< RS entries freed last cycle (rs_free_lag)
   std::vector<uint8_t> rs_srcok_;            ///< each RS entry's sources all confirmed at the cycle's start (a squash free's prompt test)
@@ -2575,7 +2581,7 @@ private:
   std::vector<unsigned> rob_freed_now_;   ///< ROB slots each slot freed this cycle (RenEvents)
   bool free_prompt_ = false;                ///< an RS free now is a confirmation's
   /// Held for rename this cycle: valid, or freed this cycle and seen late.
-  bool rsHeld(unsigned e) const { return rs_[e].valid || rs_late_[e] || (cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) ||
+  bool rsHeld(unsigned e) const { return rs_[e].valid || rs_late_[e] || (cfg_.rs_late_lag && e < rs_prev_late_.size() && rs_prev_late_[e]) || (cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) ||
                                          ((cfg_.cmpl_split & 8) && e < rs_prev_hfree_.size() && rs_prev_hfree_[e]); }
   bool robHeld(unsigned si, unsigned i) const {
     const size_t k = size_t(si) * cfg_.rob_depth + i;

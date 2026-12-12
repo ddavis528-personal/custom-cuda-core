@@ -955,11 +955,17 @@ module ooe_rs #(
   // prod_oc it gives cn and cy, which rename completes with ooe_wake's fin
   // through ooe_conf, the function this module's own confirmation calls.
   // Outside any gate, as issued is, within the module's allowance.
-  logic [N-1:0] ce_oc_cq02h;
+  // An entry allocated in the cycle is not issued in it (ce_alloc_apart),
+  // so ce_oc takes the held row's empty term alone, off the allocation's
+  // grant and group rows.
+  logic [N-1:0] ce_oc_cq02h, emo_nx_cq02h;
+  always_comb
+    for (int i = 0; i < N; i++) emo_nx_cq02h[i] = (dep_cq02h[i * N +: N] & ~clr_cq02h) == '0;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) ce_oc_cq02h <= '0;
-    else          ce_oc_cq02h <= iss_nx_cq02h & emp_nx_cq02h;
+    else          ce_oc_cq02h <= iss_nx_cq02h & emo_nx_cq02h;
   end
+  `CCV_ASSERT(ce_alloc_apart, (iss_nx_cq02h & ga_cq02h) == '0)
   assign cn_o_cq02h = ce_oc_cq02h & ~prod_oc_cq02h;
   assign cy_o_cq02h = ce_oc_cq02h & prod_oc_cq02h;
   `CCV_ASSERT(ce_exact, ce_oc_cq02h == (iss_cq02h & emp_cq02h))

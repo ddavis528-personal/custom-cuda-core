@@ -5380,6 +5380,52 @@ void testObsLag() {
   EXPECT((late & ~0xffu) == 0, "a race named at an offset of 8 or more (0x%x)", late);
 }
 
+/// OA-645 L1 (rs_late_lag): ooe_rs's late frees reach rename's counters
+/// two edges after the free, the entry held through the cycle between.
+/// Random programs at the default RS and at half of it, each with the
+/// knob off and on, run to the end under the core's invariants; the
+/// cycles print as the model's figure (RH prices the kernels).
+void testRsLateLag(unsigned seeds = 6) {
+  for (const bool half : {false, true}) {
+    double cy[2] = {};
+    for (const unsigned lag : {0u, 1u}) {
+      g_test = half ? "rs late lag (half RS)" : "rs late lag";
+      for (unsigned seed = 1; seed <= seeds; ++seed) {
+        Config c = baseConfig();
+        if (half) { c.rs_rcu /= 2; c.rs_miu /= 2; }
+        c.rs_late_lag = lag;
+        std::mt19937 rng(seed);
+        Env e(c, seed);
+        e.miss_pct = 20;
+        for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+        e.finish();
+        cy[lag] += double(e.t) / seeds;
+      }
+    }
+    std::printf("  rs late lag (%s RS, %u seeds): %.0f -> %.0f cycles (%+.3f%%)\n", half ? "half" : "default", seeds,
+                cy[0], cy[1], 100.0 * (cy[1] / cy[0] - 1.0));
+    if (seeds > 6) {   // --late-lag: the references beside it, all late (ren_credit 1) and every free a cycle on
+      for (const int k : {0, 1}) {
+        double r = 0;
+        for (unsigned seed = 1; seed <= seeds; ++seed) {
+          Config c = baseConfig();
+          if (half) { c.rs_rcu /= 2; c.rs_miu /= 2; }
+          if (k == 0) c.ren_credit = 1; else c.rs_free_lag = 1;
+          std::mt19937 rng(seed);
+          Env e(c, seed);
+          e.miss_pct = 20;
+          for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+          e.finish();
+          r += double(e.t) / seeds;
+        }
+        std::printf("    reference %s: %.0f (%+.3f%%)\n", k == 0 ? "ren_credit 1" : "rs_free_lag 1", r, 100.0 * (r / cy[0] - 1.0));
+      }
+    }
+    // The model's own figure, either sign: the knob only has to act.
+    EXPECT(cy[1] != cy[0], "rs_late_lag changed nothing (%.0f cycles both)", cy[0]);
+  }
+}
+
 /// No demotion mid-atomic (V-70): no trigger while it is at the head in
 /// progress, and a demote that arrives then waits for its last pass, so
 /// none of its passes is applied twice when the warp resumes. With the
@@ -8056,8 +8102,14 @@ int main(int argc, char **argv) {
     sweepSections();
     return g_fail ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[1]) == "--late-lag") {   // OA-645 L1's knob alone, 24 seeds
+    testRsLateLag(24);
+    std::printf("ooe-test --late-lag: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[1]) == "--obs-lag") {   // OI-354's knob alone
     testObsLag();
+  testRsLateLag();
     std::printf("ooe-test --obs-lag: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
   }
