@@ -56,6 +56,9 @@ module dcu_pf_st #(
   parameter  int NST = ccv_params_pkg::CCV_DCU_PF_STREAMS,                                  // 32
   parameter  int WLA = ccv_prov_pkg::CCV_P_W_PA - $clog2(ccv_prov_pkg::CCV_P_LINE_BYTES),   // 41
   parameter  int LPG = ccv_params_pkg::CCV_L_PAGE_SHIFT - $clog2(ccv_prov_pkg::CCV_P_LINE_BYTES), // 9
+  // A trigger with no run-ahead left (n0 reset to from + stride) issues up
+  // to FIRST_MUL times the running degree (MA rev 549; 1 or 2).
+  parameter  int FIRST_MUL = 2,
   localparam int WPG = WLA - LPG,     // the page, 32
   localparam int WNX = LPG + 2,       // next as a signed offset in the page
   localparam int WE  = $clog2(NST)
@@ -488,7 +491,9 @@ module dcu_pf_st #(
   // Pf::issue does but in absolute form with no divide:
   //   n0   = next if ahead of from (C's line), else from + stride;
   //   end  = the nearer, in the stride's direction, of n0 + degree*stride
-  //          and from + (distance+1)*stride; n0 when n0 is past
+  //          (n0 + FIRST_MUL*degree*stride when n0 is from + stride: no
+  //          run-ahead left, MA rev 549) and from + (distance+1)*stride;
+  //          n0 when n0 is past
   //          from + distance*stride (no lines: no trigger).
   // A lattice that next left off from's (a use moved last off it) runs
   // one line past the model's limit, within MA's tolerance (rev 539 (7)).
@@ -511,7 +516,7 @@ module dcu_pf_st #(
   logic [3:0]     st11_q_cc11h;
   logic           setc11_q_cc11h, dz11_q_cc11h, dd11_q_cc11h;
   logic [2:0]     dg11_q_cc11h;
-  logic [3:0]     dg1_11_q_cc11h;
+  logic [3:0]     dg1_11_q_cc11h;   // FIRST_MUL*degree + 1, at most 15
   logic [7:0]     dk11_q_cc11h;     // distance + 1 - degree, signed
   logic tg_cc10h;
   assign tg_cc10h = evc_q_cc10h && go_cc10h && !clr_q_cc08h;
@@ -541,10 +546,10 @@ module dcu_pf_st #(
       st11_q_cc11h   <= nst4_cc10h;
       setc11_q_cc11h <= setc_cc10h;
       dg11_q_cc11h   <= deg_cc10h;
-      dg1_11_q_cc11h <= 4'(deg_cc10h) + 4'd1;
+      dg1_11_q_cc11h <= 4'(FIRST_MUL * deg_cc10h) + 4'd1;   // the first trigger's K
       dk11_q_cc11h   <= 8'(dist1_cf_cc09h) - 8'(deg_cc10h);
       dz11_q_cc11h   <= (deg_cc10h == '0);
-      dd11_q_cc11h   <= (6'(deg_cc10h) > dist_cf_cc09h);
+      dd11_q_cc11h   <= (6'(FIRST_MUL * deg_cc10h) > dist_cf_cc09h);
     end
   end
   assign trep_cc11h = trep_q_cc11h;
@@ -569,7 +574,7 @@ module dcu_pf_st #(
   logic [WNX-1:0] f1_cc11h;
   assign f1_cc11h = f11x_cc11h + WNX'($signed(st11_q_cc11h));
   logic [WNX-1:0] fd1_cc11h;
-  assign fd1_cc11h = fpk(f11x_cc11h, WNX'(dg1_11_q_cc11h), st11_q_cc11h);     // + (degree+1)*st
+  assign fd1_cc11h = fpk(f11x_cc11h, WNX'(dg1_11_q_cc11h), st11_q_cc11h);     // + (FIRST_MUL*degree+1)*st
   logic [WNX-1:0] lim_cc11h;
   assign lim_cc11h = fpk(f11x_cc11h, WNX'(dist_cf_cc09h), st11_q_cc11h);      // + distance*st
   logic [WNX-1:0] b_cc11h;

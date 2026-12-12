@@ -25,6 +25,9 @@
 // about a third of the cycles; high an event every cycle.
 // --control nofwd models the pick without the forwards from B and C, and
 // --control nolfwd next' without the forwards from 13-15; each must fail.
+// A trigger with no run-ahead left runs to FIRST_MUL (2) times the degree
+// (MA rev 549); the control build dcu_pf_st_fm1 (FIRST_MUL 1 against this
+// model's 2) must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_pf_st.h"
 #include "verilated.h"
@@ -41,10 +44,16 @@
 namespace {
 
 constexpr unsigned kNst = 32, kWla = 41, kLpg = 9, kWnx = kLpg + 2;
+// A first trigger's degree multiple (MA rev 549), the module's FIRST_MUL.
+#ifndef PF_FIRST_MUL
+#define PF_FIRST_MUL 2
+#endif
+constexpr unsigned kFirstMul = PF_FIRST_MUL;
 constexpr uint64_t kLaMask = (uint64_t(1) << kWla) - 1;
 constexpr unsigned kLoMask = (1u << kLpg) - 1, kNxMask = (1u << kWnx) - 1;
 
 bool g_rfwd = false;   // --control rfwd: the label of the control build dcu_pf_st_rfwd
+bool g_fm1 = false;    // --control fm1: the label of the control build dcu_pf_st_fm1
 int g_argc;
 char **g_argv;
 
@@ -276,7 +285,7 @@ struct Model {
       const unsigned sm = (st11 & 8) ? (16 - st11) & 7 : st11 & 7;
       te12 = te11; tpg12 = tpg11; f12 = f11; x12 = x11; st12 = st11; sm12 = sm;
       setc12 = setc11; dz12 = dz11; dd12 = dd11;
-      pd = int(dg11 * sm); pd1 = int((dg11 + 1) * sm); pl = int(dist * sm); pb = int((dist + 1) * sm);
+      pd = int(dg11 * sm); pd1 = int((kFirstMul * dg11 + 1) * sm); pl = int(dist * sm); pb = int((dist + 1) * sm);
       pbd = dk11 * int(sm);
     }
     // C into 11.
@@ -288,7 +297,7 @@ struct Model {
     if (evc) {
       te11 = e >= 0 ? unsigned(e) : 0;
       tpg11 = pgc; f11 = nlast; x11 = nnx; st11 = nst4; setc11 = setc;
-      dg11 = deg; dk11 = int(dist) + 1 - int(deg); dz11 = deg == 0; dd11 = deg > dist;
+      dg11 = deg; dk11 = int(dist) + 1 - int(deg); dz11 = deg == 0; dd11 = kFirstMul * deg > dist;
     }
     // Table writes (C).
     if (clr2) {
@@ -555,7 +564,7 @@ int run(const std::string &scenario, const char *vcd, bool nofwd, bool nolfwd, u
     std::printf("pf_st: stream property checked %u times\n", b.cov_seq);
   }
   std::printf("pf_st%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
-              nofwd ? " control nofwd:" : nolfwd ? " control nolfwd:" : g_rfwd ? " control rfwd:" : ":",
+              nofwd ? " control nofwd:" : nolfwd ? " control nolfwd:" : g_rfwd ? " control rfwd:" : g_fm1 ? " control fm1:" : ":",
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");
   return b.fails ? 1 : 0;
@@ -575,6 +584,7 @@ int main(int argc, char **argv) {
       if (!std::strcmp(argv[i + 1], "nofwd")) nofwd = true;
       else if (!std::strcmp(argv[i + 1], "nolfwd")) nolfwd = true;
       else if (!std::strcmp(argv[i + 1], "rfwd")) g_rfwd = true;   // names the control build dcu_pf_st_rfwd
+      else if (!std::strcmp(argv[i + 1], "fm1")) g_fm1 = true;     // names the control build dcu_pf_st_fm1
       else {
         std::fprintf(stderr, "pf_st: unknown control %s\n", argv[i + 1]);
         return 2;
