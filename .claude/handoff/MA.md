@@ -40,8 +40,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 648, IS 217, CP 169, OI 559, RA 213, RI 138, MA 539,
-DA 144, MI 215, WA 161, DI 254, TI 782, AR 513, SW 25, IN 25 (SWEEP-7,
+Conventions 24, OA 648, IS 217, CP 169, OI 559, RA 213, RI 138, MA 542,
+DA 144, MI 215, WA 161, DI 256, TI 782, AR 513, SW 25, IN 25 (SWEEP-7,
 4d27eadc merged as 1668c154d; Yosys 0.71, setup-toolchain run). MA 528:
 DI-196 clamp/reset confirmed. MA 529: MI-190 credit-blind-count = old
 bound; leaders' CG-3 waiver accepted; miu_rec 26.4 NGD at 80 records to
@@ -85,7 +85,16 @@ this file's git log (the trim commit after 5bcf2f43).
    +110-190% streamw16/32); tolerance S1 0.2, cm128 0.5, EN0 exact, + stream
    lat 300 0.5; slot intake adopted, latency-set cost recorded (+4.7%@300,
    stream +19%); DI follow-up: drop counter, 2-deep slot, useful at use time.
-   dcu_p1 stays env, cfg receiver later. Pricing data: scratchpad ry/,
+   dcu_p1 stays env, cfg receiver later.
+   MA 540 (DI-207): onUseCount/onUseTrain split pushed (7ab4de587); 2 train
+   slots refused (no gain); the RTL-form cost is TRAIN_LAT 1 (stream@300
+   6902 vs LAT0 5883 vs A 5803; LAT0 = A everywhere; demand-first ruled out,
+   MA 542). DI to find the mechanism; RTL target = LAT 0 price.
+   MA 541 (DI-208): dcu_pf_st (gate-scratch/DI-pfst bb8c7ad69) taken, diffs
+   (a)-(d) under tolerance; feedback.json SIGNED; IN owns the pg_q/last_q
+   bypass form. Asked DI: model the 4-cycle trigger delay (cc07->cc11) with
+   LAT 0 table; MA prices it on the latency set (pfrun.sh, od/odw/oq dirs,
+   results scratchpad rz/). DI-209 notified but not yet in the tab. Pricing data: scratchpad ry/,
    worktree /home/user/wt-px (scratch, page1 knob, never pushed).
 1. MA-68 CLOSED (MA 485): Daniel accepted the cost and adopted release +
    acquire (O-95, ISA v1.9, compiler 29d1808; IS rev 213). Cheaper fence is
