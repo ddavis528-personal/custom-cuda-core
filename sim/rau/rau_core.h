@@ -512,6 +512,7 @@ private:
   unsigned fb_count_ = 0;
   bool fb_fired_ = false;
   int fb_waiter_ = -1;                  ///< the first waiter the count runs for
+  uint32_t fb_rdy_v_ = 0, fb_isq_v_ = 0;   ///< the order as the view shows it: the ready and queued masks at the last cycle's count (option D)
   uint32_t fb_batch_ = 0;               ///< the fallback's batch (WA re:WI-65 (16)): the waiters present when it began, less those served or gone
   bool fb_resv_ = false;                ///< the victim's slot, reserved (K4)
   unsigned fb_resv_t1_ = 0, fb_resv_waiter_ = 0;

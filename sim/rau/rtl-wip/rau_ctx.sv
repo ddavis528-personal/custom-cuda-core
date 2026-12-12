@@ -1486,7 +1486,7 @@ module rau_ctx #(
   logic [NW-1:0] ord_ca02h, hdo_ca02h;
   always_comb
     for (int c = 0; c < NW; c++) begin
-      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]);   // D:now
+      ord_ca02h[c] = rdy_v_D_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_D_ca02h[c]);
     end
   // the batch: senior flops (32), the next batch only when no senior is left
   logic [NW-1:0] sen_q_ca02h, sen_v_ca02h;

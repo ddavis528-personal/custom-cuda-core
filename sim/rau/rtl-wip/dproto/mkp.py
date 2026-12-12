@@ -1505,4 +1505,11 @@ assert s.count(_o) == 1
 s = s.replace(_o, """  // the head is a senior, the batch's oldest (what the same-head test relies on)
   `CCV_ASSERT(head_in_batch, !fbwv_q_ca02h || (|(fbwoh_ca02h & sen_q_ca02h)))
 """ + _o)
+# ---- step 77: fallbackCount's order is the view's (option D), as every other
+# decision: ord reads rdy_v and isq as registered. Step 60's exception put
+# rdy_v's apply (~23 NGD) under the head, the batch and fchg. The model and the
+# bench read the last cycle's masks.
+_o = "      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]);   // D:now"
+assert s.count(_o) == 1
+s = s.replace(_o, "      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]);")
 open(out, "w").write(s)

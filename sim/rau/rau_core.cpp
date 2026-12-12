@@ -659,8 +659,14 @@ void Core::decideFallback(const In &in, Out &o) {
 void Core::fallbackCount() {
   if (k_.pick_stages >= 2) {
     // the batch: its waiters still waiting; once none is, every waiter now
-    uint32_t q = 0;
-    for (unsigned x : ready_) if (ctx_[x].st == W::Queued || restoreOn()) q |= 1u << x;
+    // the order as the view V shows it (option D): the ready and queued
+    // masks of the last cycle's count; restoreOn() is the cycle's own (bu_q)
+    uint32_t q = fb_rdy_v_ & (restoreOn() ? ~0u : fb_isq_v_);
+    fb_rdy_v_ = 0; fb_isq_v_ = 0;
+    for (unsigned x : ready_) {
+      fb_rdy_v_ |= 1u << x;
+      if (ctx_[x].st == W::Queued) fb_isq_v_ |= 1u << x;
+    }
     fb_batch_ &= q;
     if (!fb_batch_) fb_batch_ = q;
   }

@@ -258,15 +258,20 @@ struct Model {
   // batch join order (WA re:WI-65 (16)): the head is the oldest senior on the
   // slot order; the seniors are the waiters that stood when their batch began,
   // less those served or no longer waiting; a new batch begins when none is left
-  uint32_t sen = 0;
+  // The order is the view's (option D): the ready and queued masks of the
+  // last cycle's count; the restore switch is the cycle's own (bu_q).
+  uint32_t sen = 0, rdyv = 0, isqv = 0;
   int firstWaiter(unsigned bu, uint64_t syg) {
-    uint32_t q = 0;
-    for (unsigned w : ord)
-      if (c[w].st == Q || (kRestore && !(bu & 2u))) q |= 1u << w;
+    const uint32_t q = rdyv & ((kRestore && !(bu & 2u)) ? ~0u : isqv);
+    rdyv = 0; isqv = 0;
+    for (unsigned w : ord) {
+      rdyv |= 1u << w;
+      if (c[w].st == Q) isqv |= 1u << w;
+    }
     sen &= q;
     if (!sen) sen = q;
     int h = -1;
-    for (unsigned w : ord)
+    for (unsigned w = 0; w < kNW; ++w)   // the view's waiters, some of which may have left ord since
       if (((sen >> w) & 1u) && (h < 0 || precedes(w, unsigned(h), syg))) h = int(w);
     return h;
   }
