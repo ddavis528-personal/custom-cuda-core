@@ -74,6 +74,9 @@ case "$unit" in
   dcu_bctl_lb)   # the control build: the lead's order compare skips the hit FIFO (bord-lead-bypass, DI-189)
     vl dcu_bctl "+define+CCV_CTL_BCTL_LEAD_BYPASS" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;
+  dcu_bctl_san)   # the control build: a store lead's kept access answers (store-answer, MA rev 515 (i))
+    vl dcu_bctl "+define+CCV_CTL_BCTL_STORE_ANSWER" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
+      "$PWD/test/dcu/bctl_tb.cpp" ;;
   dcu_bctl_nst)   # the control build: no tag-stale marking (DI-70)
     vl dcu_bctl "+define+CCV_CTL_BCTL_NOSTALE" "" $DAT "$PWD/rtl/dcu/dcu_bctl.sv" \
       "$PWD/test/dcu/bctl_tb.cpp" ;;

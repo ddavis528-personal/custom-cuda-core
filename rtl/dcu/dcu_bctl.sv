@@ -328,6 +328,11 @@ module dcu_bctl #(
 `else
   localparam bit LBYP = 1'b0;
 `endif
+`ifdef CCV_CTL_BCTL_STORE_ANSWER
+  localparam bit SANS = 1'b1;      // the control build: a store lead's kept access answers (store-answer)
+`else
+  localparam bit SANS = 1'b0;
+`endif
 `ifdef CCV_CTL_BCTL_MC_MARK
   localparam bit MCMARK = 1'b1;    // the control build: stale marks on every take, spare ones too
 `else
@@ -1095,6 +1100,9 @@ module dcu_bctl #(
     for (int e = 0; e < QD; e++)
       lko_cc04h[e] = qin_cc04h[e] && kq_q_cc04h[e] && qa_q_cc04h[e][WWY +: WR] == set_q_cc03h;
   end
+  // A store lead's kept access answers nothing: at D2, sal (its kind) and
+  // the lead's answer never meet (MA rev 515 (i)).
+  `CCV_ASSERT(bctl_store_no_answer, !(sal_q_cc04h && (wn_q_cc04h || aown_q_cc04h)))
   `CCV_ASSERT(bctl_lead_order, !(gn_q_cc04h && !drop_q_cc03h &&
               (|lko_cc04h || (pq_q_cc04h && kp_q_cc04h && pa_q_cc04h[WWY +: WR] == set_q_cc03h))))
   `CCV_ASSERT(bctl_qp_gated, qp_en_cc04h || (qh_nx_cc04h == qh_q_cc04h && qhs_nx_cc04h == qhs_q_cc04h &&
@@ -1164,15 +1172,18 @@ module dcu_bctl #(
       gta_q_cc04h <= ta_cc04h;
       gr_q_cc04h <= tr_cc04h;
       gx_q_cc04h <= tx_cc04h;
-      wn_q_cc04h <= gn_q_cc04h && !drop_q_cc03h && !st_cc03h;
+      // A store lead keeps its access but answers nothing (DI-189 (5), MA rev
+      // 515): its D3 data is dropped by its kind, and only its ack leaves, on
+      // the ack lane (sal, sav).
+      wn_q_cc04h <= gn_q_cc04h && !drop_q_cc03h && (SANS || !st_cc03h);
       lq_q_cc04h <= v_cc03h && (!gn_q_cc04h || st_cc03h) && !drop_q_cc03h;
       pq_q_cc04h <= (lh_cc04h && !popl_cc04h) || lhs_cc04h;
       ts_q_cc04h <= ts_q_cc04h + 1'b1;
       tsa_q_cc04h <= tsa_q_cc04h + 1'b1;
       tsb_q_cc04h <= tsb_q_cc04h + 1'b1;
       oq_q_cc04h <= (gq_q_cc04h && !gwk_q_cc04h) || gr_q_cc04h;   // a store read answers nothing
-      avl_q_cc04h <= (gq_q_cc04h && !gwk_q_cc04h) || gr_q_cc04h || (gn_q_cc04h && !drop_q_cc03h && !st_cc03h);
-      aown_q_cc04h <= gn_q_cc04h && !drop_q_cc03h && !st_cc03h;
+      avl_q_cc04h <= (gq_q_cc04h && !gwk_q_cc04h) || gr_q_cc04h || (gn_q_cc04h && !drop_q_cc03h && (SANS || !st_cc03h));
+      aown_q_cc04h <= gn_q_cc04h && !drop_q_cc03h && (SANS || !st_cc03h);
       pu_q_cc04h <= (wn_q_cc04h || lq_q_cc04h) && hit_cc04h;
       hn_q_cc04h <= popq_cc04h || popp_cc04h || x4_q_cc04h || (wnd_cc04h && !ga_en_cc04h);
     end

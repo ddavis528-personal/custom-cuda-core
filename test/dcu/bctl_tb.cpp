@@ -87,6 +87,7 @@ constexpr uint64_t kPinLife = 48;   // the bench's longest pin (dcu_park's entri
 uint64_t g_seed = 0x5eed;
 bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
 bool g_wdsel = false;    // --control wdsel (a label, against dcu_bctl_wds: the model unchanged)
+bool g_san = false;      // --control store_answer (a label, against dcu_bctl_san: the model unchanged)
 bool g_lbyp = false;     // --control lead_bypass (a label, against dcu_bctl_lb: the model unchanged)
 bool g_vhp = false;      // --control victim_hit_parks (against dcu_bctl_vhp: the model's window off too)
 bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite's cancel ignored)
@@ -1482,6 +1483,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_mcmark ? " control mc_mark:"
                     : g_wdsel ? " control wdsel:"
                     : g_lbyp ? " control lead_bypass:"
+                    : g_san ? " control store_answer:"
                     : g_vhp ? " control victim_hit_parks:"
                     : g_fnk ? " control fixnokill:"
                              : ":";
@@ -1515,6 +1517,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "mc_mark")) g_mcmark = true;   // (against dcu_bctl_mcm: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wdsel")) g_wdsel = true;
       else if (!std::strcmp(argv[i + 1], "lead_bypass")) g_lbyp = true;
+      else if (!std::strcmp(argv[i + 1], "store_answer")) g_san = true;
       else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
       else {
