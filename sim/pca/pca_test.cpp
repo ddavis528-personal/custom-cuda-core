@@ -1216,20 +1216,20 @@ static Bench restoreBoundRun(bool comb, unsigned bound) {
 
 TEST(restore_bound_k4) {
   for (bool comb : {false, true}) {
-    Bench b = restoreBoundRun(comb, 80);
+    Bench b = restoreBoundRun(comb, kRestoreBound);
     EXPECT(b.clean(), "restore bound: back-to-back restores at K = 4 failed");
     const auto &v = b.core.stats().valid_to_credit;
-    EXPECT(v.size() == 3 && *std::max_element(v.begin(), v.end()) == 80,
-           "restore bound: the worst restore at K = 4 is not 80");
+    EXPECT(v.size() == 3 && *std::max_element(v.begin(), v.end()) == kRestoreBound,
+           "restore bound: the worst restore at K = 4 is not the param's " + std::to_string(kRestoreBound));
   }
   return "";
 }
 
 TEST(control_restore_bound) {
-  // One cycle under the bound: the third restore's 80 must fail it.
+  // One cycle under the param (80): the third restore's 80 must fail it.
   for (bool comb : {false, true}) {
-    Bench b = restoreBoundRun(comb, 79);
-    EXPECT(b.failed("CCV_PCA_RESTORE_BOUND"), "restore bound 79: the restore of 80 went unnoticed");
+    Bench b = restoreBoundRun(comb, kRestoreBound - 1);
+    EXPECT(b.failed("CCV_PCA_RESTORE_BOUND"), "restore bound one under the param: the restore at the bound went unnoticed");
   }
   return "";
 }
@@ -1377,7 +1377,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
   Config c;
   c.comb = pick(2);
   c.brk = brk;
-  c.restore_bound = 80;  // RCU's write rate is K <= 4 here (spacing 1-4)
+  c.restore_bound = kRestoreBound;  // RCU's write rate is K <= 4 here (spacing 1-4)
   Bench b(c);
   b.fet_cred = fet_credits;
   b.trace = g_trace;

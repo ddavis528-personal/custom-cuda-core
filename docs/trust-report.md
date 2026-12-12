@@ -53,6 +53,7 @@ so this is a build artifact rather than something to remember.
 | `rtl/ooe/ooe_mempl.sv` | `CCV_L_W_MEM_OP` | `CCV_P_W_CTA_SLOT`, `CCV_P_W_ROB_IDX`, `CCV_P_W_RS_IDX` |
 | `rtl/ooe/ooe_sched.sv` | — | `CCV_MEMOP_CREDITS` |
 | `rtl/ooe/ooe_wake.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
+| `rtl/pca/pca_div.sv` | — | `CCV_W_FAIR_CNT` |
 | `rtl/rau/rau_admit.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_SEARCH_LEN` |
 | `rtl/rau/rau_intake.sv` | `CCV_L_W_GRID_SEL` | `CCV_DEMOTION_THRESHOLD`, `CCV_PROGRESS_THRESHOLD`, `CCV_P_GRID_ENTRIES`, `CCV_W_DEMOTION_THRESHOLD` |
 | `rtl/rau/rau_kill.sv` | `CCV_L_W_CSR_ADDR`, `CCV_L_W_GRID_SEL` | `CCV_CG_HYST_QUIESCE`, `CCV_CG_HYST_STALL`, `CCV_CG_HYST_W`, `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_W_KILL_EPOCH`, `CCV_RAU_KILL_LIMIT` |
@@ -106,8 +107,10 @@ so this is a build artifact rather than something to remember.
 | `sim/ooe/ooe_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP`, `CCV_P_BR_CKPTS`, `CCV_P_W_FETCH_EPOCH` |
 | `sim/ooe/ooe_core.h` | — | — |
 | `sim/ooe/ooe_test.cpp` | — | `CCV_P_FOOT_MIN_FP` |
-| `sim/pca/pca_core.cpp` | — | `CCV_PCA_KILL_ACK_BOUND` |
+| `sim/pca/pca_block.cpp` | — | `CCV_PCA_RESTORE_BOUND` |
+| `sim/pca/pca_core.cpp` | — | `CCV_PCA_KILL_ACK_BOUND`, `CCV_PCA_RESTORE_BOUND` |
 | `sim/pca/pca_core.h` | — | — |
+| `sim/pca/pca_test.cpp` | — | `CCV_PCA_RESTORE_BOUND` |
 | `sim/rau/rau_core.cpp` | — | `CCV_MIU_KILL_QUIESCE` |
 | `sim/rau/rau_core.h` | — | — |
 | `sim/rau/rau_test.cpp` | — | — |
@@ -143,6 +146,7 @@ so this is a build artifact rather than something to remember.
 | `test/ooe/ooe_pl_tb.sv` | — | `CCV_P_W_RS_IDX` |
 | `test/ooe/ooe_trio.sv` | — | `CCV_LAT_L1_CMPL`, `CCV_LAT_L1_WAKE` |
 | `test/ooe/pl_tb.cpp` | — | — |
+| `test/pca/fv_div.sv` | — | `CCV_W_FAIR_CNT` |
 | `test/phys/tb_seq_rpt.sv` | — | `CCV_P_TIMEOUT_N` |
 | `test/rcu/ccv_rcu_svh.sv` | — | `CCV_P_PHYS_REGS`, `CCV_P_PHYS_ZERO`, `CCV_P_PRED_REGS`, `CCV_P_PRED_ZERO` |
 | `test/rcu/kill_tb.cpp` | — | — |

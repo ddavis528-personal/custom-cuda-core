@@ -20,11 +20,12 @@
 //     events, one a line) and CCV_PCA_STATS (its counters and the restore
 //     times, as JSON);
 //   - CCV_PCA_RESTORE_BOUND: each restore's first valid to last credit,
-//     checked (default 80, WA re:TI-703; 0 off).
+//     checked (default the param, 80; WA re:TI-703; 0 off).
 //
-// The skeleton's Sender cannot spend a credit in the cycle it lands, so the
-// block runs the core at the 9-cycle loop (Config::comb false) until TI's
-// sender mode lands (PI-5 (1)); CCV_PCA_STATS names the mode.
+// The credit loop follows PCA's sending end's declared form (params/links.json
+// credit_form, pca_rcu_mig@pca; WA re:PI-15, TI-781): COMB, a credit spent
+// the cycle it lands (Sender::creditLanding), the 8-cycle loop; with no entry,
+// the skeleton's REG_LATE, 9. CCV_PCA_STATS names the mode.
 //
 // Wired by TI (PI-1, TI-754): CCV_PCA_IMPL=model selects this model through
 // makePca; the stub stays the default until the model passes M0.
@@ -108,10 +109,13 @@ private:
     if (const char *s = std::getenv("CCV_PCA_CE_THRESHOLD")) c.ce_threshold = unsigned(std::atoi(s));
     // R5 (WA re:PI-16 (3)), off until RI's idle-R control is retuned for it.
     if (const char *s = std::getenv("CCV_PCA_R5")) c.r5 = std::atoi(s) != 0;
-    // CCV_PCA_RESTORE_BOUND (WA re:TI-703): 80 until TI adds the param; the
+    // CCV_PCA_RESTORE_BOUND (WA re:TI-703; TI-777's param, 80 at K = 4); the
     // environment overrides it (0 off).
-    c.restore_bound = 80;
+    c.restore_bound = P::kRestoreBound;
     if (const char *s = std::getenv("CCV_PCA_RESTORE_BOUND")) c.restore_bound = unsigned(std::atoi(s));
+    // The restore credit loop: the form declared for PCA's sending end (the
+    // block's Sender is wired after this; work() checks it agrees).
+    c.comb = kChanCombSend[ch().pca_rcu];
     // The row stream's check counts RCU's credits on the skeleton's loop.
     c.row_loop = 9;
     cfg_ = c;
@@ -157,6 +161,9 @@ private:
       armed_ = true;
       err_tx_ = sender(cru_err);
       rcu_tx_ = sender(c.pca_rcu);
+      if (rcu_tx_ && rcu_tx_->comb() != cfg_.comb)
+        k_.fail("pca: ccv_pca_rcu_mig's sender is %s, the model's loop %s", rcu_tx_->comb() ? "COMB" : "REG",
+                cfg_.comb ? "COMB" : "REG_LATE");
     }
     P::In in;
     in.kill_valid = member(fab("kill_valid")) && fabIn("kill_valid") != 0;
@@ -187,6 +194,7 @@ private:
     if (!rdiv.empty()) in.div = P::DivMsg{unsigned(get(rdiv.front().payload, c.fet_pca, "warp_id")),
                                           divOf(rdiv.front().payload, c.fet_pca)};
     in.rcu_cred = rcu_tx_ ? rcu_tx_->credits() : 0;
+    in.rcu_cred_landing = rcu_tx_ && rcu_tx_->creditLanding();
     in.fet_can = can(c.pca_fet, 0);
     in.done_can = can(c.pca_done, 0);
     in.err_can = err_tx_ ? can(cru_err, 0) : false;

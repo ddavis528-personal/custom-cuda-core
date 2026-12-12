@@ -35,9 +35,9 @@
 //
 // THE CREDIT LOOP on ccv_pca_rcu_mig. The tab's loop is 8 cycles, a skid row
 // spending a credit in the cycle it lands (COMB; WA re PI-2 A1). The
-// skeleton's Sender cannot (channel.h: a credit arriving this cycle is not
-// usable for a launch decided this cycle), so until TI's sender mode lands
-// (PI-5 (1)) the block runs Config::comb = false, the 9-cycle loop, and
+// skeleton runs it so since pca_rcu_mig@pca's credit_form entry (WA re:PI-15,
+// TI-781: the Sender's COMB form and creditLanding); the block sets
+// Config::comb from that entry, REG_LATE's 9-cycle loop without it, and
 // every figure the model reports names the mode it ran at.
 //===----------------------------------------------------------------------===//
 #ifndef CCV_PCA_CORE_H
@@ -85,6 +85,7 @@ constexpr unsigned kWriteGuard = 5;
 /// credit in hand, RCU sends a demotion's next row within K cycles of the last.
 constexpr unsigned kRowGapK = 4;
 constexpr unsigned kKillAckBound = ccv::prov::kPcaKillAckBound;   // provisional: PCA's model decides it
+constexpr unsigned kRestoreBound = ccv::prov::kPcaRestoreBound;   // provisional: WA's (re:TI-703, TI-777)
 /// ccv_common_err: a cycle's corrected events reach CE_COUNT two cycles
 /// after the event (PIPELINE), and ce_alert rises a cycle after the count
 /// (alert_q) (WA re PI-2 F2, F5).
