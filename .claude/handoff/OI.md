@@ -14,6 +14,8 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Previous gate's other reds: miu_pass NGD 25.1 (MI; not capped in ratchet: may still be red),
    rau_admit (should be capped now), coremark128 CE (TI-781 should settle). If red outside OOE:
    attribute (MI for miu_pass) and raise a row; gate-wait with tail -6 in background.
+1b. SWEEP-7 (SW rev 25, IN-28, Yosys 0.71/read_slang): merge 4d27eadc2 (not in pf55 yet) and run
+   tools/setup-toolchain.sh BEFORE the next gate; never while a gate runs. SW bookmark 25.
 2. After the push: register rows to IN (check-ooe-unit list 98->101; ccv_slang COMPAT = [];
    IN-25 answer after depth.sh in wt-oa640).
 3. Piece (a)+(c) in $S/wt-oa640 (branch oi-oa640-wip): 7bde5426d (a) step 3; 21fe981b1 (c) WIP;
@@ -81,4 +83,4 @@ Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok.
 
 ## Register bookmarks
 OA 646, TI 766, AR 508, MA 500, DA 142, RA 213, MI 206, DI 223, WA 136, OI 557, WI 93, RI 136,
-SW 20, IN 20, PI 28 (IN tab a6dde2ca-33a6).
+SW 25, IN 20, PI 28 (IN tab a6dde2ca-33a6).
