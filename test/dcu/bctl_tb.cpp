@@ -314,6 +314,11 @@ struct Bench {
   bool sgSeen = false;   // dcu_bctl's sg last cycle (its booking's set on sga now)
   bool bkNow = false, bkNext = true;   // bk now, and dcu_bctl's flop next cycle (its reset sets it)
   std::deque<std::pair<uint64_t, unsigned>> books;   // G, set
+  // dcu_bord's booking pair: each booking in the entry tp names at its
+  // capture (G + 2), its set held there until the entry's next booking.
+  struct BookEnt { uint64_t g = 0; unsigned set = 0; bool used = false; };
+  BookEnt bent[2];
+  unsigned btp = 0;
   bool prevSt = false;
   unsigned prevSga = 0, prevSgi = 0;
   std::map<uint64_t, Ans> wantSav;
@@ -774,10 +779,14 @@ struct Bench {
       if (sgSeen) books.emplace_back(c - 1, unsigned(dut->sga_cc04h) >> kWWY);
       const bool sgNow = dut->sg_cc04h;
       sgSeen = sgNow;
-      unsigned live = 0, kl = 0, ks = 0, base = 0;
+      unsigned kl = 0, ks = 0, base = 0;
       for (const auto &b : books) {
-        if (b.first + 2 <= c && c <= b.first + 5 && live < 2) kl |= 1u << live, ks |= b.second << (live * kWR), ++live;
+        if (b.first + 2 == c) bent[btp] = {b.first, b.second, true}, btp ^= 1;
         if (b.first + 5 >= c + 4) ++base;
+      }
+      for (unsigned e = 0; e < 2; e++) {
+        if (bent[e].used && bent[e].g + 2 <= c && c <= bent[e].g + 5) kl |= 1u << e;
+        ks |= bent[e].set << (e * kWR);
       }
       const bool ok = !(rnd && kg.below(8) == 0);
       dut->bk0_cc04h = base < 2 && ok;
