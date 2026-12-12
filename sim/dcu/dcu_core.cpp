@@ -3272,6 +3272,10 @@ Pf::Counters Core::pfCounts() const {
 
 void Core::pfTrain(uint64_t pa, bool use, bool late) {
   if (!pf_) return;
+  // CCV_DCU_PF_TRACE (model-only): each train event and each train taken, to stderr.
+  static const bool tr = getenv("CCV_DCU_PF_TRACE") != nullptr;
+  if (tr) fprintf(stderr, "PFT %llu ev %llx %s%s deg %u iss %llu\n", (unsigned long long)now_, (unsigned long long)pa,
+                  use ? "use" : "miss", late ? " late" : "", pf_->degree(), (unsigned long long)pf_->counters().issued);
   auto bk = [this](uint64_t a) { return bankOf(a); };
   if (!c_.pf_train_rate) {
     if (use) pf_->onUse(now_, pa, late, bk);
@@ -3313,6 +3317,8 @@ void Core::pfTrainDrain() {
     }
     const PfTrain x = *it;
     pf_tq_.erase(it);
+    static const bool tr = getenv("CCV_DCU_PF_TRACE") != nullptr;
+    if (tr) fprintf(stderr, "PFT %llu tr %llx %s\n", (unsigned long long)now_, (unsigned long long)x.pa, x.use ? "use" : "miss");
     if (x.use) pf_->onUse(now_, x.pa, x.late, bk);
     else pf_->onMiss(now_, x.pa, bk);
   }
