@@ -83,8 +83,12 @@ def session_prefix():
 
 
 # Each agent's own window (.claude/compact-windows.json, Daniel 2026-12-12):
-# its prefix's value, else the file's default, else settings.json's.
-windows = repo / ".claude/compact-windows.json"
+# its prefix's value, else the file's default, else settings.json's. A
+# compiler checkout reads the file from the custom-cuda-core checkout beside
+# it, as the roster is read.
+windows = next((w for w in (repo / ".claude/compact-windows.json",
+                            repo.parent / "custom-cuda-core/.claude/compact-windows.json")
+                if w.is_file()), repo / ".claude/compact-windows.json")
 prefix = a.prefix or session_prefix()
 if windows.is_file():
     w = json.loads(windows.read_text())

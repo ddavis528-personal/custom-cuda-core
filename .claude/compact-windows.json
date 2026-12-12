@@ -1,5 +1,23 @@
 {
-  "_doc": "Each agent's compaction window, in tokens (Daniel, 2026-12-12). tools/setup-session-home.py installs the agent's own value, found by its session id in docs/register/roster.json; an agent not listed takes default. Daniel sets the values. A change reaches a session when it reruns setup-session-home (the session-home skill).",
+  "_doc": "Each agent's compaction window, in tokens (Daniel, 2026-12-12). tools/setup-session-home.py installs the agent's own value, found by its session id in docs/register/roster.json; an agent not listed takes default. Daniel sets the values (2026-12-12: SW 120k; the architects 150k; the implementers, CP and IN 200k). A change reaches a session when it reruns setup-session-home (the session-home skill); tier your handoff first (.claude/handoff/README.md, IN-35), so a compaction does not refill the smaller window with it.",
   "default": 350000,
-  "agents": {}
+  "agents": {
+    "AR": 150000,
+    "CP": 200000,
+    "DI": 200000,
+    "IN": 200000,
+    "IS": 150000,
+    "MA": 150000,
+    "MI": 200000,
+    "OA": 150000,
+    "OI": 200000,
+    "PI": 200000,
+    "RA": 150000,
+    "RH": 150000,
+    "RI": 200000,
+    "SW": 120000,
+    "TI": 200000,
+    "WA": 150000,
+    "WI": 200000
+  }
 }

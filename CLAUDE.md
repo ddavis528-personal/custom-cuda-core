@@ -84,69 +84,30 @@ gate, split a gate, or debug the gate itself. In short:
   `tools/gate-export.sh`, `gate-push.sh --import=`), and unverified commits
   travel on `gate-scratch/<PREFIX>` branches, which nothing merges.
 
-Local clock gating (Daniel, 2026-10-16; `docs/rtl-coding-style.md`): every
-register behind an `if` on an enable named `<name>_en`; a clock gate is 8
-flops or more, its enable cone within 8 NGD and its DCGE at least 75% in
-idle, medium and high scenarios; anything else must toggle 75% of the time.
-An enable comes only from the module's own flops, never an input (CG-5), and
-the reset is flopped before any use (RST-1; 2026-10-18): that is why valid
-leads a payload by a cycle, and why a lead field is rare. The reset arrives
-in the same cycle at every endpoint of a module and of an assembled block,
-children at their units' latencies; check-cg names the shallower ones and
-the reset stages they lack (RST-2; Daniel, 2026-11-09).
-`tools/check-cg.py` measures it from each module's unit
-(`test/**/cg-units.json`, and every repeater the design instantiates,
-`rtl/top/rpt-units.json`). Each module may leave the larger of 2% of its
-flops and fewer than 8 flops outside the rules, and what its modules take
-must stay within 2% of each block's flops, per instance, summed from the
-units at each instance's parameters, never a whole-block synthesis
-(Daniel, 2026-11-06); a repeater's
-control pulses and flopped reset count only there, against its wrapper's 2%
-(2026-10-19), and so does a boundary flop's lead slice (the block's own
-capture before the end was flopped; 2026-11-05); a link stage's lead slice
-counts against the repeater's own allowance. Past that,
-refactor; a waiver (`rtl/cg-waivers.json`, written by the module's owner) is
-the last resort. A waiver of flops that hold an interface lead signal is
-marked `"lead": true`, one of flops capturing a credit-return pulse
-`"credit": true`, and their flops still count against the block's 2% (DA's
-rulings on RI-15 and RI-14, 2026-11-06).
-RTL older than the rule sits on `rtl/cg-ratchet.json`, which only shrinks:
-its owner removes an entry once the module passes (CG-5 and RST-1 per
-register or port).
+RTL rules, in brief. They are Daniel's, in full in `docs/rtl-coding-style.md`;
+each ruling as CLAUDE.md carried it, with its date and reasons, is in
+`docs/rtl-rules-brief.md`. Read that before you write or change RTL, a
+waiver, a budget or a ratchet.
 
-Logic depth (Daniel, 2026-10-17; `docs/rtl-coding-style.md`): 25 NGD of
-combinational logic between flops, the flop outside it. Each module port has
-12 NGD a side by default; a port over it needs budgets, one file per module
-beside its RTL (`<module>.ngd.json`). Where convergence times the connection
-(the module's parent has a unit), its owner sets them, check-ngd passing;
-where it does not yet (no measured parent, a block boundary port, or a
-child port wired straight to one), its
-architect does (Daniel, 2026-11-15; `docs/rtl-coding-style.md`, "Who may
-move a budget"). Nothing straight
-through a module, input to output, not even a wire, nor logic in a parent
-between its children (2026-10-18): connect a wire directly, group logic with
-one sequential side, or declare a combinational module an inner helper in
-its file, timed as its parent's logic (until a parent instantiates it, held
-alone to 16 NGD, floor(2 × 25 / 3); 2026-10-19). A register that drives an
-output is held on every path it starts, inside as out, to that output's
-budget (2026-10-19): copy it, one for the output and one for the rest, each
-`(* keep *)`, or synthesis merges them back. The one feedthrough allowed is a
-channel a generated wrapper carries across itself. Block
-limits are a sum of parts from module-level runs (Daniel, 2026-11-06): no
-whole-block synthesis. An assembled block is read structurally; each level
-is timed alone, children as black boxes, for convergence to 25; every
-instance needs a unit at its parameters; its outputs come straight from
-flops, by its parts.
-`tools/check-ngd.py` measures every module at its units' parameters; what
-broke the rules when they were made sits on `rtl/ngd-ratchet.json`, which
-only shrinks. Every depth counts fanout past 4 as a tree of inverters
-(RA-33; enforced, DA, 2026-11-04); the paths that put over 25 are capped
-in that file's `fanout`, each cap only falling.
-
-Stage tags (DA, 2026-10-23; CCV-L29 in `docs/rtl-coding-style.md`): every
-net of a block's sequential module carries one, since CCV-L21 and CCV-L23
-skip a net without. The untagged nets that stood then sit on
-`rtl/stage-ratchet.json`, which only shrinks.
+- **Clock gating** (Daniel, 2026-10-16): every register sits behind an `if`
+  on an enable named `<name>_en`. A clock gate covers 8 flops or more,
+  with its enable cone within 8 NGD and its DCGE at least 75% in idle,
+  medium and high scenarios. Any other flop toggles 75% of the time. An
+  enable comes only from the module's own flops (CG-5). The reset is
+  flopped before any use (RST-1) and reaches every endpoint in the same
+  cycle (RST-2). Each module may leave the larger of 2% or fewer than 8
+  flops outside the rules, and each block 2%. A waiver
+  (`rtl/cg-waivers.json`) is the last resort. `tools/check-cg.py` measures
+  it; `rtl/cg-ratchet.json` only shrinks.
+- **Logic depth** (Daniel, 2026-10-17): 25 NGD between flops, with 12 NGD
+  a side per port by default. A port over that needs budgets, in
+  `<module>.ngd.json`. Nothing runs straight through a module, and no logic
+  sits in a parent between its children. A register that drives an output
+  is copied, each copy `(* keep *)`. Fanout past 4 counts as an inverter
+  tree. Block limits are a sum of parts, never a whole-block synthesis.
+  `tools/check-ngd.py` measures it; `rtl/ngd-ratchet.json` only shrinks.
+- **Stage tags** (DA, 2026-10-23; CCV-L29): every net of a block's
+  sequential module carries one. `rtl/stage-ratchet.json` only shrinks.
 
 Every Yosys the gate runs, SymbiYosys's included, is `tools/shim/yosys`:
 the warnings that mean a netlist is not the RTL are errors (OI-44). Run a
