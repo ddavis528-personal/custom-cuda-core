@@ -17,8 +17,9 @@ Inputs:
                 default the form params/links.json declares for PCA's
                 sending end (credit_form, pca_rcu_mig@pca; WA re:PI-15),
                 REG_LATE with no entry
-  --r5          the run had R5 on (CCV_PCA_R5=1, the default when it is set):
-                no row-0 read in its command's landing cycle
+  --r5/--no-r5  whether the run had R5 on (no row-0 read in its command's
+                landing cycle); by default as the model has it, on unless
+                CCV_PCA_R5=0
 
 Time. Sample c of the dump is the ports in cycle c, and a valid leads its
 payload by a cycle. The block reads an input the cycle after its valid
@@ -408,7 +409,8 @@ def main():
     ap.add_argument("--events", required=True)
     ap.add_argument("--stats")
     ap.add_argument("--loop", choices=["REG_LATE", "COMB"])
-    ap.add_argument("--r5", action="store_true", default=os.environ.get("CCV_PCA_R5", "0") not in ("", "0"))
+    ap.add_argument("--r5", action=argparse.BooleanOptionalAction,
+                    default=os.environ.get("CCV_PCA_R5", "1") not in ("", "0"))
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

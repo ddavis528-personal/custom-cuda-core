@@ -529,12 +529,13 @@ TEST(restore_timing_reg_late) {
   const auto s = b.sendTimes(7);
   EXPECT(s.size() == kRows, "17 rows sent");
   const auto rd = b.evTimes(Ev::Read, 7);
-  // Command at 40: row 0 read at 40, the state out at 42, row 0 out at 44
-  // (the SRAM's word at s + 2 into its flop, the syndrome at s + 3, the fix
-  // at s + 4: option A; the state from the RF read at s + 1: FET (a)).
-  EXPECT(rd.front() == 40, "row 0 read the cycle the command lands");
-  EXPECT(b.divs_out.size() == 1 && b.divs_out[0].first == 40 + kFetLat, "divergence state at s + 2");
-  EXPECT(s[0] == 40 + kRowLat, "row 0 at s + 4");
+  // Command at 40: row 0 read at s = 41 (R5: not in the command's landing
+  // cycle), the state out at 43, row 0 out at 45 (the SRAM's word at s + 2
+  // into its flop, the syndrome at s + 3, the fix at s + 4: option A; the
+  // state from the RF read at s + 1: FET (a)).
+  EXPECT(rd.front() == 41, "row 0 read the cycle after the command lands (R5)");
+  EXPECT(b.divs_out.size() == 1 && b.divs_out[0].first == 41 + kFetLat, "divergence state at s + 2");
+  EXPECT(s[0] == 41 + kRowLat, "row 0 at s + 4");
   // Six reads back to back (B1): rows 0-3 on credits, 4 and 5 into the skid.
   for (unsigned i = 1; i != 6; ++i) EXPECT(rd[i] == rd[0] + i, "the first six reads back to back");
   EXPECT(rd[6] > rd[5] + 1, "a seventh read waits");
@@ -703,7 +704,9 @@ TEST(kill_valid_next_cycle_starts_nothing) {
   // R4b (WA re:PI-16 (3)): a read in kill_valid's own cycle goes, from the
   // pre-mask flops; the cycle after reads nothing, since the read decision
   // sees kill_valid only through its own flop and the mask lands then.
-  for (uint64_t kv : {40ull, 42ull}) {
+  // The command lands at 40 and row 0 reads at 41 (R5): kill_valid at the
+  // row-0 read and at a later read of the first burst.
+  for (uint64_t kv : {41ull, 43ull}) {
     Bench b;
     b.demote(1, 3, 0, 0, 3);
     b.restore(1, 3, 40);
@@ -711,7 +714,7 @@ TEST(kill_valid_next_cycle_starts_nothing) {
     b.run(150);
     if (!b.clean()) return firstFail(b);
     const std::vector<uint64_t> rd = b.evTimes(Ev::Read, 1);
-    EXPECT(rd.front() == 40, "no read in kill_valid's cycle");
+    EXPECT(rd.front() == 41, "no read in kill_valid's cycle");
     EXPECT(std::find(rd.begin(), rd.end(), kv) != rd.end(), "no read in kill_valid's cycle");
     EXPECT(std::find(rd.begin(), rd.end(), kv + 1) == rd.end(), "a read in the cycle after kill_valid");
     EXPECT(b.doneAt(1, 1) > 0, "the surviving restore finishes");
@@ -720,9 +723,9 @@ TEST(kill_valid_next_cycle_starts_nothing) {
 }
 
 TEST(r5_no_read_in_landing_cycle) {
-  // R5 (Config::r5, CCV_PCA_R5; WA re:PI-16 (3), behind its switch until
-  // RI's idle-R control is retuned): row 0 is not read in its command's
-  // landing cycle, so every row and the done move a cycle later.
+  // R5 (Config::r5, on by default, CCV_PCA_R5=0 off; WA re:PI-16 (3)): row 0
+  // is not read in its command's landing cycle, so every row and the done
+  // move a cycle later.
   long done[2] = {-1, -1};
   for (bool r5 : {false, true}) {
     Config c;
@@ -1164,11 +1167,11 @@ TEST(control_pca_fet_early) {
     Bench b(c);
     b.demote(1, 3, 0, 0, 3);
     b.restore(1, 3, 40);
-    b.kill(41, 1u << 20, 1);   // another warp's kill at s + 1
+    b.kill(42, 1u << 20, 1);   // another warp's kill at s + 1 (row 0 reads at s = 41, R5)
     b.run(150);
     if (!*brk) {
       if (!b.clean()) return firstFail(b);
-      EXPECT(b.divs_out.size() == 1 && b.divs_out[0].first == 42, "the state not at s + 2 past a kill_valid at s + 1");
+      EXPECT(b.divs_out.size() == 1 && b.divs_out[0].first == 43, "the state not at s + 2 past a kill_valid at s + 1");
     } else {
       bool seen = false;
       for (const std::string &f : b.bench_fails) seen = seen || f.find("kill_valid's cycle") != std::string::npos;

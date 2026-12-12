@@ -143,9 +143,10 @@ struct Config {
   bool comb = false;                ///< a landing credit is spendable in its cycle (COMB)
   std::string brk;                  ///< CCV_BREAK: pca-early-done, pca-ecc-off, pca-kill-early-ack
   /// R5 (WA re:PI-16 (3)): a restore's row 0 is not read in its command's
-  /// landing cycle. Off until RI's idle-R control finds a hold of 4 with it
-  /// (CCV_PCA_R5=1); then on, and this switch goes.
-  bool r5 = false;
+  /// landing cycle, as in the RTL. On since RI's idle-R control catches it
+  /// (RI-105, PI-21); CCV_PCA_R5=0 turns it off, which RI's lockstep runs as
+  /// its 'model' variant beside 'model_r5'.
+  bool r5 = true;
   /// CCV_PCA_ECC_INJECT=<nth park>:<row>:<bit>[:<bit2>] (pca-impl.md; TI-704):
   /// park counts the demotion commands PCA takes, from 0; the flips land in
   /// the stored row at its write.
