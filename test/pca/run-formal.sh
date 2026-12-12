@@ -23,8 +23,9 @@
 #     opens (Q8's agreement, its side)          at the ports, as E14 sends no
 #                                               second state; seen here)
 #   div_e14: a drop only for a dead warp      FV_NO_E14 (the assumption off)
-#   div_credit_at_release, div_write_live,    -
-#     the credit end's owed_bound, land_one
+#   div_credit_at_release, div_write_live     -
+#   (the credit end, ccv_common_cr_dst at PULSE 1, holds no assertion of
+#   its own: owed_bound and land_one are its PULSE 0 branch's)
 #   non-vacuity (FV_REACH; each must fail): a write, a drop, a write in its
 #     command's cycle, div_in taken by a kill, a dead warp reopened.
 # Q8's two-way agreement with pca_eng's copy is proved once pca_eng lands,
@@ -85,7 +86,10 @@ prove() {
   local name=$1 top=$2 defs=$3 target=$4; shift 4
   local d="$B/$name" keep="" rd="" x f
   mkdir -p "$d"
-  [ "$target" = all ] || keep="chformal -assert -remove t:\$assert t:\$check %u c:*$target %d"
+  # A target must name an assertion that exists: one in a generate branch
+  # the parameters leave out would otherwise leave none, proved vacuously.
+  [ "$target" = all ] || keep="select -assert-min 1 t:\$assert t:\$check %u c:*$target %i
+chformal -assert -remove t:\$assert t:\$check %u c:*$target %d"
   if [ -f "$R/tools/ccv_slang.py" ]; then
     local sdefs=""
     for x in $defs; do sdefs="$sdefs -D $x"; done
@@ -124,6 +128,12 @@ YS
   timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; pdr" >"$d/abc.log" 2>&1
   if grep -q "Property proved" "$d/abc.log"; then echo proved
   elif f=$(grep -oE "asserted in frame [0-9]+" "$d/abc.log"); then echo "cex ${f##* }"
+  # A property synthesis folds to a constant leaves no latch: PDR calls it
+  # undecided, and the combinational check decides it.
+  elif grep -q "Property UNDECIDED" "$d/abc.log" \
+       && timeout 300 yosys-abc -c "read_aiger $d/m.aig; fold; strash; dprove" >"$d/abc-comb.log" 2>&1 \
+       && grep -q "network has no latches" "$d/abc-comb.log" \
+       && grep -q "^UNSATISFIABLE" "$d/abc-comb.log"; then echo proved
   else echo error; fi
 }
 
@@ -143,7 +153,7 @@ control() {   # name, defines, target: must fail with a counterexample
 }
 proof all all
 for t in credit_bound write_exact write_place div_in_exact lead_exact div_e14 \
-         div_cmd_on_open div_credit_at_release div_write_live owed_bound land_one; do
+         div_cmd_on_open div_credit_at_release div_write_live; do
   proof "$t" "$t"
 done
 control drop_keeps_credit CCV_MUT_DIV_DROP_KEEPS_CREDIT credit_bound
@@ -153,7 +163,7 @@ for t in reach_write reach_drop reach_write_with_cmd reach_div_in_killed reach_d
   control "$t" FV_REACH "$t"
 done
 if [ "$fail" = 0 ]; then
-  echo "check-pca-formal: pca_div proved (11 properties, PDR, full parameters); 3 controls and 5 witnesses fail as they must"
+  echo "check-pca-formal: pca_div proved (9 properties, PDR, full parameters); 3 controls and 5 witnesses fail as they must"
 else
   echo "check-pca-formal: FAIL"
 fi

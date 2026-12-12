@@ -285,8 +285,11 @@ holds it. The formal harness includes it.
   ahead (div_e14), and the mutants CCV_MUT_DIV_NO_CLEAR and
   CCV_MUT_DIV_DROP_KEEPS_CREDIT, which the bench catches before any
   assertion.
-- Formal (test/pca/fv_div.sv, test/pca/run-formal.sh): 11 properties by
-  PDR at full parameters, with 3 controls and 5 reach witnesses. A write
+- Formal (test/pca/fv_div.sv, test/pca/run-formal.sh): 9 properties by
+  PDR at full parameters, with 3 controls and 5 reach witnesses. The credit
+  end, ccv_common_cr_dst at PULSE 1, has no assertion of its own (owed_bound
+  and land_one are its PULSE 0 branch's); a target that names no assertion
+  now fails the run rather than proving nothing. A write
   that leaves its warp open (NO_CLEAR) cannot be seen at pca_div's ports,
   since E14 sends no second state, so its own div_cmd_on_open is the check.
   Q8's two-way agreement waits for pca_eng's harness.

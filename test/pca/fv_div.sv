@@ -27,25 +27,25 @@
 `include "ccv_assert.svh"
 `define CCV_CLK clk
 `define CCV_RST !up
-module fv_div (
-  input logic clk
-);
-  localparam int NW  = ccv_params_pkg::CCV_WARP_CONTEXTS;
-  localparam int WW  = ccv_params_pkg::CCV_W_WARP_ID;
-  localparam int WP  = ccv_params_pkg::CCV_W_PCA_PLACE;
-  localparam int WD  = ccv_params_pkg::CCV_W_WARP_ID
+module fv_div #(
+  parameter int NW  = ccv_params_pkg::CCV_WARP_CONTEXTS,
+  parameter int WW  = ccv_params_pkg::CCV_W_WARP_ID,
+  parameter int WP  = ccv_params_pkg::CCV_W_PCA_PLACE,
+  parameter int WD  = ccv_params_pkg::CCV_W_WARP_ID
                      + ccv_params_pkg::CCV_WARP_LANES * ccv_params_pkg::CCV_W_LANE_PC
                      + ccv_params_pkg::CCV_W_PC_UPPER + ccv_params_pkg::CCV_W_FAIR_PTR
-                     + ccv_prov_pkg::CCV_W_FAIR_CNT + ccv_params_pkg::CCV_W_LANE_MASK;
-  localparam int WC  = WW + 1 + WP;
+                     + ccv_prov_pkg::CCV_W_FAIR_CNT + ccv_params_pkg::CCV_W_LANE_MASK,
+  parameter int WC  = WW + 1 + WP
+) (
+  input logic clk,
+  // ---- Free inputs: top-level ports, free in every cycle -------------------
+  input logic          fv, cv, kv,
+  input logic [WD-1:0] fp,
+  input logic [WC-1:0] cp,
+  input logic [NW-1:0] km
+);
   localparam int RFW = 212;
   localparam int NRF = (WD + RFW - 1) / RFW;
-
-  // ---- Free inputs ----------------------------------------------------------
-  (* anyseq *) logic          fv, cv, kv;
-  (* anyseq *) logic [WD-1:0] fp;
-  (* anyseq *) logic [WC-1:0] cp;
-  (* anyseq *) logic [NW-1:0] km;
 
   // ---- Reset: rst_n high from the start; pca_div's two stages hold it in
   // reset for cycles 0 and 1, so no lead before cycle 2 ---------------------
@@ -156,6 +156,6 @@ module fv_div (
   `CCV_ASSERT(reach_drop, !(f2 && !hit))
   `CCV_ASSERT(reach_write_with_cmd, !(f2 && c0 && cw2 == ws2))
   `CCV_ASSERT(reach_div_in_killed, !(we_q && k2 && km2[w_q]))
-  `CCV_ASSERT(reach_dead_reopened, !(c0 && dead[cw2] && kmask == '0))
+  `CCV_ASSERT(reach_dead_reopened, !(|(dead & cbit) && kmask == '0))
 `endif
 endmodule
