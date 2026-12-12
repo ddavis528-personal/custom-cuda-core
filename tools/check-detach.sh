@@ -118,7 +118,9 @@ bgrun() { # $1 a bg-run script, $2 the job's name: gate-wait's exit on its log
     >/dev/null 2>&1 & local w=$!
   local up=0
   for _ in $(seq 600); do grep -q '^CCV-JOB-PID' "$CCV_LOGDIR/$2.log" 2>/dev/null && { up=1; break; }; sleep 0.1; done
-  kill -9 $(tree "$w") 2>/dev/null; wait "$w" 2>/dev/null
+  # Stop the whole tree, then kill it: killed one by one, the job's shell
+  # could reap its killed command and log its exit 137 first (SW gate, aec209c90).
+  local p; p=$(tree "$w"); kill -STOP $p 2>/dev/null; kill -9 $p 2>/dev/null; wait "$w" 2>/dev/null
   touch "$go"
   [ "$up" = 1 ] || { echo "no-start"; return; }
   CCV_WAIT_MAX=150 "$R/tools/gate-wait.sh" "$CCV_LOGDIR/$2.log" >"$T/$2.wait" 2>&1; echo $?
