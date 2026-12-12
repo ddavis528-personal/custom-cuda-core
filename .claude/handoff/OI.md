@@ -23,6 +23,8 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    OA-645 (rev 646) rulings: (a) accepted but RS 27.2 > cap 27.05 -> bring under or DA; report ren2
    NGD + Rename 1 flops. (c) late L1 priced default + half RS (<=0.2% OA signs); prompt P1 (RS counts
    cn from next-state, rename counter carry-save), not P2/P3; still >25 -> back to OA first.
+   RH PRICED L1: +0.000% geomean, 0/72 kernels changed, default and half RS (288 runs clean;
+   logs RH ~/ccv-logs/oi-lag/table.txt). Within OA's 0.2%: put in the OA row with ren2 NGD.
    L1 SENT TO RH (gate-scratch/OI = ca9c91f41, CCV_OOE_CONFIG=rs_late_lag=1, default + half RS);
    model random programs give -1.3%/-1.2% (faster: rename throttling; hold alone 0, counter alone all).
    NEXT after the gate: measure rename NGD (carry-select) and ce_oc; if rename <=25 write OI row to OA
