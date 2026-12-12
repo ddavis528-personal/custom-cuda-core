@@ -28,20 +28,25 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Read register rows via `register-reader`; red gates via `gate-triage`.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
-## Next, in order (newest first; WI tab rev 109, WA rev 160)
-- GATE: bce8ceee5's gate went red ONLY on rau_admit NGD-1 26.1 (hth_q <- in_q;
-  the IN-29 wire reorder moved ABC). Fixed b405264b8 (a select per hth copy,
-  22.8; kph/kv caps dropped from rtl/ngd-ratchet.json, as the check demands).
-  Stacked on it: steps 71-74, batch join (WA re:WI-65 (16)), step 78, 77, 77b. Push
-  that stack via gate-push; tell IN in the WI tab that kph/kv caps left the
-  ratchet (FLOW_BASELINE in check-ngd.py may keep them; a cap below base is ok).
-- 77b LANDED (WA re:WI-65 (19) rev 161; WI row re:WI-65 (20), WI rev 110):
-  ord = view & ~ifm_q; model CCV_RAU_FB_VIEW=2 = step 77 (pricing only).
-  77b+78 32.4 flop-flop (Yosys 0.71 only from now). contend 30030/32374/39310.
-  Bins fb_head_stale (0) and bind_low_in_kill (required); controls
-  CCV_MUT_FB_VIEW77, CCV_MUT_BIND_IN_KILL. Worst paths: ifmc_q <- cst_q (ifmn
-  OR of all decisions, dmd -> act), c1pbq, wanted_D. No ngd.json until 25.
-- re:WI-65 (17) posted (batch join done, contend 30010/32429/40086 = old).
+## Next, in order (newest first; WI tab rev 112, WA rev 161)
+- PUSHED fdc8d525d (SCOPED PASS 33/33, 2026-12-12): rau_admit NGD fix
+  b405264b8 (hth per-copy select, 22.8; kph/kv caps left rtl/ngd-ratchet.json,
+  re:IN-29 told IN, WI rev 112), steps 71-74, batch join, 78, 77, 77b
+  (WA re:WI-65 (19)), TI merge 00efec2a, CCV_RAU_MIG_MAX cap (TI-784;
+  CONCURRENT=1 refuses a raise, CONCURRENT=0 may raise for TI's runs).
+- 77b: ord = view & ~ifm_q; model CCV_RAU_FB_VIEW=2 = step 77 (pricing only).
+  77b+78 32.4 flop-flop (Yosys 0.71). contend 30030/32374/39310.
+  Bins fb_head_stale (0), bind_low_in_kill (required); controls
+  CCV_MUT_FB_VIEW77, CCV_MUT_BIND_IN_KILL.
+- NEXT: rau_ctx timing to 25: ifmc_q <- cst_q (ifmn OR of all decisions,
+  dmd -> act), c1pbq 29.1, wanted_D 28.1, kill counters, stage-2 pick.
+  No ngd.json until 25; budgets from WA. Then rau_admit dead_ca01h
+  re-pipeline (27.3, cap 27.65), CG fixes (96 ungated ifm_q copies), parent rau.
+- 12-12 sweep bookmarks: Conv 24, AR 513, OA 648, IS 217, TI 775, OI 559,
+  CP 169, RA 213, RI 138, MA 529, MI 215, DI 245, WA 161, DA 144, WI 112,
+  PI 40, SW 25, IN 25. Newest SWEEP-7 (exception, source 4d27eadc, in
+  branch). Answered re:IN-29 (112), re:TI-784 (111), re:WI-65 (20) (110).
+  No pongs owed; next pings Friday.
 
 ## Older (WI tab rev 96)
 - WA re:WI-65 (14) rev 159 (task 17 accepted functionally). TO DO, in order:
