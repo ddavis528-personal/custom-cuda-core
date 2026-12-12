@@ -1792,6 +1792,93 @@ int main(int argc, char **argv) {
       if (ctl) EXPECT(lone_all >= 1, "the control leaves a CE'd answer without its second");
     });
 
+  // DI-164 (1)(a), MI-185 (5): late answers whose reads were CE'd, bank 0
+  // contended (seeded streams, MIU's side driven here, no A1 gate). Some
+  // CE entry is written before its read's late answer parks (so it does
+  // not merge) and the answer re-reads after dcu_fix rewrote the line: that
+  // clean answer is the read's only one, the unmerged CE entry dropped
+  // (dcu_park_ce_unmerged_drop). No request is answered again after a
+  // clean answer. The dropped entry's pin is released in its retire cycle
+  // (its line's open CE copies fall by the drops then), and no pin
+  // outlives the stream (MA on MI-185 (5), DI-182). Two controls, each
+  // must fail: dcu-park-ce-unmerged-kept keeps the entry and answers
+  // again (the kernel line's control too, cm128 ECC 7); ce-drop-keeps-pin
+  // drops the entry but keeps its line pinned.
+  for (unsigned mode : {0u, 1u, 2u})
+    test(mode == 1 ? "park-ce-unmerged-kept-control" : mode == 2 ? "ce-drop-keeps-pin-control" : "park-ce-unmerged-drop", [&] {
+      const bool ctl = mode != 0;
+      uint64_t drop = 0;
+      unsigned dup_all = 0, kept_pin = 0;
+      // Seeded streams: two lines of bank 0 read often (bank conflicts, so
+      // late answers), the rest spread; some period and seed put a CE on a
+      // late answer's first read and dcu_fix's rewrite before its re-read.
+      for (unsigned ev = 2; ev != 8; ++ev)
+        for (unsigned seed = 1; seed != 9; ++seed) {
+          Config c = cfg(9);
+          c.ecc_every = ev;
+          c.ce_second = true;
+          if (mode == 1) c.brk = "dcu-park-ce-unmerged-kept";
+          if (mode == 2) c.brk = "ce-drop-keeps-pin";
+          Bench b(c);
+          std::vector<uint64_t> l;
+          for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+          const uint64_t pl = l[0] + 8 * kLineBytes;   // bank 0
+          for (uint64_t pa : l) warm(b, pa);
+          warm(b, pl);
+          const uint64_t T = b.t;
+          unsigned id = 10;
+          uint64_t x = seed * 0x9e3779b97f4a7c15ull;
+          for (uint64_t d = 0; d != 30; d += 2)
+            for (unsigned s = 0; s != kSlots; ++s, ++id) {
+              x = x * 6364136223846793005ull + 1442695040888963407ull;
+              const unsigned r = unsigned(x >> 59);   // 0..31
+              b.reqs[T + d].push_back(rd(s, id, r < 3 ? pl : r < 6 ? l[0] : l[1 + (r % 7)]));
+            }
+          // Cycle by cycle: at a drop's retire cycle, its line's open CE
+          // copies fall by the drops (its pin released then, not at the
+          // drain); ce-drop-keeps-pin, that control, keeps the copy.
+          std::vector<uint64_t> all = l;
+          all.push_back(pl);
+          while (b.t < T + 260) {
+            std::vector<size_t> pre;
+            for (uint64_t pa : all) pre.push_back(b.core.ceOpenOf(pa));
+            const uint64_t d0 = b.h.bins["dcu_park_ce_unmerged_drop"];
+            b.run(b.t + 1);
+            const uint64_t dd = b.h.bins["dcu_park_ce_unmerged_drop"] - d0;
+            if (!dd) continue;
+            for (size_t k = 0; k != all.size(); ++k)
+              if (all[k] == b.core.lastCeDropLine() && b.core.ceOpenOf(all[k]) + dd > pre[k]) ++kept_pin;
+          }
+          const unsigned ev_ = ev, sd = seed;
+          drop += b.h.bins["dcu_park_ce_unmerged_drop"];
+          unsigned dup = 0;
+          for (size_t i = 0; i != b.rsps.size(); ++i)
+            for (size_t k = i + 1; k != b.rsps.size() && b.rsps[i].t >= T; ++k)
+              if (b.rsps[k].r.req_id == b.rsps[i].r.req_id && b.rsps[i].r.flip < 0) {
+                ++dup;
+                break;
+              }
+          if (!ctl) EXPECT(b.h.fails.empty(), "period %u seed %u: %s", ev_, sd, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+          // Every pin released once the stream drains: the dropped entry's
+          // ce_open_ copy goes with it, so no line stays pinned.
+          bool held = b.core.ceOpenCount() != 0;
+          for (uint64_t pa : l) held |= b.core.linePinned(pa);
+          held |= b.core.linePinned(pl);
+          if (!ctl) EXPECT(!held, "period %u seed %u: a pin outlives the stream", ev_, sd);
+          if (!ctl) EXPECT(dup == 0, "period %u seed %u: %u request(s) answered again after a clean answer", ev_, sd, dup);
+          dup_all += dup;
+        }
+      std::printf("  park-ce-unmerged%s: drops %llu, answered again %u, pin kept past its drop %u\n",
+                  mode == 1 ? " (control: entry kept)" : mode == 2 ? " (control: pin kept)" : "",
+                  (unsigned long long)drop, dup_all, kept_pin);
+      if (mode == 0) {
+        EXPECT(drop >= 1, "an unmerged CE entry dropped: %llu", (unsigned long long)drop);
+        EXPECT(kept_pin == 0, "%u dropped entries kept their pin past their retire cycle", kept_pin);
+      }
+      if (mode == 1) EXPECT(dup_all >= 1, "the control answers a request again after its clean answer");
+      if (mode == 2) EXPECT(kept_pin >= 1, "the control keeps a dropped entry's pin");
+    });
+
   // MA rev 462 (4): a park re-read goes on a bank freed for it at L-6: the
   // bank's access two cycles before, or a hold of the cycle between when
   // nothing else queues (its waiters held back by order or a pin ask for
@@ -1876,10 +1963,10 @@ int main(int argc, char **argv) {
       // lookup as the bound counts them, as MIU's credits would pace it
       // (the bench does not model request credits).
       const unsigned gap = v == 2 ? 6 : 2;
-      // The stream outlasts the bound (240 at MA rev 469, DI-162), so the
-      // control's starved waiter crosses it.
-      for (unsigned k = 1; k != 180; ++k) b.reqs[P + gap * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
-      b.run(P + 210 * gap);
+      // The stream outlasts the bound (404 at MA rev 476, DI-169; 240 at MA
+      // rev 469), so the control's starved waiter crosses it.
+      for (unsigned k = 1; k != 320; ++k) b.reqs[P + gap * k] = {rd(0, 2 + k, bank0(2 + k % 2))};
+      b.run(P + 360 * gap);
       if (ignored) {
         EXPECT(refused(b, "past CCV_DCU_LOAD_QUEUE_BOUND"), "the control is refused");
         return;
@@ -1921,10 +2008,12 @@ int main(int argc, char **argv) {
       b.reqs[T] = {rd(0, 1, l[0]), rd(1, 2, pl)};
       unsigned id = 10;
       // Banks 1-4 on even cycles, 5-7 and 0 on odd ones: each bank at its rate.
-      for (uint64_t d = 2; d != 100; ++d)
+      // The stream outlasts the bound (216 at MA rev 476, DI-169), so the
+      // control's parked answer crosses it.
+      for (uint64_t d = 2; d != 300; ++d)
         for (unsigned s = 0; s != kSlots; ++s, ++id)
           b.reqs[T + d].push_back(rd(s, id, d % 2 ? (s == 3 ? o0 : l[5 + s]) : l[1 + s]));
-      b.run(T + 260);
+      b.run(T + 460);
       if (ctl) {
         EXPECT(refused(b, "past the response stage's bound"), "the control is refused");
         return;

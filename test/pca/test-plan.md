@@ -39,6 +39,7 @@ Kinds:
 | E11 | The ccv_pca_rcu_mig credit comes home: a liveness assume, with no hard bound before launch (RA 195; RI-89) | — | — | assume (liveness) |
 | E12 | fet_pca_mig: exactly one per direction-0 command of a live warp, at most one for a killed one; the pca_fet_mig credit at a fixed turnaround (AR 490) | — | — | assume |
 | E13 | The demotion row stream's K form (PCA tab rev 90; RA 202 (2)): with a credit at RCU, a demotion's next row lands within K = 4 cycles of the last. RCU's credit is counted from what PCA saw land and took, at the channel's credit loop (Config::row_loop: the RTL's 4 + 2N, the skeleton's 9; a longer loop only loosens it); a PCA stall shows to RCU only as credits it holds, so the credit is the whole condition. kill_valid ends the stream. A break is OOE's contract (RA 202, RI-88); stat max_row_gap | rowStream | demote_row_gap_k, refuse_row_gap_past_k, row_gap_excused_without_credit | assume, only if a proof needs it (at 4) |
+| E14 | RAU's order (WA re:PI-14 (2)): for every demotion, RCU's first row and FET's state land no earlier than the cycle PCA takes the command (RAU sends rau_pca_mig no later than 2 cycles after rau_rcu_mig and rau_fet_mig; WI asserts it). The dead bit, which only that command clears, then never drops a new lifetime's row or state. row_before_cmd is reached only by its directed test; the random bench keeps the order | (not checked: a row ahead of its command is legal to the model) | relaunch_at_ack, control_relaunch_rows_early | assume |
 
 ## Assertions about PCA (own)
 
@@ -76,8 +77,34 @@ the kernels, transp4 at:760 must reach bank_stall and the 6-cycle write wait
 | pca-early-done | the done at row 16's send | A3 |
 | pca-ecc-off | SECDED | the restored-data compare |
 | pca-kill-early-ack | the credits in the quiet | A10 (bench) |
-| pca-interleave | (to add, WA) restores interleaved | A2 |
+| pca-interleave | a row 16 held behind the next restore's row 0 | RCU's order check (RA-28 (b)); the bench's in the unit harness |
 | bank-turn, read-before-written | (RTL mutants, M6) | A12, A13 |
+
+The stub's controls run on the model too: pca-row-order, early-restore-done,
+pca-kill-keeps-late and pca-place, each failing as check-kernel expects.
+
+## Random bench (K10)
+
+`random_bench` in `sim/pca/pca_test.cpp`: 200 fixed seeds of 3000 cycles,
+each a random mix of demotions, restores and places under COMB or the
+9-cycle loop, row spacing 1-4, at most one kill (its warps relaunched after
+the ack). Each seed ends clean with every migration finished; together they
+reach nine bins (restore_queue_2, restore_back_to_back, kill_mid_demote,
+kill_mid_restore, kill_queued_restore, demote_restore_overlap,
+div_before_rows, bank_stall, dead_row; row_before_cmd is outside RAU's
+order, E14, and only its directed test reaches it) and the kill ack
+stays within 28. pca-early-done and pca-kill-early-ack must each fail a
+seed. `pca-test --seed N` runs one seed traced.
+
+## Statistics (L7)
+
+`test/pca/pca_stats.py` recomputes bank_stall, restore_bank_turn,
+max_write_wait, cmd_to_done and valid_to_credit from PCA's ports (the port
+dump) and its READ, WRITE and KILL_DROP events, and holds the model's
+CCV_PCA_STATS to them. `test/pca/run-stats.sh` runs it on the M0 runs
+(the kernels with restores, back-to-back restores, a ce, a ue, and kills
+swept across transp4's restores) with three controls: a write a cycle late
+in the events, a send a cycle late on the ports, a read a cycle early.
 
 ## Lock-step events (WA rev 81, L2, L4)
 

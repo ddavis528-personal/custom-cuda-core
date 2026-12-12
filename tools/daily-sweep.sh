@@ -71,9 +71,13 @@ done | sort -k1,1n -k2,2 | awk '{print $2}')
 # (clean_tree), so a timed-out attempt is discarded with a hard reset.
 UNSETTLED="" DROPPED=""
 # The tips this sweep fetched, so a branch pushed after it is told apart.
+# Written out too, for make-release's every-branch check (--fetched, SW-6).
 declare -A FETCHED=()
+FETCHED_FILE="$LOGDIR/sweep-fetched-$STAMP.txt"
+: >"$FETCHED_FILE"
 for rb in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin); do
   FETCHED[$rb]=$(git rev-parse "$rb")
+  echo "$rb ${FETCHED[$rb]}" >>"$FETCHED_FILE"
 done
 merge_one() {
   local rb=$1 msg=$2 head st
@@ -159,14 +163,20 @@ if git log -1 --format=%B origin/release 2>/dev/null | grep -q "source tree at $
   clear_build; exit 0
 fi
 say "release and its gate on $(git rev-parse --short HEAD) (log: $RLOG)"
+# --integrator: make-release leaves a branch pushed after this sweep's fetch
+# to the next sweep, as the moved check above does; a push between the two
+# checks once stopped the release (SW-6).
 if ! ./tools/make-release.sh $([ "$PUSH" = 1 ] && echo --push) \
-     $([ -n "$SKIP" ] && echo "--allow-unmerged=$SKIP") >"$RLOG" 2>&1; then
+     $([ -n "$SKIP" ] && echo "--allow-unmerged=$SKIP") \
+     $([ "$INTEGRATOR" = 1 ] && echo "--fetched=$FETCHED_FILE") >"$RLOG" 2>&1; then
   [ -f build/release-verify.log ] && python3 tools/gate-summary.py build/release-verify.log
   tail -3 "$RLOG"
   [ "$INTEGRATOR" = 1 ] && { summary "release: FAILED, nothing pushed (log $RLOG)"; say "summary: $SUMMARY"; }
   die "make-release failed; nothing pushed"
 fi
 grep -E '^make-release:' "$RLOG" | tail -3
+late=$(sed -n "s/^make-release: moved since the sweep's fetch, left to the next sweep://p" "$RLOG")
+[ -n "$late" ] && MOVED="$MOVED$late"
 if [ "$PUSH" = 1 ]; then
   ancestry
   push_all
