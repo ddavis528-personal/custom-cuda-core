@@ -115,7 +115,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (MI-118's OOE cancel is fixed; MI-120 and MA rev 387 put the whole cost on OA 528's sparing of safe loads through a demotion's discard, each holding RAU's spill one DRAM latency; AR 495 endorses MA's (P), sparing only loads OOE retired, for OA to design and price); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
 | PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank | MIU, DCU, OOE | open, not priced: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 +0.00% (MA-68 (5)); Daniel accepted it and asked for this entry (IS re:AR-505, O-95); MA prices the cheaper fence when asked |
-| PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | open, design point agreed (MA-70, AR 510: DCU miss-side stream engine, next-line a mode), not priced: Daniel asked for it (DA, 2026-12-12); MA prices it (AR 509) |
+| PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | decided (DA rev 144): adopted, enabled at reset; S1 -1.38%, stream -36/-61/-57% at latency 20/300/1000; the RTL default waits on MA-71 |
 
 ## Entries
 
@@ -2439,7 +2439,48 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   (rdata 32). One access is outstanding at a time, so no credits; both
   payloads come from flops. Software reaches it through an indirect pair of
   privileged CSRs (select, data), proposed for IS.
-- **Status:** open, not priced. MA models it first, with knobs as
-  `CCV_DCU_PF_*` parameters and off matching today exactly, then prices the
-  grid above. The TI row (channels) and the IS row (CSR pair) wait until
-  Daniel adopts it on the price; AR then writes the CRU side of the spec.
+- **Priced (MA's response to AR 509-510; model sim/dcu/dcu_pf.h, MA's
+  dc591a4f8, hooked into DI's dcu_core by docs/ma-70/dcu-pf-hook.patch):**
+  - Off matches the unmodified build exactly, in cycles and checks, at every
+    latency, on all 72 S1 kernels, the stream family, the 128-thread kernels
+    and coremark128priv.
+  - At the defaults, cycles against off at latency 20 / 300 / 1000:
+
+    | Kernel | 20 | 300 | 1000 |
+    |---|---|---|---|
+    | stream | -36% | -61% | -57% |
+    | streamw16 | -34% | -23% | -28% |
+    | streamw32 | -26% | -22% | -19% |
+    | layernorm-128 | -2.5% | -22% | -25% |
+    | sgemm-128 | -1.0% | -18.5% | -27.4% |
+    | gemv-128 | -15.2% | -3.7% | +4.3% |
+    | cta-reduce-128 | +0.05% | +0.04% | +0.03% |
+    | coremark128priv (45k-cycle window) | 0 | 0 | 0 |
+
+  - S1 at latency 20 is -1.378%. Four kernels lose: slotform +1.44%, late
+    +0.44%, hit +0.42% and gather +0.27%, which is 6 to 25 cycles each.
+  - gemv-128's +4.3% at latency 1000 carries 8 MIU forward-progress CHECKs
+    that the off run does not (MA-71).
+  - Two rules the price found: only load misses train (store training cost
+    cta-reduce-128 +15% through ownership round trips), and a demand that
+    merges into a queued prefetch promotes it to a miss.
+- **Defaults:**
+  - Hardware: 32 streams, a queue of 4 per bank.
+  - Knobs: DEGREE 4, DISTANCE 16, TRAIN 2, STRIDE_MAX 4, RESERVE 4,
+    INFLIGHT 16, LRU insert, throttle on (epoch 4096, 25/75%), promote on,
+    store training off.
+  - Area: about 3.6k flops, plus a pf bit per tag and per miss buffer.
+- **Register map (MA):**
+  - 0x00 PF_CTRL: EN, NEXT_LINE, INSERT_LRU, THROTTLE, PROMOTE, TRAIN_ST,
+    CLEAR and FREEZE.
+  - 0x01 PF_SHAPE, 0x02 PF_LIMITS, 0x03 PF_THROTTLE.
+  - 0x10-0x15: the six counters.
+  - A write to 0x00-0x03 clears the table and the queues.
+- **Decided (DA rev 144):** Daniel adopted it ("Adopt, MA-71 must close"),
+  enabled at reset ("Enabled at reset"). MA raises the TI row (the
+  parameters and the two cfg channels) and the IS row (the indirect CSR
+  pair). AR wrote the CRU side (CRU tab, "DCU config access"). The RTL
+  default and sign-off wait on MA-71: if it is a latent MIU re-ask
+  starvation, MIU is fixed; if the prefetcher causes it, dcu_pf changes and
+  the defaults are re-priced. It moves to adopted with the commit that
+  builds it.
