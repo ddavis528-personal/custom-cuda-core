@@ -819,4 +819,18 @@ rep("""  wire           pkl_ca02h = pkon_ca02h & (res_ca02h ? fbq_ca02h : tfnd_c
   wire           pkr_ca02h = pkon_ca02h & (res_ca02h ? !fbq_ca02h : tfnd_ca02h & (hx_ca02h ? rx_ca02h : ho_ca02h));""",
 """  wire           pkl_ca02h = (sr_ca02h & fbq_ca02h) | (su_ca02h & lxu_ca02h) | sq_ca02h;
   wire           pkr_ca02h = (sr_ca02h & !fbq_ca02h) | (su_ca02h & rxu_ca02h) | sp_ca02h | so_ca02h;""")
+
+# ---- step 36: ho reads its candidate set, not the min: the min of a
+# nonempty set is nonempty, so |mo == |(eob & ~ifm) (exact).
+rep("""  wire           ho_ca02h   = PROV & RESTORE & !bu_q_ca02h[1] & rok_ca02h & (|mo_ca02h) & !anyq_ca02h;""",
+"""  wire           ho_ca02h   = PROV & RESTORE & !bu_q_ca02h[1] & rok_ca02h & (|(eob_ca02h & ~ifm_q_ca02h)) & !anyq_ca02h;""")
+
+# ---- step 37: the pick's vector selects drop hx. When hx is 0 the vector an
+# order select names is empty (its set is), so the term is 0 either way; only
+# so (the provisional) needs !hx, and the flags keep hx (exact for each SLOT_ORD).
+rep("""  wire [NW-1:0]  pick_ca02h = ({NW{sr_ca02h}} & fbrs_ca02h) | ({NW{su_ca02h}} & mu_ca02h) | ({NW{sq_ca02h}} & mq_ca02h) |
+                              ({NW{sp_ca02h}} & mp_ca02h) | ({NW{so_ca02h}} & mo_ca02h);   // one AND-OR (exact)""",
+"""  wire           vu_ca02h  = sb_ca02h & sxu_ca02h, vq_ca02h = sb_ca02h & sxq_ca02h, vp_ca02h = sb_ca02h & sxp_ca02h;
+  wire [NW-1:0]  pick_ca02h = ({NW{sr_ca02h}} & fbrs_ca02h) | ({NW{vu_ca02h}} & mu_ca02h) | ({NW{vq_ca02h}} & mq_ca02h) |
+                              ({NW{vp_ca02h}} & mp_ca02h) | ({NW{so_ca02h}} & mo_ca02h);   // one AND-OR; hx only for so (exact)""")
 open(out, "w").write(s)

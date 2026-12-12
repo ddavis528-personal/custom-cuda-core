@@ -103,6 +103,11 @@ fbge one cycle stale when dt changes.
   29.0, held by the pick alone; every other path <= 25.7.
 - v34 (the pick as one AND-OR of per-vector scalar selects, exact for each
   SLOT_ORD): 26.9, now the launch/restore flags (fnv_q, d1v_q) from hpk_q.
-- v35 (pkl = sr&fbq | su&lxu | sq; pkr = sr&!fbq | su&rxu | sp | so): timing.
+- v35 (pkl = sr&fbq | su&lxu | sq; pkr = sr&!fbq | su&rxu | sp | so): flags ~21;
+  the pick 29.8 unprobed (probes move ABC +-3: time without them).
+- v36 (ho from |(eob & ~ifm), not |mo; exact): no change, not on the path.
+- v37 (the pick's vector selects without hx: an order select's min is empty
+  when its set is; exact): 29.4. The path: ifm (fanout, ~11) -> xq -> mins and
+  |xq -> the selects -> a 32-way broadcast -> pick. trace2.py shows side inputs.
 Semantic changes since v20, for the model: fet_launch one cycle later (WA rev
 144, accepted); bu a cycle late (re:WI-65 (9)). Every other step is exact.
