@@ -939,6 +939,48 @@ TEST(control_pca_kill_keeps_late) {
   return "";
 }
 
+// ---- the restore bound (CCV_PCA_RESTORE_BOUND, WA re:TI-703) ----------------------------------------------
+
+// Three back-to-back restores at RCU's K = 4, the bound's worst case (the
+// third queued behind the second's last rows), at either loop.
+static Bench restoreBoundRun(bool comb, unsigned bound) {
+  Config c;
+  c.comb = comb;
+  c.restore_bound = bound;
+  Bench b(c);
+  b.loop_d = comb ? 8 : 9;
+  b.spacing = 4;
+  b.demote(1, 3, 0, 0, 3);
+  b.demote(2, 4, 0, 30, 3);
+  b.demote(5, 7, 0, 60, 3);
+  b.restore(1, 3, 120);
+  b.run(200);
+  b.restore(2, 4, 320);
+  b.restore(5, 7, 320 + 1);
+  b.run(400);
+  return b;
+}
+
+TEST(restore_bound_k4) {
+  for (bool comb : {false, true}) {
+    Bench b = restoreBoundRun(comb, 80);
+    EXPECT(b.clean(), "restore bound: back-to-back restores at K = 4 failed");
+    const auto &v = b.core.stats().valid_to_credit;
+    EXPECT(v.size() == 3 && *std::max_element(v.begin(), v.end()) == 80,
+           "restore bound: the worst restore at K = 4 is not 80");
+  }
+  return "";
+}
+
+TEST(control_restore_bound) {
+  // One cycle under the bound: the third restore's 80 must fail it.
+  for (bool comb : {false, true}) {
+    Bench b = restoreBoundRun(comb, 79);
+    EXPECT(b.failed("CCV_PCA_RESTORE_BOUND"), "restore bound 79: the restore of 80 went unnoticed");
+  }
+  return "";
+}
+
 // ---- clock gating ----------------------------------------------------------------------------------------
 
 TEST(clock_enable_idle) {
@@ -1070,6 +1112,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "") {
   Config c;
   c.comb = pick(2);
   c.brk = brk;
+  c.restore_bound = 80;  // RCU's write rate is K <= 4 here (spacing 1-4)
   Bench b(c);
   b.loop_d = c.comb ? 8 : 9;
   b.spacing = 1 + pick(4);

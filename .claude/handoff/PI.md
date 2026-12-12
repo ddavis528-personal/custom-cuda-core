@@ -168,24 +168,12 @@ s+3, and the event list is round 2's.
    main.cpp's --break whitelist (pca-early-done, pca-ecc-off,
    pca-kill-early-ack, pca-interleave; pca-try's main.cpp has the trial
    edit, never copy it); then makePca's default flips to the model.
-2. Next commit (from pca-try, now in main): pca-interleave control,
-   random bench K10 (200 seeds x 3000 cycles, nine bins, RAU's order for
-   every demotion per WA rev 133), relaunch_at_ack +
-   control_relaunch_rows_early (PI-14, E14 in test-plan.md), pca-test
-   --rows / --seed, L7 stats (test/pca/pca_stats.py, run-stats.sh: 48
-   runs match at STEP 7, 3 controls caught), MIN 43. 43 tests.
-3. Register rows after that push (PI tab responses): re:PI-13 (WA rev 133)
-   (2) per-row cycles + formulas + OOE's K=4 (OA 590), Needs WA;
-   re:PI-14 (2) test/control/E14 FYI; IN: run-stats.sh into the gate
-   (after skel+kernel, ~1 min); TI FYI: SV host writes no CCV_PCA_STATS
-   (dpi_host leaks Host; stats in the block destructor).
-   Per-row (pca-test --rows), valid->credit: K=4 COMB back-to-back 72/72/80
-   (restore 3's row 0 waits behind the previous 4 rows), R idle 40;
-   REG_LATE K=4 73/73/80, R idle 45. Lone: 16*max(K,loop/F)+loop; queued:
-   16*max(K,loop/F)+max(loop,F*K); F=4, loop 8 COMB/9 REG_LATE. A demotion
-   beside leaves the restore unchanged in PCA's bench (done +67 K=4,
-   +36/+34 R idle; bank_stall 5/17/15); whether RCU shares R2-free cycles
-   between restore writes and demotion reads is RA/RI's.
+2. 774980f5 pushed (SCOPED PASS 31/31): random bench, relaunch test +
+   control (E14), pca-interleave control, --rows/--seed, L7 stats script,
+   MIN 43. pca-try and main now match but for main.cpp's trial whitelist.
+3. PI rev 28 written: re:PI-13 (2) and re:PI-14 (2) to WA (notice sent),
+   re:IN-21 asks IN to add run-stats.sh to the gate (notice sent),
+   re:TI-774 (2) FYI (SV host writes no CCV_PCA_STATS). Await answers.
 4. Watch: WA deriving CCV_PCA_RESTORE_BOUND (80 per restore, TI-703); WI
    asserting RAU's order (rcu t, fet t+1, pca t+2; R hold 0).
 5. PI-8 (6) closes when IN's SECDED proof (e93106e7) arrives via a SWEEP.
@@ -197,12 +185,48 @@ s+3, and the event list is round 2's.
    l7/, p14/. RA 210 kill ack done (271 kill-mid-restore runs clean, ack
    6-7; unit worst 14 at K=4 vs 28).
 
-## Register state (12-11)
-- PI rev 27: re:PI-13, re:PI-14 P1-P4, re:TI-774/IN-21; notices delivered.
-- WA rev 133: re:PI-14 (2) rules R as an order (RAU sends PCA's command
-  within 2 of RCU's/FET's), PI to add the directed relaunch test + control
-  and keep the bench in order; re:PI-13 (2) asks per-row cycles, a
-  demotion beside, and OOE's largest K. Both done in item 2/3, unanswered.
-- IN-21: MIN is PI's line in tools/check-pca-unit.sh.
-- RI-103: RCU's last killed row decided K+1, valid K+2.
-- Bookmarks: WA 133, TI 764, IN 17, RI 136, PI 27.
+## Register state (12-11, after the daily sweep)
+- SWEEP-5 (SW rev 20): release f3e630e4, source 7c186691; merged as
+  83609a42 (SCOPED PASS 17/31, pushed). IN's branch was left out, so
+  e93106e7 (PI-8 (6)) and IN's roster line are still missing; the roster
+  names no IN session (IN is session_01QPk2jw3NtEVZmPabxMgFrF).
+- WA rev 135-136: re:PI-13 (3) closes PI-13 and PI-14 for PI ("nothing
+  more is asked"). re:TI-703 asks TI for CCV_OOE_IDLE_R_K = 4 and
+  CCV_PCA_RESTORE_BOUND = 80 (derived); PCA's model and RTL assert it:
+  Config::restore_bound, 80 in the block until the param lands (then use
+  it), test restore_bound_k4 + control_restore_bound, A15. RA 213: S = 1,
+  demotion and restore on separate RCU ports.
+- RI-104 (TI-776): RCU's RTL is right; the skeleton's Sender is REG where
+  links.json says COMB; rcu_ls pins the PCA stub (5bd82b16), so TI can flip
+  makePca. TI asked for the COMB Sender (same as PI-5 (1)).
+- PI rev 28: re:PI-13 (2), re:PI-14 (2), re:IN-21 (run-stats.sh to the
+  gate, IN), re:TI-774 (2).
+- Restore-bound check pushed: 03273794 (SCOPED PASS 31/31). PI rev 29:
+  re:TI-703 FYI to WA (asserted, A15, skeleton worst 42), no notice.
+- TI-777 (TI 770, 7e7f3da5 on TI's branch): --break takes pca-early-done,
+  pca-ecc-off, pca-kill-early-ack, pca-interleave; new transp4 model ECC
+  check; params CCV_OOE_IDLE_R_K = 4, CCV_PCA_RESTORE_BOUND = 80. When a
+  SWEEP carries it: merge, point pca_block.cpp's `c.restore_bound = 80` at
+  the generated constant (name in sim/generated/ccv_params.h). PCA stub
+  stays default until TI's COMB Sender lands.
+- TI-780 (TI 770): PCA's model is the default in both hosts (M0), on TI's
+  5ade4d82, not yet in a SWEEP; nothing asked of PI. M0 rerun locally on
+  5ade4d82 + 03273794 (scratch worktree /home/user/pca-m0, never pushed):
+  check-kernel, check-sv-hosted, run-stats all pass; 231 restores at
+  REG_LATE, v2c median 41 worst 42, cmd_to_done median 45 worst 132.
+- PI-15 (PI rev 30, Needs WA, TI; notices sent): pca_rcu_mig@pca has no
+  COMB credit_form entry, so PCA still runs REG_LATE in the skeleton. Asks
+  WA to declare it now (spec says with the RTL top) and TI for a Sender
+  getter of the landing credit (channel.h); then PI sets Config::comb and
+  row_loop from rcu_tx_->comb().
+- Patch ready for when a SWEEP carries 7e7f3da5: the scratchpad's
+  restore-bound-param.patch, also /home/user/pca-try/restore-bound-param.patch.keep
+  (kRestoreBound = ccv::prov::kPcaRestoreBound in pca_core.h; block and
+  tests use it; 45 tests pass, skeleton builds on 5ade4d82).
+- Never TaskStop a bg-run.sh task: it kills the detached job too. Run
+  bg-run as a background task with timeout 7200000.
+- Pings Fri 12-11: all 16 (AR OA IS TI OI CP RA RI MA RH MI DI WA WI SW IN)
+  ponged ok. Answered pings from all of them. Next Friday: ping again.
+- Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 770, OI 545, CP 169,
+  MA 500, MI 206, DI 223, DA 142, WA 136, RA 213, RI 137, WI 93, PI 30,
+  SW 20, IN 17.
