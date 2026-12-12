@@ -5,9 +5,9 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
-1. pf55 (/home/user/wt-pf55, branch oi-pf55): MI's 86a66d777 merged (579b6ffd4) on 03f633e08.
-   Gate-push per IN-18 in flight (see ~/ccv-logs newest job-gate-push). Then IN rows: check-ooe-unit
-   list 98->101; IN-25 after depth.sh.
+1. pf55 (/home/user/wt-pf55, branch oi-pf55): first gate red only on check-ngd "dcu_rarb NGD-3 aslot_cc05h
+   now meets the rule"; dropped in ecd7fe9bf; gate-push relaunched: job-gate-push-20261212-182150-9586.
+   Then IN rows: check-ooe-unit list 98->101; IN-25 after depth.sh. Then ti786 push, then measure OA 651/650.
 2a. OA 650 RTL benches all PASS at fb848f59f (rencred events fix 76f01c413, map seeds ce71ea69d,
    rename_tb live conf). OA 651 built cff58b68f (wt-oa640), run-rtl PASS; OA 650 built f20c519f9 ($S/wt-oa650, oi-oa650-wip):
    model PASS (free1 caught; cogrant/N-b controls pin rs_free_lag 0); run-rtl in flight (oa650rtl). Then
@@ -33,11 +33,12 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Merged-tree numbers came from $S/wt-mb (oi-merged-b = pf55 + SWEEP-7 + oa640 + rau fix).
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Next OI id OI-371. OI tab rev 566.
-8. OI-370 (rev 566, MA-74): OI-80 CHECK trips once on MA's streamw32 at latency 20, DCU PF on;
-   MA (rev 537): streamw32 source at a3ba21a92 (origin/gate-scratch/RH-exp, test/kernels/streamw32),
-   gen-oracle.sh; run: CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_TB_LATENCY=20 CCV_DCU_PF=1 --cycles 4000000
-   on MI 86a66d777 + DI 47dcc519c. Then trace the share wait (head change vs rotation skip). Low priority.
+   Next OI id OI-372. OI tab rev 567.
+8. OI-371 (rev 567, Re OI-370/MA-74, Needs OA, notified): OI-80 trip traced: a restore-allocate (t 13963-66)
+   clears the registered split, dropping the rotation's RCU allowance to slot 0; the wait counter spans it.
+   Options (a) reset share_wait_ in the restore branch (check only) or (b) rotation steps back one when a
+   nonzero split is dropped (model + ooe_go RTL). Both clear it PF on/off. Repro worktree $S/wt-oi370
+   (oi-oi370, local scratch, toggles OOE_OI80_FIXA/B + probes uncommitted; scripts $S/oi370*.sh). Await OA.
 7. OI-369 (rev 565, answers TI-786): DONE locally e9457018d ($S/wt-ti786, oi-ti786 off 73244d3fc;
    model PASS, both controls caught; the due-epoch control is caught by the case's epoch compare,
    not a model check: say so when it is pushed). Was: add ooe_test directed cases (a) due-epoch-lost home (mispredict
