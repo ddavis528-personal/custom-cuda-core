@@ -46,6 +46,15 @@ A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accurac
    (S1 identical), ff0e32874 CCV_DCU_PF_TRAIN_SLOTS. WAIT: MA's 6cc30ebfb (PfConfig::expand) not on
    any branch yet -> merge, add CCV_DCU_PF_EXPAND env line, set model defaults to RTL form
    (RATE1 FIFO0 LAT1 EXPAND1, slots per MA's stream@300 run). Asked MA to split Pf::onUse (count vs train).
+   dcu_pf_st PLAN (stream table, 32 entries: v, page 32b, last 9b, next 9b, stride 4b s, conf 2b;
+   age matrix for MRU/LRU). tin must also give a lead (pv_cc06h, from its flops) so st captures
+   the 07 payload under its own flop (CG-5). Stage A (08): page match pm[i], d[i]=li-last[i] (10b),
+   flopped; forward: same page as the event now in B -> the entry B writes (wsel) is the match,
+   d against B's li. Stage B (09): near from d and the CURRENT stride (miss: d!=0,|d|<=smax; use:
+   stride!=0, same sign or d==0), hit=pm&near, MRU pick via age matrix, else victim (first invalid
+   below STREAMS_USED, else LRU) on a miss; per-entry update in parallel (only sel global); trigger
+   to the sequencer flopped at C (10): entry, page, from, next, stride. Sequencer owns next and
+   writes it back (shape depends on MA's PfConfig::expand at 6cc30ebfb).
 A0. Prefetcher RTL (PF-62). No cycle-level spec: DI-204 (rev 252) proposes the form to MA
    (dcu_pf + dcu_pfcfg; pf bits in btag/mshr; train 1/cycle a cycle+ late; 2-stage table;
    sequencer 1 candidate/cycle; head offered to bctl at G) and asks (3) expansion pricing
