@@ -172,10 +172,13 @@ private:
     c.pf.streams = envU("CCV_DCU_PF_STREAMS", c.pf.streams);
     // MA rev 539 (DI-204 (3)): the RTL's sequencer moves this many
     // candidates a cycle into the bank queues (0: a trigger's at once).
-    c.pf.expand = envU("CCV_DCU_PF_EXPAND", c.pf.expand);
-    c.pf_train_rate = envU("CCV_DCU_PF_TRAIN_RATE", 0);
-    c.pf_train_fifo = envU("CCV_DCU_PF_TRAIN_FIFO", 8);
-    c.pf_train_lat = envU("CCV_DCU_PF_TRAIN_LAT", 1);
+    // MA rev 540 (on DI-207): the defaults are the RTL's form, one candidate
+    // and one train a cycle through a slot a bank, the state trained at once
+    // (dcu_pf_st's forwards); 0 / 0 / 8 / 1 is MA's original model.
+    c.pf.expand = envU("CCV_DCU_PF_EXPAND", 1);
+    c.pf_train_rate = envU("CCV_DCU_PF_TRAIN_RATE", 1);
+    c.pf_train_fifo = envU("CCV_DCU_PF_TRAIN_FIFO", 0);
+    c.pf_train_lat = envU("CCV_DCU_PF_TRAIN_LAT", 0);
     c.pf_train_slots = envU("CCV_DCU_PF_TRAIN_SLOTS", 1);
     c.order_stale = envU("CCV_DCU_ORDER_STALE", 0) != 0;
     c.order_late = envU("CCV_DCU_ORDER_LATE", 1) != 0;   // DI-190 (A): the order compare flopped, the held lead's cycle wasted
