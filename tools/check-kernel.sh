@@ -2795,6 +2795,106 @@ elif ! grep -q "^CHECK rau: [0-9]* migrations in flight, past CCV_RAU_MIG_MAX" "
 else
   say "AR 457/DA rev 139: concurrent RAU, occmo3" "PASS (vadd6: by_occupancy=$(cover "$ocm" occmo3_by_occupancy) overlap=$(cover "$ocm" rau_mig_overlap); MIG_MAX=1: cap=$(cover "$ocm1" rau_mig_cap); $ock: declined=$(cover "$ocs" occmo3_declined); rau-mig-over-cap caught)"
 fi
+# PCA's control pca-interleave (WA's test plan A2; PI 774980f5): a restore's
+# row 16 is held while the next restore's rows go out, so two restores'
+# rows interleave on ccv_pca_rcu_mig. RCU refuses a row of another warp
+# before the restoring warp's predicate row (RA-28 (b)); which message
+# catches it is TI's (RI-85 (16)). It needs restores queued behind each
+# other: stream at latency 1000 under WI's RAU model at the defaults (the
+# stub declines stream's triggers). The clean run's claim is no interleave
+# and no GPR mismatch; its OOE V-64 reports under concurrent migration are
+# OI's (OA 605 (4)), not this control's.
+ilv="$B/kernel_stream_rau-model.log"; ilvb="$B/kernel_stream_pca-interleave.log"
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_IMPL=model CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ilv" 2>&1
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_IMPL=model CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 --break pca-interleave >"$ilvb" 2>&1
+ilvre='^CHECK rcu: restore of warp [0-9]*: a row of warp [0-9]* before its predicate row'
+n0=$(grep -c "$ilvre" "$ilv"); n=$(grep -c "$ilvre" "$ilvb")
+if [ "$(field "$ilv" finished)" != 1 ] || [ "$(field "$ilv" gpr_mismatch)" != 0 ] || [ "$n0" != 0 ]; then
+  bad "stream, RAU model, latency 1000: no interleave" "$(grep '^KERNEL' "$ilv"); $n0 interleaved rows"
+elif [ "$n" -gt 0 ]; then
+  say "--break pca-interleave: RCU refuses the row" "PASS ($n rows; clean run none)"
+else
+  bad "--break pca-interleave" "interleaved restore rows went unnoticed: $(grep '^KERNEL' "$ilvb")"
+fi
+# Decode-queue credits across a demotion (OA 463, OI-195; AR 395 (3)): OOE
+# holds each returned credit decq_credit_lag cycles (a scenario knob, 0 the
+# design), so lnorm1's MLC demotions under the MIU model start while credits
+# are still out and FET's full-credit wait holds the migration
+# (mig_credit_wait). --break mig-before-credits sends on the migration
+# alone, and OOE refuses the slot's next warp with credits still held. The
+# same kernel at the design's lag is MI-11's line: parked, clean.
+mcl="$B/kernel_lnorm1_credit_lag.log"; mclb="$B/kernel_lnorm1_mig-before-credits.log"; mi11="$B/kernel_lnorm1_mlc_miu.log"
+CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl >"$mi11" 2>&1
+CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=decq_credit_lag=512 "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --cycles 200000 >"$mcl" 2>&1
+CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=decq_credit_lag=512 "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --cycles 200000 --break mig-before-credits >"$mclb" 2>&1
+w=$(ok "$mi11"); [ "$(cover "$mi11" parked)" -gt 0 ] 2>/dev/null || w="$w parked=$(cover "$mi11" parked)"
+w1=$(ok "$mcl"); [ "$(cover "$mcl" mig_credit_wait)" -gt 0 ] 2>/dev/null || w1="$w1 mig_credit_wait=$(cover "$mcl" mig_credit_wait)"
+n=$(grep -c "^CHECK ooe: slot [0-9]* goes to warp [0-9]* with [0-9]* decode-queue credits of warp -\?[0-9]* still held" "$mclb")
+if [ -n "$w" ]; then
+  bad "MI-11: lnorm1, MIU model, MLC demotion" "$w"
+elif [ -n "$w1" ]; then
+  bad "OA 463: lnorm1, credits returned 512 late" "$w1"
+elif [ "$n" -eq 0 ]; then
+  bad "--break mig-before-credits" "a migration sent with credits out went unnoticed: $(grep '^KERNEL' "$mclb")"
+else
+  say "OA 463: a migration waits on its credits" "PASS (lnorm1 parked=$(cover "$mi11" parked); lag 512 waits=$(cover "$mcl" mig_credit_wait); mig-before-credits: $n CHECKs)"
+fi
+# DCU's prefetcher's count of prefetches in flight (MA-70, DI-192 (d),
+# DI-195): gather under both models with the prefetcher on ends clean, and
+# DCU holds each bank's count to the prefetches it has live. The control
+# dcu-pf-late-keeps-count keeps a late prefetch counted, and DCU's own
+# check refuses the count (clean prints none).
+pfl="$B/kernel_gather_pf.log"; pflb="$B/kernel_gather_dcu-pf-late-keeps-count.log"
+CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl >"$pfl" 2>&1
+CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 "$SKEL" --kernel build/oracle/gather/oracle.jsonl --break dcu-pf-late-keeps-count >"$pflb" 2>&1
+pfre='^CHECK dcu: bank [0-9]* counts [0-9]* prefetches in flight, [0-9]* live (MA-70)'
+w=$(ok "$pfl"); n0=$(grep -c "$pfre" "$pfl"); n=$(grep -c "$pfre" "$pflb")
+if [ -n "$w" ] || [ "$n0" != 0 ]; then
+  bad "gather, prefetcher on (MA-70)" "${w# }; $n0 count CHECKs"
+elif [ "$n" -eq 0 ]; then
+  bad "--break dcu-pf-late-keeps-count" "a late prefetch kept counted went unnoticed: $(grep '^KERNEL' "$pflb")"
+else
+  say "gather, prefetcher on: its in-flight count" "PASS (dcu-pf-late-keeps-count: $n CHECKs)"
+fi
+# CRU writes DCU's prefetcher settings as the host would (AR 512, TI-783):
+# each register a CCV_DCU_PF* setting names is read, its fields set,
+# written and read back on ccv_cru_dcu_cfg. gather under both models with
+# settings in PF_CTRL, PF_SHAPE and PF_THROTTLE: three writes, three
+# read-backs, clean. DCU's model reads the same settings at its reset, so
+# the probe (CCV_CRU_CFG_PROBE=1) moves PF_SHAPE's distance and back; under
+# --break cru-cfg-no-write no write goes, and the read-back refuses it.
+cfl="$B/kernel_gather_cru_cfg.log"; cfp="$B/kernel_vadd_cru_cfg_probe.log"; cfb="$B/kernel_vadd_cru-cfg-no-write.log"
+CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1 CCV_DCU_PF_DISTANCE=8 CCV_DCU_PF_EPOCH=2048 "$SKEL" --kernel build/oracle/gather/oracle.jsonl >"$cfl" 2>&1
+CCV_DCU_IMPL=model CCV_CRU_CFG_PROBE=1 "$SKEL" --kernel "$K" >"$cfp" 2>&1
+CCV_DCU_IMPL=model CCV_CRU_CFG_PROBE=1 "$SKEL" --kernel "$K" --break cru-cfg-no-write >"$cfb" 2>&1
+w=$(ok "$cfl" cru_cfg_write=3 cru_cfg_readback=3); wp=$(ok "$cfp" cru_cfg_write=2 cru_cfg_readback=2)
+n=$(grep -c "^CHECK cru: DCU config register 0x01 reads [0-9a-f]* after CRU wrote" "$cfb")
+if [ -n "$w$wp" ]; then
+  bad "CRU writes DCU's prefetcher settings" "gather:${w:- ok}; probe:${wp:- ok}"
+elif [ "$n" -eq 0 ]; then
+  bad "--break cru-cfg-no-write" "a write that never went read back as written: $(grep '^KERNEL' "$cfb")"
+else
+  say "CRU writes DCU's prefetcher settings" "PASS (3 written and read back; probe 2; cru-cfg-no-write: $n CHECK)"
+fi
+# A warp drained before it retired anything keeps its launch PC (OA 469,
+# pc_kept): RAU restores it at the PC it launched with, not the drained
+# report's. Demoted at cycle 11, transp4 and narrowadd keep it
+# (pc_kept_launch) and end == ccv-sim; rau-pc-from-drained takes the
+# report's PC instead, and the parked check refuses the resume.
+for k in transp4 narrowadd; do
+  pk="$B/kernel_${k}_at11.log"; pkb="$B/kernel_${k}_rau-pc-from-drained.log"
+  CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:11 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --cycles 20000 >"$pk" 2>&1
+  CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:11 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --cycles 20000 --break rau-pc-from-drained >"$pkb" 2>&1
+  w=$(ok "$pk"); [ "$(cover "$pk" pc_kept_launch)" -gt 0 ] 2>/dev/null || w="$w pc_kept_launch=$(cover "$pk" pc_kept_launch)"
+  n=$(grep -c "^CHECK parked warp [0-9]* resumes at" "$pkb")
+  if [ -n "$w" ]; then
+    bad "$k demoted at 11: the launch PC kept" "$w"
+  elif [ "$n" -eq 0 ]; then
+    bad "--break rau-pc-from-drained ($k)" "a resume at the drained PC went unnoticed: $(grep '^KERNEL' "$pkb")"
+  else
+    say "$k demoted at 11: the launch PC kept" "PASS (pc_kept_launch=$(cover "$pk" pc_kept_launch); rau-pc-from-drained: $n CHECKs)"
+  fi
+done
 # MA-25: DCU's per-bank credits. MIU holds CCV_DCU_BANK_QDEPTH entry credits
 # and CCV_DCU_BANK_STDATA store-data credits a bank, sends a lookup only with
 # its entry credit and a store only with both, and DCU returns them on
