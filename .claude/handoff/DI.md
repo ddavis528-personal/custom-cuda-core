@@ -40,11 +40,16 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-A0. DI-190/189(6)/201 DONE, pushed e70523520 (DI-203, rev 251, to MA/TI): ack lane
-   (rarb kl/kv/krid/kslot, rslot sak, kres lead waiver), MA rev 536 budgets, bctl keep
-   copies sal_p_q/sav_p_q, model kres (CCV_DCU_ACK_RESV=1; S1 +0.000%, cm128 -0.32%),
-   CCV_DCU_PF=1 default (MA-71). NEXT: prefetcher RTL (MA: "DI's next"; read spec/MA-71,
-   dcu_pf.h first). TI owns the CRU stub knob writes and the cfg read-back control.
+A0. Prefetcher RTL (PF-62). No cycle-level spec: DI-204 (rev 252) proposes the form to MA
+   (dcu_pf + dcu_pfcfg; pf bits in btag/mshr; train 1/cycle a cycle+ late; 2-stage table;
+   sequencer 1 candidate/cycle; head offered to bctl at G) and asks (3) expansion pricing
+   (Pf::issue is MA's), (4) bctl stage, (5) accuracy def, (6) one stream per page?, (7)
+   tolerance. DI-205 (rev 253): intake is a slot per bank (priced S1 +0.033%).
+   Model knobs CCV_DCU_PF_TRAIN_RATE/_LAT/_FIFO (default 0 = MA's model).
+   BUILT (bundled for gate): dcu_pf_tin (intake, lead waiver tv_q), dcu_pfcfg (regs,
+   counters, cfg channel; model FREEZE now holds counters). NEXT after MA rules: stream
+   table + sequencer + bank queues (dcu_pf), btag/mshr pf bits, bctl hookup.
+   Earlier: DI-203 (rev 251) closed MA rev 536 work, pushed e70523520.
 A. dcu_bord common part COMMITTED 48f43ffda (bookings, RF read, frees, dirty
    bits; dr at lead+3, set flopped one-hot to keep rs within 12 NGD; cg 7/7
    taken, ngd clean, controls nodirty/three/busy). DI-188 (.353463, rev 232)
@@ -129,7 +134,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-203 (.382723, rev 251, closed, to MA/TI FYI). DI 251.
+DI tab last row DI-205 (.386226, rev 253, to MA). DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
