@@ -1,0 +1,27 @@
+# IN: working rules in full (moved from IN.md, 2026-12-12)
+
+
+- Push only through `CCV_PUSH_BRANCHES=<your branch> tools/gate-push.sh`,
+  never ungated, never to `release`, no PRs, no force-push of a working
+  branch. An ungated backup goes to `gate-scratch/IN-<name>`.
+- Start a gate with `(CCV_PUSH_BRANCHES=... setsid nohup tools/bg-run.sh
+  <name> tools/gate-push.sh >/dev/null 2>&1 &)` and wait with
+  `tools/gate-wait.sh <log>` as a background task (timeout 7200000; exit 3:
+  wait again; 4: rerun with `CCV_RESUME=1`).
+- Never edit a worktree while a gate runs in it; use another worktree.
+  One heavy job at a time: the container has 15 GB, and check-cg (about
+  5 GB) beside check-ngd or a skeleton run has OOM-killed whole gates.
+  Disk is a per-session allowance: a worktree's build/synth-cache can be
+  6 GB; clear build/ of worktrees you are done with.
+- A change to tools/ runs every section of the gate (about 5 h). Bundle.
+- Criss-cross histories make a plain `git merge` hang: use
+  `git merge-tree --write-tree --merge-base=<base> A B`, `read-tree -u
+  --reset`, resolve, `commit-tree -p A -p B` (or `tools/sweep-merge.sh`).
+- Never bare `git stash`. Never weaken a negative control; every new check
+  carries one that must fail.
+- Merge the newest SWEEP-n source at your daily read (no notice comes for
+  a regular sweep, SW-8).
+- Sessions cannot create or edit GitHub releases (403): CI publishes.
+  `gh api` REST only.
+- Commits end with the session's attribution lines; no model ids in
+  commits or artifacts. Record a DA decision only on Daniel's word.
