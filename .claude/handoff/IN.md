@@ -54,20 +54,28 @@ state and TI's handover list: search it, don't read it whole).
    this front page. Proposed next, not approved: one script in place of
    the O(N²) weekly ping, a register router, idle architects off daily
    sweeps.
-2. MI-192 and DI-197 answered (IN-34). When MI's 80-record miu_rec unit
+2. Sweep efficiency (Daniel, 2026-12-12): the two-base scope (2a8a9a712,
+   gate-push vs own tip and newest release source; gate-scope meet) in its
+   gate; then push 69e51eedd (toolchain check before regen), run
+   ./tools/setup-toolchain.sh here (this container still has Debian's
+   Yosys 0.33 first on PATH), fast-forward /home/user/custom-cuda-core.
+   Next on Daniel's yes: (3) one reachability check for the weekly ping;
+   then rows for (2) no daily merge without work to push, and (4) the sweep
+   as a CI job (needs his ruling; 6 h job limit: split cg/ngd).
+3. MI-192 and DI-197 answered (IN-34). When MI's 80-record miu_rec unit
    lands: heavy-units listing and a lower-memory write_blif route.
-3. CCV-L30: 25 entries left (23 OI ooe, 2 DI dcu_rarb, DI's ab1df9c41 not
+4. CCV-L30: 25 entries left (23 OI ooe, 2 DI dcu_rarb, DI's ab1df9c41 not
    yet pushed). Remove `--allow-use-before-declare` from ccv_slang.py when
    the list is empty (Daniel).
-4. check-top-pure stays on read_verilog, the one exception (IN-32). Port
+5. check-top-pure stays on read_verilog, the one exception (IN-32). Port
    it through pyslang only if Daniel wants none left.
-5. Conditional, not yet asked: pca_eng into heavy-units after its first
+6. Conditional, not yet asked: pca_eng into heavy-units after its first
    reading (WA, PI R8); AR 512's DCU cfg-ignore control after TI's CRU
    stub; MA 510's ~NBK'(1) lint candidate (low, moot under slang).
-6. From TI's handover, still open: SW-3 / DI-82 check-cg main-process
+7. From TI's handover, still open: SW-3 / DI-82 check-cg main-process
    memory; RI-75 block-charged waivers; DI-86 DFT pin exemption; AR 486
    T6/T7 RAU formal (IN/history.md has each).
-7. IN-15 gate times. Next Friday: check that the pongs no longer say
+8. IN-15 gate times. Next Friday: check that the pongs no longer say
    sender=stale (SWEEP-7's release carries IN's roster line).
 
 ## State
