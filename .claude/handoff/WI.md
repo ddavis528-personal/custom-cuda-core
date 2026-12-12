@@ -34,13 +34,26 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
   CCV_RAU_PICK_STAGES=2 (1c800e015), control pick-no-hold caught by soak-pick
   (0 stale asserted; ad0619d26); occmo3_declined still reached on lnorm1 (75)
   under P2, stream 0 -> raise TI row to move check-kernel's stream occmo3 check
-  to lnorm1 when defaults move. Answered re:WI-65 (12). NEXT = task 17: D RTL
-  of rau_ctx with the two-cycle pick (stage 1 registers per-kind mins + free
-  slot + held-out last candidates; stage 2 credits/selects AND current
-  eligibility), CCV_MUT_PICK_NO_HOLD, bench 0 mismatches + stale 0, then
-  check-ngd <= 25 (outputs/inputs within budgets; inputs over 12 need budget
-  pairs listed with senders). WA writes the RAU tab after. Cost runs $S/g14.
-  D proto $S/g5 (mkp.py v45). Bookmarks: WA 147, WI 105.
+  to lnorm1 when defaults move. Answered re:WI-65 (12).
+  TASK 17 FUNCTIONAL DONE (5f1040f07): rau_ctx.sv generated from
+  dproto/base.sv by mkp.py steps 1-69 + mkd.py (D:now lines; README).
+  Random + conc0 0 mismatches; 6 controls, CWIC_INDEX, PCA_LATE, NO_RESERVE,
+  PICK_NO_HOLD (pick_fresh), CAP_NO_DEMOTE all caught; decline_occmo3 bin hit.
+  P2 vs P3 (g15) byte-identical -> model's single-stage reserved pick only at
+  pick_stages<2. Semantics list for the model mirror and WA's report:
+  scratchpad g5/notes-d-func.md ("Steps 53-69"). Build locally with
+  test/rau/cg-build-j1.sh (untracked, -j 1 copy of cg-build.sh).
+  NEXT: (1) mirror the semantics into rau_core (in-flight masks on all
+  pickers incl. kill end, exits block demotes, fallback waiter by free-slot
+  order, caps mgn = V.mig + last demote + last restore, bu registered,
+  TH321 credits) and re-measure; (2) time d69 with check-ngd (<=25; fpn/cfp_v,
+  ifm|hke, fgc/fgi flags, mgn caps), list input budget pairs > 12 with senders
+  for WA, never pick a budget; (3) post to WA: the semantic rulings (kend >=
+  kv+3 relied on; pick_fresh excuses a withdrawn reservation; exits block
+  demotes; fallback waits on an in-flight/exiting victim; rm/fm/pm TH321;
+  caps count last cycle's restore) + TI row (check-kernel occmo3 -> lnorm1);
+  (4) PF-57/58 re-measure; then WI-66, CG fixes, WI-40, parent rau, PCA_LAG.
+  Bookmarks: WA 147, WI 105.
 - WA rev 142/143 (re:WI-65 (7),(8); verbatim $S/wa142-143.txt; bookmark WA 143):
   TAKE (ii): one-level static-priority grants over wants (FR>AC>PK on ooe_alloc;
   DT/FB>SF>AC>AD on syu_alloc; FN dir-1 > MG). Conditions: (a) model same in
