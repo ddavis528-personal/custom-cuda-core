@@ -76,6 +76,8 @@ module dcu_pf_st #(
   input  logic [5:0]           dist_cc08h,      // DISTANCE, 1-63
   // The running degree (the throttle's), 0-7, taken with each event in C.
   input  logic [2:0]           deg_cc10h,
+  // The trigger's lead (an event in 12, which may trigger), a cycle ahead.
+  output logic                 tl_cc12h,
   // The trigger, to the sequencer: its lines run from n0 by the stride
   // while behind end (n0 itself the first), offsets in the page that may
   // run past it either way (the sequencer bounds them).
@@ -519,6 +521,7 @@ module dcu_pf_st #(
              - ({WNX{s[3]}} & (k << 3));
   endfunction
   logic           v12_q_cc12h, tg12_q_cc12h;
+  (* keep *) logic tl_q_cc12h;   // the lead's own copy (NGD-7)
   logic [WE-1:0]  te12_q_cc12h;
   logic           v13_q_cc13h, v14_q_cc14h, v15_q_cc15h;
   (* keep *) logic [WE-1:0]  te13_q_cc13h;
@@ -543,6 +546,7 @@ module dcu_pf_st #(
   logic           dz12_q_cc12h, dd12_q_cc12h, setc12_q_cc12h;
   logic [WNX-1:0] f1_12_q_cc12h, fd1_12_q_cc12h, lim12_q_cc12h, b12_q_cc12h, bd12_q_cc12h, pd12_q_cc12h;
   wire v12_en_cc11h = v11_q_cc11h || v12_q_cc12h;
+  wire tl_en_cc11h  = v11_q_cc11h || tl_q_cc12h;
   wire f12_en_cc11h = v11_q_cc11h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
@@ -553,6 +557,14 @@ module dcu_pf_st #(
       tg12_q_cc12h <= v11_q_cc11h && tg11_q_cc11h;
     end
   end
+  // The lead's own copy (NGD-7): an event in 12 whose trigger is possible.
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) tl_q_cc12h <= 1'b0;
+    else if (tl_en_cc11h) begin
+      tl_q_cc12h <= v11_q_cc11h && tg11_q_cc11h;
+    end
+  end
+  assign tl_cc12h = tl_q_cc12h;
   always_ff @(posedge dcu_core_clk) begin
     if (f12_en_cc11h) begin
       te12_q_cc12h   <= te11_q_cc11h;

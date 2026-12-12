@@ -343,6 +343,7 @@ struct Bench {
   // past its last one's end unless C set its stride or next in between
   // (no line queued twice).
   bool endv[kNst] = {};
+  bool tlp = false;   // last cycle's tl_cc12h
   unsigned endl[kNst] = {};
 
   Bench(const char *vcd_path, bool nofwd, bool nolfwd) : m(nofwd, nolfwd) {
@@ -406,6 +407,8 @@ struct Bench {
     m.step(el, ev, use, la, clr, c, deg);
     ++checked;
     if (bool(dut->tv_cc13h) != m.tv) fail("tv_cc13h differs");
+    if (m.tv && !tlp) fail("tv_cc13h without its lead");
+    tlp = dut->tl_cc12h;
     if (bool(dut->trep_cc11h) != m.trep) fail("trep_cc11h differs");
     if (m.tv) {
       checked += 5;

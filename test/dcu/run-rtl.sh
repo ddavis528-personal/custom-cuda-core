@@ -14,6 +14,10 @@
 #            DI-204 (2), MA rev 539; next' and the trigger, MA rev 543 (A)),
 #            and its controls nofwd (the pick without the forwards) and
 #            nolfwd (next' without its forwards), which must fail
+#   dcu_pf_seq: test/dcu/pf_seq_tb.cpp, the prefetcher's sequencer (one
+#            trigger expanding, one waiting, a new one replacing it and its
+#            lines counted dropped; the page bound; MA rev 543), and its
+#            control keepw (the waiting trigger kept), which must fail
 #   dcu_pfcfg: test/dcu/pfcfg_tb.cpp, the prefetcher's registers on
 #            ccv_cru_dcu_cfg (MA rev 520, 528; MA-72 (3)) against a model of
 #            the DCU model's cfgAccess, and its control noclamp (the fields
@@ -163,6 +167,10 @@ for seed in 1 2; do
 done
 control dcu_pf_st nofwd
 control dcu_pf_st nolfwd
+for seed in 1 2; do
+  bench "dcu_pf_seq seed $seed" test/dcu/cg-build.sh dcu_pf_seq "$B/dcu_pf_seq" -- "$B/dcu_pf_seq/tb" --seed $seed
+done
+control dcu_pf_seq keepw
 for seed in 1 2; do
   bench "dcu_pfcfg seed $seed" test/dcu/cg-build.sh dcu_pfcfg "$B/dcu_pfcfg" -- "$B/dcu_pfcfg/tb" --seed $seed
 done
