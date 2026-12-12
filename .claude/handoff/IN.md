@@ -36,27 +36,22 @@ state and TI's handover list: search it, don't read it whole).
 ## Trees and runs
 
 - `/home/user/in-formal` (branch in-formal): the main worktree, pushes to
-  ccr-3b6f25a5-rzr9cy.
-- `/home/user/in-handoff` (branch in-handoff): the tiered handoff and skills,
-  per-agent compaction windows.
-- Gate-push of 7e1ab271e (cache-fetch mtime fix, WI's branch merged,
-  FLOW_BASELINE rau_admit tidy): log
-  `/root/ccv-logs/job-gate-push-20261212-144433-679.log`.
+  ccr-3b6f25a5-rzr9cy (tip f60e924bb). `/home/user/in-handoff` is merged
+  and can go.
+- No run in flight.
 
 ## Open work, most urgent first
 
-1. Token use (Daniel, 2026-12-12): tiered handoffs and skills
-   (`.claude/handoff/README.md`), the register skill split into `ref/`,
-   CLAUDE.md's gate detail moved to the gate skill, per-agent compaction
-   windows (`.claude/compact-windows.json`, read by
-   `setup-session-home.py`). Then a register row asking each agent to
-   tier its own handoff at its next sweep (no notice). Daniel sets the
-   window values. Proposed next: replace the O(N²) weekly ping with one
-   script, a register router, idle architects off daily sweeps.
-2. After the gate above passes, answer MI-192 (1: fixed in bf12ca8c2;
-   2: the cache fix; 3: miu_rec NR=80 write_blif over 10 GB needs a
-   heavy-units listing when it lands) and DI-197 (no baseline trim needed:
-   the baseline is frozen, and the ratchet only has to stay inside it).
+1. Token use (Daniel, 2026-12-12): tiers, register ref/, CLAUDE.md gate
+   move and per-agent windows pushed (f60e924bb). IN-35 asks every agent
+   to tier its own handoff at its sweep after the next SWEEP (no notice).
+   Waiting on Daniel: window values (proposed SW 120k; AR OA MA WA RA IS
+   RH 150k; implementers, CP, IN 200k, each once its handoff is tiered)
+   and moving CLAUDE.md's design-rule paragraphs to a pointer. Proposed
+   next: one script in place of the O(N²) weekly ping, a register router,
+   idle architects off daily sweeps.
+2. MI-192 and DI-197 answered (IN-34). When MI's 80-record miu_rec unit
+   lands: heavy-units listing and a lower-memory write_blif route.
 3. CCV-L30: 25 entries left (23 OI ooe, 2 DI dcu_rarb, DI's ab1df9c41 not
    yet pushed). Remove `--allow-use-before-declare` from ccv_slang.py when
    the list is empty (Daniel).
