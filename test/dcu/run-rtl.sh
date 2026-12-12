@@ -9,6 +9,10 @@
 #   dcu_pf_tin: test/dcu/pf_tin_tb.cpp, the prefetcher's train intake (a
 #            slot a bank, round robin; DI-204, DI-205), and its control
 #            fixed (a fixed-priority pick), which must fail
+#   dcu_pfcfg: test/dcu/pfcfg_tb.cpp, the prefetcher's registers on
+#            ccv_cru_dcu_cfg (MA rev 520, 528; MA-72 (3)) against a model of
+#            the DCU model's cfgAccess, and its control noclamp (the fields
+#            unclamped), which must fail
 #   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture, and its control
 #            early (the payload taken with its valid), which must fail
 #   dcu_btag: test/dcu/btag_tb.cpp, one bank's tag RFs and compare, and its
@@ -149,6 +153,10 @@ for seed in 1 2; do
   bench "dcu_pf_tin seed $seed" test/dcu/cg-build.sh dcu_pf_tin "$B/dcu_pf_tin" -- "$B/dcu_pf_tin/tb" --seed $seed
 done
 control dcu_pf_tin fixed
+for seed in 1 2; do
+  bench "dcu_pfcfg seed $seed" test/dcu/cg-build.sh dcu_pfcfg "$B/dcu_pfcfg" -- "$B/dcu_pfcfg/tb" --seed $seed
+done
+control dcu_pfcfg noclamp
 for seed in 1 2; do
   bench "dcu_wake seed $seed" test/dcu/cg-build.sh dcu_wake "$B/dcu_wake" -- "$B/dcu_wake/tb" --seed $seed
 done

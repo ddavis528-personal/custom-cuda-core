@@ -307,6 +307,22 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_pf_tin"
    }
+  },
+  {
+   "name": "dcu_pfcfg",
+   "module": "dcu_pfcfg",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_pfcfg.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_pfcfg {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_pfcfg"
+   }
   }
  ]
 }

@@ -3334,7 +3334,20 @@ uint32_t Core::cfgAccess(bool write, unsigned addr, uint32_t w) {
     case 0x00:
       p.en = fld(w, 0, 1); p.next_line = fld(w, 1, 1); p.insert_lru = fld(w, 2, 1);
       p.throttle = fld(w, 3, 1); p.promote = fld(w, 4, 1); p.train_st = fld(w, 5, 1);
+      // FREEZE holds the counters (MA rev 520): nothing counts while it is
+      // set, as dcu_pfcfg holds them. Leaving it, the base drops what the
+      // prefetcher counted meanwhile, so the counts resume from the held
+      // values (modular: a config write's restart moves counts into it).
       if (fld(w, 9, 1) && !pf_freeze_) pf_frz_ = pfCounts();
+      if (!fld(w, 9, 1) && pf_freeze_) {
+        const Pf::Counters n = pfCounts();
+        pf_base_.issued += pf_frz_.issued - n.issued;
+        pf_base_.useful += pf_frz_.useful - n.useful;
+        pf_base_.late += pf_frz_.late - n.late;
+        pf_base_.dropped += pf_frz_.dropped - n.dropped;
+        pf_base_.evicted_unused += pf_frz_.evicted_unused - n.evicted_unused;
+        pf_base_.replaced += pf_frz_.replaced - n.replaced;
+      }
       pf_freeze_ = fld(w, 9, 1);
       if (fld(w, 8, 1)) {   // CLEAR: the table, the queues and the counters
         pfRestart();   // a held prefetcher stays held: prefetches in flight still reach it
