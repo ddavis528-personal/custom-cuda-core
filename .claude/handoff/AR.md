@@ -179,7 +179,11 @@ Credit rules (TI-49):
   rung): the sender is the CRU stub's (TI's); proposed the stub plays the
   host after reset, writing CCV_DCU_PF_* through the channel once DI consumes it. Move PF-62 to
   adopted with the commit that builds it.
-- **SWEEP-5 merged (last SWEEP-n merged: 5).** Source 7c186691 (release
+- **SWEEP-7 merged (last SWEEP-n merged: 7).** Source 4d27eadc (exception
+  sweep IN-28: Yosys 0.71 / read_slang; on origin/ccr-b38c7f66-le34d0, not
+  release, so `git fetch origin` whole), merged clean 12-12 as b2ce6d948,
+  then tools/setup-toolchain.sh before the gate, per SW. Session home matches.
+- **SWEEP-5 merged.** Source 7c186691 (release
   f3e630e4), merged 12-11 as 47efc2582; the one conflict was PF-61 in
   docs/perf-register.md, settled to ONE entry (IS's cost data, AR's acquire
   and owner notes). Session home matches. SWEEP-4 (cb08321a) was ff4e642d2.
