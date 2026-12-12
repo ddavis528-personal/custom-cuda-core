@@ -162,6 +162,30 @@
       "by": "MA (MA rev 486, DI-175)",
       "date": "2026-12-06",
       "why": "dcu_mshr's fcnt_q_cc05h, straight from its flop (dcu_mshr.ngd.json: required 0), ORed across the banks here: a flop-to-flop port, arrival 0 (the DCU tab's rev 104 rule)."
+    },
+    "kl_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 536, on DI-201: dcu_rarb's ack-lane ports)",
+      "date": "2026-12-12",
+      "why": "From dcu_bctl's flops, the store's ack lane (DI-189 (6)): sal_q's and sav_q's port copies (each port straight from a (* keep *) flop of its own, since sal_q and sav_q also feed bctl's gate), srid_q and sslot_q (ports alone); arrival 0, as the tab's rows give every flop-to-flop port in DCU (rev 456). Inside they measure 8.0 (kl), 14.4 (kv), 13.0 (krid) and 14.4 (kslot), required 25."
+    },
+    "kv_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 536, on DI-201: dcu_rarb's ack-lane ports)",
+      "date": "2026-12-12",
+      "why": "From dcu_bctl's flops, the store's ack lane (DI-189 (6)): sal_q's and sav_q's port copies (each port straight from a (* keep *) flop of its own, since sal_q and sav_q also feed bctl's gate), srid_q and sslot_q (ports alone); arrival 0, as the tab's rows give every flop-to-flop port in DCU (rev 456). Inside they measure 8.0 (kl), 14.4 (kv), 13.0 (krid) and 14.4 (kslot), required 25."
+    },
+    "krid_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 536, on DI-201: dcu_rarb's ack-lane ports)",
+      "date": "2026-12-12",
+      "why": "From dcu_bctl's flops, the store's ack lane (DI-189 (6)): sal_q's and sav_q's port copies (each port straight from a (* keep *) flop of its own, since sal_q and sav_q also feed bctl's gate), srid_q and sslot_q (ports alone); arrival 0, as the tab's rows give every flop-to-flop port in DCU (rev 456). Inside they measure 8.0 (kl), 14.4 (kv), 13.0 (krid) and 14.4 (kslot), required 25."
+    },
+    "kslot_cc05h": {
+      "arrival": 0.0,
+      "by": "MA (MA rev 536, on DI-201: dcu_rarb's ack-lane ports)",
+      "date": "2026-12-12",
+      "why": "From dcu_bctl's flops, the store's ack lane (DI-189 (6)): sal_q's and sav_q's port copies (each port straight from a (* keep *) flop of its own, since sal_q and sav_q also feed bctl's gate), srid_q and sslot_q (ports alone); arrival 0, as the tab's rows give every flop-to-flop port in DCU (rev 456). Inside they measure 8.0 (kl), 14.4 (kv), 13.0 (krid) and 14.4 (kslot), required 25."
     }
   }
 }

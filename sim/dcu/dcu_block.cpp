@@ -139,8 +139,11 @@ private:
     // The RTL's forms, the defaults since MA rev 516 (DI-190 (iv)); each 0
     // form stays a comparison knob.
     c.order_set = envU("CCV_DCU_ORDER_SET", 1) != 0;   // MA rev 446 (2): the RTL's set compare
-    // MA's prefetcher (PF-62, MA-70; sim/dcu/dcu_pf.h), off by default.
-    c.pf.en = envU("CCV_DCU_PF", 0) != 0;
+    // MA's prefetcher (PF-62, MA-70; sim/dcu/dcu_pf.h), on by default since
+    // MA-71 closed (MA rev 536; DA rev 144, MA-72): the PF registers reset
+    // to this configuration, so EN resets to 1 and CCV_DCU_PF=0 is the
+    // comparison knob.
+    c.pf.en = envU("CCV_DCU_PF", 1) != 0;
     if (const char *v = std::getenv("CCV_DCU_PF_MODE")) c.pf.next_line = std::string(v) == "nl";
     c.pf.streams = envU("CCV_DCU_PF_STREAMS", c.pf.streams);
     c.pf.degree = envU("CCV_DCU_PF_DEGREE", c.pf.degree);
@@ -161,6 +164,7 @@ private:
     c.order_late = envU("CCV_DCU_ORDER_LATE", 1) != 0;   // DI-190 (A): the order compare flopped, the held lead's cycle wasted
     c.order_fifo = envU("CCV_DCU_ORDER_FIFO", 1) != 0;   // dcu_bctl's in-order hit FIFO with stores in it
     c.st_ready = envU("CCV_DCU_ST_READY", 2);            // DI-189 (5): a store lead never takes its own access
+    c.ack_resv = envU("CCV_DCU_ACK_RESV", 1) != 0;       // DI-201, MA rev 536: the RTL's ack-slot reservation
     c.notice = envU("CCV_DCU_NOTICE", c.notice) != 0;
     // Under MI's MIU model, MIU's A2 drops every other slot on a bank
     // (MA-27), so two lookups due in one bank in one cycle never happen

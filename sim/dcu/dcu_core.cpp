@@ -280,6 +280,10 @@ void Core::arrive(const Req &r0, uint64_t t) {
   ++ent_used_[b];
   if (r.op == Op::Store) ++std_used_[b];
   ++st_.lookups;
+  // DI-201 (MA rev 536): dcu_rarb reserves a store lookup's slot from its
+  // ack lane's lead, a flop, hit or not; the late and fill answers skip it
+  // at the ack's launch (the ack itself, on its own slot, takes it).
+  if (r.op == Op::Store && c_.ack_resv) kres_[t + dOff() + launchOff()][r.slot] = true;
   // A line with a miss in flight takes the request into its buffer's merge
   // list (MA-12), so it is answered from the fill, in order.
   for (auto &m : miss_)
@@ -3044,6 +3048,15 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   // order. A slot so chosen is spent either way.
   bool fill_short = false;  // a free slot handed out lacked a credit
   std::array<bool, kSlots> spent{};
+  std::array<bool, kSlots> kres{};
+  {
+    kres_.erase(kres_.begin(), kres_.lower_bound(t));
+    auto ki = kres_.find(t);
+    if (ki != kres_.end()) {
+      kres = ki->second;
+      kres_.erase(ki);
+    }
+  }
   for (auto it = late_.begin(); it != late_.end();) {
     if (it->parked) {   // a descriptor: it leaves by its re-read (above)
       ++it;
@@ -3056,7 +3069,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
     } else {
       int k = -1;
       for (unsigned j = 0; j != kSlots && k < 0; ++j)
-        if (!used[j] && !spent[j] && p.rsp_can[j]) k = int(j);
+        if (!used[j] && !spent[j] && !kres[j] && p.rsp_can[j]) k = int(j);
       if (k >= 0) {
         spent[unsigned(k)] = true;
         const bool ok = cr[unsigned(k)] > resv_[unsigned(k)];
@@ -3084,7 +3097,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
         bool any_free = false, any_can = false;
         for (unsigned k = 0; k != kSlots; ++k) {
           if ((it->bank < 0 && it->fid < 0) && k != it->slot) continue;
-          if (used[k]) continue;
+          if (used[k] || ((it->bank >= 0 || it->fid >= 0) && kres[k])) continue;
           any_free = true;
           any_can |= p.rsp_can[k];
         }

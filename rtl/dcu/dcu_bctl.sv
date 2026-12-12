@@ -705,6 +705,11 @@ module dcu_bctl #(
   logic [WST-1:0]  esti_q_cc04h [QD];
   // The store ack's lane.
   logic            sal_q_cc04h, sav_q_cc04h;
+  // The ack lane's ports, copies of sal_q and sav_q (which the gate below
+  // reads): each port straight from a flop of its own (MA rev 536 on
+  // DI-201, the arrival-0 condition of rev 456).
+  (* keep *) logic sal_p_q_cc04h;
+  (* keep *) logic sav_p_q_cc04h;
   logic [WI-1:0]   srid_q_cc04h;
   logic [WSL-1:0]  sslot_q_cc04h;
   logic [WAYS-1:0] pw2_q_cc04h;
@@ -1641,11 +1646,15 @@ module dcu_bctl #(
         av_q_cc04h <= 1'b0;
         sal_q_cc04h <= 1'b0;
         sav_q_cc04h <= 1'b0;
+        sal_p_q_cc04h <= 1'b0;
+        sav_p_q_cc04h <= 1'b0;
         hl_q_cc04h <= 1'b0;
       end else begin
         sal_q_cc04h <= st_cc03h;
+        sal_p_q_cc04h <= st_cc03h;
         hl_q_cc04h <= gn_q_cc04h && lbk_q_cc04h && v_cc03h && !drop_q_cc03h && !st_cc03h;
         sav_q_cc04h <= lq_q_cc04h && kd2_q_cc04h && hit_cc04h;
+        sav_p_q_cc04h <= lq_q_cc04h && kd2_q_cc04h && hit_cc04h;
         ow_q_cc04h <= ow_nx_cc04h;
         er_q_cc04h <= er_nx_cc04h;
         av_q_cc04h <= av_nx_cc04h;
@@ -2765,8 +2774,8 @@ module dcu_bctl #(
   assign sg_cc04h      = gqo_q_cc04h && gwko_q_cc04h;
   assign sga_cc04h     = sgao_q_cc04h;
   assign sgi_cc04h     = sgi_q_cc04h;
-  assign sal_cc04h     = sal_q_cc04h;
-  assign sav_cc04h     = sav_q_cc04h;
+  assign sal_cc04h     = sal_p_q_cc04h;
+  assign sav_cc04h     = sav_p_q_cc04h;
   assign srid_cc04h    = srid_q_cc04h;
   assign sslot_cc04h   = sslot_q_cc04h;
   assign ent_ret_cc04h = er_q_cc04h;

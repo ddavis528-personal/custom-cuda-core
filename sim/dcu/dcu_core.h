@@ -268,6 +268,7 @@ struct Config {
   bool order_late = false;   ///< DI-190 option A: a lead the order compare holds takes its D0 cycle anyway (cancelled at D1 from a flop)
   bool order_fifo = false;   ///< the RTL hit FIFO's form: only the oldest lookup or store read may go (pricing)
   unsigned st_ready = 0;     ///< a store hit's read is ready this many cycles after landing (DI-189 (5): the RTL's 2)
+  bool ack_resv = false;     ///< a store lookup's slot is held from late and fill answers at its launch, hit or not (dcu_rarb's kres, DI-201)
   std::string brk = "none";      ///< the run's negative control (--break)
 };
 
@@ -689,6 +690,7 @@ private:
   std::multimap<uint64_t, Rsp> timed_;     ///< launch cycle -> response
   std::deque<Rsp> late_;                   ///< owed, waiting for a slot's credit
   std::multimap<uint64_t, Rsp> promised_;  ///< noticed refills, at their cycle
+  std::map<uint64_t, std::array<bool, kSlots>> kres_;  ///< store lookups' slots held at their launch (ack_resv)
   std::array<unsigned, kSlots> resv_{};    ///< promises not yet sent, per slot
   std::set<std::pair<uint64_t, unsigned>> promise_at_;   ///< (cycle, slot) taken
   std::vector<Out::Notice> notices_;   ///< this cycle's
