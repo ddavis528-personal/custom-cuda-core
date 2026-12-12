@@ -160,28 +160,33 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. PI-16, the partition (docs/pca-rtl-partition.md). WA rev 150 ruled:
-   option A final (row valid at s+4, skid 2); R3, R4b, R7 and R9 accepted;
-   FET (a) (state at s+2); R5 accepted but waits on RI's idle-R control
-   (PI-17, Needs RI). All of it is in the model (sim/pca), 50 unit tests
-   (check-pca-unit's MIN still 45: tools/check-pca-unit.sh scopes the gate
-   to ALL, so raise it to 50 with the next push that runs ALL anyway), controls pca-read-after-kv, pca-kill-pipe-sends,
-   pca-write-guard-7 and pca-fet-early; R5 is behind CCV_PCA_R5=1 /
-   Config::r5, default off. pca_stats.py recounts R3, R4b and R5 (--r5,
-   default from CCV_PCA_R5). WA's checks (1000 seeds): v2c worst 80 (the
-   bound), write wait 6, kill ack 12 (14 with R5), R9 yields never two
-   running, FET s+2 moves 0 dones. Draft response: scratchpad re16-4.txt
-   (COMMIT and GATE placeholders), PI-17 draft pi17.txt, builder
-   mkrow2.py (resp|open). Post both after the gate passes; notices to
-   WA (re:PI-16) and RI (PI-17).
-   Next, in WA's order: the SECDED unit (Q3; Q15's check-cg bench with
-   kernel traffic idle/medium/high plus random data; if high < 75%, a
-   zero-word skip first, then a waiver with WA's endorsement), then
-   pca_div, then pca_eng. WA writes the tab's partition section once Q3
-   and Q8-Q11 are in; no rtl/pca before. RTL later: an assertion that an
-   instance's rdata-flop load enable is never high two cycles running,
-   mutation CCV_MUT_ECC_FIX_LATE (Q12). When RI's control lands, turn R5
-   on by default.
+1. PI-16, the partition (docs/pca-rtl-partition.md). WA rev 150 ruled
+   option A (row valid at s+4, skid 2), R3, R4b, R7, R9, FET (a) (state at
+   s+2); all pushed in 958e5a34 (SCOPED PASS 14/31). R5 behind
+   CCV_PCA_R5=1 / Config::r5, default off, waits on RI (PI-17, PI rev 36).
+   50 unit tests; check-pca-unit's MIN still 45 (that file scopes the gate
+   to ALL: raise to 50 with the next push that runs ALL anyway).
+   PI rev 35 answered re:PI-16 with every check plus Q3, Q9, Q15, and asks
+   WA to rule Q15: no zero-row skip and no waiver (PI's rec) or the skip.
+   Waiting on WA: the tab's partition section (no rtl/pca before), the Q15
+   ruling. Then, in WA's order: pca_div (Q8 copy agreement as a proved
+   property in the PCA formal harness), then pca_eng (Q10 flop deltas;
+   Q12 assertions: load enable never two cycles running, and no load while
+   a word waits for its fix, mutant CCV_MUT_ECC_FIX_LATE). When RI's
+   control lands, turn R5 on by default.
+   Q3/Q9/Q15 scratch (never commit; reuse for rtl/pca):
+   - Q3: /home/user/pca-m0/scratch-q3 (pca_ecc_slice.sv, miter.sv, *.sby;
+     PATH=tools/shim). Data miter: ABC bmc3 -F 24 on sby's
+     model/design_aiger.aig (sby's abc-pdr wrapper crashes, KeyError
+     'asserts', after writing it; run yosys-abc by hand: read_aiger; fold;
+     strash; bmc3), -DENV_AS_GUARD. Hold assertion: cvc5 k-induction
+     depth 8 with invariant pend0 == (v3&~b3)|(v4&~b4).
+   - Q15: pca-m0 rtl/pca/pca_ecc_row.sv, test/pca/tb_cg_pca_ecc_row.sv,
+     test/pca/cg-units.json, test/pca/q15/*.stim (scratchpad
+     q15/extract.py). check-cg --unit pca_ecc_row: medium 87/93%, high
+     75.0/75.0%, random 100%.
+   - Q9: SRAM addr in-side 12.9, out-side 12.1 (estimate 11); RF addr 8.7,
+     rdata launch 15.2.
 2. COMB + restore-bound patch (scratchpad pca-comb-and-bound.patch; also
    /home/user/pca-try/pca-comb-and-bound.patch.keep). It needs a SWEEP
    carrying TI's 0691569a (COMB credit_form, creditLanding, kChanCombSend;
@@ -205,6 +210,9 @@ s+3, and the event list is round 2's.
   (provisional), Q12-Q15. PI rev 34: Q4-Q7 and Q12-Q15.
 - Never TaskStop a bg-run.sh task: it kills the detached job too.
 - Pings Fri 12-11: all 16 ponged ok. Next Friday: ping again.
+- PI rev 35: re:PI-16 (all checks, Q3/Q9/Q15); PI rev 36: PI-17 (Needs
+  RI). Notices sent to WA and RI.
+- Branch tip 958e5a34 (pushed).
 - Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 771, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 149, RA 213, RI 137, WI 93, PI 34,
+  MA 500, MI 206, DI 223, DA 142, WA 150, RA 213, RI 137, WI 93, PI 36,
   SW 21, IN 17.
