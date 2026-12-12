@@ -269,6 +269,10 @@ def build():
     have = labels_in("test/formal/fv_clk_gate.sv")
     for p in cg_props:
         need(p in have, "fv_clk_gate.sv has no property %s" % p)
+    sd_props = ["clean", "single", "double"]
+    have = labels_in("test/formal/fv_secded.sv")
+    for p in sd_props + ["triple"]:
+        need(p in have, "fv_secded.sv has no property %s" % p)
     need("wake_keeps_rx" in labels_in("rtl/if/ccv_common_chk_wake.sv"), "no wake_keeps_rx")
     need("quiesced_at_end" in rd("rtl", "if", "ccv_common_chk_credit.sv"), "no quiesced_at_end")
 
@@ -595,6 +599,15 @@ model, where the clock is an input and the ICG's latch switches as it does:
   `{cg_props[4]}`, `{cg_props[5]}`, `{cg_props[6]}`.
 - **Both halves of the wake contract,** with `ccv_common_chk_wake`:
   `wake_keeps_rx` and `{cg_props[7]}`.
+
+**The SECDED code** (`test/formal/fv_secded.sv`): the encoder, a stored
+word taking up to two flips at free positions, the syndrome and the fix, at
+(72,64) and (137,128). The model has no state, so each proof is exhaustive
+over every data word and every flip of weight 0, 1 and 2:
+`{sd_props[0]}` (no false alarm), `{sd_props[1]}` (every single flip
+corrected) and `{sd_props[2]}` (every double flagged). Mutants of each
+helper must be refuted, and three flips, past the code's guarantee, must
+find a word the code does not flag.
 
 The gate itself is the ctech ICG `ccv_common_ctech_icg`, one module with a view per
 use. The views are {', '.join('`%s`' % v for v in views)}: behavioural for

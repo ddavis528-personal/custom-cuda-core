@@ -1655,6 +1655,18 @@ private:
       if (!(thr_binned >> slot & 1u)) { thr_binned |= 1ull << slot; pbin("late_cmpl_thr_wait"); }
       return late_cmpl_thr_on_;
     };
+    // MA re:MI-175 (rev 492): an on-time hit is exempt from the threshold
+    // only on a slot with no late completion waiting. Where one waits, the
+    // hit waits on the same lagged count, so it never takes the credits the
+    // late one's 4-on/4-off turn needs (TI-772's hold term). Checked at the
+    // send; hit-takes-late-turn (its control) lets the hit go.
+    uint64_t late_wait = 0;
+    for (const Q &q : to_ooe_)
+      if (!ontime_cmpl_.count(q.tid)) late_wait |= 1ull << q.slot;
+    const bool hit_steal = ctl("hit-takes-late-turn");
+    auto hitHeld = [&](unsigned slot) {
+      return late_cmpl_thr_on_ && (late_wait >> slot & 1u) && cr_hist_[slot][2] < kLateCmplThr;
+    };
     // Slots holding a kill completion that has not left: no live
     // completion leaves on them this cycle (MA-62, per slot: MA rev 488).
     uint64_t kill_hold = 0;
@@ -1664,9 +1676,13 @@ private:
             !(chan == c.miu_ooe && replayLate(it->tid)) &&
             !(chan == c.miu_rcu && records_ && (rcuSecs(it->msg) & secsNow())) &&
             !(chan == c.miu_ooe && (kill_hold >> it->slot & 1u)) &&
-            !(chan == c.miu_ooe && !ontime_cmpl_.count(it->tid) && thrHeld(it->slot))) {
+            !(chan == c.miu_ooe && !ontime_cmpl_.count(it->tid) && thrHeld(it->slot)) &&
+            !(chan == c.miu_ooe && !hit_steal && ontime_cmpl_.count(it->tid) && hitHeld(it->slot))) {
           if (chan == c.miu_ooe) {
             const bool ontime = ontime_cmpl_.erase(it->tid) != 0;
+            if (ontime && hitHeld(it->slot))
+              k_.fail("miu: an on-time hit leaves slot %u while a late completion waits there under the threshold "
+                      "(MA re:MI-175)", it->slot);
             sendCmpl(it->slot, it->msg, it->tid);
             if (!ontime) pbin("late_cmpl_sent");
           }
@@ -3277,7 +3293,9 @@ private:
   /// yield-norepick (a yielded pass is never requested again; MI-80),
   /// data-after (a record completes before its last pass's data),
   /// reask-lose (a pass dropped after DCU answered is never asked again;
-  /// MI-85), free-early (an option-B free a cycle before MA-54's; MA rev 315).
+  /// MI-85), free-early (an option-B free a cycle before MA-54's; MA rev 315),
+  /// hit-takes-late-turn (an on-time hit passes a late completion held by
+  /// the threshold on its slot; MA re:MI-175).
   bool ctl(const char *n) const {
     if (k_.brk == n) return true;
     const char *v = std::getenv("CCV_MIU_BREAK");
@@ -3449,12 +3467,14 @@ private:
     const unsigned span = j.chw == 0 ? 4u : j.chw == 1 ? 2u : 1u;
     return ((1u << span) - 1u) << j.dst_pos;
   }
-  /// MI-166..168 pricing (model-only; MA rev 484 keeps R2's yield the
-  /// default): CCV_MIU_A1_FP=1 gates later passes at A1 by footprint;
+  /// The full A1 gate is the default (Daniel's ruling (b), DA tab rev 142;
+  /// MIU tab rev 327; MA re:MI-180): later passes are gated at A1 by
+  /// footprint. CCV_MIU_A1_FP=0 is R2's yield among later passes, kept as a
+  /// parameter with its controls. MI-166..168 pricing knobs (model-only):
   /// CCV_MIU_A1_FP_FIRSTS=0 leaves first passes out of it; CCV_MIU_A1_HOLD=n
   /// holds an overlapping pass at most n cycles, then sends it (option c);
   /// CCV_MIU_A1_REASK=1 gates only re-asked passes, the known hits (option d).
-  const bool a1_fp_ = envIs("CCV_MIU_A1_FP", "1");
+  const bool a1_fp_ = !envIs("CCV_MIU_A1_FP", "0");
   const bool a1_fp_firsts_ = !envIs("CCV_MIU_A1_FP_FIRSTS", "0");
   const uint64_t a1_hold_ = [] {
     const char *v = std::getenv("CCV_MIU_A1_HOLD");
@@ -3998,7 +4018,7 @@ private:
           if (open != rate) idStall(open);
           break;
         }
-        // With CCV_MIU_A1_FP=1 (MI-166..168 pricing): a pass that overlaps is
+        // The A1 gate (default; CCV_MIU_A1_FP=0 turns it off): a pass that overlaps is
         // skipped, not a stop, so a later disjoint one may go. Control
         // pass-over-pass skips the gate, so two slotted passes share a
         // section; MIU's check below and RCU's RA-28 check catch it.

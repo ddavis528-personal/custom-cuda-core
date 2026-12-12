@@ -12,9 +12,12 @@ survives a compaction. CLAUDE.md holds the repo's rules; this holds IS's.
   summary, normative text). Notify the agents a decision affects.
 - Branch `ccr-3868632d-p8esoz` in both repos. Merge commits only, never
   rebase or force-push. Push only after a green gate. Core (OI-95, DA
-  2026-10-31): a between-sweep push takes the scoped gate
-  (`tools/gate-push.sh`, SCOPED PASS); the sweep's merge takes the full
-  clean gate (`tools/gate-push.sh --full`, PASS). Compiler: `ninja -C
+  2026-10-31; IN-18, Daniel 2026-12-11): every push, a SWEEP-n source
+  merge included, is `CCV_PUSH_BRANCHES=ccr-3868632d-p8esoz
+  tools/gate-push.sh` then `tools/gate-wait.sh <job log>` as a background
+  task (SCOPED PASS); never regen + bare verify.sh, never verify.sh
+  --changed by hand, never --full for an ordinary push (SW alone takes the
+  full gate). Compiler: `ninja -C
   build` then `tools/verify.sh`. ISA-only commits: `python3 tools/check-docs.py`, run
   unpiped (a `| tail` once hid a failure).
 - Merge rules (DA tab revs 78, 89; CP-69): merge every peer branch at the
@@ -43,9 +46,7 @@ peaks near 22 GB (cg alone 13 GB); one gate died 'No space left on device'.
 Before a full gate, if df shows under ~25 GB free: clear build/ but
 synth-cache/compiler/compiler.git, and `ccache -C` (5 GB). Kill a stuck gate
 by its process group (setsid gives it one): kill -TERM -- -<pgid>.
-The core full gate can pass 2 h, the background-task limit: start it with
-setsid nohup tools/bg-run.sh is-sweep-gate tools/gate-push.sh --full, then
-wait in 2 h slices. TI gates-detach (TI 418, 2026-11-13): never run a gate as a background task; setsid nohup ... &, watcher `while kill -0 <pid>`, TI-420 (a46afef7, 11-13): long tools now self-detach; wait with tools/gate-wait.sh <job log> as a background task (exit 3 = rerun the wait, 4 = gate killed). TI re:OA-414 (rev 429): a sweep begun before a46afef7 can push ungated; IS sweeps merge ccr-183cc441-doowtf (TI) first, gate-push.sh detaches (CCV-JOB-EXIT in its job log); its inner verify.sh runs in the foreground (CCV_DETACHED), so its push stays gated. Wait with tools/gate-wait.sh <job log>. 518cb3c3 (detach exits 5) merged 11-15 (TI 434); TI 429 warning moot. tools/heavy-units.json is TI's: on a conflict there,
+(Old, IS no longer runs a full gate: IN-18.) TI gates-detach (TI 418, 2026-11-13): never run a gate as a background task; setsid nohup ... &, watcher `while kill -0 <pid>`, TI-420 (a46afef7, 11-13): long tools now self-detach; wait with tools/gate-wait.sh <job log> as a background task (exit 3 = rerun the wait, 4 = gate killed). TI re:OA-414 (rev 429): a sweep begun before a46afef7 can push ungated; IS sweeps merge ccr-183cc441-doowtf (TI) first, gate-push.sh detaches (CCV-JOB-EXIT in its job log); its inner verify.sh runs in the foreground (CCV_DETACHED), so its push stays gated. Wait with tools/gate-wait.sh <job log>. 518cb3c3 (detach exits 5) merged 11-15 (TI 434); TI 429 warning moot. tools/heavy-units.json is TI's: on a conflict there,
 take TI's branch's version.
 
 ## Daily sweep (scheduled task trig_015FmjgTTHxM4zTcmDTMf4tG, 02:23 PT)
@@ -53,7 +54,7 @@ Register section 4 from the bookmarks below; merges in both repos under
 the rules above, gated; pings on Fridays; report in a few lines.
 
 ## Register bookmarks (revs read through)
-Conventions 24, AR 507, OA 620, IS 212, TI 755, OI 525, CP 167, DA 141, RA 210, RI 129, MA 476, MI 186, DI 210, WA 121 (tab c7e32865-f040), WI 80 (tab a6f35a42-72ad), PI 22 (tab a7a89d54-1290), SW 17 (tab 8e904ad0-1626), IN 8 (tab a6dde2ca-33a6, session_01QPk2jw3NtEVZmPabxMgFrF; not yet in roster): pass WA/WI/PI/SW node ids to register-reader.
+Conventions 24, AR 507, OA 627, IS 216, TI 762, OI 536, CP 168, DA 141, RA 210, RI 130, MA 491, MI 197, DI 219, WA 128 (tab c7e32865-f040), WI 88 (tab a6f35a42-72ad), PI 22 (tab a7a89d54-1290), SW 18 (tab 8e904ad0-1626), IN 14 (tab a6dde2ca-33a6, session_01QPk2jw3NtEVZmPabxMgFrF; in roster): pass WA/WI/PI/SW node ids to register-reader.
 RA (RCU architect, tab 9851686b-2b0a, session session_01QPk2jzLmjd3MWXjayVUy9d;
 now in the roster). RI (RCU implementation/model, tab 8e4547bc-c469) is new.
 Pings: Friday 2026-10-30 to AR, OA, TI, OI, CP; all ponged. Pings Friday 2026-11-06 sent to AR, OA, TI, OI, CP, RA, RI, RH ; all eight ponged, checked 11-07 with notice.py check. Pings Friday 2026-11-13 sent to AR, OA, TI, OI, CP, RA, RI, MA, RH (MA now in roster, session_01QPk2jyUbWA7fW9YpUwqdxk); all nine ponged 11-13, each checked with notice.py check (Saturday check done). Next pings Friday 2026-11-20.
@@ -83,6 +84,8 @@ Daily sweep runs --check; on exit 1 ask Daniel again, never reinstall unasked.
 - IN EFFECT since SWEEP-1 (SW tab rev 7: release 1a74c7d9, source 99914fa7; 12-04 merged into IS core as 97c039746, scoped gate). IS runs NO repo sweep: on each SWEEP-n notice merge its source commit (tools/sweep-merge.sh <src> <msg>) and push with tools/gate-push.sh (scoped). The daily trigger keeps the register read, pings/pongs and handoff; Daniel 12-04: "We should follow the new sweep process going forward"; trigger prompt reworded to it (core: SWEEP-n sources only, scoped gate; compiler: merge peers as before, SW does not sweep it). The decision is recorded in the TI tab (TI-714 rev 705, amendment rev 706), not the DA tab. SW bookmark 7. Was: PROCESS CHANGE (TI-714, DA decision, TI rev 705): one sweep integrator, SW. From SW's first SWEEP-n row, IS runs no repo sweep of its own: merge the source that SWEEP-n names; gate-push refuses a push lacking one of the last 2 release sources. TI-715 (DA amends TI-714 (6), TI rev 706): only TI may fall back to running the integrator sweep, never right after a shared usage-limit outage; IS never sweeps then, even if SW is silent. Until SWEEP-1 exists, sweep as before. When it does: verify the DA ruling in the DA tab, then tell Daniel the daily trigger (trig_015FmjgTTHxM4zTcmDTMf4tG) still says to merge every branch and needs his rewording; do not edit it unasked.
 - CLOSED 12-06 (O-95 below), was ISA held: AR 505 (6) / MA-68 (A) asks Format K's "Fences are emitted around every barrier" (ISA line ~1790) become bar.arrive = CTA-scope release, fence redundant. Daniel: "Hold for now" (until MA closes AR 505 (3) and (5)). IS response row .278988 (IS rev 212); AR, MA, CP notified. When MA reports both closed, take O-95 back to Daniel: AR's release-only wording, or IS's recommended one (arrive releases; a lane leaving bar.wait/bar.wait.phase acquires the phase's released stores). The ISA has no bar.sync. MA (rev 435) agrees the wait-side acquire costs the hardware nothing.
 - 12-06: O-95 DONE. Daniel (AskUserQuestion, IS session): cost "Accept, add cheaper fence to the performance register"; wording "Release + acquire (Recommended)". ISA compiler 29d1808 (check-docs PASS): new normative "Barrier memory ordering" beside Format E's barriers; Format K fence line fixed; change summary; O-95 log. Core docs/perf-register.md PF-61 (cheaper fence). Register: IS row re:AR-505/MA-68, notices AR MA CP TI OA. IS-27 set closed at that edit.
+- IN-18 (IN rev 14, Daniel 2026-12-11 per IN; not in the DA tab): push only with gate-push.sh + gate-wait. IS's daily task reworded to IN-18 (a)'s text 12-11; IS answered re:IN-18 (IS rev 216), no notice back.
+- 12-07..12-10 catch-up: register nothing for IS, no DA rulings. SWEEP-4 (release 10645daf, source cb08321a) merged via sweep-merge as de807354b (+212), RESUMED SCOPED PASS 31/31 (CCV_JOBS=2; a container restart killed the first run), pushed. Compiler FF +4 to 81d7d7d, VERIFY PASS, pushed; CP-92: snapshot carries O-95 (release a12cf22). Session-home ok. Pings Friday 12-11 to the 15 roster sessions (IN has none in the roster, so not pinged); all 15 ponged and passed notice.py check 12-11 (Saturday check done). Answered DI's ping once.
 - 12-06 sweep: register nothing for IS, no SWEEP-4, AR 505 (5) still open. New IN tab. Compiler FF ea1c4e17 +1. Session-home ok.
 - TI-764 (TI rev 754, a notice from TI): Daniel split off IN, which owns the gate and the flow. Raise gate, lint, formal, sweep or CI requests as rows for IN; interface changes stay rows for TI. DA tab has no record (still 141); recorded in TI-764 and the IN tab header (IN tab a6dde2ca-33a6).
 - SWEEP-2 (source e3c927a5, FF +255) and SWEEP-3 (source aee89824, FF +84, out of cycle: cache-fetch, SW-5, notice.py SWEEP-n) merged and pushed, scoped gates. A scoped gate spanning schema/params runs every section (~5 h). check-cg was OOM-killed at the default CCV_JOBS (SW-3): rerun with CCV_RESUME=1 CCV_JOBS=2, and start SWEEP gates with CCV_JOBS=2. SW bookmark 15.

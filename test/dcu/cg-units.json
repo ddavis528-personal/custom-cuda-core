@@ -172,6 +172,77 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_park"
    }
+  },
+  {
+   "name": "dcu_fix",
+   "module": "dcu_fix",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/common/ccv_common_secded_enc.sv",
+    "rtl/common/ccv_common_secded_fix.sv",
+    "rtl/dcu/dcu_fix.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_fix {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_fix"
+   }
+  },
+  {
+   "name": "dcu_bstd",
+   "module": "dcu_bstd",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_bstd.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_bstd {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_bstd"
+   },
+   "blackbox": {
+    "ccv_common_rf_1r1w": "rtl/macro/ccv_common_rf_1r1w.sv",
+    "ccv_common_array_cg": "rtl/clk/ccv_common_array_cg.sv"
+   }
+  },
+  {
+   "name": "dcu_bstm",
+   "module": "dcu_bstm",
+   "files": [
+    "rtl/common/ccv_common_secded_enc.sv",
+    "rtl/common/ccv_common_secded_fix.sv",
+    "rtl/dcu/dcu_bstm.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_bstm {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_bstm"
+   }
+  },
+  {
+   "name": "dcu_wake",
+   "module": "dcu_wake",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_wake.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_wake {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_wake"
+   }
   }
  ]
 }

@@ -567,30 +567,36 @@ dcu=model no-resource-cap v60=16
 dcu=model privwin priv_form=27
 dcu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=68
-miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
+miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=4
 miu=model movi-in-lane total=266
 miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=0
 miu=model ldpar@CCV_DCU_UE_INJECT=1 ue_recover=1
 miu=model privwin priv_form=10
+miu=model fet-kill-waits-exited scen=swap:1
+miu=model lnorm1-straggler demote=385
+miu=model occmo3-declined kernel=lnorm1
+miu=model dcu-ft-margin kernel=lnorm1
+dcu=model kill-cmpl at=2000
 dcu=model,miu=model transp4@CCV_DCU_ECC_INJECT=1 ce_second_answer=65
 dcu=model,miu=model vadd@CCV_DCU_UE_INJECT=1 ue_recover=1
 dcu=model,miu=model no-resource-cap v60=16
 dcu=model lnorm1-straggler demote=382
-dcu=model,miu=model lnorm1-straggler demote=384
-dcu=model slotform dcu_evict=50
-dcu=model,miu=model slotform dcu_evict=56 frame_lookups=66
+dcu=model,miu=model lnorm1-straggler demote=394
+dcu=model slotform dcu_evict=51
+dcu=model,miu=model slotform dcu_evict=57 frame_lookups=64
 dcu=model waypred dcu_wp_wrong=2
 dcu=model,miu=model waypred dcu_wp_wrong=2 l1_hit=2 l1_late=2
-miu=model fet-reset-on-kill scen=rope:11
+miu=model fet-reset-on-kill scen=rope:9
 miu=model held-wait demote=890
 dcu=model held-wait demote=890
-dcu=model,miu=model fet-reset-on-kill scen=rope:11
+dcu=model,miu=model fet-reset-on-kill scen=rope:4
 dcu=model,miu=model held-wait demote=905
 dcu=model vadd-cold-ue ue_recover=3
 dcu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 miu=model pca-kill-keeps-late env=CCV_DCU_UE_INJECT=12
+dcu=model,miu=model pca-kill-keeps-late env=CCV_DCU_UE_FATAL_AT=1600
 dcu=model,miu=model movi-in-lane total=283
-dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=2
+dcu=model,miu=model gather@CCV_MIU_DCU_IDS=16 hit_under_miss=3
 "
 impl_pins() {   # kernel key, its expectations: those under this run's models
   local key=$1 want=$2 impl k w bin out i ok p x hit
@@ -1880,9 +1886,13 @@ else
     CCV_RAU_IMPL=$r CCV_MIU_IMPL=model CCV_MIU_TLB=cold CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 60000 >"$L" 2>&1
     [ "$(field "$L" check_failures)" = 0 ] && [ "$(cover "$L" machine_check)" = 1 ] || why="$why vadd6/rau=$r"
   done
+  # FET's exited-warp ack at the kill: a UE where each implementation set
+  # reaches it, kernel:inject (IMPL_PINS keys it, MI-185 (2); under the MIU
+  # model no provswap UE 1-16 does, swap's first does).
+  fke=$(impl_pins fet-kill-waits-exited scen=provswap:1); fke=${fke#scen=}
   L="$B/kernel_mcekill_brk_fet.log"
-  CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_DCU_UE_INJECT=1 "$SKEL" --kernel build/oracle/provswap/oracle.jsonl --break fet-kill-waits-exited >"$L" 2>&1
-  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from fet' "$L" || why="$why fet-kill-waits-exited"
+  CCV_DCU_UE_INJECT=${fke#*:} CCV_OOE_CONFIG=demote_fallback=50 CCV_RAU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel "build/oracle/${fke%%:*}/oracle.jsonl" --break fet-kill-waits-exited >"$L" 2>&1
+  grep -q '^CHECK rau: the kill never completed: no ack at its epoch from fet' "$L" || why="$why fet-kill-waits-exited($fke)"
   # PCA's late rows at the kill: a moment each implementation set reaches
   # at its own UE (IMPL_PINS keys it, OI-330): its clean run counts in the
   # bins, and the control hangs it.
@@ -2072,11 +2082,13 @@ fi
 # A CE on a parked line under merges (DI-164/165, TI-763; MA rev 472):
 # coremark128 with every seventh hit a CE on both models, from the bounded
 # run's partial oracle above, capped at 50,000 cycles (the kernel does not
-# end there, so the pass is no CHECK and both bins taken, not finished):
-# dcu_park_ce_merge_reread (a merged reader re-reads the corrected line)
-# and dcu_park_ce_unmerged_drop (an unmerged waiter's answer dropped).
-# Controls, each caught by CHECKs: dcu-park-ce-merge-owed-only re-reads
-# only the owed merges, dcu-park-ce-unmerged-kept keeps the unmerged answer.
+# end there, so the pass is no CHECK and the bin taken, not finished):
+# dcu_park_ce_merge_reread (a merged reader re-reads the corrected line).
+# Control, caught by CHECKs: dcu-park-ce-merge-owed-only re-reads only the
+# owed merges. Under MIU's A1 gate (the design, MA rev 497) no kernel reaches
+# dcu_park_ce_unmerged_drop; sim/dcu/dcu_test.cpp's park-ce-unmerged-drop
+# holds it with its controls dcu-park-ce-unmerged-kept and ce-drop-keeps-pin
+# (check-dcu-unit; DI-181 to DI-184, MA rev 504/507, TI-779).
 ecco="$B/cm128-bounded/o/coremark128/oracle.jsonl"
 if [ ! -f "$ecco" ]; then
   bad "coremark128, a CE on a parked line" "no partial oracle ($ecco)"
@@ -2084,19 +2096,18 @@ else
   why=""
   L="$B/kernel_cm128_ecc7.log"
   CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 >"$L" 2>"$L.stderr"
-  mr=$(cover "$L" dcu_park_ce_merge_reread); ud=$(cover "$L" dcu_park_ce_unmerged_drop)
+  mr=$(cover "$L" dcu_park_ce_merge_reread)
   [ "$(field "$L" check_failures)" = 0 ] || why="$why check_failures=$(field "$L" check_failures)"
   [ "${mr:-0}" -gt 0 ] || why="$why dcu_park_ce_merge_reread=${mr:-none}"
-  [ "${ud:-0}" -gt 0 ] || why="$why dcu_park_ce_unmerged_drop=${ud:-none}"
   ctl=""
-  for brk in dcu-park-ce-merge-owed-only dcu-park-ce-unmerged-kept; do
+  for brk in dcu-park-ce-merge-owed-only; do
     C="$B/kernel_cm128_ecc7_$brk.log"
     CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_ECC_INJECT=7 "$SKEL" --kernel "$ecco" --cycles 50000 --break "$brk" >"$C" 2>"$C.stderr"
     n=$(field "$C" check_failures)
     if [ "${n:-0}" -gt 0 ]; then ctl="$ctl $brk=$n"; else why="$why $brk-not-caught(check_failures=${n:-none})"; fi
   done
   if [ -z "$why" ]; then
-    say "coremark128, a CE on a parked line" "PASS (50000 cycles clean, merge_reread $mr, unmerged_drop $ud; controls caught:$ctl)"
+    say "coremark128, a CE on a parked line" "PASS (50000 cycles clean, merge_reread $mr; control caught:$ctl)"
   else
     bad "coremark128, a CE on a parked line" "failed:$why"
   fi
@@ -2767,11 +2778,13 @@ env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE C
 env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_RAU_MIG_MAX=1 CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/vadd6/oracle.jsonl --cycles 400000 --break rau-mig-over-cap >"$ocmc" 2>&1
 # stream's occmo3_declined is reached under the PCA stub's restore timing: the
 # model restores sooner and no CCV_TB_LATENCY reaches it (PI-13, TI-774), and
-# the bin is RAU's, so this one run pins the stub.
-env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_PCA_IMPL=stub CCV_TB_LATENCY=1000 "$SKEL" --kernel build/oracle/stream/oracle.jsonl --cycles 400000 >"$ocs" 2>&1
+# the bin is RAU's, so this one run pins the stub. Under the MIU model stream
+# never declines; lnorm1 does (IMPL_PINS, MI-186).
+ock=$(impl_pins occmo3-declined kernel=stream); ock=${ock#kernel=}
+env -u CCV_RAU_RULE -u CCV_RAU_CONCURRENT -u CCV_RAU_MIG_MAX -u CCV_RAU_DEMOTE CCV_PCA_IMPL=stub CCV_TB_LATENCY=1000 "$SKEL" --kernel "build/oracle/$ock/oracle.jsonl" --cycles 400000 >"$ocs" 2>&1
 w=$(ok "$ocm" occmo3_by_occupancy="$(cover "$ocm" occmo3_by_occupancy)" rau_mig_overlap="$(cover "$ocm" rau_mig_overlap)")
 w1=$(ok "$ocm1" rau_mig_cap="$(cover "$ocm1" rau_mig_cap)"); [ -n "$w1" ] && w="$w migmax1:$w1"
-ws=$(ok "$ocs" occmo3_declined="$(cover "$ocs" occmo3_declined)"); [ -n "$ws" ] && w="$w stream:$ws"
+ws=$(ok "$ocs" occmo3_declined="$(cover "$ocs" occmo3_declined)"); [ -n "$ws" ] && w="$w $ock:$ws"
 for b in occmo3_by_occupancy:$ocm rau_mig_overlap:$ocm rau_mig_cap:$ocm1 occmo3_declined:$ocs; do
   [ "$(cover "${b#*:}" "${b%%:*}")" -gt 0 ] 2>/dev/null || w="$w ${b%%:*}=$(cover "${b#*:}" "${b%%:*}")"
 done
@@ -2780,7 +2793,7 @@ if [ -n "${w# }" ]; then
 elif ! grep -q "^CHECK rau: [0-9]* migrations in flight, past CCV_RAU_MIG_MAX" "$ocmc"; then
   bad "--break rau-mig-over-cap" "migrations past the cap were not caught: $(grep '^KERNEL' "$ocmc")"
 else
-  say "AR 457/DA rev 139: concurrent RAU, occmo3" "PASS (vadd6: by_occupancy=$(cover "$ocm" occmo3_by_occupancy) overlap=$(cover "$ocm" rau_mig_overlap); MIG_MAX=1: cap=$(cover "$ocm1" rau_mig_cap); stream: declined=$(cover "$ocs" occmo3_declined); rau-mig-over-cap caught)"
+  say "AR 457/DA rev 139: concurrent RAU, occmo3" "PASS (vadd6: by_occupancy=$(cover "$ocm" occmo3_by_occupancy) overlap=$(cover "$ocm" rau_mig_overlap); MIG_MAX=1: cap=$(cover "$ocm1" rau_mig_cap); $ock: declined=$(cover "$ocs" occmo3_declined); rau-mig-over-cap caught)"
 fi
 # MA-25: DCU's per-bank credits. MIU holds CCV_DCU_BANK_QDEPTH entry credits
 # and CCV_DCU_BANK_STDATA store-data credits a bank, sends a lookup only with
@@ -3005,13 +3018,16 @@ done
 # 1940 kill above: kill-cmpl-across-slots sends kill completions one a cycle
 # across all slots, as before MA rev 488, so the 27th leaves at 26;
 # kill-cmpl-late holds the first past the bound. Each must trip MIU's bound.
+# The kill's cycle per implementation set (IMPL_PINS): under the DCU model
+# 1940 sees too few completions at once, 2000 enough.
+kca=$(impl_pins kill-cmpl at=1940); kca=${kca#at=}
 for brk in kill-cmpl-across-slots kill-cmpl-late; do
   log="$B/kernel_cru-script_$brk.log"
-  CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="1940 kill 0" \
+  CCV_RAU_IMPL=model CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_MIU_BREAK=$brk CCV_CRU_SCRIPT="$kca kill 0" \
     "$SKEL" --kernel build/oracle/stream/oracle.jsonl >"$log" 2>&1
   if grep -q 'cycles after the kill landed, past CCV_MIU_KILL_CMPL_BOUND 25 (MA-62)' "$log" &&
      [ -n "$(ok "$log")" ]; then
-    say "CCV_MIU_BREAK=$brk: the kill bound caught" "PASS (stream, host kill at 1940)"
+    say "CCV_MIU_BREAK=$brk: the kill bound caught" "PASS (stream, host kill at $kca)"
   else
     bad "CCV_MIU_BREAK=$brk" "went unnoticed: $(grep '^KERNEL' "$log")"
   fi
@@ -3347,6 +3363,9 @@ for spec in dcu-fill-early:vadd4:dcu dcu-ft-margin:vadd6:dcu dcu-mshr-nomerge:ln
             dcu-wb-early:slotform:dcu dcu-wb-drop:slotform:dcu \
             dcu-st-shared:narrowadd:dcu dcu-st-dirty:rope:dcu; do
   brk=${spec%%:*}; rest=${spec#*:}; k=${rest%%:*}; set=${rest#*:}
+  # dcu-ft-margin's kernel per implementation set (IMPL_PINS, MI-185 (4)):
+  # under the MIU model vadd6 never reads a fold row in a fill's margin.
+  if [ "$brk" = dcu-ft-margin ]; then k=$(impl_pins dcu-ft-margin kernel=$k); k=${k#kernel=}; fi
   envs="CCV_DCU_IMPL=model"; [ "$set" = models ] && envs=$MODELS
   log="$B/kernel_${brk}_dcu.log"
   env $envs "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --break "$brk" >"$log" 2>&1

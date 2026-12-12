@@ -208,6 +208,7 @@ module dcu_btag #(
   logic [NRF-1:0]    rwe_cc03h;
   logic [WR-1:0]     rwa_cc03h;
   logic [NRF*WW-1:0] rwd_cc03h;
+  logic [NRF*WW-1:0] rd_cc03h;
   always_comb begin
     rwe_cc03h = we_q_cc03h | {NRF{mwe_q_cc03h}};
     rwa_cc03h = mwe_q_cc03h ? mwa_q_cc03h : twa_cc03h;
@@ -233,7 +234,6 @@ module dcu_btag #(
     .gclk   (rf_clk)
   );
 
-  logic [NRF*WW-1:0] rd_cc03h;
   for (genvar r = 0; r < NRF; r++) begin : g_rf
     ccv_common_rf_1r1w #(.W(WW), .D(1 << WR)) u_rf (
       .clk   (rf_clk),

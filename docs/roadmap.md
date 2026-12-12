@@ -19,7 +19,7 @@ stubs the OOE model needs to be exercised.**
 
 ```
     ./tools/setup-toolchain.sh   # containers are ephemeral; this restores one
-    ./tools/verify.sh            # green
+    CCV_PUSH_BRANCHES=<branch> tools/gate-push.sh   # the push (.claude/skills/gate)
 ```
 
 **RCU (2026-11-04; RA-36):** the block architecture is complete to RTL

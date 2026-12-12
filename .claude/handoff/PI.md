@@ -160,33 +160,49 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. PI-12 LANDED and merged (TI-754 f352706b, via SWEEP-3): CCV_PCA_IMPL=model
-   selects the model (stub default); gate jobs pca_unit, pca_formal; the K9
-   check-kernel line. transp4 at:760 with the model runs clean. Next: run the
-   model in both hosts toward M0 (check-sv-hosted; ask TI what M0 needs).
-1a. ue_rows DONE (7d7086cc), and since 2af8c904 the block keys every
-   Kernel::Parked record (rows, lane_pc, ue_rows) by k_.orcIdx(w), as the
-   stub does (WI-26 (1)); ue_rows made fresh at the restore's row-0 send.
-   RI-101: RI's skip is in (9b3de7d9, Hooks::ueRow) but looks up by hw id;
-   PI rev 23 + notice asks RI to use k_.orcIdx(w). Watch for RI's answer.
-1b. RA 210 kill-ack margin, first pass DONE (12-10, pca-try, logs in the
-   scratchpad's k1b): the 6 machine-check-kill cases + transp4 at:760, at
-   idle_r_k 0/2/4, all clean after 2af8c904; max_kill_ack 2 (K0, K4), 7
-   (swap K2) vs 28. These kills mostly miss a restore in flight, so RA 210's
-   worst (kill mid-restore under R contention, K=4, est. ~21+hop+ack) is not
-   provoked yet: needs a kill timed into a restore (a CRU script kill or
-   CCV_DCU_UE_FATAL_AT at a restore's cycle). Raise to WA/RA only if near 28.
-2. Closed PI-2, PI-9, PI-11 (PI rev 14). Open: PI-1, PI-4, PI-5 (TI),
-   PI-6..PI-8, PI-10 (answered; close once implemented), PI-12.
-   pca-spec.md snapshot is at PCA tab rev 89 (WA refreshed it).
-3. Shared stats script (L7; read WA rev 81's L7 first), random bench (K10)
-   once TI's check-pca-unit exists, pca-interleave control.
-4. Phase 2 (WA's partition): rtl/pca, test/pca/pca_env_chk.sv, retarget
-   test/pca/lockstep.py, evmon.py (from test/rcu, retargeted: no rtl/rcu), the proofs; report depths early (SECDED row path,
-   row address, div RF read).
-5. Trial worktree /home/user/pca-try (never commit from it):
-   build/try/sweep.sh (69 kernels) and stress.sh (11 forced runs). At s+3:
-   all clean; swap +0.46%, t4_at760 +0.61% (bank_stall 33, wait 6),
-   skeleton cmd->done 44. Unit table (pca-test --table): REG_LATE R idle
-   49/85, 45/45; K=4 77/144, 73/80; COMB 44/76, 40/40; K=4 76/143, 72/80;
-   kill ack worst 10 lone, 14 at K=4, bound 28.
+1. M0 (pca-impl.md section 6), PI-13. PI's side done: check-kernel with
+   CCV_PCA_IMPL=model 439 pass; the stub's controls in the model (872bef6a,
+   0a20d15a, 349f92e0, pushed SCOPED PASS); check-sv-hosted 90/90 with the
+   model. Waiting on TI (TI-774): pca-place grep to allow the "cycle T: "
+   prefix; stream occmo3 pinned to the stub; the tab's four controls in
+   main.cpp's --break whitelist (pca-early-done, pca-ecc-off,
+   pca-kill-early-ack, pca-interleave; pca-try's main.cpp has the trial
+   edit, never copy it); then makePca's default flips to the model.
+2. Next commit (from pca-try, now in main): pca-interleave control,
+   random bench K10 (200 seeds x 3000 cycles, nine bins, RAU's order for
+   every demotion per WA rev 133), relaunch_at_ack +
+   control_relaunch_rows_early (PI-14, E14 in test-plan.md), pca-test
+   --rows / --seed, L7 stats (test/pca/pca_stats.py, run-stats.sh: 48
+   runs match at STEP 7, 3 controls caught), MIN 43. 43 tests.
+3. Register rows after that push (PI tab responses): re:PI-13 (WA rev 133)
+   (2) per-row cycles + formulas + OOE's K=4 (OA 590), Needs WA;
+   re:PI-14 (2) test/control/E14 FYI; IN: run-stats.sh into the gate
+   (after skel+kernel, ~1 min); TI FYI: SV host writes no CCV_PCA_STATS
+   (dpi_host leaks Host; stats in the block destructor).
+   Per-row (pca-test --rows), valid->credit: K=4 COMB back-to-back 72/72/80
+   (restore 3's row 0 waits behind the previous 4 rows), R idle 40;
+   REG_LATE K=4 73/73/80, R idle 45. Lone: 16*max(K,loop/F)+loop; queued:
+   16*max(K,loop/F)+max(loop,F*K); F=4, loop 8 COMB/9 REG_LATE. A demotion
+   beside leaves the restore unchanged in PCA's bench (done +67 K=4,
+   +36/+34 R idle; bank_stall 5/17/15); whether RCU shares R2-free cycles
+   between restore writes and demotion reads is RA/RI's.
+4. Watch: WA deriving CCV_PCA_RESTORE_BOUND (80 per restore, TI-703); WI
+   asserting RAU's order (rcu t, fet t+1, pca t+2; R hold 0).
+5. PI-8 (6) closes when IN's SECDED proof (e93106e7) arrives via a SWEEP.
+6. Phase 2 RTL once WA's partition lands: rtl/pca, test/pca/pca_env_chk.sv,
+   lock-step layers (test/rcu/lockstep.py, evmon.py retargeted), the
+   proofs; report depths early (SECDED row path, row address, div RF read).
+   The stats script's second host is PCA's RTL wrapper's port dump.
+7. pca-try (never commit from it): build/try/sweep.sh, stress.sh; scratchpad
+   l7/, p14/. RA 210 kill ack done (271 kill-mid-restore runs clean, ack
+   6-7; unit worst 14 at K=4 vs 28).
+
+## Register state (12-11)
+- PI rev 27: re:PI-13, re:PI-14 P1-P4, re:TI-774/IN-21; notices delivered.
+- WA rev 133: re:PI-14 (2) rules R as an order (RAU sends PCA's command
+  within 2 of RCU's/FET's), PI to add the directed relaunch test + control
+  and keep the bench in order; re:PI-13 (2) asks per-row cycles, a
+  demotion beside, and OOE's largest K. Both done in item 2/3, unanswered.
+- IN-21: MIN is PI's line in tools/check-pca-unit.sh.
+- RI-103: RCU's last killed row decided K+1, valid K+2.
+- Bookmarks: WA 133, TI 764, IN 17, RI 136, PI 27.

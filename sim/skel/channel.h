@@ -231,6 +231,9 @@ public:
   /// credit_form; RI-104). Set once, when the slot is built.
   void combSend() { comb_ = true; }
   bool comb() const { return comb_; }
+  /// A credit lands this cycle (PI-15): a COMB sender's core counts the
+  /// credits it holds plus this one, which canSend() cannot give it.
+  bool creditLanding() const { return s_.src().cur.credit; }
 
   /// The channel's declared credit exemption (schema credit_exempt; AR 436,
   /// TI-619): payload bits [lsb +: width] equal to `value`. Set once, when

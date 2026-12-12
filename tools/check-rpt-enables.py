@@ -32,6 +32,8 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import ccv_slang as slang  # noqa: E402
 CONFIGS = [  # (stages, boundary, dst_end, slots, width, lead mask, trace)
     (1, 0, 0, 1, 8, 0x0, False),
     (3, 0, 0, 1, 12, 0x0, True),
@@ -52,12 +54,15 @@ def bnd_first(stages, boundary, dst_end):
 
 def netlist(path, stages, boundary, dst_end, slots, width, lead, trace, tmp):
     out = os.path.join(tmp, "rpt.json")
-    d = "-DCCV_TRACE " if trace else ""
-    script = ("read_verilog -sv -formal %s-Irtl/include -Irtl/generated "
-              "rtl/ccv_assert_pkg.sv %s; chparam -set STAGES %d -set BOUNDARY %d "
-              "-set DST_END %d -set SLOTS %d -set PAYLOAD_W %d -set LEAD_MASK %d "
-              "ccv_common_rpt; hierarchy -top ccv_common_rpt; proc; opt; write_json %s"
-              % (d, path, stages, boundary, dst_end, slots, width, lead, out))
+    # The read every flow makes (tools/ccv_slang.py): read_slang, the
+    # parameters given at elaboration.
+    read = slang.read_cmd(
+        ["rtl/ccv_assert_pkg.sv", path], "ccv_common_rpt",
+        {"STAGES": stages, "BOUNDARY": boundary, "DST_END": dst_end, "SLOTS": slots,
+         "PAYLOAD_W": width, "LEAD_MASK": lead},
+        ["CCV_TRACE"] if trace else [])
+    script = ("%s; hierarchy -top ccv_common_rpt; proc; opt; write_json %s"
+              % (read, out))
     r = subprocess.run(["yosys", "-q", "-p", script], cwd=ROOT,
                        capture_output=True, text=True)
     if r.returncode:
