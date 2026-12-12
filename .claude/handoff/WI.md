@@ -28,7 +28,29 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Read register rows via `register-reader`; red gates via `gate-triage`.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
-## Next, in order (newest first; WI tab rev 113, WA rev 162)
+## Next, in order (newest first; WI tab rev 115, WA rev 164)
+- Task #25, WA re:WI-67 (2) rev 163 + re:WI-68 rev 164: step 85 accepted
+  if each reader has a structural argument (step 87, comments), formal
+  proof of ifp_* and a control mutant (step 86, CCV_MUT_AC_ON_FREE caught
+  by ifp_cap in run-rtl). Whole-unit formal OOMs (WI-68), so the method is
+  compositional (WA 164): (a) each cut decision vector is constrained only by
+  its (A) lemma, and (A) is proved from an unconstrained state; (b) the input
+  contracts are bench assertions listed with the sender's owner (C1 drained
+  RCU/RI, C3 mig done migration path/PI, C4 admission rau_admit/WI), and no
+  assumption names rau_ctx state; (c) covers per take kind and two kinds
+  in flight, plus a false-assumption control (htm setting cfp+cap: the
+  mutant must fail (B)); (d) (A)/(B) go into the formal flow via an IN row,
+  with memory and time measured, and (C) is a gate negative control; (e) the
+  scope is ifp_* only.
+  Step 88 (mkp): module rau_ctx_in_chk (trackers dmo/mdo/mdir/admm, the
+  contracts in_drained_owed / in_migdone_owed / in_admit_free; RAU_CTX_IN
+  assumes under RAU_CTX_FV), off while rst_n is low (a reset cuts a lead's
+  payload at a bench segment end); run-rtl controls CCV_MUT_TB_DRAINED_TWICE,
+  CCV_MUT_TB_MIGDONE_TWICE, CCV_MUT_TB_ADMIT_BUSY (bench-side). Next: the formal harness
+  test/rau/run-formal.sh (Yosys -> AIGER -> abc pdr, $S/f1/mk.sh), the
+  covers, the control, measure it, an IN row, and the reply to WA.
+- TI-789/790 (stub RAU barrier demote, whole-CTA admission): info only.
+## Earlier (WI tab rev 113, WA rev 162)
 - 0cb1f93bf: steps 80-85 (mkp.py) + bench bind aim. WI-67 raised the ifmn
   loop; WA re:WI-67 rev 162: (a) refused, (c) first, (b) fallback (price at
   TB 800/1000/1200 + S1/cm32/cm128/atomkill, +2%/0.3%). (c) done: step 84

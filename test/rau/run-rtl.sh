@@ -136,6 +136,10 @@ mutant_assert rau_ctx CCV_MUT_NO_RESERVE rsv_rows      # re:WI-65 (4): a demotio
 mutant_assert rau_ctx CCV_MUT_FB_EXIT_FOREVER fb_live   # re:WI-65 (14) (2): a fallback never waits on its victim for good
 mutant_assert rau_ctx CCV_MUT_BATCH_REBUILD head_stable   # re:WI-65 (16): a new batch every cycle moves a waiting head
 mutant_assert rau_ctx CCV_MUT_AC_ON_FREE ifp_cap   # re:WI-67 (2): the activate set meets a free in flight; the pruned decode is caught
+# the input contracts' controls (WA re:WI-68 (b)): the bench breaks each one
+mutant_assert rau_ctx CCV_MUT_TB_DRAINED_TWICE in_drained_owed
+mutant_assert rau_ctx CCV_MUT_TB_MIGDONE_TWICE in_migdone_owed
+mutant_assert rau_ctx CCV_MUT_TB_ADMIT_BUSY in_admit_free
 mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): the newest senior heads; the bench's join order fails it
 mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, the head's order less those in flight; step 77's order lags it
 mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)

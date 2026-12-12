@@ -475,7 +475,7 @@ module rau_ctx #(
   // at t-1 and had no event of its own at t, so only a take, a kill or an
   // admission at t can move it, and only under these input contracts:
   //   C1 a drained only for a context with its demote sent, once (RCU, RI)
-  //   C2 an exit only for a live context, once (RCU, RI)
+  //   (no C2: the RTL takes an exit only in ACTIVE or DEMOTING)
   //   C3 one migration done per command, of its direction (the migration path, PI)
   //   C4 an admission only into a free context (rau_admit, WI)
   // Flag states (the model's): free-pending in ACTIVE or PARKING (never with
@@ -966,7 +966,7 @@ module rau_ctx #(
   logic [NP-1:0] lpl_q_ca02h;
   // free-pending meets a free only: the demote checks fpn now (tad, fbbad);
   // free-pending is set by an exit in ACTIVE, a refused drained in DEMOTED-
-  // EXITED, a dir-0 done in PARKING with no bind- or dir-0-pending (C1-C3),
+  // EXITED, a dir-0 done in PARKING with no bind- or dir-0-pending (C1, C3),
   // none of which an activate (RESTORING), pick (QUEUED, PARKED), bind or dir-0
   // source (PARKING with bind- or dir-0-pending) can take
   wire [NW-1:0] cfpx_ca02h = cfp_v_D_ca02h & ~imfr_ca02h;
@@ -2046,7 +2046,76 @@ module rau_ctx #(
                         (pmo_fn_ca02h > 8'($countones(pmo_fh_ca02h)));
   `CCV_ASSERT(pca_mig_order, !pmo_late_ca02h)
 `endif
+`ifndef SYNTHESIS
+  rau_ctx_in_chk #(.NW(NW), .WW(WW)) u_in_chk (
+    .clk(rau_core_clk), .rst_n(rst_n),
+    .dmv_ca02h(dmv_ca02h), .dmw_ca03h(dmw_ca03h),
+    .rmv_ca02h(rmv_ca02h), .rmd_ca03h(rmd_ca03h), .rmw_ca03h(rmw_ca03h),
+    .drv_ca00h(drv_ca00h), .drw_ca01h(drw_ca01h),
+    .mdv_ca00h(mdv_ca00h), .mdw_ca01h(mdw_ca01h), .mdd_ca01h(mdd_ca01h),
+    .adm_v_ca01h(adm_v_ca01h), .adm_m_ca01h(adm_m_ca01h), .cfree_ca02h(cfree_ca02h));
+`endif
 endmodule
 
 `undef CCV_CLK
 `undef CCV_RST
+
+`ifndef SYNTHESIS
+`ifdef RAU_CTX_FV
+  `define RAU_CTX_IN assume   // the formal harness: the senders' guarantees are givens
+`else
+  `define RAU_CTX_IN assert   // every bench and the SV-hosted run: a sender that breaks one fails
+`endif
+// rau_ctx's input contracts (WA re:WI-67 (2), re:WI-68 (b)), from its ports
+// alone. Owners of the sending side: the drained RCU (RI), the migration done
+// the migration path (PI), the admission rau_admit (WI).
+//   in_drained_owed  C1: a drained only for a context whose demote rau_ctx sent
+//                    and no drained has answered yet
+//   in_migdone_owed  C3: a migration done only for a context with an rcu_mig
+//                    command outstanding, in that command's direction
+//   in_admit_free    C4: an admission only into contexts cfree shows free, less
+//                    last cycle's admission (cfree lags it a cycle)
+module rau_ctx_in_chk #(parameter int NW = 32, parameter int WW = 5) (
+  input logic          clk,
+  input logic          rst_n,
+  input logic          dmv_ca02h,
+  input logic [WW-1:0] dmw_ca03h,
+  input logic          rmv_ca02h,
+  input logic          rmd_ca03h,
+  input logic [WW-1:0] rmw_ca03h,
+  input logic          drv_ca00h,
+  input logic [WW-1:0] drw_ca01h,
+  input logic          mdv_ca00h,
+  input logic [WW-1:0] mdw_ca01h,
+  input logic          mdd_ca01h,
+  input logic          adm_v_ca01h,
+  input logic [NW-1:0] adm_m_ca01h,
+  input logic [NW-1:0] cfree_ca02h
+);
+  logic          rst_q, dmv_q, rmv_q, drv_q, mdv_q;
+  logic [NW-1:0] dmo_q, mdo_q, mdir_q, admm_q;
+  always_ff @(posedge clk) begin
+    rst_q <= !rst_n;
+    if (rst_q) begin
+      dmv_q <= 1'b0; rmv_q <= 1'b0; drv_q <= 1'b0; mdv_q <= 1'b0;
+      dmo_q <= '0; mdo_q <= '0; mdir_q <= '0; admm_q <= '0;
+    end else begin
+      dmv_q <= dmv_ca02h; rmv_q <= rmv_ca02h; drv_q <= drv_ca00h; mdv_q <= mdv_ca00h;
+      admm_q <= adm_v_ca01h ? adm_m_ca01h : '0;
+      for (int c = 0; c < NW; c++) begin
+        if (drv_q && drw_ca01h == WW'(c)) dmo_q[c] <= 1'b0;
+        if (dmv_q && dmw_ca03h == WW'(c)) dmo_q[c] <= 1'b1;
+        if (mdv_q && mdw_ca01h == WW'(c)) mdo_q[c] <= 1'b0;
+        if (rmv_q && rmw_ca03h == WW'(c)) begin mdo_q[c] <= 1'b1; mdir_q[c] <= rmd_ca03h; end
+      end
+    end
+  end
+  // off from rst_n itself as well: a reset cuts a lead's payload (the sender
+  // is reset with rau_ctx), and rau_ctx's own state is cleared after it
+  wire chk_off = rst_q || !rst_n;
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_drained_owed, !drv_q || dmo_q[drw_ca01h])
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_migdone_owed, !mdv_q || (mdo_q[mdw_ca01h] && mdir_q[mdw_ca01h] == mdd_ca01h))
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_free, !adm_v_ca01h || ((adm_m_ca01h & ~(cfree_ca02h & ~admm_q)) == '0))
+endmodule
+`undef RAU_CTX_IN
+`endif

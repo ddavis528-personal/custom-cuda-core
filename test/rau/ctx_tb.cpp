@@ -1170,10 +1170,16 @@ struct World {
     if (o.dm) {
       const unsigned w = o.dm_w;
       q[0][slot_at(busy[1], c + 4 + (slow ? 30 + pick(60) : pick(12)))] = {w, p(12)};
+#ifdef CCV_MUT_TB_DRAINED_TWICE   // control for in_drained_owed (C1): a second drained, unasked
+      q[0][slot_at(busy[1], c + 20 + pick(12))] = {w, p(12)};
+#endif
       q[2][slot_at(busy[3], c + 2 + pick(14))] = {w, false};
       q[3][slot_at(busy[4], c + 2 + pick(24))] = {w, false};
     }
     if (o.mg) q[1][slot_at(busy[2], c + 4 + pick(12))] = {o.mg_w, o.mg_d};
+#ifdef CCV_MUT_TB_MIGDONE_TWICE   // control for in_migdone_owed (C3): a second done per command
+    if (o.mg) q[1][slot_at(busy[2], c + 20 + pick(12))] = {o.mg_w, o.mg_d};
+#endif
   }
   // the takes OOE, PCA, SYU and MIU send: decided at the lead, from M(lead)
   struct Tk { unsigned w; bool b; };
@@ -1199,10 +1205,14 @@ struct World {
       const Ctx &x = m.c[t.w];
       bool ok = !gone(t.w);
       if (k == 0) {
+#ifndef CCV_MUT_TB_DRAINED_TWICE
         ok = ok && (x.st == D || x.st == DX);
+#endif
         if (x.st == DX || (in.st && in.ex && in.stw == t.w)) t.b = true;   // OOE refuses after an exit
       }
+#ifndef CCV_MUT_TB_MIGDONE_TWICE
       if (k == 1) ok = ok && (t.b ? x.st == R && !x.ap : x.st == PK && !x.bp && !x.d0);
+#endif
       if (!ok) { q[k].erase(it); continue; }
       if (k == 0) in.drv = true;
       if (k == 1) in.mdv = true;
@@ -1315,6 +1325,13 @@ struct World {
         for (unsigned w = 0; w < kNW; ++w) if ((fr >> w) & 1u) f.push_back(w);
         std::shuffle(f.begin(), f.end(), rng);
         for (unsigned k = 0; k < nw; ++k) mask |= 1u << f[k];
+#ifdef CCV_MUT_TB_ADMIT_BUSY   // control for in_admit_free (C4): a context in use admitted
+        if (p(20) && fr != ~0u) {
+          unsigned u = pick(kNW);
+          while ((fr >> u) & 1u) u = (u + 1) % kNW;
+          mask = (mask & ~(1u << f[0])) | (1u << u);
+        }
+#endif
         exited &= ~mask;
         last_av = c + 1;
         const unsigned sb = pick(1024), sl = p(15) ? sb : sb + 1 + pick(1024 - sb);
