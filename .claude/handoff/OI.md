@@ -11,32 +11,20 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    24.7, NOT yet on origin/ccr-58815650-0ch1hh as of last check) and rau_admit (fixed, 23.5).
    When 86a66d777 lands: merge it into wt-pf55, lint, setup-toolchain.sh if needed, gate-push per IN-18.
    Then IN rows: check-ooe-unit list 98->101; IN-25 after depth.sh. (COMPAT=[] row no longer needed.)
-2. L1 (OA-645) in $S/wt-oa640, UNCOMMITTED as of writing: RS two-stage late count (8-entry partial
-   sums plr/pcr/plm/pcm registered on ps_en, then sum + max(conf-F,0) into flr/flm on lt_en), late hold
-   lf = free & ~conf into tk_nx, lhv flop in rcu_en/miu_en, rsf_l |= psv. Model: rs_late_lag default 1;
-   rs_lhold_ (non-prompt frees only) feeds rs_prev_late_; ALLOCATOR (ooe_core.cpp ~1695) now skips
-   rs_prev_late_ (before, the knob only changed counts: RH's 0.000% priced counts only; the hold only
-   changes which entry, not how many); RenEvents rs_late_prev = prev2 under lag; rs_tb late check uses pm.
-   ooe_test: TI-24 drained check skips pc_kept (latent harness bug, failed at lag 0 seed 53 too); N-b soak
-   and testCogrant pin rs_late_lag=0 (schedule-tuned, beside sq_free_late=false; OI-350 dips).
-   cfnow (ooe_core.cpp ~1745) now counts a timed wake due this cycle as final (fin = late ||
-   (!on_completion && now+skew >= late_at)): the model squashes before advanceWakes raises it, while
-   RTL cfin is up; this fixed the trio mismatch (and its no-force/no-hold controls). rencred uses
-   rs_late_mid. testMapWait runs seed 91 at rs_late_lag 0 (no seed in 800 drops a waiting map at a
-   kill under lag 1; ratmap kill-map-send still caught). L1DBG debug removed; lint clean.
-   cf_fin also carries that squash-time final bit (rsFree sets it; confirmPass ORs), so rs/rnrs
-   benches drive cfin as ooe_wake would. testSlotRandom's launch skips warp ids another slot holds
-   (map-scan seed 173 "demote of warp 7 in state 4", pre-existing harness bug). Suite PASS; rs PASS;
-   l1-rtl4 full run-rtl PASS (every control caught). Commits 9ea60ed10 (L1) + a182b22d2 (el/wr2
-   enables split, CG-2 8.6->8.0) on oi-oa640-wip. ooe_rs ngd 22.1 w/o fanout (32.3 with, rc 0), cg rc 0.
-   OI-364 (rev 560) to OA, notified: reprice the allocator hold with RH? L1 DONE; push rides after pf55.
-   NEXT: fix remaining benches, commit, check-ngd ooe_rs (was 45.7 from the late count), check-cg rs.
+2. oa640 ($S/wt-oa640, oi-oa640-wip): L1 done (9ea60ed10, a182b22d2). OA 646 (b): 7349580b5 (rs below()
+   Kogge-Stone; sched g_fcp: fcpk_cq04h one reg per 8 RCU entries, feedback.json + trio no-force updated),
+   f431fd326 (rs row clears via slots()), 3bae81c85 (rs slot_o inverted copy tso_n, NGD-7 tq gone).
+   Full run-rtl PASS (controls caught), rs bench PASS, cg rc 0 rs+sched. NGD now: rs ff 29.9 (cap 27.05),
+   grp_dep 26.0 (25.85), sqf 27.2; sched ff 27.0 ok, NGD-3 res 30.9/cidx 28.4/siss 28.4/sslot 28.7 over caps,
+   vel 28.5 (target 25); select in-out 27.7 (target 26.7). OI-366 (rev 562) to OA, notified: asks
+   direction: (A) registered rs pick (+1 free-to-allocate, rs_free_lag, RH prices) or DA budget;
+   (B) select request copies / registered request. Do not push oa640 until under caps. Await OA.
 3. OI-363 written (rev 559) to OA, notified: (c) rename 23.8 carry-select, ren2 24.3, Rename flops
    2314; L1 priced; (b) sched 28.1 over caps -> asked budgets/direction. Await OA.
    Merged-tree numbers came from $S/wt-mb (oi-merged-b = pf55 + SWEEP-7 + oa640 + rau fix).
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Next OI id OI-365. OI tab rev 560.
+   Next OI id OI-367. OI tab rev 562.
 
 ## Working rules
 - User is DA (Daniel). Continue OOE RTL until blocked; ask only at key decisions. Long perf runs
@@ -74,8 +62,9 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 ## Daily sweep (scheduled task trig_01RHTzEomNoTP7mgfQxaNkmm)
 Read tabs since bookmarks (register-reader), answer OI Needs, merge the newest SWEEP-n source,
 gate-push + gate-wait; `python3 tools/setup-session-home.py --check`; pings Friday, pong check
-Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok.
+Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok. Sweep 12-12 done: no SWEEP-8; settings check ok;
+TI-785 notes OOE V-64 restore-allocate 6-8 > 5 under CCV_RAU_CONCURRENT (OA 605 (4)), not gated: later.
 
 ## Register bookmarks
-OA 646, TI 766, AR 508, MA 500, DA 142, RA 213, MI 215, DI 223, WA 136, OI 560, WI 93, RI 136,
-SW 25, IN 20, PI 28 (IN tab a6dde2ca-33a6).
+OA 648, TI 775, AR 513, MA 529, DA 144, RA 213, MI 215, DI 245, WA 161, OI 561, WI 112, RI 138,
+SW 25, IN 26, PI 41 (IN tab a6dde2ca-33a6).
