@@ -148,7 +148,7 @@ every channel for 2000 cycles, through the same wiring and the same checker
 bank:
 
 ```
-SKEL cycles=2000 blocks=45 chan_types=67 chan_insts=129 slots=191 sent=234839 received=234839 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=0 cor_late=0 credits_home=191 idle_slots=0 violations=0
+SKEL cycles=2000 blocks=45 chan_types=67 chan_insts=129 slots=191 sent=234656 received=234656 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=0 cor_late=0 credits_home=191 idle_slots=0 violations=0
 ```
 
 ## 5. One channel, from the schema down
@@ -434,11 +434,11 @@ check:
 
 ```
 [20000] %Error: ccv_common_chk_credit.sv:366: Assertion failed in bank.ccv_common_chk_bank.u_fet_dec_instr_s7: CCV quiesced_at_end failed: 3 message(s) never credited back
-SKEL cycles=2000 blocks=45 chan_types=67 chan_insts=129 slots=191 sent=223175 received=223175 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=54 cor_late=0 credits_home=173 idle_slots=0 violations=39
+SKEL cycles=2000 blocks=45 chan_types=67 chan_insts=129 slots=191 sent=223812 received=223812 mismatches=0 tid_mismatches=0 class_violations=0 class_violation_channels=0 overflows=0 credit_leaks=53 cor_late=0 credits_home=173 idle_slots=0 violations=28
 ```
 
 The C++ receivers count the same leak from their side:
-`credit_leaks=54`, and only
+`credit_leaks=53`, and only
 173 of 191 slots have all
 their credits home at the end.
 
@@ -528,4 +528,4 @@ ID:
 Stage 4 replaces the stubs, block by block, with RTL written against the
 ports, the checkers and the clock gate already in place.
 
-<!-- walkthrough inputs: 33f10c6cc2b9bec7 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
+<!-- walkthrough inputs: 524ed62880ba86f1 (tools/gen-walkthrough.py --check-inputs; tools/regen.sh rewrites it) -->
