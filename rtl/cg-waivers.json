@@ -364,6 +364,39 @@
   },
   {
    "module": "dcu_bctl",
+   "rule": "CG-1",
+   "target": "pk_q_cc02h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "why": "The lowest request slot whose lead names this bank (SLOTS = 4 flops, one-hot), captured at H+2 from the request lead (rv_cc01h, lsb_cc01h, inputs at H+1): the pick itself, read by the D0 hit path. A lead's capture: its only enable would be the lead's own valid, an input (CG-5), and the pick changes with every request to the bank. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+   "by": "DI (dcu_bctl's owner; its allowance is full, 104 of 104.9 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+   "date": "2026-12-12"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-1",
+   "target": "pks_q_cc02h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "why": "The lowest request slot whose lead names this bank (SLOTS = 4 flops, one-hot), captured at H+2 from the request lead (rv_cc01h, lsb_cc01h, inputs at H+1): its kept copy that selects the set alone (the set path through the fold table's 64:1 row select, D0's longest). A lead's capture: its only enable would be the lead's own valid, an input (CG-5), and the pick changes with every request to the bank. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+   "by": "DI (dcu_bctl's owner; its allowance is full, 104 of 104.9 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+   "date": "2026-12-12"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-1",
+   "target": "pkt_q_cc02h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "why": "The lowest request slot whose lead names this bank (SLOTS = 4 flops, one-hot), captured at H+2 from the request lead (rv_cc01h, lsb_cc01h, inputs at H+1): its kept copy for the fold row's upper ways. A lead's capture: its only enable would be the lead's own valid, an input (CG-5), and the pick changes with every request to the bank. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+   "by": "DI (dcu_bctl's owner; its allowance is full, 104 of 104.9 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+   "date": "2026-12-12"
+  },
+  {
+   "module": "dcu_bctl",
    "rule": "CG-4",
    "target": "yd_q_cc04h",
    "max_flops": 4,
