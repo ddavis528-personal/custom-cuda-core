@@ -38,6 +38,9 @@
 // clearing: a valid row that kept a freed entry's bit differs. Every valid
 // entry's kind and class (ooe_wake's, OA re:OI-104) are compared with what
 // its allocation drove; control no-kind drives none, and must be caught.
+// Control first-cycle-issue grants, to the issue register, an entry
+// allocated at the last edge, whose payload (a cycle after its request,
+// OA-643 (A)) has not landed: pay_landed must catch it.
 //
 // C9h (OA rev 372; the model's cmpl_split 8): an entry an L1 hit's
 // confirmation frees stays off rename's row mask, so a row allocated at
@@ -118,6 +121,8 @@ constexpr unsigned MT = 6;   // the model's rob_tag index bits (ccv::prov::kWRob
 std::unique_ptr<VerilatedContext> ctx;
 std::unique_ptr<Vooe_rs> dut;
 std::string control;
+// Each port's payload, driven a cycle after its request (OA-643 (A)).
+std::vector<uint8_t> pay_pend;
 uint64_t current = 0;
 std::vector<uint8_t> hcol;        // the column flags' reference
 std::vector<uint8_t> kref;        // each entry's kind and class as allocated: the reference
@@ -328,6 +333,8 @@ void hook(const Core &c) {
     clearAll(dut->sqf_cq01h, N);
     clearAll(dut->msd_cq01h, N);
     clearAll(dut->cfin_cq01h, N);
+    clearAll(dut->pay_cq02h, P * PW);
+    pay_pend.assign(P * PW, 0);
     driveLeads(nullptr, nullptr);
     clearAll(dut->cmpl_idx_cq00h, NCL * W);
     dut->ooe_rst_r00h = 1;
@@ -357,7 +364,11 @@ void hook(const Core &c) {
   clearAll(dut->akind_cq01h, 2 * P);
   clearAll(dut->acls_cq01h, 3 * P);
   clearAll(dut->home_cq01h, P * 9);
-  clearAll(dut->pay_cq01h, P * PW);
+  // The payload of the last edge's allocations, a cycle after its request.
+  clearAll(dut->pay_cq02h, P * PW);
+  for (unsigned b = 0; b != P * PW; ++b)
+    if (pay_pend[b]) setBit(dut->pay_cq02h, b, true);
+  pay_pend.assign(P * PW, 0);
   clearAll(dut->tg_cq01h, P * (LSA + LR));
   clearAll(dut->alo_cq01h, SA * D);
   // The squash's decode: the entries valid now (a - 1's) whose ROB entry
@@ -402,7 +413,7 @@ void hook(const Core &c) {
       uint64_t x = 0x9e3779b97f4a7c15ull * (allocs + 1);
       for (unsigned b = 0; b != PW; ++b) {
         if (b % 64 == 0) { x ^= x >> 31; x *= 0xbf58476d1ce4e5b9ull; x ^= x >> 29; }
-        setBit(dut->pay_cq01h, p * PW + b, (x >> (b % 64)) & 1u);
+        pay_pend[p * PW + b] = (x >> (b % 64)) & 1u;
       }
     }
     const unsigned k = control == "no-kind" ? 0u : y.kc[e];
@@ -456,6 +467,24 @@ void hook(const Core &c) {
     setBit(dut->wtl3_cq00h, j, pm.wtl3[j]);
     setBit(dut->fin_cq00h, j, control != "no-fin" && y.fin[j]);
     setBit(dut->gnt_cq01h, j, y.grant[j]);
+  }
+  // Control first-cycle-issue: an entry allocated at the last edge granted
+  // now, alone, to the issue register, before its payload lands
+  // (pay_landed). Its lead is driven a cycle ahead, as ooe_sched's, in
+  // each cycle that allocates, so the grant is checked.
+  static bool fci_l = false;
+  dut->gnt_l_cq01h = 0;
+  if (control == "first-cycle-issue") {
+    if (fci_l)
+      for (unsigned j = 0; j != N; ++j)
+        if (port_prev[j] >= 0) {
+          clearAll(dut->gnt_cq01h, N);
+          setBit(dut->gnt_cq01h, j, true);
+          break;
+        }
+    fci_l = false;
+    for (unsigned j = 0; j != N; ++j) fci_l = fci_l || port_of[j] >= 0;
+    dut->gnt_l_cq01h = fci_l;
   }
   // The completions arriving with this edge's valid flop: a + 1's.
   drivePayload(n1);

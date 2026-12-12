@@ -722,6 +722,16 @@ for c in no-msd drop-squash-free drop-group drop-prv stale-live stale-hcol no-re
     say "  control $c (rs)" "caught"
   fi
 done
+# first-cycle-issue (OA-643 (A)): a grant of an entry allocated at the
+# last edge, before its payload (pay_cq02h) and home land; the RTL's own
+# pay_landed assertion must name it (slot_onehot fires beside it: the home
+# lands at the same edge). The error limit lets both report.
+fc_out=$(RS_CONTROL=first-cycle-issue "$dir/rs_tb" 3 +verilator+error+limit+20 2>&1)
+if printf '%s\n' "$fc_out" | grep -q 'CCV pay_landed failed'; then
+  say "  control first-cycle-issue (rs, pay_landed)" "caught"
+else
+  say "  control first-cycle-issue (rs, pay_landed)" "MISSED"; fail=1
+fi
 # sq-grant (OA 633 (A)): the model lets select grant an entry the
 # registered squash decode frees a cycle later; the RTL's own
 # squash_no_grant assertion must name it, not only the comparison.

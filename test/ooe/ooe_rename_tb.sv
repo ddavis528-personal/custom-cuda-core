@@ -173,7 +173,7 @@ module ooe_rename_tb #(
   input  logic [S*5-1:0]    swarp_cq03h,
   input  logic [S*32-1:0]   sctaid_cq03h,
   input  logic [S*5-1:0]    swic_cq03h,
-  output logic [P*OOE_PL_EW-1:0] pay_cq04h,
+  output logic [P*OOE_PL_EW-1:0] pay_cq05h,
   output logic [P*9-1:0]    home_cq04h,
   output logic [4*8-1:0]    chk_cred_cq04h,
   output logic [S*5-1:0]    chk_unmet_g_cq04h,
@@ -233,7 +233,7 @@ module ooe_rename_tb #(
     .fl_store_cq04h, .q_v_cq03h, .q_slot_cq03h, .q_dst_cq03h, .q_gwe_cq03h, .q_gname_cq03h,
     .q_pdst_cq03h, .q_pwe_cq03h, .q_pname_cq03h, .q_br_cq03h, .q_ckpt_cq03h, .q_w_cq03h, .req_l_cq03h, .req_cq04h,
     .row_prod_cq04h, .row_dep_cq04h, .row_code_cq04h, .akind_cq04h, .acls_cq04h, .grp_dep_cq04h, .grp_code_cq04h, .prv_dep_cq04h,
-    .prv_code_cq04h, .tg_cq04h, .swarp_cq03h, .sctaid_cq03h, .swic_cq03h, .pay_cq04h,
+    .prv_code_cq04h, .tg_cq04h, .swarp_cq03h, .sctaid_cq03h, .swic_cq03h, .pay_cq05h,
     .home_cq04h, .q_g_cq03h, .q_p_cq03h, .chk_cred_cq04h, .chk_unmet_g_cq04h,
     .chk_unmet_p_cq04h, .chk_room_g_cq04h, .chk_room_p_cq04h, .ctl_notq, .ctl_notq2, .ctl_unow, .ctl_nolt, .ctl_norq, .ctl_pels, .ctl_noprv, .ctl_pwd, .ctl_pnl, .ctl_posk, .ctl_pst);
 endmodule

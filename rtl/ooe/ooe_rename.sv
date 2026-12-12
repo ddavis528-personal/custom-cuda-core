@@ -257,13 +257,13 @@ module ooe_rename #(
   // rank among the group's lanes of that slot, as ooe_rob_w's fills land;
   // ooe_rs adds the ROB's allocation base. Payload, read with the request.
   output logic [P*TW-1:0] tg_cq04h,
-  // Each port's RS entry (ooe_ent_t) and home issue slot, ooe_ren2's
-  // (piece (a), OA 642), with the request; from each slot's warp, ctaid
+  // Each port's home issue slot, with the request, and RS entry
+  // (ooe_ent_t) a cycle later (OA-643 (A)), ooe_ren2's (piece (a), OA 642); from each slot's warp, ctaid
   // and warp_in_cta, ooe_slot's levels while the slot holds its warp.
   input  logic [S*5-1:0]    swarp_cq03h,
   input  logic [S*32-1:0]   sctaid_cq03h,
   input  logic [S*5-1:0]    swic_cq03h,
-  output logic [P*OOE_PL_EW-1:0] pay_cq04h,
+  output logic [P*OOE_PL_EW-1:0] pay_cq05h,
   output logic [P*9-1:0]    home_cq04h
 `ifdef CCV_CHECK_RENAME
   // Read only by test/ooe/rename_tb.cpp (CCV_CHECK_RENAME, its own, as the
@@ -773,7 +773,7 @@ module ooe_rename #(
     .gname_cq02h(r_gname_cq03h), .gold_cq02h(f_gold_cq03h), .pname_cq02h(r_pname_cq03h), .pold_cq02h(f_pold_cq03h),
     .fill_cq02h(c_fl_cq03h),
     .src_cq02h(f_src_cq03h), .prd_cq02h(f_prd_cq03h), .swarp_cq02h(swarp_cq03h), .sctaid_cq02h(sctaid_cq03h),
-    .swic_cq02h(swic_cq03h), .pay_cq03h(pay_cq04h), .home_cq03h(home_cq04h),
+    .swic_cq02h(swic_cq03h), .pay_cq04h(pay_cq05h), .home_cq03h(home_cq04h),
     .fl_l_cq02h(fl_l_cq03h), .fl_brl_cq02h(fl_brl_cq03h), .fl_v_cq03h(fl_v_cq04h), .fl_m_cq03h(fl_m_cq04h),
     .fl_mem_cq03h(fl_mem_cq04h), .fl_rs_cq03h(fl_rs_cq04h), .fl_gwe_cq03h(fl_gwe_cq04h), .fl_dst_cq03h(fl_dst_cq04h),
     .fl_gname_cq03h(fl_gname_cq04h), .fl_gold_cq03h(fl_gold_cq04h), .fl_gsec_cq03h(fl_gsec_cq04h),

@@ -133,6 +133,9 @@ module ooe_trio #(
   logic [N-1:0] rs_sqf_nc;
   logic         rs_sqfl_nc;
   /* verilator lint_on UNUSEDSIGNAL */
+  // The payload a cycle after its request (OA-643 (A)), as rename sends it.
+  logic [P*PW-1:0] pay_cq02h;
+  always_ff @(posedge ooe_core_clk) pay_cq02h <= pay_cq01h;
   ooe_rs #(.N(N), .NR(NR), .A(A), .NC(NC), .PW(PW), .LW(LW), .K(K)) u_rs (
     .ooe_core_clk(ooe_core_clk), .ooe_rst_r00h(ooe_rst_r00h),
     .req_l_cq00h(req_l_cq00h), .req_cq01h(req_cq01h), .row_prod_cq01h(row_prod_cq01h),
@@ -146,7 +149,7 @@ module ooe_trio #(
     .gnt_v_cq03h(gnt_v_cq03h), .gnt_idx_cq03h(gnt_idx_cq03h), .valid_out_cq02h(valid_cq02h),
     .dep_cq02h(dep_cq02h), .code_cq02h(code), .prod_o_cq02h(prod_o), .hcol_cq02h(hcol),
     .kind_o_cq02h(kind_w), .cls_o_cq02h(cls_w),
-    .pay_cq01h(pay_cq01h), .lead_cq01h(lead_cq01h), .home_cq01h(home_cq01h), .gnt_l_cq01h(gnt_l),
+    .pay_cq02h(pay_cq02h), .lead_cq01h(lead_cq01h), .home_cq01h(home_cq01h), .gnt_l_cq01h(gnt_l),
     .hq_cq02h(rs_hq), .lq_cq02h(rs_lq), .pq_cq02h(rs_pq),
     .tg_cq01h('0), .alo_cq01h('0), .sq_e_cq00h('0), .sqm_cq01h('0),   // no squash decode: rs_tb's
     .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc));

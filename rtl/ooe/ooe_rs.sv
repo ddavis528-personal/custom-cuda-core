@@ -138,10 +138,11 @@ module ooe_rs #(
   input  logic [SA*D-1:0]  alo_cq01h,
   input  logic [SA-1:0]    sq_e_cq00h,
   input  logic [SA*D-1:0]  sqm_cq01h,
-  // The payload (RA-39 (c)): each port's, with its request, and its issue
-  // slot, one-hot (the footprint's lowest resource: an RCU entry's S0-S3
-  // or R, an MIU entry's P0-P3).
-  input  logic [P*PW-1:0]  pay_cq01h,
+  // The payload (RA-39 (c)): each port's, a cycle after its request
+  // (OA-643 (A)), and its issue slot with the request, one-hot (the
+  // footprint's lowest resource: an RCU entry's S0-S3 or R, an MIU
+  // entry's P0-P3).
+  input  logic [P*PW-1:0]  pay_cq02h,
   input  logic [P*LW-1:0]  lead_cq01h,   // and its lead slice (RA-31's static fields)
   input  logic [P*K-1:0]   home_cq01h,
   input  logic             gnt_l_cq01h,  // ooe_sched's grant register may change at the next edge
@@ -637,14 +638,15 @@ module ooe_rs #(
   end
 
   // -- Payload and issue (RA-39 (c); OOE microarchitecture, Payload read) ---
-  // Each port's payload and slot are staged at its allocation, on its
+  // Each port's slot and lead are staged at its allocation, on its
   // request lead, and written into the entry at the next edge through the
   // last edge's grant (lg), one entry's flops at a time: both enables are
-  // this module's own flops (CG-5). The entry is first read the cycle
+  // this module's own flops (CG-5). The payload arrives a cycle after its
+  // request (OA-643 (A)), already in the stage's frame, and is written by
+  // the same grant at the same edge. The entry is first read the cycle
   // after its first grant registers, which is no sooner than that write
-  // (pay_ready). The free leaves them as they are: payload, read only
+  // (pay_landed). The free leaves them as they are: payload, read only
   // through a grant of a valid entry.
-  logic [P*PW-1:0] pst_cq02h;
   logic [P*LW-1:0] lst_cq02h;
   logic [P*K-1:0]  hst_cq02h;
   // Each port's ROB entry, one-hot: its slot's base rotated by its rank (a
@@ -687,7 +689,6 @@ module ooe_rs #(
   always_ff @(posedge ooe_core_clk)
     for (int p = 0; p < P; p++)
       if (req_en_cq01h[p]) begin
-        pst_cq02h[p * PW +: PW] <= pay_cq01h[p * PW +: PW];
         lst_cq02h[p * LW +: LW] <= lead_cq01h[p * LW +: LW];
         hst_cq02h[p * K +: K]   <= home_cq01h[p * K +: K];
         tst_cq02h[p * TS +: TS] <= tgi_cq01h[p * TS +: TS];
@@ -720,7 +721,7 @@ module ooe_rs #(
       td_cq02h[i * TG +: TG] = '0;
       for (int p = 0; p < P; p++)
         if (lgp_cq02h[p * N + i]) begin
-          pd_cq02h[i * PW +: PW] = pd_cq02h[i * PW +: PW] | pst_cq02h[p * PW +: PW];
+          pd_cq02h[i * PW +: PW] = pd_cq02h[i * PW +: PW] | pay_cq02h[p * PW +: PW];
           ld_cq02h[i * LW +: LW] = ld_cq02h[i * LW +: LW] | lst_cq02h[p * LW +: LW];
           hd_cq02h[i * K +: K]   = hd_cq02h[i * K +: K] | hst_cq02h[p * K +: K];
           td_cq02h[i * TG +: TG] = td_cq02h[i * TG +: TG] | tgx_cq02h[p * TG +: TG];
@@ -847,10 +848,11 @@ module ooe_rs #(
     else          iss_en_cq02h <= gnt_l_cq01h;
   end
   // A grant the issue register takes never reads an entry whose payload
-  // is still in its stage (the design's timing: select reads an entry no
-  // sooner than the edge after its allocation, ooe_sched's request
-  // register; trio_tb holds it).
-  `CCV_ASSERT(pay_ready, !iss_en_cq02h || (gnt_cq01h & lga_cq02h) == '0)
+  // has not landed, a cycle after its allocation (the design's timing:
+  // select reads an entry no sooner than the edge after its allocation,
+  // ooe_sched's request register; trio_tb holds it, rs_tb's control
+  // first-cycle-issue breaks it).
+  `CCV_ASSERT(pay_landed, !iss_en_cq02h || (gnt_cq01h & lga_cq02h) == '0)
   // A granted entry has one slot, and no two grants share one (V-60).
   logic slot_ok_cq02h;
   always_comb begin

@@ -416,6 +416,27 @@ void driveGrant(const Grp *y) {
   }
 }
 
+// Group y's RS payloads, MSB first from each port's top, a cycle after
+// its request (OA-643 (A)).
+void comparePay(const Grp &y) {
+  for (const Uop &x : y.grp)
+    for (unsigned k = 0; k != 2; ++k) {
+      if (k == 1 && x.r.copy == kNoEntry) continue;
+      const unsigned p = k == 0 ? x.pm : x.pc;
+      unsigned lsb = (p + 1) * kEW;
+      for (const PayF &f : x.pay[k]) {
+        lsb -= f.w;
+        const uint64_t got = getField(dut->pay_cq05h, lsb, f.w);
+        ++pay_fields;
+        if (f.care && got != f.v) {
+          fail("RS payload", p, k, unsigned(got), unsigned(f.v));
+          if (g_debug) std::fprintf(stderr, "  field %s: rtl %llx model %llx\n", f.n, (unsigned long long)got, (unsigned long long)f.v);
+        }
+      }
+      if (lsb != p * kEW) { std::fprintf(stderr, "rename_tb: payload width %u, not %u\n", (p + 1) * kEW - lsb, kEW); std::exit(2); }
+    }
+}
+
 // ooe_rendep's stage register against the model's rows for group y, whose
 // group ahead is a (allocated at the edge before y's): rendep_tb's compare.
 void compareRows(const Grp &y, const Grp *a) {
@@ -439,19 +460,9 @@ void compareRows(const Grp &y, const Grp *a) {
       ++tags;
       const unsigned tg = getField(dut->tg_cq04h, p * (LS + LR), LS + LR);
       if (tg != x.tg) fail("ROB entry {slot, rank}", p, 0, tg, x.tg);
-      // Its RS payload, MSB first from the port's top, and home slot.
+      // Its home slot, with the request (its payload a cycle later:
+      // comparePay).
       {
-        unsigned lsb = (p + 1) * kEW;
-        for (const PayF &f : x.pay[k]) {
-          lsb -= f.w;
-          const uint64_t got = getField(dut->pay_cq04h, lsb, f.w);
-          ++pay_fields;
-          if (f.care && got != f.v) {
-            fail("RS payload", p, k, unsigned(got), unsigned(f.v));
-            if (g_debug) std::fprintf(stderr, "  field %s: rtl %llx model %llx\n", f.n, (unsigned long long)got, (unsigned long long)f.v);
-          }
-        }
-        if (lsb != p * kEW) { std::fprintf(stderr, "rename_tb: payload width %u, not %u\n", (p + 1) * kEW - lsb, kEW); std::exit(2); }
         const unsigned h = getField(dut->home_cq04h, p * 9, 9);
         if (fp_held && h != x.home[k]) fail("RS home slot", p, k, h, x.home[k]);
       }
@@ -998,6 +1009,7 @@ void step(const Cycle &P, const Cycle &N) {
 
   // ooe_rendep's stage register: the group a step back, its group ahead two.
   if (!past.empty()) compareRows(past.back(), past.size() >= 2 ? &past[past.size() - 2] : nullptr);
+  if (past.size() >= 2) comparePay(past[past.size() - 2]);
   past.push_back(P.y);
   if (past.size() > 3) past.erase(past.begin());
 

@@ -142,7 +142,7 @@ module ooe_rnrs #(
     .cmpl_l_cq00h, .cmpl_idx_cq00h, .sq_l_cq00h, .gnt_v_cq03h, .gnt_idx_cq03h, .valid_out_cq02h, .dep_cq02h,
     .code_cq02h, .prod_o_cq02h(prod_o), .hcol_cq02h,
     .akind_cq01h(akind), .acls_cq01h(acls), .kind_o_cq02h, .cls_o_cq02h,
-    .pay_cq01h('0), .lead_cq01h('0), .home_cq01h('0), .gnt_l_cq01h(1'b0), .hq_cq02h(rs_hq_nc),
+    .pay_cq02h('0), .lead_cq01h('0), .home_cq01h('0), .gnt_l_cq01h(1'b0), .hq_cq02h(rs_hq_nc),
     .lq_cq02h(rs_lq_nc), .pq_cq02h(rs_pq_nc),
     .tg_cq01h('0), .alo_cq01h('0), .sq_e_cq00h('0), .sqm_cq01h('0),   // no squash decode here
     .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc));   // the payload: trio_tb's

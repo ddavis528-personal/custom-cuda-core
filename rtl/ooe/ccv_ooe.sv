@@ -317,7 +317,7 @@ module ccv_ooe (
   logic [63:0] rename_prv_dep_cq06h;
   logic [127:0] rename_prv_code_cq06h;
   logic [31:0] rename_tg_cq06h;
-  logic [1455:0] rename_pay_cq06h;
+  logic [1455:0] rename_pay_cq07h;
   logic [71:0] rename_home_cq06h;
   logic [3:0] rat_po_v_cq04h;
   logic [7:0] rat_po_slot_cq04h;
@@ -784,7 +784,7 @@ module ccv_ooe (
     .swarp_cq03h(slot_warp_cq02h),
     .sctaid_cq03h(slot_ctaid_cq02h),
     .swic_cq03h(slot_wic_cq02h),
-    .pay_cq04h(rename_pay_cq06h),
+    .pay_cq05h(rename_pay_cq07h),
     .home_cq04h(rename_home_cq06h)
   );
 
@@ -878,7 +878,7 @@ module ccv_ooe (
     .cmpl_l_cq00h(tp_rs_cmpl_l_cq00h),
     .cmpl_idx_cq00h(tp_rs_cmpl_idx_cq00h),
     .sq_l_cq00h(tp_rs_sq_l_cq00h),
-    .pay_cq01h(rename_pay_cq06h),
+    .pay_cq02h(rename_pay_cq07h),
     .lead_cq01h(tp_rs_lead_cq01h),
     .home_cq01h(rename_home_cq06h),
     .gnt_l_cq01h(sched_gnt_l_cq09h),

@@ -117,8 +117,9 @@ module ooe_ren2 #(
   input  logic [S*WW-1:0]   swarp_cq02h,
   input  logic [S*WC-1:0]   sctaid_cq02h,
   input  logic [S*WI-1:0]   swic_cq02h,
-  // The RS payload and home slot by port, to ooe_rs with rename's request.
-  output logic [P*EW-1:0]   pay_cq03h,
+  // The home slot by port, to ooe_rs with rename's request, and the RS
+  // payload a cycle later (OA-643 (A)).
+  output logic [P*EW-1:0]   pay_cq04h,
   output logic [P*K-1:0]    home_cq03h,
   // The fill, to each slot's ooe_rob_w, and its leads.
   output logic              fl_l_cq02h,
@@ -322,6 +323,8 @@ module ooe_ren2 #(
   logic [R*EW-1:0] e_r_cq02h, e_m_cq02h;
   logic [R*K-1:0]  h_r_cq02h, h_m_cq02h;
   logic [R-1:0]    rq_r_cq02h, rq_m_cq02h, atom_cq02h;
+  logic [R*4-1:0]  fc_cq02h;                     // each lane's copy footprint
+  logic [R-1:0]    mem_cq02h, grd_cq02h;         // a memop; guarded
   always_comb
     for (int l = 0; l < R; l++) begin
       logic [XL-1:0] xl;
@@ -434,6 +437,9 @@ module ooe_ren2 #(
           OOE_PL_WCW'(0),  // chwidth: TODO (h)
           32'd0};
       if (!mem) e_r_cq02h[l * EW +: EW] = e_m_cq02h[l * EW +: EW];
+      fc_cq02h[l * 4 +: 4] = fpc;
+      mem_cq02h[l] = mem;
+      grd_cq02h[l] = guard;
       h_m_cq02h[l * K +: K] = hm;
       h_r_cq02h[l * K +: K] = mem ? hc : hm;
       // The requests, as rename's req_of: an RS entry, and on the RCU side
@@ -442,47 +448,100 @@ module ooe_ren2 #(
       rq_m_cq02h[l] = v1_cq02h[l] && xl[0] && mem;
       atom_cq02h[l] = v1_cq02h[l] && xl[0] && xl[3];
     end
-  // Each port's lane: port k of a class takes that class's k-th lane.
-  logic [P*EW-1:0] pay_cq02h;
+  // Each port's lane: port k of a class takes that class's k-th lane. The
+  // home steers now, with the request; the payload a cycle later (OA-643
+  // (A)): each lane's main entry is registered with its copy's few own
+  // fields, the copy rebuilt from them, then steered to its port.
   logic [P*K-1:0]  home_cq02h;
   always_comb begin
     logic [LP-1:0] nr, nm;
-    pay_cq02h  = '0;
     home_cq02h = '0;
     nr = 0;
     nm = 0;
     for (int l = 0; l < R; l++) begin
       for (int k = 0; k < R; k++) begin
-        if (rq_r_cq02h[l] && nr == LP'(k)) begin
-          pay_cq02h[k * EW +: EW] = pay_cq02h[k * EW +: EW] | e_r_cq02h[l * EW +: EW];
-          home_cq02h[k * K +: K]  = home_cq02h[k * K +: K] | h_r_cq02h[l * K +: K];
-        end
-        if (rq_m_cq02h[l] && nm == LP'(k)) begin
-          pay_cq02h[(R + k) * EW +: EW] = pay_cq02h[(R + k) * EW +: EW] | e_m_cq02h[l * EW +: EW];
-          home_cq02h[(R + k) * K +: K]  = home_cq02h[(R + k) * K +: K] | h_m_cq02h[l * K +: K];
-        end
+        if (rq_r_cq02h[l] && nr == LP'(k)) home_cq02h[k * K +: K] = home_cq02h[k * K +: K] | h_r_cq02h[l * K +: K];
+        if (rq_m_cq02h[l] && nm == LP'(k))
+          home_cq02h[(R + k) * K +: K] = home_cq02h[(R + k) * K +: K] | h_m_cq02h[l * K +: K];
       end
       nr = nr + LP'(rq_r_cq02h[l]);
       nm = nm + LP'(rq_m_cq02h[l]);
     end
   end
-  logic [P*EW-1:0] payc_cq02h;
-`ifdef CCV_CHECK_RENAME
-  always_comb begin
-    payc_cq02h = pay_cq02h;
-    if (ctl_pst && R > 1) begin
-      payc_cq02h[R * EW +: EW]       = pay_cq02h[(R + 1) * EW +: EW];
-      payc_cq02h[(R + 1) * EW +: EW] = pay_cq02h[R * EW +: EW];
+  logic [R*EW-1:0] e_m_cq03h;
+  logic [R*4-1:0]  fc_cq03h;
+  logic [R-1:0]    mem_cq03h, grd_cq03h, rq_r_cq03h, rq_m_cq03h;
+  (* keep *) logic s3_cq03h;                     // stage 3 holds a request's payload
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) s3_cq03h <= 1'b0;
+    else          s3_cq03h <= s2_en_cq02h;
+    if (s2_en_cq02h) begin
+      home_cq03h <= home_cq02h;
+      e_m_cq03h  <= e_m_cq02h;
+      fc_cq03h   <= fc_cq02h;
+      mem_cq03h  <= mem_cq02h;
+      grd_cq03h  <= grd_cq02h;
+      rq_r_cq03h <= rq_r_cq02h;
+      rq_m_cq03h <= rq_m_cq02h;
     end
   end
-`else
-  assign payc_cq02h = pay_cq02h;
-`endif
-  always_ff @(posedge ooe_core_clk)
-    if (s2_en_cq02h) begin
-      pay_cq03h  <= payc_cq02h;
-      home_cq03h <= home_cq02h;
+  // The copy-only op (issueCopy), from its memop's main entry: row 1,
+  // CCV_OP_PRF_COPY, its own footprint, imm sent and zero, and unguarded,
+  // the zero predicate negated. Not a memop: the main entry.
+  logic [R*EW-1:0] e_r_cq03h;
+  always_comb
+    for (int l = 0; l < R; l++) begin
+      ooe_ent_t e;
+      e = e_m_cq03h[l * EW +: EW];
+      if (mem_cq03h[l]) begin
+        e.done_row = 2'd1;
+        e.fp       = OOE_PL_NS'(fc_cq03h[l * 4 +: 4]);
+        e.imm_used = 1'b1;
+        e.opcode   = OPC;
+        e.imm      = '0;
+        if (!grd_cq03h[l]) begin
+          e.guard_pred = PZ;
+          e.pred_neg   = 1'b1;
+        end
+      end
+      e_r_cq03h[l * EW +: EW] = e;
     end
+  logic [P*EW-1:0] pay_cq03h;
+  always_comb begin
+    logic [LP-1:0] nr, nm;
+    pay_cq03h = '0;
+    nr = 0;
+    nm = 0;
+    for (int l = 0; l < R; l++) begin
+      for (int k = 0; k < R; k++) begin
+        if (rq_r_cq03h[l] && nr == LP'(k)) pay_cq03h[k * EW +: EW] = pay_cq03h[k * EW +: EW] | e_r_cq03h[l * EW +: EW];
+        if (rq_m_cq03h[l] && nm == LP'(k))
+          pay_cq03h[(R + k) * EW +: EW] = pay_cq03h[(R + k) * EW +: EW] | e_m_cq03h[l * EW +: EW];
+      end
+      nr = nr + LP'(rq_r_cq03h[l]);
+      nm = nm + LP'(rq_m_cq03h[l]);
+    end
+  end
+  logic [P*EW-1:0] payc_cq03h;
+`ifdef CCV_CHECK_RENAME
+  always_comb begin
+    payc_cq03h = pay_cq03h;
+    if (ctl_pst && R > 1) begin
+      payc_cq03h[R * EW +: EW]       = pay_cq03h[(R + 1) * EW +: EW];
+      payc_cq03h[(R + 1) * EW +: EW] = pay_cq03h[R * EW +: EW];
+    end
+  end
+  // The copy rebuilt equals the one stage 2 formed.
+  logic [R*EW-1:0] e_rk_cq03h;
+  always_ff @(posedge ooe_core_clk) if (s2_en_cq02h) e_rk_cq03h <= e_r_cq02h;
+  `CCV_ASSERT(copy_rebuilt, !s3_cq03h || e_r_cq03h == e_rk_cq03h)
+`else
+  assign payc_cq03h = pay_cq03h;
+`endif
+  logic s3_en_cq03h;
+  assign s3_en_cq03h = s3_cq03h;
+  always_ff @(posedge ooe_core_clk)
+    if (s3_en_cq03h) pay_cq04h <= payc_cq03h;
   // OOE's RTL builds no atomic yet (OA 642): none reaches the RS payload.
   `CCV_ASSERT(no_atomic_pay, atom_cq02h == '0)
 
