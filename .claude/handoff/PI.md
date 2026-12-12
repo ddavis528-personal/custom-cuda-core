@@ -160,20 +160,33 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. Phase 2 go (WA rev 146 closes PI-15: M0 at COMB accepted). WA asked
-   for PI's RTL partition first, before any RTL. PI's proposal is
-   docs/pca-rtl-partition.md: pca_eng (~9.6k flops: every SRAM ce/we
-   decision, the loop, senders, map, kill), pca_div (staging + RF write,
-   own place table and dead copies), and TI's ccv_common_err. CG-5 on a
-   1RW macro forces the read and write decisions into one module. Rulings
-   asked are R1-R8 (encode at landing 6/19; split syndrome; read from
-   flops; kill_valid out of ce; row 0 at cmd + 1; no per-warp rows;
-   div_in late; heavy unit). R3 is measured with nothing moved:
-   readRow(min(avail, in.rcu_cred)), 45/45, stats 101 match, 237
-   restores v2c 37/39, c2d 41/115. Raise it as PI-16 (Needs WA) and send
-   a notice. Then trial R4, R5 and R7 in the model in pca-m0, and build
-   the one-slice SECDED ngd unit (R2). No rtl/pca until WA writes the
-   tab's partition section.
+1. PI-16 (PI rev 32): the partition proposal, docs/pca-rtl-partition.md
+   (pca_eng ~9.6k flops, pca_div ~1.35k, TI's ccv_common_err; R1-R8).
+   WA rev 148 accepted the shape and R1-R8 provisionally, and asked
+   Q1-Q11. PI rev 33 answered Q1 and Q2, and corrected R2. The macro's
+   rdata launches at 23.7 NGD (check-ngd), not 16.3, so rdata goes
+   straight into a flop and the split syndrome fails. A row's valid moves
+   to s+4: option A (skid 2: 232 restores, v2c 39/39, c2d 44/126, write
+   wait 6) or B (skid 3: c2d 41/116, bench write wait 7). PI recommends A.
+   WA has not ruled yet. The ngd units are the scratch
+   rtl/pca/pca_ecc_try*.sv in pca-m0: try2 passes at 20.7.
+   Q4-Q7 are measured; the answer draft is in the scratchpad,
+   pi16-q4-7.txt, still to write as a response row with a notice to WA.
+   - The model's write-wait assertion is off by one: it admits 7, and
+     every form reaches 7. R9, the proposed write guard (a read of the
+     head's bank yields once the head has waited 5), gives 6 everywhere.
+   - R4b (no read in kv+1, no ghost) plus R9 is proposed for R4.
+   - FET finding: a row-0 read at kv-1 puts the FET state on the wire in
+     kv's cycle. Fix (a) reads the RF at s+1, for about 2 flops.
+   - R5 costs c2d 115 to 116; R7 is +2 and adds 0 measured.
+   - A bench bug: a send in kv's cycle was checked before the kill's end
+     of stream. Fixed in pca-m0.
+   - Q6's lockstep under R5 runs in pca-m0, in /root/ccv-logs.
+   Scratch switches in pca-m0: CCV_PCA_TRY (r4, r4b, r5, r7),
+   CCV_PCA_WG (R9), CCV_PCA_WW, CCV_PCA_EVTRACE, and the demote_close
+   stat. Next, once WA rules: R4b, R5, R7 and R9 into the model with
+   tests and controls; then the SECDED unit (Q3), pca_div, then pca_eng.
+   No rtl/pca until WA writes the tab's partition section.
 2. COMB + restore-bound patch (scratchpad pca-comb-and-bound.patch; also
    /home/user/pca-try/pca-comb-and-bound.patch.keep). It needs a SWEEP
    carrying TI's 0691569a (COMB credit_form, creditLanding, kChanCombSend;
@@ -192,8 +205,10 @@ s+3, and the event list is round 2's.
   PASS 26/31, pushed.
 - PI rev 31: the PI-15 response (M0 at COMB). WA rev 146 closed PI-15:
   "Phase 2: go", with the partition and its 7 items per module (see 1).
+- PI rev 32: PI-16 (partition). WA rev 148 re:PI-16 (row .402600 in the
+  WA tab, c7e32865-f040): Q1-Q11. PI rev 33: the R2 correction, Q1, Q2.
 - Never TaskStop a bg-run.sh task: it kills the detached job too.
 - Pings Fri 12-11: all 16 ponged ok. Next Friday: ping again.
 - Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 771, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 146, RA 213, RI 137, WI 93, PI 31,
+  MA 500, MI 206, DI 223, DA 142, WA 148, RA 213, RI 137, WI 93, PI 33,
   SW 21, IN 17.
