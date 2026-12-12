@@ -2005,6 +2005,111 @@ DueEpochRun dueEpochRun(bool control, int demote_before) {
 }
 
 /// Returns whether the case held: the due squash taken with its advance,
+
+/// OA 652 (OI-371): a restore-allocate owns the ports and drops the split
+/// registered for the next cycle; when that split held an allowance, the
+/// rotation steps back one, so the slot that was first in the dropped split
+/// is first again when rename resumes and OI-80's bound (slots + 1 counted
+/// steps) holds through the restores. Warps on slots 0-2 contend for a few
+/// RCU rows; k restores into slot 3, one after another (RAU frees each
+/// restored warp's slot two cycles after its activate), are each accepted
+/// right after a step whose split gave slot 0 an allowance while slot 0's
+/// head waited, so each drops it. The case holds, per restore, that the
+/// rotation rename resumes with is the dropped split's, and slot 0's wait
+/// within the bound. The wait past the bound itself needs a memory-bound
+/// pool (MA's streamw32 with the DCU prefetcher, OI-371's trace), which the
+/// unit environment does not reach: the resumed rotation is what the
+/// control (no step-back) breaks.
+struct RestoreRotRun {
+  unsigned restores = 0, max_wait = 0, resumed_first = 0, resumed_other = 0;
+  bool oi80 = false;
+  unsigned long long stepbacks = 0;
+  std::vector<std::string> errs;
+};
+RestoreRotRun restoreRotRun(bool control, unsigned k, unsigned rs_rcu, unsigned steps) {
+  RestoreRotRun r;
+  Config c = baseConfig();
+  c.l1_spec = false;
+  c.rs_rcu = rs_rcu;
+  c.inject_no_rr_stepback = c.inject_no_rr_stepback || control;   // or a bench's (go_tb no-stepback)
+  Env e(c);
+  e.keep_log = true;
+  const unsigned ns = ccv::kTier1Warps, nc = ns - 1;   // contenders on slots 0.., each restore into the last
+  for (unsigned s = 0; s != nc; ++s) {
+    std::vector<Op> p;
+    for (unsigned i = 0; i != 120; ++i) {
+      Op x; x.k = kSfu; x.dst = 1 + i % 8; x.src[0] = 1 + (i + 7) % 8; x.nsrc = 1; p.push_back(x);
+    }
+    Op ex; ex.k = kExit; p.push_back(ex);
+    e.launch(s, s, p);
+  }
+  bool pending = false, first_step = false;
+  unsigned pw = 0, granted = 0, free_at = ~0u;
+  for (unsigned t = 0; t != steps; ++t) {
+    if (t == free_at) {
+      // RAU frees the restored warp's slot (it holds nothing in flight), so
+      // the next restore can take it.
+      Alloc f; f.warp = pw; f.slot = nc; f.op = kAllocFree;
+      e.core.alloc(f);
+    }
+    if (!pending && e.core.warpOfSlot(nc) < 0 && r.restores != k && e.core.shareReg(0, 0) > 0 &&
+        e.core.shareWait(0) > 0) {
+      pw = 20 + r.restores;
+      granted = (e.core.rrRename() + ns - 1) % ns;   // the last step's rotation, first in its split
+      Alloc ra; ra.warp = pw; ra.slot = nc; ra.op = kAllocRestoreAlloc; ra.cta_slot = Env::ctaSlotOf(pw);
+      ra.barrier_count = 16;
+      e.core.alloc(ra);
+      pending = first_step = true;
+    }
+    e.step();
+    if (first_step) {
+      // The restore's first cycle dropped the split; the rotation it leaves
+      // is the one rename resumes with (held while the restore owns the ports).
+      (e.core.rrRename() == granted ? r.resumed_first : r.resumed_other) += 1;
+      first_step = false;
+    }
+    r.max_wait = std::max(r.max_wait, e.core.shareWait(0));
+    bool mapped = false;
+    for (const RatMap &m : e.log.back().maps) mapped = mapped || (m.direction == 1 && m.warp == pw);
+    e.log.clear();
+    if (pending && mapped) {
+      Alloc ac; ac.warp = pw; ac.slot = nc; ac.op = kAllocRestoreActivate;
+      e.core.alloc(ac);
+      free_at = t + 2;
+      pending = false;
+      ++r.restores;
+    }
+  }
+  r.stepbacks = e.core.counters["rename.restore_stepback"];
+  for (const std::string &x : e.errors) {
+    r.oi80 = r.oi80 || x.find("OI-80") != std::string::npos;
+    r.errs.push_back(x);
+  }
+  return r;
+}
+
+// control: restore-stepback-lost (inject_no_rr_stepback), which must fail:
+// rename resumes a restore with the rotation one past the dropped split's.
+void testRestoreRotation(bool control = false) {
+  g_test = control ? "restore rotation (control)" : "restore rotation";
+  const unsigned k = 3, bound = ccv::kTier1Warps + 1;
+  const RestoreRotRun r = restoreRotRun(control, k, 4, 600);
+  if (getenv("OOE_RR_PROBE") || control)
+    std::fprintf(stderr, "restore rotation%s: restores %u step-backs %llu resumed first %u other %u max wait %u (bound %u)\n",
+                 control ? " (control)" : "", r.restores, r.stepbacks, r.resumed_first, r.resumed_other, r.max_wait, bound);
+  if (control) {
+    EXPECT(r.restores == k && (r.resumed_other != 0 || r.oi80), "restore-stepback-lost MISSED: %u of %u restores resumed first",
+           r.resumed_first, r.restores);
+    return;
+  }
+  EXPECT(r.restores == k, "%u of %u restores done", r.restores, k);
+  EXPECT(r.stepbacks == k, "%llu step-backs for %u restores that each dropped an allowance", r.stepbacks, k);
+  EXPECT(r.resumed_first == k && r.resumed_other == 0, "%u of %u restores resumed with the dropped split's rotation",
+         r.resumed_first, k);
+  EXPECT(r.max_wait <= bound, "slot 0's head waited %u, bound %u", r.max_wait, bound);
+  for (const std::string &x : r.errs) EXPECT(false, "%s", x.c_str());
+}
+
 /// and every notice after it past the redirect's epoch, no errors.
 bool dueEpoch(bool control) {
   const int at = dueEpochRun(false, -1).resolve_step;
@@ -7988,6 +8093,7 @@ int ooeTestDirectedHooked(void (*hook)(const Core &)) {
   testMaskedLoad();
   testSquash();
   testSquashSaturated();
+  testRestoreRotation();   // OA 652: a restore drops a split that held an allowance (the go's step-back)
   testFinalBeforeProducer();
   testFloorCeiling();
   testCeilingGo();
@@ -8185,6 +8291,12 @@ int main(int argc, char **argv) {
     std::printf("ooe-test --sq-gap: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
     return g_fail ? 1 : 0;
   }
+  if (argc > 1 && std::string(argv[1]) == "--restore-rotation") {   // OA 652's test alone
+    testRestoreRotation();
+    testRestoreRotation(true);
+    std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
+    return g_fail ? 1 : 0;
+  }
   if (argc > 1 && std::string(argv[1]) == "--cogrant") {   // OI-133's test alone
     testCogrant();
     std::printf("ooe-test: %s (%d failures)\n", g_fail ? "FAIL" : "PASS", g_fail);
@@ -8380,6 +8492,8 @@ int main(int argc, char **argv) {
   testMlcSplit();
   testPcKept();
   testDueEpoch();
+  testRestoreRotation();
+  testRestoreRotation(true);
   testKeepRowSettled();
   {
     // OI-90 (OA's rev 286): the hold, on the atom-early-wake storm.

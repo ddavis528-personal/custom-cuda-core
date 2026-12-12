@@ -5877,6 +5877,15 @@ void Core::rename() {
   // renames until it is done (OA's response OI-41).
   if (!restore_q_.empty()) {
     // fits_stale 6: no split is registered while a restore owns the ports.
+    // A split it drops that held an allowance costs the rotation's slot its
+    // turn unless the rotation steps back one, so that slot is first again
+    // when rename resumes (OA 652, OI-371): OI-80's bound holds through it.
+    bool dropped = false;
+    for (const auto &x : share_reg_) dropped = dropped || x[0] || x[1] || x[2] || x[3];
+    if (dropped && !slot_.empty() && !cfg_.inject_no_rr_stepback) {
+      rr_rename_ = (rr_rename_ + unsigned(slot_.size()) - 1) % unsigned(slot_.size());
+      count("rename.restore_stepback");
+    }
     for (auto &x : share_reg_) x = {0, 0, 0, 0};
     for (auto &x : share_hold_) x = {0, 0, 0, 0};
     for (auto &x : floor_held_) x = {0, 0};
