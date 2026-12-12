@@ -123,6 +123,7 @@ for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; don
 mutant rau_ctx CCV_MUT_CWIC_INDEX
 mutant_assert rau_ctx CCV_MUT_PCA_LATE pca_mig_order   # re:PI-14 (2): pca_mig 3 cycles after rcu_mig
 mutant_assert rau_ctx CCV_MUT_NO_RESERVE rsv_rows      # re:WI-65 (4): a demotion reserves its place
+mutant_assert rau_ctx CCV_MUT_FB_EXIT_FOREVER fb_live   # re:WI-65 (14) (2): a fallback never waits on its victim for good
 bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
 mutant_assert rau_ctx_conc0 CCV_MUT_CAP_NO_DEMOTE mig_cap   # re:WI-65 (4): the demote counts first
 exit $fail

@@ -176,6 +176,7 @@ struct Model {
   unsigned tgw = 0, tgr = 0, tgm = 0;
   unsigned fbc = 0;
   bool fbf = false, fbr = false;
+  bool fbxf = false;   // CCV_MUT_FB_EXIT_FOREVER's flag, mirrored so only fb_live can catch it
   int fbw = -1;
   unsigned fbrw = 0, fbrt = 0;
   bool fnv = false, d1v = false, apq = false;
@@ -351,7 +352,23 @@ struct Model {
         if (tryDemote(w, tgl || kDemote == 1 ? 0 : 1, true)) { dmd = true; v = w; hit("demote_trigger"); }
       } else hit("trigger_stale");
     }
-    if (!dmd && kFallback && kDemote != 2 && !(bu & 1u) && in.dt != 0 && fbw >= 0 && !fbf && fbc >= in.dt && !killing && !dead) {
+#ifdef CCV_MUT_FB_EXIT_FOREVER
+    // the mutant (rau_ctx's fbxf_q): once the victim is seen exiting, the
+    // fallback waits on it for good; the bench's model mutates alike
+    const bool fbx0 = fbxf;
+    {
+      int vx = -1, bx = 1 << 30;
+      for (unsigned t = 0; t < kNT; ++t) {
+        if (!V.t1v[t]) continue;
+        const unsigned w = V.t1c[t];
+        if (V.c[w].st == A && V.t1r[t] >= 0 && V.t1r[t] < bx) bx = V.t1r[t], vx = int(w);
+      }
+      fbxf = (fbw < 0 || fbf0) ? false : (fbx0 || (vx >= 0 && c[unsigned(vx)].fp));
+    }
+#else
+    const bool fbx0 = false;
+#endif
+    if (!dmd && kFallback && kDemote != 2 && !(bu & 1u) && in.dt != 0 && fbw >= 0 && !fbf && fbc >= in.dt && !killing && !dead && !fbx0) {
       int vic = -1, best = 1 << 30;
       for (unsigned t = 0; t < kNT; ++t) {
         if (!V.t1v[t]) continue;
@@ -1009,8 +1026,8 @@ struct Bench {
         unsigned(r->rau_ctx__DOT__tgr_q_ca02h), unsigned(r->rau_ctx__DOT__bu_q_ca02h));
       std::fprintf(stderr, "c%llu dm2: tb Vrst=%d Vprv=%d tgr=%u pt=%u | rtl crst=%x cprv=%x\n", (unsigned long long)cyc,
         V.c[m.tgw].rst, V.c[m.tgw].prv, m.tgr, in.pt, unsigned(r->rau_ctx__DOT__crst_v_D_ca02h), unsigned(r->rau_ctx__DOT__cprv_v_D_ca02h));
-      std::fprintf(stderr, "c%llu dm3: tb lifm=%x fbw=%d fbf=%d fbc=%u dt=%u | rtl fbvc=%x fbe=%x hdm=%x hpk=%x hfr=%x hac=%x fbf=%u fbwv=%u fbge=%u\n", (unsigned long long)cyc,
-        m.lifm, m.fbw, m.fbf, m.fbc, in.dt, unsigned(r->rau_ctx__DOT__fbvc_D_ca02h), unsigned(r->rau_ctx__DOT__fbe_D_ca02h),
+      std::fprintf(stderr, "c%llu dm3: tb lifm=%x fbw=%d fbf=%d fbc=%u dt=%u | rtl fbvc=%x t1k=%x hdm=%x hpk=%x hfr=%x hac=%x fbf=%u fbwv=%u fbge=%u\n", (unsigned long long)cyc,
+        m.lifm, m.fbw, m.fbf, m.fbc, in.dt, unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h),
         unsigned(r->rau_ctx__DOT__hdm_q_ca02h), unsigned(r->rau_ctx__DOT__hpk_q_ca02h), unsigned(r->rau_ctx__DOT__hfr_q_ca02h),
         unsigned(r->rau_ctx__DOT__hac_q_ca02h), unsigned(r->rau_ctx__DOT__fbf_q_ca02h), unsigned(r->rau_ctx__DOT__fbwv_q_ca02h), unsigned(r->rau_ctx__DOT__fg0_q_ca02h)); std::fprintf(stderr, "c%llu dm4: fbc_q=%u fbw_q=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbc_q_ca02h), unsigned(r->rau_ctx__DOT__fbw_q_ca02h)); { std::string os; for (unsigned w : m.ord) os += std::to_string(w) + "/" + std::to_string(int(m.c[w].st)) + " ";
       std::fprintf(stderr, "c%llu dm5: ord=%s | rtl rdy=%x\n", (unsigned long long)cyc, os.c_str(), unsigned(r->rau_ctx__DOT__rdy_q_ca02h)); }

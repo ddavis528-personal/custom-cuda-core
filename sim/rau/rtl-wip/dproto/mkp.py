@@ -1245,4 +1245,152 @@ s = s.replace(_o, "")
 _o = "      fbe_ca02h[u] = t1v_v_ca02h[u] & t1k_v_ca02h[u] & (|(t1oh_ca02h[u] & isa_ca02h & ~cfp_v_ca02h));\n"
 assert s.count(_o) == 1
 s = s.replace(_o, "      fbe_ca02h[u] = t1v_v_ca02h[u] & t1k_v_ca02h[u] & (|(t1oh_ca02h[u] & isa_ca02h));\n")
+# ---- step 71 (WA re:WI-65 (14) (1)): the in-flight mask is one registered
+# vector, its next the OR of each in-flight flop's next and the kill end's
+# (kend with the kill mask; a free row is in no picker's set, so the end's
+# !qsf drops), in three (* keep *) copies by picker group: 0 deep at each
+_o = """  wire  [NW-1:0] ifm_q_ca02h = hdm_q_ca02h | hfr_q_ca02h | hac_q_ca02h | hpk_q_ca02h | hbd_q_ca02h | hd0_q_ca02h |
+                               hke_ca02h;   // in flight: the events
+"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  // in flight: the events, registered (step 71); a copy per picker group
+  (* keep *) logic [NW-1:0] ifm_q_ca02h, ifmb_q_ca02h, ifmc_q_ca02h;
+""")
+_o = "  wire km_en_ca02h = kvq_q_ca02h;\n"
+assert s.count(_o) == 1
+s = s.replace(_o, _o + """  wire [NW-1:0] kmn_ca02h  = km_en_ca02h ? kmask_c_ca01h : km_q_ca02h;
+  wire [NW-1:0] ifmn_ca02h = ({NW{dmd_ca02h}} & dmx_ca02h) | fr1_ca02h | act1_ca02h | pick_ca02h |
+                             ({NW{bfnd_ca02h}} & bw1_ca02h) |
+                             ({NW{!d1v_ca02h & mig3_ca02h}} & ~kin_ca02h & (bfnd_ca02h ? bw1_ca02h : d0w1_ca02h)) |
+                             ({NW{kendl_ca01h}} & kmn_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin ifm_q_ca02h <= '0; ifmb_q_ca02h <= '0; ifmc_q_ca02h <= '0; end
+    else begin ifm_q_ca02h <= ifmn_ca02h; ifmb_q_ca02h <= ifmn_ca02h; ifmc_q_ca02h <= ifmn_ca02h; end
+  end
+""")
+for a, b in (("wire [NW-1:0]  sq_ca02h = eqb_ca02h & ~ifm_q_ca02h;", "wire [NW-1:0]  sq_ca02h = eqb_ca02h & ~ifmb_q_ca02h;"),
+             ("wire [NW-1:0]  sp_ca02h = epb_ca02h & ~ifm_q_ca02h;", "wire [NW-1:0]  sp_ca02h = epb_ca02h & ~ifmb_q_ca02h;"),
+             ("wire [NW-1:0]  so_ca02h = eob_ca02h & ~ifm_q_ca02h;", "wire [NW-1:0]  so_ca02h = eob_ca02h & ~ifmb_q_ca02h;"),
+             ("anyq2_ca02h = |(isq_ca02h & ~ifm_q_ca02h);", "anyq2_ca02h = |(isq_ca02h & ~ifmb_q_ca02h);"),
+             ("cbpx_ca02h = cbp_v_ca02h & ~ifm_q_ca02h;", "cbpx_ca02h = cbp_v_ca02h & ~ifmc_q_ca02h;"),
+             ("low32(cd0_v_ca02h & ~ifm_q_ca02h);", "low32(cd0_v_ca02h & ~ifmc_q_ca02h);")):
+    assert s.count(a) == 1, a
+    s = s.replace(a, b)
+# ---- step 72 (WA re:WI-65 (14), timing (2)): each candidate's freshness in
+# parallel, apart from pkon and the credits; only the final select follows them
+_o = """  wire           fst_ca02h  = (!wr_ca02h & selo_ca02h) ? (|(cand_ca02h & so_ca02h)) : (|(cand_ca02h & (sq_ca02h | sp_ca02h)));
+  wire           frs_ca02h  = wr_ca02h ? (fbr_q_ca02h & (fbrw_q_ca02h == c1rw_q_ca02h) & (fbrt_q_ca02h == c1rt_q_ca02h))
+                                       : !(fbr_q_ca02h & (|(s2oh_ca02h & fbts_ca02h)));
+  wire           fresh_ca02h = fst_ca02h & !(|(s2oh_ca02h & t1occ_ca02h)) & frs_ca02h;
+"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  // each candidate's freshness, apart from the select (step 72)
+  wire           frr_ca02h  = fbr_q_ca02h & (fbrw_q_ca02h == c1rw_q_ca02h) & (fbrt_q_ca02h == c1rt_q_ca02h);
+  wire           frn_ca02h  = !(fbr_q_ca02h & (|(c1s_q_ca02h & fbts_ca02h)));
+  wire           fsr_ca02h  = !(|(rts_ca02h & t1occ_ca02h));
+  wire           fsn_ca02h  = !(|(c1s_q_ca02h & t1occ_ca02h)) & frn_ca02h;
+  wire           fwr_ca02h  = |(rws_ca02h & (sq_ca02h | sp_ca02h));
+  wire           fwq_ca02h  = |(c1q_q_ca02h & (sq_ca02h | sp_ca02h));
+  wire           fwp_ca02h  = |(c1p_q_ca02h & (sq_ca02h | sp_ca02h));
+  wire           fwo_ca02h  = |(c1o_q_ca02h & so_ca02h);
+  wire           frs_ca02h  = wr_ca02h ? frr_ca02h : frn_ca02h;
+  wire           fresh_ca02h = wr_ca02h ? (fwr_ca02h & fsr_ca02h & frr_ca02h)
+                                        : (fsn_ca02h & (selq_ca02h ? fwq_ca02h : selp_ca02h ? fwp_ca02h : fwo_ca02h));
+""")
+# ---- step 73 (WA re:WI-65 (14), timing (3)): the fallback's victim from the
+# flops, after them: each tier-1 slot's ACTIVE bit from its occupant's ACTIVE
+# flop (isa, registered by mkd.py) and the slot's occupant, rank and kill-mark
+# flops (t1h_q, t1o_q, t1k_q), never the view's deep next state
+_o = """  logic [NT-1:0] fbe_ca02h, fbv1_ca02h;
+  always_comb begin
+    for (int u = 0; u < NT; u++)
+      fbe_ca02h[u] = t1v_v_ca02h[u] & t1k_v_ca02h[u] & (|(t1oh_ca02h[u] & isa_ca02h));
+    for (int u = 0; u < NT; u++) begin
+      fbv1_ca02h[u] = fbe_ca02h[u];
+      for (int v = 0; v < NT; v++)
+        if (v != u && fbe_ca02h[v] && t1o_v_ca02h[u][v]) fbv1_ca02h[u] = 1'b0;
+    end
+  end
+  logic [NW-1:0]  fbvc_ca02h;              // the victim's context, one-hot
+  logic [WT1-1:0] fbvu_ca02h;              // and its tier-1 slot
+  always_comb begin
+    fbvc_ca02h = '0; fbvu_ca02h = '0;
+    for (int u = 0; u < NT; u++) begin
+      fbvc_ca02h = fbvc_ca02h | ({NW{fbv1_ca02h[u]}} & t1oh_ca02h[u]);
+      if (fbv1_ca02h[u]) fbvu_ca02h = fbvu_ca02h | WT1'(u);
+    end
+  end
+"""
+assert s.count(_o) == 1
+s = s.replace(_o, "")
+_o = "  // ======== the cycle's decisions, on V"
+assert s.count(_o) == 1
+_j = s.index("\n", s.index(_o)) + 1
+s = s[:_j] + """  // the fallback's victim, after the flops (step 73): a tier-1 slot's ACTIVE
+  // bit is its occupant's ACTIVE flop
+  logic [NT-1:0] t1a_ca02h, fbe_ca02h, fbv1_ca02h;
+  always_comb begin
+    for (int u = 0; u < NT; u++) begin
+      t1a_ca02h[u] = |(t1h_q_ca02h[u] & isa_ca02h);
+      fbe_ca02h[u] = t1v_v_ca02h[u] & t1k_q_ca02h[u] & t1a_ca02h[u];
+    end
+    for (int u = 0; u < NT; u++) begin
+      fbv1_ca02h[u] = fbe_ca02h[u];
+      for (int v = 0; v < NT; v++)
+        if (v != u && fbe_ca02h[v] && t1o_q_ca02h[u][v]) fbv1_ca02h[u] = 1'b0;
+    end
+  end
+  logic [NW-1:0]  fbvc_ca02h;              // the victim's context, one-hot
+  logic [WT1-1:0] fbvu_ca02h;              // and its tier-1 slot
+  always_comb begin
+    fbvc_ca02h = '0; fbvu_ca02h = '0;
+    for (int u = 0; u < NT; u++) begin
+      fbvc_ca02h = fbvc_ca02h | ({NW{fbv1_ca02h[u]}} & t1h_q_ca02h[u]);
+      if (fbv1_ca02h[u]) fbvu_ca02h = fbvu_ca02h | WT1'(u);
+    end
+  end
+
+""" + s[_j:]
+# ---- step 74 (WA re:WI-65 (14) (2)): the fallback's liveness. A wanted
+# fallback (a waiter counted to its threshold, no kill, demotes on) waits on its
+# victim (none ACTIVE, or exiting or in flight) at most FB_LIVE cycles, the
+# unit's bound from its free and migration lengths (0: not checked); a decline
+# (cap, place, credit) is not a victim wait. The mutant waits on an exiting
+# victim for good.
+_o = "  parameter bit FALLBACK = 1'b1,\n"
+assert s.count(_o) == 1
+s = s.replace(_o, _o + "  parameter int FB_LIVE  = 0,          // assertion fb_live's bound in cycles (0: unchecked)\n")
+_o = """                              fbge_q_ca02h & !killing_ca01h & !dead_ca01h & (|fbe_ca02h) &
+                              !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h)));
+"""
+assert s.count(_o) == 1
+s = s.replace(_o, """                              fbge_q_ca02h & !killing_ca01h & !dead_ca01h & fbvok_ca02h;
+""")
+_o = "  wire          fbon_ca02h  = "
+assert s.count(_o) == 1
+s = s.replace(_o, """  // the victim can go: one ACTIVE, neither exiting nor in flight
+`ifdef CCV_MUT_FB_EXIT_FOREVER   // run-rtl.sh's mutant: once its victim is seen exiting, the fallback waits on it for good
+  logic fbxf_q_ca02h;
+  always_ff @(posedge rau_core_clk)
+    if (rst_r02h | !fbwv_q_ca02h | fbf_q_ca02h) fbxf_q_ca02h <= 1'b0;
+    else if (|(fbvc_ca02h & fpn_ca02h)) fbxf_q_ca02h <= 1'b1;
+  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h))) & !fbxf_q_ca02h;
+`else
+  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h)));
+`endif
+""" + _o)
+_o = "  `CCV_ASSERT(one_effect,"
+assert s.count(_o) == 1
+s = s.replace(_o, """`ifndef SYNTHESIS
+  // the fallback's liveness (WA re:WI-65 (14) (2)): cycles a wanted fallback has
+  // waited on its victim
+  wire fbwt_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) & fbge_q_ca02h &
+                    !killing_ca01h & !dead_ca01h & !dmdt_ca02h & !fbvok_ca02h;
+  logic [15:0] fbl_q_ca02h;
+  always_ff @(posedge rau_core_clk)
+    if (rst_r02h | !fbwt_ca02h) fbl_q_ca02h <= '0;
+    else if (fbl_q_ca02h != '1) fbl_q_ca02h <= fbl_q_ca02h + 16'd1;
+`endif
+  `CCV_ASSERT(fb_live, FB_LIVE == 0 || fbl_q_ca02h <= 16'(FB_LIVE))
+""" + _o)
 open(out, "w").write(s)
