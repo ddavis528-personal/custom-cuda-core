@@ -106,6 +106,10 @@ background `while pgrep` wait.
      ccv_cru_dcu_cfg, the CRU stub writes the CCV_DCU_PF_* env settings
      (PF_CTRL, SHAPE, LIMITS, THROTTLE; MA's map in the DCU tab) one at a
      time after reset, nothing when none set; add a write-then-read control.
+     DI-196: DI's e82e04d9e (with 4d6254188, next DI gate) takes it in
+     DcuModel: 0x00 PF_CTRL, 0x01 PF_SHAPE, 0x02 PF_LIMITS, 0x03 PF_THROTTLE
+     (read back as held), 0x10-0x15 counters; dcu_p1 is MA's and must also
+     take it before CRU sends.
   2. IN-24 (3): check-top/-wiring/-pure, check-if, check-skel read RTL via
      ccv_slang once IN's read_slang switch (ccr-3b6f25a5 0157adbd1) sweeps.
   3. pca-interleave control (stream TB_LATENCY=1000 RAU model, grep
