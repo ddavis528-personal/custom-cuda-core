@@ -173,6 +173,7 @@ private:
     c.pf_train_rate = envU("CCV_DCU_PF_TRAIN_RATE", 0);
     c.pf_train_fifo = envU("CCV_DCU_PF_TRAIN_FIFO", 8);
     c.pf_train_lat = envU("CCV_DCU_PF_TRAIN_LAT", 1);
+    c.pf_train_slots = envU("CCV_DCU_PF_TRAIN_SLOTS", 1);
     c.order_stale = envU("CCV_DCU_ORDER_STALE", 0) != 0;
     c.order_late = envU("CCV_DCU_ORDER_LATE", 1) != 0;   // DI-190 (A): the order compare flopped, the held lead's cycle wasted
     c.order_fifo = envU("CCV_DCU_ORDER_FIFO", 1) != 0;   // dcu_bctl's in-order hit FIFO with stores in it

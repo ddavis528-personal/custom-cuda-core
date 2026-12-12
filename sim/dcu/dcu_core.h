@@ -262,10 +262,12 @@ struct Config {
   /// at once, as MA's model does; N trains at most N a cycle, each from a
   /// flopped copy pf_train_lat cycles late (MA-70 (5): 1), through a FIFO
   /// of pf_train_fifo events whose newest is dropped when full; FIFO 0 is
-  /// the RTL's intake, one slot per bank, drained round robin.
+  /// the RTL's intake, pf_train_slots slots per bank (MA rev 539: price
+  /// 2), drained round robin, a bank's oldest first.
   unsigned pf_train_rate = 0;
   unsigned pf_train_lat = 1;
   unsigned pf_train_fifo = 8;
+  unsigned pf_train_slots = 1;
   bool order_set = false;
   /// CCV_DCU_ORDER_STALE (MA, DI-186, rev 510): dcu_bord gives dcu_bctl's pick
   /// a same-line order mask from flops, a cycle old. It only over-blocks: an

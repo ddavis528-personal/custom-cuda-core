@@ -3278,12 +3278,13 @@ void Core::pfTrain(uint64_t pa, bool use, bool late) {
     else pf_->onMiss(now_, pa, bk);
     return;
   }
-  // FIFO 0: the RTL's intake, one slot per bank, a new event dropped while
-  // its bank's slot is held; the drain picks round robin from the bank
-  // after the last one trained.
+  // FIFO 0: the RTL's intake, pf_train_slots slots per bank, a new event
+  // dropped while its bank's slots are all held; the drain picks round
+  // robin from the bank after the last one trained, a bank's oldest first.
   const bool full = c_.pf_train_fifo
       ? pf_tq_.size() >= c_.pf_train_fifo
-      : std::any_of(pf_tq_.begin(), pf_tq_.end(), [&](const PfTrain &x) { return bankOf(x.pa) == bankOf(pa); });
+      : size_t(std::count_if(pf_tq_.begin(), pf_tq_.end(), [&](const PfTrain &x) { return bankOf(x.pa) == bankOf(pa); }))
+            >= std::max(1u, c_.pf_train_slots);
   if (full) {
     h_.hit(use ? "dcu_pf_train_drop_use" : "dcu_pf_train_drop_miss");
     return;
