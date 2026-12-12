@@ -5,7 +5,7 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
-1. pf55 (/home/user/wt-pf55, branch oi-pf55): first gate red only on check-ngd "dcu_rarb NGD-3 aslot_cc05h
+1. pf55 DONE (pushed ecd7fe9bf). Was: first gate red only on check-ngd "dcu_rarb NGD-3 aslot_cc05h
    now meets the rule"; dropped in ecd7fe9bf; gate-push relaunched: job-gate-push-20261212-182150-9586.
    Then IN rows: check-ooe-unit list 98->101; IN-25 after depth.sh. Then ti786 push, then measure OA 651/650.
 2a. OA 650 RTL benches all PASS at fb848f59f (rencred events fix 76f01c413, map seeds ce71ea69d,
@@ -33,7 +33,7 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Merged-tree numbers came from $S/wt-mb (oi-merged-b = pf55 + SWEEP-7 + oa640 + rau fix).
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Next OI id OI-373. OI tab rev 568.
+   Next OI id OI-374. OI tab rev 569.
 8. OA 652 = OI-371 option (b), BUILT in $S/wt-ti786 (oi-ti786): 0ff3c04c2 + b894516dd + b24b4c9b9.
    Model: restore branch steps rr_rename_ back when share_reg_ nonzero (inject_no_rr_stepback control,
    settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
@@ -44,7 +44,10 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    gate: check-ngd + check-cg --unit ooe_go (caps pl 27.3, ha 28.1); then OI-372 to OA with price + NGD/CG.
    OA-653 signed it; c9343941e adds coverage event restore_stepback (block hits it). Measured on scratch
    $S/wt-sbcov (oi-sbcov, never push): streamw32 PF on 28/32 clean (control CHECK OI-80), provswap 1.
-   OI-372 (rev 568) to TI, notified: declare bin + check-kernel rows. Still owe OA ooe_go NGD/CG in push row.
+   OI-372 (rev 568) to TI, notified: declare bin + check-kernel rows.
+   22909e19f: dr back under rotation gate (CG clean). NGD over ratchet (ABC noise, fits paths): hv 29.2,
+   px 28.6, take 21.3, unmet_g 25.6, unmet_p 25.9. OI-373 (rev 569) to OA, notified: (A) caps / (B) fits
+   rework. PUSH of ti786 WAITS on the ruling (+ DA if caps). pf55 PUSHED ecd7fe9bf (SCOPED PASS).
    streamw32 CHECK stays known-open until it lands.
 7. OI-369 (rev 565, answers TI-786): DONE locally e9457018d ($S/wt-ti786, oi-ti786 off 73244d3fc;
    model PASS, both controls caught; the due-epoch control is caught by the case's epoch compare,
