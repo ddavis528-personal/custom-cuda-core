@@ -51,10 +51,15 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    only when next moves). Inputs dist_cc08h, deg_cc10h. NGD 23.3, cg ok, seeds 1-3 + controls
    nofwd/nolfwd. Lint: only the old pm/ds bypass findings (DI-208, waits IN). feedback.json
    draft signed by MA rev 542 for the old form; recheck once IN settles the form.
-   NEXT: dcu_pf_seq: backlog 2 (one expanding, one waiting; new trigger replaces waiting,
-   its candidates DROPPED), page bound (offset outside [0,512) dropped), lines n0..end by
-   stride (stop when not behind end), one a cycle into pf_bq cl_cc12h; then TRIG_DELAY's
-   default = the measured C-to-bq count (bq head 2 cycles after line in).
+   dcu_pf_seq BUILT, di-pfst b02ef10cb (scratch DI-pfst): E expanding + W waiting, new trigger
+   replaces W (dl_cc16h, dn_cc17h = W's in-page lines), page bound, cl_cc16h/cla+cbk_cc17h;
+   pf_st gains tl_cc12h (trigger lead). Bench pf_seq_tb (value model + lines conserved:
+   moved + dropped = asked), control keepw. NGD 24.9, cg ok (4/7 waived). Units/run-rtl hooked.
+   pf_seq ALSO in the nx bundle (pf_st can't be: its 4 lint findings fail the gate until DI-208).
+   TRIG_DELAY measured = 11 (model's train = intake pick cc06h; first line into bq cla_cc17h);
+   S1 +0.017% (worst transp4 +0.49%; /root/ccv-logs/s1td); default 11 in dcu_block.cpp (nx).
+   NEXT: DI row to MA (pf_seq + TRIG_DELAY 11; bq head +2 = approx (b)); btag/mshr pf bits;
+   bctl offer at G.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
    several streams a page (MRU near-match), tolerance S1 0.2% cm128 0.5% EN0 exact + stream@300 0.5%.
    nx (ungated, scratch DI-main): PF_ENV default 0, CCV_DCU_PF_TRAIN_SLOTS, merge of MA 6bbb1b86d +
@@ -162,7 +167,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-212 (.402336, rev 260, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
+DI tab last row DI-213 (.404701, rev 261, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
