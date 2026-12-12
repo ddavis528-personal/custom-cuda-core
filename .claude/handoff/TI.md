@@ -122,36 +122,34 @@ background `while pgrep` wait.
      LAG=2 clean); AR 513 heads-up: PI's fet_pca_mig 1-credit schema row
      (with IN) not yet written; answer PI-1, 4, 8, 10, 12 (PI-5 done).
 
-## In flight / next (in this order)
-1. Task 118: stub RAU multi-warp CTA admission
-   (WA-2) with a contesting kernel (CCV_RAU_SLOT_ORDER line); WA-26 (4)
-   multi-CTA check keys; WI-32's launch half and WA-26 (6) runs. Likely the pin bump to
-   27d18c6 (CP-90), ccv-grid.py/grids.json, gen-oracle -barriers/-shared-bytes.
-2. Task 66 (at:11 lines, rau-pc-from-drained, pc-kept-lost); 139 (DI's
-   store-answer-before-merge line); 123 (RI-85 (16)); 68; 73.
-   CP-90 (pin 27d18c6) and CP-91 (grid tag, 125a7d5; CP-92 a12cf22 has
-   O-95) ask TI for the pin bump: do it with task 118's barrier counts.
-3. Small: 142, 48, 46, 72. Blocked: 152, 153, 43, 55,
-   101, 111, 112, 114, 120, 124. 13 low; 19 deferred.
-
-## Open work (priority order)
-0. MI-12 order (Daniel via MI): all done (TI-506, 508, 509).
-1. Task 55: OI-193/195's fix and decq_credit_lag knob (oi-sw 0fc3dc5a)
-   land with OI's sweep merge. Then: lag 512 --cycles 200000 pass
-   (mig_credit_wait>0) and mig-before-credits CHECK; due-epoch-lost; and check-kernel line for MI-11 (lnorm1 CCV_MIU_IMPL=model
-   CCV_RAU_DEMOTE=mlc clean, parks>0, FET wait on). OA 462: binding dropped;
-   once OI shows the released-slot CHECK catches it, --break
-   mig-before-credits becomes the full-credit wait's control line.
-2. Task 66 rest: once OI sets pc_kept in the OOE model, check-kernel
-   at:11 lines for transp4 and narrowadd (pc_kept_launch>0),
-   rau-pc-from-drained and OI's pc-kept-lost caught, a pc_kept_restore kernel.
-   Task 69 rest: once DI sends the UE first answer and MI's 012519d8 is in,
-   ue_second_answer>0 on ldpar CCV_DCU_UE_INJECT=1 for both MIUs and
-   ue-close-first caught. Task 68: DI-33 (c) MLC stub probe injection per
-   AR 409 (read it in full first). Then dcu-drop-credit / dcu-drop-answers
-   controls once MI's drop sender lands.
-3. Task 51 rest: MI-7 page-boundary kernel; MI-5 bins/slow regions.
-4. AR 370 ccv_common_err RTL; task 28 RAS wrapper (BIST override, spare
-   row/column, broadcast groups); AR 371 SPM banks; AR 392 PT base CSR
-   with Q-50; AR 393; OI-187.
-5. Low: RA re:RI-46 (3) SFU kill variant; RA 148 (post-sign-off).
+## In flight / next (in this order)  (pruned 2026-12-12 against the code)
+1. Task 118, two gated pushes (brief: scratchpad task118-brief.md, or
+   re-run an Explore over sim/skel/kernel.cpp class Rau and sim/rau):
+   a. Compiler pin bump to the newest of CP-90 27d18c6 / CP-91 125a7d5 /
+      CP-92 a12cf22 (tools/fetch-compiler.sh --bump; none in
+      build/compiler.git yet); gen-oracle.sh passes -barriers and
+      -shared-bytes from launch.txt (TI-691 (9)); stub kBarriers from it.
+   b. Stub RAU whole-CTA in-order admission (WA-2; rau-spec.md 167-176,
+      model rau_core.cpp 1107-1230): contexts counted (32), CTA slots (8),
+      age (CTA, warp_in_cta) for CCV_RAU_SLOT_ORDER, barrier-wait report
+      demotes (widebar3 then runs on the stub: move it to test/kernels).
+      Then WA-26 (4) keys (grid tag, ctaid, wic; lift kMaxCta) and WA-26
+      (6) CCV_CRU_SCRIPT runs. Lines that move: slot order (contend),
+      widebar3, cta-per-warp/cta-shared, spmlast.
+2. Tasks 68, 73, 123 (RI-85 (16)): re-check against the models first.
+3. Owed to owners (no kernel reaches them; ask, don't build):
+   - due-epoch-lost (OA 460): caught on none of 73 kernels under MLC
+     demotion; OI's recipe needed, or it stays in OOE's unit bench.
+   - pc_kept_restore (OA 469): no kernel reaches it; pc-kept-lost is
+     unit-bench only (ooe_test.cpp:2775).
+   - store-answer-before-merge (task 139, DI): no kernel merges a store
+     into a fill (dcu_merged 0 on all 73); DI's dcu_test covers it, or DI
+     names a kernel/knob; then add it to main.cpp's --break list.
+4. RTL, verify before starting: AR 371 SPM banks; AR 392 PT base CSR
+   (Q-50); AR 393; OI-187. Low: RA re:RI-46 (3) SFU kill variant; RA 148.
+Dropped as done: task 55 (76bf7689), task 66 launch half (76bf7689),
+task 69 (ue_second_answer, ue-close-first in check-kernel), dcu-drop-*
+controls, MI-11 line, AR 370 ccv_common_err, task 28 RAS wrapper (macros
+carry spare/BIST, array_scan), MI-12 order. Bare task numbers 142, 48,
+46, 72, 152-154, 43, 101, 111-124, 13, 19 had no description anywhere
+(an earlier session's task list): dropped.
