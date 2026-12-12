@@ -640,6 +640,14 @@ module miu_rec #(
   assign re_cm02h = eno_q_cm02h;
 
   // ---- Checks --------------------------------------------------------------------
+  logic [NS-1:0] ar_tgv_cm01h;
+  always_comb begin
+    for (int k = 0; k < NS; k++) ar_tgv_cm01h[k] = tgv_q_cm01h[k];
+  end
+  logic [NS-1:0] am_nz_cm01h;
+  always_comb begin
+    for (int k = 0; k < NS; k++) am_nz_cm01h[k] = |am_cm01h[k*NL +: NL];
+  end
   `CCV_ASSERT(tg_free, (tg_none_cm00h & ~{NS{rst_r01h}}) == '0)
   `CCV_ASSERT(av_tg, rst_r01h || (av_cm01h & ~ar_tgv_cm01h) == '0)
   `CCV_ASSERT(fr_al, rst_r01h || (fr_cm01h & ~al_q_cm02h) == '0)
@@ -649,12 +657,6 @@ module miu_rec #(
   `CCV_ASSERT(av_act, rst_r01h || (av_cm01h & ~am_nz_cm01h) == '0)
   `CCV_ASSERT(mv_one, rst_r01h || $countones(mv_cm01h) <= 1)
   `CCV_ASSERT(mq_al, rst_r01h || (mq_cm02h & ~al_q_cm02h) == '0)
-  logic [NS-1:0] ar_tgv_cm01h;
-  always_comb
-    for (int k = 0; k < NS; k++) ar_tgv_cm01h[k] = tgv_q_cm01h[k];
-  logic [NS-1:0] am_nz_cm01h;
-  always_comb
-    for (int k = 0; k < NS; k++) am_nz_cm01h[k] = |am_cm01h[k*NL +: NL];
 
 endmodule
 `undef CCV_CLK

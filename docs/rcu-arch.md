@@ -343,8 +343,8 @@ one:**
 - Never put the whole 197k-flop array in a unit. Units measure sub-modules at
   small parameters (see `test/ooe/cg-units.json` and `ngd-units.json`), and
   the assembled block is checked from its `.ngd.json` budgets, level by level.
-- A working-branch push takes the scoped gate (`tools/verify.sh --changed
-  <base>`, SCOPED PASS; OI-95). The persistent synthesis cache is shared.
+- A working-branch push takes the scoped gate (`tools/gate-push.sh`,
+  the gate skill; SCOPED PASS; OI-95). The persistent synthesis cache is shared.
   Only the daily sweep's merge runs the full clean gate.
 - Long experiments can go to RH, DA's run helper (roster). Ask DA first. RH
   has no register tab.

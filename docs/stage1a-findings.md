@@ -690,6 +690,25 @@ as controls.
 **Rule:** in a multiclock proof, give every clock phase room for an input to
 change inside it, and keep a mutant that only a mid-phase change exposes.
 
+## F-22 — Yosys 0.71's read_slang lifts six formal limitations; Icarus still binds
+
+Found 2026-12-07, re-measuring the matrix (`tools/check-matrix-drift.py`) on
+the switch to Yosys 0.71 and SBY 0.71 with the slang front end (Daniel,
+2026-12-06), and accepted with it. Under SBY these went from failing to
+working: an immediate `assert` (01), `disable iff` (06), `cover property`
+(11), an assertion label (23), `$past` (24), all PARSE-FAIL before, and
+`bind` (31), SILENT before (F-9), now CHECK. A named `property` (10) now
+parses and fails later (PARSE-FAIL -> ERROR): still unusable. Nothing
+regressed.
+
+**Decision: none of Stage 1b's moves.** Every lifted case but 01 still
+fails to parse under Icarus, and 01 already worked everywhere else. So the
+macros keep their per-tool spellings (settled point 2), `bind` stays out
+(F-9: Icarus refuses it, and the silent drop is what made it dangerous,
+not its absence), and temporal properties stay the second tier (point 5).
+What changes is only that the Yosys spelling *may* now carry a label or a
+`disable iff`; it need not, and no rule asks it to.
+
 ## What this settles for Stage 1b
 
 1. Properties are written through macros. Always. Lint enforces it.
