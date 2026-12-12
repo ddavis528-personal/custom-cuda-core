@@ -202,6 +202,12 @@ control dcu_bctl_fnk fixnokill
 test/dcu/cg-build.sh dcu_bctl_lb "$B/dcu_bctl_lb" >"$B/dcu_bctl_lb.build.log" 2>&1
 control dcu_bctl_lb lead_bypass +ccv_assert_off=1
 asserts lead_bypass dcu_bctl_lb bctl_lead_order --seed 1
+# The flopped bookings' G + 2 term (DI-190 (C), MA rev 516 (ii)): dropped,
+# a lead passes a booking in its first cycle; the bench's model (the
+# assertions off) and bctl_book_seen must each catch it.
+test/dcu/cg-build.sh dcu_bctl_ng2 "$B/dcu_bctl_ng2" >"$B/dcu_bctl_ng2.build.log" 2>&1
+control dcu_bctl_ng2 no_g2 +ccv_assert_off=1
+asserts no_g2 dcu_bctl_ng2 bctl_book_seen --seed 1
 # A store lead keeps its access but answers nothing (DI-189 (5), MA rev 515
 # (i)): with the kind's suppression dropped it answers at D3 as a load
 # would; the bench's model and bctl_store_no_answer must each catch it.

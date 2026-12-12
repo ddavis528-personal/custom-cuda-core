@@ -146,6 +146,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
 
   b.reset();
   const uint64_t base = b.cyc;
+  bool bkQ = true;   // dcu_bctl's bk flop (its reset sets it)
   for (uint64_t c = 0; c < n; ++c) {
     auto &d = *b.dut;
     const uint64_t now = b.cyc;
@@ -202,9 +203,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     // cycle; a store now leaves the next access busy anyway.
     size_t liveBk = 0;
     for (const Book &x : book) liveBk += x.w >= now + 2 && !(sNow && x.w == now + kGap);
+    // bk as dcu_bctl flops it (DI-190 (C)): bk1 after a store read granted
+    // last cycle, else bk0, both from last cycle's outputs.
+    const bool bkNow = bkQ;
+    bkQ = d.sg_cc04h ? d.bk1_cc06h : d.bk0_cc06h;
     if (!(sNow || busy) && c >= 2) {   // (bk reads 0 while the flopped reset clears)
       const bool want = liveBk < 2;
-      b.expect(bool(d.bk_cc06h) == want, std::string("bk ") + (d.bk_cc06h ? "1" : "0") + ", " +
+      b.expect(bkNow == want, std::string("bk ") + (bkNow ? "1" : "0") + ", " +
                                              std::to_string(liveBk) + " bookings live");
     }
     const Book *wNext = nullptr, *wNow = nullptr, *wHold = nullptr;
@@ -258,7 +263,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     } else if (!busyNext && !idle && (!wHold || ctl == "busy")) {   // busy: the bench's bctl ignores bh
       const unsigned rate = rnd ? 2 : scenario == "high" ? 1 : 4;
       const bool want = below(rate) == 0;
-      if (want && d.bk_cc06h) {
+      if (want && bkNow) {
         next = Store;
         nsa = below(kSets) << 3 | below(kWays);
         nsi = nextEntry;

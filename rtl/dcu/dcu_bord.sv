@@ -90,10 +90,13 @@ module dcu_bord #(
   // A dirty-row read: the lead, and a cycle on its set.
   input  logic                   rv_cc04h,
   input  logic [WR-1:0]          rs_cc05h,
-  // To dcu_bctl: a store read may take the next access; the next access
-  // stays free (a booked write the one after); a booked write takes the
-  // next access, at this {set, way}.
-  output logic                   bk_cc06h,
+  // To dcu_bctl: a store read may take the access after next, a cycle
+  // ahead from this module's flops (DI-190 (C), MA rev 516): bk0 with no
+  // store read granted now, bk1 with one; dcu_bctl flops its pick by its
+  // own grant. The next access stays free (a booked write the one after);
+  // a booked write takes the next access, at this {set, way}.
+  output logic                   bk0_cc06h,
+  output logic                   bk1_cc06h,
   output logic                   bh_cc06h,
   output logic                   bw_cc06h,
   output logic [WA-1:0]          bwa_cc06h,
@@ -165,7 +168,16 @@ module dcu_bord #(
   always_ff @(posedge dcu_core_clk) begin
     if (wt_en_cc06h) bk_q_cc06h <= bk_d_cc06h;
   end
-  assign bk_cc06h = bk_q_cc06h;
+  // bk_q stays for bord_book; dcu_bctl takes the same value from bk0 and
+  // bk1, the grant term (sg) its own.
+  wire [2:0] sq_cc06h = wl_cc06h + 3'(sg_q_cc05h);
+`ifdef CCV_CTL_BORD_THREE
+  assign bk0_cc06h = 1'b1;
+  assign bk1_cc06h = 1'b1;
+`else
+  assign bk0_cc06h = sq_cc06h < 3'd2;
+  assign bk1_cc06h = sq_cc06h < 3'd1;
+`endif
 
   // ---- The booking pair: {set, way} and entry, in grant order ----------------
   // Under wt's gate: tp moves on a booking seen (sg_q), hp on a write

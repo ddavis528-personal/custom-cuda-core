@@ -89,6 +89,7 @@ bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
 bool g_wdsel = false;    // --control wdsel (a label, against dcu_bctl_wds: the model unchanged)
 bool g_san = false;      // --control store_answer (a label, against dcu_bctl_san: the model unchanged)
 bool g_lbyp = false;     // --control lead_bypass (a label, against dcu_bctl_lb: the model unchanged)
+bool g_nog2 = false;     // --control no_g2 (a label, against dcu_bctl_ng2: the model unchanged)
 bool g_vhp = false;      // --control victim_hit_parks (against dcu_bctl_vhp: the model's window off too)
 bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite's cancel ignored)
 constexpr unsigned kWl = 41;
@@ -310,7 +311,7 @@ struct Bench {
   // bookings live from G + 2 to W = G + 5), the store read's fields a cycle
   // on, the acks due. Its own generator keeps the rest of the stream.
   Gen kg{0x5707e};
-  bool bkNow = false;
+  bool bkNow = false, bkNext = true;   // bk now, and dcu_bctl's flop next cycle (its reset sets it)
   std::deque<std::pair<uint64_t, unsigned>> books;   // G, set
   bool prevSt = false;
   unsigned prevSga = 0, prevSgi = 0;
@@ -763,13 +764,21 @@ struct Bench {
     // then not, as its other terms would hold it).
     while (!books.empty() && books.front().first + 6 < c) books.pop_front();
     {
-      unsigned live = 0, kl = 0, ks = 0, ahead = 0;
+      // bk a cycle ahead (DI-190 (C)): bk0 counts the bookings granted
+      // before now, bk1 the one granted now (G = c) too; dcu_bctl flops the
+      // one its store read now picks, so bk this cycle is last cycle's pick.
+      bkNow = bkNext;
+      unsigned live = 0, kl = 0, ks = 0, base = 0;
+      bool sgNow = false;
       for (const auto &b : books) {
         if (b.first + 2 <= c && c <= b.first + 5 && live < 2) kl |= 1u << live, ks |= b.second << (live * kWR), ++live;
-        if (b.first + 5 >= c + 3) ++ahead;
+        if (b.first == c) sgNow = true;
+        else if (b.first < c && b.first + 5 >= c + 4) ++base;
       }
-      bkNow = ahead < 2 && !(rnd && kg.below(8) == 0);
-      dut->bk_cc04h = bkNow;
+      const bool ok = !(rnd && kg.below(8) == 0);
+      dut->bk0_cc04h = base < 2 && ok;
+      dut->bk1_cc04h = base < 1 && ok;
+      bkNext = sgNow ? base < 1 && ok : base < 2 && ok;
       dut->bkl_cc04h = kl;
       dut->bks_cc04h = ks;
     }
@@ -1493,6 +1502,7 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : g_mcmark ? " control mc_mark:"
                     : g_wdsel ? " control wdsel:"
                     : g_lbyp ? " control lead_bypass:"
+                    : g_nog2 ? " control no_g2:"
                     : g_san ? " control store_answer:"
                     : g_vhp ? " control victim_hit_parks:"
                     : g_fnk ? " control fixnokill:"
@@ -1527,6 +1537,7 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "mc_mark")) g_mcmark = true;   // (against dcu_bctl_mcm: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wdsel")) g_wdsel = true;
       else if (!std::strcmp(argv[i + 1], "lead_bypass")) g_lbyp = true;
+      else if (!std::strcmp(argv[i + 1], "no_g2")) g_nog2 = true;
       else if (!std::strcmp(argv[i + 1], "store_answer")) g_san = true;
       else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
