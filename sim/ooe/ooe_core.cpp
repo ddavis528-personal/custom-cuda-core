@@ -5885,6 +5885,7 @@ void Core::rename() {
     if (dropped && !slot_.empty() && !cfg_.inject_no_rr_stepback) {
       rr_rename_ = (rr_rename_ + unsigned(slot_.size()) - 1) % unsigned(slot_.size());
       count("rename.restore_stepback");
+      ev("restore_stepback", slot_[rr_rename_].warp);   // a coverage bin (OA-653)
     }
     for (auto &x : share_reg_) x = {0, 0, 0, 0};
     for (auto &x : share_hold_) x = {0, 0, 0, 0};
