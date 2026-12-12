@@ -95,7 +95,8 @@ module dcu_pf_st #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- 07: the event, under its lead's flop (lead flop, RI-15) ----------
   logic el_q_cc07h;
@@ -107,7 +108,8 @@ module dcu_pf_st #(
   logic [WLA-1:0] elaa_q_cc08h;
   logic eva_en_cc07h;
   assign eva_en_cc07h = el_q_cc07h || eva_q_cc08h;
-  wire ela_en_cc07h = el_q_cc07h;
+  logic ela_en_cc07h;
+  assign ela_en_cc07h = el_q_cc07h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) eva_q_cc08h <= 1'b0;
     else if (eva_en_cc07h) eva_q_cc08h <= el_q_cc07h && ev_cc07h;
@@ -135,7 +137,8 @@ module dcu_pf_st #(
     if (rst_r01h) clr2_q_cc09h <= 1'b0;
     else if (clr2_en_cc08h) clr2_q_cc09h <= clr_q_cc08h;
   end
-  wire cf_en_cc09h = rst_r01h || clr_q_cc08h || clr2_q_cc09h;
+  logic cf_en_cc09h;
+  assign cf_en_cc09h = rst_r01h || clr_q_cc08h || clr2_q_cc09h;
   logic           nl_cf_cc09h, trn1_cf_cc09h;
   logic [2:0]     smax_cf_cc09h;
   logic [1:0]     train_cf_cc09h;
@@ -186,14 +189,20 @@ module dcu_pf_st #(
   logic [WLA-1:0] lab_q_cc09h;
   logic           evc_q_cc10h, usec_q_cc10h, allc_q_cc10h, repc_q_cc10h;
   logic [WLA-1:0] lac_q_cc10h;
-  wire [WPG-1:0]  pgb_cc09h = lab_q_cc09h[WLA-1:LPG];
-  wire [LPG-1:0]  lob_cc09h = lab_q_cc09h[LPG-1:0];
-  wire [WPG-1:0]  pgc_cc10h = lac_q_cc10h[WLA-1:LPG];
-  wire [LPG-1:0]  loc_cc10h = lac_q_cc10h[LPG-1:0];
+  logic [WPG-1:0] pgb_cc09h;
+  assign pgb_cc09h = lab_q_cc09h[WLA-1:LPG];
+  logic [LPG-1:0] lob_cc09h;
+  assign lob_cc09h = lab_q_cc09h[LPG-1:0];
+  logic [WPG-1:0] pgc_cc10h;
+  assign pgc_cc10h = lac_q_cc10h[WLA-1:LPG];
+  logic [LPG-1:0] loc_cc10h;
+  assign loc_cc10h = lac_q_cc10h[LPG-1:0];
 
   // ---- 08 A: page match and distance -------------------------------------
-  wire [WPG-1:0] pga_cc08h = elaa_q_cc08h[WLA-1:LPG];
-  wire [LPG-1:0] loa_cc08h = elaa_q_cc08h[LPG-1:0];
+  logic [WPG-1:0] pga_cc08h;
+  assign pga_cc08h = elaa_q_cc08h[WLA-1:LPG];
+  logic [LPG-1:0] loa_cc08h;
+  assign loa_cc08h = elaa_q_cc08h[LPG-1:0];
   logic [NST-1:0] pm_cc08h;
   logic [2:0]     ds_cc08h [NST];
   always_comb begin
@@ -202,18 +211,24 @@ module dcu_pf_st #(
       ds_cc08h[i] = dsum(loa_cc08h, last_q_cc10h[i], nl_cf_cc09h, smax_cf_cc09h);
     end
   end
-  wire       fw1_cc08h  = evb_q_cc09h && (pgb_cc09h == pga_cc08h);
-  wire [2:0] dsf1_cc08h = dsum(loa_cc08h, lob_cc09h, nl_cf_cc09h, smax_cf_cc09h);
+  logic fw1_cc08h;
+  assign fw1_cc08h = evb_q_cc09h && (pgb_cc09h == pga_cc08h);
+  logic [2:0] dsf1_cc08h;
+  assign dsf1_cc08h = dsum(loa_cc08h, lob_cc09h, nl_cf_cc09h, smax_cf_cc09h);
   // C's line read from its register, not pgc/loc: the declared bypass names it.
-  wire       fw2_cc08h  = evc_q_cc10h && (lac_q_cc10h[WLA-1:LPG] == pga_cc08h);
-  wire [2:0] dsf2_cc08h = dsum(loa_cc08h, lac_q_cc10h[LPG-1:0], nl_cf_cc09h, smax_cf_cc09h);
+  logic fw2_cc08h;
+  assign fw2_cc08h = evc_q_cc10h && (lac_q_cc10h[WLA-1:LPG] == pga_cc08h);
+  logic [2:0] dsf2_cc08h;
+  assign dsf2_cc08h = dsum(loa_cc08h, lac_q_cc10h[LPG-1:0], nl_cf_cc09h, smax_cf_cc09h);
 
   logic [NST-1:0] pm_q_cc09h;
   logic [2:0]     ds_q_cc09h [NST];
   logic           fw1_q_cc09h, fw2_q_cc09h;
   logic [2:0]     dsf1_q_cc09h, dsf2_q_cc09h;
-  wire evb_en_cc08h = eva_q_cc08h || evb_q_cc09h;
-  wire ab_en_cc08h  = eva_q_cc08h;
+  logic evb_en_cc08h;
+  assign evb_en_cc08h = eva_q_cc08h || evb_q_cc09h;
+  logic ab_en_cc08h;
+  assign ab_en_cc08h = eva_q_cc08h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) evb_q_cc09h <= 1'b0;
     else if (evb_en_cc08h) evb_q_cc09h <= eva_q_cc08h && !clr_q_cc08h && !clr2_q_cc09h;
@@ -272,9 +287,12 @@ module dcu_pf_st #(
   end
 
   // B into C: the event, its pick (one-hot), whether it allocates.
-  wire evc_en_cc09h = evb_q_cc09h || evc_q_cc10h;
-  wire w2_en_cc09h  = evc_q_cc10h || (|w2_q_cc10h);
-  wire bc_en_cc09h  = evb_q_cc09h;
+  logic evc_en_cc09h;
+  assign evc_en_cc09h = evb_q_cc09h || evc_q_cc10h;
+  logic w2_en_cc09h;
+  assign w2_en_cc09h = evc_q_cc10h || (|w2_q_cc10h);
+  logic bc_en_cc09h;
+  assign bc_en_cc09h = evb_q_cc09h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       evc_q_cc10h <= 1'b0;
@@ -321,12 +339,18 @@ module dcu_pf_st #(
   end
   // What the event does, the same for every entry: allocate, a miss with a
   // new stride (next moves), a use (stride and confidence kept).
-  wire [3:0]     ast_cc10h = trn1_cf_cc09h ? 4'd1 : 4'd0;
-  wire [1:0]     acf_cc10h = trn1_cf_cc09h ? train_cf_cc09h : 2'd0;
-  wire [WNX-1:0] anx_cc10h = trn1_cf_cc09h ? (WNX'(loc_cc10h) + WNX'(1)) : WNX'(loc_cc10h);
-  wire           mis_cc10h = !allc_q_cc10h && !usec_q_cc10h;
-  wire           mnl_cc10h = mis_cc10h && nl_cf_cc09h;
-  wire           mdl_cc10h = mis_cc10h && !nl_cf_cc09h;
+  logic [3:0] ast_cf_cc09h;
+  assign ast_cf_cc09h = trn1_cf_cc09h ? 4'd1 : 4'd0;
+  logic [1:0] acf_cf_cc09h;
+  assign acf_cf_cc09h = trn1_cf_cc09h ? train_cf_cc09h : 2'd0;
+  logic [WNX-1:0] anx_cc10h;
+  assign anx_cc10h = trn1_cf_cc09h ? (WNX'(loc_cc10h) + WNX'(1)) : WNX'(loc_cc10h);
+  logic mis_cc10h;
+  assign mis_cc10h = !allc_q_cc10h && !usec_q_cc10h;
+  logic mnl_cc10h;
+  assign mnl_cc10h = mis_cc10h && nl_cf_cc09h;
+  logic mdl_cc10h;
+  assign mdl_cc10h = mis_cc10h && !nl_cf_cc09h;
   logic [3:0]     nst4_e_cc10h[NST];
   logic [1:0]     ncf_e_cc10h [NST];
   for (genvar i = 0; i < NST; i++) begin : g_upd
@@ -334,11 +358,11 @@ module dcu_pf_st #(
       logic chg, inc;
       chg = mdl_cc10h && !eq_e_cc10h[i];    // a new stride
       inc = mdl_cc10h &&  eq_e_cc10h[i];    // the stride again
-      nst4_e_cc10h[i] = ({4{allc_q_cc10h}} & ast_cc10h)
+      nst4_e_cc10h[i] = ({4{allc_q_cc10h}} & ast_cf_cc09h)
                       | ({4{mnl_cc10h}}    & 4'd1)
                       | ({4{mdl_cc10h}}    & d4_e_cc10h[i])
                       | ({4{usec_q_cc10h}} & st_q_cc10h[i]);
-      ncf_e_cc10h[i]  = ({2{allc_q_cc10h}} & acf_cc10h)
+      ncf_e_cc10h[i]  = ({2{allc_q_cc10h}} & acf_cf_cc09h)
                       | ({2{chg}}          & 2'd1)
                       | ({2{inc}}          & ((cf_q_cc10h[i] == 2'd3) ? 2'd3 : cf_q_cc10h[i] + 2'd1))
                       | ({2{usec_q_cc10h || mnl_cc10h}} & cf_q_cc10h[i]);
@@ -372,8 +396,8 @@ module dcu_pf_st #(
     ncf_cc10h  = cf_w_cc10h;
     if (allc_q_cc10h) begin
       nnx_cc10h  = anx_cc10h;
-      nst4_cc10h = ast_cc10h;
-      ncf_cc10h  = acf_cc10h;
+      nst4_cc10h = ast_cf_cc09h;
+      ncf_cc10h  = acf_cf_cc09h;
     end else if (mnl_cc10h) begin
       nst4_cc10h = 4'd1;
     end else if (mdl_cc10h) begin
@@ -396,20 +420,23 @@ module dcu_pf_st #(
   // The valids clear the cycle after the clear (clr2): the clear kills the
   // events in A and B then, and the one in A at clr2, which read them
   // before they cleared.
-  wire v_en_cc10h = clr2_q_cc09h || (evc_q_cc10h && allc_q_cc10h && !repc_q_cc10h);
+  logic v_en_cc10h;
+  assign v_en_cc10h = clr2_q_cc09h || (evc_q_cc10h && allc_q_cc10h && !repc_q_cc10h);
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) v_q_cc10h <= '0;
     else if (v_en_cc10h) v_q_cc10h <= clr2_q_cc09h ? '0 : (v_q_cc10h | w1_q_cc10h);
   end
   // next has one writer, the write-back from 13 (the trigger section).
   for (genvar i = 0; i < NST; i++) begin : g_nx
-    wire nx_en_cc13h = lw_q_cc13h[i];
+    logic nx_en_cc13h;
+    assign nx_en_cc13h = lw_q_cc13h[i];
     always_ff @(posedge dcu_core_clk) begin
       if (nx_en_cc13h) nx_q_cc14h[i] <= n13_q_cc13h;
     end
   end
   for (genvar i = 0; i < NST; i++) begin : g_ent
-    wire f_en_cc10h = w1_q_cc10h[i];
+    logic f_en_cc10h;
+    assign f_en_cc10h = w1_q_cc10h[i];
     always_ff @(posedge dcu_core_clk) begin
       if (f_en_cc10h) begin
         pg_q_cc10h[i]   <= ({WPG{allc_q_cc10h}} & pgc_cc10h) | ({WPG{!allc_q_cc10h}} & pg_q_cc10h[i]);
@@ -437,9 +464,11 @@ module dcu_pf_st #(
       end
     end
   end
-  wire agsh_en_cc10h = |agen_cc10h[NST-1:RSH];
+  logic agsh_en_cc10h;
+  assign agsh_en_cc10h = |agen_cc10h[NST-1:RSH];
   for (genvar i = 0; i < NST; i++) begin : g_age
-    wire ag_en_cc10h = (i < RSH) ? agen_cc10h[i] : agsh_en_cc10h;
+    logic ag_en_cc10h;
+    assign ag_en_cc10h = (i < RSH) ? agen_cc10h[i] : agsh_en_cc10h;
     always_ff @(posedge dcu_core_clk) begin
       if (rst_r01h) ag_q_cc10h[i] <= '0;
       else if (ag_en_cc10h) ag_q_cc10h[i] <= agn_cc10h[i];
@@ -468,7 +497,8 @@ module dcu_pf_st #(
     te_cc10h = '0;
     for (int i = 0; i < NST; i++) te_cc10h |= {WE{w1_q_cc10h[i]}} & WE'(i);
   end
-  wire setc_cc10h = allc_q_cc10h || (mdl_cc10h && !eq_w_cc10h);
+  logic setc_cc10h;
+  assign setc_cc10h = allc_q_cc10h || (mdl_cc10h && !eq_w_cc10h);
   logic           v11_q_cc11h, tg11_q_cc11h, trep_q_cc11h;
   logic [WE-1:0]  te11_q_cc11h;
   logic [WPG-1:0] tpg11_q_cc11h;
@@ -479,9 +509,12 @@ module dcu_pf_st #(
   logic [2:0]     dg11_q_cc11h;
   logic [3:0]     dg1_11_q_cc11h;
   logic [7:0]     dk11_q_cc11h;     // distance + 1 - degree, signed
-  wire tg_cc10h    = evc_q_cc10h && go_cc10h && !clr_q_cc08h;
-  wire v11_en_cc10h = evc_q_cc10h || v11_q_cc11h || trep_q_cc11h;
-  wire f11_en_cc10h = evc_q_cc10h;
+  logic tg_cc10h;
+  assign tg_cc10h = evc_q_cc10h && go_cc10h && !clr_q_cc08h;
+  logic v11_en_cc10h;
+  assign v11_en_cc10h = evc_q_cc10h || v11_q_cc11h || trep_q_cc11h;
+  logic f11_en_cc10h;
+  assign f11_en_cc10h = evc_q_cc10h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       v11_q_cc11h  <= 1'b0;
@@ -527,17 +560,28 @@ module dcu_pf_st #(
   (* keep *) logic [WE-1:0]  te13_q_cc13h;
   logic [WE-1:0]  te14_q_cc14h, te15_q_cc15h;
   logic [WNX-1:0] n14_q_cc14h, n15_q_cc15h;
-  wire [WNX-1:0] f11x_cc11h = WNX'(f11_q_cc11h);
-  wire [WNX-1:0] f1_cc11h   = f11x_cc11h + WNX'($signed(st11_q_cc11h));
-  wire [WNX-1:0] fd1_cc11h  = fpk(f11x_cc11h, WNX'(dg1_11_q_cc11h), st11_q_cc11h);     // + (degree+1)*st
-  wire [WNX-1:0] lim_cc11h  = fpk(f11x_cc11h, WNX'(dist_cf_cc09h), st11_q_cc11h);      // + distance*st
-  wire [WNX-1:0] b_cc11h    = fpk(f11x_cc11h, WNX'(dist1_cf_cc09h), st11_q_cc11h);     // + (distance+1)*st
-  wire [WNX-1:0] bd_cc11h   = fpk(f11x_cc11h, WNX'($signed(dk11_q_cc11h)), st11_q_cc11h); // + (distance+1-degree)*st
-  wire [WNX-1:0] pd_cc11h   = fpk('0, WNX'(dg11_q_cc11h), st11_q_cc11h);               // degree*st
-  wire h13_cc11h = v12_q_cc12h && (te12_q_cc12h == te11_q_cc11h);
-  wire h14_cc11h = v13_q_cc13h && (te13_q_cc13h == te11_q_cc11h);
-  wire h15_cc11h = v14_q_cc14h && (te14_q_cc14h == te11_q_cc11h);
-  wire [3:0] xs_cc11h = setc11_q_cc11h ? 4'b0001
+  logic [WNX-1:0] f11x_cc11h;
+  assign f11x_cc11h = WNX'(f11_q_cc11h);
+  logic [WNX-1:0] f1_cc11h;
+  assign f1_cc11h = f11x_cc11h + WNX'($signed(st11_q_cc11h));
+  logic [WNX-1:0] fd1_cc11h;
+  assign fd1_cc11h = fpk(f11x_cc11h, WNX'(dg1_11_q_cc11h), st11_q_cc11h);     // + (degree+1)*st
+  logic [WNX-1:0] lim_cc11h;
+  assign lim_cc11h = fpk(f11x_cc11h, WNX'(dist_cf_cc09h), st11_q_cc11h);      // + distance*st
+  logic [WNX-1:0] b_cc11h;
+  assign b_cc11h = fpk(f11x_cc11h, WNX'(dist1_cf_cc09h), st11_q_cc11h);     // + (distance+1)*st
+  logic [WNX-1:0] bd_cc11h;
+  assign bd_cc11h = fpk(f11x_cc11h, WNX'($signed(dk11_q_cc11h)), st11_q_cc11h); // + (distance+1-degree)*st
+  logic [WNX-1:0] pd_cc11h;
+  assign pd_cc11h = fpk('0, WNX'(dg11_q_cc11h), st11_q_cc11h);               // degree*st
+  logic h13_cc11h;
+  assign h13_cc11h = v12_q_cc12h && (te12_q_cc12h == te11_q_cc11h);
+  logic h14_cc11h;
+  assign h14_cc11h = v13_q_cc13h && (te13_q_cc13h == te11_q_cc11h);
+  logic h15_cc11h;
+  assign h15_cc11h = v14_q_cc14h && (te14_q_cc14h == te11_q_cc11h);
+  logic [3:0] xs_cc11h;
+  assign xs_cc11h = setc11_q_cc11h ? 4'b0001
                       : h13_cc11h ? 4'b0010 : h14_cc11h ? 4'b0100 : h15_cc11h ? 4'b1000 : 4'b0001;
 
   logic [WPG-1:0] tpg12_q_cc12h;
@@ -545,9 +589,12 @@ module dcu_pf_st #(
   logic [3:0]     st12_q_cc12h, xs12_q_cc12h;
   logic           dz12_q_cc12h, dd12_q_cc12h, setc12_q_cc12h;
   logic [WNX-1:0] f1_12_q_cc12h, fd1_12_q_cc12h, lim12_q_cc12h, b12_q_cc12h, bd12_q_cc12h, pd12_q_cc12h;
-  wire v12_en_cc11h = v11_q_cc11h || v12_q_cc12h;
-  wire tl_en_cc11h  = v11_q_cc11h || tl_q_cc12h;
-  wire f12_en_cc11h = v11_q_cc11h;
+  logic v12_en_cc11h;
+  assign v12_en_cc11h = v11_q_cc11h || v12_q_cc12h;
+  logic tl_en_cc11h;
+  assign tl_en_cc11h = v11_q_cc11h || tl_q_cc12h;
+  logic f12_en_cc11h;
+  assign f12_en_cc11h = v11_q_cc11h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       v12_q_cc12h  <= 1'b0;
@@ -590,25 +637,36 @@ module dcu_pf_st #(
   function automatic logic ahd(input logic [WNX-1:0] a, input logic [WNX-1:0] b, input logic sg);
     return sg ? ($signed(a) < $signed(b)) : ($signed(a) > $signed(b));
   endfunction
-  wire sg12_cc12h = st12_q_cc12h[3];
-  wire [WNX-1:0] x_cc12h = ({WNX{xs12_q_cc12h[0]}} & x12_q_cc12h) | ({WNX{xs12_q_cc12h[1]}} & n13_q_cc13h)
+  logic sg12_cc12h;
+  assign sg12_cc12h = st12_q_cc12h[3];
+  logic [WNX-1:0] x_cc12h;
+  assign x_cc12h = ({WNX{xs12_q_cc12h[0]}} & x12_q_cc12h) | ({WNX{xs12_q_cc12h[1]}} & n13_q_cc13h)
                          | ({WNX{xs12_q_cc12h[2]}} & n14_q_cc14h) | ({WNX{xs12_q_cc12h[3]}} & n15_q_cc15h);
-  wire [WNX-1:0] xd_cc12h  = x_cc12h + pd12_q_cc12h;
-  wire ax_cc12h   = ahd(x_cc12h, f12_q_cc12h, sg12_cc12h);
-  wire alim_cc12h = ahd(x_cc12h, lim12_q_cc12h, sg12_cc12h);
-  wire abd_cc12h  = ahd(x_cc12h, bd12_q_cc12h, sg12_cc12h);
-  wire [WNX-1:0] n0_cc12h  = ax_cc12h ? x_cc12h : f1_12_q_cc12h;
-  wire [WNX-1:0] end_cc12h = ax_cc12h ? (alim_cc12h ? x_cc12h : (abd_cc12h ? b12_q_cc12h : xd_cc12h))
+  logic [WNX-1:0] xd_cc12h;
+  assign xd_cc12h = x_cc12h + pd12_q_cc12h;
+  logic ax_cc12h;
+  assign ax_cc12h = ahd(x_cc12h, f12_q_cc12h, sg12_cc12h);
+  logic alim_cc12h;
+  assign alim_cc12h = ahd(x_cc12h, lim12_q_cc12h, sg12_cc12h);
+  logic abd_cc12h;
+  assign abd_cc12h = ahd(x_cc12h, bd12_q_cc12h, sg12_cc12h);
+  logic [WNX-1:0] n0_cc12h;
+  assign n0_cc12h = ax_cc12h ? x_cc12h : f1_12_q_cc12h;
+  logic [WNX-1:0] end_cc12h;
+  assign end_cc12h = ax_cc12h ? (alim_cc12h ? x_cc12h : (abd_cc12h ? b12_q_cc12h : xd_cc12h))
                                       : (dd12_q_cc12h ? b12_q_cc12h : fd1_12_q_cc12h);
-  wire trig_cc12h = tg12_q_cc12h && !dz12_q_cc12h && !(ax_cc12h && alim_cc12h);
-  wire [WNX-1:0] nxp_cc12h = trig_cc12h ? end_cc12h : x_cc12h;
+  logic trig_cc12h;
+  assign trig_cc12h = tg12_q_cc12h && !dz12_q_cc12h && !(ax_cc12h && alim_cc12h);
+  logic [WNX-1:0] nxp_cc12h;
+  assign nxp_cc12h = trig_cc12h ? end_cc12h : x_cc12h;
   // The write-back's one-hot: when next moves (C set it, a trigger moved
   // it, or it came from an event ahead whose own write was cancelled);
   // none when a later event of the entry is in 11 or C (it is then in 12
   // or 11 as this one writes: its own write follows and carries this
   // one's next).
   logic [NST-1:0] lw_cc12h;
-  wire lwk_cc12h = v12_q_cc12h && (trig_cc12h || !xs12_q_cc12h[0] || setc12_q_cc12h)
+  logic lwk_cc12h;
+  assign lwk_cc12h = v12_q_cc12h && (trig_cc12h || !xs12_q_cc12h[0] || setc12_q_cc12h)
                 && !(v11_q_cc11h && (te11_q_cc11h == te12_q_cc12h));
   always_comb begin
     for (int i = 0; i < NST; i++)
@@ -620,11 +678,16 @@ module dcu_pf_st #(
   logic [WPG-1:0] tpg_q_cc13h;
   logic [WNX-1:0] tn0_q_cc13h, tend_q_cc13h;
   logic [3:0]     tst_q_cc13h;
-  wire v13_en_cc12h = v12_q_cc12h || v13_q_cc13h;
-  wire v14_en_cc13h = v13_q_cc13h || v14_q_cc14h;
-  wire v15_en_cc14h = v14_q_cc14h || v15_q_cc15h;
-  wire f13_en_cc12h = v12_q_cc12h;
-  wire lw_en_cc12h  = v12_q_cc12h || (|lw_q_cc13h);
+  logic v13_en_cc12h;
+  assign v13_en_cc12h = v12_q_cc12h || v13_q_cc13h;
+  logic v14_en_cc13h;
+  assign v14_en_cc13h = v13_q_cc13h || v14_q_cc14h;
+  logic v15_en_cc14h;
+  assign v15_en_cc14h = v14_q_cc14h || v15_q_cc15h;
+  logic f13_en_cc12h;
+  assign f13_en_cc12h = v12_q_cc12h;
+  logic lw_en_cc12h;
+  assign lw_en_cc12h = v12_q_cc12h || (|lw_q_cc13h);
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       v13_q_cc13h <= 1'b0;
