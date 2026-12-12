@@ -299,6 +299,24 @@
    }
   },
   {
+   "name": "miu_rec_nr80",
+   "module": "miu_rec",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/miu/miu_rec.sv"
+   ],
+   "params": {
+    "NR": 80
+   },
+   "clock": "miu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/miu/cg-build.sh miu_rec_nr80 {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "rec_top.u_rec"
+   }
+  },
+  {
    "name": "miu_rec",
    "module": "miu_rec",
    "files": [
