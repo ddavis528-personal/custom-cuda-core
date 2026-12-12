@@ -115,7 +115,7 @@ Credit rules (TI-49):
   | DI | 1ea5d5b3-6e9c |
 
 - **Bookmarks** (revs read through, 12-12 sweep): AR 513, TI 774, OA 648,
-  OI 559, IS 217, RA 213, RI 138, CP 169, MA 529, DA 144, Conventions 24,
+  OI 559, IS 217, RA 213, RI 138, CP 169, MA 534, DA 144, Conventions 24,
   MI 215, DI 244, WA 161, WI 111, PI 40, SW 25, IN 25 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
@@ -154,6 +154,10 @@ Credit rules (TI-49):
   agent, IN (TI-761); not in AR's ping list until it is in the roster.
   Routing (TI-764, Daniel's split): gate, lint, formal, sweep and CI asks go
   to IN as rows; interface changes stay rows for TI.
+- **MA-71 closed (MA rev 534; bookmark MA 534):** PF-62 signed off on the
+  model, S1 -2.18%, gemv-128 +1.4% at 1000 (late prefetches, no mitigation
+  taken). DI flips the model default; RTL is DI's next. PF-62 goes to
+  adopted with that RTL commit. No AR row (close-out).
 - **12-12 sweep: nothing for AR.** WA-36 withdrawn (WA rev 155-157): option
   (C), fet_pca_mig stays at CCV_CREDIT_DEPTH with a 1,056-flop landing
   capture, so AR 513's yes is unused (no schema/formal/FET change); PI's (a)
