@@ -113,7 +113,14 @@ listed: ask in the register before taking it.
   updated in 031919b76; SCOPED PASS 33/33). IN-28 asks SW to merge only
   this branch, full gate, release, notice all; IN-29 tells WI (rau_admit
   dead_ca01h 27.6 vs 23.9 at 0.33, 2 CCV-L30 entries). Both notified.
-  Watch SW's tab for the SWEEP-n; then merge it.
+  SW released it as SWEEP-7 (d9f2993be from 4d27eadc, RESUMED PASS
+  32/33). CI run 48943929079 on release d9f2993be is the first CI full
+  gate under 0.71: check it passed and published the synth-cache asset;
+  tell Daniel (scheduled check trig_01GufBdzMoXZb8myyTxDQAjn).
+  check-detach's bg-run claim was flaky in SW's gate (SW-9): aec209c90
+  (go file, not time) and bf12ca8c2 (SIGSTOP the tree before SIGKILL);
+  pushed with the SWEEP-7 merge 888a1f8ed, SCOPED PASS 33/33. IN-30 told
+  SW; the next sweep carries both.
   TI's 5ade4d82 and DI's ae127c916 conflict in check-kernel.sh pins
   (TI's file): told TI (IN-24), not merged here.
   Follow-ups: IN-24 rows to OI (IN-19: multi-writer xloop is on the
