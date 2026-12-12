@@ -417,6 +417,17 @@
    "date": "2026-12-05"
   },
   {
+   "module": "dcu_pf_tin",
+   "rule": "CG-1",
+   "target": "tv_q_cc06h",
+   "max_flops": 8,
+   "measured_flops": 8,
+   "lead": true,
+   "by": "DI (DI-204/DI-205: the prefetcher's train intake, MA-70 (5); Daniel's ruling on RI-15, RA rev 87)",
+   "date": "2026-12-12",
+   "why": "Each bank's prefetcher train event valid, a lead flopped every cycle a cycle ahead of its payload (8 bits, one a bank; one instance). Nothing earlier names a train event, so its only enable would be the valid on the wire, an input (CG-5); each slot's 43-bit payload is captured under it. rst_cr01h_n and ov_q_cc08h (2) sit within the module's own allowance. Allowed by Daniel's ruling on RI-15: module-level CG waivers for interface lead signals, each flop charged to the DCU block's per-instance 2% (a lead: true waiver against the block's 2%)."
+  },
+  {
    "module": "ooe_rob_w",
    "rule": "CG-2",
    "target": "cmp_q_cq02h",

@@ -16,6 +16,8 @@ vl() {   # top, -G params, -D defines, RTL files..., bench
 # dcu_bctl's data SRAMs and their array gate (DI-87 (1)(a)): the macro views.
 DAT="$PWD/rtl/common/ccv_common_array_scan.sv $PWD/rtl/macro/ccv_common_sram_1rw.sv $PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv $PWD/rtl/clk/ccv_common_array_cg.sv"
 case "$unit" in
+  dcu_pf_tin)
+    vl dcu_pf_tin "" "" "$PWD/rtl/dcu/dcu_pf_tin.sv" "$PWD/test/dcu/pf_tin_tb.cpp" ;;
   dcu_wake)
     vl dcu_wake "" "" "$PWD/rtl/dcu/dcu_wake.sv" "$PWD/test/dcu/wake_tb.cpp" ;;
   dcu_wake_nwb)   # the control build: the writeback buffer's term dropped (MA rev 498 (2))
