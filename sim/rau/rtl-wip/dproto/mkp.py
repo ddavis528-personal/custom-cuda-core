@@ -908,4 +908,335 @@ rep("""  wire [NW-1:0] apk1_ca02h = low32(apk_ca02h);            // AC's candida
 rep("""  wire capa_ca02h = |cap_v_ca02h;\n""", """  wire capa_ca02h = |cap_v_ca02h;
   wire [NW-1:0] fpk1_ca02h = low32(cfp_v_ca02h);   // registered by mkd.py: low32(cfp_v_D)
   wire [NW-1:0] apk1_ca02h = low32(cap_v_ca02h);   // AC's candidate, before its grant\n""")
+# ---- step 49: the two-cycle pick (WA rev 145, accepted rev 147). Stage 1
+# registers each kind's oldest candidate, the fallback's waiter and the lowest
+# free tier-1 slot from state alone, holding out last cycle's; stage 2 applies
+# this cycle's credits, cap and order and drops a winner gone stale (the model's
+# CCV_RAU_PICK_STAGES=2; the single-stage fallback pick goes, P3).
+i = s.index("  // the free-slot order from flops (ordm_q): the minimum of a set has no")
+j = s.index("  always_ff @(posedge rau_core_clk) begin xqk_q_ca02h <= xq_ca02h; d1v_q_ca02h <= pkr_ca02h; end")
+j = s.index("\n", j) + 1
+s = s[:i] + """  // the two-cycle pick (WA rev 145, rev 147). Stage 1 registers each kind's
+  // oldest candidate on the free-slot order (ordm_q), the fallback's waiter and
+  // the lowest free tier-1 slot, from state alone, never last cycle's
+  // candidates or slots; stage 2 applies this cycle's credits, cap and order to
+  // them, and a winner gone stale loses the cycle (the AND with its state now;
+  // assertion pick_fresh holds it unreachable).
+  function automatic logic [NW-1:0] mmin(input logic [NW-1:0] x, input logic [NW*NW-1:0] m);
+    for (int c = 0; c < NW; c++) mmin[c] = x[c] & !(|(x & m[c*NW +: NW]));
+  endfunction
+  logic [NW*NW-1:0] ordf_ca02h;
+  always_comb for (int c = 0; c < NW; c++) ordf_ca02h[c*NW +: NW] = ordm_q_ca02h[c];
+  logic [NW-1:0]  c1q_q_ca02h, c1p_q_ca02h, c1o_q_ca02h;
+  logic [NT-1:0]  c1s_q_ca02h;
+  logic           c1r_q_ca02h, c1rq_q_ca02h, c1pbq_q_ca02h, fbrd_q_ca02h;
+  logic [WW-1:0]  c1rw_q_ca02h;
+  logic [WT1-1:0] c1rt_q_ca02h;
+  wire [NW-1:0]  rws_ca02h  = NW'(1) << c1rw_q_ca02h;
+  wire [NT-1:0]  rts_ca02h  = NT'(1) << c1rt_q_ca02h;
+  wire [NW-1:0]  fbrs_ca02h = NW'(1) << fbrw_q_ca02h;
+  wire [NT-1:0]  fbts_ca02h = NT'(1) << fbrt_q_ca02h;
+  wire [NT-1:0]  t1occ_ca02h  = t1v_v_ca02h | ({NT{|hpk_q_ca02h}} & tsoh_q_ca02h);   // occupied now
+`ifdef CCV_MUT_PICK_NO_HOLD   // run-rtl.sh's mutant: stage 1 forgets last cycle's candidates
+  wire [NW-1:0]  c1h_ca02h  = '0;
+  wire [NT-1:0]  c1hs_ca02h = '0;
+`else
+  wire [NW-1:0]  c1h_ca02h  = c1q_q_ca02h | c1p_q_ca02h | c1o_q_ca02h | ({NW{c1r_q_ca02h}} & rws_ca02h);
+  wire [NT-1:0]  c1hs_ca02h = c1s_q_ca02h | ({NT{c1r_q_ca02h}} & rts_ca02h);
+`endif
+  wire [NW-1:0]  sq_ca02h = eqb_ca02h & ~ifm_q_ca02h;   // each kind's state now
+  wire [NW-1:0]  sp_ca02h = epb_ca02h & ~ifm_q_ca02h;
+  wire [NW-1:0]  so_ca02h = eob_ca02h & ~ifm_q_ca02h;
+  // stage 1
+  wire [NW-1:0]  xq_ca02h = sq_ca02h & ~c1h_ca02h;
+  wire [NW-1:0]  xp_ca02h = sp_ca02h & ~c1h_ca02h;
+  wire [NW-1:0]  mq_ca02h = mmin(xq_ca02h, ordf_ca02h);
+  wire [NW-1:0]  mp_ca02h = mmin(xp_ca02h, ordf_ca02h);
+  wire [NW-1:0]  mo_ca02h = PROV ? mmin(so_ca02h & ~c1h_ca02h, ordf_ca02h) : '0;
+  logic          pbq_ca02h;   // the park candidate ahead of the queue candidate
+  always_comb begin
+    pbq_ca02h = 1'b0;
+    for (int c = 0; c < NW; c++) pbq_ca02h = pbq_ca02h | (mq_ca02h[c] & (|(ordf_ca02h[c*NW +: NW] & mp_ca02h)));
+  end
+  wire [NT-1:0]  f1_ca02h  = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h;
+  wire           r1_ca02h  = fbr_q_ca02h & fbrd_q_ca02h & !(|(fbts_ca02h & (t1occ_ca02h | c1hs_ca02h))) &
+                             !(|(fbrs_ca02h & c1h_ca02h)) & (|(fbrs_ca02h & (sq_ca02h | sp_ca02h)));
+  wire           s1on_ca02h = !killing_ca01h & !dead_ca01h;
+  always_ff @(posedge rau_core_clk) begin
+    fbrd_q_ca02h <= fbr_q_ca02h;
+    if (rst_r02h | !s1on_ca02h) begin
+      c1q_q_ca02h <= '0; c1p_q_ca02h <= '0; c1o_q_ca02h <= '0; c1s_q_ca02h <= '0;
+      c1r_q_ca02h <= 1'b0; c1rq_q_ca02h <= 1'b0; c1pbq_q_ca02h <= 1'b0;
+    end else begin
+      c1q_q_ca02h <= mq_ca02h; c1p_q_ca02h <= mp_ca02h; c1o_q_ca02h <= mo_ca02h;
+      c1s_q_ca02h <= NT'(low32(32'(f1_ca02h)));
+      c1r_q_ca02h <= r1_ca02h; c1rq_q_ca02h <= |(fbrs_ca02h & sq_ca02h); c1pbq_q_ca02h <= pbq_ca02h;
+    end
+    c1rw_q_ca02h <= fbrw_q_ca02h; c1rt_q_ca02h <= fbrt_q_ca02h;
+  end
+  // stage 2
+  wire           anyq2_ca02h = |(isq_ca02h & ~ifm_q_ca02h);
+  wire           c2r_ca02h = c1r_q_ca02h & (c1rq_q_ca02h ? lcr_ca02h : rok_ca02h);
+  wire           bq2_ca02h = (|c1q_q_ca02h) & lcr_ca02h;
+  wire           bp2_ca02h = (|c1p_q_ca02h) & rok_ca02h;
+  logic          selq_ca02h, selp_ca02h;
+  always_comb begin
+    if (SLOT_ORD == 2)      begin selp_ca02h = bp2_ca02h & (!bq2_ca02h | c1pbq_q_ca02h); selq_ca02h = bq2_ca02h & !selp_ca02h; end
+    else if (SLOT_ORD == 1) begin selp_ca02h = bp2_ca02h; selq_ca02h = bq2_ca02h & !bp2_ca02h; end
+    else                    begin selq_ca02h = bq2_ca02h; selp_ca02h = bp2_ca02h & !bq2_ca02h; end
+  end
+  wire           selo_ca02h = PROV & rok_ca02h & !bq2_ca02h & !bp2_ca02h & (|c1o_q_ca02h) & !anyq2_ca02h;
+  wire           wr_ca02h   = pkon_ca02h & c2r_ca02h;
+  wire           wn_ca02h   = pkon_ca02h & !c2r_ca02h & (|c1s_q_ca02h) & (selq_ca02h | selp_ca02h | selo_ca02h);
+  wire [NW-1:0]  cand_ca02h = wr_ca02h ? rws_ca02h : selq_ca02h ? c1q_q_ca02h : selp_ca02h ? c1p_q_ca02h : c1o_q_ca02h;
+  wire [NT-1:0]  s2oh_ca02h = wr_ca02h ? rts_ca02h : c1s_q_ca02h;
+  wire           fst_ca02h  = (!wr_ca02h & selo_ca02h) ? (|(cand_ca02h & so_ca02h)) : (|(cand_ca02h & (sq_ca02h | sp_ca02h)));
+  wire           frs_ca02h  = wr_ca02h ? (fbr_q_ca02h & (fbrw_q_ca02h == c1rw_q_ca02h) & (fbrt_q_ca02h == c1rt_q_ca02h))
+                                       : !(fbr_q_ca02h & (|(s2oh_ca02h & fbts_ca02h)));
+  wire           fresh_ca02h = fst_ca02h & !(|(s2oh_ca02h & t1occ_ca02h)) & frs_ca02h;
+  wire           stale_ca02h = (wr_ca02h | wn_ca02h) & !fresh_ca02h;
+  wire           hpkd_ca02h = (wr_ca02h | wn_ca02h) & fresh_ca02h;
+  wire           res_ca02h  = wr_ca02h;   // with hpkd: the reserved waiter took its slot
+  wire           launch_ca02h = hpkd_ca02h & (wr_ca02h ? c1rq_q_ca02h : selq_ca02h);
+  wire           prov_ca02h = hpkd_ca02h & !wr_ca02h & selo_ca02h;
+  wire [NW-1:0]  pick_ca02h = {NW{hpkd_ca02h}} & cand_ca02h;
+  wire [WT1-1:0] slot_ca02h = WT1'(enc32(32'(s2oh_ca02h)));
+  wire           pkl_ca02h  = launch_ca02h;
+  wire           pkr_ca02h  = hpkd_ca02h & !launch_ca02h;
+  wire [WW-1:0]  pkw_ca02h  = enc32(pick_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    xqk_q_ca02h <= c1q_q_ca02h | ({NW{c1r_q_ca02h & c1rq_q_ca02h}} & rws_ca02h);   // the launch-kind candidates
+    d1v_q_ca02h <= pkr_ca02h;
+  end
+""" + s[j:]
+rep("""  always_ff @(posedge rau_core_clk) tsoh_q_ca02h <= res_ca02h ? (NT'(1) << fbrt_q_ca02h) : NT'(tsl1_ca02h);""",
+"""  always_ff @(posedge rau_core_clk) tsoh_q_ca02h <= s2oh_ca02h;""")
+rep("""        else if (res_ca02h & hpkd_ca02h) fbr_q_ca02h <= 1'b0;""", """        else if (res_ca02h & hpkd_ca02h) fbr_q_ca02h <= 1'b0;   // the reserved waiter took its slot""")
+rep("""  `CCV_ASSERT(one_effect,""", """  `CCV_ASSERT(pick_fresh, !stale_ca02h)   // WA rev 147: the hold keeps stage 2's winner fresh
+  `CCV_ASSERT(one_effect,""")
+# ---- step 50: a block's declarations before its statements (Verilator).
+rep("""    sy_op_ca02h = dmd_ca02h ? 2'd2 : syfr_ca02h ? 2'd0 : act_ca02h ? 2'd3 : 2'd1;
+    logic [WSL-1:0] s_dm, s_ac;
+""", """    logic [WSL-1:0] s_dm, s_ac;
+    sy_op_ca02h = dmd_ca02h ? 2'd2 : syfr_ca02h ? 2'd0 : act_ca02h ? 2'd3 : 2'd1;
+""")
+# ---- step 51: each lowest-pending pick steps past the last cycle's choice
+# (option D: V(t-1) still holds it): free, activate, syu free, bind, dir-0
+# retry and the bind's place, each from its V term less its event flop (exact).
+rep("""  wire cfpa_ca02h = |cfp_v_ca02h;   // registered by mkd.py: |cfp_v_D
+  wire capa_ca02h = |cap_v_ca02h;
+  wire [NW-1:0] fpk1_ca02h = low32(cfp_v_ca02h);   // registered by mkd.py: low32(cfp_v_D)
+  wire [NW-1:0] apk1_ca02h = low32(cap_v_ca02h);   // AC's candidate, before its grant
+""", "")
+rep("""  // ======== the cycle's decisions, on V ======================================
+""", """  // ======== the cycle's decisions, on V ======================================
+  // option D: each lowest-pending pick steps past the last cycle's choice,
+  // which V(t-1) still holds (its event flop)
+  logic [NS-1:0] sfq_q_ca02h;
+  logic [NP-1:0] lpl_q_ca02h;
+  wire [NW-1:0] cfpx_ca02h = cfp_v_ca02h & ~hfr_q_ca02h;
+  wire [NW-1:0] capx2_ca02h = cap_v_ca02h & ~hac_q_ca02h;
+  wire          cfpa_ca02h = |cfpx_ca02h;
+  wire          capa_ca02h = |capx2_ca02h;
+  wire [NW-1:0] fpk1_ca02h = low32(cfpx_ca02h);
+  wire [NW-1:0] apk1_ca02h = low32(capx2_ca02h);   // AC's candidate, before its grant
+""")
+rep("""  wire          wsf_ca02h  = syl_ca02h & (|sfc_ca02h);""",
+"""  wire [NS-1:0] sfx_ca02h  = sfc_ca02h & ~sfq_q_ca02h;
+  wire [NS-1:0] sfs1x_ca02h = NS'(low32(32'(sfx_ca02h)));
+  wire          wsf_ca02h  = syl_ca02h & (|sfx_ca02h);""")
+s = s  # placeholder
+rep("""                  ({WSL{syfr_ca02h}} & WSL'(enc32(32'(sfs1_ca02h)))) |""", """                  ({WSL{syfr_ca02h}} & WSL'(enc32(32'(sfs1x_ca02h)))) |""")
+rep("""      essf_q_ca02h <= WSL'(enc32(32'(sfs1_ca02h)));""", """      essf_q_ca02h <= WSL'(enc32(32'(sfs1x_ca02h)));""")
+rep("""  wire [NP-1:0]  bplr1_ca02h = NP'(low32(32'(pf_q_ca02h)));""", """  wire [NP-1:0]  bplr1_ca02h = NP'(low32(32'(pf_q_ca02h & ~lpl_q_ca02h)));""")
+rep("""  wire           bfnd_ca02h = |cbp_v_ca02h;
+  wire [NW-1:0]  bw1_ca02h  = low32(cbp_v_ca02h);
+  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h);""",
+"""  wire [NW-1:0]  cbpx_ca02h = cbp_v_ca02h & ~hbd_q_ca02h;
+  wire           bfnd_ca02h = |cbpx_ca02h;
+  wire [NW-1:0]  bw1_ca02h  = low32(cbpx_ca02h);
+  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h & ~hd0_q_ca02h);
+  always_ff @(posedge rau_core_clk) begin
+    sfq_q_ca02h <= {NS{syfr_ca02h}} & sfs1x_ca02h;
+    lpl_q_ca02h <= {NP{bfnd_ca02h}} & bplr1_ca02h;
+  end""")
+# ---- step 52: option D's send stage: a want from the event registers (t+1)
+# goes a cycle later, so each channel's payload is registered with its want
+# (enabled by it) and given to the credit source the cycle after (FLOPPED 0:
+# pay_d the cycle after go). Exact.
+import re as _re
+_pd = []
+def _sub(m):
+    inst, want, pay = m.group(1), m.group(2), m.group(4)
+    _pd.append((inst, want, pay))
+    return m.group(0).replace(".pay_d(" + pay + ")", ".pay_d(pdq_%s_ca02h)" % inst)
+s = _re.sub(r"\) (u_\w+) \(\s*\n\s*\.clk\(rau_core_clk\), \.rst_n\(rsto_cr02h_n\), \.want\((\w+)\),(.|\n)*?\.pay_d\((\{[^}]*\}|\w+)\)", _sub, s)
+assert len(_pd) == 8, len(_pd)
+blk = ["  // option D: each channel's payload, registered with its want (the send stage)"]
+for inst, want, pay in _pd:
+    blk.append("  logic [$bits(%s)-1:0] pdq_%s_ca02h;" % (pay, inst))
+blk.append("  always_ff @(posedge rau_core_clk) begin")
+for inst, want, pay in _pd:
+    blk.append("    if (%s) pdq_%s_ca02h <= %s;" % (want, inst, pay))
+blk.append("  end")
+i = s.index("  ccv_common_cr_src #(.FLOPPED(1'b0), .DEPTH(CR_DEPTH), .AVAIL(CR_AVAIL),\n    .PAY_W(2 + WW + WT1")
+s = s[:i] + "\n".join(blk) + "\n" + s[i:]
+# ---- step 53: fet_launch's pc and code come from rau_intake's capture of
+# fsel (a flop there), so they arrive the cycle the credit source takes pay_d:
+# they go to it straight, not through the send-stage register. Exact.
+_o = "fl_pay_m_ca02h, fct_q_ca02h, asid_ca01h, fchi_ca01h, fclo_ca01h, fpc_ca01h,\n            flt_q_ca02h, flw_q_ca02h"
+assert s.count(_o) == 2, s.count(_o)
+s = s.replace("logic [$bits({" + _o + "})-1:0] pdq_u_fl_ca02h;",
+    "logic [$bits({fl_pay_m_ca02h, fct_q_ca02h, asid_ca01h})-1:0] pdq_u_fla_ca02h;\n  logic [$bits({flt_q_ca02h, flw_q_ca02h})-1:0] pdq_u_flb_ca02h;")
+s = s.replace("if (fl_w_ca02h) pdq_u_fl_ca02h <= {" + _o + "};",
+    "if (fl_w_ca02h) pdq_u_fla_ca02h <= {fl_pay_m_ca02h, fct_q_ca02h, asid_ca01h};\n    if (fl_w_ca02h) pdq_u_flb_ca02h <= {flt_q_ca02h, flw_q_ca02h};")
+assert s.count(".pay_d(pdq_u_fl_ca02h)") == 1
+s = s.replace(".pay_d(pdq_u_fl_ca02h)", ".pay_d({pdq_u_fla_ca02h, fchi_ca01h, fclo_ca01h, fpc_ca01h, pdq_u_flb_ca02h})")
+# ---- step 54: the trigger's warp terms index the rows by the trigger's
+# CURRENT warp (tgw_q, the event register): under D the per-warp V vectors
+# are registered and indexed here, in the decisions, not registered after the
+# index (which read the last trigger's warp). Exact.
+_m = "  // ======== the cycle's decisions, on V"
+_j = s.index(_m); _j = s.index("\n", _j) + 1
+_h, _t = s[:_j], s[_j:]
+for a, b in [("tgs_ca02h", "tgsd_ca02h"), ("ta_ca02h", "tad_ca02h"), ("tc1_ca02h", "tc1d_ca02h"), ("tnw_ca02h", "tnwd_ca02h")]:
+    _t = _re.sub(r"\b" + a + r"\b", b, _t)
+_blk = """  wire [NW-1:0] tgsd_ca02h   = NW'(1) << tgw_q_ca02h;
+  wire          tad_ca02h    = |(tgsd_ca02h & isa_ca02h & ~ifm_q_ca02h);   // a warp decided last cycle is not ACTIVE now
+  wire          tcrstd_ca02h = |(tgsd_ca02h & crst_v_ca02h);
+  wire          tprvd_ca02h  = |(tgsd_ca02h & cprv_v_ca02h);
+  wire          tc1d_ca02h   = (tgl_q_ca02h | (DEMOTE == 1)) & tcrstd_ca02h & !tprvd_ca02h & (pt_ca01h != '0) & (tgr_q_ca02h < pt_ca01h);
+  wire          tnwd_ca02h   = (SWAP | tprvd_ca02h) & !wanted_ca02h;
+"""
+s = _h + _blk + _t
+# ---- step 55: the row-count checks compare the rows with the counts of the
+# same cycle (mkd leaves a line marked D:now on the rows' own nets).
+for _n in ("nmig_rows_ca02h", "nrsv_rows_ca02h", "nbnd_rows_ca02h"):
+    _k = s.index("  wire [5:0] " + _n); _e = s.index("\n", _k)
+    s = s[:_e] + "   // D:now" + s[_e:]
+# ---- step 56: a dir-0 command's tier-1 field is its row's t1 (the model's
+# c[w].t1), as HEAD's mg_t; it was dropped with the event-register payloads.
+_o = "    for (int c = 0; c < NW; c++) emgp_s_ca02h = emgp_s_ca02h | ({WPL{hd0_q_ca02h[c] & !mgb_q_ca02h}} & cpl_q_ca02h[c]);\n"
+assert s.count(_o) == 1
+s = s.replace(_o, _o + "    for (int c = 0; c < NW; c++) emgt_s_ca02h = emgt_s_ca02h | ({WT1{hd0_q_ca02h[c]}} & ct1_q_ca02h[c]);\n")
+# ---- step 57: the restores counter counts the activation as it applies
+# (eac, the event's own cycle), a cycle after the decision like the rest.
+_o = "    cinc_ca02h[8] = {1'b0, eac_ca02h};"
+assert s.count(_o) == 1
+s = s.replace(_o, _o + "   // D:now")
+# ---- step 58: the fallback's victim, if decided on last cycle (in flight),
+# waits a cycle for the view to show it (no demote, no count). Exact.
+_o = "fbge_q_ca02h & !killing_ca01h & !dead_ca01h & (|fbe_ca02h);"
+assert s.count(_o) == 1, s.count(_o)
+s = s.replace(_o, "fbge_q_ca02h & !killing_ca01h & !dead_ca01h & (|fbe_ca02h) &\n                              !(|(fbvc_ca02h & ifm_q_ca02h));")
+# ---- step 59: fallbackCount counts on the cycle's own tier-1 occupancy (the
+# model's t1v at the cycle's start), not the view's.
+_k = s.index("  wire          fcnt_ca02h = "); _e = s.index("\n", _k)
+s = s[:_e] + "   // D:now" + s[_e:]
+# ---- step 60: fallbackCount's order is the cycle's own (the model's ord at
+# the cycle's start), not the view's.
+_k = s.index("      ord_ca02h[c] = rdy_v_ca02h[c]"); _e = s.index("\n", _k)
+s = s[:_e] + "   // D:now" + s[_e:]
+# ---- step 61: rf's kill part is the kill end's own event (hke, with the
+# free's event register), as HEAD.
+_k = s.index("  assign rf_ca02h    = "); _e = s.index("\n", _k)
+s = s[:_e] + "   // D:now" + s[_e:]
+# ---- step 62: the kill's end is in flight the cycle it applies (hke): the
+# view still shows its warps, so the pickers hold them out. Exact.
+_o = "  wire  [NW-1:0] ifm_q_ca02h = hdm_q_ca02h | hfr_q_ca02h | hac_q_ca02h | hpk_q_ca02h | hbd_q_ca02h | hd0_q_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, "  wire  [NW-1:0] ifm_q_ca02h = hdm_q_ca02h | hfr_q_ca02h | hac_q_ca02h | hpk_q_ca02h | hbd_q_ca02h | hd0_q_ca02h |\n                               hke_ca02h;")
+# ---- step 63: fbc >= dt as of the cycle: the counter resets on a new waiter
+# and holds when not counting, so register both compares and what the
+# counter did, and select (flops only, two levels). Exact.
+_o = "  always_ff @(posedge rau_core_clk) fbge_q_ca02h <= (fbc_q_ca02h + WDT'(1)) >= dt_ca01h;"
+assert s.count(_o) == 1
+s = s.replace(_o, """  logic fgc_q_ca02h, fgi_q_ca02h, fg1_q_ca02h, fg0_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    fgc_q_ca02h <= rst_r02h | (fb_en_ca02h & fchg_ca02h);
+    fgi_q_ca02h <= fb_en_ca02h & fcnt_ca02h;
+    fg1_q_ca02h <= (fbc_q_ca02h + WDT'(1)) >= dt_ca01h;
+    fg0_q_ca02h <= fbc_q_ca02h >= dt_ca01h;
+  end
+  assign fbge_q_ca02h = !fgc_q_ca02h & (fgi_q_ca02h ? fg1_q_ca02h : fg0_q_ca02h);""")
+# ---- step 64: every warp picker holds out the whole in-flight set (what the
+# last cycle decided on any warp, and the kill's end), not only its own last
+# choice: a free must not follow a demote of the same warp. Exact.
+for _a, _b in [("cfp_v_ca02h & ~hfr_q_ca02h", "cfp_v_ca02h & ~ifm_q_ca02h"), ("cap_v_ca02h & ~hac_q_ca02h", "cap_v_ca02h & ~ifm_q_ca02h"),
+               ("cbp_v_ca02h & ~hbd_q_ca02h", "cbp_v_ca02h & ~ifm_q_ca02h"), ("cd0_v_ca02h & ~hd0_q_ca02h", "cd0_v_ca02h & ~ifm_q_ca02h")]:
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+# ---- step 65: an exit disables a demotion at once (the model demotes only an
+# ACTIVE warp with no free pending, on its current state): the trigger and the
+# fallback read the cycle's own free-pending bits (cfp_v, not the view's); a
+# fallback victim that exited waits a cycle, as an in-flight one. Exact.
+_o = "  wire          tad_ca02h    = |(tgsd_ca02h & isa_ca02h & ~ifm_q_ca02h);"
+assert s.count(_o) == 1
+s = s.replace(_o, "  wire [NW-1:0] fpn_ca02h    = cfp_v_ca02h;   // D:now\n  wire          tad_ca02h    = |(tgsd_ca02h & isa_ca02h & ~ifm_q_ca02h & ~fpn_ca02h);")
+_o = "                              !(|(fbvc_ca02h & ifm_q_ca02h));"
+assert s.count(_o) == 1
+s = s.replace(_o, "                              !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h)));")
+# ---- step 66: the hold keeps a winner's state and slot fresh, but the
+# reservation is fallbackCount's and goes with its waiter: a new first waiter
+# in the free-slot order withdraws it between the stages (no pick). The
+# assertion excludes that case alone.
+_o = "`CCV_ASSERT(pick_fresh, !stale_ca02h)"
+assert s.count(_o) == 1
+s = s.replace(_o, "`CCV_ASSERT(pick_fresh, !stale_ca02h || (wr_ca02h && !frs_ca02h))")
+# ---- step 67: the migration channels' credit, one send in flight less, at
+# two levels: a restore with its trio needs two, so they keep three
+# thresholds, as fet_launch (a thermometer of two less one cannot say two).
+_o = "  logic [1:0] aothr_ca02h, dmthr_ca02h, sythr_ca02h, mcthr_ca02h, rmthr_ca02h, fmthr_ca02h, pmthr_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, "  logic [1:0] aothr_ca02h, dmthr_ca02h, sythr_ca02h, mcthr_ca02h;\n  logic [2:0] rmthr_ca02h, fmthr_ca02h, pmthr_ca02h;")
+for _c in ("rm", "fm", "pm"):
+    _a = ".NTHR(2), .THRESH(TH21)) u_%s (" % _c
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, ".NTHR(3), .THRESH(TH321)) u_%s (" % _c)
+    _a = "  assign %scr_q_ca02h = emgv_q_ca02h ? {1'b0, %sthr_ca02h[1]} : %sthr_ca02h;" % (_c, _c, _c)
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, "  assign %scr_q_ca02h = emgv_q_ca02h ? %sthr_ca02h[2:1] : %sthr_ca02h[1:0];" % (_c, _c, _c))
+# TH321 is declared after its first use now: move it beside TH21
+_t = "  localparam logic [47:0] TH321 = {16'd3, 16'd2, 16'd1};\n"
+assert s.count(_t) == 1
+s = s.replace(_t, "")
+_u = "  localparam logic [31:0] TH21 = {16'd2, 16'd1};\n"
+assert s.count(_u) == 1
+s = s.replace(_u, _u + _t)
+# ---- step 68: the warp_in_cta popcount left for rau_admit (step 14), so the
+# mutant that miscounted it becomes one that takes the context's index instead
+_o = "  always_comb for (int c = 0; c < NW; c++) wk_ca01h[c] = adm_wk_ca01h[c*5 +: 5];\n"
+assert s.count(_o) == 1
+s = s.replace(_o, """  always_comb
+`ifdef CCV_MUT_CWIC_INDEX   // run-rtl.sh's mutant: warp_in_cta taken as the context's index, not rau_admit's field
+    for (int c = 0; c < NW; c++) wk_ca01h[c] = 5'(c);
+`else
+    for (int c = 0; c < NW; c++) wk_ca01h[c] = adm_wk_ca01h[c*5 +: 5];
+`endif
+""")
+# ---- step 69: the view's migrating count lags last cycle's demote (edmv_q) and
+# restore pick (d1v_q); both caps count them (conc0: two demotes on consecutive
+# cycles, a restore beside last cycle's)
+_o = "  wire          trig_ca02h  = tgv_q_ca02h & (DEMOTE != 2) & !bu_q_ca02h[0];\n"
+assert s.count(_o) == 1
+s = s.replace(_o, """  // the decisions' migrating count: the view's, with last cycle's demote and restore
+  wire [2:0]    mgn0_ca02h  = mgc0_ca02h + 3'(edmv_q_ca02h) + 3'(d1v_q_ca02h);
+  wire [2:0]    mgn1_ca02h  = mgc1_ca02h + 3'(edmv_q_ca02h) + 3'(d1v_q_ca02h);
+  wire          capn_ca02h  = migx_ca02h ? (CONC ? (mgn1_ca02h >= 3'(MIG_MAX)) : (mgn1_ca02h != 3'd0))
+                                         : (CONC ? (mgn0_ca02h >= 3'(MIG_MAX)) : (mgn0_ca02h != 3'd0));
+""" + _o)
+for k in ("dct", "dcf"):
+    _o = "      else if (capx_ca02h)  %s_ca02h[4] = 2'd1;\n" % k
+    assert s.count(_o) == 1
+    s = s.replace(_o, "      else if (capn_ca02h)  %s_ca02h[4] = 2'd1;\n" % k)
+for k in ("0", "1"):
+    _o = "  wire [2:0]    infl%s_ca02h = mgc%s_ca02h + 3'(edmv_q_ca02h) + 3'(tgv_q_ca02h | fbpot_ca02h);\n" % (k, k)
+    assert s.count(_o) == 1
+    s = s.replace(_o, "  wire [2:0]    infl%s_ca02h = mgn%s_ca02h + 3'(tgv_q_ca02h | fbpot_ca02h);\n" % (k, k))
+_o = """  wire          capx0_ca02h = CONC ? (mgc0_ca02h >= 3'(MIG_MAX)) : (mgc0_ca02h != 3'd0);
+  wire          capx1_ca02h = CONC ? (mgc1_ca02h >= 3'(MIG_MAX)) : (mgc1_ca02h != 3'd0);
+  wire          capx_ca02h  = migx_ca02h ? capx1_ca02h : capx0_ca02h;
+"""
+assert s.count(_o) == 1
+s = s.replace(_o, "")
 open(out, "w").write(s)

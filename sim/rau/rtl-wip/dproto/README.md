@@ -1,12 +1,16 @@
-# rau_ctx under option D: the timing prototype (WI, re:WI-65 (3) b2/b3)
+# rau_ctx under option D (WI, re:WI-65 (3) b2/b3; task 17, WA rev 147)
 
-Timing only; the function is not checked against the model. The source is
-rau_ctx.sv at 63cfebde1 (`../rau_ctx.sv`); each step of `mkp.py` is a text
-transformation of it.
+`../rau_ctx.sv` is now generated: option D with the two-cycle pick, held to
+the bench (test/rau/ctx_tb.cpp, run by test/rau/run-rtl.sh: random and conc0
+at 0 mismatches, every control and mutant caught). Its source is `base.sv`,
+rau_ctx.sv as it stood at 63cfebde1 (n=0); each step of `mkp.py` (1-69) is a
+text transformation of it, and `mkd.py` makes flops of the view's terms the
+decisions read (a line marked `D:now` keeps the undelayed nets). Edit
+`base.sv`, `mkp.py` or `mkd.py`, never `../rau_ctx.sv`, then:
 
-    python3 mkp.py ../rau_ctx.sv p.sv         # the D restructure, steps 1-12
-    python3 mkd.py p.sv d.sv                  # V-only terms the decisions read become flops
-    python3 dbg.py d.sv dd.sv pick,mx,fbvc    # |net probe outputs (dbg_<net>)
+    python3 mkp.py base.sv p.sv
+    python3 mkd.py p.sv ../rau_ctx.sv         # V-only terms the decisions read become flops
+    python3 dbg.py ../rau_ctx.sv dd.sv pick,mx,fbvc    # |net probe outputs (dbg_<net>)
     PATH=$PWD/tools/shim:$PATH python3 sim/rau/rtl-wip/dproto/time.py dd.sv build/dproto   # from the repo root
     python3 sim/rau/rtl-wip/dproto/trace.py build/dproto/probe/map.blif 12
 

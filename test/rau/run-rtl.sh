@@ -120,7 +120,7 @@ mutant rau_admit CCV_MUT_STAGE_LATE
 mutant rau_admit CCV_MUT_COPY1
 bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
 for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
-mutant rau_ctx CCV_MUT_CWIC_POPCNT
+mutant rau_ctx CCV_MUT_CWIC_INDEX
 mutant_assert rau_ctx CCV_MUT_PCA_LATE pca_mig_order   # re:PI-14 (2): pca_mig 3 cycles after rcu_mig
 mutant_assert rau_ctx CCV_MUT_NO_RESERVE rsv_rows      # re:WI-65 (4): a demotion reserves its place
 bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"

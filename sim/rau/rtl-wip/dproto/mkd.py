@@ -28,6 +28,7 @@ for i in range(A, B):
 later = "\n".join(L[B:R0] + L[R1:E])
 used = [n for n in decl if re.search(r"\b" + n + r"\b", later)]
 for i in list(range(B, R0)) + list(range(R1, E)):
+    if "D:now" in L[i]: continue   # a check of the rows against their own cycle's counts
     for n in used:
         L[i] = re.sub(r"\b" + n + r"\b", n.replace("_ca02h", "_D_ca02h"), L[i])
 add = ["  // ---- option D probe: V and the eligibility as flops"]

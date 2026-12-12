@@ -978,7 +978,9 @@ void Core::decideSlot(const In &in, Out &o) {
     }
   }
   // The fallback's reserved slot goes to its waiter first, under every order.
-  if (pick < 0 && fb_resv_ && seen(fbvis_) && !occupied(fb_resv_t1_) && seen(t1vis_[fb_resv_t1_]) && eligible(fb_resv_waiter_) &&
+  // Under the two-cycle pick the waiter comes only through stage 1, as in the
+  // RTL: a single-stage pick beside it never changed a run (P2 vs P3, WI g15).
+  if (pick < 0 && k_.pick_stages < 2 && fb_resv_ && seen(fbvis_) && !occupied(fb_resv_t1_) && seen(t1vis_[fb_resv_t1_]) && eligible(fb_resv_waiter_) &&
       k_.brk != "fallback-to-order") {
     pick = int(fb_resv_waiter_);
     slot = fb_resv_t1_;
