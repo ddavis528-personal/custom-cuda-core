@@ -16,6 +16,10 @@
 #                with its whole process tree, as TaskStop and a background
 #                task's time limit kill it (WI-67); control: the job started
 #                without the subshell, as before WI-67, dies with the tree
+#   summary      gate-summary.py on a gate-push job's log reads the verify
+#                log it names: SCOPED PASS under exit 0 is 0, and the same
+#                pass under a push that exited 1 is not; control: a copy
+#                that does not follow the job log reads no result (exit 2)
 # Prints one line per claim; exits 0 when every claim and control holds.
 set -uo pipefail
 R=$(cd "$(dirname "$0")/.." && pwd)
@@ -133,5 +137,21 @@ if [ "$rc" = 7 ] && [ "$rc0" = 4 ] && ! cmp -s "$R/tools/bg-run.sh" "$T/old/bg-r
   say "bg-run: job outlives its killed tree" "PASS"
 else
   fail "bg-run" "job exit $rc ($(tail -1 "$T/bgnew.wait")); control exit $rc0, want 4"
+fi
+
+# summary: a detached gate-push's job log reads as its gate and its push.
+printf 'gate: things\n== result ==\nSCOPED PASS -- 3 of 3 sections\n' >"$T/verify-x.log"
+for e in 0 1; do
+  printf 'CCV-JOB-PID 1 2 tools/gate-push.sh\ngate-push: gate on x (log: %s)\ngate-push: pushed x\nCCV-JOB-EXIT %s\n' \
+    "$T/verify-x.log" "$e" >"$T/job-$e.log"
+done
+python3 "$R/tools/gate-summary.py" "$T/job-0.log" >"$T/sum0" 2>&1; s0=$?
+python3 "$R/tools/gate-summary.py" "$T/job-1.log" >"$T/sum1" 2>&1; s1=$?
+sed 's/^if job and not any/if False and not any/' "$R/tools/gate-summary.py" >"$T/gate-summary-old.py"
+python3 "$T/gate-summary-old.py" "$T/job-0.log" >/dev/null 2>&1; sc=$?
+if [ "$s0" = 0 ] && [ "$s1" = 1 ] && [ "$sc" = 2 ] && ! cmp -s "$R/tools/gate-summary.py" "$T/gate-summary-old.py"; then
+  say "summary: a job log reads as its gate and push" "PASS (control: unfollowed, no result)"
+else
+  fail "summary" "pass+exit0 $s0, pass+exit1 $s1 (want 0, 1); control $sc, want 2"
 fi
 exit $bad
