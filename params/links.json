@@ -98,6 +98,11 @@
       "end": "rcu_pca_mig@rcu",
       "form": "COMB",
       "why": "RA 202 (3), RA 185 (1), AR 429: rcu_mig's demotion sender is ccv_common_cr_src in the COMB form (RA-160, RA-163; RI's move onto the common credit modules, ri-wa12 b638c9d7), a credit spent the cycle it returns, full rate at 4 + 2N. It was REG (RA-160/162, AR 428) while the sender flopped the returned credit first (RI-63)."
+    },
+    {
+      "end": "pca_rcu_mig@pca",
+      "form": "COMB",
+      "why": "WA re:PI-15 (WA rev 141; PCA tab rev 95), declared now, not held for PCA's RTL top: PCA's sending end of ccv_pca_rcu_mig (the restore rows), matching rcu_pca_mig@rcu (AR 429, TI-780). The RTL lock-steps against the model with no cycle allowed on this channel, so the model runs COMB in both hosts before Phase 2's block lockstep; CCV_PCA_RESTORE_BOUND (80, TI-777) is derived at the COMB loop of 8. RCU returns the credit from a flop at 0 NGD on its side (AR 442 (2)); the 8-cycle loop with RCU's FIFO of 4 is RA 185 (1), RI-85."
     }
   ],
   "links": []
