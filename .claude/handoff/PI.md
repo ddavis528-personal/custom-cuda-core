@@ -160,6 +160,23 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
+0. PUSH BLOCKED on PI-21 (PI rev 42, Needs RI; notice sent): rcu_ls's
+   idle-R control (RI's test/rcu/run-lockstep.sh, f3381499) is NOT CAUGHT
+   under PCA's current model at K=4 (R holds RW max 3; stub 4); K=3 at
+   demote 100 trips both. Gate on a23c8386 (log
+   ~/ccv-logs/verify-a23c8386-20261212-1021.log) failed only there; every
+   other section passed (cg 3897 s, ngd 1410 s). Once RI's retune is in
+   a SWEEP (or RI's branch is named in one), merge it and re-run
+   gate-push. Never edit RI's script. RI answered (RI rev 139, re:PI-17):
+   45001c18 retunes the control (swap demoted at 40, K=3; caught under
+   stub, model and model+R5), 6d56ba07 fixes RCU's kill landing for our
+   958e5a34 (atomkill_kill), dbbe4c35 kill-k-stop rides both kill runs; on
+   ccr-888218a3-20cauz. RI-105 (RI rev 140): landed, dbbe4c35 SCOPED PASS
+   33/33. Merge it via the SWEEP that carries it (never RI's branch
+   directly), re-gate, close PI-21, then turn R5 on. FYI from RI:
+   coremark128's dcu-park-ce-unmerged-kept went uncaught on RI+958e5a34
+   (DI's control; our own gate's kernel section passed). Unpushed: 300764bf, 67b7c4e8,
+   c920f09d, ae470884, a23c8386 (+ the SWEEP-7 merge f33d18c4).
 1. pca_div (WA's (C), rev 157; WA-36 withdrawn): rtl/pca/pca_div.sv with
    test/pca/{div_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh, fv_div.sv,
    run-formal.sh}; docs/pca-rtl-partition.md "As built". run-rtl: random
@@ -223,6 +240,10 @@ s+3, and the event list is round 2's.
   CCV_PCA_RESTORE_QUEUE 3 with QUEUE+1 == MIG_MAX). Notices sent.
 - Never TaskStop a bg-run.sh task: it kills the detached job too.
 - Pings Fri 12-11: all 16 ponged ok. Next Friday: ping again.
-- Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 771, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 160, RA 213, RI 137, WI 93, PI 40,
-  SW 25, IN 17.
+- Sweep Sat 12-12: bookmarks Conventions 24, AR 513, OA 648, IS 217,
+  TI 775, OI 559, CP 169, MA 529, MI 215, DI 245, DA 144, WA 161, RA 213,
+  RI 140, WI 112, PI 42, SW 25, IN 25. SWEEP-7 still newest (merged).
+  PI rev 41: re:AR 513 (moot: WA-36 withdrawn; fet_pca_mig at
+  CCV_CREDIT_DEPTH), no notice. IN-22: gate section pca_stats runs
+  check-pca-stats.sh (MIN, MIN_RUNS 48, CONTROLS 3 are PI's to raise in a
+  commit changing the script). RI-104 closed: RCU lockstep under PCA model.
