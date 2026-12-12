@@ -177,10 +177,11 @@ private:
     // (dcu_pf_st's forwards); 0 / 0 / 8 / 1 is MA's original model.
     c.pf.expand = envU("CCV_DCU_PF_EXPAND", 1);
     // MA rev 543 (DI-209/210): the trigger's candidates held this many
-    // cycles (the RTL's table and sequencer stages). 11, the RTL's count:
-    // the train is taken at dcu_pf_tin's pick (06), the trigger leaves
-    // dcu_pf_st in 13 and its first line dcu_pf_seq in 17 (S1 +0.017%).
-    c.pf.trig_delay = envU("CCV_DCU_PF_TRIG_DELAY", 11);
+    // cycles (the RTL's table and sequencer stages). 13, the RTL's count
+    // (MA rev 544): the train is taken at dcu_pf_tin's pick (06), the
+    // trigger leaves dcu_pf_st in 13, its first line leaves dcu_pf_seq in
+    // 17 and is a bank queue's head two cycles later.
+    c.pf.trig_delay = envU("CCV_DCU_PF_TRIG_DELAY", 13);
     c.pf_offer_gap = std::max(1u, envU("CCV_DCU_PF_OFFER_GAP", 1));
     c.pf_train_rate = envU("CCV_DCU_PF_TRAIN_RATE", 1);
     c.pf_train_fifo = envU("CCV_DCU_PF_TRAIN_FIFO", 0);
