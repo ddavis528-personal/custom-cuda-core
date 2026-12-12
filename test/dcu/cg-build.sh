@@ -16,6 +16,10 @@ vl() {   # top, -G params, -D defines, RTL files..., bench
 # dcu_bctl's data SRAMs and their array gate (DI-87 (1)(a)): the macro views.
 DAT="$PWD/rtl/common/ccv_common_array_scan.sv $PWD/rtl/macro/ccv_common_sram_1rw.sv $PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv $PWD/rtl/clk/ccv_common_array_cg.sv"
 case "$unit" in
+  dcu_wake)
+    vl dcu_wake "" "" "$PWD/rtl/dcu/dcu_wake.sv" "$PWD/test/dcu/wake_tb.cpp" ;;
+  dcu_wake_nwb)   # the control build: the writeback buffer's term dropped (MA rev 498 (2))
+    vl dcu_wake "+define+CCV_CTL_WAKE_NO_WB" "" "$PWD/rtl/dcu/dcu_wake.sv" "$PWD/test/dcu/wake_tb.cpp" ;;
   dcu_cap)
     vl dcu_cap "" "" "$PWD/rtl/dcu/dcu_cap.sv" "$PWD/test/dcu/cap_tb.cpp" ;;
   dcu_btag)
@@ -27,6 +31,8 @@ case "$unit" in
     vl dcu_rslot "--trace-max-width 16384" "" "$PWD/rtl/dcu/dcu_rslot.sv" "$PWD/test/dcu/rslot_tb.cpp" ;;
   dcu_rslot_nl)   # the control build: the payload gated on last cycle's valid (no lead)
     vl dcu_rslot "--trace-max-width 16384 +define+CCV_CTL_RSLOT_NO_LEAD" "" "$PWD/rtl/dcu/dcu_rslot.sv" "$PWD/test/dcu/rslot_tb.cpp" ;;
+  dcu_rslot_bm)   # the control build: a dcu_bstm source routed from its bank's raw read
+    vl dcu_rslot "--trace-max-width 16384 +define+CCV_CTL_RSLOT_BSTM_RAW" "" "$PWD/rtl/dcu/dcu_rslot.sv" "$PWD/test/dcu/rslot_tb.cpp" ;;
   dcu_rarb)
     vl dcu_rarb "" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_rbf)   # the control build: a re-read's go while a fill answer is owed
@@ -81,10 +87,19 @@ case "$unit" in
     vl dcu_bstd "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_array_scan.sv" "$PWD/rtl/macro/ccv_common_rf_1r1w.sv" \
       "$PWD/rtl/ctech/sim/ccv_common_ctech_icg.sv" "$PWD/rtl/clk/ccv_common_array_cg.sv" \
       "$PWD/rtl/dcu/dcu_bstd.sv" "$PWD/test/dcu/bstd_tb.cpp" ;;
-  dcu_bstm|dcu_bstm_nf|dcu_bstm_wh)   # the store merge; its controls: no correction, the mask ignored
-    case "$unit" in dcu_bstm_nf) d="+define+CCV_CTL_BSTM_NOFIX" ;; dcu_bstm_wh) d="+define+CCV_CTL_BSTM_WHOLE" ;; *) d="" ;; esac
+  dcu_bord|dcu_bord_g6|dcu_bord_nd|dcu_bord_3)   # store bookings and dirty bits; at gap 6; controls: no dirty bit, a third booking (gap 6)
+    case "$unit" in dcu_bord_g6) g="-GGAP=6" c="-DBORD_GAP=6" ;; dcu_bord_nd) g="+define+CCV_CTL_BORD_NODIRTY" c="" ;;
+      dcu_bord_3) g="-GGAP=6 +define+CCV_CTL_BORD_THREE" c="-DBORD_GAP=6" ;; *) g="" c="" ;; esac
+    vl dcu_bord "$g" "$c" "$PWD/rtl/dcu/dcu_bord.sv" "$PWD/test/dcu/bord_tb.cpp" ;;
+  dcu_bstm|dcu_bstm_nf|dcu_bstm_wh|dcu_bstm_cm)   # the store merge; its controls: no correction, the mask ignored, a re-read merged
+    case "$unit" in dcu_bstm_nf) d="+define+CCV_CTL_BSTM_NOFIX" ;; dcu_bstm_wh) d="+define+CCV_CTL_BSTM_WHOLE" ;;
+      dcu_bstm_cm) d="+define+CCV_CTL_BSTM_CR_MERGE" ;; *) d="" ;; esac
     vl dcu_bstm "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bstm.sv" "$PWD/test/dcu/bstm_tb.cpp" ;;
+  dcu_wb|dcu_wb_nf|dcu_wb_fx)   # the writeback buffers; its controls: no correction, fixed-priority offers
+    case "$unit" in dcu_wb_nf) d="+define+CCV_CTL_WB_NOFIX" ;; dcu_wb_fx) d="+define+CCV_CTL_WB_FIXED" ;; *) d="" ;; esac
+    vl dcu_wb "--trace-max-width 16384 $d" "" "$PWD/rtl/common/ccv_common_secded_fix.sv" \
+      "$PWD/rtl/dcu/dcu_wb.sv" "$PWD/test/dcu/wb_tb.cpp" ;;
   dcu_fix)
     vl dcu_fix "--trace-max-width 16384" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_fix.sv" "$PWD/test/dcu/fix_tb.cpp" ;;
@@ -102,6 +117,9 @@ case "$unit" in
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
   dcu_bdat_cf)   # the control build: the lowest nonzero code word named over a UE
     vl dcu_bdat "+define+CCV_CTL_BDAT_CE_FIRST" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
+      "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
+  dcu_bdat_fc)   # the control build: dcu_fix's read raises the CE it rewrites again (MA rev 498 (1)(f))
+    vl dcu_bdat "+define+CCV_CTL_BDAT_FIXCE" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \
       "$PWD/rtl/common/ccv_common_secded_fix.sv" "$PWD/rtl/dcu/dcu_bdat.sv" "$PWD/test/dcu/bdat_tb.cpp" ;;
   dcu_bdat_c2)   # the control build: the second-answer flop set on any nonzero code word, UE too
     vl dcu_bdat "+define+CCV_CTL_BDAT_CE2_ANY" "" "$PWD/rtl/common/ccv_common_secded_enc.sv" \

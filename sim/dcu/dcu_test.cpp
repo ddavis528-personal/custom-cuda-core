@@ -1039,13 +1039,14 @@ int main(int argc, char **argv) {
     Config c;
     Bench b;
     uint64_t F = 0;
-    static Config conf(const char *brk) {
+    static Config conf(const char *brk, unsigned ue_evict) {
       Config c = cfg(9);
       c.ways = 1;
+      c.ue_evict_every = ue_evict;
       if (brk) c.brk = brk;
       return c;
     }
-    explicit Evict(const char *brk) : c(conf(brk)), b(c) {
+    explicit Evict(const char *brk, unsigned ue_evict = 0) : c(conf(brk, ue_evict)), b(c) {
       b.reqs[0] = {st(0, 1, 0x6000, 0, 0x11)};
       b.run(60);
       b.reqs[60] = {rd(0, 2, 0x6000 + uint64_t(c.sets) * kLineBytes)};
@@ -1087,6 +1088,30 @@ int main(int argc, char **argv) {
       e.b.run(200);
       EXPECT(e.wroteBack() != ctl, ctl ? "the control drops the line" : "the line written back");
       if (!ctl) EXPECT(e.b.h.fails.empty(), "%s", e.b.h.fails.empty() ? "" : e.b.h.fails[0].c_str());
+    });
+  // A UE in the dirty victim's read (DI-185, MA rev 509; AR 370): core-fatal,
+  // its writeback never sent and its fill's write withheld, so the way keeps
+  // the victim: a later load of it hits with its data. The fill's own load
+  // is still answered from its buffer. wb-ue-writes-fill, the control,
+  // writes the fill, and the later load misses.
+  for (bool ctl : {false, true})
+    test(ctl ? "wb-ue-writes-fill-control" : "ue-evict-read", [&] {
+      Evict e(ctl ? "wb-ue-writes-fill" : nullptr, 1);
+      e.b.run(200);
+      EXPECT(e.b.h.bins["dcu_ue_evict_read"] == 1 && e.b.h.bins["ue_fatal"] == 1, "core-fatal in the victim's read");
+      EXPECT(!e.wroteBack(), "the writeback is never sent");
+      EXPECT(e.b.rsp(2) && e.b.rsp(2)->data, "the fill's load is answered from its buffer");
+      e.b.reqs[e.b.t] = {rd(0, 3, 0x6000)};
+      e.b.run(e.b.t + 40);
+      if (ctl) {
+        EXPECT(e.b.h.bins["dcu_fill_write_withheld"] == 0, "the control wrote the fill");
+        EXPECT(e.b.rsp(3) && !e.b.rsp(3)->hit, "the control replaced the victim: its later load misses");
+      } else {
+        EXPECT(e.b.h.bins["dcu_fill_write_withheld"] == 1, "the fill's write withheld");
+        EXPECT(e.b.rsp(3) && e.b.rsp(3)->hit && e.b.rsp(3)->data && e.b.rsp(3)->line[0] == 0x11,
+               "the way kept the victim: its later load hits with its data");
+        EXPECT(e.b.h.fails.empty(), "%s", e.b.h.fails.empty() ? "" : e.b.h.fails[0].c_str());
+      }
     });
   for (bool ctl : {false, true})
     test(ctl ? "dcu-wb-early-control" : "wb-read-first", [&] {
@@ -1409,6 +1434,36 @@ int main(int argc, char **argv) {
       EXPECT(b.rsp(2) && b.rsp(2)->line[0] == 0x11, "the load sees the store");
       EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
     });
+
+  // CCV_DCU_ORDER_STALE (MA rev 510, DI-186): dcu_bord's order mask is a
+  // cycle old and only over-blocks. A load landing 0 to 3 cycles behind a
+  // store hit to its line still waits for the store's write and sees it,
+  // the whole order held (no CHECK), and the stale mask blocks something
+  // (bins). The model queues a store at its landing, two cycles and more
+  // before a younger lookup's decision, so a mask that under-blocked would
+  // pass here: its control, bord-stale-underblock, is dcu_bord's bench's,
+  // where an entry is queued at D1.
+  test("order-stale-overblocks", [&] {
+    uint64_t stale = 0;
+    for (unsigned off = 0; off != 4; ++off) {
+      Config c = cfg(9);
+      c.order_stale = true;
+      Bench b(c);
+      own(b, 0x2000, 60);
+      const uint64_t P = b.t;
+      if (off) {
+        b.reqs[P] = {st(0, 1, 0x2000, 0, 0x11)};
+        b.reqs[P + off] = {rd(1, 2, 0x2000)};
+      } else {
+        b.reqs[P] = {st(0, 1, 0x2000, 0, 0x11), rd(1, 2, 0x2000)};
+      }
+      b.run(P + 40);
+      stale += b.h.bins["dcu_order_stale_new"] + b.h.bins["dcu_order_stale_block"] + b.h.bins["dcu_order_stale_lead"];
+      EXPECT(b.h.fails.empty(), "off %u: %s", off, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+      EXPECT(b.rsp(2) && b.rsp(2)->line[0] == 0x11, "off %u: the load sees the store", off);
+    }
+    EXPECT(stale > 0, "the stale mask blocked something");
+  });
 
   // ---- Slice 2, part 4 -----------------------------------------------------
 
@@ -1790,6 +1845,93 @@ int main(int argc, char **argv) {
       }
       EXPECT(rrce >= 1, "a park re-read found a CE: %llu", (unsigned long long)rrce);
       if (ctl) EXPECT(lone_all >= 1, "the control leaves a CE'd answer without its second");
+    });
+
+  // DI-164 (1)(a), MI-185 (5): late answers whose reads were CE'd, bank 0
+  // contended (seeded streams, MIU's side driven here, no A1 gate). Some
+  // CE entry is written before its read's late answer parks (so it does
+  // not merge) and the answer re-reads after dcu_fix rewrote the line: that
+  // clean answer is the read's only one, the unmerged CE entry dropped
+  // (dcu_park_ce_unmerged_drop). No request is answered again after a
+  // clean answer. The dropped entry's pin is released in its retire cycle
+  // (its line's open CE copies fall by the drops then), and no pin
+  // outlives the stream (MA on MI-185 (5), DI-182). Two controls, each
+  // must fail: dcu-park-ce-unmerged-kept keeps the entry and answers
+  // again (the kernel line's control too, cm128 ECC 7); ce-drop-keeps-pin
+  // drops the entry but keeps its line pinned.
+  for (unsigned mode : {0u, 1u, 2u})
+    test(mode == 1 ? "park-ce-unmerged-kept-control" : mode == 2 ? "ce-drop-keeps-pin-control" : "park-ce-unmerged-drop", [&] {
+      const bool ctl = mode != 0;
+      uint64_t drop = 0;
+      unsigned dup_all = 0, kept_pin = 0;
+      // Seeded streams: two lines of bank 0 read often (bank conflicts, so
+      // late answers), the rest spread; some period and seed put a CE on a
+      // late answer's first read and dcu_fix's rewrite before its re-read.
+      for (unsigned ev = 2; ev != 8; ++ev)
+        for (unsigned seed = 1; seed != 9; ++seed) {
+          Config c = cfg(9);
+          c.ecc_every = ev;
+          c.ce_second = true;
+          if (mode == 1) c.brk = "dcu-park-ce-unmerged-kept";
+          if (mode == 2) c.brk = "ce-drop-keeps-pin";
+          Bench b(c);
+          std::vector<uint64_t> l;
+          for (unsigned k = 0; k != 8; ++k) l.push_back(0x10000 + uint64_t(k) * kLineBytes);   // banks 0..7
+          const uint64_t pl = l[0] + 8 * kLineBytes;   // bank 0
+          for (uint64_t pa : l) warm(b, pa);
+          warm(b, pl);
+          const uint64_t T = b.t;
+          unsigned id = 10;
+          uint64_t x = seed * 0x9e3779b97f4a7c15ull;
+          for (uint64_t d = 0; d != 30; d += 2)
+            for (unsigned s = 0; s != kSlots; ++s, ++id) {
+              x = x * 6364136223846793005ull + 1442695040888963407ull;
+              const unsigned r = unsigned(x >> 59);   // 0..31
+              b.reqs[T + d].push_back(rd(s, id, r < 3 ? pl : r < 6 ? l[0] : l[1 + (r % 7)]));
+            }
+          // Cycle by cycle: at a drop's retire cycle, its line's open CE
+          // copies fall by the drops (its pin released then, not at the
+          // drain); ce-drop-keeps-pin, that control, keeps the copy.
+          std::vector<uint64_t> all = l;
+          all.push_back(pl);
+          while (b.t < T + 260) {
+            std::vector<size_t> pre;
+            for (uint64_t pa : all) pre.push_back(b.core.ceOpenOf(pa));
+            const uint64_t d0 = b.h.bins["dcu_park_ce_unmerged_drop"];
+            b.run(b.t + 1);
+            const uint64_t dd = b.h.bins["dcu_park_ce_unmerged_drop"] - d0;
+            if (!dd) continue;
+            for (size_t k = 0; k != all.size(); ++k)
+              if (all[k] == b.core.lastCeDropLine() && b.core.ceOpenOf(all[k]) + dd > pre[k]) ++kept_pin;
+          }
+          const unsigned ev_ = ev, sd = seed;
+          drop += b.h.bins["dcu_park_ce_unmerged_drop"];
+          unsigned dup = 0;
+          for (size_t i = 0; i != b.rsps.size(); ++i)
+            for (size_t k = i + 1; k != b.rsps.size() && b.rsps[i].t >= T; ++k)
+              if (b.rsps[k].r.req_id == b.rsps[i].r.req_id && b.rsps[i].r.flip < 0) {
+                ++dup;
+                break;
+              }
+          if (!ctl) EXPECT(b.h.fails.empty(), "period %u seed %u: %s", ev_, sd, b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+          // Every pin released once the stream drains: the dropped entry's
+          // ce_open_ copy goes with it, so no line stays pinned.
+          bool held = b.core.ceOpenCount() != 0;
+          for (uint64_t pa : l) held |= b.core.linePinned(pa);
+          held |= b.core.linePinned(pl);
+          if (!ctl) EXPECT(!held, "period %u seed %u: a pin outlives the stream", ev_, sd);
+          if (!ctl) EXPECT(dup == 0, "period %u seed %u: %u request(s) answered again after a clean answer", ev_, sd, dup);
+          dup_all += dup;
+        }
+      std::printf("  park-ce-unmerged%s: drops %llu, answered again %u, pin kept past its drop %u\n",
+                  mode == 1 ? " (control: entry kept)" : mode == 2 ? " (control: pin kept)" : "",
+                  (unsigned long long)drop, dup_all, kept_pin);
+      if (mode == 0) {
+        EXPECT(drop >= 1, "an unmerged CE entry dropped: %llu", (unsigned long long)drop);
+        EXPECT(kept_pin == 0, "%u dropped entries kept their pin past their retire cycle", kept_pin);
+      }
+      if (mode == 1) EXPECT(dup_all >= 1, "the control answers a request again after its clean answer");
+      if (mode == 2) EXPECT(kept_pin >= 1, "the control keeps a dropped entry's pin");
     });
 
   // MA rev 462 (4): a park re-read goes on a bank freed for it at L-6: the

@@ -2,6 +2,10 @@
 # DI's DCU RTL benches under Verilator, assertions on (docs/dcu-impl.md; MA's
 # Phase 2 slice 1, DCU tab rev 82): each module against its value model, at
 # the sizes its units use. One PASS line each; any failure fails the run.
+#   dcu_wake: test/dcu/wake_tb.cpp, DCU's outbound wakes against the OR
+#            of last cycle's terms and every valid woken CCV_WAKE_LAT ahead,
+#            and its control nowb (the writeback buffer's term dropped, MA
+#            rev 498 (2)), which must fail
 #   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture, and its control
 #            early (the payload taken with its valid), which must fail
 #   dcu_btag: test/dcu/btag_tb.cpp, one bank's tag RFs and compare, and its
@@ -18,8 +22,9 @@
 #   dcu_bdat: test/dcu/bdat_tb.cpp, one bank's read side (the flop behind the
 #            macro, the recomputed check bits, the CE/UE event; DI-85, DI-87),
 #            and its controls noxor (the stored check bits left out of the
-#            syndrome), cefirst (a CE named over a UE) and ce2any (a UE asking
-#            for a CE's second answer), which must fail
+#            syndrome), cefirst (a CE named over a UE), ce2any (a UE asking
+#            for a CE's second answer) and fixce (dcu_fix's read raising the
+#            CE it rewrites again, MA rev 498 (1)(f)), which must fail
 #   dcu_mshr: test/dcu/mshr_tb.cpp, one bank's miss buffers (merge, allocate,
 #            wait, bank order, the MLC offers and their payload, a fill's
 #            entry read, other banks' fills and frees), built at banks 0 and
@@ -27,10 +32,12 @@
 #            (dcu-miss-reorder) and early (a miss offered at its own D2, not
 #            a cycle on: DI-66), which must fail, and twolook (two live lookups to
 #            the bank, MIU's pass-wins-bank), which must fail mshr_one_lookup
-#   dcu_rslot: test/dcu/rslot_tb.cpp, one rsp slot's 12:1 route (DCU tab
-#            rev 216: the banks' flops behind the macro and the fill
-#            buffers into the payload, behind dcu_rarb's lead), and its
-#            control nolead (CCV_CTL_RSLOT_NO_LEAD), which must fail
+#   dcu_rslot: test/dcu/rslot_tb.cpp, one rsp slot's 20:1 route (DCU tab
+#            rev 216: the banks' flops behind the macro, the fill buffers
+#            and, MA rev 498 (3)(v), the banks' dcu_bstm into the payload,
+#            behind dcu_rarb's lead), and its controls nolead
+#            (CCV_CTL_RSLOT_NO_LEAD) and bstmraw (CCV_CTL_RSLOT_BSTM_RAW),
+#            which must fail
 #   dcu_rarb: test/dcu/rarb_tb.cpp, the response slots at D3 and the
 #            re-read's go at L-5 (DCU tab rev 216, MA-67; DI-142 to DI-148:
 #            own-slot answers, then aged late answers, fill answers oldest
@@ -67,11 +74,25 @@
 #            (CCV_CTL_BSTD_HIGHEST) and dropwrite (CCV_CTL_BSTD_DROPWRITE),
 #            which must fail, and freeread (the bench frees an entry in its
 #            read's grant cycle), caught by bstd_free_read
+#   dcu_bord: test/dcu/bord_tb.cpp, one bank's store bookings (bk, bh, bw,
+#            the write's {set, way}, the store-data read at G + 2 and the
+#            free at the write) and dirty bits, at the gap and at 6, and its
+#            controls nodirty (CCV_CTL_BORD_NODIRTY) and three
+#            (CCV_CTL_BORD_THREE), which must fail, and busy (an access
+#            before a booked write), caught by bord_write_busy
 #   dcu_bstm: test/dcu/bstm_tb.cpp, one bank's store merge (each word
 #            corrected, the store's bytes over it, encoded; the UE and CE),
-#            and its controls nofix (CCV_CTL_BSTM_NOFIX) and whole
-#            (CCV_CTL_BSTM_WHOLE), which must fail, and close (two merge
-#            reads a cycle apart), caught by bstm_gap
+#            and a CE re-read through it unmerged (MA rev 498 (3)(v)),
+#            and its controls nofix (CCV_CTL_BSTM_NOFIX), whole
+#            (CCV_CTL_BSTM_WHOLE) and crmerge (CCV_CTL_BSTM_CR_MERGE), which
+#            must fail, and close (two reads a cycle apart), caught by
+#            bstm_gap
+#   dcu_wb: test/dcu/wb_tb.cpp, the writeback buffers (offers round robin
+#            over the banks with a victim, the read, each word corrected,
+#            the UE's free, sends and the wait bound), and its controls
+#            nofix (CCV_CTL_WB_NOFIX) and fixed (CCV_CTL_WB_FIXED), which
+#            must fail, and unoffered (a bank reads unoffered), caught by
+#            wb_read_offered
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dcu-rtl; mkdir -p "$B"
@@ -100,6 +121,11 @@ control() {   # unit, control, bench options...: the bench must fail with mismat
   fi
 }
 bench dcu_cap test/dcu/cg-build.sh dcu_cap "$B/dcu_cap" -- "$B/dcu_cap/tb"
+for seed in 1 2; do
+  bench "dcu_wake seed $seed" test/dcu/cg-build.sh dcu_wake "$B/dcu_wake" -- "$B/dcu_wake/tb" --seed $seed
+done
+test/dcu/cg-build.sh dcu_wake_nwb "$B/dcu_wake_nwb" >"$B/dcu_wake_nwb.build.log" 2>&1
+control dcu_wake_nwb nowb
 control dcu_cap early
 bench dcu_btag test/dcu/cg-build.sh dcu_btag "$B/dcu_btag" -- "$B/dcu_btag/tb"
 control dcu_btag highest
@@ -185,6 +211,8 @@ test/dcu/cg-build.sh dcu_bdat_cf "$B/dcu_bdat_cf" >"$B/dcu_bdat_cf.build.log" 2>
 control dcu_bdat_cf cefirst
 test/dcu/cg-build.sh dcu_bdat_c2 "$B/dcu_bdat_c2" >"$B/dcu_bdat_c2.build.log" 2>&1
 control dcu_bdat_c2 ce2any
+test/dcu/cg-build.sh dcu_bdat_fc "$B/dcu_bdat_fc" >"$B/dcu_bdat_fc.build.log" 2>&1
+control dcu_bdat_fc fixce
 for seed in 1 2 3; do
   bench "dcu_mshr seed $seed" test/dcu/cg-build.sh dcu_mshr "$B/dcu_mshr" -- "$B/dcu_mshr/tb" --seed $seed
 done
@@ -215,6 +243,9 @@ done
 # dcu_rarb's lead; the payload must differ.
 test/dcu/cg-build.sh dcu_rslot_nl "$B/dcu_rslot_nl" >"$B/dcu_rslot_nl.build.log" 2>&1
 control dcu_rslot_nl nolead
+# A dcu_bstm source routed from its bank's raw read (MA rev 498 (3)(v)).
+test/dcu/cg-build.sh dcu_rslot_bm "$B/dcu_rslot_bm" >"$B/dcu_rslot_bm.build.log" 2>&1
+control dcu_rslot_bm bstmraw
 for seed in 1 2 3; do
   bench "dcu_rarb seed $seed" test/dcu/cg-build.sh dcu_rarb "$B/dcu_rarb" -- "$B/dcu_rarb/tb" --seed $seed
 done
@@ -280,7 +311,33 @@ test/dcu/cg-build.sh dcu_bstm_nf "$B/dcu_bstm_nf" >"$B/dcu_bstm_nf.build.log" 2>
 control dcu_bstm_nf nofix
 test/dcu/cg-build.sh dcu_bstm_wh "$B/dcu_bstm_wh" >"$B/dcu_bstm_wh.build.log" 2>&1
 control dcu_bstm_wh whole
+test/dcu/cg-build.sh dcu_bstm_cm "$B/dcu_bstm_cm" >"$B/dcu_bstm_cm.build.log" 2>&1
+control dcu_bstm_cm crmerge
 # Two merge reads a cycle apart (the bench's bctl breaks the cadence): the
 # assertion catches it.
 asserts close dcu_bstm bstm_gap --control close --seed 1
+for seed in 1 2 3; do
+  bench "dcu_bord seed $seed" test/dcu/cg-build.sh dcu_bord "$B/dcu_bord" -- "$B/dcu_bord/tb" --seed $seed
+  bench "dcu_bord gap 6 seed $seed" test/dcu/cg-build.sh dcu_bord_g6 "$B/dcu_bord_g6" -- "$B/dcu_bord_g6/tb" --seed $seed
+done
+# The bookings' controls: a store's write leaving its dirty bit clear, and
+# bk ignoring the bookings live (at a gap of 6, where the cadence lets a
+# third in; the assertions off, bord_book would stop it first).
+test/dcu/cg-build.sh dcu_bord_nd "$B/dcu_bord_nd" >"$B/dcu_bord_nd.build.log" 2>&1
+control dcu_bord_nd nodirty
+test/dcu/cg-build.sh dcu_bord_3 "$B/dcu_bord_3" >"$B/dcu_bord_3.build.log" 2>&1
+control dcu_bord_3 three +ccv_assert_off=1
+# An access in the cycle before a booked write (the bench's bctl ignores
+# bh): the assertion catches it.
+asserts busy dcu_bord bord_write_busy --control busy --seed 1
+for seed in 1 2 3; do
+  bench "dcu_wb seed $seed" test/dcu/cg-build.sh dcu_wb "$B/dcu_wb" -- "$B/dcu_wb/tb" --seed $seed
+done
+test/dcu/cg-build.sh dcu_wb_nf "$B/dcu_wb_nf" >"$B/dcu_wb_nf.build.log" 2>&1
+control dcu_wb_nf nofix
+test/dcu/cg-build.sh dcu_wb_fx "$B/dcu_wb_fx" >"$B/dcu_wb_fx.build.log" 2>&1
+control dcu_wb_fx fixed
+# A bank reads a victim with no offer (the bench's bank breaks the
+# contract): the assertion catches it.
+asserts unoffered dcu_wb wb_read_offered --control unoffered --seed 1
 exit $fail

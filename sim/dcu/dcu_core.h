@@ -233,6 +233,9 @@ struct Config {
   /// CCV_DCU_UE_MERGE_INJECT: every Nth store hit's merge read a UE, core-fatal
   /// (dcu-spec slice 2; WA-24 (23), DI-95)
   unsigned ue_merge_every = 0;
+  /// CCV_DCU_UE_EVICT_INJECT: every Nth dirty victim's read a UE, core-fatal:
+  /// its writeback and its fill's write are both withheld (DI-185, MA rev 509)
+  unsigned ue_evict_every = 0;
   /// CCV_DCU_UE_FATAL_AT: the first read hit at or after this cycle is a
   /// core-fatal UE, withheld (MI-100: a read withheld after a kill began;
   /// DCU sees no kill, so the run picks a cycle past it). 0 is off.
@@ -250,6 +253,13 @@ struct Config {
   /// compares a lead's set, not its line; on, the model blocks as the RTL
   /// would (a same-set lead of another line waits too), to price it.
   bool order_set = false;
+  /// CCV_DCU_ORDER_STALE (MA, DI-186, rev 510): dcu_bord gives dcu_bctl's pick
+  /// a same-line order mask from flops, a cycle old. It only over-blocks: an
+  /// entry that left last cycle still blocks, an entry queued last cycle is
+  /// blocked by default, and a new lookup compares with last cycle's queue
+  /// and what entered it since. On, the model blocks so, to price it.
+  bool order_stale = false;
+  bool order_fifo = false;   ///< the RTL hit FIFO's form: only the oldest lookup or store read may go (pricing)
   std::string brk = "none";      ///< the run's negative control (--break)
 };
 
@@ -343,6 +353,14 @@ public:
   /// pa's set's PLRU victim way (tests).
   unsigned victimWay(uint64_t pa) const { return plruVictim(size_t((pa / kLineBytes) % c_.sets)); }
   bool dirtyLine(uint64_t pa) const;
+  /// For the unit tests: the line is pinned (pinned()), and the CE re-reads
+  /// still open (ce_open_), MI-185 (5).
+  bool linePinned(uint64_t pa) const { return pinned(pa); }
+  size_t ceOpenCount() const { return ce_open_.size(); }
+  size_t ceOpenOf(uint64_t pa) const { return ce_open_.count(pa); }
+  /// The line of the last dcu_park_ce_unmerged_drop (MA on DI-182).
+  uint64_t lastCeDropLine() const { return ce_drop_pa_; }
+  uint64_t ce_drop_pa_ = 0;
   bool ownedLine(uint64_t pa) const;
 
   struct Stats {
@@ -457,6 +475,12 @@ private:
   /// requester's landing order, MA rev 444) every entry of the bank older
   /// by landing counts, wherever it sits, and none younger; without, the
   /// entries ahead of `upto` (a probe's positional order).
+  /// The bank queue as the previous cycle began (dcu_bord's flops a cycle
+  /// later: CCV_DCU_ORDER_STALE), and as this one began.
+  std::vector<std::deque<Acc>> oprev_, osnap_;
+  mutable bool stale_hit_ = false;   ///< the last olderLook() blocked by the stale mask alone
+  bool inPrev(unsigned b, const Acc &a) const;
+  bool staleLook(unsigned b, uint64_t line, bool store, uint64_t seq) const;
   bool olderLook(unsigned b, size_t upto, uint64_t line, bool store = true, uint64_t seq = ~0ull) const;
   /// held(), less the holds of younger store reads still queued: an older
   /// lookup does not wait for a younger store (MA rev 444).
@@ -548,6 +572,7 @@ private:
     bool fown = false, fdirty = false;
     uint64_t vline = 0;      ///< the dirty victim's line, written back at W
     bool vdirty = false, vread = false, acked = false;
+    bool vue = false;   ///< its dirty victim's read was a UE (DI-185): nothing written, nothing sent
     std::vector<Req> relook; ///< merged requests that look up again after W
     unsigned kst = 0;        ///< stores merged into the fill buffer (part 3)
     bool pcancel = false;    ///< a probe took its unlaunched writeback (part 4, AR-409)
@@ -673,11 +698,13 @@ private:
   bool ue_raised_ = false, ue_sent_ = false;
   bool ue_at_fired_ = false;   ///< CCV_DCU_UE_FATAL_AT has fired
   uint64_t ue_merge_n_ = 0;   ///< store merge reads counted for ue_merge_every
+  uint64_t ue_evict_n_ = 0;   ///< victim reads counted for ue_evict_every
   int64_t ue_merge_ack_ = -1; ///< the fatal merge read's store ack launch, or -1
   unsigned ecc_hits_ = 0;
   /// dcu_fix (slice 1, DI-18): one rewrite in flight (its read, then its
   /// write 5 cycles on) and one pending, block-wide; the front is in flight.
   std::deque<uint64_t> fix_;
+  uint64_t fix_leave_ = 0;   ///< the front rewrite leaves this cycle: a cycle after its write's grant, as dcu_fix (MA rev 498 (1)(e))
   static constexpr uint64_t kFixRdWr = 5;   ///< read to write (fix, flop, encode, flop)
   static constexpr uint64_t kFixStart = 5;  ///< the CE's read access to its rewrite's read request (D1 to past D5)
   void fixStart(uint64_t ready);

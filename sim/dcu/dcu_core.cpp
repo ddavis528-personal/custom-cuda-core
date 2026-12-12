@@ -48,6 +48,8 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
   hold_.assign(c_.banks, {});
   gave_.assign(c_.banks, 0);
   bq_.resize(c_.banks);
+  oprev_.resize(c_.banks);
+  osnap_.resize(c_.banks);
   book_.resize(c_.banks);
   ent_owed_.assign(c_.banks, 0);
   std_owed_.assign(c_.banks, 0);
@@ -541,8 +543,11 @@ bool Core::parkReread(unsigned b) {
     for (auto l = late_.begin(); l != late_.end();) {
       if (l->ce && !l->lst && l->has_cfx && !l->fly && l->tid == x.tid && l->req_id == x.req_id && l->pa == x.pa) {
         h_.hit("dcu_park_ce_unmerged_drop");
+        ce_drop_pa_ = l->pa;
+        // ce-drop-keeps-pin, the control (MA on DI-182): the dropped
+        // entry's open copy stays, its line pinned past its retire.
         auto co = ce_open_.find(l->pa);
-        if (co != ce_open_.end()) ce_open_.erase(co);
+        if (co != ce_open_.end() && c_.brk != "ce-drop-keeps-pin") ce_open_.erase(co);
         if (!l->cfx.ent_gone) entLeave(unsigned(l->bank), l->cfx, now_ + 1);
         l = late_.erase(l);
       } else {
@@ -552,8 +557,9 @@ bool Core::parkReread(unsigned b) {
     for (auto pe = ce_pend_.begin(); pe != ce_pend_.end();) {
       if (pe->e.tid == x.tid && pe->e.req_id == x.req_id && pe->e.pa == x.pa) {
         h_.hit("dcu_park_ce_unmerged_drop");
+        ce_drop_pa_ = pe->e.pa;
         auto co = ce_open_.find(pe->e.pa);
-        if (co != ce_open_.end()) ce_open_.erase(co);
+        if (co != ce_open_.end() && c_.brk != "ce-drop-keeps-pin") ce_open_.erase(co);
         if (!pe->e.cfx.ent_gone) entLeave(unsigned(pe->e.bank), pe->e.cfx, now_ + 1);
         pe = ce_pend_.erase(pe);
       } else {
@@ -718,8 +724,28 @@ bool Core::setFalse(unsigned b, uint64_t line, bool store, uint64_t seq) const {
   return false;
 }
 
+/// dcu_bord's mask a cycle old (CCV_DCU_ORDER_STALE): an older lookup or
+/// store read of the line in the queue as the previous cycle began.
+bool Core::staleLook(unsigned b, uint64_t line, bool store, uint64_t seq) const {
+  for (const Acc &x : oprev_[b])
+    if (x.line == line && (x.k == Acc::Look || x.k == Acc::StoreR) && (store || storeLike(x)) &&
+        (seq == ~0ull || x.req.seq < seq))
+      return true;
+  return false;
+}
+
+/// The entry was in the queue as the previous cycle began (dcu_bord's mask
+/// covers it).
+bool Core::inPrev(unsigned b, const Acc &a) const {
+  for (const Acc &x : oprev_[b])
+    if (x.k == a.k && x.req.seq == a.req.seq && x.line == a.line) return true;
+  return false;
+}
+
 bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store, uint64_t seq) const {
+  stale_hit_ = false;
   if (c_.brk == "dcu-st-noorder") return false;
+
   // MA rev 444: by landing. dcu-order-by-d, the control, keeps the
   // positional order, where a lookup is placed at its D.
   const bool landing = seq != ~0ull && c_.brk != "dcu-order-by-d";
@@ -745,6 +771,10 @@ bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store, uint64_
     if (x.line == line && x.k == Acc::MissW && x.req.op == Op::Store && c_.brk != "dcu-st-rsv-noorder" &&
         rsvDirty(find(line)))
       return true;
+  }
+  if (c_.order_stale && staleLook(b, line, store, landing ? seq : ~0ull)) {
+    stale_hit_ = true;
+    return true;
   }
   return false;
 }
@@ -772,7 +802,28 @@ bool Core::eligible(unsigned b, size_t i) const {
   case Acc::Look:
   case Acc::StoreR: {
     if (parkCapped(b)) return false;   // MA rev 413: k of its answers parked, the bank issues no read
-    if (olderLook(b, i, a.line, storeLike(a), a.req.seq) || inWb(a.line)) return false;
+    // CCV_DCU_ORDER_STALE: an entry queued since the previous cycle began is
+    // not in dcu_bord's mask yet: blocked by default.
+    // CCV_DCU_ORDER_FIFO (pricing): dcu_bctl's hit FIFO goes from its head
+    // only, so an older lookup or store read of any line, not yet gone,
+    // holds this one (re-reads and CE re-reads take their own paths).
+    if (c_.order_fifo && !a.req.reread && !a.req.ce_fix)
+      for (size_t j = 0; j != i; ++j) {
+        const Acc &x = bq_[b][j];
+        if ((x.k == Acc::Look || x.k == Acc::StoreR) && !x.req.reread && !x.req.ce_fix) {
+          h_.hit(x.k == Acc::StoreR ? "dcu_fifo_hol_store" : "dcu_fifo_hol_look");
+          return false;
+        }
+      }
+    if (c_.order_stale && !inPrev(b, a)) {
+      h_.hit("dcu_order_stale_new");
+      return false;
+    }
+    if (olderLook(b, i, a.line, storeLike(a), a.req.seq)) {
+      if (stale_hit_) h_.hit("dcu_order_stale_block");
+      return false;
+    }
+    if (inWb(a.line)) return false;
     // MA rev 444: a store read waits for an older lookup of its line that
     // has landed and not reached its D (dcu-order-by-d, the control, lets it go).
     if (a.k == Acc::StoreR && c_.brk != "dcu-order-by-d" && olderPending(a.line, a.req.seq)) return false;
@@ -1351,7 +1402,10 @@ void Core::serve(const Acc &a, uint64_t born) {
       w->ecc_wr = false;
       h_.hit("dcu_ecc_write");
     }
-    fixDone();
+    // dcu_fix's entry leaves a cycle after its write's grant, from a flop
+    // (its P_DN phase; MA rev 498 (1)(e)): it holds its place, and a CE
+    // found now still sees it, until then.
+    fix_leave_ = now_ + 1;
     break;
   }
   case Acc::MissW:
@@ -1367,6 +1421,18 @@ void Core::serve(const Acc &a, uint64_t born) {
     Miss &m = miss_.at(a.fb);
     m.wb = l1_[size_t(m.way)].data;
     if (l1_[size_t(m.way)].flip >= 0) h_.hit("dcu_evict_read_ce");
+    // A UE in the victim's read (DI-185, MA rev 509; AR 370): core-fatal.
+    // dcu_wb holds its buffer unsent until the kill's reset, and the fill's
+    // write is withheld too, so the lost line is never overwritten.
+    if (c_.ue_evict_every && !ue_raised_ && ++ue_evict_n_ % c_.ue_evict_every == 0) {
+      ue_raised_ = true;
+      m.vue = true;
+      h_.hit("dcu_ue_evict_read");
+      h_.hit("ue_fatal");
+      h_.fatal();
+      std::fprintf(stderr, "UE dcu: core-fatal in a dirty victim's read, line %llx\n",
+                   (unsigned long long)m.vline);
+    }
     m.vread = true;
     ++wb_used_;
     h_.peak("dcu_wb_max", wb_used_);
@@ -1408,6 +1474,10 @@ void Core::schedule() {
     std::stable_sort(order.begin(), order.end(), [&](unsigned x, unsigned y) { return key[x] < key[y]; });
   }
   for (const unsigned b : order) {
+    if (c_.order_stale) {   // dcu_bord's flops: the queue as the previous cycle began
+      oprev_[b] = std::move(osnap_[b]);
+      osnap_[b] = bq_[b];
+    }
     std::vector<Req> in;
     for (const Req &r : due)
       if (bankOf(r.pa) == b) in.push_back(r);
@@ -1459,7 +1529,9 @@ void Core::schedule() {
       bool earlier = false;
       for (size_t j = 0; j != i; ++j) earlier |= in[j].pa == l;
       const bool noord = c_.brk == "dcu-st-noorder";
-      if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq) && !inWb(l)) {
+      const bool ol = olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq);
+      if (ol && stale_hit_ && !earlier && (noord || !heldFor(b, l, in[i].seq))) h_.hit("dcu_order_stale_lead");
+      if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !ol && !inWb(l)) {
         // MA rev 446 (2): the RTL's set compare would hold it here too.
         bool sf = setFalse(b, l, in[i].op == Op::Store, in[i].seq);
         for (size_t j = 0; j != i; ++j)   // an older lead this cycle
@@ -2332,6 +2404,29 @@ void Core::pickVictims() {
 void Core::fillWrite(unsigned id) {
   Miss &m = miss_.at(id);
   Way &w = l1_[size_t(m.way)];
+  // DI-185: a fill whose dirty victim's read was a UE never writes;
+  // wb-ue-writes-fill, the control, writes it anyway (the unit test
+  // ue-evict-read sees the victim's line replaced). Its writeback stays
+  // unsent either way: dcu_wb holds the buffer.
+  if (m.vue) m.vdirty = false;
+  if (m.vue && c_.brk != "wb-ue-writes-fill") {
+    // Withheld: the way keeps the victim, its reservation and the fill's
+    // hold go, the writeback is never sent (its buffer stays held), and the
+    // fill's answers still leave from its buffer; its merged requests look
+    // up again, as after any fill.
+    w.rsv = -1;
+    unhold(m.line);
+    m.written = true;
+    m.vdirty = false;
+    for (Req r : m.relook) {
+      r.ent_gone = true;
+      bq_[bankOf(m.line)].push_back(Acc{Acc::Look, now_, now_, m.line, r, 0, {}});
+    }
+    m.relook.clear();
+    h_.hit("dcu_fill_write_withheld");
+    maybeFree(id);
+    return;
+  }
   if (m.vdirty && !m.vread)
     h_.fail(fmt("dcu: the fill of line %llx wrote over dirty victim %llx before its read", m.line, m.vline));
   // CHECK (DI-158, MA rev 465 (b)): no pin names the line the fill writes
@@ -2669,6 +2764,12 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   // Merged stores' store-data entries free at their merge (part 3).
   for (auto it = std_at_.begin(); it != std_at_.end() && it->first <= now_; it = std_at_.erase(it))
     stdLeave(it->second);
+  // dcu_fix's front rewrite leaves (MA rev 498 (1)(e)), before this
+  // cycle's reads find a CE: a CE found in the leave cycle takes its room.
+  if (fix_leave_ && fix_leave_ <= now_) {
+    fix_leave_ = 0;
+    fixDone();
+  }
   fill_release_ = 0;
   // Victims for the fills that landed before now (F+1), oldest first; a
   // fill whose set has no free way waits in its buffer (its credit held).

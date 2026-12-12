@@ -35,16 +35,35 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 - Scratch worktrees (never push from them): scratchpad/m0w (old port work),
   scratchpad/ma33 (MA-33 debug instrumentation: g_dbg_site, DBG prints).
 
+- cgbudget.py does NOT run check-cg's form rules (if/else enables, unnamed
+  enables): also run tools/check-cg.py's form_findings on changed RTL
+  (import the module; anything but 'written every cycle, under no enable'
+  fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A. dcu_bord common part COMMITTED 48f43ffda (bookings, RF read, frees, dirty
+   bits; dr at lead+3, set flopped one-hot to keep rs within 12 NGD; cg 7/7
+   taken, ngd clean, controls nodirty/three/busy). DI-188 (.353463, rev 232)
+   ACCEPTED by MA rev 513: FIFO form. Conditions: (i) flip ORDER_FIFO and
+   ORDER_STALE to 1 with the order-term RTL (keep 0 as knobs, hol bins);
+   (ii) the next head's store terms ready the cycle after a pop (precompute
+   head and head+1, or a bubble priced on S1+cm128 first), say how in the
+   push row; (iii) the lead-bypass compare (16+2 vs last cycle's FIFO and
+   bstm's two bookings) gets an assertion (a lead never passes an older
+   same-set store entry or same-line entry) and a control (bord-lead-bypass);
+   (iv) STORE_READ_BOUND term = head-only FIFO wait + the stale cycle, in the
+   push row (MA raises TI's row); (v) DI-76 victim compare stays.
+   LESSON: cgbudget.py exit 0 is not a pass: every F line must be taken.
+   A budget file citing MA's rule was refused to me: restructure instead.
 Plan (docs/dcu-impl.md section 5): the modules MA has specified, in order.
 Blocked: dcu_err (DI-75: ccv_common_err N=64 waits on MA/AR and TI) and the
 ccv_dcu assembly (2d).
-0. PUSH IN FLIGHT: branch = 42f05ff1a (dcu_fix, gated) + e5497ef32 (SWEEP-5
-   7c186691 merged; check-kernel.sh IMPL_PINS measured: lnorm1 382/394,
-   slotform 51/57+64, held-wait 905 dcu+miu) + dcu_bstd/bstm (e081a0193).
-   Before gate-push: check-kernel under CCV_DCU_IMPL=model, then with
-   CCV_MIU_IMPL=model too (never beside a gate). IN-20 waits on this push.
-1. MA rev 498 (on DI-178), to do in order: (1)(b) price CCV_DCU_GAP=6 in
+0. Pushed 977829bd0 (dcu_wake; unit test park-ce-unmerged-drop with
+   controls dcu-park-ce-unmerged-kept and ce-drop-keeps-pin). NEXT: merge
+   sweep source 13c2c8b74 (merged copy: gate-scratch/DI-merged) once TI-779
+   lands (cm128 CE kernel row drops the unmerged bin, cites dcu_test.cpp;
+   the A1 default 986672bb7 makes the row fail without it). An hourly
+   send_later check watches for it. Repro: scratchpad/cm7.sh (bg-run).
+1. DONE except the RTL items below: MA rev 498 (on DI-178), in order: (1)(b) price CCV_DCU_GAP=6 in
    the model (S1, cm128, store-heaviest kernel), recompute RSP_STAGE_BOUND
    (gap+2, FILL_AGE+gap+1) and STORE_READ_BOUND; if within 0.2% S1/0.5%
    elsewhere MA takes 6 (params row to TI), else syndrome to D3 in bdat.
@@ -54,6 +73,42 @@ ccv_dcu assembly (2d).
    offers free buffers round robin over banks with an EvictR waiter (state
    the wait bound); (3)(v) dcu_rslot gains a dcu_bstm source (CE re-read
    passes bstm's correct stage, no merge/write).
+1a. MA rev 498 (3)(v) BUILT: dcu_rslot 20:1 with a dcu_bstm source a bank
+   (970f98b12, control bstmraw) and dcu_bstm's cr re-read (7ec8e734a, rue/rce,
+   control crmerge); hookup in bctl/rarb/assembly later. Gated with dcu_wb
+   and the model UE change in one scoped gate (HEAD carries 7c186691, so no
+   sweep merge was needed; merge 13c2c8b74 + TI-779 when it lands).
+   DI-186 (.349641, rev 230) to MA: bctl store path does not fit (CG 101/101.4,
+   24.6 NGD); proposed sibling dcu_bord with a cycle-old eligible mask.
+   MA rev 510 ruled DI-186: dcu_bord a bank; cycle-old mask only
+   over-blocks (block last cycle's entries by default), assert order,
+   control bord-stale-underblock (in dcu_bord's bench: the model cannot
+   under-block, it queues a store 2+ cycles before a younger decision),
+   price before the bound row; upgrade stays in bctl, no waivers. Model knob
+   CCV_DCU_ORDER_STALE (09a09c796): S1 +0.0025% total, worst rope +0.19%,
+   no CHECKs; coremark128 45k: retired 15607 off / 15712 on (noise), no
+   CHECKs. Answered in DI-187 (.351549, rev 231) to MA, with DI-185 (c) and
+   rslot/bstm status. Pushed f8b64aec4 (scoped pass).
+   MA rev 512 accepted DI-187: flip CCV_DCU_ORDER_STALE default to 1 when
+   dcu_bord's RTL lands; put the STORE_READ_BOUND term in that push's DI row.
+   Pricing CCV_DCU_ORDER_FIFO (374a5c6b6; bctl's head-only FIFO with stores)
+   for DI-188 to MA: how bctl's queue holds stores before dcu_bord RTL.
+   Script scratchpad/fifo-price.sh, logs /root/ccv-logs/fifo.
+   IN-26: 0.71/read_slang switch on IN's ccr-3b6f25a5-rzr9cy (0157adbd1);
+   DCU NGD flow caps; dcu_rarb CCV-L30 fixed (96d70f211); remove the dcu_*
+   entries of tools/declare-ratchet-baseline.json once that branch is
+   merged (bctl/btag entries already stale vs our files), then answer IN-26.
+   Next: dcu_bord design, dcu_prb (3d).
+1b. dcu_wb COMMITTED fa084fb5d (unit clean: 23.4 NGD, cg in allowance,
+   controls caught), ungated: bundle into the next scoped gate with the
+   TI-779 + sweep merge. DI-185 (.346764, rev 229) to MA (full at G+6, UE
+   holds the buffer, one offer outstanding; open: 2:1 select's home, F+2 vs
+   F+3 pick, fill W after a victim UE) and IN (Yosys reads ~NBK'(1) unlike
+   Verilator: write {{(N-1){1'b1}},1'b0}).
+   MA rev 509 took DI-185: (a) select in mpick, (b) pick at F+3, (c) a victim
+   UE withholds the fill's write too: model done (ue-evict-read, control
+   wb-ue-writes-fill; CCV_DCU_UE_EVICT_INJECT). RTL side waits for bctl's
+   hookup of dcu_wb (wue to bctl's fill write). Bookmark MA 509.
 2. Phase 3c BUILT: dcu_bstd (spare row 12 when full, read flopped: rdata
    grant+2, bstd_free_read), dcu_bstm (dcu_fix's stages, gap 6, mue/mce
    pulses at G+5, bstm_gap). DI-179 asks MA to confirm (coh/drop arrival 0).
@@ -66,10 +121,11 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; see the daily task's prompt).
 
 ## Register bookmarks
-Sweep 12-10: MI 203, MA 499, AR 507, OA 627, TI 764, OI 536, DA 141, RA 210,
+Sweep 12-10 (read since: MI 208, MA 501, DI 225): MI 203, MA 499, AR 507, OA 627, TI 764, OI 536, DA 141, RA 210,
 RI 130, WA 128, IS 215, CP 168, WI 88, PI 22, SW 20 (SWEEP-5 src 7c186691, merged e5497ef32), IN 17
 (node a6dde2ca-33a6; roster has tab null), Conventions 24, DI 223.
-DI-179 (.331673, rev 223: SWEEP-5 settle, bstd/bstm) to MA, IN; DI-178 (.327694, rev 222) ruled by MA rev 498.
+Latest: MA 513 read; DI tab last row DI-188 .353463 rev 232.
+DI-181 (.340436, rev 225: MI-185 (5), gap-6 bounds, dcu_wake) to MA, MI. DI-180 (.335016, rev 224). DI-179 (.331673, rev 223: SWEEP-5 settle, bstd/bstm) to MA, IN; DI-178 (.327694, rev 222) ruled by MA rev 498.
 MI-163 (answers DI-160: MIU holds as contracted, 2-cycle reaction = 8 lookups) to acknowledge in the next DI row; TI-740 checked: no hard-coded 32/215 in the model.
 DI tab last DI-175 (m8yvbw8rqgz.324798, closed rev 218); DI-174 (.322709, rev 215); DI-173 (m8yvbw8rqgz.320994, rev 214); DI-172 (.320143, rev 213); DI-166 (.309728, rev 205); DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.
