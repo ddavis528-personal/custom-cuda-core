@@ -118,5 +118,14 @@ fbge one cycle stale when dt changes.
 - v44 (d1v the same way, |(hpk_q & ~xqk_q)): 28.0, the pick 28.7 through rcr;
   dropped.
 - v45 (low32 of cfp_v and cap_v registered with the rows): act/hac off the list.
+- v45 alone: 27.6. Top: d1v_q from hpk_q 27.6 (pkr), the pick from fbrw 26.0,
+  fbc 25.7. Outputs: ao pay_d 19.4, sy 17.7, fl 15.5.
+- v46-48, tried and dropped (mkp-tried46-48.py): the dir-1 and fl credit checks
+  read "anything picked last cycle" (hpkq_q) instead of the direction (not
+  exact: never fewer credits), d1v from the pick register, and the migrating
+  count with d1v as a late select: 28.1, 29.6, 30.5. Each step moved paths it
+  did not touch by up to 3 NGD (ABC's mapping), and the pick's own shape stays:
+  the credit decode (lcr, rok with rcr and the mig cap) about 19 from flops, then
+  the selects, a 32-way broadcast and the pick's AND-OR, about 10 more.
 Semantic changes since v20, for the model: fet_launch one cycle later (WA rev
 144, accepted); bu a cycle late (re:WI-65 (9)). Every other step is exact.
