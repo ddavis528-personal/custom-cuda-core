@@ -40,6 +40,15 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A000. DI-209 (.393411, rev 257, to MA, notified): TRAIN_LAT's stream cost is the TRIGGER's
+   timing (td1 = state on time, candidates 1 cycle late reproduces LAT1 exactly); a demand
+   2-4 cycles behind its own candidates loses the race, waits a full round; chaotic in L.
+   dcu_pf_st = LAT0 state + td4 (stream 290-310 -3.1%, 980-1020 +13.4%). Knob lives in MA's
+   dcu_pf.h: patch scratchpad/keep/trigdelay.patch (env CCV_DCU_PF_TRIG_DELAY); asked MA to land
+   it (or let DI push), price td4 on S1 + latency set, consider deeper first run-ahead.
+   Tried and dropped: CCV_DCU_PF_TRAIN_FREE (scratchpad/keep/pffree.patch) and a miss-claims
+   rule (trigdelay-claim.patch): neither moves stream. Logs /root/ccv-logs/pftd, pflat5/6.
+   nx d2f6393bd adds CCV_DCU_PF_TRACE (bundle). Model defaults -> RTL form still pending MA.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
    several streams a page (MRU near-match), tolerance S1 0.2% cm128 0.5% EN0 exact + stream@300 0.5%.
    nx (ungated, scratch DI-main): PF_ENV default 0, CCV_DCU_PF_TRAIN_SLOTS, merge of MA 6bbb1b86d +
@@ -147,7 +156,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-208 (.390049, rev 256, to MA, IN). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
+DI tab last row DI-209 (.393411, rev 257, to MA). DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
