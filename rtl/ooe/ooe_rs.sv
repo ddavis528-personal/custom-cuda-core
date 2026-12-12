@@ -265,6 +265,16 @@ module ooe_rs #(
     grants = g;
   endfunction
 
+  // The entries some port's grant would take, asked for or not: a free
+  // entry with fewer than A free below it in its class, the OR over the
+  // class's A ports of grants(vl, all), written as one comparison so the
+  // row clears (ga1-ga3) read the prefix's top bit, not four port terms.
+  function automatic logic [N-1:0] slots(input logic [N-1:0] vl);
+    logic [N*A-1:0] bl;
+    bl = below(~vl);
+    for (int e = 0; e < N; e++) slots[e] = !vl[e] && !bl[e * A + A - 1];
+  endfunction
+
   // Each port's row as it is written: its bits for entries already in the
   // RS, and for each port it names, that port's grant, one-hot over the
   // entries, with the line select it gave; likewise each port of the group
@@ -528,6 +538,10 @@ module ooe_rs #(
   logic [N-1:0]     hr_nx_cq02h, hm_nx_cq02h, named_r_cq02h, named_m_cq02h;
   logic [2*N*N-1:0] dep2_cq02h;    // each cell's bit, twice, as the line selects lie
   logic             hit_cq02h, ga1_cq02h, ga2_cq02h, ga3_cq02h;
+  logic [N-1:0]     sl1_cq02h, sl2_cq02h, sl3_cq02h;   // slots(vc1-vc3): the row clears
+  assign sl1_cq02h = slots(vc1_cq02h);
+  assign sl2_cq02h = slots(vc2_cq02h);
+  assign sl3_cq02h = slots(vc3_cq02h);
   logic [A-1:0]     nt_r_cq01h, nt_m_cq01h, ny_r_cq02h, ny_m_cq02h;
   always_comb begin
     for (int c = 0; c < N * N; c++) dep2_cq02h[c * 2 +: 2] = {2{dep_cq02h[c]}};
@@ -542,12 +556,10 @@ module ooe_rs #(
       // reaches the row only through the taking port's grant.
       hit_cq02h = 1'b0;
       ga1_cq02h = 1'b0; ga2_cq02h = 1'b0; ga3_cq02h = 1'b0;
-      for (int p = 0; p < P; p++) begin
-        hit_cq02h = hit_cq02h | g_cq02h[p * N + i];
-        ga1_cq02h = ga1_cq02h | gs1_cq02h[p * N + i];
-        ga2_cq02h = ga2_cq02h | gs2_cq02h[p * N + i];
-        ga3_cq02h = ga3_cq02h | gs3_cq02h[p * N + i];
-      end
+      for (int p = 0; p < P; p++) hit_cq02h = hit_cq02h | g_cq02h[p * N + i];
+      ga1_cq02h = sl1_cq02h[i];
+      ga2_cq02h = sl2_cq02h[i];
+      ga3_cq02h = sl3_cq02h[i];
       dep_nx_cq02h[i * N +: N]           = dep_cq02h[i * N +: N] & ~clr_cq02h & {N{!ga1_cq02h}};
       code_nx_cq02h[i * 2 * N +: N]      = code_cq02h[i * 2 * N +: N] & dep2_cq02h[i * 2 * N +: N] & {N{!ga2_cq02h}};
       code_nx_cq02h[i * 2 * N + N +: N]  = code_cq02h[i * 2 * N + N +: N] & dep2_cq02h[i * 2 * N + N +: N] & {N{!ga3_cq02h}};
