@@ -166,6 +166,11 @@ module miu_rec #(
   // spends. Last cycle's spends are the target valids' (tgv, a flop of rq).
   localparam int BW2 = $clog2(NR + NS + NR + 1);
   localparam int FQ = NR / 4;          // records a free quarter counts
+  // The back and query tags' L copies' groups: four, one a quarter, up to
+  // 64 records; eight past it, so a copy's net stays near ten records'
+  // lanes (MA rev 529: at 80 a quarter's copy fed 293 loads).
+  localparam int TG = (NR > 64) ? 8 : 4;
+  localparam int TQ = (NR + TG - 1) / TG;   // records a copy feeds
   localparam int FW = $clog2(FQ + 1);
   logic [CW-1:0] cnt_q_cm02h;          // free reservations, before last cycle's spends
   logic [CW-1:0] rrc_q_cm02h;          // returns counted, flopped (a cycle late)
@@ -289,6 +294,11 @@ module miu_rec #(
   logic [NS*QI-1:0] ps_d_cm00h;
   logic [NS*RW-1:0] psr_cm00h;         // the preselections as records
   logic [NS*RW-1:0] tgb_d_cm00h;
+  // Last cycle's targets, for the refill's exclusion (fz). Past 64 records
+  // from their own kept copy of the spend's flops, so the refill does not
+  // read the decode that writes every record's lanes and copy (333 loads at
+  // 80, 25.7 NGD; MA rev 529); up to 64 from that decode itself.
+  logic [NR-1:0] tgx_cm01h;
   logic [NS-1:0]    tg_none_cm00h;
   always_comb begin
     logic [NR-1:0] t, fz;
@@ -298,8 +308,7 @@ module miu_rec #(
     logic [NS-1:0] tk;                 // quarter q's preselection is taken
     for (int q = 0; q < NS; q++)
       psr_cm00h[q*RW +: RW] = RW'(q*QN) + RW'(ps_q_cm00h[q*QI +: QI]);
-    t = '0;
-    for (int k = 0; k < NS; k++) t |= tg_cm01h[k*NR +: NR];
+    t = tgx_cm01h;
     fz = ~(al_q_cm02h & ~fr_q_cm02h) & ~t;
     for (int k = 0; k < NS; k++) begin
       logic [CW-1:0] n;
@@ -370,6 +379,30 @@ module miu_rec #(
     for (int k = 0; k < NS; k++)
       for (int r = 0; r < NR; r++)
         tg_cm01h[k*NR + r] = tgv_q_cm01h[k] && tgb_in_q_cm01h[k*RW +: RW] == RW'(r);
+  if (NR > 64) begin : g_tgx
+    (* keep *) logic [NS*RW-1:0] tgxb_q_cm01h;
+    (* keep *) logic [NS-1:0]    tgxv_q_cm01h;
+    always_ff @(posedge miu_core_clk) begin
+      if (rst_r01h) begin
+        tgxb_q_cm01h <= '0;
+        tgxv_q_cm01h <= '0;
+      end else begin
+        tgxb_q_cm01h <= tgb_d_cm00h;
+        tgxv_q_cm01h <= rq_cm00h;
+      end
+    end
+    always_comb begin
+      tgx_cm01h = '0;
+      for (int k = 0; k < NS; k++)
+        for (int r = 0; r < NR; r++)
+          tgx_cm01h[r] |= tgxv_q_cm01h[k] && tgxb_q_cm01h[k*RW +: RW] == RW'(r);
+    end
+  end else begin : g_tgn
+    always_comb begin
+      tgx_cm01h = '0;
+      for (int k = 0; k < NS; k++) tgx_cm01h |= tg_cm01h[k*NR +: NR];
+    end
+  end
   // Slot k's target, out as it stands (MA rev 381): the entries take it
   // under their own flop of the spend, so no copy a cycle on. tgb_q drives
   // only ar; the paths inside start at tgb_in_q, the same source and enable
@@ -379,15 +412,17 @@ module miu_rec #(
   // ---- The input ports' flops ------------------------------------------------
   // Each outcome and query, flopped with its tag, so every group below opens
   // on this module's own flops. A port matches record r by the tag's record.
-  logic [NF-1:0] fv_q_cm01h, fv_q_cm02h;  (* keep *) logic [NF*RW-1:0] ftr_q_cm02h;
-  // The failure tags' L, read by every record's lanes: a copy per quarter of
-  // the records, each with its complement, so no compare inverts a net that
-  // fans out to the whole array (MA rev 396).
-  (* keep *) logic [4*NF*LW-1:0] ftl_q_cm02h, ftn_q_cm02h;
+  logic [NF-1:0] fv_q_cm01h, fv_q_cm02h;
+  // Each port's record, one-hot, decoded before its flop so the lanes'
+  // gather opens on it (MA rev 529: 28.4 NGD at 80 records decoded after).
+  logic [NR*NF-1:0] fm_q_cm02h;
+  // The failure tags' L, each with its complement: one copy a port, read
+  // only by the lanes of the record its tag names (below).
+  (* keep *) logic [NF*LW-1:0] ftl_q_cm02h, ftn_q_cm02h;
   logic [NB-1:0] bv_q_cm01h, bv_q_cm02h;  (* keep *) logic [NB*RW-1:0] btr_q_cm02h;
-  (* keep *) logic [4*NB*LW-1:0] btl_q_cm02h, btn_q_cm02h;   // the back tags' L likewise
+  (* keep *) logic [TG*NB*LW-1:0] btl_q_cm02h, btn_q_cm02h;   // the back tags' L likewise
   logic [NQ-1:0] qv_q_cm01h, qv_q_cm02h;  (* keep *) logic [NQ*RW-1:0] qtr_q_cm02h;
-  (* keep *) logic [4*NQ*LW-1:0] qtl_q_cm02h, qtn_q_cm02h;   // the query tags' L likewise
+  (* keep *) logic [TG*NQ*LW-1:0] qtl_q_cm02h, qtn_q_cm02h;   // the query tags' L likewise
   always_ff @(posedge miu_core_clk) begin
     if (rst_r01h) begin
       fv_q_cm01h <= '0; bv_q_cm01h <= '0; qv_q_cm01h <= '0;
@@ -404,11 +439,10 @@ module miu_rec #(
   always_ff @(posedge miu_core_clk) begin
     if (ft_en_cm02h) begin
       for (int j = 0; j < NF; j++) begin
-        ftr_q_cm02h[j*RW +: RW] <= ft_cm01h[j*TW + LW +: RW];
-        for (int q = 0; q < 4; q++) begin
-          ftl_q_cm02h[(q*NF + j)*LW +: LW] <= ft_cm01h[j*TW +: LW];
-          ftn_q_cm02h[(q*NF + j)*LW +: LW] <= ~ft_cm01h[j*TW +: LW];
-        end
+        for (int r = 0; r < NR; r++)
+          fm_q_cm02h[r*NF + j] <= !rst_r01h && fv_q_cm01h[j] && ft_cm01h[j*TW + LW +: RW] == RW'(r);
+        ftl_q_cm02h[j*LW +: LW] <= ft_cm01h[j*TW +: LW];
+        ftn_q_cm02h[j*LW +: LW] <= ~ft_cm01h[j*TW +: LW];
       end
       fv_q_cm02h <= rst_r01h ? '0 : fv_q_cm01h;
     end
@@ -417,7 +451,7 @@ module miu_rec #(
     if (bt_en_cm02h) begin
       for (int j = 0; j < NB; j++) begin
         btr_q_cm02h[j*RW +: RW] <= bt_cm01h[j*TW + LW +: RW];
-        for (int q = 0; q < 4; q++) begin
+        for (int q = 0; q < TG; q++) begin
           btl_q_cm02h[(q*NB + j)*LW +: LW] <= bt_cm01h[j*TW +: LW];
           btn_q_cm02h[(q*NB + j)*LW +: LW] <= ~bt_cm01h[j*TW +: LW];
         end
@@ -429,7 +463,7 @@ module miu_rec #(
     if (qt_en_cm02h) begin
       for (int j = 0; j < NQ; j++) begin
         qtr_q_cm02h[j*RW +: RW] <= qt_cm01h[j*TW + LW +: RW];
-        for (int q = 0; q < 4; q++) begin
+        for (int q = 0; q < TG; q++) begin
           qtl_q_cm02h[(q*NQ + j)*LW +: LW] <= qt_cm01h[j*TW +: LW];
           qtn_q_cm02h[(q*NQ + j)*LW +: LW] <= ~qt_cm01h[j*TW +: LW];
         end
@@ -444,7 +478,7 @@ module miu_rec #(
   always_comb
     for (int r = 0; r < NR; r++) begin
       for (int j = 0; j < NF; j++)
-        fm_cm02h[r*NF + j] = fv_q_cm02h[j] && ftr_q_cm02h[j*RW +: RW] == RW'(r);
+        fm_cm02h[r*NF + j] = fm_q_cm02h[r*NF + j];
       for (int j = 0; j < NB; j++)
         bm_cm02h[r*NB + j] = bv_q_cm02h[j] && btr_q_cm02h[j*RW +: RW] == RW'(r);
     end
@@ -499,27 +533,44 @@ module miu_rec #(
   // counted, so a failure of its L leaves its lanes sent, and they return
   // with L's re-ask (L leads itself at its pick, so that re-ask carries
   // them). The mark's lanes and tag meet the leaders only in their write.
-  logic [NR*NL-1:0] fk_cm02h, bk_m_cm02h;
+  // A failure names one record, so its lanes are compared once, on the
+  // leaders and back bits of the record its tag names, and gathered to the
+  // entries by port (NF ways), not by record (NR ways): in the record-major
+  // form every record-lane's failure fed all NE entries' gathers (25.9 NGD
+  // at 80 records; MA rev 529).
+  logic [NF*NL-1:0] fpl_cm02h;         // port j's failed lanes
+  logic [NF*NE-1:0] fpe_cm02h;         // port j's record is entry e's, allocated
+  always_comb
+    for (int j = 0; j < NF; j++) begin
+      logic [NL*LW-1:0] d;
+      logic [NL-1:0] k;
+      logic [LW-1:0] t, tn;
+      d = '0; k = '0;
+      fpe_cm02h[j*NE +: NE] = '0;
+      for (int r = 0; r < NR; r++) begin
+        d |= {NL*LW{fm_cm02h[r*NF + j]}} & ld_q_cm02h[r*NL*LW +: NL*LW];
+        k |= {NL{fm_cm02h[r*NF + j]}} & bk_q_cm02h[r*NL +: NL];
+        for (int e = 0; e < NE; e++)
+          fpe_cm02h[j*NE + e] |= fm_cm02h[r*NF + j] && eh_q_cm02h[r*NE + e] && al_q_cm02h[r];
+      end
+      t  = ftl_q_cm02h[j*LW +: LW];
+      tn = ftn_q_cm02h[j*LW +: LW];
+      for (int l = 0; l < NL; l++)
+        fpl_cm02h[j*NL + l] = &((d[l*LW +: LW] & t) | (~d[l*LW +: LW] & tn)) && !k[l];
+    end
+  logic [NR*NL-1:0] bk_m_cm02h;
   always_comb
     for (int r = 0; r < NR; r++) begin
       for (int l = 0; l < NL; l++) begin
-        logic f, b;
-        f = 1'b0; b = 1'b0;
-        for (int j = 0; j < NF; j++) begin
-          logic [LW-1:0] d, t, tn;
-          d  = ld_q_cm02h[(r*NL + l)*LW +: LW];
-          t  = ftl_q_cm02h[((r / FQ)*NF + j)*LW +: LW];
-          tn = ftn_q_cm02h[((r / FQ)*NF + j)*LW +: LW];
-          f |= fm_cm02h[r*NF + j] && &((d & t) | (~d & tn));
-        end
+        logic b;
+        b = 1'b0;
         for (int j = 0; j < NB; j++) begin
           logic [LW-1:0] d, t, tn;
           d  = ld_q_cm02h[(r*NL + l)*LW +: LW];
-          t  = btl_q_cm02h[((r / FQ)*NB + j)*LW +: LW];
-          tn = btn_q_cm02h[((r / FQ)*NB + j)*LW +: LW];
+          t  = btl_q_cm02h[((r / TQ)*NB + j)*LW +: LW];
+          tn = btn_q_cm02h[((r / TQ)*NB + j)*LW +: LW];
           b |= bm_cm02h[r*NB + j] && &((d & t) | (~d & tn));
         end
-        fk_cm02h[r*NL + l]   = f && !bk_q_cm02h[r*NL + l];
         bk_m_cm02h[r*NL + l] = b && !bk_q_cm02h[r*NL + l];
       end
     end
@@ -649,8 +700,8 @@ module miu_rec #(
     logic [NL-1:0] fd_cm02h;
     always_comb begin
       fd_cm02h = '0;
-      for (int r = 0; r < NR; r++)
-        fd_cm02h |= {NL{eh_q_cm02h[r*NE + e] && al_q_cm02h[r]}} & fk_cm02h[r*NL +: NL];
+      for (int j = 0; j < NF; j++)
+        fd_cm02h |= {NL{fpe_cm02h[j*NE + e]}} & fpl_cm02h[j*NL +: NL];
     end
     always_ff @(posedge miu_core_clk) begin
       if (fl_en_cm02h) fl_q_cm03h[e*NL +: NL] <= fe_q_cm02h[e] && !rst_r01h ? fd_cm02h : '0;
@@ -672,8 +723,8 @@ module miu_rec #(
         for (int l = 0; l < NL; l++) begin
           logic [LW-1:0] d, t, tn;
           d  = ld_q_cm02h[(r*NL + l)*LW +: LW];
-          t  = qtl_q_cm02h[((r / FQ)*NQ + j)*LW +: LW];
-          tn = qtn_q_cm02h[((r / FQ)*NQ + j)*LW +: LW];
+          t  = qtl_q_cm02h[((r / TQ)*NQ + j)*LW +: LW];
+          tn = qtn_q_cm02h[((r / TQ)*NQ + j)*LW +: LW];
           qd_cm02h[l] |= qtr_q_cm02h[j*RW +: RW] == RW'(r) &&
                          &((d & t) | (~d & tn)) && !bk_q_cm02h[r*NL + l];
         end
