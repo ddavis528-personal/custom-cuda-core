@@ -22,6 +22,8 @@ import sys
 import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import ccv_slang as slang  # noqa: E402
 CASES = os.path.join(ROOT, "spike", "cases")
 TB = os.path.join(ROOT, "spike", "tb", "tb_sim.sv")
 
@@ -169,8 +171,8 @@ def run_sby(case, aux, meta, workdir):
         return "N/A", "not a formal construct"
     mode = "cover" if expect == "COVER" else "bmc"
     files = [case] + ([aux] if aux else [])
-    reads = "\n".join("read_verilog -sv -formal %s" % os.path.basename(f)
-                       for f in files)
+    # The read every flow makes (tools/ccv_slang.py): read_slang, one unit.
+    reads = slang.read_cmd([os.path.basename(f) for f in files], "dut")
     for f in files:
         shutil.copy(f, workdir)
     sby = """[options]
@@ -197,8 +199,8 @@ prep -top dut
     # are worth distinguishing: a parse failure is a statement about the SVA
     # subset (which is what this spike measures), an engine error is a
     # statement about the solver install (which is not).
-    if re.search(r"ERROR: syntax error|ERROR: Can't open|is not a valid",
-                 out) and "DONE (PASS" not in out and "DONE (FAIL" not in out:
+    if re.search(r"ERROR: syntax error|ERROR: Can't open|is not a valid"
+                 r"|: error: |Design elaboration failed|Feature unimplemented", out) and "DONE (PASS" not in out and "DONE (FAIL" not in out:
         return "PARSE-FAIL", first_error(out)
     if "DONE (PASS" in out:
         # A knowingly-false property that PASSES was dropped before the solver.
@@ -316,9 +318,8 @@ def probe_interface_boundary():
         with tempfile.TemporaryDirectory() as wd:
             for f in (aux, case):
                 shutil.copy(f, wd)
-            rc, o = run(["yosys", "-p",
-                         "read_verilog -sv -formal %s %s; prep -top blk" %
-                         (os.path.basename(aux), os.path.basename(case))],
+            rc, o = run(["yosys", "-p", "%s; prep -top blk" % slang.read_cmd(
+                         [os.path.basename(aux), os.path.basename(case)], "blk")],
                         cwd=wd)
             out["yosys"] = "OK" if rc == 0 else first_error(o)
     return out

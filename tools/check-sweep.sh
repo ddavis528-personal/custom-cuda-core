@@ -4,6 +4,10 @@
 #   1. tools/daily-sweep.sh --integrator leaves a branch that conflicts
 #      outside generated files out, names it in its summary, and merges the
 #      rest; without --integrator the same sweep stops, exit 3 (the control).
+#   1b. make-release's every-branch check, given the tips the sweep fetched
+#      (--fetched), leaves a branch pushed after the fetch to the next sweep
+#      and still refuses one whose fetched tip the release lacks; without
+#      them the same push refuses the release (the control; SW-6).
 #   2. tools/gate-push.sh's release_check passes a commit that carries one of
 #      the last CCV_RELEASE_LAG releases' source trees, and refuses one that
 #      carries none (the control).
@@ -53,7 +57,7 @@ sweep() { CCV_RESUME=0 CCV_FOREGROUND=1 CCV_LOGDIR="$T/$1" bash tools/daily-swee
 sweep l1 --integrator; st=$?
 s=$(cat "$T"/l1/sweep-summary-*.txt 2>/dev/null)
 if [ $st = 0 ] && grep -q '^merged: bad(1) good(1)$' <<<"$s" && grep -q '^other(1): a.txt$' <<<"$s" &&
-   grep -q -- '--allow-unmerged=other' "$T/l1.out"; then
+   grep -q -- '--allow-unmerged=other' "$T/l1.out" && grep -q -- '--fetched=' "$T/l1.out"; then
   ok "--integrator leaves the conflicting branch out, merges the rest" "dropped other: a.txt"
 else
   bad "--integrator leaves the conflicting branch out" "exit $st: $(tail -2 "$T/l1.out" | tr '\n' ' ')"
@@ -74,6 +78,38 @@ if [ $st = 0 ] && grep -q 'resume: other moved' "$T/l3.out" && [ "$(git rev-pars
   ok "control: CCV_RESUME=1 let through leaves every branch" "merged nothing"
 else
   bad "control: CCV_RESUME=1 let through leaves every branch" "exit $st: $(tail -2 "$T/l3.out" | tr '\n' ' ')"
+fi
+
+# 1b. SW-6: the sweep fetched good, bad and other; HEAD merged good; then
+# good's owner pushed again before make-release checked the branches.
+git reset -q --hard "$base"
+git fetch -q origin
+for rb in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin); do
+  echo "$rb $(git rev-parse "$rb")"
+done >"$T/fetched.txt"
+git merge -q --no-edit origin/good
+late=$(git commit-tree "origin/good^{tree}" -p origin/good -m "good, pushed during the sweep")
+git push -q origin "$late:refs/heads/good" 2>/dev/null
+git fetch -q origin
+rb_check() { ( ME=check-sweep; . tools/push-lib.sh; release_branches release "$@"
+               echo "unmerged:$RB_UNMERGED moved:$RB_MOVED" ) 2>&1; }
+got=$(rb_check bad,other "$T/fetched.txt")
+if [ "$got" = "unmerged: moved: good" ]; then
+  ok "a branch pushed after the sweep's fetch goes to the next sweep" "good moved"
+else
+  bad "a branch pushed after the sweep's fetch goes to the next sweep" "$got"
+fi
+got=$(rb_check bad,other)
+if [ "$got" = "unmerged: good(1) moved:" ]; then
+  ok "control: without the fetched tips the same push stops it" "good(1) unmerged"
+else
+  bad "control: without the fetched tips the same push stops it" "$got"
+fi
+got=$(rb_check other "$T/fetched.txt")
+if [ "$got" = "unmerged: bad(1) moved: good" ]; then
+  ok "control: a fetched tip the release lacks still stops it" "bad(1) unmerged"
+else
+  bad "control: a fetched tip the release lacks still stops it" "$got"
 fi
 
 # 2. release_check: a release whose message names base's tree source.

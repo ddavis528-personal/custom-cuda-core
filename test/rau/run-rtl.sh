@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# WI's RAU RTL benches under Verilator, assertions on (docs/rau-impl.md; the
+# RAU tab's RTL partition, WA-33): each module against its value model, at
+# the parameters its unit uses. One PASS line each; any failure fails the run.
+#   rau_kill: test/rau/kill_tb.cpp, the kill fabric, fault identity, CSRs and
+#     kill counters against a value model of the Kill flow in the model's
+#     terms; controls epoch (an ack of any epoch counts), watchdog (it never
+#     fires), fidover (the fault identity latched at every fault), merge
+#     (a fault kill leaves the pending host kills) and keepph (a pending host
+#     kill kept across its entry's free; WA, Q-a of re:WI-48), each of which
+#     must fail.
+#   rau_intake: test/rau/intake_tb.cpp, the grid intake, grid table and
+#     grid_evt against a value model of the Intake flow and the grid entry's
+#     states in the model's terms; controls prio (intake's event before an
+#     entry's), conv (an accepted not turned killed by a kill at its
+#     decision's end), fresh (rau_admit's levels read in the cycle after the
+#     write), mcwait (a machine-check killed not waiting for the kill's
+#     end), kmask (a ready bit decided in a cycle a kill starts or ends) and
+#     nolead (an acc_v with no acc_ld the cycle before; WI-51), each of which
+#     must fail.
+#   rau_admit: test/rau/admit_tb.cpp, the grid order, the search, the slots,
+#     the barrier map, the zero FIFO and the counters against a value model
+#     of the Admit flow in the model's terms; controls noreset (an entry's
+#     levels kept across its accept), killins (an insert at a kill's edge
+#     survives the kill), ctxsend (the context pick not masking the
+#     admission in flight to rau_ctx), rdstale (a drain reading a slot
+#     rau_ctx has not yet seen re-admitted), nolead and phantom (acc_v
+#     without its lead, a lead taken as an entry; WI-51), kreqstart (a
+#     search started as a cfg kill_req's grids leave; WI-52), and kmay, abkreq,
+#     abft and abue (the last search cycle missing one kill-start source;
+#     WI-50 (b), Qb1), hchgstart and kpcstart (a search started while the
+#     head's shape loads, or while a kill_req's grids leave; WI-53), and
+#     cntnow (the counters counting at j = 9, not a cycle later; WI-53 M2),
+#     each of which must fail; and the mutant CCV_MUT_STAGE_LATE (the entry
+#     copies written a cycle late; WI-53 R3), which must fail too.
+#   rau_ctx: test/rau/ctx_tb.cpp, the contexts, tier 1 and its ranks, the
+#     ready order, demotion and the fallback, migration and the places, the
+#     admission's sends, the slots' retire state and the counters against a
+#     value model of the model's context flow (with WI-61's alignments);
+#     controls kendlate (the kill's end a cycle late), kvopen (kv's cycle
+#     unmasked), norank (a release leaves the ranks), fbkill (the fallback
+#     counting through a kill), ageorder (the pick by context, not CTA
+#     age) and nobu (CSR 0x24 not read), each of which must fail; and a
+#     mutant CCV_MUT_CWIC_POPCNT (cwic counting every live same-CTA
+#     context, exited ones too), which must fail; and a
+#     second build at CONC = 0 and PLACES = 4, which holds the migration
+#     cap's decline and the place decline.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+B=build/rau-rtl; mkdir -p "$B"
+fail=0
+say() { printf '  %-52s %s\n' "$1" "$2"; }
+bench() {   # name, build command..., then the run's argv after --
+  local name=$1; shift
+  local build=() run=()
+  while [ "$1" != -- ]; do build+=("$1"); shift; done; shift; run=("$@")
+  if ! "${build[@]}" >"$B/$name.build.log" 2>&1; then
+    say "$name" "FAIL (build; $B/$name.build.log)"; fail=1; return
+  fi
+  if "${run[@]}" >"$B/$name.log" 2>&1 && grep -q ": PASS$" "$B/$name.log"; then
+    say "$name" "PASS ($(grep -o '[0-9]* checks' "$B/$name.log" | head -1))"
+  else
+    say "$name" "FAIL ($B/$name.log)"; tail -5 "$B/$name.log" | sed 's/^/    /'; fail=1
+  fi
+}
+control() {   # unit, control: the bench must fail with mismatches
+  local u=$1 c=$2
+  if [ -x "$B/$u/tb" ] && ! "$B/$u/tb" --control "$c" >"$B/$u.$c.log" 2>&1 &&
+     grep -q "control $c: .* [1-9][0-9]* mismatches, .*: FAIL$" "$B/$u.$c.log"; then
+    say "$u control $c" "caught"
+  else
+    say "$u control $c" "NOT CAUGHT ($B/$u.$c.log)"; fail=1
+  fi
+}
+mutant() {   # unit, CCV_MUT_ name: the bench built with the mutation must fail,
+             # by mismatches or by one of the RTL's own assertions
+  local u=$1 m=$2
+  if test/rau/cg-build.sh "$u" "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
+     ! "$B/$u.$m/tb" >"$B/$u.$m.log" 2>&1 &&
+     grep -qE ": .* [1-9][0-9]* mismatches, .*: FAIL$|Assertion failed" "$B/$u.$m.log"; then
+    say "$u mutant $m" "caught"
+  else
+    say "$u mutant $m" "NOT CAUGHT ($B/$u.$m.log)"; fail=1
+  fi
+}
+bench rau_kill test/rau/cg-build.sh rau_kill "$B/rau_kill" -- "$B/rau_kill/tb"
+control rau_kill epoch
+control rau_kill watchdog
+control rau_kill fidover
+control rau_kill merge
+control rau_kill keepph
+bench rau_intake test/rau/cg-build.sh rau_intake "$B/rau_intake" -- "$B/rau_intake/tb"
+control rau_intake prio
+control rau_intake conv
+control rau_intake fresh
+control rau_intake mcwait
+control rau_intake kmask
+control rau_intake nolead
+bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/tb"
+for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart cntnow; do control rau_admit $c; done
+mutant rau_admit CCV_MUT_STAGE_LATE
+mutant rau_admit CCV_MUT_COPY1
+bench rau_ctx test/rau/cg-build.sh rau_ctx "$B/rau_ctx" -- "$B/rau_ctx/tb"
+for c in kendlate kvopen norank fbkill ageorder nobu; do control rau_ctx $c; done
+mutant rau_ctx CCV_MUT_CWIC_POPCNT
+bench rau_ctx_conc0 test/rau/cg-build.sh rau_ctx_conc0 "$B/rau_ctx_conc0" -- "$B/rau_ctx_conc0/tb"
+exit $fail
