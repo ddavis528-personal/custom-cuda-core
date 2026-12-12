@@ -27,16 +27,16 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    cf_fin also carries that squash-time final bit (rsFree sets it; confirmPass ORs), so rs/rnrs
    benches drive cfin as ooe_wake would. testSlotRandom's launch skips warp ids another slot holds
    (map-scan seed 173 "demote of warp 7 in state 4", pre-existing harness bug). Suite PASS; rs PASS;
-   l1-rtl3 failed only rs/rs-no-decode/rnrs (before the cf_fin fix); l1-rtl4 full run-rtl PASS (every control caught). Committed in wt-oa640.
-   NEXT: check-ngd ooe_rs (was 45.7 from the late count), check-cg ooe_rs; tell OA the allocator hold.
+   l1-rtl4 full run-rtl PASS (every control caught). Commits 9ea60ed10 (L1) + a182b22d2 (el/wr2
+   enables split, CG-2 8.6->8.0) on oi-oa640-wip. ooe_rs ngd 22.1 w/o fanout (32.3 with, rc 0), cg rc 0.
+   OI-364 (rev 560) to OA, notified: reprice the allocator hold with RH? L1 DONE; push rides after pf55.
    NEXT: fix remaining benches, commit, check-ngd ooe_rs (was 45.7 from the late count), check-cg rs.
 3. OI-363 written (rev 559) to OA, notified: (c) rename 23.8 carry-select, ren2 24.3, Rename flops
    2314; L1 priced; (b) sched 28.1 over caps -> asked budgets/direction. Await OA.
    Merged-tree numbers came from $S/wt-mb (oi-merged-b = pf55 + SWEEP-7 + oa640 + rau fix).
-4. ooe_rs CG-2: el_cq02h enable 8.6 NGD (>8), within allowance: cut it.
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Next OI id OI-364. OI tab rev 559.
+   Next OI id OI-365. OI tab rev 560.
 
 ## Working rules
 - User is DA (Daniel). Continue OOE RTL until blocked; ask only at key decisions. Long perf runs
@@ -77,5 +77,5 @@ gate-push + gate-wait; `python3 tools/setup-session-home.py --check`; pings Frid
 Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok.
 
 ## Register bookmarks
-OA 646, TI 766, AR 508, MA 500, DA 142, RA 213, MI 215, DI 223, WA 136, OI 559, WI 93, RI 136,
+OA 646, TI 766, AR 508, MA 500, DA 142, RA 213, MI 215, DI 223, WA 136, OI 560, WI 93, RI 136,
 SW 25, IN 20, PI 28 (IN tab a6dde2ca-33a6).
