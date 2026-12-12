@@ -786,11 +786,15 @@ module ooe_rs #(
   // takes in the decode's cycle is left out, since it may be allocated
   // again at the next. sqdo is the outputs' copy: in the free's cycle the
   // scheduler must not see the entry valid (squash_no_grant below).
+  // Written at the decode (sqd_en) and cleared at the edge after only when
+  // it holds an entry (CG-3: a clear of a zero register toggles nothing).
+  logic sqdw_en_cq02h;
+  assign sqdw_en_cq02h = sqd_en_cq02h | sqdr_en_cq02h & (|sqd_cq02h);
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) begin
       sqd_cq02h  <= '0;
       sqdo_cq02h <= '0;
-    end else if (sqd_en_cq02h | sqdr_en_cq02h) begin
+    end else if (sqdw_en_cq02h) begin
       sqd_cq02h  <= sqdn_cq02h & ~(conf_cq02h | sqf_cq01h) & {N{sqd_en_cq02h}};
       sqdo_cq02h <= sqdn_cq02h & ~(conf_cq02h | sqf_cq01h) & {N{sqd_en_cq02h}};
     end
@@ -825,9 +829,11 @@ module ooe_rs #(
       sqfc_cq02h <= sqfl_cq01h;
     end
   end
+  logic sqfo_en_cq02h;
+  assign sqfo_en_cq02h = sqfl_cq01h | sqfc_cq02h;
   always_ff @(posedge ooe_core_clk) begin
-    if (rst_r01h)                      sqfo_cq02h <= '0;
-    else if (sqfl_cq01h | sqfc_cq02h)  sqfo_cq02h <= (sqf_cq01h | sqd_cq02h) & {N{sqfl_cq01h}};
+    if (rst_r01h)           sqfo_cq02h <= '0;
+    else if (sqfo_en_cq02h) sqfo_cq02h <= (sqf_cq01h | sqd_cq02h) & {N{sqfl_cq01h}};
   end
   assign sqf_o_cq02h = sqfo_cq02h;
   assign sqf_l_cq01h = sqfl_cq01h;

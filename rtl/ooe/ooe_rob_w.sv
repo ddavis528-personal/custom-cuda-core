@@ -2392,10 +2392,12 @@ module ooe_rob_w #(
   // before the registered allocation, one-hot, registered on its lead
   // (ar_q): the first entry of the allocation whose fills (and RS rows)
   // arrive next cycle. Its own register, from the tail's flops (NGD-7).
+  logic [S-1:0] alo_en_cq02h;
+  assign alo_en_cq02h = ar_q_cq02h;
   for (genvar gs = 0; gs < S; gs++) begin : g_alo
     always_ff @(posedge ooe_core_clk) begin
-      if (rst_r01h)            alo_cq02h[gs * D +: D] <= '0;
-      else if (ar_q_cq02h[gs]) alo_cq02h[gs * D +: D] <= toh_cq02h[gs * D +: D];
+      if (rst_r01h)              alo_cq02h[gs * D +: D] <= '0;
+      else if (alo_en_cq02h[gs]) alo_cq02h[gs * D +: D] <= toh_cq02h[gs * D +: D];
     end
   end
   // The redirect's payload, a cycle after its lead, from the mispredict's
