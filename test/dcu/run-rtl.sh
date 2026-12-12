@@ -13,8 +13,9 @@
 #            lines a bank in order, duplicate and full drops; DI-210), and
 #            its control nodup (no duplicate check), which must fail
 #   dcu_pf_seq: test/dcu/pf_seq_tb.cpp, the prefetcher's sequencer (one
-#            trigger expanding, one waiting, sfull refusing a trigger in
-#            dcu_pf_st; the page bound; MA revs 543, 544), and its control
+#            trigger expanding, SEQ_TRIGS-1 waiting in FIFO order, at 4 and
+#            at 8, sfull refusing a trigger in dcu_pf_st; the page bound; MA
+#            revs 543, 544, 547), and its control
 #            build noif (sfull without the triggers on their way), which must
 #            trip pf_seq_no_overrun
 #   dcu_pfcfg: test/dcu/pfcfg_tb.cpp, the prefetcher's registers on
@@ -168,6 +169,7 @@ control dcu_pf_bq nodup
 for seed in 1 2; do
   bench "dcu_pf_seq seed $seed" test/dcu/cg-build.sh dcu_pf_seq "$B/dcu_pf_seq" -- "$B/dcu_pf_seq/tb" --seed $seed
 done
+bench "dcu_pf_seq SEQ_TRIGS 8" test/dcu/cg-build.sh dcu_pf_seq8 "$B/dcu_pf_seq8" -- "$B/dcu_pf_seq8/tb" --seed 1
 asserts noif dcu_pf_seq_noif pf_seq_no_overrun --seed 1
 for seed in 1 2; do
   bench "dcu_pfcfg seed $seed" test/dcu/cg-build.sh dcu_pfcfg "$B/dcu_pfcfg" -- "$B/dcu_pfcfg/tb" --seed $seed

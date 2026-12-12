@@ -3,7 +3,8 @@
 // Drives dcu_pf_st's trigger as it arrives (its lead tl in 12, which may
 // come without a trigger, the trigger in 13), refused as dcu_pf_st does
 // when sfull was set in the lead's cycle (MA rev 544), in bursts that fill
-// E and W, with first lines on and past both page edges and strides of 1
+// E, W and Q (SEQ_TRIGS triggers, MA rev 547; PF_SEQ_TRIGS, the unit's
+// parameter, default 4), with first lines on and past both page edges and strides of 1
 // to 7 either way, with noise on the payload in every cycle that carries
 // none, and clr now and then. Checks every cycle sfull and the line's lead
 // cl, and under cl a cycle later the line and its bank, against a value
@@ -14,7 +15,7 @@
 // (tools/check-cg.py): idle is reset and no trigger; medium a trigger
 // lead in about a fifth of the cycles; high one every cycle.
 // The control build (CCV_CTL_SEQ_NO_INFLIGHT, unit dcu_pf_seq_noif) counts
-// only E and W in sfull, not the triggers on their way; it must fail.
+// only E, W and Q in sfull, not the triggers on their way; it must fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_pf_seq.h"
 #include "verilated.h"
@@ -34,6 +35,10 @@ namespace {
 
 constexpr unsigned kLpg = 9, kWnx = kLpg + 2, kWpg = 32;
 constexpr unsigned kNxMask = (1u << kWnx) - 1;
+#ifndef PF_SEQ_TRIGS
+#define PF_SEQ_TRIGS 4
+#endif
+constexpr int kTrigs = PF_SEQ_TRIGS, kNq = kTrigs - 2;
 
 int g_argc;
 char **g_argv;
@@ -67,11 +72,12 @@ struct Model {
   int ecur = 0, enxt = 0, eend = 0, est = 1;
   bool wv = false;
   Trig w;
+  std::deque<Trig> q;   // waiting behind W, oldest first
   bool cl = false, sfull = false;
   uint64_t ca = 0;
   unsigned cbk = 0;
   uint64_t cla = 0;
-  unsigned cov_full = 0, cov_wte = 0, cov_edge = 0, cov_lines = 0;
+  unsigned cov_full = 0, cov_wte = 0, cov_edge = 0, cov_lines = 0, cov_qfull = 0;
 
   void step(bool tl, bool tv, const Trig &t, bool clr) {
     // ---- 14: I's next line.
@@ -82,7 +88,10 @@ struct Model {
     const bool efree = !ev || !eok || elast;
     const bool etw = efree && wv;
     const bool eti = efree && !wv && iv;
-    const bool wti = iv && !eti;
+    const bool qne = !q.empty();
+    const bool wtq = etw && qne;
+    const bool wti = iv && !eti && (!wv || (etw && !qne));
+    const bool qti = iv && wv && !(etw && !qne);
     const int wnx = sxn(wrap(w.n0 + w.st));
     const int enn = sxn(wrap(enxt + est));
     int ncur, nnxt;
@@ -97,6 +106,7 @@ struct Model {
     if (emit) ++cov_lines;
     cov_full += sfull;
     cov_wte += etw && ev;
+    cov_qfull += int(q.size()) == kNq;
     cov_edge += ev && !inpg(ecur);
     // ---- 17 (from 16's flops).
     if (cl) { cla = ca; cbk = unsigned(ca & 7); }
@@ -108,7 +118,7 @@ struct Model {
     const bool ev_n = !clrq && (efree ? (wv || iv) : true);
     const bool ec_en = ev || wv || iv;
     const bool el_en = efree && (wv || iv);
-    const bool wv_n = !clrq && (wti || (wv && !etw));
+    const bool wv_n = !clrq && (wti || wtq || (wv && !etw));
     if (el_en) {
       epg = etw ? w.pg : i.pg;
       eend = etw ? w.end : i.end;
@@ -116,11 +126,19 @@ struct Model {
     }
     if (ec_en) { ecur = ncur; enxt = nnxt; eok = nok; elast = nlast; }
     if (ev || wv || iv || clrq) ev = ev_n;
-    if (iv) w = i;
+    Trig qo;
+    if (wtq) { qo = q.front(); q.pop_front(); }
+    if (qti) {
+      if (int(q.size()) >= kNq) std::fprintf(stderr, "pf_seq model: Q overrun\n");
+      q.push_back(i);
+    }
+    if (wtq) w = qo;
+    else if (wti) w = i;
+    if (clrq) q.clear();
     if (wv || iv || clrq) wv = wv_n;
-    // sfull: next cycle's E, W, I and lead in 13, two or more.
+    // sfull: next cycle's E, W, Q, I and lead in 13, SEQ_TRIGS or more.
     const bool iv_n = tlq && tv && !clr;
-    sfull = int(ev_n) + int(wv_n) + int(iv_n) + int(tl) >= 2;
+    sfull = int(ev_n) + int(wv_n) + int(q.size()) + int(iv_n) + int(tl) >= kTrigs;
     // ---- 14.
     if (tlq || iv) iv = iv_n;
     if (tlq) i = t;
@@ -279,14 +297,14 @@ int run(const std::string &scenario, const char *vcd, uint64_t seed) {
     std::printf("pf_seq: lines: %llu asked, %llu moved; %llu triggers refused\n", (unsigned long long)b.n_want,
                 (unsigned long long)b.n_moved, (unsigned long long)b.n_refused);
   }
-  if (rnd && (!m.cov_full || !b.n_refused || !m.cov_wte || !m.cov_edge || !m.cov_lines)) {
-    std::fprintf(stderr, "pf_seq: coverage: full %u, W into E %u, page edge %u, lines %u\n", m.cov_full,
-                 m.cov_wte, m.cov_edge, m.cov_lines);
+  if (rnd && (!m.cov_full || !b.n_refused || !m.cov_wte || !m.cov_qfull || !m.cov_edge || !m.cov_lines)) {
+    std::fprintf(stderr, "pf_seq: coverage: full %u, W into E %u, Q full %u, page edge %u, lines %u\n",
+                 m.cov_full, m.cov_wte, m.cov_qfull, m.cov_edge, m.cov_lines);
     ++b.fails;
   }
   if (rnd)
-    std::printf("pf_seq: bins: full %u, W into E %u, page edge %u, lines %u\n", m.cov_full, m.cov_wte,
-                m.cov_edge, m.cov_lines);
+    std::printf("pf_seq: bins (SEQ_TRIGS %d): full %u, W into E %u, Q full %u, page edge %u, lines %u\n", kTrigs,
+                m.cov_full, m.cov_wte, m.cov_qfull, m.cov_edge, m.cov_lines);
   std::printf("pf_seq: %s: %llu cycles, %u values checked, %u mismatches: %s\n",
               rnd ? (noclr ? "random, no clr" : "random") : scenario.c_str(), (unsigned long long)b.cyc, b.checked,
               b.fails, b.fails ? "FAIL" : "PASS");
