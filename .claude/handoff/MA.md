@@ -64,17 +64,19 @@ this file's git log (the trim commit after 5bcf2f43).
 
 ## Open work, most urgent first
 
-0. MA-70/71 prefetcher (MA revs 520-528). Wait for MI's MI-189 push
-   (defer-blind, credit-blind-count), then re-price the grid in wt-pf
-   (off bit-exact), close MA-71, tell DI to flip CCV_DCU_PF on (model
-   default and register reset then agree with MA-72's EN 1). DI landed the
-   hook 4d6254188 and the cfg receiver e82e04d9e (DI-195/196; MA 527-528
-   confirmed clamp-on-write and reset = model config). Once 6659ebfdd (TI,
-   MA-72) reaches this branch via a SWEEP: dcu_pf.h takes STREAMS/QUEUE from
-   the generated params, and sim/dcu/dcu_p1.cpp (mine) gets a
-   ccv_cru_dcu_cfg receiver answering ccv_dcu_cru_cfg_rsp from a held
-   register array before CRU sends (stub.h "nothing consumes").
-
+0. MA-71 CLOSED (MA 532): re-priced on MI 86a66d777 + DI 47dcc519c
+   (scratch worktree /home/user/wt-px, grid script px-grid.sh, results
+   scratchpad/rx): S1 -2.18% 0 CHECKs; stream -37/-65/-68%, streamw16
+   -26/-54/-65, streamw32 -20/-60/-67, layernorm-128 -3/-11/-22, sgemm-128
+   -4/-19/-28, cta-reduce 0, gemv-128 -0.6/-7.3/+1.4 at lat 20/300/1000;
+   0 MIU CHECKs. DI flips CCV_DCU_PF on (reset EN 1); TI does the CRU knob
+   writes (AR 512). MA-74 to OI: OI-80 trips once on streamw32 lat 20 pf on.
+   DI-190, DI-195..198, DI-200 closed (MA 528-531; mc_cc04h 20.5 signed at
+   MA 530, btag side <= 4.5). Still mine once 6659ebfdd (TI, MA-72) reaches
+   this branch via a SWEEP: dcu_pf.h takes STREAMS/QUEUE from the generated
+   params, and sim/dcu/dcu_p1.cpp gets a ccv_cru_dcu_cfg receiver answering
+   ccv_dcu_cru_cfg_rsp from a held register array before CRU sends.
+   MI-190 (MA 529): miu_rec 26.4 NGD at 80 records owed by MI.
 1. MA-68 CLOSED (MA 485): Daniel accepted the cost and adopted release +
    acquire (O-95, ISA v1.9, compiler 29d1808; IS rev 213). Cheaper fence is
    PF-61 (IS to land in perf-register.md), MA prices only when asked.
