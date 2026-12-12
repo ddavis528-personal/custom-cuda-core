@@ -13,6 +13,8 @@
 #      carries none (the control). release_source, the scoped gate's second
 #      base (Daniel, 2026-12-12), names that source for the first and
 #      nothing for the second (the control).
+#   3. regen_commit stops before regen when check-toolchain fails (the
+#      control), and goes on to regen when it passes.
 # Prints one PASS or FAIL line per claim; exit 1 on any FAIL.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -38,6 +40,7 @@ git config user.email sweep@test; git config user.name sweep-test
 mkdir tools
 cp "$ROOT"/tools/{daily-sweep.sh,push-lib.sh,detach.sh,sweep-merge.sh} tools/
 printf '#!/bin/sh\nexit 0\n' > tools/regen.sh
+printf '#!/bin/sh\nexit 0\n' > tools/check-toolchain.sh
 printf '#!/bin/sh\necho "make-release: stub $*"\n' > tools/make-release.sh
 chmod +x tools/*.sh
 echo base > a.txt; echo base > b.txt; git add -A; git commit -qm base
@@ -144,5 +147,24 @@ if [ -z "$got" ]; then
   ok "control: release_source names none for one that carries none" "none"
 else
   bad "control: release_source names none for one that carries none" "got ${got:0:7}"
+fi
+
+# 3. regen_commit checks the toolchain before regen (2026-12-12).
+git checkout -q main
+printf '#!/bin/sh\nexit 1\n' > tools/check-toolchain.sh
+printf '#!/bin/sh\ntouch regen-ran\n' > tools/regen.sh
+out=$( ( ME=check-sweep; LOGDIR=$T STAMP=x; . tools/push-lib.sh; regen_commit ) 2>&1 )
+if [ ! -e regen-ran ] && grep -q setup-toolchain <<<"$out"; then
+  ok "control: a toolchain off its pins stops the push before regen" "setup-toolchain named"
+else
+  bad "control: a toolchain off its pins stops the push before regen" "$(echo "$out" | tail -1)"
+fi
+rm -f regen-ran
+printf '#!/bin/sh\nexit 0\n' > tools/check-toolchain.sh
+( ME=check-sweep; LOGDIR=$T STAMP=x; . tools/push-lib.sh; regen_commit ) >/dev/null 2>&1
+if [ -e regen-ran ]; then
+  ok "the pinned toolchain goes on to regen" "regen ran"
+else
+  bad "the pinned toolchain goes on to regen" "regen did not run"
 fi
 exit $fail

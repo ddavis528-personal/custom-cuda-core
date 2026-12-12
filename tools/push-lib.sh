@@ -140,6 +140,10 @@ push_all() {
 
 # regen, then commit what it changed (DA, 2026-10-23).
 regen_commit() {
+  # The toolchain first (2026-12-12): with an older Yosys first on PATH, regen
+  # failed deep in check-skel's trace-id probe, naming neither. 0.3 s.
+  ./tools/check-toolchain.sh >"$LOGDIR/toolchain-$STAMP.log" 2>&1 ||
+    die "the toolchain is not the pinned one: run ./tools/setup-toolchain.sh (log: $LOGDIR/toolchain-$STAMP.log)"
   ./tools/regen.sh >"$LOGDIR/regen-$STAMP.log" 2>&1 ||
     die "tools/regen.sh failed (log: $LOGDIR/regen-$STAMP.log)"
   local gen="sim/generated rtl/generated rtl/top test/top docs/payload-spec.md docs/trust-report.md docs/walkthrough.md"
