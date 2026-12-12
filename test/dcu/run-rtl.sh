@@ -186,6 +186,19 @@ asserts() {   # name, unit, assertion, bench options...
     say "$u control $n" "NOT CAUGHT ($B/$u.$n.log)"; fail=1
   fi
 }
+# The lead's same-set order (DI-189 (1), MA rev 513 (iii)): the compare
+# skips the hit FIFO (bord-lead-bypass), so a lead takes the bank past an
+# older store of its set: the bench's model (the assertions off) and
+# bctl_lead_order must each catch it.
+test/dcu/cg-build.sh dcu_bctl_lb "$B/dcu_bctl_lb" >"$B/dcu_bctl_lb.build.log" 2>&1
+control dcu_bctl_lb lead_bypass +ccv_assert_off=1
+asserts lead_bypass dcu_bctl_lb bctl_lead_order --seed 1
+# A store lead keeps its access but answers nothing (DI-189 (5), MA rev 515
+# (i)): with the kind's suppression dropped it answers at D3 as a load
+# would; the bench's model and bctl_store_no_answer must each catch it.
+test/dcu/cg-build.sh dcu_bctl_san "$B/dcu_bctl_san" >"$B/dcu_bctl_san.build.log" 2>&1
+control dcu_bctl_san store_answer +ccv_assert_off=1
+asserts store_answer dcu_bctl_san bctl_store_no_answer --seed 1
 # The reservation held through W (DI-43): released at the grant instead, two
 # fills take one way.
 asserts rel_at_grant dcu_bctl_rel bctl_one_fill_per_way --seed 1

@@ -40,6 +40,18 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
+A0. Worktree scratchpad/ord (backup gate-scratch/DI-main), ungated, on top of
+   main's 374a5c6b6/48f43ffda/b851093d3 (in the 0d3e86f87 scoped gate):
+   eafd3d5c5 bord bkl/bks outputs; b35198275 model CCV_DCU_ST_READY (price =2
+   on S1+cm128 after the gate, report store-lead lost accesses to MA);
+   4b70a9dda bctl store path increment 1 (bench seeds/flood pass, control
+   lead_bypass caught both ways; lint clean; form rules clean). STILL TO RUN
+   before gating: check-ngd dcu_bctl (lsi->lblk->lvc path; sga_q drives an
+   output and the compare: may need a keep copy), cgbudget.py dcu_bctl, and
+   test/dcu/run-rtl.sh in full. DI-189 (.355727, rev 233/234) to MA, MI:
+   awaiting MA on (2) ORDER_FIFO/STALE, (4) bound, (5) ST_READY, (6) ack lane
+   (rarb side waits on it). Next increments: head's store terms (head and
+   head+1), booked write's grant (wdata 6:1 with bstm), flip ORDER_FIFO.
 A. dcu_bord common part COMMITTED 48f43ffda (bookings, RF read, frees, dirty
    bits; dr at lead+3, set flopped one-hot to keep rs within 12 NGD; cg 7/7
    taken, ngd clean, controls nodirty/three/busy). DI-188 (.353463, rev 232)
@@ -124,7 +136,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-10 (read since: MI 208, MA 501, DI 225): MI 203, MA 499, AR 507, OA 627, TI 764, OI 536, DA 141, RA 210,
 RI 130, WA 128, IS 215, CP 168, WI 88, PI 22, SW 20 (SWEEP-5 src 7c186691, merged e5497ef32), IN 17
 (node a6dde2ca-33a6; roster has tab null), Conventions 24, DI 223.
-Latest: MA 513 read; DI tab last row DI-188 .353463 rev 232.
+Latest: MA 513 read; DI tab last row DI-189 .355727 rev 234.
 DI-181 (.340436, rev 225: MI-185 (5), gap-6 bounds, dcu_wake) to MA, MI. DI-180 (.335016, rev 224). DI-179 (.331673, rev 223: SWEEP-5 settle, bstd/bstm) to MA, IN; DI-178 (.327694, rev 222) ruled by MA rev 498.
 MI-163 (answers DI-160: MIU holds as contracted, 2-cycle reaction = 8 lookups) to acknowledge in the next DI row; TI-740 checked: no hard-coded 32/215 in the model.
 DI tab last DI-175 (m8yvbw8rqgz.324798, closed rev 218); DI-174 (.322709, rev 215); DI-173 (m8yvbw8rqgz.320994, rev 214); DI-172 (.320143, rev 213); DI-166 (.309728, rev 205); DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW

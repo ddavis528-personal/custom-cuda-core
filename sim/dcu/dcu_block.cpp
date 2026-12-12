@@ -139,6 +139,7 @@ private:
     c.order_set = envU("CCV_DCU_ORDER_SET", 0) != 0;   // MA rev 446 (2): price the RTL's set compare
     c.order_stale = envU("CCV_DCU_ORDER_STALE", 0) != 0;   // MA rev 510 (DI-186): dcu_bord's cycle-old mask
     c.order_fifo = envU("CCV_DCU_ORDER_FIFO", 0) != 0;     // pricing: dcu_bctl's in-order hit FIFO with stores in it
+    c.st_ready = envU("CCV_DCU_ST_READY", 0);              // DI-189 (5): a store lead never takes its own access
     c.notice = envU("CCV_DCU_NOTICE", c.notice) != 0;
     // Under MI's MIU model, MIU's A2 drops every other slot on a bank
     // (MA-27), so two lookups due in one bank in one cycle never happen
