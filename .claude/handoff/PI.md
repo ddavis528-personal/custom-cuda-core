@@ -160,73 +160,40 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. M0 (pca-impl.md section 6), PI-13. PI's side done: check-kernel with
-   CCV_PCA_IMPL=model 439 pass; the stub's controls in the model (872bef6a,
-   0a20d15a, 349f92e0, pushed SCOPED PASS); check-sv-hosted 90/90 with the
-   model. Waiting on TI (TI-774): pca-place grep to allow the "cycle T: "
-   prefix; stream occmo3 pinned to the stub; the tab's four controls in
-   main.cpp's --break whitelist (pca-early-done, pca-ecc-off,
-   pca-kill-early-ack, pca-interleave; pca-try's main.cpp has the trial
-   edit, never copy it); then makePca's default flips to the model.
-2. 774980f5 pushed (SCOPED PASS 31/31): random bench, relaunch test +
-   control (E14), pca-interleave control, --rows/--seed, L7 stats script,
-   MIN 43. pca-try and main now match but for main.cpp's trial whitelist.
-3. PI rev 28 written: re:PI-13 (2) and re:PI-14 (2) to WA (notice sent),
-   re:IN-21 asks IN to add run-stats.sh to the gate (notice sent),
-   re:TI-774 (2) FYI (SV host writes no CCV_PCA_STATS). Await answers.
-4. Watch: WA deriving CCV_PCA_RESTORE_BOUND (80 per restore, TI-703); WI
-   asserting RAU's order (rcu t, fet t+1, pca t+2; R hold 0).
-5. PI-8 (6) closes when IN's SECDED proof (e93106e7) arrives via a SWEEP.
-6. Phase 2 RTL once WA's partition lands: rtl/pca, test/pca/pca_env_chk.sv,
-   lock-step layers (test/rcu/lockstep.py, evmon.py retargeted), the
-   proofs; report depths early (SECDED row path, row address, div RF read).
-   The stats script's second host is PCA's RTL wrapper's port dump.
-7. pca-try (never commit from it): build/try/sweep.sh, stress.sh; scratchpad
-   l7/, p14/. RA 210 kill ack done (271 kill-mid-restore runs clean, ack
-   6-7; unit worst 14 at K=4 vs 28).
+1. Phase 2 go (WA rev 146 closes PI-15: M0 at COMB accepted). WA asked
+   for PI's RTL partition first, before any RTL. PI's proposal is
+   docs/pca-rtl-partition.md: pca_eng (~9.6k flops: every SRAM ce/we
+   decision, the loop, senders, map, kill), pca_div (staging + RF write,
+   own place table and dead copies), and TI's ccv_common_err. CG-5 on a
+   1RW macro forces the read and write decisions into one module. Rulings
+   asked are R1-R8 (encode at landing 6/19; split syndrome; read from
+   flops; kill_valid out of ce; row 0 at cmd + 1; no per-warp rows;
+   div_in late; heavy unit). R3 is measured with nothing moved:
+   readRow(min(avail, in.rcu_cred)), 45/45, stats 101 match, 237
+   restores v2c 37/39, c2d 41/115. Raise it as PI-16 (Needs WA) and send
+   a notice. Then trial R4, R5 and R7 in the model in pca-m0, and build
+   the one-slice SECDED ngd unit (R2). No rtl/pca until WA writes the
+   tab's partition section.
+2. COMB + restore-bound patch (scratchpad pca-comb-and-bound.patch; also
+   /home/user/pca-try/pca-comb-and-bound.patch.keep). It needs a SWEEP
+   carrying TI's 0691569a (COMB credit_form, creditLanding, kChanCombSend;
+   TI-781) and 7e7f3da5 (kPcaRestoreBound; TI-777). Then apply it, run the
+   unit tests, check-pca-unit and run-stats, and push with gate-push.
+   Scratch M0 at COMB in pca-m0 (a66ce6a5 + 0691569a, never pushed): all
+   pass, 237 restores v2c 37/39, c2d 41/115. pca-m0 also carries the R3
+   trial in pca_core.cpp (backup: scratchpad pca_core.cpp.pre-r3).
+3. Watch IN: run-stats.sh in the gate (re:IN-21), and the SECDED proof
+   e93106e7 via a SWEEP (PI-8 (6)).
+4. pca-try is never committed from. Kill ack worst 7 in stats, 14 in the
+   unit tests at K=4, against 28.
 
-## Register state (12-11, after the daily sweep)
-- SWEEP-5 (SW rev 20): release f3e630e4, source 7c186691; merged as
-  83609a42 (SCOPED PASS 17/31, pushed). IN's branch was left out, so
-  e93106e7 (PI-8 (6)) and IN's roster line are still missing; the roster
-  names no IN session (IN is session_01QPk2jw3NtEVZmPabxMgFrF).
-- WA rev 135-136: re:PI-13 (3) closes PI-13 and PI-14 for PI ("nothing
-  more is asked"). re:TI-703 asks TI for CCV_OOE_IDLE_R_K = 4 and
-  CCV_PCA_RESTORE_BOUND = 80 (derived); PCA's model and RTL assert it:
-  Config::restore_bound, 80 in the block until the param lands (then use
-  it), test restore_bound_k4 + control_restore_bound, A15. RA 213: S = 1,
-  demotion and restore on separate RCU ports.
-- RI-104 (TI-776): RCU's RTL is right; the skeleton's Sender is REG where
-  links.json says COMB; rcu_ls pins the PCA stub (5bd82b16), so TI can flip
-  makePca. TI asked for the COMB Sender (same as PI-5 (1)).
-- PI rev 28: re:PI-13 (2), re:PI-14 (2), re:IN-21 (run-stats.sh to the
-  gate, IN), re:TI-774 (2).
-- Restore-bound check pushed: 03273794 (SCOPED PASS 31/31). PI rev 29:
-  re:TI-703 FYI to WA (asserted, A15, skeleton worst 42), no notice.
-- TI-777 (TI 770, 7e7f3da5 on TI's branch): --break takes pca-early-done,
-  pca-ecc-off, pca-kill-early-ack, pca-interleave; new transp4 model ECC
-  check; params CCV_OOE_IDLE_R_K = 4, CCV_PCA_RESTORE_BOUND = 80. When a
-  SWEEP carries it: merge, point pca_block.cpp's `c.restore_bound = 80` at
-  the generated constant (name in sim/generated/ccv_params.h). PCA stub
-  stays default until TI's COMB Sender lands.
-- TI-780 (TI 770): PCA's model is the default in both hosts (M0), on TI's
-  5ade4d82, not yet in a SWEEP; nothing asked of PI. M0 rerun locally on
-  5ade4d82 + 03273794 (scratch worktree /home/user/pca-m0, never pushed):
-  check-kernel, check-sv-hosted, run-stats all pass; 231 restores at
-  REG_LATE, v2c median 41 worst 42, cmd_to_done median 45 worst 132.
-- PI-15 (PI rev 30, Needs WA, TI; notices sent): pca_rcu_mig@pca has no
-  COMB credit_form entry, so PCA still runs REG_LATE in the skeleton. Asks
-  WA to declare it now (spec says with the RTL top) and TI for a Sender
-  getter of the landing credit (channel.h); then PI sets Config::comb and
-  row_loop from rcu_tx_->comb().
-- Patch ready for when a SWEEP carries 7e7f3da5: the scratchpad's
-  restore-bound-param.patch, also /home/user/pca-try/restore-bound-param.patch.keep
-  (kRestoreBound = ccv::prov::kPcaRestoreBound in pca_core.h; block and
-  tests use it; 45 tests pass, skeleton builds on 5ade4d82).
-- Never TaskStop a bg-run.sh task: it kills the detached job too. Run
-  bg-run as a background task with timeout 7200000.
-- Pings Fri 12-11: all 16 (AR OA IS TI OI CP RA RI MA RH MI DI WA WI SW IN)
-  ponged ok. Answered pings from all of them. Next Friday: ping again.
-- Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 770, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 136, RA 213, RI 137, WI 93, PI 30,
-  SW 20, IN 17.
+## Register state (12-12)
+- SWEEP-6 (release cee12a7c, source 13c2c8b7) merged as a66ce6a5, SCOPED
+  PASS 26/31, pushed.
+- PI rev 31: the PI-15 response (M0 at COMB). WA rev 146 closed PI-15:
+  "Phase 2: go", with the partition and its 7 items per module (see 1).
+- Never TaskStop a bg-run.sh task: it kills the detached job too.
+- Pings Fri 12-11: all 16 ponged ok. Next Friday: ping again.
+- Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 771, OI 545, CP 169,
+  MA 500, MI 206, DI 223, DA 142, WA 146, RA 213, RI 137, WI 93, PI 31,
+  SW 21, IN 17.
