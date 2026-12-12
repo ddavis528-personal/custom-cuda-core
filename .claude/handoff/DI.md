@@ -40,54 +40,11 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-A0. All on main (backup gate-scratch/DI-main), UNGATED, 10+ commits since
-   the 0d3e86f87 scoped gate: bord bkl/bks, ST_READY, bctl store increment 1
-   (cc05h G+1 flops renamed cc04h for L23), store_answer control+assertion,
-   three-store test, store lead access (model), ORDER_LATE knob, heldFor self.
-   Bench seeds/floods pass; controls lead_bypass, store_answer caught both
-   ways; lint clean; cg = baseline (79 F, 119 flops). check-ngd dcu_bctl
-   FAILS: 31.0 flop-to-flop (lsi->set mux->16-entry compare->lblk->lvc->
-   decision->qha), bord inputs bk 29.5 bkl 34.3 bks 36.6, six NGD-7 copies.
-   DI-190 (.360819, rev 235) to MA: options (A) flop compare = ORDER_LATE
-   (priced -0.036% S1), (B) coarse bank block, (C) bkl/bks flopped + G+2 term,
-   bk a cycle ahead in bord; my pick A+C. ST_READY=2 within the bar (default
-   with RTL). AWAIT MA; then implement, ngd <=25, flip defaults (ST_READY 2,
-   ORDER_FIFO 1, ORDER_LATE 1), full run-rtl.sh, one scoped gate.
-   Owed: ack-lane-collide control with rarb's side; DI-189 (7) wording fix.
-   Per-slot compare tried (31.3, worse): $S/perslot.patch.
-   MA RULED DI-190 (rev 516): A+C, B not needed. (i) a held lead cancelled
-   at D1 answers nothing (like a store lead's kept access), goes to the FIFO
-   as loser; cancel/pointers/fill yield from bctl's own flops (CG-5);
-   bctl_store_no_answer covers both (or a twin); bctl_lead_order on what
-   answers; lead_bypass must still fail. (ii) bkl/bks flopped in bctl, bord
-   terms widened G+2, bk a cycle ahead in bord from bord's flops; assertion
-   flopped view never under-blocks (granted store write inside the widened
-   window) + control dropping G+2 must fail. (iii) check-ngd <=25 fanout
-   counted for bctl AND bord incl. the 24 groups over (qha, qt, qn, aged,
-   hnw, PLRU, victim) before building on it; else back to MA. (iv) model
-   defaults ORDER_FIFO 1, ORDER_SET 1, ORDER_LATE 1, ORDER_STALE 0,
-   ST_READY 2 (0 forms stay knobs). (v) DI-189 (7) 'cancel'->'kept access'.
-   Push row names the worst S1 kernel (+0.35%). DI-191 (rev 236, .364719)
-   answered MA-70: MA hosts dcu_pf.cpp, DI reviews the hook.
-   DONE (A) 01b244d78, (C)+defaults 72b2c5834, bench d413658d0, NGD 5480023b0:
-   check-ngd dcu_bctl clean (qne/qn1 flopped, wfo one-hot, mc's own cone
-   from vtm/hvm/gfam copies, vtd/hvd for ch, fl2p for the reservations),
-   dcu_bord 9.3; cg bctl 103/104.9. run-rtl: narrow now caught by mismatches
-   with assertions on (snap_wait never first on seeds 1-4), asserts entry
-   dropped. Next: scoped gate, then the DI row to MA (conditions i-v met,
-   worst S1 +0.35%, DI-189 (7) wording).
-   MA rev 521: MA-70 hook patch (docs/ma-70/dcu-pf-hook.patch, dcu_pf.h,
-   MA dc591a4f8, in MA's gate) to review/apply; MA-71 gemv-128 lat 1000 pf
-   on: 8 MIU fwd-progress CHECKs (rob 220/0, lines 0x40780/0x42680, ~cyc
-   23243): say whether DCU's answers are allowed. MA notices when it lands.
-A0b. dcu_prb (3d) COMMITTED d8fe87570 (in the same ungated bundle): bench
-   (seeds), controls nodirty/fixed/nofw fail, untaken caught by
-   prb_done_in_bank; cg 17/27.2 F taken, ngd 20.2/10.8 clean, lint clean.
-   Assumed contracts, not yet built on the other sides: mshr's look answer
-   (mm/mev/mwt a cycle after lv), the fill write fwd, bctl's take/done lead
-   (dl at X, qdv/qdid at X+1), dcu_wb's wpo/wpi/wd at the ack. run-rtl.sh's
-   fixnokill control now runs +ccv_assert_off=1 (bctl_outcome_d3 stops it
-   first since the store increment) plus an asserts entry for that catch.
+A0. DI-190/189(6)/201 DONE, pushed e70523520 (DI-203, rev 251, to MA/TI): ack lane
+   (rarb kl/kv/krid/kslot, rslot sak, kres lead waiver), MA rev 536 budgets, bctl keep
+   copies sal_p_q/sav_p_q, model kres (CCV_DCU_ACK_RESV=1; S1 +0.000%, cm128 -0.32%),
+   CCV_DCU_PF=1 default (MA-71). NEXT: prefetcher RTL (MA: "DI's next"; read spec/MA-71,
+   dcu_pf.h first). TI owns the CRU stub knob writes and the cfg read-back control.
 A. dcu_bord common part COMMITTED 48f43ffda (bookings, RF read, frees, dirty
    bits; dr at lead+3, set flopped one-hot to keep rs within 12 NGD; cg 7/7
    taken, ngd clean, controls nodirty/three/busy). DI-188 (.353463, rev 232)
@@ -172,13 +129,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-201 (.380135, rev 249, to MA: ack lane's rarb side built, 87db7e0d7 in nx,
-backup gate-scratch/DI-pf; asks arrival-0 budgets for dcu_rarb kl/kv/krid/kslot (inside 8.0,
-14.4, 13.0, 14.4; default 12 fails). Also told MA: slot reserved from the lead's flop (kres,
-lead waiver), so a store miss holds its slot a cycle; offered to mirror in dcu_core.)
-DI-200 (.378898, rev 248): bundle pushed at 47dcc519c; DI-190 complete; closes DI-195..198.
-BLOCKED on MA's budgets: then write them in rtl/dcu/dcu_rarb.ngd.json citing MA's rev, run
-check-ngd --unit dcu_rarb, ff main to nx, gate-push (bundles handoff commit 0d8d41984).
+DI tab last row DI-203 (.382723, rev 251, closed, to MA/TI FYI). DI 251.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
