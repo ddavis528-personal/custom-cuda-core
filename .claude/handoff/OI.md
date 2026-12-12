@@ -34,11 +34,14 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
    Next OI id OI-372. OI tab rev 567.
-8. OI-371 (rev 567, Re OI-370/MA-74, Needs OA, notified): OI-80 trip traced: a restore-allocate (t 13963-66)
-   clears the registered split, dropping the rotation's RCU allowance to slot 0; the wait counter spans it.
-   Options (a) reset share_wait_ in the restore branch (check only) or (b) rotation steps back one when a
-   nonzero split is dropped (model + ooe_go RTL). Both clear it PF on/off. Repro worktree $S/wt-oi370
-   (oi-oi370, local scratch, toggles OOE_OI80_FIXA/B + probes uncommitted; scripts $S/oi370*.sh). Await OA.
+8. OA 652 = OI-371 option (b), BUILT in $S/wt-ti786 (oi-ti786): 0ff3c04c2 + b894516dd + b24b4c9b9.
+   Model: restore branch steps rr_rename_ back when share_reg_ nonzero (inject_no_rr_stepback control,
+   settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
+   RTL ooe_go: rbusy_cq02h flop, sb_cq02h = first restore cycle & he nonzero -> prio* rotate back, dr held.
+   go_tb 400 seeds PASS (stepbacks 4, 0 mismatches); no-stepback control 167 mismatches, all controls caught.
+   Model suite PASS. RH asked to price on gate-scratch/OI-652 b24b4c9b9 (def+half). TODO after the pf55
+   gate: check-ngd + check-cg --unit ooe_go (caps pl 27.3, ha 28.1); then OI-372 to OA with price + NGD/CG.
+   streamw32 CHECK stays known-open until it lands.
 7. OI-369 (rev 565, answers TI-786): DONE locally e9457018d ($S/wt-ti786, oi-ti786 off 73244d3fc;
    model PASS, both controls caught; the due-epoch control is caught by the case's epoch compare,
    not a model check: say so when it is pushed). Was: add ooe_test directed cases (a) due-epoch-lost home (mispredict
