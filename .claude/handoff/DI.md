@@ -171,13 +171,16 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 ## Register bookmarks
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
-(node a6dde2ca-33a6), Conventions 24, DI 248.
-DI tab last row DI-200 (.378898, rev 248: bundle pushed at 47dcc519c, SCOPED PASS; DI-190
-complete to MA; MA rev 530 applied; closes DI-195..198; TI/MI to merge for hook + cfg receiver).
-DI-199 .378338 (rev 247, RI: cm128 control left check-kernel at TI-779). DI-198 .377334.
-Nothing in flight. Next: ack-lane-collide control with rarb's side; TI's cfg read-back control
-follows the receiver; dcu_err (DI-75) and 2d assembly stay blocked. gemv-128 lat-1000 run
-superseded: MA re-prices on MI's fix.
+(node a6dde2ca-33a6), Conventions 24, DI 249.
+DI tab last row DI-201 (.380135, rev 249, to MA: ack lane's rarb side built, 87db7e0d7 in nx,
+backup gate-scratch/DI-pf; asks arrival-0 budgets for dcu_rarb kl/kv/krid/kslot (inside 8.0,
+14.4, 13.0, 14.4; default 12 fails). Also told MA: slot reserved from the lead's flop (kres,
+lead waiver), so a store miss holds its slot a cycle; offered to mirror in dcu_core.)
+DI-200 (.378898, rev 248): bundle pushed at 47dcc519c; DI-190 complete; closes DI-195..198.
+BLOCKED on MA's budgets: then write them in rtl/dcu/dcu_rarb.ngd.json citing MA's rev, run
+check-ngd --unit dcu_rarb, ff main to nx, gate-push (bundles handoff commit 0d8d41984).
+Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
+blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
 (writes clear table not counters; sixth counter = stream-table replacements); IS 217 O-96.
 Pings 12-04 sent; next ping round on a Friday.
