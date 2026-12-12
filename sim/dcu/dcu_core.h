@@ -343,6 +343,14 @@ public:
   /// pa's set's PLRU victim way (tests).
   unsigned victimWay(uint64_t pa) const { return plruVictim(size_t((pa / kLineBytes) % c_.sets)); }
   bool dirtyLine(uint64_t pa) const;
+  /// For the unit tests: the line is pinned (pinned()), and the CE re-reads
+  /// still open (ce_open_), MI-185 (5).
+  bool linePinned(uint64_t pa) const { return pinned(pa); }
+  size_t ceOpenCount() const { return ce_open_.size(); }
+  size_t ceOpenOf(uint64_t pa) const { return ce_open_.count(pa); }
+  /// The line of the last dcu_park_ce_unmerged_drop (MA on DI-182).
+  uint64_t lastCeDropLine() const { return ce_drop_pa_; }
+  uint64_t ce_drop_pa_ = 0;
   bool ownedLine(uint64_t pa) const;
 
   struct Stats {
@@ -678,6 +686,7 @@ private:
   /// dcu_fix (slice 1, DI-18): one rewrite in flight (its read, then its
   /// write 5 cycles on) and one pending, block-wide; the front is in flight.
   std::deque<uint64_t> fix_;
+  uint64_t fix_leave_ = 0;   ///< the front rewrite leaves this cycle: a cycle after its write's grant, as dcu_fix (MA rev 498 (1)(e))
   static constexpr uint64_t kFixRdWr = 5;   ///< read to write (fix, flop, encode, flop)
   static constexpr uint64_t kFixStart = 5;  ///< the CE's read access to its rewrite's read request (D1 to past D5)
   void fixStart(uint64_t ready);

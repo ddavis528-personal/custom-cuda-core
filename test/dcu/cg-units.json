@@ -227,6 +227,22 @@
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_bstm"
    }
+  },
+  {
+   "name": "dcu_wake",
+   "module": "dcu_wake",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_wake.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_wake {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_wake"
+   }
   }
  ]
 }

@@ -39,12 +39,15 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
 Plan (docs/dcu-impl.md section 5): the modules MA has specified, in order.
 Blocked: dcu_err (DI-75: ccv_common_err N=64 waits on MA/AR and TI) and the
 ccv_dcu assembly (2d).
-0. PUSH IN FLIGHT: branch = 42f05ff1a (dcu_fix, gated) + e5497ef32 (SWEEP-5
-   7c186691 merged; check-kernel.sh IMPL_PINS measured: lnorm1 382/394,
-   slotform 51/57+64, held-wait 905 dcu+miu) + dcu_bstd/bstm (e081a0193).
-   Before gate-push: check-kernel under CCV_DCU_IMPL=model, then with
-   CCV_MIU_IMPL=model too (never beside a gate). IN-20 waits on this push.
-1. MA rev 498 (on DI-178), to do in order: (1)(b) price CCV_DCU_GAP=6 in
+0. PUSH IN FLIGHT: scoped gate on the bundle over e56c19277 (pushed):
+   dcu_wake (+bench, control nowb), unit test park-ce-unmerged-drop with
+   its pin checks and controls dcu-park-ce-unmerged-kept and
+   ce-drop-keeps-pin (MI-185 (5), MA rev 504/506). The sweep source
+   13c2c8b74 is NOT merged: its MIU A1 default (986672bb7) fails TI's
+   check-kernel row "coremark128, a CE on a parked line" (drop 0; with
+   CCV_MIU_A1_FP=0, 9). DI-184 asks TI to pin or retire it; merge after.
+   Repro: scratchpad/cm7.sh (bg-run). Merged copy: gate-scratch/DI-main.
+1. DONE except the RTL items below: MA rev 498 (on DI-178), in order: (1)(b) price CCV_DCU_GAP=6 in
    the model (S1, cm128, store-heaviest kernel), recompute RSP_STAGE_BOUND
    (gap+2, FILL_AGE+gap+1) and STORE_READ_BOUND; if within 0.2% S1/0.5%
    elsewhere MA takes 6 (params row to TI), else syndrome to D3 in bdat.
@@ -66,10 +69,10 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; see the daily task's prompt).
 
 ## Register bookmarks
-Sweep 12-10: MI 203, MA 499, AR 507, OA 627, TI 764, OI 536, DA 141, RA 210,
+Sweep 12-10 (read since: MI 208, MA 501, DI 225): MI 203, MA 499, AR 507, OA 627, TI 764, OI 536, DA 141, RA 210,
 RI 130, WA 128, IS 215, CP 168, WI 88, PI 22, SW 20 (SWEEP-5 src 7c186691, merged e5497ef32), IN 17
 (node a6dde2ca-33a6; roster has tab null), Conventions 24, DI 223.
-DI-179 (.331673, rev 223: SWEEP-5 settle, bstd/bstm) to MA, IN; DI-178 (.327694, rev 222) ruled by MA rev 498.
+DI-181 (.340436, rev 225: MI-185 (5), gap-6 bounds, dcu_wake) to MA, MI. DI-180 (.335016, rev 224). DI-179 (.331673, rev 223: SWEEP-5 settle, bstd/bstm) to MA, IN; DI-178 (.327694, rev 222) ruled by MA rev 498.
 MI-163 (answers DI-160: MIU holds as contracted, 2-cycle reaction = 8 lookups) to acknowledge in the next DI row; TI-740 checked: no hard-coded 32/215 in the model.
 DI tab last DI-175 (m8yvbw8rqgz.324798, closed rev 218); DI-174 (.322709, rev 215); DI-173 (m8yvbw8rqgz.320994, rev 214); DI-172 (.320143, rev 213); DI-166 (.309728, rev 205); DI-164 (.304317, rev 203); DI-163 (.302459, rev 202); DI-160 (rev 199, after .292668); DI-159 .292668; DI-158 .289711. DI-155 (.281045, rev 194). DI-154 .279835. Older: DI-140 (.249455, rev 177; DI-139 ruled (a) by MA 447, done 9d55b61a6); DI-137 to TI (taken, TI-731), DI-138 S1 priced (coremark128 owed), DI-139 UE second-answer hit to MA. Pongs 12-04: all 15 answered. Pings 12-04 sent to AR OA IS TI OI CP RA RI MA RH MI WA WI PI SW
 (roster sessions); check pongs next sweep.

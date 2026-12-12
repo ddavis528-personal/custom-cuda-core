@@ -2,6 +2,10 @@
 # DI's DCU RTL benches under Verilator, assertions on (docs/dcu-impl.md; MA's
 # Phase 2 slice 1, DCU tab rev 82): each module against its value model, at
 # the sizes its units use. One PASS line each; any failure fails the run.
+#   dcu_wake: test/dcu/wake_tb.cpp, DCU's outbound wakes against the OR
+#            of last cycle's terms and every valid woken CCV_WAKE_LAT ahead,
+#            and its control nowb (the writeback buffer's term dropped, MA
+#            rev 498 (2)), which must fail
 #   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture, and its control
 #            early (the payload taken with its valid), which must fail
 #   dcu_btag: test/dcu/btag_tb.cpp, one bank's tag RFs and compare, and its
@@ -18,8 +22,9 @@
 #   dcu_bdat: test/dcu/bdat_tb.cpp, one bank's read side (the flop behind the
 #            macro, the recomputed check bits, the CE/UE event; DI-85, DI-87),
 #            and its controls noxor (the stored check bits left out of the
-#            syndrome), cefirst (a CE named over a UE) and ce2any (a UE asking
-#            for a CE's second answer), which must fail
+#            syndrome), cefirst (a CE named over a UE), ce2any (a UE asking
+#            for a CE's second answer) and fixce (dcu_fix's read raising the
+#            CE it rewrites again, MA rev 498 (1)(f)), which must fail
 #   dcu_mshr: test/dcu/mshr_tb.cpp, one bank's miss buffers (merge, allocate,
 #            wait, bank order, the MLC offers and their payload, a fill's
 #            entry read, other banks' fills and frees), built at banks 0 and
@@ -100,6 +105,11 @@ control() {   # unit, control, bench options...: the bench must fail with mismat
   fi
 }
 bench dcu_cap test/dcu/cg-build.sh dcu_cap "$B/dcu_cap" -- "$B/dcu_cap/tb"
+for seed in 1 2; do
+  bench "dcu_wake seed $seed" test/dcu/cg-build.sh dcu_wake "$B/dcu_wake" -- "$B/dcu_wake/tb" --seed $seed
+done
+test/dcu/cg-build.sh dcu_wake_nwb "$B/dcu_wake_nwb" >"$B/dcu_wake_nwb.build.log" 2>&1
+control dcu_wake_nwb nowb
 control dcu_cap early
 bench dcu_btag test/dcu/cg-build.sh dcu_btag "$B/dcu_btag" -- "$B/dcu_btag/tb"
 control dcu_btag highest
@@ -185,6 +195,8 @@ test/dcu/cg-build.sh dcu_bdat_cf "$B/dcu_bdat_cf" >"$B/dcu_bdat_cf.build.log" 2>
 control dcu_bdat_cf cefirst
 test/dcu/cg-build.sh dcu_bdat_c2 "$B/dcu_bdat_c2" >"$B/dcu_bdat_c2.build.log" 2>&1
 control dcu_bdat_c2 ce2any
+test/dcu/cg-build.sh dcu_bdat_fc "$B/dcu_bdat_fc" >"$B/dcu_bdat_fc.build.log" 2>&1
+control dcu_bdat_fc fixce
 for seed in 1 2 3; do
   bench "dcu_mshr seed $seed" test/dcu/cg-build.sh dcu_mshr "$B/dcu_mshr" -- "$B/dcu_mshr/tb" --seed $seed
 done
