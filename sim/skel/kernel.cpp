@@ -952,6 +952,9 @@ private:
   unsigned ue_hits_ = 0;
   std::vector<uint64_t> ue_track_;   ///< recorded locations, cleared only by reset
   bool ue_raised_ = false, ue_sent_ = false;
+  /// The config registers ccv_cru_dcu_cfg reaches (cfg_addr is 6 bits).
+  static constexpr unsigned kCfgRegs = 64;
+  uint32_t cfg_[kCfgRegs] = {};
 
   /// A response as it leaves: the stored check bits of its line (MA-28 (c),
   /// AR 401), and CCV_DCU_ECC_INJECT=N's single stored-bit error in every
@@ -1290,6 +1293,19 @@ private:
       put(e, c.dcu_cru_err, "ce_alert", 0);
       send(c.dcu_cru_err, 0, e, makeUid(IdClass::kNone, 0));
       ue_sent_ = true;
+    }
+    // CRU's config access (ccv_cru_dcu_cfg; PF-62, MA-72): one outstanding,
+    // answered here in order. The stub has no prefetcher, so its registers
+    // only hold what was written (zero at reset); the register map and its
+    // reset values are the DCU model's (the DCU tab's).
+    if (has(c.cru_dcu_cfg, 0) && can(c.dcu_cru_cfg_rsp, 0)) {
+      const Bits m = take(c.cru_dcu_cfg, 0).payload;
+      const unsigned a = unsigned(get(m, c.cru_dcu_cfg, "cfg_addr")) % kCfgRegs;
+      const bool wr = get(m, c.cru_dcu_cfg, "cfg_op") != 0;
+      if (wr) cfg_[a] = uint32_t(get(m, c.cru_dcu_cfg, "cfg_wdata"));
+      Bits r = msgOf(c.dcu_cru_cfg_rsp);
+      put(r, c.dcu_cru_cfg_rsp, "cfg_rdata", wr ? 0 : cfg_[a]);
+      send(c.dcu_cru_cfg_rsp, 0, r, makeUid(IdClass::kNone, 0));
     }
     returnCredits();
   }

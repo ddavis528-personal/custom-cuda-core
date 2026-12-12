@@ -1579,6 +1579,41 @@
       ]
     },
     {
+      "name": "ccv_cru_dcu_cfg",
+      "src": "cru",
+      "dst": "dcu",
+      "rate": 1,
+      "group": "control",
+      "payload_fields": [
+        "cfg_op",
+        "cfg_addr",
+        "cfg_wdata"
+      ],
+      "outstanding": {
+        "answered_by": "ccv_dcu_cru_cfg_rsp",
+        "max": 1
+      },
+      "outstanding_why": "DCU config access (PF-62, AR 510, MA-72; DA rev 144): CRU's indirect CSR pair reaches DCU's prefetcher registers one access at a time, each answered on ccv_dcu_cru_cfg_rsp before the next is sent, so no tag is needed. Asserted (ccv_common_chk_outstanding), not tagged.",
+      "doc": "One access to DCU's configuration registers (PF-62's prefetcher knobs; AR 510, MA-72, DA rev 144), from CRU's indirect CSR pair (MA-73; the CRU side is AR's, its CRU tab's DCU config access). cfg_op 0 reads and 1 writes the register at cfg_addr, a register index (the map is MA's, the DCU tab's: PF_CTRL, DEGREE, DISTANCE, STRIDE_MAX, TRAIN, STREAMS_USED, INFLIGHT, RESERVE, QUEUE_USED, EPOCH, ACC_LO, ACC_HI); cfg_wdata is the write's value, ignored on a read. Each register resets to MA's priced default (PF_CTRL.EN 1). DCU answers every access on ccv_dcu_cru_cfg_rsp, at most one outstanding. Credited at CCV_CREDIT_DEPTH, as every channel.",
+      "id_classes": [
+        "none"
+      ]
+    },
+    {
+      "name": "ccv_dcu_cru_cfg_rsp",
+      "src": "dcu",
+      "dst": "cru",
+      "rate": 1,
+      "group": "control",
+      "payload_fields": [
+        "cfg_rdata"
+      ],
+      "doc": "DCU's answer to a ccv_cru_dcu_cfg access (PF-62, AR 510, MA-72; DA rev 144): cfg_rdata is the read register's value, and 0 for a write. One per access, in order.",
+      "id_classes": [
+        "none"
+      ]
+    },
+    {
       "name": "ccv_pca_cru_err",
       "src": "pca",
       "dst": "cru",
@@ -1889,6 +1924,10 @@
     "pc_kept": "1",
     "ue": "1",
     "ce_alert": "1",
+    "cfg_op": "1",
+    "cfg_addr": "6",
+    "cfg_wdata": "32",
+    "cfg_rdata": "32",
     "pca_place": "CCV_W_PCA_PLACE",
     "lane_pcs": "CCV_WARP_LANES*CCV_W_LANE_PC",
     "pc_upper": "CCV_W_PC_UPPER",

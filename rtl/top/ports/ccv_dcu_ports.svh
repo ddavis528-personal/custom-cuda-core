@@ -96,6 +96,18 @@
   input  logic dcu_cru_err_credit,
   input  logic dcu_cru_err_stall,
   output logic dcu_cru_err_wake,
+  // cru -> dcu
+  input  logic cru_dcu_cfg_valid,
+  input  ccv_cru_dcu_cfg_t cru_dcu_cfg_payload,
+  output logic cru_dcu_cfg_credit,
+  output logic cru_dcu_cfg_stall,
+  input  logic cru_dcu_cfg_wake,
+  // dcu -> cru
+  output logic dcu_cru_cfg_rsp_valid,
+  output ccv_dcu_cru_cfg_rsp_t dcu_cru_cfg_rsp_payload,
+  input  logic dcu_cru_cfg_rsp_credit,
+  input  logic dcu_cru_cfg_rsp_stall,
+  output logic dcu_cru_cfg_rsp_wake,
   // dcu -> miu, slot 0 of 4
   output logic dcu_miu_fill_ntc_s0_valid,
   output ccv_dcu_miu_fill_ntc_t dcu_miu_fill_ntc_s0_payload,
@@ -140,6 +152,8 @@
   , input  logic [63:0] mlc_dcu_probe_tid
   , output logic [63:0] dcu_mlc_probe_ack_tid
   , output logic [63:0] dcu_cru_err_tid
+  , input  logic [63:0] cru_dcu_cfg_tid
+  , output logic [63:0] dcu_cru_cfg_rsp_tid
   , output logic [63:0] dcu_miu_fill_ntc_s0_tid
   , output logic [63:0] dcu_miu_fill_ntc_s1_tid
   , output logic [63:0] dcu_miu_fill_ntc_s2_tid
