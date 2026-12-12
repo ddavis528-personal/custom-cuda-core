@@ -11,8 +11,9 @@
 #            fixed (a fixed-priority pick), which must fail
 #   dcu_pf_st: test/dcu/pf_st_tb.cpp, the prefetcher's stream table (A's
 #            match, B's pick, C's update, with the forwards from B and C;
-#            DI-204 (2), MA rev 539), and its control nofwd (the pick
-#            without the forwards), which must fail
+#            DI-204 (2), MA rev 539; next' and the trigger, MA rev 543 (A)),
+#            and its controls nofwd (the pick without the forwards) and
+#            nolfwd (next' without its forwards), which must fail
 #   dcu_pfcfg: test/dcu/pfcfg_tb.cpp, the prefetcher's registers on
 #            ccv_cru_dcu_cfg (MA rev 520, 528; MA-72 (3)) against a model of
 #            the DCU model's cfgAccess, and its control noclamp (the fields
@@ -161,6 +162,7 @@ for seed in 1 2; do
   bench "dcu_pf_st seed $seed" test/dcu/cg-build.sh dcu_pf_st "$B/dcu_pf_st" -- "$B/dcu_pf_st/tb" --seed $seed
 done
 control dcu_pf_st nofwd
+control dcu_pf_st nolfwd
 for seed in 1 2; do
   bench "dcu_pfcfg seed $seed" test/dcu/cg-build.sh dcu_pfcfg "$B/dcu_pfcfg" -- "$B/dcu_pfcfg/tb" --seed $seed
 done

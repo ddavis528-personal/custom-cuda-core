@@ -31,15 +31,19 @@
 //       updated from its own fields and the event's line, as Pf::train
 //       does, and written under that one-hot alone, so each entry's gate
 //       opens only for its own writes; the age matrix's rows that change
-//       are written. The trigger to the sequencer leaves on flops in 11
-//       when the stream is confirmed (TRAIN misses at one stride, the first
-//       counting; every miss in next-line mode) and has a stride: the
-//       entry, its page, the line to run from (its last), the next line not
-//       yet queued (an offset in the page, which may run past it either
-//       way) and the stride.
+//       are written (next but on its write-back, below).
+//   11  the trigger's sums from C's line (from), each from + K*stride.
+//   12  next' (MA rev 543, option A: the table owns next): from the
+//       entry's next as C read it, or as the latest of its events still
+//       ahead (in 13, 14, 15) left it, the first line n0 and the end of
+//       the lines to queue, with no divide. next is written back from 13,
+//       its one writer.
+//   13  the trigger, on flops, when the stream is confirmed (TRAIN misses
+//       at one stride, the first counting; every miss in next-line mode),
+//       has a stride, a running degree and lines to queue: the entry, its
+//       page, n0, the end and the stride (offsets in the page that may run
+//       past it either way: the sequencer bounds them to the page).
 //
-// The sequencer (next) owns `next` once a stream runs; until it writes it
-// back the table keeps the value it set on a stride change or allocation.
 // clr (PF_CTRL's CLEAR or any configuration write; AR 510: the table, not
 // the counters) empties the table and drops the events in A and B.
 //
@@ -69,13 +73,18 @@ module dcu_pf_st #(
   input  logic [2:0]           smax_cc08h,      // STRIDE_MAX, 1-7
   input  logic [1:0]           train_cc08h,     // TRAIN, 1-3
   input  logic [5:0]           nst_cc08h,       // STREAMS_USED, 1-32
-  // The trigger, to the sequencer.
-  output logic                 tv_cc11h,
-  output logic [WE-1:0]        te_cc11h,
-  output logic [WPG-1:0]       tpg_cc11h,
-  output logic [LPG-1:0]       tfrom_cc11h,
-  output logic [WNX-1:0]       tnext_cc11h,
-  output logic [3:0]           tst_cc11h,       // signed stride
+  input  logic [5:0]           dist_cc08h,      // DISTANCE, 1-63
+  // The running degree (the throttle's), 0-7, taken with each event in C.
+  input  logic [2:0]           deg_cc10h,
+  // The trigger, to the sequencer: its lines run from n0 by the stride
+  // while behind end (n0 itself the first), offsets in the page that may
+  // run past it either way (the sequencer bounds them).
+  output logic                 tv_cc13h,
+  output logic [WE-1:0]        te_cc13h,
+  output logic [WPG-1:0]       tpg_cc13h,
+  output logic [WNX-1:0]       tn0_cc13h,
+  output logic [WNX-1:0]       tend_cc13h,
+  output logic [3:0]           tst_cc13h,       // signed stride
   output logic                 trep_cc11h       // a replacement (counter 0x15)
 );
 
@@ -129,8 +138,12 @@ module dcu_pf_st #(
   logic [2:0]     smax_cf_cc09h;
   logic [1:0]     train_cf_cc09h;
   logic [NST-1:0] rng_cc09h;
+  logic [5:0]     dist_cf_cc09h;
+  logic [6:0]     dist1_cf_cc09h;
   always_ff @(posedge dcu_core_clk) begin
     if (cf_en_cc09h) begin
+      dist_cf_cc09h  <= dist_cc08h;
+      dist1_cf_cc09h <= 7'(dist_cc08h) + 7'd1;
       nl_cf_cc09h    <= nl_cc08h;
       smax_cf_cc09h  <= smax_cc08h;
       train_cf_cc09h <= train_cc08h;
@@ -143,9 +156,12 @@ module dcu_pf_st #(
   logic [NST-1:0]       v_q_cc10h;
   logic [WPG-1:0]       pg_q_cc10h  [NST];
   logic [LPG-1:0]       last_q_cc10h[NST];
-  logic [WNX-1:0]       nx_q_cc10h  [NST];
+  logic [WNX-1:0]       nx_q_cc14h  [NST];
   logic [3:0]           st_q_cc10h  [NST];
   logic [1:0]           cf_q_cc10h  [NST];
+  // next's write-back from 13 (the trigger section).
+  logic [NST-1:0]       lw_q_cc13h;
+  logic [WNX-1:0]       n13_q_cc13h;
   // Age: ag_q[i][j], i < j, is 1 when i was used before j.
   logic [NST-1:0]       ag_q_cc10h  [NST];
 
@@ -297,10 +313,8 @@ module dcu_pf_st #(
   // stride when it repeats it; next-line mode keeps the confidence.
   logic [NST-1:0] eq_e_cc10h;
   logic [3:0]     d4_e_cc10h [NST];
-  logic [WNX-1:0] nxs_e_cc10h[NST];
   for (genvar i = 0; i < NST; i++) begin : g_prim
     assign d4_e_cc10h[i]  = loc_cc10h[3:0] - last_q_cc10h[i][3:0];
-    assign nxs_e_cc10h[i] = {1'b0, loc_cc10h, 1'b0} - WNX'(last_q_cc10h[i]);
     assign eq_e_cc10h[i]  = (d4_e_cc10h[i] == st_q_cc10h[i]);
   end
   // What the event does, the same for every entry: allocate, a miss with a
@@ -311,7 +325,6 @@ module dcu_pf_st #(
   wire           mis_cc10h = !allc_q_cc10h && !usec_q_cc10h;
   wire           mnl_cc10h = mis_cc10h && nl_cf_cc09h;
   wire           mdl_cc10h = mis_cc10h && !nl_cf_cc09h;
-  logic [WNX-1:0] nnx_e_cc10h [NST];
   logic [3:0]     nst4_e_cc10h[NST];
   logic [1:0]     ncf_e_cc10h [NST];
   for (genvar i = 0; i < NST; i++) begin : g_upd
@@ -327,26 +340,25 @@ module dcu_pf_st #(
                       | ({2{chg}}          & 2'd1)
                       | ({2{inc}}          & ((cf_q_cc10h[i] == 2'd3) ? 2'd3 : cf_q_cc10h[i] + 2'd1))
                       | ({2{usec_q_cc10h || mnl_cc10h}} & cf_q_cc10h[i]);
-      nnx_e_cc10h[i]  = ({WNX{allc_q_cc10h}} & anx_cc10h)
-                      | ({WNX{chg}}          & nxs_e_cc10h[i])
-                      | ({WNX{!allc_q_cc10h && !chg}} & nx_q_cc10h[i]);
     end
   end
   // The trigger's copy of the update, from the picked entry's primitives.
   logic [WNX-1:0] nx_w_cc10h, nxs_w_cc10h;
+  logic [LPG-1:0] last_w_cc10h;
   logic [3:0]     st_w_cc10h, d4_w_cc10h;
   logic [1:0]     cf_w_cc10h;
   logic           eq_w_cc10h;
   always_comb begin
-    nx_w_cc10h = '0; nxs_w_cc10h = '0; st_w_cc10h = '0; d4_w_cc10h = '0; cf_w_cc10h = '0;
+    nx_w_cc10h = '0; last_w_cc10h = '0; st_w_cc10h = '0; d4_w_cc10h = '0; cf_w_cc10h = '0;
     for (int i = 0; i < NST; i++) begin
-      nx_w_cc10h  |= {WNX{w1s_q_cc10h[i]}} & nx_q_cc10h[i];
-      nxs_w_cc10h |= {WNX{w1s_q_cc10h[i]}} & nxs_e_cc10h[i];
+      nx_w_cc10h  |= {WNX{w1s_q_cc10h[i]}} & nx_q_cc14h[i];
+      last_w_cc10h |= {LPG{w1s_q_cc10h[i]}} & last_q_cc10h[i];
       st_w_cc10h  |= {4{w1s_q_cc10h[i]}}   & st_q_cc10h[i];
       d4_w_cc10h  |= {4{w1s_q_cc10h[i]}}   & d4_e_cc10h[i];
       cf_w_cc10h  |= {2{w1s_q_cc10h[i]}}   & cf_q_cc10h[i];
     end
     eq_w_cc10h = |(w1s_q_cc10h & eq_e_cc10h);
+    nxs_w_cc10h = {1'b0, loc_cc10h, 1'b0} - WNX'(last_w_cc10h);   // C's line plus the new stride
   end
   logic [WNX-1:0] nnx_cc10h;
   logic [3:0]     nst4_cc10h;
@@ -387,13 +399,19 @@ module dcu_pf_st #(
     if (rst_r01h) v_q_cc10h <= '0;
     else if (v_en_cc10h) v_q_cc10h <= clr2_q_cc09h ? '0 : (v_q_cc10h | w1_q_cc10h);
   end
+  // next has one writer, the write-back from 13 (the trigger section).
+  for (genvar i = 0; i < NST; i++) begin : g_nx
+    wire nx_en_cc13h = lw_q_cc13h[i];
+    always_ff @(posedge dcu_core_clk) begin
+      if (nx_en_cc13h) nx_q_cc14h[i] <= n13_q_cc13h;
+    end
+  end
   for (genvar i = 0; i < NST; i++) begin : g_ent
     wire f_en_cc10h = w1_q_cc10h[i];
     always_ff @(posedge dcu_core_clk) begin
       if (f_en_cc10h) begin
         pg_q_cc10h[i]   <= ({WPG{allc_q_cc10h}} & pgc_cc10h) | ({WPG{!allc_q_cc10h}} & pg_q_cc10h[i]);
         last_q_cc10h[i] <= loc_cc10h;
-        nx_q_cc10h[i]   <= nnx_e_cc10h[i];
         st_q_cc10h[i]   <= nst4_e_cc10h[i];
         cf_q_cc10h[i]   <= ncf_e_cc10h[i];
       end
@@ -426,48 +444,230 @@ module dcu_pf_st #(
     end
   end
 
-  // ---- 11: the trigger -----------------------------------------------------
+  // ---- 11-13: the trigger and next' (MA rev 543, option A) ---------------
+  // The table owns next. Every event C writes goes on through 11 and 12
+  // with the entry's next after it (C's own on an allocation or a new
+  // stride, else what C read); 12 takes the latest of the entry's three
+  // events ahead of it (13, 14, 15: their writes land after C read the
+  // table) and, for a trigger, moves next past the lines it queues, as
+  // Pf::issue does but in absolute form with no divide:
+  //   n0   = next if ahead of from (C's line), else from + stride;
+  //   end  = the nearer, in the stride's direction, of n0 + degree*stride
+  //          and from + (distance+1)*stride; n0 when n0 is past
+  //          from + distance*stride (no lines: no trigger).
+  // A lattice that next left off from's (a use moved last off it) runs
+  // one line past the model's limit, within MA's tolerance (rev 539 (7)).
+  // 11 forms the products from the stride's magnitude (shift-adds), 12
+  // the sums and compares; 13 holds the trigger and the write-back of
+  // next, which C's own write of the entry (setc) overrides and a later
+  // event of the entry in 11 or 12 (its own write follows) cancels.
   logic [WE-1:0] te_cc10h;
   always_comb begin
     te_cc10h = '0;
     for (int i = 0; i < NST; i++) te_cc10h |= {WE{w1_q_cc10h[i]}} & WE'(i);
   end
-  logic           tv_q_cc11h, trep_q_cc11h;
-  logic [WE-1:0]  te_q_cc11h;
-  logic [WPG-1:0] tpg_q_cc11h;
-  logic [LPG-1:0] tfrom_q_cc11h;
-  logic [WNX-1:0] tnext_q_cc11h;
-  logic [3:0]     tst_q_cc11h;
-  wire tg_cc10h = evc_q_cc10h && go_cc10h && !clr_q_cc08h;
-  wire tv_en_cc10h = evc_q_cc10h || tv_q_cc11h || trep_q_cc11h;
-  wire tf_en_cc10h = evc_q_cc10h;
+  wire setc_cc10h = allc_q_cc10h || (mdl_cc10h && !eq_w_cc10h);
+  logic           v11_q_cc11h, tg11_q_cc11h, trep_q_cc11h;
+  logic [WE-1:0]  te11_q_cc11h;
+  logic [WPG-1:0] tpg11_q_cc11h;
+  logic [LPG-1:0] f11_q_cc11h;
+  logic [WNX-1:0] x11_q_cc11h;
+  logic [3:0]     st11_q_cc11h;
+  logic           setc11_q_cc11h, dz11_q_cc11h, dd11_q_cc11h;
+  logic [2:0]     dg11_q_cc11h;
+  logic [3:0]     dg1_11_q_cc11h;
+  logic [7:0]     dk11_q_cc11h;     // distance + 1 - degree, signed
+  wire tg_cc10h    = evc_q_cc10h && go_cc10h && !clr_q_cc08h;
+  wire v11_en_cc10h = evc_q_cc10h || v11_q_cc11h || trep_q_cc11h;
+  wire f11_en_cc10h = evc_q_cc10h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
-      tv_q_cc11h   <= 1'b0;
+      v11_q_cc11h  <= 1'b0;
+      tg11_q_cc11h <= 1'b0;
       trep_q_cc11h <= 1'b0;
-    end else if (tv_en_cc10h) begin
-      tv_q_cc11h   <= tg_cc10h;
+    end else if (v11_en_cc10h) begin
+      v11_q_cc11h  <= evc_q_cc10h;
+      tg11_q_cc11h <= tg_cc10h;
       trep_q_cc11h <= evc_q_cc10h && repc_q_cc10h && !clr_q_cc08h;
     end
   end
-  // The fields load with every event in C (tv says whether they trigger):
-  // the trigger's own condition is too deep for a gate.
+  // The fields load with every event in C: the trigger's own condition is
+  // too deep for a gate.
   always_ff @(posedge dcu_core_clk) begin
-    if (tf_en_cc10h) begin
-      te_q_cc11h    <= te_cc10h;
-      tpg_q_cc11h   <= pgc_cc10h;
-      tfrom_q_cc11h <= loc_cc10h;
-      tnext_q_cc11h <= nnx_cc10h;
-      tst_q_cc11h   <= nst4_cc10h;
+    if (f11_en_cc10h) begin
+      te11_q_cc11h   <= te_cc10h;
+      tpg11_q_cc11h  <= pgc_cc10h;
+      f11_q_cc11h    <= loc_cc10h;
+      x11_q_cc11h    <= nnx_cc10h;
+      st11_q_cc11h   <= nst4_cc10h;
+      setc11_q_cc11h <= setc_cc10h;
+      dg11_q_cc11h   <= deg_cc10h;
+      dg1_11_q_cc11h <= 4'(deg_cc10h) + 4'd1;
+      dk11_q_cc11h   <= 8'(dist1_cf_cc09h) - 8'(deg_cc10h);
+      dz11_q_cc11h   <= (deg_cc10h == '0);
+      dd11_q_cc11h   <= (6'(deg_cc10h) > dist_cf_cc09h);
     end
   end
-  assign tv_cc11h    = tv_q_cc11h;
-  assign trep_cc11h  = trep_q_cc11h;
-  assign te_cc11h    = te_q_cc11h;
-  assign tpg_cc11h   = tpg_q_cc11h;
-  assign tfrom_cc11h = tfrom_q_cc11h;
-  assign tnext_cc11h = tnext_q_cc11h;
-  assign tst_cc11h   = tst_q_cc11h;
+  assign trep_cc11h = trep_q_cc11h;
+
+  // 11: the sums from from, each from + K*stride with the stride signed:
+  // K*st = K*st[2:0] - 8K*st[3], one carry-save sum with from; and which
+  // of the entry's events ahead (then in 13, 14, 15) 12 takes next from.
+  function automatic logic [WNX-1:0] fpk(input logic [WNX-1:0] f, input logic [WNX-1:0] k,
+                                         input logic [3:0] s);
+    return f + ({WNX{s[0]}} & k) + ({WNX{s[1]}} & (k << 1)) + ({WNX{s[2]}} & (k << 2))
+             - ({WNX{s[3]}} & (k << 3));
+  endfunction
+  logic           v12_q_cc12h, tg12_q_cc12h;
+  logic [WE-1:0]  te12_q_cc12h;
+  logic           v13_q_cc13h, v14_q_cc14h, v15_q_cc15h;
+  (* keep *) logic [WE-1:0]  te13_q_cc13h;
+  logic [WE-1:0]  te14_q_cc14h, te15_q_cc15h;
+  logic [WNX-1:0] n14_q_cc14h, n15_q_cc15h;
+  wire [WNX-1:0] f11x_cc11h = WNX'(f11_q_cc11h);
+  wire [WNX-1:0] f1_cc11h   = f11x_cc11h + WNX'($signed(st11_q_cc11h));
+  wire [WNX-1:0] fd1_cc11h  = fpk(f11x_cc11h, WNX'(dg1_11_q_cc11h), st11_q_cc11h);     // + (degree+1)*st
+  wire [WNX-1:0] lim_cc11h  = fpk(f11x_cc11h, WNX'(dist_cf_cc09h), st11_q_cc11h);      // + distance*st
+  wire [WNX-1:0] b_cc11h    = fpk(f11x_cc11h, WNX'(dist1_cf_cc09h), st11_q_cc11h);     // + (distance+1)*st
+  wire [WNX-1:0] bd_cc11h   = fpk(f11x_cc11h, WNX'($signed(dk11_q_cc11h)), st11_q_cc11h); // + (distance+1-degree)*st
+  wire [WNX-1:0] pd_cc11h   = fpk('0, WNX'(dg11_q_cc11h), st11_q_cc11h);               // degree*st
+  wire h13_cc11h = v12_q_cc12h && (te12_q_cc12h == te11_q_cc11h);
+  wire h14_cc11h = v13_q_cc13h && (te13_q_cc13h == te11_q_cc11h);
+  wire h15_cc11h = v14_q_cc14h && (te14_q_cc14h == te11_q_cc11h);
+  wire [3:0] xs_cc11h = setc11_q_cc11h ? 4'b0001
+                      : h13_cc11h ? 4'b0010 : h14_cc11h ? 4'b0100 : h15_cc11h ? 4'b1000 : 4'b0001;
+
+  logic [WPG-1:0] tpg12_q_cc12h;
+  logic [WNX-1:0] f12_q_cc12h, x12_q_cc12h;
+  logic [3:0]     st12_q_cc12h, xs12_q_cc12h;
+  logic           dz12_q_cc12h, dd12_q_cc12h, setc12_q_cc12h;
+  logic [WNX-1:0] f1_12_q_cc12h, fd1_12_q_cc12h, lim12_q_cc12h, b12_q_cc12h, bd12_q_cc12h, pd12_q_cc12h;
+  wire v12_en_cc11h = v11_q_cc11h || v12_q_cc12h;
+  wire f12_en_cc11h = v11_q_cc11h;
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) begin
+      v12_q_cc12h  <= 1'b0;
+      tg12_q_cc12h <= 1'b0;
+    end else if (v12_en_cc11h) begin
+      v12_q_cc12h  <= v11_q_cc11h;
+      tg12_q_cc12h <= v11_q_cc11h && tg11_q_cc11h;
+    end
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (f12_en_cc11h) begin
+      te12_q_cc12h   <= te11_q_cc11h;
+      tpg12_q_cc12h  <= tpg11_q_cc11h;
+      f12_q_cc12h    <= f11x_cc11h;
+      x12_q_cc12h    <= x11_q_cc11h;
+      st12_q_cc12h   <= st11_q_cc11h;
+      xs12_q_cc12h   <= xs_cc11h;
+      setc12_q_cc12h <= setc11_q_cc11h;
+      dz12_q_cc12h   <= dz11_q_cc11h;
+      dd12_q_cc12h   <= dd11_q_cc11h;
+      f1_12_q_cc12h  <= f1_cc11h;
+      fd1_12_q_cc12h <= fd1_cc11h;
+      lim12_q_cc12h  <= lim_cc11h;
+      b12_q_cc12h    <= b_cc11h;
+      bd12_q_cc12h   <= bd_cc11h;
+      pd12_q_cc12h   <= pd_cc11h;
+    end
+  end
+
+  // 12: next' and the trigger.
+  // a ahead of b in the stride's direction (signed offsets).
+  function automatic logic ahd(input logic [WNX-1:0] a, input logic [WNX-1:0] b, input logic sg);
+    return sg ? ($signed(a) < $signed(b)) : ($signed(a) > $signed(b));
+  endfunction
+  wire sg12_cc12h = st12_q_cc12h[3];
+  wire [WNX-1:0] x_cc12h = ({WNX{xs12_q_cc12h[0]}} & x12_q_cc12h) | ({WNX{xs12_q_cc12h[1]}} & n13_q_cc13h)
+                         | ({WNX{xs12_q_cc12h[2]}} & n14_q_cc14h) | ({WNX{xs12_q_cc12h[3]}} & n15_q_cc15h);
+  wire [WNX-1:0] xd_cc12h  = x_cc12h + pd12_q_cc12h;
+  wire ax_cc12h   = ahd(x_cc12h, f12_q_cc12h, sg12_cc12h);
+  wire alim_cc12h = ahd(x_cc12h, lim12_q_cc12h, sg12_cc12h);
+  wire abd_cc12h  = ahd(x_cc12h, bd12_q_cc12h, sg12_cc12h);
+  wire [WNX-1:0] n0_cc12h  = ax_cc12h ? x_cc12h : f1_12_q_cc12h;
+  wire [WNX-1:0] end_cc12h = ax_cc12h ? (alim_cc12h ? x_cc12h : (abd_cc12h ? b12_q_cc12h : xd_cc12h))
+                                      : (dd12_q_cc12h ? b12_q_cc12h : fd1_12_q_cc12h);
+  wire trig_cc12h = tg12_q_cc12h && !dz12_q_cc12h && !(ax_cc12h && alim_cc12h);
+  wire [WNX-1:0] nxp_cc12h = trig_cc12h ? end_cc12h : x_cc12h;
+  // The write-back's one-hot: when next moves (C set it, a trigger moved
+  // it, or it came from an event ahead whose own write was cancelled);
+  // none when a later event of the entry is in 11 or C (it is then in 12
+  // or 11 as this one writes: its own write follows and carries this
+  // one's next).
+  logic [NST-1:0] lw_cc12h;
+  wire lwk_cc12h = v12_q_cc12h && (trig_cc12h || !xs12_q_cc12h[0] || setc12_q_cc12h)
+                && !(v11_q_cc11h && (te11_q_cc11h == te12_q_cc12h));
+  always_comb begin
+    for (int i = 0; i < NST; i++)
+      lw_cc12h[i] = lwk_cc12h && (te12_q_cc12h == WE'(i)) && !w1_q_cc10h[i];
+  end
+
+  logic           tv_q_cc13h;
+  (* keep *) logic [WE-1:0]  te_q_cc13h;
+  logic [WPG-1:0] tpg_q_cc13h;
+  logic [WNX-1:0] tn0_q_cc13h, tend_q_cc13h;
+  logic [3:0]     tst_q_cc13h;
+  wire v13_en_cc12h = v12_q_cc12h || v13_q_cc13h;
+  wire v14_en_cc13h = v13_q_cc13h || v14_q_cc14h;
+  wire v15_en_cc14h = v14_q_cc14h || v15_q_cc15h;
+  wire f13_en_cc12h = v12_q_cc12h;
+  wire lw_en_cc12h  = v12_q_cc12h || (|lw_q_cc13h);
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) begin
+      v13_q_cc13h <= 1'b0;
+      tv_q_cc13h  <= 1'b0;
+    end else if (v13_en_cc12h) begin
+      v13_q_cc13h <= v12_q_cc12h;
+      tv_q_cc13h  <= v12_q_cc12h && trig_cc12h;
+    end
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) lw_q_cc13h <= '0;
+    else if (lw_en_cc12h) lw_q_cc13h <= lw_cc12h;
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (f13_en_cc12h) begin
+      te13_q_cc13h <= te12_q_cc12h;
+      n13_q_cc13h  <= nxp_cc12h;
+      te_q_cc13h   <= te12_q_cc12h;
+      tpg_q_cc13h  <= tpg12_q_cc12h;
+      tn0_q_cc13h  <= n0_cc12h;
+      tend_q_cc13h <= end_cc12h;
+      tst_q_cc13h  <= st12_q_cc12h;
+    end
+  end
+  // 14 and 15: the forwards' history (writes landing after C read).
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) v14_q_cc14h <= 1'b0;
+    else if (v14_en_cc13h) begin
+      v14_q_cc14h <= v13_q_cc13h;
+    end
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (rst_r01h) v15_q_cc15h <= 1'b0;
+    else if (v15_en_cc14h) begin
+      v15_q_cc15h <= v14_q_cc14h;
+    end
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (v13_q_cc13h) begin
+      te14_q_cc14h <= te13_q_cc13h;
+      n14_q_cc14h  <= n13_q_cc13h;
+    end
+  end
+  always_ff @(posedge dcu_core_clk) begin
+    if (v14_q_cc14h) begin
+      te15_q_cc15h <= te14_q_cc14h;
+      n15_q_cc15h  <= n14_q_cc14h;
+    end
+  end
+  assign tv_cc13h   = tv_q_cc13h;
+  assign te_cc13h   = te_q_cc13h;
+  assign tpg_cc13h  = tpg_q_cc13h;
+  assign tn0_cc13h  = tn0_q_cc13h;
+  assign tend_cc13h = tend_q_cc13h;
+  assign tst_cc13h  = tst_q_cc13h;
 
 `ifndef SYNTHESIS
   `CCV_ASSERT(pf_st_sel_onehot, !evb_q_cc09h || $onehot0(sel_cc09h))
