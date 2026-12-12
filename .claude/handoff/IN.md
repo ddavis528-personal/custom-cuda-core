@@ -135,6 +135,16 @@ listed: ask in the register before taking it.
   read_slang keeps no per-instance parameters, which R6 and
   CREDIT_ON_RECEIPT need. Port only via pyslang, if Daniel wants none left.
   OA 647 (the same s1a flake) answered as IN-31, no notice.
+  Sweep 2026-12-12: SWEEP-7 is newest (in-formal carries 4d27eadc).
+  Session-home check: matches custom-cuda-core. Friday's pongs were all
+  received, many with sender=stale (release lacked IN's roster line);
+  SWEEP-7's release now has it, so re-check the next Friday. IN-33 (FYI)
+  says 7cee5d77b is in SWEEP-7 (OI's (g) waited on it). Low priority:
+  MA 510's ~NBK'(1) lint candidate (moot under read_slang; consider
+  only if Daniel wants it). Conditional asks, not yet made: WA/PI R8
+  pca_eng heavy unit after its first reading; AR 512 DCU cfg-ignore
+  control after TI's CRU stub. CCV-L30: 27 entries left (23 ooe/OI,
+  2 dcu_rarb and 2 rau_admit pending DI's and WI's pushes).
   TI's 5ade4d82 and DI's ae127c916 conflict in check-kernel.sh pins
   (TI's file): told TI (IN-24), not merged here.
   Follow-ups: IN-24 rows to OI (IN-19: multi-writer xloop is on the
