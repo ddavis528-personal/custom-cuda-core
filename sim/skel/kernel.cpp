@@ -6339,7 +6339,8 @@ private:
   /// Migrations overlap (AR 457, RAU spec rev 66; DA rev 139, the default
   /// since): up to CCV_RAU_MIG_MAX in flight, demotions and the restore
   /// counted alike (demoting, or restore-allocated and not yet activated),
-  /// CCV_TIER1_WARPS by default; past it a report is declined (bin
+  /// the CCV_RAU_MIG_MAX param by default (PI-19), the env var overriding it;
+  /// past it a report is declined (bin
   /// rau_mig_cap). The stub still runs one restore at a time.
   /// CCV_RAU_CONCURRENT=0 is the environment's serial RAU: one demotion at
   /// a time, a report meanwhile declined. rau-mig-over-cap ignores the cap,
@@ -6347,7 +6348,7 @@ private:
   const bool concurrent_ = std::string(env("CCV_RAU_CONCURRENT", "1")) != "0";
   const unsigned mig_max_ = [] {
     unsigned n = unsigned(std::strtoul(env("CCV_RAU_MIG_MAX", "0"), nullptr, 0));
-    return n ? n : unsigned(ccv::kTier1Warps);
+    return n ? n : unsigned(ccv::kRauMigMax);
   }();
   size_t migsInFlight() const { return demoting_.size() + (restore_busy_ ? 1 : 0); }
   /// The occmo3 rule (OA 582, AR 466; DA rev 139): on the MLC trigger,
