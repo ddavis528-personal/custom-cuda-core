@@ -16,15 +16,18 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    attribute (MI for miu_pass) and raise a row; gate-wait with tail -6 in background.
 2. After the push: register rows to IN (check-ooe-unit list 98->101; ccv_slang COMPAT = [];
    IN-25 answer after depth.sh in wt-oa640).
-3. Piece (a)+(c) in $S/wt-oa640 (branch oi-oa640-wip): 7bde5426d piece (a) step 3; 21fe981b1 piece
-   (c) WIP (ooe_conf.svh; RS cn/cy/flr/flm/rsf_l; rename from cn/cy/fin; model sqcf: a squash's free
-   of an entry RS confirms in the same cycle counts prompt; rs_tb late check + late-cap; rename_tb
-   drop-confirm). Benches: rs 0 mismatches, rename all PASS (rename_tb rerun after the sqcf model
-   change still owed: $S/rtlpart.sh). NGD: rename 28.2 (cn/cy/fin 28.0 at arrival 0), RS 45.7
-   (late popcount); RS with (a) alone 27.2 ($S/wt-pa worktree at 7bde5426d, scratch).
-   OI-361 WRITTEN rev 557 (answers OA-643 (a): nothing to price; asks OA L1/L2 for RS late, P1-P3
-   for rename prompt), rang OA. Waiting on OA. Then merge oa640 into pf55, re-measure ren2
-   (oa640 predates ren2 carry-save) and Rename 1 flops, check-cg rename/rs DCGE.
+3. Piece (a)+(c) in $S/wt-oa640 (branch oi-oa640-wip): 7bde5426d (a) step 3; 21fe981b1 (c) WIP;
+   ca9c91f41 model knob rs_late_lag (OA-645 L1) + ce_oc off the alloc mux (emo_nx; ce_alloc_apart);
+   5a1ea27d2 rename carry-select: RS counter + pool reg formed per prompt count 0..F, thermometer
+   selects (my alternative to OA's P1, no RS interface change). Benches rs/rename PASS, ooe-test PASS.
+   OA-645 (rev 646) rulings: (a) accepted but RS 27.2 > cap 27.05 -> bring under or DA; report ren2
+   NGD + Rename 1 flops. (c) late L1 priced default + half RS (<=0.2% OA signs); prompt P1 (RS counts
+   cn from next-state, rename counter carry-save), not P2/P3; still >25 -> back to OA first.
+   L1 SENT TO RH (gate-scratch/OI = ca9c91f41, CCV_OOE_CONFIG=rs_late_lag=1, default + half RS);
+   model random programs give -1.3%/-1.2% (faster: rename throttling; hold alone 0, counter alone all).
+   NEXT after the gate: measure rename NGD (carry-select) and ce_oc; if rename <=25 write OI row to OA
+   (carry-select instead of P1, ren2, Rename 1 flops); build L1 RTL (RS late vector registered,
+   two-stage count) once RH prices; then merge oa640 into pf55 and re-measure RS 27.2.
 4. Then pieces (b), (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 5. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
    Next OI id OI-362. OI tab rev 557.
@@ -68,5 +71,5 @@ gate-push + gate-wait; `python3 tools/setup-session-home.py --check`; pings Frid
 Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok.
 
 ## Register bookmarks
-OA 644, TI 766, AR 508, MA 500, DA 142, RA 213, MI 206, DI 223, WA 136, OI 557, WI 93, RI 136,
+OA 646, TI 766, AR 508, MA 500, DA 142, RA 213, MI 206, DI 223, WA 136, OI 557, WI 93, RI 136,
 SW 20, IN 20, PI 28 (IN tab a6dde2ca-33a6).
