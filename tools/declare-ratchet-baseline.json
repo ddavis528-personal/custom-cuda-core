@@ -262,6 +262,16 @@
    "name": "sa_v_cq03h"
   },
   {
+   "path": "rtl/rau/rau_admit.sv",
+   "module": "rau_admit",
+   "name": "spn_ca02h"
+  },
+  {
+   "path": "rtl/rau/rau_admit.sv",
+   "module": "rau_admit",
+   "name": "spv_en_ca02h"
+  },
+  {
    "path": "rtl/rcu/ccv_rcu.sv",
    "module": "ccv_rcu",
    "name": "kill_detect_km_cr02h"

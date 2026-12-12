@@ -2388,6 +2388,7 @@ FLOW_BASELINE = {
     "ooe_rob_w": {"NGD-3 al_n_cq02h": 26.65, "NGD-7 br_cq02h": 22.15, "NGD-7 cmp_q_cq02h": 22.15, "NGD-7 rsv_cq02h": 22.85},
     "ooe_rs": {"NGD-3 grp_dep_cq01h": 25.85, "NGD-7 dep2_cq02h": 13.55},
     "ooe_sched": {"NGD-1": 27.15, "NGD-3 cidx_cq03h": 27.75, "NGD-3 res_cq03h": 30.65, "NGD-3 siss_cq03h": 27.85, "NGD-3 vel_cq03h": 28.75},
+    "rau_admit": {"NGD-3 dead_ca01h": 27.65, "NGD-3 kph_ca01h": 25.75, "NGD-3 kv_ca01h": 26.25},
     "rcu_r": {"NGD-1": 25.45},
 }
 

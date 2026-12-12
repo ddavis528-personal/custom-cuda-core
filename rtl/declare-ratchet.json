@@ -12,21 +12,6 @@
    "name": "crup_cc06h"
   },
   {
-   "path": "rtl/miu/miu_ids.sv",
-   "module": "miu_ids",
-   "name": "dqv_q_cm06h"
-  },
-  {
-   "path": "rtl/miu/miu_rec.sv",
-   "module": "miu_rec",
-   "name": "am_nz_cm01h"
-  },
-  {
-   "path": "rtl/miu/miu_rec.sv",
-   "module": "miu_rec",
-   "name": "ar_tgv_cm01h"
-  },
-  {
    "path": "rtl/ooe/ooe_decq.sv",
    "module": "ooe_decq",
    "name": "sgv_cq02h"
@@ -90,6 +75,16 @@
    "path": "rtl/ooe/ooe_rename.sv",
    "module": "ooe_rename",
    "name": "sa_v_cq03h"
+  },
+  {
+   "path": "rtl/rau/rau_admit.sv",
+   "module": "rau_admit",
+   "name": "spn_ca02h"
+  },
+  {
+   "path": "rtl/rau/rau_admit.sv",
+   "module": "rau_admit",
+   "name": "spv_en_ca02h"
   },
   {
    "path": "test/ooe/ooe_ren1_tb.sv",
