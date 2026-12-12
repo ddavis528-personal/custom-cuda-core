@@ -5131,7 +5131,8 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
 
 /// OA 604 (A): the slot random seeds that reach what the few seeds a control
 /// runs do not: a demoting slot's drained held while its map arrives in
-/// ooe_ratmap's queue behind a lower slot's (drained.map_wait, seed 26), and a kill dropping a
+/// ooe_ratmap's queue behind a lower slot's (drained.map_wait, seed 4 since OA 650's
+/// rs_free_lag 1 moved it off seed 26), and a kill dropping a
 /// waiting map (map.kill_dropped_waiting, seed 91 since OA 633 (A)'s late
 /// squash free moved it off sectioned seed 395; arriving maps
 /// a kill drops never reach a bench). So ooe_ratmap's release-early and
@@ -5141,7 +5142,7 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
 /// OOE_MAP_SCAN=1 ooe-test --map-scan and pick new ones.
 [[maybe_unused]] void testMapWait() {
   const uint64_t w0 = g_map_waits, k0 = g_map_kill_waiting;
-  testSlotRandom(1, false, 26);
+  testSlotRandom(1, false, 4);
   // Seed 91 at OA-645 L1's late count an edge sooner: the hold moves every
   // scanned seed off a kill dropping a waiting map (none in 800 at
   // rs_late_lag 1), and ooe_ratmap's kill-map-send is caught at it anyway.
@@ -5150,11 +5151,12 @@ uint64_t g_map_waits = 0, g_map_kill_waiting = 0;
   g_config_hook = [](Config &c) {
     if (hook) hook(c);
     c.rs_late_lag = 0;
+    c.rs_free_lag = 0;   // and OA 650's free lag, which moves it off too (none in 800)
   };
   testSlotRandom(1, false, 91);
   g_config_hook = hook;
   g_test = "map wait";
-  EXPECT(g_map_waits > w0, "slot random seed 26 no longer holds a drained behind its map");
+  EXPECT(g_map_waits > w0, "slot random seed 4 no longer holds a drained behind its map");
   EXPECT(g_map_kill_waiting > k0, "slot random seed 91 no longer drops a waiting map at a kill");
 }
 
