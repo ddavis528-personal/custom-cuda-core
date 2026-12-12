@@ -114,7 +114,7 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-12): AR 511, TI 766, OA 634, OI 545,
+- **Bookmarks** (revs read through, 12-12): AR 512, TI 772, OA 634, OI 545,
   IS 217, RA 213, RI 136, CP 169, MA 524, DA 144, Conventions 24, MI 206,
   DI 223, WA 136, WI 93, PI 28, SW 20, IN 18 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
@@ -166,7 +166,10 @@ Credit rules (TI-49):
   dcu_pf_data on CRU's host side of the CSR fabric; CRU tab and PF-62 say so.
   MA-71 root-caused (MA rev 524): an MIU bug (record hash defer, and a
   re-ask bound counting DCU back-pressure), not the prefetcher; gemv-128 at
-  latency 1000 is -12% with it on. The RTL default waits on MI's MIU fix. Move PF-62 to
+  latency 1000 is -12% with it on. The RTL default waits on MI's MIU fix.
+  TI-782: MA-72 landed (6659ebfd, both cfg channels, credited). AR 512 (TI
+  rung): the sender is the CRU stub's (TI's); proposed the stub plays the
+  host after reset, writing CCV_DCU_PF_* through the channel once DI consumes it. Move PF-62 to
   adopted with the commit that builds it.
 - **SWEEP-5 merged (last SWEEP-n merged: 5).** Source 7c186691 (release
   f3e630e4), merged 12-11 as 47efc2582; the one conflict was PF-61 in
