@@ -50,7 +50,7 @@ public:
     const std::pair<const char *, uint64_t> c[] = {
         {"lookups", s.lookups}, {"hits", s.hits}, {"misses", s.misses}, {"merged", s.merged},
         {"bank_losers", s.losers}, {"waited", s.waited}, {"age_blocks", s.age_blocks},
-        {"wp_right", s.wp_right}, {"wp_wrong", s.wp_wrong}, {"store_deferred", s.store_def},
+        {"wp_right", s.wp_right}, {"wp_wrong", s.wp_wrong}, {"store_deferred", s.store_def}, {"store_lead_access", s.store_lead_access},
         {"store_rdwr_cycles", s.rd_wr_cycles}, {"store_read_wait_max", s.store_rd_wait_max}, {"fill_wait", s.fill_wait}, {"fills", s.fills},
         {"evicts", s.evicts}, {"notices", s.notices}, {"held_cycles", s.held_cycles},
         {"rsp_credit_wait", s.rsp_credit_wait}, {"at_qdepth", s.at_qdepth},
@@ -130,12 +130,37 @@ private:
       c.ue_line_set = true;
     }
     c.ue_merge_every = envU("CCV_DCU_UE_MERGE_INJECT", 0);   // WA-24 (23), DI-95
+    c.ue_evict_every = envU("CCV_DCU_UE_EVICT_INJECT", 0);   // DI-185
     c.ue_fatal_at = envU("CCV_DCU_UE_FATAL_AT", 0);   // MI-100
     c.st_conflict = envU("CCV_DCU_ST_CONFLICT", 0);   // AR 484 (4)
     c.ue_track = envU("CCV_DCU_UE_TRACK", c.ue_track);
     c.ecc_every = envU("CCV_DCU_ECC_INJECT", 0);
     c.ce_second = envU("CCV_DCU_CE_SECOND", 1) != 0;   // MA rev 441 (2), on since TI-729 (both MIUs take it)
-    c.order_set = envU("CCV_DCU_ORDER_SET", 0) != 0;   // MA rev 446 (2): price the RTL's set compare
+    // The RTL's forms, the defaults since MA rev 516 (DI-190 (iv)); each 0
+    // form stays a comparison knob.
+    c.order_set = envU("CCV_DCU_ORDER_SET", 1) != 0;   // MA rev 446 (2): the RTL's set compare
+    // MA's prefetcher (PF-62, MA-70; sim/dcu/dcu_pf.h), off by default.
+    c.pf.en = envU("CCV_DCU_PF", 0) != 0;
+    if (const char *v = std::getenv("CCV_DCU_PF_MODE")) c.pf.next_line = std::string(v) == "nl";
+    c.pf.streams = envU("CCV_DCU_PF_STREAMS", c.pf.streams);
+    c.pf.degree = envU("CCV_DCU_PF_DEGREE", c.pf.degree);
+    c.pf.distance = envU("CCV_DCU_PF_DISTANCE", c.pf.distance);
+    c.pf.train = envU("CCV_DCU_PF_TRAIN", c.pf.train);
+    c.pf.stride_max = envU("CCV_DCU_PF_STRIDE_MAX", c.pf.stride_max);
+    c.pf.reserve = envU("CCV_DCU_PF_RESERVE", c.pf.reserve);
+    c.pf.inflight = envU("CCV_DCU_PF_INFLIGHT", c.pf.inflight);
+    c.pf.queue = envU("CCV_DCU_PF_QUEUE", c.pf.queue);
+    if (const char *v = std::getenv("CCV_DCU_PF_PROMOTE")) c.pf.promote = std::string(v) != "0";
+    if (const char *v = std::getenv("CCV_DCU_PF_TRAIN_ST")) c.pf.train_st = std::string(v) != "0";
+    if (const char *v = std::getenv("CCV_DCU_PF_INSERT")) c.pf.insert_lru = std::string(v) != "mru";
+    c.pf.throttle = envU("CCV_DCU_PF_THROTTLE", c.pf.throttle) != 0;
+    c.pf.epoch = envU("CCV_DCU_PF_EPOCH", c.pf.epoch);
+    c.pf.acc_lo = envU("CCV_DCU_PF_ACC_LO", c.pf.acc_lo);
+    c.pf.acc_hi = envU("CCV_DCU_PF_ACC_HI", c.pf.acc_hi);
+    c.order_stale = envU("CCV_DCU_ORDER_STALE", 0) != 0;
+    c.order_late = envU("CCV_DCU_ORDER_LATE", 1) != 0;   // DI-190 (A): the order compare flopped, the held lead's cycle wasted
+    c.order_fifo = envU("CCV_DCU_ORDER_FIFO", 1) != 0;   // dcu_bctl's in-order hit FIFO with stores in it
+    c.st_ready = envU("CCV_DCU_ST_READY", 2);            // DI-189 (5): a store lead never takes its own access
     c.notice = envU("CCV_DCU_NOTICE", c.notice) != 0;
     // Under MI's MIU model, MIU's A2 drops every other slot on a bank
     // (MA-27), so two lookups due in one bank in one cycle never happen
@@ -350,6 +375,18 @@ private:
         }
         if (extra) extra_sent_ = true;
       }
+    }
+    // CRU's config access (ccv_cru_dcu_cfg; MA-72, PF-62): one outstanding,
+    // answered in order on ccv_dcu_cru_cfg_rsp from the prefetcher's
+    // registers (Core::cfgAccess; cfg_rdata 0 for a write).
+    if (has(c.cru_dcu_cfg, 0) && can(c.dcu_cru_cfg_rsp, 0)) {
+      const Bits m = take(c.cru_dcu_cfg, 0).payload;
+      const bool wr = get(m, c.cru_dcu_cfg, "cfg_op") != 0;
+      const uint32_t d = core_.cfgAccess(wr, unsigned(get(m, c.cru_dcu_cfg, "cfg_addr")),
+                                         uint32_t(get(m, c.cru_dcu_cfg, "cfg_wdata")));
+      Bits r = msgOf(c.dcu_cru_cfg_rsp);
+      put(r, c.dcu_cru_cfg_rsp, "cfg_rdata", d);
+      send(c.dcu_cru_cfg_rsp, 0, r, makeUid(IdClass::kNone, 0));
     }
     if (o.ue_raise || ue_owed_) {
       ue_owed_ = true;

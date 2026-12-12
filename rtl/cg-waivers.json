@@ -364,31 +364,44 @@
   },
   {
    "module": "dcu_bctl",
+   "rule": "CG-1",
+   "target": "pk_q_cc02h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "why": "The lowest request slot whose lead names this bank (SLOTS = 4 flops, one-hot), captured at H+2 from the request lead (rv_cc01h, lsb_cc01h, inputs at H+1): the pick itself, read by the D0 hit path. A lead's capture: its only enable would be the lead's own valid, an input (CG-5), and the pick changes with every request to the bank. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+   "by": "DI (dcu_bctl's owner; its allowance is full, 104 of 104.9 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+   "date": "2026-12-12"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-1",
+   "target": "pks_q_cc02h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "why": "The lowest request slot whose lead names this bank (SLOTS = 4 flops, one-hot), captured at H+2 from the request lead (rv_cc01h, lsb_cc01h, inputs at H+1): its kept copy that selects the set alone (the set path through the fold table's 64:1 row select, D0's longest). A lead's capture: its only enable would be the lead's own valid, an input (CG-5), and the pick changes with every request to the bank. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+   "by": "DI (dcu_bctl's owner; its allowance is full, 104 of 104.9 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+   "date": "2026-12-12"
+  },
+  {
+   "module": "dcu_bctl",
+   "rule": "CG-1",
+   "target": "pkt_q_cc02h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "why": "The lowest request slot whose lead names this bank (SLOTS = 4 flops, one-hot), captured at H+2 from the request lead (rv_cc01h, lsb_cc01h, inputs at H+1): its kept copy for the fold row's upper ways. A lead's capture: its only enable would be the lead's own valid, an input (CG-5), and the pick changes with every request to the bank. Counted against the DCU block's 2% (Daniel's ruling on RI-15, RA rev 87), as vck_q_cc04h is.",
+   "by": "DI (dcu_bctl's owner; its allowance is full, 104 of 104.9 flops auto-waived); Daniel's ruling on RI-15, RA rev 87",
+   "date": "2026-12-12"
+  },
+  {
+   "module": "dcu_bctl",
    "rule": "CG-4",
    "target": "yd_q_cc04h",
    "max_flops": 4,
    "measured_flops": 4,
    "why": "The no-park window's yielded flags, one a fill slot (NFW = 4 flops; DI-158, MA rev 465 (b)): set when a held fill yields the fold table's port, cleared by the slot's next fill. Its own gate (yd_en: a held fill at the bank or a fill's lead) is 4 flops, under CG-4's 8; joined with pnv's gate it changed on 0% of 729 medium and 1734 high enabled cycles (CG-3) and its enable took inputs (CG-5), so it stays alone. dcu_bctl's module allowance is full.",
-   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
-   "date": "2026-12-05"
-  },
-  {
-   "module": "dcu_bctl",
-   "rule": "CG-4",
-   "target": "hw0_q_cc04h",
-   "max_flops": 4,
-   "measured_flops": 4,
-   "why": "Each fill slot's no-way-owed bit (NFW = 4 flops), ~fpw & ~sn formed a cycle ahead (DI-161, MA rev 468 (c)): it takes nsl, fl2 and fpw out of the head's write check, which put dcu_bctl at 25.3 NGD flop to flop and mc_cc04h's registers over its 20 (NGD-1, NGD-7), now 24.6 with none. Its gate opens on a fill landing (fl_q) or a victim found (vt && hv), the only cycles it changes; no 8-flop group shares that enable, and joined with pnv's (vt or fl2) it would be enabled on cycles neither changes (CG-3). dcu_bctl's module allowance is full.",
-   "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
-   "date": "2026-12-05"
-  },
-  {
-   "module": "dcu_bctl",
-   "rule": "CG-4",
-   "target": "pnv_q_cc04h",
-   "max_flops": 4,
-   "measured_flops": 4,
-   "why": "Each fill slot's pinned-out mark (NFW = 4 flops; MA rev 408, DI-157): set by a snapshot that found every way of its set reserved or pinned, cleared by its victim or its slot's next payload. Its gate (vt_q or fl2_q, from flops) is 4 flops, under CG-4's 8; joined with yd's it changed on 0% of 729 medium and 1734 high enabled cycles (CG-3, m11) and took inputs into the enable (CG-5), and with hw0's it would be enabled on fill cycles neither changes. dcu_bctl's module allowance is full.",
    "by": "DI (MA's Phase 2b partition, DCU tab rev 219: dcu_bctl's park hookup; dcu_bctl's allowance is full, 96-100 of 101 flops auto-waived)",
    "date": "2026-12-05"
   },

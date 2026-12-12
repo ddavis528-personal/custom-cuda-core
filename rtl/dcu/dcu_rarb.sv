@@ -308,6 +308,10 @@ module dcu_rarb #(
   // exceed the promises then at G+2 to G+4 (pp[0..2] now) by j more; the go
   // reads spq[svk + pp[0]], its launch and newest promise from flops, so
   // its free slots are those with a spare credit, ahead of the ranking.
+  // A slot's credit in use goes up with a launch and down with a credit back
+  // (the credits in use, below).
+  wire [NS-1:0] crup_cc06h = svk_q_cc06h & ~crf_q_cc06h;
+  wire [NS-1:0] crdn_cc06h = crf_q_cc06h & ~svk_q_cc06h;
   logic [NS-1:0] spq_q_cc06h [3];
   logic [NS-1:0] spn_cc06h [3];
   always_comb begin
@@ -688,8 +692,8 @@ module dcu_rarb #(
   // Up a launch, down a credit back; the gate is on when some slot has one
   // and not the other, so it changes every cycle it is on.
   wire cr_en_cc06h = rst_r01h || |(svk_q_cc06h ^ crf_q_cc06h);
-  wire [NS-1:0] crup_cc06h = svk_q_cc06h & ~crf_q_cc06h;
-  wire [NS-1:0] crdn_cc06h = crf_q_cc06h & ~svk_q_cc06h;
+  // (crup and crdn, a slot's credit up and down, are declared above, before
+  // the free slots read them: CCV-L30.)
   always_ff @(posedge dcu_core_clk) begin
     if (cr_en_cc06h) begin
       for (int s = 0; s < NS; s++) begin
