@@ -378,9 +378,7 @@ depth 12
 smtbmc cvc5
 
 [script]
-read_verilog -sv -formal -I. ccv_assert_pkg.sv
-read_verilog -sv -formal -I. ccv_common_chk_credit.sv
-read_verilog -sv -formal -I. credit_smoke.sv
+$(python3 tools/ccv_slang.py --top credit_smoke -I . ccv_assert_pkg.sv ccv_common_chk_credit.sv credit_smoke.sv)
 prep -top credit_smoke
 
 [files]
@@ -422,9 +420,7 @@ depth 6
 smtbmc cvc5
 
 [script]
-read_verilog -sv -formal -I. ccv_assert_pkg.sv
-read_verilog -sv -formal -I. ccv_common_chk_atomic.sv
-read_verilog -sv -formal -I. atomic_smoke.sv
+$(python3 tools/ccv_slang.py --top atomic_smoke -I . ccv_assert_pkg.sv ccv_common_chk_atomic.sv atomic_smoke.sv)
 prep -top atomic_smoke
 
 [files]
@@ -463,9 +459,7 @@ depth 6
 smtbmc cvc5
 
 [script]
-read_verilog -sv -formal -I. ccv_assert_pkg.sv
-read_verilog -sv -formal -I. ccv_common_chk_lockstep.sv
-read_verilog -sv -formal -I. lockstep_smoke.sv
+$(python3 tools/ccv_slang.py --top lockstep_smoke -I . ccv_assert_pkg.sv ccv_common_chk_lockstep.sv lockstep_smoke.sv)
 prep -top lockstep_smoke
 
 [files]
@@ -505,9 +499,7 @@ depth 8
 smtbmc cvc5
 
 [script]
-read_verilog -sv -formal -I. ccv_assert_pkg.sv
-read_verilog -sv -formal -I. ccv_common_chk_${chk}.sv
-read_verilog -sv -formal -I. ${chk}_smoke.sv
+$(python3 tools/ccv_slang.py --top ${chk}_smoke -I . ccv_assert_pkg.sv ccv_common_chk_${chk}.sv ${chk}_smoke.sv)
 prep -top ${chk}_smoke
 
 [files]
