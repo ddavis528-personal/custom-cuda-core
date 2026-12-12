@@ -143,23 +143,33 @@ private:
     // MA-71 closed (MA rev 536; DA rev 144, MA-72): the PF registers reset
     // to this configuration, so EN resets to 1 and CCV_DCU_PF=0 is the
     // comparison knob.
-    c.pf.en = envU("CCV_DCU_PF", 1) != 0;
-    if (const char *v = std::getenv("CCV_DCU_PF_MODE")) c.pf.next_line = std::string(v) == "nl";
+    // CCV_DCU_PF_ENV (DI-206, MA rev 538 on TI-788): 0 takes the fields
+    // PF-62's registers hold only from ccv_cru_dcu_cfg, which CRU writes
+    // from the CCV_DCU_PF_* names (TI-783), the registers resetting to the
+    // adopted defaults (EN 1); 1 also reads them here, at reset, as before.
+    // S1 matched both ways (no knob, CCV_DCU_PF=0, DISTANCE=8 EPOCH=2048):
+    // the default is 0.
+    // The table's size and DI's pricing knobs have no register: read here.
+    c.pf.en = true;
+    if (envU("CCV_DCU_PF_ENV", 0) != 0) {
+      c.pf.en = envU("CCV_DCU_PF", 1) != 0;
+      if (const char *v = std::getenv("CCV_DCU_PF_MODE")) c.pf.next_line = std::string(v) == "nl";
+      c.pf.degree = envU("CCV_DCU_PF_DEGREE", c.pf.degree);
+      c.pf.distance = envU("CCV_DCU_PF_DISTANCE", c.pf.distance);
+      c.pf.train = envU("CCV_DCU_PF_TRAIN", c.pf.train);
+      c.pf.stride_max = envU("CCV_DCU_PF_STRIDE_MAX", c.pf.stride_max);
+      c.pf.reserve = envU("CCV_DCU_PF_RESERVE", c.pf.reserve);
+      c.pf.inflight = envU("CCV_DCU_PF_INFLIGHT", c.pf.inflight);
+      c.pf.queue = envU("CCV_DCU_PF_QUEUE", c.pf.queue);
+      if (const char *v = std::getenv("CCV_DCU_PF_PROMOTE")) c.pf.promote = std::string(v) != "0";
+      if (const char *v = std::getenv("CCV_DCU_PF_TRAIN_ST")) c.pf.train_st = std::string(v) != "0";
+      if (const char *v = std::getenv("CCV_DCU_PF_INSERT")) c.pf.insert_lru = std::string(v) != "mru";
+      c.pf.throttle = envU("CCV_DCU_PF_THROTTLE", c.pf.throttle) != 0;
+      c.pf.epoch = envU("CCV_DCU_PF_EPOCH", c.pf.epoch);
+      c.pf.acc_lo = envU("CCV_DCU_PF_ACC_LO", c.pf.acc_lo);
+      c.pf.acc_hi = envU("CCV_DCU_PF_ACC_HI", c.pf.acc_hi);
+    }
     c.pf.streams = envU("CCV_DCU_PF_STREAMS", c.pf.streams);
-    c.pf.degree = envU("CCV_DCU_PF_DEGREE", c.pf.degree);
-    c.pf.distance = envU("CCV_DCU_PF_DISTANCE", c.pf.distance);
-    c.pf.train = envU("CCV_DCU_PF_TRAIN", c.pf.train);
-    c.pf.stride_max = envU("CCV_DCU_PF_STRIDE_MAX", c.pf.stride_max);
-    c.pf.reserve = envU("CCV_DCU_PF_RESERVE", c.pf.reserve);
-    c.pf.inflight = envU("CCV_DCU_PF_INFLIGHT", c.pf.inflight);
-    c.pf.queue = envU("CCV_DCU_PF_QUEUE", c.pf.queue);
-    if (const char *v = std::getenv("CCV_DCU_PF_PROMOTE")) c.pf.promote = std::string(v) != "0";
-    if (const char *v = std::getenv("CCV_DCU_PF_TRAIN_ST")) c.pf.train_st = std::string(v) != "0";
-    if (const char *v = std::getenv("CCV_DCU_PF_INSERT")) c.pf.insert_lru = std::string(v) != "mru";
-    c.pf.throttle = envU("CCV_DCU_PF_THROTTLE", c.pf.throttle) != 0;
-    c.pf.epoch = envU("CCV_DCU_PF_EPOCH", c.pf.epoch);
-    c.pf.acc_lo = envU("CCV_DCU_PF_ACC_LO", c.pf.acc_lo);
-    c.pf.acc_hi = envU("CCV_DCU_PF_ACC_HI", c.pf.acc_hi);
     c.pf_train_rate = envU("CCV_DCU_PF_TRAIN_RATE", 0);
     c.pf_train_fifo = envU("CCV_DCU_PF_TRAIN_FIFO", 8);
     c.pf_train_lat = envU("CCV_DCU_PF_TRAIN_LAT", 1);
