@@ -311,6 +311,7 @@ struct Bench {
   // bookings live from G + 2 to W = G + 5), the store read's fields a cycle
   // on, the acks due. Its own generator keeps the rest of the stream.
   Gen kg{0x5707e};
+  bool sgSeen = false;   // dcu_bctl's sg last cycle (its booking's set on sga now)
   bool bkNow = false, bkNext = true;   // bk now, and dcu_bctl's flop next cycle (its reset sets it)
   std::deque<std::pair<uint64_t, unsigned>> books;   // G, set
   bool prevSt = false;
@@ -723,7 +724,7 @@ struct Bench {
     }
     // Now and then a burst: a fill's set gets its six pins at once (the
     // way a set's late answers park together), so a set pinned out happens.
-    if (rnd && !FS.empty() && g.below(300) == 0) {
+    if (rnd && !FS.empty() && g.below(150) == 0) {   // (1 in 300 left victim_pin_wait at 0 on a seed)
       const unsigned st = FS[g.below(unsigned(FS.size()))].set;
       for (unsigned w = 0; w < kWays && __builtin_popcount(pinM[st]) < 6; ++w)
         if (!(pinM[st] >> w & 1)) pinM[st] |= uint8_t(1u << w), pinAt[st][w] = c;
@@ -768,12 +769,15 @@ struct Bench {
       // before now, bk1 the one granted now (G = c) too; dcu_bctl flops the
       // one its store read now picks, so bk this cycle is last cycle's pick.
       bkNow = bkNext;
+      // As dcu_bord does, the bench books what dcu_bctl sends: sg at G, its
+      // set on sga at G + 1 (sg and sga are checked against the model).
+      if (sgSeen) books.emplace_back(c - 1, unsigned(dut->sga_cc04h) >> kWWY);
+      const bool sgNow = dut->sg_cc04h;
+      sgSeen = sgNow;
       unsigned live = 0, kl = 0, ks = 0, base = 0;
-      bool sgNow = false;
       for (const auto &b : books) {
         if (b.first + 2 <= c && c <= b.first + 5 && live < 2) kl |= 1u << live, ks |= b.second << (live * kWR), ++live;
-        if (b.first == c) sgNow = true;
-        else if (b.first < c && b.first + 5 >= c + 4) ++base;
+        if (b.first + 5 >= c + 4) ++base;
       }
       const bool ok = !(rnd && kg.below(8) == 0);
       dut->bk0_cc04h = base < 2 && ok;
@@ -1091,7 +1095,7 @@ struct Bench {
       }
     } else if (l0v && G.k == GK::New && l1.drop) ++cov["drop_busy"];
     if (G.k == GK::New && !realAcc && (n.k != GK::None)) ++cov[l1.drop ? "drop_freed" : "nomatch_freed"];
-    if (n.k == GK::Wait && n.st) books.emplace_back(c + 1, n.addr >> kWWY), ++cov["store_read"];
+    if (n.k == GK::Wait && n.st) ++cov["store_read"];
     if (l2wait && !popped) Q.push_back(l2e);
     if (l2wait && st2) ++cov["store_wait"];
     if (Q.size() > kQD) fail("model: the queue overflows its credits");
