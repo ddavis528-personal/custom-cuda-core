@@ -3199,6 +3199,31 @@ else
   else
     bad "--break admit-per-warp (stub RAU)" "not caught: $(grep '^KERNEL' "$clog")"
   fi
+  # WA-26 (4), TI-691 (4): the host keys each allocation that binds a
+  # context by RAU's admission, EV_RAU_ADMIT on the trace sideband (CTA slot
+  # -> grid tag, ctaid; Stub::bindOnAlloc), under either RAU. widebar3
+  # reuses contexts and slots, so every key is checked across a reuse.
+  # Control: admit-evt-wrong-slot (stub RAU) names the next CTA slot in the
+  # event, so contend's launches find their slot unadmitted or another
+  # CTA's.
+  for impl in stub model; do
+    log="$B/kernel_widebar3_$impl.log"; [ $impl = model ] && log="$B/kernel_widebar3.log"
+    n=$(cover "$log" admit_keyed)
+    if [ "${n:-0}" = 0 ] || [ "$(field "$log" check_failures)" != 0 ]; then
+      bad "widebar3: allocations keyed by EV_RAU_ADMIT ($impl RAU)" "admit_keyed=${n:-0}"
+    else
+      say "widebar3: allocations keyed by EV_RAU_ADMIT ($impl RAU)" "PASS (admit_keyed=$n)"
+    fi
+  done
+  clog="$B/kernel_admit-evt-wrong-slot.log"
+  CCV_RAU_DEMOTE=mlc CCV_RAU_CONCURRENT=1 "$SKEL" --kernel build/oracle/contend/oracle.jsonl \
+    --break admit-evt-wrong-slot >"$clog" 2>&1
+  n=$(grep -c '^CHECK host: context [0-9]* allocated .*EV_RAU_ADMIT' "$clog")
+  if [ "${n:-0}" -gt 0 ]; then
+    say "--break admit-evt-wrong-slot: allocation off its admission" "PASS (caught ${n}x)"
+  else
+    bad "--break admit-evt-wrong-slot" "not caught: $(grep '^KERNEL' "$clog")"
+  fi
 fi
 # Task 118 (WA-3, WA-5 (b), PF-56): CCV_RAU_SLOT_ORDER on a grid of real
 # CTAs. contend is 2 CTAs of 8 warps at CCV_TB_LATENCY=1000: MLC demotion

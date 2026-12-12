@@ -6747,6 +6747,11 @@ private:
       cta_sent_.erase(cs);
       cta_left_.erase(cs);
       cta_live_[ctaid] = cs;
+      // The admission (EV_RAU_ADMIT; WA rev 62, N2; WA-26 (4)): grid tag,
+      // ctaid, CTA slot, on the trace sideband, where the host keys each
+      // context's allocation by it. admit-evt-wrong-slot names the next slot.
+      emit(now_, 0, EV_RAU_ADMIT, UNIT_RAU, grid_tag_, ctaid,
+           k_.brk == "admit-evt-wrong-slot" ? (cs + 1) % ccv::prov::kMaxCta : cs);
     }
     for (size_t i = 0; i != n; ++i) {
       const unsigned ctx = *free_ctx_.begin();
@@ -7320,9 +7325,6 @@ private:
           put(a, c.rau_miu, "spm_base", regionOf(cs).base);
           put(a, c.rau_miu, "spm_limit", regionOf(cs).limit);
           send(c.rau_miu, 0, a, none);
-          // The admission (EV_RAU_ADMIT; WA rev 62, N2): grid tag, ctaid,
-          // CTA slot.
-          emit(now_, 0, EV_RAU_ADMIT, UNIT_RAU, grid_tag_, k_.orcs[orc(l.w)].ctaid, cs);
           cta_sent_.insert(cs);
           syuOp(kSyuAlloc, l.w);   // the CTA's barriers, before any warp of it runs
         }
