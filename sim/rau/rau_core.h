@@ -223,6 +223,13 @@ struct Knobs {
   /// no higher kind's want on a shared channel, one level (not the chain of
   /// taken flags with a second credit). Off: the model as ruled before D.
   bool grant_static = false;       ///< CCV_RAU_GRANT_STATIC
+  /// WA rev 145 (re:WI-65 (10) (2)): the slot pick over two cycles. Stage 1
+  /// registers each kind's candidate (queue, park, provisional, the fallback's
+  /// waiter) and a free tier-1 slot from state alone, never last cycle's
+  /// candidates (the in-flight mask covers the extra cycle); stage 2, the next
+  /// cycle, applies the credits, caps and order to them, and loses the cycle
+  /// when its winner went stale. 1 is the pick in one cycle.
+  unsigned pick_stages = 1;        ///< CCV_RAU_PICK_STAGES
   unsigned self_zero_row = 128;    ///< bytes a row, at a row a cycle (J5)
   std::string brk;                 ///< CCV_BREAK, the negative controls
 };
@@ -342,6 +349,8 @@ private:
   bool decideAt(const In &in, Out &o);
   void decideAlloc(const In &in, Out &o);
   void decideSlot(const In &in, Out &o);
+  void pickStage1();
+  bool pickStateOk(unsigned w, int kind) const;
   void decideMig(const In &in, Out &o);
   void decideFallback(const In &in, Out &o);
   int firstWaiter() const;
@@ -505,6 +514,9 @@ private:
   int fb_waiter_ = -1;                  ///< the first waiter the count runs for
   bool fb_resv_ = false;                ///< the victim's slot, reserved (K4)
   unsigned fb_resv_t1_ = 0, fb_resv_waiter_ = 0;
+  /// Knobs::pick_stages == 2: stage 1's registered candidates (-1: none).
+  struct PickCand { int q = -1, p = -1, o = -1, r = -1, slot = -1, rslot = -1; };
+  PickCand cand_;
   // admission
   unsigned search_ = 0;                 ///< 0 idle, else the search cycle 1..9
   bool res_free_ = false;               ///< a resource-free event since the search began (C8)

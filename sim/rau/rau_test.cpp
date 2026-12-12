@@ -936,13 +936,15 @@ struct MigSoak {
   }
 };
 
-void soakMigrations(bool grant) {
+void soakMigrations(bool grant, unsigned pick_stages = 1) {
   for (uint64_t seed = 1; seed != 17; ++seed) {
     Knobs k;
     // WA rev 143 (ii): the static grant, its decision a cycle after the
     // change it reads (D, n = 1); grant-drop-not is its control.
     k.grant_static = grant;
     k.decision_lat = grant ? 1 : 0;
+    // WA rev 145: the two-cycle pick; pick-no-stale is its control.
+    k.pick_stages = pick_stages;
     k.demote = seed % 2 ? "occmo3" : "mlc";
     k.evict_rule = seed % 3 == 0;
     k.slot_order = seed % 4 == 0 ? "restore" : seed % 4 == 1 ? "age" : "launch";
@@ -979,14 +981,15 @@ void soakMigrations(bool grant) {
       for (const std::string &b : std::set<std::string>(tb.bins.begin(), tb.bins.end()))
         std::printf("bin %s\n", b.c_str());
     if (std::getenv("RAU_TEST_V"))
-      std::fprintf(stderr, "    seed %llu: %llu cycles, %u launches, %u demotes, %u refused, %u restores, %u killed\n",
+      std::fprintf(stderr, "    seed %llu: %llu cycles, %u launches, %u demotes, %u refused, %u restores, %u killed, %llu stale\n",
                    (unsigned long long)seed, (unsigned long long)tb.core.now(), sk.launches, sk.demotes,
-                   sk.refusals, sk.restores, sk.killed);
+                   sk.refusals, sk.restores, sk.killed, (unsigned long long)(tb.core.stats().count("pick_stale") ? tb.core.stats().at("pick_stale") : 0));
   }
 }
 
 void testSoakMigrations() { soakMigrations(false); }
 void testSoakGrant() { soakMigrations(true); }
+void testSoakPick() { soakMigrations(true, 2); }
 
 /// Two kills back to back: the second's acks must carry its own epoch.
 /// Receivers hold the first kill's acks (epoch 1) high; the second kill
@@ -2160,7 +2163,8 @@ int main(int argc, char **argv) {
                      {"kill-marks-free", testKillMarksFree},
                      {"kill-in-reserve", testKillInReserve},
                      {"kill-keeps-bind", testKillKeepsBind},
-                     {"soak-grant", testSoakGrant}};
+                     {"soak-grant", testSoakGrant},
+                     {"soak-pick", testSoakPick}};
   // --controls: each CCV_BREAK the core reads, the whole suite under it; a
   // control is caught when some test fails. The ones a unit test cannot see
   // (a payload only a receiver or an oracle checks) are the kernels' to catch.

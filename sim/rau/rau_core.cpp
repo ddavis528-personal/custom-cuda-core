@@ -394,6 +394,7 @@ void Core::decide(const In &in, Out &o) {
   if (!demoted) demoted = decideAt(in, o);
   if (!demoted) decideFallback(in, o);
   decideAlloc(in, o);
+  if (k_.pick_stages >= 2) pickStage1();
   decideMig(in, o);
   decideGridEvt(in, o);
   decideZero(in, o);
@@ -758,6 +759,51 @@ void Core::decideAlloc(const In &in, Out &o) {
   }
 }
 
+/// Knobs::pick_stages: a candidate's state alone, no credits. kind 0 a
+/// launch, 1 a ready restore, 2 a provisional restore.
+bool Core::pickStateOk(unsigned w, int kind) const {
+  const Context &c = ctx_[w];
+  if (kind == 0) return c.st == W::Queued && seen(vis_[w]) && slots_[c.cta].cfg_sent && !c.adm_pend;
+  if (kind == 1) return c.st == W::Parked && isReady(w) && seen(vis_[w]);
+  return c.st == W::Parked && !isReady(w) && c.ready_syu && ready_owed_[w] == 0;
+}
+
+/// Stage 1 of the two-cycle pick (WA rev 145): each kind's oldest candidate
+/// and the lowest free tier-1 slot, registered for stage 2 next cycle. Last
+/// cycle's candidates are held out (the in-flight mask's extra cycle), so the
+/// two stages never hold the same warp or slot.
+void Core::pickStage1() {
+  const PickCand last = cand_;
+  PickCand n;
+  if (!ctxKill() && !dead_) {
+    auto held = [&](unsigned w) {
+      const int i = int(w);
+      return i == last.q || i == last.p || i == last.o || i == last.r;
+    };
+    auto t1held = [&](unsigned t) { return int(t) == last.slot || int(t) == last.rslot; };
+    if (fb_resv_ && seen(fbvis_) && !occupied(fb_resv_t1_) && seen(t1vis_[fb_resv_t1_]) && !t1held(fb_resv_t1_) &&
+        !held(fb_resv_waiter_) && (pickStateOk(fb_resv_waiter_, 0) || pickStateOk(fb_resv_waiter_, 1)) &&
+        k_.brk != "fallback-to-order") {
+      n.r = int(fb_resv_waiter_);
+      n.rslot = int(fb_resv_t1_);
+    }
+    for (unsigned t = 0; t != kTier1 && n.slot < 0; ++t)
+      if (!occupied(t) && !t1held(t) && !(fb_resv_ && t == fb_resv_t1_ && k_.brk != "fallback-to-order") &&
+          seen(t1vis_[t]))
+        n.slot = int(t);
+    for (unsigned w : ready_) {
+      if (held(w)) continue;
+      const int kind = ctx_[w].st == W::Queued ? 0 : 1;
+      if (!pickStateOk(w, kind)) continue;
+      int &b = kind == 0 ? n.q : n.p;
+      if (b < 0 || before(w, unsigned(b))) b = int(w);
+    }
+    for (unsigned w = 0; w != kCtx; ++w)
+      if (!held(w) && pickStateOk(w, 2) && (n.o < 0 || before(w, unsigned(n.o)))) n.o = int(w);
+  }
+  cand_ = n;
+}
+
 // WA rev 143 (b): under the static grant no two grants share a channel and
 // none passes its credit; a grant that finds its channel taken is the fault.
 void Core::grantCheck(const Out &o, bool ao, bool sy, const In &in, const char *what) {
@@ -885,14 +931,57 @@ void Core::decideSlot(const In &in, Out &o) {
   int pick = -1;
   unsigned slot = ~0u;
   bool to_reserved = false;
+  if (k_.pick_stages >= 2) {
+    // Stage 2 (WA rev 145): last cycle's registered candidates, under this
+    // cycle's credits, caps and order; a winner gone stale loses the cycle.
+    const PickCand c = cand_;
+    auto ok = [&](int x) {
+      return x >= 0 && (ctx_[unsigned(x)].st == W::Queued ? launchOk(unsigned(x)) : restoreOk(unsigned(x)));
+    };
+    if (c.r >= 0 && ok(c.r)) {
+      pick = c.r;
+      slot = unsigned(c.rslot);
+      to_reserved = true;
+    } else if (c.slot >= 0) {
+      slot = unsigned(c.slot);
+      const int bq = ok(c.q) ? c.q : -1, bp = ok(c.p) ? c.p : -1;
+      if (k_.slot_order == "restore") {
+        pick = bp >= 0 ? bp : bq;
+        if (bp >= 0 && bq >= 0) h_.hit("slot_restore_first");
+      } else if (k_.slot_order == "age") {
+        pick = bq < 0 ? bp : bp < 0 ? bq : before(unsigned(bp), unsigned(bq)) ? bp : bq;
+        if (bp >= 0 && bq >= 0 && pick == bp) h_.hit("slot_age_restore");
+      } else {
+        pick = bq >= 0 ? bq : bp;
+        unsigned nfree = 0;
+        for (unsigned t = 0; t != kTier1; ++t) nfree += occupied(t) ? 0 : 1;
+        if (bp >= 0 && bq >= 0 && nfree == 1) h_.hit("slot_launch_first");
+      }
+      if (pick < 0 && c.o >= 0 && k_.provisional && restoreOn() && restoreOk(unsigned(c.o))) {
+        bool any_queued = false;
+        for (const Context &y : ctx_) any_queued = any_queued || y.st == W::Queued;
+        if (!any_queued) pick = c.o;
+      }
+    }
+    if (pick < 0) return;
+    const unsigned pw = unsigned(pick);
+    bool fresh = pick == c.o && !to_reserved ? pickStateOk(pw, 2) : (pickStateOk(pw, 0) || pickStateOk(pw, 1));
+    fresh = fresh && !occupied(slot) &&
+            (to_reserved ? fb_resv_ && fb_resv_waiter_ == pw && fb_resv_t1_ == slot
+                         : !(fb_resv_ && slot == fb_resv_t1_ && k_.brk != "fallback-to-order"));
+    if (!fresh && k_.brk != "pick-no-stale") {
+      ++stat_["pick_stale"];
+      return;
+    }
+  }
   // The fallback's reserved slot goes to its waiter first, under every order.
-  if (fb_resv_ && seen(fbvis_) && !occupied(fb_resv_t1_) && seen(t1vis_[fb_resv_t1_]) && eligible(fb_resv_waiter_) &&
+  if (pick < 0 && fb_resv_ && seen(fbvis_) && !occupied(fb_resv_t1_) && seen(t1vis_[fb_resv_t1_]) && eligible(fb_resv_waiter_) &&
       k_.brk != "fallback-to-order") {
     pick = int(fb_resv_waiter_);
     slot = fb_resv_t1_;
     to_reserved = true;
   }
-  if (pick < 0) {
+  if (pick < 0 && k_.pick_stages < 2) {
     for (unsigned t = 0; t != kTier1 && slot == ~0u; ++t)
       if (!occupied(t) && !(fb_resv_ && t == fb_resv_t1_ && k_.brk != "fallback-to-order")) {
         if (seen(t1vis_[t])) slot = t;
@@ -941,6 +1030,10 @@ void Core::decideSlot(const In &in, Out &o) {
   }
   const unsigned w = unsigned(pick);
   const Context &c = ctx_[w];
+  // WA rev 145: no launch or restore-allocate to a slot or warp ineligible at
+  // its send (pick-no-stale drops stage 2's check).
+  if (occupied(slot) || !(c.st == W::Queued || c.st == W::Parked))
+    fail("pick of warp %u to tier-1 slot %u, ineligible at its send", w, slot);
   const Slot &x = slots_[c.cta];
   const Grid &g = grids_[x.grid];
   Alloc a;
