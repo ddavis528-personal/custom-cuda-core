@@ -105,7 +105,7 @@ $rd
 prep -top $top
 hierarchy -smtcheck
 flatten
-setattr -set init 1'b0 w:dut.rst_cr01h_n w:dut.rstd_cr02h_n
+chformal -assert -skip 2
 $keep
 chformal -cover -remove
 async2sync
@@ -137,8 +137,11 @@ YS
   else echo error; fi
 }
 
-# pca_div. The reset's two stages start in reset: power-on (the harness
-# holds no lead until they have cleared every flop that has one).
+# pca_div. Every flop starts anywhere, the reset's own stages too; the
+# harness drives rst_n low for cycles 0 and 1 and holds no lead until the
+# flopped reset has cleared every flop that has one (IN-36). No assertion
+# counts in cycles 0 and 1 (chformal -skip 2 in prove()), where the reset
+# stages are still unknown; a module's own are off while its reset is low.
 DIV=("$R/test/pca/fv_div.sv" "$R/rtl/common/ccv_common_cr_dst.sv" "$R/rtl/pca/pca_div.sv")
 proof() {     # name, target: must prove
   local r; r=$(prove "div_$1" fv_div "" "$2" "${DIV[@]}")
