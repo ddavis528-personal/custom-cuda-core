@@ -48,6 +48,12 @@ Core::Core(const Config &c, Hooks &h) : c_(c), h_(h) {
   hold_.assign(c_.banks, {});
   gave_.assign(c_.banks, 0);
   bq_.resize(c_.banks);
+  if (c_.pf.en) {   // MA-70
+    pf_ = std::make_unique<Pf>(c_.pf, c_.banks, unsigned(kLineBytes), unsigned(ccv::kLPageShift));
+    pf_out_.assign(c_.banks, 0);
+  }
+  oprev_.resize(c_.banks);
+  osnap_.resize(c_.banks);
   book_.resize(c_.banks);
   ent_owed_.assign(c_.banks, 0);
   std_owed_.assign(c_.banks, 0);
@@ -294,7 +300,10 @@ void Core::arrive(const Req &r0, uint64_t t) {
     return;
   }
   if (r.op == Op::Store && !needsMlc(r) && !wb_lines_.count(r.pa)) {
-    Acc a{Acc::StoreR, t, t, r.pa, r, 0, {}};
+    // DI-189 (5): the RTL learns a lead's kind at D1, so a store lead never
+    // keeps its own access; it waits as a loser, its read from its D2 hit's
+    // arbitration on (CCV_DCU_ST_READY = 2).
+    Acc a{Acc::StoreR, t, t + c_.st_ready, r.pa, r, 0, {}};
     a.req.born_p = t;
     bq_[b].push_back(a);
     stp_.emplace(r.pa, t);
@@ -305,6 +314,14 @@ void Core::arrive(const Req &r0, uint64_t t) {
     h_.hit("store_hit");
     h_.hit("dcu_store_deferred");
     ++st_.store_def;
+    // MA rev 515 (ii): with the RTL's form (st_ready > 0) the store's lead
+    // still competes at D0 as any lead does and, granted, keeps its access:
+    // a bank cycle nobody uses. It answers nothing and never queues.
+    if (c_.st_ready) {
+      Req l = r;
+      l.st_lead = true;
+      ontime_[t + dOff()].push_back(l);
+    }
     return;
   }
   // A store or atomic that needs MLC is known a miss from the tags (D2).
@@ -688,9 +705,11 @@ bool Core::parkPinned(uint64_t line) const {
   return false;
 }
 
-bool Core::heldFor(unsigned b, uint64_t line, uint64_t seq) const {
+/// self: a store hit's own lead (st_lead), whose own hold is not ahead of it.
+bool Core::heldFor(unsigned b, uint64_t line, uint64_t seq, bool self) const {
   auto it = held_.find(line);
-  const unsigned h = it == held_.end() ? 0 : it->second;
+  unsigned h = it == held_.end() ? 0 : it->second;
+  if (self && h) --h;
   if (c_.brk == "dcu-order-by-d") return h != 0;
   unsigned young = 0;
   for (const Acc &x : bq_[b]) young += x.k == Acc::StoreR && x.line == line && x.req.seq > seq;
@@ -722,8 +741,28 @@ bool Core::setFalse(unsigned b, uint64_t line, bool store, uint64_t seq) const {
   return false;
 }
 
+/// dcu_bord's mask a cycle old (CCV_DCU_ORDER_STALE): an older lookup or
+/// store read of the line in the queue as the previous cycle began.
+bool Core::staleLook(unsigned b, uint64_t line, bool store, uint64_t seq) const {
+  for (const Acc &x : oprev_[b])
+    if (x.line == line && (x.k == Acc::Look || x.k == Acc::StoreR) && (store || storeLike(x)) &&
+        (seq == ~0ull || x.req.seq < seq))
+      return true;
+  return false;
+}
+
+/// The entry was in the queue as the previous cycle began (dcu_bord's mask
+/// covers it).
+bool Core::inPrev(unsigned b, const Acc &a) const {
+  for (const Acc &x : oprev_[b])
+    if (x.k == a.k && x.req.seq == a.req.seq && x.line == a.line) return true;
+  return false;
+}
+
 bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store, uint64_t seq) const {
+  stale_hit_ = false;
   if (c_.brk == "dcu-st-noorder") return false;
+
   // MA rev 444: by landing. dcu-order-by-d, the control, keeps the
   // positional order, where a lookup is placed at its D.
   const bool landing = seq != ~0ull && c_.brk != "dcu-order-by-d";
@@ -749,6 +788,10 @@ bool Core::olderLook(unsigned b, size_t upto, uint64_t line, bool store, uint64_
     if (x.line == line && x.k == Acc::MissW && x.req.op == Op::Store && c_.brk != "dcu-st-rsv-noorder" &&
         rsvDirty(find(line)))
       return true;
+  }
+  if (c_.order_stale && staleLook(b, line, store, landing ? seq : ~0ull)) {
+    stale_hit_ = true;
+    return true;
   }
   return false;
 }
@@ -776,7 +819,28 @@ bool Core::eligible(unsigned b, size_t i) const {
   case Acc::Look:
   case Acc::StoreR: {
     if (parkCapped(b)) return false;   // MA rev 413: k of its answers parked, the bank issues no read
-    if (olderLook(b, i, a.line, storeLike(a), a.req.seq) || inWb(a.line)) return false;
+    // CCV_DCU_ORDER_STALE: an entry queued since the previous cycle began is
+    // not in dcu_bord's mask yet: blocked by default.
+    // CCV_DCU_ORDER_FIFO (pricing): dcu_bctl's hit FIFO goes from its head
+    // only, so an older lookup or store read of any line, not yet gone,
+    // holds this one (re-reads and CE re-reads take their own paths).
+    if (c_.order_fifo && !a.req.reread && !a.req.ce_fix)
+      for (size_t j = 0; j != i; ++j) {
+        const Acc &x = bq_[b][j];
+        if ((x.k == Acc::Look || x.k == Acc::StoreR) && !x.req.reread && !x.req.ce_fix) {
+          h_.hit(x.k == Acc::StoreR ? "dcu_fifo_hol_store" : "dcu_fifo_hol_look");
+          return false;
+        }
+      }
+    if (c_.order_stale && !inPrev(b, a)) {
+      h_.hit("dcu_order_stale_new");
+      return false;
+    }
+    if (olderLook(b, i, a.line, storeLike(a), a.req.seq)) {
+      if (stale_hit_) h_.hit("dcu_order_stale_block");
+      return false;
+    }
+    if (inWb(a.line)) return false;
     // MA rev 444: a store read waits for an older lookup of its line that
     // has landed and not reached its D (dcu-order-by-d, the control, lets it go).
     if (a.k == Acc::StoreR && c_.brk != "dcu-order-by-d" && olderPending(a.line, a.req.seq)) return false;
@@ -1074,6 +1138,11 @@ void Core::serveLook(const Req &r, uint64_t born) {
     if (!late && !r.reread) touchLater(*w);
   }
   ++st_.hits;
+  if (w->pf) {   // MA-70: a demand's first use of a prefetched line
+    w->pf = false;
+    h_.hit("dcu_pf_useful");
+    pf_->onUse(now_, r.pa, false, [this](uint64_t a) { return bankOf(a); });
+  }
   if (!miss_.empty()) h_.hit("hit_under_miss");
   Rsp s = rspFor(r);
   s.data = true;
@@ -1374,6 +1443,18 @@ void Core::serve(const Acc &a, uint64_t born) {
     Miss &m = miss_.at(a.fb);
     m.wb = l1_[size_t(m.way)].data;
     if (l1_[size_t(m.way)].flip >= 0) h_.hit("dcu_evict_read_ce");
+    // A UE in the victim's read (DI-185, MA rev 509; AR 370): core-fatal.
+    // dcu_wb holds its buffer unsent until the kill's reset, and the fill's
+    // write is withheld too, so the lost line is never overwritten.
+    if (c_.ue_evict_every && !ue_raised_ && ++ue_evict_n_ % c_.ue_evict_every == 0) {
+      ue_raised_ = true;
+      m.vue = true;
+      h_.hit("dcu_ue_evict_read");
+      h_.hit("ue_fatal");
+      h_.fatal();
+      std::fprintf(stderr, "UE dcu: core-fatal in a dirty victim's read, line %llx\n",
+                   (unsigned long long)m.vline);
+    }
     m.vread = true;
     ++wb_used_;
     h_.peak("dcu_wb_max", wb_used_);
@@ -1415,6 +1496,10 @@ void Core::schedule() {
     std::stable_sort(order.begin(), order.end(), [&](unsigned x, unsigned y) { return key[x] < key[y]; });
   }
   for (const unsigned b : order) {
+    if (c_.order_stale) {   // dcu_bord's flops: the queue as the previous cycle began
+      oprev_[b] = std::move(osnap_[b]);
+      osnap_[b] = bq_[b];
+    }
     std::vector<Req> in;
     for (const Req &r : due)
       if (bankOf(r.pa) == b) in.push_back(r);
@@ -1460,26 +1545,33 @@ void Core::schedule() {
       if (rr == bq_[b].size() && x.k == Acc::Look && x.req.reread && eligible(b, i)) rr = i;
       if (fx == bq_[b].size() && (x.k == Acc::EccR || x.k == Acc::EccW) && eligible(b, i)) fx = i;
     }
-    size_t win = in.size();
+    size_t win = in.size(), oblk = in.size();   // oblk: the first lead its order holds
     for (size_t i = 0; i != in.size() && win == in.size(); ++i) {
       const uint64_t l = in[i].pa;
       bool earlier = false;
       for (size_t j = 0; j != i; ++j) earlier |= in[j].pa == l;
       const bool noord = c_.brk == "dcu-st-noorder";
-      if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq) && !inWb(l)) {
+      const bool ol = olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq);
+      if (ol && stale_hit_ && !earlier && (noord || !heldFor(b, l, in[i].seq, in[i].st_lead))) h_.hit("dcu_order_stale_lead");
+      if (oblk == in.size() && !earlier && !inWb(l) && (ol || (!noord && heldFor(b, l, in[i].seq, in[i].st_lead)))) oblk = i;
+      if (!earlier && (noord || !heldFor(b, l, in[i].seq, in[i].st_lead)) && !ol && !inWb(l)) {
         // MA rev 446 (2): the RTL's set compare would hold it here too.
         bool sf = setFalse(b, l, in[i].op == Op::Store, in[i].seq);
         for (size_t j = 0; j != i; ++j)   // an older lead this cycle
           sf |= in[j].pa != l && setIdx(in[j].pa) == setIdx(l) && (in[i].op == Op::Store || in[j].op == Op::Store);
         if (sf) {
           h_.hit("dcu_order_set_false");
-          if (c_.order_set) continue;
+          if (c_.order_set) {
+            if (oblk == in.size()) oblk = i;
+            continue;
+          }
         }
         win = i;
       }
     }
     if (capped && !in.empty()) {   // MA rev 413: no read while k of its answers are parked
       win = in.size();
+      oblk = in.size();
       h_.hit("dcu_park_cap_stall");
     }
     bool fill_waits = false;
@@ -1624,7 +1716,11 @@ void Core::schedule() {
           ++st_.fill_wait;
           h_.hit("dcu_fill_wait");
         }
-        serveLook(r, now_ - dOff());
+        if (r.st_lead) {   // the store lead's kept access: read, unused
+          h_.hit("dcu_store_lead_access");
+          ++st_.store_lead_access;
+        } else
+          serveLook(r, now_ - dOff());
         // bank-both-granted: the control grants every lookup due now.
         while (both && !in.empty()) {
           const Req x = in.front();
@@ -1632,6 +1728,11 @@ void Core::schedule() {
           claim(b);
           serveLook(x, now_ - dOff());
         }
+      } else if (c_.order_late && oblk != in.size()) {
+        // DI-190 (A): the compare is flopped, so the held lead takes its D0
+        // cycle and is cancelled at D1; it waits as a loser (below).
+        claim(b);
+        h_.hit("dcu_order_late_waste");
       } else if (old != bq_[b].size() || oldf != bq_[b].size()) {
         const size_t i = old != bq_[b].size() ? old : oldf;
         const Acc a = bq_[b][i];
@@ -1645,6 +1746,10 @@ void Core::schedule() {
     }
     for (size_t li = 0; li != in.size(); ++li) {
       const Req &r = in[li];
+      if (r.st_lead) {   // a store lead that lost: its StoreR already waits
+        h_.hit("dcu_store_lead_lost");
+        continue;
+      }
       const bool wb = inWb(r.pa);
       const bool ord = heldFor(b, r.pa, r.seq) || olderLook(b, bq_[b].size(), r.pa, r.op == Op::Store, r.seq);
       bool earlier = false;   // an earlier lookup of its line this cycle
@@ -1965,6 +2070,21 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
       m.second.reqs.push_back(r);
       ++st_.merged;
       h_.hit("dcu_merged");
+      if (m.second.pf) {   // MA-70: a demand reached a prefetch in flight (late)
+        m.second.pf = false;
+        if (c_.brk != "dcu-pf-late-keeps-count")   // the control (DI-192 (d))
+          --pf_out_[bankOf(r.pa)];   // a demand miss now: no longer the bank's prefetch
+        h_.hit("dcu_pf_late");
+        pf_->onUse(now_, r.pa, true, [this](uint64_t a) { return bankOf(a); });
+        if (c_.pf.promote)   // MA-70: a demand's merge lifts a queued prefetch to the miss queue
+          for (auto q = pf_mlc_.begin(); q != pf_mlc_.end(); ++q)
+            if (q->second.id == m.first) {
+              to_mlc_.push_back(*q);
+              pf_mlc_.erase(q);
+              h_.hit("dcu_pf_promoted");
+              break;
+            }
+      }
       return true;
     }
   // Its writeback first (part 2): the line comes back after MLC's ack.
@@ -2005,6 +2125,8 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
   if (idBank(id) != bk) h_.fail(fmt("dcu: miss buffer id %u for line %llx of bank %u", id, r.pa, bk));
   ++st_.misses;
   h_.peak("dcu_mshr_max", miss_.size() + 1);
+  if (r.op != Op::Store || c_.pf.train_st)
+    pfCall([&](Pf &p) { p.onMiss(now_, r.pa, [this](uint64_t a) { return bankOf(a); }); });
   if (r.op == Op::Read) {
     miss_[id] = newMiss(MK::Fill, r.pa, {r}, {});
     mlcReq(MlcOp::Read, r.pa, nullptr, id, r.tid, d2);
@@ -2266,8 +2388,16 @@ bool Core::pickVictim(unsigned id) {
   if (m.vnofree) h_.peak("dcu_fill_pinout_wait_max", now_ - m.vno_at);
   if (!w->valid) h_.hit("dcu_victim_invalid");
   else if (plru) h_.hit("dcu_victim_plru");
+  if (w->valid && w->pf && w->line != m.line) {   // MA-70
+    h_.hit("dcu_pf_evicted_unused");
+    pf_->onEvictUnused();
+  }
   w->rsv = int(id);
   m.way = int(w - l1_.data());
+  if (m.pf && c_.pf.insert_lru) {   // MA-70: a prefetch's line stays the set's next victim
+    w->used = 0;
+    h_.hit("dcu_pf_insert_lru");
+  } else
   // Made most recently used: at once, or, in the RTL's form, from dcu_bctl's
   // flops a cycle on (seen two cycles after the pick).
   if (c_.victim_at >= 2) {
@@ -2339,6 +2469,29 @@ void Core::pickVictims() {
 void Core::fillWrite(unsigned id) {
   Miss &m = miss_.at(id);
   Way &w = l1_[size_t(m.way)];
+  // DI-185: a fill whose dirty victim's read was a UE never writes;
+  // wb-ue-writes-fill, the control, writes it anyway (the unit test
+  // ue-evict-read sees the victim's line replaced). Its writeback stays
+  // unsent either way: dcu_wb holds the buffer.
+  if (m.vue) m.vdirty = false;
+  if (m.vue && c_.brk != "wb-ue-writes-fill") {
+    // Withheld: the way keeps the victim, its reservation and the fill's
+    // hold go, the writeback is never sent (its buffer stays held), and the
+    // fill's answers still leave from its buffer; its merged requests look
+    // up again, as after any fill.
+    w.rsv = -1;
+    unhold(m.line);
+    m.written = true;
+    m.vdirty = false;
+    for (Req r : m.relook) {
+      r.ent_gone = true;
+      bq_[bankOf(m.line)].push_back(Acc{Acc::Look, now_, now_, m.line, r, 0, {}});
+    }
+    m.relook.clear();
+    h_.hit("dcu_fill_write_withheld");
+    maybeFree(id);
+    return;
+  }
   if (m.vdirty && !m.vread)
     h_.fail(fmt("dcu: the fill of line %llx wrote over dirty victim %llx before its read", m.line, m.vline));
   // CHECK (DI-158, MA rev 465 (b)): no pin names the line the fill writes
@@ -2365,6 +2518,8 @@ void Core::fillWrite(unsigned id) {
   w.owned = m.fown;
   w.dirty = m.fdirty;
   w.rsv = -1;
+  w.pf = m.pf;   // MA-70
+  if (m.pf) --pf_out_[bankOf(m.line)];
   // Tag-stale marking (slice 2, part 1): a queued lookup whose tag result
   // named this way would read the fill's line under its old tag.
   for (Acc &x : bq_[bankOf(m.line)])
@@ -2727,6 +2882,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   for (const Req &r : in) arrive(r, t);
   schedule();
   if (c_.victim_at >= 2) pickVictims();
+  if (pf_ && c_.pf.en) pfTick();   // MA-70 (EN, PF_CTRL[0], may clear while pf_ is held)
   // ccv_dcu_mlc_req, one a cycle (slice 2, part 2): writebacks first,
   // oldest first, each on its fill's entry (it frees a writeback buffer, so
   // lets a fill write); then misses. drop-writeback (dcu-wb-drop), the
@@ -2789,6 +2945,14 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
       to_mlc_.erase(it);
     } else if (!to_mlc_.empty() && to_mlc_.front().first + 1 < t) {
       h_.hit("dcu_mpick_pass");
+    }
+    // MA-70: a prefetch only when no miss is ready, oldest first.
+    if (!o.mlc && pf_ && !pf_mlc_.empty() && pf_mlc_.front().first + 1 < t && !pass(pf_mlc_.front().second)) {
+      o.mlc = pf_mlc_.front().second;
+      mlc_last_t_ = t;
+      mlc_last_bank_ = bankOf(o.mlc->pa);
+      pf_mlc_.pop_front();
+      h_.hit("dcu_pf_sent");
     }
   }
   // Probe acks, one a cycle, in the order their probes finished; the
@@ -3082,10 +3246,91 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   return o;
 }
 
+Pf::Counters Core::pfCounts() const {
+  Pf::Counters n = pf_base_;
+  if (pf_) {
+    const Pf::Counters &p = pf_->counters();
+    n.issued += p.issued; n.useful += p.useful; n.late += p.late;
+    n.dropped += p.dropped; n.evicted_unused += p.evicted_unused; n.replaced += p.replaced;
+  }
+  return n;
+}
+
+void Core::pfRestart() {
+  pf_base_ = pfCounts();
+  if (!c_.pf.en && !pf_) return;   // never on: nothing held
+  pf_ = std::make_unique<Pf>(c_.pf, c_.banks, unsigned(kLineBytes), unsigned(ccv::kLPageShift));
+  if (pf_out_.empty()) pf_out_.assign(c_.banks, 0);
+}
+
+uint32_t Core::cfgAccess(bool write, unsigned addr, uint32_t w) {
+  auto fld = [](uint32_t v, unsigned lo, unsigned bits) { return (v >> lo) & ((1u << bits) - 1); };
+  auto clamp = [](uint32_t v, uint32_t lo, uint32_t hi) { return std::min(std::max(v, lo), hi); };
+  PfConfig &p = c_.pf;
+  if (write) {
+    switch (addr) {
+    case 0x00:
+      p.en = fld(w, 0, 1); p.next_line = fld(w, 1, 1); p.insert_lru = fld(w, 2, 1);
+      p.throttle = fld(w, 3, 1); p.promote = fld(w, 4, 1); p.train_st = fld(w, 5, 1);
+      if (fld(w, 9, 1) && !pf_freeze_) pf_frz_ = pfCounts();
+      pf_freeze_ = fld(w, 9, 1);
+      if (fld(w, 8, 1)) {   // CLEAR: the table, the queues and the counters
+        pfRestart();   // a held prefetcher stays held: prefetches in flight still reach it
+        pf_base_ = {};
+        pf_frz_ = {};
+        return 0;
+      }
+      break;
+    case 0x01:
+      p.degree = fld(w, 0, 3);
+      p.distance = clamp(fld(w, 8, 6), 1, 63);
+      p.stride_max = clamp(fld(w, 16, 3), 1, 7);
+      p.train = clamp(fld(w, 20, 2), 1, 3);
+      p.streams = clamp(fld(w, 24, 6), 1, ccv::kDcuPfStreams);
+      break;
+    case 0x02:
+      p.inflight = clamp(fld(w, 0, 5), 0, ccv::kDcuMshrPerBank);
+      p.reserve = clamp(fld(w, 8, 5), 0, ccv::kDcuMshrPerBank);
+      p.queue = clamp(fld(w, 16, 3), 1, ccv::kDcuPfQueue);
+      break;
+    case 0x03:
+      p.epoch = 1u << fld(w, 0, 4);
+      p.acc_lo = clamp(fld(w, 8, 7), 0, 100);
+      p.acc_hi = clamp(fld(w, 16, 7), 0, 100);
+      break;
+    default:
+      return 0;   // the counters are read-only; other addresses ignore writes
+    }
+    pfRestart();
+    return 0;
+  }
+  const Pf::Counters n = pf_freeze_ ? pf_frz_ : pfCounts();
+  auto sat = [](uint64_t v) { return uint32_t(std::min<uint64_t>(v, 0xffffffffu)); };
+  unsigned lg = 0;
+  while (lg < 15 && (2u << lg) <= p.epoch) ++lg;
+  switch (addr) {
+  case 0x00:
+    return uint32_t(p.en) | uint32_t(p.next_line) << 1 | uint32_t(p.insert_lru) << 2 |
+           uint32_t(p.throttle) << 3 | uint32_t(p.promote) << 4 | uint32_t(p.train_st) << 5 |
+           uint32_t(pf_freeze_) << 9;
+  case 0x01:
+    return p.degree | p.distance << 8 | p.stride_max << 16 | p.train << 20 | p.streams << 24;
+  case 0x02: return p.inflight | p.reserve << 8 | p.queue << 16;
+  case 0x03: return lg | p.acc_lo << 8 | p.acc_hi << 16;
+  case 0x10: return sat(n.issued);
+  case 0x11: return sat(n.useful);
+  case 0x12: return sat(n.late);
+  case 0x13: return sat(n.dropped);
+  case 0x14: return sat(n.evicted_unused);
+  case 0x15: return sat(n.replaced);
+  default: return 0;
+  }
+}
+
 bool Core::busy() const {
   if (!vpend_.empty() || !wbsend_.empty() || !ontime_.empty() || !miss_.empty() || !to_mlc_.empty() ||
       !timed_.empty() || !late_.empty() || !promised_.empty() ||
-      !ent_due_.empty() || !wb_ack_due_.empty() || (ue_raised_ && !ue_sent_))
+      !ent_due_.empty() || !wb_ack_due_.empty() || (ue_raised_ && !ue_sent_) || !pf_mlc_.empty())
     return true;
   for (const auto &q : bq_)
     if (!q.empty()) return true;
@@ -3094,6 +3339,81 @@ bool Core::busy() const {
   if (!std_at_.empty() || !prb_.empty()) return true;
   return false;
 }
+
+/// MA-70: each bank idle this cycle (no access, none booked or given for
+/// the next, no lookup due then) checks its oldest prefetch candidate's tag
+/// and, absent and not in flight, takes its bank's offered miss buffer
+/// while more than the reserve are free and fewer than the cap of its
+/// prefetches are out; else the candidate is dropped (counted). The check
+/// takes the bank's access (claim), as a lookup's would.
+void Core::pfTick() {
+  Pf &p = *pf_;
+  p.tick(now_);
+  // CHECK (DI-192 (d)): a bank's prefetch count is its live prefetch entries.
+  {
+    std::vector<unsigned> live(c_.banks, 0);
+    for (const auto &m : miss_)
+      if (m.second.pf) ++live[bankOf(m.second.line)];
+    for (unsigned b = 0; b != c_.banks; ++b)
+      if (live[b] != pf_out_[b])
+        h_.fail(fmt("dcu: bank %u counts %u prefetches in flight, %u live (MA-70)", b, pf_out_[b], live[b]));
+  }
+  const auto due = ontime_.find(now_ + 1);
+  for (unsigned b = 0; b != c_.banks; ++b) {
+    uint64_t pa;
+    if (!p.head(b, pa)) continue;
+    if (bfree_[b] > now_ || go_[b].count(now_ + 1) || hold_[b].count(now_) || hold_[b].count(now_ + 1) ||
+        book_[b].count(now_) || book_[b].count(now_ + 1) || nm_.count({b, now_}))
+      continue;
+    // A demand miss waiting in the bank's queue (MissW) gets a free id
+    // before any prefetch does (DI-193 (3)): the bank issues none meanwhile.
+    if (std::any_of(bq_[b].begin(), bq_[b].end(), [](const Acc &x) { return x.k == Acc::MissW; })) continue;
+    bool next = false;
+    if (due != ontime_.end())
+      for (const Req &r : due->second) next |= bankOf(r.pa) == b;
+    if (next) continue;
+    p.pop(b);
+    claim(b);
+    h_.hit("dcu_pf_check");
+    bool inflight = wb_lines_.count(pa) != 0 || held(pa);
+    for (const auto &m : miss_) inflight |= m.second.line == pa;
+    if (find(pa) || inflight) {
+      h_.hit("dcu_pf_drop_present");
+      p.onDrop();
+      continue;
+    }
+    unsigned nfree = 0;
+    for (unsigned i = b * c_.ids; i != (b + 1) * c_.ids; ++i) nfree += unsigned(free_ids_.count(i));
+    if (!nf_[b] || nfree <= c_.pf.reserve || pf_out_[b] >= c_.pf.inflight) {
+      h_.hit("dcu_pf_drop_mshr");
+      p.onDrop();
+      continue;
+    }
+    // nm_ is keyed (bank, D2); a prefetch's D2 is its check cycle, now_,
+    // and schedule() has already run this cycle, so no demand miss of the
+    // bank takes this cycle's key after it (DI-192 (f)).
+    nm_.insert({b, now_});
+    nf_pq_ |= 1u << b;
+    // It takes the bank's offer, as startMiss does: pk_[b] never holds
+    // that id, since nfNext picks pk_ with the offer counted as in use
+    // (DI-192 (c)); nfNext moves pk_ to the offer next cycle.
+    const unsigned id = *nf_[b];
+    if (!free_ids_.erase(id)) h_.fail(fmt("dcu: miss buffer id %u offered while in use", id));
+    nf_[b].reset();
+    miss_[id] = newMiss(MK::Fill, pa, {}, {});
+    miss_[id].pf = true;
+    ++pf_out_[b];
+    MlcReq q;
+    q.id = id;
+    q.pa = pa;
+    q.op = MlcOp::Read;
+    pf_mlc_.push_back({now_, q});
+    p.onIssue();
+    h_.hit("dcu_pf_issued");
+    h_.peak("dcu_mshr_max", miss_.size());
+  }
+}
+
 
 } // namespace dcu
 } // namespace ccv

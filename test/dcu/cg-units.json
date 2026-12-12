@@ -212,6 +212,22 @@
    }
   },
   {
+   "name": "dcu_bord",
+   "module": "dcu_bord",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_bord.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_bord {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_bord"
+   }
+  },
+  {
    "name": "dcu_bstm",
    "module": "dcu_bstm",
    "files": [
@@ -242,6 +258,38 @@
     "build": "test/dcu/cg-build.sh dcu_wake {dir}",
     "run": "{dir}/tb --cg {scenario} {vcd}",
     "scope": "dcu_wake"
+   }
+  },
+  {
+   "name": "dcu_prb",
+   "module": "dcu_prb",
+   "files": [
+    "rtl/generated/ccv_params_pkg.sv",
+    "rtl/dcu/dcu_prb.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_prb {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_prb"
+   }
+  },
+  {
+   "name": "dcu_wb",
+   "module": "dcu_wb",
+   "files": [
+    "rtl/common/ccv_common_secded_fix.sv",
+    "rtl/dcu/dcu_wb.sv"
+   ],
+   "params": {},
+   "clock": "dcu_core_clk",
+   "reset": "!rst_n",
+   "bench": {
+    "build": "test/dcu/cg-build.sh dcu_wb {dir}",
+    "run": "{dir}/tb --cg {scenario} {vcd}",
+    "scope": "dcu_wb"
    }
   }
  ]

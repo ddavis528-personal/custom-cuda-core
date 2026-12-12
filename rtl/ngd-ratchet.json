@@ -53,8 +53,7 @@
       "NGD-1": 25.75
     },
     "dcu_bctl": {
-      "NGD-1": 26.81,
-      "NGD-7 sv_q_cc04h": 20.15
+      "NGD-1": 26.81
     },
     "dcu_bstd": {
       "NGD-3 fi_cc04h": 25.95
@@ -66,7 +65,6 @@
     "dcu_rarb": {
       "NGD-3 aage_cc05h": 25.35,
       "NGD-3 alate_cc05h": 25.65,
-      "NGD-3 aslot_cc05h": 25.65,
       "NGD-3 av_cc05h": 25.95
     },
     "miu_a2": {

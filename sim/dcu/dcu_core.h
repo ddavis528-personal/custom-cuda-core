@@ -36,6 +36,7 @@
 #define CCV_DCU_CORE_H
 
 #include "ccv_params.h"
+#include "dcu_pf.h"
 
 #include <algorithm>
 #include <array>
@@ -43,6 +44,7 @@
 #include <cstdint>
 #include <deque>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -80,6 +82,7 @@ struct Req {
   /// victim (reserved, or its line already written) and could not park:
   /// it looks its line up again, a miss once the fill has written.
   bool np_relook = false;
+  bool st_lead = false;  ///< a store hit's D0 lead under CCV_DCU_ST_READY: takes the bank, answers nothing (MA rev 515 (ii))
   uint64_t born_p = 0;   ///< a store hit's P, its identity in stp_ (model only)
   uint64_t seq = 0;      ///< landing order, slot order within a cycle: its age in the same-line order (MA rev 444)
 };
@@ -233,6 +236,9 @@ struct Config {
   /// CCV_DCU_UE_MERGE_INJECT: every Nth store hit's merge read a UE, core-fatal
   /// (dcu-spec slice 2; WA-24 (23), DI-95)
   unsigned ue_merge_every = 0;
+  /// CCV_DCU_UE_EVICT_INJECT: every Nth dirty victim's read a UE, core-fatal:
+  /// its writeback and its fill's write are both withheld (DI-185, MA rev 509)
+  unsigned ue_evict_every = 0;
   /// CCV_DCU_UE_FATAL_AT: the first read hit at or after this cycle is a
   /// core-fatal UE, withheld (MI-100: a read withheld after a kill began;
   /// DCU sees no kill, so the run picks a cycle past it). 0 is off.
@@ -249,7 +255,19 @@ struct Config {
   /// CCV_DCU_ORDER_SET (MA rev 446, DI-136): the RTL's same-line order
   /// compares a lead's set, not its line; on, the model blocks as the RTL
   /// would (a same-set lead of another line waits too), to price it.
+  /// MA's prefetcher (PF-62, MA-70; sim/dcu/dcu_pf.h): off, the core holds
+  /// none and calls none (DI-191: bit-exact).
+  PfConfig pf;
   bool order_set = false;
+  /// CCV_DCU_ORDER_STALE (MA, DI-186, rev 510): dcu_bord gives dcu_bctl's pick
+  /// a same-line order mask from flops, a cycle old. It only over-blocks: an
+  /// entry that left last cycle still blocks, an entry queued last cycle is
+  /// blocked by default, and a new lookup compares with last cycle's queue
+  /// and what entered it since. On, the model blocks so, to price it.
+  bool order_stale = false;
+  bool order_late = false;   ///< DI-190 option A: a lead the order compare holds takes its D0 cycle anyway (cancelled at D1 from a flop)
+  bool order_fifo = false;   ///< the RTL hit FIFO's form: only the oldest lookup or store read may go (pricing)
+  unsigned st_ready = 0;     ///< a store hit's read is ready this many cycles after landing (DI-189 (5): the RTL's 2)
   std::string brk = "none";      ///< the run's negative control (--break)
 };
 
@@ -332,6 +350,17 @@ public:
   Out cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill> &fill,
             const Ports &p, const std::optional<Probe> &prb = std::nullopt);
   bool busy() const;
+  /// CRU's config access (ccv_cru_dcu_cfg; MA-72, PF-62's register map in
+  /// MA's tab, AR 510): returns cfg_rdata (0 for a write). 0x00-0x03 are the
+  /// prefetcher's PF_CTRL, PF_SHAPE, PF_LIMITS and PF_THROTTLE, read back as
+  /// held; a write to them also clears the table and its queues (prefetches
+  /// already given a miss buffer stay in flight); 0x10-0x15 the counters
+  /// ISSUED, USEFUL, LATE, DROPPED, EVICTED_UNUSED, REPLACED, saturating at 32
+  /// bits; any other address reads 0 and ignores writes. A field written out
+  /// of its range is clamped into it. The registers' reset values are this
+  /// model's configuration (Config::pf, from CCV_DCU_PF*), so with no access
+  /// the model runs as before.
+  uint32_t cfgAccess(bool write, unsigned addr, uint32_t wdata);
 
   enum class Pipe { A, B, C };
   Pipe pipe() const { return pipe_; }
@@ -355,7 +384,7 @@ public:
 
   struct Stats {
     uint64_t lookups = 0, hits = 0, misses = 0, merged = 0, losers = 0, waited = 0,
-             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, rd_wr_cycles = 0, store_rd_wait_max = 0,
+             age_blocks = 0, wp_wrong = 0, wp_right = 0, store_def = 0, store_lead_access = 0, rd_wr_cycles = 0, store_rd_wait_max = 0,
              fill_wait = 0, fills = 0, evicts = 0, notices = 0, held_cycles = 0,
              rsp_credit_wait = 0, at_qdepth = 0, at_stdata = 0, idle = 0, ce = 0, ce_full = 0;
   };
@@ -380,6 +409,7 @@ private:
     int rsv = -1;   ///< the fill entry that chose it as victim, until its write (W)
     bool fvalid = false;   ///< dcu_bctl's fold valid bit (tracks valid; part 4's CHECK)
     uint64_t fill_t = 0;   ///< the cycle a fill (or an install) last wrote it (MA rev 447)
+    bool pf = false;       ///< a prefetch filled it, no demand used it yet (MA-70)
   };
   std::vector<Way> l1_;
   uint64_t tick_ = 0;
@@ -465,10 +495,16 @@ private:
   /// requester's landing order, MA rev 444) every entry of the bank older
   /// by landing counts, wherever it sits, and none younger; without, the
   /// entries ahead of `upto` (a probe's positional order).
+  /// The bank queue as the previous cycle began (dcu_bord's flops a cycle
+  /// later: CCV_DCU_ORDER_STALE), and as this one began.
+  std::vector<std::deque<Acc>> oprev_, osnap_;
+  mutable bool stale_hit_ = false;   ///< the last olderLook() blocked by the stale mask alone
+  bool inPrev(unsigned b, const Acc &a) const;
+  bool staleLook(unsigned b, uint64_t line, bool store, uint64_t seq) const;
   bool olderLook(unsigned b, size_t upto, uint64_t line, bool store = true, uint64_t seq = ~0ull) const;
   /// held(), less the holds of younger store reads still queued: an older
   /// lookup does not wait for a younger store (MA rev 444).
-  bool heldFor(unsigned b, uint64_t line, uint64_t seq) const;
+  bool heldFor(unsigned b, uint64_t line, uint64_t seq, bool self = false) const;
   /// An older lookup of the line that has landed and not reached its D (or
   /// is due now): a store read waits for it (MA rev 444).
   bool olderPending(uint64_t line, uint64_t seq) const;
@@ -556,11 +592,13 @@ private:
     bool fown = false, fdirty = false;
     uint64_t vline = 0;      ///< the dirty victim's line, written back at W
     bool vdirty = false, vread = false, acked = false;
+    bool vue = false;   ///< its dirty victim's read was a UE (DI-185): nothing written, nothing sent
     std::vector<Req> relook; ///< merged requests that look up again after W
     unsigned kst = 0;        ///< stores merged into the fill buffer (part 3)
     bool pcancel = false;    ///< a probe took its unlaunched writeback (part 4, AR-409)
     bool vnofree = false;    ///< its pick found no free way once (DI-43's bound then is not its)
     uint64_t vno_at = 0;     ///< the cycle its pick first found no free way (DI-158: the pin-out wait)
+    bool pf = false;         ///< a prefetch's, no demand merged yet (MA-70)
   };
   static Miss newMiss(MK k, uint64_t line, std::vector<Req> reqs, const Line &wb) {
     Miss m;
@@ -571,6 +609,17 @@ private:
     return m;
   }
   std::map<unsigned, Miss> miss_;
+  // ---- MA's prefetcher (MA-70): held only when Config::pf.en ------------
+  std::unique_ptr<Pf> pf_;
+  std::deque<std::pair<uint64_t, MlcReq>> pf_mlc_;   ///< prefetches' requests, last in the pick
+  std::vector<unsigned> pf_out_;                     ///< a bank's prefetches in flight
+  void pfTick();   ///< idle bank cycles: tag checks and miss buffers
+  template <class F> void pfCall(F f) { if (pf_) f(*pf_); }
+  Pf::Counters pf_base_{};   ///< counts of the prefetchers a config write replaced
+  Pf::Counters pf_frz_{};    ///< the counts FREEZE holds
+  bool pf_freeze_ = false;   ///< PF_CTRL[9]
+  Pf::Counters pfCounts() const;
+  void pfRestart();          ///< a config write: a new table and queues, counts kept
   std::set<unsigned> free_ids_;
   /// Miss buffer ids are offered a cycle ahead (spec DCU tab rev 110; MA-34,
   /// DCU tab rev 147: one dcu_mshr a bank, 16 entries, req_id {bank, entry}).
@@ -681,6 +730,7 @@ private:
   bool ue_raised_ = false, ue_sent_ = false;
   bool ue_at_fired_ = false;   ///< CCV_DCU_UE_FATAL_AT has fired
   uint64_t ue_merge_n_ = 0;   ///< store merge reads counted for ue_merge_every
+  uint64_t ue_evict_n_ = 0;   ///< victim reads counted for ue_evict_every
   int64_t ue_merge_ack_ = -1; ///< the fatal merge read's store ack launch, or -1
   unsigned ecc_hits_ = 0;
   /// dcu_fix (slice 1, DI-18): one rewrite in flight (its read, then its

@@ -26,8 +26,15 @@
 //   10  G + 6 the write's data on bmd: the write's access at G + 6 at the
 //             earliest, read to write 6, as dcu_fix's (DI-178 (1)(b) asks
 //             MA for CCV_DCU_GAP = 6)
-// A merge read is two cycles from the next (the tab's cadence: reads at R
-// and R + 2), as dcu_bdat holds dq two cycles (bstm_gap). A CE found by the
+// A CE's second answer (MA rev 498 (3)(v)): the park's re-read (cr, dcu_bctl's
+// flop, at the park's priority) takes the same stages with no merge (the
+// mask held off) and no write (dcu_bctl books none); its encode flop, the
+// corrected line and its fresh check bits, is dcu_rslot's dcu_bstm source
+// at G + 6, held until the next read here. Its UE and CE leave on their own
+// flops (rue: the recovered-UE path, a third answer; rce: dcu_err's count),
+// apart from a merge's.
+// A read (merge or re-read) is two cycles from the next (the tab's cadence:
+// reads at R and R + 2), as dcu_bdat holds dq two cycles (bstm_gap). A CE found by the
 // merge's read is corrected by this write and asks dcu_fix for nothing; a
 // UE's word is merged as read, and the write is withheld.
 //
@@ -38,7 +45,8 @@
 // Controls (test/dcu/cg-build.sh builds them; each must fail the bench):
 // CCV_CTL_BSTM_NOFIX (the store merged over the word as read, uncorrected)
 // and CCV_CTL_BSTM_WHOLE (the mask ignored: the store's whole line
-// written); the bench's --control close (two merge reads a cycle apart)
+// written), and CCV_CTL_BSTM_CR_MERGE (a re-read merges the RF's bytes
+// under its mask); the bench's --control close (two merge reads a cycle apart)
 // fires bstm_gap.
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
@@ -58,6 +66,8 @@ module dcu_bstm #(
   input  logic                   rst_n,
   // This bank's dcu_bctl: the merge read's access (G).
   input  logic                   mg_cc04h,
+  // This bank's dcu_bctl: a CE re-read's access (G), never with mg.
+  input  logic                   cr_cc04h,
   // This bank's dcu_bdat: the flop behind the macro (code word i at
   // [i*CW +: CW] = {check, data}), held through G + 4, and the check bits
   // recomputed from its data (code word i at [i*R +: R]).
@@ -70,7 +80,10 @@ module dcu_bstm #(
   // and the merge read's UE; to dcu_err, its CE.
   output logic [NI*CW-1:0]       bmd_cc10h,
   output logic                   mue_cc09h,
-  output logic                   mce_cc09h
+  output logic                   mce_cc09h,
+  // A re-read's UE (to dcu_bctl and dcu_err: recovery) and CE (dcu_err).
+  output logic                   rue_cc09h,
+  output logic                   rce_cc09h
 );
 
   // rst_n flopped before any use (RST-1), inverted after the flop.
@@ -82,17 +95,26 @@ module dcu_bstm #(
 
   // ---- The merge read's grant, piped to G + 4 ---------------------------------
   logic mg_q_cc05h, mg_q_cc06h, mg_q_cc07h, mg_q_cc08h;
+  logic cr_q_cc05h, cr_q_cc06h, cr_q_cc07h, cr_q_cc08h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       mg_q_cc05h <= 1'b0;
       mg_q_cc06h <= 1'b0;
       mg_q_cc07h <= 1'b0;
       mg_q_cc08h <= 1'b0;
+      cr_q_cc05h <= 1'b0;
+      cr_q_cc06h <= 1'b0;
+      cr_q_cc07h <= 1'b0;
+      cr_q_cc08h <= 1'b0;
     end else begin
       mg_q_cc05h <= mg_cc04h;
       mg_q_cc06h <= mg_q_cc05h;
       mg_q_cc07h <= mg_q_cc06h;
       mg_q_cc08h <= mg_q_cc07h;
+      cr_q_cc05h <= cr_cc04h;
+      cr_q_cc06h <= cr_q_cc05h;
+      cr_q_cc07h <= cr_q_cc06h;
+      cr_q_cc08h <= cr_q_cc07h;
     end
   end
 
@@ -112,8 +134,10 @@ module dcu_bstm #(
     for (genvar y = 0; y < K / 8; y++) begin : g_by
 `ifdef CCV_CTL_BSTM_WHOLE
       assign m_cc08h[y*8 +: 8] = 8'hff;
-`else
+`elsif CCV_CTL_BSTM_CR_MERGE
       assign m_cc08h[y*8 +: 8] = {8{rm_cc08h[i*(K/8) + y]}};
+`else
+      assign m_cc08h[y*8 +: 8] = {8{rm_cc08h[i*(K/8) + y] && !cr_q_cc08h}};
 `endif
     end
 `ifdef CCV_CTL_BSTM_NOFIX
@@ -123,19 +147,23 @@ module dcu_bstm #(
 `endif
     assign mqn_cc08h[i*K +: K] = (rd_cc08h[i*K +: K] & m_cc08h) | (c_cc08h & ~m_cc08h);
   end
-  wire mq_en_cc08h = mg_q_cc08h;
+  wire mq_en_cc08h = mg_q_cc08h || cr_q_cc08h;
   logic [WD-1:0] mq_q_cc09h;
   always_ff @(posedge dcu_core_clk) begin
     if (mq_en_cc08h) mq_q_cc09h <= mqn_cc08h;
   end
-  logic mv_q_cc09h, mue_q_cc09h, mce_q_cc09h;
+  logic mv_q_cc09h, mue_q_cc09h, mce_q_cc09h, rue_q_cc09h, rce_q_cc09h;
   always_ff @(posedge dcu_core_clk) begin
-    mv_q_cc09h  <= !rst_r01h && mg_q_cc08h;
+    mv_q_cc09h  <= !rst_r01h && (mg_q_cc08h || cr_q_cc08h);
     mue_q_cc09h <= !rst_r01h && mg_q_cc08h && |ded_cc08h;
     mce_q_cc09h <= !rst_r01h && mg_q_cc08h && |sec_cc08h && !(|ded_cc08h);
+    rue_q_cc09h <= !rst_r01h && cr_q_cc08h && |ded_cc08h;
+    rce_q_cc09h <= !rst_r01h && cr_q_cc08h && |sec_cc08h && !(|ded_cc08h);
   end
   assign mue_cc09h = mue_q_cc09h;
   assign mce_cc09h = mce_q_cc09h;
+  assign rue_cc09h = rue_q_cc09h;
+  assign rce_cc09h = rce_q_cc09h;
 
   // ---- G + 5: encode; the write's data, flopped --------------------------------
   logic [NI*CW-1:0] wqn_cc09h;
@@ -153,8 +181,10 @@ module dcu_bstm #(
   end
   assign bmd_cc10h = wq_q_cc10h;
 
-  // A merge read two cycles from the next at least: dcu_bdat holds dq two.
-  `CCV_ASSERT(bstm_gap, !(mg_cc04h && mg_q_cc05h))
+  // A read two cycles from the next at least: dcu_bdat holds dq two. A
+  // re-read is never a merge.
+  `CCV_ASSERT(bstm_gap, !((mg_cc04h || cr_cc04h) && (mg_q_cc05h || cr_q_cc05h)))
+  `CCV_ASSERT(bstm_one, !(mg_cc04h && cr_cc04h))
 endmodule
 `undef CCV_CLK
 `undef CCV_RST

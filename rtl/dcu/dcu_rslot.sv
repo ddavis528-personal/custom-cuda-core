@@ -4,20 +4,26 @@
 //       specs, DCU tab, rev 216: the module partition's dcu_rslot row, the
 //       hit pipeline's H+6 (D4) and H+7 (D5) rows, the fill path's F+3 and
 //       F+4 rows, "Answer slots" (the route grows from 8:1 to 12:1), and the
-//       port NGD budget rows D1 and D2).
+//       port NGD budget rows D1 and D2); MA rev 498 on DI-178, (3)(v): the
+//       route gains a dcu_bstm source, 20:1).
 //
 // One instance per slot of ccv_dcu_miu_rsp (CCV_DCACHE_LOOKUPS, 4). At D4
 // the slot's valid launches from dcu_rarb's flop, with lead_req_id (also
 // dcu_rarb's); here, in the same cycle, the slot's source, one hot from
-// dcu_rarb's flop (the 8 banks, then the 4 fill buffers), routes into the
-// payload flops, which launch at D5:
+// dcu_rarb's flop (the 8 banks, the 4 fill buffers, then the 8 banks'
+// dcu_bstm), routes into the payload flops, which launch at D5:
 //
 //   a bank:         read_data and check_bits from dcu_bdat's flop behind the
 //                   macro (8 code words, {check, data} each: the stored check
 //                   bits, so MIU's R2 finds what the array holds), hit 1,
 //                   mlc_miss 0;
 //   a fill buffer:  its line and its encoded check bits (dcu_fill's flops),
-//                   hit 0, mlc_miss the fill's (ccv_mlc_dcu_rsp.miss).
+//                   hit 0, mlc_miss the fill's (ccv_mlc_dcu_rsp.miss);
+//   a bank's dcu_bstm: a CE's second answer (MA rev 498 (3)(v)): the park's
+//                   re-read passes dcu_bstm's correct stage with no merge and
+//                   no write, and its encode flop (bmd, {check, data} a word,
+//                   the corrected line and its fresh check bits) routes here,
+//                   hit 1, mlc_miss 0.
 //
 // req_id is the answer's, dcu_rarb's lead_req_id a cycle on. ownership_granted
 // is 0 here for now. MA rev 458 sets it to 1 iff an exclusive request (an
@@ -35,14 +41,16 @@
 // reset are ungated, within the allowance.
 //
 // Depth: the source's fanout over the 1,105 routed bits (five inverter
-// stages by the fanout rule, RA-33) and the 12:1 AND-OR (four): about 9 NGD
+// stages by the fanout rule, RA-33) and the 20:1 AND-OR (five): about 10 NGD
 // from dcu_rarb's and dcu_bdat's flops (port budget rows D1, D2).
 //
 // Stage tags: D4 is 06 (the route, from the flops of D3's decision and the
 // bank read's flop behind the macro, both 06 here), the payload 07.
 //
-// Control (build): CCV_CTL_RSLOT_NO_LEAD, the payload gated on its own
-// valid's flop of a cycle late (the lead dropped): the bench must fail.
+// Controls (build): CCV_CTL_RSLOT_NO_LEAD, the payload gated on its own
+// valid's flop of a cycle late (the lead dropped), and CCV_CTL_RSLOT_BSTM_RAW,
+// a dcu_bstm source routed from its bank's flop behind the macro (the line
+// as read, uncorrected): the bench must fail both.
 //
 // test/dcu/rslot_tb.cpp holds this module to a value model of the DCU
 // model's response fields (sim/dcu/dcu_block.cpp, the rsp send).
@@ -60,14 +68,15 @@ module dcu_rslot #(
   localparam int R     = $clog2(KW + $clog2(KW) + 1) + 1,             // check bits a word, 9
   localparam int CWD   = KW + R,                                      // a stored code word, 137
   localparam int CW    = NW * R,                                      // check bits a line, 72
-  localparam int NSRC  = NBK + NFB                                    // 12
+  localparam int NSRC  = NBK + NFB + NBK                              // 20
 ) (
   input  logic                   dcu_core_clk,
   input  logic                   rst_n,
   // dcu_rarb, D3: this slot may carry an answer next cycle (its flops).
   input  logic                   sl_cc05h,
-  // dcu_rarb, D4: the slot's valid and its source, one hot (banks, then
-  // fill buffers), and the answer's req_id (its lead_req_id).
+  // dcu_rarb, D4: the slot's valid and its source, one hot (banks, fill
+  // buffers, then the banks' dcu_bstm), and the answer's req_id (its
+  // lead_req_id).
   input  logic                   sv_cc06h,
   input  logic [NSRC-1:0]        ssel_cc06h,
   input  logic [WI-1:0]          srid_cc06h,
@@ -79,6 +88,9 @@ module dcu_rslot #(
   input  logic [NFB*LB-1:0]      fdata_cc06h,
   input  logic [NFB*CW-1:0]      fchk_cc06h,
   input  logic [NFB-1:0]         fmiss_cc06h,
+  // dcu_bstm, per bank: its encode flop (bmd), word i at [i*CWD +: CWD] =
+  // {check, data}, a CE re-read's corrected line.
+  input  logic [NBK*NW*CWD-1:0]  mq_cc06h,
   // ccv_dcu_miu_rsp's payload for this slot, D5.
   output logic [WI-1:0]          req_id_cc07h,
   output logic [LB-1:0]          read_data_cc07h,
@@ -127,6 +139,22 @@ module dcu_rslot #(
       rdat_cc06h  = rdat_cc06h | ({LB{ssel_cc06h[NBK + f]}} & fdata_cc06h[f*LB +: LB]);
       rchk_cc06h  = rchk_cc06h | ({CW{ssel_cc06h[NBK + f]}} & fchk_cc06h[f*CW +: CW]);
       rmiss_cc06h = rmiss_cc06h | (ssel_cc06h[NBK + f] & fmiss_cc06h[f]);
+    end
+    for (int b = 0; b < NBK; b++) begin
+      for (int w = 0; w < NW; w++) begin
+`ifdef CCV_CTL_RSLOT_BSTM_RAW
+        rdat_cc06h[w*KW +: KW] = rdat_cc06h[w*KW +: KW] |
+            ({KW{ssel_cc06h[NBK + NFB + b]}} & bq_cc06h[(b*NW + w)*CWD +: KW]);
+        rchk_cc06h[w*R +: R] = rchk_cc06h[w*R +: R] |
+            ({R{ssel_cc06h[NBK + NFB + b]}} & bq_cc06h[(b*NW + w)*CWD + KW +: R]);
+`else
+        rdat_cc06h[w*KW +: KW] = rdat_cc06h[w*KW +: KW] |
+            ({KW{ssel_cc06h[NBK + NFB + b]}} & mq_cc06h[(b*NW + w)*CWD +: KW]);
+        rchk_cc06h[w*R +: R] = rchk_cc06h[w*R +: R] |
+            ({R{ssel_cc06h[NBK + NFB + b]}} & mq_cc06h[(b*NW + w)*CWD + KW +: R]);
+`endif
+      end
+      rhit_cc06h = rhit_cc06h | ssel_cc06h[NBK + NFB + b];
     end
   end
 
