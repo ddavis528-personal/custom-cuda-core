@@ -61,7 +61,9 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    7beb248fb is on release (old lint shows 4 false findings). Control build dcu_pf_st_rfwd.
    MA rev 546: refuse rule accepted. MA rev 547: backlog 2 refused; SEQ_TRIGS param (>=4) BUILT
    (pst c0f4c8968, nx 6829a1116; DI-218). Default 4 vs 8 and FIRST wait on MA's grid: set
-   SEQ_TRIGS default then (one line + cg-units/bench default PF_SEQ_TRIGS).
+   MA rev 549: SEQ_TRIGS 4 final; FIRST_MUL 2 BUILT in pf_st (pst dc2fd3998, fm1 control; DI-219).
+   TODO when MA's 2a245cef1 lands on claude/miu-dcu-microarch-spec-664pgr: merge, add
+   CCV_DCU_PF_SEQ_TRIGS (4) + CCV_DCU_PF_FIRST_MUL (2) in dcu_block.cpp beside TRIG_DELAY, S1 re-run, DI row.
    Write "by":"MA" only where MA's row says to.
    NEXT: btag/mshr pf bits; bctl offer at G.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
@@ -171,7 +173,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-218 (.411661, rev 266; MA tab rev 547 read; DI-217 .410497, pf_st bypass decls for MA; IN tab rev 32 read, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
+DI tab last row DI-219 (.412639, rev 267; MA tab rev 549 read; DI-218 .411661, DI-217 .410497, pf_st bypass decls for MA; IN tab rev 32 read, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
