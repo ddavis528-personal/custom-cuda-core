@@ -33,7 +33,7 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Merged-tree numbers came from $S/wt-mb (oi-merged-b = pf55 + SWEEP-7 + oa640 + rau fix).
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Next OI id OI-372. OI tab rev 567.
+   Next OI id OI-373. OI tab rev 568.
 8. OA 652 = OI-371 option (b), BUILT in $S/wt-ti786 (oi-ti786): 0ff3c04c2 + b894516dd + b24b4c9b9.
    Model: restore branch steps rr_rename_ back when share_reg_ nonzero (inject_no_rr_stepback control,
    settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
@@ -42,6 +42,9 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Model suite PASS. RH PRICED (b24b4c9b9, 73 kernels): +0.000% def and half, 0 changed, 0 violations
    (restores on 4 kernels def / 3 half; skel doesn't print the step-back counter). TODO after the pf55
    gate: check-ngd + check-cg --unit ooe_go (caps pl 27.3, ha 28.1); then OI-372 to OA with price + NGD/CG.
+   OA-653 signed it; c9343941e adds coverage event restore_stepback (block hits it). Measured on scratch
+   $S/wt-sbcov (oi-sbcov, never push): streamw32 PF on 28/32 clean (control CHECK OI-80), provswap 1.
+   OI-372 (rev 568) to TI, notified: declare bin + check-kernel rows. Still owe OA ooe_go NGD/CG in push row.
    streamw32 CHECK stays known-open until it lands.
 7. OI-369 (rev 565, answers TI-786): DONE locally e9457018d ($S/wt-ti786, oi-ti786 off 73244d3fc;
    model PASS, both controls caught; the due-epoch control is caught by the case's epoch compare,
@@ -90,4 +93,4 @@ TI-785 notes OOE V-64 restore-allocate 6-8 > 5 under CCV_RAU_CONCURRENT (OA 605 
 
 ## Register bookmarks
 OA 652, TI 776, AR 513, MA 537, DA 144, RA 213, MI 216, DI 245, WA 161, OI 566, WI 112, RI 138,
-SW 25, IN 26, PI 41 (IN tab a6dde2ca-33a6).
+SW 25, IN 26, PI 41, OA 654 (IN tab a6dde2ca-33a6).
