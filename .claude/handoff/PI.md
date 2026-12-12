@@ -165,10 +165,12 @@ s+3, and the event list is round 2's.
    run-formal.sh}; docs/pca-rtl-partition.md "As built". run-rtl: random
    PASS with 8 bins, 32 model traces (pca-test --div-trace), control ahead,
    mutants NO_CLEAR and DROP_KEEPS_CREDIT. check-cg and check-ngd pass on the
-   unit (13.6/9.0/11.4). run-formal: 11 PDR proofs at full params, 3
-   controls, 5 reach witnesses (the reset flops start in reset by setattr
-   init; the shadow decides in pca_div's stage, so the invariant is plain
-   equality). Model: 55 tests (R10 kill tests, divOpen/deadMask/mapPlace,
+   unit (13.6/9.0/11.2, Yosys 0.71). run-formal: 9 PDR proofs at full
+   params, 3 controls, 5 reach witnesses, on Yosys 0.71/ccv_slang (free
+   inputs are top ports, since slang ignores (* anyseq *) on a variable; a
+   target must name an existing assertion; a constant-folded one goes to
+   dprove; the reset flops start in reset by setattr init; the shadow
+   decides in pca_div's stage, so the invariant is plain equality). Model: 55 tests (R10 kill tests, divOpen/deadMask/mapPlace,
    the trace writer). Next: PI-20 to IN (a gate section for run-rtl.sh;
    map rtl/pca and test/pca in gate-scope). Then pca_eng (Q10 flop deltas;
    Q12 assertions, mutant CCV_MUT_ECC_FIX_LATE; Q3's bmc-depth comment;
@@ -193,16 +195,11 @@ s+3, and the event list is round 2's.
      75.0/75.0%, random 100%.
    - Q9: SRAM addr in-side 12.9, out-side 12.1 (estimate 11); RF addr 8.7,
      rdata launch 15.2.
-2. COMB + restore-bound patch (scratchpad pca-comb-and-bound.patch; also
-   /home/user/pca-try/pca-comb-and-bound.patch.keep). Its prerequisites,
-   TI's 0691569a (COMB; TI-781) and 7e7f3da5 (kPcaRestoreBound; TI-777),
-   are in since SWEEP-7, but the patch no longer applies (pca_block.cpp,
-   pca_core.h, pca_test.cpp, pca_stats.py moved): redo it by hand on the
-   current tree, then unit tests, check-pca-unit, run-stats, gate-push,
-   its own push (it scopes to skel/kernel).
-   Scratch M0 at COMB in pca-m0 (a66ce6a5 + 0691569a, never pushed): all
-   pass, 237 restores v2c 37/39, c2d 41/115. pca-m0 also carries the R3
-   trial in pca_core.cpp (backup: scratchpad pca_core.cpp.pre-r3).
+2. COMB + restore-bound: done as 67b7c4e8 (in the same push as pca_div).
+   pca_stats.py now counts restore_bank_turn for a restore a ue stops
+   between two reads (the next row's waits up to the ue being known; the
+   model counted it, the script saw only reads). check-pca-stats PASS
+   (48 runs, 3 controls). pca-comb is scratch; remove when convenient.
 3. Watch IN: run-stats.sh in the gate (re:IN-21), and the SECDED proof
    e93106e7 via a SWEEP (PI-8 (6)).
 4. pca-try is never committed from. Kill ack worst 7 in stats, 14 in the
