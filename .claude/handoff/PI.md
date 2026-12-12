@@ -173,8 +173,8 @@ s+3, and the event list is round 2's.
    accepted, put the bmc-depth reachability argument as a comment beside
    the depth in the PCA formal harness; Q12's stronger assertion accepted;
    Q9 accepted. Next: pca_div, then pca_eng, with Q8, Q10, Q11; WA writes
-   the partition section after. Before pca_div: PI-18 (draft scratchpad
-   pi18.txt): fet_pca_mig's no-flop end needs CCV_CREDIT_DEPTH slots, not
+   the partition section after. Before pca_div: PI-18 (PI rev 37, Needs WA,
+   notice sent; PI recommends B at 1; kernels hold at most 1 state): fet_pca_mig's no-flop end needs CCV_CREDIT_DEPTH slots, not
    one staging register (options A: 4 slots, B: credits_param 1-2), and
    Q8's copy semantics. Scratch worktree /home/user/pca-dq (never commit)
    carries a held-state counter (CCV_PCA_DIVQ=1). Then, in WA's order: pca_div (Q8 copy agreement as a proved
@@ -222,5 +222,5 @@ s+3, and the event list is round 2's.
   RI). Notices sent to WA and RI.
 - Branch tip 958e5a34 (pushed).
 - Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 771, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 151, RA 213, RI 137, WI 93, PI 36,
+  MA 500, MI 206, DI 223, DA 142, WA 151, RA 213, RI 137, WI 93, PI 37,
   SW 21, IN 17.
