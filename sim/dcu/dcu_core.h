@@ -258,6 +258,13 @@ struct Config {
   /// MA's prefetcher (PF-62, MA-70; sim/dcu/dcu_pf.h): off, the core holds
   /// none and calls none (DI-191: bit-exact).
   PfConfig pf;
+  /// CCV_DCU_PF_TRAIN_RATE / _FIFO (DI, the RTL's form to price): 0 trains
+  /// at once, as MA's model does; N trains at most N a cycle, each from a
+  /// flopped copy pf_train_lat cycles late (MA-70 (5): 1), through a FIFO
+  /// of pf_train_fifo events whose newest is dropped when full.
+  unsigned pf_train_rate = 0;
+  unsigned pf_train_lat = 1;
+  unsigned pf_train_fifo = 8;
   bool order_set = false;
   /// CCV_DCU_ORDER_STALE (MA, DI-186, rev 510): dcu_bord gives dcu_bctl's pick
   /// a same-line order mask from flops, a cycle old. It only over-blocks: an
@@ -621,6 +628,10 @@ private:
   bool pf_freeze_ = false;   ///< PF_CTRL[9]
   Pf::Counters pfCounts() const;
   void pfRestart();          ///< a config write: a new table and queues, counts kept
+  struct PfTrain { uint64_t t, pa; bool use, late; };
+  std::deque<PfTrain> pf_tq_;   ///< trains waiting (pf_train_rate)
+  void pfTrain(uint64_t pa, bool use, bool late);
+  void pfTrainDrain();
   std::set<unsigned> free_ids_;
   /// Miss buffer ids are offered a cycle ahead (spec DCU tab rev 110; MA-34,
   /// DCU tab rev 147: one dcu_mshr a bank, 16 entries, req_id {bank, entry}).

@@ -1145,7 +1145,7 @@ void Core::serveLook(const Req &r, uint64_t born) {
   if (w->pf) {   // MA-70: a demand's first use of a prefetched line
     w->pf = false;
     h_.hit("dcu_pf_useful");
-    pf_->onUse(now_, r.pa, false, [this](uint64_t a) { return bankOf(a); });
+    pfTrain(r.pa, true, false);
   }
   if (!miss_.empty()) h_.hit("hit_under_miss");
   Rsp s = rspFor(r);
@@ -2079,7 +2079,7 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
         if (c_.brk != "dcu-pf-late-keeps-count")   // the control (DI-192 (d))
           --pf_out_[bankOf(r.pa)];   // a demand miss now: no longer the bank's prefetch
         h_.hit("dcu_pf_late");
-        pf_->onUse(now_, r.pa, true, [this](uint64_t a) { return bankOf(a); });
+        pfTrain(r.pa, true, true);
         if (c_.pf.promote)   // MA-70: a demand's merge lifts a queued prefetch to the miss queue
           for (auto q = pf_mlc_.begin(); q != pf_mlc_.end(); ++q)
             if (q->second.id == m.first) {
@@ -2130,7 +2130,7 @@ bool Core::startMiss(const Req &r, uint64_t d2, unsigned, const char **why) {   
   ++st_.misses;
   h_.peak("dcu_mshr_max", miss_.size() + 1);
   if (r.op != Op::Store || c_.pf.train_st)
-    pfCall([&](Pf &p) { p.onMiss(now_, r.pa, [this](uint64_t a) { return bankOf(a); }); });
+    pfTrain(r.pa, false, false);
   if (r.op == Op::Read) {
     miss_[id] = newMiss(MK::Fill, r.pa, {r}, {});
     mlcReq(MlcOp::Read, r.pa, nullptr, id, r.tid, d2);
@@ -2886,6 +2886,7 @@ Out Core::cycle(uint64_t t, const std::vector<Req> &in, const std::optional<Fill
   for (const Req &r : in) arrive(r, t);
   schedule();
   if (c_.victim_at >= 2) pickVictims();
+  pfTrainDrain();
   if (pf_ && c_.pf.en) pfTick();   // MA-70 (EN, PF_CTRL[0], may clear while pf_ is held)
   // ccv_dcu_mlc_req, one a cycle (slice 2, part 2): writebacks first,
   // oldest first, each on its fill's entry (it frees a writeback buffer, so
@@ -3269,7 +3270,36 @@ Pf::Counters Core::pfCounts() const {
   return n;
 }
 
+void Core::pfTrain(uint64_t pa, bool use, bool late) {
+  if (!pf_) return;
+  auto bk = [this](uint64_t a) { return bankOf(a); };
+  if (!c_.pf_train_rate) {
+    if (use) pf_->onUse(now_, pa, late, bk);
+    else pf_->onMiss(now_, pa, bk);
+    return;
+  }
+  if (pf_tq_.size() >= c_.pf_train_fifo) {
+    h_.hit(use ? "dcu_pf_train_drop_use" : "dcu_pf_train_drop_miss");
+    return;
+  }
+  pf_tq_.push_back({now_, pa, use, late});
+}
+
+void Core::pfTrainDrain() {
+  if (!pf_) { pf_tq_.clear(); return; }
+  auto bk = [this](uint64_t a) { return bankOf(a); };
+  if (!c_.pf_train_rate) return;
+  h_.peak("dcu_pf_train_q_max", pf_tq_.size());
+  for (unsigned k = 0; k != c_.pf_train_rate && !pf_tq_.empty() && pf_tq_.front().t + c_.pf_train_lat <= now_; ++k) {
+    const PfTrain x = pf_tq_.front();
+    pf_tq_.pop_front();
+    if (x.use) pf_->onUse(now_, x.pa, x.late, bk);
+    else pf_->onMiss(now_, x.pa, bk);
+  }
+}
+
 void Core::pfRestart() {
+  pf_tq_.clear();
   pf_base_ = pfCounts();
   if (!c_.pf.en && !pf_) return;   // never on: nothing held
   pf_ = std::make_unique<Pf>(c_.pf, c_.banks, unsigned(kLineBytes), unsigned(ccv::kLPageShift));
