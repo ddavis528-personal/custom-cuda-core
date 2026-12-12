@@ -64,7 +64,7 @@
 #     and freelag (a free in the count a cycle on, not two: MI-105); and
 #     miu_rec_r8, the same bench at 8 records, where every reservation can
 #     be out (at CCV_MIU_MEMOPS_INFLIGHT over the MQ's 40 entries it cannot
-#     while a record holds its entry), and miu_rec_nr80, the same bench
+#     while a record holds its entry), and miu_rec_80, the same bench
 #     at the design point, 80 records (MA on MI-194; the controls at 8
 #     records stand for both sizes),
 #   miu_lead: test/miu/lead_tb.cpp, A1 leaders, set index and the every-bank
@@ -261,7 +261,7 @@ control miu_rec ldkeep
 control miu_rec presel
 control miu_rec freelag
 bench miu_rec_r8 test/miu/cg-build.sh miu_rec_r8 "$B/miu_rec_r8" -- "$B/miu_rec_r8/tb"
-bench miu_rec_nr80 test/miu/cg-build.sh miu_rec_nr80 "$B/miu_rec_nr80" -- "$B/miu_rec_nr80/tb"
+bench miu_rec_80 test/miu/cg-build.sh miu_rec_80 "$B/miu_rec_80" -- "$B/miu_rec_80/tb"
 control miu_tlb pl0
 bench miu_a2 test/miu/cg-build.sh miu_a2 "$B/miu_a2" -- "$B/miu_a2/tb"
 control miu_a2 carry
