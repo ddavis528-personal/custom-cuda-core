@@ -89,29 +89,21 @@ module fv_clk_gate #(
   );
 
   // -- the clock, and the previous step of everything ----------------------
+  // Every step's flops are test/formal/fv_gclk.v's (read_slang has no
+  // $global_clock).
   logic started;
-  initial started = 1'b0;
+  fv_gclk_q0 u_started (.d(1'b1), .q(started));
   logic clk_p, gclk_p, gated_p, rst_n_p, q_p, s_p, w_p, o_p, te_p, v_p;
-  always @($global_clock) begin
-    started <= 1'b1;
-    clk_p   <= clk;
-    gclk_p  <= gclk;
-    gated_p <= gated;
-    rst_n_p <= rst_n;
-    q_p     <= quiesced;
-    s_p     <= stalled;
-    w_p     <= wake;
-    o_p     <= cg_override;
-    te_p    <= te;
-    v_p     <= valid;
-  end
+  fv_gclk_q u_prev [9:0] (
+    .d({clk,   gclk,   gated,   rst_n,   quiesced, stalled, wake, cg_override, te,   valid}),
+    .q({clk_p, gclk_p, gated_p, rst_n_p, q_p,      s_p,     w_p,  o_p,         te_p, v_p}));
   wire rose = started && clk && !clk_p;
   wire fell = started && !clk && clk_p;
   // Each phase lasts one step or two, freely: with a clock that toggled on
   // every step, nothing could ever change MID-phase, and the glitch an AND
   // gate makes would be unrepresentable rather than absent.
   logic held_p;
-  always @($global_clock) held_p <= started && (clk == clk_p);
+  fv_gclk_q u_held (.d(started && (clk == clk_p)), .q(held_p));
   always @* if (started) assume (!(clk == clk_p && held_p));
 
 `ifndef FV_ASYNC
@@ -121,10 +113,7 @@ module fv_clk_gate #(
             wake == w_p && cg_override == o_p && te == te_p && valid == v_p);
 `ifdef FV_EPISODE
   logic [HW-1:0] hq_p, hs_p;
-  always @($global_clock) begin
-    hq_p <= hyst_q;
-    hs_p <= hyst_s;
-  end
+  fv_gclk_q u_hyst [2*HW-1:0] (.d({hyst_q, hyst_s}), .q({hq_p, hs_p}));
   always @* if (started && !rose) assume (hyst_q == hq_p && hyst_s == hs_p);
 `endif
 `endif

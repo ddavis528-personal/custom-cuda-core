@@ -3,6 +3,7 @@
 # build generates.
 #
 #   tools/make-release.sh [--branch=release] [--push] [--allow-unmerged=<b>,...]
+#                         [--fetched=<file>]
 #
 # The development branch keeps generated files out of git on purpose: each has
 # one source of truth in the repo, and a stale checked-in copy is a second
@@ -35,12 +36,16 @@ R=$(pwd)
 BRANCH=release
 PUSH=0
 ALLOW=""
+FETCHED=""
 for a in "$@"; do
   case "$a" in
     --branch=*) BRANCH=${a#--branch=} ;;
     --push)     PUSH=1 ;;
     --allow-unmerged=*) ALLOW=${a#--allow-unmerged=} ;;
-    *) echo "usage: $0 [--branch=<name>] [--push] [--allow-unmerged=<b>,...]" >&2; exit 2 ;;
+    # The tips the integrator's sweep fetched (daily-sweep.sh --integrator):
+    # a branch pushed since then is left to the next sweep (SW-6).
+    --fetched=*) FETCHED=${a#--fetched=} ;;
+    *) echo "usage: $0 [--branch=<name>] [--push] [--allow-unmerged=<b>,...] [--fetched=<file>]" >&2; exit 2 ;;
   esac
 done
 # A long run never runs under its caller (tools/detach.sh; DA, 2026-11-13):
@@ -50,6 +55,8 @@ done
 MAXFILE=$((5 * 1024 * 1024))       # no single artifact above 5 MB
 MAXTOTAL=$((25 * 1024 * 1024))     # nor all of release/ above 25 MB
 
+ME=make-release
+. "$(dirname "$0")/push-lib.sh"
 die() { echo "make-release: $*" >&2; exit 1; }
 
 [ -z "$(git status --porcelain --untracked-files=no)" ] ||
@@ -69,19 +76,11 @@ git rev-parse -q --verify "refs/tags/$TAG" >/dev/null &&
 # remote branch with a commit this one lacks refuses it, by name and count;
 # merge them first. --allow-unmerged=<branch>,... names one left out on purpose.
 git fetch -q origin 2>/dev/null || die "cannot fetch origin to check its branches"
-UNMERGED=""
-for rb in $(git for-each-ref --format='%(refname:short)' refs/remotes/origin); do
-  b=${rb#origin/}
-  # gate-scratch/*: unverified commits and exports in transit, which the
-  # sweep never merges (OI-102; DA, 2026-11-01), so they never block one
-  # (OA, 2026-11-03).
-  case "$b" in HEAD|origin|"$BRANCH"|gate-scratch/*) continue ;; esac
-  case ",$ALLOW," in *",$b,"*) continue ;; esac
-  n=$(git rev-list --count "HEAD..$rb")
-  [ "$n" -gt 0 ] && UNMERGED="$UNMERGED $b($n)"
-done
-[ -z "$UNMERGED" ] ||
-  die "branches with commits this one lacks:$UNMERGED -- merge them (or --allow-unmerged=<branch>,...)"
+[ -z "$FETCHED" ] || [ -f "$FETCHED" ] || die "--fetched=$FETCHED: no such file"
+release_branches "$BRANCH" "$ALLOW" "$FETCHED"
+[ -z "$RB_MOVED" ] || echo "make-release: moved since the sweep's fetch, left to the next sweep:$RB_MOVED"
+[ -z "$RB_UNMERGED" ] ||
+  die "branches with commits this one lacks:$RB_UNMERGED -- merge them (or --allow-unmerged=<branch>,...)"
 
 # -- 1. the gate, on exactly this commit -----------------------------------
 echo "make-release: running the gate on $SRCBRANCH@$SHA7"

@@ -13,7 +13,9 @@ The rules are docs/rtl-coding-style.md, "Local clock gating":
         clocked every cycle, it changes in at least CCV_DCGE_MIN_PCT of
         non-reset cycles in every scenario: a gate would save it little.
   CG-2  enable depth: every clock gate's enable cone is at most
-        CCV_NGD_CG_EN NGD, and so is every explicit ICG's.
+        CCV_NGD_CG_EN NGD, and so is every explicit ICG's. A synchronous
+        reset that overrides the enable is part of it, OR'd in, since a
+        gated flop sees its reset only through its gate (Daniel, 2026-12-07).
   CG-3  DCGE: every clock gate changes value in at least CCV_DCGE_MIN_PCT
         of the cycles its clock is enabled, in each of the idle, medium and
         high scenarios. A scenario that never enables the gate passes.
@@ -211,7 +213,33 @@ RPT = "ccv_common_rpt"
 # NGD-7) is merged back into its original otherwise, as a real flow merges
 # one not marked to be preserved. Every flow here and in check-ngd reads the
 # RTL this way, so all count the same flops.
-KEEP_FLOPS = ["proc", "setattr -set keep 1 a:keep %ci1 t:$*dff* %i"]
+# read_slang reads a register array that is reset and then enabled as a
+# memory, and memory_map's flops carry none of its attributes: a (* keep *)
+# array (dcu_rarb's atk_q_cc06h, its copy atkk_q_cc06h) is mapped to flops
+# here, before anything can merge them, and its flops kept.
+KEEP_FLOPS = ["proc", "memory_collect a:keep", "select -set ccv_ff t:$*dff*",
+              "memory_map t:$mem_v2 a:keep %i", "setattr -set keep 1 t:$*dff* @ccv_ff %d",
+              "setattr -set keep 1 a:keep %ci1 t:$*dff* %i"]
+# Synthesis to generic gates, the measurements' own ABC mapping after it
+# (check-ngd's map to ngd.genlib, check-cg's enable depths). -noabc: from
+# Yosys 0.38 synth ends in a full area-oriented abc where it ran abc -fast,
+# and what that pass restructures (a carry chain rippled: a 9-bit add 14.0
+# NGD where 0.33's flow read 9.82) the delay mapping after it cannot undo;
+# without it 0.71 reads 9.82 again, a 16-bit compare 7.86 (0.33: 8.36).
+# synth's own script, in three parts, for one change in its coarse part:
+# memory -nordff. memory_dff merges a register into a memory's read port
+# (an address flop, or the flop a read lands in), and memory_map then
+# builds a new one with the enable folded into its D as a mux whose hold
+# leg reads the original flop: an ungated copy of a gated register, which
+# the RTL never had (dcu_bctl's qa_q_cc04h read at qh_q_cc04h, read_slang
+# reading the reset-then-enabled array as a memory). Without it the read
+# stays combinational and every flop is the RTL's.
+SYNTH = "; ".join([
+    "synth -flatten -noabc -top %s -run :coarse",
+    "proc", "check", "flatten", "opt_expr", "check", "opt_clean",
+    "opt -nodffe -nosdff", "fsm", "opt", "wreduce", "peepopt", "opt_clean",
+    "alumacc", "share", "opt", "memory -nomap -nordff", "opt_clean",
+    "synth -noabc -run fine:"])
 RPT_CONTROL = ("valid_q", "wake_q", "credit_q", "stall_q", "rst_n_q")
 RPT_BOUNDARY = ("bnd_lead_q",)
 
@@ -219,6 +247,10 @@ _spec = importlib.util.spec_from_file_location(
     "lint_rtl", os.path.join(ROOT, "tools", "lint-rtl.py"))
 lint = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(lint)
+_sspec = importlib.util.spec_from_file_location(
+    "ccv_slang", os.path.join(ROOT, "tools", "ccv_slang.py"))
+slang = importlib.util.module_from_spec(_sspec)
+_sspec.loader.exec_module(slang)
 _lspec = importlib.util.spec_from_file_location(
     "ccv_links", os.path.join(ROOT, "tools", "ccv_links.py"))
 links = importlib.util.module_from_spec(_lspec)
@@ -488,6 +520,13 @@ SYNTH_CACHE = os.path.join(ROOT, "build", "synth-cache")
 _YOSYS_VERSION = []
 
 
+# Each way a Yosys read names an include directory, for the cache key's
+# selftest (20b): read_verilog's, and read_slang's four.
+READ_FORMS = ["read_verilog -sv -Iinc", "read_slang -I inc",
+              "read_slang --include-directory inc", "read_slang --include-directory=inc",
+              "read_slang +incdir+inc"]
+
+
 def synth_key(cmds, root, version, shim=None):
     """The cache key of Yosys `cmds` run in `root`: the script, Yosys's
     version, and every file it reads (named on it, or in an -I directory),
@@ -500,14 +539,38 @@ def synth_key(cmds, root, version, shim=None):
     paths = set()
     if shim:
         paths.add(shim)
+
+    def add_dir(d):
+        d = os.path.join(root, d)
+        if os.path.isdir(d):
+            paths.update(os.path.join(d, f) for f in os.listdir(d)
+                         if os.path.isfile(os.path.join(d, f)))
+
     for c in cmds:
-        for t in c.split():
-            if t.startswith("-I") and os.path.isdir(os.path.join(root, t[2:])):
-                d = os.path.join(root, t[2:])
-                paths |= {os.path.join(d, f) for f in os.listdir(d)
-                          if os.path.isfile(os.path.join(d, f))}
+        # A command string may hold several Yosys commands: ccv_slang's read
+        # ends its file list at "; " before its guard, so a file token ends
+        # at a semicolon too (else the read's last file was left out).
+        ts = [t for t in re.split(r"[\s;]+", c) if t]
+        for i, t in enumerate(ts):
+            nxt = ts[i + 1] if i + 1 < len(ts) else ""
+            # An include or library directory, in each spelling read_verilog
+            # (-I<dir>) and read_slang (-I <dir>, --include-directory[=]<dir>,
+            # +incdir+<dir>[+<dir>], -y/--libdir <dir>) take: every file in it.
+            if t.startswith("-I") and len(t) > 2:
+                add_dir(t[2:])
+            elif t in ("-I", "--include-directory", "--isystem", "-y", "--libdir"):
+                add_dir(nxt)
+            elif t.startswith(("--include-directory=", "--isystem=", "--libdir=")):
+                add_dir(t.split("=", 1)[1])
+            elif t.startswith("+incdir+"):
+                for d in t[len("+incdir+"):].split("+"):
+                    if d:
+                        add_dir(d)
             elif os.path.isfile(os.path.join(root, t)):
                 paths.add(os.path.join(root, t))
+            elif t.startswith(("--libfile=", "-v=")) and os.path.isfile(
+                    os.path.join(root, t.split("=", 1)[1])):
+                paths.add(os.path.join(root, t.split("=", 1)[1]))
     for f in sorted(paths):
         r = os.path.relpath(f, root)
         h.update((f if r.startswith("..") else r).encode() + b"\0")
@@ -543,6 +606,42 @@ def yosys_json(cmds, out):
     except OSError:
         pass
     return subprocess.CompletedProcess([], 0, "", "")
+
+
+def unit_read(module, files, blackbox=(), params=None, defines=()):
+    """A unit's read (ccv_slang): its files whole, `blackbox` (files read for
+    their ports, library cells and leaves) as shells, `module` elaborated at
+    `params`, its assertions removed, its (* keep *) flops kept."""
+    files = ["rtl/ccv_assert_pkg.sv"] + list(files)
+    return [slang.read_cmd(files, module, params, defines, slang.shells(files, blackbox)),
+            "hierarchy -top %s" % module, "chformal -remove"] + KEEP_FLOPS
+
+
+def stamp_params(jf, top, files, blackbox=(), params=None, defines=()):
+    """Write into netlist `jf` its top's parameter values, as read_verilog's
+    netlists carried them (parameter_default_values), from a probe
+    (ccv_slang.probe): unit_key and every key here read them there."""
+    pj = jf + ".probe.json"
+    r = yosys_json(slang.probe(top, ["rtl/ccv_assert_pkg.sv"] + list(files), params, defines,
+                               blackbox), pj)
+    if r.returncode:
+        return r
+    pv = slang.probe_params(json.load(open(pj)))
+    os.remove(pj)
+    d = json.load(open(jf))
+    d["modules"][top]["parameter_default_values"] = pv
+    with open(jf + ".tmp", "w") as f:
+        json.dump(d, f)
+    os.replace(jf + ".tmp", jf)
+    return r
+
+
+def unit_json(module, files, blackbox, params, defines, cmds, jf):
+    """unit_read, then `cmds`, as netlist `jf` with its top's parameters."""
+    r = yosys_json(unit_read(module, files, blackbox, params, defines) + list(cmds), jf)
+    if r.returncode:
+        return r
+    return stamp_params(jf, module, files, blackbox, params, defines)
 
 
 def jobs():
@@ -920,6 +1019,8 @@ class Group:
         self.name = ""
         self.regs = set()    # full register names with bits in the group
         self.en_name = ""
+        self.unit_reset = None   # (net, pol): the unit reset its gate also carries
+        self.gate_en = None      # Netlist.enable_net's, once made
 
 
 class Netlist:
@@ -927,6 +1028,7 @@ class Netlist:
         """reset: the unit's reset port as "name" or "!name", or None."""
         d = json.load(open(path))
         m = d["modules"][top]
+        self.compacted = False
         # What unit_key reads of the netlist, kept so its file need not be.
         self.key_info = net_key_info(d["modules"])
         self.ports = m["ports"]
@@ -969,6 +1071,7 @@ class Netlist:
                     self.alias[b].append((name, i))
         self.driver = {}
         self.flops, self.icgs, self.groups = [], [], {}
+        pending = []
         # A hard macro's enables (AR's register rev 344): (cell, pin, net)
         # for each pin lint.MACROS lists. Its storage is no flop here: the
         # cell is read -lib, so nothing of it is counted.
@@ -1023,13 +1126,51 @@ class Netlist:
                     r, rp = None, None
             q = con["Q"][0]
             self.flops.append(q)
-            # A synchronous reset that is the unit's reset (its port, or a
-            # flop that captures it) acts only in reset cycles, which are
-            # never counted: outside them the clock runs on the enable alone,
-            # so it does not split a group, and a register with that reset
-            # shares a gate with one without.
+            pending.append((q, k, e, ep, r, rp))
+        # Grouped once every gate's driver is known (a flop's enable may be
+        # driven by a cell listed after it).
+        self.virtual = 0
+        for q, k, e, ep, r, rp in pending:
+            # A synchronous reset that wins over the enable must be in the
+            # clock gate's enable, or a gated flop never sees its reset
+            # (Daniel, 2026-12-07): the gate's enable is en | rst. A read
+            # may give that flop as a reset enable flop ($_SDFFE_, the OR
+            # left to the gate) or as an enable flop whose enable is the OR
+            # itself (read_slang's register arrays): both are the same gate,
+            # ER here, and CG-2 times the OR either way (measure_depth).
+            # Only an enable no name of the RTL carries (the read's own OR):
+            # a named enable that ORs the reset in is the author's gate,
+            # timed and waived as written (ooe_freelist's cand_en_cq01h).
+            # Yosys 0.71's read may also give a reset enable flop whose
+            # enable pin already ORs in its own reset ($_SDFFE_, R rst,
+            # E rst | en): the same gate, the reset counted once.
+            # An enable that is (x & a) | (x & !a) is x: Yosys 0.71's
+            # memory_share merges a register array's reset write and its
+            # enabled write into one port on that OR (dcu_rarb's arrays
+            # under d3_en_cc06h), the same gate as x's other flops.
+            if k in ("E", "ER") and not self.alias.get(e):
+                e, ep = self.common_factor(e, ep) or (e, ep)
+            if k in ("E", "ER") and not self.alias.get(e):
+                lits = self.or_literals(e, ep)
+                # Only a captured reset (RST-1): the reset port itself in an
+                # enable stays in the enable's cone, for CG-5 to name.
+                def captured(n, p):
+                    return self.reset_nets.get(n, 0) >= 1 and p == rhigh
+                if lits:
+                    (a, ap), (b, bp) = lits
+                    if captured(b, bp):
+                        (a, ap), (b, bp) = (b, bp), (a, ap)
+                    if captured(a, ap) and (k == "E" or (r, rp) == (a, ap)):
+                        b, bp = self.without((b, bp), (a, ap))
+                        k, e, ep, r, rp = "ER", b, bp, a, ap
+            # A unit reset (its port, or a flop that captures it) acts only
+            # in reset cycles, which are never counted: outside them the
+            # clock runs on the enable alone, so it does not split a group,
+            # and a register with that reset shares a gate with one without;
+            # the gate's enable still carries it (g.unit_reset).
+            unit_reset = None
             if k == "ER" and r in self.reset_nets and rp == rhigh:
-                k, r, rp = "E", None, None
+                k, unit_reset, r, rp = "E", (r, rp), None, None
             if k == "ungated":
                 key = ("ungated", self.best(q)[0])
             else:
@@ -1038,6 +1179,8 @@ class Netlist:
             if g is None:
                 g = self.groups[key] = Group(key, k, e, ep, r, rp)
             g.q.append(q)
+            if unit_reset and not g.unit_reset:
+                g.unit_reset = unit_reset
         for g in self.groups.values():
             byreg = collections.defaultdict(list)
             for q in g.q:
@@ -1050,6 +1193,98 @@ class Netlist:
                 g.en_name = self.net_name(g.e, g.epol)
                 if g.kind == "ER":
                     g.en_name += " | " + self.net_name(g.r, g.rpol)
+
+    # A 2-input gate whose output, at polarity pol, is the OR of two
+    # literals: {gate: [(input A's literal polarity, B's)] at pol 1, at 0}.
+    OR_FORMS = {"$_OR_": ((1, 1), None), "$_ORNOT_": ((1, 0), None),
+                "$_NAND_": ((0, 0), None), "$_NOR_": (None, (1, 1)),
+                "$_AND_": (None, (0, 0)), "$_ANDNOT_": (None, (0, 1))}
+
+    # And the AND of two literals, the same way.
+    AND_FORMS = {"$_AND_": ((1, 1), None), "$_ANDNOT_": ((1, 0), None),
+                 "$_NOR_": ((0, 0), None), "$_NAND_": (None, (1, 1)),
+                 "$_OR_": (None, (0, 0)), "$_ORNOT_": (None, (0, 1))}
+
+    def literal(self, net, pol):
+        """(net, pol) through any inverters and buffers that drive it."""
+        seen = set()
+        while net not in seen:
+            seen.add(net)
+            d = self.driver.get(net)
+            if not d or d[0] not in ("$_NOT_", "$_BUF_"):
+                break
+            net, pol = d[1][0], pol if d[0] == "$_BUF_" else not pol
+        return net, pol
+
+    def two_literals(self, forms, net, pol):
+        d = self.driver.get(net)
+        if not d or d[0] not in forms:
+            return None
+        form = forms[d[0]][0 if pol else 1]
+        if form is None:
+            return None
+        return [self.literal(d[1][0], bool(form[0])), self.literal(d[1][1], bool(form[1]))]
+
+    def or_literals(self, net, pol):
+        """[(net, pol), (net, pol)] when `net` at `pol` is the OR of two
+        literals by its driver, inverters looked through, else None."""
+        return self.two_literals(self.OR_FORMS, *self.literal(net, pol))
+
+    def common_factor(self, net, pol):
+        """x, when `net` at `pol` is (x & a) | (x & !a) by its drivers,
+        inverters looked through; else None."""
+        parts = self.or_literals(net, pol)
+        if not parts:
+            return None
+        ands = [self.two_literals(self.AND_FORMS, *p) for p in parts]
+        if not all(ands):
+            return None
+        for i in (0, 1):
+            for j in (0, 1):
+                x, ra, rb = ands[0][i], ands[0][1 - i], ands[1][1 - j]
+                if x == ands[1][j] and ra[0] == rb[0] and ra[1] != rb[1]:
+                    return x
+        return None
+
+    def without(self, lit, rst):
+        """`lit` with the reset literal `rst` taken out where the OR with it
+        makes it redundant: rst | (!rst & x) is rst | x (an elaboration's
+        own mux of the reset, Yosys 0.71's register arrays)."""
+        parts = self.two_literals(self.AND_FORMS, *lit)
+        if parts:
+            neg = (rst[0], not rst[1])
+            if parts[0] == neg:
+                return parts[1]
+            if parts[1] == neg:
+                return parts[0]
+        return lit
+
+    def enable_net(self, g):
+        """The net a clock gate's enable is, at polarity 1: the enable, or
+        the enable OR'd with the reset that wins over it (a gate added here,
+        on a net no cell drives, when the netlist has none)."""
+        if g.gate_en is not None:
+            return g.gate_en
+        g.gate_en = self._enable_net(g)
+        return g.gate_en
+
+    def _enable_net(self, g):
+        lits = [(g.e, g.epol)]
+        if g.kind == "ER":
+            lits.append((g.r, g.rpol))
+        elif g.unit_reset:
+            lits.append(g.unit_reset)
+        if len(lits) == 1 and lits[0][1]:
+            return lits[0][0]
+        top = max([n for n in self.driver] + [x for c in self.cells.values()
+                   for b in c["connections"].values() for x in b if isinstance(x, int)])
+        def fresh(t, ins):
+            self.virtual += 1
+            n = top + self.virtual
+            self.driver[n] = (t, ins)
+            return n
+        ins = [n if p else fresh("$_NOT_", [n]) for n, p in lits]
+        return ins[0] if len(ins) == 1 else fresh("$_OR_", ins)
 
     def best(self, net):
         al = self.alias.get(net)
@@ -1231,6 +1466,26 @@ class Netlist:
         for k, nets in logic.items():
             own[k] |= self.sinks(nets)
         return own, kids
+
+    def compact(self):
+        """Drop what only source_findings reads (the cells, the gate
+        drivers, the fan-out index and the reset nets' stages), once it has
+        run, and keep each net's names only for the nets read later: the
+        flops (CG-4's names, the block budget's registers) and a macro's
+        clock (MACRO-4). Every unit is held to the end of a run, so these
+        were check-cg's own process at 5.4 GB on a release gate and near
+        7 GB alone (SW-3, DI-82). The widths best() ranks names by are
+        counted first, from every name. After this, cone_inputs,
+        reset_loads, reset_stages, reset_endpoints and sinks refuse."""
+        if self.compacted:
+            return
+        self.width("")
+        keep = set(self.flops) | {clk for _, _, clk, _ in self.macros}
+        self.alias = collections.defaultdict(
+            list, {n: al for n, al in self.alias.items() if n in keep})
+        for k in ("cells", "driver", "_fanout", "_outbit", "_inbit", "_rst2"):
+            self.__dict__.pop(k, None)
+        self.compacted = True
 
     def reg_of(self, q):
         return re.sub(r"(\[\d+\])+$", "", self.best(q)[0])
@@ -1494,19 +1749,10 @@ class Unit:
     def synth(self):
         os.makedirs(self.dir, exist_ok=True)
         s = self.spec
-        defs = " ".join("-D%s" % d for d in s.get("defines", []))
-        files = ["rtl/ccv_assert_pkg.sv"] + s["files"]
-        cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-                % (defs, " ".join(files))]
-        for bb in sorted(s.get("blackbox", {})):
-            cmds.append("read_verilog -sv -lib -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-                        % s["blackbox"][bb])
-        if s.get("params"):
-            cmds.append("chparam %s %s" % (" ".join(
-                "-set %s %s" % (k, v) for k, v in sorted(s["params"].items())), self.module))
-        cmds += ["hierarchy -top %s" % self.module, "chformal -remove"] + KEEP_FLOPS + [
-                 "synth -flatten -top %s" % self.module]
-        r = yosys_json(cmds, os.path.join(self.dir, "net.json"))
+        bb = [s["blackbox"][b] for b in sorted(s.get("blackbox", {}))]
+        jf = os.path.join(self.dir, "net.json")
+        r = unit_json(self.module, s["files"], bb, s.get("params"), s.get("defines", []),
+                      [SYNTH % self.module], jf)
         if r.returncode:
             raise SystemExit("check-cg: unit %s: yosys failed:\n%s"
                              % (self.name, (r.stdout + r.stderr)[-2000:]))
@@ -1514,17 +1760,18 @@ class Unit:
 
     # -- CG-2 -----------------------------------------------------------------
     def measure_depth(self):
-        nets = []
+        nets, gate_en = [], {}
         for g in self.nl.groups.values():
             if g.kind != "ungated":
-                nets.append(g.e)
-                if g.kind == "ER":
-                    nets.append(g.r)
+                # The gate's whole enable: with the reset that wins over the
+                # enable OR'd in, as the gate must have it (Daniel, 2026-12-07).
+                gate_en[g.key] = self.nl.enable_net(g)
+                nets.append(gate_en[g.key])
         nets += [en for _, en in self.nl.icgs]
         d = depths(self.nl, nets, self.dir)
         for g in self.nl.groups.values():
             if g.kind != "ungated":
-                g.depth = max(d[g.e], d[g.r] if g.kind == "ER" else 0.0)
+                g.depth = d[gate_en[g.key]]
         self.icg_depth = {c: d[en] for c, en in self.nl.icgs}
 
     # -- CG-3 -----------------------------------------------------------------
@@ -1867,8 +2114,12 @@ class Finding:
     written every cycle, CG-2, CG-3 on a gate, CG-4), which a budget may
     take. A form or name finding, or one about the scenarios, never is."""
 
-    def __init__(self, rule, module, regs, msg, unit=None, flops=0, budgetable=False):
+    def __init__(self, rule, module, regs, msg, unit=None, flops=0, budgetable=False,
+                 also=()):
         self.rule, self.module, self.regs, self.msg, self.unit = rule, module, set(regs), msg, unit
+        # Other names of the same flops, for a waiver's target only: never
+        # counted (a bus alias may span flops the finding does not hold).
+        self.also = set(also) - self.regs
         self.flops, self.budgetable = flops, budgetable
         self.waiver = None
         self.status = "open"
@@ -2320,11 +2571,18 @@ def coverage_check(modules, units):
                 if rate < DCGE_MIN and (worst is None or rate < worst[1]):
                     worst = (sc, rate)
             if worst:
+                # A waiver may name it by any alias of its flops:
+                # read_slang keeps an unpacked array of nets whole
+                # (cn_cm14h, 12 bits) where read_verilog split it by
+                # element, so the name printed may be a child's register
+                # while a waiver names the parent's array. Counted by its
+                # own name alone (a bus alias may span other flops).
+                names = {a[0] for q in qs for a in u.nl.alias.get(q, [])}
                 out.append(Finding("CG-4", u.module, {reg},
                                    "%s: %d flop(s) in no clock gate of %d or more, changing "
                                    "on %.0f%% of %s cycles" % (reg, len(qs), MIN_FLOPS,
                                                                worst[1], worst[0]),
-                                   u.name, len(qs), True))
+                                   u.name, len(qs), True, also=names))
     return out
 
 
@@ -2365,30 +2623,19 @@ def inner_helpers():
 # leaves -lib took 311 s, of which proc about 4%; no synthesis runs.
 
 
-def read_cmds(files, blackbox=(), params=None, top=None, defines=(), lib=(), defer=False):
-    """The read every flow here and in check-ngd shares: the files, those
-    in `lib` read -lib (ports only), the library cells (`blackbox`, -lib
-    too), and `params` set on `top`. `defer` leaves the modules read whole
-    unelaborated until `hierarchy` derives each at its instances'
-    parameters, instead of elaborating each at its defaults first."""
-    ds = " ".join("-D%s" % d for d in defines)
-    full = [f for f in files if f not in lib]
-    if defer:
-        cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports "
-                "rtl/ccv_assert_pkg.sv" % ds]
-        if full:
-            cmds.append("read_verilog -sv -formal -defer %s -Irtl/include -Irtl/generated "
-                        "-Irtl/top/ports %s" % (ds, " ".join(full)))
-    else:
-        cmds = ["read_verilog -sv -formal %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-                % (ds, " ".join(["rtl/ccv_assert_pkg.sv"] + full))]
-    for f in [f for f in files if f in lib] + list(blackbox):
-        cmds.append("read_verilog -sv -lib %s -Irtl/include -Irtl/generated -Irtl/top/ports %s"
-                    % (ds, f))
-    if params:
-        cmds.append("chparam %s %s" % (" ".join(
-            "-set %s %s" % (k, v) for k, v in sorted(params.items())), top))
-    return cmds
+def read_cmds(files, blackbox=(), params=None, top=None, defines=(), lib=()):
+    """A read of a hierarchy whole (ccv_slang): the files, those in `lib`
+    and the library cells (`blackbox`) as shells, `params` on `top`. slang
+    flattens what it elaborates; cg.Structure reads a hierarchy level by
+    level instead."""
+    full = ["rtl/ccv_assert_pkg.sv"] + [f for f in files if f not in lib]
+    return [slang.read_cmd(full, top, params, defines,
+                           slang.shells(full, [f for f in files if f in lib] + list(blackbox)))]
+
+
+def slang_modules(files):
+    """Every module the files define."""
+    return sorted({n for f in files for n in slang.modules_of(f)})
 
 
 STRUCT_CMDS = ["proc", "chformal -remove"]
@@ -2452,7 +2699,7 @@ class Structure:
     parameter overrides. `top` is the read's top, as the netlist names it."""
 
     def __init__(self, name, top, files, blackbox=(), params=None, defines=(), keep=(),
-                 build=None):
+                 build=None, extra=()):
         """`build`: the caller's own build directory (check-ngd's, build/ngd),
         so no check writes under another's, which the gate may clear once
         that check is done; check-cg's by default."""
@@ -2475,26 +2722,101 @@ class Structure:
                     and not re.search(r"\b(package|interface)\b", raw)):
                 lib.add(f)
         self.lib_files = lib
+        self.where, self.keep, self.extra = where, set(keep), list(extra)
+        self.bbmods = {}
+        for f in self.blackbox:
+            for n in slang.modules_of(f):
+                self.bbmods.setdefault(n, f)
         work = os.path.join(build or BUILD, "struct_" + name)
         os.makedirs(work, exist_ok=True)
-        jf = os.path.join(work, "struct.json")
-        self.cmds = read_cmds(files, blackbox, params, top, defines, lib, defer=True) + [
-            "hierarchy -top %s" % top] + STRUCT_CMDS
-        t0 = time.time()
-        r = yosys_json(self.cmds, jf)
-        self.seconds = time.time() - t0
-        if r.returncode:
-            raise SystemExit("check-cg: %s: the structural read failed:\n%s"
-                             % (name, (r.stdout + r.stderr)[-2000:]))
-        self.mods = json.load(open(jf))["modules"]
-        # Read: nothing reads the file again (DA, 2026-11-09).
-        clean_unit_build(work)
+        self.work = work
         libmods = {n for n, w in where.items() if w in lib}
-        bb = {m for m, v in self.mods.items() if v.get("attributes", {}).get("blackbox")}
-        # Leaves read -lib, at their own parameters or (dynports) derived.
-        self.leaf = {m for m in bb if src_name(m) in libmods}
-        self.lib = bb - self.leaf
-        self.top = next(m for m, v in self.mods.items() if v.get("attributes", {}).get("top"))
+        t0 = time.time()
+        # Level by level (ccv_slang): each module derived at its instances'
+        # parameters is read alone, every other module a shell, so each
+        # child is a cell carrying its every parameter's value; a child
+        # read whole is then read at those. Named as Yosys's hierarchy named
+        # them, $paramod\<module>\<p>=<v>..., the top by its own name.
+        self.mods, self.leaf, self.lib = {}, set(), set()
+        self.cmds = None
+        self.top = top
+        todo = [(top, None, dict(params or {}))]
+        named = {}
+        while todo:
+            mod, mn, pv = todo.pop()
+            if mn in self.mods:
+                continue
+            kind = "lib" if mod in self.bbmods else ("leaf" if mod in libmods else "full")
+            m = self._level(mod, pv if mn is None else
+                            {k: slang.sv_value(v) for k, v in pv.items()},
+                            shell_self=(kind != "full"))
+            if mn is None:
+                # The top: its values from a probe, as a unit's (stamp_params).
+                mn = top
+                m["parameter_default_values"] = self._probe(top, pv)
+            else:
+                m["parameter_default_values"] = pv
+                m.setdefault("attributes", {}).pop("top", None)
+            if kind != "full":
+                m.setdefault("attributes", {})["blackbox"] = "1"
+                m["cells"] = {}
+                (self.lib if kind == "lib" else self.leaf).add(mn)
+            self.mods[mn] = m
+            for cn, c in m.get("cells", {}).items():
+                t = c["type"].lstrip("\\")
+                if t not in texts and t not in self.bbmods:
+                    continue
+                cp = c.get("parameters", {})
+                key = (t, tuple(sorted(cp.items())))
+                if key not in named:
+                    named[key] = "$paramod\\%s%s" % (t, "".join(
+                        "\\%s=%s" % kv for kv in sorted(cp.items()))) if cp else t
+                c["type"] = named[key]
+                todo.append((t, named[key], cp))
+        self.mods[top].setdefault("attributes", {})["top"] = "1"
+        self.seconds = time.time() - t0
+        # Read: nothing reads the files again (DA, 2026-11-09).
+        clean_unit_build(work)
+
+    def level_files(self, mod, keep=(), shell_self=False):
+        """The read's files for `mod`'s level: every module a shell but `mod`
+        (unless `shell_self`) and `keep` (inner helpers, timed as its logic);
+        library cells too."""
+        whole = set(keep) | (set() if shell_self else {mod})
+        fs = [slang.shell(f, whole) for f in ["rtl/ccv_assert_pkg.sv"] + self.files]
+        return fs + slang.shells(fs, self.blackbox)
+
+    def level_cmds(self, mn, keep=()):
+        """The read of level `mn` (a name in self.mods) alone, its children
+        shells but `keep`, at its parameters: what check-ngd's time_level
+        synthesises."""
+        mod = src_name(mn)
+        pv = self.mods[mn].get("parameter_default_values") or {}
+        pv = dict(self.params or {}) if mn == self.top else \
+            {k: slang.sv_value(v) for k, v in pv.items()}
+        return [slang.read_cmd(self.level_files(mod, keep), mod, pv, self.defines),
+                "hierarchy -top %s" % mod]
+
+    def _level(self, mod, pv, shell_self=False):
+        jf = os.path.join(self.work, "level_%s.json" % hashlib.sha1(
+            repr((mod, sorted(pv.items()), shell_self)).encode()).hexdigest()[:16])
+        cmds = [slang.read_cmd(self.level_files(mod, shell_self=shell_self), mod, pv,
+                               self.defines), "hierarchy -top %s" % mod] + STRUCT_CMDS + \
+            self.extra
+        r = yosys_json(cmds, jf)
+        if r.returncode:
+            raise SystemExit("check-cg: %s: the structural read of %s failed:\n%s"
+                             % (self.name, mod, (r.stdout + r.stderr)[-2000:]))
+        return json.load(open(jf))["modules"][mod]
+
+    def _probe(self, mod, pv):
+        jf = os.path.join(self.work, "probe_%s.json" % mod)
+        r = yosys_json(slang.probe(mod, ["rtl/ccv_assert_pkg.sv"] + self.files, pv,
+                                   self.defines, self.blackbox), jf)
+        if r.returncode:
+            raise SystemExit("check-cg: %s: the parameters of %s failed:\n%s"
+                             % (self.name, mod, (r.stdout + r.stderr)[-2000:]))
+        return slang.probe_params(json.load(open(jf)))
 
     def cells(self, mn):
         """[(instance, module)] for each design child of `mn`, library cells
@@ -2974,7 +3296,7 @@ def waiver_for(f, waivers):
     for w in waivers:
         if w.get("module") != f.module or w.get("rule") != f.rule:
             continue
-        if not any(reg_is(r, w.get("target", "")) for r in f.regs):
+        if not any(reg_is(r, w.get("target", "")) for r in f.regs | f.also):
             continue
         # A CG-3 waiver may name one gate of its register by its enable
         # (OA's response OI-66): one register gated per slot, each slot's
@@ -3287,10 +3609,18 @@ def main_check(only=None, verbose=False):
     fratchet = load(RATCHET, "findings")
     waivers = load(WAIVERS, "waivers")
     findings = []
-    for u in measured(units, lambda u: u.measure(), times=last_times("check-cg")):
-        report(u, verbose)
+
+    def measure(u):
+        # In the unit's own task: its source findings as soon as it is
+        # measured, then its netlist compacted, so that units measured
+        # ahead of their turn below wait without their cells (SW-3).
+        u.measure()
         if u.nl is not None:
-            findings += source_findings(u, resets)
+            u.src_findings = source_findings(u, resets)
+            u.nl.compact()
+    for u in measured(units, measure, times=last_times("check-cg")):
+        report(u, verbose)
+        findings += getattr(u, "src_findings", [])
         if u.errors:
             continue
         findings += unit_findings(u) + scenario_findings(u)
@@ -3370,6 +3700,134 @@ def fixture_unit(name, module, scope=None):
 
 MEASURED_FIXTURES = ("cg_fx_good", "cg_fx_form", "cg_fx_deep", "cg_fx_dcge", "cg_fx_small",
                      "cg_fx_wide", "cg_fx_big", "cg_fx_name", "cg_fx_gen")
+
+
+def common_factor_selftest(expect):
+    """An enable that is (x & a) | (x & !a) is x (Yosys 0.71's memory_share,
+    dcu_rarb's arrays): eight flops on it and eight on x are one gate of
+    sixteen, on x. The control: (x & a) | (x & !b), b another flop, is not
+    x, and stays its own gate."""
+    work = os.path.join(BUILD, "fixture", "common_factor")
+    os.makedirs(work, exist_ok=True)
+
+    def netlist(form):
+        # bits: 2 clk, 3 rst, 4 rst_q, 5 en_q, 12 b_q, 6 the OR, 10.. d, 20.. q
+        cells = {"rq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [3], "Q": [4]}},
+                 "eq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [9], "Q": [5]}},
+                 "bq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [9], "Q": [12]}},
+                 "n": {"type": "$_NOT_", "connections": {
+                     "A": [12] if form == "other" else [4], "Y": [7]}},
+                 "a0": {"type": "$_AND_", "connections": {"A": [5], "B": [7], "Y": [8]}},
+                 "a1": {"type": "$_AND_", "connections": {"A": [4], "B": [5], "Y": [11]}},
+                 "or": {"type": "$_OR_", "connections": {"A": [8], "B": [11], "Y": [6]}}}
+        for i in range(8):
+            cells["f%d" % i] = {"type": "$_SDFFCE_PN0P_", "connections": {
+                "C": [2], "R": [4], "E": [6], "D": [10 + i], "Q": [20 + i]}}
+            cells["g%d" % i] = {"type": "$_DFFE_PP_", "connections": {
+                "C": [2], "E": [5], "D": [10 + i], "Q": [30 + i]}}
+        d = {"modules": {"cf": {"attributes": {"top": "1"}, "ports": {
+            "clk": {"direction": "input", "bits": [2]},
+            "rst": {"direction": "input", "bits": [3]},
+            "e": {"direction": "input", "bits": [9]},
+            "d": {"direction": "input", "bits": list(range(10, 18))}},
+            "cells": cells, "netnames": {
+                "rst_q": {"hide_name": 0, "bits": [4]},
+                "en_q": {"hide_name": 0, "bits": [5]},
+                "b_q": {"hide_name": 0, "bits": [12]},
+                "m_q": {"hide_name": 0, "bits": list(range(20, 28))},
+                "v_q": {"hide_name": 0, "bits": list(range(30, 38))}}}}}
+        path = os.path.join(work, form + ".json")
+        json.dump(d, open(path, "w"))
+        return Netlist(path, "cf", "rst")
+
+    gs = [g for g in netlist("same").groups.values() if g.kind != "ungated"]
+    expect(len(gs) == 1 and len(gs[0].q) == 16 and gs[0].e == 5 and gs[0].epol,
+           "(x & a) | (x & !a) was not read as x: %s"
+           % [(g.kind, g.e, len(g.q)) for g in gs])
+    gs = [g for g in netlist("other").groups.values() if g.kind != "ungated"]
+    expect(len(gs) == 2 and sorted(len(g.q) for g in gs) == [8, 8],
+           "control: (x & a) | (x & !b) was read as x: %s"
+           % [(g.kind, g.e, len(g.q)) for g in gs])
+
+
+def reset_or_selftest(expect):
+    """A clock gate's enable carries the reset that wins over it (Daniel,
+    2026-12-07), whichever way the read gives the flops: eight reset enable
+    flops ($_SDFFE_, read_verilog's), eight enable flops on an OR of the
+    reset and the enable (read_slang's register arrays), and eight reset
+    enable flops whose enable pin ORs that reset in too (Yosys 0.71's
+    packed vectors), or on rst | (!rst & en), either reset polarity, are
+    each one gate of eight, the same group, timed through the
+    OR. The control: the enable alone is a flop, depth 0, so a gate timed
+    without its reset would read 0. A named enable with the reset in it
+    stays the author's gate, under its name."""
+    work = os.path.join(BUILD, "fixture", "reset_or")
+    os.makedirs(work, exist_ok=True)
+
+    def netlist(form):
+        # bits: 2 clk, 3 rst, 4 rst_q, 5 en_q, 6 the OR, 10.. d, 20.. q
+        cells = {"rq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [3], "Q": [4]}},
+                 "eq": {"type": "$_DFF_P_", "connections": {"C": [2], "D": [9], "Q": [5]}}}
+        if form in ("or", "named", "both"):
+            cells["or"] = {"type": "$_OR_", "connections": {"A": [4], "B": [5], "Y": [6]}}
+        if form in ("mux", "nmux"):
+            # rst | (!rst & en), an active-low reset (nmux) through inverters
+            # the other way: Yosys 0.71's form for miu_pair's arrays.
+            lo = form == "nmux"
+            cells["n"] = {"type": "$_NOT_", "connections": {"A": [4], "Y": [7]}}
+            cells["a"] = {"type": "$_AND_", "connections": {"A": [4] if lo else [7], "B": [5],
+                                                           "Y": [8]}}
+            cells["or"] = {"type": "$_OR_", "connections": {"A": [7] if lo else [4], "B": [8],
+                                                           "Y": [6]}}
+        for i in range(8):
+            if form == "both":
+                cells["f%d" % i] = {"type": "$_SDFFE_PP0P_", "connections": {
+                    "C": [2], "R": [4], "E": [6], "D": [10 + i], "Q": [20 + i]}}
+            elif form in ("or", "named", "mux", "nmux"):
+                cells["f%d" % i] = {"type": "$_DFFE_PP_", "connections": {
+                    "C": [2], "E": [6], "D": [10 + i], "Q": [20 + i]}}
+            else:
+                cells["f%d" % i] = {"type": "$_SDFFE_PP0P_", "connections": {
+                    "C": [2], "R": [4], "E": [5], "D": [10 + i], "Q": [20 + i]}}
+        d = {"modules": {"rx": {"attributes": {"top": "1"}, "ports": {
+            "clk": {"direction": "input", "bits": [2]},
+            "rst": {"direction": "input", "bits": [3]},
+            "e": {"direction": "input", "bits": [9]},
+            "d": {"direction": "input", "bits": list(range(10, 18))}},
+            "cells": cells, "netnames": {
+                "rst_q": {"hide_name": 0, "bits": [4]},
+                "en_q": {"hide_name": 0, "bits": [5]},
+                "v_q": {"hide_name": 0, "bits": list(range(20, 28))}}}}}
+        if form == "named":
+            d["modules"]["rx"]["netnames"]["x_en"] = {"hide_name": 0, "bits": [6]}
+        path = os.path.join(work, form + ".json")
+        json.dump(d, open(path, "w"))
+        return Netlist(path, "rx", "!rst" if form == "nmux" else "rst")
+
+    got = {}
+    for form in ("sdffe", "or", "both", "mux", "nmux"):
+        nl = netlist(form)
+        gs = [g for g in nl.groups.values() if g.kind != "ungated"]
+        expect(len(gs) == 1 and len(gs[0].q) == 8 and gs[0].gated,
+               "reset OR (%s): want one gate of 8 flops, got %s"
+               % (form, [(g.kind, len(g.q)) for g in gs]))
+        if len(gs) != 1:
+            continue
+        g = gs[0]
+        d = depths(nl, [g.e, nl.enable_net(g)], work)
+        expect(d[g.e] == 0.0, "reset OR (%s): control: the enable alone is a flop, "
+               "depth %s" % (form, d[g.e]))
+        got[form] = (g.key, d[nl.enable_net(g)])
+        expect(got[form][1] > 0.0, "reset OR (%s): the gate's enable was timed without "
+               "its reset (depth 0)" % form)
+    if len(got) == 5:
+        expect(len(set(got.values())) == 1, "reset OR: the reads differ: %s" % got)
+    # A named enable that ORs the reset in is the author's: kept whole, as
+    # its waivers name it (ooe_freelist's cand_en_cq01h).
+    nl = netlist("named")
+    gs = [g for g in nl.groups.values() if g.kind != "ungated"]
+    expect(len(gs) == 1 and gs[0].en_name == "x_en",
+           "reset OR (named): want the gate on x_en, got %s" % [g.en_name for g in gs])
 
 
 def charged_budget_selftest(expect):
@@ -3590,6 +4048,54 @@ def heavy_selftest(expect):
             os.environ["CCV_HEAVY_SERIAL"] = saved
 
 
+def late_reads(u, mods):
+    """Everything a run reads of a unit after source_findings, as text: the
+    report, its findings but the source ones, CG-4, the registers the
+    budgets count, its key, its arrays and macros, and each flop's and
+    macro clock's name. Netlist.compact must leave all of it as it was."""
+    import contextlib
+    import io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        report(u, True)
+    nl = u.nl
+    out = [buf.getvalue()]
+    out += sorted(str(f) for f in unit_findings(u) + scenario_findings(u)
+                  + coverage_check(mods, [u]))
+    out += [sorted(unit_regs(u).items()), cg_keyed([u])[0][1],
+            sorted(array_fanout(nl).items()), sorted(macro4_findings(u).items())]
+    out += [(q, nl.best(q), nl.net_name(q, True)) for q in nl.flops]
+    out += [nl.net_name(clk, True) for _, _, clk, _ in nl.macros]
+    return [repr(x) for x in out]
+
+
+def compact_selftest(expect, units, mods):
+    """SW-3: a unit's netlist compacted once source_findings has run reads
+    the same in everything read later, and holds no cells, drivers or other
+    nets' names; source_findings on it refuses (the control: a compact that
+    kept the cells would let it run)."""
+    for u in units:
+        if u.nl is None or u.errors:
+            continue
+        before = late_reads(u, mods)
+        n_alias = len(u.nl.alias)
+        u.nl.compact()
+        after = late_reads(u, mods)
+        diff = [(a, b) for a, b in zip(before, after) if a != b]
+        expect(before == after, "%s reads otherwise after its netlist is compacted: %s"
+               % (u.name, diff[:2] or (len(before), len(after))))
+        keep = set(u.nl.flops) | {clk for _, _, clk, _ in u.nl.macros}
+        expect(not hasattr(u.nl, "cells") and not hasattr(u.nl, "driver")
+               and set(u.nl.alias) <= keep and len(u.nl.alias) <= n_alias,
+               "%s's compacted netlist still holds its cells or other nets' names" % u.name)
+        try:
+            source_findings(u)
+            ran = True
+        except AttributeError:
+            ran = False
+        expect(not ran, "source_findings ran on %s's compacted netlist" % u.name)
+
+
 def selftest():
     bad = []
     os.makedirs(os.path.join(BUILD, "fixture"), exist_ok=True)
@@ -3716,6 +4222,15 @@ def selftest():
            % MIN_FLOPS)
     expect(not has("CG-3", "cg_fx_small", None) and not has("CG-2", "cg_fx_small", None),
            "a group under %d was judged as a clock gate" % MIN_FLOPS)
+    #    A waiver may name it by any alias of its flops (read_slang keeps an
+    #    unpacked array whole): c_q is out_d, and a waiver of out_d takes it;
+    #    one of in_d does not (the control). Its count stays c_q's.
+    c4 = [f for f in has("CG-4", "cg_fx_small", None) if "c_q" in f.regs]
+    wv = lambda t: [{"module": "cg_fx_small", "rule": "CG-4", "target": t}]
+    expect(len(c4) == 1 and waiver_for(c4[0], wv("out_d")) and not waiver_for(c4[0], wv("in_d"))
+           and c4[0].regs == {"c_q"},
+           "a CG-4 finding's waiver does not match every alias of its flops, or the alias "
+           "was counted: %s" % [(sorted(f.regs), sorted(f.also)) for f in c4])
     # 8. The replay: a trace from another module is refused.
     u = fixture_unit("fx_swap", "cg_fx_good", scope="tb_cg_fixture.u_dcge")
     u.measure(vcds=vcds)
@@ -4284,6 +4799,25 @@ def selftest():
     expect(len(iu.nl.flops) == 3 and total == 3 and not cover,
            "an inner helper's constant bit: %d flops in its parent's unit, %d in the block "
            "(want 3, 3): %s" % (len(iu.nl.flops), total, cover))
+    # 19c. A memory read at a gated address flop keeps the RTL's flops:
+    #      synth's memory_dff would merge h_q into the read port and
+    #      memory_map build an ungated copy of it ($rdreg, 4 flops more:
+    #      155 under plain synth).
+    rf = ["test/cg/fixtures/cg_fx_rdreg.sv"]
+    ru = Unit({"name": "fx_rdreg", "module": "cg_fx_rdreg", "files": rf}, "selftest")
+    ru.synth()
+    expect(not ru.errors and len(ru.nl.flops) == 151,
+           "a memory's read port took a register the RTL never had: %s flops, want 151 %s"
+           % (len(ru.nl.flops) if ru.nl else "no", ru.errors))
+    # 19d. A (* keep *) register array, which read_slang reads as a memory,
+    #      keeps its flops: two arrays of 2 x 4 bits written alike, and the
+    #      6 flops before them, 22 (11 when the copies were merged).
+    kf2 = ["test/cg/fixtures/cg_fx_keeparr.sv"]
+    ku = Unit({"name": "fx_keeparr", "module": "cg_fx_keeparr", "files": kf2}, "selftest")
+    ku.synth()
+    expect(not ku.errors and len(ku.nl.flops) == 22,
+           "a (* keep *) register array's copies were merged: %s flops, want 22 %s"
+           % (len(ku.nl.flops) if ku.nl else "no", ku.errors))
     # 20. The synthesis cache: a header the script reads only through -I
     # changes, and the cache must miss, not hand back the old netlist.
     inc = os.path.join(BUILD, "fixture", "cache_inc")
@@ -4318,15 +4852,39 @@ def selftest():
             open(os.path.join(rt, "inc", "w.svh"), "w").write("localparam int W = %d;\n" % w)
             open(os.path.join(rt, "top.sv"), "w").write('`include "w.svh"\n')
             open(os.path.join(rt, "tools", "shim", "yosys"), "w").write("shim\n")
-            keys.append(synth_key(["read_verilog -sv -Iinc top.sv"], rt, "Yosys 0",
-                                  os.path.join(rt, "tools", "shim", "yosys")))
+            keys.append([synth_key([r + " top.sv"], rt, "Yosys 0",
+                                   os.path.join(rt, "tools", "shim", "yosys"))
+                         for r in READ_FORMS])
     finally:
         shutil.rmtree(t)
-    expect(keys[0] == keys[1], "the synthesis cache keys one tree differently in two checkouts")
-    expect(keys[0] != keys[2], "the synthesis cache key missed a changed -I header")
+    for j, r in enumerate(READ_FORMS):
+        expect(keys[0][j] == keys[1][j], "the synthesis cache keys one tree differently in "
+               "two checkouts (%s)" % r)
+        expect(keys[0][j] != keys[2][j], "the synthesis cache key missed a changed header "
+               "its include directory holds (%s)" % r)
+    # 20c. The read as the flows write it, ccv_slang's, its guard after the
+    # file list in the same string: a changed last file misses.
+    t = tempfile.mkdtemp()
+    lk = []
+    try:
+        for w in (3, 4):
+            rt = os.path.join(t, "w%d" % w)
+            os.makedirs(rt)
+            open(os.path.join(rt, "a.sv"), "w").write("module a; endmodule\n")
+            open(os.path.join(rt, "top.sv"), "w").write(
+                "module top; localparam int W = %d; endmodule\n" % w)
+            lk.append(synth_key(read_cmds(["a.sv", "top.sv"], top="top"), rt, "Yosys 0"))
+    finally:
+        shutil.rmtree(t)
+    expect(lk[0] != lk[1], "the synthesis cache key missed a change to the last file of "
+           "a ccv_slang read (its guard follows the file list)")
     heavy_selftest(expect)
     charged_budget_selftest(expect)
+    reset_or_selftest(expect)
+    common_factor_selftest(expect)
     macro_selftest(expect)
+    # 21. Last, as it changes them: every fixture unit compacted (SW-3).
+    compact_selftest(expect, allu, mods)
     for x in bad:
         sys.stderr.write("check-cg selftest: %s\n" % x)
     if not bad:
@@ -4335,7 +4893,8 @@ def selftest():
               "lead and credit waivers outside the module budget, "
               "enable sources and the reset, the reset's balance (RST-2), repeater "
               "instantiations, kept copies, the "
-              "synthesis cache, heavy units one at a time, hard macros (%d controls)" % checks)
+              "synthesis cache, heavy units one at a time, hard macros, compacted "
+              "netlists (%d controls)" % checks)
     return 1 if bad else 0
 
 
@@ -4380,6 +4939,7 @@ def macro_selftest(expect):
     mods = {"sram_fx": (MACRO_FX, lint.strip_comments(open(os.path.join(ROOT, MACRO_FX)).read()),
                         1)}
     own += form_check(mods, [ok]) + coverage_check(mods, [ok])
+    ok_mods = mods
     fails, _ = policy(own, mods, [ok], [], {})
     expect(not fails, "the compliant macro fixture fails: %s" % fails)
     ens = sorted((c, p) for c, p, _ in ok.nl.macro_ens)
@@ -4422,6 +4982,9 @@ def macro_selftest(expect):
     expect(pins == ["pin ce of g_macro.u_sram"], "a reset gating a macro's ce was not seen "
            "at its pin: %s" % pins)
     array_selftest(expect, ok)
+    # Last, as it changes it: the macros' unit reads the same compacted
+    # (SW-3).
+    compact_selftest(expect, [ok], ok_mods)
 
 
 def array_unit(name, bad=False):
@@ -4565,6 +5128,9 @@ def array_selftest(expect, ok):
     expect(any("shadow_q" in x for x in bfails),
            "shadow flops clocked in mission mode passed: %s" % bfails)
     MACRO_NUMBERS["scan_bad"] = [x for x in bfails if "shadow_q" in x][:2]
+    # Last, as it changes them: an array gate's unit reads the same
+    # compacted (SW-3).
+    compact_selftest(expect, [sc_ok], mods)
 
 
 def main():
