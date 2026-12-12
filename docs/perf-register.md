@@ -115,7 +115,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (MI-118's OOE cancel is fixed; MI-120 and MA rev 387 put the whole cost on OA 528's sparing of safe loads through a demotion's discard, each holding RAU's spill one DRAM latency; AR 495 endorses MA's (P), sparing only loads OOE retired, for OA to design and price); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
 | PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank | MIU, DCU, OOE | open, not priced: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 +0.00% (MA-68 (5)); Daniel accepted it and asked for this entry (IS re:AR-505, O-95); MA prices the cheaper fence when asked |
-| PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | decided (DA rev 144): adopted, enabled at reset; S1 -1.38%, stream -36/-65/-69% at latency 20/300/1000 (MA rev 523); the RTL default waits on MA-71 |
+| PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | decided (DA rev 144): adopted, enabled at reset; S1 -1.38%, stream -36/-65/-69% at latency 20/300/1000 (MA rev 523); MA-71 root-caused in MIU, not the prefetcher (MA rev 524); the RTL default waits on MI's MIU fix |
 
 ## Entries
 
@@ -2519,3 +2519,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   starvation, MIU is fixed; if the prefetcher causes it, dcu_pf changes and
   the defaults are re-priced. It moves to adopted with the commit that
   builds it.
+- **MA-71 root-caused (MA rev 524, re:MI-189):** the prefetcher is not the
+  cause. MIU's record hash defer yielded to lines that could not go, and the
+  256-cycle re-ask bound counted cycles of DCU bank back-pressure. MI fixes
+  MIU; the MIU RTL fix is owed. With it, gemv-128 at latency 1000 is -12%
+  with the prefetcher on, not +4.3%. The DCU tab carries the prefetcher
+  section (spec rev 277).
