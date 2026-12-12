@@ -731,13 +731,21 @@ module rau_admit #(
         hw_q_ca02h  <= acc_w_ca01h;
         hgr_q_ca02h <= acc_gran_ca01h;
         hbc_q_ca02h <= acc_bar_ca01h;
-        for (int k = 0; k < 4; k++) hth_q_ca02h[k] <= thw_ca01h;
       end else if (hchg_q_ca02h) begin
         hw_q_ca02h  <= hcw_ca02h;
         hgr_q_ca02h <= hcg_ca02h;
         hbc_q_ca02h <= hcb_ca02h;
-        for (int k = 0; k < 4; k++) hth_q_ca02h[k] <= hct_ca02h;
       end
+    end
+  end
+  // C7's thermometer copies: each its own copy of the select, so the empty
+  // order's test (in_q to w1_en) fans out to 4, not to every copy's bit
+  wire bz_ca02h = (base_ca02h == '0);
+  for (genvar k = 0; k < 4; k++) begin : g_hth
+    (* keep *) wire w1k_ca02h = aldc_ca01h & bz_ca02h;
+    wire hdk_en_ca02h = w1k_ca02h | hchg_q_ca02h;
+    always_ff @(posedge rau_core_clk) begin
+      if (hdk_en_ca02h) hth_q_ca02h[k] <= w1k_ca02h ? thw_ca01h : hct_ca02h;
     end
   end
   // The head's counters: loaded with the shape, stepped at each admission.
