@@ -160,21 +160,13 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-0. PUSH BLOCKED on PI-22 (PI rev 44, Needs RI; notice sent). Pushed
-   2d9ae016 (SCOPED PASS 33/33; RI's dbbe4c35 merged directly at Daniel's
-   word, "if RI has a critical fix for you, merge it directly"). PI-21
-   closed, PI-20 posted (IN answered IN-36: pca_rtl section and mapping
-   once IN merges 2d9ae016; free reset in the harness). Unpushed:
-   a82b55db (R5 on by default; CCV_PCA_R5=0 off; 3 tests retimed to read
-   at cmd+1) and 5108f7ae (IN-36: rst_n free, low cycles 0-1, chformal
-   -skip 2, leads from 4; 9 proofs, all controls caught). Units 55/55,
-   stats 48 runs, kernels, run-rtl, skel PASS. Blocker: rcu_ls control
-   kill-k-stop NOT CAUGHT: with R5 the model twin is IDENTICAL, the stub
-   twin diverges on EVENTS ("EVENTS DIVERGE at cycle 1575") but RI's
-   script greps only "DIVERGES". Asked RI to count both. When RI lands
-   it, merge RI's fix directly (Daniel's word covers it), re-run
-   tools/check-skel.sh, check-kernel.sh, test/rcu/run-lockstep.sh, then
-   gate-push.
+0. Nothing blocked. Pushed 7f47a995 (SCOPED PASS): R5 on by default
+   (a82b55db; CCV_PCA_R5=0 off), IN-36's free formal reset (5108f7ae:
+   rst_n low cycles 0-1, chformal -skip 2, leads from 4), RI's cb845cc4
+   (PI-22) and dbbe4c35 (PI-21), merged directly at Daniel's word ("if RI
+   has a critical fix for you, merge it directly"). PI-20, PI-21, PI-22
+   closed or answered (PI rev 45); IN adds pca_rtl and the mapping once it
+   merges 2d9ae016 (IN-36). Next: pca_eng (item 4 below).
 1. pca_div (WA's (C), rev 157; WA-36 withdrawn): rtl/pca/pca_div.sv with
    test/pca/{div_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh, fv_div.sv,
    run-formal.sh}; docs/pca-rtl-partition.md "As built". run-rtl: random
