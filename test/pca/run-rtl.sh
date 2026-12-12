@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# PI's PCA RTL benches under Verilator, assertions on (docs/pca-impl.md;
+# docs/pca-rtl-partition.md). One PASS line each; any failure fails the run.
+#   pca_div: test/pca/div_tb.cpp, the divergence landing (C): the 1,056-flop
+#     capture, the write to the five RFs at L+1 or the drop of a dead warp's
+#     state, the fet_pca_mig credit at that release (R10), div_in at L+2
+#     (R7), and Q8's copy of pca_eng's open set and dead mask, against a
+#     value model of the landing in the model's terms.
+#     - random: 40 segments of generated commands, states, credits and kills
+#       (E14-legal), with its coverage bins.
+#     - traces: the PCA model's own runs (pca-test --div-trace), cycle by
+#       cycle: every write, drop and open set the model made, the RTL makes.
+#     - control ahead (a state before its command, E14 broken): must trip
+#       div_e14.
+#     - mutants CCV_MUT_DIV_NO_CLEAR (a write leaves its warp open) and
+#       CCV_MUT_DIV_DROP_KEEPS_CREDIT (a drop returns no credit): the bench
+#       must report a mismatch before any assertion.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+B=build/pca-rtl; mkdir -p "$B"
+fail=0
+say() { printf '  %-52s %s\n' "$1" "$2"; }
+ok() { grep -q ": PASS$" "$1"; }
+
+# The model's traces.
+T=$B/div-traces; rm -rf "$T"; mkdir -p "$T"
+if g++ -std=c++17 -O2 -Wall -Wextra -Werror -Isim/generated -Isim/pca \
+     sim/pca/pca_core.cpp sim/pca/pca_test.cpp -o "$B/pca-test" >"$B/pca-test.build.log" 2>&1 &&
+   "$B/pca-test" --div-trace "$T" 10 >"$B/pca-test.trace.log" 2>&1; then
+  say "pca-test --div-trace" "$(ls "$T"/*.trace | wc -l) traces"
+else
+  say "pca-test --div-trace" "FAIL ($B/pca-test.trace.log)"; fail=1
+fi
+
+u=pca_div
+if ! test/pca/cg-build.sh $u "$B/$u" >"$B/$u.build.log" 2>&1; then
+  say "$u" "FAIL (build; $B/$u.build.log)"; exit 1
+fi
+if "$B/$u/tb" >"$B/$u.log" 2>&1 && ok "$B/$u.log"; then
+  say "$u random" "PASS ($(grep -o '[0-9]* checks' "$B/$u.log" | head -1))"
+else
+  say "$u random" "FAIL ($B/$u.log)"; tail -5 "$B/$u.log" | sed 's/^/    /'; fail=1
+fi
+n=0 bad=0 checks=0
+for f in "$T"/*.trace; do
+  [ -e "$f" ] || continue
+  n=$((n + 1)); l="$B/$u.$(basename "$f" .trace).log"
+  if "$B/$u/tb" --trace "$f" >"$l" 2>&1 && ok "$l"; then
+    checks=$((checks + $(grep -o '[0-9]* checks' "$l" | head -1 | cut -d' ' -f1)))
+  else
+    bad=$((bad + 1)); say "$u trace $(basename "$f")" "FAIL ($l)"; fail=1
+  fi
+done
+if [ "$n" -ge 30 ] && [ "$bad" = 0 ]; then
+  say "$u traces" "PASS ($n traces, $checks checks)"
+else
+  say "$u traces" "FAIL ($bad of $n failed; at least 30 wanted)"; fail=1
+fi
+l="$B/$u.ahead.log"
+if ! "$B/$u/tb" --control ahead >"$l" 2>&1 && grep -q "Assertion failed in TOP.$u.div_e14" "$l"; then
+  say "$u control ahead" "caught (div_e14)"
+else
+  say "$u control ahead" "NOT CAUGHT ($l)"; fail=1
+fi
+for m in CCV_MUT_DIV_NO_CLEAR CCV_MUT_DIV_DROP_KEEPS_CREDIT; do
+  l="$B/$u.$m.log"
+  # The bench's own mismatch must come first: the first line is one.
+  if test/pca/cg-build.sh $u "$B/$u.$m" "$m" >"$B/$u.$m.build.log" 2>&1 &&
+     ! "$B/$u.$m/tb" >"$l" 2>&1 && head -1 "$l" | grep -qE "^$u: cycle [0-9]+ \(t [0-9]+\): "; then
+    say "$u mutant $m" "caught"
+  else
+    say "$u mutant $m" "NOT CAUGHT ($l)"; fail=1
+  fi
+done
+exit $fail
