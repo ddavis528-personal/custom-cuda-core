@@ -256,10 +256,12 @@ module ooe_sched #(
   localparam int RW = IRK > 2 ? $clog2(IRK) : 1;
   logic          rg_cq04h;
   (* keep *) logic force_cq04h;          // kept apart from its copy force_l (gnt_l)
-  // and a copy per RCU entry for select (fcp), each (* keep *): one force
-  // register's inverse fed every RCU request, 750 loads, 4 NGD of fanout
-  // at the head of the flop-to-flop path.
-  (* keep *) logic [NR-1:0] fcp_cq04h;
+  // and a copy per group of 8 RCU entries for select (fcp), each a
+  // register of its own in g_fcp (OA 646): one force register's inverse fed
+  // every RCU request, 583 loads at the head of the flop-to-flop path, and
+  // the bits of one (* keep *) vector with the same D merge into one flop.
+  localparam int FG = (NR + 7) / 8;
+  logic [NR-1:0] fcp_cq04h;
   (* keep *) logic [RW-1:0] rrun_cq04h;  // and rrun_l
   logic [RW-1:0] rnx_cq04h;
   assign rg_cq04h  = (gnt_cq04h[NR-1:0] & rrq_cq04h) != '0;
@@ -441,14 +443,22 @@ module ooe_sched #(
         force_cq04h   <= 1'b0;
         rrun_l_cq04h  <= '0;
         force_l_cq04h <= 1'b0;
-        fcp_cq04h     <= '0;
       end else if (gnt_en_cq03h) begin
         rrq_cq04h     <= rbit_cq03h;
         rrun_cq04h    <= rnx_cq04h;
         force_cq04h   <= mig_cq02h && 32'(rnx_cq04h) >= IRK - 2;
         rrun_l_cq04h  <= rnx_cq04h;
         force_l_cq04h <= mig_cq02h && 32'(rnx_cq04h) >= IRK - 2;
-        fcp_cq04h     <= {NR{mig_cq02h && 32'(rnx_cq04h) >= IRK - 2}};
+      end
+    end
+    for (genvar k = 0; k < FG; k++) begin : g_fcp
+      (* keep *) logic fcpk_cq04h;
+      always_ff @(posedge ooe_core_clk) begin
+        if (rst_r01h)          fcpk_cq04h <= 1'b0;
+        else if (gnt_en_cq03h) fcpk_cq04h <= mig_cq02h && 32'(rnx_cq04h) >= IRK - 2;
+      end
+      for (genvar e = k * 8; e < (k * 8 + 8 < NR ? k * 8 + 8 : NR); e++) begin : g_e
+        assign fcp_cq04h[e] = fcpk_cq04h;
       end
     end
   end

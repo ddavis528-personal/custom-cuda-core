@@ -218,8 +218,10 @@ module ooe_rs #(
   endfunction
 
   // Each entry's free count below it, within its class [lo, lo + M): an
-  // inclusive prefix by a Sklansky tree, log2(M) levels of tadd, then
-  // shifted by one entry.
+  // inclusive prefix by a Kogge-Stone tree, log2(M) levels of tadd, then
+  // shifted by one entry. Kogge-Stone, not Sklansky: each node feeds two
+  // of the next level, where a Sklansky node feeds 2^l, and the fanout
+  // past 4 counts as depth (RA-33; OI, ooe_rs 32.3 NGD at L1).
   function automatic logic [N*A-1:0] below(input logic [N-1:0] av);
     logic [N*A-1:0] pf, nx, bl;
     int             lo, m, pos, src;
@@ -231,8 +233,8 @@ module ooe_rs #(
         lo  = (e < NR) ? 0 : NR;
         m   = (e < NR) ? NR : N - NR;
         pos = e - lo;
-        src = ((pos >> l) << l) - 1;
-        if (((pos >> l) & 1) == 1 && (1 << l) < m)
+        src = pos - (1 << l);
+        if (src >= 0 && (1 << l) < m)
           nx[e * A +: A] = tadd(pf[(lo + src) * A +: A], pf[e * A +: A]);
       end
       pf = nx;

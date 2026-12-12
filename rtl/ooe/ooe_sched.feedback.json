@@ -95,16 +95,16 @@
     "u_select.rhold_cq03h": {
       "from": {
         "cone": [
-          "fcp_cq04h"
+          "fcpk_cq04h"
         ],
         "ahead": {
-          "fcp_cq04h": 1
+          "fcpk_cq04h": 1
         }
       },
       "loop": [
         "u_select.grant_cq03h",
         "gnt_cq04h",
-        "fcp_cq04h"
+        "fcpk_cq04h"
       ],
       "assert": [
         "idle_r"
@@ -114,7 +114,7 @@
       ],
       "by": "OA",
       "date": "2026-11-27",
-      "why": "RA-17's idle-R force, closed through the grant register (OA 512, OI-230): u_select's grant at 03 is held in gnt_cq04h; R granted last cycle (gnt over rrq) extends the run rnx, and the force copies fcp_cq04h take it with the migration a cycle ahead; select reads fcp as rhold at 03 and holds R's footprints off. A force that comes a cycle late lets an idle R run past idle_r_k (idle_r; control no-force)."
+      "why": "RA-17's idle-R force, closed through the grant register (OA 512, OI-230): u_select's grant at 03 is held in gnt_cq04h; R granted last cycle (gnt over rrq) extends the run rnx, and the force copies fcpk_cq04h (one per 8 entries, OA 646) take it with the migration a cycle ahead; select reads fcp as rhold at 03 and holds R's footprints off. A force that comes a cycle late lets an idle R run past idle_r_k (idle_r; control no-force)."
     }
   }
 }

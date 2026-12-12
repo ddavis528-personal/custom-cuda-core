@@ -275,11 +275,15 @@ void tick() {
     dut->eval();
   }
   // no-force: ooe_sched's idle-R force register and select's per-entry
-  // copies of it (fcp) cleared after every edge, the migration lead kept,
-  // so its idle_r assertion must fire.
+  // copies of it (fcpk, one register per 8 RCU entries, OA 646) cleared
+  // after every edge, the migration lead kept, so its idle_r assertion must
+  // fire.
   if (control == 8) {
+    static_assert((TR_NR + 7) / 8 == 4, "no-force clears g_fcp[0..3]: one per 8 RCU entries");
     r->ooe_trio__DOT__u_sched__DOT__force_cq04h = 0;
-    r->ooe_trio__DOT__u_sched__DOT__fcp_cq04h = 0;
+#define TR_FCPK(k) r->ooe_trio__DOT__u_sched__DOT__g_idle_r__DOT__g_fcp__BRA__##k##__KET____DOT__fcpk_cq04h = 0
+    TR_FCPK(0); TR_FCPK(1); TR_FCPK(2); TR_FCPK(3);
+#undef TR_FCPK
     dut->eval();
   }
   cg.dump();
