@@ -121,6 +121,11 @@ listed: ask in the register before taking it.
   ccr-5e4d6c70-n6402z) drops dcu_rarb's two CCV-L30 entries. Once it is
   pushed, merge it and trim tools/declare-ratchet-baseline.json to match
   in the same gate-push (trimming first would fail s1d).
+  WI re:IN-29: WI's b405264b8 (gating at 10:53Z, ccr-5f99894c-6m6fgl)
+  drops rau_admit kph_ca01h and kv_ca01h from rtl/ngd-ratchet.json. Merge
+  it with DI's commit and drop both from FLOW_BASELINE in the same
+  gate-push. dead_ca01h stays capped (27.3 against a cap of 27.65); WI owns
+  the re-pipeline.
   check-detach's bg-run claim was flaky in SW's gate (SW-9): aec209c90
   (go file, not time) and bf12ca8c2 (SIGSTOP the tree before SIGKILL);
   pushed with the SWEEP-7 merge 888a1f8ed, SCOPED PASS 33/33. IN-30 told
