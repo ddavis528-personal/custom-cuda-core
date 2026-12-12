@@ -28,7 +28,19 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Read register rows via `register-reader`; red gates via `gate-triage`.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
-## Next, in order (newest first; WI tab rev 112, WA rev 161)
+## Next, in order (newest first; WI tab rev 113, WA rev 162)
+- 0cb1f93bf: steps 80-85 (mkp.py) + bench bind aim. WI-67 raised the ifmn
+  loop; WA re:WI-67 rev 162: (a) refused, (c) first, (b) fallback (price at
+  TB 800/1000/1200 + S1/cm32/cm128/atomkill, +2%/0.3%). (c) done: step 84
+  ifv_q[6]/ifi_q[6] 5-bit ids + ifk_q kill mask (ifm_same); step 85 prunes
+  each reader to its one kind by an overlap census (ifp_* assertions;
+  isa: dm+fr). Loop 24.8 (was 28.5); flop-flop 27.2. run-rtl identical to
+  step 81 (rau_ctx 7798567, conc0 8550231 with the new bench). Steps 82
+  (dmd copies 30.1) and 83 (flat fpn 29.5) tried and dropped.
+  Answered WA in WI rev 113 ((b) not needed).
+- NEXT rau_ctx to 25: dcq_q 26.8 (tgw_q -> fo32 ~dmdt), hac_q 26.2
+  (cst_q -> act), apend 26.0, sfq/mcq/esyd 25.5, fbr 25.4, hdm 25.3, sy/fm/mc
+  want ~25. Then rau_admit dead_ca01h (IN-29), CG fixes, parent rau.
 - PUSHED fdc8d525d (SCOPED PASS 33/33, 2026-12-12): rau_admit NGD fix
   b405264b8 (hth per-copy select, 22.8; kph/kv caps left rtl/ngd-ratchet.json,
   re:IN-29 told IN, WI rev 112), steps 71-74, batch join, 78, 77, 77b
