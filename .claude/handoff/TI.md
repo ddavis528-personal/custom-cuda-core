@@ -86,22 +86,29 @@ background `while pgrep` wait.
   DI, IN): SWEEP-4, MI-170 pins, TI-772 DISCARD_BOUND 45 + MI's e7819884f,
   DI-174 keys, stub MIU rope host-kill fix (kill_free_store_late,
   miu-killed-load held check).
-- Gating (ti-sw4): PI-13 batch per TI-774 minus the flip: PI's
-  ccr-d7928e6a-vw8cq0 merged, 4 --break names, pca-place grep prefix, stream
-  occmo3 pinned stub, transp4 ECC check + pca-ecc-off (CCV_PCA_IMPL=model
-  named); MI-182 pin; WA's re:TI-703 params CCV_OOE_IDLE_R_K 4 (OA's) and
-  CCV_PCA_RESTORE_BOUND 80. The makePca flip failed rcu_ls (ff1983c6):
-  stream_at300 / provswap_at1000 lockstep diverge under the PCA model's rows
-  (rcu_pca_mig_valid rtl 1 vs model 0; mig_row rtl 8 vs 7), identical under
-  the stub; test/rcu/run-lockstep.sh never pins the PCA. Stub stays default;
-  row TI-776 to RI (which side is wrong; a PCA-model lockstep variant), FYI
-  PI, IN. Flip after RI's fix. On land: rows to PI, MI, WA, OA.
-- Next, after it: pca-interleave kernel control once PI's next push carries
-  it (stream TB_LATENCY=1000 RAU model, lower --cycles, grep 'CHECK rcu:
-  restore of warp .*before its predicate row'); WI's re:PI-14 (2) control
-  once b5a971992 lands (atomkill RAU model TB_LATENCY=1000 DEMOTE=mlc:
-  CCV_RAU_PCA_LAG=3 fails 'the bound is 2', LAG=2 clean); then answer PI-1,
-  4, 5, 8, 10, 12.
+- LANDED 7e7f3da5 (TI-777: PI-13 controls, MI-182, WA params), 5ade4d82
+  (TI-780: SWEEP-5, COMB Sender, PCA model the default), 0691569a (TI-781,
+  rev 771: DI-184 (b), MA-69 GAP 6, SWEEP-6 13c2c8b7, PI-15 pca_rcu_mig@pca
+  COMB + creditLanding, MI-185/186 pins, IN-24 (4), DI's and RI's merges),
+  6659ebfd (TI-782, rev 772: MA-72 / PF-62 params and ccv_cru_dcu_cfg /
+  ccv_dcu_cru_cfg_rsp pair; DCU stub answers from a 64-entry array; CRU
+  sends nothing until AR's side; DI asked to take it in DcuModel/dcu_p1).
+- IMPL_PINS: later lines win, so miu=model lines go before the
+  dcu=model,miu=model pair lines. Scans need check-kernel's RAU exports
+  (CCV_RAU_DEMOTE=off RULE=evict CONCURRENT=0 MIG_MAX=64).
+- Pending, in order:
+  1. DI-195: once DI's 4d6254188 (MA-70 hook) is on ccr-5e4d6c70-n6402z,
+     merge; --break dcu-pf-late-keeps-count in sim/skel/main.cpp; control
+     gather CCV_DCU_IMPL=model CCV_MIU_IMPL=model CCV_DCU_PF=1, caught on
+     '^CHECK dcu: bank [0-9]* counts [0-9]* prefetches in flight, [0-9]*
+     live \(MA-70\)' (DI: gather 3096; clean prints none).
+  2. IN-24 (3): check-top/-wiring/-pure, check-if, check-skel read RTL via
+     ccv_slang once IN's read_slang switch (ccr-3b6f25a5 0157adbd1) sweeps.
+  3. pca-interleave control (stream TB_LATENCY=1000 RAU model, grep
+     'CHECK rcu: restore of warp .*before its predicate row') once PI's
+     push carries it; WI's PCA_LAG control once b5a971992 lands (atomkill
+     RAU model TB_LATENCY=1000 DEMOTE=mlc: LAG=3 fails 'the bound is 2',
+     LAG=2 clean); answer PI-1, 4, 8, 10, 12 (PI-5 done).
 
 ## In flight / next (in this order)
 1. Task 118: stub RAU multi-warp CTA admission
