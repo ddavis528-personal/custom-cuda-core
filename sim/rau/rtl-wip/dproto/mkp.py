@@ -1457,4 +1457,52 @@ s = s.replace(_o, """  wire [NW-1:0]  bw1_ca02h  = low32(cbpx_ca02h);
 _o = "  wire           mgb_ca02h  = bfnd_ca02h & !d1v_ca02h & mig3_ca02h & !(|(bw1_ca02h & kin_ca02h));"
 assert s.count(_o) == 1
 s = s.replace(_o, "  wire           mgb_ca02h  = bfnd_ca02h & !d1v_ca02h & mig3_ca02h;")
+# ---- step 78 (timing; no change of function): the head's two mins in
+# parallel, the senior one and the order one, selected at the end; and the
+# same-head test as ord[fbw], since the head is always a senior (assertion
+# head_in_batch) and the oldest of them.
+_o = """`else
+      hdo_ca02h[c] = sen_v_ca02h[c] & !(|(ordm_q_ca02h[c] & sen_v_ca02h));
+`endif
+    end
+"""
+assert s.count(_o) == 1
+s = s.replace(_o, """`else
+      hdo_ca02h[c] = sen_v_ca02h[c] & !(|(ordm_q_ca02h[c] & sen_v_ca02h));
+`endif
+    end
+  // the same head, apart: the oldest senior still in the order, else the
+  // oldest in the order (a new batch), each over flops and ord
+  logic [NW-1:0] sno_ca02h, hds_ca02h, hdn_ca02h;
+  always_comb
+    for (int c = 0; c < NW; c++) begin
+      sno_ca02h[c] = sen_q_ca02h[c] & ord_ca02h[c];
+      hds_ca02h[c] = sno_ca02h[c] & !(|(ordm_q_ca02h[c] & sno_ca02h));
+      hdn_ca02h[c] = ord_ca02h[c] & !(|(ordm_q_ca02h[c] & ord_ca02h));
+    end
+  wire          sany_ca02h = |sno_ca02h;
+""")
+_o = "  wire [WW-1:0] fwn_ca02h  = enc32(hdo_ca02h);"
+assert s.count(_o) == 1
+s = s.replace(_o, """`ifdef CCV_MUT_JOIN_YOUNGEST
+  wire [WW-1:0] fwn_ca02h  = enc32(hdo_ca02h);
+`elsif CCV_MUT_BATCH_REBUILD
+  wire [WW-1:0] fwn_ca02h  = enc32(hdo_ca02h);
+`else
+  wire [WW-1:0] fwn_ca02h  = sany_ca02h ? enc32(hds_ca02h) : enc32(hdn_ca02h);
+`endif""")
+_o = """`else
+  wire          fsame_ca02h = (|(fbwoh_ca02h & sen_v_ca02h)) & !(|(fbwm_ca02h & sen_v_ca02h));
+`endif"""
+assert s.count(_o) == 1
+s = s.replace(_o, """`elsif CCV_MUT_BATCH_REBUILD
+  wire          fsame_ca02h = (|(fbwoh_ca02h & sen_v_ca02h)) & !(|(fbwm_ca02h & sen_v_ca02h));
+`else
+  wire          fsame_ca02h = |(fbwoh_ca02h & ord_ca02h);   // the head is the oldest senior: in ord, it stays
+`endif""")
+_o = "  // the head changes only when served, no longer waiting, or a kill ended its wait"
+assert s.count(_o) == 1
+s = s.replace(_o, """  // the head is a senior, the batch's oldest (what the same-head test relies on)
+  `CCV_ASSERT(head_in_batch, !fbwv_q_ca02h || (|(fbwoh_ca02h & sen_q_ca02h)))
+""" + _o)
 open(out, "w").write(s)

@@ -1509,6 +1509,16 @@ module rau_ctx #(
       hdo_ca02h[c] = sen_v_ca02h[c] & !(|(ordm_q_ca02h[c] & sen_v_ca02h));
 `endif
     end
+  // the same head, apart: the oldest senior still in the order, else the
+  // oldest in the order (a new batch), each over flops and ord
+  logic [NW-1:0] sno_ca02h, hds_ca02h, hdn_ca02h;
+  always_comb
+    for (int c = 0; c < NW; c++) begin
+      sno_ca02h[c] = sen_q_ca02h[c] & ord_ca02h[c];
+      hds_ca02h[c] = sno_ca02h[c] & !(|(ordm_q_ca02h[c] & sno_ca02h));
+      hdn_ca02h[c] = ord_ca02h[c] & !(|(ordm_q_ca02h[c] & ord_ca02h));
+    end
+  wire          sany_ca02h = |sno_ca02h;
   logic [NW-1:0] fbwoh_ca02h, fbwm_ca02h;   // the waiter, decoded; its row of ordm (flops only)
   always_comb begin
     fbwm_ca02h = '0;
@@ -1518,13 +1528,21 @@ module rau_ctx #(
     end
   end
   wire          fq_ca02h   = |ord_ca02h;
+`ifdef CCV_MUT_JOIN_YOUNGEST
   wire [WW-1:0] fwn_ca02h  = enc32(hdo_ca02h);
+`elsif CCV_MUT_BATCH_REBUILD
+  wire [WW-1:0] fwn_ca02h  = enc32(hdo_ca02h);
+`else
+  wire [WW-1:0] fwn_ca02h  = sany_ca02h ? enc32(hds_ca02h) : enc32(hdn_ca02h);
+`endif
 `ifdef CCV_MUT_JOIN_YOUNGEST
   logic [NW-1:0] fbwy_ca02h;   // the waiter's column of ordm: those younger
   always_comb for (int d = 0; d < NW; d++) fbwy_ca02h[d] = |(fbwoh_ca02h & ordm_q_ca02h[d]);
   wire          fsame_ca02h = (|(fbwoh_ca02h & sen_v_ca02h)) & !(|(fbwy_ca02h & sen_v_ca02h));
-`else
+`elsif CCV_MUT_BATCH_REBUILD
   wire          fsame_ca02h = (|(fbwoh_ca02h & sen_v_ca02h)) & !(|(fbwm_ca02h & sen_v_ca02h));
+`else
+  wire          fsame_ca02h = |(fbwoh_ca02h & ord_ca02h);   // the head is the oldest senior: in ord, it stays
 `endif
   wire          fchg_ca02h = (fq_ca02h != fbwv_q_ca02h) | (fq_ca02h & !fsame_ca02h);
   wire          fcnt_ca02h = fq_ca02h & !killing_ca01h & !dead_ca01h & (&t1v_v_ca02h) & !(&fbc_q_ca02h);   // D:now
@@ -1863,6 +1881,8 @@ module rau_ctx #(
 `endif
   // re:WI-65 (16): a stale reserved pick only when its head was served or left the order
   `CCV_ASSERT(pick_fresh, !stale_ca02h || (wr_ca02h && !frs_ca02h && (srv_q_ca02h || !ord_ca02h[c1rw_q_ca02h])))
+  // the head is a senior, the batch's oldest (what the same-head test relies on)
+  `CCV_ASSERT(head_in_batch, !fbwv_q_ca02h || (|(fbwoh_ca02h & sen_q_ca02h)))
   // the head changes only when served, no longer waiting, or a kill ended its wait
   `CCV_ASSERT(head_stable, !(fb_en_ca02h && fbwv_q_ca02h && fchg_ca02h && (|(fbwoh_ca02h & ord_ca02h))) ||
                            killing_ca01h || dead_ca01h)
