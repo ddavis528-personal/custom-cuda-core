@@ -29,6 +29,15 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
 ## Next, in order (WI tab rev 96, 2026-12-11)
+- NOW (WI tab rev 103): posted re:WI-65 (10) to WA (notified): D measured,
+  best exact v45 27.6 (d1v 27.6, pick from fbrw 26.0, fbc 25.7; outputs ao 19.4,
+  sy 17.7, fl 15.5). Asked a ruling: (1) ratchet at ~27-28, (2) two-cycle pick
+  (recommended if within rev 140's noise rule), (3) early credit decode.
+  WAIT for it before task 17 (D RTL + bench). Proto: $S/g5 (mkp.py = v45,
+  mkp-v48.py = tried 46-48); repo sim/rau/rtl-wip/dproto (D-plan.md logs
+  v21-48). ABC moves untouched paths +-3 past ~27; time without probes.
+  kend_min_gap landed (WA rev 144). Bookmarks: WA 144, WI 103.
+  While waiting: WI-66 fallbackCount, CG fixes (see below), handoff trim.
 - WA rev 142/143 (re:WI-65 (7),(8); verbatim $S/wa142-143.txt; bookmark WA 143):
   TAKE (ii): one-level static-priority grants over wants (FR>AC>PK on ooe_alloc;
   DT/FB>SF>AC>AD on syu_alloc; FN dir-1 > MG). Conditions: (a) model same in
