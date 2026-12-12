@@ -12,6 +12,10 @@
 #   dcu_pf_bq: test/dcu/pf_bq_tb.cpp, the prefetcher's bank queues (four
 #            lines a bank in order, duplicate and full drops; DI-210), and
 #            its control nodup (no duplicate check), which must fail
+#   dcu_pf_seq: test/dcu/pf_seq_tb.cpp, the prefetcher's sequencer (one
+#            trigger expanding, one waiting, a new one replacing it and its
+#            lines counted dropped; the page bound; MA rev 543), and its
+#            control keepw (the waiting trigger kept), which must fail
 #   dcu_pfcfg: test/dcu/pfcfg_tb.cpp, the prefetcher's registers on
 #            ccv_cru_dcu_cfg (MA rev 520, 528; MA-72 (3)) against a model of
 #            the DCU model's cfgAccess, and its control noclamp (the fields
@@ -160,6 +164,10 @@ for seed in 1 2; do
   bench "dcu_pf_bq seed $seed" test/dcu/cg-build.sh dcu_pf_bq "$B/dcu_pf_bq" -- "$B/dcu_pf_bq/tb" --seed $seed
 done
 control dcu_pf_bq nodup
+for seed in 1 2; do
+  bench "dcu_pf_seq seed $seed" test/dcu/cg-build.sh dcu_pf_seq "$B/dcu_pf_seq" -- "$B/dcu_pf_seq/tb" --seed $seed
+done
+control dcu_pf_seq keepw
 for seed in 1 2; do
   bench "dcu_pfcfg seed $seed" test/dcu/cg-build.sh dcu_pfcfg "$B/dcu_pfcfg" -- "$B/dcu_pfcfg/tb" --seed $seed
 done
