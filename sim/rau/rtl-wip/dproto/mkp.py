@@ -1610,4 +1610,112 @@ s = s.replace(_o, """  // the park candidate ahead of the queue candidate: the o
   end
 `endif
   `CCV_ASSERT(pbq_one_min, pbq_ca02h == pbq2_ca02h)""")
+# ---- step 84 (WA re:WI-67 (c); timing, no change of function): the
+# in-flight mask as this cycle's decisions carried encoded, a valid flop and
+# the context's 5-bit id per kind (each valid driven by its decision alone,
+# the id from the kind's encoder beside it), and the kill's end held as a mask.
+# The pickers decode it; the trigger and the victim's check compare ids.
+# The assertion ifm_same holds the decode to the old registered ifmn.
+_o = """  // in flight: the events, registered (step 71); a copy per picker group
+  (* keep *) logic [NW-1:0] ifm_q_ca02h, ifmb_q_ca02h, ifmc_q_ca02h;"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  // in flight (step 84, WA re:WI-67 (c)): last cycle's decisions by kind,
+  // valid and context id (0 demote, 1 free, 2 activate, 3 pick, 4 bind,
+  // 5 dir-0 retry), and the kill's end as a mask; a decode per picker group
+  logic [5:0]    ifv_q_ca02h;
+  logic [WW-1:0] ifi_q_ca02h [6];
+  logic [NW-1:0] ifk_q_ca02h;
+  function automatic logic [NW-1:0] ifdec(input logic [5:0] v, input logic [WW-1:0] id [6], input logic [NW-1:0] k);
+    ifdec = k;
+    for (int j = 0; j < 6; j++) ifdec = ifdec | ({NW{v[j]}} & (NW'(1) << id[j]));
+  endfunction
+  function automatic logic ifhas(input logic [5:0] v, input logic [WW-1:0] id [6], input logic [WW-1:0] w);
+    ifhas = 1'b0;
+    for (int j = 0; j < 6; j++) ifhas = ifhas | (v[j] & (id[j] == w));
+  endfunction
+  (* keep *) wire [NW-1:0] ifm_q_ca02h  = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);
+  (* keep *) wire [NW-1:0] ifmb_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);
+  (* keep *) wire [NW-1:0] ifmc_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);
+  // each tier-1 slot's context id
+  logic [WW-1:0] cid_ca02h [NT];
+  always_comb for (int u = 0; u < NT; u++) cid_ca02h[u] = enc32(32'(t1h_q_ca02h[u]));""")
+# the trigger's warp: one id compare per kind, not a 32-wide mask
+_o = "  wire          tad_ca02h    = |(tgsd_ca02h & isa_ca02h & ~ifm_q_ca02h & ~fpn_ca02h);   // a warp decided last cycle is not ACTIVE now"
+assert s.count(_o) == 1
+s = s.replace(_o, """  wire          tgif_ca02h   = ifk_q_ca02h[tgw_q_ca02h] | ifhas(ifv_q_ca02h, ifi_q_ca02h, tgw_q_ca02h);
+  wire          tad_ca02h    = isa_ca02h[tgw_q_ca02h] & !tgif_ca02h & !fpn_ca02h[tgw_q_ca02h];   // a warp decided last cycle is not ACTIVE now""")
+_o = "      fbbad_ca02h[u] = |(t1h_q_ca02h[u] & (ifm_q_ca02h | fpn_ca02h));"
+assert s.count(_o) == 1
+s = s.replace(_o, """      fbbad_ca02h[u] = (|(t1h_q_ca02h[u] & (ifk_q_ca02h | fpn_ca02h))) |
+                       ((|t1h_q_ca02h[u]) & ifhas(ifv_q_ca02h, ifi_q_ca02h, cid_ca02h[u]));""")
+_o = """  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin ifm_q_ca02h <= '0; ifmb_q_ca02h <= '0; ifmc_q_ca02h <= '0; end
+    else begin ifm_q_ca02h <= ifmn_ca02h; ifmb_q_ca02h <= ifmn_ca02h; ifmc_q_ca02h <= ifmn_ca02h; end
+  end"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  // the demote's context: the trigger's warp, else the victim's slot's context
+  logic [WW-1:0] idfb_ca02h;
+  always_comb begin
+    idfb_ca02h = '0;
+    for (int u = 0; u < NT; u++) idfb_ca02h = idfb_ca02h | ({WW{fbv1_ca02h[u]}} & cid_ca02h[u]);
+  end
+  wire [WW-1:0] idpk_ca02h = wr_ca02h ? c1rw_q_ca02h : selq_ca02h ? enc32(32'(c1q_q_ca02h)) :
+                             selp_ca02h ? enc32(32'(c1p_q_ca02h)) : enc32(32'(c1o_q_ca02h));
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) begin ifv_q_ca02h <= '0; ifk_q_ca02h <= '0; end
+    else begin
+      ifv_q_ca02h <= {mgr_ca02h, bfnd_ca02h, hpkd_ca02h, act_ca02h, afr_ca02h, dmd_ca02h};
+      ifk_q_ca02h <= {NW{kendl_ca01h}} & kmn_ca02h;
+    end
+    ifi_q_ca02h[0] <= dmdt_ca02h ? tgw_q_ca02h : idfb_ca02h;
+    ifi_q_ca02h[1] <= enc32(32'(fpk1_ca02h));
+    ifi_q_ca02h[2] <= enc32(32'(apk1_ca02h));
+    ifi_q_ca02h[3] <= idpk_ca02h;
+    ifi_q_ca02h[4] <= enc32(32'(bw1_ca02h));
+    ifi_q_ca02h[5] <= enc32(32'(d0w1_ca02h));
+  end
+`ifndef SYNTHESIS
+  logic [NW-1:0] ifmo_q_ca02h;   // the old registered mask
+  always_ff @(posedge rau_core_clk) ifmo_q_ca02h <= rst_r02h ? '0 : ifmn_ca02h;
+`endif
+  `CCV_ASSERT(ifm_same, ifm_q_ca02h == ifmo_q_ca02h)
+  `CCV_ASSERT(t1h_onehot, $countones(t1h_q_ca02h[0]) <= 1 && $countones(t1h_q_ca02h[1]) <= 1 &&
+                          $countones(t1h_q_ca02h[2]) <= 1 && $countones(t1h_q_ca02h[3]) <= 1)""")
+# ---- step 85 (WA re:WI-67 (c), refined; timing, no change of function): each
+# reader decodes only the kinds its state can hold, by the overlap census
+# (rau_ctx and conc0, 4 seeds each): free-pending meets only a free, the
+# activate set only an activate, the pick sets only a pick, the bind set only
+# a bind, the dir-0 set only a dir-0 retry, the trigger's ACTIVE warp only a
+# demote or a free; the kill's end applies to all. An assertion per reader
+# holds its pruned mask to the full decode on its set.
+_o = '  (* keep *) wire [NW-1:0] ifm_q_ca02h  = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);\n  (* keep *) wire [NW-1:0] ifmb_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);\n  (* keep *) wire [NW-1:0] ifmc_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);'
+assert s.count(_o) == 1
+s = s.replace(_o, "  wire [NW-1:0] ifm_q_ca02h = ifdec(ifv_q_ca02h, ifi_q_ca02h, ifk_q_ca02h);   // the full mask, for the checks\n  // a reader's mask: the kill's end, and the one kind its set can meet\n  wire [NW-1:0] imfr_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[1]}} & (NW'(1) << ifi_q_ca02h[1]));\n  wire [NW-1:0] imac_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[2]}} & (NW'(1) << ifi_q_ca02h[2]));\n  wire [NW-1:0] impk_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[3]}} & (NW'(1) << ifi_q_ca02h[3]));\n  wire [NW-1:0] imbd_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[4]}} & (NW'(1) << ifi_q_ca02h[4]));\n  wire [NW-1:0] imd0_ca02h = ifk_q_ca02h | ({NW{ifv_q_ca02h[5]}} & (NW'(1) << ifi_q_ca02h[5]));")
+_o = '  wire          tgif_ca02h   = ifk_q_ca02h[tgw_q_ca02h] | ifhas(ifv_q_ca02h, ifi_q_ca02h, tgw_q_ca02h);'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire          tgif_ca02h   = ifk_q_ca02h[tgw_q_ca02h] | (ifv_q_ca02h[0] & (ifi_q_ca02h[0] == tgw_q_ca02h)) |\n                             (ifv_q_ca02h[1] & (ifi_q_ca02h[1] == tgw_q_ca02h));\n  `CCV_ASSERT(ifp_isa, !isa_ca02h[tgw_q_ca02h] || tgif_ca02h == ifm_q_ca02h[tgw_q_ca02h])')
+_o = '  wire [NW-1:0] cfpx_ca02h = cfp_v_ca02h & ~ifm_q_ca02h;'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire [NW-1:0] cfpx_ca02h = cfp_v_ca02h & ~imfr_ca02h;\n  `CCV_ASSERT(ifp_cfp, (cfp_v_ca02h & imfr_ca02h) == (cfp_v_ca02h & ifm_q_ca02h))')
+_o = '  wire [NW-1:0] capx2_ca02h = cap_v_ca02h & ~ifm_q_ca02h;'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire [NW-1:0] capx2_ca02h = cap_v_ca02h & ~imac_ca02h;\n  `CCV_ASSERT(ifp_cap, (cap_v_ca02h & imac_ca02h) == (cap_v_ca02h & ifm_q_ca02h))')
+_o = "  wire [NW-1:0]  sq_ca02h = eqb_ca02h & ~ifmb_q_ca02h;   // each kind's state now\n  wire [NW-1:0]  sp_ca02h = epb_ca02h & ~ifmb_q_ca02h;\n  wire [NW-1:0]  so_ca02h = eob_ca02h & ~ifmb_q_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, "  wire [NW-1:0]  sq_ca02h = eqb_ca02h & ~impk_ca02h;   // each kind's state now\n  wire [NW-1:0]  sp_ca02h = epb_ca02h & ~impk_ca02h;\n  wire [NW-1:0]  so_ca02h = eob_ca02h & ~impk_ca02h;\n  `CCV_ASSERT(ifp_pkset, ((eqb_ca02h | epb_ca02h | eob_ca02h) & impk_ca02h) == ((eqb_ca02h | epb_ca02h | eob_ca02h) & ifm_q_ca02h))")
+_o = '  wire           anyq2_ca02h = |(isq_ca02h & ~ifmb_q_ca02h);'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire           anyq2_ca02h = |(isq_ca02h & ~impk_ca02h);\n  `CCV_ASSERT(ifp_isq, (isq_ca02h & impk_ca02h) == (isq_ca02h & ifm_q_ca02h))')
+_o = '  wire [NW-1:0]  cbpx_ca02h = cbp_v_ca02h & ~ifmc_q_ca02h;'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire [NW-1:0]  cbpx_ca02h = cbp_v_ca02h & ~imbd_ca02h;\n  `CCV_ASSERT(ifp_cbp, (cbp_v_ca02h & imbd_ca02h) == (cbp_v_ca02h & ifm_q_ca02h))')
+_o = '  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h & ~ifmc_q_ca02h);'
+assert s.count(_o) == 1
+s = s.replace(_o, '  wire [NW-1:0]  d0w1_ca02h = low32(cd0_v_ca02h & ~imd0_ca02h);\n  `CCV_ASSERT(ifp_cd0, (cd0_v_ca02h & imd0_ca02h) == (cd0_v_ca02h & ifm_q_ca02h))')
+_o = '      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]) & !ifm_q_ca02h[c];'
+assert s.count(_o) == 1
+s = s.replace(_o, '      ord_ca02h[c] = rdy_v_ca02h[c] & ((RESTORE & !bu_q_ca02h[1]) | isq_ca02h[c]) & !impk_ca02h[c];')
+_o = '  `CCV_ASSERT(ifm_same, ifm_q_ca02h == ifmo_q_ca02h)'
+assert s.count(_o) == 1
+s = s.replace(_o, '  `CCV_ASSERT(ifm_same, ifm_q_ca02h == ifmo_q_ca02h)\n  `CCV_ASSERT(ifp_rdy, (rdy_v_ca02h & impk_ca02h) == (rdy_v_ca02h & ifm_q_ca02h))')
 open(out, "w").write(s)

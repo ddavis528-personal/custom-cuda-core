@@ -1282,10 +1282,15 @@ struct World {
     // rau_kill: a host kill or a machine check, starting at c + 2
     // a kill aimed to hold the fallback's count just short of its threshold (control fbkill)
     const bool fb_aim = !cgm && m.fbw >= 0 && !m.fbf && hold.dt != 0 && m.fbc + 3 == hold.dt;
-    if (!killing && c > kill_to + 3 && kills && c >= last_av + 2 && !at.count(c + 1) && p(cgm ? 0 : fb_aim ? 40 : 1)) {
+    // a kill aimed at a pending bind, its grid in the kill (bin bind_low_in_kill on every seed)
+    int bd_aim = -1;
+    for (unsigned w = 0; w < kNW && bd_aim < 0; ++w) if (m.c[w].bp) bd_aim = int(w);
+    if (!killing && c > kill_to + 3 && kills && c >= last_av + 2 && !at.count(c + 1) &&
+        p(cgm ? 0 : fb_aim ? 40 : bd_aim >= 0 ? 4 : 1)) {
       unsigned kph = 0;
       for (unsigned i = 0; i < kNS; ++i)
         if (m.s[i].used && p(50)) kph |= 1u << m.s[i].gr;
+      if (bd_aim >= 0 && !fb_aim) kph |= 1u << m.s[m.c[bd_aim].cta].gr;
       const bool mc = allow_mc && kills == 1;
       --kills;
       kill(c + 2, mc ? 4 + pick(4) : 0, kph);
