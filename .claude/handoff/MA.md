@@ -60,6 +60,17 @@ this file's git log (the trim commit after 5bcf2f43).
 
 ## Open work, most urgent first
 
+0. MA-70/71 prefetcher (MA revs 520-528). Wait for MI's MI-189 push
+   (defer-blind, credit-blind-count), then re-price the grid in wt-pf
+   (off bit-exact), close MA-71, tell DI to flip CCV_DCU_PF on (model
+   default and register reset then agree with MA-72's EN 1). DI landed the
+   hook 4d6254188 and the cfg receiver e82e04d9e (DI-195/196; MA 527-528
+   confirmed clamp-on-write and reset = model config). Once 6659ebfdd (TI,
+   MA-72) reaches this branch via a SWEEP: dcu_pf.h takes STREAMS/QUEUE from
+   the generated params, and sim/dcu/dcu_p1.cpp (mine) gets a
+   ccv_cru_dcu_cfg receiver answering ccv_dcu_cru_cfg_rsp from a held
+   register array before CRU sends (stub.h "nothing consumes").
+
 1. MA-68 CLOSED (MA 485): Daniel accepted the cost and adopted release +
    acquire (O-95, ISA v1.9, compiler 29d1808; IS rev 213). Cheaper fence is
    PF-61 (IS to land in perf-register.md), MA prices only when asked.
