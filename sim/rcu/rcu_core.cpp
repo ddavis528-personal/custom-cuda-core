@@ -1127,7 +1127,8 @@ void Core::migrate(uint64_t t, const In &in, bool r2_busy, bool rw_busy, Out &ou
   // rcu_mig's kd: a FIFO row not being written whose warp is killed goes
   // dead at this cycle's end, its pop the cycle after. The mask holds from
   // K+1 (kact's kill mask there, kmask from K+2), never in K itself.
-  const uint32_t kd = kmask_ & ~kfresh_;
+  // kill-k-stop (lockstep's control): the stop in K marks them in K too.
+  const uint32_t kd = kmask_ & (cfg_.brk == "kill-k-stop" ? ~0u : ~kfresh_);
   for (size_t i = rs_inflight_; i < fifo_.size(); ++i)
     if (!fifo_[i].dead && ((kd >> fifo_[i].r.warp) & 1u)) fifo_[i].dead = true;
   kfresh_ = 0;
