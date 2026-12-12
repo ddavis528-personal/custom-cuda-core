@@ -598,6 +598,15 @@ bool Core::decideAt(const In &in, Out &o) {
 /// The first waiter: the head of the ready order, skipping PARKED warps
 /// under CCV_RAU_RESTORE=0, which can never take a slot (WA's G7).
 int Core::firstWaiter() const {
+  // Under the two-cycle pick, as the RTL (WA rev 137 dropped the ready
+  // order): the oldest such waiter on the free-slot order, so the head moves
+  // when an older warp becomes ready, which withdraws the reservation.
+  if (k_.pick_stages >= 2) {
+    int h = -1;
+    for (unsigned w : ready_)
+      if ((ctx_[w].st == W::Queued || restoreOn()) && (h < 0 || before(w, unsigned(h)))) h = int(w);
+    return h;
+  }
   for (unsigned w : ready_)
     if (ctx_[w].st == W::Queued || restoreOn()) return int(w);
   return -1;
@@ -616,12 +625,19 @@ void Core::decideFallback(const In &in, Out &o) {
     const unsigned w = t1_ctx_[t];
     // An exited warp whose free is pending is not a victim: its slot frees
     // anyway, and OOE would refuse the demote (OA 603 (b)).
-    if (ctx_[w].st == W::Active && seen(vis_[w]) && (!ctx_[w].free_pend || k_.brk == "victim-exited") && t1_rank_[t] >= 0 && unsigned(t1_rank_[t]) < best) {
+    // Under the two-cycle pick, as the RTL: the oldest rank is the victim
+    // whatever its free, and an exiting one makes the fallback wait (below).
+    const bool exit_ok = k_.pick_stages >= 2 || !ctx_[w].free_pend || k_.brk == "victim-exited";
+    if (ctx_[w].st == W::Active && seen(vis_[w]) && exit_ok && t1_rank_[t] >= 0 && unsigned(t1_rank_[t]) < best) {
       best = unsigned(t1_rank_[t]);
       victim = int(w);
     }
   }
   if (victim < 0) return;   // decline; retry next cycle (WA's E10)
+  if (ctx_[unsigned(victim)].free_pend && k_.brk != "victim-exited") {
+    ++stat_["fallback_victim_exiting"];   // the two-cycle pick: wait for its free
+    return;
+  }
   if (!tryDemote(unsigned(victim), 2, nullptr, in, o)) return;
   const unsigned t1 = ctx_[unsigned(victim)].tier1, waiter = unsigned(fb_waiter_);
   post_.push_back([this, t1, waiter] {
