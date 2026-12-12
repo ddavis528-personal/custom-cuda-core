@@ -1996,6 +1996,11 @@ void Core::takeAcks(const In &in) {
 /// stays here.
 void Core::endKill() {
   const bool mc = kill_kind_ == kCauseMachine;
+  // kend, the next cycle, is no earlier than kv + 3 (WA rev 144, re:WI-65
+  // (9)): the acks are latched a cycle before the kill reads them.
+  if (now_ < kill_start_at_ + 2)
+    fail("kill ends %llu cycle(s) after kill_valid; kend comes before kv + 3 (kend_min_gap)",
+         (unsigned long long)(now_ - kill_start_at_));
   kend_pend_ = true;
   kend_mask_ = kill_mask_;
   kend_mc_ = mc;
