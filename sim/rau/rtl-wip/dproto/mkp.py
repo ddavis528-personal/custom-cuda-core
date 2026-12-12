@@ -527,4 +527,296 @@ rep("""  wire           launch_ca02h = |(pick_ca02h & isq_ca02h);""",
   wire           launch_ca02h = pkl_ca02h;""")
 rep("""  always_ff @(posedge rau_core_clk) begin fnv_q_ca02h <= |(pick_ca02h & isq_ca02h); d1v_q_ca02h <= |(pick_ca02h & ~isq_ca02h); end""",
 """  always_ff @(posedge rau_core_clk) begin fnv_q_ca02h <= pkl_ca02h; d1v_q_ca02h <= pkr_ca02h; end""")
+# ---- step 21: class 1, the kill-end counts in two stages (WA rev 144: kend
+# no earlier than kv + 3, rau_kill's kend_min_gap). The killed rows hold from
+# kv + 1, so per-group pc8 sums of the rows two cycles before ekev, added a
+# cycle later, are the counts at ekev's cycle.
+rep("""  function automatic logic [1:0] sat1(""",
+"""  function automatic logic [3:0] pc8(input logic [7:0] v);
+    logic [1:0] a [4]; logic [2:0] b [2];
+    for (int i = 0; i < 4; i++) a[i] = 2'(v[2*i]) + 2'(v[2*i+1]);
+    for (int i = 0; i < 2; i++) b[i] = 3'(a[2*i]) + 3'(a[2*i+1]);
+    pc8 = 4'(b[0]) + 4'(b[1]);
+  endfunction
+  function automatic logic [5:0] add4x4(input logic [15:0] g);
+    add4x4 = (6'(g[3:0]) + 6'(g[7:4])) + (6'(g[11:8]) + 6'(g[15:12]));
+  endfunction
+  function automatic logic [1:0] sat1(""")
+rep("""  always_ff @(posedge rau_core_clk) begin
+    nkpl_q_ca02h  <= pc32(kmq_ca02h & ((qspk_ca02h & ~cbp_q_ca02h) | qspd_ca02h | qsr_ca02h));
+    nkprs_q_ca02h <= pc32(kmq_ca02h & (qsd_ca02h | qsdx_ca02h | (qspk_ca02h & cbp_q_ca02h)));
+    nkmg_q_ca02h  <= pc32(kmq_ca02h & (qsd_ca02h | qsdx_ca02h | qspk_ca02h | qsr_ca02h));
+    nend_q_ca02h  <= pc32(kmq_ca02h);
+  end""",
+"""  wire [NW-1:0] kvpl_ca02h = kmq_ca02h & ((qspk_ca02h & ~cbp_q_ca02h) | qspd_ca02h | qsr_ca02h);
+  wire [NW-1:0] kvrs_ca02h = kmq_ca02h & (qsd_ca02h | qsdx_ca02h | (qspk_ca02h & cbp_q_ca02h));
+  wire [NW-1:0] kvmg_ca02h = kmq_ca02h & (qsd_ca02h | qsdx_ca02h | qspk_ca02h | qsr_ca02h);
+  logic [15:0] gkpl_q_ca02h, gkrs_q_ca02h, gkmg_q_ca02h, gend_q_ca02h;   // stage 1: a pc8 per group of 8
+  always_ff @(posedge rau_core_clk) begin
+    for (int g = 0; g < 4; g++) begin
+      gkpl_q_ca02h[4*g +: 4] <= pc8(kvpl_ca02h[8*g +: 8]);
+      gkrs_q_ca02h[4*g +: 4] <= pc8(kvrs_ca02h[8*g +: 8]);
+      gkmg_q_ca02h[4*g +: 4] <= pc8(kvmg_ca02h[8*g +: 8]);
+      gend_q_ca02h[4*g +: 4] <= pc8(kmq_ca02h[8*g +: 8]);
+    end
+  end
+  always_ff @(posedge rau_core_clk) begin                                 // stage 2: the groups added
+    nkpl_q_ca02h  <= add4x4(gkpl_q_ca02h);
+    nkprs_q_ca02h <= add4x4(gkrs_q_ca02h);
+    nkmg_q_ca02h  <= add4x4(gkmg_q_ca02h);
+    nend_q_ca02h  <= add4x4(gend_q_ca02h);
+  end""")
+
+# ---- step 22: class 2, hd0 per bit. bw1 and d0w1 are one-hot, so a killed
+# lowest candidate is kin at its own bit: hd0 = !d1v & mig3 & ~kin &
+# (bfnd ? bw1 : d0w1), exact, with no OR of kin and no fanout of mgb.
+rep("""    hd0_q_ca02h <= {NW{mg_w_ca02h & !d1v_ca02h}} & mgsel_ca02h;""",
+"""    hd0_q_ca02h <= {NW{!d1v_ca02h & mig3_ca02h}} & ~kin_ca02h & (bfnd_ca02h ? bw1_ca02h : d0w1_ca02h);""")
+
+# ---- step 23: class 3, the fallback count's reset. The head of the order is
+# one-hot (ordm is a total order), so the waiter stays iff its own bit is in
+# the order with nothing in the order ahead of it; its decode and its ordm row
+# come from flops. fq is |ord. fwn (the new waiter, data only) keeps enc32.
+rep("""  wire          fq_ca02h   = |hdo_ca02h;
+  wire [WW-1:0] fwn_ca02h  = enc32(hdo_ca02h);
+  wire          fchg_ca02h = (fq_ca02h != fbwv_q_ca02h) | (fq_ca02h & (fwn_ca02h != fbw_q_ca02h));""",
+"""  logic [NW-1:0] fbwoh_ca02h, fbwm_ca02h;   // the waiter, decoded; its row of ordm (flops only)
+  always_comb begin
+    fbwm_ca02h = '0;
+    for (int c = 0; c < NW; c++) begin
+      fbwoh_ca02h[c] = fbw_q_ca02h == WW'(c);
+      fbwm_ca02h = fbwm_ca02h | ({NW{fbwoh_ca02h[c]}} & ordm_q_ca02h[c]);
+    end
+  end
+  wire          fq_ca02h   = |ord_ca02h;
+  wire [WW-1:0] fwn_ca02h  = enc32(hdo_ca02h);
+  wire          fsame_ca02h = (|(fbwoh_ca02h & ord_ca02h)) & !(|(fbwm_ca02h & ord_ca02h));
+  wire          fchg_ca02h = (fq_ca02h != fbwv_q_ca02h) | (fq_ca02h & !fsame_ca02h);""")
+
+# ---- step 24: class 4, the apply's counters as two candidates each, picked by
+# the one late term, the OR over the free rows: mig with x = a parked free or
+# activate, unx with a free. The compares that read them (capx, rok's cap,
+# occ) are made per candidate and picked the same way. Exact.
+rep("""    begin
+      logic signed [5:0] ma, md, mb;
+      ma = (nkmg > 6'd15) ? -6'sd16 : $signed(6'(mig_q_ca02h)) - $signed(6'(nkmg));
+      md = $signed(6'(edmv_q_ca02h)) + $signed(6'(d1v_q_ca02h)) - $signed(6'((|hfrk_ca02h) | (|hac_q_ca02h))) - $signed(6'(drf_ca02h));
+      mb = ma + md;
+      mig_v_ca02h = mb[5] ? '0 : 3'(mb);
+    end
+    unx_v_ca02h = unx_q_ca02h - (WW+1)'(|hfrf_ca02h) - (WW+1)'(nend) +
+            (aev_q_ca02h ? (WW+1)'(adm_w_ca01h) : '0);""",
+"""    begin
+      logic signed [5:0] ma, mb0, mb1;
+      ma  = (nkmg > 6'd15) ? -6'sd16 : $signed(6'(mig_q_ca02h)) - $signed(6'(nkmg));
+      mb0 = ma + $signed(6'(edmv_q_ca02h)) + $signed(6'(d1v_q_ca02h)) - $signed(6'(drf_ca02h));
+      mb1 = mb0 - 6'sd1;
+      mgc0_ca02h = mb0[5] ? '0 : 3'(mb0);
+      mgc1_ca02h = mb1[5] ? '0 : 3'(mb1);
+      mig_v_ca02h = migx_ca02h ? mgc1_ca02h : mgc0_ca02h;
+    end
+    unxc0_ca02h = unx_q_ca02h - (WW+1)'(nend) + (aev_q_ca02h ? (WW+1)'(adm_w_ca01h) : '0);
+    unx_v_ca02h = (|hfrf_ca02h) ? unxc0_ca02h - (WW+1)'(1) : unxc0_ca02h;""")
+rep("""  logic [WW:0]    unx_v_ca02h;
+  always_comb begin""",
+"""  logic [WW:0]    unx_v_ca02h, unxc0_ca02h;
+  logic [2:0]     mgc0_ca02h, mgc1_ca02h;   // mig if no parked free or activate, and if one
+  wire            migx_ca02h = (|hfrk_ca02h) | (|hac_q_ca02h);
+  always_comb begin""")
+rep("""  wire          capx_ca02h  = CONC ? (mig_v_ca02h >= 3'(MIG_MAX)) : (mig_v_ca02h != 3'd0);
+  wire          occ_ca02h   = unx_v_ca02h > (WW+1)'(NT);""",
+"""  wire          capx0_ca02h = CONC ? (mgc0_ca02h >= 3'(MIG_MAX)) : (mgc0_ca02h != 3'd0);
+  wire          capx1_ca02h = CONC ? (mgc1_ca02h >= 3'(MIG_MAX)) : (mgc1_ca02h != 3'd0);
+  wire          capx_ca02h  = migx_ca02h ? capx1_ca02h : capx0_ca02h;
+  wire          occ_ca02h   = (|hfrf_ca02h) ? (unxc0_ca02h > (WW+1)'(NT + 1)) : (unxc0_ca02h > (WW+1)'(NT));""")
+rep("""  wire [2:0]    infl_ca02h = mig_v_ca02h;
+`else
+  wire [2:0]    infl_ca02h = mig_v_ca02h + 3'(edmv_q_ca02h) + 3'(tgv_q_ca02h | fbpot_ca02h);
+`endif""",
+"""  wire [2:0]    infl0_ca02h = mgc0_ca02h, infl1_ca02h = mgc1_ca02h;
+`else
+  wire [2:0]    infl0_ca02h = mgc0_ca02h + 3'(edmv_q_ca02h) + 3'(tgv_q_ca02h | fbpot_ca02h);
+  wire [2:0]    infl1_ca02h = mgc1_ca02h + 3'(edmv_q_ca02h) + 3'(tgv_q_ca02h | fbpot_ca02h);
+`endif
+  wire          icap0_ca02h = CONC ? (infl0_ca02h >= 3'(MIG_MAX)) : (infl0_ca02h != 3'd0);
+  wire          icap1_ca02h = CONC ? (infl1_ca02h >= 3'(MIG_MAX)) : (infl1_ca02h != 3'd0);
+  wire          icap_ca02h  = migx_ca02h ? icap1_ca02h : icap0_ca02h;""")
+rep("""                             !(CONC ? (infl_ca02h >= 3'(MIG_MAX)) : (infl_ca02h != 3'd0));""",
+"""                             !icap_ca02h;""")
+
+
+# ---- step 25: the free pick per bit. fpk1 is one-hot, so
+# {NW{|(fpk1 & ~kin)}} & fpk1 == fpk1 & ~kin (exact).
+rep("""  wire [NW-1:0] fr1_ca02h  = {NW{afr_ca02h}} & fpk1_ca02h;""",
+"""  wire [NW-1:0] fr1_ca02h  = {NW{aocr_q_ca02h[0]}} & fpk1_ca02h & ~kin_ca02h;   // one-hot: per bit""")
+
+# ---- step 26: the kill-end counts' stage 1 is the pair sums (2 bits per
+# pair); stage 2 adds the 16 pairs. Same two cycles (kend >= kv + 3).
+rep("""  function automatic logic [5:0] add4x4(input logic [15:0] g);""",
+"""  function automatic logic [31:0] pr16(input logic [31:0] v);
+    for (int i = 0; i < 16; i++) pr16[2*i +: 2] = 2'(v[2*i]) + 2'(v[2*i+1]);
+  endfunction
+  function automatic logic [5:0] add16x2(input logic [31:0] g);
+    logic [2:0] a [8]; logic [3:0] b [4]; logic [4:0] c [2];
+    for (int i = 0; i < 8; i++) a[i] = 3'(g[4*i +: 2]) + 3'(g[4*i+2 +: 2]);
+    for (int i = 0; i < 4; i++) b[i] = 4'(a[2*i]) + 4'(a[2*i+1]);
+    for (int i = 0; i < 2; i++) c[i] = 5'(b[2*i]) + 5'(b[2*i+1]);
+    add16x2 = 6'(c[0]) + 6'(c[1]);
+  endfunction
+  function automatic logic [5:0] add4x4(input logic [15:0] g);""")
+import re
+a = s.index("  logic [15:0] gkpl_q_ca02h, gkrs_q_ca02h, gkmg_q_ca02h, gend_q_ca02h;")
+b = s.index("    nend_q_ca02h  <= add4x4(gend_q_ca02h);\n  end\n", a) + len("    nend_q_ca02h  <= add4x4(gend_q_ca02h);\n  end\n")
+s = s[:a] + """  logic [31:0] gkpl_q_ca02h, gkrs_q_ca02h, gkmg_q_ca02h, gend_q_ca02h;   // stage 1: the pair sums
+  always_ff @(posedge rau_core_clk) begin
+    gkpl_q_ca02h <= pr16(kvpl_ca02h);
+    gkrs_q_ca02h <= pr16(kvrs_ca02h);
+    gkmg_q_ca02h <= pr16(kvmg_ca02h);
+    gend_q_ca02h <= pr16(kmq_ca02h);
+  end
+  always_ff @(posedge rau_core_clk) begin                                 // stage 2: the pairs added
+    nkpl_q_ca02h  <= add16x2(gkpl_q_ca02h);
+    nkprs_q_ca02h <= add16x2(gkrs_q_ca02h);
+    nkmg_q_ca02h  <= add16x2(gkmg_q_ca02h);
+    nend_q_ca02h  <= add16x2(gend_q_ca02h);
+  end
+""" + s[b:]
+
+# ---- step 27: fet_launch's send a cycle after fnv (WA rev 144: fl pay_d and
+# fsel to the send). At fnv the launch's warp, grid one-hot, cta slot and wic
+# are registered from the pick's one-hot (hpk_q); the send (fnv2) reads only
+# those flops; fsel comes straight from its flop. Two launches can be in
+# flight (fnv, fnv2): the fl credit check takes three thresholds.
+rep("""  wire fl_w_ca02h = fnv_ca02h;""", """  logic fnv2_q_ca02h;
+  always_ff @(posedge rau_core_clk) fnv2_q_ca02h <= fnv_q_ca02h;
+  wire fl_w_ca02h = fnv2_q_ca02h;""")
+rep("""  wire          lcr_ca02h  = fnv_ca02h ? flcr_q_ca02h[1] : flcr_q_ca02h[0];""",
+"""  wire          lcr_ca02h  = (fnv_ca02h & fnv2_q_ca02h) ? flthr_ca02h[2] : (fnv_ca02h | fnv2_q_ca02h) ? flthr_ca02h[1] : flthr_ca02h[0];""")
+rep("""  wire  [NG-1:0]  fseln_ca02h = NG'(1) << sgr_q_ca02h[oscta_ca02h];
+  wire  [NG-1:0]  fsel_v_ca02h      = fnv_ca02h ? fseln_ca02h : fsel_q_ca02h;""",
+"""  logic [NG-1:0]  fseln_ca02h; logic [WSL-1:0] fctn_ca02h; logic [4:0] fwin_ca02h;
+  always_comb begin
+    fseln_ca02h = '0; fctn_ca02h = '0; fwin_ca02h = '0;
+    for (int c = 0; c < NW; c++) begin
+      fseln_ca02h = fseln_ca02h | ({NG{hpk_q_ca02h[c]}} & (NG'(1) << cgr_q_ca02h[c]));
+      fctn_ca02h  = fctn_ca02h  | ({WSL{hpk_q_ca02h[c]}} & ccta_q_ca02h[c]);
+      fwin_ca02h  = fwin_ca02h  | ({5{hpk_q_ca02h[c]}} & cwic_q_ca02h[c]);
+    end
+  end
+  logic [WSL-1:0] fct_q_ca02h; logic [4:0] fwi_q_ca02h;
+  wire  [NG-1:0]  fsel_v_ca02h      = fsel_q_ca02h;""")
+rep("""    if (fl_en_ca02h) begin flw_q_ca02h <= eaow_s_ca02h; flt_q_ca02h <= eaot_s_ca02h; end""",
+"""    if (fl_en_ca02h) begin flw_q_ca02h <= eaow_s_ca02h; flt_q_ca02h <= eaot_s_ca02h; fct_q_ca02h <= fctn_ca02h; fwi_q_ca02h <= fwin_ca02h; end""")
+rep("""    fth_ca02h = gth_ca01h[sgr_q_ca02h[ccta_q_ca02h[flw_q_ca02h]] * WTH +: WTH];
+    nl_ca02h  = fth_ca02h - {cwic_q_ca02h[flw_q_ca02h], 5'd0};""",
+"""    fth_ca02h = '0;
+    for (int g = 0; g < NG; g++) fth_ca02h = fth_ca02h | ({WTH{fsel_q_ca02h[g]}} & gth_ca01h[g * WTH +: WTH]);
+    nl_ca02h  = fth_ca02h - {fwi_q_ca02h, 5'd0};""")
+rep("""    .pay_d({fl_pay_m_ca02h, ccta_q_ca02h[flw_q_ca02h], asid_ca01h,""",
+"""    .pay_d({fl_pay_m_ca02h, fct_q_ca02h, asid_ca01h,""")
+rep("""  logic [1:0] aothr_ca02h, dmthr_ca02h, sythr_ca02h, mcthr_ca02h, flthr_ca02h, rmthr_ca02h, fmthr_ca02h, pmthr_ca02h;""",
+"""  logic [1:0] aothr_ca02h, dmthr_ca02h, sythr_ca02h, mcthr_ca02h, rmthr_ca02h, fmthr_ca02h, pmthr_ca02h;
+  logic [2:0] flthr_ca02h;
+  localparam logic [47:0] TH321 = {16'd3, 16'd2, 16'd1};""")
+rep("""  assign flcr_q_ca02h = flthr_ca02h;""", """  assign flcr_q_ca02h = flthr_ca02h[1:0];""")
+rep("""    .PAY_W(WW + WT1 + 64 + 96 + WAS + WSL + NW), .NTHR(2), .THRESH(TH21)) u_fl (""",
+"""    .PAY_W(WW + WT1 + 64 + 96 + WAS + WSL + NW), .NTHR(3), .THRESH(TH321)) u_fl (""")
+
+# ---- step 28: bu (CSR 0x24, from rau_kill's bu_q) registered at the input;
+# a write takes effect a cycle later (re:WI-65 (9)).
+a = s.index("  wire          trig_ca02h  =")
+s = s[:a] + """  logic [1:0] bu_q_ca02h;
+  always_ff @(posedge rau_core_clk) begin
+    if (rst_r02h) bu_q_ca02h <= '0;
+    else bu_q_ca02h <= bu_ca01h;
+  end
+""" + s[a:]
+head, body = s[:s.index("  logic [1:0] bu_q_ca02h;")], s[s.index("  logic [1:0] bu_q_ca02h;"):]
+body = body.replace("<= bu_ca01h;", "<= bu_IN;").replace("bu_ca01h[", "bu_q_ca02h[").replace("<= bu_IN;", "<= bu_ca01h;")
+s = head + body
+
+# ---- step 29: class 6, the counters. +1 and +2 from a log-depth prefix AND
+# (Kogge-Stone) of the flops, the saturation flags straight from the flops
+# (&a for +1, &a[31:1] for +2), then the select (exact: a+2 >= 2^32 is '1, a
+# saturated +1 holds).
+a = s.index("  function automatic logic [32:0] inc2(")
+b = s.index("  endfunction\n", a) + len("  endfunction\n")
+s = s[:a] + """  function automatic logic [31:0] pfx(input logic [31:0] x);   // pfx[k] = &x[k-1:0], pfx[0] = 1
+    logic [31:0] p;
+    p = x;
+    for (int d = 1; d < 32; d = d * 2)
+      for (int k = 31; k >= 0; k--) if (k >= d) p[k] = p[k] & p[k - d];
+    pfx = {p[30:0], 1'b1};
+  endfunction
+  function automatic logic [31:0] inc2(input logic [31:0] a, input logic [1:0] i);
+    logic [31:0] a1, a2, t; logic s1, s2;
+    a1 = a ^ pfx(a);
+    t  = pfx({1'b1, a[31:1]});
+    a2 = {a[31:1] ^ t[30:0], a[0]};
+    s1 = &a; s2 = &a[31:1];
+    inc2 = (i == 2'd1) ? (s1 ? a : a1) : (i == 2'd2) ? (s2 ? '1 : a2) : a;
+  endfunction
+""" + s[b:]
+rep("""    wire [32:0] sum_ca02h = inc2(cnt_q_ca02h[i], cinc_ca02h[i]);""",
+"""    wire [31:0] sum_ca02h = inc2(cnt_q_ca02h[i], cinc_ca02h[i]);""")
+rep("""      else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : (sum_ca02h[32] ? '1 : sum_ca02h[31:0]);""",
+"""      else if (cn_en_ca02h) cnt_q_ca02h[i] <= cclr_ca02h[i] ? 32'(cinc_ca02h[i]) : sum_ca02h;""")
+
+# ---- step 30: class 5, sy's want without the grant chain. act and mcw carry
+# !dmd & !wsf, so dmd | syfr | act | mcw == dmd | wsf | (wac & !wfr0) |
+# (mcw's own terms & !wac) (exact).
+rep("""  wire          sy_w_ca02h  = dmd_ca02h | syfr_ca02h | act_ca02h | mcw_ca02h;""",
+"""  wire          sy_w_ca02h  = dmd_ca02h | wsf_ca02h | (wac_ca02h & !wfr0_ca02h) |
+                            ((adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] & !wac_ca02h);   // dmd/wsf NOTs drop (exact)""")
+
+# ---- step 31: ooe_demote's warp without the grant: the trigger's and the
+# fallback's encodes in parallel, picked by dmdt; held only for the send
+# (cr_src takes pay_d under valid; ewdm and sy_wp read it under dmd). Exact
+# whenever dmd.
+rep("""  wire [WW-1:0] dm_wp_ca02h = enc32(dmx_ca02h);""",
+"""  wire [WW-1:0] dm_wp_ca02h = dmdt_ca02h ? enc32(tgs_ca02h) : enc32(fbvc_ca02h);   // exact under dmd""")
+rep("""    if (dm_en_ca02h) edmw_q_ca02h <= ({$bits(edmw_q_ca02h){dmd_ca02h}} & $bits(edmw_q_ca02h)'(dm_wp_ca02h)) | ({$bits(edmw_q_ca02h){!dmd_ca02h}} & edmw_q_ca02h);""",
+"""    if (dm_en_ca02h) edmw_q_ca02h <= dm_wp_ca02h;   // read only with edmv""")
+
+# ---- step 32: res distributed over its two kinds: rok and lcr select
+# per-kind ORs of the reserved warp's membership, computed in parallel (exact).
+rep("""  wire           res_ca02h  = fbr_q_ca02h & !t1v_v_ca02h[fbrt_q_ca02h] & (|(fbrs_ca02h & (({NW{lcr_ca02h}} & xq_ca02h) | ({NW{rok_ca02h}} & xp_ca02h))));""",
+"""  wire           rsq_ca02h  = |(fbrs_ca02h & xq_ca02h), rsp_ca02h = |(fbrs_ca02h & xp_ca02h);
+  wire           res_ca02h  = fbr_q_ca02h & !t1v_v_ca02h[fbrt_q_ca02h] & ((lcr_ca02h & rsq_ca02h) | (rok_ca02h & rsp_ca02h));""")
+
+# ---- step 33: the place count as two candidates by eac (exact).
+rep("""    pfc_v_ca02h = pfc_q_ca02h + WPL'(eac_ca02h) - WPL'(ebdv_q_ca02h) + WPL'(nkpl);""",
+"""    begin
+      logic [WPL-1:0] pc0;
+      pc0 = pfc_q_ca02h - WPL'(ebdv_q_ca02h) + WPL'(nkpl);
+      pfc_v_ca02h = eac_ca02h ? pc0 + WPL'(1) : pc0;
+    end""")
+
+# ---- step 34: the pick as one AND-OR of scalar selects: the kind and order
+# selects (lcr, rok, hx, res, tfnd, pkon) fold into a select per candidate
+# vector, computed beside the mins (exact for each SLOT_ORD).
+rep("""  wire [NW-1:0]  pick_ca02h = {NW{pkon_ca02h}} &
+                              (res_ca02h ? fbrs_ca02h :
+                               {NW{tfnd_ca02h}} & (hx_ca02h ? mx_ca02h : ({NW{ho_ca02h}} & mo_ca02h)));""",
+"""  wire           sb_ca02h  = pkon_ca02h & !res_ca02h & tfnd_ca02h;
+  wire           sxu_ca02h = (SLOT_ORD == 2) & lcr_ca02h & rok_ca02h;
+  wire           sxq_ca02h = (SLOT_ORD == 2) ? (lcr_ca02h & !rok_ca02h)
+                           : (SLOT_ORD == 1) ? (!(rok_ca02h & (|xp_ca02h)) & lcr_ca02h) : (lcr_ca02h & (|xq_ca02h));
+  wire           sxp_ca02h = (SLOT_ORD == 2) ? (!lcr_ca02h & rok_ca02h)
+                           : (SLOT_ORD == 1) ? (rok_ca02h & (|xp_ca02h)) : (!(lcr_ca02h & (|xq_ca02h)) & rok_ca02h);
+  wire           su_ca02h  = sb_ca02h & hx_ca02h & sxu_ca02h;
+  wire           sq_ca02h  = sb_ca02h & hx_ca02h & sxq_ca02h;
+  wire           sp_ca02h  = sb_ca02h & hx_ca02h & sxp_ca02h;
+  wire           so_ca02h  = sb_ca02h & !hx_ca02h & ho_ca02h;
+  wire           sr_ca02h  = pkon_ca02h & res_ca02h;
+  wire [NW-1:0]  pick_ca02h = ({NW{sr_ca02h}} & fbrs_ca02h) | ({NW{su_ca02h}} & mu_ca02h) | ({NW{sq_ca02h}} & mq_ca02h) |
+                              ({NW{sp_ca02h}} & mp_ca02h) | ({NW{so_ca02h}} & mo_ca02h);   // one AND-OR (exact)""")
+
+# ---- step 35: the launch/restore flags from the same selects: under hx a
+# queue-only or restore-only order select is its kind; only the union's min
+# reads its membership (exact for each SLOT_ORD).
+rep("""  wire           pkl_ca02h = pkon_ca02h & (res_ca02h ? fbq_ca02h : tfnd_ca02h & hx_ca02h & lx_ca02h);
+  wire           pkr_ca02h = pkon_ca02h & (res_ca02h ? !fbq_ca02h : tfnd_ca02h & (hx_ca02h ? rx_ca02h : ho_ca02h));""",
+"""  wire           pkl_ca02h = (sr_ca02h & fbq_ca02h) | (su_ca02h & lxu_ca02h) | sq_ca02h;
+  wire           pkr_ca02h = (sr_ca02h & !fbq_ca02h) | (su_ca02h & rxu_ca02h) | sp_ca02h | so_ca02h;""")
 open(out, "w").write(s)

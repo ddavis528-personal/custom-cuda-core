@@ -88,3 +88,21 @@ fbge one cycle stale when dt changes.
 - v20 (the pick's launch/restore flags beside the pick): n=2 31.5. Top: kill-end
   popcounts 31.5, hd0 31.3, fbc 30.7, mig 30.4, sy want 30.2, fsel/hfr 29.8, ocnt 29.3.
   Outputs: fl pay_d 37.3, fsel 29.3, ao pay_d 25.8, sy pay_d 21.4; input bu 23.9.
+- v21-24 (kill-end counts two-stage, hd0 per bit, fbc reset from fbw's own bit,
+  mig/unx as two candidates by the late OR): 30.9 (from 31.5).
+- v25-28 (fr1 per bit; kill counts' stage 1 the pair sums; fet_launch sends a
+  cycle after fnv from flops captured at fnv (warp, grid one-hot, cta, wic) with
+  fsel straight from its flop and fl's credit at three thresholds; bu
+  registered at the input): 27.8. Outputs: fl pay_d 35.5 -> 15.4, fsel off the
+  list, bu off the inputs.
+- v29-30 (counters: +1/+2 by a Kogge-Stone prefix AND, saturation from the
+  flops; sy want = dmd | wsf | (wac & !wfr0) | (mcw's terms & !wac), exact):
+  28.2 (ABC +-1).
+- v31-33 (dm warp: the trigger's and the fallback's encodes picked by dmdt,
+  held only for the send; res split per kind; pfc as two candidates by eac):
+  29.0, held by the pick alone; every other path <= 25.7.
+- v34 (the pick as one AND-OR of per-vector scalar selects, exact for each
+  SLOT_ORD): 26.9, now the launch/restore flags (fnv_q, d1v_q) from hpk_q.
+- v35 (pkl = sr&fbq | su&lxu | sq; pkr = sr&!fbq | su&rxu | sp | so): timing.
+Semantic changes since v20, for the model: fet_launch one cycle later (WA rev
+144, accepted); bu a cycle late (re:WI-65 (9)). Every other step is exact.
