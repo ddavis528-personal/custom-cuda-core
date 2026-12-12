@@ -40,25 +40,21 @@ Session `session_01QPk2jz5TVESyWMKVKjqqEA`, branch `ccr-5e4d6c70-n6402z`
   (import the module; anything but 'written every cycle, under no enable'
   fails the gate outright). dcu_wb failed the 699584f27 gate on it.
 ## Open work, most urgent first
-A0000. nx (ungated, scratch DI-main): 30803329f dcu_pf_bq BUILT (bank queues: 4/bank, dup/full
-   drop, head in own flops hd_q (NGD-7), pop from bctl's flops a cycle after shown, head hidden
-   while pop/clr applied -> offer every 3rd cycle/bank; NGD 21.3, cg 1769 flops ok, bench seeds
-   1-2 + control nodup). Model defaults flipped to RTL form (EXPAND 1, RATE 1, FIFO 0, LAT 0; MA
-   rev 540) in dcu_block, committed (S1 +0.023%, transp4 +2.0%, clean; /root/ccv-logs/s1def).
-   DI-210 (.396655, rev 258, to MA): td6/td8/deg7 prices; asks td6/td8 on S1 and the RTL's cycle
-   budget. Gate on 66f3b3500 (job-gate-push-20261212-204543) running; next gate: bq + defaults.
-   NEXT RTL: sequencer, blocked on design: pf_st says the sequencer owns `next`; model sets
-   s.next at trigger time. Either pf_st computes the new next at trigger (count = min(degree,
-   distance, page) needs /stride) or a write-back port. Raise with MA with the bq row.
-A000. DI-209 (.393411, rev 257, to MA, notified): TRAIN_LAT's stream cost is the TRIGGER's
-   timing (td1 = state on time, candidates 1 cycle late reproduces LAT1 exactly); a demand
-   2-4 cycles behind its own candidates loses the race, waits a full round; chaotic in L.
-   dcu_pf_st = LAT0 state + td4 (stream 290-310 -3.1%, 980-1020 +13.4%). Knob lives in MA's
-   dcu_pf.h: patch scratchpad/keep/trigdelay.patch (env CCV_DCU_PF_TRIG_DELAY); asked MA to land
-   it (or let DI push), price td4 on S1 + latency set, consider deeper first run-ahead.
-   Tried and dropped: CCV_DCU_PF_TRAIN_FREE (scratchpad/keep/pffree.patch) and a miss-claims
-   rule (trigdelay-claim.patch): neither moves stream. Logs /root/ccv-logs/pftd, pflat5/6.
-   nx d2f6393bd adds CCV_DCU_PF_TRACE (bundle). Model defaults -> RTL form still pending MA.
+A0000. DI-212 (.402336, rev 260, to MA, notified) answers MA rev 543. Bundle for the next
+   scoped gate (after 66f3b3500's gate job-gate-push-20261212-204543 passes; ff main to nx):
+   nx 30803329f dcu_pf_bq, 61dd725b7 defaults->RTL form, merge of MA 734c53ab5 (trig_delay),
+   d47b4a8de knobs CCV_DCU_PF_TRIG_DELAY (default 0) + CCV_DCU_PF_OFFER_GAP + onUse split
+   (exact at defaults, S1 72/72), handoffs. OFFER_GAP=3 S1 +0.010% (logs /root/ccv-logs/s1gap).
+A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, scratch
+   gate-scratch/DI-pfst): table owns next; 11 sums from from (signed carry-save), 12 next'
+   with forwards 13/14/15, 13 trigger (te, tpg, tn0, tend, tst) + nx write-back (one writer,
+   only when next moves). Inputs dist_cc08h, deg_cc10h. NGD 23.3, cg ok, seeds 1-3 + controls
+   nofwd/nolfwd. Lint: only the old pm/ds bypass findings (DI-208, waits IN). feedback.json
+   draft signed by MA rev 542 for the old form; recheck once IN settles the form.
+   NEXT: dcu_pf_seq: backlog 2 (one expanding, one waiting; new trigger replaces waiting,
+   its candidates DROPPED), page bound (offset outside [0,512) dropped), lines n0..end by
+   stride (stop when not behind end), one a cycle into pf_bq cl_cc12h; then TRIG_DELAY's
+   default = the measured C-to-bq count (bq head 2 cycles after line in).
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
    several streams a page (MRU near-match), tolerance S1 0.2% cm128 0.5% EN0 exact + stream@300 0.5%.
    nx (ungated, scratch DI-main): PF_ENV default 0, CCV_DCU_PF_TRAIN_SLOTS, merge of MA 6bbb1b86d +
@@ -166,7 +162,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-211 (.398550, rev 259, to MA: bq, defaults, next-ownership A/B/C, seq backlog bound). DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
+DI tab last row DI-212 (.402336, rev 260, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
