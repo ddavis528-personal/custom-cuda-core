@@ -2816,6 +2816,48 @@ elif [ "$n" -gt 0 ]; then
 else
   bad "--break pca-interleave" "interleaved restore rows went unnoticed: $(grep '^KERNEL' "$ilvb")"
 fi
+# Decode-queue credits across a demotion (OA 463, OI-195; AR 395 (3)): OOE
+# holds each returned credit decq_credit_lag cycles (a scenario knob, 0 the
+# design), so lnorm1's MLC demotions under the MIU model start while credits
+# are still out and FET's full-credit wait holds the migration
+# (mig_credit_wait). --break mig-before-credits sends on the migration
+# alone, and OOE refuses the slot's next warp with credits still held. The
+# same kernel at the design's lag is MI-11's line: parked, clean.
+mcl="$B/kernel_lnorm1_credit_lag.log"; mclb="$B/kernel_lnorm1_mig-before-credits.log"; mi11="$B/kernel_lnorm1_mlc_miu.log"
+CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl >"$mi11" 2>&1
+CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=decq_credit_lag=512 "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --cycles 200000 >"$mcl" 2>&1
+CCV_MIU_IMPL=model CCV_RAU_DEMOTE=mlc CCV_OOE_CONFIG=decq_credit_lag=512 "$SKEL" --kernel build/oracle/lnorm1/oracle.jsonl --cycles 200000 --break mig-before-credits >"$mclb" 2>&1
+w=$(ok "$mi11"); [ "$(cover "$mi11" parked)" -gt 0 ] 2>/dev/null || w="$w parked=$(cover "$mi11" parked)"
+w1=$(ok "$mcl"); [ "$(cover "$mcl" mig_credit_wait)" -gt 0 ] 2>/dev/null || w1="$w1 mig_credit_wait=$(cover "$mcl" mig_credit_wait)"
+n=$(grep -c "^CHECK ooe: slot [0-9]* goes to warp [0-9]* with [0-9]* decode-queue credits of warp -\?[0-9]* still held" "$mclb")
+if [ -n "$w" ]; then
+  bad "MI-11: lnorm1, MIU model, MLC demotion" "$w"
+elif [ -n "$w1" ]; then
+  bad "OA 463: lnorm1, credits returned 512 late" "$w1"
+elif [ "$n" -eq 0 ]; then
+  bad "--break mig-before-credits" "a migration sent with credits out went unnoticed: $(grep '^KERNEL' "$mclb")"
+else
+  say "OA 463: a migration waits on its credits" "PASS (lnorm1 parked=$(cover "$mi11" parked); lag 512 waits=$(cover "$mcl" mig_credit_wait); mig-before-credits: $n CHECKs)"
+fi
+# A warp drained before it retired anything keeps its launch PC (OA 469,
+# pc_kept): RAU restores it at the PC it launched with, not the drained
+# report's. Demoted at cycle 11, transp4 and narrowadd keep it
+# (pc_kept_launch) and end == ccv-sim; rau-pc-from-drained takes the
+# report's PC instead, and the parked check refuses the resume.
+for k in transp4 narrowadd; do
+  pk="$B/kernel_${k}_at11.log"; pkb="$B/kernel_${k}_rau-pc-from-drained.log"
+  CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:11 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --cycles 20000 >"$pk" 2>&1
+  CCV_RAU_CONCURRENT=1 CCV_RAU_DEMOTE=at:11 "$SKEL" --kernel "build/oracle/$k/oracle.jsonl" --cycles 20000 --break rau-pc-from-drained >"$pkb" 2>&1
+  w=$(ok "$pk"); [ "$(cover "$pk" pc_kept_launch)" -gt 0 ] 2>/dev/null || w="$w pc_kept_launch=$(cover "$pk" pc_kept_launch)"
+  n=$(grep -c "^CHECK parked warp [0-9]* resumes at" "$pkb")
+  if [ -n "$w" ]; then
+    bad "$k demoted at 11: the launch PC kept" "$w"
+  elif [ "$n" -eq 0 ]; then
+    bad "--break rau-pc-from-drained ($k)" "a resume at the drained PC went unnoticed: $(grep '^KERNEL' "$pkb")"
+  else
+    say "$k demoted at 11: the launch PC kept" "PASS (pc_kept_launch=$(cover "$pk" pc_kept_launch); rau-pc-from-drained: $n CHECKs)"
+  fi
+done
 # MA-25: DCU's per-bank credits. MIU holds CCV_DCU_BANK_QDEPTH entry credits
 # and CCV_DCU_BANK_STDATA store-data credits a bank, sends a lookup only with
 # its entry credit and a store only with both, and DCU returns them on
