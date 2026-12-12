@@ -5414,6 +5414,7 @@ void testRsLateLag(unsigned seeds = 6) {
       for (unsigned seed = 1; seed <= seeds; ++seed) {
         Config c = baseConfig();
         if (half) { c.rs_rcu /= 2; c.rs_miu /= 2; }
+        c.rs_free_lag = 0;   // L1's knob alone (OA 650 made rs_free_lag 1 the default)
         c.rs_late_lag = lag;
         std::mt19937 rng(seed);
         Env e(c, seed);
@@ -5431,6 +5432,7 @@ void testRsLateLag(unsigned seeds = 6) {
         for (unsigned seed = 1; seed <= seeds; ++seed) {
           Config c = baseConfig();
           if (half) { c.rs_rcu /= 2; c.rs_miu /= 2; }
+          c.rs_free_lag = 0;
           if (k == 0) c.ren_credit = 1; else c.rs_free_lag = 1;
           std::mt19937 rng(seed);
           Env e(c, seed);
@@ -5445,6 +5447,31 @@ void testRsLateLag(unsigned seeds = 6) {
     // The model's own figure, either sign: the knob only has to act.
     EXPECT(cy[1] != cy[0], "rs_late_lag changed nothing (%.0f cycles both)", cy[0]);
   }
+}
+
+/// OA 650 (rs_free_lag 1, the default): ooe_rs allocates from a pick a
+/// cycle ahead, so no RS entry is allocated before free+2. Random programs
+/// run clean; control free1 lets allocation take last cycle's frees, and
+/// the model's own check (rsAlloc, "OA 650:") must name them.
+unsigned rsFreeLagRun(bool free1, unsigned seed) {
+  Config c = baseConfig();
+  c.inject_rs_free1 = free1;
+  std::mt19937 rng(seed);
+  Env e(c, seed);
+  e.miss_pct = 20;
+  for (unsigned i = 0; i != 4; ++i) e.launch(i, i, randomProgram(rng, 300, true));
+  for (unsigned k = 0; k != 40000 && !e.done(); ++k) e.step();
+  unsigned n = 0;
+  for (const std::string &x : e.errors) n += x.find("OA 650:") != std::string::npos;
+  return n;
+}
+void testRsFreeLag() {
+  g_test = "rs free lag (OA 650)";
+  unsigned clean = 0, ctl = 0;
+  for (unsigned seed = 1; seed <= 3; ++seed) { clean += rsFreeLagRun(false, seed); ctl += rsFreeLagRun(true, seed); }
+  EXPECT(clean == 0, "an RS entry allocated a cycle after its free, %u times", clean);
+  std::printf("  %-24s %s\n", "control free1", ctl ? "caught" : "MISSED");
+  EXPECT(ctl > 0, "control free1: no allocation a cycle after a free was named");
 }
 
 /// No demotion mid-atomic (V-70): no trigger while it is at the head in
@@ -6295,6 +6322,8 @@ void testLateNames() {
       // The same for OA-645 L1's late RS count (rs_late_lag 1 moves the
       // schedule onto another of those dips, and off late-unfilled-now's).
       c.rs_late_lag = 0;
+      // And OA 650's rs_free_lag 1, which moves it off late-unfilled-now's dip too.
+      c.rs_free_lag = 0;
       c.inject_late_reserve_seen = ctl == 1;
       c.inject_late_room_no_floor = ctl == 2;
       c.inject_late_unfilled_now = ctl == 3;
@@ -6895,6 +6924,8 @@ void testCogrant() {
     c.sq_free_late = false;
     // And the RS's late count an edge sooner (OA-645 L1 moves both off it too).
     c.rs_late_lag = 0;
+    // And the RS's allocation a cycle after the free (OA 650's rs_free_lag 1 moves both off it).
+    c.rs_free_lag = 0;
     c.inject_no_cogrant = no_cogrant;
   };
   for (const bool control : {false, true}) {
@@ -8343,6 +8374,7 @@ int main(int argc, char **argv) {
   testMlcSplit();
   testPcKept();
   testKeepRowSettled();
+  testRsFreeLag();
   {
     // OI-90 (OA's rev 286): the hold, on the atom-early-wake storm.
     unsigned over[2];

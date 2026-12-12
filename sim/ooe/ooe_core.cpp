@@ -67,7 +67,7 @@ std::string Config::apply(const std::string &spec) {
                                      {"inject_ignore_nohit", &inject_ignore_nohit},
                                      {"inject_safe_cancels", &inject_safe_cancels},
                                      {"inject_discard_spare_off", &inject_discard_spare_off},
-                                     {"inject_lra_rs_take", &inject_lra_rs_take},
+                                     {"inject_lra_rs_take", &inject_lra_rs_take}, {"inject_rs_free1", &inject_rs_free1},
                                      {"inject_sq_keep_decq", &inject_sq_keep_decq}};
   std::stringstream ss(spec);
   // byp.P.C=N (a penalty, 255 for none), fast.U=N and lat.U=N: the bypass
@@ -1692,13 +1692,16 @@ unsigned Core::rsAlloc(RsCls c, unsigned slot, unsigned rob, bool copy) {
   // TI-19 leaves alone. Only rename's go counts this cycle's late frees as
   // held, and it has already checked there is room without them.
   for (unsigned e = lo; e != hi; ++e)
-    if ((!rs_[e].valid || (cfg_.inject_lra_rs_take && rs_[e].lra)) && (cfg_.rs_same_edge || !wlog_.rfree[e]) && !(cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e]) &&
+    if ((!rs_[e].valid || (cfg_.inject_lra_rs_take && rs_[e].lra)) && (cfg_.rs_same_edge || !wlog_.rfree[e]) && !(cfg_.rs_free_lag && !cfg_.inject_rs_free1 && e < rs_prev_free_.size() && rs_prev_free_[e]) &&
         !(cfg_.rs_late_lag && e < rs_prev_late_.size() && rs_prev_late_[e]) &&   // L1's late hold (ooe_rs tk_nx)
         !((cfg_.cmpl_split & 8) && e < rs_prev_hfree_.size() && rs_prev_hfree_[e])) {
       // OA 613: a load retired at acceptance keeps its RS entry (and its rob
       // tag there) until its data lands; no allocation may take it.
       if (rs_[e].lra || lra_rob_[e].valid)
         err("OA 613: RS entry %u allocated while it holds a load retired at acceptance (tag %u)", e, lra_rob_[e].lra_tag);
+      // OA 650: no entry is allocated before free+2 (rs_free_lag; control free1).
+      if (cfg_.rs_free_lag && e < rs_prev_free_.size() && rs_prev_free_[e])
+        err("OA 650: RS entry %u allocated a cycle after its free (rs_free_lag)", e);
       if (rs_[e].valid) --slot_[rs_[e].slot].rs_held;   // only under the control
       rs_[e] = RsEntry();
       rs_[e].valid = true;

@@ -687,9 +687,9 @@ dir=build/ooe-rtl/rs
 mkdir -p "$dir"
 nc=$(python3 -c "import json; print(next(c['rate'] for c in json.load(open('schema/interfaces.json'))['channels'] if c['name'] == 'ccv_miu_ooe_cmpl'))")
 if ! verilator --cc --exe --build -j 0 -O2 --assert -Wall -Wno-UNUSEDSIGNAL -Wno-DECLFILENAME \
-      --trace -GN="$n" -GNR="$n_rcu" -GA="$width" -GNC="$nc" --top-module ooe_rs --Mdir "$dir" -o rs_tb \
+      --trace -DCCV_CHECK_RS -GN="$n" -GNR="$n_rcu" -GA="$width" -GNC="$nc" --top-module ooe_rs --Mdir "$dir" -o rs_tb \
       -I"$PWD/rtl/include" -I"$PWD/rtl/generated" \
-      -CFLAGS "-std=c++17 -O2 -DRS_N=$n -DRS_NR=$n_rcu -DRS_A=$width -DRS_NC=$nc -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
+      -CFLAGS "-std=c++17 -O2 -DRS_CHECK -DRS_N=$n -DRS_NR=$n_rcu -DRS_A=$width -DRS_NC=$nc -DOOE_TEST_AS_LIBRARY -I$PWD/sim/generated -I$PWD/sim/ooe" \
       "$PWD/rtl/ccv_assert_pkg.sv" "$PWD/rtl/ooe/ooe_rs.sv" "$PWD/test/ooe/rs_tb.cpp" \
       "$PWD/sim/ooe/ooe_core.cpp" "$PWD/sim/ooe/ooe_test.cpp" >"$dir/build.log" 2>&1; then
   say "rs: builds" "FAIL (see $dir/build.log)"; tail -5 "$dir/build.log"; exit 1
@@ -741,6 +741,14 @@ if grep -q 'CCV squash_no_grant failed' <<<"$sg_out"; then
   say "  control sq-grant (rs, squash_no_grant assertion)" "caught"
 else
   say "  control sq-grant (rs, squash_no_grant assertion)" "MISSED"; fail=1
+fi
+# free1 (OA 650): allocation from this edge's valid bits, not the
+# registered pick; its free2 assertion must fire, by name.
+f1_out=$(RS_CONTROL=free1 "$dir/rs_tb" 3 +verilator+error+limit+20 2>&1)
+if grep -q 'CCV free2 failed' <<<"$f1_out"; then
+  say "  control free1 (rs, free2 assertion)" "caught"
+else
+  say "  control free1 (rs, free2 assertion)" "MISSED"; fail=1
 fi
 
 # ooe_rat, driven from the model's RAT log after every cycle, through the

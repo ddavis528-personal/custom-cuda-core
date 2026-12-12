@@ -93,8 +93,9 @@ struct Config {
   /// rs_free_lag 1: ooe_rs's free-entry candidates a cycle ahead; an entry
   /// freed in a cycle is held (allocation and rename's room) through the
   /// next. decq_free_lag 1: ooe_decq's likewise, a slot freed in a cycle
-  /// counted held through the next as well.
-  unsigned rs_free_lag = 0;
+  /// counted held through the next as well. rs_free_lag is 1 by default
+  /// (OA 650: ooe_rs's registered pick; +0.005% default RS, +0.027% half).
+  unsigned rs_free_lag = 1;
   /// rs_late_lag 1 (OA-645, L1): ooe_rs counts its late frees in two
   /// registered stages (8-entry partial sums, then their sum), so rename's
   /// counters take a late free two edges after it, not one; the entry is
@@ -799,6 +800,7 @@ struct Config {
   bool inject_ignore_nohit = false;     ///< l1_nohit's control: a no-hit hint clears nothing (OA 410)
   bool inject_safe_cancels = false;     ///< OI-311's control safe-beat-cancels: the safe beat taken as a plain no-hit
   bool inject_discard_spare_off = false; ///< OA 610's control discard-spare-off: spare 0 under lra_out
+  bool inject_rs_free1 = false;         ///< OA 650's control free1: allocation may take last cycle's frees (rs_free_lag)
   bool inject_lra_rs_take = false;      ///< OA 613's control lra-rs-take: an allocation may take a retired load's RS entry
   bool inject_no_memop_credit = false;  ///< select grants a memop on a pipe MIU holds no credit for (MA-5)
   /// Sectioned select grants one more lane op a cycle onto sections already

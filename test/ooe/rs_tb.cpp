@@ -592,6 +592,10 @@ int main(int argc, char **argv) {
   std::string vcd;
   if (cg.parse(argc, argv, vcd)) CgRun::prepare(*ctx);
   dut = std::make_unique<Vooe_rs>(ctx.get());
+#ifdef RS_CHECK   // the CCV_CHECK_RS build (run-rtl.sh) has the control port; check-cg's has not
+  // free1 (OA 650): allocation at free+1; ooe_rs's free2 must fire.
+  dut->ctl_free1 = control == "free1";
+#endif
   if (cg.on()) cg.open(*dut, vcd);
   // The directed tests in the ordinary run; a scenario is the random tests'.
   const int model_fails = (cg.on() ? 0 : ooeTestDirectedHookedWith(hook, rsConfig)) + cg.run(seeds, nullptr, hook, rsConfig);

@@ -993,9 +993,27 @@ module ooe_rename #(
     o[F] = t[F - 1];
     th_oh = o;
   endfunction
-  logic [F:0] fsr_cq01h, fsm_cq01h;       // the counts, one-hot
-  assign fsr_cq01h = th_oh(fpr_cq01h);
-  assign fsm_cq01h = th_oh(fpm_cq01h);
+  logic [F:0] fsr_cq02h, fsm_cq02h;       // the counts, one-hot
+  // rs_free_lag 1 (OA 650): the counters take the prompt count an edge
+  // after the frees, as ooe_rs's registered pick sees them, so it comes
+  // from a register (fq), clocked with the frees' lead and an edge more to
+  // clear.
+  logic         rsf_en_cq01h;
+  logic [F-1:0] fqr_cq02h, fqm_cq02h;
+  logic         fqv_cq02h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      fqr_cq02h <= '0;
+      fqm_cq02h <= '0;
+      fqv_cq02h <= 1'b0;
+    end else if (rsf_en_cq01h || fqv_cq02h) begin
+      fqr_cq02h <= fpr_cq01h;
+      fqm_cq02h <= fpm_cq01h;
+      fqv_cq02h <= fpr_cq01h[0] || fpm_cq01h[0];
+    end
+  end
+  assign fsr_cq02h = th_oh(fqr_cq02h);
+  assign fsm_cq02h = th_oh(fqm_cq02h);
   // A counter's next value, or its pool register's (px), at the count fs
   // selects.
   function automatic logic [CG:0] rs_sel(input logic [CG:0] c, input logic [CG:0] fl, input logic [R:0] tq,
@@ -1009,13 +1027,13 @@ module ooe_rename #(
     rs_sel = x;
   endfunction
   always_comb begin
-    rcl_nx_cq03h = CR'(rs_sel((CG+1)'(rcl_cq04h), (CG+1)'(flr_cq01h), tq_r_cq03h, fsr_cq01h, 1'b0));
-    mcl_nx_cq03h = CM'(rs_sel((CG+1)'(mcl_cq04h), (CG+1)'(flm_cq01h), tq_m_cq03h, fsm_cq01h, 1'b0));
+    rcl_nx_cq03h = CR'(rs_sel((CG+1)'(rcl_cq04h), (CG+1)'(flr_cq01h), tq_r_cq03h, fsr_cq02h, 1'b0));
+    mcl_nx_cq03h = CM'(rs_sel((CG+1)'(mcl_cq04h), (CG+1)'(flm_cq01h), tq_m_cq03h, fsm_cq02h, 1'b0));
     // The pool registers: RS room; names less every slot's floor owed,
     // from held before last cycle's takes (OI-74 (iii)), and less the
     // older take (OI-76).
-    bx_nx_cq03h[0 * LX +: LX] = LX'(rs_sel((CG+1)'(rcl_cq04h), (CG+1)'(flr_cq01h), tq_r_cq03h, fsr_cq01h, 1'b1));
-    bx_nx_cq03h[1 * LX +: LX] = LX'(rs_sel((CG+1)'(mcl_cq04h), (CG+1)'(flm_cq01h), tq_m_cq03h, fsm_cq01h, 1'b1));
+    bx_nx_cq03h[0 * LX +: LX] = LX'(rs_sel((CG+1)'(rcl_cq04h), (CG+1)'(flr_cq01h), tq_r_cq03h, fsr_cq02h, 1'b1));
+    bx_nx_cq03h[1 * LX +: LX] = LX'(rs_sel((CG+1)'(mcl_cq04h), (CG+1)'(flm_cq01h), tq_m_cq03h, fsm_cq02h, 1'b1));
     bx_nx_cq03h[2 * LX +: LX] = sat_x(g_pool[0].sum_cq04h);
     bx_nx_cq03h[3 * LX +: LX] = sat_x(g_pool[1].sum_cq04h);
   end
@@ -1054,12 +1072,12 @@ module ooe_rename #(
     ccv_common_csa #(.N(4), .W(HW)) u_fp (.op(pop_cq04h), .sum(ufp_nx_cq03h[s * HW +: HW]), .pair(fpp_cq03h));
     ccv_common_csa #(.N(4), .W(HW)) u_cp (.op(cpop_cq04h), .sum(ucp_nx_cq03h[s * HW +: HW]), .pair(cpp_cq03h));
   end
-  logic rsf_en_cq01h, cnt_en_cq03h;
+  logic cnt_en_cq03h;
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) rsf_en_cq01h <= 1'b0;
     else          rsf_en_cq01h <= rsf_l_cq00h;
   end
-  assign cnt_en_cq03h = tq_nz_cq03h || rsf_en_cq01h || gfsp_cq03h != '0 || pfsp_cq03h != '0;
+  assign cnt_en_cq03h = tq_nz_cq03h || rsf_en_cq01h || fqv_cq02h || gfsp_cq03h != '0 || pfsp_cq03h != '0;
   // The RS pool registers are formed from the counters' next values, so
   // they are clocked with them. The names' are formed from the remainders
   // as they stand, less the older take: clocked while a names' take is
