@@ -92,7 +92,12 @@ background `while pgrep` wait.
   COMB + creditLanding, MI-185/186 pins, IN-24 (4), DI's and RI's merges),
   6659ebfd (TI-782, rev 772: MA-72 / PF-62 params and ccv_cru_dcu_cfg /
   ccv_dcu_cru_cfg_rsp pair; DCU stub answers from a 64-entry array; CRU
-  sends nothing until AR's side; DI asked to take it in DcuModel/dcu_p1).
+  sends nothing until AR's side; DI asked to take it in DcuModel/dcu_p1),
+  00efec2a (TI-784, rev 774: SWEEP-7 4d27eadc, PI-19 params as amended by
+  WA re:PI-19 (MIG_MAX derive TIER1_WARPS, RESTORE_QUEUE+1 >= MIG_MAX; stub
+  RAU defaults to kRauMigMax), IN-24 (3) read_slang in check-top view,
+  check-top-wiring, check-skel ports, check-if smokes; check-top-pure stays
+  read_verilog pending IN's answer in TI-784). Yosys 0.71 now.
 - IMPL_PINS: later lines win, so miu=model lines go before the
   dcu=model,miu=model pair lines. Scans need check-kernel's RAU exports
   (CCV_RAU_DEMOTE=off RULE=evict CONCURRENT=0 MIG_MAX=64).
@@ -110,8 +115,7 @@ background `while pgrep` wait.
      DcuModel: 0x00 PF_CTRL, 0x01 PF_SHAPE, 0x02 PF_LIMITS, 0x03 PF_THROTTLE
      (read back as held), 0x10-0x15 counters; dcu_p1 is MA's and must also
      take it before CRU sends.
-  2. IN-24 (3): check-top/-wiring/-pure, check-if, check-skel read RTL via
-     ccv_slang once IN's read_slang switch (ccr-3b6f25a5 0157adbd1) sweeps.
+  2. IN-24 (3): only check-top-pure left; await IN's answer to TI-784.
   3. pca-interleave control (stream TB_LATENCY=1000 RAU model, grep
      'CHECK rcu: restore of warp .*before its predicate row') once PI's
      push carries it; WI's PCA_LAG control once b5a971992 lands (atomkill
