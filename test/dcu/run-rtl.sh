@@ -93,6 +93,13 @@
 #            nofix (CCV_CTL_WB_NOFIX) and fixed (CCV_CTL_WB_FIXED), which
 #            must fail, and unoffered (a bank reads unoffered), caught by
 #            wb_read_offered
+#   dcu_prb: test/dcu/prb_tb.cpp, the probe buffers (capture, the look
+#            and its wait for a fill, the offer to the line's bank, the done,
+#            the ack in finish order with its credits and data), and its
+#            controls nodirty (CCV_CTL_PRB_NODIRTY), fixed (CCV_CTL_PRB_FIXED)
+#            and nofw (CCV_CTL_PRB_NOFW), which must fail, and untaken (a bank
+#            sends a done for a buffer it never took), caught by
+#            prb_done_in_bank
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dcu-rtl; mkdir -p "$B"
@@ -174,7 +181,11 @@ control dcu_bctl_vhp victim_hit_parks
 # fix's row after its read makes its granted write a read; ignored, the
 # bench's model of dcu_bctl's fix payload must catch it.
 test/dcu/cg-build.sh dcu_bctl_fnk "$B/dcu_bctl_fnk" >"$B/dcu_bctl_fnk.build.log" 2>&1
-control dcu_bctl_fnk fixnokill
+# Since the store path's kept access, bctl_outcome_d3 stops the run before
+# its mismatches are counted: the bench's check runs with the assertions
+# off, and the assertion's own catch is a control beside it.
+control dcu_bctl_fnk fixnokill +ccv_assert_off=1
+asserts fixnokill dcu_bctl_fnk bctl_outcome_d3 --control fixnokill
 # A control build or option the bench must fail with an assertion's name.
 asserts() {   # name, unit, assertion, bench options...
   local n=$1 u=$2 a=$3; shift 3
@@ -353,4 +364,14 @@ control dcu_wb_fx fixed
 # A bank reads a victim with no offer (the bench's bank breaks the
 # contract): the assertion catches it.
 asserts unoffered dcu_wb wb_read_offered --control unoffered --seed 1
+for seed in 1 2; do
+  bench "dcu_prb seed $seed" test/dcu/cg-build.sh dcu_prb "$B/dcu_prb" -- "$B/dcu_prb/tb" --seed $seed
+done
+for c in nd:nodirty fx:fixed nf:nofw; do
+  test/dcu/cg-build.sh "dcu_prb_${c%%:*}" "$B/dcu_prb_${c%%:*}" >"$B/dcu_prb_${c%%:*}.build.log" 2>&1
+  control "dcu_prb_${c%%:*}" "${c#*:}"
+done
+# A bank sends a done for a buffer it never took (the bench's bank breaks
+# the contract): the assertion catches it.
+asserts untaken dcu_prb prb_done_in_bank --control untaken --seed 1
 exit $fail
