@@ -332,12 +332,14 @@ module ooe_decq #(
   endfunction
 
   // Each slot's count one-hot, next: the same update as next_state's count
-  // (survivors, then arrivals), on the one-hot, so the arrivals' position
+  // (survivors, then arrivals), on the one-hot, the take decoded from its
+  // binary register (the one-hot tko's fanout is the head mux's, and a copy
+  // of it loads rename's late take: NGD-3), so the arrivals' position
   // match (ap below) reads one flop rather than a compare on the count
   // (NGD-1: head_pay 25.8 from the count's compare and its fanout).
   function automatic logic [S*(D+1)-1:0] cnt_oh_next(input logic [S*(D+1)-1:0] coh,
                                                       input logic [E-1:0] ev, input logic [E*LS-1:0] es,
-                                                      input logic [S*(R+1)-1:0] tko, input logic [S-1:0] fl);
+                                                      input logic [S*LR-1:0] dn, input logic [S-1:0] fl);
     cnt_oh_next = '0;
     for (int s = 0; s < S; s++) begin
       logic [D:0]   left;
@@ -347,7 +349,7 @@ module ooe_decq #(
         if (fl[s]) left[v] = v == 0;
         else
           for (int t = 0; t < R + 1; t++)
-            if (v + t <= D) left[v] = left[v] | (tko[s * (R + 1) + t] & coh[s * (D + 1) + v + t]);
+            if (v + t < D + 1) left[v] = left[v] | (32'(dn[s * LR +: LR]) == t & coh[s * (D + 1) + v + t]);
       end
       na = '0;
       for (int k = 0; k < E; k++) na = tadd(na, tbit(ev[k] && 32'(es[k * LS +: LS]) == s));
@@ -398,6 +400,7 @@ module ooe_decq #(
   logic [GW-1:0]   sg_cq02h, sg_nx_cq01h;
   logic [E*P-1:0]  sp_cq02h;              // the staged payloads, by port (un-reset: read through sg's valids)
   logic [Q*E-1:0]  rq_cq02h, rq_nx_cq01h;  // each entry's rank for the staged arrivals
+  (* keep *) logic [Q*LD+Q-1:0] hpb_cq02h;   // positions and busy bits (inverted), the head mux's copy
   (* keep *) logic [S*(D+1)-1:0] coh_cq02h;  // each slot's count one-hot (cnt_oh_next)
   (* keep *) logic [S-1:0] fl_q_cq02h;    // a flush registered: applied at the next edge
   (* keep *) logic [S-1:0] fl_o_cq02h;    // and its copy for the outputs' mask (NGD-7)
@@ -540,7 +543,7 @@ module ooe_decq #(
       for (int q = 0; q < D; q++) begin
         for (int e = 0; e < Q; e++) begin
           logic m;
-          m = st_cq02h[OBUSY + e] && 32'(st_cq02h[OOWN + e * LS +: LS]) == s && 32'(st_cq02h[OPOS + e * LD +: LD]) == q;
+          m = !hpb_cq02h[Q * LD + e] && 32'(st_cq02h[OOWN + e * LS +: LS]) == s && 32'(hpb_cq02h[e * LD +: LD]) == q;
           ap_cq02h[(s * D + q) * PH +: PH] = ap_cq02h[(s * D + q) * PH +: PH] | (st_cq02h[OPAY + e * P +: PH] & {PH{m}});
           af_cq02h[s * D + q]            = af_cq02h[s * D + q] | m;
         end
@@ -599,12 +602,18 @@ module ooe_decq #(
         for (int t = 0; t < R + 1; t++)
           cvv_cq02h[(s * H + i) * (R + 1) + t] = cv_cq02h[s * NCAND + t + i] && !fl_q_cq02h[s];
   logic [S*H-1:0]       hv_nx_cq01h;
+  // Each head's valid as pairs of the take's terms, kept, then their OR:
+  // two levels after the take's fanout, where synthesis chained the R + 1
+  // terms (NGD-3: deq_k at 14 reached hv 11.1 later).
+  localparam int HP = (R + 2) / 2;
+  (* keep *) logic [S*H*HP-1:0] hvp_nx_cq02h;
   logic [S*R*PH-1:0]    hp_nx_cq01h;
   logic [S*NA*PA-1:0]   ha_nx_cq01h;
   always_comb begin
     hp_nx_cq01h = '0;
     ha_nx_cq01h = '0;
     hv_nx_cq01h = '0;
+    hvp_nx_cq02h = '0;
     for (int s = 0; s < S; s++) begin
       // The count less the take in transit, registered; the take arriving
       // now is subtracted after the edge, from its registered one-hot
@@ -616,7 +625,13 @@ module ooe_decq #(
       bs_nx_cq01h[s * LC +: LC] = (st_cq02h[OCNT + s * LC +: LC] - LC'(tk_cq02h[s * LR +: LR]))
                                   & {LC{!fl_q_cq02h[s]}};
       for (int i = 0; i < H; i++) begin
-        hv_nx_cq01h[s * H + i] = |(cvv_cq02h[(s * H + i) * (R + 1) +: R + 1] & deq_k_cq01h[s * (R + 1) +: R + 1]);
+        for (int h = 0; h < HP; h++) begin
+          hvp_nx_cq02h[(s * H + i) * HP + h] = cvv_cq02h[(s * H + i) * (R + 1) + 2 * h] & deq_k_cq01h[s * (R + 1) + 2 * h];
+          if (2 * h + 1 < R + 1)
+            hvp_nx_cq02h[(s * H + i) * HP + h] = hvp_nx_cq02h[(s * H + i) * HP + h] |
+                                                 (cvv_cq02h[(s * H + i) * (R + 1) + 2 * h + 1] & deq_k_cq01h[s * (R + 1) + 2 * h + 1]);
+        end
+        hv_nx_cq01h[s * H + i] = |hvp_nx_cq02h[(s * H + i) * HP +: HP];
         if (i < R) begin
           logic [(R+1)*PH-1:0] cc;
           for (int t = 0; t < R + 1; t++) cc[t * PH +: PH] = cp_cq02h[(s * NCAND + t + i) * PH +: PH];
@@ -842,8 +857,27 @@ module ooe_decq #(
     if (rst_r01h) st_cq02h[SW-1:OPOS] <= '0;
     else if (pb_en_cq01h) st_cq02h[SW-1:OPOS] <= nx_cq01h[SW-1:OPOS];
   end
+  // The head mux's own copy of the positions and busy bits (ap above), off
+  // the state's fanout; its positions reset to ones and its busy bits are
+  // held inverted, so it is not the state's register (the same D, merged
+  // back when it was) and stays apart (NGD-1: head_pay 25.1).
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      hpb_cq02h[Q * LD - 1:0]  <= '1;
+      hpb_cq02h[Q * LD +: Q]   <= '1;
+    end else if (pb_en_cq01h) begin
+      hpb_cq02h[Q * LD - 1:0]  <= nx_cq01h[OPOS +: Q * LD];
+      hpb_cq02h[Q * LD +: Q]   <= ~nx_cq01h[OBUSY +: Q];
+    end
+  end
+  `CCV_ASSERT(head_copy_busy, hpb_cq02h[Q * LD +: Q] == ~st_cq02h[OBUSY +: Q])
+  logic [Q-1:0] hpb_pos_ok_cq02h;
+  always_comb
+    for (int e = 0; e < Q; e++)
+      hpb_pos_ok_cq02h[e] = !st_cq02h[OBUSY + e] || hpb_cq02h[e * LD +: LD] == st_cq02h[OPOS + e * LD +: LD];
+  `CCV_ASSERT(head_copy_pos, &hpb_pos_ok_cq02h)
   logic [S*(D+1)-1:0] coh_nx_cq01h;
-  assign coh_nx_cq01h = cnt_oh_next(coh_cq02h, enq_v_cq01h, enq_slot_cq01h, tko_cq02h, fl_q_cq02h);
+  assign coh_nx_cq01h = cnt_oh_next(coh_cq02h, enq_v_cq01h, enq_slot_cq01h, tk_cq02h, fl_q_cq02h);
   always_ff @(posedge ooe_core_clk) begin
     if (rst_r01h) for (int s = 0; s < S; s++) coh_cq02h[s * (D + 1) +: D + 1] <= (D + 1)'(1);
     else if (pb_en_cq01h) coh_cq02h <= coh_nx_cq01h;

@@ -84,9 +84,6 @@
     "miu_pair": {
       "NGD-3 mqa_cm02h": 25.75
     },
-    "ooe_decq": {
-      "NGD-3 deq_t_cq01h": 25.65
-    },
     "ooe_freelist": {
       "NGD-1": 25.35,
       "NGD-3 free_sec_cq01h": 25.85
@@ -103,10 +100,7 @@
       "NGD-3 psn_cq01h": 29.15
     },
     "ooe_rob_w": {
-      "NGD-3 al_n_cq02h": 26.65,
-      "NGD-7 br_cq02h": 22.15,
-      "NGD-7 cmp_q_cq02h": 22.15,
-      "NGD-7 rsv_cq02h": 22.85
+      "NGD-3 al_n_cq02h": 26.65
     },
     "ooe_rs": {
       "NGD-3 grp_dep_cq01h": 25.85,
