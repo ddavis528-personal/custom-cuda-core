@@ -81,7 +81,7 @@ public:
         {"rsrc_fwd", s.rsrc_fwd}, {"demote_rows", s.demote_rows}, {"restore_rows", s.restore_rows},
         {"mig_r_waits", s.mig_r_waits}, {"mig_credit_waits", s.mig_credit_waits},
         {"restore_holds", s.restore_holds}, {"max_demote_cycles", s.max_demote_cycles},
-        {"max_restore_cycles", s.max_restore_cycles}, {"rt_rows", s.rt_rows}, {"fifo_full", s.fifo_full}, {"late_drops", s.late_drops},
+        {"max_restore_cycles", s.max_restore_cycles}, {"rt_rows", s.rt_rows}, {"rt_ue_rows", s.rt_ue_rows}, {"fifo_full", s.fifo_full}, {"late_drops", s.late_drops},
         {"max_mig_r_run", s.max_mig_r_run}};
     for (const auto &e : c) std::fprintf(f, "    \"%s\": %llu,\n", e.first, (unsigned long long)e.second);
     std::fprintf(f, "    \"dones_slot\": [");
@@ -99,9 +99,11 @@ private:
     // A break of the RCU model alone, for RI's own lock-step controls
     // (test/rcu/run-lockstep.sh), which the skeleton's --break list need not
     // name: dm-end-early and rs-head-now (WI-36), kill-k-stop (the engines
-    // stopped by a kill in K, not at K+1's edge), only on a run with no --break.
+    // stopped by a kill in K, not at K+1's edge), ue-noskip (the round trip
+    // holds a row PCA sent with a ue, RI-87), only on a run with no --break.
     if (const char *b = std::getenv("CCV_RCU_BREAK"); b && *b && cfg.brk == "none") {
-      if (std::string(b) != "dm-end-early" && std::string(b) != "rs-head-now" && std::string(b) != "kill-k-stop") {
+      if (std::string(b) != "dm-end-early" && std::string(b) != "rs-head-now" && std::string(b) != "kill-k-stop" &&
+          std::string(b) != "ue-noskip") {
         std::fprintf(stderr, "CCV_RCU_BREAK=%s: not an RCU model break\n", b);
         std::exit(2);
       }
@@ -158,6 +160,12 @@ private:
     }
   }
   void hit(const char *bin) override { k_.hit(bin); }
+  bool ueRow(unsigned w, unsigned r) override {
+    // Parked records are keyed by the warp's oracle (PI 2af8c904, WI-26 (1)):
+    // a context a later CTA reuses must not read its predecessor's rows.
+    const auto it = k_.parked.find(k_.orcIdx(w));
+    return it != k_.parked.end() && ((it->second.ue_rows >> r) & 1u);
+  }
   void restored(const R::MapMsg &m) override {
     // The predicate row closes the transfer: the warp's maps, for the final
     // compare, are the restore map's (an observation).
