@@ -114,7 +114,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-58 | Retire to the next admission, zeroing excluded | RAU, SPM | open: at most 64 cycles; back-to-back 128 KB CTAs logged here (WA-21 (12)); WA-20 (14), AR 479 |
 | PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (MI-118's OOE cancel is fixed; MI-120 and MA rev 387 put the whole cost on OA 528's sparing of safe loads through a demotion's discard, each holding RAU's spill one DRAM latency; AR 495 endorses MA's (P), sparing only loads OOE retired, for OA to design and price); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
-| PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores at their bank | MIU, OOE | open: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 0.00% (MA-68 (5)); accepted by Daniel, cheaper fence to be priced (O-95) |
+| PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank | MIU, DCU, OOE | open, not priced: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 +0.00% (MA-68 (5)); Daniel accepted it and asked for this entry (IS re:AR-505, O-95); MA prices the cheaper fence when asked |
 
 ## Entries
 
@@ -2348,7 +2348,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Recorded, not open:** a later DCU change that moves S1 past 0.2%
   reopens this for Daniel.
 
-### PF-61 A barrier arrival's release: a fence that waits only for the CTA's own stores
+### PF-61 A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank
 
 - **Now (O-95, AR 505 (A), MA-68):** every arrival is a CTA-scope release.
   OOE sends `bar.arrive` to MIU as a fence memop (mem_op 0xE, CTA scope,
@@ -2372,3 +2372,9 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 - **Signal:** the barrier kernels' cycles at `CCV_BAR_RELEASE` 1 against 0.
   MA prices the cheaper fence on request; a barrier-heavy kernel that
   matters, or a gap past the accepted 2.55%, makes it worth building.
+- **Acquire side:** `bar.wait` costs nothing today: the wait releases at
+  fetch.
+- **Owners:** a schema change for a bank's "this warp's stores have landed"
+  report goes to TI as a row. One entry, settled by AR at SWEEP-5 from AR's
+  (eada030ef) and IS's (55df51f08) drafts.
+
