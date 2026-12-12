@@ -46,11 +46,6 @@ tp_rename_rbusy_l_cq00h
 tp_rename_dq_ev_cq01h
 tp_rename_occ_cq01h
 tp_rename_occ_l_cq00h
-tp_rename_rsf_l_cq00h
-tp_rename_fpr_cq01h
-tp_rename_fpm_cq01h
-tp_rename_flr_cq01h
-tp_rename_flm_cq01h
 tp_rename_gfree_l_cq00h
 tp_rename_gfree_cq01h
 tp_rename_gfree_sec_cq01h

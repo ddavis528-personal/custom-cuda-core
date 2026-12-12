@@ -112,7 +112,13 @@ module ooe_trio #(
   output logic [N-1:0]      iss_cq02h,
   output logic [N-1:0]      miss_cq02h,
   output logic [N-1:0]      fin_cq02h,
-  output logic [N-1:0]      msd_cq02h
+  output logic [N-1:0]      msd_cq02h,
+  // ooe_rs's credits for rename (OA-644 (A)): rs_tb checks them.
+  output logic [N-1:0]      cn_cq02h,
+  output logic [N-1:0]      cy_cq02h,
+  output logic [$clog2(NR+1)-1:0]   flr_cq02h,
+  output logic [$clog2(N-NR+1)-1:0] flm_cq02h,
+  output logic              rsf_l_cq02h
 );
   logic [N-1:0]      grant_w;
   logic              gnt_l;    // ooe_sched's grant register's enable, ooe_rs's issue register's lead
@@ -152,7 +158,9 @@ module ooe_trio #(
     .pay_cq02h(pay_cq02h), .lead_cq01h(lead_cq01h), .home_cq01h(home_cq01h), .gnt_l_cq01h(gnt_l),
     .hq_cq02h(rs_hq), .lq_cq02h(rs_lq), .pq_cq02h(rs_pq),
     .tg_cq01h('0), .alo_cq01h('0), .sq_e_cq00h('0), .sqm_cq01h('0),   // no squash decode: rs_tb's
-    .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc));
+    .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc),
+    .cn_o_cq02h(cn_cq02h), .cy_o_cq02h(cy_cq02h), .flr_o_cq02h(flr_cq02h), .flm_o_cq02h(flm_cq02h),
+    .rsf_l_cq02h(rsf_l_cq02h));
   // The RS read and the issue and payload registers, ooe_rcupl's and
   // ooe_mempl's since OA 435 (2)(3) (pl_tb checks those): the bench keeps
   // them here, the read through ooe_rsread and the registers clocked as

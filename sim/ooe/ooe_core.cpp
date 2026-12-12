@@ -720,12 +720,20 @@ void Core::cycle(uint64_t now) {
   }
   rs_prompt_[0] = rs_prompt_[1] = 0;
   for (auto *v : {&wlog_.grant, &wlog_.kind, &wlog_.cls, &wlog_.done, &wlog_.cmpl, &wlog_.stop, &wlog_.miss, &wlog_.fin,
-                 &wlog_.replay, &wlog_.conf, &wlog_.hop_iss, &wlog_.hop_msd, &wlog_.hop_new, &wlog_.cf_iss, &wlog_.cf_fin, &wlog_.cf_prod,
+                 &wlog_.replay, &wlog_.conf, &wlog_.sqcf, &wlog_.hop_iss, &wlog_.hop_msd, &wlog_.hop_new, &wlog_.cf_iss, &wlog_.cf_fin, &wlog_.cf_prod,
                  &wlog_.rfree, &wlog_.hfree, &wlog_.sel_valid, &wlog_.sel_elig, &wlog_.sel_iss, &wlog_.sel_rq, &wlog_.sel_gnt,
                  &wlog_.sel_ready, &wlog_.sel_conf, &wlog_.sel_slot, &wlog_.sel_copy, &wlog_.sel_chas,
                  &wlog_.sel_cand, &wlog_.sel_grant, &wlog_.sel_ret, &wlog_.sel_brk, &wlog_.sel_hold})
     v->assign(n_, 0);
   wlog_.sel_res.assign(n_, 0);
+  // OA-644 (A): ooe_rs counts a confirmation from its flops, so an entry
+  // the squash frees in a cycle it confirms in is a confirmation's free
+  // (prompt to rename). Its sources are judged as the cycle began, before
+  // this cycle's frees clear their columns.
+  rs_srcok_.assign(n_, 1);
+  for (unsigned e = 0; e != n_; ++e)
+    for (unsigned j = 0; j != n_ && rs_srcok_[e]; ++j)
+      if ((cell(e, j) & 1) && !rs_[j].confirmed) rs_srcok_[e] = 0;
   wlog_.sel_cidx.assign(n_, 0);
   wlog_.sel_busy = wlog_.sel_block = 0;
   wlog_.sel_cok = 0xF;
@@ -1728,8 +1736,13 @@ void Core::rsFree(unsigned e) {
   x.valid = false;
   const unsigned c = e < cfg_.rs_rcu ? 0 : 1;
   ++rs_free_now_[c];
+  // A squash's free of an entry ooe_rs confirms in this cycle (iss, its
+  // sources confirmed, final or producing nothing) is that confirmation's.
+  const bool cfnow = !free_prompt_ && x.issued && !x.confirmed && !x.stale && (!x.produces || (x.late && !x.spec)) &&
+                     e < rs_srcok_.size() && rs_srcok_[e];
+  if (cfnow && e < wlog_.sqcf.size()) wlog_.sqcf[e] = 1;
   if (cfg_.ren_credit == 1 ||
-      (cfg_.ren_credit == 2 && (!free_prompt_ || rs_prompt_[c]++ >= cfg_.ren_free_cap)))
+      (cfg_.ren_credit == 2 && (!(free_prompt_ || cfnow) || rs_prompt_[c]++ >= cfg_.ren_free_cap)))
     rs_late_[e] = 1;
   if (e < wlog_.stop.size()) wlog_.stop[e] = 1;
   if (e < wlog_.rfree.size()) wlog_.rfree[e] = 1;

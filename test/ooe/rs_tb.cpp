@@ -146,7 +146,7 @@ uint16_t homeSlot(unsigned res) {
 
 struct Snap {
   std::vector<unsigned> ralloc, cidx;   // allocations in order; the entries completing
-  std::vector<uint8_t> rfree, hfree, grant, valid, dep, code, prod, fin, iss, wtl3, msd, cfin, sqf, pend;
+  std::vector<uint8_t> rfree, hfree, grant, valid, dep, code, prod, fin, iss, wtl3, msd, cfin, sqf, pend, conf, pcf;
   std::vector<uint8_t> kc;              // each entry's {class, kind} as ooe_wake's timers take it
   std::vector<uint16_t> home;           // and its issue slot, one-hot (RA-39 (c); trio_tb checks the payload)
   bool sq = false, cmpl = false, codes = false;
@@ -165,7 +165,7 @@ Snap empty() {
   Snap y;
   y.rfree.assign(N, 0); y.pend.assign(N, 0); y.hfree.assign(N, 0); y.grant.assign(N, 0); y.valid.assign(N, 0); y.dep.assign(N * N, 0);
   y.code.assign(N * N, 0); y.prod.assign(N, 0); y.fin.assign(N, 0); y.iss.assign(N, 0); y.wtl3.assign(N, 0);
-  y.msd.assign(N, 0); y.cfin.assign(N, 0); y.sqf.assign(N, 0); y.kc.assign(N, 0); y.home.assign(N, 0);
+  y.msd.assign(N, 0); y.cfin.assign(N, 0); y.sqf.assign(N, 0); y.conf.assign(N, 0); y.pcf.assign(N, 0); y.kc.assign(N, 0); y.home.assign(N, 0);
   y.alb.assign(SA, 0); y.sqm.assign(SA * D, 0);
   return y;
 }
@@ -220,6 +220,8 @@ Snap snapCycle(const Core &c) {
     y.msd[i] = i < w.hop_msd.size() && w.hop_msd[i];
     y.cfin[i] = i < w.cf_fin.size() && w.cf_fin[i];
     y.sqf[i] = w.rfree[i] && !(i < w.conf.size() && w.conf[i]);
+    y.conf[i] = w.rfree[i] && i < w.conf.size() && w.conf[i];
+    y.pcf[i] = y.conf[i] || (w.rfree[i] && i < w.sqcf.size() && w.sqcf[i]);   // rename's count: a squash's free of an entry confirming now too
     if (i < w.cmpl.size() && w.cmpl[i]) { y.cmpl = true; y.cidx.push_back(i); }
     for (unsigned j = 0; j != N; ++j) {
       y.dep[i * N + j] = c.depBit(i, j);
@@ -231,7 +233,7 @@ Snap snapCycle(const Core &c) {
 std::vector<Snap> hist;           // the snapshots not yet driven, oldest first, and the one before
 unsigned long long prev = 0;   // cells on the group granted at the last edge (prv_dep)
 unsigned long long cycles = 0, cores = 0, allocs = 0, group = 0, frees = 0, reuse = 0, rows = 0, cells = 0,
-                   stale = 0, mismatches = 0, held_cols = 0;
+                   stale = 0, mismatches = 0, held_cols = 0, lates = 0;
 
 template <typename T> void setBit(T &w, unsigned i, bool v) {
   if constexpr (sizeof(T) <= 8) {
@@ -530,6 +532,27 @@ void hook(const Core &c) {
     if (y.hfree[j]) { ++held_cols; continue; }   // C9h: a row may name it until the next edge
     if (h != bool(hcol[j])) fail("column flag differs", j, 0, h, hcol[j]);
   }
+  // Rename's late counts (OA-644 (A)), registered at the edge: each
+  // class's frees in the cycle less its confirmations, at most 4 (TI-19's
+  // cap; control late-cap takes 3).
+  {
+    const unsigned cap = control == "late-cap" ? 3u : 4u;
+    unsigned fr[2] = {}, cf[2] = {};
+    for (unsigned i = 0; i != N; ++i) { fr[i >= NR] += y.rfree[i]; cf[i >= NR] += y.pcf[i]; }
+    const unsigned want[2] = {fr[0] - std::min(cf[0], cap), fr[1] - std::min(cf[1], cap)};
+    const unsigned got[2] = {unsigned(dut->flr_o_cq02h), unsigned(dut->flm_o_cq02h)};
+    for (unsigned k = 0; k != 2; ++k) {
+      lates += want[k];
+      if (got[k] != want[k]) {
+        fail("late free count differs", k, 0, got[k], want[k]);
+        if (std::getenv("RS_DEBUG"))
+          for (unsigned i = k ? NR : 0; i != (k ? N : NR); ++i)
+            if (y.rfree[i] || y.conf[i] || y.iss[i] || y.hfree[i])
+              std::fprintf(stderr, "  e%u rfree %u conf %u sqf %u hfree %u iss %u cfin %u prod %u valid %u\n", i, y.rfree[i],
+                           y.conf[i], y.sqf[i], y.hfree[i], y.iss[i], y.cfin[i], y.prod[i], y.valid[i]);
+      }
+    }
+  }
   // After it: the valid bits and every valid row.
   for (unsigned i = 0; i != N; ++i) {
     // valid_out is the scheduler's: an entry waiting on its squash's free
@@ -573,9 +596,9 @@ int main(int argc, char **argv) {
   dut->final();
   std::printf("rs_tb control=%s seeds=%u cores=%llu cycles=%llu allocs=%llu in-group=%llu frees=%llu "
               "same-edge=%llu rows=%llu cells=%llu stale=%llu kinds=%llu held-cols=%llu tag-cores=%llu tagged=%llu decoded=%llu "
-              "wake-frees=%llu mismatches=%llu model_failures=%d\n",
+              "wake-frees=%llu lates=%llu mismatches=%llu model_failures=%d\n",
               control.empty() ? "none" : control.c_str(), seeds, cores, cycles, allocs, group, frees, reuse,
-              rows, cells, stale, kinds, held_cols, tag_cores, tagged, decoded, sqf_os, mismatches, model_fails);
+              rows, cells, stale, kinds, held_cols, tag_cores, tagged, decoded, sqf_os, lates, mismatches, model_fails);
   const int rc = mismatches || model_fails ? 1 : 0;
   dut.reset();
   ctx.reset();

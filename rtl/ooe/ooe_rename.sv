@@ -42,6 +42,7 @@
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
 `include "ooe_pl.svh"
+`include "ooe_conf.svh"
 `define CCV_CLK ooe_core_clk
 `define CCV_RST rst_r01h
 
@@ -160,13 +161,16 @@ module ooe_rename #(
   input  logic [S-1:0]      dq_ev_cq01h,
   input  logic [S-1:0]      rob_en_cq01h,
   // Each slot occupied (its warp resident, the slot state's register), and
-  // ooe_rs's frees per class: within its prompt count this cycle, a
-  // thermometer, and last cycle's past it (TI-19).
+  // ooe_rs's frees per class (TI-19; OA-644 (A)): this cycle's
+  // confirmations, which this module counts up to F a class through
+  // ooe_conf from ooe_rs's cn and cy and ooe_wake's fin, and last cycle's
+  // frees past that count (flr, flm), ooe_rs's registers.
   input  logic [S-1:0]      occ_cq01h,
   input  logic [S-1:0]      occ_l_cq00h,    // its lead, the next cycle's
   input  logic              rsf_l_cq00h,    // some RS free next cycle (below): the counters' lead
-  input  logic [F-1:0]      fpr_cq01h,
-  input  logic [F-1:0]      fpm_cq01h,
+  input  logic [N-1:0]      cn_cq01h,       // ooe_rs: confirms now
+  input  logic [N-1:0]      cy_cq01h,       // ooe_rs: confirms if final
+  input  logic [N-1:0]      fin_cq01h,      // ooe_wake: final
   input  logic [LRF-1:0]    flr_cq01h,
   input  logic [LMF-1:0]    flm_cq01h,
   // ooe_rat's speculative maps.
@@ -893,6 +897,34 @@ module ooe_rename #(
   // held; down by its names, up by its frees). Each takes its lagged take.
   // Clocked while a take is registered, a free list counts a free, or
   // ooe_rs's free lead came (its flop); the pool registers likewise.
+  // A class's confirmations, counted to F as a thermometer (bit k: more
+  // than k), by a tree of saturating merges: a pair's bit k is either's,
+  // or a's bit i with b's bit k-1-i.
+  function automatic logic [F-1:0] th_merge(input logic [F-1:0] a, input logic [F-1:0] b);
+    logic [F-1:0] c;
+    for (int k = 0; k < F; k++) begin
+      c[k] = a[k] | b[k];
+      for (int i = 0; i < k; i++) c[k] = c[k] | (a[i] & b[k - 1 - i]);
+    end
+    th_merge = c;
+  endfunction
+  function automatic logic [F-1:0] sat_th(input logic [N-1:0] v, input int lo, input int hi);
+    logic [N*F-1:0] t;
+    t = '0;
+    for (int i = lo; i < hi; i++) t[i * F] = v[i];
+    for (int w = 1; w < N; w = w * 2)
+      for (int i = lo; i + w < hi; i = i + 2 * w)
+        t[i * F +: F] = th_merge(t[i * F +: F], t[(i + w) * F +: F]);
+    sat_th = t[lo * F +: F];
+  endfunction
+  logic [N-1:0] cf_cq01h;                   // this cycle's confirmations, ooe_rs's (ooe_conf)
+  logic [F-1:0] fpr_cq01h, fpm_cq01h;       // their counts, to F, per class
+  always_comb begin
+    for (int i = 0; i < N; i++) cf_cq01h[i] = ooe_conf(cn_cq01h[i] | cy_cq01h[i], 1'b1, fin_cq01h[i], cy_cq01h[i]);
+    fpr_cq01h = sat_th(cf_cq01h, 0, NR);
+    fpm_cq01h = sat_th(cf_cq01h, NR, N);
+  end
+  `CCV_ASSERT(cn_cy_apart, (cn_cq01h & cy_cq01h) == '0)
   function automatic logic [$clog2(F+1)-1:0] th_count(input logic [F-1:0] t);
     logic [$clog2(F+1)-1:0] n;
     n = '0;

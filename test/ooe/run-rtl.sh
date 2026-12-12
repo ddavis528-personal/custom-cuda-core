@@ -713,7 +713,7 @@ fi
 # (OA 372), 105 seeds miss it and the free_led assertion catches it near
 # the 114th, cycle 380,760, OI-122; a caught control stops at its first
 # difference).
-for c in no-msd drop-squash-free drop-group drop-prv stale-live stale-hcol no-req-lead no-sq-lead no-cmpl-lead no-fin no-kind sqm-off no-sqe-lead tg-off; do
+for c in no-msd drop-squash-free drop-group drop-prv stale-live stale-hcol no-req-lead no-sq-lead no-cmpl-lead no-fin no-kind sqm-off no-sqe-lead tg-off late-cap; do
   cs=3; [ "$c" = no-msd ] && cs=$(( seeds > 200 ? seeds : 200 ))
   nd=0; case $c in drop-squash-free|no-sq-lead) nd=1 ;; esac
   if RS_NODEC=$nd RS_CONTROL=$c "$dir/rs_tb" $cs >/dev/null 2>&1; then
@@ -838,7 +838,7 @@ done
 # sectioned rows (NS 4, slice 6: the narrow allocator), its random cores
 # held to the decided form (its directed cores, timed for whole rows, are
 # the first build's).
-for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot" \
+for cfg in "rename - 25 drop-free,no-lead,no-write-bits,no-hold,drop-restore,no-reads,no-grant,no-cw-write,no-spec,no-prv,pw-drop,pn-late,po-skip,pw-lost,fill-order,late-fill,drop-tgt-add,tg-rank,no-sq-l,restore-late,port-steer,slot-rot,drop-confirm" \
            "rename_ceil RENAME_FLOORS=4,8 0 -" \
            "rename_scarce RENAME_NAMES=144,24 25 no-take-q,no-take-q2,unmet-now,no-last-take,no-room-take,pool-en-short:8" \
            "rename_sec RENAME_SECTIONS=1 25 drop-free,no-lead,no-reads,no-merge,no-cw-write,pend-follows,fill-order,port-steer"; do

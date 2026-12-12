@@ -57,11 +57,6 @@ module ccv_ooe (
   input  logic [3:0] tp_rename_dq_ev_cq01h,
   input  logic [3:0] tp_rename_occ_cq01h,
   input  logic [3:0] tp_rename_occ_l_cq00h,
-  input  logic [0:0] tp_rename_rsf_l_cq00h,
-  input  logic [3:0] tp_rename_fpr_cq01h,
-  input  logic [3:0] tp_rename_fpm_cq01h,
-  input  logic [4:0] tp_rename_flr_cq01h,
-  input  logic [5:0] tp_rename_flm_cq01h,
   input  logic [0:0] tp_rename_gfree_l_cq00h,
   input  logic [191:0] tp_rename_gfree_cq01h,
   input  logic [767:0] tp_rename_gfree_sec_cq01h,
@@ -353,6 +348,11 @@ module ccv_ooe (
   logic [185:0] rs_cls_o_cq07h;
   logic [61:0] rs_sqf_o_cq07h;
   logic [0:0] rs_sqf_l_cq06h;
+  logic [61:0] rs_cn_cq07h;
+  logic [61:0] rs_cy_cq07h;
+  logic [4:0] rs_flr_cq07h;
+  logic [5:0] rs_flm_cq07h;
+  logic [0:0] rs_rsf_l_cq07h;
   logic [899:0] age_rcu_older_cq03h;
   logic [1023:0] age_miu_older_cq03h;
   logic [247:0] wake_wake_cq08h;
@@ -704,11 +704,12 @@ module ccv_ooe (
     .rob_en_cq01h({rob3_en_cq06h, rob2_en_cq06h, rob1_en_cq06h, rob0_en_cq06h}),
     .occ_cq01h(tp_rename_occ_cq01h),
     .occ_l_cq00h(tp_rename_occ_l_cq00h),
-    .rsf_l_cq00h(tp_rename_rsf_l_cq00h),
-    .fpr_cq01h(tp_rename_fpr_cq01h),
-    .fpm_cq01h(tp_rename_fpm_cq01h),
-    .flr_cq01h(tp_rename_flr_cq01h),
-    .flm_cq01h(tp_rename_flm_cq01h),
+    .rsf_l_cq00h(rs_rsf_l_cq07h),
+    .cn_cq01h(rs_cn_cq07h),
+    .cy_cq01h(rs_cy_cq07h),
+    .fin_cq01h(wake_fin_cq08h),
+    .flr_cq01h(rs_flr_cq07h),
+    .flm_cq01h(rs_flm_cq07h),
     .rat_cq02h(rat_rat_cq04h),
     .po_v_cq02h(rat_po_v_cq04h),
     .po_slot_cq02h(rat_po_slot_cq04h),
@@ -902,7 +903,12 @@ module ccv_ooe (
     .sq_e_cq00h({rob3_rd_e_cq06h, rob2_rd_e_cq06h, rob1_rd_e_cq06h, rob0_rd_e_cq06h}),
     .sqm_cq01h({rob3_sqm_o_cq06h, rob2_sqm_o_cq06h, rob1_sqm_o_cq06h, rob0_sqm_o_cq06h}),
     .sqf_o_cq02h(rs_sqf_o_cq07h),
-    .sqf_l_cq01h(rs_sqf_l_cq06h)
+    .sqf_l_cq01h(rs_sqf_l_cq06h),
+    .cn_o_cq02h(rs_cn_cq07h),
+    .cy_o_cq02h(rs_cy_cq07h),
+    .flr_o_cq02h(rs_flr_cq07h),
+    .flm_o_cq02h(rs_flm_cq07h),
+    .rsf_l_cq02h(rs_rsf_l_cq07h)
   );
 
   ooe_age #(.N(30), .A(4)) u_age_rcu (

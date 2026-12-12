@@ -2136,6 +2136,7 @@ public:
     /// the entries it returned to Waiting; confirmation's inputs (issued and
     /// unconfirmed, the result final, a destination, the dependency bits)
     /// and the entries it confirmed. hop_live: a hop ran this cycle.
+    std::vector<uint8_t> sqcf;   ///< freed by a squash in the cycle ooe_rs confirms it: a confirmation's free to rename (OA-644 (A))
     std::vector<uint8_t> replay, conf, hop_iss, hop_dep, hop_msd, hop_new, cf_iss, cf_fin, cf_prod, cf_dep;
     bool hop_live = false;
     /// ooe_rs's (test/ooe/rs_tb.cpp): the RS entries allocated this cycle,
@@ -2396,6 +2397,7 @@ public:
   /// the next edge.
   struct RenEvents {
     unsigned rs_take[2] = {}, rs_prompt[2] = {}, rs_late[2] = {}, rs_late_prev[2] = {};
+    unsigned rs_conf[2] = {};     ///< confirmation frees, uncapped: rename's count of ooe_rs's cn, cy and fin (OA-644 (A))
     unsigned rs_free[2] = {};     ///< RS entries not valid now
     unsigned name_take[2] = {}, name_alloc[2] = {}, name_free[2] = {}, names[2] = {};
     std::vector<unsigned> uops, rob_freed, rob_room;   ///< per slot
@@ -2406,6 +2408,7 @@ public:
     for (unsigned e = 0; e != n_; ++e) v.rs_free[e < cfg_.rs_rcu ? 0 : 1] += !rs_[e].valid;
     for (unsigned k = 0; k != 2; ++k) {
       v.rs_prompt[k] = std::min(rs_free_now_[k], std::min(rs_prompt_[k], cfg_.ren_free_cap));
+      v.rs_conf[k] = std::min(rs_free_now_[k], rs_prompt_[k]);
       v.rs_late[k] = rs_free_now_[k] - v.rs_prompt[k];
       v.rs_late_prev[k] = rs_late_prev_[k];
     }
@@ -2415,6 +2418,7 @@ public:
       for (unsigned k = 0; k != 2; ++k) {
         v.rs_free[k] -= rs_free_now_[k];
         v.rs_prompt[k] = rs_pcnt_prev_[k];
+        v.rs_conf[k] = rs_pcnt_prev_[k];
         v.rs_late[k] = rs_free_prev_[k] - rs_pcnt_prev_[k];
         v.rs_late_prev[k] = rs_late_prev2_[k];
       }
@@ -2558,6 +2562,7 @@ private:
   std::vector<std::array<unsigned, 2>> ceil_room_reg_, ceil_room_use_, ceil_names_prev_;
   std::vector<uint8_t> rs_late_;            ///< RS entries freed this cycle that rename sees late (ren_credit)
   std::vector<uint8_t> rs_prev_free_;       ///< RS entries freed last cycle (rs_free_lag)
+  std::vector<uint8_t> rs_srcok_;            ///< each RS entry's sources all confirmed at the cycle's start (a squash free's prompt test)
   std::vector<uint8_t> rs_hfree_, rs_prev_hfree_;   ///< cmpl_split 8: freed by a hit's bypassed confirmation
   std::vector<uint8_t> rob_late_;           ///< ROB slots likewise, per slot
   unsigned rs_prompt_[2] = {};              ///< this cycle's prompt RS frees per class (ren_credit 2)

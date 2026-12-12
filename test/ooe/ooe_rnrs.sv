@@ -134,6 +134,10 @@ module ooe_rnrs #(
   logic [N-1:0]   rs_pq_nc;
   logic [N-1:0]   rs_sqf_nc;   // the squash's decode, rs_tb's to check
   logic           rs_sqfl_nc;
+  logic [N-1:0]   rs_cn_nc, rs_cy_nc;   // rename's credits: rs_tb's
+  logic [$clog2(NR+1)-1:0]   rs_flr_nc;
+  logic [$clog2(N-NR+1)-1:0] rs_flm_nc;
+  logic           rs_rsfl_nc;
   /* verilator lint_on UNUSEDSIGNAL */
   ooe_rs #(.N(N), .NR(NR), .A(A), .NC(NC)) u_rs (
     .ooe_core_clk, .ooe_rst_r00h, .req_l_cq00h, .req_cq01h, .row_prod_cq01h(row_prod), .row_dep_cq01h(row_dep | ctl_row_cq01h),
@@ -145,7 +149,9 @@ module ooe_rnrs #(
     .pay_cq02h('0), .lead_cq01h('0), .home_cq01h('0), .gnt_l_cq01h(1'b0), .hq_cq02h(rs_hq_nc),
     .lq_cq02h(rs_lq_nc), .pq_cq02h(rs_pq_nc),
     .tg_cq01h('0), .alo_cq01h('0), .sq_e_cq00h('0), .sqm_cq01h('0),   // no squash decode here
-    .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc));   // the payload: trio_tb's
+    .sqf_o_cq02h(rs_sqf_nc), .sqf_l_cq01h(rs_sqfl_nc),   // the payload: trio_tb's
+    .cn_o_cq02h(rs_cn_nc), .cy_o_cq02h(rs_cy_nc), .flr_o_cq02h(rs_flr_nc), .flm_o_cq02h(rs_flm_nc),
+    .rsf_l_cq02h(rs_rsfl_nc));
   assign rd_row_dep = row_dep;
   assign dbg_eg = eg;
   assign dbg_ep = ep;

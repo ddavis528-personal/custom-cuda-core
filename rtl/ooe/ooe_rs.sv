@@ -80,6 +80,7 @@
 // register is clocked on the request leads; the valid copy with its class. The reset is flopped (RST-1).
 //===----------------------------------------------------------------------===//
 `include "ccv_assert.svh"
+`include "ooe_conf.svh"
 `define CCV_CLK ooe_core_clk
 `define CCV_RST rst_r01h
 module ooe_rs #(
@@ -101,7 +102,9 @@ module ooe_rs #(
   localparam int LR = (A > 1) ? $clog2(A) : 1,   // a port's rank among its slot's allocations
   localparam int TW = LSA + LR,          // a port's tag from rename: {slot, rank}
   localparam int TG = LSA + LD,          // a ROB entry: {slot, index}
-  localparam int TS = LSA + D            // a port's staged tag: {slot, entry one-hot}
+  localparam int TS = LSA + D,           // a port's staged tag: {slot, entry one-hot}
+  localparam int LRF = $clog2(NR + 1),   // a class's late free count (TI-19)
+  localparam int LMF = $clog2(N - NR + 1)
 ) (
   input  logic             ooe_core_clk,
   input  logic             ooe_rst_r00h,
@@ -166,7 +169,19 @@ module ooe_rs #(
   // Every entry a squash freed, sqf's and the decode's, for ooe_wake, a
   // cycle after the free, its own register, and its lead.
   output logic [N-1:0]     sqf_o_cq02h,
-  output logic             sqf_l_cq01h
+  output logic             sqf_l_cq01h,
+  // Rename's RS credit counters (TI-19, ren_credit 2; OA-644 (A)): the
+  // entries that confirm in this cycle whatever wake says (cn) and those
+  // that confirm if their result is final (cy, with ooe_wake's fin), each
+  // from a register of this module, which rename counts against its cap
+  // through ooe_conf as this module frees; last cycle's frees past that
+  // count, per class (flr, flm), registered; and the counters' lead, some
+  // entry free in this cycle or the next (rsf_l).
+  output logic [N-1:0]     cn_o_cq02h,
+  output logic [N-1:0]     cy_o_cq02h,
+  output logic [LRF-1:0]   flr_o_cq02h,
+  output logic [LMF-1:0]   flm_o_cq02h,
+  output logic             rsf_l_cq02h
 );
 
   // The reset, flopped before any use (RST-1).
@@ -344,10 +359,12 @@ module ooe_rs #(
     for (int i = 0; i < N; i++) begin
       rep_cq02h[i]  = iss_cq02h[i] && (|(dep_cq02h[i * N +: N] & gone_cq02h) ||
                                        (ng_cq02h[i] && |(dep_cq02h[i * N +: N] & ng_cq02h)));
-      conf_cq02h[i] = iss_cq02h[i] && emp_cq02h[i] && (cfin_cq01h[i] || !prod_cq02h[i]);
+      conf_cq02h[i] = ooe_conf(iss_cq02h[i], emp_cq02h[i], cfin_cq01h[i], prod_cq02h[i]);
     end
   end
   assign free_cq02h = conf_cq02h | sqf_cq01h | sqd_cq02h;
+  logic [N-1:0] iss_nx_cq02h;
+  assign iss_nx_cq02h = (iss_cq02h & ~rep_cq02h & ~free_cq02h) | gnt_cq01h;
   // Outside any gate, within the module's allowance: a grant has no lead
   // here (select's grant register is ooe_sched's), nor has a replay.
   always_ff @(posedge ooe_core_clk) begin
@@ -355,7 +372,7 @@ module ooe_rs #(
       iss_cq02h <= '0;
       ng_cq02h  <= '0;
     end else begin
-      iss_cq02h <= (iss_cq02h & ~rep_cq02h & ~free_cq02h) | gnt_cq01h;
+      iss_cq02h <= iss_nx_cq02h;
       ng_cq02h  <= gnt_cq01h;
     end
   end
@@ -928,6 +945,64 @@ module ooe_rs #(
       kc_cq02h[5*N-1:5*NR]   <= kc_nx_cq01h[5*N-1:5*NR];
     end
   end
+
+  // -- Rename's RS credits (TI-19; OA-644 (A)) ---------------------------
+  // ce_oc is issued & empty, a register of its own (the issued and empty
+  // registers' paths stay off the outputs' budget), set from their next
+  // values every cycle: empty's next value is its register's whenever its
+  // class's enable is off on an issued entry (no allocation, free or column
+  // clear in the class; emp_exact), so it needs no enable here. With
+  // prod_oc it gives cn and cy, which rename completes with ooe_wake's fin
+  // through ooe_conf, the function this module's own confirmation calls.
+  // Outside any gate, as issued is, within the module's allowance.
+  logic [N-1:0] ce_oc_cq02h;
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) ce_oc_cq02h <= '0;
+    else          ce_oc_cq02h <= iss_nx_cq02h & emp_nx_cq02h;
+  end
+  assign cn_o_cq02h = ce_oc_cq02h & ~prod_oc_cq02h;
+  assign cy_o_cq02h = ce_oc_cq02h & prod_oc_cq02h;
+  `CCV_ASSERT(ce_exact, ce_oc_cq02h == (iss_cq02h & emp_cq02h))
+  logic [N-1:0] cnf_chk_cq02h;   // rename's form of the confirmation, for the assertion
+  always_comb
+    for (int i = 0; i < N; i++)
+      cnf_chk_cq02h[i] = ooe_conf(cn_o_cq02h[i] | cy_o_cq02h[i], 1'b1, cfin_cq01h[i], cy_o_cq02h[i]);
+  `CCV_ASSERT(prompt_is_conf, cnf_chk_cq02h == conf_cq02h)
+  // Each class's frees past the prompt count, registered: the frees less
+  // the confirmations, at most F of them, which rename counted. Clocked on
+  // a confirmation's or a squash's lead, and an edge after to clear.
+  function automatic int unsigned pcnt(input logic [N-1:0] v, input int lo, input int hi);
+    int unsigned n;
+    n = 0;
+    for (int i = lo; i < hi; i++) n = n + 32'(v[i]);
+    pcnt = n;
+  endfunction
+  localparam int unsigned F = 4;          // TI-19's cap (rename's F)
+  logic [LRF-1:0] flr_nx_cq02h;
+  logic [LMF-1:0] flm_nx_cq02h;
+  logic           lt_en_cq02h;
+  always_comb begin
+    flr_nx_cq02h = LRF'(pcnt(free_cq02h, 0, NR) - ((pcnt(conf_cq02h, 0, NR) < F) ? pcnt(conf_cq02h, 0, NR) : F));
+    flm_nx_cq02h = LMF'(pcnt(free_cq02h, NR, N) - ((pcnt(conf_cq02h, NR, N) < F) ? pcnt(conf_cq02h, NR, N) : F));
+  end
+  assign lt_en_cq02h = (|ce_oc_cq02h) | sq_en_cq01h | sqdr_en_cq02h | (|flr_o_cq02h) | (|flm_o_cq02h);
+  `CCV_ASSERT(late_led, lt_en_cq02h || (flr_nx_cq02h == '0 && flm_nx_cq02h == '0))
+  always_ff @(posedge ooe_core_clk) begin
+    if (rst_r01h) begin
+      flr_o_cq02h <= '0;
+      flm_o_cq02h <= '0;
+    end else if (lt_en_cq02h) begin
+      flr_o_cq02h <= flr_nx_cq02h;
+      flm_o_cq02h <= flm_nx_cq02h;
+    end
+  end
+  // The counters' lead: an entry freed in the next cycle is valid now or
+  // allocated by this cycle's request; one freed late in the next was
+  // freed now, so is valid now.
+  assign rsf_l_cq02h = (|valid_o_cq02h) | (|req_en_cq01h);
+  // Checked against the true need an edge on (OA-644 (4)): a free, or a
+  // late count, where the lead was low.
+  `CCV_ASSERT_T(rsf_lead, `CCV_PAST(rsf_l_cq02h) || (free_cq02h == '0 && flr_o_cq02h == '0 && flm_o_cq02h == '0))
 
 endmodule
 `undef CCV_CLK

@@ -527,7 +527,7 @@ void clearInputs() {
   dut->occ_cq01h = 0;
   dut->occ_l_cq00h = 0;
   dut->rsf_l_cq00h = 0;
-  dut->fpr_cq01h = dut->fpm_cq01h = 0;
+  dut->cn_cq01h = dut->cy_cq01h = dut->fin_cq01h = 0;
   dut->flr_cq01h = dut->flm_cq01h = 0;
   dut->ctl_notq = control == "no-take-q";
   dut->ctl_notq2 = control == "no-take-q2";
@@ -825,11 +825,40 @@ void step(const Cycle &P, const Cycle &N) {
   ++core_steps;
   clearInputs();
   driveGo(g, N.g);
-  // ooe_rs's frees, as rencred_tb drives them: this cycle's within its
-  // prompt count, a thermometer, and last cycle's past it; and their lead.
-  auto thermo = [](unsigned n, unsigned w) { return unsigned(n >= w ? (1u << w) - 1u : (1u << n) - 1u); };
-  dut->fpr_cq01h = thermo(P.ev.rs_prompt[0], 4);
-  dut->fpm_cq01h = thermo(P.ev.rs_prompt[1], 4);
+  // ooe_rs's frees (OA-644 (A)): this cycle's confirmations as ooe_rs and
+  // ooe_wake give them, cn (confirms now) and cy with fin (confirms when
+  // final), as many a class as the model's confirmation frees, uncapped, on
+  // random entries, either form, with noise rename must not count (cy
+  // without fin, fin alone); last cycle's frees past the count; their lead.
+  // Control drop-confirm loses one confirmation, which the count must show.
+  {
+    uint64_t cn = 0, cy = 0, fin = 0;
+    for (unsigned k = 0; k != 2; ++k) {
+      const unsigned lo = k ? RENAME_NR : 0, hi = k ? RENAME_N : RENAME_NR;
+      std::vector<unsigned> es;
+      for (unsigned e = lo; e != hi; ++e) es.push_back(e);
+      std::shuffle(es.begin(), es.end(), rng);
+      unsigned i = 0;
+      for (; i != std::min<unsigned>(P.ev.rs_conf[k], unsigned(es.size())); ++i) {
+        if (rng() & 1) cn |= 1ull << es[i];
+        else { cy |= 1ull << es[i]; fin |= 1ull << es[i]; }
+      }
+      for (; i != es.size(); ++i) {
+        const unsigned r = rng() & 7;
+        if (r == 0) cy |= 1ull << es[i];
+        else if (r == 1) fin |= 1ull << es[i];
+      }
+    }
+    if (control == "drop-confirm" && (cn | (cy & fin))) {
+      const uint64_t c = cn | (cy & fin);
+      const uint64_t b = c & ~(c - 1);
+      cn &= ~b;
+      cy &= ~b;
+    }
+    dut->cn_cq01h = cn;
+    dut->cy_cq01h = cy;
+    dut->fin_cq01h = fin;
+  }
   dut->flr_cq01h = P.ev.rs_late_prev[0];
   dut->flm_cq01h = P.ev.rs_late_prev[1];
   dut->rsf_l_cq00h = N.ev.rs_prompt[0] || N.ev.rs_prompt[1] || N.ev.rs_late_prev[0] || N.ev.rs_late_prev[1];
