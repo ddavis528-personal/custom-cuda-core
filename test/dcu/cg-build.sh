@@ -41,6 +41,8 @@ case "$unit" in
     vl dcu_rarb "+define+CCV_CTL_RARB_HOLD_ONE_MORE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_rarb_lu)   # the control build: the lead's fill answers left out of the go's count (DI-169 (a))
     vl dcu_rarb "+define+CCV_CTL_RARB_LEAD_UNCOUNTED" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
+  dcu_rarb_ac)   # the control build: an ack dropped beside its bank's answer (ack-lane-collide, DI-189 (6))
+    vl dcu_rarb "+define+CCV_CTL_RARB_ACK_COLLIDE" "" "$PWD/rtl/dcu/dcu_rarb.sv" "$PWD/test/dcu/rarb_tb.cpp" ;;
   dcu_park)
     vl dcu_park "${PARK_G:-}" "${PARK_D:-}" "$PWD/rtl/dcu/dcu_park.sv" "$PWD/test/dcu/park_tb.cpp" ;;
   dcu_park_pb)   # the control build: the write-in rows not compared (park-pin-bypass)

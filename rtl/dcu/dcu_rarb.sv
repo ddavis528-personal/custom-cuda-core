@@ -11,7 +11,11 @@
 // The slots at D3 (launching at D4). Each of the CCV_DCACHE_LOOKUPS slots of
 // ccv_dcu_miu_rsp takes at most one answer:
 //   0. a bank's answer on its own slot (alate clear): a contracted first-pass
-//      hit, or a parked answer's re-read on the slot its go promised;
+//      hit, or a parked answer's re-read on the slot its go promised; and a
+//      store's ack on its lookup's slot (DI-189 (6), MA's ruling: dcu_bctl's
+//      ack lane, a second request a bank, beside its answer). An ack has no
+//      source (dcu_rslot routes zero data and check bits, a valid code
+//      word) and its own flopped bit, sak, for hit; its req_id is its lane's;
 //   then, in this order, the k-th on the k-th slot free of those,
 //   1. a bank's late answer whose lookup has waited CCV_DCU_BANK_AGE,
 //      lowest bank first;
@@ -90,7 +94,8 @@
 // or a go set, so a go waits a cycle after its first
 // chance, which the bench's model holds; the older promises behind any set.
 // The leads' and the level's flops and the flopped reset are ungated,
-// within the allowance.
+// within the allowance; the ack lane's slot reservations (kres, from its
+// lead) are waived as a lead (rtl/cg-waivers.json, RI-15).
 //
 // Stage tags: the decision cycle is 05 (D3, and G for the go: both read
 // flops, and the req valids from the wire), the flops 06. Every input is
@@ -104,6 +109,9 @@
 // answers (rarb-lead-uncounted); the bench must fail.
 // CCV_CTL_RARB_HOLD_ONE_MORE, a fill's hold of every go kept through F+1:
 // rarb_fill_hold must fail.
+// CCV_CTL_RARB_ACK_COLLIDE (ack-lane-collide, DI-189 (6)): the second lane
+// dropped, an ack lost when its bank answers in the same cycle; the bench
+// must fail.
 //
 // Not here: refill notices (CCV_DCU_NOTICE = 0: no promised fill answer),
 // and the select's copies per 137-bit group for dcu_rslot's fanout (with
@@ -151,6 +159,16 @@ module dcu_rarb #(
   input  logic [NBK*WSL-1:0]     aslot_cc05h,
   input  logic [NBK-1:0]         alate_cc05h,
   input  logic [NBK-1:0]         aage_cc05h,
+  // dcu_bctl, per bank: the store's ack lane (DI-189 (6), MA's ruling: a
+  // second request, not a dcu_rslot source). The lead (D2: a store lookup,
+  // its slot on aoslot beside it) and the D3 ack: valid, req_id and slot,
+  // all from dcu_bctl's flops. MIU reads an ack's hit and req_id alone (an
+  // ack carries no data, sim/miu/miu_block.cpp), so both come from this lane,
+  // never the bank's shared answer.
+  input  logic [NBK-1:0]         kl_cc05h,
+  input  logic [NBK-1:0]         kv_cc05h,
+  input  logic [NBK*WI-1:0]      krid_cc05h,
+  input  logic [NBK*WSL-1:0]     kslot_cc05h,
   // dcu_fill, per buffer: the listing lead (its capture, one hot) and the
   // merge list once listed; whether a landed fill is not yet listed (from
   // its take to its lead, both included). The banks' entry counts, read at
@@ -173,6 +191,8 @@ module dcu_rarb #(
   output logic [NS*WI-1:0]       srid_cc06h,
   output logic [NS*NSRC-1:0]     ssel_cc06h,
   output logic [NS*WLI-1:0]      sfi_cc06h,
+  // Per slot: it carries a store's ack (no source: hit 1, no data).
+  output logic [NS-1:0]          sak_cc06h,
   // Per bank: its late answer found no slot (dcu_park); its go and slot
   // (dcu_bctl and dcu_park).
   output logic [NBK-1:0]         lost_cc06h,
@@ -237,6 +257,8 @@ module dcu_rarb #(
   (* keep *) logic [NS-1:0] sv_q_cc06h;
   (* keep *) logic [NS-1:0] svk_q_cc06h;
   logic [NSRC-1:0] ssel_q_cc06h [NS];
+  logic [NS-1:0]   kres_q_cc06h;        // the ack lane's slots, from its lead
+  logic [NS-1:0]   sak_q_cc06h;
   logic [WLI-1:0]  sfi_q_cc06h [NS];
   logic [WI-1:0]   srid_q_cc06h [NS];
   logic [NBK-1:0]  lost_q_cc06h;
@@ -378,23 +400,44 @@ module dcu_rarb #(
 
   // ---- The D3 ranking ---------------------------------------------------------
   // Answers on their own slot, and the slots left to the late ones.
-  logic [NS-1:0]  used0_cc05h, fr_cc05h, pcs_cc06h;
+  logic [NS-1:0]  used0_cc05h, usedr_cc06h, fr_cc06h, pcs_cc06h;
   logic [NBK-1:0] own0_cc05h;
   logic [NS-1:0]  osel_cc05h [NBK];     // a bank's own slot, one-hot
+  // A store's ack takes its own slot as an own-slot answer does (its
+  // lookup's: no promise is ever made to it, as for a lookup's answer), a
+  // second lane beside the bank's answer: both may be due at D3 (a store
+  // lead that lost to a re-read or a waiter's access, MA rev 514 (6)).
+  logic [NBK-1:0] kv0_cc05h;
+  logic [NS-1:0]  ksel_cc05h [NBK];     // a bank's ack slot, one-hot
+  logic [NS-1:0]  kuse_cc05h;           // a slot carrying an ack
+  logic [NS-1:0]  uex_cc05h;            // own-slot answers and acks, exact
   always_comb begin
     used0_cc05h = '0;
+    kuse_cc05h  = '0;
     for (int b = 0; b < NBK; b++) begin
       own0_cc05h[b] = av_cc05h[b] && !alate_cc05h[b];
+`ifdef CCV_CTL_RARB_ACK_COLLIDE
+      kv0_cc05h[b] = kv_cc05h[b] && !av_cc05h[b];   // control: one lane a bank, the ack dropped
+`else
+      kv0_cc05h[b] = kv_cc05h[b];
+`endif
       for (int s = 0; s < NS; s++) begin
         osel_cc05h[b][s] = own0_cc05h[b] && aslot_cc05h[b*WSL +: WSL] == WSL'(s);
+        ksel_cc05h[b][s] = kv0_cc05h[b] && kslot_cc05h[b*WSL +: WSL] == WSL'(s);
+        kuse_cc05h[s]    = kuse_cc05h[s] | ksel_cc05h[b][s];
         used0_cc05h[s]   = used0_cc05h[s] | osel_cc05h[b][s];
       end
     end
-    fr_cc05h = ~used0_cc05h;
+    // The slots the ack lane may take, reserved from its lead (a flop: the
+    // ranking's depth stays the own-slot answers'); a store that missed
+    // holds its slot from the late and fill answers that cycle.
+    uex_cc05h   = used0_cc05h | kuse_cc05h;   // what launches on its own slot (the assertions')
+    usedr_cc06h = used0_cc05h | kres_q_cc06h;
+    fr_cc06h = ~usedr_cc06h;
     // A fill answer's slot and every free slot before it have a credit.
     for (int s = 0; s < NS; s++) begin
       pcs_cc06h[s] = 1'b1;
-      for (int u = 0; u < s + 1; u++) pcs_cc06h[s] = pcs_cc06h[s] && (used0_cc05h[u] || crl_cc06h[u]);
+      for (int u = 0; u < s + 1; u++) pcs_cc06h[s] = pcs_cc06h[s] && (usedr_cc06h[u] || crl_cc06h[u]);
     end
   end
   // fi[s][k]: slot s is the k-th free one.
@@ -403,8 +446,8 @@ module dcu_rarb #(
     for (int s = 0; s < NS; s++) begin
       logic [2:0] n;
       n = '0;
-      for (int u = 0; u < s; u++) n = n + 3'(fr_cc05h[u]);
-      for (int k = 0; k < NS; k++) fi_cc05h[s][k] = fr_cc05h[s] && n == 3'(k);
+      for (int u = 0; u < s; u++) n = n + 3'(fr_cc06h[u]);
+      for (int k = 0; k < NS; k++) fi_cc05h[s][k] = fr_cc06h[s] && n == 3'(k);
     end
   end
   // The late bank answers: aged (A) and the rest (B), each with the count of
@@ -456,7 +499,7 @@ module dcu_rarb #(
   always_comb begin
     logic [NS-1:0] nfp, nah, sh;
     nfp = '0;
-    for (int s = 0; s < NS; s++) nfp = thadd(nfp, NS'(fr_cc05h[s] && pcs_cc06h[s]));
+    for (int s = 0; s < NS; s++) nfp = thadd(nfp, NS'(fr_cc06h[s] && pcs_cc06h[s]));
     nah = onehot(na_cc05h);
     for (int k = 0; k < NS; k++) begin
       sh[k] = 1'b0;
@@ -506,7 +549,8 @@ module dcu_rarb #(
         logic t;
         t = osel_cc05h[b][s] || ga_cc05h[b][s] || gb_cc05h[b][s];
         ssel_nx_cc05h[s][b] = t;
-        srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{t}} & arid_cc05h[b*WI +: WI]);
+        srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{t}} & arid_cc05h[b*WI +: WI]) |
+                           ({WI{ksel_cc05h[b][s]}} & krid_cc05h[b*WI +: WI]);
       end
       for (int b = 0; b < NFB; b++)
         for (int j = 0; j < LD; j++) begin
@@ -516,7 +560,7 @@ module dcu_rarb #(
           srid_nx_cc05h[s] = srid_nx_cc05h[s] | ({WI{t}} & brid_cc05h[b][j]);
           ssel_nx_cc05h[s][NBK + b] = ssel_nx_cc05h[s][NBK + b] | t;
         end
-      sv_nx_cc05h[s] = |ssel_nx_cc05h[s];
+      sv_nx_cc05h[s] = |ssel_nx_cc05h[s] || kuse_cc05h[s];
     end
     for (int b = 0; b < NBK; b++) lost_nx_cc05h[b] = (ca_cc05h[b] && !(|ga_cc05h[b])) || (cb_cc05h[b] && !(|gb_cc05h[b]));
     for (int b = 0; b < NFB; b++) begin
@@ -560,7 +604,8 @@ module dcu_rarb #(
     for (int b = 0; b < NFB; b++) fold_cc05h[b] = fow_cc06h[b] && 32'(fag_q_cc06h[b]) >= PWF;
   end
   // dcu_rslot's lead (DI-149): a slot may carry an answer next cycle when
-  // a bank's own-slot answer is due on it, any late bank answer is due, a
+  // a bank's own-slot answer or a store's ack is due on it (the store
+  // lookup's D2 lead, hit or not, on its slot), any late bank answer is due, a
   // fill answer is owed or a fill is landing or listing (fpend, the lead),
   // or a promise falls due on it. A superset of next cycle's valid
   // (asserted below); it is also this module's answer lead, so the D3
@@ -571,26 +616,34 @@ module dcu_rarb #(
   logic          sfill_cc06h;           // a fill answer owed or on its way
   logic [NS-1:0] sown_cc05h;            // a bank's own-slot answer due on it
   logic [NS-1:0] sl_nx_cc05h;
+  logic [NS-1:0] kres_nx_cc05h;
   always_comb begin
     slate_cc05h = |(avl_cc05h & ~aown_cc05h);
     sfill_cc06h = fpend_cc05h || |bnl_cc05h || |fowr_cc06h;
     for (int s = 0; s < NS; s++) begin
       sown_cc05h[s] = 1'b0;
       for (int b = 0; b < NBK; b++)
-        sown_cc05h[s] = sown_cc05h[s] | (aown_cc05h[b] && aoslot_cc05h[b*WSL +: WSL] == WSL'(s));
+        sown_cc05h[s] = sown_cc05h[s] | ((aown_cc05h[b] || kl_cc05h[b]) && aoslot_cc05h[b*WSL +: WSL] == WSL'(s));
     end
     sl_nx_cc05h = sown_cc05h | {NS{slate_cc05h || sfill_cc06h}} | pp_q_cc06h[NP-2];
+    for (int s = 0; s < NS; s++) begin
+      kres_nx_cc05h[s] = 1'b0;
+      for (int b = 0; b < NBK; b++)
+        kres_nx_cc05h[s] = kres_nx_cc05h[s] | (kl_cc05h[b] && aoslot_cc05h[b*WSL +: WSL] == WSL'(s));
+    end
   end
   assign sl_cc06h = sl_q_cc06h;
   always_ff @(posedge dcu_core_clk) begin
     if (rst_r01h) begin
       sl_q_cc06h  <= '0;
+      kres_q_cc06h <= '0;
       fq_q_cc06h  <= 1'b0;
       gq_q_cc06h  <= 1'b0;
       lvl_q_cc06h <= 1'b0;
       crf_q_cc06h <= '0;
     end else begin
       sl_q_cc06h  <= sl_nx_cc05h;
+      kres_q_cc06h <= kres_nx_cc05h;
       fq_q_cc06h  <= fpend_cc05h;
       gq_q_cc06h  <= |(want_cc05h & free_cc05h);   // not fblk: a fill's F holds only its own cycle's go (DI-169 (a))
       lvl_q_cc06h <= |old_cc05h || |fold_cc05h;
@@ -616,6 +669,7 @@ module dcu_rarb #(
         lost_q_cc06h <= '0;
         for (int s = 0; s < NS; s++) begin
           ssel_q_cc06h[s] <= '0;
+          sak_q_cc06h[s]  <= 1'b0;
           sfi_q_cc06h[s]  <= '0;
           srid_q_cc06h[s] <= '0;
         end
@@ -630,6 +684,7 @@ module dcu_rarb #(
         lost_q_cc06h <= lost_nx_cc05h;
         for (int s = 0; s < NS; s++) begin
           ssel_q_cc06h[s] <= ssel_nx_cc05h[s];
+          sak_q_cc06h[s]  <= kuse_cc05h[s];
           sfi_q_cc06h[s]  <= sfi_nx_cc06h[s];
           srid_q_cc06h[s] <= srid_nx_cc05h[s];
         end
@@ -645,6 +700,7 @@ module dcu_rarb #(
       sv_cc06h[s] = sv_q_cc06h[s];
       srid_cc06h[s*WI +: WI]     = srid_q_cc06h[s];
       ssel_cc06h[s*NSRC +: NSRC] = ssel_q_cc06h[s];
+      sak_cc06h[s]               = sak_q_cc06h[s];
       sfi_cc06h[s*WLI +: WLI]    = sfi_q_cc06h[s];
     end
     for (int b = 0; b < NFB; b++) atk_cc06h[b*WLC +: WLC] = atk_q_cc06h[b];
@@ -836,18 +892,31 @@ module dcu_rarb #(
     for (int s = 0; s < NS; s++) begin
       logic [3:0] n;
       n = '0;
-      for (int b = 0; b < NBK; b++) n = n + 4'(osel_cc05h[b][s]);
+      for (int b = 0; b < NBK; b++) n = n + 4'(osel_cc05h[b][s]) + 4'(ksel_cc05h[b][s]);
       own2_cc05h = own2_cc05h || n > 4'd1;
     end
   end
   `CCV_ASSERT(rarb_own_slot_once, !own2_cc05h)
-  `CCV_ASSERT(rarb_promise_answered, (pp_q_cc06h[NP-1] & ~used0_cc05h) == '0)
+  // Every ack had its lead, and an ack leaves on its slot, never lost.
+  // (Its history is simulation's alone.)
+`ifndef SYNTHESIS
+  logic [NBK-1:0] kl_q_cc06h;
+  always_ff @(posedge dcu_core_clk) kl_q_cc06h <= rst_r01h ? '0 : kl_cc05h;
+  `CCV_ASSERT(rarb_ack_lead, (kv_cc05h & ~kl_q_cc06h) == '0)
+  logic kout_cc06h;
+  always_comb begin
+    kout_cc06h = 1'b0;
+    for (int s = 0; s < NS; s++) kout_cc06h = kout_cc06h || (kuse_cc05h[s] && !kres_q_cc06h[s]);
+  end
+  `CCV_ASSERT(rarb_ack_reserved, !kout_cc06h)
+`endif
+  `CCV_ASSERT(rarb_promise_answered, (pp_q_cc06h[NP-1] & ~uex_cc05h) == '0)
   // An answer on its own slot finds a credit.
   logic crs_cc06h;
   always_comb begin
     crs_cc06h = 1'b0;
     for (int s = 0; s < NS; s++)
-      crs_cc06h = crs_cc06h || (used0_cc05h[s] && (ocr_q_cc06h[s][NCR-1] || (svk_q_cc06h[s] && ocr_q_cc06h[s][NCR-2])));
+      crs_cc06h = crs_cc06h || (uex_cc05h[s] && (ocr_q_cc06h[s][NCR-1] || (svk_q_cc06h[s] && ocr_q_cc06h[s][NCR-2])));
   end
   `CCV_ASSERT(rarb_rsp_credit, !crs_cc06h)
   // A buffer loaded owes nothing; its lead comes with fpend's flop (the
@@ -870,7 +939,7 @@ module dcu_rarb #(
   `CCV_ASSERT(rarb_fill_lead, bnl_cc05h == '0 || fq_q_cc06h)
   // Every bank answer had its lead, and every slot's valid its lead
   // (dcu_rslot's payload gate).
-  `CCV_ASSERT(rarb_answer_lead, av_cc05h == '0 || |sl_q_cc06h)
+  `CCV_ASSERT(rarb_answer_lead, (av_cc05h | kv_cc05h) == '0 || |sl_q_cc06h)
   `CCV_ASSERT(rarb_slot_lead, (sv_nx_cc05h & ~sl_q_cc06h) == '0)
   `CCV_ASSERT(rarb_one_listing, $countones(bnl_cc05h) <= 1)
   // The held sums are the owed answers' sums; the takes formed early are

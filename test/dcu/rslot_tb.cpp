@@ -12,7 +12,9 @@
 // hit 1, mlc_miss 0; a fill's answer its encoded check bits, hit 0, the
 // fill's mlc_miss; a dcu_bstm's answer its corrected line and fresh check
 // bits, hit 1, mlc_miss 0; ownership_granted 0 until dcu_bctl carries the line's
-// state, DI-151, though the model sets it on an AtomRead, MA rev 458).
+// state, DI-151, though the model sets it on an AtomRead, MA rev 458); a
+// store's ack (DI-189 (6): dcu_rarb's sak, no source) hit 1, mlc_miss 0, no
+// data (read_data and check_bits zero; the model's ack, rspFor, has none).
 // In random mode every data wire changes every cycle, the lead is set on
 // cycles with no valid after it, and valids come back to back.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
@@ -107,6 +109,7 @@ struct Bench {
     dut->sl_cc05h = 0;
     dut->sv_cc06h = 0;
     dut->ssel_cc06h = 0;
+    dut->sak_cc06h = 0;
     for (unsigned i = 0; i < 4; ++i) edge();
     dut->rst_n = 1;
     edge();   // the flopped reset releases a cycle on (RST-1)
@@ -145,7 +148,7 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   bool vnext = false;   // the valid decided for next cycle (its lead now)
   bool want = false;    // a payload due this cycle
   Pay exp;
-  unsigned cov_b2b = 0, cov_extra = 0, cov_bank = 0, cov_fill = 0, cov_bstm = 0;
+  unsigned cov_b2b = 0, cov_extra = 0, cov_bank = 0, cov_fill = 0, cov_bstm = 0, cov_ack = 0;
   bool vprev = false;
 
   for (unsigned c = 0; c < n; ++c) {
@@ -165,8 +168,10 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     const bool v = vnext;
     unsigned src = 0;
     if (v) {
-      src = below(kNsrc);
-      if (src < kBanks) {
+      src = below(kNsrc + 1);   // kNsrc: a store's ack, no source
+      if (src == kNsrc) {
+        ++cov_ack;
+      } else if (src < kBanks) {
         ++cov_bank;
         bq[src] = rbits(kNw * kCwd);   // its read lands behind the macro
       } else if (src < kBanks + kNfb) {
@@ -194,7 +199,8 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     }
     const unsigned rid = v ? below(256) : (rnd ? below(256) : 0);
     d.sv_cc06h = v;
-    d.ssel_cc06h = v ? (1u << src) : 0;
+    d.ssel_cc06h = v && src != kNsrc ? (1u << src) : 0;
+    d.sak_cc06h = v && src == kNsrc;
     d.srid_cc06h = rid;
     for (unsigned k = 0; k < kBanks; ++k) {
       putBits(d.bq_cc06h, k * kNw * kCwd, bq[k]);
@@ -211,7 +217,12 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     want = v;
     if (v) {
       exp.rid = rid;
-      if (src < kBanks || src >= kBanks + kNfb) {
+      if (src == kNsrc) {
+        exp.data = Bits(kLb);
+        exp.chk = Bits(kCw);
+        exp.hit = true;
+        exp.miss = false;
+      } else if (src < kBanks || src >= kBanks + kNfb) {
         const Bits &q = src < kBanks ? bq[src] : mq[src - kBanks - kNfb];
         for (unsigned w = 0; w < kNw; ++w) {
           for (unsigned i = 0; i < kKw; ++i) exp.data[w * kKw + i] = q[w * kCwd + i];
@@ -241,9 +252,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     d.sl_cc05h = vnext || extra;
     b.edge();
   }
-  if (rnd && ctl.empty() && (!cov_b2b || !cov_extra || !cov_bank || !cov_fill || !cov_bstm)) {
-    std::fprintf(stderr, "rslot: coverage: back to back %u, lead alone %u, bank %u, fill %u, bstm %u\n",
-                 cov_b2b, cov_extra, cov_bank, cov_fill, cov_bstm);
+  if (rnd && ctl.empty() && (!cov_b2b || !cov_extra || !cov_bank || !cov_fill || !cov_bstm || !cov_ack)) {
+    std::fprintf(stderr, "rslot: coverage: back to back %u, lead alone %u, bank %u, fill %u, bstm %u, ack %u\n",
+                 cov_b2b, cov_extra, cov_bank, cov_fill, cov_bstm, cov_ack);
     ++b.fails;
   }
   std::printf("rslot%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",

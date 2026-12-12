@@ -301,6 +301,17 @@
   },
   {
    "module": "dcu_rarb",
+   "rule": "CG-1",
+   "target": "kres_q_cc06h",
+   "max_flops": 4,
+   "measured_flops": 4,
+   "lead": true,
+   "by": "DI (DI-189 (6), MA's ruling on the store's ack lane; Daniel's ruling on RI-15, RA rev 87, DA rev 109)",
+   "date": "2026-12-12",
+   "why": "The store's ack lane's slot reservations, one flop a slot (4): per slot, a store lookup at D2 (dcu_bctl's ack lead, sal, its slot on aoslot) whose ack may take the slot at D3, so the D3 ranking keeps the slot from the late and fill answers by a flop (the ack's exact valid OR'd in put av, alate and NGD-1 over the stage). It is set from the inputs of the cycle before, so no flop of this module names it earlier and it is written every cycle. With rst_cr01h_n, fq_q, gq_q and lvl_q it would be 8 flops against the module's 7.3. Lead flops, charged to the DCU block's per-instance 2% (Daniel's ruling on RI-15)."
+  },
+  {
+   "module": "dcu_rarb",
    "rule": "CG-3",
    "target": "go_q_cc06h",
    "floor_pct": {"high": 42},

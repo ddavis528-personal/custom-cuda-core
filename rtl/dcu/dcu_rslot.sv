@@ -19,6 +19,10 @@
 //                   mlc_miss 0;
 //   a fill buffer:  its line and its encoded check bits (dcu_fill's flops),
 //                   hit 0, mlc_miss the fill's (ccv_mlc_dcu_rsp.miss);
+//   no source, an ack: a store's ack (sak, DI-189 (6), MA's ruling: dcu_bctl's
+//                   ack lane through dcu_rarb, not a source here), hit 1,
+//                   mlc_miss 0, read_data and check_bits zero (a valid code
+//                   word; MIU reads no data of an ack, sim/miu/miu_block.cpp);
 //   a bank's dcu_bstm: a CE's second answer (MA rev 498 (3)(v)): the park's
 //                   re-read passes dcu_bstm's correct stage with no merge and
 //                   no write, and its encode flop (bmd, {check, data} a word,
@@ -80,6 +84,9 @@ module dcu_rslot #(
   input  logic                   sv_cc06h,
   input  logic [NSRC-1:0]        ssel_cc06h,
   input  logic [WI-1:0]          srid_cc06h,
+  // dcu_rarb, D4: the slot carries a store's ack (DI-189 (6)), with no
+  // source.
+  input  logic                   sak_cc06h,
   // dcu_bdat, per bank, D4: the flop behind the macro, word i at
   // [i*CWD +: CWD] = {check, data}.
   input  logic [NBK*NW*CWD-1:0]  bq_cc06h,
@@ -124,7 +131,7 @@ module dcu_rslot #(
   always_comb begin
     rdat_cc06h  = '0;
     rchk_cc06h  = '0;
-    rhit_cc06h  = 1'b0;
+    rhit_cc06h  = sak_cc06h;
     rmiss_cc06h = 1'b0;
     for (int b = 0; b < NBK; b++) begin
       for (int w = 0; w < NW; w++) begin
@@ -189,7 +196,7 @@ module dcu_rslot #(
 `ifndef CCV_CTL_RSLOT_NO_LEAD
   `CCV_ASSERT(rslot_lead, !sv_cc06h || pl_q_cc06h)
 `endif
-  `CCV_ASSERT(rslot_one_source, sv_cc06h ? $onehot(ssel_cc06h) : ssel_cc06h == '0)
+  `CCV_ASSERT(rslot_one_source, sv_cc06h ? $onehot({sak_cc06h, ssel_cc06h}) : {sak_cc06h, ssel_cc06h} == '0)
 
 endmodule
 `undef CCV_CLK

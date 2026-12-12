@@ -44,7 +44,10 @@
 #            buffer first, the other late answers; a slot's credit checked
 #            after the choice; the go's slot and its promise), and its
 #            controls rbf (CCV_CTL_RARB_REREAD_BEFORE_FILL) and leaduncounted
-#            (CCV_CTL_RARB_LEAD_UNCOUNTED, DI-169 (a)), which must fail
+#            (CCV_CTL_RARB_LEAD_UNCOUNTED, DI-169 (a)) and ackcollide
+#            (CCV_CTL_RARB_ACK_COLLIDE, DI-189 (6): the store's ack lane, a
+#            second request a bank, dropped beside its bank's answer), which
+#            must fail
 #   dcu_park: test/dcu/park_tb.cpp, one bank's parked answers (DCU tab rev
 #            219, "Where the park, pin and level sit"; DI-153's write stages:
 #            the entries, the merge, the re-read request and its go, the cap,
@@ -286,6 +289,10 @@ control dcu_rarb_lu leaduncounted
 # MA on DI-170: a fill holds every go at most CCV_DCU_FILL_HOLD cycles; held
 # one more, rarb_fill_hold fails.
 asserts hold_one_more dcu_rarb_h1 rarb_fill_hold --seed 1
+# The store's ack lane (DI-189 (6), MA's ruling): the second lane dropped,
+# an ack beside its bank's answer is lost; the slots must differ.
+test/dcu/cg-build.sh dcu_rarb_ac "$B/dcu_rarb_ac" >"$B/dcu_rarb_ac.build.log" 2>&1
+control dcu_rarb_ac ackcollide
 for seed in 1 2 3; do
   bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
 done
