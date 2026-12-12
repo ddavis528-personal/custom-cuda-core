@@ -143,7 +143,8 @@ done
 if [ $# -eq 0 ] && ! grep -qE "^$D/atomkill_kill.vcd \(q53\): rcr .* [1-9][0-9]* dead" "$B/lockstep.log"; then
   say "lockstep atomkill_kill: a dead row popped" "FAIL (none; $B/lockstep.log)"; fail=1
 fi
-# A control carried by several runs is caught if any of them diverges.
+# A control carried by several runs is caught if any of them diverges,
+# on its ports (DIVERGES) or its events (EVENTS DIVERGE; PI-22).
 declare -A cgot=() cwhy=()
 for nc in "${raum_ctl[@]}"; do
   [ $# -eq 0 ] || break
@@ -153,7 +154,7 @@ for nc in "${raum_ctl[@]}"; do
     cwhy[$c]+=" no dump $d;"
   elif python3 test/rcu/lockstep.py --build "$B" "$d" >"$B/control.$c.$n.log" 2>&1; then
     cwhy[$c]+=" $B/control.$c.$n.log;"
-  elif grep -q "DIVERGES" "$B/control.$c.$n.log"; then
+  elif grep -qE "(DIVERGES|EVENTS DIVERGE) at cycle" "$B/control.$c.$n.log"; then
     cgot[$c]=1
   else
     cwhy[$c]+=" no divergence $B/control.$c.$n.log;"
