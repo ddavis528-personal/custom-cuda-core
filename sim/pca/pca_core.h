@@ -4,8 +4,9 @@
 // (docs/design-snapshots/pca-spec.md; the live doc wins), with WA's rulings
 // on PI-2 (WA tab rev 73) where the tab is behind them: banked parked rows,
 // the restore's read pipe, skid and credit loop, the demotion's receive
-// buffer and staging register, the kill with its dead mask and counted ack,
-// SECDED as a per-slice flip set, and the clock enable. It is NOT an RTL
+// buffer and the divergence state's capture (R10: its credit returns at
+// the RF write or the drop, never while it waits), the kill with its dead
+// mask and counted ack, SECDED as a per-slice flip set, and the clock enable. It is NOT an RTL
 // clone: rows are values, and only the state the port timing needs is kept
 // (docs/pca-impl.md).
 //
@@ -179,7 +180,7 @@ struct Config {
 ///   write's ce; SKID (warp, row, 0 push at s+4 / 1 pop at its send);
 ///   ECC (warp, row, slice << 1 | ue) at s+4; IDLE (1 idle / 0 awake) at the
 ///   cycle that changes the enable, compared one-sided; KILL_DROP (warp,
-///   code, row or place); DIV (warp, 1 staged / 0 direct) at the RF write.
+///   code, row or place); DIV (warp, 1 waited in its slot / 0 direct) at the RF write.
 enum class Ev : uint8_t { Read, Write, Skid, KillDrop, Ecc, Idle, Div };
 const char *evName(Ev e);
 struct Event { uint64_t t; Ev ev; unsigned a = 0, b = 0, c = 0; };
@@ -216,6 +217,7 @@ public:
     uint64_t bank_stall = 0, restore_bank_turn = 0;
     uint64_t rows_written = 0, rows_sent = 0, dead_rows = 0, idle_cycles = 0;
     unsigned max_write_wait = 0, max_kill_ack = 0;
+    uint64_t max_div_wait = 0;      ///< R10: longest a divergence state waited in its slot for its command
     /// The demotion row stream's longest gap: cycles with a credit at RCU and no row (kRowGapK).
     unsigned max_row_gap = 0;
     /// Per restore: command landing to done send; first valid to last credit in count.
@@ -284,7 +286,10 @@ private:
   long parks_ = 0;                  ///< demotion commands taken, for the inject
 
   // Demotion.
-  std::optional<DivMsg> staged_;    ///< the divergence staging register
+  /// R10: the head of ccv_fet_pca_mig's slots has waited for its command
+  /// since div_head_since_ (Ev::Div's b: 1 written after a wait).
+  bool div_head_wait_ = false;
+  uint64_t div_head_since_ = 0;
   uint64_t head_writable_since_ = 0;
   bool head_waiting_ = false;
   unsigned head_bank_ = 0;          ///< the waiting head's bank (R9's own flops)

@@ -43,7 +43,7 @@ unsigned Core::outstanding() const {
 
 bool Core::busy() const {
   if (outstanding() || !queue_.empty() || reader_ || !after_.empty() || !pipe_.empty() || !skid_.empty() ||
-      staged_ || fet_out_ || !out_.empty() || kill_pending_ || !ce_pipe_.empty() || alert_ != alert_sent_ ||
+      fet_out_ || !out_.empty() || kill_pending_ || !ce_pipe_.empty() || alert_ != alert_sent_ ||
       alert_cand_ != alert_ || div_in_)
     return true;
   for (const Pend &p : pend_)
@@ -117,7 +117,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
     // A row, state or command taken this cycle has its credit return sent:
     // it no longer holds the ack (E5). A command held in the receive slot
     // counts against quiet until it is dropped (WA rev 80 (3)).
-    uint32_t held = in.row_warps | in.div_warps | in.cmd_warps | (staged_ ? 1u << staged_->warp : 0u) | kept_late_;
+    uint32_t held = in.row_warps | in.div_warps | in.cmd_warps | kept_late_;
     if (in.row && !out.take_row) held |= 1u << (in.row->warp & 31);
     if (in.div && !out.take_div) held |= 1u << (in.div->warp & 31);
     if (in.cmd && !out.take_cmd) held |= 1u << (in.cmd->warp & 31);
@@ -228,10 +228,6 @@ void Core::takeKill(uint64_t t, const Kill &k) {
     dropRows(pipe_);
     dropRows(skid_);
   }
-  if (staged_ && bit(k.mask, staged_->warp)) {
-    ev(t, Ev::KillDrop, staged_->warp, kDropDiv);
-    staged_.reset();
-  }
   if (fet_out_ && bit(k.mask, fet_out_->warp)) {
     ev(t, Ev::KillDrop, fet_out_->warp, kDropDiv);
     fet_out_.reset();
@@ -312,7 +308,7 @@ void Core::takeCmd(uint64_t t, const In &in, Out &out) {
     p.complete = false;
     x = Ctx{true, 0, c.place, 0, false, t, parks_ == cfg_.inject_park};
     ++parks_;
-    if (staged_ && staged_->warp == w) h_.hit("div_before_rows");
+    if (in.div && in.div->warp == w) h_.hit("div_before_rows");
   } else {
     if (p.owner != int(w) || !p.complete) {
       fail(t, "a restore of warp " + std::to_string(w) + " from place " + std::to_string(c.place) +
@@ -661,25 +657,18 @@ void Core::takeDiv(uint64_t t, const In &in, Out &out) {
     div_in_ |= 1u << w;
     div_late_.push_back({w, t + 2});
   };
-  // The RF has one write port: the staging register's message goes first.
-  bool written = false;
-  if (staged_ && map_[staged_->warp].valid) {
-    const unsigned w = staged_->warp;
-    if (map_[w].dir == 1) {
-      fail(t, "divergence state for warp " + std::to_string(w) + ", whose migration is a restore");
-    } else {
-      places_[map_[w].place].div = staged_->bits;
-      written_in(w);
-      ev(t, Ev::Div, w, 1);
-    }
-    staged_.reset();
-    written = true;
-  }
-  if (!in.div) return;
+  // R10 (WA re:PI-18): ccv_fet_pca_mig's receive slots hold the states in
+  // order, as many as the channel's credits; the head waits there
+  // for its command, and its credit returns only when it is written to the RF
+  // or dropped, never while it waits. Control pca-div-drop-keeps-credit keeps
+  // a dropped state's credit: the slot never frees, and the channel hangs.
+  if (!in.div) { div_head_wait_ = false; return; }
   const unsigned w = in.div->warp;
   if (w >= kWarps) { fail(t, "divergence state out of range"); out.take_div = true; return; }
-  if (bit(dead_, w)) {   // late state of a killed warp: dropped, credit back (E4)
+  if (bit(dead_, w)) {   // a killed warp's state, early or late: dropped, credit back (E4)
+    if (brk("pca-div-drop-keeps-credit")) return;
     out.take_div = true;
+    div_head_wait_ = false;
     ev(t, Ev::KillDrop, w, kDropDiv);
     return;
   }
@@ -690,16 +679,18 @@ void Core::takeDiv(uint64_t t, const In &in, Out &out) {
     out.take_div = true;
     return;
   }
-  if (x.valid && !written) {
-    if (x.div || bit(div_in_, w)) fail(t, "a second divergence state for warp " + std::to_string(w));
-    places_[x.place].div = in.div->bits;
-    written_in(w);
-    out.take_div = true;
-    ev(t, Ev::Div, w, 0);
-  } else if (!x.valid && !staged_ && !written) {
-    staged_ = *in.div;   // waits for its command; the receive slot backs up behind it
-    out.take_div = true;
+  if (!x.valid) {   // waits in its slot for its command
+    if (!div_head_wait_) div_head_since_ = t;
+    div_head_wait_ = true;
+    st_.max_div_wait = std::max<uint64_t>(st_.max_div_wait, t - div_head_since_);
+    return;
   }
+  if (x.div || bit(div_in_, w)) fail(t, "a second divergence state for warp " + std::to_string(w));
+  places_[x.place].div = in.div->bits;
+  written_in(w);
+  out.take_div = true;
+  ev(t, Ev::Div, w, div_head_wait_ ? 1u : 0u);
+  div_head_wait_ = false;
 }
 
 void Core::closeDemotion(uint64_t t, unsigned w) {

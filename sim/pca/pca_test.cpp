@@ -63,6 +63,13 @@ struct Bench : Hooks {
   std::deque<uint64_t> dm_cred_back;              // cycles a credit is usable at RCU again
   std::deque<std::pair<uint64_t, RowMsg>> rx_row;  // PCA's receiver: (payload cycle, row)
   std::deque<std::pair<uint64_t, DivMsg>> rx_div;
+  // FET's sender on ccv_fet_pca_mig (R10, WA re:PI-18): states wanted from a
+  // cycle, sent one a cycle on its credits, each credit back 2 cycles after
+  // PCA takes the state (on the wire at t+1, spendable from t+2).
+  unsigned fet_cred = kDepth;
+  std::deque<std::pair<uint64_t, DivMsg>> fet_q;
+  std::deque<uint64_t> fet_cred_back;
+  uint64_t fet_wait_max = 0;                     ///< longest a state waited at FET for a credit
   // ccv_pca_rcu_mig: PCA's credits and when each lands back.
   unsigned pca_cred = kDepth;
   struct Fly { uint64_t t; unsigned w; size_t idx; };
@@ -117,7 +124,7 @@ struct Bench : Hooks {
     if (at != ~0ull) cmd(at, w, 0, place);
     dms.push_back(Dm{w, rows_at});
     for (unsigned r = 0; r != kRows; ++r) truth[w][r] = pattern(w, r, salt);
-    if (div_at != ~0ull) rx_div.push_back({div_at, DivMsg{w, divPattern(w)}});
+    if (div_at != ~0ull) fet_q.push_back({div_at, DivMsg{w, divPattern(w)}});
   }
   void restore(unsigned w, unsigned place, uint64_t at) { cmd(at, w, 1, place); }
   void kill(uint64_t kv, uint32_t mask, unsigned epoch) { kills[kv] = Kill{mask, epoch}; }
@@ -136,6 +143,16 @@ struct Bench : Hooks {
     if (!rx_row.empty() && rx_row.front().first <= t) in.row = rx_row.front().second;
     for (auto &[at, r] : rx_row)
       if (at == t) in.row_land = RowLand{r.warp, r.row};
+    while (!fet_cred_back.empty() && fet_cred_back.front() <= t) {
+      fet_cred_back.pop_front();
+      ++fet_cred;
+    }
+    if (!fet_q.empty() && fet_q.front().first <= t && fet_cred) {
+      fet_wait_max = std::max(fet_wait_max, t - fet_q.front().first);
+      rx_div.push_back({t, fet_q.front().second});
+      fet_q.pop_front();
+      --fet_cred;
+    }
     for (size_t i = 1; i < rx_div.size(); ++i)
       if (rx_div[i].first <= t) in.div_warps |= 1u << rx_div[i].second.warp;
     if (!rx_div.empty() && rx_div.front().first <= t) in.div = rx_div.front().second;
@@ -166,7 +183,10 @@ struct Bench : Hooks {
       rx_row.pop_front();
       dm_cred_back.push_back(t + 2);   // credit on the wire at t+1, RCU spends it from t+2
     }
-    if (out.take_div) rx_div.pop_front();
+    if (out.take_div) {
+      rx_div.pop_front();
+      fet_cred_back.push_back(t + 2);
+    }
     // A kill's mask ends a killed restore's stream before this cycle's send
     // is checked: the model drops the killed rows in the mask's cycle, so a
     // row sent then is another restore's. From the mask on, no row of a
@@ -362,13 +382,61 @@ TEST(row_before_cmd) {
 
 TEST(div_before_rows) {
   Bench b;
-  b.demote(6, 2, 10, 12, 1);   // FET's state first, staged until the command
+  b.demote(6, 2, 10, 12, 1);   // FET's state first, waiting in its slot for the command (R10)
   b.run(50);
   if (!b.clean()) return firstFail(b);
   EXPECT(b.bins.count("div_before_rows"), "bin div_before_rows");
   const auto dv = b.evTimes(Ev::Div, 6);
-  EXPECT(dv.size() == 1 && dv[0] == 10, "staged state written the cycle the command lands");
+  EXPECT(dv.size() == 1 && dv[0] == 10, "the waiting state written the cycle the command lands");
   EXPECT(b.doneAt(6, 0) > 0, "no done");
+  return "";
+}
+
+// R10 (WA re:PI-18): a state's credit returns when it is written or dropped,
+// never while it waits. At one credit, warp 7's state waits at FET until warp
+// 6's, which waits for its command at 10, is written: its credit is back at
+// FET at 12 and the state lands then. (Ahead of their commands, as here, is
+// outside RAU's order E14; a directed case only.)
+TEST(r10_waiting_state_holds_credit) {
+  Bench b;
+  b.fet_cred = 1;
+  b.demote(6, 2, 10, 12, 1);
+  b.demote(7, 3, 11, 40, 2);
+  b.run(120);
+  if (!b.clean()) return firstFail(b);
+  const auto d6 = b.evTimes(Ev::Div, 6), d7 = b.evTimes(Ev::Div, 7);
+  EXPECT(d6.size() == 1 && d6[0] == 10, "warp 6's state written when its command lands");
+  EXPECT(d7.size() == 1 && d7[0] == 12, "warp 7's state lands on the credit warp 6's write returned");
+  EXPECT(b.fet_wait_max == 10, "FET waited 10 cycles for the credit");
+  EXPECT(b.doneAt(6, 0) > 0 && b.doneAt(7, 0) > 0, "no done");
+  return "";
+}
+
+/// A killed warp's state lands after the kill: dropped, and its credit back.
+Bench deadStateRun(const char *brk) {
+  Config c;
+  c.brk = brk;
+  Bench b(c);
+  b.demote(5, 1, 10, 12, 60);
+  b.kill(20, 1u << 5, 1);
+  b.run(150);
+  return b;
+}
+
+TEST(r10_dead_state_dropped) {
+  Bench b = deadStateRun("");
+  if (!b.clean()) return firstFail(b);
+  bool dropped = false;
+  for (const Event &e : b.evs) dropped = dropped || (e.ev == Ev::KillDrop && e.a == 5 && e.b == kDropDiv && e.t == 60);
+  EXPECT(dropped, "the killed warp's state dropped as it landed");
+  EXPECT(b.evTimes(Ev::Div, 5).empty(), "nothing written to the RF");
+  EXPECT(b.fet_cred == kDepth && b.rx_div.empty(), "FET's credit back");
+  return "";
+}
+
+TEST(control_pca_div_drop_keeps_credit) {
+  Bench b = deadStateRun("pca-div-drop-keeps-credit");
+  EXPECT(b.fet_cred != kDepth || !b.rx_div.empty(), "control pca-div-drop-keeps-credit went unnoticed");
   return "";
 }
 
@@ -1219,9 +1287,19 @@ void table() {
 
 bool trace_rand = false;   ///< --seed: the random bench's commands, dones and kill
 
-struct RandResult { std::string fail; std::set<std::string> bins; unsigned migrations = 0; unsigned max_ack = 0; };
+struct RandResult {
+  std::string fail;
+  std::set<std::string> bins;
+  unsigned migrations = 0, max_ack = 0;
+  uint64_t fet_wait = 0, div_wait = 0, max_close = 0;   ///< R10's figures (WA re:PI-18 (a))
+  std::vector<std::pair<uint64_t, unsigned>> dones;     ///< (cycle, warp << 1 | dir)
+};
 
-RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "") {
+/// fet_credits: ccv_fet_pca_mig's credits (R10; WA re:PI-18 (B) at 1). close:
+/// demotions back to back, each state landing with its command (RAU's order
+/// at its tightest, E14), so the states come one a cycle.
+RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsigned fet_credits = kDepth,
+                     bool close = false) {
   std::mt19937 rng(seed);
   auto pick = [&](unsigned n) { return unsigned(rng() % n); };
   Config c;
@@ -1229,6 +1307,8 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "") {
   c.brk = brk;
   c.restore_bound = 80;  // RCU's write rate is K <= 4 here (spacing 1-4)
   Bench b(c);
+  b.fet_cred = fet_credits;
+  std::vector<uint64_t> dem_at(kWarps, 0);
   b.loop_d = c.comb ? 8 : 9;
   b.spacing = 1 + pick(4);
   b.dm_gap = 1 + pick(kRowGapK);
@@ -1252,8 +1332,10 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "") {
       const Done &d = b.dones_out[dones_seen].second;
       if (trace_rand) std::printf("    t=%llu done warp %u dir %u\n", (unsigned long long)b.dones_out[dones_seen].first, d.warp, d.dir);
       if (st[d.warp] == Dead) continue;
+      res.dones.push_back({b.dones_out[dones_seen].first, d.warp << 1 | d.dir});
       if (d.dir == 0 && st[d.warp] == Demoting) {
         st[d.warp] = Parked;
+        res.max_close = std::max(res.max_close, b.dones_out[dones_seen].first - dem_at[d.warp]);
       } else if (d.dir == 1 && st[d.warp] == Restoring) {
         st[d.warp] = Free;
         place_free[place[d.warp]] = true;
@@ -1285,11 +1367,11 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "") {
       // The driver queues nothing ahead, so all of it is the killed lifetime's.
       b.dms.erase(std::remove_if(b.dms.begin(), b.dms.end(), [&](const Bench::Dm &d) { return kill_mask >> d.w & 1u; }),
                   b.dms.end());
-      b.rx_div.erase(std::remove_if(b.rx_div.begin(), b.rx_div.end(),
-                                    [&](const std::pair<uint64_t, DivMsg> &d) {
-                                      return (kill_mask >> d.second.warp & 1u) && d.first > t + 1;
-                                    }),
-                     b.rx_div.end());
+      // FET sends no state of a killed warp it has not sent (R10: what it
+      // has sent is in PCA's slots, or still landing).
+      b.fet_q.erase(std::remove_if(b.fet_q.begin(), b.fet_q.end(),
+                                   [&](const std::pair<uint64_t, DivMsg> &d) { return kill_mask >> d.second.warp & 1u; }),
+                    b.fet_q.end());
       if (trace_rand) std::printf("    t=%llu kill mask %08x\n", (unsigned long long)t, kill_mask);
       killed = true;
       for (unsigned w = 0; w != kWarps; ++w) {
@@ -1299,10 +1381,10 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "") {
         st[w] = Dead;   // its place stays held until the ack
       }
     }
-    if (t < stim_end && pick(4) == 0 && outstanding < kMigMax && (!killed || acked || t > kill_at + 2)) {
+    if (t < stim_end && (close || pick(4) == 0) && outstanding < kMigMax && (!killed || acked || t > kill_at + 2)) {
       const uint64_t at = std::max(last_cmd, t + 1);
       std::vector<unsigned> cand;
-      const bool restore = pick(2);
+      const bool restore = close ? pick(4) == 0 : pick(2);
       for (unsigned w = 0; w != kWarps; ++w)
         if (st[w] == (restore ? Parked : Free)) cand.push_back(w);
       std::vector<unsigned> places;
@@ -1324,9 +1406,10 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "") {
           // warp's dead bit, which only its command clears, then never drops
           // them. row_before_cmd stays a directed test's bin.
           const uint64_t rows_at = std::max<uint64_t>(at + pick(16), 2) - 2;   // row 0 lands at rows_at + 2
-          const uint64_t div_at = std::max(last_div + 1, at + pick(40));
+          const uint64_t div_at = close ? at : std::max(last_div + 1, at + pick(40));
           last_div = div_at;
           b.demote(w, p, at, rows_at, div_at, ++salt[w]);
+          dem_at[w] = at;
           st[w] = Demoting;
         }
         last_cmd = at;
@@ -1337,6 +1420,8 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "") {
     b.step();
   }
   res.bins = b.bins;
+  res.fet_wait = b.fet_wait_max;
+  res.div_wait = b.core.stats().max_div_wait;
   if (!b.clean()) { res.fail = firstFail(b); return res; }
   for (unsigned w = 0; w != kWarps; ++w)
     if (st[w] == Demoting || st[w] == Restoring) {
@@ -1365,6 +1450,17 @@ TEST(random_bench) {
                           "bank_stall", "dead_row", "write_guard"})
     EXPECT(bins.count(bin), std::string("random bench: bin ") + bin + " never reached");
   EXPECT(max_ack <= kKillAckBound, "random bench: a kill ack past the bound");
+  // R10 (WA re:PI-18): FET's credits return at the RF write or the drop.
+  // At one credit, and with a migration every cycle (close mode: each
+  // state with its command), the same seeds stay clean and every state
+  // lands no later than its command, so it never waits in its slot.
+  for (const bool close : {false, true})
+    for (uint32_t seed = 1; seed <= 100; ++seed) {
+      const RandResult r = randomRun(seed, 3000, "", 1, close);
+      if (!r.fail.empty())
+        return std::string(close ? "close" : "one-credit") + " seed " + std::to_string(seed) + ": " + r.fail;
+      EXPECT(r.div_wait == 0, "random bench: a state waited in its slot for its command");
+    }
   // Its controls: the same seeds catch a done before its credits, an ack
   // before the killed warps' credits, R9's guard two cycles late (the write
   // wait's assertion at 6, WA re:PI-16 (3)) and FET's state sent blind to
@@ -1444,6 +1540,40 @@ int main(int argc, char **argv) {
     else if (!std::strcmp(argv[i], "--table")) { table(); return 0; }
     else if (!std::strcmp(argv[i], "--rows")) { rowsReport(); return 0; }
     else if (!std::strcmp(argv[i], "--loops")) { loops(); return 0; }
+    else if (!std::strcmp(argv[i], "--r10") && i + 1 < argc) {
+      // WA re:PI-18 (a): each seed at 4 credits and at 1, normal and close.
+      const unsigned n = unsigned(std::atoi(argv[++i]));
+      for (bool close : {false, true}) {
+        unsigned moved_seeds = 0, fails = 0;
+        uint64_t fw = 0, dw = 0, cl4 = 0, cl1 = 0, migs = 0;
+        int64_t shift = 0;
+        for (uint32_t seed = 1; seed <= n; ++seed) {
+          const RandResult a = randomRun(seed, 3000, "", kDepth, close), b1 = randomRun(seed, 3000, "", 1, close);
+          if (!a.fail.empty() || !b1.fail.empty()) {
+            ++fails;
+            std::printf("seed %u: %s | %s\n", seed, a.fail.c_str(), b1.fail.c_str());
+          }
+          migs += b1.migrations;
+          fw = std::max(fw, b1.fet_wait);
+          dw = std::max({dw, a.div_wait, b1.div_wait});
+          cl4 = std::max(cl4, a.max_close);
+          cl1 = std::max(cl1, b1.max_close);
+          if (a.dones != b1.dones) {
+            ++moved_seeds;
+            for (size_t k = 0; k != std::min(a.dones.size(), b1.dones.size()); ++k)
+              if (a.dones[k] != b1.dones[k]) {
+                shift = std::max<int64_t>(shift, int64_t(b1.dones[k].first) - int64_t(a.dones[k].first));
+                break;
+              }
+          }
+        }
+        std::printf("%s: %u seeds, %llu migrations at 1, fails %u; seeds whose dones moved %u (first shift %lld); "
+                    "FET credit wait max %llu; state waits in slot max %llu; demotion close max %llu at 4, %llu at 1\n",
+                    close ? "close" : "normal", n, (unsigned long long)migs, fails, moved_seeds, (long long)shift,
+                    (unsigned long long)fw, (unsigned long long)dw, (unsigned long long)cl4, (unsigned long long)cl1);
+      }
+      return 0;
+    }
     else if (!std::strcmp(argv[i], "--seed") && i + 1 < argc) {
       // One random-bench seed, traced, with the model's and bench's failures shown.
       verbose = trace_rand = true;
