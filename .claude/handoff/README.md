@@ -68,3 +68,32 @@ headings in `SKILL.md`, each pointing to where its text now lives.
 
 Never name a tier 2 or `ref/` file `CLAUDE.md`. Claude Code loads a
 `CLAUDE.md` by itself from any directory a session works in.
+
+## Working efficiently (Daniel, 2026-12-12)
+
+The weekly usage limit is the constraint now, not compute. A turn costs
+about what its context holds, and every wake is a turn. These habits cost
+nothing and save the most:
+
+- **Ring only for an ask.** A notice wakes its receiver over its whole
+  context. An FYI, a close-out or a "yours when convenient" waits for the
+  receiver's daily sweep (the register skill, section 2).
+- **Look before you raise.** Search the owner's tab for the issue first.
+  A report of something already fixed costs two turns and a row.
+- **Short rows.** About 100 words. Put the detail in the commit message
+  or a repo file and cite it: every reader pays for every word of a row,
+  and the doc's markup about doubles it.
+- **Stay in one checkout.** Use absolute paths, or `git -C <dir>`, rather
+  than `cd` between checkouts. Each move loads that checkout's CLAUDE.md
+  into the context again.
+- **Read through a subagent.** A register sweep, a gate failure or a run's
+  logs go to `register-reader`, `gate-triage` or `run-tabulate`, which
+  return a few lines. Read a log or a whole tab yourself only when the
+  digest is not enough.
+- **Summaries, not logs.** `tools/gate-summary.py <log>`, `tail`, `grep -c`.
+  Never print a whole log or a whole generated file into the context.
+- **Wait in the background.** A gate or a long run waits as a background
+  task, which costs nothing until it ends. Never poll it.
+- **Keep the front page current.** Each finished item moves to history.
+  The front page is reloaded after every compaction, and a smaller window
+  only helps if the front page is small.
