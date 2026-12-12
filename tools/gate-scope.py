@@ -26,8 +26,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ALL = "ALL"
 ALWAYS = ["s1a", "s1d", "iface", "vlint"]
 # Every section that reads RTL, its benches or its synthesis flow.
-RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "miu_rtl", "dcu_rtl", "rau_rtl", "rcu_ls",
-       "top", "formal", "phys", "svh", "links"]
+RTL = ["s1b", "xprop", "ctech", "cg", "ngd", "clockgate", "ooe_rtl", "rcu_rtl", "miu_rtl", "dcu_rtl", "rau_rtl", "pca_rtl",
+       "rcu_ls", "top", "formal", "phys", "svh", "links"]
 # The sections that read RI's RCU RTL and its benches (RI-10; rcu_rtl, RI's
 # re:TI-371: test/rcu/run-rtl.sh), and, since RI's assembled ccv_rcu (RI-33)
 # makes rcu an RTL top (tools/ccv_links.py rtl_tops()), those that read its
@@ -45,6 +45,17 @@ RCU_READERS = {
     # RCU's RTL in the SV top (CCV_RCU_RTL, RI-44): svh runs it, and links
     # runs check-sv-hosted whole on its split tree.
     "tools/check-sv-hosted.sh": ["svh", "links"],
+}
+# PI's PCA RTL (PI-20): check-cg and check-ngd (their rtl/** globs and
+# test/pca/cg-units.json), PI's benches (pca_rtl) and proofs (pca_formal).
+# Nothing else reads rtl/pca/ while PCA is not an RTL top; the selftest
+# fails when anything else does (PCA_READERS, as RCU_READERS).
+PCA_RTL = ["cg", "ngd", "pca_rtl", "pca_formal"]
+PCA_READERS = {
+    "tools/check-pca-formal.sh": ["pca_formal"],
+    "tools/check-pca-rtl.sh": ["pca_rtl"],
+    # Its pca_formal and pca_rtl jobs' comments; a verify.sh change runs ALL.
+    "tools/verify.sh": ["pca_rtl", "pca_formal"],
 }
 # Readers that name rtl/rcu/ but run in every gate, scoped or not, each with
 # the ALWAYS sections that run it: lint-rtl.py's signer table (DA-135; also
@@ -161,6 +172,7 @@ MAP = [
     ("tools/check-ctech.sh", ["ctech"]),
     ("tools/check-clockgate.sh", ["clockgate"]),
     ("tools/check-rau-rtl.sh", ["rau_rtl"]),
+    ("tools/check-pca-rtl.sh", ["pca_rtl"]),
     # The RCU block lock-step's corrupt-output control (TI's; the lock-step
     # itself is RI's, test/rcu/, in RCU_RTL).
     ("tools/rcu-ls-corrupt.py", ["rcu_ls"]),
@@ -196,7 +208,8 @@ MAP = [
     # WI's RAU model (WI-1, task 118), the same way: selected by CCV_RAU_IMPL.
     ("sim/rau/", ["skel", "kernel", "rau_unit", "svh", "links", "top", "pca_stats"]),
     # PI's PCA model (PI-1, TI-749), the same way: selected by CCV_PCA_IMPL.
-    ("sim/pca/", ["skel", "kernel", "pca_unit", "svh", "links", "top", "pca_stats"]),
+    # pca_rtl too: test/pca/run-rtl.sh builds pca-test from it (--div-trace).
+    ("sim/pca/", ["skel", "kernel", "pca_unit", "svh", "links", "top", "pca_stats", "pca_rtl"]),
     # The skeleton writes rcu_ls's port dumps (sim/skel/portdump.cpp).
     # The skeleton and every model run PCA's L7 statistics runs (pca_stats,
     # PI re:IN-21): the kernels, the RAU, DCU and MIU models, a kill sweep.
@@ -226,8 +239,8 @@ MAP = [
     # The scan flops every macro wrapper holds (Daniel, 2026-11-28): every
     # RTL section, and check-skel's lockstep of the macros (vl_sram_tb.cpp).
     ("rtl/common/ccv_common_array_scan", RTL + ["skel"]),
-    # PI's PCA RTL (Phase 2): its proofs, with every RTL section.
-    ("rtl/pca/", RTL + ["pca_formal"]),
+    # PI's PCA RTL (Phase 2; PI-20): PCA_RTL, the sections that read it.
+    ("rtl/pca/", PCA_RTL),
     ("rtl/", RTL),
     ("test/kernels/", ["kernel", "rcu_ls", "svh", "pca_stats"]),
     # Kernels only the RAU model admits (TI-769): check-kernel alone reads
@@ -243,7 +256,7 @@ MAP = [
     # harness if it keeps fixtures there.
     ("test/rau/", ["rau_rtl", "rau_unit", "cg", "ngd"]),
     # PI's PCA proofs and plan, and its units once its RTL comes.
-    ("test/pca/", ["pca_unit", "pca_formal", "pca_stats", "cg", "ngd"]),
+    ("test/pca/", ["pca_unit", "pca_formal", "pca_stats", "pca_rtl", "cg", "ngd"]),
     ("test/cg/", ["cg"]),
     # The common modules' units and benches (check-cg, check-ngd), and
     # ccv_common_csa's arithmetic bench (test/ooe/run-rtl.sh).
@@ -337,29 +350,29 @@ def changed(base):
     return sorted(paths)
 
 
-def rcu_rtl_readers(root=ROOT):
-    """What reads rtl/rcu/ beyond check-cg and check-ngd: an RTL file
-    elsewhere under rtl/ that instantiates one of its modules, or a tool,
-    test script or CI file that names the directory."""
+def rcu_rtl_readers(root=ROOT, blk="rcu"):
+    """What reads rtl/<blk>/ (rcu, or pca since PI-20) beyond check-cg and
+    check-ngd: an RTL file elsewhere under rtl/ that instantiates one of its
+    modules, or a tool, test script or CI file that names the directory."""
     import glob
     mods = set()
-    for f in glob.glob(os.path.join(root, "rtl", "rcu", "**", "*.sv"), recursive=True):
+    for f in glob.glob(os.path.join(root, "rtl", blk, "**", "*.sv"), recursive=True):
         mods |= set(re.findall(r"^\s*module\s+(\w+)", open(f).read(), re.M))
     out = []
     if mods:
         inst = re.compile(r"^\s*(%s)\b\s*(#\s*\(|\w+\s*\()" % "|".join(sorted(mods)), re.M)
         for f in glob.glob(os.path.join(root, "rtl", "**", "*.sv"), recursive=True):
             rel = os.path.relpath(f, root)
-            if not rel.startswith("rtl/rcu/") and inst.search(open(f).read()):
+            if not rel.startswith("rtl/%s/" % blk) and inst.search(open(f).read()):
                 out.append(rel)
     allowed = {"tools/gate-scope.py", "tools/check-cg.py", "tools/check-ngd.py"}
     for pat in ("tools/*", "test/**/*.sh", "test/**/*.py", ".github/workflows/*"):
         for f in glob.glob(os.path.join(root, pat), recursive=True):
             rel = os.path.relpath(f, root)
-            if rel.startswith("test/rcu/") or rel in allowed or not os.path.isfile(f):
+            if rel.startswith("test/%s/" % blk) or rel in allowed or not os.path.isfile(f):
                 continue
             try:
-                if "rtl/rcu" in open(f, errors="replace").read():
+                if "rtl/" + blk in open(f, errors="replace").read():
                     out.append(rel)
             except OSError:
                 pass
@@ -461,6 +474,21 @@ def selftest():
     for x in rcu_rtl_readers():
         if x not in RCU_READERS and x not in ALWAYS_READERS:
             bad.append("rtl/rcu/ is read by %s, outside RCU_RTL's sections: map it there" % x)
+    # The same for rtl/pca/ (PI-20): PCA_RTL holds while nothing else reads it.
+    for x, js in PCA_READERS.items():
+        expect(set(js) <= set(PCA_RTL),
+               "PCA_READERS maps %s to sections outside PCA_RTL: %s" % (x, js))
+    for x in rcu_rtl_readers(blk="pca"):
+        if x not in PCA_READERS and x not in ALWAYS_READERS:
+            bad.append("rtl/pca/ is read by %s, outside PCA_RTL's sections: map it there" % x)
+    s, _ = scope(["rtl/pca/pca_div.sv"])
+    expect(s != ALL and {"cg", "ngd", "pca_rtl", "pca_formal"} <= set(s)
+           and "ooe_rtl" not in s and "top" not in s,
+           "PCA RTL is not scoped to check-cg, check-ngd, its benches and proofs: %s" % s)
+    for p in ("test/pca/run-rtl.sh", "test/pca/div_tb.cpp", "sim/pca/pca_test.cpp",
+              "tools/check-pca-rtl.sh", "rtl/common/ccv_common_x.sv"):
+        s, _ = scope([p])
+        expect(s == ALL or "pca_rtl" in s, "%s skips the PCA RTL benches: %s" % (p, s))
     # Its control: a tree where the top instantiates an RCU module and a
     # script names the directory must show both.
     import tempfile
@@ -474,6 +502,17 @@ def selftest():
         got = sorted(rcu_rtl_readers(t))
         expect(got == ["rtl/top/top.sv", "tools/check-x.sh"],
                "a reader of rtl/rcu/ outside check-cg and check-ngd went unseen: %s" % got)
+    # And for rtl/pca/: the scan is per block.
+    with tempfile.TemporaryDirectory() as t:
+        for rel, text in (("rtl/pca/pca_x.sv", "module pca_x (input logic a);\nendmodule\n"),
+                          ("rtl/top/top.sv", "module top;\n  pca_x u_x (.a(1'b0));\nendmodule\n"),
+                          ("tools/check-x.sh", "verilator rtl/pca/pca_x.sv\n"),
+                          ("test/pca/run-x.sh", "verilator rtl/pca/pca_x.sv\n")):
+            os.makedirs(os.path.dirname(os.path.join(t, rel)), exist_ok=True)
+            open(os.path.join(t, rel), "w").write(text)
+        got = sorted(rcu_rtl_readers(t, blk="pca"))
+        expect(got == ["rtl/top/top.sv", "tools/check-x.sh"],
+               "a reader of rtl/pca/ outside its own tests went unseen: %s" % got)
     # Generators: every reader the code holds is listed, nothing stale, and
     # a generator's scope reaches its importers' readers.
     found = gen_readers()

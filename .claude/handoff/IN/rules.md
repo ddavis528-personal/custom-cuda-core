@@ -25,3 +25,10 @@
   `gh api` REST only.
 - Commits end with the session's attribution lines; no model ids in
   commits or artifacts. Record a DA decision only on Daniel's word.
+
+Register write (the form that works, 2026-12-12): mcp__Claude_Docs__update with
+container {kind: project, id: JApHYjaUESeq8tsGMGXMU5}, ref {object: node, id:
+a6dde2ca-33a6} (the IN tab), payload {"ops":[{"op":"insert","target":{"kind":
+"blocks","ids":["<last row id>"]},"side":"after","source":{"as":"blocks","from":
+{"kind":"inline","content":[<row of 4 cells: ID, Re, text, Needs>]}}}]}. Find
+the last row with a read payload {"kind":"search","text":"IN-<n>"}.
