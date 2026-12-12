@@ -109,6 +109,7 @@ so this is a build artifact rather than something to remember.
 | `sim/rau/rau_core.cpp` | — | `CCV_MIU_KILL_QUIESCE` |
 | `sim/rau/rau_core.h` | — | — |
 | `sim/rau/rau_test.cpp` | — | — |
+| `sim/rau/rtl-wip/dproto/base.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_MO_THRESH`, `CCV_P_W_RAU_MO`, `CCV_W_DEMOTION_THRESHOLD` |
 | `sim/rau/rtl-wip/rau_ctx.sv` | — | `CCV_P_GRID_ENTRIES`, `CCV_P_MAX_CTA`, `CCV_P_RAU_MO_THRESH`, `CCV_P_W_RAU_MO`, `CCV_W_DEMOTION_THRESHOLD` |
 | `sim/rcu/rcu_block.cpp` | — | — |
 | `sim/rcu/rcu_core.cpp` | — | `CCV_LAT_LANE`, `CCV_LAT_LANE_BYP` |
