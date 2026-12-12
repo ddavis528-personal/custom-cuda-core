@@ -1327,6 +1327,25 @@ int main(int argc, char **argv) {
     EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
   });
 
+  // CCV_DCU_ORDER_LATE (DI-190 (A)): a load lead held behind an older store
+  // of its line takes its D0 cycle anyway (wasted) and still waits as a
+  // loser, answered after the store.
+  test("order-late-waste", [&] {
+    Config c = cfg(9);
+    c.order_fifo = 1;
+    c.order_late = true;
+    Bench b(c);
+    own(b, bank0(1), 61);
+    const uint64_t P = b.t;
+    b.reqs[P] = {st(0, 1, bank0(1), 0, 0x5a)};
+    b.reqs[P + 1] = {rd(0, 2, bank0(1))};
+    b.run(P + 60);
+    EXPECT(b.h.bins["dcu_order_late_waste"] >= 1, "the held lead's cycle wasted (%llu)",
+           (unsigned long long)b.h.bins["dcu_order_late_waste"]);
+    EXPECT(b.rsp(2) && b.rsp(2)->data && b.rsp(2)->line[0] == 0x5a, "the load sees the store");
+    EXPECT(b.h.fails.empty(), "%s", b.h.fails.empty() ? "" : b.h.fails[0].c_str());
+  });
+
   // A store miss with a load and a store merged behind it (part 3): the
   // fill takes the leading store only, so the load sees it and not the
   // younger store, which looks up again after W. Answers at F+k+4 (k = 1).

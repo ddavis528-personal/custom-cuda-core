@@ -1534,7 +1534,7 @@ void Core::schedule() {
       if (rr == bq_[b].size() && x.k == Acc::Look && x.req.reread && eligible(b, i)) rr = i;
       if (fx == bq_[b].size() && (x.k == Acc::EccR || x.k == Acc::EccW) && eligible(b, i)) fx = i;
     }
-    size_t win = in.size();
+    size_t win = in.size(), oblk = in.size();   // oblk: the first lead its order holds
     for (size_t i = 0; i != in.size() && win == in.size(); ++i) {
       const uint64_t l = in[i].pa;
       bool earlier = false;
@@ -1542,6 +1542,7 @@ void Core::schedule() {
       const bool noord = c_.brk == "dcu-st-noorder";
       const bool ol = olderLook(b, bq_[b].size(), l, in[i].op == Op::Store, in[i].seq);
       if (ol && stale_hit_ && !earlier && (noord || !heldFor(b, l, in[i].seq))) h_.hit("dcu_order_stale_lead");
+      if (oblk == in.size() && !earlier && !inWb(l) && (ol || (!noord && heldFor(b, l, in[i].seq)))) oblk = i;
       if (!earlier && (noord || !heldFor(b, l, in[i].seq)) && !ol && !inWb(l)) {
         // MA rev 446 (2): the RTL's set compare would hold it here too.
         bool sf = setFalse(b, l, in[i].op == Op::Store, in[i].seq);
@@ -1549,13 +1550,17 @@ void Core::schedule() {
           sf |= in[j].pa != l && setIdx(in[j].pa) == setIdx(l) && (in[i].op == Op::Store || in[j].op == Op::Store);
         if (sf) {
           h_.hit("dcu_order_set_false");
-          if (c_.order_set) continue;
+          if (c_.order_set) {
+            if (oblk == in.size()) oblk = i;
+            continue;
+          }
         }
         win = i;
       }
     }
     if (capped && !in.empty()) {   // MA rev 413: no read while k of its answers are parked
       win = in.size();
+      oblk = in.size();
       h_.hit("dcu_park_cap_stall");
     }
     bool fill_waits = false;
@@ -1712,6 +1717,11 @@ void Core::schedule() {
           claim(b);
           serveLook(x, now_ - dOff());
         }
+      } else if (c_.order_late && oblk != in.size()) {
+        // DI-190 (A): the compare is flopped, so the held lead takes its D0
+        // cycle and is cancelled at D1; it waits as a loser (below).
+        claim(b);
+        h_.hit("dcu_order_late_waste");
       } else if (old != bq_[b].size() || oldf != bq_[b].size()) {
         const size_t i = old != bq_[b].size() ? old : oldf;
         const Acc a = bq_[b][i];
