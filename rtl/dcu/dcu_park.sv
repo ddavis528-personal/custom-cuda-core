@@ -92,7 +92,11 @@
 // feedback as dcu_mshr's entries.
 //
 // Controls (build): CCV_CTL_PARK_PIN_BYPASS, the write-in rows not
-// compared (park-pin-bypass); CCV_CTL_PARK_CAP_IGNORES_CE, CE entries
+// compared (park-pin-bypass); CCV_CTL_PARK_CE_KEEPS, a CE entry kept past
+// its second re-read, its pin leaked (park-ce-keeps; MA on DI-164 (1));
+// CCV_CTL_PARK_NO_MERGE, a read's CE written beside its lost entry
+// (park-no-merge: two entries one req_id);
+// CCV_CTL_PARK_CAP_IGNORES_CE, CE entries
 // left out of the cap (park-cap-ignores-ce); CCV_CTL_PARK_REREAD_CE_RETIRES,
 // a re-read's CE ignored, its entry retired at D7 (park-reread-ce-retires,
 // MA rev 461); CCV_CTL_PARK_NO_CARRY, the answers at D3 and D4 not
@@ -262,8 +266,12 @@ module dcu_park #(
   logic [NE-1:0] mrg_cc09h;
   always_comb begin
     for (int e = 0; e < NE; e++)
+`ifdef CCV_CTL_PARK_NO_MERGE
+      mrg_cc09h[e] = 1'b0;                                       // the control: a read's CE takes its own entry
+`else
       mrg_cc09h[e] = ceq_cc09h && v_q_cc09h[e] && lst_q_cc09h[e] && !ce_q_cc09h[e] &&
                      age_q_cc09h[e] == WAG'(AGM);
+`endif
   end
   logic mrg_any_cc09h;
   assign mrg_any_cc09h = |mrg_cc09h;
@@ -293,7 +301,7 @@ module dcu_park #(
   assign wc_cc09h = ceq_cc09h && !mrg_any_cc09h ? tc_cc09h : '0;
 
   // The next valid, lst and ce bits.
-  logic [NE-1:0] v_nx_cc09h, lst_nx_cc09h, ce_nx_cc09h;
+  logic [NE-1:0] v_nx_cc09h, lst_nx_cc09h, ce_nx_cc09h, sty_cc09h;
   always_comb begin
     for (int e = 0; e < NE; e++) begin
       // A re-read's end, at its D7: the entry frees; or a late answer's
@@ -302,7 +310,12 @@ module dcu_park #(
       logic keep2, cv, rt;
       keep2 = lst_q_cc09h[e] && ce_q_cc09h[e];
       cv    = rcv_cc09h && !ce_q_cc09h[e];
+`ifdef CCV_CTL_PARK_CE_KEEPS
+      rt    = fd_cc09h[e] && !keep2 && !cv && !(ce_q_cc09h[e] && !lst_q_cc09h[e]);   // the control: a CE entry's pin leaks
+`else
       rt    = fd_cc09h[e] && !keep2 && !cv;
+`endif
+      sty_cc09h[e] = fd_cc09h[e] && (keep2 || cv);
       v_nx_cc09h[e]   = wl_cc09h[e] || wc_cc09h[e] || (v_q_cc09h[e] && !rt);
       lst_nx_cc09h[e] = wl_cc09h[e] || (lst_q_cc09h[e] && !fd_cc09h[e] && !wc_cc09h[e]);
       ce_nx_cc09h[e]  = wc_cc09h[e] || mrg_cc09h[e] || (fd_cc09h[e] && cv) ||
@@ -333,17 +346,29 @@ module dcu_park #(
     end
   end
 
-  // The ages: from the read, counted while valid, saturating.
+  // The ages: from the read, counted while valid, saturating. The pick
+  // and the eligibility read age; the old bit reads the late age, which
+  // restarts when an entry stays for a CE's second answer: a new late
+  // answer from its re-read's D7 (MA on DI-164 (3) and DI-165 (3)).
+  // Age and late age count by a step of 0 or 1, never a hold mux, so
+  // synthesis keeps both under the ages' one gate and makes no 4-flop
+  // gate an entry (CG-4).
   logic [WAG-1:0] age_nx_cc09h [NE];
+  logic [WAG-1:0] lag_q_cc09h [NE], lag_nx_cc09h [NE];
+  logic [NE-1:0]  run_cc09h;
   logic           age_run_cc09h;
   always_comb begin
     age_run_cc09h = 1'b0;
     for (int e = 0; e < NE; e++) begin
-      age_run_cc09h = age_run_cc09h || (v_q_cc09h[e] && age_q_cc09h[e] != '1);
+      run_cc09h[e] = v_q_cc09h[e] && (age_q_cc09h[e] != '1 || lag_q_cc09h[e] != '1);
+      age_run_cc09h = age_run_cc09h || run_cc09h[e];
+      lag_nx_cc09h[e] = wl_cc09h[e] ? WAG'(AGL)
+                      : wc_cc09h[e] ? WAG'(AGC)
+                      : sty_cc09h[e] ? WAG'(1)
+                      : lag_q_cc09h[e] + WAG'(run_cc09h[e] && lag_q_cc09h[e] != '1);
       age_nx_cc09h[e] = wl_cc09h[e] ? WAG'(AGL)
                       : wc_cc09h[e] ? WAG'(AGC)
-                      : (v_q_cc09h[e] && age_q_cc09h[e] != '1) ? age_q_cc09h[e] + 1'b1
-                      : age_q_cc09h[e];
+                      : age_q_cc09h[e] + WAG'((run_cc09h[e] || sty_cc09h[e]) && age_q_cc09h[e] != '1);
     end
   end
   // The old bit changes only with an age or a free, so it shares the ages'
@@ -354,6 +379,7 @@ module dcu_park #(
   always_ff @(posedge dcu_core_clk) begin
     if (age_en_cc09h) begin
       for (int e = 0; e < NE; e++) age_q_cc09h[e] <= age_nx_cc09h[e];
+      for (int e = 0; e < NE; e++) lag_q_cc09h[e] <= lag_nx_cc09h[e];
       old_q_cc09h <= !rst_r01h && old_nx_cc09h;
     end
   end
@@ -428,7 +454,7 @@ module dcu_park #(
 `else
       n = n + 4'(v_nx_cc09h[e]);
 `endif
-      o = o || (v_nx_cc09h[e] && age_nx_cc09h[e] >= WAG'(PW));
+      o = o || (v_nx_cc09h[e] && lag_nx_cc09h[e] >= WAG'(PW));
     end
     cap_nx_cc09h = n >= 4'(K);
     old_nx_cc09h = o;
@@ -511,6 +537,25 @@ module dcu_park #(
   // (DI-146; dcu_rarb asserts it too).
   `CCV_ASSERT(park_go_wanted, !go_cc08h || want_q_cc09h)
   `CCV_ASSERT(park_go_gap, !(go_cc08h && gq_q_cc09h))
+  // One entry a read (MA on DI-164 (1)): a req_id owes at most one park
+  // entry, its CE merged into it.
+  logic one_rid_cc09h;
+  always_comb begin
+    one_rid_cc09h = 1'b1;
+    for (int e = 0; e < NE; e++)
+      for (int f = e + 1; f < NE; f++)
+        if (v_q_cc09h[e] && v_q_cc09h[f] && d_q_cc09h[e][3 +: WI] == d_q_cc09h[f][3 +: WI]) one_rid_cc09h = 1'b0;
+  end
+  `CCV_ASSERT(park_one_entry_per_rid, one_rid_cc09h)
+  // A CE entry's second re-read retires it, and its pin with it (the pin
+  // rows are the valid entries'): park-ce-keeps, the control, leaks it.
+  logic ce_ret_cc09h;
+  always_comb begin
+    ce_ret_cc09h = 1'b1;
+    for (int e = 0; e < NE; e++)
+      if (fd_cc09h[e] && ce_q_cc09h[e] && !lst_q_cc09h[e] && v_nx_cc09h[e] && !wl_cc09h[e] && !wc_cc09h[e]) ce_ret_cc09h = 1'b0;
+  end
+  `CCV_ASSERT(park_ce_retire_drops_pin, ce_ret_cc09h)
 
 endmodule
 `undef CCV_CLK

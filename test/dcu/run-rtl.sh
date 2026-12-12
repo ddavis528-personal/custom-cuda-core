@@ -2,6 +2,10 @@
 # DI's DCU RTL benches under Verilator, assertions on (docs/dcu-impl.md; MA's
 # Phase 2 slice 1, DCU tab rev 82): each module against its value model, at
 # the sizes its units use. One PASS line each; any failure fails the run.
+#   dcu_wake: test/dcu/wake_tb.cpp, DCU's outbound wakes against the OR
+#            of last cycle's terms and every valid woken CCV_WAKE_LAT ahead,
+#            and its control nowb (the writeback buffer's term dropped, MA
+#            rev 498 (2)), which must fail
 #   dcu_cap: test/dcu/cap_tb.cpp, one request slot's capture, and its control
 #            early (the payload taken with its valid), which must fail
 #   dcu_btag: test/dcu/btag_tb.cpp, one bank's tag RFs and compare, and its
@@ -18,8 +22,9 @@
 #   dcu_bdat: test/dcu/bdat_tb.cpp, one bank's read side (the flop behind the
 #            macro, the recomputed check bits, the CE/UE event; DI-85, DI-87),
 #            and its controls noxor (the stored check bits left out of the
-#            syndrome), cefirst (a CE named over a UE) and ce2any (a UE asking
-#            for a CE's second answer), which must fail
+#            syndrome), cefirst (a CE named over a UE), ce2any (a UE asking
+#            for a CE's second answer) and fixce (dcu_fix's read raising the
+#            CE it rewrites again, MA rev 498 (1)(f)), which must fail
 #   dcu_mshr: test/dcu/mshr_tb.cpp, one bank's miss buffers (merge, allocate,
 #            wait, bank order, the MLC offers and their payload, a fill's
 #            entry read, other banks' fills and frees), built at banks 0 and
@@ -36,7 +41,8 @@
 #            own-slot answers, then aged late answers, fill answers oldest
 #            buffer first, the other late answers; a slot's credit checked
 #            after the choice; the go's slot and its promise), and its
-#            control rbf (CCV_CTL_RARB_REREAD_BEFORE_FILL), which must fail
+#            controls rbf (CCV_CTL_RARB_REREAD_BEFORE_FILL) and leaduncounted
+#            (CCV_CTL_RARB_LEAD_UNCOUNTED, DI-169 (a)), which must fail
 #   dcu_park: test/dcu/park_tb.cpp, one bank's parked answers (DCU tab rev
 #            219, "Where the park, pin and level sit"; DI-153's write stages:
 #            the entries, the merge, the re-read request and its go, the cap,
@@ -54,6 +60,23 @@
 #            write request, answers owed, the free's credit and entry), and its
 #            controls nowait (freed with answers owed) and highest (the
 #            highest free buffer taken), which must fail
+#   dcu_fix: test/dcu/fix_tb.cpp, the CE rewrite (the CE's intake, one
+#            rewrite held and one pending, the read and write requests, the
+#            line corrected and re-encoded, the cancels), and its controls
+#            nocancel (CCV_CTL_FIX_NOCANCEL) and three (CCV_CTL_FIX_THREE,
+#            caught by fix_two), which must fail; dcu_bctl's control
+#            fixnokill (CCV_CTL_BCTL_FIX_NOKILL) must fail too
+#   dcu_bstd: test/dcu/bstd_tb.cpp, one bank's store-data entries (the
+#            lead's pick, the RFs' write, the masks, the free list, reads,
+#            frees and std_ret), and its controls highest
+#            (CCV_CTL_BSTD_HIGHEST) and dropwrite (CCV_CTL_BSTD_DROPWRITE),
+#            which must fail, and freeread (the bench frees an entry in its
+#            read's grant cycle), caught by bstd_free_read
+#   dcu_bstm: test/dcu/bstm_tb.cpp, one bank's store merge (each word
+#            corrected, the store's bytes over it, encoded; the UE and CE),
+#            and its controls nofix (CCV_CTL_BSTM_NOFIX) and whole
+#            (CCV_CTL_BSTM_WHOLE), which must fail, and close (two merge
+#            reads a cycle apart), caught by bstm_gap
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 B=build/dcu-rtl; mkdir -p "$B"
@@ -82,6 +105,11 @@ control() {   # unit, control, bench options...: the bench must fail with mismat
   fi
 }
 bench dcu_cap test/dcu/cg-build.sh dcu_cap "$B/dcu_cap" -- "$B/dcu_cap/tb"
+for seed in 1 2; do
+  bench "dcu_wake seed $seed" test/dcu/cg-build.sh dcu_wake "$B/dcu_wake" -- "$B/dcu_wake/tb" --seed $seed
+done
+test/dcu/cg-build.sh dcu_wake_nwb "$B/dcu_wake_nwb" >"$B/dcu_wake_nwb.build.log" 2>&1
+control dcu_wake_nwb nowb
 control dcu_cap early
 bench dcu_btag test/dcu/cg-build.sh dcu_btag "$B/dcu_btag" -- "$B/dcu_btag/tb"
 control dcu_btag highest
@@ -126,6 +154,11 @@ control dcu_bctl_mcm mc_mark --seed 1 --flood +ccv_assert_off=1
 # catch it.
 test/dcu/cg-build.sh dcu_bctl_vhp "$B/dcu_bctl_vhp" >"$B/dcu_bctl_vhp.build.log" 2>&1
 control dcu_bctl_vhp victim_hit_parks
+# The rewrite's cancel (DCU tab, slice 2 part 3): a write landing on the
+# fix's row after its read makes its granted write a read; ignored, the
+# bench's model of dcu_bctl's fix payload must catch it.
+test/dcu/cg-build.sh dcu_bctl_fnk "$B/dcu_bctl_fnk" >"$B/dcu_bctl_fnk.build.log" 2>&1
+control dcu_bctl_fnk fixnokill
 # A control build or option the bench must fail with an assertion's name.
 asserts() {   # name, unit, assertion, bench options...
   local n=$1 u=$2 a=$3; shift 3
@@ -162,6 +195,8 @@ test/dcu/cg-build.sh dcu_bdat_cf "$B/dcu_bdat_cf" >"$B/dcu_bdat_cf.build.log" 2>
 control dcu_bdat_cf cefirst
 test/dcu/cg-build.sh dcu_bdat_c2 "$B/dcu_bdat_c2" >"$B/dcu_bdat_c2.build.log" 2>&1
 control dcu_bdat_c2 ce2any
+test/dcu/cg-build.sh dcu_bdat_fc "$B/dcu_bdat_fc" >"$B/dcu_bdat_fc.build.log" 2>&1
+control dcu_bdat_fc fixce
 for seed in 1 2 3; do
   bench "dcu_mshr seed $seed" test/dcu/cg-build.sh dcu_mshr "$B/dcu_mshr" -- "$B/dcu_mshr/tb" --seed $seed
 done
@@ -199,6 +234,13 @@ done
 # (the DCU model's dcu-reread-before-fill); the gos must differ.
 test/dcu/cg-build.sh dcu_rarb_rbf "$B/dcu_rarb_rbf" >"$B/dcu_rarb_rbf.build.log" 2>&1
 control dcu_rarb_rbf rbf
+# A fill's lead counted from fcnt (MA on DI-169 (a)): left out, a go takes
+# a slot the fill's answers need; the gos must differ.
+test/dcu/cg-build.sh dcu_rarb_lu "$B/dcu_rarb_lu" >"$B/dcu_rarb_lu.build.log" 2>&1
+control dcu_rarb_lu leaduncounted
+# MA on DI-170: a fill holds every go at most CCV_DCU_FILL_HOLD cycles; held
+# one more, rarb_fill_hold fails.
+asserts hold_one_more dcu_rarb_h1 rarb_fill_hold --seed 1
 for seed in 1 2 3; do
   bench "dcu_park seed $seed" test/dcu/cg-build.sh dcu_park "$B/dcu_park" -- "$B/dcu_park/tb" --seed $seed
 done
@@ -215,4 +257,42 @@ test/dcu/cg-build.sh dcu_park_cc "$B/dcu_park_cc" >"$B/dcu_park_cc.build.log" 2>
 control dcu_park_cc capce
 test/dcu/cg-build.sh dcu_park_rc "$B/dcu_park_rc" >"$B/dcu_park_rc.build.log" 2>&1
 control dcu_park_rc rrce
+# MA on DI-164 (1): one park entry a req_id, and a retiring CE entry drops
+# its pin; each assertion caught by its control (a merge never taken, a CE
+# entry kept past its second re-read).
+asserts park_no_merge dcu_park_nm park_one_entry_per_rid --seed 1
+asserts park_ce_keeps dcu_park_ck park_ce_retire_drops_pin --seed 1
+for seed in 1 2 3; do
+  bench "dcu_fix seed $seed" test/dcu/cg-build.sh dcu_fix "$B/dcu_fix" -- "$B/dcu_fix/tb" --seed $seed
+done
+# The rewrite's cancel off (a write to its row before its read, or before
+# its write is asked): the requests must differ.
+test/dcu/cg-build.sh dcu_fix_nc "$B/dcu_fix_nc" >"$B/dcu_fix_nc.build.log" 2>&1
+control dcu_fix_nc nocancel
+# A third rewrite taken over a held pair (the model's ce-rewrite-unbounded
+# CHECK): fix_two must name it.
+asserts three dcu_fix_3 fix_two --seed 1
+for seed in 1 2 3; do
+  bench "dcu_bstd seed $seed" test/dcu/cg-build.sh dcu_bstd "$B/dcu_bstd" -- "$B/dcu_bstd/tb" --seed $seed
+done
+# The store data's controls (the assertions off: bstd_credit or
+# bstd_read_used would stop the run before its count): the highest free
+# entry taken, and a dropped store taking an entry; the indexes must differ.
+test/dcu/cg-build.sh dcu_bstd_hi "$B/dcu_bstd_hi" >"$B/dcu_bstd_hi.build.log" 2>&1
+control dcu_bstd_hi highest +ccv_assert_off=1
+test/dcu/cg-build.sh dcu_bstd_dw "$B/dcu_bstd_dw" >"$B/dcu_bstd_dw.build.log" 2>&1
+control dcu_bstd_dw dropwrite +ccv_assert_off=1
+# A free in its read's grant cycle (the bench's bctl breaks the rule): the
+# assertion catches it.
+asserts freeread dcu_bstd bstd_free_read --control freeread --seed 1
+for seed in 1 2 3; do
+  bench "dcu_bstm seed $seed" test/dcu/cg-build.sh dcu_bstm "$B/dcu_bstm" -- "$B/dcu_bstm/tb" --seed $seed
+done
+test/dcu/cg-build.sh dcu_bstm_nf "$B/dcu_bstm_nf" >"$B/dcu_bstm_nf.build.log" 2>&1
+control dcu_bstm_nf nofix
+test/dcu/cg-build.sh dcu_bstm_wh "$B/dcu_bstm_wh" >"$B/dcu_bstm_wh.build.log" 2>&1
+control dcu_bstm_wh whole
+# Two merge reads a cycle apart (the bench's bctl breaks the cadence): the
+# assertion catches it.
+asserts close dcu_bstm bstm_gap --control close --seed 1
 exit $fail

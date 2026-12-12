@@ -1,0 +1,179 @@
+{
+  "module": "rau_kill",
+  "ports": {
+    "clive_ca01h": {
+      "arrival": 5.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "The CTA table and contexts from rau_admit's and rau_ctx's flops for the host-kill mask: out 0, in 20 (the RAU tab's port budgets)."
+    },
+    "cslot_ca01h": {
+      "arrival": 5.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "The CTA table and contexts from rau_admit's and rau_ctx's flops for the host-kill mask: out 0, in 20 (the RAU tab's port budgets)."
+    },
+    "cwic_ca01h": {
+      "arrival": 5.0,
+      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "date": "2026-12-05",
+      "why": "The fault identity's fields from rau_ctx's and rau_admit's flops, under the 0/20 row."
+    },
+    "dead_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "fw_ca01h": {
+      "arrival": 5.0,
+      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "date": "2026-12-05",
+      "why": "The fault identity's fields from rau_ctx's and rau_admit's flops, under the 0/20 row."
+    },
+    "gkset_ca01h": {
+      "arrival": 5.0,
+      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "date": "2026-12-05",
+      "why": "rau_intake's grid table from its flops, under the 0/20 row (the host-kill mask's tag match)."
+    },
+    "glive_ca01h": {
+      "arrival": 5.0,
+      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "date": "2026-12-05",
+      "why": "rau_intake's grid table from its flops, under the 0/20 row (the host-kill mask's tag match)."
+    },
+    "gtag_ca01h": {
+      "arrival": 5.0,
+      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "date": "2026-12-05",
+      "why": "rau_intake's grid table from its flops, under the 0/20 row (the host-kill mask's tag match)."
+    },
+    "hk0_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kend_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kep_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kgrid_ca01h": {
+      "arrival": 8.0,
+      "by": "WA's re:WI-49 (RAU tab, Port budgets)",
+      "date": "2026-12-05",
+      "why": "Boundary-fed: wired to RAU's boundary, driven by the wrapper's boundary flop; kill_grid's in-side budget is 17, arrival 25 less it."
+    },
+    "kkind_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kmask_a_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kmask_c_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kmask_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kpf_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kph_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kreq_ca01h": {
+      "arrival": 11.0,
+      "by": "WA's re:WI-49 (RAU tab, Port budgets)",
+      "date": "2026-12-05",
+      "why": "Boundary-fed: wired to RAU's boundary, driven by the wrapper's boundary flop; kill_req's in-side budget is 14, arrival 25 less it."
+    },
+    "krk_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kv_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "kwait_ca02h": {
+      "required": 0.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "Kill state to every module straight from rau_kill's flops: out 0, in 12 (the RAU tab's port budgets)."
+    },
+    "ocnt_ca01h": {
+      "arrival": 19.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "The 16 outside counters from rau_admit's and rau_ctx's flops, for the snapshot: out 0, in 6 (the RAU tab's port budgets)."
+    },
+    "sctaid_ca01h": {
+      "arrival": 5.0,
+      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "date": "2026-12-05",
+      "why": "The fault identity's fields from rau_ctx's and rau_admit's flops, under the 0/20 row."
+    },
+    "sgrid_ca01h": {
+      "arrival": 5.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "The CTA table and contexts from rau_admit's and rau_ctx's flops for the host-kill mask: out 0, in 20 (the RAU tab's port budgets)."
+    },
+    "sgtag_ca01h": {
+      "arrival": 5.0,
+      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "date": "2026-12-05",
+      "why": "rau_intake's grid table from its flops, under the 0/20 row (the host-kill mask's tag match)."
+    },
+    "sgv_ca01h": {
+      "arrival": 5.0,
+      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "date": "2026-12-05",
+      "why": "rau_intake's grid table from its flops, under the 0/20 row (the host-kill mask's tag match)."
+    },
+    "slive_ca01h": {
+      "arrival": 5.0,
+      "by": "WA revs 99-101 (WA-33)",
+      "date": "2026-12-05",
+      "why": "The CTA table and contexts from rau_admit's and rau_ctx's flops for the host-kill mask: out 0, in 20 (the RAU tab's port budgets)."
+    },
+    "stw_ca01h": {
+      "arrival": 9.0,
+      "by": "WA rev 103 (re:WI-44); RAU tab rev 159, Port budgets",
+      "date": "2026-12-05",
+      "why": "Boundary-fed: wired to RAU's boundary, driven by the wrapper's boundary flop; status's fault fields (stw)'s in-side budget is 16, arrival 25 less it."
+    }
+  }
+}

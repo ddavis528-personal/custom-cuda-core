@@ -197,11 +197,20 @@ struct Knobs {
   unsigned P = ccv::prov::kProgressThreshold;   ///< CCV_RAU_P: progress_threshold's reset
   unsigned mig_max = kTier1;       ///< CCV_RAU_MIG_MAX
   bool concurrent = true;          ///< CCV_RAU_CONCURRENT
-  std::string slot_order = "launch";   ///< CCV_RAU_SLOT_ORDER: launch, restore, age
+  std::string slot_order = "age";      ///< CCV_RAU_SLOT_ORDER: age (the RTL's, WA-3; default re:TI-771), launch, restore
   unsigned places = kPlaces;       ///< CCV_RAU_PLACES
   unsigned kill_limit = ccv::prov::kRauKillLimit;               ///< CCV_RAU_KILL_LIMIT_OVR
   unsigned demotion_threshold = ccv::prov::kDemotionThreshold;  ///< CCV_RAU_DEMOTION_THRESHOLD
   bool fallback = true;            ///< CCV_RAU_FALLBACK
+  /// CSR 0x24, bring-up (WA-20 (12), AR 479; rau_kill's register, reset 0):
+  /// bit 0 demote off, bit 1 restore off. rau_ctx ANDs it into every
+  /// demotion and restore start, the fallback's included (WA, re:WI-61 Q4).
+  unsigned bringup = 0;            ///< CCV_RAU_BRINGUP
+  /// WI-61 Q3(a), open (X3): the cycles from an admission's success to its
+  /// contexts' join, unexited count and launch candidacy. 0: at the success
+  /// (as ruled before); 1: at rau_ctx's capture (adm_ld, Q1); 2: the
+  /// reservation at t + 2 (X2). The free map takes them at the success.
+  unsigned admit_join = 1;         ///< CCV_RAU_ADMIT_JOIN: a join's extra cycles (1: rau_admit's mask copy through t+2, re:WI-62)
   bool self_zero = false;          ///< CCV_RAU_SELF_ZERO: answer its own zeros
   unsigned self_zero_row = 128;    ///< bytes a row, at a row a cycle (J5)
   std::string brk;                 ///< CCV_BREAK, the negative controls
@@ -210,7 +219,7 @@ struct Knobs {
 /// Every coverage bin the core can hit, in name order: rau-test fails a hit
 /// of a name not here, and names each one no unit test reaches (WI-19).
 inline constexpr const char *kBins[] = {
-    "admit_abort_enable", "admit_abort_kill", "admit_wait_bar", "admit_wait_bar_frag",
+    "admit_abort_enable", "admit_abort_kill", "admit_hold_head", "admit_hold_kill_req", "admit_wait_bar", "admit_wait_bar_frag",
     "admit_wait_cta", "admit_wait_ctx", "admit_wait_dirty", "admit_wait_spm", "admit_wait_spm_frag",
     "barrier_exempt_P", "cta_wider_than_tier1", "decline_P", "decline_cmd_credit", "decline_kill",
     "decline_occmo3", "demote", "demote_no_place", "demote_spare", "dir0_slip", "drain_wait",
@@ -274,6 +283,8 @@ public:
     bool activate_pend = false;        ///< restore-activate + syu_alloc restore
     bool bind_pend = false;            ///< a normal drained: bind the place next cycle
     bool dir0_pend = false;            ///< the direction-0 trio waits
+    bool adm_pend = false;             ///< admitted, not yet joined (Knobs::admit_join)
+    uint64_t adm_at = 0;               ///< its admission's cycle
     uint64_t exit_at = 0;              ///< the exit's registration (H2)
     uint64_t demote_at = 0;            ///< the demote send (F7's proxy)
   };
@@ -288,6 +299,7 @@ public:
     unsigned dealt = 0;                      ///< admit-per-warp: contexts dealt so far
     bool zero_pend = false;
     bool drained = false;
+    bool fresh = false;                      ///< a drain freed it this cycle: no search picks it yet (rau_admit's spf)
     uint64_t last_exit = 0;                  ///< drain read from here + kDrainRead
     bool drain_waited = false;
     bool delayed = false;                    ///< syu_alloc_delayed hit once
@@ -349,6 +361,16 @@ private:
   void fail(const char *fmt, ...);
   bool killing() const { return kill_st_ != KillSt::None; }
   bool inKill(unsigned w) const { return killing() && ((kill_mask_ >> w) & 1u); }
+  /// rau_ctx's view: kend's cycle, the one after the last ack's latch, still
+  /// counts as a kill for every rau_ctx decision and input (WA, re:WI-61
+  /// Q3(b)); its frees land at that cycle's end. kend-unmasked: not.
+  /// CSR 0x24 (Knobs::bringup); ignore-bringup: not read.
+  bool demoteOn() const { return !(k_.bringup & 1u) || k_.brk == "ignore-bringup"; }
+  bool restoreOn() const { return k_.restore && (!(k_.bringup & 2u) || k_.brk == "ignore-bringup"); }
+  bool ctxKill() const { return killing() || (kend_now_ && k_.brk != "kend-unmasked"); }
+  bool ctxInKill(unsigned w) const {
+    return inKill(w) || (kend_now_ && k_.brk != "kend-unmasked" && ((kend_mask_ >> w) & 1u));
+  }
   bool occupied(unsigned t) const { return t1_valid_ & (1u << t); }
   unsigned rank(unsigned w) const;
   bool olderSlot(unsigned a, unsigned b) const { return (slots_[a].younger >> b) & 1u; }
@@ -366,12 +388,14 @@ private:
   void releaseTier1(unsigned w);
   void startKill(unsigned kind, uint32_t mask, uint32_t host_grids);
   void endKill();
+  void endKillFree();
   /// A resource-free event (C8): sets the flag, and releases a failed search.
   void resourceFree() {
     res_free_ = true;
     search_failed_ = false;
   }
   uint32_t liveMask() const;
+  uint32_t reserveCut() const;
   uint32_t gridMask(unsigned g) const;
   void checkInvariants(const In &in);
   void checkPcaGuarantees(const Out &o);   ///< PI-7 (3): what PCA's formal assumes of RAU
@@ -419,8 +443,24 @@ private:
   // entry write the cycle after (intake_evt_, intake_write_; B2, PF-57)
   struct IntakeEvt { bool valid = false; GridEvt e; unsigned entry = ~0u; };
   IntakeEvt intake_next_{}, intake_evt_{}, intake_wait_mc_{};
+  // The machine-check wait's release: the kill's end (1), then its next
+  // cycle's end moves the event to intake_next_ (2), the RTL's release
+  // through its event-valid flop.
+  unsigned mc_rel_ = 0;
+  // grid_evt's ready snapshot (decideGridEvt): the entries whose done or
+  // killed the cycle before decided, sent from this cycle, with their kind
+  // and cause as of that cycle; empty when a kill started or ended at the
+  // end of the cycle before that (kedge_prev_).
+  uint32_t gev_rdy_ = 0, gev_kill_ = 0;
+  unsigned gev_cause_[kGrids] = {};
+  bool kedge_now_ = false, kedge_prev_ = false;
   Grid intake_grid_{};
   bool intake_write_ = false;
+  // The table as the cycle's sends find it, the intake write in and the
+  // sends' frees not yet: what the last beat's tag check reads, as
+  // rau_intake's table does.
+  struct Seen { bool live = false, kset = false; unsigned tag = 0; };
+  std::array<Seen, kGrids> seen_{};
   // places
   uint32_t place_free_ = 0;
   unsigned place_reserved_ = 0;
@@ -428,6 +468,8 @@ private:
   uint64_t bar_free_ = ~0ull;
   // counts
   unsigned migs_ = 0, unexited_ = 0;
+  struct AdmJoin { uint32_t mask; uint64_t due; };
+  std::vector<AdmJoin> adm_joins_;   ///< Knobs::admit_join's pending joins
   // the last status, registered; a trigger valid for the cycle after (E8)
   std::optional<Status> trig_;
   // cfg's latched image
@@ -451,6 +493,12 @@ private:
   unsigned search_grid_ = 0;
   uint32_t found_ctx_ = 0;
   int found_bar_ = -1, found_spm_ = -1;
+  // The RTL's start holds and release timing (WI-52 K1, WI-53 (1), WA's R4):
+  bool hchg_ = false;                   ///< the head changed other than by a push into an empty order
+  int head_prev_ = -1, pushed_ = -1;    ///< the head at the last cycle's end; this cycle's push
+  unsigned kq_hold_ = 0;                ///< cycles a cfg kill_req of a live grid still holds the start
+  bool drain_prev_ = false;             ///< a drain's condition held in the cycle before (C3)
+  uint64_t rel_pend_ = 0;               ///< syu frees' runs, in the map a cycle later (release late)
   unsigned deal_rr_ = 0;                ///< admit-per-warp: the next CTA slot dealt to
   int admit_pend_ = -1;                 ///< the CTA slot whose miu_cta and syu alloc wait
   // launches and migrations in flight between their halves
@@ -462,6 +510,10 @@ private:
   bool reset_zero_pend_ = true, reset_zero_done_ = false;
   // the kill
   enum class KillSt : uint8_t { None, Valid, Wait } kill_st_ = KillSt::None;
+  /// The kill's end as rau_ctx sees it (kend): pending from endKill, kend_now_
+  /// in the cycle after, whose end frees kend_mask_'s contexts.
+  bool kend_pend_ = false, kend_now_ = false, kend_mc_ = false;
+  uint32_t kend_mask_ = 0;
   unsigned kill_kind_ = 0;              ///< kCauseHost, kCauseFault, kCauseMachine
   uint32_t kill_mask_ = 0, kill_grids_ = 0;
   unsigned kill_epoch_ = 0;

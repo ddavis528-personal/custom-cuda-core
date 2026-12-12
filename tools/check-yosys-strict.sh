@@ -10,6 +10,8 @@
 #                      "Provokes:" line; plain Yosys synthesises the fixture
 #                      with that warning and exit 0, the shim refuses it
 #   clean RTL          test/yosys/ys_clean.sv passes the shim
+#   slang shells       threads of one process write one shell at once
+#                      (test/yosys/slang_write_race.py), with its control
 #
 #   tools/check-yosys-strict.sh          standalone: puts the shim on PATH itself
 #   tools/check-yosys-strict.sh --gate   from tools/verify.sh, whose PATH must
@@ -93,6 +95,59 @@ for fx in test/yosys/ys_*.sv; do
   printf '%s\n' "${PATS[@]}" | grep -qxF "$p" ||
     bad "$(basename "$fx")" "provokes '$p', which the shim does not list"
 done
+
+# -- every flow's read: read_slang (tools/ccv_slang.py) --------------------------
+# The gate reads RTL with slang, not read_verilog (Daniel, 2026-12-06), so
+# each fixture must also be refused through that read and the shim: by the
+# shim's pattern where synthesis still warns it, by slang (an out-of-bounds
+# select, an implicit net), or by ccv_slang's guard (a variable never
+# assigned, which slang drives 'x). The fixture's "Slang:" line names the
+# error it must fail with.
+for fx in test/yosys/ys_*.sv; do
+  m=$(basename "$fx" .sv)
+  [ "$m" = ys_clean ] && continue
+  w=$(sed -n 's|^// Slang: \([^(]*[^ (]\).*|\1|p' "$fx")
+  if [ -z "$w" ]; then
+    bad "$m: read_slang" "no \"// Slang:\" line names its error"
+    continue
+  fi
+  if yosys -q -p "$(python3 tools/ccv_slang.py --synth --top "$m" "$fx"); synth -top $m" \
+      >"$B/$m.slang.log" 2>&1; then
+    bad "$m: read_slang and the shim refuse it" "it passed"
+  elif grep -q "ERROR: .*$w" "$B/$m.slang.log"; then
+    say "$m: read_slang '$w'" "refused"
+  else
+    bad "$m: read_slang and the shim refuse it" "failed otherwise: $(grep -m1 ERROR "$B/$m.slang.log")"
+  fi
+done
+if yosys -q -p "$(python3 tools/ccv_slang.py --synth --top ys_clean test/yosys/ys_clean.sv); synth -top ys_clean" \
+    >"$B/ys_clean.slang.log" 2>&1; then
+  say "ys_clean: read_slang and the shim pass clean RTL" "PASS"
+else
+  bad "ys_clean: read_slang and the shim pass clean RTL" "$(grep -m1 ERROR "$B/ys_clean.slang.log")"
+fi
+
+# -- ccv_slang's shells, written from threads ---------------------------------
+# check-cg and check-ngd measure units in threads of one process: writers of
+# one shell must not share a temp file (a pid-only name crashed check-ngd,
+# IN, 2026-12-11). The control: the same writer with the pid-only name fails.
+race=test/yosys/slang_write_race.py
+if out=$(python3 "$race" tools/ccv_slang.py "$B/race" 2>&1); then
+  say "ccv_slang: threads writing one shell" "PASS"
+else
+  bad "ccv_slang: threads writing one shell" "$out"
+fi
+mkdir -p "$B/race-old/tools"
+ln -sf "$R/tools/lint-rtl.py" "$B/race-old/tools/lint-rtl.py"
+sed 's|"%s\.%d\.%d\.tmp" % (dst, os\.getpid(), threading\.get_ident())|"%s.%d.tmp" % (dst, os.getpid())|' \
+  tools/ccv_slang.py >"$B/race-old/tools/ccv_slang.py"
+if cmp -s tools/ccv_slang.py "$B/race-old/tools/ccv_slang.py"; then
+  bad "ccv_slang: control, a pid-only temp name" "the control's edit did not apply"
+elif python3 "$race" "$B/race-old/tools/ccv_slang.py" "$B/race-old/s" >/dev/null 2>&1; then
+  bad "ccv_slang: control, a pid-only temp name" "it passed"
+else
+  say "ccv_slang: control, a pid-only temp name" "fails, as it must"
+fi
 
 # -- clean RTL passes ---------------------------------------------------------
 if synth yosys test/yosys/ys_clean.sv strict; then

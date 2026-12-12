@@ -37,8 +37,9 @@
 #     drains (FV_FAIR) -- the ONE property that
 #     needs an assumption, proved on its own
 #
-# The block clock gate (rtl/clk/ccv_common_clk.sv) is proved at the end, on
-# the multiclock model; see that section.
+# The block clock gate (rtl/clk/ccv_common_clk.sv) is proved after it, on
+# the multiclock model, and the SECDED code (rtl/common/ccv_common_secded_*)
+# last, exhaustively at both widths; see those sections.
 #
 # SBY 0.69's ABC integration crashes on Yosys 0.33's witness files, even on a
 # trivially true property, so the model is built the way SBY builds it and
@@ -80,26 +81,21 @@ prove_now() {
     -*)  # -A,-B,...: every assertion but those ending in A or B or ...
          local sel="" p
          for p in ${target//,/ }; do sel="$sel c:*${p#-}${sel:+ %u}"; done
-         keep="chformal -assert -remove t:\$assert$sel %i" ;;
-    *)   keep="chformal -assert -remove t:\$assert c:*$target %d" ;;
+         keep="chformal -assert -remove t:\$assert t:\$check %u$sel %i" ;;
+    *)   keep="chformal -assert -remove t:\$assert t:\$check %u c:*$target %d" ;;
   esac
-  local dflags=""
-  for x in $defs; do dflags="$dflags -D$x"; done
+  local sdefs=""
+  for x in $defs; do sdefs="$sdefs -D $x"; done
   cat >"$d/m.ys" <<YS
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/ccv_assert_pkg.sv
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/if/ccv_common_chk_credit.sv
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $rpt
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $nxt
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/common/ccv_common_cr_cnt.sv
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $go
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/rtl/common/ccv_common_cr_src.sv
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $dst
-read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated $R/test/formal/fv_link.sv
-chparam -set N $n -set DEPTH $depth fv_link
+$(python3 $R/tools/ccv_slang.py --top fv_link $sdefs -G N=$n -G DEPTH=$depth \
+    $R/rtl/ccv_assert_pkg.sv $R/rtl/if/ccv_common_chk_credit.sv $rpt $nxt \
+    $R/rtl/common/ccv_common_cr_cnt.sv $go $R/rtl/common/ccv_common_cr_src.sv $dst \
+    $R/test/formal/fv_link.sv)
 prep -top fv_link
 hierarchy -smtcheck
 flatten
 $keep
+select -assert-min 1 t:\$assert t:\$check r:FLAVOR=assert %i %u
 chformal -cover -remove
 async2sync
 formalff -assume
@@ -142,22 +138,20 @@ prove_cg_now() {  # NAME "DEFINES" TARGET HQ HS HOLD [GATE_FILE] [ICG_FILE]
   local keep=""
   case "$target" in
     all) ;;
-    -*)  keep="chformal -assert -remove t:\$assert c:*${target#-} %i" ;;
-    *)   keep="chformal -assert -remove t:\$assert c:*$target %d" ;;
+    -*)  keep="chformal -assert -remove t:\$assert t:\$check %u c:*${target#-} %i" ;;
+    *)   keep="chformal -assert -remove t:\$assert t:\$check %u c:*$target %d" ;;
   esac
-  local dflags=""
-  for x in $defs; do dflags="$dflags -D$x"; done
-  local rv="read_verilog -sv -formal $dflags -I$R/rtl/include -I$R/rtl/generated"
+  local sdefs=""
+  for x in $defs; do sdefs="$sdefs -D $x"; done
   cat >"$d/m.ys" <<YS
-$rv $R/rtl/ccv_assert_pkg.sv
-$rv $R/rtl/if/ccv_common_chk_wake.sv
-$rv $icg
-$rv $gate
-$rv $R/test/formal/fv_clk_gate.sv
-chparam -set HQ $hq -set HS $hs -set HOLD $hold fv_clk_gate
+read_verilog -formal $R/test/formal/fv_gclk.v
+$(python3 $R/tools/ccv_slang.py --top fv_clk_gate $sdefs -G HQ=$hq -G HS=$hs -G HOLD=$hold \
+    $R/rtl/ccv_assert_pkg.sv $R/rtl/if/ccv_common_chk_wake.sv $icg $gate \
+    $R/test/formal/fv_clk_gate.sv)
 prep -top fv_clk_gate
 flatten
 $keep
+select -assert-min 1 t:\$assert t:\$check r:FLAVOR=assert %i %u
 chformal -cover -remove
 clk2fflogic
 setundef -undriven -anyseq
@@ -181,6 +175,56 @@ YS
   else echo error; fi
 }
 
+prove_secded_now() {  # NAME K "DEFINES" TARGET [ENC] [SYN] [FIX] [INC]
+  # The SECDED code (test/formal/fv_secded.sv): combinational, no state, so
+  # the proof is one SAT query (iprove, below). ENC/SYN/FIX replace a helper's file and
+  # INC the directory ccv_secded.svh is read from (a control's mutant).
+  local name=$1 k=$2 defs=$3 target=$4
+  local enc=${5:-$R/rtl/common/ccv_common_secded_enc.sv}
+  local syn=${6:-$R/rtl/common/ccv_common_secded_syn.sv}
+  local fix=${7:-$R/rtl/common/ccv_common_secded_fix.sv}
+  local inc=${8:-$R/rtl/include}
+  local d="$B/$name"
+  mkdir -p "$d"
+  local keep=""
+  [ "$target" = all ] || keep="chformal -assert -remove t:\$assert t:\$check %u c:*$target %d"
+  local sdefs=""
+  for x in $defs; do sdefs="$sdefs -D $x"; done
+  cat >"$d/m.ys" <<YS
+$(python3 $R/tools/ccv_slang.py --top fv_secded $sdefs -I $inc -G K=$k \
+    $enc $syn $fix $R/test/formal/fv_secded.sv)
+prep -top fv_secded
+flatten
+$keep
+select -assert-min 1 t:\$assert t:\$check r:FLAVOR=assert %i %u
+chformal -cover -remove
+# No clock to lower its immediate asserts (async2sync and clk2fflogic do
+# in the other flows), so lower them here: write_aiger takes no \$check.
+chformal -lower
+setundef -undriven -anyseq
+setattr -unset keep
+opt -full
+techmap
+opt -fast
+simplemap
+aigmap
+opt_clean
+select -assert-count 0 t:\$_*FF*_ t:\$_*LATCH*_
+select -assert-min 1 t:\$_AND_ t:\$_NOT_
+write_aiger -I -B -zinit -no-startoffset $d/m.aig
+YS
+  if ! yosys -q "$d/m.ys" >"$d/yosys.log" 2>&1; then echo error; return; fi
+  # One combinational query, so a SAT engine, not PDR: on read_slang's
+  # netlist PDR ran out its 1500 s at K = 128 (either ABC), where iprove
+  # (fraiging, then SAT) proves it in about 6 min and K = 64 in 7 s. The
+  # proof's own directory is its working one: iprove may leave a miter file.
+  (cd "$d" && timeout 1500 yosys-abc -c "read_aiger m.aig; fold; strash; orpos; iprove") \
+    >"$d/abc.log" 2>&1
+  if grep -q "^UNSATISFIABLE" "$d/abc.log"; then echo proved
+  elif grep -q "^SATISFIABLE" "$d/abc.log"; then echo "cex 0"
+  else echo error; fi
+}
+
 # Every proof is independent, in its own directory, so they run CCV_JOBS at a
 # time (default every core). The body below runs twice: first each prove /
 # prove_cg only queues its proof, then the queue runs, the slowest known
@@ -193,14 +237,16 @@ prove_cg() { if [ $PHASE = queue ]; then printf '%q ' prove_cg_now "$@" >>"$Q"; 
              else cat "$B/$1/verdict"; fi; }
 prove_bmc() { if [ $PHASE = queue ]; then printf '%q ' prove_bmc_now "$@" >>"$Q"; echo >>"$Q"; echo queued
              else cat "$B/$1/verdict"; fi; }
-# The slowest proofs (about 3, 2.5, 2, 2, 1.5 and 1 min), started first so
+prove_secded() { if [ $PHASE = queue ]; then printf '%q ' prove_secded_now "$@" >>"$Q"; echo >>"$Q"; echo queued
+             else cat "$B/$1/verdict"; fi; }
+# The slowest proofs (about 9, 3, 2.5, 2, 2, 1.5 and 1 min), started first so
 # none of them starts last.
-SLOW="cg_episode safety_n2 response_n1 cgm_hyst_wrap response_n0 safety_n1"
+SLOW="secded_k128 cg_episode safety_n2 response_n1 cgm_hyst_wrap response_n0 safety_n1"
 run_queue() {
   local jobs=${CCV_JOBS:-$(nproc 2>/dev/null || echo 1)} line name n=0
   case "$jobs" in ''|*[!0-9]*|0) jobs=1 ;; esac
-  { for name in $SLOW; do grep -E "^prove(_cg|_bmc)?_now $name " "$Q"; done
-    grep -vE "^prove(_cg|_bmc)?_now ($(echo $SLOW | tr ' ' '|')) " "$Q"; } >"$Q.sorted"
+  { for name in $SLOW; do grep -E "^prove(_cg|_bmc|_secded)?_now $name " "$Q"; done
+    grep -vE "^prove(_cg|_bmc|_secded)?_now ($(echo $SLOW | tr ' ' '|')) " "$Q"; } >"$Q.sorted"
   while IFS= read -r line; do
     local mut=""
     case "$line" in CR_MUT=*) mut=${line%% *}; line=${line#* } ;; esac
@@ -232,6 +278,14 @@ for n in 0 1 2; do
       bad "bounded response, N=$n" "$r ($B/response_n$n/abc.log)"
   fi
 done
+
+# -- a target that names no assertion is an error, never a proof ---------------
+# Each proof keeps the assertions its target names and asserts one is left
+# (Yosys 0.39+ makes them $check cells, which a selection of t:$assert alone
+# misses: every target then named nothing, or everything).
+r=$(prove "no_target" 0 $LOOP "" no_such_assertion)
+[ "$r" = error ] && say "a proof whose target names no assertion" "refused (error)" ||
+  bad "a proof whose target names no assertion" "$r: an error, not a verdict, is due"
 
 # -- full bandwidth at the credit-loop depth, and not one short -----------------
 for n in 0 1 2; do
@@ -458,6 +512,8 @@ done
 #   non-vacuity: the gate closes; a valid is
 #     captured right after a sleep
 
+clog2() { local v=$(($1 - 1)) n=0; while [ $v -gt 0 ]; do v=$((v >> 1)); n=$((n + 1)); done; echo $n; }
+sd_r() { echo $(( $(clog2 $(($1 + $(clog2 $1) + 1))) + 1 )); }   # the helpers' R
 pkgval() { sed -n "s/.*localparam int $1 = \([0-9]*\);/\1/p" rtl/generated/ccv_params_pkg.sv; }
 LAT=$(pkgval CCV_WAKE_LAT)
 HOLD=$((LAT + 1))       # the gate's default: registered wake, then LAT + 1 (AR rev 343)
@@ -529,6 +585,60 @@ for spec in "reach_gated:FV_REACH" "reach_woken:FV_REACH FV_Q33"; do
   [ "${r%% *}" = cex ] && say "  ...witness: $tgt" "PASS (${r#cex } frames)" ||
     bad "clock-gate non-vacuity $tgt" "$r: unreachable"
 done
+# == The SECDED code: rtl/common/ccv_common_secded_* (TI-711 (6), PI-8) ========
+# test/formal/fv_secded.sv: enc, a stored word taking up to two flips at free
+# positions, syn, fix. Every input free, the model combinational, so each
+# proof is exhaustive: every K-bit word, every flip of weight 0, 1 and 2,
+# data bits and check bits alike, at the two widths the design uses, (72,64)
+# and (137,128) (CCV_MACRO_SRAM_MAX_W's).
+#
+#   proved, K = 64 and 128                     must fail (counterexample)
+#   clean: no flip, syndrome zero, q the       an encoder whose rows are
+#     data, no flag (no false alarm)             rotated: clean
+#   single: one flip anywhere corrected,       sec blind to a check bit's
+#     sec, not ded                               flip; a syndrome that drops
+#   double: two flips flagged ded, not sec       the last data bit (K = 128,
+#                                                a weight-5 column); columns
+#                                                of weight 3 only, too few
+#                                                for K: single
+#                                              ded on odd syndromes: double
+#                                              three flips (FV_TRIPLE), the
+#                                                code's limit, not ded: triple
+for k in 64 128; do
+  r=$(prove_secded "secded_k$k" $k "" all)
+  [ "$r" = proved ] && say "SECDED ($((k + $(sd_r $k))),$k): clean, single, double" "PASS (proved)" ||
+    bad "SECDED K=$k" "$r ($B/secded_k$k/abc.log)"
+done
+mkdir -p "$B/sd_mut/inc"
+E=$R/rtl/common/ccv_common_secded_enc.sv
+S=$R/rtl/common/ccv_common_secded_syn.sv
+F=$R/rtl/common/ccv_common_secded_fix.sv
+H=$R/rtl/include/ccv_secded.svh
+sed 's/ccv_secded_row(K, R, j);/ccv_secded_row(K, R, (j + 1) % R);/' $E >"$B/sd_mut/enc_rot.sv"
+sed 's/assign sec = |flip | chk_err;/assign sec = |flip;/' $F >"$B/sd_mut/fix_nochk.sv"
+sed 's/assign ded = |syn & ~sec;/assign ded = ^syn \& ~sec;/' $F >"$B/sd_mut/fix_odd.sv"
+sed 's/assign syn\[j\] = ^(data & ROW\[K-1:0\]) ^ chk\[j\];/assign syn[j] = ^(data[K-2:0] \& ROW[K-2:0]) ^ chk[j];/' $S >"$B/sd_mut/syn_drop.sv"
+sed 's/ccv_secded_pop(v, r) == w)/ccv_secded_pop(v, r) == 3)/' $H >"$B/sd_mut/inc/ccv_secded.svh"
+for spec in "enc_rot:64:enc:$E:clean:an encoder with its rows rotated" \
+            "fix_nochk:64:fix:$F:single:sec blind to a check bit's flip" \
+            "syn_drop:128:syn:$S:single:a syndrome without the last data bit" \
+            "w3_only:64:inc:$H:single:weight-3 columns only, too few for K" \
+            "fix_odd:64:fix:$F:double:ded on an odd syndrome only"; do
+  IFS=: read -r nm k kind src tgt what <<<"$spec"
+  m="$B/sd_mut/$nm.sv"; [ $kind = inc ] && m="$B/sd_mut/inc/ccv_secded.svh"
+  if cmp -s "$src" "$m"; then bad "SECDED mutant $nm" "did not apply"; continue; fi
+  case $kind in
+    enc) r=$(prove_secded "sdm_$nm" $k "" $tgt "$m") ;;
+    syn) r=$(prove_secded "sdm_$nm" $k "" $tgt "" "$m") ;;
+    fix) r=$(prove_secded "sdm_$nm" $k "" $tgt "" "" "$m") ;;
+    inc) r=$(prove_secded "sdm_$nm" $k "" $tgt "" "" "" "$B/sd_mut/inc") ;;
+  esac
+  [ "${r%% *}" = cex ] && say "  ...$what: $tgt fails" "PASS ($r)" ||
+    bad "SECDED mutant $nm" "$r: not refuted"
+done
+r=$(prove_secded "sd_triple" 64 "FV_TRIPLE" triple)
+[ "${r%% *}" = cex ] && say "  ...three flips, past the code: not all ded" "PASS ($r)" ||
+  bad "SECDED triple control" "$r: three flips all flagged? the harness is not looking"
 }
 
 body >/dev/null
