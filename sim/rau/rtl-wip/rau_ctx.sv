@@ -997,17 +997,28 @@ module rau_ctx #(
   // ACTIVE tier-1 warps with no free pending
   wire          fbpot_ca02h = FALLBACK & (DEMOTE != 2) & fbwv_q_ca02h & !fbf_q_ca02h;
   // the victim can go: one ACTIVE, neither exiting nor in flight
+  // per tier-1 slot: its context in flight or exiting, and its CTA slot
+  logic [NT-1:0]  fbbad_ca02h;
+  logic [WSL-1:0] ctu_ca02h [NT];
+  always_comb begin
+    for (int u = 0; u < NT; u++) begin
+      fbbad_ca02h[u] = |(t1h_q_ca02h[u] & (ifm_q_ca02h | fpn_ca02h));
+      ctu_ca02h[u] = '0;
+      for (int c = 0; c < NW; c++) if (t1h_q_ca02h[u][c]) ctu_ca02h[u] = ctu_ca02h[u] | ccta_q_ca02h[c];
+    end
+  end
 `ifdef CCV_MUT_FB_EXIT_FOREVER   // run-rtl.sh's mutant: once its victim is seen exiting, the fallback waits on it for good
   logic fbxf_q_ca02h;
   always_ff @(posedge rau_core_clk)
     if (rst_r02h | !fbwv_q_ca02h | fbf_q_ca02h) fbxf_q_ca02h <= 1'b0;
     else if (|(fbvc_ca02h & fpn_ca02h)) fbxf_q_ca02h <= 1'b1;
-  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h))) & !fbxf_q_ca02h;
+  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h)) & !fbxf_q_ca02h;
 `else
-  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h)));
+  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h));
 `endif
-  wire          fbon_ca02h  = !dmdt_ca02h & fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
+  wire          fbon2_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
                               fbge_q_ca02h & !killing_ca01h & !dead_ca01h & fbvok_ca02h;
+  wire          fbon_ca02h  = !dmdt_ca02h & fbon2_ca02h;
   logic [1:0]   dcf_ca02h [6];
   logic         dmdf_ca02h;
   always_comb begin
@@ -1021,7 +1032,8 @@ module rau_ctx #(
       else                  dmdf_ca02h = 1'b1;
     end
   end
-  wire          dmd_ca02h = dmdt_ca02h | dmdf_ca02h;
+  wire          dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;   // dcf's priority, passed
+  wire          dmd_ca02h = dmdt_ca02h | (fbon2_ca02h & dmdk_ca02h);
   wire [NW-1:0] dmx_ca02h = ({NW{dmdt_ca02h}} & tgsd_ca02h) | ({NW{dmdf_ca02h}} & fbvc_ca02h);
 
   // ---- 3. ooe_alloc and syu_alloc (decideAlloc)
@@ -1036,7 +1048,8 @@ module rau_ctx #(
   wire          wac_ca02h  = aocr_q_ca02h[0] & syl_ca02h & (|(apk1_ca02h & ~kin_ca02h));
   wire          wfr0_ca02h = aocr_q_ca02h[0] & cfpa_ca02h;   // FR's want, kin-free
   wire          act_ca02h  = wac_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;
-  wire [NW-1:0] act1_ca02h = {NW{act_ca02h}} & apk1_ca02h;
+  wire          actk_ca02h = aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;
+  wire [NW-1:0] act1_ca02h = {NW{actk_ca02h}} & apk1_ca02h & ~kin_ca02h;
   wire          mcw_ca02h  = (adm_v_ca01h | apq_q_ca02h) & syl_ca02h & mccr_q_ca02h[0] &
                              !dmd_ca02h & !wsf_ca02h & !wac_ca02h;
 
@@ -1096,11 +1109,17 @@ module rau_ctx #(
   wire [NW-1:0]  mq_ca02h = mmin(xq_ca02h, ordf_ca02h);
   wire [NW-1:0]  mp_ca02h = mmin(xp_ca02h, ordf_ca02h);
   wire [NW-1:0]  mo_ca02h = PROV ? mmin(so_ca02h & ~c1h_ca02h, ordf_ca02h) : '0;
-  logic          pbq_ca02h;   // the park candidate ahead of the queue candidate
+  // the park candidate ahead of the queue candidate: the oldest of both is park only
+  wire [NW-1:0]  mu_ca02h  = mmin(xq_ca02h | xp_ca02h, ordf_ca02h);
+  wire           pbq_ca02h = (|xq_ca02h) & (|(mu_ca02h & xp_ca02h & ~xq_ca02h));
+`ifndef SYNTHESIS
+  logic          pbq2_ca02h;   // the two-min form
   always_comb begin
-    pbq_ca02h = 1'b0;
-    for (int c = 0; c < NW; c++) pbq_ca02h = pbq_ca02h | (mq_ca02h[c] & (|(ordf_ca02h[c*NW +: NW] & mp_ca02h)));
+    pbq2_ca02h = 1'b0;
+    for (int c = 0; c < NW; c++) pbq2_ca02h = pbq2_ca02h | (mq_ca02h[c] & (|(ordf_ca02h[c*NW +: NW] & mp_ca02h)));
   end
+`endif
+  `CCV_ASSERT(pbq_one_min, pbq_ca02h == pbq2_ca02h)
   wire [NT-1:0]  f1_ca02h  = ~t1occ_ca02h & ~({NT{fbr_q_ca02h}} & fbts_ca02h) & ~c1hs_ca02h;
   wire           r1_ca02h  = fbr_q_ca02h & fbrd_q_ca02h & !(|(fbts_ca02h & (t1occ_ca02h | c1hs_ca02h))) &
                              !(|(fbrs_ca02h & c1h_ca02h)) & (|(fbrs_ca02h & (sq_ca02h | sp_ca02h)));
@@ -1219,9 +1238,9 @@ module rau_ctx #(
     s_dm = '0;
     s_ac = '0;
     for (int c = 0; c < NW; c++) begin
-      if (dmx_ca02h[c]) s_dm = s_dm | ccta_q_ca02h[c];
       if (apk1_ca02h[c]) s_ac = s_ac | ccta_q_ca02h[c];
     end
+    s_dm = sdm_ca02h;
     sy_wp_ca02h = ({WW{dmd_ca02h}} & dm_wp_ca02h) | ({WW{act_ca02h}} & enc32(apk1_ca02h));
     sy_s_ca02h  = ({WSL{dmd_ca02h}} & s_dm) | ({WSL{act_ca02h}} & s_ac) |
                   ({WSL{syfr_ca02h}} & WSL'(enc32(32'(sfs1x_ca02h)))) |
@@ -1286,9 +1305,10 @@ module rau_ctx #(
     sdm_ca02h = '0;
     sac_ca02h = '0;
     for (int c = 0; c < NW; c++) begin
-      if (dmx_ca02h[c]) sdm_ca02h = sdm_ca02h | ccta_q_ca02h[c];
       if (apk1_ca02h[c]) sac_ca02h = sac_ca02h | ccta_q_ca02h[c];
     end
+    if (dmdt_ca02h) sdm_ca02h = ccta_q_ca02h[tgw_q_ca02h];
+    else for (int u = 0; u < NT; u++) if (fbv1_ca02h[u]) sdm_ca02h = sdm_ca02h | ctu_ca02h[u];
   end
   logic [WSL-1:0] esdm_q_ca02h, esac_q_ca02h, essf_q_ca02h, esad_q_ca02h;
   logic [WW-1:0]  ewdm_q_ca02h, ewac_q_ca02h;

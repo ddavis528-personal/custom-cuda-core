@@ -1531,4 +1531,83 @@ s = s.replace(_o, """`ifdef CCV_MUT_FB_VIEW77
 _o = "  parameter int MIG_MAX  = ccv_params_pkg::CCV_TIER1_WARPS,"
 assert s.count(_o) == 1
 s = s.replace(_o, "  parameter int MIG_MAX  = ccv_params_pkg::CCV_RAU_MIG_MAX,")
+# ---- step 80 (timing; no change of function): the demote's decision and
+# CTA without the trigger's decision in series with the fallback's, and the
+# victim's checks per tier-1 slot (OR distributes over the one-hot select).
+# dmd = dmdt | (!dmdt & X) = dmdt | X.
+_o = """  wire          dmd_ca02h = dmdt_ca02h | dmdf_ca02h;"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  wire          dmdk_ca02h = !kpf_ca01h & !capn_ca02h & plokr_ca02h & cr5_ca02h;   // dcf's priority, passed
+  wire          dmd_ca02h = dmdt_ca02h | (fbon2_ca02h & dmdk_ca02h);""")
+_o = """  wire          fbon_ca02h  = !dmdt_ca02h & fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
+                              fbge_q_ca02h & !killing_ca01h & !dead_ca01h & fbvok_ca02h;"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  wire          fbon2_ca02h = fbpot_ca02h & !bu_q_ca02h[0] & (dt_ca01h != '0) &
+                              fbge_q_ca02h & !killing_ca01h & !dead_ca01h & fbvok_ca02h;
+  wire          fbon_ca02h  = !dmdt_ca02h & fbon2_ca02h;""")
+for _o, _n in [("  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h))) & !fbxf_q_ca02h;",
+                "  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h)) & !fbxf_q_ca02h;"),
+               ("  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbvc_ca02h & (ifm_q_ca02h | fpn_ca02h)));",
+                "  wire          fbvok_ca02h = (|fbe_ca02h) & !(|(fbv1_ca02h & fbbad_ca02h));")]:
+    assert s.count(_o) == 1; s = s.replace(_o, _n)
+_o = "`ifdef CCV_MUT_FB_EXIT_FOREVER   // run-rtl.sh's mutant: once its victim is seen exiting, the fallback waits on it for good"
+assert s.count(_o) == 1
+s = s.replace(_o, """  // per tier-1 slot: its context in flight or exiting, and its CTA slot
+  logic [NT-1:0]  fbbad_ca02h;
+  logic [WSL-1:0] ctu_ca02h [NT];
+  always_comb begin
+    for (int u = 0; u < NT; u++) begin
+      fbbad_ca02h[u] = |(t1h_q_ca02h[u] & (ifm_q_ca02h | fpn_ca02h));
+      ctu_ca02h[u] = '0;
+      for (int c = 0; c < NW; c++) if (t1h_q_ca02h[u][c]) ctu_ca02h[u] = ctu_ca02h[u] | ccta_q_ca02h[c];
+    end
+  end
+""" + _o)
+# the demote's CTA slot: the trigger's warp, else the victim's slot (read only with dmd)
+_o = """      if (dmx_ca02h[c]) sdm_ca02h = sdm_ca02h | ccta_q_ca02h[c];
+      if (apk1_ca02h[c]) sac_ca02h = sac_ca02h | ccta_q_ca02h[c];
+    end
+  end"""
+assert s.count(_o) == 1
+s = s.replace(_o, """      if (apk1_ca02h[c]) sac_ca02h = sac_ca02h | ccta_q_ca02h[c];
+    end
+    if (dmdt_ca02h) sdm_ca02h = ccta_q_ca02h[tgw_q_ca02h];
+    else for (int u = 0; u < NT; u++) if (fbv1_ca02h[u]) sdm_ca02h = sdm_ca02h | ctu_ca02h[u];
+  end""")
+_o = """    for (int c = 0; c < NW; c++) begin
+      if (dmx_ca02h[c]) s_dm = s_dm | ccta_q_ca02h[c];
+      if (apk1_ca02h[c]) s_ac = s_ac | ccta_q_ca02h[c];
+    end"""
+assert s.count(_o) == 1
+s = s.replace(_o, """    for (int c = 0; c < NW; c++) begin
+      if (apk1_ca02h[c]) s_ac = s_ac | ccta_q_ca02h[c];
+    end
+    s_dm = sdm_ca02h;""")
+# ---- step 81 (timing; no change of function): the activate's mask per bit
+# (apk1 is one-hot, so |(apk1 & ~kin) & apk1[c] = apk1[c] & ~kin[c]), and the
+# park-ahead flag from one oldest of both candidate sets: the park candidate is
+# ahead of the queue candidate exactly when the oldest of the two sets is a
+# park candidate that is no queue candidate (ordm a strict order; an
+# assertion holds it to the two-min form).
+_o = "  wire [NW-1:0] act1_ca02h = {NW{act_ca02h}} & apk1_ca02h;"
+assert s.count(_o) == 1
+s = s.replace(_o, """  wire          actk_ca02h = aocr_q_ca02h[0] & syl_ca02h & !wfr0_ca02h & !dmd_ca02h & !wsf_ca02h;
+  wire [NW-1:0] act1_ca02h = {NW{actk_ca02h}} & apk1_ca02h & ~kin_ca02h;""")
+_o = """  logic          pbq_ca02h;   // the park candidate ahead of the queue candidate
+  always_comb begin
+    pbq_ca02h = 1'b0;
+    for (int c = 0; c < NW; c++) pbq_ca02h = pbq_ca02h | (mq_ca02h[c] & (|(ordf_ca02h[c*NW +: NW] & mp_ca02h)));
+  end"""
+assert s.count(_o) == 1
+s = s.replace(_o, """  // the park candidate ahead of the queue candidate: the oldest of both is park only
+  wire [NW-1:0]  mu_ca02h  = mmin(xq_ca02h | xp_ca02h, ordf_ca02h);
+  wire           pbq_ca02h = (|xq_ca02h) & (|(mu_ca02h & xp_ca02h & ~xq_ca02h));
+`ifndef SYNTHESIS
+  logic          pbq2_ca02h;   // the two-min form
+  always_comb begin
+    pbq2_ca02h = 1'b0;
+    for (int c = 0; c < NW; c++) pbq2_ca02h = pbq2_ca02h | (mq_ca02h[c] & (|(ordf_ca02h[c*NW +: NW] & mp_ca02h)));
+  end
+`endif
+  `CCV_ASSERT(pbq_one_min, pbq_ca02h == pbq2_ca02h)""")
 open(out, "w").write(s)
