@@ -361,7 +361,7 @@ Sweep 11-20 (Friday): nothing for RA; TI-499 answered RA 157 (roster union on ti
 TI work). Merged 183cc441 (68), 3868632d (98), 58815650 (2), c22116ce (9), miu-dcu-spec (6), 5e4d6c70 (7, resolve).
 NOT merged: 80102643 (7 bases, ort timed out at 15 min). Pings: all 11 ponged ok (AR OA IS TI OI CP RI MA RH MI DI).
 Merge script: scratchpad sweep-merge.sh (fewest bases first; ort at 1 base, resolve at 2-6, skip over 6).
-Bookmarks: OA 634 (rev), RA 213, RI 136 (rev), TI 766 (rev), AR 508, DA 142 (rev), OI rev 545, Conventions 24 (rev), WA 136 (rev), CP 169 (rev), IS 216 (rev), MA 500 (rev), MI 206 (rev), DI 223 (rev), WI 93 (rev), PI 28 (rev), SW 20 (rev), IN 18 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). 12-11 sweep: SWEEP-5 source 7c186691 merged; Friday pings sent to the 15 roster sessions (IN has no roster session), pongs to check at the 12-12 sweep.
+Bookmarks: OA 634 (rev), RA 213, RI 136 (rev), TI 766 (rev), AR 508, DA 142 (rev), OI rev 545, Conventions 24 (rev), WA 136 (rev), CP 169 (rev), IS 216 (rev), MA 500 (rev), MI 206 (rev), DI 223 (rev), WI 93 (rev), PI 28 (rev), SW 20 (rev), IN 18 (rev; tab ddfdb72b-bbc3, node a6dde2ca-33a6). 12-11 sweep: SWEEP-5 source 7c186691 merged; 12-12: SWEEP-7 source 4d27eadc merged (Yosys 0.71, setup-toolchain run); Friday pings sent to the 15 roster sessions (IN has no roster session), pongs to check at the 12-12 sweep.
 RA 158 (11-23): OA 469 / AR 406 (3) misrouted RAU's pc_kept to RA; RAU is TI's stub. OA 472, AR 407-408, TI-526 agree;
 closed. Sweep 11-23: nothing for RA. Watch AR 410 / TI-531: CCV_P_TIMEOUT_MEMOP derived, slow memory regions end at
 1 MiB, perf-register cycles move above 0xC0000 (AR re-baselines). Merged 183cc441 (173, carried OI's 57eff422),
