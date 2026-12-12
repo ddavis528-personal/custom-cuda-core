@@ -6771,6 +6771,18 @@ private:
       exit(w);
       return;
     }
+    // OOE's barrier trigger (TI-40; OA 585 (1): with demote_fallback off, a
+    // stalled report with no MLC miss is the held wait's): under =mlc it
+    // demotes, exempt from occmo3 and P (WA's E9, WA-22), as RAU's model's
+    // kind 1. barrier-no-demote ignores it, the stub's old rule, and a CTA
+    // wider than the tier-1 slots then waits at its barrier for ever.
+    const bool barrier = policy_ == "mlc" && get(m, c.ooe_status, "stalled") != 0 &&
+                         !get(m, c.ooe_status, "mlc_miss_seen") && k_.brk != "barrier-no-demote";
+    if (barrier) {
+      k_.hit("barrier_trigger");
+      demote(w, true);
+      return;
+    }
     bool want = policy_ == "fallback" ? get(m, c.ooe_status, "stalled") != 0
                 : policy_ == "mlc"    ? get(m, c.ooe_status, "mlc_miss_seen") != 0
                                       : false;
@@ -6952,7 +6964,9 @@ private:
     return false;
   }
 
-  void demote(unsigned w) {
+  /// barrier: OOE's barrier trigger (a stalled report with no MLC miss,
+  /// TI-40), exempt from the residency guard as RAU's model holds it (WA-22).
+  void demote(unsigned w, bool barrier = false) {
     const Ch &c = ch();
     if (concurrent_ && migsInFlight() >= mig_max_ && !demoting_.count(w) && slot_of_.count(w) &&
         k_.brk != "rau-mig-over-cap") {
@@ -6960,8 +6974,10 @@ private:
       return;
     }
     // The residency guard (P, cfg's progress_threshold): bin decline_P.
-    const bool p_guard = restored_.count(w) && (!provisional_.count(w) || k_.brk == "guard-at-restore") &&
-                         retired_[w] < p_base_[w] + P_;
+    const bool p_want = restored_.count(w) && (!provisional_.count(w) || k_.brk == "guard-at-restore") &&
+                        retired_[w] < p_base_[w] + P_;
+    if (p_want && barrier && slot_of_.count(w) && !demoting_.count(w)) k_.hit("barrier_exempt_P");
+    const bool p_guard = p_want && !barrier;
     if (p_guard && slot_of_.count(w) && !demoting_.count(w)) k_.hit("decline_P");
     if ((!concurrent_ && !demoting_.empty()) || demoting_.count(w) || !slot_of_.count(w) || k_.parkedNow(w) ||
         (k_.parked.count(w) && !k_.parked[w].restored) || p_guard ||
