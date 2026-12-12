@@ -271,6 +271,27 @@ staging valid AND placed.
 **(7)** The copy asserts (pca_chk); the RF read-before-write, as the macro
 holds it. The formal harness includes it.
 
+**As built** (rtl/pca/pca_div.sv; WA's (C), rev 157):
+- 1,336 flops: the capture 1,088 (state, warp, one-hot), the place table and
+  open bits 4 × 48 (a group of 8 warps a gate, its places AND-OR on D), the
+  dead mask 32, the kill mask 32, the command 10; 14 ungated (leads, the
+  reset's two stages, the credit, div_in). check-cg: 7 gates, enables at
+  most 6.5 NGD, DCGE 99% or more in medium and high.
+- check-ngd: flop to flop 13.6, in 9.0, out 11.4: the default 12 / 12, no
+  budget file.
+- The unit bench (test/pca/div_tb.cpp, test/pca/run-rtl.sh): random
+  stimulus against a value model, with its coverage bins, and the PCA
+  model's own runs replayed cycle by cycle (pca-test --div-trace). Controls:
+  ahead (div_e14), and the mutants CCV_MUT_DIV_NO_CLEAR and
+  CCV_MUT_DIV_DROP_KEEPS_CREDIT, which the bench catches before any
+  assertion.
+- Formal (test/pca/fv_div.sv, test/pca/run-formal.sh): 11 properties by
+  PDR at full parameters, with 3 controls and 5 reach witnesses. A write
+  that leaves its warp open (NO_CLEAR) cannot be seen at pca_div's ports,
+  since E14 sends no second state, so its own div_cmd_on_open is the check.
+  Q8's two-way agreement waits for pca_eng's harness.
+- Not in the gate yet: run-rtl.sh needs a section (a row to IN).
+
 ## 4. The loop's terms, and where they cross
 
 No term of the 8-cycle loop crosses a module boundary inside PCA.

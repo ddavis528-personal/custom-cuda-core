@@ -103,6 +103,11 @@ struct Bench : Hooks {
   uint32_t hold_cmd_warps = 0;
   uint64_t hold_cmd_until = 0;
 
+  /// pca_div's lockstep trace (test/pca/div_tb.cpp): each landing on its
+  /// three inputs, the model's writes and drops, and Q8's copy as it moves.
+  FILE *trace = nullptr;
+  uint32_t tr_open = 0, tr_dead = 0;
+  size_t tr_ev = 0;
   explicit Bench(Config c = {}) : cfg(c), core(cfg, *this) {}
 
   void fail(const std::string &m) override {
@@ -178,6 +183,7 @@ struct Bench : Hooks {
     Out out;
     core.cycle(t, in, out);
 
+    if (trace) traceCycle(in, out);
     if (out.take_cmd) cmds.pop_front();
     if (out.take_row) {
       rx_row.pop_front();
@@ -263,6 +269,32 @@ struct Bench : Hooks {
     ++t;
   }
   void run(uint64_t n) { for (uint64_t i = 0; i != n; ++i) step(); }
+  void traceCycle(const In &in, const Out &out) {
+    const auto T = (unsigned long long)t;
+    if (in.kill_valid) std::fprintf(trace, "K %llu %08x\n", T, kills[t].mask);
+    if (out.take_cmd && in.cmd)
+      std::fprintf(trace, "C %llu %u %u %u %llu\n", (unsigned long long)cmds.front().first, in.cmd->warp, in.cmd->dir,
+                   in.cmd->place, T);
+    if (out.take_div && in.div) {
+      std::fprintf(trace, "S %llu %u %llu", (unsigned long long)rx_div.front().first, in.div->warp, T);
+      for (uint64_t x : in.div->bits) std::fprintf(trace, " %016llx", (unsigned long long)x);
+      std::fprintf(trace, "\n");
+    }
+    for (; tr_ev < evs.size(); ++tr_ev) {
+      const Event &e = evs[tr_ev];
+      if (e.ev == Ev::Div) std::fprintf(trace, "W %llu %u %u\n", (unsigned long long)e.t, e.a, core.mapPlace(e.a));
+      if (e.ev == Ev::KillDrop && e.b == kDropDiv) std::fprintf(trace, "D %llu %u\n", (unsigned long long)e.t, e.a);
+    }
+    const uint32_t open = core.divOpen(), dead = core.deadMask();
+    if (open != tr_open || dead != tr_dead) {
+      std::fprintf(trace, "V %llu %08x %08x", T, open, dead);
+      for (unsigned w = 0; w != kWarps; ++w)
+        if (open >> w & 1u) std::fprintf(trace, " %u:%u", w, core.mapPlace(w));
+      std::fprintf(trace, "\n");
+      tr_open = open;
+      tr_dead = dead;
+    }
+  }
 
   // ---- reading the results --------------------------------------------------------------
   std::vector<uint64_t> sendTimes(unsigned w) const {
@@ -431,6 +463,44 @@ TEST(r10_dead_state_dropped) {
   EXPECT(dropped, "the killed warp's state dropped as it landed");
   EXPECT(b.evTimes(Ev::Div, 5).empty(), "nothing written to the RF");
   EXPECT(b.fet_cred == kDepth && b.rx_div.empty(), "FET's credit back");
+  return "";
+}
+
+/// WA re:PI-18 (2) (ii): a kill whose mask lands with the state (L) or a
+/// cycle after (L+1). The model's L is pca_div's capture edge; its RF write
+/// decision at L+1 reads the dead mask flopped at L, so a mask at L drops the
+/// state and one at L+1 finds it written, as here.
+Bench killAroundState(uint64_t mask_at) {
+  Bench b;
+  b.demote(5, 1, 10, 12, 12);    // the state lands at L = 12, its command at 10
+  b.kill(mask_at - 1, 1u << 5, 1);
+  b.run(200);
+  return b;
+}
+
+TEST(r10_kill_with_state) {
+  Bench b = killAroundState(12);
+  if (!b.clean()) return firstFail(b);
+  bool dropped = false;
+  for (const Event &e : b.evs) dropped = dropped || (e.ev == Ev::KillDrop && e.a == 5 && e.b == kDropDiv && e.t == 12);
+  EXPECT(dropped, "a mask landing with the state drops it");
+  EXPECT(b.evTimes(Ev::Div, 5).empty(), "nothing written to the RF");
+  EXPECT(b.fet_cred == kDepth, "FET's credit back");
+  EXPECT(b.ack && b.ack_t > 12, "the ack after the drop");
+  return "";
+}
+
+TEST(r10_kill_after_state) {
+  Bench b = killAroundState(13);
+  if (!b.clean()) return firstFail(b);
+  const auto d = b.evTimes(Ev::Div, 5);
+  EXPECT(d.size() == 1 && d[0] == 12, "a mask a cycle after the state finds it written");
+  bool freed = false;
+  for (const Event &e : b.evs) freed = freed || (e.ev == Ev::KillDrop && e.a == 5 && e.b == kDropPlace && e.t == 13);
+  EXPECT(freed, "the kill frees the written place");
+  EXPECT(b.doneAt(5, 0) < 0, "no done for the killed warp");
+  EXPECT(b.fet_cred == kDepth, "FET's credit back");
+  EXPECT(b.ack && b.ack_t > 13, "the ack after the kill");
   return "";
 }
 
@@ -1298,6 +1368,8 @@ struct RandResult {
 /// fet_credits: ccv_fet_pca_mig's credits (R10; WA re:PI-18 (B) at 1). close:
 /// demotions back to back, each state landing with its command (RAU's order
 /// at its tightest, E14), so the states come one a cycle.
+FILE *g_trace = nullptr;   ///< --div-trace: pca_div's lockstep trace of each run
+
 RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsigned fet_credits = kDepth,
                      bool close = false) {
   std::mt19937 rng(seed);
@@ -1308,6 +1380,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
   c.restore_bound = 80;  // RCU's write rate is K <= 4 here (spacing 1-4)
   Bench b(c);
   b.fet_cred = fet_credits;
+  b.trace = g_trace;
   std::vector<uint64_t> dem_at(kWarps, 0);
   b.loop_d = c.comb ? 8 : 9;
   b.spacing = 1 + pick(4);
@@ -1540,6 +1613,35 @@ int main(int argc, char **argv) {
     else if (!std::strcmp(argv[i], "--table")) { table(); return 0; }
     else if (!std::strcmp(argv[i], "--rows")) { rowsReport(); return 0; }
     else if (!std::strcmp(argv[i], "--loops")) { loops(); return 0; }
+    else if (!std::strcmp(argv[i], "--div-trace") && i + 2 < argc) {
+      // pca_div's RTL bench input (test/pca/div_tb.cpp): DIR, then N seeds
+      // each at 4 credits, at 1, and in close mode, and the directed kills
+      // around a state (WA re:PI-18 (2) (ii)), one file each.
+      const std::string dir = argv[++i];
+      const unsigned n = unsigned(std::atoi(argv[++i]));
+      unsigned files = 0;
+      auto open = [&](const std::string &name) {
+        g_trace = std::fopen((dir + "/" + name + ".trace").c_str(), "w");
+        if (!g_trace) { std::perror(name.c_str()); std::exit(2); }
+        ++files;
+      };
+      for (uint32_t seed = 1; seed <= n; ++seed)
+        for (unsigned mode = 0; mode != 3; ++mode) {
+          open("rand" + std::to_string(seed) + "_" + "n1c"[mode]);
+          const RandResult r = randomRun(seed, 3000, "", mode == 1 ? 1 : kDepth, mode == 2);
+          std::fclose(g_trace);
+          if (!r.fail.empty()) { std::printf("seed %u mode %u: %s\n", seed, mode, r.fail.c_str()); return 1; }
+        }
+      for (uint64_t m : {12, 13}) {
+        open("kill_at_" + std::to_string(m));
+        Bench b = [&] { Bench x; x.trace = g_trace; x.demote(5, 1, 10, 12, 12); x.kill(m - 1, 1u << 5, 1); x.run(200); return x; }();
+        std::fclose(g_trace);
+        if (!b.clean()) { std::printf("kill_at_%llu: not clean\n", (unsigned long long)m); return 1; }
+      }
+      g_trace = nullptr;
+      std::printf("div-trace: %u files in %s\n", files, dir.c_str());
+      return 0;
+    }
     else if (!std::strcmp(argv[i], "--r10") && i + 1 < argc) {
       // WA re:PI-18 (a): each seed at 4 credits and at 1, normal and close.
       const unsigned n = unsigned(std::atoi(argv[++i]));

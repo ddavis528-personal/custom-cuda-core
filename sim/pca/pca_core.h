@@ -224,6 +224,12 @@ public:
     std::vector<unsigned> cmd_to_done, valid_to_credit;
   };
   const Stats &stats() const { return st_; }
+  /// Q8's copy, for pca_div's bench: the warps with an open direction-0
+  /// migration whose state is neither written nor in flight to the map
+  /// (pca_div's valid), the dead mask, and a warp's place.
+  uint32_t divOpen() const;
+  uint32_t deadMask() const { return dead_; }
+  unsigned mapPlace(unsigned w) const { return map_[w].place; }
   /// What a place holds now, for the tests: its owner (-1 none) and rows.
   int placeOwner(unsigned p) const { return places_[p].owner; }
 

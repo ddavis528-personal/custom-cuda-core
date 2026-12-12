@@ -3,10 +3,34 @@
 # 81, PI-6 M). TI adds the job and maps rtl/pca/ and test/pca/ to it in
 # tools/gate-scope.py once this script is on PI's branch.
 #
-# Until rtl/pca/ holds the block (Phase 2), there is nothing to prove, and
-# this says so in one line and exits 0. It claims nothing: no proof, no
-# control. The list below is the plan, and it becomes the job's work when
-# the RTL lands.
+# Every module in rtl/pca/ has its proofs here, or this fails: a module
+# with none is named, and the job is red until they are written.
+#
+# pca_div, the divergence landing (C) (test/pca/fv_div.sv; docs/
+# pca-rtl-partition.md), at full parameters, against a shadow of the landing
+# in the model's terms, under two assumptions (RAU's one open demotion a
+# warp, and E14):
+#   proved (PDR)                              control that must fail
+#   credit_bound: the credit at L+1 for       CCV_MUT_DIV_DROP_KEEPS_CREDIT
+#     every state, never else (R10, progress
+#     bound 1)
+#   write_exact, write_place: the RF write    -
+#     at L+1 for an open warp, at its place;
+#     a dead warp's state dropped
+#   div_in_exact (R7), lead_exact             -
+#   div_cmd_on_open: pca_div's open set       CCV_MUT_DIV_NO_CLEAR (a write
+#     holds no warp a direction-0 command       leaves its warp open: unseen
+#     opens (Q8's agreement, its side)          at the ports, as E14 sends no
+#                                               second state; seen here)
+#   div_e14: a drop only for a dead warp      FV_NO_E14 (the assumption off)
+#   div_credit_at_release, div_write_live,    -
+#     the credit end's owed_bound, land_one
+#   non-vacuity (FV_REACH; each must fail): a write, a drop, a write in its
+#     command's cycle, div_in taken by a kill, a dead warp reopened.
+# Q8's two-way agreement with pca_eng's copy is proved once pca_eng lands,
+# in the harness that holds both.
+#
+# The plan for the rest of the block, the job's work as its modules land:
 #
 # Each proof runs at the reduced harness parameters that AR 494 allows: 4
 # places (2 of each parity), 4 warps, 17 rows, credit depth 4, MIG_MAX 4, a
@@ -32,11 +56,105 @@
 #   (h) enable off => idle             (the clock-gate miter, M5)
 #   reported, not exit items: (g) the tracked row; M5 the gating miter.
 #   SECDED (137,128) exhaustive is TI's, in tools/check-formal.sh (TI-711 (6)).
-set -euo pipefail
+set -uo pipefail
 cd "$(dirname "$0")/../.."
+R=$(pwd)
+B="$R/build/pca-formal"
+fail=0
+say() { printf '  %-52s %s\n' "$1" "$2"; }
 if ! ls rtl/pca/*.sv >/dev/null 2>&1; then
   echo "check-pca-formal: no rtl/pca yet (Phase 2): nothing proved, nothing claimed"
   exit 0
 fi
-echo "check-pca-formal: rtl/pca exists but its proofs are not written yet" >&2
-exit 1
+if ! command -v yosys >/dev/null 2>&1 || ! command -v yosys-abc >/dev/null 2>&1; then
+  echo "check-pca-formal: FAIL -- needs yosys and yosys-abc"; exit 1
+fi
+rm -rf "$B" && mkdir -p "$B"
+
+# The modules proved here; any other in rtl/pca/ fails the job.
+PROVED="pca_div"
+for f in rtl/pca/*.sv; do
+  m=$(basename "$f" .sv)
+  case " $PROVED " in *" $m "*) ;; *) say "$m" "FAIL -- no proofs written"; fail=1 ;; esac
+done
+
+# prove NAME TOP "DEFINES" TARGET FILES...
+#   TARGET "all" keeps every assertion, else only those ending in TARGET.
+#   Prints "proved", "cex <frame>" or "error".
+prove() {
+  local name=$1 top=$2 defs=$3 target=$4; shift 4
+  local d="$B/$name" keep="" rd="" x f
+  mkdir -p "$d"
+  [ "$target" = all ] || keep="chformal -assert -remove t:\$assert t:\$check %u c:*$target %d"
+  if [ -f "$R/tools/ccv_slang.py" ]; then
+    local sdefs=""
+    for x in $defs; do sdefs="$sdefs -D $x"; done
+    rd=$(python3 "$R/tools/ccv_slang.py" --top "$top" $sdefs "$R/rtl/ccv_assert_pkg.sv" "$@")
+  else
+    for f in "$R/rtl/ccv_assert_pkg.sv" "$@"; do
+      rd="$rd
+read_verilog -sv -formal $(for x in $defs; do printf -- '-D%s ' "$x"; done)-I$R/rtl/include -I$R/rtl/generated $f"
+    done
+  fi
+  cat >"$d/m.ys" <<YS
+$rd
+prep -top $top
+hierarchy -smtcheck
+flatten
+setattr -set init 1'b0 w:dut.rst_cr01h_n w:dut.rstd_cr02h_n
+$keep
+chformal -cover -remove
+async2sync
+formalff -assume
+setundef -undriven -anyseq
+setattr -unset keep
+opt -full
+techmap
+opt -fast
+memory_map -formal
+formalff -clk2ff -ff2anyinit
+simplemap
+dffunmap
+aigmap
+opt_clean
+select -assert-min 1 t:\$_AND_ t:\$_NOT_
+write_aiger -I -B -zinit -no-startoffset $d/m.aig
+YS
+  if ! yosys -q "$d/m.ys" >"$d/yosys.log" 2>&1; then echo error; return; fi
+  timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; pdr" >"$d/abc.log" 2>&1
+  if grep -q "Property proved" "$d/abc.log"; then echo proved
+  elif f=$(grep -oE "asserted in frame [0-9]+" "$d/abc.log"); then echo "cex ${f##* }"
+  else echo error; fi
+}
+
+# pca_div. The reset's two stages start in reset: power-on (the harness
+# holds no lead until they have cleared every flop that has one).
+DIV=("$R/test/pca/fv_div.sv" "$R/rtl/common/ccv_common_cr_dst.sv" "$R/rtl/pca/pca_div.sv")
+proof() {     # name, target: must prove
+  local r; r=$(prove "div_$1" fv_div "" "$2" "${DIV[@]}")
+  if [ "$r" = proved ]; then say "pca_div $1" proved; else say "pca_div $1" "FAIL -- $r ($B/div_$1)"; fail=1; fi
+}
+control() {   # name, defines, target: must fail with a counterexample
+  local r; r=$(prove "div_$1" fv_div "$2" "$3" "${DIV[@]}")
+  case "$r" in
+    cex*) say "pca_div control $1" "caught ($3, frame ${r#cex })" ;;
+    *)    say "pca_div control $1" "NOT CAUGHT -- $r ($B/div_$1)"; fail=1 ;;
+  esac
+}
+proof all all
+for t in credit_bound write_exact write_place div_in_exact lead_exact div_e14 \
+         div_cmd_on_open div_credit_at_release div_write_live owed_bound land_one; do
+  proof "$t" "$t"
+done
+control drop_keeps_credit CCV_MUT_DIV_DROP_KEEPS_CREDIT credit_bound
+control no_clear CCV_MUT_DIV_NO_CLEAR div_cmd_on_open
+control no_e14 FV_NO_E14 div_e14
+for t in reach_write reach_drop reach_write_with_cmd reach_div_in_killed reach_dead_reopened; do
+  control "$t" FV_REACH "$t"
+done
+if [ "$fail" = 0 ]; then
+  echo "check-pca-formal: pca_div proved (11 properties, PDR, full parameters); 3 controls and 5 witnesses fail as they must"
+else
+  echo "check-pca-formal: FAIL"
+fi
+exit $fail

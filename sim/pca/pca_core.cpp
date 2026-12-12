@@ -41,6 +41,13 @@ unsigned Core::outstanding() const {
   return n;
 }
 
+uint32_t Core::divOpen() const {
+  uint32_t m = 0;
+  for (unsigned w = 0; w != kWarps; ++w)
+    if (map_[w].valid && map_[w].dir == 0 && !map_[w].div && !bit(div_in_, w)) m |= 1u << w;
+  return m;
+}
+
 bool Core::busy() const {
   if (outstanding() || !queue_.empty() || reader_ || !after_.empty() || !pipe_.empty() || !skid_.empty() ||
       fet_out_ || !out_.empty() || kill_pending_ || !ce_pipe_.empty() || alert_ != alert_sent_ ||

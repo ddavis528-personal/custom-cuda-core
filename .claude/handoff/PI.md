@@ -160,28 +160,26 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-1. PI-16, the partition (docs/pca-rtl-partition.md). WA rev 150 ruled
-   option A (row valid at s+4, skid 2), R3, R4b, R7, R9, FET (a) (state at
-   s+2); all pushed in 958e5a34 (SCOPED PASS 14/31). R5 behind
-   CCV_PCA_R5=1 / Config::r5, default off, waits on RI (PI-17, PI rev 36).
-   50 unit tests; check-pca-unit's MIN still 45 (that file scopes the gate
-   to ALL: raise to 50 with the next push that runs ALL anyway).
-   PI rev 35 answered re:PI-16 with every check plus Q3, Q9, Q15, and asks
-   WA to rule Q15: no zero-row skip and no waiver (PI's rec) or the skip.
-   WA rev 151 (re:PI-16 (4)): 958e5a34 accepted; Q15 ruled no skip, no
-   waiver (skip if a later high < 75%; note the margin in the section); Q3
-   accepted, put the bmc-depth reachability argument as a comment beside
-   the depth in the PCA formal harness; Q12's stronger assertion accepted;
-   Q9 accepted. Next: pca_div, then pca_eng, with Q8, Q10, Q11; WA writes
-   the partition section after. Before pca_div: PI-18 (PI rev 37, Needs WA,
-   notice sent; PI recommends B at 1; kernels hold at most 1 state): fet_pca_mig's no-flop end needs CCV_CREDIT_DEPTH slots, not
-   one staging register (options A: 4 slots, B: credits_param 1-2), and
-   Q8's copy semantics. Scratch worktree /home/user/pca-dq (never commit)
-   carries a held-state counter (CCV_PCA_DIVQ=1). Then, in WA's order: pca_div (Q8 copy agreement as a proved
-   property in the PCA formal harness), then pca_eng (Q10 flop deltas;
-   Q12 assertions: load enable never two cycles running, and no load while
-   a word waits for its fix, mutant CCV_MUT_ECC_FIX_LATE). When RI's
-   control lands, turn R5 on by default.
+1. pca_div (WA's (C), rev 157; WA-36 withdrawn): rtl/pca/pca_div.sv with
+   test/pca/{div_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh, fv_div.sv,
+   run-formal.sh}; docs/pca-rtl-partition.md "As built". run-rtl: random
+   PASS with 8 bins, 32 model traces (pca-test --div-trace), control ahead,
+   mutants NO_CLEAR and DROP_KEEPS_CREDIT. check-cg and check-ngd pass on the
+   unit (13.6/9.0/11.4). run-formal: 11 PDR proofs at full params, 3
+   controls, 5 reach witnesses (the reset flops start in reset by setattr
+   init; the shadow decides in pca_div's stage, so the invariant is plain
+   equality). Model: 55 tests (R10 kill tests, divOpen/deadMask/mapPlace,
+   the trace writer). Next: PI-20 to IN (a gate section for run-rtl.sh;
+   map rtl/pca and test/pca in gate-scope). Then pca_eng (Q10 flop deltas;
+   Q12 assertions, mutant CCV_MUT_ECC_FIX_LATE; Q3's bmc-depth comment;
+   Q8's two-way agreement in the harness holding both; the busy port
+   dlead/dcap). WA rev 158 (re:PI-18, re:PI-19): pca_div final on (C);
+   PI-19 amended: CCV_RAU_MIG_MAX derives CCV_TIER1_WARPS (1 at CONC = 0),
+   CCV_PCA_RESTORE_QUEUE 3 with require QUEUE + 1 >= MIG_MAX (>=, not ==),
+   the two ORDER_SLACKs derived, require >= 0. Once TI adds them: the
+   model's static_assert (>=), kMigMax from the param, E14 check in the
+   model; pca_eng's elaboration assertion (>=) when pca_eng lands. R5 on by default when RI's control lands. MIN in
+   check-pca-unit 45 -> 55 on a push that runs ALL anyway.
    Q3/Q9/Q15 scratch (never commit; reuse for rtl/pca):
    - Q3: /home/user/pca-m0/scratch-q3 (pca_ecc_slice.sv, miter.sv, *.sby;
      PATH=tools/shim). Data miter: ABC bmc3 -F 24 on sby's
@@ -196,10 +194,12 @@ s+3, and the event list is round 2's.
    - Q9: SRAM addr in-side 12.9, out-side 12.1 (estimate 11); RF addr 8.7,
      rdata launch 15.2.
 2. COMB + restore-bound patch (scratchpad pca-comb-and-bound.patch; also
-   /home/user/pca-try/pca-comb-and-bound.patch.keep). It needs a SWEEP
-   carrying TI's 0691569a (COMB credit_form, creditLanding, kChanCombSend;
-   TI-781) and 7e7f3da5 (kPcaRestoreBound; TI-777). Then apply it, run the
-   unit tests, check-pca-unit and run-stats, and push with gate-push.
+   /home/user/pca-try/pca-comb-and-bound.patch.keep). Its prerequisites,
+   TI's 0691569a (COMB; TI-781) and 7e7f3da5 (kPcaRestoreBound; TI-777),
+   are in since SWEEP-7, but the patch no longer applies (pca_block.cpp,
+   pca_core.h, pca_test.cpp, pca_stats.py moved): redo it by hand on the
+   current tree, then unit tests, check-pca-unit, run-stats, gate-push,
+   its own push (it scopes to skel/kernel).
    Scratch M0 at COMB in pca-m0 (a66ce6a5 + 0691569a, never pushed): all
    pass, 237 restores v2c 37/39, c2d 41/115. pca-m0 also carries the R3
    trial in pca_core.cpp (backup: scratchpad pca_core.cpp.pre-r3).
@@ -209,18 +209,15 @@ s+3, and the event list is round 2's.
    unit tests at K=4, against 28.
 
 ## Register state (12-12)
-- SWEEP-6 (release cee12a7c, source 13c2c8b7) merged as a66ce6a5, SCOPED
-  PASS 26/31, pushed.
-- PI rev 31: the PI-15 response (M0 at COMB). WA rev 146 closed PI-15:
-  "Phase 2: go", with the partition and its 7 items per module (see 1).
-- PI rev 32: PI-16 (partition). WA rev 148 re:PI-16 (row .402600 in the
-  WA tab, c7e32865-f040): Q1-Q11. PI rev 33: the R2 correction, Q1, Q2. WA rev 149: option A
-  (provisional), Q12-Q15. PI rev 34: Q4-Q7 and Q12-Q15.
+- SWEEP-7 (SW rev 25, release d9f2993b, source 4d27eadc: Yosys 0.71 and
+  read_slang) merged in main as f33d18c4; tools/setup-toolchain.sh run
+  after it (it builds Yosys and sby from source, ~1 h).
+- a9785133 (R10 in the model) SCOPED PASS 11/31, pushed.
+- PI rev 39: re:PI-18 (WA's (i)-(iii)); rev 40: PI-19 (Needs TI: params
+  CCV_RAU_MIG_SKEW, the two ORDER_SLACKs, CCV_RAU_MIG_MAX 4,
+  CCV_PCA_RESTORE_QUEUE 3 with QUEUE+1 == MIG_MAX). Notices sent.
 - Never TaskStop a bg-run.sh task: it kills the detached job too.
 - Pings Fri 12-11: all 16 ponged ok. Next Friday: ping again.
-- PI rev 35: re:PI-16 (all checks, Q3/Q9/Q15); PI rev 36: PI-17 (Needs
-  RI). Notices sent to WA and RI.
-- Branch tip 958e5a34 (pushed).
 - Bookmarks: Conventions 24, AR 508, OA 634, IS 216, TI 771, OI 545, CP 169,
-  MA 500, MI 206, DI 223, DA 142, WA 151, RA 213, RI 137, WI 93, PI 37,
-  SW 21, IN 17.
+  MA 500, MI 206, DI 223, DA 142, WA 160, RA 213, RI 137, WI 93, PI 40,
+  SW 25, IN 17.
