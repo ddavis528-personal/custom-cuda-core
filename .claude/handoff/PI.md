@@ -160,23 +160,21 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-0. PUSH BLOCKED on PI-21 (PI rev 42, Needs RI; notice sent): rcu_ls's
-   idle-R control (RI's test/rcu/run-lockstep.sh, f3381499) is NOT CAUGHT
-   under PCA's current model at K=4 (R holds RW max 3; stub 4); K=3 at
-   demote 100 trips both. Gate on a23c8386 (log
-   ~/ccv-logs/verify-a23c8386-20261212-1021.log) failed only there; every
-   other section passed (cg 3897 s, ngd 1410 s). Once RI's retune is in
-   a SWEEP (or RI's branch is named in one), merge it and re-run
-   gate-push. Never edit RI's script. RI answered (RI rev 139, re:PI-17):
-   45001c18 retunes the control (swap demoted at 40, K=3; caught under
-   stub, model and model+R5), 6d56ba07 fixes RCU's kill landing for our
-   958e5a34 (atomkill_kill), dbbe4c35 kill-k-stop rides both kill runs; on
-   ccr-888218a3-20cauz. RI-105 (RI rev 140): landed, dbbe4c35 SCOPED PASS
-   33/33. Merge it via the SWEEP that carries it (never RI's branch
-   directly), re-gate, close PI-21, then turn R5 on. FYI from RI:
-   coremark128's dcu-park-ce-unmerged-kept went uncaught on RI+958e5a34
-   (DI's control; our own gate's kernel section passed). Unpushed: 300764bf, 67b7c4e8,
-   c920f09d, ae470884, a23c8386 (+ the SWEEP-7 merge f33d18c4).
+0. PUSH BLOCKED on PI-22 (PI rev 44, Needs RI; notice sent). Pushed
+   2d9ae016 (SCOPED PASS 33/33; RI's dbbe4c35 merged directly at Daniel's
+   word, "if RI has a critical fix for you, merge it directly"). PI-21
+   closed, PI-20 posted (IN answered IN-36: pca_rtl section and mapping
+   once IN merges 2d9ae016; free reset in the harness). Unpushed:
+   a82b55db (R5 on by default; CCV_PCA_R5=0 off; 3 tests retimed to read
+   at cmd+1) and 5108f7ae (IN-36: rst_n free, low cycles 0-1, chformal
+   -skip 2, leads from 4; 9 proofs, all controls caught). Units 55/55,
+   stats 48 runs, kernels, run-rtl, skel PASS. Blocker: rcu_ls control
+   kill-k-stop NOT CAUGHT: with R5 the model twin is IDENTICAL, the stub
+   twin diverges on EVENTS ("EVENTS DIVERGE at cycle 1575") but RI's
+   script greps only "DIVERGES". Asked RI to count both. When RI lands
+   it, merge RI's fix directly (Daniel's word covers it), re-run
+   tools/check-skel.sh, check-kernel.sh, test/rcu/run-lockstep.sh, then
+   gate-push.
 1. pca_div (WA's (C), rev 157; WA-36 withdrawn): rtl/pca/pca_div.sv with
    test/pca/{div_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh, fv_div.sv,
    run-formal.sh}; docs/pca-rtl-partition.md "As built". run-rtl: random
