@@ -115,6 +115,7 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
 | PF-59 | w8 to w32 stream bandwidth since k4 | MIU model, OOE | cause found (OI-310): MIU's safe beat, on by default since 95bba6209 though early retirement is undecided; CCV_MIU_SAFE=0 gives 12.18 / 12.29 built and 14.49 / 14.93 light at w16/w32, about 54% above the default; opt-in until Daniel picks early retirement, agreed by MA rev 384 and OA 606 (MI-118's OOE cancel is fixed; MI-120 and MA rev 387 put the whole cost on OA 528's sparing of safe loads through a demotion's discard, each holding RAU's spill one DRAM latency; AR 495 endorses MA's (P), sparing only loads OOE retired, for OA to design and price); closes when MI's default flips; DA 139 stands (its inputs ran beat off) |
 | PF-60 | DCU late answers: a bounded park in place of holding the bank | DCU, MIU | decided (MA-67, AR 499-501, DI-125): park 32, fill age 4; coremark128 +0.10% against park 0 (16,565 vs 16,548); S1 0.00% (MI-137: 15,596 cycles in every arm; DI-126: the 71 kernels at W_f 4 park nothing, 0 CHECKs) |
 | PF-61 | A barrier arrival's release: a fence that waits only for the CTA's own stores, at their bank | MIU, DCU, OOE | open, not priced: the full-drain fence costs barrier kernels +0.66% to +2.55%, S1 +0.00% (MA-68 (5)); Daniel accepted it and asked for this entry (IS re:AR-505, O-95); MA prices the cheaper fence when asked |
+| PF-62 | A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning | MIU, DCU, MLC, CRU | open, not priced: Daniel asked for it (DA, 2026-12-12); MA prices it (AR 509) |
 
 ## Entries
 
@@ -2378,3 +2379,39 @@ CCV_DCU_WAYS=8`, as AR rev 360's runs) at 4e3dda64 (before) and 77f7849e
   report goes to TI as a row. One entry, settled by AR at SWEEP-5 from AR's
   (eada030ef) and IS's (55df51f08) drafts.
 
+### PF-62 A hardware prefetcher for MIU/DCU, with software-configurable knobs for post-silicon tuning
+
+- **Origin.** Asked whether the MIU spec has any prefetch, AR found none:
+  the ISA has no prefetch instruction (IS-11, 2026-10-19, which also
+  withdrew the prefetch `mem_op` code), and no MIU, DCU or MLC tab has a
+  hardware prefetcher. Latency is hidden only by warp multithreading and
+  OOE's out-of-order issue. Daniel: "open the PF entry and ask MA to price
+  it. We would want to include software configurable knobs for post-si
+  tuning" (DA, 2026-12-12; AR 509).
+- **Now:** no prefetch. A stream pays the full latency per line, bounded by
+  the in-flight memops PF-55 sized. The full A1 gate (DA rev 142) costs
+  TI's stream kernel +8.6% at `CCV_TB_LATENCY` 300 and +10.8% at 1000
+  (MI-181/183): the access pattern a stream or stride prefetcher covers.
+- **Alternative:** a hardware prefetcher (next-line, per-warp stride, or a
+  stream detector; MA picks where it sits, MIU's AGU side or DCU's miss
+  side) whose behaviour is set by knobs software writes after silicon. The
+  knobs are a requirement, not an option: at least enable per prefetcher,
+  degree and distance, the training and confidence thresholds, and a
+  throttle on MLC bandwidth or on measured accuracy. Their reset values are
+  the defaults the pricing picks.
+- **What it costs:** the detector and its table, prefetch requests sharing
+  MIU's and DCU's queues and MLC's bandwidth with demand misses (pollution
+  and queue pressure on S1 and coremark), the knob registers and their
+  reach. Today only CRU drives a config channel (`ccv_cru_rau_cfg`), so a
+  knob set written by software needs a CRU config channel to MIU and/or
+  DCU (a schema row for TI), a CSR range (IS's, if software names it), and
+  counters to tune with (issued, useful, late, dropped). Each knob's
+  register sits on flops, its fanout inside the 25 NGD rules.
+- **Signal:** the stream kernels (stream, streamw16/w32) at
+  `CCV_TB_LATENCY` 20, 300 and 1000, gemv-128, coremark128 and S1, each
+  with the prefetcher off (must match today exactly), at its default, and
+  at the knob settings that bracket it. S1 at the default against Daniel's
+  bar (DA 114/115: up to 0.2% stays with the architect).
+- **Status:** open, not priced. MA prices it (AR 509): the design point,
+  the knob list with reset values, the gain and the S1 cost, the state, and
+  the rows it needs from TI (channel) and IS (CSRs).

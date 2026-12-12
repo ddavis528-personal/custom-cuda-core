@@ -114,8 +114,8 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-11): AR 508, TI 766, OA 634, OI 545,
-  IS 216, RA 213, RI 136, CP 169, MA 500, DA 142, Conventions 24, MI 206,
+- **Bookmarks** (revs read through, 12-11): AR 509, TI 766, OA 634, OI 545,
+  IS 216, RA 213, RI 136, CP 169, MA 500, DA 143, Conventions 24, MI 206,
   DI 223, WA 136, WI 93, PI 28, SW 20, IN 18 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
@@ -154,6 +154,12 @@ Credit rules (TI-49):
   agent, IN (TI-761); not in AR's ping list until it is in the roster.
   Routing (TI-764, Daniel's split): gate, lint, formal, sweep and CI asks go
   to IN as rows; interface changes stay rows for TI.
+- **PF-62 / AR 509 (open, MA rung 12-12):** Daniel asked for a hardware
+  prefetcher entry with software-configurable knobs for post-si tuning (DA
+  rev 143 quotes him). MA prices it: design point, knobs and resets, reach
+  (a CRU config channel to MIU/DCU is a TI row; CSRs IS's), price on
+  stream/streamw16/w32 at latency 20/300/1000, gemv-128, cm128, S1. AR
+  writes the CRU spec side once MA picks.
 - **SWEEP-5 merged (last SWEEP-n merged: 5).** Source 7c186691 (release
   f3e630e4), merged 12-11 as 47efc2582; the one conflict was PF-61 in
   docs/perf-register.md, settled to ONE entry (IS's cost data, AR's acquire
