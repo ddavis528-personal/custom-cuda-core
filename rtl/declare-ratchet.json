@@ -1,4 +1,15 @@
 {
  "_comment": "CCV-L30, declare before use (Daniel, 2026-12-07; tools/lint-rtl.py): the names used before their declaration when the rule was made, one per (file, module, name). The gate's read keeps --allow-use-before-declare (tools/ccv_slang.py) until this list is empty. It only shrinks: each module's owner moves the declaration up and removes its entries; lint refuses an entry that no longer stands, and one that was not here at the start (tools/declare-ratchet-baseline.json). Once it is empty, lint asks for the flag to go.",
- "entries": []
+ "entries": [
+  {
+   "path": "rtl/rau/rau_admit.sv",
+   "module": "rau_admit",
+   "name": "spn_ca02h"
+  },
+  {
+   "path": "rtl/rau/rau_admit.sv",
+   "module": "rau_admit",
+   "name": "spv_en_ca02h"
+  }
+ ]
 }

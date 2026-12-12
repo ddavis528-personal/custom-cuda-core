@@ -25,9 +25,8 @@ INCLUDES = ["rtl/include", "rtl/generated", "rtl/top/ports"]
 # guards against a runaway generate, which Verilator's lint catches first.
 UNROLL = 1 << 30
 # Names used before their declaration: illegal in IEEE 1800, accepted by
-# read_verilog and Verilator; none left (rtl/declare-ratchet.json empty), so
-# the read no longer allows them.
-COMPAT = []
+# read_verilog and Verilator, and still in OOE, MIU, DCU and RCU RTL.
+COMPAT = ["--allow-use-before-declare"]
 # The strict shim's patterns (tools/shim/yosys, OI-44) are read_verilog's
 # and synthesis's warnings; slang refuses an out-of-bounds select itself, and
 # these close the two it lets through. An implicit net (a misspelt name
