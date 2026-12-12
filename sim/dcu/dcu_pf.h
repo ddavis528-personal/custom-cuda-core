@@ -51,6 +51,7 @@ struct PfConfig {
   bool train_st = false;     ///< CCV_DCU_PF_TRAIN_ST: a store miss trains a stream
   bool insert_lru = true;    ///< CCV_DCU_PF_INSERT=lru|mru: a prefetch fill's PLRU position
   bool throttle = true;      ///< CCV_DCU_PF_THROTTLE
+  unsigned expand = 0;       ///< CCV_DCU_PF_EXPAND: 0 queues a trigger's candidates at once; n > 0 moves n a cycle into the bank queues (the RTL sequencer, DI-204 (3))
   unsigned epoch = 4096;     ///< CCV_DCU_PF_EPOCH, cycles
   unsigned acc_lo = 25, acc_hi = 75;   ///< CCV_DCU_PF_ACC_LO / _HI, percent
 };
@@ -90,12 +91,19 @@ public:
   }
   void pop(unsigned b) { q_[b].pop_front(); }
   bool queued() const {
+    if (!seq_.empty()) return true;
     for (const auto &q : q_)
       if (!q.empty()) return true;
     return false;
   }
   /// Once a cycle: the throttle's epoch.
   void tick(uint64_t now) {
+    // The sequencer (expand > 0): candidates enter their bank queues
+    // `expand` a cycle, oldest trigger first.
+    for (unsigned k = 0; k != c_.expand && !seq_.empty(); ++k) {
+      pushBank(seq_.front().first, seq_.front().second);
+      seq_.pop_front();
+    }
     if (!c_.throttle || !c_.epoch || now % c_.epoch) return;
     if (ep_issued_) {
       const uint64_t acc = 100 * ep_useful_ / ep_issued_;
@@ -118,6 +126,7 @@ private:
   std::vector<std::deque<uint64_t>> q_;
   unsigned cur_degree_;
   std::vector<Stream> st_;
+  std::deque<std::pair<uint64_t, unsigned>> seq_;   ///< expand > 0: candidates (PA, bank) not yet queued
   Counters n_;
   uint64_t ep_useful_ = 0, ep_issued_ = 0, tick_ = 0;
 
@@ -125,7 +134,11 @@ private:
 
   template <class BankOf> void push(uint64_t li, BankOf bank_of) {
     const uint64_t pa = li * lb_;
-    auto &q = q_[bank_of(pa)];
+    if (c_.expand) seq_.emplace_back(pa, bank_of(pa));
+    else pushBank(pa, bank_of(pa));
+  }
+  void pushBank(uint64_t pa, unsigned b) {
+    auto &q = q_[b];
     if (std::find(q.begin(), q.end(), pa) != q.end()) return;
     if (q.size() >= c_.queue) {
       ++n_.dropped;
