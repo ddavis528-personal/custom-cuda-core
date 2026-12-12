@@ -51,6 +51,7 @@ struct PfConfig {
   bool train_st = false;     ///< CCV_DCU_PF_TRAIN_ST: a store miss trains a stream
   bool insert_lru = true;    ///< CCV_DCU_PF_INSERT=lru|mru: a prefetch fill's PLRU position
   bool throttle = true;      ///< CCV_DCU_PF_THROTTLE
+  unsigned trig_delay = 0;   ///< CCV_DCU_PF_TRIG_DELAY: with expand > 0, a trigger's candidates may move into the bank queues only this many cycles after its train (the RTL's table and sequencer stages, DI-209/210)
   unsigned expand = 0;       ///< CCV_DCU_PF_EXPAND: 0 queues a trigger's candidates at once; n > 0 moves n a cycle into the bank queues (the RTL sequencer, DI-204 (3))
   unsigned epoch = 4096;     ///< CCV_DCU_PF_EPOCH, cycles
   unsigned acc_lo = 25, acc_hi = 75;   ///< CCV_DCU_PF_ACC_LO / _HI, percent
@@ -109,8 +110,8 @@ public:
   void tick(uint64_t now) {
     // The sequencer (expand > 0): candidates enter their bank queues
     // `expand` a cycle, oldest trigger first.
-    for (unsigned k = 0; k != c_.expand && !seq_.empty(); ++k) {
-      pushBank(seq_.front().first, seq_.front().second);
+    for (unsigned k = 0; k != c_.expand && !seq_.empty() && seq_.front().ready <= now; ++k) {
+      pushBank(seq_.front().pa, seq_.front().bank);
       seq_.pop_front();
     }
     if (!c_.throttle || !c_.epoch || now % c_.epoch) return;
@@ -135,7 +136,9 @@ private:
   std::vector<std::deque<uint64_t>> q_;
   unsigned cur_degree_;
   std::vector<Stream> st_;
-  std::deque<std::pair<uint64_t, unsigned>> seq_;   ///< expand > 0: candidates (PA, bank) not yet queued
+  struct Cand { uint64_t pa; unsigned bank; uint64_t ready; };
+  std::deque<Cand> seq_;   ///< expand > 0: candidates not yet queued, each with the cycle it may move
+  uint64_t tnow_ = 0;      ///< the cycle of the train in progress
   Counters n_;
   uint64_t ep_useful_ = 0, ep_issued_ = 0, tick_ = 0;
 
@@ -143,7 +146,7 @@ private:
 
   template <class BankOf> void push(uint64_t li, BankOf bank_of) {
     const uint64_t pa = li * lb_;
-    if (c_.expand) seq_.emplace_back(pa, bank_of(pa));
+    if (c_.expand) seq_.push_back(Cand{pa, bank_of(pa), tnow_ + c_.trig_delay});
     else pushBank(pa, bank_of(pa));
   }
   void pushBank(uint64_t pa, unsigned b) {
@@ -157,7 +160,7 @@ private:
   }
 
   template <class BankOf> void train(uint64_t now, uint64_t pa, BankOf bank_of, bool use) {
-    (void)now;
+    tnow_ = now;
     const uint64_t li = pa / lb_, pg = pageOf(li);
     const int smax = int(c_.next_line ? 1 : c_.stride_max);
     Stream *s = nullptr;
