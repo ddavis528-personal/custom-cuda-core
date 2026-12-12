@@ -14,7 +14,7 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Previous gate's other reds: miu_pass NGD 25.1 (MI; not capped in ratchet: may still be red),
    rau_admit (should be capped now), coremark128 CE (TI-781 should settle). If red outside OOE:
    attribute (MI for miu_pass) and raise a row; gate-wait with tail -6 in background.
-1a. pf55 gate cb6080bd0 RED (logic depth only): miu_pass NGD-1 25.1 = MI's e430edc61 (A1 gate; on
+1a. pf55 gate cb6080bd0 RED (logic depth only): miu_pass 25.1 -> MI FIXED in 86a66d777 (24.7; MI-191, gating on ccr-58815650, merge when pushed); was e430edc61 (on
    origin/ccr-58815650-0ch1hh) -> row to MI; rau_admit NGD-1 26.1 = probably MY cd35ede5c decl
    reorder (CCV-L30) -> test: revert the reorder + restore spn/spv_en declare-ratchet entries,
    check-ngd --unit rau_admit in wt-pf55. Then gate-push again (after SWEEP-7 merge).
@@ -87,5 +87,5 @@ gate-push + gate-wait; `python3 tools/setup-session-home.py --check`; pings Frid
 Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok.
 
 ## Register bookmarks
-OA 646, TI 766, AR 508, MA 500, DA 142, RA 213, MI 206, DI 223, WA 136, OI 558, WI 93, RI 136,
+OA 646, TI 766, AR 508, MA 500, DA 142, RA 213, MI 215, DI 223, WA 136, OI 558, WI 93, RI 136,
 SW 25, IN 20, PI 28 (IN tab a6dde2ca-33a6).
