@@ -21,7 +21,9 @@
 // train (train_st off): a prefetched line a store then needs costs an
 // ownership round trip. A demand merging into a prefetch still queued for
 // MLC lifts it to the miss queue (promote). The defaults are MA's price
-// (MA rev 520): S1 -1.38%, stream -36/-61/-57% at TB latency 20/300/1000.
+// (MA revs 520, 523): S1 -1.38%, stream -36/-65/-69% at TB latency
+// 20/300/1000. A bank's cap is min(inflight, its ids - reserve - its
+// demand misses): at the defaults the reserve binds.
 #ifndef CCV_DCU_PF_H
 #define CCV_DCU_PF_H
 
