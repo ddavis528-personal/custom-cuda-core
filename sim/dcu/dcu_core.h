@@ -261,7 +261,8 @@ struct Config {
   /// CCV_DCU_PF_TRAIN_RATE / _FIFO (DI, the RTL's form to price): 0 trains
   /// at once, as MA's model does; N trains at most N a cycle, each from a
   /// flopped copy pf_train_lat cycles late (MA-70 (5): 1), through a FIFO
-  /// of pf_train_fifo events whose newest is dropped when full.
+  /// of pf_train_fifo events whose newest is dropped when full; FIFO 0 is
+  /// the RTL's intake, one slot per bank, drained round robin.
   unsigned pf_train_rate = 0;
   unsigned pf_train_lat = 1;
   unsigned pf_train_fifo = 8;
@@ -630,6 +631,7 @@ private:
   void pfRestart();          ///< a config write: a new table and queues, counts kept
   struct PfTrain { uint64_t t, pa; bool use, late; };
   std::deque<PfTrain> pf_tq_;   ///< trains waiting (pf_train_rate)
+  unsigned pf_trr_ = 0;         ///< FIFO 0: the bank last trained (round robin)
   void pfTrain(uint64_t pa, bool use, bool late);
   void pfTrainDrain();
   std::set<unsigned> free_ids_;

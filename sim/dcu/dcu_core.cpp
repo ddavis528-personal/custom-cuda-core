@@ -3278,7 +3278,13 @@ void Core::pfTrain(uint64_t pa, bool use, bool late) {
     else pf_->onMiss(now_, pa, bk);
     return;
   }
-  if (pf_tq_.size() >= c_.pf_train_fifo) {
+  // FIFO 0: the RTL's intake, one slot per bank, a new event dropped while
+  // its bank's slot is held; the drain picks round robin from the bank
+  // after the last one trained.
+  const bool full = c_.pf_train_fifo
+      ? pf_tq_.size() >= c_.pf_train_fifo
+      : std::any_of(pf_tq_.begin(), pf_tq_.end(), [&](const PfTrain &x) { return bankOf(x.pa) == bankOf(pa); });
+  if (full) {
     h_.hit(use ? "dcu_pf_train_drop_use" : "dcu_pf_train_drop_miss");
     return;
   }
@@ -3290,9 +3296,22 @@ void Core::pfTrainDrain() {
   auto bk = [this](uint64_t a) { return bankOf(a); };
   if (!c_.pf_train_rate) return;
   h_.peak("dcu_pf_train_q_max", pf_tq_.size());
-  for (unsigned k = 0; k != c_.pf_train_rate && !pf_tq_.empty() && pf_tq_.front().t + c_.pf_train_lat <= now_; ++k) {
-    const PfTrain x = pf_tq_.front();
-    pf_tq_.pop_front();
+  for (unsigned k = 0; k != c_.pf_train_rate && !pf_tq_.empty(); ++k) {
+    auto it = pf_tq_.begin();
+    if (!c_.pf_train_fifo) {   // round robin over the banks' slots
+      unsigned best = ~0u;
+      for (auto i = pf_tq_.begin(); i != pf_tq_.end(); ++i) {
+        if (i->t + c_.pf_train_lat > now_) continue;
+        const unsigned d = (bankOf(i->pa) + c_.banks - pf_trr_ - 1) % c_.banks;
+        if (d < best) best = d, it = i;
+      }
+      if (best == ~0u) break;
+      pf_trr_ = bankOf(it->pa);
+    } else if (it->t + c_.pf_train_lat > now_) {
+      break;
+    }
+    const PfTrain x = *it;
+    pf_tq_.erase(it);
     if (x.use) pf_->onUse(now_, x.pa, x.late, bk);
     else pf_->onMiss(now_, x.pa, bk);
   }
