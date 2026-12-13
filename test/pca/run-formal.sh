@@ -38,7 +38,8 @@
 # 2-bit epoch, and 2 or more SECDED slices. The bench asserts every params
 # require that names a shrunk parameter, and every report names its
 # parameter set. It runs PDR, else BMC to 56 cycles (M4), at 900 s a proof
-# (M8). Logic whose behavior depends on a count (pickers, encoders,
+# (M8); prove() tries k-induction first, whose base is that BMC, so a
+# proof it closes is unbounded too. Logic whose behavior depends on a count (pickers, encoders,
 # counters, pointers, wrap) also gets a full-parameter BMC of 56 cycles or
 # more, or the report names the sim bin that covers it.
 #
@@ -73,7 +74,7 @@ fi
 rm -rf "$B" && mkdir -p "$B"
 
 # The modules proved here; any other in rtl/pca/ fails the job.
-PROVED="pca_div"
+PROVED="pca_div pca_eng"
 for f in rtl/pca/*.sv; do
   m=$(basename "$f" .sv)
   case " $PROVED " in *" $m "*) ;; *) say "$m" "FAIL -- no proofs written"; fail=1 ;; esac
@@ -81,7 +82,7 @@ done
 
 # prove NAME TOP "DEFINES" TARGET FILES...
 #   TARGET "all" keeps every assertion, else only those ending in TARGET.
-#   Prints "proved", "cex <frame>" or "error".
+#   Prints "proved <how>", "cex <frame>" or "error".
 prove() {
   local name=$1 top=$2 defs=$3 target=$4; shift 4
   local d="$B/$name" keep="" rd="" x f
@@ -125,15 +126,25 @@ select -assert-min 1 t:\$_AND_ t:\$_NOT_
 write_aiger -I -B -zinit -no-startoffset $d/m.aig
 YS
   if ! yosys -q "$d/m.ys" >"$d/yosys.log" 2>&1; then echo error; return; fi
+  # k-induction first: the step on every assertion at once (ind, up to 8
+  # frames), its base by BMC to 56 cycles from the reset (M4). Sound only
+  # together; either alone proves nothing. A step it cannot close goes to
+  # PDR, which also finds the counterexample of a control.
+  if timeout 120 yosys-abc -c "read_aiger $d/m.aig; fold; orpos; strash; ind -F 8" >"$d/ind.log" 2>&1 \
+     && grep -q "Networks are equivalent" "$d/ind.log"; then
+    timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; bmc3 -F 56" >"$d/bmc.log" 2>&1
+    if grep -q "No output asserted in 56 frames" "$d/bmc.log"; then echo "proved k-induction"; return
+    elif f=$(grep -oE "asserted in frame [0-9]+" "$d/bmc.log"); then echo "cex ${f##* }"; return; fi
+  fi
   timeout 900 yosys-abc -c "read_aiger $d/m.aig; fold; strash; pdr" >"$d/abc.log" 2>&1
-  if grep -q "Property proved" "$d/abc.log"; then echo proved
+  if grep -q "Property proved" "$d/abc.log"; then echo "proved PDR"
   elif f=$(grep -oE "asserted in frame [0-9]+" "$d/abc.log"); then echo "cex ${f##* }"
   # A property synthesis folds to a constant leaves no latch: PDR calls it
   # undecided, and the combinational check decides it.
   elif grep -q "Property UNDECIDED" "$d/abc.log" \
        && timeout 300 yosys-abc -c "read_aiger $d/m.aig; fold; strash; dprove" >"$d/abc-comb.log" 2>&1 \
        && grep -q "network has no latches" "$d/abc-comb.log" \
-       && grep -q "^UNSATISFIABLE" "$d/abc-comb.log"; then echo proved
+       && grep -q "^UNSATISFIABLE" "$d/abc-comb.log"; then echo "proved combinational"
   else echo error; fi
 }
 
@@ -145,7 +156,7 @@ YS
 DIV=("$R/test/pca/fv_div.sv" "$R/rtl/common/ccv_common_cr_dst.sv" "$R/rtl/pca/pca_div.sv")
 proof() {     # name, target: must prove
   local r; r=$(prove "div_$1" fv_div "" "$2" "${DIV[@]}")
-  if [ "$r" = proved ]; then say "pca_div $1" proved; else say "pca_div $1" "FAIL -- $r ($B/div_$1)"; fail=1; fi
+  if [ "${r%% *}" = proved ]; then say "pca_div $1" "$r"; else say "pca_div $1" "FAIL -- $r ($B/div_$1)"; fail=1; fi
 }
 control() {   # name, defines, target: must fail with a counterexample
   local r; r=$(prove "div_$1" fv_div "$2" "$3" "${DIV[@]}")
@@ -165,8 +176,36 @@ control no_e14 FV_NO_E14 div_e14
 for t in reach_write reach_drop reach_write_with_cmd reach_div_in_killed reach_dead_reopened; do
   control "$t" FV_REACH "$t"
 done
+
+# pca_eng, step 1 (the demotion's write side; test/pca/fv_eng.sv), the same
+# way: free reset, every flop anywhere; 4 warps (FV_WARPS, AR 494), every
+# other parameter full.
+ENG=("$R/test/pca/fv_eng.sv" "$R/rtl/common/ccv_common_cr_dst.sv" "$R/rtl/common/ccv_common_secded_enc.sv"
+     "$R/rtl/pca/pca_eng.sv")
+eproof() {    # name, target: must prove
+  local r; r=$(prove "eng_$1" fv_eng "" "$2" "${ENG[@]}")
+  if [ "${r%% *}" = proved ]; then say "pca_eng $1" "$r"; else say "pca_eng $1" "FAIL -- $r ($B/eng_$1)"; fail=1; fi
+}
+econtrol() {  # name, defines, target: must fail with a counterexample
+  local r; r=$(prove "eng_$1" fv_eng "$2" "$3" "${ENG[@]}")
+  case "$r" in
+    cex*) say "pca_eng control $1" "caught ($3, frame ${r#cex })" ;;
+    *)    say "pca_eng control $1" "NOT CAUGHT -- $r ($B/eng_$1)"; fail=1 ;;
+  esac
+}
+# Its properties hold only together, with the harness's helpers (h_*): one
+# alone is not inductive, so every assertion is proved at once.
+eproof all all
+econtrol no_busy CCV_MUT_ENG_NO_BUSY eng_bank_rest
+econtrol q2_late CCV_MUT_ENG_Q2_LATE write_exact
+econtrol credit_at_land CCV_MUT_ENG_CREDIT_AT_LAND credit_exact
+for t in reach_write reach_write_q2 reach_with_cmd reach_bank_wait reach_full reach_row16; do
+  econtrol "$t" FV_REACH "$t"
+done
+
 if [ "$fail" = 0 ]; then
-  echo "check-pca-formal: pca_div proved (9 properties, PDR, full parameters); 3 controls and 5 witnesses fail as they must"
+  echo "check-pca-formal: pca_div proved (9 properties, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
+       "pca_eng step 1 proved (4 properties with pca_eng's and its credit sender's assertions and 7 helpers, together, k-induction, 4 warps); 3 controls and 6 witnesses fail as they must"
 else
   echo "check-pca-formal: FAIL"
 fi
