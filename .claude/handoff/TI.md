@@ -138,15 +138,16 @@ background `while pgrep` wait.
       Left: zero-CTA grid and two accepted
       grids (need the multi-grid harness, WI-40); spinwarp DEMOTE=off hits
       the cap (spinwarp not in test/kernels yet).
-2. Tasks 68, 73, 123 (RI-85 (16)): re-check against the models first.
-3. Owed to owners (no kernel reaches them; ask, don't build):
-   - due-epoch-lost (OA 460): caught on none of 73 kernels under MLC
-     demotion; OI's recipe needed, or it stays in OOE's unit bench.
-   - pc_kept_restore (OA 469): no kernel reaches it; pc-kept-lost is
-     unit-bench only (ooe_test.cpp:2775).
-   - store-answer-before-merge: closed, dcu_test is its home (DI-202).
-4. RTL, verify before starting: AR 371 SPM banks; AR 392 PT base CSR
-   (Q-50); AR 393; OI-187. Low: RA re:RI-46 (3) SFU kill variant; RA 148.
+2. IN-43 (CCV-L31, Daniel): when 76fbb8098 arrives with the next SWEEP,
+   run tools/split-decl-init.py on TI's files (rtl/clk, common, if, macro,
+   phys, include; test/common, macro, ctech, smoke), fix the three wires in
+   rtl/include/ccv_assert.svh's macros (lines ~279, 303, 328) by hand, drop
+   TI's 150 entries from rtl/v95-ratchet.json, gate-push.
+3. Blocked, TI-793: AR 392 PT-base CSR waits on a CSR map (Q-47);
+   RI-85 (20) gated SV wake-lead run needs a wake-aware shim or an RTL
+   neighbour (asked RA/RI); AR 371's RF instantiation waits on SPM RTL.
+   Done: AR 393 REWIND text, RI-85 (16) pca-row-order (6ab2c74b), OI-187.
+   Low: RA re:RI-46 (3) SFU kill variant; RA 148.
 Dropped as done: task 55 (76bf7689), task 66 launch half (76bf7689),
 task 69 (ue_second_answer, ue-close-first in check-kernel), dcu-drop-*
 controls, MI-11 line, AR 370 ccv_common_err, task 28 RAS wrapper (macros
