@@ -114,9 +114,9 @@ Credit rules (TI-49):
   | MI | c1311541-4219 |
   | DI | 1ea5d5b3-6e9c |
 
-- **Bookmarks** (revs read through, 12-12 sweep): AR 513, TI 774, OA 648,
-  OI 559, IS 217, RA 213, RI 138, CP 169, MA 534, DA 144, Conventions 24,
-  MI 215, DI 244, WA 161, WI 111, PI 40, SW 25, IN 25 (IN tab node a6dde2ca-33a6;
+- **Bookmarks** (revs read through, 12-13 sweep): AR 513, TI 784, OA 663,
+  OI 576, IS 217, RA 214, RI 143, CP 169, MA 550, DA 144, Conventions 24,
+  MI 221, DI 271, WA 166, WI 117, PI 48, SW 26, IN 37 (IN tab node a6dde2ca-33a6;
   IN is session_01QPk2jw3NtEVZmPabxMgFrF, roster entry still null) (WA tab node c7e32865-f040, made by AR 11-30)
   (full sweep read 12-02: nothing for AR, no dispute of AR 486-496. Watch:
   MI-119/124 make the safe beat opt-in (closes PF-59 once on the branch);
@@ -154,6 +154,18 @@ Credit rules (TI-49):
   agent, IN (TI-761); not in AR's ping list until it is in the roster.
   Routing (TI-764, Daniel's split): gate, lint, formal, sweep and CI asks go
   to IN as rows; interface changes stay rows for TI.
+- **12-13 sweep: nothing for AR; no SWEEP-8.** PI (rev 41) calls AR 513
+  moot (pca_div final on (C)). PF-62: DI-203 flipped the model default on
+  with reset EN 1 (e70523520); MA ruled the RTL-form defaults (TRIG_DELAY
+  13, SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3; MA 543-550); dcu_pf_st RTL is
+  built, DI's push waits on DI-223 (PI's fix) and DI-219's S1 re-run. Move
+  PF-62 to adopted when DI's RTL commit reaches a SWEEP. MA rev 538: DCU
+  stops reading CCV_DCU_PF* once CRU writes them (CCV_DCU_PF_ENV 0).
+  **Pending on SWEEP-8:** IN-35 (at the first sweep after a SWEEP-n carries
+  f60e924bb, tier this handoff per .claude/handoff/README.md; it is 97 KB)
+  and IN-38 (at the first sweep after a SWEEP-n row says the register route
+  runs, IN-37: delete trig_01V1WipqEXd8e7TAaWnKvQGu and answer IN in one
+  line). Both need Daniel's go-ahead before the trigger is deleted.
 - **MA-71 closed (MA rev 534; bookmark MA 534):** PF-62 signed off on the
   model, S1 -2.18%, gemv-128 +1.4% at 1000 (late prefetches, no mitigation
   taken). DI flips the model default; RTL is DI's next. PF-62 goes to
