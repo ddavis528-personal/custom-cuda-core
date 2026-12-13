@@ -740,14 +740,18 @@ module dcu_pf_st #(
       v15_q_cc15h <= v14_q_cc14h;
     end
   end
+  logic h14_en_cc13h;
+  assign h14_en_cc13h = v13_q_cc13h;
   always_ff @(posedge dcu_core_clk) begin
-    if (v13_q_cc13h) begin
+    if (h14_en_cc13h) begin
       te14_q_cc14h <= te13_q_cc13h;
       n14_q_cc14h  <= n13_q_cc13h;
     end
   end
+  logic h15_en_cc14h;
+  assign h15_en_cc14h = v14_q_cc14h;
   always_ff @(posedge dcu_core_clk) begin
-    if (v14_q_cc14h) begin
+    if (h15_en_cc14h) begin
       te15_q_cc15h <= te14_q_cc14h;
       n15_q_cc15h  <= n14_q_cc14h;
     end
