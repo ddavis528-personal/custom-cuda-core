@@ -2085,7 +2085,7 @@ module rau_ctx #(
   `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_bd, fv_oh0(bw1_ca02h) && (!bw1_ca02h[FVJ] || cbpx_ca02h[FVJ]) && (!bfnd_ca02h || bw1_ca02h != '0))
   `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_d0, fv_oh0(d0w1_ca02h) && (!d0w1_ca02h[FVJ] || (cd0_v_D_ca02h[FVJ] && !imd0_ca02h[FVJ])))
   `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_dm, dmd_ca02h ? (dmx_ca02h == (NW'(1) << dmid_ca02h) && dm_wp_ca02h == dmid_ca02h && dm_en_ca02h && (dmid_ca02h != WW'(FVJ) || fv_dmok)) : dmx_ca02h == '0)
-  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_pk, hpkd_ca02h ? (pick_ca02h == (NW'(1) << idpk_ca02h) && (idpk_ca02h != WW'(FVJ) || fv_pks[FVJ])) : pick_ca02h == '0)
+  `CCV_CONTRACT_AT(rau_core_clk, 1'b0, assume, fvl_pk, hpkd_ca02h ? (pick_ca02h == (NW'(1) << idpk_ca02h) && fv_pks[idpk_ca02h]) : pick_ca02h == '0)
 `endif
   // (B): the readers' exclusivity at context FVJ
   `CCV_ASSERT(fvb_cfp, !(cfp_v_D_ca02h[FVJ] && ifm_q_ca02h[FVJ]) || imfr_ca02h[FVJ])
@@ -2136,6 +2136,8 @@ endmodule
 //   in_kill_end      C5: kend only in the cycle a wait ends, not after a kv
 //   in_kend_gap      C5: no kend within two cycles of a kv (kend_min_gap)
 //   in_dead_sticky   C5: dead stays until reset
+//   in_kmask_held    C5: the mask holds through a wait and its kend, but in
+//                    the cycle after kv (rau_kill writes it on kv's edge)
 module rau_ctx_in_chk #(parameter int NW = 32, parameter int WW = 5) (
   input logic          clk,
   input logic          rst_n,
@@ -2159,18 +2161,19 @@ module rau_ctx_in_chk #(parameter int NW = 32, parameter int WW = 5) (
   input logic [NW-1:0] kmask_c_ca01h
 );
   logic          rst_q, dmv_q, rmv_q, drv_q, mdv_q, adv_q, kv_q, kv2_q, kwt_q, dd_q;
-  logic [NW-1:0] dmo_q, mdo_q, mdir_q, admm_q;
+  logic [NW-1:0] dmo_q, mdo_q, mdir_q, admm_q, kmq_q;
   always_ff @(posedge clk) begin
     rst_q <= !rst_n;
     if (rst_q) begin
       dmv_q <= 1'b0; rmv_q <= 1'b0; drv_q <= 1'b0; mdv_q <= 1'b0; adv_q <= 1'b0;
       kv_q <= 1'b0; kv2_q <= 1'b0; kwt_q <= 1'b0; dd_q <= 1'b0;
-      dmo_q <= '0; mdo_q <= '0; mdir_q <= '0; admm_q <= '0;
+      dmo_q <= '0; mdo_q <= '0; mdir_q <= '0; admm_q <= '0; kmq_q <= '0;
     end else begin
       dmv_q <= dmv_ca02h; rmv_q <= rmv_ca02h; drv_q <= drv_ca00h; mdv_q <= mdv_ca00h;
       admm_q <= adm_v_ca01h ? adm_m_ca01h : '0;
       adv_q <= adm_v_ca01h;
       kv_q <= kv_ca01h; kv2_q <= kv_q; kwt_q <= kwait_ca01h; dd_q <= dead_ca01h;
+      kmq_q <= kmask_c_ca01h;
       for (int c = 0; c < NW; c++) begin
         if (drv_q && drw_ca01h == WW'(c)) dmo_q[c] <= 1'b0;
         if (kend_ca01h && kmask_c_ca01h[c]) begin dmo_q[c] <= 1'b0; mdo_q[c] <= 1'b0; end
@@ -2194,6 +2197,7 @@ module rau_ctx_in_chk #(parameter int NW = 32, parameter int WW = 5) (
   `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kend_gap, !kend_ca01h || !(kv_q || kv2_q))
   `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_dead_sticky, !dd_q || dead_ca01h)
   `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h[J] == admm_q[J])
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kmask_held, !((kwait_ca01h || kend_ca01h) && !kv_q) || kmask_c_ca01h == kmq_q)
 `else
   `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_drained_owed, !drv_q || dmo_q[drw_ca01h])
   `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_migdone_owed, !mdv_q || (mdo_q[mdw_ca01h] && mdir_q[mdw_ca01h] == mdd_ca01h))
@@ -2203,6 +2207,7 @@ module rau_ctx_in_chk #(parameter int NW = 32, parameter int WW = 5) (
   `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kill_end, !kend_ca01h || (kwt_q && !kv_q))
   `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kend_gap, !kend_ca01h || !(kv_q || kv2_q))
   `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_dead_sticky, !dd_q || dead_ca01h)
+  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kmask_held, !((kwait_ca01h || kend_ca01h) && !kv_q) || kmask_c_ca01h == kmq_q)
 `endif
 endmodule
 `undef RAU_CTX_IN

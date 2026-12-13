@@ -1266,6 +1266,9 @@ struct World {
 #ifdef CCV_MUT_TB_DEAD_BLIP   // control for in_dead_sticky (C5): dead for one cycle
     if (!killing && !dead && p(1)) in.dead = true;
 #endif
+#ifdef CCV_MUT_TB_KMASK_DRIFT   // control for in_kmask_held (C5): the mask moves under a wait
+    if (in.kwait && !in.kv && p(20)) in.kmask ^= 1u << pick(kNW);
+#endif
 #ifdef CCV_MUT_TB_KEND_IDLE   // control for in_kill_end (C5): a kend with no wait
     if (!killing && !in.kv && !in.kwait && p(1)) in.kend = true;
 #endif

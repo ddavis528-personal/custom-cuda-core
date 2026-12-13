@@ -2030,4 +2030,34 @@ for _a, _b in (("  `CCV_ASSERT(kend_after_kill, !kend_ca01h || kq_q_ca02h)\n",
     assert s.count(_a) == 1, _a
     s = s.replace(_a, _b)
 
+# step 95: the (B) pick lemma holds for every pick, as fva_pk proves it: a
+# non-launch pick of another context out of the queue left d1oh empty, and
+# enc32 sent the rcu_mig to context 0
+_a = "(idpk_ca02h != WW'(FVJ) || fv_pks[FVJ])"
+assert s.count(_a) == 1, _a
+s = s.replace(_a, "fv_pks[idpk_ca02h]")
+
+# step 96: C5 in_kmask_held: rau_kill writes the mask on kv's edge only, so
+# through a wait and its end it equals last cycle's but in the cycle after kv
+# (the (B) harness's mask drifted under a wait, and kin with it)
+for _a, _b in (
+    ("  logic [NW-1:0] dmo_q, mdo_q, mdir_q, admm_q;\n",
+     "  logic [NW-1:0] dmo_q, mdo_q, mdir_q, admm_q, kmq_q;\n"),
+    ("      dmo_q <= '0; mdo_q <= '0; mdir_q <= '0; admm_q <= '0;\n",
+     "      dmo_q <= '0; mdo_q <= '0; mdir_q <= '0; admm_q <= '0; kmq_q <= '0;\n"),
+    ("kwt_q <= kwait_ca01h; dd_q <= dead_ca01h;\n",
+     "kwt_q <= kwait_ca01h; dd_q <= dead_ca01h;\n      kmq_q <= kmask_c_ca01h;\n"),
+    ("//   in_dead_sticky   C5: dead stays until reset\n",
+     "//   in_dead_sticky   C5: dead stays until reset\n"
+     "//   in_kmask_held    C5: the mask holds through a wait and its kend, but in\n"
+     "//                    the cycle after kv (rau_kill writes it on kv's edge)\n"),
+    ("  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h[J] == admm_q[J])\n",
+     "  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_admit_held, !adv_q || adm_m_ca01h[J] == admm_q[J])\n"
+     "  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kmask_held, !((kwait_ca01h || kend_ca01h) && !kv_q) || kmask_c_ca01h == kmq_q)\n"),
+    ("  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_dead_sticky, !dd_q || dead_ca01h)\n`endif\n",
+     "  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_dead_sticky, !dd_q || dead_ca01h)\n"
+     "  `CCV_CONTRACT_AT(clk, chk_off, `RAU_CTX_IN, in_kmask_held, !((kwait_ca01h || kend_ca01h) && !kv_q) || kmask_c_ca01h == kmq_q)\n`endif\n")):
+    assert s.count(_a) == 1, _a
+    s = s.replace(_a, _b)
+
 open(out, "w").write(s)

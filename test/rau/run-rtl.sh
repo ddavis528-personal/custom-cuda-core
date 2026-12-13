@@ -146,6 +146,7 @@ mutant_assert rau_ctx CCV_MUT_TB_KWAIT_GAP in_kill_wait
 mutant_assert rau_ctx CCV_MUT_TB_KEND_IDLE in_kill_end
 mutant_assert rau_ctx CCV_MUT_TB_KEND_EARLY in_kend_gap
 mutant_assert rau_ctx CCV_MUT_TB_DEAD_BLIP in_dead_sticky
+mutant_assert rau_ctx CCV_MUT_TB_KMASK_DRIFT in_kmask_held
 mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): the newest senior heads; the bench's join order fails it
 mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, the head's order less those in flight; step 77's order lags it
 mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)
