@@ -176,6 +176,7 @@ struct Model {
   unsigned tgw = 0, tgr = 0, tgm = 0;
   unsigned fbc = 0;
   bool fbf = false, fbr = false;
+  bool fbxf = false;   // CCV_MUT_FB_EXIT_FOREVER's flag, mirrored so only fb_live can catch it
   int fbw = -1;
   unsigned fbrw = 0, fbrt = 0;
   bool fnv = false, d1v = false, apq = false;
@@ -195,6 +196,32 @@ struct Model {
   bool kend_late = false;
   unsigned krk_late = 0;
   uint32_t kmask_late = 0;
+  // option D (WA rev 137): a decision reads V(t-1), the rows as the last
+  // cycle began (pv), and the in-flight state, what the last cycle decided:
+  // its events' contexts (lifm), its pick's tier-1 slot (lslot), and each
+  // lowest-pending choice (lf free, la activate, lb bind, ld dir-0 retry,
+  // ls syu free's slot, lp the bind's place), which the RTL steps past.
+  struct Rows {
+    std::array<Ctx, kNW> c{};
+    std::array<bool, kNT> t1v{};
+    std::array<unsigned, kNT> t1c{};
+    std::array<int, kNT> t1r{};
+    std::array<Slot, kNS> s{};
+    uint32_t pf = 0;
+    unsigned prs = 0, mig = 0, unx = 0;
+    std::vector<unsigned> ord;
+  };
+  Rows pv;
+  bool pvv = false;
+  uint32_t lifm = 0;
+  bool ldmd = false;   // a demotion decided last cycle (the RTL's edmv_q)
+  unsigned buq = 0;    // bu, a cycle late
+  int lslot = -1, lf = -1, la = -1, lb = -1, ld = -1, ls = -1, lp = -1;
+  // the two-cycle pick (WA rev 145, 147): stage 1's candidates, registered
+  struct Cand { int q = -1, p = -1, o = -1, r = -1, slot = -1, rslot = -1, rw = 0, rt = 0; bool rq = false, pbq = false; };
+  Cand cand;
+  bool fbrd = false;   // fbr a cycle ago: the reservation as stage 1 sees it (the model's fbvis)
+  unsigned stale = 0;
   std::array<Grid, kNG> *grids = nullptr;
   std::map<std::string, unsigned> hits;
   void hit(const char *k) { ++hits[k]; }
@@ -226,17 +253,39 @@ struct Model {
     if (sa != sb) return (syg >> (sa * kNS + sb)) & 1u;
     return c[a].wic < c[b].wic;
   }
-  int firstWaiter(unsigned bu) const {
-    for (unsigned w : ord)
-      if (c[w].st == Q || (kRestore && !(bu & 2u))) return int(w);
-    return -1;
+  // option D (WA rev 137): the ready order is dropped; the fallback's waiter
+  // is the first ready waiter in the free-slot order
+  // batch join order (WA re:WI-65 (16)): the head is the oldest senior on the
+  // slot order; the seniors are the waiters that stood when their batch began,
+  // less those served or no longer waiting; a new batch begins when none is left
+  // The order is the view's (option D): the ready and queued masks of the
+  // last cycle's count; the restore switch is the cycle's own (bu_q).
+  uint32_t sen = 0, rdyv = 0, isqv = 0;
+  int firstWaiter(unsigned bu, uint64_t syg) {
+    // 77b (WA re:WI-65 (19)): less those in flight (ifm_q: served or killed
+    // last cycle), flops at the picker
+    // CTX_TB_VIEW77 measures step 77 (no mask) against CCV_MUT_FB_VIEW77's
+    // build, for the stale-head bin; never a pass/fail run
+    static const bool v77 = std::getenv("CTX_TB_VIEW77") != nullptr;
+    const uint32_t q = rdyv & ((kRestore && !(bu & 2u)) ? ~0u : isqv) & (v77 ? ~0u : ~lifm);
+    rdyv = 0; isqv = 0;
+    for (unsigned w : ord) {
+      rdyv |= 1u << w;
+      if (c[w].st == Q) isqv |= 1u << w;
+    }
+    sen &= q;
+    if (!sen) sen = q;
+    int h = -1;
+    for (unsigned w = 0; w < kNW; ++w)   // the view's waiters, some of which may have left ord since
+      if (((sen >> w) & 1u) && (h < 0 || precedes(w, unsigned(h), syg))) h = int(w);
+    return h;
   }
 
   // One cycle: the decisions on M(t) and the inputs, then the next state.
   Sends step(const In &in) {
     Sends o;
     const bool killing = in.kv || in.kwait || in.kend, dead = in.dead;
-    const unsigned bu = g_ctl == "nobu" ? 0u : in.bu;
+    const unsigned bu = g_ctl == "nobu" ? 0u : buq;   // option D: bu as registered (the RTL's bu_q)
     uint32_t kin = 0;
     for (unsigned w = 0; w < kNW; ++w) {
       const bool k = in.kv ? g_ctl != "kvopen" && live(w) && (in.kkind != 0 || ((in.kph >> s[c[w].cta].gr) & 1u))
@@ -244,7 +293,22 @@ struct Model {
       kin |= uint32_t(k) << w;
     }
     auto inkill = [&](unsigned w) { return (kin >> w) & 1u; };
-    const int fw0 = firstWaiter(bu);
+    const Rows V = pvv ? pv : Rows{c, t1v, t1c, t1r, s, pf, prs, mig, unx, ord};
+    const bool fbr0 = fbr;
+    const unsigned fbrw0 = fbrw, fbrt0 = fbrt;
+    pv = Rows{c, t1v, t1c, t1r, s, pf, prs, mig, unx, ord};
+    pvv = true;
+    auto ifl = [&](unsigned w) { return (lifm >> w) & 1u; };
+    uint32_t ifm_n = 0;
+    const int fw0 = firstWaiter(bu, in.syg);
+    // the lag WA asked stated (re:WI-65 (19)): cycles the head holds the
+    // fallback while it no longer waits in the order as it stands now
+    if (fw0 >= 0) {
+      bool now = false;
+      for (unsigned w : ord) now = now || (w == unsigned(fw0) && (c[w].st == Q || (kRestore && !(bu & 2u))));
+      if (!now) hit("fb_head_stale");
+      hit("fb_head_cycles");
+    }
     bool all0 = true;
     for (unsigned t = 0; t < kNT; ++t) all0 = all0 && t1v[t];
     // the counters: last cycle's registered events, and a clear captured then
@@ -283,25 +347,27 @@ struct Model {
     if (d1v) { o.mg = true; o.mg_w = d1w; o.mg_t = d1t; o.mg_d = true; o.mg_p = d1p; }
 
     // ---- 2. demotion
+    const bool fbf0 = fbf;   // the RTL's fbf_q: this cycle's fallback sets fbf after
     bool dmd = false;
     unsigned v = 0;
-    const bool wanted = !ord.empty();
+    const bool wanted = !V.ord.empty();
     auto cap = [&](unsigned m) { return kConc ? m >= kMigMax : m > 0; };
+    const unsigned mgn = V.mig + (ldmd ? 1 : 0) + (d1v ? 1 : 0);   // the RTL's mgn: V lags last cycle's demote and restore pick
     auto creds5 = [&] { return cr1(kCrDm) && cr1(kCrSy) && cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm); };
     auto tryDemote = [&](unsigned w, unsigned kind, bool st) -> bool {
       if (in.kpf) { ++dc[5]; hit("decline_kill"); return false; }
-      if (cap(mig)) { ++dc[4]; hit("decline_cap"); return false; }
-      if (!(pfc() > prs)) { ++dc[3]; hit("decline_place"); return false; }
+      if (cap(mgn)) { ++dc[4]; hit("decline_cap"); return false; }   // option D: the view's count, last cycle's demote and restore
+      if (!(pop(V.pf) > V.prs)) { ++dc[3]; hit("decline_place"); return false; }
       if (kind == 0 && st && !kEvict && kDemote != 1) {
-        const bool occ = unx > kNT, mo = tgm >= kMoThresh;
+        const bool occ = V.unx > kNT, mo = tgm >= kMoThresh;
         if (!occ && !mo) { ++dc[0]; hit("decline_occmo3"); return false; }
         hit(occ ? "occmo3_occ" : "occmo3_count");
       }
-      if (st && c[w].rst && !c[w].prv && in.pt > 0 && tgr < in.pt) {
+      if (st && V.c[w].rst && !V.c[w].prv && in.pt > 0 && tgr < in.pt) {
         if (kind == 0) { ++dc[1]; hit("decline_P"); return false; }
         hit("barrier_exempt_P");
       }
-      if ((kSwap || c[w].prv) && !wanted && kind != 2) return false;
+      if ((kSwap || V.c[w].prv) && !wanted && kind != 2) return false;
       if (!creds5()) { ++dc[2]; hit("decline_credit"); return false; }
       return true;
     };
@@ -309,18 +375,35 @@ struct Model {
     if (tgv && kDemote != 2 && !(bu & 1u)) {
       const unsigned w = tgw;
       if (killing || dead) { ++dc[5]; hit("decline_kill"); }
-      else if (c[w].st == A) {
+      else if (V.c[w].st == A && !ifl(w) && !c[w].fp) {   // decided last cycle, or exited now: not ACTIVE
         if (tryDemote(w, tgl || kDemote == 1 ? 0 : 1, true)) { dmd = true; v = w; hit("demote_trigger"); }
       } else hit("trigger_stale");
     }
-    if (!dmd && kFallback && kDemote != 2 && !(bu & 1u) && in.dt != 0 && fbw >= 0 && !fbf && fbc >= in.dt && !killing && !dead) {
+#ifdef CCV_MUT_FB_EXIT_FOREVER
+    // the mutant (rau_ctx's fbxf_q): once the victim is seen exiting, the
+    // fallback waits on it for good; the bench's model mutates alike
+    const bool fbx0 = fbxf;
+    {
+      int vx = -1, bx = 1 << 30;
+      for (unsigned t = 0; t < kNT; ++t) {
+        if (!V.t1v[t]) continue;
+        const unsigned w = V.t1c[t];
+        if (V.c[w].st == A && V.t1r[t] >= 0 && V.t1r[t] < bx) bx = V.t1r[t], vx = int(w);
+      }
+      fbxf = (fbw < 0 || fbf0) ? false : (fbx0 || (vx >= 0 && c[unsigned(vx)].fp));
+    }
+#else
+    const bool fbx0 = false;
+#endif
+    if (!dmd && kFallback && kDemote != 2 && !(bu & 1u) && in.dt != 0 && fbw >= 0 && !fbf && fbc >= in.dt && !killing && !dead && !fbx0) {
       int vic = -1, best = 1 << 30;
       for (unsigned t = 0; t < kNT; ++t) {
-        if (!t1v[t]) continue;
-        const unsigned w = t1c[t];
-        if (c[w].st == A && !c[w].fp && t1r[t] >= 0 && t1r[t] < best) best = t1r[t], vic = int(w);
+        if (!V.t1v[t]) continue;
+        const unsigned w = V.t1c[t];
+        if (V.c[w].st == A && V.t1r[t] >= 0 && V.t1r[t] < best) best = V.t1r[t], vic = int(w);   // an exiting one too: it waits
       }
-      if (vic >= 0 && tryDemote(unsigned(vic), 2, false)) {
+      if (vic >= 0 && (ifl(unsigned(vic)) || c[unsigned(vic)].fp)) hit("fallback_inflight");   // waits for the view
+      else if (vic >= 0 && tryDemote(unsigned(vic), 2, false)) {
         dmd = true; v = unsigned(vic);
         fbf = true; fbr = true; fbrt = c[v].t1; fbrw = unsigned(fbw);
         ev[3] = true;
@@ -332,38 +415,52 @@ struct Model {
       o.dm = true; o.dm_w = v;
       o.sy = true; o.sy_op = 2; o.sy_w = v; o.sy_s = c[v].cta;
       syu_taken = true;
+      ifm_n |= 1u << v;
     }
 
-    // ---- 3. ooe_alloc and syu_alloc
-    const bool syu_left = dmd ? cr2(kCrSy) : cr1(kCrSy);
+    // ---- 3. ooe_alloc and syu_alloc: one-level static grants over wants
+    // (WA rev 143): ooe_alloc FR > AC > PK, syu_alloc DT/FB > SF > AC > AD; a
+    // want reads its own candidates (V, past the last cycle's choice) and
+    // credits; a higher kind that wants blocks a lower one's grant.
+    auto lowest = [&](auto pend, int last) {   // the lowest pending, past last cycle's choice
+      for (unsigned w = 0; w < kNW; ++w)
+        if (pend(w) && int(w) != last) return int(w);
+      return -1;
+    };
+    const bool syl = cr1(kCrSy);
+    const int frc = lowest([&](unsigned w) { return V.c[w].fp && !ifl(w); }, lf);
+    const int acc = lowest([&](unsigned w) { return V.c[w].ap && !ifl(w); }, la);
+    const bool wfr = cr1(kCrAo) && frc >= 0;               // FR's want (kill-free)
+    const bool wac0 = cr1(kCrAo) && syl && acc >= 0;       // AC's want (kill-free)
+    int sfc = -1;
+    for (unsigned i = 0; i < kNS && sfc < 0; ++i)
+      if (V.s[i].sf && !V.s[i].cp && int(i) != ls) sfc = int(i);
+    const bool wsf = syl && sfc >= 0;
     int freew = -1, sfree = -1, actw = -1;
-    if (cr1(kCrAo))
-      for (unsigned w = 0; w < kNW && freew < 0; ++w)
-        if (c[w].fp && !inkill(w)) freew = int(w);
+    if (wfr && !inkill(unsigned(frc))) freew = frc;
     if (freew >= 0) {
       o.ao = true; o.ao_op = 0; o.ao_w = unsigned(freew); o.ao_t = c[unsigned(freew)].t1;
       alloc_taken = true;
+      ifm_n |= 1u << unsigned(freew);
     }
-    if (!syu_taken && syu_left)
-      for (unsigned i = 0; i < kNS && sfree < 0; ++i)
-        if (s[i].sf && !s[i].cp) sfree = int(i);
-    if (sfree >= 0) {
+    if (wsf && !dmd) {
+      sfree = sfc;
       const Slot &x = s[unsigned(sfree)];
       o.sy = true; o.sy_op = 0; o.sy_s = unsigned(sfree); o.sy_bc = x.bc; o.sy_bb = x.bc ? x.bb : 0;
       syu_taken = true;
       hit("syu_free");
     }
-    if (!alloc_taken && cr1(kCrAo) && !syu_taken && syu_left)
-      for (unsigned w = 0; w < kNW && actw < 0; ++w)
-        if (c[w].ap && !inkill(w)) actw = int(w);
-    if (actw >= 0) {
+    const bool wac = wac0 && !inkill(unsigned(acc));
+    if (wac && !wfr && !dmd && !wsf) {
+      actw = acc;
       const unsigned w = unsigned(actw);
       o.ao = true; o.ao_op = 3; o.ao_w = w; o.ao_t = c[w].t1;
       o.sy = true; o.sy_op = 3; o.sy_w = w; o.sy_s = c[w].cta;
       alloc_taken = syu_taken = true;
+      ifm_n |= 1u << w;
     }
     bool mcnow = false;
-    if ((in.av || apq) && !syu_taken && syu_left && cr1(kCrMc)) {
+    if ((in.av || apq) && syl && cr1(kCrMc) && !dmd && !wsf && !wac) {
       mcnow = true;
       const Grid &g = (*grids)[in.ag];
       o.mc = true; o.mc_s = in.as;
@@ -379,84 +476,133 @@ struct Model {
       hit(in.av ? "adm_send_now" : "adm_send_deferred");
     } else if (in.av || apq) hit("adm_wait");
 
-    // ---- 4. the free-slot pick
+    // ---- 4. the free-slot pick over two cycles (WA rev 145, 147)
     int pick = -1;
     unsigned slot = 0;
     bool to_res = false, prov = false;
-    if (!alloc_taken && cr1(kCrAo) && !killing && !dead) {
-      bool dir0 = false;
-      for (unsigned w = 0; w < kNW; ++w) dir0 = dir0 || ((c[w].d0 || c[w].bp) && !inkill(w));
-      const unsigned infl = mig + (dmd ? 1 : 0);
-      const bool rok = kRestore && !(bu & 2u) && !dir0 && !cap(infl) &&
-                       (d1v ? cr2(kCrRm) && cr2(kCrFm) && cr2(kCrPm) : cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm));
-      const bool lcr = fnv ? cr2(kCrFl) : cr1(kCrFl);
-      auto eq = [&](unsigned w) { return c[w].st == Q && s[c[w].cta].cs && lcr; };
-      auto ep = [&](unsigned w) { return c[w].st == PD && c[w].rm && c[w].rs && rok; };
-      auto eo = [&](unsigned w) { return c[w].st == PD && !(c[w].rm && c[w].rs) && c[w].rs && !c[w].ow && rok; };
+    bool dir0 = false;
+    for (unsigned w = 0; w < kNW; ++w) dir0 = dir0 || V.c[w].d0 || V.c[w].bp;
+    // option D: the view's count, last cycle's demotion and this cycle's
+    // possible one (a trigger or the fallback armed), as the RTL's infl
+    const bool dpot = tgv || (kFallback && kDemote != 2 && fbw >= 0 && !fbf0);
+    const unsigned minfl = mgn + (dpot ? 1 : 0);
+    const bool rok = kRestore && !(bu & 2u) && !dir0 && !cap(minfl) &&
+                     (d1v ? cr2(kCrRm) && cr2(kCrFm) && cr2(kCrPm) : cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm));
+    const bool lcr = fnv ? cr2(kCrFl) : cr1(kCrFl);
+    // each kind's state now: V, less the last cycle's events
+    auto sq = [&](unsigned w) { return V.c[w].st == Q && V.s[V.c[w].cta].cs && !ifl(w); };
+    auto sp = [&](unsigned w) { return V.c[w].st == PD && V.c[w].rm && V.c[w].rs && !ifl(w); };
+    auto so = [&](unsigned w) { return V.c[w].st == PD && !(V.c[w].rm && V.c[w].rs) && V.c[w].rs && !V.c[w].ow && !ifl(w); };
+    auto occ = [&](unsigned t) { return V.t1v[t] || int(t) == lslot; };
+    if (bu & 2u)
+      for (unsigned w = 0; w < kNW; ++w)
+        if (V.c[w].st == PD && V.c[w].rm && V.c[w].rs) { hit("bu_restore_off"); break; }
+    const bool pkon = cr1(kCrAo) && !wfr && !wac0 && !killing && !dead;
+    {   // stage 2: last cycle's candidates under this cycle's credits, cap and order
+      const Cand &k = cand;
+      const bool c2r = k.r >= 0 && (k.rq ? lcr : rok);
+      const bool bq = k.q >= 0 && lcr, bp = k.p >= 0 && rok;
+      bool selq, selp;
+      if (kSlotOrd == 2) { selp = bp && (!bq || k.pbq); selq = bq && !selp; }
+      else if (kSlotOrd == 1) { selp = bp; selq = bq && !bp; }
+      else { selq = bq; selp = bp && !bq; }
       bool anyq = false;
-      for (unsigned w = 0; w < kNW; ++w) anyq = anyq || c[w].st == Q;
-      if (bu & 2u)
-        for (unsigned w = 0; w < kNW; ++w)
-          if (c[w].st == PD && c[w].rm && c[w].rs) { hit("bu_restore_off"); break; }
-      if (fbr && !t1v[fbrt] && (eq(fbrw) || ep(fbrw))) {
-        pick = int(fbrw); slot = fbrt; to_res = true;
-        hit("fb_reservation_taken");
-      } else {
-        int fs = -1;
-        for (unsigned t = 0; t < kNT && fs < 0; ++t)
-          if (!t1v[t] && !(fbr && t == fbrt)) fs = int(t);
-        if (fs >= 0) {
-          slot = unsigned(fs);
-          int bq = -1, bp = -1, bo = -1;
-          for (unsigned w = 0; w < kNW; ++w) {
-            if (eq(w) && (bq < 0 || precedes(w, unsigned(bq), in.syg))) bq = int(w);
-            if (ep(w) && (bp < 0 || precedes(w, unsigned(bp), in.syg))) bp = int(w);
-            if (eo(w) && (bo < 0 || precedes(w, unsigned(bo), in.syg))) bo = int(w);
+      for (unsigned w = 0; w < kNW; ++w) anyq = anyq || (V.c[w].st == Q && !ifl(w));
+      const bool selo = kProv && rok && !bq && !bp && k.o >= 0 && !anyq;
+      const bool wr = pkon && c2r, wn = pkon && !c2r && k.slot >= 0 && (selq || selp || selo);
+      if (wr || wn) {
+        const unsigned w = unsigned(wr ? k.r : selq ? k.q : selp ? k.p : k.o);
+        const unsigned t = unsigned(wr ? k.rslot : k.slot);
+        const bool fst = (!wr && selo) ? so(w) : (sq(w) || sp(w));
+        const bool frs = wr ? (fbr0 && fbrw0 == unsigned(k.rw) && fbrt0 == unsigned(k.rt)) : !(fbr0 && t == fbrt0);
+        if (fst && !occ(t) && frs) {
+          pick = int(w); slot = t; to_res = wr; prov = !wr && selo;
+          if (wr) hit("fb_reservation_taken");
+          if (bq && bp) hit("pick_both_classes");
+        } else {
+          if (wr && !frs && fst && !occ(t)) { hit("fb_reservation_lost"); } else {
+          ++stale;
+          std::fprintf(stderr, "ctx_tb stale: w%u t%u wr%d selq%d selp%d selo%d fst%d occ%d frs%d | st=%u V.st=%u ifl=%d lslot=%d V.t1v=%d fbr0=%d fbrt0=%u\n",
+                       w, t, wr, selq, selp, selo, fst, occ(t), frs, unsigned(c[w].st), unsigned(V.c[w].st), int(ifl(w)), lslot, int(V.t1v[t]), fbr0, fbrt0);
           }
-          if (kSlotOrd == 1) pick = bp >= 0 ? bp : bq;
-          else if (kSlotOrd == 2) pick = bq >= 0 && bp >= 0 ? (precedes(unsigned(bp), unsigned(bq), in.syg) ? bp : bq)
-                                                           : bq >= 0 ? bq : bp;
-          else pick = bq >= 0 ? bq : bp;
-          if (pick < 0 && kProv && kRestore && !(bu & 2u) && bo >= 0 && !anyq) pick = bo, prov = true;
-          if (bq >= 0 && bp >= 0) hit("pick_both_classes");
-        } else if (fbr) hit("fb_slot_reserved");
-      }
-      if (pick >= 0) {
-        const unsigned w = unsigned(pick);
-        const bool launch = c[w].st == Q;
-        o.ao = true; o.ao_op = launch ? 1 : 2; o.ao_w = w; o.ao_t = slot;
-        const Slot &x = s[c[w].cta];
-        o.ao_ct = x.ct; o.ao_wic = c[w].wic; o.ao_bc = x.bc; o.ao_s = c[w].cta;
-        {
-          // WI-64: a lower sibling has exited and freed, so a count of the
-          // CTA's held contexts below w would come out low (control
-          // CCV_MUT_CWIC_POPCNT)
-          unsigned held = 0;
-          for (unsigned j = 0; j < w; ++j) held += live(j) && c[j].cta == c[w].cta;
-          if (held < c[w].wic) hit("cwic_after_exit");
         }
-        alloc_taken = true;
-        hit(launch ? "launch" : "restore_alloc");
       }
+    }
+    if (pick >= 0) {
+      const unsigned w = unsigned(pick);
+      const bool launch = c[w].st == Q;
+      o.ao = true; o.ao_op = launch ? 1 : 2; o.ao_w = w; o.ao_t = slot;
+      const Slot &x = s[c[w].cta];
+      o.ao_ct = x.ct; o.ao_wic = c[w].wic; o.ao_bc = x.bc; o.ao_s = c[w].cta;
+      {
+        // WI-64: a lower sibling has exited and freed, so a count of the
+        // CTA's held contexts below w would come out low (control
+        // CCV_MUT_CWIC_POPCNT, before the count moved to rau_admit)
+        unsigned held = 0;
+        for (unsigned j = 0; j < w; ++j) held += live(j) && c[j].cta == c[w].cta;
+        if (held < c[w].wic) hit("cwic_after_exit");
+      }
+      alloc_taken = true;
+      ifm_n |= 1u << w;
+      hit(launch ? "launch" : "restore_alloc");
+    }
+    {   // stage 1: each kind's oldest candidate, the fallback's waiter and the
+        // lowest free tier-1 slot, from state alone, holding out last cycle's
+      Cand n;
+      if (!killing && !dead) {
+        const Cand &k = cand;
+        const bool hold = g_ctl != "pick-no-hold";
+        auto held = [&](unsigned w) { return hold && (int(w) == k.q || int(w) == k.p || int(w) == k.o || (k.r >= 0 && int(w) == k.rw)); };
+        auto t1held = [&](unsigned t) { return hold && (int(t) == k.slot || (k.r >= 0 && int(t) == k.rt)); };
+        for (unsigned t = 0; t < kNT && n.slot < 0; ++t)
+          if (!occ(t) && !(fbr0 && t == fbrt0) && !t1held(t)) n.slot = int(t);
+        if (fbr0 && fbrd && !occ(fbrt0) && !t1held(fbrt0) && !held(fbrw0) && (sq(fbrw0) || sp(fbrw0))) {
+          n.r = int(fbrw0); n.rslot = int(fbrt0); n.rq = sq(fbrw0);
+        }
+        for (unsigned w = 0; w < kNW; ++w) {
+          if (held(w)) continue;
+          if (sq(w) && (n.q < 0 || precedes(w, unsigned(n.q), in.syg))) n.q = int(w);
+          if (sp(w) && (n.p < 0 || precedes(w, unsigned(n.p), in.syg))) n.p = int(w);
+          if (kProv && so(w) && (n.o < 0 || precedes(w, unsigned(n.o), in.syg))) n.o = int(w);
+        }
+        n.pbq = n.q >= 0 && n.p >= 0 && precedes(unsigned(n.p), unsigned(n.q), in.syg);
+      }
+      n.rw = int(fbrw0); n.rt = int(fbrt0);
+      cand = n;
+      fbrd = fbr0;
+      if (std::getenv("CTX_TB_PICK"))
+        std::fprintf(stderr, "  pick=%d slot=%u | cand q%d p%d r%d slot%d | lifm=%x lslot=%d pkon=%d lcr=%d\n", pick, slot, n.q, n.p, n.r, n.slot,
+                     lifm, lslot, pkon, lcr);
+      if (std::getenv("CTX_TB_PICK"))
+        std::fprintf(stderr, "  rok=%d dir0=%d minfl=%u mig=%u dmd=%d d1v=%d pbq=%d Vmig=%u ldmd=%d dpot=%d cr rm%u fm%u pm%u\n", rok, dir0, minfl, mig, dmd, d1v, cand.pbq, V.mig, ldmd, dpot, unsigned(cr[kCrRm]), unsigned(cr[kCrFm]), unsigned(cr[kCrPm]));
     }
 
     // ---- 5. the migration commands
     const bool mig3 = cr1(kCrRm) && cr1(kCrFm) && cr1(kCrPm);
     int bw = -1, d0w = -1;
     unsigned bpl = 0;
-    for (unsigned w = 0; w < kNW && bw < 0; ++w)
-      if (c[w].bp && !inkill(w)) bw = int(w);
+    {
+      const int b = lowest([&](unsigned w) { return V.c[w].bp && !ifl(w); }, lb);
+      if (b >= 0 && !inkill(unsigned(b))) bw = b;
+      // the bind-under-kill rule (step 76; WA re:WI-65 (19) asks it directed):
+      // the lowest binder is in the kill, so nothing binds this cycle
+      if (b >= 0 && inkill(unsigned(b))) hit("bind_low_in_kill");
+    }
     if (bw >= 0) {
-      if (!pf) std::fprintf(stderr, "ctx_tb model: a bind with no free place\n");
-      bpl = unsigned(__builtin_ctz(pf | (1u << 31)));
+      const uint32_t pfv = V.pf & ~(lp >= 0 ? 1u << lp : 0u);
+      if (!pfv) std::fprintf(stderr, "ctx_tb model: a bind with no free place\n");
+      bpl = unsigned(__builtin_ctz(pfv | (1u << 31)));
+      ifm_n |= 1u << unsigned(bw);
       hit("bind");
       if (!o.mg && mig3) {
         o.mg = true; o.mg_w = unsigned(bw); o.mg_t = c[unsigned(bw)].t1; o.mg_d = false; o.mg_p = bpl;
         hit("dir0_send");
       }
     } else if (!o.mg && mig3) {
-      for (unsigned w = 0; w < kNW && d0w < 0; ++w)
-        if (c[w].d0 && !inkill(w)) d0w = int(w);
+      {
+        const int b = lowest([&](unsigned w) { return V.c[w].d0 && !ifl(w); }, ld);
+        if (b >= 0 && !inkill(unsigned(b))) d0w = b;
+      }
       if (d0w >= 0) {
         const unsigned w = unsigned(d0w);
         o.mg = true; o.mg_w = w; o.mg_t = c[w].t1; o.mg_d = false; o.mg_p = c[w].pl;
@@ -607,6 +753,7 @@ struct Model {
       for (unsigned w = 0; w < kNW; ++w) {
         Ctx &x = c[w];
         if (!((kmask >> w) & 1u) || x.st == F) continue;
+        ifm_n |= 1u << w;   // option D: the kill's end is in flight a cycle (the RTL's hke)
         switch (x.st) {
           case D: case DX: if (prs) --prs; if (mig) --mig; hit("kill_end_D"); break;
           case PK:
@@ -673,12 +820,19 @@ struct Model {
       fbw = fw0; fbc = 0; fbf = false; fbr = false;
     } else if (fw0 >= 0 && (g_ctl == "fbkill" || !killing) && !dead) {
       if (all0 && fbc < 0xffff) ++fbc;
-    }
+    } else if (fw0 >= 0 && killing && !dead && all0 && in.dt != 0 && fbc + 1 == in.dt && !fbf)
+      hit("fb_count_held_kill");   // the count a kill holds at the threshold (control fbkill)
 
     // ---- registers
     tgv = tgv_n;
     if (tgv_n) tgw = in.stw, tgl = in.mlc, tgr = in.ret, tgm = in.mo;
     fnv = fnv_n; d1v = d1v_n;
+    if (d0w >= 0) ifm_n |= 1u << unsigned(d0w);
+    lifm = ifm_n;
+    ldmd = dmd;
+    buq = in.bu;
+    lslot = pick >= 0 ? int(slot) : -1;
+    lf = freew; la = actw; lb = bw; ld = d0w; ls = sfree; lp = bw >= 0 ? int(bpl) : -1;
     dcq = dc; evq = ev;
     ccc = in.cclr; cci = in.cclri; kvq = in.kv;
     sfv = sfree >= 0; if (sfv) sfs = unsigned(sfree);
@@ -705,6 +859,8 @@ struct Model {
         }
       }
       if (rs != prs) std::fprintf(stderr, "ctx_tb model: reserved %u, recounted %u\n", prs, rs);
+      if (std::getenv("CTX_TB_ST")) { std::string os; for (unsigned w = 0; w < kNW; ++w) os += std::to_string(int(c[w].st)) + (c[w].bp ? "b" : "") + " ";
+        std::fprintf(stderr, "  st: %s prs=%u mig=%u dmd=%d v=%u\n", os.c_str(), prs, mig, dmd, v); }
       (void)mg;
     }
     return o;
@@ -719,8 +875,9 @@ struct Bench {
   unsigned fails = 0, checked = 0;
   Model m;
   std::array<Grid, kNG> grids{};
-  Sends v1{}, p2{};   // the sends whose valid is due now, and whose payload is
+  Sends d1{}, v1{}, p2{};   // decided last cycle (option D: the send stage), valid now, payload now
   unsigned fsel_q = 0;   // rau_intake's capture of fsel
+  unsigned fsel1 = 0;    // the model's fsel a cycle ago (option D)
 
   explicit Bench(const char *vcd_path) {
     ctx = std::make_unique<VerilatedContext>();
@@ -762,6 +919,13 @@ struct Bench {
     d.mccr_ca01h = in.cr[kCrMc]; d.flcr_ca01h = in.cr[kCrFl]; d.rmcr_ca01h = in.cr[kCrRm];
     d.fmcr_ca01h = in.cr[kCrFm]; d.pmcr_ca01h = in.cr[kCrPm];
     d.adm_v_ca01h = in.av; d.adm_s_ca01h = in.as; d.adm_m_ca01h = in.am;
+    {   // rau_admit's warp_in_cta of each admitted context: its mask bits below (option D)
+      unsigned k = 0;
+      for (unsigned w = 0; w < kNW; ++w) {
+        put(d.adm_wk_ca01h, 5 * w, 5, (in.am >> w) & 1u ? k : 0);
+        k += (in.am >> w) & 1u;
+      }
+    }
     d.adm_g_ca01h = in.ag; d.adm_sb_ca01h = in.asb; d.adm_sl_ca01h = in.asl;
     d.adm_bb_ca01h = in.abb; d.adm_bc_ca01h = in.abc; d.adm_w_ca01h = in.aw; d.syg_ca01h = in.syg;
     d.dt_ca01h = in.dt; d.pt_ca01h = in.pt; d.asid_ca01h = in.asid;
@@ -782,6 +946,10 @@ struct Bench {
   void check() {
     const Model &M = m;
     auto &d = *dut;
+    // the fallback's head (re:WI-65 (16)): the RTL's against the join order
+    if (kFallback && kDemote != 2)
+      chk("fallback head", d.rootp->rau_ctx__DOT__fbwv_q_ca02h ? uint64_t(d.rootp->rau_ctx__DOT__fbw_q_ca02h) : ~uint64_t(0),
+          M.fbw >= 0 ? uint64_t(M.fbw) : ~uint64_t(0));
     // the channels: valid in t + 1, payload in t + 2
     chk("ooe_alloc valid", d.aov_ca02h, v1.ao);
     chk("ooe_demote valid", d.dmv_ca02h, v1.dm);
@@ -841,10 +1009,12 @@ struct Bench {
       chk("pca_mig dir", d.pmd_ca03h, p.mg_d);
       chk("pca_mig place", d.pmp_ca03h, p.mg_p);
     }
-    // the siblings' views
+    // the siblings' views: option D reads them from V(t-1), the rows as the
+    // last cycle began (the model's pv)
+    const Model::Rows &R = M.pv;
     uint32_t fr = 0;
     unsigned sret = 0, crd = 0;
-    for (unsigned w = 0; w < kNW; ++w) fr |= uint32_t(M.c[w].st == F) << w;
+    for (unsigned w = 0; w < kNW; ++w) fr |= uint32_t(R.c[w].st == F) << w;
     chk("cfree", d.cfree_ca02h, fr);
     chk("clive", d.clive_ca02h, ~fr);
     chk("sfv", d.sfv_ca02h, M.sfv);
@@ -852,13 +1022,13 @@ struct Bench {
     chk("rf", d.rf_ca02h, M.rf);
     chk("apend", d.apend_ca02h, M.apq);
     for (unsigned i = 0; i < kNS; ++i) {
-      sret |= unsigned(M.s[i].rt) << i;
-      crd |= unsigned(M.s[i].rt && !M.s[i].sf && M.s[i].ag >= kDrr) << i;
+      sret |= unsigned(R.s[i].rt) << i;
+      crd |= unsigned(R.s[i].rt && !R.s[i].sf && R.s[i].ag >= kDrr) << i;
       if (M.s[i].used) chk("sgrid", get(&d.sgrid_ca02h, 3 * i, 3), M.s[i].gr);
     }
     chk("sret", d.sret_ca02h, sret);
     chk("crd", d.crd_ca02h, crd);
-    chk("fsel", d.fsel_ca02h, M.fsel);
+    chk("fsel", d.fsel_ca02h, fsel1);   // option D: a cycle later, with fet_launch
     if (M.fwv) chk("fw", d.fw_ca02h, M.fw);
     for (unsigned w = 0; w < kNW; ++w) {
       if (M.c[w].st == F) continue;
@@ -874,6 +1044,32 @@ struct Bench {
     eval();
     if (!rst) check();
     Sends st{};
+    const unsigned fs_before = m.fsel;
+    if (std::getenv("CTX_TB_CST") && !rst) {
+      std::string os; for (unsigned w = 0; w < kNW; ++w) os += std::to_string(unsigned(dut->rootp->rau_ctx__DOT__cst_q_ca02h[w])) + " ";
+      std::fprintf(stderr, "c%llu cst: %s mig_q=%u\n", (unsigned long long)cyc, os.c_str(), unsigned(dut->rootp->rau_ctx__DOT__mig_q_ca02h));
+    }
+    if (std::getenv("CTX_TB_DM") && !rst) {
+      auto *r = dut->rootp;
+      const auto &V = m.pvv ? m.pv : m.pv;
+      std::fprintf(stderr, "c%llu dm: tb tgv=%d tgw=%u tgl=%d mig=%u Vpf=%x Vprs=%u Vunx=%u tgm=%u | rtl tgv=%u tgl=%u ta=%u capx=%u pfc=%u prs=%u unx=%u tgm=%u tc1=%u tnw=%u bu=%u\n",
+        (unsigned long long)cyc, m.tgv, m.tgw, m.tgl, m.mig, V.pf, V.prs, V.unx, m.tgm,
+        unsigned(r->rau_ctx__DOT__tgv_q_ca02h), unsigned(r->rau_ctx__DOT__tgl_q_ca02h), unsigned(r->rau_ctx__DOT__isa_D_ca02h),
+        unsigned(r->rau_ctx__DOT__capn_ca02h), unsigned(r->rau_ctx__DOT__pfc_q_ca02h), unsigned(r->rau_ctx__DOT__prs_q_ca02h),
+        unsigned(r->rau_ctx__DOT__unx_q_ca02h), unsigned(r->rau_ctx__DOT__tgm_q_ca02h), unsigned(r->rau_ctx__DOT__tgw_q_ca02h),
+        unsigned(r->rau_ctx__DOT__tgr_q_ca02h), unsigned(r->rau_ctx__DOT__bu_q_ca02h));
+      std::fprintf(stderr, "c%llu dm2: tb Vrst=%d Vprv=%d tgr=%u pt=%u | rtl crst=%x cprv=%x\n", (unsigned long long)cyc,
+        V.c[m.tgw].rst, V.c[m.tgw].prv, m.tgr, in.pt, unsigned(r->rau_ctx__DOT__crst_v_D_ca02h), unsigned(r->rau_ctx__DOT__cprv_v_D_ca02h));
+      std::fprintf(stderr, "c%llu dm3: tb lifm=%x fbw=%d fbf=%d fbc=%u dt=%u | rtl fbvc=%x t1k=%x hdm=%x hpk=%x hfr=%x hac=%x fbf=%u fbwv=%u fbge=%u\n", (unsigned long long)cyc,
+        m.lifm, m.fbw, m.fbf, m.fbc, in.dt, unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h),
+        unsigned(r->rau_ctx__DOT__hdm_q_ca02h), unsigned(r->rau_ctx__DOT__hpk_q_ca02h), unsigned(r->rau_ctx__DOT__hfr_q_ca02h),
+        unsigned(r->rau_ctx__DOT__hac_q_ca02h), unsigned(r->rau_ctx__DOT__fbf_q_ca02h), unsigned(r->rau_ctx__DOT__fbwv_q_ca02h), unsigned(r->rau_ctx__DOT__fg0_q_ca02h)); std::fprintf(stderr, "c%llu dm4: fbc_q=%u fbw_q=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbc_q_ca02h), unsigned(r->rau_ctx__DOT__fbw_q_ca02h)); { std::string os; for (unsigned w : m.ord) os += std::to_string(w) + "/" + std::to_string(int(m.c[w].st)) + " ";
+      std::fprintf(stderr, "c%llu dm5: ord=%s | rtl rdy=%x\n", (unsigned long long)cyc, os.c_str(), unsigned(r->rau_ctx__DOT__rdy_q_ca02h)); }
+    }
+    if (std::getenv("CTX_TB_FBL") && !rst && dut->rootp->rau_ctx__DOT__fbl_q_ca02h > unsigned(std::atoi(std::getenv("CTX_TB_FBL")))) { auto *r = dut->rootp;
+      std::fprintf(stderr, "c%llu fbl=%u fbw=%u fbvc=%x t1k=%x lifm=%x fbf=%u mfbw=%d mfbc=%u\n", (unsigned long long)cyc, unsigned(r->rau_ctx__DOT__fbl_q_ca02h),
+        unsigned(r->rau_ctx__DOT__fbw_q_ca02h), unsigned(r->rau_ctx__DOT__fbvc_ca02h), unsigned(r->rau_ctx__DOT__t1k_q_ca02h), m.lifm,
+        unsigned(r->rau_ctx__DOT__fbf_q_ca02h), m.fbw, m.fbc); }
     if (!rst) st = m.step(in);
     static const char *tr = std::getenv("CTX_TB_TRACE");
     static const unsigned trn = std::getenv("CTX_TB_TRACE_N") ? unsigned(std::atoi(std::getenv("CTX_TB_TRACE_N"))) : 40;
@@ -891,12 +1087,20 @@ struct Bench {
                    [&] { unsigned f = 0; for (unsigned w = 0; w < kNW; ++w) f |= unsigned(m.c[w].fp) << w; return f; }(),
                    m.pf, m.prs, m.mig, unsigned(dut->rootp->rau_ctx__DOT__pfc_q_ca02h));
     }
+    if (std::getenv("CTX_TB_PICK"))
+      std::fprintf(stderr, "c%llu rtl: hpk_q=%x c1q=%x c1s=%x\n", (unsigned long long)cyc, unsigned(dut->rootp->rau_ctx__DOT__hpk_q_ca02h),
+                   unsigned(dut->rootp->rau_ctx__DOT__c1q_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__c1s_q_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl2: c1p=%x pbq=%u dir0D=%u migxD=%u mig=%u mgc0D=%u mgc1D=%u\n", (unsigned long long)cyc,
+      unsigned(dut->rootp->rau_ctx__DOT__c1p_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__c1pbq_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__dir0_D_ca02h),
+      unsigned(dut->rootp->rau_ctx__DOT__migx_D_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mig_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mgc0_D_ca02h), unsigned(dut->rootp->rau_ctx__DOT__mgc1_D_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl3: edmv=%u tgv=%u fbwv=%u fbf=%u\n", (unsigned long long)cyc,
+      unsigned(dut->rootp->rau_ctx__DOT__edmv_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__tgv_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__fbwv_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__fbf_q_ca02h)); if (std::getenv("CTX_TB_PICK")) std::fprintf(stderr, "c%llu rtl4: rm%u fm%u pm%u d1v=%u\n", (unsigned long long)cyc, unsigned(dut->rootp->rau_ctx__DOT__rmcr_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__fmcr_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__pmcr_q_ca02h), unsigned(dut->rootp->rau_ctx__DOT__d1v_q_ca02h));
     const unsigned fsel_now = dut->fsel_ca02h;
     dut->rau_core_clk = 1;
     eval();
     fsel_q = rst ? 0 : fsel_now;
+    fsel1 = rst ? 0 : fs_before;
     p2 = v1;
-    v1 = st;
+    v1 = d1;
+    d1 = st;
     ++cyc;
   }
 };
@@ -1013,7 +1217,7 @@ struct World {
     kill_from = k;
     if (kind == 1) { sched(k - 2, [](In &i) { i.kpf = true; }); sched(k - 1, [](In &i) { i.kpf = true; }); }
     sched(k, [kind, kph](In &i) { i.kv = true; i.kkind = kind; i.kph = kph; });
-    const uint64_t n = 2 + pick(20);
+    const uint64_t n = 3 + pick(19);   // kend at kv + 3 or later: rau_kill's kend_min_gap (WA rev 144)
     const unsigned rk = kind == 0 ? 0 : kind == 1 ? 1 : 2;
     for (uint64_t j = 1; j < n; ++j) sched(k + j, [rk](In &i) { i.kwait = true; i.krk = rk; });
     sched(k + n, [this, kind, rk](In &i) {
@@ -1045,7 +1249,7 @@ struct World {
     if (p(1)) in.cclr = true, in.cclri = pick(16);
     // CSR 0x24: restore off for long stretches (the parked pile up and the
     // places run short), then any value now and then
-    if (bu_seg && pick(400) == 0) hold.bu = in.bu = p(50) ? 2u : pick(4);
+    if (bu_seg && pick(200) == 0) hold.bu = in.bu = p(50) ? 2u : pick(4);
     if (dead) return in;
 
     // OOE's status, for c + 1
@@ -1076,7 +1280,9 @@ struct World {
       q[2][c + 2] = {pick(kNW), false};
     }
     // rau_kill: a host kill or a machine check, starting at c + 2
-    if (!killing && c > kill_to + 3 && kills && c >= last_av + 2 && !at.count(c + 1) && p(cgm ? 0 : 1)) {
+    // a kill aimed to hold the fallback's count just short of its threshold (control fbkill)
+    const bool fb_aim = !cgm && m.fbw >= 0 && !m.fbf && hold.dt != 0 && m.fbc + 3 == hold.dt;
+    if (!killing && c > kill_to + 3 && kills && c >= last_av + 2 && !at.count(c + 1) && p(cgm ? 0 : fb_aim ? 40 : 1)) {
       unsigned kph = 0;
       for (unsigned i = 0; i < kNS; ++i)
         if (m.s[i].used && p(50)) kph |= 1u << m.s[i].gr;
@@ -1138,7 +1344,7 @@ int run(const std::string &scenario, const char *vcd) {
     for (auto &kv : b.m.hits) hits_all[kv.first] += kv.second;
     b.m = Model{};
     b.m.grids = &b.grids;
-    b.v1 = b.p2 = Sends{};
+    b.d1 = b.v1 = b.p2 = Sends{};
     w.reset(b.grids, cg);
     w.load = cg ? (scenario == "idle" ? 0 : scenario == "medium" ? 20 : 60) : 5 + w.pick(60);
     w.cgm = cg;
@@ -1157,14 +1363,14 @@ int run(const std::string &scenario, const char *vcd) {
     }
   }
   for (auto &kv : b.m.hits) hits_all[kv.first] += kv.second;
-  const char *need[] = {"launch", "demote_trigger", "demote_fallback", "trigger_stale", "decline_occmo3",
+  const char *need[] = {"launch", "demote_trigger", "demote_fallback", "trigger_stale", "decline_occmo3", "fb_count_held_kill",
                         "decline_P", "decline_credit", "decline_kill", "occmo3_occ",
                         "occmo3_count", "barrier_exempt_P", "restore_alloc", "activate", "free_pk",
                         "free_exit", "slot_retire", "syu_free", "adm_send_now", "adm_deferred",
                         "adm_send_deferred", "bind", "dir0_send", "dir0_retry", "drained", "drained_refused",
                         "dx_refused", "exit_demoting", "ready_stale", "kill_host", "kill_fault", "kill_mc",
                         "kill_end_D", "kill_end_PK", "kill_end_PD", "kill_end_R", "kill_retire",
-                        "fb_reservation_taken", "pick_both_classes", "bu_demote_off",
+                        "fb_reservation_taken", "bind_low_in_kill", "pick_both_classes", "bu_demote_off",
                         "bu_restore_off", "cwic_after_exit"};
   // the CONC = 0 build holds the cap and the core flow; the rest is the default's
   const char *need0[] = {"decline_cap", "decline_place", "launch", "demote_trigger", "demote_fallback", "restore_alloc",

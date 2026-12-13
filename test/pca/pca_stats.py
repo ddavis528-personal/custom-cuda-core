@@ -13,8 +13,12 @@ Inputs:
   --events FILE the block's events, "t NAME a b c" a line (CCV_PCA_EVLOG;
                 the RTL's CCV_TRACE events once Phase 2 has them, L4)
   --stats FILE  optional: the model's result file; every stat must match
-  --loop MODE   the credit loop the run used, REG_LATE (the skeleton's, the
-                default) or COMB (L5)
+  --loop MODE   the credit loop the run used, REG_LATE or COMB (L5); by
+                default the form params/links.json declares for PCA's
+                sending end (credit_form, pca_rcu_mig@pca; WA re:PI-15),
+                REG_LATE with no entry
+  --r5          the run had R5 on (CCV_PCA_R5=1, the default when it is set):
+                no row-0 read in its command's landing cycle
 
 Time. Sample c of the dump is the ports in cycle c, and a valid leads its
 payload by a cycle. The block reads an input the cycle after its valid
@@ -34,9 +38,13 @@ The definitions, as the PCA tab and the model have them:
   max_write_wait   the largest of those waits.
   restore_bank_turn  a cycle in which a restore's read waits only because
                    its bank was accessed the cycle before (B8): the read is
-                   the restore's next, the reader may read (credits, no
-                   kill_valid, no known ue), and the bank was read or
-                   written the cycle before.
+                   the restore's next, the reader may read (credits held
+                   at the cycle's start, R3; no kill_valid the cycle
+                   before, R4b; no known ue; under R5 not row 0's command's
+                   landing cycle), and the bank was read or written the
+                   cycle before. A restore a ue stops between two reads
+                   counts its next row's waits up to the cycle the ue is
+                   known, though that read never comes.
 Not modelled: row 0's wait for a credit on ccv_pca_fet_mig (one divergence
 message a restore, at depth 4, never binds in a run so far); a run where it
 did would show as a turn the script counts and the model does not.
@@ -140,7 +148,7 @@ def read_events(path):
     return ev
 
 
-def compute(samples, events, lay, comb=False):
+def compute(samples, events, lay, comb=False, r5=False):
     def fld(ch, pay, name):
         lsb, w = lay[ch][name]
         return (pay >> lsb) & ((1 << w) - 1)
@@ -188,6 +196,20 @@ def compute(samples, events, lay, comb=False):
         while lo < hi:
             mid = (lo + hi) // 2
             if home_at[mid] <= t:
+                lo = mid + 1
+            else:
+                hi = mid
+        return lo
+
+    # R3: the read decision sees only the credits held at the cycle's start,
+    # a credit landing in it counting from the next, at either loop.
+    held_at = [c + 1 for c in cred_home]
+
+    def held(t):
+        lo, hi = 0, len(held_at)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if held_at[mid] <= t:
                 lo = mid + 1
             else:
                 hi = mid
@@ -315,22 +337,52 @@ def compute(samples, events, lay, comb=False):
                 return True
         return False
 
+    def turn_after_last(u, p, r):
+        # A row's turn in cycle u beside the reader's own conditions: the
+        # bank was accessed the cycle before, no kill_valid then, no known
+        # ue, and the depth test.
+        return ((p * 17 + r) & 1) in access.get(u - 1, ()) and (u - 1) not in kv \
+            and not ue_stopped(u) \
+            and DEPTH + held(u) + READ_AHEAD > count_before(read_t, u, False) - count_before(drop_t, u, True)
+
     turns = 0
     prev_read = {}
     last16 = None   # the cycle the last restore read its row 16
+    # A restore a ue stops between two reads: its next row may have waited
+    # for its bank in the cycles from its last read to the ue being known,
+    # and that read never comes, so no read below counts it.
+    next_read = {}
+    for i, (t, w, r, p) in enumerate(reads):
+        if w not in next_read:
+            next_read[w] = []
+        next_read[w].append(i)
+    for w, idx in next_read.items():
+        for j, i in enumerate(idx):
+            t, _, r, p = reads[i]
+            if r == ROWS - 1:
+                continue
+            nxt = reads[idx[j + 1]] if j + 1 < len(idx) else None
+            if nxt is not None and nxt[2] == r + 1:
+                continue
+            k = next((x for x in ue_known if x >= t), None)
+            if k is None or (nxt is not None and nxt[0] <= k):
+                continue
+            for u in range(t + 1, k + 1):
+                if turn_after_last(u, p, r + 1):
+                    turns += 1
     for t, w, r, p in reads:
         u = t - 1
         b = (p * 17 + r) & 1
         ok = b in access.get(u - 1, ())
         if r == 0:
             tc = max((x for x, cw, cd, _ in taken if cw == w and cd == 1 and x <= t), default=None)
-            ok = ok and tc is not None and tc <= u and (last16 is None or last16 < u)
+            ok = ok and tc is not None and (tc < u if r5 else tc <= u) and (last16 is None or last16 < u)
         else:
             ok = ok and prev_read.get(w, t) < u
-        ok = ok and u not in kv and not ue_stopped(u)
-        # c + read_ahead > p + q, as kDepth + credits home + read_ahead >
+        ok = ok and (u - 1) not in kv and not ue_stopped(u)
+        # c + read_ahead > p + q, as kDepth + credits held + read_ahead >
         # rows read before u less those dropped (the sends cancel).
-        ok = ok and DEPTH + home(u) + READ_AHEAD > count_before(read_t, u, False) - count_before(drop_t, u, True)
+        ok = ok and DEPTH + held(u) + READ_AHEAD > count_before(read_t, u, False) - count_before(drop_t, u, True)
         if ok:
             turns += 1
         prev_read[w] = t
@@ -340,16 +392,28 @@ def compute(samples, events, lay, comb=False):
     return st
 
 
+def declared_loop(root):
+    """PCA's restore loop as params/links.json declares it, not as the model says."""
+    with open(os.path.join(root, "params", "links.json")) as f:
+        links = json.load(f)
+    for e in links.get("credit_form", []):
+        if e.get("end") == "pca_rcu_mig@pca":
+            return "COMB" if e.get("form") == "COMB" else "REG_LATE"
+    return "REG_LATE"
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--vcd", required=True)
     ap.add_argument("--events", required=True)
     ap.add_argument("--stats")
-    ap.add_argument("--loop", default="REG_LATE", choices=["REG_LATE", "COMB"])
+    ap.add_argument("--loop", choices=["REG_LATE", "COMB"])
+    ap.add_argument("--r5", action="store_true", default=os.environ.get("CCV_PCA_R5", "0") not in ("", "0"))
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    st = compute(read_vcd(a.vcd), read_events(a.events), layouts(root), a.loop == "COMB")
+    a.loop = a.loop or declared_loop(root)
+    st = compute(read_vcd(a.vcd), read_events(a.events), layouts(root), a.loop == "COMB", a.r5)
     if a.json:
         print(json.dumps(st))
     if not a.stats:

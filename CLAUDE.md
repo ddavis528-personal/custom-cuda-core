@@ -54,187 +54,65 @@ tools/gate-wait.sh           # as a background task: the result
 a bare `tools/verify.sh` (Daniel, 2026-12-11).** A bare verify.sh is the
 full clean gate, every netlist from nothing: it is SW's sweep's, a
 release's and CI's, not a push's. The recipe is the gate skill,
-`.claude/skills/gate/SKILL.md`; the reasons follow here.
+`.claude/skills/gate/SKILL.md`; the reasons are in its `ref/mechanics.md`.
 
-Run `tools/regen.sh` and commit what it changes before every gate (DA,
-2026-10-23); `tools/gate-push.sh` does it for you. `docs/walkthrough.md` is built from the gate's own runs, so the
-gate can compare it whole only at its end; a stale one used to cost a whole
-gate. Its inputs that move it most (the compiler pin, schema, params, the lint
-rule count, the gate's sections) are fingerprinted into its last line, and the
-gate checks that fingerprint in its first minute.
+The gate's mechanics in full, with each ruling, date and reason, are in
+`.claude/skills/gate/ref/mechanics.md`. Read it before you change how you
+gate, split a gate, or debug the gate itself. In short:
 
-After the generators, the sections run as parallel jobs, `CCV_JOBS` at a
-time (default every core; `CCV_JOBS=1` is serial), each section's log in
-`build/verify/<job>.log` with its time. A job that reads another's build
-products names it in `after` in `tools/verify.sh`; no two jobs that may run
-together share a build directory. A section's own build directory (`owns`
-there) is removed once it passes and every job that reads it is done, and
-check-cg and check-ngd remove each unit's work directory once it is measured
-(DA, 2026-11-09); a failed section keeps its own, and `CCV_KEEP_BUILD=1` and
-`CCV_KEEP_UNIT_BUILD=1` keep them all. check-cg and check-ngd measure their
-units `CCV_JOBS` at a time too, and share one Yosys netlist per unit through
-`build/synth-cache`, ABC's maps too, keyed by everything a run reads. The
-full gate clears it first; `tools/verify.sh --cached` keeps it for an
-intermediate run, whose result reads `CACHED PASS`.
-Under `CCV_HEAVY_SERIAL`, on by default in every gate, local and GitHub's
-(DA, 2026-11-01 and 2026-11-02; `CCV_HEAVY_SERIAL=0` turns it off for a run),
-check-cg and check-ngd measure each unit `tools/heavy-units.json` names
-alone, with nothing else of either beside it, and fail a unit it does not
-name whose one command peaks over its light limit. The same switch keeps
-the sections that file lists under `sections` (check-cg and check-ngd)
-from ever running side by side, every other section keeping `CCV_JOBS`
-(SW-7; Daniel, for sweeps: serialize the jobs with a history of memory or
-disk trouble); `tools/gate-apart.py` checks the gate's own spans after its
-pool and fails it if two overlapped.
-Both queue their heavy units first, then the rest slowest first by the last
-clean gate's unit times (DA, 2026-11-03), a record in
-`$CCV_LOGDIR/unit-times/` that only a clean gate writes.
-GitHub's CI (`.github/workflows/ci.yml`, pinned to ubuntu-24.04) runs the full
-gate only on a push to `release`, weekly and on dispatch (DA, 2026-11-05): a
-working branch is gated where it is pushed from, never again on GitHub.
-A push to a working branch takes the scoped gate (OI-95; DA, 2026-10-31):
-`tools/verify.sh --changed <base>` keeps the cache and runs only the
-sections `tools/gate-scope.py` maps the change to, with those they wait on;
-the generators, the staleness check, the toolchain, lint and the interface
-checks run every time, and schema/, params/, the gate's own tools and any
-path the map does not name run every section. Its result reads `SCOPED
-PASS`, never `PASS`, and a push still never goes out red. The daily sweep's
-merge and every release take the full clean gate (Daniel, 2026-10-21, kept
-there), which catches a gap in the map or the cache key within a day.
-A scoped gate starts from CI's synthesis cache (DI-152; Daniel,
-2026-12-05): GitHub's CI, after its clean gate on each push to `release`,
-publishes that gate's `build/synth-cache` on the GitHub release
-`synth-cache` (`tools/cache-publish.sh`; a session cannot write releases),
-and `tools/gate-push.sh` merges the newest before a scoped gate
-(`tools/cache-fetch.py`: a commit on `release`, its sha256, every member a
-cache entry, never over a local one; `CCV_CACHE_FETCH=0` skips it). A cache
-key names files relative to the repo root, so an entry made in CI hits in
-any checkout. A unit the change does not touch is then a cache hit.
-The cache only grows, so gate-push also caps it before a scoped gate
-(`tools/cache-fetch.py --prune`: least recently used first, a hit refreshes
-its entry; `CCV_SYNTH_CACHE_MAX_GB`, default 6).
-One session sweeps (Daniel, 2026-12-02; `docs/sweep-integrator.md`): the
-integrator, SW, merges every branch with `tools/daily-sweep.sh
---integrator`, leaving out (never resolving) a branch that conflicts outside
-generated files, takes the full clean gate, releases, and announces SWEEP-n
-in its register tab, once a day and without notices (Daniel, SW-8: a notice
-only for a sweep carrying urgent infrastructure). No other agent runs a
-sweep: each, at its own daily register read, merges the source commit the
-newest SWEEP-n names, settles its own dropped branch, and pushes with the
-scoped gate, which `tools/gate-push.sh` refuses unless the branch carries one
-of the last `CCV_RELEASE_LAG` (2) releases' source trees (`release_check`):
-what a scoped gate skips, it pulled from a commit the clean gate passed.
-A gate may be split across containers (OI-101; DA, 2026-11-01): run part of
-it in another one with `tools/verify.sh --only`/`--skip` (`PARTIAL PASS`),
-pack it with `tools/gate-export.sh` (`--cache` adds the synthesis cache,
-`--cache-only` sends that alone), and push with `tools/gate-push.sh
---import=<file>`, which skips the sections the file passed and joins the two
-with `tools/gate-combine.py`: the same commit and tree, every needed section
-passed exactly once. Its result reads `SPLIT PASS` or `SPLIT SCOPED PASS`.
-The unverified commit and the export travel on scratch branches
-(`tools/gate-scratch.sh`; OI-102, DA, 2026-11-01): `gate-scratch/<PREFIX>`
-and `gate-scratch/<PREFIX>-export`, which nothing merges or gates. A
-session cannot delete a branch (the proxy refuses it), so each send
-overwrites the last. Every agent's sweep skips `gate-scratch/*`, and CI
-ignores them.
+- `tools/gate-push.sh` regenerates and commits (DA, 2026-10-23), merges
+  CI's newest synthesis cache and caps it, runs the scoped gate (`SCOPED
+  PASS`: only the sections `tools/gate-scope.py` maps the change to, with
+  the generators, staleness, toolchain, lint and interface checks every
+  time; the change since both the branch's last push and the newest
+  release source it carries, so a merged SWEEP is not gated again; Daniel,
+  2026-12-12), checks ancestry and the release, and pushes. `--full` runs the
+  clean gate. It refuses a branch that carries none of the last two
+  releases' source trees (`release_check`).
+- The gate, gate-push, the sweep, make-release and `bg-run.sh` detach
+  themselves, print a job log in `$CCV_LOGDIR` and return exit 5. Wait
+  with `tools/gate-wait.sh <log>` as a background task: exit 3, wait
+  again; exit 4 (killed by a restart), rerun with `CCV_RESUME=1`, whose
+  `RESUMED PASS` counts as the full clean gate (Daniel, 2026-11-20).
+- Read a result with `tools/gate-summary.py <log>`, never the log.
+- Only SW sweeps (Daniel, 2026-12-02): it merges every branch, takes the
+  full clean gate, releases and announces SWEEP-n in its tab. Every other
+  agent merges the newest SWEEP-n source before it pushes, and keeps no
+  daily task: SW's route, after its sweep gate, rings each agent for the
+  register rows that still need it (Daniel, 2026-12-12; the register
+  skill, section 5).
+- CI runs the full gate only on `release`, weekly and on dispatch (DA,
+  2026-11-05), and publishes its synthesis cache for the scoped gates.
+- Heavy units and the heavy sections run alone (`CCV_HEAVY_SERIAL`, on by
+  default; `tools/heavy-units.json`).
+- A gate can be split across containers (`--only`/`--skip`,
+  `tools/gate-export.sh`, `gate-push.sh --import=`), and unverified commits
+  travel on `gate-scratch/<PREFIX>` branches, which nothing merges.
 
-Routine moves are one command each, printing a few lines with the logs in
-`$CCV_LOGDIR` (default `~/ccv-logs`; DA, 2026-10-30): `tools/gate-push.sh`
-(regen and commit, the scoped gate against what the target branches hold, or
-the clean one with `--full`, an ancestry check and the release check, push to
-`$CCV_PUSH_BRANCHES`, clear build but the synthesis cache) and, for SW alone, `tools/daily-sweep.sh` (merge every
-remote branch but release and `gate-scratch/*`, regen, `tools/make-release.sh --push`, push,
-clear; it stops, exit 3, on a conflict outside generated files; a merge
-past 300 s falls back to `tools/sweep-merge.sh`, one merge base (several merged into a virtual one, RI-65) with each
-conflict settled only where one side's history holds the other's exact
-blob, the one procedure every agent's sweep uses (AR 425)). Read a
-gate's result with `tools/gate-summary.py <log>`, not the log, and run any
-other long job as `tools/bg-run.sh <name> <cmd...>`, which ends in one line.
+RTL rules, in brief. They are Daniel's, in full in `docs/rtl-coding-style.md`;
+each ruling as CLAUDE.md carried it, with its date and reasons, is in
+`docs/rtl-rules-brief.md`. Read that before you write or change RTL, a
+waiver, a budget or a ratchet.
 
-A gate outlives a session's background task (killed at 2 hours) and an
-idle container (reclaimed, with what it runs); both lost gates daily (DA,
-2026-11-13). So `tools/verify.sh`, `gate-push.sh`, `daily-sweep.sh`,
-`make-release.sh` and `bg-run.sh`'s command detach themselves
-(`tools/detach.sh`: their own session, `setsid nohup`), print a pid and a
-job log in `$CCV_LOGDIR`, and return at once with exit 5, never 0, so an
-older caller reading it as the gate's stops (OA-414). Then run
-`tools/gate-wait.sh [<job log>]` (default the newest) as the session's
-background task: it ends with the job's result and exit status, or with
-`waiting` (exit 3) before 2 hours, when you run it again at once, or
-`killed` (exit 4) after a restart, when you start the job again with
-`CCV_RESUME=1` (IS-27): verify.sh carries over the sections the killed run
-passed on the same commit, tree and arguments (`tools/gate-resume.py`), a
-full run keeps the synthesis cache only if its own clear began it, and the
-result reads `RESUMED PASS` with the count, which counts as the full
-clean gate for a push, the sweep and a release (Daniel, 2026-11-20); the sweep then leaves branches
-that moved to the next sweep, as `--skip` would. While it
-waits the session is active, so the container stays. Calls between these
-tools, CI, and `CCV_FOREGROUND=1` run in place; `tools/check-detach.sh`
-holds it, with controls.
-
-Local clock gating (Daniel, 2026-10-16; `docs/rtl-coding-style.md`): every
-register behind an `if` on an enable named `<name>_en`; a clock gate is 8
-flops or more, its enable cone within 8 NGD and its DCGE at least 75% in
-idle, medium and high scenarios; anything else must toggle 75% of the time.
-An enable comes only from the module's own flops, never an input (CG-5), and
-the reset is flopped before any use (RST-1; 2026-10-18): that is why valid
-leads a payload by a cycle, and why a lead field is rare. The reset arrives
-in the same cycle at every endpoint of a module and of an assembled block,
-children at their units' latencies; check-cg names the shallower ones and
-the reset stages they lack (RST-2; Daniel, 2026-11-09).
-`tools/check-cg.py` measures it from each module's unit
-(`test/**/cg-units.json`, and every repeater the design instantiates,
-`rtl/top/rpt-units.json`). Each module may leave the larger of 2% of its
-flops and fewer than 8 flops outside the rules, and what its modules take
-must stay within 2% of each block's flops, per instance, summed from the
-units at each instance's parameters, never a whole-block synthesis
-(Daniel, 2026-11-06); a repeater's
-control pulses and flopped reset count only there, against its wrapper's 2%
-(2026-10-19), and so does a boundary flop's lead slice (the block's own
-capture before the end was flopped; 2026-11-05); a link stage's lead slice
-counts against the repeater's own allowance. Past that,
-refactor; a waiver (`rtl/cg-waivers.json`, written by the module's owner) is
-the last resort. A waiver of flops that hold an interface lead signal is
-marked `"lead": true`, one of flops capturing a credit-return pulse
-`"credit": true`, and their flops still count against the block's 2% (DA's
-rulings on RI-15 and RI-14, 2026-11-06).
-RTL older than the rule sits on `rtl/cg-ratchet.json`, which only shrinks:
-its owner removes an entry once the module passes (CG-5 and RST-1 per
-register or port).
-
-Logic depth (Daniel, 2026-10-17; `docs/rtl-coding-style.md`): 25 NGD of
-combinational logic between flops, the flop outside it. Each module port has
-12 NGD a side by default; a port over it needs budgets, one file per module
-beside its RTL (`<module>.ngd.json`). Where convergence times the connection
-(the module's parent has a unit), its owner sets them, check-ngd passing;
-where it does not yet (no measured parent, a block boundary port, or a
-child port wired straight to one), its
-architect does (Daniel, 2026-11-15; `docs/rtl-coding-style.md`, "Who may
-move a budget"). Nothing straight
-through a module, input to output, not even a wire, nor logic in a parent
-between its children (2026-10-18): connect a wire directly, group logic with
-one sequential side, or declare a combinational module an inner helper in
-its file, timed as its parent's logic (until a parent instantiates it, held
-alone to 16 NGD, floor(2 × 25 / 3); 2026-10-19). A register that drives an
-output is held on every path it starts, inside as out, to that output's
-budget (2026-10-19): copy it, one for the output and one for the rest, each
-`(* keep *)`, or synthesis merges them back. The one feedthrough allowed is a
-channel a generated wrapper carries across itself. Block
-limits are a sum of parts from module-level runs (Daniel, 2026-11-06): no
-whole-block synthesis. An assembled block is read structurally; each level
-is timed alone, children as black boxes, for convergence to 25; every
-instance needs a unit at its parameters; its outputs come straight from
-flops, by its parts.
-`tools/check-ngd.py` measures every module at its units' parameters; what
-broke the rules when they were made sits on `rtl/ngd-ratchet.json`, which
-only shrinks. Every depth counts fanout past 4 as a tree of inverters
-(RA-33; enforced, DA, 2026-11-04); the paths that put over 25 are capped
-in that file's `fanout`, each cap only falling.
-
-Stage tags (DA, 2026-10-23; CCV-L29 in `docs/rtl-coding-style.md`): every
-net of a block's sequential module carries one, since CCV-L21 and CCV-L23
-skip a net without. The untagged nets that stood then sit on
-`rtl/stage-ratchet.json`, which only shrinks.
+- **Clock gating** (Daniel, 2026-10-16): every register sits behind an `if`
+  on an enable named `<name>_en`. A clock gate covers 8 flops or more,
+  with its enable cone within 8 NGD and its DCGE at least 75% in idle,
+  medium and high scenarios. Any other flop toggles 75% of the time. An
+  enable comes only from the module's own flops (CG-5). The reset is
+  flopped before any use (RST-1) and reaches every endpoint in the same
+  cycle (RST-2). Each module may leave the larger of 2% or fewer than 8
+  flops outside the rules, and each block 2%. A waiver
+  (`rtl/cg-waivers.json`) is the last resort. `tools/check-cg.py` measures
+  it; `rtl/cg-ratchet.json` only shrinks.
+- **Logic depth** (Daniel, 2026-10-17): 25 NGD between flops, with 12 NGD
+  a side per port by default. A port over that needs budgets, in
+  `<module>.ngd.json`. Nothing runs straight through a module, and no logic
+  sits in a parent between its children. A register that drives an output
+  is copied, each copy `(* keep *)`. Fanout past 4 counts as an inverter
+  tree. Block limits are a sum of parts, never a whole-block synthesis.
+  `tools/check-ngd.py` measures it; `rtl/ngd-ratchet.json` only shrinks.
+- **Stage tags** (DA, 2026-10-23; CCV-L29): every net of a block's
+  sequential module carries one. `rtl/stage-ratchet.json` only shrinks.
 
 Every Yosys the gate runs, SymbiYosys's included, is `tools/shim/yosys`:
 the warnings that mean a netlist is not the RTL are errors (OI-44). Run a
@@ -268,7 +146,10 @@ live doc wins; refresh a copy, never edit it (`docs/design-snapshots/README.md`)
 
 Every agent keeps `.claude/handoff/<PREFIX>.md` current: its working rules
 beyond this file, branch tips, runs in flight, register bookmarks and open
-work, most urgent first, in a few kB. Update it when a task ends, not only
+work, most urgent first, in a few kB, with detail in files under
+`.claude/handoff/<PREFIX>/` that it points to (`.claude/handoff/README.md`:
+a front page, detail and history, nothing capped or deleted; Daniel,
+2026-12-12). Update it when a task ends, not only
 before a compaction: nothing writes it for you. After every compaction the
 SessionStart hook in `.claude/settings.json` (`.claude/hooks/handoff.sh`)
 prints it, once the session-home skill (`.claude/skills/session-home/`) has
@@ -298,9 +179,12 @@ directory: one started earlier, or elsewhere, gets "agent type not found".
 Then spawn a general-purpose agent with the file's `model` and its body as
 the prompt, followed by the task; it works the same.
 
-The session compacts at 350k tokens (`autoCompactWindow` in
+The session compacts at its own agent's window, from
+`.claude/compact-windows.json` (Daniel, 2026-12-12: a window per agent),
+else that file's default, 350k (`autoCompactWindow` in
 `.claude/settings.json`; DA, 2026-10-30, set at 400k once every agent had a
-handoff; 350k since 2026-11-06, to keep the week's usage within its limit).
+handoff; 350k since 2026-11-06, to keep the week's usage within its limit);
+`tools/setup-session-home.py` installs it.
 None of `.claude/settings.json` or `.claude/agents/` reaches a session that
 runs from `/home/user` until the session-home skill installs it there;
 `tools/setup-session-home.py --check` says whether it has.
