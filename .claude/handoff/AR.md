@@ -160,6 +160,15 @@ Credit rules (TI-49):
   adopted with that RTL commit. No AR row (close-out). TI-788 (TI rev 778):
   AR 512 done, the CRU stub writes the PF settings after reset, reads them
   back, with a probe control (d7ad4d91). Closed; no row.
+- **TI-793 (TI rev 784; bookmark TI 784 for this row only):** AR 393's
+  REWIND text landed (6ab2c74b); AR 371 done as far as RTL exists (RF and
+  the 2x512 fallback wait on SPM's RTL); AR 392's page-table base CSR waits
+  on the CSR map, which TI cites as Q-47 but is Q-59 (the CSR fabric and
+  map, owner "top level (AR, TI)", scheduled after Stage 4). Nothing asked
+  of AR; no row. Open, AR's with TI: the CSR map (Q-59) now has three
+  waiting on it: AR 392's page-table base, PF-62's dcu_pf_sel/dcu_pf_data
+  (ISA O-96) and Q-47's per-block or global clock-gate override. Raise its
+  priority with Daniel when he next asks what is open.
 - **12-12 sweep: nothing for AR.** WA-36 withdrawn (WA rev 155-157): option
   (C), fet_pca_mig stays at CCV_CREDIT_DEPTH with a 1,056-flop landing
   capture, so AR 513's yes is unused (no schema/formal/FET change); PI's (a)
