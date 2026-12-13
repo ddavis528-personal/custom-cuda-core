@@ -176,6 +176,28 @@ s+3, and the event list is round 2's.
    (pca_rcu_mig), then step 2 (SECDED decode). Scratch worktrees pca-try,
    pca-m0, pca-a4, pca-dq, pca-comb, pca-rx2, pca-di: never commit there;
    remove pca-di and pca-rx2 once push 3 is out.
+0a. NEXT: pca_eng's read step (task 18; partition doc section 6 re-planned
+   in efd8b5ef, unpushed): read/pipe/decode/skid/send in pca_eng, not a
+   module of its own (the decode's 104 ungated flops are pca_eng's 2%).
+   Model to mirror: pca_core.cpp takeCmd (dir 1, queue kQueue 3), readRow
+   (ue stop, R4b kv_late/kv_q, R5 t_cmd, FET gate on row 0, B1 read-ahead
+   avail + read_ahead > pipe + skid, bank turn, R9 guard), sendRows/sendRow
+   (skid head first, then s+4 row; a ue row as read if sent at once),
+   check() (per-slice flips), the FET send at s+2 (fet_can). Plan:
+   (1) pca-test --restore-trace: landings R/C plus credit returns (rcu
+   cred, fet_can) and expected events (reads B, sends S, FET F, ECC E);
+   no kill yet. (2) RTL: dir-1 capture into a queue of 3 + next-restore
+   register (warp, place, next row), read decision from flops (c, p, q 3-bit
+   counters, R3's less-one), per-bank next-address, pipe tags s+1..s+4,
+   rdata flops per instance at s+2 (one enable per bank), syndrome flops at
+   s+3, fix at s+4, ECC event flops, skid 2 x 1,034, cr_src for pca_rcu_mig
+   (FLOPPED 0, AVAIL COMB as rcu_mig's u_dm_src) and pca_fet_mig (RF read
+   at s+1, send s+2), ue stop. (3) eng_tb: behavioural SRAMs (rdata 2
+   cycles after ce), flip injection, RF model; mutants ECC_FIX_LATE,
+   SYN_BANK, a late-wake one (item 12) once the wake exists. (4) cg/ngd
+   units, then fv_eng: Q3 miter (bounded 24) + Q12 hold assertions.
+   Dones, the map's other half and the kill stay steps 4 and 5; the bench
+   ignores the model's dones until then.
 0b. IN-43 (IN rev 36, Daniel's CCV-L31: no wire/reg, declare then assign;
    benches and packages may keep initial values): on IN's 76fbb8098 only
    (origin/ccr-3b6f25a5-rzr9cy), not in a SWEEP yet. Once a SWEEP carries
