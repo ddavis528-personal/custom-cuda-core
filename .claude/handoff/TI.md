@@ -144,8 +144,10 @@ background `while pgrep` wait.
    rtl/include/ccv_assert.svh's macros (lines ~279, 303, 328) by hand, drop
    TI's 150 entries from rtl/v95-ratchet.json, gate-push.
 3. Blocked, TI-793: AR 392 PT-base CSR waits on a CSR map (Q-47);
-   RI-85 (20) closed by RI (re:TI-793: its lock-step bench covers the
-   gate with real wakes); AR 371's RF instantiation waits on SPM RTL.
+   RI-85 (20): RI's lock-step bench covers it now (RI, RA-214); RA wants
+   the gated SV run (-DCCV_RCU_SVH_GATE, PCA RTL as RCU's neighbour) once
+   rtl/pca is in the top, which closes it, with PI-10 and PI-8 (3);
+   AR 371's RF instantiation waits on SPM RTL.
    Done: AR 393 REWIND text, RI-85 (16) pca-row-order (6ab2c74b), OI-187.
    Low: RA re:RI-46 (3) SFU kill variant; RA 148.
 Dropped as done: task 55 (76bf7689), task 66 launch half (76bf7689),
