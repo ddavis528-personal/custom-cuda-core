@@ -139,6 +139,13 @@ background `while pgrep` wait.
       Left: zero-CTA grid and two accepted
       grids (need the multi-grid harness, WI-40); spinwarp DEMOTE=off hits
       the cap (spinwarp not in test/kernels yet).
+1b. With SWEEP-8 (SW row 26: IN's 74d1b2335 and f60e924bb): IN-35, split
+   this handoff into tiers (front page, .claude/handoff/TI/, history.md,
+   word for word; IN.md the example); IN-38, once a SWEEP row says the
+   register route runs, delete trig_01A8r3ENUjnLyTaNUcc23ZbF and answer
+   in one line. OA 654 / OI-372: restore_stepback is 0 on provswap,
+   atomkill, stream, swap in TI's tree (needs OI c9343941e; streamw32 not
+   in test/kernels yet).
 2. IN-43 (CCV-L31, Daniel): when 76fbb8098 arrives with the next SWEEP,
    run tools/split-decl-init.py on TI's files (rtl/clk, common, if, macro,
    phys, include; test/common, macro, ctech, smoke), fix the three wires in
