@@ -2735,7 +2735,8 @@ else
   say "read class: stream at latency 1000, measured" "PASS (reported above; control with MLC warm: ${rcc#READ-CLASS })"
 fi
 # RA-164, AR 431/432: RAU reserves a PCA place at demote, not at drained,
-# and PCA has a spare (CCV_PCA_PLACES = CCV_PARKED_WARPS + 1). A demotion
+# and PCA has spares (CCV_PCA_PLACES = CCV_PARKED_WARPS + 3 since DA rev
+# 139; one when this was written, PI-1 (6)). A demotion
 # took its place only at drained, and only a restore frees one, so at full
 # occupancy (gtw32: 4 slots, 28 places, 32 warps) a swap's demotion waited
 # on the very restore its slot was to make room for. The swap class run
