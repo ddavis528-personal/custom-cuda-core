@@ -474,6 +474,12 @@
    "by": "OI",
    "date": "2026-12-11",
    "why": "OI, the owner, where ccv_ooe's convergence times the connection (CLAUDE.md, 'Who may move a budget'): tg leaves rename's stage register (measured 0.0); ooe_rs takes it at that arrival (top piece (g), OA 633 (A))"
+  },
+  "grp_dep_cq04h": {
+   "required": 8.0,
+   "by": "OA (OA-661, on OI-378)",
+   "date": "2026-12-13",
+   "why": "Required 8.0, pairing with ooe_rs's grp_dep_cq01h arrival 8.0 (OA-661 (a)): straight from ooe_rendep's stage register, by a wire from u_dep."
   }
  }
 }

@@ -1217,7 +1217,7 @@ module ooe_rs #(
   // Each class's frees past the prompt count (OA-645 L1): the frees that
   // are not confirmations (lf), and the confirmations past F, which rename
   // did not count, as pcnt(free) - min(pcnt(conf), F) is. Counted in two
-  // registered stages, each group of GS entries' two counts, then their
+  // registered stages, each group's two counts (GL, GC entries), then their
   // sum, so rename takes a late free two edges after it. An lf entry is
   // held from allocation through the cycle between (tk_nx, lhv); a
   // confirmation past F is released on time, which only under-counts
@@ -1230,23 +1230,27 @@ module ooe_rs #(
     pcnt = n;
   endfunction
   localparam int unsigned F = 4;          // TI-19's cap (rename's F)
-  localparam int GS = 4;                  // entries per stage-1 group: a 4-entry count keeps sqf's path within its stage
-  localparam int CW = $clog2(GS + 1);     // a group's count
-  localparam int GR = (NR + GS - 1) / GS; // RCU groups, [0, NR)
-  localparam int GM = (N - NR + GS - 1) / GS;   // MIU groups, [NR, N)
-  logic [GR*CW-1:0] plr_nx_cq02h, pcr_nx_cq02h, plr_cq02h, pcr_cq02h;
-  logic [GM*CW-1:0] plm_nx_cq02h, pcm_nx_cq02h, plm_cq02h, pcm_cq02h;
+  // The late frees count in groups of 4 entries (sqf's path into stage 1
+  // within its stage), the confirmations in groups of 8 (stage 2's sum).
+  localparam int GL = 4, GC = 8;
+  localparam int LCW = $clog2(GL + 1), CW = $clog2(GC + 1);
+  localparam int LGR = (NR + GL - 1) / GL, LGM = (N - NR + GL - 1) / GL;   // late groups, RCU [0, NR) and MIU [NR, N)
+  localparam int GR = (NR + GC - 1) / GC, GM = (N - NR + GC - 1) / GC;   // confirmation groups
+  logic [LGR*LCW-1:0] plr_nx_cq02h, plr_cq02h;
+  logic [LGM*LCW-1:0] plm_nx_cq02h, plm_cq02h;
+  logic [GR*CW-1:0] pcr_nx_cq02h, pcr_cq02h;
+  logic [GM*CW-1:0] pcm_nx_cq02h, pcm_cq02h;
   logic            psv_cq02h, ps_en_cq02h, lt_en_cq02h;
   assign lf_cq02h = free_cq02h & ~conf_cq02h;
   always_comb begin
-    for (int g = 0; g < GR; g++) begin
-      plr_nx_cq02h[g * CW +: CW] = CW'(pcnt(lf_cq02h, g * GS, (g * GS + GS < NR) ? g * GS + GS : NR));
-      pcr_nx_cq02h[g * CW +: CW] = CW'(pcnt(conf_cq02h, g * GS, (g * GS + GS < NR) ? g * GS + GS : NR));
-    end
-    for (int g = 0; g < GM; g++) begin
-      plm_nx_cq02h[g * CW +: CW] = CW'(pcnt(lf_cq02h, NR + g * GS, (NR + g * GS + GS < N) ? NR + g * GS + GS : N));
-      pcm_nx_cq02h[g * CW +: CW] = CW'(pcnt(conf_cq02h, NR + g * GS, (NR + g * GS + GS < N) ? NR + g * GS + GS : N));
-    end
+    for (int g = 0; g < LGR; g++)
+      plr_nx_cq02h[g * LCW +: LCW] = LCW'(pcnt(lf_cq02h, g * GL, (g * GL + GL < NR) ? g * GL + GL : NR));
+    for (int g = 0; g < LGM; g++)
+      plm_nx_cq02h[g * LCW +: LCW] = LCW'(pcnt(lf_cq02h, NR + g * GL, (NR + g * GL + GL < N) ? NR + g * GL + GL : N));
+    for (int g = 0; g < GR; g++)
+      pcr_nx_cq02h[g * CW +: CW] = CW'(pcnt(conf_cq02h, g * GC, (g * GC + GC < NR) ? g * GC + GC : NR));
+    for (int g = 0; g < GM; g++)
+      pcm_nx_cq02h[g * CW +: CW] = CW'(pcnt(conf_cq02h, NR + g * GC, (NR + g * GC + GC < N) ? NR + g * GC + GC : N));
   end
   assign ps_en_cq02h = (|ce_oc_cq02h) | sq_en_cq01h | sqdr_en_cq02h | psv_cq02h;
   `CCV_ASSERT(late_led, ps_en_cq02h || (lf_cq02h == '0 && conf_cq02h == '0))
@@ -1264,19 +1268,31 @@ module ooe_rs #(
   end
   logic [LRF-1:0] flr_nx_cq02h;
   logic [LMF-1:0] flm_nx_cq02h;
+  // Stage 2's sums as balanced trees of narrow adds, not a 32-bit chain.
+  function automatic logic [7:0] tsum(input logic [16*8-1:0] v);
+    logic [16*8-1:0] a;
+    a = v;
+    for (int w = 16; w > 1; w = w / 2)
+      for (int i = 0; i < w / 2; i++) a[i * 8 +: 8] = a[2 * i * 8 +: 8] + a[(2 * i + 1) * 8 +: 8];
+    tsum = a[7:0];
+  endfunction
+  function automatic logic [16*8-1:0] spread(input logic [63:0] v, input int n, input int w);
+    spread = '0;
+    for (int i = 0; i < 16; i++)
+      if (i < n) for (int b = 0; b < 4; b++) if (b < w) spread[i * 8 + b] = v[i * w + b];
+  endfunction
+  // late + max(conf - F, 0) as (conf > F) ? (late + conf) - F : late: the
+  // three sums side by side, then one constant subtract and a select.
   always_comb begin
-    int unsigned ar, cr, am, cm;
-    ar = 0; cr = 0; am = 0; cm = 0;
-    for (int g = 0; g < GR; g++) begin
-      ar = ar + 32'(plr_cq02h[g * CW +: CW]);
-      cr = cr + 32'(pcr_cq02h[g * CW +: CW]);
-    end
-    for (int g = 0; g < GM; g++) begin
-      am = am + 32'(plm_cq02h[g * CW +: CW]);
-      cm = cm + 32'(pcm_cq02h[g * CW +: CW]);
-    end
-    flr_nx_cq02h = LRF'(ar + ((cr > F) ? cr - F : 0));
-    flm_nx_cq02h = LMF'(am + ((cm > F) ? cm - F : 0));
+    logic [7:0] ar, cr, tr, am, cm, tm;
+    ar = tsum(spread(64'(plr_cq02h), LGR, LCW));
+    cr = tsum(spread(64'(pcr_cq02h), GR, CW));
+    tr = tsum(spread(64'(plr_cq02h), LGR, LCW) | (spread(64'(pcr_cq02h), GR, CW) << (LGR * 8)));
+    am = tsum(spread(64'(plm_cq02h), LGM, LCW));
+    cm = tsum(spread(64'(pcm_cq02h), GM, CW));
+    tm = tsum(spread(64'(plm_cq02h), LGM, LCW) | (spread(64'(pcm_cq02h), GM, CW) << (LGM * 8)));
+    flr_nx_cq02h = LRF'((cr > 8'(F)) ? tr - 8'(F) : ar);
+    flm_nx_cq02h = LMF'((cm > 8'(F)) ? tm - 8'(F) : am);
   end
   assign lt_en_cq02h = psv_cq02h | (|flr_o_cq02h) | (|flm_o_cq02h);
   `CCV_ASSERT(late_sum_led, lt_en_cq02h || (flr_nx_cq02h == '0 && flm_nx_cq02h == '0))
