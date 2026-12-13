@@ -10,9 +10,9 @@
 // three is a file-list change; tools/check-sv-hosted.sh builds the top
 // from these alone and requires the run the C++ skeleton produces.
 //
-// At each edge of its clock: sample every channel signal (13829 bits,
+// At each edge of its clock: sample every channel signal (14034 bits,
 // first port at the LSB), let the C++ block run its cycle, register
-// what it drove (7415 bits). Common-port outputs sit inactive, as in
+// what it drove (7514 bits). Common-port outputs sit inactive, as in
 // the stub. Simulation only, and only with the trace sideband: the
 // C++ blocks carry trace identity on every message.
 `include "ccv_interfaces.svh"
@@ -53,12 +53,12 @@ module ccv_dcu (
   import "DPI-C" function bit ccv_dpi_skew(input int h);
   import "DPI-C" context function void ccv_dpi_cycle_dcu(
     input int h, input longint cyc, input bit rst,
-    input bit [13828:0] sample, output bit [7414:0] drive);
+    input bit [14033:0] sample, output bit [7513:0] drive);
 
   int h;
   bit skew;              // negative control: one extra register
   longint cyc;
-  bit [7414:0] drv, q, q2;
+  bit [7513:0] drv, q, q2;
   initial begin
     cyc = 0;
     h = ccv_dpi_register($sformatf("%m"));
@@ -77,29 +77,32 @@ module ccv_dcu (
       dcu_miu_fill_ntc_s2_payload, dcu_miu_fill_ntc_s2_valid, dcu_miu_fill_ntc_s1_stall,
       dcu_miu_fill_ntc_s1_credit, dcu_miu_fill_ntc_s1_payload, dcu_miu_fill_ntc_s1_valid,
       dcu_miu_fill_ntc_s0_stall, dcu_miu_fill_ntc_s0_credit, dcu_miu_fill_ntc_s0_payload,
-      dcu_miu_fill_ntc_s0_valid, dcu_cru_err_tid, dcu_cru_err_stall,
-      dcu_cru_err_credit, dcu_cru_err_payload, dcu_cru_err_valid,
-      dcu_mlc_probe_ack_tid, dcu_mlc_probe_ack_stall, dcu_mlc_probe_ack_credit,
-      dcu_mlc_probe_ack_payload, dcu_mlc_probe_ack_valid, mlc_dcu_probe_tid,
-      mlc_dcu_probe_stall, mlc_dcu_probe_credit, mlc_dcu_probe_payload,
-      mlc_dcu_probe_valid, mlc_dcu_rsp_tid, mlc_dcu_rsp_stall,
-      mlc_dcu_rsp_credit, mlc_dcu_rsp_payload, mlc_dcu_rsp_valid,
-      dcu_mlc_req_tid, dcu_mlc_req_stall, dcu_mlc_req_credit,
-      dcu_mlc_req_payload, dcu_mlc_req_valid, dcu_miu_rsp_s3_tid,
-      dcu_miu_rsp_s2_tid, dcu_miu_rsp_s1_tid, dcu_miu_rsp_s0_tid,
-      dcu_miu_rsp_s3_stall, dcu_miu_rsp_s3_credit, dcu_miu_rsp_s3_payload,
-      dcu_miu_rsp_s3_valid, dcu_miu_rsp_s2_stall, dcu_miu_rsp_s2_credit,
-      dcu_miu_rsp_s2_payload, dcu_miu_rsp_s2_valid, dcu_miu_rsp_s1_stall,
-      dcu_miu_rsp_s1_credit, dcu_miu_rsp_s1_payload, dcu_miu_rsp_s1_valid,
-      dcu_miu_rsp_s0_stall, dcu_miu_rsp_s0_credit, dcu_miu_rsp_s0_payload,
-      dcu_miu_rsp_s0_valid, miu_dcu_req_s3_tid, miu_dcu_req_s2_tid,
-      miu_dcu_req_s1_tid, miu_dcu_req_s0_tid, miu_dcu_req_s3_stall,
-      miu_dcu_req_s3_credit, miu_dcu_req_s3_payload, miu_dcu_req_s3_valid,
-      miu_dcu_req_s2_stall, miu_dcu_req_s2_credit, miu_dcu_req_s2_payload,
-      miu_dcu_req_s2_valid, miu_dcu_req_s1_stall, miu_dcu_req_s1_credit,
-      miu_dcu_req_s1_payload, miu_dcu_req_s1_valid, miu_dcu_req_s0_stall,
-      miu_dcu_req_s0_credit, miu_dcu_req_s0_payload, miu_dcu_req_s0_valid,
-      slot_guar
+      dcu_miu_fill_ntc_s0_valid, dcu_cru_cfg_rsp_tid, dcu_cru_cfg_rsp_stall,
+      dcu_cru_cfg_rsp_credit, dcu_cru_cfg_rsp_payload, dcu_cru_cfg_rsp_valid,
+      cru_dcu_cfg_tid, cru_dcu_cfg_stall, cru_dcu_cfg_credit,
+      cru_dcu_cfg_payload, cru_dcu_cfg_valid, dcu_cru_err_tid,
+      dcu_cru_err_stall, dcu_cru_err_credit, dcu_cru_err_payload,
+      dcu_cru_err_valid, dcu_mlc_probe_ack_tid, dcu_mlc_probe_ack_stall,
+      dcu_mlc_probe_ack_credit, dcu_mlc_probe_ack_payload, dcu_mlc_probe_ack_valid,
+      mlc_dcu_probe_tid, mlc_dcu_probe_stall, mlc_dcu_probe_credit,
+      mlc_dcu_probe_payload, mlc_dcu_probe_valid, mlc_dcu_rsp_tid,
+      mlc_dcu_rsp_stall, mlc_dcu_rsp_credit, mlc_dcu_rsp_payload,
+      mlc_dcu_rsp_valid, dcu_mlc_req_tid, dcu_mlc_req_stall,
+      dcu_mlc_req_credit, dcu_mlc_req_payload, dcu_mlc_req_valid,
+      dcu_miu_rsp_s3_tid, dcu_miu_rsp_s2_tid, dcu_miu_rsp_s1_tid,
+      dcu_miu_rsp_s0_tid, dcu_miu_rsp_s3_stall, dcu_miu_rsp_s3_credit,
+      dcu_miu_rsp_s3_payload, dcu_miu_rsp_s3_valid, dcu_miu_rsp_s2_stall,
+      dcu_miu_rsp_s2_credit, dcu_miu_rsp_s2_payload, dcu_miu_rsp_s2_valid,
+      dcu_miu_rsp_s1_stall, dcu_miu_rsp_s1_credit, dcu_miu_rsp_s1_payload,
+      dcu_miu_rsp_s1_valid, dcu_miu_rsp_s0_stall, dcu_miu_rsp_s0_credit,
+      dcu_miu_rsp_s0_payload, dcu_miu_rsp_s0_valid, miu_dcu_req_s3_tid,
+      miu_dcu_req_s2_tid, miu_dcu_req_s1_tid, miu_dcu_req_s0_tid,
+      miu_dcu_req_s3_stall, miu_dcu_req_s3_credit, miu_dcu_req_s3_payload,
+      miu_dcu_req_s3_valid, miu_dcu_req_s2_stall, miu_dcu_req_s2_credit,
+      miu_dcu_req_s2_payload, miu_dcu_req_s2_valid, miu_dcu_req_s1_stall,
+      miu_dcu_req_s1_credit, miu_dcu_req_s1_payload, miu_dcu_req_s1_valid,
+      miu_dcu_req_s0_stall, miu_dcu_req_s0_credit, miu_dcu_req_s0_payload,
+      miu_dcu_req_s0_valid, slot_guar
     }, drv);
     q <= drv;
     q2 <= q;
@@ -111,18 +114,19 @@ module ccv_dcu (
     dcu_miu_fill_ntc_s0_tid, dcu_miu_fill_ntc_s3_payload, dcu_miu_fill_ntc_s3_valid,
     dcu_miu_fill_ntc_s2_payload, dcu_miu_fill_ntc_s2_valid, dcu_miu_fill_ntc_s1_payload,
     dcu_miu_fill_ntc_s1_valid, dcu_miu_fill_ntc_s0_payload, dcu_miu_fill_ntc_s0_valid,
-    dcu_cru_err_tid, dcu_cru_err_payload, dcu_cru_err_valid,
-    dcu_mlc_probe_ack_tid, dcu_mlc_probe_ack_payload, dcu_mlc_probe_ack_valid,
-    mlc_dcu_probe_stall, mlc_dcu_probe_credit, mlc_dcu_rsp_stall,
-    mlc_dcu_rsp_credit, dcu_mlc_req_tid, dcu_mlc_req_payload,
-    dcu_mlc_req_valid, dcu_miu_rsp_s3_tid, dcu_miu_rsp_s2_tid,
-    dcu_miu_rsp_s1_tid, dcu_miu_rsp_s0_tid, dcu_miu_rsp_s3_payload,
-    dcu_miu_rsp_s3_valid, dcu_miu_rsp_s2_payload, dcu_miu_rsp_s2_valid,
-    dcu_miu_rsp_s1_payload, dcu_miu_rsp_s1_valid, dcu_miu_rsp_s0_payload,
-    dcu_miu_rsp_s0_valid, miu_dcu_req_s3_stall, miu_dcu_req_s3_credit,
-    miu_dcu_req_s2_stall, miu_dcu_req_s2_credit, miu_dcu_req_s1_stall,
-    miu_dcu_req_s1_credit, miu_dcu_req_s0_stall, miu_dcu_req_s0_credit,
-    slot_guar
+    dcu_cru_cfg_rsp_tid, dcu_cru_cfg_rsp_payload, dcu_cru_cfg_rsp_valid,
+    cru_dcu_cfg_stall, cru_dcu_cfg_credit, dcu_cru_err_tid,
+    dcu_cru_err_payload, dcu_cru_err_valid, dcu_mlc_probe_ack_tid,
+    dcu_mlc_probe_ack_payload, dcu_mlc_probe_ack_valid, mlc_dcu_probe_stall,
+    mlc_dcu_probe_credit, mlc_dcu_rsp_stall, mlc_dcu_rsp_credit,
+    dcu_mlc_req_tid, dcu_mlc_req_payload, dcu_mlc_req_valid,
+    dcu_miu_rsp_s3_tid, dcu_miu_rsp_s2_tid, dcu_miu_rsp_s1_tid,
+    dcu_miu_rsp_s0_tid, dcu_miu_rsp_s3_payload, dcu_miu_rsp_s3_valid,
+    dcu_miu_rsp_s2_payload, dcu_miu_rsp_s2_valid, dcu_miu_rsp_s1_payload,
+    dcu_miu_rsp_s1_valid, dcu_miu_rsp_s0_payload, dcu_miu_rsp_s0_valid,
+    miu_dcu_req_s3_stall, miu_dcu_req_s3_credit, miu_dcu_req_s2_stall,
+    miu_dcu_req_s2_credit, miu_dcu_req_s1_stall, miu_dcu_req_s1_credit,
+    miu_dcu_req_s0_stall, miu_dcu_req_s0_credit, slot_guar
   } = skew ? q2 : q;
 `endif
   assign csr_rsp = '0;
@@ -131,6 +135,7 @@ module ccv_dcu (
   assign dcu_mlc_req_wake = '0;
   assign dcu_mlc_probe_ack_wake = '0;
   assign dcu_cru_err_wake = '0;
+  assign dcu_cru_cfg_rsp_wake = '0;
   assign dcu_miu_fill_ntc_wake = '0;
   assign dcu_miu_cred_wake = '0;
 endmodule

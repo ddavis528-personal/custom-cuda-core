@@ -59,7 +59,10 @@ return address (rs). The branch mask is then the active lanes whose rs
 equals aux. For bra and call it is 0.
 
 KILL_ACK is logged in the first cycle that `killQuiet()` holds after a kill:
-the drain counter is 0 and no dead FIFO entry is left.
+the drain counter is 0 and no FIFO entry is dead or of a killed warp
+(rcu_mig's hold_k). A FIFO row of a killed warp goes dead as rcu_mig's kd
+marks it: from K+1, and never in the cycle it lands, so a row landing after
+the kill pops a cycle after it entered the FIFO.
 
 GUARD_FWD is RCU reading an MIU predicate write in the same cycle (MIU to RCU).
 The schema's doc, "forwarded to an MIU slot", has the direction reversed.

@@ -157,7 +157,7 @@ module fv_link #(
 `else
   assign go = want && (credits != '0) && !s_stall;
 `endif
-  wire           cr_in;              // the credit the sender counts
+  logic           cr_in;              // the credit the sender counts
 `ifdef FV_BUILT
   assign cr_in = b_credit;
 `else
@@ -248,21 +248,27 @@ module fv_link #(
   logic [H-1:0]  lead_q, expect_q;
   logic [W-1:0]  d_payload;
   logic [CW-1:0] occ;
-  wire [CW-1:0]  avail = occ + {{(CW-1){1'b0}}, landing};
+  logic [CW-1:0]  avail;
+  assign avail = occ + {{(CW-1){1'b0}}, landing};
 `ifdef FV_COR
 `ifdef FV_COR_LATE
-  wire           pop = pop_en && (avail != '0);   // the promise broken
+  logic           pop;   // the promise broken
+  assign pop = pop_en && (avail != '0);
 `else
   // The promise: every message taken the cycle it lands, whatever pop_en.
-  wire           pop = landing;
+  logic           pop;
+  assign pop = landing;
 `endif
 `else
-  wire           pop = pop_en && (avail != '0);
+  logic           pop;
+  assign pop = pop_en && (avail != '0);
 `endif
 `ifdef FV_MUT_DOUBLE_POP
-  wire           pop_two = pop && pop2 && (avail >= CW'(2));
+  logic           pop_two;
+  assign pop_two = pop && pop2 && (avail >= CW'(2));
 `else
-  wire           pop_two = 1'b0;
+  logic           pop_two;
+  assign pop_two = 1'b0;
 `endif
 `ifdef FV_BUILT
   logic          d_valid;
@@ -395,9 +401,12 @@ module fv_link #(
     end
   end
   // On the link: launched, not yet landed; credits sent, not yet arrived.
-  wire [KW-1:0] fwd  = n_go - n_land;
-  wire [KW-1:0] back = n_credit_out - n_credit_in;
-  wire [KW-1:0] owed = n_consumed - n_credit_out;   // consumed, credit not yet sent
+  logic [KW-1:0] fwd;
+  assign fwd = n_go - n_land;
+  logic [KW-1:0] back;
+  assign back = n_credit_out - n_credit_in;
+  logic [KW-1:0] owed;   // consumed, credit not yet sent
+  assign owed = n_consumed - n_credit_out;
 
   `CCV_ASSERT(data_in_order,
               !due || (lead_q == expect_q && d_payload[W-1:H] == expect_q))

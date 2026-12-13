@@ -70,14 +70,18 @@ module dcu_wake #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
 `ifdef CCV_CTL_WAKE_NO_WB
-  wire wbt_cc01h = 1'b0;   // the control: the writeback buffer's term dropped
+  logic wbt_cc01h;   // the control: the writeback buffer's term dropped
+  assign wbt_cc01h = 1'b0;
 `else
-  wire wbt_cc01h = wb_cc01h;
+  logic wbt_cc01h;
+  assign wbt_cc01h = wb_cc01h;
 `endif
-  wire any_cc01h = (|iw_cc01h) || (|lq_cc01h) || (|ms_cc01h) || (|sd_cc01h) ||
+  logic any_cc01h;
+  assign any_cc01h = (|iw_cc01h) || (|lq_cc01h) || (|ms_cc01h) || (|sd_cc01h) ||
                    fb_cc01h || wbt_cc01h || fx_cc01h || pr_cc01h || pk_cc01h;
   logic w_q_cc02h;
   always_ff @(posedge dcu_core_clk) begin

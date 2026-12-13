@@ -125,7 +125,8 @@ module dcu_btag #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- H+1: the lowest slot whose lead names this bank --------------------
   logic [SLOTS-1:0] nm_cc01h, pk_cc01h;
@@ -155,7 +156,8 @@ module dcu_btag #(
   end
 
   // ---- D0: the RF read ------------------------------------------------------
-  wire re_cc02h = |pk_q_cc02h || xg_q_cc02h || mg_q_cc02h;
+  logic re_cc02h;
+  assign re_cc02h = |pk_q_cc02h || xg_q_cc02h || mg_q_cc02h;
   logic [WR-1:0] ra_cc02h;
   always_comb begin
     ra_cc02h = (xs_cc02h & {WR{xg_q_cc02h}}) | (ms_cc02h & {WR{mg_q_cc02h}});
@@ -194,7 +196,8 @@ module dcu_btag #(
     if (rst_r01h) mwe_q_cc03h <= 1'b0;
     else          mwe_q_cc03h <= mg_q_cc02h && mw_cc02h;
   end
-  wire mr_en_cc02h = mg_q_cc02h;
+  logic mr_en_cc02h;
+  assign mr_en_cc02h = mg_q_cc02h;
   always_ff @(posedge dcu_core_clk) begin
     if (mr_en_cc02h) begin
       mwa_q_cc03h <= ms_cc02h;
@@ -225,7 +228,8 @@ module dcu_btag #(
   // against the two-macro floor, 71.4%. Its test_en (scan) is tied off here
   // until DCU's RTL has a top module to port it to (params/bist.json), as
   // the RFs' scan_en is left at its default.
-  wire  acg_en_cc03h = re_cc02h || |rwe_cc03h;
+  logic  acg_en_cc03h;
+  assign acg_en_cc03h = re_cc02h || |rwe_cc03h;
   logic rf_clk;
   ccv_common_array_cg u_acg (
     .clk    (dcu_core_clk),
@@ -247,7 +251,8 @@ module dcu_btag #(
   end
 
   // ---- D1: the compare ------------------------------------------------------
-  wire v_cc03h = |pk_q_cc03h || xg_q_cc03h;
+  logic v_cc03h;
+  assign v_cc03h = |pk_q_cc03h || xg_q_cc03h;
   logic [WT-1:0] tg_cc03h;
   always_comb begin
     tg_cc03h = xl_cc03h[WS +: WT] & {WT{xg_q_cc03h}};
@@ -274,7 +279,8 @@ module dcu_btag #(
   // The result, under the read's flop a cycle on: one clock gate. The way
   // twice (* keep *): way_q only for the output, ws_q for the select, so
   // way_q's paths are the output's 0 (NGD-7).
-  wire res_en_cc03h = v_cc03h;
+  logic res_en_cc03h;
+  assign res_en_cc03h = v_cc03h;
   logic [1:0]      hh_q_cc04h;     // the hit, by half of the ways
   (* keep *) logic [WAYS-1:0] way_q_cc04h;
   (* keep *) logic [WAYS-1:0] ws_q_cc04h;

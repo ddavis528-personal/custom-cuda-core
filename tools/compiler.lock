@@ -7,5 +7,5 @@
 # gate without a change here. Bump with `tools/fetch-compiler.sh --bump`, as
 # its own commit, and review what the kernels do under the new snapshot.
 repo=https://github.com/ddavis528-personal/custom-cuda-complier
-commit=6536de5f5d05ad97251228529564839c19c15a30
-source=73adccc2c849f1b84098815f3e260eb6df5dc247
+commit=5979d07e011117a0ece36b6b290f8bea8c72545e
+source=05a36c523d44ca743d8d6f8e002728d76aeb889a

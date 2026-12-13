@@ -11,7 +11,8 @@ module cg_fx_name (
 );
   logic       v_q;
   logic [3:0] n_q;
-  wire        go = v_q;
+  logic        go;
+  assign go = v_q;
 
   always_ff @(posedge clk) begin
     v_q <= in_v;

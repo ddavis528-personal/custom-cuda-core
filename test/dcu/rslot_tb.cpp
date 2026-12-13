@@ -3,14 +3,18 @@
 // Drives one response slot as dcu_rarb, dcu_bdat and dcu_fill do: the lead
 // (sl) at D3, a superset of the next cycle's valid; at D4 the valid, its
 // source (one of the 8 banks or the 4 fill buffers, one hot) and req_id,
-// beside the banks' flops behind the macro and the fill buffers' lines,
-// check bits and miss bits. Checks, a cycle after every valid, the payload
+// beside the banks' flops behind the macro, the fill buffers' lines,
+// check bits and miss bits, and the banks' dcu_bstm encode flops (a CE's
+// second answer, MA rev 498 (3)(v)). Checks, a cycle after every valid, the payload
 // MIU takes (req_id, read_data, check_bits, hit, ownership_granted,
 // mlc_miss) against a value model of the DCU model's response fields
 // (sim/dcu/dcu_block.cpp: a bank's answer carries the stored check bits,
 // hit 1, mlc_miss 0; a fill's answer its encoded check bits, hit 0, the
-// fill's mlc_miss; ownership_granted 0 until dcu_bctl carries the line's
-// state, DI-151, though the model sets it on an AtomRead, MA rev 458).
+// fill's mlc_miss; a dcu_bstm's answer its corrected line and fresh check
+// bits, hit 1, mlc_miss 0; ownership_granted 0 until dcu_bctl carries the line's
+// state, DI-151, though the model sets it on an AtomRead, MA rev 458); a
+// store's ack (DI-189 (6): dcu_rarb's sak, no source) hit 1, mlc_miss 0, no
+// data (read_data and check_bits zero; the model's ack, rspFor, has none).
 // In random mode every data wire changes every cycle, the lead is set on
 // cycles with no valid after it, and valids come back to back.
 // --cg <idle|medium|high> <vcd> runs one clock-gating scenario
@@ -18,7 +22,9 @@
 // about a third of the cycles; high one nearly every cycle; a bank's flop
 // changes only with its read, a fill buffer's only with a fill.
 // --control nolead builds on CCV_CTL_RSLOT_NO_LEAD (the payload gated on
-// last cycle's valid): it must fail.
+// last cycle's valid), --control bstmraw on CCV_CTL_RSLOT_BSTM_RAW (a
+// dcu_bstm source routed from its bank's flop behind the macro): both must
+// fail.
 //===----------------------------------------------------------------------===//
 #include "Vdcu_rslot.h"
 #include "verilated.h"
@@ -36,7 +42,7 @@
 namespace {
 
 constexpr unsigned kBanks = 8, kNfb = 4, kNw = 8, kKw = 128, kR = 9, kCwd = kKw + kR;
-constexpr unsigned kLb = kNw * kKw, kCw = kNw * kR, kNsrc = kBanks + kNfb;
+constexpr unsigned kLb = kNw * kKw, kCw = kNw * kR, kNsrc = kBanks + kNfb + kBanks;
 
 using Bits = std::vector<bool>;
 
@@ -103,6 +109,7 @@ struct Bench {
     dut->sl_cc05h = 0;
     dut->sv_cc06h = 0;
     dut->ssel_cc06h = 0;
+    dut->sak_cc06h = 0;
     for (unsigned i = 0; i < 4; ++i) edge();
     dut->rst_n = 1;
     edge();   // the flopped reset releases a cycle on (RST-1)
@@ -131,16 +138,17 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
   const unsigned n = rnd ? 40000 : scenario == "idle" ? 3000 : 4000;
   auto &d = *b.dut;
   // The sources' state: a bank's flop behind the macro, a buffer's line.
-  std::array<Bits, kBanks> bq;
+  std::array<Bits, kBanks> bq, mq;
   std::array<Bits, kNfb> fd, fc;
   std::array<bool, kNfb> fm{};
   for (auto &x : bq) x = Bits(kNw * kCwd);
+  for (auto &x : mq) x = Bits(kNw * kCwd);
   for (auto &x : fd) x = Bits(kLb);
   for (auto &x : fc) x = Bits(kCw);
   bool vnext = false;   // the valid decided for next cycle (its lead now)
   bool want = false;    // a payload due this cycle
   Pay exp;
-  unsigned cov_b2b = 0, cov_extra = 0, cov_bank = 0, cov_fill = 0;
+  unsigned cov_b2b = 0, cov_extra = 0, cov_bank = 0, cov_fill = 0, cov_bstm = 0, cov_ack = 0;
   bool vprev = false;
 
   for (unsigned c = 0; c < n; ++c) {
@@ -160,17 +168,24 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     const bool v = vnext;
     unsigned src = 0;
     if (v) {
-      src = below(kNsrc);
-      if (src < kBanks) {
+      src = below(kNsrc + 1);   // kNsrc: a store's ack, no source
+      if (src == kNsrc) {
+        ++cov_ack;
+      } else if (src < kBanks) {
         ++cov_bank;
         bq[src] = rbits(kNw * kCwd);   // its read lands behind the macro
-      } else {
+      } else if (src < kBanks + kNfb) {
         ++cov_fill;
+      } else {
+        ++cov_bstm;
+        mq[src - kBanks - kNfb] = rbits(kNw * kCwd);   // its re-read's encode
       }
     }
     if (rnd) {   // noise: every source's wires change
-      for (unsigned k = 0; k < kBanks; ++k)
+      for (unsigned k = 0; k < kBanks; ++k) {
         if (!(v && k == src)) bq[k] = rbits(kNw * kCwd);
+        if (!(v && k + kBanks + kNfb == src)) mq[k] = rbits(kNw * kCwd);
+      }
       for (unsigned f = 0; f < kNfb; ++f) {
         fd[f] = rbits(kLb);
         fc[f] = rbits(kCw);
@@ -184,9 +199,13 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     }
     const unsigned rid = v ? below(256) : (rnd ? below(256) : 0);
     d.sv_cc06h = v;
-    d.ssel_cc06h = v ? (1u << src) : 0;
+    d.ssel_cc06h = v && src != kNsrc ? (1u << src) : 0;
+    d.sak_cc06h = v && src == kNsrc;
     d.srid_cc06h = rid;
-    for (unsigned k = 0; k < kBanks; ++k) putBits(d.bq_cc06h, k * kNw * kCwd, bq[k]);
+    for (unsigned k = 0; k < kBanks; ++k) {
+      putBits(d.bq_cc06h, k * kNw * kCwd, bq[k]);
+      putBits(d.mq_cc06h, k * kNw * kCwd, mq[k]);
+    }
     unsigned fmw = 0;
     for (unsigned f = 0; f < kNfb; ++f) {
       putBits(d.fdata_cc06h, f * kLb, fd[f]);
@@ -198,10 +217,16 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     want = v;
     if (v) {
       exp.rid = rid;
-      if (src < kBanks) {
+      if (src == kNsrc) {
+        exp.data = Bits(kLb);
+        exp.chk = Bits(kCw);
+        exp.hit = true;
+        exp.miss = false;
+      } else if (src < kBanks || src >= kBanks + kNfb) {
+        const Bits &q = src < kBanks ? bq[src] : mq[src - kBanks - kNfb];
         for (unsigned w = 0; w < kNw; ++w) {
-          for (unsigned i = 0; i < kKw; ++i) exp.data[w * kKw + i] = bq[src][w * kCwd + i];
-          for (unsigned i = 0; i < kR; ++i) exp.chk[w * kR + i] = bq[src][w * kCwd + kKw + i];
+          for (unsigned i = 0; i < kKw; ++i) exp.data[w * kKw + i] = q[w * kCwd + i];
+          for (unsigned i = 0; i < kR; ++i) exp.chk[w * kR + i] = q[w * kCwd + kKw + i];
         }
         exp.hit = true;
         exp.miss = false;
@@ -227,9 +252,9 @@ int run(const std::string &scenario, const char *vcd, const std::string &ctl, ui
     d.sl_cc05h = vnext || extra;
     b.edge();
   }
-  if (rnd && ctl.empty() && (!cov_b2b || !cov_extra || !cov_bank || !cov_fill)) {
-    std::fprintf(stderr, "rslot: coverage: back to back %u, lead alone %u, bank %u, fill %u\n",
-                 cov_b2b, cov_extra, cov_bank, cov_fill);
+  if (rnd && ctl.empty() && (!cov_b2b || !cov_extra || !cov_bank || !cov_fill || !cov_bstm || !cov_ack)) {
+    std::fprintf(stderr, "rslot: coverage: back to back %u, lead alone %u, bank %u, fill %u, bstm %u, ack %u\n",
+                 cov_b2b, cov_extra, cov_bank, cov_fill, cov_bstm, cov_ack);
     ++b.fails;
   }
   std::printf("rslot%s %s: %llu cycles, %u values checked, %u mismatches: %s\n",
@@ -251,7 +276,7 @@ int main(int argc, char **argv) {
     if (!std::strcmp(argv[i], "--control")) ctl = argv[i + 1];
     if (!std::strcmp(argv[i], "--seed")) seed = std::strtoull(argv[i + 1], nullptr, 0);
   }
-  if (!ctl.empty() && ctl != "nolead") {
+  if (!ctl.empty() && ctl != "nolead" && ctl != "bstmraw") {
     std::fprintf(stderr, "rslot: unknown control %s\n", ctl.c_str());
     return 2;
   }
