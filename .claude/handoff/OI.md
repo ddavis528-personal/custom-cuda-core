@@ -5,6 +5,16 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
+-3. PUSH BLOCKED ON IN (OI-379, rev 575, IN rung). IN-42: merge IN's branch (origin/ccr-3b6f25a5-rzr9cy,
+   30ef5ac3f, has 8208b7a04 baselines) then push caps. Merging it into oi-ti786 goes lint-red: CCV-L31
+   (2e7bb0618) on DI's dcu_bord 17 + dcu_wb 14, and the declare ratchet empties (intersection of both
+   shrinks) so L30 wants --allow-use-before-declare out of tools/ccv_slang.py. Aborted. Asked IN: (a) IN
+   fixes, or (b) OI applies tools/split-decl-init.py + drops flag. On IN's answer: merge into oi-ti786
+   (66e455fe2) AND oi-oa655 (c5f5a08d2), add sched interim caps to oi-oa655's ratchet (block 27.4, wake
+   26.5, busy 25.8; drop now-stale entries), lint, gate-push each (scoped, IN-18 rule).
+   ooe_rs DONE (OI-380, rev 576, OA rung): c5f5a08d2 = stage-2 three parallel sums + GL 4/GC 8;
+   grp_dep arrival 8.0 (rendep/rename required 8.0; OA said 8.85, asked if 8.0 ok). ff 26.6, no NGD-3/7,
+   flow ooe_rs entries removed; CG rc 0; run-rtl PASS. TI-793 notice (REWIND schema) unread.
 -2. OA 657 BUILT: $S/wt-oa650 oi-oa655 cfa8051ee (pick split: gsm/psm registered per m, req picks m;
    OR-encoded gnt index; pick_split assert + rank control). run-rtl PASS. rs ff 26.2 [27.05], req 23.7 ok,
    grp_dep 26.0 [25.85], sqf 26.2 [25] (late-count popcount / emp_nx, not the pick); 28013 flops, CG rc 0.
@@ -48,7 +58,7 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Merged-tree numbers came from $S/wt-mb (oi-merged-b = pf55 + SWEEP-7 + oa640 + rau fix).
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Next OI id OI-379. OI tab rev 574.
+   Next OI id OI-381. OI tab rev 576.
 8. OA 652 = OI-371 option (b), BUILT in $S/wt-ti786 (oi-ti786): 0ff3c04c2 + b894516dd + b24b4c9b9.
    Model: restore branch steps rr_rename_ back when share_reg_ nonzero (inject_no_rr_stepback control,
    settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
