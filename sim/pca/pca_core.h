@@ -122,8 +122,11 @@ struct In {
   bool rcu_cred_landing = false;    ///< a credit lands this cycle (counts only under COMB)
   uint32_t cmd_warps = 0;           ///< warps with a command behind ccv_rau_pca_mig's head
   /// A row landed in ccv_rcu_pca_mig's receiver this cycle (for the row
-  /// stream's check only, never a decision).
+  /// stream's check, and under Config::rx the slot's dead bit at landing).
   std::optional<RowLand> row_land;
+  /// The head of ccv_rcu_pca_mig's receiver landed this cycle (its payload
+  /// cycle). Under Config::rx it is not yet writable.
+  bool row_new = false;
   bool fet_can = true, done_can = true, err_can = true;
 };
 
@@ -143,9 +146,17 @@ struct Config {
   bool comb = false;                ///< a landing credit is spendable in its cycle (COMB)
   std::string brk;                  ///< CCV_BREAK: pca-early-done, pca-ecc-off, pca-kill-early-ack
   /// R5 (WA re:PI-16 (3)): a restore's row 0 is not read in its command's
-  /// landing cycle. Off until RI's idle-R control finds a hold of 4 with it
-  /// (CCV_PCA_R5=1); then on, and this switch goes.
-  bool r5 = false;
+  /// landing cycle, as in the RTL. On since RI's idle-R control catches it
+  /// (RI-105, PI-21); CCV_PCA_R5=0 turns it off, which RI's lockstep runs as
+  /// its 'model' variant beside 'model_r5'.
+  bool r5 = true;
+  /// R1's receive stage (PI's proposal to WA): the RTL encodes a row into its
+  /// receive slot at the landing edge, so its earliest SRAM write is the
+  /// cycle after the payload's, and its credit goes a cycle later than the
+  /// spec's payload + 1. On, a row is writable (or dropped, or waits) from
+  /// the cycle after it lands. On by default since WA re:PI-23 (1);
+  /// CCV_PCA_RX=0 turns it off.
+  bool rx = true;
   /// CCV_PCA_ECC_INJECT=<nth park>:<row>:<bit>[:<bit2>] (pca-impl.md; TI-704):
   /// park counts the demotion commands PCA takes, from 0; the flips land in
   /// the stored row at its write.
@@ -348,6 +359,7 @@ private:
 
   // The row stream's check (RA 202 (2)): what PCA saw land and took, from
   // which it counts RCU's credits; not design state.
+  std::deque<bool> rx_dead_;         ///< Config::rx: each received row's warp dead as it landed
   std::deque<uint64_t> row_takes_;  ///< cycles PCA took a row, until row_loop past
   uint64_t row_aged_ = 0, row_landed_ = 0;
   bool stream_open_ = false;        ///< a demotion's row landed and its next is due

@@ -1,0 +1,320 @@
+// pca_eng's formal harness (test/pca/run-formal.sh), step 1: the demotion's
+// write side (docs/pca-rtl-partition.md, section 6), at 4 warps (FV_WARPS,
+// AR 494) and every other parameter full,
+// against a shadow of the write written here, independently, in the PCA
+// model's terms (sim/pca/pca_core.cpp, writeRow() under Config::rx).
+//
+// Every input is free but for the environment's promises, assumed:
+//   credits      RCU lands a row only on a credit it holds: NS after reset,
+//                one spent at each valid, one back the cycle after each
+//                credit pulse.
+//   rows         a row's index is 0 to 16.
+//   places       every direction-0 command of a warp names one place, a
+//                free constant per warp from cycle 1, below CCV_PCA_PLACES
+//                (in step 1 a warp is demoted once; step 4 brings the done
+//                that frees its place).
+// Under them, for all time (k-induction on every assertion at once, with
+// the helpers below; none holds inductively alone):
+//   write_place  a write goes to its row's bank and address at the place
+//                its warp's command named (the layout in pca_eng.sv's
+//                header, written here a second time: bank place[0] ^
+//                row[0], row 16 at 248 + place / 2, else place x 8 +
+//                row / 2).
+//   write_after  a row is written only once its warp's command has landed,
+//                a cycle before at the latest (Q2).
+//   write_exact  the head row is written in exactly the cycles it may be:
+//                it landed, its command landed a cycle before or earlier,
+//                and its bank was not accessed the cycle before (the
+//                macro's every-other-cycle).
+//   credit_exact the credit goes out the cycle after each write, and only
+//                then (R1's receive stage: the payload + 2 at the soonest).
+// and pca_eng's own assertions (eng_rx_free, eng_mark_held,
+// eng_known_held, eng_bank_rest) with its credit end's (owed_bound,
+// land_one).
+`include "ccv_if.svh"
+`include "ccv_params_pkg.sv"
+`include "ccv_assert.svh"
+`define CCV_CLK clk
+`define CCV_RST !up
+module fv_eng #(
+  parameter int NW   = ccv_params_pkg::CCV_WARP_CONTEXTS,
+  parameter int WW   = ccv_params_pkg::CCV_W_WARP_ID,
+  parameter int WR   = ccv_params_pkg::CCV_W_MIG_ROW,
+  parameter int WP   = ccv_params_pkg::CCV_W_PCA_PLACE,
+  parameter int WDAT = ccv_params_pkg::CCV_W_DATA,
+  parameter int NS   = ccv_params_pkg::CCV_CREDIT_DEPTH,
+  parameter int NPL  = ccv_params_pkg::CCV_PCA_PLACES,
+  parameter int WRP  = WW + WR + WDAT,
+  parameter int WC   = WW + 1 + WP,
+  parameter int FV_WARPS = 4
+) (
+  input logic clk,
+  // ---- Free inputs: top-level ports, free in every cycle -------------------
+  input logic             rst_n,
+  input logic             rv, cv,
+  input logic [WRP-1:0]   rp,
+  input logic [WC-1:0]    cp,
+  input logic [NW*WP-1:0] pl_in    // the places, taken once at cycle 0
+);
+  localparam int NSL = 8, SW = 137, NB = 2, NI = NB * NSL, AW = 9;
+  localparam int WN  = $clog2(NS + 1);
+
+  // ---- Reset: as fv_div's (IN-36). rst_n low in cycles 0 and 1, high from
+  // 2; every DUT flop starts anywhere, so the flopped reset clears them by
+  // cycle 4 (RST-2). No lead before cycle 4 ---------------------------------
+  logic [2:0] boot = '0;
+  always_ff @(posedge clk) begin
+    if (boot != 3'd5) boot <= boot + 3'd1;
+  end
+  logic up;       // every shadow flop has seen a clean cycle
+  assign up = boot == 3'd5;
+  always @(posedge clk) assume (rst_n == (boot >= 3'd2));
+  always @(posedge clk) if (boot < 3'd4) assume (!rv && !cv);
+
+  logic          rcr;
+  logic [NI-1:0] sce, swe;
+  logic [NI*AW-1:0] sad;
+  logic [NI*SW-1:0] swd;
+  pca_eng dut (
+    .pca_core_clk (clk),
+    .rst_n        (rst_n),
+    .rv_cp00h     (rv),
+    .rp_cp01h     (rp),
+    .rcr_cp03h    (rcr),
+    .cv_cp00h     (cv),
+    .cp_cp01h     (cp),
+    .sce_cp02h    (sce),
+    .swe_cp02h    (swe),
+    .sad_cp02h    (sad),
+    .swd_cp02h    (swd)
+  );
+
+  // ---- The environment -------------------------------------------------------
+  // The places: a constant per warp from cycle 1, each below CCV_PCA_PLACES.
+  logic [NW*WP-1:0] plc = '0;
+  always_ff @(posedge clk) if (boot == 3'd0) plc <= pl_in;
+  always @(posedge clk) if (boot != 3'd0)
+    for (int i = 0; i < NW; i++) assume (plc[i*WP +: WP] < WP'(NPL));
+  // The leads, a cycle later: the payloads' cycle.
+  logic rq = 1'b0, cq = 1'b0;
+  always_ff @(posedge clk) begin
+    rq <= rv;
+    cq <= cv;
+  end
+  logic [WW-1:0] rw;
+  assign rw = rp[WRP-1 -: WW];
+  logic [WR-1:0] rr;
+  assign rr = rp[WDAT +: WR];
+  logic [WW-1:0] cw;
+  assign cw = cp[WC-1 -: WW];
+  logic          cd;
+  assign cd = cp[WP];
+  logic [WP-1:0] cpl;
+  assign cpl = cp[WP-1:0];
+  logic [WP-1:0] cplw;          // the command's warp's place
+  always @(*) begin
+    cplw = '0;
+    for (int i = 0; i < NW; i++) if (cw == WW'(i)) cplw = plc[i*WP +: WP];
+  end
+  always @(posedge clk) if (cq && !cd) assume (cpl == cplw);     // places
+  always @(posedge clk) if (rq) assume (rr <= WR'(16));            // rows
+  // AR 494's reduced harness: rows and commands of FV_WARPS warps (4), at
+  // pca_eng's full parameters; the place table's other entries stay NONE.
+  always @(posedge clk) if (rq) assume (rw < WW'(FV_WARPS));
+  always @(posedge clk) if (cq) assume (cw < WW'(FV_WARPS));
+  // RCU's credits: NS after reset, one spent at each valid, one back the
+  // cycle after each pulse.
+  logic [WN-1:0] cr = WN'(NS);
+  always_ff @(posedge clk) begin
+    if (boot < 3'd4) cr <= WN'(NS);
+    else             cr <= cr - WN'(rv) + WN'(rcr);
+  end
+  always @(posedge clk) if (rv) assume (cr != '0);                 // credits
+
+  // ---- The shadow ------------------------------------------------------------
+  // A warp's command seen: set at the edge of its landing cycle, so it reads
+  // 1 from the cycle after (Q2: a row is written a cycle after its command
+  // at the soonest); seen2 a cycle later still.
+  logic [NW-1:0] seen = '0, seen2 = '0;
+  logic           c0;
+  assign c0 = cq && !cd;
+  logic          c0q = 1'b0;    // a direction-0 command landed the cycle before
+  logic [WW-1:0] cwq = '0;      // its warp
+  // The rows held: a ring of NS, in landing order, each with its warp, its
+  // row, and whether it landed before its command (or with it), for the
+  // witnesses.
+  localparam int WI = $clog2(NS);
+  logic [NS-1:0]    qv = '0, qb = '0;
+  logic [NS*WW-1:0] qw = '0;
+  logic [NS*WR-1:0] qr = '0;
+  logic [WI-1:0]    qh = '0, qt = '0;   // head, tail
+  // The head, its place, bank and address.
+  logic          hv, hb4;
+  logic [WW-1:0] hw;
+  logic [WR-1:0] hr;
+  logic [WP-1:0] hp;
+  logic [WN-1:0] qn;
+  always @(*) begin
+    hv = 1'b0; hb4 = 1'b0; hw = '0; hr = '0; hp = '0; qn = '0;
+    for (int j = 0; j < NS; j++) begin
+      qn = qn + WN'(qv[j]);
+      if (qh == WI'(j)) begin
+        hv  = qv[j];
+        hb4 = qb[j];
+        hw  = qw[j*WW +: WW];
+        hr  = qr[j*WR +: WR];
+      end
+    end
+    for (int i = 0; i < NW; i++) if (hw == WW'(i)) hp = plc[i*WP +: WP];
+  end
+  function automatic logic fbank(input logic [WP-1:0] p, input logic [WR-1:0] r);
+    return p[0] ^ r[0];
+  endfunction
+  function automatic logic [AW-1:0] faddr(input logic [WP-1:0] p, input logic [WR-1:0] r);
+    return r == WR'(16) ? AW'(248) + AW'(p[WP-1:1]) : AW'({p, r[3:1]});
+  endfunction
+  logic           hseen;
+  assign hseen = |(seen & (NW'(1) << hw));
+  logic           bank;
+  assign bank = fbank(hp, hr);
+  logic [AW-1:0]  addr;
+  assign addr = faddr(hp, hr);
+  logic [NB-1:0] busy = '0;     // the bank accessed the cycle before
+  logic           may;
+  assign may = hv && hseen && !busy[bank];
+  logic          wq = 1'b0;     // a write the cycle before
+  logic [NB-1:0]  wb;
+  assign wb = {NB{may}} & (NB'(1) << bank);
+  always_ff @(posedge clk) begin
+    if (!up) begin
+      seen  <= '0;
+      seen2 <= '0;
+      c0q   <= 1'b0;
+      qv    <= '0;
+      qh    <= '0;
+      qt    <= '0;
+      busy  <= '0;
+      wq    <= 1'b0;
+    end else begin
+      if (c0) seen <= seen | (NW'(1) << cw);
+      seen2 <= seen;
+      c0q   <= c0;
+      cwq   <= cw;
+      busy  <= wb;
+      wq    <= may;
+      if (may) begin
+        for (int j = 0; j < NS; j++) if (qh == WI'(j)) qv[j] <= 1'b0;
+        qh <= qh + WI'(1);
+      end
+      if (rq) begin
+        for (int j = 0; j < NS; j++)
+          if (qt == WI'(j)) begin
+            qv[j]          <= 1'b1;
+            qw[j*WW +: WW] <= rw;
+            qr[j*WR +: WR] <= rr;
+            qb[j]          <= !(|(seen & (NW'(1) << rw)));
+          end
+        qt <= qt + WI'(1);
+      end
+    end
+  end
+  if (2**WI != NS) $error("fv_eng: the shadow's ring takes CCV_CREDIT_DEPTH a power of 2");
+
+  // ---- What pca_eng does -----------------------------------------------------
+  logic [NB-1:0] gob;
+  assign gob = {sce[NSL], sce[0]};
+  logic          wr;
+  assign wr = |gob;
+  logic ports_one;              // every instance of a bank driven as one
+  always @(*) begin
+    ports_one = 1'b1;
+    for (int b = 0; b < NB; b++)
+      for (int i = 0; i < NSL; i++) begin
+        ports_one = ports_one && sce[b*NSL + i] == gob[b] && swe[b*NSL + i] == gob[b];
+        ports_one = ports_one && sad[(b*NSL + i)*AW +: AW] == sad[0 +: AW];
+      end
+  end
+
+  `CCV_ASSERT(write_place, !wr || (gob == (NB'(1) << bank) && sad[0 +: AW] == addr && ports_one))
+  `CCV_ASSERT(write_after, !wr || (hv && hseen))
+  `CCV_ASSERT(write_exact, gob == wb && ports_one)
+  `CCV_ASSERT(credit_exact, rcr == wq)
+
+  // ---- Helpers: pca_eng's state against the shadow's ------------------------
+  // Proved with the rest (the "all" run); they are the induction's
+  // strengthening, each a claim about the RTL in its own right.
+  logic [NS-1:0] onehot_h, onehot_t;
+  always @(*) begin
+    onehot_h = '0;
+    onehot_t = '0;
+    for (int j = 0; j < NS; j++) begin
+      onehot_h[j] = qh == WI'(j);
+      onehot_t[j] = qt == WI'(j);
+    end
+  end
+  logic slots_ok, tbl_ok;
+  always @(*) begin
+    slots_ok = 1'b1;
+    for (int j = 0; j < NS; j++) begin
+      logic [WW-1:0] w;
+      logic [WR-1:0] r;
+      logic [WP-1:0] p;
+      logic          s, s2;
+      w = qw[j*WW +: WW];
+      r = qr[j*WR +: WR];
+      p = '0;
+      s = 1'b0;
+      s2 = 1'b0;
+      for (int i = 0; i < NW; i++)
+        if (w == WW'(i)) begin
+          p  = plc[i*WP +: WP];
+          s  = seen[i];
+          s2 = seen2[i];
+        end
+      if (qv[j]) begin
+        slots_ok = slots_ok && dut.sw_cp02h[j*WW +: WW] == w && dut.sr_cp02h[j*WR +: WR] == r;
+        slots_ok = slots_ok && dut.sk_cp02h[j] == s;
+        slots_ok = slots_ok && dut.pm_cp02h[j] == (c0q && cwq == w && !s2);
+        if (dut.pm_cp02h[j]) slots_ok = slots_ok && dut.pb_cp02h[j] == fbank(p, r);
+        if (dut.sk_cp02h[j] && !dut.pm_cp02h[j])
+          slots_ok = slots_ok && dut.sa_cp02h[j*AW +: AW] == faddr(p, r) && dut.sb_cp02h[j] == fbank(p, r);
+      end
+    end
+    tbl_ok = dut.cmv_cp02h == c0q && (!c0q || dut.cmw_cp02h == cwq);
+    for (int i = 0; i < NW; i++)
+      if (c0q && cwq == WW'(i)) tbl_ok = tbl_ok && dut.cmp_cp02h == plc[i*WP +: WP];
+    for (int i = 0; i < NW; i++)
+      tbl_ok = tbl_ok && dut.tp_cp02h[i*WP +: WP] == (seen2[i] ? plc[i*WP +: WP] : {WP{1'b1}});
+  end
+  logic shadow_ok;
+  always @(*) begin
+    shadow_ok = (seen2 & ~seen) == '0 && (seen >> FV_WARPS) == '0 && !(&busy) && cr <= WN'(NS);
+    for (int j = 0; j < NS; j++) begin
+      if (qv[j]) shadow_ok = shadow_ok && qw[j*WW +: WW] < WW'(FV_WARPS) && qr[j*WR +: WR] <= WR'(16);
+      if (qt != qh) shadow_ok = shadow_ok && qv[j] == (WI'(WI'(j) - qh) < WI'(qt - qh));
+      else          shadow_ok = shadow_ok && qv[j] == qv[0];
+    end
+  end
+  `CCV_ASSERT(h_shadow, shadow_ok)
+  `CCV_ASSERT(h_ptr, dut.hp_cp02h == onehot_h && dut.hpb0_cp02h == onehot_h && dut.hpb1_cp02h == onehot_h &&
+                     dut.hpa_cp02h == onehot_h && dut.wp_cp02h == onehot_t)
+  `CCV_ASSERT(h_held, dut.sv_cp02h == qv && dut.bz_cp02h == busy)
+  `CCV_ASSERT(h_slots, slots_ok)
+  `CCV_ASSERT(h_table, tbl_ok)
+  `CCV_ASSERT(h_leads, dut.rl_cp01h == rq && dut.cl_cp01h == cq && dut.rst_cr01h_n && dut.rstd_cr02h_n)
+  `CCV_ASSERT(h_credits, cr + qn + WN'(rq) + WN'(rcr) == WN'(NS) && dut.u_rcr.g_owed.owed_q == '0)
+
+`ifdef FV_REACH
+  // Non-vacuity (run-formal.sh): each must FAIL, its counterexample the
+  // witness that the assumptions leave the case reachable.
+  `CCV_ASSERT(reach_write, !may)
+  `CCV_ASSERT(reach_write_q2, !(may && hb4))                  // a row ahead of its command
+  `CCV_ASSERT(reach_with_cmd, !(rq && c0 && rw == cw))        // a row with its command
+  `CCV_ASSERT(reach_bank_wait, !(hv && hseen && busy[bank]))
+  `CCV_ASSERT(reach_full, !(qn == WN'(NS)))
+  `CCV_ASSERT(reach_row16, !(may && hr == WR'(16) && hp[WP-1]))
+`endif
+endmodule
+
+`undef CCV_CLK
+`undef CCV_RST

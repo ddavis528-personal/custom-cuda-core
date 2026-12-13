@@ -98,7 +98,8 @@ module dcu_bdat #(
   always_ff @(posedge dcu_core_clk) begin
     rst_cr01h_n <= rst_n;
   end
-  wire rst_r01h = !rst_cr01h_n;
+  logic rst_r01h;
+  assign rst_r01h = !rst_cr01h_n;
 
   // ---- the read's valid, D2 to D5 (written every cycle) ---------------------
   logic rv_q_cc05h, rv_q_cc06h, rv_q_cc07h, rv_q_cc08h;
@@ -127,8 +128,10 @@ module dcu_bdat #(
 
   // ---- the row, D2 to D5 ------------------------------------------------------
   // Two stages, since the next read's row lands two cycles after this one's.
-  wire ra_en_cc05h = rv_q_cc05h;
-  wire rb_en_cc07h = rv_q_cc07h;
+  logic ra_en_cc05h;
+  assign ra_en_cc05h = rv_q_cc05h;
+  logic rb_en_cc07h;
+  assign rb_en_cc07h = rv_q_cc07h;
   logic [WRW-1:0] ra_q_cc06h, rb_q_cc08h;
   always_ff @(posedge dcu_core_clk) begin
     if (ra_en_cc05h) ra_q_cc06h <= row_cc05h;
@@ -141,7 +144,8 @@ module dcu_bdat #(
   // Two copies (NGD-7; the DCU tab's port table: a flop that also feeds logic
   // inside has a (* keep *) copy for the port): dq for dcu_rslot, dqi for
   // the check here.
-  wire dq_en_cc06h = rv_q_cc06h;
+  logic dq_en_cc06h;
+  assign dq_en_cc06h = rv_q_cc06h;
   (* keep *) logic [NI*CW-1:0] dq_q_cc07h, dqi_q_cc07h;
   always_ff @(posedge dcu_core_clk) begin
     if (dq_en_cc06h) begin
@@ -158,7 +162,8 @@ module dcu_bdat #(
       .data (dqi_q_cc07h[i*CW +: K]),
       .chk  (rc_cc07h[i*R +: R]));
   end
-  wire rc_en_cc07h = rv_q_cc07h;
+  logic rc_en_cc07h;
+  assign rc_en_cc07h = rv_q_cc07h;
   // Two copies (NGD-7): rco for dcu_fix's port, rc for the check here.
   (* keep *) logic [NI*R-1:0] rc_q_cc08h, rco_q_cc08h;
   always_ff @(posedge dcu_core_clk) begin
@@ -199,11 +204,14 @@ module dcu_bdat #(
   // and no second answer for it (MA rev 498 (1)(f)). A UE it finds is new,
   // and is raised as on any read ((1)(c)).
 `ifdef CCV_CTL_BDAT_FIXCE
-  wire fm_cc08h = 1'b0;   // the control: the fix's read raises its CE again
+  logic fm_cc08h;   // the control: the fix's read raises its CE again
+  assign fm_cc08h = 1'b0;
 `else
-  wire fm_cc08h = fr_q_cc08h && !(|(ded_cc08h & nz_cc08h));
+  logic fm_cc08h;
+  assign fm_cc08h = fr_q_cc08h && !(|(ded_cc08h & nz_cc08h));
 `endif
-  wire ep_cc08h = rv_q_cc08h && |nz_cc08h && !fm_cc08h;
+  logic ep_cc08h;
+  assign ep_cc08h = rv_q_cc08h && |nz_cc08h && !fm_cc08h;
   logic ep_q_cc09h;
   (* keep *) logic evl_q_cc09h;   // the port's copy of ep_q_cc09h
   always_ff @(posedge dcu_core_clk) begin
@@ -227,7 +235,8 @@ module dcu_bdat #(
   logic [R-1:0]  syn_q_cc09h [NI];
   logic [NI-1:0] ded_q_cc09h;
   for (genvar i = 0; i < NI; i++) begin : g_es
-    wire es_en_cc08h = rv_q_cc08h && nz_cc08h[i];
+    logic es_en_cc08h;
+    assign es_en_cc08h = rv_q_cc08h && nz_cc08h[i];
     always_ff @(posedge dcu_core_clk) begin
       if (es_en_cc08h) begin
         syn_q_cc09h[i] <= syn_cc08h[i];
@@ -239,9 +248,11 @@ module dcu_bdat #(
   // The CE's second answer (DI-153, MA rev 460): an error in the read and no
   // word of it UE. A port-only flop, beside the event's lead.
 `ifdef CCV_CTL_BDAT_CE2_ANY
-  wire ce2_cc08h = rv_q_cc08h && |nz_cc08h;
+  logic ce2_cc08h;
+  assign ce2_cc08h = rv_q_cc08h && |nz_cc08h;
 `else
-  wire ce2_cc08h = rv_q_cc08h && |nz_cc08h && !(|(ded_cc08h & nz_cc08h)) && !fm_cc08h;
+  logic ce2_cc08h;
+  assign ce2_cc08h = rv_q_cc08h && |nz_cc08h && !(|(ded_cc08h & nz_cc08h)) && !fm_cc08h;
 `endif
   logic ce2_q_cc09h;
   always_ff @(posedge dcu_core_clk) begin
@@ -255,7 +266,8 @@ module dcu_bdat #(
   logic [R-1:0]  ssel_cc09h;
   logic [WI-1:0] inst_cc09h;
   assign dedf_cc09h = ded_q_cc09h & nzf_q_cc09h;   // this read's UE words
-  wire ue_cc09h = |dedf_cc09h;
+  logic ue_cc09h;
+  assign ue_cc09h = |dedf_cc09h;
   always_comb begin
 `ifdef CCV_CTL_BDAT_CE_FIRST
     cand_cc09h = nzf_q_cc09h;
@@ -278,7 +290,8 @@ module dcu_bdat #(
     if (rst_r01h) ev_v_q_cc10h <= 1'b0;
     else          ev_v_q_cc10h <= ep_q_cc09h;
   end
-  wire ev_en_cc09h = ep_q_cc09h;
+  logic ev_en_cc09h;
+  assign ev_en_cc09h = ep_q_cc09h;
   logic           ev_ue_q_cc10h;
   logic [WI-1:0]  ev_inst_q_cc10h;
   logic [R-1:0]   ev_syn_q_cc10h;

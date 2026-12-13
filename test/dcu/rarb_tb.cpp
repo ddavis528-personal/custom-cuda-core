@@ -23,7 +23,17 @@
 // CCV_CTL_RARB_REREAD_BEFORE_FILL build (a go while a fill answer is owed)
 // against the normal model; it must fail with mismatches. --control
 // leaduncounted runs CCV_CTL_RARB_LEAD_UNCOUNTED (a fill's lead count left
-// out of the go's; DI-169 (a)) the same way.
+// out of the go's; DI-169 (a)) the same way, and --control ackcollide
+// CCV_CTL_RARB_ACK_COLLIDE (ack-lane-collide, DI-189 (6): a bank's ack
+// dropped when the bank answers in the same cycle).
+// The store's ack lane (DI-189 (6), MA's ruling): a quarter of the
+// lookups on a slot are stores that hit, whose ack comes on dcu_bctl's lane
+// (its lead at D2 with the lookup's slot on aoslot, the ack at D3) on its
+// lookup's slot, beside whatever its bank answers then: a re-read's, or a
+// late answer (a store lead that lost to either, MA rev 514 (6)). The
+// model holds each slot's ack bit and its req_id from the lane. The slot is
+// reserved from the lead (a flop; a store that missed holds it from the
+// late and fill answers that cycle too).
 //===----------------------------------------------------------------------===//
 #include "Vdcu_rarb.h"
 #include "verilated.h"
@@ -67,6 +77,8 @@ struct Model {
     std::array<bool, NBK> aown{};       // of the leads, an answer on its own slot
     std::array<unsigned, NBK> aoslot{};
     std::array<Ans, NBK> a{};
+    std::array<bool, NBK> kl{};          // the ack lane's lead (a store at D2)
+    std::array<Ans, NBK> k{};            // the ack at D3: valid, req_id, slot
     std::array<bool, NFB> bnl{};
     std::array<unsigned, NFB> fcnt{};                    // the count read at the lead
     std::array<unsigned, NBK> fjunk{};                   // the banks' count reads otherwise
@@ -80,7 +92,8 @@ struct Model {
   bool anysl() const { return std::any_of(sl.begin(), sl.end(), [](bool x) { return x; }); }
   std::array<bool, NS> crf{};   // credits back, captured
   // The D3 flops.
-  std::array<bool, NS> sv{};
+  std::array<bool, NS> sv{}, sak{};
+  std::array<bool, NS> kres{};   // the ack lane's slots, reserved from its lead (ungated)
   std::array<unsigned, NS> ssel{}, sfi{}, srid{};
   std::array<bool, NBK> lost{};
   std::array<unsigned, NFB> atk{};
@@ -95,7 +108,7 @@ struct Model {
   std::array<std::array<bool, NS>, NP> pp{};
   // Coverage.
   unsigned c_lost = 0, c_fill = 0, c_fill2 = 0, c_go = 0, c_aged = 0, c_credit = 0, c_lvl = 0, c_fblk = 0,
-           c_own = 0, c_late = 0;
+           c_own = 0, c_late = 0, c_ack = 0, c_ackboth = 0;
 
   Model() { cr.fill(NCR); }
 
@@ -109,7 +122,7 @@ struct Model {
       fage[b] = fag[b];
     }
     // D3: answers on their own slot.
-    std::array<bool, NS> used{}, svn{};
+    std::array<bool, NS> used{}, svn{}, sakn{};
     std::array<unsigned, NS> sseln{}, sfin{}, sridn{};
     std::array<bool, NBK> lostn{};
     std::array<unsigned, NFB> tkn{};
@@ -121,6 +134,16 @@ struct Model {
         sridn[s] |= in.a[b].rid;
         ++c_own;
       }
+    // A store's ack on its own slot, the bank's second lane.
+    for (unsigned b = 0; b != NBK; ++b)
+      if (in.k[b].v) {
+        const unsigned s = in.k[b].slot;
+        svn[s] = sakn[s] = true;   // its slot reserved at its lead (kres)
+        sridn[s] |= in.k[b].rid;
+        ++c_ack;
+        if (in.a[b].v) ++c_ackboth;
+      }
+    for (unsigned s = 0; s != NS; ++s) used[s] = used[s] || kres[s];
     // The late answers take the slots free of these in order; a slot's
     // credit is checked after: a bank's answer on a slot without one beyond
     // the promises is lost, a fill answer waits unless its slot and every
@@ -256,6 +279,7 @@ struct Model {
       }
     if (d3en) {
       sv = svn;
+      sak = sakn;
       ssel = sseln;
       sfi = sfin;
       srid = sridn;
@@ -276,9 +300,13 @@ struct Model {
       std::array<bool, NS> sln{};
       for (unsigned s = 0; s != NS; ++s) {
         sln[s] = late || fill || ppo[NP - 2][s];
-        for (unsigned b = 0; b != NBK; ++b) sln[s] = sln[s] || (in.aown[b] && in.aoslot[b] == s);
+        for (unsigned b = 0; b != NBK; ++b) sln[s] = sln[s] || ((in.aown[b] || in.kl[b]) && in.aoslot[b] == s);
       }
       sl = sln;
+      std::array<bool, NS> kr{};
+      for (unsigned b = 0; b != NBK; ++b)
+        if (in.kl[b]) kr[in.aoslot[b]] = true;
+      kres = kr;
     }
     fq = in.fpend;
     {
@@ -344,6 +372,18 @@ struct Bench {
       aoslot |= (in.aown[b] ? in.aoslot[b] : in.aoslot[b] & 3) << (2 * b);
     }
     dut->aown_cc05h = aown;
+    uint32_t kl = 0, kv = 0, kslot = 0;
+    uint64_t krid = 0;
+    for (unsigned b = 0; b != NBK; ++b) {
+      kl |= uint32_t(in.kl[b]) << b;
+      kv |= uint32_t(in.k[b].v) << b;
+      kslot |= (in.k[b].v ? in.k[b].slot : 0u) << (2 * b);
+      krid |= uint64_t(in.k[b].v ? in.k[b].rid : 0u) << (WI * b);
+    }
+    dut->kl_cc05h = kl;
+    dut->kv_cc05h = kv;
+    dut->kslot_cc05h = kslot;
+    dut->krid_cc05h = krid;
     dut->aoslot_cc05h = aoslot;
     dut->av_cc05h = av;
     dut->alate_cc05h = alate;
@@ -403,6 +443,8 @@ struct Bench {
       checked += 4;
       const std::string sl = " (slot " + std::to_string(s) + ")";
       if (bool(dut->sv_cc06h >> s & 1) != m.sv[s]) fail("valid differs" + sl);
+      ++checked;
+      if (bool(dut->sak_cc06h >> s & 1) != m.sak[s]) fail("ack differs" + sl);
       if (unsigned(dut->ssel_cc06h >> (NSRC * s) & ((1u << NSRC) - 1)) != m.ssel[s])
         fail("source differs" + sl + ": " + std::to_string(unsigned(dut->ssel_cc06h >> (NSRC * s) & 0xfff)) +
              " model " + std::to_string(m.ssel[s]));
@@ -444,6 +486,9 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
   const unsigned n = rnd ? 60000 : 4000;
   // The banks' answers to come, by cycle.
   std::array<std::map<uint64_t, Ans>, NBK> sched;
+  // The banks' acks to come, by cycle (a lookup each: never beside the
+  // bank's own contracted answer, but beside its re-read or late answer).
+  std::array<std::map<uint64_t, Ans>, NBK> ksched;
   auto busy = [&](unsigned k, uint64_t lo, uint64_t hi) {
     for (uint64_t c = lo; c <= hi; ++c)
       if (sched[k].count(c)) return true;
@@ -486,9 +531,22 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
       in.rv[s] = p && g.pct(p * 3 / 4);
       if (!in.rv[s] || g.pct(15)) continue;
       const unsigned k0 = g.below(NBK);
+      if (g.pct(25)) {   // a store that hits: its ack, a cycle after its lead
+        for (unsigned d = 0; d != NBK; ++d) {
+          const unsigned k = (k0 + d) % NBK;
+          if (ksched[k].count(now + 4) || busy(k, now + 4, now + 4)) continue;
+          Ans a;
+          a.v = true;
+          a.slot = s;
+          a.rid = g.below(1u << WI);
+          ksched[k][now + 4] = a;
+          break;
+        }
+        continue;
+      }
       for (unsigned d = 0; d != NBK; ++d) {
         const unsigned k = (k0 + d) % NBK;
-        if (busy(k, now + 3, now + 5)) continue;
+        if (busy(k, now + 3, now + 5) || ksched[k].count(now + 4)) continue;
         Ans a;
         a.v = true;
         a.slot = s;
@@ -523,6 +581,22 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
         in.aoslot[k] = g.below(NS);
       } else {
         in.aoslot[k] = rnd ? g.below(NS) : 0;   // noise under no lead
+      }
+      // The ack lane: the lead a cycle ahead, with the store lookup's slot
+      // on aoslot (dcu_bctl's D2 slot, beside a lead it never shares with an
+      // own-slot one: bctl_store_no_answer).
+      {
+        auto it = ksched[k].find(now);
+        if (it != ksched[k].end()) in.k[k] = it->second;
+        auto nx = ksched[k].find(now + 1);
+        if (nx != ksched[k].end()) {
+          in.kl[k] = true;
+          in.aown[k] = false;
+          in.aoslot[k] = nx->second.slot;
+        } else if (rnd && !in.aown[k] && g.pct(3)) {
+          in.kl[k] = true;   // a store lookup that misses: a lead, no ack
+        }
+        ksched[k].erase(ksched[k].begin(), ksched[k].lower_bound(now + 1));
       }
       sched[k].erase(sched[k].begin(), sched[k].lower_bound(now + 1));
       // The park's want and old; dcu_bctl's free bit: no answer of the
@@ -585,14 +659,16 @@ int run(const std::string &scenario, const char *vcd, const char *ctl, uint64_t 
     }
   }
   const Model &m = b.m;
-  if (rnd && (!m.c_lost || !m.c_fill || !m.c_fill2 || !m.c_go || !m.c_aged || !m.c_lvl || !m.c_fblk || !m.c_credit)) {
+  if (rnd && (!m.c_lost || !m.c_fill || !m.c_fill2 || !m.c_go || !m.c_aged || !m.c_lvl || !m.c_fblk || !m.c_credit ||
+              !m.c_ack || !m.c_ackboth)) {
     std::fprintf(stderr,
                  "rarb: coverage: lost %u, fill answers %u, two buffers a cycle %u, gos %u, aged %u, "
-                 "short of credit %u, level %u, gos held by fills %u\n",
-                 m.c_lost, m.c_fill, m.c_fill2, m.c_go, m.c_aged, m.c_credit, m.c_lvl, m.c_fblk);
+                 "short of credit %u, level %u, gos held by fills %u, acks %u, acks beside an answer %u\n",
+                 m.c_lost, m.c_fill, m.c_fill2, m.c_go, m.c_aged, m.c_credit, m.c_lvl, m.c_fblk, m.c_ack, m.c_ackboth);
     ++b.fails;
   }
   const std::string tag = ctl ? std::string(" control ") + ctl + ":" : std::string(":");
+  if (rnd) std::printf("rarb: bins: acks %u, acks beside their bank's answer %u\n", m.c_ack, m.c_ackboth);
   std::printf("rarb%s %s: %llu cycles, %u values checked, %u mismatches: %s\n", tag.c_str(),
               rnd ? "random" : scenario.c_str(), (unsigned long long)b.cyc, b.checked, b.fails,
               b.fails ? "FAIL" : "PASS");

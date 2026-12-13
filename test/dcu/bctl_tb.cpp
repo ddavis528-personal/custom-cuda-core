@@ -87,6 +87,9 @@ constexpr uint64_t kPinLife = 48;   // the bench's longest pin (dcu_park's entri
 uint64_t g_seed = 0x5eed;
 bool g_mcmark = false;   // --control mc_mark (a label: the model is unchanged)
 bool g_wdsel = false;    // --control wdsel (a label, against dcu_bctl_wds: the model unchanged)
+bool g_san = false;      // --control store_answer (a label, against dcu_bctl_san: the model unchanged)
+bool g_lbyp = false;     // --control lead_bypass (a label, against dcu_bctl_lb: the model unchanged)
+bool g_nog2 = false;     // --control no_g2 (a label, against dcu_bctl_ng2: the model unchanged)
 bool g_vhp = false;      // --control victim_hit_parks (against dcu_bctl_vhp: the model's window off too)
 bool g_fnk = false;   // --control fixnokill (against dcu_bctl_fnk: the rewrite's cancel ignored)
 constexpr unsigned kWl = 41;
@@ -113,6 +116,7 @@ struct Look {
   bool valid = false;
   unsigned slot = 0, set = 0, rid = 0, line = 0, fold = 0;
   bool drop = false, hit = false, won = false, anym = false;
+  bool held = false;            // DI-190 (A): granted, but the order compare held it (cancelled at D1)
   unsigned way = 0, pway = 0;   // indices (pway valid when anym)
   uint64_t pa = 0;              // the line, PA[47:7]
   unsigned coh = 0, op = 0;
@@ -120,6 +124,7 @@ struct Look {
   bool dvp = false;             // presented to dcu_mshr at D2 (no waiter ahead)
   bool dvx = false;             // what the check expects (--control order: dvp, waiters ignored)
   int accLine = -2;             // granted: the line its way held at its access (D1)
+  unsigned sti = 0;             // its store-data entry (dcu_bstd's, driven at D1)
 };
 
 enum class GK { None, New, Wait, RR, Fix, Fill };
@@ -131,6 +136,8 @@ struct Grant {
   bool chg = false; // a fill's: its fold-table write gates the row whatever it holds
   int ln = -1;      // a waiter's or re-read's: its lookup's line
   uint64_t d2q = 0; // a waiter's: its D2 (the head's wait, DI-72)
+  bool st = false;  // a waiter's: a store's read (part 3, DI-189)
+  unsigned sti = 0;
 };
 /// A fill's write slot, from its victim pick.
 struct FSlot {
@@ -151,6 +158,8 @@ struct Ent {
   uint64_t pa = 0;              // a relook's miss: the waiter's payload
   unsigned op = 0, fold = 0;
   bool excl = false;
+  bool st = false;              // a store (its read waits here: DI-189)
+  unsigned sti = 0;
 };
 
 struct Bench {
@@ -221,7 +230,7 @@ struct Bench {
   // Slice 2: the miss-wait FIFO (oldest first), the head's stamp, the
   // offer, the retry's grants (this cycle, one and two back) and dcu_mshr's
   // outcomes, which the bench plays.
-  struct Wt { uint64_t pa = 0; unsigned rid = 0, op = 0, fold = 0, cause = 0; bool excl = false; };
+  struct Wt { uint64_t pa = 0; unsigned rid = 0, op = 0, fold = 0, cause = 0; bool excl = false; unsigned sti = 0; };
   std::deque<Wt> W;
   uint64_t hstamp = 0;
   bool rovM = false, g0 = false, g1 = false, g2 = false, rovPrev = false;
@@ -298,6 +307,21 @@ struct Bench {
   }
   bool prevWR = false;   // last cycle's access was a waiter's or a re-read's
   std::map<uint64_t, Ans> wantAv;
+  // Part 3's stores (DI-189): dcu_bord as the bench plays it (bk, and the
+  // bookings live from G + 2 to W = G + 5), the store read's fields a cycle
+  // on, the acks due. Its own generator keeps the rest of the stream.
+  Gen kg{0x5707e};
+  bool sgSeen = false;   // dcu_bctl's sg last cycle (its booking's set on sga now)
+  bool bkNow = false, bkNext = true;   // bk now, and dcu_bctl's flop next cycle (its reset sets it)
+  std::deque<std::pair<uint64_t, unsigned>> books;   // G, set
+  // dcu_bord's booking pair: each booking in the entry tp names at its
+  // capture (G + 2), its set held there until the entry's next booking.
+  struct BookEnt { uint64_t g = 0; unsigned set = 0; bool used = false; };
+  BookEnt bent[2];
+  unsigned btp = 0;
+  bool prevSt = false;
+  unsigned prevSga = 0, prevSgi = 0;
+  std::map<uint64_t, Ans> wantSav;
   std::array<std::array<uint8_t, kWays - 1>, kSets> pl{};
   std::multimap<uint64_t, std::pair<unsigned, unsigned>> plTouch;   // visible-from cycle -> set, way (in order)
   std::multimap<uint64_t, std::pair<unsigned, unsigned>> plFill;    // a fill's touch: after the hits' that cycle
@@ -486,6 +510,7 @@ struct Bench {
       n.coh = cohs[g.below(6)];
       n.op = n.coh == 0 ? 0 : n.coh == 2 ? 1 : 2;
       n.excl = g.below(2);
+      n.sti = kg.below(16);
       n.hit = false;
       for (unsigned w = 0; w < kWays; ++w)
         if (ts[w] == line) { n.hit = true; n.way = w; }
@@ -547,6 +572,7 @@ struct Bench {
         ex |= e << s;
       }
       dut->fold_cc03h = f1;
+      dut->sti_cc03h = l1v0 ? l1.sti : rnd ? kg.below(16) : 0;
       dut->coh_cc03h = uint32_t(co);
       dut->excl_cc03h = ex;
       lastFold1 = f1;
@@ -703,7 +729,7 @@ struct Bench {
     }
     // Now and then a burst: a fill's set gets its six pins at once (the
     // way a set's late answers park together), so a set pinned out happens.
-    if (rnd && !FS.empty() && g.below(300) == 0) {
+    if (rnd && !FS.empty() && g.below(150) == 0) {   // (1 in 300 left victim_pin_wait at 0 on a seed)
       const unsigned st = FS[g.below(unsigned(FS.size()))].set;
       for (unsigned w = 0; w < kWays && __builtin_popcount(pinM[st]) < 6; ++w)
         if (!(pinM[st] >> w & 1)) pinM[st] |= uint8_t(1u << w), pinAt[st][w] = c;
@@ -738,6 +764,36 @@ struct Bench {
         dut->fwe_cc00h = 1;
         ++cov["port_write"];
       }
+    }
+    // dcu_bord: its bookings live from G + 2 to W = G + 5; bk when fewer
+    // than two writes would be live from the next cycle's G + 2 (now and
+    // then not, as its other terms would hold it).
+    while (!books.empty() && books.front().first + 6 < c) books.pop_front();
+    {
+      // bk a cycle ahead (DI-190 (C)): bk0 counts the bookings granted
+      // before now, bk1 the one granted now (G = c) too; dcu_bctl flops the
+      // one its store read now picks, so bk this cycle is last cycle's pick.
+      bkNow = bkNext;
+      // As dcu_bord does, the bench books what dcu_bctl sends: sg at G, its
+      // set on sga at G + 1 (sg and sga are checked against the model).
+      if (sgSeen) books.emplace_back(c - 1, unsigned(dut->sga_cc04h) >> kWWY);
+      const bool sgNow = dut->sg_cc04h;
+      sgSeen = sgNow;
+      unsigned kl = 0, ks = 0, base = 0;
+      for (const auto &b : books) {
+        if (b.first + 2 == c) bent[btp] = {b.first, b.second, true}, btp ^= 1;
+        if (b.first + 5 >= c + 4) ++base;
+      }
+      for (unsigned e = 0; e < 2; e++) {
+        if (bent[e].used && bent[e].g + 2 <= c && c <= bent[e].g + 5) kl |= 1u << e;
+        ks |= bent[e].set << (e * kWR);
+      }
+      const bool ok = !(rnd && kg.below(8) == 0);
+      dut->bk0_cc04h = base < 2 && ok;
+      dut->bk1_cc04h = base < 1 && ok;
+      bkNext = sgNow ? base < 1 && ok : base < 2 && ok;
+      dut->bkl_cc04h = kl;
+      dut->bks_cc04h = ks;
     }
     driveData();
     dut->eval();
@@ -862,7 +918,7 @@ struct Bench {
         chk("rop", dut->rop_cc04h, h.op);
         chk("rexcl", dut->rexcl_cc04h, h.excl);
         chk("rfold", dut->rfold_cc04h, h.fold);
-        chk("rsti", dut->rsti_cc04h, 0);
+        chk("rsti", dut->rsti_cc04h, h.sti);
       }
       rovPrev = dut->rov_cc04h;
     }
@@ -876,7 +932,12 @@ struct Bench {
       it = plFill.erase(it);
     }
 
-    const bool wn2 = l2v && l2.won && !l2.drop, lq2 = l2v && !l2.won && !l2.drop;
+    // A store keeps a granted lead's access, a read nobody uses, and waits
+    // as a loser (DI-189 (5)); so does a lead the order compare held, a
+    // loser with no store bit (DI-190 (A)).
+    const bool st2 = l2v && l2.op == 2;
+    const bool kp2 = st2 || (l2v && l2.held);
+    const bool wn2 = l2v && l2.won && !l2.drop && !kp2, lq2 = l2v && (!l2.won || kp2) && !l2.drop;
     // DI-42: its D0 (c - 2) in the margin of a fill's fold write to its set.
     bool mg2 = false;
     if (l2v && !nomargin) {
@@ -906,9 +967,10 @@ struct Bench {
     if (dnp && !dsw) ++cov[wn2 ? "np_d2_won" : "np_d2_loser"];
     const bool mp = mpr && !dst;
     if (wn2 && l2.hit && mg2) ++cov["margin_reread"];
-    const bool aged = !Q.empty() && !Q.front().stale && !npH && c - Q.front().d2 >= kAge - 2;
+    const bool aged = !Q.empty() && !Q.front().stale && !npH && c - Q.front().d2 >= kAge - 2 &&
+                      (!Q.front().st || bkNow);
     const bool l2wait = (lq2 && l2.hit) || (wn2 && dst);
-    const Ent l2e{a2, l2.rid, l2.slot, c, int(l2.line), dst, c + 2, l2.pa, l2.op, l2.fold, l2.excl};
+    const Ent l2e{a2, l2.rid, l2.slot, c, int(l2.line), dst, c + 2, l2.pa, l2.op, l2.fold, l2.excl, st2, l2.sti};
     // The waiter that may go: the queue's head unless stale; with none
     // queued, the D2 loser that hit unless stale.
     bool candOk = false;
@@ -916,6 +978,23 @@ struct Bench {
     if (!Q.empty()) candOk = !Q.front().stale && !npH, candE = Q.front();
     else if (l2wait && !dst) candOk = true, candE = l2e;
     if (npH && !Q.front().stale) ++cov["np_head"];
+    // A store waits for dcu_bord's bk.
+    if (candOk && candE.st && !bkNow) candOk = false, ++cov["store_bk_wait"];
+    // The lead's same-set order (DI-189 (1)): behind every older store-like
+    // lookup of its set (the FIFO, D2, D1, the read at G and G + 1, the
+    // bookings).
+    bool blk = false;
+    if (l0.valid) {
+      const unsigned s0 = l0.set;
+      for (const Ent &q : Q) blk = blk || (q.st && q.addr >> kWWY == s0);
+      blk = blk || (lq2 && st2 && l2.set == s0);
+      blk = blk || (c >= 1 && l1.valid && !l1.drop && l1.op == 2 && l1.set == s0);
+      blk = blk || (G.k == GK::Wait && G.st && G.addr >> kWWY == s0);
+      blk = blk || (prevSt && prevSga >> kWWY == s0);
+      // bkl and bks flopped in dcu_bctl (DI-190 (C)): a booking is seen
+      // from G + 3 to W + 1 there, and from G + 2 by bctl's own G + 2 term.
+      for (const auto &b : books) blk = blk || (b.first + 2 <= c && c <= b.first + 6 && b.second == s0);
+    }
     Grant n;
     bool popped = false;
     // A held fill waiting 16 cycles or more blocks the FIFO's accesses
@@ -992,6 +1071,8 @@ struct Bench {
           n = Grant{GK::Wait, Q.front().addr, Q.front().rid, Q.front().slot, false};
           n.ln = Q.front().line;
           n.d2q = Q.front().d2;
+          n.st = Q.front().st;
+          n.sti = Q.front().sti;
           Q.pop_front();
           ++cov["aged"];
         }
@@ -1002,7 +1083,8 @@ struct Bench {
       } else if (l0vC) {
         n = Grant{GK::New, 0, 0, 0, false};
         L[c].won = true;
-        ++cov["new"];
+        L[c].held = blk;
+        ++cov[blk ? "lead_order_block" : "new"];
       } else if (mp && flat) {
         n = Grant{GK::RR, l2.set << kWWY | l2.way, l2.rid, l2.slot, false};
         n.ln = int(l2.line);
@@ -1011,6 +1093,8 @@ struct Bench {
           n = Grant{GK::Wait, candE.addr, candE.rid, candE.slot, false};
           n.ln = candE.line;
           n.d2q = candE.d2;
+          n.st = candE.st;
+          n.sti = candE.sti;
           if (!Q.empty()) Q.pop_front();
           else popped = true, ++cov["bypass"];
           ++cov["waiter"];
@@ -1020,7 +1104,9 @@ struct Bench {
       }
     } else if (l0v && G.k == GK::New && l1.drop) ++cov["drop_busy"];
     if (G.k == GK::New && !realAcc && (n.k != GK::None)) ++cov[l1.drop ? "drop_freed" : "nomatch_freed"];
+    if (n.k == GK::Wait && n.st) ++cov["store_read"];
     if (l2wait && !popped) Q.push_back(l2e);
+    if (l2wait && st2) ++cov["store_wait"];
     if (Q.size() > kQD) fail("model: the queue overflows its credits");
     if (Q.size() > qmax) qmax = unsigned(Q.size());
     if (Q.size() + 3 >= kQD) ++cov["queue_deep"];
@@ -1060,7 +1146,7 @@ struct Bench {
           const Ent h = Q.front();
           Q.pop_front();
           if (d3.v && d3.miss) fail("model: a relook's miss beside a D3 miss");
-          W.push_back(Wt{h.pa, h.rid, h.op, h.fold, 3, h.excl});
+          W.push_back(Wt{h.pa, h.rid, h.op, h.fold, 3, h.excl, h.sti});
           x4m = true;
           ++cov["relook_miss"];
         }
@@ -1109,7 +1195,7 @@ struct Bench {
         d3.v = true;
         d3.miss = !l2.hit;
         d3.pres = l2.dvp;
-        d3.w = Wt{l2.pa, l2.rid, l2.op, l2.fold, 0, l2.excl};
+        d3.w = Wt{l2.pa, l2.rid, l2.op, l2.fold, 0, l2.excl, l2.sti};
       }
       g2 = g1;
       g1 = g0;
@@ -1133,17 +1219,43 @@ struct Bench {
     // the model ranks it aged when CCV_DCU_BANK_AGE has passed from its
     // lookup's D (its D2 - 1) by then (sim/dcu/dcu_core.cpp, the late
     // answers' rank). A re-read is never so old.
-    if (G.k == GK::Wait || G.k == GK::RR) ansRec(c, G.addr);
+    const bool gWR = (G.k == GK::Wait && !G.st) || G.k == GK::RR;   // a store's read answers nothing
+    if (gWR) ansRec(c, G.addr);
     while (!ansAcc.empty() && ansAcc.front().first + 200 < c) ansAcc.erase(ansAcc.begin());
-    if (G.k == GK::Wait || G.k == GK::RR)
+    if (gWR)
       wantAv[c + 2] = Ans{true, G.rid, G.slot, true, G.k == GK::Wait && c - G.d2q + 4 >= kAge, G.addr};
     // dcu_rarb's leads (DI-149): an answer may come next cycle (a waiter's
     // or re-read's access last cycle, or a lookup granted at D2), and of
     // those a lookup's, on its own slot.
     chk("avl", dut->avl_cc04h, prevWR || wn2);
     chk("aown", dut->aown_cc04h, wn2);
+    // MA rev 514 (6): a store lead that lost to a waiter's access or a
+    // re-read acks at D3 beside that access's answer, each on its own lane.
+    if (lq2 && st2 && l2.hit && (prevWR || wn2)) ++cov["store_ack_beside_answer"];
     if (wn2) chk("aoslot", dut->aoslot_cc04h, l2.slot);
-    prevWR = G.k == GK::Wait || G.k == GK::RR;
+    prevWR = gWR;
+    // The store's ack lane (DI-189 (6)): a store at D2, its ack at D3 on its
+    // own slot when it hit; the store read's access (G) and its {set, way}
+    // and entry a cycle on.
+    chk("sal", dut->sal_cc04h, lq2 && st2);
+    if (lq2 && st2 && l2.hit) wantSav[c + 1] = Ans{true, l2.rid, l2.slot, false, false, 0}, ++cov["store_ack"];
+    {
+      auto it = wantSav.find(c);
+      chk("sav", dut->sav_cc04h, it != wantSav.end());
+      if (it != wantSav.end()) {
+        chk("srid", dut->srid_cc04h, it->second.rid);
+        chk("sslot", dut->sslot_cc04h, it->second.slot);
+        wantSav.erase(it);
+      }
+    }
+    chk("sg", dut->sg_cc04h, G.k == GK::Wait && G.st);
+    if (prevSt) {
+      chk("sga", dut->sga_cc04h, prevSga);
+      chk("sgi", dut->sgi_cc04h, prevSgi);
+    }
+    prevSt = G.k == GK::Wait && G.st;
+    prevSga = G.addr;
+    prevSgi = G.sti;
     if ((wn2 || lq2) && l2.hit) plTouch.emplace(c + 2, std::make_pair(l2.set, l2.way));
     // The victim's snapshot (DI-43, MA rev 184): one a cycle, of a set outside
     // the fold table's margin: the oldest slot still without a way, else the
@@ -1381,7 +1493,9 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                           "stale_queue", "stale_d2_loser", "relook", "relook_held",
                           "relook_hit", "relook_miss", "dcu_tag_rmw_wait", "dcu_tag_rmw_spare",
                           "dat_read", "dat_write_fill", "cap_stop_aged", "cap_stop_new", "cap_stop_wait",
-                          "victim_pinned", "victim_pin_wait", "snap_cand_margin"})
+                          "victim_pinned", "victim_pin_wait", "snap_cand_margin",
+                          "store_read", "store_wait", "store_bk_wait", "store_ack", "store_ack_beside_answer",
+                          "lead_order_block"})
       if (!b.cov[k] && !(nostale && std::strncmp(k, "stale", 5) == 0) && !(nostale && std::strncmp(k, "relook", 6) == 0)) {
         std::fprintf(stderr, "bctl: coverage: %s never happened\n", k);
         ++b.fails;
@@ -1400,6 +1514,9 @@ int run(const std::string &scenario, const char *vcd, bool flat, bool nofree, bo
                     : narrow ? " control narrow:"
                     : g_mcmark ? " control mc_mark:"
                     : g_wdsel ? " control wdsel:"
+                    : g_lbyp ? " control lead_bypass:"
+                    : g_nog2 ? " control no_g2:"
+                    : g_san ? " control store_answer:"
                     : g_vhp ? " control victim_hit_parks:"
                     : g_fnk ? " control fixnokill:"
                              : ":";
@@ -1432,6 +1549,9 @@ int main(int argc, char **argv) {
       else if (!std::strcmp(argv[i + 1], "narrow")) narrow = true;
       else if (!std::strcmp(argv[i + 1], "mc_mark")) g_mcmark = true;   // (against dcu_bctl_mcm: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "wdsel")) g_wdsel = true;
+      else if (!std::strcmp(argv[i + 1], "lead_bypass")) g_lbyp = true;
+      else if (!std::strcmp(argv[i + 1], "no_g2")) g_nog2 = true;
+      else if (!std::strcmp(argv[i + 1], "store_answer")) g_san = true;
       else if (!std::strcmp(argv[i + 1], "fixnokill")) g_fnk = true;   // (against dcu_bctl_fnk: the model unchanged)
       else if (!std::strcmp(argv[i + 1], "victim_hit_parks")) g_vhp = true;   // (against dcu_bctl_vhp)      // (against dcu_bctl_wds: the model unchanged)
       else {
