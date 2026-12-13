@@ -49,7 +49,7 @@ state and TI's handover list: search it, don't read it whole).
    style guide. Before pushing: the per-module equivalence check of the
    rewrite (scratchpad eqm.py, old tree vs scratchpad/conv, 61 modules;
    dcu_bstm passed) and a mutant control for it. Then gate-push (lint
-   changed: the full gate), then a row (IN-41): each owner (WI 250, RI 186, MI 98,
+   changed: the full gate), then a row (IN-42): each owner (WI 250, RI 186, MI 98,
    DI 70, TI 103 + the three macro-body wires in rtl/include/ccv_assert.svh,
    PI 31) runs the rewrite and retags what CCV-L23 then flags: 10 in
    rau_admit/rau_intake (WI), w_cc08h in dcu_bstm (DI). The held lint fix
@@ -113,4 +113,4 @@ state and TI's handover list: search it, don't read it whole).
   48943929079, Verify 2 h 52 min) and published synth-cache-d9f2993be.
 - check-detach's bg-run claim fixes (aec209c90, bf12ca8c2) are pushed
   (888a1f8ed) and reach release at the next sweep.
-- IN tab: IN-40 (Re MI-194: miu_rec_80 heavy, MI and MA rung) is the newest row (rev 33). Read miu_rec_80's peak at its first gate (lower-memory netlist route if near 8 GB).
+- IN tab: IN-41 (Re MI-195: replay_cxx clang++ for miu_rec_80, MI rung) is the newest row (rev 34). Promised: ring MI when 1c10ed677 (miu_rec_80 heavy) is on IN's branch; read its peak at its first gate (IN-40).
