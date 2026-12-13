@@ -160,7 +160,8 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-0. Pushed 7c753387 (SCOPED PASS 33/33): dbffdb9b DI-223's fix alone
+0. Pushed bb86598b (push 3: Q2_EARLY, with_cmd, docs) after 7c753387
+   (SCOPED PASS 33/33): dbffdb9b DI-223's fix alone
    (pca_stats counts a killed row's bank wait before its drop, under its
    own command; re:DI-223 rev 50, DI notified), a7f75585 pca_eng's formal
    proofs (test/pca/fv_eng.sv: shadow ring + 7 helpers h_*, all assertions
@@ -236,7 +237,15 @@ s+3, and the event list is round 2's.
    unit tests at K=4, against 28.
 
 ## Register state (12-13)
-- Bookmarks since 12-12: PI 50, WA 166, RI 143, DI 271, PCA spec tab 97.
+- Sweep Sun 12-13: bookmarks Conventions 24, AR 513, OA 663, IS 217, TI 784,
+  OI 576, CP 169, MA 550, MI 221, DI 274, DA 144, WA 167, RA 214, RI 143,
+  WI 117, PI 52, SW 27, IN 37; PCA spec tab 98 (ERR_ROW decode). SWEEP-7
+  still newest. SW-10 (SWEEP-8 pca_stats 29 vs 28) = DI-223, fixed in
+  dbffdb9b; re:SW-10 (rev 52) asks SW to take PI at 7c753387+. re:DI-226
+  (rev 51): DI carries fv_eng.sv's CCV-L31 by PI (blob 766685a2); PI
+  lands the same blob. split-decl-init.py must run from the tree's tools/
+  (it tells test/ benches by its own path; elsewhere it turns flop
+  initial values into assigns).
 - SWEEP-7 (SW rev 25, release d9f2993b, source 4d27eadc: Yosys 0.71 and
   read_slang) merged in main as f33d18c4; tools/setup-toolchain.sh run
   after it (it builds Yosys and sby from source, ~1 h).

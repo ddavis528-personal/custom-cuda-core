@@ -66,7 +66,8 @@ module fv_eng #(
   always_ff @(posedge clk) begin
     if (boot != 3'd5) boot <= boot + 3'd1;
   end
-  wire up = boot == 3'd5;       // every shadow flop has seen a clean cycle
+  logic up;       // every shadow flop has seen a clean cycle
+  assign up = boot == 3'd5;
   always @(posedge clk) assume (rst_n == (boot >= 3'd2));
   always @(posedge clk) if (boot < 3'd4) assume (!rv && !cv);
 
@@ -100,11 +101,16 @@ module fv_eng #(
     rq <= rv;
     cq <= cv;
   end
-  wire [WW-1:0] rw  = rp[WRP-1 -: WW];
-  wire [WR-1:0] rr  = rp[WDAT +: WR];
-  wire [WW-1:0] cw  = cp[WC-1 -: WW];
-  wire          cd  = cp[WP];
-  wire [WP-1:0] cpl = cp[WP-1:0];
+  logic [WW-1:0] rw;
+  assign rw = rp[WRP-1 -: WW];
+  logic [WR-1:0] rr;
+  assign rr = rp[WDAT +: WR];
+  logic [WW-1:0] cw;
+  assign cw = cp[WC-1 -: WW];
+  logic          cd;
+  assign cd = cp[WP];
+  logic [WP-1:0] cpl;
+  assign cpl = cp[WP-1:0];
   logic [WP-1:0] cplw;          // the command's warp's place
   always @(*) begin
     cplw = '0;
@@ -130,7 +136,8 @@ module fv_eng #(
   // 1 from the cycle after (Q2: a row is written a cycle after its command
   // at the soonest); seen2 a cycle later still.
   logic [NW-1:0] seen = '0, seen2 = '0;
-  wire           c0 = cq && !cd;
+  logic           c0;
+  assign c0 = cq && !cd;
   logic          c0q = 1'b0;    // a direction-0 command landed the cycle before
   logic [WW-1:0] cwq = '0;      // its warp
   // The rows held: a ring of NS, in landing order, each with its warp, its
@@ -166,13 +173,18 @@ module fv_eng #(
   function automatic logic [AW-1:0] faddr(input logic [WP-1:0] p, input logic [WR-1:0] r);
     return r == WR'(16) ? AW'(248) + AW'(p[WP-1:1]) : AW'({p, r[3:1]});
   endfunction
-  wire           hseen = |(seen & (NW'(1) << hw));
-  wire           bank  = fbank(hp, hr);
-  wire [AW-1:0]  addr  = faddr(hp, hr);
+  logic           hseen;
+  assign hseen = |(seen & (NW'(1) << hw));
+  logic           bank;
+  assign bank = fbank(hp, hr);
+  logic [AW-1:0]  addr;
+  assign addr = faddr(hp, hr);
   logic [NB-1:0] busy = '0;     // the bank accessed the cycle before
-  wire           may   = hv && hseen && !busy[bank];
+  logic           may;
+  assign may = hv && hseen && !busy[bank];
   logic          wq = 1'b0;     // a write the cycle before
-  wire [NB-1:0]  wb  = {NB{may}} & (NB'(1) << bank);
+  logic [NB-1:0]  wb;
+  assign wb = {NB{may}} & (NB'(1) << bank);
   always_ff @(posedge clk) begin
     if (!up) begin
       seen  <= '0;
@@ -209,8 +221,10 @@ module fv_eng #(
   if (2**WI != NS) $error("fv_eng: the shadow's ring takes CCV_CREDIT_DEPTH a power of 2");
 
   // ---- What pca_eng does -----------------------------------------------------
-  wire [NB-1:0] gob = {sce[NSL], sce[0]};
-  wire          wr  = |gob;
+  logic [NB-1:0] gob;
+  assign gob = {sce[NSL], sce[0]};
+  logic          wr;
+  assign wr = |gob;
   logic ports_one;              // every instance of a bank driven as one
   always @(*) begin
     ports_one = 1'b1;
