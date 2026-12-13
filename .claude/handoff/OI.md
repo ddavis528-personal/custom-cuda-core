@@ -5,6 +5,10 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
+-2. OA 657 BUILT: $S/wt-oa650 oi-oa655 cfa8051ee (pick split: gsm/psm registered per m, req picks m;
+   OR-encoded gnt index; pick_split assert + rank control). run-rtl PASS. rs ff 26.2 [27.05], req 23.7 ok,
+   grp_dep 26.0 [25.85], sqf 26.2 [25] (late-count popcount / emp_nx, not the pick); 28013 flops, CG rc 0.
+   OI-378 (rev 574) to OA, notified. Await OA on sqf/grp_dep options (a) budget (b) registered lf (c) emp mux.
 -1. OA-655 BUILT: $S/wt-oa650 branch oi-oa655 949e65deb (OI-366 base + OA 650 pick + SC 2 select
    copies, ready copy inverted rdkn; select_copies assert + trio copy-drift control). run-rtl PASS.
    sched over only: block 27.4, wake 26.5, busy 25.8 new; rs ff 29.6, req 34.1, grp_dep 26.0, sqf 26.2.
@@ -44,7 +48,7 @@ S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
    Merged-tree numbers came from $S/wt-mb (oi-merged-b = pf55 + SWEEP-7 + oa640 + rau fix).
 5. Then pieces (f), (i), (h), (j), (l), (m), (k), (e); then the ratchet.
 6. OI-354 remaining; OA 640/641 BLOCKED on atomics in OOE RTL as a whole.
-   Next OI id OI-378. OI tab rev 573.
+   Next OI id OI-379. OI tab rev 574.
 8. OA 652 = OI-371 option (b), BUILT in $S/wt-ti786 (oi-ti786): 0ff3c04c2 + b894516dd + b24b4c9b9.
    Model: restore branch steps rr_rename_ back when share_reg_ nonzero (inject_no_rr_stepback control,
    settable by CCV_OOE_CONFIG); case testRestoreRotation (+control caught), also in go_tb's directed list.
@@ -106,6 +110,6 @@ Saturday. 12-12 (Sat): Friday's 15 pongs all checked ok. Sweep 12-12 done: no SW
 TI-785 notes OOE V-64 restore-allocate 6-8 > 5 under CCV_RAU_CONCURRENT (OA 605 (4)), not gated: later.
 
 ## Register bookmarks
-OA 657, TI 779, AR 513, MA 542, DA 144, RA 213, MI 217, DI 258, WA 162, OI 573, WI 113, RI 141,
+OA 658, TI 779, AR 513, MA 542, DA 144, RA 213, MI 217, DI 258, WA 162, OI 574, WI 113, RI 141,
 SW 26, IN 31, PI 44 (IN tab a6dde2ca-33a6). IN-35: tier the handoff at the first sweep after a
 SWEEP-n carries f60e924bb. IN-38: delete the daily register task once a SWEEP row says the route runs.
