@@ -491,10 +491,15 @@ last) for no demotion, so it has no valid bits.
    R5 on by default since a82b55db).
 2. pca_div: done (rtl/pca/pca_div.sv, its bench and 9 proofs).
 3. pca_eng, a step at a time, each into its unit bench in lock-step with
-   the model: rx/write (the encode at landing, R1; step 1, done); then the SECDED decode
-   over its three stages as a unit of its own (check-ngd, Q3's miter); then
-   read/pipe/skid/send (R3, R4b, R9, FET (a), the wake lead); then map,
-   queue, tail and dones (R5); then kill; then cru_err, enable and wakes.
+   the model: rx/write (the encode at landing, R1; step 1, done); then
+   read/pipe/decode/skid/send (R3, R4b, R9, FET (a), the SECDED decode
+   over its three stages, Q3's miter, the wake lead); then map, queue,
+   tail and dones (R5); then kill; then cru_err, enable and wakes.
+   The decode is not a module or a step of its own: its 104 ungated flops
+   (72 syndromes, 32 ECC events) are in pca_eng's 2% by WA's ruling on
+   Q15 (about 230 at 11.5k flops), and a module of about 2,300 flops
+   would have 46; and in pca_eng it has no driver before the read
+   decision. Its miter (Q3) and Q12's hold assertions join fv_eng.
    Its first cg reading goes to IN for tools/heavy-units.json (R8), and its
    measured SRAM ports and flops to WA (Q9, Q10).
 4. pca_chk and the two-module formal harness (IN's flow), as the modules
