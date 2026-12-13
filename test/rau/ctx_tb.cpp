@@ -1227,9 +1227,17 @@ struct World {
     kill_from = k;
     if (kind == 1) { sched(k - 2, [](In &i) { i.kpf = true; }); sched(k - 1, [](In &i) { i.kpf = true; }); }
     sched(k, [kind, kph](In &i) { i.kv = true; i.kkind = kind; i.kph = kph; });
-    const uint64_t n = 3 + pick(19);   // kend at kv + 3 or later: rau_kill's kend_min_gap (WA rev 144)
+    uint64_t n = 3 + pick(19);   // kend at kv + 3 or later: rau_kill's kend_min_gap (WA rev 144)
+#ifdef CCV_MUT_TB_KEND_EARLY   // control for in_kend_gap (C5): kend at kv + 2
+    if (p(50)) n = 2;
+#endif
     const unsigned rk = kind == 0 ? 0 : kind == 1 ? 1 : 2;
-    for (uint64_t j = 1; j < n; ++j) sched(k + j, [rk](In &i) { i.kwait = true; i.krk = rk; });
+    for (uint64_t j = 1; j < n; ++j) {
+#ifdef CCV_MUT_TB_KWAIT_GAP   // control for in_kill_wait (C5): the wait drops a cycle
+      if (j == 1 && n > 3 && p(50)) continue;
+#endif
+      sched(k + j, [rk](In &i) { i.kwait = true; i.krk = rk; });
+    }
     sched(k + n, [this, kind, rk](In &i) {
       i.kend = true; i.krk = rk;
       if (kind >= 4) dead = true, mc_done = true;
@@ -1255,6 +1263,12 @@ struct World {
     if (in.kwait || in.kend) in.kmask = kmask;
     if (c > kill_to && killing) killing = false;
     in.dead = dead && c > kill_to;
+#ifdef CCV_MUT_TB_DEAD_BLIP   // control for in_dead_sticky (C5): dead for one cycle
+    if (!killing && !dead && p(1)) in.dead = true;
+#endif
+#ifdef CCV_MUT_TB_KEND_IDLE   // control for in_kill_end (C5): a kend with no wait
+    if (!killing && !in.kv && !in.kwait && p(1)) in.kend = true;
+#endif
     takes(m, c, in);
     if (p(1)) in.cclr = true, in.cclri = pick(16);
     // CSR 0x24: restore off for long stretches (the parked pile up and the
@@ -1349,6 +1363,12 @@ struct World {
           i.act = ct; i.syg = syg; i.sct[s] = ct;
           i.av = true;
         });
+#ifdef CCV_MUT_TB_ADMIT_NOHOLD   // control for in_admit_held (C4b): the mask changes after adm_v
+        if (p(30)) {
+          const uint32_t flip = 1u << pick(kNW);
+          sched(c + 2, [flip](In &i) { i.am ^= flip; });
+        }
+#endif
         if (!cgm && p(10)) quiet_to = c + 50 + pick(300);
       }
     }

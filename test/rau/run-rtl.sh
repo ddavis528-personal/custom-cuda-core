@@ -124,6 +124,7 @@ control rau_intake fresh
 control rau_intake mcwait
 control rau_intake kmask
 control rau_intake nolead
+mutant rau_intake CCV_MUT_TAG_ACCEPT   # re:TI-791: the all-ones tag accepted
 bench rau_admit test/rau/cg-build.sh rau_admit "$B/rau_admit" -- "$B/rau_admit/tb"
 for c in noreset killins ctxsend rdstale nolead phantom kreqstart kmay abkreq abft abue hchgstart kpcstart cntnow; do control rau_admit $c; done
 mutant rau_admit CCV_MUT_STAGE_LATE
@@ -140,6 +141,11 @@ mutant_assert rau_ctx CCV_MUT_AC_ON_FREE ifp_cap   # re:WI-67 (2): the activate 
 mutant_assert rau_ctx CCV_MUT_TB_DRAINED_TWICE in_drained_owed
 mutant_assert rau_ctx CCV_MUT_TB_MIGDONE_TWICE in_migdone_owed
 mutant_assert rau_ctx CCV_MUT_TB_ADMIT_BUSY in_admit_free
+mutant_assert rau_ctx CCV_MUT_TB_ADMIT_NOHOLD in_admit_held
+mutant_assert rau_ctx CCV_MUT_TB_KWAIT_GAP in_kill_wait
+mutant_assert rau_ctx CCV_MUT_TB_KEND_IDLE in_kill_end
+mutant_assert rau_ctx CCV_MUT_TB_KEND_EARLY in_kend_gap
+mutant_assert rau_ctx CCV_MUT_TB_DEAD_BLIP in_dead_sticky
 mutant_first rau_ctx CCV_MUT_JOIN_YOUNGEST "fallback head"   # re:WI-65 (16): the newest senior heads; the bench's join order fails it
 mutant_first rau_ctx CCV_MUT_FB_VIEW77 "fallback head"   # re:WI-65 (19): 77b, the head's order less those in flight; step 77's order lags it
 mutant_first rau_ctx CCV_MUT_BIND_IN_KILL "rcu_mig valid"   # re:WI-65 (19): no bind when the lowest binder is in the kill (step 76)
