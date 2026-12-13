@@ -117,7 +117,9 @@ background `while pgrep` wait.
      TB_LATENCY=1000 DEMOTE=mlc: LAG=3 fails 'the bound is 2', LAG=2 clean).
   3. AR 513 heads-up: PI's fet_pca_mig 1-credit schema row (with IN).
   4. TI-786 (1),(2) to OI: due-epoch-lost, pc_kept_restore recipes.
-  5. Answer PI-1, 4, 8, 10, 12.
+  5. PI-1/4/8/12 closed out (TI rev 783). Kept: PI-10 RST-2 assertion and
+     PI-8 (3) --port-dump u_pca, both once rtl/pca is in the top. caba9fca
+     (comment fix) is committed, rides the next gated push.
 
 ## In flight / next (in this order)  (pruned 2026-12-12 against the code)
 1. Task 118, two gated pushes (brief: scratchpad task118-brief.md, or
