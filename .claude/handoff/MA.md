@@ -40,8 +40,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 648, IS 217, CP 169, OI 559, RA 213, RI 138, MA 542,
-DA 144, MI 215, WA 161, DI 256, TI 782, AR 513, SW 25, IN 25 (SWEEP-7,
+Conventions 24, OA 663, IS 217, CP 169, OI 576, RA 214, RI 143, MA 550,
+DA 144, MI 221, WA 167, DI 271, TI 784, AR 513, SW 26, IN 37 (2026-12-13 read: nothing for MA; DI-220 S1 +0.001% with the RTL-form defaults; MI-196 miu_rec_80 CG passes; SWEEP-7,
 4d27eadc merged as 1668c154d; Yosys 0.71, setup-toolchain run). MA 528:
 DI-196 clamp/reset confirmed. MA 529: MI-190 credit-blind-count = old
 bound; leaders' CG-3 waiver accepted; miu_rec 26.4 NGD at 80 records to
@@ -94,8 +94,22 @@ this file's git log (the trim commit after 5bcf2f43).
    (a)-(d) under tolerance; feedback.json SIGNED; IN owns the pg_q/last_q
    bypass form. Asked DI: model the 4-cycle trigger delay (cc07->cc11) with
    LAT 0 table; MA prices it on the latency set (pfrun.sh, od/odw/oq dirs,
-   results scratchpad rz/). DI-209 notified but not yet in the tab. Pricing data: scratchpad ry/,
-   worktree /home/user/wt-px (scratch, page1 knob, never pushed).
+   results scratchpad rz/).
+   MA 543-550 (DI-209..218): RTL form RULED: TRAIN_LAT 0, slot intake,
+   EXPAND 1, TRIG_DELAY 13 (RTL count incl. bank queue's 2), SEQ_TRIGS 4
+   with the REFUSE rule (refused trigger keeps next, counts no DROPPED;
+   replace rule withdrawn), FIRST_MUL 2 (K = 2*deg+1 on an n0 reset), next
+   owned by dcu_pf_st in option (A) absolute form, OFFER_GAP 3 (MA 550: S1
+   +0.001%, ~300 -0.30%, ~1000 -0.99%). Four next' bypass declarations
+   signed (MA 545). dcu_pf.h has trig_delay (734c53ab5), seq_trigs and
+   first_mul (2a245cef1, pushed). DI-219: FIRST_MUL built in dcu_pf_st;
+   DI adds env defaults SEQ_TRIGS 4, FIRST_MUL 2 and re-runs S1 -> MA
+   checks against tolerance. MI-194/195 (MA 548): miu_rec at 80 records
+   24.6 NGD accepted, unit miu_rec_80 alone in heavy-units.json (IN-40);
+   MI's push waits on IN (check-cg harness build OOMs at 7.9 GB).
+   Scratch: worktree /home/user/wt-px (DI b575c8d9a + MA knobs page1,
+   seq_mode, absolute first; never pushed), scripts px-grid5..10.sh and
+   cmp.sh in the scratchpad, results rz/ rt/.
 1. MA-68 CLOSED (MA 485): Daniel accepted the cost and adopted release +
    acquire (O-95, ISA v1.9, compiler 29d1808; IS rev 213). Cheaper fence is
    PF-61 (IS to land in perf-register.md), MA prices only when asked.
