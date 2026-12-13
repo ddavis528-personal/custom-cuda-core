@@ -107,8 +107,10 @@ private:
       c.inject_two = got == 4;
     }
     if (const char *s = std::getenv("CCV_PCA_CE_THRESHOLD")) c.ce_threshold = unsigned(std::atoi(s));
-    // R5 (WA re:PI-16 (3)), off until RI's idle-R control is retuned for it.
+    // R5 (WA re:PI-16 (3)), on by default; CCV_PCA_R5=0 turns it off.
     if (const char *s = std::getenv("CCV_PCA_R5")) c.r5 = std::atoi(s) != 0;
+    // R1's receive stage (WA re:PI-23 (1)), on by default; CCV_PCA_RX=0 turns it off.
+    if (const char *s = std::getenv("CCV_PCA_RX")) c.rx = std::atoi(s) != 0;
     // CCV_PCA_RESTORE_BOUND (WA re:TI-703; TI-777's param, 80 at K = 4); the
     // environment overrides it (0 off).
     c.restore_bound = P::kRestoreBound;
@@ -189,6 +191,7 @@ private:
       r.row = unsigned(get(m, c.rcu_pca, "mig_row"));
       for (unsigned l = 0; l != P::kLanes; ++l) r.data[l] = uint32_t(m.get(dl + 32 * l, 32));
       in.row = r;
+      in.row_new = rrow.front().arrived == now_;
     }
     for (size_t i = 1; i < rdiv.size(); ++i) in.div_warps |= 1u << (get(rdiv.at(i).payload, c.fet_pca, "warp_id") & 31);
     if (!rdiv.empty()) in.div = P::DivMsg{unsigned(get(rdiv.front().payload, c.fet_pca, "warp_id")),

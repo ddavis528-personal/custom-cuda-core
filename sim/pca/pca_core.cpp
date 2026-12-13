@@ -115,6 +115,7 @@ void Core::cycle(uint64_t t, const In &in, Out &out) {
   dones(t, in, out);
   errs(t, in, out);
   if (out.take_row) row_takes_.push_back(t);
+  if (out.take_row && !rx_dead_.empty()) rx_dead_.pop_front();
 
   // The ack (RA-14, RA-23): every row sent for a killed warp has its credit
   // home, counted in landing order (RA 193; WA re PI-2 E5), and no row or
@@ -570,7 +571,23 @@ void Core::rowStream(uint64_t t, const In &in) {
 }
 
 void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
+  // R1's receive stage: a row's slot captures whether its warp is dead as it
+  // lands (after this cycle's kill and command), so a row landing before its
+  // command, after the ack, is still the killed lifetime's (control
+  // relaunch_rows_early). The row is in its slot from the next cycle.
+  if (cfg_.rx && in.row_land) {
+    const unsigned lw = in.row_land->warp;
+    rx_dead_.push_back(bit(dead_, lw));
+    // A kill landing in the row's own landing cycle (its receive stage): the
+    // slot keeps the dead bit, and the row is dropped at its turn (WA re:PI-23
+    // (1)).
+    if (in.kill && bit(in.kill->mask, lw)) h_.hit("kill_in_rx");
+    // A row landing in its command's cycle: written the cycle after, from the
+    // flopped place, as one that landed before (Q2, WA re:PI-23 (2)).
+    if (lw < kWarps && map_[lw].valid && map_[lw].dir == 0 && map_[lw].t_cmd == t) h_.hit("row_with_cmd");
+  }
   if (!in.row) { head_waiting_ = false; return; }
+  if (cfg_.rx && in.row_new) { head_waiting_ = false; return; }
   const RowMsg &m = *in.row;
   const unsigned w = m.warp;
   if (w >= kWarps || m.row >= kRows) { fail(t, "a demotion row out of range"); out.take_row = true; return; }
@@ -581,13 +598,14 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   // Control pca-kill-keeps-late (the stub's, kept for the model): the late
   // row is taken, its credit returned, and kept as the stub files it, so the
   // kill is never acked.
-  if (bit(dead_, w) && brk("pca-kill-keeps-late")) {
+  const bool dead = bit(dead_, w) || (cfg_.rx && !rx_dead_.empty() && rx_dead_.front());
+  if (dead && brk("pca-kill-keeps-late")) {
     out.take_row = true;
     head_waiting_ = false;
     kept_late_ |= 1u << w;
     return;
   }
-  if (bit(dead_, w)) {
+  if (dead) {
     out.take_row = true;
     out.drop_row = true;
     head_waiting_ = false;
@@ -599,6 +617,9 @@ void Core::writeRow(uint64_t t, const In &in, Out &out, bool used[2]) {
   }
   Ctx &x = map_[w];
   if (!x.valid) { head_waiting_ = false; return; }   // waits for its command, holding its credit
+  // Q2 (WA rev 149): a row that landed before its command, or with it, is
+  // placed from the flopped place, so written a cycle after the command lands.
+  if (cfg_.rx && x.t_cmd == t) { head_waiting_ = false; return; }
   if (x.dir == 1) {
     fail(t, "a demotion row for warp " + std::to_string(w) + ", whose migration is a restore");
     out.take_row = true;
