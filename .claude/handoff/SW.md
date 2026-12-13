@@ -120,6 +120,14 @@ Standing rulings (Daniel):
   docs/sweep-integrator.md since SWEEP-4 (SW-8, closed); TI-764 adds IN to
   who may name an exception.
 
+- **SWEEP-8 not released (12-13), waiting on Daniel (SW-11).** Two design
+  reds: (1) 86dc09db, all but OI: pca_stats PI+DI (SW-10) and CCV-L31 lint on
+  DI's 6 dcu files (also on MI, TI both, OI); (2) redo 5de528c9 skipping DI,
+  MI, TI x2, OI: CCV-L31 in PI's new test/pca/fv_eng.sv (a7f755852, pushed
+  after SW's pre-check). Branch reset to 85d59d0ef. Daniel to choose: a third
+  run skipping PI too, or wait for SWEEP-9. DI's bundle (839341ac4, CCV-L31
+  converted; DI-225) and PI's fix 7c753387 go to SWEEP-9. Lesson: pre-check
+  lint right before launching, on the fetched tips the sweep will use.
 - **Pending on release (IN-37, IN-35; Daniel 2026-12-12):** once a released
   SWEEP carries 74d1b2335 (IN's branch; expected in SWEEP-8): after every
   sweep gate, released or not, run the register route as the last step
@@ -162,7 +170,7 @@ Standing rulings (Daniel):
   IN is session_01QPk2jw3NtEVZmPabxMgFrF on ccr-3b6f25a5-rzr9cy, tab
   a6dde2ca-33a6; it owns the gate, the flow and the fallback sweep (TI-764).
 - Daily task `trig_01Bvs9snaTufH7eTeS1PJdEu`, 01:13 Pacific. Bookmarks in
-  `/home/user/sw-register-bookmarks.json` (SW tab at rev 26, IN 31).
+  `/home/user/sw-register-bookmarks.json` (SW tab at rev 29, IN 31).
 
 ## Branch owners (from commits' Claude-Session trailers, 12-03)
 
