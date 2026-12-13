@@ -5,7 +5,9 @@ Trimmed 12-12 (Sat). The old 168 kB file is in git history (last commit touching
 S=/tmp/claude-0/-home-user/f45e5bc5-a4af-595e-a4dd-e1d6ad6f715c/scratchpad
 
 ## Now (most urgent first)
--3. PUSH BLOCKED ON IN (OI-379, rev 575, IN rung). IN-42: merge IN's branch (origin/ccr-3b6f25a5-rzr9cy,
+-3. PUSH BLOCKED ON IN (OI-379). IN re:OI-379/IN-44 (IN rev 37): neither (a) nor (b); DI's push converts
+   dcu_bord/dcu_wb, IN drops the flag after merging DI's and OI's branches; HOLD caps until IN rings.
+   OA-662 accepted grp_dep 8.0 (OI-380); push after IN. Was: (OI-379, rev 575, IN rung). IN-42: merge IN's branch (origin/ccr-3b6f25a5-rzr9cy,
    30ef5ac3f, has 8208b7a04 baselines) then push caps. Merging it into oi-ti786 goes lint-red: CCV-L31
    (2e7bb0618) on DI's dcu_bord 17 + dcu_wb 14, and the declare ratchet empties (intersection of both
    shrinks) so L30 wants --allow-use-before-declare out of tools/ccv_slang.py. Aborted. Asked IN: (a) IN
