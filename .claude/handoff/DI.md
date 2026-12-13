@@ -64,6 +64,8 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    MA rev 549: SEQ_TRIGS 4 final; FIRST_MUL 2 BUILT in pf_st (pst dc2fd3998, fm1 control; DI-219).
    MA 2a245cef1 merged; dcu_block defaults SEQ_TRIGS 4, FIRST_MUL 2, OFFER_GAP 3 (MA rev 550);
    S1 +0.001% vs all off (DI-220). pf_st (pst) still waits on 7beb248fb reaching release.
+   BUNDLE GATE RED (7eb461007): only check-kernel's dcu-pf-late-keeps-count control on gather
+   (silent at TRIG_DELAY 13). DI-221 asks TI to move it to stream. On TI's fix: merge, gate-push nx.
    Write "by":"MA" only where MA's row says to.
    NEXT: btag/mshr pf bits; bctl offer at G.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
@@ -173,7 +175,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-219 (.412639, rev 267; MA tab rev 549 read; DI-218 .411661, DI-217 .410497, pf_st bypass decls for MA; IN tab rev 32 read, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
+DI tab last row DI-221 (.414462, rev 269; DI-220 .413732; DI-219 .412639, MA tab rev 549 read; DI-218 .411661, DI-217 .410497, pf_st bypass decls for MA; IN tab rev 32 read, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
