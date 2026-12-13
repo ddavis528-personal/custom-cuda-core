@@ -20,6 +20,12 @@ case "$unit" in
     vl dcu_pfcfg "" "" "$PWD/rtl/dcu/dcu_pfcfg.sv" "$PWD/test/dcu/pfcfg_tb.cpp" ;;
   dcu_pf_bq)
     vl dcu_pf_bq "" "" "$PWD/rtl/dcu/dcu_pf_bq.sv" "$PWD/test/dcu/pf_bq_tb.cpp" ;;
+  dcu_pf_st)
+    vl dcu_pf_st "" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
+  dcu_pf_st_fm1)   # the control build: the first trigger at one degree, not two (MA rev 549)
+    vl dcu_pf_st "-GFIRST_MUL=1" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
+  dcu_pf_st_rfwd)   # the control build: a refused trigger's end forwarded (MA rev 545)
+    vl dcu_pf_st "+define+CCV_CTL_ST_REFUSED_FWD" "" "$PWD/rtl/dcu/dcu_pf_st.sv" "$PWD/test/dcu/pf_st_tb.cpp" ;;
   dcu_pf_seq)
     vl dcu_pf_seq "" "" "$PWD/rtl/dcu/dcu_pf_seq.sv" "$PWD/test/dcu/pf_seq_tb.cpp" ;;
   dcu_pf_seq8)   # the backlog at 8 (MA rev 547: 4 or 8 follows MA's grid)

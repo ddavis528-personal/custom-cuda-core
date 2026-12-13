@@ -12,6 +12,14 @@
 #   dcu_pf_bq: test/dcu/pf_bq_tb.cpp, the prefetcher's bank queues (four
 #            lines a bank in order, duplicate and full drops; DI-210), and
 #            its control nodup (no duplicate check), which must fail
+#   dcu_pf_st: test/dcu/pf_st_tb.cpp, the prefetcher's stream table (A's
+#            match, B's pick, C's update, with the forwards from B and C;
+#            DI-204 (2), MA rev 539; next' and the trigger, MA rev 543 (A)),
+#            and its controls nofwd (the pick without the forwards) and
+#            nolfwd (next' without its forwards), and its control build rfwd
+#            (a refused trigger's end forwarded, MA rev 545) and fm1 (the
+#            first trigger at one degree, not FIRST_MUL's two, MA rev 549),
+#            which must fail
 #   dcu_pf_seq: test/dcu/pf_seq_tb.cpp, the prefetcher's sequencer (one
 #            trigger expanding, SEQ_TRIGS-1 waiting in FIFO order, at 4 and
 #            at 8, sfull refusing a trigger in dcu_pf_st; the page bound; MA
@@ -166,6 +174,15 @@ for seed in 1 2; do
   bench "dcu_pf_bq seed $seed" test/dcu/cg-build.sh dcu_pf_bq "$B/dcu_pf_bq" -- "$B/dcu_pf_bq/tb" --seed $seed
 done
 control dcu_pf_bq nodup
+for seed in 1 2; do
+  bench "dcu_pf_st seed $seed" test/dcu/cg-build.sh dcu_pf_st "$B/dcu_pf_st" -- "$B/dcu_pf_st/tb" --seed $seed
+done
+control dcu_pf_st nofwd
+control dcu_pf_st nolfwd
+test/dcu/cg-build.sh dcu_pf_st_rfwd "$B/dcu_pf_st_rfwd" >"$B/dcu_pf_st_rfwd.build.log" 2>&1
+control dcu_pf_st_rfwd rfwd --seed 1
+test/dcu/cg-build.sh dcu_pf_st_fm1 "$B/dcu_pf_st_fm1" >"$B/dcu_pf_st_fm1.build.log" 2>&1
+control dcu_pf_st_fm1 fm1 --seed 1
 for seed in 1 2; do
   bench "dcu_pf_seq seed $seed" test/dcu/cg-build.sh dcu_pf_seq "$B/dcu_pf_seq" -- "$B/dcu_pf_seq/tb" --seed $seed
 done
