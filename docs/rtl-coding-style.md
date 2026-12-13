@@ -466,9 +466,10 @@ rule and one never in the baseline.
 Daniel, 2026-12-07. A net, variable or localparam declared in a module is
 declared above its first use, as IEEE 1800 requires. Verilator and Yosys's
 `read_verilog` accept a later declaration; `read_slang`, the gate's
-front end since Yosys 0.71, refuses it, and the gate's reads pass
+front end since Yosys 0.71, refuses it. The gate's reads passed
 `--allow-use-before-declare` (`tools/ccv_slang.py`) only until the uses
-that stood when the rule was made are fixed. The fix is to move the
+that stood when the rule was made were fixed; the last went on
+2026-12-13 (IN-44), and so did the flag. The fix is to move the
 declaration up. A function's or task's local and a loop variable are
 scoped where they are declared, and are not held to it.
 
