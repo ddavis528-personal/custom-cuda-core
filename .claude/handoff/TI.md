@@ -109,10 +109,12 @@ background `while pgrep` wait.
   DI-195 dcu-pf-late-keeps-count on gather, CRU writes DCU PF settings +
   CCV_CRU_CFG_PROBE / cru-cfg-no-write).
 - Pending, in order:
-  0. DI-221 done (eebff665, PF count lines on stream); DI merges its bundle.
-  1. DI e70523520 (DI-203): CCV_DCU_PF default on. When it reaches TI
-     (sweep), rerun check-kernel; dcu=model IMPL_PINS may move. Asked DI/MA
-     (TI-788) whether DCU stops reading CCV_DCU_PF* now CRU writes them.
+  0. DI-221 done (eebff665); DI merged it (229f1071c, DI-224 (3)).
+  1. DI e70523520 (PF default on) and 229f1071c (DCU takes PF settings
+     only from ccv_cru_dcu_cfg; CCV_DCU_PF_ENV=1 the old read, DI-224 (1)):
+     when they reach TI (sweep), rerun check-kernel; dcu=model IMPL_PINS
+     may move. TI-788's question is answered; the DI-206 fallback (CRU's
+     PF_CTRL write ahead of DCU's first lookup) is not needed.
   2. WI's PCA_LAG control once b5a971992 lands (atomkill RAU model
      TB_LATENCY=1000 DEMOTE=mlc: LAG=3 fails 'the bound is 2', LAG=2 clean).
   3. AR 513 heads-up: PI's fet_pca_mig 1-credit schema row (with IN).
