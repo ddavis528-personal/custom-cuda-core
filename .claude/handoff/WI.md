@@ -28,7 +28,29 @@ Daily sweep task trig_01XsWJno7bTUzH42yUUW3P2x, 02:51 PT.
 - Read register rows via `register-reader`; red gates via `gate-triage`.
 - Sweep minute 51 (rau-impl.md §8); ask OA to add WA/WI/PI to the series.
 
-## Next, in order (newest first; WI tab rev 115, WA rev 164)
+## Next, in order (newest first; WI tab rev 117, WA rev 165, IN rev 36)
+- Pushed b775471ce (SCOPED PASS): WA's TI-791 ruling (all-ones tag = cause
+  3, model + rau_intake + benches + CCV_MUT_TAG_ACCEPT); rau_ctx steps 89-94
+  (FV harness, C4b in_admit_held, C5 kill contracts in_kill_wait/end/
+  kend_gap/dead_sticky, kend clears dmo/mdo, kind-aware pick lemma, retired
+  kend_after_kill + kq_q) + bench mutants ADMIT_NOHOLD/KWAIT_GAP/KEND_EARLY/
+  DEAD_BLIP/KEND_IDLE. Row re:TI-791 (2) rev 117, TI+WA notified.
+- Unpushed, in worktree $S/dh (detached 19a4ae8aa + b775471ce's diff +):
+  step 95 (fvl_pk global, as fva_pk), step 96 (C5 in_kmask_held + kmq_q,
+  tb mutant CCV_MUT_TB_KMASK_DRIFT, run-rtl line). Scripts $S/f2/add89..96.py
+  (rebuild: git checkout mkp.py; add89..96; mkp.py base.sv p.sv; mkd.py p.sv
+  ../rau_ctx.sv). Bench run $S/rtl22.log; then commit in the main checkout
+  (git diff from $S/dh | git apply) and gate-push.
+- (B) fvb_cfp J=0: fv.sh B fvb_cfp <dir> "$(cat $S/f2/cut7.txt)"
+  RAU_CTX_FV_J=0, then cex.sh; tr.py to read. CEX history, each a harness
+  gap: kill capture flops cut (cut6), non-J pick inconsistency (step 95),
+  mask drift (step 96), bfnd cut (cut7). b_cfp0n (cut7, steps 95+96) running.
+  Known open gap: exits/status (stc/ex) have no contract (harmless so far).
+- Task #26, IN-43 (CCV-L31): tools/split-decl-init.py on rtl/rau (rau_ctx
+  from base.sv/mkp source), stage tags on the split nets (rau_admit le_en
+  abort ins1h ent_en dlq_en; rau_intake cfg_en khost_in kmc_in knh_in
+  nbg_en, _ca02h), drop WI's 250 rtl/v95-ratchet.json entries. Needs
+  76fbb8098 via the next SWEEP. No reply asked.
 - Task #25, WA re:WI-67 (2) rev 163 + re:WI-68 rev 164: step 85 accepted
   if each reader has a structural argument (step 87, comments), formal
   proof of ifp_* and a control mutant (step 86, CCV_MUT_AC_ON_FREE caught
