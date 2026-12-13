@@ -40,8 +40,8 @@ log (`git log -p .claude/handoff/MA.md`, before the trim commit).
 
 ## Bookmarks (register revs)
 
-Conventions 24, OA 648, IS 217, CP 169, OI 559, RA 213, RI 138, MA 550,
-DA 144, MI 219, WA 161, DI 267, TI 782, AR 513, SW 25, IN 33 (SWEEP-7,
+Conventions 24, OA 663, IS 217, CP 169, OI 576, RA 214, RI 143, MA 550,
+DA 144, MI 221, WA 167, DI 271, TI 784, AR 513, SW 26, IN 37 (2026-12-13 read: nothing for MA; DI-220 S1 +0.001% with the RTL-form defaults; MI-196 miu_rec_80 CG passes; SWEEP-7,
 4d27eadc merged as 1668c154d; Yosys 0.71, setup-toolchain run). MA 528:
 DI-196 clamp/reset confirmed. MA 529: MI-190 credit-blind-count = old
 bound; leaders' CG-3 waiver accepted; miu_rec 26.4 NGD at 80 records to
