@@ -95,7 +95,10 @@ what WA ruled is at its head.
 
 **(1) Job and the spec items it owns.**
 - Rows: write, read, order (contract 5), and credits.
-- Places and banks: L = place × 17 + row, bank = L mod 2.
+- Places and banks: bank = L mod 2 with L = place × 17 + row, as the tab
+  has it; the address in the bank is PI's layout, asked of WA in PI-23:
+  {place, row[3:1]} for rows 0 to 15, 248 + place / 2 for row 16. It is
+  wiring, where L / 2 is an add on the landing's path (section 5).
 - SECDED: the encode at landing (R1), and the decode over three stages
   (option A): rdata into a flop per instance at s+2, the syndrome flopped
   at s+3, the fix at s+4.
@@ -116,7 +119,7 @@ what WA ruled is at its head.
 
 | Structure | Flops | Notes |
 | --- | --- | --- |
-| Receive buffer | 4 × 1,120 = 4,480 | each slot holds 8 × 137 encoded, warp 5, row 5, L 10 and valid/placed. Encoded at landing (R1). A row before its command holds its credit with placed 0, and is placed from the flopped place the cycle after the warp's direction-0 command lands (Q2) |
+| Receive buffer | 4 × 1,120 = 4,480 | each slot holds 8 × 137 encoded, warp 5, row 5, its address 9 and bank 1, and valid, known, Q2's mark and Q2's bank. Encoded at landing (R1). A row before its command, or with it, holds its credit unplaced and is written from the command's capture the cycle after it lands (Q2) |
 | rdata flops | 16 × 137 = 2,192 | one per SRAM instance, loaded at s+2 (rdata launches at 23.7). A bank's 8 instances share one enable: DCGE 75.0% high (204 of 272), 100% on random data (Q15) |
 | Syndromes | 8 × 9 = 72 | at s+3, per slice, from the read bank's rdata flops |
 | ECC events | 32 | per instance ce and ue (16 × 2) at s+4, into ccv_common_err and the ue OR |
@@ -125,7 +128,7 @@ what WA ruled is at its head.
 | pca_fet_mig cr_src | 1,056 + ~10 | pay_d is the RFs' rdata at s+1; go at s+1, valid at s+2 (FET (a)) |
 | Read pipe | 4 × ~14 | per stage s+1 to s+4: valid, warp, row, bank, reserved, last |
 | Context map | 32 × 9 = 288 | valid, dir, place, div, cmd. No per-warp `rows` (R6) |
-| Restore queue and next-restore register | 3 × 5 + ptrs, 1 × (5 + 10 + 1) | the next register holds the head's warp and base L = place × 17 |
+| Restore queue and next-restore register | 3 × 5 + ptrs, 1 × (5 + 5 + 1) | the next register holds the head's warp and place |
 | Read address counters | 2 × 9 | the restore's next address, per bank |
 | Tail, credits, reservations, bank busy, write wait | 8 + 3 + 3 + 2 + 3 | bank busy carries the ECC hold with a cycle's margin (Q12); the write wait counts the head's cycles to kWriteGuard 5 (R9) |
 | Kill | epoch 2, mask 32, union 32, dead 32, last acked 2, state 2, send/home counts 2 × 6, kill_valid's flop 1 | |
@@ -174,9 +177,9 @@ WA asked for the measured SRAM addr, ce and wdata figures with pca_eng
 (Q9).
 
 **(4) Clock gating.**
-- **Slots.** Each receive slot's 1,120 flops sit behind `slot<j>_en` = the
-  lead capture AND the write pointer (own flops), plus the slot's placed bit
-  for L.
+- **Slots.** Each receive slot's 1,106 data, warp and row flops sit behind
+  `sd_en` = the lead capture AND the write pointer (own flops); its address
+  and bank behind the same OR Q2's mark.
 - **rdata flops.** A bank's 8 instance flops sit behind that bank's s+2
   pipe valid (Q15: 75.0% high, the margin is nil; if a later gate measures
   under 75%, the remedy is WA's zero-row skip, a zero flag per place and
@@ -454,13 +457,34 @@ The items below stay as PI asked them.
   - PI asks IN to list it in tools/heavy-units.json once its first cg/ngd
     reading is in, as MI did for miu_rec.
 
+**Asked of WA in PI-23** (step 1's reading, below).
+- **R1's receive stage.** Under R1 the RTL's earliest write of a row is the
+  cycle after its payload lands (the encode and the place lookup fill the
+  landing cycle), so its credit is at payload + 2, where the model had + 1.
+  The model has it as Config::rx (CCV_PCA_RX=1), off until WA rules; with
+  it on, check-skel, check-kernel, run-rtl and the stats pass, the stats
+  script under `--rx`.
+- **Q2, a row with its command.** A row that lands in its command's own
+  cycle is taken as one before it: written the cycle after.
+- **The address layout** above. The bank is the tab's, so no timing moves.
+  With L, pca_eng's first build read in-flop 24.5 (30.5 with rp's arrival
+  of 6) and sad 14.7; with the layout and step 1's other changes, 18.1
+  (24.1) and 9.9.
+
+**Step 1 as built** (rtl/pca/pca_eng.sv; test/pca/eng_tb.cpp in lock-step
+with the model's row traces, 24 of them, with 3 mutants each caught). Under
+Config::rx. check-ngd: flop-flop 14.8, in-flop 18.1, flop-out 10.4; sce
+and swe 10.4, sad 9.9, swd 6.0 (Q9's 12). check-cg: 4,681 flops, 4,650 in
+14 gates, worst enable 7.6. The place table holds NONE (place 31, past the
+last) for no demotion, so it has no valid bits.
+
 ## 6. The order PI builds it in
 
 1. Model alignments: done (option A, R3, R4b, R5, R7, R9, R10, FET (a);
    R5 on by default since a82b55db).
 2. pca_div: done (rtl/pca/pca_div.sv, its bench and 9 proofs).
 3. pca_eng, a step at a time, each into its unit bench in lock-step with
-   the model: rx/write (the encode at landing, R1); then the SECDED decode
+   the model: rx/write (the encode at landing, R1; step 1, done); then the SECDED decode
    over its three stages as a unit of its own (check-ngd, Q3's miter); then
    read/pipe/skid/send (R3, R4b, R9, FET (a), the wake lead); then map,
    queue, tail and dones (R5); then kill; then cru_err, enable and wakes.

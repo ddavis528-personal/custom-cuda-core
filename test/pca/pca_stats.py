@@ -20,6 +20,10 @@ Inputs:
   --r5/--no-r5  whether the run had R5 on (no row-0 read in its command's
                 landing cycle); by default as the model has it, on unless
                 CCV_PCA_R5=0
+  --rx/--no-rx  whether the run had R1's receive stage (Config::rx): a row
+                is writable from the cycle after it lands, or after its
+                command's cycle if it landed by then (Q2); by default as
+                the model has it, off unless CCV_PCA_RX=1
 
 Time. Sample c of the dump is the ports in cycle c, and a valid leads its
 payload by a cycle. The block reads an input the cycle after its valid
@@ -149,7 +153,8 @@ def read_events(path):
     return ev
 
 
-def compute(samples, events, lay, comb=False, r5=False):
+def compute(samples, events, lay, comb=False, r5=False, rx=False):
+    rx = int(rx)
     def fld(ch, pay, name):
         lsb, w = lay[ch][name]
         return (pay >> lsb) & ((1 << w) - 1)
@@ -283,7 +288,7 @@ def compute(samples, events, lay, comb=False, r5=False):
     matched = 0
     for i, take in enumerate(row_takes):
         t_in, w, r = rows_in[i]
-        head = max(t_in, prev_take + 1)
+        head = max(t_in + rx, prev_take + 1)
         prev_take = take
         if (take, w, r) not in writes:
             # A dead warp's row, dropped; nothing else takes a row unwritten.
@@ -295,7 +300,10 @@ def compute(samples, events, lay, comb=False, r5=False):
         cmd = max((tc for tc in dem_cmd.get(w, []) if tc <= take), default=None)
         if cmd is None:
             sys.exit("pca_stats: demotion row %d of warp %d written in cycle %d with no command" % (r, w, take))
-        wait = take - max(head, cmd)
+        # Under the receive stage (Config::rx) a row is writable from the
+        # cycle after it lands, and one that landed by its command's cycle
+        # from the cycle after the command (Q2).
+        wait = take - max(head, cmd + rx)
         stall += wait
         max_wait = max(max_wait, wait)
     if matched != len(writes):
@@ -411,11 +419,13 @@ def main():
     ap.add_argument("--loop", choices=["REG_LATE", "COMB"])
     ap.add_argument("--r5", action=argparse.BooleanOptionalAction,
                     default=os.environ.get("CCV_PCA_R5", "1") not in ("", "0"))
+    ap.add_argument("--rx", action=argparse.BooleanOptionalAction,
+                    default=os.environ.get("CCV_PCA_RX", "0") not in ("", "0"))
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     a.loop = a.loop or declared_loop(root)
-    st = compute(read_vcd(a.vcd), read_events(a.events), layouts(root), a.loop == "COMB", a.r5)
+    st = compute(read_vcd(a.vcd), read_events(a.events), layouts(root), a.loop == "COMB", a.r5, a.rx)
     if a.json:
         print(json.dumps(st))
     if not a.stats:

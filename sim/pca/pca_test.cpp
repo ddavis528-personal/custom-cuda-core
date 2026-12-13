@@ -108,6 +108,10 @@ struct Bench : Hooks {
   FILE *trace = nullptr;
   uint32_t tr_open = 0, tr_dead = 0;
   size_t tr_ev = 0;
+  /// pca_eng's lockstep trace (test/pca/eng_tb.cpp): each landing on its
+  /// inputs, and the model's SRAM accesses.
+  FILE *rtrace = nullptr;
+  size_t rtr_ev = 0;
   explicit Bench(Config c = {}) : cfg(c), core(cfg, *this) {}
 
   void fail(const std::string &m) override {
@@ -145,7 +149,10 @@ struct Bench : Hooks {
     if (t < hold_cmd_until) in.cmd_warps |= hold_cmd_warps;
     for (size_t i = 1; i < rx_row.size(); ++i)
       if (rx_row[i].first <= t) in.row_warps |= 1u << rx_row[i].second.warp;
-    if (!rx_row.empty() && rx_row.front().first <= t) in.row = rx_row.front().second;
+    if (!rx_row.empty() && rx_row.front().first <= t) {
+      in.row = rx_row.front().second;
+      in.row_new = rx_row.front().first == t;
+    }
     for (auto &[at, r] : rx_row)
       if (at == t) in.row_land = RowLand{r.warp, r.row};
     while (!fet_cred_back.empty() && fet_cred_back.front() <= t) {
@@ -184,6 +191,7 @@ struct Bench : Hooks {
     core.cycle(t, in, out);
 
     if (trace) traceCycle(in, out);
+    if (rtrace) rowTraceCycle(in, out);
     if (out.take_cmd) cmds.pop_front();
     if (out.take_row) {
       rx_row.pop_front();
@@ -269,6 +277,28 @@ struct Bench : Hooks {
     ++t;
   }
   void run(uint64_t n) { for (uint64_t i = 0; i != n; ++i) step(); }
+  // R <land> <warp> <row> <32 words, lane 0 first>; C <land> <warp> <dir>
+  // <place> at the command's take; K <kill_valid> <mask>; W <t> <warp> <row>
+  // <place> at a write's ce; B <t> <bank> at a read's ce.
+  void rowTraceCycle(const In &in, const Out &out) {
+    const auto T = (unsigned long long)t;
+    if (in.kill_valid) std::fprintf(rtrace, "K %llu %08x\n", T, kills[t].mask);
+    for (auto &[at, r] : rx_row)
+      if (at == t) {
+        std::fprintf(rtrace, "R %llu %u %u", T, r.warp, r.row);
+        for (uint32_t x : r.data) std::fprintf(rtrace, " %08x", x);
+        std::fprintf(rtrace, "\n");
+      }
+    if (out.take_cmd && in.cmd)
+      std::fprintf(rtrace, "C %llu %u %u %u\n", (unsigned long long)cmds.front().first, in.cmd->warp, in.cmd->dir,
+                   in.cmd->place);
+    for (; rtr_ev < evs.size(); ++rtr_ev) {
+      const Event &e = evs[rtr_ev];
+      if (e.ev == Ev::Write) std::fprintf(rtrace, "W %llu %u %u %u\n", (unsigned long long)e.t, e.a, e.b, e.c);
+      if (e.ev == Ev::Read) std::fprintf(rtrace, "B %llu %u\n", (unsigned long long)e.t, bankOf(e.c, e.b));
+    }
+  }
+
   void traceCycle(const In &in, const Out &out) {
     const auto T = (unsigned long long)t;
     if (in.kill_valid) std::fprintf(trace, "K %llu %08x\n", T, kills[t].mask);
@@ -407,7 +437,7 @@ TEST(row_before_cmd) {
   b.run(50);
   if (!b.clean()) return firstFail(b);
   EXPECT(b.bins.count("row_before_cmd"), "bin row_before_cmd");
-  EXPECT(b.evTimes(Ev::Write, 4).front() == 12, "row 0 written the cycle its command lands");
+  EXPECT(b.evTimes(Ev::Write, 4).front() == 12u + b.cfg.rx, "row 0 written the cycle its command lands (the next, Q2, under Config::rx)");
   EXPECT(b.doneAt(4, 0) > 0, "no done");
   return "";
 }
@@ -834,18 +864,22 @@ TEST(dead_cleared_by_demotion) {
 // the command (0: in its cycle, the earliest RAU's order allows), then a
 // restore of the new lifetime. The ack's cycle comes from a first pass, so
 // RCU's row 0 can be on the wire before PCA's ack is seen.
-struct Relaunch { Bench b; uint64_t c = 0, ack0 = 0; };
-Relaunch relaunchAfterKill(unsigned after, unsigned lead) {
+struct Relaunch {
+  explicit Relaunch(const Config &cfg) : b(cfg) {}
+  Bench b;
+  uint64_t c = 0, ack0 = 0;
+};
+Relaunch relaunchAfterKill(unsigned after, unsigned lead, const Config &cfg = {}) {
   auto start = [](Bench &b) {
     b.demote(3, 5, 10, 10, 13);
     b.kill(16, 1u << 3, 1);
     b.run(17);
     b.dms.clear();   // RCU stops the killed demotion; rows on the wire still land
   };
-  Bench first;
+  Bench first(cfg);
   start(first);
   first.run(100);
-  Relaunch r;
+  Relaunch r(cfg);
   r.ack0 = first.ack_t;
   r.c = first.ack_t + after;
   Bench &b = r.b;
@@ -863,8 +897,8 @@ TEST(relaunch_at_ack) {
   EXPECT(b.ack && b.ack_t == r.ack0, "the relaunch moved the ack");
   EXPECT(b.bins.count("kill_mid_demote") && b.bins.count("dead_row"), "the kill missed the demotion's rows");
   bool row0 = false;
-  for (const Event &e : b.evs) row0 = row0 || (e.ev == Ev::Write && e.a == 3 && e.b == 0 && e.c == 6 && e.t == r.c);
-  EXPECT(row0, "row 0 not written in its command's cycle");
+  for (const Event &e : b.evs) row0 = row0 || (e.ev == Ev::Write && e.a == 3 && e.b == 0 && e.c == 6 && e.t == r.c + b.cfg.rx);   // a cycle on under R1's receive stage
+  EXPECT(row0, "row 0 not written in its command's cycle (the next, under Config::rx)");
   EXPECT(b.doneAt(3, 0) > long(r.c) && b.doneAt(3, 1) > long(r.c), "the new lifetime's migrations");
   EXPECT(b.sendTimes(3).size() == kRows, "its restore's rows");   // each checked against the new rows
   return "";
@@ -878,10 +912,45 @@ TEST(control_relaunch_rows_early) {
   Bench &b = r.b;
   bool dropped = false;
   for (const Event &e : b.evs)
-    dropped = dropped || (e.ev == Ev::KillDrop && e.a == 3 && e.b == kDropRow && e.c == 0 && e.t + 1 == r.c);
+    dropped = dropped || (e.ev == Ev::KillDrop && e.a == 3 && e.b == kDropRow && e.c == 0 && e.t + 1 == r.c + b.cfg.rx);
   EXPECT(b.ack && b.ack_t < r.c - 1, "row 0 landed before the ack");
   EXPECT(dropped, "row 0 a cycle early was not dropped");
   EXPECT(!b.clean() || b.doneAt(3, 0) <= long(r.c), "the demotion finished without its row 0");
+  return "";
+}
+
+TEST(rx_receive_stage) {
+  // R1's receive stage (Config::rx, PI's proposal to WA): a row is written
+  // the cycle after it lands, so every write and the done move a cycle;
+  // one before its command is written a cycle after the command (Q2).
+  std::vector<uint64_t> w[2];
+  long done[2] = {-1, -1};
+  for (bool rx : {false, true}) {
+    Config c;
+    c.rx = rx;
+    Bench b(c);
+    b.demote(1, 3, 0, 0, 3);
+    b.demote(4, 1, 60, 45, 61);   // rows land from 45, the command at 60
+    b.run(150);
+    if (!b.clean()) return firstFail(b);
+    w[rx] = b.evTimes(Ev::Write, 1);
+    done[rx] = b.doneAt(1, 0);
+    EXPECT(b.evTimes(Ev::Write, 4).front() == 60u + rx, "Q2: a row before its command");
+  }
+  EXPECT(w[0].size() == kRows && w[1].size() == kRows, "17 writes");
+  for (size_t i = 0; i != kRows; ++i) EXPECT(w[1][i] == w[0][i] + 1, "rx: a write not a cycle later");
+  EXPECT(done[0] > 0 && done[1] == done[0] + 1, "rx: the done not a cycle later");
+  // The slot keeps its warp's dead bit from the landing: the relaunch's row
+  // a cycle before its command is still the killed lifetime's.
+  Config c;
+  c.rx = true;
+  Relaunch r = relaunchAfterKill(2, 1, c);
+  bool dropped = false;
+  for (const Event &e : r.b.evs)
+    dropped = dropped || (e.ev == Ev::KillDrop && e.a == 3 && e.b == kDropRow && e.c == 0 && e.t == r.c);
+  EXPECT(dropped, "rx: row 0 a cycle before its command not dropped at the command's cycle");
+  Relaunch ok = relaunchAfterKill(1, 0, c);
+  if (!ok.b.clean()) return firstFail(ok.b);
   return "";
 }
 
@@ -1373,17 +1442,23 @@ struct RandResult {
 /// at its tightest, E14), so the states come one a cycle.
 FILE *g_trace = nullptr;   ///< --div-trace: pca_div's lockstep trace of each run
 
+/// randomRun's opts: no restores, no kill, R1's receive stage on.
+enum : unsigned { kRandDemoteOnly = 1, kRandNoKill = 2, kRandRx = 4 };
+FILE *g_rtrace = nullptr;   ///< --row-trace: pca_eng's lockstep trace of each run
+
 RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsigned fet_credits = kDepth,
-                     bool close = false) {
+                     bool close = false, unsigned opts = 0) {
   std::mt19937 rng(seed);
   auto pick = [&](unsigned n) { return unsigned(rng() % n); };
   Config c;
   c.comb = pick(2);
   c.brk = brk;
   c.restore_bound = kRestoreBound;  // RCU's write rate is K <= 4 here (spacing 1-4)
+  if (opts & kRandRx) c.rx = true;
   Bench b(c);
   b.fet_cred = fet_credits;
   b.trace = g_trace;
+  b.rtrace = g_rtrace;
   std::vector<uint64_t> dem_at(kWarps, 0);
   b.loop_d = c.comb ? 8 : 9;
   b.spacing = 1 + pick(4);
@@ -1395,7 +1470,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
   unsigned outstanding = 0;
   size_t dones_seen = 0;
   uint64_t last_cmd = 0, last_div = 0;
-  const bool with_kill = pick(3) != 0;
+  const bool with_kill = pick(3) != 0 && !(opts & kRandNoKill);
   const uint64_t kill_at = 150 + pick(unsigned(cycles / 2));
   bool killed = false, acked = false;
   uint32_t kill_mask = 0;
@@ -1460,7 +1535,7 @@ RandResult randomRun(uint32_t seed, uint64_t cycles, const char *brk = "", unsig
     if (t < stim_end && (close || pick(4) == 0) && outstanding < kMigMax && (!killed || acked || t > kill_at + 2)) {
       const uint64_t at = std::max(last_cmd, t + 1);
       std::vector<unsigned> cand;
-      const bool restore = close ? pick(4) == 0 : pick(2);
+      const bool restore = (close ? pick(4) == 0 : pick(2)) && !(opts & kRandDemoteOnly);
       for (unsigned w = 0; w != kWarps; ++w)
         if (st[w] == (restore ? Parked : Free)) cand.push_back(w);
       std::vector<unsigned> places;
@@ -1643,6 +1718,47 @@ int main(int argc, char **argv) {
       }
       g_trace = nullptr;
       std::printf("div-trace: %u files in %s\n", files, dir.c_str());
+      return 0;
+    }
+    else if (!std::strcmp(argv[i], "--row-trace") && i + 3 < argc) {
+      // pca_eng's RTL bench input (test/pca/eng_tb.cpp): DIR, N seeds, and
+      // the scope the RTL has reached ("demote": demotions alone, no kill),
+      // each seed normal and close, under R1's receive stage; then the
+      // directed rows before their command (Q2).
+      const std::string dir = argv[++i];
+      const unsigned n = unsigned(std::atoi(argv[++i]));
+      const std::string scope = argv[++i];
+      if (scope != "demote") { std::printf("row-trace: unknown scope %s\n", scope.c_str()); return 2; }
+      const unsigned opts = kRandDemoteOnly | kRandNoKill | kRandRx;
+      unsigned files = 0;
+      auto open = [&](const std::string &name) {
+        g_rtrace = std::fopen((dir + "/" + name + ".trace").c_str(), "w");
+        if (!g_rtrace) { std::perror(name.c_str()); std::exit(2); }
+        ++files;
+      };
+      for (uint32_t seed = 1; seed <= n; ++seed)
+        for (bool close : {false, true}) {
+          open("rand" + std::to_string(seed) + (close ? "_c" : "_n"));
+          const RandResult r = randomRun(seed, 3000, "", kDepth, close, opts);
+          std::fclose(g_rtrace);
+          if (!r.fail.empty()) { std::printf("seed %u close %d: %s\n", seed, close, r.fail.c_str()); return 1; }
+        }
+      for (unsigned lead : {0u, 1u, 5u, 14u}) {
+        // A demotion whose rows land lead cycles ahead of its command, then
+        // a second right behind it.
+        open("before_cmd_" + std::to_string(lead));
+        Config c;
+        c.rx = true;
+        Bench b(c);
+        b.rtrace = g_rtrace;
+        b.demote(4, 1, 20, 18 - lead, 21);   // row 0 lands at rows_at + 2
+        b.demote(9, 7, 22, 40, 23);
+        b.run(150);
+        std::fclose(g_rtrace);
+        if (!b.clean()) { std::printf("before_cmd_%u: %s\n", lead, firstFail(b).c_str()); return 1; }
+      }
+      g_rtrace = nullptr;
+      std::printf("row-trace: %u files in %s\n", files, dir.c_str());
       return 0;
     }
     else if (!std::strcmp(argv[i], "--r10") && i + 1 < argc) {
