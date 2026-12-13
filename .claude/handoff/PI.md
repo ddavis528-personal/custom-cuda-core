@@ -160,13 +160,22 @@ s+3, and the event list is round 2's.
   dir-0 command; pca_fet_mig credit at fixed turnaround.
 
 ## Open work, most urgent first
-0. Nothing blocked. Pushed 7f47a995 (SCOPED PASS): R5 on by default
-   (a82b55db; CCV_PCA_R5=0 off), IN-36's free formal reset (5108f7ae:
-   rst_n low cycles 0-1, chformal -skip 2, leads from 4), RI's cb845cc4
-   (PI-22) and dbbe4c35 (PI-21), merged directly at Daniel's word ("if RI
-   has a critical fix for you, merge it directly"). PI-20, PI-21, PI-22
-   closed or answered (PI rev 45); IN adds pca_rtl and the mapping once it
-   merges 2d9ae016 (IN-36). Next: pca_eng (item 4 below).
+0. Pushed bb86598b (push 3: Q2_EARLY, with_cmd, docs) after 7c753387
+   (SCOPED PASS 33/33): dbffdb9b DI-223's fix alone
+   (pca_stats counts a killed row's bank wait before its drop, under its
+   own command; re:DI-223 rev 50, DI notified), a7f75585 pca_eng's formal
+   proofs (test/pca/fv_eng.sv: shadow ring + 7 helpers h_*, all assertions
+   at once; 4 warps; prove() now tries ABC `fold; orpos; strash; ind -F 8`
+   and, if the step closes, `bmc3 -F 56` as the base, both or neither,
+   then PDR; job 98 s), 7c753387 rx on by default (CCV_PCA_RX=0 off),
+   bins kill_in_rx/row_with_cmd, MIN 57. re:PI-23 to WA (rev 49, notified):
+   (4) the ERR_ROW decode, suggested for the tab. Under way: push 3 =
+   scratchpad p-eng.patch + p-q2e-formal.patch (Q2_EARLY mutant, eng_tb
+   with_cmd, run-rtl wc >= 1, partition doc, econtrol q2_early on
+   write_after, caught at frame 6). Next: item 12 wake lead check
+   (pca_rcu_mig), then step 2 (SECDED decode). Scratch worktrees pca-try,
+   pca-m0, pca-a4, pca-dq, pca-comb, pca-rx2, pca-di: never commit there;
+   remove pca-di and pca-rx2 once push 3 is out.
 0b. IN-43 (IN rev 36, Daniel's CCV-L31: no wire/reg, declare then assign;
    benches and packages may keep initial values): on IN's 76fbb8098 only
    (origin/ccr-3b6f25a5-rzr9cy), not in a SWEEP yet. Once a SWEEP carries
@@ -227,7 +236,16 @@ s+3, and the event list is round 2's.
 5. pca-try is never committed from. Kill ack worst 7 in stats, 14 in the
    unit tests at K=4, against 28.
 
-## Register state (12-12)
+## Register state (12-13)
+- Sweep Sun 12-13: bookmarks Conventions 24, AR 513, OA 663, IS 217, TI 784,
+  OI 576, CP 169, MA 550, MI 221, DI 274, DA 144, WA 167, RA 214, RI 143,
+  WI 117, PI 52, SW 27, IN 37; PCA spec tab 98 (ERR_ROW decode). SWEEP-7
+  still newest. SW-10 (SWEEP-8 pca_stats 29 vs 28) = DI-223, fixed in
+  dbffdb9b; re:SW-10 (rev 52) asks SW to take PI at 7c753387+. re:DI-226
+  (rev 51): DI carries fv_eng.sv's CCV-L31 by PI (blob 766685a2); PI
+  lands the same blob. split-decl-init.py must run from the tree's tools/
+  (it tells test/ benches by its own path; elsewhere it turns flop
+  initial values into assigns).
 - SWEEP-7 (SW rev 25, release d9f2993b, source 4d27eadc: Yosys 0.71 and
   read_slang) merged in main as f33d18c4; tools/setup-toolchain.sh run
   after it (it builds Yosys and sby from source, ~1 h).

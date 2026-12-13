@@ -461,18 +461,25 @@ The items below stay as PI asked them.
 - **R1's receive stage.** Under R1 the RTL's earliest write of a row is the
   cycle after its payload lands (the encode and the place lookup fill the
   landing cycle), so its credit is at payload + 2, where the model had + 1.
-  The model has it as Config::rx (CCV_PCA_RX=1), off until WA rules; with
-  it on, check-skel, check-kernel, run-rtl and the stats pass, the stats
-  script under `--rx`.
+  The model has it as Config::rx, on by default since WA accepted it
+  (re:PI-23 (1); CCV_PCA_RX=0 turns it off); check-skel, check-kernel,
+  run-rtl and the stats pass with it, and the 1,000 seeds' worst cases
+  (pca-test --rx-worst) move no bound.
 - **Q2, a row with its command.** A row that lands in its command's own
-  cycle is taken as one before it: written the cycle after.
-- **The address layout** above. The bank is the tab's, so no timing moves.
+  cycle is taken as one before it: written the cycle after. WA accepted
+  it (re:PI-23 (2)): run-rtl's with_cmd trace, the bins row_with_cmd
+  (model) and with_cmd (eng_tb), and the mutant CCV_MUT_ENG_Q2_EARLY.
+- **The address layout** above, accepted (re:PI-23 (3)). The bank is the
+  tab's, so no timing moves. Nothing decodes the word as a place and row:
+  ccv_common_err logs the physical word and array index (ERR_ROW); a host
+  would read place and row from it as word >> 3 and {word[2:0], bank ^
+  place[0]} below 248, row 16 and 2 x (word - 248) + bank from it.
   With L, pca_eng's first build read in-flop 24.5 (30.5 with rp's arrival
   of 6) and sad 14.7; with the layout and step 1's other changes, 18.1
   (24.1) and 9.9.
 
 **Step 1 as built** (rtl/pca/pca_eng.sv; test/pca/eng_tb.cpp in lock-step
-with the model's row traces, 24 of them, with 3 mutants each caught). Under
+with the model's row traces, 24 of them, with 4 mutants each caught). Under
 Config::rx. check-ngd: flop-flop 14.8, in-flop 18.1, flop-out 10.4; sce
 and swe 10.4, sad 9.9, swd 6.0 (Q9's 12). check-cg: 4,681 flops, 4,650 in
 14 gates, worst enable 7.6. The place table holds NONE (place 31, past the

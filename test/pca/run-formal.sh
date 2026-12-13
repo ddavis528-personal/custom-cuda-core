@@ -198,6 +198,7 @@ econtrol() {  # name, defines, target: must fail with a counterexample
 eproof all all
 econtrol no_busy CCV_MUT_ENG_NO_BUSY eng_bank_rest
 econtrol q2_late CCV_MUT_ENG_Q2_LATE write_exact
+econtrol q2_early CCV_MUT_ENG_Q2_EARLY write_after
 econtrol credit_at_land CCV_MUT_ENG_CREDIT_AT_LAND credit_exact
 for t in reach_write reach_write_q2 reach_with_cmd reach_bank_wait reach_full reach_row16; do
   econtrol "$t" FV_REACH "$t"
@@ -205,7 +206,7 @@ done
 
 if [ "$fail" = 0 ]; then
   echo "check-pca-formal: pca_div proved (9 properties, PDR or k-induction, full parameters); 3 controls and 5 witnesses fail as they must;" \
-       "pca_eng step 1 proved (4 properties with pca_eng's and its credit sender's assertions and 7 helpers, together, k-induction, 4 warps); 3 controls and 6 witnesses fail as they must"
+       "pca_eng step 1 proved (4 properties with pca_eng's and its credit sender's assertions and 7 helpers, together, k-induction, 4 warps); 4 controls and 6 witnesses fail as they must"
 else
   echo "check-pca-formal: FAIL"
 fi

@@ -234,12 +234,17 @@ int runTrace(const char *path) {
     b.data[t] = m->d;
     b.cr.insert(t + 1);
   }
+  // Bin with_cmd (WA re:PI-23 (2)): a row landing in its warp's
+  // direction-0 command's own cycle, written the cycle after.
+  unsigned with_cmd = 0;
+  for (const auto &[t, l] : at)
+    if (l.row && l.cmd && l.c.dir == 0 && l.c.w == l.r.w) ++with_cmd;
   reset(b);
   const uint64_t end = (at.empty() ? 0 : at.rbegin()->first) + 40;
   auto get = [&](uint64_t t) { auto it = at.find(t); return it == at.end() ? Land{} : it->second; };
   b.step(get(0), Land{}, false);
   for (uint64_t t = 0; t <= end; ++t) b.step(get(t + 1), get(t), false);
-  return finish(b, (std::string("trace ") + path).c_str());
+  return finish(b, (std::string("trace ") + path + ", with_cmd " + std::to_string(with_cmd)).c_str());
 }
 
 // ---- check-cg's scenarios: RCU's demotions on the RTL's own credits ---------------
