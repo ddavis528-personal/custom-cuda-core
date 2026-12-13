@@ -167,6 +167,13 @@ s+3, and the event list is round 2's.
    has a critical fix for you, merge it directly"). PI-20, PI-21, PI-22
    closed or answered (PI rev 45); IN adds pca_rtl and the mapping once it
    merges 2d9ae016 (IN-36). Next: pca_eng (item 4 below).
+0b. IN-43 (IN rev 36, Daniel's CCV-L31: no wire/reg, declare then assign;
+   benches and packages may keep initial values): on IN's 76fbb8098 only
+   (origin/ccr-3b6f25a5-rzr9cy), not in a SWEEP yet. Once a SWEEP carries
+   it: tools/split-decl-init.py on rtl/pca + test/pca (41 entries: 31 + 10),
+   drop PI's rtl/v95-ratchet.json entries, fix CCV-L23 tags it flags,
+   rerun run-rtl, run-formal, cg/ngd units, gate-push, answer IN-43. Write
+   pca_eng in L31 style from the start. TI 783 closed PI-1/4/8/12 (PI rev 46).
 1. pca_div (WA's (C), rev 157; WA-36 withdrawn): rtl/pca/pca_div.sv with
    test/pca/{div_tb.cpp, cg-build.sh, cg-units.json, run-rtl.sh, fv_div.sv,
    run-formal.sh}; docs/pca-rtl-partition.md "As built". run-rtl: random
