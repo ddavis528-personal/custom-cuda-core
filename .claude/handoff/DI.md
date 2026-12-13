@@ -176,10 +176,14 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 (IN-18; see the daily task's prompt).
 
 ## Register bookmarks
-Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
-WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
-(node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-223 (.416538, rev 271; DI-222 .415650; DI-221 .414462, DI-220 .413732; DI-219 .412639, MA tab rev 549 read; DI-218 .411661, DI-217 .410497, pf_st bypass decls for MA; IN tab rev 32 read, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
+Sweep 12-13 (read since): MI 221, MA 550, AR 513, OA 663, TI 784, OI 576, DA 144, RA 214, RI 143,
+WA 167, IS 217, CP 169, WI 117, PI 50, SW 28 (SWEEP-7 src 4d27eadc merged; SWEEP-8 redo gating without DI,
+DI goes to SWEEP-9: merge SWEEP-8's source when posted), IN 37 (node a6dde2ca-33a6), Conventions 24, DI 274.
+DI-226 (.419607, rev 274) to PI: fv_eng.sv CCV-L31 is the only red in gate 839341ac4 (main; nx 50e39e5bf has
+PI's DI-223 fix merged, PCA stats pass). On PI's fix: merge, re-gate, notice MI (MI-197), IN (IN-44), SW (DI-225).
+DI-225 (.418985) re:SW-10. DI-224 (.418008): TI-788 yes (PF_ENV=0 pushed); RI's park-ce FYI moot (control is
+in dcu_test since TI-779; kernel passed on 839341ac4).
+DI tab last row DI-226 (.419607, rev 274); DI-223 (.416538, rev 271; DI-222 .415650; DI-221 .414462, DI-220 .413732; DI-219 .412639, MA tab rev 549 read; DI-218 .411661, DI-217 .410497, pf_st bypass decls for MA; IN tab rev 32 read, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
