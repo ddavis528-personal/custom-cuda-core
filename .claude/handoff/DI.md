@@ -68,6 +68,8 @@ A000. dcu_pf_st option (A) BUILT on di-pfst ed573f76c (worktree scratchpad/pst, 
    TI's eebff6659 (DI-221 done). Next bundle: IN's branch (lint 7beb248fb, CCV-L31) merged, pf_st
    (FIRST_MUL), rtl/dcu converted to CCV-L31 (IN-43; 70 ratchet entries dropped). Write new RTL as
    `logic x; assign x = e;` (no wire/reg, no declaration values).
+   That gate (528bf1957) RED: cg CG-1 pf_st enable names (fixed b7a11be7d) + PCA stats (PI's
+   pca_stats.py, killed row's bank wait; DI-223 to PI, fix proposed). Re-gate when PI lands it; ping MI.
    Write "by":"MA" only where MA's row says to.
    NEXT: btag/mshr pf bits; bctl offer at G.
 A00. MA rev 539 (on DI-204/205/206) RULED: expand 1 a cycle, offer at G, accuracy useful(incl late)/issued,
@@ -177,7 +179,7 @@ Merges: tools/sweep-merge.sh <theirs> <msg>. Push only via gate-push
 Sweep 12-12 (read since): MI 215, MA 529, AR 513, OA 648, TI 775, OI 559, DA 144, RA 213, RI 138,
 WA 161, IS 217, CP 169, WI 111, PI 40, SW 25 (SWEEP-7 src 4d27eadc, merged 49edc0212), IN 25
 (node a6dde2ca-33a6), Conventions 24, DI 249.
-DI tab last row DI-221 (.414462, rev 269; DI-220 .413732; DI-219 .412639, MA tab rev 549 read; DI-218 .411661, DI-217 .410497, pf_st bypass decls for MA; IN tab rev 32 read, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
+DI tab last row DI-223 (.416538, rev 271; DI-222 .415650; DI-221 .414462, DI-220 .413732; DI-219 .412639, MA tab rev 549 read; DI-218 .411661, DI-217 .410497, pf_st bypass decls for MA; IN tab rev 32 read, to MA: knobs, OFFER_GAP, (A) built). DI-211 .398550. MA 543 read. DI-210 .396655. DI-209 .393411. DI-208 .390049 (rev 256). DI-207 .388261. MA 539. DI-204 .383455 (rev 252). DI 253.
 Then: TI's cfg read-back control follows the receiver; dcu_err (DI-75) and 2d assembly
 blocked. gemv-128 lat-1000 run superseded: MA re-prices on MI's fix.
 Pending context: DA 144 adopts PF-62 with EN=1 at reset once MA-71 closes; AR 510 conditions
